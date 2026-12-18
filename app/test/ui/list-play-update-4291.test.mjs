@@ -10,17 +10,17 @@ const STATUS = { tone: '', head: '', lines: [] }
 
 test('createPhonePlay：電腦不給狀態；手機照 Play 版本給新版、最新、讀不到', () => {
   const rel = { phase: 'ok', entries: ROWS('0.3.5') }
-  assert.equal(createPhonePlay({ isPhone: false, rel, version: () => '0.3.1', open: async () => {}, computed: box }).view.value, null)
-  assert.deepEqual(createPhonePlay({ isPhone: true, rel, version: () => '0.3.1', open: async () => {}, computed: box }).view.value, { kind: 'new', version: '0.3.5' })
-  assert.deepEqual(createPhonePlay({ isPhone: true, rel, version: () => '0.3.5', open: async () => {}, computed: box }).view.value, { kind: 'latest' })
-  assert.deepEqual(createPhonePlay({ isPhone: true, rel: { phase: 'error', entries: [] }, version: () => '0.3.1', open: async () => {}, computed: box }).view.value, { kind: 'unknown' })
+  assert.equal(createPhonePlay({ storeUpdate: false, rel, version: () => '0.3.1', open: async () => {}, computed: box }).view.value, null)
+  assert.deepEqual(createPhonePlay({ storeUpdate: true, rel, version: () => '0.3.1', open: async () => {}, computed: box }).view.value, { kind: 'new', version: '0.3.5' })
+  assert.deepEqual(createPhonePlay({ storeUpdate: true, rel, version: () => '0.3.5', open: async () => {}, computed: box }).view.value, { kind: 'latest' })
+  assert.deepEqual(createPhonePlay({ storeUpdate: true, rel: { phase: 'error', entries: [] }, version: () => '0.3.1', open: async () => {}, computed: box }).view.value, { kind: 'unknown' })
 })
 
 test('createPhonePlay：開商店用 Play 網址，開不了不丟錯', async () => {
   const urls = []
-  createPhonePlay({ isPhone: true, rel: {}, version: () => '', open: async u => { urls.push(u) }, computed: box }).open()
+  createPhonePlay({ storeUpdate: true, rel: {}, version: () => '', open: async u => { urls.push(u) }, computed: box }).open()
   assert.deepEqual(urls, [PLAY_WEB_URL])
-  const bad = createPhonePlay({ isPhone: true, rel: {}, version: () => '', open: async () => { throw new Error('x') }, computed: box })
+  const bad = createPhonePlay({ storeUpdate: true, rel: {}, version: () => '', open: async () => { throw new Error('x') }, computed: box })
   assert.doesNotThrow(() => bad.open())
   await new Promise(r => setTimeout(r, 0))
 })
@@ -30,9 +30,9 @@ test('清單頁接線：更新頁傳 :play、按鈕送 open-play；設備頁自�
   assert.match(panel, /<asn-update-panel :items="updateList"[^\n]*:play="st\.play" @open-play="act\('open-play'\)"><\/asn-update-panel>/)
   assert.match(panel, /'open-play'/)
   const list = jsSource('ui/pages/list/list.js')
-  assert.match(list, /createPhonePlay\(\{ isPhone, rel: releases, version: \(\) => info\.version, open: url => linkApi\.openLink\(url\)/)
+  assert.match(list, /createPhonePlay\(\{ storeUpdate: caps\.storeUpdate, rel: releases, version: \(\) => info\.version, open: url => linkApi\.openLink\(url\)/)
   assert.match(list, /play: phonePlay\.view\.value/)
-  assert.match(list, /case 'open-play': if \(isPhone\) phonePlay\.open\(\)/)
+  assert.match(list, /case 'open-play': if \(caps\.storeUpdate\) phonePlay\.open\(\)/)
   assert.equal((list.match(/useDevicePane\(\{[^\n]*playView: phonePlay\.view, openPlay: phonePlay\.open \}\)/g) ?? []).length, 2)
   assert.match(jsSource('ui/lib/device/use-device-pane.mjs'), /useDeviceUpdate\(\{[^)]*playView, openPlay[^)]*\}\)/)
 })

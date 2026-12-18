@@ -158,7 +158,7 @@ export const dtermProbeSource = ({ kind }) => `(async () => {
     ${NO_COMPOSE_GUARD_JS}
     const two = 'echo a' + String.fromCharCode(10) + 'echo b';
     ${SENT_JS}
-    const askBtn = t => [...document.querySelectorAll('.term-remote-input .term-view-ask button')].find(b => b.textContent.trim() === t);
+    const askBtn = t => [...document.querySelectorAll('.term-remote-input .asn-confirm button')].find(b => b.textContent.trim() === t);
     ta.value = two; ta.dispatchEvent(new Event('input'));
     await sleep(50);
     go.click();

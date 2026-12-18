@@ -2275,7 +2275,7 @@ mod mux_mode {
 
     mod crash_exit { include!("../term_crash_exit_tests.rs"); }
     mod keyless_end { include!("../term_keyless_end_tests.rs"); } mod headless_open { include!("../term_headless_open_tests.rs"); } mod unknown_menu { include!("../term_unknown_menu_tests.rs"); } mod window_ask { include!("../term_window_ask_tests.rs"); } mod multi_question { include!("../term_multi_question_tests.rs"); }
-    mod same_name { include!("../term_same_name_tests.rs"); } mod port { include!("../term_port_wez_tests.rs"); } mod other_account { include!("../term_other_account_tests.rs"); } mod sensitive_box { include!("../term_sensitive_box_tests.rs"); } mod countdown_prompt { include!("../term_countdown_prompt_tests.rs"); }
+    mod same_name { include!("../term_same_name_tests.rs"); } mod port { include!("../term_port_wez_tests.rs"); } mod other_account { include!("../term_other_account_tests.rs"); } mod sensitive_box { include!("../term_sensitive_box_tests.rs"); } mod countdown_prompt { include!("../term_countdown_prompt_tests.rs"); } mod ended_marker { include!("../term_ended_marker_tests.rs"); }
 
     #[cfg(term_host)]
     mod t1818 {
@@ -4081,16 +4081,6 @@ mod mux_mode {
     }
 
     #[test]
-    fn 夥伴停在信任框時自己結束_不算卡在信任框() {
-        fix_nonce();
-        let (rig, _) = mux_rig();
-        let id = open_partner(&rig);
-        let rule = "─".repeat(60);
-        *rig.runner.inner.screen.borrow_mut() = format!("{rule}\n Quick safety check: Is this a project you created or one you trust?\n\n ❯ No, exit\n   Yes, I trust this folder\n\n Enter to confirm · Esc to cancel\n[asn-exit {NONCE} 0]\n");
-        assert_eq!(screen_code(&rig, &id).unwrap(), None, "已結束：不是等你回答");
-    }
-
-    #[test]
     fn 夥伴畫面自己印出格式對但暗號不對的標記_不算結束() {
         fix_nonce();
         let (rig, _) = mux_rig();
@@ -4341,14 +4331,13 @@ mod mux_mode {
             assert!(rig.svc.held_send_with(&snap, 0, "h", 2, &mut *re, z).unwrap_err().contains("沒有按 Enter"));
             assert_eq!(sent(&rig)[before..].to_vec(), vec!["\u{1b}[B".to_string()], "只有向下");
         }
-        // 游標一開始就不在「不放行」、或不是這兩個選項：什麼都不送
         let before = sent(&rig).len();
-        assert!(rig.svc.held_send_with(&snap, 1, "h", 2, &mut *at(1, "h"), z).is_err());
-        assert!(rig.svc.held_send_with(&snap, 0, "h", 3, &mut *at(1, "h"), z).is_err());
-        assert_eq!(sent(&rig).len(), before);
+        for (cursor, n, why) in [(1, 2, "游標一開始就不在「不放行」"), (1, 1, "游標一開始就不在「不放行」，只按 Esc 的也不送"), (0, 3, "不是這兩個選項")] {
+            assert_eq!(rig.svc.held_send_with(&snap, cursor, "h", n, &mut *at(1, "h"), z), Err(HELD_CHANGED.to_string()), "{why}");
+            assert_eq!(sent(&rig).len(), before, "{why}：一個鍵都不送");
+        }
     }
 
-    /// 額度選單的真實樣本（#1512，依 11-14 截圖逐字轉錄）
     fn usage_screen() -> String {
         include_str!("../../../tests/fixtures/term-screens/claude-limit-menu.real.txt").replace("\r\n", "\n")
     }

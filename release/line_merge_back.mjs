@@ -109,7 +109,7 @@ function syncPrProblems(pr, { version, authors, patch, expected, got }) {
   if ((pr.labels ?? []).some(l => (l?.name ?? l) === STOP_LABEL)) problems.push(`掛了「${STOP_LABEL}」`)
   const stray = (pr.files ?? []).map(f => f?.path ?? f).filter(f => !COMMIT_PATHS.includes(f))
   if (stray.length) problems.push(`改到版本檔與更新說明以外的檔（${stray.slice(0, 3).join('、')}）`)
-  problems.push(...diffProblems(patch, version).filter(p => !p.startsWith(FILES.changelog)))
+  problems.push(...diffProblems(patch, version))
   if (got !== expected) problems.push('更新說明和標籤上的不一致（版號段落或「沒有上架」的改寫對不上）')
   problems.push(...checkRollupProblems(pr.statusCheckRollup))
   if (pr.mergeable !== 'MERGEABLE') problems.push('GitHub 還不能合併')

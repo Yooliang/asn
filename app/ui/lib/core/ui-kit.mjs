@@ -1,3 +1,5 @@
+import { watchConfirmDismiss } from './dialog.mjs'
+
 
 export const BTN_LEVELS = Object.freeze(['primary', 'secondary', 'text'])
 export const BTN_STATES = Object.freeze(['', 'danger', 'current', 'busy', 'blocked', 'relogin'])
@@ -56,8 +58,6 @@ export const AsnActions = {
   template: `<div class="asn-actions"><slot></slot></div>`,
 }
 
-// ---------- 原位確認 ----------
-// 只說「會發生什麼」；取消在左、同意並做這件事在右（主要鈕）。取消不呼叫任何後端，由呼叫端決定 no 要做什麼
 export const CONFIRM_NO_DEFAULT = '取消'
 export const AsnConfirm = {
   name: 'AsnConfirm',
@@ -71,7 +71,15 @@ export const AsnConfirm = {
     danger: { type: Boolean, default: false },
   },
   emits: ['yes', 'no'],
-  template: `<div class="asn-confirm" :role="danger ? 'alert' : 'group'">
+  setup(props, { emit }) {
+    const { onMounted, onBeforeUnmount, ref } = globalThis.Vue
+    const root = ref(null)
+    let stop = null
+    onMounted(() => { stop = watchConfirmDismiss(root, () => props.busy, () => emit('no')) })
+    onBeforeUnmount(() => stop?.())
+    return { root }
+  },
+  template: `<div class="asn-confirm" ref="root" :role="danger ? 'alert' : 'group'">
     <p class="asn-confirm-text">{{ text }}</p>
     <asn-actions>
       <asn-button level="secondary" :disabled="busy" @click="$emit('no')">{{ no }}</asn-button>

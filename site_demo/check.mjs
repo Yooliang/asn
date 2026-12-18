@@ -178,7 +178,7 @@ const run = async () => {
   const server = makePreviewServer(DIST)
   const failed = []
   const missing = new Set()
-  const session = makeBrowserSession({ dirs: [], files: [] })
+  const session = makeBrowserSession({ dirs: [] })
   await session.run({
     browserPath: findBrowser({ explicit: opts.browser }), tmpPrefix: 'asn-web-check-', fatal: m => { throw new Error(m) },
     onError: e => failed.push(`瀏覽器出錯：${e.message}`),

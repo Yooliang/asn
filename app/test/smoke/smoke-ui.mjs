@@ -29,11 +29,9 @@ if (!fs.existsSync(path.join(ui, 'vendor', 'vue.global.prod.js'))) {
   if (r.status !== 0) fatal('ui/vendor 產生失敗（多半是還沒 npm install）')
 }
 
-const session = makeBrowserSession({ dirs: [ui], files: () => [SMOKE_FILES] })
+const session = makeBrowserSession({ dirs: [ui] })
 
-// 選檔用的測試檔（#1497）：兩張正常的 1×1 PNG、一張壞掉的（內容不是圖）
 const SMOKE_FILES = makeSmokeFiles('asn-smoke-files-')
-// 等「選檔對話框打開」的回呼（choose 用；偵錯協定的 Page.fileChooserOpened 依序交給它們）
 const chooserWaiters = []
 
 async function runScenario(cdp, sc, base) {
