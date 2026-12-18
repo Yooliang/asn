@@ -54,9 +54,15 @@ pub(super) fn login_choices(screen: &ClaudeScreen) -> Vec<ClaudeOption> {
     }
 }
 
+fn multi_pickable(screen: &ClaudeScreen) -> Vec<ClaudeOption> {
+    match screen.submit {
+        Some(submit) => screen.options.iter().filter(|o| o.n + 1 != submit).cloned().collect(),
+        None => screen.options.clone(),
+    }
+}
+
 pub fn phone_options(screen: &ClaudeScreen, complete: bool) -> Vec<ClaudeOption> {
     match screen.kind {
-        // 游標不在「不放行」上就只能看，不給按鈕：送鍵的算法只認游標在第一項
         ClaudeScreenKind::HeldMessage if screen.cursor == 0 => vec![
             ClaudeOption { n: 1, label: PHONE_HELD_DENY.to_string() },
             ClaudeOption { n: 2, label: PHONE_HELD_DELIVER.to_string() },
@@ -75,7 +81,7 @@ pub fn phone_options(screen: &ClaudeScreen, complete: bool) -> Vec<ClaudeOption>
                 Some(ClaudeOption { n: o.n, label: label.to_string() })
             })
             .collect(),
-        ClaudeScreenKind::Question if complete => screen.options.clone(),
+        ClaudeScreenKind::Question if complete => multi_pickable(screen),
         ClaudeScreenKind::SwitchModel if complete => screen.options.clone(),
         ClaudeScreenKind::Login => login_choices(screen),
         ClaudeScreenKind::UsageMenu => screen
@@ -129,16 +135,18 @@ pub struct FullOption {
     pub kind: OptionKind,
 }
 
-/// 選項的字上限（和後台相同）
 pub(super) const FULL_LABEL_MAX: usize = 200;
 
-/// 照畫面原文的完整選項：權限框（#1445），以及信任資料夾、略過權限警告、換帳號、額度選單（#2439）。
-/// 其他框回空的（手機照舊用 `phone_options`）
 pub fn phone_options_full(screen: &ClaudeScreen) -> Vec<FullOption> {
-    let choices = if screen.kind == ClaudeScreenKind::Login { login_choices(screen) } else { screen.options.clone() };
+    let choices = if screen.kind == ClaudeScreenKind::Login {
+        login_choices(screen)
+    } else if screen.kind == ClaudeScreenKind::Question && screen.submit.is_some() {
+        multi_pickable(screen)
+    } else {
+        screen.options.clone()
+    };
     choices
         .iter()
-        // cap_chars 截斷時會補一個「…」，所以少留一個字
         .filter_map(|o| Some(FullOption { n: o.n, kind: full_kind(screen, o)?, label: cap_chars(&strip_unsafe(&o.label), FULL_LABEL_MAX - 1) }))
         .collect()
 }
@@ -172,6 +180,7 @@ fn full_kind(screen: &ClaudeScreen, o: &ClaudeOption) -> Option<OptionKind> {
         ClaudeScreenKind::UsageMenu | ClaudeScreenKind::TrustFolder | ClaudeScreenKind::BypassWarning | ClaudeScreenKind::OtherAccount | ClaudeScreenKind::PlanApproval => OptionKind::AllowAlways,
         ClaudeScreenKind::Attention if screen.pickable => OptionKind::Other,
         ClaudeScreenKind::SwitchModel => OptionKind::Other,
+        ClaudeScreenKind::Question if screen.submit.is_some() => OptionKind::Other,
         ClaudeScreenKind::Login if o.n == 1 && o.label == LOGIN_BUTTON => OptionKind::Other,
         _ => return None,
     })
@@ -265,8 +274,12 @@ pub fn phone_text(screen: &str) -> Option<PromptText> {
         ClaudeScreenKind::Question | ClaudeScreenKind::QuestionView => {
             let lines: Vec<&str> = screen.lines().map(str::trim_end).collect();
             let end = lines.iter().rposition(|l| !l.trim().is_empty())? + 1;
+            if let Some(m) = multi_question(&lines[..end]) {
+                let kept: Vec<String> = (m.top..=m.bottom).filter(|&k| k != m.free).map(|k| hide_cursor(&clean_prompt_line(lines[k]))).collect();
+                let complete = kept.len() <= PROMPT_TEXT_MAX_LINES;
+                return Some(PromptText { text: kept.join("\n").trim().to_string(), complete, only_too_long: false, bind: String::new(), countdown_allowed: false });
+            }
             let q = question_box(&lines[..end])?;
-            // 自由輸入那一行（「N. Type something.」）手機沒有按鈕，內容也不放（#914）
             let kept: Vec<String> = lines[q.top + 1..q.bottom].iter().filter(|l| !is_free_input_row(l)).map(|l| hide_cursor(&clean_prompt_line(l))).collect();
             let complete = kept.len() <= PROMPT_TEXT_MAX_LINES;
             Some(PromptText { text: kept.join("\n").trim().to_string(), complete, only_too_long: false, bind: String::new(), countdown_allowed: false })

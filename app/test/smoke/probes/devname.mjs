@@ -120,9 +120,9 @@ export const devnameProbeSource = ({ devname, skin = '' }) => `(async () => {
       ${SET_NAME_NEW_JS}
       await sleep(100);
       document.querySelector('.onboard-form button[type=submit]').click();
-      const note = await wait(() => [...document.querySelectorAll('.onboard-form .asn-note')].find(vis), 40);
+      const note = await wait(() => [...document.querySelectorAll('.onboard-form .asn-note')].find(e => vis(e) && e.textContent.includes('連上後')), 40);
       if (!check) return { ok: true, why: '' };
-      if (!note) return { ok: false, why: '連不上後台時，引導畫面沒有說「連上後會自動套用」，或卡在錯誤上：' + (document.querySelector('.login-err')?.textContent ?? '') };
+      if (!note) return { ok: false, why: '連不上後台時，引導畫面沒有說「連上後會自動套用」，或卡在錯誤上：' + (document.querySelector('.asn-status.k-fail')?.textContent ?? '') };
       if (!note.textContent.includes('連上後會自動套用')) return { ok: false, why: '說明寫的是：' + note.textContent };
       const saved = (globalThis.__smokeCalls || []).filter(c => c[1]?.name === 'onboard').some(c => (c[0] === 'settings_patch' && typeof c[1].patch?.pendingDeviceName === 'string') || (c[0] === 'store_save' && String(c[1].text).includes('pendingDeviceName')));
       if (!saved) return { ok: false, why: '名字沒有先存在本機' };

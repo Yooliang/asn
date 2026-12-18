@@ -78,5 +78,5 @@ test('舊版電腦提醒與開好時寫出實際模型（asn真 審 #471）', as
   assert.equal(launchProgressView(null, true, '小皮').text, '「小皮」已經開好了，可以直接對話。', '沒回報模型：照舊')
   const fs = await import('node:fs')
   const l = fs.readFileSync(new URL('../../ui/pages/list/list.html', import.meta.url), 'utf8')
-  assert.ok(l.includes('dlgRemote">{{ PI_REMOTE_VERSION_NOTE }}</p>'), '電腦版替別台開也寫')
+  assert.ok(l.includes('dlgRemote" :text="PI_REMOTE_VERSION_NOTE"'), '電腦版替別台開也寫')
 })
