@@ -174,15 +174,14 @@ test('desktopOnly 本機終端、夥伴提醒與本機啟動：指令與參數�
     await d.launchSetup.partnerLaunchLocal({ name: 'x' })
     await t.termAnswer({ id: 'a' }); await t.termSend({ id: 'a' }); await t.termRead({ id: 'a', lines: 40 }); await t.termStop({ id: 'a' })
     await t.termAdopt({ pid: 1 }); await t.termAdoptCandidates(); await t.termAdoptUnlock({ id: 'a' })
-    await n.partnerNotices(); await n.partnerPermissionPrompt('p'); await n.partnerPermissionChoose('p', 'h', 2); await n.partnerPermissionAnswer('p', 'h', true); await n.autoResumeStatus()
+    await n.partnerNotices(); await n.autoResumeStatus()
     await d.deskAsk.partnerAskOffer('p'); await d.deskAsk.partnerAskChoose('p', 'h', 2)
     await n.partnerNoticesActive();
     assert.deepEqual(JSON.parse(JSON.stringify(calls.map(c => [c[0], c[1] ?? null]))), [
       ['partner_launch_local', { req: { name: 'x' } }],
       ['term_answer', { req: { id: 'a' } }], ['term_send', { req: { id: 'a' } }], ['term_read', { req: { id: 'a', lines: 40 } }], ['term_stop', { req: { id: 'a' } }],
       ['term_adopt', { req: { pid: 1 } }], ['term_adopt_candidates', null], ['term_adopt_unlock', { req: { id: 'a' } }],
-      ['partner_notices', null], ['partner_permission_prompt', { partnerId: 'p' }], ['partner_permission_choose', { partnerId: 'p', hash: 'h', n: 2 }],
-      ['partner_permission_answer', { partnerId: 'p', hash: 'h', allow: true }], ['auto_resume_status', null],
+      ['partner_notices', null], ['auto_resume_status', null],
       ['partner_ask_offer', { partnerId: 'p' }], ['partner_ask_choose', { partnerId: 'p', hash: 'h', n: 2 }],
       ['partner_notices_active', null],
     ])

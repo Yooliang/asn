@@ -17,7 +17,7 @@ test('#1799 前端沒有任何路徑會顯示「停在一個選單」提醒（�
   const item = { code: 'attention', name: '甲' }
   assert.equal(noticeText(item), null, '代號 attention 沒有提醒文字')
   const r = nextNotices([item])
-  assert.deepEqual([r.fresh, r.freshItems], [[], []], '輪詢不會產生提醒')
+  assert.deepEqual(r.fresh, [], '輪詢不會產生提醒')
   assert.equal(viewHint([item], '甲'), '', '終端畫面也沒有這句提示')
   for (const f of walk(path.join(root, 'ui')).filter(f => /\.(mjs|js|html)$/.test(f))) {
     const s = fs.readFileSync(f, 'utf8')
@@ -42,7 +42,7 @@ test('#1799 這張不影響權限確認轉手機與夥伴自己的確認畫面',
   for (const code of ['permission', 'trust', 'bypass_warning', 'login', 'usage_limit', 'usage_menu', 'question', 'held_message']) {
     assert.ok(noticeText({ code, name: '甲' }), `${code} 的提醒還在`)
   }
-  assert.deepEqual(nextNotices([{ code: 'permission', name: '甲' }]).freshItems, [{ code: 'permission', name: '甲' }], '本機同意框照舊')
+  assert.equal(nextNotices([{ code: 'permission', name: '甲' }]).fresh.length, 1, '權限詢問走一般提醒')
   // 後端：手機與本機確認走的函式不讀提醒清單
   const term = readModule(path.join(root, 'src-tauri/src/launch/term.rs'))
   for (const f of ['pub fn partner_phone_offer(', 'pub fn partner_phone_answer(', 'pub fn partner_permission_prompt(', 'pub fn partner_permission_answer(', 'pub fn partner_permission_choose(']) {
