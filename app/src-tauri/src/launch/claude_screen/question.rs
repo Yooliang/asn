@@ -114,7 +114,7 @@ fn multi_footer(line: &str) -> bool {
 
 pub(super) fn multi_question(lines: &[&str]) -> Option<MultiQuestion> {
     let mut n = lines.len();
-    while n > 0 && lines[n - 1].trim().is_empty() {
+    while n > 0 && (lines[n - 1].trim().is_empty() || is_rule(lines[n - 1])) {
         n -= 1;
     }
     let lines = &lines[..n];
