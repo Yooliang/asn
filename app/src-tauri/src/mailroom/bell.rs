@@ -137,10 +137,15 @@ pub fn join_msg(topic: &str, r: u64) -> String {
 
 /// ack＝每則 broadcast 要不要伺服器回條
 pub fn join_msg_with(topic: &str, r: u64, ack: bool) -> String {
-    json!({"topic": format!("realtime:{topic}"), "event": "phx_join",
-        "payload": {"config": {"broadcast": {"self": false, "ack": ack}, "presence": {"key": ""}, "postgres_changes": [], "private": false}},
-        "ref": r.to_string(), "join_ref": JOIN_REF})
-    .to_string()
+    join_frame(topic, r, json!({"broadcast": {"self": false, "ack": ack}, "presence": {"key": ""}, "postgres_changes": [], "private": false}), None)
+}
+
+pub(crate) fn join_frame(topic: &str, r: u64, config: Value, access_token: Option<&str>) -> String {
+    let mut payload = json!({"config": config});
+    if let Some(t) = access_token {
+        payload["access_token"] = json!(t);
+    }
+    json!({"topic": format!("realtime:{topic}"), "event": "phx_join", "payload": payload, "ref": r.to_string(), "join_ref": JOIN_REF}).to_string()
 }
 pub fn heartbeat_msg(r: u64) -> String {
     json!({"topic": "phoenix", "event": "heartbeat", "payload": {}, "ref": r.to_string(), "join_ref": JOIN_REF}).to_string()
@@ -372,7 +377,7 @@ where
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -652,7 +657,7 @@ mod tests {
     }
 
     /// 本機假的 Realtime 伺服器：記下收到的每則文字，照 reply 回
-    async fn fake_server(reply: impl Fn(&Value) -> Vec<String> + Send + Sync + 'static) -> (String, mpsc::UnboundedReceiver<Value>) {
+    pub(crate) async fn fake_server(reply: impl Fn(&Value) -> Vec<String> + Send + Sync + 'static) -> (String, mpsc::UnboundedReceiver<Value>) {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("ws://{}/", listener.local_addr().unwrap());
         let (tx, rx) = mpsc::unbounded_channel();
@@ -683,7 +688,7 @@ mod tests {
         tokio::time::timeout(Duration::from_secs(5), rx.recv()).await.expect("5 秒內要收到").unwrap()
     }
 
-    fn ok_reply(v: &Value) -> String {
+    pub(crate) fn ok_reply(v: &Value) -> String {
         json!({"event": "phx_reply", "topic": v["topic"], "ref": v["ref"], "payload": {"status": "ok", "response": {}}}).to_string()
     }
 

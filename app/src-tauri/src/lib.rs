@@ -26,6 +26,10 @@ mod attach_cache;
 #[path = "accounts/auth_notice.rs"] mod auth_notice;   // 登入失效要看得見（#1764）
 #[path = "media/avatar.rs"] mod avatar;
 #[path = "mailroom/bell.rs"] mod bell;
+#[cfg(test)] #[path = "mailroom/presence_conn.rs"] mod presence_conn;
+#[cfg(test)] #[path = "mailroom/presence_wire.rs"] mod presence_wire;
+#[cfg(test)] #[path = "mailroom/presence_conn_tests.rs"] mod presence_conn_tests;
+#[cfg(test)] #[path = "mailroom/presence_wire_tests.rs"] mod presence_wire_tests;
 #[path = "paths/datadir.rs"] mod datadir;
 #[cfg(test)] #[path = "util/test_guard.rs"]
 mod test_guard;   // 測試隔離守衛：測試碰到真的 ASN 資料夾／mux 就 panic（只在測試編譯）
