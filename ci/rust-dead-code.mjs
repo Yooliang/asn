@@ -23,9 +23,9 @@ export function targetOf(arg) {
   return t
 }
 
-export function assertCanWrite(platform, target, from) {
-  if (from || hostTarget(platform) === target) return
-  const { label } = TARGETS[target]
+export function assertCanWrite(platform, wanted, from) {
+  if (from || hostTarget(platform) === wanted) return
+  const { label } = TARGETS[wanted]
   throw new Error(`基準記的是 ${label} 電腦版的死碼，別的系統算出來不一樣；請在 ${label} 上更新基準，或照紅燈訊息手動刪掉那幾筆`)
 }
 
@@ -206,9 +206,9 @@ export function reportLines(kind, { worse, better }, target = 'linux') {
   return out
 }
 
-export function platformNote(platform, fromFile, target = 'linux') {
-  if (hostTarget(platform) === target || fromFile) return null
-  const { label } = TARGETS[target]
+export function platformNote(platform, fromFile, wanted = 'linux') {
+  if (hostTarget(platform) === wanted || fromFile) return null
+  const { label } = TARGETS[wanted]
   return `這台是 ${platform}，不是 ${label}：基準記的是 ${label} 桌面版的死碼，下面列的差異可能只是平台不同（有些程式只在 ${label} 那條路用到），不要照著刪；以 CI 的結果為準，或到 ${label} 上再跑一次。`
 }
 
@@ -218,7 +218,7 @@ function argValue(name) {
 }
 
 function main() {
-  const target = targetOf(argValue('--platform'))
+  const target = targetOf(process.argv.includes('--platform') ? argValue('--platform') ?? '' : undefined)
   const t = TARGETS[target]
   const from = argValue('--from')
   if (process.argv.includes('--init') || process.argv.includes('--update')) assertCanWrite(process.platform, target, from)
