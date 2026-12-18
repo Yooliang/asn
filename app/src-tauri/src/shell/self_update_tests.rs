@@ -268,6 +268,20 @@ fn 服務設定不符就拒絕() {
     assert_eq!(check_unit(&show("process", "on-failure", "75 2"), 42, exe), Err(NO_RESTART));
 }
 
+#[test]
+fn _5087_沒開記憶體用完只停那個程序_更新結果多帶一句白話_不擋更新() {
+    let exe = Path::new("/h/lib/asn-bridge");
+    let on = |v: &str| format!("{}OOMPolicy={v}\n", show("process", "on-failure", "3 2"));
+    for v in ["stop", "kill"] {
+        assert_eq!(check_unit(&on(v), 42, exe), Ok(()), "只提示、不擋更新");
+        assert_eq!(oom_hint(&on(v)), Some(OOM_HINT), "{v}");
+    }
+    assert_eq!(oom_hint(&on("continue")), None);
+    assert_eq!(oom_hint(&show("process", "on-failure", "3 2")), None, "systemd 太舊不認得這項：沒有東西可補");
+    assert_eq!(latest_text(None), ALREADY_LATEST);
+    assert_eq!(latest_text(Some(OOM_HINT)), format!("{ALREADY_LATEST}。{OOM_HINT}"));
+}
+
 #[cfg(unix)]
 #[test]
 fn 啟動時看記號_新版等確認_換到一半就換回去() {

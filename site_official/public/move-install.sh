@@ -235,6 +235,16 @@ $RESTART_LINE
 EOF
 chmod 644 "$DROP"
 
+OOM_DROP="$DROP_DIR/40-asn-oom.conf"
+OOM_NEW=
+shown=$($SYSTEMCTL cat "$UNIT" 2>/dev/null) || shown=
+if [ -n "$shown" ] && ! printf '%s\n' "$shown" | grep -Eq '^[[:space:]]*OOMPolicy[[:space:]]*='; then
+  printf '[Service]\nOOMPolicy=continue\n' > "$OOM_DROP"
+  chmod 644 "$OOM_DROP"
+  OOM_NEW=yes
+  say "已替 $UNIT 補上「記憶體用完時只停掉那個程序，不停整個服務」的設定（$OOM_DROP），原本的設定沒有動。要改回原本的設定，刪掉這個檔再執行 systemctl daemon-reload。"
+fi
+
 $SYSTEMCTL daemon-reload
 healthy() {
   $SYSTEMCTL restart "$UNIT" || return 1
@@ -242,7 +252,9 @@ healthy() {
   $SYSTEMCTL is-active --quiet "$UNIT"
 }
 if ! healthy; then
-  if [ -n "$OLD_DROP" ]; then cp "$OLD_DROP" "$DROP"; else rm -f "$DROP"; rmdir "$DROP_DIR" 2>/dev/null || true; fi
+  if [ -n "$OLD_DROP" ]; then cp "$OLD_DROP" "$DROP"; else rm -f "$DROP"; fi
+  if [ "$OOM_NEW" = yes ]; then rm -f "$OOM_DROP"; fi
+  rmdir "$DROP_DIR" 2>/dev/null || true
   $SYSTEMCTL daemon-reload
   $SYSTEMCTL restart "$UNIT" || true
   die "新的位置起不來，已經照原本的設定啟動。原因請看 journalctl -u $UNIT"
@@ -256,6 +268,9 @@ for b in asn-bridge asn-cli; do
   as_user ln -sfn "$DIR/$b" "$BIN_DIR/$b"
 done
 
+if $SYSTEMCTL is-active --quiet systemd-oomd; then
+  say "這台開著 systemd-oomd：記憶體吃緊時它會把整個服務群組一起停掉（含夥伴），上面的設定擋不住它。要避開需要在這台的系統上另外設定，ASN 不會替你改。"
+fi
 say "完成。執行檔在 $DIR，之後可以從手機更新（遠端管理要開著：asn-bridge remote on）。"
 if [ -e /usr/local/bin/asn-bridge ] || [ -e /usr/local/bin/asn-cli ]; then
   say "/usr/local/bin 裡的舊執行檔不會跟著更新；$BIN_DIR 在搜尋路徑裡排在它前面就用不到。"
