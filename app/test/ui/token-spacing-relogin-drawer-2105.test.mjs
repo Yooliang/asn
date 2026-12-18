@@ -94,10 +94,12 @@ function maskCommentsAndStrings(css) {
       i = url.end
     } else if (css[i] === '\\') {
       const decoded = decodeEscape(css, i)
-      out += isIdentChar(decoded.char) ? decoded.char : String.fromCodePoint(0xe000 + decoded.char.codePointAt(0))
+      out += isIdentChar(decoded.char)
+        ? (decoded.char === '�' ? '��' : decoded.char)
+        : '�' + String.fromCodePoint(0xe000 + decoded.char.codePointAt(0))
       i = decoded.end
     } else {
-      out += css[i]
+      out += css[i] === '�' ? '��' : css[i]
       i++
     }
   }
@@ -235,7 +237,7 @@ function classesInSelector(selector) {
     }
   }
   return [...bare.matchAll(/\.([\w\u0080-\uFFFF-]+)/g)]
-    .map(m => m[1].toLowerCase().replace(/[\uE000-\uE07F]/g, ch => String.fromCodePoint(ch.codePointAt(0) - 0xe000)))
+    .map(m => m[1].toLowerCase().replace(/�(�|[\uE000-\uE07F])/g, (_, ch) => ch === '�' ? '�' : String.fromCodePoint(ch.codePointAt(0) - 0xe000)))
 }
 
 function matchingBrace(text, start) {
@@ -517,6 +519,21 @@ test('#2105 間距掃描規則：只看 padding／margin／gap／grid-gap／scro
     assert.equal(usesClass(`<div class="${html}c">`, cls), false)
   }
   assert.equal(usesClass('<div class="a b">', spacingTokenClasses('.a\\.b{padding:var(--sp-2)}')[0]), false)
+  assert.deepEqual(spacingTokenClasses('.a\uE02Eb{padding:var(--sp-2)}'), ['a\uE02Eb'])
+  assert.deepEqual(spacingTokenClasses('.a\\e02e b{padding:var(--sp-2)}'), ['a\uE02Eb'])
+  assert.equal(usesClass('<div class="a\uE02Eb">', spacingTokenClasses('.a\uE02Eb{padding:var(--sp-2)}')[0]), true)
+  assert.equal(usesClass('<div class="a.b">', spacingTokenClasses('.a\uE02Eb{padding:var(--sp-2)}')[0]), false)
+  assert.equal(usesClass('<div class="a.b">', spacingTokenClasses('.a\\e02e b{padding:var(--sp-2)}')[0]), false)
+  assert.equal(usesClass('<div class="a\uE02Eb-x">', spacingTokenClasses('.a\uE02Eb{padding:var(--sp-2)}')[0]), false)
+  assert.equal(usesClass('<div class="xa\uE02Eb">', spacingTokenClasses('.a\\e02e b{padding:var(--sp-2)}')[0]), false)
+  assert.deepEqual(spacingTokenClasses('.a\\.b{padding:var(--sp-2)} .a\uE02Eb{margin:var(--sp-3)}'), ['a.b', 'a\uE02Eb'])
+  assert.deepEqual(spacingTokenClasses('.a�b{padding:var(--sp-2)}'), ['a�b'])
+  assert.deepEqual(spacingTokenClasses('.a\\fffd b{padding:var(--sp-2)}'), ['a�b'])
+  assert.equal(usesClass('<div class="a�b">', spacingTokenClasses('.a�b{padding:var(--sp-2)}')[0]), true)
+  assert.equal(usesClass('<div class="a.b">', spacingTokenClasses('.a\\fffd b{padding:var(--sp-2)}')[0]), false)
+  assert.deepEqual(spacingTokenClasses('.a�\uE02Eb{padding:var(--sp-2)}'), ['a�\uE02Eb'])
+  assert.deepEqual(spacingTokenClasses('.a\\.�b{padding:var(--sp-2)}'), ['a.�b'])
+  assert.deepEqual(spacingTokenClasses('.a�\\.b{padding:var(--sp-2)}'), ['a�.b'])
   assert.deepEqual(scan('.a{background:\\/*;padding:8px}').exact.map(d => d.px), ['8px'])
   assert.deepEqual(scan('.a{background:\\2f *;padding:8px}').exact.map(d => d.px), ['8px'])
   assert.deepEqual(scan('.a{background:url (/*);padding:8px} .b{background:url (*/)}').exact, [])
