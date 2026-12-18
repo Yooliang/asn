@@ -119,7 +119,7 @@
     "grok": "None",
     "pi": "None"
   },
-  "fixture/claude-model-picker.synthetic.txt": {
+  "fixture/claude-model-picker.txt": {
     "agy": "None",
     "claude": "None",
     "grok": "None",
@@ -167,7 +167,7 @@
     "grok": "None",
     "pi": "None"
   },
-  "fixture/claude-resume-picker.synthetic.txt": {
+  "fixture/claude-resume-picker.txt": {
     "agy": "None",
     "claude": "None",
     "grok": "None",
