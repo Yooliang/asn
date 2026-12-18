@@ -120,7 +120,7 @@ function world(mod = () => {}) {
     throw new Error(`假 gh 不認得：${j}`)
   }
   const siteUrl = n => `/update/${encodeURIComponent(n)}`
-  const served = rel => fs.readFileSync(path.join(w.deployCwd ? path.dirname(w.deployCwd) : repo, rel), 'utf8')
+  const served = rel => w.servedFiles?.[rel] ?? fs.readFileSync(path.join(w.deployCwd ? path.dirname(w.deployCwd) : repo, rel), 'utf8')
   const onlineFiles = () => ({
     '/update/latest.json': served('site_official/public/update/latest.json'),
     [siteUrl(APP)]: app, [siteUrl(DEB)]: deb, [`${siteUrl(APP)}.sig`]: w.sigText,
@@ -137,6 +137,7 @@ function world(mod = () => {}) {
       w.deployCwd = cwd
       if (args[0] === 'login:list') return w.fbWho
       if (w.firebaseDeployFails) throw new Error('deploy failed')
+      w.servedFiles = Object.fromEntries(['site_official/public/update/latest.json', 'site_official/public/index.html'].map(rel => [rel, fs.readFileSync(path.join(path.dirname(cwd), rel), 'utf8')]))
       w.deployed = true
       return ''
     },
