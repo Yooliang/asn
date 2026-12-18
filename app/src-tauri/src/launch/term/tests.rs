@@ -4366,10 +4366,10 @@ mod mux_mode {
             assert_eq!(sent(&rig)[before..].to_vec(), vec!["\u{1b}[B".to_string()], "只有向下");
         }
         let before = sent(&rig).len();
-        assert_eq!(rig.svc.held_send_with(&snap, 1, "h", 2, &mut *at(1, "h"), z), Err(HELD_CHANGED.to_string()), "游標一開始就不在「不放行」");
-        assert_eq!(sent(&rig).len(), before, "游標一開始就不在「不放行」：一個鍵都不送");
-        assert_eq!(rig.svc.held_send_with(&snap, 0, "h", 3, &mut *at(1, "h"), z), Err(HELD_CHANGED.to_string()), "不是這兩個選項");
-        assert_eq!(sent(&rig).len(), before, "不是這兩個選項：一個鍵都不送");
+        for (cursor, n, why) in [(1, 2, "游標一開始就不在「不放行」"), (1, 1, "游標一開始就不在「不放行」，只按 Esc 的也不送"), (0, 3, "不是這兩個選項")] {
+            assert_eq!(rig.svc.held_send_with(&snap, cursor, "h", n, &mut *at(1, "h"), z), Err(HELD_CHANGED.to_string()), "{why}");
+            assert_eq!(sent(&rig).len(), before, "{why}：一個鍵都不送");
+        }
     }
 
     fn usage_screen() -> String {
