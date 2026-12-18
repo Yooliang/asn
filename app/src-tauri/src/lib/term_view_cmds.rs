@@ -19,7 +19,7 @@ pub(super) fn start_remote_view(app: AppHandle, label: String, relay: Arc<Relay>
             let want = views.want(&id);
             let token = pair_token(app.state::<auth::AuthState>().inner()).await;
             let rep = match &token {
-                Ok(t) => relay.api_signed("term_view_report", Some(serde_json::json!({ "id": id, "state": want.report_state() })), Some(t)).await,
+                Ok(t) => relay.signed_required("term_view_report", Some(serde_json::json!({ "id": id, "state": want.report_state() })), Some(t), crate::err_code::signed_out("")).await,
                 Err(e) => Err(e.clone()),
             };
             if want == view_remote::Want::Ended {
@@ -117,9 +117,8 @@ pub(super) fn start_remote_view(app: AppHandle, label: String, relay: Arc<Relay>
             }
         };
         if reason != "viewer_ended" {
-            // 對方先結束、到期或出錯：照樣告訴後台這邊結束了（失敗也沒關係，後台到期會清）
             if let Ok(t) = pair_token(app.state::<auth::AuthState>().inner()).await {
-                let _ = relay.api_signed("term_view_report", Some(serde_json::json!({ "id": id, "state": "ended" })), Some(&t)).await;
+                let _ = relay.signed_required("term_view_report", Some(serde_json::json!({ "id": id, "state": "ended" })), Some(&t), crate::err_code::signed_out("")).await;
             }
         }
         drop(stop_rx.take());

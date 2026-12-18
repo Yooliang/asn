@@ -10,13 +10,10 @@ pub(crate) fn relay_of(app: &App) -> Result<Arc<Relay>, String> {
 pub(crate) async fn api_signed_by_owner(app: &App, auth: &auth::AuthState, doing: &str, action: &str, body: Option<Value>) -> Result<Value, String> {
     let r = relay_of(app)?;
     let token = crate::account::signing_token(auth).await;
-    let Some(t) = token.as_deref().filter(|t| !t.is_empty()) else { return Err(crate::err_code::signed_out(doing)) };
-    r.api_signed(action, body, Some(t)).await
+    r.signed_required(action, body, token.as_deref(), crate::err_code::signed_out(doing)).await
 }
 
-// ---------- 回答 Claude 夥伴的權限框（#853；手機與電腦的對話共用，#2439）
 
-/// 名下電腦的權限框（全文、選項）和最近的結果。一定要本人簽章
 #[cfg(feature = "gui")]
 #[tauri::command]
 pub(super) async fn perm_req_list(app: State<'_, App>, auth: State<'_, auth::AuthState>) -> Result<Value, String> {

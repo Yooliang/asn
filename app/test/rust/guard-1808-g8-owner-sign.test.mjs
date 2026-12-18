@@ -61,14 +61,12 @@ test('#373 #380 #381 #1753 電腦版沒有任何地方用「沒簽章」的呼�
       bad.push(`${rel(f)}：.api("${m[1]}"…) 沒帶簽章`)
     }
   }
-  assert.deepEqual(bad, [], '這些呼叫成員角色的電腦會被後台回 403 forbidden（要改用 api_signed 並帶 signing_token）')
-  // 白名單每一項都要真的被用到：沒用到的項目留著，以後有人移除 token 時反而會被它遮掉
+  assert.deepEqual(bad, [], '這些呼叫成員角色的電腦會被後台回 403 forbidden（要改走 signed_required／signed_optional 並帶 signing_token）')
   assert.deepEqual([...ALLOWED_UNSIGNED].filter(k => !used.has(k)), [], 'ALLOWED_UNSIGNED 有沒用到的項目，請拿掉')
 })
 
-test('#380 #1753 開新夥伴與各電腦啟動設定都走 api_signed，而且 lib.rs 的命令真的把簽章交進去', () => {
+test('#380 #1753 開新夥伴與各電腦啟動設定都走共用簽章函式，而且 lib.rs 的命令真的把簽章交進去', () => {
   const lib = srcModule('lib.rs')
-  // 電腦版的 Tauri 命令：從 signing_token 拿簽章，交給 launch::relay_launch／relay_launchers
   const cmd = name => (lib.split(`async fn ${name}(`)[1] ?? '').split('\n}\n')[0]
   for (const name of ['relay_launch', 'relay_launchers']) {
     const body = cmd(name)
@@ -76,7 +74,35 @@ test('#380 #1753 開新夥伴與各電腦啟動設定都走 api_signed，而且 
     assert.match(body, /account::signing_token\(&auth\)\.await/, `${name} 要先取本人簽章`)
     assert.match(body, new RegExp(`launch::${name}\\(.*token\\.as_deref\\(\\)`), `${name} 要把簽章交給 launch::${name}`)
   }
-  // 手機那條（一直都有帶）
+})
+
+test('#1812 簽章呼叫只准走共用函式：api_signed 只剩定義與 signed_required／signed_optional 兩處', () => {
+  const bad = []
+  const counts = {}
+  for (const f of rsFiles) {
+    const name = rel(f)
+    if (/(^|\/)(tests\.rs|[^/]*_tests\.rs)$/.test(name) || name.includes('/tests/')) continue
+    const hits = [...read(f).matchAll(/(?<![\w])api_signed(?![\w])/g)].length
+    if (hits) counts[name] = hits
+    if (hits && name !== 'relay/client.rs' && name !== 'relay/signed_calls.rs') bad.push(`${name}：直接呼叫 api_signed ${hits} 處，要改走 signed_required（沒憑證回錯）或 signed_optional（沒憑證照送）`)
+  }
+  assert.deepEqual(bad, [], '簽章呼叫收斂成共用函式後，不准再各自呼叫 api_signed')
+  assert.equal(counts['relay/client.rs'], 1, 'client.rs 只剩 api_signed 的定義')
+  assert.equal(counts['relay/signed_calls.rs'], 2, 'signed_calls.rs 只剩 signed_required 與 signed_optional 各一處呼叫 api_signed')
+  const shared = read(path.join(root, 'src-tauri/src/relay/signed_calls.rs'))
+  assert.match(shared, /pub async fn signed_required\(/, '共用函式 signed_required 在 signed_calls.rs')
+  assert.match(shared, /pub async fn signed_optional\(/, '共用函式 signed_optional 在 signed_calls.rs')
+  const optionalOk = new Set(['send', 'room_list', 'launch', 'launchers', 'launch_cancel', 'attach_init', 'room_post'])
+  const optionalBad = []
+  for (const f of rsFiles) {
+    const name = rel(f)
+    if (/(^|\/)(tests\.rs|[^/]*_tests\.rs)$/.test(name) || name.includes('/tests/')) continue
+    for (const m of read(f).matchAll(/\.signed_optional\(\s*(?:"([a-z_]+)"|([^,)]+))/g)) {
+      if (m[1] && !optionalOk.has(m[1])) optionalBad.push(`${name}：signed_optional("${m[1]}") 不是核准的降級動作，要改走 signed_required`)
+      if (!m[1] && name !== 'relay/signed_calls.rs') optionalBad.push(`${name}：signed_optional 的動作不是字面值，守門看不出是不是降級動作`)
+    }
+  }
+  assert.deepEqual(optionalBad, [], 'signed_optional 只准用在沒登入也要照送的降級動作')
 })
 
 test('#1753 view_d 的後台介面把 token 設成必填參數；api_inner 只在 token 非空時才帶 x-asn-user 標頭', () => {
