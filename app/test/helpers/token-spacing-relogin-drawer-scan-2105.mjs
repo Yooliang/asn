@@ -3,7 +3,7 @@ const EXACT = new Set(Object.values(TOKENS).map(v => parseFloat(v)))
 const SP_NAME = /^--sp-[1-5]$/
 const SP_VAR = String.raw`(?<![^ \t\n\r\f(:,*)/])[Vv][Aa][Rr]\([ \t\n\r\f]*--sp-[1-5][ \t\n\r\f]*(?:,|\))`
 const blank = text => text.replace(/[^\n\r\f]/g, ' ')
-const cssTrim = text => text.replace(/^[ \t\n\r\f]+|[ \t\n\r\f]+$/g, '')
+export const cssTrim = text => text.replace(/^[ \t\n\r\f]+|[ \t\n\r\f]+$/g, '')
 
 function skipString(text, start) {
   const quote = text[start]
@@ -141,7 +141,7 @@ function classAttrString(css, start) {
   return { text: `[class${op}"${value}${closed ? '"' : ''}`, end: closed ? i + 1 : i }
 }
 
-function maskCommentsAndStrings(css) {
+export function maskCommentsAndStrings(css) {
   if (css.charCodeAt(0) === 0xfeff) css = css.slice(1)
   let out = ''
   let i = 0
@@ -185,7 +185,7 @@ function spacingDecls(css) {
     .map(m => ({ prop: m[1].toLowerCase(), value: cssTrim(m[2]) }))
 }
 
-function propertyInitialValues(css) {
+export function propertyInitialValues(css) {
   const bare = maskCommentsAndStrings(css)
   const found = []
   for (const m of bare.matchAll(/(?:^|[;{}])[ \t\n\r\f]*@property[ \t\n\r\f]+(--[\w\u0080-\uFFFF-]+)[ \t\n\r\f]*\{/gi)) {
@@ -210,7 +210,7 @@ function propertyInitialValues(css) {
   return found
 }
 
-function customProps(css) {
+export function customProps(css) {
   const props = new Map()
   const add = (propLabel, value) => {
     if (!props.has(propLabel)) props.set(propLabel, [])
@@ -261,14 +261,14 @@ function plainPx(text, via) {
 
 const PROP_LABEL = /^--[\w\u0080-\uFFFF-]+$/
 
-function pxByProp(defs) {
+export function pxByProp(defs, exemptName = SP_NAME) {
   const sets = new Map([...defs.keys()].map(propLabel => [propLabel, new Set()]))
   const dependents = new Map()
   const collect = (value, into) => {
     let at = 0
     for (const span of varSpans(value)) {
       for (const found of plainPx(value.slice(at, span.start), null)) into.add(found.px)
-      if (!SP_NAME.test(span.name)) {
+      if (!exemptName.test(span.name)) {
         if (PROP_LABEL.test(span.name)) for (const px of sets.get(span.name) ?? []) into.add(px)
         else for (const found of plainPx(span.name, null)) into.add(found.px)
         if (span.fallback !== null) collect(span.fallback, into)
@@ -302,15 +302,15 @@ function varRefLabels(value) {
   return varSpans(value).flatMap(span => [span.name, ...(span.fallback === null ? [] : varRefLabels(span.fallback))])
 }
 
-function hardcodedPx(value, pxSets, via = null) {
+export function hardcodedPx(value, pxSets, via = null, exemptName = SP_NAME) {
   const found = []
   let at = 0
   for (const span of varSpans(value)) {
     found.push(...plainPx(value.slice(at, span.start), via))
-    if (!SP_NAME.test(span.name)) {
+    if (!exemptName.test(span.name)) {
       if (PROP_LABEL.test(span.name)) for (const px of pxSets.get(span.name) ?? []) found.push({ px, via: via ?? span.name })
       else found.push(...plainPx(span.name, via))
-      if (span.fallback !== null) found.push(...hardcodedPx(span.fallback, pxSets, via))
+      if (span.fallback !== null) found.push(...hardcodedPx(span.fallback, pxSets, via, exemptName))
     }
     at = span.end
   }
