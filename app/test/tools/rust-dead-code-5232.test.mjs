@@ -1,14 +1,16 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { BASELINE, compareCounts, countDeadAllows, maskRust, parseCargoJson, readBaseline, reportLines, scanAllows, shrinkCounts, UPDATE_CMD } from '../../../ci/rust-dead-code.mjs'
+import { BASELINE, compareCounts, platformNote, countDeadAllows, maskRust, parseCargoJson, readBaseline, reportLines, scanAllows, shrinkCounts, UPDATE_CMD } from '../../../ci/rust-dead-code.mjs'
 import { resolveBaseRef, existsAt, showAt } from '../helpers/pr-base.mjs'
 
 const APP = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const REPO = path.join(APP, '..')
-const REAL = fs.readFileSync(path.join(APP, 'test/tools/fixtures-5232/cargo-dead-code.jsonl'), 'utf8')
+const readLf = file => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n')
+const REAL = readLf(path.join(APP, 'test/tools/fixtures-5232/cargo-dead-code.jsonl'))
 const SCREEN = 'src/launch/term/screen_actions.rs'
 const OPEN = 'src/launch/term/open.rs'
 const SETTINGS = 'src/settings/mod.rs'
@@ -88,11 +90,27 @@ test('#5232 基準檔只准刪不准加：必須是 PR base（或本機 origin/m
 })
 
 test('#5232 CI 的 rust-test 工作真的跑棘輪腳本（PR 與推 main 都跑）', () => {
-  const wf = fs.readFileSync(path.join(REPO, '.github/workflows/asn-linux-build.yml'), 'utf8')
+  const wf = readLf(path.join(REPO, '.github/workflows/asn-linux-build.yml'))
   const start = wf.indexOf('\n  rust-test:')
   assert.ok(start >= 0, '找不到 rust-test 工作')
   const rest = wf.slice(start + 1)
   const next = rest.slice(1).search(/\n  [\w-]+:\n/)
   const job = next < 0 ? rest : rest.slice(0, next + 1)
   assert.match(job, /- name: Rust 死碼棘輪\n\s+run: node \.\.\/ci\/rust-dead-code\.mjs\n/)
+})
+
+test('#5232 Windows 檢出成 CRLF 時，fixture 與 workflow 讀進來照樣是 LF，兩支測試不會因換行紅', t => {
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'asn-5232-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const file = path.join(dir, 'crlf.jsonl')
+  fs.writeFileSync(file, REAL.replace(/\n/g, '\r\n'))
+  const got = readLf(file)
+  assert.equal(got, REAL)
+  assert.throws(() => parseCargoJson(got.replace(/.*build-finished.*\n/, '')), /沒有成功結束/)
+})
+
+test('#5232 不在 Linux 上直接跑檢查時，先講差異可能只是平台不同、不要照著刪', () => {
+  assert.equal(platformNote('linux', null), null)
+  assert.equal(platformNote('win32', '/tmp/out.json'), null)
+  for (const p of ['win32', 'darwin']) assert.match(platformNote(p, null), /不是 Linux.*不要照著刪/)
 })

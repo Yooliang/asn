@@ -183,6 +183,11 @@ export function reportLines(kind, { worse, better }) {
   return out
 }
 
+export function platformNote(platform, fromFile) {
+  if (platform === 'linux' || fromFile) return null
+  return `這台是 ${platform}，不是 Linux：基準記的是 Linux 桌面版的死碼，下面列的差異可能只是平台不同（有些程式只在 Linux 那條路用到），不要照著刪；以 CI 的結果為準，或到 Linux 上再跑一次。`
+}
+
 function argValue(name) {
   const i = process.argv.indexOf(name)
   return i >= 0 ? process.argv[i + 1] : null
@@ -209,7 +214,8 @@ function main() {
   const out = [...reportLines('warnings', compareCounts(base.warnings, cur.warnings)), ...reportLines('allows', compareCounts(base.allows, cur.allows))]
   console.log(`死碼警告 ${totalOf(cur.warnings)} 處（基準 ${totalOf(base.warnings)}）；關閉屬性 ${totalOf(cur.allows)} 處（基準 ${totalOf(base.allows)}）；${from ? '讀 ' + from : rustcVersion()}`)
   if (!out.length) return 0
-  console.error(out.join('\n'))
+  const note = platformNote(process.platform, from)
+  console.error((note ? [note, ...out] : out).join('\n'))
   return 1
 }
 
