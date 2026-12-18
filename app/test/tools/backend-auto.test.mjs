@@ -4,10 +4,10 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { execSync } from 'node:child_process'
-import { DOWN, M1, M2, M3, RELAY, withRepo } from '../helpers/backend-deploy-repo.mjs'
+import { DOWN, installTools, M1, M2, M3, RELAY, withRepo } from '../helpers/backend-deploy-repo.mjs'
 import { FAKE_KEY, main, planBackend, runBackend, SETUP_COMMANDS } from '../../../release/backend_auto.mjs'
 import { BACKEND_EVERY_MS, BACKEND_FAILED_MESSAGE, backendRound, blockedMessage, deployedMessage, gateOpenMessage } from '../../../release/backend_launch.mjs'
-import { main as deployMain, migrationCommand, PGLITE_VERSION, PROJECT_REF } from '../../../release/backend_deploy.mjs'
+import { main as deployMain, migrationCommand, PROJECT_REF, TOOLS_DIR } from '../../../release/backend_deploy.mjs'
 import { destructiveParts } from '../../../release/migration_risk.mjs'
 import { MAIN_LINE_MUST_PASS } from '../../../release/tag_check.mjs'
 
@@ -28,7 +28,7 @@ function auto(repo, { green = () => true, fail, status = 401, dryRun = false, re
   }
   const exec = (command, cwd) => {
     commands.push(command)
-    if (command.startsWith('npm ')) write(cwd, 'node_modules/@electric-sql/pglite/package.json', JSON.stringify({ version: PGLITE_VERSION }))
+    if (command.startsWith('npm ')) installTools((file, text) => write(cwd, file, text))
     else write(cwd, 'supabase/.temp/project-ref', PROJECT_REF)
   }
   const result = via({
@@ -49,15 +49,18 @@ test('#5203 上層資料夾有 package.json 時，準備指令裝的套件仍落
   try {
     const home = path.join(base, 'home')
     const tree = path.join(home, 'tmp', 'deploy')
+    const tools = path.join(tree, TOOLS_DIR)
     const pkg = path.join(base, 'probe')
-    fs.mkdirSync(tree, { recursive: true })
+    const env = { ...process.env, npm_config_offline: 'true', npm_config_audit: 'false', npm_config_fund: 'false' }
+    fs.mkdirSync(tools, { recursive: true })
     fs.mkdirSync(pkg)
     fs.writeFileSync(path.join(home, 'package.json'), '{"name":"someone-home","version":"1.0.0"}')
     fs.writeFileSync(path.join(pkg, 'package.json'), '{"name":"asn-setup-probe","version":"1.0.0"}')
-    const command = SETUP_COMMANDS[0].replace(/ @electric-sql\/pglite@\S+ supabase@2$/, ` "${pkg}"`)
-    assert.notEqual(command, SETUP_COMMANDS[0])
-    execSync(command, { cwd: tree, stdio: 'pipe', env: { ...process.env, npm_config_offline: 'true', npm_config_audit: 'false', npm_config_fund: 'false' } })
-    assert.ok(fs.existsSync(path.join(tree, 'node_modules', 'asn-setup-probe', 'package.json')), '套件要裝在部署用的那份裡')
+    const dependencies = { 'asn-setup-probe': `file:${path.relative(tools, pkg).replaceAll('\\', '/')}` }
+    fs.writeFileSync(path.join(tools, 'package.json'), JSON.stringify({ name: 'probe-tools', version: '1.0.0', dependencies }))
+    execSync('npm install --package-lock-only', { cwd: tools, stdio: 'pipe', env })
+    execSync(SETUP_COMMANDS[0], { cwd: tree, stdio: 'pipe', env })
+    assert.ok(fs.existsSync(path.join(tools, 'node_modules', 'asn-setup-probe', 'package.json')), '套件要裝在部署用的那份裡')
     assert.ok(!fs.existsSync(path.join(home, 'node_modules')), '不能裝到上層')
   } finally {
     fs.rmSync(base, { recursive: true, force: true })

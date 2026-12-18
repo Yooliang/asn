@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { isMainScript, repoRoot } from '../build/lib/root.mjs'
-import { main as deployMain, PGLITE_VERSION, PROBE_URL, PROJECT_REF } from './backend_deploy.mjs'
+import { LINK_COMMAND, main as deployMain, PROBE_URL, TOOLS_INSTALL } from './backend_deploy.mjs'
 import { ensureCommit, recordGroups, remoteTags, sideChanges, SIDES, tagName } from './deploy_record.mjs'
 import { CUT_WINDOW } from './release_gate.mjs'
 import { destructiveParts } from './migration_risk.mjs'
@@ -15,8 +15,8 @@ export const BLOCKED_MARKER = 'ASN_BACKEND_BLOCKED'
 export const GATE_OPEN_MARKER = 'ASN_BACKEND_GATE_OPEN'
 export const FAKE_KEY = 'asn-smoke-not-a-key'
 export const SETUP_COMMANDS = [
-  `npm i --prefix . --no-save --no-package-lock @electric-sql/pglite@${PGLITE_VERSION} supabase@2`,
-  `npx -y supabase@2 link --project-ref ${PROJECT_REF}`,
+  TOOLS_INSTALL,
+  LINK_COMMAND,
 ]
 
 function isAncestor(git, from, to) {

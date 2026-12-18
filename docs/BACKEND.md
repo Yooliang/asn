@@ -73,18 +73,21 @@ supabase/
 
 2026-10-22 擁有者授權：部署與套用 migration 由負責的 session 自行判斷執行，不需再徵求同意；部署前先跑完全套測試並確認舊版用戶端不會壞。花錢與不可回復的資料刪除仍要先問。
 
-工具：Supabase CLI（`npx supabase …`），需先 `supabase login`（個人存取權杖，不進 repo）。
+工具：Supabase CLI 和對帳用的 pglite，版本寫死在 `supabase/tools/package.json`、附鎖檔，照鎖檔裝、用裝好的那一份。需先 `node supabase/tools/node_modules/supabase/dist/supabase.js login`（個人存取權杖，不進 repo）。
 
 ```
+# 裝工具（倉庫根目錄）
+npm ci --prefix supabase/tools
+
 # 連結專案
-npx -y supabase@2 link --project-ref etccgmkrosbzpltudlgt
+node supabase/tools/node_modules/supabase/dist/supabase.js link --project-ref etccgmkrosbzpltudlgt
 
 # 部署只走這一支（詳見下面「部署指令與部署紀錄」）
 node release/backend_deploy.mjs db supabase/migrations/<檔名>.sql
 node release/backend_deploy.mjs fn
 
 # 臨時查詢（只讀為原則）
-npx -y supabase@2 db query --linked "select count(*) from relay.messages"
+node supabase/tools/node_modules/supabase/dist/supabase.js db query --linked "select count(*) from relay.messages"
 ```
 
 ### 自動部署（2026-12-18 起）
@@ -106,8 +109,8 @@ npx -y supabase@2 db query --linked "select count(*) from relay.messages"
 準備（在要部署的那個提交的工作目錄裡做一次）：
 
 ```
-npx -y supabase@2 link --project-ref etccgmkrosbzpltudlgt
-npm i --prefix . --no-save --no-package-lock @electric-sql/pglite@0.5.13 supabase@2
+npm ci --prefix supabase/tools
+node supabase/tools/node_modules/supabase/dist/supabase.js link --project-ref etccgmkrosbzpltudlgt
 git fetch origin main
 ```
 
@@ -127,13 +130,16 @@ git fetch origin main
 
 ```
 git fetch origin main
+npm ci --prefix supabase/tools
 git worktree add --detach ../asn-baseline e60016bc
 cd ../asn-baseline
-npx -y supabase@2 link --project-ref etccgmkrosbzpltudlgt
-npm i --prefix . --no-save --no-package-lock @electric-sql/pglite@0.5.13 supabase@2
+node <新版目錄>/supabase/tools/node_modules/supabase/dist/supabase.js link --project-ref etccgmkrosbzpltudlgt
+npm i --prefix . --no-save --no-package-lock @electric-sql/pglite@0.5.13
 node <新版目錄>/release/backend_deploy.mjs db --record-only
 node <新版目錄>/release/backend_deploy.mjs fn --record-only
 ```
+
+舊提交沒有 `supabase/tools/package.json` 時（函式回退同理），命令列用新版目錄裝好的那一份。
 
 不用列檔案。`<新版目錄>` 換成含這支工具的工作目錄路徑。
 
