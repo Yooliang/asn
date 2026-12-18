@@ -11,7 +11,8 @@ function listed(args, issues) {
   const at = args.indexOf('--state')
   const state = at < 0 ? 'open' : args[at + 1]
   const search = String(args[args.indexOf('--search') + 1] ?? '')
-  const hits = issues.filter(i => (state === 'all' || i.state === state.toUpperCase()) && search === `"${i.title}" in:title`)
+  const phrase = /^"(.*)" in:title$/.exec(search)?.[1]
+  const hits = issues.filter(i => (state === 'all' || i.state === state.toUpperCase()) && phrase !== undefined && i.title.includes(phrase))
   return JSON.stringify(hits.map(({ number, title }) => ({ number, title })))
 }
 
