@@ -26,7 +26,7 @@ export function crlfUnsafeSlices(src) {
     const raw = new Set()
     const events = []
     for (const m of chunk.matchAll(/let (?:mut )?(\w+)(?::[^=\n]+)? = ([^;]*);/g)) events.push({ at: m.index, let: m })
-    for (const m of chunk.matchAll(/\.(?:split|split_once|find|contains)\("((?:[^"\\]|\\.)*)"\)/g)) events.push({ at: m.index, call: m })
+    for (const m of chunk.matchAll(/\.(?:split|split_once|rsplit|rsplit_once|find|rfind|contains)\("((?:[^"\\]|\\.)*)"\)/g)) events.push({ at: m.index, call: m })
     events.sort((a, b) => a.at - b.at)
     for (const e of events) {
       if (e.let) {
@@ -72,4 +72,10 @@ test('#3082 守門自我測試：沒正規化會抓到，走出口或先換行�
   assert.deepEqual(crlfUnsafeSlices(replaced), [])
   const safe = '#[test]\nfn t() { let src = include_str!("x.rs"); let b = src.split("\\n}").next().unwrap(); }'
   assert.deepEqual(crlfUnsafeSlices(safe), [])
+  const rfindBad = '#[test]\nfn t() { let src = include_str!("x.rs"); let at = src.find("struct A ").unwrap(); let start = src[..at].rfind("\\n\\n").map(|i| i + 2).unwrap_or(0); }'
+  assert.equal(crlfUnsafeSlices(rfindBad).length, 1)
+  const rsplitBad = '#[test]\nfn t() { let src = include_str!("x.rs"); let tail = src.rsplit("\\n\\n").next().unwrap(); }'
+  assert.equal(crlfUnsafeSlices(rsplitBad).length, 1)
+  const rfindGood = '#[test]\nfn t() { let src = include_str!("x.rs").replace("\\r\\n", "\\n"); let at = src.find("struct A ").unwrap(); let start = src[..at].rfind("\\n\\n").map(|i| i + 2).unwrap_or(0); }'
+  assert.deepEqual(crlfUnsafeSlices(rfindGood), [])
 })
