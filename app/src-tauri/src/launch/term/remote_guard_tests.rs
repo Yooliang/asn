@@ -94,8 +94,7 @@ fn 守門_外來訊息的送鍵只有兩個本人按下的入口會呼叫_白名
     let lib_dir = root.join("lib");
     for f in files.iter().filter(|f| !allowed.contains(f) && !tests.contains(f) && !f.starts_with(&term_dir) && !f.starts_with(&lib_dir)) {
         let text = std::fs::read_to_string(f).unwrap();
-        for call in ["held_send", "permission_answer_with", "phone_answer_with", "partner_permission_answer", "partner_phone_answer"] {
-            // 本機畫面的入口只准走手機那一支，其他送鍵的路照樣不能碰
+        for call in ["held_send", "permission_answer_with", "phone_answer_with", "partner_phone_answer"] {
             if call == "partner_phone_answer" && *f == root.join("view/ask_local.rs") {
                 continue;
             }

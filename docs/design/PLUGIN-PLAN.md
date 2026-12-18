@@ -524,7 +524,7 @@ Rust 與資料都沒有格式變更：revert 即可。**不使用執行期旗標
 現況（只列事實）：
 
 - ACP：`Guard::ask_permission`（`acp_worker.rs:71`）→ `decide`（`acp_policy.rs:207`，政策判定）→ 需要人時走 `Approvals`（`acp_approvals.rs:94`，等本人回信，逾時走拒絕，見 `:196` 附近 `finish(&id, Answer::Deny)`）。
-- 終端畫面：Claude 的權限框／選項框由本人在電腦（`partner_permission_answer`，`term.rs:2835`）或手機（`phone_answer_with`，`:1787`；`perm_remote`）按；沒人按就一直停在畫面上，**不會自動送任何鍵**。
+- 終端畫面：Claude 的權限框／選項框由本人在電腦（終端畫面直接按鍵，或對話裡的詢問框 `ask_local`）或手機（`perm_remote`）按，後兩者送鍵都走 `phone_answer_with`；沒人按就一直停在畫面上，**不會自動送任何鍵**。
 
 新增（行為先與現況等價，再談擴充）：
 
