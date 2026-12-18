@@ -57,11 +57,11 @@ function fakeAccount() {
   const marks = {}
   const calls = []
   return {
-    marks, calls, off: false, offline: false, signedOut: false,
+    marks, calls, off: false, offline: false, signedOut: false, listOff: false,
     transportFor(mail) {
       const self = this
       return {
-        list: async () => ({ members: [{ id: 'H', agents: [{ name: '小文', status: 'idle', partner_id: PID }] }] }),
+        list: async () => { if (self.listOff) throw new Error('list 連線失敗'); return { members: [{ id: 'H', agents: [{ name: '小文', status: 'idle', partner_id: PID }] }] } },
         inbox: async () => ({ messages: mail.splice(0) }),
         ack: async () => ({}),
         readSync: async body => {
@@ -235,4 +235,37 @@ test('降量（#5114）：第一次補打失敗（沒登入）不算數，登入
   await A.syncReads()
   assert.equal(acct.calls.length, 1, '補打成功後沒未讀就不再打')
   await A.stop()
+})
+
+test('降量（#5114）：斷線重連後沒有未讀也補打一次，之後沒未讀不再打', async () => {
+  const acct = fakeAccount()
+  const A = device(acct, [])
+  await A.start(); await sleep(50)
+  const settled = acct.calls.length
+  await A.syncReads()
+  assert.equal(acct.calls.length, settled, '已補打過、沒未讀：不打')
+  acct.listOff = true
+  await A.refreshRoster()
+  assert.equal(A.conn, 'off')
+  acct.listOff = false
+  await A.refreshRoster(); await sleep(50)
+  assert.equal(A.conn, 'on')
+  assert.equal(acct.calls.length, settled + 1, '重連後名單刷新順便補打一次（沒未讀也打）')
+  await A.syncReads()
+  assert.equal(acct.calls.length, settled + 1, '補打成功後沒未讀就不再打')
+  await A.stop()
+})
+
+test('降量（#5114）：手機積信進來先強制取回別台已讀，別台讀過的積信不出現紅點', async () => {
+  const acct = fakeAccount()
+  const mail = []
+  const core = new AsnCore({ transport: acct.transportFor(mail), store: memStore(), selfNode: 'D', windowName: 'D-ASN', pollMs: 3_600_000, rosterMs: 3_600_000, backlogAfterMs: 300_000 })
+  await core.start(); await sleep(50)
+  const settled = acct.calls.length
+  acct.marks[PID] = 5000   // 啟動補打之後，別台才讀到 5000
+  mail.push({ ...mailAt('1', 4000), spooled: true })
+  await core.pull()
+  assert.equal(acct.calls.length, settled + 1, '積信進來強制補打一次（本機沒紅點也打）')
+  assert.equal(unreadOf(core), 0, '別台已讀過的積信不算未讀')
+  await core.stop()
 })
