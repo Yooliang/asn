@@ -1,11 +1,3 @@
-// #2163 PR-3b 第四道證明：行為探針。
-// 對執行檔設 ASN_SHOT_LOGIN 後啟動（--shot，只連本機假後端）：
-//   - 正式 exe：假後端一定不能收到 node_claim（讀不到測試變數，所以沒有假登入）
-//   - hooks 版 exe：一定要收到 node_claim（同一個探針，證明探針本身有效，不是因為壞掉才沒收到）
-// 只能在 CI 上跑（會真的開視窗）。用法：node build/hooks-probe.mjs --release <正式 exe> --hooks <hooks 版 exe>
-import fs from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
 import { parseFileFlags, printVerdict } from './lib/cli-flags.mjs'
 import { isMainScript } from './lib/root.mjs'
 
@@ -27,8 +19,8 @@ export function judgeProbe(r, expect) {
   return claims > 0 ? { ok: true, message: `hooks 版：收到 ${claims} 次 node_claim（探針有效）` } : { ok: false, message: `hooks 版沒收到 node_claim（請求：${reqs.map(q => q.action).join(',')}）：探針沒有對照組，不能放行` }
 }
 
-export async function probe(exe, expect, runShot) {
-  const out = fs.mkdtempSync(path.join(os.tmpdir(), `asn-probe-${expect}-`))
+export async function probe(exe, expect, runShot, makeOutDir) {
+  const out = makeOutDir(`asn-probe-${expect}-`)
   const r = await runShot(out, exe, { login: PROBE_EMAIL, noTabs: true, timeoutMs: 120_000 })
   const j = judgeProbe(r, expect)
   return { ...j, message: `${exe}：${j.message}`, log: r.log }
@@ -45,10 +37,10 @@ export function parseArgs(argv) {
 export async function main(argv = process.argv.slice(2)) {
   const p = parseArgs(argv)
   if (p.error) { console.error(`行為探針：${p.error}`); return 2 }
-  const { runShot } = await import('../app/test/smoke/shots/shot.mjs')
+  const { runShot, e2eTmpDir } = await import('../app/test/smoke/shots/shot.mjs')
   let bad = 0
   for (const [exe, expect] of [[p.hooks, 'claim'], [p.release, 'noclaim']]) {
-    const r = await probe(exe, expect, runShot)
+    const r = await probe(exe, expect, runShot, e2eTmpDir)
     printVerdict(r)
     if (!r.ok) { bad++; console.log(String(r.log ?? '').trim().split('\n').slice(-30).join('\n')) }
   }

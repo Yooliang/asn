@@ -112,3 +112,55 @@ test('#5149 截圖工具會匯入 tmp-dir.mjs，改它要跑全套畫面檢查',
   assert.equal(kindOf('app/test/helpers/tmp-dir.mjs'), 'all')
   assert.equal(kindOf('app/test/helpers/pr-base.mjs'), 'none')
 })
+
+test('#5164 hooks-probe 的輸出資料夾：沒設 ASN_E2E_KEEP 時程序結束就刪', () => {
+  const root = tmpDir('asn-5164-')
+  const got = runIn(root, `
+    import fs from 'node:fs'
+    import path from 'node:path'
+    import { probe } from ${JSON.stringify(new URL('../../../build/hooks-probe.mjs', import.meta.url).href)}
+    import { e2eTmpDir } from ${mod('smoke/shots/shot.mjs')}
+    let out = ''
+    const fakeShot = async dir => { out = dir; fs.writeFileSync(path.join(dir, 'a.png'), 'x'); return { code: 0, relay: { reqs: [{ action: 'node_claim' }] }, files: ['a.png'], log: '' } }
+    const r = await probe('hooks.exe', 'claim', fakeShot, e2eTmpDir)
+    console.log(JSON.stringify({ out, ok: r.ok, had: fs.existsSync(path.join(out, 'a.png')) }))
+  `)
+  assert.equal(got.ok, true)
+  assert.equal(got.had, true)
+  assert.equal(path.dirname(got.out), root)
+  assert.match(path.basename(got.out), /^asn-probe-claim-/)
+  assert.equal(fs.existsSync(got.out), false, `${got.out} 沒刪`)
+  assert.deepEqual(fs.readdirSync(root), [])
+})
+
+test('#5164 hooks-probe 的輸出資料夾：設了 ASN_E2E_KEEP 就留在那底下，不刪', () => {
+  const root = tmpDir('asn-5164-')
+  const keep = path.join(root, 'keep')
+  const got = runIn(root, `
+    import { probe } from ${JSON.stringify(new URL('../../../build/hooks-probe.mjs', import.meta.url).href)}
+    import { e2eTmpDir } from ${mod('smoke/shots/shot.mjs')}
+    let out = ''
+    const fakeShot = async dir => { out = dir; return { code: 0, relay: { reqs: [] }, files: ['a.png'], log: '' } }
+    await probe('asn.exe', 'noclaim', fakeShot, e2eTmpDir)
+    console.log(JSON.stringify({ out }))
+  `, { ASN_E2E_KEEP: keep })
+  assert.equal(path.dirname(got.out), keep)
+  assert.match(path.basename(got.out), /^asn-probe-noclaim-/)
+  assert.equal(fs.existsSync(got.out), true, '設了 ASN_E2E_KEEP 的要留著')
+})
+
+test('#5164 選檔測試檔只剩 tmpDir 一條刪除路：makeBrowserSession 不再收 files，收尾不再吞錯刪檔', () => {
+  const read = rel => fs.readFileSync(new URL(rel, import.meta.url), 'utf8')
+  const cdp = read('../smoke/lib/cdp-lib.mjs')
+  assert.equal(/\bfiles\b/.test(cdp), false, 'cdp-lib 不該再有 files 參數或刪除段')
+  for (const rel of ['../smoke/smoke-ui.mjs', '../smoke/shots/ui-shots.mjs', '../../../site_demo/check.mjs']) {
+    assert.equal(/makeBrowserSession\(\{[^}]*\bfiles\b/.test(read(rel)), false, `${rel} 不該再傳 files`)
+  }
+})
+
+test('#5164 build 腳本不再自己在系統暫存開資料夾', () => {
+  for (const rel of ['../../../build/hooks-probe.mjs', '../../../build/linux-desktop-check.mjs']) {
+    const src = fs.readFileSync(new URL(rel, import.meta.url), 'utf8')
+    assert.equal(/\btmpdir\(\)|process\.env\.(TMPDIR|TEMP|TMP)\b/.test(src), false, `${rel} 改用 tmpDir 或 e2eTmpDir`)
+  }
+})
