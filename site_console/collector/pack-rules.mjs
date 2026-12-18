@@ -66,7 +66,7 @@ export function mergeReview(comments, head) {
 }
 
 const LIGHT = [/^docs\//, /\.md$/i, /(^|\/)(tests?|__tests__|golden)\//, /([._-]test\.|_test\.|tests\.rs$)/];
-const STRICT = [/^\.github\//, /^supabase\//, /(^|\/)(AGENTS|CLAUDE|SKILL)\.md$/i, /開發紀律\.md$/, /key|secret|crypt|(?<!de)sign|trust|perm|auth|pair|login|token|publish|release|deploy|security/i];
+const STRICT = [/^\.github\//, /^supabase\//, /^site_console\/(collector|cloud|test|test-helpers)\//, /(^|\/)(AGENTS|CLAUDE|SKILL)\.md$/i, /開發紀律\.md$/, /key|secret|crypt|(?<!de)sign|trust|perm|auth|pair|login|token|publish|release|deploy|security/i];
 export function isLight({ files }) {
   const all = files.nodes.length > 0 && files.nodes.length >= files.totalCount;
   return all && files.nodes.every((f) => !['RENAMED', 'COPIED'].includes(f.changeType) && LIGHT.some((re) => re.test(f.path)) && !STRICT.some((re) => re.test(f.path)));
