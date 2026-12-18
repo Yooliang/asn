@@ -16,6 +16,7 @@ import { handleDeviceReplace, handleDeviceReplaceCandidates, handleDeviceReplace
 import { findSentByClientId, parseClientId, sendWithClientId } from "../_shared/send_client_id.ts";
 import { bellTopicsOf, handleChatHistory, personArgs, voiceArgs } from "../_shared/account_me.ts";
 import { normalizeRosterAgents, planRosterGroupSync, rosterBellTopics, rosterDropped } from "../_shared/roster.ts";
+import { scheduleRosterBellFlush } from "../_shared/roster_bell.ts";
 import { parseWindowRename } from "../_shared/window_rename.ts";
 import { sanitizeClaudeMod } from "../_shared/claude_mod.ts";
 import { sanitizeInboxHold, sanitizeInboxHoldExtra, sanitizeInboxHoldKind } from "../_shared/inbox_hold.ts";
@@ -393,9 +394,9 @@ async function handle(req: Request): Promise<Response> {
     if (error) { console.error(error); return json(500, { error: "internal" }); }
     if (data?.error === "forbidden") return json(403, { error: "forbidden" });
     if (data?.error) return json(400, { error: data.error });
-    // 名單有變（忙碌／閒置／說明）：資料庫回同帳號其他設備的門鈴（已做 2 秒頻率限制），敲一下讓它們立刻重拉名單。舊資料庫沒這個鍵＝不敲
-    for (const t of rosterBellTopics(data)) await ring(t, ROSTER_BELL);
-    // 機器橋把本機 launcher.json 的摘要（profile 名、cwd 白名單、每小時上限）附在名單一起回報；沒帶 launcher 欄位就不動
+    const ringRoster = (t: string) => ring(t, ROSTER_BELL);
+    for (const t of rosterBellTopics(data)) await ringRoster(t);
+    scheduleRosterBellFlush({ rpc: async (fn, args) => await db.rpc(fn, args), ring: ringRoster, sleep: (ms) => new Promise((r) => setTimeout(r, ms)), background: signal.background }, me.id, data);
     let launcherExtra: Record<string, unknown> = {};
     if ("launcher" in b) {
       const applied = await applyLauncher(async (fn, args) => await db.rpc(fn, args), me.id, b.launcher);
