@@ -462,11 +462,9 @@ jobs:
       - name: 檢查電腦版（Windows）能編譯
         run: cargo check --locked --lib
 
-      - name: 跑 Windows 才有的測試（統一寫入重試、金鑰憑證守門、讀寫政策的路徑判定與接合點）
-        run: "cargo test --locked --lib -j 2 -- settings:: quota_readers:: bridge::engines::acp_ download_mark:: saved_loc:: attach::mark_tests bridge::orphans::group::job::"
+      - name: 跑 Windows 才有的測試與收發室連線重試測試（統一寫入重試、金鑰憑證守門、讀寫政策的路徑判定與接合點、連線被拒與退避重試）
+        run: "cargo test --locked --lib -j 2 -- settings:: quota_readers:: bridge::engines::acp_ download_mark:: saved_loc:: attach::mark_tests bridge::orphans::group::job:: relay::tests::連線階段失敗 relay::tests::送到後台才失敗 relay::tests::寄信_ relay::tests::呼叫端自己帶了 relay::tests::其他動作_ relay::tests::假後端的埠 relay::tests::暫時性錯誤 relay::tests::連線失敗的說明 relay::tests::t1778_ relay::tests::關閉時後台連不上 relay::entry_tests:: relay::offline_3201_tests:: relay::closed_port_3031_tests::"
 
-      # #1860 F PR3：工作管理員「重啟終端服務」在 Windows 上用真的 mux 驗過一輪（取代測試機實按）。
-      # 取得的是安裝檔用的同一份自建 release（版本與雜湊讀 wezterm-pins.json，驗建置來源證明要 gh）；放進 resources/wezterm（工作樹裡的占位檔會被換成真的，只在這台 runner 上）
       - name: Windows 取得 WezTerm（自建 release、核對雜湊）
         shell: bash
         env:
