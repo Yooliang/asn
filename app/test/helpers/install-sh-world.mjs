@@ -90,7 +90,7 @@ case "$1" in
   show) case "$3" in
       --property=FragmentPath) [ ! -f "$u" ] || echo "$u" ;;
       --property=User) sed -n 's/^User=//p' "$u" ;;
-      --property=OOMPolicy) ${oldSystemd ? ':' : 'echo stop'} ;;
+      --property=OOMPolicy) [ ! -f "$u" ] || ${oldSystemd ? ':' : 'echo stop'} ;;
       --property=Restart) both | sed -n 's/^Restart=//p' | tail -n 1 ;;
       --property=ExecStart) [ "$n" != "${blankExecStart || 'none'}" ] || exit 0; l=$(both | sed -n 's/^ExecStart=\(\/[^ ]* run.*\)$/\1/p' | tail -n 1); [ -z "$l" ] || echo "{ path=$(echo "$l" | cut -d' ' -f1) ; argv[]=$l ; ignore_errors=no ; pid=0 }" ;;
       --property=ExecStartPre) both | sed -n 's/^ExecStartPre=-\(.*\)$/{ path=guard ; argv[]=\1 ; ignore_errors=yes }/p' ;;

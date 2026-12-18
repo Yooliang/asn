@@ -84,6 +84,7 @@ jobs:
           }
           cat "$RUNNER_TEMP/logs/second.txt"
           grep -q '沿用原本的金鑰' "$RUNNER_TEMP/logs/second.txt"
+          ! grep -q 'systemd 版本太舊' "$RUNNER_TEMP/logs/second.txt"
           sha256sum -c "$RUNNER_TEMP/logs/key.sha"
           sha256sum -c "$RUNNER_TEMP/logs/bin.sha"
           systemctl cat asn-bridge.service >"$RUNNER_TEMP/logs/unit1.txt"

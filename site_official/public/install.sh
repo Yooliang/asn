@@ -389,11 +389,11 @@ start_service() {
     say "服務 asn-bridge.service 已經存在，保留原本的設定。"
     ! oom_supported || keep_oom
   else
-    oom_supported || true
     write_unit
     $sudo_cmd install -m 644 "$tmp/asn-bridge.service" "$unit_dir/asn-bridge.service" || fail "寫不進 $unit_dir/asn-bridge.service"
   fi
   $sudo_cmd systemctl daemon-reload
+  [ "$service_exists" = yes ] || oom_supported || true
   if self_updating; then
     restart=$changed
   else

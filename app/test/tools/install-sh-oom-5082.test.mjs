@@ -17,7 +17,7 @@ const rewriteUnit = (w, edit) => {
   fs.writeFileSync(file, edit(fs.readFileSync(file, 'utf8')))
 }
 
-test('#5082 範本與 install.sh 新寫的服務都明寫 OOMPolicy=continue 與 KillMode=process，新裝的不另外補 drop-in', { skip }, async () => {
+test('#5082 範本與 install.sh 新寫的服務都明寫 OOMPolicy=continue 與 KillMode=process，新裝的不另外補 drop-in，也不誤報 systemd 太舊', { skip }, async () => {
   for (const want of ['OOMPolicy=continue', 'KillMode=process']) {
     assert.ok(lines(fs.readFileSync(TEMPLATE, 'utf8')).includes(want), `範本 ${want}`)
     assert.ok(lines(fs.readFileSync(INSTALL, 'utf8')).includes(want), `install.sh ${want}`)
@@ -28,6 +28,7 @@ test('#5082 範本與 install.sh 新寫的服務都明寫 OOMPolicy=continue 與
   assert.ok(lines(w.read(UNIT)).includes('OOMPolicy=continue'))
   assert.equal(w.read(DROP), '')
   assert.doesNotMatch(r.stdout, SAID)
+  assert.doesNotMatch(r.stdout, OLD, '新裝時單元還沒裝進去就判斷，會把支援的 systemd 誤報成太舊')
 })
 
 test('#5082 已裝的服務沒寫 OOMPolicy：重跑只另外補一個 drop-in，原本的單元一個字都不動，再重跑不重複補', { skip }, async () => {
