@@ -11,7 +11,9 @@ pub(super) async fn usage_recalc(app: State<'_, App>, m: State<'_, bridge::Manag
     let session = live_partner::live_session(&m, &partner_id)?.to_string();
     let data_dir = app.data_dir.clone();
     tokio::task::spawn_blocking(move || {
-        // 找不到對話檔（已被清掉、或用自訂設定資料夾）：交給 recalc 處理——有存值就沿用舊值並標 kept_old，沒有才回白話錯誤
+        if let Some(rollout) = usage_totals::codex::rollouts().remove(&session) {
+            return usage_totals::recalc_codex(&data_dir, &partner_id, &session, &rollout, heartbeat::now_ms());
+        }
         let path = usage_totals::transcript_in(&crate::claude_dirs::read_roots(), &session).unwrap_or_default();
         usage_totals::recalc(&data_dir, &partner_id, &session, &path, heartbeat::now_ms())
     })
