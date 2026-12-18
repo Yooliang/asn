@@ -244,12 +244,6 @@ export function collectBindings(code, imports = []) {
   return { bindings, functions, classes, scopes }
 }
 
-export function resolveBinding(bindings, ident, at) {
-  const candidates = bindings.filter(b => b.ident === ident && b.scopeStart <= at && at < b.scopeEnd)
-  if (!candidates.length) return null
-  return candidates.sort((a, b) => (a.scopeEnd - a.scopeStart) - (b.scopeEnd - b.scopeStart) || b.identAt - a.identAt)[0]
-}
-
 const pascal = ident => /^[A-Z][a-z]/.test(ident ?? '') || /^[A-Z][A-Za-z]*[a-z][A-Za-z]*$/.test(ident ?? '')
 
 function isRenderFunction(code, start, end) {

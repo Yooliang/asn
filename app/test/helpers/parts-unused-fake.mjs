@@ -5,6 +5,31 @@ import { wordBefore } from './parts-unused-pattern.mjs'
 
 const inSpans = (spans, at) => spans.some(([a, b]) => at >= a && at < b)
 
+export function conditionalAssign(code, scopes, at) {
+  if (scopes.some(s => s.start > 0 && s.start <= at && at < s.end)) return true
+  let depth = 0
+  for (let k = at - 1; k >= 0; k--) {
+    const c = code[k]
+    if (')]}'.includes(c)) depth++
+    else if (c === '{') { if (!depth) break; depth-- }
+    else if ('(['.includes(c) && depth) depth--
+    else if (!depth && c === ';') break
+    else if (!depth && (code.startsWith('&&', k) || code.startsWith('||', k) || code.startsWith('??', k))) return true
+    else if (!depth && c === '?' && code[k + 1] !== '.' && code[k + 1] !== '?') return true
+  }
+  if (['else', 'do'].includes(wordBefore(code, at))) return true
+  let prevAt = at - 1
+  while (prevAt >= 0 && /\s/.test(code[prevAt])) prevAt--
+  if (code[prevAt] === ')') {
+    let parens = 0
+    for (let k = prevAt; k >= 0; k--) {
+      if (code[k] === ')') parens++
+      else if (code[k] === '(' && !--parens) return ['if', 'for', 'while'].includes(wordBefore(code, k))
+    }
+  }
+  return false
+}
+
 export function fakeAndComponents({ code, withStrings, consts, scopes, classes, patternSpans, importSpans, exportSpans, registries, resolveLocal }) {
   const realBraces = new Set(scopes.map(s => s.start))
   const classBraces = new Set(classes.map(c => c.bodyStart))
@@ -70,6 +95,18 @@ export function fakeAndComponents({ code, withStrings, consts, scopes, classes, 
     }
   }
   const computedKeySpans = []
+  const openOf = new Map()
+  {
+    const stack = []
+    for (let i = 0; i < code.length; i++) {
+      if ('([{'.includes(code[i])) stack.push(i)
+      else if (')]}'.includes(code[i])) {
+        const open = stack.at(-1)
+        if (open !== undefined && '([{'.indexOf(code[open]) === ')]}'.indexOf(code[i])) { stack.pop(); openOf.set(i, open) }
+      }
+    }
+  }
+  const scopeBraces = new Set([...scopes.map(s => s.start), ...classBraces])
   for (let i = 0; i < code.length; i++) {
     if (code[i] !== '[') continue
     const close = matchBracket(code, i)
@@ -77,9 +114,19 @@ export function fakeAndComponents({ code, withStrings, consts, scopes, classes, 
     const prev = sigBefore(code, i)
     const after = sigAfter(code, close + 1)
     const prevWord = wordBefore(code, i)
-    const memberAccess = (/[)\]}]/.test(prev) || (/[\w$]/.test(prev)
-      && !['return', 'throw', 'case', 'typeof', 'void', 'delete', 'new', 'in', 'of', 'instanceof', 'yield', 'await', 'else', 'do', 'const', 'let', 'var'].includes(prevWord)))
-      || code.slice(Math.max(0, i - 3), i).includes('?.')
+    let prevAt = i - 1
+    while (prevAt >= 0 && /\s/.test(code[prevAt])) prevAt--
+    let memberAccess = code.slice(Math.max(0, i - 3), i).includes('?.')
+    if (/[\w$]/.test(prev)) {
+      memberAccess = !['return', 'throw', 'case', 'typeof', 'void', 'delete', 'new', 'in', 'of', 'instanceof', 'yield', 'await', 'else', 'do', 'const', 'let', 'var', 'default'].includes(prevWord)
+    } else if (prev === ']') memberAccess = true
+    else if (prev === ')') {
+      const open = openOf.get(prevAt)
+      memberAccess = open !== undefined && !['if', 'for', 'while', 'switch', 'catch', 'with'].includes(wordBefore(code, open))
+    } else if (prev === '}') {
+      const open = openOf.get(prevAt)
+      memberAccess = open !== undefined && !scopeBraces.has(open)
+    }
     const objectKey = '{,'.includes(prev) && after === ':'
     if ((memberAccess || objectKey) && !inSpans(patternSpans, i)) computedKeySpans.push([i + 1, close])
   }

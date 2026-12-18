@@ -62,7 +62,7 @@ export function parsePattern(code, start, end) {
       const keySeg = code.slice(ea, colon).trim()
       const quoted = keySeg.match(/^['"]([^'"]*)['"]$/)
       const computed = keySeg.match(/^\[\s*(?:['"]([^'"]*)['"]|([A-Za-z_$][\w$]*))\s*\]$/)
-      const key = quoted ? quoted[1] : computed ? computed[1] ?? null : new RegExp(`^${IDENT}$`).test(keySeg) ? keySeg : keySeg
+      const key = quoted ? quoted[1] : computed ? computed[1] ?? null : keySeg
       entries.push({ key, computedIdent: computed?.[2] ?? null, value: parsePattern(code, colon + 1, eb) })
     }
     return { ...node, kind: 'object', entries }

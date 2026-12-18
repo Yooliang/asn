@@ -198,6 +198,13 @@ export function auditPartsExports(files, allowance = {}) {
           reg.externalUsed = true
           changed = true
         }
+        if ((reg.liveLocal || reg.externalUsed) && (reg.partialAssign || reg.conditionalAssign)) {
+          let prev = reg.prevVersion
+          while (prev && reg.partialAssign && prev.partialAssign && prev.propKey === reg.propKey && !reg.conditionalAssign) {
+            prev = prev.prevVersion
+          }
+          if (prev && !prev.liveLocal) { prev.liveLocal = true; changed = true }
+        }
         const enclosingLive = !reg.enclosing || reg.enclosing.liveLocal || reg.enclosing.externalUsed
         if (reg.enclosingDead || !enclosingLive) continue
         if (!reg.liveLocal && !reg.externalUsed) continue

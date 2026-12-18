@@ -1,12 +1,12 @@
 import {
   IDENT, strip, sigBefore, sigAfter, matchBracket, topEntries, exprEnd, splitTop, trimSpan,
-  stringConsts, componentObject, objectIsComponent, resolveSpec,
+  stringConsts, componentObject, objectIsComponent, resolveSpec, bracketContext,
 } from './parts-unused-parse.mjs'
 import {
   collectBindings, exportedBindings, parsePattern, patternBindings,
   valueAtPath, literalObject, componentNames, wordBefore, wordAt, skipWs,
 } from './parts-unused-bind.mjs'
-import { fakeAndComponents } from './parts-unused-fake.mjs'
+import { fakeAndComponents, conditionalAssign } from './parts-unused-fake.mjs'
 export { auditPartsExports, unusedPartsExports } from './parts-unused-audit.mjs'
 
 export const SETTING_PARTS = 'ui/parts/setting-parts.mjs'
@@ -168,24 +168,30 @@ export function parseFile(file, text) {
     }
     i = close
   }
+  const { quotedSpans, innerBracket } = bracketContext(code)
+  const scopeStarts = new Set(scopes.map(s => s.start))
+  const classStarts = new Set(classes.map(c => c.bodyStart))
   const bindingAts = new Set(bindings.map(b => b.identAt))
   for (const m of code.matchAll(new RegExp(IDENT, 'g'))) {
     const ident = m[0]
     const at = m.index
     if (bindingAts.has(at) || inSpans(importSpans, at) || inSpans(exportSpans, at) || inSpans(patternSpans, at)) continue
-    if (sigBefore(code, at) === '.') continue
+    if (inSpans(quotedSpans, at) || sigBefore(code, at) === '.') continue
     let j = skipWs(code, at + ident.length)
     let member = false
+    const props = []
     while (true) {
       if (code[j] === '.' || (code[j] === '?' && code[j + 1] === '.')) {
-        const prop = code.slice(j).match(new RegExp(`^\\??\\.\\s*${IDENT}`))
+        const prop = code.slice(j).match(new RegExp(`^\\??\\.\\s*(${IDENT})`))
         if (!prop) break
         member = true
+        props.push(prop[1])
         j = skipWs(code, j + prop[0].length)
       } else if (code[j] === '[') {
         const close = matchBracket(code, j)
         if (close < 0) break
         member = true
+        props.push(code.slice(j + 1, close).trim().replace(/^['"]|['"]$/g, ''))
         j = skipWs(code, close + 1)
       } else break
     }
@@ -193,15 +199,32 @@ export function parseFile(file, text) {
     if (!op) continue
     const rhsStart = j + op.length
     const rhsEnd = exprEnd(code, rhsStart, ',;)]}')
+    const enclosingClass = classes
+      .filter(c => c.bodyStart <= at && at < c.bodyEnd)
+      .sort((a, b) => (a.bodyEnd - a.bodyStart) - (b.bodyEnd - b.bodyStart))[0]
+    const classBinding = enclosingClass && bindings.find(b => b.kind === 'class' && b.cls === enclosingClass)
     if (member) {
-      deadSpans.push([rhsStart, rhsEnd])
+      const base = ident === 'this' ? classBinding : resolveLocal(ident, at)
+      if (!base || base.kind === 'import' || base.kind === 'param') { deadSpans.push([rhsStart, rhsEnd]); continue }
+      addRegistry({
+        binding: base, ident: base.ident, identAt: at, spans: [[rhsStart, rhsEnd]], excludeSpans: [],
+        exported: base.exported, exportedNames: base.exportedNames ?? [],
+        versionAt: at, propOwn: true, partialAssign: true, propKey: props.join('.'),
+        conditionalAssign: conditionalAssign(code, scopes, at),
+      })
+    } else if (enclosingClass && innerBracket[at] === enclosingClass.bodyStart && classBinding) {
+      addRegistry({
+        binding: classBinding, ident: classBinding.ident, identAt: at, spans: [[rhsStart, rhsEnd]], excludeSpans: [],
+        exported: classBinding.exported, exportedNames: classBinding.exportedNames ?? [],
+        versionAt: at, propOwn: true, partialAssign: true, propKey: ident,
+      })
     } else {
       const binding = pseudoBinding(ident, at)
       if (binding.kind === 'import') continue
       addRegistry({
         binding, ident, identAt: at, spans: [[rhsStart, rhsEnd]], excludeSpans: [],
         exported: binding.exported, exportedNames: binding.exportedNames ?? [],
-        versionAt: at, propOwn: !isHostInit(rhsStart, rhsEnd),
+        versionAt: at, propOwn: !isHostInit(rhsStart, rhsEnd), conditionalAssign: conditionalAssign(code, scopes, at),
       })
     }
   }
@@ -250,17 +273,34 @@ export function parseFile(file, text) {
     const spread = /\.\.\.\s*$/.test(code.slice(Math.max(0, at - 8), at))
     const afterRaw = code.slice(at + ident.length).match(/^[ \t]*(.)/)?.[1] ?? ''
     const beforeOnLine = code.slice(code.lastIndexOf('\n', at) + 1, at).trim()
-    const bare = (beforeOnLine === '' || /^[;{}]+$/.test(beforeOnLine) || prev === '' || ';{}'.includes(prev))
-      && (afterRaw === '' || afterRaw === ';' || afterRaw === '\n')
+    const inner = innerBracket[at]
+    const bareContext = inner < 0 || scopeStarts.has(inner) || classStarts.has(inner)
+    const bare = bareContext
+      && (beforeOnLine === '' || /^[;{}]+$/.test(beforeOnLine) || prev === '' || ';{}'.includes(prev))
+      && (afterRaw === '' || afterRaw === ';' || afterRaw === '\n' || (next === '}' && ';{}'.includes(prev)))
     const prevWord = wordBefore(code, at)
     const nextWord = wordAt(code, at + ident.length)
+    let targetEnd = skipWs(code, at + ident.length)
+    while (true) {
+      const prop = code.slice(targetEnd).match(new RegExp(`^\\??\\.\\s*${IDENT}`))
+      if (prop) { targetEnd = skipWs(code, targetEnd + prop[0].length); continue }
+      if (code[targetEnd] === '[') {
+        const close = matchBracket(code, targetEnd)
+        if (close < 0) break
+        targetEnd = skipWs(code, close + 1)
+        continue
+      }
+      break
+    }
+    const assignTarget = prev !== '.' && !!assignOpAt(code, targetEnd)
     const callOpen = next === '(' ? code.indexOf('(', at + ident.length) : -1
     const methodLike = callOpen >= 0 && sigAfter(code, matchBracket(code, callOpen) + 1) === '{'
-    const weak = prev === '!' || prev === '~'
+    const pascal = /^[A-Z][a-z]/.test(ident) || /^[A-Z][A-Za-z]*[a-z][A-Za-z]*$/.test(ident)
+    const weak = pascal && (prev === '!' || prev === '~'
       || /^(?:===|!==|==|!=|<=|>=|<|>)/.test(code.slice(at + ident.length).trimStart())
       || /(?:===|!==|==|!=|<=|>=|<|(?<![-=])>)\s*$/.test(code.slice(0, at))
-      || nextWord === 'instanceof' || prevWord === 'instanceof'
-    let value = !inSpans(importSpans, at) && !inSpans(exportSpans, at) && !bare && !weak
+      || nextWord === 'instanceof' || prevWord === 'instanceof')
+    let value = !inSpans(importSpans, at) && !inSpans(exportSpans, at) && !inSpans(quotedSpans, at) && !bare && !weak
       && !bindingAts.has(at)
       && !/\b(?:void|typeof|delete)\s*$/.test(code.slice(Math.max(0, at - 12), at))
       && !['break', 'continue'].includes(prevWord)
@@ -268,12 +308,12 @@ export function parseFile(file, text) {
       && !(next === ':' && '{,;}'.includes(prev))
       && !(methodLike && '{,;}'.includes(prev))
       && !(methodLike && ['get', 'set', 'async', 'static'].includes(prevWord))
-      && !assignOpAt(code, skipWs(code, at + ident.length))
+      && !assignTarget
       && code.slice(at + ident.length, at + ident.length + 2) !== '++'
       && code.slice(at + ident.length, at + ident.length + 2) !== '--'
       && code.slice(Math.max(0, at - 2), at) !== '++'
       && code.slice(Math.max(0, at - 2), at) !== '--'
-      && !inSpans(computedKeySpans, at)
+      && !(pascal && inSpans(computedKeySpans, at))
       && !inSpans(fakeSpans, at)
     if (value && inSpans(componentsSpans, at) && !componentsAllowed.has(at)) value = false
     while (spanCursor < spansByStart.length && spansByStart[spanCursor].span[0] <= at) {
@@ -292,7 +332,10 @@ export function parseFile(file, text) {
     if (!registriesByBinding.has(reg.binding.id)) registriesByBinding.set(reg.binding.id, [])
     registriesByBinding.get(reg.binding.id).push(reg)
   }
-  for (const versions of registriesByBinding.values()) versions.sort((a, b) => a.versionAt - b.versionAt)
+  for (const versions of registriesByBinding.values()) {
+    versions.sort((a, b) => a.versionAt - b.versionAt)
+    versions.forEach((reg, idx) => { reg.prevVersion = versions[idx - 1] ?? null })
+  }
   const versionFor = (binding, at) => {
     const versions = registriesByBinding.get(binding.id) ?? []
     const before = versions.filter(r => r.versionAt <= at)
@@ -369,6 +412,8 @@ export function parseFile(file, text) {
     return out
   }
   const bareMember = (head, member) => {
+    const inner = innerBracket[head.at]
+    if (inner >= 0 && !scopeStarts.has(inner) && !classStarts.has(inner)) return false
     const before = code.slice(code.lastIndexOf('\n', head.at) + 1, head.at).trim()
     const after = code.slice(member.at + member.ident.length).match(/^[ \t]*(.)/)?.[1] ?? ''
     return (before === '' || /^[;{}]+$/.test(before)) && (after === '' || after === ';' || after === '\n')

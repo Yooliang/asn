@@ -7,10 +7,28 @@ export function strip(text, keepStrings) {
   const masked = stripSlashComments(text, { maskLiterals: 'blank' })
   return masked.replace(/'[^'\n]*'|"[^"\n]*"/g, (quoted, at) => {
     const inner = text.slice(at + 1, at + quoted.length - 1)
-    const keyLike = /^[A-Za-z_$][\w$]*$/.test(inner)
-      && (sigAfter(masked, at + quoted.length) === ':' || sigBefore(masked, at) === '[')
+    const before = sigBefore(masked, at)
+    const after = sigAfter(masked, at + quoted.length)
+    const keyLike = (/^[A-Za-z_$][\w$]*$/.test(inner) && (after === ':' || before === '['))
+      || ('{,'.includes(before) && (after === ':' || after === '('))
+      || (before === '[' && after === ']')
     return keepStrings || keyLike ? text.slice(at, at + quoted.length) : `0${' '.repeat(quoted.length - 1)}`
   })
+}
+
+export function bracketContext(code) {
+  const quotedSpans = [...code.matchAll(/'[^'\n]*'|"[^"\n]*"/g)].map(m => [m.index, m.index + m[0].length])
+  const innerBracket = new Int32Array(code.length).fill(-1)
+  const stack = []
+  for (let i = 0; i < code.length; i++) {
+    innerBracket[i] = stack.at(-1) ?? -1
+    if ('([{'.includes(code[i])) stack.push(i)
+    else if (')]}'.includes(code[i])) {
+      const open = stack.at(-1)
+      if (open !== undefined && '([{'.indexOf(code[open]) === ')]}'.indexOf(code[i])) stack.pop()
+    }
+  }
+  return { quotedSpans, innerBracket }
 }
 
 export const sigBefore = (code, i) => { for (let k = i - 1; k >= 0; k--) if (!/\s/.test(code[k])) return code[k]; return '' }
@@ -41,12 +59,24 @@ export function matchBracket(code, open) {
   return bracketMatches(code).get(open) ?? -1
 }
 
+function templateEnd(code, start) {
+  let braces = 0
+  for (let i = start + 1; i < code.length; i++) {
+    if (code[i] === '$' && code[i + 1] === '{') { braces++; i++ }
+    else if (code[i] === '}' && braces) braces--
+    else if (code[i] === '`' && braces) i = templateEnd(code, i) - 1
+    else if (code[i] === '`') return i + 1
+  }
+  return code.length
+}
+
 export function exprEnd(code, start, stops = ',;') {
   let depth = 0
   let prev = '='
   let i = start
   while (i < code.length) {
     const c = code[i]
+    if (c === '`') { i = templateEnd(code, i); prev = 'x'; continue }
     if ('([{'.includes(c)) depth++
     else if (')]}'.includes(c)) { if (depth === 0) break; depth-- }
     else if (depth === 0 && stops.includes(c)) break
@@ -295,8 +325,7 @@ export function literalObject(code, start, end, ctx, seen = new Set()) {
   let [a, b] = trimSpan(code, start, end)
   while (code[a] === '(' && matchBracket(code, a) === b - 1) [a, b] = trimSpan(code, a + 1, b - 1)
   if (code[a] === '{' && matchBracket(code, a) === b - 1) return { start: a, end: b - 1 }
-  const obj = componentObject(code, a, new Set(seen))
-  return obj && obj.end < b ? obj : obj
+  return componentObject(code, a, new Set(seen))
 }
 
 export function literalArray(code, start, end, ctx, seen = new Set()) {

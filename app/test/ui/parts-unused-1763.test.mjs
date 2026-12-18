@@ -289,6 +289,54 @@ test('#1763 R1 物件條目照 JS 語意：重複鍵／spread 後者贏、計算
   assert.ok(!unusedPartsExports(host(`${dead}const C = 'components'\nexport const AsnHost = { [C]: { AsnDead }, template: '<i></i>' }\n`)).includes(deadKey))
 })
 
+test('#1763 R1 有人用就不能報：非元件的比較／計算鍵、字串鍵、多行清單、陣列開頭、指派後被用', () => {
+  const body = "export const KEY = 'k'\nexport const LIMIT = 3\nexport function isReady(v) { return !!v }\n"
+    + "export const AsnDead = { template: '<i></i>' }\nexport const AsnB = { template: '<b></b>' }\n"
+  const imp = "import { KEY, LIMIT, isReady, AsnDead, AsnB } from '../../parts/x.mjs'\n"
+  const used = (screen, ...names) => {
+    const files = new Map([['ui/parts/x.mjs', body], ['ui/pages/list/list.js', screen]])
+    const unused = unusedPartsExports(files)
+    for (const name of names) assert.ok(!unused.includes(`ui/parts/x.mjs: ${name}`), `${name} 有人用卻被報：${screen}`)
+  }
+  used(`${imp}if (!isReady(v)) stop()\n`, 'isReady')
+  used(`${imp}if (v === KEY) go()\n`, 'KEY')
+  used(`${imp}if (n > LIMIT) go()\n`, 'LIMIT')
+  used(`${imp}const o = { [KEY]: 1 }\nuse(o)\n`, 'KEY')
+  used(`${imp}const o = store[KEY]\nuse(o)\n`, 'KEY')
+  const notify = new Map([
+    ['ui/parts/x.mjs', "export const NOW_PLAYING_KEY = 'nowPlaying'\n"],
+    ['ui/pages/list/list.js', "import { NOW_PLAYING_KEY } from '../../parts/x.mjs'\n"
+      + "const values = computed(() => ({ [NOW_PLAYING_KEY]: on === true }))\n"
+      + "const toggle = p => (p?.key === NOW_PLAYING_KEY ? act('now-playing') : act('notify'))\nuse(values, toggle)\n"],
+  ])
+  assert.deepEqual(unusedPartsExports(notify), [], 'NOW_PLAYING_KEY 真寫法（計算鍵加比較）算有人用')
+  used(`${imp}export const Host = { components: { 'asn-dead': AsnDead, 'asn-b': AsnB }, template: '<i></i>' }\nmount(Host)\n`, 'AsnDead', 'AsnB')
+  used(`${imp}export const Host = { components: {\n  AsnDead,\n  AsnB\n}, template: '<i></i>' }\nmount(Host)\n`, 'AsnDead', 'AsnB')
+  used(`${imp}mount(\n  AsnDead\n)\n`, 'AsnDead')
+  used(`${imp}register([\n  AsnB,\n  AsnDead\n])\n`, 'AsnB', 'AsnDead')
+  used(`${imp}export default [AsnDead, AsnB]\n`, 'AsnDead', 'AsnB')
+  used(`${imp}if (wide) [AsnDead, AsnB].forEach(register)\n`, 'AsnDead', 'AsnB')
+  used(`${imp}function init() {}\n[AsnDead, AsnB].forEach(register)\n`, 'AsnDead', 'AsnB')
+  used(`${imp}let C = AsnDead\nif (wide) C = AsnB\nmount(C)\n`, 'AsnDead', 'AsnB')
+  used(`${imp}let C = AsnDead\nwide && (C = AsnB)\nmount(C)\n`, 'AsnDead', 'AsnB')
+  used(`${imp}const o = {}\no.comp = AsnDead\nmount(o)\n`, 'AsnDead')
+  used(`${imp}class H { mount() { this.comp = AsnDead; use(this.comp) } }\nuse(H)\n`, 'AsnDead')
+  used(`${imp}class H { static comp = AsnDead }\nuse(H.comp)\n`, 'AsnDead')
+  const stillDead = [
+    `${imp}const o = {}\no.comp = AsnDead\n`,
+    `${imp}let C = AsnDead\nC = AsnB\nmount(C)\n`,
+    `${imp}const o = {}\no.comp = AsnDead\no.comp = null\nmount(o)\n`,
+    `${imp}function f() { AsnDead }\nuse(f)\n`,
+  ]
+  for (const screen of stillDead) {
+    const files = new Map([['ui/parts/x.mjs', body], ['ui/pages/list/list.js', screen]])
+    assert.ok(unusedPartsExports(files).includes(deadKey), `指派後沒人用（或被無條件蓋掉）仍要報：${screen}`)
+  }
+  const templateLeak = `${imp}const never = \`\n  \${h(AsnDead)}\n\`\n`
+  const leakFiles = new Map([['ui/parts/x.mjs', body], ['ui/pages/list/list.js', templateLeak]])
+  assert.ok(unusedPartsExports(leakFiles).includes(deadKey), '多行樣板字串裡的引用，宿主沒人用仍要報')
+})
+
 test('#1763 R1 守門：setting-parts 的匯出只在自己檔裡用、或只給測試用，都算沒人用', () => {
   const files = new Map([
     [SETTING_PARTS, "export function helper() { return 1 }\nexport const AsnUsed = { name: 'AsnUsed', template: `<i>${helper()}</i>` }\n"],
