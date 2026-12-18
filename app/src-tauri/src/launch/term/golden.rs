@@ -27,6 +27,7 @@ const FIXTURES: &[(&str, &str)] = fixtures![
     "claude-1799-reply-list-table-idle.synthetic.txt",
     "claude-1799-reply-list-table-no-input.synthetic.txt",
     "claude-bypass-warning.synthetic.txt",
+    "claude-external-imports.txt",
     "claude-firstrun-theme.txt",
     "claude-idle-after-reply.txt",
     "claude-idle-auto-mode.txt",

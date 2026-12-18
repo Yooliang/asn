@@ -31,7 +31,7 @@ pub(super) fn detect(text: &str) -> Option<Found> {
 }
 
 fn notified(kind: K) -> bool {
-    matches!(kind, K::TrustFolder | K::Question | K::QuestionView | K::PlanApproval | K::Attention)
+    matches!(kind, K::TrustFolder | K::ExternalImports | K::Question | K::QuestionView | K::PlanApproval | K::Attention)
 }
 
 fn covered(s: &ClaudeScreen, text: &str) -> bool {
@@ -106,15 +106,31 @@ mod tests {
     }
 
     #[test]
+    fn 真畫面_匯入資料夾外的檔_停滿五分鐘通知一次_擷取不帶檔案路徑() {
+        let (text, name) = fx!("claude-external-imports");
+        let mut w = StuckWatch::default();
+        assert_eq!(watch(&mut w, &text, T), None, "剛出現");
+        assert_eq!(watch(&mut w, &text, T + STUCK_AFTER_MS - 1), None, "差一毫秒");
+        let p = watch(&mut w, &text, T + STUCK_AFTER_MS).unwrap_or_else(|| panic!("{name} 停滿五分鐘要通知"));
+        assert_eq!((p.screen_code, p.switch_model), (Some("external_imports"), false));
+        assert_eq!(p.excerpt, "等你回答：匯入資料夾外的檔\n❯ 1. No, disable external imports\n  2. Yes, allow external imports");
+        assert!(!p.excerpt.contains("/tmp") && !p.excerpt.contains("notes.md"), "{}", p.excerpt);
+        assert_eq!(watch(&mut w, &text, T + 3 * STUCK_AFTER_MS), None, "同一個畫面只通知一次");
+        let other = text.replace("notes.md", "other.md");
+        watch(&mut w, &other, T + 3 * STUCK_AFTER_MS + 1);
+        assert_eq!(watch(&mut w, &other, T + 4 * STUCK_AFTER_MS + 1), None, "路徑不同不算新畫面，也就不會把路徑帶進通知");
+    }
+
+    #[test]
     fn 後台認得每一種會通知的畫面代號_標題照它寫() {
         let edge = include_str!("../../../../supabase/functions/_shared/waiting_notice.ts");
         let screens = edge.lines().find(|l| l.starts_with("const STUCK_SCREENS = ")).expect("後台收畫面代號的清單");
-        let sql = include_str!("../../../../supabase/migrations/20261218200000_waiting_notice_stuck_screen_title.sql");
+        let sql = include_str!("../../../../supabase/migrations/20261219020000_waiting_notice_external_imports_title.sql");
         let head = "when 'stuck_prompt' then case p_tool";
         let titles = &sql[sql.find(head).expect("依畫面代號換標題") + head.len()..];
         let titles = &titles[..titles.find(" end").unwrap()];
         let codes: Vec<&str> = SCREEN_CATALOG.iter().filter(|e| super::notified(e.kind)).map(|e| e.code).collect();
-        assert_eq!(codes.len(), 5, "{codes:?}");
+        assert_eq!(codes.len(), 6, "{codes:?}");
         for code in &codes {
             assert!(screens.contains(&format!("\"{code}\"")), "後台的清單少了 {code}：{screens}");
             assert!(titles.contains(&format!("when '{code}' then")), "標題少了 {code}");
