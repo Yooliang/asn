@@ -7,9 +7,8 @@ import { PAGE_TAB } from './mobile-fourth.mjs'
 import { DEFAULT_SKIN, normalizeSkin } from '../settings/skin.mjs'
 import { EMPTY_PINS, normalizePins } from '../chat/chat-pins.mjs'
 import { PHONE_STT_LANGS, normalizeCfg } from '../voice/voice-prefs.mjs'
-import { onShellEvent } from './shell-events.mjs'
 import { SWIPE_BLOCK_BASE } from '../core/swipe-pager.mjs'
-import { OPEN_FAIL_TEXT, exportFailText, parseExportResult, parseOpenResult, parseStillThere } from './mobile-saved.mjs'
+import { OPEN_FAIL_TEXT, exportFailText } from './mobile-saved.mjs'
 
 export const TABS = ['list', 'chats', 'me', 'notice']
 export const TAB_LABEL = { chats: '對話', list: '夥伴', notice: NOTICE_LABEL, me: '設定' }
@@ -89,112 +88,6 @@ export const NUDGE_VIBRATE_MS = 300
 export const MSG_VIBRATE_MS = 60
 export const vibratePhone = (bridge, ms, nav = globalThis.navigator) => { if (!ms) return; if (bridge) bridge.vibrate(ms); else nav?.vibrate?.(ms) }
 
-const bridgeCaller = b => (fn, ...a) => { try { return typeof b[fn] === 'function' ? b[fn](...a) : undefined } catch { return undefined } }
-const shellEvents = (win, name, log) => fn => onShellEvent(win, name, fn) ?? (log(`外殼事件 ${name} 沒有接上事件中心，收不到`), () => {})
-
-// ---------- 安卓外殼橋（MainActivity 掛上的 window.AsnAndroid；沒有就是在一般瀏覽器或測試裡） ----------
-export function androidBridge(win, { log = m => console.info('[ASN]', m) } = {}) {
-  const b = win?.AsnAndroid
-  if (!b || typeof b.vibrate !== 'function') return null
-  const call = bridgeCaller(b)
-  return {
-    vibrate: ms => call('vibrate', ms),
-    ...(typeof b.shareFile === 'function' && { shareFile: (name, mime, base64) => parseOpenResult(call('shareFile', name, mime, base64), log) }),
-    exportFile: path => parseExportResult(call('exportFile', path), log),
-    exportedStillThere: uris => parseStillThere(call('exportedStillThere', JSON.stringify(uris)), log),
-    openDownloads: () => parseOpenResult(call('openDownloads'), log),
-    relaunch: () => call('relaunch'),
-    call: callBridge(win, b, log),
-    read: readBridge(win, b, { log }),
-    keepAwake: on => call('keepAwake', on === true),
-    push: pushBridge(win, b, log),
-  }
-}
-
-// 推播的外殼橋（AsnPush.kt）：權限、向 Firebase 取權杖、刪權杖。事件走外殼事件入口 shell-events.mjs 的 shell:push（見 mobile-push.mjs）。
-// 外殼太舊（沒有這些方法）就回 null。權杖只經過事件，這裡不存、不寫 log。
-function pushBridge(win, b, log) {
-  if (typeof b.pushState !== 'function') return null
-  const run = bridgeCaller(b)
-  return {
-    state: () => { const s = run('pushState'); return s === 'ask' || s === 'granted' || s === 'denied' ? s : 'unavailable' },
-    askPermission: () => run('pushAskPermission'),
-    requestToken: () => run('pushRequestToken'),
-    deleteToken: () => run('pushDeleteToken'),
-    onEvent: shellEvents(win, 'shell:push', log),
-  }
-}
-
-// 通話的外殼橋（CallVoice.kt）：安卓內建的語音辨識與語音合成。事件走外殼事件入口的 shell:call，通話與語音輸入可以同時訂閱。
-// 外殼太舊（沒有這些方法）就回 null。
-function callBridge(win, b, log) {
-  if (typeof b.callAvailable !== 'function') return null
-  const run = bridgeCaller(b)
-  return {
-    available: () => run('callAvailable') === true,
-    micState: () => (typeof b.callMicState !== 'function' ? 'unknown' : run('callMicState') === 'granted' ? 'granted' : 'ask'),
-    requestMic: () => run('callRequestMic'),
-    openMicSettings: () => typeof b.callOpenMicSettings === 'function' && run('callOpenMicSettings') === true,
-    listen: (names, continuous, lang) => {
-      const list = typeof names === 'string' ? names : '[]'
-      const tag = lang === 'en-US' ? 'en-US' : 'zh-TW'
-      if (continuous === true && typeof b.callListenSegmentedLang === 'function') return run('callListenSegmentedLang', list, tag)
-      if (continuous !== true && typeof b.callListenLang === 'function') return run('callListenLang', list, tag)
-      if (tag !== 'zh-TW') log('外殼太舊，語音輸入語言只能用中文（台灣）')
-      return continuous === true && typeof b.callListenSegmented === 'function' ? run('callListenSegmented', list) : run('callListen', list)
-    },
-    stopListen: () => run('callStopListen'),
-    speak: (id, text) => run('callSpeak', String(id), String(text)),
-    stopSpeak: () => run('callStopSpeak'),
-    end: () => run('callEnd'),
-    onEvent: shellEvents(win, 'shell:call', log),
-  }
-}
-
-export function shellShareText(win, { log = m => console.info('[ASN]', m) } = {}) {
-  const b = win?.AsnAndroid
-  if (typeof b?.shareText !== 'function') return null
-  return async text => {
-    let out = null
-    try { out = JSON.parse(b.shareText(String(text))) } catch (e) { log(`外殼分享文字出錯或回報看不懂：${e?.message ?? e}`) }
-    if (out?.ok === true) return
-    log(`外殼分享文字失敗：${out?.error ?? '沒有回報'} ${out?.detail ?? ''}`)
-    throw new Error('share_failed')
-  }
-}
-
-export const VOICES_WAIT_MS = 5000
-function readBridge(win, b, { log = m => console.info('[ASN]', m) } = {}) {
-  if (typeof b.readAvailable !== 'function') return null
-  const run = bridgeCaller(b)
-  if (run('readAvailable') !== true) return null
-  const empty = (why, failed = true) => { log(`念出：取不到聲音清單（${why}）`); return failed ? { voices: [], langs: [], error: why } : { voices: [], langs: [] } }
-  const parse = raw => {
-    let o = null
-    try { o = typeof raw === 'string' ? JSON.parse(raw) : raw } catch { return null }
-    if (!o || !Array.isArray(o.voices)) return o?.error ? { voices: [], langs: [], error: String(o.error) } : null
-    return { voices: o.voices.filter(v => v && typeof v.id === 'string'), langs: Array.isArray(o.langs) ? o.langs.filter(x => typeof x === 'string') : [], ...(o.error ? { error: String(o.error) } : {}) }
-  }
-  const subscribe = shellEvents(win, 'shell:read', log)
-  return {
-    speak: (id, text, voiceId) => run('readSpeak', String(id), String(text), String(voiceId ?? '')),
-    stop: () => run('readStop'),
-    onEvent: subscribe,
-    voices() {
-      const first = run('readVoices')
-      if (first === undefined) return Promise.resolve(empty('外殼沒有回應'))
-      if (first !== 'pending') { const r = parse(first); return Promise.resolve(r && r.voices.length ? r : r?.error ? empty(r.error) : empty(r ? '清單是空的' : '格式不對', !r)) }
-      return new Promise(resolve => {
-        const timer = setTimeout(() => { off(); resolve(empty('等太久')) }, VOICES_WAIT_MS)
-        const off = subscribe(e => { if (e?.t !== 'read-voices') return; clearTimeout(timer); off(); const r = e.error ? null : parse(e); resolve(r && r.voices.length ? r : empty(e.error || r?.error || (r ? '清單是空的' : '格式不對'), !!(e.error || r?.error || !r))) })
-      })
-    },
-  }
-}
-
-// 收到的檔案另存：Rust 端先存進 App 私有資料夾，外殼再複製到「下載/ASN」。回 { label（給人看的位置）, uri（外殼匯出的項目位址，可能是空字串）}；
-// 使用者取消（沒有檔案）回 null；外殼匯出失敗、回報看不懂，一律丟白話錯誤（依原因挑一句，沒特別寫的用同一句；原文已由 androidBridge 寫進記錄，#2751）。
-// 存檔位置怎麼記、怎麼查見 mobile-saved.mjs
 export async function savePhotoOnPhone(path, bridge) {
   if (!path) return null
   const out = bridge ? bridge.exportFile(path) : null
