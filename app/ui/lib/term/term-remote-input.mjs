@@ -6,7 +6,7 @@ import { FRAME_EVENT, END_EVENT, WARN_BEFORE_MS, REMOTE_TEXT, openTerm, drawRemo
 import { ENTER_DELAY_MS, createLineSender, pasteLines } from './term-line.mjs'
 import { KEYS_TEXT, droppedGrew, createKeyChain } from './term-keys.mjs'
 import { clearTermSelection, copyNoteInto } from './term-copy.mjs'
-import { AsnButton } from '../core/ui-kit.mjs'
+import { AsnButton, AsnConfirm } from '../core/ui-kit.mjs'
 const { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } = globalThis.Vue ?? {}
 
 export const INPUT_LABEL = '打字'
@@ -39,7 +39,7 @@ export function sendError(e) {
 }
 
 export const RemoteInput = {
-  components: { AsnButton },
+  components: { AsnButton, AsnConfirm },
   props: {
     api: { type: Object, required: true },
     eventHub: { type: Object, required: true },
@@ -213,10 +213,7 @@ export const RemoteInput = {
   <p class="term-view-ask" role="status" v-if="barInline && (phase === 'starting' || phase === 'waiting')">{{ TEXT.waiting }}</p>
   <p class="term-view-lost" role="status" v-if="barInline && soon && phase !== 'ended'">{{ TEXT.soon }}</p>
   <p class="term-view-lost" role="alert" v-if="barInline && warn">{{ warn }}</p>
-  <p class="term-view-ask" role="alert" v-if="askPaste">{{ pasteSummary(askPaste, name) }}
-    <asn-button @click="pasteNo">{{ PASTE_TEXT.no }}</asn-button>
-    <asn-button level="primary" @click="pasteYes">{{ PASTE_TEXT.yes }}</asn-button>
-  </p>
+  <asn-confirm v-if="askPaste" :text="pasteSummary(askPaste, name)" :yes="PASTE_TEXT.yes" :no="PASTE_TEXT.no" @yes="pasteYes" @no="pasteNo"></asn-confirm>
   <div class="term-wait-cover" role="status" v-if="snap !== null && (phase === 'starting' || phase === 'waiting')"><p class="term-wait-note">{{ TEXT.waitReply }}</p></div>
   <div class="term-view-screen" ref="host" aria-label="別台電腦上的畫面（可以打字）" v-show="hostShown"></div>
   <p class="term-view-lost" role="status" v-if="phase === 'ended'">{{ barInline ? note : '' }}

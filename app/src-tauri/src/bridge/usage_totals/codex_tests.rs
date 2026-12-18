@@ -95,7 +95,7 @@ fn 守門_codex_名單記下對話檔位置_巡檢與校準都接上() {
     let body = codex.split("async fn open_windows(").nth(1).unwrap().split("\n    }\n").next().unwrap();
     assert!(body.contains("crate::bridge::usage_totals::codex::set_rollouts(best.iter().filter_map(|(w, cw)| Some((w.session_id.clone()?, std::path::PathBuf::from(cw.path.clone()?)))).collect());\n        best"), "Codex 名單每輪要把對話檔位置交給用量巡檢");
     let totals = src("bridge/usage_totals.rs");
-    assert!(totals.contains("refresh_all(&dir, &crate::claude_dirs::read_roots(), &codex::rollouts(), &targets, now_ms)"), "巡檢要帶 Codex 對話檔位置");
+    assert!(totals.contains("refresh_all_from(&dir, &crate::claude_dirs::read_roots(), &codex::rollouts(), &pi::totals(), &targets, now_ms)"), "巡檢要帶 Codex 對話檔位置");
     let cmds = src("lib/usage_cmds.rs");
     assert!(cmds.contains("usage_totals::codex::rollouts().remove(&session)") && cmds.contains("usage_totals::recalc_codex("), "校準數字對 Codex 夥伴要讀同一份對話檔");
 }

@@ -16,4 +16,7 @@ export const capsAndroid = Object.freeze({
   taskManager: false,
   biometric: true,
   qrShow: false,
+  shellVoice: true,
+  storeUpdate: true,
+  touchKeyboard: true,
 })

@@ -5,6 +5,7 @@ import io
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import tokenize
@@ -17,6 +18,7 @@ sys.path.insert(0, ROOT)
 import asn
 import bell_poll
 import heartbeat
+import inbox
 import poll
 import resident
 
@@ -657,6 +659,403 @@ class HeartbeatTest(unittest.TestCase):
             self.assertEqual(401, data["last_status"])
             self.assertTrue(os.path.exists(
                 os.path.join(tmp, "state", "recv.halt")))
+
+
+class InboxReaderTest(unittest.TestCase):
+    def seed(self, tmp, count=61, done_count=0):
+        state = os.path.join(tmp, "state")
+        os.makedirs(state)
+        mails = []
+        for i in range(count):
+            mail = {"id": f"mail-{i:04d}-abcdef", "trust": "member",
+                    "from_node": "w02", "from_agent": "asn真",
+                    "to_agent": "皮皮", "reply_to": None,
+                    "created_at": f"2026-12-18T{i // 60:02d}:{i % 60:02d}:00+00:00",
+                    "expects_reply": False, "body": f"派工第 {i} 件"}
+            mails.append(mail)
+            poll.append_durable(os.path.join(state, "inbox.jsonl"), mail)
+        done = set()
+        for mail in mails[:done_count]:
+            poll.append_durable(os.path.join(state, "done.jsonl"),
+                                {"id": mail["id"], "done_at": "2026-12-18T00:00:00+00:00"})
+            done.add(mail["id"])
+        config = os.path.join(tmp, "config.json")
+        with open(config, "w", encoding="utf-8") as f:
+            json.dump({"state_dir": state}, f)
+        return state, config, mails, done
+
+    def run_inbox(self, argv):
+        code, data, _ = self.run_inbox_err(argv)
+        return code, data
+
+    def run_inbox_err(self, argv):
+        out = io.StringIO()
+        err = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = inbox.main(argv)
+        return code, json.loads(out.getvalue()), err.getvalue()
+
+    def test_default_list_is_meta_and_capped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _, config, mails, _ = self.seed(tmp)
+            code, data = self.run_inbox(["--config", config])
+            self.assertEqual(0, code)
+            result = data["result"]
+            self.assertEqual(61, result["undone_total"])
+            self.assertEqual(5, result["shown"])
+            self.assertEqual(mails[-1]["id"], result["messages"][-1]["id"])
+            for item in result["messages"]:
+                self.assertNotIn("body", item)
+                self.assertLessEqual(len(item["preview"]), 80)
+                self.assertTrue(item["external"])
+
+    def test_filters_since_limit_id_and_done(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _, config, mails, _ = self.seed(tmp, count=5, done_count=2)
+            _, data = self.run_inbox(["--config", config, "list",
+                                      "--since", "2026-12-18T00:03:00+00:00"])
+            self.assertEqual([mails[3]["id"], mails[4]["id"]],
+                             [m["id"] for m in data["result"]["messages"]])
+            _, data = self.run_inbox(["--config", config, "list", "--limit", "1"])
+            self.assertEqual([mails[4]["id"]],
+                             [m["id"] for m in data["result"]["messages"]])
+            _, data = self.run_inbox(["--config", config, "list",
+                                      "--id", mails[4]["id"][:13]])
+            self.assertEqual("派工第 4 件", data["result"]["messages"][0]["body"])
+            _, data = self.run_inbox(["--config", config, "list", "--all",
+                                      "--limit", "50"])
+            self.assertEqual(5, data["result"]["shown"])
+            self.assertTrue(data["result"]["messages"][0]["done"])
+            for bad_limit in ("0", "51", "-1"):
+                code, data = self.run_inbox(
+                    ["--config", config, "list", "--limit", bad_limit])
+                self.assertEqual(1, code)
+                self.assertIn("--limit 要在 1 到 50 之間",
+                              data["result"]["error"])
+
+    def test_claim_blocks_second_and_done_releases(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state, config, mails, _ = self.seed(tmp, count=2)
+            code, data = self.run_inbox(["--config", config, "claim", mails[0]["id"]])
+            self.assertEqual(0, code)
+            self.assertEqual(mails[0]["id"], data["result"]["claimed"])
+            token = data["result"]["token"]
+            code, data = self.run_inbox(["--config", config, "claim", mails[0]["id"]])
+            self.assertEqual(1, code)
+            self.assertIn("已被認領", data["result"]["error"])
+            code, data = self.run_inbox(["--config", config, "done", mails[0]["id"]])
+            self.assertEqual(1, code)
+            self.assertIn("--token", data["result"]["error"])
+            code, _ = self.run_inbox(["--config", config, "done", mails[0]["id"],
+                                      "--token", token])
+            self.assertEqual(0, code)
+            _, data = self.run_inbox(["--config", config])
+            self.assertEqual([mails[1]["id"]],
+                             [m["id"] for m in data["result"]["messages"]])
+            code, data = self.run_inbox(["--config", config, "claim", mails[0]["id"]])
+            self.assertEqual(1, code)
+            self.assertIn("已處理過", data["result"]["error"])
+            self.assertFalse(os.path.exists(
+                os.path.join(state, "processing", mails[0]["id"])))
+
+    def test_id_prefix_must_be_unique_and_since_uses_timezone(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _, config, mails, _ = self.seed(tmp, count=3)
+            code, data = self.run_inbox(["--config", config, "list",
+                                         "--id", "mail-000"])
+            self.assertEqual(1, code)
+            self.assertIn("不唯一", data["result"]["error"])
+            code, data = self.run_inbox(
+                ["--config", config, "list", "--id", "mail"])
+            self.assertEqual(1, code)
+            self.assertIn("找不到這封信", data["result"]["error"])
+            _, data = self.run_inbox(
+                ["--config", config, "list",
+                 "--since", "2026-12-18T08:01:00+08:00"])
+            self.assertEqual([mails[1]["id"], mails[2]["id"]],
+                             [m["id"] for m in data["result"]["messages"]])
+            code, data = self.run_inbox(["--config", config, "list",
+                                         "--since", "不是時間"])
+            self.assertEqual(1, code)
+
+    def test_expired_claim_can_be_taken_over_and_bad_ids_skipped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state, config, mails, _ = self.seed(tmp, count=1)
+            poll.append_durable(os.path.join(state, "inbox.jsonl"),
+                                {"id": "../done.jsonl", "body": "壞"})
+            code, data = self.run_inbox(["--config", config, "claim", mails[0]["id"]])
+            self.assertEqual(0, code)
+            claim_file = os.path.join(state, "processing", mails[0]["id"])
+            old = os.stat(claim_file).st_mtime - inbox.CLAIM_TTL_SECS - 60
+            os.utime(claim_file, (old, old))
+            code, data = self.run_inbox(["--config", config, "claim", mails[0]["id"]])
+            self.assertEqual(0, code)
+            _, data = self.run_inbox(["--config", config])
+            self.assertEqual(1, data["result"]["skipped"])
+            self.assertTrue(os.path.exists(os.path.join(state, "inbox.jsonl")))
+
+    def append_raw(self, path, raw):
+        with open(path, "ab") as f:
+            f.write(raw)
+
+    def test_bad_lines_in_inbox_are_skipped_not_fatal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state, config, mails, _ = self.seed(tmp, count=2)
+            inbox_path = os.path.join(state, "inbox.jsonl")
+            self.append_raw(inbox_path, b'{"id": "mail-half", "body": "abc\n')
+            self.append_raw(inbox_path, "不是 JSON 的一行\n".encode("utf-8"))
+            self.append_raw(inbox_path, b"123\n")
+            self.append_raw(inbox_path, b'{"id": "mail-bad-utf8", "body": "\xff"}\n')
+            poll.append_durable(inbox_path,
+                                {"id": "mail-\u202eevil", "body": "壞"})
+            self.append_raw(
+                inbox_path, b'{"id": "mail-\\ud800x", "body": "x"}\n')
+            self.append_raw(inbox_path, b"\n")
+            code, data, err = self.run_inbox_err(["--config", config])
+            self.assertEqual(0, code)
+            result = data["result"]
+            self.assertEqual(2, result["shown"])
+            self.assertEqual(2, result["undone_total"])
+            self.assertEqual(6, result["skipped"])
+            self.assertIn("有 6 行", result["skipped_notice"])
+            self.assertIn("已跳過", result["skipped_notice"])
+            self.assertIn("inbox.py: skipped 6 line(s):", err)
+            self.assertIn("inbox.jsonl:3:bad_json", err)
+            self.assertIn("inbox.jsonl:5:not_object", err)
+            self.assertIn("inbox.jsonl:6:bad_utf8", err)
+            self.assertIn("inbox.jsonl:7:bad_id", err)
+            self.assertNotIn("abc", err)
+            self.assertNotIn("Unterminated", json.dumps(data))
+            code, data = self.run_inbox(
+                ["--config", config, "claim", mails[0]["id"]])
+            self.assertEqual(0, code)
+            self.assertEqual(6, data["result"]["skipped"])
+            self.assertIn("已跳過", data["result"]["skipped_notice"])
+            token = data["result"]["token"]
+            code, data = self.run_inbox(
+                ["--config", config, "done", mails[0]["id"],
+                 "--token", token])
+            self.assertEqual(0, code)
+            self.assertEqual(6, data["result"]["skipped"])
+            code, data = self.run_inbox(["--config", config])
+            self.assertEqual(0, code)
+            self.assertEqual([mails[1]["id"]],
+                             [m["id"] for m in data["result"]["messages"]])
+
+    def test_bad_lines_in_done_are_skipped_not_fatal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state, config, mails, _ = self.seed(tmp, count=2, done_count=1)
+            done_path = os.path.join(state, "done.jsonl")
+            self.append_raw(done_path, "壞行\n".encode("utf-8"))
+            self.append_raw(done_path, b'{"done_at": "2026-12-18T00:00:00+00:00"}\n')
+            self.append_raw(done_path, b'{"id": "mail-half", "done_at": "2026')
+            code, data = self.run_inbox(["--config", config])
+            self.assertEqual(0, code)
+            result = data["result"]
+            self.assertEqual([mails[1]["id"]],
+                             [m["id"] for m in result["messages"]])
+            self.assertEqual(1, result["undone_total"])
+            self.assertEqual(3, result["skipped"])
+            code, data = self.run_inbox(
+                ["--config", config, "claim", mails[1]["id"]])
+            self.assertEqual(0, code)
+            token = data["result"]["token"]
+            code, _ = self.run_inbox(
+                ["--config", config, "done", mails[1]["id"],
+                 "--token", token])
+            self.assertEqual(0, code)
+            code, data = self.run_inbox(["--config", config])
+            self.assertEqual(0, code)
+            self.assertEqual(0, data["result"]["shown"])
+            self.assertEqual(3, data["result"]["skipped"])
+
+    def test_duplicate_id_first_wins_and_rest_skipped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state, config, mails, _ = self.seed(tmp, count=1)
+            poll.append_durable(os.path.join(state, "inbox.jsonl"), {
+                "id": mails[0]["id"], "trust": "member",
+                "created_at": "2026-12-18T01:00:00+00:00",
+                "body": "重複的那封不該出現"})
+            code, data, err = self.run_inbox_err(["--config", config])
+            self.assertEqual(0, code)
+            result = data["result"]
+            self.assertEqual(1, result["shown"])
+            self.assertEqual(1, result["undone_total"])
+            self.assertEqual(mails[0]["body"],
+                             result["messages"][0]["preview"])
+            self.assertEqual(1, result["skipped"])
+            self.assertIn("有 1 行", result["skipped_notice"])
+            self.assertIn("inbox.jsonl:2:duplicate_id", err)
+            self.assertNotIn("重複的那封", json.dumps(data, ensure_ascii=False))
+            self.assertNotIn("重複的那封", err)
+
+    def test_half_line_readable_once_writer_finishes_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state, config, mails, _ = self.seed(tmp, count=1)
+            inbox_path = os.path.join(state, "inbox.jsonl")
+            mail = {"id": "mail-half-0001", "trust": "member",
+                    "created_at": "2026-12-18T01:00:00+00:00",
+                    "body": "寫到一半的那封"}
+            line = json.dumps(mail, ensure_ascii=False).encode("utf-8")
+            cut = len(line) // 2
+            self.append_raw(inbox_path, line[:cut])
+            code, data = self.run_inbox(["--config", config])
+            self.assertEqual(0, code)
+            self.assertEqual([mails[0]["id"]],
+                             [m["id"] for m in data["result"]["messages"]])
+            self.assertEqual(1, data["result"]["skipped"])
+            self.append_raw(inbox_path, line[cut:] + b"\n")
+            code, data, err = self.run_inbox_err(["--config", config])
+            self.assertEqual(0, code)
+            result = data["result"]
+            self.assertEqual([mails[0]["id"], "mail-half-0001"],
+                             [m["id"] for m in result["messages"]])
+            self.assertEqual("寫到一半的那封",
+                             result["messages"][1]["preview"])
+            self.assertEqual(0, result["skipped"])
+            self.assertNotIn("skipped_notice", result)
+            self.assertEqual("", err)
+
+    def test_room_message_id_can_be_listed_claimed_and_done(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state, config, _, _ = self.seed(tmp, count=0)
+            room_id = "room:g79af9cf2823a:123:w02~皮皮"
+            body = "群組訊息" * 30
+            poll.append_durable(os.path.join(state, "inbox.jsonl"), {
+                "id": room_id, "room": "g79af9cf2823a", "seq": 123,
+                "trust": "owner", "from_node": "w02", "from_agent": "擁有者",
+                "to_agent": "皮皮", "reply_to": None,
+                "created_at": "2026-12-18T00:00:00+00:00",
+                "expects_reply": None, "body": body})
+            code, data = self.run_inbox(["--config", config])
+            self.assertEqual(0, code)
+            result = data["result"]
+            self.assertEqual(0, result["skipped"])
+            self.assertEqual([room_id],
+                             [m["id"] for m in result["messages"]])
+            self.assertEqual(body[:80], result["messages"][0]["preview"])
+            self.assertEqual(len(body), result["messages"][0]["body_chars"])
+            self.assertNotIn("body", result["messages"][0])
+            code, data = self.run_inbox(["--config", config, "claim", room_id])
+            self.assertEqual(0, code)
+            token = data["result"]["token"]
+            code, _ = self.run_inbox(
+                ["--config", config, "done", room_id, "--token", token])
+            self.assertEqual(0, code)
+            code, data = self.run_inbox(["--config", config])
+            self.assertEqual(0, code)
+            self.assertEqual(0, data["result"]["shown"])
+            self.assertFalse(os.path.exists(
+                os.path.join(state, "processing", room_id)))
+
+    def test_concurrent_processes_claiming_same_mail_only_one_wins(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _, config, mails, _ = self.seed(tmp, count=1)
+            script = os.path.join(ROOT, "inbox.py")
+            procs = [subprocess.Popen(
+                [sys.executable, script, "--config", config,
+                 "claim", mails[0]["id"]],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                for _ in range(8)]
+            outcomes = []
+            for proc in procs:
+                out, _ = proc.communicate(timeout=60)
+                outcomes.append((proc.returncode, json.loads(out)))
+            wins = [data for code, data in outcomes if code == 0]
+            losses = [data for code, data in outcomes if code != 0]
+            self.assertEqual(1, len(wins))
+            self.assertEqual(mails[0]["id"], wins[0]["result"]["claimed"])
+            self.assertEqual(7, len(losses))
+            for data in losses:
+                self.assertIn("已被認領", data["result"]["error"])
+
+    def run_inbox_strict(self, argv):
+        out = io.StringIO()
+        err = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = inbox.main(argv)
+        raw = out.getvalue()
+        raw.encode("utf-8")
+        def reject_constant(name):
+            raise ValueError(f"not strict json: {name}")
+        return code, json.loads(raw, parse_constant=reject_constant), raw
+
+    def test_poison_mail_does_not_break_default_list_or_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state, config, mails, _ = self.seed(tmp, count=1)
+            self.append_raw(os.path.join(state, "inbox.jsonl"), (
+                '{"id": "mail-poison-01", "trust": "member",'
+                ' "from_node": "w\\ud8002", "from_agent": "\\ud800壞",'
+                ' "to_agent": "皮", "reply_to": "\\udfff",'
+                ' "created_at": "2026-12-18T01:00:00+00:00",'
+                ' "expects_reply": NaN, "body": "毒\\ud800信",'
+                ' "attachments": [{"name": "圖\\ud800.webp",'
+                ' "mime": "image/webp", "bytes": Infinity,'
+                ' "size": -Infinity}]}\n').encode("utf-8"))
+            code, data, raw = self.run_inbox_strict(["--config", config])
+            self.assertEqual(0, code)
+            self.assertEqual(200, data["status"])
+            messages = data["result"]["messages"]
+            self.assertEqual([mails[0]["id"], "mail-poison-01"],
+                             [m["id"] for m in messages])
+            self.assertEqual(mails[0]["body"], messages[0]["preview"])
+            poison = messages[1]
+            self.assertEqual("\ufffd壞", poison["from_agent"])
+            self.assertEqual("w\ufffd2", poison["from_node"])
+            self.assertEqual("\ufffd", poison["reply_to"])
+            self.assertEqual("毒\ufffd信", poison["preview"])
+            self.assertIsNone(poison["expects_reply"])
+            self.assertEqual([{"name": "圖\ufffd.webp",
+                               "mime": "image/webp", "bytes": None,
+                               "size": None}], poison["attachments"])
+            self.assertEqual(1, poison["attachments_total"])
+            self.assertNotIn("NaN", raw)
+            self.assertNotIn("Infinity", raw)
+            code, data, _ = self.run_inbox_strict(
+                ["--config", config, "list", "--id", "mail-poison-01"])
+            self.assertEqual(0, code)
+            self.assertEqual(200, data["status"])
+            self.assertEqual("毒\ufffd信",
+                             data["result"]["messages"][0]["body"])
+
+    def test_default_list_caps_attachments_per_mail(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state, config, _, _ = self.seed(tmp, count=0)
+            for i in range(5):
+                poll.append_durable(os.path.join(state, "inbox.jsonl"), {
+                    "id": f"mail-many-att-{i}", "trust": "member",
+                    "created_at": f"2026-12-18T00:0{i}:00+00:00",
+                    "expects_reply": False, "body": "附件很多",
+                    "attachments": [
+                        {"name": f"photo-{j:03d}.webp",
+                         "mime": "image/webp", "bytes": 12345}
+                        for j in range(200)]})
+            code, data, raw = self.run_inbox_strict(["--config", config])
+            self.assertEqual(0, code)
+            messages = data["result"]["messages"]
+            self.assertEqual(5, len(messages))
+            for message in messages:
+                self.assertLessEqual(len(message["attachments"]), 4)
+                self.assertEqual(200, message["attachments_total"])
+            self.assertLessEqual(
+                sum(len(m["attachments"]) for m in messages), 20)
+            self.assertLess(len(raw.encode("utf-8")), 20000)
+
+    def test_attachments_and_secret_fields_not_leaked(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state, config, _, _ = self.seed(tmp, count=0)
+            poll.append_durable(os.path.join(state, "inbox.jsonl"), {
+                "id": "mail-secret-1", "trust": "member", "from_agent": "asn真",
+                "created_at": "2026-12-18T00:00:00+00:00",
+                "expects_reply": False, "body": "內文",
+                "bell_topic": "不該出現",
+                "attachments": [{"name": {"url": "不該出現"}, "mime": "image/webp",
+                                 "bytes": 10, "url": "https://x/?token=不該出現"}]})
+            _, data = self.run_inbox(["--config", config])
+            text = json.dumps(data, ensure_ascii=False)
+            self.assertNotIn("不該出現", text)
+            self.assertEqual([{"name": None, "mime": "image/webp", "bytes": 10}],
+                             data["result"]["messages"][0]["attachments"])
 
 
 if __name__ == "__main__":
