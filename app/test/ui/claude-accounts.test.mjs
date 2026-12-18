@@ -320,7 +320,7 @@ test('守門：電腦版每分鐘檢查、只在設備分類開著時重讀；�
   assert.match(src, /const deviceOnline = n => isDeviceOnline\(n, friends\.value, \{ selfNode: info\.node, asn: asnMap\.value, cloudOnline: cloudOnline\.value \}\)/)
   assert.match(read('ui/lib/core/report-reload.mjs'), /isVisible = docVisible/, '背景不排程')
   assert.match(src, /watch\(devicesOpen, open => \{ if \(open\) reportScheduler\.start\(\); else reportScheduler\.stop\(\) \}, \{ immediate: true \}\)/)
-  assert.match(src, /setOnSignedIn\(\(\) => void accounts\.retryReports\(otherDeviceNodes\(\), \{ force: true \}\)\)/)
+  assert.match(src, /setOnSignedIn\(\(\) => \{ void accounts\.retryReports\(otherDeviceNodes\(\), \{ force: true \}\); void core\.syncReads\(true\) \}\)/, '登入完成：額外帳號強制重讀，已讀也強制補打一次（#5114）')
 })
 
 test('上次確認可用（#1512 C）：只顯示 Rust 給的毫秒數，沒有或不合理就不顯示', async () => {

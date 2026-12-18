@@ -51,7 +51,7 @@ export default {
     { op: 'match', pat: /const NOT_SHOWN: &str = "畫面不在前景，這段沒有送出，請回到終端畫面再打";/, why: '手機看電腦終端：五個指令手機也有（#1378 起手機也能在下方輸入框打字）', from: 'android.test.mjs:559', lf: true },
     { op: 'match', pat: /pub async fn android_partner_archive\b[\s\S]*?signing_token\(&auth\)\.await[\s\S]*?partner_archive_signed\(&body, token\.as_deref\(\)\)/, why: '守門：Rust 指令——電腦版只在電腦清單、手機只在手機清單；都走本人簽章，沒憑證在打後台之前就回錯；後台只對簽章動作讀簽章', from: 'archive.test.mjs:120', lf: true },
     { op: 'match', pat: /crate::follow_self_rename\(&app, r\.as_ref\(\), &node, v\)/, why: '#1803 守門（Rust 原始碼）：沒有 set_window_name 命令；兩個改名命令都讓本機視窗名跟上；啟動對齊命令兩邊都登記', from: 'device-name-one.test.mjs:113', msg: '手機的 android_known_rename 要讓本機視窗名跟上', lf: true },
-    { op: 'match', pat: /r\.launch_signed\(&body, token\.as_deref\(\)\)/, why: '#380 #1753 開新夥伴與各電腦啟動設定都走 api_signed，而且 lib.rs 的命令真的把簽章交進去', from: 'guard-1808-g8-owner-sign.test.mjs:84', lf: true },
+    { op: 'match', pat: /r\.launch_signed\(&body, token\.as_deref\(\)\)/, why: '#380 #1753 開新夥伴與各電腦啟動設定都走共用簽章函式，而且 lib.rs 的命令真的把簽章交進去', from: 'guard-1808-g8-owner-sign.test.mjs:84', lf: true },
     { op: 'match', pat: /if sc == crate::view_handshake::Scope::Input && !crate::consent::label_ok\(window\.label\(\)\) \{/, why: 'Rust：金鑰變了的說法帶原本與新的完整指紋、名字用本機記住的；手機的開始資料只帶 confirmed 與節點、不帶指紋；五個命令登記在手機清單', from: 'mobile-known-peers.test.mjs:367', lf: true },
     { op: 'match', pat: /pub async fn android_partner_op\b[\s\S]*?signing_token\(&auth\)\.await[\s\S]*?partner_op_signed\(&body, token\.as_deref\(\)\)/, why: '守門：手機指令清單有兩個簽章指令；沒有電腦端指令；Rust 沒簽章在打後台之前就回錯；後台只對 partner_op／partner_ops 讀簽章', from: 'partner-ops.test.mjs:277', lf: true },
     { op: 'match', pat: /pub async fn android_partner_ops\b[\s\S]*?signing_token\(&auth\)\.await[\s\S]*?partner_ops_signed\(&ids, token\.as_deref\(\)\)/, why: '守門：手機指令清單有兩個簽章指令；沒有電腦端指令；Rust 沒簽章在打後台之前就回錯；後台只對 partner_op／partner_ops 讀簽章', from: 'partner-ops.test.mjs:278', lf: true },
@@ -63,7 +63,7 @@ export default {
     { op: 'match', pat: /build_perm_decide_body\(&id, choice_n, &hash\)\?/, why: '守門：權限框的兩支指令手機與電腦共用、簽章、欄位先檢查；舊表不動', from: 'perm-ask.test.mjs:94', lf: true },
     { op: 'match', pat: /api_signed_by_owner\(&app, &auth, "不能回答權限提示", "perm_req_list"/, why: '守門：權限框的兩支指令手機與電腦共用、簽章、欄位先檢查；舊表不動', from: 'perm-ask.test.mjs:95', lf: true },
     { op: 'match', pat: /api_signed_by_owner\(&app, &auth, "不能回答權限提示", "perm_req_decide"/, why: '守門：權限框的兩支指令手機與電腦共用、簽章、欄位先檢查；舊表不動', from: 'perm-ask.test.mjs:95', lf: true },
-    { op: 'match', pat: /let Some\(t\) = token\.as_deref\(\)\.filter\(\|t\| !t\.is_empty\(\)\) else \{ return Err\(crate::err_code::signed_out\(doing\)\) \};\n    r\.api_signed\(action, body, Some\(t\)\)/, why: '守門：只呼叫兩個指令、只在本人按鈕時決定；預覽與雜湊不進儲存／網址／console；沒登入不打；Rust 端有註冊且是手機專用', from: 'term-ask.test.mjs:97', msg: '沒簽章憑證不打後台、有憑證才帶著它打', lf: true },
+    { op: 'match', pat: /r\.signed_required\(action, body, token\.as_deref\(\), crate::err_code::signed_out\(doing\)\)/, why: '守門：只呼叫兩個指令、只在本人按鈕時決定；預覽與雜湊不進儲存／網址／console；沒登入不打；Rust 端有註冊且是手機專用', from: 'term-ask.test.mjs:97', msg: '沒簽章憑證不打後台、有憑證才帶著它打', lf: true },
   ],
   'app/src-tauri/src/android/android_keywrap.rs': [
     { op: 'match', pat: /AndroidKeyStore/, why: '手機設備金鑰：包裝金鑰在系統金鑰庫、備份規則整個排除、手機啟動時上傳公鑰、不碰 Kotlin 與權限', from: 'android.test.mjs:524', lf: true },
@@ -161,8 +161,8 @@ export default {
     { op: 'match', pat: /unwrap_or_else\(\|\| ERR_NO_SETUP\.into\(\)\)/, why: '跨語言一致：launcher.rs 的原因句常數與前端常數表逐字相同', from: 'closed-reason-1611.test.mjs:78' },
   ],
   'app/src-tauri/src/launch/mod.rs': [
-    { op: 'match', pat: /relay\.api_signed\("launch", Some\(body\), token\)/, why: '#380 #1753 開新夥伴與各電腦啟動設定都走 api_signed，而且 lib.rs 的命令真的把簽章交進去', from: 'guard-1808-g8-owner-sign.test.mjs:71', lf: true },
-    { op: 'match', pat: /relay\.api_signed\("launchers", body, token\)/, why: '#380 #1753 開新夥伴與各電腦啟動設定都走 api_signed，而且 lib.rs 的命令真的把簽章交進去', from: 'guard-1808-g8-owner-sign.test.mjs:72', lf: true },
+    { op: 'match', pat: /relay\.signed_optional\("launch", Some\(body\), token\)/, why: '#380 #1753 開新夥伴與各電腦啟動設定都走共用簽章函式，而且 lib.rs 的命令真的把簽章交進去', from: 'guard-1808-g8-owner-sign.test.mjs:71', lf: true },
+    { op: 'match', pat: /relay\.signed_optional\("launchers", body, token\)/, why: '#380 #1753 開新夥伴與各電腦啟動設定都走共用簽章函式，而且 lib.rs 的命令真的把簽章交進去', from: 'guard-1808-g8-owner-sign.test.mjs:72', lf: true },
     { op: 'match', pat: /cwds::add_validated\(&data_dir, &cwd\)/, why: 'Rust 接線：加入與整份存檔都經過驗證函式；使用時的三道檢查沒被拿掉', from: 'launch-cwd-list-1548.test.mjs:92', lf: true },
     { op: 'match', pat: /cwds::check_prefs_write\(current, &prefs\)/, why: 'Rust 接線：加入與整份存檔都經過驗證函式；使用時的三道檢查沒被拿掉', from: 'launch-cwd-list-1548.test.mjs:93', lf: true },
   ],
