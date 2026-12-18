@@ -137,7 +137,7 @@ test('#4898 連續落後的通知經 releaseOnce 一路帶到常駐程式，同�
     const gh = args => (args[1] === 'list' && !args.includes(syncBranchOf('0.3.30')) ? { status: 1, stdout: '', stderr: '發版線那一步查不到' } : pr(args))
     const posts = []
     const deps = { git: spawnGit(ctx.work), gh, log: () => {}, now: () => AUTO_RELEASE_EVERY_MS }
-    const r = autoReleaseRound({}, deps, t => posts.push(t), { run: o => releaseOnce({ ...o, authors: ['bot'], lineEnabled: true, tagCheck: () => ({ ok: true }) }) })
+    const r = autoReleaseRound({}, deps, t => posts.push(t), { run: o => releaseOnce({ ...o, authors: ['bot'], tagCheck: () => ({ ok: true }) }) })
     assert.equal(r.status, 'error', r.text)
     assert.match(r.text, /版號合回的 PR #4400 落後主線，已照最新主線重做/)
     assert.match(r.text, /發版線那一步查不到/)
