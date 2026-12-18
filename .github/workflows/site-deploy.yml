@@ -139,6 +139,8 @@ jobs:
           npx --yes "firebase-tools@$FB_VER" deploy --only hosting --project asnmessenger --non-interactive
 
       - name: 線上核對
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           node release/site_verify_online.mjs --site site_official
