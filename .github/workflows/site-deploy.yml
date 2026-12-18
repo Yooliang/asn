@@ -7,6 +7,11 @@ on:
     paths:
       - 'site_official/**'
       - 'release/site_predeploy.mjs'
+      - 'release/site_verify_online.mjs'
+      - 'release/github_release.mjs'
+      - 'release/online_checks.mjs'
+      - 'build/lib/root.mjs'
+      - 'release/FIREBASE_TOOLS_VERSION'
       - 'shared/backend-config.mjs'
       - 'release/legacy-installers.json'
       - '.github/workflows/site-deploy.yml'
