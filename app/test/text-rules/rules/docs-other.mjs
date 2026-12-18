@@ -76,7 +76,7 @@ export default {
     { op: 'match', pat: /"group_confirm_decide"/, why: 'asn-cli：room 子命令認得 confirm-request／confirm-status，頂層說明有列；確認請求只在後台的人簽章動作之外走節點金鑰', from: 'groups-skill.test.mjs:36', lf: true },
   ],
   'supabase/functions/relay/index.ts': [
-    { op: 'has', pat: 'for (const t of rosterBellTopics(data)) await ring(t, ROSTER_BELL);', why: '接線：後台只有寄信和名單兩處帶種類；群組那條路不帶', from: 'bell-rooms-2161.test.mjs:148' },
+    { op: 'has', pat: 'const ringRoster = (t: string) => ring(t, ROSTER_BELL);', why: '接線：後台只有寄信和名單兩處帶種類；群組那條路不帶', from: 'bell-rooms-2161.test.mjs:148' },
     { op: 'has', pat: 'for (const t of bellTopicsOf(sent)) await ring(t, MAIL_BELL);', why: '接線：後台只有寄信和名單兩處帶種類；群組那條路不帶', from: 'bell-rooms-2161.test.mjs:149' },
     { op: 'match', pat: /action === "read_sync"\) \{[\s\S]*?signedUserId\(accountDeps\.verifyJwt, req\.headers\.get\(SIGN_HEADER\)\)[\s\S]*?requestReadSync\(/, why: '守門：兩端 transport、Rust 指令（電腦與手機清單都有）、本人簽章、後台只對 read_sync 讀簽章', from: 'read-sync.test.mjs:206', lf: true },
   ],
