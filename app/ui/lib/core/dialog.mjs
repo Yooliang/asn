@@ -4,9 +4,34 @@ export const closeUnlessBusy = st => { if (!st.busy) st.open = false }
 
 const opened = new Set()
 const onTop = self => [...opened].filter(e => e.props.layout !== 'stack').at(-1) === self
-export const dialogAbove = el => {
+const dialogAbove = el => {
   const top = [...opened].filter(e => e.props.layout !== 'stack' && !e.closing).at(-1)
   return !!top && !top.box.value?.contains(el)
+}
+
+const openConfirms = new Set()
+export const watchConfirmDismiss = (root, busy, cancel) => {
+  const entry = { root }
+  const onKey = e => {
+    if (busy() || e.key !== 'Escape' || e.defaultPrevented || [...openConfirms].at(-1) !== entry) return
+    if (dialogAbove(root.value)) return
+    e.preventDefault()
+    e.stopPropagation()
+    cancel()
+  }
+  const onClick = e => {
+    if (root.value?.contains(e.target)) return
+    if (e.target?.contains?.(root.value)) e.stopPropagation()
+    if (!busy()) cancel()
+  }
+  openConfirms.add(entry)
+  document.addEventListener('keydown', onKey, true)
+  document.addEventListener('click', onClick, true)
+  return () => {
+    openConfirms.delete(entry)
+    document.removeEventListener('keydown', onKey, true)
+    document.removeEventListener('click', onClick, true)
+  }
 }
 
 export const AsnDialog = {
@@ -30,13 +55,13 @@ export const AsnDialog = {
       document.removeEventListener('keydown', onKey, true)
       const now = document.activeElement
       if (now && now !== document.body && !box.value?.contains(now)) return
-      let target = entry.trigger
-      for (let guard = 0; target && guard < 20; guard++) {
-        const host = [...opened].find(e => e.closing && e.box.value?.contains(target))
+      let restoreTo = entry.trigger
+      for (let guard = 0; restoreTo && guard < 20; guard++) {
+        const host = [...opened].find(e => e.closing && e.box.value?.contains(restoreTo))
         if (!host) break
-        target = host.trigger
+        restoreTo = host.trigger
       }
-      if (target?.isConnected && target !== document.body && !target.disabled && !box.value?.contains(target)) target.focus?.()
+      if (restoreTo?.isConnected && restoreTo !== document.body && !restoreTo.disabled && !box.value?.contains(restoreTo)) restoreTo.focus?.()
     })
     return { box }
   },

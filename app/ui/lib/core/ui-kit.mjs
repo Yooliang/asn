@@ -1,4 +1,4 @@
-import { dialogAbove } from './dialog.mjs'
+import { watchConfirmDismiss } from './dialog.mjs'
 
 
 export const BTN_LEVELS = Object.freeze(['primary', 'secondary', 'text'])
@@ -59,7 +59,6 @@ export const AsnActions = {
 }
 
 export const CONFIRM_NO_DEFAULT = '取消'
-const openConfirms = new Set()
 export const AsnConfirm = {
   name: 'AsnConfirm',
   components: { AsnButton, AsnActions },
@@ -75,29 +74,9 @@ export const AsnConfirm = {
   setup(props, { emit }) {
     const { onMounted, onBeforeUnmount, ref } = globalThis.Vue
     const root = ref(null)
-    const cancel = () => { if (!props.busy) emit('no') }
-    const onKey = e => {
-      if (props.busy || e.key !== 'Escape' || e.defaultPrevented || [...openConfirms].at(-1) !== root) return
-      if (dialogAbove(root.value)) return
-      e.preventDefault()
-      e.stopPropagation()
-      cancel()
-    }
-    const onClick = e => {
-      if (root.value?.contains(e.target)) return
-      if (e.target?.contains?.(root.value)) e.stopPropagation()
-      cancel()
-    }
-    onMounted(() => {
-      openConfirms.add(root)
-      document.addEventListener('keydown', onKey, true)
-      document.addEventListener('click', onClick, true)
-    })
-    onBeforeUnmount(() => {
-      openConfirms.delete(root)
-      document.removeEventListener('keydown', onKey, true)
-      document.removeEventListener('click', onClick, true)
-    })
+    let stop = null
+    onMounted(() => { stop = watchConfirmDismiss(root, () => props.busy, () => emit('no')) })
+    onBeforeUnmount(() => stop?.())
     return { root }
   },
   template: `<div class="asn-confirm" ref="root" :role="danger ? 'alert' : 'group'">

@@ -1,0 +1,4 @@
+{
+  "reason": "#4173：底部抽屜（stack 版型）沒給 initialFocus 時焦點也進框、停在面板本身，面板因此出現焦點外框（上緣一條藍線）。這是焦點進框的預期畫面差異，不是版面跑掉；結構差異 0 行。",
+  "scenarios": ["list-drelogin-drawer-390"]
+}

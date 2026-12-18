@@ -68,6 +68,7 @@ export const launchInstallProbeSource = ({ mode = 'install', end = 'idle' } = {}
   // 3. 同意
   if (want.end === 'ok') globalThis.__smokeOverride = { ai_cli_detect: want.toolsAfter, ai_cli_status: want.statusAfter };
   const s0 = calls('ai_cli_status').length;
+  btns[1].scrollIntoView({ block: 'center' }); await sleep(150);
   await real({ click: at(btns[1]) });
   const inst = await waitFor(() => calls('ai_cli_install').length === 1 ? calls('ai_cli_install')[0] : null, 30);
   if (!inst || inst[1].toolId !== 'claude') return { ok: false, why: '同意後要呼叫一次 ai_cli_install，toolId=claude：' + JSON.stringify(calls('ai_cli_install')) };
