@@ -33,26 +33,26 @@ test('#4661 同名分支靠標題分辨：發版線那條路不碰舊標題的�
   assert.equal(isLinePr(versionPr), false)
   for (const [prs, line] of [[[linePr], ['2']], [[versionPr], []]]) {
     const b = listing(prs)
-    lineTagOnce({ git: still, gh: b, log: () => {}, authors: ['bot'], lineEnabled: true })
+    lineTagOnce({ git: still, gh: b, log: () => {}, authors: ['bot'] })
     assert.deepEqual(viewed(b), line)
   }
 })
 
-test('#4661 常駐那一輪只剩發版線：舊標題的版本 PR 不讀、不合併；總開關關著就不看發版線', () => {
-  for (const lineEnabled of [true, false]) {
+test('#4661 #5097 常駐那一輪只剩發版線：舊標題的版本 PR 不讀、不合併；沒有總開關，舊的 lineEnabled 傳了也照看發版線', () => {
+  for (const extra of [{}, { lineEnabled: false }]) {
     const gh = listing([versionPr, linePr])
-    const r = releaseOnce({ git: still, gh, log: () => {}, authors: ['bot'], lineEnabled, tagCheck: () => ({ ok: true }) })
-    assert.deepEqual(viewed(gh), lineEnabled ? ['2'] : [])
+    const r = releaseOnce({ git: still, gh, log: () => {}, authors: ['bot'], tagCheck: () => ({ ok: true }), ...extra })
+    assert.deepEqual(viewed(gh), ['2'])
     assert.ok(!gh.calls.some(a => a[1] === 'merge'), JSON.stringify(gh.calls))
-    assert.equal(r.status, lineEnabled ? 'error' : 'idle', r.text)
+    assert.equal(r.status, 'error', r.text)
   }
-  const idle = releaseOnce({ git: still, gh: listing([]), log: () => {}, authors: ['bot'], lineEnabled: true })
+  const idle = releaseOnce({ git: still, gh: listing([]), log: () => {}, authors: ['bot'] })
   assert.equal(idle.status, 'idle', idle.text)
 })
 
-test('#4661 常駐開線：不帶 --release-line、不在這裡看總開關，一律跑主線上開發版線那支，總開關由那支自己看', () => {
-  for (const enabled of [true, false]) {
-    withRepo({ enabled }, ({ work, git }) => {
+test('#4661 常駐開線：不帶 --release-line，主線上留著舊總開關檔也一律跑主線上開發版線那支', () => {
+  for (const baseFiles of [{}, { 'release/release_line.mjs': 'export const RELEASE_LINE_ENABLED = false\n' }]) {
+    withRepo({ baseFiles }, ({ work, git }) => {
       let argv = null
       const real = spawnGit(work)
       const deps = {

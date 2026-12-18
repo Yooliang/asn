@@ -1,16 +1,16 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { pickReleases, buildSite } from '../../../release/download_site.mjs'
 import { headlessNames } from '../../../release/linux_latest_lib.mjs'
+import { tmpDir } from './tmp-dir.mjs'
 
 export const INSTALL = fileURLToPath(new URL('../../../site_official/public/install.sh', import.meta.url))
 export const MOVE = fileURLToPath(new URL('../../../site_official/public/move-install.sh', import.meta.url))
 export const hex = b => crypto.createHash('sha256').update(b).digest('hex')
-export const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'asn-dl-'))
+export const tmp = () => tmpDir('asn-dl-')
 
 export function signer() {
   const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519')

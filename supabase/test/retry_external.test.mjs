@@ -1,12 +1,9 @@
-// CI 外部下載重試（ci/retry-external.sh）的判斷：哪些失敗算「外部服務的錯誤」要退避重試，哪些立刻照原本的結束碼失敗。
-// main c259abe0 的 android-kotlin 因為 Gradle 抓 repo.maven.apache.org 回 429 卻被判成「不是外部服務的錯誤，不重試」而紅；
-// 429（太多請求、被限流）跟 5xx、逾時一樣是對方的問題。這裡直接讀腳本裡的 pattern，用 bash＋grep -Ei 跟 CI 一模一樣地比對真實 log 的寫法。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
+import { tmpDir } from '../../app/test/helpers/tmp-dir.mjs'
 
 const SCRIPT = new URL('../../ci/retry-external.sh', import.meta.url)
 const scriptPath = path.resolve(decodeURIComponent(SCRIPT.pathname.replace(/^\/([A-Za-z]:)/, '$1')))
@@ -80,7 +77,7 @@ test('實際跑腳本：不是外部錯誤就照原本的結束碼立刻失敗�
 })
 
 test('實際跑腳本：第一次 Gradle 回 429、第二次成功 → 退避後重試並通過', { skip: !hasBash && '這台沒有 bash', timeout: 60_000 }, () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-retry-'))
+  const dir = tmpDir('asn-retry-')
   const flag = path.join(dir, 'tried').replace(/\\/g, '/')
   const cmd = `if [ -e "${flag}" ]; then echo ok; exit 0; fi; touch "${flag}"; echo "Received status code 429 from server: Too Many Requests"; exit 1`
   const r = spawnSync('bash', [scriptPath, '測試', '--', 'bash', '-c', cmd], { encoding: 'utf8' })
