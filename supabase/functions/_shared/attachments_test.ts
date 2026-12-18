@@ -441,5 +441,6 @@ Deno.test("relay/index.ts：attach_init 只用憑證標頭驗出的使用者交�
   const i = src.indexOf("ATTACH_ACTIONS.has(action)");
   const blk = src.slice(i, src.indexOf("action === \"whoami\"", i));
   assert(blk.includes("signedUserId(accountDeps.verifyJwt, req.headers.get(SIGN_HEADER))"));
-  assert(/handleAttachAction\(\{ rpc, storage \}, me, action, params, signedAttach\)/.test(blk));
+  assert(/handleAttachAction\(\{ rpc, storage: storageFor\(req\.headers\.get\(ENTRY_HOST_HEADER\)\) \}, me, action, params, signedAttach\)/.test(blk));
+  assertEquals(blk.split("ENTRY_HOST_HEADER").length - 1, 1);
 });
