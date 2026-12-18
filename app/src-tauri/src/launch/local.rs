@@ -569,6 +569,7 @@ use headless_open::start_window_headless as start_window_unix;
 mod unix_open;
 #[cfg(all(unix, not(linux_term)))]
 use unix_open::start_window_unix;
+mod batch;
 mod script;
 #[allow(unused_imports)]
 use self::model_args::{strip_model_args};
@@ -590,3 +591,11 @@ pub(in crate::launch) use self::script::{ps_quote, window_launcher_args, window_
 
 #[cfg(all(test, unix))]
 mod sh_wrap_tests;
+
+#[cfg(test)]
+#[path = "local/batch_tests.rs"]
+mod batch_tests;
+
+#[cfg(test)]
+#[path = "local/batch_bare_tests.rs"]
+mod batch_bare_tests;

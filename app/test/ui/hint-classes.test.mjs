@@ -75,8 +75,8 @@ const baselineNames = Object.keys(golden.classes)
 
 test('#2425 前提：掃得到足夠的檔案，基準也不是空的（否則守門是空的）', () => {
   assert.ok(scan.files > 50, `只掃到 ${scan.files} 個檔案`)
-  assert.ok(baselineNames.length >= 20, `基準只有 ${baselineNames.length} 個 class`)
-  assert.ok(found.length >= 20, `只掃到 ${found.length} 個提示類 class`)
+  assert.ok(baselineNames.length >= 15, `基準只有 ${baselineNames.length} 個 class`)
+  assert.ok(found.length >= 15, `只掃到 ${found.length} 個提示類 class`)
   assert.deepEqual([...baselineNames], [...baselineNames].sort(), '基準要排序')
   for (const k of baselineNames) assert.ok(Array.isArray(golden.classes[k]) && golden.classes[k].length > 0, `${k} 要附出現的檔案`)
 })

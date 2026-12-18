@@ -6,6 +6,7 @@ use std::sync::Mutex;
 use crate::key_tables::SessionIdTable;
 
 pub mod codex;
+pub mod pi;
 mod custom;
 pub use custom::{custom_of, publish_custom, rows_with_custom};
 use custom::with_custom;
@@ -196,8 +197,29 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// 子代理的對話檔：`<主檔去掉副檔名>/subagents/agent-*.jsonl`。
-/// 資料夾不存在（沒有子代理）、讀不了，都當沒有子代理檔：這是常態，不是錯，所以不記 log
+fn tell<K: Copy + PartialEq>(table: &Mutex<Option<SessionIdTable<K>>>, sid: &str, note: Option<(K, String)>, every_time: bool) {
+    let mut g = lock(table);
+    let told = g.get_or_insert_with(Default::default);
+    match note {
+        Some((kind, text)) => {
+            let first = told.insert(sid.to_string(), kind) != Some(kind);
+            if first || every_time {
+                elog!("[用量合計] {text}；對話編號長度 {}", sid.len());
+            }
+        }
+        None => {
+            told.remove(sid);
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Src<'a> {
+    Claude(&'a Path),
+    Codex(&'a Path),
+    Pi(Option<FileTokens>),
+}
+
 pub fn subagent_files(main: &Path) -> Vec<PathBuf> {
     let Ok(rd) = std::fs::read_dir(main.with_extension("").join("subagents")) else { return Vec::new() };
     let mut v: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "jsonl") && p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("agent-"))).collect();
@@ -251,20 +273,22 @@ fn apply(book: &mut Book, who: &PartnerId, sid: &str, read: Result<(FileTokens, 
     Ok((v, true))
 }
 
-fn update(dir: &Path, who: &PartnerId, sid: &str, transcript: &Path, rollout: Option<&Path>, fresh: bool, now_ms: u64) -> Result<UsageView, String> {
+fn update(dir: &Path, who: &PartnerId, sid: &str, src: Src<'_>, fresh: bool, now_ms: u64) -> Result<UsageView, String> {
     let _w = lock(&BOOK_LOCK);
     let mut g = lock(&SCANNER);
     let sc = g.get_or_insert_with(Scanner::default);
-    if fresh && rollout.is_none() {
+    if let (true, Src::Claude(transcript)) = (fresh, src) {
         sc.forget(transcript);
         for f in subagent_files(transcript) {
             sc.forget(&f);
         }
     }
     let mut book = load(dir)?;
-    let read = match rollout {
-        Some(p) => codex::read(p, sid, book.find(who, sid).map(|w| &w.main), true),
-        None => read_window(sc, transcript).0,
+    let old = book.find(who, sid).map(|w| &w.main);
+    let read = match src {
+        Src::Codex(p) => codex::read(p, sid, old, true),
+        Src::Pi(t) => pi::read(t, sid, old, true),
+        Src::Claude(transcript) => read_window(sc, transcript).0,
     };
     let (v, changed) = apply(&mut book, who, sid, read, fresh, now_ms)?;
     if changed {
@@ -302,21 +326,25 @@ impl Drop for RecalcGuard {
 }
 
 pub fn recalc(dir: &Path, who: &PartnerId, sid: &str, transcript: &Path, now_ms: u64) -> Result<UsageView, String> {
-    recalc_from(dir, who, sid, transcript, None, now_ms)
+    recalc_from(dir, who, sid, Src::Claude(transcript), now_ms)
 }
 
 pub fn recalc_codex(dir: &Path, who: &PartnerId, sid: &str, rollout: &Path, now_ms: u64) -> Result<UsageView, String> {
-    recalc_from(dir, who, sid, Path::new(""), Some(rollout), now_ms)
+    recalc_from(dir, who, sid, Src::Codex(rollout), now_ms)
 }
 
-fn recalc_from(dir: &Path, who: &PartnerId, sid: &str, transcript: &Path, rollout: Option<&Path>, now_ms: u64) -> Result<UsageView, String> {
+pub fn recalc_pi(dir: &Path, who: &PartnerId, sid: &str, total: Option<FileTokens>, now_ms: u64) -> Result<UsageView, String> {
+    recalc_from(dir, who, sid, Src::Pi(total), now_ms)
+}
+
+fn recalc_from(dir: &Path, who: &PartnerId, sid: &str, src: Src<'_>, now_ms: u64) -> Result<UsageView, String> {
     let Some(_busy) = RecalcGuard::try_begin(&recalc_key(dir, sid)) else { return Err("正在重新計算，請稍候".to_string()) };
-    update(dir, who, sid, transcript, rollout, true, now_ms).map(|v| with_custom(v, sid))
+    update(dir, who, sid, src, true, now_ms).map(|v| with_custom(v, sid))
 }
 
 #[cfg(test)]
 pub fn refresh(dir: &Path, who: &PartnerId, sid: &str, transcript: &Path, now_ms: u64) -> Result<UsageView, String> {
-    update(dir, who, sid, transcript, None, false, now_ms).map(|v| with_custom(v, sid))
+    update(dir, who, sid, Src::Claude(transcript), false, now_ms).map(|v| with_custom(v, sid))
 }
 
 pub const TICK_MS: u64 = 30_000;
@@ -328,13 +356,18 @@ pub fn transcript_in(roots: &[PathBuf], sid: &str) -> Option<PathBuf> {
 pub type Target = (PartnerId, String, Option<u32>);
 
 #[allow(clippy::too_many_arguments)]
-fn refresh_targets(sc: &mut Scanner, book: &mut Book, roots: &[PathBuf], rollouts: &SessionIdTable<PathBuf>, targets: &[Target], now_ms: u64, told: &mut SessionIdTable<()>, cached: &mut SessionIdTable<Vec<PathBuf>>, newly_missing: &mut Vec<String>) -> (Vec<WindowRow>, bool) {
+fn refresh_targets(sc: &mut Scanner, book: &mut Book, roots: &[PathBuf], rollouts: &SessionIdTable<PathBuf>, pis: &SessionIdTable<Option<FileTokens>>, targets: &[Target], now_ms: u64, told: &mut SessionIdTable<()>, cached: &mut SessionIdTable<Vec<PathBuf>>, newly_missing: &mut Vec<String>) -> (Vec<WindowRow>, bool) {
     let mut rows = Vec::new();
     let mut changed = false;
     for (who, sid, compact) in targets {
-        if let Some(p) = rollouts.get(sid) {
+        let old = book.find(who, sid).map(|w| &w.main);
+        let other = match (pis.get(sid), rollouts.get(sid)) {
+            (Some(t), _) => Some(pi::read(*t, sid, old, false)),
+            (None, Some(p)) => Some(codex::read(p, sid, old, false)),
+            (None, None) => None,
+        };
+        if let Some(read) = other {
             told.remove(sid);
-            let read = codex::read(p, sid, book.find(who, sid).map(|w| &w.main), false);
             if let Ok((_, c)) = apply(book, who, sid, read, false, now_ms) {
                 changed |= c;
                 rows.extend(book.row(who, sid, *compact, now_ms));
@@ -371,7 +404,12 @@ fn prune(sc: &mut Scanner, targets: &[Target], told: &mut SessionIdTable<()>, ca
     }
 }
 
+#[cfg(test)]
 pub fn refresh_all(dir: &Path, roots: &[PathBuf], rollouts: &SessionIdTable<PathBuf>, targets: &[Target], now_ms: u64) -> Vec<WindowRow> {
+    refresh_all_from(dir, roots, rollouts, &SessionIdTable::default(), targets, now_ms)
+}
+
+pub fn refresh_all_from(dir: &Path, roots: &[PathBuf], rollouts: &SessionIdTable<PathBuf>, pis: &SessionIdTable<Option<FileTokens>>, targets: &[Target], now_ms: u64) -> Vec<WindowRow> {
     let _w = lock(&BOOK_LOCK);
     let mut g = lock(&SCANNER);
     let sc = g.get_or_insert_with(Scanner::default);
@@ -383,7 +421,7 @@ pub fn refresh_all(dir: &Path, roots: &[PathBuf], rollouts: &SessionIdTable<Path
     }
     let Ok(mut book) = load(dir) else { return Vec::new() };
     let mut newly = Vec::new();
-    let (rows, changed) = refresh_targets(sc, &mut book, roots, rollouts, targets, now_ms, told_g.get_or_insert_with(Default::default), cached_g.get_or_insert_with(Default::default), &mut newly);
+    let (rows, changed) = refresh_targets(sc, &mut book, roots, rollouts, pis, targets, now_ms, told_g.get_or_insert_with(Default::default), cached_g.get_or_insert_with(Default::default), &mut newly);
     for sid in newly {
         elog!("[用量合計] 巡檢找不到對話檔，對話編號長度 {}", sid.len());
     }
@@ -418,7 +456,7 @@ pub fn tick(dir: PathBuf, targets: Vec<Target>, now_ms: u64) {
     }
     LAST_MS.store(now_ms, SeqCst);
     spawn_round(move || {
-        let rows = refresh_all(&dir, &crate::claude_dirs::read_roots(), &codex::rollouts(), &targets, now_ms);
+        let rows = refresh_all_from(&dir, &crate::claude_dirs::read_roots(), &codex::rollouts(), &pi::totals(), &targets, now_ms);
         publish(&dir, now_ms, rows);
     });
 }
@@ -475,3 +513,5 @@ pub fn published_rows(dir: &Path, now_ms: u64) -> Vec<WindowRow> {
 mod tests;
 #[cfg(test)]
 mod codex_tests;
+#[cfg(test)]
+mod pi_tests;

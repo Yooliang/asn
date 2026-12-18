@@ -1,13 +1,11 @@
-// 量閒置記憶體：開 asn.exe（假 relay、只有名單視窗）等 25 秒，加總它與 WebView2 子程序的工作集，再只關這棵樹。
-import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { spawn, spawnSync, execFileSync } from 'node:child_process'
 import { FAKE_KEY, startFakeRelay } from '../../fake-relay.mjs'
 import { defaultExe, demoMembers } from '../shots/shot.mjs'
+import { tmpDir } from '../../helpers/tmp-dir.mjs'
 
 const relay = await startFakeRelay({ node: 'H', members: demoMembers })
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-mem-'))
+const tmp = tmpDir('asn-mem-')
 const env = { ...process.env, ASN_RELAY_URL: relay.url, ASN_RELAY_ID: 'H', ASN_RELAY_KEY: FAKE_KEY, ASN_RELAY_ANON_KEY: '', USERPROFILE: tmp, HOME: tmp, ASN_DATA: path.join(tmp, 'd'), WEBVIEW2_USER_DATA_FOLDER: path.join(tmp, 'w') }
 const child = spawn(process.argv[2] ?? defaultExe, [], { env, stdio: 'ignore' })
 await new Promise(r => setTimeout(r, 25_000))
