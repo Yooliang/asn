@@ -197,8 +197,8 @@ test('手機開新夥伴：只走要本人簽章的指令；不用電腦版不�
   assert.ok(names.includes('relay_partner_list') && names.includes('relay_partner_succeed'), '接班設定（#153）也走簽章指令')
   assert.ok(!names.includes('relay_launch') && !names.includes('relay_launchers') && !names.includes('relay_launch_cancel') && !names.includes('partner_launch_local'), '手機不用電腦版的（不簽章／本機開視窗）指令')
   const relay = srcModule('relay.rs')
-  assert.match(relay, /pub async fn launch_signed[\s\S]*?ok_or_else\(\|\| crate::err_code::signed_out\("無法替電腦開新夥伴"\)\)\?;[\s\S]*?api_signed\("launch"/, '沒憑證在打後台之前就回錯')
-  assert.match(relay, /pub async fn launchers_signed[\s\S]*?ok_or_else\(\|\| crate::err_code::signed_out\("無法查詢電腦的啟動設定"\)\)\?;[\s\S]*?api_signed\("launchers"/); assert.match(relay, /pub async fn launch_cancel_signed[\s\S]*?ok_or_else\(\|\| crate::err_code::signed_out\("無法取消這次開窗"\)\)\?;[\s\S]*?api_signed\("launch_cancel"/)
+  assert.match(relay, /pub async fn launch_signed[\s\S]*?signed_required\("launch", Some\(b\), token, crate::err_code::signed_out\("無法替電腦開新夥伴"\)\)/, '沒憑證在打後台之前就回錯')
+  assert.match(relay, /pub async fn launchers_signed[\s\S]*?signed_required\("launchers", Some\(b\), token, crate::err_code::signed_out\("無法查詢電腦的啟動設定"\)\)/); assert.match(relay, /pub async fn launch_cancel_signed[\s\S]*?signed_required\("launch_cancel", Some\(b\), token, crate::err_code::signed_out\("無法取消這次開窗"\)\)/)
   assert.match(read('..', 'supabase', 'functions', 'relay', 'index.ts'), /action === "launch" \|\| action === "launchers" \|\| action === "launch_cancel"\) \? await signedUserId/)
 })
 
@@ -320,7 +320,7 @@ test('手機群組對話：讀走節點金鑰、發言走要本人簽章的專�
   assert.match(post, /room_post_signed/, '發言走簽章版')
   assert.doesNotMatch(post, /\.api\(/, '發言不能繞過簽章直接打後台')
   const relay = srcModule('relay.rs')
-  assert.match(/pub async fn room_post_signed[\s\S]*?\n    \}/.exec(relay)[0], /ok_or_else\(\|\| crate::err_code::signed_out\(/, '沒憑證在打後台之前就回錯')
+  assert.match(/pub async fn room_post_signed[\s\S]*?\n    \}/.exec(relay)[0], /signed_required\(\"room_post\", Some\(b\), token, crate::err_code::signed_out\(/, '沒憑證在打後台之前就回錯')
   assert.match(read('ui', 'lib', 'core/tauri.mjs'), /mobileRoomApi = makeRoomApi\(invoke, \{ readCmd: 'android_room_read', postCmd: 'android_room_post' \}\)/)
 })
 

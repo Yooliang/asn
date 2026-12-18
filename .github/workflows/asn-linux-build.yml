@@ -69,7 +69,7 @@ jobs:
             if files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')" && [ -n "$files" ]; then
               win=false; adr=false; smk=false; sql=false; core=false
               if ! scoped="$(printf '%s\n' "$files" | env -u GH_TOKEN node ci/scope.mjs --workflow .github/workflows/asn-linux-build.yml)" || [ "$scoped" != run=false ]; then core=true; fi
-              if printf '%s\n' "$files" | grep -Ev '^app/src-tauri/gen/android/' | grep -Eq '^(app/src-tauri/|build/|ci/retry-external\.sh$|\.github/workflows/asn-linux-build\.yml$)'; then win=true; fi
+              if printf '%s\n' "$files" | grep -Ev '^app/src-tauri/gen/android/' | grep -Eq '^(app/src-tauri/|build/|ci/retry-external\.sh$|ci/rust-dead-code\.mjs$|app/test/golden/rust-dead-code-baseline-windows\.json$|\.github/workflows/asn-linux-build\.yml$)'; then win=true; fi
               if printf '%s\n' "$files" | grep -Eq '^(app/src-tauri/gen/android/|app/src-tauri/(Cargo\.toml|Cargo\.lock|build\.rs|tauri[^/]*\.json)$|\.github/workflows/asn-linux-build\.yml$)'; then adr=true; fi
               if printf '%s\n' "$files" | grep -Evq '^app/src-tauri/' || printf '%s\n' "$files" | grep -Eq '^app/src-tauri/src/(inbox_mode|secret_remote/link|agent_setup/(device_login|claude_login)|device/device_relay)\.rs$'; then sql=true; fi
               if printf '%s\n' "$files" | grep -Eq '^(app/ui/|app/test/smoke/|app/package\.json$|app/package-lock\.json$|build/|release/prep\.mjs$|shared/backend-config\.mjs$|\.github/workflows/asn-linux-build\.yml$)'; then smk=true; fi
@@ -445,13 +445,16 @@ jobs:
         shell: bash
         run: cargo test --locked --lib launch::term::restart_real::windows_real_mux_restart -- --ignored --test-threads=1 --nocapture
 
-  # 冒煙測試（畫面啟動，#1973）：獨立 job，與 build 並行。
-  # 冒煙只用 runner 自帶的無頭 Chrome 開 app/ui/*.html，只需要 prep.mjs 產的 vendor，不需要 Rust 成品、
-  # 也不需要 apt 系統依賴（gtk／webkit／xvfb 都用不到），所以不裝它們、不載 rust-cache；只補中文字型（見下）。
-  # 原本排在 build 最後一步，冒煙約 22 分鐘串在 Rust 建置之後；現在兩邊同時跑，PR 牆鐘約等於較慢的那一個。
-  # 情境與斷言一個不少：每片仍是 node test/smoke/smoke-ui.mjs（任何一個失敗結束碼 1），只是用 --shard=i/N 切成 4 片並行（#1975）：
-  # 每片各一台機器、各自的 Chrome 與 profile（不共用同一個 Chrome 開多分頁，避免量測型情境互相干擾）。
-  # fail-fast: false：某一片紅了其他片照跑完，一次看到全部問題。切片是否不漏不重由下面的 smoke-ui-gate 彙總把關。
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        if: ${{ !cancelled() }}
+        with:
+          node-version: '22'
+
+      - name: Rust 死碼棘輪（Windows）
+        if: ${{ !cancelled() }}
+        working-directory: app
+        run: node ../ci/rust-dead-code.mjs --platform windows
+
   smoke-ui:
     name: smoke-ui (${{ matrix.shard }}/${{ strategy.job-total }})
     needs: scope
