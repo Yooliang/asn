@@ -350,7 +350,7 @@ function classesInSelector(selector) {
         j = selector[j] === '"' || selector[j] === "'" ? skipString(selector, j) : j + 1
       }
       const inner = selector.slice(i + 1, j)
-      const m = inner.match(/^[ \t\n\r\f]*(?:(?:[-\w\u0080-\uFFFF]+|\*)\|)?class[ \t\n\r\f]*(~=|=)[ \t\n\r\f]*(?:"([^"]*)"|'([^']*)'|([^\s\]"']+))(?:[ \t\n\r\f]*[isIS])?[ \t\n\r\f]*$/i)
+      const m = inner.match(/^[ \t\n\r\f]*(?:(?:[-\w\u0080-\uFFFF]+|\*)?\|)?class[ \t\n\r\f]*(~=|=)[ \t\n\r\f]*(?:"([^"]*)"|'([^']*)'|([^\s\]"']+))(?:[ \t\n\r\f]*[isIS])?[ \t\n\r\f]*$/i)
       if (m) found.push(...decodeMasked(m[2] ?? m[3] ?? m[4]).split(/[ \t\n\r\f]+/).filter(Boolean))
       i = j + 1
       bare += ' '
