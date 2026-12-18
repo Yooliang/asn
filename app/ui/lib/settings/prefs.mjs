@@ -32,7 +32,6 @@ export const notifySummary = p => {
   const on = NOTIFY_ITEMS.filter(i => p?.[i.key]).map(i => i.label)
   return on.length ? on.join('、') : '全部關閉'
 }
-// 關閉視窗時：tray＝縮到系統匣（預設，程式與收信照常）／quit＝結束程式；存在 asn-me.json 的 closeTo，Rust 開機時讀同一份
 export const CLOSE_CHOICES = ['tray', 'quit']
 export const CLOSE_LABEL = { tray: '縮到系統匣', quit: '結束程式' }
 // 讀回存檔：只有明確寫 quit 才結束；沒有這個欄位的舊存檔、壞值一律縮到系統匣

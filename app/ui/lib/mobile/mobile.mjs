@@ -88,7 +88,6 @@ export const normalizePrefs = raw => ({ vibrateMsg: raw?.vibrateMsg === true, vi
 export { MSG_VIBRATE_MS, NUDGE_VIBRATE_MS } from '../notice/notify-plan.mjs'
 export const vibratePhone = (bridge, ms, nav = globalThis.navigator) => { if (!ms) return; if (bridge) bridge.vibrate(ms); else nav?.vibrate?.(ms) }
 
-// 外殼橋共用的小工具：呼叫外殼的方法（沒有這個方法或丟例外都回 undefined，外殼比較舊時不能壞掉）。
 const bridgeCaller = b => (fn, ...a) => { try { return typeof b[fn] === 'function' ? b[fn](...a) : undefined } catch { return undefined } }
 const shellEvents = (win, name, log) => fn => onShellEvent(win, name, fn) ?? (log(`外殼事件 ${name} 沒有接上事件中心，收不到`), () => {})
 

@@ -1,4 +1,3 @@
-// 上下文用量：名單小字（70％顯示、80％變紅）與升破 80％的提醒（一次升破只提醒一次、降回去再升才再提醒）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { notifyPlan as mobilePlan } from '../../ui/lib/notice/notify-plan.mjs'
