@@ -25,13 +25,21 @@ test('#5232 唯一出口「依平台能力挑傳輸」列出的電腦專屬組�
   assert.equal(count, NUMERALS[Object.keys(DESKTOP_ONLY_METHODS).length], '文件寫的組數要跟實際組數一樣')
 })
 
+const diff = (a, b) => {
+  const out = []
+  for (const g of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    for (const m of a[g] ?? []) if (!(b[g] ?? []).includes(m)) out.push(`+${g}.${m}`)
+    for (const m of b[g] ?? []) if (!(a[g] ?? []).includes(m)) out.push(`-${g}.${m}`)
+  }
+  return out
+}
+
 test('#5232 守門真的會紅：文件多寫一個已刪的方法、少寫一個現有方法、組數寫錯都抓得到', () => {
   const doc = fs.readFileSync(DOC, 'utf8')
-  const real = sorted(DESKTOP_ONLY_METHODS)
-  const added = desktopOnlyInDoc(doc.replace('`partnerNotices`、', '`partnerNotices`、`partnerPermissionPrompt`、'))
-  assert.notDeepEqual(sorted(added.groups), real, '加回 partnerPermissionPrompt')
-  assert.ok(added.groups.partnerNotice.includes('partnerPermissionPrompt'))
-  const dropped = desktopOnlyInDoc(doc.replace('`termEnvNotice`）', '）').replace('、）', '）'))
-  assert.notDeepEqual(sorted(dropped.groups), real, '少寫 termEnvNotice')
+  const now = sorted(desktopOnlyInDoc(doc).groups)
+  const added = sorted(desktopOnlyInDoc(doc.replace('`partnerNotices`、', '`partnerNotices`、`partnerGoneMethod5232`、')).groups)
+  assert.deepEqual(diff(added, now), ['+partnerNotice.partnerGoneMethod5232'], '多寫一個不存在的方法')
+  const dropped = sorted(desktopOnlyInDoc(doc.replace('、`termEnvNotice`', '')).groups)
+  assert.deepEqual(diff(dropped, now), ['-localTerm.termEnvNotice'], '少寫 termEnvNotice')
   assert.equal(desktopOnlyInDoc(doc.replace(/目前\S{1,3}組：/, '目前七組：')).count, '七')
 })

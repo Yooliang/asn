@@ -3,66 +3,96 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { compareCounts, countDeadAllows, deadItemsOf, parseCargoJson, readBaseline, reportLines, scanAllows, shrinkCounts, UPDATE_CMD } from '../../../ci/rust-dead-code.mjs'
+import { BASELINE, compareCounts, countDeadAllows, maskRust, parseCargoJson, readBaseline, reportLines, scanAllows, shrinkCounts, UPDATE_CMD } from '../../../ci/rust-dead-code.mjs'
+import { resolveBaseRef, existsAt, showAt } from '../helpers/pr-base.mjs'
 
 const APP = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const REPO = path.join(APP, '..')
-
-const cargoLine = (message, file, code = 'dead_code') => JSON.stringify({ reason: 'compiler-message', message: { code: { code, explanation: null }, message, spans: [{ file_name: file, is_primary: false, line_start: 8 }, { file_name: file, is_primary: true, line_start: 61 }] } })
+const REAL = fs.readFileSync(path.join(APP, 'test/tools/fixtures-5232/cargo-dead-code.jsonl'), 'utf8')
 const SCREEN = 'src/launch/term/screen_actions.rs'
-const BEFORE = [
-  cargoLine('methods `permission_prompt_with`, `permission_choose_with`, and `permission_answer_with` are never used', SCREEN),
-  cargoLine('fields `data`, `home`, and `work` are never read', 'src/settings/mod.rs'),
-  cargoLine('associated items `SCOPE` and `extra` are never used', 'src/settings/mod.rs'),
-  cargoLine('unused import: `std::io`', 'src/settings/mod.rs', 'unused_imports'),
-  '{"reason":"build-finished","success":true}',
-].join('\n')
+const OPEN = 'src/launch/term/open.rs'
+const SETTINGS = 'src/settings/mod.rs'
+const withoutName = (text, name) => text.split('\n').map(l => {
+  if (!l.startsWith('{')) return l
+  const m = JSON.parse(l)
+  if (!m.message) return l
+  m.message.spans = m.message.spans.filter(s => !(s.is_primary && s.text[0].text.slice(s.text[0].highlight_start - 1, s.text[0].highlight_end - 1) === name))
+  return JSON.stringify(m)
+}).join('\n')
 
-test('#5232 一則警告裡列好幾個名字時拆成一項一項，種類用單數', () => {
-  assert.deepEqual(deadItemsOf('function `roots` is never used'), ['function roots'])
-  assert.deepEqual(deadItemsOf('associated items `SCOPE` and `extra` are never used'), ['associated item SCOPE', 'associated item extra'])
-  assert.deepEqual(deadItemsOf('fields `data`, `home`, and `work` are never read'), ['field data', 'field home', 'field work'])
-  assert.deepEqual(parseCargoJson(BEFORE), {
-    [SCREEN]: { 'method permission_answer_with': 1, 'method permission_choose_with': 1, 'method permission_prompt_with': 1 },
-    'src/settings/mod.rs': { 'associated item SCOPE': 1, 'associated item extra': 1, 'field data': 1, 'field home': 1, 'field work': 1 },
-  }, '只收死碼，別的警告與相依套件不收')
+test('#5232 項目名稱從編譯器標的位置取：一則列好幾個名字、超過六個只寫「multiple」都拆成一項一項，別的警告不收', () => {
+  const got = parseCargoJson(REAL)
+  assert.deepEqual(Object.keys(got).sort(), [OPEN, SCREEN, SETTINGS])
+  assert.deepEqual(got[SETTINGS], { SCOPE: 1, Scope: 1, data: 1, extra: 1, home: 1, work: 1 })
+  assert.deepEqual(Object.keys(got[SCREEN]).sort(), ['partner_screen_code', 'permission_answer_with', 'permission_choose_with', 'permission_prompt_with'])
+  assert.deepEqual(got[OPEN], { a: 1, b: 1, c: 1, d: 1, e: 1, f: 1, g: 1 }, 'rustc 對七個以上的死方法只寫 multiple methods are never used，名字要從位置取')
 })
 
-test('#5232 把刪掉的 partner_screen_code 加回去會紅；刪掉同一則裡的另一個不會被當成新增', () => {
-  const base = parseCargoJson(BEFORE)
-  const readded = parseCargoJson(BEFORE.replace('methods `permission_prompt_with`', 'methods `partner_screen_code`, `permission_prompt_with`'))
-  const r = compareCounts(base, readded)
-  assert.deepEqual(r.worse, [{ file: SCREEN, item: 'method partner_screen_code', base: 0, now: 1 }])
-  assert.match(reportLines('warnings', r).join('\n'), /新的 Rust 死碼[\s\S]*method partner_screen_code：基準 0，現在 1/)
-  const removedOne = parseCargoJson(BEFORE.replace('`permission_choose_with`, and ', ''))
-  const r2 = compareCounts(base, removedOne)
-  assert.deepEqual(r2.worse, [], '刪死碼不算新增')
-  assert.deepEqual(r2.better.map(x => x.item), ['method permission_choose_with'])
-  assert.ok(reportLines('warnings', r2).join('\n').includes(UPDATE_CMD), '少了要提示縮基準')
-  assert.deepEqual(shrinkCounts(base, removedOne), removedOne, '縮基準只會取交集')
-  assert.deepEqual(shrinkCounts(removedOne, base), removedOne, '縮基準絕不會加')
+test('#5232 把已刪的 partner_screen_code 加回去會紅，訊息寫出檔案、名稱和怎麼處理', () => {
+  const base = parseCargoJson(withoutName(REAL, 'partner_screen_code'))
+  const r = compareCounts(base, parseCargoJson(REAL))
+  assert.deepEqual(r.worse, [{ file: SCREEN, item: 'partner_screen_code', base: 0, now: 1 }])
+  assert.match(reportLines('warnings', r).join('\n'), /新的 Rust 死碼[\s\S]*請刪掉[\s\S]*src\/launch\/term\/screen_actions\.rs partner_screen_code：基準 0，現在 1/)
 })
 
-test('#5232 關閉死碼警告的屬性：allow、expect、cfg_attr 包多層條件都算，unused_imports 不算', () => {
+test('#5232 刪掉一批裡的一個（含常數與函式混在一起的那批）只會提示縮基準，不會被當成新增', () => {
+  const base = parseCargoJson(REAL)
+  for (const name of ['extra', 'g', 'permission_choose_with']) {
+    const r = compareCounts(base, parseCargoJson(withoutName(REAL, name)))
+    assert.deepEqual(r.worse, [], `刪 ${name} 不算新增`)
+    assert.deepEqual(r.better.map(x => x.item), [name])
+    assert.ok(reportLines('warnings', r).join('\n').includes(UPDATE_CMD), '少了要提示縮基準')
+  }
+})
+
+test('#5232 縮基準只取交集，絕不會加', () => {
+  const full = parseCargoJson(REAL), less = parseCargoJson(withoutName(REAL, 'extra'))
+  assert.deepEqual(shrinkCounts(full, less), less)
+  assert.deepEqual(shrinkCounts(less, full), less)
+})
+
+test('#5232 cargo 輸出不完整、編譯失敗、名稱抓不到時直接報錯，不會算成零筆', () => {
+  assert.throws(() => parseCargoJson(REAL.replace(/.*build-finished.*\n/, '')), /沒有成功結束/)
+  assert.throws(() => parseCargoJson(REAL.replace('"success": true', '"success": false')), /沒有成功結束/)
+  assert.throws(() => parseCargoJson('{"reason":"compiler-message","message":{"level":"error"\n'), /不是完整的 JSON/)
+  assert.throws(() => parseCargoJson(REAL.replaceAll('"highlight_end": ', '"highlight_end": -1 + ')), /不是完整的 JSON/)
+  const nameless = REAL.split('\n').map(l => l.includes('enum `Scope`') ? l.replace('"highlight_start": ', '"highlight_start": 99, "x": ') : l).join('\n')
+  assert.throws(() => parseCargoJson(nameless), /找不到項目名稱/)
+  assert.throws(() => parseCargoJson(REAL.replaceAll('"src/settings/mod.rs"', '"src-tauri/src/settings/mod.rs"')), /不在 src\/ 底下/)
+})
+
+test('#5232 關閉死碼警告的屬性：allow、expect、cfg_attr 多層條件、warnings 都算；字串、註解、unused_imports 不算', () => {
   assert.equal(countDeadAllows('#[allow(dead_code)]\nfn a() {}'), 1)
   assert.equal(countDeadAllows('#![cfg_attr(not(desktop), allow(dead_code, unused_variables, unused_imports))]'), 1)
   assert.equal(countDeadAllows('    #[cfg_attr(not(all(feature = "gui", desktop)), allow(dead_code))]'), 1)
-  assert.equal(countDeadAllows('#[expect(unused)]\n#[allow(\n    dead_code,\n)]'), 2)
-  assert.equal(countDeadAllows('#[allow(unused_imports)]\n#[cfg(test)]\nlet s = "allow(dead_code)";'), 0)
+  assert.equal(countDeadAllows('#[expect(unused)]\n#[allow(\n    dead_code,\n)]\n# [allow(warnings)]'), 3)
+  assert.equal(countDeadAllows('#[allow(unused_imports)]\nlet s = "#[allow(dead_code)]";\nlet r = r#"#[allow(dead_code)]"#;\nlet c = \'"\';'), 0)
+  assert.equal(maskRust("fn f<'a>(x: &'a str) { let c = '\\''; }"), "fn f<'a>(x: &'a str) { let c =     ; }")
 })
 
 test('#5232 棘輪：關閉死碼警告的屬性每個檔都沒有比基準多，也沒有少了卻沒縮基準', () => {
-  const r = compareCounts(readBaseline().allows, scanAllows())
-  assert.deepEqual(reportLines('allows', r), [])
+  assert.deepEqual(reportLines('allows', compareCounts(readBaseline().allows, scanAllows())), [])
 })
 
-test('#5232 基準裡的檔都在；CI 的 PR 層真的跑棘輪腳本', () => {
-  const { warnings } = readBaseline()
-  for (const f of Object.keys(warnings)) assert.ok(fs.existsSync(path.join(APP, 'src-tauri', f)), `基準裡的 ${f} 不存在`)
+test('#5232 基準裡的檔都還在（搬檔或刪檔後要縮基準）', () => {
+  for (const f of Object.keys(readBaseline().warnings)) assert.ok(fs.existsSync(path.join(APP, 'src-tauri', f)), `基準裡的 ${f} 不存在：搬檔、改名或刪檔後請在 Linux 的 app 資料夾執行 ${UPDATE_CMD}`)
+})
+
+test('#5232 基準檔只准刪不准加：必須是 PR base（或本機 origin/main）上基準檔的子集（還沒有基準檔時略過）', t => {
+  const { ref, skip } = resolveBaseRef(APP)
+  if (skip) { t.skip(skip); return }
+  const rel = path.relative(REPO, BASELINE).split(path.sep).join('/')
+  if (!existsAt(APP, ref, rel)) { t.skip(`${ref} 上還沒有基準檔（第一次加入）`); return }
+  const before = JSON.parse(showAt(APP, ref, rel)), now = readBaseline()
+  for (const k of ['warnings', 'allows']) assert.deepEqual(compareCounts(before[k], now[k]).worse, [], `基準檔的 ${k} 只准減少：新的死碼請刪掉，不要放進基準`)
+})
+
+test('#5232 CI 的 rust-test 工作真的跑棘輪腳本（PR 與推 main 都跑）', () => {
   const wf = fs.readFileSync(path.join(REPO, '.github/workflows/asn-linux-build.yml'), 'utf8')
   const start = wf.indexOf('\n  rust-test:')
+  assert.ok(start >= 0, '找不到 rust-test 工作')
   const rest = wf.slice(start + 1)
   const next = rest.slice(1).search(/\n  [\w-]+:\n/)
   const job = next < 0 ? rest : rest.slice(0, next + 1)
-  assert.match(job, /- name: Rust 死碼棘輪\n\s+if: \$\{\{ github\.event_name == 'pull_request' \}\}\n\s+run: node \.\.\/ci\/rust-dead-code\.mjs\n/)
+  assert.match(job, /- name: Rust 死碼棘輪\n\s+run: node \.\.\/ci\/rust-dead-code\.mjs\n/)
 })

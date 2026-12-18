@@ -1,341 +1,341 @@
 {
-  "note": "Rust 死碼棘輪（#5232）：warnings＝桌面版（預設 gui）cargo check --lib 的死碼警告，檔案 → 項目 → 處數；allows＝每個檔關掉死碼警告的屬性處數。兩邊都只准減少。重新產生（只減不增）：node ../ci/rust-dead-code.mjs --update",
+  "note": "Rust 死碼棘輪（#5232）：warnings＝桌面版（預設 gui）cargo check --lib 的死碼警告，檔案 → 項目名稱 → 處數；allows＝每個檔關掉死碼警告的屬性處數（allow 或 expect 裡的 dead_code、unused、warnings）。兩邊都只准減少。重新產生（只減不增，要在 Linux 的 app 資料夾裡跑）：node ../ci/rust-dead-code.mjs --update",
   "warnings": {
     "src/accounts/acct_remote/build.rs": {
-      "function build_report": 1
+      "build_report": 1
     },
     "src/accounts/acct_remote/incoming.rs": {
-      "function give_up_unread": 1
+      "give_up_unread": 1
     },
     "src/accounts/acct_remote/trust.rs": {
-      "function set_trust_own": 1,
-      "function set_trust_signed": 1,
-      "function trust_signed": 1
+      "set_trust_own": 1,
+      "set_trust_signed": 1,
+      "trust_signed": 1
     },
     "src/accounts/login_watch.rs": {
-      "method feed": 1
+      "feed": 1
     },
     "src/agent_tools/catalog.rs": {
-      "field engine": 1
+      "engine": 1
     },
     "src/agent_tools/models/mod.rs": {
-      "associated constant ALL": 1,
-      "function pi_list_text": 1
+      "ALL": 1,
+      "pi_list_text": 1
     },
     "src/bridge/compact.rs": {
-      "function quota_from_view": 1,
-      "function window_custom_config": 1
+      "quota_from_view": 1,
+      "window_custom_config": 1
     },
     "src/bridge/core/construct.rs": {
-      "method set_created": 1,
-      "method set_mod_source": 1
+      "set_created": 1,
+      "set_mod_source": 1
     },
     "src/bridge/dup_session.rs": {
-      "function notice_text": 1
+      "notice_text": 1
     },
     "src/bridge/engines/acp_client.rs": {
-      "method new_session": 1
+      "new_session": 1
     },
     "src/bridge/engines/acp_policy.rs": {
-      "constant MASK": 1
+      "MASK": 1
     },
     "src/bridge/engines/acp_worker/admin.rs": {
-      "field name": 1
+      "name": 1
     },
     "src/bridge/engines/aegis.rs": {
-      "method cfg": 1
+      "cfg": 1
     },
     "src/bridge/forward_gate.rs": {
-      "function write_inflight": 1
+      "write_inflight": 1
     },
     "src/bridge/handoff.rs": {
-      "function csv_first_field": 1,
-      "function task_gone": 1,
-      "function task_listed": 1
+      "csv_first_field": 1,
+      "task_gone": 1,
+      "task_listed": 1
     },
     "src/bridge/mail.rs": {
-      "function preamble": 1,
-      "function preamble_late": 1,
-      "function quota_late_line": 1
+      "preamble": 1,
+      "preamble_late": 1,
+      "quota_late_line": 1
     },
     "src/bridge/mod.rs": {
-      "function settings_path": 1,
-      "function write_settings": 1
+      "settings_path": 1,
+      "write_settings": 1
     },
     "src/bridge/partner_ops.rs": {
-      "field by": 1
+      "by": 1
     },
     "src/bridge/rooms.rs": {
-      "function room_text": 1
+      "room_text": 1
     },
     "src/bridge/roster.rs": {
-      "function context_pct": 1,
-      "function read_local": 1
+      "context_pct": 1,
+      "read_local": 1
     },
     "src/bridge/worker.rs": {
-      "method feed": 1,
-      "method is_exact": 1
+      "feed": 1,
+      "is_exact": 1
     },
     "src/device/device_id.rs": {
-      "function phone_known_view": 1,
-      "function phone_view": 1,
-      "method login_ok": 1,
-      "method paired": 1
+      "login_ok": 1,
+      "paired": 1,
+      "phone_known_view": 1,
+      "phone_view": 1
     },
     "src/headless.rs": {
-      "function perm_off": 1
+      "perm_off": 1
     },
     "src/launch/auto_resume.rs": {
-      "function resume_entries": 1
+      "resume_entries": 1
     },
     "src/launch/awaiting.rs": {
-      "function real_names": 1
+      "real_names": 1
     },
     "src/launch/child_pipes.rs": {
-      "associated function from_readers": 1
+      "from_readers": 1
     },
     "src/launch/cli_gate.rs": {
-      "method stats": 1,
-      "method waiting": 1
+      "stats": 1,
+      "waiting": 1
     },
     "src/launch/console.rs": {
-      "function own_wezterm_pids": 1
+      "own_wezterm_pids": 1
     },
     "src/launch/live_process.rs": {
-      "function process_resumes": 1
+      "process_resumes": 1
     },
     "src/launch/local/script.rs": {
-      "function exit_marker": 1,
-      "function mux_wrapped_argv": 1,
-      "function terminal_wrapped_argv_sh": 1
+      "exit_marker": 1,
+      "mux_wrapped_argv": 1,
+      "terminal_wrapped_argv_sh": 1
     },
     "src/launch/mod.rs": {
-      "function host": 1
+      "host": 1
     },
     "src/launch/mux_restart.rs": {
-      "function pending_count": 1,
-      "function pending_of": 1
+      "pending_count": 1,
+      "pending_of": 1
     },
     "src/launch/mux_round.rs": {
-      "function read_resume_notice": 1,
-      "function run_round": 1
+      "read_resume_notice": 1,
+      "run_round": 1
     },
     "src/launch/mux_watch.rs": {
-      "function pending_members": 1
+      "pending_members": 1
     },
     "src/launch/mux_watch/event_log.rs": {
-      "constant CRASH_APP": 1,
-      "constant EVENT_FIELDS": 1,
-      "constant EVENT_QUERY": 1,
-      "function crash_event_text": 1,
-      "function hex_text": 1,
-      "function lookup_crash_text": 1,
-      "function parse_pid": 1,
-      "function pick_event": 1,
-      "struct CrashEvent": 1,
-      "trait EventSource": 1
+      "CRASH_APP": 1,
+      "CrashEvent": 1,
+      "EVENT_FIELDS": 1,
+      "EVENT_QUERY": 1,
+      "EventSource": 1,
+      "crash_event_text": 1,
+      "hex_text": 1,
+      "lookup_crash_text": 1,
+      "parse_pid": 1,
+      "pick_event": 1
     },
     "src/launch/perm_risk.rs": {
-      "constant CODES": 1
+      "CODES": 1
     },
     "src/launch/prefs.rs": {
-      "function launch_prefs_path": 1,
-      "function launch_prefs_set_sync": 1,
-      "function launch_prefs_update": 1
+      "launch_prefs_path": 1,
+      "launch_prefs_set_sync": 1,
+      "launch_prefs_update": 1
     },
     "src/launch/stuck_notice.rs": {
-      "function bypass_message": 1,
-      "function trust_message": 1
+      "bypass_message": 1,
+      "trust_message": 1
     },
     "src/launch/stuck_prompt.rs": {
-      "function excerpt_of": 1
+      "excerpt_of": 1
     },
     "src/launch/switch.rs": {
-      "function kill_set": 1
+      "kill_set": 1
     },
     "src/launch/term.rs": {
-      "constant DESK_TEXT_MAX_LINES": 1,
-      "variant Fixed": 1
+      "DESK_TEXT_MAX_LINES": 1,
+      "Fixed": 1
     },
     "src/launch/term/facade.rs": {
-      "function own_gui_pids": 1,
-      "function own_gui_windows": 1,
-      "function partner_title_names": 1,
-      "function stop_own_gui": 1
+      "own_gui_pids": 1,
+      "own_gui_windows": 1,
+      "partner_title_names": 1,
+      "stop_own_gui": 1
     },
     "src/launch/term/notices.rs": {
-      "function desk_view": 1,
-      "struct DeskOption": 1,
-      "struct DeskRisk": 1,
-      "struct PermissionPrompt": 1
+      "DeskOption": 1,
+      "DeskRisk": 1,
+      "PermissionPrompt": 1,
+      "desk_view": 1
     },
     "src/launch/term/open.rs": {
-      "method own_gui_pids": 1,
-      "method own_gui_windows": 1,
-      "method start_pi": 1,
-      "method start_pi_staged": 1
+      "own_gui_pids": 1,
+      "own_gui_windows": 1,
+      "start_pi": 1,
+      "start_pi_staged": 1
     },
     "src/launch/term/screen_actions.rs": {
-      "method partner_screen_code": 1,
-      "method permission_answer_with": 1,
-      "method permission_choose_with": 1,
-      "method permission_prompt_with": 1
+      "partner_screen_code": 1,
+      "permission_answer_with": 1,
+      "permission_choose_with": 1,
+      "permission_prompt_with": 1
     },
     "src/launch/term/setup.rs": {
-      "associated function fixed": 1
+      "fixed": 1
     },
     "src/launch/term/status.rs": {
-      "method partner_title_names": 1
+      "partner_title_names": 1
     },
     "src/launch/term_adopt.rs": {
-      "field started_ms": 1,
-      "function idle_secs_from_duration": 1
+      "idle_secs_from_duration": 1,
+      "started_ms": 1
     },
     "src/launch/term_port.rs": {
-      "function default_unlocked": 1,
-      "method list": 1,
-      "method send": 1,
-      "method stop": 1
+      "default_unlocked": 1,
+      "list": 1,
+      "send": 1,
+      "stop": 1
     },
     "src/launch/term_view.rs": {
-      "method pending_bytes": 1
+      "pending_bytes": 1
     },
     "src/launch/win_term.rs": {
-      "constant NATIVE_NO_SERVICE": 1,
-      "constant NATIVE_OFF": 1,
-      "constant RELAUNCH_WAIT_MS": 1,
-      "constant RELAUNCH_WAIT_STEP_MS": 1,
-      "constant WIN_TERM_FALLBACK": 1,
-      "function config_expected": 1,
-      "function mark_native": 1,
-      "function native_reason_when_off": 1,
-      "function open_window": 1,
-      "function open_window_gated": 1,
-      "function open_window_real": 1,
-      "function term_config_loaded": 1,
-      "function wait_term_config": 1,
-      "function wait_term_config_real": 1
+      "NATIVE_NO_SERVICE": 1,
+      "NATIVE_OFF": 1,
+      "RELAUNCH_WAIT_MS": 1,
+      "RELAUNCH_WAIT_STEP_MS": 1,
+      "WIN_TERM_FALLBACK": 1,
+      "config_expected": 1,
+      "mark_native": 1,
+      "native_reason_when_off": 1,
+      "open_window": 1,
+      "open_window_gated": 1,
+      "open_window_real": 1,
+      "term_config_loaded": 1,
+      "wait_term_config": 1,
+      "wait_term_config_real": 1
     },
     "src/lib/live_partner.rs": {
-      "function live_window_name": 1,
-      "function live_window_name_in": 1
+      "live_window_name": 1,
+      "live_window_name_in": 1
     },
     "src/lib/relay_cmds.rs": {
-      "function invite_peek": 1
+      "invite_peek": 1
     },
     "src/lib/view_backend.rs": {
-      "function view_backend_see": 1
+      "view_backend_see": 1
     },
     "src/mailroom/bell.rs": {
-      "function classify": 1,
-      "function join_msg": 1,
-      "variant Down": 1
+      "Down": 1,
+      "classify": 1,
+      "join_msg": 1
     },
     "src/mailroom/invite_link.rs": {
-      "function peek_pending": 1
+      "peek_pending": 1
     },
     "src/media/attach.rs": {
-      "function send_attachment": 1
+      "send_attachment": 1
     },
     "src/media/nowplaying.rs": {
-      "constant POLL_SECS": 1
+      "POLL_SECS": 1
     },
     "src/quota/quota_core.rs": {
-      "method without_expired": 1
+      "without_expired": 1
     },
     "src/quota/quota_core/merge.rs": {
-      "constant SAME_RESET_MS": 1,
-      "field took_five": 1,
-      "field took_week": 1
+      "SAME_RESET_MS": 1,
+      "took_five": 1,
+      "took_week": 1
     },
     "src/quota/quota_readers/creds.rs": {
-      "function cred_target": 1
+      "cred_target": 1
     },
     "src/quota/usage.rs": {
-      "method file_tokens": 1
+      "file_tokens": 1
     },
     "src/relay/builders.rs": {
-      "function build_term_decide_body": 1
+      "build_term_decide_body": 1
     },
     "src/relay/entry.rs": {
-      "function current": 1,
-      "function fallback_of": 1
+      "current": 1,
+      "fallback_of": 1
     },
     "src/relay/errors.rs": {
-      "constant CODE_RENAME_UNSIGNED": 1
+      "CODE_RENAME_UNSIGNED": 1
     },
     "src/settings/mod.rs": {
-      "associated item SCOPE": 1,
-      "associated item extra": 1,
-      "constant CODE_DIR": 1,
-      "enum Scope": 1,
-      "field data": 1,
-      "field home": 1,
-      "field work": 1,
-      "function get": 1,
-      "function load": 1,
-      "function no_root": 1,
-      "function path_of": 1,
-      "function roots": 1,
-      "function save": 1,
-      "function save_at": 1,
-      "function save_in": 1,
-      "function update": 1,
-      "method dir": 1
+      "CODE_DIR": 1,
+      "SCOPE": 1,
+      "Scope": 1,
+      "data": 1,
+      "dir": 1,
+      "extra": 1,
+      "get": 1,
+      "home": 1,
+      "load": 1,
+      "no_root": 1,
+      "path_of": 1,
+      "roots": 1,
+      "save": 1,
+      "save_at": 1,
+      "save_in": 1,
+      "update": 1,
+      "work": 1
     },
     "src/shell/first_run.rs": {
-      "function decide": 1,
-      "function dir_has_entries": 1
+      "decide": 1,
+      "dir_has_entries": 1
     },
     "src/shell/nowin.rs": {
-      "constant NO_WINDOW": 1
+      "NO_WINDOW": 1
     },
     "src/shell/tray.rs": {
-      "function run_value": 1
+      "run_value": 1
     },
     "src/util/model_id.rs": {
-      "constant MODEL_ID_PATTERN": 1
+      "MODEL_ID_PATTERN": 1
     },
     "src/vendors/claude/claude_accounts/library.rs": {
-      "function current_identity": 1,
-      "function identity_in_text": 1,
-      "function library_suspect": 1
+      "current_identity": 1,
+      "identity_in_text": 1,
+      "library_suspect": 1
     },
     "src/vendors/claude/claude_accounts/switching.rs": {
-      "function switch_to": 1
+      "switch_to": 1
     },
     "src/vendors/claude/claude_json.rs": {
-      "function windows_key": 1
+      "windows_key": 1
     },
     "src/vendors/claude/claude_login.rs": {
-      "function start": 1
+      "start": 1
     },
     "src/vendors/gemini/gemini_quota.rs": {
-      "function hook": 1
+      "hook": 1
     },
     "src/vendors/gemini/gemini_session.rs": {
-      "function prepare_with": 1
+      "prepare_with": 1
     },
     "src/view/term_remote.rs": {
-      "field options": 1
+      "options": 1
     },
     "src/view/view_d.rs": {
-      "constant END_EVENT": 1,
-      "constant FRAME_EVENT": 1,
-      "constant LOST_AFTER_MS": 1,
-      "field confirmed": 1,
-      "function frame_payload": 1,
-      "function run_view": 1,
-      "function set_paused": 1,
-      "function spawn_view": 1,
-      "function start_view": 1,
-      "function started_view_json": 1,
-      "function stop": 1,
-      "method see": 1,
-      "trait ViewSink": 1
+      "END_EVENT": 1,
+      "FRAME_EVENT": 1,
+      "LOST_AFTER_MS": 1,
+      "ViewSink": 1,
+      "confirmed": 1,
+      "frame_payload": 1,
+      "run_view": 1,
+      "see": 1,
+      "set_paused": 1,
+      "spawn_view": 1,
+      "start_view": 1,
+      "started_view_json": 1,
+      "stop": 1
     },
     "src/view/view_d_input.rs": {
-      "method count": 1
+      "count": 1
     }
   },
   "allows": {
@@ -430,9 +430,6 @@
       "allow dead_code": 1
     },
     "src/device/node_rotate.rs": {
-      "allow dead_code": 1
-    },
-    "src/device/node_rotate/tests.rs": {
       "allow dead_code": 1
     },
     "src/device/presence.rs": {
@@ -564,16 +561,10 @@
     "src/secret_remote/wire.rs": {
       "allow dead_code": 1
     },
-    "src/settings/src_scan.rs": {
-      "allow dead_code": 1
-    },
     "src/shell/tray.rs": {
       "allow dead_code": 5
     },
     "src/util/err_code.rs": {
-      "allow dead_code": 1
-    },
-    "src/util/hook_guard_tests.rs": {
       "allow dead_code": 1
     },
     "src/util/timeutil.rs": {
