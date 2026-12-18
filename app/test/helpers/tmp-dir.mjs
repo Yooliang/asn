@@ -30,12 +30,14 @@ export function removeDirs(dirs, { rm = fs.rmSync, sleep = pause, now = () => pe
   return failed
 }
 
-const made = new Set()
-process.on('exit', () => {
-  for (const [dir, e] of removeDirs(made)) {
+export function removeOrReport(dirs, deps) {
+  for (const [dir, e] of removeDirs(dirs, deps)) {
     console.error(`測試開的暫存資料夾刪不掉，留在 ${dir}：${e?.code ?? ''} ${e?.message ?? e}`)
   }
-})
+}
+
+const made = new Set()
+process.on('exit', () => removeOrReport(made))
 
 export function tmpDir(prefix) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix))
