@@ -1,4 +1,5 @@
 import { resetWhen } from '../../ui/lib/account/account-quota.mjs'
+import { AWAITING_DETAIL } from '../../ui/lib/partner/awaiting.mjs'
 import { NOTICE_GROUPS } from '../../ui/lib/settings/notice-prefs.mjs'
 import { findProbe, loadProbes } from './smoke-registry.mjs'
 import { TASKMGR_RESUMING_SID } from './probes/taskmgr.mjs'
@@ -231,7 +232,11 @@ export const noticeMails = (now = Date.now()) => [
 // mode：'merged'＝點第一則、右邊顯示內容；'split'＝點第一則改開「通知」對話視窗；'narrow'＝窄視窗只顯示右邊，有「‹ 通知」返回鈕
 export const DNOTICE_ME = { merged: { winMode: 'merged' }, split: {}, narrow: { winMode: 'merged' } }
 export const dnoticeMails = (now = Date.now()) => [...noticeMails(now), { id: '00000000-0000-4000-8000-0000000000a4', from_node: 'Q', from_agent: 'ASN 通知', kind: 'notice:login', body: '辦公室有新的登入\n登入的設備 <b>不認得</b> 的話請到設定檢查', trust: 'member', to_agent: '測試機', created_at: new Date(now - 30_000).toISOString() }]
-export const DNOTICE_PROBES = { merged: { dnotice: 'merged' }, split: { dnotice: 'split' }, narrow: { dnotice: 'narrow' } }
+export const DNOTICE_PROBES = { merged: { dnotice: 'merged' }, split: { dnotice: 'split' }, narrow: { dnotice: 'narrow' }, crowded: { dnotice: 'crowded' } }
+export const DNOTICE_ASK_MEMBERS = [{
+  id: 'P', name: '測試機',
+  agents: ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛'].map((n, i) => ({ name: `claude · 夥伴${n} #${101 + i}`, status: 'idle', kind: 'process', receivable: false, detail: AWAITING_DETAIL, cwd_label: 'demo' })),
+}]
 export const MTERMVIEW_TEXT = [
   'Claude Code v2.1.0  Opus  ~/demo',
   '',
