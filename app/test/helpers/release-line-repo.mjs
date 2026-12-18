@@ -15,7 +15,6 @@ export const versionFiles = version => ({
   'app/src-tauri/Cargo.lock': `[[package]]\nname = "asn"\nversion = "${version}"\n`,
   'plugins/claude-mod/.claude-plugin/plugin.json': json(version),
 })
-export const ENABLED = 'export const RELEASE_LINE_ENABLED = true\n'
 
 const templates = new Map()
 process.on('exit', () => { for (const t of templates.values()) fs.rmSync(t.dir, { recursive: true, force: true }) })
@@ -42,7 +41,7 @@ export function copyOfTemplate(key, prefix, build) {
   return { dir, info: tpl.info }
 }
 
-function buildRepo(dir, { enabled, fileVersion, changelogTop, packs, tags }) {
+function buildRepo(dir, { baseFiles, fileVersion, changelogTop, packs, tags }) {
   gitIn(dir)(['init', '--quiet', '--bare', '--initial-branch=main', 'origin.git'])
   gitIn(dir)(['clone', '--quiet', 'origin.git', 'work'])
   const work = path.join(dir, 'work')
@@ -61,7 +60,7 @@ function buildRepo(dir, { enabled, fileVersion, changelogTop, packs, tags }) {
     ...versionFiles(fileVersion),
     'app/CHANGELOG.md': `# 版本記錄\n\n## ${changelogTop}（2026-12-15）\n- 改善：舊的一條\n`,
     'build/lib/root.mjs': real('build/lib/root.mjs'),
-    'release/release_line.mjs': enabled ? ENABLED : 'export const RELEASE_LINE_ENABLED = false\n',
+    ...baseFiles,
   }, 'base')
   git(['tag', 'v0.3.29'])
   for (const t of tags) git(['tag', t])
@@ -81,8 +80,8 @@ function buildRepo(dir, { enabled, fileVersion, changelogTop, packs, tags }) {
   return { merges }
 }
 
-export function withRepo({ enabled = true, fileVersion = '0.3.29', changelogTop = '0.3.29', packs = 6, tags = [] } = {}, body) {
-  const opts = { enabled, fileVersion, changelogTop, packs, tags }
+export function withRepo({ baseFiles = {}, fileVersion = '0.3.29', changelogTop = '0.3.29', packs = 6, tags = [] } = {}, body) {
+  const opts = { baseFiles, fileVersion, changelogTop, packs, tags }
   const { dir, info } = copyOfTemplate(JSON.stringify(opts), 'release-line-4661-', d => buildRepo(d, opts))
   const drop = () => fs.rmSync(dir, { recursive: true, force: true })
   let result

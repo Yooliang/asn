@@ -194,18 +194,6 @@ function openPr({ git, gh, workDir, sha, version, date, lines, body, log, base, 
 const VERSION_AT = /^\d+\.\d+\.\d+$/
 const TAG_KINDS = ['v', 'android-v', 'linux-v']
 
-const ENABLED_LINE = /^export const RELEASE_LINE_ENABLED = true\s*$/m
-
-export function lineSwitchProblem(git, sha, where = '起點') {
-  let text
-  try {
-    text = git(['show', `${sha}:release/release_line.mjs`])
-  } catch (e) {
-    return `讀不到${where} ${sha.slice(0, 8)} 上的 release/release_line.mjs（${String(e?.stderr || e?.message || e).trim().slice(0, 100)}），不知道總開關有沒有打開`
-  }
-  return ENABLED_LINE.test(text) ? '' : `${where} ${sha.slice(0, 8)} 上發布線的總開關還沒打開，標籤檢查不會收發版線上的標籤`
-}
-
 export function latestVersion(git) {
   const versions = [...remoteTags(git).keys()].map(t => TAG_VERSION_RE.exec(t)?.[1]).filter(Boolean)
   return versions.filter(v => VERSION_AT.test(v)).reduce((a, b) => (compareVersions(a, b) >= 0 ? a : b), '0.0.0')
@@ -240,12 +228,6 @@ export function createReleaseLine({ git, gh, log, warn, dryRun = false, workDir 
     return null
   }
   const { sha, lastTag } = pick
-  const tip = git(['rev-parse', 'origin/main']).trim()
-  const switchProblem = lineSwitchProblem(git, tip, '主線最新提交') || lineSwitchProblem(git, sha)
-  if (switchProblem) {
-    log(`不開發版線：${switchProblem}`)
-    return null
-  }
   const released = latestVersion(git)
   const blocked = lineBlockedBy({ git, gh, released, publishedTag: lastTag })
   if (blocked.why) {

@@ -1,14 +1,11 @@
-// 官網部署前檢查（release/site_predeploy.mjs）。全部用假的 fetch，不連線。
-// #1585 起安裝檔放 GitHub Release、官網路徑由 firebase.json 轉址：官網目錄不准有安裝檔、清單指的版本要在 GitHub 上下載得到；
-// 下載區（收發室橋的 zip）照舊：缺檔從線上補、對不起來就擋、全部都在時不連網。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { githubProblems, installerUrlProblem, installerUrlProblems, installersInPublic, legacyProblems, loadLegacy, predeploy, wantedFiles } from '../../release/site_predeploy.mjs'
 import { INSTALLER_FILE_RE, githubUrl, githubUrlForSite } from '../../release/github_release.mjs'
+import { tmpDir } from '../../app/test/helpers/tmp-dir.mjs'
 
 const BASE = 'https://myasn.app'
 const sha = buf => crypto.createHash('sha256').update(buf).digest('hex')
@@ -18,7 +15,7 @@ const APK = Buffer.from('fake apk bytes')
 const ZIP = Buffer.from('fake zip bytes')
 
 function makeSite({ zip = false, manifest = true, put = [] } = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-predeploy-'))
+  const dir = tmpDir('asn-predeploy-')
   const w = (rel, data) => { const f = path.join(dir, 'public', ...rel.split('/')); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, data) }
   w('update/latest.json', JSON.stringify({ version: '0.1.98', platforms: { 'windows-x86_64': { signature: SIG, url: `${BASE}/update/ASN_0.1.98_x64-setup.exe` } } }))
   w('update/android.json', JSON.stringify({ version: '0.1.96', url: `${BASE}/update/ASN_0.1.96_android.apk`, sha256: sha(APK), bytes: APK.length }))
