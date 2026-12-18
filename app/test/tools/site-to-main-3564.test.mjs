@@ -1,16 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { pushSiteToMain, SITE_FILES } from '../../../release/site_to_main.mjs'
+import { tmpDir } from '../helpers/tmp-dir.mjs'
 
 const L = SITE_FILES[0], I = SITE_FILES[1]
 const latest = v => `${JSON.stringify({ version: v, platforms: { 'windows-x86_64': { url: `u${v}` } } }, null, 2)}\n`
 
 const mkWorld = (mainVersion = '0.3.21') => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'stm-'))
+  const root = tmpDir('stm-')
   const run = (cwd, ...a) => {
     const r = spawnSync('git', ['-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...a], { cwd, encoding: 'utf8' })
     if (r.status !== 0) throw new Error(`git ${a.join(' ')}：${r.stderr}`)

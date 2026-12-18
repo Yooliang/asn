@@ -57,8 +57,8 @@ function makeRepo() {
     log: (s) => logs.push(s),
   }
   const remoteRefs = () => Object.fromEntries(git(bare, ['for-each-ref', '--format=%(refname) %(objectname)']).trim().split('\n').map((l) => l.split(' ')))
-  const release = (over = {}, releaseLine = true) => releaseTag({ version: NEXT, itemsFile: 'items.json', allowSkip: false, dryRun: false, ...over }, { ...deps, releaseLine })
-  return { root, dir, bare, git, logs, calls, remoteRefs, release, cleanup: () => fs.rmSync(root, { recursive: true, force: true }) }
+  const release = (over = {}, releaseLine, extra = {}) => releaseTag({ version: NEXT, itemsFile: 'items.json', allowSkip: false, dryRun: false, ...over }, { ...deps, releaseLine, ...extra })
+  return { root, dir, bare, git, deps, logs, calls, remoteRefs, release, cleanup: () => fs.rmSync(root, { recursive: true, force: true }) }
 }
 
 test('#3564 開著：打標籤時把發布線建在標籤那個提交', async () => {
@@ -72,7 +72,7 @@ test('#3564 開著：打標籤時把發布線建在標籤那個提交', async ()
   } finally { s.cleanup() }
 })
 
-test('#3564 開著：發布線推不上去時，標籤一個都不會上遠端，接續指令是同一次原子推送', async () => {
+test('#3564 發布線推不上去時，標籤一個都不會上遠端，接續指令是同一次原子推送', async () => {
   const s = makeRepo()
   try {
     const hook = path.join(s.bare, 'hooks', 'update')
@@ -88,7 +88,7 @@ test('#3564 開著：發布線推不上去時，標籤一個都不會上遠端�
   } finally { s.cleanup() }
 })
 
-test('#3564 開著：發布線推得上去、某個標籤被拒時，發布線和其他標籤都不會留在遠端', async () => {
+test('#3564 發布線推得上去、某個標籤被拒時，發布線和其他標籤都不會留在遠端', async () => {
   const s = makeRepo()
   try {
     const hook = path.join(s.bare, 'hooks', 'update')
@@ -115,16 +115,36 @@ test('#3564 開著：遠端已經有同名發布線就在改檔前停下', async
   } finally { s.cleanup() }
 })
 
-test('#3564 關著：不建發布線，標籤照舊一個一個推', async () => {
+test('#5097 沒有總開關：舊呼叫端還傳 releaseLine: false，也照樣把發布線和標籤一次推上去', async () => {
   const s = makeRepo()
   try {
     const r = await s.release({}, false)
     assert.equal(r.ok, true, s.logs.join('\n'))
-    assert.equal(s.remoteRefs()[`refs/heads/${LINE}`], undefined)
-    assert.deepEqual(s.calls.filter((a) => a[0] === 'push' && a[2] !== 'HEAD:main'), TAGS.map((t) => ['push', 'origin', t]))
+    const refs = s.remoteRefs()
+    assert.equal(refs[`refs/heads/${LINE}`], refs['refs/heads/main'])
+    for (const t of TAGS) assert.equal(refs[`refs/tags/${t}`], refs[`refs/heads/${LINE}`], t)
+    assert.deepEqual(s.calls.filter((a) => a[0] === 'push' && a[2] !== 'HEAD:main').map((a) => a[1]), ['--atomic'])
   } finally { s.cleanup() }
 })
 
 test('#3564 一次推的標籤不能超過三個：GitHub 超過三個就不觸發任何建置', () => {
   assert.ok(Object.keys(TAG_PREFIX).length <= 3)
+})
+
+test('#5097 推不上去又查不到遠端標籤時，接續只給一條發布線和標籤一起推的原子指令，不叫人逐一推標籤', async () => {
+  const s = makeRepo()
+  try {
+    fs.writeFileSync(path.join(s.bare, 'hooks', 'update'), '#!/bin/sh\ncase "$1" in refs/heads/release/*) exit 1 ;; esac\nexit 0\n', { mode: 0o755 })
+    const git = (args, o) => {
+      if (args[0] === 'ls-remote' && args[1] === '--tags') throw new Error('連不上遠端')
+      return s.deps.git(args, o)
+    }
+    const r = await s.release({}, undefined, { git })
+    assert.equal(r.ok, false)
+    assert.equal(r.failedStep, '推標籤')
+    const out = s.logs.join('\n')
+    const head = s.git(s.dir, ['rev-parse', 'HEAD']).trim()
+    assert.ok(out.includes(`git push --atomic origin ${head}:refs/heads/${LINE} ${TAGS.join(' ')}`), out)
+    assert.ok(!out.includes('逐一執行'), out)
+  } finally { s.cleanup() }
 })
