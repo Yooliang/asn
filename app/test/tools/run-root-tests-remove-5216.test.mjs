@@ -27,10 +27,10 @@ async function runWith(fail) {
   }
   console.error = (...a) => errs.push(a.join(' '))
   let ticks = 0
-  const tick = setInterval(() => { ticks++ }, 50)
+  const tick = setInterval(() => { if (first) ticks++ }, 50)
   try {
     const out = await runAll(['a.test.mjs'], { cwd: dir, dir: '.', log: () => {} })
-    return { out, errs, seen: [...seen], ticks }
+    return { out, errs, seen: [...seen], left: [...seen].filter(p => fs.existsSync(p)), ticks }
   } finally {
     clearInterval(tick)
     fs.rmSync = real
@@ -49,10 +49,10 @@ test('#5216 總腳本刪暫存資料夾刪不掉時，每個資料夾寫一行�
 })
 
 test('#5216 總腳本刪暫存資料夾遇到鎖檔兩秒：等到放手刪掉、不寫刪不掉，等的時候不卡住其他工作', async () => {
-  const { out, errs, seen, ticks } = await runWith(since => since < 2000 ? 'EBUSY' : null)
+  const { out, errs, seen, left, ticks } = await runWith(since => since < 2000 ? 'EBUSY' : null)
   assert.equal(out.code, 0)
   assert.equal(seen.length, 2)
-  for (const p of seen) assert.equal(fs.existsSync(p), false, `${p} 沒有清掉`)
+  assert.deepEqual(left, [], '刪完的時候還有資料夾在')
   assert.deepEqual(errs.filter(l => l.includes('刪不掉')), [])
-  assert.ok(ticks >= 20, `等待期間計時器只跑了 ${ticks} 次`)
+  assert.ok(ticks >= 20, `第一次刪不掉之後計時器只跑了 ${ticks} 次`)
 })

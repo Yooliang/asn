@@ -14,7 +14,7 @@ import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { isMainScript } from '../build/lib/root.mjs'
-import { removeOrReportLater } from '../app/test/helpers/tmp-dir.mjs'
+import { removeOrReportAsync } from '../app/test/helpers/tmp-dir.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -183,7 +183,7 @@ export async function runAll(files, { jobs = 1, timeoutSec = 60, requirePglite =
       let r
       try {
         r = await runOne(path.join(dir, f), timeoutSec, { cwd, env, ...(runArgs ? { args: runArgs } : {}), ...(graceSec != null ? { graceSec } : {}) })
-      } finally { await removeOrReportLater([tmp]) }
+      } finally { await removeOrReportAsync([tmp]) }
       let kind = classify(r)
       const pskips = requirePglite && kind === 'passed' ? pgliteSkips((r.stdout ?? '') + (r.stderr ?? '')) : []
       if (pskips.length) kind = 'failed'
@@ -193,7 +193,7 @@ export async function runAll(files, { jobs = 1, timeoutSec = 60, requirePglite =
       log(formatResult(f, kind, secs, r, pskips))
     }
   }
-  try { await Promise.all(Array.from({ length: Math.max(1, Math.min(jobs, files.length)) }, worker)) } finally { await removeOrReportLater([sharedDir]) }
+  try { await Promise.all(Array.from({ length: Math.max(1, Math.min(jobs, files.length)) }, worker)) } finally { await removeOrReportAsync([sharedDir]) }
   return { res, times, code: res.failed.length || res.timeout.length ? 1 : 0 }
 }
 

@@ -38,7 +38,7 @@ export function removeDirs(dirs, { sleep = pause, ...deps } = {}) {
   }
 }
 
-export async function removeDirsLater(dirs, { sleep = ms => new Promise(r => setTimeout(r, ms)), ...deps } = {}) {
+export async function removeDirsAsync(dirs, { sleep = ms => new Promise(r => setTimeout(r, ms)), ...deps } = {}) {
   const steps = removing(dirs, deps)
   for (let s = steps.next(); ; s = steps.next()) {
     if (s.done) return s.value
@@ -54,7 +54,7 @@ const report = failed => {
 
 export const removeOrReport = (dirs, deps) => report(removeDirs(dirs, deps))
 
-export const removeOrReportLater = async (dirs, deps) => report(await removeDirsLater(dirs, deps))
+export const removeOrReportAsync = async (dirs, deps) => report(await removeDirsAsync(dirs, deps))
 
 const made = new Set()
 process.on('exit', () => removeOrReport(made))
