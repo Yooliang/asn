@@ -89,9 +89,6 @@ export const transport = {
   cliInstall: toolId => invoke('ai_cli_install', { toolId }),
   partnerLaunchLocal: req => invoke('partner_launch_local', { req }),
   termEnvNotice: () => invoke('term_env_notice'),
-  partnerPermissionPrompt: partnerId => invoke('partner_permission_prompt', { partnerId }),
-  partnerPermissionChoose: (partnerId, hash, n) => invoke('partner_permission_choose', { partnerId, hash, n }),
-  partnerPermissionAnswer: (partnerId, hash, allow) => invoke('partner_permission_answer', { partnerId, hash, allow }),
   partnerAskOffer: partnerId => invoke('partner_ask_offer', { partnerId }),
   partnerAskChoose: (partnerId, hash, n) => invoke('partner_ask_choose', { partnerId, hash, n }),
   autoResumeStatus: () => invoke('auto_resume_status'),
@@ -376,7 +373,6 @@ export const makeKnownDeviceApi = (call = invoke) => ({
 export const knownDeviceApi = makeKnownDeviceApi()
 export const makeTermRemoteApi = (call = invoke) => ({
   viewedStop: id => call('term_viewed_stop', { id }),
-  viewActive: partnerId => call('term_view_active', { partnerId: partnerId || null }),
   offerAnswer: req => call('term_remote_offer_answer', { req }),
   offerSend: req => call('term_remote_offer_send', { req }),
   withdraw: id => call('term_remote_withdraw', { id }),

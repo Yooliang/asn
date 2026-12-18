@@ -27,12 +27,8 @@ function borderColor(css, classes, { hover = false, disabled = false } = {}) {
   return best?.value
 }
 
-const DANGER_OPT = ['aero-btn', 'permission-opt', 'danger']
-
-test('#2695 拆出 aero.css 後，危險權限選項滑過時邊框照舊變深紅，不被載入順序翻掉', () => {
+test('#2695 拆出 aero.css 後，危險按鈕滑過時邊框照舊變深紅，不被載入順序翻掉', () => {
   const css = styleCss()
-  assert.equal(borderColor(css, DANGER_OPT, { hover: true }), '#8c1d16', '滑過：跟拆檔前一樣是深紅')
-  assert.equal(borderColor(css, DANGER_OPT), 'var(--close)', '沒滑過：照舊是關閉紅')
   assert.equal(borderColor(css, ['aero-btn', 'danger'], { hover: true }), '#8c1d16', '一般危險按鈕滑過也是深紅')
 })
 
