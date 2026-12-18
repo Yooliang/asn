@@ -218,11 +218,16 @@ async fn 其他失敗照舊固定間隔重試_不當成待核准() {
     let d = tempfile::tempdir().unwrap();
     let (got, say) = lines();
     let (relay, dir) = (relay_of(&api), d.path().to_path_buf());
-    let task = tokio::spawn(async move { publish_until_known(&relay, &dir, plain_loader(), &say, FAST).await });
-    tokio::time::sleep(Duration::from_millis(250)).await;
+    let steady = Retry { base: Duration::from_millis(5), cap: Duration::from_secs(10) };
+    let task = tokio::spawn(async move { publish_until_known(&relay, &dir, plain_loader(), &say, steady).await });
+    let want = 12;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while api.count("device_key_publish") < want && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
     task.abort();
-    let t = api.times("device_key_publish");
-    assert!(t.len() >= 5, "固定短間隔：{}", t.len());
+    let n = api.count("device_key_publish");
+    assert!(n >= want, "固定短間隔：5 秒內只試了 {n} 次；照退避加倍要 10 秒以上才到 {want} 次");
     assert!(got.lock().unwrap().iter().all(|l| l.contains("上傳設備公鑰失敗") && !l.contains("remote bind")));
     assert_eq!(read_state(d.path()), None);
 }

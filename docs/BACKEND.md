@@ -4,6 +4,8 @@
 函式網址：`https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay`
 預設連線網址：`https://relay.myasn.app`（Cloudflare Worker 轉發：`/auth/v1`、`/realtime/v1`（含 WebSocket）、`/storage/v1`、`/rest/v1`、`/graphql/v1` 原樣轉 Supabase，其餘轉 relay 函式）。上面的舊網址照常可用，舊版 App 繼續打舊網址不受影響；沒有設定環境變數、也沒存網址的安裝，升級後預設就改走新網域（附件簽名網址仍是 Supabase 的主機，用戶端認這一對官方主機）。自己存的是舊預設網址的裝置，升級後自動改走新網域並記一行 log（雲端代理的 `relay.env` 由 `claim.mjs` 改寫）；自訂網址照舊不動。
 
+入口請求量怎麼量（Cloudflare 當天數＋資料庫各動作次數，降量版本上線後照著量）：[relay/入口請求量量法.md](relay/入口請求量量法.md)。
+
 入口備援（asn#4528）：用預設網址的安裝，遇到「入口自己壞」（連不上、沒有後台 JSON 的 5xx、內文是 Cloudflare 錯誤碼的 429）就自動改走上面的舊網址，寄信重送沿用同一個 client_id，後台去重；走備援期間每 60 秒背景探一次入口，好了換回。後台自己回的 429（寄太快）與 401 不切。登入網址與門鈴網址跟著換。自訂網址的安裝不動。判斷只寫在 `app/src-tauri/src/relay/entry.rs`，案例表在 `app/test/golden/relay-entry-cases.json`。Python 外掛與說明文字另案處理。
 
 ## 結構
@@ -73,18 +75,21 @@ supabase/
 
 2026-10-22 擁有者授權：部署與套用 migration 由負責的 session 自行判斷執行，不需再徵求同意；部署前先跑完全套測試並確認舊版用戶端不會壞。花錢與不可回復的資料刪除仍要先問。
 
-工具：Supabase CLI（`npx supabase …`），需先 `supabase login`（個人存取權杖，不進 repo）。
+工具：Supabase CLI 和對帳用的 pglite，版本寫死在 `supabase/tools/package.json`、附鎖檔，照鎖檔裝、用裝好的那一份。需先 `node supabase/tools/node_modules/supabase/dist/supabase.js login`（個人存取權杖，不進 repo）。
 
 ```
+# 裝工具（倉庫根目錄）
+npm ci --prefix supabase/tools
+
 # 連結專案
-npx -y supabase@2 link --project-ref etccgmkrosbzpltudlgt
+node supabase/tools/node_modules/supabase/dist/supabase.js link --project-ref etccgmkrosbzpltudlgt
 
 # 部署只走這一支（詳見下面「部署指令與部署紀錄」）
 node release/backend_deploy.mjs db supabase/migrations/<檔名>.sql
 node release/backend_deploy.mjs fn
 
 # 臨時查詢（只讀為原則）
-npx -y supabase@2 db query --linked "select count(*) from relay.messages"
+node supabase/tools/node_modules/supabase/dist/supabase.js db query --linked "select count(*) from relay.messages"
 ```
 
 ### 自動部署（2026-12-18 起）
@@ -106,8 +111,8 @@ npx -y supabase@2 db query --linked "select count(*) from relay.messages"
 準備（在要部署的那個提交的工作目錄裡做一次）：
 
 ```
-npx -y supabase@2 link --project-ref etccgmkrosbzpltudlgt
-npm i --no-save --no-package-lock @electric-sql/pglite@0.5.13 supabase@2
+npm ci --prefix supabase/tools
+node supabase/tools/node_modules/supabase/dist/supabase.js link --project-ref etccgmkrosbzpltudlgt
 git fetch origin main
 ```
 
@@ -127,13 +132,16 @@ git fetch origin main
 
 ```
 git fetch origin main
+npm ci --prefix supabase/tools
 git worktree add --detach ../asn-baseline e60016bc
 cd ../asn-baseline
-npx -y supabase@2 link --project-ref etccgmkrosbzpltudlgt
-npm i --no-save --no-package-lock @electric-sql/pglite@0.5.13 supabase@2
+node <新版目錄>/supabase/tools/node_modules/supabase/dist/supabase.js link --project-ref etccgmkrosbzpltudlgt
+npm i --prefix . --no-save --no-package-lock @electric-sql/pglite@0.5.13
 node <新版目錄>/release/backend_deploy.mjs db --record-only
 node <新版目錄>/release/backend_deploy.mjs fn --record-only
 ```
+
+舊提交沒有 `supabase/tools/package.json` 時（函式回退同理），命令列用新版目錄裝好的那一份。
 
 不用列檔案。`<新版目錄>` 換成含這支工具的工作目錄路徑。
 

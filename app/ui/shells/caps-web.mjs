@@ -22,4 +22,5 @@ export const capsWeb = Object.freeze({
   shellVoice: false,
   storeUpdate: false,
   touchKeyboard: false,
+  perfTrace: false,
 })
