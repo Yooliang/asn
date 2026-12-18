@@ -176,6 +176,7 @@ const SCOPE_TABLE = [
   ['只改畫面頁面：sql 不跑（#3437）', 'pull_request', ['app/ui/pages/x.mjs'], { ...NONE, smoke: 'true', sql: 'false' }],
   ['只改畫面共用層：sql 照跑（SQL 測試會匯入，#3437）', 'pull_request', ['app/ui/lib/x.mjs'], { ...NONE, smoke: 'true', sql: 'true' }],
   ['只改通知種類登記表：sql 照跑、其餘不跑（SQL 測試會讀，#3437）', 'pull_request', ['docs/通知種類.md'], { ...OFF, sql: 'true' }],
+  ['只改後台函式共用檔：sql 照跑、其餘不跑（SQL 測試會匯入，core 覆寫不准蓋掉，#3437）', 'pull_request', ['supabase/functions/_shared/partners.ts'], { ...OFF, sql: 'true' }],
   ['只改冒煙測試資料', 'pull_request', ['app/test/smoke/x.mjs'], { ...NONE, smoke: 'true', sql: 'false' }],
   ['只改截圖工具：這支不管的資料夾，整支都不跑', 'pull_request', ['relay/asn/scripts/smoke-ui.mjs'], OFF],
   ['已不存在的 relay/asn/scripts 跟核心檔一起改：不觸發冒煙（#4888 死樣式）', 'pull_request', ['app/test/ui/x.test.mjs', 'relay/asn/scripts/smoke/x.mjs', 'relay/asn/scripts/ui-shots/x.mjs', 'relay/asn/scripts/settings-effects/x.mjs'], { ...NONE, sql: 'true' }],

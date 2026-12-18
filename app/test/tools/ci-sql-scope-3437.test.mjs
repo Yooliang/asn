@@ -28,7 +28,7 @@ const TABLE = [
   ['只改跨界讀的基準檔', ['app/test/golden/op-note-3163.json'], true],
   ['只改跨界匯入的測試輔助', ['app/test/helpers/tmp-dir.mjs'], true],
   ['只改這支 workflow 本身', ['.github/workflows/asn-linux-build.yml'], true],
-  ['表外路徑預設跑', ['unknown-top/x.mjs'], true],
+  ['表外路徑在 sql 判斷行預設跑（只改表外路徑時 core 閘門整支不跑，端到端以 workflow-yaml 的 builder／appx 列為準）', ['unknown-top/x.mjs'], true],
   ['app 底下的表外路徑預設跑', ['app/unknown/x.bin'], true],
   ['畫面頂層新檔預設跑', ['app/ui/new-entry.mjs'], true],
   ['根目錄表外檔預設跑', ['.gitignore'], true],
@@ -135,5 +135,5 @@ test('#3437 sql-tests 工作看 scope 輸出、矩陣兩份、清單抓不到與
   assert.match(wf, /if \[ "\$EVENT" = "pull_request" \]/, '只有 PR 才依改動略過，push 與手動觸發全跑')
   assert.match(wf, /\[ -n "\$files" \]/, '改動清單抓不到或為空時不略過')
   assert.match(wf, /previous_filename/, '改名前的舊路徑也要算進改動')
-  assert.match(wf, /if \[ "\$core" = false \][^\n]*docs\/通知種類\\\.md/, '只改通知種類時 core 不跑也不能把 sql 關掉')
+  assert.match(wf, /if \[ "\$core" = false \][^\n]*docs\/通知種類\\\.md\$\|supabase\//, '只改通知種類或 supabase/ 時 core 不跑也不能把 sql 關掉')
 })
