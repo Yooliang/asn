@@ -3,144 +3,55 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { walk, exportedNames } from '../helpers/dup-exports-scan.mjs'
+import { walk } from '../helpers/dup-exports-scan.mjs'
+import { SETTING_PARTS, auditPartsExports, unusedPartsExports } from '../helpers/parts-unused-scan.mjs'
 
 const APP = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const SETTING_PARTS = 'ui/parts/setting-parts.mjs'
-const REGEX_AFTER = '(,=:[!&|?{};+-*%<>~^'
-
-function strip(text, keepStrings) {
-  const out = []
-  let prev = ''
-  let i = 0
-  const blank = (from, to) => { for (let k = from; k < to; k++) out.push(text[k] === '\n' ? '\n' : ' ') }
-  while (i < text.length) {
-    const c = text[i]
-    const next = text[i + 1] ?? ''
-    if (c === '/' && next === '/') {
-      let j = i
-      while (j < text.length && text[j] !== '\n') j++
-      blank(i, j); i = j
-    } else if (c === '/' && next === '*') {
-      let j = text.indexOf('*/', i + 2)
-      j = j < 0 ? text.length : j + 2
-      blank(i, j); i = j
-    } else if (c === "'" || c === '"') {
-      let j = i + 1
-      while (j < text.length && text[j] !== c && text[j] !== '\n') j += text[j] === '\\' ? 2 : 1
-      if (text[j] === c) j++
-      if (keepStrings) out.push(text.slice(i, j))
-      else blank(i, j)
-      i = j; prev = 'x'
-    } else if (c === '`') {
-      let j = i + 1
-      out.push(' ')
-      while (j < text.length && text[j] !== '`') {
-        if (text[j] === '\\') { blank(j, j + 2); j += 2 } else if (text[j] === '$' && text[j + 1] === '{') {
-          out.push('  ')
-          let depth = 1
-          j += 2
-          const start = j
-          while (j < text.length && depth > 0) {
-            if (text[j] === '{') depth++
-            else if (text[j] === '}') depth--
-            if (depth > 0) j++
-          }
-          out.push(strip(text.slice(start, j), keepStrings))
-          out.push(' ')
-          j++
-        } else { out.push(text[j] === '\n' ? '\n' : ' '); j++ }
-      }
-      out.push(' ')
-      i = j + 1; prev = 'x'
-    } else if (c === '/' && REGEX_AFTER.includes(prev)) {
-      let j = i + 1
-      let inClass = false
-      while (j < text.length && text[j] !== '\n') {
-        if (text[j] === '\\') j++
-        else if (text[j] === '[') inClass = true
-        else if (text[j] === ']') inClass = false
-        else if (text[j] === '/' && !inClass) { j++; break }
-        j++
-      }
-      while (j < text.length && /[a-z]/.test(text[j])) j++
-      blank(i, j); i = j; prev = 'x'
-    } else {
-      out.push(c)
-      if (!/\s/.test(c)) prev = /[\w$]/.test(c) ? 'x' : c
-      i++
-    }
-  }
-  return out.join('')
+const NON_COMPONENT_ALLOWANCE = {
+  'ui/parts/about-panel.mjs: ABOUT_LAYOUTS': '版面宣告 split／stack，目前只有宣告、尚無畫面或測試引用',
+  'ui/parts/account-action.mjs: ACCOUNT_ACTION_LAYOUTS': '版面宣告 split／stack，只給測試驗宣告（account-action-1763-c8b）',
+  'ui/parts/account-card.mjs: HOLD_MS': '同檔在用，匯出只給測試對時序（account-card-2698）',
+  'ui/parts/account-card.mjs: SHOW_MS': '同檔在用，匯出只給測試對時序（account-card-2698）',
+  'ui/parts/account-list.mjs: ACCOUNT_LIST_LAYOUTS': '版面宣告 split／stack，只給測試驗宣告（account-list-1763-c8a）',
+  'ui/parts/add-device.mjs: addAccountOptions': '同檔在用，匯出只給測試（account-vendors-3835）',
+  'ui/parts/device-auth.mjs: AUTH_TEXT': '同檔元件在用，匯出目前尚無畫面或測試引用',
+  'ui/parts/device-auth.mjs: AUTH_VENDORS': '同檔在用，匯出目前尚無畫面或測試引用',
+  'ui/parts/device-auth.mjs: authSections': '同檔元件在用，匯出目前尚無畫面或測試引用',
+  'ui/parts/device-detail.mjs: DEVICE_DETAIL_LAYOUTS': '版面宣告 split／stack，只給測試驗宣告（device-detail）',
+  'ui/parts/device-detail.mjs: DEVICE_REPLACE_LAYOUTS': '版面宣告 split／stack，只給測試驗宣告（device-detail）',
+  'ui/parts/device-list.mjs: DEVICE_LIST_LAYOUTS': '版面宣告 split／stack，只給測試驗宣告（device-list）',
+  'ui/parts/known-peers.mjs: PEER_BLOCKED_LAYOUTS': '版面宣告 split／stack，只給測試驗宣告（peer-blocks）',
+  'ui/parts/look-panel.mjs: LOOK_EVERYWHERE': '同檔在用，匯出目前尚無畫面或測試引用',
+  'ui/parts/look-panel.mjs: LOOK_GROUP_NOT_TAB': '同檔在用，匯出只給測試（look-segmented-3308、roster-block-3301）',
+  'ui/parts/look-panel.mjs: LOOK_GROUP_ORDER': '同檔元件在用，匯出目前尚無畫面或測試引用',
+  'ui/parts/look-panel.mjs: LOOK_GROUP_ORDER_DEVICE': '同檔在用，匯出只給測試（group-order-special-3301）',
+  'ui/parts/look-panel.mjs: LOOK_GROUP_ORDER_HELP': '同檔元件在用，匯出目前尚無畫面或測試引用',
+  'ui/parts/look-panel.mjs: LOOK_HELP': '同檔在用，匯出只給測試（look-segmented-3308、roster-block-3301）',
+  'ui/parts/look-panel.mjs: LOOK_LAYOUTS': '版面宣告 split／stack，目前只有宣告、尚無畫面或測試引用',
+  'ui/parts/look-panel.mjs: LOOK_OWN_DEVICE': '同檔元件在用，匯出只給測試（look-segmented-3308）',
+  'ui/parts/look-panel.mjs: LOOK_RESET': '同檔元件在用，匯出只給測試（look-segmented-3308 等四支）',
+  'ui/parts/look-panel.mjs: LOOK_RESET_DONE': '同檔元件在用，匯出只給測試（narrow-reset-default-5026、roster-block-3301）',
+  'ui/parts/look-panel.mjs: LOOK_SHORT': '同檔在用，匯出目前尚無畫面或測試引用',
+  'ui/parts/look-panel.mjs: LOOK_SKIN_SUB': '同檔在用，匯出只給測試（look-segmented-3308）',
+  'ui/parts/look-panel.mjs: LOOK_SORT_HELP_NO_TAB': '同檔在用，匯出只給測試（roster-block-3301）',
+  'ui/parts/look-panel.mjs: LOOK_USED_BY_TAB': '同檔在用，匯出只給測試（look-segmented-3308）',
+  'ui/parts/notify-panel.mjs: NOTIFY_HELP': '同檔在用，匯出目前尚無畫面或測試引用',
+  'ui/parts/notify-panel.mjs: NOTIFY_LAYOUTS': '版面宣告 split／stack，目前只有宣告、尚無畫面或測試引用',
+  'ui/parts/notify-panel.mjs: NOTIFY_SECTION_TITLE': '同檔元件在用，匯出目前尚無畫面或測試引用（只有 touch-inventory 盤點提到）',
+  'ui/parts/phone-frame.mjs: PHONE_CHAT_HEAD_TEMPLATE': '同檔在用，匯出只給測試對模板（narrow-phone-drift）',
+  'ui/parts/phone-frame.mjs: PHONE_OPS_TEMPLATE': '同檔在用，匯出只給測試對模板（narrow-phone-drift）',
+  'ui/parts/profile-panel.mjs: PROFILE_LAYOUTS': '版面宣告 split／stack，目前只有宣告、尚無畫面或測試引用',
+  'ui/parts/update-panel.mjs: UPDATE_LAYOUTS': '版面宣告 split／stack，目前只有宣告、尚無畫面或測試引用',
+  'ui/parts/urls-drawer.mjs: URLS_DRAWER_TEXT': '同檔在用，匯出只給測試（term-keys）',
+  'ui/parts/voice-panel.mjs: VOICE_LAYOUTS': '版面宣告 split／stack，目前只有宣告、尚無畫面或測試引用',
+  'ui/parts/voice-panel.mjs: VOICE_PANEL_TEXT': '同檔在用，匯出只給測試（voice-panel-2304、settings-notify-voice-4568）',
+  'ui/parts/voice-screen.mjs: VOICE_QUIET_LEVEL': '同檔在用，匯出只給測試（voice-screen-3778）',
+  'ui/parts/voice-screen.mjs: VOICE_QUIET_SAMPLES': '同檔在用，匯出只給測試（voice-screen-3778）',
+  'ui/parts/voice-screen.mjs: VOICE_TEXT': '同檔在用，匯出只給測試（voice-screen-3778）',
+  'ui/parts/voice-screen.mjs: voiceBars': '同檔在用，匯出只給測試（voice-screen-3778）',
+  'ui/parts/voice-screen.mjs: voiceStatus': '同檔在用，匯出只給測試（voice-screen-3778）',
 }
-
-const wordCount = (code, name) => (code.match(new RegExp(`\\b${name}\\b`, 'g')) || []).length
-
-function componentExports(text) {
-  const code = strip(text, false)
-  const names = []
-  for (const name of exportedNames(text)) {
-    const m = code.match(new RegExp(`(?:^|\\n)(?:export\\s+)?const\\s+${name}\\s*=\\s*\\{`))
-    if (!m) continue
-    let depth = 0
-    let j = m.index + m[0].length - 1
-    const start = j
-    for (; j < code.length; j++) {
-      if (code[j] === '{') depth++
-      else if (code[j] === '}' && --depth === 0) break
-    }
-    if (/\btemplate\s*:/.test(code.slice(start, j))) names.push(name)
-  }
-  return names
-}
-
-function resolveSpec(importer, spec) {
-  if (!spec.startsWith('./') && !spec.startsWith('../')) return null
-  const joined = path.posix.normalize(path.posix.join(path.posix.dirname(importer), spec))
-  return /\.(mjs|js)$/.test(joined) ? joined : `${joined}.mjs`
-}
-
-function unusedPartsExports(files) {
-  const used = new Map()
-  const mark = (file, name) => {
-    if (!used.has(file)) used.set(file, new Set())
-    used.get(file).add(name)
-  }
-  for (const [importer, text] of files) {
-    const code = strip(text, false)
-    const withStrings = strip(text, true)
-    for (const m of withStrings.matchAll(/(?:^|\n)\s*import\s+([^'";]+?)\s+from\s+['"]([^'"]+)['"]/g)) {
-      const target = resolveSpec(importer, m[2])
-      if (!target || target === importer) continue
-      const clause = m[1]
-      const ns = clause.match(/\*\s+as\s+([A-Za-z_$][\w$]*)/)
-      if (ns) {
-        for (const member of code.matchAll(new RegExp(`\\b${ns[1]}\\.([A-Za-z_$][\\w$]*)`, 'g'))) mark(target, member[1])
-      }
-      const named = clause.match(/\{([^}]*)\}/)
-      if (named) {
-        for (const part of named[1].split(',')) {
-          const bits = part.trim().split(/\s+as\s+/)
-          if (!bits[0]) continue
-          const local = bits[1] ?? bits[0]
-          if (wordCount(code, local) >= 2) mark(target, bits[0])
-        }
-      }
-    }
-  }
-  const unused = []
-  for (const [file, text] of files) {
-    if (!/^ui\/parts\/[^/]+\.mjs$/.test(file)) continue
-    const guarded = file === SETTING_PARTS ? [...exportedNames(text)] : componentExports(text)
-    const ownCode = strip(text, false).replace(/^export\s*\{[^}]*\}(\s*from\s*)?;?/gm, '')
-    for (const name of guarded) {
-      if (used.get(file)?.has(name)) continue
-      if (file !== SETTING_PARTS && wordCount(ownCode, name) >= 2) continue
-      unused.push(`${file}: ${name}`)
-    }
-  }
-  return unused.sort()
-}
+const ALLOWANCE_CAP = 42
 
 function realFiles() {
   const files = new Map()
@@ -150,27 +61,31 @@ function realFiles() {
   return files
 }
 
-test('#1763 R1 守門：ui/parts 的元件匯出與 setting-parts 的全部匯出，都有畫面真的引用', () => {
+test('#1763 R1 守門：ui/parts 的元件匯出與 setting-parts 的全部匯出，都有畫面真的引用；非元件匯出沒人用要附理由登記、清單只准縮小', () => {
   const files = realFiles()
   const parts = [...files.keys()].filter(f => /^ui\/parts\/[^/]+\.mjs$/.test(f))
   assert.ok(parts.length >= 40, `前提：要掃得到 parts 檔（只掃到 ${parts.length} 個）`)
-  const guarded = parts.flatMap(f => f === SETTING_PARTS ? [...exportedNames(files.get(f))] : componentExports(files.get(f)))
-  assert.ok(guarded.length >= 50, `前提：要讀得到元件匯出（只讀到 ${guarded.length} 個）`)
-  assert.ok(guarded.includes('AsnToggle') && guarded.includes('AsnAskBody'), '前提：已知元件要在守門範圍內')
-  assert.deepEqual(unusedPartsExports(files), [], '沒人用的匯出請刪掉，不要留著等下一個人猜')
+  const audit = auditPartsExports(files, NON_COMPONENT_ALLOWANCE)
+  assert.ok(audit.guarded >= 120, `前提：要讀得到 parts 全部匯出（只讀到 ${audit.guarded} 個）`)
+  assert.ok(audit.components >= 60, `前提：要讀得到元件匯出（只讀到 ${audit.components} 個）`)
+  assert.deepEqual(audit.strictUnused, [], '沒人用的元件匯出請刪掉，不要留著等下一個人猜')
+  assert.deepEqual(audit.unallowed, [], '沒人用的非元件匯出請刪掉；真的要留，在允許清單附理由登記')
+  assert.deepEqual(audit.stale, [], '允許清單只准縮小：過期的登記請拿掉')
+  assert.equal(Object.keys(NON_COMPONENT_ALLOWANCE).length, ALLOWANCE_CAP, '允許清單增減要同步上限數字，新增登記要在 PR 說明理由')
 })
 
 const part = body => new Map([['ui/parts/x.mjs', body]])
 const withScreen = (body, screen) => new Map([['ui/parts/x.mjs', body], ['ui/pages/list/list.js', screen]])
 const dead = "export const AsnDead = { name: 'AsnDead', template: '<i></i>' }\n"
+const deadKey = 'ui/parts/x.mjs: AsnDead'
 
 test('#1763 R1 守門的偵測是真的：沒人用的元件匯出會被抓到，真的被畫面用就不會', () => {
-  assert.deepEqual(unusedPartsExports(part(dead)), ['ui/parts/x.mjs: AsnDead'])
-  assert.deepEqual(unusedPartsExports(withScreen(dead, "import { AsnDead } from '../../parts/x.mjs'\nconst c = { AsnDead }\n")), [])
-  assert.deepEqual(unusedPartsExports(withScreen(dead, "import { AsnDead as Renamed } from '../../parts/x.mjs'\nconst c = { Renamed }\n")), [])
-  assert.deepEqual(unusedPartsExports(withScreen(dead, "import * as parts from '../../parts/x.mjs'\nconst c = { AsnDead: parts.AsnDead }\n")), [])
+  assert.deepEqual(unusedPartsExports(part(dead)), [deadKey])
+  assert.deepEqual(unusedPartsExports(withScreen(dead, "import { AsnDead } from '../../parts/x.mjs'\nexport const Host = { components: { AsnDead }, template: '<asn-dead></asn-dead>' }\n")), [])
+  assert.deepEqual(unusedPartsExports(withScreen(dead, "import { AsnDead as Renamed } from '../../parts/x.mjs'\nmount(Renamed)\n")), [])
+  assert.deepEqual(unusedPartsExports(withScreen(dead, "import * as parts from '../../parts/x.mjs'\nexport const Host = { components: { AsnDead: parts.AsnDead }, template: '<asn-dead></asn-dead>' }\n")), [])
   const internal = `${dead}export const AsnHost = { name: 'AsnHost', components: { AsnDead }, template: '<asn-dead></asn-dead>' }\n`
-  assert.deepEqual(unusedPartsExports(withScreen(internal, "import { AsnHost } from '../../parts/x.mjs'\nconst c = { AsnHost }\n")), [])
+  assert.deepEqual(unusedPartsExports(withScreen(internal, "import { AsnHost } from '../../parts/x.mjs'\nmount(AsnHost)\n")), [])
 })
 
 test('#1763 R1 守門不被假引用騙過：註釋、字串、相似名字、只匯入沒用、轉手匯出都不算', () => {
@@ -180,16 +95,131 @@ test('#1763 R1 守門不被假引用騙過：註釋、字串、相似名字、�
     "import * as parts from '../../parts/x.mjs'\nconst c = {}\n",
     "// import { AsnDead } from '../../parts/x.mjs'\nconst c = { AsnDead: 1 }\n",
     "const s = \"import { AsnDead } from '../../parts/x.mjs'\"\nconst c = { AsnDead: 1 }\n",
-    "import { AsnDeadExtra } from '../../parts/x.mjs'\nconst c = { AsnDeadExtra }\n",
+    "import { AsnDeadExtra } from '../../parts/x.mjs'\nmount(AsnDeadExtra)\n",
     "export { AsnDead } from '../../parts/x.mjs'\n",
+    "import { AsnDead } from '../../parts/x.mjs'\nexport { AsnDead }\n",
+    "import { AsnDead } from '../../parts/x.mjs'\nexport { AsnDead as Renamed }\n",
+    "import { AsnDead } from '../../parts/x.mjs'\nexport const ALL = { AsnDead }\n",
+    "import { AsnDead } from '../../parts/x.mjs'\nexport const ALL = Object.freeze({ dead: AsnDead })\n",
+    "import { AsnDead } from '../../parts/x.mjs'\nconst ALL = { AsnDead }\n",
+    "import { AsnDead } from '../../parts/x.mjs'\nexport const Renamed = AsnDead\n",
+    "import { AsnDead } from '../../parts/x.mjs'\nconst c = { AsnDead: 1 }\nmount(c)\n",
+    "import { AsnDead } from '../../parts/x.mjs'\nconst y = other.AsnDead\nmount(y)\n",
+    "import { AsnDead } from '../../parts/x.mjs'\nconst c = { AsnDead() { return 1 } }\nmount(c)\n",
+    "import * as parts from '../../parts/x.mjs'\nexport const ALL = { dead: parts.AsnDead }\n",
+    "import { AsnDead } from '../../parts/x.mjs'\nexport const ALL = [AsnDead]\n",
+    "import { AsnDead } from '../../parts/x.mjs'\nconst { comp } = { comp: AsnDead }\n",
+    "import { AsnDead } from '../../parts/x.mjs'\nconst [comp] = [AsnDead]\n",
   ]
-  for (const screen of cases) assert.deepEqual(unusedPartsExports(withScreen(dead, screen)), ['ui/parts/x.mjs: AsnDead'], screen)
+  for (const screen of cases) assert.deepEqual(unusedPartsExports(withScreen(dead, screen)), [deadKey], screen)
+})
+
+test('#1763 R1 登記表真的被用才算引用：同檔用到、或被別的畫面匯入用到，都算', () => {
+  assert.deepEqual(unusedPartsExports(withScreen(dead, "import { AsnDead } from '../../parts/x.mjs'\nconst ALL = { AsnDead }\nmount(ALL)\n")), [])
+  assert.deepEqual(unusedPartsExports(withScreen(dead, "import * as parts from '../../parts/x.mjs'\nconst ALL = { dead: parts.AsnDead }\nmount(ALL)\n")), [])
+  const files = new Map([
+    ['ui/parts/x.mjs', dead],
+    ['ui/pages/list/registry.js', "import { AsnDead } from '../../parts/x.mjs'\nexport const ALL = { AsnDead }\n"],
+    ['ui/pages/list/list.js', "import { ALL } from './registry.js'\nmount(ALL)\n"],
+  ])
+  assert.deepEqual(unusedPartsExports(files), [])
+  const deadRegistry = new Map(files)
+  deadRegistry.set('ui/pages/list/list.js', "import { ALL } from './registry.js'\nexport { ALL }\n")
+  assert.deepEqual(unusedPartsExports(deadRegistry), [deadKey])
+  assert.deepEqual(unusedPartsExports(withScreen(dead, "import { AsnDead } from '../../parts/x.mjs'\nconst { comp } = { comp: AsnDead }\nmount(comp)\n")), [])
+})
+
+test('#1763 R1 同檔放行只認 components 登記：同檔隨意提及、假登記都不算', () => {
+  const cases = [
+    `${dead}const ref = AsnDead\nmount(ref)\n`,
+    `${dead}export function peek() { return AsnDead }\n`,
+    `${dead}export const CFG = { components: { AsnDead } }\n`,
+    `${dead}export const AsnHost = { components: { AsnDead: Other }, template: '<i></i>' }\n`,
+    `${dead}const KIT = { AsnDead }\nexport const AsnHost = { template: '<i></i>' }\n`,
+  ]
+  for (const body of cases) {
+    const files = withScreen(body, "import { AsnHost } from '../../parts/x.mjs'\nmount(AsnHost)\n")
+    assert.ok(unusedPartsExports(files).includes(deadKey), body)
+  }
+  const registered = [
+    `${dead}export const AsnHost = { components: { 'asn-dead': AsnDead }, template: '<asn-dead></asn-dead>' }\n`,
+    `${dead}const KIT = Object.freeze({ AsnDead })\nexport const AsnHost = { components: { ...KIT }, template: '<asn-dead></asn-dead>' }\n`,
+    `${dead}const KIT = { AsnDead }\nexport const AsnHost = { components: KIT, template: '<asn-dead></asn-dead>' }\n`,
+  ]
+  for (const body of registered) {
+    const files = withScreen(body, "import { AsnHost } from '../../parts/x.mjs'\nmount(AsnHost)\n")
+    assert.ok(!unusedPartsExports(files).includes(deadKey), body)
+  }
+})
+
+test('#1763 R1 元件偵測認得包裝、別名與 render／setup 形狀，巢狀 template 不誤認', () => {
+  const shapes = [
+    "export const AsnDead = Object.freeze({ template: '<i></i>' })\n",
+    "export const AsnDead = defineComponent({ template: '<i></i>' })\n",
+    "export let AsnDead = { template: '<i></i>' }\n",
+    "const Inner = { template: '<i></i>' }\nexport const AsnDead = Inner\n",
+    "const Inner = { template: '<i></i>' }\nexport { Inner as AsnDead }\n",
+    "export const AsnDead = { render() { return null } }\n",
+    "export const AsnDead = { setup() { return () => null } }\n",
+    "export const AsnDead = { template }\n",
+  ]
+  for (const body of shapes) assert.deepEqual(unusedPartsExports(part(body)), [deadKey], body)
+  const nested = "export const CFG = { meta: { template: '<i></i>' } }\n"
+  assert.deepEqual(auditPartsExports(part(nested)).strictUnused, [], '巢狀 template 不是元件，不進嚴格守門')
+  assert.deepEqual(unusedPartsExports(part(nested)), ['ui/parts/x.mjs: CFG'], '但仍進非元件棘輪，沒登記理由照樣紅')
+  assert.deepEqual(unusedPartsExports(part(nested), { 'ui/parts/x.mjs: CFG': '探針用的設定常數' }), [])
+})
+
+test('#1763 R1 轉手匯出與預設匯出也守：沒人從這一檔拿就不算有人用', () => {
+  const reExport = new Map([
+    ['ui/parts/x.mjs', "export { AsnDead } from '../lib/dead.mjs'\n"],
+    ['ui/lib/dead.mjs', dead],
+  ])
+  assert.deepEqual(unusedPartsExports(reExport), [deadKey])
+  const star = new Map([
+    ['ui/parts/x.mjs', "export * from '../lib/dead.mjs'\n"],
+    ['ui/lib/dead.mjs', dead],
+  ])
+  assert.deepEqual(unusedPartsExports(star), [deadKey])
+  assert.deepEqual(unusedPartsExports(part("export default { template: '<i></i>' }\n")), ['ui/parts/x.mjs: default'])
+  assert.deepEqual(unusedPartsExports(withScreen("export default { template: '<i></i>' }\n", "import AsnDead from '../../parts/x.mjs'\nmount(AsnDead)\n")), [])
+  const chain = new Map([
+    ['ui/parts/x.mjs', dead],
+    ['ui/lib/barrel.mjs', "export { AsnDead } from '../parts/x.mjs'\n"],
+    ['ui/pages/list/list.js', "import { AsnDead } from '../../lib/barrel.mjs'\nmount(AsnDead)\n"],
+  ])
+  assert.deepEqual(unusedPartsExports(chain), [], '經轉手檔被畫面真的拿到，算有人用')
+})
+
+test('#1763 R1 非元件匯出棘輪：沒登記理由就紅，登記了還過期也紅', () => {
+  const body = "export const LIMIT = 3\nexport const AsnUsed = { template: '<i></i>' }\n"
+  const files = withScreen(body, "import { AsnUsed } from '../../parts/x.mjs'\nmount(AsnUsed)\n")
+  assert.deepEqual(unusedPartsExports(files), ['ui/parts/x.mjs: LIMIT'])
+  assert.deepEqual(unusedPartsExports(files, { 'ui/parts/x.mjs: LIMIT': '只給測試驗上限' }), [])
+  assert.deepEqual(unusedPartsExports(files, { 'ui/parts/x.mjs: LIMIT': '  ' }), ['ui/parts/x.mjs: LIMIT'])
+  const audit = auditPartsExports(files, {
+    'ui/parts/x.mjs: LIMIT': '只給測試驗上限',
+    'ui/parts/x.mjs: AsnUsed': '元件不准放行',
+    'ui/parts/x.mjs: GONE': '已刪的匯出',
+  })
+  assert.equal(audit.stale.length, 2)
+  const usedFiles = withScreen(body, "import { AsnUsed, LIMIT } from '../../parts/x.mjs'\nmount(AsnUsed, LIMIT)\n")
+  assert.equal(auditPartsExports(usedFiles, { 'ui/parts/x.mjs: LIMIT': '只給測試驗上限' }).stale.length, 1)
+})
+
+test('#1763 R1 已知限制寫成探針：動態 import、命名空間解構、計算屬性取成員都不算引用', () => {
+  const cases = [
+    "const { AsnDead } = await import('../../parts/x.mjs')\nmount(AsnDead)\n",
+    "import * as parts from '../../parts/x.mjs'\nconst { AsnDead } = parts\nmount(AsnDead)\n",
+    "import * as parts from '../../parts/x.mjs'\nmount(parts['AsnDead'])\n",
+  ]
+  for (const screen of cases) assert.deepEqual(unusedPartsExports(withScreen(dead, screen)), [deadKey], screen)
 })
 
 test('#1763 R1 守門：setting-parts 的匯出只在自己檔裡用、或只給測試用，都算沒人用', () => {
   const files = new Map([
     [SETTING_PARTS, "export function helper() { return 1 }\nexport const AsnUsed = { name: 'AsnUsed', template: `<i>${helper()}</i>` }\n"],
-    ['ui/pages/list/list.js', "import { AsnUsed } from '../../parts/setting-parts.mjs'\nconst c = { AsnUsed }\n"],
+    ['ui/pages/list/list.js', "import { AsnUsed } from '../../parts/setting-parts.mjs'\nmount(AsnUsed)\n"],
   ])
   assert.deepEqual(unusedPartsExports(files), [`${SETTING_PARTS}: helper`])
 })

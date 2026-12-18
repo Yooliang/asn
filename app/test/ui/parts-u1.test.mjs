@@ -88,6 +88,7 @@ test('U1 事件：開關、下拉、輸入框在確認時才送出；Enter 會�
   try {
     await settle(bad)
     assert.deepEqual([...bad.find('select').options].map(o => o.value), ['1'], '沒值或標籤不是文字的選項不畫')
+    assert.deepEqual([...bad.find('select').options].map(o => o.textContent), ['a'], '留下的選項標籤照原文字畫')
   } finally { bad.unmount() }
   assert.ok(UI_KIT.AsnButton, '共用按鈕仍由 ui-kit 提供')
 })
