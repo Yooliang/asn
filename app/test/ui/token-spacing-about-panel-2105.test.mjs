@@ -21,7 +21,7 @@ const EXACT_IMPORTS = [SCANNER_IMPORT, KIT_IMPORT, GUARD_IMPORT]
 const BANNED_NAMES = ['TOKENS', 'scan', 'spDefinitions', 'spacingTokenClasses', 'usesClass', 'loadsKitCss', 'stripComments', 'maskCommentsAndStrings', 'spacingDecls', 'varSpans', 'hardcodedPx', 'boundNames', 'lexJs']
 const importViolations = source => {
   const { masked, tokens } = lexJs(source)
-  const maskedLines = masked.split('\n'), sourceLines = source.split('\n')
+  const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
   const skeleton = line => line.replace(/'[^']*'/, m => "'" + ' '.repeat(m.length - 2) + "'")
   const exactLines = new Set()
   maskedLines.forEach((line, idx) => { if (EXACT_IMPORTS.some(exact => skeleton(exact) === line && sourceLines[idx] === exact)) exactLines.add(idx) })
@@ -394,12 +394,31 @@ test('#2105 kit.css 載入判定與間距掃描器只有一份：匯入行完整
     n => 'let q; q += {' + n + '} = evil', n => 'let q; q ||= [' + n + '] = evil',
     n => 'let q; q &&= {' + n + '} = evil', n => 'let q; q ??= [' + n + '] = evil',
     n => 'let q; q **= {' + n + '} = evil', n => 'let q; q >>>= [' + n + '] = evil',
+    n => "class C { a() {} ['m'](" + n + ') {} }', n => 'class C { a() {} *m(' + n + ') {} }',
+    n => "class C { static {} ['m'](" + n + ') {} }', n => 'class C { static {} *m(' + n + ') {} }',
+    n => 'class C { a() {} [`m${x}`](' + n + ') {} }', n => "class C { a() {} static ['m'](" + n + ') {} }',
   ]
   for (const name of ['scan', 'loadsKitCss']) {
     for (const make of asiBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
     }
   }
+  for (const lt of ['\r', '\u2028', '\u2029']) {
+    const ltBypasses = [
+      n => 'class C { x = 1' + lt + ' m(' + n + ') {} }', n => 'class C { x = 1' + lt + ' static m(' + n + ') {} }',
+      n => 'class C { x = 1' + lt + ' *m(' + n + ') {} }', n => "class C { x = 1" + lt + " ['m'](" + n + ') {} }',
+      n => 'class C { x = 1' + lt + ' [`m${x}`](' + n + ') {} }', n => 'class C { x = 1' + lt + ' async *m(' + n + ') {} }',
+      n => 'class C { x = 1 /*c' + lt + 'c*/ m(' + n + ') {} }', n => "class C { x = 1 /*c" + lt + "c*/ ['m'](" + n + ') {} }',
+      n => 'class C { x = 1 //c' + lt + ' m(' + n + ') {} }', n => '// const ' + n + ' = evil' + lt + 'const ' + n + ' = evil',
+      n => 'const ' + n + lt + '= evil', n => 'class C { x = 1 /*c' + lt + 'c*/ *m(' + n + ') {} }',
+    ]
+    for (const name of ['scan', 'loadsKitCss']) for (const make of ltBypasses) {
+      assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 換行字元繞法要被抓到：' + JSON.stringify(make(name)))
+    }
+    assert.deepEqual(importViolations(EXACT_IMPORTS.join(lt) + lt + 'const x = 1'), [], '換行字元分隔的完整匯入行要通過')
+  }
+  assert.deepEqual(importViolations(EXACT_IMPORTS.join('\r\n') + '\r\nconst x = 1'), [], 'CRLF 分隔的完整匯入行要通過')
+  assert.notDeepEqual(importViolations(exactImports + '\nclass C { x = 1\r\n m(scan) {} }'), [], 'CRLF 後方法參數遮蔽要被抓到')
   for (const exact of EXACT_IMPORTS) {
     const others = EXACT_IMPORTS.filter(e => e !== exact).join('\n')
     for (const prefix of ['{} /"/.test(s);', 'if (x) /"/.test(s);', 'while (x) /"/.test(s);', 'try { class C extends /"/.test(s) {} } catch {']) {
@@ -454,8 +473,15 @@ test('#2105 kit.css 載入判定與間距掃描器只有一份：匯入行完整
     "class C6 { x = a\n ['m'](scan) }",
     'class C7 { x = 1\n *m(scan) }',
     'class C8 { x = a\n .m(scan) }',
+    "class C9 { x = a\r ['m'](scan) }",
+    'class C10 { x = 1\u2028 *m(loadsKitCss) }',
+    'class C11 { x = a\u2029 `t`(scan) }',
   ]
   for (const code of innocent) {
     assert.deepEqual(importViolations(exactImports + '\n' + code), [], '正常寫法不誤殺：' + code)
+  }
+  for (const name of ['scan', 'loadsKitCss']) for (const value of ['{}', 'function() {}', 'class {}', '() => {}']) for (const sep of ['\n', ' ', '\r', '\u2028']) for (const cont of ["['m'](", '*m(', '`t`(']) {
+    const code = 'class C { x = ' + value + sep + cont + name + ') }'
+    assert.deepEqual(importViolations(exactImports + '\n' + code), [], '欄位值延續呼叫不誤殺：' + JSON.stringify(code))
   }
 })

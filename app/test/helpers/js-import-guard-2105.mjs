@@ -2,12 +2,16 @@ const REGEX_KEYWORDS = new Set(['return', 'typeof', 'case', 'in', 'new', 'delete
 const CONTROL = new Set(['if', 'while', 'for', 'switch', 'with', 'catch'])
 const MODIFIERS = new Set(['static', 'get', 'set', 'async', 'accessor', '*'])
 const MULTI = ['>>>=', '...', '===', '!==', '**=', '<<=', '>>=', '&&=', '||=', '??=', '>>>', '=>', '==', '!=', '<=', '>=', '&&', '||', '??', '?.', '++', '--', '+=', '-=', '*=', '/=', '%=', '**', '<<', '>>', '&=', '|=', '^=']
+const LINE_TERMINATOR = /[\n\r\u2028\u2029]/
+const isNameChar = c => /[\w$]/.test(c) || (c.charCodeAt(0) >= 128 && !/\s/.test(c))
 const decodeName = raw => raw.replace(/\\u\{([0-9a-fA-F]+)\}|\\u([0-9a-fA-F]{4})/g, (m, braced, plain) => {
   const cp = parseInt(braced ?? plain, 16)
   return cp > 0x10ffff ? ' ' : String.fromCodePoint(cp)
 })
 export const lexJs = source => {
-  const blank = text => text.replace(/[^\n\r]/g, ' ')
+  const blank = text => text.replace(/[^\n\r\u2028\u2029]/g, ' ')
+  const countLines = text => (text.match(/\r\n|[\n\r\u2028\u2029]/g) || []).length
+  const lineEnd = from => { let k = from; while (k < source.length && !LINE_TERMINATOR.test(source[k])) k++; return k }
   const tokens = [], stack = [{ kind: 'root', ternary: 0 }]
   const pendingFunctions = [], pendingClasses = [], declarations = []
   let out = '', i = 0, line = 0, newlineBefore = false, prev = null, prevPrev = null
@@ -32,14 +36,14 @@ export const lexJs = source => {
     let j = from
     for (;;) {
       while (j < source.length && /\s/.test(source[j])) j++
-      if (source.startsWith('//', j)) { const end = source.indexOf('\n', j); j = end < 0 ? source.length : end; continue }
+      if (source.startsWith('//', j)) { j = lineEnd(j); continue }
       if (source.startsWith('/*', j)) { const end = source.indexOf('*/', j + 2); j = end < 0 ? source.length : end + 2; continue }
       break
     }
     if (j >= source.length) return ''
     if (/[A-Za-z_$]/.test(source[j]) || source.charCodeAt(j) >= 128) {
       let k = j
-      while (k < source.length && (/[\w$]/.test(source[k]) || source.charCodeAt(k) >= 128)) k++
+      while (k < source.length && isNameChar(source[k])) k++
       return decodeName(source.slice(j, k))
     }
     return source[j]
@@ -76,51 +80,52 @@ export const lexJs = source => {
     if (tokens[j]?.value === '#') j--
     while (j >= 0 && MODIFIERS.has(tokens[j].value) && tokens[j].kind !== 'string') j--
     const before = tokens[j]?.value
-    if (before === '{' || before === ',' || before === ';' || before === '}') return true
-    if (brace.kind !== 'class' || !tokens[j + 1]?.newlineBefore) return false
+    const head = tokens[j + 1]
+    const ambiguous = head && (head.value === '*' || head.value === '[' || head.kind === 'templateStart')
+    if (before === '{' || before === ',' || before === ';') return true
+    if (before === '}') return ambiguous ? 'maybe' : true
+    if (brace.kind !== 'class' || !head?.newlineBefore) return false
     const prevToken = tokens[j]
     const valueEnding = prevToken && (['name', 'string', 'number', 'regex', 'templateEnd'].includes(prevToken.kind) || [']', ')', '++', '--'].includes(prevToken.value))
     if (!valueEnding) return false
-    const head = tokens[j + 1]
-    return head.value === '*' || head.value === '[' || head.kind === 'templateStart' ? 'maybe' : true
+    return ambiguous ? 'maybe' : true
   }
   const stmtPosition = token => !token || token.cat === 'stmt' || [';', 'else', 'do', 'export', 'default'].includes(token.value) || (token.value === '{' && ['block', 'switch', 'function', 'method', 'arrow', 'templateExpr'].includes(token.braceKind)) || (token.value === ':' && token.colonKind === 'label')
   const stmtPositionAt = index => stmtPosition(tokens[index]) || (tokens[index]?.kind === 'string' && ['from', 'import'].includes(tokens[index - 1]?.value))
   if (source.startsWith('#!')) {
-    const end = source.indexOf('\n')
-    const stop = end < 0 ? source.length : end
+    const stop = lineEnd(0)
     out += blank(source.slice(0, stop)); i = stop
   }
   while (i < source.length) {
     const frame = top(), ch = source[i]
     if (frame.kind === 'template') {
-      if (ch === '\\') { const seg = source.slice(i, i + 2); out += blank(seg); line += (seg.match(/\n/g) || []).length; i += 2 }
+      if (ch === '\\') { const seg = source.slice(i, i + 2); out += blank(seg); line += countLines(seg); i += 2 }
       else if (ch === '`') { out += ch; i++; stack.pop(); push('templateEnd', '`', 'value') }
       else if (ch === '$' && source[i + 1] === '{') { out += '${'; i += 2; stack.push({ kind: 'templateExpr', ternary: 0, afterCat: 'value' }); push('punct', '${', 'op') }
-      else { out += blank(ch); if (ch === '\n') line++; i++ }
+      else { out += blank(ch); if (LINE_TERMINATOR.test(ch) && (ch !== '\n' || source[i - 1] !== '\r')) line++; i++ }
       continue
     }
     if (/\s/.test(ch) || ch === '\uFEFF') {
       out += ch; i++
-      if (ch === '\n') { line++; newlineBefore = true }
+      if (LINE_TERMINATOR.test(ch)) { newlineBefore = true; if (ch !== '\n' || source[i - 2] !== '\r') line++ }
       continue
     }
     if (source.startsWith('//', i) || source.startsWith('/*', i)) {
       const lineComment = source.startsWith('//', i)
-      const end = lineComment ? source.indexOf('\n', i) : source.indexOf('*/', i + 2)
-      const stop = end < 0 ? source.length : lineComment ? end : end + 2
+      const end = lineComment ? lineEnd(i) : source.indexOf('*/', i + 2)
+      const stop = lineComment ? end : end < 0 ? source.length : end + 2
       const seg = source.slice(i, stop)
-      out += blank(seg); line += (seg.match(/\n/g) || []).length
-      if (seg.includes('\n')) newlineBefore = true
+      out += blank(seg); line += countLines(seg)
+      if (LINE_TERMINATOR.test(seg)) newlineBefore = true
       i = stop; continue
     }
     if (ch === '"' || ch === "'") {
       let j = i + 1
-      while (j < source.length && source[j] !== ch && source[j] !== '\n') j += source[j] === '\\' ? 2 : 1
+      while (j < source.length && source[j] !== ch && !LINE_TERMINATOR.test(source[j])) j += source[j] === '\\' ? (source[j + 1] === '\r' && source[j + 2] === '\n' ? 3 : 2) : 1
       const closed = source[j] === ch
       const seg = source.slice(i, closed ? j + 1 : j)
       out += ch + blank(seg.slice(1, closed ? -1 : undefined)) + (closed ? ch : '')
-      line += (seg.match(/\n/g) || []).length; i = closed ? j + 1 : j
+      line += countLines(seg); i = closed ? j + 1 : j
       push('string', '', 'value'); continue
     }
     if (ch === '`') { out += ch; i++; stack.push({ kind: 'template', ternary: 0 }); push('templateStart', '`', 'op'); continue }
@@ -133,7 +138,7 @@ export const lexJs = source => {
       const regexAllowed = !prev || prev.cat === 'stmt' || prev.cat === 'op' || specifier || breakLabel || declName || forOf
       if (regexAllowed) {
         let j = i + 1, inClass = false
-        while (j < source.length && source[j] !== '\n') {
+        while (j < source.length && !LINE_TERMINATOR.test(source[j])) {
           if (source[j] === '\\') j += 2
           else if (source[j] === '[') { inClass = true; j++ }
           else if (source[j] === ']') { inClass = false; j++ }
@@ -209,7 +214,7 @@ export const lexJs = source => {
     }
     if (ch === '#' && /[A-Za-z_$]/.test(source[i + 1] ?? '')) {
       let j = i + 1
-      while (j < source.length && (/[\w$]/.test(source[j]) || source.charCodeAt(j) >= 128)) j++
+      while (j < source.length && isNameChar(source[j])) j++
       out += source.slice(i, j); const raw = source.slice(i, j); i = j
       push('name', decodeName(raw), 'value'); continue
     }
@@ -217,7 +222,7 @@ export const lexJs = source => {
       let j = i
       while (j < source.length) {
         const c = source[j]
-        if (/[\w$]/.test(c) || c.charCodeAt(0) >= 128) j++
+        if (isNameChar(c)) j++
         else if (c === '\\' && source[j + 1] === 'u') {
           if (source[j + 2] === '{') { const close = source.indexOf('}', j + 3); j = close < 0 ? source.length : close + 1 }
           else j += 6
