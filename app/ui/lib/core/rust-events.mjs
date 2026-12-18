@@ -58,12 +58,9 @@ export const RUST_EVENTS = Object.freeze({
   'shell:confirm': { origin: 'shell', hook: '__asnConfirmViewer', args: 'callback', scope: 'all', platform: 'mobile', shape: '{id,result}（本人確認的結果）', from: 'ViewerConfirm.kt', to: 'shells/android-confirm.mjs' },
 })
 
-// 這個事件是 JS 發的（視窗之間），不是 Rust 送的
 export const isJsEvent = name => RUST_EVENTS[name]?.origin === 'js'
-// Rust 送的事件名（契約測試與 Rust 原始碼的 emit 比對用）
 export const isShellEvent = name => RUST_EVENTS[name]?.origin === 'shell'
 export const rustEventNames = () => Object.keys(RUST_EVENTS).filter(k => !isJsEvent(k) && !isShellEvent(k))
-// JS 發的事件名
 export const jsEventNames = () => Object.keys(RUST_EVENTS).filter(isJsEvent)
 export const shellEventNames = () => Object.keys(RUST_EVENTS).filter(isShellEvent)
 
