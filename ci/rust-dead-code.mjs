@@ -5,10 +5,29 @@ import { writeFileDeep } from '../build/lib/file-out.mjs'
 import { isMainScript, root } from '../build/lib/root.mjs'
 
 export const BASELINE = path.join(root, 'test', 'golden', 'rust-dead-code-baseline.json')
+export const BASELINE_WINDOWS = path.join(root, 'test', 'golden', 'rust-dead-code-baseline-windows.json')
 export const SRC_DIR = path.join(root, 'src-tauri', 'src')
 export const MANIFEST = path.join(root, 'src-tauri', 'Cargo.toml')
 export const UPDATE_CMD = 'node ../ci/rust-dead-code.mjs --update'
-const NOTE = 'Rust 死碼棘輪（#5232）：warnings＝桌面版（預設 gui）cargo check --lib 的死碼警告，檔案 → 項目名稱 → 處數；allows＝每個檔關掉死碼警告的屬性處數（allow 或 expect 裡的 dead_code、unused、warnings）。兩邊都只准減少。重新產生（只減不增，要在 Linux 的 app 資料夾裡跑）：' + UPDATE_CMD
+const WINDOWS_UPDATE_CMD = 'node ../ci/rust-dead-code.mjs --platform windows --update'
+export const TARGETS = {
+  linux: { label: 'Linux', baseline: BASELINE, allows: true, update: UPDATE_CMD, note: 'Rust 死碼棘輪（#5232）：warnings＝桌面版（預設 gui）cargo check --lib 的死碼警告，檔案 → 項目名稱 → 處數；allows＝每個檔關掉死碼警告的屬性處數（allow 或 expect 裡的 dead_code、unused、warnings）。兩邊都只准減少。重新產生（只減不增，要在 Linux 的 app 資料夾裡跑）：' + UPDATE_CMD },
+  windows: { label: 'Windows', baseline: BASELINE_WINDOWS, allows: false, update: WINDOWS_UPDATE_CMD, note: 'Rust 死碼棘輪 Windows 版（#5246）：warnings＝Windows 電腦版（預設 gui）cargo check --lib 的死碼警告，檔案 → 項目名稱 → 處數，只准減少。關掉死碼警告的屬性跟平台無關，由 Linux 那份基準守。重新產生（只減不增，要在 Windows 的 app 資料夾裡跑）：' + WINDOWS_UPDATE_CMD },
+}
+
+export const hostTarget = platform => platform === 'win32' ? 'windows' : platform
+
+export function targetOf(arg) {
+  const t = arg ?? 'linux'
+  if (!Object.hasOwn(TARGETS, t)) throw new Error(`--platform 只認 ${Object.keys(TARGETS).join('、')}，沒有「${t}」`)
+  return t
+}
+
+export function assertCanWrite(platform, wanted, from) {
+  if (from || hostTarget(platform) === wanted) return
+  const { label } = TARGETS[wanted]
+  throw new Error(`基準記的是 ${label} 電腦版的死碼，別的系統算出來不一樣；請在 ${label} 上更新基準，或照紅燈訊息手動刪掉那幾筆`)
+}
 
 const byKey = ([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)
 const sortNested = files => Object.fromEntries(Object.entries(files).sort(byKey).map(([f, o]) => [f, Object.fromEntries(Object.entries(o).sort(byKey))]))
@@ -124,11 +143,14 @@ export function scanAllows(dir = SRC_DIR) {
 
 export function readBaseline(file = BASELINE) {
   const j = JSON.parse(fs.readFileSync(file, 'utf8'))
-  return { warnings: j.warnings, allows: j.allows }
+  return { warnings: j.warnings, allows: j.allows ?? {} }
 }
 
-export function baselineText({ warnings, allows }) {
-  return JSON.stringify({ note: NOTE, warnings: sortNested(warnings), allows: sortNested(allows) }, null, 2) + '\n'
+export function baselineText({ warnings, allows }, target = 'linux') {
+  const t = TARGETS[target]
+  const body = { note: t.note, warnings: sortNested(warnings) }
+  if (t.allows) body.allows = sortNested(allows)
+  return JSON.stringify(body, null, 2) + '\n'
 }
 
 export function compareCounts(base, cur) {
@@ -168,7 +190,8 @@ export function rustcVersion() {
 
 const line = x => `${x.file} ${x.item}：基準 ${x.base}，現在 ${x.now}`
 
-export function reportLines(kind, { worse, better }) {
+export function reportLines(kind, { worse, better }, target = 'linux') {
+  const t = TARGETS[target]
   const out = []
   if (worse.length) {
     out.push(kind === 'warnings'
@@ -177,15 +200,16 @@ export function reportLines(kind, { worse, better }) {
     out.push(...worse.map(x => '  ' + line(x)))
   }
   if (better.length) {
-    out.push(`死碼${kind === 'warnings' ? '警告' : '屬性'}比基準少了，請在 Linux 上、app 資料夾裡執行 ${UPDATE_CMD}（或照下列手動刪掉基準裡的這幾筆）把基準縮小：`)
+    out.push(`死碼${kind === 'warnings' ? '警告' : '屬性'}比基準少了，請在 ${t.label} 上、app 資料夾裡執行 ${t.update}（或照下列手動刪掉基準裡的這幾筆）把基準縮小：`)
     out.push(...better.map(x => '  ' + line(x)))
   }
   return out
 }
 
-export function platformNote(platform, fromFile) {
-  if (platform === 'linux' || fromFile) return null
-  return `這台是 ${platform}，不是 Linux：基準記的是 Linux 桌面版的死碼，下面列的差異可能只是平台不同（有些程式只在 Linux 那條路用到），不要照著刪；以 CI 的結果為準，或到 Linux 上再跑一次。`
+export function platformNote(platform, fromFile, wanted = 'linux') {
+  if (hostTarget(platform) === wanted || fromFile) return null
+  const { label } = TARGETS[wanted]
+  return `這台是 ${platform}，不是 ${label}：基準記的是 ${label} 桌面版的死碼，下面列的差異可能只是平台不同（有些程式只在 ${label} 那條路用到），不要照著刪；以 CI 的結果為準，或到 ${label} 上再跑一次。`
 }
 
 function argValue(name) {
@@ -194,27 +218,29 @@ function argValue(name) {
 }
 
 function main() {
-  const writing = process.argv.includes('--init') || process.argv.includes('--update')
-  if (writing && process.platform !== 'linux') throw new Error('基準記的是 Linux 桌面版的死碼，別的系統算出來不一樣；請在 Linux 上更新基準，或照紅燈訊息手動刪掉那幾筆')
+  const target = targetOf(process.argv.includes('--platform') ? argValue('--platform') ?? '' : undefined)
+  const t = TARGETS[target]
   const from = argValue('--from')
-  const cur = { warnings: parseCargoJson(from ? fs.readFileSync(from, 'utf8') : runCargoCheck()), allows: scanAllows() }
+  if (process.argv.includes('--init') || process.argv.includes('--update')) assertCanWrite(process.platform, target, from)
+  const cur = { warnings: parseCargoJson(from ? fs.readFileSync(from, 'utf8') : runCargoCheck()), allows: t.allows ? scanAllows() : {} }
+  const counts = x => `死碼警告 ${totalOf(x.warnings)} 處` + (t.allows ? `、關閉屬性 ${totalOf(x.allows)} 處` : '')
   if (process.argv.includes('--init')) {
-    if (fs.existsSync(BASELINE)) throw new Error('基準檔已存在；之後只能用 --update 縮減')
-    writeFileDeep(BASELINE, baselineText(cur))
-    console.log(`已建立基準：死碼警告 ${totalOf(cur.warnings)} 處、關閉屬性 ${totalOf(cur.allows)} 處`)
+    if (fs.existsSync(t.baseline)) throw new Error('基準檔已存在；之後只能用 --update 縮減')
+    writeFileDeep(t.baseline, baselineText(cur, target))
+    console.log(`已建立 ${t.label} 基準：${counts(cur)}`)
     return 0
   }
-  const base = readBaseline()
+  const base = readBaseline(t.baseline)
   if (process.argv.includes('--update')) {
     const next = { warnings: shrinkCounts(base.warnings, cur.warnings), allows: shrinkCounts(base.allows, cur.allows) }
-    writeFileDeep(BASELINE, baselineText(next))
-    console.log(`已更新 ${path.relative(process.cwd(), BASELINE)}：死碼警告 ${totalOf(next.warnings)} 處、關閉屬性 ${totalOf(next.allows)} 處`)
+    writeFileDeep(t.baseline, baselineText(next, target))
+    console.log(`已更新 ${path.relative(process.cwd(), t.baseline)}：${counts(next)}`)
     return 0
   }
-  const out = [...reportLines('warnings', compareCounts(base.warnings, cur.warnings)), ...reportLines('allows', compareCounts(base.allows, cur.allows))]
-  console.log(`死碼警告 ${totalOf(cur.warnings)} 處（基準 ${totalOf(base.warnings)}）；關閉屬性 ${totalOf(cur.allows)} 處（基準 ${totalOf(base.allows)}）；${from ? '讀 ' + from : rustcVersion()}`)
+  const out = [...reportLines('warnings', compareCounts(base.warnings, cur.warnings), target), ...(t.allows ? reportLines('allows', compareCounts(base.allows, cur.allows), target) : [])]
+  console.log(`${t.label}：死碼警告 ${totalOf(cur.warnings)} 處（基準 ${totalOf(base.warnings)}）` + (t.allows ? `；關閉屬性 ${totalOf(cur.allows)} 處（基準 ${totalOf(base.allows)}）` : '') + `；${from ? '讀 ' + from : rustcVersion()}`)
   if (!out.length) return 0
-  const note = platformNote(process.platform, from)
+  const note = platformNote(process.platform, from, target)
   console.error((note ? [note, ...out] : out).join('\n'))
   return 1
 }
