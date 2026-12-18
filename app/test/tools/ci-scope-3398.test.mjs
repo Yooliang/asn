@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { kindOf, pushScope, scopeOf } from '../../../ci/scope.mjs'
@@ -209,7 +210,7 @@ test('#3398 workflow 的 changes 工作用 ci/scope.mjs，不在 workflow 裡另
   assert.doesNotMatch(wf, /app\/ui\/\*\|shared\/\*/)
 })
 
-test('#3486 預覽站檢查的工作：看 changes 的 preview、只在 PR 跑、先建再檢查、不吞失敗', () => {
+test('#3486 預覽站檢查的工作：看 changes 的 preview、在 PR 與推 main 時跑、先建再檢查、不吞失敗', () => {
   const wf = fs.readFileSync(new URL('.github/workflows/asn-ui-shots.yml', repo), 'utf8').replace(/\r\n/g, '\n')
   const job = wf.match(/^  web-preview:\n([\s\S]*?)(?=^  \S|(?![\s\S]))/m)?.[1] ?? ''
   assert.ok(job, '找不到 web-preview 工作')
@@ -257,6 +258,86 @@ test('#4378 預覽站檢查三套外觀都跑：矩陣清單與 SKINS 全等，�
   assert.ok(broken('[ "$CHECK" = "skipped" ] ||', 'true ||') > 0, 'preview=false 時不檢查略過')
   assert.ok(broken('CHECK: ${{ needs.web-preview.result }}', 'CHECK: success') > 0, 'CHECK 寫死 success')
   assert.ok(broken('if [ "$CHANGES" != "success" ]; then', 'if false; then') > 0, '不檢查 changes 成功')
+})
+
+test('#4378 第 2 項：預覽站檢查推 main 也跑、其餘工作推 main 不跑、連續推送不互相取消、失敗有主線通知', () => {
+  const shots = fs.readFileSync(new URL('.github/workflows/asn-ui-shots.yml', repo), 'utf8').replace(/\r\n/g, '\n')
+  const alert = fs.readFileSync(new URL('.github/workflows/asn-main-alert.yml', repo), 'utf8').replace(/\r\n/g, '\n')
+  const eventCond = kind => ['github.event_name', '==', `'${kind}'`].join(' ')
+  const problems = (shotsRaw, alertRaw) => {
+    const out = []
+    const s = loadWorkflow(shotsRaw, 'asn-ui-shots.yml')
+    const a = loadWorkflow(alertRaw, 'asn-main-alert.yml')
+    if (s.error) out.push(`YAML 解析失敗：${s.error}`)
+    if (a.error) out.push(`YAML 解析失敗：${a.error}`)
+    if (out.length) return out
+    const on = s.wf.on ?? {}
+    if (!('pull_request' in on)) out.push('少了 pull_request 觸發')
+    if (!('workflow_dispatch' in on)) out.push('少了 workflow_dispatch 觸發')
+    const push = on.push ?? {}
+    if (JSON.stringify(push.branches ?? null) !== JSON.stringify(['main'])) out.push(`push 觸發只准推 main，現在是 ${JSON.stringify(push.branches ?? null)}`)
+    if ('paths' in push || 'paths-ignore' in push) out.push('push 觸發不准用路徑篩選，推 main 一律要跑預覽站檢查')
+    const group = String(s.wf.doc.concurrency?.group ?? '')
+    if (!group.includes('github.event.pull_request.number')) out.push('concurrency 群組沒有用 PR 編號，同一張 PR 的舊檢查不會被取消')
+    if (!group.includes('github.sha')) out.push('concurrency 群組沒有帶提交，推 main 連續兩次會互相取消')
+    if (group.includes('github.ref')) out.push('concurrency 群組用了 github.ref，推 main 共用同一個群組會互相取消')
+    if (String(s.wf.doc.concurrency?.['cancel-in-progress']) !== 'true') out.push('concurrency 沒有 cancel-in-progress: true')
+    const jobs = s.wf.jobs
+    const ifOf = id => String(jobs[id]?.if ?? '')
+    if (!jobs.changes) out.push('找不到 changes 工作')
+    else if (jobs.changes.if !== undefined) out.push('changes 工作有 if，推 main 時可能不跑、preview 輸出就不存在')
+    const diffRun = stepsOf(jobs.changes).find(step => step.id === 'diff')?.run ?? ''
+    if (!diffRun.includes('if [ "$EVENT" != "pull_request" ]') || !/emit true "不是 pull_request/.test(diffRun)) out.push('changes 遇到不是 pull_request 的事件沒有一律輸出 true，推 main 時 preview 不保證是 true')
+    if (!ifOf('web-preview').includes("needs.changes.outputs.preview == 'true'")) out.push('web-preview 沒有看 changes 的 preview 輸出')
+    if (!ifOf('web-preview').includes(eventCond('pull_request'))) out.push('web-preview 在 PR 上不跑')
+    if (!ifOf('web-preview').includes(eventCond('push'))) out.push('web-preview 推 main 時不跑')
+    if (ifOf('web-preview').includes('workflow_dispatch')) out.push('web-preview 手動觸發也會跑，手動觸發只准跑單情境連跑')
+    if (!ifOf('web-preview-gate').includes('always()')) out.push('web-preview-gate 沒有 always()，web-preview 紅了彙總不會跑')
+    if (!ifOf('web-preview-gate').includes(eventCond('pull_request'))) out.push('web-preview-gate 在 PR 上不跑')
+    if (!ifOf('web-preview-gate').includes(eventCond('push'))) out.push('web-preview-gate 推 main 時不跑')
+    if (ifOf('web-preview-gate').includes('workflow_dispatch')) out.push('web-preview-gate 手動觸發也會跑')
+    for (const [id, job] of Object.entries(jobs)) {
+      if (['changes', 'web-preview', 'web-preview-gate'].includes(id)) continue
+      const cond = String(job?.if ?? '')
+      if (!cond) out.push(`${id} 沒有 if，推 main 時也會跑`)
+      else if (cond.includes("'push'")) out.push(`${id} 推 main 時會跑，推 main 只准跑預覽站檢查`)
+      else if (!cond.includes('pull_request') && !cond.includes('workflow_dispatch')) out.push(`${id} 的 if 沒有把事件限在 pull_request 或 workflow_dispatch`)
+    }
+    const watched = a.wf.on?.workflow_run?.workflows ?? []
+    if (!watched.includes(s.wf.doc.name)) out.push(`主線失敗通知沒有監看「${s.wf.doc.name}」，預覽站檢查在主線紅了沒人知道`)
+    const types = a.wf.on?.workflow_run?.types ?? []
+    if (!types.includes('completed')) out.push('主線失敗通知不是在 workflow 跑完時觸發')
+    const alertIf = String(a.wf.jobs.alert?.if ?? '')
+    if (!alertIf.includes("github.event.workflow_run.event == 'push'")) out.push('主線失敗通知沒有限 push 事件')
+    if (!alertIf.includes("github.event.workflow_run.head_branch == 'main'")) out.push('主線失敗通知沒有限 main 分支')
+    if (!alertIf.includes("conclusion == 'failure'") || !alertIf.includes("conclusion == 'timed_out'")) out.push('主線失敗通知沒有涵蓋失敗與逾時')
+    return out
+  }
+  assert.deepEqual(problems(shots, alert), [])
+  const diffRun = stepsOf(loadWorkflow(shots, 'asn-ui-shots.yml').wf.jobs.changes).find(step => step.id === 'diff').run
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shots-push-'))
+  try {
+    const outFile = path.join(dir, 'out')
+    const r = spawnSync('bash', ['-c', diffRun], { encoding: 'utf8', env: { ...process.env, EVENT: 'push', BASE_SHA: '', GITHUB_OUTPUT: outFile } })
+    if (!r.error) {
+      assert.equal(r.status, 0, `changes 在 push 事件結束碼 ${r.status}：${r.stderr}`)
+      const outputs = Object.fromEntries(fs.readFileSync(outFile, 'utf8').split('\n').filter(Boolean).map(l => l.split('=')))
+      assert.deepEqual(outputs, { run: 'true', effects: 'true', preview: 'true' }, 'push 事件 changes 要輸出 preview=true')
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+  const brokenShots = (from, to, label) => { assert.ok(shots.includes(from), `找不到要改的段落：${label}`); return problems(shots.replace(from, to), alert).length }
+  const brokenAlert = (from, to, label) => { assert.ok(alert.includes(from), `找不到要改的段落：${label}`); return problems(shots, alert.replace(from, to)).length }
+  assert.ok(brokenShots('  push:\n    branches:\n      - main\n', '', '拿掉 push 觸發') > 0, '拿掉 push 觸發')
+  assert.ok(brokenShots('      - main\n  workflow_dispatch:', '      - dev\n  workflow_dispatch:', 'push 改成只推 dev') > 0, 'push 改成只推 dev')
+  assert.ok(brokenShots(`if: needs.changes.outputs.preview == 'true' && (${eventCond('pull_request')} || ${eventCond('push')})`, `if: needs.changes.outputs.preview == 'true' && ${eventCond('pull_request')}`, 'web-preview 拿掉 push') > 0, 'web-preview 拿掉 push')
+  assert.ok(brokenShots(`if: always() && (${eventCond('pull_request')} || ${eventCond('push')})`, `if: always() && ${eventCond('pull_request')}`, 'web-preview-gate 拿掉 push') > 0, 'web-preview-gate 拿掉 push')
+  assert.ok(brokenShots(`if: needs.changes.outputs.run == 'true' && ${eventCond('pull_request')}`, `if: needs.changes.outputs.run == 'true' && (${eventCond('pull_request')} || ${eventCond('push')})`, '非預覽工作放行 push') > 0, '非預覽工作放行 push')
+  assert.ok(brokenShots('github.event.pull_request.number || github.sha', 'github.event.pull_request.number || github.ref', 'concurrency 改回 github.ref') > 0, 'concurrency 改回 github.ref')
+  assert.ok(brokenShots('emit true "不是 pull_request 事件，一律跑"', 'emit false "不是 pull_request 事件，一律跑"', 'changes 非 PR 改輸出 false') > 0, 'changes 非 PR 改輸出 false')
+  assert.ok(brokenAlert('      - ASN 畫面截圖比對\n', '', '主線通知拿掉監看名稱') > 0, '主線通知拿掉監看名稱')
+  assert.ok(brokenAlert("conclusion == 'failure'", "conclusion == 'success'", '主線通知不看失敗') > 0, '主線通知不看失敗')
 })
 
 test('#3893 pushScope：照 workflow 推主線的路徑判斷要不要跑；清單空、沒有推主線的路徑都當要跑', () => {

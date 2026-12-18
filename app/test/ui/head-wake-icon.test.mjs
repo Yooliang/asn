@@ -17,7 +17,7 @@ const ctxOf = (o = {}) => ({ loaded: true, signedIn: true, machines: machines(tr
 const api = (online = true, sent = []) => ({
   authStatus: async () => ({ signed_in: true }),
   launchers: async () => ({ machines: [{ node: 'M1', launcher: LAUNCHER, online }] }),
-  partnerConsoleQuery: async () => ({}), subagentsQuery: async () => ({}), tasksQuery: async () => ({}),
+  subagentsQuery: async () => ({}), tasksQuery: async () => ({}),
   partnerOp: async body => { sent.push(body); return { id: 'op1' } }, partnerOps: async () => ({ ops: [{ id: 'op1', status: 'ok', result: {} }] }),
 })
 const settle = async m => { for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }

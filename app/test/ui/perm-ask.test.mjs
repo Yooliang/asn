@@ -197,7 +197,7 @@ test('分隔線：Windows 換行', () => {
 test('分隔線：畫面都走 ruleSegments、不用 v-html', () => {
   assert.match(askBodySource(), /ruleSegments\(shown\.text\)/)
   const list = read('../../ui/pages/list/list.html')
-  assert.ok(list.includes('ruleSegs(permissionDlgView.text)') && list.includes('<asn-term-pane-ask '))
+  assert.ok(list.includes('<asn-term-pane-ask '))
   const dialogs = read('../../ui/parts/term-dialogs.mjs')
   assert.ok(dialogs.includes('ruleSegments(text)') && dialogs.includes('<asn-term-prompt-text :text="row.prompt.text">') && !dialogs.includes('v-html'))
 })

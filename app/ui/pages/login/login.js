@@ -1,9 +1,10 @@
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
-import { AsnButton } from '../../lib/core/ui-kit.mjs'
+import { AsnButton, AsnNote, AsnStatus } from '../../lib/core/ui-kit.mjs'
 import { LAST_USED_LABEL, bindNext, PROVIDERS, SKIP_LABEL, STILL_RUNNING_NOTE, canStart, errorText, phaseText, showSkip } from '../../lib/account/login.mjs'
 import { RESIZE_DIRS, authApi, createWindowHub, ctl, mobileStateApi, resizeFrom, shellApi } from '../../lib/core/tauri.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
-import { afterBind, androidBridge } from '../../lib/mobile/mobile.mjs'
+import { afterBind } from '../../lib/mobile/mobile.mjs'
+import { androidBridge } from '../../shells/android-bridge.mjs'
 import { watchInvite } from '../../lib/notice/notice-events.mjs'
 import { INVITE_HELD_TEXT, createInviteHold } from '../../lib/rooms/invite-hold.mjs'
 import { initShellFrame as initFrame, isPhone } from '../../shells/current-shell.mjs'
@@ -60,6 +61,8 @@ const app = createApp({
   },
 })
 app.component('asn-button', AsnButton)
+app.component('asn-note', AsnNote)
+app.component('asn-status', AsnStatus)
 const vm = app.mount('#app')
 const resumed = !info.can_skip_login && (await authApi.status().catch(() => null))?.signed_in ? vm.finish() : null
 blockContextMenu(document)

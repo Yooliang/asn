@@ -144,6 +144,7 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
     }
     let alive: Arc<dyn Fn(u32) -> bool + Send + Sync> = Arc::new(crate::heartbeat::pid_alive);
     let wake = Arc::new(Notify::new());
+    let mail_wake = Arc::new(Notify::new());
     let shutdown = Arc::new(Notify::new());
     let mut core = Core::new(cfg.clone(), relay.clone(), sink, &nonce, log.clone(), alive.clone(), crate::heartbeat::now_ms());
     let mut window_work: Vec<Arc<dyn Fn() -> bool + Send + Sync>> = vec![];
@@ -225,17 +226,17 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
     let mut tasks = vec![];
     let loop_done = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let done_guard = LoopDone(loop_done.clone());
-    let (loop_wake, loop_shutdown) = (wake.clone(), shutdown.clone());
+    let (loop_wake, loop_mail_wake, loop_shutdown) = (wake.clone(), mail_wake.clone(), shutdown.clone());
     tasks.push(crate::rt::spawn(async move {
         let _done = done_guard;
-        run_loop(core, lines, launched_rx, ev_rx, loop_wake, loop_shutdown).await
+        run_loop(core, lines, launched_rx, ev_rx, loop_wake, loop_mail_wake, loop_shutdown).await
     }));
     if let Some(e) = &engine_set {
         tasks.push(e.spawn_refresher(cfg.engine_refresh_ms));
     }
     match anon_url {
         Some(url) => {
-            let (w2, l2) = (wake, log.clone());
+            let (w2, mw2, l2) = (wake, mail_wake, log.clone());
             let view_wake = cfg.view_wake.clone();
             let perm_wake = cfg.perm_wake.clone();
             tasks.push(crate::rt::spawn(async move {
@@ -247,8 +248,10 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
                     if let Some(p) = &perm_wake {
                         crate::bell::wake_perm(ring, p);
                     }
-                    if crate::bell::wakes_mail(ring) {
-                        w2.notify_one()
+                    match crate::bell::bridge_pull(ring) {
+                        crate::bell::BridgePull::Full => w2.notify_one(),
+                        crate::bell::BridgePull::MailOnly => mw2.notify_one(),
+                        crate::bell::BridgePull::None => {}
                     }
                 })
                 .await;
@@ -263,9 +266,7 @@ pub(super) fn now() -> u64 {
     crate::heartbeat::now_ms()
 }
 
-/// 主迴圈：worker 輸出、門鈴、2 分鐘輪詢、名單、逾時檢查，全部在同一個任務裡依序處理
-pub async fn run_loop(mut core: Core, mut lines: mpsc::UnboundedReceiver<WorkerLine>, launched: Option<mpsc::UnboundedReceiver<Launched>>, mut engine_events: mpsc::UnboundedReceiver<EngineEvent>, wake: Arc<Notify>, shutdown: Arc<Notify>) {
-    // 沒接遠端開視窗就給一個永遠不會有東西的接收端（送端留在這裡，不會關）
+pub async fn run_loop(mut core: Core, mut lines: mpsc::UnboundedReceiver<WorkerLine>, launched: Option<mpsc::UnboundedReceiver<Launched>>, mut engine_events: mpsc::UnboundedReceiver<EngineEvent>, wake: Arc<Notify>, mail_wake: Arc<Notify>, shutdown: Arc<Notify>) {
     let (_keep, idle) = mpsc::unbounded_channel::<Launched>();
     let mut launched = launched.unwrap_or(idle);
     let every = |ms: u64| {
@@ -294,6 +295,7 @@ pub async fn run_loop(mut core: Core, mut lines: mpsc::UnboundedReceiver<WorkerL
             Some(ev) = launched.recv() => core.on_launched(ev, now()).await,
             Some(ev) = engine_events.recv() => core.on_engine_event(ev, now()).await,
             _ = wake.notified() => core.pull("bell", now()).await,
+            _ = mail_wake.notified() => core.pull_mail("bell-mail", now()).await,
             _ = poll.tick() => core.pull("poll", now()).await,
             _ = roster.tick() => core.refresh_roster(now()).await,
             _ = watch.tick(), if watch_on => { core.watch_local(now()).await; }

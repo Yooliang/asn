@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { remoteTagList, run, setup } from '../helpers/release-line-tag-rig.mjs'
+import { remoteTagList, run, setup, spawnGit } from '../helpers/release-line-tag-rig.mjs'
 
 test('#4661 打標籤：發版線乾淨就把三個標籤打在版本提交上，打齊就關掉 PR（不合併）', () => {
   setup({ packs: 8 }, ({ git, gh }) => {
@@ -65,5 +65,26 @@ test('#4661 打標籤：標籤已經齊了但 PR 還開著（上一輪沒關成�
     const again = run(git, gh)
     assert.equal(again.status, 'closed', again.text)
     assert.ok(gh.calls.some(a => a[1] === 'close'))
+  })
+})
+
+test('#4661 打標籤：只報告模式不推標籤、也不關 PR', () => {
+  setup({ packs: 8 }, ({ git, gh }) => {
+    const r = run(git, gh, { dryRun: true })
+    assert.deepEqual(remoteTagList(git).filter(t => /0\.3\.30/.test(t)), [])
+    assert.match(r.text, /只報告，沒推/)
+    assert.ok(!gh.calls.some(a => a[1] === 'close'))
+  })
+})
+
+test('#4661 打標籤：推標籤被拒不算打好，回「等一下」講原因、PR 不關', () => {
+  setup({ packs: 8 }, ({ git, gh }) => {
+    const real = spawnGit(git(['rev-parse', '--show-toplevel']).trim())
+    const refused = args => (args[0] === 'push' && String(args.at(-1)).includes('refs/tags/') ? { status: 1, stdout: '', stderr: 'remote: 拒絕推送' } : real(args))
+    const r = run(git, gh, { git: refused })
+    assert.equal(r.status, 'waiting', r.text)
+    assert.match(r.text, /推標籤.*拒絕推送/)
+    assert.deepEqual(remoteTagList(git).filter(t => /0\.3\.30/.test(t)), [])
+    assert.ok(!gh.calls.some(a => a[1] === 'close'))
   })
 })

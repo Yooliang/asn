@@ -11,23 +11,6 @@
       "accountLine",
       "loginIncomplete"
     ],
-    "app/ui/lib/avatar/avatar-badge.mjs": [
-      "AsnAvatar"
-    ],
-    "app/ui/lib/avatar/avatar-style.mjs": [
-      "currentAvatarStyle",
-      "loadAvatarStyle"
-    ],
-    "app/ui/lib/avatar/avatar-styles.mjs": [
-      "AVATAR_STYLE_PAGE",
-      "AVATAR_STYLE_TEXT"
-    ],
-    "app/ui/lib/avatar/avatar.mjs": [
-      "autoAvatarDataUrl",
-      "avatarSrc",
-      "isAvatarDataUrl",
-      "selfAvatarSrc"
-    ],
     "app/ui/lib/call/call-end.mjs": [
       "CALL_END_NOTE",
       "splitCallEnd"
@@ -49,12 +32,6 @@
     ],
     "app/ui/lib/core/win-size.mjs": [
       "winSize"
-    ],
-    "app/ui/lib/device/device-known.mjs": [
-      "deviceNameError",
-      "deviceNameOf",
-      "displayDeviceName",
-      "unnamedLabelOf"
     ],
     "app/ui/lib/device/known-peers.mjs": [
       "TEXT"

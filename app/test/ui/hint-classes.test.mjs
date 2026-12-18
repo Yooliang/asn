@@ -75,8 +75,8 @@ const baselineNames = Object.keys(golden.classes)
 
 test('#2425 前提：掃得到足夠的檔案，基準也不是空的（否則守門是空的）', () => {
   assert.ok(scan.files > 50, `只掃到 ${scan.files} 個檔案`)
-  assert.ok(baselineNames.length >= 40, `基準只有 ${baselineNames.length} 個 class`)
-  assert.ok(found.length >= 40, `只掃到 ${found.length} 個提示類 class`)
+  assert.ok(baselineNames.length >= 15, `基準只有 ${baselineNames.length} 個 class`)
+  assert.ok(found.length >= 15, `只掃到 ${found.length} 個提示類 class`)
   assert.deepEqual([...baselineNames], [...baselineNames].sort(), '基準要排序')
   for (const k of baselineNames) assert.ok(Array.isArray(golden.classes[k]) && golden.classes[k].length > 0, `${k} 要附出現的檔案`)
 })
@@ -126,9 +126,9 @@ const wire = (baseGolden, baseScan, headGolden, headScan) => evaluateMoves({
 test('#2425 子集比對真的讀得到提交上的基準檔（HEAD 一定有，否則比對會永遠略過）；拿 HEAD 的基準當 base，偷加 class、多記檔案都抓得到', () => {
   assert.equal(baseHasGolden('HEAD'), true, 'HEAD 上讀不到基準檔：子集比對會永遠當成「第一次加入」略過')
   const head = JSON.parse(gitAt(['show', `HEAD:${GOLDEN_GIT}`]))
-  assert.ok(Object.keys(head.classes).length >= 40, '前提：HEAD 上的基準讀得出內容')
+  assert.ok(Object.keys(head.classes).length >= 15, '前提：HEAD 上的基準讀得出內容')
   const at = scanAt('HEAD')
-  assert.ok(at.files > 50 && at.classes.size >= 40 && at.uses.size === at.classes.size, '前提：能從提交上掃出 ui（base 的用處數靠這個）')
+  assert.ok(at.files > 50 && at.classes.size >= 15 && at.uses.size === at.classes.size, '前提：能從提交上掃出 ui（base 的用處數靠這個）')
   const ev = h => wire(head, at, h, at)
   assert.deepEqual(ev({ ...head, classes: { ...head.classes, 'an-ghost-note': ['ui/x.html'] } }).extra, ['an-ghost-note'])
   const [first] = Object.keys(head.classes)
@@ -470,11 +470,11 @@ test('#2425 檔案層比對的純邏輯：擴散到新檔、已不用的檔各�
   assert.deepEqual(compareHintFiles(b, new Map([['c-new', ['q.mjs']]])), { spread: [], stale: [] })
 })
 
-test('#3498 第 4 步：m-ops-shared 配對例外退場，手機與窄版共用同一份選單元件，只剩 phone-frame 一處', () => {
+test('#3498 第 4 步：m-ops-shared 配對例外退場，手機與窄版共用同一份選單元件；#4366 第四批換成共用說明元件，舊 class 清空', () => {
   assert.deepEqual(pairedAllowedKeys(), [])
   assert.deepEqual(golden.paired ?? {}, {})
-  assert.deepEqual(golden.classes['m-ops-shared'], ['ui/parts/phone-frame.mjs'])
-  assert.deepEqual(scan.classes.get('m-ops-shared'), ['ui/parts/phone-frame.mjs'])
+  assert.equal(golden.classes['m-ops-shared'], undefined)
+  assert.equal(scan.classes.get('m-ops-shared'), undefined)
   assert.deepEqual(pairedProblems({ golden, foundClasses: scan.classes }), { notAllowed: [], badNote: [], unknownClass: [], notUsed: [], phoneGone: [] })
 })
 

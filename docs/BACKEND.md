@@ -4,6 +4,8 @@
 函式網址：`https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay`
 預設連線網址：`https://relay.myasn.app`（Cloudflare Worker 轉發：`/auth/v1`、`/realtime/v1`（含 WebSocket）、`/storage/v1`、`/rest/v1`、`/graphql/v1` 原樣轉 Supabase，其餘轉 relay 函式）。上面的舊網址照常可用，舊版 App 繼續打舊網址不受影響；沒有設定環境變數、也沒存網址的安裝，升級後預設就改走新網域（附件簽名網址仍是 Supabase 的主機，用戶端認這一對官方主機）。自己存的是舊預設網址的裝置，升級後自動改走新網域並記一行 log（雲端代理的 `relay.env` 由 `claim.mjs` 改寫）；自訂網址照舊不動。
 
+入口請求量怎麼量（Cloudflare 當天數＋資料庫各動作次數，降量版本上線後照著量）：[relay/入口請求量量法.md](relay/入口請求量量法.md)。
+
 入口備援（asn#4528）：用預設網址的安裝，遇到「入口自己壞」（連不上、沒有後台 JSON 的 5xx、內文是 Cloudflare 錯誤碼的 429）就自動改走上面的舊網址，寄信重送沿用同一個 client_id，後台去重；走備援期間每 60 秒背景探一次入口，好了換回。後台自己回的 429（寄太快）與 401 不切。登入網址與門鈴網址跟著換。自訂網址的安裝不動。判斷只寫在 `app/src-tauri/src/relay/entry.rs`，案例表在 `app/test/golden/relay-entry-cases.json`。Python 外掛與說明文字另案處理。
 
 ## 結構
@@ -73,19 +75,34 @@ supabase/
 
 2026-10-22 擁有者授權：部署與套用 migration 由負責的 session 自行判斷執行，不需再徵求同意；部署前先跑完全套測試並確認舊版用戶端不會壞。花錢與不可回復的資料刪除仍要先問。
 
-工具：Supabase CLI（`npx supabase …`），需先 `supabase login`（個人存取權杖，不進 repo）。
+工具：Supabase CLI 和對帳用的 pglite，版本寫死在 `supabase/tools/package.json`、附鎖檔，照鎖檔裝、用裝好的那一份。需先 `node supabase/tools/node_modules/supabase/dist/supabase.js login`（個人存取權杖，不進 repo）。
 
 ```
+# 裝工具（倉庫根目錄）
+npm ci --prefix supabase/tools
+
 # 連結專案
-npx -y supabase@2 link --project-ref etccgmkrosbzpltudlgt
+node supabase/tools/node_modules/supabase/dist/supabase.js link --project-ref etccgmkrosbzpltudlgt
 
 # 部署只走這一支（詳見下面「部署指令與部署紀錄」）
 node release/backend_deploy.mjs db supabase/migrations/<檔名>.sql
 node release/backend_deploy.mjs fn
 
 # 臨時查詢（只讀為原則）
-npx -y supabase@2 db query --linked "select count(*) from relay.messages"
+node supabase/tools/node_modules/supabase/dist/supabase.js db query --linked "select count(*) from relay.messages"
 ```
+
+### 自動部署（2026-12-18 起）
+
+資料庫與 relay 函式平常不用人部署：發版常駐程式帶 `--release-pr` 時，每 5 分鐘跑一次主線上最新的 `release/backend_auto.mjs`。
+
+- **什麼時候部署**：主線上有比部署紀錄新的 migration 或函式改動，而且那個提交的整套主線檢查全綠（最新提交還在跑就往回找最近一個全綠、含改動的提交）。不看合併包數與發版間隔。
+- **怎麼做**：在暫時工作樹裝相依、`supabase link`，照下面的指令先套 migration（照檔名順序）、再部署函式，最後不帶金鑰與假金鑰各呼叫一次 relay，都要回 401。部署紀錄照舊。
+- **停下來等人的情況**：會刪資料的 migration（清掉資料表、欄位、型別，改欄位型別，整欄改寫，刪資料列，建立定期清除的排程；判斷在 `release/migration_risk.mjs`，函式本體裡的刪除不算）、舊 migration 被改或刪、部署紀錄不完整。連兩輪同一個原因就在群組講一次。會刪資料的要先問擁有者，同意後照下面的指令人工部署，紀錄完成後自動發版自然放行。
+- **失敗**：停在那裡，群組貼一次固定句，原因在 `auto-publish.log`。套到一半的紀錄只有開始沒有完成，之後不會自動重套；查清楚正式庫狀態後由人用 `--take-over` 接手。部署完的煙測沒過（或呼叫不到 relay）也一樣：這次部署的那幾邊紀錄會撤銷成未完成（同 `revoke`），自動發版因此停住；確認線上正常後用 `fn --take-over`、`db --record-only --take-over` 補記。撤銷本身也失敗時，群組改貼另一句「自動發版可能照常放行」（貼不出去下一輪再貼）：先停發版，再手動 `revoke`。
+- **自動發版**照舊檢查後台有沒有部署好，是最後一道。
+- **跑常駐程式的那台**要先做過 `supabase login`。
+- **關掉**：把 `release/backend_auto.mjs` 的 `BACKEND_AUTO_ENABLED` 改成 `false` 併進主線。
 
 ### 部署指令與部署紀錄（#4143）
 
@@ -94,8 +111,8 @@ npx -y supabase@2 db query --linked "select count(*) from relay.messages"
 準備（在要部署的那個提交的工作目錄裡做一次）：
 
 ```
-npx -y supabase@2 link --project-ref etccgmkrosbzpltudlgt
-npm i --no-save --no-package-lock @electric-sql/pglite@0.5.13 supabase@2
+npm ci --prefix supabase/tools
+node supabase/tools/node_modules/supabase/dist/supabase.js link --project-ref etccgmkrosbzpltudlgt
 git fetch origin main
 ```
 
@@ -115,13 +132,16 @@ git fetch origin main
 
 ```
 git fetch origin main
+npm ci --prefix supabase/tools
 git worktree add --detach ../asn-baseline e60016bc
 cd ../asn-baseline
-npx -y supabase@2 link --project-ref etccgmkrosbzpltudlgt
-npm i --no-save --no-package-lock @electric-sql/pglite@0.5.13 supabase@2
+node <新版目錄>/supabase/tools/node_modules/supabase/dist/supabase.js link --project-ref etccgmkrosbzpltudlgt
+npm i --prefix . --no-save --no-package-lock @electric-sql/pglite@0.5.13
 node <新版目錄>/release/backend_deploy.mjs db --record-only
 node <新版目錄>/release/backend_deploy.mjs fn --record-only
 ```
+
+舊提交沒有 `supabase/tools/package.json` 時（函式回退同理），命令列用新版目錄裝好的那一份。
 
 不用列檔案。`<新版目錄>` 換成含這支工具的工作目錄路徑。
 
@@ -129,11 +149,13 @@ node <新版目錄>/release/backend_deploy.mjs fn --record-only
 - 最新一筆只有 `start`（有人正在部署、上次失敗，或撤銷過）就拒絕；查清楚之後加 `--take-over`。
 - migration 套到一半失敗，或套完對帳不過：已經套上的那幾支不會自動還原。先查正式庫，能重跑就加 `--take-over` 重跑；不能重跑的，處理到對帳通過後用 `db --record-only --take-over <這次全部新增的檔>`。
 - 舊的 migration 被改或刪掉時 `db` 會拒絕，查清楚後用 `--record-only`。
+- 不鎖寫入的建索引、刪索引（`create index concurrently`、`drop index concurrently`）不能在交易裡跑（#5192，範例見 #5186）：migration 和回復檔都一支只放這一句，不包 `begin`／`commit`（回復檔一般的寫法有包，這種要拿掉）。建索引不寫 `if not exists`：寫了的話，建到一半失敗留下的無效索引在重跑時會被跳過，看起來像成功；不寫，重跑會報已存在，才會發現。
+- 這種 migration 出錯時：報「不能在交易裡跑」（`cannot run inside a transaction block`）時，這支什麼都沒建，先看檔裡是不是只有那一句；只有一句還報，就停下來回報領隊修部署工具，不要自己另外送。報已存在或建到一半失敗時，正式庫會留下無效索引（`select indexrelid::regclass from pg_index where not indisvalid` 查得到；對帳目前看不出來，見 #5184），用 `npx supabase db query --linked -f <回復檔>` 刪掉它再重套。兩種情況同一批前面的檔都已經套上，接著照上面「套到一半失敗」那條加 `--take-over` 處理。
 - 紀錄不包含念出訊息的 Cloudflare Worker，也不包含函式的環境變數。
 
 守則：
 - **正式庫不要用 `supabase db push`，也不要用 `db pull`、`migration repair`**：記錄表 `schema_migrations` 不完整（只到 2026-10-20），`migration list` 和 push 看到的狀態都不準。要上哪一支就用部署指令跑那一支，跑完查實際結果（函式、欄位是否如預期）。
-- **發 relay 函式之前一定對帳**：部署指令會先跑 `node supabase/tools/schema-check.mjs`（回退除外；要先 `supabase link`、裝 pglite，見上面的準備）。結束碼 0 才發；1＝它列出是哪幾支 migration 沒套齊，處理完重跑；2＝沒對成，一樣不發。它比 `public`、`relay` 的函式（本體、回傳型別、security definer、函式層級的設定）、欄位、索引、約束；只改資料、排程、觸發器、權限、RLS 的 migration 它看不到，那幾種套完自己查。
+- **發 relay 函式之前一定對帳**：部署指令會先跑 `node supabase/tools/schema-check.mjs`（回退除外；要先 `supabase link`、裝 pglite，見上面的準備）。結束碼 0 才發；1＝它列出是哪幾支 migration 沒套齊，處理完重跑；2＝沒對成，一樣不發。它比 `public`、`relay` 的函式（本體、回傳型別、security definer、函式層級的設定）、欄位、索引、約束；索引連有沒有建好也比，建到一半失敗留下的無效索引會列成「正式庫的索引無效（建到一半失敗），要刪掉重建」（#5184）；只改資料、排程、觸發器、權限、RLS 的 migration 它看不到，那幾種套完自己查。
 - 套一支 migration 之後，在對應的 PR 或單上留一行「已套用（時間、驗證結果）」。
 - migration 只新增檔案，已套用的不改；每個 migration 盡量附回復做法（見 `supabase/rollback/` 的寫法）。
 - `supabase/.temp/` 是 CLI 的本機暫存，已列入 `.gitignore`。

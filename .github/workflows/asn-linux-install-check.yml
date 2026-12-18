@@ -84,6 +84,7 @@ jobs:
           }
           cat "$RUNNER_TEMP/logs/second.txt"
           grep -q '沿用原本的金鑰' "$RUNNER_TEMP/logs/second.txt"
+          ! grep -q 'systemd 版本太舊' "$RUNNER_TEMP/logs/second.txt"
           sha256sum -c "$RUNNER_TEMP/logs/key.sha"
           sha256sum -c "$RUNNER_TEMP/logs/bin.sha"
           systemctl cat asn-bridge.service >"$RUNNER_TEMP/logs/unit1.txt"
@@ -91,6 +92,8 @@ jobs:
           test "$(systemctl show asn-bridge.service --property=User --value)" = "$(id -un)"
           test "$(id -un)" != root
           grep -q "^Environment=ASN_RELAY_ID=$NODE_ID" "$RUNNER_TEMP/logs/unit1.txt"
+          test "$(systemctl show asn-bridge.service --property=OOMPolicy --value)" = continue
+          test "$(systemctl show asn-bridge.service --property=KillMode --value)" = process
 
       - name: 同一台再重跑一次：結果不變
         run: |
@@ -108,6 +111,26 @@ jobs:
           diff "$RUNNER_TEMP/logs/unit1.txt" "$RUNNER_TEMP/logs/unit2.txt"
           systemctl is-enabled asn-bridge.service
           test "$(systemctl show asn-bridge.service --property=User --value)" = "$(id -un)"
+
+      - name: 舊的單元沒寫 OOMPolicy：重跑只另外補一個 drop-in，不動原本的單元
+        run: |
+          unit=$(systemctl show asn-bridge.service --property=FragmentPath --value)
+          sudo sed -i '/^OOMPolicy=/d' "$unit"
+          sudo systemctl daemon-reload
+          test "$(systemctl show asn-bridge.service --property=OOMPolicy --value)" != continue
+          sha256sum "$unit" >"$RUNNER_TEMP/logs/unit.sha"
+          sh -c 'cat "$INSTALL_SCRIPT" | sh' </dev/null >"$RUNNER_TEMP/logs/fourth.txt" 2>&1 || {
+            cat "$RUNNER_TEMP/logs/fourth.txt"
+            sudo journalctl -u asn-bridge --no-pager | tail -40 || true
+            exit 1
+          }
+          cat "$RUNNER_TEMP/logs/fourth.txt"
+          grep -q '記憶體用完時只停掉那個程序' "$RUNNER_TEMP/logs/fourth.txt"
+          sha256sum -c "$RUNNER_TEMP/logs/unit.sha"
+          test -f /etc/systemd/system/asn-bridge.service.d/40-asn-oom.conf
+          test "$(systemctl show asn-bridge.service --property=OOMPolicy --value)" = continue
+          test "$(systemctl show asn-bridge.service --property=KillMode --value)" = process
+          systemctl is-active asn-bridge.service
 
       - name: 沒過時上傳程式輸出
         if: failure()

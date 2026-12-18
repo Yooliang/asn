@@ -2273,14 +2273,10 @@ mod mux_mode {
         include!("../term_spawn_recover_tests.rs");
     }
 
-    /// #2578 S0 當掉類結束碼、#2479 還沒認到代號的列結束／同名兩位各管各的（測試放在 launch/term_{crash_exit,keyless_end,same_name}_tests.rs）
     mod crash_exit { include!("../term_crash_exit_tests.rs"); }
-    mod keyless_end { include!("../term_keyless_end_tests.rs"); } mod headless_open { include!("../term_headless_open_tests.rs"); } mod unknown_menu { include!("../term_unknown_menu_tests.rs"); } mod window_ask { include!("../term_window_ask_tests.rs"); }
-    mod same_name { include!("../term_same_name_tests.rs"); } mod port { include!("../term_port_wez_tests.rs"); } mod other_account { include!("../term_other_account_tests.rs"); } mod sensitive_box { include!("../term_sensitive_box_tests.rs"); } mod countdown_prompt { include!("../term_countdown_prompt_tests.rs"); } // #2863 經 trait 問 wezterm 實作；#2725 換帳號自動選；#2439 選項框
+    mod keyless_end { include!("../term_keyless_end_tests.rs"); } mod headless_open { include!("../term_headless_open_tests.rs"); } mod unknown_menu { include!("../term_unknown_menu_tests.rs"); } mod window_ask { include!("../term_window_ask_tests.rs"); } mod multi_question { include!("../term_multi_question_tests.rs"); }
+    mod same_name { include!("../term_same_name_tests.rs"); } mod port { include!("../term_port_wez_tests.rs"); } mod other_account { include!("../term_other_account_tests.rs"); } mod sensitive_box { include!("../term_sensitive_box_tests.rs"); } mod countdown_prompt { include!("../term_countdown_prompt_tests.rs"); } mod ended_marker { include!("../term_ended_marker_tests.rs"); }
 
-    /// #1818 端到端：終端服務崩潰、ASN 自己還握著它的 handle（程序已結束、建立時間還讀得到）。
-    /// 走真的 mux_snapshot（live_pid）→ 監看一輪（run_round）→ 事故、紀錄、通知 → 接回（resume_entries，和重開機接回同一套 run）。
-    /// 拿掉 live_pid 的 alive 檢查：崩潰後一直被當活著，沒有事故（紅）；拿掉接回或通知任一段也紅
     #[cfg(term_host)]
     mod t1818 {
         use super::*;
@@ -4085,16 +4081,6 @@ mod mux_mode {
     }
 
     #[test]
-    fn 夥伴停在信任框時自己結束_不算卡在信任框() {
-        fix_nonce();
-        let (rig, _) = mux_rig();
-        let id = open_partner(&rig);
-        let rule = "─".repeat(60);
-        *rig.runner.inner.screen.borrow_mut() = format!("{rule}\n Quick safety check: Is this a project you created or one you trust?\n\n ❯ No, exit\n   Yes, I trust this folder\n\n Enter to confirm · Esc to cancel\n[asn-exit {NONCE} 0]\n");
-        assert_eq!(rig.svc.partner_screen_code(&id).unwrap(), None, "已結束：不是等你回答");
-    }
-
-    #[test]
     fn 夥伴畫面自己印出格式對但暗號不對的標記_不算結束() {
         fix_nonce();
         let (rig, _) = mux_rig();
@@ -4288,12 +4274,12 @@ mod mux_mode {
     }
 
     #[test]
-    fn 權限命令_開關關著直接回錯_兩條都有檢查() {
+    fn 送鍵入口_開關關著直接回錯_四條都先檢查() {
         let src = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
-        for head in ["pub fn partner_permission_prompt(terms", "pub fn partner_permission_answer(terms"] {
-            let i = src.find(head).unwrap();
+        for head in ["pub fn partner_phone_offer(terms", "pub fn partner_phone_answer(terms", "pub fn window_phone_offer(terms", "pub fn window_phone_answer(terms"] {
+            let i = src.find(head).expect(head);
             let body = &src[i..i + src[i..].find("\n}\n").unwrap()];
-            let (gate, call) = (body.find("screen_watch_required()?").expect(head), body.find("terms.permission_").unwrap());
+            let (gate, call) = (body.find("screen_watch_required()?").expect(head), body.find("terms.").unwrap());
             assert!(gate < call, "要先檢查開關：{head}");
         }
     }
@@ -4379,14 +4365,13 @@ mod mux_mode {
             assert!(rig.svc.held_send_with(&snap, 0, "h", 2, &mut *re, z).unwrap_err().contains("沒有按 Enter"));
             assert_eq!(sent(&rig)[before..].to_vec(), vec!["\u{1b}[B".to_string()], "只有向下");
         }
-        // 游標一開始就不在「不放行」、或不是這兩個選項：什麼都不送
         let before = sent(&rig).len();
-        assert!(rig.svc.held_send_with(&snap, 1, "h", 2, &mut *at(1, "h"), z).is_err());
-        assert!(rig.svc.held_send_with(&snap, 0, "h", 3, &mut *at(1, "h"), z).is_err());
-        assert_eq!(sent(&rig).len(), before);
+        for (cursor, n, why) in [(1, 2, "游標一開始就不在「不放行」"), (1, 1, "游標一開始就不在「不放行」，只按 Esc 的也不送"), (0, 3, "不是這兩個選項")] {
+            assert_eq!(rig.svc.held_send_with(&snap, cursor, "h", n, &mut *at(1, "h"), z), Err(HELD_CHANGED.to_string()), "{why}");
+            assert_eq!(sent(&rig).len(), before, "{why}：一個鍵都不送");
+        }
     }
 
-    /// 額度選單的真實樣本（#1512，依 11-14 截圖逐字轉錄）
     fn usage_screen() -> String {
         include_str!("../../../tests/fixtures/term-screens/claude-limit-menu.real.txt").replace("\r\n", "\n")
     }
@@ -4766,17 +4751,14 @@ mod mux_mode {
     }
 
     #[test]
-    fn issue_1799_這張不影響權限確認轉手機與本機確認畫面() {
-        // 手機的權限框走 partner_phone_offer／phone_offer_with，本機的確認框走 partner_permission_*；
-        // 兩條路都不讀 PARTNER_NOTICES 提醒清單，也不碰 notice_for
+    fn issue_1799_這張不影響權限確認轉手機() {
         let src = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
-        for f in ["pub fn partner_phone_offer(", "pub fn partner_phone_answer(", "pub fn partner_permission_prompt(", "pub fn partner_permission_answer(", "pub fn partner_permission_choose("] {
+        for f in ["pub fn partner_phone_offer(", "pub fn partner_phone_answer("] {
             let body = src.split(f).nth(1).unwrap().split("
 }
 ").next().unwrap();
             assert!(!body.contains("PARTNER_NOTICES") && !body.contains("notice_for"), "{f}");
         }
-        // 權限詢問與提問的代號沒有被擋
         assert!(notice_for(&DisplayName::new("甲"), "permission").is_some() && notice_for(&DisplayName::new("甲"), "question").is_some());
     }
 

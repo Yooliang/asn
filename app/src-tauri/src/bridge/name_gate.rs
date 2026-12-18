@@ -462,21 +462,11 @@ mod tests {
         (["name", "partner", "agent", "predecessor", "window"].contains(&ident) && t.contains("String")) || t.rsplit("::").next().is_some_and(|l| l.ends_with("Req"))
     }
 
-    /// G12（#2498 H4b）：前端命令入口的夥伴名字都要登記——名字直接交給下游拿去比 sessions 檔的現名（`DIRECT`），
-    /// 或不拿去比 sessions 並寫理由（`KEEP`）。
-    /// 掃 lib.rs 所有前端命令，參數帶夥伴名字的（規則見 `carries_partner_name`）一定要在下面兩份表之一，
-    /// 新增命令漏了登記就紅；登記的命令必須真的存在、真的帶名字（不留過期項）；
-    /// 主控台請求的本體要有照夥伴代號認人的 `.addressed(`
     #[test]
     fn 守門_前端命令的夥伴名字都登記了直接交下游或不比視窗() {
-        // 直接交下游：下游拿名字逐字比 sessions 檔的現名。主控台兩個命令只有剛開、還沒有代號的請求照名字找，其他照代號；
-        // 子代理、背景工作、換模型四個命令一律照代號（入口先 `.addressed(` 問目錄認出程序，下游沒有名字可比）。
-        // (命令, 本體必須出現的字樣)
         const DIRECT: &[(&str, &[&str])] = &[
             ("subagents_query", &[".addressed("]),
             ("tasks_query", &[".addressed("]),
-            ("partner_console_query", &[".addressed("]),
-            ("partner_console_set", &[".addressed("]),
             ("model_switch_query", &[".addressed("]),
             ("model_switch_run", &[".addressed("]),
             ("claude_takeover_run", &["partner_ops::takeover("]),
@@ -550,18 +540,11 @@ mod tests {
 ");
         let cmds = tauri_commands(&lib);
         assert!(cmds.len() >= 100, "命令掃得太少（{}）：掃描壞了，不能空集合恆真", cmds.len());
-        // 命令名拆開寫的理由同上（別的守門禁止這幾個字串出現在別的檔）
-        let answer = [concat!("partner_permission_", "prompt"), concat!("partner_permission_", "answer"), concat!("partner_permission_", "choose")];
-        for n in ["partner_repo", "compact_handoff_request"].into_iter().chain(answer) {
+        for n in ["partner_repo", "compact_handoff_request"] {
             let c = cmds.iter().find(|c| c.ident == n).unwrap_or_else(|| panic!("找不到命令 {n}"));
             assert!(c.params.iter().any(|(i, t)| i == "partner_id" && t.replace(' ', "").ends_with("PartnerId")), "{n} 要收夥伴代號（partner_id: PartnerId）");
             assert!(!c.params.iter().any(|(i, t)| carries_partner_name(i, t)), "{n} 不該再收夥伴名字");
-            if answer.contains(&n) {
-                // 權限三個命令：代號原樣交給終端那一層（那裡照目錄找視窗，同名兩位不會送錯人），不在這裡換成名字
-                assert!(c.body.contains("&partner_id"), "{n} 要把代號原樣交給終端那一層，不拿名字找");
-            } else {
-                assert!(c.body.contains("live_partner::"), "{n} 要問 live_partner 認人，不拿名字找");
-            }
+            assert!(c.body.contains("live_partner::"), "{n} 要問 live_partner 認人，不拿名字找");
         }
     }
 

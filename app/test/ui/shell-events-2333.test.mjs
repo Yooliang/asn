@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { RUST_EVENTS, shellEventNames } from '../../ui/lib/core/rust-events.mjs'
 import { createEventHub } from '../../ui/lib/core/event-hub.mjs'
 import { bindShellEvents, onShellEvent, SHELL_HOOKS } from '../../ui/lib/mobile/shell-events.mjs'
-import { androidBridge } from '../../ui/lib/mobile/mobile.mjs'
+import { androidBridge } from '../../ui/shells/android-bridge.mjs'
 import { confirmViewer } from '../../ui/lib/mobile/mobile-confirm.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')

@@ -10,6 +10,7 @@
 pub enum ClaudeScreenKind {
     Permission,
     TrustFolder,
+    ExternalImports,
     BypassWarning,
     Login,
     UsageLimit,
@@ -34,13 +35,11 @@ pub struct ClaudeScreen {
     pub kind: ClaudeScreenKind,
     pub question: String,
     pub options: Vec<ClaudeOption>,
-    /// 目前游標所在的選項（從 0 算）；沒有選單是 0
     pub cursor: usize,
-    /// 「允許這一次」對應的選項編號。只有條件全符合才有值
     pub allow_once: Option<u32>,
-    /// 「拒絕」對應的選項編號。只有條件全符合才有值
     pub deny: Option<u32>,
     pub pickable: bool,
+    pub submit: Option<u32>,
 }
 
 const CURSOR: char = '❯';
@@ -59,11 +58,16 @@ const QUESTION_FOOTER: &str = "Enter to select";
 const QUESTION_CHAT: &str = "Chat about this";
 const QUESTION_TYPE: &str = "Type something";
 const QUESTION_TYPE_DOT: &str = "Type something.";
+const QUESTION_TYPE_ELSE: &str = "Type something else";
 pub(crate) const TRUST_NO: &str = "No, exit";
 pub(crate) const TRUST_YES: &str = "Yes, I trust this folder";
 pub(crate) const BYPASS_YES: &str = "Yes, I accept";
 pub(crate) const TRUST_QUESTION: &str = "Quick safety check";
 pub(crate) const BYPASS_QUESTION: &str = "Bypass Permissions mode";
+const EXTERNAL_TITLE: &str = "Allow external CLAUDE.md file imports?";
+const EXTERNAL_NO: &str = "No, disable external imports";
+const EXTERNAL_FOOTER: &str = "enter to confirm · esc to disable";
+const EXTERNAL_YES: &str = "Yes, allow external imports";
 const LOGIN_MENU: &str = "Select login method";
 const SWITCH_MODEL_TITLE: &str = "Switch model?";
 const SWITCH_MODEL_YES: &str = "Yes, switch to ";
@@ -204,6 +208,9 @@ pub fn classify(text: &str) -> Option<ClaudeScreen> {
     let lines = &lines[..end];
     if let Some(q) = question_box(lines) {
         return Some(q.screen);
+    }
+    if let Some(m) = multi_question(lines) {
+        return Some(m.screen);
     }
     if input_box_at_bottom(lines) {
         return notice_above_input(lines);
@@ -374,7 +381,7 @@ fn conversation_moved_on(after: &[&str]) -> bool {
 }
 
 fn screen(kind: ClaudeScreenKind, question: &str, options: Vec<ClaudeOption>, cursor: usize, allow_once: Option<u32>, deny: Option<u32>) -> ClaudeScreen {
-    ClaudeScreen { kind, question: question.to_string(), options, cursor, allow_once, deny, pickable: false }
+    ClaudeScreen { kind, question: question.to_string(), options, cursor, allow_once, deny, pickable: false, submit: None }
 }
 
 struct Menu {
@@ -449,7 +456,7 @@ fn menu_at_bottom(lines: &[&str]) -> Option<ClaudeScreen> {
             last -= 1;
         } else if t.is_empty() || is_rule(t) {
             last -= 1;
-        } else if FOOTER_PREFIXES.iter().any(|f| t.starts_with(f)) {
+        } else if FOOTER_PREFIXES.iter().any(|f| t.starts_with(f)) || t == EXTERNAL_FOOTER {
             footers += 1;
             confirm_footer |= t.starts_with(USAGE_MENU_FOOTER);
             last -= 1;
@@ -535,6 +542,9 @@ fn judge(m: Menu, single_cursor: bool, context: &str, confirm_footer: bool) -> C
     if !m.numbered && labels.len() == 2 && labels.contains(&TRUST_NO) && labels.contains(&TRUST_YES) && context.contains(TRUST_QUESTION) {
         let (allow, deny) = (n_of(TRUST_YES), n_of(TRUST_NO));
         return screen(ClaudeScreenKind::TrustFolder, &m.question, m.options, m.cursor, allow, deny);
+    }
+    if !m.numbered && labels.len() == 2 && labels.contains(&EXTERNAL_NO) && labels.contains(&EXTERNAL_YES) && context.lines().find(|l| !l.trim().is_empty()).is_some_and(|l| l.trim() == EXTERNAL_TITLE) {
+        return screen(ClaudeScreenKind::ExternalImports, &m.question, m.options, m.cursor, None, None);
     }
     if labels.contains(&BYPASS_YES) && labels.contains(&TRUST_NO) && context.contains(BYPASS_QUESTION) {
         return screen(ClaudeScreenKind::BypassWarning, &m.question, m.options, m.cursor, None, None);
@@ -686,6 +696,9 @@ mod input_tests;
 #[cfg(test)]
 mod login_ask_tests;
 
+#[cfg(test)]
+mod external_imports_tests;
+
 mod countdown;
 #[cfg(test)]
 mod countdown_tests;
@@ -714,4 +727,4 @@ use self::phone::{FULL_LABEL_MAX, hide_cursor, usage_phone_label};
 #[allow(unused_imports)]
 pub use self::phone::{FullOption, OptionKind, PHONE_ALLOW_ONCE, PHONE_DENY, PHONE_HELD_DELIVER, PHONE_HELD_DENY, PHONE_USAGE_STOP, PHONE_USAGE_WAIT, LOGIN_ASKABLE, LOGIN_BUTTON, LOGIN_COMMAND, LOGIN_PHONE_TEXT, goes_to_phone, goes_to_window_ask, login_needs_command, option_kind_code, phone_options, phone_options_full, phone_text};
 #[allow(unused_imports)]
-use self::question::{QuestionBox, is_free_input_row, question_box, question_row};
+use self::question::{QuestionBox, is_free_input_row, multi_question, question_box, question_row};

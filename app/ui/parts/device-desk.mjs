@@ -106,7 +106,7 @@ export const AsnDeviceDesk = {
       <h3 class="set-h">信任</h3>
       <template v-if="dev.phone || known.loginOk">
         <asn-toggle :model-value="known.loginOk" :disabled="knownSt.busy" :label="KNOWN.loginOk" @change="v => act('known-login-ok', { node: known.id, on: v })"></asn-toggle>
-        <small v-if="known.loginOk" class="pair-warn">{{ KNOWN.loginOkWarn }}</small>
+        <asn-status v-if="known.loginOk" kind="warn" :text="KNOWN.loginOkWarn"></asn-status>
       </template>
     </div>`,
 }

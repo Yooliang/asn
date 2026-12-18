@@ -265,3 +265,111 @@ fn 只有認得的代號才傳到手機() {
     assert!(!goes_to_phone(status_code(ClaudeScreenKind::UsageLimit)));
     assert!(goes_to_phone(status_code(ClaudeScreenKind::Login)), "登入在能力閘門通過後才建請求，清單本身放行");
 }
+
+#[test]
+fn 新版自由輸入列叫_Type_something_else_多選照樣認得_不給數字鈕() {
+    let t = page("←  ☐ 水果  ✔ Submit  →", "你想吃哪些水果？", "❯ 1. [ ] 丙\n  2. [ ] 丁\n  3. [ ] Type something else\n     Submit", 4, FOOT);
+    let s = classify(&t).unwrap();
+    assert_eq!(s.kind, K::QuestionView);
+    assert_eq!(labels(&s), vec![(1, "[ ] 丙".to_string()), (2, "[ ] 丁".to_string())]);
+    assert!(phone_options(&s, true).is_empty(), "多選按數字只是勾選，不給按鈕");
+    let text = phone_text(&t).unwrap().text;
+    assert!(!text.contains("Type something"), "{text}");
+}
+
+#[test]
+fn 新版單選自由輸入列帶點或不帶點_都不會讓選項黏成一顆() {
+    for last in ["Type something else.", "Type something else"] {
+        let t = page(" ☐ 色", "q", &format!("❯ 1. 紅\n  2. 綠\n  3. {last}"), 4, FOOT);
+        let s = classify(&t).unwrap();
+        assert!(matches!(s.kind, K::Question | K::QuestionView), "{last}");
+        assert_eq!(labels(&s), vec![(1, "紅".to_string()), (2, "綠".to_string())], "{last}");
+    }
+}
+
+const NEW_FOOT: &str = "  ↑/↓ to navigate · space to toggle · esc to cancel";
+const NEW_FOOT_SUBMIT: &str = "  ↑/↓ to navigate · enter to confirm · esc to cancel";
+
+fn new_multi(first: &str, cursor: usize) -> String {
+    let mark = |i: usize| if cursor == i { "❯ " } else { "  " };
+    let submit = if cursor == 3 { "  ❯    Submit".to_string() } else { "       Submit".to_string() };
+    let foot = if cursor == 3 { NEW_FOOT_SUBMIT } else { NEW_FOOT };
+    format!("● 上面的對話\n  取畫面用\n  {}1. {first} 丙\n           選丙\n  {}2. [ ] 丁\n           選丁\n  {}3. [ ] Type something else\n{submit}\n{foot}\n", mark(0), mark(1), mark(2))
+}
+
+#[test]
+fn 新版多選_沒有框線也認得_勾選項和_submit_給按鈕_自由輸入列沒有() {
+    let t = new_multi("[ ]", 0);
+    let s = classify(&t).unwrap();
+    assert_eq!(s.kind, K::Question);
+    assert_eq!(s.question, "取畫面用");
+    assert_eq!(s.submit, Some(4));
+    assert_eq!(s.cursor, 0);
+    assert_eq!(labels(&s), vec![(1, "[ ] 丙 選丙".to_string()), (2, "[ ] 丁 選丁".to_string()), (3, "[ ] Type something else".to_string()), (4, "Submit".to_string())]);
+    let ns: Vec<u32> = phone_options(&s, true).iter().map(|o| o.n).collect();
+    assert_eq!(ns, vec![1, 2, 4], "自由輸入那一列（3）不給按鈕");
+    let full: Vec<u32> = phone_options_full(&s).iter().map(|o| o.n).collect();
+    assert_eq!(full, vec![1, 2, 4]);
+    assert!(phone_options(&s, false).is_empty(), "沒讀完整不給按鈕");
+}
+
+#[test]
+fn 新版多選_游標停在_submit_也是同一個框_手機文字不含游標與自由輸入() {
+    let on_first = new_multi("[✔]", 0);
+    let on_submit = new_multi("[✔]", 3);
+    let s = classify(&on_submit).unwrap();
+    assert_eq!((s.kind, s.submit, s.cursor), (K::Question, Some(4), 3));
+    let (a, b) = (phone_text(&on_first).unwrap(), phone_text(&on_submit).unwrap());
+    assert_eq!(a.text, b.text, "游標在哪不算內容");
+    assert!(!a.text.contains("Type something") && a.text.contains("取畫面用") && a.text.contains("Submit"), "{}", a.text);
+    assert_ne!(phone_text(&new_multi("[ ]", 0)).unwrap().text, a.text, "勾選狀態變了算內容變了");
+}
+
+#[test]
+fn 新版多選_認不準的不給_缺頁尾_沒有勾選框_兩個游標() {
+    assert!(classify(&new_multi("[ ]", 0).replace("space to toggle", "something else")).is_none_or(|s| s.submit.is_none()));
+    assert!(classify(&new_multi("[ ]", 0).replace("[ ] 丙", "丙")).is_none_or(|s| s.submit.is_none()));
+    assert!(classify(&new_multi("[ ]", 0).replace("       Submit", "  ❯    Submit")).is_none_or(|s| s.submit.is_none()));
+}
+
+const SAMPLE_FREE_CURSOR: &str = "  取畫面三\n    1. [ ] 丙\n           選丙\n    2. [ ] 丁\n           選丁\n  ❯ 3. [ ] Type something else\n       Submit\n  ↑/↓ to navigate · enter to confirm · ctrl+g to edit in Notepad · esc to cancel\n";
+const SAMPLE_SINGLE: &str = "  Ask · 取畫面\n  取畫面四\n  ❯ 1. 丙\n       選丙\n    2. 丁\n       選丁\n    3. Type something else\n  ↑/↓ to navigate · enter to select · esc to cancel\n";
+
+#[test]
+fn 新版多選_游標在自由輸入列_底部多了_ctrl_g_也認得_游標位置照畫面算不看底部那句() {
+    let s = classify(SAMPLE_FREE_CURSOR).unwrap();
+    assert_eq!((s.kind, s.submit, s.cursor), (K::Question, Some(4), 2), "游標在第 3 列，不是 Submit");
+    assert_eq!(phone_options(&s, true).iter().map(|o| o.n).collect::<Vec<_>>(), vec![1, 2, 4]);
+    let on_submit = SAMPLE_FREE_CURSOR.replace("  ❯ 3. [ ] Type", "    3. [ ] Type").replace("       Submit", "  ❯    Submit");
+    assert_eq!(classify(&on_submit).unwrap().cursor, 3);
+    assert_eq!(phone_text(SAMPLE_FREE_CURSOR).unwrap().text, phone_text(&on_submit).unwrap().text);
+}
+
+#[test]
+fn 新版單選_自由輸入列沒有句點也沒有_submit_選項照給_自由輸入列不給() {
+    let s = classify(SAMPLE_SINGLE).unwrap();
+    assert_eq!((s.kind, s.submit, s.cursor), (K::Question, None, 0));
+    assert_eq!(s.question, "取畫面四");
+    assert_eq!(labels(&s), vec![(1, "丙 選丙".to_string()), (2, "丁 選丁".to_string())]);
+    assert_eq!(phone_options(&s, true).iter().map(|o| o.n).collect::<Vec<_>>(), vec![1, 2]);
+    let text = phone_text(SAMPLE_SINGLE).unwrap().text;
+    assert!(text.contains("取畫面四") && !text.contains("Type something"), "{text}");
+    let on_free = SAMPLE_SINGLE.replace("  ❯ 1. 丙", "    1. 丙").replace("    3. Type", "  ❯ 3. Type");
+    let v = classify(&on_free).unwrap();
+    assert_eq!(v.kind, K::QuestionView, "游標在自由輸入列：只看，不給數字鈕");
+    assert!(phone_options(&v, true).is_empty());
+}
+
+#[test]
+fn _5043_夥伴視窗最底下多一條嵌著名字的分隔線_多選照樣認得_送出是獨立一顆() {
+    let base = "● 對話\n  Ask · 測試多選二\n  ❯ 1. [✔] 甲 / 選甲\n    2. [✔] 乙 / 選乙\n    3. [ ] 丙 / 選丙\n    4. [✔] Type something else\n       Submit\n  ↑/↓ to navigate · space to toggle · esc to cancel\n";
+    for t in [base.to_string(), format!("{base}────────── xc-test-3284 ─\n"), format!("{base}\n────────── xc-test-3284 ─\n\n")] {
+        let s = classify(&t).expect("多選題");
+        assert_eq!((s.kind, s.submit), (K::Question, Some(5)), "{t}");
+        assert_eq!(labels(&s).last(), Some(&(5, "Submit".to_string())), "{t}");
+        let ns: Vec<u32> = phone_options_full(&s).iter().map(|o| o.n).collect();
+        assert_eq!(ns, vec![1, 2, 3, 5], "自由輸入那一列（4）不給按鈕，送出另有一顆：{t}");
+        let p = phone_text(&t).expect("手機文字");
+        assert!(p.text.contains("測試多選二") && p.text.contains("Submit") && !p.text.contains("Type something"), "{}", p.text);
+    }
+}

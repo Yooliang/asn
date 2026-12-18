@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { androidBridge } from '../../ui/lib/mobile/mobile.mjs'
+import { androidBridge } from '../../ui/shells/android-bridge.mjs'
 import { SHARE_FILE_NO_SUPPORT, SHARE_NO_SUPPORT, sharePhoto } from '../../ui/lib/photo/photo-inline.mjs'
 import { createListPhotoApi } from '../../ui/pages/list/phone-photo.mjs'
 

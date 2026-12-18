@@ -116,11 +116,6 @@ pub(crate) fn plan(name: &str, profile_args: &[String], ext: ExtState, first_mes
     Ok(PiPlan { args, env: vec![("ASN_PI_NAME".into(), name.to_string())] })
 }
 
-/// pi 是互動式：不論 UI 傳什麼，一律前台（hidden＝false）
-pub(crate) fn hidden_for(engine: &str, display_bg: bool) -> bool {
-    engine != "pi" && display_bg
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -227,12 +222,5 @@ mod tests {
         assert!(extension_installed(None, true));
         assert!(!extension_installed(Some(r#"{"packages":["npm:other"]}"#), false));
         assert!(!extension_installed(None, false));
-    }
-
-    #[test]
-    fn pi一律前台_其他引擎照舊() {
-        assert!(!hidden_for("pi", true));
-        assert!(hidden_for("claude", true));
-        assert!(!hidden_for("claude", false));
     }
 }

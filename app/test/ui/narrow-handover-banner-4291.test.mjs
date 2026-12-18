@@ -9,6 +9,8 @@ import { bannerSink, toastSink } from '../../ui/lib/notice/notify-sinks.mjs'
 import { createBannerHost, AsnBannerHost } from '../../ui/lib/notice/banner-host.mjs'
 import { MESSAGES } from '../../ui/lib/notice/message-table.mjs'
 import { OP_LABEL } from '../../ui/lib/partner/partner-ops.mjs'
+import { capsAndroid } from '../../ui/shells/caps-android.mjs'
+import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 
 const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })
 const hadVue = Object.getOwnPropertyDescriptor(globalThis, 'Vue')
@@ -37,7 +39,7 @@ function rig(name, { isPhone = true, visible = true, toastOn = false, show = tru
   const narrow = useNarrowChat({
     ui, paneOnly, mergedTabs: ref([c.friend]), skin: ref('aero'), askBox: ref(null), paneOf: () => null,
     opsCtx: computed(() => c.ctx), refreshOpsCtx: async () => { steps.push('refresh') },
-    runOp: (f, key) => steps.push(`op:${f.id}:${key}`), openGroup: () => {}, voice: null, isPhone,
+    runOp: (f, key) => steps.push(`op:${f.id}:${key}`), openGroup: () => {}, voice: null, caps: isPhone ? capsAndroid : capsDesktop, isPhone,
     sheetNav: { nav: reactive({ sheet: '' }), push: () => {}, gate },
     open: async id => { steps.push(`open:${id}`); ui.active = id; if (show) paneOnly.value = 'chat' },
     visible: () => visible, log: m => steps.push(`log:${m}`),
@@ -164,7 +166,7 @@ const PhoneShell = {
   props: { host: Object, screen: String },
   template: `<div class="shell merged narrow-frame" :class="'only-' + screen"><div class="pane list-pane"><nav class="m-tabs"></nav>${outletOf(/<\/div>\n\s*(<asn-banner-host[^>]*><\/asn-banner-host>)\n\s*<nav class="top-tabs"/)}</div><section class="chat-area m-body"><div class="chat-stack"><template v-if="screen === 'chat'">${outletOf(/<\/asn-phone-chat-head>\s*(<asn-banner-host[^>]*><\/asn-banner-host>)/)}</template></div></section></div>`,
 }
-const shown = (m, el) => { for (let e = el; e && e.nodeType === 1; e = e.parentElement) if (m.window.getComputedStyle(e).display === 'none') return false; return true }
+const shown = (m, el) => { for (let e = el; e && e.nodeType === 1; e = e.parentElement) { const s = m.window.getComputedStyle(e); if (s.display === 'none' || s.visibility === 'hidden') return false } return true }
 
 test('#4291 第 8 項：手機開著對話也看得到上下文快滿的橫幅與「換班接手」，名單畫面照舊，同一時間只看得見一條', async () => {
   const root = globalThis.document.documentElement

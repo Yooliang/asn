@@ -117,10 +117,6 @@ test('聊天頁接線：輸入框旁沒有終端圖示，入口只在上面那�
   assert.match(read('ui', 'lib', 'term/term-view.mjs'), /const target = props\.id \? \{ id: props\.id \} : \{ partnerId: props\.partnerId \}/, '開畫面給編號或代號')
 })
 
-test('出口：看畫面三個指令與開畫面都送夥伴代號，不送名字', () => {
-  assert.match(jsSource('ui/pages/list/list.js'), /termRemoteApi\.viewActive\(item\.partner_id\)/, '提醒帶的代號')
-})
-
 test('聊天頁接線：重開提示不再常駐在大按鈕下方，改放在按鈕說明；狀態帶進按鈕', () => {
   const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.ok(!pane.includes('termEntryView.note" role="note"'), '按鈕下方不再有常駐小字')
@@ -164,7 +160,7 @@ test('電腦端指令 term_view_available：只回 bool、只讀對照表、照�
   assert.ok(cmd, '找不到 term_view_available，或回傳不是 bool')
   assert.match(cmd[1], /partner_id: Option<partner::id::PartnerId>$/, '收夥伴代號')
   assert.equal(cmd[2].trim(), 'terms.in_service_of_partner(partner_id.as_ref())', '只轉給 in_service_of_partner，不做別的')
-  assert.match(lib, /tauri::generate_handler!\[\n\s+term_view_open, term_view_close, term_view_input, term_view_active, term_view_available, /, '只掛在電腦版清單')
+  assert.match(lib, /tauri::generate_handler!\[\n\s+term_view_open, term_view_close, term_view_input, term_view_available, /, '只掛在電腦版清單')
   const term = readModule(path.join(root, 'src-tauri', 'src', 'launch', 'term.rs'))
   const bodyOf = head => term.split(head)[1]?.split('\n    }\n')[0]
   const byCode = bodyOf('pub fn in_service_of_partner(&self, partner_id: Option<&PartnerId>) -> bool {')

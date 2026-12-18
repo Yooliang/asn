@@ -5,8 +5,7 @@ import {
   TERM_CLOSE_KEY, closeTermRun, termBarBlocked, termCloseTitle, termManageItems, composerView,
   screenText, termFriendId, termFriends, termIdOf, timelineAdd, timelineSet
 } from '../../lib/term/term-chat.mjs'
-import { createPartnerNoticePoller, noticeStillFor, permissionView } from '../../lib/partner/partner-notice.mjs'
-import { createHold } from '../../lib/notice/hold-press.mjs'
+import { createPartnerNoticePoller, noticeStillFor } from '../../lib/partner/partner-notice.mjs'
 import { closeUnlessBusy } from '../../lib/core/dialog.mjs'
 import { launchApi, launchSetupApi, localTermApi, partnerNoticeApi } from './ops-transport.mjs'
 import { isPhone } from '../../shells/current-shell.mjs'
@@ -31,7 +30,7 @@ import { deviceNameOf } from '../../lib/device/device-known.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
 import { devPrefs, info, savedMe, skin } from './startup-prefs.mjs'
 import {
-  cloudOnline, core, dims, enterChatPane, friends, friendsAct, launchUnseen, nodeNames, nodeOrder, roomsPace, setRailTabNow, sync, ui
+  cloudOnline, core, dims, enterChatPane, friends, friendsAct, heldForKey, launchUnseen, nodeNames, nodeOrder, roomsPace, setRailTabNow, sync, ui
 } from './core-roster.mjs'
 import {
   closeLaunchNotice, launchNotice, launchPending, launchPrefs, launchTrack, launchersPace, refreshKnown, remoteLaunchers, replacePace,
@@ -328,9 +327,10 @@ watch(() => terms.rows.map(r => r.id).join(','), () => {
 })
 export async function openTermTab(id) {
   if (!terms.rows.some(r => r.id === id)) return
-  if (ui.mode !== 'merged') { terms.open = true; return }   // 分離模式沒有分頁區：先用舊的終端面板
+  if (heldForKey(() => openTermTab(id))) return
+  if (ui.mode !== 'merged') { terms.open = true; return }
   Object.assign(ui, openChatTab(ui, termFriendId(id), ui.pinnedChat))
-  enterChatPane()   // 窄視窗只顯示一個窗格時：點終端（含「N 個終端等你回答」）就切到右邊
+  enterChatPane()
   await shellApi.showMain()
   sync()
 }
@@ -401,50 +401,12 @@ export async function adoptUnlockConfirm() {
   adopt.busy = a.id; adopt.error = ''
   try { await localTermApi.termAdoptUnlock(req); adopt.unlockAsk = null; void termPoller?.tickNow() } catch (e) { adopt.error = String(e?.message ?? e); adopt.unlockAsk = null } finally { adopt.busy = '' }
 }
-// 夥伴停在要本人處理的提示：每種情況提醒一次，提示消失後再出現才會再提醒；舊版後端沒有這個命令就靜默略過
-// 權限詢問：讀完整的提示給本人看，按下去時文字變了後端就不送
-export const permissionDlg = reactive({ open: false, name: '', partnerId: '', prompt: null, busy: false, error: '' })
-export const permissionDlgView = computed(() => permissionView(permissionDlg.prompt, permissionDlg.name))
-export function closePermissionDlg() { permissionDlg.open = false }
-// 有危險判斷時的「不再詢問」類：按住一秒才送（比照手機）；放開、移開、視窗失焦、框關了或正在送出都取消
-export const permHold = createHold({ onDone: n => { void answerPermission(true, n) }, state: reactive({ key: null }) })
-watch(() => [permissionDlg.open, permissionDlg.busy, permissionDlg.prompt?.choice_hash], () => permHold.cancel())
-window.addEventListener('blur', () => permHold.cancel())
-export const permPress = o => { if (!o.hold) void answerPermission(o.kind !== 'deny', o.n) }   // 要按住的，放開時的 click 不算
-const permHoldOk = o => o.hold && !o.disabled && !permissionDlg.busy
-export function permHoldStart(o) { if (permHoldOk(o)) permHold.start(o.n) }
-export function permHoldKey(o, e) { if (permHoldOk(o) && permHold.keyDown(o.n, e)) e.preventDefault() }
-async function openPermissionDlg(item) {
-  if (permissionDlg.open) return
-  // 本人正開著它的終端畫面：不跳框搶按鍵，畫面上會有一行提示。下一輪再問，畫面關了就照常跳
-  if (await termRemoteApi.viewActive(item.partner_id).catch(() => false)) return false   // 沒帶夥伴代號、查不到就當沒開著，照常跳框
-  // 確認框照夥伴代號認人；提醒沒帶代號（還沒進名單）就不開框，不拿名字猜
-  if (!item.partner_id) { console.info('[ASN] 權限詢問沒有夥伴代號，不開確認框', item.name); return }
-  try {
-    const prompt = await partnerNoticeApi.partnerPermissionPrompt(item.partner_id)
-    Object.assign(permissionDlg, { open: true, name: item.name, partnerId: item.partner_id, prompt, busy: false, error: '' })
-  } catch (e) { console.info('[ASN] 權限詢問讀不到', item.name, String(e?.message ?? e)) }
-}
-export async function answerPermission(allow, choice = null) {
-  const p = permissionDlg.prompt
-  if (!p || permissionDlg.busy) return
-  permissionDlg.busy = true; permissionDlg.error = ''
-  try {
-    // 照原選項按的：帶選項編號和綁定的雜湊；舊流程（外來訊息、舊版後端）照舊只送允許／拒絕
-    if (choice !== null) await partnerNoticeApi.partnerPermissionChoose(permissionDlg.partnerId, p.choice_hash, choice)
-    else await partnerNoticeApi.partnerPermissionAnswer(permissionDlg.partnerId, p.hash, allow)
-    permissionDlg.open = false
-  } catch (e) { permissionDlg.error = String(e?.message ?? e) } finally { permissionDlg.busy = false }
-}
-// 夥伴已經回答了：開著的提醒收掉。權限確認框正在送出時不動，結果由送出那邊處理
 function closeGoneNotice(item) {
   if (launchNotice.open && noticeStillFor(item, launchNotice.body)) closeLaunchNotice()
-  if ((item.code === 'permission' || item.code === 'held_message') && permissionDlg.open && permissionDlg.name === item.name && !permissionDlg.busy) closePermissionDlg()
 }
 if (!info.shot) { void refreshKnown(); void replacePace.tick(); setInterval(() => { void refreshKnown(); void replacePace.tick() }, 60_000); wakeOnForeground(listScreen, [replacePace, launchersPace, roomsPace]) }
-if (!info.shot && partnerNoticeApi) createPartnerNoticePoller({ fetch: () => partnerNoticeApi.partnerNotices(), show: showLaunchNotice, onItem: openPermissionDlg, onGone: closeGoneNotice }).start()
+if (!info.shot && partnerNoticeApi) createPartnerNoticePoller({ fetch: () => partnerNoticeApi.partnerNotices(), show: showLaunchNotice, onGone: closeGoneNotice }).start()
 if (!info.shot && partnerNoticeApi?.autoResumeStatus) createAutoResumePoller({ fetch: () => partnerNoticeApi.autoResumeStatus(), show: showLaunchNotice, log: line => console.info('[ASN]', line) }).start()
-// 沒有終端或舊版後端（沒有這幾個命令）時 term_list 會失敗，靜默略過；截圖模式不輪詢
 let termSince = {}
 const termPoller = info.shot || !localTermApi ? null : createTermPoller({
   transport: localTermApi,

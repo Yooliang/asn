@@ -9,7 +9,6 @@
   --asn-switch-w:44px; --asn-switch-h:26px; --asn-switch-knob:20px; --asn-switch-pad:3px;
   --asn-switch-off:#8b929c; --asn-switch-on:#2f9a1a; --asn-switch-knob-bg:#ffffff;
   --asn-switch-radius:var(--radius-1,4px); --asn-switch-knob-radius:3px;
-  --asn-card-pad:var(--sp-4,16px);
   --asn-hit:28px;
 }
 .m-body{--asn-fs:var(--fs-2,12px); --asn-fs-s:var(--fs-1,11px)}
@@ -19,12 +18,6 @@
 :root[data-input="touch"] .chat-area.m-body{--btn-h:44px}
 :root[data-skin="modern"]{--asn-switch-on:#2f8a5c; --asn-switch-radius:999px; --asn-switch-knob-radius:999px}
 :root[data-skin="line"]{--asn-switch-on:#17803f; --asn-switch-radius:999px; --asn-switch-knob-radius:999px}
-:root[data-layout="split"]{--asn-card-pad:var(--sp-4,16px)}
-:root[data-layout="stack"]{--asn-card-pad:var(--sp-3,12px)}
-
-/* ---- 設定卡片 ---- */
-.asn-card{box-sizing:border-box; display:flex; flex-direction:column; gap:var(--asn-gap); min-width:0; padding:var(--asn-card-pad); border:1px solid var(--asn-line); border-radius:var(--asn-radius); background:var(--asn-bg); color:var(--asn-fg)}
-.asn-card-title{margin:0; font-size:var(--asn-fs); font-weight:600}
 
 .asn-sec{box-sizing:border-box; min-width:0; max-width:calc(var(--sp-5) * 33); margin:0 0 var(--sp-4)}
 .asn-sec-title{margin:0 0 var(--sp-1); padding-bottom:var(--sp-1); border-bottom:1px solid var(--asn-line); font-size:var(--asn-fs); font-weight:700; color:var(--title-fg,var(--asn-fg))}
@@ -39,7 +32,6 @@
 
 .asn-row{display:flex; flex-wrap:wrap; align-items:center; gap:var(--asn-gap-s); min-width:0; min-height:var(--asn-hit)}
 .asn-row-label{display:flex; flex-direction:column; min-width:0; flex:0 1 auto; font-size:var(--asn-fs); overflow-wrap:anywhere}
-.asn-row-hint{font-size:var(--asn-fs-s); color:var(--asn-muted)}
 .asn-row-ctl{display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:var(--asn-gap-s); min-width:0; margin-left:auto; flex:0 1 auto}
 .asn-sec > .asn-row{min-height:max(var(--asn-hit), calc(var(--sp-5) + var(--sp-2) + 2px)); padding-left:calc(var(--sp-3) + 2px)}
 .asn-row-ctl > .asn-select,.asn-row-ctl > .asn-text{width:calc(var(--sp-5) * 9); max-width:100%}
@@ -64,8 +56,3 @@
 .asn-select,.asn-text{box-sizing:border-box; min-width:0; min-height:var(--asn-hit); padding:0 var(--asn-gap-s); font:inherit; font-size:var(--asn-fs); color:var(--asn-fg); background:var(--asn-bg); border:1px solid var(--asn-line); border-radius:var(--asn-radius)}
 .asn-select:focus-visible,.asn-text:focus-visible{outline:2px solid var(--asn-accent); outline-offset:1px}
 .asn-select:disabled,.asn-text:disabled{color:var(--asn-muted); background:var(--asn-bg-soft)}
-
-/* ---- 按鈕：本體用 #2105 的 .asn-btn（三級與狀態不變），這裡只把最小高度換成點擊尺寸 ---- */
-.asn-btn.asn-part-btn{min-height:var(--asn-hit)}
-
-/* ---- 說明文字：AsnNote 已併入共用元件，樣式在 kit.css（#2425） ---- */

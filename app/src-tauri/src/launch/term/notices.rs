@@ -253,27 +253,6 @@ pub fn partner_phone_answer(terms: &LiveTerms, partner: &PartnerId, hash: &str, 
     terms.phone_answer_noting(partner, hash, n, terms.live_session_of(partner))
 }
 
-/// 本機畫面的命令用：權限詢問的文字
-#[cfg(feature = "gui")]
-pub fn partner_permission_prompt(terms: &LiveTerms, partner: &PartnerId) -> Result<PermissionPrompt, String> {
-    screen_watch_required()?;
-    terms.permission_prompt_with(partner, terms.live_session_of(partner))
-}
-
-/// 本機畫面的命令用：本人按了允許或拒絕
-#[cfg(feature = "gui")]
-pub fn partner_permission_answer(terms: &LiveTerms, partner: &PartnerId, hash: &str, allow: bool) -> Result<(), String> {
-    screen_watch_required()?;
-    terms.permission_answer_with(partner, hash, allow, terms.live_session_of(partner))
-}
-
-/// 本機畫面的命令用：本人按了框裡的某個選項
-#[cfg(feature = "gui")]
-pub fn partner_permission_choose(terms: &LiveTerms, partner: &PartnerId, hash: &str, n: u32) -> Result<(), String> {
-    screen_watch_required()?;
-    terms.permission_choose_with(partner, hash, n, terms.live_session_of(partner))
-}
-
 #[cfg(term_host)]
 pub fn partner_notices() -> Vec<PartnerNotice> {
     PARTNER_NOTICES.lock().map(|g| g.clone()).unwrap_or_default()

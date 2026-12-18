@@ -273,20 +273,6 @@ pub(super) async fn term_view_open(window: tauri::WebviewWindow, views: State<'_
     Ok(view_id)
 }
 
-/// 這位夥伴的終端畫面是不是開著、而且看得到（視窗沒有隱藏或縮小）。開著時本機的同意框先不跳，
-/// 本人直接在畫面按鍵回答，兩邊不搶按鍵。查不到一律回 false，照原本的方式跳框
-#[cfg(feature = "gui")]
-#[cfg(desktop)]
-#[tauri::command]
-pub(super) async fn term_view_active(app: AppHandle, views: State<'_, Arc<TermViews>>, terms: State<'_, Arc<launch::term::LiveTerms>>, partner_id: Option<partner::id::PartnerId>) -> Result<bool, String> {
-    let terms = terms.inner().clone();
-    let Ok(id) = launch::blocking_timeout(move || terms.term_id_of_partner(partner_id.as_ref())).await else { return Ok(false) };
-    let labels: Vec<String> = views.open.lock().unwrap_or_else(|e| e.into_inner()).values().filter(|(_, i, _)| *i == id).map(|(l, _, _)| l.clone()).collect();
-    Ok(labels.iter().any(|l| app.get_webview_window(l).is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(true))))
-}
-
-/// 這位夥伴在不在共用終端服務裡（#900）：在才能在 ASN 裡看它的終端（聊天頁第 2 格放「終端」）；
-/// 更新前開的夥伴回 false（畫面改放前台／後台並請本人重新開一次）。只讀對照表，不讀畫面
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]

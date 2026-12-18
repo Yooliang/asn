@@ -171,3 +171,16 @@ Deno.test("主函式沒成功就不寫用量（格式錯 400、資料庫錯 500�
   } finally { console.error = origErr; }
   assertEquals(calls, ["asn_relay_partner_sync"]);
 });
+
+Deno.test("parsePartnerUsage：compact_none 為真＝沒有壓縮可讀，不帶 compact 與 compact_limit（#5083）", () => {
+  const r = parsePartnerUsage([row(S1, { compact: null, compact_limit: 3, compact_none: true })])!;
+  assertEquals(r[0].compact_none, true);
+  assertEquals("compact" in r[0], false);
+  assertEquals("compact_limit" in r[0], false);
+  const old = parsePartnerUsage([row(S1, { compact: null })])!;
+  assertEquals(old[0].compact, null);
+  assertEquals("compact_none" in old[0], false);
+  const notBool = parsePartnerUsage([row(S1, { compact_none: "true" })])!;
+  assertEquals(notBool[0].compact, 2);
+  assertEquals("compact_none" in notBool[0], false);
+});
