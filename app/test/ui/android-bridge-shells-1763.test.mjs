@@ -21,7 +21,7 @@ const uiFiles = () => {
 const BRIDGE = 'shells/android-bridge.mjs'
 const DEFINES = /\bexport\s+(?:(?:async\s+)?function\s*\*?\s*|(?:const|let|var)\s+)(androidBridge|shellShareText)\b|\bas\s+(androidBridge|shellShareText)\b/
 const READS_SHELL = /\bAsnAndroid\b/
-const NOT_YET_MOVED = ['lib/mobile/mobile-confirm.mjs']
+const NOT_YET_MOVED = []
 
 test('#1763 R12：安卓外殼橋只定義在 shells/android-bridge.mjs，別處要用就從那裡匯入', () => {
   const files = uiFiles()

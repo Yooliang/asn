@@ -1,4 +1,4 @@
-import { NOTICE_KIND_PREFIX, noticeGoRows, rowKey } from './notice.mjs'
+import { NOTICE_CAT_ALL, NOTICE_CAT_LABEL, NOTICE_KIND_PREFIX, noticeCategory, noticeGoRows, rowKey } from './notice.mjs'
 
 export const LOCAL_MSG = 'local'
 const NEW_DEVICE_KIND = `${NOTICE_KIND_PREFIX}new_device`
@@ -14,6 +14,8 @@ export function createFirstSeen() {
     },
   }
 }
+
+export const filterNoticeFeed = (feed, cat = NOTICE_CAT_ALL) => (cat === NOTICE_CAT_ALL || !NOTICE_CAT_LABEL[cat] ? feed : feed.filter(m => m && m.k !== LOCAL_MSG && noticeCategory(m.kind) === cat))
 
 const timeOf = (row, at) => (Number.isFinite(row.t) && row.t > 0 ? row.t : at(row.key))
 

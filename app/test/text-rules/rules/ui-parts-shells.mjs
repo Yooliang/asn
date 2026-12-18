@@ -107,4 +107,7 @@ export default {
     { op: 'match', pat: /:aria-label="MORE_ARIA" v-if="view\.more" @click="\$emit\('more'\)"/, why: '手機接線：對話頁不放任何按鈕列（手機版、電腦版都沒有）；⋯ 在；ACP 有型號下拉；群組／邀請排在管理項目之後', from: 'models-mobile-539.test.mjs:143' },
     { op: 'has', pat: "MORE_ARIA: '更多操作'", why: '手機接線：對話頁不放任何按鈕列（手機版、電腦版都沒有）；⋯ 在；ACP 有型號下拉；群組／邀請排在管理項目之後', from: 'models-mobile-539.test.mjs:143' },
   ],
+  'app/ui/parts/notice-feed-list.mjs': [
+    { op: 'match', pat: /全部標為已讀/, why: '守門：大分頁有「通知」（最後一格，和手機一樣，#1429）；名單不再放通知組；通知內容用 {{ }} 不用 v-html', from: 'notice-desktop.test.mjs:116' },
+  ],
 }

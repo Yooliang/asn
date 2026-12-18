@@ -1,13 +1,18 @@
 import { onShellEvent } from '../lib/mobile/shell-events.mjs'
 import { parseExportResult, parseOpenResult, parseStillThere } from '../lib/mobile/mobile-saved.mjs'
 
-const bridgeCaller = b => (fn, ...a) => { try { return typeof b[fn] === 'function' ? b[fn](...a) : undefined } catch { return undefined } }
+const logThrown = (log, head, e) => {
+  try { log(`${head}${e instanceof Error ? `${e.name}: ${e.message}` : `丟出的不是例外物件（${typeof e}）：${String(e)}`}`) } catch { log(`${head}丟出的東西轉不成文字（${typeof e}）`) }
+}
+const bridgeCaller = (b, log) => (fn, ...a) => {
+  try { return typeof b[fn] === 'function' ? b[fn](...a) : undefined } catch (e) { logThrown(log, `外殼方法 ${fn} 出錯：`, e); return undefined }
+}
 const shellEvents = (win, name, log) => fn => onShellEvent(win, name, fn) ?? (log(`外殼事件 ${name} 沒有接上事件中心，收不到`), () => {})
 
 export function androidBridge(win, { log = m => console.info('[ASN]', m) } = {}) {
   const b = win?.AsnAndroid
   if (!b || typeof b.vibrate !== 'function') return null
-  const call = bridgeCaller(b)
+  const call = bridgeCaller(b, log)
   return {
     vibrate: ms => call('vibrate', ms),
     ...(typeof b.shareFile === 'function' && { shareFile: (name, mime, base64) => parseOpenResult(call('shareFile', name, mime, base64), log) }),
@@ -24,7 +29,7 @@ export function androidBridge(win, { log = m => console.info('[ASN]', m) } = {})
 
 function pushBridge(win, b, log) {
   if (typeof b.pushState !== 'function') return null
-  const run = bridgeCaller(b)
+  const run = bridgeCaller(b, log)
   return {
     state: () => { const s = run('pushState'); return s === 'ask' || s === 'granted' || s === 'denied' ? s : 'unavailable' },
     askPermission: () => run('pushAskPermission'),
@@ -36,7 +41,7 @@ function pushBridge(win, b, log) {
 
 function callBridge(win, b, log) {
   if (typeof b.callAvailable !== 'function') return null
-  const run = bridgeCaller(b)
+  const run = bridgeCaller(b, log)
   return {
     available: () => run('callAvailable') === true,
     micState: () => (typeof b.callMicState !== 'function' ? 'unknown' : run('callMicState') === 'granted' ? 'granted' : 'ask'),
@@ -73,12 +78,12 @@ export function shellShareText(win, { log = m => console.info('[ASN]', m) } = {}
 export const VOICES_WAIT_MS = 5000
 function readBridge(win, b, { log = m => console.info('[ASN]', m) } = {}) {
   if (typeof b.readAvailable !== 'function') return null
-  const run = bridgeCaller(b)
+  const run = bridgeCaller(b, log)
   if (run('readAvailable') !== true) return null
   const empty = (why, failed = true) => { log(`念出：取不到聲音清單（${why}）`); return failed ? { voices: [], langs: [], error: why } : { voices: [], langs: [] } }
   const parse = raw => {
     let o = null
-    try { o = typeof raw === 'string' ? JSON.parse(raw) : raw } catch { return null }
+    try { o = typeof raw === 'string' ? JSON.parse(raw) : raw } catch (e) { log(`念出：聲音清單看不懂：${e?.message ?? e}`); return null }
     if (!o || !Array.isArray(o.voices)) return o?.error ? { voices: [], langs: [], error: String(o.error) } : null
     return { voices: o.voices.filter(v => v && typeof v.id === 'string'), langs: Array.isArray(o.langs) ? o.langs.filter(x => typeof x === 'string') : [], ...(o.error ? { error: String(o.error) } : {}) }
   }

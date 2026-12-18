@@ -359,3 +359,17 @@ fn 新版單選_自由輸入列沒有句點也沒有_submit_選項照給_自由�
     assert_eq!(v.kind, K::QuestionView, "游標在自由輸入列：只看，不給數字鈕");
     assert!(phone_options(&v, true).is_empty());
 }
+
+#[test]
+fn _5043_夥伴視窗最底下多一條嵌著名字的分隔線_多選照樣認得_送出是獨立一顆() {
+    let base = "● 對話\n  Ask · 測試多選二\n  ❯ 1. [✔] 甲 / 選甲\n    2. [✔] 乙 / 選乙\n    3. [ ] 丙 / 選丙\n    4. [✔] Type something else\n       Submit\n  ↑/↓ to navigate · space to toggle · esc to cancel\n";
+    for t in [base.to_string(), format!("{base}────────── xc-test-3284 ─\n"), format!("{base}\n────────── xc-test-3284 ─\n\n")] {
+        let s = classify(&t).expect("多選題");
+        assert_eq!((s.kind, s.submit), (K::Question, Some(5)), "{t}");
+        assert_eq!(labels(&s).last(), Some(&(5, "Submit".to_string())), "{t}");
+        let ns: Vec<u32> = phone_options_full(&s).iter().map(|o| o.n).collect();
+        assert_eq!(ns, vec![1, 2, 3, 5], "自由輸入那一列（4）不給按鈕，送出另有一顆：{t}");
+        let p = phone_text(&t).expect("手機文字");
+        assert!(p.text.contains("測試多選二") && p.text.contains("Submit") && !p.text.contains("Type something"), "{}", p.text);
+    }
+}
