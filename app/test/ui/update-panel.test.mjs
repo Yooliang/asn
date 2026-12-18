@@ -168,8 +168,8 @@ test('updateItems 的每一項，在三張能力表下有沒有，跟設定值�
   }
 })
 
-test('能力名稱：三張表都是 20 個（#4381 加了 shellVoice、storeUpdate、touchKeyboard），更新只有外殼自己更新與走商店兩種', () => {
-  for (const c of [capsDesktop, capsAndroid, capsWeb]) assert.equal(Object.keys(c).length, 20)
+test('能力名稱：三張表都是 21 個（#4381 加了 shellVoice、storeUpdate、touchKeyboard，#4954 加了 perfTrace），更新只有外殼自己更新與走商店兩種', () => {
+  for (const c of [capsDesktop, capsAndroid, capsWeb]) assert.equal(Object.keys(c).length, 21)
   assert.deepEqual([capsDesktop.shellSelfUpdate, capsAndroid.shellSelfUpdate, capsWeb.shellSelfUpdate], [true, false, false])
   assert.deepEqual(Object.keys(capsAndroid).filter(k => /play|store|selfUpdate$/i.test(k)), ['shellSelfUpdate', 'storeUpdate'], '更新相關的能力只有這兩個')
   assert.deepEqual([capsDesktop.storeUpdate, capsAndroid.storeUpdate, capsWeb.storeUpdate], [false, true, false], '只有手機走商店更新')
