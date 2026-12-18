@@ -262,7 +262,7 @@ test('降量（#5114）：手機積信進來先強制取回別台已讀，別台
   const core = new AsnCore({ transport: acct.transportFor(mail), store: memStore(), selfNode: 'D', windowName: 'D-ASN', pollMs: 3_600_000, rosterMs: 3_600_000, backlogAfterMs: 300_000 })
   await core.start(); await sleep(50)
   const settled = acct.calls.length
-  acct.marks[PID] = 5000   // 啟動補打之後，別台才讀到 5000
+  acct.marks[PID] = 5000
   mail.push({ ...mailAt('1', 4000), spooled: true })
   await core.pull()
   assert.equal(acct.calls.length, settled + 1, '積信進來強制補打一次（本機沒紅點也打）')
