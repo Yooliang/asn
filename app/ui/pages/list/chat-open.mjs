@@ -27,6 +27,7 @@ import { patchWithFallback } from '../../lib/settings/settings-save.mjs'
 import { emit, invoke, linkApi, trayApi, voiceApi } from '../../lib/core/tauri.mjs'
 import { caps, shellPorts as shellApi, windowPorts as windowApi } from '../../shells/current-shell.mjs'
 import { taskManagerApi } from './ops-transport.mjs'
+import { perf } from '../../lib/perf/perf-trace.mjs'
 import { createTaskManager, initialState as initialTaskState } from '../../lib/tasks/task-manager.mjs'
 import { createPhoneDictApi } from '../../lib/mobile/phone-dictation.mjs'
 import { createPhoneCallApi } from '../../lib/mobile/phone-call.mjs'
@@ -220,15 +221,15 @@ export async function openChat(id) {
   if (id === NOTICE_ID || id === NOTICE_TAB) return openNoticeFromChat()
   if (String(id).startsWith('pending:')) return openPendingChat(id)
   const f = core.friends.get(id); if (!f) return
-  core.trimOlder(id)
-  core.markRead(id)
-  void core.syncHistory(id)
+  perf.step('裁掉舊訊息', () => core.trimOlder(id))
+  perf.step('標已讀', () => core.markRead(id))
+  perf.step('補歷史（同步段）', () => void core.syncHistory(id))
   if (ui.mode === 'merged') {
-    Object.assign(ui, openChatTab(ui, id, ui.pinnedChat))
-    enterChatPane()
-    pushLog(id)
+    perf.step('換分頁清單', () => Object.assign(ui, openChatTab(ui, id, ui.pinnedChat)))
+    perf.step('切到對話窗格', enterChatPane)
+    perf.step('換對話訊息陣列', () => pushLog(id))
     await shellApi.showMain()
-    sync()
+    perf.step('換整份夥伴名單', sync)
     return
   }
   await windowApi.openChat(id, `${plain(f.nick)} - 對話`)
@@ -237,8 +238,8 @@ export async function openChat(id) {
 
 export function enterShownChat(id) {
   if (ui.mode !== 'merged' || ui.active !== id || isRoomChat(id) || !core.friends.get(id) || !logs[id]) return openChat(id)
-  core.markRead(id)
-  enterChatPane()
+  perf.step('標已讀', () => core.markRead(id))
+  perf.step('切到對話窗格', enterChatPane)
   setTimeout(() => void core.syncHistory(id), 0)
 }
 

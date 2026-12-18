@@ -8,6 +8,7 @@ import { loadCloudNodes, saveCloudNodes, nextCloudNodes, sameNodes } from '../..
 import { autoFoldSide, isNarrow, sideAutoFolded, toggleCollapsed } from '../../lib/roster/merge.mjs'
 import { narrowShell } from '../../lib/roster/narrow-shell.mjs'
 import { createNarrowSwipe, narrowChatTransform, narrowNeighborKey, narrowPageOffset, narrowSettleLoop, narrowTrackIndex, narrowPagerTransform, narrowSwipeShift, narrowSwipeState } from '../../lib/roster/narrow-swipe.mjs'
+import { perf } from '../../lib/perf/perf-trace.mjs'
 import { FOURTH_CHECK_MS, narrowFourthLabel } from '../../lib/roster/narrow-fourth.mjs'
 import { chatTabHint, createNarrowChatTab } from '../../lib/roster/narrow-chat-tab.mjs'
 import { rememberNarrowTab, narrowSaveTab } from '../../lib/roster/narrow-phone-frame.mjs'
@@ -109,9 +110,10 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const topShown = computed(() => (chatTab.showing() ? 'chats' : fourthViewing.value ? FOURTH_SLOT : topOf(tab.value)))
     const fourthPage = computed(() => narrowFourthSt.fourth?.page ?? null)
     const fourthBack = () => { narrowFourth.back() }
-    const pickTop = key => {
+    if (isPhone) perf.install()
+    const pickTop = key => perf.switchSpan('點選換頁', () => {
       if (paneOnly.value === '') goTop(key); else narrowFourth.whenIdle(() => pickNarrow(key))
-    }
+    }, () => topShown.value)
     const pickNarrow = key => {
       if (key !== FOURTH_SLOT) narrowFourth.forget()
       if (key !== 'chats') chatTab.cancel()
