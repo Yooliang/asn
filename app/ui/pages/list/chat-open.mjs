@@ -51,7 +51,8 @@ import {
 } from './startup-prefs.mjs'
 import {
   avatars, beingViewed, core, currentSession, dims, enterChatPane, friends, groupApi, hub, loadOlder, logs, openedRooms, pane, pendingRows,
-  pushLog, refreshRooms, roomBells, roomFriends, sess, sizes, sync, ui, win, narrowBack, narrowColumn, narrowFourth, narrowFourthSt, narrowSetSt, modeHere, narrowHangUpOnBack, narrowSheetNav, setChatBack
+  pushLog, refreshRooms, roomBells, roomFriends, sess, sizes, sync, ui, win, narrowBack, narrowColumn, narrowFourth, narrowFourthSt, narrowSetSt, modeHere, narrowHangUpOnBack, narrowSheetNav, setChatBack,
+  heldForKey
 } from './core-roster.mjs'
 import { afterSheetRecord } from '../../lib/mobile/sheet-back.mjs'
 import { createNarrowGoto } from '../../lib/roster/narrow-goto.mjs'
@@ -177,6 +178,7 @@ export const narrowGoto = createNarrowGoto({
 })
 export const goNotice = go => { if (go?.page === 'devices') return narrowGoto.panel('setting', 'devices'); if (go?.page === 'acct') return narrowGoto.panel('setting', 'devices', go.node); if (go?.page === 'chat') return openChat(go.friendId) }
 export async function openNoticeRow(key) {
+  if (heldForKey(() => openNoticeRow(key))) return
   noticeView.sel = key
   if (ui.mode === 'merged') {
     if (key) markNoticeOne(key)
@@ -211,6 +213,7 @@ setChatBack(id => {
   return true
 })
 export async function openChat(id) {
+  if (heldForKey(() => openChat(id))) return
   if (isRoomChat(id)) return openRoomChat(id)
   if (id === NOTICE_ID || id === NOTICE_TAB) return openNoticeFromChat()
   if (String(id).startsWith('pending:')) return openPendingChat(id)
@@ -277,6 +280,8 @@ export const panelHello = kind => ({ kind, key: ui.panel[kind], node: panelAim.t
 export async function openPanel(kind, key, node) {
   if (!panelItem(kind, key)) return
   if (kind === 'setting') key = normalizeCatKey(key)
+  const samePage = key === 'devices' && ui.active === panelTabId('setting') && kind === 'setting'
+  if (!samePage && heldForKey(() => openPanel(kind, key, node))) return
   ui.panel[kind] = key
   if (kind === 'setting' && key === 'devices') { void replacePace.wake(); void launchersPace.wake() }
   if (ui.mode === 'merged') {
@@ -293,6 +298,7 @@ export async function openPanel(kind, key, node) {
   emit('asn:panel', { kind, key, node })
 }
 export async function closePanel(kind) {
+  if (ui.active === panelTabId(kind) && heldForKey(() => closePanel(kind))) return
   if (ui.mode === 'merged') { Object.assign(ui, closeChatTab(ui, panelTabId(kind))); sync() }
   else await windowApi.closePanels(kind)
 }
@@ -330,11 +336,10 @@ export const addBarRecord = e => {
   return core.addBarRecord(e?.friendId, e?.text, e?.rid, e?.look)
 }
 export const sendAttachTo = createSendAttachTo({ hub, getCore: () => core, afterRoomPost: pushLog })
-export const activateTab = id => { ui.active = id; if (id === panelTabId('setting') && ui.panel.setting === 'devices') { void replacePace.wake(); void launchersPace.wake() }; core.markRead(id); sync(); if (isRoomChat(id) && openedRooms.has(id)) { void hub.read(roomIdOf(id)).then(() => { pushLog(id); sync() }); void hub.loadCards(roomIdOf(id), 'activateTab') } }
-export const closeOneChatTab = id => { Object.assign(ui, closeChatTab(ui, id)); if (ui.active) core.markRead(ui.active); sync() }
-export const applyChatTabClose = patch => { Object.assign(ui, patch); if (ui.active) core.markRead(ui.active); sync() }
+export const activateTab = id => { if (id !== ui.active && heldForKey(() => activateTab(id))) return; ui.active = id; if (id === panelTabId('setting') && ui.panel.setting === 'devices') { void replacePace.wake(); void launchersPace.wake() }; core.markRead(id); sync(); if (isRoomChat(id) && openedRooms.has(id)) { void hub.read(roomIdOf(id)).then(() => { pushLog(id); sync() }); void hub.loadCards(roomIdOf(id), 'activateTab') } }
+export const closeOneChatTab = id => { if (id === ui.active && heldForKey(() => closeOneChatTab(id))) return; Object.assign(ui, closeChatTab(ui, id)); if (ui.active) core.markRead(ui.active); sync() }
+export const applyChatTabClose = patch => { if ((patch.active ?? ui.active) !== ui.active && heldForKey(() => applyChatTabClose(patch))) return; Object.assign(ui, patch); if (ui.active) core.markRead(ui.active); sync() }
 
-// 切換視窗模式：已開的對話接得上（分開→整合：對話視窗關掉變分頁；整合→分開：分頁開成視窗）
 export async function setMode(to) {
   to = modeHere(to)
   const from = ui.mode
