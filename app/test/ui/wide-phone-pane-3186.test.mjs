@@ -6,6 +6,7 @@ import '../helpers/saved-loc-pane.mjs'
 import { cases } from '../partner-menu-cases.mjs'
 
 const { ChatPane } = await import('../../ui/lib/chat/chatpane.mjs')
+const { PHONE_WHY } = await import('../../ui/lib/chat/actionbar.mjs')
 const hadVue = Object.getOwnPropertyDescriptor(globalThis, 'Vue')
 const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })
 globalThis.Vue = probe.Vue
@@ -20,10 +21,11 @@ const SPEAK = { state: { tts: { key: '', phase: 'idle' } }, speak() {}, stop() {
 const OTHER = { ...CASE.friend, id: 'M9/p9' }
 const DICT = { state: {} }
 
+const sent = []
 const BAR = Object.freeze({
   authStatus: async () => ({ signed_in: true }),
   launchers: async () => ({ machines: [{ node: 'M1', online: true, launcher: { profiles: [] } }] }),
-  partnerOp: async () => ({ ok: true }),
+  partnerOp: async req => { sent.push(req); return { ok: true } },
   partnerOps: async () => ({ ops: [] }),
   partnerArchive: async () => ({ ok: true }),
   partnerUsageSince: async () => ({}),
@@ -156,6 +158,37 @@ test('#3186 手機的通話鈕永遠只有一顆：寬版在功能列，窄版�
     assert.equal(buttons.length, 1)
     assert.ok(!buttons[0].closest('.actionbar'), '窄版那顆在輸入列，不在功能列')
   } finally { narrow.unmount() }
+})
+
+test('#3186 寬版手機的功能列：子代理、工作項目灰著寫的是手機看不到', async () => {
+  const m = await mountPhonePane({ ...PARTNER, psm: '背景工作 1 件' })
+  try {
+    for (const [slot, why] of [['subs', PHONE_WHY.subs], ['tasks', PHONE_WHY.tasks]]) {
+      const button = m.find(`.abtn[data-slot="${slot}"]`)
+      assert.equal(button.getAttribute('aria-disabled'), 'true', slot)
+      assert.equal(button.getAttribute('title'), why, slot)
+    }
+  } finally { m.unmount() }
+})
+
+test('#3186 寬版手機的功能列：切換模型按得到，按下去開夥伴操作的對話框（手機沒有型號選單的指令）', async () => {
+  const m = await mountPhonePane({ ...PARTNER })
+  try {
+    const button = m.find('.abtn[data-slot="model"]')
+    assert.equal(button.getAttribute('aria-disabled'), null, button.getAttribute('title'))
+    await m.trigger(button, 'click')
+    for (let i = 0; i < 4; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() }
+    const dialog = m.find('[role="dialog"]', m.document.body)
+    assert.ok(dialog, '要開對話框')
+    assert.equal(m.find('.abtn[data-slot="model"]').getAttribute('aria-expanded'), 'false', '不開型號選單')
+    const choice = m.find('[data-model]', dialog)
+    assert.ok(choice, '對話框要列得出型號')
+    const sentBefore = sent.length
+    await m.trigger(choice, 'click')
+    for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() }
+    assert.equal(sent.length, sentBefore + 1, '要走手機的夥伴操作指令送出去')
+    assert.match(JSON.stringify(sent.at(-1)), new RegExp(choice.getAttribute('data-model')))
+  } finally { m.unmount() }
 })
 
 test('#3186 寬版手機：離線的夥伴按得到喚醒', async () => {
