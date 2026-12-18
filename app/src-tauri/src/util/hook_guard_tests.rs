@@ -33,6 +33,7 @@ const HOOKS: &[(&str, &str, Hook, &str)] = &[
     ("src/bridge/engines/acp_worker/test_hooks.rs", "FAIL_SPAWN_IN", Hook::Inject, "只讓 should_fail_spawn() 回「這次開不起驅動」；開不起之後怎麼處理照正式版（#2467）"),
     ("src/bridge/engines/acp_worker/test_hooks.rs", "NET_WAIT", Hook::Inject, "只取代網路重試前要等的毫秒數；要不要重試照正式版（#2467）"),
     ("src/launch/stuck_prompt.rs", "QUEUE_TEST_LOCK", Hook::Lock, "只讓測試彼此排隊，正式版不讀（#2467）"),
+    ("src/view/perm_remote.rs", "ASKED_TEST_LOCK", Hook::Lock, "只讓動到 ASKED 全域名單的測試彼此排隊，正式版不讀；名單怎麼加、怎麼查照正式版（#5059）"),
     ("src/launch/term.rs", "test_clock_offset", Hook::Inject, "struct 欄位：只讓 meta_now() 回現在加偏移；逾時判斷照正式版（#2467）"),
     ("src/launch/term.rs", "test_launch_config", Hook::Inject, "struct 欄位：有值時取代讀啟動設定檔的結果；拿到之後怎麼用照正式版（#2467）"),
     ("src/quota/quota_readers.rs", "STORE", Hook::Inject, "只在測試時取代 Windows 憑證管理員的讀、寫、刪；呼叫端照正式版（#2467）"),
