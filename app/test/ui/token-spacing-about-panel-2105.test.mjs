@@ -5,201 +5,28 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadsKitCss } from '../helpers/kit-css-load.mjs'
 import { TOKENS, scan, spDefinitions, spacingTokenClasses, usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
+import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
-function kitlessClassViolations(html, files, classes) {
+const kitlessClassViolations = (html, files, classes) => {
   if (loadsKitCss(html)) return []
   return files.flatMap(({ file, text }) => classes.filter(cls => usesClass(text, cls)).map(cls => `${file} 用到 ${cls}`))
 }
 
 const SCANNER_IMPORT = "import { TOKENS, scan, spDefinitions, spacingTokenClasses, usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
-const EXACT_IMPORTS = [SCANNER_IMPORT, KIT_IMPORT]
-const BANNED_NAMES = ['TOKENS', 'scan', 'spDefinitions', 'spacingTokenClasses', 'usesClass', 'loadsKitCss', 'stripComments', 'maskCommentsAndStrings', 'spacingDecls', 'varSpans', 'hardcodedPx']
-const REGEX_KEYWORDS = new Set(['return', 'typeof', 'case', 'in', 'of', 'new', 'delete', 'void', 'instanceof', 'yield', 'await', 'else', 'do', 'throw'])
-function maskJs(source) {
-  const blank = text => text.replace(/[^\n\r]/g, ' ')
-  let out = '', i = 0, prev = ''
-  const stack = [{ template: false, braces: 0, expr: false }]
-  while (i < source.length) {
-    const ctx = stack[stack.length - 1], ch = source[i]
-    if (ctx.template) {
-      if (ch === '\\') { out += blank(source.slice(i, i + 2)); i += 2 }
-      else if (ch === '`') { out += ch; i++; stack.pop(); prev = 'value' }
-      else if (ch === '$' && source[i + 1] === '{') { out += '${'; i += 2; stack.push({ template: false, braces: 0, expr: true }); prev = '{' }
-      else { out += blank(ch); i++ }
-      continue
-    }
-    if (source.startsWith('//', i) || source.startsWith('/*', i)) {
-      const end = source.startsWith('//', i) ? source.indexOf('\n', i) : source.indexOf('*/', i + 2)
-      const stop = end < 0 ? source.length : source.startsWith('//', i) ? end : end + 2
-      out += blank(source.slice(i, stop)); i = stop; continue
-    }
-    if (ch === '"' || ch === "'") {
-      let j = i + 1
-      while (j < source.length && source[j] !== ch && source[j] !== '\n') j += source[j] === '\\' ? 2 : 1
-      const closed = source[j] === ch
-      out += ch + blank(source.slice(i + 1, j)) + (closed ? ch : ''); i = closed ? j + 1 : j; prev = 'value'; continue
-    }
-    if (ch === '`') { out += ch; i++; stack.push({ template: true, braces: 0, expr: false }); continue }
-    if (ch === '/' && prev !== 'value' && prev !== '}' && prev !== '.' && (prev === '' || !/^[A-Za-z_$]/.test(prev) || REGEX_KEYWORDS.has(prev))) {
-      let j = i + 1, inClass = false
-      while (j < source.length && source[j] !== '\n') {
-        if (source[j] === '\\') j += 2
-        else if (source[j] === '[') { inClass = true; j++ }
-        else if (source[j] === ']') { inClass = false; j++ }
-        else if (source[j] === '/' && !inClass) break
-        else j++
-      }
-      const closed = source[j] === '/'
-      out += '/' + blank(source.slice(i + 1, j)) + (closed ? '/' : ''); i = closed ? j + 1 : j; prev = 'value'; continue
-    }
-    if (ch === '{') { ctx.braces++; out += ch; i++; prev = ch; continue }
-    if (ch === '}') {
-      if (ctx.expr && ctx.braces === 0) { out += ch; i++; stack.pop(); continue }
-      ctx.braces = Math.max(0, ctx.braces - 1); out += ch; i++; prev = ch; continue
-    }
-    if (/[A-Za-z_$]/.test(ch) || ch.charCodeAt(0) >= 128 || (ch === '\\' && source[i + 1] === 'u')) {
-      let j = i
-      while (j < source.length) {
-        const c = source[j]
-        if (/[\w$]/.test(c) || c.charCodeAt(0) >= 128) j++
-        else if (c === '\\' && source[j + 1] === 'u') {
-          if (source[j + 2] === '{') { const close = source.indexOf('}', j + 3); j = close < 0 ? source.length : close + 1 }
-          else j += 6
-        } else break
-      }
-      prev = source.slice(i, j); out += prev; i = j; continue
-    }
-    if (/[0-9]/.test(ch)) { let j = i; while (j < source.length && /[\w.]/.test(source[j])) j++; out += source.slice(i, j); i = j; prev = 'value'; continue }
-    if (source.startsWith('...', i)) { out += '...'; i += 3; prev = '...'; continue }
-    if (source.startsWith('++', i) || source.startsWith('--', i)) { out += source.slice(i, i + 2); i += 2; prev = 'value'; continue }
-    out += ch; i++
-    if (!/\s/.test(ch)) prev = ch === ')' || ch === ']' ? 'value' : ch
-  }
-  return out
-}
-function tokenizeJs(code) {
-  const tokens = [], multi = ['...', '===', '!==', '**=', '<<=', '>>=', '>>>', '=>', '==', '!=', '<=', '>=', '&&', '||', '??', '?.', '++', '--', '+=', '-=', '*=', '/=', '%=', '**', '<<', '>>', '&=', '|=', '^=']
-  let i = 0
-  while (i < code.length) {
-    const ch = code[i]
-    if (/\s/.test(ch)) { i++; continue }
-    if (ch === '$' && code[i + 1] === '{') { tokens.push({ kind: 'punct', value: '${' }); i += 2; continue }
-    if (/[A-Za-z_$]/.test(ch) || ch.charCodeAt(0) >= 128 || /[0-9]/.test(ch)) {
-      const isNumber = /[0-9]/.test(ch)
-      let j = i
-      while (j < code.length && (isNumber ? /[\w.]/.test(code[j]) : /[\w$]/.test(code[j]) || code[j].charCodeAt(0) >= 128)) j++
-      tokens.push({ kind: isNumber ? 'number' : 'name', value: code.slice(i, j) }); i = j; continue
-    }
-    if (ch === '"' || ch === "'") {
-      const end = code.indexOf(ch, i + 1)
-      tokens.push({ kind: 'string', value: '' }); i = end < 0 ? code.length : end + 1; continue
-    }
-    const found = multi.find(m => code.startsWith(m, i))
-    tokens.push({ kind: 'punct', value: found ?? ch }); i += found ? found.length : 1
-  }
-  return tokens
-}
-function boundNames(tokens) {
-  const bound = new Set(), value = i => tokens[i]?.value, kind = i => tokens[i]?.kind
-  const matching = start => {
-    const pairs = { '(': ')', '[': ']', '{': '}', '${': '}' }, stack = [pairs[value(start)]]
-    for (let i = start + 1; i < tokens.length; i++) {
-      if (pairs[value(i)]) stack.push(pairs[value(i)])
-      else if (value(i) === stack[stack.length - 1]) { stack.pop(); if (stack.length === 0) return i }
-    }
-    return tokens.length
-  }
-  const skipExpr = (i, stops) => {
-    let depth = 0
-    while (i < tokens.length) {
-      const v = value(i)
-      if (depth === 0 && stops.includes(v)) break
-      if (v === '(' || v === '[' || v === '{' || v === '${') depth++
-      else if (v === ')' || v === ']' || v === '}') { if (depth === 0) break; depth-- }
-      i++
-    }
-    return i
-  }
-  const pattern = i => {
-    if (value(i) === '...') return pattern(i + 1)
-    if (kind(i) === 'name') { bound.add(value(i)); return i + 1 }
-    if (value(i) === '{' || value(i) === '[') {
-      const close = value(i) === '{' ? '}' : ']'
-      i++
-      while (i < tokens.length && value(i) !== close) {
-        if (value(i) === ',') { i++; continue }
-        if (close === ']') i = pattern(i)
-        else if (value(i) === '...') i = pattern(i + 1)
-        else if (value(i) === '[') { i = matching(i) + 1; if (value(i) === ':') i = pattern(i + 1) }
-        else if (kind(i) === 'name' || kind(i) === 'string' || kind(i) === 'number') {
-          const key = value(i), keyKind = kind(i); i++
-          if (value(i) === ':') i = pattern(i + 1)
-          else if (keyKind === 'name') bound.add(key)
-        } else i++
-        if (value(i) === '=') i = skipExpr(i + 1, [',', close])
-      }
-      return i + 1
-    }
-    return i + 1
-  }
-  const params = open => { let i = open + 1; while (i < tokens.length && value(i) !== ')') { if (value(i) === ',') { i++; continue } i = pattern(i); if (value(i) === '=') i = skipExpr(i + 1, [',', ')']) } }
-  const declarators = start => { let i = start; while (i < tokens.length) { i = pattern(i); if (value(i) === '=') i = skipExpr(i + 1, [',', ';']); if (value(i) === ',') { i++; continue } break } }
-  const importBindings = start => {
-    let i = start
-    if (value(i) === '(' || value(i) === '.') return
-    if (kind(i) === 'name') { bound.add(value(i)); i++; if (value(i) === ',') i++ }
-    if (value(i) === '*') { if (value(i + 1) === 'as' && kind(i + 2) === 'name') bound.add(value(i + 2)) }
-    else if (value(i) === '{') {
-      i++
-      while (i < tokens.length && value(i) !== '}') {
-        if (value(i) === ',') { i++; continue }
-        if (kind(i) === 'name' || kind(i) === 'string') {
-          const key = value(i), keyKind = kind(i); i++
-          if (value(i) === 'as') { if (kind(i + 1) === 'name') bound.add(value(i + 1)); i += 2 }
-          else if (keyKind === 'name') bound.add(key)
-        } else i++
-      }
-    }
-  }
-  const control = new Set(['if', 'while', 'for', 'switch', 'with', 'catch', 'function', 'return', 'typeof', 'new', 'delete', 'void', 'in', 'of', 'instanceof', 'yield', 'await', 'else', 'do', 'case', 'throw'])
-  const methodPrev = i => ['{', ',', ';', '}', '*', '#', 'static', 'get', 'set', 'async'].includes(value(i - 1))
-  const assignPrev = new Set([undefined, '(', ';', '{', '}', ',', '=', '=>', ':', '?', 'return', 'yield', 'await', '&&', '||', '??', '!', 'typeof', 'void', 'delete', 'in', 'of', 'instanceof'])
-  for (let i = 0; i < tokens.length; i++) {
-    const v = value(i)
-    if (kind(i) === 'name') {
-      if (v === 'const' || v === 'let' || v === 'var') declarators(i + 1)
-      else if (v === 'function') {
-        let j = i + 1
-        if (value(j) === '*') j++
-        if (kind(j) === 'name') { bound.add(value(j)); j++ }
-        if (value(j) === '(') params(j)
-      } else if (v === 'class') { if (kind(i + 1) === 'name' && value(i + 1) !== 'extends') bound.add(value(i + 1)) }
-      else if (v === 'catch') { if (value(i + 1) === '(') pattern(i + 2) }
-      else if (v === 'import') importBindings(i + 1)
-      else if (value(i + 1) === '=>') bound.add(v)
-      else if (value(i + 1) === '(' && !control.has(v) && methodPrev(i) && value(matching(i + 1) + 1) === '{') params(i + 1)
-    } else if (v === '(') { if (value(matching(i) + 1) === '=>') params(i) }
-    else if (v === '{' || v === '[') {
-      const next = value(matching(i) + 1)
-      if ((next === '=' && assignPrev.has(value(i - 1))) || ((next === 'of' || next === 'in') && value(i - 1) === '(')) pattern(i)
-    } else if ((kind(i) === 'string' || kind(i) === 'number') && value(i + 1) === '(' && methodPrev(i) && value(matching(i + 1) + 1) === '{') params(i + 1)
-  }
-  return bound
-}
-function importViolations(source) {
-  const maskedLines = maskJs(source).split('\n'), sourceLines = source.split('\n')
+const GUARD_IMPORT = "import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'"
+const EXACT_IMPORTS = [SCANNER_IMPORT, KIT_IMPORT, GUARD_IMPORT]
+const BANNED_NAMES = ['TOKENS', 'scan', 'spDefinitions', 'spacingTokenClasses', 'usesClass', 'loadsKitCss', 'stripComments', 'maskCommentsAndStrings', 'spacingDecls', 'varSpans', 'hardcodedPx', 'boundNames', 'lexJs']
+const importViolations = source => {
+  const { masked, tokens } = lexJs(source)
+  const maskedLines = masked.split('\n'), sourceLines = source.split('\n')
   const skeleton = line => line.replace(/'[^']*'/, m => "'" + ' '.repeat(m.length - 2) + "'")
-  const isExact = (line, idx) => EXACT_IMPORTS.some(exact => skeleton(exact) === line && sourceLines[idx] === exact)
+  const exactLines = new Set()
+  maskedLines.forEach((line, idx) => { if (EXACT_IMPORTS.some(exact => skeleton(exact) === line && sourceLines[idx] === exact)) exactLines.add(idx) })
   const violations = EXACT_IMPORTS.filter(exact => !maskedLines.some((line, idx) => skeleton(exact) === line && sourceLines[idx] === exact)).map(exact => 'missing exact import: ' + exact)
-  const kept = maskedLines.map((line, idx) => isExact(line, idx) ? '' : line).join('\n')
-  const decoded = kept.replace(/\\u\{([0-9a-fA-F]+)\}|\\u([0-9a-fA-F]{4})/g, (m, braced, plain) => {
-    const cp = parseInt(braced ?? plain, 16), ch = cp > 0x10ffff ? ' ' : String.fromCodePoint(cp)
-    return /[\w$]/.test(ch) || ch.charCodeAt(0) >= 128 ? ch : ' '
-  })
-  const bound = boundNames(tokenizeJs(decoded))
+  const bound = boundNames(tokens.filter(token => !exactLines.has(token.line)))
   for (const name of BANNED_NAMES) if (bound.has(name)) violations.push('local redefinition: ' + name)
   return violations
 }
@@ -457,15 +284,16 @@ test('#2105 kit.css 載入判定與間距掃描器只有一份：匯入行完整
   assert.deepEqual(TOKENS, { '--sp-1': '4px', '--sp-2': '8px', '--sp-3': '12px', '--sp-4': '16px', '--sp-5': '24px' })
   assert.throws(() => { TOKENS['--sp-2'] = '9px' }, TypeError, '改 TOKENS 的值要丟錯')
   assert.equal(TOKENS['--sp-2'], '8px')
-  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT
+  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + GUARD_IMPORT
   assert.deepEqual(importViolations(text), [], 'about-panel 守門要完整匯入共用掃描器與 loadsKitCss 且不准本地遮蔽')
   assert.deepEqual(importViolations(exactImports), [], '正常完整匯入行要通過')
   for (const exact of EXACT_IMPORTS) {
-    const other = exact === SCANNER_IMPORT ? KIT_IMPORT : SCANNER_IMPORT
-    for (const fake of ['// ' + exact, '/*\n' + exact + '\n*/', 'const s = `\n' + exact + '\n`', 'const s = "' + exact + '"']) {
-      assert.notDeepEqual(importViolations(other + '\n' + fake), [], '假匯入不算完整匯入行：' + fake.slice(0, 24))
+    const others = EXACT_IMPORTS.filter(e => e !== exact).join('\n')
+    for (const fake of ['// ' + exact, '/*\n' + exact + '\n*/', 'const s = `\n' + exact + '\n`', 'const s = "' + exact + '"', exact + ' ', exact + ';', ' ' + exact]) {
+      assert.notDeepEqual(importViolations(others + '\n' + fake), [], '假匯入不算完整匯入行：' + fake.slice(0, 24))
     }
   }
+  assert.deepEqual(importViolations('#!/usr/bin/env node\n' + exactImports), [], 'hashbang 後的完整匯入行要通過')
   assert.deepEqual(importViolations(exactImports + '\nconst s = "const scan = evil"\n/* const scan = evil */\nconst t = `const scan = evil`\nconst r = /const scan = evil/'), [], '註釋／字串／模板字串／正規式裡的文字不算重定義')
   assert.deepEqual(importViolations(exactImports + '\nconst {scan: renamed} = evil\nconst o = {scan}\nconst x = scan'), [], '改名解構與引用匯入名不算遮蔽')
   assert.notDeepEqual(importViolations(exactImports + '\nconst s = `${(() => { const scan = evil })()}`'), [], '模板字串插值裡的重定義要被抓到')
@@ -482,5 +310,121 @@ test('#2105 kit.css 載入判定與間距掃描器只有一份：匯入行完整
     for (const make of bypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
     }
+  }
+  const regexBypasses = [
+    n => '{} /"/.test(s); const ' + n + ' = evil', n => 'if (x) /"/.test(s); const ' + n + ' = evil',
+    n => 'while (x) /"/.test(s); const ' + n + ' = evil', n => 'for (;;) /"/.test(s); const ' + n + ' = evil',
+    n => 'for (const x of y) /"/.test(s); const ' + n + ' = evil', n => 'function f() {} /"/.test(s); const ' + n + ' = evil',
+    n => 'class C {} /"/.test(s); const ' + n + ' = evil', n => 'switch (x) {} /"/.test(s); const ' + n + ' = evil',
+    n => 'try {} catch (e) {} /"/.test(s); const ' + n + ' = evil', n => 'label: {} /"/.test(s); const ' + n + ' = evil',
+    n => 'const q = f() / 2; const ' + n + ' = evil', n => 'const q = {} / 2; const ' + n + ' = evil',
+    n => 'const q = (a + b) / c; const ' + n + ' = evil', n => 'let q; q = class {} / 2; const ' + n + ' = evil',
+    n => 'let q; q = function () {} / 2; const ' + n + ' = evil',
+  ]
+  const computedBypasses = [
+    n => "const o = {['m'](" + n + ') {} }', n => "class C { ['m'](" + n + ') {} }',
+    n => "class C { static ['m'](" + n + ') {} }', n => "const o = { set ['m'](" + n + ') {} }',
+    n => "class C { static set ['m'](" + n + ') {} }', n => "const o = { async ['m'](" + n + ') {} }',
+    n => "const o = { *['m'](" + n + ') {} }', n => "class C { static async *['m'](" + n + ') {} }',
+    n => "const o = { ['m']({" + n + '}) {} }', n => 'const o = { [foo](' + n + ') {} }',
+    n => 'const o = { return(' + n + ') {} }', n => 'const o = { function(' + n + ') {} }',
+  ]
+  const usingBypasses = [
+    n => 'using ' + n + ' = evil', n => 'await using ' + n + ' = evil',
+    n => 'using other = evil, ' + n + ' = evil2', n => 'for (using ' + n + ' of evil) {}',
+    n => '{ using ' + n + ' = evil; }', n => 'async function f() { await using ' + n + ' = evil; }',
+  ]
+  for (const name of ['scan', 'loadsKitCss']) {
+    for (const make of [...regexBypasses, ...computedBypasses, ...usingBypasses]) {
+      assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
+    }
+  }
+  const moreBypasses = [
+    n => 'if (x) {} else /"/.test(s); const ' + n + ' = evil', n => 'do /"/.test(s); while (x); const ' + n + ' = evil',
+    n => 'label: /"/.test(s); const ' + n + ' = evil', n => 'switch (x) { case 1: /"/.test(s); const ' + n + ' = evil }',
+    n => 'switch (x) { default: /"/.test(s); const ' + n + ' = evil }', n => 'export default /"/.test(s); const ' + n + ' = evil',
+    n => "import './evil.mjs' /\"/.test(s); const " + n + ' = evil', n => "import {x} from './evil.mjs' /\"/.test(s); const " + n + ' = evil',
+    n => 'const other = 1; export {other} /"/.test(s); const ' + n + ' = evil', n => 'let q /"/.test(s); const ' + n + ' = evil',
+    n => 'var q /"/.test(s); const ' + n + ' = evil', n => 'let q = 1, r /"/.test(s); const ' + n + ' = evil',
+    n => 'outer: for (;;) { break outer /"/.test(s); } const ' + n + ' = evil',
+    n => 'outer: for (;;) { continue outer /"/.test(s); } const ' + n + ' = evil',
+    n => 'debugger /"/.test(s); const ' + n + ' = evil', n => 'try {} finally {} /"/.test(s); const ' + n + ' = evil',
+    n => 'class C { static {} } /"/.test(s); const ' + n + ' = evil', n => 'const f = () => /"/.test(s); const ' + n + ' = evil',
+    n => 'const q = a / /"/.test(s); const ' + n + ' = evil', n => 'const q = a ? /"/.test(s) : b; const ' + n + ' = evil',
+    n => '/[/"]/.test(s); const ' + n + ' = evil', n => '/a\\/"/.test(s); const ' + n + ' = evil',
+    n => '{} /* " */ /"/.test(s); const ' + n + ' = evil', n => 'const/**/' + n + ' = evil',
+    n => 'const s = "\\\\"; const ' + n + ' = evil', n => 'const o = { [`m`](' + n + ') {} }',
+    n => 'class C { #m(' + n + ') {} }', n => 'class C { static async *#m(' + n + ') {} }',
+    n => 'switch (x) { case 1: using ' + n + ' = evil }',
+    n => 'async function f() { switch (x) { case 1: await using ' + n + ' = evil } }',
+    n => 'export const ' + n + ' = evil', n => 'export default function ' + n + '() {}',
+    n => 'export default class ' + n + ' {}', n => '({' + n + '} = evil)',
+    n => '[' + n + '] = evil', n => 'for ([' + n + '] of evil) {}',
+    n => 'async ' + n + ' => ' + n, n => 'function f(...' + n + ') {}',
+    n => 'const C = class ' + n + ' {}', n => 'const f = async function ' + n + '() {}',
+    n => "import x from './evil.mjs' with {type: 'json'} /\"/.test(s); const " + n + ' = evil',
+    n => 'class C { static { const ' + n + ' = evil } }', n => 'const o = {[(' + n + ') => ' + n + ']: 1}',
+    n => 'let q /*c*/ /"/.test(s); const ' + n + ' = evil', n => 'using /*c*/ ' + n + ' = evil',
+  ]
+  for (const name of ['scan', 'loadsKitCss']) {
+    for (const make of moreBypasses) {
+      assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
+    }
+    for (const kw of ['if', 'while', 'for', 'switch', 'with', 'catch', 'return', 'function', 'class', 'const', 'import', 'using', 'static', 'get', 'set', 'async', 'constructor']) {
+      assert.notDeepEqual(importViolations(exactImports + '\nconst o = { ' + kw + '(' + name + ') {} }'), [], kw + ' 方法參數遮蔽要被抓到')
+      assert.notDeepEqual(importViolations(exactImports + '\nclass C { ' + kw + '(' + name + ') {} }'), [], kw + ' 類別方法參數遮蔽要被抓到')
+    }
+  }
+  for (const exact of EXACT_IMPORTS) {
+    const others = EXACT_IMPORTS.filter(e => e !== exact).join('\n')
+    for (const prefix of ['{} /"/.test(s);', 'if (x) /"/.test(s);', 'while (x) /"/.test(s);']) {
+      assert.notDeepEqual(importViolations(others + '\n' + prefix + ' const t = "\\\n' + exact + '\n";'), [], '正規式後字串裡的假匯入不算：' + prefix)
+    }
+  }
+  const innocent = [
+    'const q1 = a / 2; const {scan: renamed} = evil; const s1 = "const scan = evil"',
+    'const q2 = (a + b) / c; const s2 = "const loadsKitCss = evil"',
+    'const q3 = f() / 2; const r3 = /const scan = evil/',
+    'const q4 = {} / 2; const s4 = "const scan = evil"',
+    'const q5 = {a: 1} / 2; const s5 = "const loadsKitCss = evil"',
+    'let q6; q6 = class {} / 2; const s6 = "const scan = evil"',
+    'let q7; q7 = function () {} / 2; const s7 = "const loadsKitCss = evil"',
+    'const q8 = a[0] / 2; const q9 = x++ / 2; const q10 = /re/ / 2',
+    "a['m'](scan); const {loadsKitCss: renamed2} = evil",
+    "a['m'](scan)\n{}",
+    "const o1 = {x: a['m'](scan)}; if (a['m'](loadsKitCss)) {}",
+    "const o2 = {['m']: scan}; if (scan) {} while (loadsKitCss) {}",
+    'using(scan); using = loadsKitCss; const {scan: renamed3} = evil',
+    'const o3 = {using: scan}; o3.using(loadsKitCss)',
+    'for (using of scan) {} let using2 = loadsKitCss',
+    'const f2 = using => using; f2(scan)',
+    'using: for (;;) break using;',
+    'const q11 = f() / 2; const s11 = "/"; const t11 = "const scan = evil"',
+    'const q12 = {} / 2; const s12 = "/"; const t12 = "const loadsKitCss = evil"',
+    'const q13 = a / b / c; const s13 = "const scan = evil"',
+    'const q14 = {m() {}} / 2; const s14 = "const scan = evil"',
+    'const q15 = a ? {} : {} / 2; const s15 = "const loadsKitCss = evil"',
+    'const q16 = {a: {} / 2, b: 1}; const s16 = "const scan = evil"',
+    'if (scan) {} else if (loadsKitCss) {} switch (scan) { case loadsKitCss: break }',
+    'function f3() { return (scan) } const g3 = typeof (loadsKitCss)',
+    'const o4 = {if: scan, while: loadsKitCss, return: 1, function: scan, class: loadsKitCss, const: scan, import: loadsKitCss, using: scan}',
+    'class C2 { scan() {} loadsKitCss = evil; #scan; m(o) { return #scan in o } }',
+    'const o5 = {scan() {}, loadsKitCss() {}}',
+    'scan: for (;;) break scan;',
+    'export {scan}',
+    "export {x as scan} from './evil.mjs'",
+    "a[`m`](scan); class C3 { x = a['m'](loadsKitCss) }",
+    'const o6 = {[foo]: scan, [scan]: 1, [loadsKitCss]: 2}',
+    'const o7 = {get m() { return scan }, set m(v) {}}',
+    'const r4 = /const scan = evil/; const r5 = /[/"]/; const s17 = "const loadsKitCss = evil"',
+    'const q17 = /re/g / 2; const s18 = "const scan = evil"',
+    'o.return(scan); o.function(loadsKitCss); o.class(scan); o.catch(loadsKitCss); o.import(scan)',
+    'const q18 = (class {}) / 2; const q19 = class {} / 2; const s19 = "const scan = evil"',
+    'const q20 = a?.b() / 2; const q21 = new Foo() / 2; const s20 = "const loadsKitCss = evil"',
+    'const scan\\u200c = evil; const s21 = "const loadsKitCss = evil"',
+    'o.scan = evil; globalThis.loadsKitCss = evil',
+  ]
+  for (const code of innocent) {
+    assert.deepEqual(importViolations(exactImports + '\n' + code), [], '正常寫法不誤殺：' + code)
   }
 })
