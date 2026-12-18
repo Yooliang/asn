@@ -33,7 +33,7 @@ export function lineProblems(run, tip, { mainRef = 'origin/main', version = '' }
   if (!start || !SHA_RE.test(start) || start === top) return { start: null, problems: ['往回找不到發版線的起點（版本提交之前的主線提交）'] }
   try { run(['merge-base', '--is-ancestor', start, mainRef]) } catch { problems.push(`發版線的起點 ${start.slice(0, 8)} 不在 ${mainRef} 上`) }
   try {
-    for (const p of lineContentProblems(run(['diff', start, top]), version)) problems.push(`版本提交的內容沒過版本 PR 的同一套檢查：${p}`)
+    for (const p of lineContentProblems(run(['diff', start, top]), version)) problems.push(`版本提交的內容沒過發版內容的同一套檢查：${p}`)
   } catch (e) { problems.push(`讀不到版本提交的內容差異（${String(e?.message ?? e).slice(0, 100)}）`) }
   return { start, problems }
 }

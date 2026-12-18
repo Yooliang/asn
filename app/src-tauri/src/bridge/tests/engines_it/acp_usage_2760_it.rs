@@ -44,3 +44,20 @@ async fn acp_沒送用量_2760_名單不放零() {
     }
     assert!(roster_agents(&h).contains(&want), "{}", h.last_roster());
 }
+
+#[tokio::test]
+async fn acp_用量百分比_2760_跟其他引擎一樣四捨五入() {
+    let mut h = eh(Some(json!([worker("Gemini", "acp", json!({}))])), &[("FAKE_ACP_USAGE", "199,400")], "acp", &[]).await;
+    h.put_pull(to_agent(1, "Gemini", "你好")).await;
+    h.wait("回覆寄回", |h| !h.fr.sent().is_empty()).await;
+    let want = json!({"name":"Gemini","status":"idle","cwd_label":"工作者","engine":"gemini","context_pct":50,"context_used":199,"context_limit":400});
+    for _ in 0..100 {
+        h.set.refresh_all().await;
+        h.core.refresh_roster(now()).await;
+        if roster_agents(&h).contains(&want) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert!(roster_agents(&h).contains(&want), "{}", h.last_roster());
+}

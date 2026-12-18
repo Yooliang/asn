@@ -52,7 +52,9 @@ fn with_compact_limit(rows: Vec<serde_json::Value>, limit: Option<u32>) -> Vec<s
     rows.into_iter()
         .map(|mut row| {
             if let Some(obj) = row.as_object_mut() {
-                obj.insert("compact_limit".to_string(), serde_json::json!(n));
+                if obj.get("compact_none") != Some(&serde_json::Value::Bool(true)) {
+                    obj.insert("compact_limit".to_string(), serde_json::json!(n));
+                }
             }
             row
         })
@@ -164,9 +166,8 @@ mod tests {
         assert!(!report.contains("compact.is_some()"), "壓縮次數不知道的視窗也要上傳 token");
     }
 
-    /// 一列真的用量列（和橋實際帶出去的同一個型別、同一套欄位名）
     fn row(sid: &str) -> serde_json::Value {
-        serde_json::to_value(crate::bridge::usage_totals::WindowRow { session_id: sid.into(), new_tokens: 10, output_tokens: 20, cache_read_tokens: 30, sub_tokens: 4, compact: Some(2), age_s: 5, custom_config: None }).unwrap()
+        serde_json::to_value(crate::bridge::usage_totals::WindowRow { session_id: sid.into(), new_tokens: 10, output_tokens: 20, cache_read_tokens: 30, sub_tokens: 4, compact: Some(2), age_s: 5, custom_config: None, compact_none: false }).unwrap()
     }
 
     #[test]
@@ -216,7 +217,16 @@ mod tests {
         assert_eq!(out[4]["compact_limit"], serde_json::json!(4), "旁邊的物件列照帶");
     }
 
-    /// 接線釘住（純函式測試看不到「整行呼叫被拿掉」或欄位名改錯）：用量列要把設定的次數帶進每一列，鍵名要和後台收的 `compact_limit` 一樣
+    #[test]
+    fn _5083_沒有壓縮可讀的列不帶_compact_limit() {
+        let mut none_row = row("sess-codex");
+        none_row.as_object_mut().unwrap().insert("compact_none".to_string(), serde_json::json!(true));
+        let out = with_compact_limit(vec![row("sess-aaaa"), none_row], Some(4));
+        assert_eq!(out[0]["compact_limit"], serde_json::json!(4));
+        assert!(out[1].get("compact_limit").is_none(), "沒有自動交接的廠牌不帶次數");
+        assert_eq!(out[1]["compact_none"], serde_json::json!(true));
+    }
+
     #[test]
     fn 守門_用量列帶_compact_limit() {
         let src = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("bridge/core/usage_tick.rs")).replace("\r\n", "\n");

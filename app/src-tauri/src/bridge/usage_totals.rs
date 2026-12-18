@@ -77,6 +77,8 @@ pub struct WindowRow {
     pub age_s: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub custom_config: Option<bool>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub compact_none: bool,
 }
 
 impl Book {
@@ -132,7 +134,7 @@ impl Book {
     pub fn row(&self, who: &PartnerId, sid: &str, compact: Option<u32>, now_ms: u64) -> Option<WindowRow> {
         let w = self.windows.iter().find(|w| w.partner_id == *who && w.session_id == sid)?;
         let t = w.all();
-        Some(WindowRow { session_id: sid.to_string(), new_tokens: t.new_sent(), output_tokens: t.output, cache_read_tokens: t.cache_read, sub_tokens: w.sub.total(), compact, age_s: now_ms.saturating_sub(w.confirmed_at_ms) / 1000, custom_config: None })
+        Some(WindowRow { session_id: sid.to_string(), new_tokens: t.new_sent(), output_tokens: t.output, cache_read_tokens: t.cache_read, sub_tokens: w.sub.total(), compact, age_s: now_ms.saturating_sub(w.confirmed_at_ms) / 1000, custom_config: None, compact_none: false })
     }
 }
 
