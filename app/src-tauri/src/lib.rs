@@ -21,7 +21,7 @@ mod account;
 #[path = "media/attach.rs"] mod attach;
 #[path = "media/attach_cache.rs"] #[cfg_attr(not(feature = "gui"), allow(dead_code))]
 mod attach_cache;
-#[path = "media/download_mark.rs"] mod download_mark; #[path = "media/saved_loc.rs"] #[allow(dead_code)] mod saved_loc;   // 標記為網路下載（download_mark）＋附件存檔位置表（saved_loc，#2746）：純邏輯，電腦與手機共用；saved_loc 各有一半函式在另一邊用不到
+#[path = "media/download_mark.rs"] mod download_mark; #[path = "media/saved_loc.rs"] #[allow(dead_code)] mod saved_loc;
 #[path = "accounts/auth.rs"] mod auth;
 #[path = "accounts/auth_notice.rs"] mod auth_notice;
 #[path = "media/avatar.rs"] mod avatar;
@@ -35,7 +35,7 @@ mod attach_cache;
 mod test_guard;
 #[path = "device/device_login.rs"] mod device_login;
 #[path = "util/envc.rs"] mod envc;
-#[path = "util/private_fs.rs"] mod private_fs;   // 寫私有檔、收緊私有資料夾的唯一出口（#2863）
+#[path = "util/private_fs.rs"] mod private_fs;
 mod flags;        // 環境變數登記表與守門（#2163）：只登記，不改任何讀取行為
 #[path = "shell/first_run.rs"] #[cfg(desktop)]
 mod first_run;   // 新裝電腦的預設值（#1617）：只在全新安裝的第一次啟動套用；電腦版與無視窗橋（#2863）共用，不掛 gui
