@@ -212,7 +212,7 @@ test('list.js 第三批：已搬的指令不再直接 invoke、走具名出口�
 test('手機出口：指令名與參數形狀不變', async () => {
   const calls = []
   const m = await load(async (cmd, args) => { calls.push([cmd, args]); return cmd === 'relay_sent_status' ? { status: [1] } : null })
-  const r = m.makeMobileRelayApi(m.invoke)
+  const r = m.makeRelayApi(m.invoke)
   assert.deepEqual(await r.sentStatus(['a']), [1])
   await r.list(); await r.inbox(); await r.ack(['a']); await r.send({ p: 1 }); await r.history('N', 'ag', 'pid', 5, 20); await r.history('N')
   await r.readSync({ b: 1 }); await r.avatar('N'); await r.partnerAvatar('P'); await r.setAvatar(null); await r.sendAttachment({ f: 1 })
