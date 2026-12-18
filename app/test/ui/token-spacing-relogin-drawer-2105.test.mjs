@@ -94,7 +94,7 @@ function maskCommentsAndStrings(css) {
       i = url.end
     } else if (css[i] === '\\') {
       const decoded = decodeEscape(css, i)
-      out += isIdentChar(decoded.char) ? decoded.char : '�'
+      out += isIdentChar(decoded.char) ? decoded.char : String.fromCodePoint(0xe000 + decoded.char.codePointAt(0))
       i = decoded.end
     } else {
       out += css[i]
@@ -234,7 +234,8 @@ function classesInSelector(selector) {
       i++
     }
   }
-  return [...bare.matchAll(/\.([\w\u0080-\uFFFF-]+)/g)].map(m => m[1].toLowerCase())
+  return [...bare.matchAll(/\.([\w\u0080-\uFFFF-]+)/g)]
+    .map(m => m[1].toLowerCase().replace(/[\uE000-\uE07F]/g, ch => String.fromCodePoint(ch.codePointAt(0) - 0xe000)))
 }
 
 function matchingBrace(text, start) {
@@ -505,8 +506,17 @@ test('#2105 間距掃描規則：只看 padding／margin／gap／grid-gap／scro
   assert.deepEqual(spacingTokenClasses('.\\31 23{padding:var(--sp-2)}'), ['123'])
   assert.deepEqual(scan('.a{padding\\:8px}').px, [])
   assert.deepEqual(scan('.a{--x:1\\;padding:8px}').exact, [])
-  assert.deepEqual(spacingTokenClasses('.a\\.b{padding:var(--sp-2)}'), ['a\ufffdb'])
-  assert.deepEqual(spacingTokenClasses('.a\\{x{padding:var(--sp-2)}'), ['a\ufffdx'])
+  assert.deepEqual(spacingTokenClasses('.a\\.b{padding:var(--sp-2)}'), ['a.b'])
+  assert.deepEqual(spacingTokenClasses('.a\\{x{padding:var(--sp-2)}'), ['a{x'])
+  for (const [css, html] of [['.a\\.b', 'a.b'], ['.a\\:b', 'a:b'], ['.a\\2e b', 'a.b']]) {
+    const [cls] = spacingTokenClasses(`${css}{padding:var(--sp-2)}`)
+    assert.equal(cls, html)
+    assert.equal(usesClass(`<div class="${html}">`, cls), true)
+    assert.equal(usesClass(`<div class="${html}-x">`, cls), false)
+    assert.equal(usesClass(`<div class="x${html}">`, cls), false)
+    assert.equal(usesClass(`<div class="${html}c">`, cls), false)
+  }
+  assert.equal(usesClass('<div class="a b">', spacingTokenClasses('.a\\.b{padding:var(--sp-2)}')[0]), false)
   assert.deepEqual(scan('.a{background:\\/*;padding:8px}').exact.map(d => d.px), ['8px'])
   assert.deepEqual(scan('.a{background:\\2f *;padding:8px}').exact.map(d => d.px), ['8px'])
   assert.deepEqual(scan('.a{background:url (/*);padding:8px} .b{background:url (*/)}').exact, [])
