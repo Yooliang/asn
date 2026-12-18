@@ -115,12 +115,30 @@ test('#3437 plugins 兩組測試的匯入不出各自資料夾（匯入推導，
   }
 })
 
-const jobSection = name => {
-  const start = wf.indexOf(`\n  ${name}:\n`)
+const jobSection = (name, text = wf) => {
+  const start = text.indexOf(`\n  ${name}:\n`)
   assert.ok(start >= 0, `workflow 找不到 ${name} job`)
-  const rest = wf.slice(start + 1)
+  const rest = text.slice(start + 1)
   const next = rest.slice(1).search(/\n  [a-z][a-z0-9-]*:\n/)
   return next < 0 ? rest : rest.slice(0, next + 1)
+}
+
+const PLUGINS_IF = "    if: ${{ !cancelled() && (needs.scope.outputs.plugins == 'true' || needs.scope.result == 'failure') }}"
+const CONSOLE_IF = "    if: ${{ !cancelled() && (needs.scope.outputs.console == 'true' || needs.scope.result == 'failure') }}"
+const ifLinesOf = text => text.split('\n').filter(l => /^\s+if:/.test(l))
+const scopeIfProblems = text => {
+  const problems = []
+  const scopeIfs = ifLinesOf(text).filter(l => l.includes('needs.scope.'))
+  if (scopeIfs.length !== 2) problems.push(`scope if 要恰好兩行，現在 ${scopeIfs.length} 行`)
+  if (!jobSection('plugin-tests', text).includes(PLUGINS_IF)) problems.push('plugin-tests 的 scope if 要看 plugins')
+  if (!jobSection('console-tests', text).includes(CONSOLE_IF)) problems.push('console-tests 的 scope if 要看 console')
+  for (const job of ['scope', 'node-test-run']) {
+    if (ifLinesOf(jobSection(job, text)).length) problems.push(`${job} 不准有 if:`)
+  }
+  const gateIfs = ifLinesOf(jobSection('node-test-gate', text))
+  if (gateIfs.length !== 1 || gateIfs[0] !== '    if: always()') problems.push('彙總只准 always() 一行 if')
+  if (!text.includes('gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files"')) problems.push('抓 PR 檔要 --paginate 連 pulls/files 端點')
+  return problems
 }
 
 test('#3437 workflow 釘住：預設全跑、非 PR 全跑、抓不到全跑、兩組 job 看 scope', () => {
@@ -143,6 +161,14 @@ test('#3437 workflow 釘住：預設全跑、非 PR 全跑、抓不到全跑、�
   assert.match(cons, /needs: scope/, 'console-tests 要 needs scope')
   assert.match(cons, /if: \$\{\{ !cancelled\(\) && \(needs\.scope\.outputs\.console == 'true' \|\| needs\.scope\.result == 'failure'\) \}\}/, 'console-tests 看 scope 輸出，scope 失敗照跑')
   assert.match(cons, /working-directory: site_console\n\s+run: node --test/, 'console 測試在 console-tests')
+  assert.deepEqual(scopeIfProblems(wf), [], 'scope if 恰兩行各在自己 job、node-test-run 與 scope 無 if、彙總只 always()、抓檔 --paginate')
+})
+
+test('#3437 守門自我測試：scope if 加到 node-test-run、拿掉 --paginate 都要被抓', () => {
+  const moved = wf.replace('  node-test-run:\n', `  node-test-run:\n    needs: scope\n${PLUGINS_IF}\n`)
+  assert.ok(scopeIfProblems(moved).some(p => /node-test-run 不准有 if|恰好兩行/.test(p)), 'scope if 加到 node-test-run 要紅')
+  assert.ok(scopeIfProblems(wf.replace('gh api --paginate ', 'gh api ')).some(p => /--paginate/.test(p)), '拿掉 --paginate 要紅')
+  assert.ok(scopeIfProblems(wf.replace(CONSOLE_IF, PLUGINS_IF)).some(p => /console-tests/.test(p)), 'console-tests 看錯輸出要紅')
 })
 
 test('#3437 彙總工作頂著必過名稱 node-test：拆出去的兩組紅了擋得住合併', () => {
@@ -171,6 +197,7 @@ test('#3437 彙總工作頂著必過名稱 node-test：拆出去的兩組紅了�
     ['plugins 紅擋合併', 'success', 'true', 'false', 'success', 'failure', 'skipped', 1],
     ['console 紅擋合併', 'success', 'false', 'true', 'success', 'skipped', 'failure', 1],
     ['主測試紅擋合併', 'success', 'false', 'false', 'failure', 'skipped', 'skipped', 1],
+    ['主測試被略過要紅', 'success', 'false', 'false', 'skipped', 'skipped', 'skipped', 1],
     ['該跑卻略過要紅', 'success', 'true', 'true', 'success', 'skipped', 'success', 1],
     ['該略過卻跑了要紅', 'success', 'false', 'false', 'success', 'success', 'skipped', 1],
     ['scope 失敗照跑、兩組都過才放行', 'failure', '', '', 'success', 'success', 'success', 0],
