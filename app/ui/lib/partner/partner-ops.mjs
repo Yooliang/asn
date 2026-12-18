@@ -144,11 +144,9 @@ export const SELF_PULL_LABEL = '接進收發室'
 export const isSelfPullable = f => isProcessEntry(f) && /^gemini\b/i.test(String(f?.engine ?? '').trim() || String(f?.agent ?? f?.nick ?? '')) && /（前景）\s*$/.test(String(f?.agent ?? f?.nick ?? ''))
 export const selfPullPid = f => Number(/#(\d+)（前景）\s*$/.exec(String(f?.agent ?? f?.nick ?? ''))?.[1] ?? 0) || 0
 export const isAdoptable = f => isGrokAdoptable(f) || isPiAdoptable(f) || isSelfPullable(f)
-export const PI_ADOPT_ACK = '我已了解：會先關掉原本的 pi（終端機留著）；它如果正在回覆，這一輪會中斷'
-// 對話框文字用的種類：可接手的 grok 程序條目是 'adopt'、pi 是 'pi_adopt'，其餘照原本的種類
+export const PI_ADOPT_ACK = '我已了解：會先關掉原本的 pi（終端機留著）；ASN 看不到它忙不忙，正在做的事會被中斷；只有型號與供應商會帶過來'
 export const dialogEngine = f => (isSelfPullable(f) ? 'self_pull' : isGrokAdoptable(f) ? 'adopt' : isPiAdoptable(f) ? 'pi_adopt' : partnerEngine(f))
 
-// 同一個原因影響多個項目時只寫一次：回 { notes（共用說明，每個原因一行）, rows（項目加 why：只剩各自獨有的原因）}
 export function sharedWhy(items) {
   const list = Array.isArray(items) ? items : []
   const count = new Map()
@@ -470,8 +468,9 @@ function progressOf(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {
       const v = { phase: 'done', done: true, text: DONE_TEXT[op] ?? '完成。' }
       if (op === 'handover' && row.result?.kind === 'pi_adopt') {
         const who = typeof row.result.name === 'string' ? short(row.result.name, 60) : ''
-        v.text = `已接手，用同一段對話開了新的 pi${who ? `「${who}」` : ''}`
-        v.log = [`接手 pi：原本的 pi 已關閉${row.result.kept_terminal === false ? '' : '（終端機留著）'}，用同一段對話開了由 ASN 管理的 pi${who ? `「${who}」` : ''}`]
+        const lost = Array.isArray(row.result.dropped_args) ? row.result.dropped_args.filter(x => typeof x === 'string') : []
+        v.text = `已接手，用同一段對話開了新的 pi${who ? `「${who}」` : ''}${lost.length ? `，有 ${lost.length} 個啟動參數沒帶過來` : ''}`
+        v.log = [`接手 pi：原本的 pi 已關閉${row.result.kept_terminal === false ? '' : '（終端機留著）'}，用同一段對話開了由 ASN 管理的 pi${who ? `「${who}」` : ''}${lost.length ? `；沒帶過來的參數：${lost.join(' ')}` : ''}`]
         return v
       }
       if (op === 'handover' && row.result?.kind === 'adopt') {

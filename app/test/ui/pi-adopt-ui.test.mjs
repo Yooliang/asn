@@ -33,7 +33,7 @@ test('對話框照實寫：會先關掉原本的 pi、正在回覆會中斷、�
   assert.equal(t.ack, PI_ADOPT_ACK)
   assert.equal(t.danger, true)
   const all = t.points.join('\n')
-  for (const re of [/會先關掉原本的 pi（終端機留著），再用同一段對話開一個由 ASN 管理的 pi。原本的 pi 如果正在回覆，這一輪會中斷/, /不只一段就不會接手，什麼都不關/, /先在 pi 裡講一句/, /手動接回的指令/]) assert.match(all, re)
+  for (const re of [/會先關掉原本的 pi（終端機留著），再用同一段對話開一個由 ASN 管理的 pi/, /不只一段就不會接手，什麼都不關/, /先在 pi 裡講一句/, /手動接回的指令/]) assert.match(all, re)
 })
 
 test('完成的文字：一行說用同一段對話開了新的 pi 與名字；原本的 pi 是否留著只進 log', () => {

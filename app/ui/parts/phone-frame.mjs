@@ -1,7 +1,7 @@
 import { LineIcon, itemIcon, isDangerItem } from '../lib/chat/line-icons.mjs'
 import { emo } from '../lib/chat/text.mjs'
 import { UsageIcon } from '../lib/usage/usage-bar.mjs'
-import { AsnButton } from '../lib/core/ui-kit.mjs'
+import { AsnButton, AsnNote } from '../lib/core/ui-kit.mjs'
 
 export const AsnPhoneTabs = {
   name: 'AsnPhoneTabs',
@@ -105,7 +105,7 @@ export const PHONE_OPS_TEMPLATE = `
     <template v-if="menu">
     <button v-if="view.usage" type="button" class="m-ops-item usage-menu-item" @click="$emit('pick', { kind: 'usage', key: 'usage' })"><usage-icon class="mi-ic" name="coin"></usage-icon><span class="m-opt-t">{{ view.usage.label }}</span></button>
     <button v-if="pin" type="button" class="m-ops-item" @click="$emit('pin')"><line-icon class="mi-ic" name="pin"></line-icon><span class="m-opt-t">{{ pin.label }}</span></button>
-    <p class="m-ops-shared" v-for="n in view.notes" :key="n" role="note">{{ n }}</p>
+    <asn-note v-for="n in view.notes" :key="n">{{ n }}</asn-note>
     <button v-for="i in view.rows" :key="i.key" type="button" class="m-ops-item" :class="{ off: !i.ok }" :aria-disabled="i.ok ? 'false' : 'true'" :aria-describedby="i.ok ? null : 'ops-why-' + i.key" @click="pickRow(i)"><line-icon class="mi-ic" :class="{ danger: isDangerItem(i) }" :name="itemIcon(i)"></line-icon><span class="m-opt-t">{{ i.label }}</span><small class="asn-why" :id="'ops-why-' + i.key" v-if="!i.ok && i.why">{{ i.why }}</small></button>
     <button v-for="g in view.groups" :key="g.key" type="button" class="m-ops-item" @click="$emit('pick', { kind: 'group', key: g.key })"><line-icon class="mi-ic" :name="itemIcon(g)"></line-icon><span class="m-opt-t">{{ g.label }}</span></button>
     <asn-button class="m-ops-cancel" @click="$emit('close')">取消</asn-button>
@@ -116,7 +116,7 @@ export const PHONE_OPS_TEMPLATE = `
 
 export const AsnPhoneOpsSheet = {
   name: 'AsnPhoneOpsSheet',
-  components: { LineIcon, UsageIcon, AsnButton },
+  components: { LineIcon, UsageIcon, AsnButton, AsnNote },
   props: {
     view: { type: Object, required: true },
     pin: { type: Object, default: null },
