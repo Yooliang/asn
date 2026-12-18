@@ -263,7 +263,7 @@ const desktopAssets = [[EXE, Buffer.from('win-exe')], [`${EXE}.sig`, Buffer.from
 for (const linux of [false, true]) {
   const options = linux ? { linux, siteVersion: V, release: desktopAssets } : { linux, siteVersion: OLD }
   test(`#3564 ${linux ? 'Linux' : '電腦版'}：有發布線時，部署用主線的 site_official/ 配發布線的腳本，原工作樹不動`, async () => {
-    const { r, s, publish } = world({ ...options, releaseLine: true })
+    const { r, s, publish } = world(options)
     const head = ship(r, linux)
     const res = await publish()
     assert.equal(res.ok, true, res.error)
@@ -277,7 +277,7 @@ for (const linux of [false, true]) {
 }
 
 test('#3564 有發布線時部署失敗：暫存工作樹清掉、原工作樹停在標籤，直接加 --same-version 重跑得完', async () => {
-  const { r, s, publish } = world({ linux: false, siteVersion: OLD, releaseLine: true })
+  const { r, s, publish } = world({ linux: false, siteVersion: OLD })
   const head = ship(r, false)
   s.deployFails = true
   const first = await publish()
@@ -291,15 +291,14 @@ test('#3564 有發布線時部署失敗：暫存工作樹清掉、原工作樹�
   assert.equal(s.seen[1].script, 'line\n')
 })
 
-test('#3564 開關關著：就算遠端有同版的線，部署照舊在原工作樹、切到主線', async () => {
+test('#5097 沒有總開關：舊呼叫端還傳 releaseLine: false，遠端有同版的線照樣用線的腳本', async () => {
   const { r, s, publish } = world({ linux: false, siteVersion: OLD, releaseLine: false })
-  ship(r, false)
+  const head = ship(r, false)
   const res = await publish()
   assert.equal(res.ok, true, res.error)
   const [d] = s.seen
-  assert.equal(path.resolve(d.cwd), path.resolve(r.work, 'site_official'))
-  assert.equal(d.script, 'main\n')
-  assert.equal(at(r)[0], r.head())
+  assert.equal(d.script, 'line\n')
+  assert.deepEqual(at(r), [head, ''])
 })
 
 function workflowsMoveOnMain(r) {
@@ -311,13 +310,13 @@ function workflowsMoveOnMain(r) {
 
 const prepare = (r, linux) => prepareWorktree({
   git: args => spawnSync('git', ['-c', 'core.autocrlf=false', ...args], { cwd: r.work, encoding: 'utf8' }),
-  readFile: f => fs.readFileSync(f, 'utf8'), repoRoot: r.work, releaseLine: true, exists: () => true,
+  readFile: f => fs.readFileSync(f, 'utf8'), repoRoot: r.work, exists: () => true,
 }, { platform: linux ? 'linux' : 'desktop', tag: linux ? `linux-v${V}` : `v${V}` })
 
 for (const linux of [false, true]) {
   const options = linux ? { linux, siteVersion: V, release: desktopAssets } : { linux, siteVersion: OLD }
   test(`#3564 演練 ${linux ? 'Linux' : '電腦版'}：切線後主線併了改 release/、site_official/、發版流程檔的提交，自動發佈備好工作樹仍跑到底`, async () => {
-    const { r, s, publish } = world({ ...options, releaseLine: true })
+    const { r, s, publish } = world(options)
     const start = ship(r, linux)
     workflowsMoveOnMain(r)
     const ready = prepare(r, linux)
@@ -329,17 +328,6 @@ for (const linux of [false, true]) {
     assert.equal(r.onMain(WORKFLOW), 'name: changed on main\n')
   })
 }
-
-test('#3564 演練對照：開關關著時，切線後主線改了發版流程檔，同一版停在來源綁定', async () => {
-  const { r, s, publish } = world({ linux: false, siteVersion: OLD, releaseLine: false })
-  ship(r, false)
-  workflowsMoveOnMain(r)
-  r.git(['checkout', '-q', '--detach', `v${V}`])
-  const res = await publish()
-  assert.equal(res.failedStep, 1, res.error)
-  assert.match(res.error, /位元組不相同/)
-  assert.deepEqual(s.seen, [])
-})
 
 test('#3584 電腦版：推主線被拒（還沒推進去）不帶重跑指令', async () => {
   const { s, publish } = world({ linux: false, siteVersion: OLD })

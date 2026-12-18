@@ -216,38 +216,31 @@ async function prepThenCheck(fx, platform, tag, releaseLine) {
   return (await fx.startCheck(argv, releaseLine)).r
 }
 
-test('#3564 標籤提交只在發布線、不在主線：開關開著兩個平台都過，關著就被拒', async () => {
+test('#3564 #5097 標籤提交只在發布線、不在主線：兩個平台都過；舊呼叫端還傳 releaseLine: false 也一樣', async () => {
   const fx = makeReleaseRepo()
   try {
     const sha = fx.commitOnLine('9.9.8')
-    for (const [platform, tag] of [['desktop', 'v9.9.8'], ['linux', 'linux-v9.9.8']]) {
-      const on = await prepThenCheck(fx, platform, tag, true)
-      assert.equal(fx.headOf(), sha, `${platform}停在發布線的提交`)
-      assert.match(on.error, /找不到這個標籤的成功 run/, `${platform}：${on.error}`)
+    for (const releaseLine of [undefined, false]) {
+      for (const [platform, tag] of [['desktop', 'v9.9.8'], ['linux', 'linux-v9.9.8']]) {
+        const r = await prepThenCheck(fx, platform, tag, releaseLine)
+        assert.equal(fx.headOf(), sha, `${platform}停在發布線的提交`)
+        assert.match(r.error, /找不到這個標籤的成功 run/, `${platform}：${r.error}`)
+      }
     }
-    const desk = fx.prep('desktop', 'v9.9.8', null, false)
-    assert.equal(desk.ok, false)
-    assert.match(desk.cat, /提交不在 main 上/)
-    const linux = await prepThenCheck(fx, 'linux', 'linux-v9.9.8', false)
-    assert.match(linux.error, /不是 origin\/main 的祖先/)
   } finally { fx.cleanup() }
 })
 
-test('#3564 發布線開著：主線改了發版流程檔，兩個平台照樣停在發布線並過起手檢查；關著就停在流程檔不同', async () => {
+test('#3564 #5097 主線改了發版流程檔：兩個平台照樣停在發布線並過起手檢查，傳 releaseLine: false 也不退回主線', async () => {
   const fx = makeReleaseRepo()
   try {
     fx.cutLine('9.9.9')
-    const mainSha = fx.changeWorkflowsOnMain()
-    const check = (platform, tag, releaseLine) => prepThenCheck(fx, platform, tag, releaseLine)
-    for (const [platform, tag] of [['desktop', TAG_DESKTOP], ['linux', TAG_LINUX]]) {
-      const on = await check(platform, tag, true)
-      assert.equal(fx.headOf(), fx.shaA, `${platform}停在發布線`)
-      assert.match(on.error, /找不到這個標籤的成功 run/, `${platform}：${on.error}`)
-    }
-    for (const [platform, tag, head] of [['desktop', TAG_DESKTOP, fx.shaA], ['linux', TAG_LINUX, mainSha]]) {
-      const off = await check(platform, tag, false)
-      assert.equal(fx.headOf(), head)
-      assert.match(off.error, /與 origin\/main 上的不同/, `${platform}：${off.error}`)
+    fx.changeWorkflowsOnMain()
+    for (const releaseLine of [undefined, false]) {
+      for (const [platform, tag] of [['desktop', TAG_DESKTOP], ['linux', TAG_LINUX]]) {
+        const r = await prepThenCheck(fx, platform, tag, releaseLine)
+        assert.equal(fx.headOf(), fx.shaA, `${platform}停在發布線`)
+        assert.match(r.error, /找不到這個標籤的成功 run/, `${platform}：${r.error}`)
+      }
     }
   } finally { fx.cleanup() }
 })

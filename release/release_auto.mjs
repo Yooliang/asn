@@ -3,7 +3,7 @@ import { compareVersions } from './auto_publish_core.mjs'
 import { checkTag, DEFAULT_REPO, TAG_PREFIXES } from './tag_check.mjs'
 import { STOP_LABEL } from './release_gate.mjs'
 import { remoteTags } from './deploy_record.mjs'
-import { lineTitleOf, LINE_FETCH_ARGS, RELEASE_LINE_ENABLED, tagOnAcceptedRef } from './release_line.mjs'
+import { lineTitleOf, LINE_FETCH_ARGS, tagOnAcceptedRef } from './release_line.mjs'
 import { lineProblems, OPEN_PR_FULL, OPEN_PR_LIMIT, openListFull } from './line_check.mjs'
 import { lineContentProblems } from './diff_check.mjs'
 import { rewriteIssue } from './line_rewrite.mjs'
@@ -42,13 +42,13 @@ export const tagPlan = (version, existing) => TAG_PREFIXES.map(prefix => ({ pref
 
 const fail = (step, r) => `${step}失敗：${String(r.stderr || r.stdout || '').trim().slice(0, 200)}`
 
-export function realTagCheck({ git, gh, repo = DEFAULT_REPO, lineEnabled = RELEASE_LINE_ENABLED }) {
+export function realTagCheck({ git, gh, repo = DEFAULT_REPO }) {
   return (tag, prefix, sha) => {
     const show = rel => { const r = git(['show', `${sha}:${rel}`]); return r.status === 0 ? r.stdout : '' }
     const files = { packageJson: show(FILES.packageJson), cargoLock: show(FILES.cargoLock), cargoToml: show(FILES.cargoToml), tauriConf: show(FILES.tauriConf), changelog: show(FILES.changelog) }
     const ancestor = ref => git(['merge-base', '--is-ancestor', sha, ref]).status === 0
     const probe = {
-      isAncestorOfMain: () => tagOnAcceptedRef(tag, ancestor, lineEnabled),
+      isAncestorOfMain: () => tagOnAcceptedRef(tag, ancestor),
       parentOfTag: () => { const r = git(['rev-parse', `${sha}^`]); if (r.status !== 0) throw new Error('no parent'); return r.stdout.trim() },
       commitOfTag: () => sha,
       lineOf: () => (ancestor('origin/main') ? null : lineProblems(args => { const r = git(args); if (r.status !== 0) throw new Error(String(r.stderr || r.stdout).trim().slice(0, 100)); return r.stdout }, sha, { version: tag.slice(prefix.length) })),
@@ -136,7 +136,7 @@ export function changelogProblems({ base, tip, version, published = null }) {
   return []
 }
 
-export function lineTagOnce({ git, gh, log, dryRun = false, lineEnabled = RELEASE_LINE_ENABLED, tagCheck = realTagCheck({ git, gh, lineEnabled }), authors = null }) {
+export function lineTagOnce({ git, gh, log, dryRun = false, tagCheck = realTagCheck({ git, gh }), authors = null }) {
   const allowed = authors ?? [ownLogin(gh)].filter(Boolean)
   for (const args of [['fetch', 'origin', 'main', '--quiet'], LINE_FETCH_ARGS]) {
     const fetched = git(args)

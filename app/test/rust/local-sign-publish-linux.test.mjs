@@ -489,9 +489,8 @@ test('#1999 Linux：順序換了——推主線用盡就中止在部署之前，
   const posts = x.w.events.filter(e => e.k === 'asn-cli send').map(e => e.a[4])
   assert.ok(!posts.some(p => /線上已是/.test(p)), posts.join(' | '))
 })
-test('#3564 發布線開著：抓發布線，官網兩個檔讀主線的、不讀工作樹那份舊的', async () => {
+test('#3564 抓發布線，官網兩個檔讀主線的、不讀工作樹那份舊的', async () => {
   const y = world(w => { w.line = true; fs.writeFileSync(path.join(w.repo, 'site_official/public/update/latest.json'), '{"version":"0.2.1","platforms":{}}\n') })
-  y.deps.releaseLine = true
   const r = await localSignPublish(y.opts, y.deps)
   assert.equal(r.ok, true, r.error)
   assert.ok(y.w.events.some(e => e.k === 'git fetch' && e.a.join(' ').includes('refs/heads/release/')))
