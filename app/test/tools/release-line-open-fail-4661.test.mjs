@@ -141,6 +141,7 @@ console.log('args=' + process.argv.slice(4).join(' '))
 test('#3790 常駐程式跑的是主線上的那份腳本（自己停在舊提交也一樣），暫時工作樹清掉', () => {
   withRepo({}, ({ dir, work, git }) => {
     git(['checkout', '--quiet', 'main'])
+    fs.mkdirSync(path.join(work, 'release'), { recursive: true })
     fs.writeFileSync(path.join(work, 'release/release_pr.mjs'), STUB)
     git(['add', '.'])
     git(['commit', '--quiet', '-m', 'stub'])

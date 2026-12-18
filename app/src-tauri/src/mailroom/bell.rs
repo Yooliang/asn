@@ -40,8 +40,8 @@ pub enum BellAction {
     WakePerm,
     WakeTerm,
     WakeView,
-    /// 叫醒「手機要核對這台指紋」的領取（fp_show_take，#1863）；只有 fp_show 門鈴會叫，舊門鈴不叫（每封信都多打一次後台不划算）
     WakeFpShow,
+    WakeAcctSwitch,
 }
 
 fn valid_kind(s: &str) -> bool {
@@ -64,17 +64,15 @@ pub fn bell_kind(payload: &Value) -> BellKind {
     }
 }
 
-/// 門鈴響了要做哪些事。Legacy＝以前的全部（含 WakePerm）；Report 只通知回報；
-/// Scoped 的 perm_req／term_req 只叫醒對應的領取，未知的 Scoped 當 Legacy（保守不漏）
 pub fn ring_actions(ring: &Ring) -> Vec<BellAction> {
-    let all = |kind: Option<&str>| vec![BellAction::EmitBell(kind.map(str::to_string)), BellAction::WakeSecret, BellAction::WakePerm, BellAction::WakeTerm, BellAction::WakeView];
+    let all = |kind: Option<&str>| vec![BellAction::EmitBell(kind.map(str::to_string)), BellAction::WakeSecret, BellAction::WakePerm, BellAction::WakeTerm, BellAction::WakeView, BellAction::WakeAcctSwitch];
     match ring {
         Ring::Joined | Ring::Bell(BellKind::Legacy) => all(None),
         Ring::Bell(BellKind::Scoped(k)) => match k.as_str() {
             "perm_req" => vec![BellAction::WakePerm],
             "term_req" => vec![BellAction::WakeTerm],
             "fp_show" => vec![BellAction::WakeFpShow],
-            // mail／roster 和其他不認得的種類一樣叫醒全部，只是把種類交給前端（#2161 B1）
+            "mail" | "roster" => vec![BellAction::EmitBell(Some(k.clone()))],
             other => all(Some(other)),
         },
         Ring::Bell(BellKind::Report { .. }) => vec![],
@@ -87,12 +85,26 @@ pub fn ring_actions(ring: &Ring) -> Vec<BellAction> {
 pub fn wakes_mail(ring: &Ring) -> bool {
     match ring {
         Ring::Bell(BellKind::Report { .. }) => false,
-        Ring::Bell(BellKind::Scoped(k)) => !matches!(k.as_str(), "perm_req" | "term_req" | "fp_show"),
+        Ring::Bell(BellKind::Scoped(k)) => !matches!(k.as_str(), "perm_req" | "term_req" | "fp_show" | "roster"),
         _ => true,
     }
 }
 
-/// 頻道收到的事：加入成功、或一則 broadcast（只會是這個 topic 的）
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum BridgePull {
+    None,
+    MailOnly,
+    Full,
+}
+
+pub fn bridge_pull(ring: &Ring) -> BridgePull {
+    match ring {
+        Ring::Bell(BellKind::Scoped(k)) if k == "mail" => BridgePull::MailOnly,
+        _ if wakes_mail(ring) => BridgePull::Full,
+        _ => BridgePull::None,
+    }
+}
+
 #[derive(Debug, PartialEq)]
 pub enum Event<'a> {
     Joined,
@@ -494,8 +506,8 @@ mod tests {
     #[test]
     fn 門鈴分流_回報不叫醒收信_舊門鈴叫醒全部() {
         use BellAction::*;
-        assert_eq!(ring_actions(&Ring::Bell(BellKind::Legacy)), vec![EmitBell(None), WakeSecret, WakePerm, WakeTerm, WakeView]);
-        assert_eq!(ring_actions(&Ring::Joined), vec![EmitBell(None), WakeSecret, WakePerm, WakeTerm, WakeView], "入群成功照舊（再加權限框領取）");
+        assert_eq!(ring_actions(&Ring::Bell(BellKind::Legacy)), vec![EmitBell(None), WakeSecret, WakePerm, WakeTerm, WakeView, WakeAcctSwitch]);
+        assert_eq!(ring_actions(&Ring::Joined), vec![EmitBell(None), WakeSecret, WakePerm, WakeTerm, WakeView, WakeAcctSwitch], "入群成功照舊（再加權限框領取）");
         let r = ring_actions(&Ring::Bell(BellKind::Report { kind: "echo".into(), node: "n1".into() }));
         assert!(r.is_empty(), "回報門鈴沒有人接，不叫醒任何東西、也不 emit 事件");
         assert!(ring_actions(&Ring::Down).is_empty());
@@ -545,13 +557,19 @@ mod tests {
         assert_eq!(ring_actions(&sc("fp_show")), vec![WakeFpShow], "手機要核對指紋：只叫醒指紋視窗的領取（#1863）");
         assert!(!ring_actions(&Ring::Bell(BellKind::Legacy)).contains(&WakeFpShow), "舊門鈴（每封信）不多打 fp_show_take");
         assert_eq!(bell_kind(&json!({"kind": "fp_show"})), BellKind::Scoped("fp_show".into()), "後台的門鈴只帶 kind");
-        assert_eq!(ring_actions(&sc("something_new")), vec![EmitBell(Some("something_new".into())), WakeSecret, WakePerm, WakeTerm, WakeView], "未知的 Scoped 全叫醒，不漏");
+        assert_eq!(ring_actions(&sc("something_new")), vec![EmitBell(Some("something_new".into())), WakeSecret, WakePerm, WakeTerm, WakeView, WakeAcctSwitch], "未知的 Scoped 全叫醒，不漏");
         for k in ["mail", "roster"] {
-            // #2161 B1：後台寄信／名單的門鈴帶種類。其他領取照舊全叫醒、照樣收信，只多把種類交給前端
             let ring = Ring::Bell(bell_kind(&json!({ "kind": k })));
-            assert_eq!(ring_actions(&ring), vec![EmitBell(Some(k.into())), WakeSecret, WakePerm, WakeTerm, WakeView], "{k}");
-            assert!(wakes_mail(&ring), "{k} 要叫醒收信");
+            assert_eq!(ring_actions(&ring), vec![EmitBell(Some(k.into()))], "{k} 只通知畫面，不叫醒其他領取（#4927）");
         }
+        assert!(wakes_mail(&sc("mail")), "mail 要叫醒收信");
+        assert!(!wakes_mail(&sc("roster")), "roster 不是信，不叫醒收信（#4927）");
+        assert_eq!(bridge_pull(&sc("mail")), BridgePull::MailOnly);
+        assert_eq!(bridge_pull(&sc("roster")), BridgePull::None);
+        assert_eq!(bridge_pull(&Ring::Bell(BellKind::Legacy)), BridgePull::Full);
+        assert_eq!(bridge_pull(&Ring::Joined), BridgePull::Full);
+        assert_eq!(bridge_pull(&sc("something_new")), BridgePull::Full, "未知的 Scoped 保守全拉");
+        assert_eq!(bridge_pull(&sc("perm_req")), BridgePull::None);
         assert_eq!(ring_actions(&Ring::Bell(bell_kind(&json!({}))))[0], EmitBell(None), "沒帶種類＝前端照舊全抓");
         assert!(ring_actions(&Ring::Bell(BellKind::Report { kind: "perm_req".into(), node: "x".into() })).is_empty(), "有 node 的仍是回報，沒人接");
         assert!(ring_actions(&Ring::Down).is_empty());
@@ -577,6 +595,7 @@ mod tests {
         assert!(!wakes_mail(&Ring::Bell(BellKind::Scoped("term_req".into()))), "終端確認不是信");
         assert!(!wakes_mail(&Ring::Bell(BellKind::Scoped("fp_show".into()))), "手機要核對指紋不是信");
         assert!(wakes_mail(&Ring::Bell(BellKind::Scoped("something_new".into()))), "未知的 Scoped 保守叫醒");
+        assert!(!wakes_mail(&Ring::Bell(BellKind::Scoped("roster".into()))), "名單變動不是信（#4927）");
         assert!(wakes_mail(&Ring::Bell(BellKind::Legacy)), "舊門鈴照舊叫醒");
         assert!(wakes_mail(&Ring::Joined), "連上（含重連）照舊叫醒，補收斷線期間的信");
         assert!(wakes_mail(&Ring::Down), "與改版前 move |_| 相同");
@@ -596,7 +615,7 @@ mod tests {
             assert!(!calls.is_empty(), "{name} 應該有門鈴聽眾（掃不到代表路徑或寫法變了）");
             for c in calls {
                 let head = c.split(".await").next().unwrap();
-                assert!(head.contains("wakes_mail(ring)"), "{name} 的門鈴回呼要先問 wakes_mail，不能無條件叫醒：{head}");
+                assert!(head.contains("wakes_mail(ring)") || head.contains("bridge_pull(ring)"), "{name} 的門鈴回呼要先問分流，不能無條件叫醒：{head}");
             }
         }
         let lib = src(crate::settings::src_scan::module_source("lib.rs"));

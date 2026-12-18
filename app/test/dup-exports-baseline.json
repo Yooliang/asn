@@ -209,13 +209,6 @@
       "ui/lib/roster/tabs.mjs"
     ]
   },
-  "notifyPlan": {
-    "copies": 2,
-    "files": [
-      "ui/lib/mobile/mobile.mjs",
-      "ui/lib/settings/prefs.mjs"
-    ]
-  },
   "refOf": {
     "copies": 2,
     "files": [

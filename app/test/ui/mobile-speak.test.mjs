@@ -159,10 +159,10 @@ test('接線：對話區同一顆喇叭鈕吃 speakApi，手機頁面有傳；Ko
   for (const f of ['readAvailable', 'readSpeak', 'readStop', 'readVoices']) assert.match(kt, new RegExp(`fun ${f}\\(`))
 })
 
-test('清單頁朗讀：手機旗標下拿到手機朗讀器，念出走外殼、不叫桌面那支（tts_speak）', () => {
+test('清單頁朗讀：語音交給外殼時拿到手機朗讀器，念出走外殼、不叫桌面那支（tts_speak）', () => {
   const n = fakeNative(), desktopCalls = []
   const desktop = { speak: () => desktopCalls.push('tts_speak'), speakAuto: () => desktopCalls.push('tts_speak') }
-  const sp = speakerFor({ isPhone: true, phoneRead: n, desktop, voice: () => 'cmn-tw-x-abc-local' })
+  const sp = speakerFor({ shellVoice: true, phoneRead: n, desktop, voice: () => 'cmn-tw-x-abc-local' })
   sp.speak('a', '一句話。')
   sp.speakAuto('b', '第二句。')
   assert.equal(n.spoken.length, 1)
@@ -172,13 +172,13 @@ test('清單頁朗讀：手機旗標下拿到手機朗讀器，念出走外殼�
 
 test('清單頁朗讀：電腦拿原本那支；手機沒有語音合成就沒有朗讀器（不出喇叭鈕）', () => {
   const desktop = {}
-  assert.equal(speakerFor({ isPhone: false, phoneRead: fakeNative(), desktop }), desktop)
-  assert.equal(speakerFor({ isPhone: true, phoneRead: undefined, desktop }), null)
+  assert.equal(speakerFor({ shellVoice: false, phoneRead: fakeNative(), desktop }), desktop)
+  assert.equal(speakerFor({ shellVoice: true, phoneRead: undefined, desktop }), null)
 })
 
 test('接線：清單頁窄版的喇叭鈕拿依平台取的朗讀器，外殼橋整頁只建一次（建兩份，念完事件會收不到）', () => {
   const list = jsSource('ui/pages/list/list.js')
-  assert.match(list, /openGroup: openGroupMenu, voice: readAloud, isPhone/)
-  assert.match(list, /export const readAloud = speakerFor\(\{ isPhone, phoneRead: phoneShell\?\.read, desktop: voice,/)
+  assert.match(list, /openGroup: openGroupMenu, voice: readAloud, caps, isPhone/)
+  assert.match(list, /export const readAloud = speakerFor\(\{ shellVoice: caps\.shellVoice, phoneRead: phoneShell\?\.read, desktop: voice,/)
   assert.equal(list.split('androidBridge(window)').length - 1, 1)
 })

@@ -9,6 +9,8 @@ import { bannerSink, toastSink } from '../../ui/lib/notice/notify-sinks.mjs'
 import { createBannerHost, AsnBannerHost } from '../../ui/lib/notice/banner-host.mjs'
 import { MESSAGES } from '../../ui/lib/notice/message-table.mjs'
 import { OP_LABEL } from '../../ui/lib/partner/partner-ops.mjs'
+import { capsAndroid } from '../../ui/shells/caps-android.mjs'
+import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 
 const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })
 const hadVue = Object.getOwnPropertyDescriptor(globalThis, 'Vue')
@@ -37,7 +39,7 @@ function rig(name, { isPhone = true, visible = true, toastOn = false, show = tru
   const narrow = useNarrowChat({
     ui, paneOnly, mergedTabs: ref([c.friend]), skin: ref('aero'), askBox: ref(null), paneOf: () => null,
     opsCtx: computed(() => c.ctx), refreshOpsCtx: async () => { steps.push('refresh') },
-    runOp: (f, key) => steps.push(`op:${f.id}:${key}`), openGroup: () => {}, voice: null, isPhone,
+    runOp: (f, key) => steps.push(`op:${f.id}:${key}`), openGroup: () => {}, voice: null, caps: isPhone ? capsAndroid : capsDesktop, isPhone,
     sheetNav: { nav: reactive({ sheet: '' }), push: () => {}, gate },
     open: async id => { steps.push(`open:${id}`); ui.active = id; if (show) paneOnly.value = 'chat' },
     visible: () => visible, log: m => steps.push(`log:${m}`),
