@@ -76,6 +76,22 @@ async fn 整個命令_印網址與短碼_核准後完成_bridge_log_有紀錄但
     assert!(text.contains("https://myasn.app/link/\n") && text.contains("短碼：ABCD-2345") && text.contains("已完成"), "{text}");
     assert!(out.iter().all(|l| !(l.contains("https://") && l.contains("ABCD"))));
     let log = std::fs::read_to_string(d.path().join("bridge.log")).unwrap();
-    assert!(log.contains("bind: ") && !log.contains("ABCD") && !log.contains("2345"), "{log}");
+    let body = log_body(&log);
+    assert!(log.contains("bind: ") && !body.contains("ABCD") && !body.contains("2345"), "{log}");
     assert_eq!(key_bind::read_state(d.path()), Some(KeyState::Signed));
 }
+
+fn log_body(log: &str) -> String {
+    log.lines().map(|l| match l.split_once(' ') { Some((ms, rest)) if ms.len() >= 10 && ms.bytes().all(|b| b.is_ascii_digit()) => rest, _ => l }).collect::<Vec<_>>().join("\n")
+}
+
+#[test]
+fn bridge_log_找短碼前先去掉每行開頭的時間戳_時間戳含短碼數字不算_內文寫了照樣抓到() {
+    let stamped = "1797559523459 bind: 這台的設備金鑰已登記為你本人的設備\n1797559523460 bind: 完成";
+    assert!(stamped.contains("2345"));
+    assert!(!log_body(stamped).contains("2345"));
+    assert!(log_body("1797559523459 bind: 短碼 ABCD-2345").contains("ABCD-2345"));
+    assert!(log_body("1797559523459 bind: 完成\n1797559523460 2345").contains("2345"));
+    assert!(log_body("1797559523459 bind: 完成\n2345 沒有時間戳的續行").contains("2345"));
+}
+
