@@ -151,8 +151,8 @@ mod tests {
     fn 自己打開的選擇清單_閒置與執行中_不通知() {
         for (text, name) in [
             fx!("claude-firstrun-theme"),
-            fx!("claude-model-picker.synthetic"),
-            fx!("claude-resume-picker.synthetic"),
+            fx!("claude-model-picker"),
+            fx!("claude-resume-picker"),
             fx!("claude-idle-auto-mode"),
             fx!("claude-idle-after-reply"),
             fx!("claude-running"),

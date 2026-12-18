@@ -3,13 +3,14 @@ import { compareVersions } from './auto_publish_core.mjs'
 import { checkTag, DEFAULT_REPO, TAG_PREFIXES } from './tag_check.mjs'
 import { STOP_LABEL } from './release_gate.mjs'
 import { remoteTags } from './deploy_record.mjs'
-import { lineTitleOf, LINE_FETCH_ARGS, RELEASE_LINE_ENABLED, tagOnAcceptedRef } from './release_line.mjs'
+import { lineTitleOf, LINE_FETCH_ARGS, tagOnAcceptedRef } from './release_line.mjs'
 import { lineProblems, OPEN_PR_FULL, OPEN_PR_LIMIT, openListFull } from './line_check.mjs'
 import { lineContentProblems } from './diff_check.mjs'
+import { rewriteIssue } from './line_rewrite.mjs'
 
 export const AUTO_RELEASE_EVERY_MS = 10 * 60 * 1000
 export const STUCK_ROUNDS_TO_POST = 6
-export const NEEDS_HUMAN_SECTIONS = ['併之前要處理']
+export const NEEDS_HUMAN_SECTIONS = ['發版前要處理', '併之前要處理']
 const OK_CONCLUSIONS = new Set(['SUCCESS', 'SKIPPED', 'NEUTRAL'])
 const BRANCH_RE = /^release\/(\d+\.\d+\.\d+)$/
 const SHA_RE = /^[0-9a-f]{40}$/
@@ -41,13 +42,13 @@ export const tagPlan = (version, existing) => TAG_PREFIXES.map(prefix => ({ pref
 
 const fail = (step, r) => `${step}失敗：${String(r.stderr || r.stdout || '').trim().slice(0, 200)}`
 
-export function realTagCheck({ git, gh, repo = DEFAULT_REPO, lineEnabled = RELEASE_LINE_ENABLED }) {
+export function realTagCheck({ git, gh, repo = DEFAULT_REPO }) {
   return (tag, prefix, sha) => {
     const show = rel => { const r = git(['show', `${sha}:${rel}`]); return r.status === 0 ? r.stdout : '' }
     const files = { packageJson: show(FILES.packageJson), cargoLock: show(FILES.cargoLock), cargoToml: show(FILES.cargoToml), tauriConf: show(FILES.tauriConf), changelog: show(FILES.changelog) }
     const ancestor = ref => git(['merge-base', '--is-ancestor', sha, ref]).status === 0
     const probe = {
-      isAncestorOfMain: () => tagOnAcceptedRef(tag, ancestor, lineEnabled),
+      isAncestorOfMain: () => tagOnAcceptedRef(tag, ancestor),
       parentOfTag: () => { const r = git(['rev-parse', `${sha}^`]); if (r.status !== 0) throw new Error('no parent'); return r.stdout.trim() },
       commitOfTag: () => sha,
       lineOf: () => (ancestor('origin/main') ? null : lineProblems(args => { const r = git(args); if (r.status !== 0) throw new Error(String(r.stderr || r.stdout).trim().slice(0, 100)); return r.stdout }, sha, { version: tag.slice(prefix.length) })),
@@ -135,7 +136,7 @@ export function changelogProblems({ base, tip, version, published = null }) {
   return []
 }
 
-export function lineTagOnce({ git, gh, log, dryRun = false, lineEnabled = RELEASE_LINE_ENABLED, tagCheck = realTagCheck({ git, gh, lineEnabled }), authors = null }) {
+export function lineTagOnce({ git, gh, log, dryRun = false, tagCheck = realTagCheck({ git, gh }), authors = null }) {
   const allowed = authors ?? [ownLogin(gh)].filter(Boolean)
   for (const args of [['fetch', 'origin', 'main', '--quiet'], LINE_FETCH_ARGS]) {
     const fetched = git(args)
@@ -181,6 +182,7 @@ export function lineTagOnce({ git, gh, log, dryRun = false, lineEnabled = RELEAS
     const done = gh(['pr', 'close', String(number), '--repo', DEFAULT_REPO, '--comment', `版本 ${version} 的三個標籤都打好了，這張發版線的 PR 不合併，由程式關掉；分支留給清理。`])
     closed = done.status === 0 ? `；已關掉 PR #${number}` : `；${fail(`關 PR #${number}`, done)}`
   }
+  if (complete) closed += rewriteIssue({ gh, version, number, body: pr.body, dryRun })
   if (!r.tagged.length && !complete) return { status: 'waiting', number, version, tagged: [], waiting: r.waiting, text: `發版線 #${number}（${version}）標籤還沒打：${r.waiting.join('；')}` }
   return { status: r.tagged.length ? 'tagged' : 'closed', number, version, tagged: r.tagged, waiting: r.waiting, text: `發版線 ${version} ${r.tagged.length ? `已打標籤：${r.tagged.join('、')}` : '標籤已齊'}${closed}` }
 }

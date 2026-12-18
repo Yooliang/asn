@@ -63,5 +63,12 @@
  "supabase/functions/_shared/secret_remote.ts": 1,
  "supabase/migrations/20261023010000_partner_archive.sql": 1,
  "supabase/migrations/20261130600000_partner_ops_partner_id.sql": 1,
- "supabase/migrations/20261216200000_bridge_notice_score.sql": 1
+ "supabase/migrations/20261216200000_bridge_notice_score.sql": 1,
+ "app/test/smoke/lib/mem.mjs": 1,
+ "app/test/smoke/shots/shot.mjs": 1,
+ "app/test/smoke/smoke-input.mjs": 1,
+ "app/test/tools/login-e2e-screen.test.mjs": 1,
+ "app/test/tools/partner-launch-notice-shot.test.mjs": 1,
+ "app/test/ui/launch-cwd.test.mjs": 1,
+ "app/test/ui/login-e2e-bind.test.mjs": 1
 }
