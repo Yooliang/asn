@@ -1,22 +1,12 @@
-//! 夥伴主控台切換的「找誰、找哪扇窗」純邏輯（不碰 Win32，作業系統介面由 [`ConsoleOs`] 注入，測試用假的）：
-//! - [`resolve_pid`]：名單條目（引擎＋名字＋條目種類＋選填 pid）→ 本機要查視窗的 pid，或「為什麼不行」的原因；
-//! - [`find_for`]：由 pid（必要時往上找包裝它的殼）→ 主控台視窗，找不到就依情況給精確原因。
 use super::switch::Proc;
-use crate::bridge::procscan::ProcAgent;
 use serde_json::Value;
 
 pub(crate) const NOT_FOUND: &str = "找不到這個夥伴的主控台視窗";
 
-/// 本機資料來源的快照（呼叫端依需要載入，沒載的留空）
 #[derive(Default)]
 pub(crate) struct Sources {
-    /// ~/.claude/sessions 的記錄
     pub sessions: Vec<Value>,
-    /// ~/.asn/pi-windows 登記的 pi 視窗（名單上的名字, pid）
     pub pi_windows: Vec<(String, u32)>,
-    /// 程序掃描到的執行中代理
-    pub procs: Vec<ProcAgent>,
-    /// ~/.asn/agents.json 設定的 ASN 背景工作者名字
     pub workers: Vec<String>,
 }
 
@@ -24,12 +14,8 @@ pub(crate) struct Sources {
 pub(crate) struct Ask<'a> {
     pub engine: &'a str,
     pub name: &'a str,
-    /// 條目種類（名單的 kind）；「process」＝程序掃描列出的本機程式
-    pub kind: &'a str,
-    pub pid: Option<u32>,
 }
 
-/// 找到的主控台視窗
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct ConsoleWin {
     pub hwnd: i64,
@@ -58,12 +44,7 @@ pub(crate) trait ConsoleOs {
 }
 
 pub(crate) const WORKER_REASON: &str = "這是 ASN 內建通道的工作者，沒有終端機視窗";
-const BACKGROUND_REASON: &str = "這是在背景執行的程式（沒有人在前面操作），沒有自己的終端機視窗";
-const GONE_REASON: &str = "這個程式已經結束";
-const PROC_MISSING_REASON: &str = "找不到這個程式，可能剛好結束，或不是這台電腦上的程式";
-/// 開在 WezTerm 裡、但那個 WezTerm 不是 ASN 開的（使用者自己開的、或 ASN 重開後認不回來的）：不碰
 pub(crate) const WEZ_NOT_OURS_REASON: &str = "這個夥伴開在不是 ASN 開的 WezTerm 裡，不能單獨切換";
-/// ASN 開的 WezTerm，但那個程序不只一扇視窗（分不出是哪一扇）
 pub(crate) const WEZ_SHARED_REASON: &str = "這個 WezTerm 有不只一扇視窗，不能單獨切換";
 pub(crate) const WT_SHARED_REASON: &str = "這個夥伴開在 Windows Terminal 裡，跟別的分頁共用同一個視窗，不能單獨切換";
 
@@ -76,9 +57,6 @@ pub(crate) fn resolve_pid(ask: &Ask, src: &Sources, alive: &dyn Fn(u32) -> bool)
     if engine == "acp" {
         return Err(WORKER_REASON.into());
     }
-    if ask.kind == "process" || ask.pid.is_some() {
-        return resolve_process(engine, ask, src, alive);
-    }
     if engine != "claude" && engine != "pi" && src.workers.iter().any(|w| w == ask.name) {
         return Err(WORKER_REASON.into());
     }
@@ -90,35 +68,6 @@ pub(crate) fn resolve_pid(ask: &Ask, src: &Sources, alive: &dyn Fn(u32) -> bool)
     found.ok_or_else(|| NOT_FOUND.to_string())
 }
 
-fn resolve_process(engine: &str, ask: &Ask, src: &Sources, alive: &dyn Fn(u32) -> bool) -> Result<u32, String> {
-    if let Some(pid) = ask.pid {
-        // 明確 pid：只認掃描到的代理、claude 工作階段、pi 登記視窗三種來源，而且引擎要對
-        let proc = src.procs.iter().find(|a| a.pid == pid);
-        if let Some(a) = proc {
-            if a.engine != engine {
-                return Err(PROC_MISSING_REASON.into());
-            }
-            return check_proc(a, alive);
-        }
-        let in_sessions = engine == "claude" && src.sessions.iter().any(|s| s.get("pid").and_then(Value::as_u64) == Some(pid as u64));
-        let in_pi = engine == "pi" && src.pi_windows.iter().any(|(_, p)| *p == pid);
-        return if (in_sessions || in_pi) && alive(pid) { Ok(pid) } else { Err(PROC_MISSING_REASON.into()) };
-    }
-    let a = src.procs.iter().find(|a| a.engine == engine && a.name() == ask.name).ok_or_else(|| PROC_MISSING_REASON.to_string())?;
-    check_proc(a, alive)
-}
-
-fn check_proc(a: &ProcAgent, alive: &dyn Fn(u32) -> bool) -> Result<u32, String> {
-    if a.background {
-        return Err(BACKGROUND_REASON.into());
-    }
-    if !alive(a.pid) {
-        return Err(GONE_REASON.into());
-    }
-    Ok(a.pid)
-}
-
-/// 往上找殼時可以穿過的程序（它們和代理共用同一個主控台）；遇到其他程序（explorer、IDE…）就停
 const WRAPPERS: &[&str] = &["cmd.exe", "powershell.exe", "pwsh.exe", "node.exe", "bun.exe", "python.exe", "pythonw.exe", "py.exe", "npm.exe", "npx.exe"];
 const MAX_WRAP_LEVELS: usize = 4;
 const WT_NAME: &str = "windowsterminal.exe";
@@ -169,11 +118,8 @@ mod tests {
     use serde_json::json;
     use std::cell::RefCell;
 
-    fn proc(pid: u32, engine: &str, label: Option<&str>, background: bool) -> ProcAgent {
-        ProcAgent { pid, engine: engine.into(), model: None, label: label.map(String::from), background, hidden: None, detail: None, place_unknown: false, partner_id: None }
-    }
-    fn ask<'a>(engine: &'a str, name: &'a str, kind: &'a str, pid: Option<u32>) -> Ask<'a> {
-        Ask { engine, name, kind, pid }
+    fn ask<'a>(engine: &'a str, name: &'a str) -> Ask<'a> {
+        Ask { engine, name }
     }
     fn all_alive(_: u32) -> bool {
         true
@@ -182,72 +128,39 @@ mod tests {
     #[test]
     fn claude_照舊依名字找工作階段() {
         let src = Sources { sessions: vec![json!({ "pid": 10, "name": "甲", "startedAt": 1, "kind": "interactive" })], ..Default::default() };
-        assert_eq!(resolve_pid(&ask("claude", "甲", "", None), &src, &all_alive), Ok(10));
-        assert_eq!(resolve_pid(&ask("", "甲", "", None), &src, &all_alive), Ok(10), "引擎沒寫當 Claude");
-        assert_eq!(resolve_pid(&ask("claude", "乙", "", None), &src, &all_alive), Err(NOT_FOUND.into()));
-        assert_eq!(resolve_pid(&ask("claude", "甲", "", None), &src, &|_| false), Err(NOT_FOUND.into()), "程序已不在");
+        assert_eq!(resolve_pid(&ask("claude", "甲"), &src, &all_alive), Ok(10));
+        assert_eq!(resolve_pid(&ask("", "甲"), &src, &all_alive), Ok(10), "引擎沒寫當 Claude");
+        assert_eq!(resolve_pid(&ask("claude", "乙"), &src, &all_alive), Err(NOT_FOUND.into()));
+        assert_eq!(resolve_pid(&ask("claude", "甲"), &src, &|_| false), Err(NOT_FOUND.into()), "程序已不在");
     }
 
     #[test]
     fn pi_用登記檔的pid() {
         let src = Sources { pi_windows: vec![("小派".into(), 20), ("小派-21".into(), 21)], ..Default::default() };
-        assert_eq!(resolve_pid(&ask("pi", "小派", "", None), &src, &all_alive), Ok(20));
-        assert_eq!(resolve_pid(&ask("pi", "小派-21", "", None), &src, &all_alive), Ok(21), "重名改成 名字-pid 的也對得上");
-        assert!(resolve_pid(&ask("pi", "小派", "", None), &src, &|p| p != 20).is_err(), "登記的程序死了");
-        assert_eq!(resolve_pid(&ask("pi", "不存在", "", None), &src, &all_alive), Err(NOT_FOUND.into()));
-    }
-
-    #[test]
-    fn 掃描條目_Grok_codex_gemini_pi_claude_用條目名對到pid() {
-        let procs = vec![proc(30, "grok", None, false), proc(31, "codex", None, false), proc(32, "gemini", None, false), proc(33, "pi", Some("MiniMax"), false), proc(34, "claude", None, false)];
-        let src = Sources { procs: procs.clone(), ..Default::default() };
-        for p in &procs {
-            let name = p.name();
-            assert_eq!(resolve_pid(&ask(&p.engine, &name, "process", None), &src, &all_alive), Ok(p.pid), "{name}");
-        }
-        assert!(resolve_pid(&ask("grok", "grok #99（前景）", "process", None), &src, &all_alive).is_err());
-    }
-
-    #[test]
-    fn 掃描條目_明確pid優先_但引擎要對得上() {
-        let src = Sources { procs: vec![proc(30, "grok", None, false)], ..Default::default() };
-        assert_eq!(resolve_pid(&ask("grok", "隨便", "process", Some(30)), &src, &all_alive), Ok(30));
-        assert!(resolve_pid(&ask("codex", "隨便", "process", Some(30)), &src, &all_alive).is_err(), "引擎不符不收");
-        assert!(resolve_pid(&ask("grok", "隨便", "process", Some(31)), &src, &all_alive).is_err(), "不在掃描結果的 pid 一律不收（不能拿來隱藏任意視窗）");
-        assert!(resolve_pid(&ask("grok", "隨便", "", Some(4)), &src, &all_alive).is_err(), "沒寫種類也要過同一道驗證");
-    }
-
-    #[test]
-    fn 掃描條目_背景執行與已結束_原因各自精確() {
-        let src = Sources { procs: vec![proc(40, "claude", None, true), proc(41, "grok", None, false)], ..Default::default() };
-        let bg = src.procs[0].name();
-        let e = resolve_pid(&ask("claude", &bg, "process", None), &src, &all_alive).unwrap_err();
-        assert!(e.contains("背景執行") && e.contains("沒有自己的終端機視窗"), "{e}");
-        let fg = src.procs[1].name();
-        let e = resolve_pid(&ask("grok", &fg, "process", None), &src, &|p| p != 41).unwrap_err();
-        assert!(e.contains("已經結束"), "{e}");
-        assert_ne!(resolve_pid(&ask("grok", "無此條目 #1（前景）", "process", None), &src, &all_alive).unwrap_err(), e);
+        assert_eq!(resolve_pid(&ask("pi", "小派"), &src, &all_alive), Ok(20));
+        assert_eq!(resolve_pid(&ask("pi", "小派-21"), &src, &all_alive), Ok(21), "重名改成 名字-pid 的也對得上");
+        assert!(resolve_pid(&ask("pi", "小派"), &src, &|p| p != 20).is_err(), "登記的程序死了");
+        assert_eq!(resolve_pid(&ask("pi", "不存在"), &src, &all_alive), Err(NOT_FOUND.into()));
     }
 
     #[test]
     fn asn自己的背景工作者_反灰並寫明原因() {
         let src = Sources { workers: vec!["Grok工作者".into(), "Gemini".into()], ..Default::default() };
         for (eng, name) in [("grok", "Grok工作者"), ("gemini", "Gemini"), ("acp", "Gemini")] {
-            let e = resolve_pid(&ask(eng, name, "", None), &src, &all_alive).unwrap_err();
+            let e = resolve_pid(&ask(eng, name), &src, &all_alive).unwrap_err();
             assert_eq!(e, "這是 ASN 內建通道的工作者，沒有終端機視窗", "{eng}/{name}");
         }
-        let e = resolve_pid(&ask("acp", "不在設定裡", "", None), &src, &all_alive).unwrap_err();
+        let e = resolve_pid(&ask("acp", "不在設定裡"), &src, &all_alive).unwrap_err();
         assert!(e.contains("工作者"), "引擎是 acp 本身就足以判定：{e}");
     }
 
     #[test]
     fn 非掃描非登記的其他引擎_回找不到() {
         let src = Sources::default();
-        assert_eq!(resolve_pid(&ask("grok", "某人", "", None), &src, &all_alive), Err(NOT_FOUND.into()));
-        assert_eq!(resolve_pid(&ask("codex", "某人", "", None), &src, &all_alive), Err(NOT_FOUND.into()));
+        assert_eq!(resolve_pid(&ask("grok", "某人"), &src, &all_alive), Err(NOT_FOUND.into()));
+        assert_eq!(resolve_pid(&ask("codex", "某人"), &src, &all_alive), Err(NOT_FOUND.into()));
     }
 
-    // ---- 由 pid 找視窗（假的作業系統，不碰任何真實視窗）----
     struct FakeOs {
         table: Vec<Proc>,
         consoles: Vec<(u32, ConsoleWin)>,

@@ -1,11 +1,3 @@
-//! 夥伴累積 token 合計（#2708）：每個視窗一筆（以夥伴代號＋對話編號認人），合計＝各視窗相加。
-//!
-//! - 讀對話檔、去重、增量讀取全部共用 `quota::usage::Scanner::file_tokens`（不另寫一份）；找對話檔共用
-//!   `partner_ops::find_transcript`；子代理的檔在 `<對話編號>/subagents/agent-*.jsonl`，一起加（另列「其中子代理」）。
-//! - 「本視窗」＝目前這個對話編號那一筆；「之前的視窗」＝同一位夥伴的其他筆。換班後新視窗是新的一筆，舊筆原封不動，所以不歸零；
-//!   同一個視窗重算只換掉自己那一筆，不會疊加。
-//! - 存檔走 `settings::atomic::write`。壞檔先改名備份再重開，原因寫 log。用量只存本機、不放信箱；重新計算只算本機。
-//! - 已知誤差：壓縮（compact）那一次呼叫的用量不在對話記錄裡，所以合計會略少於實際消耗。
 use crate::partner::id::PartnerId;
 use crate::usage::{FileTokens, Scanner};
 use serde::{Deserialize, Serialize};
@@ -13,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use crate::key_tables::SessionIdTable;
 
+pub mod codex;
 mod custom;
 pub use custom::{custom_of, publish_custom, rows_with_custom};
 use custom::with_custom;
@@ -85,9 +78,7 @@ pub struct WindowRow {
     pub custom_config: Option<bool>,
 }
 
-
 impl Book {
-    /// 放進（或換掉）一個視窗的數字。`confirmed_at_ms` 一定更新；`updated_at_ms` 只在數字真的變了才動
     pub fn put(&mut self, who: &PartnerId, sid: &str, main: FileTokens, sub: FileTokens, now_ms: u64) {
         let Some(w) = self.windows.iter_mut().find(|w| w.partner_id == *who && w.session_id == sid) else {
             self.windows.push(WindowUsage { partner_id: who.clone(), session_id: sid.to_string(), main, sub, updated_at_ms: now_ms, confirmed_at_ms: now_ms });
@@ -193,16 +184,10 @@ pub fn current(dir: &Path, who: &PartnerId, current_sid: &str, now_ms: u64) -> O
 }
 
 
-// ---------- 更新 ----------
-
 static SCANNER: Mutex<Option<Scanner>> = Mutex::new(None);
-/// 讀帳、改帳、寫帳整段只准一個人做
 static BOOK_LOCK: Mutex<()> = Mutex::new(());
-/// 已經記過「找不到對話檔」的對話編號：每個編號只記一次，找到或視窗消失就清掉
 static MISSING_TOLD: Mutex<Option<SessionIdTable<()>>> = Mutex::new(None);
-/// 對話編號 → 它在掃描器裡快取了哪些檔；視窗消失時用來清快取
 static CACHED: Mutex<Option<SessionIdTable<Vec<PathBuf>>>> = Mutex::new(None);
-/// 正在重新計算的視窗
 static RECALC_BUSY: Mutex<Option<SessionIdTable<()>>> = Mutex::new(None);
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -264,18 +249,21 @@ fn apply(book: &mut Book, who: &PartnerId, sid: &str, read: Result<(FileTokens, 
     Ok((v, true))
 }
 
-fn update(dir: &Path, who: &PartnerId, sid: &str, transcript: &Path, fresh: bool, now_ms: u64) -> Result<UsageView, String> {
+fn update(dir: &Path, who: &PartnerId, sid: &str, transcript: &Path, rollout: Option<&Path>, fresh: bool, now_ms: u64) -> Result<UsageView, String> {
     let _w = lock(&BOOK_LOCK);
     let mut g = lock(&SCANNER);
     let sc = g.get_or_insert_with(Scanner::default);
-    if fresh {
+    if fresh && rollout.is_none() {
         sc.forget(transcript);
         for f in subagent_files(transcript) {
             sc.forget(&f);
         }
     }
-    let (read, _) = read_window(sc, transcript);
     let mut book = load(dir)?;
+    let read = match rollout {
+        Some(p) => codex::read(p, sid, book.find(who, sid).map(|w| &w.main), true),
+        None => read_window(sc, transcript).0,
+    };
     let (v, changed) = apply(&mut book, who, sid, read, fresh, now_ms)?;
     if changed {
         save(dir, &book)?;
@@ -311,41 +299,46 @@ impl Drop for RecalcGuard {
     }
 }
 
-/// 「重新計算」：這個視窗的檔整份重讀，把自己那一筆換掉（不疊加）。只算本機。
-/// 這個視窗已經在算就直接回白話說明（連按不會排隊重讀）
 pub fn recalc(dir: &Path, who: &PartnerId, sid: &str, transcript: &Path, now_ms: u64) -> Result<UsageView, String> {
-    let Some(_busy) = RecalcGuard::try_begin(&recalc_key(dir, sid)) else { return Err("正在重新計算，請稍候".to_string()) };
-    update(dir, who, sid, transcript, true, now_ms).map(|v| with_custom(v, sid))
+    recalc_from(dir, who, sid, transcript, None, now_ms)
 }
 
-/// 定期更新（單一視窗）：接著上次的位置讀；檔案沒變也算確認過。正式的巡檢走 `refresh_all`，這支只有測試直接用
+pub fn recalc_codex(dir: &Path, who: &PartnerId, sid: &str, rollout: &Path, now_ms: u64) -> Result<UsageView, String> {
+    recalc_from(dir, who, sid, Path::new(""), Some(rollout), now_ms)
+}
+
+fn recalc_from(dir: &Path, who: &PartnerId, sid: &str, transcript: &Path, rollout: Option<&Path>, now_ms: u64) -> Result<UsageView, String> {
+    let Some(_busy) = RecalcGuard::try_begin(&recalc_key(dir, sid)) else { return Err("正在重新計算，請稍候".to_string()) };
+    update(dir, who, sid, transcript, rollout, true, now_ms).map(|v| with_custom(v, sid))
+}
+
 #[cfg(test)]
 pub fn refresh(dir: &Path, who: &PartnerId, sid: &str, transcript: &Path, now_ms: u64) -> Result<UsageView, String> {
-    update(dir, who, sid, transcript, false, now_ms).map(|v| with_custom(v, sid))
+    update(dir, who, sid, transcript, None, false, now_ms).map(|v| with_custom(v, sid))
 }
 
-// ---------- 橋每輪巡檢（#2708）----------
-
-/// 巡檢間隔（毫秒）：每輪只讀新增的部分，沒變也算確認過
 pub const TICK_MS: u64 = 30_000;
 
-/// 在各設定資料夾的 `projects` 底下找這個對話編號的對話檔（共用 `partner_ops::find_transcript`）
 pub fn transcript_in(roots: &[PathBuf], sid: &str) -> Option<PathBuf> {
     roots.iter().find_map(|r| super::partner_ops::find_transcript(&r.join("projects"), sid).map(|(p, _)| p))
 }
 
-/// 一個要巡檢的視窗：（夥伴代號、對話編號、壓縮次數；橋還沒數過是 None）
 pub type Target = (PartnerId, String, Option<u32>);
 
-/// 一輪巡檢：每個視窗接著讀、改帳（帳只讀一次、之後由呼叫端存一次）。
-/// 找不到對話檔的視窗不產生用量列（不放 0）；「找不到」每個對話編號只回報一次（`newly_missing`），找到或視窗消失就清掉記錄。
-/// 不在 `targets` 裡的視窗：清掉它在掃描器裡的快取（帳裡的舊筆要留著，那是「之前的視窗」的合計）。
-/// 回（用量列、帳有沒有改）
 #[allow(clippy::too_many_arguments)]
-fn refresh_targets(sc: &mut Scanner, book: &mut Book, roots: &[PathBuf], targets: &[Target], now_ms: u64, told: &mut SessionIdTable<()>, cached: &mut SessionIdTable<Vec<PathBuf>>, newly_missing: &mut Vec<String>) -> (Vec<WindowRow>, bool) {
+fn refresh_targets(sc: &mut Scanner, book: &mut Book, roots: &[PathBuf], rollouts: &SessionIdTable<PathBuf>, targets: &[Target], now_ms: u64, told: &mut SessionIdTable<()>, cached: &mut SessionIdTable<Vec<PathBuf>>, newly_missing: &mut Vec<String>) -> (Vec<WindowRow>, bool) {
     let mut rows = Vec::new();
     let mut changed = false;
     for (who, sid, compact) in targets {
+        if let Some(p) = rollouts.get(sid) {
+            told.remove(sid);
+            let read = codex::read(p, sid, book.find(who, sid).map(|w| &w.main), false);
+            if let Ok((_, c)) = apply(book, who, sid, read, false, now_ms) {
+                changed |= c;
+                rows.extend(book.row(who, sid, *compact, now_ms));
+            }
+            continue;
+        }
         let Some(path) = transcript_in(roots, sid) else {
             if told.insert(sid.clone(), ()).is_none() {
                 newly_missing.push(sid.clone());
@@ -376,8 +369,7 @@ fn prune(sc: &mut Scanner, targets: &[Target], told: &mut SessionIdTable<()>, ca
     }
 }
 
-/// 對每個視窗接著讀、存帳（一輪只讀一次帳、存一次），回回報名單用的列
-pub fn refresh_all(dir: &Path, roots: &[PathBuf], targets: &[Target], now_ms: u64) -> Vec<WindowRow> {
+pub fn refresh_all(dir: &Path, roots: &[PathBuf], rollouts: &SessionIdTable<PathBuf>, targets: &[Target], now_ms: u64) -> Vec<WindowRow> {
     let _w = lock(&BOOK_LOCK);
     let mut g = lock(&SCANNER);
     let sc = g.get_or_insert_with(Scanner::default);
@@ -389,7 +381,7 @@ pub fn refresh_all(dir: &Path, roots: &[PathBuf], targets: &[Target], now_ms: u6
     }
     let Ok(mut book) = load(dir) else { return Vec::new() };
     let mut newly = Vec::new();
-    let (rows, changed) = refresh_targets(sc, &mut book, roots, targets, now_ms, told_g.get_or_insert_with(Default::default), cached_g.get_or_insert_with(Default::default), &mut newly);
+    let (rows, changed) = refresh_targets(sc, &mut book, roots, rollouts, targets, now_ms, told_g.get_or_insert_with(Default::default), cached_g.get_or_insert_with(Default::default), &mut newly);
     for sid in newly {
         elog!("[用量合計] 巡檢找不到對話檔，對話編號長度 {}", sid.len());
     }
@@ -424,7 +416,7 @@ pub fn tick(dir: PathBuf, targets: Vec<Target>, now_ms: u64) {
     }
     LAST_MS.store(now_ms, SeqCst);
     spawn_round(move || {
-        let rows = refresh_all(&dir, &crate::claude_dirs::read_roots(), &targets, now_ms);
+        let rows = refresh_all(&dir, &crate::claude_dirs::read_roots(), &codex::rollouts(), &targets, now_ms);
         publish(&dir, now_ms, rows);
     });
 }
@@ -479,3 +471,5 @@ pub fn published_rows(dir: &Path, now_ms: u64) -> Vec<WindowRow> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod codex_tests;

@@ -44,10 +44,8 @@ fn source(text: &str) -> String {
     crate::settings::src_scan::strip_comments(&text.replace("\r\n", "\n"))
 }
 
-/// 主控台前台／背景切換照代號認人：目錄那一位記著的程序還在才認，請求上的名字不拿來找
 #[test]
-fn _2479_主控台請求照代號認出程序() {
-    use crate::launch::PartnerConsoleReq;
+fn _2479_目錄照代號認出還活著的程序() {
     let dir = directory();
     add(&dir, &p(1), "現名", "顯示名");
     dir.state.write().unwrap().rows.get_mut(&p(1)).unwrap().partner.process = Some(ProcRef(5000, 70_000));
@@ -58,14 +56,8 @@ fn _2479_主控台請求照代號認出程序() {
     assert_eq!(dir.live_pid(&p(1), &|_| None), None, "程序已經不在");
     assert_eq!(dir.live_pid(&p(2), &started), None, "沒有程序紀錄");
     assert_eq!(dir.live_pid(&p(3), &started), None, "目錄不認識");
-    let req = |id: PartnerId| PartnerConsoleReq { engine: "claude".into(), name: "別人".into(), partner_id: Some(id), ..Default::default() };
-    assert_eq!(req(p(1)).addressed(Some(&dir), &started).window, Some(Ok(5000)));
-    assert!(matches!(req(p(3)).addressed(Some(&dir), &started).window, Some(Err(_))), "找不到就是找不到，不改用名字");
-    assert!(matches!(req(p(1)).addressed(None, &started).window, Some(Err(_))), "橋沒在跑");
 }
 
-/// #2727：在線、沒有任何鍵的視窗才算「剛開、還沒對上號」。有穩定鍵（worker）的視窗算有鍵；離線的不算；有別把鍵的不算。
-/// 還原驗證：拿掉 `has_unpaired_online` 的「在線」條件 → 離線那段變紅；拿掉 `!working.contains` → worker 那段變紅；拿掉 `p.session.is_none()` 或 `p.terminal.is_none()` → 對應那段變紅
 #[cfg(desktop)]
 #[test]
 fn _2727_剛開沒鍵的在線視窗_穩定鍵算有鍵_離線不算() {
