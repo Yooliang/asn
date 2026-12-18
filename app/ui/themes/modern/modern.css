@@ -32,7 +32,7 @@
 :root[data-skin="modern"] .search-in svg circle,:root[data-skin="modern"] .search-in svg path{stroke-width:1.75}
 :root[data-skin="modern"] .buddy:hover,:root[data-skin="modern"] .room-btn:hover{background:var(--modern-hover);border-color:transparent}
 
-:root[data-skin="modern"] .aero-btn:hover,:root[data-skin="modern"] .gs-btn:hover,:root[data-skin="modern"] .pane-back:hover{background:var(--modern-hover)}
+:root[data-skin="modern"] .pane-back:hover{background:var(--modern-hover)}
 
 :root[data-skin="modern"] .ctab:hover{background:var(--modern-hover)}
 :root[data-skin="modern"] .ctab.on{border-color:var(--line);background:var(--panel)}
@@ -47,7 +47,6 @@
 :root[data-skin="modern"] .m-buddy:active{background:var(--modern-soft)}
 :root[data-skin="modern"] .m-av-wrap,:root[data-skin="modern"] .m-av-wrap .dp{width:44px;height:44px}
 
-:root[data-skin="modern"] .aero-btn.danger,:root[data-skin="modern"] .gs-btn.danger{border-color:#c4463d;background:#fff4f3;color:#b3261e;font-weight:600}
 
 :root[data-skin="modern"] .search input,:root[data-skin="modern"] .set-sel,:root[data-skin="modern"] .set-input,:root[data-skin="modern"] .set-area{border-color:#c9c6be}
 

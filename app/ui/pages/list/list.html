@@ -234,31 +234,16 @@
           <div class="nf-body m-sheet-body" :class="fourthPage && fourthPage.kind === 'acct' ? 'm-dv' : fourthPage && fourthPage.kind === 'guide' ? 'm-guide' : 'm-set-detail'">
             <asn-guide-page v-if="fourthPage && fourthPage.kind === 'guide'" :guides="narrowSet.guides" :open="narrowSet.guideOpen" @pick="narrowSet.pickGuide"></asn-guide-page>
             <asn-acct-tabs v-if="narrowSet.seg" :tab="narrowSet.acctTab" @pick="narrowSet.setAcctTab"></asn-acct-tabs>
-            <settings-panel v-if="narrowSet.panel" v-bind="narrowSet.panel" :cloud-key="narrowLeave.setKey" :peer-verify="peerVerify" :st="settingsState" :me-av="meAv" :profile-api="authApi" :account-auth="narrowAccountAuth" :remote-cli="narrowRemoteCli" :cloud-claim="cloudClaim" :screen="listScreen" :usage-bar="narrow.usageBar" @usage-bar="narrow.setUsageBar" @act="narrowSet.act" @avatar-file="pickAvatarFile" @dev="narrowSet.dev" :device-update="narrowDevice.devUpdate" :avatar-of="avOf" @device-update="narrowDevice.pressDevUpdate" @launch="openPartnerDlgOn" @buddy="narrowDevice.openBuddy"></settings-panel>
+            <settings-panel v-if="narrowSet.panel" v-bind="narrowSet.panel" :cloud-key="narrowLeave.setKey" :keep-key="keepKey" :peer-verify="peerVerify" :st="settingsState" :me-av="meAv" :profile-api="authApi" :account-auth="narrowAccountAuth" :remote-cli="narrowRemoteCli" :cloud-claim="cloudClaim" :screen="listScreen" :usage-bar="narrow.usageBar" @usage-bar="narrow.setUsageBar" @act="narrowSet.act" @avatar-file="pickAvatarFile" @dev="narrowSet.dev" :device-update="narrowDevice.devUpdate" :avatar-of="avOf" @device-update="narrowDevice.pressDevUpdate" @launch="openPartnerDlgOn" @buddy="narrowDevice.openBuddy"></settings-panel>
           </div>
         </section>
         <section class="m-pgin m-chat" aria-label="通知" v-if="paneOnly !== '' && !fourthViewing">
-          <asn-notice-page :rows="localNotices" :confirm="localConfirm" :chat="narrowNotice.chat" :me="me" :log="narrowNotice.log" :friend-av="narrowNotice.chat ? avOf(narrowNotice.chat) : ''" :me-av="meAv" :pane="narrowNotice.pane" :photo-api="photoApi" :hint-names="friends" :load-older="loadOlder"
-            @action="actLocalNotice" @dismiss="dismissLocalNotice" @yes="confirmLocalNotice" @no="cancelLocalNotice" @go="goNotice"></asn-notice-page>
+          <asn-notice-page :rows="localNotices" :confirm="localConfirm" :chat="narrowNotice.chat" :me="me" :log="narrowNotice.log" :friend-av="narrowNotice.chat ? avOf(narrowNotice.chat) : ''" :me-av="meAv" :pane="narrowNotice.pane" :photo-api="photoApi" :hint-names="friends" :load-older="loadOlder" :unread-count="noticeUnreadN"
+            @mark-all="markAllNotices" @action="actLocalNotice" @dismiss="dismissLocalNotice" @yes="confirmLocalNotice" @no="cancelLocalNotice" @go="goNotice"></asn-notice-page>
         </section>
         <div class="list notice-list" v-if="tab === 'notice' && paneOnly === ''">
           <asn-notice-list :rows="localNotices" :confirm="localConfirm" @action="actLocalNotice" @dismiss="dismissLocalNotice" @yes="confirmLocalNotice" @no="cancelLocalNotice"></asn-notice-list>
-          <div class="nt-chips" role="group" aria-label="通知分類">
-            <button v-for="c in NOTICE_CATS" :key="c.key" class="nt-chip" type="button" :class="{ on: noticeView.cat === c.key }" :aria-pressed="noticeView.cat === c.key" @click="noticeView.cat = c.key">{{ c.label }}</button>
-            <button class="gs-btn nt-all" type="button" :disabled="!noticeUnreadN" @click="markAllNotices">全部標為已讀</button>
-          </div>
-          <ul>
-            <li v-for="r in noticeShown" :key="r.key">
-              <button class="buddy nt-row" type="button" :class="{ on: ui.mode === 'merged' && ui.active === NOTICE_TAB && noticeView.sel === r.key, 'nt-unread': r.unread }" @click="openNoticeRow(r.key)">
-                <svg class="cat-ic nt-ic" :class="'nt-' + r.cat" viewBox="0 0 24 24" aria-hidden="true"><path :d="NOTICE_CAT_ICON[r.cat]"/></svg>
-                <span class="b-text">
-                  <span class="b-line"><span class="b-nick">{{ r.title }}</span><time class="nt-time">{{ noticeTime(r.t) }}</time></span>
-                  <span class="b-psm" v-if="r.summary">{{ r.summary }}</span>
-                </span>
-                <i class="nt-dot" v-if="r.unread" title="未讀" aria-label="未讀"></i>
-              </button>
-            </li>
-          </ul>
+          <asn-notice-feed-list v-model:cat="noticeView.cat" :cats="NOTICE_CATS" :rows="noticeShown" :unread-count="noticeUnreadN" :sel-key="ui.mode === 'merged' && ui.active === NOTICE_TAB ? noticeView.sel : ''" @open="openNoticeRow" @mark-all="markAllNotices"></asn-notice-feed-list>
           <div class="empty-list" v-if="!noticeShown.length && !localNotices.length">{{ noticeAll.length ? '這一類目前沒有通知。' : '目前沒有通知。' }}</div>
         </div>
         </section>
@@ -347,7 +332,7 @@
         <div class="pane panel-pane" v-if="view === 'chat' && ui.active === panelTabId(k) && ui.panel[k]">
           <guide-doc v-if="k === 'guide'" :guide="panelGuide"></guide-doc>
           <template v-else>
-            <settings-panel :title="panelTitle(k, ui.panel[k])" :st="settingsState" :cat-key="ui.panel[k]" :me-av="meAv" device-stack :dev="wideDev" @dev="wideDev = $event" :device-update="wideDevice.devUpdate" :avatar-of="avOf" @device-update="wideDevice.pressDevUpdate" @buddy="wideDevice.openBuddy" @act="applySetting" @avatar-file="pickAvatarFile" :usage-bar="paneOnly !== '' ? narrow.usageBar : null" :account-auth="narrowAccountAuth" :remote-cli="narrowRemoteCli" :cloud-claim="cloudClaim" :cloud-key="wideCloudKey" :screen="listScreen" v-bind="widePanel" @launch="openPartnerDlgOn" @usage-bar="narrow.setUsageBar"></settings-panel>
+            <settings-panel :title="panelTitle(k, ui.panel[k])" :st="settingsState" :cat-key="ui.panel[k]" :me-av="meAv" device-stack :dev="wideDev" @dev="wideDev = $event" :device-update="wideDevice.devUpdate" :avatar-of="avOf" @device-update="wideDevice.pressDevUpdate" @buddy="wideDevice.openBuddy" @act="applySetting" @avatar-file="pickAvatarFile" :usage-bar="paneOnly !== '' ? narrow.usageBar : null" :account-auth="narrowAccountAuth" :remote-cli="narrowRemoteCli" :cloud-claim="cloudClaim" :cloud-key="wideCloudKey" :keep-key="keepKey" :screen="listScreen" v-bind="widePanel" @launch="openPartnerDlgOn" @usage-bar="narrow.setUsageBar"></settings-panel>
           </template>
         </div>
       </template>
@@ -491,7 +476,7 @@
             <option v-if="!partnerCwdChoices.length" value="" disabled>（還沒有資料夾）</option>
             <option v-for="c in partnerCwdChoices" :key="c" :value="c">{{ c }}</option>
           </select>
-          <button class="aero-btn" type="button" v-if="partnerDlg.node === selfNode" @click.prevent="browsePartnerCwd" aria-label="瀏覽資料夾">瀏覽…</button>
+          <asn-button level="text" v-if="partnerDlg.node === selfNode" @click.prevent="browsePartnerCwd" aria-label="瀏覽資料夾">瀏覽…</asn-button>
         </span>
       </label>
       <asn-status kind="warn" v-if="!partnerCwdChoices.length" :text="partnerDlg.node === selfNode ? CWD_EMPTY_HINT : '這台設備還沒有開放的工作資料夾'"></asn-status>
@@ -499,15 +484,14 @@
       <label>第一句話（選填）<textarea class="set-area" rows="2" v-model="partnerDlg.firstMessage" maxlength="4000" aria-label="第一句話"></textarea></label>
       </div>
       <asn-status v-if="partnerDlg.error" kind="fail" :text="partnerDlg.error"></asn-status>
-      <div class="partner-actions" v-if="partnerDlg.progress">
-        <button v-for="a in partnerActions" :key="a" class="aero-btn" type="button" :class="{ primary: a === 'chat' || a === 'retry' || a === 'roster' || a === 'view' }" @click="partnerAct(a)">{{ LAUNCH_ACTION_TEXT[a] }}</button>
-      </div>
-      <div class="partner-actions" v-else>
-        <button class="aero-btn" type="button" v-if="partnerDlg.step === 1" @click="closePartnerDlg">取消</button>
-        <button class="aero-btn" type="button" v-else @click="partnerDlg.step -= 1">〈 上一步</button>
-        <button class="aero-btn primary" type="button" v-if="partnerDlg.step < 3" :disabled="!partnerCanNext" @click="partnerNext">下一步 〉</button>
-        <button class="aero-btn primary" type="button" v-else :disabled="partnerDlg.busy || !partnerCanRun" @click="submitPartnerDlg">{{ partnerDlg.busy ? '送出中…' : '開始' }}</button>
-      </div>
+      <asn-actions class="partner-actions" v-if="partnerDlg.progress">
+        <asn-button v-for="a in partnerActions" :key="a" :level="a === 'chat' || a === 'retry' || a === 'roster' || a === 'view' ? 'primary' : 'secondary'" @click="partnerAct(a)">{{ LAUNCH_ACTION_TEXT[a] }}</asn-button>
+      </asn-actions>
+      <asn-actions class="partner-actions" v-else>
+        <asn-button v-if="partnerDlg.step === 1" @click="closePartnerDlg">取消</asn-button>
+        <asn-button v-else @click="partnerDlg.step -= 1">〈 上一步</asn-button>
+        <asn-button level="primary" :state="partnerDlg.step === 3 &amp;&amp; partnerDlg.busy ? 'busy' : ''" :disabled="partnerDlg.step < 3 ? !partnerCanNext : !partnerCanRun" @click="partnerDlg.step < 3 ? partnerNext() : submitPartnerDlg()">{{ partnerDlg.step < 3 ? '下一步 〉' : partnerDlg.busy ? '送出中…' : '開始' }}</asn-button>
+      </asn-actions>
   </asn-dialog>
   <asn-term-prompt v-if="termPrompt && !(view === 'chat' && termPaneActive && termPaneRow.id === termPrompt.row.id)" :key="termPrompt.key" :prompt="termPrompt" :st="terms" :will="termWill" @pick="termPick" @dismiss="termDismiss" @confirm="termConfirm"></asn-term-prompt>
 

@@ -9,7 +9,7 @@ import { createInviteHold } from '../../lib/rooms/invite-hold.mjs'
 import { createSendAttachTo } from '../../lib/photo/attach-send.mjs'
 import { copyText, memberFriendId } from '../../lib/rooms/groups.mjs'
 import { isRoomChat, roomIdOf } from '../../lib/mobile/mobile-rooms.mjs'
-import { androidBridge } from '../../lib/mobile/mobile.mjs'
+import { androidBridge } from '../../shells/android-bridge.mjs'
 import { bindShellEvents } from '../../lib/mobile/shell-events.mjs'
 import { speakerFor } from '../../lib/mobile/mobile-speak.mjs'
 import { phonePrefsSaver } from './phone-vibrate.mjs'
@@ -276,6 +276,11 @@ watch(launchPending, (list, before) => {
   }
   sync()
 })
+
+export function showDeviceSettings() {
+  ui.panel.setting = 'devices'
+  Object.assign(ui, openChatTab(ui, panelTabId('setting'), ui.pinnedChat))
+}
 
 const panelAim = createPanelAim()
 export const panelHello = kind => ({ kind, key: ui.panel[kind], node: panelAim.take(kind) })

@@ -1,7 +1,6 @@
 {
  "note": "提示類 class 的基準（#2425，棘輪）。這是舊畫面還在用的提示樣式，只准減少：搬完頁面、class 消失了就從這裡刪掉。新的提示樣式要用 AsnStatus／AsnNote，不准加進這份。規則見 docs/畫面規範.md〈四之一、訊息與提示的位置〉。更新（只會刪掉已消失的）：ASN_GOLDEN_UPDATE=1 node --test test/ui/hint-classes.test.mjs",
  "classes": {
-  "asn-row-hint": ["ui/parts/parts.css","ui/parts/setting-parts.mjs"],
   "boot-fail": ["ui/pages/askpass/askpass.html","ui/pages/chat/chat.html","ui/pages/list/list.html","ui/pages/login/login.html","ui/pages/onboard/onboard.html","ui/pages/panel/panel.html","ui/pages/setup-progress/setup-progress.html"],
   "call-end-note": ["ui/lib/chat/chatpane/template.mjs","ui/themes/base/mobile.css"],
   "m-err": ["ui/themes/base/mobile.css","ui/parts/notify-panel.mjs","ui/parts/profile-panel.mjs"],

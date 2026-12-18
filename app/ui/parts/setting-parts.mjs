@@ -1,10 +1,4 @@
-import { AsnButton, AsnHelp, AsnNote } from '../lib/core/ui-kit.mjs'
-
-export const AsnSettingCard = {
-  name: 'AsnSettingCard',
-  props: { title: { type: String, default: '' } },
-  template: `<section class="asn-card"><h3 class="asn-card-title" v-if="title">{{ title }}</h3><slot></slot></section>`,
-}
+import { AsnHelp } from '../lib/core/ui-kit.mjs'
 
 export const AsnSettingSection = {
   name: 'AsnSettingSection',
@@ -15,8 +9,8 @@ export const AsnSettingSection = {
 export const AsnSettingRow = {
   name: 'AsnSettingRow',
   components: { AsnHelp },
-  props: { label: { type: String, default: '' }, hint: { type: String, default: '' }, help: { type: String, default: '' } },
-  template: `<div class="asn-row"><div class="asn-row-label"><span>{{ label }}</span><small class="asn-row-hint" v-if="hint">{{ hint }}</small></div><asn-help v-if="help" :text="help" :label="label + '說明'"></asn-help><div class="asn-row-ctl"><slot></slot></div><slot name="under"></slot></div>`,
+  props: { label: { type: String, default: '' }, help: { type: String, default: '' } },
+  template: `<div class="asn-row"><div class="asn-row-label"><span>{{ label }}</span></div><asn-help v-if="help" :text="help" :label="label + '說明'"></asn-help><div class="asn-row-ctl"><slot></slot></div><slot name="under"></slot></div>`,
 }
 
 export const AsnToggle = {
@@ -30,7 +24,7 @@ export const AsnToggle = {
   template: `<button type="button" role="switch" :class="['asn-toggle', { 'is-on': modelValue, 'is-disabled': disabled }]" :aria-checked="modelValue ? 'true' : 'false'" :aria-label="label || null" :disabled="disabled" @click="onClick"><span class="asn-toggle-track" aria-hidden="true"><span class="asn-toggle-knob"></span></span><span v-if="label">{{ label }}</span><slot></slot></button>`,
 }
 
-export function selectOptions(options) {
+function selectOptions(options) {
   return (Array.isArray(options) ? options : []).filter(o => o && o.value !== undefined && o.value !== null && typeof o.label === 'string')
     .map(o => ({ value: String(o.value), label: o.label }))
 }
@@ -77,15 +71,3 @@ export const AsnText = {
   },
   template: `<input class="asn-text" :type="type" :value="modelValue" :placeholder="placeholder || null" :inputmode="inputmode || null" :enterkeyhint="enterkeyhint || null" :maxlength="maxlength > 0 ? maxlength : null" :disabled="disabled" :aria-label="label || null" @input="onInput" @change="onChange" @keydown.enter="onEnter">`,
 }
-
-// ---------- 按鈕：包 #2105 的 AsnButton（級別、狀態不變），只多一個 class 讓最小高度跟著點擊尺寸 ----------
-export const AsnPartButton = {
-  name: 'AsnPartButton',
-  components: { AsnButton },
-  props: { level: { type: String, default: 'secondary' }, state: { type: String, default: '' }, disabled: { type: Boolean, default: false } },
-  emits: ['click'],
-  template: `<asn-button class="asn-part-btn" :level="level" :state="state" :disabled="disabled" @click="$emit('click', $event)"><slot></slot></asn-button>`,
-}
-
-
-export const PARTS_U1 = Object.freeze({ AsnSettingCard, AsnSettingSection, AsnSettingRow, AsnToggle, AsnSelect, AsnText, AsnPartButton, AsnNote })
