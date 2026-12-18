@@ -7,6 +7,7 @@ import re
 import secrets
 import sys
 import time
+import unicodedata
 from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -16,12 +17,15 @@ import poll
 DEFAULT_LIMIT = 5
 PREVIEW_CHARS = 80
 CLAIM_TTL_SECS = 600
-ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+ID_PATTERN = re.compile(r"^[A-Za-z0-9][^\s/\\]*$")
 
 
 def valid_id(mail_id):
     return (isinstance(mail_id, str) and bool(ID_PATTERN.match(mail_id))
-            and ".." not in mail_id)
+            and ".." not in mail_id
+            and all(unicodedata.category(ch)
+                    not in ("Cc", "Cf", "Cs", "Zl", "Zp") for ch in mail_id)
+            and 0 < len(mail_id.encode("utf-8")) <= 200)
 
 
 def parse_time(value):
@@ -36,12 +40,36 @@ def parse_time(value):
     return moment.astimezone(timezone.utc)
 
 
+def read_jsonl_tolerant(path):
+    records = []
+    skipped = 0
+    try:
+        handle = open(path, "rb")
+    except FileNotFoundError:
+        return records, skipped
+    with handle:
+        for raw in handle:
+            if not raw.strip():
+                continue
+            try:
+                record = json.loads(raw.decode("utf-8"))
+            except (ValueError, UnicodeDecodeError):
+                skipped += 1
+                continue
+            if not isinstance(record, dict):
+                skipped += 1
+                continue
+            records.append(record)
+    return records, skipped
+
+
 def read_records(state_dir):
     mails = []
     seen = set()
-    skipped = 0
-    for record in poll.read_jsonl(os.path.join(state_dir, "inbox.jsonl")):
-        mail_id = record.get("id") if isinstance(record, dict) else None
+    records, skipped = read_jsonl_tolerant(
+        os.path.join(state_dir, "inbox.jsonl"))
+    for record in records:
+        mail_id = record.get("id")
         if not valid_id(mail_id):
             skipped += 1
             continue
@@ -50,8 +78,15 @@ def read_records(state_dir):
             continue
         seen.add(mail_id)
         mails.append(record)
-    done = {record.get("id") for record in poll.read_jsonl(
-        os.path.join(state_dir, "done.jsonl")) if isinstance(record, dict)}
+    done_records, done_skipped = read_jsonl_tolerant(
+        os.path.join(state_dir, "done.jsonl"))
+    skipped += done_skipped
+    done = set()
+    for record in done_records:
+        if valid_id(record.get("id")):
+            done.add(record["id"])
+        else:
+            skipped += 1
     return mails, done, skipped
 
 
@@ -159,8 +194,10 @@ def resolve(mails, want):
 
 def claim(state_dir, mails, done, want, now=None):
     with claim_lock(state_dir):
-        fresh_mails, fresh_done, _ = read_records(state_dir)
-        return claim_locked(state_dir, fresh_mails, fresh_done, want, now=now)
+        fresh_mails, fresh_done, skipped = read_records(state_dir)
+        mail_id, token = claim_locked(
+            state_dir, fresh_mails, fresh_done, want, now=now)
+        return mail_id, token, skipped
 
 
 def claim_locked(state_dir, mails, done, want, now=None):
@@ -211,10 +248,30 @@ def claim_locked(state_dir, mails, done, want, now=None):
     raise ValueError("這封信已被認領（含自己先前認領）")
 
 
+def seal_partial_line(path):
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            if f.tell() == 0:
+                return
+            f.seek(-1, os.SEEK_END)
+            if f.read(1) == b"\n":
+                return
+    except FileNotFoundError:
+        return
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND, 0o600)
+    with os.fdopen(fd, "ab") as f:
+        f.write(b"\n")
+        f.flush()
+        os.fsync(f.fileno())
+
+
 def mark_done(state_dir, mails, done, wants, token=None):
     with claim_lock(state_dir):
-        fresh_mails, fresh_done, _ = read_records(state_dir)
-        return mark_done_locked(state_dir, fresh_mails, fresh_done, wants, token=token)
+        fresh_mails, fresh_done, skipped = read_records(state_dir)
+        marked = mark_done_locked(
+            state_dir, fresh_mails, fresh_done, wants, token=token)
+        return marked, skipped
 
 
 def mark_done_locked(state_dir, mails, done, wants, token=None):
@@ -226,8 +283,10 @@ def mark_done_locked(state_dir, mails, done, wants, token=None):
     marked = []
     for mail_id in mail_ids:
         if mail_id not in done:
+            done_path = os.path.join(state_dir, "done.jsonl")
+            seal_partial_line(done_path)
             poll.append_durable(
-                os.path.join(state_dir, "done.jsonl"),
+                done_path,
                 {"id": mail_id,
                  "done_at": datetime.now(timezone.utc).isoformat()})
             done.add(mail_id)
@@ -267,11 +326,13 @@ def main(argv=None):
     try:
         mails, done, skipped = read_records(state_dir)
         if args.cmd == "claim":
-            mail_id, token = claim(state_dir, mails, done, args.id)
-            return asn.emit(200, {"claimed": mail_id, "token": token})
+            mail_id, token, skipped = claim(state_dir, mails, done, args.id)
+            return asn.emit(200, {"claimed": mail_id, "token": token,
+                                  "skipped": skipped})
         if args.cmd == "done":
-            return asn.emit(200, {"done": mark_done(
-                state_dir, mails, done, args.ids, token=args.token)})
+            marked, skipped = mark_done(
+                state_dir, mails, done, args.ids, token=args.token)
+            return asn.emit(200, {"done": marked, "skipped": skipped})
         since = None
         if getattr(args, "since", None):
             since = parse_time(args.since)
