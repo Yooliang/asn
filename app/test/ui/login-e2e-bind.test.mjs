@@ -3,17 +3,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
-import { defaultExe, hooksExe, hooksExeSkip, runShot } from '../smoke/shots/shot.mjs'
+import { defaultExe, e2eTmpDir, hooksExe, hooksExeSkip, runShot } from '../smoke/shots/shot.mjs'
 
 const e2eOpts = { skip: !fs.existsSync(defaultExe) && '先執行 npm run build', timeout: 120_000 }
-// 要設 ASN_SHOT_LOGIN 的情境只有 test-hooks 版 exe 讀得到（正式版讀不到，#2163 PR-3b）；CI 設 ASN_E2E_REQUIRE_HOOKS=1，找不到就紅而不是略過
 const hooksOpts = { skip: hooksExeSkip(), timeout: 120_000 }
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-// noTabs 的證據：沒有任何逐頁籤（tabs-*，登入畫面那張 tabs-login 除外）與分離視窗（panel-*）的截圖檔。拿掉 noTabs，這條就紅
 const assertNoTabShots = r => assert.deepEqual(r.files.filter(f => /^(tabs-(?!login)|panel-)/.test(f)), [], 'noTabs 不該拍逐頁籤截圖')
-const tmpOut = tag => fs.mkdtempSync(path.join(os.tmpdir(), `asn-e2e-${tag}-`))
+const tmpOut = tag => e2eTmpDir(`asn-e2e-${tag}-`)
 
 test('已有金鑰、選了暫時不登入：照舊進名單，不打帳號 API', e2eOpts, async () => {
   const r = await runShot(tmpOut('key-skipped'), defaultExe, { login: 'skipped', noTabs: true })
