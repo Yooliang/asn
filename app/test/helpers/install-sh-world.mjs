@@ -90,7 +90,7 @@ case "$1" in
   show) case "$3" in
       --property=FragmentPath) [ ! -f "$u" ] || echo "$u" ;;
       --property=User) sed -n 's/^User=//p' "$u" ;;
-      --property=OOMPolicy) [ ! -f "$u" ] || ${oldSystemd ? ':' : 'echo stop'} ;;
+      --property=OOMPolicy) [ ! -f "$ASN_TEST_DIR/loaded/$n" ] || ${oldSystemd ? ':' : 'echo stop'} ;;
       --property=Restart) both | sed -n 's/^Restart=//p' | tail -n 1 ;;
       --property=ExecStart) [ "$n" != "${blankExecStart || 'none'}" ] || exit 0; l=$(both | sed -n 's/^ExecStart=\(\/[^ ]* run.*\)$/\1/p' | tail -n 1); [ -z "$l" ] || echo "{ path=$(echo "$l" | cut -d' ' -f1) ; argv[]=$l ; ignore_errors=no ; pid=0 }" ;;
       --property=ExecStartPre) both | sed -n 's/^ExecStartPre=-\(.*\)$/{ path=guard ; argv[]=\1 ; ignore_errors=yes }/p' ;;
@@ -98,6 +98,7 @@ case "$1" in
     esac
     exit 0 ;;
   enable | restart) : > "$ASN_TEST_DIR/active" ;;
+  daemon-reload) for f in "$ASN_TEST_DIR"/units/*.service; do [ ! -f "$f" ] || : > "$ASN_TEST_DIR/loaded/$(basename "$f")"; done ;;
 esac
 echo "systemctl $*" >> "$ASN_TEST_DIR/calls"`)
     for (const tool of ['install', 'mv']) {
@@ -106,7 +107,7 @@ echo "systemctl $*" >> "$ASN_TEST_DIR/calls"`)
     }
     stub('curl', (curlFails ? `for a; do case "$a" in *${curlFails}*) echo "curl: (22) 404" >&2; exit 22 ;; esac; done; ` : '') + 'for a; do [ "$prev" = -o ] && out=$a; prev=$a; url=$a; done; cp "$ASN_TEST_DIR/site/${url#https://*/}" "$out"')
     const patched = script.replace('system_dir=/usr/local/bin\n', 'system_dir=$ASN_TEST_DIR/dest\n').replace('unit_dir=/etc/systemd/system\n', 'unit_dir=$ASN_TEST_DIR/units\n')
-    const boot = 'cd "$0" && ASN_TEST_DIR=$(pwd) && export ASN_TEST_DIR && PATH="$ASN_TEST_DIR/bin:$PATH" && export PATH && sh'
+    const boot = 'cd "$0" && ASN_TEST_DIR=$(pwd) && export ASN_TEST_DIR && mkdir -p loaded && for f in units/*.service; do [ ! -f "$f" ] || : > "loaded/$(basename "$f")"; done && PATH="$ASN_TEST_DIR/bin:$PATH" && export PATH && sh'
     const top = dir.replaceAll('\\', '/')
     const move = { ASN_MOVE_TEST: '1', ASN_MOVE_SYSTEMCTL: `${top}/bin/systemctl`, ASN_MOVE_UNIT_DIR: `${top}/units`, ASN_MOVE_LIB_DIR: `${top}/guard`, ASN_MOVE_HOME: `${top}/home`, ASN_MOVE_SETTLE: '0' }
     const r = spawnSync('sh', ['-c', boot, top], { input: patched, encoding: 'utf8', env: { ...process.env, ...move, SUDO_USER: sudoUser, ASN_USER: asnUser, ASN_TEST_LOGIN_EXIT: loginExit } })

@@ -28,7 +28,7 @@ test('#5082 範本與 install.sh 新寫的服務都明寫 OOMPolicy=continue 與
   assert.ok(lines(w.read(UNIT)).includes('OOMPolicy=continue'))
   assert.equal(w.read(DROP), '')
   assert.doesNotMatch(r.stdout, SAID)
-  assert.doesNotMatch(r.stdout, OLD, '新裝時單元還沒裝進去就判斷，會把支援的 systemd 誤報成太舊')
+  assert.doesNotMatch(r.stdout, OLD, '新裝時單元還沒裝好、還沒重新載入就判斷，會把支援的 systemd 誤報成太舊')
 })
 
 test('#5082 已裝的服務沒寫 OOMPolicy：重跑只另外補一個 drop-in，原本的單元一個字都不動，再重跑不重複補', { skip }, async () => {
