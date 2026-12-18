@@ -90,7 +90,7 @@ fn context_fields(v: &Value) -> (Option<u8>, Option<u64>, Option<u64>) {
     let used = v.get("contextUsed").and_then(Value::as_u64).filter(|n| *n > 0);
     let limit = v.get("contextLimit").and_then(Value::as_u64).filter(|n| *n > 0);
     match (used, limit) {
-        (Some(used), Some(limit)) => (Some(((used as u128 * 100 + limit as u128 / 2) / limit as u128).min(100) as u8), Some(used), Some(limit)),
+        (Some(used), Some(limit)) => (crate::bridge::roster::usage_pct(used, limit), Some(used), Some(limit)),
         _ => (None, None, None),
     }
 }
