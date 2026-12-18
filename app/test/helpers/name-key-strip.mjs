@@ -37,13 +37,12 @@ const regexEnd = (text, i) => {
   return -1
 }
 
-/** JS／TS／Kotlin 去註解。regex=false 時不認正規式字面（Kotlin）；htmlInStrings=true 時，字串（引號或樣板字串）同一段裡自己收尾的 <!-- --> 也換成空白，跨字串或跨到程式本身的 <!-- 不動；maskLiterals 把字串／樣板／正規式內容換成底線，給 'blank' 換成空白（正規式旗標也一併空白），分隔符與 ${} 裡的程式保留 */
 export function stripSlashComments(text, { regex = true, htmlInStrings = false, maskLiterals = false } = {}) {
   let out = ''
   let i = 0
   let last = ''
   let word = ''
-  const templates = []   // 每一層 ${ } 裡還沒收的大括號數
+  const templates = []
   const keep = (end, mark, chunk = text.slice(i, end)) => { out += chunk; i = end; last = mark; word = '' }
   const drop = end => { out += blank(text.slice(i, end)); i = end }
   const htmlOf = end => (htmlInStrings ? stripXmlComments(text.slice(i, end)) : undefined)
