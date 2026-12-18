@@ -1,8 +1,8 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { flushRosterBellLater, ROSTER_BELL_DUE_MAX_MS, ROSTER_BELL_MARGIN_MS, rosterBellDueMs, scheduleRosterBellFlush } from "./roster_bell.ts";
 
-const index = Deno.readTextFileSync(new URL("../relay/index.ts", import.meta.url));
-const sql = Deno.readTextFileSync(new URL("../../migrations/20261219120000_roster_bell_merge.sql", import.meta.url));
+const index = Deno.readTextFileSync(new URL("../relay/index.ts", import.meta.url)).replace(/\r\n/g, "\n");
+const sql = Deno.readTextFileSync(new URL("../../migrations/20261219120000_roster_bell_merge.sql", import.meta.url)).replace(/\r\n/g, "\n");
 
 function fake(replies: Array<{ data: unknown; error?: unknown }>) {
   const calls: Array<[string, Record<string, unknown>]> = [];
