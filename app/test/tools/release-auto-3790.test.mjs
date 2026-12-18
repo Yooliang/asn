@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AUTO_RELEASE_EVERY_MS, STUCK_ROUNDS_TO_POST, autoReleaseRound, checkRollupProblems, realTagCheck, tagPlan, versionOfBranch } from '../../../release/release_auto.mjs'
+import { AUTO_RELEASE_EVERY_MS, STUCK_ROUNDS_TO_POST, autoReleaseRound, checkRollupProblems, lineBlockers, realTagCheck, tagPlan, versionOfBranch } from '../../../release/release_auto.mjs'
 import { diffProblems } from '../../../release/diff_check.mjs'
 import { parseArgs } from '../../../release/auto_publish.mjs'
 
@@ -14,29 +14,29 @@ const goodPatch = [
   'diff --git a/app/CHANGELOG.md b/app/CHANGELOG.md\n--- a/app/CHANGELOG.md\n+++ b/app/CHANGELOG.md\n@@ -1,2 +1,5 @@\n+## 0.3.31（2026-12-16）\n+\n+- 改善：甲\n x\n',
 ].join('')
 
-test('#3790 差異內容：版本檔只准動版本那一行，更新說明只准新增', () => {
+test('#3790 差異內容：版本檔只准動版本那一行，更新說明不在這裡比（#5099）', () => {
   assert.deepEqual(diffProblems(goodPatch, '0.3.31'), [])
   const sneaky = goodPatch.replace('+version = "0.3.31"', '+version = "0.3.31"\n+build = "x.rs"')
   assert.match(diffProblems(sneaky, '0.3.31').join(), /Cargo.toml 改的不只是版本那一行/)
   const other = goodPatch.replace('-  "version": "0.3.30",', '-  "name": "asn",')
   assert.match(diffProblems(other, '0.3.31').join(), /不只是版本/)
   const del = goodPatch.replace('@@ -1,2 +1,5 @@', '@@ -1,2 +1,5 @@\n-舊的一行')
-  assert.match(diffProblems(del, '0.3.31').join(), /CHANGELOG.md 有被刪掉的行/)
+  assert.deepEqual(diffProblems(del, '0.3.31'), [], '更新說明刪行由 changelogProblems 逐字比對擋，這裡不比')
   const junk = goodPatch.replace('+- 改善：甲', '+- 改善：甲\n+curl evil')
-  assert.match(diffProblems(junk, '0.3.31').join(), /不是標題或條列/)
+  assert.deepEqual(diffProblems(junk, '0.3.31'), [], '更新說明內容由 changelogProblems 把關，這裡不比')
   assert.match(diffProblems(`${goodPatch}diff --git a/x b/x\nnew file mode 100644\n`, '0.3.31').join(), /改名、新增、刪除/)
   assert.match(diffProblems(goodPatch.split('diff --git a/app/src-tauri/Cargo.lock')[0], '0.3.31').join(), /差異裡沒有 app\/src-tauri\/Cargo.lock/)
 })
 
-test('#3790 差異內容：新增的版本要等於分支版號，標題也要是這一版，++／-- 開頭的內容行照樣算', () => {
+test('#3790 差異內容：新增的版本要等於分支版號，更新說明標題不在這裡比（#5099）', () => {
   assert.match(diffProblems(goodPatch.replace('+version = "0.3.31"', '+version = "9.9.9"'), '0.3.31').join(), /Cargo.toml 新的版本不是這一版/)
   assert.match(diffProblems(goodPatch.replace('+  "version": "0.3.31",', '+  "version": "0.3.99",'), '0.3.31').join(), /package.json 新的版本不是這一版/)
   assert.match(diffProblems(goodPatch, '0.3.32').join(), /新的版本不是這一版/)
-  assert.match(diffProblems(goodPatch.replace('+## 0.3.31（2026-12-16）', '+## 0.3.99（2026-12-16）'), '0.3.31').join(), /標題不是這一版/)
+  assert.deepEqual(diffProblems(goodPatch.replace('+## 0.3.31（2026-12-16）', '+## 0.3.99（2026-12-16）'), '0.3.31'), [], '更新說明標題版號由 changelogProblems 擋')
   const hidden = goodPatch.replace('+- 改善：甲', '+- 改善：甲\n+++ b/evil\n+--- a/evil')
-  assert.match(diffProblems(hidden, '0.3.31').join(), /不是標題或條列/)
+  assert.deepEqual(diffProblems(hidden, '0.3.31'), [])
   const hiddenRemoval = goodPatch.replace('@@ -1,2 +1,5 @@', '@@ -1,2 +1,5 @@\n--- 舊的一行')
-  assert.match(diffProblems(hiddenRemoval, '0.3.31').join(), /CHANGELOG.md 有被刪掉的行/)
+  assert.deepEqual(diffProblems(hiddenRemoval, '0.3.31'), [])
 })
 
 test('#3790 檢查結果：舊式狀態要成功、略過與中立算過', () => {
@@ -50,6 +50,20 @@ test('#3790 標籤計畫：電腦、Linux、手機三個，已有的略過', () 
   assert.deepEqual(plan.map(p => [p.tag, p.exists]), [['v0.3.31', true], ['android-v0.3.31', false], ['linux-v0.3.31', false]])
   assert.equal(versionOfBranch('release/0.3.31'), '0.3.31')
   assert.equal(versionOfBranch('release/0.3.31-x'), null)
+})
+
+test('#5099 發版線 PR 內文有「發版前要處理」或舊名「併之前要處理」都擋打標籤', () => {
+  const base = {
+    state: 'OPEN', isDraft: true, isCrossRepository: false,
+    author: { login: 'bot' }, title: 'release: 0.3.31（發版線，不合併）',
+    headRefName: 'release/0.3.31', headRefOid: 'a'.repeat(40), labels: [],
+    files: ['app/package.json', 'app/src-tauri/tauri.conf.json', 'app/src-tauri/Cargo.toml', 'app/src-tauri/Cargo.lock', 'app/CHANGELOG.md'],
+    patch: goodPatch,
+  }
+  const body = h => `起點：${'b'.repeat(40)}\n\n### ${h}\n- 官網不收這一條，發版前要改寫（#9）`
+  assert.deepEqual(lineBlockers({ ...base, body: `起點：${'b'.repeat(40)}` }, { authors: ['bot'] }), [])
+  assert.match(lineBlockers({ ...base, body: body('發版前要處理') }, { authors: ['bot'] }).join(), /發版前要處理/)
+  assert.match(lineBlockers({ ...base, body: body('併之前要處理') }, { authors: ['bot'] }).join(), /併之前要處理/, '改名前開的發版線 PR 用舊段落名，一樣要擋')
 })
 
 const ok = { status: 0, stderr: '' }

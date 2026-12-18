@@ -81,9 +81,9 @@ const code = text => `\`${String(text).replace(/`/g, '')}\``
 
 export function noteWarnings(notes) {
   const out = []
-  if (notes.length > LIMITS.itemsMax) out.push(`更新說明共 ${notes.length} 條，超過官網上限 ${LIMITS.itemsMax} 條，併之前要合併到上限以內`)
+  if (notes.length > LIMITS.itemsMax) out.push(`更新說明共 ${notes.length} 條，超過官網上限 ${LIMITS.itemsMax} 條，發版前要合併到上限以內`)
   for (const n of notes) {
-    if (checkText(n.line, LIMITS.itemLen) !== 'ok') out.push(`官網不收這一條，併之前要改寫（${refs(n.numbers)}）`)
+    if (checkText(n.line, LIMITS.itemLen) !== 'ok') out.push(`官網不收這一條，發版前要改寫（${refs(n.numbers)}）`)
   }
   return out
 }
@@ -102,7 +102,7 @@ export function prBody({ version, previous, lastTag, sha, notes, skipped, missin
     ...section('沒進更新說明的單號', skipped.length ? [`${refs(skipped)}（沒有動到會裝到使用者那邊的正式檔）`] : []),
     ...section('標題帶內部用語、沒進更新說明的單號', internal.map(n => `- ${code(n.line)} ← ${refs(n.numbers)}（要寫就請改成使用者看得懂的話）`)),
     ...section('合併包有列、但找不到合併紀錄的單號', missing.length ? [`${refs(missing)}（請人工確認要不要寫進更新說明）`] : []),
-    ...section('併之前要處理', warnings.map(w => `- ${w}`)),
+    ...section('發版前要處理', warnings.map(w => `- ${w}`)),
     '',
     '## 必填檢查',
     '- [x] **手機和電腦一起改了嗎？** 說明：只改版號與更新說明，沒有改任何畫面',

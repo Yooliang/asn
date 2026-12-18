@@ -39,3 +39,16 @@ fn _2705_壓縮交接用的用量讀數_要有讀取時間才信_舊版外掛的
     apply_mod_status(&mut ws, d.path(), NOW);
     assert_eq!(ws[0].context_pct, Some(93), "名單的用量百分比不受影響");
 }
+
+#[test]
+fn 內容用量百分比_2760_各引擎同一個算法_四捨五入夾在_100() {
+    assert_eq!(usage_pct(262144, 1048576), Some(25));
+    assert_eq!(usage_pct(1000, 200000), Some(1), "0.5% 四捨五入成 1%");
+    assert_eq!(usage_pct(999, 200000), Some(0));
+    assert_eq!(usage_pct(199, 400), Some(50), "49.75% 是 50 不是截尾的 49");
+    assert_eq!(usage_pct(2, 3), Some(67));
+    assert_eq!(usage_pct(0, 100), Some(0));
+    assert_eq!(usage_pct(300, 100), Some(100));
+    assert_eq!(usage_pct(u64::MAX, 1), Some(100));
+    assert_eq!(usage_pct(10, 0), None);
+}
