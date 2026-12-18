@@ -6,8 +6,8 @@ import fs from 'node:fs'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
-import { removeOrReport } from '../../helpers/tmp-dir.mjs'
 import { spawn, spawnSync } from 'node:child_process'
+import { removeOrReport } from '../../helpers/tmp-dir.mjs'
 import { readDevToolsPort } from './devtools-port.mjs'
 
 export const sleep = ms => new Promise(r => setTimeout(r, ms))
