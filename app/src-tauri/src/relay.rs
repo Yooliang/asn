@@ -143,6 +143,8 @@ mod group_rename_tests;
 mod closed_port_3031_tests;
 #[cfg(test)]
 pub(crate) mod entry_tests;
+#[cfg(test)]
+mod presence_token_tests;
 
 pub type CapsSource = std::sync::Arc<dyn Fn() -> Option<Value> + Send + Sync>;
 
@@ -153,6 +155,8 @@ mod builders;
 mod client;
 mod inbox_calls;
 mod presence_loop;
+#[cfg_attr(not(test), allow(dead_code))]
+mod presence_token;
 mod signed_calls;
 #[allow(unused_imports)]
 pub use self::entry::{cloudflare_error, never_reached_backend, fallback_of, global as entry_global, judge, Entry, Verdict};
