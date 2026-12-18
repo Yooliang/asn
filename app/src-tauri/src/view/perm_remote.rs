@@ -23,6 +23,9 @@ user_off_switch!();
 
 static ASKED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
+#[cfg(test)]
+pub(crate) static ASKED_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 pub fn asked(key: &str) -> bool {
     ASKED.lock().map(|a| a.iter().any(|k| k == key)).unwrap_or(false)
 }

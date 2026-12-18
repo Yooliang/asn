@@ -235,12 +235,15 @@ pub fn default_name(cwd: &str) -> String {
     }
 }
 
-/// 接手的手動接回指令（第 4、5 步失敗時附在結果裡）：在那個資料夾下執行
 pub fn manual_command(found: &Found) -> String {
-    format!("cd \"{}\"，再執行 pi --session \"{}\"", found.cwd, crate::launch::local::strip_verbatim_prefix(&found.path.to_string_lossy()))
+    manual_command_with(found, &[])
 }
 
-/// 重開用的 pi 參數（接在擴充的 `-e`／已安裝之後）：指定同一個對話檔
+pub fn manual_command_with(found: &Found, extra: &[String]) -> String {
+    let argv: Vec<String> = std::iter::once("pi".to_string()).chain(extra.iter().cloned()).chain(reopen_args(found)).collect();
+    crate::launch::switch::manual_command_here(&crate::launch::local::strip_verbatim_prefix(&found.cwd), &argv, None)
+}
+
 pub fn reopen_args(found: &Found) -> Vec<String> {
     vec!["--session".to_string(), crate::launch::local::strip_verbatim_prefix(&found.path.to_string_lossy())]
 }

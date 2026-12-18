@@ -1,6 +1,6 @@
 import { cleanupLines } from './line_cleanup.mjs'
 import { mergeBackOnce } from './line_merge_back.mjs'
-import { autoReleaseOnce, lineTagOnce, ownLogin, realTagCheck } from './release_auto.mjs'
+import { lineTagOnce, ownLogin, realTagCheck } from './release_auto.mjs'
 import { RELEASE_LINE_ENABLED } from './release_line.mjs'
 
 const PRIORITY = ['tagged', 'merged', 'error', 'blocked', 'waiting', 'would-merge', 'would-redo', 'would-open', 'redone', 'opened', 'closed', 'idle']
@@ -25,7 +25,6 @@ export function releaseOnce({ git, gh, log, dryRun = false, lineEnabled = RELEAS
       } catch (e) { log(`清理發版線出錯，不影響發版：${e.message}`) }
     }
   }
-  step('版本 PR', () => autoReleaseOnce({ ...common, tagCheck }))
   const notices = results.map(r => r.notice).filter(Boolean)
   const notice = notices.length ? { notice: notices.join('；') } : {}
   const spoken = results.filter(r => r.status !== 'idle')

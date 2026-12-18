@@ -155,11 +155,11 @@ test('#2105 token 前提：kit.css 的間距變數恰定義一次、值與畫面
   assert.deepEqual([...spDefinitions('/* --sp-2:9px */ .a{padding:var(--sp-2)}').keys()], [], '註釋裡的假定義與引用不算')
 })
 
-test('#2105 mobile.css 間距：等於 token 值的寫死 px 歸零，token 用處不少於 89，剩餘寫死 px 不多於 108', () => {
+test('#2105 mobile.css 間距：等於 token 值的寫死 px 歸零，token 用處不少於 88，剩餘寫死 px 不多於 108', () => {
   const found = scan(read('ui/themes/base/mobile.css'))
   assert.ok(found.decls.length > 200, `只掃到 ${found.decls.length} 條間距宣告，守門可能是空的`)
   assert.deepEqual(found.exact, [], 'padding／margin／gap 裡 4／8／12／16／24px 要改 var(--sp-1)～var(--sp-5)（畫面規範第五節）')
-  assert.ok(found.tokenUses >= 89, `間距 token 只剩 ${found.tokenUses} 處，少於 89 處（#5042 刪手機外觀清單列樣式後的現值）`)
+  assert.ok(found.tokenUses >= 88, `間距 token 只剩 ${found.tokenUses} 處，少於 88 處（#5042 刪手機外觀清單列樣式、#4366 第四批刪 m-ops-shared 樣式後的現值）`)
   assert.ok(found.px.length <= 108, `間距寫死 px 剩 ${found.px.length} 處，高於現值 108 處`)
 })
 
