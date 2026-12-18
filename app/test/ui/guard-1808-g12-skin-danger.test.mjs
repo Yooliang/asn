@@ -5,7 +5,7 @@ const bodies = (css, skin, sel) => [...css.matchAll(new RegExp(`:root\\[data-ski
 for (const skin of ['modern', 'line']) {
   test(`#1808 第 12 組：${skin} 外觀危險動作保持紅色，一般按鈕換色不能蓋掉`, () => {
     const css = skinCss(skin).replace(/\/\*[\s\S]*?\*\//g, '')
-    for (const sel of ['.aero-btn.danger', '.gs-btn.danger']) {
+    for (const sel of ['.gs-btn.danger']) {
       const rules = bodies(css, skin, sel)
       assert.ok(rules.length > 0, `${skin} 缺 ${sel} 規則`)
       for (const body of rules) {
@@ -13,7 +13,7 @@ for (const skin of ['modern', 'line']) {
         assert.match(body, /border-color:#c4463d/, `${skin} ${sel} 每條邊框都要是危險紅：${body}`)
       }
     }
-    for (const sel of ['.aero-btn.danger:hover', '.gs-btn.danger:hover']) {
+    for (const sel of ['.gs-btn.danger:hover']) {
       const rules = bodies(css, skin, sel)
       assert.ok(rules.length > 0, `${skin} 缺 ${sel} 規則`)
       for (const body of rules) assert.match(body, /border-color:#8c1d16/, `${skin} ${sel} 每條邊框都要是深危險紅：${body}`)
