@@ -125,7 +125,7 @@ mod tests {
     fn 後台認得每一種會通知的畫面代號_標題照它寫() {
         let edge = include_str!("../../../../supabase/functions/_shared/waiting_notice.ts");
         let screens = edge.lines().find(|l| l.starts_with("const STUCK_SCREENS = ")).expect("後台收畫面代號的清單");
-        let sql = include_str!("../../../../supabase/migrations/20261219020000_waiting_notice_external_imports_title.sql");
+        let sql = include_str!("../../../../supabase/migrations/20261219040000_waiting_notice_external_imports_title.sql");
         let head = "when 'stuck_prompt' then case p_tool";
         let titles = &sql[sql.find(head).expect("依畫面代號換標題") + head.len()..];
         let titles = &titles[..titles.find(" end").unwrap()];

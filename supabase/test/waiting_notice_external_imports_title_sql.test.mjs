@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 
-const F = '20261219020000_waiting_notice_external_imports_title.sql'
+const F = '20261219040000_waiting_notice_external_imports_title.sql'
 const PREV = '20261218200000_waiting_notice_stuck_screen_title.sql'
 const DIR = new URL('../migrations/', import.meta.url)
 const read = f => fs.readFileSync(new URL(f, DIR), 'utf8').replace(/\r+\n/g, '\n')
@@ -57,7 +57,7 @@ async function stuck(db, tool) {
 
 
 test('靜態：交易內、權限照舊、不動表；只多一種標題；回復檔本體＝上一版', () => {
-  assert.equal(files.filter(f => f.startsWith('20261219020000_')).length, 1, '版本號沒撞')
+  assert.equal(files.filter(f => f.startsWith('20261219040000_')).length, 1, '版本號沒撞')
   assert.equal(files.filter(f => f < F && read(f).includes(`create or replace function ${NOTICE}(`)).at(-1), PREV)
   for (const f of [mig, down]) {
     assert.match(f, /^begin;$/m)
