@@ -246,7 +246,7 @@ function stripTestItems(toks) {
     }
     if (!pv(toks, i, '#') || !pv(toks, i + 1, '[')) continue
     const { groups, next } = attrGroups(toks, i)
-    if (!groups.some(isCfgTest)) { i = next - 1; continue }
+    if (!groups.some(isCfgTest) || inAny(rules, i) || inAny(inv, i)) { i = next - 1; continue }
     const end = itemEnd(toks, next)
     ranges.push([i, end])
     for (let k = i; k < end; k++) drop.add(k)
@@ -267,6 +267,7 @@ function resolveMod(sources, fromRel, prefix, name, p) {
 
 function collectEdges(sources, tokenized) {
   const edges = []
+  const unresolved = []
   for (const [name, toks] of tokenized) {
     const { ranges } = stripTestItems(toks)
     const { rules, inv } = macroRanges(toks)
@@ -288,10 +289,11 @@ function collectEdges(sources, tokenized) {
         const cfgTest = (groups.some(isCfgTest) || outer) && !inMacro
         const p = groups.map(pathAttr).find(Boolean)
         if (pv(toks, k + 2, ';')) {
-          const target = inAny(rules, k) ? null : resolveMod(sources, name, stack.map(s => s.name), toks[k + 1].v, p)
-          if (target) edges.push({ from: name, target, cfg: cfgTest })
+          const target = resolveMod(sources, name, stack.map(s => s.name), toks[k + 1].v, p)
+          if (target && !inAny(rules, k)) edges.push({ from: name, target, cfg: cfgTest })
+          else if (!target && (p || stack.some(s => s.viaPath))) unresolved.push({ from: name, cfg: cfgTest, what: p ? `#[path = "${p}"] mod ${toks[k + 1].v}` : `mod ${toks[k + 1].v}（上層 #[path] 指引）` })
         } else {
-          stack.push({ name: p || toks[k + 1].v, cfgTest, depth: depth + 1 })
+          stack.push({ name: p || toks[k + 1].v, cfgTest, depth: depth + 1, viaPath: Boolean(p) })
         }
         i = k + 2
         if (pv(toks, k + 2, '{')) depth++
@@ -301,16 +303,15 @@ function collectEdges(sources, tokenized) {
     }
     for (let i = 0; i + 3 < toks.length; i++) {
       if (toks[i].t !== 'id' || toks[i].v !== 'include' || !pv(toks, i + 1, '!') || !pv(toks, i + 2, '(') || toks[i + 3].t !== 'str') continue
-      if (inAny(rules, i)) continue
       const target = path.posix.normalize(path.posix.join(path.posix.dirname(name), toks[i + 3].v.replace(/\\/g, '/')))
-      if (sources.has(target)) edges.push({ from: name, target, cfg: outerCfg(i) })
+      if (sources.has(target)) { if (!inAny(rules, i)) edges.push({ from: name, target, cfg: outerCfg(i) }) }
+      else unresolved.push({ from: name, cfg: outerCfg(i), what: `include!("${toks[i + 3].v}")` })
     }
   }
-  return edges
+  return { edges, unresolved }
 }
 
-function testOnlyFiles(sources, tokenized) {
-  const edges = collectEdges(sources, tokenized)
+function testOnlyFiles(sources, edges) {
   const testReach = new Set()
   let changed = true
   while (changed) {
@@ -357,13 +358,17 @@ function splitArgs(toks, open) {
   return args
 }
 
+const normalizeAction = s => s.replace(/[\t\r\n]/g, '').split(/[#&]/)[0].replace(/%([0-9A-Fa-f]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
+const argText = arg => (arg || []).map(x => (x.t === 'str' ? '"' + x.v + '"' : x.v)).join('')
+const tokShape = (t, edge) => (t ? (t.t === 'str' ? '"' + t.v + '"' : t.v) : edge)
+
 function actionShape(arg) {
   let a = arg || []
   while (pv(a, 0, '&') || (a[0]?.t === 'id' && a[0].v === 'mut')) a = a.slice(1)
   while (pv(a, 0, '(') && matchTok(a, 0, '(', ')') === a.length) a = a.slice(1, -1)
-  if (a.length === 1 && a[0].t === 'str') return { lit: a[0].v.split('&')[0] }
+  if (a.length === 1 && a[0].t === 'str') return { lit: normalizeAction(a[0].v) }
   if (a[0]?.t === 'id' && a[0].v === 'format' && pv(a, 1, '!') && pv(a, 2, '(') && a[3]?.t === 'str') {
-    return { shape: 'format:' + a[3].v.split('{')[0].split('&')[0] }
+    return { shape: 'format:' + normalizeAction(a[3].v.split('{')[0]) }
   }
   const ids = []
   let k = 0
@@ -377,8 +382,12 @@ const FAMILY = ['api', 'api_with', 'api_status', 'api_bytes', 'api_signed', 'api
 
 export function scanProd(sources, signed, allow) {
   const tokenized = new Map([...sources].map(([name, src]) => [name, tokenize(src)]))
-  const testOnly = testOnlyFiles(sources, tokenized)
+  const { edges, unresolved } = collectEdges(sources, tokenized)
+  const testOnly = testOnlyFiles(sources, edges)
   const bad = []
+  for (const u of unresolved) {
+    if (!u.cfg && !testOnly.has(u.from)) bad.push(`${u.from}：${u.what} 解析後不在掃描樹內，守門掃不到那個檔`)
+  }
   const actual = { defs: new Map(), others: new Map(), nonlit: new Map(), signedLit: new Map(), optionalPairs: new Map(), confined: new Map() }
   const bump = (map, key) => map.set(key, (map.get(key) || 0) + 1)
   for (const [name, rawToks] of tokenized) {
@@ -389,24 +398,24 @@ export function scanProd(sources, signed, allow) {
       if (t.t !== 'id' || !FAMILY.includes(t.v)) continue
       const prev = toks[i - 1]
       if (prev?.t === 'id' && prev.v === 'fn') { bump(actual.defs, `${name}:${t.v}`); continue }
-      if (!pv(toks, i + 1, '(')) { bump(actual.others, `${name}:${t.v}`); continue }
+      if (!pv(toks, i + 1, '(')) { bump(actual.others, `${name}:${t.v}:${tokShape(toks[i - 1], 'START')}>${tokShape(toks[i + 1], 'END')}`); continue }
       const args = splitArgs(toks, i + 1)
-      const actionArg = pv(toks, i - 1, '::') ? args[1] : args[0]
-      const { lit, shape } = actionShape(actionArg)
+      const ufcs = pv(toks, i - 1, '::')
+      const { lit, shape } = actionShape(ufcs ? args[1] : args[0])
       if (t.v === 'api_signed' || t.v === 'api_inner') { bump(actual.confined, `${name}:${t.v}`); continue }
       if (t.v === 'signed_optional') {
-        if (lit) bump(actual.optionalPairs, `${name}:${lit}`)
-        else bump(actual.nonlit, `${name}:${t.v}:${shape}`)
+        const token = argText(args[ufcs ? 3 : 2])
+        if (lit !== undefined) bump(actual.optionalPairs, `${name}:${lit}:${token}`)
+        else bump(actual.nonlit, `${name}:${t.v}:${shape}:${token}`)
         continue
       }
       if (t.v === 'signed_required') {
-        if (!lit) bump(actual.nonlit, `${name}:${t.v}:${shape}`)
+        if (lit === undefined) bump(actual.nonlit, `${name}:${t.v}:${shape}`)
         continue
       }
-      if (lit && signed.has(lit)) {
-        const last = (args[args.length - 1] || []).map(x => (x.t === 'str' ? '"' + x.v + '"' : x.v)).join('')
-        bump(actual.signedLit, `${name}:${t.v}:${lit}:${last}`)
-      } else if (!lit) {
+      if (lit !== undefined && signed.has(lit)) {
+        bump(actual.signedLit, `${name}:${t.v}:${lit}:${argText(args[args.length - 1])}`)
+      } else if (lit === undefined) {
         if (shape.startsWith('format:') && signed.has(shape.slice(7))) bad.push(`${name}：${t.v} 用 format! 拼出要簽章的動作 ${shape.slice(7)}，沒帶簽章`)
         else bump(actual.nonlit, `${name}:${t.v}:${shape}`)
       }
@@ -414,10 +423,10 @@ export function scanProd(sources, signed, allow) {
   }
   const labels = {
     defs: '同名函式定義只准登記的那幾處',
-    others: 'api 家族名字非呼叫提及（別名、變數、欄位）只准登記的那幾處，別名引用守門看不出動作',
+    others: 'api 家族名字非呼叫提及（別名、變數、欄位）只准登記的那幾處（檔案:名字:前一個 token>後一個 token），別名引用守門看不出動作',
     nonlit: '非字面動作只准登記的那幾處（檔案:方法:形狀），新的非字面呼叫要先讓審查者看過再登記',
     signedLit: '用沒簽章的呼叫打要簽章的動作只准登記的那幾處（檔案:方法:動作:最後一個參數），同行寫 token 字樣不算帶簽章',
-    optionalPairs: 'signed_optional 降級配對（檔案:動作）次數要和登記完全一致，多一支少一支都紅',
+    optionalPairs: 'signed_optional 降級配對（檔案:動作:token 參數原文）次數要和登記完全一致，多一支少一支、token 換寫法都紅',
     confined: 'api_signed／api_inner 呼叫只准登記的那幾處',
   }
   for (const key of Object.keys(labels)) {

@@ -13,7 +13,6 @@ pub(crate) async fn api_signed_by_owner(app: &App, auth: &auth::AuthState, doing
     r.signed_required(action, body, token.as_deref(), crate::err_code::signed_out(doing)).await
 }
 
-
 #[cfg(feature = "gui")]
 #[tauri::command]
 pub(super) async fn perm_req_list(app: State<'_, App>, auth: State<'_, auth::AuthState>) -> Result<Value, String> {

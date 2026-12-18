@@ -25,12 +25,11 @@ async fn 設備改名與取代沒憑證回原句不送出() {
     let (url, seen) = fake_server(200);
     let r = Relay::new(url, "secret-key".into(), "P".into(), "P-ASN".into());
     for token in [None, Some("")] {
-        assert_eq!(r.device_rename("n1", "新名字", token).await.unwrap_err(), DEVICE_RENAME_LOGIN);
-        assert_eq!(r.device_replace_candidates(token).await.unwrap_err(), DEVICE_REPLACE_LOGIN);
-        assert_eq!(r.device_replace("n2", "n1", token).await.unwrap_err(), DEVICE_REPLACE_LOGIN);
-        assert_eq!(r.device_replace_dismiss("n2", token).await.unwrap_err(), DEVICE_REPLACE_LOGIN);
+        assert_eq!(r.device_rename("n1", "新名字", token).await.unwrap_err(), "[rename:unsigned] 要先登入 ASN 帳號才能改設備名稱");
+        assert_eq!(r.device_replace_candidates(token).await.unwrap_err(), "要先登入 ASN 帳號才能處理新設備");
+        assert_eq!(r.device_replace("n2", "n1", token).await.unwrap_err(), "要先登入 ASN 帳號才能處理新設備");
+        assert_eq!(r.device_replace_dismiss("n2", token).await.unwrap_err(), "要先登入 ASN 帳號才能處理新設備");
     }
-    assert!(DEVICE_RENAME_LOGIN.starts_with("[rename:unsigned] "));
     assert!(seen.lock().unwrap().is_empty(), "沒憑證完全沒有打後台");
 }
 

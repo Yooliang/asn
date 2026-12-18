@@ -50,10 +50,19 @@ const ALLOW = {
     ['view/view_d.rs:api', 1],
   ]),
   others: new Map([
-    ['bridge/core/identity/inbox_self.rs:api', 7],
-    ['inbox_mode.rs:api', 10],
-    ['lib.rs:api', 2],
-    ['shell/webview_watch.rs:api', 2],
+    ['bridge/core/identity/inbox_self.rs:api:,>:', 3],
+    ['bridge/core/identity/inbox_self.rs:api:(>,', 2],
+    ['bridge/core/identity/inbox_self.rs:api:match>.', 2],
+    ['inbox_mode.rs:api:(>:', 3],
+    ['inbox_mode.rs:api:=>.', 1],
+    ['inbox_mode.rs:api:{>.', 1],
+    ['inbox_mode.rs:api:match>.', 1],
+    ['inbox_mode.rs:api:(>,', 1],
+    ['inbox_mode.rs:api:*>,', 3],
+    ['lib.rs:api:{>,', 1],
+    ['lib.rs:api:{>.', 1],
+    ['shell/webview_watch.rs:api:,>,', 1],
+    ['shell/webview_watch.rs:api:{>.', 1],
   ]),
   nonlit: new Map([
     ['bridge/core/inbox_pull.rs:api:call:inbox_action', 1],
@@ -81,7 +90,7 @@ const ALLOW = {
     ['relay/inbox_calls.rs:api:var:action', 1],
     ['relay/signed_calls.rs:api:var:action', 1],
     ['relay/signed_calls.rs:api:call:build_room_read_action', 1],
-    ['relay/signed_calls.rs:signed_optional:call:build_room_read_action', 1],
+    ['relay/signed_calls.rs:signed_optional:call:build_room_read_action:token', 1],
     ['relay/signed_calls.rs:signed_required:var:action', 2],
   ]),
   signedLit: new Map([
@@ -91,14 +100,14 @@ const ALLOW = {
     ['view/view_d.rs:api:term_view_start:&token', 1],
   ]),
   optionalPairs: new Map([
-    ['launch/mod.rs:launch', 1],
-    ['launch/mod.rs:launchers', 1],
-    ['launch/mod.rs:launch_cancel', 1],
-    ['media/attach.rs:attach_init', 1],
-    ['media/attach.rs:room_post', 1],
-    ['media/attach.rs:send', 1],
-    ['relay/signed_calls.rs:send', 1],
-    ['relay/signed_calls.rs:room_list', 1],
+    ['launch/mod.rs:launch:token', 1],
+    ['launch/mod.rs:launchers:token', 1],
+    ['launch/mod.rs:launch_cancel:token', 1],
+    ['media/attach.rs:attach_init:token', 1],
+    ['media/attach.rs:room_post:token', 1],
+    ['media/attach.rs:send:token', 1],
+    ['relay/signed_calls.rs:send:token', 1],
+    ['relay/signed_calls.rs:room_list:token', 1],
   ]),
   confined: new Map([
     ['relay/client.rs:api_inner', 2],
@@ -170,6 +179,11 @@ test('#1812 守門探針：每一類降級繞法都要紅', () => {
     'fn g(r: &R) { #![cfg(test)] r.api("launch", None); } fn f(r: &R) { r.api("launch", None); }',
     'mod m { #![cfg(test)] pub fn g(r: &R) { r.api("launch", None); } } fn f(r: &R) { r.api("launch", None); }',
     'macro_rules! m { () => { #![cfg(test)] } } fn f(r: &R) { r.api("launch", None); }',
+    'fn f(r: &R) { r.api(&format!("%6caunch&x={}", 1), None); }',
+    'fn f(r: &R) { r.api(&format!("launch#x={}", 1), None); }',
+    String.raw`fn f(r: &R) { r.api(&format!("lau\tnch&x={}", 1), None); }`,
+    'foo! { #[cfg(test)] fn g(r: &R) { r.api("launch", None); } }',
+    'macro_rules! m { () => { #[cfg(test)] fn g(r: &R) { r.api("launch", None); } } }',
   ]
   for (const src of badCases) assert.ok(scan(src).length > 0, `繞法要紅：${src}`)
   for (const m of ['api', 'api_with', 'api_status', 'api_bytes']) {
@@ -177,10 +191,36 @@ test('#1812 守門探針：每一類降級繞法都要紅', () => {
       assert.ok(scan(`fn f(r: &R) { r.${m}(${a}, None); }`).length > 0, `跳脫寫法要紅：${m}(${a})`)
     }
   }
+  for (const m of ['api', 'api_with', 'api_status', 'api_bytes']) {
+    for (const a of ['"%6caunch"', '"launch#x"', String.raw`"lau\tnch"`, String.raw`"lau\nnch"`, String.raw`"lau\rnch"`]) {
+      assert.ok(scan(`fn f(r: &R) { r.${m}(${a}, None); }`).length > 0, `傳輸層正規化寫法要紅：${m}(${a})`)
+    }
+  }
+  const roomReadAllow = empty()
+  roomReadAllow.nonlit.set('probe.rs:api:format:room_read', 1)
+  assert.deepEqual(scan('fn f(r: &R) { r.api(&format!("room_read&room={}", 1), None); }', roomReadAllow), [], 'room_read 帶查詢字串的登記寫法要綠')
+  const signedLitAllow = empty()
+  signedLitAllow.signedLit.set('probe.rs:api:launch:token', 1)
+  assert.deepEqual(scan('fn f(r: &R) { r.api("launch#x", token); }', signedLitAllow), [], 'signedLit 登記鍵用正規化後的動作')
+  assert.ok(scan('fn f(r: &R) { r.api("%6caunch", None); }', signedLitAllow).length > 0, '正規化後對上登記動作、最後參數換掉要紅')
   const dupAllow = empty()
-  dupAllow.optionalPairs.set('probe.rs:launch', 1)
-  assert.ok(scan('fn f(r: &R) { r.signed_optional("launch", None, None); r.signed_optional("launch", None, None); }', dupAllow).length > 0, '同檔多加一支降級要紅')
-  assert.deepEqual(scan('fn f(r: &R) { r.signed_optional("launch", None, None); }', dupAllow), [], '登記一支降級剛好一支要綠')
+  dupAllow.optionalPairs.set('probe.rs:launch:token', 1)
+  assert.ok(scan('fn f(r: &R) { r.signed_optional("launch", None, token); r.signed_optional("launch", None, token); }', dupAllow).length > 0, '同檔多加一支降級要紅')
+  assert.ok(scan('fn f(r: &R) { r.signed_optional("launch", None, token); r.signed_optional("launch#x", None, token); }', dupAllow).length > 0, '正規化後同動作多加一支降級要紅')
+  assert.deepEqual(scan('fn f(r: &R) { r.signed_optional("launch", None, token); }', dupAllow), [], '登記一支降級剛好一支要綠')
+  assert.deepEqual(scan('fn f(r: &R) { Relay::signed_optional(r, "launch", None, token); }', dupAllow), [], '全限定寫法的 token 參數照第四個參數釘')
+  for (const t of ['None', 'Some("")']) {
+    assert.ok(scan(`fn f(r: &R) { r.signed_optional("launch", None, ${t}); }`, dupAllow).length > 0, `降級 token 換成 ${t} 要紅`)
+    assert.ok(scan(`fn f(r: &R) { Relay::signed_optional(r, "launch", None, ${t}); }`, dupAllow).length > 0, `全限定降級 token 換成 ${t} 要紅`)
+  }
+  const roomReadOptionalAllow = empty()
+  roomReadOptionalAllow.nonlit.set('probe.rs:signed_optional:call:build_room_read_action:token', 1)
+  assert.deepEqual(scan('fn f(r: &R) { r.signed_optional(&build_room_read_action(), None, token); }', roomReadOptionalAllow), [], '非字面降級登記形狀含 token 要綠')
+  assert.ok(scan('fn f(r: &R) { r.signed_optional(&build_room_read_action(), None, None); }', roomReadOptionalAllow).length > 0, '非字面降級 token 換成 None 要紅')
+  const othersAllow = empty()
+  othersAllow.others.set('probe.rs:api:,>:', 1)
+  assert.deepEqual(scan('fn f(x: u8, api: &A) {}', othersAllow), [], '登記的非呼叫提及形狀要綠')
+  assert.ok(scan('fn f(r: &R) { let g = Relay::api; }', othersAllow).length > 0, '非呼叫提及換成別名引用要紅')
   const named = scanProd(new Map([
     ['lib.rs', 'mod evil_tests;'],
     ['evil_tests.rs', 'fn f(r: &R) { r.api("launch", None); }'],
@@ -214,12 +254,21 @@ test('#1812 守門探針：每一類降級繞法都要紅', () => {
     ['雙重可達父模組的普通子宣告', { 'lib.rs': '#[cfg(test)] mod tests; mod p { #[path = "../tests/mod.rs"] mod m; }', 'tests/mod.rs': 'mod inner;', 'tests/inner.rs': evil }],
     ['跳脫寫法的 path 雙重宣告', { 'lib.rs': String.raw`#[cfg(test)] mod evil; #[path = "\x65vil.rs"] mod e2;`, 'evil.rs': evil }],
     ['跳脫寫法的 include 雙重宣告', { 'lib.rs': String.raw`#[cfg(test)] mod t { include!("evil.rs"); } mod p { include!("\x65vil.rs"); }`, 'evil.rs': evil }],
+    ['path 指到掃描樹外', { 'lib.rs': '#[path = "../evil.rs"] mod e;' }],
+    ['include 指到掃描樹外', { 'lib.rs': 'include!("../evil.rs");' }],
+    ['跳脫寫法的 path 指到掃描樹外', { 'lib.rs': String.raw`#[path = "\x2e\x2e/evil.rs"] mod e;` }],
+    ['跳脫寫法的 include 指到掃描樹外', { 'lib.rs': String.raw`include!("\x2e\x2e/evil.rs");` }],
+    ['上層 path 指到掃描樹外的子模組', { 'lib.rs': '#[path = "../evil"] mod m { mod e; }' }],
+    ['macro_rules 模板 path 指到掃描樹外', { 'lib.rs': 'macro_rules! m { () => { #[path = "../evil.rs"] mod e; } }' }],
+    ['macro_rules 模板 include 指到掃描樹外', { 'lib.rs': 'macro_rules! m { () => { include!("../evil.rs"); } }' }],
   ]
   for (const [name, files] of washCases) assert.ok(scanFiles(files).length > 0, `洗白要紅：${name}`)
   const testFileCases = [
     ['cfg(test) 子樹子模組不掃', { 'lib.rs': '#[cfg(test)] mod tests;', 'tests/mod.rs': 'mod inner;', 'tests/inner.rs': evil }],
     ['正式模組的 cfg(test) 子模組不掃', { 'lib.rs': 'mod foo;', 'foo.rs': '#[cfg(test)] mod tests; pub fn h() {}', 'foo/tests.rs': evil }],
     ['雙重可達父模組的 cfg(test) 子宣告不掃', { 'lib.rs': '#[cfg(test)] mod tests; mod p { #[path = "../tests/mod.rs"] mod m; }', 'tests/mod.rs': '#[cfg(test)] mod inner;', 'tests/inner.rs': evil }],
+    ['cfg(test) 的 path 指到掃描樹外不掃', { 'lib.rs': '#[cfg(test)] #[path = "../evil.rs"] mod e;' }],
+    ['cfg(test) 區塊 include 指到掃描樹外不掃', { 'lib.rs': '#[cfg(test)] mod t { include!("../evil.rs"); }' }],
   ]
   for (const [name, files] of testFileCases) assert.deepEqual(scanFiles(files), [], `正常測試檔要綠：${name}`)
   const okCases = [
@@ -233,6 +282,7 @@ test('#1812 守門探針：每一類降級繞法都要紅', () => {
     'fn g(r: &R) { #![cfg(test)] r.api("launch", None); }',
     String.raw`fn f(r: &R) { r.api(r"\x6caunch", None); }`,
     String.raw`fn f(r: &R) { r.signed_required("\x6caunch", None, None, "x"); }`,
+    '#[cfg(test)] foo! { fn g(r: &R) { r.api("launch", None); } }',
   ]
   for (const src of okCases) assert.deepEqual(scan(src), [], `正常寫法要綠：${src}`)
 })
