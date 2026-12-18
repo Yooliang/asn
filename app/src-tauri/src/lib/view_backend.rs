@@ -40,7 +40,7 @@ impl view_d::ViewBackend for LiveBackend {
     }
     fn api(&self, action: &str, body: Value, token: &str) -> impl std::future::Future<Output = Result<Value, String>> + Send {
         let (relay, action, token) = (self.relay.clone(), action.to_string(), token.to_string());
-        async move { relay.api_signed(&action, Some(body), Some(&token)).await }
+        async move { relay.signed_required(&action, Some(body), Some(&token), crate::err_code::signed_out("")).await }
     }
     fn known(&self) -> Result<device_id::KnownPeers, String> {
         device_id::live::known(&self.data_dir)
