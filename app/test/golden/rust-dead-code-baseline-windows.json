@@ -1,0 +1,291 @@
+{
+  "note": "Rust 死碼棘輪 Windows 版（#5246）：warnings＝Windows 電腦版（預設 gui）cargo check --lib 的死碼警告，檔案 → 項目名稱 → 處數，只准減少。關掉死碼警告的屬性跟平台無關，由 Linux 那份基準守。重新產生（只減不增，要在 Windows 的 app 資料夾裡跑）：node ../ci/rust-dead-code.mjs --platform windows --update",
+  "warnings": {
+    "src/accounts/acct_remote/build.rs": {
+      "build_report": 1
+    },
+    "src/accounts/acct_remote/incoming.rs": {
+      "give_up_unread": 1
+    },
+    "src/accounts/acct_remote/trust.rs": {
+      "set_trust_own": 1,
+      "set_trust_signed": 1,
+      "trust_signed": 1
+    },
+    "src/accounts/login_watch.rs": {
+      "feed": 1
+    },
+    "src/agent_tools/catalog.rs": {
+      "engine": 1
+    },
+    "src/agent_tools/models/mod.rs": {
+      "ALL": 1,
+      "pi_list_text": 1
+    },
+    "src/bridge/compact.rs": {
+      "quota_from_view": 1,
+      "window_custom_config": 1
+    },
+    "src/bridge/core/construct.rs": {
+      "set_created": 1,
+      "set_mod_source": 1
+    },
+    "src/bridge/dup_session.rs": {
+      "notice_text": 1
+    },
+    "src/bridge/engines/acp_client.rs": {
+      "new_session": 1
+    },
+    "src/bridge/engines/acp_policy.rs": {
+      "MASK": 1
+    },
+    "src/bridge/engines/acp_worker/admin.rs": {
+      "name": 1
+    },
+    "src/bridge/engines/aegis.rs": {
+      "cfg": 1
+    },
+    "src/bridge/forward_gate.rs": {
+      "write_inflight": 1
+    },
+    "src/bridge/mail.rs": {
+      "preamble": 1,
+      "preamble_late": 1,
+      "quota_late_line": 1
+    },
+    "src/bridge/mod.rs": {
+      "settings_path": 1,
+      "write_settings": 1
+    },
+    "src/bridge/partner_ops.rs": {
+      "by": 1
+    },
+    "src/bridge/rooms.rs": {
+      "room_text": 1
+    },
+    "src/bridge/roster.rs": {
+      "context_pct": 1,
+      "read_local": 1
+    },
+    "src/bridge/worker.rs": {
+      "feed": 1,
+      "is_exact": 1
+    },
+    "src/device/device_id.rs": {
+      "login_ok": 1,
+      "paired": 1,
+      "phone_known_view": 1,
+      "phone_view": 1
+    },
+    "src/headless.rs": {
+      "perm_off": 1
+    },
+    "src/launch/auto_resume.rs": {
+      "resume_entries": 1
+    },
+    "src/launch/awaiting.rs": {
+      "real_names": 1
+    },
+    "src/launch/child_pipes.rs": {
+      "from_readers": 1
+    },
+    "src/launch/cli_gate.rs": {
+      "stats": 1,
+      "waiting": 1
+    },
+    "src/launch/live_process.rs": {
+      "process_resumes": 1
+    },
+    "src/launch/local/script.rs": {
+      "build_window_script": 1,
+      "build_window_script_env": 1,
+      "exit_marker": 1,
+      "mux_wrapped_argv": 1,
+      "window_launcher_args": 1,
+      "window_launcher_args_env": 1
+    },
+    "src/launch/mux_restart.rs": {
+      "pending_count": 1,
+      "pending_of": 1
+    },
+    "src/launch/mux_round.rs": {
+      "read_resume_notice": 1,
+      "run_round": 1
+    },
+    "src/launch/mux_watch.rs": {
+      "pending_members": 1
+    },
+    "src/launch/perm_risk.rs": {
+      "CODES": 1
+    },
+    "src/launch/prefs.rs": {
+      "launch_prefs_path": 1,
+      "launch_prefs_set_sync": 1,
+      "launch_prefs_update": 1
+    },
+    "src/launch/stuck_notice.rs": {
+      "bypass_message": 1,
+      "trust_message": 1
+    },
+    "src/launch/stuck_prompt.rs": {
+      "excerpt_of": 1
+    },
+    "src/launch/switch.rs": {
+      "kill_set": 1
+    },
+    "src/launch/term.rs": {
+      "Fixed": 1
+    },
+    "src/launch/term/facade.rs": {
+      "partner_title_names": 1
+    },
+    "src/launch/term/open.rs": {
+      "start_pi": 1,
+      "start_pi_staged": 1
+    },
+    "src/launch/term/setup.rs": {
+      "fixed": 1
+    },
+    "src/launch/term/status.rs": {
+      "partner_title_names": 1
+    },
+    "src/launch/term_adopt.rs": {
+      "idle_secs_from_duration": 1,
+      "started_ms": 1
+    },
+    "src/launch/term_port.rs": {
+      "default_unlocked": 1,
+      "list": 1,
+      "send": 1,
+      "stop": 1
+    },
+    "src/launch/term_view.rs": {
+      "pending_bytes": 1
+    },
+    "src/lib/live_partner.rs": {
+      "live_window_name": 1,
+      "live_window_name_in": 1
+    },
+    "src/lib/relay_cmds.rs": {
+      "invite_peek": 1
+    },
+    "src/lib/view_backend.rs": {
+      "view_backend_see": 1
+    },
+    "src/mailroom/bell.rs": {
+      "Down": 1,
+      "classify": 1,
+      "join_msg": 1
+    },
+    "src/mailroom/invite_link.rs": {
+      "peek_pending": 1
+    },
+    "src/media/attach.rs": {
+      "send_attachment": 1
+    },
+    "src/quota/quota_core.rs": {
+      "without_expired": 1
+    },
+    "src/quota/quota_core/merge.rs": {
+      "SAME_RESET_MS": 1,
+      "took_five": 1,
+      "took_week": 1
+    },
+    "src/quota/usage.rs": {
+      "file_tokens": 1
+    },
+    "src/relay/builders.rs": {
+      "build_term_decide_body": 1
+    },
+    "src/relay/entry.rs": {
+      "current": 1,
+      "fallback_of": 1
+    },
+    "src/relay/errors.rs": {
+      "CODE_RENAME_UNSIGNED": 1
+    },
+    "src/settings/atomic.rs": {
+      "private": 1
+    },
+    "src/settings/mod.rs": {
+      "CODE_DIR": 1,
+      "SCOPE": 1,
+      "Scope": 1,
+      "data": 1,
+      "dir": 1,
+      "extra": 1,
+      "get": 1,
+      "home": 1,
+      "load": 1,
+      "no_root": 1,
+      "path_of": 1,
+      "roots": 1,
+      "save": 1,
+      "save_at": 1,
+      "save_in": 1,
+      "update": 1,
+      "work": 1
+    },
+    "src/shell/first_run.rs": {
+      "decide": 1,
+      "dir_has_entries": 1
+    },
+    "src/shell/login_phone/binary.rs": {
+      "NOT_SERVICE": 1,
+      "SCRIPT_INSTALL": 1,
+      "WRITABLE": 1,
+      "euid": 1,
+      "floor": 1,
+      "gid": 1,
+      "group_file": 1,
+      "group_is_private": 1,
+      "group_of": 1,
+      "owner_of": 1,
+      "passwd_file": 1,
+      "primary_users_of": 1,
+      "refuse_script": 1,
+      "user": 1
+    },
+    "src/util/model_id.rs": {
+      "MODEL_ID_PATTERN": 1
+    },
+    "src/vendors/claude/claude_accounts/library.rs": {
+      "current_identity": 1,
+      "identity_in_text": 1,
+      "library_suspect": 1
+    },
+    "src/vendors/claude/claude_accounts/switching.rs": {
+      "switch_to": 1
+    },
+    "src/vendors/claude/claude_login.rs": {
+      "start": 1
+    },
+    "src/vendors/gemini/gemini_quota.rs": {
+      "hook": 1
+    },
+    "src/vendors/gemini/gemini_session.rs": {
+      "prepare_with": 1
+    },
+    "src/view/term_remote.rs": {
+      "options": 1
+    },
+    "src/view/view_d.rs": {
+      "END_EVENT": 1,
+      "FRAME_EVENT": 1,
+      "LOST_AFTER_MS": 1,
+      "ViewSink": 1,
+      "confirmed": 1,
+      "frame_payload": 1,
+      "run_view": 1,
+      "see": 1,
+      "set_paused": 1,
+      "spawn_view": 1,
+      "start_view": 1,
+      "started_view_json": 1,
+      "stop": 1
+    },
+    "src/view/view_d_input.rs": {
+      "count": 1
+    }
+  }
+}
