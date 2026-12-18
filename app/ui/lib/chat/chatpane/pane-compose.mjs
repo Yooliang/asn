@@ -143,7 +143,7 @@ export function usePaneCompose({
     const pendingTerm = ref(false)
     watch(() => remoteShown.value || pendingTerm.value, on => { if (!on) remoteScreen.value = { text: '', cols: 0 } })
     watch(() => props.friend?.id, () => { pendingTerm.value = false })
-    const keyRowShown = computed(() => props.noBar && (remoteShown.value || pendingTerm.value))
+    const keyRowShown = computed(() => (props.noBar || props.phone) && (remoteShown.value || pendingTerm.value))
     const keysUsable = computed(() => remoteCompose.value)
     const pressKey = k => {
       if (!keysUsable.value || !k?.seq) return
