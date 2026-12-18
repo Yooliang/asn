@@ -63,7 +63,7 @@ function realFiles() {
 
 test('#1763 R1 守門：ui/parts 的元件匯出與 setting-parts 的全部匯出，都有畫面真的引用；非元件匯出沒人用要附理由登記、清單只准縮小', () => {
   const files = realFiles()
-  const parts = [...files.keys()].filter(f => /^ui\/parts\/[^/]+\.mjs$/.test(f))
+  const parts = [...files.keys()].filter(f => /^ui\/parts\/.+\.(mjs|js)$/.test(f))
   assert.ok(parts.length >= 40, `前提：要掃得到 parts 檔（只掃到 ${parts.length} 個）`)
   const audit = auditPartsExports(files, NON_COMPONENT_ALLOWANCE)
   assert.ok(audit.guarded >= 120, `前提：要讀得到 parts 全部匯出（只讀到 ${audit.guarded} 個）`)
@@ -110,6 +110,11 @@ test('#1763 R1 守門不被假引用騙過：註釋、字串、相似名字、�
     "import { AsnDead } from '../../parts/x.mjs'\nexport const ALL = [AsnDead]\n",
     "import { AsnDead } from '../../parts/x.mjs'\nconst { comp } = { comp: AsnDead }\n",
     "import { AsnDead } from '../../parts/x.mjs'\nconst [comp] = [AsnDead]\n",
+    "import { AsnDead } from '../../parts/x.mjs'\nlet ALL\nALL = { AsnDead }\n",
+    "import { AsnDead } from '../../parts/x.mjs'\nconst o = {}\no.comp = AsnDead\n",
+    "import { AsnDead } from '../../parts/x.mjs'\nAsnDead\n",
+    "import { AsnDead } from '../../parts/x.mjs'\nvoid AsnDead\n",
+    "import { AsnDead } from '../../parts/x.mjs'\nconst t = typeof AsnDead\nuse(t)\n",
   ]
   for (const screen of cases) assert.deepEqual(unusedPartsExports(withScreen(dead, screen)), [deadKey], screen)
 })
@@ -127,6 +132,7 @@ test('#1763 R1 登記表真的被用才算引用：同檔用到、或被別的�
   deadRegistry.set('ui/pages/list/list.js', "import { ALL } from './registry.js'\nexport { ALL }\n")
   assert.deepEqual(unusedPartsExports(deadRegistry), [deadKey])
   assert.deepEqual(unusedPartsExports(withScreen(dead, "import { AsnDead } from '../../parts/x.mjs'\nconst { comp } = { comp: AsnDead }\nmount(comp)\n")), [])
+  assert.deepEqual(unusedPartsExports(withScreen(dead, "import { AsnDead } from '../../parts/x.mjs'\nlet ALL\nALL = { AsnDead }\nmount(ALL)\n")), [])
 })
 
 test('#1763 R1 同檔放行只認 components 登記：同檔隨意提及、假登記都不算', () => {
@@ -136,6 +142,9 @@ test('#1763 R1 同檔放行只認 components 登記：同檔隨意提及、假�
     `${dead}export const CFG = { components: { AsnDead } }\n`,
     `${dead}export const AsnHost = { components: { AsnDead: Other }, template: '<i></i>' }\n`,
     `${dead}const KIT = { AsnDead }\nexport const AsnHost = { template: '<i></i>' }\n`,
+    `${dead}const AsnHost = { components: { AsnDead }, template: '<asn-dead></asn-dead>' }\n`,
+    `${dead}export const AsnHost = { a: { template: 'x', components: { AsnDead } }, template: '<i></i>' }\n`,
+    `${dead}function never() { return { template: 'x', components: { AsnDead } } }\nexport const AsnHost = { template: '<i></i>' }\n`,
   ]
   for (const body of cases) {
     const files = withScreen(body, "import { AsnHost } from '../../parts/x.mjs'\nmount(AsnHost)\n")
@@ -145,6 +154,7 @@ test('#1763 R1 同檔放行只認 components 登記：同檔隨意提及、假�
     `${dead}export const AsnHost = { components: { 'asn-dead': AsnDead }, template: '<asn-dead></asn-dead>' }\n`,
     `${dead}const KIT = Object.freeze({ AsnDead })\nexport const AsnHost = { components: { ...KIT }, template: '<asn-dead></asn-dead>' }\n`,
     `${dead}const KIT = { AsnDead }\nexport const AsnHost = { components: KIT, template: '<asn-dead></asn-dead>' }\n`,
+    `${dead}const Inner = { components: { AsnDead }, template: '<asn-dead></asn-dead>' }\nexport const AsnHost = { components: { Inner }, template: '<inner></inner>' }\n`,
   ]
   for (const body of registered) {
     const files = withScreen(body, "import { AsnHost } from '../../parts/x.mjs'\nmount(AsnHost)\n")
@@ -162,8 +172,18 @@ test('#1763 R1 元件偵測認得包裝、別名與 render／setup 形狀，巢�
     "export const AsnDead = { render() { return null } }\n",
     "export const AsnDead = { setup() { return () => null } }\n",
     "export const AsnDead = { template }\n",
+    "const Inner = { template: '<i></i>' }\nexport const AsnDead = Object.freeze(Inner)\n",
+    "const Inner = { template: '<i></i>' }\nexport const AsnDead = defineComponent(Inner)\n",
+    "const Inner = { template: '<i></i>' }\nconst Mid = Inner\nexport const AsnDead = Object.freeze(Mid)\n",
+    "export const AsnDead = ({ template: '<i></i>' })\n",
+    "const KIT = { dead: { template: '<i></i>' } }\nexport const AsnDead = KIT.dead\n",
+    "const Inner = { template: '<i></i>' }\nexport const AsnDead = { ...Inner }\n",
+    "export const AsnDead = { 'template': '<i></i>' }\n",
+    "export const AsnDead = { ['template']: '<i></i>' }\n",
+    "export const { AsnDead } = { AsnDead: { template: '<i></i>' } }\n",
   ]
   for (const body of shapes) assert.deepEqual(unusedPartsExports(part(body)), [deadKey], body)
+  assert.deepEqual(unusedPartsExports(part("export const AsnOther = { template: '<i></i>' }, AsnDead = { template: '<i></i>' }\n")).sort(), ['ui/parts/x.mjs: AsnDead', 'ui/parts/x.mjs: AsnOther'], '多宣告的第二個元件也進嚴格守門')
   const nested = "export const CFG = { meta: { template: '<i></i>' } }\n"
   assert.deepEqual(auditPartsExports(part(nested)).strictUnused, [], '巢狀 template 不是元件，不進嚴格守門')
   assert.deepEqual(unusedPartsExports(part(nested)), ['ui/parts/x.mjs: CFG'], '但仍進非元件棘輪，沒登記理由照樣紅')
@@ -183,6 +203,13 @@ test('#1763 R1 轉手匯出與預設匯出也守：沒人從這一檔拿就不�
   assert.deepEqual(unusedPartsExports(star), [deadKey])
   assert.deepEqual(unusedPartsExports(part("export default { template: '<i></i>' }\n")), ['ui/parts/x.mjs: default'])
   assert.deepEqual(unusedPartsExports(withScreen("export default { template: '<i></i>' }\n", "import AsnDead from '../../parts/x.mjs'\nmount(AsnDead)\n")), [])
+  const nsReExport = new Map([
+    ['ui/parts/x.mjs', "export * as kit from '../lib/dead.mjs'\n"],
+    ['ui/lib/dead.mjs', dead],
+  ])
+  assert.deepEqual(unusedPartsExports(nsReExport), ['ui/parts/x.mjs: kit'])
+  assert.deepEqual(unusedPartsExports(new Map([['ui/parts/sub/x.mjs', dead]])), ['ui/parts/sub/x.mjs: AsnDead'], 'parts 子資料夾也守')
+  assert.deepEqual(unusedPartsExports(new Map([['ui/parts/x.js', dead]])), ['ui/parts/x.js: AsnDead'], 'parts 的 .js 檔也守')
   const chain = new Map([
     ['ui/parts/x.mjs', dead],
     ['ui/lib/barrel.mjs', "export { AsnDead } from '../parts/x.mjs'\n"],
