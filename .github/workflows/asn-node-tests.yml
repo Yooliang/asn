@@ -16,6 +16,35 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  scope:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      plugins: ${{ steps.s.outputs.plugins }}
+      console: ${{ steps.s.outputs.console }}
+    steps:
+      - id: s
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -u
+          plugins=true; console=true
+          if [ "$EVENT" = "pull_request" ]; then
+            if files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')" && [ -n "$files" ] && [ "$(printf '%s\n' "$files" | wc -l)" -lt 3000 ]; then
+              plugins=false; console=false
+              if printf '%s\n' "$files" | grep -Eq '^(plugins/(muse|claude-mod)/|\.github/workflows/asn-node-tests\.yml$|\.github/actions/asn-node-setup/)'; then plugins=true; fi
+              if printf '%s\n' "$files" | grep -Eq '^(site_console/|\.github/workflows/asn-node-tests\.yml$|\.github/actions/asn-node-setup/)'; then console=true; fi
+            fi
+          fi
+          echo "plugins=$plugins" >> "$GITHUB_OUTPUT"
+          echo "console=$console" >> "$GITHUB_OUTPUT"
+          echo "這一輪：plugins=$plugins、console=$console" >> "$GITHUB_STEP_SUMMARY"
+
   node-test:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -46,11 +75,35 @@ jobs:
       - name: 非 SQL 的後端測試（supabase/test）
         run: node ci/run-root-tests.mjs --exclude=_sql,login_domains --timeout=60
 
+  plugin-tests:
+    needs: scope
+    if: ${{ !cancelled() && (needs.scope.outputs.plugins == 'true' || needs.scope.result == 'failure') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+
       - name: Muse 外掛測試（plugins/muse）
         run: python3 -m unittest discover -s plugins/muse/test
 
       - name: Claude 外掛測試（plugins/claude-mod）
         run: npx --yes @anthropic-ai/claude-code@2.1.336 plugin test plugins/claude-mod
+
+  console-tests:
+    needs: scope
+    if: ${{ !cancelled() && (needs.scope.outputs.console == 'true' || needs.scope.result == 'failure') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
 
       - name: 控制台測試（site_console）
         working-directory: site_console

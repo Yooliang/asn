@@ -299,7 +299,8 @@ const nodeTestsProblems = src => {
   if (!/uses: \.\/\.github\/actions\/asn-node-setup\s*$/m.test(t)) problems.push('沒有用共用的 Node 環境步驟')
   if (!/^\s+run: npm test\s*$/m.test(t)) problems.push('沒有跑整套 npm test')
   if (!/working-directory: app\s*$/m.test(t)) problems.push('npm test 沒有在 app 跑')
-  if (/continue-on-error|\|\| true|set \+e|^\s+(?:-\s+)?if:/m.test(t)) problems.push('不准略過步驟或吞掉失敗')
+  const scoped = t.replace(/^ {4}if: \$\{\{ !cancelled\(\) && \(needs\.scope\.outputs\.(?:plugins|console) == 'true' \|\| needs\.scope\.result == 'failure'\) \}\}$/gm, '')
+  if (/continue-on-error|\|\| true|set \+e|^\s+(?:-\s+)?if:/m.test(scoped)) problems.push('不准略過步驟或吞掉失敗（只准 plugins／console 兩組 job 層級看 scope 的 if，#3437）')
   if (/\bcargo\b/.test(t)) problems.push('這支只跑 Node 測試，不跑 cargo')
   return problems
 }
@@ -314,6 +315,9 @@ test('#2370 守門自我測試：拿掉或改鬆任一條件都要紅', () => {
   const src = (workflows.find(([f]) => f === NODE_WF)?.[1] ?? '').replace(/\r\n/g, '\n')
   const broken = (from, to) => { assert.ok(src.includes(from), `找不到要改的段落：${from}`); return nodeTestsProblems(src.replace(from, to)).length }
   assert.ok(broken('  pull_request:\n', "  pull_request:\n    paths:\n      - 'relay/**'\n") > 0, 'PR 加路徑篩選')
+  assert.ok(broken('    timeout-minutes: 25\n', "    timeout-minutes: 25\n    if: github.event_name == 'pull_request'\n") > 0, 'node-test 加 job 層級 if')
+  assert.ok(broken("needs.scope.outputs.plugins == 'true'", "needs.scope.outputs.plugins == 'false'") > 0, 'plugins 的 scope 條件改鬆')
+  assert.ok(broken('      - name: 單元測試（Node）\n', "      - name: 單元測試（Node）\n        if: always()\n") > 0, '步驟加 if')
   assert.ok(broken('  pull_request:\n', '') > 0, '拿掉 PR 觸發')
   assert.ok(broken('    branches: [main]\n', '') > 0, '拿掉推 main')
   assert.ok(broken('run: npm test', 'run: npm test || true') > 0, '吞掉失敗')
