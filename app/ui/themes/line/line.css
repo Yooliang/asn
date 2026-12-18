@@ -29,7 +29,7 @@
 :root[data-skin="line"] .search-ic:hover{border-color:var(--line);background:var(--ls-hover);color:var(--fg)}
 :root[data-skin="line"] .buddy:hover,:root[data-skin="line"] .room-btn:hover{background:var(--ls-hover);border-color:transparent}
 
-:root[data-skin="line"] .aero-btn:hover,:root[data-skin="line"] .gs-btn:hover,:root[data-skin="line"] .pane-back:hover{background:var(--ls-hover)}
+:root[data-skin="line"] .gs-btn:hover,:root[data-skin="line"] .pane-back:hover{background:var(--ls-hover)}
 
 :root[data-skin="line"] .ctab:hover{background:var(--ls-hover)}
 :root[data-skin="line"] .ctab.on{border-color:var(--line);background:var(--panel)}
@@ -44,7 +44,7 @@
 :root[data-skin="line"] .m-buddy:active{background:var(--ls-soft)}
 :root[data-skin="line"] .m-av-wrap,:root[data-skin="line"] .m-av-wrap .dp{width:44px;height:44px}
 
-:root[data-skin="line"] .aero-btn.danger,:root[data-skin="line"] .gs-btn.danger{border-color:#c4463d;background:#fff4f3;color:#b3261e;font-weight:600}
+:root[data-skin="line"] .gs-btn.danger{border-color:#c4463d;background:#fff4f3;color:#b3261e;font-weight:600}
 
 :root[data-skin="line"] .search input,:root[data-skin="line"] .set-sel,:root[data-skin="line"] .set-input,:root[data-skin="line"] .set-area{border-color:#c9c6be}
 

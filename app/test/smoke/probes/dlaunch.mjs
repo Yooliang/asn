@@ -67,7 +67,7 @@ export const dlaunchProbeSource = ({ step = 2, termServer = true } = {}) => `(as
     return { ok: true, why: '' };
     }
     // ---- 第 3 頁 ----
-    const nextBtn = () => [...dlg().querySelectorAll('.partner-actions .aero-btn.primary')].find(vis);
+    const nextBtn = () => [...dlg().querySelectorAll('.partner-actions .asn-btn.lv-primary')].find(vis);
     const goPage3 = async () => { const b = nextBtn(); if (!b || b.disabled) return '第 2 頁的「下一步」不能按'; b.click(); await sleep(250); return stepNow() === '設定' ? '' : '按下一步沒有到第 3 頁：' + stepNow() };
     let bad = await goPage3();
     if (bad) return { ok: false, why: bad };
@@ -76,7 +76,7 @@ export const dlaunchProbeSource = ({ step = 2, termServer = true } = {}) => `(as
     if (dlg().querySelector('.partner-display') || dlg().innerText.includes('顯示方式')) return { ok: false, why: '第 3 頁不該有「顯示方式」' };
     if ([...dlg().querySelectorAll('.partner-sum')].some(vis)) return { ok: false, why: '第 3 頁還有摘要列' };
     if ([...dlg().querySelectorAll('select[aria-label="經 pi 開的模型"]')].some(vis)) return { ok: false, why: '第 3 頁還有 pi 的模型下拉' };
-    const go = [...dlg().querySelectorAll('.partner-actions .aero-btn.primary')].find(vis);
+    const go = [...dlg().querySelectorAll('.partner-actions .asn-btn.lv-primary')].find(vis);
     if (!go || txt(go) !== '開始') return { ok: false, why: '第 3 頁的按鈕應該寫「開始」：' + txt(go) };
     if (want.step === 3) {
       await sleep(200);

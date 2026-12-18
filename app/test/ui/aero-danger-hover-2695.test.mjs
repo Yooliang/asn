@@ -27,9 +27,9 @@ function borderColor(css, classes, { hover = false, disabled = false } = {}) {
   return best?.value
 }
 
-test('#2695 拆出 aero.css 後，危險按鈕滑過時邊框照舊變深紅，不被載入順序翻掉', () => {
+test('#2695 拆出 aero.css 後舊按鈕樣式已刪，不再有危險按鈕滑過的舊規則（#1763 R10b）', () => {
   const css = styleCss()
-  assert.equal(borderColor(css, ['aero-btn', 'danger'], { hover: true }), '#8c1d16', '一般危險按鈕滑過也是深紅')
+  assert.ok(!css.includes('.aero-btn'), '舊按鈕樣式已刪')
 })
 
 const css = file => fs.readFileSync(new URL(`../../ui/${file}`, import.meta.url), 'utf8')

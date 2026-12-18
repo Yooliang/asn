@@ -1,9 +1,7 @@
-// #2746 手機版：存好時記下外殼給的項目位址、顯示附件時批次問外殼「這幾個項目還在不在」（lib/mobile/mobile-saved.mjs）。
-// 擁有者 12-06：「記錄下來之後那個位置如果沒東西就應該可以被下載，如果東西存在那就是變成可以開啟資料夾」。
-// 這支測純邏輯（用真的 androidBridge、createPhoneSaved 加假的 Rust 與假的外殼，見 helpers/phone-shell.mjs）；掛上真的對話區的行為在 mobile-saved-pane-2746.test.mjs。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { androidBridge, savePhotoOnPhone } from '../../ui/lib/mobile/mobile.mjs'
+import { savePhotoOnPhone } from '../../ui/lib/mobile/mobile.mjs'
+import { androidBridge } from '../../ui/shells/android-bridge.mjs'
 import { STILL_THERE_BATCH, createPhoneSaved, parseExportResult, parseStillThere } from '../../ui/lib/mobile/mobile-saved.mjs'
 import { itemUri, phoneStack } from '../helpers/phone-shell.mjs'
 
