@@ -341,4 +341,9 @@ class AsnBridge(private val activity: MainActivity) {
       Process.killProcess(Process.myPid())
     }
   }
+
+  @JavascriptInterface
+  fun perfLog(line: String) {
+    Log.i("AsnPerf", line.take(500))
+  }
 }
