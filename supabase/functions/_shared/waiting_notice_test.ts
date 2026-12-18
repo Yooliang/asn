@@ -38,7 +38,7 @@ Deno.test("stuck_prompt（#2256）：收畫面片段（換行留著、控制字�
 });
 
 Deno.test("stuck_prompt（#5059）：tool 只收停住的畫面代號，其餘丟掉", () => {
-  for (const tool of ["trust", "question", "question_view", "plan_approval", "attention"]) {
+  for (const tool of ["trust", "external_imports", "question", "question_view", "plan_approval", "attention"]) {
     assertEquals(parseWaitingNotice({ window: "asn雯", kind: "stuck_prompt", detail: "x", tool })?.tool, tool);
   }
   for (const tool of ["permission", "switch_model", "Bash", "trust ", "TRUST", 1, null, undefined]) {

@@ -7,6 +7,7 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
+import { removeOrReport } from '../../helpers/tmp-dir.mjs'
 import { readDevToolsPort } from './devtools-port.mjs'
 
 export const sleep = ms => new Promise(r => setTimeout(r, ms))
@@ -68,7 +69,7 @@ export const installCleanup = ({ pid, profile, servers = [] }) => {
     killTree(pid())
     for (const s of servers) { try { s.close() } catch { } }
     const dir = profile()
-    if (dir) { try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }) } catch { } }
+    if (dir) removeOrReport([dir])
   }
   process.on('exit', cleanup)
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { cleanup(); process.exit(130) })
