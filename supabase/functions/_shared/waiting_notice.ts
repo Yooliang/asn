@@ -5,7 +5,7 @@ import { CONTROL_CHARS_ALL as CONTROL } from "./control_chars.ts";
 
 const KINDS = new Set(["permission", "input", "other", "login", "forward_stuck", "forward_stuck_manual", "stuck_prompt", "handoff_wait", "account_continued", "account_stuck"]);
 const STUCK_REASONS = new Set(["frame", "no_id", "missing_fields", "recipient_conflict", "wrong_to", "head_mismatch", "not_in_flight", "record_unreadable"]);
-const STUCK_SCREENS = new Set(["trust", "question", "question_view", "plan_approval", "attention"]);
+const STUCK_SCREENS = new Set(["trust", "external_imports", "question", "question_view", "plan_approval", "attention"]);
 const WINDOW_MAX = 60;
 const DETAIL_MAX = 600;
 // deno-lint-ignore no-control-regex

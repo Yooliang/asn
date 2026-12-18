@@ -25,18 +25,18 @@ test('#1763 R3 不指定版面就是電腦對話框：搬到 body、有 ✕，Es
   } finally { m.unmount() }
 })
 
-test('#1763 R3 手機版面是底部抽屜：原地畫、掛提示錨點、呼叫端的 class 併上去；沒有 ✕、不搶焦點、Esc 不關', async () => {
+test('#4173 手機版面是底部抽屜：原地畫、掛提示錨點、呼叫端的 class 併上去；沒有 ✕、沒給 initialFocus 焦點也進框、Esc 不關', async () => {
   const m = open({ layout: 'stack', class: 'mine', 'data-step': 'one' })
   try {
     const panel = m.find('.m-ops > section.m-ops-panel')
     assert.ok(panel, '抽屜外殼在原地')
     assert.deepEqual(
       ['class', 'data-step', 'role', 'aria-modal', 'aria-label', 'tabindex'].map(a => panel.getAttribute(a)),
-      ['m-ops-panel mine', 'one', 'dialog', 'true', '標題', null])
+      ['m-ops-panel mine', 'one', 'dialog', 'true', '標題', '-1'])
     assert.ok(panel.querySelector(':scope > .inside'), '內容直接放在面板裡，外面不多包一層')
     assertNoEl(m.document.body, '.dlg-back')
     assertNoEl(m.document.body, '.dlg-x')
-    assert.ok(m.document.activeElement !== panel && !panel.contains(m.document.activeElement), '不自己把焦點搬進抽屜')
+    assert.ok(m.document.activeElement === panel, '沒給 initialFocus，焦點停在抽屜本身')
     await escape(m)
     await m.trigger(panel.querySelector('.inside'), 'click')
     await m.trigger(panel, 'click')
@@ -103,5 +103,65 @@ test('#1763 R4b 對話框疊著按 Esc：只有最上層要求關閉，收掉才
     await m.nextTick()
     await escape(m)
     assert.deepEqual(closed, ['上層', '下層'])
+  } finally { m.unmount() }
+})
+
+test('#4173 對話框關閉後焦點回觸發鈕；焦點已移到別處時不搶回來', async () => {
+  for (const layout of ['split', 'stack']) {
+    let show, elsewhere
+    const Host = {
+      setup() {
+        const { ref, h } = globalThis.Vue
+        show = ref(false)
+        return () => [
+          h('button', { class: 'trigger', type: 'button', onClick: () => { show.value = true } }, '開'),
+          h('button', { class: 'elsewhere', type: 'button' }, '別處'),
+          show.value ? h(AsnDialog, { title: '標題', layout, onClose: () => { show.value = false } }, body) : null,
+        ]
+      },
+    }
+    const m = mountComponent(Host)
+    try {
+      const trigger = m.find('.trigger')
+      elsewhere = m.find('.elsewhere')
+      trigger.focus()
+      await m.trigger(trigger, 'click')
+      const box = layout === 'stack' ? m.find('.m-ops-panel') : m.document.body.querySelector('.dlg')
+      assert.ok(box.contains(m.document.activeElement) || m.document.activeElement === box, `${layout}：開啟時焦點進框`)
+      show.value = false
+      await m.nextTick()
+      assert.ok(m.document.activeElement === trigger, `${layout}：關閉後焦點回觸發鈕`)
+      await m.trigger(trigger, 'click')
+      elsewhere.focus()
+      show.value = false
+      await m.nextTick()
+      assert.ok(m.document.activeElement === elsewhere, `${layout}：焦點已在別處，關閉不搶`)
+    } finally { m.unmount() }
+  }
+})
+
+test('#4173 疊著的對話框一起關閉，焦點回最初的觸發鈕，不落到 body', async () => {
+  let show
+  const Host = {
+    setup() {
+      const { ref, h } = globalThis.Vue
+      show = ref(false)
+      const inner = () => h(AsnDialog, { title: '內層' }, body)
+      const outerBody = { default: () => [h('button', { class: 'inside', type: 'button' }, '裡面的鈕'), inner()] }
+      return () => [
+        h('button', { class: 'trigger', type: 'button', onClick: () => { show.value = true } }, '開'),
+        show.value ? h(AsnDialog, { title: '外層' }, outerBody) : null,
+      ]
+    },
+  }
+  const m = mountComponent(Host)
+  try {
+    const trigger = m.find('.trigger')
+    trigger.focus()
+    await m.trigger(trigger, 'click')
+    assert.ok(m.document.body.querySelectorAll('.dlg').length === 2, '兩層都開著')
+    show.value = false
+    await m.nextTick()
+    assert.ok(m.document.activeElement === trigger, '一起關閉後焦點回最初觸發鈕')
   } finally { m.unmount() }
 })

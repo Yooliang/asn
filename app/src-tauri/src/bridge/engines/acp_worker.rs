@@ -50,6 +50,22 @@ pub trait Guard: Send + Sync {
     fn check_tool(&self, info: &Req, state: &str, full_access: bool, brain: Option<&std::path::Path>) -> Result<(), String>;
 }
 
+pub use super::acp_client::ContextRead;
+
+pub fn remember_context(last: &mut Option<(String, (u64, u64))>, sid: &str, read: ContextRead) -> Option<(u64, u64)> {
+    match read {
+        ContextRead::Known(used, size) => {
+            *last = (!sid.is_empty()).then(|| (sid.to_string(), (used, size)));
+            Some((used, size))
+        }
+        ContextRead::Unknown => {
+            *last = None;
+            None
+        }
+        ContextRead::Unheard => last.as_ref().filter(|(s, _)| s == sid).map(|(_, p)| *p),
+    }
+}
+
 pub trait Driver: Send + Sync {
     fn full_access(&self) -> bool {
         false
@@ -76,8 +92,8 @@ pub trait Driver: Send + Sync {
     fn current_model(&self) -> Option<String> {
         None
     }
-    fn context_usage(&self) -> Option<(u64, u64)> {
-        None
+    fn context_read(&self) -> ContextRead {
+        ContextRead::Unheard
     }
     fn set_model(&self, _model: String) -> BoxFut<'_, Result<(), String>> {
         Box::pin(async { Err("這類工作者沒有原生的切換模型".to_string()) })
@@ -194,6 +210,7 @@ fn roster_status(admin_stopped: bool, health: Health, busy: bool) -> &'static st
 struct St {
     health: Health,
     health_reason: String,
+    last_context: Option<(String, (u64, u64))>,
     last_try_at: u64,
     starting: bool,
     running: bool,
@@ -293,6 +310,7 @@ impl Worker {
                 auth_retry_at: 0,
                 net_retried: HashSet::new(),
                 record_model_pending: i.record_model_on_start.clone(),
+                last_context: None,
             }),
             i,
             start_lock: tokio::sync::Mutex::new(()),
@@ -330,7 +348,13 @@ impl Worker {
         self.st.lock().unwrap().driver.as_ref().filter(|d| d.alive()).map_or(0, |d| d.pid())
     }
     pub fn context_usage(&self) -> Option<(u64, u64)> {
-        self.st.lock().unwrap().driver.as_ref().filter(|d| d.alive()).and_then(|d| d.context_usage())
+        let stored = self.session_id();
+        let mut s = self.st.lock().unwrap();
+        let (sid, read) = match s.driver.as_ref().filter(|d| d.alive()) {
+            Some(d) => (d.session_id(), d.context_read()),
+            None => (stored, ContextRead::Unheard),
+        };
+        remember_context(&mut s.last_context, &sid, read)
     }
     pub fn status(&self) -> &'static str {
         let s = self.st.lock().unwrap();
@@ -649,6 +673,9 @@ mod status_priority_tests;
 
 #[cfg(test)]
 mod stop_during_start_tests;
+
+#[cfg(test)]
+mod context_tests;
 
 mod fail_notice;
 mod turn_run;

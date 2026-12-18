@@ -2,7 +2,7 @@ import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
-import { NARROW_CHAT_PANE_PROPS } from '../../ui/lib/roster/narrow-chat-view.mjs'
+import { NARROW_CHAT_PANE_PROPS, widePhoneChatPaneProps } from '../../ui/lib/roster/narrow-chat-view.mjs'
 import { pendingFriend } from '../../ui/lib/partner/partner.mjs'
 import { TERM_KEYS, findNumberedOptions } from '../../ui/lib/term/term-keys.mjs'
 import { INPUT_TEXT } from '../../ui/lib/term/term-remote-input.mjs'
@@ -28,8 +28,8 @@ const remote = { ...pendingFriend({ node: 'n2', device: '大機', name: '小乙'
 const hub = { readyFor: async () => {}, subscribe: () => () => {} }
 const apis = () => ({ remoteViewApi: { available: async () => true, start: async () => ({ id: 'v1', expires_s: 600 }), pause: async () => {}, stop: async () => {} }, remoteInputApi: { start: async () => ({ id: 'i1', expires_s: 120 }), send: async () => {}, pause: async () => {}, stop: async () => {} } })
 
-async function mountNarrow(narrow, input = true) {
-  const m = mountComponent(ChatPane, V => V.reactive({ friend: remote, log: [], active: true, selfNode: 'n1', eventHub: hub, termViewApi: { pane: async () => null, notices: async () => [] }, ...apis(), ...(input ? {} : { remoteInputApi: null }), ...(narrow ? NARROW_CHAT_PANE_PROPS : {}) }), { globals: { emo: s => s } })
+async function mountNarrow(narrow, input = true, extra = {}) {
+  const m = mountComponent(ChatPane, V => V.reactive({ friend: remote, log: [], active: true, selfNode: 'n1', eventHub: hub, termViewApi: { pane: async () => null, notices: async () => [] }, ...apis(), ...(input ? {} : { remoteInputApi: null }), ...(narrow ? NARROW_CHAT_PANE_PROPS : {}), ...extra }), { globals: { emo: s => s } })
   await tick(m)
   return m
 }
@@ -58,7 +58,22 @@ test('窄版：點進開在別台的開啟中那一列，右邊有「終端」�
   }
 })
 
-const callsSendKey = src => /\bsendKey\s*\??\.?\s*\(/.test(src)
+test('窄版與寬版手機的開啟中那一頁都有按鍵列，樣式限定的那一層真的包著它', async () => {
+  const css = fs.readFileSync(new URL('../../ui/themes/base/mobile.css', import.meta.url), 'utf8')
+  const scope = /^(\.[a-z-]+) \.m-term-keys\{/m.exec(css)[1]
+  for (const [label, narrow, extra] of [['窄版', true, {}], ['寬版手機', false, { ...widePhoneChatPaneProps(), viewActive: true }]]) {
+    const m = await mountNarrow(narrow, true, extra)
+    try {
+      await m.trigger(m.findByText('終端'), 'click')
+      await tick(m)
+      await tick(m)
+      assert.ok(m.find('.open-wait .m-term-keys'), `${label}要有按鍵列`)
+      assert.ok(m.find(`${scope} .m-term-keys .k-enter`), `${label}的按鍵列要在 ${scope} 底下，樣式才套得到`)
+    } finally { m.unmount() }
+  }
+})
+
+const callsSendKey = src =>/\bsendKey\s*\??\.?\s*\(/.test(src)
 
 test('掃描要抓得到各種寫法的送鍵呼叫：舊的寫法抓不到，新的抓得到', () => {
   const samples = ['rin.value?.sendKey?.(k.seq)', 'x.sendKey(1)', 'sendKey?.(a)', 'this.rin.sendKey ?. (a)']
@@ -71,7 +86,7 @@ test('按鍵區只接現成的一套：新程式沒有另寫按鍵列，送鍵�
   const read = f => fs.readFileSync(new URL(`../../ui/${f}`, import.meta.url), 'utf8')
   const pane = read('lib/term/open-wait-pane.mjs')
   assert.doesNotMatch(pane, /TERM_KEYS|m-term-keys|numberKeys|findNumberedOptions/)
-  assert.match(read('lib/chat/chatpane/template.mjs'), /<template #keys="k"><term-key-area v-if="noBar" :number-key-list="numberKeyList"[^>]*@press="k\.press"/)
+  assert.match(read('lib/chat/chatpane/template.mjs'), /<template #keys="k"><term-key-area v-if="noBar \|\| phone" :number-key-list="numberKeyList"[^>]*@press="k\.press"/)
   assert.equal((read('lib/chat/chatpane/template.mjs').match(/m-term-keys/g) ?? []).length, 0)
   assert.equal((read('lib/term/term-key-area.mjs').match(/m-term-keys/g) ?? []).length, 1)
   const pressBody = /const press = k => \{[\s\S]*?\n    \}/.exec(pane)[0]

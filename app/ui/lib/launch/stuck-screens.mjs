@@ -1,6 +1,7 @@
 export const STUCK_SCREENS = [
   { code: "permission", label: "等你回答：權限", notice: { title: "夥伴在等你回答", body: "「{name}」在等你同意一項操作，請打開它的終端確認。" }, hint: "它在等你同意一項操作：直接在下面的畫面按數字鍵回答。", terminal: null, confirm: null },
   { code: "trust", label: "等你回答：信任資料夾", notice: { title: "夥伴在等你回答", body: "「{name}」在問要不要信任這個資料夾，請打開它的終端確認。" }, hint: "它在問要不要信任這個資料夾：直接在下面的畫面回答。", terminal: "卡在「是否信任這個資料夾」，打開終端選「Yes, I trust this folder」", confirm: { question: "Quick safety check", yes: "Yes, I trust this folder", no: "No, exit" } },
+  { code: "external_imports", label: "等你回答：匯入資料夾外的檔", notice: { title: "夥伴在等你回答", body: "「{name}」在問要不要允許匯入資料夾外的檔，請打開它的終端確認。" }, hint: "它在問要不要允許匯入資料夾外的檔：請自己看清楚是哪些檔，直接在下面的畫面回答。", terminal: null, confirm: null },
   { code: "bypass_warning", label: "卡在略過權限警告", notice: { title: "夥伴在等你確認", body: "「{name}」第一次開啟，要你同意它的權限設定，請打開它的終端確認。" }, hint: "它在等你確認權限設定：直接在下面的畫面回答。", terminal: "卡在「是否同意略過權限模式」，打開終端看清楚警告後自己選「Yes, I accept」（不同意選「No, exit」）", confirm: { question: "Bypass Permissions mode", yes: "Yes, I accept", no: "No, exit" } },
   { code: "login", label: "需要登入", notice: { title: "夥伴需要登入", body: "「{name}」需要登入才能繼續，請打開它的終端登入。" }, hint: null, terminal: null, confirm: null },
   { code: "usage_limit", label: "額度用完", notice: { title: "夥伴的額度用完了", body: "「{name}」的額度用完了，要等額度恢復才能繼續。" }, hint: null, terminal: null, confirm: null },

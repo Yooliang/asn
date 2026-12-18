@@ -1,11 +1,10 @@
-// 0.2 A4：pi 改名。登記名「最後一次改的為準」、控制檔的 set_name 請求、登記檔帶擴充版本
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { ASN_NAME_ENTRY, EXT_VERSION, asnNameFrom, resolveWindowName, validRename, windowRecord } from '../inbox.mjs'
 import { nextRequests, writeResult } from '../control.mjs'
+import { tmpDir } from '../../../app/test/helpers/tmp-dir.mjs'
 
 const info = name => ({ type: 'session_info', name })
 const asn = name => ({ type: 'custom', customType: ASN_NAME_ENTRY, data: { name } })
@@ -47,7 +46,7 @@ test('改名的名字格式：與電腦端同一套', () => {
 })
 
 test('控制檔：set_name 請求讀得到、壞名字略過；結果帶 name', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-ctl-'))
+  const dir = tmpDir('pi-ctl-')
   const sid = 'sess-1'
   fs.mkdirSync(path.join(dir, sid))
   fs.writeFileSync(path.join(dir, sid, 'r1.json'), JSON.stringify({ v: 1, id: 'r1', op: 'set_name', name: '小葛', at: 1 }))
