@@ -20,7 +20,7 @@ const ALIAS_PATTERNS = [
   new RegExp(`(?<![\\w$])isPhone\\s+as\\s+(${NAME})`, 'g'),
   new RegExp(`\\b(?:const|let|var)\\s*\\{[^{}]*?(?<![\\w$])isPhone\\s*:\\s*(${NAME})[^{}]*\\}\\s*=`, 'g'),
   new RegExp(`\\{[^{}]*?(?<![\\w$])isPhone\\s*:\\s*(${NAME})[^{}]*\\}\\s*(?:=[^)]*)?\\)\\s*(?:=>|\\{)`, 'g'),
-  new RegExp(`(?<![\\w$.=!<>])(${NAME})\\s*=(?!=)\\s*(?:!!\\s*\\(?\\s*|Boolean\\s*\\(\\s*|\\(\\s*)?(?:[\\w$]+(?:\\?\\.|\\.)\\s*)?isPhone(?![\\w$])\\s*\\)?(?=\\s*(?:[;,)\\n}]|$))`, 'g'),
+  new RegExp(`(?<![\\w$.=!<>])(${NAME})\\s*=(?!=)\\s*(?:!!?\\s*\\(?\\s*|Boolean\\s*\\(\\s*|\\(\\s*)?(?:[\\w$]+(?:\\?\\.|\\.)\\s*)*isPhone(?![\\w$])\\s*\\)?\\s*(?:(?:\\?\\?|\\|\\|)\\s*(?:false|true)\\s*)?(?=\\s*(?:[;,)\\n}]|$))`, 'g'),
 ]
 
 function findAliases(src) {
@@ -86,6 +86,11 @@ test('#5007 前提：別名綁定抓得到，不誤傷傳參與不改名的解�
     'let phone = shell.isPhone;',
     'var phone = (isPhone)',
     'const phone = !!isPhone',
+    'const phone = !isPhone',
+    'const phone = this.props.isPhone',
+    'const phone = window.shell.isPhone',
+    'const phone = isPhone ?? false',
+    'const phone = isPhone || false',
     'const phone = Boolean(shell?.isPhone)',
     'phone = isPhone',
     'const a = 1, phone = isPhone',
