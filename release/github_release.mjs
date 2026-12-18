@@ -39,7 +39,7 @@ export function releaseState(gh, version) {
  * 不建 Release、不轉正式、不改 Latest；同名檔已存在就停（不覆蓋）；上傳後下載回來比對 sha256
  * （匿名下載）。草稿 Release 一律停：附加後官網連結會指到草稿、匿名 404。驗證不一致只報錯，不自動刪檔（刪除要人工確認）。
  */
-export async function attachToRelease({ version, files, gh, ghDownload, ghUpload, fetchFn = fetch, tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-gh-attach-')), log = () => {}, downloadIdleTimeoutMs }) {
+export async function attachToRelease({ version, files, gh, ghDownload, ghUpload, fetchFn = fetch, log = () => {}, downloadIdleTimeoutMs }) {
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`版本號格式不對：${version}`)
   const tag = tagOf(version)
   const want = files.map(f => { const buf = fs.readFileSync(f.file); return { name: f.name, size: buf.length, sha256: sha256(buf), file: f.file } })
@@ -101,7 +101,18 @@ export async function download(fetchFn, url, { idleTimeoutMs = DOWNLOAD_IDLE_TIM
  * gh(args) 跑 gh 指令回傳標準輸出（測試用假的）；ghDownload(version, name, dir) 用 gh 登入把草稿的檔下載到 dir。
  * 已經是正式版、檔案都在而且一致：什麼都不做（可以重跑）。
  */
-export async function publishRelease({ version, files, notes = '', target, gh, ghDownload, ghUpload, fetchFn = fetch, tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-gh-release-')), log = () => {}, downloadIdleTimeoutMs }) {
+export async function publishRelease({ tmp, ...args }) {
+  if (tmp) return publishIn(tmp, args)
+  const own = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-gh-release-'))
+  try { return await publishIn(own, args) } finally {
+    try { fs.rmSync(own, { recursive: true, force: true, maxRetries: 3 }) } catch (e) {
+      const said = `發版用的暫存資料夾 ${own} 刪不掉：${e?.message ?? e}`
+      try { (args.log ?? console.warn)(said) } catch { console.warn(said) }
+    }
+  }
+}
+
+async function publishIn(tmp, { version, files, notes = '', target, gh, ghDownload, ghUpload, fetchFn = fetch, log = () => {}, downloadIdleTimeoutMs }) {
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`版本號格式不對：${version}`)
   if (!/^[0-9a-f]{40}$/.test(target ?? '')) throw new Error('commit 要是完整的 40 位')
   const want = files.map(f => { const buf = fs.readFileSync(f.file); return { name: f.name, size: buf.length, sha256: sha256(buf), file: f.file } })

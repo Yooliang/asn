@@ -26,31 +26,31 @@ function attachWorld(release, { tamper = false } = {}) {
     const body = Buffer.from(tamper ? 'WRONG' : `content-of-${n}`)
     return { ok: true, status: 200, arrayBuffer: async () => body.buffer.slice(body.byteOffset, body.byteOffset + body.length) }
   }
-  return { files, calls, gh, fetchFn, tmp: dir }
+  return { files, calls, gh, fetchFn }
 }
 test('附加：Release 已公開仍可附加三個檔，不建、不轉正式、不改 Latest', async () => {
   const a = attachWorld({ isDraft: false, assets: [{ name: `ASN_${V}_x64-setup.exe`, size: 1 }] })
-  const r = await attachToRelease({ version: V, files: a.files, gh: a.gh, ghDownload: () => {}, fetchFn: a.fetchFn, tmp: a.tmp })
+  const r = await attachToRelease({ version: V, files: a.files, gh: a.gh, ghDownload: () => {}, fetchFn: a.fetchFn })
   assert.deepEqual(r.attached, [DEB, APP, `${APP}.sig`])
   assert.deepEqual(a.calls.filter(c => c[1] === 'upload').map(c => path.basename(c[3])), [DEB, APP, `${APP}.sig`])
   assert.ok(!a.calls.some(c => ['create', 'edit', 'delete', 'delete-asset'].includes(c[1])))
 })
 test('附加：同名檔已存在就停，什麼都不上傳（不覆蓋）；Release 不存在也停', async () => {
   const a = attachWorld({ isDraft: false, assets: [{ name: APP, size: 3 }] })
-  await assert.rejects(attachToRelease({ version: V, files: a.files, gh: a.gh, ghDownload: () => {}, fetchFn: a.fetchFn, tmp: a.tmp }), /已經有 .*AppImage.*不覆蓋/)
+  await assert.rejects(attachToRelease({ version: V, files: a.files, gh: a.gh, ghDownload: () => {}, fetchFn: a.fetchFn }), /已經有 .*AppImage.*不覆蓋/)
   assert.ok(!a.calls.some(c => c[1] === 'upload'))
   const b = attachWorld(null)
-  await assert.rejects(attachToRelease({ version: V, files: b.files, gh: b.gh, ghDownload: () => {}, fetchFn: b.fetchFn, tmp: b.tmp }), /Release 不存在/)
+  await assert.rejects(attachToRelease({ version: V, files: b.files, gh: b.gh, ghDownload: () => {}, fetchFn: b.fetchFn }), /Release 不存在/)
 })
 test('附加：重跑——同名檔已在且內容一致就不再上傳，只補缺的', async () => {
   const a = attachWorld({ isDraft: false, assets: [{ name: APP, size: Buffer.byteLength(`content-of-${APP}`) }] })
-  const r = await attachToRelease({ version: V, files: a.files, gh: a.gh, ghDownload: () => {}, fetchFn: a.fetchFn, tmp: a.tmp })
+  const r = await attachToRelease({ version: V, files: a.files, gh: a.gh, ghDownload: () => {}, fetchFn: a.fetchFn })
   assert.deepEqual(r.attached, [DEB, APP, `${APP}.sig`])
   assert.deepEqual(a.calls.filter(c => c[1] === 'upload').map(c => path.basename(c[3])), [DEB, `${APP}.sig`])
 })
 test('附加：同名檔同大小但內容不同→上傳前就拒，upload 次數 0', async () => {
   const a = attachWorld({ isDraft: false, assets: [{ name: APP, size: Buffer.byteLength(`content-of-${APP}`) }] }, { tamper: true })
-  await assert.rejects(attachToRelease({ version: V, files: a.files, gh: a.gh, ghDownload: () => {}, fetchFn: a.fetchFn, tmp: a.tmp }), /已經有 .*AppImage.*不覆蓋/)
+  await assert.rejects(attachToRelease({ version: V, files: a.files, gh: a.gh, ghDownload: () => {}, fetchFn: a.fetchFn }), /已經有 .*AppImage.*不覆蓋/)
   assert.equal(a.calls.filter(c => c[1] === 'upload').length, 0)
 })
 test('沿用 Release 上已公開的 .sig：公開且有檔才沿用；草稿、沒有該檔回 null（照常重簽）；查不到狀態、下載失敗或是空的就報錯停下，不重簽', async () => {
@@ -75,11 +75,11 @@ test('Release 狀態：只有「release not found」算沒有；認證、權限�
 })
 test('附加：上傳後下載比對不一致→報錯且不自動刪檔', async () => {
   const a = attachWorld({ isDraft: false, assets: [] }, { tamper: true })
-  await assert.rejects(attachToRelease({ version: V, files: a.files, gh: a.gh, ghDownload: () => {}, fetchFn: a.fetchFn, tmp: a.tmp }), /sha256 跟本機的不一樣/)
+  await assert.rejects(attachToRelease({ version: V, files: a.files, gh: a.gh, ghDownload: () => {}, fetchFn: a.fetchFn }), /sha256 跟本機的不一樣/)
   assert.ok(!a.calls.some(c => c[1].startsWith('delete')))
 })
 test('附加：目標 Release 是草稿就停，什麼都不上傳（官網連結會指到草稿、匿名 404）', async () => {
   const a = attachWorld({ isDraft: true, assets: [] })
-  await assert.rejects(attachToRelease({ version: V, files: a.files, gh: a.gh, ghDownload: () => {}, fetchFn: a.fetchFn, tmp: a.tmp }), /還是草稿/)
+  await assert.rejects(attachToRelease({ version: V, files: a.files, gh: a.gh, ghDownload: () => {}, fetchFn: a.fetchFn }), /還是草稿/)
   assert.ok(!a.calls.some(c => c[1] === 'upload'))
 })
