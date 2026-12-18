@@ -1,4 +1,3 @@
-// 夥伴卡住的本機提醒（todo-next-162）：後端只給視窗名與固定代號，畫面上的字都在這裡，不顯示任何畫面內容。
 import { STUCK_SCREENS } from '../launch/stuck-screens.mjs'
 import { fillName } from '../launch/stuck-where.mjs'
 export const NOTICE_POLL_MS = 15_000
@@ -44,7 +43,7 @@ export function createPartnerNoticePoller({ fetch, show, onGone = null, interval
       seen = r.seen
       r.fresh.forEach(show)
       r.gone.forEach(i => onGone?.(i))
-    } catch { /* 下一輪再查 */ }
+    } catch {}
   }
   return { tick, start: () => setTimer(tick, intervalMs) }
 }

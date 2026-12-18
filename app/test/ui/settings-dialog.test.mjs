@@ -216,7 +216,6 @@ test('守門：設定不再用彈出對話框，點分類列表的一項就開�
   const uses = [...html.matchAll(/<(asn-dialog|asn-term-close|asn-model-dlg|asn-device-acct|asn-acct-incoming|asn-acct-done|asn-launch-notice) v-if="([^"]+)"/g)].map(m => `${m[1]} ${m[2]}`)
   assert.deepEqual(uses, ['asn-term-close termClose.open', 'asn-model-dlg modelDlg.open', 'asn-device-acct deviceAcct.node', 'asn-acct-incoming accounts.state.incoming.length', 'asn-acct-done accounts.state.done.length', 'asn-launch-notice launchNotice.open', 'asn-dialog partnerDlg.open'])
   assert.match(js, /app\.component\('asn-dialog', AsnDialog\)/)
-  // 整合模式右邊的設定窗用同一個元件
   assert.ok(html.includes('<settings-panel :title="panelTitle(k, ui.panel[k])" :st="settingsState"') && js.includes("app.component('settings-panel', SettingsPanel)"))
   assert.ok(read('pages/panel/panel.js').includes("app.component('settings-panel', SettingsPanel)"), '分離視窗用同一個元件')
 })

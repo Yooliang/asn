@@ -38,12 +38,10 @@ test('#1799 後端不把「認不得的選單」放進提醒清單，只寫 ui.l
 })
 
 test('#1799 這張不影響權限確認轉手機與夥伴自己的確認畫面', () => {
-  // 前端：權限、提問、信任等提醒與同意框照舊
   for (const code of ['permission', 'trust', 'bypass_warning', 'login', 'usage_limit', 'usage_menu', 'question', 'held_message']) {
     assert.ok(noticeText({ code, name: '甲' }), `${code} 的提醒還在`)
   }
   assert.equal(nextNotices([{ code: 'permission', name: '甲' }]).fresh.length, 1, '權限詢問走一般提醒')
-  // 後端：手機與本機確認走的函式不讀提醒清單
   const term = readModule(path.join(root, 'src-tauri/src/launch/term.rs'))
   for (const f of ['pub fn partner_phone_offer(', 'pub fn partner_phone_answer(', 'pub fn partner_permission_prompt(', 'pub fn partner_permission_answer(', 'pub fn partner_permission_choose(']) {
     const b = term.split(f)[1].split('\n}\n')[0]

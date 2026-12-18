@@ -1,4 +1,3 @@
-// 外來訊息確認框：電腦與手機的提示框（只有本人按了才放行）
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
