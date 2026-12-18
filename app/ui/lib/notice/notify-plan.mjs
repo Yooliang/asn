@@ -1,4 +1,6 @@
-import { DEFAULT_PREFS, MSG_VIBRATE_MS, NUDGE_VIBRATE_MS } from '../mobile/mobile.mjs'
+export const MSG_VIBRATE_MS = 60
+export const NUDGE_VIBRATE_MS = 300
+export const DEFAULT_VIBRATE_PREFS = Object.freeze({ vibrateMsg: false, vibrateNudge: true })
 
 const QUIET = Object.freeze({ sound: null, toast: false, banner: null, shake: false, vibrate: 0 })
 
@@ -23,7 +25,7 @@ function vibrateMs(n, phonePrefs, watching) {
   return 0
 }
 
-export function notifyPlan(n, { caps, notifyPrefs = null, phonePrefs = DEFAULT_PREFS, status = 'online', openId = '', foreground = true, log = m => console.warn('[ASN]', m) } = {}) {
+export function notifyPlan(n, { caps, notifyPrefs = null, phonePrefs = DEFAULT_VIBRATE_PREFS, status = 'online', openId = '', foreground = true, log = m => console.warn('[ASN]', m) } = {}) {
   if (typeof caps?.desktopToast !== 'boolean' || typeof caps?.vibrate !== 'boolean') {
     log(`來信提醒沒拿到能力表，這則不提醒（kind=${String(n?.kind)}）`)
     return { ...QUIET }

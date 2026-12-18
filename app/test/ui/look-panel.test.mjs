@@ -145,13 +145,13 @@ test('手機固定的三個值：清單 dpMode、toolbar、bubble 的手機欄�
   assert.match(view, /dpMode: MOBILE_FIXED_LOOK\.dpMode, bubble: MOBILE_FIXED_LOOK\.bubble, toolbar: MOBILE_FIXED_LOOK\.toolbar,/)
   assert.doesNotMatch(view, /\b(?:dpMode|bubble|toolbar): '/, '不再寫死')
   const chat = read('../../ui/pages/list/use-narrow-chat.mjs')
-  assert.match(chat, /const fixed = narrowChatPaneProps\(\{ isPhone, touchKeyboard: caps\?\.touchKeyboard === true \}\)/)
+  assert.match(chat, /const fixed = narrowChatPaneProps\(\{ isPhone, touchKeyboard: caps\.touchKeyboard \}\)/)
   assert.match(chat, /Object\.freeze\(\{ \.\.\.fixed, /)
   const notice = html.match(/<asn-notice-page\b[\s\S]*?<\/asn-notice-page>/)?.[0] ?? ''
   assert.match(notice, /:pane="narrowNotice\.pane"/)
   const page = read('../../ui/parts/notice-page.mjs')
   assert.match(page, /<chat-pane [^>]*v-bind="pane"/)
-  assert.match(page, /pane: Object\.freeze\(\{ \.\.\.narrowChatPaneProps\(\{ isPhone \}\), active: false, screen \}\)/)
+  assert.match(page, /pane: Object\.freeze\(\{ \.\.\.narrowChatPaneProps\(\{ touchKeyboard: caps\.touchKeyboard \}\), active: false, screen \}\)/)
   assert.deepEqual([effectiveLook('line', {}).dpMode, effectiveLook('line', {}).bubble], [MOBILE_FIXED_LOOK.dpMode, MOBILE_FIXED_LOOK.bubble])
 })
 

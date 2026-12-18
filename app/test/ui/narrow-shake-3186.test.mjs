@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { cases } from '../partner-menu-cases.mjs'
 import { mountComponent } from '../helpers/render.mjs'
+import { capsAndroid } from '../../ui/shells/caps-android.mjs'
+import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 
 const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })
 const hadVue = Object.getOwnPropertyDescriptor(globalThis, 'Vue')
@@ -21,7 +23,7 @@ const rig = isPhone => {
   return useNarrowChat({
     ui, paneOnly: ref('chat'), mergedTabs: ref([c.friend]), skin: ref('aero'), askBox: ref(null), paneOf: () => null,
     opsCtx: computed(() => c.ctx), refreshOpsCtx: () => {}, runOp: () => {}, openGroup: () => {}, voice: { state: { mic: { phase: 'idle' }, tts: { error: '' } }, speak() {} },
-    isPhone,
+    isPhone, caps: isPhone ? capsAndroid : capsDesktop,
   })
 }
 
