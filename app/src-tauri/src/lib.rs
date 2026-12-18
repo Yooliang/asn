@@ -36,9 +36,9 @@ mod test_guard;
 #[path = "device/device_login.rs"] mod device_login;
 #[path = "util/envc.rs"] mod envc;
 #[path = "util/private_fs.rs"] mod private_fs;
-mod flags;        // 環境變數登記表與守門（#2163）：只登記，不改任何讀取行為
+mod flags;
 #[path = "shell/first_run.rs"] #[cfg(desktop)]
-mod first_run;   // 新裝電腦的預設值（#1617）：只在全新安裝的第一次啟動套用；電腦版與無視窗橋（#2863）共用，不掛 gui
+mod first_run;
 #[path = "mailroom/heartbeat.rs"] mod heartbeat;
 // 本人接進收發室的視窗（只有電腦版有：手機沒有終端程序與本機 session 資料夾）
 #[path = "mailroom/self_windows.rs"] #[cfg(desktop)]
