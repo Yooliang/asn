@@ -2,13 +2,13 @@ import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import zlib from 'node:zlib'
-import os from 'node:os'
 import path from 'node:path'
 import { webkitEnv } from './lib/webkit-env.mjs'
 import { isMainScript } from './lib/root.mjs'
 import { FAKE_KEY, startFakeRelay } from '../app/test/fake-relay.mjs'
 import { settingMe } from '../app/test/smoke/smoke-me.mjs'
 import { sleep } from '../app/test/smoke/lib/cdp-lib.mjs'
+import { tmpDir } from '../app/test/helpers/tmp-dir.mjs'
 
 const PARTNER = 'ci-mate'
 const MARKER = 'ASN-CI-FAKE-CLAUDE-READY'
@@ -122,7 +122,7 @@ async function main() {
   const logFile = path.join(out, 'check.log')
   const log = line => { console.log(line); fs.appendFileSync(logFile, `${line}\n`) }
 
-  const box = fs.mkdtempSync(path.join(os.tmpdir(), 'asnci-'))
+  const box = tmpDir('asnci-')
   const home = path.join(box, 'h'), data = path.join(box, 'd'), records = path.join(box, 'r'), work = path.join(box, 'w')
   const bin = path.join(home, '.local', 'bin')
   for (const dir of [home, data, records, work, bin]) fs.mkdirSync(dir, { recursive: true })
