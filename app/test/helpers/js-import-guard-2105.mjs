@@ -121,7 +121,7 @@ export const lexJs = source => {
     }
     if (ch === '"' || ch === "'") {
       let j = i + 1
-      while (j < source.length && source[j] !== ch && !LINE_TERMINATOR.test(source[j])) j += source[j] === '\\' ? (source[j + 1] === '\r' && source[j + 2] === '\n' ? 3 : 2) : 1
+      while (j < source.length && source[j] !== ch && source[j] !== '\n' && source[j] !== '\r') j += source[j] === '\\' ? (source[j + 1] === '\r' && source[j + 2] === '\n' ? 3 : 2) : 1
       const closed = source[j] === ch
       const seg = source.slice(i, closed ? j + 1 : j)
       out += ch + blank(seg.slice(1, closed ? -1 : undefined)) + (closed ? ch : '')
