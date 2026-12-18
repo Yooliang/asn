@@ -66,7 +66,7 @@ export const createGh = ({ published = ['v0.3.29'], drafts = [] } = {}) => {
 
 export const remoteTagList = git => git(['ls-remote', '--tags', 'origin']).split('\n').filter(l => l && !l.includes('^{}')).map(l => l.split('refs/tags/')[1])
 
-export const run = (git, gh, extra = {}) => lineTagOnce({ git: spawnGit(git(['rev-parse', '--show-toplevel']).trim()), gh, log: () => {}, lineEnabled: true, authors: ['bot'], ...extra })
+export const run = (git, gh, extra = {}) => lineTagOnce({ git: spawnGit(git(['rev-parse', '--show-toplevel']).trim()), gh, log: () => {}, authors: ['bot'], ...extra })
 
 export function setup(opts, body) {
   withRepo(opts, ctx => {

@@ -4,12 +4,12 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { run, parseArgs, WAIT_INTERVAL_MS, WAIT_LIMIT } from '../../../release/ci_linux_publish.mjs'
 import { StepError, mergeLinuxLatest, LATEST_PATH, INDEX_PATH } from '../../../release/linux_latest_lib.mjs'
 import { loadWorkflow } from '../helpers/workflow-model.mjs'
+import { tmpDir } from '../helpers/tmp-dir.mjs'
 
 const V = '0.2.38'
 const APP = `ASN_${V}_amd64.AppImage`
@@ -22,9 +22,8 @@ for (const n of BRIDGES) { BUFS[n] = Buffer.from(`bytes-of-${n}`); BUFS[`${n}.si
 const INDEX = '<section id="download">\n  <a href="x">下載 Windows 版</a>\n</section>\n'
 const sums = (names, bufs = BUFS) => `${names.map(n => `${sha(bufs[n])}  ${n}`).join('\n')}\n`
 
-/** 在暫存資料夾擺好 signed／unsigned 兩包與 main 上的 latest.json、index.html；over 可換掉某個檔的內容（SHA256SUMS 一律配成實際內容的雜湊，確保擋住的是空檔／內容比對而不是雜湊不符）：signedApp、unsignedApp、deb、sig */
 function fixture({ latest = { version: V, platforms: { 'windows-x86_64': { signature: 'w', url: 'u' } } }, tamperDeb = false, over = {} } = {}) {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'ci-linux-publish-'))
+  const d = tmpDir('ci-linux-publish-')
   const w = (rel, data) => { fs.mkdirSync(path.dirname(path.join(d, rel)), { recursive: true }); fs.writeFileSync(path.join(d, rel), data) }
   const sg = { ...BUFS, [APP]: over.signedApp ?? BUFS[APP], [`${APP}.sig`]: over.sig ?? BUFS[`${APP}.sig`] }
   const un = { ...BUFS, [APP]: over.unsignedApp ?? BUFS[APP], [DEB]: over.deb ?? BUFS[DEB] }
@@ -157,7 +156,7 @@ const realSite = rel => fs.readFileSync(new URL(`../../../site_official/public/$
 const desktopLatest = version => `${JSON.stringify({ ...JSON.parse(realSite('update/latest.json')), version, platforms: { 'windows-x86_64': JSON.parse(realSite('update/latest.json')).platforms['windows-x86_64'] } }, null, 2)}\n`
 
 function mainRepos() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ci-linux-wait-'))
+  const root = tmpDir('ci-linux-wait-')
   const desk = path.join(root, 'desk'), job = path.join(root, 'job')
   const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'core.autocrlf=false', ...args], { cwd, stdio: 'pipe' })
   const publish = (version, message) => {

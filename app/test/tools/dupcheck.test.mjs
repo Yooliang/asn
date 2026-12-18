@@ -1,17 +1,16 @@
-// tools/dupcheck 的自測，放在 app/test 讓 CI 跑得到（不連網：後台一律用假 fetch）
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { extractFn, findStart, sliceFrom } from '../../../tools/dupcheck/extract.mjs'
 import { askPair, endpoint, MAX_SOURCE } from '../../../tools/dupcheck/client.mjs'
 import { grade, renderReport, main, EXIT, CALIBRATED_MAX_AGE_MS, calibrationPassed } from '../../../tools/dupcheck/run.mjs'
+import { tmpDir } from '../helpers/tmp-dir.mjs'
 
 const KEY = 'FAKE-KEY-NOT-REAL'
 const URL_BASE = 'https://example.invalid/functions/v1/relay'
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'dupcheck-'))
+const tmp = () => tmpDir('dupcheck-')
 const reply = (status, body) => ({ status, json: async () => body })
 const part = (name, source = 'const a = 1') => ({ name, file: `${name}.mjs`, source })
 
