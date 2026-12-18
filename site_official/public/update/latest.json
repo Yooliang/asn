@@ -1,15 +1,15 @@
 {
-  "version": "0.3.44",
-  "notes": "- 改善：卡住提示把停住的畫面代號送給後台，標題照畫面寫（電腦端）\n- 改善：用量卡：沒有壓縮可讀的廠牌不顯示壓縮區、不套自動交接說明\n- 改善：接手 pi：看不到忙閒時講明會中斷、只帶廠牌與模型兩個啟動參數\n- 改善：ACP 用量邊角：百分比四捨五入一致、壞值清掉並記 log、換對話不留舊值\n- 改善：卡住提示：自己打開的選型號、翻紀錄清單換成實機畫面\n- 改善：寬版手機：金鑰顯示中切走或按返回先問\n- 改善：pi 累積用量：擴充照頁尾加總寫進登記檔，橋接進用量帳\n- 改善：手機滑到「對話」放開不再卡：切畫面不重排、已在看的那一則不重開\n- 改善：寬版手機的功能列認得自己是手機：切換模型按得到\n- 改善：寬版手機補上終端按鍵列與多網址清單\n- 修正：手機上開啟中的夥伴看得到那台的畫面，離開對話就結束觀看\n- 修正：Gemini 額度讀數超過一小時不再重送舊窗\n- 修正：門鈴分流第一步——mail 只收信、roster 只重抓名單與群組",
-  "pub_date": "2026-12-18T07:11:59.389Z",
+  "version": "0.3.45",
+  "notes": "- 改善：終端服務開程式時參數原樣帶過去\n- 改善：終端貼上多行的確認換成共用確認框\n- 改善：Muse 外掛補讀本機信箱工具：預設 5 封清單、過濾與認領\n- 改善：對話框焦點進框、關閉回觸發鈕；原位確認 Esc 與點別處取消\n- 改善：夥伴卡在「允許匯入資料夾外的檔」確認框時發卡住提示，只通知不代答\n- 改善：R9b：電腦舊權限彈框退場\n- 改善：手機換頁與開對話只加量時間的記錄，不改行為",
+  "pub_date": "2026-12-18T10:54:58.089Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjR2d1YzdC9lRzBkTVhUMlExSFF3cUtwVm1vUWJZTzNWU0JSY1pZUmVSNVdTK1BCOEgyQm1vS0k1Z1dSaTJXSlhkUmZSakNiRnl2cjE1MzByaHRjRmcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTc3ODk1CWZpbGU6QVNOXzAuMy40NF94NjQtc2V0dXAuZXhlCllxM2c5UE5zN1RDQ1lnV0tNYkJKL1dLOFNYejZ0QXl5RnkyM08vMThFV2FWdnRUaXhiZmtMNzFYOE5uQlFoemMzODhSWmJmV0RmWmpWM3lzN0JmQ0JRPT0K",
-      "url": "https://myasn.app/update/ASN_0.3.44_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjBOay93QlR2dUNxM09wZEw0OWdTYTlrUzRZUkZXN3ExSUZmWDdIZUJpZnByTFRJcXpyVk0yNllsbkttbjVIQlFnUFprK0lybEo0V3JqOUJ5RmJCc3dnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTkxMjc0CWZpbGU6QVNOXzAuMy40NV94NjQtc2V0dXAuZXhlCjlwQlNsd0lLY0RicnJMcC9rNXc2QmpjNVlYaXZFekhuOTY3NzYrU1ZFMkEva3dKaDRGK2lBSUpvSEhRODE4WkdoQWxnYUg4WEdkdHgvRkp5RWRncER3PT0K",
+      "url": "https://myasn.app/update/ASN_0.3.45_x64-setup.exe"
     },
     "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjRDUkxsakE4dkJVOUE2R3FRbk1xOHVQN003dTVoR0twUWwxTVNFdFNuUXo2TDRjWEg4dG9jVkJ4KzZuTmVCYzY5MFg5OTdDbklmaFdFUUpDZDRldEE4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTc4NjEyCWZpbGU6QVNOXzAuMy40NF9hbWQ2NC5BcHBJbWFnZQpGZHZXV1FCNWVPRXJBK2FnNkpSTWlJUnRYbEVBWWNVYndkTU9lOU5qRXZ1SmZnaFFrQ2dnNlhmZTVUU3VQaFBvdVMzTjZGNkdHRkVsNDNuRFpFbGJDUT09Cg==",
-      "url": "https://myasn.app/update/ASN_0.3.44_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0Nybi9lNStGQlBoaEs2K1ZBbXVJTzdiZERSdTgyMCt3TWZoZHRjYkZDWTcvU2Rrb0R0VkI2WG5aWmdkS01xalFjK2prN2kveEV6azVSQ3ZtU2M0clkydnc4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTkxOTc3CWZpbGU6QVNOXzAuMy40NV9hbWQ2NC5BcHBJbWFnZQpNZnlNVEtpVzZ1eFZFOTNUN1Frbk1hOHdPZExWTy9LUFU3RHNqTEF6Q0tiNE9aTVRBU1h1SWR2MURULysrMXRaU202UjRtL0pQcDhuZFVmMmdsNkxDZz09Cg==",
+      "url": "https://myasn.app/update/ASN_0.3.45_amd64.AppImage"
     }
   }
 }

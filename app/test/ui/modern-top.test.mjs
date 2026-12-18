@@ -99,7 +99,7 @@ test('樣板：名牌列在 .actionbar 之外；list.html 新節點與選取態'
   assert.ok(ab.slice(ab.indexOf('<div class="mbar"')).includes('class="mbtn"'))
   const html = read('ui', 'pages/list/list.html')
   assert.equal([...html.matchAll(/class="search-plus"/g)].length, 2, '夥伴、對話兩個搜尋列各一顆「＋」')
-  assert.ok([...html.matchAll(/on: ui\.mode === 'merged' && view === 'chat' && ui\.active === /g)].length >= 3)
+  assert.ok([...html.matchAll(/:on="ui\.mode === 'merged' && view === 'chat' && ui\.active === /g)].length >= 3)
 })
 
 test('更多：每個 key 都接得住（pickMore 自己處理的，或 pickOps 能分派的），不會點了沒反應', () => {

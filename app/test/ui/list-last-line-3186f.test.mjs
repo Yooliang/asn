@@ -71,5 +71,6 @@ test('#3186 f 寬版依設備分組照舊，不加最後一句', () => {
 })
 
 test('#3186 f 名單樣板把最後一句畫在副標下面', () => {
-  assert.match(read('../../ui/pages/list/list.html'), /<span class="b-psm" v-if="c\.psm" v-html="emo\(c\.psm\)"><\/span>\n\s*<span class="b-psm b-last" v-if="c\.lastLine">\{\{ c\.lastLine \}\}<\/span>/)
+  assert.match(read('../../ui/pages/list/list.html'), /:psm="c\.psm \? emo\(c\.psm\) : ''" psm-html :last="c\.lastLine \|\| ''"/)
+  assert.match(read('../../ui/parts/roster-row.mjs'), /<span class="b-psm" v-else-if="psm">\{\{ psm \}\}<\/span>\n\s*<span class="b-psm b-last" v-if="last">\{\{ last \}\}<\/span>/)
 })

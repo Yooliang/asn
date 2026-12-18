@@ -47,14 +47,9 @@ class MainActivity : TauriActivity() {
     @Suppress("DEPRECATION")
     super.onActivityResult(requestCode, resultCode, data)
     ViewerConfirm.onActivityResult(this, requestCode, resultCode)
-    // 掃 QR code 核對指紋的掃描畫面結束
-    FingerprintScan.onActivityResult(this, requestCode)
   }
 
-  // 螢幕關閉或切到其他程式：通話自動結束（麥克風不留著）
   override fun onStop() {
-    // 先排進「進背景」的告知（false），再結束通話；結束通話就算丟例外，false 也已經排進去，super.onStop() 一定會執行。
-    // 注意 fgEvent 只是把 JS 排進網頁的佇列，不保證在網頁被凍住之前執行；漏掉時 Rust 端的前景告知 90 秒後自己過期
     try {
       fgEvent(false)
       callVoice.onBackground()
@@ -85,7 +80,6 @@ class MainActivity : TauriActivity() {
   override fun onDestroy() {
     if (current === this) current = null
     if (isFinishing) ViewerConfirm.clear()
-    if (isFinishing) FingerprintScan.clear()
     super.onDestroy()
   }
 

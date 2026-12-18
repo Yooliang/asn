@@ -526,16 +526,9 @@ thread_local! {
     static TEST_REGISTRY_NAMES: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
-// 下面這段才是 Tauri 指令要的型別與正式進入點。核心邏輯在上面，測試不經過 Tauri。
-
-/// 電腦版確認框能捲動看完的行數上限
-const DESK_TEXT_MAX_LINES: usize = 400;
-
 #[cfg(test)]
 thread_local! {
-    /// 測試用：指定這條測試執行緒上 `partner_term_state_of` 回的狀態（沒指定＝None，跟沒有畫面的建置一樣）
     static TEST_TERM_STATE: std::cell::Cell<Option<TermState>> = const { std::cell::Cell::new(None) };
-    /// 測試用：指定終端對照表認得的是哪個程序；有指定時只有拿這個程序來問才給 `TEST_TERM_STATE`，其他程序一律當認不出（Gone）
     static TEST_TERM_PID: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
 }
 
@@ -638,7 +631,7 @@ pub(crate) use self::facade::{mux_partner_named};
 #[allow(unused_imports)]
 use self::helpers::{OpenExtra, Sample, authorize_cwd, binary_stem, cap_output, doomed_rows, fail_close, id_ok, live_partner_label, log_rows_removed, mux_base_env, pane_is_ours, park_companion_row, partner_label, pick_pane, profile_reclaimable, reclaim_candidate, registry_env_names, resolve_command, row_member, session_to_store, title_marks};
 #[allow(unused_imports)]
-use self::notices::{PHONE_TEXT_MAX, desk_view, phone_offer};
+use self::notices::{PHONE_TEXT_MAX, phone_offer};
 #[allow(unused_imports)]
 #[cfg(term_host)]
 use self::notices::{PARTNER_NOTICES, screen_watch_required};
@@ -648,13 +641,13 @@ pub(crate) use self::mismatch::logged_detail as mismatch_detail;
 #[cfg(test)]
 pub use self::notices::{askable, askable_windows};
 #[allow(unused_imports)]
-pub use self::notices::{ATTENTION_CODE, DeskOption, DeskRisk, PartnerNotice, PermissionPrompt, PhoneOffer, attention_log_line, notice_for};
+pub use self::notices::{ATTENTION_CODE, PartnerNotice, PhoneOffer, attention_log_line, notice_for};
 #[allow(unused_imports)]
 #[cfg(term_host)]
 pub use self::notices::{partner_notices, partner_phone_answer, partner_phone_offer, window_phone_answer, window_phone_offer, screen_watch_set_user_off};
 #[allow(unused_imports)]
 #[cfg(feature = "gui")]
-pub use self::notices::{partner_permission_answer, partner_permission_choose, partner_permission_prompt, screen_watch_active};
+pub use self::notices::screen_watch_active;
 #[allow(unused_imports)]
 use self::prompt::{AnswerKey, HELD_CHANGED, HELD_HALF, HELD_STEP_TRIES, HELD_STEP_WAIT, HELD_STILL, InputBox, OTHER_ACCOUNT_HALF, OTHER_ACCOUNT_REMEMBER_AT, OTHER_ACCOUNT_SECOND_TRIES, OTHER_ACCOUNT_STEP_WAIT, PARTNER_ENDED, PLAN_UNREADABLE, PROMPT_GONE, PROMPT_TAIL_LINES, ScreenPrompt, USAGE_CHANGED, USAGE_HALF, USAGE_MAX_MOVES, USAGE_STEP_TRIES, USAGE_STEP_WAIT, USAGE_STILL, USAGE_UNSURE, at_bottom, block_around, cap_tail, classify_prompt, classify_prompt_for, clean_text, describe_keys, encode_key, encode_keys, grok_input_box, grok_processing, is_selected_marker, is_unselected_marker, menu_keys, nonblank_after, normalize_title, parse_menu_block, plain_sibling, prompt_hash, sibling_label, split_marker, trust_keys, unknown_status, waiting_status};
 #[allow(unused_imports)]

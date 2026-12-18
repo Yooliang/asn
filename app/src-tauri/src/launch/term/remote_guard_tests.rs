@@ -22,11 +22,9 @@ fn 遠端打字_只有停在外來訊息的確認框才停手_其他畫面按什
 #[test]
 fn 守門_所有代答與送鍵入口都碰不到外來訊息的確認框() {
     let src = crate::settings::src_scan::module_source("launch/term.rs");
-    // 本機提示框的代答：讀完畫面先擋，再分類
     let ans = src.split("pub fn answer(").nth(1).unwrap().split("\n    }\n").next().unwrap();
     let held = ans.find("is_held_message(&text)").expect("代答前擋外來訊息框");
     assert!(held < ans.find("classify_prompt_for(").unwrap());
-    // 手機代答、本機權限框：只收 classify 判成權限框或提問的，而外來訊息框一律判成 Attention（claude_screen 測試）
     for f in ["fn phone_view(", "fn permission_checked("] {
         let body = src.split(f).nth(1).unwrap().split("\n    }\n").next().unwrap();
         assert!(body.contains("claude_screen::classify("), "{f} 依分類結果決定");
@@ -61,41 +59,33 @@ fn rs_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
 }
 
 #[test]
-fn 守門_外來訊息的送鍵只有兩個本人按下的入口會呼叫_白名單以外的檔案都不准出現() {
+fn 守門_外來訊息的送鍵只有手機一個本人按下的入口會呼叫_白名單以外的檔案都不准出現() {
     let src = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
     let prod = crate::settings::src_scan::prod_source(&src);
-    // held_send：各在 permission_answer_with 與 phone_answer_with 裡呼叫一次；held_send_with 只有 held_send 呼叫
-    assert_eq!(prod.matches("self.held_send(").count(), 2, "兩個入口");
+    assert_eq!(prod.matches("self.held_send(").count(), 1, "只有手機一個入口");
     assert_eq!(prod.matches("self.held_send_with(").count(), 1, "只有 held_send");
-    for f in ["fn permission_answer_with(", "fn phone_answer_with("] {
-        let body = prod.split(f).nth(1).unwrap().split("\n    }\n").next().unwrap();
-        assert_eq!(body.matches("self.held_send(").count(), 1, "{f}");
-        assert!(body.contains("HeldMessage"), "{f} 先確認還是外來訊息框");
-    }
-    // 放行分兩步：向下之後重讀，游標到了「放行」才送 Enter
+    let body = prod.split("fn phone_answer_with(").nth(1).unwrap().split("\n    }\n").next().unwrap();
+    assert_eq!(body.matches("self.held_send(").count(), 1, "手機入口呼叫一次");
+    assert!(body.contains("HeldMessage"), "手機入口先確認還是外來訊息框");
     let with = prod.split("fn held_send_with(").nth(1).unwrap().split("\n    }\n").next().unwrap();
     let (down, re, enter) = (with.find("send(AnswerKey::Down)?").unwrap(), with.find("recheck()").unwrap(), with.rfind("send(AnswerKey::Enter)").unwrap());
     assert!(down < re && re < enter, "先向下、重讀、再 Enter");
     assert!(with[enter..].contains("recheck()") && with[enter..].contains("HELD_STILL"), "送完再讀一次，框還在不算成功");
     assert!(!with.contains("AnswerKey::Down, AnswerKey::Enter"), "不一次送向下加 Enter");
     assert!(with.contains("1 => send(AnswerKey::Esc)?"), "不放行送 Esc，不盲送 Enter");
-    // 終端面板的代答：先擋外來訊息框
     let ans = prod.split("pub fn answer(").nth(1).unwrap().split("\n    }\n").next().unwrap();
     assert!(ans.contains("is_held_message(&text)") && ans.contains("HELD_ANSWER_REFUSED"));
     assert!(!ans.contains("held_send"));
-    // 整個 src：這些入口只准出現在白名單的檔案（定義在 launch/term.rs；命令在 lib.rs；手機在 perm_remote.rs）
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut files = Vec::new();
     rs_files(&root, &mut files);
     assert!(files.len() > 20, "掃得到 src");
     let tests = ["term_same_name_tests.rs", "term_sensitive_box_tests.rs", "term_unknown_menu_tests.rs", "term_countdown_prompt_tests.rs", "term_window_ask_tests.rs", "term_multi_question_tests.rs"].map(|f| root.join("launch").join(f));
-    let allowed = [root.join("launch").join("term.rs"), root.join("lib.rs"), root.join("view/perm_remote.rs")];
+    let allowed = [root.join("launch").join("term.rs"), root.join("view/perm_remote.rs")];
     let term_dir = root.join("launch").join("term");
-    let lib_dir = root.join("lib");
-    for f in files.iter().filter(|f| !allowed.contains(f) && !tests.contains(f) && !f.starts_with(&term_dir) && !f.starts_with(&lib_dir)) {
+    for f in files.iter().filter(|f| !allowed.contains(f) && !tests.contains(f) && !f.starts_with(&term_dir)) {
         let text = std::fs::read_to_string(f).unwrap();
-        for call in ["held_send", "permission_answer_with", "phone_answer_with", "partner_permission_answer", "partner_phone_answer"] {
-            // 本機畫面的入口只准走手機那一支，其他送鍵的路照樣不能碰
+        for call in ["held_send", "phone_answer_with", "partner_phone_answer"] {
             if call == "partner_phone_answer" && *f == root.join("view/ask_local.rs") {
                 continue;
             }

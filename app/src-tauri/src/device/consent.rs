@@ -43,7 +43,6 @@ pub const GRANT_TTL: Duration = Duration::from_secs(600);
 pub enum Action {
     Confirm,
     Forget,
-    Scan,
     Input,
     Screen,
     Restore,
@@ -54,7 +53,6 @@ impl Action {
         match s {
             "confirm" => Some(Action::Confirm),
             "forget" => Some(Action::Forget),
-            "scan" => Some(Action::Scan),
             "input" => Some(Action::Input),
             "screen" => Some(Action::Screen),
             "restore" => Some(Action::Restore),
@@ -65,7 +63,7 @@ impl Action {
     pub fn token_ttl(self) -> Duration {
         match self {
             Action::Screen => SCREEN_TOKEN_TTL,
-            Action::Confirm | Action::Forget | Action::Scan | Action::Input | Action::Restore => TOKEN_TTL,
+            Action::Confirm | Action::Forget | Action::Input | Action::Restore => TOKEN_TTL,
         }
     }
 }
@@ -269,7 +267,6 @@ pub fn describe(action: Action, local_name: &str, node: &str, fp_grouped: &str) 
     match action {
         Action::Confirm => format!("記住{name}{tail}"),
         Action::Forget => format!("忘記{name}{tail}"),
-        Action::Scan => format!("核對{name}的指紋{tail}"),
         Action::Input => format!("在{name}打字{tail}"),
         Action::Screen => format!("開啟{name}的終端{tail}"),
         Action::Restore => format!("重新記住{name}"),
@@ -298,39 +295,6 @@ pub fn write_desc(data_dir: &Path, challenge: &str, text: &str) -> Result<(), St
         }
     }
     std::fs::write(desc_path(data_dir, &hash_hex(challenge)), text).map_err(|e| format!("寫不出說明：{e}"))
-}
-
-/// 掃描檔的副檔名：`<consent>/<憑證雜湊>.scan`，內容是相機掃到的字（UTF-8）。只有外殼在本人驗證通過的那一刻寫，Rust 不寫
-pub const SCAN_EXT: &str = "scan";
-/// 掃到的字最多幾個字元（和 fp_scan::MAX_LEN 一樣）；外殼寫入時也照這個截
-pub const SCAN_MAX: usize = 200;
-/// 掃描檔最多幾個位元組（200 個字元最多 800 位元組）
-const SCAN_BYTES_MAX: u64 = 1024;
-
-/// 讀出並刪掉掃描檔，一步做完：一般檔案、大小合理、刪得掉、是 UTF-8 且不超過上限才回內容；刪不掉當失敗（不回內容）
-pub fn take_scan(data_dir: &Path, challenge: &str) -> Option<String> {
-    let hash = hash_hex(challenge);
-    if !is_hash(&hash) {
-        return None;
-    }
-    let p = data_dir.join(MARKER_DIR).join(format!("{hash}.{SCAN_EXT}"));
-    let small = std::fs::symlink_metadata(&p).is_ok_and(|m| m.is_file() && m.len() <= SCAN_BYTES_MAX);
-    if !small {
-        // 太大或不是一般檔案的，能刪就刪，不讀
-        if std::fs::symlink_metadata(&p).is_ok() {
-            let _ = std::fs::remove_file(&p);
-        }
-        return None;
-    }
-    let bytes = std::fs::read(&p).ok();
-    if std::fs::remove_file(&p).is_err() {
-        return None;
-    }
-    let text = String::from_utf8(bytes?).ok()?;
-    if text.chars().count() > SCAN_MAX {
-        return None;
-    }
-    Some(text)
 }
 
 drop_node_fn!(STORE);
@@ -418,46 +382,12 @@ mod tests {
     }
 
     #[test]
-    fn 掃描動作_框上的字_動作代號() {
-        assert_eq!(Action::parse("scan"), Some(Action::Scan));
-        assert_eq!(Action::parse("Scan"), None);
-        assert_eq!(describe(Action::Scan, "工作機", "n-x7k2", "a93c c519 1f2e 3b4d"), "核對「工作機」的指紋（a93c c519）");
-        assert_eq!(describe(Action::Scan, "", "n-x7k2", "a93c c519 1f2e 3b4d"), "核對「電腦（X7K2）」的指紋（a93c c519）");
-    }
-
-    #[test]
-    fn 掃描檔_讀出就刪掉_只能一次_太大_不是檔案_不是文字_名字不合格都不給() {
-        let d = tempfile::tempdir().unwrap();
-        let dir = d.path().join(MARKER_DIR);
-        std::fs::create_dir_all(&dir).unwrap();
-        let ch = "cd".repeat(32);
-        let p = dir.join(format!("{}.{SCAN_EXT}", hash_hex(&ch)));
-        assert_eq!(take_scan(d.path(), &ch), None, "還沒有檔");
-        std::fs::write(&p, "asn-fp:v1:pc:a93cc5191f2e3b4d").unwrap();
-        assert_eq!(take_scan(d.path(), &ch).as_deref(), Some("asn-fp:v1:pc:a93cc5191f2e3b4d"));
-        assert!(!p.exists(), "已刪掉");
-        assert_eq!(take_scan(d.path(), &ch), None, "只能一次");
-        std::fs::write(&p, "x".repeat(SCAN_MAX + 1)).unwrap();
-        assert_eq!(take_scan(d.path(), &ch), None, "超過字數上限");
-        assert!(!p.exists(), "超過上限也收掉");
-        std::fs::write(&p, "y".repeat(2000)).unwrap();
-        assert_eq!(take_scan(d.path(), &ch), None, "檔案太大不讀");
-        assert!(!p.exists());
-        std::fs::write(&p, [0xffu8, 0xfe, 0x00]).unwrap();
-        assert_eq!(take_scan(d.path(), &ch), None, "不是 UTF-8");
-        assert!(!p.exists());
-        std::fs::create_dir_all(&p).unwrap();
-        assert_eq!(take_scan(d.path(), &ch), None, "資料夾不算");
-        std::fs::remove_dir_all(&p).unwrap();
-        // 憑證字串的格式不管：取的是它的雜湊，不能用它組出別的路徑
-        for bad in ["", "../x", "ABC"] {
-            assert_eq!(take_scan(d.path(), bad), None, "{bad:?}");
-        }
+    fn 手機不再掃QR_scan不是動作代號() {
+        assert_eq!(Action::parse("scan"), None);
     }
 
     use super::*;
 
-    /// 不同的種子一定給不同的序列
     fn rng(seed: u64) -> impl FnMut(&mut [u8]) {
         let mut s = (seed << 1) | 1;
         move |buf: &mut [u8]| {
@@ -514,7 +444,7 @@ mod tests {
         let t = Duration::from_secs(1000);
         let mut s = Store::default();
         assert_eq!(Action::Screen.token_ttl(), Duration::from_secs(120));
-        for (i, act) in [Action::Confirm, Action::Forget, Action::Scan, Action::Input].into_iter().enumerate() {
+        for (i, act) in [Action::Confirm, Action::Forget, Action::Input].into_iter().enumerate() {
             assert_eq!(act.token_ttl(), Duration::from_secs(30), "{act:?}");
             let c = s.issue(act, "pc", t, rng(50 + i as u64));
             assert!(!s.redeem(act, "pc", &c, t + Duration::from_secs(30), |_| true), "{act:?} 三十秒到期");
@@ -697,7 +627,7 @@ mod tests {
         assert!(restore.find("consent::redeem(").expect("重新記住要先用憑證") < restore.find("live::allow_again(").unwrap(), "先用憑證才重新記住");
         assert!(restore.contains("Action::Restore"));
         assert!(body_of(code, "android_known_token").contains("Some(peer) if peer.signed => crate::consent::describe(act, crate::consent::prompt_name(peer), &peer.node, \"\")"), "帶本人證明的確認框不寫指紋");
-        for name in ["android_known_token", "android_known_confirm", "android_known_forget", "android_known_restore", "android_known_rename", "android_known_scan_confirm"] {
+        for name in ["android_known_token", "android_known_confirm", "android_known_forget", "android_known_restore", "android_known_rename"] {
             let b = body_of(code, name);
             assert!(b.contains("label_ok(window.label())"), "{name} 要檢查視窗代號");
             let head = &code[code.find(&format!("pub fn {name}(")).or_else(|| code.find(&format!("pub async fn {name}("))).unwrap()..];
@@ -707,7 +637,7 @@ mod tests {
             let before = &code[..i];
             let (start, len) = ["\npub async fn ", "\npub fn "].iter().filter_map(|p| before.rfind(p).map(|at| (at, p.len()))).max().unwrap();
             let owner: String = before[start + len..].chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
-            assert!(["android_known_token", "android_known_confirm", "android_known_forget", "android_known_restore", "android_known_rename", "android_known_scan_confirm", "term_view_remote_start", "term_view_remote_granted", "term_view_remote_revoke"].contains(&owner.as_str()), "{owner} 不能碰憑證");
+            assert!(["android_known_token", "android_known_confirm", "android_known_forget", "android_known_restore", "android_known_rename", "term_view_remote_start", "term_view_remote_granted", "term_view_remote_revoke"].contains(&owner.as_str()), "{owner} 不能碰憑證");
         }
         let at = code.find("pub async fn term_view_remote_start(").expect("有手機的發起");
         let start = code[at..].split("\n}\n").next().unwrap();
@@ -721,13 +651,7 @@ mod tests {
         for name in ["android_known_challenge", "android_known_answer", "android_known_list"] {
             assert!(!body_of(code, name).contains("consent::"), "{name}");
         }
-        // 掃描確認：先用憑證（本人驗證過）、再讀出並刪掉掃到的字，最後才記住或擋住；掃到的字不從畫面來（沒有字串參數以外的內容）
-        let scan = body_of(code, "android_known_scan_confirm");
-        let (r, t) = (scan.find("consent::redeem(").expect("掃描要先用憑證"), scan.find("consent::take_scan(").expect("要讀出掃到的字"));
-        assert!(r < t, "先用憑證、再讀掃到的字");
-        assert!(scan.contains("Action::Scan") && scan.contains("fp_scan::run("));
-        let sig = code[code.find("pub fn android_known_scan_confirm(").unwrap()..].split(") ->").next().unwrap();
-        assert!(sig.contains("challenge: String") && !sig.contains("bool") && !sig.contains("text"), "不收掃到的字：{sig}");
+        assert!(!code.contains("android_known_scan") && !code.contains("fp_show_"), "手機沒有掃 QR Code 與請電腦跳 QR Code 的指令");
         for name in ["android_known_confirm", "android_known_forget", "android_known_restore"] {
             let head = &code[code.find(&format!("pub fn {name}(")).unwrap()..];
             let sig = head.split(") ->").next().unwrap();
