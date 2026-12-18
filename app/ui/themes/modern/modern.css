@@ -32,7 +32,7 @@
 :root[data-skin="modern"] .search-in svg circle,:root[data-skin="modern"] .search-in svg path{stroke-width:1.75}
 :root[data-skin="modern"] .buddy:hover,:root[data-skin="modern"] .room-btn:hover{background:var(--modern-hover);border-color:transparent}
 
-:root[data-skin="modern"] .aero-btn:hover,:root[data-skin="modern"] .gs-btn:hover,:root[data-skin="modern"] .pane-back:hover{background:var(--modern-hover)}
+:root[data-skin="modern"] .pane-back:hover{background:var(--modern-hover)}
 
 :root[data-skin="modern"] .ctab:hover{background:var(--modern-hover)}
 :root[data-skin="modern"] .ctab.on{border-color:var(--line);background:var(--panel)}
@@ -47,7 +47,6 @@
 :root[data-skin="modern"] .m-buddy:active{background:var(--modern-soft)}
 :root[data-skin="modern"] .m-av-wrap,:root[data-skin="modern"] .m-av-wrap .dp{width:44px;height:44px}
 
-:root[data-skin="modern"] .aero-btn.danger,:root[data-skin="modern"] .gs-btn.danger{border-color:#c4463d;background:#fff4f3;color:#b3261e;font-weight:600}
 
 :root[data-skin="modern"] .search input,:root[data-skin="modern"] .set-sel,:root[data-skin="modern"] .set-input,:root[data-skin="modern"] .set-area{border-color:#c9c6be}
 
@@ -83,10 +82,10 @@
 :root[data-skin="modern"] .compose-main .composer{display:contents}
 :root[data-skin="modern"] .compose-main .composer textarea{flex:1;min-width:0;order:2;align-self:stretch;height:auto;min-height:0;max-height:140px;padding:9px 6px;border:0;border-radius:0;background:transparent;font-size:14px;line-height:22px;field-sizing:content}
 :root[data-skin="modern"] .m-chat .compose-main .composer textarea{font-size:15px;min-height:0;padding:9px var(--sp-1)}
-:root[data-skin="modern"] .shell.merged:not(.only-chat) .chatpane-main:not(:has(.term-view-screen)) .compose-row{padding-left:clamp(var(--sp-2),calc((100vw - 600px) / 3),32px);padding-right:clamp(var(--sp-2),calc((100vw - 600px) / 3),32px)}
-:root[data-skin="modern"] .shell.merged:not(.only-chat) .compose-main{flex-wrap:wrap}
-:root[data-skin="modern"] .shell.merged:not(.only-chat) .compose-main .composer textarea{flex:1 1 72px;min-width:72px}
-:root[data-skin="modern"] .shell.merged:not(.only-chat) .compose-main .composer .composer-send{margin-left:auto}
+:root[data-skin="modern"] .shell.merged:not(.narrow-frame) .chatpane-main:not(:has(.term-view-screen)) .compose-row{padding-left:clamp(var(--sp-2),calc((100vw - 600px) / 3),32px);padding-right:clamp(var(--sp-2),calc((100vw - 600px) / 3),32px)}
+:root[data-skin="modern"] .shell.merged:not(.narrow-frame) .compose-main{flex-wrap:wrap}
+:root[data-skin="modern"] .shell.merged:not(.narrow-frame) .compose-main .composer textarea{flex:1 1 72px;min-width:72px}
+:root[data-skin="modern"] .shell.merged:not(.narrow-frame) .compose-main .composer .composer-send{margin-left:auto}
 :root[data-skin="modern"] .compose-main .mc-plus,:root[data-skin="modern"] .compose-main .mc-dict{display:grid;place-items:center;flex:none;width:40px;height:40px;padding:0;border:0;border-radius:50%;background:transparent;color:#6b706c;cursor:pointer;font:inherit}
 :root[data-skin="modern"] .compose-main .mc-plus{order:1}
 :root[data-skin="modern"] .compose-main .mc-dict{order:3;grid-auto-flow:column;gap:var(--sp-1);width:auto;min-width:40px}

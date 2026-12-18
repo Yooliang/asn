@@ -169,7 +169,6 @@
 
 .m-sheet-body{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:14px;padding:14px var(--sp-4) var(--sp-5);background:var(--panel);border-top:1px solid var(--line)}
 .m-opt-t{font-size:16px;font-weight:600;min-width:0;overflow-wrap:anywhere}
-.m-ops-shared{margin:0 0 6px;padding:6px var(--sp-1);font-size:13px;line-height:1.4;color:var(--muted);white-space:normal}
 .m-field{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--title-fg)}
 .m-field .set-sel,.m-field .set-input,.m-field .set-area{min-height:44px;border:1px solid var(--line);border-radius:8px;padding:var(--sp-2) var(--sp-3);background:var(--panel);user-select:text;-webkit-user-select:text;width:100%}
 .m-form .set-input:disabled,.m-form .set-sel:disabled,.m-field .set-sel:disabled,.m-field .set-input:disabled,.m-field .set-area:disabled{background:var(--panel-soft);color:var(--muted)}
@@ -294,38 +293,27 @@ body > .callview.mobile{position:fixed;inset:0;z-index:90;padding:calc(env(safe-
 .m-chat .term-view.term-remote .term-view-screen{padding:2px}
 .m-chat .term-view.term-desk{padding:0}
 .m-chat .term-view.term-desk .term-view-screen{border-radius:0;margin-bottom:0}
-.m-chat .m-term-keys{flex:none;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));column-gap:var(--sp-1);padding:var(--sp-1) 6px;border-top:1px solid var(--line,#d9dee5);background:var(--panel,#f6f8fb)}
-@media (max-height:500px){.m-chat .m-term-keys{display:none}}
-.m-chat .m-term-key{min-width:0;min-height:40px;padding:0 2px;border:1px solid var(--line,#c9d1dc);border-radius:8px;background:#fff;color:inherit;font:inherit;font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.m-chat .m-term-key:disabled{opacity:.45}
-.m-chat .m-term-sub{grid-row:2;margin-top:var(--sp-1);grid-column:span var(--span,1)}
-.m-chat .m-term-copy,.m-chat .m-term-login{min-width:0;min-height:40px;padding:0 var(--sp-1);border:1px solid var(--line,#c9d1dc);border-radius:8px;background:#fff;color:inherit;font:inherit;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.m-chat .m-term-copy,.m-chat .m-term-login{display:flex;align-items:center;justify-content:center;gap:var(--sp-1)}
-.m-chat .m-term-copy .lic,.m-chat .m-term-login .lic{display:inline-block;flex:none}
-.m-chat .m-term-login{grid-column:1 / span 4;justify-content:space-between;padding:0 var(--sp-3)}
-.m-chat .m-term-login>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.m-chat .m-term-count{flex:none;min-width:20px;height:20px;box-sizing:border-box;padding:0 5px;border:1px solid var(--line,#c9d1dc);border-radius:10px;font-size:12px;line-height:18px;text-align:center}
-.m-chat .m-term-copy,.m-chat .m-term-copied{grid-column:5 / span 2;grid-row:1 / span 2}
-.m-chat .m-term-keys.is-wide-sub .m-term-copy,.m-chat .m-term-keys.is-wide-sub .m-term-copied{grid-row:1}
-.m-chat .m-term-copied{display:flex;align-items:center;justify-content:center;min-width:0;padding:0 var(--sp-1);border:1px solid var(--line,#c9d1dc);border-radius:8px;background:#fff;font-size:12px;line-height:1.2;color:#2f7d32;text-align:center;pointer-events:none}
+.pane .m-term-keys{flex:none;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));column-gap:var(--sp-1);padding:var(--sp-1) 6px;border-top:1px solid var(--line,#d9dee5);background:var(--panel,#f6f8fb)}
+@media (max-height:500px){.pane .m-term-keys{display:none}}
+.pane .m-term-key{min-width:0;min-height:40px;padding:0 2px;border:1px solid var(--line,#c9d1dc);border-radius:8px;background:#fff;color:inherit;font:inherit;font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pane .m-term-key:disabled{opacity:.45}
+.pane .m-term-sub{grid-row:2;margin-top:var(--sp-1);grid-column:span var(--span,1)}
+.pane .m-term-copy,.pane .m-term-login{min-width:0;min-height:40px;padding:0 var(--sp-1);border:1px solid var(--line,#c9d1dc);border-radius:8px;background:#fff;color:inherit;font:inherit;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pane .m-term-copy,.pane .m-term-login{display:flex;align-items:center;justify-content:center;gap:var(--sp-1)}
+.pane .m-term-copy .lic,.pane .m-term-login .lic{display:inline-block;flex:none}
+.pane .m-term-login{grid-column:1 / span 4;justify-content:space-between;padding:0 var(--sp-3)}
+.pane .m-term-login>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.pane .m-term-count{flex:none;min-width:20px;height:20px;box-sizing:border-box;padding:0 5px;border:1px solid var(--line,#c9d1dc);border-radius:10px;font-size:12px;line-height:18px;text-align:center}
+.pane .m-term-copy,.pane .m-term-copied{grid-column:5 / span 2;grid-row:1 / span 2}
+.pane .m-term-keys.is-wide-sub .m-term-copy,.pane .m-term-keys.is-wide-sub .m-term-copied{grid-row:1}
+.pane .m-term-copied{display:flex;align-items:center;justify-content:center;min-width:0;padding:0 var(--sp-1);border:1px solid var(--line,#c9d1dc);border-radius:8px;background:#fff;font-size:12px;line-height:1.2;color:#2f7d32;text-align:center;pointer-events:none}
 .m-known-edit{flex-basis:100%;display:flex;flex-direction:column;gap:6px}
 .m-known-edit .m-input{font:inherit;padding:var(--sp-2) 10px;border:1px solid var(--line,#ccc);border-radius:8px;background:var(--bg,#fff);color:inherit}
 .asn-note.m-peer-body{font-size:15px;line-height:1.5;text-align:left;color:inherit}
 .m-chathead .m-back{margin-right:calc(var(--sp-1) * -1)}
-.m-form.skin-pick{flex-direction:column}
-.m-form .skin-opt{flex-direction:row;align-items:center;gap:var(--sp-3);min-height:84px}
-.m-form.skin-pick.is-stack{gap:0;padding:0;overflow:hidden;align-items:stretch}
-.m-form.skin-pick.is-stack .skin-opt{width:100%;box-sizing:border-box;justify-content:space-between;gap:var(--sp-3)!important;min-height:48px;padding:0 var(--sp-4);border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none;font-size:14px}
-.m-form.skin-pick.is-stack .skin-opt:last-child{border-bottom:0}
-.m-form.skin-pick.is-stack .skin-mini{display:none}
-.m-form.skin-pick.is-stack .skin-opt input{order:2}
-/* 現代外觀的對話頂端（#1421 B 之三）：名牌與「看終端」只在 modern.css 顯示；復古 Aero 照舊是頭像、名字、「⋯」 */
 .m-chathead .m-plate,.m-chathead .m-head-term,.m-chathead .m-head-offline{display:none}
 .m-row-dot{position:static;flex:none}
-/* 名單列長按叫選單（#1479）：不要選字、不要跳系統的長按選單 */
 .m-buddy{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-/* 看大圖（#1728）：手機用左右滑切換。上方列維持原本大小（名字沿用內文字級、另存關閉 44px 好點）；
-   左右箭頭只是提示（不能點、到頭那一側直接藏起來），壓在照片上，兩側各內縮 8px 讓整顆露出來 */
 .m-body .photo-viewer .pv-name{font-size:inherit;font-weight:normal}
 :root[data-skin] .m-body .photo-viewer .pv-btn{width:44px;height:44px;min-width:44px;min-height:44px;padding:0}
 .m-body .photo-viewer .pv-btn svg:not(.lic){width:26px;height:26px}

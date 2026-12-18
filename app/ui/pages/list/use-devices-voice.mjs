@@ -8,6 +8,7 @@ import { loadCloudNodes, saveCloudNodes, nextCloudNodes, sameNodes } from '../..
 import { autoFoldSide, isNarrow, sideAutoFolded, toggleCollapsed } from '../../lib/roster/merge.mjs'
 import { narrowShell } from '../../lib/roster/narrow-shell.mjs'
 import { createNarrowSwipe, narrowChatTransform, narrowNeighborKey, narrowPageOffset, narrowSettleLoop, narrowTrackIndex, narrowPagerTransform, narrowSwipeShift, narrowSwipeState } from '../../lib/roster/narrow-swipe.mjs'
+import { perf } from '../../lib/perf/perf-trace.mjs'
 import { FOURTH_CHECK_MS, narrowFourthLabel } from '../../lib/roster/narrow-fourth.mjs'
 import { chatTabHint, createNarrowChatTab } from '../../lib/roster/narrow-chat-tab.mjs'
 import { rememberNarrowTab, narrowSaveTab } from '../../lib/roster/narrow-phone-frame.mjs'
@@ -64,7 +65,7 @@ import {
 } from './partner-dialog.mjs'
 import { buddyMenu, buddyModel, closeBuddyMenu, closeRoomMenu, roomMenu } from './buddy-menu.mjs'
 import { createRowPress, rowPressBind } from '../../lib/roster/row-press.mjs'
-import { applyChatTabClose, callBeats, callTick, mergedCalls, narrowGoto, openChat, phonePrefs, phoneVoice, setDeviceShown, voiceCfg } from './chat-open.mjs'
+import { applyChatTabClose, callBeats, callTick, enterShownChat, mergedCalls, narrowGoto, openChat, phonePrefs, phoneVoice, setDeviceShown, voiceCfg } from './chat-open.mjs'
 import { adI, ads, isTermTab, pageFail, termTabItem, terms } from './ads-terms.mjs'
 
 const dragState = () => {
@@ -77,7 +78,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       devices: visibleRows(deviceTree.value),
       hasUpload: selfHasUpload.value, nowPlayingOn: showNowPlaying.value, accountCount: rosterAccountCount(rosterView(accounts.state.roster), accounts.state.list.length + accounts.state.grok.length + (accounts.state.codex ? 1 : 0)), accountCurrent: accounts.state.current?.email ?? '',
       skin: skin.value, frame: frame.value, mode: ui.mode, dpMode: ui.dpMode, toolbar: ui.toolbar, bubble: ui.bubble, tabDim: dims.tabDim, groupDim: dims.groupDim, groupPicked: dims.groupPicked === true, sortBy: dims.sortBy,
-      notify: notifyPrefs.value, voiceEnabled: isPhone || ttsVoices.value.enabled, ttsAuto: (isPhone ? phoneVoice.cfg() : voiceCfg).tts_auto, sttLang: (isPhone ? phoneVoice.cfg() : voiceCfg).stt_lang,
+      notify: notifyPrefs.value, voiceEnabled: caps.shellVoice || ttsVoices.value.enabled, ttsAuto: (caps.shellVoice ? phoneVoice.cfg() : voiceCfg).tts_auto, sttLang: (caps.shellVoice ? phoneVoice.cfg() : voiceCfg).stt_lang,
       closeTo: closeTo.value, trayOk: trayOk.value, autostartSupported: autostart.supported, autostartOn: autostart.on,
       maxPerHour: launchPrefs.maxPerHour, cwdCount: launchPrefs.cwdAllow.length, autoCheck: autoCheck.value, version: info.version,
       updateText: playUpdateSummary(playView.value), vibrateMsg: normalizePrefs(phonePrefs.value).vibrateMsg, vibrateNudge: normalizePrefs(phonePrefs.value).vibrateNudge,
@@ -88,6 +89,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const sideLocked = computed(() => sideAutoFolded({ mode: ui.mode, width: win.width, collapsed: ui.collapsed }))
     const toggleDp = () => { if (sideLocked.value) return; ui.collapsed = toggleCollapsed(ui.collapsed) }
     const backToList = () => narrowBack.back()
+    if (caps.perfTrace) perf.install({ core, narrowBack })
     const fourthViewing = computed(() => narrowFourthSt.viewing && paneOnly.value === 'list')
     const fourthLabel = computed(() => (paneOnly.value === '' ? null : narrowFourthLabel(narrowFourthSt.fourth, narrowSetSt)))
     const fourthHead = computed(() => narrowPageHead(narrowFourthSt.fourth?.page, { devices: deviceTree.value, hiddenTag: DEVICE_TEXT.hiddenTag }))
@@ -96,7 +98,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const chatTab = createNarrowChatTab({
       column: () => paneOnly.value, active: () => ui.active, tabs: () => ui.tabs, tab: () => tab.value, goTop,
       isChat: id => { const f = tabFriend(id); return !!f && !isNoticeFriend(f) && !isMergedAway(f) },
-      openChat: id => void openChat(id), backToList,
+      openChat: id => void openChat(id), enterShown: id => void enterShownChat(id), backToList,
       memory: lastChat, save: id => void patchWithFallback(meStore, { lastChat: id }, { ...savedMe, lastChat: id }).catch(e => console.warn('最後聊的對話沒存起來', e)),
       visible: () => document.hasFocus() && windowApi.mainVisible(),
     })

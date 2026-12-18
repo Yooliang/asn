@@ -1,5 +1,5 @@
 import { createRowPress } from '../../roster/row-press.mjs'
-import { shellShareText } from '../../mobile/mobile.mjs'
+import { shellShareText } from '../../../shells/android-bridge.mjs'
 import { replyTarget } from '../reply-quote.mjs'
 import { draftWithMention, msgMenuItems, selectAll } from '../msg-menu.mjs'
 

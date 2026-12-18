@@ -167,9 +167,14 @@ npm run test:rust    # cargo test：心跳檔格式、身分判定、寄信欄�
 ASN_SHOT_ME='{"winMode":"merged","shotNoChat":true}' node test/smoke/shots/shot.mjs <資料夾>   # 設定欄位名是 winMode（不是 mode）；shotNoChat＝不開對話（整合模式停在「開始」大幅廣告）；shotAd／shotTab 固定廣告與起始頁籤；逐頁籤截圖最後會各開一次指引（bridge）與設定聊天窗：整合模式在右邊分頁（`tabs-guide-doc.png`、`tabs-settings-doc.png`），分離模式另存兩扇獨立視窗（`panel-guide.png`、`panel-setting.png`）；shotSetting 指定設定窗顯示哪一類（預設 look），shotSettingSet 是 `[{"op":"dpMode","value":"right"}]` 這樣的清單，模擬在設定窗裡改值
 node test/smoke/shots/shot.mjs <資料夾>   # （環境變數 ASN_SHOT_AVATARS=1 會示範設備上傳的大頭貼）開假 relay＋真的 asn.exe，名單＋對話＋提示各截一張 PNG（需要真桌面，沙盒裡會是黑的）
 node test/smoke/lib/mem.mjs             # 量閒置記憶體
+ASN_SHOT_NOKEY=1 node test/smoke/shots/shot.mjs <資料夾>        # 模擬沒有節點金鑰的新電腦，只截登入畫面（tabs-login.png）
+ASN_SHOT_LOGIN=none node test/smoke/shots/shot.mjs <資料夾>     # 已有金鑰、還沒登入：只截登入畫面（含「暫時不登入」連結）
+ASN_SHOT_LOGIN=<email> node test/smoke/shots/shot.mjs <資料夾>  # 模擬已登入：啟動後自動把這台綁到帳號（假後端收得到 node_claim）；不給 ASN_SHOT_LOGIN 時是「已有金鑰、選了暫時不登入」，照舊進名單
 ```
 
 所有測試與截圖只連 `127.0.0.1` 的假 relay（`test/fake-relay.mjs`），不碰真實後端；`--shot` 若 `ASN_RELAY_URL` 不是本機會直接拒絕。
+
+端到端截圖測試的輸出資料夾與假家目錄跑完就刪；要留下截圖看，跑測試前設 `ASN_E2E_KEEP=<資料夾>`，輸出會開在那底下不刪（發版機也靠它在失敗時上傳截圖）。子行程輸出寫檔或印出前一律把金鑰遮掉（`maskSecrets`）。
 
 ## 發版與自動更新
 

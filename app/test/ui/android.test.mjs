@@ -14,7 +14,7 @@ const lib = srcModule('lib.rs')
 const cargo = read('src-tauri', 'Cargo.toml')
 
 const DESKTOP_MODS = ['acct_remote', 'statusline_restore', 'term_remote', 'ads', 'agent_tools', 'askpass', 'bridge', 'cli', 'claude_accounts', 'claude_json', 'compact_window','claude_mod', 'claude_quota', 'codex_accounts', 'codex_quota', 'launch', 'shot', 'stt', 'tray', 'tts', 'updater', 'usage', 'voicecfg', 'wins']
-const DESKTOP_CMDS = ['term_viewed_stop', 'device_known_list', 'device_known_forget', 'device_rename', 'device_known_login_ok', 'device_own_fingerprint', 'device_own_fingerprint_qr', 'term_view_active', 'term_view_available', 'term_view_open', 'term_view_close', 'term_view_set', 'term_view_pane', 'bridge_status', 'bridge_set_enabled', 'bridge_set_remote_launch', 'bridge_set_mobile_view','bridge_set_unaddressed_to', 'bridge_takeover', 'cli_info', 'askpass_info', 'askpass_answer', 'relay_launch', 'relay_launchers', 'partner_launch_local', 'term_send', 'term_read', 'term_list', 'term_stop', 'term_status', 'term_rename', 'term_answer', 'launch_cwd_candidates', 'launch_cwd_browse', 'partner_console_query', 'partner_console_set', 'subagents_query', 'tasks_query', 'model_switch_query', 'model_switch_run', 'claude_takeover_query', 'claude_takeover_run', 'launch_prefs_get', 'launch_prefs_set', 'usage_summary', 'claude_accounts_list', 'claude_account_current', 'claude_account_save', 'claude_account_switch', 'claude_account_delete', 'claude_mod_report', 'claude_mod_check', 'claude_quota_state', 'codex_account_current', 'acct_remote_report', 'acct_remote_list', 'acct_roster', 'acct_remote_request', 'acct_remote_apply', 'ai_cli_detect', 'ai_cli_status', 'ai_cli_install', 'ai_cli_login', 'set_now_playing', 'open_machine_log_dir', 'open_ui_log', 'relay_log_paths', 'open_url', 'ads_fetch', 'tray_available', 'set_close_to_tray', 'set_tray_unread', 'autostart_get', 'autostart_set', 'update_check', 'update_install', 'open_chat', 'open_panel', 'win_ctl', 'frame_native', 'set_frame', 'show_toast', 'shake', 'shot_begin', 'shot_supported', 'stt_transcribe', 'stt_install', 'tts_speak', 'tts_voices', 'voice_cfg_get', 'voice_cfg_set', 'relay_attachment_reveal', 'relay_attachment_open', 'auth_skip_login']
+const DESKTOP_CMDS = ['term_viewed_stop', 'device_known_list', 'device_known_forget', 'device_rename', 'device_known_login_ok', 'device_own_fingerprint', 'device_own_fingerprint_qr', 'term_view_active', 'term_view_available', 'term_view_open', 'term_view_close', 'term_view_set', 'term_view_pane', 'bridge_status', 'bridge_set_enabled', 'bridge_set_remote_launch', 'bridge_set_mobile_view','bridge_set_unaddressed_to', 'bridge_takeover', 'cli_info', 'askpass_info', 'askpass_answer', 'relay_launch', 'relay_launchers', 'partner_launch_local', 'term_send', 'term_read', 'term_list', 'term_stop', 'term_status', 'term_rename', 'term_answer', 'launch_cwd_candidates', 'launch_cwd_browse', 'subagents_query', 'tasks_query', 'model_switch_query', 'model_switch_run', 'claude_takeover_query', 'claude_takeover_run', 'launch_prefs_get', 'launch_prefs_set', 'usage_summary', 'claude_accounts_list', 'claude_account_current', 'claude_account_save', 'claude_account_switch', 'claude_account_delete', 'claude_mod_report', 'claude_mod_check', 'claude_quota_state', 'codex_account_current', 'acct_remote_report', 'acct_remote_list', 'acct_roster', 'acct_remote_request', 'acct_remote_apply', 'ai_cli_detect', 'ai_cli_status', 'ai_cli_install', 'ai_cli_login', 'set_now_playing', 'open_machine_log_dir', 'open_ui_log', 'relay_log_paths', 'open_url', 'ads_fetch', 'tray_available', 'set_close_to_tray', 'set_tray_unread', 'autostart_get', 'autostart_set', 'update_check', 'update_install', 'open_chat', 'open_panel', 'win_ctl', 'frame_native', 'set_frame', 'show_toast', 'shake', 'shot_begin', 'shot_supported', 'stt_transcribe', 'stt_install', 'tts_speak', 'tts_voices', 'voice_cfg_get', 'voice_cfg_set', 'relay_attachment_reveal', 'relay_attachment_open', 'auth_skip_login']
 
 test('電腦端模組：每一個都掛 cfg(desktop)，手機建置不編譯', () => {
   for (const m of DESKTOP_MODS) {
@@ -137,7 +137,7 @@ test('手機叫得到的指令（手機組出口、帳號切換指令表、手�
   assert.ok(m, '找不到手機的 invoke_handler 區塊')
   const allowed = new Set(m[1].split(',').map(s => s.trim().replace(/^(?:\w+::)+/, '')).filter(Boolean))
   const code = read('ui', 'lib', 'core/tauri.mjs').replace(/(^|\s)\/\/.*$/gm, '$1')
-  const phoneFactory = /^make(?:Mobile\w*|AccountAuth|PermAsk|KnownPeer|FpShow|RemoteStart|Site)Api$/
+  const phoneFactory = /^make(?:Mobile\w*|AccountAuth|PermAsk|KnownPeer|FpShow|RemoteStart|Site|Relay)Api$/
   const used = new Set([...code.matchAll(/['"`](android_\w+)['"`]/g)].map(x => x[1]))
   for (const f of code.matchAll(/export const (make\w+Api) = \(call = invoke\) => \(\{([\s\S]*?)\n\}\)/g)) {
     if (phoneFactory.test(f[1])) for (const c of f[2].matchAll(/call\('(\w+)'/g)) used.add(c[1])
@@ -304,9 +304,9 @@ test('通話（#99）：麥克風執行期才問、語音走系統內建，手�
 
 test('通話鈕只在對話頁工具列、只給 AI 夥伴；清單頁與對話頁的 html 不直接掛通話介面', () => {
   const pane = jsSource('ui/lib/chat/chatpane.mjs')
-  assert.match(pane, /v-if="showCallBtn( && !displayOnly)?"[^>]*@click="startCall"/, '工具列的通話鈕（僅顯示條目沒有）')
+  assert.match(pane, /v-if="showCallBtn && noBar( && !displayOnly)?"[^>]*@click="startCall"/, '工具列的通話鈕只在沒有上方功能列時出現（僅顯示條目沒有）')
   assert.match(pane, /const showCallBtn = computed\(\(\) => !!props\.callApi && !!call && !isNotice\.value && canCallPartner\(props\.friend\)\)/, '顯示條件：手機傳了通話、對方是 AI 夥伴')
-  assert.match(pane, /:callable="!!call && !callApi"/, '手機沒有上方功能列，不會多出第二顆通話鈕')
+  assert.match(pane, /:callable="!!call"/, '有上方功能列時（寬版）通話鈕在功能列，不會兩顆')
   for (const f of ['pages/list/list.html', 'pages/chat/chat.html']) assert.doesNotMatch(read('ui', f), /call-api/, `${f} 不直接掛通話介面，由程式依平台傳進窗格`)
 })
 

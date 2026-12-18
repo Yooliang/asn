@@ -240,3 +240,27 @@ fn 守門_每輪掃完都公布問過哪幾位() {
     let tick = &tick[..tick.find("\n    }\n").expect("tick 的結尾")];
     assert!(tick.ends_with("publish_asked(tracker.asked_keys());\n        taken"), "卡住提示要看得到這台建過哪幾位的詢問卡");
 }
+
+#[cfg(feature = "gui")]
+#[tokio::test]
+async fn _5059_每輪掃完照這台建成過的詢問卡整份公布_上一輪的不留() {
+    let _lock = ASKED_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            publish_asked(Vec::new());
+        }
+    }
+    let _reset = Reset;
+    let (made, gone) = ("#5059 這台建成過詢問卡的甲", "#5059 上一輪公布過的乙");
+    publish_asked(vec![gone.to_string()]);
+    let mut t = Tracker::default();
+    t.plan(&[offer(made, "h1")], NOW);
+    t.created(made, "r1", NOW);
+    let d = tempfile::tempdir().unwrap();
+    let terms = std::sync::Arc::new(crate::launch::term::live_for_test(d.path()));
+    let relay = crate::relay::Relay::new("http://127.0.0.1:1/relay".into(), "fake-test-key".into(), "T".into(), "T-ASN".into());
+    assert!(!super::live::tick(&relay, &terms, d.path(), &mut t, false).await, "這輪不領取");
+    assert!(asked(made), "這台建成過詢問卡的要公布，卡住提示才不重複補（框不見要連三輪才撤，這一輪還算）");
+    assert!(!asked(gone), "公布是整份換掉，上一輪的不留");
+}

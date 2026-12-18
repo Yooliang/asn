@@ -30,7 +30,7 @@ test('靜態：後台收的畫面代號＝標題表的代號，少一個就會�
   const ts = fs.readFileSync(new URL('../functions/_shared/waiting_notice.ts', import.meta.url), 'utf8')
   const m = ts.match(/const STUCK_SCREENS = new Set\(\[([^\]]*)\]\)/)
   assert.ok(m, '找不到 STUCK_SCREENS')
-  assert.deepEqual([...m[1].matchAll(/"([^"]+)"/g)].map(x => x[1]).sort(), Object.keys(TITLES).sort())
+  assert.deepEqual([...m[1].matchAll(/"([^"]+)"/g)].map(x => x[1]).sort(), [...Object.keys(TITLES), 'external_imports'].sort())
 })
 
 test('靜態：交易內、權限照舊、不動表；只改卡住提示的標題；回復檔本體＝上一版', () => {

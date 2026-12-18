@@ -39,7 +39,6 @@
 
 .asn-row{display:flex; flex-wrap:wrap; align-items:center; gap:var(--asn-gap-s); min-width:0; min-height:var(--asn-hit)}
 .asn-row-label{display:flex; flex-direction:column; min-width:0; flex:0 1 auto; font-size:var(--asn-fs); overflow-wrap:anywhere}
-.asn-row-hint{font-size:var(--asn-fs-s); color:var(--asn-muted)}
 .asn-row-ctl{display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:var(--asn-gap-s); min-width:0; margin-left:auto; flex:0 1 auto}
 .asn-sec > .asn-row{min-height:max(var(--asn-hit), calc(var(--sp-5) + var(--sp-2) + 2px)); padding-left:calc(var(--sp-3) + 2px)}
 .asn-row-ctl > .asn-select,.asn-row-ctl > .asn-text{width:calc(var(--sp-5) * 9); max-width:100%}

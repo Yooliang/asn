@@ -92,33 +92,17 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .op-rows{display:grid;grid-template-columns:max-content 1fr;gap:2px 10px;margin:0;font-size:12px}
 .op-rows dd{margin:0;word-break:break-all}
 .model-points{margin:0;padding-left:18px;font-size:13px;line-height:1.5}
-.model-err{color:var(--busy)}
 .model-manual{width:100%;box-sizing:border-box;font-family:Consolas,"Liberation Mono",monospace;font-size:11px;resize:none}
 .launch-picker button.off{cursor:default}
 .launch-picker .menu-sep{height:0;margin:3px var(--sp-1);border-top:1px solid}
 .dlg.partner-dlg{width:min(480px,100%)}
 .partner-dlg .dlg-body{display:flex;flex-direction:column;gap:var(--sp-2)}
-.launch-notice-body{margin:0;white-space:pre-line;font-size:13px;line-height:1.45}
-.permission-risk{margin:0 0 var(--sp-2);padding:7px 10px;border-left:4px solid;border-radius:3px;font-size:12px;line-height:1.5}
-.permission-risk b{display:block;font-weight:700}
-.permission-risk p{margin:2px 0 0}
-.permission-opt{position:relative;overflow:hidden}
-.permission-opt.hold{user-select:none;-webkit-user-select:none}
-.permission-opt .permission-opt-t,.permission-opt .permission-hold-tip{position:relative}
-.permission-hold-tip{margin-left:var(--sp-2);font-size:11px;font-weight:400;opacity:.75}
-.permission-fill{position:absolute;inset:0;width:0;transition:width .12s linear;pointer-events:none}
-.permission-opt.holding .permission-fill{width:100%;transition:width 1s linear}
-@media (prefers-reduced-motion:reduce){.permission-opt.holding .permission-fill{transition:none;width:100%}}
-.permission-hint{margin:var(--sp-2) 0 10px}
-.permission-opts{display:flex;flex-direction:column;gap:6px;margin:0 0 var(--sp-2)}
-.permission-opt{white-space:normal;text-align:left}
-.permission-text{margin:0 0 var(--sp-2);max-height:280px;overflow:auto;white-space:pre-wrap;word-break:break-word;font-size:12px;line-height:1.4}
+.keep-lines{white-space:pre-line}
 .partner-dlg label{display:flex;flex-direction:column;gap:3px;font-size:12px}
 .partner-step{display:flex;flex-direction:column;gap:var(--sp-2)}
 .partner-step .set-input,.partner-step .set-sel{box-sizing:border-box;min-height:28px}
 .partner-cwd-row{display:flex;gap:6px;align-items:center}
 .partner-cwd-row .set-sel{flex:1;min-width:0}
-.partner-hint{margin:0;font-size:12px;color:#b25b00}
 .partner-models{display:flex;flex-wrap:wrap;gap:6px}
 .pmodel{border:1px solid;border-radius:var(--radius-1);padding:6px var(--sp-2);cursor:pointer;display:flex;align-items:center;gap:6px;font-size:12px}
 .pmodel.on{font-weight:600}
@@ -160,11 +144,6 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .c-foot{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-2);padding:6px var(--sp-2);border-top:1px solid;font-size:12px}
 .conn{display:flex;align-items:center;gap:5px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .conn .dot{margin-top:0}
-.aero-btn{border:1px solid #7a9ec4;border-radius:3px;padding:3px 10px;background:linear-gradient(#fdfeff 0 45%,#dfeaf6 50%,#eaf2fb);cursor:pointer;color:var(--title-fg);flex:none}
-.aero-btn:hover{border-color:var(--accent);background:linear-gradient(#f2f9ff 0 45%,#bfe0fb 50%,#d8ecfc)}
-.aero-btn:disabled{opacity:.55;cursor:default}
-.aero-btn.danger{border-color:#b3261e;background:linear-gradient(#fff4f3 0 45%,#f5cbc7 50%,#fbe1de);color:#b3261e;font-weight:600}
-.aero-btn.danger:hover{border-color:#8c1d16;background:linear-gradient(#ffeceb 0 45%,#f0b2ac 50%,#f8d3cf)}
 .settings{padding:var(--sp-2);border-top:1px solid;display:flex;flex-direction:column;gap:6px;font-size:12px}
 .settings label{display:flex;align-items:center;gap:6px}
 .settings input{flex:1;min-width:0;border:1px solid;border-radius:3px;padding:3px 6px}
@@ -417,7 +396,7 @@ button,input,select,textarea{color:inherit}
 .dp-fold-bar,.dp-fold-strip{border-color:var(--line);background:linear-gradient(var(--panel-head),var(--panel-soft));color:var(--muted)}
 .msg .m-body.tone-same,.msg .m-body.tone-me,.msg .m-body.tone-them{border-color:transparent}
 #app.win .shell.narrow-frame .list .g-head{color:var(--title-fg)}
-.shell.nsw-chat-peek.only-list > .chat-area{background:var(--panel)}
+.shell.nsw-chat-peek > .chat-area{background:var(--panel)}
 .shell.narrow-frame .nsw-pg{background:inherit}
 .nf-host{background:var(--panel)}
 .ctab-x{background:transparent;color:var(--muted)}

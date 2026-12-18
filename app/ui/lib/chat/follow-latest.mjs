@@ -1,3 +1,4 @@
+import { perf } from '../perf/perf-trace.mjs'
 import { BOTTOM_SLACK } from '../term/term-history.mjs'
 import { isIncoming } from './read-sync.mjs'
 
@@ -65,7 +66,7 @@ export function useFollowLatest(msgsEl) {
     pinned = true
     missed.value = false
     const gen = ++correctionGen
-    const step = (state, now) => {
+    const step = perf.timed('捲到最新一格', (state, now) => {
       const el = msgsEl.value
       if (!el || gen !== correctionGen) return
       const decision = latestCorrectionStep(state, { pinned, now, height: el.scrollHeight, top: el.scrollTop, targetTop: latestTop(el) })
@@ -76,7 +77,7 @@ export function useFollowLatest(msgsEl) {
       }
       if (decision.done || typeof requestAnimationFrame !== 'function') return
       requestAnimationFrame(t => step(decision.state, t))
-    }
+    })
     return nextTick(() => step(null, typeof performance !== 'undefined' ? performance.now() : Date.now()))
   }
 

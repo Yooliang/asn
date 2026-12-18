@@ -16,9 +16,10 @@ import { isMainScript } from '../build/lib/root.mjs'
 import { spawnSync } from 'node:child_process'
 import { startViaWmi } from './auto_publish_start.mjs'
 import { releasePrRound } from './release_pr_launch.mjs'
+import { backendRound } from './backend_launch.mjs'
 import { autoReleaseRound } from './release_auto.mjs'
 import { releaseOnce } from './release_round.mjs'
-import { checkTagRefs, spawnAncestorProbe, notOnRefsDetail, baseRefOfTag, RELEASE_LINE_ENABLED } from './release_line.mjs'
+import { checkTagRefs, spawnAncestorProbe, notOnRefsDetail, baseRefOfTag } from './release_line.mjs'
 import { checkAlive, writeHeartbeat, installStopHandlers } from './auto_publish_alive.mjs'
 import { atomicWrite, parseLock, acquireLock, releaseLock, ALERT_FILE, alertPathOf, makeAlerts } from './auto_publish_alerts.mjs'
 export { atomicWrite, parseLock, acquireLock, releaseLock, ALERT_FILE, alertPathOf, makeAlerts }
@@ -137,14 +138,14 @@ export function prepareWorktree(deps, { platform = 'linux', tag } = {}) {
   const t = git(['fetch', '--tags', 'origin'])
   if (t.status !== 0) return fail('標籤衝突（本機可能有衝突的舊標籤），不強制覆蓋，請人工處理', `git fetch --tags 被拒絕，不強制覆蓋（${String(t.stderr).trim().slice(0, 200)}）`)
   let target = 'origin/main'
-  const lineSha = platform === 'linux' && tag && (deps.releaseLine ?? RELEASE_LINE_ENABLED) ? String(git(['rev-parse', '--verify', '--quiet', `refs/tags/${tag}^{commit}`]).stdout ?? '').trim() : ''
-  if (lineSha) target = baseRefOfTag(tag, spawnAncestorProbe(git, lineSha), true)
+  const lineSha = platform === 'linux' && tag ? String(git(['rev-parse', '--verify', '--quiet', `refs/tags/${tag}^{commit}`]).stdout ?? '').trim() : ''
+  if (lineSha) target = baseRefOfTag(tag, spawnAncestorProbe(git, lineSha))
   let checkoutFailCat = `切到 ${target} 失敗`
   if (platform === 'desktop') {
     const rp = git(['rev-parse', '--verify', '--quiet', `refs/tags/${tag}^{commit}`])
     const sha = String(rp.stdout ?? '').trim()
     if (rp.status !== 0 || !/^[0-9a-f]{40}$/.test(sha)) return fail(`找不到標籤 ${tag}，請確認標籤已推上並抓到本機`, `解不出標籤 ${tag} 的提交（結束碼 ${rp.status}，${String(rp.stderr).trim().slice(0, 200)}）`)
-    const res = checkTagRefs(tag, spawnAncestorProbe(git, sha), deps.releaseLine)
+    const res = checkTagRefs(tag, spawnAncestorProbe(git, sha))
     if (!res.ok) return fail(`標籤 ${tag} 的提交不在 main 上，不自動發佈`, notOnRefsDetail(tag, sha, res.tried))
     target = sha
     checkoutFailCat = `切到標籤 ${tag} 失敗`
@@ -288,7 +289,7 @@ export async function runOnce(opts, deps) {
     if (!Number.isFinite(b.since)) atomicWrite(deps, bp, JSON.stringify({ since: now, noticed: false }))
     else if (!b.noticed && now - b.since > BLOCKED_NOTICE_MS) {
       atomicWrite(deps, bp, JSON.stringify({ ...b, noticed: true }))
-      post('自動發佈被鎖住超過 30 分鐘，請檢查', { noAlert: true })
+      post('自動發佈被鎖住超過 30 分鐘，請檢查', { noAlert: true, failNote: '自動發佈的「被鎖住」通知沒貼到群組，內容看 auto-publish.log' })
     }
     return { outcome: 'locked' }
   }
@@ -632,6 +633,7 @@ export async function runDaemon(opts, deps, { proc = process, rounds = Infinity,
   for (let i = 0; i < rounds; i++) {
     if (!opts.once) writeHeartbeat(opts, deps)
     try { await runOnce(opts, deps) } catch (e) { deps.log(`這一輪發生例外：${e.stack || e.message}`) }
+    if (opts.releasePr) backendRound(opts, deps, makePost(opts, deps, makeAlerts(opts, deps)))
     if (opts.releasePr) releasePrRound(opts, deps, makePost(opts, deps, makeAlerts(opts, deps)))
     if (opts.autoRelease) autoReleaseRound(opts, deps, makePost(opts, deps, makeAlerts(opts, deps)), { run: releaseOnce })
     if (opts.once) break

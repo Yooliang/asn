@@ -15,8 +15,8 @@ export const AsnSettingSection = {
 export const AsnSettingRow = {
   name: 'AsnSettingRow',
   components: { AsnHelp },
-  props: { label: { type: String, default: '' }, hint: { type: String, default: '' }, help: { type: String, default: '' } },
-  template: `<div class="asn-row"><div class="asn-row-label"><span>{{ label }}</span><small class="asn-row-hint" v-if="hint">{{ hint }}</small></div><asn-help v-if="help" :text="help" :label="label + '說明'"></asn-help><div class="asn-row-ctl"><slot></slot></div><slot name="under"></slot></div>`,
+  props: { label: { type: String, default: '' }, help: { type: String, default: '' } },
+  template: `<div class="asn-row"><div class="asn-row-label"><span>{{ label }}</span></div><asn-help v-if="help" :text="help" :label="label + '說明'"></asn-help><div class="asn-row-ctl"><slot></slot></div><slot name="under"></slot></div>`,
 }
 
 export const AsnToggle = {

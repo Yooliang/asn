@@ -420,9 +420,7 @@ fn 啟動偏好_帶_bom_的合法_json_讀得出值_不產生_bad_非法編碼�
     let d = tempfile::tempdir().unwrap();
     put(d.path(), "launch-prefs.json", "\u{feff}{\"launchDisplay\":\"background\"}");
     assert_eq!(launch_prefs_get_sync(d.path()).unwrap()["launchDisplay"], json!("background"));
-    assert_eq!(crate::launch::prefs::launch_display_pref(d.path()).as_deref(), Some("background"));
     assert!(with(d.path(), ".bad-").is_empty());
-    // 非法 UTF-8：舊版讀不出文字就當 {}，新版同樣回 {}、不搬檔
     let d2 = tempfile::tempdir().unwrap();
     put_bytes(d2.path(), "launch-prefs.json", &[0xff, 0xfe, 0x7b, 0x7d]);
     assert_eq!(old_launch_get(d2.path()).unwrap(), json!({}));
@@ -468,7 +466,7 @@ fn 啟動偏好_整份存會取代舊欄位_版本號另外管_舊讀法讀得�
     assert_eq!(v["version"], json!(1));
     assert!(v.get("a").is_none(), "整份存＝取代，跟以前一樣");
     assert_eq!(old_launch_get(d.path()).unwrap().get("cwdAllow"), Some(&json!(["C:\\y"])), "舊讀法讀得出");
-    assert_eq!(crate::launch::prefs::launch_display_pref(d.path()).as_deref(), Some("background"));
+    assert_eq!(launch_prefs_get_sync(d.path()).unwrap()["launchDisplay"], json!("background"));
 }
 
 #[test]

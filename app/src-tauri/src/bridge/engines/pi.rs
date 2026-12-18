@@ -39,12 +39,15 @@ fn clean_name(s: &str) -> String {
     t.trim().chars().take(PARTNER_NAME_MAX).collect::<String>().trim().to_string()
 }
 
-/// 一個登記檔 → 視窗；不合格回 None
-fn parse_window(path: &Path, stem: &str, now_ms: u64, alive: &impl Fn(u32) -> bool) -> Option<Window> {
+fn read_record(path: &Path) -> Option<Value> {
     if std::fs::metadata(path).ok()?.len() > WINDOW_MAX_BYTES {
         return None;
     }
-    let v: Value = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
+    serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
+}
+
+fn parse_window(path: &Path, stem: &str, now_ms: u64, alive: &impl Fn(u32) -> bool) -> Option<Window> {
+    let v = read_record(path)?;
     if v.get("sessionId").and_then(Value::as_str) != Some(stem) || v.get("engine").and_then(Value::as_str) != Some("pi") {
         return None;
     }
@@ -90,9 +93,29 @@ fn context_fields(v: &Value) -> (Option<u8>, Option<u64>, Option<u64>) {
     let used = v.get("contextUsed").and_then(Value::as_u64).filter(|n| *n > 0);
     let limit = v.get("contextLimit").and_then(Value::as_u64).filter(|n| *n > 0);
     match (used, limit) {
-        (Some(used), Some(limit)) => (Some(((used as u128 * 100 + limit as u128 / 2) / limit as u128).min(100) as u8), Some(used), Some(limit)),
+        (Some(used), Some(limit)) => (crate::bridge::roster::usage_pct(used, limit), Some(used), Some(limit)),
         _ => (None, None, None),
     }
+}
+
+#[cfg(all(feature = "gui", desktop))]
+fn usage_total(v: &Value) -> Option<crate::usage::FileTokens> {
+    let o = v.get("usageTotal")?;
+    let n = |k: &str| o.get(k).and_then(Value::as_u64);
+    let t = crate::usage::FileTokens { input: n("input")?, output: n("output")?, cache_creation: n("cacheWrite")?, cache_read: n("cacheRead")? };
+    (t.total() > 0 || t.cache_read > 0).then_some(t)
+}
+
+#[cfg(all(feature = "gui", desktop))]
+pub fn usage_totals(dir: &Path, windows: &[Window]) -> Vec<(String, Option<crate::usage::FileTokens>)> {
+    windows
+        .iter()
+        .filter_map(|w| w.session_id.clone())
+        .map(|sid| {
+            let total = read_record(&dir.join(format!("{sid}.json"))).as_ref().and_then(usage_total);
+            (sid, total)
+        })
+        .collect()
 }
 
 fn model_label(v: &Value) -> Option<String> {
@@ -226,7 +249,10 @@ impl Engine for PiEngine {
             tokio::task::spawn_blocking(move || {
                 let now = PiEngine::now();
                 cleanup(&home, now, crate::heartbeat::pid_alive);
-                read_windows(&windows_dir(&home), now, crate::heartbeat::pid_alive)
+                let ws = read_windows(&windows_dir(&home), now, crate::heartbeat::pid_alive);
+                #[cfg(all(feature = "gui", desktop))]
+                crate::bridge::usage_totals::pi::set_totals(usage_totals(&windows_dir(&home), &ws));
+                ws
             })
             .await
             .ok()

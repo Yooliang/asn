@@ -24,6 +24,7 @@ import { narrowShell, onDesktopResize } from '../../lib/roster/narrow-shell.mjs'
 import { createNarrowBack } from '../../lib/roster/narrow-back.mjs'
 import { createNarrowFourth, narrowFourthState } from '../../lib/roster/narrow-fourth.mjs'
 import { createNarrowLeaveAsk, narrowLeaveState } from '../../lib/roster/narrow-leave-ask.mjs'
+import { createWideKeyLeave } from '../../lib/roster/wide-key-leave.mjs'
 import { bindSheetBack } from '../../lib/mobile/sheet-back.mjs'
 import { createHangUpOnBack } from '../../lib/mobile/phone-call.mjs'
 import { normalizeSession, snapshotSession } from '../../lib/chat/session.mjs'
@@ -95,7 +96,7 @@ export const noticeD = installNoticeD({ reactive })
 let goRosterNow = () => {}
 export const setLaunchGoRoster = f => { goRosterNow = f }
 export const launchUnseen = createLaunchNotice({ reactive, goRoster: () => goRosterNow() })
-export const localNotices = computed(() => buildLocalNotices({ asks: withoutAsn(friends.value).filter(waitsChoice), launch: launchUnseen.st.pending, keyless, unnumberedList: unnumberedList.value ?? [], nodeNames: nodeNames.value, dismissed: localDismiss.st, notified: noticeD.st.list }))
+export const localNotices = computed(() => buildLocalNotices({ asks: withoutAsn([...friends.value, ...pendingRows.value]).filter(waitsChoice), launch: launchUnseen.st.pending, keyless, unnumberedList: unnumberedList.value ?? [], nodeNames: nodeNames.value, dismissed: localDismiss.st, notified: noticeD.st.list }))
 export const localConfirm = ref(null)
 export const dismissLocalNotice = row => { localDismiss.dismiss(row); launchUnseen.dismiss(row); if (localConfirm.value?.key === row.key) localConfirm.value = null }
 export const askLocalNotice = (row, id) => { if (row.kind === LAUNCH_KIND) { launchUnseen.act(row, id); return } localConfirm.value = { key: row.key, id, ...confirmOf(id, keyless) } }
@@ -183,6 +184,9 @@ export const narrowSheetGate = {
 }
 export const pushNarrowSheet = record => narrowBack.pushSheet(record)
 export const narrowHangUpOnBack = createHangUpOnBack({ history: window.history, blocked: () => narrowSheetNav.sheet !== '' || narrowSheetGate.busy(), ensureRecord: () => narrowBack.hold(), restores: () => narrowNow().narrow })
+const wideKeyOnBack = createHangUpOnBack({ history: window.history, blocked: () => narrowSheetNav.sheet !== '' || narrowSheetGate.busy(), ensureRecord: () => narrowBack.hold(), restores: () => narrowNow().narrow })
+export const heldForKey = createWideKeyLeave({ watch, leave: narrowLeave, st: narrowLeaveSt, nav: narrowSheetNav, hold: wideKeyOnBack.hold, isWide: () => isPhone && !narrowNow().narrow })
+window.addEventListener('popstate', e => { if (wideKeyOnBack.swallow()) e.stopImmediatePropagation() })
 window.addEventListener('popstate', e => { if (narrowHangUpOnBack.swallow()) e.stopImmediatePropagation() })
 window.addEventListener('popstate', e => { narrowBack.onPop(e.state); narrowFourth.onPop(e.state) })
 export const lookNow = computed(() => effectiveLook(skin.value, { dpMode: ui.dpMode, bubble: ui.bubble }))

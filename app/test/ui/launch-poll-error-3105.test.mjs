@@ -13,6 +13,7 @@ import { PID, fid } from '../fake-relay.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 import { jsSource } from '../helpers/js-module.mjs'
 import { AsnLaunchStage } from '../../ui/parts/launch-stage.mjs'
+import { AsnButton } from '../../ui/lib/core/ui-kit.mjs'
 import { LAUNCH_ACTION_TEXT, launchStage } from '../../ui/lib/launch/launch-stage.mjs'
 
 const NOTE = `・${POLL_FAIL_TEXT}`
@@ -139,11 +140,11 @@ test('#3120 開窗初始值是「還沒停」，重開清得掉上一次的；�
 
 test('#3115 手機進度頁的按鈕與步驟燈號：查不到沒有「再試一次」、到上限就不再閃（拿真的那段樣板掛起來看）', () => {
   const html = fs.readFileSync(new URL('../../ui/pages/list/list.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-  const block = /<div class="partner-actions" v-if="partnerDlg\.progress">\n(\s*<button v-for="a in partnerActions"[\s\S]*?<\/button>)\n\s*<\/div>/.exec(html)[1]
+  const block = /<asn-actions class="partner-actions" v-if="partnerDlg\.progress">\n(\s*<asn-button v-for="a in partnerActions"[\s\S]*?<\/asn-button>)\n\s*<\/asn-actions>/.exec(html)[1]
   const cases = [['lost', true, ['看名單', '關閉'], false], ['waiting', true, ['看名單', '再試一次', '關閉'], false], ['waiting', false, ['關閉'], true], ['opening', false, ['關閉'], true], ['failed', false, ['再試一次', '關閉'], false], ['done', false, ['開始對話', '關閉'], false]]
   for (const [vphase, stopped, buttons, running] of cases) {
     const progress = { vphase, stopped, text: '字', reached: 4 }
-    const m = mountComponent({ components: { AsnLaunchStage }, template: `<div><asn-launch-stage :progress="progress"></asn-launch-stage>${block}</div>`, setup: () => ({ progress, partnerActions: launchStage({ progress }).actions, partnerAct() {}, LAUNCH_ACTION_TEXT }) })
+    const m = mountComponent({ components: { AsnLaunchStage, AsnButton }, template: `<div><asn-launch-stage :progress="progress"></asn-launch-stage>${block}</div>`, setup: () => ({ progress, partnerActions: launchStage({ progress }).actions, partnerAct() {}, LAUNCH_ACTION_TEXT }) })
     const label = `${vphase}${stopped ? '（停了）' : ''}`
     try {
       assert.deepEqual(m.findAll('button').map(b => b.textContent.trim()), buttons, label)

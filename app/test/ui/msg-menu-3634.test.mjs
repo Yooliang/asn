@@ -2,7 +2,7 @@ import { test, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { draftWithMention, liftLayout, msgMenuItems } from '../../ui/lib/chat/msg-menu.mjs'
-import { shellShareText } from '../../ui/lib/mobile/mobile.mjs'
+import { shellShareText } from '../../ui/shells/android-bridge.mjs'
 
 const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })
 globalThis.Vue = probe.Vue

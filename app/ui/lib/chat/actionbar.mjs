@@ -9,7 +9,7 @@ import { CONSOLE_QUERY_TIMEOUT_MS, engineForProfile, withTimeout } from '../part
 import { opLineNote, runFor } from '../mobile/mobile-ops.mjs'
 import { WAKE_ENGINES, initialOpsCtx, menuItems, partnerEngine, sharedWhy } from '../partner/partner-ops.mjs'
 import { archiveResultText, runArchive } from '../partner/archive.mjs'
-import { AsnButton } from '../core/ui-kit.mjs'
+import { AsnButton, AsnNote, AsnStatus } from '../core/ui-kit.mjs'
 import { usePaneTell } from './chatpane/pane-bar.mjs'
 import { briefWhy, buildPartnerMenu } from '../partner/partner-menu.mjs'
 import { AsnAvatar } from '../avatar/avatar-badge.mjs'
@@ -81,7 +81,7 @@ function windowSlot(f, engine, ctx) {
   if (ctx.termStuck === true && f.status === 'offline' && !ctx.phone) return { ...slot('window', ctx.termLabel || TERM_LABEL, ''), term: true }
   const wake = wakeButtonView(f, ctx.ops ?? {})
   if (wake.show) return { ...slot('window', WAKE_LABEL, wake.ok ? '' : (wake.reason || '現在不能喚醒')), wake: true }
-  if (ctx.phone) return slot('window', TERM_LABEL, PHONE_WHY.window)
+  if (ctx.phone && !(ctx.termRemote === true && ctx.term === true)) return slot('window', TERM_LABEL, PHONE_WHY.window)
   if (ctx.term === true) return { ...slot('window', ctx.termLabel || TERM_LABEL, ''), term: true }
   if (ctx.takeover?.external) return { key: 'window', label: TAKEOVER_LABEL, ok: ctx.takeover.ok === true, reason: ctx.takeover.ok ? '' : ctx.takeover.reason, takeover: true }
   if (ctx.termWaiting === true) return slot('window', TERM_LABEL, TERM_WAITING_NOTE)
@@ -356,7 +356,7 @@ const WAKE_TIP = '叫醒這個夥伴，接回原本的對話'
 
 export const ActionBar = {
   name: 'ActionBar',
-  components: { AsnButton, AsnDialog, TakeoverDialog, PartnerOpDialog, PartnerOpStrip, OpsMenuButton, MoreMenuButton, OfflineMenuButton, AsnAvatar },
+  components: { AsnButton, AsnDialog, TakeoverDialog, PartnerOpDialog, PartnerOpStrip, OpsMenuButton, MoreMenuButton, OfflineMenuButton, AsnAvatar, AsnNote, AsnStatus },
   props: {
     opSlot: { type: Object, default: null },
     opLine: { type: Boolean, default: false },
@@ -372,6 +372,7 @@ export const ActionBar = {
     avatar: { type: String, default: '' },
     skin: { type: String, default: '' },
     showBack: { type: Boolean, default: false },
+    phone: { type: Boolean, default: false },
     term: { type: Object, default: null },
     screen: { type: Object, default: null },
     network: { type: Object, default: null },
@@ -415,7 +416,7 @@ export const ActionBar = {
       void takeover.refresh()
     }
     const slotList = computed(() => barSlots(props.friend, {
-      selfNode: props.selfNode, api: Boolean(props.api), callable: props.callable,
+      selfNode: props.selfNode, api: Boolean(props.api), callable: props.callable, phone: props.phone, termRemote: props.term?.remote === true,
       subagents: Boolean(props.api?.subagentsQuery), tasks: Boolean(props.api?.tasksQuery), subLabel: subView.value.label, ops: opsCtx, manageCount: opsAll.value.length,
       takeover: takeover.look.value, term: !lite.value && props.term?.ready === true, termStuck: props.term?.ready === true && props.term?.stuck === true, termLabel: props.term?.label || '', termWaiting: props.term?.waiting === true, termNote: props.term?.note || '',
     }).map(s => (props.blocked?.[s.key] ? { ...s, ok: false, reason: props.blocked[s.key], wake: false, takeover: false, ...(s.key === 'tasks' ? { count: 0, idle: 0 } : {}) } : s)))
@@ -504,10 +505,9 @@ export const ActionBar = {
       subTimer = setInterval(() => { if (props.active) void loadSubs() }, SUBAGENT_POLL_MS)
     }
     function toggleSubs() { if (!slot.value.subs.ok) return; subs.open = !subs.open; model.open = false; tasks.open = false; if (subs.open) void loadSubs() }
-    // 切換模型：ACP／pi 開夥伴管理的對話框（和名單右鍵同一條路）；Claude 視窗開型號選單
     function onModel() {
       if (!slot.value.model.ok) return
-      if (modelViaPartnerOp(props.friend)) { model.open = false; subs.open = false; Object.assign(opDlg, { open: true, item: { key: 'model', ok: true, reason: '' } }); return }
+      if (props.phone || modelViaPartnerOp(props.friend)) { model.open = false; subs.open = false; Object.assign(opDlg, { open: true, item: { key: 'model', ok: true, reason: '' } }); return }
       void toggleModelMenu()
     }
     async function toggleModelMenu() {
@@ -616,13 +616,13 @@ export const ActionBar = {
   <ops-menu-button v-if="showGroup" slot-key="group" label="群組" icon="../../img/ab-group.svg" tip="邀請、加 AI、成員與設定" :items="groupAll" @pick="pickGroup"></ops-menu-button>
   <ops-menu-button v-if="(!isRoom && api) || opsAll.length" :items="opsAll" :disabled="!isRoom && !slot.manage.ok" :reason="slot.manage.reason" @pick="pickOps"></ops-menu-button>
   <asn-dialog v-if="dlg.open" :title="dlgText.title" @close="closeDlg">
-    <p class="launch-notice-body" v-if="!dlg.done">{{ dlgText.lead }}</p>
+    <asn-note class="keep-lines" v-if="!dlg.done">{{ dlgText.lead }}</asn-note>
     <ul class="model-points" v-if="!dlg.done && !dlg.error"><li v-for="p in dlgText.points" :key="p">{{ p }}</li></ul>
-    <p class="launch-notice-body" v-if="dlg.busy">{{ dlgText.busy }}</p>
-    <p class="launch-notice-body" v-if="dlg.done">{{ dlg.done }}</p>
-    <p class="launch-notice-body model-err" v-if="dlg.error">{{ dlg.error }}</p>
+    <asn-status class="keep-lines" kind="busy" v-if="dlg.busy" :text="dlgText.busy"></asn-status>
+    <asn-status class="keep-lines" kind="ok" v-if="dlg.done" :text="dlg.done"></asn-status>
+    <asn-status class="keep-lines" kind="fail" v-if="dlg.error" :text="dlg.error"></asn-status>
     <div v-if="dlg.manual">
-      <p class="launch-notice-body">可以把下面這行貼到終端機，手動接續對話：</p>
+      <asn-note class="keep-lines">可以把下面這行貼到終端機，手動接續對話：</asn-note>
       <textarea class="model-manual" readonly rows="3" :value="dlg.manual" aria-label="手動重開指令"></textarea>
     </div>
     <div class="partner-actions">

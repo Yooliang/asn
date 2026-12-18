@@ -16,4 +16,8 @@ export const capsDesktop = Object.freeze({
   taskManager: true,
   biometric: false,
   qrShow: true,
+  shellVoice: false,
+  storeUpdate: false,
+  touchKeyboard: false,
+  perfTrace: false,
 })

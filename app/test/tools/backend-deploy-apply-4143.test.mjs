@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { migrationCommand, SCHEMA_CHECK } from '../../../release/backend_deploy.mjs'
-import { withRepo, M1, M2, M3, RELAY } from '../helpers/backend-deploy-repo.mjs'
+import { removePglite, withRepo, M1, M2, M3, RELAY } from '../helpers/backend-deploy-repo.mjs'
 
 test('#4143 套完 migration 對帳不過就不寫完成', () => withRepo(async r => {
   await r.baseline()
@@ -17,7 +17,7 @@ test('#4143 套完 migration 對帳不過就不寫完成', () => withRepo(async 
 test('#4143 缺 pglite 時套 migration 之前就停下', () => withRepo(async r => {
   await r.baseline()
   r.commit({ [M2]: 'select 2;' })
-  fs.rmSync(path.join(r.work, 'node_modules'), { recursive: true })
+  removePglite(r.work)
   const out = await r.deploy(['db', M2])
   assert.equal(out.code, 1)
   assert.match(out.text, /pglite/)
@@ -89,7 +89,7 @@ test('#4143 函式有紀錄之後不能只記不部署', () => withRepo(async r 
 }))
 
 test('#4143 沒連結專案或缺 pglite 時講清楚、不寫紀錄', () => withRepo(async r => {
-  fs.rmSync(path.join(r.work, 'node_modules'), { recursive: true })
+  removePglite(r.work)
   const noPglite = await r.deploy(['fn', '--record-only'])
   assert.equal(noPglite.code, 1)
   assert.match(noPglite.text, /pglite 0\.5\.13/)
