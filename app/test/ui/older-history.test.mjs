@@ -193,7 +193,7 @@ test('接線（靜態）：三個宿主都不再 slice(-200)、都把 loadOlder 
   for (const f of ['pages/list/list.js']) assert.doesNotMatch(read(f), /logOf\(id\)\.slice\(-200\)/, f)
   for (const f of ['pages/list/list.html', 'pages/chat/chat.html']) assert.match(read(f), /:load-older="loadOlder"/, f)
   const shape = /relay_chat_history', \{ node, agent: agent \|\| null, partnerId: partnerId \|\| null, before: before \|\| null, limit: limit \|\| null \}/g
-  assert.equal((read('lib/core/tauri.mjs').match(shape) ?? []).length, 2, '出口裡電腦與手機各一份')
+  assert.equal((read('lib/core/tauri.mjs').match(shape) ?? []).length, 1, '出口只有一份，電腦與手機共用（#4381）')
   const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.match(pane, /@scroll\.passive="onScroll"/)
   assert.match(pane, /keepScroll\(keep\.top, keep\.h, el\.scrollHeight\)/)

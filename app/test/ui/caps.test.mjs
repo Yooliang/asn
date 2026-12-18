@@ -14,7 +14,7 @@ import { normalizeQr } from '../../ui/lib/device/fp-qr.mjs'
 import { bindShellEvents } from '../../ui/lib/mobile/shell-events.mjs'
 import { createEventHub } from '../../ui/lib/core/event-hub.mjs'
 
-const NAMES = ['tray', 'desktopWindow', 'autostart', 'guard', 'bridge', 'localSpeech', 'readAloud', 'hostAgents', 'claudeLocalLogs', 'push', 'shellSelfUpdate', 'vibrate', 'desktopToast', 'quotaReader', 'taskManager', 'biometric', 'qrShow']
+const NAMES = ['tray', 'desktopWindow', 'autostart', 'guard', 'bridge', 'localSpeech', 'readAloud', 'hostAgents', 'claudeLocalLogs', 'push', 'shellSelfUpdate', 'vibrate', 'desktopToast', 'quotaReader', 'taskManager', 'biometric', 'qrShow', 'shellVoice', 'storeUpdate', 'touchKeyboard']
 const catKeys = SETTING_CATS.map(c => c.key)
 const src = f => readFileSync(new URL(`../../ui/${f}`, import.meta.url), 'utf8')
 
@@ -34,7 +34,7 @@ test('電腦與手機的能力互補（這幾個本來就一邊有一邊沒有�
   for (const k of ['tray', 'desktopWindow', 'autostart', 'guard', 'bridge', 'localSpeech', 'hostAgents', 'claudeLocalLogs', 'desktopToast', 'quotaReader', 'taskManager']) {
     assert.equal(capsDesktop[k], true, `電腦 ${k}`); assert.equal(capsAndroid[k], false, `手機 ${k}`)
   }
-  for (const k of ['push', 'vibrate']) {
+  for (const k of ['push', 'vibrate', 'shellVoice', 'storeUpdate', 'touchKeyboard']) {
     assert.equal(capsDesktop[k], false, `電腦 ${k}`); assert.equal(capsAndroid[k], true, `手機 ${k}`)
   }
   assert.equal(capsDesktop.readAloud, true, '電腦 readAloud'); assert.equal(capsAndroid.readAloud, true, '手機 readAloud'); assert.equal(capsWeb.readAloud, false, '網頁 readAloud')
@@ -118,4 +118,15 @@ test('qrShow 的依據：畫 QR 的資料驗證在，只有電腦的 panel.js �
   assert.match(src('pages/panel/panel.js'), /from '\.\.\/\.\.\/lib\/device\/fp-qr\.mjs'/)
   assert.doesNotMatch(src('pages/list/list.js'), /fp-qr\.mjs/)
   assert.deepEqual([capsDesktop.qrShow, capsAndroid.qrShow, capsWeb.qrShow], [true, false, false])
+})
+
+test('#4381 三個新能力跟相近的那個分開：語音交給外殼不是本機語音、商店更新不是外殼自己更新、觸控鍵盤只管 Enter', async () => {
+  const { narrowChatPaneProps } = await import('../../ui/lib/roster/narrow-chat-view.mjs')
+  const pair = (a, b) => [capsDesktop, capsAndroid, capsWeb].map(c => [c[a], c[b]])
+  assert.deepEqual(pair('localSpeech', 'shellVoice'), [[true, false], [false, true], [false, false]], 'localSpeech 是這台電腦自己跑語音；shellVoice 是念出、聽寫、通話交給手機外殼')
+  assert.deepEqual(pair('shellSelfUpdate', 'storeUpdate'), [[true, false], [false, true], [false, false]], 'shellSelfUpdate 是外殼自己下載安裝；storeUpdate 是只帶人去商店頁更新')
+  assert.deepEqual({ ...narrowChatPaneProps({ touchKeyboard: true }) }, { ...narrowChatPaneProps(), enterSends: false }, 'touchKeyboard 只讓 Enter 換行，不動別的參數')
+  const shake = src('pages/list/use-narrow-chat.mjs').match(/const shakeFor = id => \{[\s\S]*?\n  \}/)
+  assert.ok(shake, '找不到 shakeFor，對話抖一下改名了要跟著改這支')
+  assert.doesNotMatch(shake[0], /touchKeyboard/, '對話抖一下跟鍵盤無關，不掛在 touchKeyboard 底下')
 })

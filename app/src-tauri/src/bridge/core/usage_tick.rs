@@ -23,7 +23,7 @@ impl Core {
         let live: Vec<String> = usage_targets(&windows).into_iter().map(|t| t.1).collect();
         let live_rows = crate::bridge::usage_totals::published_rows(&dir, now).into_iter().filter(|r| live.iter().any(|s| *s == r.session_id)).collect();
         let all: Vec<serde_json::Value> = crate::bridge::usage_totals::rows_with_custom(live_rows, crate::bridge::usage_totals::custom_of).into_iter().filter_map(|r| serde_json::to_value(r).ok()).collect();
-        let (rows, codex) = split_codex(all, &codex_sids(&windows));
+        let (rows, codex) = split_codex(all, &no_handoff_sids(&windows));
         let mut out = with_compact_limit(rows, self.compact_limit());
         out.extend(codex);
         out
@@ -69,11 +69,10 @@ pub(crate) fn usage_send_due(generation: u64, sent_generation: u64, now: u64, se
     generation != sent_generation || now.saturating_sub(sent_at) >= USAGE_SEND_EVERY_MS
 }
 
-/// 要巡檢的視窗：Claude 視窗、有代號、對話編號格式對；壓縮次數取橋現有的計數
 pub(crate) fn usage_targets(windows: &[roster::Window]) -> Vec<crate::bridge::usage_totals::Target> {
     windows
         .iter()
-        .filter(|w| w.engine == "claude" || w.engine == "codex")
+        .filter(|w| matches!(w.engine.as_str(), "claude" | "codex" | "pi"))
         .filter_map(|w| {
             let sid = w.session_id.clone().filter(|s| roster::valid_sid(s))?;
             Some((w.partner_id.clone()?, sid.clone(), crate::bridge::compact::count_of(&sid)))
@@ -81,8 +80,8 @@ pub(crate) fn usage_targets(windows: &[roster::Window]) -> Vec<crate::bridge::us
         .collect()
 }
 
-fn codex_sids(windows: &[roster::Window]) -> Vec<String> {
-    windows.iter().filter(|w| w.engine == "codex").filter_map(|w| w.session_id.clone()).collect()
+fn no_handoff_sids(windows: &[roster::Window]) -> Vec<String> {
+    windows.iter().filter(|w| matches!(w.engine.as_str(), "codex" | "pi")).filter_map(|w| w.session_id.clone()).collect()
 }
 
 fn split_codex(rows: Vec<serde_json::Value>, codex: &[String]) -> (Vec<serde_json::Value>, Vec<serde_json::Value>) {
@@ -100,18 +99,20 @@ mod tests {
     }
 
     #[test]
-    fn 只巡檢有代號且對話編號合格的_claude_與_codex_視窗() {
+    fn 只巡檢有代號且對話編號合格的_claude_codex_與_pi_視窗() {
         let ok = "p_0123456789abcdef0123";
         let mut codex = win("丙", Some("019b2c3d-0000-7000-8000-00000000000c"), Some(ok));
         codex.engine = "codex".into();
         let mut acp = win("丁", Some("sess-dddd"), Some(ok));
         acp.engine = "acp".into();
-        let ws = vec![win("甲", Some("sess-aaaa"), Some(ok)), win("沒代號", Some("sess-bbbb"), None), win("沒對話", None, Some(ok)), win("壞編號", Some("a/b"), Some(ok)), codex, acp];
+        let mut pi = win("戊", Some("sess-pppp"), Some(ok));
+        pi.engine = "pi".into();
+        let ws = vec![win("甲", Some("sess-aaaa"), Some(ok)), win("沒代號", Some("sess-bbbb"), None), win("沒對話", None, Some(ok)), win("壞編號", Some("a/b"), Some(ok)), codex, acp, pi];
         let t = usage_targets(&ws);
         let got: Vec<(&str, Option<u32>)> = t.iter().map(|x| (x.1.as_str(), x.2)).collect();
-        assert_eq!(got, vec![("sess-aaaa", None), ("019b2c3d-0000-7000-8000-00000000000c", None)]);
+        assert_eq!(got, vec![("sess-aaaa", None), ("019b2c3d-0000-7000-8000-00000000000c", None), ("sess-pppp", None)]);
         assert!(t.iter().all(|x| x.0.to_string() == ok));
-        assert_eq!(codex_sids(&ws), vec!["019b2c3d-0000-7000-8000-00000000000c".to_string()]);
+        assert_eq!(no_handoff_sids(&ws), vec!["019b2c3d-0000-7000-8000-00000000000c".to_string(), "sess-pppp".to_string()], "自動交接只管 Claude：Codex 與 pi 的列不帶次數");
     }
 
     #[test]
@@ -149,7 +150,7 @@ mod tests {
         assert!(tick.contains("self.usage_tick(now);") && !tick.contains("// self.usage_tick"), "tick 要呼叫 usage_tick");
         let totals = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("bridge/usage_totals.rs")).replace("\r\n", "\n");
         let body = totals.split("pub fn tick(").nth(1).unwrap().split("\n}\n").next().unwrap();
-        for need in ["spawn_round(", "refresh_all(", "publish(&dir, now_ms, rows);", "LAST_MS.store(now_ms"] {
+        for need in ["spawn_round(", "refresh_all_from(", "publish(&dir, now_ms, rows);", "LAST_MS.store(now_ms"] {
             assert!(body.contains(need), "usage_totals::tick 少了 {need}");
         }
     }
@@ -231,7 +232,7 @@ mod tests {
         let src = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("bridge/core/usage_tick.rs")).replace("\r\n", "\n");
         let body = src.split("fn usage_report_rows(").nth(1).unwrap().split("\n    }\n").next().unwrap();
         assert!(body.contains("with_compact_limit(rows, self.compact_limit())"), "usage_report_rows 要把設定的自動交接次數帶進每一列");
-        assert!(body.contains("split_codex(all, &codex_sids(&windows))") && body.contains("out.extend(codex);"), "Codex 列分開、不帶自動交接次數，但照樣送出");
+        assert!(body.contains("split_codex(all, &no_handoff_sids(&windows))") && body.contains("out.extend(codex);"), "Codex 與 pi 的列分開、不帶自動交接次數，但照樣送出");
         assert!(src.contains(r#"obj.insert("compact_limit".to_string(), serde_json::json!(n))"#), "欄位名要是 compact_limit（後台 asn_relay_partner_usage_put 收的名字）");
         assert!(src.contains("(!handoff_off).then_some(n)"), "沒開自動交接要不帶，不能改成帶 0");
     }

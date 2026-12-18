@@ -8,6 +8,7 @@ import { waitsChoice } from './ask-box.mjs'
 import { bindBanner } from './banner-bind.mjs'
 import { withoutAsn } from '../roster/roster.mjs'
 import { plain } from '../chat/text.mjs'
+import { bellJobs } from '../rooms/bell-rooms.mjs'
 
 export const LOCAL_ASK_MS = 3_000
 
@@ -43,7 +44,7 @@ export function createDeskAsk({ friend, friends, selfNode, signedIn, screen, pan
   const probe = hands ? createDeskHands({ friends, viewing: friend, selfNode, signedIn, screen, local, remote, mark }) : null
   setInterval(async () => { await screen.refresh?.(); if (own()) void session.checkPermReqs(); void probe?.tick() }, LOCAL_ASK_MS)
   hub.on('relay-bell', p => {
-    void session.checkPermReqs()
+    if (bellJobs(p).rest) void session.checkPermReqs()
     if (!p?.kind) probe?.bell()
   })
   if (entry) bindAskEntry({ ...entry, friends, session })
