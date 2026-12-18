@@ -47,6 +47,28 @@ export const scopeOf = files => {
   }
 }
 
+export const EDGE_SKIP = [
+  /^(README|AGENTS|CLAUDE|SECURITY|THIRD_PARTY_NOTICES)\.md$|^LICENSE$/,
+  /^docs\//,
+  /^\.github\/(?!workflows\/asn-backend-tests\.yml$)/,
+  /^ci\/(?!scope\.mjs$|premerge-check\.mjs$)/,
+  /^build\/(?!lib\/root\.mjs$)/,
+  /^(site_official|site_console|site_demo|site_download|release|plugins|deploy|cloudflare|archive|patches|tools)\//,
+  /^app\/ui\/(?!lib\/)/,
+  /^app\/test\//,
+  /^app\/src-tauri\/(?!src\/(bridge\/launcher\.rs|util\/envc\.rs)$)/,
+  /^app\/(package\.json|package-lock\.json)$/,
+  /^supabase\/(test|tools|gen-sql|migrate|oneoff|provision)\//,
+  /^supabase\/config\.toml$/,
+]
+
+export const edgeScopeOf = files => {
+  const list = files.map(f => f.trim()).filter(Boolean)
+  if (!list.length) return { edge: true, hits: [] }
+  const hits = list.filter(f => !EDGE_SKIP.some(re => re.test(f)))
+  return { edge: hits.length > 0, hits }
+}
+
 export const PR_PATHS_WITHOUT_PUSH = {
   'wezterm-build.yml': ['.github/workflows/wezterm-build.yml', 'build/wezterm/wezterm-*.sh', 'build/wezterm/wezterm-*.mjs', 'patches/wezterm/**'],
 }
@@ -66,6 +88,10 @@ if (isMainScript(import.meta.url) && workflowArg > 0) {
   const { run, hits } = pushScope(fs.readFileSync(file, 'utf8'), fs.readFileSync(0, 'utf8').split('\n'), file.split('/').pop())
   for (const f of hits) console.error(`命中這支要跑的路徑：${f}`)
   console.log(`run=${run}`)
+} else if (isMainScript(import.meta.url) && process.argv.includes('--edge')) {
+  const { edge, hits } = edgeScopeOf(fs.readFileSync(0, 'utf8').split('\n'))
+  for (const f of hits) console.error(`命中後端函式檢查範圍：${f}`)
+  console.log(`edge=${edge}`)
 } else if (isMainScript(import.meta.url)) {
   const { shots, effects, preview, hits } = scopeOf(fs.readFileSync(0, 'utf8').split('\n'))
   for (const [f, k] of hits) console.error(`命中畫面比對範圍：${f}（${k}）`)
