@@ -141,6 +141,8 @@ node <新版目錄>/release/backend_deploy.mjs fn --record-only
 - 最新一筆只有 `start`（有人正在部署、上次失敗，或撤銷過）就拒絕；查清楚之後加 `--take-over`。
 - migration 套到一半失敗，或套完對帳不過：已經套上的那幾支不會自動還原。先查正式庫，能重跑就加 `--take-over` 重跑；不能重跑的，處理到對帳通過後用 `db --record-only --take-over <這次全部新增的檔>`。
 - 舊的 migration 被改或刪掉時 `db` 會拒絕，查清楚後用 `--record-only`。
+- 不鎖寫入的建索引、刪索引（`create index concurrently`、`drop index concurrently`）不能在交易裡跑（#5192，範例見 #5186）：migration 和回復檔都一支只放這一句，不包 `begin`／`commit`（回復檔一般的寫法有包，這種要拿掉）。建索引不寫 `if not exists`：寫了的話，建到一半失敗留下的無效索引在重跑時會被跳過，看起來像成功；不寫，重跑會報已存在，才會發現。
+- 這種 migration 出錯時：報「不能在交易裡跑」（`cannot run inside a transaction block`）時，這支什麼都沒建，先看檔裡是不是只有那一句；只有一句還報，就停下來回報領隊修部署工具，不要自己另外送。報已存在或建到一半失敗時，正式庫會留下無效索引（`select indexrelid::regclass from pg_index where not indisvalid` 查得到；對帳目前看不出來，見 #5184），用 `npx supabase db query --linked -f <回復檔>` 刪掉它再重套。兩種情況同一批前面的檔都已經套上，接著照上面「套到一半失敗」那條加 `--take-over` 處理。
 - 紀錄不包含念出訊息的 Cloudflare Worker，也不包含函式的環境變數。
 
 守則：
