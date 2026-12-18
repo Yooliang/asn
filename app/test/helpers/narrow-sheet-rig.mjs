@@ -4,6 +4,7 @@ import { cases } from '../partner-menu-cases.mjs'
 import { mountComponent } from './render.mjs'
 import { createNarrowBack } from '../../ui/lib/roster/narrow-back.mjs'
 import { createNarrowFourth, narrowFourthState } from '../../ui/lib/roster/narrow-fourth.mjs'
+import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 
 const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })
 const hadVue = Object.getOwnPropertyDescriptor(globalThis, 'Vue')
@@ -72,7 +73,7 @@ export function usageRig({ pane = 'chat', runOp = () => {} } = {}) {
     ui, paneOnly, mergedTabs: ref([CASE.friend, other]), skin: ref('aero'), askBox: ref(null),
     paneOf: id => panes.get(id), opsCtx: computed(() => CASE.ctx), refreshOpsCtx() {}, runOp, openGroup() {},
     voice: { state: { mic: { phase: 'idle' }, tts: { error: '' } }, speak() {} },
-    sheetNav: t.sheetNav,
+    sheetNav: t.sheetNav, caps: capsDesktop,
   })
   return { ...t, api, ui, paneState, paneOnly, resets, closedViewers }
 }
