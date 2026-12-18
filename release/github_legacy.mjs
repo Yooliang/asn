@@ -5,9 +5,6 @@
 // 用法（在 repo 根目錄）：
 //   node release/github_legacy.mjs            預覽：只讀 GitHub 現況，列出要建哪些 Release、要傳哪些檔，什麼都不改
 //   node release/github_legacy.mjs --apply    照預覽做：缺的 Release 建起來（不設 Latest）、缺的檔從官網下載＋核對 sha256 後上傳
-//   node release/github_legacy.mjs --verify   不登入、匿名從 GitHub 下載每個檔比對 sha256，全部一致才算完成
-// 規則：
-//   - 只上傳、不刪：不呼叫 gh release delete，也不用 --clobber。GitHub 上已經有同名的檔：大小一樣就略過，不一樣就停下來報錯，不覆蓋
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
