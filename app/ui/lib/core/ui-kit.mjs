@@ -1,3 +1,5 @@
+import { dialogAbove } from './dialog.mjs'
+
 
 export const BTN_LEVELS = Object.freeze(['primary', 'secondary', 'text'])
 export const BTN_STATES = Object.freeze(['', 'danger', 'current', 'busy', 'blocked', 'relogin'])
@@ -56,9 +58,8 @@ export const AsnActions = {
   template: `<div class="asn-actions"><slot></slot></div>`,
 }
 
-// ---------- 原位確認 ----------
-// 只說「會發生什麼」；取消在左、同意並做這件事在右（主要鈕）。取消不呼叫任何後端，由呼叫端決定 no 要做什麼
 export const CONFIRM_NO_DEFAULT = '取消'
+const openConfirms = new Set()
 export const AsnConfirm = {
   name: 'AsnConfirm',
   components: { AsnButton, AsnActions },
@@ -71,7 +72,35 @@ export const AsnConfirm = {
     danger: { type: Boolean, default: false },
   },
   emits: ['yes', 'no'],
-  template: `<div class="asn-confirm" :role="danger ? 'alert' : 'group'">
+  setup(props, { emit }) {
+    const { onMounted, onBeforeUnmount, ref } = globalThis.Vue
+    const root = ref(null)
+    const cancel = () => { if (!props.busy) emit('no') }
+    const onKey = e => {
+      if (props.busy || e.key !== 'Escape' || e.defaultPrevented || [...openConfirms].at(-1) !== root) return
+      if (dialogAbove(root.value)) return
+      e.preventDefault()
+      e.stopPropagation()
+      cancel()
+    }
+    const onClick = e => {
+      if (root.value?.contains(e.target)) return
+      if (e.target?.contains?.(root.value)) e.stopPropagation()
+      cancel()
+    }
+    onMounted(() => {
+      openConfirms.add(root)
+      document.addEventListener('keydown', onKey, true)
+      document.addEventListener('click', onClick, true)
+    })
+    onBeforeUnmount(() => {
+      openConfirms.delete(root)
+      document.removeEventListener('keydown', onKey, true)
+      document.removeEventListener('click', onClick, true)
+    })
+    return { root }
+  },
+  template: `<div class="asn-confirm" ref="root" :role="danger ? 'alert' : 'group'">
     <p class="asn-confirm-text">{{ text }}</p>
     <asn-actions>
       <asn-button level="secondary" :disabled="busy" @click="$emit('no')">{{ no }}</asn-button>

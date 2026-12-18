@@ -1,13 +1,13 @@
-// 這個檔在 node 也要能載入（測試），所以 Vue 只在元件 setup 裡才取用。
-
-// 純邏輯：這個按鍵要不要關閉對話框
 export const closesDialog = e => e?.key === 'Escape' && !e.defaultPrevented
 
-// 確認框的「取消／關閉」：st 是那個框的狀態（open、busy）；送出中不能關，其他時候關掉（功能列切換模型、名單右鍵切換模型、關閉終端視窗的確認框共用）
 export const closeUnlessBusy = st => { if (!st.busy) st.open = false }
 
 const opened = new Set()
-const onTop = self => [...opened].filter(p => p.layout !== 'stack').at(-1) === self
+const onTop = self => [...opened].filter(e => e.props.layout !== 'stack').at(-1) === self
+export const dialogAbove = el => {
+  const top = [...opened].filter(e => e.props.layout !== 'stack' && !e.closing).at(-1)
+  return !!top && !top.box.value?.contains(el)
+}
 
 export const AsnDialog = {
   inheritAttrs: false,
@@ -16,20 +16,32 @@ export const AsnDialog = {
   setup(props, { emit }) {
     const { onMounted, onBeforeUnmount, ref } = globalThis.Vue
     const box = ref(null)
-    const onKey = e => { if (onTop(props) && closesDialog(e)) { e.preventDefault(); emit('close') } }
+    const entry = { props, box, trigger: null, closing: false }
+    const onKey = e => { if (onTop(entry) && closesDialog(e)) { e.preventDefault(); emit('close') } }
     onMounted(() => {
-      opened.add(props)
+      for (const e of opened) if (e.closing && !e.box.value?.isConnected) opened.delete(e)
+      opened.add(entry)
       document.addEventListener('keydown', onKey, true)
-      if (props.layout !== 'stack' || props.initialFocus) (box.value?.querySelector(props.initialFocus || ':not(*)') ?? box.value)?.focus()
+      entry.trigger = document.activeElement
+      ;(box.value?.querySelector(props.initialFocus || ':not(*)') ?? box.value)?.focus()
     })
     onBeforeUnmount(() => {
-      opened.delete(props)
+      entry.closing = true
       document.removeEventListener('keydown', onKey, true)
+      const now = document.activeElement
+      if (now && now !== document.body && !box.value?.contains(now)) return
+      let target = entry.trigger
+      for (let guard = 0; target && guard < 20; guard++) {
+        const host = [...opened].find(e => e.closing && e.box.value?.contains(target))
+        if (!host) break
+        target = host.trigger
+      }
+      if (target?.isConnected && target !== document.body && !target.disabled && !box.value?.contains(target)) target.focus?.()
     })
     return { box }
   },
   template: `<div v-if="layout === 'stack'" class="m-ops" @click.self="backdropClose && $emit('close')">
-    <section class="m-ops-panel" ref="box" role="dialog" aria-modal="true" :aria-label="title" :tabindex="initialFocus ? -1 : null" v-bind="$attrs"><slot></slot></section>
+    <section class="m-ops-panel" ref="box" role="dialog" aria-modal="true" :aria-label="title" tabindex="-1" v-bind="$attrs"><slot></slot></section>
   </div>
   <teleport v-else to="body"><div class="dlg-back" @mousedown.self="backdropClose && $emit('close')">
     <div class="dlg" ref="box" role="dialog" aria-modal="true" :aria-label="title" tabindex="-1" v-bind="$attrs">

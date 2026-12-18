@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { AsnButton, AsnConfirm, AsnNote, AsnStatus, BTN_LEVELS, BTN_STATES, NOTE_KINDS, STATUS_KINDS, STATUS_TEXT, btnView, noteView, statusView } from '../../ui/lib/core/ui-kit.mjs'
 import { mountComponent } from '../helpers/render.mjs'
+import { AsnDialog } from '../../ui/lib/core/dialog.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const settle = async m => { for (let i = 0; i < 4; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
@@ -61,6 +62,65 @@ test('#2105 AsnConfirm：沒給「取消」文字時預設寫「取消」；忙�
     assert.equal(btns[0].textContent.trim(), '取消')
     assert.ok(btns.every(b => b.disabled))
   } finally { m.unmount() }
+})
+
+test('#4173 AsnConfirm：Esc 與點別處等於取消；點框內不算，忙碌時 Esc 與點別處都不取消', async () => {
+  const m = mountComponent(AsnConfirm, { text: '要刪掉嗎', yes: '刪掉' })
+  try {
+    await settle(m)
+    await m.trigger(m.find('.asn-confirm-text'), 'click')
+    assert.deepEqual(m.emitted(), [], '點框內文字不取消')
+    await m.trigger(m.document.body, 'keydown', { key: 'Escape' })
+    assert.deepEqual(m.emitted().map(e => e[0]), ['no'], 'Esc 等於取消')
+    await m.trigger(m.document.body, 'click')
+    assert.deepEqual(m.emitted().map(e => e[0]), ['no', 'no'], '點別處等於取消')
+  } finally { m.unmount() }
+  const busy = mountComponent(AsnConfirm, { text: 'x', yes: '好', busy: true })
+  try {
+    await settle(busy)
+    await busy.trigger(busy.document.body, 'keydown', { key: 'Escape' })
+    await busy.trigger(busy.document.body, 'click')
+    assert.deepEqual(busy.emitted(), [], '進行中不能用 Esc 或點別處取消')
+  } finally { busy.unmount() }
+})
+
+test('#4173 AsnConfirm 多框與對話框裡：Esc 只取消最後開的、點別處取消沒被點到的、點遮罩只送一次取消、忙碌 Esc 不擋別人', async () => {
+  const seen = []
+  const Two = {
+    components: { AsnConfirm },
+    template: `<div><asn-confirm text="甲" yes="好" @no="seen.push('甲')"></asn-confirm><asn-confirm text="乙" yes="好" @no="seen.push('乙')"></asn-confirm></div>`,
+    setup: () => ({ seen }),
+  }
+  const m = mountComponent(Two)
+  try {
+    await settle(m)
+    await m.trigger(m.document.body, 'keydown', { key: 'Escape' })
+    assert.deepEqual(seen, ['乙'], 'Esc 只取消最後開的那個')
+    await m.trigger(m.findAll('.asn-confirm-text')[0], 'click')
+    assert.deepEqual(seen, ['乙', '乙'], '點甲框內只取消乙，甲不取消')
+    await m.trigger(m.document.body, 'click')
+    assert.deepEqual(seen, ['乙', '乙', '甲', '乙'], '點空白處兩個都取消')
+  } finally { m.unmount() }
+  const answers = []
+  const InDialog = {
+    components: { AsnConfirm, AsnDialog },
+    template: `<asn-dialog layout="stack" title="離開" @close="answers.push('close')"><asn-confirm text="要離開嗎" yes="離開" no="留下" @no="answers.push('no')"></asn-confirm></asn-dialog>`,
+    setup: () => ({ answers }),
+  }
+  const d = mountComponent(InDialog)
+  try {
+    await settle(d)
+    await d.trigger(d.find('.m-ops'), 'click')
+    assert.deepEqual(answers, ['no'], '點遮罩只送一次取消，不再送對話框 close')
+  } finally { d.unmount() }
+  const busy = mountComponent(AsnConfirm, { text: 'x', yes: '好', busy: true })
+  try {
+    await settle(busy)
+    const ev = new busy.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    busy.document.body.dispatchEvent(ev)
+    assert.equal(ev.defaultPrevented, false, '忙碌時 Esc 不擋下，別處還能處理')
+    assert.deepEqual(busy.emitted(), [])
+  } finally { busy.unmount() }
 })
 
 test('#2105 狀態行：五種各一種寫法；進行中有轉圈、讀不到才有「重試」', async () => {
