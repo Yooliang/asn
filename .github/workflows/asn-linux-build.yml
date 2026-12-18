@@ -648,6 +648,10 @@ jobs:
           node ../release/prep.mjs
           cargo check --tests --manifest-path src-tauri/Cargo.toml
 
+      - name: Rust 死碼棘輪
+        if: ${{ github.event_name == 'pull_request' }}
+        run: node ../ci/rust-dead-code.mjs
+
       - name: 單元測試（Node）
         if: ${{ github.event_name != 'pull_request' }}
         run: npm test
