@@ -48,7 +48,7 @@ function rig({ caseName = 'claude|idle|P|ok', column = 'chat', skin = 'aero', pa
   const api = useNarrowChat({
     ui, paneOnly, mergedTabs, skin: skinRef, askBox, paneOf: id => (id === c.friend.id ? paneState : null),
     opsCtx: computed(() => c.ctx), refreshOpsCtx: () => { calls.refresh++ }, runOp: (f, key) => calls.runOp.push([f.id, key]), openGroup: (id, key) => calls.openGroup.push([id, key]), voice,
-    ...(isPhone === undefined ? {} : { isPhone, caps: isPhone ? capsAndroid : capsDesktop }),
+    isPhone: isPhone ?? false, caps: isPhone ? capsAndroid : capsDesktop,
     ...(deviceCss ? { deviceCss } : {}),
   })
   return { api, ui, paneOnly, mergedTabs, paneState, calls, friend: c.friend, other, voice, askBox }
