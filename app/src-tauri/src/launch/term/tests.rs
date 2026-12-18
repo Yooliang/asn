@@ -2275,7 +2275,7 @@ mod mux_mode {
 
     mod crash_exit { include!("../term_crash_exit_tests.rs"); }
     mod keyless_end { include!("../term_keyless_end_tests.rs"); } mod headless_open { include!("../term_headless_open_tests.rs"); } mod unknown_menu { include!("../term_unknown_menu_tests.rs"); } mod window_ask { include!("../term_window_ask_tests.rs"); } mod multi_question { include!("../term_multi_question_tests.rs"); }
-    mod same_name { include!("../term_same_name_tests.rs"); } mod port { include!("../term_port_wez_tests.rs"); } mod other_account { include!("../term_other_account_tests.rs"); } mod sensitive_box { include!("../term_sensitive_box_tests.rs"); } mod countdown_prompt { include!("../term_countdown_prompt_tests.rs"); }
+    mod same_name { include!("../term_same_name_tests.rs"); } mod port { include!("../term_port_wez_tests.rs"); } mod other_account { include!("../term_other_account_tests.rs"); } mod sensitive_box { include!("../term_sensitive_box_tests.rs"); } mod countdown_prompt { include!("../term_countdown_prompt_tests.rs"); } mod ended_marker { include!("../term_ended_marker_tests.rs"); }
 
     #[cfg(term_host)]
     mod t1818 {
@@ -4081,16 +4081,6 @@ mod mux_mode {
     }
 
     #[test]
-    fn 夥伴停在信任框時自己結束_不算卡在信任框() {
-        fix_nonce();
-        let (rig, _) = mux_rig();
-        let id = open_partner(&rig);
-        let rule = "─".repeat(60);
-        *rig.runner.inner.screen.borrow_mut() = format!("{rule}\n Quick safety check: Is this a project you created or one you trust?\n\n ❯ No, exit\n   Yes, I trust this folder\n\n Enter to confirm · Esc to cancel\n[asn-exit {NONCE} 0]\n");
-        assert_eq!(rig.svc.partner_screen_code(&id).unwrap(), None, "已結束：不是等你回答");
-    }
-
-    #[test]
     fn 夥伴畫面自己印出格式對但暗號不對的標記_不算結束() {
         fix_nonce();
         let (rig, _) = mux_rig();
@@ -4172,12 +4162,12 @@ mod mux_mode {
     }
 
     #[test]
-    fn 讀畫面判斷_只回固定代號_終端面板的讀法照舊拒絕夥伴視窗() {
+    fn 讀畫面判斷_權限框判成固定代號_終端面板的讀法照舊拒絕夥伴視窗() {
         let (rig, _) = mux_rig();
         let id = open_partner(&rig);
         assert_eq!(rig.svc.watched_partners(), vec![(id.clone(), "小乙".to_string())]);
         *rig.runner.inner.screen.borrow_mut() = include_str!("../../../tests/fixtures/term-screens/claude-permission-bash.txt").into();
-        assert_eq!(rig.svc.partner_screen_code(&id), Ok(Some("permission")));
+        assert_eq!(screen_code(&rig, &id), Ok(Some("permission")));
         assert!(rig.svc.read(&id, 5).is_err(), "面板讀畫面仍然拒絕");
         assert!(rig.svc.status(&id).is_err(), "面板查狀態仍然拒絕");
         assert!(!rig.svc.list().iter().any(|t| t.id == id), "面板清單不列");
@@ -4189,13 +4179,17 @@ mod mux_mode {
         let (rig, _) = mux_rig();
         let id = open_partner(&rig);
         *rig.runner.inner.screen.borrow_mut() = include_str!("../../../tests/fixtures/term-screens/claude-lookalike-model-text.txt").into();
-        assert_eq!(rig.svc.partner_screen_code(&id), Ok(None));
+        assert_eq!(screen_code(&rig, &id), Ok(None));
         *rig.runner.inner.screen.borrow_mut() = format!("{}{DEAD_SCREEN}", include_str!("../../../tests/fixtures/term-screens/claude-permission-bash.txt"));
-        assert_eq!(rig.svc.partner_screen_code(&id), Ok(None), "已經結束");
-        assert!(rig.svc.partner_screen_code("999").is_err());
+        assert_eq!(screen_code(&rig, &id), Ok(None), "已經結束");
+        assert!(screen_code(&rig, "999").is_err());
         let panel = rig.svc.start("agy", &rig.cwd, &rig.config).unwrap();
-        assert!(rig.svc.partner_screen_code(&panel).is_err());
+        assert!(screen_code(&rig, &panel).is_err());
         assert!(!rig.svc.watched_partners().iter().any(|(w, _)| *w == panel));
+    }
+
+    fn screen_code(rig: &Rig, id: &str) -> Result<Option<&'static str>, String> {
+        rig.svc.partner_screen_view(id).map(|v| v.and_then(|(code, _)| code))
     }
 
     const SESSION_PID: u32 = 7777;
@@ -4219,58 +4213,37 @@ mod mux_mode {
     }
 
     #[test]
-    fn 權限按鈕_允許只送數字_拒絕送最後的_no_都不帶_enter() {
+    fn 手機_內容換了或前景確認不了_都不送() {
         let rig = permission_rig();
-        let p = rig.svc.permission_prompt_with(&code_of("小乙"), Some(SESSION_PID)).unwrap();
-        assert!(p.complete && p.text.contains("mkdir c1dir"), "{p:?}");
-        rig.svc.permission_answer_with(&code_of("小乙"), &p.hash, true, Some(SESSION_PID)).unwrap();
-        assert_eq!(sent(&rig), vec!["1"]);
-        rig.svc.permission_answer_with(&code_of("小乙"), &p.hash, false, Some(SESSION_PID)).unwrap();
-        assert_eq!(sent(&rig), vec!["1", "4"]);
-        assert!(!sent(&rig).iter().any(|s| s.contains('\r')));
-    }
-
-    #[test]
-    fn 權限按鈕_內容變了或不完整或前景確認不了_都不送() {
-        let rig = permission_rig();
-        let p = rig.svc.permission_prompt_with(&code_of("小乙"), Some(SESSION_PID)).unwrap();
-        // 文字變了
-        assert!(rig.svc.permission_answer_with(&code_of("小乙"), "別的雜湊", true, Some(SESSION_PID)).unwrap_err().contains("變了"));
+        let o = rig.svc.phone_offer_with(&code_of("小乙"), Some(SESSION_PID)).unwrap();
+        let n = claude_allow(&rig).unwrap();
         *rig.runner.inner.screen.borrow_mut() = PERMISSION.replace("mkdir c1dir", "rm -rf ~");
-        assert!(rig.svc.permission_answer_with(&code_of("小乙"), &p.hash, true, Some(SESSION_PID)).unwrap_err().contains("變了"));
-        // 提示消失、變成假提示
+        assert!(rig.svc.phone_answer_with(&code_of("小乙"), &o.hash, n, Some(SESSION_PID)).unwrap_err().contains("變了"), "內容換了");
         *rig.runner.inner.screen.borrow_mut() = include_str!("../../../tests/fixtures/term-screens/claude-lookalike-model-text.txt").into();
-        assert!(rig.svc.permission_answer_with(&code_of("小乙"), &p.hash, true, Some(SESSION_PID)).is_err());
-        assert!(rig.svc.permission_prompt_with(&code_of("小乙"), Some(SESSION_PID)).is_err(), "不是權限詢問就拿不到文字");
-        // session 程序確認不了
-        *rig.runner.inner.screen.borrow_mut() = PERMISSION.into();
-        assert!(rig.svc.permission_answer_with(&code_of("小乙"), &p.hash, true, None).is_err());
-        // 已經結束
+        assert!(rig.svc.phone_answer_with(&code_of("小乙"), &o.hash, n, Some(SESSION_PID)).is_err(), "假提示");
+        assert!(rig.svc.phone_offer_with(&code_of("小乙"), Some(SESSION_PID)).is_err(), "不是提示框就拿不到文字");
         *rig.runner.inner.screen.borrow_mut() = format!("{PERMISSION}{DEAD_SCREEN}");
-        assert!(rig.svc.permission_answer_with(&code_of("小乙"), &p.hash, true, Some(SESSION_PID)).is_err());
-        // 標題是空的
+        assert_eq!(rig.svc.phone_answer_with(&code_of("小乙"), &o.hash, n, Some(SESSION_PID)).unwrap_err(), PARTNER_ENDED, "已經結束");
         *rig.runner.inner.screen.borrow_mut() = PERMISSION.into();
         let saved = rig.runner.inner.list_json.borrow().clone();
         *rig.runner.inner.list_json.borrow_mut() = saved.replace("◐ 工作中", "");
-        assert!(rig.svc.permission_answer_with(&code_of("小乙"), &p.hash, true, Some(SESSION_PID)).is_err());
+        assert!(rig.svc.phone_answer_with(&code_of("小乙"), &o.hash, n, Some(SESSION_PID)).is_err(), "標題是空的");
         *rig.runner.inner.list_json.borrow_mut() = saved;
-        // 沒有暗號
         rig.svc.inner.lock().unwrap().sessions.iter_mut().for_each(|s| s.exit_nonce = None);
-        assert!(rig.svc.permission_answer_with(&code_of("小乙"), &p.hash, true, Some(SESSION_PID)).is_err());
+        assert!(rig.svc.phone_answer_with(&code_of("小乙"), &o.hash, n, Some(SESSION_PID)).is_err(), "沒有暗號");
         assert!(sent(&rig).is_empty(), "以上都沒有送任何字：{:?}", sent(&rig));
     }
 
     #[test]
-    fn 權限按鈕_別處開的同名程序或編號被回收_不給也不送() {
+    fn 手機_別處開的同名程序或編號被回收_不給也不送() {
         let rig = permission_rig();
-        let p = rig.svc.permission_prompt_with(&code_of("小乙"), Some(SESSION_PID)).unwrap();
-        // 不在這扇視窗的程序樹內
-        assert!(rig.svc.permission_prompt_with(&code_of("小乙"), Some(9999)).unwrap_err().contains("這扇視窗"));
-        assert!(rig.svc.permission_answer_with(&code_of("小乙"), &p.hash, true, Some(9999)).is_err());
-        // 在樹內，但比視窗早啟動（編號被回收）或查不到時間
+        let o = rig.svc.phone_offer_with(&code_of("小乙"), Some(SESSION_PID)).unwrap();
+        let n = claude_allow(&rig).unwrap();
+        assert!(rig.svc.phone_offer_with(&code_of("小乙"), Some(9999)).unwrap_err().contains("這扇視窗"), "不在這扇視窗的程序樹內");
+        assert!(rig.svc.phone_answer_with(&code_of("小乙"), &o.hash, n, Some(9999)).unwrap_err().contains("這扇視窗"), "不在程序樹內也不送");
         rig.runner.inner.pid_started.borrow_mut().insert(SESSION_PID, vec![Some(1), None]);
-        assert!(rig.svc.permission_answer_with(&code_of("小乙"), &p.hash, true, Some(SESSION_PID)).is_err());
-        assert!(rig.svc.permission_answer_with(&code_of("小乙"), &p.hash, true, Some(SESSION_PID)).is_err());
+        assert!(rig.svc.phone_answer_with(&code_of("小乙"), &o.hash, n, Some(SESSION_PID)).is_err(), "比視窗早啟動");
+        assert!(rig.svc.phone_answer_with(&code_of("小乙"), &o.hash, n, Some(SESSION_PID)).is_err(), "查不到啟動時間");
         assert!(sent(&rig).is_empty());
     }
 
@@ -4284,12 +4257,12 @@ mod mux_mode {
     }
 
     #[test]
-    fn 權限命令_開關關著直接回錯_兩條都有檢查() {
+    fn 送鍵入口_開關關著直接回錯_四條都先檢查() {
         let src = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
-        for head in ["pub fn partner_permission_prompt(terms", "pub fn partner_permission_answer(terms"] {
-            let i = src.find(head).unwrap();
+        for head in ["pub fn partner_phone_offer(terms", "pub fn partner_phone_answer(terms", "pub fn window_phone_offer(terms", "pub fn window_phone_answer(terms"] {
+            let i = src.find(head).expect(head);
             let body = &src[i..i + src[i..].find("\n}\n").unwrap()];
-            let (gate, call) = (body.find("screen_watch_required()?").expect(head), body.find("terms.permission_").unwrap());
+            let (gate, call) = (body.find("screen_watch_required()?").expect(head), body.find("terms.").unwrap());
             assert!(gate < call, "要先檢查開關：{head}");
         }
     }
@@ -4321,23 +4294,6 @@ mod mux_mode {
     /// 外來訊息確認框的樣本（Windows 取出可能是 CRLF，統一成 LF）
     fn held_screen() -> String {
         include_str!("../../../tests/fixtures/held-message/claude-held-message.txt").replace("\r\n", "\n")
-    }
-
-    #[test]
-    fn 外來訊息框_本機提示框_不放行送_esc_放行先送向下_文字是摘要() {
-        let rig = permission_rig();
-        *rig.runner.inner.screen.borrow_mut() = held_screen();
-        let p = rig.svc.permission_prompt_with(&code_of("小乙"), Some(SESSION_PID)).unwrap();
-        assert_eq!(p.kind, "held_message");
-        assert!(p.complete && p.text.contains("對方自稱：") && !p.text.contains("uds:"), "{p:?}");
-        // 這個假畫面不會動：送了 Esc 框還在，回報「還在」（不算成功）
-        let e = rig.svc.permission_answer_with(&code_of("小乙"), &p.hash, false, Some(SESSION_PID)).unwrap_err();
-        assert!(e.contains("還在畫面上"), "{e}");
-        assert_eq!(sent(&rig), vec!["\u{1b}"], "不放行：只送 Esc，不送 Enter");
-        // 放行：先送向下；這個假畫面不會動（游標還在「不放行」），所以不按 Enter、回報失敗
-        let e = rig.svc.permission_answer_with(&code_of("小乙"), &p.hash, true, Some(SESSION_PID)).unwrap_err();
-        assert!(e.contains("沒有按 Enter"), "{e}");
-        assert_eq!(sent(&rig), vec!["\u{1b}", "\u{1b}[B"]);
     }
 
     #[test]
@@ -4375,14 +4331,13 @@ mod mux_mode {
             assert!(rig.svc.held_send_with(&snap, 0, "h", 2, &mut *re, z).unwrap_err().contains("沒有按 Enter"));
             assert_eq!(sent(&rig)[before..].to_vec(), vec!["\u{1b}[B".to_string()], "只有向下");
         }
-        // 游標一開始就不在「不放行」、或不是這兩個選項：什麼都不送
         let before = sent(&rig).len();
-        assert!(rig.svc.held_send_with(&snap, 1, "h", 2, &mut *at(1, "h"), z).is_err());
-        assert!(rig.svc.held_send_with(&snap, 0, "h", 3, &mut *at(1, "h"), z).is_err());
-        assert_eq!(sent(&rig).len(), before);
+        for (cursor, n, why) in [(1, 2, "游標一開始就不在「不放行」"), (1, 1, "游標一開始就不在「不放行」，只按 Esc 的也不送"), (0, 3, "不是這兩個選項")] {
+            assert_eq!(rig.svc.held_send_with(&snap, cursor, "h", n, &mut *at(1, "h"), z), Err(HELD_CHANGED.to_string()), "{why}");
+            assert_eq!(sent(&rig).len(), before, "{why}：一個鍵都不送");
+        }
     }
 
-    /// 額度選單的真實樣本（#1512，依 11-14 截圖逐字轉錄）
     fn usage_screen() -> String {
         include_str!("../../../tests/fixtures/term-screens/claude-limit-menu.real.txt").replace("\r\n", "\n")
     }
@@ -4480,25 +4435,18 @@ mod mux_mode {
         let rig = permission_rig();
         let held = held_screen();
         *rig.runner.inner.screen.borrow_mut() = held.clone();
-        let p = rig.svc.permission_prompt_with(&code_of("小乙"), Some(SESSION_PID)).unwrap();
         let o = rig.svc.phone_offer_with(&code_of("小乙"), Some(SESSION_PID)).unwrap();
         assert_eq!(o.options.iter().map(|x| x.n).collect::<Vec<_>>(), vec![1, 2]);
-        // 游標移到「放行」：本機與手機都不送
+        assert!(o.text.contains("對方自稱：") && !o.text.contains("uds:"), "文字是摘要：{}", o.text);
         *rig.runner.inner.screen.borrow_mut() = held.replace(" ❯ Deny", "   Deny").replace("   Deliver this message", " ❯ Deliver this message");
-        assert!(rig.svc.permission_answer_with(&code_of("小乙"), &p.hash, true, Some(SESSION_PID)).is_err());
-        assert!(rig.svc.phone_answer_with(&code_of("小乙"), &o.hash, 2, Some(SESSION_PID)).is_err());
-        // 換了一則訊息：雜湊不同
+        assert!(rig.svc.phone_answer_with(&code_of("小乙"), &o.hash, 2, Some(SESSION_PID)).unwrap_err().contains("變了"), "游標已經在放行：畫面變了就不送");
         *rig.runner.inner.screen.borrow_mut() = held.replace("trust=member", "trust=other");
-        assert!(rig.svc.permission_answer_with(&code_of("小乙"), &p.hash, true, Some(SESSION_PID)).unwrap_err().contains("變了"));
-        assert!(rig.svc.phone_answer_with(&code_of("小乙"), &o.hash, 2, Some(SESSION_PID)).unwrap_err().contains("變了"));
-        // 摘要相同、框裡別處不同（總字數）：也算換了
+        assert!(rig.svc.phone_answer_with(&code_of("小乙"), &o.hash, 2, Some(SESSION_PID)).unwrap_err().contains("變了"), "換了一則訊息");
         let at = held.rfind(" chars total").unwrap();
         *rig.runner.inner.screen.borrow_mut() = format!("{}0{}", &held[..at], &held[at..]);
-        assert_eq!(rig.svc.permission_prompt_with(&code_of("小乙"), Some(SESSION_PID)).unwrap().text, p.text, "摘要一樣");
-        assert!(rig.svc.permission_answer_with(&code_of("小乙"), &p.hash, true, Some(SESSION_PID)).unwrap_err().contains("變了"));
-        assert!(rig.svc.phone_answer_with(&code_of("小乙"), &o.hash, 2, Some(SESSION_PID)).unwrap_err().contains("變了"));
+        assert_eq!(rig.svc.phone_offer_with(&code_of("小乙"), Some(SESSION_PID)).unwrap().text, o.text, "摘要一樣");
+        assert!(rig.svc.phone_answer_with(&code_of("小乙"), &o.hash, 2, Some(SESSION_PID)).unwrap_err().contains("變了"), "框裡別處不同也算換了");
         assert!(sent(&rig).is_empty(), "{:?}", sent(&rig));
-        // 手機按「不放行」：只送 Esc；按「放行」：先送向下，假畫面不動就不按 Enter
         *rig.runner.inner.screen.borrow_mut() = held;
         assert!(rig.svc.phone_answer_with(&code_of("小乙"), &o.hash, 1, Some(SESSION_PID)).unwrap_err().contains("還在畫面上"));
         assert_eq!(sent(&rig), vec!["\u{1b}"]);
@@ -4576,17 +4524,13 @@ mod mux_mode {
     }
 
     #[test]
-    fn 捲動過的權限框_選項下方有更多行_手機與電腦都標看不出全貌_手機只給拒絕() {
-        // #2256：擁有者截圖。標題捲出畫面，看不到的指令段沒法分析，只能靠 uncertain
+    fn 捲動過的權限框_選項下方有更多行_手機標看不出全貌_舊手機只給拒絕() {
         let rig = permission_rig();
         *rig.runner.inner.screen.borrow_mut() = include_str!("../../../tests/fixtures/term-screens/claude-permission-scrolled-more-lines.txt").replace("\r\n", "\n");
         let o = rig.svc.phone_offer_with(&code_of("小乙"), Some(SESSION_PID)).unwrap();
-        assert!(!o.complete);
+        assert!(!o.complete, "手機：捲動過的框不算完整");
         assert!(o.risk.uncertain, "手機：看不到的部分要標看不出全貌");
         assert_eq!(o.options.iter().map(|x| x.n).collect::<Vec<_>>(), vec![2], "舊手機只給拒絕");
-        let d = rig.svc.permission_prompt_with(&code_of("小乙"), Some(SESSION_PID)).unwrap();
-        assert!(!d.complete, "電腦：不完整");
-        assert!(d.risk.uncertain, "電腦：標看不出全貌");
     }
 
     #[test]
@@ -4645,19 +4589,6 @@ mod mux_mode {
         crate::launch::claude_screen::classify(&rig.runner.inner.screen.borrow()).and_then(|s| s.allow_once)
     }
 
-    #[test]
-    fn 權限按鈕_提示太長不能允許_可以拒絕() {
-        let rig = permission_rig();
-        *rig.runner.inner.screen.borrow_mut() = " rm -rf a\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n".into();
-        let p = rig.svc.permission_prompt_with(&code_of("小乙"), Some(SESSION_PID)).unwrap();
-        assert!(!p.complete);
-        assert!(rig.svc.permission_answer_with(&code_of("小乙"), &p.hash, true, Some(SESSION_PID)).unwrap_err().contains("太長"));
-        assert!(sent(&rig).is_empty());
-        rig.svc.permission_answer_with(&code_of("小乙"), &p.hash, false, Some(SESSION_PID)).unwrap();
-        assert_eq!(sent(&rig), vec!["2"]);
-    }
-
-    /// 頂端有實線、本文很長（超過 40 行）的權限框
     fn long_permission_screen(body: &str) -> String {
         let rule = "─".repeat(80);
         let lines: Vec<String> = (1..=60).map(|i| format!(" echo line-{i}")).collect();
@@ -4674,48 +4605,11 @@ mod mux_mode {
     }
 
     #[test]
-    fn 電腦版框_給完整選項和危險判斷_長提示捲動看完也算完整() {
+    fn 長提示_手機不算完整() {
         let rig = permission_rig();
         *rig.runner.inner.screen.borrow_mut() = long_permission_screen("rm -rf build");
-        let p = rig.svc.permission_prompt_with(&code_of("小乙"), Some(SESSION_PID)).unwrap();
-        assert!(p.complete, "行數多但沒被收起來，框裡可以捲動看完：{p:?}");
-        assert_eq!(p.options.iter().map(|o| (o.n, o.kind)).collect::<Vec<_>>(), vec![(1, "allow_once"), (2, "allow_always"), (3, "deny")]);
-        assert!(p.risk.codes.contains(&"delete_recursive"), "{:?}", p.risk);
-        // 手機那邊的判斷不變：太長仍不算完整
         let phone = rig.svc.phone_offer_with(&code_of("小乙"), Some(SESSION_PID)).unwrap();
-        assert!(!phone.complete);
-    }
-
-    #[test]
-    fn 電腦版框_按選項只送那個數字_不帶_enter() {
-        let rig = permission_rig();
-        *rig.runner.inner.screen.borrow_mut() = long_permission_screen("echo hi");
-        let p = rig.svc.permission_prompt_with(&code_of("小乙"), Some(SESSION_PID)).unwrap();
-        rig.svc.permission_choose_with(&code_of("小乙"), &p.choice_hash, 2, Some(SESSION_PID)).unwrap();
-        rig.svc.permission_choose_with(&code_of("小乙"), &p.choice_hash, 3, Some(SESSION_PID)).unwrap();
-        assert_eq!(sent(&rig), vec!["2", "3"]);
-        assert!(rig.svc.permission_choose_with(&code_of("小乙"), &p.choice_hash, 7, Some(SESSION_PID)).unwrap_err().contains("沒有這個選項"));
-        assert!(rig.svc.permission_choose_with(&code_of("小乙"), "別的雜湊", 1, Some(SESSION_PID)).unwrap_err().contains("變了"));
-        *rig.runner.inner.screen.borrow_mut() = long_permission_screen("echo bye");
-        assert!(rig.svc.permission_choose_with(&code_of("小乙"), &p.choice_hash, 1, Some(SESSION_PID)).unwrap_err().contains("變了"));
-        assert_eq!(sent(&rig), vec!["2", "3"]);
-    }
-
-    #[test]
-    fn 電腦版框_真的讀不完整時只能拒絕() {
-        let rig = permission_rig();
-        // 看不到框的開頭
-        *rig.runner.inner.screen.borrow_mut() = " rm -rf a
- Do you want to proceed?
- ❯ 1. Yes
-   2. No
-".into();
-        let p = rig.svc.permission_prompt_with(&code_of("小乙"), Some(SESSION_PID)).unwrap();
-        assert!(!p.complete);
-        assert!(rig.svc.permission_choose_with(&code_of("小乙"), &p.choice_hash, 1, Some(SESSION_PID)).unwrap_err().contains("完整"));
-        assert!(sent(&rig).is_empty());
-        rig.svc.permission_choose_with(&code_of("小乙"), &p.choice_hash, 2, Some(SESSION_PID)).unwrap();
-        assert_eq!(sent(&rig), vec!["2"]);
+        assert!(!phone.complete, "行數超過上限：手機不算完整");
     }
 
     #[test]
@@ -4727,14 +4621,13 @@ mod mux_mode {
 
     #[test]
     fn 讀畫面判斷_沒有接到前端命令_本機提醒只有視窗名與代號() {
-        for name in ["partner_screen_code", "watched_partners"] {
+        for name in ["watched_partners", "partner_screen_view", "partner_permission"] {
             assert!(!crate::settings::src_scan::module_source("lib.rs").contains(name), "{name}");
             assert!(!include_str!("../../view/term_remote.rs").contains(name), "{name}");
             assert!(!crate::settings::src_scan::module_source("bridge/launcher.rs").contains(name), "{name}");
         }
-        // 本機提醒與權限按鈕的命令不接 CLI、遠端、後台
         for src in [include_str!("../../view/term_remote.rs"), crate::settings::src_scan::module_source("bridge/launcher.rs"), include_str!("../../cli/mod.rs")] {
-            for name in ["partner_notices", "partner_permission", "askable_partners"] {
+            for name in ["partner_notices", "askable_partners"] {
                 assert!(!src.contains(name), "{name}");
             }
         }
@@ -4762,17 +4655,14 @@ mod mux_mode {
     }
 
     #[test]
-    fn issue_1799_這張不影響權限確認轉手機與本機確認畫面() {
-        // 手機的權限框走 partner_phone_offer／phone_offer_with，本機的確認框走 partner_permission_*；
-        // 兩條路都不讀 PARTNER_NOTICES 提醒清單，也不碰 notice_for
+    fn issue_1799_這張不影響權限確認轉手機() {
         let src = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
-        for f in ["pub fn partner_phone_offer(", "pub fn partner_phone_answer(", "pub fn partner_permission_prompt(", "pub fn partner_permission_answer(", "pub fn partner_permission_choose("] {
+        for f in ["pub fn partner_phone_offer(", "pub fn partner_phone_answer("] {
             let body = src.split(f).nth(1).unwrap().split("
 }
 ").next().unwrap();
             assert!(!body.contains("PARTNER_NOTICES") && !body.contains("notice_for"), "{f}");
         }
-        // 權限詢問與提問的代號沒有被擋
         assert!(notice_for(&DisplayName::new("甲"), "permission").is_some() && notice_for(&DisplayName::new("甲"), "question").is_some());
     }
 

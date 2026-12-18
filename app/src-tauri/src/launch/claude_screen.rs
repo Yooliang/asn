@@ -10,6 +10,7 @@
 pub enum ClaudeScreenKind {
     Permission,
     TrustFolder,
+    ExternalImports,
     BypassWarning,
     Login,
     UsageLimit,
@@ -63,6 +64,10 @@ pub(crate) const TRUST_YES: &str = "Yes, I trust this folder";
 pub(crate) const BYPASS_YES: &str = "Yes, I accept";
 pub(crate) const TRUST_QUESTION: &str = "Quick safety check";
 pub(crate) const BYPASS_QUESTION: &str = "Bypass Permissions mode";
+const EXTERNAL_TITLE: &str = "Allow external CLAUDE.md file imports?";
+const EXTERNAL_NO: &str = "No, disable external imports";
+const EXTERNAL_FOOTER: &str = "enter to confirm · esc to disable";
+const EXTERNAL_YES: &str = "Yes, allow external imports";
 const LOGIN_MENU: &str = "Select login method";
 const SWITCH_MODEL_TITLE: &str = "Switch model?";
 const SWITCH_MODEL_YES: &str = "Yes, switch to ";
@@ -121,18 +126,12 @@ pub fn status_code(kind: ClaudeScreenKind) -> &'static str {
     super::screen_catalog::code_of(kind)
 }
 
-/// 權限詢問顯示給本人看的文字最多幾行：再長就不算完整
 const PROMPT_TEXT_MAX_LINES: usize = 40;
 
-/// 權限詢問的完整文字（指令、路徑、選項）。只給本機畫面確認用
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PromptText {
     pub text: String,
-    /// 看得到提示的開頭，而且沒有超過行數上限。不完整就不能按「允許」
     pub complete: bool,
-    /// 只有行數超過上限（看得到開頭、也沒被收起來）：電腦版的框可以捲動看完，所以另外標出來；手機仍照 `complete` 判斷
-    pub only_too_long: bool,
-    /// 不顯示、只綁進雜湊的內容：外來訊息框是整個框的內文（顯示的只是摘要，兩則摘要相同也要分得出來）；計畫核准是選項加計畫檔原樣的雜湊；其他是空字串
     pub bind: String,
     pub countdown_allowed: bool,
 }
@@ -163,19 +162,14 @@ pub fn permission_text(screen: &str) -> Option<PromptText> {
     let lines: Vec<&str> = screen.lines().map(str::trim_end).collect();
     let end = lines.iter().rposition(|l| !l.trim().is_empty() && !is_rule(l))? + 1;
     let cursor = lines[..end].iter().rposition(|l| l.trim_start().starts_with(CURSOR))?;
-    // 提示框的開頭是實線（裡面的分隔是虛線）；看不到實線就是提示比畫面長
     let top = lines[..cursor].iter().rposition(|l| is_rule(l) && l.trim().starts_with('─'));
     let start = top.map_or(0, |t| t + 1);
     let kept: Vec<String> = lines[start..end].iter().map(|l| clean_prompt_line(l)).collect();
-    // Claude Code 自己把長內容收起來（「… +12 lines」「(ctrl+o to expand)」這類）：畫面上本來就不完整（#1445 asn真 審查必修 2）
     let elided = kept.iter().any(|l| is_elision_line(l));
     let complete = top.is_some() && kept.len() <= PROMPT_TEXT_MAX_LINES && !elided;
-    let only_too_long = top.is_some() && !elided && kept.len() > PROMPT_TEXT_MAX_LINES;
-    Some(PromptText { text: kept.join("\n"), complete, only_too_long, bind: String::new(), countdown_allowed: true })
+    Some(PromptText { text: kept.join("\n"), complete, bind: String::new(), countdown_allowed: true })
 }
 
-/// Claude Code 收起長內容時留的記號：「… +N lines」「... +N lines」，或「ctrl+o to expand」這類展開提示。
-/// 認不準就當收起來（只會讓手機多一層小心，不會少）
 fn is_elision_line(line: &str) -> bool {
     let t = line.trim();
     let after = t.strip_prefix('…').or_else(|| t.strip_prefix("...")).map(str::trim_start);
@@ -451,7 +445,7 @@ fn menu_at_bottom(lines: &[&str]) -> Option<ClaudeScreen> {
             last -= 1;
         } else if t.is_empty() || is_rule(t) {
             last -= 1;
-        } else if FOOTER_PREFIXES.iter().any(|f| t.starts_with(f)) {
+        } else if FOOTER_PREFIXES.iter().any(|f| t.starts_with(f)) || t == EXTERNAL_FOOTER {
             footers += 1;
             confirm_footer |= t.starts_with(USAGE_MENU_FOOTER);
             last -= 1;
@@ -537,6 +531,9 @@ fn judge(m: Menu, single_cursor: bool, context: &str, confirm_footer: bool) -> C
     if !m.numbered && labels.len() == 2 && labels.contains(&TRUST_NO) && labels.contains(&TRUST_YES) && context.contains(TRUST_QUESTION) {
         let (allow, deny) = (n_of(TRUST_YES), n_of(TRUST_NO));
         return screen(ClaudeScreenKind::TrustFolder, &m.question, m.options, m.cursor, allow, deny);
+    }
+    if !m.numbered && labels.len() == 2 && labels.contains(&EXTERNAL_NO) && labels.contains(&EXTERNAL_YES) && context.lines().find(|l| !l.trim().is_empty()).is_some_and(|l| l.trim() == EXTERNAL_TITLE) {
+        return screen(ClaudeScreenKind::ExternalImports, &m.question, m.options, m.cursor, None, None);
     }
     if labels.contains(&BYPASS_YES) && labels.contains(&TRUST_NO) && context.contains(BYPASS_QUESTION) {
         return screen(ClaudeScreenKind::BypassWarning, &m.question, m.options, m.cursor, None, None);
@@ -687,6 +684,9 @@ mod input_tests;
 
 #[cfg(test)]
 mod login_ask_tests;
+
+#[cfg(test)]
+mod external_imports_tests;
 
 mod countdown;
 #[cfg(test)]

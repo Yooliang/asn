@@ -37,18 +37,17 @@ const regexEnd = (text, i) => {
   return -1
 }
 
-/** JS／TS／Kotlin 去註解。regex=false 時不認正規式字面（Kotlin）；htmlInStrings=true 時，字串（引號或樣板字串）同一段裡自己收尾的 <!-- --> 也換成空白，跨字串或跨到程式本身的 <!-- 不動 */
 export function stripSlashComments(text, { regex = true, htmlInStrings = false, maskLiterals = false } = {}) {
   let out = ''
   let i = 0
   let last = ''
   let word = ''
-  const templates = []   // 每一層 ${ } 裡還沒收的大括號數
+  const templates = []
   const keep = (end, mark, chunk = text.slice(i, end)) => { out += chunk; i = end; last = mark; word = '' }
   const drop = end => { out += blank(text.slice(i, end)); i = end }
   const htmlOf = end => (htmlInStrings ? stripXmlComments(text.slice(i, end)) : undefined)
   const masked = (chunk, head, tail) => (maskLiterals
-    ? chunk.slice(0, head) + chunk.slice(head, chunk.length - tail).replace(/[^\n]/g, '_') + chunk.slice(chunk.length - tail)
+    ? chunk.slice(0, head) + chunk.slice(head, chunk.length - tail).replace(/[^\n]/g, maskLiterals === 'blank' ? ' ' : '_') + chunk.slice(chunk.length - tail)
     : chunk)
   const quoted = () => {
     const end = quotedEnd(text, i)
@@ -72,7 +71,11 @@ export function stripSlashComments(text, { regex = true, htmlInStrings = false, 
     else if (c === '/' && regex && (REGEX_AFTER_CHAR.has(last) || REGEX_AFTER_WORD.has(word))) {
       const end = regexEnd(text, i)
       if (end < 0) keep(i + 1, '/')
-      else keep(end, ')', masked(text.slice(i, end), 1, 1))
+      else if (maskLiterals === 'blank') {
+        let flagged = end
+        while (/[a-z]/.test(text[flagged] ?? '')) flagged++
+        keep(flagged, ')', `0${' '.repeat(flagged - i - 1)}`)
+      } else keep(end, ')', masked(text.slice(i, end), 1, 1))
     } else if (/[A-Za-z_$]/.test(c)) {
       const w = /[\w$]+/y
       w.lastIndex = i

@@ -31,7 +31,7 @@ test('#3246 副檔名不漏：版控裡每一種副檔名，不是有掃，就�
 })
 
 const GEN = 'app/src-tauri/gen/android/'
-const OUR_KOTLIN = ['AsnBridge', 'AsnMessagingService', 'AsnPush', 'CallVoice', 'ExportPath', 'ExportedItem', 'FingerprintScan', 'FingerprintScanActivity', 'MainActivity', 'ReadAloud', 'ViewerConfirm']
+const OUR_KOTLIN = ['AsnBridge', 'AsnMessagingService', 'AsnPush', 'CallVoice', 'ExportPath', 'ExportedItem', 'MainActivity', 'ReadAloud', 'ViewerConfirm']
 
 test('#3246 範圍：app/src-tauri/gen/ 只排除 Tauri 產生的檔（明確清單，只寫在 TOOL_GENERATED 一處）；我們自己寫的 Kotlin 與改過的檔照掃', () => {
   for (const f of ['gradle.properties', 'settings.gradle', 'app/proguard-rules.pro', 'gradle/wrapper/gradle-wrapper.properties', 'buildSrc/build.gradle.kts',

@@ -1,15 +1,13 @@
-// 共用零件 U1（#1763 F2）：設定項目基本件在三種平台能力 × 三種外觀下都能渲染；--asn-hit 依 data-input（指標 28、觸控 44）；
-// parts.css 只用變數、不寫死顏色與尺寸；殼設的 data-input／data-layout 沒有任何現有樣式用到（所以不改變畫面）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { PARTS_U1, selectOptions } from '../../ui/parts/setting-parts.mjs'
+import { AsnSelect, AsnSettingRow, AsnSettingSection, AsnText, AsnToggle } from '../../ui/parts/setting-parts.mjs'
 import { UI_KIT } from '../../ui/lib/core/ui-kit.mjs'
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 import { capsWeb } from '../../ui/shells/caps-web.mjs'
 import { ATTRS_DESKTOP, ATTRS_ANDROID, ATTRS_WEB, applyPlatformAttrs } from '../../ui/shells/platform-attrs.mjs'
-import { mountComponent } from '../helpers/render.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const settle = async m => { for (let i = 0; i < 4; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
@@ -18,18 +16,16 @@ const CSS = read('../../ui/parts/parts.css')
 const PLATFORMS = [['desktop', capsDesktop, ATTRS_DESKTOP], ['android', capsAndroid, ATTRS_ANDROID], ['web', capsWeb, ATTRS_WEB]]
 const SKINS = ['aero', 'modern', 'line']
 
-// 一張完整的設定卡：每種基本件各一個
 const Demo = {
-  components: { ...PARTS_U1 },
-  data: () => ({ on: false, mode: 'b', name: '甲', hits: 0 }),
-  template: `<asn-setting-card title="外觀">
+  components: { AsnNote: UI_KIT.AsnNote, AsnSelect, AsnSettingRow, AsnSettingSection, AsnText, AsnToggle },
+  data: () => ({ on: false, mode: 'b', name: '甲' }),
+  template: `<asn-setting-section title="外觀">
     <asn-setting-row label="啟用" hint="一句說明"><asn-toggle v-model="on" label="開啟"></asn-toggle></asn-setting-row>
     <asn-setting-row label="模式"><asn-select v-model="mode" :options="[{ value: 'a', label: '甲' }, { value: 'b', label: '乙' }]" label="模式"></asn-select></asn-setting-row>
     <asn-setting-row label="名稱"><asn-text v-model="name" inputmode="text" enterkeyhint="done" label="名稱"></asn-text></asn-setting-row>
-    <asn-part-button level="primary" @click="hits++">儲存</asn-part-button>
     <asn-note>這是一行說明</asn-note>
     <asn-note kind="warn" action-label="重開">要處理的狀況</asn-note>
-  </asn-setting-card>`,
+  </asn-setting-section>`,
 }
 
 for (const [pname, caps, attrs] of PLATFORMS) {
@@ -43,29 +39,26 @@ for (const [pname, caps, attrs] of PLATFORMS) {
         assert.equal(root.getAttribute('data-input'), attrs.input); assert.equal(root.getAttribute('data-layout'), attrs.layout)
         await settle(m)
         const q = s => m.find(s)
-        assert.ok(q('section.asn-card > h3.asn-card-title'), '卡片與標題')
+        assert.ok(q('section.asn-sec > h3.asn-sec-title'), '段落與標題')
         assert.equal(m.findAll('.asn-row').length, 3, '三列')
-        assert.ok(q('.asn-row-hint'), '列的說明')
+        assertNoEl(m.container, '.asn-row-hint', '設定列沒有標籤下的小字：要補充說明用說明鈕 help，不放第二行小字（#4366）')
         const chk = q('button.asn-toggle[role=switch]'); assert.ok(chk, '開關'); assert.equal(chk.getAttribute('aria-checked'), 'false'); assert.ok(q('.asn-toggle-track > .asn-toggle-knob'), '軌道與旋鈕')
         const sel = q('select.asn-select'); assert.deepEqual([...sel.options].map(o => o.value), ['a', 'b'])
         assert.equal(sel.getAttribute('aria-label'), '模式')
         const tx = q('input.asn-text')
         assert.equal(tx.getAttribute('enterkeyhint'), 'done', '手機要保留 enterkeyhint'); assert.equal(tx.getAttribute('inputmode'), 'text', '手機要保留 inputmode')
         assert.equal(tx.value, '甲')
-        const bt = q('button.asn-btn.lv-primary.asn-part-btn'); assert.ok(bt, '按鈕用的是 #2105 的共用按鈕')
         assert.ok(q('p.asn-note'))
         assert.ok(q('p.asn-note.asn-note-info[role=note]'), '說明文字是共用的 info 提示')
         assert.ok(q('p.asn-note.asn-note-warn[role=status] button'), 'warn 提示附動作')
         await m.trigger(chk, "click")
-        await m.trigger(bt, 'click')
         await settle(m)
       } finally { m.unmount() }
     })
   }
 }
 
-test('U1 事件：開關、下拉、輸入框在確認時才送出；Enter 會讓輸入框失焦；按鈕沿用共用按鈕的規則', async () => {
-  const { AsnToggle, AsnSelect, AsnText, AsnPartButton } = PARTS_U1
+test('U1 事件：開關、下拉、輸入框在確認時才送出；Enter 會讓輸入框失焦', async () => {
   const t = mountComponent(AsnToggle, { modelValue: false, label: '開' })
   try {
     await settle(t)
@@ -91,17 +84,17 @@ test('U1 事件：開關、下拉、輸入框在確認時才送出；Enter 會�
     await x.trigger(inp, 'keydown', { key: 'Enter' })
     assert.ok(x.document.activeElement !== inp, '按 Enter 後失焦')
   } finally { x.unmount() }
-  const b = mountComponent(AsnPartButton, { state: 'busy' }, { slots: { default: () => '走' } })
+  const bad = mountComponent(AsnSelect, { modelValue: '1', options: [{ value: 1, label: 'a' }, { label: 'x' }, null, { value: 'k', label: 3 }] })
   try {
-    await settle(b)
-    await b.trigger(b.find('button'), 'click'); assert.equal(b.emitted('click').length, 0, '切換中的按鈕不送 click')
-  } finally { b.unmount() }
-  assert.deepEqual(selectOptions([{ value: 1, label: 'a' }, { label: 'x' }, null, { value: 'k', label: 3 }]), [{ value: '1', label: 'a' }])
+    await settle(bad)
+    assert.deepEqual([...bad.find('select').options].map(o => o.value), ['1'], '沒值或標籤不是文字的選項不畫')
+    assert.deepEqual([...bad.find('select').options].map(o => o.textContent), ['a'], '留下的選項標籤照原文字畫')
+  } finally { bad.unmount() }
   assert.ok(UI_KIT.AsnButton, '共用按鈕仍由 ui-kit 提供')
 })
 
 test('1763-2 組字中按 Enter 不失焦；組完字再按 Enter 才失焦', async () => {
-  const x = mountComponent(PARTS_U1.AsnText, { modelValue: '' })
+  const x = mountComponent(AsnText, { modelValue: '' })
   try {
     await settle(x)
     const inp = x.find('input')
@@ -114,7 +107,6 @@ test('1763-2 組字中按 Enter 不失焦；組完字再按 Enter 才失焦', as
 })
 
 test('1763-2 開關與下拉：上層沒接受新值就彈回原值，接受了就留著', async () => {
-  const { AsnToggle, AsnSelect } = PARTS_U1
   const opts = [{ value: 'a', label: '甲' }, { value: 'b', label: '乙' }]
   const t = mountComponent(AsnToggle, { modelValue: false, label: '開' })
   try {
@@ -151,12 +143,12 @@ test('1763-2 開關與下拉：上層沒接受新值就彈回原值，接受了�
   } finally { h.unmount() }
 })
 
-test('#2425 AsnNote 只有一份：F2 轉出的就是共用元件，parts.css 沒有自己的 .asn-note 規則', () => {
-  assert.equal(PARTS_U1.AsnNote, UI_KIT.AsnNote)
-  assert.doesNotMatch(read('../../ui/parts/setting-parts.mjs'), /name:\s*'AsnNote'/)
+test('#2425 AsnNote 只有一份：setting-parts 不再轉出，parts.css 沒有自己的 .asn-note 規則', () => {
+  assert.ok(UI_KIT.AsnNote, '共用提示仍由 ui-kit 提供')
+  assert.doesNotMatch(read('../../ui/parts/setting-parts.mjs'), /AsnNote/)
+  assert.doesNotMatch(CSS, /\.asn-note\s*\{/)
 })
 
-// ---- 尺寸：--asn-hit ----
 const ruleOf = sel => {
   const esc = sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const mt = CSS.match(new RegExp(`(?:^|\\n)${esc}\\s*\\{([^}]*)\\}`))
@@ -184,7 +176,7 @@ const COLOR_WORDS = /\b(?:white|black|red|blue|green|gray|grey|yellow|orange|pur
 
 test('守門：parts.css 的零件規則沒有寫死顏色（#hex、rgb／hsl、顏色名稱），也沒有寫死的 px 尺寸', () => {
   const rules = partRules()
-  assert.ok(rules.includes('.asn-card'), '掃描範圍要包含零件規則（否則守門是空的）')
+  assert.ok(rules.includes('.asn-toggle'), '掃描範圍要包含零件規則（否則守門是空的）')
   assert.deepEqual(rules.match(/#[0-9a-fA-F]{3,8}\b/g) || [], [], '寫死的 #hex 顏色')
   assert.deepEqual(rules.match(/\b(?:rgba?|hsla?)\s*\(/gi) || [], [], '寫死的 rgb／hsl 顏色')
   assert.deepEqual((rules.match(new RegExp(`:[^;{}]*${COLOR_WORDS.source}[^;{}]*;`, 'gi')) || []).filter(d => !/^\s*:\s*var/.test(d)), [], '寫死的顏色名稱')
@@ -306,7 +298,7 @@ test('applyPlatformAttrs：不合法的值不寫', () => {
 })
 
 test('#2718 開關元件：停用按了不送事件、變灰；三套外觀的開的底色與圓角在 parts.css 分開定', async () => {
-  const t = mountComponent(PARTS_U1.AsnToggle, { modelValue: true, label: '用量列', disabled: true })
+  const t = mountComponent(AsnToggle, { modelValue: true, label: '用量列', disabled: true })
   try {
     await settle(t)
     const sw = t.find('button[role=switch]')

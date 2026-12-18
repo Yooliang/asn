@@ -11,14 +11,6 @@ export const skinProbeSource = (probe = {}) => probe.line ? lineProbeSource(prob
   if (accent !== '#2f7a70') return { ok: false, why: '現代的主色沒有套上：' + accent };
   const on = document.querySelector('.top-tabs .ttab.on, .m-tabs button.on');
   if (on && getComputedStyle(on).color !== 'rgb(47, 122, 112)') return { ok: false, why: '選中的分頁不是主色：' + getComputedStyle(on).color };
-  // 危險動作（忘記這台、移除帳號、登出、退出群組…）的紅色在現代底下還要在：放幾顆同樣 class 的按鈕量顏色
-  const host = document.createElement('div'); host.className = 'logout-set'; document.body.appendChild(host);
-  const reds = [];
-  for (const cls of ['aero-btn danger', 'gs-btn danger']) { const b = document.createElement('button'); b.className = cls; b.textContent = '移除'; host.appendChild(b); reds.push([cls, b]) }
-  const redOf = b => { const c = getComputedStyle(b); return () => c.color };
-  const bad = reds.filter(([cls, b]) => redOf(b)(cls) !== 'rgb(179, 38, 30)').map(([cls, b]) => cls + '＝' + redOf(b)(cls));
-  host.remove();
-  if (bad.length) return { ok: false, why: '危險按鈕在現代底下不是紅色：' + bad.join('、') };
   // #1421 A：畫面上有的元件才量（各情境畫面不同）
   for (let i = 0; i < 20 && document.querySelector('.msgs') && !document.querySelector('.msg .m-body.tone-them, .msg .m-body.tone-me'); i++) await sleep(100);
   const css = (sel, prop, pseudo) => { const el = document.querySelector(sel); return el ? getComputedStyle(el, pseudo).getPropertyValue(prop).trim() : null };
@@ -80,7 +72,7 @@ export const skinProbeSource = (probe = {}) => probe.line ? lineProbeSource(prob
     const wantH = mobile ? 50 : 52;
     if (Math.abs(box.height - wantH) > 1.5) return { ok: false, why: '輸入框膠囊一行的高度不對：' + box.height + '（要 ' + wantH + '）' };
     if (cs.borderTopLeftRadius !== (mobile ? '25px' : '26px') || cs.borderTopColor !== 'rgb(230, 228, 223)') return { ok: false, why: '輸入框膠囊的圓角或邊線不對：' + cs.borderTopLeftRadius + ' ' + cs.borderTopColor };
-    const sb = cm.querySelector('.composer .composer-send[type=submit], .composer .aero-btn[type=submit]'), sbc = sb && getComputedStyle(sb), sbr = sb && sb.getBoundingClientRect();
+    const sb = cm.querySelector('.composer .composer-send[type=submit]'), sbc = sb && getComputedStyle(sb), sbr = sb && sb.getBoundingClientRect();
     if (!sb || Math.round(sbr.width) !== 40 || Math.round(sbr.height) !== 40 || sbc.backgroundColor !== 'rgb(47, 122, 112)' || sbc.borderTopLeftRadius !== '50%') return { ok: false, why: '送出鈕不是 40px 實心主色圓' };
     if (!sb.getAttribute('aria-label') || sb.getAttribute('aria-label') !== sb.textContent.trim()) return { ok: false, why: '送出鈕的名字（aria-label）要等於原本的字：' + sb.getAttribute('aria-label') + ' / ' + sb.textContent.trim() };
     const plus = cm.querySelector('.mc-plus'), tb = cm.querySelector(':scope > .toolbar');

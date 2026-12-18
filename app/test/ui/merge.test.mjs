@@ -311,7 +311,12 @@ test('窄視窗：並排但放不下展開的大頭貼欄就自動收起', () =>
 
 test('守門（#1192）：list.js 每個從名單開分頁的入口（openChatTab）之後都叫 enterChatPane（窄版切到右邊並推一筆瀏覽記錄），也不監看 tabs／active 來切窗格', () => {
   const src = jsSource('ui/pages/list/list.js')
-  const lines = src.split(/\r?\n/)
+  const wideOnly = /export function showDeviceSettings\(\) \{[\s\S]*?\r?\n\}/
+  assert.match(src, wideOnly)
+  const rest = src.replace(wideOnly, '')
+  assert.equal(rest.split('showDeviceSettings()').length - 1, 1, 'showDeviceSettings 不切窄版窗格，只准轉成寬版時那一處呼叫')
+  assert.match(rest, /toWide: \(\) => \{[^\n]*showDeviceSettings\(\) \}/, 'showDeviceSettings 只能掛在轉寬版那一邊')
+  const lines = rest.split(/\r?\n/)
   const calls = lines.map((l, i) => [l, i]).filter(([l]) => /Object\.assign\(ui, openChatTab\(/.test(l))
   assert.ok(calls.length >= 4, `openChatTab 的入口太少（${calls.length}），規則可能失效`)
   for (const [l, i] of calls) assert.match(lines[i + 1] ?? '', /^\s*enterChatPane\(\)/, `第 ${i + 1} 行之後沒有切回右邊：${l.trim()}`)

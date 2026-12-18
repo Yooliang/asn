@@ -32,7 +32,7 @@
 :root[data-skin="modern"] .search-in svg circle,:root[data-skin="modern"] .search-in svg path{stroke-width:1.75}
 :root[data-skin="modern"] .buddy:hover,:root[data-skin="modern"] .room-btn:hover{background:var(--modern-hover);border-color:transparent}
 
-:root[data-skin="modern"] .aero-btn:hover,:root[data-skin="modern"] .gs-btn:hover,:root[data-skin="modern"] .pane-back:hover{background:var(--modern-hover)}
+:root[data-skin="modern"] .pane-back:hover{background:var(--modern-hover)}
 
 :root[data-skin="modern"] .ctab:hover{background:var(--modern-hover)}
 :root[data-skin="modern"] .ctab.on{border-color:var(--line);background:var(--panel)}
@@ -47,7 +47,6 @@
 :root[data-skin="modern"] .m-buddy:active{background:var(--modern-soft)}
 :root[data-skin="modern"] .m-av-wrap,:root[data-skin="modern"] .m-av-wrap .dp{width:44px;height:44px}
 
-:root[data-skin="modern"] .aero-btn.danger,:root[data-skin="modern"] .gs-btn.danger{border-color:#c4463d;background:#fff4f3;color:#b3261e;font-weight:600}
 
 :root[data-skin="modern"] .search input,:root[data-skin="modern"] .set-sel,:root[data-skin="modern"] .set-input,:root[data-skin="modern"] .set-area{border-color:#c9c6be}
 
@@ -83,10 +82,10 @@
 :root[data-skin="modern"] .compose-main .composer{display:contents}
 :root[data-skin="modern"] .compose-main .composer textarea{flex:1;min-width:0;order:2;align-self:stretch;height:auto;min-height:0;max-height:140px;padding:9px 6px;border:0;border-radius:0;background:transparent;font-size:14px;line-height:22px;field-sizing:content}
 :root[data-skin="modern"] .m-chat .compose-main .composer textarea{font-size:15px;min-height:0;padding:9px var(--sp-1)}
-:root[data-skin="modern"] .shell.merged:not(.only-chat) .chatpane-main:not(:has(.term-view-screen)) .compose-row{padding-left:clamp(var(--sp-2),calc((100vw - 600px) / 3),32px);padding-right:clamp(var(--sp-2),calc((100vw - 600px) / 3),32px)}
-:root[data-skin="modern"] .shell.merged:not(.only-chat) .compose-main{flex-wrap:wrap}
-:root[data-skin="modern"] .shell.merged:not(.only-chat) .compose-main .composer textarea{flex:1 1 72px;min-width:72px}
-:root[data-skin="modern"] .shell.merged:not(.only-chat) .compose-main .composer .composer-send{margin-left:auto}
+:root[data-skin="modern"] .shell.merged:not(.narrow-frame) .chatpane-main:not(:has(.term-view-screen)) .compose-row{padding-left:clamp(var(--sp-2),calc((100vw - 600px) / 3),32px);padding-right:clamp(var(--sp-2),calc((100vw - 600px) / 3),32px)}
+:root[data-skin="modern"] .shell.merged:not(.narrow-frame) .compose-main{flex-wrap:wrap}
+:root[data-skin="modern"] .shell.merged:not(.narrow-frame) .compose-main .composer textarea{flex:1 1 72px;min-width:72px}
+:root[data-skin="modern"] .shell.merged:not(.narrow-frame) .compose-main .composer .composer-send{margin-left:auto}
 :root[data-skin="modern"] .compose-main .mc-plus,:root[data-skin="modern"] .compose-main .mc-dict{display:grid;place-items:center;flex:none;width:40px;height:40px;padding:0;border:0;border-radius:50%;background:transparent;color:#6b706c;cursor:pointer;font:inherit}
 :root[data-skin="modern"] .compose-main .mc-plus{order:1}
 :root[data-skin="modern"] .compose-main .mc-dict{order:3;grid-auto-flow:column;gap:var(--sp-1);width:auto;min-width:40px}
@@ -102,10 +101,12 @@
 :root[data-skin="modern"] .compose-main > .toolbar .tool.dict,:root[data-skin="modern"] .compose-main > .toolbar:not(.mc-has-dict) .tool.mic{display:none}
 :root[data-skin="modern"] .compose-main > .toolbar .tool.mic.rec{background:#fde3e0;color:#b3261e;animation:none}
 :root[data-skin="modern"] .compose-main > .toolbar .picker{left:0;right:auto;width:max-content;grid-template-columns:repeat(6,36px);border:1px solid #e6e4df;border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.12)}
-:root[data-skin="modern"] .compose-main > .reply-bar,:root[data-skin="modern"] .compose-main > .voice-install{position:absolute;z-index:5;left:12px;right:12px;bottom:calc(100% + 8px);margin:0;border:1px solid #e6e4df;border-radius:14px;box-shadow:0 4px 14px rgba(0,0,0,.08)}
+:root[data-skin="modern"] .compose-main > .reply-bar{position:absolute;z-index:5;left:12px;right:12px;bottom:calc(100% + 8px);margin:0;border:1px solid #e6e4df;border-radius:14px;box-shadow:0 4px 14px rgba(0,0,0,.08)}
+:root[data-skin="modern"] .compose-main > .voice-install{position:absolute;z-index:5;left:12px;right:12px;bottom:calc(100% + 8px);margin:0;padding:0;border:0}
+:root[data-skin="modern"] .compose-main > .voice-install > .asn-confirm,:root[data-skin="modern"] .compose-main > .voice-install > .asn-status{box-shadow:0 4px 14px rgba(0,0,0,.08)}
+:root[data-skin="modern"] .compose-main > .voice-install > .asn-status{box-sizing:border-box;padding:var(--sp-2) var(--sp-3);border:1px solid #e6e4df;border-radius:14px;background:var(--panel)}
 :root[data-skin="modern"] .compose-main > .reply-bar{box-sizing:border-box;height:36px;padding:0 var(--sp-3);background:var(--panel)}
 :root[data-skin="modern"] .compose-main > .voice-install:has(~ .reply-bar){bottom:calc(100% + 8px + 36px + 6px)}
-:root[data-skin="modern"] .compose-main > .voice-install{padding:var(--sp-2) var(--sp-3);background:#fffbe6}
 
 :root[data-skin="modern"] .tm-tag{background:var(--modern-soft);color:var(--accent)}
 :root[data-skin="modern"] .toolbar .tool{color:var(--muted)}

@@ -15,8 +15,17 @@ pub fn pref_on(data_dir: &Path) -> bool {
     super::prefs::launch_prefs_get_sync(data_dir).is_ok_and(|p| enabled(&p))
 }
 
+fn options_end(args: &[String]) -> usize {
+    args.iter().position(|a| a == "--").unwrap_or(args.len())
+}
+
+pub(crate) fn add_options(args: &mut Vec<String>, extra: impl IntoIterator<Item = String>) {
+    let at = options_end(args);
+    args.splice(at..at, extra);
+}
+
 pub fn has(args: &[String]) -> bool {
-    args.iter().any(|a| a == FLAG || a.starts_with(&format!("{FLAG}=")))
+    args[..options_end(args)].iter().any(|a| a == FLAG || a.starts_with(&format!("{FLAG}=")))
 }
 
 pub fn strip(args: &[String]) -> Vec<String> {
@@ -68,7 +77,7 @@ pub fn align(args: Vec<String>, mode: Reopen, title: &str) -> Vec<String> {
         Reopen::Add => {
             let mut out = args;
             if !has(&out) && !title.is_empty() {
-                out.extend([FLAG.to_string(), title.to_string()]);
+                add_options(&mut out, [FLAG.to_string(), title.to_string()]);
             }
             out
         }
@@ -100,10 +109,14 @@ pub fn apply(cfg: &mut LaunchConfig, on: bool) {
         return;
     }
     for p in cfg.profiles.values_mut().filter(|p| is_claude_window(p) && !has(&p.args)) {
-        p.args.extend([FLAG.to_string(), NAME_SLOT.to_string()]);
+        add_options(&mut p.args, [FLAG.to_string(), NAME_SLOT.to_string()]);
     }
 }
 
 #[cfg(test)]
 #[path = "remote_control_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "remote_control_end_tests.rs"]
+mod end_tests;

@@ -1,12 +1,10 @@
-// 開新夥伴的「工作資料夾」下拉：前端合併邏輯、Rust 指令接線、對話框截圖（有建置才跑）。
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { CWD_EMPTY_HINT, CWD_MAX, mergeCwdLists, withPickedCwd } from '../../ui/lib/launch/launch-prefs.mjs'
-import { defaultExe, runShot, shotCaptureSupported } from '../smoke/shots/shot.mjs'
+import { defaultExe, e2eTmpDir, runShot, shotCaptureSupported } from '../smoke/shots/shot.mjs'
 import { assertShotNotBlank } from '../shot-png.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
@@ -56,7 +54,7 @@ test('shot：開新夥伴對話框（候選來自暫存家目錄裡假的 Claude
   skip: (!fs.existsSync(defaultExe) && '先執行 npm run build') || (!shotCaptureSupported && '此平台不支援 --shot 截圖'),
   timeout: 120_000,
 }, async () => {
-  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-partner-dlg-'))
+  const out = e2eTmpDir('asn-partner-dlg-')
   const r = await runShot(out, defaultExe, {
     me: { shotPartnerDlg: true },
     timeoutMs: 60_000,
@@ -75,6 +73,6 @@ test('shot：開新夥伴對話框（候選來自暫存家目錄裡假的 Claude
   assert.equal(r.code, 0, r.log)
   assert.ok(r.files.includes('tabs-partner-dlg.png'), r.files.join(', '))
   assertShotNotBlank(path.join(out, 'tabs-partner-dlg.png'))
-  console.log('SHOT_DIR', out)
+  if (process.env.ASN_E2E_KEEP) console.log('SHOT_DIR', out)
 })
 

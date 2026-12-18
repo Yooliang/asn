@@ -101,15 +101,6 @@
    "test": "test/ui/ask-temp-row-3867.test.mjs"
   },
   {
-   "key": "contextmenu|ui/pages/list/list.html|@contextmenu=\"o.hold && $event.preventDefault()\"",
-   "kind": "contextmenu",
-   "file": "ui/pages/list/list.html",
-   "anchor": "@contextmenu=\"o.hold && $event.preventDefault()\"",
-   "status": "已有觸控替代",
-   "note": "長按確認（pointerdown 計時），contextmenu 只擋系統選單",
-   "test": "test/ui/perm-ask.test.mjs"
-  },
-  {
    "key": "contextmenu|ui/pages/list/list.html|v-bind=\"avPressOf()\"",
    "kind": "contextmenu",
    "file": "ui/pages/list/list.html",
@@ -1163,15 +1154,6 @@
    "test": "test/ui/dialog-shell.test.mjs"
   },
   {
-   "key": "title|ui/pages/list/list.html|<asn-dialog title=\"permissionDlgView.held ? permissionDlgView.title : `「${permissionDlg.na",
-   "kind": "title",
-   "file": "ui/pages/list/list.html",
-   "anchor": "<asn-dialog title=\"permissionDlgView.held ? permissionDlgView.title : `「${permissionDlg.na",
-   "status": "例外",
-   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
-   "test": "test/ui/dialog-shell.test.mjs"
-  },
-  {
    "key": "title|ui/pages/list/list.html|<asn-peer-verify title=\"peerVerify.title()\">",
    "kind": "title",
    "file": "ui/pages/list/list.html",
@@ -1358,15 +1340,6 @@
    "anchor": "<span class=\"asn-upd\" title=\"remoteBtn(g.node).title\">",
    "status": "待補",
    "note": "更新鈕說明（請該設備自行下載驗簽安裝、進度與失敗原因）只在 title，觸控看不到（#3184）",
-   "test": "test/ui/touch-inventory-3184.test.mjs"
-  },
-  {
-   "key": "title|ui/pages/list/list.html|<span class=\"b-ctx danger b-elev\" title=\"elevatedBadge(c).tip\">",
-   "kind": "title",
-   "file": "ui/pages/list/list.html",
-   "anchor": "<span class=\"b-ctx danger b-elev\" title=\"elevatedBadge(c).tip\">",
-   "status": "待補",
-   "note": "可見標籤的補充說明只在 title，觸控看不到（#3184）",
    "test": "test/ui/touch-inventory-3184.test.mjs"
   },
   {
@@ -1602,6 +1575,15 @@
    "status": "例外",
    "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
    "test": "test/ui/dialog-shell.test.mjs"
+  },
+  {
+   "key": "title|ui/parts/roster-row.mjs|<span class=\"b-ctx danger b-elev\" title=\"elev.tip\">",
+   "kind": "title",
+   "file": "ui/parts/roster-row.mjs",
+   "anchor": "<span class=\"b-ctx danger b-elev\" title=\"elev.tip\">",
+   "status": "待補",
+   "note": "可見標籤的補充說明只在 title，觸控看不到（#3184）",
+   "test": "test/ui/touch-inventory-3184.test.mjs"
   },
   {
    "key": "title|ui/parts/secret-sheet.mjs|<asn-dialog title=\"T.title\">",

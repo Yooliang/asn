@@ -14,6 +14,7 @@ export const SHOTS_RULES = [
   [/^app\/test\/golden\/(hit-targets-baseline\.json$|shots-intended\/)/, 'shots'],
   [/^app\/test\/golden\//, 'none'],
   [/^app\/test\/tools\/hit-targets\.test\.mjs$/, 'shots'],
+  [/^app\/test\/helpers\/tmp-dir\.mjs$/, 'all'],
   [/^app\/test\/(ui|tools|rust|logic|helpers|text-rules|name-key-baseline)\//, 'none'],
   [/^app\/test\/[^/]+-baseline\.json$/, 'none'],
   [/^app\/src-tauri\/(src\/lib\.rs$|tests\/fixtures\/(agy-models|codex-models)\/)/, 'all'],
@@ -46,9 +47,13 @@ export const scopeOf = files => {
   }
 }
 
-export const pushScope = (yaml, files) => {
+export const PR_PATHS_WITHOUT_PUSH = {
+  'wezterm-build.yml': ['.github/workflows/wezterm-build.yml', 'build/wezterm/wezterm-*.sh', 'build/wezterm/wezterm-*.mjs', 'patches/wezterm/**'],
+}
+
+export const pushScope = (yaml, files, name = '') => {
   const list = files.map(f => f.trim()).filter(Boolean)
-  const { paths } = parseTriggerPaths(yaml, 'push')
+  const paths = parseTriggerPaths(yaml, 'push').paths ?? PR_PATHS_WITHOUT_PUSH[name]
   if (!list.length || !paths) return { run: true, hits: [] }
   const hits = list.filter(f => pathsMatch(paths, f))
   return { run: hits.length > 0, hits }
@@ -57,8 +62,9 @@ export const pushScope = (yaml, files) => {
 const workflowArg = process.argv.indexOf('--workflow')
 
 if (isMainScript(import.meta.url) && workflowArg > 0) {
-  const { run, hits } = pushScope(fs.readFileSync(process.argv[workflowArg + 1], 'utf8'), fs.readFileSync(0, 'utf8').split('\n'))
-  for (const f of hits) console.error(`命中推主線的路徑：${f}`)
+  const file = process.argv[workflowArg + 1]
+  const { run, hits } = pushScope(fs.readFileSync(file, 'utf8'), fs.readFileSync(0, 'utf8').split('\n'), file.split('/').pop())
+  for (const f of hits) console.error(`命中這支要跑的路徑：${f}`)
   console.log(`run=${run}`)
 } else if (isMainScript(import.meta.url)) {
   const { shots, effects, preview, hits } = scopeOf(fs.readFileSync(0, 'utf8').split('\n'))

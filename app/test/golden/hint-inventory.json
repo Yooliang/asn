@@ -7,21 +7,15 @@
    "m-perm-warn-h",
    "older-note",
    "op-strip",
-   "permission-hint",
-   "permission-hold-tip",
-   "permission-risk",
    "term-view-ask"
   ],
   "不納入-元件內": [
-   "asn-row-hint",
    "call-end-note",
    "m-err",
    "m-note",
    "menu-shared",
    "pv-msg",
    "term-view-lost",
-   "term-view-paste",
-   "voice-install",
    "warn"
   ],
   "不納入-按鈕": [],
@@ -73,8 +67,7 @@
    "【告知】系統匣提示文字",
    "【確認】原生確認對話框與檔案選取",
    "【確認】生物辨識與螢幕鎖提示",
-   "【問題】手機的通知、麥克風與相機權限詢問",
-   "【輸入】手機掃 QR 畫面",
+   "【問題】手機的通知與麥克風權限詢問",
    "【問題】電腦密碼與確認視窗",
    "【告知】震動與抖動",
    "【輸入】選檔案、選資料夾"
