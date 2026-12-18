@@ -32,10 +32,9 @@ export const notifySummary = p => {
   const on = NOTIFY_ITEMS.filter(i => p?.[i.key]).map(i => i.label)
   return on.length ? on.join('、') : '全部關閉'
 }
+
 export const CLOSE_CHOICES = ['tray', 'quit']
 export const CLOSE_LABEL = { tray: '縮到系統匣', quit: '結束程式' }
-// 讀回存檔：只有明確寫 quit 才結束；沒有這個欄位的舊存檔、壞值一律縮到系統匣
 export const normalizeClose = v => (v === 'quit' ? 'quit' : 'tray')
 
-// 系統匣圖示上的未讀總數：只算正整數，其餘（壞值、負數、小數）當 0；已封存的不算（名單上看不到那一列，asn#3003）
-export const totalUnread = friends => (Array.isArray(friends) ? friends : []).filter(f => !isAsnWindow(f) && !isMergedAway(f) && !isArchived(f)).reduce((n, f) => n + (Number.isInteger(f?.unread) && f.unread > 0 ? f.unread : 0), 0)   // 含「通知」對話的未讀
+export const totalUnread = friends => (Array.isArray(friends) ? friends : []).filter(f => !isAsnWindow(f) && !isMergedAway(f) && !isArchived(f)).reduce((n, f) => n + (Number.isInteger(f?.unread) && f.unread > 0 ? f.unread : 0), 0)

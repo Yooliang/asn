@@ -15,7 +15,7 @@ export const SHAKE_MS = 700
 export const NARROW_LIST_PANE_PROPS = Object.freeze({ showBack: false, shotApi: null, voice: null })
 const NO_PROPS = Object.freeze({})
 
-export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, opsCtx, refreshOpsCtx, runOp, openGroup, voice = null, sheetNav = null, dict = null, call = null, barApi = null, isPhone = false, extraPhoneCss = () => false, deviceCss = () => false, selfNode = () => '', open = async () => {}, visible = () => true, log = m => console.info('[ASN]', m) }) {
+export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, opsCtx, refreshOpsCtx, runOp, openGroup, voice = null, sheetNav = null, dict = null, call = null, caps = null, barApi = null, isPhone = false, extraPhoneCss = () => false, deviceCss = () => false, selfNode = () => '', open = async () => {}, visible = () => true, log = m => console.info('[ASN]', m) }) {
   const friend = computed(() => (paneOnly.value !== '' ? mergedTabs.value.find(t => t.id === ui.active) ?? null : null))
   const pane = computed(() => (friend.value ? paneOf(friend.value.id) : null))
   const on = computed(() => paneOnly.value === 'chat' && friend.value !== null)
@@ -31,7 +31,7 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
   const stackClass = computed(() => (friend.value ? { 'm-chat': true, 'is-room': Boolean(friend.value.room), ...(shaking.value ? { shake: true } : {}) } : null))
   const usageBar = ref(readUsageBar())
   const setUsageBar = v => { usageBar.value = v !== false; writeUsageBar(usageBar.value) }
-  const fixed = narrowChatPaneProps({ isPhone })
+  const fixed = narrowChatPaneProps({ isPhone, touchKeyboard: caps?.touchKeyboard === true })
   const dictApi = dict && sheetNav ? { ...dict, holdBack: createVoiceHold(sheetNav) } : dict
   const menuHold = sheetNav ? createSheetHold({ ...sheetNav, record: 'msgmenu' }) : null
   const narrowProps = computed(() => Object.freeze({ ...fixed, menuHold, ...NARROW_LIST_PANE_PROPS, speakApi: voice, dictApi, usageBar: usageBar.value, callApi: call }))
@@ -143,7 +143,7 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
     if (opsView.value.rows.find(r => r.key === 'handover')?.ok) runOp(f, 'handover')
     else openOps()
   }
-  const onNotice = n => { if (isPhone && notifyPlan(n, { foreground: visible() }).banner?.handover) notifyToast(n, {}, { onAction: () => void handover(n.friend.id) }) }
+  const onNotice = n => { if (notifyPlan(n, { caps, foreground: visible() }).banner?.handover) notifyToast(n, {}, { onAction: () => void handover(n.friend.id) }) }
   function toggleTerm() {
     const p = pane.value
     if (!p || !p.mSwitch) return

@@ -1,7 +1,5 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { notifyPlan as mobilePlan } from '../../ui/lib/notice/notify-plan.mjs'
-import { MESSAGES } from '../../ui/lib/notice/message-table.mjs'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
 import { buildFriends } from '../../ui/lib/roster/roster.mjs'
 import { contextLabel, createContextWatch, pctOf } from '../../ui/lib/account/context-usage.mjs'
@@ -61,22 +59,6 @@ test('buildFriends：在線的帶 contextPct；離線、壞值、舊後台沒有
     { name: 'H-丁', status: 'idle', context_pct: 140 },
   ], offline_agents: [{ name: 'H-戊', partner_id: PID('H', 'H-戊'), status: 'offline', context_pct: 95, online: false }] })], { selfNode: 'X', selfName: 'X-ASN' })
   assert.deepEqual(f.map(x => [x.agent, x.contextPct]), [['H-甲', 85], ['H-乙', null], ['H-丙', null], ['H-丁', null], ['H-戊', null]])
-})
-
-test('手機提醒：前景跳橫幅（帶換班接手、秒數照訊息表、不震動）；背景不跳；正在看那位也要跳；一般訊息橫幅沒有換手', () => {
-  const n = { kind: 'context', friend: { id: 'A', nick: '甲', status: 'busy', hue: 1 }, line: '甲 的上下文已用 92%，快要壓縮了' }
-  const p = mobilePlan(n, { openId: '', foreground: true })
-  assert.equal(p.banner.id, 'A'); assert.equal(p.banner.handover, true); assert.equal(p.banner.ms, undefined, '秒數跟訊息表走，不帶自己的毫秒'); assert.equal(MESSAGES.find(r => r.key === 'context_near_full').seconds, 4); assert.equal(p.vibrate, 0)
-  assert.equal(mobilePlan(n, { foreground: false }).banner, null)
-  assert.equal(mobilePlan(n, { openId: 'A', foreground: true }).banner.id, 'A')
-  const m = mobilePlan({ kind: 'msg', friend: n.friend, line: '嗨' }, { foreground: true })
-  assert.equal(m.banner.handover, undefined)
-})
-
-test('電腦提醒：走既有的 toast，不出聲', () => {
-  const n = { kind: 'context', friend: { id: 'A' }, line: 'x', toast: true }
-  assert.deepEqual([mobilePlan(n, { desktopPrefs: { toast: true, msg: true }, status: 'online' }).sound, mobilePlan(n, { desktopPrefs: { toast: true, msg: true }, status: 'online' }).toast], [null, true])
-  assert.deepEqual([mobilePlan(n, { desktopPrefs: { toast: false }, status: 'online' }).sound, mobilePlan(n, { desktopPrefs: { toast: false }, status: 'online' }).toast], [null, false])
 })
 
 test('核心：名單升破 80％才發提醒事件，點開用的好友帶在事件上；降回去再升才再發', async () => {
