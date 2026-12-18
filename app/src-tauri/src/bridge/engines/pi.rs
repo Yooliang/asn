@@ -95,6 +95,7 @@ fn context_fields(v: &Value) -> (Option<u8>, Option<u64>, Option<u64>) {
     }
 }
 
+#[cfg(all(feature = "gui", desktop))]
 fn usage_total(v: &Value) -> Option<crate::usage::FileTokens> {
     let o = v.get("usageTotal")?;
     let n = |k: &str| o.get(k).and_then(Value::as_u64);
@@ -102,6 +103,7 @@ fn usage_total(v: &Value) -> Option<crate::usage::FileTokens> {
     (t.total() > 0 || t.cache_read > 0).then_some(t)
 }
 
+#[cfg(all(feature = "gui", desktop))]
 pub fn usage_totals(dir: &Path, windows: &[Window]) -> Vec<(String, Option<crate::usage::FileTokens>)> {
     windows
         .iter()
@@ -247,6 +249,7 @@ impl Engine for PiEngine {
                 let now = PiEngine::now();
                 cleanup(&home, now, crate::heartbeat::pid_alive);
                 let ws = read_windows(&windows_dir(&home), now, crate::heartbeat::pid_alive);
+                #[cfg(all(feature = "gui", desktop))]
                 crate::bridge::usage_totals::pi::set_totals(usage_totals(&windows_dir(&home), &ws));
                 ws
             })

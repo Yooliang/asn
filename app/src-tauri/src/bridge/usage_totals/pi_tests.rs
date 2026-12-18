@@ -132,7 +132,7 @@ fn 守門_pi_名單把累積量交給巡檢_巡檢與校準都接上() {
     let src = |p: &str| strip_comments(&prod_source_of(p, module_source(p))).replace("\r\n", "\n");
     let pi = src("bridge/engines/pi.rs");
     let body = pi.split("fn list(&self)").nth(1).unwrap().split("\n    }\n").next().unwrap();
-    assert!(body.contains("let ws = read_windows(&windows_dir(&home), now, crate::heartbeat::pid_alive);\n                crate::bridge::usage_totals::pi::set_totals(usage_totals(&windows_dir(&home), &ws));\n                ws"), "pi 名單每輪要把累積量交給用量巡檢");
+    assert!(body.contains("let ws = read_windows(&windows_dir(&home), now, crate::heartbeat::pid_alive);\n                #[cfg(all(feature = \"gui\", desktop))]\n                crate::bridge::usage_totals::pi::set_totals(usage_totals(&windows_dir(&home), &ws));\n                ws"), "pi 名單每輪要把累積量交給用量巡檢");
     assert!(src("bridge/usage_totals/pi.rs").contains("forget_closed(told, totals.as_ref(), &table);"), "名單換新時要比對前一份名單，只忘掉剛離開的視窗");
     let totals = src("bridge/usage_totals.rs");
     assert!(totals.contains("refresh_all_from(&dir, &crate::claude_dirs::read_roots(), &codex::rollouts(), &pi::totals(), &targets, now_ms)"), "巡檢要帶 pi 的累積量");
