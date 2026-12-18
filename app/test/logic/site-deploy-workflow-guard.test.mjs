@@ -11,7 +11,7 @@ const root = new URL('../../../', import.meta.url)
 const FILE = '.github/workflows/site-deploy.yml'
 const read = rel => fs.readFileSync(new URL(rel, root), 'utf8').replace(/\r\n/g, '\n')
 const SECRET = allowedSecrets(FILE)[0]
-const PATHS = ['site_official/**', 'release/site_predeploy.mjs', 'shared/backend-config.mjs', 'release/legacy-installers.json', '.github/workflows/site-deploy.yml']
+const PATHS = ['site_official/**', 'release/site_predeploy.mjs', 'release/site_verify_online.mjs', 'release/github_release.mjs', 'release/online_checks.mjs', 'build/lib/root.mjs', 'release/FIREBASE_TOOLS_VERSION', 'shared/backend-config.mjs', 'release/legacy-installers.json', '.github/workflows/site-deploy.yml']
 const JOB_PERMS = { scope: 'contents: read|pull-requests: read', 'site-gate': 'contents: read' }
 const IF_MAIN = "(github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'"
 
@@ -27,7 +27,7 @@ export const checkSite = raw => {
   if (/pull_request_target/.test(all)) bad.push('不准 pull_request_target')
   const listOf = (event, key) => (isMap(on[event]) && on[event][key] !== undefined ? asList(on[event][key]) : null)
   if (listOf('push', 'branches')?.join() !== 'main') bad.push('push 只能收 main')
-  if (listOf('push', 'paths')?.join() !== PATHS.join()) bad.push('push.paths 不是規定的五條')
+  if (listOf('push', 'paths')?.join() !== PATHS.join()) bad.push('push.paths 不是規定的十條')
   if (on.pull_request !== null) bad.push('pull_request 底下不准寫條件：每張 PR 都要觸發，由 scope 判斷要不要演練（#3893）')
   if (Object.values(on).some(e => isMap(e) && 'tags' in e)) bad.push('不准 tags 觸發')
   bad.push(...topPermsProblems(wf))
@@ -97,13 +97,15 @@ test('整份 workflow 通過全部守門', () => {
   assert.deepEqual(checkSite(wf), [])
 })
 
-test('1 觸發：只有 main 的 push、pull_request、workflow_dispatch；推主線的 paths 五條（#4380 加後端網址設定檔的原始檔），PR 不設條件（#3893）；壞例子會紅', () => {
+test('1 觸發：只有 main 的 push、pull_request、workflow_dispatch；推主線的 paths 十條（#4380 加後端網址設定檔的原始檔；#1947 補線上核對與共用相依、firebase-tools 版本檔），PR 不設條件（#3893）；壞例子會紅', () => {
   assert.ok(flagged(mutate('  pull_request:\n', "  pull_request:\n    paths:\n      - 'site_official/**'\n"), /pull_request 底下不准寫條件/))
   assert.ok(flagged(mutate('  pull_request:\n', '  pull_request_target:\n'), /pull_request_target|觸發事件/))
   assert.ok(flagged(mutate('  workflow_dispatch:\n', '  workflow_dispatch:\n  schedule:\n    - cron: "0 0 * * *"\n'), /觸發事件/))
   assert.ok(flagged(mutate('    branches:\n      - main\n', '    branches:\n      - main\n      - dev\n'), /push 只能收 main/))
   assert.ok(flagged(mutate("      - 'release/legacy-installers.json'\n", ''), /paths/))
   assert.ok(flagged(mutate("      - 'shared/backend-config.mjs'\n", ''), /paths/))
+  assert.ok(flagged(mutate("      - 'release/site_verify_online.mjs'\n", ''), /paths/))
+  assert.ok(flagged(mutate("      - 'release/FIREBASE_TOOLS_VERSION'\n", ''), /paths/))
   assert.ok(flagged(mutate("      - 'site_official/**'\n", "      - 'site_official/**'\n      - '**'\n"), /paths/))
 })
 
