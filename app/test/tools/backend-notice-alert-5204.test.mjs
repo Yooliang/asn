@@ -31,7 +31,7 @@ test('#5204：後台部署「沒做成」貼不出去時寫進告警檔，每輪
   const a = w.alerts()['auto-release-notice']
   assert.equal(a?.status, 'active')
   assert.deepEqual(a.message.split('\n'), ['後台自動部署的「沒做成」通知沒貼到群組，內容看 auto-publish.log'])
-  assert.doesNotMatch(a.message, /sbp_/)
+  assert.equal(a.count, 3, '三輪都重貼過、都寫了告警')
   assert.ok(w.logs.some(l => l.includes(REFUSED)), 'log 留下貼不出去的原文')
 })
 
