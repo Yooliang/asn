@@ -260,11 +260,25 @@ test('#2105 toast kit.css 判定：註釋裡的假連結不算載入，子目錄
   assert.deepEqual(kitlessClassViolations('<link rel="stylesheet" href="../../themes/base/kit.css">', files, ['asn-about-ver']), [])
 })
 
-test('#2105 kit.css 載入判定只有一份：about-panel 守門匯入共用 helper，不自己定義、不用字串包含判定', () => {
+test('#2105 kit.css 載入判定與間距掃描器只有一份：about-panel 守門匯入共用 helper，不自己定義、不用字串包含判定，掃描器匯入行完整釘住且不准本地遮蔽', () => {
   const text = read('test/ui/token-spacing-about-panel-2105.test.mjs')
+  const loadsKitCssRedefinition = /(const|let|var|function)\s+loadsKitCss\b/
   assert.match(text, /import \{ loadsKitCss \} from '\.\.\/helpers\/kit-css-load\.mjs'/, 'about-panel 守門要匯入共用的 loadsKitCss')
-  assert.doesNotMatch(text, /function loadsKitCss\s*\(/, 'about-panel 守門不准自己再定義一份 loadsKitCss')
+  assert.doesNotMatch(text, loadsKitCssRedefinition, 'about-panel 守門不准自己再定義一份 loadsKitCss')
+  assert.match('const' + ' loadsKitCss = () => true', loadsKitCssRedefinition, '箭頭函式重定義 loadsKitCss 要被抓到')
   assert.doesNotMatch(text, /\.includes\(\s*['"]themes\/base\/kit\.css['"]\s*\)/, 'about-panel 守門不准用字串包含判定 kit.css 載入')
-  assert.match(text, /from '\.\.\/helpers\/token-spacing-relogin-drawer-scan-2105\.mjs'/, 'about-panel 守門要匯入 #5228 的共用掃描器')
-  assert.doesNotMatch(text, /function (stripComments|maskCommentsAndStrings|spacingDecls|varSpans|hardcodedPx)\s*\(/, 'about-panel 守門不准自己再定義一份間距掃描器')
+  const scannerImportLine = /^import \{ TOKENS, scan, spDefinitions, spacingTokenClasses, usesClass \} from '\.\.\/helpers\/token-spacing-relogin-drawer-scan-2105\.mjs'$/m
+  const scannerRedefinition = /(const|let|var|function)\s+(TOKENS|scan|spDefinitions|spacingTokenClasses|usesClass|stripComments|maskCommentsAndStrings|spacingDecls|varSpans|hardcodedPx)\b/
+  function scannerImportViolations(source) {
+    const violations = []
+    if (!scannerImportLine.test(source)) violations.push('missing exact scanner import')
+    if (scannerRedefinition.test(source)) violations.push('local scanner redefinition')
+    return violations
+  }
+  const exactImport = "import { TOKENS, scan, spDefinitions, spacingTokenClasses, usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
+  assert.deepEqual(scannerImportViolations(text), [], 'about-panel 守門要完整匯入 #5228 的共用掃描器且不准本地遮蔽')
+  assert.deepEqual(scannerImportViolations(exactImport), [], '正常完整匯入行要通過')
+  assert.notDeepEqual(scannerImportViolations(exactImport + '\n' + 'const' + ' scan = () => ({ decls: [], exact: [], px: [], tokenUses: 99 })'), [], '箭頭函式重定義掃描器要被抓到')
+  assert.notDeepEqual(scannerImportViolations("import { TOKENS as _TOKENS, scan as _scan, spDefinitions as _spDefinitions, spacingTokenClasses as _spacingTokenClasses, usesClass as _usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'\n" + 'const' + ' scan = () => ({ decls: [], exact: [], px: [], tokenUses: 99 })'), [], '別名匯入加本地遮蔽要被抓到')
+  assert.notDeepEqual(scannerImportViolations('// ' + exactImport), [], '註釋裡的假匯入不算完整匯入行')
 })
