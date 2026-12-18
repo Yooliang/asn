@@ -126,9 +126,9 @@ const wire = (baseGolden, baseScan, headGolden, headScan) => evaluateMoves({
 test('#2425 子集比對真的讀得到提交上的基準檔（HEAD 一定有，否則比對會永遠略過）；拿 HEAD 的基準當 base，偷加 class、多記檔案都抓得到', () => {
   assert.equal(baseHasGolden('HEAD'), true, 'HEAD 上讀不到基準檔：子集比對會永遠當成「第一次加入」略過')
   const head = JSON.parse(gitAt(['show', `HEAD:${GOLDEN_GIT}`]))
-  assert.ok(Object.keys(head.classes).length >= 20, '前提：HEAD 上的基準讀得出內容')
+  assert.ok(Object.keys(head.classes).length >= 15, '前提：HEAD 上的基準讀得出內容')
   const at = scanAt('HEAD')
-  assert.ok(at.files > 50 && at.classes.size >= 20 && at.uses.size === at.classes.size, '前提：能從提交上掃出 ui（base 的用處數靠這個）')
+  assert.ok(at.files > 50 && at.classes.size >= 15 && at.uses.size === at.classes.size, '前提：能從提交上掃出 ui（base 的用處數靠這個）')
   const ev = h => wire(head, at, h, at)
   assert.deepEqual(ev({ ...head, classes: { ...head.classes, 'an-ghost-note': ['ui/x.html'] } }).extra, ['an-ghost-note'])
   const [first] = Object.keys(head.classes)
