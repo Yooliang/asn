@@ -75,29 +75,29 @@ function classAttrString(css, start) {
     }
   }
   const ident = () => {
-    let name = ''
+    let identText = ''
     while (i < css.length) {
       if (css[i] === '\\') {
         const decoded = decodeEscape(css, i)
-        name += decoded.char
+        identText += decoded.char
         i = decoded.end
-      } else if (isIdentChar(css[i])) name += css[i++]
+      } else if (isIdentChar(css[i])) identText += css[i++]
       else break
     }
-    return name
+    return identText
   }
   skipWs()
   if (css[i] === '*' && css[i + 1] === '|') i += 2
   else if (css[i] === '|' && css[i + 1] !== '=') i++
-  let name = ident()
+  let attrLabel = ident()
   skipWs()
   if (css[i] === '|' && css[i + 1] !== '=') {
     i++
     skipWs()
-    name = ident()
+    attrLabel = ident()
     skipWs()
   }
-  if (name.toLowerCase() !== 'class') return null
+  if (attrLabel.toLowerCase() !== 'class') return null
   let op
   if (css[i] === '~' && css[i + 1] === '=') {
     op = '~='
@@ -212,14 +212,14 @@ function propertyInitialValues(css) {
 
 function customProps(css) {
   const props = new Map()
-  const add = (name, value) => {
-    if (!props.has(name)) props.set(name, [])
-    props.get(name).push(value)
+  const add = (propLabel, value) => {
+    if (!props.has(propLabel)) props.set(propLabel, [])
+    props.get(propLabel).push(value)
   }
   for (const m of maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)[ \t\n\r\f]*:([^;}]+)/g)) {
     add(m[1], cssTrim(m[2]))
   }
-  for (const { name, value } of propertyInitialValues(css)) add(name, value)
+  for (const { name: propLabel, value } of propertyInitialValues(css)) add(propLabel, value)
   return props
 }
 
@@ -259,20 +259,58 @@ function plainPx(text, via) {
     .map(m => (via ? { px: m[1], via } : { px: m[1] }))
 }
 
-function hardcodedPx(value, defs, seen = new Set(), via = null) {
+const PROP_LABEL = /^--[\w\u0080-\uFFFF-]+$/
+
+function pxByProp(defs) {
+  const sets = new Map([...defs.keys()].map(propLabel => [propLabel, new Set()]))
+  const dependents = new Map()
+  const collect = (value, into) => {
+    let at = 0
+    for (const span of varSpans(value)) {
+      for (const found of plainPx(value.slice(at, span.start), null)) into.add(found.px)
+      if (!SP_NAME.test(span.name)) {
+        if (PROP_LABEL.test(span.name)) for (const px of sets.get(span.name) ?? []) into.add(px)
+        else for (const found of plainPx(span.name, null)) into.add(found.px)
+        if (span.fallback !== null) collect(span.fallback, into)
+      }
+      at = span.end
+    }
+    for (const found of plainPx(value.slice(at), null)) into.add(found.px)
+  }
+  for (const [propLabel, values] of defs) for (const value of values) for (const refLabel of varRefLabels(value)) {
+    if (!dependents.has(refLabel)) dependents.set(refLabel, [])
+    dependents.get(refLabel).push(propLabel)
+  }
+  const queue = [...defs.keys()]
+  const queued = new Set(queue)
+  for (let head = 0; head < queue.length; head++) {
+    const propLabel = queue[head]
+    queued.delete(propLabel)
+    const next = new Set()
+    for (const value of defs.get(propLabel)) collect(value, next)
+    if (next.size === sets.get(propLabel).size) continue
+    sets.set(propLabel, next)
+    for (const depLabel of dependents.get(propLabel) ?? []) if (!queued.has(depLabel)) {
+      queued.add(depLabel)
+      queue.push(depLabel)
+    }
+  }
+  return sets
+}
+
+function varRefLabels(value) {
+  return varSpans(value).flatMap(span => [span.name, ...(span.fallback === null ? [] : varRefLabels(span.fallback))])
+}
+
+function hardcodedPx(value, pxSets, via = null) {
   const found = []
   let at = 0
   for (const span of varSpans(value)) {
     found.push(...plainPx(value.slice(at, span.start), via))
     if (!SP_NAME.test(span.name)) {
-      const innerVia = via ?? (/^--[\w\u0080-\uFFFF-]+$/.test(span.name) ? span.name : null)
-      if (!/^--[\w\u0080-\uFFFF-]+$/.test(span.name)) found.push(...plainPx(span.name, via))
-      const next = new Set(seen)
-      next.add(span.name)
-      if (defs.has(span.name) && !seen.has(span.name)) {
-        for (const def of defs.get(span.name)) found.push(...hardcodedPx(def, defs, next, innerVia))
-      }
-      if (span.fallback !== null) found.push(...hardcodedPx(span.fallback, defs, next, via))
+      if (PROP_LABEL.test(span.name)) for (const px of pxSets.get(span.name) ?? []) found.push({ px, via: via ?? span.name })
+      else found.push(...plainPx(span.name, via))
+      if (span.fallback !== null) found.push(...hardcodedPx(span.fallback, pxSets, via))
     }
     at = span.end
   }
@@ -312,7 +350,7 @@ function classesInSelector(selector) {
         j = selector[j] === '"' || selector[j] === "'" ? skipString(selector, j) : j + 1
       }
       const inner = selector.slice(i + 1, j)
-      const m = inner.match(/^[ \t\n\r\f]*(?:(?:[-\w\u0080-\uFFFF]+|\*)\|)?class[ \t\n\r\f]*(~=|=)[ \t\n\r\f]*(?:"([^"]*)"|'([^']*)'|([^\s\]]+))(?:[ \t\n\r\f]+[isIS])?[ \t\n\r\f]*$/i)
+      const m = inner.match(/^[ \t\n\r\f]*(?:(?:[-\w\u0080-\uFFFF]+|\*)?\|)?class[ \t\n\r\f]*(~=|=)[ \t\n\r\f]*(?:"([^"]*)"|'([^']*)'|([^\s\]"']+))(?:[ \t\n\r\f]*[isIS])?[ \t\n\r\f]*$/i)
       if (m) found.push(...decodeMasked(m[2] ?? m[3] ?? m[4]).split(/[ \t\n\r\f]+/).filter(Boolean))
       i = j + 1
       bare += ' '
@@ -365,21 +403,22 @@ function lastTopLevelSemicolon(text) {
 export function spacingTokenClasses(css) {
   const classes = new Set()
   const defs = customProps(css)
-  const cache = new Map()
-  const valueUsesSp = (value, seen) => varSpans(value).some(span => {
-    if (SP_NAME.test(span.name)) return true
-    if (cache.get(span.name) === true) return true
-    let found = false
-    if (defs.has(span.name) && !seen.has(span.name)) {
-      const next = new Set(seen)
-      next.add(span.name)
-      found = defs.get(span.name).some(def => valueUsesSp(def, next))
-      if (found) cache.set(span.name, true)
+  const reachSp = new Set()
+  const dependents = new Map()
+  for (const [propLabel, values] of defs) for (const value of values) for (const refLabel of varRefLabels(value)) {
+    if (SP_NAME.test(refLabel)) reachSp.add(propLabel)
+    else {
+      if (!dependents.has(refLabel)) dependents.set(refLabel, [])
+      dependents.get(refLabel).push(propLabel)
     }
-    if (!found && span.fallback !== null) found = valueUsesSp(span.fallback, seen)
-    return found
-  })
-  const usesSp = segment => valueUsesSp(segment, new Set())
+  }
+  const queue = [...reachSp]
+  while (queue.length) for (const depLabel of dependents.get(queue.pop()) ?? []) if (!reachSp.has(depLabel)) {
+    reachSp.add(depLabel)
+    queue.push(depLabel)
+  }
+  const usesSp = value => varSpans(value).some(span =>
+    SP_NAME.test(span.name) || reachSp.has(span.name) || (span.fallback !== null && usesSp(span.fallback)))
   const addFrom = selector => {
     for (const cls of classesInSelector(selector)) classes.add(cls)
   }
@@ -436,7 +475,8 @@ export function usesClass(text, cls) {
 export function scan(css) {
   const decls = spacingDecls(css)
   const props = customProps(css)
-  const px = decls.flatMap(d => hardcodedPx(d.value, props).map(v => ({ ...d, ...v })))
+  const pxSets = pxByProp(props)
+  const px = decls.flatMap(d => hardcodedPx(d.value, pxSets).map(v => ({ ...d, ...v })))
   return {
     decls,
     px,
