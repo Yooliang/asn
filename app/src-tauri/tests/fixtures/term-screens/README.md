@@ -96,11 +96,11 @@
 |---|---|---|
 | claude-permission-scrolled-more-lines.txt | 擁有者截圖逐字抄：長指令的權限框被捲動，標題捲出畫面；有安全提示（左邊框「│ 」）、虛線分隔、選項只有 Yes／No；選項下方有 `↑ 10 more lines`；頁尾 `Esc to cancel · Tab to amend · ctrl+x ctrl+k twice to stop background agents`；最底實線右邊帶視窗名 | 判成 Permission、不完整（手機只給拒絕）。檔案是 LF，測試用 `.replace("\r\n", "\n")` 讀，LF／CRLF 都能處理 |
 
-## #5034 加的（合成）
+## #5034 加的、#5058 換成實機
 
-自己打開的選擇清單：卡住提示不該通知的反例。排版照 Claude 這兩個畫面的樣子寫，選項與對話標題是示意，不是實機取樣（實機樣本另開單追）。
+自己打開的選擇清單：卡住提示不該通知的反例。2026-12-18 在雲端 Linux 用 claude 2.1.352、tmux 窗格 80x24 取樣（`tmux capture-pane -p`），設定資料夾是新建的暫存資料夾，登入用假的 API 金鑰（只開選單、不送請求）。翻紀錄清單裡的三段對話是取樣前自己放進暫存資料夾的示意對話。型號名稱與價格遮成 `<型號>`、`<價格>`。
 
 | 檔案 | 內容 | 預期 |
 |---|---|---|
-| claude-model-picker.synthetic.txt | 打 `/model` 開的選型號清單：有編號、有游標，選項正上方那一行是說明句、不是問句 | 不通知（認不出的選單只在選項正上方那一行是問句時才算） |
-| claude-resume-picker.synthetic.txt | 打 `/resume` 開的翻紀錄清單：沒有編號，游標在對話標題上 | 不通知 |
+| claude-model-picker.txt | 打 `/model` 開的選型號清單：有編號、有游標，選項說明會折行；選項正上方那一行是說明句、不是問句；選項下方另有一行調整思考深度 | 不通知（認不出的選單只在選項正上方那一行是問句時才算） |
+| claude-resume-picker.txt | 打 `/resume` 開的翻紀錄清單：沒有編號，每段對話兩行、中間空一行，游標在對話標題上；上方有搜尋框 | 不通知 |
