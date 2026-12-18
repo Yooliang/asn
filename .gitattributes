@@ -42,3 +42,4 @@ app/src-tauri/tests/fixtures/self_update/* binary
 # 在 Linux 主機上執行的腳本
 deploy/linux-bridge/*.sh text eol=lf
 site_official/public/install.sh text eol=lf
+app/src-tauri/src/launch/local/shim_fixtures/* binary
