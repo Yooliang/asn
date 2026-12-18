@@ -65,7 +65,7 @@ import {
 } from './partner-dialog.mjs'
 import { buddyMenu, buddyModel, closeBuddyMenu, closeRoomMenu, roomMenu } from './buddy-menu.mjs'
 import { createRowPress, rowPressBind } from '../../lib/roster/row-press.mjs'
-import { applyChatTabClose, callBeats, callTick, enterShownChat, mergedCalls, narrowGoto, openChat, phonePrefs, phoneVoice, setDeviceShown, voiceCfg } from './chat-open.mjs'
+import { applyChatTabClose, callBeats, callTick, enterShownChat, mergedCalls, narrowGoto, openChat, phonePrefs, phoneShell, phoneVoice, setDeviceShown, voiceCfg } from './chat-open.mjs'
 import { adI, ads, isTermTab, pageFail, termTabItem, terms } from './ads-terms.mjs'
 
 const dragState = () => {
@@ -89,7 +89,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const sideLocked = computed(() => sideAutoFolded({ mode: ui.mode, width: win.width, collapsed: ui.collapsed }))
     const toggleDp = () => { if (sideLocked.value) return; ui.collapsed = toggleCollapsed(ui.collapsed) }
     const backToList = () => narrowBack.back()
-    if (caps.perfTrace) perf.install({ core, narrowBack })
+    if (caps.perfTrace) perf.install({ core, narrowBack }, { perfLog: phoneShell?.perfLog })
     const fourthViewing = computed(() => narrowFourthSt.viewing && paneOnly.value === 'list')
     const fourthLabel = computed(() => (paneOnly.value === '' ? null : narrowFourthLabel(narrowFourthSt.fourth, narrowSetSt)))
     const fourthHead = computed(() => narrowPageHead(narrowFourthSt.fourth?.page, { devices: deviceTree.value, hiddenTag: DEVICE_TEXT.hiddenTag }))

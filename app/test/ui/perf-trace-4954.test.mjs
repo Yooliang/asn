@@ -158,6 +158,25 @@ test('#4954 長任務與長影格進緩衝，寫成一行，腳本只留檔名�
   assert.deepEqual(trace.entries().map(e => e.name), ['長任務', '長影格'])
 })
 
+test('#4954 長影格的觸發來源帶圖片網址（data 網址）時，記錄不含圖片內容與網址參數', () => {
+  const made = {}
+  class Fake {
+    static supportedEntryTypes = ['long-animation-frame']
+    constructor(cb) { this.cb = cb }
+    observe(o) { made[o.type] = this }
+  }
+  const { trace, lines, clock } = rig({ observer: Fake })
+  trace.install()
+  lines.length = 0
+  clock.t = 5000
+  const photo = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT'
+  made['long-animation-frame'].cb({ getEntries: () => [{ startTime: 5000, duration: 430, scripts: [{ invoker: `IMG[src="${photo}"].onload`, sourceFunctionName: 'show', sourceURL: 'https://x.invalid/lib/chat/viewer.mjs' }, { invoker: 'https://x.invalid/a/b.js?token=abc#h', sourceFunctionName: '', sourceURL: '' }] }] })
+  assert.equal(lines.length, 1)
+  assert.equal(lines[0], '[ASN] 效能 長影格 430 毫秒（腳本 IMG.onload show viewer.mjs；b.js）')
+  assert.equal(lines[0].includes('base64'), false)
+  assert.equal(lines[0].includes('token'), false)
+})
+
 test('#4954 長任務落在放手後幾秒內時，行尾註明放手後多久', () => {
   let cb
   class Fake { static supportedEntryTypes = ['longtask']; constructor(c) { cb = c } observe() {} }
