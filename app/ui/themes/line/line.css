@@ -219,9 +219,9 @@
 :root[data-skin="line"] .ttab:focus-visible{outline:2px solid #fff;outline-offset:-2px}
 :root[data-skin="line"] .top-tabs > .ttab-notice{margin-top:auto}
 :root[data-skin="line"] .shell.merged.only-chat > .list-pane,:root[data-skin="line"] .shell.merged.only-list > .list-pane{width:auto;padding-left:0}
-:root[data-skin="line"] .shell[data-line-chat] .m-tabs{display:none}
-:root[data-skin="line"] .shell.merged.only-chat > .list-pane{position:static}
-:root[data-skin="line"] .shell.only-chat[data-line-chat] > .list-pane > .body{bottom:0}
+:root[data-skin="line"] .shell[data-line-chat] .m-tabs{visibility:hidden}
+:root[data-skin="line"] .shell.nsw-drag.nsw-chat-peek[data-line-chat] .m-tabs{visibility:visible}
+:root[data-skin="line"] .shell.only-chat[data-line-chat] > .chat-area{bottom:0}
 
 :root[data-skin="line"] .m-tabs{order:99;height:58px;border-top:1px solid var(--line);border-bottom:0;background:var(--panel)}
 :root[data-skin="line"] .m-tabs button{height:58px;flex-direction:column;gap:2px;font-size:11.5px;font-weight:600}
