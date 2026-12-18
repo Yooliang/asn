@@ -1,4 +1,3 @@
-// #1258 ① 發版前守門：驗 wezterm-pins.json 的 Linux 自建包（大小、SHA-256、建置來源證明、解開後的成員）。只在發版機或 CI 跑，要有 gh 與 xz。
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'

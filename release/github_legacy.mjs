@@ -1,10 +1,3 @@
-// 官網上的舊安裝檔搬到 GitHub Release（#1585 第 2 張；一次性，只上傳、不刪）。
-// 清單在 legacy-installers.json：每一版的 tag 指向那一版第一次出現在 latest.json／android.json 的 commit，
-// 每個檔都記了大小與 sha256（從官網下載算的，並跟 git 歷史交叉核對過：.sig 的內容＝當時 latest.json 的簽章、APK 的 sha256＝當時 android.json 記的）。
-//
-// 用法（在 repo 根目錄）：
-//   node release/github_legacy.mjs            預覽：只讀 GitHub 現況，列出要建哪些 Release、要傳哪些檔，什麼都不改
-//   node release/github_legacy.mjs --apply    照預覽做：缺的 Release 建起來（不設 Latest）、缺的檔從官網下載＋核對 sha256 後上傳
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
