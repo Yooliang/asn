@@ -2,6 +2,7 @@ import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { makeHost, setHost, host as originalHost } from '../../ui/lib/core/host.mjs'
+import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 
 const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })
 const hadVue = Object.getOwnPropertyDescriptor(globalThis, 'Vue')
@@ -77,7 +78,7 @@ const Host = {
     paneRef = chatPaneEl
     const narrow = V.reactive(useNarrowChat({
       ui, paneOnly: V.ref('chat'), mergedTabs: V.ref([FRIEND]), skin: V.ref('aero'), askBox: V.ref(null), paneOf: () => chatPaneEl.value,
-      opsCtx: V.computed(() => ({})), refreshOpsCtx: () => {}, runOp: () => {}, openGroup: () => {}, isPhone: true,
+      opsCtx: V.computed(() => ({})), refreshOpsCtx: () => {}, runOp: () => {}, openGroup: () => {}, isPhone: true, caps: capsAndroid,
       sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate },
     }))
     narrowApi = narrow

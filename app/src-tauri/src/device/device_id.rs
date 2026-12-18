@@ -744,7 +744,7 @@ pub mod live {
 
     pub async fn publish_signed(relay: &Relay, dir: &Path, token: &str) -> Result<(), String> {
         let k = key_async(dir).await?;
-        relay.api_signed("device_key_publish", Some(publish_body(&k.public_b64(), platform())), Some(token)).await.map(|_| ())
+        relay.signed_required("device_key_publish", Some(publish_body(&k.public_b64(), platform())), Some(token), "拿不到登入憑證").await.map(|_| ())
     }
 
     pub fn pair_phone(dir: &Path, node: &str, label: &str, sign_pub: &str, now_ms: u64) -> Result<(), String> {

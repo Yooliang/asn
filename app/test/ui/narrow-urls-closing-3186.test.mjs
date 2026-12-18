@@ -4,6 +4,7 @@ import { cases } from '../partner-menu-cases.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 import { createNarrowBack } from '../../ui/lib/roster/narrow-back.mjs'
 import { urlRowView } from '../../ui/lib/term/term-keys.mjs'
+import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 
 const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })
 const hadVue = Object.getOwnPropertyDescriptor(globalThis, 'Vue')
@@ -61,7 +62,7 @@ function urlsRig({ sharePane = false, pane = {} } = {}) {
     paneOf: id => (id === CASE.friend.id || (sharePane && id === other.id) ? paneState : null),
     opsCtx: computed(() => CASE.ctx), refreshOpsCtx() {}, runOp() {}, openGroup() {},
     voice: { state: { mic: { phase: 'idle' }, tts: { error: '' } }, speak() {} },
-    sheetNav: sheet.sheetNav,
+    sheetNav: sheet.sheetNav, caps: capsDesktop,
   })
   return { api, ui, paneState, sheet, opened }
 }
