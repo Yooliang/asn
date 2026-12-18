@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { importSpecs } from '../helpers/import-specs.mjs'
+import { jobsOf, needsOf, stepsOf } from '../helpers/workflow-model.mjs'
 
 const repo = new URL('../../../', import.meta.url)
 const read = f => fs.readFileSync(new URL(f, repo), 'utf8')
@@ -129,10 +130,10 @@ test('#3437 workflow 釘住：預設全跑、非 PR 全跑、抓不到全跑、�
   assert.match(wf, /-lt 3000/, 'PR 檔數達 API 上限時不挑、全跑')
   assert.match(wf, /plugins: \$\{\{ steps\.s\.outputs\.plugins \}\}/, 'scope 要輸出 plugins')
   assert.match(wf, /console: \$\{\{ steps\.s\.outputs\.console \}\}/, 'scope 要輸出 console')
-  const nodeTest = jobSection('node-test')
-  assert.match(nodeTest, /run: npm test/, 'node-test 照跑 app 整套')
-  assert.match(nodeTest, /run-root-tests\.mjs --exclude=_sql,login_domains/, 'node-test 照跑 supabase 非 SQL')
-  assert.doesNotMatch(nodeTest, /plugins\/muse|plugins\/claude-mod|site_console/, 'node-test 不再含 plugins／console 三步')
+  const nodeTest = jobSection('node-test-run')
+  assert.match(nodeTest, /run: npm test/, 'node-test-run 照跑 app 整套')
+  assert.match(nodeTest, /run-root-tests\.mjs --exclude=_sql,login_domains/, 'node-test-run 照跑 supabase 非 SQL')
+  assert.doesNotMatch(nodeTest, /plugins\/muse|plugins\/claude-mod|site_console/, 'node-test-run 不再含 plugins／console 三步')
   const plugins = jobSection('plugin-tests')
   assert.match(plugins, /needs: scope/, 'plugin-tests 要 needs scope')
   assert.match(plugins, /if: \$\{\{ !cancelled\(\) && \(needs\.scope\.outputs\.plugins == 'true' \|\| needs\.scope\.result == 'failure'\) \}\}/, 'plugin-tests 看 scope 輸出，scope 失敗照跑')
@@ -142,4 +143,40 @@ test('#3437 workflow 釘住：預設全跑、非 PR 全跑、抓不到全跑、�
   assert.match(cons, /needs: scope/, 'console-tests 要 needs scope')
   assert.match(cons, /if: \$\{\{ !cancelled\(\) && \(needs\.scope\.outputs\.console == 'true' \|\| needs\.scope\.result == 'failure'\) \}\}/, 'console-tests 看 scope 輸出，scope 失敗照跑')
   assert.match(cons, /working-directory: site_console\n\s+run: node --test/, 'console 測試在 console-tests')
+})
+
+test('#3437 彙總工作頂著必過名稱 node-test：拆出去的兩組紅了擋得住合併', () => {
+  const jobs = jobsOf(wf)
+  assert.deepEqual(Object.keys(jobs).sort(), ['console-tests', 'node-test-gate', 'node-test-run', 'plugin-tests', 'scope'])
+  const gate = jobs['node-test-gate']
+  assert.equal(gate.name, 'node-test', '必過檢查名稱不變')
+  assert.deepEqual(needsOf(gate).sort(), ['console-tests', 'node-test-run', 'plugin-tests', 'scope'])
+  assert.equal(gate.if, 'always()')
+  const env = stepsOf(gate).find(st => st.env)?.env ?? {}
+  assert.equal(env.SCOPE, '${{ needs.scope.result }}')
+  assert.equal(env.PLUGINS, '${{ needs.scope.outputs.plugins }}')
+  assert.equal(env.CONSOLE, '${{ needs.scope.outputs.console }}')
+  assert.equal(env.NODE, '${{ needs.node-test-run.result }}')
+  assert.equal(env.PLUGIN, '${{ needs.plugin-tests.result }}')
+  assert.equal(env.CONSOLE_TESTS, '${{ needs.console-tests.result }}')
+  const run = stepsOf(gate)[0].run
+  const bash = ['/bin/bash', '/usr/bin/bash'].find(p => fs.existsSync(p))
+  assert.ok(bash, '找不到 bash 跑彙總那段 shell')
+  const judge = (SCOPE, PLUGINS, CONSOLE, NODE, PLUGIN, CONSOLE_TESTS) =>
+    spawnSync(bash, ['-e', '-c', run], { encoding: 'utf8', env: { ...process.env, SCOPE, PLUGINS, CONSOLE, NODE, PLUGIN, CONSOLE_TESTS } }).status
+  const cases = [
+    ['兩組都略過、主測試過', 'success', 'false', 'false', 'success', 'skipped', 'skipped', 0],
+    ['兩組都跑都過', 'success', 'true', 'true', 'success', 'success', 'success', 0],
+    ['只跑 plugins 且過', 'success', 'true', 'false', 'success', 'success', 'skipped', 0],
+    ['plugins 紅擋合併', 'success', 'true', 'false', 'success', 'failure', 'skipped', 1],
+    ['console 紅擋合併', 'success', 'false', 'true', 'success', 'skipped', 'failure', 1],
+    ['主測試紅擋合併', 'success', 'false', 'false', 'failure', 'skipped', 'skipped', 1],
+    ['該跑卻略過要紅', 'success', 'true', 'true', 'success', 'skipped', 'success', 1],
+    ['該略過卻跑了要紅', 'success', 'false', 'false', 'success', 'success', 'skipped', 1],
+    ['scope 失敗照跑、兩組都過才放行', 'failure', '', '', 'success', 'success', 'success', 0],
+    ['scope 失敗照跑、一組紅擋合併', 'failure', '', '', 'success', 'failure', 'success', 1],
+    ['scope 取消要紅', 'cancelled', '', '', 'cancelled', 'skipped', 'skipped', 1],
+    ['判斷輸出看不懂要紅', 'success', 'yes', 'false', 'success', 'success', 'skipped', 1],
+  ]
+  for (const [label, ...args] of cases) assert.equal(judge(...args.slice(0, 6)), args[6], label)
 })

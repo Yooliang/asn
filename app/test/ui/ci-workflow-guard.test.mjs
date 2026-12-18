@@ -300,7 +300,8 @@ const nodeTestsProblems = src => {
   if (!/^\s+run: npm test\s*$/m.test(t)) problems.push('沒有跑整套 npm test')
   if (!/working-directory: app\s*$/m.test(t)) problems.push('npm test 沒有在 app 跑')
   const scoped = t.replace(/^ {4}if: \$\{\{ !cancelled\(\) && \(needs\.scope\.outputs\.(?:plugins|console) == 'true' \|\| needs\.scope\.result == 'failure'\) \}\}$/gm, '')
-  if (/continue-on-error|\|\| true|set \+e|^\s+(?:-\s+)?if:/m.test(scoped)) problems.push('不准略過步驟或吞掉失敗（只准 plugins／console 兩組 job 層級看 scope 的 if，#3437）')
+    .replace(/^ {4}if: always\(\)$/m, '')
+  if (/continue-on-error|\|\| true|set \+e|^\s+(?:-\s+)?if:/m.test(scoped)) problems.push('不准略過步驟或吞掉失敗（只准 plugins／console 兩組 job 層級看 scope 的 if 與彙總 job 的 always()，#3437）')
   if (/\bcargo\b/.test(t)) problems.push('這支只跑 Node 測試，不跑 cargo')
   return problems
 }
@@ -317,6 +318,7 @@ test('#2370 守門自我測試：拿掉或改鬆任一條件都要紅', () => {
   assert.ok(broken('  pull_request:\n', "  pull_request:\n    paths:\n      - 'relay/**'\n") > 0, 'PR 加路徑篩選')
   assert.ok(broken('    timeout-minutes: 25\n', "    timeout-minutes: 25\n    if: github.event_name == 'pull_request'\n") > 0, 'node-test 加 job 層級 if')
   assert.ok(broken("needs.scope.outputs.plugins == 'true'", "needs.scope.outputs.plugins == 'false'") > 0, 'plugins 的 scope 條件改鬆')
+  assert.ok(broken('    if: always()\n', '    if: success()\n') > 0, '彙總 job 的 if 改掉')
   assert.ok(broken('      - name: 單元測試（Node）\n', "      - name: 單元測試（Node）\n        if: always()\n") > 0, '步驟加 if')
   assert.ok(broken('  pull_request:\n', '') > 0, '拿掉 PR 觸發')
   assert.ok(broken('    branches: [main]\n', '') > 0, '拿掉推 main')
