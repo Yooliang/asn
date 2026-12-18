@@ -103,7 +103,6 @@ export function installersInPublic(siteDir) {
 }
 
 export async function fetchWithRetry(fetchFn, url, opts, { attempts = 3, sleep = ms => new Promise(r => setTimeout(r, ms)), retryDelayMs = 1000 } = {}) {
-  attempts = attempts ?? 3; sleep = sleep ?? (ms => new Promise(r => setTimeout(r, ms))); retryDelayMs = retryDelayMs ?? 1000
   for (let i = 1; ; i++) {
     try { return await fetchFn(url, opts) } catch (e) {
       if (i >= attempts) throw e

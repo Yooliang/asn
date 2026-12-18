@@ -73,3 +73,16 @@ test('CLI：通過回 0、不一致回 1、讀不到本機檔回 1', async () =>
   assert.equal(await main(['--base', BASE, '--attempts', '1'], { ...base, readFile: files({ ...latest, version: 'x' }), fetchFn: mk().fetchFn }), 1)
   assert.equal(await main([], { ...base, readFile: () => { throw new Error('nofile') }, fetchFn: mk().fetchFn }), 1)
 })
+
+test('CLI：環境變數的權杖只附在 api.github.com 那一次；沒給就不附（#5292）', async () => {
+  const base = { log: () => {}, sleep: async () => {}, readFile: files() }
+  const m = mk()
+  assert.equal(await main(['--base', BASE, '--attempts', '1'], { ...base, fetchFn: m.fetchFn, env: { GITHUB_TOKEN: 'test-token' } }), 0)
+  const withAuth = m.calls.filter(c => c.headers?.authorization)
+  assert.equal(withAuth.length, 1)
+  assert.ok(withAuth[0].url.startsWith('https://api.github.com/'))
+  assert.equal(withAuth[0].headers.authorization, 'Bearer ' + 'test-token')
+  const m2 = mk()
+  assert.equal(await main(['--base', BASE, '--attempts', '1'], { ...base, fetchFn: m2.fetchFn, env: {} }), 0)
+  assert.equal(m2.calls.filter(c => c.headers?.authorization).length, 0)
+})
