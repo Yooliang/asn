@@ -53,7 +53,7 @@ export function releasePrRound(opts, deps, post, { run = runFromMain } = {}) {
   }
   deps.log(`開發版線結束碼 ${r.status}\n--- stdout ---\n${r.stdout ?? ''}\n--- stderr ---\n${r.stderr ?? ''}`)
   if (r.status !== 0) {
-    if (!state.told) state.told = post(FAILED_MESSAGE, { noAlert: true })
+    if (!state.told) state.told = post(FAILED_MESSAGE, { noAlert: true, failNote: '發版線的「沒開成」通知沒貼到群組，內容看 auto-publish.log' })
     return
   }
   state.told = false

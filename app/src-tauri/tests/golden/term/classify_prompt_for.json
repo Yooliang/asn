@@ -35,6 +35,12 @@
     "grok": "None",
     "pi": "None"
   },
+  "fixture/claude-external-imports.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
   "fixture/claude-firstrun-theme.txt": {
     "agy": "None",
     "claude": "None",

@@ -29,7 +29,7 @@ import { emo, initial, plain } from '../../lib/chat/text.mjs'
 import { ChatPane } from '../../lib/chat/chatpane.mjs'
 import { TermView } from '../../lib/term/term-view.mjs'
 import { ActionBar } from '../../lib/chat/actionbar.mjs'
-import { AsnButton, AsnNote, AsnStatus } from '../../lib/core/ui-kit.mjs'
+import { AsnActions, AsnButton, AsnNote, AsnStatus } from '../../lib/core/ui-kit.mjs'
 import { AsnAvatar } from '../../lib/avatar/avatar-badge.mjs'
 import { GroupSheet } from '../../lib/rooms/group-sheet.mjs'
 import { AsnRoomAvatar } from '../../lib/avatar/room-avatar.mjs'
@@ -46,8 +46,6 @@ import { orderTabs } from '../../lib/roster/ctabs.mjs'
 import { nowPlayingLine } from '../../lib/roster/now-playing.mjs'
 import { CLOSE_CHOICES, CLOSE_LABEL, FRAMES, FRAME_LABEL, notifyWith } from '../../lib/settings/prefs.mjs'
 import { entryLabel } from '../../lib/term/term-chat.mjs'
-import { ruleSegments as ruleSegs } from '../../lib/notice/perm-ask.mjs'
-import { HOLD_TIP } from '../../lib/partner/partner-notice.mjs'
 import { usageAccountOf } from '../../lib/usage/usage-account.mjs'
 import {
   RESIZE_DIRS, authApi, cliLoginApi, mobileAskApi, mobileSetupApi, cloudApi, ctl, emit, invoke, linkApi, mobilePhotoApi, photoApi, resizeFrom, shellApi,
@@ -162,9 +160,9 @@ import {
 } from './chat-open.mjs'
 import {
   adI, adopt, adoptClose, adoptDo, adoptLoad, adoptRelease, adoptUnlockAsk, adoptUnlockCancel,
-  adoptUnlockConfirm, ads, answerPermission, closePermissionDlg, onTermBarOp, openTermTab,
-  openWaitingTerm, pages, permHold, permHoldKey, permHoldStart, permPress, permissionDlg,
-  partnerAct, permissionDlgView, selfDeviceName, setTabDim, shotTab, submitPartnerDlg, termBarApi,
+  adoptUnlockConfirm, ads, onTermBarOp, openTermTab,
+  openWaitingTerm, pages,
+  partnerAct, selfDeviceName, setTabDim, shotTab, submitPartnerDlg, termBarApi,
   termBarBlockedView, termBarOps, termClose, termCloseCancel, termCloseConfirm, termComposer,
   termConfirm, termDismiss, termPane, termPaneActive, termPaneAnswer, termPaneFriend, termPaneRow,
   termPick, termPrompt, termRoster, termSend, termSendAsk, termSendBack, termSendConfirm,
@@ -555,7 +553,6 @@ const app = createApp({
       partnerActions, partnerChips, partnerAct, LAUNCH_ACTION_TEXT,
       openPartnerDlg, openPartnerDlgOn, closePartnerDlg, dismissPartnerDlg, partnerDlg, PARTNER_NAME_MAX, partnerFgOnly, partnerModels, dlgModels, partnerCwdChoices, browsePartnerCwd, CWD_EMPTY_HINT, pickPartnerModel, submitPartnerDlg,
       launchNotice, closeLaunchNotice, openLaunchLogFolder,
-      ruleSegs, permissionDlg, permissionDlgView, closePermissionDlg, answerPermission, permHold, permPress, permHoldStart, permHoldKey, HOLD_TIP,
       opDlg, closeOpDlg, launchNewFromOp, opRun, opRunner, onOpRun, opNoteOf, buddyOpItems, openPartnerOp, buddyMenuEl, buddySubEl, buddyModelBtn, buddySubPos, buddySubEnabled, subEvent,
       buddyMenu, buddyMenuPos, openBuddyMenu, closeBuddyMenu, buddySlots, buddyModelItem, buddyMenuOpenChat,
       buddyModel, buddyModelOp, buddyModelLabel, buddyModelWhy, buddyMenuView, buddyWhyOf, pickBuddyModel, openModelConfirm, modelDlg, modelDlgText, closeModelDlg, submitModelDlg, copyModelManual,
@@ -602,6 +599,7 @@ app.component('term-view', TermView)
 app.component('action-bar', ActionBar)
 app.component('asn-status', AsnStatus)
 app.component('asn-button', AsnButton)
+app.component('asn-actions', AsnActions)
 app.component('asn-select', AsnSelect)
 app.component('AsnNote', AsnNote)
 app.component('group-sheet', GroupSheet)

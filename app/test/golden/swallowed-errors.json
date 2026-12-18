@@ -216,7 +216,7 @@
     "app/ui/lib/voice/voice-input.mjs": 5,
     "app/ui/lib/voice/voice-ui.mjs": 1,
     "app/ui/pages/askpass/askpass.js": 1,
-    "app/ui/pages/list/ads-terms.mjs": 3,
+    "app/ui/pages/list/ads-terms.mjs": 2,
     "app/ui/pages/list/buddy-menu.mjs": 3,
     "app/ui/pages/list/chat-open.mjs": 6,
     "app/ui/pages/list/core-roster.mjs": 2,

@@ -1,4 +1,5 @@
 import { createSwipePager, SWIPE_BLOCK_BASE } from '../core/swipe-pager.mjs'
+import { perf } from '../perf/perf-trace.mjs'
 
 export const NARROW_SWIPE_BLOCK = `${SWIPE_BLOCK_BASE}, .tabbar, [role="menu"], [role="dialog"], .m-ops`
 
@@ -75,5 +76,5 @@ export function createNarrowSwipe({ state, order, current, pick, narrow, now, en
     pager.end()
     state.back = state.loop == null ? side : null
   }
-  return { start, move: pager.move, end }
+  return { start, move: pager.move, end: () => perf.switchSpan('滑動換頁', end, current) }
 }
