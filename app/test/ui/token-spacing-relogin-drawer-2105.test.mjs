@@ -26,10 +26,59 @@ function skipString(text, start) {
   return text.length
 }
 
+function decodeEscape(text, start) {
+  let i = start + 1
+  if (i >= text.length || text[i] === '\n' || text[i] === '\r' || text[i] === '\f') return { char: '�', end: i }
+  if (/[0-9a-fA-F]/.test(text[i])) {
+    let hex = ''
+    while (i < text.length && hex.length < 6 && /[0-9a-fA-F]/.test(text[i])) hex += text[i++]
+    if (text[i] === '\r' && text[i + 1] === '\n') i += 2
+    else if (/[ \t\n\r\f]/.test(text[i] ?? '')) i++
+    const cp = parseInt(hex, 16)
+    return { char: cp === 0 || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff) ? '�' : String.fromCodePoint(cp), end: i }
+  }
+  const char = String.fromCodePoint(text.codePointAt(i))
+  return { char, end: i + char.length }
+}
+
+const isIdentChar = ch => ch !== undefined && (/[\w-]/.test(ch) || ch.codePointAt(0) >= 0x80)
+
+function urlToken(text, start) {
+  let i = start
+  for (const want of 'url') {
+    if (text[i] === '\\') {
+      const decoded = decodeEscape(text, i)
+      if (decoded.char.toLowerCase() !== want) return null
+      i = decoded.end
+    } else if (text[i]?.toLowerCase() === want) i++
+    else return null
+  }
+  if (text[i] !== '(') return null
+  i++
+  let j = i
+  for (;;) {
+    while (j < text.length && /[ \t\n\r\f]/.test(text[j])) j++
+    if (!text.startsWith('/*', j)) break
+    const close = text.indexOf('*/', j + 2)
+    j = close < 0 ? text.length : close + 2
+  }
+  if (text[j] === '"' || text[j] === "'") return { end: i, quoted: true }
+  let k = i
+  while (k < text.length) {
+    if (text[k] === '\\') k = decodeEscape(text, k).end
+    else if (text[k] === ')') return { end: k + 1, quoted: false }
+    else k++
+  }
+  return { end: text.length, quoted: false }
+}
+
 function maskCommentsAndStrings(css) {
   let out = ''
   let i = 0
   while (i < css.length) {
+    const url = (css[i] === '\\' || css[i] === 'u' || css[i] === 'U') && !isIdentChar(out[out.length - 1])
+      ? urlToken(css, i)
+      : null
     if (css.startsWith('/*', i)) {
       const close = css.indexOf('*/', i + 2)
       const end = close < 0 ? css.length : close + 2
@@ -40,6 +89,13 @@ function maskCommentsAndStrings(css) {
       const closed = end > i + 1 && css[end - 1] === css[i]
       out += css[i] + blank(css.slice(i + 1, closed ? end - 1 : end)) + (closed ? css[i] : '')
       i = end
+    } else if (url) {
+      out += url.quoted ? 'url(' : blank(css.slice(i, url.end))
+      i = url.end
+    } else if (css[i] === '\\') {
+      const decoded = decodeEscape(css, i)
+      out += isIdentChar(decoded.char) ? decoded.char : '�'
+      i = decoded.end
     } else {
       out += css[i]
       i++
@@ -178,7 +234,7 @@ function classesInSelector(selector) {
       i++
     }
   }
-  return [...bare.matchAll(/\.([A-Za-z_\u0080-\uFFFF-][\w\u0080-\uFFFF-]*)/g)].map(m => m[1].toLowerCase())
+  return [...bare.matchAll(/\.([\w\u0080-\uFFFF-]+)/g)].map(m => m[1].toLowerCase())
 }
 
 function matchingBrace(text, start) {
@@ -308,6 +364,9 @@ test('#2105 token 前提：kit.css 的間距變數值與畫面規範第五節一
   assert.deepEqual(spDefinitions(".a{content:'/*'} @property --sp-2{initial-value:9px} .b{content:'*/'}"), [{ token: '--sp-2', value: '9px' }])
   assert.deepEqual(spDefinitions('/* " */ :root{--sp-2:9px} /* \' */'), [{ token: '--sp-2', value: '9px' }])
   assert.deepEqual(spDefinitions('.a{content:";--sp-2:9px"}'), [])
+  assert.deepEqual(spDefinitions('.a{background:url(/*)} :root{--sp-2:9px} .b{background:url(*/)}'), [{ token: '--sp-2', value: '9px' }])
+  assert.deepEqual(spDefinitions(':root{--sp\\-2:9px}'), [{ token: '--sp-2', value: '9px' }])
+  assert.deepEqual(spDefinitions('@property --sp\\-2{initial\\-value:9px}'), [{ token: '--sp-2', value: '9px' }])
 })
 
 
@@ -415,6 +474,47 @@ test('#2105 間距掃描規則：只看 padding／margin／gap／grid-gap／scro
   assert.deepEqual(spacingTokenClasses('.a{@supports (display:grid){padding:var(--sp-2)}} .b{@media (min-width:1px){color:red}margin:var(--sp-3)}'), ['a', 'b'])
   assert.deepEqual(spacingTokenClasses('@property --pad{initial-value:var(--sp-2)} .a{padding:var(--sp-3)}'), ['a'])
   assert.deepEqual(spacingTokenClasses('/* {.b{padding:var(--sp-2)}} */ .a{margin:var(--sp-3)}'), ['a'])
+  assert.deepEqual(scan('.a{background:url(/*);padding:8px} .b{background:url(*/)}').exact.map(d => d.px), ['8px'])
+  assert.deepEqual(scan('.a{background:URL(/*);padding:8px} .b{background:Url(*/)}').exact.map(d => d.px), ['8px'])
+  assert.deepEqual(scan('.a{background:url(/*);--pad:12px} .b{background:url(*/);padding:var(--pad)}').exact.map(d => d.px), ['12px'])
+  assert.equal(scan('.a{padding:url(var(--sp-2))}').tokenUses, 0)
+  assert.equal(scan('.a{padding:url(var(--sp-2,8px))}').tokenUses, 0)
+  assert.deepEqual(scan('.a{padding:url(var(--sp-2,8px))}').exact, [])
+  assert.equal(scan('.a{padding:xurl(var(--sp-2));margin:my-url(var(--sp-3))}').tokenUses, 2)
+  assert.deepEqual(spacingTokenClasses('.a{padding:xurl(var(--sp-2))}'), ['a'])
+  assert.deepEqual(scan('.a{background:url("/*");padding:8px}').exact.map(d => d.px), ['8px'])
+  assert.deepEqual(scan('.a{background:url( "/*" );padding:8px}').exact.map(d => d.px), ['8px'])
+  assert.deepEqual(scan('.a{background:url( /* );padding:8px}').exact.map(d => d.px), ['8px'])
+  assert.deepEqual(scan('.a{background:url(a\\)/*);padding:8px}').exact.map(d => d.px), ['8px'])
+  assert.deepEqual(scan('.a{background:u\\72l(/*);padding:8px} .b{background:url(*/)}').exact.map(d => d.px), ['8px'])
+  assert.deepEqual(scan('.a{background:\\75rl(/*);padding:8px} .b{background:url(*/)}').exact.map(d => d.px), ['8px'])
+  assert.equal(scan('.a{padding:\\78 url(var(--sp-2))}').tokenUses, 1)
+  assert.deepEqual(scan('.a{p\\61 dding:8px}').exact.map(d => d.px), ['8px'])
+  assert.deepEqual(scan('.a{padding:v\\61r(--sp-2,8px)}').exact, [])
+  assert.equal(scan('.a{padding:v\\61r(--sp-2,8px)}').tokenUses, 1)
+  assert.deepEqual(scan('.a{padding:v\\61r(--x,12px)}').exact.map(d => d.px), ['12px'])
+  assert.deepEqual(scan('.a{padding:var(--sp\\-2,8px)}').exact, [])
+  assert.equal(scan('.a{padding:var(--sp\\-2,8px)}').tokenUses, 1)
+  assert.deepEqual(spacingTokenClasses('.a{padding:var(--sp\\-2)}'), ['a'])
+  assert.deepEqual(scan('.a{--p\\61 d:12px;padding:var(--pad)}').exact.map(d => d.px), ['12px'])
+  assert.deepEqual(scan('.a{--pad:12px;padding:var(--p\\61 d)}').exact.map(d => d.px), ['12px'])
+  assert.deepEqual(spacingTokenClasses('.m\\-ops\\-panel{padding:var(--sp-2)}'), ['m-ops-panel'])
+  assert.deepEqual(scan('.a{padding:8\\70 x;margin:8p\\78}').exact.map(d => d.px), ['8px', '8px'])
+  assert.deepEqual(scan('@\\70 roperty --pad{initial-value:12px} .a{padding:var(--pad)}').exact.map(d => d.px), ['12px'])
+  assert.deepEqual(scan('.a{--p\\e1 d:12px;padding:var(--pád)}').exact.map(d => d.px), ['12px'])
+  assert.deepEqual(spacingTokenClasses('.\\31 23{padding:var(--sp-2)}'), ['123'])
+  assert.deepEqual(scan('.a{padding\\:8px}').px, [])
+  assert.deepEqual(scan('.a{--x:1\\;padding:8px}').exact, [])
+  assert.deepEqual(spacingTokenClasses('.a\\.b{padding:var(--sp-2)}'), ['a\ufffdb'])
+  assert.deepEqual(spacingTokenClasses('.a\\{x{padding:var(--sp-2)}'), ['a\ufffdx'])
+  assert.deepEqual(scan('.a{background:\\/*;padding:8px}').exact.map(d => d.px), ['8px'])
+  assert.deepEqual(scan('.a{background:\\2f *;padding:8px}').exact.map(d => d.px), ['8px'])
+  assert.deepEqual(scan('.a{background:url (/*);padding:8px} .b{background:url (*/)}').exact, [])
+  assert.deepEqual(scan('.a{background:url(/*x*/"/*");padding:8px}').exact.map(d => d.px), ['8px'])
+  assert.equal(scan('.a{padding:url(/*x*/var(--sp-2))}').tokenUses, 0)
+  assert.equal(scan('.a{padding:var(--sp\\2d 2)}').tokenUses, 1)
+  assert.deepEqual(scan('.a{p\\000061dding:8px}').exact.map(d => d.px), ['8px'])
+  assert.deepEqual(scan('.a{background:/\\*;padding:8px}').exact.map(d => d.px), ['8px'])
 })
 
 test('#2105 載入 relogin-drawer 的頁面都有載入定義 token 的 kit.css（toast 還沒載 kit.css 時，toast 目錄含子目錄與所有副檔名的檔都不能用遷移的間距規則）', () => {
