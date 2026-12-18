@@ -1,6 +1,6 @@
 
 import { modStatusLine } from '../settings/mod-line.mjs'
-import { AsnButton } from '../core/ui-kit.mjs'
+import { AsnButton, AsnNote, AsnStatus } from '../core/ui-kit.mjs'
 
 export const PI_DOC_URL = 'https://github.com/earendil-works/pi'
 
@@ -55,7 +55,7 @@ export async function runConnect(choice, ops, { piDetected = false } = {}) {
 }
 
 export const ConnectStep = {
-  components: { AsnButton },
+  components: { AsnButton, AsnNote, AsnStatus },
   props: {
     api: { type: Object, required: true },
   },
@@ -87,14 +87,14 @@ export const ConnectStep = {
   },
   template: `<div class="onboard-form connect-step">
       <b>{{ T.head }}</b>
-      <p class="login-sub onboard-hint">{{ T.hint }}</p>
+      <asn-note>{{ T.hint }}</asn-note>
       <label class="connect-card" :class="{ off: !piDetected }"><input type="checkbox" v-model="choice.pi" :disabled="busy || !!results || !piDetected"><span><b>{{ T.piTitle }}</b>
         <small v-if="piDetected">{{ T.piDesc }}</small>
         <small v-else>{{ T.piMissing }}（<a :href="PI_DOC_URL" @click.prevent="openDoc">{{ T.piDoc }}</a>）</small>
         <asn-button v-if="piDetected" @click.prevent="login">{{ T.piLogin }}</asn-button>
         <small v-if="loginMsg">{{ loginMsg }}</small>
-        <small v-if="resultOf('pi')" :class="{ 'login-err': !resultOf('pi').ok }">{{ resultOf('pi').text }}</small></span></label>
-      <label class="connect-card"><input type="checkbox" checked disabled><span><b>{{ T.modTitle }}</b><small>{{ T.modDesc }}</small><small v-if="resultOf('mod') && resultOf('mod').text" :class="{ 'login-err': !resultOf('mod').ok }">{{ resultOf('mod').text }}</small></span></label>
+        <asn-status kind="fail" v-if="resultOf('pi') && !resultOf('pi').ok" :text="resultOf('pi').text"></asn-status><small v-if="resultOf('pi') && resultOf('pi').ok && resultOf('pi').text">{{ resultOf('pi').text }}</small></span></label>
+      <label class="connect-card"><input type="checkbox" checked disabled><span><b>{{ T.modTitle }}</b><small>{{ T.modDesc }}</small><asn-status kind="fail" v-if="resultOf('mod') && !resultOf('mod').ok" :text="resultOf('mod').text"></asn-status><small v-if="resultOf('mod') && resultOf('mod').ok && resultOf('mod').text">{{ resultOf('mod').text }}</small></span></label>
       <asn-button level="primary" v-if="!results" :disabled="busy" @click="submit">{{ busy ? T.running : T.done }}</asn-button>
       <asn-button level="primary" v-else @click="enter">{{ T.enter }}</asn-button>
     </div>`,

@@ -1,5 +1,5 @@
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
-import { AsnButton } from '../../lib/core/ui-kit.mjs'
+import { AsnButton, AsnNote, AsnStatus } from '../../lib/core/ui-kit.mjs'
 import { LAST_USED_LABEL, bindNext, PROVIDERS, SKIP_LABEL, STILL_RUNNING_NOTE, canStart, errorText, phaseText, showSkip } from '../../lib/account/login.mjs'
 import { RESIZE_DIRS, authApi, createWindowHub, ctl, mobileStateApi, resizeFrom, shellApi } from '../../lib/core/tauri.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
@@ -60,6 +60,8 @@ const app = createApp({
   },
 })
 app.component('asn-button', AsnButton)
+app.component('asn-note', AsnNote)
+app.component('asn-status', AsnStatus)
 const vm = app.mount('#app')
 const resumed = !info.can_skip_login && (await authApi.status().catch(() => null))?.signed_in ? vm.finish() : null
 blockContextMenu(document)
