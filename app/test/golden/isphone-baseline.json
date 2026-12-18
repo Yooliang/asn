@@ -11,6 +11,5 @@
   "pages/login/login.html": 1,
   "pages/login/login.js": 7,
   "pages/onboard/onboard.html": 1,
-  "pages/onboard/onboard.js": 3,
-  "parts/notice-page.mjs": 2
+  "pages/onboard/onboard.js": 3
 }

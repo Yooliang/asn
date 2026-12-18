@@ -5,6 +5,7 @@ import { Window } from 'happy-dom'
 import { cases } from '../partner-menu-cases.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 import { styleCss } from '../helpers/ui-css.mjs'
+import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 
 const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })
 const hadVue = Object.getOwnPropertyDescriptor(globalThis, 'Vue')
@@ -54,7 +55,7 @@ test('#4516 窄版不在對話畫面時聊天區已經是手機樣式，但不�
   let refreshed = 0
   const n = useNarrowChat({
     ui: reactive({ active: c.friend.id }), paneOnly, mergedTabs: ref([c.friend]), skin: ref('line'), askBox: ref(null), paneOf: () => null,
-    opsCtx: computed(() => c.ctx), refreshOpsCtx: () => { refreshed++ }, runOp: () => {}, openGroup: () => {}, voice: { state: { mic: { phase: 'idle' }, tts: { error: '' } }, speak() {} }, isPhone: true,
+    opsCtx: computed(() => c.ctx), refreshOpsCtx: () => { refreshed++ }, runOp: () => {}, openGroup: () => {}, voice: { state: { mic: { phase: 'idle' }, tts: { error: '' } }, speak() {} }, isPhone: true, caps: capsAndroid,
   })
   assert.equal(n.friend.value?.id, c.friend.id)
   assert.equal(n.stackClass.value['m-chat'], true)

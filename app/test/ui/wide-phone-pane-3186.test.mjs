@@ -4,6 +4,8 @@ import fs from 'node:fs'
 import { mountComponent } from '../helpers/render.mjs'
 import '../helpers/saved-loc-pane.mjs'
 import { cases } from '../partner-menu-cases.mjs'
+import { capsAndroid } from '../../ui/shells/caps-android.mjs'
+import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 
 const { ChatPane } = await import('../../ui/lib/chat/chatpane.mjs')
 const { PHONE_WHY } = await import('../../ui/lib/chat/actionbar.mjs')
@@ -52,7 +54,7 @@ function mountWide(isPhone, { pane = null, dict = null, records = false } = {}) 
       n = useNarrowChat({
         ui, paneOnly: V.ref(''), mergedTabs: V.ref([CASE.friend, OTHER]), skin: V.ref('aero'), askBox: V.ref(null),
         paneOf: () => pane, opsCtx: V.computed(() => CASE.ctx), refreshOpsCtx: () => {}, runOp: () => {}, openGroup: () => {},
-        call: CALL, voice: SPEAK, dict, sheetNav, isPhone, barApi: isPhone ? BAR : null,
+        call: CALL, voice: SPEAK, dict, sheetNav, isPhone, caps: isPhone ? capsAndroid : capsDesktop, barApi: isPhone ? BAR : null,
       })
       return () => V.h('i')
     },
