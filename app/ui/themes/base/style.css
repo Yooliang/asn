@@ -98,20 +98,6 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .dlg.partner-dlg{width:min(480px,100%)}
 .partner-dlg .dlg-body{display:flex;flex-direction:column;gap:var(--sp-2)}
 .keep-lines{white-space:pre-line}
-.permission-risk{margin:0 0 var(--sp-2);padding:7px 10px;border-left:4px solid;border-radius:3px;font-size:12px;line-height:1.5}
-.permission-risk b{display:block;font-weight:700}
-.permission-risk p{margin:2px 0 0}
-.permission-opt{position:relative;overflow:hidden}
-.permission-opt.hold{user-select:none;-webkit-user-select:none}
-.permission-opt .permission-opt-t,.permission-opt .permission-hold-tip{position:relative}
-.permission-hold-tip{margin-left:var(--sp-2);font-size:11px;font-weight:400;opacity:.75}
-.permission-fill{position:absolute;inset:0;width:0;transition:width .12s linear;pointer-events:none}
-.permission-opt.holding .permission-fill{width:100%;transition:width 1s linear}
-@media (prefers-reduced-motion:reduce){.permission-opt.holding .permission-fill{transition:none;width:100%}}
-.permission-hint{margin:var(--sp-2) 0 10px;white-space:pre-line;font-size:13px;line-height:1.45}
-.permission-opts{display:flex;flex-direction:column;gap:6px;margin:0 0 var(--sp-2)}
-.permission-opt{white-space:normal;text-align:left}
-.permission-text{margin:0 0 var(--sp-2);max-height:280px;overflow:auto;white-space:pre-wrap;word-break:break-word;font-size:12px;line-height:1.4}
 .partner-dlg label{display:flex;flex-direction:column;gap:3px;font-size:12px}
 .partner-step{display:flex;flex-direction:column;gap:var(--sp-2)}
 .partner-step .set-input,.partner-step .set-sel{box-sizing:border-box;min-height:28px}
@@ -415,7 +401,7 @@ button,input,select,textarea{color:inherit}
 .dp-fold-bar,.dp-fold-strip{border-color:var(--line);background:linear-gradient(var(--panel-head),var(--panel-soft));color:var(--muted)}
 .msg .m-body.tone-same,.msg .m-body.tone-me,.msg .m-body.tone-them{border-color:transparent}
 #app.win .shell.narrow-frame .list .g-head{color:var(--title-fg)}
-.shell.nsw-chat-peek.only-list > .chat-area{background:var(--panel)}
+.shell.nsw-chat-peek > .chat-area{background:var(--panel)}
 .shell.narrow-frame .nsw-pg{background:inherit}
 .nf-host{background:var(--panel)}
 .ctab-x{background:transparent;color:var(--muted)}

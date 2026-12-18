@@ -28,7 +28,7 @@ import { linuxSignPublish } from './linux_publish.mjs'
 import { makeAsnCli, asnCliFail, formatPostFailedMarker } from './asn_cli.mjs'
 import { EXIT_HEAD_BEHIND } from './auto_publish_core.mjs'
 import { StepError, bad, keepSameVersionLinux, trimmed } from './linux_latest_lib.mjs'
-import { checkTagRefs, gitAncestorProbe, notOnRefsMessage, baseRefOfTag, LINE_FETCH_ARGS, RELEASE_LINE_ENABLED } from './release_line.mjs'
+import { checkTagRefs, gitAncestorProbe, notOnRefsMessage, baseRefOfTag, LINE_FETCH_ARGS } from './release_line.mjs'
 
 export const WORKFLOW = '.github/workflows/asn-release.yml'
 export const ARTIFACT_WHITELIST = ['asn-installer-unsigned', 'asn-installer-signed', 'asn-site-draft', 'asn-aab', 'asn-debug']
@@ -88,7 +88,6 @@ export async function localSignPublish(opts, deps) {
   const now = deps.now ?? Date.now
   const { tag, version, dryRun } = opts
   const room = opts.room ?? null
-  const releaseLine = deps.releaseLine ?? RELEASE_LINE_ENABLED
   const completed = []
   const st = { step: 0, name: '' }
   const S = {}
@@ -119,7 +118,7 @@ export async function localSignPublish(opts, deps) {
       if (!hist) bad('讀不到 site_official/ 的 git 歷史（git log -- site_official/ 失敗或沒有結果）：官網部署前檢查會靜默當成沒歷史，不繼續')
       if (!dryRun && !room) bad('沒有群組代號：用 --room 或環境變數 ASN_RELEASE_ROOM（失敗與完成都要貼群組）')
       git(['fetch', 'origin', 'main', '--tags', '--quiet'])
-      if (releaseLine) git(LINE_FETCH_ARGS)
+      git(LINE_FETCH_ARGS)
       S.tagSha = trimmed(git(['rev-parse', `${tag}^{commit}`]))
       if (!/^[0-9a-f]{40}$/.test(S.tagSha)) bad(`讀不到標籤 ${tag} 的 commit`)
       const head = trimmed(git(['rev-parse', 'HEAD']))
@@ -139,8 +138,8 @@ export async function localSignPublish(opts, deps) {
     })
 
     await step(1, '來源綁定', async () => {
-      { const res = checkTagRefs(tag, gitAncestorProbe(git, S.tagSha), releaseLine); if (!res.ok) bad(notOnRefsMessage(tag, res.tried)) }
-      S.base = baseRefOfTag(tag, gitAncestorProbe(git, S.tagSha), releaseLine)
+      { const res = checkTagRefs(tag, gitAncestorProbe(git, S.tagSha)); if (!res.ok) bad(notOnRefsMessage(tag, res.tried)) }
+      S.base = baseRefOfTag(tag, gitAncestorProbe(git, S.tagSha))
       const a = blobOf(tag, WORKFLOW), b = blobOf(S.base, WORKFLOW)
       if (!a || !b) bad(`讀不到 ${WORKFLOW}（標籤或 ${S.base} 上沒有）`)
       if (a !== b) bad(`標籤上的 ${WORKFLOW} 與 ${S.base} 上的不同（位元組不相同）`)

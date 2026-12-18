@@ -117,10 +117,6 @@ test('聊天頁接線：輸入框旁沒有終端圖示，入口只在上面那�
   assert.match(read('ui', 'lib', 'term/term-view.mjs'), /const target = props\.id \? \{ id: props\.id \} : \{ partnerId: props\.partnerId \}/, '開畫面給編號或代號')
 })
 
-test('出口：看畫面三個指令與開畫面都送夥伴代號，不送名字', () => {
-  assert.match(jsSource('ui/pages/list/list.js'), /termRemoteApi\.viewActive\(item\.partner_id\)/, '提醒帶的代號')
-})
-
 test('聊天頁接線：重開提示不再常駐在大按鈕下方，改放在按鈕說明；狀態帶進按鈕', () => {
   const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.ok(!pane.includes('termEntryView.note" role="note"'), '按鈕下方不再有常駐小字')

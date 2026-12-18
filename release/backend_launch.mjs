@@ -25,13 +25,15 @@ export function runBackendFromMain(deps, { dryRun = false, tmpRoot = os.tmpdir()
 
 const rounds = new WeakMap()
 
+const lostNotice = what => ({ noAlert: true, failNote: `後台自動部署的${what}通知沒貼到群組，內容看 auto-publish.log` })
+
 function report(state, r, post) {
   const open = GATE_OPEN.exec(r.stdout ?? '')?.[1]
   if (open) state.urgent = gateOpenMessage(open)
   if (state.urgent && post(state.urgent)) state.urgent = ''
   if (open) return
   if (r.status !== 0) {
-    if (state.told !== 'failed' && post(BACKEND_FAILED_MESSAGE, { noAlert: true })) state.told = 'failed'
+    if (state.told !== 'failed' && post(BACKEND_FAILED_MESSAGE, lostNotice('「沒做成」'))) state.told = 'failed'
     return
   }
   const deployed = DEPLOYED.exec(r.stdout ?? '')
@@ -40,7 +42,7 @@ function report(state, r, post) {
   const repeated = blocked !== '' && blocked === state.seen
   state.seen = blocked
   if (!blocked) state.told = ''
-  else if (repeated && state.told !== blocked && post(blockedMessage(blocked), { noAlert: true })) state.told = blocked
+  else if (repeated && state.told !== blocked && post(blockedMessage(blocked), lostNotice('「要人處理」'))) state.told = blocked
 }
 
 export function backendRound(opts, deps, post, { run = runBackendFromMain } = {}) {

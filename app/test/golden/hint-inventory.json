@@ -7,34 +7,19 @@
    "m-perm-warn-h",
    "older-note",
    "op-strip",
-   "permission-hint",
-   "permission-hold-tip",
-   "permission-risk",
    "term-view-ask"
   ],
   "不納入-元件內": [
-   "an-msg",
-   "att-ov",
    "call-end-note",
-   "call-note",
-   "call-status",
    "m-err",
    "m-note",
-   "m-term-copied",
    "menu-shared",
    "pv-msg",
-   "term-remote-state",
-   "term-view-loading",
    "term-view-lost",
-   "term-view-paste",
-   "term-wait-cover",
-   "term-wait-note",
    "voice-install",
    "warn"
   ],
-  "不納入-按鈕": [
-   "fpm-tip"
-  ],
+  "不納入-按鈕": [],
   "不納入-規範外": [
    "boot-fail",
    "m-hint",

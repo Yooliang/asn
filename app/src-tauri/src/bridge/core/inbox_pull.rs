@@ -2,20 +2,27 @@
 use super::*;
 
 impl Core {
-    // ---- 收信 ----
-    /// 拉一次；失敗就記 log 並排短退避重試（5s→10s→20s→40s→60s，成功後歸零）
     pub async fn pull(&mut self, why: &str, now: u64) {
+        self.pull_scoped(why, now, true).await;
+    }
+
+    pub async fn pull_mail(&mut self, why: &str, now: u64) {
+        self.pull_scoped(why, now, false).await;
+    }
+
+    async fn pull_scoped(&mut self, why: &str, now: u64, full: bool) {
         self.now = now;
         self.retry_at = None;
         let r = self.pull_once().await;
-        // 遠端開視窗與群組跟信件各走各的：失敗只記 log，不影響信件的退避重試
-        if let Some(l) = self.launcher.clone() {
-            l.pull().await;
+        if full {
+            if let Some(l) = self.launcher.clone() {
+                l.pull().await;
+            }
+            if let Some(p) = self.partner_ops.clone() {
+                p.pull().await;
+            }
+            self.pull_rooms(now).await;
         }
-        if let Some(p) = self.partner_ops.clone() {
-            p.pull().await;
-        }
-        self.pull_rooms(now).await;
         match r {
             Ok(_) => self.fail_step = 0,
             Err(e) => {

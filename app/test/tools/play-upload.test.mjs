@@ -4,16 +4,16 @@ import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import http from 'node:http'
-import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { DEFAULT_TRACKS, degradedMessage, getAccessToken, loadServiceAccount, makeJwt, makeRequester, maxPlayCode, publishAab, releaseNotes, reportAlpha } from '../../../release/play-upload.mjs'
+import { tmpDir } from '../helpers/tmp-dir.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } })
 const keyBody = privateKey.split('\n').filter(l => l && !l.startsWith('-----')).join('')
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'play-upload-'))
+const tmp = tmpDir('play-upload-')
 const aab = path.join(tmp, 'x.aab')
 fs.writeFileSync(aab, crypto.randomBytes(2048))
 const saFile = path.join(tmp, 'sa.json')

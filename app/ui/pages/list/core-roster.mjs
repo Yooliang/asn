@@ -24,6 +24,7 @@ import { narrowShell, onDesktopResize } from '../../lib/roster/narrow-shell.mjs'
 import { createNarrowBack } from '../../lib/roster/narrow-back.mjs'
 import { createNarrowFourth, narrowFourthState } from '../../lib/roster/narrow-fourth.mjs'
 import { createNarrowLeaveAsk, narrowLeaveState } from '../../lib/roster/narrow-leave-ask.mjs'
+import { createWideKeyLeave } from '../../lib/roster/wide-key-leave.mjs'
 import { bindSheetBack } from '../../lib/mobile/sheet-back.mjs'
 import { createHangUpOnBack } from '../../lib/mobile/phone-call.mjs'
 import { normalizeSession, snapshotSession } from '../../lib/chat/session.mjs'
@@ -183,6 +184,9 @@ export const narrowSheetGate = {
 }
 export const pushNarrowSheet = record => narrowBack.pushSheet(record)
 export const narrowHangUpOnBack = createHangUpOnBack({ history: window.history, blocked: () => narrowSheetNav.sheet !== '' || narrowSheetGate.busy(), ensureRecord: () => narrowBack.hold(), restores: () => narrowNow().narrow })
+const wideKeyOnBack = createHangUpOnBack({ history: window.history, blocked: () => narrowSheetNav.sheet !== '' || narrowSheetGate.busy(), ensureRecord: () => narrowBack.hold(), restores: () => narrowNow().narrow })
+export const heldForKey = createWideKeyLeave({ watch, leave: narrowLeave, st: narrowLeaveSt, nav: narrowSheetNav, hold: wideKeyOnBack.hold, isWide: () => isPhone && !narrowNow().narrow })
+window.addEventListener('popstate', e => { if (wideKeyOnBack.swallow()) e.stopImmediatePropagation() })
 window.addEventListener('popstate', e => { if (narrowHangUpOnBack.swallow()) e.stopImmediatePropagation() })
 window.addEventListener('popstate', e => { narrowBack.onPop(e.state); narrowFourth.onPop(e.state) })
 export const lookNow = computed(() => effectiveLook(skin.value, { dpMode: ui.dpMode, bubble: ui.bubble }))

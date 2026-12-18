@@ -14,9 +14,10 @@ export const NARROW_CHAT_PANE_PROPS = Object.freeze({
 
 const PHONE_INPUT_PROPS = Object.freeze({ enterSends: false, active: false })
 
-export const narrowChatPaneProps = ({ isPhone = false } = {}) => Object.freeze({
+export const narrowChatPaneProps = ({ isPhone = false, touchKeyboard = false } = {}) => Object.freeze({
   ...NARROW_CHAT_PANE_PROPS,
-  ...(isPhone ? PHONE_INPUT_PROPS : {}),
+  ...(touchKeyboard ? { enterSends: false } : {}),
+  ...(isPhone ? { active: false } : {}),
 })
 
 export const widePhoneChatPaneProps = () => Object.freeze({
