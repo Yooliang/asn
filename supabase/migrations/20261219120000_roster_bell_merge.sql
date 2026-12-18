@@ -7,7 +7,7 @@ create table if not exists relay.roster_bell_conf (
 insert into relay.roster_bell_conf (id) values (true) on conflict (id) do nothing;
 
 create table if not exists relay.roster_bells (
-  acct text primary key,
+  tenant_id uuid primary key references relay.tenants(id) on delete cascade,
   rung_at timestamptz,
   pending_nodes text[] not null default '{}'
 );
@@ -24,37 +24,39 @@ create or replace function relay.roster_bell(p_node text, p_changed boolean)
 as $function$
 declare
   v_tenant uuid;
-  v_acct text;
   v_gap interval;
   v_rung timestamptz;
   v_pending text[];
   v_topics jsonb;
+  v_added boolean := false;
 begin
   select n.tenant_id into v_tenant from relay.nodes n where n.id = p_node;
-  v_acct := coalesce(v_tenant::text, '-');
-  if not p_changed and not exists (select 1 from relay.roster_bells b where b.acct = v_acct and cardinality(b.pending_nodes) > 0) then
+  if v_tenant is null or (not p_changed and not exists (select 1 from relay.roster_bells b where b.tenant_id = v_tenant and cardinality(b.pending_nodes) > 0)) then
     return jsonb_build_object('topics', '[]'::jsonb);
   end if;
   select make_interval(secs => c.gap_seconds) into v_gap from relay.roster_bell_conf c where c.id;
   v_gap := coalesce(v_gap, interval '30 seconds');
-  insert into relay.roster_bells (acct) values (v_acct) on conflict (acct) do nothing;
-  select b.rung_at, b.pending_nodes into v_rung, v_pending from relay.roster_bells b where b.acct = v_acct for update;
+  insert into relay.roster_bells (tenant_id) values (v_tenant) on conflict (tenant_id) do nothing;
+  select b.rung_at, b.pending_nodes into v_rung, v_pending from relay.roster_bells b where b.tenant_id = v_tenant for update;
   if p_changed and not (p_node = any (v_pending)) then
     v_pending := v_pending || p_node;
+    v_added := true;
   end if;
   if cardinality(v_pending) = 0 then
     return jsonb_build_object('topics', '[]'::jsonb);
   end if;
   if v_rung is not null and v_rung > now() - v_gap then
-    update relay.roster_bells set pending_nodes = v_pending where acct = v_acct;
+    if v_added then
+      update relay.roster_bells set pending_nodes = v_pending where tenant_id = v_tenant;
+    end if;
     return jsonb_build_object('topics', '[]'::jsonb,
-      'due_ms', greatest(1, ceil(extract(epoch from (v_rung + v_gap - now())) * 1000))::int);
+      'due_ms', least(ceil(extract(epoch from v_gap) * 1000), greatest(1, ceil(extract(epoch from (v_rung + v_gap - now())) * 1000)))::int);
   end if;
-  update relay.roster_bells set rung_at = now(), pending_nodes = '{}' where acct = v_acct;
+  update relay.roster_bells set rung_at = now(), pending_nodes = '{}' where tenant_id = v_tenant;
   select coalesce(jsonb_agg(distinct o.bell_topic), '[]'::jsonb) into v_topics
     from relay.nodes o
     where o.status = 'active' and o.bell_topic is not null
-      and o.tenant_id is not distinct from v_tenant
+      and o.tenant_id = v_tenant
       and o.last_seen_at > now() - interval '10 minutes'
       and not (cardinality(v_pending) = 1 and o.id = v_pending[1]);
   return jsonb_build_object('topics', v_topics);

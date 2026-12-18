@@ -1,7 +1,8 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { flushRosterBellLater, ROSTER_BELL_MARGIN_MS, rosterBellDueMs } from "./roster_bell.ts";
+import { flushRosterBellLater, ROSTER_BELL_DUE_MAX_MS, ROSTER_BELL_MARGIN_MS, rosterBellDueMs, scheduleRosterBellFlush } from "./roster_bell.ts";
 
 const index = Deno.readTextFileSync(new URL("../relay/index.ts", import.meta.url));
+const sql = Deno.readTextFileSync(new URL("../../migrations/20261219120000_roster_bell_merge.sql", import.meta.url));
 
 function fake(replies: Array<{ data: unknown; error?: unknown }>) {
   const calls: Array<[string, Record<string, unknown>]> = [];
@@ -67,10 +68,45 @@ Deno.test("到點補敲：別台已經補敲過（資料庫回空）就不敲；
   assertEquals(logged[0][0], "roster bell flush failed");
 });
 
-Deno.test("relay Edge Function：名單回報帶待送秒數時，在背景排到點補敲，門鈴種類照舊是 roster", () => {
+Deno.test("到點補敲：資料庫拒絕（設備在等待中被停用）不敲、寫進 log", async () => {
+  const logged: unknown[][] = [];
+  const orig = console.error;
+  console.error = (...a: unknown[]) => { logged.push(a); };
+  try {
+    const f = fake([{ data: { error: "forbidden" } }]);
+    await flushRosterBellLater(f.deps, "n1", 10);
+    assertEquals(f.rung, []);
+  } finally {
+    console.error = orig;
+  }
+  assertEquals(logged.map((l) => l[0]), ["roster bell flush refused"]);
+});
+
+Deno.test("排補敲：名單回應帶待送秒數才在背景排，照傳這台與秒數；沒帶就不排", async () => {
+  const f = fake([{ data: { bell_topics: ["z"] } }]);
+  const jobs: Promise<unknown>[] = [];
+  const deps = { ...f.deps, background: (p: Promise<unknown>) => { jobs.push(p); } };
+  assertEquals(scheduleRosterBellFlush(deps, "n1", { count: 1, bell_topics: [] }), false);
+  assertEquals(scheduleRosterBellFlush(deps, "n1", null), false);
+  assertEquals(jobs.length, 0);
+  assertEquals(scheduleRosterBellFlush(deps, "n7", { count: 1, bell_topics: [], bell_due_ms: 2500 }), true);
+  assertEquals(jobs.length, 1);
+  await jobs[0];
+  assertEquals(f.slept, [2500 + ROSTER_BELL_MARGIN_MS]);
+  assertEquals(f.calls, [["asn_relay_roster_bell_flush", { p_node: "n7" }]]);
+  assertEquals(f.rung, ["z"]);
+});
+
+Deno.test("待送秒數上限跟設定表秒數上限一致：設定改大，後台也要一起改", () => {
+  const m = sql.match(/check \(gap_seconds between 0 and (\d+)\)/);
+  assert(m);
+  assertEquals(Number(m[1]) * 1000, ROSTER_BELL_DUE_MAX_MS);
+  assert(/least\(ceil\(extract\(epoch from v_gap\) \* 1000\)/.test(sql));
+});
+
+Deno.test("relay Edge Function：名單回報後先敲這次的門鈴，再把整份回應交給排補敲，用這台的編號、背景執行、門鈴種類照舊是 roster", () => {
   const i = index.indexOf("rosterBellTopics(data)");
-  const j = index.indexOf("rosterBellDueMs(data)");
-  const k = index.indexOf("signal.background(flushRosterBellLater(");
-  assert(i > 0 && j > i && k > j);
-  assert(/flushRosterBellLater\(\{[^}]*ring: \(t\) => ring\(t, ROSTER_BELL\)/.test(index.slice(k)));
+  const k = index.indexOf("scheduleRosterBellFlush(");
+  assert(i > 0 && k > i);
+  assert(/const ringRoster = \(t: string\) => ring\(t, ROSTER_BELL\);\n\s*for \(const t of rosterBellTopics\(data\)\) await ringRoster\(t\);\n\s*scheduleRosterBellFlush\(\{[^\n]*ring: ringRoster,[^\n]*background: signal\.background \}, me\.id, data\);/.test(index));
 });
