@@ -1,12 +1,8 @@
-// #2746 手機版「項目還在不在」：把整條手機路線用假的接起來——假的 Rust 存檔位置表（會記項目位址 uri）、假的外殼 AsnAndroid（系統下載清單，講 JSON）、
-// 加上真的 androidBridge、createPhoneSaved（這兩個是被測的東西，不假）。ChatPane 只會拿到 photoApi 的結果。
-// 假外殼照 Kotlin 那邊的規則：exportFile 回 {"label":"下載/ASN/實際檔名","uri":"content://media/external/downloads/<編號>"}（同名時系統改成「檔名 (1)」）；
-// exportedStillThere 收 JSON 字串陣列、回 [{uri,state}]：格式不合或超過 50 個的回 unknown，有就 here、沒有就 gone。
-// 失敗照 Kotlin 的 ExportedItem.failureJson（#2751）：exportFile 失敗回 {"error":"原因代碼","detail":"…"}，openDownloads 成功回 {"ok":true}、失敗回同樣的失敗 JSON。
-import { androidBridge, openDownloadsOnPhone, savePhotoOnPhone } from '../../ui/lib/mobile/mobile.mjs'
+import { openDownloadsOnPhone, savePhotoOnPhone } from '../../ui/lib/mobile/mobile.mjs'
+import { androidBridge } from '../../ui/shells/android-bridge.mjs'
 import { createPhoneSaved } from '../../ui/lib/mobile/mobile-saved.mjs'
 
-const ITEM_URI = /^content:\/\/media\/external\/downloads\/[0-9]{1,20}$/   // 假 Rust 與假外殼各自照真的那條規則擋（真的只在 Rust 與 Kotlin 各一份）
+const ITEM_URI = /^content:\/\/media\/external\/downloads\/[0-9]{1,20}$/
 const baseName = p => String(p).split('/').pop()
 export const itemUri = n => `content://media/external/downloads/${n}`
 

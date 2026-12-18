@@ -8,6 +8,7 @@ import { loadCloudNodes, saveCloudNodes, nextCloudNodes, sameNodes } from '../..
 import { autoFoldSide, isNarrow, sideAutoFolded, toggleCollapsed } from '../../lib/roster/merge.mjs'
 import { narrowShell } from '../../lib/roster/narrow-shell.mjs'
 import { createNarrowSwipe, narrowChatTransform, narrowNeighborKey, narrowPageOffset, narrowSettleLoop, narrowTrackIndex, narrowPagerTransform, narrowSwipeShift, narrowSwipeState } from '../../lib/roster/narrow-swipe.mjs'
+import { perf } from '../../lib/perf/perf-trace.mjs'
 import { FOURTH_CHECK_MS, narrowFourthLabel } from '../../lib/roster/narrow-fourth.mjs'
 import { chatTabHint, createNarrowChatTab } from '../../lib/roster/narrow-chat-tab.mjs'
 import { rememberNarrowTab, narrowSaveTab } from '../../lib/roster/narrow-phone-frame.mjs'
@@ -88,6 +89,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const sideLocked = computed(() => sideAutoFolded({ mode: ui.mode, width: win.width, collapsed: ui.collapsed }))
     const toggleDp = () => { if (sideLocked.value) return; ui.collapsed = toggleCollapsed(ui.collapsed) }
     const backToList = () => narrowBack.back()
+    if (caps.perfTrace) perf.install({ core, narrowBack })
     const fourthViewing = computed(() => narrowFourthSt.viewing && paneOnly.value === 'list')
     const fourthLabel = computed(() => (paneOnly.value === '' ? null : narrowFourthLabel(narrowFourthSt.fourth, narrowSetSt)))
     const fourthHead = computed(() => narrowPageHead(narrowFourthSt.fourth?.page, { devices: deviceTree.value, hiddenTag: DEVICE_TEXT.hiddenTag }))

@@ -231,7 +231,7 @@ test('#3826 守門：外殼有連續聽的入口，網頁在外殼支援時走�
   assert.match(kt, /onEndOfSegmentedSession/)
   const bridge = read('src-tauri/gen/android/app/src/main/java/tw/yooliang/asn/AsnBridge.kt')
   assert.match(bridge, /fun callListenSegmented\(/)
-  const web = read('ui/lib/mobile/mobile.mjs')
+  const web = read('ui/shells/android-bridge.mjs')
   assert.match(web, /typeof b\.callListenSegmented === 'function'/)
 })
 

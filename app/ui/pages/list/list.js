@@ -29,7 +29,7 @@ import { emo, initial, plain } from '../../lib/chat/text.mjs'
 import { ChatPane } from '../../lib/chat/chatpane.mjs'
 import { TermView } from '../../lib/term/term-view.mjs'
 import { ActionBar } from '../../lib/chat/actionbar.mjs'
-import { AsnButton, AsnNote, AsnStatus } from '../../lib/core/ui-kit.mjs'
+import { AsnActions, AsnButton, AsnNote, AsnStatus } from '../../lib/core/ui-kit.mjs'
 import { AsnAvatar } from '../../lib/avatar/avatar-badge.mjs'
 import { GroupSheet } from '../../lib/rooms/group-sheet.mjs'
 import { AsnRoomAvatar } from '../../lib/avatar/room-avatar.mjs'
@@ -600,6 +600,7 @@ app.component('term-view', TermView)
 app.component('action-bar', ActionBar)
 app.component('asn-status', AsnStatus)
 app.component('asn-button', AsnButton)
+app.component('asn-actions', AsnActions)
 app.component('asn-select', AsnSelect)
 app.component('AsnNote', AsnNote)
 app.component('group-sheet', GroupSheet)

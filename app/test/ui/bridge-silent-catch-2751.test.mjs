@@ -8,7 +8,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { androidBridge, openDownloadsOnPhone, savePhotoOnPhone } from '../../ui/lib/mobile/mobile.mjs'
+import { openDownloadsOnPhone, savePhotoOnPhone } from '../../ui/lib/mobile/mobile.mjs'
+import { androidBridge } from '../../ui/shells/android-bridge.mjs'
 import { BRIDGE_FAIL_CODES, EXPORT_FAIL_DEFAULT, OPEN_FAIL_TEXT, exportFailText, parseExportResult, parseOpenResult } from '../../ui/lib/mobile/mobile-saved.mjs'
 import { installUiLog } from '../../ui/lib/core/ui-log.mjs'
 import { plainMessage } from '../../ui/lib/notice/plain-errors.mjs'
@@ -223,7 +224,7 @@ test('#2751 接線：手機頁的「開啟資料夾」走 openDownloadsOnPhone�
   const callers = []
   const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(mjs|js|html)$/.test(e.name) && /\.openDownloads\(/.test(fs.readFileSync(p, 'utf8'))) callers.push(path.relative(path.join(root, 'ui'), p).split(path.sep).join('/')) } }
   walk(path.join(root, 'ui'))
-  assert.deepEqual(callers, ['lib/mobile/mobile.mjs'], '只有外殼橋的 openDownloads 包裝與 openDownloadsOnPhone 在叫外殼的 openDownloads')
+  assert.deepEqual(callers, ['lib/mobile/mobile.mjs'], '只有 openDownloadsOnPhone 在叫外殼橋的 openDownloads')
   const pane = readUi('lib/chat/chatpane/pane-photo.mjs')
   assert.match(pane, /const failBar = \(key, e, owner\) => tell\(key === 'save' \? 'save_failed' : 'photo_failed', \{ text: plainMessage\(e\) \}/, '失敗走底部那一條，字是 plainMessage(e)')
   assert.match(pane, /try \{ await call\(id\) \} catch \(e\) \{ failBar\('save', e, owner\)/, '開資料夾失敗走 failBar，不是空吞')

@@ -14,6 +14,7 @@ import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { isMainScript } from '../build/lib/root.mjs'
+import { removeOrReportAsync } from '../app/test/helpers/tmp-dir.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -152,11 +153,6 @@ function isolatedEnv(file, baseEnv) {
   return { tmp, env: { ...baseEnv, TMPDIR: tmp, TEMP: tmp, TMP: tmp } }
 }
 
-function removeQuietly(dir) {
-  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }) } catch { /* Windows 上偶爾還被佔用，留給系統清 */ }
-}
-
-/** 一支結束後要印的那一組文字（一次印出，並行時不會跟別支交錯） */
 export function formatResult(f, kind, secs, r, pskips = []) {
   const skipNote = pskips.length ? `，因 pglite 略過 ${pskips.length} 項` : ''
   const label = kind === 'passed' ? '過' : kind === 'timeout' ? '逾時' : '失敗'
@@ -187,7 +183,7 @@ export async function runAll(files, { jobs = 1, timeoutSec = 60, requirePglite =
       let r
       try {
         r = await runOne(path.join(dir, f), timeoutSec, { cwd, env, ...(runArgs ? { args: runArgs } : {}), ...(graceSec != null ? { graceSec } : {}) })
-      } finally { removeQuietly(tmp) }
+      } finally { await removeOrReportAsync([tmp]) }
       let kind = classify(r)
       const pskips = requirePglite && kind === 'passed' ? pgliteSkips((r.stdout ?? '') + (r.stderr ?? '')) : []
       if (pskips.length) kind = 'failed'
@@ -197,7 +193,7 @@ export async function runAll(files, { jobs = 1, timeoutSec = 60, requirePglite =
       log(formatResult(f, kind, secs, r, pskips))
     }
   }
-  try { await Promise.all(Array.from({ length: Math.max(1, Math.min(jobs, files.length)) }, worker)) } finally { removeQuietly(sharedDir) }
+  try { await Promise.all(Array.from({ length: Math.max(1, Math.min(jobs, files.length)) }, worker)) } finally { await removeOrReportAsync([sharedDir]) }
   return { res, times, code: res.failed.length || res.timeout.length ? 1 : 0 }
 }
 

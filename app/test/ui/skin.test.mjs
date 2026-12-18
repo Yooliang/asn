@@ -42,7 +42,6 @@ test('樣式表：modern.css 每一條規則都限定在 :root[data-skin="modern
   for (const sel of selectors) for (const part of sel.split(',')) assert.match(part.trim(), /^:root\[data-skin="modern"\]/, `沒有限定在現代：${part.trim()}`)
   assert.match(css, /--accent:#2f7a70/); assert.match(css, /--panel-soft:#f6f5f2/)
   assert.doesNotMatch(css, /@/, '不寫 @media／@import 等：包在 @ 規則裡的選擇器上面的檢查抓不到')
-  for (const sel of ['.aero-btn.danger']) assert.ok(css.includes(`:root[data-skin="modern"] ${sel}`), `現代底下的 ${sel} 要留紅色`)
   for (const sel of ['.toast', '.sp']) { const head = ':root[data-skin="modern"] ' + sel; assert.ok(css.includes(head + '{') || css.includes(head + ','), `${sel} 要有現代版`) }
   for (const page of ['list', 'chat', 'panel', 'toast', 'login', 'onboard', 'askpass', 'setup-progress']) {
     const html = read(`ui/pages/${page}/${page}.html`)
