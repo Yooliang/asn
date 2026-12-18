@@ -40,7 +40,6 @@ mod flags;
 #[path = "shell/first_run.rs"] #[cfg(desktop)]
 mod first_run;
 #[path = "mailroom/heartbeat.rs"] mod heartbeat;
-
 #[path = "mailroom/self_windows.rs"] #[cfg(desktop)]
 mod self_windows;
 #[path = "paths/home.rs"] mod home;
