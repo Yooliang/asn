@@ -67,9 +67,11 @@ import { requestReadSync } from "../_shared/read_sync.ts";
 import { approveCorsHeaders, DEVICE_CODE_ACTIONS, handleDeviceCodeAction, randomUserCode } from "../_shared/device_code.ts";
 import { CLOUD_CHANNEL_ACCOUNT_ACTIONS, handleCloudChannelAccountAction, handleCloudChannelsReport } from "../_shared/cloud_channels.ts";
 import { handleTts, TtsLimiter, ttsVoicesResponse } from "../_shared/tts.ts";
+import { handlePresenceToken, PRESENCE_PER_HOUR, PRESENCE_PER_MINUTE, presenceDisabledResponse, presenceEnabled } from "../_shared/presence_token.ts";
 import { announceWebLogin, DEVICE_WEB_ACTIONS, gateWebRequest, handleDeviceWebAction, handleWebAction, memoVerify, sessionIdOfToken, WEB_FORBIDDEN, webCredentialCheck, webCredentialTokens, webOrigins, webPreflight, webRequestInfo, withWebCors } from "../_shared/web_session.ts";
 
 const ttsLimiter = new TtsLimiter();
+const presenceLimiter = new TtsLimiter(PRESENCE_PER_MINUTE, PRESENCE_PER_HOUR);
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -294,6 +296,9 @@ async function handle(req: Request): Promise<Response> {
     return res;
   }
 
+  // 忙閒頻道的短效憑證（#5111，見 _shared/presence_token.ts）：簽發秘密 ASN_PRESENCE_JWT_SECRET 沒設就和不存在一樣回 404，在金鑰驗證與任何資料庫呼叫之前
+  if (action === "presence_token" && !presenceEnabled((k) => Deno.env.get(k))) return presenceDisabledResponse();
+
   // 節點身分：一般節點取自金鑰；網頁節點取自上面網頁路線已驗過的登入記錄（沒有金鑰）
   const key = web ? null : req.headers.get("x-relay-key");
   if (!web && !key) return json(401, { error: "unauthorized" });
@@ -320,6 +325,11 @@ async function handle(req: Request): Promise<Response> {
     const signedAttach = action === "attach_init" ? await signedUserId(accountDeps.verifyJwt, req.headers.get(SIGN_HEADER)) : null;
     const r = await handleAttachAction({ rpc, storage }, me, action, params, signedAttach);
     return json(r.status, r.body);
+  }
+
+  if (action === "presence_token") {
+    if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
+    return await handlePresenceToken({ env: (k) => Deno.env.get(k), now: Date.now, limiter: presenceLimiter }, me, web !== null);
   }
 
   if (action === "whoami" && req.method === "GET") {
