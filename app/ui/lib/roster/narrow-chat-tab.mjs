@@ -12,7 +12,7 @@ export function chatTabHint({ last, rosterReady, offline, rooms }) {
   return offline || (room && rooms.err) ? ROSTER_LOAD_FAIL_TEXT : LOADING_CHAT_TEXT
 }
 
-export function createNarrowChatTab({ column, active, tabs, tab, isChat, goTop, openChat, backToList, memory = { value: '' }, save = () => {}, visible = () => true }) {
+export function createNarrowChatTab({ column, active, tabs, tab, isChat, goTop, openChat, enterShown = openChat, backToList, memory = { value: '' }, save = () => {}, visible = () => true }) {
   let waiting = false
   const target = () => lastConversation({ active: active(), last: memory.value, tabs: tabs(), isChat })
   const showing = () => column() === 'chat' && isChat(active())
@@ -26,7 +26,8 @@ export function createNarrowChatTab({ column, active, tabs, tab, isChat, goTop, 
     const id = target()
     waiting = !id
     if (!id) { if (column() === 'chat') backToList(); return }
-    if (column() !== 'chat' || active() !== id) openChat(id)
+    if (active() !== id) openChat(id)
+    else if (column() !== 'chat') enterShown(id)
   }
   const cancel = () => { waiting = false }
   const stillWaiting = () => waiting && tab() === 'chats' && column() === 'list'
