@@ -64,13 +64,92 @@ function urlToken(text, start) {
   return { end: text.length, quoted: false }
 }
 
+function classAttrString(css, start) {
+  let i = start + 1
+  const skipWs = () => {
+    for (;;) {
+      while (/[ \t\n\r\f]/.test(css[i] ?? '')) i++
+      if (!css.startsWith('/*', i)) break
+      const close = css.indexOf('*/', i + 2)
+      i = close < 0 ? css.length : close + 2
+    }
+  }
+  const ident = () => {
+    let name = ''
+    while (i < css.length) {
+      if (css[i] === '\\') {
+        const decoded = decodeEscape(css, i)
+        name += decoded.char
+        i = decoded.end
+      } else if (isIdentChar(css[i])) name += css[i++]
+      else break
+    }
+    return name
+  }
+  skipWs()
+  if (css[i] === '*' && css[i + 1] === '|') i += 2
+  else if (css[i] === '|' && css[i + 1] !== '=') i++
+  let name = ident()
+  skipWs()
+  if (css[i] === '|' && css[i + 1] !== '=') {
+    i++
+    skipWs()
+    name = ident()
+    skipWs()
+  }
+  if (name.toLowerCase() !== 'class') return null
+  let op
+  if (css[i] === '~' && css[i + 1] === '=') {
+    op = '~='
+    i += 2
+  } else if (css[i] === '=') {
+    op = '='
+    i++
+  } else return null
+  skipWs()
+  const quote = css[i]
+  if (quote !== '"' && quote !== "'") return null
+  i++
+  let value = ''
+  while (i < css.length && css[i] !== quote) {
+    const ch = css[i]
+    if (ch === '\n' || ch === '\r' || ch === '\f') break
+    let decoded
+    if (ch === '\\') {
+      if (css[i + 1] === '\n' || css[i + 1] === '\f') {
+        i += 2
+        continue
+      }
+      if (css[i + 1] === '\r') {
+        i += css[i + 2] === '\n' ? 3 : 2
+        continue
+      }
+      const escape = decodeEscape(css, i)
+      decoded = escape.char
+      i = escape.end
+    } else {
+      decoded = String.fromCodePoint(css.codePointAt(i))
+      i += decoded.length
+    }
+    value += decoded === '�'
+      ? '��'
+      : /[\w-]/.test(decoded) || decoded.codePointAt(0) >= 0x80 || decoded === ' ' || decoded === '\t'
+        ? decoded
+        : '�' + String.fromCodePoint(0xe000 + decoded.codePointAt(0))
+  }
+  const closed = css[i] === quote
+  return { text: `[class${op}"${value}${closed ? '"' : ''}`, end: closed ? i + 1 : i }
+}
+
 function maskCommentsAndStrings(css) {
+  if (css.charCodeAt(0) === 0xfeff) css = css.slice(1)
   let out = ''
   let i = 0
   while (i < css.length) {
     const url = (css[i] === '\\' || css[i] === 'u' || css[i] === 'U') && !isIdentChar(out[out.length - 1])
       ? urlToken(css, i)
       : null
+    const attr = css[i] === '[' ? classAttrString(css, i) : null
     if (css.startsWith('/*', i)) {
       const close = css.indexOf('*/', i + 2)
       const end = close < 0 ? css.length : close + 2
@@ -81,6 +160,9 @@ function maskCommentsAndStrings(css) {
       const closed = end > i + 1 && css[end - 1] === css[i]
       out += css[i] + blank(css.slice(i + 1, closed ? end - 1 : end)) + (closed ? css[i] : '')
       i = end
+    } else if (attr) {
+      out += attr.text
+      i = attr.end
     } else if (url) {
       out += url.quoted ? 'url(' : blank(css.slice(i, url.end))
       i = url.end
@@ -95,7 +177,7 @@ function maskCommentsAndStrings(css) {
       i++
     }
   }
-  return out
+  return out.replace(/<!--|-->/g, m => blank(m))
 }
 
 function spacingDecls(css) {
@@ -208,8 +290,15 @@ export function spDefinitions(css) {
   ]
 }
 
+const decodeMasked = text => text.replace(/�(�|[\uE000-\uE07F])/g, (_, ch) => ch === '�' ? '�' : String.fromCodePoint(ch.codePointAt(0) - 0xe000))
+
 function classesInSelector(selector) {
+  const found = []
   let bare = ''
+  const flush = () => {
+    found.push(...[...bare.matchAll(/\.([\w\u0080-\uFFFF-]+)/g)].map(m => decodeMasked(m[1])))
+    bare = ''
+  }
   let i = 0
   while (i < selector.length) {
     const ch = selector[i]
@@ -217,19 +306,23 @@ function classesInSelector(selector) {
       i = skipString(selector, i)
       bare += ' '
     } else if (ch === '[') {
-      i++
-      while (i < selector.length && selector[i] !== ']') {
-        i = selector[i] === '"' || selector[i] === "'" ? skipString(selector, i) : i + 1
+      flush()
+      let j = i + 1
+      while (j < selector.length && selector[j] !== ']') {
+        j = selector[j] === '"' || selector[j] === "'" ? skipString(selector, j) : j + 1
       }
-      i++
+      const inner = selector.slice(i + 1, j)
+      const m = inner.match(/^[ \t\n\r\f]*(?:(?:[-\w\u0080-\uFFFF]+|\*)\|)?class[ \t\n\r\f]*(~=|=)[ \t\n\r\f]*(?:"([^"]*)"|'([^']*)'|([^\s\]]+))(?:[ \t\n\r\f]+[isIS])?[ \t\n\r\f]*$/i)
+      if (m) found.push(...decodeMasked(m[2] ?? m[3] ?? m[4]).split(/[ \t\n\r\f]+/).filter(Boolean))
+      i = j + 1
       bare += ' '
     } else {
       bare += ch
       i++
     }
   }
-  return [...bare.matchAll(/\.([\w\u0080-\uFFFF-]+)/g)]
-    .map(m => m[1].toLowerCase().replace(/�(�|[\uE000-\uE07F])/g, (_, ch) => ch === '�' ? '�' : String.fromCodePoint(ch.codePointAt(0) - 0xe000)))
+  flush()
+  return found
 }
 
 function matchingBrace(text, start) {
@@ -271,12 +364,27 @@ function lastTopLevelSemicolon(text) {
 
 export function spacingTokenClasses(css) {
   const classes = new Set()
-  const tokenRe = new RegExp(SP_VAR)
+  const defs = customProps(css)
+  const cache = new Map()
+  const valueUsesSp = (value, seen) => varSpans(value).some(span => {
+    if (SP_NAME.test(span.name)) return true
+    if (cache.get(span.name) === true) return true
+    let found = false
+    if (defs.has(span.name) && !seen.has(span.name)) {
+      const next = new Set(seen)
+      next.add(span.name)
+      found = defs.get(span.name).some(def => valueUsesSp(def, next))
+      if (found) cache.set(span.name, true)
+    }
+    if (!found && span.fallback !== null) found = valueUsesSp(span.fallback, seen)
+    return found
+  })
+  const usesSp = segment => valueUsesSp(segment, new Set())
   const addFrom = selector => {
     for (const cls of classesInSelector(selector)) classes.add(cls)
   }
   const checkDecl = (segment, selector) => {
-    if (tokenRe.test(segment)) addFrom(selector)
+    if (usesSp(segment)) addFrom(selector)
   }
   const visit = (text, selector) => {
     let start = 0
@@ -305,7 +413,7 @@ export function spacingTokenClasses(css) {
             visit(body, atRule === 'scope' ? `${selector} ${head}` : selector)
           }
         } else {
-          if (tokenRe.test(head)) addFrom(selector)
+          if (usesSp(head)) addFrom(selector)
           visit(body, `${selector} ${head}`)
         }
         i = end < text.length ? end + 1 : text.length
