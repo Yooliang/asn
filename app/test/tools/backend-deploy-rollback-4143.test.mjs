@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { FUNCTION_DEPLOY, main, migrationCommand, PROBE_URL, SCHEMA_CHECK } from '../../../release/backend_deploy.mjs'
-import { withRepo, M1, M2, DOWN, RELAY } from '../helpers/backend-deploy-repo.mjs'
+import { removePglite, withRepo, M1, M2, DOWN, RELAY } from '../helpers/backend-deploy-repo.mjs'
 
 test('#4143 supabase/ 有沒提交的改動就拒絕', () => withRepo(async r => {
   r.write('supabase/functions/relay/extra.ts', 'x')
@@ -44,7 +44,7 @@ test('#4143 回退函式不對帳：資料庫比舊提交新、沒裝 pglite 也
   assert.equal((await r.deploy(['db', M2])).code, 0)
   assert.equal((await r.deploy(['fn'])).code, 0)
   r.git(['checkout', '--quiet', '--detach', r.first])
-  fs.rmSync(path.join(r.work, 'node_modules'), { recursive: true })
+  removePglite(r.work)
   const out = await r.deploy(['fn', '--rollback', r.first], { fail: SCHEMA_CHECK })
   assert.equal(out.code, 0, out.text)
   assert.deepEqual(out.commands, [FUNCTION_DEPLOY])
