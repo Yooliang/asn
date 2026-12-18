@@ -4,5 +4,4 @@ fn main() {
     std::process::exit(asn_lib::headless::main_with(&args));
 }
 
-#[cfg(not(desktop))]
-fn main() {}
+asn_lib::desktop_only_empty_main!();

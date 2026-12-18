@@ -4,5 +4,4 @@ fn main() {
     std::process::exit(asn_lib::askpass::run_process(&args));
 }
 
-#[cfg(not(desktop))]
-fn main() {}
+asn_lib::desktop_only_empty_main!();
