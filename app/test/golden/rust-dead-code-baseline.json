@@ -154,7 +154,6 @@
       "kill_set": 1
     },
     "src/launch/term.rs": {
-      "DESK_TEXT_MAX_LINES": 1,
       "Fixed": 1
     },
     "src/launch/term/facade.rs": {
@@ -163,23 +162,11 @@
       "partner_title_names": 1,
       "stop_own_gui": 1
     },
-    "src/launch/term/notices.rs": {
-      "DeskOption": 1,
-      "DeskRisk": 1,
-      "PermissionPrompt": 1,
-      "desk_view": 1
-    },
     "src/launch/term/open.rs": {
       "own_gui_pids": 1,
       "own_gui_windows": 1,
       "start_pi": 1,
       "start_pi_staged": 1
-    },
-    "src/launch/term/screen_actions.rs": {
-      "partner_screen_code": 1,
-      "permission_answer_with": 1,
-      "permission_choose_with": 1,
-      "permission_prompt_with": 1
     },
     "src/launch/term/setup.rs": {
       "fixed": 1
@@ -413,9 +400,6 @@
     },
     "src/device/device_relay.rs": {
       "allow dead_code": 5
-    },
-    "src/device/fp_scan.rs": {
-      "allow dead_code": 1
     },
     "src/device/fp_show.rs": {
       "allow dead_code": 1
