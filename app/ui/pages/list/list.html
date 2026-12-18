@@ -491,7 +491,7 @@
             <option v-if="!partnerCwdChoices.length" value="" disabled>（還沒有資料夾）</option>
             <option v-for="c in partnerCwdChoices" :key="c" :value="c">{{ c }}</option>
           </select>
-          <button class="aero-btn" type="button" v-if="partnerDlg.node === selfNode" @click.prevent="browsePartnerCwd" aria-label="瀏覽資料夾">瀏覽…</button>
+          <asn-button level="text" v-if="partnerDlg.node === selfNode" @click.prevent="browsePartnerCwd" aria-label="瀏覽資料夾">瀏覽…</asn-button>
         </span>
       </label>
       <asn-status kind="warn" v-if="!partnerCwdChoices.length" :text="partnerDlg.node === selfNode ? CWD_EMPTY_HINT : '這台設備還沒有開放的工作資料夾'"></asn-status>
@@ -499,15 +499,15 @@
       <label>第一句話（選填）<textarea class="set-area" rows="2" v-model="partnerDlg.firstMessage" maxlength="4000" aria-label="第一句話"></textarea></label>
       </div>
       <asn-status v-if="partnerDlg.error" kind="fail" :text="partnerDlg.error"></asn-status>
-      <div class="partner-actions" v-if="partnerDlg.progress">
-        <button v-for="a in partnerActions" :key="a" class="aero-btn" type="button" :class="{ primary: a === 'chat' || a === 'retry' || a === 'roster' || a === 'view' }" @click="partnerAct(a)">{{ LAUNCH_ACTION_TEXT[a] }}</button>
-      </div>
-      <div class="partner-actions" v-else>
-        <button class="aero-btn" type="button" v-if="partnerDlg.step === 1" @click="closePartnerDlg">取消</button>
-        <button class="aero-btn" type="button" v-else @click="partnerDlg.step -= 1">〈 上一步</button>
-        <button class="aero-btn primary" type="button" v-if="partnerDlg.step < 3" :disabled="!partnerCanNext" @click="partnerNext">下一步 〉</button>
-        <button class="aero-btn primary" type="button" v-else :disabled="partnerDlg.busy || !partnerCanRun" @click="submitPartnerDlg">{{ partnerDlg.busy ? '送出中…' : '開始' }}</button>
-      </div>
+      <asn-actions class="partner-actions" v-if="partnerDlg.progress">
+        <asn-button v-for="a in partnerActions" :key="a" :level="a === 'chat' || a === 'retry' || a === 'roster' || a === 'view' ? 'primary' : 'secondary'" @click="partnerAct(a)">{{ LAUNCH_ACTION_TEXT[a] }}</asn-button>
+      </asn-actions>
+      <asn-actions class="partner-actions" v-else>
+        <asn-button v-if="partnerDlg.step === 1" @click="closePartnerDlg">取消</asn-button>
+        <asn-button v-else @click="partnerDlg.step -= 1">〈 上一步</asn-button>
+        <asn-button level="primary" v-if="partnerDlg.step < 3" :disabled="!partnerCanNext" @click="partnerNext">下一步 〉</asn-button>
+        <asn-button level="primary" v-else :state="partnerDlg.busy ? 'busy' : ''" :disabled="!partnerCanRun" @click="submitPartnerDlg">{{ partnerDlg.busy ? '送出中…' : '開始' }}</asn-button>
+      </asn-actions>
   </asn-dialog>
   <asn-term-prompt v-if="termPrompt && !(view === 'chat' && termPaneActive && termPaneRow.id === termPrompt.row.id)" :key="termPrompt.key" :prompt="termPrompt" :st="terms" :will="termWill" @pick="termPick" @dismiss="termDismiss" @confirm="termConfirm"></asn-term-prompt>
 

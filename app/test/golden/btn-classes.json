@@ -1,7 +1,7 @@
 {
  "note": "文字操作鈕舊 class（aero-btn、m-btn、gs-btn）每個檔每個 class 的出現行數；只准降，不准升、不准新檔出現（#2105）。圖示鈕、列式鈕、頁籤、abtn、mbtn 不在範圍。",
  "files": {
-  "ui/pages/list/list.html": {"aero-btn":6,"gs-btn":1},
+  "ui/pages/list/list.html": {"gs-btn":1},
   "ui/themes/base/group.css": {"gs-btn":5},
   "ui/themes/base/style.css": {"aero-btn":5},
   "ui/themes/line/line.css": {"aero-btn":2,"gs-btn":2},
