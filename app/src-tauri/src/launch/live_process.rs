@@ -111,10 +111,11 @@ fn interactive_cmdline(cmd: &str) -> bool {
     !is_desktop_exe(&exe) && !args.iter().any(|a| a.starts_with("--type=") || matches!(a.as_str(), "-p" | "--print" | "--version" | "-v"))
 }
 
-/// 命令列帶的夥伴名：`-n <名字>`、`--name <名字>`、`--name=<名字>`（ASN 開夥伴視窗時一律帶 `-n`）。
-/// 沒帶、值是空的、值看起來是另一個旗標（以 `-` 開頭）都回 None。只回名字，不回傳也不記錄其他參數
 pub(crate) fn cmdline_name(cmd: &str) -> Option<String> {
-    let (_, args) = split_cmdline(cmd);
+    name_in_args(&split_cmdline(cmd).1)
+}
+
+pub(crate) fn name_in_args(args: &[String]) -> Option<String> {
     args.iter().enumerate().find_map(|(i, a)| match a.as_str() {
         "-n" | "--name" => args.get(i + 1).map(|v| v.trim()).filter(|v| !v.is_empty() && !v.starts_with('-')).map(str::to_string),
         _ => a.strip_prefix("--name=").map(str::trim).filter(|v| !v.is_empty()).map(str::to_string),

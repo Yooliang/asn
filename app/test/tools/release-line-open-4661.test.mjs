@@ -65,6 +65,22 @@ test('#4661 開線：起點上發布線的總開關沒打開就不開（而且�
   })
 })
 
+test('#4661 開線：主線最新提交把總開關關掉、檢查還在跑，往回挑到開著的起點也不開', () => {
+  withRepo({}, ({ git, work }) => {
+    git(['checkout', '--quiet', 'main'])
+    fs.writeFileSync(path.join(work, 'release/release_line.mjs'), 'export const RELEASE_LINE_ENABLED = false\n')
+    git(['commit', '--quiet', '-am', '關掉總開關'])
+    git(['push', '--quiet', 'origin', 'main'])
+    const tip = git(['rev-parse', 'HEAD']).trim()
+    git(['checkout', '--quiet', '--detach', 'v0.3.29'])
+    const { gh } = fakeGh({ pending: [tip] })
+    const { code, logs } = start(git, gh, [])
+    assert.equal(code, 0, logs)
+    assert.match(logs, new RegExp(`不開發版線：主線最新提交 ${tip.slice(0, 8)} 上發布線的總開關還沒打開`))
+    assert.equal(git(['ls-remote', '--heads', 'origin', 'refs/heads/release/0.3.30']).trim(), '')
+  })
+})
+
 test('#4661 開線：主線上的版號停在舊的也照開，版號取標籤最大值加一，更新說明用最近上架那版的 CHANGELOG 當底稿', () => {
   withRepo({ fileVersion: '0.3.28', changelogTop: '0.3.28' }, ({ git }) => {
     const { gh } = fakeGh()
@@ -88,12 +104,12 @@ test('#4661 開線：總開關只出現在註解裡、或讀不到檔，都不�
   })
 })
 
-test('#4661 開線：開著的版本 PR、遠端已有同名分支都擋下；--dry-run 不推不開', () => {
+test('#4661 開線：開著的發版線或合回 PR、遠端已有同名分支都擋下；--dry-run 不推不開', () => {
   withRepo({}, ({ git }) => {
     const open = start(git, fakeGh({ open: [{ number: 4290, headRefName: 'release/0.3.30', isCrossRepository: false }] }).gh, ['--release-line'])
-    assert.match(open.logs, /已經有開著的版本 PR（#4290）/)
+    assert.match(open.logs, /已經有開著的發版線或合回 PR（#4290）/)
     const fork = start(git, fakeGh({ open: [{ number: 4291, headRefName: 'release/0.3.30', isCrossRepository: true }] }).gh, ['--release-line', '--dry-run'])
-    assert.doesNotMatch(fork.logs, /已經有開著的版本 PR/)
+    assert.doesNotMatch(fork.logs, /已經有開著的發版線或合回 PR/)
     git(['push', '--quiet', 'origin', 'HEAD:refs/heads/release/0.3.30'])
     const exists = start(git, fakeGh().gh, ['--release-line'])
     assert.match(exists.logs, /遠端已經有分支 release\/0\.3\.30/)

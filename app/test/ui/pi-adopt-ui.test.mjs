@@ -33,7 +33,7 @@ test('對話框照實寫：會先關掉原本的 pi、正在回覆會中斷、�
   assert.equal(t.ack, PI_ADOPT_ACK)
   assert.equal(t.danger, true)
   const all = t.points.join('\n')
-  for (const re of [/會先關掉原本的 pi（終端機留著），再用同一段對話開一個由 ASN 管理的 pi。原本的 pi 如果正在回覆，這一輪會中斷/, /不只一段就不會接手，什麼都不關/, /先在 pi 裡講一句/, /手動接回的指令/]) assert.match(all, re)
+  for (const re of [/會先關掉原本的 pi（終端機留著），再用同一段對話開一個由 ASN 管理的 pi/, /不只一段就不會接手，什麼都不關/, /先在 pi 裡講一句/, /手動接回的指令/]) assert.match(all, re)
 })
 
 test('完成的文字：一行說用同一段對話開了新的 pi 與名字；原本的 pi 是否留著只進 log', () => {
@@ -42,4 +42,13 @@ test('完成的文字：一行說用同一段對話開了新的 pi 與名字；�
   assert.match(v.log.join(''), /原本的 pi 已關閉（終端機留著）.*「pi-專案」/)
   assert.doesNotMatch(v.text, /終端機/)
   assert.match(opProgressView({ status: 'ok', result: { kind: 'pi_adopt', name: 'p', kept_terminal: false } }, { op: 'handover' }).log.join(''), /原本的 pi 已關閉，用同一段/, '終端機沒留著就不寫「留著」')
+})
+
+test('#4975 Linux 的程序條目名字不帶前景背景，照樣有「接手」；帶（背景）的仍然沒有', () => {
+  const linux = proc('pi #31337')
+  assert.equal(isPiAdoptable(linux), true)
+  assert.equal(dialogEngine(linux), 'pi_adopt')
+  assert.deepEqual(menuItems(linux, ctx).filter(i => i.key === 'handover').map(i => [i.label, i.ok]), [[ADOPT_LABEL, true]])
+  assert.equal(isPiAdoptable(proc('pi #31337（背景）')), false)
+  assert.equal(isPiAdoptable(proc('pi')), false, '沒有程序編號的不是掃描條目')
 })

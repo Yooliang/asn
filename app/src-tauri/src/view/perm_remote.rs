@@ -21,6 +21,22 @@ const SWITCH_STABLE: u32 = 2;
 
 user_off_switch!();
 
+static ASKED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+#[cfg(test)]
+pub(crate) static ASKED_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+pub fn asked(key: &str) -> bool {
+    ASKED.lock().map(|a| a.iter().any(|k| k == key)).unwrap_or(false)
+}
+
+#[cfg(any(term_host, test))]
+pub(crate) fn publish_asked(keys: Vec<String>) {
+    if let Ok(mut a) = ASKED.lock() {
+        *a = keys;
+    }
+}
+
 #[cfg(any(term_host, test))]
 pub const ASK_SERVE_CAP: &str = "ask_serve";
 #[cfg(any(term_host, test))]
@@ -186,6 +202,10 @@ impl Tracker {
             t.next_try_ms = now_ms + REQ_TTL_MS;
             t.fail = None;
         }
+    }
+
+    pub fn asked_keys(&self) -> Vec<String> {
+        self.tracks.iter().filter(|(_, t)| t.sends > 0).map(|(k, _)| k.clone()).collect()
     }
 
     pub fn create_failed(&mut self, name: &str, now_ms: u64, code: &str) -> bool {
@@ -411,6 +431,8 @@ mod live {
                         if tick(relay.as_ref(), &terms, &data_dir, &mut tracker, take_due).await {
                             last_take = std::time::Instant::now();
                         }
+                    } else {
+                        publish_asked(Vec::new());
                     }
                 }
                 _ = wake.notified() => {
@@ -456,7 +478,9 @@ mod live {
                 }
             }
         }
-        take_due && tracker.has_active() && take_step(relay, terms, data_dir, tracker).await
+        let taken = take_due && tracker.has_active() && take_step(relay, terms, data_dir, tracker).await;
+        publish_asked(tracker.asked_keys());
+        taken
     }
 
 }

@@ -3,7 +3,6 @@
  "classes": {
   "六處待搬": [
    "m-hold-tip",
-   "m-ops-shared",
    "m-perm-warn",
    "m-perm-warn-h",
    "older-note",
@@ -16,19 +15,9 @@
   "不納入-元件內": [
    "asn-row-hint",
    "call-end-note",
-   "launch-notice-body",
-   "login-err",
-   "login-note",
    "m-err",
-   "m-fine",
    "m-note",
    "menu-shared",
-   "model-err",
-   "ng-hint",
-   "ng-note",
-   "note",
-   "onboard-hint",
-   "pair-warn",
    "pv-msg",
    "term-view-lost",
    "term-view-paste",
@@ -37,13 +26,9 @@
   ],
   "不納入-按鈕": [],
   "不納入-規範外": [
-   "ap-left",
-   "ap-note",
-   "av-note",
    "boot-fail",
    "m-hint",
    "menu-note",
-   "partner-hint",
    "sp"
   ]
  },

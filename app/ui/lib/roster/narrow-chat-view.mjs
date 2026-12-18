@@ -12,9 +12,15 @@ export const NARROW_CHAT_PANE_PROPS = Object.freeze({
   dpMode: MOBILE_FIXED_LOOK.dpMode, bubble: MOBILE_FIXED_LOOK.bubble, toolbar: MOBILE_FIXED_LOOK.toolbar,
 })
 
+const PHONE_INPUT_PROPS = Object.freeze({ enterSends: false, active: false })
+
 export const narrowChatPaneProps = ({ isPhone = false } = {}) => Object.freeze({
   ...NARROW_CHAT_PANE_PROPS,
-  ...(isPhone ? { enterSends: false, active: false } : {}),
+  ...(isPhone ? PHONE_INPUT_PROPS : {}),
+})
+
+export const widePhoneChatPaneProps = () => Object.freeze({
+  ...PHONE_INPUT_PROPS, camera: true, phone: true, voice: null, shotApi: null,
 })
 
 const text = v => String(v ?? '')

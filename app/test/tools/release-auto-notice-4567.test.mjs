@@ -24,10 +24,10 @@ const world = sendStatus => {
 
 test('#4567：自動發版「卡住了」貼不出去時寫進告警檔', () => {
   const w = world(2)
-  for (let i = 0; i < STUCK_ROUNDS_TO_POST; i++) w.round({ status: 'blocked', number: 7, text: '版本 PR #7 還不能自動合併：秘密原文' })
+  for (let i = 0; i < STUCK_ROUNDS_TO_POST; i++) w.round({ status: 'blocked', number: 7, text: '發版線 PR #7 還不能打標籤：秘密原文' })
   const a = w.alerts()['auto-release-notice']
   assert.equal(a.status, 'active')
-  assert.match(a.message, /卡住了.*版本 PR #7/)
+  assert.match(a.message, /卡住了.*PR #7/)
   assert.doesNotMatch(a.message, /秘密原文/)
 })
 

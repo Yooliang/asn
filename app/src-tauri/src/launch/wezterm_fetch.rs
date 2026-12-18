@@ -623,11 +623,15 @@ mod tests;
 
 mod disk_tmp;
 mod fail_state;
+mod fallback;
+pub(crate) use self::fallback::status_with_fallback;
 mod pick;
 #[cfg(test)]
 mod pick_tests;
 #[cfg(test)]
 mod inflight_tests;
+#[cfg(test)]
+mod order_2460_tests;
 #[allow(unused_imports)]
 use self::pick::{Arch, Picked, fetched_dirs_for, install_stem, pin_key};
 #[allow(unused_imports)]

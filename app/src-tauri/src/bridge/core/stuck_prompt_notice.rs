@@ -38,8 +38,12 @@ impl Core {
     }
 
     pub(in crate::bridge) fn stuck_prompt_enqueue(&mut self, now: u64, p: StuckPrompt) {
+        if !p.tells_partner() && self.cfg.wait_alert {
+            return;
+        }
         if self.stuck_todo.len() < TODO_MAX {
-            self.stuck_todo.push(StuckItem { p, at: now, owner_done: false, partner_done: false });
+            let partner_done = !p.tells_partner();
+            self.stuck_todo.push(StuckItem { p, at: now, owner_done: false, partner_done });
         }
     }
 
@@ -70,9 +74,8 @@ impl Core {
         self.stuck_todo = todo;
     }
 
-    /// 給擁有者
     async fn stuck_notice_owner(&self, p: &StuckPrompt) -> bool {
-        let mut body = json!({ "window": login_window_text(&DisplayName::new(&p.name)), "kind": "stuck_prompt", "detail": p.excerpt, "tool": Value::Null });
+        let mut body = json!({ "window": login_window_text(&DisplayName::new(&p.name)), "kind": "stuck_prompt", "detail": p.excerpt, "tool": p.screen_code });
         if let Some(id) = &p.partner {
             body["partner_id"] = json!(id);
         }

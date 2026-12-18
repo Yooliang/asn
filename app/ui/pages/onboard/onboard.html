@@ -35,7 +35,7 @@
     </div>
     <div class="login-card" v-else-if="failed">
       <h1 class="login-h">{{ TEXT.title }}</h1>
-      <p class="login-err" role="alert">{{ failed }}</p>
+      <asn-status kind="fail" role="alert" :text="failed"></asn-status>
     </div>
   </div>
 </div>
