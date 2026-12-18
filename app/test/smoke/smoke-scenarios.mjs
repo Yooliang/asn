@@ -51,6 +51,7 @@ const BASE_SCENARIOS = [
   { name: 'list-notice-merged', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, dnotice: 'merged' }, ready: '#app.win .top-tabs .ttab-notice', probe: DNOTICE_PROBES.merged, shot: 'list-notice-merged.png' },
   { name: 'list-notice-split', page: 'pages/list/list.html', width: 360, height: 660, state: { signedIn: true, dnotice: 'split' }, ready: '#app.win .top-tabs .ttab-notice', probe: DNOTICE_PROBES.split, shot: 'list-notice-split.png' },
   { name: 'list-notice-narrow', page: 'pages/list/list.html', width: 360, height: 640, state: { signedIn: true, dnotice: 'narrow' }, ready: '#app.win .m-tabs button[data-tab="notice"]', probe: DNOTICE_PROBES.narrow, shot: 'list-notice-narrow-360.png' },
+  { name: 'list-notice-crowded', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, dnotice: 'merged', dnoticeAsks: true }, ready: '#app.win .top-tabs .ttab-notice', probe: DNOTICE_PROBES.crowded, shot: 'list-notice-crowded.png' },
   { name: 'chat', page: 'pages/chat/chat.html?id=P%2Fdemo', state: { signedIn: true }, ready: '#app.win' },
   { name: 'onboard', page: 'pages/onboard/onboard.html', state: { signedIn: true, onboard: true }, ready: '#app.win' },
   { name: 'login', page: 'pages/login/login.html', state: { signedIn: false, needsLogin: true }, ready: '#app.win' },

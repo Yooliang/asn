@@ -222,9 +222,10 @@
             @mark-all="markAllNotices" @action="actLocalNotice" @dismiss="dismissLocalNotice" @yes="confirmLocalNotice" @no="cancelLocalNotice" @go="goNotice"></asn-notice-page>
         </section>
         <div class="list notice-list" v-if="tab === 'notice' && paneOnly === ''">
-          <asn-notice-list :rows="localNotices" :confirm="localConfirm" @action="actLocalNotice" @dismiss="dismissLocalNotice" @yes="confirmLocalNotice" @no="cancelLocalNotice"></asn-notice-list>
-          <asn-notice-feed-list v-model:cat="noticeView.cat" :cats="NOTICE_CATS" :rows="noticeShown" :unread-count="noticeUnreadN" :sel-key="ui.mode === 'merged' && ui.active === NOTICE_TAB ? noticeView.sel : ''" @open="openNoticeRow" @mark-all="markAllNotices"></asn-notice-feed-list>
-          <div class="empty-list" v-if="!noticeShown.length && !localNotices.length">{{ noticeAll.length ? '這一類目前沒有通知。' : '目前沒有通知。' }}</div>
+          <asn-notice-feed-list v-model:cat="noticeView.cat" :cats="NOTICE_CATS" :rows="noticeShown" :unread-count="noticeUnreadN" :sel-key="ui.mode === 'merged' && ui.active === NOTICE_TAB ? noticeView.sel : ''" @open="openNoticeRow" @mark-all="markAllNotices">
+            <template v-if="noticeView.cat === 'all'"><asn-notice-list :rows="localNotices" :confirm="localConfirm" @action="actLocalNotice" @dismiss="dismissLocalNotice" @yes="confirmLocalNotice" @no="cancelLocalNotice"></asn-notice-list></template>
+            <div class="empty-list" v-if="!noticeShown.length && !(noticeView.cat === 'all' && localNotices.length)">{{ noticeAll.length || localNotices.length ? '這一類目前沒有通知。' : '目前沒有通知。' }}</div>
+          </asn-notice-feed-list>
         </div>
         </section>
       </div>

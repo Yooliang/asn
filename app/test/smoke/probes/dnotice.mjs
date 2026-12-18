@@ -7,7 +7,33 @@ export const dnoticeProbeSource = ({ dnotice }) => `(async () => {
   ${LIST_SHOWN_JS}
   const mode = ${JSON.stringify(dnotice)}, W = window.innerWidth;
   ${NO_SCROLL_JS}
-  const badge = () => { if (mode === 'narrow') return document.querySelector('.m-tabs button[data-tab="notice"] .red') ? '4' : ''; const c = document.querySelector('.top-tabs .ttab-notice .rtab-count'); return c ? c.textContent.trim() : '' };
+  if (mode === 'crowded') {
+    const until = async f => { for (let i = 0; i < 60; i++) { if (f()) return true; await sleep(100) } return !!f() };
+    const bellHere = () => document.querySelector('.top-tabs .ttab-notice');
+    if (!await until(() => !!bellHere())) return { ok: false, why: '上方沒有「通知」分頁' };
+    bellHere().click();
+    const list = () => document.querySelector('.notice-list');
+    const cards = () => list() ? list().querySelectorAll('.ln-row').length : 0;
+    const rows = () => list() ? [...list().querySelectorAll('.nt-row')] : [];
+    if (!await until(() => cards() >= 8 && rows().length === 4)) return { ok: false, why: '這個情境要有 8 張本機提醒和 4 則通知，實際 ' + cards() + ' 張、' + rows().length + ' 則' };
+    const chips = list().querySelector('.nt-chips'), feed = list().querySelector('ul:not(.ln-list)');
+    if (feed.getBoundingClientRect().height + 1 < feed.scrollHeight) return { ok: false, why: '本機提醒一多，通知清單被壓扁：高 ' + Math.round(feed.getBoundingClientRect().height) + '，內容 ' + feed.scrollHeight };
+    const atTop = () => Math.abs(chips.getBoundingClientRect().top - list().getBoundingClientRect().top) <= 1;
+    if (!atTop()) return { ok: false, why: '分類列不在通知分頁最上面' };
+    const box = list().querySelector('.nt-scroll');
+    if (!box) return { ok: false, why: '本機提醒和通知沒有放在同一條捲動裡' };
+    box.scrollTop = box.scrollHeight; await sleep(150);
+    const last = rows().at(-1).getBoundingClientRect(), view = box.getBoundingClientRect();
+    if (last.top < view.top - 1 || last.bottom > view.bottom + 1) return { ok: false, why: '捲到底仍看不到最後一則通知' };
+    if (!atTop()) return { ok: false, why: '分類列跟著內容捲走了' };
+    const chip = t => [...list().querySelectorAll('.nt-chip')].find(e => e.textContent.trim() === t);
+    chip('登入').click(); await sleep(200);
+    if (cards() !== 0 || rows().length !== 1) return { ok: false, why: '選「登入」應只剩那一類，實際本機提醒 ' + cards() + ' 張、通知 ' + rows().length + ' 則' };
+    chip('全部').click(); await sleep(200);
+    if (cards() < 8) return { ok: false, why: '選回「全部」本機提醒沒有回來' };
+    return noScroll() ? { ok: true, why: '' } : { ok: false, why: '出現橫向捲動' };
+  }
+  const badge =() => { if (mode === 'narrow') return document.querySelector('.m-tabs button[data-tab="notice"] .red') ? '4' : ''; const c = document.querySelector('.top-tabs .ttab-notice .rtab-count'); return c ? c.textContent.trim() : '' };
   let bell = null;
   for (let i = 0; i < 60 && badge() !== '4'; i++) await sleep(100);
   bell = document.querySelector(mode === 'narrow' ? '.m-tabs button[data-tab="notice"]' : '.top-tabs .ttab-notice');
