@@ -54,17 +54,14 @@ export const AsnSkinPicker = {
   name: 'AsnSkinPicker',
   props: {
     skin: { type: String, default: '' },
-    layout: { type: String, default: 'split' },
   },
   emits: ['pick'],
-  setup(props, { emit }) {
+  setup(props) {
     const { computed } = globalThis.Vue
-    const stack = useStack(props)
     const cur = computed(() => props.skin || 'aero')
-    const model = computed({ get: () => cur.value, set: k => emit('pick', k) })
-    return { stack, cur, model, SKINS, SKIN_LABEL, LOOK_SKIN_SUB }
+    return { cur, SKINS, SKIN_LABEL, LOOK_SKIN_SUB }
   },
-  template: `<section v-if="!stack" class="asn-look-sec is-theme">
+  template: `<section class="asn-look-sec is-theme">
     <div class="asn-look-sec-top"><h3 class="asn-look-sec-h">主題</h3></div>
     <fieldset class="skin-pick asn-look-skin is-split" aria-label="外觀">
       <label v-for="k in SKINS" :key="k" class="skin-opt asn-look-skin-opt" :class="{ on: cur === k }">
@@ -74,13 +71,7 @@ export const AsnSkinPicker = {
         <span v-if="cur === k" class="asn-look-check" aria-hidden="true">✓</span>
       </label>
     </fieldset>
-  </section>
-  <div v-else class="m-card m-form skin-pick asn-look-skin is-stack" role="radiogroup" aria-label="外觀">
-    <label v-for="k in SKINS" :key="k" class="m-check skin-opt asn-look-skin-opt" :class="{ on: cur === k }">
-      <span class="skin-mini" :class="'skin-mini-' + k" aria-hidden="true"><i></i><b></b></span>
-      <span v-if="cur === k" class="asn-look-check" aria-hidden="true">✓</span><input type="radio" name="skin" :value="k" v-model="model"> {{ SKIN_LABEL[k] }}
-    </label>
-  </div>`,
+  </section>`,
 }
 
 export const LOOK_HELP = Object.freeze({
@@ -193,7 +184,7 @@ export const AsnLookPanel = {
     const moveOrder = (key, dir) => emit('pick', { key: 'groupOrder', value: moveGroupOrder(groupDim.value, props.values.groupOrder, key, dir, { rooms: narrow.value }) })
     return { hasSkin, shown, sections, optionsOf, valueOf, helpOf, resetDone, resetRoster, orderRows, orderNote, moveOrder, LOOK_OWN_DEVICE, LOOK_RESET, LOOK_RESET_DONE, LOOK_GROUP_ORDER, LOOK_GROUP_ORDER_HELP }
   },
-  template: `<asn-skin-picker v-if="hasSkin" :skin="skin" :layout="layout" @pick="k => $emit('skin', k)"></asn-skin-picker>
+  template: `<asn-skin-picker v-if="hasSkin" :skin="skin" @pick="k => $emit('skin', k)"></asn-skin-picker>
   <section v-for="sec in sections" :key="sec.title" class="asn-look-sec is-split">
     <div class="asn-look-sec-top">
       <h3 class="asn-look-sec-h">{{ sec.title }}</h3>
