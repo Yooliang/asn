@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createPushSync, isPushToken, pushSettingView, PUSH_MAX_RETRY, PUSH_RETRY_MS, PUSH_SYNC_MIN_MS, PUSH_TEXT, PUSH_UNREGISTER_MS } from '../../ui/lib/mobile/mobile-push.mjs'
-import { androidBridge } from '../../ui/lib/mobile/mobile.mjs'
+import { androidBridge } from '../../ui/shells/android-bridge.mjs'
 import { bindShellEvents } from '../../ui/lib/mobile/shell-events.mjs'
 import { createEventHub } from '../../ui/lib/core/event-hub.mjs'
 

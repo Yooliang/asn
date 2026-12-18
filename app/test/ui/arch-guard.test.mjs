@@ -46,11 +46,8 @@ export const DETECT = {
 }
 const hits = (files, rule) => files.filter((f) => DETECT[rule](stripComments(f.src))).map((f) => f.name)
 
-// 白名單：檔名 → 原因。只准少、不准多。
 const LIB_ALLOW = {
   android: {
-    // mobile-call.mjs 只在註解提到，不算
-    'lib/mobile/mobile.mjs': '手機殼：androidBridge 的唯一定義處，階段 1 的 F3 會併入 shells/caps-android',
     'lib/mobile/mobile-confirm.mjs': '手機確認框的橋接呼叫，F3 併入 caps-android',
   },
   tauriGlobal: {
@@ -126,7 +123,7 @@ test('掃描範圍：lib／parts／layouts／shells 底下只能有「拆檔資�
   }
 })
 
-test('R1 功能層 lib：AsnAndroid 只在 mobile.mjs 與 mobile-confirm.mjs', () => checkRatchet('AsnAndroid', hits(lib, 'android'), LIB_ALLOW.android))
+test('R1 功能層 lib：AsnAndroid 只在 mobile-confirm.mjs（外殼橋已搬進 shells/android-bridge.mjs）', () => checkRatchet('AsnAndroid', hits(lib, 'android'), LIB_ALLOW.android))
 test('R1 功能層 lib：__TAURI__ 只在出口 tauri.mjs', () => checkRatchet('__TAURI__', hits(lib, 'tauriGlobal'), LIB_ALLOW.tauriGlobal))
 test('R1 功能層 lib：localStorage／sessionStorage 只在 local-prefs.mjs', () => checkRatchet('localStorage', hits(lib, 'storage'), LIB_ALLOW.storage))
 test('R1 功能層 lib：直接存取 document 的檔案只准少、不准多（既有的列白名單）', () => checkRatchet('document', hits(lib, 'document'), LIB_ALLOW.document))
