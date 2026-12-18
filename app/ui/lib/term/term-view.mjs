@@ -7,7 +7,7 @@ import { installWideChars } from './term-width.mjs'
 import { HISTORY_LINES, atBottom, createHistory, historyScrollTop, historyToWrite, scrollWantsHistory, wheelWantsHistory } from './term-history.mjs'
 import { createLineSender } from './term-line.mjs'
 import { attachTermCopy, copyNoteInto, clearTermSelection, drawUnlessSelecting, hasTermSelection } from './term-copy.mjs'
-import { AsnButton } from '../core/ui-kit.mjs'
+import { AsnButton, AsnConfirm } from '../core/ui-kit.mjs'
 import { createFollow, followScrollTo, followTarget, latestVisible } from './term-follow.mjs'
 export const HINT_POLL_MS = 3_000
 const { ref, watch, onMounted, onBeforeUnmount, nextTick } = globalThis.Vue ?? {}
@@ -268,7 +268,7 @@ export const xtermOptions = ({ cols, rows }) => ({
 
 export const TermView = {
   name: 'TermView',
-  components: { AsnButton },
+  components: { AsnButton, AsnConfirm },
   props: {
     api: { type: Object, required: true },
     eventHub: { type: Object, required: true },
@@ -488,8 +488,8 @@ export const TermView = {
   <div class="term-view-screen" ref="host" aria-label="終端畫面" @scroll.passive="onScroll" @wheel.passive="onPullUp" @click="onScreenClick" @paste.capture="onPaste" @keydown.capture="onKeyDown"></div>
   <p class="term-view-loading" v-if="histLoading" role="status">讀取更早的內容…</p>
   <p class="term-view-loading" style="background:#222" v-if="histCut && histTop" role="status">內容太多，只顯示最近的一部分</p>
-  <asn-button class="term-view-latest" v-if="behind" @click="jumpLatest">{{ TERM_VIEW_LATEST }}</asn-button>
-  <p class="term-view-paste" v-if="pendingPaste" role="alert">{{ pasteNote }}<asn-button @click="cancelPaste">{{ PASTE_TEXT.no }}</asn-button><asn-button level="primary" @click="confirmPaste">{{ PASTE_TEXT.yes }}</asn-button></p>
+  <asn-button class="term-view-latest" v-if="behind && !pendingPaste" @click="jumpLatest">{{ TERM_VIEW_LATEST }}</asn-button>
+  <asn-confirm v-if="pendingPaste" :text="pasteNote" :yes="PASTE_TEXT.yes" :no="PASTE_TEXT.no" @yes="confirmPaste" @no="cancelPaste"></asn-confirm>
   <p class="term-view-lost" v-if="inputError" role="status">{{ inputError }}</p>
   <p class="term-view-lost" v-if="lostText" role="status">{{ lostText }}<asn-button @click="retry">重試</asn-button></p>
 </div>`,
