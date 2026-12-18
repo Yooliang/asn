@@ -396,12 +396,11 @@ fn codex_cmd_c_命令列_經過_cmd_的去引號規則後沒被拆錯() {
     let codex = |path: &str| -> Vec<String> { ["cmd.exe", "/c", path, "-c", "check_for_update_on_startup=false", "-s", "workspace-write", "-a", "on-request", "resume", "小乙"].iter().map(|s| s.to_string()).collect() };
     for path in [r"C:\Users\牧 陽\AppData\Roaming\npm\codex.cmd", r"C:\Program Files (x86)\nodejs\codex.cmd", r"C:\npm\codex.cmd"] {
         let line = mux_cmdline(&codex(path));
-        let after_c = line.strip_prefix("/c ").unwrap();
+        let after_c = line.strip_prefix("/e:ON /v:OFF /d /c ").unwrap();
         let eff = cmd_c_effective(after_c);
-        let want = format!("{} -c check_for_update_on_startup=false -s workspace-write -a on-request resume 小乙", win_cmdline_arg(path));
+        let want = format!("\"{path}\" -c \"check_for_update_on_startup=false\" -s workspace-write -a on-request resume 小乙");
         assert_eq!(eff, want, "cmd 實際執行的字串：{line}");
     }
-    // 其他程式不受影響
     assert_eq!(mux_cmdline(&["claude.exe".to_string(), "-n".into(), "a b".into()]), "-n \"a b\"");
     assert_eq!(mux_cmdline(&["cmd.exe".to_string(), "/c".into()]), "/c");
 }

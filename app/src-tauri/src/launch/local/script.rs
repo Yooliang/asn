@@ -192,6 +192,9 @@ pub(crate) fn mux_cmdline(argv: &[String]) -> String {
     if let Some(line) = batch::cmd_line(argv) {
         return line;
     }
+    if let Some(line) = batch::behind_cmd_c_line(argv) {
+        return line;
+    }
     if is_cmd_switch(argv) {
         let inner = win_cmdline(&argv[2..]);
         return if inner.is_empty() { argv[1].clone() } else { format!("{} \"{}\"", argv[1], inner) };
