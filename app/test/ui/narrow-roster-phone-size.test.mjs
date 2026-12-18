@@ -35,5 +35,6 @@ test('手機名單一列不低於 44px：規則的最小列高要夠，而且夥
   assert.ok(heights.length > 0 && Math.min(...heights) >= 44, String(heights))
   const html = rd('pages/list/list.html')
   const page = html.slice(html.indexOf('data-page="partners"'))
-  assert.match(page.slice(0, 20000), /<button class="buddy"/)
+  assert.match(page.slice(0, 20000), /<asn-roster-row /)
+  assert.match(rd('parts/roster-row.mjs'), /const ROOT = \{ friend: 'buddy'/)
 })
