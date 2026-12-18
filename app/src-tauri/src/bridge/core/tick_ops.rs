@@ -36,8 +36,6 @@ impl Core {
         self.persist();
     }
 
-    /// 一封「超過等待時間還沒回」的信：不再通知寄件人（寄件人看已讀狀態就知道；擁有者 10/22 裁示）。
-    /// 只把信轉成 Notified（保留著等遲到的回覆照常寄回）；已經回過的直接清掉
     pub(super) async fn settle_timeout(&mut self, id: &str) {
         let Some(i) = self.idx(id) else { return };
         let now = self.now;
@@ -62,6 +60,12 @@ impl Core {
         self.pending[i].notified_at = Some(now);
         self.persist();
         self.evict_notified();
+        if p.room.is_none() && !p.no_reply && mail::is_person_alias(&p.from_agent) && self.typed_book.stage(id).is_none() {
+            let text = format!("「{}」等了 {} 分鐘還沒回覆你這封信。請到那個視窗看看，或再寄一次；它之後若回了，還是會寄給你。這封不用回覆。", p.target, self.cfg.reply_timeout_ms / 60_000);
+            let sent = self.send_back(&Origin::of(&p), &text, None, Some(false)).await;
+            self.log.line(&format!("reply wait over id={id} -> {}: told the owner sent={sent}", p.target));
+            return;
+        }
         self.log.line(&format!("reply wait over id={id} -> {}: no notice to sender (read status shows)", p.target));
     }
 
