@@ -17,7 +17,6 @@
   "sp": ["ui/pages/setup-progress/setup-progress.html"],
   "term-view-ask": ["ui/lib/term/term-remote-input.mjs","ui/lib/term/term-remote.mjs","ui/lib/term/term-view.mjs"],
   "term-view-lost": ["ui/lib/term/term-remote-input.mjs","ui/lib/term/term-remote.mjs","ui/lib/term/term-view.mjs"],
-  "voice-install": ["ui/lib/chat/chatpane/template.mjs"],
   "warn": ["ui/themes/base/mobile.css","ui/parts/device-list.mjs","ui/parts/style-settings.css"]
  },
  "moved": {
