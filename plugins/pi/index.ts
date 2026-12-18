@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent'
 import { Type } from 'typebox'
-import { ASN_NAME_ENTRY, ackEntry, asnNameFrom, formatInjection, nextEntries, pruneDone, removeWindow, resolveWindowName, validSessionId, windowRecord, writeWindow } from './inbox.mjs'
+import { ASN_NAME_ENTRY, ackEntry, asnNameFrom, formatInjection, nextEntries, pruneDone, removeWindow, resolveWindowName, usageTotalsOf, validSessionId, windowRecord, writeWindow } from './inbox.mjs'
 import { nextRequests, pickModel, pruneControl, writeResult } from './control.mjs'
 import { buildSendArgv, guardAsnSendInput, guardBash, resolveConfig, runSend } from './lib.mjs'
 
@@ -29,6 +29,14 @@ function contextOf(ctx: { getContextUsage?: () => unknown }) {
     return ctx.getContextUsage?.()
   } catch {
     return undefined
+  }
+}
+
+function totalsOf(ctx: { sessionManager: { getEntries: () => unknown } }) {
+  try {
+    return usageTotalsOf(ctx.sessionManager.getEntries())
+  } catch {
+    return null
   }
 }
 
@@ -113,7 +121,7 @@ function registerInbox(pi: ExtensionAPI) {
     beat = () => {
       try {
         const name = resolveWindowName({ env: process.env, sessionName: pi.getSessionName(), cwd: ctx.cwd, asn: asnName })
-        writeWindow(windowsDir, windowRecord({ sessionId: id, name, pid: process.pid, cwd: ctx.cwd, state, model: ctx.model?.id, provider: ctx.model?.provider, context: contextOf(ctx), at: Date.now() }))
+        writeWindow(windowsDir, windowRecord({ sessionId: id, name, pid: process.pid, cwd: ctx.cwd, state, model: ctx.model?.id, provider: ctx.model?.provider, context: contextOf(ctx), totals: totalsOf(ctx), at: Date.now() }))
       } catch {}
     }
     const poll = () => {

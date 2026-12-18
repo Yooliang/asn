@@ -64,7 +64,37 @@ export function resolveWindowName({ env = {}, sessionName, cwd = '', asn = null 
   return c ? cleanWindowName(`pi-${c}`) : 'pi'
 }
 
-export function windowRecord({ sessionId, name, pid, cwd, state, model, provider, context, at }) {
+const TOKEN_KEYS = ['input', 'output', 'cacheRead', 'cacheWrite']
+
+function tokensOf(usage) {
+  const v = TOKEN_KEYS.map(k => usage?.[k])
+  return v.every(n => Number.isSafeInteger(n) && n >= 0) ? v : null
+}
+
+function usageOfEntry(e) {
+  if (e?.type === 'usage') return { usage: e.usage, required: true }
+  if (e?.type === 'branch_summary' || e?.type === 'compaction') return { usage: e.usage, required: false }
+  if (e?.type !== 'message') return null
+  if (e.message?.role === 'assistant') return { usage: e.message.usage, required: true }
+  if (e.message?.role === 'toolResult') return { usage: e.message.usage, required: false }
+  return null
+}
+
+export function usageTotalsOf(entries) {
+  if (!Array.isArray(entries)) return null
+  const sum = [0, 0, 0, 0]
+  for (const e of entries) {
+    const found = usageOfEntry(e)
+    if (!found || (found.usage === undefined && !found.required)) continue
+    const v = tokensOf(found.usage)
+    if (!v) return null
+    v.forEach((n, i) => { sum[i] += n })
+  }
+  if (!sum.every(Number.isSafeInteger) || !sum.some(n => n > 0)) return null
+  return Object.fromEntries(TOKEN_KEYS.map((k, i) => [k, sum[i]]))
+}
+
+export function windowRecord({ sessionId, name, pid, cwd, state, model, provider, context, totals, at }) {
   const rec = { v: 1, engine: 'pi', ext: EXT_VERSION, sessionId, name, pid, cwd: String(cwd ?? ''), state: state === 'busy' ? 'busy' : 'idle' }
   if (model) rec.model = String(model).slice(0, 80)
   if (model && provider) rec.provider = String(provider).slice(0, 40)
@@ -74,6 +104,8 @@ export function windowRecord({ sessionId, name, pid, cwd, state, model, provider
     rec.contextUsed = used
     rec.contextLimit = limit
   }
+  const t = tokensOf(totals)
+  if (t?.some(n => n > 0)) rec.usageTotal = Object.fromEntries(TOKEN_KEYS.map((k, i) => [k, t[i]]))
   rec.at = at
   return rec
 }
