@@ -57,7 +57,18 @@ test('#5146 呼叫的人給了暫存資料夾：不刪，裡面的東西照留',
   try {
     await publishRelease({ version: V, files: w.files, target: T, gh: w.gh, ghDownload: w.ghDownload, fetchFn: w.fetchFn, tmp: mine })
     assert.ok(fs.readdirSync(mine).includes(`notes-${V}.md`))
+    assert.deepEqual(fs.readdirSync(mine).filter(n => n.startsWith('dl-')), [])
     assert.deepEqual(left(), [])
+  } finally { fs.rmSync(mine, { recursive: true, force: true }) }
+})
+
+test('#5159 呼叫的人給了暫存資料夾、草稿比對失敗：dl- 子資料夾也刪、原錯照丟、給的資料夾照留', async () => {
+  const w = world({ tamperDraft: true })
+  const mine = fs.mkdtempSync(path.join(root, 'mine-'))
+  try {
+    await assert.rejects(publishRelease({ version: V, files: w.files, target: T, gh: w.gh, ghDownload: w.ghDownload, fetchFn: w.fetchFn, tmp: mine }), /下載回來的 sha256 跟本機的不一樣：不轉正式/)
+    assert.deepEqual(fs.readdirSync(mine).filter(n => n.startsWith('dl-')), [])
+    assert.ok(fs.readdirSync(mine).includes(`notes-${V}.md`))
   } finally { fs.rmSync(mine, { recursive: true, force: true }) }
 })
 
