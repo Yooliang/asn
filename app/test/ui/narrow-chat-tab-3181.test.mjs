@@ -245,11 +245,13 @@ test('#4954 滑過去時已經看得到的那一則：放開只切進對話，�
 })
 
 test('#4954 名單頁接上：已經看得到的那一則走輕的那條，只標已讀、切窗格，補往來留到下一輪', () => {
-  const voice = fs.readFileSync(new URL('../../ui/pages/list/use-devices-voice.mjs', import.meta.url), 'utf8')
+  const voice = fs.readFileSync(new URL('../../ui/pages/list/use-devices-voice.mjs', import.meta.url), 'utf8').replaceAll('\r\n', '\n')
   assert.match(voice, /enterShown: id => void enterShownChat\(id\)/)
-  const open = fs.readFileSync(new URL('../../ui/pages/list/chat-open.mjs', import.meta.url), 'utf8')
+  const open = fs.readFileSync(new URL('../../ui/pages/list/chat-open.mjs', import.meta.url), 'utf8').replaceAll('\r\n', '\n')
   const body = open.slice(open.indexOf('export function enterShownChat'), open.indexOf('\n}\n', open.indexOf('export function enterShownChat')))
   assert.match(body, /ui\.active !== id[^\n]*!logs\[id\]\) return openChat\(id\)/)
   assert.doesNotMatch(body, /pushLog|sync\(\)|trimOlder|showMain|openChatTab/)
   assert.match(body, /setTimeout\(\(\) => void core\.syncHistory\(id\), 0\)/)
+  assert.match(body, /\n  core\.markRead\(id\)\n/)
+  assert.match(body, /\n  enterChatPane\(\)\n/)
 })

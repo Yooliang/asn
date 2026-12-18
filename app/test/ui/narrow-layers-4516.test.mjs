@@ -105,3 +105,19 @@ test('#4954 對話畫面的聊天區平常不另起疊層：裡面的遮罩與�
   assert.equal(layers('only-chat nsw-chat-peek').chat.zIndex, '2')
   assert.equal(layers('only-list nsw-chat-peek').chat.zIndex, '2')
 })
+
+test('#4954 滑動預覽時看到的就是放開後的樣子：現代外觀輸入列的排法、對話區底色，預覽與對話頁一致', () => {
+  const view = (skin, cls) => {
+    const doc = new Window({ url: 'http://localhost/' }).document
+    const style = doc.createElement('style'); style.textContent = styleCss() + read('themes/modern/modern.css'); doc.head.appendChild(style)
+    doc.documentElement.dataset.skin = skin
+    doc.body.innerHTML = `<div class="shell merged narrow-frame ${cls}"><div class="pane list-pane"><div class="m-tabs"></div><div class="body"></div></div><section class="chat-area"><div class="compose-main"></div></section></div>`
+    const of = sel => doc.defaultView.getComputedStyle(doc.querySelector(sel))
+    return { compose: of('.compose-main'), chat: of('.chat-area') }
+  }
+  const peek = view('modern', 'only-list nsw-chat-peek'), landed = view('modern', 'only-chat')
+  assert.equal(peek.compose.flexWrap, landed.compose.flexWrap)
+  const back = view('aero', 'only-chat nsw-chat-peek').chat.backgroundColor
+  assert.ok(back && back !== 'rgba(0, 0, 0, 0)' && back !== 'transparent', back)
+  assert.equal(back, view('aero', 'only-list nsw-chat-peek').chat.backgroundColor)
+})
