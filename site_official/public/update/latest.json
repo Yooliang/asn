@@ -1,15 +1,15 @@
 {
-  "version": "0.3.45",
-  "notes": "- 改善：終端服務開程式時參數原樣帶過去\n- 改善：終端貼上多行的確認換成共用確認框\n- 改善：Muse 外掛補讀本機信箱工具：預設 5 封清單、過濾與認領\n- 改善：對話框焦點進框、關閉回觸發鈕；原位確認 Esc 與點別處取消\n- 改善：夥伴卡在「允許匯入資料夾外的檔」確認框時發卡住提示，只通知不代答\n- 改善：R9b：電腦舊權限彈框退場\n- 改善：手機換頁與開對話只加量時間的記錄，不改行為",
-  "pub_date": "2026-12-18T10:54:58.089Z",
+  "version": "0.3.46",
+  "notes": "- 改善：Codex 分支視窗扣掉父對話累積用量\n- 改善：舊提示樣式退場：設定列標籤下的小字\n- 改善：多選題：夥伴視窗最底下多一條嵌著名字的分隔線時也認得，Submit 照樣是獨立一顆\n- 改善：＃5135：安卓外殼橋叫外殼方法丟例外時記 log\n- 改善：金鑰顯示中拉寬或縮窄視窗不再掉金鑰\n- 改善：手機原生的掃 QR Code 整段拿掉\n- 改善：效能量測行另外寫進手機系統記錄，正式版也撈得到\n- 改善：刪掉電腦版權限框退場後剩下的死程式\n- 改善：通知分頁：分類列固定在最上面，本機提醒和通知放同一條捲動\n- 改善：手機放開寬版本體：不再夾成窄版，轉向時收好返回記錄\n- 改善：忙閒狀態的短效憑證換發\n- 改善：舊提示樣式退場：語音輸入「要先下載辨識引擎」那條",
+  "pub_date": "2026-12-18T18:53:43.646Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjBOay93QlR2dUNxM09wZEw0OWdTYTlrUzRZUkZXN3ExSUZmWDdIZUJpZnByTFRJcXpyVk0yNllsbkttbjVIQlFnUFprK0lybEo0V3JqOUJ5RmJCc3dnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTkxMjc0CWZpbGU6QVNOXzAuMy40NV94NjQtc2V0dXAuZXhlCjlwQlNsd0lLY0RicnJMcC9rNXc2QmpjNVlYaXZFekhuOTY3NzYrU1ZFMkEva3dKaDRGK2lBSUpvSEhRODE4WkdoQWxnYUg4WEdkdHgvRkp5RWRncER3PT0K",
-      "url": "https://myasn.app/update/ASN_0.3.45_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjRGSjIzRUJhcTgzRlFHYi8wZGFQRWM5cGxzRUdZOGU2WGh2alBBeDE5UTRTUVZvdE1DUjRhZHQ0QUdydTkvekF6TlFHRzZxVVVRZGxzUEVkdjRUSXdRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NjE5OTk5CWZpbGU6QVNOXzAuMy40Nl94NjQtc2V0dXAuZXhlClBWb0V5UFp4SkIxR3lFdzN3Y2FMSEd5QmJiTmRydHJzR3FQK1lPckQ5QUNCWGZ5bnQrVmNPYkx1TVI5ZGpyQUR5WVlUcHVmVlFCc0VhTjRndnFDOUJRPT0K",
+      "url": "https://myasn.app/update/ASN_0.3.46_x64-setup.exe"
     },
     "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0Nybi9lNStGQlBoaEs2K1ZBbXVJTzdiZERSdTgyMCt3TWZoZHRjYkZDWTcvU2Rrb0R0VkI2WG5aWmdkS01xalFjK2prN2kveEV6azVSQ3ZtU2M0clkydnc4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTkxOTc3CWZpbGU6QVNOXzAuMy40NV9hbWQ2NC5BcHBJbWFnZQpNZnlNVEtpVzZ1eFZFOTNUN1Frbk1hOHdPZExWTy9LUFU3RHNqTEF6Q0tiNE9aTVRBU1h1SWR2MURULysrMXRaU202UjRtL0pQcDhuZFVmMmdsNkxDZz09Cg==",
-      "url": "https://myasn.app/update/ASN_0.3.45_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybnlLWFEwS3R2N2tMUHI3MnZIdE1wZ29iTkRYMzdobUpDVWhzUFdQQUMyUCt0bHdEbFFjV2x2RTA2T3JOM3RXNHNqbGpaM0hyekROVUtvbkxCaCtXWHdBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NjIwNzA0CWZpbGU6QVNOXzAuMy40Nl9hbWQ2NC5BcHBJbWFnZQoyV2phOU5ZbXpRWUNiVFliMUZZSitEQTBDcVpSVm15OWxWdVVmTG8zYkJQcTAwWENHSGVnSnV6d0dUN0I3UHV4cGVxMUhuZU5WWXNJSitObHV1WkFCQT09Cg==",
+      "url": "https://myasn.app/update/ASN_0.3.46_amd64.AppImage"
     }
   }
 }

@@ -1,0 +1,4 @@
+{
+  "reason": "#5247 電腦版通知分頁：分類列固定在最上面，本機提醒和通知放同一條捲動（多一層捲動外框；新增本機提醒很多的情境）",
+  "scenarios": ["list-notice-merged", "list-notice-split", "list-notice-crowded", "list-wide-notice-device"]
+}

@@ -156,9 +156,9 @@ test('守門：名單頁的視窗寬度只有一個來源（core-roster 的 win�
     assert.ok(!/\bsinglePane\b/.test(text), `${name} 不該直接叫 singlePane，窄版一律走 lib/roster/narrow-shell.mjs 的 narrowShell`)
   }
   const roster = code(read('pages/list/core-roster.mjs'))
-  assert.match(roster, /const viewWidth = \(\) => \(isPhone \? Math\.min\(window\.innerWidth, SINGLE_PANE_BELOW - 1\) : window\.innerWidth\)/)
+  assert.match(roster, /const viewWidth = \(\) => window\.innerWidth\n/)
   assert.match(roster, /export const win = reactive\(\{ width: viewWidth\(\) \}\)/)
-  assert.equal(roster.match(/window\.innerWidth/g).length, 2, 'core-roster 只在 viewWidth 裡讀 window.innerWidth')
+  assert.equal(roster.match(/window\.innerWidth/g).length, 1, 'core-roster 只在 viewWidth 裡讀 window.innerWidth')
   const voice = code(read('pages/list/use-devices-voice.mjs'))
   const open = code(read('pages/list/chat-open.mjs'))
   assert.match(voice, /narrowShell\(\{[^}]*width: win\.width/)

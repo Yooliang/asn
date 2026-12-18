@@ -35,9 +35,7 @@ fn 守門_四選一_先取走過關的題目才確認_回答不記住_答案不�
         let o: Vec<String> = code.match_indices(pat).map(|(i, _)| owner_at(code, i)).collect();
         assert!(!o.is_empty() && o.iter().all(|f| only.contains(&f.as_str())), "{pat} 只有 {only:?} 能叫：{o:?}");
     }
-    for (i, _) in phone.match_indices("live::pick_block(") {
-        assert_eq!(owner_at(phone, i), "android_known_scan_confirm");
-    }
+    assert!(!phone.contains("live::pick_block("), "手機命令不自己擋，擋只在回答那一步");
     assert!(!phone.contains("live::pick_record_wrong(") && !phone.contains("live::pick_prepare("));
     assert!(ans.contains("pick_record_wrong(") && ans.contains("pick_block("), "回答要把答錯記到檔案");
     assert!(ans.find("pick_gate(").unwrap() < ans.find("known_pick::answer(").unwrap(), "先看有沒有被鎖住、擋住，才判斷答案");
