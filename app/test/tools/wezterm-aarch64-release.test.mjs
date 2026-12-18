@@ -14,7 +14,7 @@ const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 const rd = p => fs.readFileSync(path.join(ROOT, p), 'utf8').replace(/\r\n/g, '\n')
 const WF = rd('.github/workflows/wezterm-build.yml')
 const sha = buf => crypto.createHash('sha256').update(buf).digest('hex')
-const tmp = p => tmpDir(p)
+const tmp = tmpDir
 
 const UP = '20240203-110809-5046fc22'
 const TAG = `wezterm-${UP}-asn.4`
