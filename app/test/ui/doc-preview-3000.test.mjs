@@ -139,7 +139,8 @@ test('過期的 md 卡片照舊變灰，點了不開預覽', async () => {
 test('手機：點卡片是預覽，卡片下面有「儲存」可以按；有分享功能才有「分享」', async () => {
   for (const [share, want] of [[undefined, ['save']], [async () => {}, ['save', 'share']]]) {
     const doc = md(), b = shell(TEXT_MD, { phone: true })
-    const m = await mountPane(b, [doc], { phone: true, globals: { navigator: { userAgent: 'node', share } } })
+    b.api.share = share
+    const m = await mountPane(b, [doc], { phone: true, globals: { navigator: { userAgent: 'node' } } })
     try {
       assert.deepEqual(acts(m, doc), want)
       await clickCard(m, doc); await settle(m)

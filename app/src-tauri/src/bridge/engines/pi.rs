@@ -315,6 +315,30 @@ mod tests {
     }
 
     #[test]
+    fn pi_內容用量壞值_2760_字串_null_浮點_負數_只給一欄都維持沒有_整數照算() {
+        assert_eq!(context_fields(&json!({ "contextUsed": 50000, "contextLimit": 200000 })), (Some(25), Some(50000), Some(200000)));
+        assert_eq!(context_fields(&json!({ "contextUsed": 1000, "contextLimit": 200000 })), (Some(1), Some(1000), Some(200000)), "0.5% 四捨五入成 1%");
+        assert_eq!(context_fields(&json!({ "contextUsed": 1, "contextLimit": 200000 })), (Some(0), Some(1), Some(200000)), "真的接近 0% 就是 0%，數字照給，不是讀不到");
+        for bad in [
+            json!({ "contextUsed": "100000", "contextLimit": 200000 }),
+            json!({ "contextUsed": 100000, "contextLimit": "200000" }),
+            json!({ "contextUsed": null, "contextLimit": 200000 }),
+            json!({ "contextUsed": 100000, "contextLimit": null }),
+            json!({ "contextUsed": 100000.0, "contextLimit": 200000 }),
+            json!({ "contextUsed": 100000, "contextLimit": 200000.5 }),
+            json!({ "contextUsed": -1, "contextLimit": 200000 }),
+            json!({ "contextUsed": 100000, "contextLimit": -200000 }),
+            json!({ "contextUsed": true, "contextLimit": 200000 }),
+            json!({ "contextUsed": [100000], "contextLimit": 200000 }),
+            json!({ "contextUsed": 100000 }),
+            json!({ "contextLimit": 200000 }),
+            json!({ "contextUsed": 1e300, "contextLimit": 200000 }),
+        ] {
+            assert_eq!(context_fields(&bad), (None, None, None), "{bad} 讀不到維持沒有、不放 0");
+        }
+    }
+
+    #[test]
     fn 名單_有效的登記檔變成_pi_視窗_忙碌閒置照狀態() {
         let h = home();
         put_window(h.path(), "s1", "pi-a", 100, "idle", NOW - 1000);

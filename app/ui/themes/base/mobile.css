@@ -310,22 +310,11 @@ body > .callview.mobile{position:fixed;inset:0;z-index:90;padding:calc(env(safe-
 .m-chat .m-term-copied{display:flex;align-items:center;justify-content:center;min-width:0;padding:0 var(--sp-1);border:1px solid var(--line,#c9d1dc);border-radius:8px;background:#fff;font-size:12px;line-height:1.2;color:#2f7d32;text-align:center;pointer-events:none}
 .m-known-edit{flex-basis:100%;display:flex;flex-direction:column;gap:6px}
 .m-known-edit .m-input{font:inherit;padding:var(--sp-2) 10px;border:1px solid var(--line,#ccc);border-radius:8px;background:var(--bg,#fff);color:inherit}
-.m-peer-body{font-size:15px;line-height:1.5;text-align:left;color:inherit}
+.asn-note.m-peer-body{font-size:15px;line-height:1.5;text-align:left;color:inherit}
 .m-chathead .m-back{margin-right:calc(var(--sp-1) * -1)}
-.m-form.skin-pick{flex-direction:column}
-.m-form .skin-opt{flex-direction:row;align-items:center;gap:var(--sp-3);min-height:84px}
-.m-form.skin-pick.is-stack{gap:0;padding:0;overflow:hidden;align-items:stretch}
-.m-form.skin-pick.is-stack .skin-opt{width:100%;box-sizing:border-box;justify-content:space-between;gap:var(--sp-3)!important;min-height:48px;padding:0 var(--sp-4);border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none;font-size:14px}
-.m-form.skin-pick.is-stack .skin-opt:last-child{border-bottom:0}
-.m-form.skin-pick.is-stack .skin-mini{display:none}
-.m-form.skin-pick.is-stack .skin-opt input{order:2}
-/* 現代外觀的對話頂端（#1421 B 之三）：名牌與「看終端」只在 modern.css 顯示；復古 Aero 照舊是頭像、名字、「⋯」 */
 .m-chathead .m-plate,.m-chathead .m-head-term,.m-chathead .m-head-offline{display:none}
 .m-row-dot{position:static;flex:none}
-/* 名單列長按叫選單（#1479）：不要選字、不要跳系統的長按選單 */
 .m-buddy{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-/* 看大圖（#1728）：手機用左右滑切換。上方列維持原本大小（名字沿用內文字級、另存關閉 44px 好點）；
-   左右箭頭只是提示（不能點、到頭那一側直接藏起來），壓在照片上，兩側各內縮 8px 讓整顆露出來 */
 .m-body .photo-viewer .pv-name{font-size:inherit;font-weight:normal}
 :root[data-skin] .m-body .photo-viewer .pv-btn{width:44px;height:44px;min-width:44px;min-height:44px;padding:0}
 .m-body .photo-viewer .pv-btn svg:not(.lic){width:26px;height:26px}
@@ -338,10 +327,7 @@ body > .callview.mobile{position:fixed;inset:0;z-index:90;padding:calc(env(safe-
 .m-body .photo-viewer .pv-next{right:8px}
 :root[data-skin="modern"] .m-body .photo-viewer .pv-nav{background:rgba(15,22,32,.55)}
 .m-body .photo-viewer.pv-multi .pv-body{padding-left:10px;padding-right:10px}
-.m-notice-go{list-style:none;margin:0;padding:var(--sp-2) var(--sp-3)}
-.m-notice-go li{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);padding:var(--sp-1) 0}
-.m-notice-go-tx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-/* 念出訊息的喇叭鈕（#2304）：圖示維持小小一顆不撐高那一行，用看不見的外圈把手指點得到的範圍放大 */
+.m-notice-go{display:flex;justify-content:flex-end;gap:var(--sp-2);margin:0;padding:var(--sp-2) var(--sp-3) var(--sp-1)}
 .m-chat .spk{position:relative}
 .m-chat .spk::after{content:"";position:absolute;inset:-12px -10px}
 

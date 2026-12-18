@@ -306,7 +306,7 @@ pub(super) fn live_with(data_dir: &Path, mux_base: Option<PathBuf>, background: 
         let settings = crate::bridge::read_settings(data_dir);
         let found = wezterm::locate(&wezterm::RealFs).is_ok();
         if background {
-            fetch_if_wanted(cfg!(headless_term), cfg!(linux_term), &settings, env_wez.as_deref(), env_mux.as_deref(), found, &super::wezterm_fetch::spawn_background);
+            fetch_if_wanted(cfg!(headless_term), cfg!(linux_term), &settings, env_wez.as_deref(), env_mux.as_deref(), wezterm::patched_found(&wezterm::RealFs), &super::wezterm_fetch::spawn_background);
         }
         let (user_on, found) = unix_inputs(cfg!(linux_term), settings.term_server_on, found);
         super::win_term::unix_switches(env_wez.as_deref(), env_mux.as_deref(), user_on, found)

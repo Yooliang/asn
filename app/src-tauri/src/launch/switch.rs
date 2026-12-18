@@ -96,7 +96,9 @@ pub(crate) fn kill_set_with(table: &[Proc], root: u32, host: Option<u32>, own: u
 
 pub(crate) trait Os {
     fn cmdline(&self, pid: u32) -> Option<String>;
-    /// 程序目前的工作資料夾（只讀；讀不到＝None）。預設讀不到，現有的假 Os 不用改
+    fn stdin_on_terminal(&self, _pid: u32) -> Option<bool> {
+        None
+    }
     fn cwd(&self, _pid: u32) -> Option<String> {
         None
     }
@@ -480,7 +482,9 @@ pub(crate) fn run_with_plugin(os: &dyn Os, dir: impl Into<crate::claude_dirs::Di
         return fail("check", NEVER_TALKED_MODEL, "", false);
     }
     let argv = rewrite_args(&target.args, &target.session_id, &target.name, &req.model);
-    let manual = manual_command(&cwd.to_string_lossy(), &argv);
+    let config_root = crate::claude_dirs::record_of(&dir, target.pid, |v| v.get("sessionId").and_then(Value::as_str) == Some(target.session_id.as_str())).and_then(|r| r.path.parent()?.parent().map(Path::to_path_buf));
+    let config_dir = config_root.as_deref().filter(|r| *r != crate::claude_dirs::launch_roots(&crate::claude_accounts::claude_home()).1);
+    let manual = manual_command_here(&cwd.to_string_lossy(), &argv, config_dir);
     let table = os.processes();
     let in_wt = in_windows_terminal(&table, target.pid);
     let host = asn_host_of(os, &table, target.pid);
@@ -625,4 +629,4 @@ mod cmdline;
 #[allow(unused_imports)]
 use self::cmdline::{first_command};
 #[allow(unused_imports)]
-pub(crate) use self::cmdline::{current_model, decoded_ps_command, exe_stem, is_asn_host_cmdline, is_idle, last_flag_value, looks_like_claude, manual_command, normalize_cwd, parse_cmdline, program_len, rewrite_args, rewrite_args_fresh_session, rewrite_args_named, rewrite_args_opts, valid_model, wraps_claude};
+pub(crate) use self::cmdline::{current_model, decoded_ps_command, exe_stem, is_asn_host_cmdline, is_idle, last_flag_value, looks_like_claude, manual_command_for, manual_command_here, normalize_cwd, parse_cmdline, program_len, rewrite_args, REPLACED_VALUE_FLAGS, REMOTE_CONTROL_FLAG, rewrite_args_fresh_session, rewrite_args_named, rewrite_args_opts, valid_model, wraps_claude};

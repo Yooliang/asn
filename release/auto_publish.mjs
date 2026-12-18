@@ -16,6 +16,7 @@ import { isMainScript } from '../build/lib/root.mjs'
 import { spawnSync } from 'node:child_process'
 import { startViaWmi } from './auto_publish_start.mjs'
 import { releasePrRound } from './release_pr_launch.mjs'
+import { backendRound } from './backend_launch.mjs'
 import { autoReleaseRound } from './release_auto.mjs'
 import { releaseOnce } from './release_round.mjs'
 import { checkTagRefs, spawnAncestorProbe, notOnRefsDetail, baseRefOfTag, RELEASE_LINE_ENABLED } from './release_line.mjs'
@@ -49,7 +50,7 @@ export const BLOCKED_NOTICE_MS = 30 * 60 * 1000
 export const GH_FAIL_NOTICE_MS = 30 * 60 * 1000
 
 export const LOCAL_ALERT_CAUSES = ['auto-release-notice']
-export const ALERT_CAUSES = ['post-failed', 'already-running', 'bad-state', 'gh-failed', 'prep-failed', 'pending-bad', 'pending-write-failed', 'daemon-stopped', 'daemon-dead', 'daemon-start-failed', 'daemon-startup-failed', PLATFORMS_FAILED]
+export const ALERT_CAUSES = ['post-failed', 'already-running', 'bad-state', 'gh-failed', 'prep-failed', 'pending-bad', 'pending-write-failed', 'daemon-stopped', 'daemon-dead', 'daemon-start-failed', 'daemon-startup-failed', 'patrol-failed', PLATFORMS_FAILED]
 
 export function parseArgs(argv) {
   const o = { once: false, interval: 120, state: DEFAULT_STATE, room: null, dryRunOnly: false, seedDesktop: null, seedLinux: null, ack: null, ackAlert: null, yes: false, postPending: false, checkAlive: false, releasePr: false, autoRelease: false, error: null }
@@ -572,14 +573,17 @@ function startupFailed(opts, deps, why, code) {
 export async function runMain(argv, { deps: injected, cwd = process.cwd(), proc = process } = {}) {
   const opts = parseArgs(argv)
   if (opts.error) { console.error(opts.error); return { code: 2 } }
-  const rs = resolveStatePath(opts.state, cwd)
-  opts.state = rs.state
+  const rs = resolveStatePath(opts.state, cwd); opts.state = rs.state
   const deps = injected ?? realDeps(opts)
   try {
     return await dispatch(opts, deps, rs, proc)
   } catch (e) {
-    // 沒攔到的例外：沒有主控台，不留下就沒人知道
-    return startupFailed(opts, deps, `未預期的例外：${e.stack || e.message}`, 1)
+    const mode = opts.postPending ? '代貼' : opts.checkAlive ? '巡檢' : (opts.ack || opts.ackAlert || opts.seedDesktop || opts.seedLinux) ? '一次性指令' : null
+    if (!mode) return startupFailed(opts, deps, `未預期的例外：${e.stack || e.message}`, 1)
+    const why = `${mode}失敗：未預期的例外：${e.stack || e.message}`; deps.log(why); console.error(why)
+    if (opts.checkAlive) makeAlerts(opts, deps).raise('patrol-failed', 'patrol-failed', '巡檢自己丟了未預期的例外，常駐程式這段時間沒人看，原因見 auto-publish.log')
+    if (opts.postPending) makeAlerts(opts, deps).raiseAppend('post-failed', 'post-failed', POST_FAILED_FIXED, null)
+    return { code: 1 }
   }
 }
 
@@ -595,7 +599,7 @@ async function dispatch(opts, deps, rs, proc) {
     return { code: r.code }
   }
   if (opts.checkAlive) {
-    const r = checkAlive(opts, deps)
+    const r = checkAlive(opts, deps); makeAlerts(opts, deps).resolve('patrol-failed')
     ;(r.code === 0 ? console.log : console.error)(r.msg)
     return { code: r.code }
   }
@@ -629,6 +633,7 @@ export async function runDaemon(opts, deps, { proc = process, rounds = Infinity,
   for (let i = 0; i < rounds; i++) {
     if (!opts.once) writeHeartbeat(opts, deps)
     try { await runOnce(opts, deps) } catch (e) { deps.log(`這一輪發生例外：${e.stack || e.message}`) }
+    if (opts.releasePr) backendRound(opts, deps, makePost(opts, deps, makeAlerts(opts, deps)))
     if (opts.releasePr) releasePrRound(opts, deps, makePost(opts, deps, makeAlerts(opts, deps)))
     if (opts.autoRelease) autoReleaseRound(opts, deps, makePost(opts, deps, makeAlerts(opts, deps)), { run: releaseOnce })
     if (opts.once) break

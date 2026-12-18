@@ -199,9 +199,10 @@ pub(crate) fn valid_model(m: &str) -> bool {
         && m.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | ':' | '[' | ']' | '-' | '/'))
 }
 
-/// 照原參數重開用的新參數（含程式本身）：去掉舊的 --model／--resume／-r／--continue／-c／-n／--name／
-/// --session-id／--fork-session，在程式後面插入 `-n <名字> --resume <sessionId> --model <新模型>`；其餘參數原樣保留。
-/// 名字是空的就不加 -n（也不把舊的 -n 帶回來，因為舊的 -n 可能已被 /rename 改掉）。
+pub(crate) const REMOTE_CONTROL_FLAG: &str = "--remote-control";
+
+pub(crate) const REPLACED_VALUE_FLAGS: [&str; 4] = ["--model", "-n", "--name", "--session-id"];
+
 pub(crate) fn rewrite_args(args: &[String], session_id: &str, name: &str, model: &str) -> Vec<String> {
     rewrite_args_opts(args, Some(session_id), name, Some(model), None)
 }
@@ -245,22 +246,20 @@ fn rewrite_args_with(args: &[String], session: Option<(&str, &str)>, label: &str
             kept.extend(rest[i..].iter().cloned());
             break;
         }
-        // 名字不合規則就不放進 --remote-control（保留舊值）
         if !name.is_empty() && crate::bridge::name_gate::is_compliant(name) {
-            // 位置不動，只把值換成目前的名字
             if a == "--remote-control" {
-                kept.extend(["--remote-control".to_string(), name.to_string()]);
+                kept.extend([REMOTE_CONTROL_FLAG.to_string(), name.to_string()]);
                 i += if rest.get(i + 1).is_some_and(|v| !v.starts_with('-')) { 2 } else { 1 };
                 continue;
             }
             if a.starts_with("--remote-control=") {
-                kept.extend(["--remote-control".to_string(), name.to_string()]);
+                kept.extend([REMOTE_CONTROL_FLAG.to_string(), name.to_string()]);
                 i += 1;
                 continue;
             }
         }
         match a {
-            "--model" | "-n" | "--name" | "--session-id" => {
+            a if REPLACED_VALUE_FLAGS.contains(&a) => {
                 i += if i + 1 < rest.len() { 2 } else { 1 };
                 continue;
             }
@@ -324,13 +323,32 @@ pub(crate) fn normalize_cwd(p: &str) -> String {
     trimmed.to_string()
 }
 
-/// 可複製的手動重開指令（PowerShell）：不依賴我們自己，使用者貼進終端機就能接續對話。
-pub(crate) fn manual_command(cwd: &str, argv: &[String]) -> String {
-    let call = argv.iter().enumerate().map(|(i, a)| if i == 0 { format!("& {}", local::ps_quote(a)) } else { local::ps_quote(a) }).collect::<Vec<_>>().join(" ");
-    format!("Set-Location -LiteralPath {}; {}", local::ps_quote(cwd), call)
+fn manual_command_windows(cwd: &str, argv: &[String]) -> String {
+    let path = std::env::var("PATH").ok();
+    let dir = local::ps_quote(cwd);
+    let run = match local::ps_run(argv, path.as_deref(), &|p| p.is_file(), false) {
+        local::PsRun::Process(lines) => format!("{}; $psi.WorkingDirectory = {dir}; [Diagnostics.Process]::Start($psi).WaitForExit()", lines.join("; ")),
+        local::PsRun::Call(call) => call,
+    };
+    format!("Set-Location -LiteralPath {dir}; {run}")
 }
 
-/// 命令列裡 `-EncodedCommand` 帶的 PowerShell 腳本原文；沒有這個參數、解不開＝None
+pub(crate) fn manual_command_for(os: &str, cwd: &str, argv: &[String], config_dir: Option<&Path>) -> String {
+    let dir = config_dir.map(|d| d.to_string_lossy().into_owned());
+    if os == "windows" {
+        let env = dir.map(|d| format!("$env:CLAUDE_CONFIG_DIR = {}; ", local::ps_quote(&d))).unwrap_or_default();
+        return format!("{env}{}", manual_command_windows(cwd, argv));
+    }
+    let quote = crate::launch::profiles::shell_quote;
+    let env = dir.map(|d| format!("CLAUDE_CONFIG_DIR={} ", quote(&d))).unwrap_or_default();
+    let call = argv.iter().map(|a| quote(a)).collect::<Vec<_>>().join(" ");
+    format!("cd {} && {env}{call}", quote(cwd))
+}
+
+pub(crate) fn manual_command_here(cwd: &str, argv: &[String], config_dir: Option<&Path>) -> String {
+    manual_command_for(std::env::consts::OS, cwd, argv, config_dir)
+}
+
 pub(crate) fn decoded_ps_command(line: &str) -> Option<String> {
     let args = parse_cmdline(line);
     let i = args.iter().position(|a| a.eq_ignore_ascii_case("-EncodedCommand"))?;

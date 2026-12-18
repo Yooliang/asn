@@ -89,8 +89,6 @@ fn 假環境(items: Vec<(super::super::switch::Proc, Option<(u32, String)>)>) ->
     假系統 { procs: items.iter().map(|(p, _)| p.clone()).collect(), cmd: items.into_iter().filter_map(|(_, c)| c).collect() }
 }
 
-/// 開之前的查法：console::resolve_live_partner（partner_console_query 同一個 resolve_pid＋共用判活）。
-/// 判活注入假環境（正式程式接 real_is_claude），所以不依賴這台電腦真的程序表
 fn 查同名_環境(engine: &str, name: &str, sessions: Vec<Value>, alive: &dyn Fn(u32) -> bool, os: &假系統) -> Option<u32> {
     let src = super::super::console_resolve::Sources { sessions, ..Default::default() };
     let table = super::super::switch::Os::processes(os);
@@ -205,7 +203,7 @@ fn 守門_開窗前先查同名活夥伴() {
     let src = crate::settings::src_scan::module_source("launch/local.rs");
     let f = src.split("pub fn partner_launch_local").nth(1).unwrap().split("pub(crate) enum ModelPlan").next().unwrap();
     let check = f.find("existing_partner_reply(").expect("本機開新夥伴要先查同名");
-    assert!(f.contains("console::live_partner_pid("), "活著的判斷要用 partner_console_query 同一套");
+    assert!(f.contains("console::live_partner_pid("), "活著的判斷要用 console 的共用查法");
     assert!(f.contains("initial_dropped"), "同名夥伴已在跑時，填了的開場訊息要標示沒送出");
     for open in ["start_window_noted(", "open_pi_real("] {
         assert!(check < f.find(open).unwrap(), "查同名要在 {open} 之前");
@@ -441,7 +439,7 @@ fn 長路徑前綴被去掉() {
 fn 視窗腳本_路徑有空白_名字有中文() {
     let args: Vec<String> = ["--dangerously-skip-permissions", "-n", "擁有者-1", "--remote-control", "擁有者-1"].iter().map(|s| s.to_string()).collect();
     let sc = build_window_script("擁有者-1", r"C:\Program Files\Claude Code\claude.exe", &args);
-    assert!(sc.contains(r"& 'C:\Program Files\Claude Code\claude.exe' '--dangerously-skip-permissions' '-n' '擁有者-1' '--remote-control' '擁有者-1'"));
+    assert!(sc.contains(r"ProcessStartInfo 'C:\Program Files\Claude Code\claude.exe', '--dangerously-skip-permissions -n 擁有者-1 --remote-control 擁有者-1'"));
     assert!(sc.contains("WindowTitle = '擁有者-1'"));
     assert!(sc.contains("程式已結束"));
     let reset = sc.find("?1003l").expect("結束後關掉滑鼠追蹤");
@@ -452,9 +450,9 @@ fn 視窗腳本_路徑有空白_名字有中文() {
 #[test]
 fn 視窗腳本_先設環境變數再跑指令_單引號加倍() {
     let env = vec![("ASN_PI_NAME".to_string(), "小皮's".to_string()), ("bad name".to_string(), "x".to_string())];
-    let sc = build_window_script_env("T", "pi", &["-e".to_string(), "C:/a b/index.ts".to_string()], &env);
+    let sc = build_window_script_env("T", "no-such-pi", &["-e".to_string(), "C:/a b/index.ts".to_string()], &env);
     let set = sc.find("$env:ASN_PI_NAME = '小皮''s'").expect("有設名字");
-    let call = sc.find("& 'pi' '-e' 'C:/a b/index.ts'").expect("有跑指令");
+    let call = sc.find("& 'no-such-pi' '-e' 'C:/a b/index.ts'").expect("有跑指令");
     assert!(set < call, "環境變數要在指令之前");
     assert!(!sc.contains("bad name"), "不合法的變數名丟掉");
     assert_eq!(build_window_script("T", "pi", &[]), build_window_script_env("T", "pi", &[], &[]), "沒有額外環境時和舊行為一樣");
@@ -464,10 +462,10 @@ fn 視窗腳本_先設環境變數再跑指令_單引號加倍() {
 #[test]
 fn 外層參數有_noexit_且編碼可還原() {
     let args = vec!["-n".to_string(), "測 試".to_string()];
-    let a = window_launcher_args("測 試", "claude", &args);
+    let a = window_launcher_args("測 試", "no-such-claude", &args);
     assert!(a.contains("-NoExit"));
     let enc = a.rsplit(' ').next().unwrap();
-    assert!(decode(enc).contains("& 'claude' '-n' '測 試'"));
+    assert!(decode(enc).contains("& 'no-such-claude' '-n' '測 試'"));
 }
 
 #[test]
@@ -486,15 +484,14 @@ const NONCE: &str = "n0nce";
 #[test]
 fn 視窗腳本_結束時寫標記檔_不給標記就和舊的一樣() {
     let args = vec!["resume".to_string(), "測試名".to_string()];
-    let plain = build_window_script_env("測試名", "codex", &args, &[]);
+    let plain = build_window_script_env("測試名", "no-such-codex", &args, &[]);
     let marker = std::path::PathBuf::from(r"C:\Temp\asn-exit-n0nce.txt");
-    let sc = build_window_script_marked("測試名", "codex", &args, &[], Some((&marker, NONCE)));
-    let call = sc.find("& 'codex' 'resume' '測試名'").expect("有跑指令");
+    let sc = build_window_script_marked("測試名", "no-such-codex", &args, &[], Some((&marker, NONCE)));
+    let call = sc.find("& 'no-such-codex' 'resume' '測試名'").expect("有跑指令");
     let write = sc.find(r"[IO.File]::WriteAllText('C:\Temp\asn-exit-n0nce.txt', ('[asn-exit n0nce ' + $code + ']'))").expect("有寫標記");
     assert!(call < write && write < sc.find("程式已結束").unwrap(), "先跑指令、再寫標記、最後才印結束訊息");
-    assert_eq!(build_window_script_marked("測試名", "codex", &args, &[], None), plain);
+    assert_eq!(build_window_script_marked("測試名", "no-such-codex", &args, &[], None), plain);
     assert!(!plain.contains("asn-exit"), "不給標記就不寫");
-    // 暗號只留英數（不能被塞進引號或指令）
     let evil = build_window_script_marked("t", "x", &[], &[], Some((&marker, "a'b; c")));
     assert!(evil.contains("[asn-exit abc ") && !evil.contains("a'b"), "{evil}");
 }

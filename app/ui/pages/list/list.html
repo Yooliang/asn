@@ -65,7 +65,7 @@
           <button class="search-ic plus-btn" type="button" :title="termWaitCount ? `新增（${termWaitCount} 個終端等你回答）` : '新增'" :aria-label="termWaitCount ? `新增，${termWaitCount} 個終端等你回答` : '新增'" @click.stop="openLaunchPicker"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span class="term-badge" v-if="termWaitCount" aria-hidden="true">{{ termWaitCount }}</span></button>
         </div>
         <div class="me-np" v-if="nowPlayingText" role="status">{{ nowPlayingText }}</div>
-        <div class="av-note" v-if="avMsg" role="status">{{ avMsg }}</div>
+        <asn-status class="av-line" v-if="avMsg" :text="avMsg"></asn-status>
       </div>
     </div>
     <asn-banner-host></asn-banner-host>
@@ -126,6 +126,7 @@
                     <span class="b-text">
                       <span class="b-line"><span class="b-nick" v-html="emo(c.nick)"></span><span class="b-st" v-if="c.roomRow">({{ c.roomRow.count }} 人)</span><span class="b-ctx" :class="{ danger: contextLabel(c).danger }" v-if="contextLabel(c)">{{ contextLabel(c).text }}</span><span class="b-ctx danger b-elev" v-if="elevatedBadge(c)" :title="elevatedBadge(c).tip">{{ elevatedBadge(c).text }}</span><span class="b-st" v-if="!c.isNotice && statusNote(c.status)">{{ statusNote(c.status) }}</span></span>
                       <span class="b-psm" v-if="c.psm" v-html="emo(c.psm)"></span>
+                      <span class="b-psm b-last" v-if="c.lastLine">{{ c.lastLine }}</span>
                     </span>
                     <span class="l-time" v-if="skin === 'line' && listTimeText(c.lastAt)">{{ listTimeText(c.lastAt) }}</span>
                     <span class="unread" v-if="c.unread">{{ c.unread }}</span>
@@ -210,7 +211,7 @@
         </div>
         <div class="list cat-list" v-if="paneOnly === '' && tab === 'settings'">
           <ul>
-            <li v-for="c in SETTING_CATS" :key="c.key">
+            <li v-for="c in settingCats" :key="c.key">
               <button class="buddy guide-item" type="button" @click="openPanel('setting', c.key)">
                 <svg class="cat-ic" viewBox="0 0 24 24" aria-hidden="true"><path :d="c.icon"/></svg><line-icon class="cat-lic" :name="c.key"></line-icon>
                 <span class="b-text"><span class="b-line"><span class="b-nick">{{ c.title }}</span></span><span class="b-psm">{{ catSub(c.key) }}</span></span>
@@ -237,11 +238,11 @@
           </div>
         </section>
         <section class="m-pgin m-chat" aria-label="通知" v-if="paneOnly !== '' && !fourthViewing">
-          <asn-notice-page :rows="localNotices" :confirm="localConfirm" :chat="narrowNotice.chat" :me="me" :log="narrowNotice.log" :friend-av="narrowNotice.chat ? avOf(narrowNotice.chat) : ''" :me-av="meAv" :pane="narrowNotice.pane" :photo-api="photoApi" :hint-names="friends" :load-older="loadOlder" :gos="narrowNotice.gos"
-            @action="askLocalNotice" @dismiss="dismissLocalNotice" @yes="confirmLocalNotice" @no="cancelLocalNotice" @go="goNotice"></asn-notice-page>
+          <asn-notice-page :rows="localNotices" :confirm="localConfirm" :chat="narrowNotice.chat" :me="me" :log="narrowNotice.log" :friend-av="narrowNotice.chat ? avOf(narrowNotice.chat) : ''" :me-av="meAv" :pane="narrowNotice.pane" :photo-api="photoApi" :hint-names="friends" :load-older="loadOlder"
+            @action="actLocalNotice" @dismiss="dismissLocalNotice" @yes="confirmLocalNotice" @no="cancelLocalNotice" @go="goNotice"></asn-notice-page>
         </section>
         <div class="list notice-list" v-if="tab === 'notice' && paneOnly === ''">
-          <asn-notice-list :rows="localNotices" :confirm="localConfirm" @action="askLocalNotice" @dismiss="dismissLocalNotice" @yes="confirmLocalNotice" @no="cancelLocalNotice"></asn-notice-list>
+          <asn-notice-list :rows="localNotices" :confirm="localConfirm" @action="actLocalNotice" @dismiss="dismissLocalNotice" @yes="confirmLocalNotice" @no="cancelLocalNotice"></asn-notice-list>
           <div class="nt-chips" role="group" aria-label="通知分類">
             <button v-for="c in NOTICE_CATS" :key="c.key" class="nt-chip" type="button" :class="{ on: noticeView.cat === c.key }" :aria-pressed="noticeView.cat === c.key" @click="noticeView.cat = c.key">{{ c.label }}</button>
             <button class="gs-btn nt-all" type="button" :disabled="!noticeUnreadN" @click="markAllNotices">全部標為已讀</button>
@@ -306,17 +307,17 @@
     <div class="chat-stack" :class="narrow.stackClass">
       <template v-if="narrow.friend">
         <asn-phone-chat-head :view="narrow.head" :friend="narrow.friend" :avatar="avOf(narrow.friend)" :offline-open="narrow.offlineOpen" @back="backToList" @more="narrow.openOps" @term="narrow.toggleTerm" @offline="narrow.toggleOffline" @pick-offline="narrow.pickOffline" @call="narrow.startCall" @wake="narrow.wake"></asn-phone-chat-head>
-        <asn-banner-host only="ask_pending context_near_full"></asn-banner-host>
+        <asn-banner-host only="context_near_full"></asn-banner-host>
         <asn-note v-if="peerVerify && peerVerify.strip()" kind="warn" :action-label="peerVerify.texts.stripButton" @action="peerVerify.openSheet">{{ peerVerify.texts.stripTitle }}</asn-note>
         <asn-status v-if="peerVerify && peerVerify.chatNote()" kind="fail" :text="peerVerify.chatNote()"></asn-status>
         <asn-phone-ops-sheet v-if="narrow.opsOpen" :view="narrow.ops" @pick="narrow.pickOps" @close="narrow.closeOps"></asn-phone-ops-sheet>
         <asn-urls-drawer v-if="narrow.urlsOpen && narrow.urlsView" :view="narrow.urlsView" @pick="narrow.pickUrls" @close="narrow.closeUrls"></asn-urls-drawer>
-        <div class="m-ops" v-if="narrow.usageOpen && narrow.usageView" @click.self="narrow.closeUsage">
-          <section class="m-ops-panel usage-panel" role="dialog" aria-modal="true" :aria-label="narrow.text.sheetTitle">
-            <usage-sheet :view="narrow.usageView" @since="narrow.sinceUsage"></usage-sheet>
-          </section>
-        </div>
       </template>
+      <div class="m-ops" v-if="narrow.usageOpen && narrow.usageView" @click.self="narrow.closeUsage">
+        <section class="m-ops-panel usage-panel" role="dialog" aria-modal="true" :aria-label="narrow.text.sheetTitle">
+          <usage-sheet :view="narrow.usageView" @since="narrow.sinceUsage"></usage-sheet>
+        </section>
+      </div>
       <chat-pane v-for="t in mergedTabs" :key="t.id" :class="{ 'pane-off': !(view === 'chat' && t.id === ui.active) }" :friend="t" :me="me" :log="logs[t.id]" :photo-log="wideLogs[t.id]" :friend-av="avOf(t)" :me-av="meAv" :event-hub="eventHub" :win-mode="ui.mode" :skin="skin" :open-member="openMember" :show-back="paneOnly === 'chat'" @back="backToList" :dp-mode="lookNow.dpMode" :bubble="lookNow.bubble" :toolbar="ui.toolbar" :dp-collapsed="sideFolded" :dp-locked="sideLocked" :active="view === 'chat' && t.id === ui.active" :view-active="narrow.viewActive(t.id)" :voice="voice" :hint-names="friends" :agent-api="chatBarApi" :self-node="selfNode" :term-view-api="termViewApi" :remote-view-api="remoteViewApi" :remote-input-api="remoteInputApi" :pi-models-for="remotePiModelsFor" :being-viewed="beingViewed" @viewed-stop="stopBeingViewed" :op-note="opNoteOf(t.id)" @op-hold="opRunner.hold(t.id)" @op-release="opRunner.release(t.id)" :screen="listScreen" :network="pageNetwork" @remote-started="r => peerVerify && peerVerify.onRemoteStarted(r)" @remote-ended="peerVerify && peerVerify.onRemoteEnded()"
         :room-cards="hub.st.cards[t.id.slice(5)]" :group-menu="true" @group-menu="op => openGroupMenu(t.id, op)" @group-decide="(cid, ok) => decideCard(t.id, cid, ok)"
         :photo-api="photoApi" :shot-api="shotApi" :usage-api="usageApi" :usage-account="usageAccount" :compact-limit="compactLimit" :load-older="loadOlder" @call-state="on => setPaneCall(t.id, on)" @send="(text, opts) => sendTo(t.id, text, opts)" @nudge="nudgeTo(t.id)" @bar-record="addBarRecord" @attach="(p, cap, done) => sendAttachTo(t.id, p, cap, done)" @toggle-dp="toggleDp" v-bind="narrow.paneProps" @usage-open="narrow.openUsage" @urls-open="narrow.openUrls" @viewer="open => narrow.onViewer(t.id, open)" :ref="paneRef(t.id)" :ask-box="t.id === ui.active ? askBox : null" :ask-body="t.id === ui.active ? askBody : null" @ask-open="openAskTerm"></chat-pane>
@@ -346,7 +347,7 @@
         <div class="pane panel-pane" v-if="view === 'chat' && ui.active === panelTabId(k) && ui.panel[k]">
           <guide-doc v-if="k === 'guide'" :guide="panelGuide"></guide-doc>
           <template v-else>
-            <settings-panel :title="panelTitle(k, ui.panel[k])" :st="settingsState" :cat-key="ui.panel[k]" :me-av="meAv" device-stack :dev="wideDev" @dev="wideDev = $event" :device-update="wideDevice.devUpdate" :avatar-of="avOf" @device-update="wideDevice.pressDevUpdate" @buddy="wideDevice.openBuddy" @act="applySetting" @avatar-file="pickAvatarFile" :usage-bar="paneOnly !== '' ? narrow.usageBar : null" :account-auth="narrowAccountAuth" :remote-cli="narrowRemoteCli" :cloud-claim="cloudClaim" :screen="listScreen" @usage-bar="narrow.setUsageBar"></settings-panel>
+            <settings-panel :title="panelTitle(k, ui.panel[k])" :st="settingsState" :cat-key="ui.panel[k]" :me-av="meAv" device-stack :dev="wideDev" @dev="wideDev = $event" :device-update="wideDevice.devUpdate" :avatar-of="avOf" @device-update="wideDevice.pressDevUpdate" @buddy="wideDevice.openBuddy" @act="applySetting" @avatar-file="pickAvatarFile" :usage-bar="paneOnly !== '' ? narrow.usageBar : null" :account-auth="narrowAccountAuth" :remote-cli="narrowRemoteCli" :cloud-claim="cloudClaim" :screen="listScreen" v-bind="widePanel" @launch="openPartnerDlgOn" @usage-bar="narrow.setUsageBar"></settings-panel>
           </template>
         </div>
       </template>
@@ -446,8 +447,8 @@
   <asn-dialog v-if="permissionDlg.open" :title="permissionDlgView.held ? permissionDlgView.title : `「${permissionDlg.name}」在等你同意`" @close="closePermissionDlg">
     <div class="permission-risk" role="alert" v-if="permissionDlgView.risk"><b>{{ permissionDlgView.risk.lead }}</b><p v-for="l in permissionDlgView.risk.more" :key="l">{{ l }}</p></div>
     <pre class="permission-text"><template v-for="(g, i) in ruleSegs(permissionDlgView.text)" :key="i"><hr class="term-prompt-rule" aria-hidden="true" v-if="g.rule"><template v-else>{{ g.text }}</template></template></pre>
-    <p class="launch-notice-body permission-hint" v-if="permissionDlgView.hint">{{ permissionDlgView.hint }}</p>
-    <p class="launch-notice-body model-err" v-if="permissionDlg.error">{{ permissionDlg.error }}</p>
+    <p class="permission-hint" v-if="permissionDlgView.hint">{{ permissionDlgView.hint }}</p>
+    <asn-status class="keep-lines" kind="fail" v-if="permissionDlg.error" :text="permissionDlg.error"></asn-status>
     <div class="permission-opts" v-if="permissionDlgView.options">
       <button class="aero-btn permission-opt" :class="{ danger: o.danger, hold: o.hold, holding: permHold.state.key === o.n }" type="button" v-for="o in permissionDlgView.options" :key="o.n" :disabled="permissionDlg.busy || o.disabled" :aria-describedby="o.hold ? 'perm-hold-tip-' + o.n : null"
         @click="permPress(o)" @pointerdown="permHoldStart(o)" @pointerup="permHold.cancel()" @pointerleave="permHold.cancel()" @pointercancel="permHold.cancel()" @contextmenu="o.hold && $event.preventDefault()" @keydown="permHoldKey(o, $event)" @keyup="permHold.keyUp($event)"><span class="permission-fill" v-if="o.hold" aria-hidden="true"></span><span class="permission-opt-t">{{ o.n }}. {{ o.label }}</span><small class="permission-hold-tip" v-if="o.hold" :id="'perm-hold-tip-' + o.n">{{ HOLD_TIP }}</small></button>
@@ -493,13 +494,11 @@
           <option v-for="m in launchModel.models" :key="m.id" :value="m.id">{{ m.label }}</option>
         </select>
       </label>
-      <!-- #2353：清單不保證完整時（探測結果帶 partial）欄位下方的一句資訊級說明 -->
       <asn-note kind="info" aria-label="型號清單說明" v-if="!dlgPiPick &amp;&amp; launchModel.show &amp;&amp; launchModel.hint">{{ launchModel.hint }}</asn-note>
-      <!-- #2355：型號清單的狀況（正在讀取、讀不到的白話原因、清單是幾分鐘前的）；沒寫 engine 的自訂設定也在這裡說明為什麼沒有下拉 -->
-      <p class="partner-hint" v-if="!dlgPiPick &amp;&amp; launchModel.note" role="status" aria-label="型號清單狀況">{{ launchModel.note }}
-        <button type="button" class="aero-btn" v-if="launchModel.canRetry" @click="reloadLaunchModels">{{ launchModel.retryLabel || '重新讀取' }}</button></p>
-      <p class="partner-hint" v-if="dlgPiPick &amp;&amp; dlgRemote">{{ PI_REMOTE_VERSION_NOTE }}</p>
-      <p class="partner-hint" v-else-if="!dlgAuto.ok &amp;&amp; dlgAuto.why">{{ dlgAuto.why }}</p>
+      <asn-note kind="warn" v-if="!dlgPiPick &amp;&amp; launchModel.note &amp;&amp; launchModel.canRetry" aria-label="型號清單狀況" :action-label="launchModel.retryLabel || '重新讀取'" @action="reloadLaunchModels">{{ launchModel.note }}</asn-note>
+      <asn-status kind="warn" v-else-if="!dlgPiPick &amp;&amp; launchModel.note" aria-label="型號清單狀況" :text="launchModel.note"></asn-status>
+      <asn-status kind="warn" v-if="dlgPiPick &amp;&amp; dlgRemote" :text="PI_REMOTE_VERSION_NOTE"></asn-status>
+      <asn-status kind="warn" v-else-if="!dlgAuto.ok &amp;&amp; dlgAuto.why" :text="dlgAuto.why"></asn-status>
       </div>
       <div v-show="!partnerDlg.progress &amp;&amp; partnerDlg.step === 3" class="partner-step">
       <label>名字<input class="set-input" v-model="partnerDlg.name" :maxlength="PARTNER_NAME_MAX" aria-label="夥伴名字"></label>
@@ -512,8 +511,8 @@
           <button class="aero-btn" type="button" v-if="partnerDlg.node === selfNode" @click.prevent="browsePartnerCwd" aria-label="瀏覽資料夾">瀏覽…</button>
         </span>
       </label>
-      <p class="partner-hint" v-if="!partnerCwdChoices.length">{{ partnerDlg.node === selfNode ? CWD_EMPTY_HINT : '這台設備還沒有開放的工作資料夾' }}</p>
-      <p class="partner-hint partner-fgonly" v-if="partnerFgOnly">pi 開好後約一分鐘內會出現在名單上，可以收信、回信。</p>
+      <asn-status kind="warn" v-if="!partnerCwdChoices.length" :text="partnerDlg.node === selfNode ? CWD_EMPTY_HINT : '這台設備還沒有開放的工作資料夾'"></asn-status>
+      <asn-status class="partner-fgonly" kind="warn" v-if="partnerFgOnly" text="pi 開好後約一分鐘內會出現在名單上，可以收信、回信。"></asn-status>
       <label>第一句話（選填）<textarea class="set-area" rows="2" v-model="partnerDlg.firstMessage" maxlength="4000" aria-label="第一句話"></textarea></label>
       </div>
       <asn-status v-if="partnerDlg.error" kind="fail" :text="partnerDlg.error"></asn-status>

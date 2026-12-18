@@ -1,4 +1,3 @@
-//! 夥伴視窗相關的命令：開新夥伴、工作管理員、主控台、模型切換、終端啟停讀寫。
 use super::*;
 
 #[cfg(feature = "gui")]
@@ -160,23 +159,6 @@ pub(super) async fn task_manager_restart_mux(app: State<'_, App>, terms: State<'
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-pub(super) async fn partner_console_query(m: State<'_, bridge::Manager>, req: launch::PartnerConsoleReq) -> Result<Value, String> {
-    // 照夥伴代號到目錄找那一位的程序（#2479）；照名字找的只剩剛開、還沒有代號的
-    let req = req.addressed(m.partner_directory().as_ref(), &heartbeat::process_started_ms);
-    launch::partner_console_query(req).await
-}
-
-#[cfg(feature = "gui")]
-#[cfg(desktop)]
-#[tauri::command]
-pub(super) async fn partner_console_set(m: State<'_, bridge::Manager>, req: launch::PartnerConsoleReq) -> Result<Value, String> {
-    let req = req.addressed(m.partner_directory().as_ref(), &heartbeat::process_started_ms);
-    launch::partner_console_set(req).await
-}
-
-#[cfg(feature = "gui")]
-#[cfg(desktop)]
-#[tauri::command]
 pub(super) async fn subagents_query(m: State<'_, bridge::Manager>, req: launch::SubagentsReq) -> Result<Value, String> {
     let req = req.addressed(m.partner_directory().as_ref(), &heartbeat::process_started_ms);
     launch::subagents_query(req).await
@@ -222,6 +204,28 @@ pub(super) async fn model_switch_run(m: State<'_, bridge::Manager>, req: launch:
         let _held = &guard;
         ops.as_ref().and_then(|o| o.model_via_plugin(t, &model))
     })).await
+}
+
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+#[tauri::command]
+pub(super) async fn claude_takeover_query(m: State<'_, bridge::Manager>, req: bridge::partner_ops::TakeoverLookReq) -> Result<Value, String> {
+    let ops = m.partner_ops();
+    tauri::async_runtime::spawn_blocking(move || bridge::partner_ops::takeover_look(ops, &req)).await.map_err(|e| {
+        elog!("[接手] 查能不能接手時背景工作中斷：{e}");
+        "查不到能不能接手，請稍後再試".to_string()
+    })
+}
+
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+#[tauri::command]
+pub(super) async fn claude_takeover_run(m: State<'_, bridge::Manager>, req: bridge::partner_ops::TakeoverReq) -> Result<Value, String> {
+    let ops = m.partner_ops();
+    tauri::async_runtime::spawn_blocking(move || bridge::partner_ops::takeover(ops, &req)).await.map_err(|e| {
+        elog!("[接手] 背景工作中斷：{e}");
+        "接手做到一半中斷了。請看那位夥伴還在不在；不在的話按「喚醒」接回".to_string()
+    })
 }
 
 #[cfg(feature = "gui")]

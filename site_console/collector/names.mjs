@@ -35,7 +35,12 @@ const JOBS = {
   '設定項目效果紀錄（合併比對）': ['設定效果比對（彙總）', 'shot'],
   'site-dryrun': ['官網上線前檢查', 'site'],
   'site-deploy': ['官網上線', 'site'],
+  'site-gate': ['官網上線前檢查（彙總）', 'site'],
   alert: ['主線失敗通知', 'rule'],
+};
+
+const WORKFLOW_JOBS = {
+  'site-deploy': { scope: ['判斷官網要不要演練', 'site'] },
 };
 
 const SHIP = /發版/;
@@ -59,7 +64,7 @@ export function splitShard(name) {
 export function jobInfo(workflow, name) {
   const { base, shard } = splitShard(name);
   const flow = workflowInfo(workflow);
-  const hit = JOBS[base];
+  const hit = WORKFLOW_JOBS[workflow]?.[base] ?? JOBS[base];
   const label = hit ? hit[0] : base;
   const kind = flow.kind === 'ship' ? 'ship' : hit ? hit[1] : flow.kind;
   return { label: shard ? `${label} ${shard}` : label, kind };

@@ -96,6 +96,24 @@ pub fn read_context_usage(rollout: &Path, chunk: usize, max_bytes: u64) -> Optio
     })
 }
 
+pub const ROLLOUT_CHUNK: usize = 1 << 18;
+pub const ROLLOUT_MAX_BYTES: u64 = 8 << 20;
+
+pub fn read_total_usage(rollout: &Path, chunk: usize, max_bytes: u64) -> Result<Option<(u64, u64, u64)>, String> {
+    std::fs::metadata(rollout).map_err(|e| e.to_string())?;
+    Ok(scan_tail(rollout, chunk, max_bytes, "\"type\":\"token_count\"", |j| {
+        let t = j.pointer("/payload/info/total_token_usage")?;
+        let input = t.get("input_tokens")?.as_u64()?;
+        let output = t.get("output_tokens")?.as_u64()?;
+        let cached = match t.get("cached_input_tokens") {
+            None | Some(serde_json::Value::Null) => 0,
+            Some(v) => v.as_u64()?,
+        }
+        .min(input);
+        Some((input - cached, cached, output))
+    }))
+}
+
 fn scan_tail<T>(rollout: &Path, chunk: usize, max_bytes: u64, needle: &str, parse: impl Fn(&serde_json::Value) -> Option<T>) -> Option<T> {
     let mut f = std::fs::File::open(rollout).ok()?;
     let size = f.metadata().ok()?.len();
@@ -243,5 +261,38 @@ mod tests {
         std::fs::write(&f, "{\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":null}}\n").unwrap();
         assert_eq!(read_context_usage(&f, 4096, 64 << 20), None);
         assert_eq!(read_context_usage(&d.path().join("none"), 4096, 64 << 20), None);
+    }
+
+    fn total_line(input: u64, cached: &str, output: u64) -> String {
+        format!("{{\"timestamp\":\"2026-12-16T00:00:00Z\",\"type\":\"event_msg\",\"payload\":{{\"type\":\"token_count\",\"info\":{{\"last_token_usage\":{{\"input_tokens\":18193,\"cached_input_tokens\":10624,\"output_tokens\":371,\"reasoning_output_tokens\":3,\"total_tokens\":18564}},\"total_token_usage\":{{\"input_tokens\":{input}{cached},\"output_tokens\":{output},\"reasoning_output_tokens\":10,\"total_tokens\":{}}},\"model_context_window\":258400}},\"rate_limits\":null}}}}\n", input + output)
+    }
+
+    #[test]
+    fn codex_累積用量_2760_取最後一筆讀得到的累積總量_新送出扣掉快取() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join("r.jsonl");
+        let read = |f: &Path| read_total_usage(f, 4096, 64 << 20);
+        std::fs::write(&f, format!("{}{}{{\"type\":\"event_msg\",\"payload\":{{\"type\":\"token_count\",\"info\":null}}}}\n", total_line(40000, ",\"cached_input_tokens\":10000", 500), total_line(90000, ",\"cached_input_tokens\":50000", 1000))).unwrap();
+        assert_eq!(read(&f), Ok(Some((40000, 50000, 1000))), "OpenAI 的 input 含快取：新送出＝input−cached；最後一筆沒數字就往前找");
+        std::fs::write(&f, total_line(300, ",\"cached_input_tokens\":null", 7)).unwrap();
+        assert_eq!(read(&f), Ok(Some((300, 0, 7))), "沒有快取數字當 0");
+        std::fs::write(&f, total_line(300, "", 7)).unwrap();
+        assert_eq!(read(&f), Ok(Some((300, 0, 7))));
+        std::fs::write(&f, total_line(300, ",\"cached_input_tokens\":900", 7)).unwrap();
+        assert_eq!(read(&f), Ok(Some((0, 300, 7))), "快取比 input 大：不出現負數，快取最多到 input");
+        std::fs::write(&f, total_line(300, ",\"cached_input_tokens\":-1", 7)).unwrap();
+        assert_eq!(read(&f), Ok(None), "壞值整筆不收，不當 0");
+        std::fs::write(&f, format!("{}{}", total_line(500, ",\"cached_input_tokens\":100", 9), total_line(900, ",\"cached_input_tokens\":1.5", 20))).unwrap();
+        assert_eq!(read(&f), Ok(Some((400, 100, 9))), "最後一筆是壞值：取前面讀得到的那筆");
+        std::fs::write(&f, total_line(300, ",\"cached_input_tokens\":1.0", 7)).unwrap();
+        assert_eq!(read(&f), Ok(None), "小數不收");
+        std::fs::write(&f, total_line(300, "", 7).replace("\"input_tokens\":300", "\"input\":300")).unwrap();
+        assert_eq!(read(&f), Ok(None), "少了新送出不收");
+        std::fs::write(&f, total_line(300, "", 7).replace("\"output_tokens\":7", "\"output\":7")).unwrap();
+        assert_eq!(read(&f), Ok(None), "少了輸出不收");
+        std::fs::write(&f, "{\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":null}}\n").unwrap();
+        assert_eq!(read(&f), Ok(None));
+        let missing = read(&d.path().join("none")).unwrap_err();
+        assert!(missing.contains("No such file"), "檔打不開要帶原因：{missing}");
     }
 }

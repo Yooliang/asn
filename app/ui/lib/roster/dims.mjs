@@ -40,19 +40,31 @@ export const shownGroupDim = ({ narrow, skin, tabDim, groupDim, groupPicked } = 
   if (narrow) return groupPicked === true && GROUP_KEYS.includes(groupDim) ? groupDim : NARROW_GROUP_DIM
   return normalizeDims({ tabDim, groupDim, skin }).groupDim
 }
-export const withGroupDim = (cur, value) => {
+export const withGroupDim = (cur, value, skin) => {
   if (GROUP_KEYS.includes(value)) return { groupDim: value, groupPicked: true }
-  return { groupDim: normalizeDims({ tabDim: cur.tabDim }).groupDim, groupPicked: false }
+  return { groupDim: normalizeDims({ tabDim: cur.tabDim, skin }).groupDim, groupPicked: false }
 }
 export function loadDims(saved) {
   const s = saved ?? {}
   if (s.tabDim || s.groupDim) return normalizeDims(s)
   return normalizeDims({ tabDim: 'device', groupDim: s.groupMode === 'engine' ? 'engine' : 'status' })
 }
-export const withTabDim = (cur, tabDim) => {
-  const next = normalizeDims({ ...cur, tabDim, groupPicked: false })
+export const withTabDim = (cur, tabDim, skin) => {
+  const next = normalizeDims({ ...cur, tabDim, skin, groupPicked: false })
   return cur?.groupPicked === true ? { ...next, groupPicked: true } : next
 }
+export const ROSTER_KEYS = Object.freeze(['tabDim', 'groupDim', 'sortBy', 'groupOrder'])
+export function rosterPick(cur, key, value, { skin } = {}) {
+  if (key === 'tabDim') return withTabDim(cur, value, skin)
+  if (key === 'groupDim') return withGroupDim(cur, value, skin)
+  if (key === 'sortBy') return { sortBy: normalizeSortBy(value) }
+  if (key === 'groupOrder') return { groupOrder: Array.isArray(value) ? value.filter(v => typeof v === 'string') : [] }
+  return {}
+}
+const RESET_VALUE = { tabDim: DEFAULT_DIMS.tabDim, groupDim: '', sortBy: DEFAULT_SORT_BY }
+export const rosterResetPicks = keys => ROSTER_KEYS.filter(k => k === 'groupOrder' || keys.includes(k)).map(k => ({ key: k, value: k === 'groupOrder' ? [] : RESET_VALUE[k] }))
+const rosterShape = (d, skin, narrow) => JSON.stringify([d.tabDim, narrow ? shownGroupDim({ narrow, skin, tabDim: d.tabDim, groupDim: d.groupDim, groupPicked: d.groupPicked }) : d.groupPicked === true ? d.groupDim : normalizeDims({ tabDim: d.tabDim, groupDim: d.groupDim, skin }).groupDim, d.groupPicked === true, normalizeSortBy(d.sortBy), uniqueStrings(d.groupOrder)])
+export const rosterAtDefault = (cur, keys, { skin, narrow } = {}) => rosterShape(rosterResetPicks(keys).reduce((d, p) => ({ ...d, ...rosterPick(d, p.key, p.value, { skin }) }), cur ?? {}), skin, narrow) === rosterShape(cur ?? {}, skin, narrow)
 export const DEVICES_GROUP_KEY = 'device:*'
 const groupRankOf = (rank, g) => rank.get(g.key) ?? (g.kind === 'device' ? rank.get(DEVICES_GROUP_KEY) : undefined)
 const fullOrder = groupOrder => {
