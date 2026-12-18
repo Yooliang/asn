@@ -100,26 +100,25 @@ export class AsnCore {
       if (typeof transport[k] === 'function') guarded[k] = (...a) => withTimeout(transport[k](...a), k === 'inbox' || k === 'ack' ? stepMs * 2 : k === 'localWindows' ? Math.min(stepMs, 3_000) : stepMs, k)
     }
     Object.assign(this, { backlogAfterMs, aliases: new Set(aliases), transport: guarded, store, selfNode, windowName, isChatVisible, isActive, now, log, pollMs, rosterMs, localMs, statusPollMs, stepMs })
-    this.localSeen = new Set()   // 本機現讀曾經看到過的視窗名（之後不見＝剛關掉，見 overlayLocal）
-    this.localUnlisted = new Set()   // 上一次本機現讀裡名單上沒有的名字（同一個名字只催一次重拉）
-    this.cwdOf = new Map()   // 好友 id → 資料夾標籤（後台名單給的），本機現讀狀態時用來重組個人訊息
-    // 門鈴響、回到前景時立刻重拉名單；1 秒內多次合併成一次
+    this.localSeen = new Set()
+    this.localUnlisted = new Set()
+    this.cwdOf = new Map()
     this.refreshRosterSoon = coalesced(() => this.refreshRoster(), soonGapMs)
-    this.friends = new Map()   // id → 好友
-    this.logs = new Map()      // id → 訊息陣列
-    this.seen = new Set()      // 已處理過的信件 id（ack 失敗重拉時不重複顯示）
-    this.nodeOrder = []        // 收發室名單裡的節點順序（設備頁籤照這個排）
-    this.nodeFacts = {}        // 節點 → { createdMs, seenMs }（設備詳情的辨認區用）
-    this.nodeNames = {}        // 節點 → 後台記的設備名（名單每個成員的 name；沒有夥伴的設備，例如手機，名字也在這裡）
-    this.asn = {}; this.asnLast = {}; this.cloudOnline = []   // asn：節點 → 在線的 ASN 視窗（名單帶的版本與狀態）；cloudOnline：在線的雲端代理節點（#3147）
-    this.avatars = new Map()   // 節點（或 p:夥伴編號）→ { at, data }：各設備、各夥伴上傳的大頭貼（名單只帶更新時間，圖按需取、依更新時間快取）
-    this.conn = 'connecting'   // connecting | on | off
-    this.connWhy = ''          // conn 為 off 時的簡短原因（connReason）
-    this.itemFails = new Map() // 信件 id → 處理失敗次數
+    this.friends = new Map()
+    this.logs = new Map()
+    this.seen = new Set()
+    this.nodeOrder = []
+    this.nodeFacts = {}
+    this.nodeNames = {}
+    this.asn = {}; this.asnLast = {}; this.cloudOnline = []
+    this.avatars = new Map()
+    this.conn = 'connecting'
+    this.connWhy = ''
+    this.itemFails = new Map()
     this.rosterLoaded = false
-    this.unnumbered = []       // 名單上在線、卻沒有夥伴代號的條目 [{ node, name }]：沒辦法對話，通知分頁列出是哪幾位、在哪台電腦
-    this.contextWatch = createContextWatch()   // 上下文升破 80％的提醒記錄（只在記憶體）
-    this.hub = hub ?? createEventHub({ log: m => this.log(m), warn: m => console.warn('[ASN]', m) })   // 訂閱與扇出都委派給事件中心（#2038）；Rust 事件的橋由 tauri.mjs 的 bindRustEvents 接上
+    this.unnumbered = []
+    this.contextWatch = createContextWatch()
+    this.hub = hub ?? createEventHub({ log: m => this.log(m), warn: m => console.warn('[ASN]', m) })
     this.timers = []
     this.paced = createCoreTimers({ screen, network, now, refreshList: () => this.refreshRoster(), pullInbox: () => this.pull('poll'), syncReads: () => this.syncReads(), failing: () => this.conn === 'off', readsDue: () => this.#readsDue() })
     this.pulling = this.again = false
@@ -360,7 +359,6 @@ export class AsnCore {
   #setConn(c, why = '') { if (c === 'on' && this.conn === 'off') this.readSynced = false; if (c === 'on') this.paced.reached(); if (this.conn !== c || this.connWhy !== why) { this.conn = c; this.connWhy = c === 'off' ? why : ''; this.emit('state') } }
   #decorate(f) { return { ...f, hue: hueOf(f.id), dp: initial(f.nick) } }
 
-  // ---------- 收信 ----------
   async pull(why = 'poll') {
     if (this.pulling) { this.again = true; return }
     this.pulling = true; this.paced.inbox.mark()
@@ -372,8 +370,6 @@ export class AsnCore {
         const ids = []
         let itemErr = null
         const forMe = m => m.to_agent === this.windowName || this.aliases.has(m.to_agent)
-        // 代收的舊信很多時照常進對話、算未讀，但不逐封跳提示與音效，最後合成一則
-        // 手機沒開 App 時留下的舊信（backlogAfterMs，只有手機版設）一樣合併
         const backlog = m => m?.spooled === true || (this.backlogAfterMs > 0 && this.now() - (Date.parse(m?.created_at) || this.now()) > this.backlogAfterMs)
         const fresh = messages.filter(m => backlog(m) && forMe(m) && !this.seen.has(m.id))
         if (this.backlogAfterMs > 0 && fresh.length) await withTimeout(this.syncReads(true), Math.min(this.stepMs, BACKLOG_READ_WAIT_MS), 'readSync').catch(e => this.log(`read_sync skipped: ${e.message}`))
