@@ -96,6 +96,9 @@ impl Os for RealOs {
     fn cmdline(&self, pid: u32) -> Option<String> {
         ProcOs::new().cmdline(pid)
     }
+    fn stdin_on_terminal(&self, pid: u32) -> Option<bool> {
+        crate::bridge::procscan::stdin_on_terminal(std::path::Path::new("/proc"), pid)
+    }
     fn cwd(&self, pid: u32) -> Option<String> {
         std::fs::read_link(format!("/proc/{pid}/cwd")).ok().map(|p| p.to_string_lossy().into_owned())
     }

@@ -42,7 +42,6 @@ const command = (kind, sent, reply) => async req => {
 const api = sent => ({
   authStatus: async () => ({ signed_in: true }),
   launchers: async () => ({ machines: [] }),
-  partnerConsoleQuery: async () => ({}),
   subagentsQuery: command('subagents', sent, { count: 1, items: [{ id: 'a1', description: '查資料', kind: 'Explore' }] }),
   tasksQuery: command('tasks', sent, { items: [{ id: 't1', description: '跑測試', kind: 'bash' }] }),
   modelSwitchQuery: command('query', sent, QUERY_REPLY),

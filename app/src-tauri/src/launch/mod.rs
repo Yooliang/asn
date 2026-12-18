@@ -130,14 +130,9 @@ pub struct LocalLaunchReq {
     pub name: String,
     pub cwd: String,
     #[serde(default)]
-    pub display: String,
-    /// 舊畫面送的「全新開始」：開新夥伴一律算新夥伴、不依名字接舊對話，所以這個欄位現在不影響結果（保留欄位免得舊畫面的請求解不開）
-    #[serde(default)]
     pub fresh: bool,
-    /// 第一句話（目前只有 pi 用：當成開場訊息帶進啟動參數）
     #[serde(default)]
     pub first_message: String,
-    /// 經 pi 開時指定提供者與模型（兩個要一起給；只有 profile 是 pi 才收，其他 profile 給了就報錯，不悄悄忽略）
     #[serde(default)]
     pub pi_provider: String,
     #[serde(default)]
@@ -147,28 +142,10 @@ pub struct LocalLaunchReq {
     pub model: String,
 }
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Default)]
 pub struct PartnerConsoleReq {
     pub engine: String,
-    /// ASN 用的名字。畫面帶了夥伴代號的請求只拿它顯示、寫記錄
     pub name: String,
-    /// 畫面指的是哪一位夥伴（#2479）：入口照它到目錄找那一位現在的程序
-    #[serde(default)]
-    pub partner_id: Option<crate::partner::id::PartnerId>,
-    /// 剛開的新夥伴、名單上還沒有代號：照開窗時打的名字找
-    #[serde(default)]
-    pub launching: bool,
-    #[serde(default)]
-    pub visible: Option<bool>,
-    /// 名單條目種類（kind）；「process」＝程序掃描列出的本機程式
-    #[serde(default)]
-    pub kind: Option<String>,
-    /// 名單條目明確帶的 pid（選填；一定會再比對本機掃描結果才採用）
-    #[serde(default)]
-    pub pid: Option<u32>,
-    /// 入口照代號認出的程序，或找不到的原因（見 console 的 `addressed`）；`None`＝這個請求照名字或程序編號找。不從前端收
-    #[serde(skip)]
-    pub window: Option<Result<u32, String>>,
 }
 
 pub async fn partner_launch_local(node: String, work_dir: PathBuf, data_dir: PathBuf, req: LocalLaunchReq) -> Result<Value, String> {
@@ -206,10 +183,6 @@ pub async fn launch_cwd_remove(data_dir: PathBuf, cwd: String) -> Result<Vec<Str
     .await
 }
 
-pub async fn partner_console_query(req: PartnerConsoleReq) -> Result<Value, String> {
-    blocking_timeout(move || console::partner_console_query(req)).await
-}
-
 pub use subagents::SubagentsReq;
 pub use tasks::TasksReq;
 pub use switch::{SwitchQueryReq, SwitchRunReq};
@@ -238,11 +211,6 @@ pub async fn model_switch_run(req: SwitchRunReq, plugin: std::sync::Arc<switch::
         .map_err(|e| format!("背景工作失敗：{e}"))?
 }
 
-pub async fn partner_console_set(req: PartnerConsoleReq) -> Result<Value, String> {
-    blocking_timeout(move || console::partner_console_set(req)).await
-}
-
-/// 給設定頁讀：沒存過每小時上限時填上實際生效的那個值（launcher.json 寫的或 6），畫面跟真正擋的同一個來源（#1548）
 pub async fn launch_prefs_get(data_dir: PathBuf) -> Result<Value, String> {
     blocking_timeout(move || {
         let prefs = launch_prefs_get_sync(&data_dir)?;

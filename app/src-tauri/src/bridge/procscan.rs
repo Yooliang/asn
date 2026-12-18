@@ -49,12 +49,11 @@ pub struct ProcAgent {
 pub const MAX_AGENTS: usize = 50;
 
 impl ProcAgent {
-    /// 「pi · MiniMax #1234」；沒有供應商資訊就是「pi #1234」
     pub fn name(&self) -> String {
-        let place = if self.place_unknown {
-            ""
-        } else if self.background {
+        let place = if self.background {
             "（背景）"
+        } else if self.place_unknown {
+            ""
         } else {
             "（前景）"
         };
@@ -152,7 +151,22 @@ pub fn engine_of_process(exe: &str, cmdline: &[String]) -> Option<&'static str> 
     identify(&ProcInfo { pid: 0, ppid: 0, exe: exe.to_string(), cmdline: cmdline.to_vec(), start_secs: None, light: false }).map(|(e, _)| e)
 }
 
-/// 這個程序是哪個引擎、後面的參數是什麼（不含執行檔／腳本）
+pub fn stdin_on_terminal(proc_root: &std::path::Path, pid: u32) -> Option<bool> {
+    let target = std::fs::read_link(proc_root.join(pid.to_string()).join("fd").join("0")).ok()?;
+    let target = target.to_string_lossy();
+    Some(target.starts_with("/dev/pts/") || target.starts_with("/dev/tty"))
+}
+
+pub fn mark_unattended(procs: &mut [ProcAgent], on_terminal: &dyn Fn(u32) -> Option<bool>) {
+    for a in procs.iter_mut().filter(|a| a.place_unknown && !a.background) {
+        a.background = on_terminal(a.pid) == Some(false);
+    }
+}
+
+pub fn runs_in_background(exe: &str, cmdline: &[String]) -> bool {
+    identify(&ProcInfo { pid: 0, ppid: 0, exe: exe.to_string(), cmdline: cmdline.to_vec(), start_secs: None, light: false }).is_some_and(|(_, args)| is_background(&args))
+}
+
 fn identify(p: &ProcInfo) -> Option<(&'static str, Vec<String>)> {
     let stem = exe_stem(&p.exe);
     let rest: &[String] = p.cmdline.get(1..).unwrap_or(&[]);
@@ -195,6 +209,7 @@ fn is_background(args: &[String]) -> bool {
         || matches!(args.first().map(|a| a.to_lowercase()).as_deref(), Some("exec") | Some("run") | Some("serve"))
         || (has("agent") && (has("stdio") || has("headless") || has("serve") || has("leader")))
         || args.windows(2).any(|w| w[0] == "--mode" && matches!(w[1].as_str(), "json" | "rpc" | "print"))
+        || args.iter().any(|a| matches!(a.as_str(), "--mode=json" | "--mode=rpc" | "--mode=print"))
 }
 
 fn clean(v: &str) -> Option<String> {
@@ -594,6 +609,7 @@ mod tests;
 #[cfg(test)]
 mod hidden_tests;
 
-/// 假的 /proc 目錄：只在非 Windows 跑（Windows 沒有 /proc，table_at 也不存在）
 #[cfg(all(test, not(windows)))]
 mod fake_proc_tests;
+#[cfg(all(test, unix))]
+mod unattended_4975;

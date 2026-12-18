@@ -303,18 +303,6 @@ pub(crate) fn relaunch_hidden(service_active: bool) -> (bool, bool) {
     (service_active, false)
 }
 
-/// 遠端開新夥伴（手機、電腦版開到別台）要不要放背景（#931）：照這台的設定，不讓遠端選。
-/// pref＝這台「開新夥伴的顯示方式」偏好（launch-prefs.json 的 launchDisplay）。只有 background 算數：
-/// 電腦版存啟動設定時會順手寫入預設的 foreground，分不出「選了前台」和「從來沒選過」，所以 foreground、沒存過、看不懂都跟重開同一套（[`relaunch_hidden`]，服務在用就背景）。
-/// 共用終端服務沒在用時一律前台：沒有窗格可以藏，開在背景就看不到也找不回來
-pub(crate) fn remote_hidden(pref: Option<&str>, service_active: bool) -> bool {
-    if !service_active {
-        return false;
-    }
-    pref == Some("background") || relaunch_hidden(service_active).0
-}
-
-/// 組一扇視窗：Claude 本體記 kind "claude"，其餘記 "window"
 pub(crate) fn spec_for(title: &str, command: &str, args: &[String], hidden: bool, env: EnvVars) -> WinSpec {
     let argv: Vec<String> = std::iter::once(command.to_string()).chain(args.iter().cloned()).collect();
     let kind = if super::switch::looks_like_claude(&argv) || super::switch::wraps_claude(&argv) { KIND_CLAUDE } else { KIND_WINDOW };
