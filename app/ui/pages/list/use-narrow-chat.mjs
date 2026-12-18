@@ -6,7 +6,7 @@ import { readUsageBar, writeUsageBar } from '../../lib/usage/usage-pref.mjs'
 import { setNarrowPhoneCss } from '../../lib/settings/phone-css.mjs'
 import { afterSheetRecord, bindSheetBack, createSheetHold } from '../../lib/mobile/sheet-back.mjs'
 import { createVoiceHold } from '../../lib/mobile/phone-dictation.mjs'
-import { notifyPlan } from '../../lib/mobile/mobile.mjs'
+import { notifyPlan } from '../../lib/notice/notify-plan.mjs'
 import { notifyToast } from '../../lib/notice/toast-notify.mjs'
 
 const { computed, nextTick, ref, watch } = Vue

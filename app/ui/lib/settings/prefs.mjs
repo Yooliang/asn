@@ -32,15 +32,6 @@ export const notifySummary = p => {
   const on = NOTIFY_ITEMS.filter(i => p?.[i.key]).map(i => i.label)
   return on.length ? on.join('、') : '全部關閉'
 }
-// 一則提示該做什麼：n＝core 發出的 notify（kind、sound、toast、hasFile）。忙碌中不出聲（原行為）。
-// 帶檔案的信用「收到檔案聲音」取代一般通知聲音；登入提示音歸「通知聲音」。
-export function notifyPlan(n, prefs, status, { desktop = true } = {}) {
-  if (!desktop) return { sound: null, toast: false }
-  const key = n?.sound === 'nudge' ? 'nudge' : (n?.hasFile ? 'file' : 'msg')
-  const sound = n?.sound && status !== 'busy' && prefs?.[key] ? (key === 'file' ? 'file' : n.sound) : null
-  return { sound, toast: Boolean(n?.toast) && prefs?.toast !== false }
-}
-
 // 關閉視窗時：tray＝縮到系統匣（預設，程式與收信照常）／quit＝結束程式；存在 asn-me.json 的 closeTo，Rust 開機時讀同一份
 export const CLOSE_CHOICES = ['tray', 'quit']
 export const CLOSE_LABEL = { tray: '縮到系統匣', quit: '結束程式' }

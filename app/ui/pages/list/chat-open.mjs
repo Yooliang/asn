@@ -20,7 +20,8 @@ import { friendId } from '../../lib/partner-id.mjs'
 import { createViewedOpener, viewedBarShown } from '../../lib/term/term-viewed.mjs'
 import { trailingThrottle } from '../../lib/chat/session.mjs'
 import { closeChatTab, openChatTab, orderTabs } from '../../lib/roster/ctabs.mjs'
-import { totalUnread, notifyPlan } from '../../lib/settings/prefs.mjs'
+import { totalUnread } from '../../lib/settings/prefs.mjs'
+import { notifyPlan } from '../../lib/notice/notify-plan.mjs'
 import { patchWithFallback } from '../../lib/settings/settings-save.mjs'
 import { emit, invoke, linkApi, trayApi, voiceApi } from '../../lib/core/tauri.mjs'
 import { caps, isPhone, shellPorts as shellApi, windowPorts as windowApi } from '../../shells/current-shell.mjs'
@@ -89,7 +90,7 @@ core.hub.on('asn:call', p => { callBeats.onBeat(p); callTick.value++ })
 startCallPoll({ anyCall: () => callBeats.anyCall(), pull: why => core.pull(why) })
 export const voiceCfg = reactive(normalizeCfg(caps.localSpeech ? await voiceApi.cfgGet().catch(() => null) : null))
 core.on('notify', n => {
-  const plan = notifyPlan(n, notifyPrefs.value, me.status, { desktop: caps.desktopToast })
+  const plan = notifyPlan(n, { desktopPrefs: notifyPrefs.value, status: me.status, desktop: caps.desktopToast })
   if (plan.sound) SOUNDS[plan.sound]?.()
   if (isPhone ? phoneVoice.autoSpeak(n, { foreground: document.visibilityState === 'visible', calling: callBeats.anyCall() }) : shouldAutoSpeak(n, voiceCfg, me.status) && !callBeats.anyCall()) readAloud?.speakAuto(`auto:${n.friend.id}:${Date.now()}`, n.line)
   if (n.shake) void windowApi.shake(n.friend.id, ui.mode === 'merged')

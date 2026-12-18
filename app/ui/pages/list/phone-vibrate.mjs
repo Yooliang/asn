@@ -1,4 +1,5 @@
-import { normalizePrefs, notifyPlan, vibratePhone } from '../../lib/mobile/mobile.mjs'
+import { normalizePrefs, vibratePhone } from '../../lib/mobile/mobile.mjs'
+import { notifyPlan } from '../../lib/notice/notify-plan.mjs'
 import { patchWithFallback } from '../../lib/settings/settings-save.mjs'
 
 const KEYS = Object.freeze(['vibrateMsg', 'vibrateNudge'])
@@ -21,6 +22,6 @@ export function createPhoneVibrate({ prefs, save, bridge, doc = globalThis.docum
       save(prefs.value)
       return true
     },
-    onNotice: (n, openId) => vibratePhone(bridge, notifyPlan(n, { openId, foreground: doc.visibilityState === 'visible', prefs: current() }).vibrate, nav),
+    onNotice: (n, openId) => vibratePhone(bridge, notifyPlan(n, { openId, foreground: doc.visibilityState === 'visible', phonePrefs: current() }).vibrate, nav),
   }
 }

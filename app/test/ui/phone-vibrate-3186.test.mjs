@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { createPhoneVibrate, phonePrefsSaver } from '../../ui/pages/list/phone-vibrate.mjs'
 import { MSG_VIBRATE_MS, NUDGE_VIBRATE_MS, vibratePhone } from '../../ui/lib/mobile/mobile.mjs'
-import { notifyPlan } from '../../ui/lib/settings/prefs.mjs'
+import { notifyPlan } from '../../ui/lib/notice/notify-plan.mjs'
 import { CODE_MERGE } from '../../ui/lib/settings/settings-save.mjs'
 import { notifyItems } from '../../ui/parts/notify-panel.mjs'
 import { capsAndroid } from '../../ui/shells/caps-android.mjs'
@@ -88,8 +88,8 @@ test('#3186 手機偏好一般存檔成功：不用補寫整份', async () => {
 
 test('#3186 手機不放電腦的提示音、不叫右下角通知；電腦照舊', () => {
   const msg = { sound: 'msg', toast: true }, all = { msg: true, nudge: true, file: true, toast: true }
-  assert.deepEqual(notifyPlan(msg, all, 'online', { desktop: capsAndroid.desktopToast }), { sound: null, toast: false })
-  assert.deepEqual(notifyPlan(msg, all, 'online', { desktop: capsDesktop.desktopToast }), { sound: 'msg', toast: true })
+  assert.deepEqual([notifyPlan(msg, { desktopPrefs: all, status: 'online', desktop: capsAndroid.desktopToast }).sound, notifyPlan(msg, { desktopPrefs: all, status: 'online', desktop: capsAndroid.desktopToast }).toast], [null, false])
+  assert.deepEqual([notifyPlan(msg, { desktopPrefs: all, status: 'online', desktop: capsDesktop.desktopToast }).sound, notifyPlan(msg, { desktopPrefs: all, status: 'online', desktop: capsDesktop.desktopToast }).toast], ['msg', true])
 })
 
 test('#3186 手機通知分頁有兩個震動開關；清單頁、舊手機頁都走同一個出口', () => {
@@ -99,5 +99,5 @@ test('#3186 手機通知分頁有兩個震動開關；清單頁、舊手機頁�
   assert.match(read('lib/settings/settings-panel.mjs'), /notifyItems\(\{ push: caps\.push, vibrate: caps\.vibrate \}\)/)
   assert.match(read('pages/list/list.js'), /core\.on\('notify', n => phoneVibrate\.onNotice\(n, view\.value === 'chat' && paneOnly\.value !== 'list' \? ui\.active : ''\)\)/)
   assert.match(read('pages/list/list.js'), /if \(!phoneVibrate\?\.set\(value\?\.key, value\?\.on\)\) notifyPrefs\.value = notifyWith/)
-  assert.match(read('pages/list/chat-open.mjs'), /notifyPlan\(n, notifyPrefs\.value, me\.status, \{ desktop: caps\.desktopToast \}\)/)
+  assert.match(read('pages/list/chat-open.mjs'), /notifyPlan\(n, \{ desktopPrefs: notifyPrefs\.value, status: me\.status, desktop: caps\.desktopToast \}\)/)
 })
