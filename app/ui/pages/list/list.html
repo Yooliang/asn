@@ -311,8 +311,8 @@
         <asn-note v-if="peerVerify && peerVerify.strip()" kind="warn" :action-label="peerVerify.texts.stripButton" @action="peerVerify.openSheet">{{ peerVerify.texts.stripTitle }}</asn-note>
         <asn-status v-if="peerVerify && peerVerify.chatNote()" kind="fail" :text="peerVerify.chatNote()"></asn-status>
         <asn-phone-ops-sheet v-if="narrow.opsOpen" :view="narrow.ops" @pick="narrow.pickOps" @close="narrow.closeOps"></asn-phone-ops-sheet>
-        <asn-urls-drawer v-if="narrow.urlsOpen && narrow.urlsView" :view="narrow.urlsView" @pick="narrow.pickUrls" @close="narrow.closeUrls"></asn-urls-drawer>
       </template>
+      <asn-urls-drawer v-if="narrow.urlsOpen && narrow.urlsView" :view="narrow.urlsView" @pick="narrow.pickUrls" @close="narrow.closeUrls"></asn-urls-drawer>
       <div class="m-ops" v-if="narrow.usageOpen && narrow.usageView" @click.self="narrow.closeUsage">
         <section class="m-ops-panel usage-panel" role="dialog" aria-modal="true" :aria-label="narrow.text.sheetTitle">
           <usage-sheet :view="narrow.usageView" @since="narrow.sinceUsage"></usage-sheet>

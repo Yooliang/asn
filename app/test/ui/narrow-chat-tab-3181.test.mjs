@@ -223,3 +223,35 @@ test('名單頁接上了：讀回與寫出 lastChat、讀到了與回前景時�
   assert.match(voice, /if \(key !== 'chats'\) chatTab\.cancel\(\)/)
   assert.match(read('list.js'), /\|\| \(tabs\.includes\(savedMe\.lastChat\) \? savedMe\.lastChat : ''\) \|\| tabs\.at\(-1\)/)
 })
+
+test('#4954 滑過去時已經看得到的那一則：放開只切進對話，不整套重開；換一則才重開', () => {
+  const shown = []
+  const { s } = build({ active: 'b', tabs: ['a', 'b'] })
+  const ctl2 = createNarrowChatTab({
+    column: () => s.column, active: () => s.active, tabs: () => s.tabs, tab: () => s.tab, isChat: id => s.known.includes(id),
+    goTop: key => { s.tab = key }, backToList: () => {},
+    openChat: id => { s.opened.push(id); s.active = id; s.column = 'chat' },
+    enterShown: id => { shown.push(id); s.column = 'chat' },
+  })
+  ctl2.open()
+  assert.deepEqual(shown, ['b'])
+  assert.deepEqual(s.opened, [])
+  ctl2.open()
+  assert.deepEqual(shown, ['b'])
+  s.column = 'list'; s.active = ''; ctl2.remember('a')
+  ctl2.open()
+  assert.deepEqual(s.opened, ['a'])
+  assert.deepEqual(shown, ['b'])
+})
+
+test('#4954 名單頁接上：已經看得到的那一則走輕的那條，只標已讀、切窗格，補往來留到下一輪', () => {
+  const voice = fs.readFileSync(new URL('../../ui/pages/list/use-devices-voice.mjs', import.meta.url), 'utf8').replaceAll('\r\n', '\n')
+  assert.match(voice, /enterShown: id => void enterShownChat\(id\)/)
+  const open = fs.readFileSync(new URL('../../ui/pages/list/chat-open.mjs', import.meta.url), 'utf8').replaceAll('\r\n', '\n')
+  const body = open.slice(open.indexOf('export function enterShownChat'), open.indexOf('\n}\n', open.indexOf('export function enterShownChat')))
+  assert.match(body, /ui\.active !== id[^\n]*!logs\[id\]\) return openChat\(id\)/)
+  assert.doesNotMatch(body, /pushLog|sync\(\)|trimOlder|showMain|openChatTab/)
+  assert.match(body, /setTimeout\(\(\) => void core\.syncHistory\(id\), 0\)/)
+  assert.match(body, /\n  core\.markRead\(id\)\n/)
+  assert.match(body, /\n  enterChatPane\(\)\n/)
+})

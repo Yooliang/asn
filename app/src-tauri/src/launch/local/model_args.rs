@@ -36,11 +36,9 @@ pub(crate) fn launch_model_plan(engine: &str, background: bool, model: &str) -> 
     }
 }
 
-/// 把啟動參數裡原有的 `--model <值>`／`--model=<值>` 拿掉，最後補上 `--model <代號>`（profile 自己寫了 --model 也以這次選的為準）
 pub(crate) fn with_model_arg(args: &[String], model: &str) -> Vec<String> {
     let mut out = strip_model_args(args);
-    out.push("--model".into());
-    out.push(model.to_string());
+    crate::launch::remote_control::add_options(&mut out, ["--model".to_string(), model.to_string()]);
     out
 }
 
@@ -75,7 +73,7 @@ pub(crate) fn remote_model_args(engine: &str, args: &[String], model: &str) -> R
     match engine {
         "claude" => {
             let mut out = strip_model_args(args);
-            out.push(format!("--model={model}"));
+            crate::launch::remote_control::add_options(&mut out, [format!("--model={model}")]);
             Ok(out)
         }
         "" => Err(MODEL_NO_ENGINE.into()),

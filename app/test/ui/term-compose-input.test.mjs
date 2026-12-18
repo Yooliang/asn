@@ -126,10 +126,10 @@ test('本機接線：按鈕字與提示字和看別台相同；送出走本機�
 
 test('多行確認：本機和看別台用同一句、同兩顆鈕（#1378，電腦手機一致）', () => {
   const view = read('../../ui/lib/term/term-view.mjs'), remote = read('../../ui/lib/term/term-remote-input.mjs')
-  // 兩邊都只用 term-view.mjs 的 pasteSummary 和 PASTE_TEXT，不各寫一句
   for (const src of [view, remote]) {
-    assert.match(src, /\{\{ PASTE_TEXT\.yes \}\}/)
-    assert.match(src, /\{\{ PASTE_TEXT\.no \}\}/)
+    assert.match(src, /:yes="PASTE_TEXT\.yes"/)
+    assert.match(src, /:no="PASTE_TEXT\.no"/)
+    assert.match(src, /<asn-confirm /, '貼上確認走共用確認框，不自己畫')
     assert.doesNotMatch(src, /要貼上 /, '舊句子不能留著')
   }
 })

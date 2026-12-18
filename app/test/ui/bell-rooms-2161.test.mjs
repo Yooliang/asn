@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { createRoomBellGate, ROSTER_BELL_GAP_MS } from '../../ui/lib/rooms/bell-rooms.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { bellJobs, createRoomBellGate, ROSTER_BELL_GAP_MS } from '../../ui/lib/rooms/bell-rooms.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8')
 
@@ -153,4 +153,23 @@ test('接線：後台只有寄信和名單兩處帶種類；群組那條路不�
     const src = read(`../../../supabase/functions/_shared/${f}`)
     assert.ok(!/kind: "(mail|roster)"/.test(src), `${f} 的門鈴不帶 mail／roster，用戶端才會照舊重抓群組`)
   }
+})
+
+test('#4927 畫面分鈴：mail 只收信、roster 只重抓名單與群組、其他照舊全做', () => {
+  assert.deepEqual(bellJobs({ kind: 'mail' }), { mail: true, roster: false, rest: false })
+  assert.deepEqual(bellJobs({ kind: 'roster' }), { mail: false, roster: true, rest: false })
+  for (const p of [undefined, null, {}, { kind: null }, { kind: '' }, { kind: 7 }, { kind: 'something_new' }]) {
+    assert.deepEqual(bellJobs(p), { mail: true, roster: true, rest: true }, JSON.stringify(p))
+  }
+})
+
+test('#4927 接線：畫面門鈴照 bellJobs 分流，啟動設定與待辦只在 rest 時跑', () => {
+  const list = jsSource('ui/pages/list/list.js')
+  const top = list.split('\n').find(l => /^\s*core\.on\('relay-bell'/.test(l))
+  assert.ok(top.includes('bellJobs(p)'), top)
+  assert.ok(top.includes("if (j.mail) void core.pull('bell')"), top)
+  assert.ok(top.includes('if (j.roster) core.refreshRosterSoon()'), top)
+  assert.ok(top.includes('if (j.rest) { refreshLaunchersOnBell(); for (const tap of bellTaps) tap() }'), top)
+  const desk = jsSource('ui/lib/notice/desk-ask.mjs')
+  assert.ok(desk.includes('if (bellJobs(p).rest) void session.checkPermReqs()'), '權限框清單不被 mail／roster 門鈴叫醒')
 })
