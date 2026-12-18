@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { withOwnTmpDir } from '../../../release/tmp_dir.mjs'
 import { apply, plan, siteUrl } from '../../../release/github_legacy.mjs'
 import { main } from '../../../release/verify_wezterm_linux_pins.mjs'
+import { withDeploySite } from '../../../release/site_to_main.mjs'
 import { tmpDir } from '../helpers/tmp-dir.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
@@ -117,7 +118,7 @@ test('#5159 守門：release／ci 的 mkdtemp 處數只准變少，新增沒清�
     'ci/run-tests-lib.mjs': [1, '測試暫存，finally 刪'],
     'release/backend_auto.mjs': [1, 'finally 刪'],
     'release/github_legacy.mjs': [1, '自己開的 tmp 底下的 f- 子資料夾，上傳後逐個刪'],
-    'release/github_release.mjs': [3, 'attach／publish 的 tmp 與 dl- 子資料夾，待收進共用出口（#5159）'],
+    'release/github_release.mjs': [1, 'publishIn 草稿比對的 dl- 子資料夾，finally 逐個刪'],
     'release/line_merge_back.mjs': [2, 'finally 刪'],
     'release/local_sign_publish.mjs': [1, 'mkTmp 呼叫端生命週期待收（#5159）'],
     'release/release_pr.mjs': [1, 'finally 刪'],
@@ -138,4 +139,29 @@ test('#5159 守門：release／ci 的 mkdtemp 處數只准變少，新增沒清�
     assert.ok(n <= allowed[file][0], `${file} 的 mkdtemp 從 ${allowed[file][0]} 處變 ${n} 處：新增的要走 withOwnTmpDir（#5159）`)
   }
   for (const file of Object.keys(allowed)) assert.ok(found[file], `${file} 已沒有 mkdtemp：把白名單那一列拿掉`)
+})
+
+test('#5159 withDeploySite 的 mkTmp 資料夾：成功、run 丟錯、worktree add 失敗都不留；remove 失敗照留並記 log', async () => {
+  const mk = () => tmpDir('asn-5159-wt-')
+  const okGit = () => ''
+  const wt1 = mk()
+  const out = await withDeploySite({ git: okGit, mkTmp: () => wt1, log: () => {}, repoRoot: '/repo', base: 'release-line', sha: 'a'.repeat(40) }, async cwd => cwd)
+  assert.equal(out, path.join(wt1, 'site_official'))
+  assert.equal(fs.existsSync(wt1), false)
+  const wt2 = mk()
+  await assert.rejects(withDeploySite({ git: okGit, mkTmp: () => wt2, log: () => {}, repoRoot: '/repo', base: 'release-line', sha: 'a'.repeat(40) }, async () => { throw new Error('部署炸了') }), /部署炸了/)
+  assert.equal(fs.existsSync(wt2), false)
+  const wt3 = mk()
+  const logs3 = []
+  const addFailGit = args => { if (args[1] === 'add') throw new Error('add 炸了'); return '' }
+  await assert.rejects(withDeploySite({ git: addFailGit, mkTmp: () => wt3, log: line => logs3.push(line), repoRoot: '/repo', base: 'release-line', sha: 'a'.repeat(40) }, async () => {}), /add 炸了/)
+  assert.equal(fs.existsSync(wt3), false)
+  assert.deepEqual(logs3, [])
+  const wt4 = mk()
+  const logs4 = []
+  const removeFailGit = args => { if (args[1] === 'remove') throw new Error('remove 炸了'); return '' }
+  await withDeploySite({ git: removeFailGit, mkTmp: () => wt4, log: line => logs4.push(line), repoRoot: '/repo', base: 'release-line', sha: 'a'.repeat(40) }, async () => {})
+  assert.equal(fs.existsSync(wt4), true)
+  assert.match(logs4.join('\n'), /暫存 worktree 沒清掉/)
+  fs.rmSync(wt4, { recursive: true, force: true })
 })
