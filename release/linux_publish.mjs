@@ -13,7 +13,7 @@ import { verifyOnlineLinux } from './verify_online.mjs'
 import { listZip } from './zip_lite.mjs'
 import { asnCliFail } from './asn_cli.mjs'
 import { pushSiteToMain, checkoutSiteSha, withDeploySite, redeployIfSiteMoved } from './site_to_main.mjs'
-import { checkTagRefs, gitAncestorProbe, notOnRefsMessage, baseRefOfTag, LINE_FETCH_ARGS, RELEASE_LINE_ENABLED } from './release_line.mjs'
+import { checkTagRefs, gitAncestorProbe, notOnRefsMessage, baseRefOfTag, LINE_FETCH_ARGS } from './release_line.mjs'
 import { LINUX_PLATFORM, LATEST_PATH, INDEX_PATH, SITE_BASE, linuxTag, appImageName, debName, headlessNames, linuxUrl, mergeLinuxLatest, patchLinuxLinks, StepError, bad, trimmed } from './linux_latest_lib.mjs'
 
 export const LINUX_WORKFLOW = '.github/workflows/asn-release-linux.yml'
@@ -39,7 +39,6 @@ export async function linuxSignPublish(opts, deps) {
   const now = deps.now ?? Date.now
   const { tag, version, dryRun } = opts
   const room = opts.room ?? null
-  const releaseLine = deps.releaseLine ?? RELEASE_LINE_ENABLED
   const completed = []
   const st = { step: 0, name: '' }
   const S = {}
@@ -65,10 +64,10 @@ export async function linuxSignPublish(opts, deps) {
       if (!hist) bad('讀不到 site_official/ 的 git 歷史（git log -- site_official/ 失敗或沒有結果）：官網部署前檢查會靜默當成沒歷史，不繼續')
       if (!dryRun && !room) bad('沒有群組代號：用 --room 或環境變數 ASN_RELEASE_ROOM（失敗與完成都要貼群組）')
       git(['fetch', 'origin', 'main', '--tags', '--quiet'])
-      if (releaseLine) git(LINE_FETCH_ARGS)
+      git(LINE_FETCH_ARGS)
       S.tagSha = trimmed(git(['rev-parse', `${tag}^{commit}`]))
       if (!/^[0-9a-f]{40}$/.test(S.tagSha)) bad(`讀不到標籤 ${tag} 的 commit`)
-      S.base = baseRefOfTag(tag, gitAncestorProbe(git, S.tagSha), releaseLine)
+      S.base = baseRefOfTag(tag, gitAncestorProbe(git, S.tagSha))
       const baseSha = trimmed(git(['rev-parse', S.base]))
       const head = trimmed(git(['rev-parse', 'HEAD']))
       S.headBehind = head !== baseSha
@@ -87,7 +86,7 @@ export async function linuxSignPublish(opts, deps) {
     })
 
     await step(1, '來源綁定', async () => {
-      { const res = checkTagRefs(tag, gitAncestorProbe(git, S.tagSha), releaseLine); if (!res.ok) bad(notOnRefsMessage(tag, res.tried)) }
+      { const res = checkTagRefs(tag, gitAncestorProbe(git, S.tagSha)); if (!res.ok) bad(notOnRefsMessage(tag, res.tried)) }
       const a = blobOf(tag, LINUX_WORKFLOW), b = blobOf(S.base, LINUX_WORKFLOW)
       if (!a || !b) bad(`讀不到 ${LINUX_WORKFLOW}（標籤或 ${S.base} 上沒有）`)
       if (a !== b) bad(`標籤上的 ${LINUX_WORKFLOW} 與 ${S.base} 上的不同（位元組不相同）`)
