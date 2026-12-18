@@ -9,7 +9,7 @@ import { lineContentProblems } from './diff_check.mjs'
 
 export const AUTO_RELEASE_EVERY_MS = 10 * 60 * 1000
 export const STUCK_ROUNDS_TO_POST = 6
-export const NEEDS_HUMAN_SECTIONS = ['併之前要處理']
+export const NEEDS_HUMAN_SECTIONS = ['發版前要處理', '併之前要處理']
 const OK_CONCLUSIONS = new Set(['SUCCESS', 'SKIPPED', 'NEUTRAL'])
 const BRANCH_RE = /^release\/(\d+\.\d+\.\d+)$/
 const SHA_RE = /^[0-9a-f]{40}$/
