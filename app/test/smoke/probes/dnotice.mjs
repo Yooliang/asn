@@ -27,7 +27,10 @@ export const dnoticeProbeSource = ({ dnotice }) => `(async () => {
     for (let i = 0; i < 40 && !(page() && bubbles().length >= 4 && badge() === ''); i++) await sleep(100);
     if (!listShown(list) || !shown(page())) return { ok: false, why: '窄視窗的通知分頁應該是整頁的手機通知頁' };
     if (page().querySelector('.m-chathead .m-title')?.textContent.trim() !== '通知') return { ok: false, why: '通知頁標題列應寫「通知」' };
-    if (document.querySelector('.notice-list, .nt-row, .nt-chip, .notice-pane')) return { ok: false, why: '窄視窗不該再有電腦版的通知清單、分類或右邊內容' };
+    if (document.querySelector('.notice-list, .nt-row, .notice-pane')) return { ok: false, why: '窄視窗不該再有電腦版的通知清單或右邊內容' };
+    const nChips = [...page().querySelectorAll('.nt-chips .nt-chip')].map(e => e.textContent.trim()).join('／');
+    if (nChips !== '全部／卡住／登入／額度／安全／交接／其他') return { ok: false, why: '窄視窗通知頁的分類小籤不對：' + nChips };
+    if (!page().querySelector('.nt-chips > .nt-all:last-child')) return { ok: false, why: '窄視窗通知頁分類列最後面找不到「全部標為已讀」' };
     if (bubbles().length !== 4) return { ok: false, why: '通知頁應有 4 則氣泡，實際 ' + bubbles().length };
     if (page().querySelector('.msg .m-body b') || !page().textContent.includes('<b>不認得</b>')) return { ok: false, why: '通知內容沒有用純文字顯示' };
     if (page().querySelector('textarea, .compose-row')) return { ok: false, why: '通知頁不該有輸入列' };

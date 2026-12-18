@@ -124,7 +124,6 @@ export default {
     { op: 'match', pat: /class="room-btn" :class="\{ on: ui\.mode === 'merged' && view === 'chat' && ui\.active === x\.room\.chatId \}"/, why: '樣板：名牌列在 .actionbar 之外；list.html 新節點與選取態', from: 'modern-top.test.mjs:102', lf: true },
     { op: 'match', pat: /<div class="tabbar" role="tablist"/, why: '樣板：名牌列在 .actionbar 之外；list.html 新節點與選取態', from: 'modern-top.test.mjs:104', msg: '分頁列結構照舊（只在現代下用 CSS 收起）', lf: true },
     { op: 'notMatch', pat: /g\.kind === 'notice'/, why: '守門：大分頁有「通知」（最後一格，和手機一樣，#1429）；名單不再放通知組；通知內容用 {{ }} 不用 v-html', from: 'notice-desktop.test.mjs:104', msg: '名單樣板不再有通知組' },
-    { op: 'match', pat: /全部標為已讀/, why: '守門：大分頁有「通知」（最後一格，和手機一樣，#1429）；名單不再放通知組；通知內容用 {{ }} 不用 v-html', from: 'notice-desktop.test.mjs:116' },
     { op: 'match', pat: /'返回通知' : '返回名單'/, why: '守門：大分頁有「通知」（最後一格，和手機一樣，#1429）；名單不再放通知組；通知內容用 {{ }} 不用 v-html', from: 'notice-desktop.test.mjs:117', msg: '窄視窗的返回鈕在通知內容時寫「通知」' },
     { op: 'match', pat: /<li v-if="!chatTabMenuPanel"><button type="button" role="menuitem" @click="menuTogglePin">/, why: '「通知」分頁不能固定：右鍵選單不給「固定分頁」，就算叫到也不動', from: 'notice-desktop.test.mjs:140', msg: '選單的固定分頁項目由 chatTabMenuPanel 決定' },
     { op: 'notMatch', pat: /<partner-op-strip /, why: '#2425 P9 後半：名單頁不放操作進度條，進度走對話底部那一條與結果提示', from: 'op-strip-one-line-2425.test.mjs', lf: true },

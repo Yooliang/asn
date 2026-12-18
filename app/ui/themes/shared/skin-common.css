@@ -23,7 +23,7 @@
 :root[data-skin="modern"] .unread,:root[data-skin="line"] .unread,:root[data-skin="modern"] .rtab-count,:root[data-skin="line"] .rtab-count{background:var(--accent);box-shadow:none}
 :root[data-skin="modern"] .c-foot,:root[data-skin="line"] .c-foot{background:transparent}
 :root[data-skin="modern"] .ad,:root[data-skin="line"] .ad{border:1px solid var(--line);border-radius:12px;box-shadow:none}
-:root[data-skin="modern"] .gs-btn,:root[data-skin="line"] .gs-btn,:root[data-skin="modern"] .pane-back,:root[data-skin="line"] .pane-back{
+:root[data-skin="modern"] .pane-back,:root[data-skin="line"] .pane-back{
   border:1px solid var(--line);border-radius:8px;background:var(--panel);box-shadow:none;color:var(--fg);text-shadow:none}
 :root[data-skin="modern"] .dlg,:root[data-skin="line"] .dlg{border:1px solid var(--line);border-radius:14px;background:var(--panel);box-shadow:0 12px 32px rgba(0,0,0,.14)}
 :root[data-skin="modern"] .dlg-head,:root[data-skin="line"] .dlg-head{background:transparent;border-bottom:1px solid var(--line);text-shadow:none}
@@ -52,7 +52,6 @@
 :root[data-skin="modern"] .m-buddy,:root[data-skin="line"] .m-buddy{width:calc(100% - 16px);margin:0 var(--sp-2);border-top-color:transparent;border-radius:16px}
 :root[data-skin="modern"] .m-card,:root[data-skin="line"] .m-card{margin:10px var(--sp-3);border:1px solid var(--line);border-radius:14px;background:var(--panel)}
 :root[data-skin="modern"] .m-ops-cancel,:root[data-skin="line"] .m-ops-cancel{--btn-radius:10px}
-:root[data-skin="modern"] .gs-btn.danger:hover,:root[data-skin="line"] .gs-btn.danger:hover{border-color:#8c1d16;background:#fde3e0}
 :root[data-skin="modern"] .toast,:root[data-skin="line"] .toast,:root[data-skin="modern"] .sp,:root[data-skin="line"] .sp{border:1px solid #d9d6cf;background:var(--panel-soft);box-shadow:none}
 :root[data-skin="modern"] .m-ops,:root[data-skin="line"] .m-ops{background:rgba(20,22,26,.4)}
 :root[data-skin="modern"] .dp>span,:root[data-skin="line"] .dp>span{border-radius:50%;background:hsl(var(--h,210) 32% 50%);text-shadow:none;font-weight:600}
