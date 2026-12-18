@@ -209,10 +209,38 @@ fn 回報列_最近讀到的是使用中_最多五個_過期的窗不送() {
     assert_eq!(rows[0]["plan"], "Google AI Pro");
     assert_eq!(rows[0]["windows"][0], json!({ "name": "five_hour", "left_pct": 50, "resets_at": "2026-10-29T16:37:30Z", "read_at": "2026-10-29T14:51:06Z" }));
     assert_eq!(rows[0]["windows"][1]["name"], "weekly");
-    // 5 小時那窗重置過了：不送那窗，每週的照送
+    // 兩小時後：5 小時窗重置已過、每週窗的讀數也超過一小時（#1260 不重送舊讀數），列照送但不帶窗
     let later = report_rows(&load_all(h.path()), NOW + 2 * 3_600_000);
-    assert_eq!(later[0]["windows"].as_array().unwrap().len(), 1);
-    assert_eq!(later[0]["windows"][0]["name"], "weekly");
+    assert_eq!(later.len(), MAX_REPORT);
+    assert!(later[0].get("windows").is_none(), "舊讀數不重送：{later:?}");
+}
+
+#[test]
+fn 回報列_讀數超過一小時的窗不重送_新讀的那窗照送() {
+    // #1260：5 小時窗是兩小時前讀的（重置還沒到）、每週窗剛讀——只送每週那窗
+    let mut all = HashMap::new();
+    all.insert(ME.to_string(), Entry {
+        plan: "Google AI Pro".into(),
+        quota: Quota {
+            five_hour_pct: Some(50),
+            weekly_pct: Some(25),
+            reset_at: None,
+            at: iso_secs(NOW),
+            five_reset_at: Some(iso_secs(NOW + 3 * 3_600_000)),
+            week_reset_at: Some(iso_secs(NOW + 3 * 86_400_000)),
+            five_at: Some(iso_secs(NOW - 2 * 3_600_000)),
+            week_at: Some(iso_secs(NOW)),
+        },
+    });
+    let rows = report_rows(&all, NOW);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["windows"].as_array().unwrap().len(), 1);
+    assert_eq!(rows[0]["windows"][0]["name"], "weekly");
+    // 剛好一小時整也算舊（跟其他讀取器一樣用 <）；差一秒還送
+    let edge = report_rows(&all, NOW + REPORT_KEEP_MS - 1000);
+    assert_eq!(edge[0]["windows"][0]["name"], "weekly");
+    let stale = report_rows(&all, NOW + REPORT_KEEP_MS);
+    assert!(stale[0].get("windows").is_none(), "滿一小時就不重送：{stale:?}");
 }
 
 #[test]

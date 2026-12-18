@@ -32,6 +32,8 @@ const LOG_FILE: &str = "gemini-quota.log";
 const PLAN_MAX: usize = 30;
 const SAME_RESET_MS: i64 = 10 * 60_000;
 const REFRESH_MS: i64 = 5 * 60_000;
+/// 回報時讀數最多留多久（#1260）：超過就不重送舊窗，跟其他讀取器（quota_readers 的 KEEP_MS）同一條線；列本身照送
+const REPORT_KEEP_MS: i64 = 60 * 60_000;
 const BUCKET_FIVE: &str = "gemini-5h";
 const BUCKET_WEEK: &str = "gemini-weekly";
 
@@ -322,7 +324,9 @@ pub fn status_line(r: Option<&Reading>) -> String {
 
 // ---------- 回報 ----------
 /// 回報用的列：最近讀到的帳號優先，最多 MAX_REPORT 個；最近那個是「目前帳號」。
-/// 額度窗格式同後台 parseWindows；重置時間已過的窗不送（那是重置前的舊值）。
+/// 額度窗格式同後台 parseWindows；重置時間已過的窗不送（那是重置前的舊值），
+/// 讀取時間超過 REPORT_KEEP_MS 的窗也不重送（#1260：讀不到新資料時不要一直重送舊讀數，
+/// 不然 seen_at 一直刷新、窗卻停在舊時間，看不出這台其實讀不到）。列本身照送，只是不帶舊窗。
 pub fn report_rows(all: &HashMap<String, Entry>, now_ms: i64) -> Vec<Value> {
     let mut list: Vec<(&String, &Entry)> = all.iter().collect();
     list.sort_by(|a, b| b.1.quota.at.cmp(&a.1.quota.at).then_with(|| a.0.cmp(b.0)));
@@ -335,6 +339,7 @@ pub fn report_rows(all: &HashMap<String, Entry>, now_ms: i64) -> Vec<Value> {
                 .windows()
                 .into_iter()
                 .filter(|w| w["resets_at"].as_str().and_then(parse_iso_secs).is_none_or(|r| r > now_ms))
+                .filter(|w| w["read_at"].as_str().and_then(parse_iso_secs).is_some_and(|at| now_ms - at < REPORT_KEEP_MS))
                 .collect();
             let mut row = json!({ "vendor": "gemini", "email": email, "plan": e.plan, "current": i == 0 });
             if !windows.is_empty() {
