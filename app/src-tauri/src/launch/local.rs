@@ -67,15 +67,13 @@ pub fn partner_launch_local(_node: &str, work_dir: &Path, data_dir: &Path, req: 
         return Ok(json!({ "ok": true, "mode": "background", "queued": true }));
     }
 
-    let display_bg = req.display == "background";
     let (command, mut args, cwd) = build_spawn_spec(&config, &launch_req)?;
-    // pi：互動式，一律前台；載入收信擴充、名字環境變數、第一句話都在 pi.rs 組好（找不到擴充就報錯，不開一個不會收信的 pi）
     if prof.engine == "pi" {
         args.extend(pi_model_args);
         let files = crate::identity::relay_home().join("pi-first");
         let plan = super::pi::plan(&req.name, &args, super::pi::resolve_ext_state(), &req.first_message, &files, now_ms())?;
-        let opened = super::pi_term::open_pi_real(&req.name, &command, &plan.args, &cwd, super::pi::hidden_for("pi", display_bg), &plan.env)?;
-        let mut out = json!({ "ok": true, "mode": "window", "pid": opened.pid, "resumed": false, "display": "foreground", "in_term_service": opened.in_term_service, "first_message_sent": !req.first_message.trim().is_empty() });
+        let opened = super::pi_term::open_pi_real(&req.name, &command, &plan.args, &cwd, false, &plan.env)?;
+        let mut out = json!({ "ok": true, "mode": "window", "pid": opened.pid, "resumed": false, "in_term_service": opened.in_term_service, "first_message_sent": !req.first_message.trim().is_empty() });
         if let Some(n) = opened.note {
             out["note"] = json!(n);
         }
@@ -97,7 +95,7 @@ pub fn partner_launch_local(_node: &str, work_dir: &Path, data_dir: &Path, req: 
     if !super::opening::claim("", typed.clone()) {
         return Err(format!("{}，請稍候幾秒再看名單", super::opening::BUSY));
     }
-    let opened = match start_window_noted(&req.name, &command, &args, &cwd, display_bg) {
+    let opened = match start_window_noted(&req.name, &command, &args, &cwd, false) {
         Ok(o) => o,
         Err(e) => {
             super::opening::release("", typed);
@@ -110,7 +108,6 @@ pub fn partner_launch_local(_node: &str, work_dir: &Path, data_dir: &Path, req: 
         "mode": "window",
         "pid": opened.pid,
         "resumed": false,
-        "display": if display_bg { "background" } else { "foreground" },
         "in_term_service": opened.in_term_service
     });
     if let Some(n) = opened.note {
@@ -143,7 +140,6 @@ pub struct RemoteShow {
 }
 
 impl RemoteShow {
-    /// 正式：背景與否由呼叫端照這台的設定決定（[`super::win_term::remote_hidden`]）；退回原生主控台一律前台（免得開了看不到）
     pub fn real(background: bool) -> RemoteShow {
         RemoteShow { in_term: background, in_console: false, real_resume: true }
     }

@@ -9,7 +9,7 @@
    "app/src-tauri/src/launch/awaiting.rs": 6,
    "app/src-tauri/src/launch/codex_open.rs": 1,
    "app/src-tauri/src/launch/console.rs": 2,
-   "app/src-tauri/src/launch/console_resolve.rs": 3,
+   "app/src-tauri/src/launch/console_resolve.rs": 2,
    "app/src-tauri/src/launch/resume_name.rs": 1,
    "app/src-tauri/src/launch/stuck_notice.rs": 1,
    "app/src-tauri/src/launch/taskmgr.rs": 1,

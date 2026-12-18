@@ -17,12 +17,6 @@ pub fn launch_prefs_get_sync(data_dir: &Path) -> Result<Value, String> {
     }
 }
 
-/// 這台「開新夥伴的顯示方式」偏好（launchDisplay：foreground／background）；沒存過、讀不到或不是字串回 None（#931 遠端開照這台設定用）
-pub fn launch_display_pref(data_dir: &Path) -> Option<String> {
-    launch_prefs_get_sync(data_dir).ok()?.get("launchDisplay")?.as_str().map(String::from)
-}
-
-/// 整份存（畫面存檔用）。上限 200,000 位元組、一定要是物件。檔案是壞的就先搬成 `.bad-` 再寫；檔裡的 `version` 另外管，不受這份影響
 pub fn launch_prefs_set_sync(data_dir: &Path, prefs: Value) -> Result<(), String> {
     check_prefs_shape(&prefs)?;
     launch_prefs_update(data_dir, |v| *v = prefs).map(|_| ())

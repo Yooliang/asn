@@ -15,7 +15,7 @@ export const SHAKE_MS = 700
 export const NARROW_LIST_PANE_PROPS = Object.freeze({ showBack: false, shotApi: null, voice: null })
 const NO_PROPS = Object.freeze({})
 
-export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, opsCtx, refreshOpsCtx, runOp, openGroup, voice = null, sheetNav = null, dict = null, call = null, caps = null, isPhone = false, extraPhoneCss = () => false, deviceCss = () => false, selfNode = () => '', open = async () => {}, visible = () => true, log = m => console.info('[ASN]', m) }) {
+export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, opsCtx, refreshOpsCtx, runOp, openGroup, voice = null, sheetNav = null, dict = null, call = null, caps = null, barApi = null, isPhone = false, extraPhoneCss = () => false, deviceCss = () => false, selfNode = () => '', open = async () => {}, visible = () => true, log = m => console.info('[ASN]', m) }) {
   const friend = computed(() => (paneOnly.value !== '' ? mergedTabs.value.find(t => t.id === ui.active) ?? null : null))
   const pane = computed(() => (friend.value ? paneOf(friend.value.id) : null))
   const on = computed(() => paneOnly.value === 'chat' && friend.value !== null)
@@ -35,7 +35,7 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
   const dictApi = dict && sheetNav ? { ...dict, holdBack: createVoiceHold(sheetNav) } : dict
   const menuHold = sheetNav ? createSheetHold({ ...sheetNav, record: 'msgmenu' }) : null
   const narrowProps = computed(() => Object.freeze({ ...fixed, menuHold, ...NARROW_LIST_PANE_PROPS, speakApi: voice, dictApi, usageBar: usageBar.value, callApi: call }))
-  const wideProps = isPhone ? Object.freeze({ ...widePhoneChatPaneProps(), menuHold, speakApi: voice, dictApi, callApi: call }) : NO_PROPS
+  const wideProps = isPhone ? Object.freeze({ ...widePhoneChatPaneProps(), menuHold, speakApi: voice, dictApi, callApi: call, agentApi: barApi }) : NO_PROPS
   const paneProps = computed(() => (paneOnly.value !== '' ? narrowProps.value : wideProps))
   const viewActive = id => (isPhone ? paneOnly.value !== 'list' && ui.active === id : null)
 
