@@ -66,7 +66,7 @@ fn 只拿掉問句上方那一個() {
 #[test]
 fn 權限框以外的框不排除() {
     let text = format!("{ONE_ROW}\n{ASK}");
-    let other = PromptText { text: text.clone(), complete: true, only_too_long: false, bind: String::new(), countdown_allowed: false };
+    let other = PromptText { text: text.clone(), complete: true, bind: String::new(), countdown_allowed: false };
     assert_eq!(other.steady(), text);
 }
 
@@ -93,7 +93,6 @@ fn _3317_倒數句算進四十行上限_完整與否看原文不看排除後() {
     assert_eq!(with.text.split('\n').count(), 41, "{}", with.text);
     assert_eq!(with.steady().split('\n').count(), 40);
     assert!(!with.complete, "倒數句讓框超過四十行，寧可當不完整");
-    assert!(with.only_too_long);
     let without = permission_text(&boxed(&command, ONE_ROW).replace(&format!("{ONE_ROW}\n"), "")).unwrap();
     assert_eq!(without.text.split('\n').count(), 40);
     assert!(without.complete, "{}", without.text);

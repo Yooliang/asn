@@ -155,10 +155,13 @@ test('輸入列：圖片鈕、框內表情鈕只在 LINE 輸出；原本的按�
 
 test('清單列：最後時間只在 LINE 才輸出，來源是既有的 lastAt／at，未讀圓圈仍是原本的 .unread', () => {
   const list = read('ui/pages/list/list.html')
-  const lt = linesWith(list, /class="l-time"/)
+  const lt = linesWith(list, /:time="/)
   assert.equal(lt.length, 3)
-  for (const l of lt) assert.match(l, /v-if="skin === 'line' && listTimeText\(/)
-  assert.equal(linesWith(list, /class="unread" v-if="(c|x\.room|x\.friend)\.unread"/).length, 3, '電腦清單的未讀徽章沒被改')
+  for (const l of lt) assert.match(l, /:time="skin === 'line' \? \(listTimeText\(/)
+  assert.equal(linesWith(list, /:unread="(c|x\.room|x\.friend)\.unread"/).length, 3, '電腦清單的未讀徽章沒被改')
+  const row = read('ui/parts/roster-row.mjs')
+  assert.match(row, /<span class="l-time" v-if="time">/)
+  assert.match(row, /<span class="unread" v-if="unread">/)
 })
 
 test('標題列人數：電腦與手機都顯示同一份 psm（「N 位成員」），離線人數兩邊都走 offlineView', () => {

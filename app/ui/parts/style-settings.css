@@ -217,8 +217,9 @@
 .nt-chips .nt-all{margin-left:auto;padding:3px var(--sp-2);font-size:12px;white-space:nowrap}
 .nt-chip{border-width:1px;border-style:solid;border-radius:11px;padding:1px 9px;font:inherit;font-size:12px;line-height:18px;cursor:pointer}
 .nt-chip:focus-visible{outline-width:2px;outline-style:solid;outline-offset:1px}
-.notice-list ul{flex:1;overflow-y:auto;margin:0;padding:var(--sp-1) 0;list-style:none}
-.notice-list ul.ln-list{flex:none;overflow:visible;padding:var(--sp-2) var(--sp-3)}
+.notice-list .nt-scroll{flex:1;min-height:0;overflow-y:auto}
+.notice-list ul{margin:0;padding:var(--sp-1) 0;list-style:none}
+.notice-list ul.ln-list{padding:var(--sp-2) var(--sp-3)}
 .nt-row{padding-left:10px;align-items:center}
 .nt-row .b-nick{flex:1}
 .nt-row.nt-unread .b-nick{font-weight:700}

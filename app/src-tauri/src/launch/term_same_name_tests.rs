@@ -27,14 +27,11 @@ fn 同名兩位夥伴_照代號找視窗_互不混進對方() {
     assert!(rig.svc.current_partner_rows(&stranger).is_empty(), "沒有這一位就是沒有視窗，不退回拿名字找");
 }
 
-/// 兩位同名的夥伴各開一扇、畫面都停在權限框：按哪一位的允許，字只送進那一位的窗格；
-/// 沒有代號可用、或代號找不到視窗，都是明確的白話失敗，不退回拿名字猜
 #[test]
-fn 同名兩位夥伴_權限答覆只送給被指定的那一扇_找不到的回白話說明() {
+fn 同名兩位夥伴_手機答覆只送給被指定的那一扇_找不到的回白話說明() {
     let rig = permission_rig();
     let first = rig.svc.watched_partners()[0].0.clone();
     let a = code_of("小乙");
-    // 第二位：標題上同一個名字、另一個代號、另一個窗格
     *rig.runner.inner.spawn_out.borrow_mut() = "10\n".into();
     let (second, _) = rig.svc.start_window(Path::new(&rig.cwd), &claude_spec(Some("sid-2"))).unwrap();
     let b = code_of("同名的另一位");
@@ -47,22 +44,22 @@ fn 同名兩位夥伴_權限答覆只送給被指定的那一扇_找不到的回
     let panes_sent = |rig: &Rig| -> Vec<String> {
         rig.runner.args().into_iter().filter(|a| a.iter().any(|x| x == "send-text")).filter_map(|a| a.iter().position(|x| x == "--pane-id").and_then(|i| a.get(i + 1).cloned())).collect()
     };
-    // 按第二位的允許：字只進第二位的窗格
-    let p = rig.svc.permission_prompt_with(&b, Some(SESSION_PID)).unwrap();
-    rig.svc.permission_answer_with(&b, &p.hash, true, Some(SESSION_PID)).unwrap();
-    assert_eq!(panes_sent(&rig), vec![pane2.to_string()], "只送給被指定的那一扇");
-    // 按第一位的允許：字只進第一位的窗格
-    rig.svc.permission_answer_with(&a, &p.hash, true, Some(SESSION_PID)).unwrap();
-    assert_eq!(panes_sent(&rig), vec![pane2.to_string(), pane1.to_string()], "同名的另一位不受影響");
-    // 沒有這一位的視窗、或確認不了程序：明確失敗，什麼都不送，說明用白話（不出現代號、程序編號等內部用語）
+    let n = claude_allow(&rig).unwrap();
+    let offer_b = rig.svc.phone_offer_with(&b, Some(SESSION_PID)).unwrap();
+    rig.svc.phone_answer_with(&b, &offer_b.hash, n, Some(SESSION_PID)).unwrap();
+    assert_eq!(panes_sent(&rig), vec![pane2.to_string()], "按第二位：只送給被指定的那一扇");
+    let offer_a = rig.svc.phone_offer_with(&a, Some(SESSION_PID)).unwrap();
+    rig.svc.phone_answer_with(&a, &offer_a.hash, n, Some(SESSION_PID)).unwrap();
+    assert_eq!(panes_sent(&rig), vec![pane2.to_string(), pane1.to_string()], "按第一位：同名的另一位不受影響");
     let stranger: crate::partner::id::PartnerId = "p_00000000000000000000".parse().unwrap();
     let before = panes_sent(&rig).len();
-    let no_window = rig.svc.permission_answer_with(&stranger, &p.hash, true, Some(SESSION_PID)).unwrap_err();
-    let no_process = rig.svc.permission_answer_with(&a, &p.hash, true, None).unwrap_err();
-    let no_prompt = rig.svc.permission_prompt_with(&stranger, Some(SESSION_PID)).unwrap_err();
+    let no_window = rig.svc.phone_answer_with(&stranger, &offer_a.hash, n, Some(SESSION_PID)).unwrap_err();
+    let no_process = rig.svc.phone_answer_with(&a, &offer_a.hash, n, None).unwrap_err();
+    let no_prompt = rig.svc.phone_offer_with(&stranger, Some(SESSION_PID)).unwrap_err();
     assert_eq!(panes_sent(&rig).len(), before, "找不到就不送");
     for why in [&no_window, &no_process, &no_prompt] {
         assert!(!why.is_empty() && !why.contains("p_") && !why.contains("代號") && !why.to_lowercase().contains("pid") && !why.contains("partner"), "要是給人看的白話：{why}");
     }
     assert_eq!(no_window, "找不到這個夥伴視窗");
+    assert_eq!(no_prompt, "找不到這個夥伴視窗");
 }
