@@ -59,9 +59,19 @@ supabase/
 
 函式在寫入訊息後，用服務金鑰呼叫 Realtime 的 broadcast REST（`/realtime/v1/api/broadcast`，event `bell`，非私有頻道，payload 為空）。新專案不需額外設定。用戶端訂閱時要用**新專案的 anon（公開）金鑰**。
 
+### 忙閒狀態頻道的權限規則
+
+migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` 建兩條只放行不拒絕的規則：`asn_presence_receive`（select）與 `asn_presence_send`（insert）。條件是 extension 為 presence、憑證宣告 `asn_scope` 為 presence、`asn_tenant` 非空、頻道名等於 `asn-pres-` 加 `asn_tenant`。門鈴與看畫面頻道是公開頻道，不受這兩條影響。只有我們發的憑證帶這些宣告，一般登入憑證不符。這支只加規則，沒有任何程式會去用；回復檔 `supabase/rollback/20261219130000_presence_channel_policy_down.sql` 只刪這兩條。這種規則 `schema-check` 看不到，套完要自己查 `pg_policies`。
+
 ### 念出訊息（TTS）
 
 動作 `tts`（POST，轉給 Cloudflare Worker 合成 MP3，限 1000 字、每節點每分鐘 12 次）與 `tts_voices`（GET，列可選聲音與是否啟用），邏輯在 `_shared/tts.ts`。兩個秘密變數 `ASN_EDGE_TTS_URL`、`ASN_EDGE_TTS_SECRET` 都設了才啟用，沒設回 503。無資料庫變更。部署步驟、風險與隱私見 [VOICE.md](VOICE.md)。
+
+### 忙閒頻道的短效憑證（#5111，預設關）
+
+動作 `presence_token`（POST，不讀請求內文），邏輯在 `_shared/presence_token.ts`。身分只取自節點金鑰查到的節點（帳號代號、設備代號都不來自請求）；網頁節點、沒有帳號的節點一律 403，網頁級別 D。環境變數 `ASN_PRESENCE_JWT_SECRET` 沒設時回 404，且在金鑰驗證與任何資料庫呼叫之前就回，行為與動作不存在相同；設了才用 HS256 簽憑證。憑證宣告：`role`（authenticated）、`sub` 與 `asn_node`（設備代號）、`asn_tenant`（帳號代號）、`asn_scope`（presence）、`iat`、`exp`（三十分鐘），不放 `nbf`。回應 `{ token, expires_in, topic }`，不准快取；頻道名是 `asn-pres-` 加帳號代號。每節點每分鐘 6 次、每小時 60 次，超過回 429（記憶體限流，實例之間不共用，是軟限）。log 只記節點代號與結果（`presence_token ok`、`rate_limited`、`no_tenant`、`sign_failed`），不記憑證與秘密。
+
+秘密變數的值與專案的 JWT 驗證金鑰相同，只能由有權限的人另設（不進 repo、log、文件）；憑證要等 `realtime.messages` 的權限規則（#5250）部署後才有用，部署順序是規則、Edge、用戶端。本張只有後台與用戶端的純邏輯，用戶端尚未接線。
 
 ### 選用的環境變數（Edge Function secrets）
 
