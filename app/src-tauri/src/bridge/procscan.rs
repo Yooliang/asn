@@ -167,6 +167,10 @@ pub fn runs_in_background(exe: &str, cmdline: &[String]) -> bool {
     identify(&ProcInfo { pid: 0, ppid: 0, exe: exe.to_string(), cmdline: cmdline.to_vec(), start_secs: None, light: false }).is_some_and(|(_, args)| is_background(&args))
 }
 
+pub fn run_args(exe: &str, cmdline: &[String]) -> Vec<String> {
+    identify(&ProcInfo { pid: 0, ppid: 0, exe: exe.to_string(), cmdline: cmdline.to_vec(), start_secs: None, light: false }).map(|(_, a)| a).unwrap_or_default()
+}
+
 fn identify(p: &ProcInfo) -> Option<(&'static str, Vec<String>)> {
     let stem = exe_stem(&p.exe);
     let rest: &[String] = p.cmdline.get(1..).unwrap_or(&[]);

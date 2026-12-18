@@ -411,7 +411,6 @@ export default {
     { op: 'match', pat: /open: \(\{ id, partnerId \}\) => invoke\('term_view_open', \{ id: id \?\? null, partnerId: partnerId \|\| null \}\)/, why: '出口：看畫面三個指令與開畫面都送夥伴代號，不送名字', from: 'term-entry.test.mjs:131', lf: true },
     { op: 'match', pat: /available: partnerId => invoke\('term_view_available', \{ partnerId \}\)/, why: '出口：看畫面三個指令與開畫面都送夥伴代號，不送名字', from: 'term-entry.test.mjs:132', lf: true },
     { op: 'match', pat: /state: partnerId => invoke\('term_view_state', \{ partnerId \}\)/, why: '出口：看畫面三個指令與開畫面都送夥伴代號，不送名字', from: 'term-entry.test.mjs:133', lf: true },
-    { op: 'match', pat: /viewActive: partnerId => call\('term_view_active', \{ partnerId: partnerId \|\| null \}\)/, why: '出口：看畫面三個指令與開畫面都送夥伴代號，不送名字', from: 'term-entry.test.mjs:134', lf: true },
     { op: 'match', pat: /history: \(viewId, lines\) => invoke\('term_view_history', \{ viewId, lines \}\)/, why: '守門 904-b3：wheel 觸發只在往上且最頂、凍結時 paint 不寫 xterm、transport 與接線存在', from: 'term-history.test.mjs:252' },
     { op: 'match', pat: /export const listen = /, why: '接線：三個 api 物件、手機兩個 api 不再帶 listen；終端畫面檔不直接 listen', from: 'term-hub-2038.test.mjs:253', msg: 'listen 本身還匯出給別處（asn:* 事件）' },
     { op: 'match', pat: /invoke\('term_view_input', \{ viewId, data, paste: !!paste, ime: !!ime \}\)/, why: 'tauri 的 input 把組字旗標傳給 term_view_input；紀錄只在 Rust 端記數量', from: 'term-input-log.test.mjs:49' },

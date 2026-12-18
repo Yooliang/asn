@@ -6,12 +6,15 @@ import { fileURLToPath } from 'node:url'
 import { nextNotices } from '../../ui/lib/partner/partner-notice.mjs'
 
 const ui = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../ui')
-const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]))
-const GONE = /permission-|permissionDlg/
+const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? (e.name === 'vendor' ? [] : walk(path.join(d, e.name))) : [path.join(d, e.name)]))
+const GONE = /permission-|permissionDlg|partnerPermission/
 
-test('R9b 歸零：電腦舊權限彈框的畫面、程式、樣式一個字都不剩', () => {
-  const files = [path.join(ui, 'pages/list/list.html'), path.join(ui, 'pages/list/ads-terms.mjs'), ...walk(path.join(ui, 'themes')).filter(f => f.endsWith('.css'))]
-  assert.ok(files.length > 3)
+test('R9b 歸零：電腦舊權限彈框的畫面、程式、樣式、出口整個 ui 資料夾一個字都不剩', () => {
+  const files = walk(ui).filter(f => /\.(mjs|js|html|css)$/.test(f))
+  assert.ok(files.length > 100)
+  for (const f of ['pages/list/list.html', 'pages/list/list.js', 'pages/list/ads-terms.mjs', 'lib/partner/partner-notice.mjs', 'shells/transports.mjs', 'lib/core/tauri.mjs']) {
+    assert.ok(files.includes(path.join(ui, f)), `${f} 要在掃描範圍內`)
+  }
   for (const f of files) assert.ok(!GONE.test(fs.readFileSync(f, 'utf8')), path.relative(ui, f))
 })
 

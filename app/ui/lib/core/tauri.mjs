@@ -374,7 +374,6 @@ export const makeKnownDeviceApi = (call = invoke) => ({
 export const knownDeviceApi = makeKnownDeviceApi()
 export const makeTermRemoteApi = (call = invoke) => ({
   viewedStop: id => call('term_viewed_stop', { id }),
-  viewActive: partnerId => call('term_view_active', { partnerId: partnerId || null }),
   offerAnswer: req => call('term_remote_offer_answer', { req }),
   offerSend: req => call('term_remote_offer_send', { req }),
   withdraw: id => call('term_remote_withdraw', { id }),
