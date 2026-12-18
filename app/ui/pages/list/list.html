@@ -359,7 +359,7 @@
         </template>
         <p class="empty-list" v-else>{{ noticeAll.length ? '從左邊選一則通知。' : '目前沒有通知。' }}</p>
       </div>
-      <div class="pane home-pane" v-if="view === 'home'">
+      <div class="pane home-pane" v-if="view === 'home' && ads.length">
         <div class="hero" role="region" aria-label="宣傳" aria-roledescription="輪播">
           <section v-for="(a, i) in ads" :key="a.key" v-show="i === adI" class="hero-slide" :style="{ '--h': a.hue }" :aria-label="a.title + '：' + a.sub">
             <template v-if="pageSrc(a)">
@@ -380,6 +380,7 @@
           <div class="hero-dots"><button v-for="(a, i) in ads" :key="a.key" type="button" :class="{ on: i === adI }" :aria-label="'第 ' + (i + 1) + ' 則：' + a.title" @click="jumpAd(i)"></button></div>
         </div>
       </div>
+      <div class="pane home-pane" v-else-if="view === 'home'"><asn-status kind="empty" text="從左邊選一位夥伴開始對話。"></asn-status></div>
     </div>
   </section>
   </div>

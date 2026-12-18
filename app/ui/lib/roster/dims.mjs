@@ -112,7 +112,7 @@ export const dimsToSave = (cur = {}) => ({ tabDim: cur.tabDim, groupDim: cur.gro
 const online = f => f.status !== 'offline'
 const sumTab = (t, friends) => { for (const f of friends) { t.total++; if (online(f)) t.online++; if (!isArchived(f)) t.unread += f.unread || 0 } return t }
 
-export function pageTabs(friends, dim, { selfNode, selfName = '', nodeNames = null, nodeOrder = [], deviceOrder = [], shown = [], removed = [], max = DEVICE_TAB_MAX, cloudOnline = [] } = {}) {
+export function pageTabs(friends, dim, { selfNode, selfName = '', nodeNames = null, nodeOrder = [], deviceOrder = [], shown = [], removed = [], max = DEVICE_TAB_MAX, cloudOnline = [], hideEmptySelf = false } = {}) {
   let all, hidden = []
   const seen = friends
   if (dim !== 'device') friends = withoutAsn(friends)
@@ -131,6 +131,7 @@ export function pageTabs(friends, dim, { selfNode, selfName = '', nodeNames = nu
     hidden = dt.hidden
   }
   all = all.map(t => ({ ...t, empty: t.total === 0 && !(dim === 'device' && t.key === selfNode) }))
+  if (hideEmptySelf && dim === 'device' && all.length > 1) all = all.filter(t => t.key !== selfNode || t.total > 0)
   if (all.length <= max) return { all, visible: all, more: [], hidden }
   return { all, visible: all.slice(0, max - 1), more: all.slice(max - 1), hidden }
 }
