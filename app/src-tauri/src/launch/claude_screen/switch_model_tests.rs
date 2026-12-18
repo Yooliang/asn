@@ -18,7 +18,7 @@ fn 切換模型框_一出現就認得_即時提醒與詢問框都走得到() {
         assert_eq!(old, vec![(1, "Yes, switch to Sonnet"), (2, "No, go back")], "舊版手機入口和完整選項同一組編號與原文");
         assert!(phone_options(&screen, false).is_empty(), "內容不完整時舊版手機也不給按鈕");
         let boxed = phone_text(&text).expect("有框的文字");
-        assert!(boxed.complete && !boxed.only_too_long);
+        assert!(boxed.complete);
         assert_eq!(boxed.bind, "", "模型與選項都在顯示文字裡，雜湊直接綁文字");
         assert!(!boxed.countdown_allowed, "切換模型框沒有倒數句，不套權限框的倒數去除");
         assert_eq!(boxed.steady(), boxed.text);

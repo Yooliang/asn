@@ -55,13 +55,6 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             .collect()
     }
 
-    /// 這扇 Claude 夥伴視窗停在哪種提示，只回固定代號，不回畫面文字。
-    /// 只給同檔的背景工作用，不接前端命令、CLI、遠端：其他人不能經由這裡讀夥伴畫面（`read`、`status` 照舊拒絕夥伴視窗）。
-    /// 看到結束標記就是 Claude 已經結束，畫面上的東西不算；沒看到不代表還活著（標記可能捲出畫面），名單只對活著的 session 才顯示
-    pub(super) fn partner_screen_code(&self, id: &str) -> Result<Option<&'static str>, String> {
-        self.partner_screen_view(id).map(|v| v.and_then(|(code, _)| code))
-    }
-
     pub(super) fn partner_screen_view(&self, id: &str) -> Result<Option<(Option<&'static str>, String)>, String> {
         let snap = self.snapshot_p(id, true)?;
         self.verify_window(&snap)?;
@@ -174,37 +167,6 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             super::claude_screen::phone_text(&text).ok_or(PROMPT_GONE)?
         };
         Ok((snap, screen, prompt))
-    }
-
-    /// 權限詢問的文字，只給本機畫面的命令用（其他畫面、其他代號都拿不到文字）
-    pub(super) fn permission_prompt_with(&self, partner: &PartnerId, session_pid: Option<u32>) -> Result<PermissionPrompt, String> {
-        let (snap, screen, p) = self.permission_checked(partner, session_pid)?;
-        let kind = if screen.kind == super::claude_screen::ClaudeScreenKind::HeldMessage { "held_message" } else { "permission" };
-        let hash = prompt_hash(&p);
-        let (complete, options, risk, choice_hash) = desk_view(&screen, &p, &snap.cwd);
-        Ok(PermissionPrompt { name: self.row_display(&snap.id).to_string(), hash, text: p.text, complete, kind, options, risk, choice_hash })
-    }
-
-    /// 本人在本機畫面按了框裡的某一個選項（照原本的選項顯示）。送之前全部重查：框還在、內容與選項沒變、
-    /// 這個數字還在選項裡；不是「拒絕」的選項要看得到完整提示才送。只送一個數字鍵，不帶 Enter
-    pub(super) fn permission_choose_with(&self, partner: &PartnerId, hash: &str, n: u32, session_pid: Option<u32>) -> Result<(), String> {
-        let (snap, screen, p) = self.permission_checked(partner, session_pid)?;
-        if screen.kind != super::claude_screen::ClaudeScreenKind::Permission {
-            return Err("這個提示沒有這個選項".into());
-        }
-        let (complete, options, _, choice_hash) = desk_view(&screen, &p, &snap.cwd);
-        if choice_hash != hash {
-            return Err("提示內容變了，沒有送出".into());
-        }
-        let opt = options.iter().find(|o| o.n == n).ok_or("這個提示沒有這個選項")?;
-        if opt.kind != "deny" && !complete {
-            return Err("提示的內容沒有完整讀到，請打開它的終端確認".into());
-        }
-        if !(1..=9).contains(&n) {
-            return Err("這個提示沒有這個選項".into());
-        }
-        let dir = self.dir()?;
-        self.wez(&dir).send_bytes(&snap.window.sock, snap.pane_id, &n.to_string())
     }
 
     pub(super) fn phone_offer_with(&self, partner: &PartnerId, session_pid: Option<u32>) -> Result<PhoneOffer, String> {
@@ -426,8 +388,6 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         }
     }
 
-    /// 外來訊息確認框的送鍵：只有本人按下的兩個入口（本機提示框、手機提示框）呼叫，呼叫前已重查過一次（框還在、雜湊相同）。
-    /// 不放行＝Esc（真框實測等於拒絕；萬一框剛好換成權限框，Esc 也是拒絕，比 Enter 按到預設安全）。放行分兩步：先送向下，重讀確認還是同一個框、游標到了「放行」才送 Enter；不對就不送 Enter，回報失敗
     pub(super) fn held_send(&self, partner: &PartnerId, session_pid: Option<u32>, snap: &SessionSnap, cursor: usize, want: &str, n: u32) -> Result<(), String> {
         let mut recheck = || -> Result<(usize, String), String> {
             let (_, s, p) = self.permission_checked(partner, session_pid)?;
@@ -480,26 +440,5 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             Ok((_, hash)) if hash == want => Err(HELD_STILL.into()),
             _ => Ok(()),
         }
-    }
-
-    /// 本人在本機畫面按了「允許這一次」或「拒絕」。送之前全部重查，文字要和顯示給本人的相同；
-    /// 只送一個數字鍵，不帶 Enter：萬一判斷錯、其實停在輸入框，也只是打出一個字
-    pub(super) fn permission_answer_with(&self, partner: &PartnerId, hash: &str, allow: bool, session_pid: Option<u32>) -> Result<(), String> {
-        let (snap, screen, p) = self.permission_checked(partner, session_pid)?;
-        if prompt_hash(&p) != hash {
-            return Err("提示內容變了，沒有送出".into());
-        }
-        if allow && !p.complete {
-            return Err("提示太長，請到視窗裡確認".into());
-        }
-        if screen.kind == super::claude_screen::ClaudeScreenKind::HeldMessage {
-            return self.held_send(partner, session_pid, &snap, screen.cursor, &prompt_hash(&p), if allow { 2 } else { 1 });
-        }
-        let n = if allow { screen.allow_once } else { screen.deny }.ok_or("這個提示沒有這個選項")?;
-        if !(1..=9).contains(&n) {
-            return Err("這個提示沒有這個選項".into());
-        }
-        let dir = self.dir()?;
-        self.wez(&dir).send_bytes(&snap.window.sock, snap.pane_id, &n.to_string())
     }
 }
