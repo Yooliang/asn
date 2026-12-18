@@ -217,7 +217,8 @@ impl PartnerOps {
         let os = self.env.os();
         let table = os.processes();
         let Some(me) = table.iter().find(|p| p.pid == pid) else { return failed("這個 pi 已經不在執行了（名單可能過期），所以沒有接手") };
-        let args = pa::split_cmdline(&os.cmdline(pid).unwrap_or_default());
+        let full = os.cmdline(pid).unwrap_or_default();
+        let args = pa::split_cmdline(&full);
         if !super::procscan::is_pi_process(&me.name, &args) {
             return failed("找不到原本那個 pi 視窗（名單可能過期了），所以沒有接手");
         }
@@ -244,6 +245,7 @@ impl PartnerOps {
         if !config.profiles.contains_key("pi") {
             return failed("這台電腦的啟動設定裡沒有 pi，無法接手");
         }
+        let carried = super::engines::pi_args::plan(&super::procscan::run_args(&me.name, &switch::parse_cmdline(&full)), &config.profiles["pi"].args);
         let mut req = LaunchReq { profile: "pi", name: &name, cwd: found.cwd.clone() };
         if let Err(e) = check_launch(&config, &mut req, &[], self.env.now_ms()) {
             return failed(e);
@@ -263,6 +265,9 @@ impl PartnerOps {
         if let Err(e) = self.reopen_preflight() {
             return failed(e);
         }
+        if !carried.dropped.is_empty() {
+            self.log.line(&format!("adopt pi: pid={pid} launch args not carried over: {}", carried.dropped.join(" ")));
+        }
         self.stage(op, "closing");
         if let Err(e) = switch::close_session(os, &self.env.timing(), pid, &allowed, host, host.is_some()) {
             return failed(format!("原本的 pi 沒能關掉，沒有接手：{e}"));
@@ -271,13 +276,12 @@ impl PartnerOps {
         if os.alive(pid) {
             return failed("原本的 pi 還沒結束，為了不讓兩邊同時寫同一段對話，沒有開新的");
         }
-        let manual = pa::manual_command(&found);
+        let manual = pa::manual_command_with(&found, &carried.keep);
         let kept = host.is_none();
-        // 5. 帶 --session 開新的
         self.stage(op, "opening");
         let session = crate::launch::local::strip_verbatim_prefix(&found.path.to_string_lossy());
-        // new_pid＝None：開窗格逾時、窗格已記成「暫時接不回」、背景會自動接回（#2846，同 resume_pi）：不是失敗，照常往下等它登記上名單
-        let new_pid = match self.env.launch_pi_session(&config, &name, &req.cwd, &session) {
+        let launch_config = super::engines::pi_args::with_extra_args(&config, &carried.keep);
+        let new_pid = match self.env.launch_pi_session(&launch_config, &name, &req.cwd, &session) {
             Ok(p) => Some(p),
             Err(e) if self.env.launch_parked() => {
                 self.log.line(&format!("adopt pi: spawn timed out but the pane is parked for background reclaim, keep waiting for the window: {e}"));
@@ -292,12 +296,12 @@ impl PartnerOps {
         });
         if !appeared {
             let why = format!("原本的 pi 已關閉，新的 pi 開了但還沒出現在名單上（可能卡在啟動，或 ASN 的 pi 擴充沒載入）。對話檔還在，可以手動接回：{manual}");
-            // 暫時接不回的那種背景還在接：回未確認，不是失敗
             return if new_pid.is_none() { unconfirmed(why) } else { failed(why) };
         }
+        let lost = super::engines::pi_args::dropped_note(&carried.dropped);
         ok(
-            if kept { "已接手：原本的 pi 已關閉（終端機留著），用同一段對話開了由 ASN 管理的 pi" } else { "已接手：用同一段對話開了由 ASN 管理的 pi" },
-            Some(json!({ "kind": "pi_adopt", "name": name, "pid": new_pid, "old_pid": pid, "session_id": found.session_id, "kept_terminal": kept })),
+            if kept { format!("已接手：原本的 pi 已關閉（終端機留著），用同一段對話開了由 ASN 管理的 pi{lost}") } else { format!("已接手：用同一段對話開了由 ASN 管理的 pi{lost}") },
+            Some(json!({ "kind": "pi_adopt", "name": name, "pid": new_pid, "old_pid": pid, "session_id": found.session_id, "kept_terminal": kept, "dropped_args": carried.dropped })),
         )
     }
 

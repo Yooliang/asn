@@ -14,7 +14,7 @@ export function sharedProblems(listSrc) {
   if (!listSrc.includes('<asn-phone-chat-head')) problems.push('窄版沒用共用對話頁頭 AsnPhoneChatHead')
   if (!listSrc.includes('<asn-phone-ops-sheet')) problems.push('窄版沒用共用 ⋯ 選單 AsnPhoneOpsSheet')
   if (/class="m-plate"/.test(listSrc)) problems.push('窄版還留著名牌範本副本，頁頭應只在 phone-frame.mjs')
-  if (/class="m-ops-shared"/.test(listSrc)) problems.push('窄版還留著 ⋯ 選單範本副本，選單應只在 phone-frame.mjs')
+  if (/v-for="n in view\.notes"/.test(listSrc)) problems.push('窄版還留著 ⋯ 選單範本副本，選單應只在 phone-frame.mjs')
   return problems
 }
 
@@ -30,7 +30,7 @@ test('共用守門還原驗證：拿掉共用標籤、加回副本都抓得到',
   assert.ok(sharedProblems(LIST.replace('<asn-phone-chat-head', '<header')).length > 0)
   assert.ok(sharedProblems(LIST.replace('<asn-phone-ops-sheet', '<div')).length > 0)
   assert.ok(sharedProblems(LIST + '<button class="m-plate"></button>').length > 0)
-  assert.ok(sharedProblems(LIST + '<p class="m-ops-shared"></p>').length > 0)
+  assert.ok(sharedProblems(LIST + '<asn-note v-for="n in view.notes"></asn-note>').length > 0)
 })
 
 test('對話窗格固定參數照舊：窄版與手機同值', () => {
@@ -57,5 +57,5 @@ test('共用元件實際渲染：頁頭與選單掛得起來，置頂列只在�
   const plain = mountComponent(AsnPhoneOpsSheet, { view })
   try { assert.equal(plain.container.textContent.includes('置頂'), false) } finally { plain.unmount() }
   assert.ok(PHONE_CHAT_HEAD_TEMPLATE.includes('m-plate'))
-  assert.ok(PHONE_OPS_TEMPLATE.includes('m-ops-shared'))
+  assert.ok(PHONE_OPS_TEMPLATE.includes('v-for="n in view.notes"'))
 })

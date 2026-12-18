@@ -791,3 +791,7 @@ mod tests_usage;
 
 #[cfg(test)]
 mod tests_counts;
+
+pub fn usage_pct(used: u64, limit: u64) -> Option<u8> {
+    (limit > 0).then(|| ((used as u128 * 100 + limit as u128 / 2) / limit as u128).min(100) as u8)
+}

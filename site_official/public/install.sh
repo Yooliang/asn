@@ -312,12 +312,34 @@ RestartSec=15
 RestartPreventExitStatus=3 2
 TimeoutStopSec=30
 KillMode=process
+OOMPolicy=continue
 NoNewPrivileges=true
 LimitCORE=0
 
 [Install]
 WantedBy=multi-user.target
 UNIT
+}
+
+keep_oom() {
+  shown=$(systemctl cat asn-bridge.service) || {
+    say "讀不出 asn-bridge.service 的設定（原因見上一行），所以沒有補上「記憶體用完時只停掉那個程序」的設定。"
+    return 0
+  }
+  ! printf '%s\n' "$shown" | grep -Eq '^[[:space:]]*OOMPolicy[[:space:]]*=' || return 0
+  drop="$unit_dir/asn-bridge.service.d/40-asn-oom.conf"
+  printf '[Service]\nOOMPolicy=continue\n' >"$tmp/40-asn-oom.conf"
+  if $sudo_cmd mkdir -p "$unit_dir/asn-bridge.service.d" && $sudo_cmd install -m 644 "$tmp/40-asn-oom.conf" "$drop"; then
+    say "已替 asn-bridge.service 補上「記憶體用完時只停掉那個程序，不停整個服務」的設定（$drop），原本的設定沒有動。要改回原本的設定，刪掉這個檔再執行 sudo systemctl daemon-reload。"
+  else
+    say "寫不進 $drop（原因見上一行），asn-bridge.service 照原本的設定跑：記憶體用完時可能整個服務一起停掉。"
+  fi
+}
+
+oom_supported() {
+  [ -n "$(systemctl show asn-bridge.service --property=OOMPolicy --value 2>/dev/null)" ] && return 0
+  say "這台的 systemd 版本太舊，不支援「記憶體用完時只停掉那個程序」的設定：記憶體用完時可能整個 asn-bridge 服務一起停掉。要這項保護，請把系統的 systemd 升到 243 以上。"
+  return 1
 }
 
 self_updating() {
@@ -365,11 +387,13 @@ start_service() {
   find_claude
   if [ "$service_exists" = yes ]; then
     say "服務 asn-bridge.service 已經存在，保留原本的設定。"
+    ! oom_supported || keep_oom
   else
     write_unit
     $sudo_cmd install -m 644 "$tmp/asn-bridge.service" "$unit_dir/asn-bridge.service" || fail "寫不進 $unit_dir/asn-bridge.service"
   fi
   $sudo_cmd systemctl daemon-reload
+  [ "$service_exists" = yes ] || oom_supported || true
   if self_updating; then
     restart=$changed
   else

@@ -1,0 +1,24 @@
+
+
+❯ /model
+  ⎿  Kept model as <型號> (default)
+
+❯ /resume
+  ⎿  Resume cancelled
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Resume session
+
+  ⌕ type to search
+    ccwork
+
+  ❯ 修好登入逾時的提示
+    3 minutes ago · main · 2.8KB
+
+    補測試
+    2 hours ago · main · 1.8KB
+
+    整理文件
+    1 day ago · main · 918 bytes
+
+  space to preview · enter to resume · ctrl+a to show all projects · ctrl+b to
+  only show current branch · ctrl+r to rename · esc to close

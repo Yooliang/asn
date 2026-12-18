@@ -30,12 +30,12 @@ pub(super) fn detect(text: &str) -> Option<Found> {
     Some(Found { excerpt, basis, code })
 }
 
+fn notified(kind: K) -> bool {
+    matches!(kind, K::TrustFolder | K::Question | K::QuestionView | K::PlanApproval | K::Attention)
+}
+
 fn covered(s: &ClaudeScreen, text: &str) -> bool {
-    match s.kind {
-        K::TrustFolder | K::Question | K::QuestionView | K::PlanApproval => true,
-        K::Attention => s.pickable && line_above_options_asks(&s.question) && !shows_usage_notice(text),
-        _ => false,
-    }
+    notified(s.kind) && (s.kind != K::Attention || (s.pickable && line_above_options_asks(&s.question) && !shows_usage_notice(text)))
 }
 
 fn shows_question(kind: K) -> bool {
@@ -65,6 +65,7 @@ fn has_email(line: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use super::super::super::screen_catalog::SCREEN_CATALOG;
     use super::super::{StuckPrompt, StuckWatch, COOLDOWN_MS, REDACTED, STUCK_AFTER_MS};
     use crate::partner::id::DisplayName;
 
@@ -105,6 +106,24 @@ mod tests {
     }
 
     #[test]
+    fn 後台認得每一種會通知的畫面代號_標題照它寫() {
+        let edge = include_str!("../../../../supabase/functions/_shared/waiting_notice.ts");
+        let screens = edge.lines().find(|l| l.starts_with("const STUCK_SCREENS = ")).expect("後台收畫面代號的清單");
+        let sql = include_str!("../../../../supabase/migrations/20261218200000_waiting_notice_stuck_screen_title.sql");
+        let head = "when 'stuck_prompt' then case p_tool";
+        let titles = &sql[sql.find(head).expect("依畫面代號換標題") + head.len()..];
+        let titles = &titles[..titles.find(" end").unwrap()];
+        let codes: Vec<&str> = SCREEN_CATALOG.iter().filter(|e| super::notified(e.kind)).map(|e| e.code).collect();
+        assert_eq!(codes.len(), 5, "{codes:?}");
+        for code in &codes {
+            assert!(screens.contains(&format!("\"{code}\"")), "後台的清單少了 {code}：{screens}");
+            assert!(titles.contains(&format!("when '{code}' then")), "標題少了 {code}");
+        }
+        assert_eq!(screens.matches('"').count(), codes.len() * 2, "後台的清單不多收：{screens}");
+        assert_eq!(titles.matches("when '").count(), codes.len(), "標題不多寫");
+    }
+
+    #[test]
     fn 提問的擷取帶問題與選項_游標所在標出來() {
         let (text, _) = fx!("claude-ask-user-question");
         let p = stuck_after(&text, STUCK_AFTER_MS).expect("提問");
@@ -132,8 +151,8 @@ mod tests {
     fn 自己打開的選擇清單_閒置與執行中_不通知() {
         for (text, name) in [
             fx!("claude-firstrun-theme"),
-            fx!("claude-model-picker.synthetic"),
-            fx!("claude-resume-picker.synthetic"),
+            fx!("claude-model-picker"),
+            fx!("claude-resume-picker"),
             fx!("claude-idle-auto-mode"),
             fx!("claude-idle-after-reply"),
             fx!("claude-running"),
@@ -172,6 +191,7 @@ mod tests {
     fn 這台已替這位建了詢問卡_不再補通知_沒建成的照補_權限框照舊() {
         let asked = crate::bridge::alert_key::test_partner("已建詢問卡的乙");
         let other = crate::bridge::alert_key::test_partner("沒建詢問卡的丙");
+        let _lock = crate::perm_remote::ASKED_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         struct Reset;
         impl Drop for Reset {
             fn drop(&mut self) {
