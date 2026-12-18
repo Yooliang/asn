@@ -267,7 +267,7 @@ mod changed_it;
 #[tokio::test]
 async fn 名單同步帶用量列_沒有就不多欄位() {
     use crate::bridge::usage_totals::{set_published_for_test, WindowRow};
-    let row = |sid: &str| WindowRow { session_id: sid.into(), new_tokens: 11, output_tokens: 22, cache_read_tokens: 33, sub_tokens: 4, compact: Some(2), age_s: 0, custom_config: None };
+    let row = |sid: &str| WindowRow { session_id: sid.into(), new_tokens: 11, output_tokens: 22, cache_read_tokens: 33, sub_tokens: 4, compact: Some(2), age_s: 0, custom_config: None, compact_none: false };
     let rig = Rig::new(ok());
     let mut core = rig.core(T0);
     let data = tempfile::tempdir().unwrap();
@@ -289,7 +289,7 @@ async fn 名單同步帶用量列_沒有就不多欄位() {
 #[tokio::test]
 async fn 隨夥伴同步帶用量_且用量變了不多送名單() {
     use crate::bridge::usage_totals::{set_published_for_test, WindowRow};
-    let row = |out: u64| WindowRow { session_id: SID.into(), new_tokens: 1, output_tokens: out, cache_read_tokens: 0, sub_tokens: 0, compact: Some(0), age_s: 0, custom_config: None };
+    let row = |out: u64| WindowRow { session_id: SID.into(), new_tokens: 1, output_tokens: out, cache_read_tokens: 0, sub_tokens: 0, compact: Some(0), age_s: 0, custom_config: None, compact_none: false };
     let rig = Rig::new(ok());
     let mut core = rig.core(T0);
     let data = tempfile::tempdir().unwrap();

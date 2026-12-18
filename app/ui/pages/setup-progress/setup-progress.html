@@ -22,7 +22,7 @@
     <div class="titlebar"><span class="t-icon"></span><span class="t-text"><span class="brand">Agent Sync Network Messenger</span></span></div>
     <div class="sp-body">
       <b class="sp-title">{{ v.title }}</b>
-      <p class="sp-line" v-for="(l, i) in lines" :key="i" :class="{ note: i > 0 }">{{ l }}</p>
+      <template v-for="(l, i) in lines" :key="i"><asn-note v-if="i > 0">{{ l }}</asn-note><p v-else class="sp-line">{{ l }}</p></template>
       <div class="sp-btns">
         <asn-button level="secondary" v-if="!v.done" :disabled="!can" @click="cancel">{{ CANCEL_LABEL }}</asn-button>
         <asn-button level="primary" v-else @click="close">{{ CLOSE_LABEL }}</asn-button>

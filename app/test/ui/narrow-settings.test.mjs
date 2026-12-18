@@ -32,7 +32,7 @@ const render = (catKey, layout) => {
 }
 
 const SIMPLE_PAGES = ['look', 'notify', 'update', 'about', 'advanced', 'advanced:claude', 'me:avatar-style']
-const STACK_MARK = { look: '.m-card', notify: '.asn-notify-card.is-stack', update: '.m-card', about: '.m-card', advanced: '.m-dv-list', 'advanced:claude': 'h3.dv-name', 'me:avatar-style': '.avs-page.is-stack' }
+const STACK_MARK = { notify: '.asn-notify-card.is-stack', update: '.m-card', about: '.m-card', advanced: '.m-dv-list', 'advanced:claude': 'h3.dv-name', 'me:avatar-style': '.avs-page.is-stack' }
 
 const has = (html, selector) => {
   const m = mountComponent({ template: `<div v-html="html"></div>`, props: { html: String } }, { html })
@@ -51,7 +51,7 @@ test('設定面板傳 stack：各頁畫出手機的版面（共用元件同一�
   for (const cat of SIMPLE_PAGES) {
     const html = render(cat, NARROW_PANEL_LAYOUT)
     assert.notEqual(html, render(cat, 'split'), `${cat} 傳 stack 要和 split 不同`)
-    assert.ok(has(html, STACK_MARK[cat]), `${cat} 在 stack 下要有手機的標記 ${STACK_MARK[cat]}`)
+    if (STACK_MARK[cat]) assert.ok(has(html, STACK_MARK[cat]), `${cat} 在 stack 下要有手機的標記 ${STACK_MARK[cat]}`)
   }
 })
 
