@@ -2,7 +2,7 @@
 
 專案：Supabase `asn`，區域東京，專案代號 `etccgmkrosbzpltudlgt`。
 函式網址：`https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay`
-預設連線網址：`https://relay.myasn.app`（Cloudflare Worker 轉發：`/auth/v1`、`/realtime/v1`（含 WebSocket）、`/storage/v1`、`/rest/v1`、`/graphql/v1` 原樣轉 Supabase，其餘轉 relay 函式）。上面的舊網址照常可用，舊版 App 繼續打舊網址不受影響；沒有設定環境變數、也沒存網址的安裝，升級後預設就改走新網域（附件簽名網址照入口分流：經 relay.myasn.app 進來的請求，Worker 帶 `x-asn-entry-host: relay.myasn.app` 標頭，後台發 relay.myasn.app 主機的簽名網址；直連 Supabase 的舊版照舊拿 Supabase 主機，用戶端認這一對官方主機。標頭只決定簽名網址的主機，不做身分或權限判斷）。自己存的是舊預設網址的裝置，升級後自動改走新網域並記一行 log（雲端代理的 `relay.env` 由 `claim.mjs` 改寫）；自訂網址照舊不動。
+預設連線網址：`https://relay.myasn.app`（Cloudflare Worker 轉發，程式在 `cloudflare/relay-proxy/`：`/auth/v1`、`/realtime/v1`（含 WebSocket）、`/storage/v1`、`/rest/v1`、`/graphql/v1` 原樣轉 Supabase，其餘轉 relay 函式）。上面的舊網址照常可用，舊版 App 繼續打舊網址不受影響；沒有設定環境變數、也沒存網址的安裝，升級後預設就改走新網域（附件簽名網址照入口分流：經 relay.myasn.app 進來的請求，Worker 帶 `x-asn-entry-host: relay.myasn.app` 標頭，後台發 relay.myasn.app 主機的簽名網址；直連 Supabase 的舊版照舊拿 Supabase 主機，用戶端認這一對官方主機。標頭只決定簽名網址的主機，不做身分或權限判斷）。自己存的是舊預設網址的裝置，升級後自動改走新網域並記一行 log（雲端代理的 `relay.env` 由 `claim.mjs` 改寫）；自訂網址照舊不動。
 
 入口請求量怎麼量（Cloudflare 當天數＋資料庫各動作次數，降量版本上線後照著量）：[relay/入口請求量量法.md](relay/入口請求量量法.md)。
 

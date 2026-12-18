@@ -9,7 +9,7 @@ export async function withOwnTmpDir(prefix, given, log = () => {}, fn) {
     return await fn(dir)
   } finally {
     try {
-      fs.rmSync(dir, { recursive: true, force: true })
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
     } catch (e) {
       log(`暫存資料夾刪不掉（${dir}）：${e?.message ?? e}`)
     }
