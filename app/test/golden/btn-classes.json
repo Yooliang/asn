@@ -3,9 +3,8 @@
  "files": {
   "ui/pages/list/list.html": {"gs-btn":1},
   "ui/themes/base/group.css": {"gs-btn":5},
-  "ui/themes/base/style.css": {"aero-btn":5},
-  "ui/themes/line/line.css": {"aero-btn":2,"gs-btn":2},
-  "ui/themes/modern/modern.css": {"aero-btn":2,"gs-btn":2},
-  "ui/themes/shared/skin-common.css": {"aero-btn":2,"gs-btn":2}
+  "ui/themes/line/line.css": {"gs-btn":2},
+  "ui/themes/modern/modern.css": {"gs-btn":2},
+  "ui/themes/shared/skin-common.css": {"gs-btn":2}
  }
 }

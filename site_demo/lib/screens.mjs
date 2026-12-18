@@ -41,8 +41,8 @@ const NO_PARTNERS = { relay_list: { members: [{ id: 'P', name: '測試機', agen
 // ---- 電腦：開新夥伴、開啟中 ----
 const DLG = '.dlg-back .partner-dlg'
 const D_LAUNCH = [{ click: '.ttab-partners, .m-tabs [data-tab="list"]' }, { click: '.ng-card .ng-row[data-vendor="claude"] button' }, { wait: `${DLG} .lst-steps` }]
-const NEXT = { click: `${DLG} .partner-actions .aero-btn.primary`, text: '下一步' }
-const OPENING = [...D_LAUNCH, NEXT, { click: `${DLG} .partner-actions .aero-btn.primary`, text: '開始' }, { click: '.buddy.pending' }, { wait: '.open-wait .asn-btn' }]
+const NEXT = { click: `${DLG} .partner-actions .asn-btn.lv-primary`, text: '下一步' }
+const OPENING = [...D_LAUNCH, NEXT, { click: `${DLG} .partner-actions .asn-btn.lv-primary`, text: '開始' }, { click: '.buddy.pending' }, { wait: '.open-wait .asn-btn' }]
 const SLOW = [...OPENING, { advance: 61_000 }, { wait: '.open-wait', text: '超過 1 分鐘' }]
 const TERM_TEXT = ['', ' Claude Code', '', ' 要信任這個資料夾嗎？', ' D:/work', '', ' > 1. 是，信任並繼續', '   2. 否，離開'].join('\r\n')
 const OPENING_TABLE = {
@@ -64,7 +64,7 @@ const OFFICE_OPEN = [
   { wait: `${DLG} .lst-steps` },
   { click: `${DLG} .pdevice[data-node="Q"]` },
   NEXT, NEXT,
-  { click: `${DLG} .partner-actions .aero-btn.primary`, text: '開始' },
+  { click: `${DLG} .partner-actions .asn-btn.lv-primary`, text: '開始' },
 ]
 const stuckTable = code => ({
   relay_list: { members: [{ id: 'P', name: '測試機', agents: [] }, OFFICE] },
@@ -161,11 +161,11 @@ export const SCREENS = Object.freeze([
     drelogin('done', SAY.done, ...D_SENT, taken('done', null, { acct_remote_list: Q_REPORT_OK }), { wait: '.dv-my .asn-acct:not([data-status="lost"]), .m-dv-my .asn-acct:not([data-status="lost"])' }),
   ] },
   { id: 'd-launch', title: '開新夥伴', states: [
-    shot(DESK, 'device', SAY.pickDevice, { dlaunch: true }, [...D_LAUNCH, { click: `${DLG} .partner-actions .aero-btn`, text: '上一步' }], NO_PARTNERS),
+    shot(DESK, 'device', SAY.pickDevice, { dlaunch: true }, [...D_LAUNCH, { click: `${DLG} .partner-actions .asn-btn`, text: '上一步' }], NO_PARTNERS),
     shot(DESK, 'vendor', SAY.pickVendor, { dlaunch: true }, D_LAUNCH, NO_PARTNERS),
     shot(DESK, 'setup', SAY.fill, { dlaunch: true }, [...D_LAUNCH, NEXT], NO_PARTNERS),
     // 這台電腦開不起來：按「開始」之後對話框不關、下面出現白話的錯誤
-    shot(DESK, 'rejected', SAY.rejected, { dlaunch: true }, [...D_LAUNCH, NEXT, { click: `${DLG} .partner-actions .aero-btn.primary`, text: '開始' }, { wait: `${DLG} .lst-reason`, text: '這個名字已經有一位夥伴在用了' }], { ...NO_PARTNERS, __fail: { partner_launch_local: '這個名字已經有一位夥伴在用了，請換一個名字' } }),
+    shot(DESK, 'rejected', SAY.rejected, { dlaunch: true }, [...D_LAUNCH, NEXT, { click: `${DLG} .partner-actions .asn-btn.lv-primary`, text: '開始' }, { wait: `${DLG} .lst-reason`, text: '這個名字已經有一位夥伴在用了' }], { ...NO_PARTNERS, __fail: { partner_launch_local: '這個名字已經有一位夥伴在用了，請換一個名字' } }),
   ] },
   { id: 'd-settings', title: '設定', states: [
     shot(DESK, 'look', SAY.look, { lookPage: true }, inSetting('外觀', '.skin-pick'), WITH_PARTNERS),

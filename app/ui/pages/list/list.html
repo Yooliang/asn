@@ -505,8 +505,7 @@
       <asn-actions class="partner-actions" v-else>
         <asn-button v-if="partnerDlg.step === 1" @click="closePartnerDlg">取消</asn-button>
         <asn-button v-else @click="partnerDlg.step -= 1">〈 上一步</asn-button>
-        <asn-button level="primary" v-if="partnerDlg.step < 3" :disabled="!partnerCanNext" @click="partnerNext">下一步 〉</asn-button>
-        <asn-button level="primary" v-else :state="partnerDlg.busy ? 'busy' : ''" :disabled="!partnerCanRun" @click="submitPartnerDlg">{{ partnerDlg.busy ? '送出中…' : '開始' }}</asn-button>
+        <asn-button level="primary" :state="partnerDlg.step === 3 &amp;&amp; partnerDlg.busy ? 'busy' : ''" :disabled="partnerDlg.step < 3 ? !partnerCanNext : !partnerCanRun" @click="partnerDlg.step < 3 ? partnerNext() : submitPartnerDlg()">{{ partnerDlg.step < 3 ? '下一步 〉' : partnerDlg.busy ? '送出中…' : '開始' }}</asn-button>
       </asn-actions>
   </asn-dialog>
   <asn-term-prompt v-if="termPrompt && !(view === 'chat' && termPaneActive && termPaneRow.id === termPrompt.row.id)" :key="termPrompt.key" :prompt="termPrompt" :st="terms" :will="termWill" @pick="termPick" @dismiss="termDismiss" @confirm="termConfirm"></asn-term-prompt>

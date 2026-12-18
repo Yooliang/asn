@@ -24,10 +24,14 @@ test('#1763 R10b 開新夥伴對話框：沒有舊按鈕、舊提示 class', () 
 test('#1763 R10b 開新夥伴對話框：按鈕走共用 asn-button，排列走 asn-actions', () => {
   const d = dlg()
   assert.equal((d.match(/<asn-actions class="partner-actions"/g) || []).length, 2)
-  for (const t of ['取消', '〈 上一步', '下一步 〉', '開始', '瀏覽…', 'LAUNCH_ACTION_TEXT[a]']) {
+  for (const t of ['取消', '〈 上一步', '瀏覽…', 'LAUNCH_ACTION_TEXT[a]']) {
     assert.match(d, new RegExp(`<asn-button[^>]*>[^<]*${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^<]*</asn-button>`), `${t} 要是 asn-button`)
   }
-  assert.match(d, /<asn-button level="primary" v-else :state="partnerDlg\.busy \? 'busy' : ''" :disabled="!partnerCanRun" @click="submitPartnerDlg">/)
+  assert.match(d, /<asn-button level="primary" :state="partnerDlg\.step === 3 &amp;&amp; partnerDlg\.busy \? 'busy' : ''" :disabled="partnerDlg\.step < 3 \? !partnerCanNext : !partnerCanRun" @click="partnerDlg\.step < 3 \? partnerNext\(\) : submitPartnerDlg\(\)">\{\{ partnerDlg\.step < 3 \? '下一步 〉' : partnerDlg\.busy \? '送出中…' : '開始' \}\}<\/asn-button>/)
+  const bar = d.slice(d.indexOf('<asn-actions class="partner-actions" v-else>'))
+  const btns = bar.match(/<asn-button\b[^>]*>/g)
+  assert.equal(btns.length, 3, '動作列只有取消、上一步、一顆主要鈕')
+  assert.deepEqual(btns.map(b => b.includes('level="primary"')), [false, false, true], '取消與上一步在前，主要鈕只有一顆且在最後')
   assert.match(d, /<asn-button level="text" v-if="partnerDlg\.node === selfNode" @click\.prevent="browsePartnerCwd"/)
   assert.match(read('pages/list/list.js'), /app\.component\('asn-actions', AsnActions\)/)
   assert.match(read('pages/list/list.js'), /app\.component\('asn-button', AsnButton\)/)
