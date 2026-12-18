@@ -220,14 +220,10 @@ fn 回報列_讀數超過一小時的窗不重送_新讀的那窗照送() {
     all.insert(ME.to_string(), Entry {
         plan: "Google AI Pro".into(),
         quota: Quota {
-            five_hour_pct: Some(50),
-            weekly_pct: Some(25),
-            reset_at: None,
-            at: iso_secs(NOW),
+            five_hour_pct: Some(50), weekly_pct: Some(25), reset_at: None, at: iso_secs(NOW),
             five_reset_at: Some(iso_secs(NOW + 3 * 3_600_000)),
             week_reset_at: Some(iso_secs(NOW + 3 * 86_400_000)),
-            five_at: Some(iso_secs(NOW - 2 * 3_600_000)),
-            week_at: Some(iso_secs(NOW)),
+            five_at: Some(iso_secs(NOW - 2 * 3_600_000)), week_at: Some(iso_secs(NOW)),
         },
     });
     let rows = report_rows(&all, NOW);
