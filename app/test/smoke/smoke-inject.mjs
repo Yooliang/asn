@@ -4,7 +4,7 @@ import { withProbeTables } from './smoke-registry.mjs'
 import { LINE_CHAT_MSGS, LINE_GROUP_MSGS, LINE_LOOK_ME } from './smoke-line.mjs'
 import { DTERM_ME, DTERM_ME2, DTERM_MEMBERS, DTERM_MEMBERS2, DTERM_NODE, LTERM_ME, LTERM_MEMBERS } from './smoke-desk-term.mjs'
 import {
-  BAR_MEMBERS, CHAT_MSGS_SAMPLE, CLOUD_BAR_ME, DNOTICE_ME, dnoticeMails, fakeTable, FPMARK_MEMBERS, GJUMP_MEMBERS, GJUMP_MSGS, GROUP_ME,
+  BAR_MEMBERS, CHAT_MSGS_SAMPLE, CLOUD_BAR_ME, DNOTICE_ASK_MEMBERS, DNOTICE_ME, dnoticeMails, fakeTable, FPMARK_MEMBERS, GJUMP_MEMBERS, GJUMP_MSGS, GROUP_ME,
   GROUP_OFFLINE_LONG_ROOM, GROUP_OFFLINE_ROOM, GROUP_ROOM, MACCT_MEMBERS, MANY_DEVICES, MTERMVIEW_TEXT, mtermviewFrames, PARTNER_ME, PARTNER_MEMBERS,
   PHOTO_ZOOM_FULL, PHOTO_ZOOM_MSGS, PROBES, TASKMGR_ME, TASKMGR_MEMBERS, taskmgrSnapshot, TASKS_SAMPLE, UNREAD_MEMBERS, unreadMails
 } from './smoke-fixtures.mjs'
@@ -72,6 +72,7 @@ export const tableFor = scenario => {
     t.store_load = storeWithMe(t, DNOTICE_ME[scenario.state.dnotice])
   }
   if (scenario.state.dnoticeDevices) t.relay_list = { members: MACCT_MEMBERS.two }
+  if (scenario.state.dnoticeAsks) t.relay_list = { members: DNOTICE_ASK_MEMBERS }
   if (scenario.state.dtermLocal) {
     setRoster(t, LTERM_MEMBERS, LTERM_ME)
     t.term_view_available = true

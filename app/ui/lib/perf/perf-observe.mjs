@@ -5,9 +5,11 @@ const TYPES = [
 
 const baseOf = url => String(url ?? '').split(/[?#]/)[0].split('/').pop()
 
+const invokerText = invoker => String(invoker ?? '').replace(/\[[^\]]*\]/g, '').replace(/[a-z][a-z0-9+.-]*:\S+/gi, m => baseOf(m)).slice(0, 60)
+
 const scriptsText = entry => {
   const list = Array.isArray(entry.scripts) ? entry.scripts.slice(0, 3) : []
-  const parts = list.map(s => [s.invoker, s.sourceFunctionName, baseOf(s.sourceURL)].filter(Boolean).join(' '))
+  const parts = list.map(s => [invokerText(s.invoker), s.sourceFunctionName, baseOf(s.sourceURL)].filter(Boolean).join(' '))
   return parts.length ? `（腳本 ${parts.join('；')}）` : ''
 }
 

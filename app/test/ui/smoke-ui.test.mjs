@@ -206,10 +206,10 @@ test('帳號卡片設備按鈕情境：桌面兩種寬度；表達式語法正�
   }
 })
 
-test('電腦版通知頁籤情境（方案 A）：整合、分離、窄視窗 360 各一張截圖；四則通知（含一則內文夾角括號）；表達式語法正確', async () => {
+test('電腦版通知頁籤情境（方案 A）：整合、分離、窄視窗 360、本機提醒很多各一張截圖；四則通知（含一則內文夾角括號）；表達式語法正確', async () => {
   const sc = SCENARIOS.filter(s => s.probe?.dnotice)
-  assert.deepEqual(sc.map(s => s.name), ['list-notice-merged', 'list-notice-split', 'list-notice-narrow'])
-  assert.deepEqual(sc.map(s => s.shot), ['list-notice-merged.png', 'list-notice-split.png', 'list-notice-narrow-360.png'])
+  assert.deepEqual(sc.map(s => s.name), ['list-notice-merged', 'list-notice-split', 'list-notice-narrow', 'list-notice-crowded'])
+  assert.deepEqual(sc.map(s => s.shot), ['list-notice-merged.png', 'list-notice-split.png', 'list-notice-narrow-360.png', 'list-notice-crowded.png'])
   for (const s of sc) {
     assert.equal(s.page, 'pages/list/list.html')
     assert.equal(probeKind(s.probe), '電腦版通知頁籤檢查')

@@ -9,16 +9,48 @@ const TABS_WITH_BACK = ['settings', 'notice']
 const KEY = 'asnNarrow'
 const isChatState = s => s?.[KEY] === NARROW_CHAT
 const jumpOf = s => (isChatState(s) && s.jumpFrom && s.jumpTo ? { from: s.jumpFrom, to: s.jumpTo } : null)
+const isColumnRecord = s => !s?.asnNarrowSheet && (Boolean(s?.[KEY]) || s?.[NARROW_TAB_MARK] === true)
 
-export function createNarrowBack({ history, isNarrow, column, hasChat, showList, showChat, showChatOf = () => false, setSheet = () => {}, phone = () => false }) {
+export function createNarrowBack({ history, isNarrow, column, hasChat, showList, showChat, showChatOf = () => false, setSheet = () => {}, phone = () => false, releaseFourth = () => {} }) {
   const gate = createHistoryGate(history)
   let pushed = isChatState(history.state)
   let here = jumpOf(history.state)
   let sheetPushed = false
   let tabs = null
   let tabHeld = history.state?.[NARROW_TAB_MARK] === true
-  let holding = null
+  const holds = new Set()
+  let owed = false
+  let wasNarrow = isNarrow()
   const put = (state, replace = false) => (replace ? history.replaceState(state, '') : history.pushState(state, ''))
+
+  function shed() {
+    if (gate.busy() || isNarrow() || !phone() || !isColumnRecord(history.state)) return false
+    gate.back({ shed: true })
+    return true
+  }
+
+  function keepHold() {
+    if (holds.size && !isNarrow() && history.state?.[PHONE_HOLD_MARK] !== true) put({ [PHONE_HOLD_MARK]: true })
+  }
+
+  function toColumn() {
+    owed = false
+    if (!isNarrow() || column() !== 'chat' || pushed) return
+    if (history.state?.asnNarrowSheet) { owed = true; return }
+    put({ [KEY]: NARROW_CHAT }, history.state?.[PHONE_HOLD_MARK] === true)
+    pushed = true
+    here = null
+  }
+
+  function relayout() {
+    const narrow = isNarrow()
+    if (narrow === wasNarrow) return
+    wasNarrow = narrow
+    if (!phone()) return
+    if (!narrow) { releaseFourth(); shed(); return }
+    if (gate.busy()) owed = true
+    else toColumn()
+  }
 
   function syncTab() {
     if (!tabs) return
@@ -60,20 +92,20 @@ export function createNarrowBack({ history, isNarrow, column, hasChat, showList,
   }
 
   function hold() {
-    if (isNarrow() || !phone()) return enter()
-    let released = false
+    if (!phone()) return enter()
     const release = () => {
-      released = true
-      if (holding === release) holding = null
-      if (history.state?.[PHONE_HOLD_MARK] === true && !gate.busy()) gate.back({ hold: true })
+      if (!holds.delete(release) || gate.busy()) return
+      if (holds.size) { if (!history.state?.asnNarrowSheet) keepHold() }
+      else if (history.state?.[PHONE_HOLD_MARK] === true) gate.back({ hold: true })
     }
     const record = () => {
-      if (released) return
+      if (!holds.has(release)) return
       if (gate.busy()) { void gate.whenSettled().then(record); return }
+      if (isNarrow()) { enter(); return }
       showChat()
-      if (history.state?.[PHONE_HOLD_MARK] !== true) put({ [PHONE_HOLD_MARK]: true })
+      keepHold()
     }
-    holding = release
+    holds.add(release)
     record()
     return release
   }
@@ -95,7 +127,8 @@ export function createNarrowBack({ history, isNarrow, column, hasChat, showList,
     setSheet('')
     pushed = isChatState(state)
     here = jumpOf(state)
-    if (isNarrow()) {
+    if (then?.shed) { tabHeld = false; owed = owed || isNarrow() }
+    else if (isNarrow()) {
       if (then?.list) showList()
       else if (left && !here && pushed && !fromSheet) { if (!showChatOf(left.from)) gate.back({ list: true }) }
       else if (here && !left && !fromSheet && column() === 'chat') showChatOf(here.to)
@@ -106,10 +139,13 @@ export function createNarrowBack({ history, isNarrow, column, hasChat, showList,
       tabHeld = false
       tabs.goHome()
     }
-    if (!holding && state?.[PHONE_HOLD_MARK] === true) { gate.back({ hold: true }); return }
+    if (!holds.size && state?.[PHONE_HOLD_MARK] === true) { gate.back({ hold: true }); return }
+    if (shed()) return
+    if (then?.shed) keepHold()
+    if (owed) toColumn()
     gate.settle()
     syncTab()
   }
 
-  return { enter, hold, jump, back, onPop, pushSheet, useTabs, syncTab, pushed: () => pushed, jumped: () => here, busy: gate.busy, whenSettled: gate.whenSettled }
+  return { enter, hold, jump, back, onPop, pushSheet, useTabs, syncTab, relayout, pushed: () => pushed, jumped: () => here, busy: gate.busy, whenSettled: gate.whenSettled }
 }
