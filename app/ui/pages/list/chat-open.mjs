@@ -277,6 +277,11 @@ watch(launchPending, (list, before) => {
   sync()
 })
 
+export function showDeviceSettings() {
+  ui.panel.setting = 'devices'
+  Object.assign(ui, openChatTab(ui, panelTabId('setting'), ui.pinnedChat))
+}
+
 const panelAim = createPanelAim()
 export const panelHello = kind => ({ kind, key: ui.panel[kind], node: panelAim.take(kind) })
 export async function openPanel(kind, key, node) {

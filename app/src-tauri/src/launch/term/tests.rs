@@ -4274,12 +4274,12 @@ mod mux_mode {
     }
 
     #[test]
-    fn 權限命令_開關關著直接回錯_兩條都有檢查() {
+    fn 送鍵入口_開關關著直接回錯_四條都先檢查() {
         let src = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
-        for head in ["pub fn partner_permission_prompt(terms", "pub fn partner_permission_answer(terms"] {
-            let i = src.find(head).unwrap();
+        for head in ["pub fn partner_phone_offer(terms", "pub fn partner_phone_answer(terms", "pub fn window_phone_offer(terms", "pub fn window_phone_answer(terms"] {
+            let i = src.find(head).expect(head);
             let body = &src[i..i + src[i..].find("\n}\n").unwrap()];
-            let (gate, call) = (body.find("screen_watch_required()?").expect(head), body.find("terms.permission_").unwrap());
+            let (gate, call) = (body.find("screen_watch_required()?").expect(head), body.find("terms.").unwrap());
             assert!(gate < call, "要先檢查開關：{head}");
         }
     }
@@ -4751,17 +4751,14 @@ mod mux_mode {
     }
 
     #[test]
-    fn issue_1799_這張不影響權限確認轉手機與本機確認畫面() {
-        // 手機的權限框走 partner_phone_offer／phone_offer_with，本機的確認框走 partner_permission_*；
-        // 兩條路都不讀 PARTNER_NOTICES 提醒清單，也不碰 notice_for
+    fn issue_1799_這張不影響權限確認轉手機() {
         let src = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
-        for f in ["pub fn partner_phone_offer(", "pub fn partner_phone_answer(", "pub fn partner_permission_prompt(", "pub fn partner_permission_answer(", "pub fn partner_permission_choose("] {
+        for f in ["pub fn partner_phone_offer(", "pub fn partner_phone_answer("] {
             let body = src.split(f).nth(1).unwrap().split("
 }
 ").next().unwrap();
             assert!(!body.contains("PARTNER_NOTICES") && !body.contains("notice_for"), "{f}");
         }
-        // 權限詢問與提問的代號沒有被擋
         assert!(notice_for(&DisplayName::new("甲"), "permission").is_some() && notice_for(&DisplayName::new("甲"), "question").is_some());
     }
 
