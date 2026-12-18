@@ -123,6 +123,89 @@ test('#4173 AsnConfirm 多框與對話框裡：Esc 只取消最後開的、點�
   } finally { busy.unmount() }
 })
 
+test('#4173 AsnConfirm 雙框共用狀態：看不到的那個不先送取消，按看得到那個的同意只送同意', async () => {
+  const seen = []
+  const Twin = {
+    components: { AsnConfirm },
+    template: `<div><div style="display:none"><asn-confirm text="藏" yes="同意" @yes="seen.push('yes-hidden')" @no="seen.push('no-hidden')"></asn-confirm></div><asn-confirm text="看" yes="同意" @yes="seen.push('yes')" @no="seen.push('no')"></asn-confirm></div>`,
+    setup: () => ({ seen }),
+  }
+  const m = mountComponent(Twin)
+  try {
+    await settle(m)
+    const yes = m.findAll('button').filter(b => b.textContent.trim() === '同意').at(-1)
+    await m.trigger(yes, 'click')
+    assert.deepEqual(seen, ['yes'], '同意不被看不到的框先取消掉')
+    await m.trigger(m.document.body, 'click')
+    assert.deepEqual(seen, ['yes', 'no'], '點別處只有看得到的框取消')
+    await m.trigger(m.document.body, 'keydown', { key: 'Escape' })
+    assert.deepEqual(seen, ['yes', 'no', 'no'], 'Esc 也只有看得到的框取消')
+  } finally { m.unmount() }
+  const seen2 = []
+  const TwinVis = {
+    components: { AsnConfirm },
+    template: `<div><div style="visibility:hidden"><asn-confirm text="藏" yes="同意" @yes="seen2.push('yes-hidden')" @no="seen2.push('no-hidden')"></asn-confirm></div><asn-confirm text="看" yes="同意" @yes="seen2.push('yes')" @no="seen2.push('no')"></asn-confirm></div>`,
+    setup: () => ({ seen2 }),
+  }
+  const v = mountComponent(TwinVis)
+  try {
+    await settle(v)
+    const yes = v.findAll('button').filter(b => b.textContent.trim() === '同意').at(-1)
+    await v.trigger(yes, 'click')
+    assert.deepEqual(seen2, ['yes'], 'visibility 藏起來的框也不先送取消')
+  } finally { v.unmount() }
+})
+
+test('#4173 電腦版 split 對話框裡後開的 AsnConfirm：Esc 只取消確認框、不關整個對話框；忙碌時兩個都不動', async () => {
+  const answers = []
+  const InSplit = {
+    components: { AsnConfirm, AsnDialog },
+    template: `<asn-dialog title="離開" @close="answers.push('close')"><asn-confirm text="要離開嗎" yes="離開" no="留下" @no="answers.push('no')"></asn-confirm></asn-dialog>`,
+    setup: () => ({ answers }),
+  }
+  const d = mountComponent(InSplit)
+  try {
+    await settle(d)
+    await d.trigger(d.document.body, 'keydown', { key: 'Escape' })
+    assert.deepEqual(answers, ['no'], 'Esc 讓給框內後開的確認框')
+    const back = d.document.body.querySelector('.dlg-back')
+    await d.trigger(back, 'mousedown')
+    await d.trigger(back, 'click')
+    assert.deepEqual(answers, ['no', 'no'], '點 split 遮罩只取消確認框，mousedown 不先關整個對話框')
+  } finally { d.unmount() }
+  const busyAnswers = []
+  const BusyInSplit = {
+    components: { AsnConfirm, AsnDialog },
+    template: `<asn-dialog title="離開" @close="busyAnswers.push('close')"><asn-confirm text="要離開嗎" yes="離開" no="留下" busy @no="busyAnswers.push('no')"></asn-confirm></asn-dialog>`,
+    setup: () => ({ busyAnswers }),
+  }
+  const b = mountComponent(BusyInSplit)
+  try {
+    await settle(b)
+    await b.trigger(b.document.body, 'keydown', { key: 'Escape' })
+    assert.deepEqual(busyAnswers, [], '確認框忙碌時 Esc 不取消、也不關外層對話框')
+    const back = b.document.body.querySelector('.dlg-back')
+    await b.trigger(back, 'mousedown')
+    await b.trigger(back, 'click')
+    assert.deepEqual(busyAnswers, [], '確認框忙碌時點遮罩也不取消、也不關外層對話框')
+  } finally { b.unmount() }
+})
+
+test('#4173 AsnConfirm 點包住它的整列：整列自己的點擊照常發生，確認框同時取消', async () => {
+  const seen = []
+  const Row = {
+    components: { AsnConfirm },
+    template: `<div class="row" @click="seen.push('row')"><asn-confirm text="要刪嗎" yes="刪" @no="seen.push('no')"></asn-confirm></div>`,
+    setup: () => ({ seen }),
+  }
+  const m = mountComponent(Row)
+  try {
+    await settle(m)
+    await m.trigger(m.find('.row'), 'click')
+    assert.deepEqual(seen, ['no', 'row'], '點別處不吞祖先的點擊')
+  } finally { m.unmount() }
+})
+
 test('#2105 狀態行：五種各一種寫法；進行中有轉圈、讀不到才有「重試」', async () => {
   assert.deepEqual([...STATUS_KINDS], ['busy', 'ok', 'warn', 'fail', 'empty', 'unreadable'])
   assert.equal(statusView({ kind: 'busy' }).spin, true)
