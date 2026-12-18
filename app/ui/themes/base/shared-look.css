@@ -174,7 +174,6 @@
 .term-remote-state-h{color:#aaa}
 .term-view-latest{box-shadow:0 2px 8px rgba(0,0,0,.4)}
 .term-view-loading{color:#ddd;background:rgba(0,0,0,.55)}
-.term-view-paste{border-color:var(--line,#c8d4e0);background:#fff8dc}
 .term-view-ask{background:#fff4ce;color:#5c4400}
 .rtab-count{background:var(--busy);color:#fff;box-shadow:0 0 0 1px #fff}
 .nt-chip{border-color:#b8cde3;background:#fff;color:var(--title-fg)}

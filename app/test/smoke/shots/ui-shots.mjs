@@ -56,9 +56,8 @@ const baseKeys = await baseSettingKeys(baseUi)
 for (const d of ['base', 'new', 'diff']) fs.rmSync(path.join(out, d), { recursive: true, force: true })
 for (const p of intended.problems) console.log(`::error::「故意的差異」清單：${p}`)
 
-// ---- 靜態伺服器（每份 ui 一台，依序是基準、新版）----
 const SMOKE_FILES = makeSmokeFiles('asn-shots-files-')
-const session = makeBrowserSession({ dirs: [baseUi, newUi], files: () => [SMOKE_FILES] })
+const session = makeBrowserSession({ dirs: [baseUi, newUi] })
 
 async function runShot(cdp, sc, base, { wantCjk = false, isNew = false } = {}) {
   const errors = []

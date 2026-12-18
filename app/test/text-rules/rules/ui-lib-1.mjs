@@ -438,7 +438,7 @@ export default {
     { op: 'match', pat: /term\.write\(frameToWrite\(\{ text: props\.snap \}\)\)/, why: '接線：底圖是畫面原文，不經 stripAnsi／plainRows；打字元件先建 xterm 寫進去，不再用 <pre> 純文字墊圖', from: 'remote-wait-snap.test.mjs:40', lf: true },
     { op: 'match', pat: /props\.snap !== null && phase\.value === 'starting'/, why: '接線：底圖是畫面原文，不經 stripAnsi／plainRows；打字元件先建 xterm 寫進去，不再用 <pre> 純文字墊圖', from: 'remote-wait-snap.test.mjs:42', msg: '等那台回覆前就要顯示 xterm 框', lf: true },
     { op: 'match', pat: /<p class="term-wait-note">\{\{ TEXT\.waitReply \}\}<\/p>/, why: '接線：底圖是畫面原文，不經 stripAnsi／plainRows；打字元件先建 xterm 寫進去，不再用 <pre> 純文字墊圖', from: 'remote-wait-snap.test.mjs:43', msg: '疊著的那條字還在', lf: true },
-    { op: 'match', pat: /\{\{ pasteSummary\(askPaste, name\) \}\}/, why: '多行確認：本機和看別台用同一句、同兩顆鈕（#1378，電腦手機一致）', from: 'term-compose-input.test.mjs:136', lf: true },
+    { op: 'match', pat: /:text="pasteSummary\(askPaste, name\)"/, why: '多行確認：本機和看別台用同一句、同兩顆鈕（#1378，電腦手機一致）', from: 'term-compose-input.test.mjs:136', lf: true },
     { op: 'match', pat: /const keyChain = createKeyChain\(seq => send\(seq, false\)\)/, why: '守門：按鍵列只走打字的同一條路（remoteInputApi.send 經 RemoteInput.send），不另開入口', from: 'term-keys.test.mjs:65', msg: '按鍵一律當打字（不走貼上）', lf: true },
     { op: 'match', pat: /const flushKeys = \(\) => \{ const ks = keyQueue; keyQueue = \[\]; ks\.forEach\(chainKey\) \}/, why: '守門：按鍵列只走打字的同一條路（remoteInputApi.send 經 RemoteInput.send），不另開入口', from: 'term-keys.test.mjs:66', msg: '排著的也串成一條', lf: true },
     { op: 'match', pat: /term\.onData\(d => send\(d, false\)\)/, why: '打字的畫面：只有這支有按鍵的路；xterm 不關輸入；看畫面那支照舊只能看', from: 'term-remote-input.test.mjs:37' },
