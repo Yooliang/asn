@@ -15,7 +15,7 @@ export const BLOCKED_MARKER = 'ASN_BACKEND_BLOCKED'
 export const GATE_OPEN_MARKER = 'ASN_BACKEND_GATE_OPEN'
 export const FAKE_KEY = 'asn-smoke-not-a-key'
 export const SETUP_COMMANDS = [
-  `npm i --no-save --no-package-lock @electric-sql/pglite@${PGLITE_VERSION} supabase@2`,
+  `npm i --prefix . --no-save --no-package-lock @electric-sql/pglite@${PGLITE_VERSION} supabase@2`,
   `npx -y supabase@2 link --project-ref ${PROJECT_REF}`,
 ]
 

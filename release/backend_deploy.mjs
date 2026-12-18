@@ -135,7 +135,7 @@ function checkTools(root, needSchemaCheck) {
   const pkg = readText(path.join(root, 'node_modules', '@electric-sql', 'pglite', 'package.json'))
   const version = pkg ? JSON.parse(pkg).version : null
   if (version !== PGLITE_VERSION) {
-    refuse(`對帳需要 pglite ${PGLITE_VERSION}（現在：${version ?? '沒裝'}）：在倉庫根目錄跑 npm i --no-save --no-package-lock @electric-sql/pglite@${PGLITE_VERSION} supabase@2`)
+    refuse(`對帳需要 pglite ${PGLITE_VERSION}（現在：${version ?? '沒裝'}）：在倉庫根目錄跑 npm i --prefix . --no-save --no-package-lock @electric-sql/pglite@${PGLITE_VERSION} supabase@2`)
   }
 }
 
