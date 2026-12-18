@@ -1,10 +1,9 @@
-// #1979 第二項：release/release-tag.mjs 一個指令發版。git 與子程序全用假的，檔案用暫存資料夾裡複製來的真實格式。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { releaseTag, parseArgs, FILES, COMMIT_PATHS, nextPatch, readVersions, taipeiDate , PINS_PATH, WEZTERM_WORKFLOW, pinsWorkflowProblem } from '../../../release/release-tag.mjs'
+import { tmpDir } from '../helpers/tmp-dir.mjs'
 
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '../../..')
 const RULES = [
@@ -18,7 +17,7 @@ const NEXT = nextPatch(CUR)
 const esc = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 function mkTmp() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'release-tag-'))
+  const dir = tmpDir('release-tag-')
   for (const rel of [...COMMIT_PATHS, PINS_PATH, WEZTERM_WORKFLOW]) {
     fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true })
     let t = fs.readFileSync(path.join(REPO, rel), 'utf8')

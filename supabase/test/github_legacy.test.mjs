@@ -1,12 +1,11 @@
-// 舊安裝檔搬到 GitHub Release（release/github_legacy.mjs，#1585 第 2 張）。全部用假的 gh 與 fetch，不連網、不動 GitHub。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { MANIFEST, REPO, apply, checkManifest, githubUrl, plan, siteUrl, verify } from '../../release/github_legacy.mjs'
+import { tmpDir } from '../../app/test/helpers/tmp-dir.mjs'
 
 const sha = buf => crypto.createHash('sha256').update(buf).digest('hex')
 const EXE = Buffer.from('fake exe'), SIG = Buffer.from('fake sig'), APK = Buffer.from('fake apk')
@@ -43,7 +42,7 @@ const fakeFetch = (map, seen = []) => async url => {
   return { ok: true, status: 200, arrayBuffer: async () => buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length) }
 }
 const siteAll = { [siteUrl('ASN_0.2.9_x64-setup.exe')]: EXE, [siteUrl('ASN_0.2.9_x64-setup.exe.sig')]: SIG, [siteUrl('ASN_0.1.96_android.apk')]: APK }
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'asn-legacy-test-'))
+const tmp = () => tmpDir('asn-legacy-test-')
 
 test('預覽：只讀現況（gh release view），不建也不傳', () => {
   const { gh, calls } = fakeGh({ 'v0.2.9': { 'ASN_0.2.9_x64-setup.exe': EXE.length } })

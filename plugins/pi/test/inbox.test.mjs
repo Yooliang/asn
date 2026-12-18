@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import {
   ackEntry,
@@ -18,8 +17,9 @@ import {
   windowRecord,
   writeWindow,
 } from '../inbox.mjs'
+import { tmpDir } from '../../../app/test/helpers/tmp-dir.mjs'
 
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'asn-pi-'))
+const tmp = () => tmpDir('asn-pi-')
 const ID1 = '11111111-1111-4111-8111-111111111111'
 const ID2 = '22222222-2222-4222-8222-222222222222'
 const entry = (id, at, text = `[RELAY 來信] trust=member from=N/A to=pi-x id=${id} engine=pi reply=yes\n寄件人：甲\n【要回信】回信位址=N/A 信件編號=${id}：請用 asn_send\n內文`) => ({ v: 1, id, to: 'pi-x', text, at })

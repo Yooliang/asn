@@ -10,6 +10,7 @@ import { LINUX_WORKFLOW, mergeLinuxLatest, patchLinuxLinks } from '../../../rele
 import { INSTALLER_FILE_RE } from '../../../release/github_release.mjs'
 import { verifyOnlineLinux } from '../../../release/verify_online.mjs'
 import { buildZip } from '../../../release/zip_lite.mjs'
+import { tmpDir } from '../helpers/tmp-dir.mjs'
 
 const V = '0.2.38'
 const TAG = `linux-v${V}`
@@ -40,7 +41,7 @@ const LATEST_TEXT = `${JSON.stringify(LATEST, null, 2)}\n`
 const INDEX = `<html>\n<body>\n<section id="download">\n  <div>\n        <a class="btn" href="${WIN_URL}">下載 Windows 版</a>\n        <div>Edge</div>\n  </div>\n</section>\n</body>\n</html>\n`
 
 function world(mod = () => {}) {
-  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'lin-repo-'))
+  const repo = tmpDir('lin-repo-')
   const wr = (rel, t) => { const f = path.join(repo, ...rel.split('/')); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t) }
   wr('release/FIREBASE_TOOLS_VERSION', '15.35.0\n')
   wr('site_official/public/update/latest.json', LATEST_TEXT)
@@ -127,7 +128,7 @@ function world(mod = () => {}) {
   })
   const deps = {
     repoRoot: repo, git, gh, log: m => w.logs.push(m), now: () => Date.parse('2026-11-21T00:00:00Z'), sleep: async () => {}, onlineAttempts: 2, onlineIntervalMs: 1,
-    mkTmp: () => fs.mkdtempSync(path.join(os.tmpdir(), 'lin-dl-')),
+    mkTmp: () => tmpDir('lin-dl-'),
     ghDownloadArtifact: (id, dest) => { ev('gh artifact', [id]); fs.writeFileSync(dest, w.zip) },
     ghDownload: () => {},
     asnCli: async args => { ev(`asn-cli ${args[0]}`, args); return { status: w.asnStatus[args[0]] ?? 0 } },
