@@ -12,11 +12,11 @@ const REAL = fs.readFileSync(path.join(APP, 'test/tools/fixtures-5232/cargo-dead
 const SCREEN = 'src/launch/term/screen_actions.rs'
 const OPEN = 'src/launch/term/open.rs'
 const SETTINGS = 'src/settings/mod.rs'
-const withoutName = (text, name) => text.split('\n').map(l => {
+const withoutName = (text, item) => text.split('\n').map(l => {
   if (!l.startsWith('{')) return l
   const m = JSON.parse(l)
   if (!m.message) return l
-  m.message.spans = m.message.spans.filter(s => !(s.is_primary && s.text[0].text.slice(s.text[0].highlight_start - 1, s.text[0].highlight_end - 1) === name))
+  m.message.spans = m.message.spans.filter(s => !(s.is_primary && s.text[0].text.slice(s.text[0].highlight_start - 1, s.text[0].highlight_end - 1) === item))
   return JSON.stringify(m)
 }).join('\n')
 

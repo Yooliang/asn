@@ -36,12 +36,12 @@ export function parseCargoJson(text) {
     if (msg.reason !== 'compiler-message') continue
     if (msg.message?.level === 'error') errors.push(msg.message.rendered || msg.message.message)
     if (msg.message?.code?.code !== 'dead_code') continue
-    for (const name of deadItemsOf(msg.message)) {
-      const span = msg.message.spans.find(s => s.is_primary && primaryName(s) === name)
+    for (const item of deadItemsOf(msg.message)) {
+      const span = msg.message.spans.find(s => s.is_primary && primaryName(s) === item)
       const file = span.file_name.split('\\').join('/')
       if (!file.startsWith('src/')) throw new Error(`死碼警告的位置 ${file} 不在 src/ 底下，腳本認不得這個路徑，算不出死碼數`)
       const o = (files[file] ??= {})
-      o[name] = (o[name] || 0) + 1
+      o[item] = (o[item] || 0) + 1
     }
   }
   if (finished !== true) throw new Error(`cargo check 沒有成功結束，算不出死碼數。請先修好編譯錯誤：\n${errors.join('\n') || '（輸出裡沒有 build-finished 這一行，可能不是 cargo check --message-format=json 的輸出）'}`)
