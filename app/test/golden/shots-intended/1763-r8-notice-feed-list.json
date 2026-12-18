@@ -1,0 +1,16 @@
+{
+  "reason": "#1763 R8 通知清單共用元件：窄版通知頁標題下面多了分類小籤列與「全部標為已讀」（沒有未讀時變灰），下面的對話區往下移；電腦寬版的分類列與通知列長相照舊，只有「全部標為已讀」從舊按鈕換成共用按鈕；list-awaiting 與 list-narrow-chat-tab-empty 只差在畫面外的通知頁",
+  "scenarios": [
+    "list-390-notice-aero",
+    "list-390-notice-modern",
+    "list-390-notice-line",
+    "list-notice-narrow",
+    "list-narrow-notice-device",
+    "list-line-nav-notice-narrow",
+    "list-awaiting",
+    "list-narrow-chat-tab-empty",
+    "list-notice-merged",
+    "list-notice-split",
+    "list-line-nav-notice"
+  ]
+}
