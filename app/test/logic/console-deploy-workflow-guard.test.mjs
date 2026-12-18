@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { secretUsageProblems, allowedSecrets } from '../helpers/workflow-secrets.mjs'
+import { BASH, JQ, runScopeStep, runGateStep, needsJson } from '../helpers/workflow-pr-gate.mjs'
 import { loadWorkflow, parseFailure, flowProblems, topPermsProblems, usesProblems, checkoutProblems, pipefailProblems, runBlocks, needsOf, stepsOf, isMap, asList, textOf, envNameOf } from '../helpers/workflow-model.mjs'
 
 const root = new URL('../../../', import.meta.url)
@@ -59,6 +60,13 @@ export const checkConsole = raw => {
   if (!/FIREBASE_TOOLS_VERSION/.test(dryText) || !/FIREBASE_TOOLS_VERSION/.test(depText)) bad.push('演練與部署的 firebase-tools 版本都要來自 FIREBASE_TOOLS_VERSION')
   if (!dryText.includes('site_console/firebase.json') || !dryText.includes('site_console/.firebaserc') || !dryText.includes('asn-console')) bad.push('演練要檢查 firebase.json 與 .firebaserc 的 console target')
   if (!depText.includes('https://asn-console.web.app/') || !depText.includes('ASN 主控台')) bad.push('console-deploy 要線上核對 asn-console 首頁標題')
+  if (!dryText.includes('if (!html.includes("<title>ASN 主控台</title>")) throw new Error')) bad.push('演練要檢查首頁標題、標題不對要 throw')
+  if (!dryText.includes('matchAll(/(?:href|src)="([^"]+)"/g)') || !dryText.includes('if (!fs.existsSync(path.join(dir, r))) throw new Error("index.html 引用的本地檔不存在：" + r)')) bad.push('演練要檢查 index.html 本地引用檔都在、缺檔要 throw')
+  if (!depText.includes('if (res.ok && body.includes("<title>ASN 主控台</title>"))') || !depText.includes('throw new Error("線上核對沒過：" + last)')) bad.push('線上核對要認 res.ok 與首頁標題、核對失敗要 throw')
+  const gate = wf.jobs['console-gate'] ?? {}
+  if (needsOf(gate).join() !== 'scope,console-dryrun') bad.push('console-gate 的 needs 要剛好是 scope,console-dryrun')
+  if ((gate.if ?? '') !== '${{ always() && github.event_name == \'pull_request\' }}') bad.push('console-gate 的 if 要有 always() 且只在 pull_request 跑')
+  if (!textOf(scope).includes('previous_filename')) bad.push('scope 判斷要算改名前的舊路徑（previous_filename）')
   if (!depText.includes('GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/') || !depText.includes('chmod 600')) bad.push('憑證要寫到 RUNNER_TEMP、chmod 600、設 GOOGLE_APPLICATION_CREDENTIALS')
   if (!stepsOf(dep).some(s => s.if === 'always()' && typeof s.run === 'string' && s.run.split('\n').some(l => l.startsWith('rm -f "$RUNNER_TEMP/firebase-sa.json"')))) bad.push('console-deploy 要有 if: always() 的刪憑證暫存檔步驟')
   bad.push(...usesProblems(wf, { min: 2 }), ...checkoutProblems(wf, 3))
@@ -116,4 +124,48 @@ test('#4297 權限與 scope：頂層唯讀、sparse-checkout 三個目錄；壞�
   assert.ok(flagged(mutate('            build/lib\n', ''), /sparse-checkout/))
   assert.ok(flagged(mutate('node ci/scope.mjs --workflow .github/workflows/console-deploy.yml', 'true'), /scope/))
   assert.ok(flagged(mutate('https://asn-console.web.app/', 'https://example.com/'), /線上核對/))
+})
+
+const jobs = () => loadWorkflow(wf, FILE).wf.jobs
+const skipWithoutBash = { skip: BASH ? false : '找不到 bash（Windows 需要 Git Bash）' }
+
+test('#4297 console scope 那段 shell 真的跑：推 main、抓不到檔名預設跑，只動 collector 才略過', skipWithoutBash, () => {
+  const scope = jobs().scope
+  const run = (event, files, fail = false) => runScopeStep(scope, event, files, fail).got.core
+  assert.equal(run('push', ['site_console/collector/x.mjs']), 'true', '推 main 一律跑')
+  assert.equal(run('workflow_dispatch', ['docs/a.md']), 'true', '手動觸發一律跑')
+  assert.equal(run('pull_request', ['site_console/collector/x.mjs']), 'false', '只動 collector 略過演練')
+  assert.equal(run('pull_request', ['docs/a.md']), 'false', '只改文件略過演練')
+  for (const f of ['site_console/public/index.html', 'site_console/firebase.json', 'site_console/.firebaserc', 'release/FIREBASE_TOOLS_VERSION', '.github/workflows/console-deploy.yml']) {
+    assert.equal(run('pull_request', [f]), 'true', `動到 ${f} 要演練`)
+  }
+  assert.equal(run('pull_request', []), 'true', '檔案清單空預設跑')
+  assert.equal(run('pull_request', ['docs/a.md'], true), 'true', 'gh 失敗預設跑')
+})
+
+test('#4297 console-gate 那段 shell 真的跑：演練或 scope 沒成功、讀不到結果都紅', { skip: BASH && JQ ? false : '找不到 bash 或 jq' }, () => {
+  const gate = jobs()['console-gate']
+  assert.deepEqual(needsOf(gate), ['scope', 'console-dryrun'])
+  assert.equal(gate.if, "${{ always() && github.event_name == 'pull_request' }}")
+  const cases = [
+    ['演練成功', { scope: 'success', 'console-dryrun': 'success' }, 0],
+    ['演練照規則略過', { scope: 'success', 'console-dryrun': 'skipped' }, 0],
+    ['演練失敗', { scope: 'success', 'console-dryrun': 'failure' }, 1],
+    ['演練取消', { scope: 'success', 'console-dryrun': 'cancelled' }, 1],
+    ['scope 失敗', { scope: 'failure', 'console-dryrun': 'skipped' }, 1],
+    ['scope 取消', { scope: 'cancelled', 'console-dryrun': 'skipped' }, 1],
+    ['沒有 scope 結果', { 'console-dryrun': 'success' }, 1],
+  ]
+  for (const [label, results, code] of cases) assert.equal(runGateStep(gate, needsJson(results)).code, code, label)
+  for (const bad of ['', '不是 json']) assert.equal(runGateStep(gate, bad).code, 1, '讀不到前面結果要紅')
+})
+
+test('#4297 演練與線上核對的檢查拿掉會紅；彙總 needs 與 always 拿掉會紅', () => {
+  assert.ok(flagged(mutate('if (!html.includes("<title>ASN 主控台</title>")) throw new Error("index.html 標題不是 ASN 主控台")', 'void html'), /首頁標題/))
+  assert.ok(flagged(mutate('for (const r of refs) if (!fs.existsSync(path.join(dir, r))) throw new Error("index.html 引用的本地檔不存在：" + r)', 'void refs'), /本地引用檔/))
+  assert.ok(flagged(mutate('if (res.ok && body.includes("<title>ASN 主控台</title>"))', 'if (body.includes("<title>ASN 主控台</title>"))'), /res\.ok/))
+  assert.ok(flagged(mutate('throw new Error("線上核對沒過：" + last)', 'console.log("線上核對沒過：" + last)'), /線上核對/))
+  assert.ok(flagged(mutate('      - console-dryrun\n    if: ${{ always()', '    if: ${{ always()'), /console-gate 的 needs/))
+  assert.ok(flagged(mutate("if: ${{ always() && github.event_name == 'pull_request' }}", "if: ${{ github.event_name == 'pull_request' }}"), /always/))
+  assert.ok(flagged(mutate(', (.previous_filename // empty)', ''), /previous_filename/))
 })
