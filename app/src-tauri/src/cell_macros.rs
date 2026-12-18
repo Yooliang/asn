@@ -44,3 +44,11 @@ macro_rules! drop_node_fn {
         }
     };
 }
+
+#[macro_export]
+macro_rules! desktop_only_empty_main {
+    () => {
+        #[cfg(not(desktop))]
+        fn main() {}
+    };
+}
