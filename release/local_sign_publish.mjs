@@ -25,6 +25,7 @@ import { listZip } from './zip_lite.mjs'
 import { REPO, publishRelease as realPublishRelease, attachToRelease as realAttachToRelease, realGh, realGhDownload, realGhDownloadArtifact, realGhUpload, releaseState, reuseReleaseSig, sha256 } from './github_release.mjs'
 import { pushSiteToMain, checkoutSiteSha, withDeploySite, redeployIfSiteMoved } from './site_to_main.mjs'
 import { linuxSignPublish } from './linux_publish.mjs'
+import { removeOwnTmpDir } from './tmp_dir.mjs'
 import { makeAsnCli, asnCliFail, formatPostFailedMarker } from './asn_cli.mjs'
 import { EXIT_HEAD_BEHIND } from './auto_publish_core.mjs'
 import { StepError, bad, keepSameVersionLinux, trimmed } from './linux_latest_lib.mjs'
@@ -295,7 +296,7 @@ export async function localSignPublish(opts, deps) {
     })
 
     if (dryRun) {
-      log('--dry-run：到版本不退為止，全部寫在暫存資料夾，沒有發布')
+      log(`--dry-run：到版本不退為止，全部寫在暫存資料夾，沒有發布；產物保留在 ${S.dir}`)
       return { ok: true, dryRun: true, failedStep: null, completed, record: S.record, latest: S.latest, dir: S.dir }
     }
 
@@ -385,13 +386,15 @@ export async function localSignPublish(opts, deps) {
       }
     })
 
-    return { ok: true, dryRun: false, failedStep: null, completed, record: S.record, latest: S.latest, dir: S.dir, postFailed: S.postFailed === true, postFailedText: S.postFailedText ?? null }
+    removeOwnTmpDir(S.dir, log)
+    return { ok: true, dryRun: false, failedStep: null, completed, record: S.record, latest: S.latest, dir: null, postFailed: S.postFailed === true, postFailedText: S.postFailedText ?? null }
   } catch (e) {
     const known = e instanceof StepError
     const done = completed.length ? completed.join('、') : '（無）'
     // 只有自己寫的訊息才貼出去；其他錯誤（外部指令的原文）只留終端機
     const text = `【發版中止】v${version}：卡在第 ${st.step} 步（${st.name}）${known ? `：${e.message}` : '（詳見發版機器終端機）'}。已完成：${done}`
     log(`${text}${known ? '' : `\n原因：${e?.message ?? e}`}`)
+    if (S.dir) log(`下載與簽章產物保留在 ${S.dir}，查完請自行刪除`)
     await post(text)
     return { ok: false, dryRun, failedStep: st.step, failedName: st.name, completed, error: e.message }
   }

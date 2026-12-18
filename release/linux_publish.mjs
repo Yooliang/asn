@@ -14,6 +14,7 @@ import { listZip } from './zip_lite.mjs'
 import { asnCliFail } from './asn_cli.mjs'
 import { pushSiteToMain, checkoutSiteSha, withDeploySite, redeployIfSiteMoved } from './site_to_main.mjs'
 import { checkTagRefs, gitAncestorProbe, notOnRefsMessage, baseRefOfTag, LINE_FETCH_ARGS } from './release_line.mjs'
+import { removeOwnTmpDir } from './tmp_dir.mjs'
 import { LINUX_PLATFORM, LATEST_PATH, INDEX_PATH, SITE_BASE, linuxTag, appImageName, debName, headlessNames, linuxUrl, mergeLinuxLatest, patchLinuxLinks, StepError, bad, trimmed } from './linux_latest_lib.mjs'
 
 export const LINUX_WORKFLOW = '.github/workflows/asn-release-linux.yml'
@@ -208,7 +209,7 @@ export async function linuxSignPublish(opts, deps) {
     })
 
     if (dryRun) {
-      log('--dry-run：到簽章與驗簽（含暫存的網站檔產物）為止，全部寫在暫存資料夾，沒有發布')
+      log(`--dry-run：到簽章與驗簽（含暫存的網站檔產物）為止，全部寫在暫存資料夾，沒有發布；產物保留在 ${S.dir}`)
       return { ok: true, dryRun: true, failedStep: null, completed, latest: S.latest, dir: S.dir }
     }
 
@@ -272,12 +273,14 @@ export async function linuxSignPublish(opts, deps) {
       if (r?.status !== 0) { S.postFailed = true; S.postFailedText = text; log(`貼群組失敗（${asnCliFail(r)}），請自行通知：${text}`) }
     })
 
-    return { ok: true, dryRun: false, failedStep: null, completed, latest: S.latest, dir: S.dir, postFailed: S.postFailed === true, postFailedText: S.postFailedText ?? null }
+    removeOwnTmpDir(S.dir, log)
+    return { ok: true, dryRun: false, failedStep: null, completed, latest: S.latest, dir: null, postFailed: S.postFailed === true, postFailedText: S.postFailedText ?? null }
   } catch (e) {
     const known = e instanceof StepError
     const done = completed.length ? completed.join('、') : '（無）'
     const text = `【Linux 發版中止】v${version}：卡在第 ${st.step} 步（${st.name}）${known ? `：${e.message}` : '（詳見發版機器終端機）'}。已完成：${done}`
     log(`${text}${known ? '' : `\n原因：${e?.message ?? e}`}`)
+    if (S.dir) log(`下載與簽章產物保留在 ${S.dir}，查完請自行刪除`)
     // 主線剛好往前不貼群組：自動發佈下一輪會重做，連續幾次都一樣才由它回報
     if (!S.headBehind) await post(text)
     return { ok: false, dryRun, failedStep: st.step, failedName: st.name, completed, error: e.message, headBehind: S.headBehind === true }

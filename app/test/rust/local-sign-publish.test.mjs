@@ -130,7 +130,7 @@ function world(mod = () => {}) {
   })
   const deps = {
     repoRoot: repo, git, gh, log: m => w.logs.push(m), now: () => Date.parse('2026-11-21T00:00:00Z'), sleep: async () => {}, onlineAttempts: 2, onlineIntervalMs: 1,
-    mkTmp: () => tmpDir('lsp-dl-'),
+    mkTmp: () => { const d = tmpDir('lsp-dl-'); (w.tmpDirs ??= []).push(d); return d },
     ghDownloadArtifact: (id, dest) => { ev('gh artifact', [id]); fs.writeFileSync(dest, w.zips[id]) },
     ghDownload: () => {},
     asnCli: async args => { ev(`asn-cli ${args[0]}`, args); return { status: w.asnStatus[args[0]] ?? 0, stdout: '', stderr: w.asnStderr?.[args[0]] ?? '' } },
@@ -361,6 +361,18 @@ test('--dry-run：只跑到版本不退，不呼叫任何發布類函式、不�
   assert.equal(fs.readFileSync(path.join(x.repo, 'site_official/public/index.html'), 'utf8'), OLD_INDEX)
   assert.ok(fs.existsSync(path.join(x.r.dir, 'site-out', 'latest.json')), '產物寫在暫存資料夾')
   assert.ok(x.r.dir.startsWith(os.tmpdir()))
+})
+test('#5159 正式成功刪下載簽章暫存、回傳 dir 為 null；失敗保留並在 log 寫明路徑', async () => {
+  const ok = await run()
+  assert.equal(ok.r.ok, true, ok.r.error)
+  assert.equal(ok.r.dir, null)
+  assert.equal(fs.existsSync(ok.w.tmpDirs[0]), false, 'S.dir 用完就刪')
+  const badRun = await run(w => { w.publishFails = true })
+  assert.equal(badRun.r.ok, false)
+  assert.equal(fs.existsSync(badRun.w.tmpDirs[0]), true, '失敗保留供查')
+  assert.ok(badRun.w.logs.some(l => l.includes(badRun.w.tmpDirs[0]) && /保留/.test(l)), 'log 寫明保留路徑')
+  const dry = await run(null, { dryRun: true })
+  assert.ok(dry.w.logs.some(l => l.includes(dry.r.dir) && /保留/.test(l)), 'dry-run log 寫明產物路徑')
 })
 test('--dry-run 失敗時也不貼群組（只印在終端機）', async () => {
   const x = await run(w => { w.ancestor = false }, { dryRun: true })
