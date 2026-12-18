@@ -21,7 +21,6 @@ const NON_COMPONENT_ALLOWANCE = {
   'ui/parts/device-detail.mjs: DEVICE_REPLACE_LAYOUTS': '版面宣告 split／stack，只給測試驗宣告（device-detail）',
   'ui/parts/device-list.mjs: DEVICE_LIST_LAYOUTS': '版面宣告 split／stack，只給測試驗宣告（device-list）',
   'ui/parts/known-peers.mjs: PEER_BLOCKED_LAYOUTS': '版面宣告 split／stack，只給測試驗宣告（peer-blocks）',
-  'ui/parts/look-panel.mjs: LOOK_EVERYWHERE': '同檔在用，匯出目前尚無畫面或測試引用',
   'ui/parts/look-panel.mjs: LOOK_GROUP_NOT_TAB': '同檔在用，匯出只給測試（look-segmented-3308、roster-block-3301）',
   'ui/parts/look-panel.mjs: LOOK_GROUP_ORDER': '同檔元件在用，匯出目前尚無畫面或測試引用',
   'ui/parts/look-panel.mjs: LOOK_GROUP_ORDER_DEVICE': '同檔在用，匯出只給測試（group-order-special-3301）',
@@ -35,7 +34,6 @@ const NON_COMPONENT_ALLOWANCE = {
   'ui/parts/look-panel.mjs: LOOK_SKIN_SUB': '同檔在用，匯出只給測試（look-segmented-3308）',
   'ui/parts/look-panel.mjs: LOOK_SORT_HELP_NO_TAB': '同檔在用，匯出只給測試（roster-block-3301）',
   'ui/parts/look-panel.mjs: LOOK_USED_BY_TAB': '同檔在用，匯出只給測試（look-segmented-3308）',
-  'ui/parts/notify-panel.mjs: NOTIFY_HELP': '同檔在用，匯出目前尚無畫面或測試引用',
   'ui/parts/notify-panel.mjs: NOTIFY_LAYOUTS': '版面宣告 split／stack，目前只有宣告、尚無畫面或測試引用',
   'ui/parts/notify-panel.mjs: NOTIFY_SECTION_TITLE': '同檔元件在用，匯出目前尚無畫面或測試引用（只有 touch-inventory 盤點提到）',
   'ui/parts/phone-frame.mjs: PHONE_CHAT_HEAD_TEMPLATE': '同檔在用，匯出只給測試對模板（narrow-phone-drift）',
@@ -44,14 +42,13 @@ const NON_COMPONENT_ALLOWANCE = {
   'ui/parts/update-panel.mjs: UPDATE_LAYOUTS': '版面宣告 split／stack，目前只有宣告、尚無畫面或測試引用',
   'ui/parts/urls-drawer.mjs: URLS_DRAWER_TEXT': '同檔在用，匯出只給測試（term-keys）',
   'ui/parts/voice-panel.mjs: VOICE_LAYOUTS': '版面宣告 split／stack，目前只有宣告、尚無畫面或測試引用',
-  'ui/parts/voice-panel.mjs: VOICE_PANEL_TEXT': '同檔在用，匯出只給測試（voice-panel-2304、settings-notify-voice-4568）',
   'ui/parts/voice-screen.mjs: VOICE_QUIET_LEVEL': '同檔在用，匯出只給測試（voice-screen-3778）',
   'ui/parts/voice-screen.mjs: VOICE_QUIET_SAMPLES': '同檔在用，匯出只給測試（voice-screen-3778）',
   'ui/parts/voice-screen.mjs: VOICE_TEXT': '同檔在用，匯出只給測試（voice-screen-3778）',
   'ui/parts/voice-screen.mjs: voiceBars': '同檔在用，匯出只給測試（voice-screen-3778）',
   'ui/parts/voice-screen.mjs: voiceStatus': '同檔在用，匯出只給測試（voice-screen-3778）',
 }
-const ALLOWANCE_CAP = 42
+const ALLOWANCE_CAP = 39
 
 function realFiles() {
   const files = new Map()
@@ -234,13 +231,62 @@ test('#1763 R1 非元件匯出棘輪：沒登記理由就紅，登記了還過�
   assert.equal(auditPartsExports(usedFiles, { 'ui/parts/x.mjs: LIMIT': '只給測試驗上限' }).stale.length, 1)
 })
 
-test('#1763 R1 已知限制寫成探針：動態 import、命名空間解構、計算屬性取成員都不算引用', () => {
+test('#1763 R1 已知限制寫成探針：動態 import、計算屬性取成員都不算引用；命名空間解構真的用算引用', () => {
   const cases = [
     "const { AsnDead } = await import('../../parts/x.mjs')\nmount(AsnDead)\n",
-    "import * as parts from '../../parts/x.mjs'\nconst { AsnDead } = parts\nmount(AsnDead)\n",
     "import * as parts from '../../parts/x.mjs'\nmount(parts['AsnDead'])\n",
+    "import * as parts from '../../parts/x.mjs'\nconst { AsnDead } = parts\n",
+    "import * as parts from '../../parts/x.mjs'\nparts.AsnDead\n",
   ]
   for (const screen of cases) assert.deepEqual(unusedPartsExports(withScreen(dead, screen)), [deadKey], screen)
+  assert.deepEqual(unusedPartsExports(withScreen(dead, "import * as parts from '../../parts/x.mjs'\nconst { AsnDead } = parts\nmount(AsnDead)\n")), [])
+  assert.deepEqual(unusedPartsExports(withScreen(dead, "import * as parts from '../../parts/x.mjs'\nconst { AsnDead: Renamed } = parts\nmount(Renamed)\n")), [])
+})
+
+test('#1763 R1 運算式邊界與遮蔽不算引用：參數／catch 遮蔽、重指派、預設參數被傳值蓋掉', () => {
+  const imp = "import { AsnDead } from '../../parts/x.mjs'\n"
+  const cases = [
+    `${imp}function f(AsnDead) { return AsnDead }\nuse(f(1))\n`,
+    `${imp}try {} catch (AsnDead) { use(AsnDead) }\n`,
+    `${imp}function f({ AsnDead }) { return AsnDead }\nuse(f({}))\n`,
+    `${imp}let c = AsnDead\nc = null\nuse(c)\n`,
+    `${imp}const never = () => AsnDead\n`,
+    `${imp}function f(c = AsnDead) { mount(c) }\nf(Other)\n`,
+    `${imp}function f(s) { return /a\\/b'/.test(s) }\nconst c = { AsnDead: 1 }\n`,
+    `${imp}const ALL = { comp: AsnDead, comp: null }\nmount(ALL)\n`,
+    `${imp}const base = { comp: null }\nconst ALL = { comp: AsnDead, ...base }\nmount(ALL)\n`,
+    `${imp}const k = 'comp'\nconst ALL = { [k]: AsnDead }\n`,
+  ]
+  for (const screen of cases) assert.deepEqual(unusedPartsExports(withScreen(dead, screen)), [deadKey], screen)
+  assert.deepEqual(unusedPartsExports(withScreen(dead, `${imp}function f(c = AsnDead) { mount(c) }\nf()\n`)), [])
+  assert.deepEqual(unusedPartsExports(withScreen(dead, `${imp}const r = /[/]/\nmount(AsnDead)\n`)), [])
+  assert.deepEqual(unusedPartsExports(withScreen(dead, `${imp}const ALL = { comp: null, comp: AsnDead }\nmount(ALL)\n`)), [])
+})
+
+test('#1763 R1 物件條目照 JS 語意：重複鍵／spread 後者贏、計算鍵與字串常數鍵認得', () => {
+  const strict = [
+    "const K = 'template'\nexport const AsnDead = { [K]: '<i></i>' }\n",
+    "const K = 'temp' + 'late'\nexport const AsnDead = { [K]: '<i></i>' }\n",
+    "export const AsnDead = { ['temp' + 'late']: '<i></i>' }\n",
+    "export const AsnDead = { [`template`]: '<i></i>' }\n",
+    "export const AsnDead = { get template() { return '<i></i>' } }\n",
+    "const KIT = { dead: { template: '<i></i>' } }\nexport const AsnDead = KIT['dead']\n",
+    "export const { a: AsnDead } = { a: { template: '<i></i>' } }\n",
+    "export let AsnDead\nAsnDead = { template: '<i></i>' }\n",
+  ]
+  for (const body of strict) assert.deepEqual(auditPartsExports(part(body)).strictUnused, [deadKey], body)
+  const notComponent = [
+    "export const CFG = { template: '<i></i>', template: undefined }\n",
+    "const base = { template: undefined }\nexport const CFG = { template: '<i></i>', ...base }\n",
+  ]
+  for (const body of notComponent) {
+    assert.deepEqual(auditPartsExports(part(body)).strictUnused, [], body)
+    assert.deepEqual(unusedPartsExports(part(body)), ['ui/parts/x.mjs: CFG'], body)
+  }
+  const host = body => withScreen(body, "import { AsnHost } from '../../parts/x.mjs'\nmount(AsnHost)\n")
+  assert.ok(unusedPartsExports(host(`${dead}export const AsnHost = { components: { AsnDead }, components: {}, template: '<i></i>' }\n`)).includes(deadKey))
+  assert.ok(!unusedPartsExports(host(`${dead}export const AsnHost = { 'components': { AsnDead }, template: '<i></i>' }\n`)).includes(deadKey))
+  assert.ok(!unusedPartsExports(host(`${dead}const C = 'components'\nexport const AsnHost = { [C]: { AsnDead }, template: '<i></i>' }\n`)).includes(deadKey))
 })
 
 test('#1763 R1 守門：setting-parts 的匯出只在自己檔裡用、或只給測試用，都算沒人用', () => {
