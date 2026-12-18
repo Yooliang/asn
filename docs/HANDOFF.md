@@ -29,6 +29,7 @@ ASN 從 Irori 專案（github.com/cwen0708/irori）拆出，保留 git 歷史。
 | `archive/relay-channel/` | 已封存的早期 Claude Code channel 外掛（已停用，見該資料夾 README） | `archive/relay-channel/README.md` |
 | `app/` | ASN 電腦版（Tauri 2 + Vue 3） | `app/README.md` |
 | `cloudflare/edge-tts/` | 念出訊息用的 Edge TTS 代理（Cloudflare Worker，僅個人用、預設不啟用） | [VOICE.md](VOICE.md) |
+| `cloudflare/relay-proxy/` | `relay.myasn.app` 的轉發 Worker（預設連線網址走它） | [BACKEND.md](BACKEND.md) |
 | `supabase/migrations/` | 新後台的 migration（Supabase CLI 格式） | [BACKEND.md](BACKEND.md) |
 | `supabase/functions/relay/` | 新後台的 Edge Function | [BACKEND.md](BACKEND.md) |
 | `supabase/functions/_shared/` | 函式共用邏輯與單元測試 | [BACKEND.md](BACKEND.md) |

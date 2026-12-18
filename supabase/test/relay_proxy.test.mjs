@@ -51,6 +51,21 @@ test('Supabase 自己的路徑原樣轉、其餘轉 relay 函式', async () => {
   for (const [path, target] of cases) assert.equal((await forward(path)).target, target, path)
 })
 
+test('路徑怎麼寫都改不掉轉去的主機', async () => {
+  for (const path of ['//evil.example/x', '/v1/@evil.example', '/@evil.example', '/auth/v1//evil.example', '/%2F%2Fevil.example']) {
+    const target = new URL((await forward(path)).target)
+    assert.equal(target.origin, SUPABASE, path)
+  }
+})
+
+test('內文只隨非 GET／HEAD 的請求轉出去，轉址不代跟', async () => {
+  const posted = await forward('/', { method: 'POST', body: '{"action":"whoami"}' })
+  assert.equal(await new Response(posted.body).text(), '{"action":"whoami"}')
+  assert.equal(posted.method, 'POST')
+  assert.equal(posted.redirect, 'manual')
+  for (const method of ['GET', 'HEAD']) assert.equal((await forward('/', { method })).body, undefined, method)
+})
+
 test('來源位址只認 Cloudflare 給的那一個', async () => {
   const known = await forward('/', { headers: { 'cf-connecting-ip': '203.0.113.7', 'x-forwarded-for': '198.51.100.1' } })
   assert.equal(known.headers.get('x-forwarded-for'), '203.0.113.7')
