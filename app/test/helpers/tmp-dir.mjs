@@ -7,7 +7,7 @@ export const REMOVE_WAIT_MS = 10000
 
 const pause = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
 
-export function removeDirs(dirs, { rm = fs.rmSync, sleep = pause, now = () => performance.now(), waitMs = REMOVE_WAIT_MS } = {}) {
+function* removing(dirs, { rm = fs.rmSync, now = () => performance.now(), waitMs = REMOVE_WAIT_MS }) {
   const end = now() + waitMs
   const failed = new Map()
   let left = [...dirs]
@@ -24,17 +24,37 @@ export function removeDirs(dirs, { rm = fs.rmSync, sleep = pause, now = () => pe
     }
     const rest = end - now()
     if (!again.length || rest <= 0) break
-    sleep(Math.min(delay, rest))
+    yield Math.min(delay, rest)
     left = again
   }
   return failed
 }
 
-export function removeOrReport(dirs, deps) {
-  for (const [dir, e] of removeDirs(dirs, deps)) {
+export function removeDirs(dirs, { sleep = pause, ...deps } = {}) {
+  const steps = removing(dirs, deps)
+  for (let s = steps.next(); ; s = steps.next()) {
+    if (s.done) return s.value
+    sleep(s.value)
+  }
+}
+
+export async function removeDirsLater(dirs, { sleep = ms => new Promise(r => setTimeout(r, ms)), ...deps } = {}) {
+  const steps = removing(dirs, deps)
+  for (let s = steps.next(); ; s = steps.next()) {
+    if (s.done) return s.value
+    await sleep(s.value)
+  }
+}
+
+const report = failed => {
+  for (const [dir, e] of failed) {
     console.error(`測試開的暫存資料夾刪不掉，留在 ${dir}：${e?.code ?? ''} ${e?.message ?? e}`)
   }
 }
+
+export const removeOrReport = (dirs, deps) => report(removeDirs(dirs, deps))
+
+export const removeOrReportLater = async (dirs, deps) => report(await removeDirsLater(dirs, deps))
 
 const made = new Set()
 process.on('exit', () => removeOrReport(made))
