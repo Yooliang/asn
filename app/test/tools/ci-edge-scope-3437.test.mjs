@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process'
 import { edgeScopeOf } from '../../../ci/scope.mjs'
 import { loadWorkflow, needsOf, stepsOf } from '../helpers/workflow-model.mjs'
 import { importSpecs } from '../helpers/import-specs.mjs'
+import { BASH, runScopeStep, runEnvGateStep } from '../helpers/workflow-pr-gate.mjs'
 
 const repo = new URL('../../../', import.meta.url)
 const read = f => fs.readFileSync(new URL(f, repo), 'utf8')
@@ -151,4 +152,41 @@ test('#3437 後端 workflow：scope 用 ci/scope.mjs 判斷、必過名稱由彙
   }
   assert.equal([...raw.matchAll(/^\s+name: edge-functions$/gm)].length, 1, '必過檢查名稱只能有一個工作')
   assert.doesNotMatch(raw, /uses:\s*\.\//, '這支 workflow 不用本機 action，.github/actions 才可以判略過；要用先把範圍表補上')
+})
+
+const backendJobs = () => loadWorkflow(read('.github/workflows/asn-backend-tests.yml'), 'asn-backend-tests.yml').wf.jobs
+const skipWithoutBash = { skip: BASH ? false : '找不到 bash（Windows 需要 Git Bash）' }
+
+test('#3437 後端 scope 那段 shell 真的跑：推 main、抓不到檔名、判斷輸出不認得都預設跑', skipWithoutBash, () => {
+  const scope = backendJobs().scope
+  const run = (event, files, fail = false, checkedOut = true, nodeOutput = null) => runScopeStep(scope, event, files, fail, checkedOut, nodeOutput).got.edge
+  assert.equal(run('push', ['docs/a.md']), 'true', '推 main 一律跑')
+  assert.equal(run('workflow_dispatch', ['docs/a.md']), 'true', '手動觸發一律跑')
+  assert.equal(run('pull_request', ['docs/a.md']), 'false', '只改文件略過')
+  assert.equal(run('pull_request', ['supabase/functions/_shared/account.ts']), 'true', '動到後端函式要跑')
+  assert.equal(run('pull_request', []), 'true', '沒有檔名預設跑')
+  assert.equal(run('pull_request', ['docs/a.md'], true), 'true', 'gh 失敗預設跑')
+  assert.equal(run('pull_request', ['docs/a.md'], false, false), 'true', '沒取出判斷程式預設跑')
+  assert.equal(run('pull_request', ['docs/a.md'], false, true, '看不懂的輸出'), 'true', '判斷輸出不認得預設跑')
+  assert.equal(run('pull_request', ['docs/a.md'], false, true, 'edge=false\nedge=true'), 'true', '判斷輸出多一行不認得預設跑')
+})
+
+test('#3437 後端彙總那段 shell 真的跑：該跑沒成功、該略過卻跑了、scope 失敗、輸出不認得都紅', skipWithoutBash, () => {
+  const gate = backendJobs()['edge-functions-gate']
+  const cases = [
+    ['該跑且成功', 'success', 'true', 'success', 0],
+    ['該跑但失敗', 'success', 'true', 'failure', 1],
+    ['該跑但取消', 'success', 'true', 'cancelled', 1],
+    ['該跑卻略過', 'success', 'true', 'skipped', 1],
+    ['該略過且略過', 'success', 'false', 'skipped', 0],
+    ['該略過卻跑了', 'success', 'false', 'success', 1],
+    ['該略過卻失敗', 'success', 'false', 'failure', 1],
+    ['判斷範圍的工作失敗', 'failure', 'true', 'skipped', 1],
+    ['判斷範圍的工作取消', 'cancelled', 'false', 'skipped', 1],
+    ['判斷輸出不認得', 'success', '看不懂', 'skipped', 1],
+    ['判斷輸出是空的', 'success', '', 'skipped', 1],
+  ]
+  for (const [label, SCOPE, EDGE, CHECK, code] of cases) {
+    assert.equal(runEnvGateStep(gate, { SCOPE, EDGE, CHECK }).code, code, label)
+  }
 })
