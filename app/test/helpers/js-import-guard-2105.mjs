@@ -1,4 +1,4 @@
-const REGEX_KEYWORDS = new Set(['return', 'typeof', 'case', 'in', 'new', 'delete', 'void', 'instanceof', 'yield', 'await', 'else', 'do', 'throw', 'default', 'break', 'continue', 'debugger'])
+const REGEX_KEYWORDS = new Set(['return', 'typeof', 'case', 'in', 'new', 'delete', 'void', 'instanceof', 'yield', 'await', 'else', 'do', 'throw', 'default', 'break', 'continue', 'debugger', 'extends'])
 const CONTROL = new Set(['if', 'while', 'for', 'switch', 'with', 'catch'])
 const MODIFIERS = new Set(['static', 'get', 'set', 'async', 'accessor', '*'])
 const MULTI = ['>>>=', '...', '===', '!==', '**=', '<<=', '>>=', '&&=', '||=', '??=', '>>>', '=>', '==', '!=', '<=', '>=', '&&', '||', '??', '?.', '++', '--', '+=', '-=', '*=', '/=', '%=', '**', '<<', '>>', '&=', '|=', '^=']
@@ -49,6 +49,7 @@ export const lexJs = source => {
     for (let k = end - 1; k >= 0; k--) {
       const v = tokens[k].value
       if (pairs[v]) stackBack.push(pairs[v])
+      else if (v === '${' && stackBack[stackBack.length - 1] === '{') { stackBack.pop(); if (!stackBack.length) return k }
       else if (v === stackBack[stackBack.length - 1]) { stackBack.pop(); if (!stackBack.length) return k }
       else if (tokens[k].kind === 'templateEnd') stackBack.push('templateStart')
       else if (tokens[k].kind === 'templateStart' && stackBack[stackBack.length - 1] === 'templateStart') { stackBack.pop(); if (!stackBack.length) return k }
@@ -75,7 +76,13 @@ export const lexJs = source => {
     if (tokens[j]?.value === '#') j--
     while (j >= 0 && MODIFIERS.has(tokens[j].value) && tokens[j].kind !== 'string') j--
     const before = tokens[j]?.value
-    return before === '{' || before === ',' || before === ';' || before === '}'
+    if (before === '{' || before === ',' || before === ';' || before === '}') return true
+    if (brace.kind !== 'class' || !tokens[j + 1]?.newlineBefore) return false
+    const prevToken = tokens[j]
+    const valueEnding = prevToken && (['name', 'string', 'number', 'regex', 'templateEnd'].includes(prevToken.kind) || [']', ')', '++', '--'].includes(prevToken.value))
+    if (!valueEnding) return false
+    const head = tokens[j + 1]
+    return head.value === '*' || head.value === '[' || head.kind === 'templateStart' ? 'maybe' : true
   }
   const stmtPosition = token => !token || token.cat === 'stmt' || [';', 'else', 'do', 'export', 'default'].includes(token.value) || (token.value === '{' && ['block', 'switch', 'function', 'method', 'arrow', 'templateExpr'].includes(token.braceKind)) || (token.value === ':' && token.colonKind === 'label')
   const stmtPositionAt = index => stmtPosition(tokens[index]) || (tokens[index]?.kind === 'string' && ['from', 'import'].includes(tokens[index - 1]?.value))
@@ -182,13 +189,15 @@ export const lexJs = source => {
       const pendingFn = pendingFunctions[pendingFunctions.length - 1]
       const functionRef = pendingFn && pendingFn.stage === 'params' && pendingFn.depth === stack.length && ['function', '*'].includes(prev?.value) || (pendingFn && pendingFn.stage === 'params' && pendingFn.depth === stack.length && prev?.kind === 'name' && prevPrev?.value === 'function') || (pendingFn && pendingFn.stage === 'params' && pendingFn.depth === stack.length && prev?.kind === 'name' && prevPrev?.value === '*') ? pendingFn : null
       if (functionRef) functionRef.stage = 'inParams'
-      stack.push({ kind: 'paren', ternary: 0, control: controlName || forAwait, keyword: controlName ? prev.value : forAwait ? 'for' : null, method, functionRef })
-      out += ch; i++; push('punct', '(', 'op', { method, control: controlName || forAwait }); continue
+      const frame = { kind: 'paren', ternary: 0, control: controlName || forAwait, keyword: controlName ? prev.value : forAwait ? 'for' : null, method: method === true, maybeMethod: method === 'maybe', functionRef, openToken: null }
+      stack.push(frame)
+      out += ch; i++; frame.openToken = push('punct', '(', 'op', { method: method === true, control: controlName || forAwait }); continue
     }
     if (ch === ')') {
       let paren = null
       for (let k = stack.length - 1; k > 0; k--) { const popped = stack.pop(); if (popped.kind === 'paren') { paren = popped; break } }
       if (paren?.functionRef) paren.functionRef.stage = 'body'
+      if (paren?.maybeMethod && peek(i + 1) === '{') { paren.method = true; if (paren.openToken) paren.openToken.method = true }
       out += ch; i++
       push('punct', ')', paren?.control ? 'stmt' : 'value', { parenMethod: !!paren?.method, parenKeyword: paren?.keyword ?? null, parenFunction: paren?.functionRef ?? null })
       continue
@@ -319,7 +328,7 @@ export const boundNames = tokens => {
       }
     }
   }
-  const assignPrev = new Set([undefined, '(', '[', ';', '{', '}', ',', '=', '=>', ':', '?', 'return', 'yield', 'await', 'throw', 'case', 'typeof', 'void', 'delete', 'in', 'of', 'instanceof', '&&', '||', '??', '!', '...'])
+  const assignPrev = new Set([undefined, '(', '[', ';', '{', '}', ',', '=', '=>', ':', '?', 'return', 'yield', 'await', 'throw', 'case', 'typeof', 'void', 'delete', 'in', 'of', 'instanceof', '&&', '||', '??', '!', '...', 'default', '${', '+=', '-=', '*=', '/=', '%=', '**=', '<<=', '>>=', '>>>=', '&=', '|=', '^=', '&&=', '||=', '??='])
   const braceStack = []
   for (let i = 0; i < tokens.length; i++) {
     const v = value(i), prevValue = value(i - 1)
@@ -347,7 +356,7 @@ export const boundNames = tokens => {
     } else if (v === '(') { if (tokens[i].method || value(matching(i) + 1) === '=>') params(i) }
     else if (v === '{' || v === '[') {
       const next = value(matching(i) + 1)
-      if ((next === '=' && assignPrev.has(prevValue)) || ((next === 'of' || next === 'in') && prevValue === '(')) pattern(i)
+      if ((next === '=' && (assignPrev.has(prevValue) || (prevValue === '*' && value(i - 2) === 'yield'))) || ((next === 'of' || next === 'in') && prevValue === '(')) pattern(i)
     }
   }
   return bound
