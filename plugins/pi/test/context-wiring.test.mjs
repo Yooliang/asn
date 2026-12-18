@@ -18,7 +18,7 @@ nodeModule.registerHooks({
 const { default: extension } = await import('../index.ts')
 const SID = '11111111-1111-4111-8111-111111111111'
 
-async function start(t, getContextUsage) {
+async function start(t, getContextUsage, getEntries = () => [], getHeader = () => ({ type: 'session', id: SID, timestamp: '2026-12-18T00:00:00.000Z' })) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-ctx-'))
   const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE }
   process.env.HOME = home
@@ -35,7 +35,7 @@ async function start(t, getContextUsage) {
     hasUI: false,
     isIdle: () => true,
     model: { id: 'claude-x', provider: 'anthropic' },
-    sessionManager: { getSessionId: () => SID, getEntries: () => [] },
+    sessionManager: { getSessionId: () => SID, getEntries, getHeader },
     modelRegistry: { getAvailable: () => [], getAll: () => [] },
     ...(getContextUsage ? { getContextUsage } : {}),
   }
@@ -106,4 +106,28 @@ test('#2760 pi 讀用量丟錯、沒有這個方法或壓縮後還沒有數字�
       await s.stop()
     })
   }
+})
+
+const reply = (input, output, cacheRead, cacheWrite) => ({ type: 'message', message: { role: 'assistant', usage: { input, output, cacheRead, cacheWrite, totalTokens: input + output + cacheRead + cacheWrite, cost: { total: 0 } } } })
+
+test('#2760 pi 每次更新登記都把對話裡的累積用量寫進 usageTotal；讀對話丟錯就不寫，照樣登記；分支出來的只算分支之後', async (t) => {
+  let entries = [reply(100, 20, 1000, 50)]
+  let header = { type: 'session', id: SID, timestamp: '2026-12-18T00:00:00.000Z' }
+  const s = await start(t, undefined, () => {
+    if (entries === 'boom') throw new Error('boom')
+    return entries
+  }, () => header)
+  assert.deepEqual(s.read().usageTotal, { input: 100, output: 20, cacheRead: 1000, cacheWrite: 50 })
+  entries = [...entries, { type: 'message', message: { role: 'user' } }, reply(5, 7, 2000, 0)]
+  await s.fire('agent_settled')
+  assert.deepEqual(s.read().usageTotal, { input: 105, output: 27, cacheRead: 3000, cacheWrite: 50 })
+  entries = 'boom'
+  await s.fire('agent_start')
+  assert.equal(s.read().sessionId, SID)
+  assert.equal(s.read().usageTotal, undefined, '讀不到就拿掉，不留舊值')
+  header = { type: 'session', id: SID, timestamp: '2026-12-18T10:00:00.000Z', parentSession: '/s/parent.jsonl' }
+  entries = [{ ...reply(100, 20, 1000, 50), timestamp: '2026-12-18T09:00:00.000Z' }, { ...reply(1, 2, 3, 4), timestamp: '2026-12-18T10:01:00.000Z' }]
+  await s.fire('agent_settled')
+  assert.deepEqual(s.read().usageTotal, { input: 1, output: 2, cacheRead: 3, cacheWrite: 4 }, '分支出來的對話：帶對話開頭去分新舊，只算分支之後的')
+  await s.stop()
 })
