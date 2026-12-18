@@ -288,6 +288,7 @@ test('#3186 h3：手機認指紋只剩四選一，沒有掃描的出口；本人
   assert.doesNotMatch(read('../../ui/lib/core/tauri.mjs'), /android_known_scan/)
   const shell = await import('../../ui/lib/mobile/mobile-confirm.mjs')
   assert.equal(shell.scanFingerprint, undefined)
+  assert.equal((await import('../../ui/shells/android-confirm.mjs')).scanFingerprint, undefined)
   const w = { AsnAndroid: { confirmWithToken(id) { setTimeout(() => w.__asnConfirmViewer(id, 'denied'), 0) } } }
   bindShellEvents(w, createEventHub())
   assert.equal(await shell.confirmWithToken('ab'.repeat(32), w), 'cancel')

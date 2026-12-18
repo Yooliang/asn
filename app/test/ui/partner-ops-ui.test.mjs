@@ -220,7 +220,7 @@ test('移除（0.2 B3）的對話框：寫明會結束程序、對話清掉、�
   const all = t.points.join('\n')
   for (const re of [/結束它的程序/, /對話會清掉/, /工作資料夾裡的檔案留著/]) assert.match(all, re)
   assert.doesNotMatch(`${t.lead}\n${all}`, /管理者/, '客戶端軟體沒有管理者可找')
-  assert.match(fs.readFileSync(new URL('../../ui/themes/base/style.css', import.meta.url), 'utf8'), /\.aero-btn\.danger\{/)
+  assert.doesNotMatch(fs.readFileSync(new URL('../../ui/themes/base/style.css', import.meta.url), 'utf8'), /\.aero-btn/)
   assert.match(read('ui/lib/partner/partner-ops-ui.mjs'), /:state="text\.danger \? 'danger' : ''"/)
 })
 

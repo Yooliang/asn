@@ -99,3 +99,23 @@ fn 守門_codex_名單記下對話檔位置_巡檢與校準都接上() {
     let cmds = src("lib/usage_cmds.rs");
     assert!(cmds.contains("usage_totals::codex::rollouts().remove(&session)") && cmds.contains("usage_totals::recalc_codex("), "校準數字對 Codex 夥伴要讀同一份對話檔");
 }
+
+#[test]
+fn 巡檢_codex_5084_分支視窗只算分支自己的量_父視窗不重複算() {
+    let _one = super::tests::one_round();
+    let d = tempfile::tempdir().unwrap();
+    let parent = d.path().join("rollout-parent.jsonl");
+    let fork = d.path().join("rollout-fork.jsonl");
+    std::fs::write(&parent, rollout_line(31893, 15929, 12)).unwrap();
+    let fork_first = "{\"timestamp\":\"2026-12-18T05:57:55Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":15991,\"cached_input_tokens\":0,\"output_tokens\":5,\"total_tokens\":15996},\"total_token_usage\":{\"input_tokens\":47884,\"cached_input_tokens\":15929,\"output_tokens\":17,\"total_tokens\":47901},\"model_context_window\":258400},\"rate_limits\":null}}\n";
+    std::fs::write(&fork, format!("{{\"timestamp\":\"2026-12-18T05:57:55Z\",\"type\":\"session_meta\",\"payload\":{{\"id\":\"{RECALC_SID}\",\"forked_from_id\":\"{SID}\"}}}}\n{fork_first}")).unwrap();
+    let rollouts: SessionIdTable<PathBuf> = [(SID.to_string(), parent), (RECALC_SID.to_string(), fork)].into_iter().collect();
+    let t = vec![(pid(), SID.to_string(), None), (pid(), RECALC_SID.to_string(), None)];
+    let rows = refresh_all(d.path(), &[], &rollouts, &t, 5_000);
+    assert_eq!(rows.len(), 2);
+    let by_sid = |sid: &str| rows.iter().find(|r| r.session_id == sid).unwrap();
+    assert_eq!((by_sid(SID).new_tokens, by_sid(SID).output_tokens, by_sid(SID).cache_read_tokens), (15964, 12, 15929), "父視窗全額");
+    assert_eq!((by_sid(RECALC_SID).new_tokens, by_sid(RECALC_SID).output_tokens, by_sid(RECALC_SID).cache_read_tokens), (15991, 5, 0), "分支視窗扣掉父累積，只算分支這一輪");
+    let v = current(d.path(), &pid(), RECALC_SID, 5_000).unwrap();
+    assert_eq!((v.here, v.total, v.cache_read), (15996, 31972, 15929), "合計＝父 15976＋分支 15996，父那一份不算兩次；快取只在父視窗那一份");
+}
