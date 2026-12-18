@@ -3,17 +3,16 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
-import { defaultExe, runShot, shotCaptureSupported } from '../smoke/shots/shot.mjs'
+import { defaultExe, e2eTmpDir, runShot, shotCaptureSupported } from '../smoke/shots/shot.mjs'
 import { assertShotNotBlank } from '../shot-png.mjs'
 import { demoUploadUrl } from '../png.mjs'
 
 const e2eOpts = { skip: !fs.existsSync(defaultExe) && '先執行 npm run build', timeout: 120_000 }
-const tmpOut = tag => fs.mkdtempSync(path.join(os.tmpdir(), `asn-e2e-${tag}-`))
+const tmpOut = tag => e2eTmpDir(`asn-e2e-${tag}-`)
 
 test('沒有節點金鑰的新電腦：只截登入畫面，不連真實後台、不寄任何帶金鑰的請求', { skip: !fs.existsSync(defaultExe) && '先執行 npm run build', timeout: 120_000 }, async () => {
-  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-e2e-login-'))
+  const out = e2eTmpDir('asn-e2e-login-')
   const r = await runShot(out, defaultExe, { noKey: true })
   assert.equal(r.code, 0, r.log)
   assert.equal(r.relay.reqs.length, 0, '登入畫面階段不打節點 API')
@@ -37,7 +36,7 @@ test('已有金鑰、還沒登入：停在登入畫面（有「暫時不登入�
 })
 
 test('上次登入的畫面：登入過會在 Google 那顆標上次使用並顯示記住的頭像', { skip: !fs.existsSync(defaultExe) && '先執行 npm run build', timeout: 120_000 }, async () => {
-  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-e2e-lastlogin-'))
+  const out = e2eTmpDir('asn-e2e-lastlogin-')
   const r = await runShot(out, defaultExe, { login: 'none', lastLogin: { provider: 'google', account_avatar: demoUploadUrl() } })
   assert.equal(r.code, 0, r.log)
   assert.equal(r.relay.reqs.filter(q => ['account_bootstrap', 'node_claim', 'node_create'].includes(q.action)).length, 0)
