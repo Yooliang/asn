@@ -30,7 +30,7 @@ export const RemoteOpen = {
 export const OpenWaitPane = {
   name: 'OpenWaitPane',
   components: { TermView, RemoteOpen, AsnNote, AsnButton },
-  props: { friend: Object, friends: { type: Array, default: () => [] }, selfNode: String, api: Object, remoteViewApi: Object, remoteInputApi: Object, eventHub: Object, active: { type: Boolean, default: true } },
+  props: { friend: Object, friends: { type: Array, default: () => [] }, selfNode: String, api: Object, remoteViewApi: Object, remoteInputApi: Object, eventHub: Object, active: { type: Boolean, default: true }, endOnLeave: { type: Boolean, default: false } },
   emits: ['term', 'screen'],
   setup(props, { emit }) {
     const { ref, computed, watch, onMounted, onBeforeUnmount } = Vue
@@ -67,10 +67,9 @@ export const OpenWaitPane = {
       busy = false
       if (props.friend?.id === id) state.value = next
     }
-    // 計時器放在掛上之後：伺服器端渲染（測試）不會留下清不掉的計時器
     onMounted(() => { void probe(); timer = setInterval(() => void probe(), OPEN_WAIT_POLL_MS) })
     onBeforeUnmount(() => clearInterval(timer))
-    watch(() => props.active, v => { if (v) void probe() })
+    watch(() => props.active, v => { if (v) void probe(); else if (props.endOnLeave) on.value = false })
     watch(() => props.friend?.id, () => { state.value = null; on.value = false; typing.value = false; blocked.value = ''; avail.value = null; askedAt = 0; void probe() })
     return { state, view, on, open, typing, typingShown, typeLocked, blocked, onRefused, remote, plain, INPUT_LABEL, INPUT_TIP }
   },
