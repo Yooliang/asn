@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { main, PGLITE_VERSION, PROJECT_REF } from '../../../release/backend_deploy.mjs'
+import { CLI_ENTRY, main, PGLITE_VERSION, PROJECT_REF, SUPABASE_VERSION, TOOLS_DIR } from '../../../release/backend_deploy.mjs'
 import { collectFacts, decideRelease, PACKS_PER_RELEASE } from '../../../release/release_gate.mjs'
 import { MAIN_MUST_PASS } from '../../../release/tag_check.mjs'
 
@@ -14,6 +14,14 @@ export const M2 = 'supabase/migrations/20260102000000_two.sql'
 export const M3 = 'supabase/migrations/20260103000000_three.sql'
 export const DOWN = 'supabase/rollback/20260102000000_two_down.sql'
 export const RELAY = 'supabase/functions/relay/index.ts'
+
+export function installTools(write) {
+  write(`${TOOLS_DIR}/node_modules/@electric-sql/pglite/package.json`, JSON.stringify({ version: PGLITE_VERSION }))
+  write(`${TOOLS_DIR}/node_modules/supabase/package.json`, JSON.stringify({ version: SUPABASE_VERSION }))
+  write(CLI_ENTRY, '')
+}
+
+export const removePglite = work => fs.rmSync(path.join(work, TOOLS_DIR, 'node_modules', '@electric-sql'), { recursive: true })
 
 export async function withRepo(body) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deploy-record-4143-'))
@@ -36,7 +44,7 @@ export async function withRepo(body) {
     git(['checkout', '--quiet', '-B', 'main'])
     const first = commit({ '.gitignore': 'node_modules/\nsupabase/.temp/\n', [M1]: 'select 1;', [RELAY]: 'export const v = 1' })
     write('supabase/.temp/project-ref', PROJECT_REF)
-    write('node_modules/@electric-sql/pglite/package.json', JSON.stringify({ version: PGLITE_VERSION }))
+    installTools(write)
 
     const deploy = async (argv, { fail, status = 401, now } = {}) => {
       const commands = []

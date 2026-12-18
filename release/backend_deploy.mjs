@@ -1,15 +1,28 @@
 import { execFileSync, execSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { isMainScript } from '../build/lib/root.mjs'
 import { ensureCommit, lastDone, nextStamp, recordGroups, remoteTags, SIDES, sideChanges, tagName, writeMark } from './deploy_record.mjs'
 
 export const PROJECT_REF = 'etccgmkrosbzpltudlgt'
-export const PGLITE_VERSION = '0.5.13'
+export const TOOLS_DIR = 'supabase/tools'
+const TOOL_VERSIONS = JSON.parse(fs.readFileSync(new URL('../supabase/tools/package.json', import.meta.url), 'utf8')).dependencies
+export const PGLITE_VERSION = TOOL_VERSIONS['@electric-sql/pglite']
+export const SUPABASE_VERSION = TOOL_VERSIONS.supabase
+export const TOOLS_INSTALL = `npm ci --prefix ${TOOLS_DIR}`
+export const CLI_ENTRY = `${TOOLS_DIR}/node_modules/supabase/dist/supabase.js`
+export const SUPABASE_CLI = `node ${CLI_ENTRY}`
+export const LINK_COMMAND = `${SUPABASE_CLI} link --project-ref ${PROJECT_REF}`
 export const PROBE_URL = `https://${PROJECT_REF}.supabase.co/functions/v1/relay?action=whoami`
-export const FUNCTION_DEPLOY = `npx -y supabase@2 functions deploy relay --project-ref ${PROJECT_REF} --no-verify-jwt --use-api`
-export const migrationCommand = file => `npx -y supabase@2 db query --linked -f ${file}`
+const functionDeploy = cli => `${cli} functions deploy relay --project-ref ${PROJECT_REF} --no-verify-jwt --use-api`
+export const FUNCTION_DEPLOY = functionDeploy(SUPABASE_CLI)
+export const migrationCommand = (file, cli = SUPABASE_CLI) => `${cli} db query --linked -f ${file}`
 export const SCHEMA_CHECK = 'node supabase/tools/schema-check.mjs'
+
+const OWN_ROOT = fileURLToPath(new URL('..', import.meta.url))
+const toolsRoot = root => fs.existsSync(path.join(root, CLI_ENTRY)) ? root : OWN_ROOT
+const cliFor = root => toolsRoot(root) === root ? SUPABASE_CLI : `node "${path.join(OWN_ROOT, CLI_ENTRY)}"`
 
 const SQL_FILE = /^supabase\/(migrations|rollback)\/[\w.-]+\.sql$/
 const USAGE = [
@@ -128,15 +141,17 @@ function readText(file) {
   }
 }
 
+function checkVersion(root, bases, name, wanted, purpose) {
+  const found = bases.map(base => readText(path.join(root, base, 'node_modules', ...name.split('/'), 'package.json'))).find(Boolean)
+  const version = found ? JSON.parse(found).version : null
+  if (version !== wanted) refuse(`${purpose}需要 ${name} ${wanted}（現在：${version ?? '沒裝'}）：在倉庫根目錄跑 ${TOOLS_INSTALL}（在舊提交的目錄裡用新版工具時，改在新版目錄跑）`)
+}
+
 function checkTools(root, needSchemaCheck) {
+  checkVersion(toolsRoot(root), [TOOLS_DIR], 'supabase', SUPABASE_VERSION, '部署指令')
   const linked = readText(path.join(root, 'supabase', '.temp', 'project-ref'))?.trim()
-  if (linked !== PROJECT_REF) refuse(`這個工作目錄沒有連到專案 ${PROJECT_REF}：先跑 npx -y supabase@2 link --project-ref ${PROJECT_REF}`)
-  if (!needSchemaCheck) return
-  const pkg = readText(path.join(root, 'node_modules', '@electric-sql', 'pglite', 'package.json'))
-  const version = pkg ? JSON.parse(pkg).version : null
-  if (version !== PGLITE_VERSION) {
-    refuse(`對帳需要 pglite ${PGLITE_VERSION}（現在：${version ?? '沒裝'}）：在倉庫根目錄跑 npm i --prefix . --no-save --no-package-lock @electric-sql/pglite@${PGLITE_VERSION} supabase@2`)
-  }
+  if (linked !== PROJECT_REF) refuse(`這個工作目錄沒有連到專案 ${PROJECT_REF}：先跑 ${cliFor(root)} link --project-ref ${PROJECT_REF}`)
+  if (needSchemaCheck) checkVersion(root, [TOOLS_DIR, 'supabase', '.'], '@electric-sql/pglite', PGLITE_VERSION, '對帳')
 }
 
 function startRecord(git, side, record, commit, now) {
@@ -161,10 +176,10 @@ async function deploy(opts, { git, root, run, probe, now, log }) {
   const time = startRecord(git, side, record, sha, now)
   if (!opts.recordOnly) {
     if (opts.command === 'db') {
-      for (const file of files) run(migrationCommand(file))
+      for (const file of files) run(migrationCommand(file, cliFor(root)))
       if (!opts.rollback) run(SCHEMA_CHECK)
     } else {
-      run(FUNCTION_DEPLOY)
+      run(functionDeploy(cliFor(root)))
       const status = await probe(PROBE_URL)
       if (status !== 401) refuse(`部署後不帶金鑰呼叫 relay 應該回 401，實際回 ${status}；沒有記成完成`)
     }

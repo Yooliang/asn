@@ -5,10 +5,6 @@
 .dp>span{color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.35);background:linear-gradient(150deg,hsl(var(--h,210) 70% 68%),hsl(var(--h,210) 60% 42%))}
 .avb-v{background:#fff;box-shadow:0 0 0 1px rgba(40,80,130,.28),0 1px 2px rgba(0,0,0,.2);color:#1d2733}
 .menu-shared{color:var(--muted);border-bottom-color:rgba(0,0,0,.08)}
-.permission-risk{border-left-color:var(--close);background:#fdecea;color:#8f1d15}
-.permission-fill{background:rgba(179,38,30,.22)}
-.permission-opt.danger:not(:disabled){border-color:var(--close);color:#8f1d15}
-.permission-opt.danger:not(:disabled):hover{border-color:#8c1d16}
 .pmodel.on{border-color:var(--accent);background:#e6f1fc}
 .pmodel.off .pmodel-tag{color:#9a3b14}
 .pmodel-tag.is-out{color:var(--accent)}
