@@ -222,7 +222,7 @@ mod tests {
         let src = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("bridge/core/usage_tick.rs")).replace("\r\n", "\n");
         let body = src.split("fn usage_report_rows(").nth(1).unwrap().split("\n    }\n").next().unwrap();
         assert!(body.contains("with_compact_limit(rows, self.compact_limit())"), "usage_report_rows 要把設定的自動交接次數帶進每一列");
-        assert!(body.contains("split_codex(all, &no_handoff_sids(&windows))") && body.contains("out.extend(codex);"), "Codex 列分開、不帶自動交接次數，但照樣送出");
+        assert!(body.contains("split_codex(all, &no_handoff_sids(&windows))") && body.contains("out.extend(codex);"), "Codex 與 pi 的列分開、不帶自動交接次數，但照樣送出");
         assert!(src.contains(r#"obj.insert("compact_limit".to_string(), serde_json::json!(n))"#), "欄位名要是 compact_limit（後台 asn_relay_partner_usage_put 收的名字）");
         assert!(src.contains("(!handoff_off).then_some(n)"), "沒開自動交接要不帶，不能改成帶 0");
     }

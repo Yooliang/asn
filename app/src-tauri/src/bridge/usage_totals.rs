@@ -402,6 +402,7 @@ fn prune(sc: &mut Scanner, targets: &[Target], told: &mut SessionIdTable<()>, ca
     }
 }
 
+#[cfg(test)]
 pub fn refresh_all(dir: &Path, roots: &[PathBuf], rollouts: &SessionIdTable<PathBuf>, targets: &[Target], now_ms: u64) -> Vec<WindowRow> {
     refresh_all_from(dir, roots, rollouts, &SessionIdTable::default(), targets, now_ms)
 }

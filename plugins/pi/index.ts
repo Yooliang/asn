@@ -32,9 +32,9 @@ function contextOf(ctx: { getContextUsage?: () => unknown }) {
   }
 }
 
-function totalsOf(ctx: { sessionManager: { getEntries: () => unknown } }) {
+function totalsOf(ctx: { sessionManager: { getEntries: () => unknown; getHeader: () => unknown } }) {
   try {
-    return usageTotalsOf(ctx.sessionManager.getEntries())
+    return usageTotalsOf(ctx.sessionManager.getEntries(), ctx.sessionManager.getHeader())
   } catch {
     return null
   }

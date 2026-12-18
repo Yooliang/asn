@@ -80,12 +80,25 @@ function usageOfEntry(e) {
   return null
 }
 
-export function usageTotalsOf(entries) {
+function forkedAt(header) {
+  if (!header?.parentSession) return null
+  const at = Date.parse(header.timestamp)
+  return Number.isFinite(at) ? at : NaN
+}
+
+export function usageTotalsOf(entries, header) {
   if (!Array.isArray(entries)) return null
+  const since = forkedAt(header)
+  if (Number.isNaN(since)) return null
   const sum = [0, 0, 0, 0]
   for (const e of entries) {
     const found = usageOfEntry(e)
-    if (!found || (found.usage === undefined && !found.required)) continue
+    if (!found || (found.usage == null && !found.required)) continue
+    if (since !== null) {
+      const at = Date.parse(e.timestamp)
+      if (!Number.isFinite(at)) return null
+      if (at < since) continue
+    }
     const v = tokensOf(found.usage)
     if (!v) return null
     v.forEach((n, i) => { sum[i] += n })
