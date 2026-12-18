@@ -4,6 +4,8 @@ import fs from 'node:fs'
 import { cases } from '../partner-menu-cases.mjs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { NARROW_CHAT_PANE_PROPS } from '../../ui/lib/roster/narrow-chat-view.mjs'
+import { capsAndroid } from '../../ui/shells/caps-android.mjs'
+import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 import { USAGE_TEXT } from '../../ui/lib/usage/usage-model.mjs'
 import { NOT_PAIRED_YET_DESKTOP_TEXT, NOT_PAIRED_YET_TEXT } from '../../ui/lib/partner/partner-ops.mjs'
 import { closeChatTab, openChatTab } from '../../ui/lib/roster/ctabs.mjs'
@@ -46,7 +48,7 @@ function rig({ caseName = 'claude|idle|P|ok', column = 'chat', skin = 'aero', pa
   const api = useNarrowChat({
     ui, paneOnly, mergedTabs, skin: skinRef, askBox, paneOf: id => (id === c.friend.id ? paneState : null),
     opsCtx: computed(() => c.ctx), refreshOpsCtx: () => { calls.refresh++ }, runOp: (f, key) => calls.runOp.push([f.id, key]), openGroup: (id, key) => calls.openGroup.push([id, key]), voice,
-    ...(isPhone === undefined ? {} : { isPhone }),
+    ...(isPhone === undefined ? {} : { isPhone, caps: isPhone ? capsAndroid : capsDesktop }),
     ...(deviceCss ? { deviceCss } : {}),
   })
   return { api, ui, paneOnly, mergedTabs, paneState, calls, friend: c.friend, other, voice, askBox }
@@ -93,7 +95,7 @@ test('對話窗格參數：窄版（顯示名單或對話）一律是手機長�
   assert.deepEqual(Object.keys(NARROW_LIST_PANE_PROPS).sort(), ['shotApi', 'showBack', 'voice'])
 })
 
-test('Enter 與自動聚焦跟著「是不是手機」、不跟寬度：手機 Enter 換行、不聚焦（階段 5 換成窄版根畫面時），電腦窄版 Enter 送出、自動聚焦', async () => {
+test('Enter 換行跟著觸控鍵盤、自動聚焦跟著是不是手機，都不跟寬度：手機 Enter 換行、不聚焦（階段 5 換成窄版根畫面時），電腦窄版 Enter 送出、自動聚焦', async () => {
   const run = async isPhone => {
     const sends = []
     const r = rig({ isPhone })
@@ -403,7 +405,7 @@ test('接線：list.html 只在對話區一處掛手機元件（標題列＋選�
   assert.match(html, /<section class="chat-area" :class="\{ 'm-body': narrow\.friend \}"/)
   assert.match(html, /<link id="narrow-phone-css" rel="stylesheet" href="..\/..\/themes\/base\/mobile\.css" media="not all">/)
   const js = read('pages/list/list.js')
-  assert.match(js, /const narrow = reactive\(useNarrowChat\(\{ ui, paneOnly, mergedTabs, skin, askBox: deskAsk\.askBox, paneOf: deskAsk\.paneOf, opsCtx: buddyOpsCtx, refreshOpsCtx, runOp: openPartnerOpFor, openGroup: openGroupMenu, voice: readAloud, isPhone, sheetNav: \{ nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate \}, extraPhoneCss: [^\n]+, selfNode: \(\) => info\.node \}\)\)/)
+  assert.match(js, /const narrow = reactive\(useNarrowChat\(\{ ui, paneOnly, mergedTabs, skin, askBox: deskAsk\.askBox, paneOf: deskAsk\.paneOf, opsCtx: buddyOpsCtx, refreshOpsCtx, runOp: openPartnerOpFor, openGroup: openGroupMenu, voice: readAloud, caps, isPhone, sheetNav: \{ nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate \}, extraPhoneCss: [^\n]+, selfNode: \(\) => info\.node \}\)\)/)
   assert.match(js, /\n      narrow,\n/)
   for (const n of ['asn-phone-chat-head', 'asn-phone-ops-sheet', 'usage-sheet']) assert.ok(js.includes(`app.component('${n}'`), `${n} 要註冊`)
 })

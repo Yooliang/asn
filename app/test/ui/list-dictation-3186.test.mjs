@@ -139,7 +139,7 @@ test('#3186 l2 語音開著時這一格不再是正在看的那位：畫面關�
 })
 
 test('#3186 l2 清單頁窄版有接上：只有手機給介面、接上窄版抽屜的返回記錄、傳進對話窗格、載入樣式', () => {
-  assert.match(read('pages/list/chat-open.mjs'), /export const phoneDict = isPhone \? createPhoneDictApi\(\{ shell: phoneShell, reactive,/)
+  assert.match(read('pages/list/chat-open.mjs'), /export const phoneDict = caps\.shellVoice \? createPhoneDictApi\(\{ shell: phoneShell, reactive,/)
   assert.match(read('pages/list/use-narrow-chat.mjs'), /const dictApi = dict && sheetNav \? \{ \.\.\.dict, holdBack: createVoiceHold\(sheetNav\) \} : dict/)
   assert.match(read('pages/list/use-narrow-chat.mjs'), /speakApi: voice, dictApi, usageBar/)
   assert.match(read('pages/list/list.js'), /sheetNav: \{ nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate \}[^\n]+dict: phoneDict/)

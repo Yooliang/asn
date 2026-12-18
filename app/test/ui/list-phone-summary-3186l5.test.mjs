@@ -15,7 +15,7 @@ const ref = value => ({ value })
 function listCatSub(isPhone, mobilePrefs) {
   const env = {
     catSummary, normalizeCatKey, isNarrow, visibleRows, rosterAccountCount, rosterView, playUpdateSummary, normalizePrefs,
-    isPhone,
+    isPhone, caps: { shellVoice: isPhone },
     phonePrefs: { value: mobilePrefs },
     deviceTree: ref([]),
     selfHasUpload: ref(false),
