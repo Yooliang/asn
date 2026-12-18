@@ -107,7 +107,7 @@ npx -y supabase@2 db query --linked "select count(*) from relay.messages"
 
 ```
 npx -y supabase@2 link --project-ref etccgmkrosbzpltudlgt
-npm i --no-save --no-package-lock @electric-sql/pglite@0.5.13 supabase@2
+npm i --prefix . --no-save --no-package-lock @electric-sql/pglite@0.5.13 supabase@2
 git fetch origin main
 ```
 
@@ -130,7 +130,7 @@ git fetch origin main
 git worktree add --detach ../asn-baseline e60016bc
 cd ../asn-baseline
 npx -y supabase@2 link --project-ref etccgmkrosbzpltudlgt
-npm i --no-save --no-package-lock @electric-sql/pglite@0.5.13 supabase@2
+npm i --prefix . --no-save --no-package-lock @electric-sql/pglite@0.5.13 supabase@2
 node <新版目錄>/release/backend_deploy.mjs db --record-only
 node <新版目錄>/release/backend_deploy.mjs fn --record-only
 ```
