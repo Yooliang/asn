@@ -296,10 +296,8 @@ async function handle(req: Request): Promise<Response> {
     return res;
   }
 
-  // 忙閒頻道的短效憑證（#5111，見 _shared/presence_token.ts）：簽發秘密 ASN_PRESENCE_JWT_SECRET 沒設就和不存在一樣回 404，在金鑰驗證與任何資料庫呼叫之前
   if (action === "presence_token" && !presenceEnabled((k) => Deno.env.get(k))) return presenceDisabledResponse();
 
-  // 節點身分：一般節點取自金鑰；網頁節點取自上面網頁路線已驗過的登入記錄（沒有金鑰）
   const key = web ? null : req.headers.get("x-relay-key");
   if (!web && !key) return json(401, { error: "unauthorized" });
   const { data: nodes, error: aerr } = web ? { data: [web.me], error: null } : await db.rpc("asn_relay_auth", { p_key_hash: await sha256Hex(key!) });
