@@ -3,18 +3,18 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { check, upload, sourceDiff, uploadNames, PRODUCT_SCRIPTS, SUMS_NAME, SOURCE_NAME } from '../../../build/wezterm/wezterm-aarch64-release.mjs'
 import { buildZip } from '../../../release/zip_lite.mjs'
+import { tmpDir } from '../helpers/tmp-dir.mjs'
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 const rd = p => fs.readFileSync(path.join(ROOT, p), 'utf8').replace(/\r\n/g, '\n')
 const WF = rd('.github/workflows/wezterm-build.yml')
 const sha = buf => crypto.createHash('sha256').update(buf).digest('hex')
-const tmp = p => fs.mkdtempSync(path.join(os.tmpdir(), p))
+const tmp = tmpDir
 
 const UP = '20240203-110809-5046fc22'
 const TAG = `wezterm-${UP}-asn.4`
@@ -299,7 +299,7 @@ function runPrepare({ x64Extra = [], arm = ARM_TARS, binDir } = {}) {
   for (const n of [...x64, ...x64Extra]) fs.writeFileSync(path.join(dist, n), n)
   const license = Buffer.from('MIT\n')
   fs.writeFileSync(path.join(dist, `WezTerm-windows-${UP}-asn.4.zip`), buildZip([{ name: 'LICENSE.md', data: license }]))
-  const env = { ...process.env, ...baseEnv, COMMIT_SHA: 'c'.repeat(40), LICENSE_SHA256: sha(license), GITHUB_STEP_SUMMARY: path.join(armDist, '..', `${path.basename(armDist)}.md`) }
+  const env = { ...process.env, ...baseEnv, COMMIT_SHA: 'c'.repeat(40), LICENSE_SHA256: sha(license), GITHUB_STEP_SUMMARY: path.join(tmp('wz-arm-sum-'), 'summary.md') }
   if (binDir) env.PATH = `${binDir}${path.delimiter}${env.PATH}`
   const r = spawnSync(BASH, [path.join(ROOT, 'build/wezterm/wezterm-release-prepare.sh').replaceAll('\\', '/'), dist.replaceAll('\\', '/'), armDist.replaceAll('\\', '/')], { env, encoding: 'utf8' })
   return { r, dist, armDist, x64 }

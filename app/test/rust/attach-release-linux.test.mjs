@@ -1,19 +1,16 @@
-// release/github_release.mjs 的 attachToRelease：Linux 版附加到既有 Release（從 local-sign-publish-linux.test.mjs 分出來，檔案長度上限）。
-// 注入假 gh 與假 fetch，不連網。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { attachToRelease, releaseState, reuseReleaseSig } from '../../../release/github_release.mjs'
+import { tmpDir } from '../helpers/tmp-dir.mjs'
 
 const V = '0.2.38'
 const APP = `ASN_${V}_amd64.AppImage`
 const DEB = `ASN_${V}_amd64.deb`
 
-// ---- Release 附加（真的 attachToRelease，注入 gh 與 fetch）
 function attachWorld(release, { tamper = false } = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lin-att-'))
+  const dir = tmpDir('lin-att-')
   const files = [DEB, APP, `${APP}.sig`].map(n => { const f = path.join(dir, n); fs.writeFileSync(f, `content-of-${n}`); return { name: n, file: f } })
   const calls = []
   const gh = a => {

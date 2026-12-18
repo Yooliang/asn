@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { tmpDir } from '../helpers/tmp-dir.mjs'
 
 const SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../site_official/public/move-install.sh')
 const skip = process.platform !== 'linux' && '只在 Linux 跑（腳本只給 Linux 主機）'
@@ -12,9 +12,8 @@ const skip = process.platform !== 'linux' && '只在 Linux 跑（腳本只給 Li
 const write = (file, text, mode = 0o644) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text, { mode }) }
 const read = file => fs.readFileSync(file, 'utf8')
 
-// 假的 systemctl：show 回固定內容，其餘記下來；active 控制 is-active 的結果
 function world({ argv = 'run', restart = 'on-failure', active = true } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-move-'))
+  const root = tmpDir('asn-move-')
   const p = n => path.join(root, n)
   write(p('old/asn-bridge'), '#!/bin/sh\necho old\n', 0o755)
   for (const b of ['asn-bridge', 'asn-cli']) write(p(`new/${b}`), `#!/bin/sh\necho "${b} 新版 selfcheck"\n`, 0o755)
@@ -89,7 +88,7 @@ test('現在裝的那一版就能自己更新：不用指定來源、不上網',
 })
 
 function guardWorld() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-guard-'))
+  const root = tmpDir('asn-guard-')
   const guard = path.join(root, 'guard.sh')
   write(guard, spawnSync('sh', [SCRIPT, '--print-guard'], { encoding: 'utf8' }).stdout, 0o755)
   const dir = path.join(root, 'bin')

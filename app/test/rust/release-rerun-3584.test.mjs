@@ -2,7 +2,6 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { localSignPublish, parseArgs, WORKFLOW } from '../../../release/local_sign_publish.mjs'
@@ -12,6 +11,7 @@ import { publishRelease } from '../../../release/github_release.mjs'
 import { sameVersionRerunHint } from '../../../release/same_version_hint.mjs'
 import { buildZip } from '../../../release/zip_lite.mjs'
 import { appImageName, linuxUrl, mergeLinuxLatest, patchLinuxLinks } from '../../../release/linux_latest_lib.mjs'
+import { tmpDir } from '../helpers/tmp-dir.mjs'
 
 const V = '0.2.38'
 const OLD = '0.2.37'
@@ -46,7 +46,7 @@ const latestOf = v => `${JSON.stringify({ version: v, notes: '- 舊', pub_date: 
 const indexOf = v => `<html>\n<body>\n<section id="download">\n  <div>\n        <a class="btn" href="${exeUrl(v)}">下載 Windows 版</a>\n  </div>\n</section>\n</body>\n</html>\n`
 
 function repo(siteVersion) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rerun-'))
+  const root = tmpDir('rerun-')
   const work = path.join(root, 'work'), origin = path.join(root, 'origin.git')
   const run = (cwd, ...a) => {
     const r = spawnSync('git', ['-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...a], { cwd, encoding: 'utf8' })
