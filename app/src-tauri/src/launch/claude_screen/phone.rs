@@ -217,11 +217,9 @@ pub(super) fn hide_cursor(line: &str) -> String {
 }
 
 fn plain_prompt(text: String) -> PromptText {
-    PromptText { text, complete: true, only_too_long: false, bind: String::new(), countdown_allowed: false }
+    PromptText { text, complete: true, bind: String::new(), countdown_allowed: false }
 }
 
-/// 整個框照原文給本人（信任資料夾的完整路徑、警告全文、換帳號的兩個帳號都在裡面）。
-/// 看不到開頭句、或框裡有被收掉的字，就當讀不到（不出框、不給按鈕）
 fn whole_box(screen: &str, heads: &[&str]) -> Option<PromptText> {
     let lines: Vec<&str> = screen.lines().map(str::trim_end).collect();
     let end = lines.iter().rposition(|l| !l.trim().is_empty())? + 1;
@@ -252,24 +250,23 @@ fn unknown_menu_box(screen: &str) -> Option<PromptText> {
     }
     let kept: Vec<String> = lines[top..end].iter().skip_while(|l| l.trim().is_empty()).map(|l| hide_cursor(&clean_prompt_line(l))).collect();
     let complete = kept.len() <= PROMPT_TEXT_MAX_LINES && !kept.iter().any(|l| is_elision_line(l));
-    Some(PromptText { text: kept.join("\n"), complete, only_too_long: false, bind: String::new(), countdown_allowed: false })
+    Some(PromptText { text: kept.join("\n"), complete, bind: String::new(), countdown_allowed: false })
 }
 
-/// 傳到手機的文字：權限框或選項框本身，不含上方的對話
 pub fn phone_text(screen: &str) -> Option<PromptText> {
     let found = classify(screen)?;
     match found.kind {
         ClaudeScreenKind::Attention if found.pickable => unknown_menu_box(screen),
         ClaudeScreenKind::SwitchModel => unknown_menu_box(screen),
         ClaudeScreenKind::Permission => permission_text(screen),
-        ClaudeScreenKind::HeldMessage => Some(PromptText { text: held_phone_text(&held_view(screen)), complete: true, only_too_long: false, bind: held_bind(screen), countdown_allowed: false }),
+        ClaudeScreenKind::HeldMessage => Some(PromptText { text: held_phone_text(&held_view(screen)), complete: true, bind: held_bind(screen), countdown_allowed: false }),
         ClaudeScreenKind::UsageMenu => usage_menu_bind(screen).map(plain_prompt),
         ClaudeScreenKind::TrustFolder => whole_box(screen, &[TRUST_HEAD]),
         ClaudeScreenKind::BypassWarning => whole_box(screen, &[BYPASS_HEAD]),
         ClaudeScreenKind::OtherAccount => whole_box(screen, &OTHER_ACCOUNT_HEADS),
         ClaudeScreenKind::Login => {
             let bind = if login_needs_command(&found) { LOGIN_BIND_COMMAND } else { LOGIN_BIND_MENU };
-            Some(PromptText { text: LOGIN_PHONE_TEXT.to_string(), complete: true, only_too_long: false, bind: bind.to_string(), countdown_allowed: false })
+            Some(PromptText { text: LOGIN_PHONE_TEXT.to_string(), complete: true, bind: bind.to_string(), countdown_allowed: false })
         }
         ClaudeScreenKind::Question | ClaudeScreenKind::QuestionView => {
             let lines: Vec<&str> = screen.lines().map(str::trim_end).collect();
@@ -277,14 +274,13 @@ pub fn phone_text(screen: &str) -> Option<PromptText> {
             if let Some(m) = multi_question(&lines[..end]) {
                 let kept: Vec<String> = (m.top..=m.bottom).filter(|&k| k != m.free).map(|k| hide_cursor(&clean_prompt_line(lines[k]))).collect();
                 let complete = kept.len() <= PROMPT_TEXT_MAX_LINES;
-                return Some(PromptText { text: kept.join("\n").trim().to_string(), complete, only_too_long: false, bind: String::new(), countdown_allowed: false });
+                return Some(PromptText { text: kept.join("\n").trim().to_string(), complete, bind: String::new(), countdown_allowed: false });
             }
             let q = question_box(&lines[..end])?;
             let kept: Vec<String> = lines[q.top + 1..q.bottom].iter().filter(|l| !is_free_input_row(l)).map(|l| hide_cursor(&clean_prompt_line(l))).collect();
             let complete = kept.len() <= PROMPT_TEXT_MAX_LINES;
-            Some(PromptText { text: kept.join("\n").trim().to_string(), complete, only_too_long: false, bind: String::new(), countdown_allowed: false })
+            Some(PromptText { text: kept.join("\n").trim().to_string(), complete, bind: String::new(), countdown_allowed: false })
         }
-        // 計畫核准的全文在檔案裡，光看畫面組不出來（`term/plan_file.rs`）
         _ => None,
     }
 }
