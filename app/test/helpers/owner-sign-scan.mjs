@@ -2,6 +2,25 @@ import path from 'node:path'
 
 const isIdStart = c => /[A-Za-z_]/.test(c)
 const isIdChar = c => /[A-Za-z0-9_]/.test(c)
+const pv = (toks, i, v) => toks[i]?.t === 'p' && toks[i].v === v
+const inAny = (ranges, i) => ranges.some(([a, b]) => a <= i && i < b)
+
+function decodeEscape(src, j) {
+  const e = src[j + 1]
+  if (e === 'x' && /^[0-9A-Fa-f]{2}$/.test(src.slice(j + 2, j + 4))) return [String.fromCharCode(parseInt(src.slice(j + 2, j + 4), 16)), j + 4]
+  if (e === 'u' && src[j + 2] === '{') {
+    const end = src.indexOf('}', j + 3)
+    const hex = end > j ? src.slice(j + 3, end).replace(/_/g, '') : ''
+    const cp = parseInt(hex, 16)
+    if (/^[0-9A-Fa-f]+$/.test(hex) && cp <= 0x10ffff && !(cp >= 0xd800 && cp <= 0xdfff)) return [String.fromCodePoint(cp), end + 1]
+  }
+  if (e === '\n' || e === '\r') {
+    let k = j + 1
+    while (k < src.length && ' \t\n\r'.includes(src[k])) k++
+    return ['', k]
+  }
+  return [{ n: '\n', t: '\t', r: '\r', 0: '\0' }[e] ?? e ?? '', j + 2]
+}
 
 function tokenize(src) {
   const toks = []
@@ -43,7 +62,7 @@ function tokenize(src) {
       let j = i + 1
       let v = ''
       while (j < n && src[j] !== '"') {
-        if (src[j] === '\\') { const e = src[j + 1]; v += e === 'n' ? '\n' : e === 't' ? '\t' : e === 'r' ? '\r' : e; j += 2 }
+        if (src[j] === '\\') { const [d, next] = decodeEscape(src, j); v += d; j = next }
         else { v += src[j]; j++ }
       }
       toks.push({ t: 'str', v })
@@ -52,10 +71,9 @@ function tokenize(src) {
     }
     if (src[i] === "'") {
       if (src[i + 1] === '\\') {
-        let j = i + 2
-        while (j < n && src[j] !== "'") j++
-        toks.push({ t: 'str', v: src.slice(i + 1, j) })
-        i = Math.min(j + 1, n)
+        const [v, next] = decodeEscape(src, i + 1)
+        toks.push({ t: 'str', v })
+        i = src[next] === "'" ? next + 1 : next
         continue
       }
       const ch = src.codePointAt(i + 1)
@@ -101,12 +119,12 @@ function cfgMustTest(toks) {
   const parse = () => {
     const t = toks[pos]
     if (!t) return false
-    if (t.t === 'id' && ['all', 'any', 'not'].includes(t.v) && toks[pos + 1]?.v === '(') {
+    if (t.t === 'id' && ['all', 'any', 'not'].includes(t.v) && pv(toks, pos + 1, '(')) {
       const kind = t.v
       pos += 2
       const kids = []
-      while (pos < toks.length && toks[pos].v !== ')') {
-        if (toks[pos].v === ',') { pos++; continue }
+      while (pos < toks.length && !pv(toks, pos, ')')) {
+        if (pv(toks, pos, ',')) { pos++; continue }
         kids.push(parse())
       }
       pos++
@@ -116,52 +134,70 @@ function cfgMustTest(toks) {
     }
     let isTest = t.t === 'id' && t.v === 'test'
     pos++
-    if (toks[pos]?.v === '=') { pos += 2; isTest = false }
+    if (pv(toks, pos, '=')) { pos += 2; isTest = false }
     return isTest
   }
   return parse()
 }
 
-function attrGroups(toks, i) {
-  const groups = []
-  let j = i
-  while (toks[j]?.v === '#' && toks[j + 1]?.v === '[') {
-    let depth = 0
-    let k = j + 1
-    while (k < toks.length) {
-      if (toks[k].v === '[') depth++
-      if (toks[k].v === ']') { depth--; if (!depth) break }
-      k++
-    }
-    groups.push(toks.slice(j + 2, k))
-    j = k + 1
-  }
-  return { groups, next: j }
-}
-const isCfgTest = g => g[0]?.v === 'cfg' && g[1]?.v === '(' && cfgMustTest(g.slice(2, -1))
-const pathAttr = g => (g[0]?.v === 'path' && g[1]?.v === '=' && g[2]?.t === 'str' ? g[2].v : null)
-
 function matchTok(toks, i, open, close) {
   let d = 0
   for (let k = i; k < toks.length; k++) {
-    if (toks[k].v === open) d++
-    if (toks[k].v === close) { d--; if (!d) return k + 1 }
+    if (pv(toks, k, open)) d++
+    if (pv(toks, k, close)) { d--; if (!d) return k + 1 }
   }
   return toks.length
 }
 
+function attrGroups(toks, i) {
+  const groups = []
+  let j = i
+  while (pv(toks, j, '#')) {
+    const bracket = pv(toks, j + 1, '!') ? j + 2 : j + 1
+    if (!pv(toks, bracket, '[')) break
+    const end = matchTok(toks, bracket, '[', ']')
+    groups.push(toks.slice(bracket + 1, end - 1))
+    j = end
+  }
+  return { groups, next: j }
+}
+const isCfgTest = g => g[0]?.t === 'id' && g[0].v === 'cfg' && pv(g, 1, '(') && cfgMustTest(g.slice(2, -1))
+const pathAttr = g => (g[0]?.t === 'id' && g[0].v === 'path' && pv(g, 1, '=') && g[2]?.t === 'str' ? g[2].v : null)
+
+function macroRanges(toks) {
+  const rules = []
+  const inv = []
+  const closeOf = { '(': ')', '[': ']', '{': '}' }
+  for (let i = 0; i + 2 < toks.length; i++) {
+    if (toks[i].t !== 'id' || !pv(toks, i + 1, '!')) continue
+    if (toks[i].v === 'macro_rules') {
+      let j = i + 2
+      if (toks[j]?.t === 'id') j++
+      if (toks[j]?.t === 'p' && closeOf[toks[j].v]) {
+        const end = matchTok(toks, j, toks[j].v, closeOf[toks[j].v])
+        rules.push([i, end])
+        i = end - 1
+      }
+    } else if (toks[i].v !== 'include' && toks[i + 2]?.t === 'p' && closeOf[toks[i + 2].v]) {
+      inv.push([i, matchTok(toks, i + 2, toks[i + 2].v, closeOf[toks[i + 2].v])])
+    }
+  }
+  return { rules, inv }
+}
+
 function itemEnd(toks, from) {
   let i = from
-  while (toks[i]?.v === '#' && toks[i + 1]?.v === '[') i = attrGroups(toks, i).next
+  while (pv(toks, i, '#') && pv(toks, i + 1, '[')) i = attrGroups(toks, i).next
   let j = i
-  if (toks[j]?.v === 'pub') { j++; if (toks[j]?.v === '(') j = matchTok(toks, j, '(', ')') }
-  const kw = toks[j]?.v
-  const second = toks[j + 1]?.v
+  if (toks[j]?.t === 'id' && toks[j].v === 'pub') { j++; if (pv(toks, j, '(')) j = matchTok(toks, j, '(', ')') }
+  const kw = toks[j]?.t === 'id' ? toks[j].v : null
+  const second = toks[j + 1]?.t === 'id' ? toks[j + 1].v : null
   const isItem = ['fn', 'const', 'static', 'struct', 'enum', 'trait', 'impl', 'mod', 'use', 'type', 'unsafe', 'extern', 'async', 'macro_rules', 'union'].includes(kw)
   const onlySemi = kw === 'use' || kw === 'static' || (kw === 'const' && !['fn', 'unsafe', 'async', 'extern'].includes(second))
   let paren = 0
   let brack = 0
   for (let k = i; k < toks.length; k++) {
+    if (toks[k].t !== 'p') continue
     const v = toks[k].v
     if (v === '(') paren++
     else if (v === '[') brack++
@@ -172,7 +208,7 @@ function itemEnd(toks, from) {
     else if (v === '{' && !paren && !brack) {
       const e = matchTok(toks, k, '{', '}')
       if (isItem && !onlySemi) return e
-      if (!isItem) return [';', ','].includes(toks[e]?.v) ? e + 1 : e
+      if (!isItem) return pv(toks, e, ';') || pv(toks, e, ',') ? e + 1 : e
       k = e - 1
     } else if (v === ';' && !paren && !brack) return k + 1
     else if (v === ',' && !paren && !brack && !isItem) return k + 1
@@ -181,20 +217,36 @@ function itemEnd(toks, from) {
 }
 
 function stripTestItems(toks) {
+  const { rules, inv } = macroRanges(toks)
   const ranges = []
   const drop = new Set()
+  let innerPrefixEnd = 0
+  while (pv(toks, innerPrefixEnd, '#') && pv(toks, innerPrefixEnd + 1, '!') && pv(toks, innerPrefixEnd + 2, '[')) {
+    innerPrefixEnd = attrGroups(toks, innerPrefixEnd).next
+  }
   for (let i = 0; i < toks.length; i++) {
-    if (toks[i].v !== '#') continue
-    const inner = toks[i + 1]?.v === '!'
-    const start = inner ? i + 1 : i
-    if (toks[start + 1]?.v !== '[') continue
-    const { groups, next } = attrGroups(toks, start)
-    if (!groups.some(isCfgTest)) { i = next - 1; continue }
-    if (inner) {
-      ranges.push([i, toks.length])
-      for (let k = i; k < toks.length; k++) drop.add(k)
-      break
+    if (pv(toks, i, '#') && pv(toks, i + 1, '!') && pv(toks, i + 2, '[')) {
+      const { groups, next } = attrGroups(toks, i)
+      if (groups.some(isCfgTest) && !inAny(rules, i) && !inAny(inv, i)) {
+        if (i < innerPrefixEnd) {
+          ranges.push([0, toks.length])
+          for (let k = 0; k < toks.length; k++) drop.add(k)
+          break
+        }
+        if (pv(toks, i - 1, '{')) {
+          const end = matchTok(toks, i - 1, '{', '}') - 1
+          ranges.push([i, end])
+          for (let k = i; k < end; k++) drop.add(k)
+          i = end - 1
+          continue
+        }
+      }
+      i = next - 1
+      continue
     }
+    if (!pv(toks, i, '#') || !pv(toks, i + 1, '[')) continue
+    const { groups, next } = attrGroups(toks, i)
+    if (!groups.some(isCfgTest)) { i = next - 1; continue }
     const end = itemEnd(toks, next)
     ranges.push([i, end])
     for (let k = i; k < end; k++) drop.add(k)
@@ -208,67 +260,81 @@ function resolveMod(sources, fromRel, prefix, name, p) {
   const stem = path.posix.basename(fromRel, '.rs')
   const base = ['mod', 'lib', 'main'].includes(stem) ? dir : path.posix.join(dir, stem)
   const cands = p
-    ? [path.posix.join(dir, p), path.posix.join(base, p), path.posix.join(base, ...prefix, p)]
+    ? [prefix.length ? path.posix.join(base, ...prefix, p) : path.posix.join(dir, p)]
     : [path.posix.join(base, ...prefix, name + '.rs'), path.posix.join(base, ...prefix, name, 'mod.rs')]
   return cands.map(c => path.posix.normalize(c)).find(c => sources.has(c)) || null
 }
 
-function testOnlyFiles(sources, tokenized) {
-  const testRanges = new Map([...tokenized].map(([name, toks]) => [name, stripTestItems(toks).ranges]))
-  const testOnly = new Set()
-  const decls = []
+function collectEdges(sources, tokenized) {
+  const edges = []
   for (const [name, toks] of tokenized) {
+    const { ranges } = stripTestItems(toks)
+    const { rules, inv } = macroRanges(toks)
+    const outerCfg = i => ranges.some(([a, b]) => a < i && i < b && !inAny(rules, a) && !inAny(inv, a))
     const stack = []
     let depth = 0
     for (let i = 0; i < toks.length; i++) {
-      const v = toks[i].v
-      if (v === '{') depth++
-      if (v === '}') { depth--; while (stack.length && stack[stack.length - 1].depth > depth) stack.pop() }
+      if (pv(toks, i, '{')) depth++
+      if (pv(toks, i, '}')) { depth--; while (stack.length && stack[stack.length - 1].depth > depth) stack.pop() }
       let groups = []
       let j = i
-      if (v === '#' && toks[i + 1]?.v === '[') { const a = attrGroups(toks, i); groups = a.groups; j = a.next }
+      if (pv(toks, i, '#') && pv(toks, i + 1, '[')) { const a = attrGroups(toks, i); groups = a.groups; j = a.next }
       let k = j
-      if (toks[k]?.v === 'pub') { k++; if (toks[k]?.v === '(') k = matchTok(toks, k, '(', ')') }
-      if (toks[k]?.v === 'mod' && toks[k + 1]?.t === 'id' && (toks[k + 2]?.v === ';' || toks[k + 2]?.v === '{')) {
-        const cfgTest = groups.some(isCfgTest) || stack.some(s => s.cfgTest)
-        if (toks[k + 2].v === ';') {
-          const p = groups.map(pathAttr).find(Boolean)
-          const target = resolveMod(sources, name, stack.map(s => s.name), toks[k + 1].v, p)
-          if (target) decls.push({ from: name, target, cfgTest })
+      if (toks[k]?.t === 'id' && toks[k].v === 'pub') { k++; if (pv(toks, k, '(')) k = matchTok(toks, k, '(', ')') }
+      const isMod = toks[k]?.t === 'id' && toks[k].v === 'mod' && toks[k + 1]?.t === 'id' && (pv(toks, k + 2, ';') || pv(toks, k + 2, '{'))
+      if (isMod) {
+        const outer = stack.some(s => s.cfgTest) || outerCfg(i)
+        const inMacro = inAny(inv, k) && !outer
+        const cfgTest = (groups.some(isCfgTest) || outer) && !inMacro
+        const p = groups.map(pathAttr).find(Boolean)
+        if (pv(toks, k + 2, ';')) {
+          const target = inAny(rules, k) ? null : resolveMod(sources, name, stack.map(s => s.name), toks[k + 1].v, p)
+          if (target) edges.push({ from: name, target, cfg: cfgTest })
         } else {
-          stack.push({ name: toks[k + 1].v, cfgTest, depth: depth + 1 })
+          stack.push({ name: p || toks[k + 1].v, cfgTest, depth: depth + 1 })
         }
         i = k + 2
-        if (toks[k + 2].v === '{') depth++
+        if (pv(toks, k + 2, '{')) depth++
       } else if (j !== i) {
         i = j - 1
       }
     }
+    for (let i = 0; i + 3 < toks.length; i++) {
+      if (toks[i].t !== 'id' || toks[i].v !== 'include' || !pv(toks, i + 1, '!') || !pv(toks, i + 2, '(') || toks[i + 3].t !== 'str') continue
+      if (inAny(rules, i)) continue
+      const target = path.posix.normalize(path.posix.join(path.posix.dirname(name), toks[i + 3].v.replace(/\\/g, '/')))
+      if (sources.has(target)) edges.push({ from: name, target, cfg: outerCfg(i) })
+    }
   }
+  return edges
+}
+
+function testOnlyFiles(sources, tokenized) {
+  const edges = collectEdges(sources, tokenized)
+  const testReach = new Set()
   let changed = true
   while (changed) {
     changed = false
-    for (const d of decls) {
-      if ((d.cfgTest || testOnly.has(d.from)) && !testOnly.has(d.target)) { testOnly.add(d.target); changed = true }
+    for (const e of edges) {
+      if ((e.cfg || testReach.has(e.from)) && !testReach.has(e.target)) { testReach.add(e.target); changed = true }
     }
-    for (const t of [...testOnly]) {
+    for (const t of [...testReach]) {
       const stem = path.posix.basename(t, '.rs')
       const sub = stem === 'mod' ? path.posix.dirname(t) : path.posix.join(path.posix.dirname(t), stem)
       for (const key of sources.keys()) {
-        if (key.startsWith(sub + '/') && !testOnly.has(key)) { testOnly.add(key); changed = true }
-      }
-    }
-    for (const [name, toks] of tokenized) {
-      const ranges = testRanges.get(name)
-      for (let i = 0; i + 3 < toks.length; i++) {
-        if (toks[i].v !== 'include' || toks[i + 1].v !== '!' || toks[i + 2].v !== '(' || toks[i + 3].t !== 'str') continue
-        if (!testOnly.has(name) && !ranges.some(([a, b]) => a <= i && i < b)) continue
-        const target = path.posix.normalize(path.posix.join(path.posix.dirname(name), toks[i + 3].v.replace(/\\/g, '/')))
-        if (sources.has(target) && !testOnly.has(target)) { testOnly.add(target); changed = true }
+        if (key.startsWith(sub + '/') && !testReach.has(key)) { testReach.add(key); changed = true }
       }
     }
   }
-  return testOnly
+  const prodReach = new Set([...sources.keys()].filter(k => k === 'lib.rs' || k === 'main.rs' || /^bin\/[^/]+\.rs$/.test(k) || /^bin\/[^/]+\/main\.rs$/.test(k)))
+  changed = true
+  while (changed) {
+    changed = false
+    for (const e of edges) {
+      if (!e.cfg && (!testReach.has(e.from) || prodReach.has(e.from)) && !prodReach.has(e.target)) { prodReach.add(e.target); changed = true }
+    }
+  }
+  return new Set([...testReach].filter(t => !prodReach.has(t)))
 }
 
 function splitArgs(toks, open) {
@@ -276,13 +342,15 @@ function splitArgs(toks, open) {
   let cur = []
   let depth = 0
   for (let k = open + 1; k < toks.length; k++) {
-    const v = toks[k].v
-    if (['(', '[', '{'].includes(v)) depth++
-    if ([')', ']', '}'].includes(v)) {
-      if (!depth) { if (cur.length || args.length) args.push(cur); return args }
-      depth--
+    if (toks[k].t === 'p') {
+      const v = toks[k].v
+      if (['(', '[', '{'].includes(v)) depth++
+      if ([')', ']', '}'].includes(v)) {
+        if (!depth) { if (cur.length || args.length) args.push(cur); return args }
+        depth--
+      }
+      if (v === ',' && !depth) { args.push(cur); cur = []; continue }
     }
-    if (v === ',' && !depth) { args.push(cur); cur = []; continue }
     cur.push(toks[k])
   }
   if (cur.length) args.push(cur)
@@ -291,22 +359,21 @@ function splitArgs(toks, open) {
 
 function actionShape(arg) {
   let a = arg || []
-  while (a[0]?.v === '&' || a[0]?.v === 'mut') a = a.slice(1)
-  while (a[0]?.v === '(' && matchTok(a, 0, '(', ')') === a.length) a = a.slice(1, -1)
+  while (pv(a, 0, '&') || (a[0]?.t === 'id' && a[0].v === 'mut')) a = a.slice(1)
+  while (pv(a, 0, '(') && matchTok(a, 0, '(', ')') === a.length) a = a.slice(1, -1)
   if (a.length === 1 && a[0].t === 'str') return { lit: a[0].v.split('&')[0] }
-  if (a[0]?.v === 'format' && a[1]?.v === '!' && a[2]?.v === '(' && a[3]?.t === 'str') {
+  if (a[0]?.t === 'id' && a[0].v === 'format' && pv(a, 1, '!') && pv(a, 2, '(') && a[3]?.t === 'str') {
     return { shape: 'format:' + a[3].v.split('{')[0].split('&')[0] }
   }
   const ids = []
   let k = 0
-  while (a[k]?.t === 'id') { ids.push(a[k].v); if (a[k + 1]?.v === '::') k += 2; else break }
+  while (a[k]?.t === 'id') { ids.push(a[k].v); if (pv(a, k + 1, '::')) k += 2; else break }
   if (ids.length && k === a.length - 1) return { shape: 'var:' + ids[ids.length - 1] }
-  if (ids.length && a[k + 1]?.v === '(') return { shape: 'call:' + ids[ids.length - 1] }
+  if (ids.length && pv(a, k + 1, '(')) return { shape: 'call:' + ids[ids.length - 1] }
   return { shape: 'other:' + a.slice(0, 3).map(t => t.v).join(' ') }
 }
 
 const FAMILY = ['api', 'api_with', 'api_status', 'api_bytes', 'api_signed', 'api_inner', 'signed_optional', 'signed_required']
-const UNSIGNED = ['api', 'api_with', 'api_status', 'api_bytes']
 
 export function scanProd(sources, signed, allow) {
   const tokenized = new Map([...sources].map(([name, src]) => [name, tokenize(src)]))
@@ -320,12 +387,11 @@ export function scanProd(sources, signed, allow) {
     for (let i = 0; i < toks.length; i++) {
       const t = toks[i]
       if (t.t !== 'id' || !FAMILY.includes(t.v)) continue
-      const prev = toks[i - 1]?.v
-      const next = toks[i + 1]?.v
-      if (prev === 'fn') { bump(actual.defs, `${name}:${t.v}`); continue }
-      if (next !== '(') { bump(actual.others, `${name}:${t.v}`); continue }
+      const prev = toks[i - 1]
+      if (prev?.t === 'id' && prev.v === 'fn') { bump(actual.defs, `${name}:${t.v}`); continue }
+      if (!pv(toks, i + 1, '(')) { bump(actual.others, `${name}:${t.v}`); continue }
       const args = splitArgs(toks, i + 1)
-      const actionArg = prev === '::' ? args[1] : args[0]
+      const actionArg = pv(toks, i - 1, '::') ? args[1] : args[0]
       const { lit, shape } = actionShape(actionArg)
       if (t.v === 'api_signed' || t.v === 'api_inner') { bump(actual.confined, `${name}:${t.v}`); continue }
       if (t.v === 'signed_optional') {
@@ -365,4 +431,3 @@ export function scanProd(sources, signed, allow) {
   }
   return { bad, testOnly }
 }
-

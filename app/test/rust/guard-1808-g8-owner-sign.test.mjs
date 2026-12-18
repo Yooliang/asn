@@ -160,8 +160,23 @@ test('#1812 守門探針：每一類降級繞法都要紅', () => {
     '/* /* #[cfg(test)] */ */ fn f(r: &R) { r.api("launch", None); }',
     '#[cfg(test)] fn g(r: &R) { r.api("send", None); } fn f(r: &R) { r.api("launch", None); }',
     '#[cfg(not(test))] mod m { fn g(r: &R) { r.api("launch", None); } }',
+    String.raw`fn f(r: &R) { r.signed_optional("\x6caunch", None, None); }`,
+    String.raw`fn f(r: &R) { r.api(&format!("\u{6c}aunch&x={}", 1), None); }`,
+    String.raw`fn f(r: &R) { let c = '\''; r.api("launch", None); }`,
+    String.raw`fn f(r: &R) { let c = '\x27'; let d = '\u{27}'; r.api("launch", None); }`,
+    "#[cfg(test)] mod t { fn g() { let c = '{'; } } fn f(r: &R) { r.api(\"launch\", None); }",
+    '#[cfg(test)] mod t { fn g() { let c = "{"; } } fn f(r: &R) { r.api("launch", None); }',
+    'fn g() {}\n#![cfg(test)]\nfn f(r: &R) { r.api("launch", None); }',
+    'fn g(r: &R) { #![cfg(test)] r.api("launch", None); } fn f(r: &R) { r.api("launch", None); }',
+    'mod m { #![cfg(test)] pub fn g(r: &R) { r.api("launch", None); } } fn f(r: &R) { r.api("launch", None); }',
+    'macro_rules! m { () => { #![cfg(test)] } } fn f(r: &R) { r.api("launch", None); }',
   ]
   for (const src of badCases) assert.ok(scan(src).length > 0, `繞法要紅：${src}`)
+  for (const m of ['api', 'api_with', 'api_status', 'api_bytes']) {
+    for (const a of [String.raw`"\x6caunch"`, String.raw`"\u{6c}aunch"`, '"lau\\\n    nch"']) {
+      assert.ok(scan(`fn f(r: &R) { r.${m}(${a}, None); }`).length > 0, `跳脫寫法要紅：${m}(${a})`)
+    }
+  }
   const dupAllow = empty()
   dupAllow.optionalPairs.set('probe.rs:launch', 1)
   assert.ok(scan('fn f(r: &R) { r.signed_optional("launch", None, None); r.signed_optional("launch", None, None); }', dupAllow).length > 0, '同檔多加一支降級要紅')
@@ -186,12 +201,38 @@ test('#1812 守門探針：每一類降級繞法都要紅', () => {
     ['tests/inner.rs', 'fn f(r: &R) { r.api("launch", None); }'],
   ]), signed, empty()).bad
   assert.deepEqual(nestedDecl, [], 'cfg(test) inline mod 裡宣告的子模組檔不掃')
+  const evil = 'fn f(r: &R) { r.api("launch", None); }'
+  const scanFiles = files => scanProd(new Map(Object.entries(files)), signed, empty()).bad
+  const washCases = [
+    ['雙重 mod 宣告', { 'lib.rs': '#[cfg(test)] mod t { #[path = "../evil.rs"] mod e; } mod p { #[path = "../evil.rs"] mod e; }', 'evil.rs': evil }],
+    ['雙重 include', { 'lib.rs': '#[cfg(test)] mod t { include!("evil.rs"); } include!("evil.rs");', 'evil.rs': evil }],
+    ['子樹洗白 path 指進 tests', { 'lib.rs': '#[cfg(test)] mod tests; #[path = "tests/evil.rs"] mod evil;', 'tests/mod.rs': 'pub fn h() {}', 'tests/evil.rs': evil }],
+    ['子樹洗白 include 指進 tests', { 'lib.rs': '#[cfg(test)] mod tests; include!("tests/evil.rs");', 'tests/mod.rs': 'pub fn h() {}', 'tests/evil.rs': evil }],
+    ['macro_rules 內假 cfg 宣告', { 'lib.rs': 'macro_rules! m { () => { #[cfg(test)] mod evil; } }', 'evil.rs': evil }],
+    ['macro_rules 圓括號假 cfg 宣告', { 'lib.rs': 'macro_rules! m { () => ( #[cfg(test)] mod evil; ) }', 'evil.rs': evil }],
+    ['一般巨集內 cfg 宣告不算測試證據', { 'lib.rs': 'foo! { #[cfg(test)] mod evil; }', 'evil.rs': evil }],
+    ['雙重可達父模組的普通子宣告', { 'lib.rs': '#[cfg(test)] mod tests; mod p { #[path = "../tests/mod.rs"] mod m; }', 'tests/mod.rs': 'mod inner;', 'tests/inner.rs': evil }],
+    ['跳脫寫法的 path 雙重宣告', { 'lib.rs': String.raw`#[cfg(test)] mod evil; #[path = "\x65vil.rs"] mod e2;`, 'evil.rs': evil }],
+    ['跳脫寫法的 include 雙重宣告', { 'lib.rs': String.raw`#[cfg(test)] mod t { include!("evil.rs"); } mod p { include!("\x65vil.rs"); }`, 'evil.rs': evil }],
+  ]
+  for (const [name, files] of washCases) assert.ok(scanFiles(files).length > 0, `洗白要紅：${name}`)
+  const testFileCases = [
+    ['cfg(test) 子樹子模組不掃', { 'lib.rs': '#[cfg(test)] mod tests;', 'tests/mod.rs': 'mod inner;', 'tests/inner.rs': evil }],
+    ['正式模組的 cfg(test) 子模組不掃', { 'lib.rs': 'mod foo;', 'foo.rs': '#[cfg(test)] mod tests; pub fn h() {}', 'foo/tests.rs': evil }],
+    ['雙重可達父模組的 cfg(test) 子宣告不掃', { 'lib.rs': '#[cfg(test)] mod tests; mod p { #[path = "../tests/mod.rs"] mod m; }', 'tests/mod.rs': '#[cfg(test)] mod inner;', 'tests/inner.rs': evil }],
+  ]
+  for (const [name, files] of testFileCases) assert.deepEqual(scanFiles(files), [], `正常測試檔要綠：${name}`)
   const okCases = [
     'fn f(r: &R) { r.api("send", None); }',
     'fn f(r: &R) { r.signed_required("launch", None, None, "x"); }',
     '#[cfg(test)] mod tests { fn g(r: &R) { r.api("launch", None); } }',
     'fn f(r: &R) { r.api("attach_init", None); }',
     'const S: &str = "r.api(\\"launch\\")"; fn f(r: &R) { r.api("send", None); }',
+    '#![cfg(test)]\nfn f(r: &R) { r.api("launch", None); }',
+    '#![allow(dead_code)]\n#![cfg(test)]\nfn f(r: &R) { r.api("launch", None); }',
+    'fn g(r: &R) { #![cfg(test)] r.api("launch", None); }',
+    String.raw`fn f(r: &R) { r.api(r"\x6caunch", None); }`,
+    String.raw`fn f(r: &R) { r.signed_required("\x6caunch", None, None, "x"); }`,
   ]
   for (const src of okCases) assert.deepEqual(scan(src), [], `正常寫法要綠：${src}`)
 })
