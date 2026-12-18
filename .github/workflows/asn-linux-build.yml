@@ -69,7 +69,7 @@ jobs:
             if files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')" && [ -n "$files" ]; then
               win=false; adr=false; smk=false; sql=false; core=false
               if ! scoped="$(printf '%s\n' "$files" | env -u GH_TOKEN node ci/scope.mjs --workflow .github/workflows/asn-linux-build.yml)" || [ "$scoped" != run=false ]; then core=true; fi
-              if printf '%s\n' "$files" | grep -Ev '^app/src-tauri/gen/android/' | grep -Eq '^(app/src-tauri/|build/|ci/retry-external\.sh$|\.github/workflows/asn-linux-build\.yml$)'; then win=true; fi
+              if printf '%s\n' "$files" | grep -Ev '^app/src-tauri/gen/android/' | grep -Eq '^(app/src-tauri/|build/|ci/retry-external\.sh$|ci/rust-dead-code\.mjs$|app/test/golden/rust-dead-code-baseline-windows\.json$|\.github/workflows/asn-linux-build\.yml$)'; then win=true; fi
               if printf '%s\n' "$files" | grep -Eq '^(app/src-tauri/gen/android/|app/src-tauri/(Cargo\.toml|Cargo\.lock|build\.rs|tauri[^/]*\.json)$|\.github/workflows/asn-linux-build\.yml$)'; then adr=true; fi
               if printf '%s\n' "$files" | grep -Evq '^app/src-tauri/' || printf '%s\n' "$files" | grep -Eq '^app/src-tauri/src/(inbox_mode|secret_remote/link|agent_setup/(device_login|claude_login)|device/device_relay)\.rs$'; then sql=true; fi
               if printf '%s\n' "$files" | grep -Eq '^(app/ui/|app/test/smoke/|app/package\.json$|app/package-lock\.json$|build/|release/prep\.mjs$|shared/backend-config\.mjs$|\.github/workflows/asn-linux-build\.yml$)'; then smk=true; fi
@@ -426,6 +426,10 @@ jobs:
 
       - name: 檢查電腦版（Windows）能編譯
         run: cargo check --locked --lib
+
+      - name: Rust 死碼棘輪（Windows）
+        working-directory: app
+        run: node ../ci/rust-dead-code.mjs --platform windows
 
       - name: 跑 Windows 才有的測試與收發室連線重試測試（統一寫入重試、金鑰憑證守門、讀寫政策的路徑判定與接合點、連線被拒與退避重試）
         run: "cargo test --locked --lib -j 2 -- settings:: quota_readers:: bridge::engines::acp_ download_mark:: saved_loc:: attach::mark_tests bridge::orphans::group::job:: relay::tests::連線階段失敗 relay::tests::送到後台才失敗 relay::tests::寄信_ relay::tests::呼叫端自己帶了 relay::tests::其他動作_ relay::tests::假後端的埠 relay::tests::暫時性錯誤 relay::tests::連線失敗的說明 relay::tests::t1778_ relay::tests::關閉時後台連不上 relay::entry_tests:: relay::offline_3201_tests:: relay::closed_port_3031_tests::"
