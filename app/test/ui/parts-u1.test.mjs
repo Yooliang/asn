@@ -9,7 +9,7 @@ import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 import { capsWeb } from '../../ui/shells/caps-web.mjs'
 import { ATTRS_DESKTOP, ATTRS_ANDROID, ATTRS_WEB, applyPlatformAttrs } from '../../ui/shells/platform-attrs.mjs'
-import { mountComponent } from '../helpers/render.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const settle = async m => { for (let i = 0; i < 4; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
@@ -45,7 +45,7 @@ for (const [pname, caps, attrs] of PLATFORMS) {
         const q = s => m.find(s)
         assert.ok(q('section.asn-card > h3.asn-card-title'), '卡片與標題')
         assert.equal(m.findAll('.asn-row').length, 3, '三列')
-        assert.ok(q('.asn-row-hint'), '列的說明')
+        assertNoEl(m.container, '.asn-row-hint', '設定列沒有標籤下的小字：要補充說明用說明鈕 help，不放第二行小字（#4366）')
         const chk = q('button.asn-toggle[role=switch]'); assert.ok(chk, '開關'); assert.equal(chk.getAttribute('aria-checked'), 'false'); assert.ok(q('.asn-toggle-track > .asn-toggle-knob'), '軌道與旋鈕')
         const sel = q('select.asn-select'); assert.deepEqual([...sel.options].map(o => o.value), ['a', 'b'])
         assert.equal(sel.getAttribute('aria-label'), '模式')
