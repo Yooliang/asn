@@ -305,9 +305,9 @@ function spacingTokenClasses(css) {
         const body = text.slice(i + 1, end)
         const at = head.trim().match(/^@([a-z-]+)/i)
         if (at) {
-          const name = at[1].toLowerCase()
-          if (!['property', 'font-face', 'page', 'keyframes', '-webkit-keyframes', 'counter-style'].includes(name)) {
-            visit(body, name === 'scope' ? `${selector} ${head}` : selector)
+          const atRule = at[1].toLowerCase()
+          if (!['property', 'font-face', 'page', 'keyframes', '-webkit-keyframes', 'counter-style'].includes(atRule)) {
+            visit(body, atRule === 'scope' ? `${selector} ${head}` : selector)
           }
         } else {
           if (tokenRe.test(head)) addFrom(selector)
