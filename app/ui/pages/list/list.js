@@ -184,6 +184,7 @@ import { createKeyAcrossLayouts, holdsNewKey } from '../../lib/roster/key-layout
 import { useWideDevice } from './use-wide-device.mjs'
 import { withCloudKeys } from '../../lib/settings/wide-device.mjs'
 import { AsnNoticePage, useNarrowNotice } from '../../parts/notice-page.mjs'
+import { AsnNoticeFeedList } from '../../parts/notice-feed-list.mjs'
 import { UsageSheet } from '../../lib/usage/usage-bar.mjs'
 import { AsnUrlsDrawer } from '../../parts/urls-drawer.mjs'
 import { AsnAskBox, AsnWaitHand } from '../../parts/ask-box.mjs'
@@ -624,6 +625,7 @@ app.component('asn-guide-page', AsnGuidePage)
 app.component('asn-acct-tabs', AsnAcctTabs)
 app.component('asn-page-head', AsnPageHead)
 app.component('asn-notice-list', AsnNoticeList)
+app.component('asn-notice-feed-list', AsnNoticeFeedList)
 await loadAvatarStyle(currentAvatarStyle())
 app.provide(NOTICE_API, authApi)
 app.provide(TAKEOVER_API, taskManagerApi)

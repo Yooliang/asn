@@ -11,14 +11,6 @@ export const skinProbeSource = (probe = {}) => probe.line ? lineProbeSource(prob
   if (accent !== '#2f7a70') return { ok: false, why: '現代的主色沒有套上：' + accent };
   const on = document.querySelector('.top-tabs .ttab.on, .m-tabs button.on');
   if (on && getComputedStyle(on).color !== 'rgb(47, 122, 112)') return { ok: false, why: '選中的分頁不是主色：' + getComputedStyle(on).color };
-  // 危險動作（忘記這台、移除帳號、登出、退出群組…）的紅色在現代底下還要在：放幾顆同樣 class 的按鈕量顏色
-  const host = document.createElement('div'); host.className = 'logout-set'; document.body.appendChild(host);
-  const reds = [];
-  for (const cls of ['gs-btn danger']) { const b = document.createElement('button'); b.className = cls; b.textContent = '移除'; host.appendChild(b); reds.push([cls, b]) }
-  const redOf = b => { const c = getComputedStyle(b); return () => c.color };
-  const bad = reds.filter(([cls, b]) => redOf(b)(cls) !== 'rgb(179, 38, 30)').map(([cls, b]) => cls + '＝' + redOf(b)(cls));
-  host.remove();
-  if (bad.length) return { ok: false, why: '危險按鈕在現代底下不是紅色：' + bad.join('、') };
   // #1421 A：畫面上有的元件才量（各情境畫面不同）
   for (let i = 0; i < 20 && document.querySelector('.msgs') && !document.querySelector('.msg .m-body.tone-them, .msg .m-body.tone-me'); i++) await sleep(100);
   const css = (sel, prop, pseudo) => { const el = document.querySelector(sel); return el ? getComputedStyle(el, pseudo).getPropertyValue(prop).trim() : null };

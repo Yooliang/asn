@@ -1,15 +1,17 @@
-import { isNoticeFriend } from '../lib/notice/notice.mjs'
-import { createFirstSeen, noticeFeed } from '../lib/notice/notice-feed.mjs'
+import { NOTICE_CATS, NOTICE_CAT_ALL, isNoticeFriend } from '../lib/notice/notice.mjs'
+import { createFirstSeen, filterNoticeFeed, noticeFeed } from '../lib/notice/notice-feed.mjs'
+import { AsnNoticeFeedList } from './notice-feed-list.mjs'
 import { claudeLoginLostEither, claudeQuotaOutFromRoster } from '../lib/account/account-roster.mjs'
 import { chatStateIn } from '../lib/notice/ask-box.mjs'
 import { newDevicePendingOf } from '../lib/device/device-replace.mjs'
 import { narrowChatPaneProps } from '../lib/roster/narrow-chat-view.mjs'
-import { AsnButton } from '../lib/core/ui-kit.mjs'
+import { AsnButton, AsnStatus } from '../lib/core/ui-kit.mjs'
 
 export const AsnNoticePage = {
   name: 'AsnNoticePage',
-  components: { AsnButton },
+  components: { AsnButton, AsnStatus, AsnNoticeFeedList },
   props: {
+    unreadCount: { type: Number, default: 0 },
     rows: { type: Array, default: () => [] },
     confirm: { type: Object, default: null },
     chat: { type: Object, default: null },
@@ -22,15 +24,24 @@ export const AsnNoticePage = {
     hintNames: { type: Array, default: () => [] },
     loadOlder: { type: Function, default: null },
   },
-  emits: ['action', 'dismiss', 'yes', 'no', 'go'],
+  emits: ['action', 'dismiss', 'yes', 'no', 'go', 'markAll'],
+  setup(props) {
+    const { computed, ref } = globalThis.Vue
+    const cat = ref(NOTICE_CAT_ALL)
+    const shownLog = computed(() => filterNoticeFeed(props.log, cat.value))
+    const shownRows = computed(() => (cat.value === NOTICE_CAT_ALL ? props.rows : []))
+    return { cat, shownLog, shownRows, NOTICE_CATS, NOTICE_CAT_ALL }
+  },
   template: `<header class="m-head m-chathead">
     <div class="m-head-tx"><div class="m-title">通知</div></div>
   </header>
-  <chat-pane v-if="chat" :friend="chat" :me="me" :log="log" :friend-av="friendAv" :me-av="meAv" v-bind="pane" :photo-api="photoApi" :hint-names="hintNames" :load-older="loadOlder">
+  <asn-notice-feed-list v-model:cat="cat" head-only :cats="NOTICE_CATS" :unread-count="unreadCount" @mark-all="$emit('markAll')"></asn-notice-feed-list>
+  <chat-pane v-if="chat && (cat === NOTICE_CAT_ALL || shownLog.length)" :friend="chat" :me="me" :log="shownLog" :friend-av="friendAv" :me-av="meAv" v-bind="pane" :photo-api="photoApi" :hint-names="hintNames" :load-older="loadOlder">
     <template #local-item="{ m }"><asn-notice-list :rows="[m.row]" :confirm="confirm" @action="(r, id) => $emit('action', r, id)" @dismiss="r => $emit('dismiss', r)" @yes="r => $emit('yes', r)" @no="r => $emit('no', r)"></asn-notice-list></template>
     <template #msg-extra="{ m }"><div class="m-notice-go" v-if="m.go"><asn-button @click="$emit('go', m.go)">{{ m.go.label }}</asn-button></div></template>
   </chat-pane>
-  <asn-notice-list v-else-if="rows.length" :rows="rows" :confirm="confirm" @action="(r, id) => $emit('action', r, id)" @dismiss="r => $emit('dismiss', r)" @yes="r => $emit('yes', r)" @no="r => $emit('no', r)"></asn-notice-list>
+  <div class="m-scroll" v-else-if="chat || (cat !== NOTICE_CAT_ALL && !shownRows.length)"><asn-status kind="empty" text="這一類目前沒有通知。"></asn-status></div>
+  <asn-notice-list v-else-if="shownRows.length" :rows="shownRows" :confirm="confirm" @action="(r, id) => $emit('action', r, id)" @dismiss="r => $emit('dismiss', r)" @yes="r => $emit('yes', r)" @no="r => $emit('no', r)"></asn-notice-list>
   <div class="m-scroll" v-else><div class="empty-list">還沒有通知。</div></div>`,
 }
 
