@@ -2,8 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { ENABLED, gitIn, json, versionFiles, withRepo } from '../helpers/release-line-repo.mjs'
-import { abandonLine, latestVersion, lineSwitchProblem, main, OPENED_MARKER, skippedVersions, SKIPPED_NOTE, writeRelease } from '../../../release/release_pr.mjs'
+import { gitIn, json, versionFiles, withRepo } from '../helpers/release-line-repo.mjs'
+import { abandonLine, latestVersion, main, OPENED_MARKER, skippedVersions, SKIPPED_NOTE, writeRelease } from '../../../release/release_pr.mjs'
 import { COMMIT_PATHS } from '../../../release/release-tag.mjs'
 import { MAIN_LINE_MUST_PASS } from '../../../release/tag_check.mjs'
 
@@ -55,29 +55,13 @@ test('#4661 開線：最新提交的檢查還在跑，從往回找到的綠提�
   })
 })
 
-test('#4661 開線：起點上發布線的總開關沒打開就不開（而且講原因）', () => {
-  withRepo({ enabled: false }, ({ git }) => {
+test('#5097 開線：沒有總開關，起點與主線最新提交都留著舊的「總開關關著」檔也照開', () => {
+  withRepo({ baseFiles: { 'release/release_line.mjs': 'export const RELEASE_LINE_ENABLED = false\n' } }, ({ git }) => {
     const { gh } = fakeGh()
-    const { code, logs } = start(git, gh, ['--release-line'])
-    assert.equal(code, 0)
-    assert.match(logs, /總開關還沒打開/)
-    assert.equal(git(['ls-remote', '--heads', 'origin', 'refs/heads/release/0.3.30']).trim(), '')
-  })
-})
-
-test('#4661 開線：主線最新提交把總開關關掉、檢查還在跑，往回挑到開著的起點也不開', () => {
-  withRepo({}, ({ git, work }) => {
-    git(['checkout', '--quiet', 'main'])
-    fs.writeFileSync(path.join(work, 'release/release_line.mjs'), 'export const RELEASE_LINE_ENABLED = false\n')
-    git(['commit', '--quiet', '-am', '關掉總開關'])
-    git(['push', '--quiet', 'origin', 'main'])
-    const tip = git(['rev-parse', 'HEAD']).trim()
-    git(['checkout', '--quiet', '--detach', 'v0.3.29'])
-    const { gh } = fakeGh({ pending: [tip] })
     const { code, logs } = start(git, gh, [])
     assert.equal(code, 0, logs)
-    assert.match(logs, new RegExp(`不開發版線：主線最新提交 ${tip.slice(0, 8)} 上發布線的總開關還沒打開`))
-    assert.equal(git(['ls-remote', '--heads', 'origin', 'refs/heads/release/0.3.30']).trim(), '')
+    assert.doesNotMatch(logs, /總開關/)
+    assert.notEqual(git(['ls-remote', '--heads', 'origin', 'refs/heads/release/0.3.30']).trim(), '')
   })
 })
 
@@ -91,16 +75,6 @@ test('#4661 開線：主線上的版號停在舊的也照開，版號取標籤�
     const changelog = git(['show', 'FETCH_HEAD:app/CHANGELOG.md'])
     assert.match(changelog, /^# 版本記錄\n\n## 0\.3\.30（/)
     assert.match(changelog, /## 0\.3\.28（2026-12-15）/)
-  })
-})
-
-test('#4661 開線：總開關只出現在註解裡、或讀不到檔，都不算打開', () => {
-  withRepo({}, ({ git }) => {
-    git(['checkout', '--quiet', '--detach', 'origin/main'])
-    fs.writeFileSync(path.join(git(['rev-parse', '--show-toplevel']).trim(), 'release/release_line.mjs'), '// export const RELEASE_LINE_ENABLED = true\nexport const RELEASE_LINE_ENABLED = false\n')
-    git(['commit', '--quiet', '-am', 'comment only'])
-    assert.match(lineSwitchProblem(git, 'HEAD'), /總開關還沒打開/)
-    assert.match(lineSwitchProblem(git, 'HEAD:nowhere'), /讀不到/)
   })
 })
 

@@ -1,18 +1,18 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { RERUN_LIMIT_MS, SPLIT_ERROR, runSuite, splitFiles } from '../../../ci/run-tests-lib.mjs'
+import { tmpDir } from '../helpers/tmp-dir.mjs'
 
 const FIX = fileURLToPath(new URL('./fixtures-3255/', import.meta.url))
 const fix = name => path.join(FIX, `${name}.fix.mjs`)
 const cleanEnv = extra => { const e = { ...process.env, ...extra }; delete e.NODE_TEST_CONTEXT; return e }
 
 function suite(names) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-3255-'))
+  const dir = tmpDir('asn-3255-')
   const said = []
   const code = runSuite({ nodeArgs: ['--test'], files: names.map(fix), cwd: FIX, env: cleanEnv({ ASN_FIX_DIR: dir }), xvfb: false, limitMs: 120000, say: l => said.push(l), stdio: 'pipe' })
   const count = n => (fs.existsSync(path.join(dir, `${n}.count`)) ? Number(fs.readFileSync(path.join(dir, `${n}.count`), 'utf8')) : 0)
@@ -53,7 +53,7 @@ test('#3255 全部通過時不重跑、不出聲', () => {
 })
 
 test('#3255 分辨結果：真的 TAP 裡，頂層檔案帶切包錯誤的才算要重跑', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-3255-'))
+  const dir = tmpDir('asn-3255-')
   const tap = path.join(dir, 'r.tap')
   const names = ['flaky', 'bad', 'fine']
   spawnSync(process.execPath, ['--test', '--test-reporter=tap', `--test-reporter-destination=${tap}`, ...names.map(fix)], { cwd: FIX, env: cleanEnv({ ASN_FIX_DIR: dir }), stdio: 'pipe' })
