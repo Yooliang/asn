@@ -12,7 +12,7 @@ import { COPIED_TEXT, COPY_FAILED_TEXT } from '../chat/copy-actions.mjs'
 const P = Object.freeze({ ...BAR_PRIORITY, rosterFail: 60, askPending: 80, relogin: 75, notSaved: 65, partnerDirectory: 59, sysAlert: 58, partnerSync: 57, updateFailed: 55, updating: 41, updateAvailable: 40 })
 
 export const PLACES = Object.freeze(['A', 'B', 'C', 'D', 'E', 'F'])
-export const PLACE_NAME = Object.freeze({ A: '視窗頂端橫幅', B: '訊息串系統訊息', C: '對話底部狀態列', D: '通知分頁', E: '選項框', F: '右下角小視窗' })
+export const PLACE_NAME = Object.freeze({ A: '視窗頂端橫幅', B: '訊息串系統訊息', C: '對話底部狀態列', D: '通知分頁', E: '選項框', F: '右下角小視窗（電腦）／新訊息橫幅（手機）' })
 export const LEVELS = Object.freeze(['danger', 'warn', 'info', 'plain'])
 export const LEVEL_NAME = Object.freeze({ danger: '危險', warn: '警告', info: '資訊', plain: '一般' })
 export const BACKGROUNDS = Object.freeze(['F', '系統通知', '推播'])
@@ -386,7 +386,7 @@ export const MESSAGES = Object.freeze([
     adjustable: false, place: ['F'], also: [], entry: '', background: '', backend: '',
     level: 'plain', priority: P.other, seconds: 4,
     title: '{peer}', text: '{line}', slots: { peer: '夥伴名', line: '白話' },
-    when: '收到夥伴的新訊息、那段對話不在眼前；設定關掉「右下角通知」就不跳',
+    when: '收到夥伴的新訊息、那段對話不在眼前；設定關掉「右下角通知」就不跳；手機不跳橫幅，只照設定震動',
   }),
   Object.freeze({
     key: 'nudge_in_toast',
@@ -407,7 +407,7 @@ export const MESSAGES = Object.freeze([
     adjustable: false, place: ['F', 'A'], also: [], entry: '', background: '', backend: '',
     level: 'warn', priority: P.failure, seconds: 4,
     title: '{peer}', text: '{peer} 的上下文已用 {pct}%，快要壓縮了', slots: { peer: '夥伴名', pct: '白話' }, action: HANDOVER_ACTION,
-    when: '夥伴的上下文快滿了；要人處理，同時進通知分頁；手機沒有右下角小視窗，前景時改放頂端橫幅，附「換班接手」',
+    when: '夥伴的上下文快滿了；要人處理，同時進通知分頁；手機版的 F 是頂端橫幅，前景時放那裡，附「換班接手」',
   }),
   Object.freeze({
     key: 'digest_msgs',

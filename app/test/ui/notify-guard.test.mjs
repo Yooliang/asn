@@ -19,7 +19,7 @@ test('#4361 畫提示的底層只准通知函式匯入：現有呼叫點記進�
     for (const f of now[k]) if (!(base[k] ?? []).includes(f)) added.push(`${k} ← ${f}`)
     for (const f of base[k] ?? []) if (!now[k].includes(f)) stale.push(`${k} ← ${f}`)
   }
-  assert.deepEqual(added, [], '新的檔案直接用了畫提示的底層（底部條、頂端橫幅宿主、右下角小視窗）。要顯示提示請呼叫 notify(鍵)，並在 app/ui/lib/notice/message-table.mjs 加一列（畫面規範 4A-5）')
+  assert.deepEqual(added, [], '新的檔案直接用了畫提示的底層（底部條、頂端橫幅宿主、右下角小視窗（電腦）／新訊息橫幅（手機））。要顯示提示請呼叫 notify(鍵)，並在 app/ui/lib/notice/message-table.mjs 加一列（畫面規範 4A-5）')
   assert.deepEqual(stale, [], '這些檔案已經不直接用底層了，請把它們從 app/test/golden/notify-bypass.json 刪掉（基準只准減少）')
 })
 
