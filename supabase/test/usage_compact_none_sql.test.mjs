@@ -45,6 +45,13 @@ test('實跑：舊版用戶端不送標記行為不變，compact 為 null 照舊
   assert.equal('compact_limit' in after, true)
 })
 
+test('實跑：不帶標記的一樣列再送是 no-op，節流不失效（#5083）', { skip }, async () => {
+  const db = await boot()
+  await withPartner(db)
+  assert.deepEqual(await put(db, [u(S(1))]), { ok: true, written: 1, unchanged: 0 })
+  assert.deepEqual(await put(db, [u(S(1))]), { ok: true, written: 0, unchanged: 1 })
+})
+
 test('實跑：標記之後舊版列回來，壓縮鍵照舊出現（#5083）', { skip }, async () => {
   const db = await boot()
   await withPartner(db)

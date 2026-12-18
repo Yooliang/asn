@@ -87,7 +87,7 @@ begin
       v_sub := floor((m->>'sub_tokens')::numeric);
       v_compact := case when jsonb_typeof(m->'compact') = 'number' then floor((m->>'compact')::numeric) end;
       v_custom := case when jsonb_typeof(m->'custom_config') = 'boolean' then (m->'custom_config')::boolean end;
-      v_compact_none := jsonb_typeof(m->'compact_none') = 'boolean' and (m->'compact_none')::boolean;
+      v_compact_none := coalesce(jsonb_typeof(m->'compact_none') = 'boolean' and (m->'compact_none')::boolean, false);
       v_age := (m->>'age_s')::numeric;
       v_climit := case when coalesce(jsonb_typeof(m->'compact_limit'), '') = 'number' then
                     case when (m->>'compact_limit')::numeric = floor((m->>'compact_limit')::numeric)
