@@ -155,7 +155,7 @@ mod builders;
 mod client;
 mod inbox_calls;
 mod presence_loop;
-#[cfg_attr(not(test), allow(dead_code))]
+#[cfg(test)]
 mod presence_token;
 mod signed_calls;
 #[allow(unused_imports)]
