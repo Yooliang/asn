@@ -22,11 +22,15 @@ select json_build_object(
     where n.nspname in ('public', 'relay') and c.relkind in ('r', 'p', 'v', 'm') and a.attnum > 0 and not a.attisdropped
   ),
   'indexes', (
-    select coalesce(json_object_agg(schemaname || '.' || indexname, indexdef), '{}'::json)
-    from pg_indexes where schemaname in ('public', 'relay')
+    select coalesce(json_object_agg(n.nspname || '.' || ic.relname,
+                                    pg_get_indexdef(x.indexrelid) || case when x.indisvalid then '' else ' [invalid]' end), '{}'::json)
+    from pg_index x
+    join pg_class ic on ic.oid = x.indexrelid
+    join pg_class t on t.oid = x.indrelid
+    join pg_namespace n on n.oid = t.relnamespace
+    where n.nspname in ('public', 'relay') and t.relkind in ('r', 'm', 'p') and ic.relkind in ('i', 'I')
   ),
   'constraints', (
-    -- 'n'（not null 約束）新版 Postgres 才會列在這裡，欄位那一段已經比過
     select coalesce(json_object_agg(n.nspname || '.' || c.relname || '.' || con.conname, pg_get_constraintdef(con.oid)), '{}'::json)
     from pg_constraint con
     join pg_class c on c.oid = con.conrelid
