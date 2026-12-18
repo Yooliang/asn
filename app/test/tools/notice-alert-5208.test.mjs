@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { RELEASE_PR_EVERY_MS, releasePrRound } from '../../../release/release_pr_launch.mjs'
 import { BLOCKED_NOTICE_MS, makeAlerts, makePost, runOnce } from '../../../release/auto_publish.mjs'
-import { LOCK, T0, alertOf, env, lk, opts, postFails } from '../helpers/auto-publish-env.mjs'
+import { ALERT, LOCK, T0, alertOf, env, lk, opts, postFails } from '../helpers/auto-publish-env.mjs'
 
 const notices = e => alertOf(e).alerts['auto-release-notice']
 
@@ -43,6 +43,6 @@ test('#5208：兩句貼得出去就不留告警', async () => {
   await runOnce(opts, locked.deps)
   for (const w of [e, locked]) {
     assert.equal(w.calls.posts.length, 1)
-    assert.ok(!w.fsMap.has('/w/alert.json'))
+    assert.ok(!w.fsMap.has(ALERT))
   }
 })
