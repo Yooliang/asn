@@ -6,6 +6,7 @@ import { remoteTags } from './deploy_record.mjs'
 import { lineTitleOf, LINE_FETCH_ARGS, RELEASE_LINE_ENABLED, tagOnAcceptedRef } from './release_line.mjs'
 import { lineProblems, OPEN_PR_FULL, OPEN_PR_LIMIT, openListFull } from './line_check.mjs'
 import { lineContentProblems } from './diff_check.mjs'
+import { rewriteIssue } from './line_rewrite.mjs'
 
 export const AUTO_RELEASE_EVERY_MS = 10 * 60 * 1000
 export const STUCK_ROUNDS_TO_POST = 6
@@ -181,6 +182,7 @@ export function lineTagOnce({ git, gh, log, dryRun = false, lineEnabled = RELEAS
     const done = gh(['pr', 'close', String(number), '--repo', DEFAULT_REPO, '--comment', `版本 ${version} 的三個標籤都打好了，這張發版線的 PR 不合併，由程式關掉；分支留給清理。`])
     closed = done.status === 0 ? `；已關掉 PR #${number}` : `；${fail(`關 PR #${number}`, done)}`
   }
+  if (complete) closed += rewriteIssue({ gh, version, number, body: pr.body, dryRun })
   if (!r.tagged.length && !complete) return { status: 'waiting', number, version, tagged: [], waiting: r.waiting, text: `發版線 #${number}（${version}）標籤還沒打：${r.waiting.join('；')}` }
   return { status: r.tagged.length ? 'tagged' : 'closed', number, version, tagged: r.tagged, waiting: r.waiting, text: `發版線 ${version} ${r.tagged.length ? `已打標籤：${r.tagged.join('、')}` : '標籤已齊'}${closed}` }
 }
