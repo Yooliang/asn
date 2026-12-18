@@ -19,7 +19,7 @@ import { startForegroundReread } from '../../lib/core/foreground-reread.mjs'
 import { pageNetwork, pageScreen, windowScreen } from '../../shells/page-screen.mjs'
 import { isRoomChat, roomChatId, roomIdOf, roomPseudoFriend } from '../../lib/mobile/mobile-rooms.mjs'
 import { avatarSrc, isAvatarDataUrl, selfAvatarSrc } from '../../lib/avatar/avatar.mjs'
-import { SINGLE_PANE_BELOW, modeFor, normalizeLook, normalizeSize, chatShown } from '../../lib/roster/merge.mjs'
+import { modeFor, normalizeLook, normalizeSize, chatShown, isNarrow } from '../../lib/roster/merge.mjs'
 import { narrowShell, onDesktopResize } from '../../lib/roster/narrow-shell.mjs'
 import { createNarrowBack } from '../../lib/roster/narrow-back.mjs'
 import { createNarrowFourth, narrowFourthState } from '../../lib/roster/narrow-fourth.mjs'
@@ -140,10 +140,9 @@ const pinnedChat = normalizePinned(savedMe.pinnedChat)
 export const pane = reactive({ showList: false })
 export const modeHere = v => modeFor(v, caps)
 export const ui = reactive({ mode: modeHere(savedMe.winMode),...normalizeLook(savedMe), tabs: [], active: '', pinnedChat, panel: { guide: '', setting: '' } })
-// 視窗寬度的唯一來源（#3180）：窄版、大頭貼欄自動收起、底部訊息列要不要出，都讀這個，不直接讀 window.innerWidth（守門：narrow-shell.test.mjs）。
-// 寬度跨過窄版門檻時，「返回名單」旗標（pane.showList）回到預設、只留選中的夥伴（階段 3a，追蹤單 #3206）；規則在 lib/roster/narrow-shell.mjs 的 resizeState，這裡只接線
-const viewWidth = () => (isPhone ? Math.min(window.innerWidth, SINGLE_PANE_BELOW - 1) : window.innerWidth)
+const viewWidth = () => window.innerWidth
 export const win = reactive({ width: viewWidth() })
+export const hidesOwnTab = () => isPhone && !isNarrow({ mode: ui.mode, width: win.width })
 window.addEventListener('resize', () => onDesktopResize({ win, pane, mode: ui.mode }, viewWidth()))
 const narrowNow = () => narrowShell({ mode: ui.mode, width: win.width, active: ui.active, hasTabs: ui.tabs.length > 0, showList: pane.showList })
 export const narrowColumn = () => narrowNow().column
@@ -157,8 +156,10 @@ export const narrowBack = createNarrowBack({
   showList: () => { pane.showList = true; void Promise.resolve().then(() => narrowBack.whenSettled()).then(() => narrowFourth.comeBack()) },
   showChat: () => { pane.showList = false },
   showChatOf: id => chatBack(id),
+  releaseFourth: () => narrowFourth.release(),
   setSheet: record => { narrowSheetNav.sheet = record }, phone: () => isPhone,
 })
+window.addEventListener('resize', () => narrowBack.relayout())
 export const narrowFourthSt = reactive(narrowFourthState())
 export const narrowSetSt = reactive({ acctTab: 'devices' })
 export const narrowLeaveSt = reactive(narrowLeaveState())
