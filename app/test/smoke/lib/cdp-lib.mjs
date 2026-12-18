@@ -57,38 +57,28 @@ export const argText = a => a.value !== undefined ? (typeof a.value === 'string'
 export const killTree = pid => {
   if (!pid) return
   if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' })
-  else { try { process.kill(pid, 'SIGKILL') } catch { /* 已結束 */ } }
+  else { try { process.kill(pid, 'SIGKILL') } catch { } }
 }
 
-// 收尾：關瀏覽器那一棵、關靜態伺服器、刪瀏覽器的暫存設定資料夾與測試檔資料夾；只做一次。
-// 程式結束與 SIGINT／SIGTERM 時自動呼叫，回傳的函式也讓腳本在 finally 裡自己叫。
-// child、profile 在腳本裡是之後才指定的變數，所以用函式取（pid、profile）；files 回傳要刪的資料夾陣列（還沒建好時取值丟錯也沒關係，當作沒有）
-export const installCleanup = ({ pid, profile, servers = [], files = () => [] }) => {
+export const installCleanup = ({ pid, profile, servers = [] }) => {
   let cleaned = false
   const cleanup = () => {
     if (cleaned) return
     cleaned = true
-    killTree(pid())   // 只關自己啟動並記下 PID 的那一棵
-    for (const s of servers) { try { s.close() } catch { /* 已關 */ } }
+    killTree(pid())
+    for (const s of servers) { try { s.close() } catch { } }
     const dir = profile()
-    if (dir) { try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }) } catch { /* 暫存而已 */ } }
-    try { for (const f of files()) fs.rmSync(f, { recursive: true, force: true }) } catch { /* 還沒建或已刪：暫存而已 */ }
+    if (dir) { try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }) } catch { } }
   }
   process.on('exit', cleanup)
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { cleanup(); process.exit(130) })
   return cleanup
 }
 
-// 一次「伺服器＋瀏覽器」的生命週期（smoke-ui、ui-shots、hit-targets、settings-effects 共用）。
-// dirs＝要各開一台靜態伺服器的 ui 資料夾（每份一台，依序對應 body 收到的網址）；files＝要在收尾時一併刪掉的暫存檔。
-// run 做完整的主流程：伺服器開在隨機埠 → 起瀏覽器並接上偵錯連線 → body(cdp, 各伺服器網址) → 關連線；
-// 中間任何一步丟錯都交給 onError(e)；不論成敗，最後都只關自己記下 PID 的那一棵瀏覽器、自己建的暫存資料夾與伺服器。
-// tmpPrefix＝暫存資料夾名稱開頭；launch＝launchBrowser 的其餘選項；
-// onLaunch(child, 各伺服器網址)＝瀏覽器行程起來、還沒等到偵錯連線時叫一次（要印 PID 的腳本用）；pid()＝目前那棵瀏覽器的 PID
-export const makeBrowserSession = ({ dirs, files = () => [] }) => {
+export const makeBrowserSession = ({ dirs }) => {
   const servers = dirs.map(makeStaticServer)
   let child = null, profile = ''
-  const cleanup = installCleanup({ pid: () => child?.pid, profile: () => profile, servers, files })
+  const cleanup = installCleanup({ pid: () => child?.pid, profile: () => profile, servers })
   const start = async ({ browserPath, tmpPrefix, fatal, launch = {}, onLaunch }) => {
     profile = fs.mkdtempSync(path.join(os.tmpdir(), tmpPrefix))
     const browser = launchBrowser({ browserPath, profile, fatal, ...launch })

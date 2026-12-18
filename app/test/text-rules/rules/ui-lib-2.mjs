@@ -29,7 +29,7 @@ export default {
     { op: 'has', pat: 't.onData(', why: '守門：xterm 收輸入、沒有捲動記錄；輸入只接 onData，不走舊的 term_send／term_answer', from: 'term-view.test.mjs:131', msg: '按鍵從 onData 來' },
     { op: 'notMatch', pat: /\.onBinary|\.onKey\b|term_send|term_answer/, why: '守門：xterm 收輸入、沒有捲動記錄；輸入只接 onData，不走舊的 term_send／term_answer', from: 'term-view.test.mjs:132', msg: '不接二進位輸入，也不走舊的送字命令' },
     { op: 'notMatch', pat: /https?:\/\//, why: '守門：xterm 釘版本、打包進 ui/vendor、不走 CDN', from: 'term-view.test.mjs:213', msg: '不連外' },
-    { op: 'match', pat: /<asn-button class="term-view-latest" v-if="behind" @click="jumpLatest">/, why: '「回到最新」接線：按了把外層捲到最底並恢復跟隨；放在畫面區右下角內側、改用共用 AsnButton（#904、#2105）', from: 'term-view.test.mjs:285' },
+    { op: 'match', pat: /<asn-button class="term-view-latest" v-if="behind && !pendingPaste" @click="jumpLatest">/, why: '「回到最新」接線：按了把外層捲到最底並恢復跟隨；放在畫面區右下角內側、改用共用 AsnButton（#904、#2105）', from: 'term-view.test.mjs:285' },
     { op: 'match', pat: /const toBottom = \(\) => \{[\s\S]{0,200}follow\.resume\(top\)[\s\S]{0,80}host\.value\.scrollTop = top/, why: '「回到最新」接線：按了把外層捲到最底並恢復跟隨；放在畫面區右下角內側、改用共用 AsnButton（#904、#2105）', from: 'term-view.test.mjs:286' },
     { op: 'match', pat: /const jumpLatest = \(\) => \{ resumeLive\(\)/, why: '「回到最新」接線：按了把外層捲到最底並恢復跟隨；放在畫面區右下角內側、改用共用 AsnButton（#904、#2105）', from: 'term-view.test.mjs:287', msg: '按了回到最新：解除凍結＋捲到最底（#904 B3）' },
     { op: 'match', pat: /t\.attachCustomWheelEventHandler\(\(\) => false\)[\s\S]*t\.onData\(/, why: '「回到最新」接線：按了把外層捲到最底並恢復跟隨；放在畫面區右下角內側、改用共用 AsnButton（#904、#2105）', from: 'term-view.test.mjs:288', msg: '滾輪仍交給外層，排在 onData 之前' },

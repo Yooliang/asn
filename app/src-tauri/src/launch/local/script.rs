@@ -1,7 +1,6 @@
-//! 開視窗用的腳本與命令列：PowerShell 腳本、Windows 命令列引號、終端服務（mux）的包裝命令、視窗啟動參數。
 use super::*;
+use super::batch;
 
-/// PowerShell 單引號字串（內部單引號加倍），整串都是字面值，不會展開 $ 或反引號。
 #[cfg_attr(not(windows), allow(dead_code))]
 pub(in crate::launch) fn ps_quote(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);
@@ -102,6 +101,10 @@ pub(crate) enum PsRun {
     Call(String),
 }
 
+fn ps_process(argv: &[String]) -> PsRun {
+    PsRun::Process(vec![format!("$psi = New-Object Diagnostics.ProcessStartInfo {}, {}", ps_quote(&argv[0]), ps_quote(&mux_cmdline(argv))), "$psi.UseShellExecute = $false".to_string()])
+}
+
 pub(crate) fn ps_run(argv: &[String], path: Option<&str>, is_file: &dyn Fn(&Path) -> bool, avoid_batch: bool) -> PsRun {
     let first = argv.first().map(String::as_str).unwrap_or("");
     let found = if Path::new(first).extension().is_some() {
@@ -116,9 +119,12 @@ pub(crate) fn ps_run(argv: &[String], path: Option<&str>, is_file: &dyn Fn(&Path
         hit.map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| first.to_string())
     };
     let low = found.to_ascii_lowercase();
+    if let Some(direct) = batch::direct(argv, path, is_file) {
+        return ps_process(&direct);
+    }
     if low.ends_with(".exe") {
         let argv: Vec<String> = std::iter::once(found.clone()).chain(argv.iter().skip(1).cloned()).collect();
-        return PsRun::Process(vec![format!("$psi = New-Object Diagnostics.ProcessStartInfo {}, {}", ps_quote(&found), ps_quote(&mux_cmdline(&argv))), "$psi.UseShellExecute = $false".to_string()]);
+        return ps_process(&argv);
     }
     let sibling = Path::new(&found).with_extension("ps1");
     let command = if avoid_batch && (low.ends_with(".cmd") || low.ends_with(".bat")) && is_file(&sibling) { sibling.to_string_lossy().into_owned() } else { first.to_string() };
@@ -182,12 +188,10 @@ pub(super) fn is_cmd_switch(argv: &[String]) -> bool {
     matches!(stem.as_deref(), Some("cmd") | Some("cmd.exe")) && argv.get(1).is_some_and(|a| a.eq_ignore_ascii_case("/c") || a.eq_ignore_ascii_case("/k"))
 }
 
-/// 要交給 ProcessStartInfo 的命令列（不含程式本身）。
-/// 一般程式照 [`win_cmdline`]。`cmd /c <程式> <參數…>` 要特別處理：cmd 對 /c 後面的字串有自己的去引號規則
-/// （第一個字元是引號時，除非「剛好兩個引號、中間沒有 &<>()@^| 特殊字元、有空白、而且是個存在的執行檔」，
-/// 否則會把第一個和最後一個引號拿掉），路徑含空白或括號（Program Files (x86)）又帶別的引號參數就會被拆錯。
-/// 所以整串外面再包一層引號，cmd 拿掉的就是這一層，裡面原樣。
 pub(crate) fn mux_cmdline(argv: &[String]) -> String {
+    if let Some(line) = batch::cmd_line(argv) {
+        return line;
+    }
     if is_cmd_switch(argv) {
         let inner = win_cmdline(&argv[2..]);
         return if inner.is_empty() { argv[1].clone() } else { format!("{} \"{}\"", argv[1], inner) };
@@ -195,11 +199,11 @@ pub(crate) fn mux_cmdline(argv: &[String]) -> String {
     if argv.len() > 1 { win_cmdline(&argv[1..]) } else { String::new() }
 }
 
-/// 交給包裝殼之前先把指令解析好：ProcessStartInfo 不像 `&` 會找 PATHEXT，也不能直接跑 .ps1。
-/// 裸名（沒有路徑、沒有副檔名）照 `path`（窗格的 PATH）與 .exe／.cmd／.bat／.ps1 的順序找；找不到就原樣交出去，由包裝殼明確回無法啟動。
-/// .ps1 改由 PowerShell 跑。其他照舊
 pub(crate) fn resolve_for_wrap(argv: &[String], path: Option<&str>, is_file: &dyn Fn(&Path) -> bool) -> Vec<String> {
     let Some(first) = argv.first() else { return Vec::new() };
+    if let Some(direct) = batch::direct(argv, path, is_file) {
+        return direct;
+    }
     let bare = !first.contains(['\\', '/']) && Path::new(first).extension().is_none();
     let mut prog = first.clone();
     if bare {
@@ -213,6 +217,9 @@ pub(crate) fn resolve_for_wrap(argv: &[String], path: Option<&str>, is_file: &dy
     let rest = argv[1..].iter().cloned();
     if prog.to_ascii_lowercase().ends_with(".ps1") {
         return ["powershell.exe", "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"].iter().map(|s| s.to_string()).chain(std::iter::once(prog)).chain(rest).collect();
+    }
+    if batch::is_batch(&prog) && Path::new(&prog).is_file() {
+        return batch::through_cmd(&prog, rest);
     }
     std::iter::once(prog).chain(rest).collect()
 }

@@ -15,6 +15,7 @@ on:
       - ASN 後端測試
       - ASN Linux 建置
       - site-deploy
+      - ASN 畫面截圖比對
     types:
       - completed
 

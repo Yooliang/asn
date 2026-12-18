@@ -9,9 +9,9 @@ const DIR = new URL('../migrations/', import.meta.url)
 export const SNAPSHOT_SQL = new URL('./schema-snapshot.sql', import.meta.url)
 const SECTIONS = ['functions', 'columns', 'indexes', 'constraints']
 const LABEL = { functions: '函式', columns: '欄位', indexes: '索引', constraints: '約束' }
-const KIND = { missing: '正式庫沒有', different: '正式庫是別的版本', extra: '應該已經拿掉、正式庫還在' }
+export const INVALID_MARK = ' [invalid]'
+const KIND = { missing: '正式庫沒有', different: '正式庫是別的版本', invalid: '正式庫的索引無效（建到一半失敗），要刪掉重建', extra: '應該已經拿掉、正式庫還在' }
 
-/** Supabase 本來就有、pglite 沒有的那幾樣（只給套 migration 用） */
 export const SUPABASE_STUBS = `create role service_role; create role anon; create role authenticated; create schema auth;
   create table auth.users(id uuid primary key, email text, created_at timestamptz default now());
   create schema storage;
@@ -48,12 +48,11 @@ export async function expectedSchema(PGlite, files, read = readMigration) {
   } finally { await db.close() }
 }
 
-/** 正式庫多出來、migration 從沒提過的東西不算；migration 拿掉過的還在才算 */
 export function compare({ schema, origin, removed }, actual) {
   const out = []
   for (const s of SECTIONS) {
     for (const [key, value] of Object.entries(schema[s])) {
-      const kind = !(key in actual[s]) ? 'missing' : actual[s][key] !== value ? 'different' : null
+      const kind = !(key in actual[s]) ? 'missing' : actual[s][key] === value ? null : actual[s][key] === value + INVALID_MARK ? 'invalid' : 'different'
       if (kind) out.push({ section: s, key, kind, file: origin.get(`${s} ${key}`) })
     }
     for (const key of Object.keys(actual[s])) {

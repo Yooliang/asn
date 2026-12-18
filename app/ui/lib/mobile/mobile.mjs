@@ -88,9 +88,6 @@ export const NUDGE_VIBRATE_MS = 300
 export const MSG_VIBRATE_MS = 60
 export const vibratePhone = (bridge, ms, nav = globalThis.navigator) => { if (!ms) return; if (bridge) bridge.vibrate(ms); else nav?.vibrate?.(ms) }
 
-export const BANNER_MS = 4000
-export const CONTEXT_BANNER_MS = 10000
-
 export async function savePhotoOnPhone(path, bridge) {
   if (!path) return null
   const out = bridge ? bridge.exportFile(path) : null
