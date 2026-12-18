@@ -12,20 +12,25 @@ const skip = process.platform !== 'linux' && '只在 Linux 跑（腳本只給 Li
 const write = (file, text, mode = 0o644) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text, { mode }) }
 const read = file => fs.readFileSync(file, 'utf8')
 
-function world({ argv = 'run', restart = 'on-failure', active = true } = {}) {
+function world({ argv = 'run', restart = 'on-failure', active = true, oomd = false, oldSystemd = false, dropIn = '', unit = '[Service]\nKillMode=process\n' } = {}) {
   const root = tmpDir('asn-move-')
   const p = n => path.join(root, n)
   write(p('old/asn-bridge'), '#!/bin/sh\necho old\n', 0o755)
   for (const b of ['asn-bridge', 'asn-cli']) write(p(`new/${b}`), `#!/bin/sh\necho "${b} 新版 selfcheck"\n`, 0o755)
   write(p('home/.local/bin/asn-cli'), 'hand placed', 0o755)
+  write(p('units/asn-bridge.service'), unit)
+  if (dropIn) write(p('units/asn-bridge.service.d/10-own.conf'), dropIn)
   write(p('systemctl'), `#!/bin/sh
 echo "$*" >> ${p('calls')}
 case "$*" in
+  *--property=OOMPolicy*) ${oldSystemd ? ':' : 'echo stop'} ;;
   *--property=FragmentPath*) echo /etc/systemd/system/asn-bridge.service ;;
   *--property=User*) id -un ;;
   *--property=ExecStart*) echo '{ path=${p('old/asn-bridge')} ; argv[]=${p('old/asn-bridge')} ${argv} ; ignore_errors=no ; pid=0 }' ;;
   *--property=Restart*) echo ${restart} ;;
+  is-active*systemd-oomd*) exit ${oomd ? 0 : 3} ;;
   is-active*) exit ${active ? 0 : 3} ;;
+  cat*) cat ${p('units/asn-bridge.service')} ${p('units/asn-bridge.service.d')}/*.conf 2>/dev/null ;;
 esac
 `, 0o755)
   const env = { ...process.env, ASN_MOVE_SYSTEMCTL: p('systemctl'), ASN_MOVE_UNIT_DIR: p('units'), ASN_MOVE_LIB_DIR: p('lib'), ASN_MOVE_HOME: p('home'), ASN_MOVE_SETTLE: '0', ASN_MOVE_TEST: '1' }
@@ -195,4 +200,55 @@ test('#3175 換回到一半改名失敗：已換的還原、不留半套與暫�
   assert.equal(read(g.at('asn-cli')), 'old asn-cli')
   assert.ok(!fs.existsSync(g.at('update-pending')) && !fs.existsSync(g.at('update-rollback-failed')))
   assert.deepEqual(fs.readdirSync(g.dir).filter(f => f.endsWith('.undo') || f.endsWith('.tmp')), [])
+})
+
+test('#5087 單元沒寫過 OOMPolicy 才補 40 號檔；本人寫過的不動；重跑不重複補；起不來撤回時一併撤掉', { skip }, () => {
+  const bare = world()
+  const oom = bare.p('units/asn-bridge.service.d/40-asn-oom.conf')
+  const first = bare.run('--from', bare.p('new'))
+  assert.equal(first.status, 0, first.stderr)
+  assert.match(first.stdout, /已替 asn-bridge\.service 補上「記憶體用完時只停掉那個程序，不停整個服務」的設定/)
+  assert.equal(read(oom), '[Service]\nOOMPolicy=continue\n')
+  assert.doesNotMatch(bare.run('--from', bare.p('new')).stdout, /已替 asn-bridge\.service 補上/)
+  const own = world({ unit: '[Service]\nOOMPolicy=stop\n' })
+  const r = own.run('--from', own.p('new'))
+  assert.equal(r.status, 0, r.stderr)
+  assert.doesNotMatch(r.stdout, /已替 asn-bridge\.service 補上/)
+  assert.equal(fs.existsSync(own.p('units/asn-bridge.service.d/40-asn-oom.conf')), false)
+  const dead = world({ active: false })
+  assert.notEqual(dead.run('--from', dead.p('new')).status, 0)
+  assert.equal(fs.existsSync(dead.p('units/asn-bridge.service.d/40-asn-oom.conf')), false)
+})
+
+test('#5087 這台開著 systemd-oomd：搬位置講白話，沒開就不講', { skip }, () => {
+  const on = world({ oomd: true })
+  assert.match(on.run('--from', on.p('new')).stdout, /這台開著 systemd-oomd：記憶體吃緊時它會把整個服務群組一起停掉/)
+  const off = world()
+  assert.doesNotMatch(off.run('--from', off.p('new')).stdout, /systemd-oomd/)
+})
+
+test('#5087 systemd 太舊不認得 OOMPolicy：講白話、不寫 40 號檔；覆寫檔本人寫過的不補；註解掉的不算；寫不進 40 號檔講白話並照常搬', { skip }, () => {
+  const old = world({ oldSystemd: true })
+  const r = old.run('--from', old.p('new'))
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stdout, /這台的 systemd 版本太舊/)
+  assert.doesNotMatch(r.stdout, /已替 asn-bridge\.service 補上/)
+  assert.equal(fs.existsSync(old.p('units/asn-bridge.service.d/40-asn-oom.conf')), false)
+  const own = world({ dropIn: '[Service]\nOOMPolicy=kill\n' })
+  const o = own.run('--from', own.p('new'))
+  assert.equal(o.status, 0, o.stderr)
+  assert.doesNotMatch(o.stdout, /已替 asn-bridge\.service 補上/)
+  const commented = world({ unit: '[Service]\nKillMode=process\n#OOMPolicy=stop\n' })
+  assert.match(commented.run('--from', commented.p('new')).stdout, /已替 asn-bridge\.service 補上/)
+  if (process.getuid() !== 0) {
+    const blocked = world()
+    const dir = blocked.p('units/asn-bridge.service.d')
+    write(blocked.drop, '')
+    fs.chmodSync(dir, 0o555)
+    const b = blocked.run('--from', blocked.p('new'))
+    fs.chmodSync(dir, 0o755)
+    assert.equal(b.status, 0, b.stderr)
+    assert.match(b.stdout, /寫不進 \S+40-asn-oom\.conf/)
+    assert.match(read(blocked.drop), /ExecStart=/)
+  }
 })

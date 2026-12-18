@@ -396,6 +396,7 @@ start_service() {
   [ "$service_exists" = yes ] || oom_supported || true
   if self_updating; then
     restart=$changed
+    ! systemctl is-active --quiet systemd-oomd || say "這台開著 systemd-oomd：記憶體吃緊時它會把整個服務群組一起停掉（含夥伴），上面的設定擋不住它。要避開需要在這台的系統上另外設定，ASN 不會替你改。"
   else
     restart=no
     $sudo_cmd sh "$tmp/move-install.sh" --from "$tmp" </dev/null || fail "服務沒有改成能從手機更新的設定，原因見上一行"
