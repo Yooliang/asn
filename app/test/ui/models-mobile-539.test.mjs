@@ -131,7 +131,7 @@ test('手機接線：對話頁不放任何按鈕列（手機版、電腦版都�
   assert.match(pane, /<action-bar [^>]*v-if="!noBar && !isNotice && \(!isRoom/, 'noBar 時電腦版的功能列也不出現')
   const frame = read('ui/parts/phone-frame.mjs')
   assert.ok(frame.indexOf('v-for="i in view.rows"') < frame.indexOf('v-for="g in view.groups"'), '喚醒、切換模型在選單最前面，邀請排後面')
-  assert.match(pane, /class="tool icon call" type="button" v-if="showCallBtn && !displayOnly"/, '通話鈕照舊在輸入列')
+  assert.match(pane, /class="tool icon call" type="button" v-if="showCallBtn && noBar && !displayOnly"/, '手機對話頁（noBar）通話鈕照舊在輸入列')
 })
 
 test('個人訊息的「背景工作 N 件」：手機（noBar）保留，電腦版照舊拿掉', () => {
