@@ -207,3 +207,32 @@ test('守門：兩端 transport、Rust 指令（電腦與手機清單都有）�
   assert.match(d[1], /\brelay_read_sync\b/); assert.match(mob[1], /\brelay_read_sync\b/)
   assert.match(srcModule('relay.rs'), /pub async fn read_sync_signed[\s\S]*?ok_or_else\(\|\| crate::err_code::signed_out\("無法同步已讀"\)\)\?;[\s\S]*?api_signed\("read_sync"/)
 })
+
+test('降量（#5114）：沒有未讀也沒有待送就不打 read_sync；有紅點、待送、強制補打才打', async () => {
+  const acct = fakeAccount()
+  const A = device(acct, [mailAt('1', 1000)])
+  await A.start(); await sleep(50)
+  A.markRead(FID); await A.syncReads()
+  const settled = acct.calls.length
+  await A.syncReads(); await A.refreshRoster(); await sleep(50)
+  assert.equal(acct.calls.length, settled, '沒未讀、沒待送：定期同步與名單刷新都不打')
+  await A.syncReads(true)
+  assert.equal(acct.calls.length, settled + 1, '強制補打（剛連線／換帳號）照打一次')
+  const B = device(acct, [mailAt('2', 1000)])
+  await B.start(); await sleep(50)
+  assert.equal(unreadOf(B), 0, '啟動第一次補打取回別台已讀，紅點消掉')
+  await A.stop(); await B.stop()
+})
+
+test('降量（#5114）：第一次補打失敗（沒登入）不算數，登入後下一次照打', async () => {
+  const acct = fakeAccount(); acct.signedOut = true
+  const A = device(acct, [])
+  await A.start(); await sleep(50)
+  assert.deepEqual(acct.calls, [])
+  acct.signedOut = false
+  await A.syncReads()
+  assert.equal(acct.calls.length, 1, '沒登入時那次失敗，登入後即使沒未讀也補打一次')
+  await A.syncReads()
+  assert.equal(acct.calls.length, 1, '補打成功後沒未讀就不再打')
+  await A.stop()
+})

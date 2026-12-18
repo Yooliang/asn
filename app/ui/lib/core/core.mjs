@@ -121,7 +121,7 @@ export class AsnCore {
     this.contextWatch = createContextWatch()   // 上下文升破 80％的提醒記錄（只在記憶體）
     this.hub = hub ?? createEventHub({ log: m => this.log(m), warn: m => console.warn('[ASN]', m) })   // 訂閱與扇出都委派給事件中心（#2038）；Rust 事件的橋由 tauri.mjs 的 bindRustEvents 接上
     this.timers = []
-    this.paced = createCoreTimers({ screen, network, now, refreshList: () => this.refreshRoster(), pullInbox: () => this.pull('poll'), syncReads: () => this.syncReads(), failing: () => this.conn === 'off', readsDue: () => Object.keys(this.readDirty).length > 0 || [...this.friends.values()].some(f => f.unread > 0 && !f.archived && readKey(f)) })   // 名單與收信定時器的節奏（#2161）；readsDue＝有別台讀了就能消的紅點，或有沒送出的已讀
+    this.paced = createCoreTimers({ screen, network, now, refreshList: () => this.refreshRoster(), pullInbox: () => this.pull('poll'), syncReads: () => this.syncReads(), failing: () => this.conn === 'off', readsDue: () => this.#readsDue() })
     this.pulling = this.again = false
     this.statusPulling = false
     this.statusAgain = false
@@ -134,6 +134,7 @@ export class AsnCore {
     this.readOff = false
     this.readTimer = null
     this.readBusy = false
+    this.readSynced = false
     this.olderBusy = new Set()
     this.olderDone = new Set()
     this.viewBase = VIEW_BASE
@@ -233,7 +234,7 @@ export class AsnCore {
     this.rosterLoaded = true
     this.#mergeLegacyNotice()
     this.emit('state')
-    void this.syncReads()   // 定期順便取回別台設備的已讀、補送沒送出的
+    void this.syncReads()
     await this.#syncAvatars(members)
   }
 
@@ -356,7 +357,7 @@ export class AsnCore {
     } catch (e) { return { ok: false, error: e.message } }
   }
 
-  #setConn(c, why = '') { if (c === 'on') this.paced.reached(); if (this.conn !== c || this.connWhy !== why) { this.conn = c; this.connWhy = c === 'off' ? why : ''; this.emit('state') } }
+  #setConn(c, why = '') { if (c === 'on' && this.conn === 'off') this.readSynced = false; if (c === 'on') this.paced.reached(); if (this.conn !== c || this.connWhy !== why) { this.conn = c; this.connWhy = c === 'off' ? why : ''; this.emit('state') } }
   #decorate(f) { return { ...f, hue: hueOf(f.id), dp: initial(f.nick) } }
 
   // ---------- 收信 ----------
@@ -375,8 +376,7 @@ export class AsnCore {
         // 手機沒開 App 時留下的舊信（backlogAfterMs，只有手機版設）一樣合併
         const backlog = m => m?.spooled === true || (this.backlogAfterMs > 0 && this.now() - (Date.parse(m?.created_at) || this.now()) > this.backlogAfterMs)
         const fresh = messages.filter(m => backlog(m) && forMe(m) && !this.seen.has(m.id))
-        // 手機積信：先取回別台設備的已讀位置，電腦看過的信才不會又算未讀、又跳提示
-        if (this.backlogAfterMs > 0 && fresh.length) await withTimeout(this.syncReads(), Math.min(this.stepMs, BACKLOG_READ_WAIT_MS), 'readSync').catch(e => this.log(`read_sync skipped: ${e.message}`))
+        if (this.backlogAfterMs > 0 && fresh.length) await withTimeout(this.syncReads(true), Math.min(this.stepMs, BACKLOG_READ_WAIT_MS), 'readSync').catch(e => this.log(`read_sync skipped: ${e.message}`))
         const quiet = fresh.length > SPOOL_QUIET_OVER
         let quietN = 0, quietLast = null
         for (const m of messages) {
@@ -728,10 +728,10 @@ export class AsnCore {
     if (this.readOff || this.readTimer || typeof this.transport.readSync !== 'function') return
     this.readTimer = setTimeout(() => { this.readTimer = null; void this.syncReads() }, READ_DEBOUNCE_MS)
   }
-  // 一次呼叫＝送出待送的已讀位置＋取回整個帳號的已讀位置，合併（取較新）後把已經在別台讀過的未讀消掉。
-  // 沒登入（本機行為不變）、後台還沒支援（404，這次執行不再問）、連不上（待送清單留著，下次補送）都靜默
-  async syncReads() {
+  #readsDue() { return Object.keys(this.readDirty).length > 0 || [...this.friends.values()].some(f => f.unread > 0 && !f.archived && readKey(f)) }
+  async syncReads(force = false) {
     if (this.readOff || this.readBusy || typeof this.transport.readSync !== 'function') return
+    if (!force && this.readSynced && !this.#readsDue()) return
     this.readBusy = true
     try {
       const marks = batchOf(this.readDirty)
@@ -739,8 +739,10 @@ export class AsnCore {
       for (const m of marks) if (this.readDirty[m.key] === m.at) delete this.readDirty[m.key]
       if (marks.length) this.#scheduleSave()
       this.#applyRemoteMarks(cleanMarks(r?.marks))
+      this.readSynced = true
       if (Object.keys(this.readDirty).length) this.#scheduleReadSync()
     } catch (e) {
+      this.readSynced = false
       if (readSyncUnsupported(e.message)) this.readOff = true
       else if (!readSyncSignedOut(e)) this.log(`read_sync failed: ${e.message}`)
     } finally { this.readBusy = false }
