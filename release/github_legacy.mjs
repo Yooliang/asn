@@ -8,8 +8,6 @@
 //   node release/github_legacy.mjs --verify   不登入、匿名從 GitHub 下載每個檔比對 sha256，全部一致才算完成
 // 規則：
 //   - 只上傳、不刪：不呼叫 gh release delete，也不用 --clobber。GitHub 上已經有同名的檔：大小一樣就略過，不一樣就停下來報錯，不覆蓋
-//   - 上傳前一定先核對：從官網下載的檔 sha256 或大小跟清單不符，那一版不傳
-//   - 不碰任何權杖：gh 用這台電腦現有的登入（gh auth），這裡不讀也不印
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -98,7 +96,6 @@ export async function apply(steps, { gh, ghUpload, fetchFn = fetch, tmp, log = (
   })
 }
 
-/** 匿名從 GitHub 下載每個檔比對；回 { ok: [檔名], bad: [說明] } */
 export async function verify(manifest, { fetchFn = fetch, log = () => {} } = {}) {
   const ok = [], bad = []
   for (const r of manifest) {

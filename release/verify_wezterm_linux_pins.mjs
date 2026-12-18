@@ -2,8 +2,6 @@
 // 用法：node release/verify_wezterm_linux_pins.mjs [--pins <pins.json>] [--dl-dir <資料夾>] [--expect-self-built]
 //   --pins              指定 pins 檔（預設 build/wezterm-pins.json）；切換前可拿「填了候選值的副本」先驗
 //   --dl-dir            下載與暫存的資料夾；裡面已有同名檔就直接用（不重抓），沒有就下載進去（預設用系統暫存夾裡新建的資料夾）
-//   --expect-self-built pins 的 linux 段必須是自建版；還是上游版就失敗（切換之後的發版流程要帶這個）
-// 結束碼：0＝全部通過，或 linux 仍是上游版（會明確印出「略過」）；1＝有任何一項不符、清單是空的、或參數不對。
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
