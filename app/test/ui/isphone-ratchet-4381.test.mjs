@@ -15,6 +15,32 @@ const UPDATE = 'ASN_GOLDEN_UPDATE=1 node --test test/ui/isphone-ratchet-4381.tes
 
 const countIsPhone = src => (src.match(/(?<![\w$])isPhone(?![\w$])/g) ?? []).length
 
+const NAME = '[A-Za-z_$][\\w$]*'
+const ALIAS_PATTERNS = [
+  new RegExp(`(?<![\\w$])isPhone\\s+as\\s+(${NAME})`, 'g'),
+  new RegExp(`\\b(?:const|let|var)\\s*\\{[^{}]*?(?<![\\w$])isPhone\\s*:\\s*(${NAME})[^{}]*\\}\\s*=`, 'g'),
+  new RegExp(`\\{[^{}]*?(?<![\\w$])isPhone\\s*:\\s*(${NAME})[^{}]*\\}\\s*(?:=[^)]*)?\\)\\s*(?:=>|\\{)`, 'g'),
+  new RegExp(`(?<![\\w$.=!<>])(${NAME})\\s*=(?!=)\\s*(?:!!\\s*\\(?\\s*|Boolean\\s*\\(\\s*|\\(\\s*)?(?:[\\w$]+(?:\\?\\.|\\.)\\s*)?isPhone(?![\\w$])\\s*\\)?(?=\\s*(?:[;,)\\n}]|$))`, 'g'),
+]
+
+function findAliases(src) {
+  const found = []
+  for (const re of ALIAS_PATTERNS) {
+    for (const m of src.matchAll(re)) if (m[1] !== 'isPhone') found.push(m[1])
+  }
+  return found
+}
+
+function scanAliases(dir = UI, out = []) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, e.name)
+    if (e.isDirectory()) { if (!SKIP_ANY.has(e.name) && !(dir === UI && SKIP_TOP.has(e.name))) scanAliases(full, out); continue }
+    if (!/\.(m?js|html)$/.test(e.name)) continue
+    for (const name of findAliases(fs.readFileSync(full, 'utf8'))) out.push(`${path.relative(UI, full).split(path.sep).join('/')}：${name}`)
+  }
+  return out
+}
+
 function scan(dir = UI, out = {}) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, e.name)
@@ -52,6 +78,40 @@ test('#4381 只准減少：畫面程式不准新增 isPhone 分支，新檔不�
 test('#4381 減少了要更新基準，基準才會越變越短', () => {
   const better = Object.entries(baseline).filter(([f, n]) => (now[f] ?? 0) < n).map(([f, n]) => `${f}：基準 ${n}，現在 ${now[f] ?? 0}`)
   assert.deepEqual(better, [], `isPhone 變少了，請執行 ${UPDATE} 更新基準：\n${better.join('\n')}`)
+})
+
+test('#5007 前提：別名綁定抓得到，不誤傷傳參與不改名的解構', () => {
+  const caught = [
+    'const phone = isPhone',
+    'let phone = shell.isPhone;',
+    'var phone = (isPhone)',
+    'const phone = !!isPhone',
+    'const phone = Boolean(shell?.isPhone)',
+    'phone = isPhone',
+    'const a = 1, phone = isPhone',
+    'const { isPhone: phone } = shell',
+    'const { caps, isPhone: phone = false } = shell',
+    'const f = ({ isPhone: phone }) => phone',
+    'function f({ isPhone: phone }) { return phone }',
+    "import { isPhone as phone } from './shell.mjs'",
+    'export { isPhone as phone }',
+  ]
+  for (const src of caught) assert.deepEqual(findAliases(src), ['phone'], src)
+  const allowed = [
+    'const rows = build({ phone: isPhone })',
+    'const { isPhone, caps } = shell',
+    'const f = ({ isPhone = false }) => isPhone',
+    'const wide = !isPhone && isOwnWindow(friend)',
+    'const label = isPhone ? "phone" : "desktop"',
+    'const node = isPhoneNode(node)',
+    'if (phone === isPhone) go()',
+    'const phone = isPhoneNode(node, opts)',
+  ]
+  for (const src of allowed) assert.deepEqual(findAliases(src), [], src)
+})
+
+test('#5007 不准把 isPhone 改名成別名繞過棘輪：直接用 isPhone，或改看能力表', () => {
+  assert.deepEqual(scanAliases(), [], `isPhone 被改名成別名，棘輪就數不到後面的分支：\n${scanAliases().join('\n')}`)
 })
 
 test('#4381 基準檔只准刪不准加：每一筆都不比 PR base 上的大', t => {
