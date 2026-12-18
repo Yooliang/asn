@@ -5,11 +5,9 @@ import fs from 'node:fs'
 const read = p => fs.readFileSync(new URL(`../../ui/${p}`, import.meta.url), 'utf8')
 
 const SITES = [
-  ['pages/list/chat-open.mjs', ["perf.step('標已讀'", "perf.step('切到對話窗格'", "perf.step('換對話訊息陣列'", "perf.step('換整份夥伴名單'", "perf.step('換分頁清單'", "perf.step('補歷史（同步段）'", "perf.step('裁掉舊訊息'"]],
   ['lib/roster/narrow-swipe.mjs', ["perf.switchSpan('滑動換頁', end, current)"]],
-  ['pages/list/use-devices-voice.mjs', ["perf.switchSpan('點選換頁'", 'if (isPhone) perf.install()']],
+  ['pages/list/use-devices-voice.mjs', ['if (caps.perfTrace) perf.install({ core, narrowBack })']],
   ['lib/chat/follow-latest.mjs', ["perf.timed('捲到最新一格'"]],
-  ['lib/core/core.mjs', ["perf.step('存檔（含整份記錄轉字串）'"]],
 ]
 
 for (const [file, needles] of SITES) {
@@ -20,10 +18,13 @@ for (const [file, needles] of SITES) {
   })
 }
 
-test('#4954 只有手機啟用；電腦版不呼叫 install，量時間的函式原樣執行', () => {
+test('#4954 只有手機啟用：只在一處 install，由能力表 perfTrace 決定，電腦與網頁是 false', () => {
   const installs = ['pages/list/use-devices-voice.mjs', 'pages/list/chat-open.mjs', 'lib/roster/narrow-swipe.mjs', 'lib/chat/follow-latest.mjs', 'lib/core/core.mjs']
     .filter(f => read(f).includes('perf.install('))
   assert.deepEqual(installs, ['pages/list/use-devices-voice.mjs'])
+  assert.match(read('shells/caps-android.mjs'), /perfTrace: true/)
+  assert.match(read('shells/caps-desktop.mjs'), /perfTrace: false/)
+  assert.match(read('shells/caps-web.mjs'), /perfTrace: false/)
 })
 
 test('#4954 量時間的模組不記內容：沒有任何地方把訊息、夥伴名稱或路徑傳進去', () => {

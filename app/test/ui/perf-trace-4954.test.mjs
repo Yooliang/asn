@@ -175,6 +175,38 @@ test('#4954 真的計時：預設環境量得到忙等的時間，沒有影格�
   trace.install()
   const t0 = performance.now()
   assert.equal(trace.step('忙等', () => { while (performance.now() - t0 < 60); return 'done' }), 'done')
-  const e = trace.entries().find(x => x.name === '忙等')
+  const e = trace.entries().at(-1)
+  assert.equal(e.name, '忙等')
   assert.ok(e.ms >= 59 && e.ms < 500, `量到 ${e.ms}`)
+})
+
+test('#4954 install 把核心的方法換成量時間的版本：回傳值、this、參數都不變，沒 install 的原封不動', () => {
+  class Core {
+    #n = 5
+    markRead(id, extra) { return `${id}-${extra}-${this.#n}` }
+    trimOlder() { throw new Error('原本的錯') }
+    snapshot() { return { n: this.#n } }
+  }
+  const quiet = new Core()
+  const before = quiet.markRead
+  const { trace } = rig()
+  assert.equal(quiet.markRead, before)
+  const core = new Core()
+  const orig = core.markRead
+  const { trace: on, clock } = rig()
+  on.install({ core })
+  assert.notEqual(core.markRead, orig)
+  assert.equal(core.markRead('a', 'b'), 'a-b-5')
+  assert.deepEqual(core.snapshot(), { n: 5 })
+  assert.throws(() => core.trimOlder(), /原本的錯/)
+  assert.deepEqual(on.entries().map(e => e.name), ['標已讀', '整理名單快照', '裁掉舊訊息'])
+  assert.equal(trace.isOn(), false)
+  assert.ok(clock)
+})
+
+test('#4954 要量的方法不存在或凍結了，只寫一行說明，不丟錯', () => {
+  const { trace, lines } = rig()
+  trace.install({ core: Object.freeze({ markRead() {} }) })
+  assert.ok(lines.some(l => l.includes('找不到要量的步驟：core.trimOlder')))
+  assert.ok(lines.some(l => l.includes('步驟「標已讀」掛不上')))
 })

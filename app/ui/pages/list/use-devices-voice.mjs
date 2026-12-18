@@ -89,6 +89,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const sideLocked = computed(() => sideAutoFolded({ mode: ui.mode, width: win.width, collapsed: ui.collapsed }))
     const toggleDp = () => { if (sideLocked.value) return; ui.collapsed = toggleCollapsed(ui.collapsed) }
     const backToList = () => narrowBack.back()
+    if (caps.perfTrace) perf.install({ core, narrowBack })
     const fourthViewing = computed(() => narrowFourthSt.viewing && paneOnly.value === 'list')
     const fourthLabel = computed(() => (paneOnly.value === '' ? null : narrowFourthLabel(narrowFourthSt.fourth, narrowSetSt)))
     const fourthHead = computed(() => narrowPageHead(narrowFourthSt.fourth?.page, { devices: deviceTree.value, hiddenTag: DEVICE_TEXT.hiddenTag }))
@@ -110,10 +111,9 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const topShown = computed(() => (chatTab.showing() ? 'chats' : fourthViewing.value ? FOURTH_SLOT : topOf(tab.value)))
     const fourthPage = computed(() => narrowFourthSt.fourth?.page ?? null)
     const fourthBack = () => { narrowFourth.back() }
-    if (isPhone) perf.install()
-    const pickTop = key => perf.switchSpan('點選換頁', () => {
+    const pickTop = key => {
       if (paneOnly.value === '') goTop(key); else narrowFourth.whenIdle(() => pickNarrow(key))
-    }, () => topShown.value)
+    }
     const pickNarrow = key => {
       if (key !== FOURTH_SLOT) narrowFourth.forget()
       if (key !== 'chats') chatTab.cancel()

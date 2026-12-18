@@ -8,6 +8,11 @@ export const PERF_CHILD_SHOWN = 6
 const TOTAL_TAG = '（總計）'
 export const PERF_HEAD = '[ASN] 效能'
 
+const STEP_LABELS = {
+  core: { trimOlder: '裁掉舊訊息', markRead: '標已讀', syncHistory: '補歷史（同步段）', snapshot: '整理名單快照', paneViewOf: '取對話窗訊息', flush: '存檔（含整份記錄轉字串）' },
+  narrowBack: { enter: '切到對話窗格' },
+}
+
 const TAB_NAMES = { partners: '夥伴', chats: '對話', settings: '設定', notice: '通知' }
 const tabName = key => TAB_NAMES[key] ?? '其他'
 const round = n => Math.round(n)
@@ -118,10 +123,21 @@ export function createPerfTrace(given = {}) {
     }
   }
 
-  function install() {
+  function wrapMethods(target, labels, group) {
+    for (const [method, label] of Object.entries(labels)) {
+      const orig = target?.[method]
+      if (typeof orig !== 'function') { say(`找不到要量的步驟：${group}.${method}`); continue }
+      try {
+        target[method] = function (...args) { return step(label, () => orig.apply(this, args)) }
+      } catch (e) { say(`步驟「${label}」掛不上：${e?.message ?? e}`) }
+    }
+  }
+
+  function install(targets = {}) {
     if (on) return false
     on = true
     guard(() => {
+      for (const [group, labels] of Object.entries(STEP_LABELS)) if (targets[group]) wrapMethods(targets[group], labels, group)
       say('已啟用（只記時間，不記內容；滑頁、開對話、長任務超過 50 毫秒會寫一行）')
       observeLongWork({ Observer: env.observer, say, record: (name, start, ms, extra) => guard(() => record(name, start, ms, extra + sinceRelease(start))), guard })
     })
