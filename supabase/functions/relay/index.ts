@@ -16,7 +16,7 @@ import { handleDeviceReplace, handleDeviceReplaceCandidates, handleDeviceReplace
 import { findSentByClientId, parseClientId, sendWithClientId } from "../_shared/send_client_id.ts";
 import { bellTopicsOf, handleChatHistory, personArgs, voiceArgs } from "../_shared/account_me.ts";
 import { normalizeRosterAgents, planRosterGroupSync, rosterBellTopics, rosterDropped } from "../_shared/roster.ts";
-import { scheduleRosterBellFlush } from "../_shared/roster_bell.ts";
+import { reportPresenceReady, scheduleRosterBellFlush } from "../_shared/roster_bell.ts";
 import { parseWindowRename } from "../_shared/window_rename.ts";
 import { sanitizeClaudeMod } from "../_shared/claude_mod.ts";
 import { sanitizeInboxHold, sanitizeInboxHoldExtra, sanitizeInboxHoldKind } from "../_shared/inbox_hold.ts";
@@ -615,6 +615,7 @@ async function handle(req: Request): Promise<Response> {
       const pl = await db.rpc("asn_relay_set_node_platform", { p_node: me.id, p_platform: p.platform });
       if (pl.error) console.warn("set_node_platform", me.id, pl.error.message ?? pl.error);
     }
+    await reportPresenceReady(async (fn, args) => await db.rpc(fn, args), me.id, p);
     if (p.caps && p.status !== "offline") {
       const cp = await db.rpc("asn_relay_set_node_caps", { p_node: me.id, p_caps: p.caps });
       if (cp.error) console.warn("set_node_caps", me.id, cp.error.message ?? cp.error);

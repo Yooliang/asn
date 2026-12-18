@@ -38,14 +38,14 @@ async function boot(t, { visible = true, onLine = true, isActive = null } = {}) 
   return { core, n, net, win, during, fire, delta, sent }
 }
 
-test('看得到：名單與已讀每小時 60 次、收信 30 次', async t => {
+test('看得到：名單每小時 60 次、收信 30 次；沒未讀沒待送已讀不打（#5114）', async t => {
   const h = await boot(t)
-  assert.deepEqual(await h.during(HOUR), { list: 60, inbox: 30, readSync: 60 })
+  assert.deepEqual(await h.during(HOUR), { list: 60, inbox: 30, readSync: 0 })
 })
 
-test('看不到：名單與已讀每小時 12 次，收信維持 30 次', async t => {
+test('看不到：名單每小時 12 次，收信維持 30 次；沒未讀沒待送已讀不打（#5114）', async t => {
   const h = await boot(t, { visible: false })
-  assert.deepEqual(await h.during(HOUR), { list: 12, inbox: 30, readSync: 12 })
+  assert.deepEqual(await h.during(HOUR), { list: 12, inbox: 30, readSync: 0 })
 })
 
 test('看不到但有紅點：已讀仍每分鐘同步一次（別台讀過，系統匣數字才消得快）', async t => {

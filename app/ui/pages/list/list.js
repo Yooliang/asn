@@ -233,7 +233,7 @@ const app = createApp({
     const deviceOnline = n => isDeviceOnline(n, friends.value, { selfNode: info.node, asn: asnMap.value, cloudOnline: cloudOnline.value })
     const reportScheduler = createReportScheduler({ run: () => accounts.retryReports(otherDeviceNodes(), { isOnline: deviceOnline }), isOpen: devicesOpen, isVisible: () => listSeen(), onVisibleChange: fn => listScreen.onVisibility(fn) })
     watch(devicesOpen, open => { if (open) reportScheduler.start(); else reportScheduler.stop() }, { immediate: true })
-    setOnSignedIn(() => void accounts.retryReports(otherDeviceNodes(), { force: true }))
+    setOnSignedIn(() => { void accounts.retryReports(otherDeviceNodes(), { force: true }); void core.syncReads(true) })
     setLaunchGoRoster(() => pickTop('partners'))
     const closeDeviceAcct = () => { deviceAcct.node = '' }
     const rosterNodeLabel = computed(() => nodeLabelOf(friends.value, { selfNode: info.node, nodeNames: nodeNames.value }))
