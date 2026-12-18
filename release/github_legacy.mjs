@@ -11,11 +11,11 @@
 //   - 上傳前一定先核對：從官網下載的檔 sha256 或大小跟清單不符，那一版不傳
 //   - 不碰任何權杖：gh 用這台電腦現有的登入（gh auth），這裡不讀也不印
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isMainScript } from '../build/lib/root.mjs'
 import { REPO, SITE_UPDATE, download, githubUrl, realGh, realGhUpload, sha256, tagOf } from './github_release.mjs'
+import { withOwnTmpDir } from './tmp_dir.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 export { REPO, githubUrl }
@@ -75,8 +75,8 @@ function verifyBuf(buf, a, where) {
   if (sha256(buf) !== a.sha256) throw new Error(`${where} 的 ${a.name}：sha256 對不起來`)
 }
 
-/** 照計畫做：先建 Release（不設 Latest），再一個個從官網下載、核對、上傳 */
-export async function apply(steps, { gh, ghUpload, fetchFn = fetch, tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-legacy-')), log = () => {} }) {
+export async function apply(steps, { gh, ghUpload, fetchFn = fetch, tmp, log = () => {} }) {
+  return withOwnTmpDir('asn-legacy-', tmp, log, async tmp => {
   for (const s of steps) {
     if (s.create) {
       const notes = path.join(tmp, `notes-${s.version}.md`)
@@ -95,6 +95,7 @@ export async function apply(steps, { gh, ghUpload, fetchFn = fetch, tmp = fs.mkd
       log(`已上傳 ${tagOf(s.version)}/${a.name}（${buf.length} 位元組）`)
     }
   }
+  })
 }
 
 /** 匿名從 GitHub 下載每個檔比對；回 { ok: [檔名], bad: [說明] } */
