@@ -26,7 +26,7 @@
     "src-tauri/src/launch/auto_resume/tests.rs": 1014,
     "src-tauri/src/launch/claude_screen/tests.rs": 795,
     "src-tauri/src/launch/codex_open/tests.rs": 555,
-    "src-tauri/src/launch/local/tests.rs": 603,
+    "src-tauri/src/launch/local/tests.rs": 602,
     "src-tauri/src/launch/mux/tests.rs": 1466,
     "src-tauri/src/launch/mux_watch/tests.rs": 852,
     "src-tauri/src/launch/switch/tests.rs": 1057,
