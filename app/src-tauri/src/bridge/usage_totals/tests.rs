@@ -272,7 +272,7 @@ fn 找不到對話檔每個編號只記一次_找到或視窗消失就清掉() {
     let t = vec![(pid('a'), "sess-gone".to_string(), Some(0))];
     let run = |sc: &mut Scanner, book: &mut Book, told: &mut SessionIdTable<()>, cached: &mut SessionIdTable<Vec<PathBuf>>, t: &[Target]| {
         let mut newly = Vec::new();
-        refresh_targets(sc, book, &[root.clone()], &Default::default(), t, 1, told, cached, &mut newly);
+        refresh_targets(sc, book, &[root.clone()], &Default::default(), &Default::default(), t, 1, told, cached, &mut newly);
         newly
     };
     assert_eq!(run(&mut sc, &mut book, &mut told, &mut cached, &t), vec!["sess-gone".to_string()]);
@@ -295,9 +295,9 @@ fn 視窗結束後清掃描器快取_帳裡的舊筆留著() {
     let (mut sc, mut book, mut told, mut cached) = scanner_book();
     let t = vec![(pid('a'), "sess-aaaa".to_string(), Some(0))];
     let mut newly = Vec::new();
-    refresh_targets(&mut sc, &mut book, &[root.clone()], &Default::default(), &t, 1, &mut told, &mut cached, &mut newly);
+    refresh_targets(&mut sc, &mut book, &[root.clone()], &Default::default(), &Default::default(), &t, 1, &mut told, &mut cached, &mut newly);
     assert!(cached.contains_key("sess-aaaa"));
-    refresh_targets(&mut sc, &mut book, &[root], &Default::default(), &[], 2, &mut told, &mut cached, &mut newly);
+    refresh_targets(&mut sc, &mut book, &[root], &Default::default(), &Default::default(), &[], 2, &mut told, &mut cached, &mut newly);
     assert!(cached.is_empty(), "視窗不在了：快取記錄清掉");
     assert_eq!(sc.cached_files(), 0, "掃描器裡的快取也要清掉");
     assert_eq!(book.windows.len(), 1, "之前的視窗的合計要留著");

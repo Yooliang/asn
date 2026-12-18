@@ -95,6 +95,26 @@ fn context_fields(v: &Value) -> (Option<u8>, Option<u64>, Option<u64>) {
     }
 }
 
+fn usage_total(v: &Value) -> Option<crate::usage::FileTokens> {
+    let o = v.get("usageTotal")?;
+    let n = |k: &str| o.get(k).and_then(Value::as_u64);
+    let t = crate::usage::FileTokens { input: n("input")?, output: n("output")?, cache_creation: n("cacheWrite")?, cache_read: n("cacheRead")? };
+    (t.total() > 0 || t.cache_read > 0).then_some(t)
+}
+
+pub fn usage_totals(dir: &Path, windows: &[Window]) -> Vec<(String, Option<crate::usage::FileTokens>)> {
+    windows
+        .iter()
+        .filter_map(|w| w.session_id.clone())
+        .map(|sid| {
+            let file = dir.join(format!("{sid}.json"));
+            let v = std::fs::metadata(&file).ok().filter(|m| m.len() <= WINDOW_MAX_BYTES).and_then(|_| std::fs::read_to_string(&file).ok()).and_then(|t| serde_json::from_str::<Value>(&t).ok());
+            let total = v.as_ref().and_then(usage_total);
+            (sid, total)
+        })
+        .collect()
+}
+
 fn model_label(v: &Value) -> Option<String> {
     let clean = |k: &str| v.get(k).and_then(Value::as_str).map(|s| s.trim().chars().filter(|c| !c.is_control()).collect::<String>()).filter(|s| !s.is_empty());
     let model = clean("model")?;
@@ -226,7 +246,9 @@ impl Engine for PiEngine {
             tokio::task::spawn_blocking(move || {
                 let now = PiEngine::now();
                 cleanup(&home, now, crate::heartbeat::pid_alive);
-                read_windows(&windows_dir(&home), now, crate::heartbeat::pid_alive)
+                let ws = read_windows(&windows_dir(&home), now, crate::heartbeat::pid_alive);
+                crate::bridge::usage_totals::pi::set_totals(usage_totals(&windows_dir(&home), &ws));
+                ws
             })
             .await
             .ok()
