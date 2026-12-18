@@ -39,12 +39,15 @@ fn clean_name(s: &str) -> String {
     t.trim().chars().take(PARTNER_NAME_MAX).collect::<String>().trim().to_string()
 }
 
-/// 一個登記檔 → 視窗；不合格回 None
-fn parse_window(path: &Path, stem: &str, now_ms: u64, alive: &impl Fn(u32) -> bool) -> Option<Window> {
+fn read_record(path: &Path) -> Option<Value> {
     if std::fs::metadata(path).ok()?.len() > WINDOW_MAX_BYTES {
         return None;
     }
-    let v: Value = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
+    serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
+}
+
+fn parse_window(path: &Path, stem: &str, now_ms: u64, alive: &impl Fn(u32) -> bool) -> Option<Window> {
+    let v = read_record(path)?;
     if v.get("sessionId").and_then(Value::as_str) != Some(stem) || v.get("engine").and_then(Value::as_str) != Some("pi") {
         return None;
     }
@@ -109,9 +112,7 @@ pub fn usage_totals(dir: &Path, windows: &[Window]) -> Vec<(String, Option<crate
         .iter()
         .filter_map(|w| w.session_id.clone())
         .map(|sid| {
-            let file = dir.join(format!("{sid}.json"));
-            let v = std::fs::metadata(&file).ok().filter(|m| m.len() <= WINDOW_MAX_BYTES).and_then(|_| std::fs::read_to_string(&file).ok()).and_then(|t| serde_json::from_str::<Value>(&t).ok());
-            let total = v.as_ref().and_then(usage_total);
+            let total = read_record(&dir.join(format!("{sid}.json"))).as_ref().and_then(usage_total);
             (sid, total)
         })
         .collect()
