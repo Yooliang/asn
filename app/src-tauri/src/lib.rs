@@ -40,7 +40,7 @@ mod flags;
 #[path = "shell/first_run.rs"] #[cfg(desktop)]
 mod first_run;
 #[path = "mailroom/heartbeat.rs"] mod heartbeat;
-// 本人接進收發室的視窗（只有電腦版有：手機沒有終端程序與本機 session 資料夾）
+
 #[path = "mailroom/self_windows.rs"] #[cfg(desktop)]
 mod self_windows;
 #[path = "paths/home.rs"] mod home;
