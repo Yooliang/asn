@@ -43,3 +43,12 @@ test('完成的文字：一行說用同一段對話開了新的 pi 與名字；�
   assert.doesNotMatch(v.text, /終端機/)
   assert.match(opProgressView({ status: 'ok', result: { kind: 'pi_adopt', name: 'p', kept_terminal: false } }, { op: 'handover' }).log.join(''), /原本的 pi 已關閉，用同一段/, '終端機沒留著就不寫「留著」')
 })
+
+test('#4975 Linux 的程序條目名字不帶前景背景，照樣有「接手」；帶（背景）的仍然沒有', () => {
+  const linux = proc('pi #31337')
+  assert.equal(isPiAdoptable(linux), true)
+  assert.equal(dialogEngine(linux), 'pi_adopt')
+  assert.deepEqual(menuItems(linux, ctx).filter(i => i.key === 'handover').map(i => [i.label, i.ok]), [[ADOPT_LABEL, true]])
+  assert.equal(isPiAdoptable(proc('pi #31337（背景）')), false)
+  assert.equal(isPiAdoptable(proc('pi')), false, '沒有程序編號的不是掃描條目')
+})

@@ -139,10 +139,7 @@ export const PROCESS_WHY = '只能顯示，不能管理'
 export const ADOPT_LABEL = '接手'
 export const ADOPT_ACK = '我已了解：接手後我會先關掉終端機那個 grok，兩邊同時用同一段對話可能互相覆蓋'
 export const isGrokAdoptable = f => isProcessEntry(f) && /^grok\b/i.test(String(f?.engine ?? '').trim() || String(f?.agent ?? f?.nick ?? '')) && /（前景）\s*$/.test(String(f?.agent ?? f?.nick ?? ''))
-// 接手使用者自己開的 pi（0.2 A5）：前景的 pi 程序條目。ASN 會先關掉原本的 pi（終端機留著），再用同一段對話開一個由 ASN 管理的 pi
-export const isPiAdoptable = f => isProcessEntry(f) && /^pi\b/i.test(String(f?.engine ?? '').trim() || String(f?.agent ?? f?.nick ?? '')) && /（前景）\s*$/.test(String(f?.agent ?? f?.nick ?? ''))
-// 接進收發室（各家轉接層第 2 步）：使用者自己在終端機開的 agy（程序掃描名 gemini、前景）。ASN 給名字、記下這個程序，
-// 之後它能用 asn-cli 寄信、自己收信；收發室不會把信推進去。只在那台電腦的 ASN 上做（電腦端核對程序）
+export const isPiAdoptable = f => isProcessEntry(f) && /^pi\b/i.test(String(f?.engine ?? '').trim() || String(f?.agent ?? f?.nick ?? '')) && /#\d+(（前景）)?\s*$/.test(String(f?.agent ?? f?.nick ?? ''))
 export const SELF_PULL_LABEL = '接進收發室'
 export const isSelfPullable = f => isProcessEntry(f) && /^gemini\b/i.test(String(f?.engine ?? '').trim() || String(f?.agent ?? f?.nick ?? '')) && /（前景）\s*$/.test(String(f?.agent ?? f?.nick ?? ''))
 export const selfPullPid = f => Number(/#(\d+)（前景）\s*$/.exec(String(f?.agent ?? f?.nick ?? ''))?.[1] ?? 0) || 0

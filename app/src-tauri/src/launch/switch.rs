@@ -96,7 +96,9 @@ pub(crate) fn kill_set_with(table: &[Proc], root: u32, host: Option<u32>, own: u
 
 pub(crate) trait Os {
     fn cmdline(&self, pid: u32) -> Option<String>;
-    /// 程序目前的工作資料夾（只讀；讀不到＝None）。預設讀不到，現有的假 Os 不用改
+    fn stdin_on_terminal(&self, _pid: u32) -> Option<bool> {
+        None
+    }
     fn cwd(&self, _pid: u32) -> Option<String> {
         None
     }
