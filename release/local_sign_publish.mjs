@@ -391,7 +391,6 @@ export async function localSignPublish(opts, deps) {
   } catch (e) {
     const known = e instanceof StepError
     const done = completed.length ? completed.join('、') : '（無）'
-    // 只有自己寫的訊息才貼出去；其他錯誤（外部指令的原文）只留終端機
     const text = `【發版中止】v${version}：卡在第 ${st.step} 步（${st.name}）${known ? `：${e.message}` : '（詳見發版機器終端機）'}。已完成：${done}`
     log(`${text}${known ? '' : `\n原因：${e?.message ?? e}`}`)
     if (S.dir) log(`下載與簽章產物保留在 ${S.dir}，查完請自行刪除`)

@@ -281,7 +281,6 @@ export async function linuxSignPublish(opts, deps) {
     const text = `【Linux 發版中止】v${version}：卡在第 ${st.step} 步（${st.name}）${known ? `：${e.message}` : '（詳見發版機器終端機）'}。已完成：${done}`
     log(`${text}${known ? '' : `\n原因：${e?.message ?? e}`}`)
     if (S.dir) log(`下載與簽章產物保留在 ${S.dir}，查完請自行刪除`)
-    // 主線剛好往前不貼群組：自動發佈下一輪會重做，連續幾次都一樣才由它回報
     if (!S.headBehind) await post(text)
     return { ok: false, dryRun, failedStep: st.step, failedName: st.name, completed, error: e.message, headBehind: S.headBehind === true }
   }
