@@ -4,6 +4,7 @@ import { PANEL_KINDS, isPanelTab, panelItem, panelTabId, panelTitle, splitTabs }
 import { normalizeCatKey } from '../../lib/settings/settings-cats.mjs'
 import { plain } from '../../lib/chat/text.mjs'
 import { createGroupFlow } from '../../lib/rooms/group-flow.mjs'
+import { bellJobs } from '../../lib/rooms/bell-rooms.mjs'
 import { createInviteHold } from '../../lib/rooms/invite-hold.mjs'
 import { createSendAttachTo } from '../../lib/photo/attach-send.mjs'
 import { copyText, memberFriendId } from '../../lib/rooms/groups.mjs'
@@ -394,7 +395,7 @@ async function barPaneShown() {
   return viewedBarShown({ merged: false, chatsVisible: seen.filter(Boolean).length })
 }
 export const bellTaps = []
-core.on('relay-bell', p => { void core.pull('bell'); core.refreshRosterSoon(); roomBells.ring(p); refreshLaunchersOnBell(); for (const tap of bellTaps) tap() })
+core.on('relay-bell', p => { const j = bellJobs(p); if (j.mail) void core.pull('bell'); if (j.roster) core.refreshRosterSoon(); roomBells.ring(p); if (j.rest) { refreshLaunchersOnBell(); for (const tap of bellTaps) tap() } })
 core.on('window-spool', () => void core.pull('spool'))
 window.addEventListener('focus', () => core.refreshRosterSoon())
 core.on('asn:open', c => void openChat(c.cid))
