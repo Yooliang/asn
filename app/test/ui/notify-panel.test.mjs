@@ -117,7 +117,7 @@ test('「聲音」不另外加能力：通知聲音、震動聲音、收到檔�
   const sounds = notifyItems(capsDesktop).filter(i => i.label.includes('聲音'))
   assert.equal(sounds.length, 3)
   assert.ok(sounds.every(i => i.token === 'notify'))
-  assert.equal(Object.keys(capsDesktop).length, 22, '比原本 17 個多出的只有 #4381 的語音交給外殼、商店更新、觸控鍵盤，#4954 的量時間，和 #3186 的寬版不列本機空頁籤，沒有聲音')
+  assert.equal(Object.keys(capsDesktop).length, 21, '比原本 17 個多出的只有 #4381 的語音交給外殼、商店更新、觸控鍵盤，和 #4954 的量時間，沒有聲音')
   assert.ok(!Object.keys(capsDesktop).some(k => /sound|聲音/i.test(k)), '聲音不另外加能力')
 })
 

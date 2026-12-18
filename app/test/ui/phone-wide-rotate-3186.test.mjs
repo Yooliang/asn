@@ -5,9 +5,6 @@ import { createNarrowBack, NARROW_CHAT, NARROW_TAB_MARK, PHONE_HOLD_MARK } from 
 import { createNarrowFourth, narrowFourthState } from '../../ui/lib/roster/narrow-fourth.mjs'
 import { createHangUpOnBack } from '../../ui/lib/mobile/phone-call.mjs'
 import { pageTabs } from '../../ui/lib/roster/dims.mjs'
-import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
-import { capsAndroid } from '../../ui/shells/caps-android.mjs'
-import { capsWeb } from '../../ui/shells/caps-web.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -216,16 +213,14 @@ test('#3186 寬版手機：自己那台沒有夥伴就不列頁籤；有夥伴�
 })
 
 test('#3186 守門：只有手機的寬版要求不列本機頁籤，窄版照舊', () => {
-  assert.equal(capsAndroid.hideOwnDeviceTab, true)
-  assert.equal(capsDesktop.hideOwnDeviceTab, false)
-  assert.equal(capsWeb.hideOwnDeviceTab, false)
-  assert.match(read('../../ui/pages/list/ads-terms.mjs'), /hideEmptySelf: caps\.hideOwnDeviceTab && !isNarrow\(\{ mode: ui\.mode, width: win\.width \}\)/)
+  assert.match(read('../../ui/pages/list/core-roster.mjs'), /export const hidesOwnTab = \(\) => isPhone && !isNarrow\(\{ mode: ui\.mode, width: win\.width \}\)/)
+  assert.match(read('../../ui/pages/list/ads-terms.mjs'), /hideEmptySelf: hidesOwnTab\(\) \}\)/)
 })
 
 test('#3186 守門：沒有宣傳內容時「開始」頁不畫輪播與翻頁鈕，改寫一句怎麼開始', () => {
   const html = read('../../ui/pages/list/list.html')
   assert.match(html, /<div class="pane home-pane" v-if="view === 'home' && ads\.length">\s*<div class="hero"/)
-  assert.match(html, /<div class="pane home-pane" v-else-if="view === 'home'"><asn-status kind="empty" text="從左邊選一位夥伴開始對話。"><\/asn-status><\/div>/)
+  assert.match(html, /<div class="pane home-pane" v-else-if="view === 'home'"><div class="gl-pad"><asn-status kind="empty" text="從左邊選一位夥伴開始對話。"><\/asn-status><\/div><\/div>/)
 })
 
 test('#3186 守門：名單頁的 resize 有叫返回記錄重整，第四欄交給它收', () => {

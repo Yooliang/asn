@@ -19,7 +19,7 @@ import { startForegroundReread } from '../../lib/core/foreground-reread.mjs'
 import { pageNetwork, pageScreen, windowScreen } from '../../shells/page-screen.mjs'
 import { isRoomChat, roomChatId, roomIdOf, roomPseudoFriend } from '../../lib/mobile/mobile-rooms.mjs'
 import { avatarSrc, isAvatarDataUrl, selfAvatarSrc } from '../../lib/avatar/avatar.mjs'
-import { modeFor, normalizeLook, normalizeSize, chatShown } from '../../lib/roster/merge.mjs'
+import { modeFor, normalizeLook, normalizeSize, chatShown, isNarrow } from '../../lib/roster/merge.mjs'
 import { narrowShell, onDesktopResize } from '../../lib/roster/narrow-shell.mjs'
 import { createNarrowBack } from '../../lib/roster/narrow-back.mjs'
 import { createNarrowFourth, narrowFourthState } from '../../lib/roster/narrow-fourth.mjs'
@@ -142,6 +142,7 @@ export const modeHere = v => modeFor(v, caps)
 export const ui = reactive({ mode: modeHere(savedMe.winMode),...normalizeLook(savedMe), tabs: [], active: '', pinnedChat, panel: { guide: '', setting: '' } })
 const viewWidth = () => window.innerWidth
 export const win = reactive({ width: viewWidth() })
+export const hidesOwnTab = () => isPhone && !isNarrow({ mode: ui.mode, width: win.width })
 window.addEventListener('resize', () => onDesktopResize({ win, pane, mode: ui.mode }, viewWidth()))
 const narrowNow = () => narrowShell({ mode: ui.mode, width: win.width, active: ui.active, hasTabs: ui.tabs.length > 0, showList: pane.showList })
 export const narrowColumn = () => narrowNow().column

@@ -380,7 +380,7 @@
           <div class="hero-dots"><button v-for="(a, i) in ads" :key="a.key" type="button" :class="{ on: i === adI }" :aria-label="'第 ' + (i + 1) + ' 則：' + a.title" @click="jumpAd(i)"></button></div>
         </div>
       </div>
-      <div class="pane home-pane" v-else-if="view === 'home'"><asn-status kind="empty" text="從左邊選一位夥伴開始對話。"></asn-status></div>
+      <div class="pane home-pane" v-else-if="view === 'home'"><div class="gl-pad"><asn-status kind="empty" text="從左邊選一位夥伴開始對話。"></asn-status></div></div>
     </div>
   </section>
   </div>

@@ -20,5 +20,4 @@ export const capsAndroid = Object.freeze({
   storeUpdate: true,
   touchKeyboard: true,
   perfTrace: true,
-  hideOwnDeviceTab: true,
 })
