@@ -34,6 +34,7 @@ async fn 兩份通知都送_擁有者帶畫面片段_夥伴收到白話() {
     assert_eq!(owner.len(), 1, "擁有者那份：{owner:?}");
     assert_eq!(owner[0]["window"], "T-乙");
     assert!(owner[0]["detail"].as_str().unwrap().contains("Do you want to proceed?"), "要附看得到的那一段畫面");
+    assert_eq!(owner[0]["tool"], Value::Null, "確認框不帶畫面代號，後台照舊寫確認框");
     let p = to_partner(&h);
     assert_eq!(p.len(), 1, "夥伴本人那份：{:?}", h.fr.sent());
     assert_eq!(p[0]["to_agent"], "T-乙", "寄進它自己的視窗");
@@ -48,6 +49,7 @@ async fn 切換模型框_夥伴收到切換模型文字_不是一般確認框文
     let owner: Vec<Value> = h.fr.wait_notices().into_iter().filter(|b| b["kind"] == "stuck_prompt").collect();
     assert_eq!(owner.len(), 1, "擁有者那份：{owner:?}");
     assert!(owner[0]["detail"].as_str().unwrap().contains("Switch model?"), "要附看得到的那一段畫面");
+    assert_eq!(owner[0]["tool"], Value::Null, "切換模型框不帶畫面代號");
     let partner: Vec<Value> = h.fr.sent().into_iter().filter(|b| b["body"] == crate::launch::stuck_prompt::PARTNER_SWITCH_TEXT).collect();
     assert_eq!(partner.len(), 1, "夥伴本人那份：{:?}", h.fr.sent());
     assert_ne!(partner[0]["body"], PARTNER_TEXT);
@@ -62,6 +64,7 @@ async fn _5034_信任資料夾提問計畫_只通知擁有者_不寄進停在選
         let owner: Vec<Value> = h.fr.wait_notices().into_iter().filter(|b| b["kind"] == "stuck_prompt").collect();
         assert_eq!(owner.len(), 1, "{code} 擁有者那份：{owner:?}");
         assert!(owner[0]["detail"].as_str().unwrap().contains("1. 紅色"), "{code}");
+        assert_eq!(owner[0]["tool"], code, "{code} 帶畫面代號，後台照它寫標題");
         assert!(h.fr.sent().is_empty(), "{code} 不寄進夥伴視窗：{:?}", h.fr.sent());
         h.core.stuck_prompt_send(T0 + 120_000).await;
         assert_eq!(h.fr.wait_notices().iter().filter(|b| b["kind"] == "stuck_prompt").count(), 1, "{code} 送完就不再送");

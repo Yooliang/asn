@@ -20,6 +20,25 @@ const SPEAK = { state: { tts: { key: '', phase: 'idle' } }, speak() {}, stop() {
 const OTHER = { ...CASE.friend, id: 'M9/p9' }
 const DICT = { state: {} }
 
+const BAR = Object.freeze({
+  authStatus: async () => ({ signed_in: true }),
+  launchers: async () => ({ machines: [{ node: 'M1', online: true, launcher: { profiles: [] } }] }),
+  partnerOp: async () => ({ ok: true }),
+  partnerOps: async () => ({ ops: [] }),
+  partnerArchive: async () => ({ ok: true }),
+  partnerUsageSince: async () => ({}),
+  agentModels: async () => ({ models: null }),
+})
+const REMOTE = Object.freeze({ available: async () => true, start: async () => ({ id: 'rv', expires_s: 999 }), stop: async () => {} })
+const PARTNER = Object.freeze({ id: 'M1/p1', node: 'M1', partnerId: 'p1', agent: 'a', nick: '阿藍', engine: 'claude', status: 'idle' })
+
+async function mountPhonePane(friend) {
+  const props = wideProps(true)
+  const m = mountComponent(ChatPane, V => V.reactive({ friend, log: [], selfNode: 'PHONE', remoteViewApi: REMOTE, viewActive: true, groupMenu: friend.room === true, ...props }), { globals: { emo: s => s } })
+  for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() }
+  return m
+}
+
 function mountWide(isPhone, { pane = null, dict = null, records = false } = {}) {
   let n = null
   let ui = null
@@ -31,7 +50,7 @@ function mountWide(isPhone, { pane = null, dict = null, records = false } = {}) 
       n = useNarrowChat({
         ui, paneOnly: V.ref(''), mergedTabs: V.ref([CASE.friend, OTHER]), skin: V.ref('aero'), askBox: V.ref(null),
         paneOf: () => pane, opsCtx: V.computed(() => CASE.ctx), refreshOpsCtx: () => {}, runOp: () => {}, openGroup: () => {},
-        call: CALL, voice: SPEAK, dict, sheetNav, isPhone,
+        call: CALL, voice: SPEAK, dict, sheetNav, isPhone, barApi: isPhone ? BAR : null,
       })
       return () => V.h('i')
     },
@@ -106,4 +125,60 @@ test('#3186 寬版手機的聊天窗格有通話鈕', async () => {
     const button = m.find('[aria-label="通話"]')
     assert.ok(button, '寬版手機要有通話鈕')
   } finally { m.unmount() }
+})
+
+test('#3186 寬版手機的功能列：通話、終端、管理都按得到', async () => {
+  const m = await mountPhonePane({ ...PARTNER })
+  try {
+    for (const slot of ['call', 'window']) {
+      const button = m.find(`.abtn[data-slot="${slot}"]`)
+      assert.ok(button, `功能列要有 ${slot}`)
+      assert.equal(button.getAttribute('aria-disabled'), null, `${slot} 不該反灰：${button.getAttribute('title')}`)
+    }
+    assert.match(m.find('.abtn[data-slot="window"]').textContent, /終端/)
+    const manage = m.findByText('管理', '.actionbar button')
+    assert.ok(manage, '功能列要有「管理」')
+    assert.equal(manage.disabled, false)
+  } finally { m.unmount() }
+})
+
+test('#3186 手機的通話鈕永遠只有一顆：寬版在功能列，窄版在輸入列', async () => {
+  const wide = await mountPhonePane({ ...PARTNER })
+  try {
+    const buttons = wide.findAll('[aria-label="通話"]')
+    assert.equal(buttons.length, 1)
+    assert.ok(buttons[0].closest('.actionbar'), '寬版那顆在功能列')
+  } finally { wide.unmount() }
+  const narrow = mountComponent(ChatPane, V => V.reactive({ friend: { ...PARTNER }, log: [], selfNode: 'PHONE', noBar: true, phone: true, callApi: CALL, viewActive: true }), { globals: { emo: s => s } })
+  try {
+    for (let i = 0; i < 4; i++) await narrow.nextTick()
+    const buttons = narrow.findAll('[aria-label="通話"]')
+    assert.equal(buttons.length, 1)
+    assert.ok(!buttons[0].closest('.actionbar'), '窄版那顆在輸入列，不在功能列')
+  } finally { narrow.unmount() }
+})
+
+test('#3186 寬版手機：離線的夥伴按得到喚醒', async () => {
+  const m = await mountPhonePane({ ...PARTNER, status: 'offline' })
+  try {
+    const button = m.find('.abtn[data-slot="window"]')
+    assert.ok(button)
+    assert.match(button.textContent, /喚醒/)
+    assert.equal(button.getAttribute('aria-disabled'), null, button.getAttribute('title'))
+  } finally { m.unmount() }
+})
+
+test('#3186 寬版手機：群組標頭列得出離線的成員', async () => {
+  const m = await mountPhonePane({ id: 'room:g1', room: true, agent: 'room:g1', nick: '群組', status: 'idle', offline: ['小明'] })
+  try {
+    assert.ok(m.find('.mbar-offline'), '群組標頭要有離線名單')
+  } finally { m.unmount() }
+})
+
+test('#3186 名單頁把手機的功能列指令交給寬版窗格，蓋得過電腦那份', () => {
+  const read = f => fs.readFileSync(new URL(`../../ui/pages/list/${f}`, import.meta.url), 'utf8')
+  assert.match(read('list.js'), /useNarrowChat\(\{[^\n]*\bbarApi: phoneBarApi\b/)
+  const html = read('list.html')
+  const desk = html.indexOf(':agent-api="chatBarApi"')
+  assert.ok(desk > 0 && desk < html.indexOf('v-bind="narrow.paneProps"'), '手機那份要排在後面才蓋得過')
 })
