@@ -101,7 +101,7 @@ import { progressText, updateNoticeText, updateStatus } from '../../lib/update/u
 import {
   AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL
 } from '../../lib/voice/voice-prefs.mjs'
-import { MY_STATUS_OPTIONS } from '../../lib/partner/partner-status.mjs'   // 「我的狀態」下拉的字來自唯一的對照表（#2441）
+import { MY_STATUS_OPTIONS } from '../../lib/partner/partner-status.mjs'
 import { createApp, reactive, ref, computed, watch, nextTick } from './boot.mjs'
 import {
   CONN_LABEL, autoAddClaude, autoCheck, autostart, bridge, checkUpdate, closeTo,
