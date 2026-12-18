@@ -29,6 +29,31 @@ test('#5159 自己開的暫存資料夾：成功就刪、丟錯也刪且原錯�
   assert.equal(fs.existsSync(seen2), false)
 })
 
+test('#5159 刪除失敗只記一行、不蓋原錯：fn 丟錯照丟、fn 成功不丟、沒傳 log 也不丟', async t => {
+  const dirs = []
+  t.mock.method(fs, 'rmSync', () => { throw new Error('刪不掉') })
+  const logs = []
+  await assert.rejects(withOwnTmpDir('asn-5159-', null, line => logs.push(line), async dir => {
+    dirs.push(dir)
+    throw new Error('原本的錯')
+  }), /原本的錯/)
+  assert.equal(logs.length, 1)
+  assert.match(logs[0], /暫存資料夾刪不掉/)
+  assert.match(logs[0], /刪不掉/)
+  const out = await withOwnTmpDir('asn-5159-', null, line => logs.push(line), async dir => {
+    dirs.push(dir)
+    return 7
+  })
+  assert.equal(out, 7)
+  assert.equal(logs.length, 2)
+  await assert.rejects(withOwnTmpDir('asn-5159-', null, undefined, async dir => {
+    dirs.push(dir)
+    throw new Error('原本的錯')
+  }), /原本的錯/)
+  t.mock.restoreAll()
+  for (const dir of dirs) fs.rmSync(dir, { recursive: true, force: true })
+})
+
 test('#5159 呼叫端給的資料夾不刪，裡面的檔還在', async () => {
   const given = tmpDir('asn-5159-given-')
   fs.writeFileSync(path.join(given, 'keep.txt'), 'keep')

@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-export async function withOwnTmpDir(prefix, given, log, fn) {
+export async function withOwnTmpDir(prefix, given, log = () => {}, fn) {
   if (given) return fn(given)
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix))
   try {
