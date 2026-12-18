@@ -1,10 +1,8 @@
-//! `usage_totals.rs` 的單元測試（拆出來是為了守住單檔行數上限）。
 use super::*;
 
-/// `refresh_all` 會清掉「不在這一輪名單裡」的全域記錄與快取，會互相影響：碰它的測試一次只跑一個
 static ROUND_TEST: Mutex<()> = Mutex::new(());
 
-fn one_round() -> std::sync::MutexGuard<'static, ()> {
+pub(super) fn one_round() -> std::sync::MutexGuard<'static, ()> {
     ROUND_TEST.lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -175,7 +173,7 @@ fn 重新計算讀不到舊對話檔_沿用原存值_合計不變小_標_kept_ol
 fn 巡檢找不到對話檔的視窗_不產生用量列_也不放_0() {
     let _round = one_round();
     let d = tempfile::tempdir().unwrap();
-    let rows = refresh_all(d.path(), &[d.path().join("自訂的設定資料夾")], &[(pid('a'), "sess-none".to_string(), Some(1))], 1);
+    let rows = refresh_all(d.path(), &[d.path().join("自訂的設定資料夾")], &Default::default(), &[(pid('a'), "sess-none".to_string(), Some(1))], 1);
     assert!(rows.is_empty());
     assert!(load(d.path()).unwrap().windows.is_empty(), "帳裡也不留 0 的一筆");
 }
@@ -196,11 +194,10 @@ fn 巡檢_每個視窗各更新一筆_讀不到的略過_壓縮次數帶出() {
     let (a, c) = (pid('a'), pid('c'));
     write_lines(&root.join("projects").join("proj").join("sess-aaaa.jsonl"), &[line("a", 30, 10, 0, 7)], true);
     let targets = vec![(a.clone(), "sess-aaaa".to_string(), Some(3)), (c.clone(), "sess-gone".to_string(), Some(9))];
-    let rows = refresh_all(d.path(), &[root.clone()], &targets, 5_000);
+    let rows = refresh_all(d.path(), &[root.clone()], &Default::default(), &targets, 5_000);
     assert_eq!(rows.len(), 1);
     assert_eq!((rows[0].session_id.as_str(), rows[0].new_tokens, rows[0].output_tokens, rows[0].cache_read_tokens, rows[0].compact, rows[0].age_s), ("sess-aaaa", 10, 30, 7, Some(3), 0));
-    // 檔案沒變再巡檢：仍算確認過，age_s 從新的時間起算
-    let rows = refresh_all(d.path(), &[root], &targets, 65_000);
+    let rows = refresh_all(d.path(), &[root], &Default::default(), &targets, 65_000);
     assert_eq!(rows[0].age_s, 0);
     assert_eq!(current(d.path(), &a, "sess-aaaa", 95_000).unwrap().age_s, 30);
     assert!(current(d.path(), &c, "sess-gone", 0).is_none());
@@ -275,7 +272,7 @@ fn 找不到對話檔每個編號只記一次_找到或視窗消失就清掉() {
     let t = vec![(pid('a'), "sess-gone".to_string(), Some(0))];
     let run = |sc: &mut Scanner, book: &mut Book, told: &mut SessionIdTable<()>, cached: &mut SessionIdTable<Vec<PathBuf>>, t: &[Target]| {
         let mut newly = Vec::new();
-        refresh_targets(sc, book, &[root.clone()], t, 1, told, cached, &mut newly);
+        refresh_targets(sc, book, &[root.clone()], &Default::default(), t, 1, told, cached, &mut newly);
         newly
     };
     assert_eq!(run(&mut sc, &mut book, &mut told, &mut cached, &t), vec!["sess-gone".to_string()]);
@@ -298,9 +295,9 @@ fn 視窗結束後清掃描器快取_帳裡的舊筆留著() {
     let (mut sc, mut book, mut told, mut cached) = scanner_book();
     let t = vec![(pid('a'), "sess-aaaa".to_string(), Some(0))];
     let mut newly = Vec::new();
-    refresh_targets(&mut sc, &mut book, &[root.clone()], &t, 1, &mut told, &mut cached, &mut newly);
+    refresh_targets(&mut sc, &mut book, &[root.clone()], &Default::default(), &t, 1, &mut told, &mut cached, &mut newly);
     assert!(cached.contains_key("sess-aaaa"));
-    refresh_targets(&mut sc, &mut book, &[root], &[], 2, &mut told, &mut cached, &mut newly);
+    refresh_targets(&mut sc, &mut book, &[root], &Default::default(), &[], 2, &mut told, &mut cached, &mut newly);
     assert!(cached.is_empty(), "視窗不在了：快取記錄清掉");
     assert_eq!(sc.cached_files(), 0, "掃描器裡的快取也要清掉");
     assert_eq!(book.windows.len(), 1, "之前的視窗的合計要留著");
@@ -316,7 +313,7 @@ fn 一輪只讀一次帳_存一次() {
     write_lines(&root.join("projects").join("p").join("sess-aaaa.jsonl"), &[line("a", 1, 1, 0, 0)], true);
     write_lines(&root.join("projects").join("p").join("sess-cccc.jsonl"), &[line("c", 2, 2, 0, 0)], true);
     let t = vec![(a.clone(), "sess-aaaa".to_string(), Some(0)), (c.clone(), "sess-cccc".to_string(), Some(0))];
-    let rows = refresh_all(d.path(), &[root], &t, 9);
+    let rows = refresh_all(d.path(), &[root], &Default::default(), &t, 9);
     assert_eq!(rows.len(), 2);
     let b = load(d.path()).unwrap();
     assert_eq!(b.windows.len(), 2, "兩個視窗都在同一份存檔裡");
@@ -362,7 +359,7 @@ async fn 背景一輪_panic_也會歸還旗標_下一輪仍能跑() {
 fn 名單空了_一輪只清不讀存檔() {
     let _round = one_round();
     let d = tempfile::tempdir().unwrap();
-    let rows = refresh_all(d.path(), &[], &[], 1);
+    let rows = refresh_all(d.path(), &[], &Default::default(), &[], 1);
     assert!(rows.is_empty());
     assert!(!d.path().join(FILE_NAME).exists(), "空名單不讀也不寫存檔");
 }
@@ -382,8 +379,7 @@ fn 名單空了_一輪就把記錄與快取清掉() {
     }
     lock(&MISSING_TOLD).get_or_insert_with(Default::default).insert(sid.clone(), ());
     lock(&CACHED).get_or_insert_with(Default::default).insert(sid.clone(), vec![f.clone()]);
-    // 最後一個視窗關掉＝名單空了
-    assert!(refresh_all(d.path(), &[], &[], 1).is_empty());
+    assert!(refresh_all(d.path(), &[], &Default::default(), &[], 1).is_empty());
     assert!(!lock(&MISSING_TOLD).as_ref().unwrap().contains_key(&sid), "「找不到」的記錄要清掉");
     assert!(!lock(&CACHED).as_ref().unwrap().contains_key(&sid), "快取記錄要清掉");
     assert!(!lock(&SCANNER).as_ref().unwrap().is_cached(&f), "掃描器裡的快取也要清掉");

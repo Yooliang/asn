@@ -2,7 +2,7 @@ export const CHATPANE_TEMPLATE = `
 <open-wait-pane v-if="friend && friend.pending" :friend="friend" :friends="hintNames" :self-node="selfNode" :api="termViewApi" :remote-view-api="remoteViewApi" :remote-input-api="remoteInputApi" :event-hub="eventHub" :active="active" @screen="onRemoteScreen" @term="v => { pendingTerm = v }"><template #keys="k"><term-key-area v-if="noBar" :number-key-list="numberKeyList" :url-row="urlRow" :keys-usable="k.usable" :copy-note="copyNote" :phone="phone" @press="k.press" @copy="copyScreen" @url="onUrlRow"></term-key-area></template><slot name="msgs-tail"><asn-ask-box v-if="askBox" :box="askBox" :body="askBody" @open="$emit('ask-open')"></asn-ask-box></slot></open-wait-pane>
 <div class="pane chatpane" :class="classes" v-else-if="friend">
   <open-wait-pane v-if="friend.entryKind === 'process'" :friend="friend" :friends="hintNames" :self-node="selfNode" :api="termViewApi" :event-hub="eventHub" :active="active" @term="v => { waitTermOn = v }"></open-wait-pane>
-  <action-bar :friend="friend" :self-node="selfNode" :api="agentApi" ref="abEl" :op-line="true" @op-note="onOpNote" @op-record="onOpRecord" :active="active" :callable="!!call && !callApi" :term="termBar" :screen="screen" :network="network" v-if="!noBar && !isNotice && (!isRoom || opsItems.length || groupItems.length)" :ops="opsItems" :group="groupItems" :pi-models-for="piModelsFor" @ops="pickMenu" @call="startCall" @term="toggleTerm" :avatar="friendAv" :skin="skin" :show-back="showBack" @back="$emit('back')" @member="jumpMember"></action-bar>
+  <action-bar :friend="friend" :self-node="selfNode" :api="agentApi" ref="abEl" :op-line="true" @op-note="onOpNote" @op-record="onOpRecord" :active="active" :callable="!!call" :term="termBar" :screen="screen" :network="network" v-if="!noBar && !isNotice && (!isRoom || opsItems.length || groupItems.length)" :ops="opsItems" :group="groupItems" :pi-models-for="piModelsFor" @ops="pickMenu" @call="startCall" @term="toggleTerm" :avatar="friendAv" :skin="skin" :show-back="showBack" @back="$emit('back')" @member="jumpMember"></action-bar>
   <div class="chatpane-body" v-show="!waitTermOn">
   <div class="chatpane-main">
   <term-view v-if="termShown" ref="tvEl" @unsent="restoreDraft" @used="onTermUsed":api="termViewApi" :event-hub="eventHub" :partner-id="termPartnerId" :name="termViewName" :active="active" :keep="viewActive === null"></term-view>
@@ -99,7 +99,7 @@ export const CHATPANE_TEMPLATE = `
             <line-icon name="emoji"></line-icon>
           </button>
         </span>
-        <button class="tool icon call" type="button" v-if="showCallBtn && !displayOnly" @click="startCall" :disabled="callActive || dictPhase !== 'idle'" aria-label="通話" title="通話：用說的跟這位夥伴對話，回信會念出來" v-show="!termCompose">
+        <button class="tool icon call" type="button" v-if="showCallBtn && noBar && !displayOnly" @click="startCall" :disabled="callActive || dictPhase !== 'idle'" aria-label="通話" title="通話：用說的跟這位夥伴對話，回信會念出來" v-show="!termCompose">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6.6 3.5l2.4-.6 1.7 4.2-1.9 1.6a11.5 11.5 0 0 0 5.5 5.5l1.6-1.9 4.2 1.7-.6 2.4a2.6 2.6 0 0 1-2.6 2C10.1 18.4 5.6 13.9 4.6 6.1a2.6 2.6 0 0 1 2-2.6z" fill="#2f9a45" stroke="#1f6b2f" stroke-width="1.2" stroke-linejoin="round"/></svg>
           <line-icon name="call"></line-icon>
         </button>

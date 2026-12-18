@@ -8,40 +8,8 @@ use crate::partner::directory::PartnerDirectory;
 use crate::partner::id::PartnerId;
 use serde_json::{json, Value};
 
-/// 照夥伴代號問目錄，那一位現在的程序編號（#2479）：橋沒在跑、目錄沒有這一位的程序、程序已經不在或編號換了別的程式＝找不到。
-/// 查人只走這一支：主控台、子代理、背景工作、換模型的入口都用它定下「是哪個程序」，之後不再拿名字找
 pub(crate) fn pid_of_partner(directory: Option<&PartnerDirectory>, id: &PartnerId, started: &dyn Fn(u32) -> Option<u64>) -> Result<u32, String> {
     directory.and_then(|d| d.live_pid(id, started)).ok_or_else(|| super::console_resolve::NOT_FOUND.to_string())
-}
-
-impl PartnerConsoleReq {
-    /// 命令入口定下要切哪一位（#2479），之後只認這個結果、不拿名字找人。
-    /// 帶夥伴代號：問目錄那一位現在的程序；橋沒在跑、目錄沒有這一位的程序、程序已經不在＝找不到。
-    /// 沒帶代號：只有帶程序編號（由掃描結果核對）與剛開、還沒有代號（`launching`）兩種往下找，其他回找不到
-    pub(crate) fn addressed(self, directory: Option<&PartnerDirectory>, started: &dyn Fn(u32) -> Option<u64>) -> Self {
-        use super::console_resolve::{NOT_FOUND, WORKER_REASON};
-        let window = match &self.partner_id {
-            _ if self.engine.trim().eq_ignore_ascii_case("acp") => Some(Err(WORKER_REASON.to_string())),
-            Some(id) => Some(pid_of_partner(directory, id, started)),
-            None if self.pid.is_some() || self.launching => None,
-            None => Some(Err(NOT_FOUND.to_string())),
-        };
-        Self { window, ..self }
-    }
-
-    /// 這個請求指得出一位：入口認過了（含找不到的原因），或帶了名字
-    fn identifies(&self) -> bool {
-        self.window.is_some() || !self.name.is_empty()
-    }
-}
-
-pub fn partner_console_query(req: PartnerConsoleReq) -> Result<Value, String> {
-    Ok(json!(query_console(&req)?))
-}
-
-pub fn partner_console_set(req: PartnerConsoleReq) -> Result<Value, String> {
-    let vis = req.visible.unwrap_or(true);
-    set_console_visible(&req, vis)
 }
 
 #[derive(serde::Serialize)]
@@ -129,24 +97,19 @@ fn alive_now(pid: u32) -> bool {
 fn load_sources(req: &PartnerConsoleReq, sessions: Option<crate::claude_dirs::Dirs>) -> super::console_resolve::Sources {
     use super::console_resolve::Sources;
     let engine = req.engine.trim().to_lowercase();
-    let is_process = req.kind.as_deref() == Some("process") || req.pid.is_some();
     let mut src = Sources::default();
     let home = crate::identity::home_dir();
-    if (engine.is_empty() || engine == "claude") && (!is_process || req.pid.is_some()) {
+    if engine.is_empty() || engine == "claude" {
         if let Some(dir) = sessions {
             src.sessions = read_sessions(dir);
         }
     }
-    if engine == "pi" || is_process {
+    if engine == "pi" {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
         let wins = crate::bridge::engines::pi::read_windows(&crate::bridge::engines::pi::windows_dir(&home), now, alive_now);
         src.pi_windows = wins.iter().map(|w| (w.name.clone(), w.pid)).collect();
     }
-    if is_process {
-        let skip: Vec<u32> = src.pi_windows.iter().map(|(_, p)| *p).collect();
-        src.procs = crate::bridge::procscan::scan_system_excluding(&skip);
-    }
-    if engine != "claude" && !engine.is_empty() && engine != "pi" && !is_process {
+    if engine != "claude" && !engine.is_empty() && engine != "pi" {
         let agents = crate::identity::relay_home().join("agents.json");
         src.workers = crate::bridge::engines::acp_config::load_workers_config(&agents, &crate::identity::relay_home()).workers.iter().map(|w| w.name.clone()).collect();
     }
@@ -186,27 +149,12 @@ fn mux_target(req: &PartnerConsoleReq) -> Option<(u32, String)> {
     mux_target_in(req, &src, &win::pid_alive, &|pid| super::term::mux_row_of_process(&super::switch::RealOs, pid))
 }
 
-/// 找主控台請求指的程序。入口認過的（`window`）只認那個程序；程序掃描列出的條目再核對掃描結果（在背景執行的照舊拒絕）。
-/// 其他（開窗流程的呼叫、剛開的夥伴、帶程序編號的）照請求找，拿請求的名字比 sessions 檔的現名。
-/// `mux_target`、`query_console` 都只經這一支，「找程序」只有這一份
 #[cfg_attr(not(windows), allow(dead_code))]
 fn resolve_console_pid(req: &PartnerConsoleReq, src: &super::console_resolve::Sources, alive: &dyn Fn(u32) -> bool) -> Result<u32, String> {
-    use super::console_resolve::{resolve_pid, Ask, NOT_FOUND};
-    let kind = req.kind.as_deref().unwrap_or("");
-    let ask = match &req.window {
-        Some(found) => {
-            let pid = found.clone()?;
-            if kind != "process" {
-                return if alive(pid) { Ok(pid) } else { Err(NOT_FOUND.to_string()) };
-            }
-            Ask { engine: &req.engine, name: "", kind, pid: Some(pid) }
-        }
-        None => Ask { engine: &req.engine, name: &req.name, kind, pid: req.pid },
-    };
-    resolve_pid(&ask, src, alive)
+    use super::console_resolve::{resolve_pid, Ask};
+    resolve_pid(&Ask { engine: &req.engine, name: &req.name }, src, alive)
 }
 
-/// `mux_target` 的判斷本體（不碰系統，測試直接走這一支）：找到程序之後，`row_of` 照程序回它所在的夥伴窗格編號
 #[cfg_attr(not(windows), allow(dead_code))]
 fn mux_target_in(
     req: &PartnerConsoleReq,
@@ -218,10 +166,6 @@ fn mux_target_in(
     Some((pid, row_of(pid)?))
 }
 
-/// 純邏輯：同名而且還活著的夥伴 pid。和 `partner_console_query` 同一個 `resolve_pid`，
-/// 只是把「活著」收緊成「程序在，而且（有 session 記錄的）是互動中的 Claude 程序」。
-/// 判斷用共用規則（`live_process`，不看 startedAt，手開、接回舊對話的視窗也算活）；`is_claude` 由外面傳進來，正式接 `real_is_claude`、測試接假環境。
-/// 沒有 session 記錄的來源（pi 登記檔）只看程序在不在。
 pub(crate) fn resolve_live_partner(engine: &str, name: &str, src: &super::console_resolve::Sources, alive: &dyn Fn(u32) -> bool, is_claude: &dyn Fn(u32) -> bool) -> Option<u32> {
     use super::console_resolve::{resolve_pid, Ask};
     let strict = |pid: u32| {
@@ -233,18 +177,13 @@ pub(crate) fn resolve_live_partner(engine: &str, name: &str, src: &super::consol
             None => true,
         }
     };
-    resolve_pid(&Ask { engine, name, kind: "", pid: None }, src, &strict).ok()
+    resolve_pid(&Ask { engine, name }, src, &strict).ok()
 }
 
-/// 這台電腦上同名而且還活著的夥伴 pid（開新夥伴前先查，避免開出兩個同名的）。
-/// 辨識和 `partner_console_query` 同一套（`resolve_pid`），再核對是互動中的 Claude 程序防 pid 重用（見 [`resolve_live_partner`]）。
-/// mux 窗格裡的 claude 也走這條：窗格已結束、程序不在就不算活著。Linux 無視窗版也查得到（`switch::RealOs`）；其他（含 Linux 視窗版）＝None。
-/// `partner_console_query` 本身沒有收緊：它只用來找視窗，pid 被重用最多是找不到視窗，不會害人開不出來。
 pub(crate) fn live_partner_pid(engine: &str, name: &str) -> Option<u32> {
-    live_partner_pid_in(Some(crate::claude_dirs::session_dirs()), &PartnerConsoleReq { engine: engine.into(), name: name.into(), ..Default::default() })
+    live_partner_pid_in(Some(crate::claude_dirs::session_dirs()), &PartnerConsoleReq { engine: engine.into(), name: name.into() })
 }
 
-/// 同上，Claude 的工作階段資料夾由呼叫端給（測試不讀這台電腦真的記錄）
 pub(crate) fn live_partner_pid_in(sessions: Option<crate::claude_dirs::Dirs>, req: &PartnerConsoleReq) -> Option<u32> {
     #[cfg(windows)]
     {
@@ -265,11 +204,8 @@ pub(crate) fn live_partner_pid_in(sessions: Option<crate::claude_dirs::Dirs>, re
     }
 }
 
-/// 自動接回用（#767）：把剛開出來、還沒上線（沒有 session 檔，名單裡沒有它）的隱藏視窗顯示出來。
-/// 有開出來的程序編號就用它找（找視窗前一定會再和本機的程序掃描結果比對）；回有沒有顯示成功
 pub(crate) fn show_partner_window(engine: &str, name: &str, pid: Option<u32>) -> bool {
-    // 先走和名單「前台」同一條（共用終端服務的窗格、已經上線的視窗）；還沒上線的視窗名單找不到它，再用開窗時的程序編號直接找它的主控台視窗
-    let req = PartnerConsoleReq { engine: engine.into(), name: name.into(), visible: Some(true), ..Default::default() };
+    let req = PartnerConsoleReq { engine: engine.into(), name: name.into() };
     if set_console_visible(&req, true).ok().and_then(|v| v.get("ok").and_then(Value::as_bool)).unwrap_or(false) {
         return true;
     }
@@ -321,18 +257,13 @@ pub(crate) fn reveal_stranded_windows(windows: &[crate::bridge::roster::Window],
 }
 
 pub(crate) fn bring_partner_to_front(engine: &str, name: &str) -> Value {
-    let req = PartnerConsoleReq { engine: engine.into(), name: name.into(), visible: Some(true), ..Default::default() };
+    let req = PartnerConsoleReq { engine: engine.into(), name: name.into() };
     set_console_visible(&req, true).unwrap_or_else(|e| json!({ "ok": false, "reason": e }))
 }
 
-/// Linux：這個請求指的夥伴在共用終端服務裡的哪個窗格。入口認出程序的照程序認；
-/// 其他（開窗流程的呼叫、剛開的夥伴）仍比終端標題上的名字
 #[cfg(not(windows))]
 fn service_pane(req: &PartnerConsoleReq) -> Option<String> {
-    match &req.window {
-        Some(found) => super::term::mux_row_of_process(&super::term::term_ident::ProcOs::new(), *found.as_ref().ok()?),
-        None => super::term::mux_partner_named(&req.name),
-    }
+    super::term::mux_partner_named(&req.name)
 }
 
 fn mux_answer(q: &Value, pid: Option<u32>) -> ConsoleQuery {
@@ -340,12 +271,8 @@ fn mux_answer(q: &Value, pid: Option<u32>) -> ConsoleQuery {
 }
 
 fn query_console(req: &PartnerConsoleReq) -> Result<ConsoleQuery, String> {
-    if !req.identifies() {
+    if req.name.is_empty() {
         return Ok(ConsoleQuery { ok: false, can_toggle: None, visible: None, reason: Some("缺少名字".into()), pid: None, hwnd: None });
-    }
-    // 入口就找不到的：原因照回
-    if let Some(Err(reason)) = &req.window {
-        return Ok(ConsoleQuery::no(reason, None));
     }
     #[cfg(not(windows))]
     {
@@ -378,7 +305,7 @@ const NOT_IN_SERVICE: &str = "這個夥伴不在共用終端服務裡，不能�
 
 fn set_console_visible(req: &PartnerConsoleReq, visible: bool) -> Result<Value, String> {
     #[cfg(not(windows))]
-    if req.identifies() {
+    if !req.name.is_empty() {
         if let Some(id) = service_pane(req) {
             let r = super::term::mux_console_set(&id, visible);
             super::term::view_log(&format!("mux-view set name={} visible={visible} result={r}", req.name));
@@ -386,7 +313,7 @@ fn set_console_visible(req: &PartnerConsoleReq, visible: bool) -> Result<Value, 
         }
     }
     #[cfg(windows)]
-    if req.identifies() {
+    if !req.name.is_empty() {
         let target = mux_target(req);
         super::term::view_log(&format!("mux-view set name={} visible={visible} target={target:?}", req.name));
         if let Some((_, id)) = target {
