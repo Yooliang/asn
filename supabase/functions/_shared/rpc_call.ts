@@ -3,12 +3,14 @@
 type Json = any;
 type RpcDeps = { rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: Json; error: unknown }> };
 
-/** emptyAsObject：資料庫回空值時給 {}（呼叫端直接讀欄位用）；不給就原樣回 */
-export function rpcCall<R>(fail: (code: string) => R, emptyAsObject = false) {
+export function rpcCall<R>(fail: (code: string) => R, emptyAsObject = false, codeOnly = false) {
   return async (deps: RpcDeps, fn: string, args: Record<string, unknown>): Promise<{ data: Json } | R> => {
     const { data, error } = await deps.rpc(fn, args);
     if (error) {
-      console.error(fn, error); // 只記錯誤，不記參數：有些參數裡是畫面全文
+      if (codeOnly) {
+        const code = (error as { code?: unknown } | null)?.code;
+        console.error(fn, typeof code === "string" ? code : "error");
+      } else console.error(fn, error);
       return fail("internal");
     }
     if (data && typeof data === "object" && !Array.isArray(data) && typeof data.error === "string") return fail(data.error);
