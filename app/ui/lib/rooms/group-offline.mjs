@@ -42,10 +42,6 @@ const HEAD_TEXT = Object.freeze({
   both: { title: '沒有連線或額度用完的成員', menu: '離線或額度用完的成員', offlineTag: '離線', quotaTag: '額度用完' },
 })
 
-/**
- * 離線與額度用完的成員 → 按鈕與名單的畫面文字；兩種都沒有（或讀不到）回 null＝不顯示。
- * list0 的每一項：{ key, label }；額度用完的另帶 reason: 'quota'。也收舊的純名字陣列（那時沒有 key，列不能點）
- */
 export function offlineView(list0) {
   const items = (Array.isArray(list0) ? list0 : [])
     .map(n => (typeof n === 'string' ? { key: '', label: n } : n && typeof n.label === 'string' ? { key: typeof n.key === 'string' ? n.key : '', label: n.label, quota: n.reason === 'quota' } : null))

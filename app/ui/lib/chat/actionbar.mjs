@@ -426,7 +426,6 @@ export const ActionBar = {
     const groupAll = computed(() => props.group.map(i => ({ ...i, ok: true, reason: '' })))
     const pickGroup = key => emit('ops', key)   // 開在名單視窗（openGroupMenu）；分開模式的對話視窗也是請名單視窗代開
     const showSubs = computed(() => slot.value.subs.ok)
-    // 現代外觀頂部（#1421）：名牌、「終端」圓鈕、「更多」選單；Aero 下整列藏起來，資料與 handler 都沿用上面這組
     const plate = computed(() => nameplateView(props.friend))
     const offlineNames = computed(() => (isRoom.value ? roomHeadList(props.friend) : []))
     const termReady = computed(() => !lite.value && slot.value.window?.term === true)
