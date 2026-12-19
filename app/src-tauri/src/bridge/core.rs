@@ -550,7 +550,6 @@ pub struct Core {
     mux_pending_at: u64,
     archive_next_at: u64,
     archive_warned: bool,
-    /// 本人剛關掉的視窗：名單更新時還看得到它也不記回認得的夥伴（見 known::JustClosed）
     just_closed: super::known::JustClosed,
     /// session 檔缺欄位的紀錄已經寫過（每次啟動一次）
     wait_fields_warned: bool,
