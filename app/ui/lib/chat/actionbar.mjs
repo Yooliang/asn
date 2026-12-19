@@ -424,7 +424,7 @@ export const ActionBar = {
     const showBar = computed(() => Boolean(props.api) || opsAll.value.length > 0 || (isRoom.value && props.group.length > 0))
     const showGroup = computed(() => isRoom.value && props.group.length > 0)
     const groupAll = computed(() => props.group.map(i => ({ ...i, ok: true, reason: '' })))
-    const pickGroup = key => emit('ops', key)   // 開在名單視窗（openGroupMenu）；分開模式的對話視窗也是請名單視窗代開
+    const pickGroup = key => emit('ops', key)
     const showSubs = computed(() => slot.value.subs.ok)
     const plate = computed(() => nameplateView(props.friend))
     const offlineNames = computed(() => (isRoom.value ? roomHeadList(props.friend) : []))
