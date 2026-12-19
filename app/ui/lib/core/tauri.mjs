@@ -512,7 +512,6 @@ export const makeMobilePhotoApi = (call = invoke) => ({
   savedRecord: (id, label, uri) => call('relay_attachment_saved_record', { id, label, uri: uri || null }),
 })
 export const mobilePhotoApi = makeMobilePhotoApi()
-// 權限詢問：名下電腦在等本人回答的框，由 Rust 簽章。手機與電腦的對話共用
 export const makePermAskApi = (call = invoke) => ({
   permReqList: () => call('perm_req_list'),
   permReqDecide: args => call('perm_req_decide', { id: args.id, choiceN: args.choiceN, hash: args.hash }),
