@@ -159,10 +159,6 @@ export function plateWaiting(plate, line) {
   return { ...plate, state: line, sub, busy: false, aria: `${plate.name}，${sub}` }
 }
 
-/**
- * 按過之後寫進對話的那一行。不寫選項原文：權限框與提問的選項是從終端畫面抄的，可能帶指令內容，
- * 而全文的規則是只給本人看、不寫進儲存。例外是外來訊息那兩顆，字是 ASN 自己固定的。
- */
 export function recordText(cur, n, result) {
   if (!result?.ok || cur?.login) return result?.text ?? ''
   const picked = cur?.full?.find(o => o.n === n)

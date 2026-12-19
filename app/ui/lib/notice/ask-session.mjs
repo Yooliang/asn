@@ -17,19 +17,11 @@ import { LOGIN_CODE_TEXT, pasteErrorText, loginResultOf, replyArgs } from './log
 import { createHold } from './hold-press.mjs'
 import { vibratePhone } from '../mobile/mobile.mjs'
 
-/**
- * 建立一頁的詢問狀態。呼叫端在 setup 裡建一次。
- *  api：{ permReqList(), permReqDecide({ id, choiceN, hash }) }
- *  chat：正在看的那一則一對一對話（沒有回 null）；friends：名單；deviceName：節點 → 電腦名
- *  signedIn：本人登入著沒有；screen：畫面看不看得到、失去焦點（shells/page-screen.mjs）
- *  blocked：有別的東西蓋著畫面時先不放框；say：在對話尾端留一行
- */
 export function createAskSession({ api, chat: pqChat, friends, deviceName: pqDeviceName, signedIn, screen, blocked = () => false, say, openPage = async () => LOGIN_CODE_TEXT.openFail }) {
   const { reactive, ref, computed, watch } = globalThis.Vue
-  // friendId：這一筆接在哪位夥伴的對話最下面。choice：本人按了第幾項
   const pq = reactive({ cur: null, armed: false, busy: false, error: '', waiting: false, result: null, friendId: '', choice: 0 })
-  const pqDismissed = new Set()   // 本人按過的：清單還沒更新的那段時間不再列
-  const pqQuietId = ref('')   // 剛在哪位的框按過：名單上的畫面字還沒更新的那段時間，不另外冒出沒有按鈕的框
+  const pqDismissed = new Set()
+  const pqQuietId = ref('')
   let pqArmTimer = 0, pqResultTimer = 0, pqWatchTimer = 0, pqAutoTimer = 0, pqQuietTimer = 0, pqBarTimer = 0
   const pqWatchStop = () => { clearInterval(pqWatchTimer); pqWatchTimer = 0 }
   const pqClose = () => { pqWatchStop(); clearTimeout(pqAutoTimer); clearTimeout(pqArmTimer); clearInterval(pqResultTimer); Object.assign(pq, { cur: null, armed: false, busy: false, error: '', waiting: false, result: null, friendId: '', choice: 0 }) }
@@ -99,7 +91,7 @@ export function createAskSession({ api, chat: pqChat, friends, deviceName: pqDev
     pqResultTimer = setInterval(async () => {
       tries += 1
       let r = null
-      try { const raw = await api.permReqList(); r = pq.cur?.login ? loginResultOf(raw, id) : pqResult(raw, id) } catch { /* 出口已留警告記錄，下一輪再查 */ }
+      try { const raw = await api.permReqList(); r = pq.cur?.login ? loginResultOf(raw, id) : pqResult(raw, id) } catch {}
       if (!r && tries < PQ_RESULT_TRIES) return
       clearInterval(pqResultTimer)
       Object.assign(pq, { waiting: false, result: r ?? { ok: false, text: PERMREQ_TEXT.unknown } })
@@ -128,7 +120,6 @@ export function createAskSession({ api, chat: pqChat, friends, deviceName: pqDev
     if (!url || pq.busy) return
     pq.error = await openPage(url, LOGIN_CODE_TEXT.openFail)
   }
-  // #1445：照原本的選項顯示、危險提示（只從電腦端的代碼查表，不從本文推斷）、要小心的放行類按住一秒才算
   const permOpts = computed(() => pqOptionsView(pq.cur))
   const permRisk = computed(() => pqRiskView(pq.cur))
   const permTrunc = computed(() => pqTruncNote(pq.cur))

@@ -20,17 +20,13 @@ export const localRow = (offer, f, expiresAt) => ({
   ...offer, id: localId(f.partnerId, offer.hash), node: f.node, partner_id: f.partnerId, body_hash: offer.hash, expires_at: new Date(expiresAt).toISOString(),
 })
 
-/**
- * friend：正在看的那一則一對一對話（沒有回 null）；selfNode：這台的節點
- * local：{ offer(partnerId), choose(partnerId, hash, n) }；remote：{ permReqList(), permReqDecide(args), permReqReply(args) }
- */
 export function createDeskAskApi({ friend, selfNode, local, remote, now = Date.now }) {
-  const ownIds = new Map()   // 本機的框編號 → 夥伴代號：這些編號絕不送後台
-  let shown = null           // 本機目前放出去的那一筆：{ row, seenAt }
-  let sent = null            // 本機剛送出的：{ id, until }
-  let results = []           // 本機送出的結果
-  let waiting = new Map()    // 送給別台、還沒看到結果的：編號 → 到期
-  let remoteShown = ''       // 別台目前有框的是哪一位（框在的時候繼續問）
+  const ownIds = new Map()
+  let shown = null
+  let sent = null
+  let results = []
+  let waiting = new Map()
+  let remoteShown = ''
 
   async function ownRows(f) {
     const offer = await local.offer(f.partnerId)
