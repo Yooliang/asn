@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { loadsKitCss } from '../helpers/kit-css-load.mjs'
 import { sheetLive } from '../helpers/sheet-live-2105.mjs'
 import { TOKENS, customProps, maskCommentsAndStrings, scan, spDefinitions, spacingTokenClasses, usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
+import { scanRadius } from '../helpers/token-radius-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -15,12 +16,12 @@ const decodeRefs = text => decodePct(text).replace(/&#x([0-9a-fA-F]+);?/gi, (_, 
 const boundText = (source, pattern, exact) => { const at = lexJs(source).masked.search(pattern); return at >= 0 && source.slice(at).startsWith(exact) }
 const referencesAero = (page, html) => /aero\.css/i.test(decodeRefs(html).replace(/\\/g, '/').replace(/['"`+$\s{}]/g, '')) || sheetLive(page, decodePct(html).replace(/\smedia\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/\sdisabled(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*))?(?=[\s/>])/gi, ''), 'themes/aero/aero.css')
 
-const SCANNER_IMPORT = "import { TOKENS, customProps, maskCommentsAndStrings, scan, spDefinitions, spacingTokenClasses, usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
+const SCANNER_IMPORT = "import { TOKENS, customProps, maskCommentsAndStrings, scan, spDefinitions, spacingTokenClasses, usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"; const RADIUS_IMPORT = "import { scanRadius } from '../helpers/token-radius-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
 const GUARD_IMPORT = "import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'"
-const EXACT_IMPORTS = [SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT]
-const BANNED_NAMES = ['TOKENS', 'scan', 'spDefinitions', 'spacingTokenClasses', 'usesClass', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'stripComments', 'maskCommentsAndStrings', 'customProps', 'spacingDecls', 'varSpans', 'hardcodedPx', 'cssTrim', 'boundNames', 'lexJs']
+const EXACT_IMPORTS = [SCANNER_IMPORT, RADIUS_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT]
+const BANNED_NAMES = ['TOKENS', 'scan', 'spDefinitions', 'spacingTokenClasses', 'usesClass', 'scanRadius', 'radiusDecls', 'RADIUS_TOKENS', 'radiusDefinitions', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'stripComments', 'maskCommentsAndStrings', 'customProps', 'spacingDecls', 'varSpans', 'hardcodedPx', 'cssTrim', 'boundNames', 'lexJs']
 const importViolations = source => {
   const { masked, tokens } = lexJs(source)
   const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -65,9 +66,9 @@ test('#2105 aero 間距：宣告數恰釘 0 條、等於 token 值的寫死 px �
   assert.deepEqual(found.px.map(d => d.px), [], 'aero.css 間距寫死 px 應恰為實測零處，換值或新增都要在同一張 PR 更新這支守門')
   assert.doesNotMatch(maskCommentsAndStrings(read('ui/themes/aero/aero.css')), /@import(?![\w-])/i, 'aero.css 不應以 @import 帶入未掃的樣式，新增要在同一張 PR 更新這支守門')
   assert.deepEqual([...customProps(read('ui/themes/aero/aero.css')).entries()], [], 'aero.css 自訂變數定義應恰為實測零處（一般定義與 @property initial-value 都算），新增間接間距變數定義（別檔引用也會繞過尺度）要在同一張 PR 更新這支守門')
-  const vendorSpacing = css => [...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*(-[a-z]+-(?:padding|margin|gap|row-gap|column-gap|grid-gap|grid-row-gap|grid-column-gap|scroll-margin|scroll-padding)[\w-]*)[ \t\n\r\f]*:/gi)].map(m => m[1].toLowerCase())
-  assert.deepEqual(vendorSpacing(read('ui/themes/aero/aero.css')), [], 'aero.css 廠商前綴間距宣告（-webkit-padding-start 等邏輯屬性別名，共用掃描器不掃）應恰為實測零處，新增要在同一張 PR 更新這支守門')
-  assert.deepEqual(vendorSpacing('.x{-webkit-padding-start:8px;-moz-margin-start:8px;-WEBKIT-PADDING-END:8px}'), ['-webkit-padding-start', '-moz-margin-start', '-webkit-padding-end'], '廠商前綴間距宣告要被恰釘抓到'); assert.deepEqual(vendorSpacing('.x{-\\77 ebkit-padding-start:8px}'), ['-webkit-padding-start'], '跳脫廠商前綴也要被恰釘抓到'); assert.deepEqual(vendorSpacing('/* .x{-webkit-padding-start:8px} */ .y{color:red}'), [], '註釋裡的假廠商前綴宣告不算命中')
+  const radiusScanSpacing = css => scanRadius(css).spacing.map(d => d.prop)
+  assert.deepEqual(radiusScanSpacing(read('ui/themes/aero/aero.css')), [], 'aero.css 共用圓角掃描器認的間距宣告（padding／margin／gap 含廠商前綴、border-spacing、shape-margin 含 -webkit-border-vertical/horizontal-spacing，後兩族與廠商前綴共用間距掃描器不掃）應恰為實測零處，新增要在同一張 PR 更新這支守門')
+  assert.deepEqual(radiusScanSpacing('.x{-webkit-padding-start:8px;-moz-margin-start:8px;-WEBKIT-PADDING-END:8px}'), ['-webkit-padding-start', '-moz-margin-start', '-webkit-padding-end'], '廠商前綴間距宣告要被恰釘抓到'); assert.deepEqual(radiusScanSpacing('.x{border-spacing:8px;shape-margin:8px;-webkit-border-vertical-spacing:8px;-webkit-border-horizontal-spacing:8px}'), ['border-spacing', 'shape-margin', '-webkit-border-vertical-spacing', '-webkit-border-horizontal-spacing'], 'border-spacing／shape-margin 家族要被恰釘抓到'); assert.deepEqual(radiusScanSpacing('.x{-\\77 ebkit-padding-start:8px;border-sp\\61 cing:8px;shape-m\\61 rgin:8px;-webkit-border-vertical-sp\\61 cing:8px}'), ['-webkit-padding-start', 'border-spacing', 'shape-margin', '-webkit-border-vertical-spacing'], '跳脫寫法也要被恰釘抓到'); assert.deepEqual(radiusScanSpacing('/* .x{-webkit-padding-start:8px;border-spacing:8px;shape-margin:8px} */ .y{color:red}'), [], '註釋裡的假宣告不算命中')
   assert.deepEqual([...customProps('.a{--pad:8px}').entries()], [['--pad', ['8px']]], '間接間距變數一般定義要被恰釘抓到'); assert.deepEqual([...customProps('@property --pad{initial-value:8px}').entries()], [['--pad', ['8px']]], '間接間距變數以 @property initial-value 定義也要被恰釘抓到'); assert.deepEqual([...customProps('.a{--p\\61 d:8px}').entries()], [['--pad', ['8px']]], '跳脫變數名的間接定義也要被恰釘抓到')
   assert.match(maskCommentsAndStrings('@\\69mport "evil.css";'), /@import(?![\w-])/i, '跳脫 @import 遮罩後要認出'); assert.match(maskCommentsAndStrings('@impor\\74 "evil.css";'), /@import(?![\w-])/i); assert.doesNotMatch(maskCommentsAndStrings('/* @import "evil.css" */ .a{color:red}'), /@import(?![\w-])/i, '註釋裡的假 @import 不算命中')
 })
@@ -278,15 +279,15 @@ test('#2105 載入 aero 的頁面都有載入定義 token 的 kit.css（aero lin
   assert.deepEqual(spacingTokenClasses(read('ui/themes/aero/aero.css')), [], 'aero.css 用到 var(--sp-…) 的 class 應恰為實測零個，新增要在同一張 PR 更新這支守門並確認載入頁有 kit.css')
 })
 
-test('#2105 kit.css 載入判定與間距掃描器只有一份：匯入行完整釘住且不准本地遮蔽，假匯入藏在註釋／字串／模板字串也不算，TOKENS 凍結不可改值', () => {
+test('#2105 kit.css 載入判定、間距掃描器與共用圓角掃描器只有一份：匯入行完整釘住且不准本地遮蔽，假匯入藏在註釋／字串／模板字串也不算，TOKENS 凍結不可改值', () => {
   const text = read('test/ui/token-spacing-aero-2105.test.mjs')
   assert.doesNotMatch(text, /\.includes\(\s*['"]themes\/base\/kit\.css['"]\s*\)/, 'aero 守門不准用字串包含判定 kit.css 載入')
   assert.equal(Object.isFrozen(TOKENS), true, 'TOKENS 要凍結，不准改值繞過 token 前提')
   assert.deepEqual(TOKENS, { '--sp-1': '4px', '--sp-2': '8px', '--sp-3': '12px', '--sp-4': '16px', '--sp-5': '24px' })
   assert.throws(() => { TOKENS['--sp-2'] = '9px' }, TypeError, '改 TOKENS 的值要丟錯')
   assert.equal(TOKENS['--sp-2'], '8px')
-  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT
-  assert.deepEqual(importViolations(text), [], 'aero 守門要完整匯入共用掃描器、loadsKitCss 與 sheetLive 且不准本地遮蔽')
+  const exactImports = SCANNER_IMPORT + '\n' + RADIUS_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT
+  assert.deepEqual(importViolations(text), [], 'aero 守門要完整匯入共用間距掃描器、共用圓角掃描器、loadsKitCss 與 sheetLive 且不准本地遮蔽')
   assert.deepEqual(importViolations(exactImports), [], '正常完整匯入行要通過')
   for (const exact of EXACT_IMPORTS) {
     const others = EXACT_IMPORTS.filter(e => e !== exact).join('\n')
@@ -298,7 +299,7 @@ test('#2105 kit.css 載入判定與間距掃描器只有一份：匯入行完整
   assert.deepEqual(importViolations(exactImports + '\nconst s = "const scan = evil"\n/* const scan = evil */\nconst t = `const scan = evil`\nconst r = /const scan = evil/'), [], '註釋／字串／模板字串／正規式裡的文字不算重定義')
   assert.deepEqual(importViolations(exactImports + '\nconst {scan: renamed} = evil\nconst o = {scan}\nconst x = scan'), [], '改名解構與引用匯入名不算遮蔽')
   assert.notDeepEqual(importViolations(exactImports + '\nconst s = `${(() => { const scan = evil })()}`'), [], '模板字串插值裡的重定義要被抓到')
-  assert.notDeepEqual(importViolations("import { TOKENS as _TOKENS, scan as _scan, spDefinitions as _spDefinitions, spacingTokenClasses as _spacingTokenClasses, usesClass as _usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'\n" + KIT_IMPORT + '\nconst scan = () => ({ decls: [], exact: [], px: [], tokenUses: 99 })'), [], '別名匯入加本地遮蔽要被抓到')
+  assert.notDeepEqual(importViolations("import { TOKENS as _TOKENS, scan as _scan, spDefinitions as _spDefinitions, spacingTokenClasses as _spacingTokenClasses, usesClass as _usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'\n" + RADIUS_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\nconst scan = () => ({ decls: [], exact: [], px: [], tokenUses: 99 })'), [], '別名匯入加本地遮蔽要被抓到'); assert.notDeepEqual(importViolations(SCANNER_IMPORT + "\nimport { scanRadius as _scanRadius } from '../helpers/token-radius-scan-2105.mjs'\n" + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\nconst scanRadius = () => ({ spacing: [] })'), [], 'scanRadius 別名匯入加本地遮蔽要被抓到')
   const bypasses = [
     n => 'const ' + n + ' = evil', n => 'const {' + n + '} = evil', n => 'const {x: ' + n + '} = evil', n => 'const [' + n + '] = evil',
     n => 'const {a: [' + n + ']} = evil', n => 'const {' + n + ' = evil} = {}', n => 'for (const {' + n + '} of evil) {}', n => 'for (const [' + n + '] of evil) {}',
@@ -307,7 +308,7 @@ test('#2105 kit.css 載入判定與間距掃描器只有一份：匯入行完整
     n => 'const g = ({' + n + '}) => ' + n, n => 'try {} catch (' + n + ') {}', n => 'try {} catch ({' + n + '}) {}', n => 'const x = 1, ' + n + ' = evil',
     n => 'const o = { m(' + n + ') {} }', n => 'const ' + n.replace('a', '\\u0061') + ' = evil', n => 'const \\u{' + n.codePointAt(0).toString(16) + '}' + n.slice(1) + ' = evil', n => 'import {x as ' + n + "} from './evil.mjs'",
   ]
-  for (const name of ['scan', 'loadsKitCss', 'sheetLive']) {
+  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive']) {
     for (const make of bypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
     }
@@ -335,7 +336,7 @@ test('#2105 kit.css 載入判定與間距掃描器只有一份：匯入行完整
     n => 'using other = evil, ' + n + ' = evil2', n => 'for (using ' + n + ' of evil) {}',
     n => '{ using ' + n + ' = evil; }', n => 'async function f() { await using ' + n + ' = evil; }',
   ]
-  for (const name of ['scan', 'loadsKitCss', 'sheetLive']) {
+  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive']) {
     for (const make of [...regexBypasses, ...computedBypasses, ...usingBypasses]) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
     }
@@ -367,7 +368,7 @@ test('#2105 kit.css 載入判定與間距掃描器只有一份：匯入行完整
     n => 'class C { static { const ' + n + ' = evil } }', n => 'const o = {[(' + n + ') => ' + n + ']: 1}',
     n => 'let q /*c*/ /"/.test(s); const ' + n + ' = evil', n => 'using /*c*/ ' + n + ' = evil',
   ]
-  for (const name of ['scan', 'loadsKitCss', 'sheetLive']) {
+  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive']) {
     for (const make of moreBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
     }
@@ -399,7 +400,7 @@ test('#2105 kit.css 載入判定與間距掃描器只有一份：匯入行完整
     n => "class C { static {} ['m'](" + n + ') {} }', n => 'class C { static {} *m(' + n + ') {} }',
     n => 'class C { a() {} [`m${x}`](' + n + ') {} }', n => "class C { a() {} static ['m'](" + n + ') {} }',
   ]
-  for (const name of ['scan', 'loadsKitCss', 'sheetLive']) {
+  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive']) {
     for (const make of asiBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
     }
@@ -413,7 +414,7 @@ test('#2105 kit.css 載入判定與間距掃描器只有一份：匯入行完整
       n => 'class C { x = 1 //c' + lt + ' m(' + n + ') {} }', n => '// const ' + n + ' = evil' + lt + 'const ' + n + ' = evil',
       n => 'const ' + n + lt + '= evil', n => 'class C { x = 1 /*c' + lt + 'c*/ *m(' + n + ') {} }',
     ]
-    for (const name of ['scan', 'loadsKitCss', 'sheetLive']) for (const make of ltBypasses) {
+    for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive']) for (const make of ltBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 換行字元繞法要被抓到：' + JSON.stringify(make(name)))
     }
     assert.deepEqual(importViolations(EXACT_IMPORTS.join(lt) + lt + 'const x = 1'), [], '換行字元分隔的完整匯入行要通過')
@@ -491,7 +492,7 @@ test('#2105 kit.css 載入判定與間距掃描器只有一份：匯入行完整
   for (const code of innocent) {
     assert.deepEqual(importViolations(exactImports + '\n' + code), [], '正常寫法不誤殺：' + code)
   }
-  for (const name of ['scan', 'loadsKitCss', 'sheetLive']) for (const value of ['{}', 'function() {}', 'class {}', '() => {}']) for (const sep of ['\n', ' ', '\r', '\u2028']) for (const cont of ["['m'](", '*m(', '`t`(']) {
+  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive']) for (const value of ['{}', 'function() {}', 'class {}', '() => {}']) for (const sep of ['\n', ' ', '\r', '\u2028']) for (const cont of ["['m'](", '*m(', '`t`(']) {
     const code = 'class C { x = ' + value + sep + cont + name + ') }'
     assert.deepEqual(importViolations(exactImports + '\n' + code), [], '欄位值延續呼叫不誤殺：' + JSON.stringify(code))
   }
