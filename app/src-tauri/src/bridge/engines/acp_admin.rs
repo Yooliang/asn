@@ -212,7 +212,6 @@ pub const BAD_NAME: &str = "名字只能用英數、中文、連字號";
 pub const RENAME_FAILED: &str = "改名失敗，已恢復原名";
 pub const RENAME_HALF: &str = "改名失敗，有檔案沒改回";
 
-/// 倒著執行「改回去」；任何一步改回去失敗都記一筆（不吞掉），回「全部改回去了沒」
 fn roll_back(undo: Vec<Undo>, note: &dyn Fn(String), from: &str, to: &str) -> bool {
     let mut all = true;
     for (what, u) in undo.into_iter().rev() {
