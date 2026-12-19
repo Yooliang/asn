@@ -74,7 +74,7 @@
 
 :root[data-skin="modern"] .m-plate-head > .m-pic,:root[data-skin="modern"] .m-plate-head > .m-head-tx,:root[data-skin="modern"] .m-plate-head > .m-head-more{display:none}
 :root[data-skin="modern"] .m-plate-head .m-head-term.on{border-color:var(--accent);background:var(--modern-soft)}
-:root[data-skin="modern"] .m-plate-head .m-plate-name{min-width:3.5em}
+:root[data-skin="modern"] .m-chat.is-room .m-plate-head .m-plate-name{min-width:3.5em}
 :root[data-skin="modern"] .m-chat .m-term-switch{display:none}
 :root[data-skin="modern"] .compose-row{padding:10px 32px 18px}
 :root[data-skin="modern"] .compose-main{position:relative;flex:1;flex-direction:row;align-items:flex-end;gap:6px;box-sizing:border-box;width:100%;max-width:760px;min-height:52px;margin:0 auto;padding:5px 5px 5px 6px;border:1px solid #e6e4df;border-radius:26px;background:var(--panel);box-shadow:0 1px 2px rgba(0,0,0,.05),0 8px 24px rgba(0,0,0,.06)}
