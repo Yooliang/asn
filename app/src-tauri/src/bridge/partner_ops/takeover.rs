@@ -2,6 +2,7 @@ use super::*;
 use crate::launch::remote_control::is_claude_window;
 use crate::launch::resume::{has_transcript, project_dir_name, transcript_files};
 use crate::launch::resume_name;
+use super::takeover_perm;
 
 #[derive(Clone, Debug, serde::Deserialize)]
 pub(crate) struct TakeoverReq {
@@ -48,6 +49,7 @@ fn refuse(reason: impl Into<String>) -> Stopped {
 }
 
 struct Ready {
+    note: Option<&'static str>,
     partner: PartnerId,
     target: switch::Target,
     plan: Plan,
@@ -214,6 +216,7 @@ impl PartnerOps {
         }
         let folder = project_dir_name(shown.trim_end_matches(['\\', '/']));
         let found = transcript_files(&projects, &target.session_id, Some(&shown)).next();
+        let transcript = found.clone();
         let here = found.is_some_and(|p| {
             p.parent().and_then(Path::file_name).is_some_and(|d| d.to_string_lossy().eq_ignore_ascii_case(&folder)) && std::fs::metadata(&p).is_ok_and(|m| m.len() > 0)
         });
@@ -231,10 +234,16 @@ impl PartnerOps {
         }
         let model = switch::current_model(&args);
         let argv = resume_name::apply_to_args(&switch::rewrite_args_opts(&args, Some(&target.session_id), &name.name, model.as_deref(), None), &name);
+        let carried = transcript.map_or_else(
+            || takeover_perm::Carry { argv: argv.clone(), note: Some(takeover_perm::UNREAD_NOTE), seen: "no-transcript".into() },
+            |t| takeover_perm::carry(argv.clone(), &args, &t),
+        );
+        self.log.line(&format!("takeover: permission mode seen={} carried={}", carried.seen, carried.argv != argv));
+        let argv = carried.argv;
         let config_dir = (*root != site.home_root).then_some(root.as_path());
         let manual = switch::manual_command_for(site.os, &shown, &argv, config_dir);
         let partner = req.partner_id.clone();
-        Ok(Ready { partner, plan: Plan { name: name.name, cwd, argv, in_wt: false }, target, manual })
+        Ok(Ready { note: carried.note, partner, plan: Plan { name: name.name, cwd, argv, in_wt: false }, target, manual })
     }
 
     fn takeover_name(&self, t: &switch::Target, projects: &Path, cwd: &str) -> Result<resume_name::ResumeName, Stopped> {
@@ -284,7 +293,7 @@ impl PartnerOps {
             found.is_some()
         });
         match found {
-            Some(pid) => Ok(json!({ "ok": true, "newPid": pid, "sessionId": sid, "cwd": ready.plan.cwd.to_string_lossy(), "manual": ready.manual })),
+            Some(pid) => Ok(json!({ "ok": true, "newPid": pid, "sessionId": sid, "cwd": ready.plan.cwd.to_string_lossy(), "manual": ready.manual, "note": ready.note.unwrap_or("") })),
             None => {
                 let base = "原本的 Claude 已經關掉了，新的已送出開啟，但一直沒看到它上線。先看 ASN 的終端裡有沒有它，沒有的話才貼下面這行";
                 let code = self.env.screen_code(&ready.partner);

@@ -1,5 +1,6 @@
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
 import { AsnButton, AsnNote, AsnStatus } from '../../lib/core/ui-kit.mjs'
+import { AsnLoginShell } from '../../parts/login-shell.mjs'
 import { LAST_USED_LABEL, bindNext, PROVIDERS, SKIP_LABEL, STILL_RUNNING_NOTE, canStart, errorText, phaseText, showSkip } from '../../lib/account/login.mjs'
 import { RESIZE_DIRS, authApi, createWindowHub, ctl, mobileStateApi, resizeFrom, shellApi } from '../../lib/core/tauri.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
@@ -60,6 +61,7 @@ const app = createApp({
     return { INVITE_HELD_TEXT, inviteHeld, isPhone, deviceNoun, STILL_RUNNING_NOTE,LAST_USED_LABEL, lastProvider, lastAvatar, PROVIDERS, RESIZE_DIRS, resizeFrom, ctl, phase, error, note, canStart, canSkip, SKIP_LABEL, showSkip, start, skip, finish, cancel: () => authApi.cancel(), quit: () => shellApi.quitApp() }
   },
 })
+app.component('asn-login-shell', AsnLoginShell)
 app.component('asn-button', AsnButton)
 app.component('asn-note', AsnNote)
 app.component('asn-status', AsnStatus)
