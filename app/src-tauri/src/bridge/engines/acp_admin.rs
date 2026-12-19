@@ -1,9 +1,3 @@
-//! 遠端管理 ACP 工作者（Gemini、agy 等收發室自己跑的背景工作者）的入口：給 bridge/partner_ops.rs 用。
-//! 管詳情、重開、換班接手、關閉（停止本次執行，不改設定檔）、切換模型、移除、改名七件事；喚醒不支援（由呼叫端回「這類夥伴不支援」）。
-//! 移除（0.2 B3）：只移除「開新夥伴」與接手開出來的（名冊裡有的）；寫在 agents.json 的回說明、不改檔。工作資料夾的檔案留著。
-//! 切換模型：Grok（標準 ACP）用原生 session/set_model；agy 換模型後帶同一個對話重開。選好的照固定編號鍵記下（見 acp_models.rs）。
-//! 只認收發室記在案的工作者（agents.json 讀進來、已啟動的），而且只結束驅動回報的那個 pid。
-//! 管理入口照固定編號鍵認人（#2479，[`WorkerKey`]）；名字只拿來顯示、當收件地址與擋撞名。
 use super::acp_config::{WorkerCfg, WorkerKey};
 use super::acp_worker::admin::LoadState;
 use super::acp_worker::{Store, WorkerHandle};
@@ -105,7 +99,6 @@ pub struct AcpAdminImpl {
     pub adopt: Option<AdoptEnv>,
     /// 切換模型後記下來的檔案（acp-model-choices.json）
     pub models_file: PathBuf,
-    /// 「開新夥伴」名冊（acp-partners.json）與接手名冊（acp-adopted.json）：移除時從這裡刪
     pub partners_file: PathBuf,
     pub adopted_file: PathBuf,
     pub renames_file: PathBuf,
@@ -217,7 +210,6 @@ enum Roster {
 
 type Undo = (&'static str, Box<dyn FnOnce() -> Result<(), String>>);
 
-/// 改名的新名字不合格（20 字內；完整規則：英數、連字號、中文，長度上限 `names::PARTNER_NAME_MAX`，不能以連字號開頭，畫面送出前也會先擋）
 pub const BAD_NAME: &str = "名字只能用英數、中文、連字號";
 /// 改名失敗、檔案都改回去了（細節在 log）
 pub const RENAME_FAILED: &str = "改名失敗，已恢復原名";
