@@ -175,6 +175,16 @@ fn _3867_登入相關頁面不寫畫面摘錄() {
 }
 
 #[test]
+fn _3867_每條判斷單獨成立_只含網址或只含貼碼提示也省略() {
+    assert_eq!(where_stuck("see https://example.test/a\nplain output\n").excerpt, EXCERPT_OMITTED);
+    assert_eq!(where_stuck("Paste code here if prompted\n>\n").excerpt, EXCERPT_OMITTED);
+    for word in ["login", "log in", "sign in", "oauth", "authorize", "paste code", "auth code", "authorization", "token", "授權", "登入", "驗證碼"] {
+        assert!(login_related(&[format!("plain {word} plain")]), "{word}");
+    }
+    assert!(!login_related(&["plain output", "second line"]));
+}
+
+#[test]
 fn _3867_不是登入的認不得畫面照舊寫摘錄() {
     let got = where_stuck("$ cargo build\n   Compiling asn v0.1.0\nwarning: unused variable\n");
     assert_eq!(got.code, "unknown");
