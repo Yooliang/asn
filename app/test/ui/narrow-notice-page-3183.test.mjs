@@ -44,7 +44,7 @@ test('_3183_窄版通知頁_看著就整個標已讀並補讀帳號列表_寬版
 test('_3183_通知頁元件_沒有通知時寫還沒有通知', async () => {
   const { AsnNoticePage } = await import('../../ui/parts/notice-page.mjs')
   const m = mountComponent(AsnNoticePage, {})
-  assert.equal(m.find('.m-chathead .m-title').textContent, '通知')
+  assert.equal(m.find('.m-head .m-title').textContent, '通知')
   assert.equal(m.find('.empty-list').textContent, '還沒有通知。')
   assertNoEl(m, '.m-notice-go')
   m.unmount()
