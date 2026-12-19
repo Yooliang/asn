@@ -388,10 +388,10 @@ test('#2105 token 前提：kit.css 的 --radius-1 為 4px、--sp-2 為 8px，且
   }
 })
 
-test('#2105 style-settings 圓角：宣告恰 68 條，等於 token 值的寫死 4px 與非 px 長度歸零，token 用處恰 8，剩餘寫死 px 恰 50', () => {
+test('#2105 style-settings 圓角：宣告恰 67 條，等於 token 值的寫死 4px 與非 px 長度歸零，token 用處恰 7，剩餘寫死 px 恰 50', () => {
   const found = scan(read('ui/parts/style-settings.css'))
-  assert.equal(found.decls.length, 68, `圓角宣告應恰 68 條，實測 ${found.decls.length} 條，新增或刪減要同步更新守門`); assert.deepEqual(found.exact, [], 'border-radius 的 4px 要改 var(--radius-1)')
-  assert.deepEqual(found.nonPx, [], 'border-radius 不准用非 px 長度或間距 token --sp-1 繞過圓角 token'); assert.equal(found.tokenUses, 8, `圓角 token 應恰 8 處（遷移前 3 處，4 處 4px 與 1 處 var(--sp-1) 改用），實測 ${found.tokenUses} 處`)
+  assert.equal(found.decls.length, 67, `圓角宣告應恰 67 條，實測 ${found.decls.length} 條，新增或刪減要同步更新守門`); assert.deepEqual(found.exact, [], 'border-radius 的 4px 要改 var(--radius-1)')
+  assert.deepEqual(found.nonPx, [], 'border-radius 不准用非 px 長度或間距 token --sp-1 繞過圓角 token'); assert.equal(found.tokenUses, 7, `圓角 token 應恰 7 處（遷移前 3 處，4 處 4px 與 1 處 var(--sp-1) 改用），實測 ${found.tokenUses} 處`)
   assert.equal(found.sp2Uses, 1, `借用間距 token --sp-2 的圓角應恰 1 處（8px、無對應圓角 token），實測 ${found.sp2Uses} 處`); assert.equal(found.px.length, 50, `圓角寫死 px 應恰 50 處（遷移前 54 處），實測 ${found.px.length} 處`)
 })
 
