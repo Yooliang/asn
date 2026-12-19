@@ -552,7 +552,6 @@ pub struct Core {
     archive_warned: bool,
     just_closed: super::known::JustClosed,
     wait_fields_warned: bool,
-    /// 認得的夥伴（#766）：存檔的視窗名單；重開後還沒接回來的夥伴，寄給它的信先留著、群組點名游標不前進
     known: super::known::Known,
     /// #767：查一個視窗程序是不是 ASN 開的、原本的權限（測試沒有這個）。查過的編號不重查
     pub window_probe: Option<Arc<dyn Fn(u32) -> (bool, Vec<String>) + Send + Sync>>,
