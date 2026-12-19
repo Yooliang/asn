@@ -405,11 +405,12 @@ export function accountDeviceRows(devices, vendor, email, usedOn, opts = {}) {
     const u = used.get(d.key)
     // 設備樹沒有這個廠商（還沒收到那台的回報）時，後台說它用過這個帳號就列出來；有回報卻沒這個帳號＝沒登入，不列
     const unreported = !d.self && !v && Boolean(u)
+    const auth = vendor === 'claude' && !has && mail && String(d.authState?.account ?? '').trim().toLowerCase() === mail ? d.authState : null
     // 後台說這台正在用這個帳號，就一定列出（手機沒有自己的帳號庫、設備樹裡看不到它的帳號，也一樣）
     // 只在設備樹裡根本沒有這個廠商（手機沒有自己的 Claude 帳號庫）時才信後台；本機有這個廠商的帳號庫就以庫為準，
     // 後台舊資料說在用也不畫（#2110：換過帳號、後台還沒更新時，不能把本機沒登入的帳號寫成「使用中」）
     const usingByBackend = u?.current === true && !v
-    if (!has && !unreported && !usingByBackend) continue
+    if (!has && !unreported && !usingByBackend && !auth) continue
     const offline = deviceRowOffline(d, v)
     // 離線的設備在每張帳號卡都一律「離線中」：後台舊回報說它正在用這個帳號也一樣，不寫「使用中」（#2111 ⑥）
     const current = !offline && (d.self && has ? has.current === true : (u?.current === true || has?.current === true))
@@ -417,15 +418,20 @@ export function accountDeviceRows(devices, vendor, email, usedOn, opts = {}) {
     const busy = st.state !== 'current' && st.state !== 'offline' && opts.switchingNode === d.key
     const label = d.label || u?.label || unnamedLabelOf(d.key)
     const quotaNote = offline ? '' : quotaNoteOf(u, now)
+    if (auth) {
+      const kind = v?.relogin?.kind === 'local' || v?.relogin?.kind === 'remote' ? v.relogin.kind : ''
+      rows.push({ node: d.key, label, self: d.self === true, current: false, relogin: kind, state: kind ? 'relogin' : 'expired', look: kind ? 'relogin' : 'expired', reason: '', authState: auth })
+      continue
+    }
     if (vendor === 'claude' && has?.loginFailed === true) {
       const kind = v?.relogin?.kind === 'local' || v?.relogin?.kind === 'remote' ? v.relogin.kind : ''
       const note = u?.quotaFail === 'login_expired' ? '' : quotaNote
-      const auth = has.authState
-      if (auth?.phase === 'pending') {
-        rows.push({ node: d.key, label, self: d.self === true, current, relogin: kind, state: 'relogin', look: 'relogin', reason: '', authState: auth })
+      const hasAuth = has.authState
+      if (hasAuth?.phase === 'pending') {
+        rows.push({ node: d.key, label, self: d.self === true, current, relogin: kind, state: 'relogin', look: 'relogin', reason: '', authState: hasAuth })
         continue
       }
-      rows.push({ node: d.key, label, self: d.self === true, current, loginFailed: true, relogin: kind, state: kind ? 'relogin' : 'expired', look: kind ? 'relogin' : 'expired', reason: kind ? LOGIN_LOST_TEXT.row : LOGIN_LOST_TEXT.rowElsewhere, ...(note ? { quotaNote: note } : {}), ...(auth ? { authState: auth } : {}) })
+      rows.push({ node: d.key, label, self: d.self === true, current, loginFailed: true, relogin: kind, state: kind ? 'relogin' : 'expired', look: kind ? 'relogin' : 'expired', reason: kind ? LOGIN_LOST_TEXT.row : LOGIN_LOST_TEXT.rowElsewhere, ...(note ? { quotaNote: note } : {}), ...(hasAuth ? { authState: hasAuth } : {}) })
       continue
     }
     const state = busy ? 'busy' : st.state
