@@ -24,6 +24,7 @@ import { modelVendorKey } from '../roster/vendor-icons.mjs'
 import { offlineNames } from '../rooms/group-offline.mjs'
 import { LABEL_HIDDEN_MARKS } from '../partner/partner-name.mjs'
 import { KIND_BADGE, isAiMember, kindOf, memberPartners, safeLabel, speakerAvatarSeed, speakerLabels } from '../rooms/groups.mjs'
+import { tableRecordRow } from '../notice/notify-sinks.mjs'
 import { OFFLINE_TEXT, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 
 const oneLine = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
@@ -176,7 +177,7 @@ export function roomLog(messages, myKeys, members, { photos = false } = {}) {
     const att = photos || !Array.isArray(m.attachments) ? [] : m.attachments.map(a => String(a?.name ?? '').trim()).filter(Boolean)
     const text = [String(m.body ?? ''), ...att.map(n => `（附件：${n}，請用電腦版查看）`)].filter(Boolean).join('\n')
     const t = Date.parse(m.at) || 0, id = `room-${m.seq}`
-    if (m.from_kind === 'system' || m.relation === 'system') { out.push({ k: 'sys', text: systemText(text), t, id, seq: m.seq }); continue }
+    if (m.from_kind === 'system' || m.relation === 'system') { out.push(tableRecordRow('room_system', { text: systemText(text) }, { t, id, seq: m.seq })); continue }
     const isMe = m.relation ? m.relation === 'mine' : mine.has(m.from)
     const kind = kindOf(m)
     out.push({ k: isMe ? 'me' : 'them', who: isMe ? '' : (labels.get(m.from) || fromLabel(m)), kind, badge: isMe ? '' : KIND_BADGE[kind] ?? '', av: isMe ? '' : speakerAvatarSeed(m.from), fk: isMe || typeof m.from !== 'string' ? '' : m.from, reply: replyOf(m.reply_to, labels), wake: wakeTags(m.wake_info, offKeys), wk: Array.isArray(m.wake_info), rd: isMe && !m.is_seed ? readInfo(m) : null, text, t, id, seq: m.seq, seed: m.is_seed === true, ...(pics.length ? { photos: pics } : {}) })
