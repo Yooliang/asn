@@ -52,13 +52,10 @@ pub enum EngineEvent {
     Fail(String, String),
     /// 上游 5xx 擋下這一輪（#1670）：和 Fail 一樣是失敗，另外告訴核心這一輪沒有工具步驟（retryable），可以延遲補送
     UpstreamFail { id: String, reason: String, retryable: bool },
-    /// 工作者正常結束了一輪（連續幾次成功才算上游恢復，#1670）
     TurnOk { worker: String, id: String },
-    /// from＝視窗名；mail_id＝引擎確定這是回哪一封時帶上
     Reply { from: String, text: String, mail_id: Option<String> },
-    /// 名單有變（核心立刻重新回報）
     RosterChanged,
-    /// 這封信的回覆都交給核心了（只有 [`Engine::ack_after_reply`] 的引擎用）：核心確認寄回都成功才 ack
+    RosterRefreshed,
     Replied(String),
 }
 pub type EventTx = mpsc::UnboundedSender<EngineEvent>;
@@ -381,14 +378,13 @@ impl EngineSet {
             None => Err(format!("沒有載入「{engine}」引擎")),
         }
     }
-    /// 背景定時重列名單；有變就通知核心立刻回報。回傳的任務在 ASN 結束時被中止
     pub fn spawn_refresher(self: &Arc<Self>, every_ms: u64) -> crate::rt::JoinHandle<()> {
         let me = self.clone();
         crate::rt::spawn(async move {
             loop {
                 tokio::time::sleep(std::time::Duration::from_millis(every_ms.max(50))).await;
                 if me.refresh_all().await {
-                    let _ = me.events.send(EngineEvent::RosterChanged);
+                    let _ = me.events.send(EngineEvent::RosterRefreshed);
                 }
             }
         })

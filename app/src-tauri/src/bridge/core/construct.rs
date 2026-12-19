@@ -134,13 +134,18 @@ impl Core {
             EngineEvent::UpstreamFail { id, reason, retryable } => self.on_upstream_fail(&id, &reason, retryable).await,
             EngineEvent::TurnOk { worker, id } => self.on_turn_ok(&worker, &id).await,
             EngineEvent::Reply { from, text, mail_id } => self.on_reply(&from, &text, mail_id).await,
-            EngineEvent::RosterChanged => self.refresh_roster(now).await,
+            EngineEvent::RosterChanged => {
+                if let Some(e) = self.engines.clone() {
+                    e.refresh_all().await;
+                }
+                self.refresh_roster(now).await;
+            }
+            EngineEvent::RosterRefreshed => self.refresh_roster(now).await,
             EngineEvent::Replied(id) => {
                 channel_turns::clear(&self.cfg.work_dir, &id);
                 let channel = self.channel_wait.remove(&id);
                 let failed = self.reply_fail.remove(&id);
                 if channel {
-                    // 這一輪做完了：寄回失敗就照舊只記 log，不留在信箱（留著每次拉信都會再跑一輪）
                     self.remove(&id);
                     self.ack_wait.remove(&id);
                     self.ack_ids(&[id]).await;

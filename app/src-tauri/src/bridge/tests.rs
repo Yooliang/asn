@@ -2849,7 +2849,7 @@ mod rooms_launch; mod headless_handoff_it;
 mod self_pull_it;
 mod elevated_it;
 mod awaiting_it; mod wake_mode_4814;
-mod rename_it; mod bell_pull_4927_it;
+mod rename_it; mod bell_pull_4927_it; mod roster_changed_3029_it;
 mod name_gate_it;
 mod directory_snapshot_it;
 mod close_known_it; mod identity_it; mod claim_it; mod reply_same_name_it; mod pending_unbound_it; mod corrlog_header_it; mod room_notice_absent_it; mod keyless_fill_it; mod launch_partner_id_it; mod launch_cancel_3891_it; mod rekey_followup_it; mod launch_guard_it; mod hold_forwards_it; mod launcher_reply_it;
