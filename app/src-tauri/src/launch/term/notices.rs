@@ -23,9 +23,12 @@ impl PhoneOffer {
         use super::claude_screen::{LOGIN_BUTTON, LOGIN_PHONE_TEXT};
         self.text == LOGIN_PHONE_TEXT && matches!(self.options_full.as_slice(), [o] if o.n == 1 && o.label == LOGIN_BUTTON)
     }
+
+    pub fn is_login_code(&self) -> bool {
+        self.text == super::claude_screen::LOGIN_CODE_PHONE_TEXT && self.options.is_empty() && self.options_full.is_empty()
+    }
 }
 
-/// `shown`＝畫面上顯示的夥伴名（只顯示，不認人）；`cwd`＝這個視窗的工作資料夾（判斷寫到資料夾外面用；讀不到給 None）
 pub(super) fn phone_offer(shown: &DisplayName, screen: &super::claude_screen::ClaudeScreen, p: super::claude_screen::PromptText, cwd: Option<&str>) -> PhoneOffer {
     use super::claude_screen::ClaudeScreenKind as K;
     let full_len = p.text.chars().count();
@@ -189,6 +192,18 @@ pub fn window_phone_offer(terms: &LiveTerms, notice: &PartnerNotice) -> Result<P
 pub fn window_phone_answer(terms: &LiveTerms, notice: &PartnerNotice, hash: &str, n: u32) -> Result<(), String> {
     screen_watch_required()?;
     terms.window_phone_answer(&notice.name, hash, n)
+}
+
+#[cfg(term_host)]
+pub fn window_login_url(terms: &LiveTerms, notice: &PartnerNotice, hash: &str) -> Result<String, String> {
+    screen_watch_required()?;
+    terms.window_login_url(&notice.name, hash)
+}
+
+#[cfg(term_host)]
+pub fn window_login_code_send(terms: &LiveTerms, notice: &PartnerNotice, hash: &str, code: &[u8]) -> Result<(), String> {
+    screen_watch_required()?;
+    terms.window_login_code_send(&notice.name, hash, code)
 }
 
 #[cfg(term_host)]
