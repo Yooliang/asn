@@ -10,9 +10,9 @@ export function openNarrowCat(fourth, setSt, key) {
   return fourth.open(acctPage())
 }
 
-export function useNarrowSettings({ fourth, st, setSt, summary, apply, wakeDevices, updateWaiting, phone = false, settle = () => null, addFlow = null }) {
+export function useNarrowSettings({ fourth, st, setSt, summary, apply, wakeDevices, updateWaiting, phone = false, caps = null, settle = () => null, addFlow = null }) {
   const { computed, watch } = globalThis.Vue
-  const ctx = () => ({ acctTab: setSt.acctTab, phone })
+  const ctx = () => ({ acctTab: setSt.acctTab, phone, caps })
   const page = computed(() => st.fourth?.page ?? null)
   const panel = computed(() => narrowPanelProps(page.value, ctx()))
   const rows = computed(() => narrowSettingRows(summary, ctx()))
