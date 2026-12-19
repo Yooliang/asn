@@ -1,7 +1,7 @@
 use crate::relay::CapsSource;
 
 pub const ASK_SHOW_CAP: &str = "ask_show";
-pub const ASK_SHOW_VERSION: u32 = 1;
+pub const ASK_SHOW_VERSION: u32 = 2;
 
 pub fn show_caps_for(signed_in: bool) -> Option<serde_json::Value> {
     signed_in.then(|| serde_json::json!({ ASK_SHOW_CAP: ASK_SHOW_VERSION }))
@@ -23,13 +23,13 @@ mod tests {
 
     #[test]
     fn 已登入回_ask_show_沒登入不回() {
-        assert_eq!(show_caps_for(true), Some(serde_json::json!({ "ask_show": 1 })));
+        assert_eq!(show_caps_for(true), Some(serde_json::json!({ "ask_show": 2 })));
         assert_eq!(show_caps_for(false), None);
     }
 
     #[test]
     fn 電腦版的_show_caps_照舊永遠回_ask_show() {
-        assert_eq!(show_caps(), Some(serde_json::json!({ "ask_show": 1 })));
+        assert_eq!(show_caps(), Some(serde_json::json!({ "ask_show": 2 })));
     }
 
     #[test]
@@ -39,7 +39,7 @@ mod tests {
         let source = signed_in_source(move || flag.load(std::sync::atomic::Ordering::Relaxed));
         assert_eq!(source(), None);
         on.store(true, std::sync::atomic::Ordering::Relaxed);
-        assert_eq!(source(), Some(serde_json::json!({ "ask_show": 1 })));
+        assert_eq!(source(), Some(serde_json::json!({ "ask_show": 2 })));
         on.store(false, std::sync::atomic::Ordering::Relaxed);
         assert_eq!(source(), None);
     }
