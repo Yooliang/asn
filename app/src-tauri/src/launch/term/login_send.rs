@@ -58,7 +58,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         if !login_needs_command(&screen) || phone_offer(&DisplayName::new(""), &screen, prompt, Some(&now_snap.cwd)).hash != want {
             return Err(LOGIN_CHANGED.into());
         }
-        let dir = self.dir()?;
+        let dir = self.dir().map_err(|_| LOGIN_CODE_NOT_SENT)?;
         let w = self.wez(&dir);
         w.send_input(&snap.window.sock, snap.pane_id, LOGIN_COMMAND, true)?;
         let typed = (0..VERIFY_TRIES).any(|_| {
@@ -128,7 +128,9 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         if !self.login_code_wait(|| self.login_code_view(title, want).is_ok_and(|(_, page)| !page.input_empty)) {
             return Err(self.login_code_fail(&snap, title, want, LOGIN_CODE_NOT_TYPED));
         }
-        w.send_enter(&snap.window.sock, snap.pane_id).map_err(|_| LOGIN_CODE_NOT_SENT)?;
+        if w.send_enter(&snap.window.sock, snap.pane_id).is_err() {
+            return Err(self.login_code_fail(&snap, title, want, LOGIN_CODE_NOT_SENT));
+        }
         let mut gone = 0;
         let mut verdict = None;
         self.login_code_wait(|| {

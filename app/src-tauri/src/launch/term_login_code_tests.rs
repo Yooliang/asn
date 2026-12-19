@@ -163,6 +163,20 @@ fn _3867_終端送不進去_回固定句子_不帶碼() {
 }
 
 #[test]
+fn _3867_只有_enter_送不進去_碼已在輸入列_要嘗試清掉並講白話_不帶碼() {
+    let rig = rig_with(fresh());
+    let hash = want(&rig);
+    *rig.runner.inner.screen.borrow_mut() = typed();
+    then(&rig, [twice(vec![fresh()]), twice(vec![typed()])].concat());
+    *rig.runner.inner.fail_substr.borrow_mut() = Some(ENTER_KEY.into());
+    let err = go(&rig, &hash).unwrap_err();
+    assert!(err.starts_with("授權碼送不進終端，沒有送出"), "{err}");
+    assert!(err.contains("輸入列裡可能還留著授權碼"), "碼已經在輸入列：清不掉要講白話，不能只說沒送出：{err}");
+    leak_free(&err);
+    assert_eq!(sent(&rig), [CODE, ENTER_KEY, CLEAR], "Enter 失敗之後仍要嘗試清輸入列");
+}
+
+#[test]
 fn _3867_送字檔只有這一處送授權碼_不寫_log_不碰網址() {
     let send = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("launch/term/login_send.rs")).replace("\r\n", "\n");
     let body = send.split("fn window_login_code_send(").nth(1).unwrap();
