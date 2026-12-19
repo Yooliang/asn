@@ -5,6 +5,7 @@
 import { optionalPartnerId } from "./partners.ts";
 import { fail, HASH_RE, type Json, type Reply, UUID_RE } from "./term_request.ts";
 import { rpcCall } from "./rpc_call.ts";
+import { CIPHER_MAX, CIPHER_MIN, CIPHER_RE, LINK_MAX, LINK_RE, PUB_RE } from "./secret_remote.ts";
 
 export type PermReqDeps = {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: Json | null; error: unknown }>;
@@ -37,12 +38,15 @@ export type PermCreate = {
   partner_id?: string;
   launch_id?: string;
   ask_kind?: AskKind;
+  login_url?: string;
+  req_pub?: string;
 };
 
-export const ASK_KINDS = ["window", "login"] as const;
+export const ASK_KINDS = ["window", "login", "login_code"] as const;
 export type AskKind = typeof ASK_KINDS[number];
+const LOGIN_PATH_RE = /^https:\/\/[^/?#]+(\/oauth\/authorize|\/cai\/oauth\/authorize)([/?#]|$)/;
+export const loginUrlOk = (u: unknown): u is string => typeof u === "string" && u.length >= 12 && u.length <= LINK_MAX && LINK_RE.test(u) && LOGIN_PATH_RE.test(u);
 
-/** 危險代碼：白名單以外的丟掉並標 uncertain（不整筆拒收，asn真 拍板）；格式不對也當看不出全貌 */
 export function parseRisk(r: Json | null | undefined): Risk {
   if (!r || typeof r !== "object" || Array.isArray(r)) return { codes: [], uncertain: true };
   let uncertain = r.uncertain === true;
@@ -64,6 +68,8 @@ export function parseCreate(b: Json): PermCreate | null {
   if (partner === false) return null;
   const askKind = b.ask_kind === undefined || b.ask_kind === null ? null : ASK_KINDS.find(k => k === b.ask_kind) ?? false;
   if (askKind === false) return null;
+  const isCode = askKind === "login_code";
+  if (isCode ? !loginUrlOk(b.login_url) || typeof b.req_pub !== "string" || !PUB_RE.test(b.req_pub) : (b.login_url != null || b.req_pub != null)) return null;
   const launchId = typeof b.launch_id === "string" && UUID_RE.test(b.launch_id) ? b.launch_id.toLowerCase() : null;
   const nameOk = typeof name === "string" && name.length >= 1 && name.length <= WINDOW_MAX;
   if (!nameOk && !partner) return null;
@@ -95,24 +101,24 @@ export function parseCreate(b: Json): PermCreate | null {
       fullLen = b.full_len;
     }
   }
-  return { window_name: nameOk ? name : null, prompt_text: text, complete, options: opts, hash, options_full: full, risk, full_len: fullLen, ...(partner ? { partner_id: partner } : {}), ...(launchId ? { launch_id: launchId } : {}), ...(askKind ? { ask_kind: askKind } : {}) };
+  return { window_name: nameOk ? name : null, prompt_text: text, complete, options: opts, hash, options_full: full, risk, full_len: fullLen, ...(partner ? { partner_id: partner } : {}), ...(launchId ? { launch_id: launchId } : {}), ...(askKind ? { ask_kind: askKind } : {}), ...(isCode ? { login_url: b.login_url, req_pub: b.req_pub } : {}) };
 }
 
 const call = rpcCall(fail, true);
+const callQuiet = rpcCall(fail, true, true);
 const isReply = (x: { data: Json } | Reply): x is Reply => "status" in x;
 
 export async function handlePermReqAction(deps: PermReqDeps, me: { id: string }, action: string, params: Json, signedUser: string | null): Promise<Reply> {
   if (action === "perm_req_create") {
     const c = parseCreate(params);
     if (!c) return fail("bad_request");
-    const r = await call(deps, "asn_relay_perm_req_create", {
+    const r = await (c.login_url ? callQuiet : call)(deps, "asn_relay_perm_req_create", {
       p_node: me.id, p_window_name: c.window_name, p_prompt_text: c.prompt_text, p_complete: c.complete, p_options: c.options, p_hash: c.hash,
-      // #1445：新欄位一律帶（舊格式就是 null）；要先上 migration 20261114100000 才有這個九個參數的版本
       p_options_full: c.options_full, p_risk: c.risk, p_full_len: c.full_len,
-      // 有帶才傳：沒帶夥伴編號的要求，送給資料庫的參數和以前一樣
       ...(c.partner_id ? { p_partner_id: c.partner_id } : {}),
       ...(c.launch_id ? { p_launch_id: c.launch_id } : {}),
       ...(c.ask_kind ? { p_ask_kind: c.ask_kind } : {}),
+      ...(c.login_url ? { p_login_url: c.login_url, p_req_pub: c.req_pub } : {}),
     });
     if (isReply(r)) return r;
     const topics = Array.isArray(r.data.bell_topics) ? r.data.bell_topics.filter((t: unknown) => typeof t === "string") : [];
@@ -146,8 +152,18 @@ export async function handlePermReqAction(deps: PermReqDeps, me: { id: string },
     if (typeof r.data.bell_topic === "string") await deps.ring(r.data.bell_topic, { kind: "perm_req" });
     return { status: 200, body: { ok: true, status: r.data.status } };
   }
+  if (action === "perm_req_reply") {
+    if (!signedUser) return fail("forbidden");
+    const { id, hash, cipher } = params ?? {};
+    if (typeof id !== "string" || !UUID_RE.test(id) || typeof hash !== "string" || !HASH_RE.test(hash)) return fail("bad_request");
+    if (typeof cipher !== "string" || cipher.length < CIPHER_MIN || cipher.length > CIPHER_MAX || !CIPHER_RE.test(cipher)) return fail("bad_cipher");
+    const r = await callQuiet(deps, "asn_relay_perm_req_reply", { p_actor: me.id, p_signed_user: signedUser, p_id: id, p_hash: hash, p_cipher: cipher });
+    if (isReply(r)) return r;
+    if (typeof r.data.bell_topic === "string") await deps.ring(r.data.bell_topic, { kind: "perm_req" });
+    return { status: 200, body: { ok: true, status: r.data.status } };
+  }
   return NOT_DONE;
 }
 
-export const PERM_REQ_ACTIONS = new Set(["perm_req_create", "perm_req_take", "perm_req_result", "perm_req_list", "perm_req_decide"]);
-export const PERM_REQ_SIGNED_ACTIONS = new Set(["perm_req_list", "perm_req_decide"]);
+export const PERM_REQ_ACTIONS = new Set(["perm_req_create", "perm_req_take", "perm_req_result", "perm_req_list", "perm_req_decide", "perm_req_reply"]);
+export const PERM_REQ_SIGNED_ACTIONS = new Set(["perm_req_list", "perm_req_decide", "perm_req_reply"]);
