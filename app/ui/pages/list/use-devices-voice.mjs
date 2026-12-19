@@ -172,7 +172,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       swipeSettleTimer = setTimeout(swipeSettled, PAGER_SETTLE_MS)
     })
     const pagerMoved = e => { if (e.target === e.currentTarget && e.propertyName === 'transform' && !swipe.dragging) swipeSettled() }
-    watch(topShown, current => { if (narrowSwipeLanded(swipe, swipeOrder, current) && swipe.loop != null) setTimeout(() => { if (!swipe.dragging) narrowSettleLoop(swipe) }, PAGER_SETTLE_MS) })
+    watch(topShown, current => { if (narrowSwipeLanded(swipe, swipeOrder, current) && swipe.loopIndex != null) setTimeout(() => { if (!swipe.dragging) narrowSettleLoop(swipe) }, PAGER_SETTLE_MS) })
     watch(paneOnly, only => { if (only === '') narrowClearSwipeTarget(swipe) })
     let swipeTargetTimer = 0
     const swipeTargetFallback = key => {

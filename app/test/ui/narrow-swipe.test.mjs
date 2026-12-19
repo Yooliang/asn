@@ -70,14 +70,14 @@ test('目前第幾個與一共幾個每次放開時才問（是函式，不是�
 
 test('#4553 頭尾相接：第一頁往右換到最後一頁、最後一頁往左換到第一頁；到頭不打折', () => {
   const a = build({ current: 'partners' }); drag(a, 250, 400)
-  assert.deepEqual(a.picked, ['notice']); assert.equal(a.state.loop, -1)
+  assert.deepEqual(a.picked, ['notice']); assert.equal(a.state.loopIndex, -1)
   const b = build({ current: 'notice' }); drag(b, 400, 250)
-  assert.deepEqual(b.picked, ['partners']); assert.equal(b.state.loop, KEYS.length)
+  assert.deepEqual(b.picked, ['partners']); assert.equal(b.state.loopIndex, KEYS.length)
   const c = build({ current: 'partners' })
   c.sw.start(touch(250)); c.sw.move(touch(300)); c.sw.move(touch(350))
   assert.equal(c.state.shift, 50, '鎖定前那 50 像素不算，位移從鎖定點起算')
   const d = build({ current: 'chats' }); drag(d, 400, 250)
-  assert.equal(d.state.loop, null, '中間換頁不繞圈')
+  assert.equal(d.state.loopIndex, null, '中間換頁不繞圈')
 })
 
 test('#4553 接回去的那一頁搬到旁邊：拖動中看得到、吸附完不帶動畫歸位；點分頁列切換不繞圈', () => {
@@ -93,7 +93,7 @@ test('#4553 接回去的那一頁搬到旁邊：拖動中看得到、吸附完�
   const later = []
   narrowSwipeLanded(w.state, KEYS, 'notice')
   narrowSettleLoop(w.state, f => later.push(f))
-  assert.equal(w.state.loop, null); assert.equal(w.state.snap, true)
+  assert.equal(w.state.loopIndex, null); assert.equal(w.state.snap, true)
   assert.equal(narrowTrackIndex(w.state, KEYS, 'notice'), 3)
   assert.deepEqual(offsets(w.state, 'notice'), [0, 0, 0, 0])
   later.forEach(f => f()); assert.equal(w.state.snap, false)
@@ -103,8 +103,8 @@ test('#4553 接回去的那一頁搬到旁邊：拖動中看得到、吸附完�
   assert.equal(narrowNeighborKey(e.state, KEYS, 'notice'), 'partners')
   assert.deepEqual(offsets(e.state, 'notice'), [4, 0, 0, 0])
 
-  assert.equal(narrowTrackIndex({ loop: -1 }, KEYS, 'chats'), 1, '吸附途中點了別的分頁：照那一頁，不沿用繞圈位置')
-  assert.deepEqual(offsets({ loop: -1 }, 'chats'), [0, 0, 0, 0])
+  assert.equal(narrowTrackIndex({ loopIndex: -1 }, KEYS, 'chats'), 1, '吸附途中點了別的分頁：照那一頁，不沿用繞圈位置')
+  assert.deepEqual(offsets({ loopIndex: -1 }, 'chats'), [0, 0, 0, 0])
 })
 
 test('#4810 頭尾拖一段放手彈回：接回來的那一頁留到吸附完才歸位，不在放手那一刻撤走', () => {
@@ -287,15 +287,15 @@ test('#5363 放開到閥值先記目標頁：換頁還沒落地（目前頁未�
   const w = build({ current: 'chats' })
   drag(w, 400, 250)
   assert.deepEqual(w.picked, ['settings'])
-  assert.equal(w.state.target, 2)
+  assert.equal(w.state.targetIndex, 2)
   assert.equal(narrowTrackIndex(w.state, KEYS, 'chats'), 2, '目前頁還沒變，軌道已朝目標頁，不回彈回對話頁')
   assert.equal(narrowSwipeTargetKey(w.state, KEYS), 'settings', '分頁列高亮與指示條跟目標頁走')
   assert.equal(narrowTrackIndex(w.state, KEYS, 'settings'), 2, '換頁落地後位置不變，不再跳一次')
   narrowSettleLoop(w.state, f => f())
-  assert.equal(w.state.target, 2, '吸附結束不清除目標：落地慢過吸附時不能先彈回舊頁')
+  assert.equal(w.state.targetIndex, 2, '吸附結束不清除目標：落地慢過吸附時不能先彈回舊頁')
   assert.equal(narrowSwipeLanded(w.state, KEYS, 'chats'), false, '還停在出發頁＝還沒落地，目標留著')
   assert.equal(narrowSwipeLanded(w.state, KEYS, 'settings'), true, '落地才清目標')
-  assert.equal(w.state.target, null)
+  assert.equal(w.state.targetIndex, null)
   assert.equal(narrowSwipeTargetKey(w.state, KEYS), '')
   assert.equal(narrowTrackIndex(w.state, KEYS, 'settings'), 2)
 })
@@ -308,12 +308,12 @@ test('#5363 繞圈換頁未落地：接回來的那頁留著不撤走；沒拖�
   assert.equal(narrowSwipeTargetKey(w.state, KEYS), 'notice')
   assert.deepEqual(KEYS.map(k => narrowPageOffset(w.state, KEYS, 'partners', k)), [0, 0, 0, -4], '換頁未落地前通知頁還搬在左邊，滑過去看得到')
   narrowSettleLoop(w.state, f => f())
-  assert.equal(w.state.loop, -1, '吸附先結束、落地未到：繞圈頁不撤走，不露空白')
+  assert.equal(w.state.loopIndex, -1, '吸附先結束、落地未到：繞圈頁不撤走，不露空白')
   assert.deepEqual(KEYS.map(k => narrowPageOffset(w.state, KEYS, 'partners', k)), [0, 0, 0, -4])
   const b = build({ current: 'chats' })
   drag(b, 400, 330, { ms: 600 })
   assert.deepEqual(b.picked, [])
-  assert.equal(b.state.target, null)
+  assert.equal(b.state.targetIndex, null)
   assert.equal(narrowTrackIndex(b.state, KEYS, 'chats'), 1)
 })
 
@@ -330,13 +330,13 @@ test('#5363 等落地期間再拖一次：鄰頁從眼前那頁（目標頁）�
   assert.deepEqual(w.picked, ['settings', 'notice'], '第二拖從設定往左到通知，不重送設定')
   assert.equal(w.state.from, 'settings')
   assert.equal(narrowSwipeLanded(w.state, KEYS, 'partners'), true, '目前頁變成出發與目標以外的頁＝被取代，清目標')
-  assert.equal(w.state.target, null)
+  assert.equal(w.state.targetIndex, null)
   const loop = build({ current: 'notice' })
   drag(loop, 400, 250)
   assert.deepEqual(loop.picked, ['partners'])
   drag(loop, 400, 250)
   assert.deepEqual(loop.picked, ['partners', 'chats'], '繞圈目標再拖一次照樣往下一頁，不超出軌道範圍')
-  assert.equal(loop.state.target, 5, '目標位置不折回軌道內，吸附不長距離掃頁；落地後歸位')
+  assert.equal(loop.state.targetIndex, 5, '目標位置不折回軌道內，吸附不長距離掃頁；落地後歸位')
 })
 
 test('#5363 第四格有內頁時滑向通知格：分頁列亮內頁格、指示條不跳回第一格', () => {
