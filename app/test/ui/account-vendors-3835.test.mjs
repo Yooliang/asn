@@ -103,7 +103,7 @@ test('#3835 muse 帳號卡有配對鈕；已配對卡保留「再配一個」與
     assert.ok(pair, 'muse 未配對要有配對鈕')
     assert.equal(pair.textContent.trim(), CLOUD_SLOT_TEXT.pair)
     await fresh.trigger(pair, 'click')
-    assert.deepEqual(fresh.emitted('pair'), [[{ vendor: 'muse', account: 'mochi@example.test' }]])
+    assert.deepEqual(fresh.emitted('pair'), [[{ vendor: 'muse', account: 'mochi@example.test', again: false }]], '#882 第一次配對 again=false')
   } finally { fresh.unmount() }
   const paired = mountComponent(AsnAccountCard, { layout: 'stack', vendor: 'muse', acct, rows: [], pairable: true, cloud: { node: 'n-mochi', label: '麻糬', online: true, text: CLOUD_SLOT_TEXT.online } })
   await flush(paired)
@@ -111,7 +111,7 @@ test('#3835 muse 帳號卡有配對鈕；已配對卡保留「再配一個」與
     assert.equal(paired.find('.asn-acct-cloudpair').textContent.trim(), CLOUD_SLOT_TEXT.pairAgain)
     assert.ok(paired.find('.asn-acct-cloudpartners'), '加入夥伴照舊在')
     await paired.trigger(paired.find('.asn-acct-cloudpair'), 'click')
-    assert.deepEqual(paired.emitted('pair'), [[{ vendor: 'muse', account: 'mochi@example.test' }]])
+    assert.deepEqual(paired.emitted('pair'), [[{ vendor: 'muse', account: 'mochi@example.test', again: true }]], '#882 再配一個 again=true')
   } finally { paired.unmount() }
 })
 

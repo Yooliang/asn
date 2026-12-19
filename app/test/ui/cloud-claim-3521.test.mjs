@@ -244,7 +244,7 @@ test('#3521／#3835／#4533 帳號卡雲端欄沒配對時有「＋雲端代理�
       assert.ok(btn, `${layout}：空的雲端欄有配對鈕`)
       assert.equal(btn.textContent.trim(), '＋雲端代理')
       await m.trigger(btn, 'click')
-      assert.deepEqual(m.emitted('pair')?.[0], [BIND])
+      assert.deepEqual(m.emitted('pair')?.[0], [{ ...BIND, again: false }], '#882 第一次配對 again=false')
     } finally { m.unmount() }
     const on = mountComponent(AsnAccountCard, { vendor: 'claude', acct: { account: 'me@example.test', plan: 'max', quota: {} }, rows: [], layout, pairable: true, cloud: { node: 'C', label: '小真', online: true, text: '已連線' } })
     try { assert.equal(on.container.querySelector('.asn-acct-cloudpair').textContent.trim(), '再配一個', '#3835 已配對保留再配入口') } finally { on.unmount() }
@@ -256,7 +256,7 @@ test('#3521／#3835／#4533 帳號卡雲端欄沒配對時有「＋雲端代理�
 test('#3521 接線：配對只從帳號卡的雲端欄進來，設備清單不再有加入鈕；指令走登入憑證那一組並帶帳號', () => {
   const panel = read('../../ui/lib/settings/settings-panel.mjs')
   assert.match(panel, /<asn-account-card [^\n]*:pairable="Boolean\(cloudClaim\)"[^\n]*@pair="pairCloud"/)
-  assert.match(panel, /const pairCloud = b => \{ add\.value\.start\('agent', \{ bind: b \}\); act\('open-setting', 'devices'\) \}/)
+  assert.match(panel, /const pairCloud = b => \{ add\.value\.start\('agent', \{ bind: b, again: b\?\.\again === true \}\); act\('open-setting', 'devices'\) \}/, '#882 再配旗標跟著進新增設備頁')
   assert.match(panel, /cloudClaim: \{ type: Object, default: null \}/)
   assert.doesNotMatch(panel, /core\/tauri\.mjs/)
   assert.doesNotMatch(panel, /<asn-device-list [^>]*:claim=/)
