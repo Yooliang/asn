@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { loadsKitCss } from '../helpers/kit-css-load.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
@@ -10,8 +11,13 @@ const TOKEN_NAME = /^--radius-1$/
 
 function radiusDecls(css) {
   const bare = css.replace(/\/\*[\s\S]*?\*\//g, '')
-  return [...bare.matchAll(/(?:^|[;{])\s*((?:-webkit-|-moz-)?border(?:-[a-z]+)*-radius)\s*:([^;}]+)/gi)]
+  const decls = [...bare.matchAll(/(?:^|[;{])\s*((?:-webkit-|-moz-)?border(?:-[a-z]+)*-radius)\s*:([^;}]+)/gi)]
     .map(m => ({ prop: m[1].toLowerCase(), value: m[2].trim() }))
+  for (const m of bare.matchAll(/(?:^|[;{])\s*((?:-webkit-)?clip-path)\s*:([^;}]+)/gi)) {
+    const round = m[2].match(/(?<![\w-])round(?![\w-])([\s\S]*)$/i)
+    if (round) decls.push({ prop: m[1].toLowerCase(), value: round[1].replace(/\)\s*$/, '').trim() })
+  }
+  return decls
 }
 
 function customDefs(css) {
@@ -20,6 +26,12 @@ function customDefs(css) {
   for (const m of bare.matchAll(/(?:^|[;{])\s*(--[\w-]+)\s*:([^;}]+)/g)) {
     if (!defs.has(m[1])) defs.set(m[1], [])
     defs.get(m[1]).push(m[2].trim())
+  }
+  for (const m of bare.matchAll(/@property\s+(--[\w-]+)\s*\{([^}]*)\}/gi)) {
+    const initial = m[2].match(/(?:^|;)\s*initial-value\s*:([^;}]+)/i)
+    if (!initial) continue
+    if (!defs.has(m[1])) defs.set(m[1], [])
+    defs.get(m[1]).push(initial[1].trim())
   }
   return defs
 }
@@ -55,64 +67,44 @@ function varSpans(value) {
   return spans
 }
 
-function plainPx(text) {
-  return [...text.matchAll(/(?<![\w.])((?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?px)\b/gi)].map(m => m[1])
+const LENGTH_UNIT = 'px|rem|em|pt|pc|in|cm|mm|q|vw|vh|vmin|vmax|svw|svh|lvw|lvh|dvw|dvh|ch|ex|cap|ic|lh|rlh'
+function plainLengths(text) {
+  return [...text.matchAll(new RegExp(`(?<![\\w.])((?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:e[+-]?\\d+)?(?:${LENGTH_UNIT}))\\b`, 'gi'))].map(m => m[1])
 }
 
-function hardcodedPx(value, defs, seen = new Set()) {
+function hardcodedLengths(value, defs, seen = new Set()) {
   const found = []
   let at = 0
   for (const span of varSpans(value)) {
-    found.push(...plainPx(value.slice(at, span.start)))
+    found.push(...plainLengths(value.slice(at, span.start)))
     if (!TOKEN_NAME.test(span.name)) {
-      if (!/^--[\w-]+$/.test(span.name)) found.push(...plainPx(span.name))
+      if (!/^--[\w-]+$/.test(span.name)) found.push(...plainLengths(span.name))
       const next = new Set(seen)
       next.add(span.name)
       if (defs.has(span.name) && !seen.has(span.name)) {
-        for (const def of defs.get(span.name)) found.push(...hardcodedPx(def, defs, next))
+        for (const def of defs.get(span.name)) found.push(...hardcodedLengths(def, defs, next))
       }
-      if (span.fallback !== null) found.push(...hardcodedPx(span.fallback, defs, next))
+      if (span.fallback !== null) found.push(...hardcodedLengths(span.fallback, defs, next))
     }
     at = span.end
   }
-  found.push(...plainPx(value.slice(at)))
+  found.push(...plainLengths(value.slice(at)))
   return found
 }
 
 function scan(css) {
   const decls = radiusDecls(css)
   const defs = customDefs(css)
-  const px = decls.flatMap(d => hardcodedPx(d.value, defs).map(v => ({ ...d, px: v })))
+  const lengths = decls.flatMap(d => hardcodedLengths(d.value, defs).map(v => ({ ...d, px: v })))
+  const px = lengths.filter(d => /px$/i.test(d.px))
   return {
     decls,
+    lengths,
     px,
+    nonPx: lengths.filter(d => !/px$/i.test(d.px)),
     exact: px.filter(d => parseFloat(d.px) === 4),
     tokenUses: decls.reduce((n, d) => n + (d.value.match(/(?<![\w-])[Vv][Aa][Rr]\(\s*--radius-1\s*(?=[,)])/g) ?? []).length, 0),
   }
-}
-
-function stylesheetHrefs(html) {
-  const bare = html
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, '')
-    .replace(/<template\b[^>]*>[\s\S]*?<\/template\s*>/gi, '')
-    .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript\s*>/gi, '')
-  const hrefs = []
-  for (const tag of bare.matchAll(/<link\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi)) {
-    const attrs = {}
-    for (const a of tag[0].matchAll(/(?<![\w:-])([a-zA-Z-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'`=<>]+)))?/g)) {
-      if (a[1].toLowerCase() === 'link') continue
-      if (!(a[1].toLowerCase() in attrs)) attrs[a[1].toLowerCase()] = a[2] ?? a[3] ?? a[4] ?? ''
-    }
-    const relValue = (attrs.rel ?? '').toLowerCase().split(/\s+/)
-    if (!relValue.includes('stylesheet') || relValue.includes('alternate')) continue
-    if ('disabled' in attrs) continue
-    if (attrs.type && attrs.type.trim().toLowerCase() !== 'text/css') continue
-    const media = (attrs.media ?? '').trim().toLowerCase()
-    if (media && !/(^|,)\s*(all|screen)\b/.test(media) && !/^not\s+(print|speech)\b/.test(media)) continue
-    if (attrs.href) hrefs.push(attrs.href)
-  }
-  return hrefs
 }
 
 test('#2105 token 前提：kit.css 的 --radius-1 為 4px，且全樹只有這一處定義', () => {
@@ -128,17 +120,18 @@ test('#2105 token 前提：kit.css 的 --radius-1 為 4px，且全樹只有這�
   assert.ok(cssFiles.length >= 10, `只掃到 ${cssFiles.length} 份 CSS，守門可能是空的`)
   for (const f of cssFiles) {
     if (f === 'themes/base/kit.css') continue
-    const bare = read(`ui/${f}`).replace(/\/\*[\s\S]*?\*\//g, '')
-    assert.ok(!/--radius-1\s*:/.test(bare), `ui/${f} 重新定義了 --radius-1，token 值不再逐一相等`)
+    const bare = read(`ui/${f}`).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\\-/g, '-')
+    assert.ok(!/--radius-1\s*:/.test(bare) && !/@property\s+--radius-1(?![\w-])/.test(bare), `ui/${f} 重新定義了 --radius-1，token 值不再逐一相等`)
   }
 })
 
-test('#2105 style-shell 圓角：等於 token 值的寫死 4px 歸零，token 用處不少於 6，剩餘寫死 px 不多於 37', () => {
+test('#2105 style-shell 圓角：等於 token 值的寫死 4px 歸零，宣告恰 52 條、token 恰 6 處、剩餘寫死 px 恰 37 處、非 px 長度 0 處', () => {
   const found = scan(read('ui/parts/style-shell.css'))
-  assert.ok(found.decls.length >= 50, `只掃到 ${found.decls.length} 條圓角宣告，守門可能是空的`)
+  assert.equal(found.decls.length, 52, `圓角宣告應恰 52 條，實測 ${found.decls.length} 條，多一條少一條都要同步改這裡的釘值`)
   assert.deepEqual(found.exact, [], 'border-radius 的 4px 要改 var(--radius-1)')
-  assert.ok(found.tokenUses >= 6, `圓角 token 只剩 ${found.tokenUses} 處，少於遷移後的 6 處（遷移前 0 處）`)
-  assert.ok(found.px.length <= 37, `圓角寫死 px 剩 ${found.px.length} 處，高於遷移後的 37 處（遷移前 43 處）`)
+  assert.equal(found.tokenUses, 6, `圓角 token 應恰 6 處，實測 ${found.tokenUses} 處（遷移前 0 處）`)
+  assert.equal(found.px.length, 37, `圓角寫死 px 應恰 37 處，實測 ${found.px.length} 處（遷移前 43 處）`)
+  assert.deepEqual(found.nonPx, [], '圓角不准用 rem／em／pt 等非 px 長度繞過 token，百分比除外')
 })
 
 test('#2105 圓角掃描規則：等值異寫與非 token var 備援都算寫死，只有 var(--radius-1…) 備援免計', () => {
@@ -178,41 +171,37 @@ test('#2105 圓角掃描規則：等值異寫與非 token var 備援都算寫死
   assert.deepEqual(scan('.a{--custom:4.0PX;border-top-left-radius:var(--custom)}').exact.map(d => d.px), ['4.0PX'])
   assert.deepEqual(scan('.a{--a:var(--b);--b:4e0px;border-radius:var(--a)}').exact.map(d => d.px), ['4e0px'])
   assert.deepEqual(scan('.a{border-radius:var(--x,4e0px);border-top-left-radius:calc(4e0px);border-bottom-left-radius:var(--radius-1,4e0px)}').exact.map(d => d.px), ['4e0px', '4e0px'])
+  assert.deepEqual(scan('.a{border-radius:.25rem;border-top-left-radius:3pt;border-bottom-left-radius:1.058mm;border-bottom-right-radius:.25em}').nonPx.map(d => d.px), ['.25rem', '3pt', '1.058mm', '.25em'])
+  assert.deepEqual(scan('.a{border-radius:50%;border-top-left-radius:60% 22%}').nonPx, [])
+  assert.deepEqual(scan('.a{--r:.25rem;border-radius:var(--r)}').nonPx.map(d => d.px), ['.25rem'])
+  assert.deepEqual(scan('@property --r{syntax:"<length>";inherits:false;initial-value:4px} .a{border-radius:var(--r)}').exact.map(d => d.px), ['4px'])
+  assert.deepEqual(scan('@property --r{syntax:"<length>";inherits:false;initial-value:.25rem} .a{border-radius:var(--r)}').nonPx.map(d => d.px), ['.25rem'])
+  assert.deepEqual(scan('.a{clip-path:inset(0 round 4px)}').exact.map(d => d.px), ['4px'])
+  assert.deepEqual(scan('.a{-webkit-clip-path:inset(0 round .25rem)}').nonPx.map(d => d.px), ['.25rem'])
+  assert.deepEqual(scan('.a{clip-path:inset(0 round var(--radius-1))}').exact, [])
+  assert.equal(scan('.a{clip-path:inset(0 round var(--radius-1))}').tokenUses, 1)
+  assert.deepEqual(scan('.a{clip-path:circle(50%)}').decls, [])
+  assert.deepEqual(scan('.a{border-start-start-radius:4px;border-end-end-radius:4PX}').exact.map(d => d.px), ['4px', '4PX'])
 })
 
-test('#2105 載入 style-shell 的頁面都有真載入定義 token 的 kit.css', () => {
+test('#2105 載入 style-shell 的頁面都有以 link href 真載入定義 token 的 kit.css', () => {
   const pagesDir = path.join(root, 'ui/pages')
   const pages = fs.readdirSync(pagesDir, { recursive: true })
     .filter(f => String(f).endsWith('.html'))
     .map(f => String(f).split(path.sep).join('/'))
-  const loading = []
-  for (const f of pages) {
-    const dir = path.posix.dirname(`ui/pages/${f}`)
-    const resolved = stylesheetHrefs(read(`ui/pages/${f}`))
-      .map(href => path.posix.normalize(path.posix.join(dir, href.split(/[?#]/)[0])))
-    if (resolved.includes('ui/parts/style-shell.css')) loading.push({ f, resolved })
+  const loading = pages.filter(f => read(`ui/pages/${f}`).includes('parts/style-shell.css'))
+  assert.ok(loading.length >= 8, `只找到 ${loading.length} 個載入 style-shell.css 的頁面`)
+  for (const f of loading) {
+    assert.ok(loadsKitCss(read(`ui/pages/${f}`)), `${f} 用了 var(--radius-1) 卻沒以 link href 載入 kit.css`)
   }
-  assert.ok(loading.length >= 8,`只找到 ${loading.length} 個載入 style-shell.css 的頁面`)
-  for (const { f, resolved } of loading) {
-    assert.ok(resolved.includes('ui/themes/base/kit.css'), `${f} 用了 var(--radius-1) 卻沒真載入 kit.css`)
-  }
-  assert.deepEqual(stylesheetHrefs('<link rel="stylesheet" href="../../themes/base/kit.css">'), ['../../themes/base/kit.css'])
-  assert.deepEqual(stylesheetHrefs('<!-- <link rel="stylesheet" href="kit.css"> -->'), [])
-  assert.deepEqual(stylesheetHrefs('<link rel="alternate stylesheet" href="kit.css">'), [])
-  assert.deepEqual(stylesheetHrefs('<link rel="stylesheet" media="print" href="kit.css">'), [])
-  assert.deepEqual(stylesheetHrefs('<script>const s = "<link rel=stylesheet href=kit.css>"</script>'), [])
-  assert.deepEqual(stylesheetHrefs('<link rel=stylesheet href=../../themes/base/kit.css/>'), ['../../themes/base/kit.css/'])
-  assert.deepEqual(stylesheetHrefs('<link rel="stylesheet" data-href="../../themes/base/kit.css">'), [])
-  assert.deepEqual(stylesheetHrefs('<link data-rel="stylesheet" href="../../themes/base/kit.css">'), [])
-  assert.deepEqual(stylesheetHrefs('<link rel="stylesheet" type="text/plain" href="kit.css">'), [])
-  assert.deepEqual(stylesheetHrefs('<link rel="stylesheet" media="not screen" href="kit.css">'), [])
-  assert.deepEqual(stylesheetHrefs('<link rel="stylesheet" href="other.css" href="kit.css">'), ['other.css'])
-  assert.deepEqual(stylesheetHrefs('<link rel="stylesheet" media="print" media="screen" href="kit.css">'), [])
-  assert.deepEqual(stylesheetHrefs('<noscript><link rel="stylesheet" href="kit.css"></noscript>'), [])
-  assert.deepEqual(stylesheetHrefs('<link rel="preload" href="kit.css">'), [])
-  assert.deepEqual(stylesheetHrefs('<link rel="stylesheet" disabled href="kit.css">'), [])
-  assert.deepEqual(stylesheetHrefs('<link rel="stylesheet" disabled="false" href="kit.css">'), [])
-  assert.deepEqual(stylesheetHrefs('<template><link rel="stylesheet" href="kit.css"></template>'), [])
-  assert.deepEqual(stylesheetHrefs('<link rel="stylesheet" media="screen, print" href="kit.css">'), ['kit.css'])
-  assert.deepEqual(stylesheetHrefs('<link rel="stylesheet" type="text/css" href="kit.css">'), ['kit.css'])
+  assert.equal(loadsKitCss('<!-- <link rel="stylesheet" href="../../themes/base/kit.css"> -->'), false)
+  assert.equal(loadsKitCss('themes/base/kit.css'), false)
+  assert.equal(loadsKitCss('<link data-href="../../themes/base/kit.css">'), false)
+  assert.equal(loadsKitCss('<link rel="stylesheet" href="../../themes/base/kit.css.evil">'), false)
+  assert.equal(loadsKitCss('<link rel="stylesheet" href="../../themes/base/kit.css">'), true)
+  assert.equal(loadsKitCss("<link href='../../themes/base/kit.css'>"), true)
+  assert.equal(loadsKitCss('<LINK HREF=../../themes/base/kit.css>'), true)
+  assert.equal(loadsKitCss('<link href=../../themes/base/kit.css/>'), false)
+  assert.equal(loadsKitCss('<link href="../../themes/base/kit.css"/>'), true)
+  assert.equal(loadsKitCss('<link href=../../themes/base/kit.css />'), true)
 })
