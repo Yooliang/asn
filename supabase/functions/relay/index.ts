@@ -14,6 +14,7 @@ import { handlePartnerClaim, handlePartnerList, handlePartnerSucceed, handlePart
 import { handleDeviceRename } from "../_shared/device_rename.ts";
 import { handleDeviceReplace, handleDeviceReplaceCandidates, handleDeviceReplaceDismiss } from "../_shared/device_replace.ts";
 import { findSentByClientId, parseClientId, sendWithClientId } from "../_shared/send_client_id.ts";
+import { recipientQuota, withRecipientQuota } from "../_shared/recipient_quota.ts";
 import { bellTopicsOf, handleChatHistory, personArgs, voiceArgs } from "../_shared/account_me.ts";
 import { normalizeRosterAgents, planRosterGroupSync, rosterBellTopics, rosterDropped } from "../_shared/roster.ts";
 import { reportPresenceReady, scheduleRosterBellFlush } from "../_shared/roster_bell.ts";
@@ -857,17 +858,13 @@ async function handle(req: Request): Promise<Response> {
       const r = sendReply(sent.id, await reconcileAttachments({ rpc }, me.id, att.ids, sent.id));
       return json(r.status, r.body);
     }
-    // 補綁＋核對：綁失敗、附件在檢查後過期、或另一個同時送來的請求先綁好，都看實際結果；有缺只回報（信已寄出，仍是 200）
     const missing = await reconcileAttachments({ rpc }, me.id, att.ids, sent.id);
-    // 回信寄給人代號時會扇出給這個帳號所有在線的 ASN，每台的門鈴都敲
     for (const t of bellTopicsOf(sent)) await ring(t, MAIL_BELL);
-    // 寄給本人（回傳有 fanout 的那條路）：手機 App 關著時推一則固定文字。收件人由伺服器端用這封信查，背景跑，失敗不影響寄信
     if (typeof (sent as { fanout?: unknown }).fanout === "number") signal.background(notifyPush({ rpc: async (fn, args) => await db.rpc(fn, args), fcm }, "owner_mail", me.id, sent.id));
-    await touchActive(rpc, me.id, str(b.from_agent));   // 最後活動時間（#397）：背景寫入，失敗不影響寄信
+    await touchActive(rpc, me.id, str(b.from_agent));
     const done = sendReply(sent.id, missing);
-    return json(done.status, done.body);
+    return json(done.status, withRecipientQuota(done.body, await recipientQuota(rpc, me.id, sent.id)));
   }
-  // 遠端開視窗：launch／launchers 只有 owner 節點（SQL 判斷）；launch_pending／launch_result 是機器橋取待辦、回報結果
   if (action && LAUNCH_ACTIONS.has(action)) {
     const raw = req.method === "POST" ? await req.json().catch(() => null) : null;
     const params = { ...Object.fromEntries(url.searchParams), ...(raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) };
