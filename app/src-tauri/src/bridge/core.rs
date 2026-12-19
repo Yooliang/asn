@@ -563,7 +563,6 @@ pub struct Core {
     await_first: HashMap<MailId, u64>,
     exact_ids: HashMap<MailId, String>,
     exact_verified: bool,
-    /// 自我測試：背景執行緒交回的結果（取走就清空）、有沒有正在跑、下次最早什麼時候再跑、做法（測試時換成假的）
     selftest_slot: Arc<std::sync::Mutex<Option<(Option<String>, forward_selftest::Outcome)>>>,
     selftest_busy: bool,
     selftest_next_at: u64,
