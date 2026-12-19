@@ -558,7 +558,6 @@ pub struct Core {
     seen_run: HashSet<PartnerId>,
     missing: HashMap<PartnerId, u64>,
     started_at: u64,
-    /// 正在等接回的夥伴 → 先留著的信編號（每個夥伴最多 AWAIT_MAIL_MAX 封）
     awaiting: HashMap<PartnerId, HashSet<MailId>>,
     /// 已經告訴過寄件人「先留著」的（寄件人位址, 夥伴代號）：同一次重開每組只說一次。夥伴那一半記代號，改名、互換名字都跟著原本那一位
     awaiting_told: HashSet<(SenderKey, PartnerId)>,
