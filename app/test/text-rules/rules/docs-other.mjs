@@ -30,8 +30,7 @@ export default {
     { op: 'has', pat: '## 調整紀錄', why: 'docs/版本規劃.md 不准有手寫的「已發」表、「開發順序」表或規則小節', from: 'rules-single-source.test.mjs:91', msg: '版本規劃要保留「調整紀錄」', lf: true },
   ],
   'docs/畫面規範.md': [
-    { op: 'match', pat: /^## 四之一、訊息與提示的位置/m, why: '#2425 規範那一章存在，守門訊息指到的章名對得上', from: 'hint-classes.test.mjs:282' },
-    { op: 'match', pat: /hint-classes\.test\.mjs/, why: '#2425 規範那一章存在，守門訊息指到的章名對得上', from: 'hint-classes.test.mjs:283' },
+    { op: 'match', pat: /^## 四之一、訊息與提示的位置/m, why: '#2425 規範那一章存在，守門訊息指到的章名對得上', from: '#4366（原 hint-classes.test.mjs:282）' },
   ],
   'docs/設定值清單.md': [
     { op: 'hasNot', pat: 'cat.tabs', why: '#1547 文件與紀律：設定值清單沒有「分頁與分組」分類；開發紀律寫了「外觀選項用不到就隱藏」', from: 'appearance-options-1547.test.mjs:123', lf: true },

@@ -7,7 +7,7 @@ const SP_NAME = /^--sp-[1-5]$/
 const RADIUS_VAR = String.raw`(?<![^ \t\n\r\f(:,*)/])[Vv][Aa][Rr]\([ \t\n\r\f]*--radius-1[ \t\n\r\f]*(?:,|\))`
 
 function radiusDecls(css) {
-  return [...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*((?:-webkit-|-moz-)?border(?:-[a-z]+)*-radius|-moz-border-radius-[a-z]+|clip-path|shape-outside|(?:scroll-)?(?:padding|margin)(?:-[a-z]+)*|(?:grid-)?(?:row-|column-)?gap)[ \t\n\r\f]*:([^;}]+)/gi)]
+  return [...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*((?:-(?:[a-z0-9_\u0080-\uFFFF]+-)+)?(?:border|outline)(?:-[a-z0-9_\u0080-\uFFFF]+)*-radius(?:-[a-z0-9_\u0080-\uFFFF]+)*|(?:-(?:[a-z0-9_\u0080-\uFFFF]+-)+)?(?:clip-path|shape-outside)(?:-[a-z0-9_\u0080-\uFFFF]+)*|(?:-(?:[a-z0-9_\u0080-\uFFFF]+-)+)?(?:scroll-)?(?:padding|margin)(?:-[a-z0-9_\u0080-\uFFFF]+)*|(?:-(?:[a-z0-9_\u0080-\uFFFF]+-)+)?(?:grid-)?(?:row-|column-)?gap(?:-[a-z0-9_\u0080-\uFFFF]+)*)[ \t\n\r\f]*:([^;}]+)/gi)]
     .map(m => ({ prop: m[1].toLowerCase(), value: cssTrim(m[2]) }))
 }
 
@@ -22,13 +22,13 @@ export function radiusDefinitions(css) {
 }
 
 export function tokenPropertyRegistrations(css) {
-  return [...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*@property[ \t\n\r\f]+(--(?:radius-1|sp-[1-5]))(?![\w-])/gi)]
+  return [...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*@property[ \t\n\r\f]+(--(?:radius-1|sp-[1-5]))(?![\w\u0080-\uFFFF-])/gi)]
     .map(m => m[1])
 }
 
 export function scanRadius(css) {
   const decls = radiusDecls(css)
-  const radius = decls.filter(d => d.prop.includes('radius') || d.prop === 'clip-path' || d.prop === 'shape-outside')
+  const radius = decls.filter(d => d.prop.includes('radius') || d.prop.includes('clip-path') || d.prop.includes('shape-outside'))
   const spacing = decls.filter(d => !radius.includes(d))
   const defs = customProps(css)
   const radiusPxSets = pxByProp(defs, RADIUS_NAME)
