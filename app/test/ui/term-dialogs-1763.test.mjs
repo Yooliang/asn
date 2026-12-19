@@ -45,7 +45,7 @@ test('#1763 R4a 終端提問框走共用外殼與共用按鈕：沒選之前不�
     assert.ok(buttons(m).every(b => b.classList.contains('asn-btn') && !b.classList.contains('aero-btn')))
     assert.equal(buttons(m)[1].disabled, true)
     assert.ok(!box(m).textContent.includes('將選擇'))
-    await press(m, box(m).querySelectorAll('.term-opt')[1])
+    await press(m, box(m).querySelectorAll('.opt-row-btn')[1])
     assert.deepEqual(m.emitted('pick'), [[2]])
     await press(m, buttons(m)[0])
     assert.equal(m.emitted('dismiss').length, 1)

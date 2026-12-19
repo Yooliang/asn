@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { walk } from './hint-classes-scan.mjs'
+import { walk } from './ui-class-scan.mjs'
 
 export const BTN_CLASSES = Object.freeze(['aero-btn', 'm-btn', 'gs-btn'])
 const TOKEN = new RegExp(`(?<![\\w-])(${BTN_CLASSES.join('|')})(?![\\w-])`, 'g')

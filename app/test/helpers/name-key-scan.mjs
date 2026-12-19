@@ -1,9 +1,7 @@
-// 名字當鍵守門（#2479）的掃描：哪些檔要掃、算哪一區、套哪些規則。一次掃 Rust、JS、TS、SQL、Kotlin。
-// Rust 正式碼用 hint-registry-scan.mjs 的 rustProd；被它挖掉的測試模組與測試檔另外掃，算在 tests 區。
 import fs from 'node:fs'
 import path from 'node:path'
 import { gitAt } from './pr-base.mjs'
-import { rustProd, rustNoComments, isRustTestFile } from './hint-registry-scan.mjs'
+import { rustProd, rustNoComments, isRustTestFile } from './rust-source-scan.mjs'
 import { stripSlashComments, stripSqlComments, stripHtmlComments } from './name-key-strip.mjs'
 import { RULES, findEntryCalls } from './name-key-rules.mjs'
 import { sqlFunctionRanges } from './name-key-sql.mjs'

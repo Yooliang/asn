@@ -469,7 +469,7 @@ impl AcpEngine {
             }
         }
         if changed {
-            let _ = self.ctx.events.send(EngineEvent::RosterChanged);
+            let _ = self.ctx.events.send(EngineEvent::RosterChanged("acp"));
         }
     }
 
@@ -653,8 +653,7 @@ impl Engine for AcpEngine {
             return Ok(0);
         }
         let loaded = self.load_new_workers(&filled);
-        // 送不出去＝接收端（橋）已經不在了，沒人需要被通知
-        let _ = self.ctx.events.send(EngineEvent::RosterChanged);
+        let _ = self.ctx.events.send(EngineEvent::RosterChanged("acp"));
         loaded?;
         Ok(filled.len())
     }
@@ -691,6 +690,7 @@ impl Engine for AcpEngine {
             partners_file: wd.join(super::partner_queue::PARTNERS_FILE),
             adopted_file: wd.join(ADOPTED_FILE),
             renames_file: wd.join(super::acp_renames::RENAMES_FILE),
+            agents_file: self.ctx.agents_file.clone(),
             events: self.ctx.events.clone(),
         }))
     }

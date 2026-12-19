@@ -34,7 +34,17 @@ pub(super) fn unmatched_note(r: &Value) -> Option<String> {
     }
     Some(format!("提醒：{} 不在這個群組，這則沒有點到他，也不會交給別人。要找他請私訊，或請主持人把他加進群組。", names.join("、")))
 }
-/// 用法說明的樣板：`{MAX_FILES}`、`{MAX_BODY}` 換成程式裡真正的上限（數字只有一份）
+pub(super) fn quota_note(r: &Value) -> Option<String> {
+    let q = r.get("recipient_quota")?;
+    if q.get("state").and_then(Value::as_str)? != "exhausted" {
+        return None;
+    }
+    let base = "提醒：這封信已寄出，但對方額度可能不夠、已經停止回應。";
+    match q.get("resets_at").and_then(Value::as_str) {
+        Some(at) => Some(format!("{base}預計台北時間 {} 重置。", super::room::taipei(at))),
+        None => Some(base.to_string()),
+    }
+}
 const USAGE: &str = "用法：
   asn send --to <成員代號 | 節點/視窗名> --body \"<內文>\" (--reply | --no-reply) [--reply-to <信件id>]
   asn send --room <群組id> --body \"<內文>\"
@@ -262,6 +272,9 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         }
         mark_sent(&id.work_dir, &me.name, &to_node, &to_agent, now);
         io.outln(&format!("sent id={} to={shown} from={}/{}", r.get("id").and_then(Value::as_str).unwrap_or("?"), id.node, me.name));
+        if let Some(n) = quota_note(&r) {
+            io.outln(&n);
+        }
         let names: Vec<String> = items.iter().map(|i| i.name.clone()).collect();
         lack = missing_attachments_message(&missing_attachment_names(&names, attachment_ids.as_deref().unwrap_or(&[]), &r));
     }
