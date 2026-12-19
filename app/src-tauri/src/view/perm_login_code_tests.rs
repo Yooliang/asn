@@ -1,4 +1,4 @@
-use super::login_code_req::{is_login_code, plan, Plan};
+use super::login_code_req::{is_login_code, plan, Ended, Plan};
 use crate::login_code_reply::code_ok;
 use super::*;
 use crate::secret_remote::crypto::{seal, RequestKey};
@@ -249,9 +249,10 @@ fn _3867_重開只動有登記的那扇視窗() {
 }
 
 #[test]
-fn _3867_領取後的處理_登入碼走完後按結果重開() {
-    let src = include_str!("perm_remote.rs");
-    let at = src.find("let window = taken.as_ref()").expect("找不到登入碼的處理");
-    let block = &src[at..at + 400];
-    assert!(block.contains("login_code_req::finish(") && block.contains("tracker.reopen(&name)"), "{block}");
+fn _3867_領取後的處理_取消_被擋_送字失敗才重開_送成功與視窗不見不重開() {
+    assert!(Ended::Cancelled.reopen());
+    assert!(Ended::Refused.reopen());
+    assert!(Ended::SendFailed.reopen());
+    assert!(!Ended::Sent.reopen());
+    assert!(!Ended::Gone.reopen());
 }

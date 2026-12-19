@@ -9,7 +9,7 @@ import { AsnLoginCode } from '../../ui/parts/login-code-box.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 import { REMOTE_ID, flush, remoteRow, start, theirs } from '../helpers/desk-ask-rig.mjs'
 
-const read = f => fs.readFileSync(new URL(f, import.meta.url), 'utf8')
+const read = f => fs.readFileSync(new URL(f, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const URL_OK = 'https://claude.ai/oauth/authorize?code=true&client_id=FAKEID&state=FAKESTATE'
 const CODE = 'FAKECODE#FAKESTATE'
 const label = STUCK_SCREENS.find(s => s.code === 'login_code').label

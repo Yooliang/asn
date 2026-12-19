@@ -84,33 +84,48 @@ pub(crate) async fn attach(terms: &std::sync::Arc<crate::launch::term::LiveTerms
     Ok(Some(key))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Ended {
+    Cancelled,
+    Refused,
+    Gone,
+    Sent,
+    SendFailed,
+}
+
+impl Ended {
+    pub(crate) fn reopen(self) -> bool {
+        matches!(self, Ended::Cancelled | Ended::Refused | Ended::SendFailed)
+    }
+}
+
 #[cfg(term_host)]
-pub(crate) async fn finish(relay: &crate::relay::Relay, terms: &std::sync::Arc<crate::launch::term::LiveTerms>, data_dir: &std::path::Path, id: &str, key: Option<RequestKey>, taken: Option<(String, String)>, row: &Value) -> bool {
+pub(crate) async fn finish(relay: &crate::relay::Relay, terms: &std::sync::Arc<crate::launch::term::LiveTerms>, data_dir: &std::path::Path, id: &str, key: Option<RequestKey>, taken: Option<(String, String)>, row: &Value) -> Ended {
     use super::live::result;
     match plan(id, key, taken, row, &|n| crate::launch::window_launch::lookup(n)) {
         Plan::Cancel => {
             result(relay, data_dir, id, "cancelled", "-", CANCEL_TEXT).await;
-            true
+            Ended::Cancelled
         }
         Plan::Fail { hash, why } => {
             result(relay, data_dir, id, "failed", &hash, why).await;
-            true
+            Ended::Refused
         }
         Plan::Send { name, hash, code } => {
             let Some(notice) = crate::launch::term::askable_window_notices().into_iter().find(|w| super::window_key(&w.name) == super::window_key(&name)) else {
                 result(relay, data_dir, id, "failed", &hash, super::GONE_TEXT).await;
-                return false;
+                return Ended::Gone;
             };
             let (terms, want) = (terms.clone(), hash.clone());
             let sent = tokio::task::spawn_blocking(move || crate::launch::term::window_login_code_send(&terms, &notice, &want, &code)).await.unwrap_or_else(|_| Err(ABORT_TEXT.to_string()));
             match sent {
                 Ok(()) => {
                     result(relay, data_dir, id, "done", &hash, "").await;
-                    false
+                    Ended::Sent
                 }
                 Err(why) => {
                     result(relay, data_dir, id, "failed", &hash, &why).await;
-                    true
+                    Ended::SendFailed
                 }
             }
         }

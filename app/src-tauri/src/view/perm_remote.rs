@@ -394,7 +394,7 @@ mod live {
         let taken = tracker.take(id);
         if secret.is_some() || login_code_req::is_login_code(row) {
             let window = taken.as_ref().map(|(name, _)| name.clone());
-            if login_code_req::finish(relay, terms, data_dir, id, secret, taken, row).await {
+            if login_code_req::finish(relay, terms, data_dir, id, secret, taken, row).await.reopen() {
                 if let Some(name) = window {
                     tracker.reopen(&name);
                 }
