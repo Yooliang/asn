@@ -1562,6 +1562,34 @@ async fn acp_遠端管理_詳情_重開只結束記在帳本的程序且對話�
 }
 
 #[tokio::test]
+async fn _3952_引擎啟動前先拿的管理入口_啟動後改名不再回工作者管理還沒啟動() {
+    let work = tempfile::tempdir().unwrap();
+    let home = tempfile::tempdir().unwrap();
+    crate::test_guard::isolate_launcher_file();
+    std::fs::write(work.path().join("agents.json"), json!({ "workers": [worker("Gemini", "acp", json!({}))] }).to_string()).unwrap();
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    let ctx = EngineCtx {
+        log: Arc::new(|_| {}),
+        work_dir: work.path().to_path_buf(),
+        home: home.path().to_path_buf(),
+        agents_file: work.path().join("agents.json"),
+        env: Arc::new(eenv(&[])),
+        events: tx,
+        notify: Arc::new(|_| {}),
+        pids: PidBook::new(work.path()),
+        data_dir: None,
+        handoff_dir: Some(work.path().join("handoff")),
+    };
+    let set = engines::build(&ctx, Some("acp")).expect("有載入的引擎");
+    let admin = ByShown(set.acp_admin().expect("有載入 ACP 引擎"));
+    assert_eq!(admin.rename("Gemini", "新名字").unwrap_err(), "工作者管理還沒啟動");
+    set.start();
+    let e = admin.rename("Gemini", "新名字").unwrap_err();
+    assert!(e.contains("另外設定"), "{e}");
+    set.stop();
+}
+
+#[tokio::test]
 async fn acp_遠端管理_正在處理信件時不重開_不換手_程序沒被碰() {
     let mut h = eh(Some(json!([worker("Gemini", "acp", json!({}))])), &[], "acp", &[]).await;
     let admin = ByShown(h.set.acp_admin().unwrap());
