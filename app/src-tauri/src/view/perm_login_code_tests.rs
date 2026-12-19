@@ -1,4 +1,5 @@
-use super::login_code_req::{code_ok, is_login_code, plan, Plan};
+use super::login_code_req::{is_login_code, plan, Ended, Plan};
+use crate::login_code_reply::code_ok;
 use super::*;
 use crate::secret_remote::crypto::{seal, RequestKey};
 use serde_json::json;
@@ -224,4 +225,42 @@ fn _3867_守門_建請求時網址與公鑰來自重讀畫面那一步_失敗只
     assert!(create.find("Err(code)").unwrap() < create.find("send_create(").unwrap(), "讀不到網址就不建請求");
     assert!(create.contains("log_event(data_dir, \"perm_create_failed\", \"-\", &hash, 0, code)"));
     assert!(create.contains("tracker.login_keys.insert(&id, key)"));
+}
+
+#[test]
+fn _3867_沒送成的登入碼請求_同一頁還在就再發一筆_重開前只發一次() {
+    let mut t = Tracker::default();
+    let o = [("甲".to_string(), "h1".to_string())];
+    t.plan(&o, 1_000);
+    t.created("甲", "r1", 1_000);
+    assert_eq!(t.take("r1"), Some(("甲".to_string(), "h1".to_string())));
+    assert!(t.plan(&o, 4_000).is_empty(), "拿過之後同一頁不再發");
+    t.reopen("甲");
+    assert_eq!(t.plan(&o, 7_000), vec![Action::Create { name: "甲".into(), hash: "h1".into() }]);
+    t.created("甲", "r2", 7_000);
+    assert!(t.plan(&o, 10_000).is_empty(), "發出去之後又只發一次");
+}
+
+#[test]
+fn _3867_重開只動有登記的那扇視窗() {
+    let mut t = Tracker::default();
+    t.reopen("沒有這扇");
+    assert!(t.plan(&[], 1_000).is_empty());
+}
+
+#[test]
+fn _3867_領取後的處理_登入碼走完後按結果重開() {
+    let src = include_str!("perm_remote.rs");
+    let at = src.find("let window = taken.as_ref()").expect("找不到登入碼的處理");
+    let block = &src[at..at + 400];
+    assert!(block.contains("login_code_req::finish(") && block.contains(".reopen()") && block.contains("tracker.reopen(&name)"), "{block}");
+}
+
+#[test]
+fn _3867_領取後的處理_取消_被擋_送字失敗才重開_送成功與視窗不見不重開() {
+    assert!(Ended::Cancelled.reopen());
+    assert!(Ended::Refused.reopen());
+    assert!(Ended::SendFailed.reopen());
+    assert!(!Ended::Sent.reopen());
+    assert!(!Ended::Gone.reopen());
 }

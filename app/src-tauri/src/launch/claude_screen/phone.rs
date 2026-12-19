@@ -34,7 +34,7 @@ pub const LOGIN_COMMAND: &str = "/login";
 
 pub const LOGIN_CODE_PHONE_TEXT: &str = "等你貼授權碼";
 
-pub const LOGIN_CODE_KIND: &str = "login_code";
+pub use crate::login_code_reply::LOGIN_CODE_KIND;
 
 const LOGIN_SUBSCRIPTION: &str = "Claude account with subscription";
 
