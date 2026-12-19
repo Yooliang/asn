@@ -515,6 +515,7 @@ export const mobilePhotoApi = makeMobilePhotoApi()
 export const makePermAskApi = (call = invoke) => ({
   permReqList: () => call('perm_req_list'),
   permReqDecide: args => call('perm_req_decide', { id: args.id, choiceN: args.choiceN, hash: args.hash }),
+  permReqReply: args => call('perm_req_reply', { id: args.id, code: args.code }),
 })
 export const permAskApi = makePermAskApi()
 export const makeMobileAskApi = (call = invoke) => ({

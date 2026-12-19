@@ -243,10 +243,12 @@ test('實跑：pi_models 的 a//b、a/.. 現在被丟掉', { skip }, async () =>
 })
 
 const WIRE = JSON.parse(fs.readFileSync(new URL('../../shared/test-vectors/launcher-models-wire.json', import.meta.url), 'utf8'))
+const applyLatestSanitize = async db => db.exec(fs.readFileSync(new URL(latestSanitizeMigration(), MIG_DIR), 'utf8'))
 
 test('實跑：Rust 的 wire 樣本經 relay.sanitize_launcher_models 與 asn_relay_set_launcher 後深度相等（SQL 一筆都不丟）', { skip }, async () => {
   assert.equal(WIRE.models.length, 4)
   const { db, set, get } = await setup()
+  await applyLatestSanitize(db)
   const r = await db.query('select relay.sanitize_launcher_models($1::jsonb) r', [JSON.stringify(WIRE.models)])
   assert.deepEqual(r.rows[0].r, WIRE.models)
   assert.deepEqual(await set({ ...base, models: WIRE.models }), { ok: true })
@@ -263,6 +265,7 @@ test('實跑：Rust 的最大量 wire 樣本經 relay.sanitize_launcher_models �
   const compact = Buffer.byteLength(JSON.stringify(wire))
   assert.ok(compact <= 24000 && compact > 23000, `緊湊 JSON ${compact} 位元組`)
   const { db, set, get } = await setup()
+  await applyLatestSanitize(db)
   const r = await db.query('select relay.sanitize_launcher_models($1::jsonb) r, octet_length(relay.sanitize_launcher_models($1::jsonb)::text) n', [JSON.stringify(wire)])
   assert.deepEqual(r.rows[0].r, wire, 'SQL 整理後原樣不變')
   assert.ok(r.rows[0].n <= 32000, `jsonb::text ${r.rows[0].n} 位元組超過 32000`)

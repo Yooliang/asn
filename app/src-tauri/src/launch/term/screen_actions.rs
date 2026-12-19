@@ -155,7 +155,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         self.phone_view(snap, text, |code| super::claude_screen::goes_to_window_ask(code))
     }
 
-    fn phone_view(&self, snap: SessionSnap, text: String, kinds: impl Fn(&str) -> bool) -> Result<(SessionSnap, super::claude_screen::ClaudeScreen, super::claude_screen::PromptText), String> {
+    pub(super) fn phone_view(&self, snap: SessionSnap, text: String, kinds: impl Fn(&str) -> bool) -> Result<(SessionSnap, super::claude_screen::ClaudeScreen, super::claude_screen::PromptText), String> {
         let screen = super::claude_screen::classify(&text).filter(|s| kinds(super::claude_screen::status_code(s.kind))).ok_or(PROMPT_GONE)?;
         if super::claude_screen::login_needs_command(&screen) && !self.login_prompt_empty(&snap) {
             return Err(PROMPT_GONE.into());

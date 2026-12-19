@@ -11,6 +11,10 @@ use std::collections::HashMap;
 #[cfg(feature = "gui")] #[path = "ask_local.rs"]
 pub(crate) mod ask_local;
 
+#[cfg(any(term_host, test))]
+#[path = "perm_login_code.rs"]
+pub(crate) mod login_code_req;
+
 const REQ_TTL_MS: u64 = 600_000;
 const MAX_SENDS: u32 = 6;
 const RETRY_MS: u64 = 60_000;
@@ -139,6 +143,8 @@ impl Track {
 #[derive(Debug, Default)]
 pub struct Tracker {
     tracks: HashMap<String, Track>,
+    #[cfg(any(term_host, test))]
+    pub(crate) login_keys: login_code_req::Keys,
 }
 
 impl Tracker {
@@ -224,12 +230,24 @@ impl Tracker {
         Some((name.clone(), t.hash.clone()))
     }
 
+    pub fn reopen(&mut self, slot: &str) {
+        if let Some(t) = self.tracks.get_mut(slot) {
+            t.sends = 0;
+            t.next_try_ms = 0;
+        }
+    }
+
     pub fn has_active(&self) -> bool {
         self.tracks.values().any(|t| t.id.is_some())
     }
+
+    #[cfg(any(term_host, test))]
+    pub(crate) fn drop_stale_keys(&mut self) {
+        let live: Vec<String> = self.tracks.values().filter_map(|t| t.id.clone()).collect();
+        self.login_keys.keep_only(&live);
+    }
 }
 
-/// 這一刻要不要發 perm_req_take：沒有進行中的請求絕不發；有的話，被門鈴叫醒就立刻發，否則等到距上次領取滿保底間隔
 pub fn should_take(has_active: bool, secs_since_last_take: u64, woken: bool) -> bool {
     has_active && (woken || secs_since_last_take >= TAKE_FALLBACK_SECS)
 }
@@ -318,7 +336,8 @@ impl Entry {
             Origin::Partner(_) => offer_body(&self.offer),
             Origin::Window { launch_id, .. } => window_offer_body(&self.offer, Some(launch_id)),
         };
-        if let Some(kind) = ask_kind(matches!(self.origin, Origin::Window { .. }), login) {
+        let kind = if self.offer.is_login_code() { Some(crate::launch::claude_screen::LOGIN_CODE_KIND) } else { ask_kind(matches!(self.origin, Origin::Window { .. }), login) };
+        if let Some(kind) = kind {
             body["ask_kind"] = json!(kind);
         }
         body
@@ -364,14 +383,25 @@ mod live {
         tokio::task::spawn_blocking(move || term::window_phone_answer(&terms, &notice, &hash, n)).await.unwrap_or_else(|e| Err(e.to_string()))
     }
 
-    async fn result(relay: &Relay, data_dir: &Path, id: &str, status: &str, hash: &str, detail: &str) {
+    pub(super) async fn result(relay: &Relay, data_dir: &Path, id: &str, status: &str, hash: &str, detail: &str) {
         let _ = relay.api("perm_req_result", Some(json!({ "id": id, "status": status, "detail": detail }))).await;
         crate::term_remote::log_event(data_dir, &format!("perm_{status}"), id, hash, 0, &term::mismatch_detail(hash, detail));
     }
 
     async fn execute_taken(relay: &Relay, terms: &Arc<LiveTerms>, data_dir: &Path, tracker: &mut Tracker, row: &Value) {
         let Some(id) = row.get("id").and_then(Value::as_str) else { return };
-        let Some((key, tracked)) = tracker.take(id) else {
+        let secret = tracker.login_keys.remove(id);
+        let taken = tracker.take(id);
+        if secret.is_some() || login_code_req::is_login_code(row) {
+            let window = taken.as_ref().map(|(name, _)| name.clone());
+            if login_code_req::finish(relay, terms, data_dir, id, secret, taken, row).await.reopen() {
+                if let Some(name) = window {
+                    tracker.reopen(&name);
+                }
+            }
+            return;
+        }
+        let Some((key, tracked)) = taken else {
             result(relay, data_dir, id, "failed", "-", GONE_TEXT).await;
             return;
         };
@@ -407,6 +437,7 @@ mod live {
                 crate::term_remote::log_event(data_dir, "perm_expired", id, "-", 0, "後台說這筆已過期，框還在就重發");
             }
         }
+        tracker.drop_stale_keys();
         true
     }
 
@@ -455,10 +486,23 @@ mod live {
                         Origin::Partner(p) => reportable(terms.directory().as_ref(), p),
                         Origin::Window { .. } => None,
                     };
-                    let sent = send_create(e.body(), partner_id, |b| relay.api("perm_req_create", Some(b))).await;
+                    let mut body = e.body();
+                    let key = match login_code_req::attach(terms, e, &mut body).await {
+                        Ok(key) => key,
+                        Err(code) => {
+                            if tracker.create_failed(&name, now, code) {
+                                crate::term_remote::log_event(data_dir, "perm_create_failed", "-", &hash, 0, code);
+                            }
+                            continue;
+                        }
+                    };
+                    let sent = send_create(body, partner_id, |b| relay.api("perm_req_create", Some(b))).await;
                     match sent.as_ref().ok().and_then(|v| v.get("id").and_then(Value::as_str).map(str::to_string)) {
                         Some(id) => {
                             tracker.created(&name, &id, now);
+                            if let Some(key) = key {
+                                tracker.login_keys.insert(&id, key);
+                            }
                             crate::term_remote::log_event(data_dir, "perm_created", &id, &hash, e.offer.text.len(), "");
                         }
                         None => {
@@ -472,6 +516,7 @@ mod live {
             }
         }
         let taken = take_due && tracker.has_active() && take_step(relay, terms, data_dir, tracker).await;
+        tracker.drop_stale_keys();
         publish_asked(tracker.asked_keys());
         taken
     }
@@ -486,6 +531,10 @@ pub use live::{answer_window, current_window_offers};
 #[cfg(test)]
 #[path = "perm_ask_tests.rs"]
 mod ask_tests;
+
+#[cfg(test)]
+#[path = "perm_login_code_tests.rs"]
+mod login_code_tests;
 
 #[cfg(test)]
 mod tests {
@@ -610,7 +659,7 @@ mod tests {
         let tick = &src[src.find("pub async fn tick(").expect("找不到 tick")..];
         let tick = &tick[..tick.find("\n    }\n").expect("tick 的結尾")];
         assert!(tick.contains("reportable(terms.directory().as_ref(), p)"), "代號要先過暫時代號那一關");
-        assert!(tick.contains("send_create(e.body(), partner_id,"), "建請求走 send_create");
+        assert!(tick.contains("let mut body = e.body();") && tick.contains("send_create(body, partner_id,"), "建請求走 send_create");
         assert!(!tick.contains(r#"relay.api("perm_req_create", Some(body))"#), "不能繞過去直接送");
         assert_eq!(src.matches(r#"relay.api("perm_req_create""#).count(), 1, "整個檔案只有一處送 perm_req_create");
         assert!(tick.contains("Origin::Window { .. } => None"), "沒進名單的視窗不帶夥伴代號");
