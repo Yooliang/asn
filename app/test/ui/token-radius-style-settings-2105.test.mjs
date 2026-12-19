@@ -58,12 +58,42 @@ function customDefs(css) {
   return defs
 }
 
+function mathSpans(value) {
+  const spans = []
+  const re = /(?:calc|min|max|clamp|round|mod|rem)\(/gi
+  let m
+  while ((m = re.exec(value)) !== null) {
+    if (m.index > 0 && /[\w-]/.test(value[m.index - 1])) continue
+    let depth = 1
+    let i = m.index + m[0].length
+    for (; i < value.length && depth > 0; i++) {
+      if (value[i] === '(') depth++
+      else if (value[i] === ')') depth--
+    }
+    spans.push({ start: m.index, end: i })
+    re.lastIndex = m.index + m[0].length
+  }
+  return spans
+}
+
 function varSpans(value) {
   const spans = []
+  const maths = mathSpans(value)
+  const inMath = at => maths.some(sp => at > sp.start && at < sp.end)
   const re = /var\(/gi
   let m
   while ((m = re.exec(value)) !== null) {
-    if (m.index > 0 && !/[ \t\n\f\r(,+)\/*]/.test(value[m.index - 1])) continue
+    if (m.index > 0) {
+      const prev = value[m.index - 1]
+      if (/[ \t\n\f\r,\/)]/.test(prev)) {}
+      else if (prev === '(' || prev === '+' || prev === '-') { if (!inMath(m.index)) continue }
+      else if (prev === '*') {
+        if (!inMath(m.index)) continue
+        let j = m.index - 2
+        while (j >= 0 && /[ \t\n\f\r]/.test(value[j])) j--
+        if (j < 0 || !/[\w)%]/.test(value[j])) continue
+      } else continue
+    }
     let depth = 1
     let comma = -1
     let i = m.index + 4
@@ -81,7 +111,7 @@ function varSpans(value) {
     spans.push({
       start: m.index,
       end,
-      name: value.slice(m.index + 4, comma < 0 ? innerEnd : comma).replace(/^[ \t\n\f\r]+|[ \t\n\f\r]+$/g, ''),
+      varName: value.slice(m.index + 4, comma < 0 ? innerEnd : comma).replace(/^[ \t\n\f\r]+|[ \t\n\f\r]+$/g, ''),
       fallback: comma < 0 ? null : value.slice(comma + 1, innerEnd),
     })
     re.lastIndex = end
@@ -94,7 +124,7 @@ function plainPx(text) {
 }
 
 function plainNonPx(text) {
-  return [...text.matchAll(/(?<![\w.])((?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?(?:rem|em|pt|pc|in|cm|mm|q|vw|vh|vmin|vmax|svw|svh|lvw|lvh|dvw|dvh|ch|ex|cap|ic|lh|rlh))\b/gi)].map(m => m[1])
+  return [...text.matchAll(/(?<![\w.])((?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?(?:rem|em|pt|pc|in|cm|mm|q|vw|vh|vi|vb|vmin|vmax|svw|svh|svi|svb|svmin|svmax|lvw|lvh|lvi|lvb|lvmin|lvmax|dvw|dvh|dvi|dvb|dvmin|dvmax|cqw|cqh|cqi|cqb|cqmin|cqmax|ch|ex|cap|ic|lh|rlh|rch|rex|rcap|ric))\b/gi)].map(m => m[1])
 }
 
 function hardcoded(value, defs, seen = new Set()) {
@@ -104,13 +134,15 @@ function hardcoded(value, defs, seen = new Set()) {
   let at = 0
   for (const span of varSpans(value)) {
     addText(value.slice(at, span.start))
-    if (span.name === '--sp-1') found.nonPx.push('var(--sp-1)')
-    else if (!TOKEN_NAME.test(span.name)) {
-      if (!/^--[\w-]+$/.test(span.name)) addText(span.name)
+    if (span.varName === '--sp-1') found.nonPx.push('var(--sp-1)')
+    else if (span.varName === '--sp-2') {}
+    else if (!TOKEN_NAME.test(span.varName)) {
+      if (/^--[\w-]+$/.test(span.varName) && !defs.has(span.varName)) found.nonPx.push(`var(${span.varName})`)
+      if (!/^--[\w-]+$/.test(span.varName)) addText(span.varName)
       const next = new Set(seen)
-      next.add(span.name)
-      if (defs.has(span.name) && !seen.has(span.name)) {
-        for (const def of defs.get(span.name)) merge(hardcoded(def, defs, next))
+      next.add(span.varName)
+      if (defs.has(span.varName) && !seen.has(span.varName)) {
+        for (const def of defs.get(span.varName)) merge(hardcoded(def, defs, next))
       }
       if (span.fallback !== null) merge(hardcoded(span.fallback, defs, next))
     }
@@ -125,25 +157,49 @@ function scan(css) {
   const defs = customDefs(css)
   const px = decls.flatMap(d => hardcoded(d.value, defs).px.map(v => ({ ...d, px: v })))
   const nonPx = decls.flatMap(d => hardcoded(d.value, defs).nonPx.map(v => ({ ...d, px: v })))
+  const mathHard = decls.flatMap(d => {
+    let rest = d.value
+    for (const span of varSpans(d.value).filter(sp => TOKEN_NAME.test(sp.varName)).reverse()) {
+      rest = rest.slice(0, span.start) + ' '.repeat(span.end - span.start) + rest.slice(span.end)
+    }
+    return mathSpans(rest)
+      .filter(sp => {
+        const inner = rest.slice(sp.start, sp.end)
+        return plainPx(inner).length > 0 || plainNonPx(inner).length > 0 ||
+          varSpans(inner).some(v => !TOKEN_NAME.test(v.varName))
+      })
+      .map(sp => ({ ...d, px: `${rest.slice(sp.start, sp.end).match(/^[a-z]+/i)[0].toLowerCase()}(...)` }))
+  })
   return {
     decls,
     px,
     nonPx,
-    exact: px.filter(d => parseFloat(d.px) === 4),
-    tokenUses: decls.reduce((n, d) => n + (d.value.match(/(?<![^ \t\n\f\r(,+)\/*])[Vv][Aa][Rr]\([ \t\n\f\r]*--radius-1[ \t\n\f\r]*(?=[,)])/g) ?? []).length, 0),
+    exact: [...px.filter(d => parseFloat(d.px) === 4), ...mathHard],
+    tokenUses: decls.reduce((n, d) => n + varSpans(d.value).filter(sp => TOKEN_NAME.test(sp.varName)).length, 0),
+    sp2Uses: decls.reduce((n, d) => n + varSpans(d.value).filter(sp => sp.varName === '--sp-2').length, 0),
   }
 }
 
 function stylesheetHrefs(html) {
   const bare = html
     .replace(/<!--[\s\S]*?(?:--!?>|$)/g, '')
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, '')
-    .replace(/<template\b[^>]*>[\s\S]*?<\/template\s*>/gi, '')
-    .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript\s*>/gi, '')
+    .replace(/<(script|style|textarea|title|xmp|noscript|template)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '')
   const hrefs = []
-  for (const tag of bare.matchAll(/<link\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi)) {
+  for (let i = 0; i < bare.length; i++) {
+    if (bare[i] !== '<') continue
+    let j = i + 1
+    let quote = ''
+    for (; j < bare.length; j++) {
+      const ch = bare[j]
+      if (quote) { if (ch === quote) quote = '' }
+      else if (ch === '"' || ch === "'") quote = ch
+      else if (ch === '>') break
+    }
+    const tag = bare.slice(i, j + 1)
+    i = j
+    if (!/^<link\b/i.test(tag)) continue
     const attrs = {}
-    for (const a of tag[0].matchAll(/(?<![\w:-])([a-zA-Z-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'`=<>]+)))?/g)) {
+    for (const a of tag.matchAll(/(?<![\w:-])([a-zA-Z-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'`=<>]+)))?/g)) {
       if (a[1].toLowerCase() === 'link') continue
       if (!(a[1].toLowerCase() in attrs)) attrs[a[1].toLowerCase()] = a[2] ?? a[3] ?? a[4] ?? ''
     }
@@ -152,15 +208,25 @@ function stylesheetHrefs(html) {
     if ('disabled' in attrs) continue
     if (attrs.type && attrs.type.trim().toLowerCase() !== 'text/css') continue
     const media = (attrs.media ?? '').trim().toLowerCase()
-    if (media && !/(^|,)\s*(all|screen)\b/.test(media) && !/^not\s+(print|speech)\b/.test(media)) continue
+    if (media && !media.split(',').some(part => /^(all|screen|not\s+(print|speech))$/.test(part.trim()))) continue
     if (attrs.href) hrefs.push(attrs.href)
   }
   return hrefs
 }
 
+function importHrefs(html) {
+  const bare = html.replace(/<!--[\s\S]*?(?:--!?>|$)/g, '')
+  const hrefs = []
+  for (const style of bare.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)) {
+    const css = style[1].replace(/\/\*[\s\S]*?\*\//g, '')
+    for (const m of css.matchAll(/@import\s+(?:url\(\s*)?["']?([^"'()\s]+)["']?\s*\)?/gi)) hrefs.push(m[1])
+  }
+  return hrefs
+}
+
 test('#2105 token 前提：kit.css 的 --radius-1 為 4px，且全樹只有這一處定義', () => {
-  const kit = read('ui/themes/base/kit.css').replace(/\/\*[\s\S]*?\*\//g, '')
-  const defs = [...kit.matchAll(/--radius-1\s*:\s*([^;}]+)/g)].map(m => m[1].trim())
+  const kit = prepared(read('ui/themes/base/kit.css'))
+  const defs = customDefs(read('ui/themes/base/kit.css')).get('--radius-1') ?? []
   assert.deepEqual(defs, ['4px'], `kit.css 的 --radius-1 定義應恰一處且為 4px，實測 ${JSON.stringify(defs)}`)
   const rootBlocks = [...kit.matchAll(/:root\s*\{([^}]*)\}/g)].map(m => m[1])
   assert.ok(rootBlocks.some(b => /(?<![\w-])--radius-1\s*:\s*4px(?![\w.])/.test(b)), 'kit.css 的 --radius-1 要定義在 :root 裡')
@@ -171,8 +237,7 @@ test('#2105 token 前提：kit.css 的 --radius-1 為 4px，且全樹只有這�
   assert.ok(cssFiles.length >= 10, `只掃到 ${cssFiles.length} 份 CSS，守門可能是空的`)
   for (const f of cssFiles) {
     if (f === 'themes/base/kit.css') continue
-    const bare = read(`ui/${f}`).replace(/\/\*[\s\S]*?\*\//g, '')
-    assert.ok(!/--radius-1\s*:/.test(bare), `ui/${f} 重新定義了 --radius-1，token 值不再逐一相等`)
+    assert.ok(!customDefs(read(`ui/${f}`)).has('--radius-1'), `ui/${f} 重新定義了 --radius-1，token 值不再逐一相等`)
   }
 })
 
@@ -182,13 +247,14 @@ test('#2105 style-settings 圓角：宣告恰 68 條，等於 token 值的寫死
   assert.deepEqual(found.exact, [], 'border-radius 的 4px 要改 var(--radius-1)')
   assert.deepEqual(found.nonPx, [], 'border-radius 不准用非 px 長度或間距 token --sp-1 繞過圓角 token')
   assert.equal(found.tokenUses, 8, `圓角 token 應恰 8 處（遷移前 3 處，4 處 4px 與 1 處 var(--sp-1) 改用），實測 ${found.tokenUses} 處`)
+  assert.equal(found.sp2Uses, 1, `借用間距 token --sp-2 的圓角應恰 1 處（8px、無對應圓角 token），實測 ${found.sp2Uses} 處`)
   assert.equal(found.px.length, 50, `圓角寫死 px 應恰 50 處（遷移前 54 處），實測 ${found.px.length} 處`)
 })
 
 test('#2105 圓角掃描規則：等值異寫、廠商前綴、邏輯角、非 px 長度、間距 token、非 token var 備援、自訂變數與 @property 間接寫死、假 var（含標點前綴與非 CSS 空白）都算寫死，只有 var(--radius-1…) 備援免計', () => {
   assert.deepEqual(scan('.a{border-radius:4px;border-top-left-radius:3px}').exact.map(d => d.px), ['4px'])
   assert.deepEqual(scan('.a{border-radius:var(--radius-1,4px);padding:4px;width:4px}').exact, [])
-  assert.deepEqual(scan('.a{border-radius:calc(4px + 1px)}').exact.map(d => d.px), ['4px'])
+  assert.deepEqual(scan('.a{border-radius:calc(4px + 1px)}').exact.map(d => d.px), ['4px', 'calc(...)'])
   assert.equal(scan('.a{border-radius:var(--radius-1)}').tokenUses, 1)
   assert.deepEqual(scan('/* .a{border-radius:4px} */ .b{border-radius:3px}').exact, [])
   assert.deepEqual(scan('.a{BORDER-RADIUS:4PX;border-bottom-right-radius:4.0px;-moz-border-radius:04px}').exact.map(d => d.px), ['4PX', '4.0px', '04px'])
@@ -212,7 +278,7 @@ test('#2105 圓角掃描規則：等值異寫、廠商前綴、邏輯角、非 p
   assert.deepEqual(scan('.a{-webkit-border-top-left-radius:4PX;-MOZ-BORDER-TOP-LEFT-RADIUS:4PX}').exact.map(d => d.px), ['4PX', '4PX'])
   assert.deepEqual(scan('.a{border-start-start-radius:4px;border-end-end-radius:4PX}').exact.map(d => d.px), ['4px', '4PX'])
   assert.deepEqual(scan('.a{border-radius:0.25rem;border-top-left-radius:3pt;border-bottom-left-radius:calc(0.25em)}').nonPx.map(d => d.px), ['0.25rem', '3pt', '0.25em'])
-  assert.deepEqual(scan('.a{border-radius:var(--x,0.25rem);border-top-left-radius:var(--radius-1,0.25rem)}').nonPx.map(d => d.px), ['0.25rem'])
+  assert.deepEqual(scan('.a{border-radius:var(--x,0.25rem);border-top-left-radius:var(--radius-1,0.25rem)}').nonPx.map(d => d.px), ['var(--x)', '0.25rem'])
   assert.deepEqual(scan('.a{--r:0.25rem;border-radius:var(--r)}').nonPx.map(d => d.px), ['0.25rem'])
   assert.deepEqual(scan('.a{border-radius:var(--sp-1)}').nonPx.map(d => d.px), ['var(--sp-1)'])
   assert.deepEqual(scan('.a{--r:var(--sp-1);border-radius:var(--r)}').nonPx.map(d => d.px), ['var(--sp-1)'])
@@ -226,6 +292,22 @@ test('#2105 圓角掃描規則：等值異寫、廠商前綴、邏輯角、非 p
   assert.deepEqual(scan('.a{content:"/*";border-radius:4px} .b{content:"*/"}').exact.map(d => d.px), ['4px'])
   assert.deepEqual(scan('.a{content:";border-radius:4px"}').exact, [])
   assert.deepEqual(scan('.a{border-radiu\\73:4px}').exact.map(d => d.px), ['4px'])
+  assert.deepEqual(scan('.a{border-radius:calc(8px/2)}').exact.map(d => d.px), ['calc(...)'])
+  assert.deepEqual(scan('.a{border-radius:calc(1px*4);border-top-left-radius:round(3.6px,1px)}').exact.map(d => d.px), ['calc(...)', 'round(...)'])
+  assert.deepEqual(scan('.a{border-radius:calc(var(--sp-2)/2)}').exact.map(d => d.px), ['calc(...)'])
+  assert.deepEqual(scan('.a{border-radius:calc(var(--radius-1) + 1px)}').exact.map(d => d.px), ['calc(...)'])
+  assert.deepEqual(scan('.a{border-radius:var(--btn-radius)}').nonPx.map(d => d.px), ['var(--btn-radius)'])
+  assert.deepEqual(scan('.a{--r:var(--btn-radius);border-radius:var(--r)}').nonPx.map(d => d.px), ['var(--btn-radius)'])
+  assert.deepEqual(scan('.a{border-radius:var(--undefined)}').nonPx.map(d => d.px), ['var(--undefined)'])
+  assert.equal(scan('.a{border-radius:var(--sp-2,var(--radius-1))}').tokenUses, 0)
+  assert.equal(scan('.a{border-radius:var(--sp-2,var(--radius-1))}').sp2Uses, 1)
+  assert.deepEqual(scan('.a{border-radius:1cqw;border-top-left-radius:1svmin;border-bottom-left-radius:1vi}').nonPx.map(d => d.px), ['1cqw', '1svmin', '1vi'])
+  assert.ok(customDefs(':root{--radius\\2d 1:9px}').has('--radius-1'))
+  assert.ok(customDefs('@property --radius-1{syntax:"<length>";inherits:false;initial-value:9px}').has('--radius-1'))
+  assert.deepEqual(scan('.a{border-radius:*var(--radius-1,4px)}').exact.map(d => d.px), ['4px'])
+  assert.equal(scan('.a{border-radius:(var(--radius-1))}').tokenUses, 0)
+  assert.equal(scan('.a{border-radius:calc(2*var(--radius-1))}').tokenUses, 1)
+  assert.equal(scan('.a{border-radius:calc((var(--radius-1)))}').tokenUses, 1)
 })
 
 test('#2105 載入 style-settings.css 的頁面都有真載入定義 token 的 kit.css', () => {
@@ -236,7 +318,8 @@ test('#2105 載入 style-settings.css 的頁面都有真載入定義 token 的 k
   const loading = []
   for (const f of pages) {
     const dir = path.posix.dirname(`ui/pages/${f}`)
-    const resolved = stylesheetHrefs(read(`ui/pages/${f}`))
+    const html = read(`ui/pages/${f}`)
+    const resolved = [...stylesheetHrefs(html), ...importHrefs(html)]
       .map(href => path.posix.normalize(path.posix.join(dir, href.split(/[?#]/)[0])))
     if (resolved.includes('ui/parts/style-settings.css')) loading.push({ f, resolved })
   }
@@ -262,4 +345,11 @@ test('#2105 載入 style-settings.css 的頁面都有真載入定義 token 的 k
   assert.deepEqual(stylesheetHrefs('<link rel="stylesheet" media="not screen" href="kit.css">'), [])
   assert.deepEqual(stylesheetHrefs('<link rel="stylesheet" href="other.css" href="kit.css">'), ['other.css'])
   assert.deepEqual(stylesheetHrefs('<link rel="stylesheet" media="print" media="screen" href="kit.css">'), [])
+  assert.deepEqual(stylesheetHrefs('<style>/* <link rel="stylesheet" href="kit.css"> */</style>'), [])
+  assert.deepEqual(stylesheetHrefs('<textarea><link rel="stylesheet" href="kit.css"></textarea>'), [])
+  assert.deepEqual(stylesheetHrefs('<title><link rel="stylesheet" href="kit.css"></title>'), [])
+  assert.deepEqual(stylesheetHrefs('<div data-x="<link rel=stylesheet href=kit.css>"></div>'), [])
+  assert.deepEqual(stylesheetHrefs('<link rel="stylesheet" media="screen and (min-width:99999px)" href="kit.css">'), [])
+  assert.deepEqual(importHrefs('<style>@import "../../parts/style-settings.css";</style>'), ['../../parts/style-settings.css'])
+  assert.deepEqual(importHrefs('<style>/* @import "kit.css"; */</style>'), [])
 })
