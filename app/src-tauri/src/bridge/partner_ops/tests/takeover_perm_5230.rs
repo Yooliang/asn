@@ -102,3 +102,25 @@ fn _5230_對話檔中間有一行壞掉_跳過那行_仍取最後的模式() {
     let argv = launched(&c, &v);
     assert!(perm_args_from_argv(&argv).is_empty(), "{argv:?}");
 }
+
+#[test]
+fn _5465_命令列只有允許略過的旗標_照對話檔補模式_並保留原旗標() {
+    let c = case();
+    let mut args = args_of(&c);
+    args.retain(|a| a != "--dangerously-skip-permissions");
+    args.splice(1..1, ["--allow-dangerously-skip-permissions".to_string()]);
+    set_cmd(&c.r, &args);
+    modes(&c, &["auto"]);
+    let argv = launched(&c, &run(&c));
+    assert!(argv.iter().any(|a| a == "--permission-mode") && argv.iter().any(|a| a == "auto"), "{argv:?}");
+    assert!(argv.iter().any(|a| a == "--allow-dangerously-skip-permissions"), "{argv:?}");
+}
+
+#[test]
+fn _5465_命令列有略過確認的旗標_仍以命令列為準() {
+    let c = case();
+    modes(&c, &["auto"]);
+    let argv = launched(&c, &run(&c));
+    assert!(argv.iter().any(|a| a == "--dangerously-skip-permissions"), "{argv:?}");
+    assert!(!argv.iter().any(|a| a == "--permission-mode"), "{argv:?}");
+}
