@@ -2848,12 +2848,10 @@ mod awaiting_it; mod wake_mode_4814;
 mod rename_it; mod bell_pull_4927_it;
 mod name_gate_it;
 mod directory_snapshot_it;
-mod close_known_it; mod identity_it; mod claim_it; mod reply_same_name_it; mod pending_unbound_it; mod corrlog_header_it; mod room_notice_absent_it; mod keyless_fill_it; mod launch_partner_id_it; mod launch_cancel_3891_it; mod rekey_followup_it; mod launch_guard_it; mod hold_forwards_it; mod launcher_reply_it;
+mod close_known_it; mod acp_admin_lazy_3952_it; mod identity_it; mod claim_it; mod reply_same_name_it; mod pending_unbound_it; mod corrlog_header_it; mod room_notice_absent_it; mod keyless_fill_it; mod launch_partner_id_it; mod launch_cancel_3891_it; mod rekey_followup_it; mod launch_guard_it; mod hold_forwards_it; mod launcher_reply_it;
 
 
-// ---- 信箱行頭堵塞（寄給別人的新信被一整頁「橋不處理」的舊信擋在後面）----------------------------------------
 
-/// 寄給指定視窗的信 from..to（連續編號）
 fn put_many(fr: &FakeRelay, from: u32, to: u32, window: &str) {
     for n in from..to {
         fr.put(mail(n, json!({"to_agent": window})));
