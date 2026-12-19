@@ -1,6 +1,6 @@
 import { narrowHeadView, narrowOpsView, narrowHasOps, narrowChatPaneProps, widePhoneChatPaneProps } from '../../lib/roster/narrow-chat-view.mjs'
 import { headCallView } from '../../lib/call/head-call.mjs'
-import { offlineView } from '../../lib/rooms/group-offline.mjs'
+import { offlineView, roomHeadList } from '../../lib/rooms/group-offline.mjs'
 import { USAGE_TEXT } from '../../lib/usage/usage-model.mjs'
 import { readUsageBar, writeUsageBar } from '../../lib/usage/usage-pref.mjs'
 import { setNarrowPhoneCss } from '../../lib/settings/phone-css.mjs'
@@ -53,7 +53,7 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
   const hasOps = computed(() => narrowHasOps(opsView.value))
   const wake = computed(() => (friend.value ? headCallView(friend.value, opsCtx.value).kind === 'wake' : false))
   const term = computed(() => { const p = pane.value; return p && p.mSwitch ? { ...p.mToggle, on: p.remoteShown === true } : null })
-  const offline = computed(() => (friend.value?.room ? offlineView(friend.value.offline) : null))
+  const offline = computed(() => (friend.value?.room ? offlineView(roomHeadList(friend.value)) : null))
   const headCall = computed(() => { const p = pane.value; return p ? { show: p.showCallBtn === true, displayOnly: p.displayOnly === true, disabled: p.callActive === true || (p.dictPhase ?? 'idle') !== 'idle' } : null })
   const startCall = () => pane.value?.startCall?.()
   const head = computed(() => (friend.value

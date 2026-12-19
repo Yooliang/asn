@@ -423,7 +423,7 @@ test('接線：電腦打開「設備」或「帳號」讀一次、開著時跟 5
   assert.match(list, /roster: accounts\.state\.roster/)
   assert.match(list, /myAccounts: myAccounts\.value/)
   assert.match(read('ui/lib/core/tauri.mjs'), /roster: \(\) => call\('android_acct_roster'\)/)
-  assert.match(read('ui/lib/account/claude-accounts.mjs'), /fetchRoster\(\(\) => api\.roster\(\), undefined, s\.roster\)/)
+  assert.match(read('ui/lib/account/claude-accounts.mjs'), /fetchRoster\(async \(\) => \{ const v = await api\.roster\(\); live = rosterOk\(v\); return v \}, undefined, s\.roster\)/)
   assert.match(read('ui/lib/core/tauri.mjs'), /roster = 'acct_roster'[\s\S]*?roster: \(\) => call\(roster\)/)
   const polls = list.split('\n').filter(l => l.includes('setInterval') && l.includes('refreshRoster'))
   assert.equal(polls.length, 1, '不另開輪詢')
