@@ -71,7 +71,7 @@ export const PHONE_CHAT_HEAD_TEMPLATE = `
   <div class="m-head-offline" v-if="view.offline">
     <button class="m-offline-btn" type="button" aria-haspopup="true" :aria-expanded="offlineOpen" :aria-label="view.offline.aria" :title="view.offline.title" @click="$emit('offline')">{{ view.offline.label }}</button>
     <div class="m-plus-back" v-if="offlineOpen" @click="$emit('offline')"></div>
-    <ul class="m-plus-menu m-offline-menu" v-if="offlineOpen" role="group" aria-label="離線的成員"><li v-for="it in view.offline.items" :key="it.key || it.label" :class="{ 'mem-pick': it.key }" :role="it.key ? 'button' : null" :tabindex="it.key ? 0 : null" :aria-label="it.key ? '開啟和 ' + it.label + ' 的對話' : null" @click="$emit('pick-offline', it)" @keydown.enter.prevent="$emit('pick-offline', it)" @keydown.space.prevent="$emit('pick-offline', it)">{{ it.label }}</li></ul>
+    <ul class="m-plus-menu m-offline-menu" v-if="offlineOpen" role="group" :aria-label="view.offline.menu"><li v-for="it in view.offline.items" :key="it.key || it.label" :class="{ 'mem-pick': it.key }" :role="it.key ? 'button' : null" :tabindex="it.key ? 0 : null" :aria-label="it.key ? '開啟和 ' + it.label + ' 的對話' : null" @click="$emit('pick-offline', it)" @keydown.enter.prevent="$emit('pick-offline', it)" @keydown.space.prevent="$emit('pick-offline', it)">{{ it.label }}</li></ul>
   </div>
   <button class="m-icon-btn m-head-call" type="button" v-if="view.call" :disabled="view.call.disabled" aria-label="通話" title="通話" @click="$emit('call')"><line-icon name="call" :size="22"></line-icon></button>
   <button class="m-icon-btn m-head-call m-head-wake" type="button" v-if="view.wake" aria-label="喚醒" title="喚醒" @click="$emit('wake')"><line-icon name="wake" :size="22"></line-icon></button>
