@@ -26,7 +26,8 @@ test('#2746 第二版：開啟檔案 relay_attachment_open 只登記在電腦的
   assert.doesNotMatch(mobile, /relay_attachment_open\b/, '手機不登記開啟檔案（手機沒有「檔案還在不在」的資訊，也不開檔案）')
   const api = jsSource('ui/lib/core/tauri.mjs')
   const mobileApi = api.slice(api.indexOf('export const makeMobilePhotoApi'), api.indexOf('export const mobilePhotoApi'))
-  assert.ok(mobileApi.includes('relay_attachment_saved_state') && !mobileApi.includes('relay_attachment_open'), '手機出口沒有開啟檔案')
+  const photoFactory = api.slice(api.indexOf('export const makePhotoApi'), api.indexOf('export const photoApi'))
+  assert.ok(mobileApi.includes('...makePhotoApi(call)') && photoFactory.includes('relay_attachment_saved_state') && !mobileApi.includes('relay_attachment_open') && !photoFactory.includes('relay_attachment_open'), '手機出口沒有開啟檔案')
 })
 
 test('#2746 第二版：relay_attachment_open 的簽章只收附件編號（路徑由 Rust 查存檔位置表）', () => {
