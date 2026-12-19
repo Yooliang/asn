@@ -530,13 +530,12 @@ fn 啟動偏好_白名單一路新增到超過上限_那一次被拒絕_檔案�
     assert!(accepted > 0, "上限以內的要放得進去");
     assert!(rejected_at.is_some(), "一路加下去一定要有一次被上限擋住");
     assert!(std::fs::read(d.path().join("launch-prefs.json")).unwrap().len() <= 200_000 + 200, "檔案不能長過上限太多（含版本欄位與縮排）");
-    // 另外兩個白名單寫入點同一套檢查
     launch_prefs_set_sync(d.path(), json!({"pad": "a".repeat(199_940), "cwdAllow": []})).unwrap();
     let before = std::fs::read(d.path().join("launch-prefs.json")).unwrap();
-    let r = add_validated(d.path(), &p3.to_string_lossy());
+    let r = add_validated(d.path(), &p3.to_string_lossy(), false);
     assert!(r.is_err(), "{r:?}");
     assert_eq!(std::fs::read(d.path().join("launch-prefs.json")).unwrap(), before);
-    let _ = remove_from_prefs_allow(d.path(), &p3.to_string_lossy()); // 清單裡沒有＝驗證沒過，同樣不寫
+    let _ = remove_from_prefs_allow(d.path(), &p3.to_string_lossy());
     assert_eq!(std::fs::read(d.path().join("launch-prefs.json")).unwrap(), before);
 }
 
@@ -544,7 +543,7 @@ fn 啟動偏好_白名單一路新增到超過上限_那一次被拒絕_檔案�
 fn 啟動偏好_驗證沒過不寫檔_不建檔() {
     use crate::launch::cwds::add_validated;
     let d = tempfile::tempdir().unwrap();
-    let r = add_validated(d.path(), &d.path().join("不存在的資料夾").to_string_lossy());
+    let r = add_validated(d.path(), &d.path().join("不存在的資料夾").to_string_lossy(), false);
     assert!(r.is_err(), "{r:?}");
     assert!(!d.path().join("launch-prefs.json").exists());
 }
