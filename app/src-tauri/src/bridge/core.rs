@@ -499,7 +499,6 @@ pub struct Core {
     /// 名單頂層 used_legacy_env 從哪裡來（正式＝envc 的全域記錄；測試預設給空的，
     /// 不讓別的測試讀環境時記下的舊名影響名單內容；要驗內容用 set_legacy_env_source 換）
     legacy_src: Arc<dyn Fn() -> Vec<String> + Send + Sync>,
-    /// 上次回報名單時本機 Claude 視窗的指紋與時間（即時監看用）
     roster_fp: Option<String>,
     roster_at: u64,
     remote_flags_sent: Option<(bool, bool)>,
@@ -533,7 +532,6 @@ pub struct Core {
     fwd_origin: HashMap<MailId, Origin>,
     recent_forwards: Vec<held_notice::Forwarded>,
     held_open: Vec<held_notice::Forwarded>,
-    /// 上次成功回報給後台的 inbox_hold_until（None＝還沒報過；啟動後第一次名單一定報一次，順便清掉上次沒收乾淨的舊值）
     hold_sent: Option<Option<u64>>,
     /// 上次為了回報收信暫停而重報名單的時間（失敗時不要每個 tick 都重試）
     hold_try_at: u64,
