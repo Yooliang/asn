@@ -2,6 +2,7 @@
 // 檔案操作全在 Rust（claude_accounts.rs、codex_accounts.rs、acct_remote.rs），這裡只呼叫指令並整理訊息。
 // 帳號以 email 識別；介面只會拿到 email／方案／是否使用中，權杖不經過前端。
 import { fetchRoster, normalizeQuotaState } from './account-roster.mjs'
+import { loadRosterCache, saveRosterCache } from './roster-cache.mjs'
 import { REPORT_RETRY_MS } from '../device/device-state.mjs'
 import { nextReport, reportsDue } from '../core/report-reload.mjs'
 import { acctErrorText } from './acct-error.mjs'
@@ -76,11 +77,11 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     mod: null,
     quotaState: normalizeQuotaState(null),
     rowSwitch: {},
-    roster: null,
+    roster: loadRosterCache(),
     switchVendors,
   })
   const say = (text, kind) => { s.msg = text; s.msgKind = text ? kind : '' }
-  const refreshRoster = async () => { s.roster = await fetchRoster(() => api.roster(), undefined, s.roster) }
+  const refreshRoster = async () => { const next = await fetchRoster(() => api.roster(), undefined, s.roster); if (next !== s.roster) saveRosterCache(next); s.roster = next }
   const refresh = async () => {
     if (!local) return
     try { s.list = await api.list() } catch (e) { say(errText(e), 'fail') }

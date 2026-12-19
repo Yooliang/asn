@@ -1,5 +1,6 @@
 // Tauri 前端小橋：invoke／事件。錯誤一律包成 Error(字串)，讓 AsnCore 用 e.message 處理。
 import { shownPhotos } from '../photo/photo.mjs'
+import { clearRosterCache } from '../account/roster-cache.mjs'
 import { createWindowHub as makeWindowHub } from './event-hub.mjs'
 import { host, makeHost, isInjected } from './host.mjs'
 // 主機：本模組載入當下建一份（和以前載入時讀主機物件的時機一樣）；有人用 setHost 換過就走換進來的，每次呼叫才讀
@@ -174,9 +175,9 @@ export const shotApi = {
 }
 export const authApi = {
   status: () => invoke('auth_status'),
-  login: provider => { shownPhotos.clear(); return invoke('auth_login', { provider }) },
+  login: provider => { shownPhotos.clear(); clearRosterCache(); return invoke('auth_login', { provider }) },
   cancel: () => invoke('auth_cancel'),
-  logout: (stop = false) => { shownPhotos.clear(); return invoke('auth_logout', { stop: stop === true }) },
+  logout: (stop = false) => { shownPhotos.clear(); clearRosterCache(); return invoke('auth_logout', { stop: stop === true }) },
   accountInfo: () => invoke('auth_account_info'),
   setAccountName: name => invoke('auth_account_name_set', { name }),
   getOtherAccountAuto: () => invoke('auth_other_account_auto_get'),
