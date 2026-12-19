@@ -158,7 +158,7 @@ const LOGIN_BAD_CODE: &str = "Login\n\nBrowser didn't open? Use the URL below to
 fn _3867_登入相關頁面不寫畫面摘錄() {
     for text in [LOGIN_PICK, LOGIN_URL, LOGIN_BAD_CODE] {
         let got = where_stuck(text);
-        assert!(got.excerpt.is_empty() || got.excerpt == EXCERPT_OMITTED, "{}", got.excerpt);
+        assert!(got.excerpt.is_empty() || got.excerpt == excerpt_omitted(), "{}", got.excerpt);
         for leaked in ["://", "oauth", "Paste code", "Browser didn't", "login method", "full code"] {
             assert!(!got.excerpt.contains(leaked), "{leaked}：{}", got.excerpt);
         }
@@ -166,18 +166,18 @@ fn _3867_登入相關頁面不寫畫面摘錄() {
     for text in [LOGIN_URL, LOGIN_BAD_CODE] {
         let got = where_stuck(text);
         assert_eq!(got.code, "unknown");
-        assert_eq!(got.excerpt, EXCERPT_OMITTED);
+        assert_eq!(got.excerpt, excerpt_omitted());
     }
-    assert_eq!(where_stuck("授權碼貼這裡\n").excerpt, EXCERPT_OMITTED);
-    assert_eq!(where_stuck("請先登入\n").excerpt, EXCERPT_OMITTED);
-    assert_eq!(where_stuck("Please SIGN IN again\n").excerpt, EXCERPT_OMITTED);
-    assert_eq!(WhereStuck::failed("read_failed", "連線到 http://127.0.0.1:9 失敗").why, EXCERPT_OMITTED);
+    assert_eq!(where_stuck("授權碼貼這裡\n").excerpt, excerpt_omitted());
+    assert_eq!(where_stuck("請先登入\n").excerpt, excerpt_omitted());
+    assert_eq!(where_stuck("Please SIGN IN again\n").excerpt, excerpt_omitted());
+    assert_eq!(WhereStuck::failed("read_failed", "連線到 http://127.0.0.1:9 失敗").why, excerpt_omitted());
 }
 
 #[test]
 fn _3867_每條判斷單獨成立_只含網址或只含貼碼提示也省略() {
-    assert_eq!(where_stuck("see https://example.test/a\nplain output\n").excerpt, EXCERPT_OMITTED);
-    assert_eq!(where_stuck("Paste code here if prompted\n>\n").excerpt, EXCERPT_OMITTED);
+    assert_eq!(where_stuck("see https://example.test/a\nplain output\n").excerpt, excerpt_omitted());
+    assert_eq!(where_stuck("Paste code here if prompted\n>\n").excerpt, excerpt_omitted());
     for word in ["login", "log in", "sign in", "oauth", "authorize", "paste code", "auth code", "authorization", "token", "授權", "登入", "驗證碼"] {
         assert!(login_related(&[format!("plain {word} plain")]), "{word}");
     }
