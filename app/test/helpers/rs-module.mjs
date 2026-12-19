@@ -3,7 +3,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { rustProd } from './hint-registry-scan.mjs'
+import { rustProd } from './rust-source-scan.mjs'
 
 const clean = text => text.replace(/\r\n/g, '\n')
 

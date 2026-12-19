@@ -1,11 +1,3 @@
-//! 遠端管理 ACP 工作者（Gemini、agy 等收發室自己跑的背景工作者）的入口：給 bridge/partner_ops.rs 用。
-//! 管詳情、重開、換班接手、關閉（停止本次執行，不改設定檔）、切換模型、移除、改名七件事；喚醒不支援（由呼叫端回「這類夥伴不支援」）。
-//! 移除（0.2 B3）：只移除「開新夥伴」與接手開出來的（名冊裡有的）；寫在 agents.json 的回說明、不改檔。工作資料夾的檔案留著。
-//! 改名（B5，#266）：同樣只改名冊裡有的；用新名字重建工作者、帶原本的對話重開（停幾秒），名冊換成新名字
-//! （對話帳本與記下的模型照固定編號鍵記，不用搬），舊名是哪一位（固定編號鍵）記 7 天（acp_renames.rs）。任何一步失敗就把改過的檔案改回去、用原名重開。
-//! 切換模型：Grok（標準 ACP）用原生 session/set_model；agy 換模型後帶同一個對話重開。選好的照固定編號鍵記下（見 acp_models.rs）。
-//! 只認收發室記在案的工作者（agents.json 讀進來、已啟動的），而且只結束驅動回報的那個 pid。
-//! 管理入口照固定編號鍵認人（#2479，[`WorkerKey`]）；名字只拿來顯示、當收件地址與擋撞名。
 use super::acp_config::{WorkerCfg, WorkerKey};
 use super::acp_worker::admin::LoadState;
 use super::acp_worker::{Store, WorkerHandle};
@@ -110,6 +102,7 @@ pub struct AcpAdminImpl {
     pub partners_file: PathBuf,
     pub adopted_file: PathBuf,
     pub renames_file: PathBuf,
+    pub agents_file: PathBuf,
     pub events: EventTx,
 }
 
@@ -205,28 +198,22 @@ pub fn remove_keyless(partners_file: &Path, adopted_file: &Path) -> Result<(), S
     if errors.is_empty() { Ok(()) } else { Err(errors.join("；")) }
 }
 
-// 使用者確認後替設定檔補固定編號（#2702）：本體在 acp_admin/fill.rs，名稱與路徑不變
 mod fill;
 pub use fill::fill_keyless_config;
 
-/// 改名時新工作者的名字是從哪一份名冊來的（寫在 agents.json 的不能改名）
 #[derive(Clone, Copy, PartialEq)]
 enum Roster {
     Partners,
     Adopted,
+    Agents,
 }
 
-/// 改名的一步做完後留下的「改回去」：(這一步叫什麼, 改回去的動作)。改回去失敗回原因，由 [`roll_back`] 記 log
 type Undo = (&'static str, Box<dyn FnOnce() -> Result<(), String>>);
 
-/// 改名的新名字不合格（20 字內；完整規則：英數、連字號、中文，長度上限 `names::PARTNER_NAME_MAX`，不能以連字號開頭，畫面送出前也會先擋）
 pub const BAD_NAME: &str = "名字只能用英數、中文、連字號";
-/// 改名失敗、檔案都改回去了（細節在 log）
 pub const RENAME_FAILED: &str = "改名失敗，已恢復原名";
-/// 改名失敗，而且有檔案沒能改回去（細節在 log）
 pub const RENAME_HALF: &str = "改名失敗，有檔案沒改回";
 
-/// 倒著執行「改回去」；任何一步改回去失敗都記一筆（不吞掉），回「全部改回去了沒」
 fn roll_back(undo: Vec<Undo>, note: &dyn Fn(String), from: &str, to: &str) -> bool {
     let mut all = true;
     for (what, u) in undo.into_iter().rev() {
@@ -278,18 +265,22 @@ impl AcpAdminImpl {
         if names_clash(new_name, current) {
             return Err("新名字和現在的一樣".into());
         }
-        // 名冊讀不到就不能確認有沒有撞名、這位是不是名冊裡的：整個擋下，不當成「名冊是空的」
         let partners = super::partner_queue::try_read_partners(&self.partners_file).map_err(|e| self.unreadable("改名", e))?;
         let adopted = try_read_adopted(&self.adopted_file).map_err(|e| self.unreadable("改名", e))?;
-        // 這台電腦上的內建通道工作者，含名冊裡有但這次沒開起來的，名字不分大小寫都不能撞
+        let config = fill::read_config_rows(&self.agents_file).map_err(|e| self.unreadable("改名", e))?;
         let same = |n: &str| names_clash(n, new_name);
-        if ws.iter().any(|s| same(&s.name)) || partners.iter().any(|(n, _, _, _)| same(n)) || adopted.iter().any(|(n, _, _, _)| same(n)) {
+        if ws.iter().any(|s| same(&s.name)) || partners.iter().any(|(n, _, _, _)| same(n)) || adopted.iter().any(|(n, _, _, _)| same(n)) || config.iter().any(|(n, _)| same(n)) {
             return Err("已有同名的夥伴，換個名字".into());
         }
+        let in_config = config.iter().filter(|(_, id)| key.is(id)).count();
         let roster = if partners.iter().any(|(_, _, _, id)| key.is(id)) {
             Roster::Partners
         } else if adopted.iter().any(|(_, _, _, id)| key.is(id)) {
             Roster::Adopted
+        } else if in_config == 1 {
+            Roster::Agents
+        } else if in_config > 1 {
+            return Err(KEY_SHARED.into());
         } else {
             return Err(RENAME_OUTSIDE_CONFIG.into());
         };
@@ -304,8 +295,6 @@ impl AcpAdminImpl {
         Ok((i, roster))
     }
 
-    /// 改名的檔案搬移：名冊（或接手名冊）→ 舊名對照（對話帳本與記下的模型照固定編號鍵記，不用搬）。每一步成功就記一個「改回去」；
-    /// 哪一步失敗就把前面做過的反向改回去，回簡短說明（20 字內，細節記 log）；改回去也失敗的記「還原失敗」，說明改成「有檔案沒改回」
     fn move_files(&self, store: &Arc<Store>, roster: Roster, key: &WorkerKey, name: &str, new_name: &str) -> Result<(), String> {
         let mut undo: Vec<Undo> = vec![];
         let (from, to) = (name.to_string(), new_name.to_string());
@@ -314,19 +303,31 @@ impl AcpAdminImpl {
             what.to_string()
         };
         let r = (|| -> Result<(), String> {
-            let (label, file) = match roster {
+            let label = match roster {
                 Roster::Partners => {
                     super::partner_queue::rename(&self.partners_file, key, &to).map_err(|e| fail("名冊寫不進去", e))?;
-                    ("名冊", self.partners_file.clone())
+                    "名冊"
                 }
                 Roster::Adopted => {
                     rename_adopted(&self.adopted_file, key, &to).map_err(|e| fail("接手名冊寫不進去", e))?;
-                    ("接手名冊", self.adopted_file.clone())
+                    "接手名冊"
+                }
+                Roster::Agents => {
+                    fill::rename_config_worker(&self.agents_file, key, &to, &|m| store.note(m)).map_err(|e| {
+                        store.note(format!("acp: 改名 {from} → {to}：設定檔寫不進去（{e}）"));
+                        e
+                    })?;
+                    "設定檔"
                 }
             };
             let (k, back) = (key.clone(), from.clone());
-            undo.push((label, Box::new(move || if roster == Roster::Partners { super::partner_queue::rename(&file, &k, &back) } else { rename_adopted(&file, &k, &back) })));
-            // 最後一步：寫不進去時檔案原樣（原子寫入），不用另外改回去
+            let (partners_file, adopted_file, agents_file) = (self.partners_file.clone(), self.adopted_file.clone(), self.agents_file.clone());
+            let note_store = store.clone();
+            undo.push((label, Box::new(move || match roster {
+                Roster::Partners => super::partner_queue::rename(&partners_file, &k, &back),
+                Roster::Adopted => rename_adopted(&adopted_file, &k, &back),
+                Roster::Agents => fill::rename_config_worker(&agents_file, &k, &back, &|m| note_store.note(m)),
+            })));
             let written = super::acp_renames::record(&self.renames_file, key, &from, &to, crate::heartbeat::now_ms()).map_err(|e| fail("舊名對照寫不進去", e))?;
             if !written {
                 store.note(format!("acp: 改名 {from} → {to}：舊名對照是較新版本寫的，這次不記"));
@@ -335,6 +336,10 @@ impl AcpAdminImpl {
         })();
         match r {
             Ok(()) => Ok(()),
+            Err(e) if e == fill::RENAME_CONFIG_HALF || e == fill::RENAME_CONFIG_CHANGED => {
+                roll_back(undo, &|m| store.note(m), name, new_name);
+                Err(e)
+            }
             Err(_) if roll_back(undo, &|m| store.note(m), name, new_name) => Err(RENAME_FAILED.into()),
             Err(_) => Err(RENAME_HALF.into()),
         }
@@ -692,7 +697,7 @@ mod tests {
         let sink = logs.clone();
         let store = Store::open(d.path().join("sessions.json"), Arc::new(move |m| sink.lock().unwrap().push(m)));
         let (events, _rx) = tokio::sync::mpsc::unbounded_channel();
-        let admin = AcpAdminImpl { workers: Default::default(), adopt: Arc::new(|| None), models_file: d.path().join("m.json"), partners_file: d.path().join("p.json"), adopted_file: d.path().join("a.json"), renames_file: d.path().join("r.json"), events };
+        let admin = AcpAdminImpl { workers: Default::default(), adopt: Arc::new(|| None), models_file: d.path().join("m.json"), partners_file: d.path().join("p.json"), adopted_file: d.path().join("a.json"), renames_file: d.path().join("r.json"), agents_file: d.path().join("agents.json"), events };
         for (roster, label) in [(Roster::Partners, "名冊寫不進去"), (Roster::Adopted, "接手名冊寫不進去")] {
             logs.lock().unwrap().clear();
             let e = admin.move_files(&store, roster, &WorkerKey::new("k1").unwrap(), "甲", "乙").unwrap_err();
