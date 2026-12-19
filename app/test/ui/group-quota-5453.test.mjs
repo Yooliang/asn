@@ -111,13 +111,12 @@ test('#5477 窄版標頭：離線與額度用完合寫時分成兩行，各自�
   } finally { m1.unmount() }
 })
 
-test('#5477 樣式：兩行的按鈕縮小字級並直排；人數不被壓縮、現代外觀只有群組名留三個字寬', () => {
+test('#5477 樣式：兩行的按鈕縮小字級並直排；人數不被壓縮、現代外觀不另替群組名留寬', () => {
   const css = fs.readFileSync(new URL('../../ui/themes/shared/skin-common.css', import.meta.url), 'utf8')
   const line = fs.readFileSync(new URL('../../ui/themes/line/line.css', import.meta.url), 'utf8')
   assert.match(css, /\.m-offline-btn\.is-multi[^{]*\{display:flex;flex-direction:column;/)
   assert.doesNotMatch(css, /\.m-plate-head \.m-plate-count/)
   const modern = fs.readFileSync(new URL('../../ui/themes/modern/modern.css', import.meta.url), 'utf8')
-  assert.match(modern, /data-skin="modern"\] \.m-chat\.is-room \.m-plate-head \.m-plate-name\{min-width:3\.5em\}/)
-  assert.doesNotMatch(modern, /data-skin="modern"\] \.m-plate-head \.m-plate-name/)
+  assert.doesNotMatch(modern, /\.m-plate-head \.m-plate-name\{min-width/)
   assert.match(line, /\.m-plate-head \.m-plate-count\{flex:none;/)
 })
