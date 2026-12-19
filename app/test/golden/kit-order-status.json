@@ -4,8 +4,7 @@
   "class:dv-confirm（ui/parts/account-action.mjs）": 1,
   "class:m-dv-confirm（ui/parts/account-action.mjs）": 1,
   "class:m-dv-confirm（ui/parts/known-peers.mjs）": 1,
-  "class:tm-confirm（ui/lib/settings/settings-panel.mjs）": 1,
-  "class:tp-confirm（ui/pages/list/list.html）": 1
+  "class:tm-confirm（ui/lib/settings/settings-panel.mjs）": 1
  },
  "status": {
   "空狀態：class:empty-chat（ui/lib/chat/chatpane/template.mjs）": 1,
