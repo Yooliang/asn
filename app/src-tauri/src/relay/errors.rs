@@ -148,9 +148,8 @@ pub(crate) fn jittered_ms(base_ms: u64, r: u32) -> u64 {
     base_ms * (75 + (r % 51) as u64) / 100
 }
 
-pub(super) fn jitter_rand() -> u32 {
+pub(crate) fn jitter_rand() -> u32 {
     let mut b = [0u8; 4];
-    // 取不到系統亂數就不抖動（取中間值）：退避照樣有上限，只是少了分散效果
     if getrandom::fill(&mut b).is_err() {
         return 25;
     }

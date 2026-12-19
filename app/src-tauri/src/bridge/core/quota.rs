@@ -138,8 +138,7 @@ impl Core {
                 None => self.log.line("worker login failure: no account report to wake (not a desktop build)"),
             }
         }
-        let until = resets_at.map(|s| s * 1000 + QUOTA_MARGIN_MS).filter(|u| *u > now).unwrap_or(now + QUOTA_RETRY_MS);
-        // 暫停時間只會延長：扣住期間試送又撞額度（時間不明）不能把已知的重置時間縮短，也不能先清掉
+        let until = resets_at.map(|s| s * 1000 + QUOTA_MARGIN_MS + (self.quota_jitter)().min(QUOTA_JITTER_MAX_MS)).filter(|u| *u > now).unwrap_or(now + QUOTA_RETRY_MS);
         self.quota_until = self.quota_until.max(until);
         let until = self.quota_until;
         // 登入失效的第一次試送提早（約 5 分鐘）：馬上知道是不是暫時的，也讓登入失效偵測湊得到第二筆；之後才每小時一次

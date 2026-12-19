@@ -506,8 +506,8 @@ fn new_core(fr: &FakeRelay, work: &std::path::Path, sessions: &std::path::Path, 
     // CI（Linux 讀 /proc）剛好有 5100 之類的行程時，session 檔的 startedAt（T0）比它早，視窗就被當成 pid 重用而排除。
     // 要測 pid 重用的測試自己再 set_created（例如 self_pull_it、這個檔裡 pid 5002 那條）
     c.set_created(Arc::new(|p| Some(u64::from(p))));
-    // 假的「視窗是不是系統管理員身分開的」：一律不是（不去查這台機器上真的同號程序）；要測的測試自己再 set_elevated_check
     c.set_elevated_check(Arc::new(|_| false));
+    c.quota_jitter = Arc::new(|| 0);
     c
 }
 
