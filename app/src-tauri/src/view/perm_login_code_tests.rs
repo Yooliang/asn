@@ -249,6 +249,14 @@ fn _3867_重開只動有登記的那扇視窗() {
 }
 
 #[test]
+fn _3867_領取後的處理_登入碼走完後按結果重開() {
+    let src = include_str!("perm_remote.rs");
+    let at = src.find("let window = taken.as_ref()").expect("找不到登入碼的處理");
+    let block = &src[at..at + 400];
+    assert!(block.contains("login_code_req::finish(") && block.contains(".reopen()") && block.contains("tracker.reopen(&name)"), "{block}");
+}
+
+#[test]
 fn _3867_領取後的處理_取消_被擋_送字失敗才重開_送成功與視窗不見不重開() {
     assert!(Ended::Cancelled.reopen());
     assert!(Ended::Refused.reopen());
