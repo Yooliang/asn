@@ -149,3 +149,35 @@ fn _3786_信箱位址與家目錄路徑在摘錄與原因裡都遮掉() {
     let w = WhereStuck::failed("read_failed", r"打不開 C:\Users\Bob\AppData\x");
     assert!(!w.why.contains("Bob") && w.why.contains('~'), "{}", w.why);
 }
+
+const LOGIN_PICK: &str = "Welcome back\n\n Select login method:\n\n ❯ 1. Claude account with subscription\n   2. Anthropic Console account\n";
+const LOGIN_URL: &str = "Login\n\nBrowser didn't open? Use the URL below to sign in (c to copy)\n\nhttps://claude.ai/oauth/authorize?code=true&client_id=fake-id&state=fake\n\nPaste code here if prompted\n> \n\nesc to go back\n";
+const LOGIN_BAD_CODE: &str = "Login\n\nBrowser didn't open? Use the URL below to sign in (c to copy)\n\nhttps://claude.ai/oauth/authorize?code=true&client_id=fake-id&state=fake\n\nPaste code here if prompted\n> abc\n✘ That doesn't look like the full code.\nCopy all of it, including the # in the middle.\n\nesc to continue without logging in\n";
+
+#[test]
+fn _3867_登入相關頁面不寫畫面摘錄() {
+    for text in [LOGIN_PICK, LOGIN_URL, LOGIN_BAD_CODE] {
+        let got = where_stuck(text);
+        assert!(got.excerpt.is_empty() || got.excerpt == EXCERPT_OMITTED, "{}", got.excerpt);
+        for leaked in ["://", "oauth", "Paste code", "Browser didn't", "login method", "full code"] {
+            assert!(!got.excerpt.contains(leaked), "{leaked}：{}", got.excerpt);
+        }
+    }
+    for text in [LOGIN_URL, LOGIN_BAD_CODE] {
+        let got = where_stuck(text);
+        assert_eq!(got.code, "unknown");
+        assert_eq!(got.excerpt, EXCERPT_OMITTED);
+    }
+    assert_eq!(where_stuck("授權碼貼這裡\n").excerpt, EXCERPT_OMITTED);
+    assert_eq!(where_stuck("請先登入\n").excerpt, EXCERPT_OMITTED);
+    assert_eq!(where_stuck("Please SIGN IN again\n").excerpt, EXCERPT_OMITTED);
+    assert_eq!(WhereStuck::failed("read_failed", "連線到 http://127.0.0.1:9 失敗").why, EXCERPT_OMITTED);
+}
+
+#[test]
+fn _3867_不是登入的認不得畫面照舊寫摘錄() {
+    let got = where_stuck("$ cargo build\n   Compiling asn v0.1.0\nwarning: unused variable\n");
+    assert_eq!(got.code, "unknown");
+    assert!(got.excerpt.contains("Compiling asn") && got.excerpt.contains("unused variable"), "{}", got.excerpt);
+    assert!(!login_related(&["Compiling asn v0.1.0", "plain output"]));
+}
