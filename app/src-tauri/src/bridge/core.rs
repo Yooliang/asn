@@ -502,7 +502,6 @@ pub struct Core {
     /// 上次回報名單時本機 Claude 視窗的指紋與時間（即時監看用）
     roster_fp: Option<String>,
     roster_at: u64,
-    /// 上次成功回報給後台的「允許別台看畫面／在這台打字」兩個開關（沒回報過＝None）。開關一改，下一次即時監看就補報名單
     remote_flags_sent: Option<(bool, bool)>,
     pub(super) remote_flags_fails: u32,
     remote_flags_fail_at: u64,
@@ -533,7 +532,6 @@ pub struct Core {
     misroute_notified: HashSet<MailId>,
     fwd_origin: HashMap<MailId, Origin>,
     recent_forwards: Vec<held_notice::Forwarded>,
-    /// 通知過「可能卡住」、還沒有結果的信：之後按拒絕或放行時對回去
     held_open: Vec<held_notice::Forwarded>,
     /// 上次成功回報給後台的 inbox_hold_until（None＝還沒報過；啟動後第一次名單一定報一次，順便清掉上次沒收乾淨的舊值）
     hold_sent: Option<Option<u64>>,
