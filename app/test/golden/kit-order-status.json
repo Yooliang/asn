@@ -9,7 +9,7 @@
  },
  "status": {
   "空狀態：class:empty-chat（ui/lib/chat/chatpane/template.mjs）": 1,
-  "空狀態：class:empty-list（ui/pages/list/list.html）": 5,
+  "空狀態：class:empty-list（ui/pages/list/list.html）": 4,
   "空狀態：class:empty-list（ui/parts/notice-page.mjs）": 1,
   "空狀態：class:empty（ui/pages/list/list.html）": 2,
   "空狀態：class:gs-empty（ui/lib/rooms/group-sheet.mjs）": 2,
