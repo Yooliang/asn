@@ -197,7 +197,7 @@ fn _3867_不在畫面最底下就不認_引用在回覆或輸入框上方() {
     let quoted: String = go_back().lines().map(|l| if l.is_empty() { String::new() } else { format!("  {l}") }).collect::<Vec<_>>().join("\n");
     let in_reply = format!("● 登入頁長這樣：\n\n{quoted}\n\n{RULE}\n❯ \n{RULE}\n  ? for shortcuts\n");
     assert_ne!(kind_of(&in_reply), Some(K::LoginCode));
-    let in_tool = format!("● Bash(cat page.txt)\n  ⎿  Login\n     Browser didn't open? Use the URL below to sign in\n     {URL_FAKE}\n     Paste code here if prompted\n     >\n     esc to go back\n");
+    let in_tool = format!("● Bash(cat page.txt)\n  ⎿  Login\n     Browser didn't open? Use the URL below to sign in\n     {URL_FAKE}\n     Paste code here if prompted\n     >\n     esc to go back\n\n{RULE}\n❯ \n{RULE}\n  ? for shortcuts\n");
     assert_ne!(kind_of(&in_tool), Some(K::LoginCode));
     let trailing = format!("{}\n● 好的\n", go_back());
     assert_ne!(kind_of(&trailing), Some(K::LoginCode));

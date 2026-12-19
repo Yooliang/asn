@@ -7,13 +7,13 @@ const INPUT_MARK: char = '>';
 const WRONG_HEAD: &str = "That doesn't look like the full code.";
 const WRONG_TAIL: &str = "Copy all of it, including the # in the middle.";
 const FOOTER_HEADS: [&str; 3] = ["esc to go back", "esc to cancel", "esc to continue without logging in"];
-const AUTHORIZE_PATH: &str = "/oauth/authorize";
+const AUTHORIZE_PATHS: [&str; 2] = ["/oauth/authorize", "/cai/oauth/authorize"];
 const URL_SCHEME: &str = "https://";
 
 fn path_is_authorize(url: &str) -> bool {
     let Some(rest) = url.strip_prefix(URL_SCHEME) else { return false };
     let Some(at) = rest.find('/') else { return false };
-    rest[at..].strip_prefix(AUTHORIZE_PATH).is_some_and(|after| after.is_empty() || after.starts_with(['?', '#', '/']))
+    AUTHORIZE_PATHS.iter().any(|p| rest[at..].strip_prefix(p).is_some_and(|after| after.is_empty() || after.starts_with(['?', '#', '/'])))
 }
 
 fn is_official_authorize_url(row: &str) -> bool {
@@ -35,7 +35,7 @@ pub(super) fn is_login_code_page(lines: &[&str]) -> bool {
         return false;
     }
     let Some(paste) = body.iter().rposition(|r| r.starts_with(PASTE_HEAD)) else { return false };
-    if paste < 3 || body[paste - 3] != TITLE || !body[paste - 2].starts_with(BROWSER_HEAD) || !is_official_authorize_url(body[paste - 1]) {
+    if paste < 2 || (paste >= 3 && body[paste - 3].starts_with(TITLE) && body[paste - 3] != TITLE) || !body[paste - 2].starts_with(BROWSER_HEAD) || !is_official_authorize_url(body[paste - 1]) {
         return false;
     }
     let same_line = body[paste][PASTE_HEAD.len()..].trim_start().starts_with(INPUT_MARK);
