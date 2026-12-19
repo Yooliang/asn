@@ -36,7 +36,25 @@ fn dedupe_key(p: &str) -> String {
     }
 }
 
-/// 依來源先後合併：正規化、去重、略過不存在的資料夾、最多 limit 筆。
+pub fn is_disk_root(p: &str) -> bool {
+    let Some(t) = norm_path(p) else { return false };
+    if t == "/" {
+        return true;
+    }
+    let b = t.as_bytes();
+    b.len() == 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b[2] == b'\\' || b[2] == b'/')
+}
+
+pub fn resolved_is_disk_root(p: &str) -> bool {
+    is_disk_root(p) || canonical_launch_cwd(p).ok().is_some_and(|c| is_disk_root(&c.to_string_lossy()))
+}
+
+pub fn in_prefs_allow(data_dir: &Path, cwd: &str) -> bool {
+    let Some(p) = norm_path(cwd) else { return false };
+    let prefs = launch_prefs_get_sync(data_dir).unwrap_or(Value::Null);
+    str_list(&prefs, "cwdAllow").iter().any(|x| norm_path(x).map(|y| dedupe_key(&y) == dedupe_key(&p)).unwrap_or(false))
+}
+
 pub fn merge_sources(sources: &[Vec<String>], is_dir: &dyn Fn(&str) -> bool, limit: usize) -> Vec<String> {
     let mut seen = std::collections::HashSet::new();
     let mut out = Vec::new();
@@ -135,9 +153,8 @@ pub enum CwdReject {
     NotDir(String),
     Duplicate(String),
     TooMany,
-    /// 路徑超過 [`LAUNCH_CWD_MAX_CHARS`]（#2506：後台收不下，也開不了遠端視窗）
     TooLong,
-    /// 存檔寫不進去（磁碟、權限）；原文已進 log
+    RootNeedsConsent(String),
     SaveFailed,
 }
 
@@ -151,6 +168,7 @@ impl CwdReject {
             CwdReject::Duplicate(p) => format!("這個資料夾已經在清單裡：{p}"),
             CwdReject::TooMany => format!("最多只能加入 {MAX_ALLOW} 個資料夾"),
             CwdReject::TooLong => format!("資料夾路徑太長（超過 {LAUNCH_CWD_MAX_CHARS} 字），請改用路徑短一點的資料夾"),
+            CwdReject::RootNeedsConsent(p) => format!("這是整顆磁碟（{p}），要先確認才會加入。請用「加入資料夾…」或「瀏覽…」選它，並在確認框按「同意加入」"),
             CwdReject::SaveFailed => "設定存不進去，請稍後再試".into(),
         }
     }
@@ -163,9 +181,7 @@ fn too_long(p: &str) -> bool {
     over(p) || resolved.is_some_and(|r| over(&r))
 }
 
-/// 加入白名單的單一驗證函式：空白拒、解析後要存在且是資料夾、不能跟清單裡的重複（Windows 大小寫與斜線視為同一個）、路徑不超過 260 字、總數不超過上限。
-/// 通過回傳正規化後要存的路徑。規則與使用時的檢查一致，不新增根目錄或網路路徑的限制。
-pub fn validate_cwd(existing: &[String], cwd: &str) -> Result<String, CwdReject> {
+pub fn validate_cwd(existing: &[String], cwd: &str, root_consented: bool) -> Result<String, CwdReject> {
     let p = norm_path(cwd).ok_or(CwdReject::Empty)?;
     let canon = canonical_launch_cwd(&p).map_err(|_| CwdReject::NotFound(p.clone()))?;
     if !canon.exists() {
@@ -181,18 +197,19 @@ pub fn validate_cwd(existing: &[String], cwd: &str) -> Result<String, CwdReject>
     if too_long(&p) {
         return Err(CwdReject::TooLong);
     }
+    if !root_consented && resolved_is_disk_root(&p) {
+        return Err(CwdReject::RootNeedsConsent(p));
+    }
     if existing.len() >= MAX_ALLOW {
         return Err(CwdReject::TooMany);
     }
     Ok(p)
 }
 
-/// 驗證後加進本機白名單，回傳存下的路徑。已經在清單裡的回 Err(Duplicate)，由呼叫端決定要不要當成功。
-pub fn add_validated(data_dir: &Path, cwd: &str) -> Result<String, CwdReject> {
-    // 持鎖「讀、改、寫」：兩處同時加白名單不會互相蓋掉；驗證沒過就不寫檔
+pub fn add_validated(data_dir: &Path, cwd: &str, root_consented: bool) -> Result<String, CwdReject> {
     launch_prefs_try_update(data_dir, |prefs| {
         let mut allow = str_list(prefs, "cwdAllow");
-        let p = validate_cwd(&allow, cwd)?;
+        let p = validate_cwd(&allow, cwd, root_consented)?;
         allow.push(p.clone());
         prefs["cwdAllow"] = json!(allow);
         Ok(p)
@@ -242,7 +259,7 @@ pub fn check_prefs_write(current: &Value, incoming: &Value) -> Result<(), String
             accepted.push(s.to_string());
             continue;
         }
-        let ok = validate_cwd(&accepted, s).map_err(|e| e.text())?;
+        let ok = validate_cwd(&accepted, s, false).map_err(|e| e.text())?;
         accepted.push(ok);
     }
     Ok(())
@@ -258,6 +275,9 @@ pub fn add_to_prefs_allow(data_dir: &Path, cwd: &str) -> Result<(), String> {
         }
         if too_long(&p) {
             return Err(Some(CwdReject::TooLong));
+        }
+        if resolved_is_disk_root(&p) {
+            return Err(Some(CwdReject::RootNeedsConsent(p.clone())));
         }
         allow.push(p.clone());
         prefs["cwdAllow"] = json!(allow);
@@ -297,9 +317,12 @@ pub fn grant_local_cwd(config: &mut LaunchConfig, cwd: &str, home: &Path, data_d
     if !in_prefs {
         let cands = candidates(home, data_dir, &config.cwd_allow);
         if !cands.iter().any(|s| same_dir(s, &canon)) {
-            return Ok(()); // 不放行：交給 check_launch 回「不在允許清單裡」
+            return Ok(());
         }
-        // 太長的不加、當場告訴使用者（#2506）；其他寫檔失敗照舊不擋這一次開啟
+        if resolved_is_disk_root(cwd) {
+            elog!("[launch] 加入工作資料夾被拒：整顆磁碟未經確認：{cwd}");
+            return Err(CwdReject::RootNeedsConsent(norm_path(cwd).unwrap_or_else(|| cwd.to_string())).text());
+        }
         if too_long(cwd) {
             elog!("[launch] 加入工作資料夾被拒：路徑太長：{cwd}");
             return Err(CwdReject::TooLong.text());
@@ -567,15 +590,15 @@ mod tests {
 
     #[test]
     fn 驗證_空白拒() {
-        assert_eq!(validate_cwd(&[], "   "), Err(CwdReject::Empty));
-        assert_eq!(validate_cwd(&[], ""), Err(CwdReject::Empty));
+        assert_eq!(validate_cwd(&[], "   ", false), Err(CwdReject::Empty));
+        assert_eq!(validate_cwd(&[], "", false), Err(CwdReject::Empty));
     }
 
     #[test]
     fn 驗證_不存在拒() {
         let d = tempfile::tempdir().unwrap();
         let gone = d.path().join("gone").to_string_lossy().into_owned();
-        let r = validate_cwd(&[], &gone);
+        let r = validate_cwd(&[], &gone, false);
         assert!(matches!(r, Err(CwdReject::NotFound(_))), "{r:?}");
         assert!(r.unwrap_err().text().starts_with("資料夾不存在"));
     }
@@ -585,7 +608,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let f = d.path().join("a.txt");
         std::fs::write(&f, "x").unwrap();
-        let r = validate_cwd(&[], &f.to_string_lossy());
+        let r = validate_cwd(&[], &f.to_string_lossy(), false);
         assert!(matches!(r, Err(CwdReject::NotDir(_))), "{r:?}");
     }
 
@@ -593,7 +616,7 @@ mod tests {
     fn 驗證_正常回正規化路徑() {
         let d = tempfile::tempdir().unwrap();
         let base = d.path().to_string_lossy().into_owned();
-        assert_eq!(validate_cwd(&[], &format!("{base}/")).unwrap(), norm_path(&base).unwrap());
+        assert_eq!(validate_cwd(&[], &format!("{base}/"), false).unwrap(), norm_path(&base).unwrap());
     }
 
     #[test]
@@ -601,8 +624,8 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let base = d.path().to_string_lossy().into_owned();
         let existing = vec![norm_path(&base).unwrap()];
-        assert!(matches!(validate_cwd(&existing, &base), Err(CwdReject::Duplicate(_))));
-        assert!(matches!(validate_cwd(&existing, &format!("{base}/")), Err(CwdReject::Duplicate(_))));
+        assert!(matches!(validate_cwd(&existing, &base, false), Err(CwdReject::Duplicate(_))));
+        assert!(matches!(validate_cwd(&existing, &format!("{base}/"), false), Err(CwdReject::Duplicate(_))));
     }
 
     #[cfg(windows)]
@@ -613,16 +636,16 @@ mod tests {
         std::fs::create_dir_all(&a).unwrap();
         let back = a.to_string_lossy().into_owned();
         let fwd = back.replace('\\', "/").to_lowercase();
-        assert!(matches!(validate_cwd(&[back], &fwd), Err(CwdReject::Duplicate(_))));
+        assert!(matches!(validate_cwd(&[back], &fwd, false), Err(CwdReject::Duplicate(_))));
     }
 
     #[test]
     fn 驗證_超過上限拒() {
         let d = tempfile::tempdir().unwrap();
         let full: Vec<String> = (0..MAX_ALLOW).map(|i| format!("/m{i}")).collect();
-        assert_eq!(validate_cwd(&full, &d.path().to_string_lossy()), Err(CwdReject::TooMany));
+        assert_eq!(validate_cwd(&full, &d.path().to_string_lossy(), false), Err(CwdReject::TooMany));
         let almost = &full[..MAX_ALLOW - 1];
-        assert!(validate_cwd(almost, &d.path().to_string_lossy()).is_ok());
+        assert!(validate_cwd(almost, &d.path().to_string_lossy(), false).is_ok());
         assert!(CwdReject::TooMany.text().contains("50"));
     }
 
@@ -632,13 +655,13 @@ mod tests {
         let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         let pa = norm_path(&a.path().to_string_lossy()).unwrap();
         w(&data.path().join("launch-prefs.json"), &real_prefs(&[pa.clone()], &[pa.clone()]).to_string());
-        let added = add_validated(data.path(), &b.path().to_string_lossy()).unwrap();
+        let added = add_validated(data.path(), &b.path().to_string_lossy(), false).unwrap();
         let prefs = launch_prefs_get_sync(data.path()).unwrap();
         assert_eq!(str_list(&prefs, "cwdAllow"), vec![pa.clone(), added]);
         assert_eq!(prefs["maxPerHourSet"], 3);
         assert_eq!(prefs["launchDisplay"], "background");
-        assert!(matches!(add_validated(data.path(), &pa), Err(CwdReject::Duplicate(_))));
-        assert!(matches!(add_validated(data.path(), "  "), Err(CwdReject::Empty)));
+        assert!(matches!(add_validated(data.path(), &pa, false), Err(CwdReject::Duplicate(_))));
+        assert!(matches!(add_validated(data.path(), "  ", false), Err(CwdReject::Empty)));
     }
 
     #[test]
@@ -766,15 +789,11 @@ mod tests {
         let ok = dir_of_len(root.path(), 260, '專');
         let msg = CwdReject::TooLong.text();
         assert!(msg.contains("超過 260 字"));
-        // 瀏覽…
-        assert_eq!(validate_cwd(&[], &long), Err(CwdReject::TooLong));
-        assert_eq!(add_validated(data.path(), &long), Err(CwdReject::TooLong));
-        assert!(validate_cwd(&[], &ok).is_ok());
-        // 設定頁整份存檔（建議資料夾）
+        assert_eq!(validate_cwd(&[], &long, false), Err(CwdReject::TooLong));
+        assert_eq!(add_validated(data.path(), &long, false), Err(CwdReject::TooLong));
+        assert!(validate_cwd(&[], &ok, false).is_ok());
         assert_eq!(check_prefs_write(&json!({}), &json!({ "cwdAllow": [long.clone()] })), Err(msg.clone()));
-        // 遠端開背景夥伴、新裝預設走的那支
         assert_eq!(add_to_prefs_allow(data.path(), &long), Err(msg.clone()));
-        // 本機開新夥伴挑到候選資料夾（最近用過）
         crate::launch::prefs::launch_prefs_set_sync(data.path(), json!({ "recentCwd": [long.clone()] })).unwrap();
         let mut c = cfg(vec![]);
         assert_eq!(grant_local_cwd(&mut c, &long, root.path(), data.path()), Err(msg));
@@ -786,5 +805,35 @@ mod tests {
         assert_eq!(add_to_prefs_allow(data.path(), &long), Ok(()));
         assert_eq!(check_prefs_write(&json!({ "cwdAllow": [long.clone()] }), &json!({ "cwdAllow": [long.clone(), ok.clone()] })), Ok(()));
         assert_eq!(grant_local_cwd(&mut cfg(vec![]), &long, root.path(), data.path()), Ok(()));
+    }
+
+    #[test]
+    fn _2082_整顆磁碟沒同意不加入_同意才加入_舊清單不動() {
+        assert!(is_disk_root("/"));
+        assert!(is_disk_root(r"C:\"));
+        assert!(is_disk_root("D:/"));
+        assert!(!is_disk_root(r"C:\work"));
+        assert!(!is_disk_root("/home"));
+        assert!(!is_disk_root(r"\\server\share"));
+        let data = tempfile::tempdir().unwrap();
+        let root = data.path().ancestors().last().unwrap().to_string_lossy().into_owned();
+        assert!(is_disk_root(&root), "{root}");
+        assert!(matches!(validate_cwd(&[], &root, false), Err(CwdReject::RootNeedsConsent(_))));
+        assert!(validate_cwd(&[], &root, true).is_ok());
+        assert!(matches!(add_validated(data.path(), &root, false), Err(CwdReject::RootNeedsConsent(_))));
+        assert!(add_to_prefs_allow(data.path(), &root).unwrap_err().contains("整顆磁碟"));
+        assert!(check_prefs_write(&json!({}), &json!({ "cwdAllow": [root.clone()] })).unwrap_err().contains("整顆磁碟"));
+        crate::launch::prefs::launch_prefs_set_sync(data.path(), json!({ "recentCwd": [root.clone()] })).unwrap();
+        let mut c = cfg(vec![]);
+        assert!(grant_local_cwd(&mut c, &root, data.path(), data.path()).unwrap_err().contains("整顆磁碟"));
+        assert!(c.cwd_allow.is_empty());
+        let saved = launch_prefs_get_sync(data.path()).unwrap();
+        assert!(str_list(&saved, "cwdAllow").is_empty());
+        let added = add_validated(data.path(), &root, true).unwrap();
+        assert!(matches!(add_validated(data.path(), &root, false), Err(CwdReject::Duplicate(_))));
+        assert_eq!(add_to_prefs_allow(data.path(), &root), Ok(()));
+        assert_eq!(check_prefs_write(&json!({ "cwdAllow": [added.clone()] }), &json!({ "cwdAllow": [added] })), Ok(()));
+        grant_local_cwd(&mut c, &root, data.path(), data.path()).unwrap();
+        assert_eq!(c.cwd_allow.len(), 1);
     }
 }

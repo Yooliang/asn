@@ -14,7 +14,23 @@ pub(super) async fn launch_cwd_candidates(app: State<'_, App>) -> Result<Vec<Str
     launch::launch_cwd_candidates(app.data_dir.clone()).await
 }
 
-/// 「瀏覽…」：在 Rust 端開「選擇資料夾」對話框；選好的資料夾寫進本機白名單並回傳，取消回 null。
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+async fn ask_disk_root_consent(handle: &AppHandle, picked: &str) -> bool {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind, MessageDialogResult};
+    let (tx, rx) = tokio::sync::oneshot::channel::<bool>();
+    handle
+        .dialog()
+        .message(format!("你選的是整顆磁碟「{picked}」。\n\n加入後，夥伴可以在這顆磁碟的任何資料夾裡工作。\n\n要加入嗎？"))
+        .title("ASN：加入整顆磁碟")
+        .kind(MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::YesNoCancelCustom("先不要".into(), "同意加入".into(), "取消".into()))
+        .show_with_result(move |r| {
+            let _ = tx.send(matches!(r, MessageDialogResult::Custom(s) if s == "同意加入"));
+        });
+    matches!(tokio::time::timeout(std::time::Duration::from_secs(300), rx).await, Ok(Ok(true)))
+}
+
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
@@ -31,7 +47,17 @@ pub(super) async fn launch_cwd_browse(app: State<'_, App>, handle: AppHandle) ->
     .await
     .map_err(|e| format!("背景工作失敗：{e}"))?;
     match picked {
-        Some(p) => Ok(Some(launch::launch_cwd_add(app.data_dir.clone(), p.to_string_lossy().into_owned()).await?)),
+        Some(p) => {
+            let picked = p.to_string_lossy().into_owned();
+            let mut root_consented = false;
+            if launch::launch_cwd_needs_root_consent(&app.data_dir, &picked) {
+                if !ask_disk_root_consent(&handle, &picked).await {
+                    return Ok(None);
+                }
+                root_consented = true;
+            }
+            Ok(Some(launch::launch_cwd_add(app.data_dir.clone(), picked, root_consented).await?))
+        }
         None => Ok(None),
     }
 }
