@@ -91,6 +91,8 @@
 :root[data-skin="modern"] .m-chat.is-room .m-plate-head:has(.m-head-offline) .m-back,:root[data-skin="line"] .m-chat.is-room .m-plate-head:has(.m-head-offline) .m-back{justify-self:start}
 :root[data-skin="modern"] .m-plate-head .m-head-offline,:root[data-skin="line"] .m-plate-head .m-head-offline{grid-row:1;grid-column:3;justify-self:end;position:relative;display:block}
 :root[data-skin="modern"] .m-offline-btn,:root[data-skin="line"] .m-offline-btn{height:36px;padding:0 var(--sp-3);border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--fg);font:inherit;font-size:12.5px;white-space:nowrap;cursor:pointer}
+:root[data-skin="modern"] .m-plate-head .m-plate-count,:root[data-skin="line"] .m-plate-head .m-plate-count{flex:0 100 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:root[data-skin="modern"] .m-offline-btn.is-multi,:root[data-skin="line"] .m-offline-btn.is-multi{display:flex;flex-direction:column;justify-content:center;align-items:center;padding:0 var(--sp-2);font-size:var(--fs-1);line-height:1.2}
 :root[data-skin="modern"] .m-offline-btn:focus-visible,:root[data-skin="line"] .m-offline-btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 :root[data-skin="modern"] .m-offline-menu,:root[data-skin="line"] .m-offline-menu{list-style:none;margin:0;padding:0;top:42px;min-width:160px;max-height:60dvh;overflow-y:auto;overscroll-behavior:contain}
 :root[data-skin="modern"] .m-offline-menu li,:root[data-skin="line"] .m-offline-menu li{padding:var(--sp-3) var(--sp-4);font-size:15px;border-bottom:1px solid rgba(0,0,0,.07)}

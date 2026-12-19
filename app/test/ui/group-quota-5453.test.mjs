@@ -86,3 +86,37 @@ test('#5453 整條路：後台成員清單 → 名單的群組列 → 群組標�
   assert.equal(headOf([me, ai('H~甲', '甲', true)]), null)
   assert.deepEqual(roomPseudoFriend({ chatId: 'x', name: 'n', count: 1 }).quotaOut, [], '舊資料沒有這欄也不當掉')
 })
+
+test('#5477 窄版標頭：離線與額度用完合寫時分成兩行，各自一個 span；只有一種時一行；合起來的字等於整句', async () => {
+  const both = offlineView(roomHeadList({ offline: offlineNames(MEMBERS), quotaOut: quotaOutNames(MEMBERS) }))
+  assert.deepEqual(both.lines, ['2 人離線、', '2 人額度用完'])
+  assert.equal(both.lines.join(''), both.label)
+  const only = offlineView(roomHeadList({ offline: offlineNames([me, ai('H~丙', '丙', false)]), quotaOut: [] }))
+  assert.deepEqual(only.lines, ['1 人離線'])
+  const { AsnPhoneChatHead } = await import('../../ui/parts/phone-frame.mjs')
+  const { narrowHeadView } = await import('../../ui/lib/roster/narrow-chat-view.mjs')
+  const friend = { id: 'room:g1', nick: '測試群', psm: '12 位成員', status: 'online', room: true, group: true, device: '', agent: '', node: '' }
+  const mount = off => mountComponent(AsnPhoneChatHead, { friend, avatar: 'data:image/png;base64,AAAA', view: narrowHeadView({ friend, skin: 'line', offline: off }), offlineOpen: false })
+  const m2 = mount(both)
+  try {
+    const btn = m2.find('.m-offline-btn')
+    assert.ok(btn.className.includes('is-multi'))
+    assert.deepEqual([...btn.querySelectorAll('.m-offline-line')].map(e => e.textContent), ['2 人離線、', '2 人額度用完'])
+  } finally { m2.unmount() }
+  const m1 = mount(only)
+  try {
+    const btn = m1.find('.m-offline-btn')
+    assert.equal(btn.className.includes('is-multi'), false)
+    assert.equal(btn.textContent.trim(), '1 人離線')
+  } finally { m1.unmount() }
+})
+
+test('#5477 樣式：兩行的按鈕縮小字級並直排；人數讓位給群組名（人數先縮、現代外觀群組名至少留三個字）', () => {
+  const css = fs.readFileSync(new URL('../../ui/themes/shared/skin-common.css', import.meta.url), 'utf8')
+  const line = fs.readFileSync(new URL('../../ui/themes/line/line.css', import.meta.url), 'utf8')
+  assert.match(css, /\.m-offline-btn\.is-multi[^{]*\{display:flex;flex-direction:column;/)
+  assert.match(css, /\.m-plate-head \.m-plate-count[^{]*\{flex:0 100 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap\}/)
+  const modern = fs.readFileSync(new URL('../../ui/themes/modern/modern.css', import.meta.url), 'utf8')
+  assert.match(modern, /data-skin="modern"\] \.m-plate-head \.m-plate-name\{min-width:3\.5em\}/)
+  assert.match(line, /\.m-plate-head \.m-plate-count\{flex:0 100 auto;min-width:0;/)
+})
