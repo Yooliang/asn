@@ -9,6 +9,7 @@ import { EMPTY_PINS, normalizePins } from '../chat/chat-pins.mjs'
 import { PHONE_STT_LANGS, normalizeCfg } from '../voice/voice-prefs.mjs'
 import { SWIPE_BLOCK_BASE } from '../core/swipe-pager.mjs'
 import { OPEN_FAIL_TEXT, exportFailText } from './mobile-saved.mjs'
+import { DEFAULT_VIBRATE_PREFS } from '../notice/notify-plan.mjs'
 
 export const TABS = ['list', 'chats', 'me', 'notice']
 export const TAB_LABEL = { chats: '對話', list: '夥伴', notice: NOTICE_LABEL, me: '設定' }
@@ -81,11 +82,9 @@ export const pullPhase = (h, loading = false) => (loading ? 'loading' : h >= PTR
 export const PULL_TEXT = { idle: '', pull: '下拉重新整理', ready: '放開重新整理', loading: '更新中…' }
 export const shouldRefreshOnRelease = (h, loading) => !loading && h >= PTR_THRESHOLD
 
-export const DEFAULT_PREFS = { vibrateMsg: false, vibrateNudge: true, push: true, skin: DEFAULT_SKIN, chatPins: EMPTY_PINS, voice: normalizeVoicePrefs(null) }
+export const DEFAULT_PREFS = { ...DEFAULT_VIBRATE_PREFS, push: true, skin: DEFAULT_SKIN, chatPins: EMPTY_PINS, voice: normalizeVoicePrefs(null) }
 export function normalizeVoicePrefs(raw) { const { tts_voice, tts_auto, stt_lang } = normalizeCfg(raw); return { tts_voice, tts_auto, stt_lang: PHONE_STT_LANGS.includes(stt_lang) ? stt_lang : 'zh' } }
-export const normalizePrefs = raw => ({ vibrateMsg: raw?.vibrateMsg === true, vibrateNudge: raw?.vibrateNudge !== false, push: raw?.push !== false, skin: normalizeSkin(raw?.skin), chatPins: normalizePins(raw?.chatPins), voice: normalizeVoicePrefs(raw?.voice) })
-export const NUDGE_VIBRATE_MS = 300
-export const MSG_VIBRATE_MS = 60
+export const normalizePrefs = raw => ({ vibrateMsg: typeof raw?.vibrateMsg === 'boolean' ? raw.vibrateMsg : DEFAULT_VIBRATE_PREFS.vibrateMsg, vibrateNudge: typeof raw?.vibrateNudge === 'boolean' ? raw.vibrateNudge : DEFAULT_VIBRATE_PREFS.vibrateNudge, push: raw?.push !== false, skin: normalizeSkin(raw?.skin), chatPins: normalizePins(raw?.chatPins), voice: normalizeVoicePrefs(raw?.voice) })
 export const vibratePhone = (bridge, ms, nav = globalThis.navigator) => { if (!ms) return; if (bridge) bridge.vibrate(ms); else nav?.vibrate?.(ms) }
 
 export async function savePhotoOnPhone(path, bridge) {

@@ -4,6 +4,8 @@ import fs from 'node:fs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { rig } from '../helpers/narrow-sheet-rig.mjs'
 import { makeHost, setHost, host as originalHost } from '../../ui/lib/core/host.mjs'
+import { capsAndroid } from '../../ui/shells/caps-android.mjs'
+import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 
 const { ChatPane } = await import('../../ui/lib/chat/chatpane.mjs')
 const { AsnUrlsDrawer } = await import('../../ui/parts/urls-drawer.mjs')
@@ -29,7 +31,7 @@ const host = isPhone => ({
     const ui = V.reactive({ active: FRIEND.id }); tabs = ui
     const narrow = V.reactive(useNarrowChat({
       ui, paneOnly: V.ref(''), mergedTabs: V.ref([FRIEND, OTHER]), skin: V.ref('aero'), askBox: V.ref(null), paneOf: id => (id === FRIEND.id ? chatPaneEl.value : null),
-      opsCtx: V.computed(() => ({})), refreshOpsCtx: () => {}, runOp: () => {}, openGroup: () => {}, isPhone,
+      opsCtx: V.computed(() => ({})), refreshOpsCtx: () => {}, runOp: () => {}, openGroup: () => {}, isPhone, caps: isPhone ? capsAndroid : capsDesktop,
       sheetNav: R.sheetNav,
     }))
     narrowApi = narrow

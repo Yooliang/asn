@@ -62,6 +62,7 @@ import {
   withRoomAttachments,
 } from "../_shared/attachments.ts";
 import { SIGN_HEADER, signedArgs, sigStateOf, signedUserId } from "../_shared/owner_sign.ts";
+import { ENTRY_HOST_HEADER, signedUrlForEntry } from "../_shared/attachment_url.ts";
 import { recordRoleOnly } from "../_shared/auth_observe.ts";
 import { requestReadSync } from "../_shared/read_sync.ts";
 import { approveCorsHeaders, DEVICE_CODE_ACTIONS, handleDeviceCodeAction, randomUserCode } from "../_shared/device_code.ts";
@@ -128,13 +129,12 @@ const roomDeps = (): RoomDeps => ({
   },
 });
 
-// 附件放在私有 bucket「attachments」；只有這裡（service role）能簽上傳與下載網址
 const ATTACH_BUCKET = "attachments";
-const storage: StorageDeps = {
+const storageFor = (entryHost: string | null): StorageDeps => ({
   signUpload: async (path) => {
     const { data, error } = await db.storage.from(ATTACH_BUCKET).createSignedUploadUrl(path);
     if (error || !data?.signedUrl) { console.error("signUpload", error); return null; }
-    return data.signedUrl;
+    return signedUrlForEntry(data.signedUrl, entryHost, SUPABASE_URL);
   },
   info: async (path) => {
     const { data, error } = await db.storage.from(ATTACH_BUCKET).info(path);
@@ -144,14 +144,14 @@ const storage: StorageDeps = {
   signDownload: async (path, seconds, filename) => {
     const { data, error } = await db.storage.from(ATTACH_BUCKET).createSignedUrl(path, seconds, { download: filename });
     if (error || !data?.signedUrl) { console.error("signDownload", error); return null; }
-    return data.signedUrl;
+    return signedUrlForEntry(data.signedUrl, entryHost, SUPABASE_URL);
   },
   remove: async (paths) => {
     const { error } = await db.storage.from(ATTACH_BUCKET).remove(paths);
     if (error) console.error("storage remove", error);
     return !error;
   },
-};
+});
 const rpc = async (fn: string, args: Record<string, unknown>) => await db.rpc(fn, args);
 const pushNotice = (nodeId: string, kind: "waiting" | "owner_mail" = "waiting", messageId: string | null = null) =>
   signal.background(pushNoticeIfDue({ rpc, fcm }, nodeId, kind, messageId));
@@ -314,14 +314,12 @@ async function handle(req: Request): Promise<Response> {
     return json(r.status, r.body);
   }
 
-  // 附件：要上傳網址、確認上傳、換下載網址、清理（見 _shared/attachments.ts、docs/ATTACHMENTS.md）
   if (action && ATTACH_ACTIONS.has(action)) {
     if (action !== "attach_url" && req.method !== "POST") return json(405, { error: "method_not_allowed" });
     const raw = req.method === "POST" ? await req.json().catch(() => null) : null;
     const params = { ...Object.fromEntries(url.searchParams), ...(raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) };
-    // 本人以登入憑證判定（同信件 owner_signed）；只有要上傳網址時才需要驗
     const signedAttach = action === "attach_init" ? await signedUserId(accountDeps.verifyJwt, req.headers.get(SIGN_HEADER)) : null;
-    const r = await handleAttachAction({ rpc, storage }, me, action, params, signedAttach);
+    const r = await handleAttachAction({ rpc, storage: storageFor(req.headers.get(ENTRY_HOST_HEADER)) }, me, action, params, signedAttach);
     return json(r.status, r.body);
   }
 

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { NOTICE_ID, noticeFriend } from '../../ui/lib/notice/notice.mjs'
+import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 
 const read = f => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -16,7 +17,7 @@ async function narrowRig({ column = 'list', tabKey = 'notice', fourth = false, s
   const log = Vue.ref([{ k: 'them', id: 'n1', t: Date.now(), kind: 'notice:login', node: 'Q', text: 'Claude 登入失效\n請重新登入' }])
   const api = useNarrowNotice({
     paneOnly, tab, fourthViewing: Vue.ref(fourth), friends: Vue.ref([noticeFriend({ unread: 1 })]), log, devices: Vue.ref([]), roster: Vue.ref(null), unread,
-    markAllRead: () => { calls.read++; unread.value = 0 }, refreshRoster: () => { calls.roster++ }, screen,
+    markAllRead: () => { calls.read++; unread.value = 0 }, refreshRoster: () => { calls.roster++ }, caps: capsDesktop, screen,
   })
   const done = () => { probe.unmount(); if (before) Object.defineProperty(globalThis, 'Vue', before) }
   return { api, tab, calls, nextTick: Vue.nextTick, done }

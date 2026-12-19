@@ -230,7 +230,7 @@ fn _5111_守門_續期只用單調時鐘_不碰牆上時間() {
 
 #[test]
 fn _5111_守門_憑證結構不實作除錯輸出與序列化() {
-    let src = include_str!("presence_token.rs");
+    let src = include_str!("presence_token.rs").replace("\r\n", "\n");
     for name in ["PresenceCert", "Lease", "Renewer"] {
         let at = src.find(&format!("struct {name} ")).unwrap_or_else(|| panic!("找不到 {name}"));
         let head_start = src[..at].rfind("\n\n").map(|i| i + 2).unwrap_or(0);

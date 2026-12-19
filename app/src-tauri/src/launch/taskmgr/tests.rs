@@ -650,8 +650,7 @@ fn _2470_collect_讀資料資料夾的接回結果檔() {
     add_restart_result_from_dir(&mut wrong, Some(id), work.path());
     assert_eq!(wrong["restart_result"]["state"], "running", "傳到別的資料夾讀不到，停在接回中");
     assert_eq!(wrong["restart_result"]["resumed"], serde_json::json!([]));
-    // 接線：collect 把收到的 data_dir 交給讀檔；指令把 app.data_dir 傳給 collect，不是 work_dir
-    let src_text = include_str!("../taskmgr.rs");
+    let src_text = crate::settings::src_scan::prod_source(include_str!("../taskmgr.rs"));
     let c = src_text.split("pub(crate) fn collect(").nth(1).unwrap().split("\n}\n").next().unwrap();
     assert!(c.contains("resume_id()") && c.contains("add_restart_result_from_dir(&mut out, super::mux_restart::resume_id(), data_dir)"), "collect 要讀資料資料夾");
     let lib = crate::settings::src_scan::module_source("lib.rs");
@@ -703,7 +702,7 @@ fn _2470_沒有重開的夥伴一起帶出() {
 #[cfg(desktop)]
 #[test]
 fn _1860f_collect_用存下的名單與失敗記號() {
-    let src_text = include_str!("../taskmgr.rs");
+    let src_text = crate::settings::src_scan::prod_source(include_str!("../taskmgr.rs"));
     let c = src_text.split("pub(crate) fn collect(").nth(1).unwrap().split("\n}\n").next().unwrap();
     assert!(c.contains("STASH.get()") && c.contains("last_failed()"), "佔位旗標要看名單與失敗記號");
 }

@@ -102,12 +102,20 @@ export function installersInPublic(siteDir) {
   return names.filter(n => /\.(exe|sig|apk)$/i.test(n)).map(n => `update/${n}`).sort()
 }
 
-/** 這次的清單指的安裝檔，轉到 GitHub 之後真的下載得到：回錯誤說明的陣列（空＝都在） */
-export async function githubProblems(siteDir, { fetchFn = fetch } = {}) {
+export async function fetchWithRetry(fetchFn, url, opts, { attempts = 3, sleep = ms => new Promise(r => setTimeout(r, ms)), retryDelayMs = 1000 } = {}) {
+  for (let i = 1; ; i++) {
+    try { return await fetchFn(url, opts) } catch (e) {
+      if (i >= attempts) throw e
+      await sleep(retryDelayMs * i)
+    }
+  }
+}
+
+export async function githubProblems(siteDir, { fetchFn = fetch, attempts, sleep, retryDelayMs } = {}) {
   const pub = path.join(siteDir, 'public')
   const errors = []
   const get = async (url, method = 'GET') => {
-    try { return await fetchFn(url, { method, redirect: 'follow', headers: { 'accept-encoding': 'identity' } }) } catch (e) { return { ok: false, status: `連不上（${e.message}）` } }
+    try { return await fetchWithRetry(fetchFn, url, { method, redirect: 'follow', headers: { 'accept-encoding': 'identity' } }, { attempts, sleep, retryDelayMs }) } catch (e) { return { ok: false, status: `連不上（${e.message}）` } }
   }
   const latest = readJson(path.join(pub, 'update', 'latest.json'))
   for (const [k, p] of Object.entries(latest?.platforms ?? {})) {
@@ -144,8 +152,7 @@ function check(buf, want, label) {
 export const LEGACY_MANIFEST = path.join(here, 'legacy-installers.json')
 export const loadLegacy = (file = LEGACY_MANIFEST) => JSON.parse(fs.readFileSync(file, 'utf8'))
 
-/** 舊版安裝檔都已經在 GitHub 上：每個檔 HEAD 一次（跟著轉址），回錯誤說明的陣列（空＝都在）；同時最多問 limit 個 */
-export async function legacyProblems(legacy, { fetchFn = fetch, limit = 6 } = {}) {
+export async function legacyProblems(legacy, { fetchFn = fetch, limit = 6, attempts, sleep, retryDelayMs } = {}) {
   const jobs = legacy.flatMap(r => (r.assets ?? []).map(a => ({ url: githubUrl(r.version, a.name), size: a.size })))
   const errors = []
   let i = 0
@@ -153,10 +160,10 @@ export async function legacyProblems(legacy, { fetchFn = fetch, limit = 6 } = {}
     while (i < jobs.length) {
       const j = jobs[i++]
       let res
-      try { res = await fetchFn(j.url, { method: 'HEAD', redirect: 'follow', headers: { 'accept-encoding': 'identity' } }) } catch (e) { errors.push(`${j.url}：連不上（${e.message}）`); continue }
+      try { res = await fetchWithRetry(fetchFn, j.url, { method: 'HEAD', redirect: 'follow', headers: { 'accept-encoding': 'identity' } }, { attempts, sleep, retryDelayMs }) } catch (e) { errors.push(`${j.url}：連不上（${e.message}）`); continue }
       await res.body?.cancel?.()
       const raw = res.headers?.get?.('content-length')
-      const len = raw == null || raw === '' ? NaN : Number(raw)   // 沒有大小＝不明，不當成 0
+      const len = raw == null || raw === '' ? NaN : Number(raw)
       if (!res.ok) errors.push(`${j.url}：HTTP ${res.status}`)
       else if (!Number.isInteger(len) || len !== j.size) errors.push(`${j.url}：大小 ${Number.isInteger(len) ? len : '不明'}，清單是 ${j.size}`)
     }
@@ -165,7 +172,7 @@ export async function legacyProblems(legacy, { fetchFn = fetch, limit = 6 } = {}
   return errors.sort()
 }
 
-export async function predeploy({ siteDir = DEFAULT_SITE, base = DEFAULT_BASE, fetchFn = fetch, log = () => {}, history, legacy = loadLegacy(), backendConfig = BACKEND_CONFIG } = {}) {
+export async function predeploy({ siteDir = DEFAULT_SITE, base = DEFAULT_BASE, fetchFn = fetch, log = () => {}, history, legacy = loadLegacy(), backendConfig = BACKEND_CONFIG, attempts, sleep, retryDelayMs } = {}) {
   const pub = path.join(siteDir, 'public')
   const result = { present: [], fetched: [], skipped: [], configWritten: syncBackendConfig(siteDir, backendConfig) }
   if (result.configWritten) log(`已從 ${path.relative(path.resolve(here, '..'), backendConfig).split(path.sep).join('/')} 產生 ${SITE_CONFIG_REL}`)
@@ -175,9 +182,9 @@ export async function predeploy({ siteDir = DEFAULT_SITE, base = DEFAULT_BASE, f
   for (const w of urls.warnings) { result.skipped.push(w); log(`注意：${w}`) }
   const local = installersInPublic(siteDir)
   if (local.length) throw new Error(`部署前檢查失敗：官網目錄不該再放安裝檔（改放 GitHub Release，官網路徑由 firebase.json 轉址）：\n${local.map(r => `  - ${r}`).join('\n')}`)
-  const gh = await githubProblems(siteDir, { fetchFn })
+  const gh = await githubProblems(siteDir, { fetchFn, attempts, sleep, retryDelayMs })
   if (gh.length) throw new Error(`部署前檢查失敗：安裝檔在 GitHub Release 上找不到或對不上\n${gh.map(e => `  - ${e}`).join('\n')}`)
-  const old = await legacyProblems(legacy, { fetchFn })
+  const old = await legacyProblems(legacy, { fetchFn, attempts, sleep, retryDelayMs })
   if (old.length) throw new Error(`部署前檢查失敗：舊版安裝檔還沒全部搬到 GitHub（firebase.json 一部署，舊連結都會轉過去，沒搬的會 404）。先跑 node release/github_legacy.mjs --apply，再跑 --verify：\n${old.map(e => `  - ${e}`).join('\n')}`)
   for (const want of wantedFiles(siteDir, base)) {
     const file = path.join(pub, ...want.rel.split('/'))

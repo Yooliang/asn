@@ -45,7 +45,8 @@ export const AsnNoticePage = {
   <div class="m-scroll" v-else><div class="empty-list">還沒有通知。</div></div>`,
 }
 
-export function useNarrowNotice({ paneOnly, tab, fourthViewing, friends, log, locals = null, devices, roster, unread, markAllRead, refreshRoster, isPhone = false, screen = null, replaceState = null, refreshReplace = null }) {
+export function useNarrowNotice({ paneOnly, tab, fourthViewing, friends, log, locals = null, devices, roster, unread, markAllRead, refreshRoster, caps, screen = null, replaceState = null, refreshReplace = null }) {
+  if (typeof caps?.touchKeyboard !== 'boolean') throw new Error('useNarrowNotice 需要 caps.touchKeyboard（能力表沒傳到，通知頁對話的 Enter 行為不能用猜的）')
   const { computed, watch } = globalThis.Vue
   const shown = computed(() => paneOnly.value === 'list' && !fourthViewing.value && tab.value === 'notice')
   const chat = computed(() => friends.value.find(isNoticeFriend) ?? null)
@@ -63,5 +64,5 @@ export function useNarrowNotice({ paneOnly, tab, fourthViewing, friends, log, lo
   watch(shown, v => { if (!v) return; void refreshRoster(); void refreshReplace?.(); read() }, { immediate: true })
   watch(unread, () => { if (document.hasFocus()) read() })
   window.addEventListener('focus', read)
-  return { chat, log: feed, pane: Object.freeze({ ...narrowChatPaneProps({ isPhone }), active: false, screen }) }
+  return { chat, log: feed, pane: Object.freeze({ ...narrowChatPaneProps({ touchKeyboard: caps.touchKeyboard }), active: false, screen }) }
 }
