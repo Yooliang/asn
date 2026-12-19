@@ -74,7 +74,8 @@ mod statusline_restore;
 mod term_remote;
 #[path = "view/perm_remote.rs"] #[cfg(desktop)]
 mod perm_remote;
-// 手機要核對這台的指紋時自動跳出 QR Code 視窗（#1863）：開關視窗要 tauri，只在視窗版
+#[path = "view/ask_show_cap.rs"] #[cfg(any(term_host, not(desktop), test))]
+mod ask_show_cap;
 #[path = "device/fp_show.rs"] #[cfg(all(desktop, feature = "gui"))]
 mod fp_show;
 #[path = "device/device_id.rs"] mod device_id;
