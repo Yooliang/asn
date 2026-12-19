@@ -81,6 +81,6 @@ export function extractBase(repoDir, ref) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'base-'))
   const paths = ['app/ui', 'app/src-tauri/src', 'app/src-tauri/gen/android/app/src']
   const tar = execFileSync('git', ['archive', '--format=tar', ref, '--', ...paths], { cwd: repoDir, maxBuffer: 1 << 29, stdio: ['ignore', 'pipe', 'ignore'] })
-  execFileSync('tar', ['-xf', '-', '-C', tmp], { input: tar, stdio: ['pipe', 'ignore', 'ignore'] })
+  execFileSync('tar', ['-xf', '-'], { cwd: tmp, input: tar, stdio: ['pipe', 'ignore', 'ignore'] })
   return { root: path.join(tmp, 'app'), cleanup: () => fs.rmSync(tmp, { recursive: true, force: true }) }
 }

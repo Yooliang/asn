@@ -160,8 +160,10 @@
 .term-state.tone-ok{color:#2e7d32}
 .term-buddy .term-glyph{color:#fff;background:#2d3748}
 .tp-st.s-failed,.tp-st.s-rejected{color:#b42318}
-.tp-ask{border-color:var(--line);background:rgba(255,255,255,.4)}
-.tp-confirm{border-color:var(--line);background:rgba(255,248,220,.6)}
+.asn-pane-box{border-color:var(--line)}
+.asn-pane-box--ask{background:rgba(255,255,255,.4)}
+.asn-pane-box--confirm{background:rgba(255,248,220,.6)}
+.term-opt.on{outline-color:var(--accent)}
 .term-view-screen{background:#000}
 .term-view-screen::-webkit-scrollbar{background:#000}
 .term-view-screen::-webkit-scrollbar-thumb{background:#555}
