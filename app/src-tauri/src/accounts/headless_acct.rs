@@ -246,7 +246,7 @@ mod tests {
         claude_accounts::save_current(home.path()).unwrap();
         login_as("two@example.com", "22222222-2222-4222-8222-222222222222", "B");
         claude_accounts::save_current(home.path()).unwrap();
-        let (login, list) = gather(home.path(), None, || claude_accounts::list(home.path()));
+        let (login, list) = gather(home.path(), None, || claude_accounts::list_in(home.path(), None));
         assert_eq!(login, Login::In("two@example.com".into()));
         let body = crate::acct_remote::build_report(&list, None);
         let rows: Vec<(String, bool)> = body["accounts"].as_array().unwrap().iter().map(|r| (r["email"].as_str().unwrap().to_string(), r["current"].as_bool().unwrap())).collect();
