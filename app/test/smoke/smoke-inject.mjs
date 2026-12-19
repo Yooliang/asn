@@ -5,7 +5,7 @@ import { LINE_CHAT_MSGS, LINE_GROUP_MSGS, LINE_LOOK_ME } from './smoke-line.mjs'
 import { DTERM_ME, DTERM_ME2, DTERM_MEMBERS, DTERM_MEMBERS2, DTERM_NODE, LTERM_ME, LTERM_MEMBERS } from './smoke-desk-term.mjs'
 import {
   BAR_MEMBERS, CHAT_MSGS_SAMPLE, CLOUD_BAR_ME, DNOTICE_ASK_MEMBERS, DNOTICE_ME, dnoticeMails, fakeTable, FPMARK_MEMBERS, GJUMP_MEMBERS, GJUMP_MSGS, GROUP_ME,
-  GROUP_OFFLINE_LONG_ROOM, GROUP_OFFLINE_ROOM, GROUP_ROOM, MACCT_MEMBERS, MANY_DEVICES, MTERMVIEW_TEXT, mtermviewFrames, PARTNER_ME, PARTNER_MEMBERS,
+  GROUP_OFFLINE_LONG_ROOM, GROUP_OFFLINE_MANY_ROOM, GROUP_OFFLINE_ROOM, GROUP_ROOM, MACCT_MEMBERS, MANY_DEVICES, MTERMVIEW_TEXT, mtermviewFrames, PARTNER_ME, PARTNER_MEMBERS,
   PHOTO_ZOOM_FULL, PHOTO_ZOOM_MSGS, PROBES, TASKMGR_ME, TASKMGR_MEMBERS, taskmgrSnapshot, TASKS_SAMPLE, UNREAD_MEMBERS, unreadMails
 } from './smoke-fixtures.mjs'
 import { ABOUT_ME, ROSTER_ME, ROSTER_SAMPLE, ROSTERS } from './smoke-scenarios.mjs'
@@ -39,7 +39,7 @@ export const tableFor = scenario => {
     if (scenario.state.bar === 'tasks') t.tasks_query = TASKS_SAMPLE
   }
   if (scenario.state.groupTab) {
-    t.relay_rooms = { rooms: [scenario.state.offline ? (scenario.state.longName ? GROUP_OFFLINE_LONG_ROOM : GROUP_OFFLINE_ROOM) : GROUP_ROOM] }
+    t.relay_rooms = { rooms: [scenario.state.offline ? (scenario.state.manyOffline ? GROUP_OFFLINE_MANY_ROOM : scenario.state.longName ? GROUP_OFFLINE_LONG_ROOM : GROUP_OFFLINE_ROOM) : GROUP_ROOM] }
     t.relay_room_read = { messages: [] }
     setGroupConfirms(t, GROUP_ME)
   }
@@ -120,8 +120,7 @@ export const tableFor = scenario => {
 export const injectSource = table => `(() => {
   const T = ${JSON.stringify(table)};
   const missing = (globalThis.__smokeMissing = []);
-  // 語音輸入（#1536）：表裡的 __dict＝true 就給一個假的通話外殼（還沒允許麥克風：按下去先停在準備中，探測用 __asnCallEvent 送「允許」才開始聽；開始聽之後一直停在聆聽中、不回結果），手機輸入列才會有麥克風
-  // 冒煙：把「15 秒一次」的計時縮短（#2355 P4：電腦版追別台開窗進度每 15 秒查一次，探測不用真的等）；只在假後台設了 __fastPoll（毫秒）的情境，且只動 15000 這一種間隔
+  try { localStorage.removeItem('asnRosterCache') } catch (e) {}
   if (T.__fastPoll) { const si = globalThis.setInterval.bind(globalThis); globalThis.setInterval = (fn, ms, ...rest) => si(fn, ms === 15000 ? T.__fastPoll : ms, ...rest) }
   if (T.__launchInstallBtn) globalThis.__smokeLaunchInstallBtn = true;   // 冒煙：打開 Claude 那一列的「進行安裝／進行更新」旗標（#1548 ⑤；正式版旗標預設關）
   if (T.__phoneShell) globalThis.AsnAndroid = Object.assign(globalThis.AsnAndroid || {}, { vibrate() {} });

@@ -42,7 +42,7 @@ test('文件：版本與 version.json 一致（改了文件要升版並重跑 no
   const saved = JSON.parse(fs.readFileSync(path.join(skillDir, 'version.json'), 'utf8'))
   assert.deepEqual(saved, info)
   assert.match(doc, new RegExp(`\\*\\*版本：${info.version}　`))
-  assert.match(doc, /canonical: https:\/\/myasn\.app\/skill\/asn-cloud-agent\.md/)
+  assert.match(doc, /canonical: https:\/\/relay\.myasn\.app\/skill\/asn-cloud-agent\.md/)
 })
 
 test('#3751 文件：走代理要設的變數、排程太稀的環境怎麼做，都寫明', () => {
@@ -62,21 +62,23 @@ test('#3751 claim.mjs 連不到後台：講明是哪個主機被擋，不只印 
     const r = await runNode([path.join(d, 'claim.mjs'), '--name', '小真'], cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_URL: 'http://127.0.0.1:1' }))
     assert.equal(r.status, 1, r.stdout + r.stderr)
     assert.match(r.stderr, /連不到後端主機 127\.0\.0\.1:1（fetch failed）/)
-    assert.match(r.stderr, /請人放行 127\.0\.0\.1:1 與官網主機 myasn\.app/)
+    assert.match(r.stderr, /請人放行 127\.0\.0\.1:1；/)
     assert.match(r.stderr, /NODE_USE_ENV_PROXY=1 與 NODE_EXTRA_CA_CERTS/)
   } finally { fs.rmSync(d, { recursive: true, force: true }) }
 })
 
-test('#3943 文件：新連結走 myasn.app，舊網址只留相容說明', () => {
+test('#5117 文件：新連結走 relay.myasn.app，舊網址只留相容說明', () => {
   const count = needle => doc.split(needle).length - 1
-  assert.equal(count('https://myasn.app/link/config.mjs'), 5, '公開設定五處（環境變數表、1.1、備援輪詢、lib.mjs、claim.mjs）都走新網址')
+  assert.equal(count('https://relay.myasn.app/link/config.mjs'), 5, '公開設定五處（環境變數表、1.1、備援輪詢、lib.mjs、claim.mjs）都走 relay 主機')
+  assert.equal(count('https://myasn.app/link/config.mjs'), 0, '公開設定不再走官網主機')
   assert.equal(count('https://asnmessenger.web.app/link/config.mjs'), 0, '公開設定不再走舊網址')
-  assert.equal(count('https://myasn.app/skill/asn-cloud-agent.md'), 3, '正本三處（canonical、邀請說明、第 9 節）都走新網址')
+  assert.equal(count('https://relay.myasn.app/skill/asn-cloud-agent.md'), 3, '正本三處（canonical、邀請說明、第 9 節）都走 relay 主機')
+  assert.equal(count('https://myasn.app/skill/asn-cloud-agent.md'), 1, '官網正本網址只剩第 9 節相容說明一處')
   assert.equal(count('https://asnmessenger.web.app/skill/asn-cloud-agent.md'), 1, '舊正本網址只剩第 9 節相容說明一處')
-  assert.match(blocks()['lib.mjs'], /fetch\('https:\/\/myasn\.app\/link\/config\.mjs'/)
-  assert.match(blocks()['claim.mjs'], /SITE_CONFIG = 'https:\/\/myasn\.app\/link\/config\.mjs'/)
-  assert.match(doc, /舊主機 `asnmessenger\.web\.app` 保留相容、同一份內容照樣讀得到，已經加入的代理不用改/)
-  assert.match(doc, /環境只放行舊主機的，更新腳本前先把 `myasn\.app` 一併放行/)
+  assert.match(blocks()['lib.mjs'], /fetch\('https:\/\/relay\.myasn\.app\/link\/config\.mjs'/)
+  assert.match(blocks()['claim.mjs'], /SITE_CONFIG = 'https:\/\/relay\.myasn\.app\/link\/config\.mjs'/)
+  assert.match(doc, /舊官網主機 `myasn\.app` 與 `asnmessenger\.web\.app` 保留相容、同一份內容照樣讀得到，已經加入的代理不用改/)
+  assert.match(doc, /環境只放行舊官網主機的，更新腳本前先把 `relay\.myasn\.app` 一併放行/)
   assert.match(doc, /新給人的連結一律用新網址/)
 })
 
@@ -726,13 +728,13 @@ test('#3537 文件：頻道代號範例不用會撞的 main，並寫明代號要
   assert.match(sec, /代號要在你的整個帳號底下都不重複/)
 })
 
-test('文件：連不到 ASN 時請人放行官網與後端兩個主機，並把被擋的主機講給人聽（寫在第 1.1 節前面）', () => {
-  const from = doc.indexOf('### 連不到 ASN 時：請人放行兩個主機')
+test('文件：連不到 ASN 時請人放行 relay.myasn.app 一個主機，並把被擋的主機講給人聽（寫在第 1.1 節前面）', () => {
+  const from = doc.indexOf('### 連不到 ASN 時：請人放行一個主機')
   const to = doc.indexOf('### 1.1 自己申請加入')
   assert.ok(from > 0 && from < to, '這一段要在第 1.1 節前面')
   const part = doc.slice(from, to)
-  assert.match(part, /\*\*官網主機\*\* `myasn\.app`/)
-  assert.match(part, /\*\*後端主機\*\* `relay\.myasn\.app`/, '後端主機要寫 relay.myasn.app，舊預設自動遷移後連的是它')
+  assert.match(part, /要放行的只有一個主機/)
+  assert.match(part, /\*\*`relay\.myasn\.app`\*\*/, '要放行的主機是 relay.myasn.app')
   assert.match(part, /環境只放行 Supabase 主機的，更新腳本前先把 `relay\.myasn\.app` 一併放行/)
   assert.match(doc, /版本 23：[\s\S]*?環境只放行 Supabase 主機的，更新腳本前先把 `relay\.myasn\.app` 一併放行/, '版本 23 更新說明要提醒先放行新主機')
   assert.match(part, /把被擋的是哪個主機講給人聽，不要只說「失敗」/)
@@ -741,7 +743,8 @@ test('文件：連不到 ASN 時請人放行官網與後端兩個主機，並把
   assert.match(part, /沒寫到的就是還不確定/)
   assert.doesNotMatch(part, /[a-z0-9]{16,}\.supabase\.co/, '後端主機不寫死在文件裡')
   assert.match(blocks()['claim.mjs'], /bye\(1, `申請失敗：\$\{e\.message\}`\)/, '文件引用的那句錯誤訊息要跟範本一樣')
-  assert.match(blocks()['claim.mjs'], /連不到官網主機 myasn\.app/)
+  assert.match(blocks()['claim.mjs'], /連不到後端主機 relay\.myasn\.app/)
+  assert.doesNotMatch(blocks()['claim.mjs'], /官網主機/, 'claim.mjs 的錯誤訊息不再要人放行官網主機')
   assert.match(blocks()['claim.mjs'], /連不到後端主機 \$\{hostOf\(base\)\}/)
 })
 
@@ -761,7 +764,7 @@ test('文件：門鈴 anon 沒設環境變數時現讀官網公開設定，無�
     fs.writeFileSync(path.join(d, 'probe.mjs'), `
       let calls = 0
       globalThis.fetch = async url => {
-        if (url !== 'https://myasn.app/link/config.mjs') throw new Error('wrong url')
+        if (url !== 'https://relay.myasn.app/link/config.mjs') throw new Error('wrong url')
         calls++
         if (calls === 1) throw new Error('temporary failure')
         return { ok: true, text: async () => 'export const ANON_KEY = "public-test-value"' }
@@ -792,4 +795,25 @@ test('文件：門鈴 anon 沒設環境變數時現讀官網公開設定，無�
     assert.equal(r3.stdout.trim(), 'site-test-value', '官網新鑰優先，舊 relay.env 值不蓋')
     assert.match(doc, /bellLines\.at\(-1\)/, 'check.mjs 要看最後一行門鈴紀錄，舊 no anon key 不能遮住現況')
   } finally { fs.rmSync(d, { recursive: true, force: true }) }
+})
+
+test('#5117 文件：不再要求放行兩個主機（第 9 節版本沿革與相容說明除外）', () => {
+  const body = doc.slice(0, doc.indexOf('## 9. 版本與更新'))
+  assert.doesNotMatch(body, /放行兩個主機|要放行的只有兩個|官網主機\*\*|放行這兩個主機|把這兩個主機/)
+  assert.doesNotMatch(body, /請人放行 myasn\.app/)
+  assert.match(body, /要放行的只有一個主機/)
+})
+
+test('#5117 attach.mjs：OFFICIAL_HOSTS 照後端網址分流（relay 只認 relay、Supabase 互認、自訂只認同主機）', async () => {
+  const src = blocks()['attach.mjs']
+  assert.match(src, /OFFICIAL_HOSTS = baseHost === RELAY_HOST \? \[RELAY_HOST\] : baseHost === LEGACY_HOST \? \[RELAY_HOST, LEGACY_HOST\] : \[baseHost\]/)
+  const RELAY = 'relay.myasn.app', LEGACY = 'etccgmkrosbzpltudlgt.supabase.co'
+  const pick = baseHost => {
+    const m = /const RELAY_HOST = '([^']+)', LEGACY_HOST = '([^']+)'/.exec(src)
+    assert.deepEqual([m[1], m[2]], [RELAY, LEGACY])
+    return baseHost === m[1] ? [m[1]] : baseHost === m[2] ? [m[1], m[2]] : [baseHost]
+  }
+  assert.deepEqual(pick(RELAY), [RELAY])
+  assert.deepEqual(pick(LEGACY), [RELAY, LEGACY])
+  assert.deepEqual(pick('relay.example.test'), ['relay.example.test'])
 })

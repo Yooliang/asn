@@ -1,15 +1,15 @@
 {
-  "version": "0.3.51",
-  "notes": "- 改善：窄版四分頁滑到閥值放開先記目標頁：不先回彈再瞬跳，按鈕高亮跟軌道同一拍\n- 改善：啟動順序：管理入口改成使用時才取帳本，啟動前拿的入口啟動後也能改名與接手\n- 改善：終端窗格提問與確認外框改共用容器 AsnPaneBox\n- 改善：本人的信：視窗回本人沒帶編號的記號也算已回覆\n- 改善：名單有變先重列引擎：開／關內建工作者立刻上名單，不等約一分鐘定時重列\n- 改善：認出「網址加貼授權碼」那一頁，名單顯示「等你貼授權碼」\n- 改善：寄件工具在對方額度用完時提醒信已寄出\n- 改善：隱私連結與外掛公開設定預設改走 myasn.app\n- 改善：辨識登入碼畫面的網址：authorize 後面只接查詢或結尾\n- 改善：手機版通知頁頁首改用共用頁首，標題與設定頁一樣大並帶使用者頭像",
-  "pub_date": "2026-12-19T16:13:18.427Z",
+  "version": "0.3.52",
+  "notes": "- 改善：網頁版：電腦與手機讀網頁登入清單、逐台登出的 Rust 指令\n- 改善：後台型號清單放行 partial 標記：Edge 與 SQL 只收布林 true\n- 改善：＃4451 收信卡住監控排程切成真的寄通知（表一改使用中）\n- 改善：接手別的終端開的 Claude：權限模式照對話檔帶過去，帶不過去就講白話\n- 改善：圓角改設計變數：line 2 處 exact token 化\n- 改善：夥伴忙閒：別台的狀態用 Presence 疊在名單上，沒有或離開就退回名單值\n- 改善：接手時命令列只有允許略過確認的旗標，不當成已指定權限模式",
+  "pub_date": "2026-12-19T21:54:45.002Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjFma0xCS0RIcGg1SzB3bzFYZ0VySTQ4cDc0dllXVzVKSWtrMnNCczc3cEFaWW1aaVhVQ3NsUkdXVjh3QnZUWWwrWkRyeWtna2pRWHpURkN2TjNmQWc0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3Njk2Nzg1CWZpbGU6QVNOXzAuMy41MV94NjQtc2V0dXAuZXhlCjFMSlIySlNHOHNKdE1nZmFGb29aQm12UXJQeS9jQnJWQ0tSSy9hbno3L01ncm56d3dLVEprb2laMFliS0hIZkkzZXpicVY5U0w4ODJnVWw5NkMzdkJ3PT0K",
-      "url": "https://myasn.app/update/ASN_0.3.51_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybndqS3F6VnBNRWFKMTl0NHExcHdUSWdabXBFaFBFMHkwVkdLKzNzOU5NdHVkSjFvUElqQ1dUNHd1ZzZ3M2Rxc05sdzlzTXdrQ3ppU1YxV3hOS1J1M2dvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NzE3MjYyCWZpbGU6QVNOXzAuMy41Ml94NjQtc2V0dXAuZXhlCnpQeTF3V2Rtc25DdDY4MmtyTzBJWmRBUjZZcVB1YlRNaFNKZEdsQnRCQjhiSlBTckNoaDFYVWVKUUtuQ1krb0Z1RW9XSEJjRHJUMUkxcUtCN3o1RkFBPT0K",
+      "url": "https://myasn.app/update/ASN_0.3.52_x64-setup.exe"
     },
     "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybnpNV1MyUHE1NEJ4T0tOZ0gzRUV6Ry9jaTUzSkUzaUpZTjlsVVVBb0toN2dYL3g1dnprTjV0bHBlME5QQzVHNytHUExYQnJibzh3aFZQNHlXV1hOakFBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3Njk2Njk3CWZpbGU6QVNOXzAuMy41MV9hbWQ2NC5BcHBJbWFnZQoxRzJtVUk0Q21YUUJXQklGL2hFOE51VzhOT3VVNGhHbkZzS2xUN1E1Q3NhTVg5Z00vL3EvdzBHNExJSWZGV09FbTh2WjY0UC9WcE1jcFdtVHFmWnlBUT09Cg==",
-      "url": "https://myasn.app/update/ASN_0.3.51_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjZsZXBPS2lZbm1VVGExMzJmd0w1K0syMnpLbDcxc0tvejZxU2l3S0wySkVOSjllTHhocE1kYVFqaXhiRzhHajFXYzdPeW9ZRUUwaU03WTNmY21iZHdZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NzE2NTQwCWZpbGU6QVNOXzAuMy41Ml9hbWQ2NC5BcHBJbWFnZQpiYnRrQVlQZUJ0ek9mUDhCVmxHL0VRQkdrMkZtbUlJSnVLbXcya25pUU5aRlRqUm9SdU5aTnVocHl2U3hxL05QREdqZ0pxeU1oaTNBRFRmVllRaHpDQT09Cg==",
+      "url": "https://myasn.app/update/ASN_0.3.52_amd64.AppImage"
     }
   }
 }

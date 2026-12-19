@@ -108,7 +108,7 @@ class ConfigTest(unittest.TestCase):
 
     def test_4528_default_and_stored_legacy_relay_url_migrate(self):
         self.assertEqual("https://relay.myasn.app", asn.load_config(env={}).relay_url)
-        self.assertEqual("https://myasn.app/link/config.mjs",
+        self.assertEqual("https://relay.myasn.app/link/config.mjs",
                          asn.load_config(env={}).public_config_url)
         legacy = "https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay"
         err = io.StringIO()

@@ -3,7 +3,7 @@ import { msgOf } from '../notice/plain-errors.mjs'
 export const DEFAULT_NAME = '雲端代理'
 export const POLL_MS = 20000
 export const KEY_ENV = 'ASN_RELAY_KEY'
-export const CLOUD_SKILL_URL = 'https://myasn.app/skill/asn-cloud-agent.md'
+export const CLOUD_SKILL_URL = 'https://relay.myasn.app/skill/asn-cloud-agent.md'
 
 export function startCloudPoll({ load, screen = null, ms = POLL_MS, every = setInterval, cancel = clearInterval }) {
   let missed = false, stopped = false
