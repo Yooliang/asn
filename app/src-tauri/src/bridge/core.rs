@@ -545,7 +545,6 @@ pub struct Core {
     mux_resume_notice_retry_at: u64,
     mux_blind_retry_at: u64,
     mux_pending: HashSet<PartnerId>,
-    /// 其中確定中斷、還沒接回的（只有這些可以跟寄件人說「服務中斷」）
     mux_lost: HashSet<PartnerId>,
     /// 確定自己結束的夥伴（監看記的）：不等它接回
     mux_exited: HashSet<PartnerId>,
