@@ -1,0 +1,176 @@
+use super::*;
+
+const LF: &str = "\r\n";
+
+fn shot(file: &str) -> String {
+    std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/login-code").join(file)).unwrap().replace(LF, "\n")
+}
+
+fn fresh() -> String {
+    shot("claude-login-code-go-back.txt")
+}
+
+fn typed() -> String {
+    fresh().replacen("> \n", "> FAKECODE#FAKESTATE\n", 1)
+}
+
+fn wrong() -> String {
+    shot("claude-login-code-bad-code.txt")
+}
+
+fn rig_with(screen: String) -> Rig {
+    fix_nonce();
+    let rig = mux_rig().0;
+    let (id, _) = rig.svc.start_window(Path::new(&rig.cwd), &claude_spec(None)).unwrap();
+    let pane = rig.svc.snapshot_p(&id, true).unwrap().pane_id;
+    *rig.runner.inner.list_json.borrow_mut() = format!(r#"[{{"pane_id":{pane},"tab_id":1,"title":"✳ 小乙","workspace":"asn-{id}","cursor_x":2,"cursor_y":0}}]"#);
+    *rig.runner.inner.screen.borrow_mut() = screen;
+    rig
+}
+
+const CODE: &str = "FAKECODE#FAKESTATE";
+const CLEAR: &str = "\u{15}";
+const ENTER_KEY: &str = "\r";
+const GONE: &str = "● 已登入\n\n──────\n❯ \n──────\n";
+
+fn twice(screens: Vec<String>) -> Vec<String> {
+    screens.into_iter().flat_map(|s| [s.clone(), s]).collect()
+}
+
+fn then(rig: &Rig, screens: Vec<String>) {
+    *rig.runner.inner.screens.borrow_mut() = screens;
+}
+
+fn want(rig: &Rig) -> String {
+    rig.svc.window_phone_offer("小乙").unwrap().hash
+}
+
+fn go(rig: &Rig, hash: &str) -> Result<(), String> {
+    rig.svc.window_login_code_send("小乙", hash, CODE.as_bytes())
+}
+
+fn leak_free(err: &str) {
+    assert!(!err.contains("FAKECODE") && !err.contains("FAKESTATE") && !err.contains("http"), "錯誤字串不能帶授權碼或網址：{err}");
+}
+
+#[test]
+fn _3867_取框只給固定句子_雜湊不隨輸入列的字或貼錯的提示變() {
+    let a = want(&rig_with(fresh()));
+    assert_eq!(a, want(&rig_with(typed())));
+    assert_eq!(a, want(&rig_with(wrong())));
+    let rig = rig_with(fresh());
+    let o = rig.svc.window_phone_offer("小乙").unwrap();
+    assert!(o.is_login_code() && !o.is_login());
+    assert!(o.options.is_empty() && o.options_full.is_empty() && !o.text.contains("http"));
+    assert!(sent(&rig).is_empty(), "取框不送任何鍵");
+}
+
+#[test]
+fn _3867_取網址_雜湊對得上才給_換了一頁就不給() {
+    let rig = rig_with(fresh());
+    let hash = want(&rig);
+    let url = rig.svc.window_login_url("小乙", &hash).unwrap();
+    assert!(url.starts_with("https://claude.ai/oauth/authorize?code=true&client_id="));
+    assert!(rig.svc.window_login_url("小乙", &"0".repeat(64)).unwrap_err().contains("畫面變了"));
+    let other = rig_with(fresh().replacen("response_type=code", "response_type=token", 1));
+    assert!(other.svc.window_login_url("小乙", &hash).is_err());
+    assert!(sent(&rig).is_empty() && sent(&other).is_empty());
+}
+
+#[test]
+fn _3867_送授權碼_重查一致才送_先送碼再送_enter_讀到頁面離開才算完成() {
+    let rig = rig_with(fresh());
+    let hash = want(&rig);
+    *rig.runner.inner.screen.borrow_mut() = GONE.into();
+    then(&rig, [twice(vec![fresh()]), twice(vec![typed()]), vec![typed(), GONE.into(), GONE.into()]].concat());
+    assert_eq!(go(&rig, &hash), Ok(()));
+    assert_eq!(sent(&rig), [CODE, ENTER_KEY]);
+}
+
+#[test]
+fn _3867_畫面換了_什麼都不送() {
+    let rig = rig_with(fresh());
+    let hash = want(&rig);
+    then(&rig, twice(vec![fresh().replacen("response_type=code", "response_type=token", 1)]));
+    let err = go(&rig, &hash).unwrap_err();
+    assert!(err.contains("畫面變了"));
+    leak_free(&err);
+    assert!(sent(&rig).is_empty());
+    *rig.runner.inner.screen.borrow_mut() = GONE.into();
+    then(&rig, Vec::new());
+    assert!(go(&rig, &hash).is_err());
+    assert!(sent(&rig).is_empty());
+}
+
+#[test]
+fn _3867_輸入列原本有字_先清掉才送_清不掉就不送() {
+    let rig = rig_with(typed());
+    let hash = want(&rig);
+    *rig.runner.inner.screen.borrow_mut() = GONE.into();
+    then(&rig, [twice(vec![typed()]), twice(vec![fresh()]), twice(vec![typed()]), vec![GONE.into(), GONE.into()]].concat());
+    assert_eq!(go(&rig, &hash), Ok(()));
+    assert_eq!(sent(&rig), [CLEAR, CODE, ENTER_KEY]);
+    let rig = rig_with(typed());
+    let hash = want(&rig);
+    let err = go(&rig, &hash).unwrap_err();
+    assert!(err.contains("清不掉"));
+    leak_free(&err);
+    assert_eq!(sent(&rig), [CLEAR], "清不掉就不送碼、不按 Enter");
+}
+
+#[test]
+fn _3867_打進去之後輸入列沒有變_不按_enter_並清掉() {
+    let rig = rig_with(fresh());
+    let hash = want(&rig);
+    let err = go(&rig, &hash).unwrap_err();
+    assert!(err.starts_with("授權碼沒有打進輸入列"));
+    leak_free(&err);
+    assert_eq!(sent(&rig), [CODE, CLEAR], "只有碼與清除，沒有 Enter");
+}
+
+#[test]
+fn _3867_貼錯碼_回報不完整並清掉輸入列_不重送() {
+    let rig = rig_with(fresh());
+    let hash = want(&rig);
+    *rig.runner.inner.screen.borrow_mut() = fresh();
+    then(&rig, [twice(vec![fresh()]), twice(vec![typed()]), vec![typed(), wrong()]].concat());
+    let err = go(&rig, &hash).unwrap_err();
+    assert_eq!(err, "授權碼不完整，請整串重貼（中間的 # 也要）");
+    assert_eq!(sent(&rig), [CODE, ENTER_KEY, CLEAR], "只送一次，之後只清輸入列");
+}
+
+#[test]
+fn _3867_看不出結果_回報看不出來_清不掉就講白話() {
+    let rig = rig_with(fresh());
+    let hash = want(&rig);
+    *rig.runner.inner.screen.borrow_mut() = typed();
+    then(&rig, [twice(vec![fresh()]), twice(vec![typed()])].concat());
+    let err = go(&rig, &hash).unwrap_err();
+    assert!(err.starts_with("按了 Enter，但看不出有沒有登入成功"));
+    assert!(err.contains("輸入列裡可能還留著授權碼"), "清不掉要講白話，不能靜默");
+    leak_free(&err);
+    assert_eq!(sent(&rig), [CODE, ENTER_KEY, CLEAR]);
+}
+
+#[test]
+fn _3867_終端送不進去_回固定句子_不帶碼() {
+    let rig = rig_with(fresh());
+    let hash = want(&rig);
+    *rig.runner.inner.fail_substr.borrow_mut() = Some("send-text".into());
+    let err = go(&rig, &hash).unwrap_err();
+    assert_eq!(err, "授權碼送不進終端，沒有送出");
+    leak_free(&err);
+}
+
+#[test]
+fn _3867_送字檔只有這一處送授權碼_不寫_log_不碰網址() {
+    let send = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("launch/term/login_send.rs")).replace("\r\n", "\n");
+    let body = send.split("fn window_login_code_send(").nth(1).unwrap();
+    assert_eq!(body.matches("send_input(").count(), 1);
+    assert!(body.find("login_code_view(").unwrap() < body.find("send_input(").unwrap(), "先重查再送字");
+    assert!(body.find("send_input(").unwrap() < body.find("send_enter(").unwrap());
+    assert!(body.find("login_code_wait(").unwrap() < body.find("send_enter(").unwrap(), "確認輸入列有東西才按 Enter");
+    for banned in ["elog!", "println!", "eprintln!", "log_event", "ui_log", "format!(", "dbg!", "panic!", "{:?}"] {
+        assert!(!send.contains(banned), "登入送字的檔案不寫 log、不格式化：{banned}");
+    }
+}

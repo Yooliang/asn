@@ -1,15 +1,33 @@
 use super::*;
 use crate::launch::claude_screen::input::{empty_prompt_under_login, login_released, login_typed};
-use crate::launch::claude_screen::{classify, login_needs_command, ClaudeScreen, PromptText, LOGIN_COMMAND};
+use crate::launch::claude_screen::{classify, goes_to_window_ask, login_code_page, login_needs_command, ClaudeScreen, ClaudeScreenKind, LoginCodePage, PromptText, LOGIN_COMMAND};
 use crate::launch::term_view::ENTER_GAP_MS;
 
 const VERIFY_TRIES: usize = 10;
+
+const LOGIN_CODE_TRIES: usize = 100;
+
+const CLEAR_LINE: &str = "\u{15}";
 
 pub(super) const LOGIN_NOT_TYPED: &str = "輸入框的內容對不上，沒有按 Enter";
 
 pub(super) const LOGIN_UNSURE: &str = "按了 Enter，但看不出有沒有送出";
 
 pub(super) const LOGIN_CHANGED: &str = "畫面變了，沒有送出登入";
+
+pub(super) const LOGIN_CODE_CHANGED: &str = "畫面變了，沒有送出授權碼";
+
+pub(super) const LOGIN_CODE_BOX_USED: &str = "輸入列裡原本就有字，清不掉，沒有送出授權碼";
+
+pub(super) const LOGIN_CODE_NOT_TYPED: &str = "授權碼沒有打進輸入列，沒有按 Enter";
+
+pub(super) const LOGIN_CODE_NOT_SENT: &str = "授權碼送不進終端，沒有送出";
+
+pub(super) const LOGIN_CODE_WRONG: &str = "授權碼不完整，請整串重貼（中間的 # 也要）";
+
+pub(super) const LOGIN_CODE_UNSURE: &str = "按了 Enter，但看不出有沒有登入成功";
+
+pub(super) const LOGIN_CODE_LEFT: &str = "輸入列裡可能還留著授權碼，請到終端自己清掉";
 
 impl<R: Runner, F: Fs> TermService<R, F> {
     pub(super) fn screen_text(&self, snap: &SessionSnap) -> Result<String, String> {
@@ -60,6 +78,74 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             Ok(())
         } else {
             Err(LOGIN_UNSURE.into())
+        }
+    }
+
+    fn login_code_view(&self, title: &str, want: &str) -> Result<(SessionSnap, LoginCodePage), String> {
+        let (snap, text) = self.window_screen_checked(title)?;
+        let page = login_code_page(&text).ok_or(LOGIN_CODE_CHANGED)?;
+        let (snap, screen, prompt) = self.phone_view(snap, text, |code| goes_to_window_ask(code))?;
+        if screen.kind != ClaudeScreenKind::LoginCode || phone_offer(&DisplayName::new(""), &screen, prompt, Some(&snap.cwd)).hash != want {
+            return Err(LOGIN_CODE_CHANGED.into());
+        }
+        Ok((snap, page))
+    }
+
+    pub(super) fn window_login_url(&self, title: &str, want: &str) -> Result<String, String> {
+        self.login_code_view(title, want).map(|(_, page)| page.url)
+    }
+
+    fn login_code_wait(&self, mut seen: impl FnMut() -> bool) -> bool {
+        (0..LOGIN_CODE_TRIES).any(|_| {
+            self.runner.sleep(Duration::from_millis(ENTER_GAP_MS));
+            seen()
+        })
+    }
+
+    fn login_code_clear(&self, snap: &SessionSnap, title: &str, want: &str) -> bool {
+        let Ok(dir) = self.dir() else { return false };
+        let w = self.wez(&dir);
+        w.send_bytes(&snap.window.sock, snap.pane_id, CLEAR_LINE).is_ok() && self.login_code_wait(|| self.login_code_view(title, want).is_ok_and(|(_, page)| page.input_empty))
+    }
+
+    fn login_code_fail(&self, snap: &SessionSnap, title: &str, want: &str, why: &str) -> String {
+        if self.login_code_clear(snap, title, want) {
+            why.to_string()
+        } else {
+            [why, "；", LOGIN_CODE_LEFT].concat()
+        }
+    }
+
+    pub(super) fn window_login_code_send(&self, title: &str, want: &str, code: &[u8]) -> Result<(), String> {
+        let code = std::str::from_utf8(code).map_err(|_| LOGIN_CODE_NOT_SENT)?;
+        let (snap, page) = self.login_code_view(title, want)?;
+        if !page.input_empty && !self.login_code_clear(&snap, title, want) {
+            return Err(LOGIN_CODE_BOX_USED.into());
+        }
+        let dir = self.dir()?;
+        let w = self.wez(&dir);
+        w.send_input(&snap.window.sock, snap.pane_id, code, true).map_err(|_| LOGIN_CODE_NOT_SENT)?;
+        if !self.login_code_wait(|| self.login_code_view(title, want).is_ok_and(|(_, page)| !page.input_empty)) {
+            return Err(self.login_code_fail(&snap, title, want, LOGIN_CODE_NOT_TYPED));
+        }
+        w.send_enter(&snap.window.sock, snap.pane_id).map_err(|_| LOGIN_CODE_NOT_SENT)?;
+        let mut gone = 0;
+        let mut verdict = None;
+        self.login_code_wait(|| {
+            let Ok(text) = w.get_text(&snap.window.sock, snap.pane_id, None) else { return false };
+            if classify(&text).is_some_and(|s| s.kind == ClaudeScreenKind::LoginCode) {
+                gone = 0;
+                verdict = login_code_page(&text).filter(|page| page.wrong).map(|_| Err(LOGIN_CODE_WRONG));
+            } else if !text.trim().is_empty() {
+                gone += 1;
+                verdict = (gone >= 2).then_some(Ok(()));
+            }
+            verdict.is_some()
+        });
+        match verdict {
+            Some(Ok(())) => Ok(()),
+            Some(Err(why)) => Err(self.login_code_fail(&snap, title, want, why)),
+            None => Err(self.login_code_fail(&snap, title, want, LOGIN_CODE_UNSURE)),
         }
     }
 }

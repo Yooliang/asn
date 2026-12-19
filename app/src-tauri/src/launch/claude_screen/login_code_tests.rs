@@ -53,15 +53,43 @@ fn _3867_單上真畫面的四種樣子都認成等授權碼() {
 }
 
 #[test]
-fn _3867_認出來也不給按鈕_不送手機_不放進沒進名單的視窗() {
-    for text in [go_back(), cancel(), bad_code(), after_menu()] {
+fn _3867_認出來不給按鈕_只傳固定句子_網址只綁進雜湊不進文字() {
+    for text in [go_back(), cancel(), bad_code(), after_menu(), first_start(), first_bad()] {
         let s = classify(&text).unwrap();
         assert!(phone_options(&s, true).is_empty());
         assert!(phone_options_full(&s).is_empty());
-        assert!(phone_text(&text).is_none());
         assert!(!login_needs_command(&s));
+        let p = phone_text(&text).expect("認得的這一頁要有固定句子");
+        assert_eq!(p.text, LOGIN_CODE_PHONE_TEXT);
+        assert!(p.complete && !p.countdown_allowed);
+        assert!(p.bind.starts_with("https://claude.ai/oauth/authorize?"), "網址只放在綁定欄，拿去算雜湊");
+        assert!(!p.text.contains("http") && !p.text.contains("FAKE"));
     }
-    assert!(!goes_to_phone("login_code") && !goes_to_window_ask("login_code"));
+    assert!(!goes_to_phone("login_code") && goes_to_window_ask("login_code"));
+}
+
+#[test]
+fn _3867_打了字或貼錯碼_綁定的網址不變_雜湊不會因輸入列內容變() {
+    let bind = |t: &str| phone_text(t).unwrap().bind;
+    assert_eq!(bind(&go_back()), bind(&bad_code()));
+    assert_eq!(bind(&go_back()), bind(&with("> \n", "> FAKECODE#FAKESTATE\n")));
+    assert_ne!(bind(&go_back()), bind(&with("response_type=code", "response_type=token")));
+}
+
+#[test]
+fn _3867_頁面狀態_網址原樣取出_貼錯碼與輸入列有沒有字分得出來() {
+    let page = |t: &str| login_code_page(t).unwrap_or_else(|| panic!("認不出來"));
+    let fresh = page(&go_back());
+    assert!(fresh.url.starts_with("https://claude.ai/oauth/authorize?code=true&client_id="));
+    assert!(fresh.input_empty && !fresh.wrong);
+    let bad = page(&bad_code());
+    assert!(!bad.input_empty && bad.wrong, "輸入列還留著打錯的碼");
+    let bad_first = page(&first_bad());
+    assert!(!bad_first.input_empty && bad_first.wrong);
+    let typed = page(&with("> \n", "> FAKECODE#FAKESTATE\n"));
+    assert!(!typed.input_empty && !typed.wrong);
+    assert!(login_code_page("沒有這一頁").is_none());
+    assert!(login_code_page(METHOD).is_none());
 }
 
 #[test]
