@@ -546,7 +546,6 @@ pub struct Core {
     mux_blind_retry_at: u64,
     mux_pending: HashSet<PartnerId>,
     mux_lost: HashSet<PartnerId>,
-    /// 確定自己結束的夥伴（監看記的）：不等它接回
     mux_exited: HashSet<PartnerId>,
     mux_pending_at: u64,
     /// 下次向後台查封存名單的時間（見 core/archive_sync.rs）與查失敗的 log 是否已寫過
