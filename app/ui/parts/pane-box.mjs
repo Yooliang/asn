@@ -1,9 +1,7 @@
-export const PANE_BOX_TONES = Object.freeze(['ask', 'confirm'])
-
 export const AsnPaneBox = {
   name: 'AsnPaneBox',
   props: {
-    tone: { type: String, default: 'ask', validator: v => PANE_BOX_TONES.includes(v) },
+    tone: { type: String, default: 'ask', validator: v => ['ask', 'confirm'].includes(v) },
     label: { type: String, default: '' },
     title: { type: String, default: '' },
   },
