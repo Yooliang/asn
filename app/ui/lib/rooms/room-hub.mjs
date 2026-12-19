@@ -6,12 +6,12 @@ import { ROOM_BACK_MAX, ROOM_FIRST_LOAD, ROOM_KEEP_MAX, ROOM_LOAD_FAIL_TEXT, app
 import { groupErrorText } from './groups.mjs'
 import { offlineNames } from './group-offline.mjs'
 import { makeRoomApi } from '../core/tauri.mjs'
+import { tableRecordRow } from '../notice/notify-sinks.mjs'
 
-// 後台回的 unmatched：內文裡 @ 了但對不到任何群組成員的名字；舊後台沒有這個欄位＝空。回要顯示的一句話（沒有就空字串）
-export function unmatchedText(r) {
+export function unmatchedNote(r) {
   const names = (Array.isArray(r?.unmatched) ? r.unmatched : []).map(n => (typeof n === 'string' ? n.trim() : '')).filter(Boolean)
-  if (!names.length) return ''
-  return `${names.join('、')} 不在這個群組，這則沒有點到${names.length > 1 ? '他們' : '他'}。`
+  if (!names.length) return null
+  return { key: names.length > 1 ? 'room_unmatched_many' : 'room_unmatched_one', slots: { names: names.join('、') } }
 }
 
 // 背景群組（使用者沒在看）的已讀補查間隔：5 分鐘才問一次後台（#2161 F3）；可見的群組每次都查
@@ -170,18 +170,17 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
       const reply = Number.isInteger(opts?.replySeq) && opts.replySeq > 0 ? { reply_to: opts.replySeq } : {}   // 回覆某則訊息：後台記下引用並自動 @ 原作者
       const r = await api.post({ room: id, body: text, ...(ident.agent ? { from_agent: ident.agent } : {}), ...reply })
       st.note = ''
-      const warn = unmatchedText(r)
-      if (warn) st.notices[id] = [...(st.notices[id] ?? []), { seq: Number.isInteger(r?.seq) ? r.seq : null, text: warn, t: now() }].slice(-20)   // 只留在本機畫面，不寄出去
+      const warn = unmatchedNote(r)
+      if (warn) st.notices[id] = [...(st.notices[id] ?? []), { seq: Number.isInteger(r?.seq) ? r.seq : null, ...warn, t: now() }].slice(-20)
       await refresh(); await read(id, { force: true })
       return true
     } catch (e) { st.note = roomErrorText(e); return false }
   }
 
-  // 畫面上看到的記錄：對話記錄加上本機提示（接在該則發言之後；沒有序號就放最後）
   function view(id) {
     const log = st.logs[id] ?? [], notes = st.notices[id]
     if (!notes?.length) return log
-    const sys = n => ({ k: 'sys', text: n.text, t: n.t, id: `unmatched-${n.t}` })
+    const sys = n => tableRecordRow(n.key, n.slots, { t: n.t, id: `unmatched-${n.t}` })
     const seqs = new Set(log.map(e => e.seq))
     const tail = notes.filter(n => n.seq === null || !seqs.has(n.seq))
     return [...log.flatMap(e => [e, ...notes.filter(n => n.seq === e.seq).map(sys)]), ...tail.map(sys)]

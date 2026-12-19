@@ -3,6 +3,7 @@
 import { BOX_TEXT } from '../notice/ask-box.mjs'
 import { routeMail } from '../partner/routing.mjs'
 import { plain } from './text.mjs'
+import { tableRecordRow } from '../notice/notify-sinks.mjs'
 
 // 失敗那一行（#3163）：和下令那台狀態列的字一樣。again＝再按一次有用的原因，後面接同一句
 const failed = reason => `：沒有成功：${reason}`
@@ -55,8 +56,10 @@ export const isChatNote = m => typeof m?.kind === 'string' && m.kind.startsWith(
 // 對話記錄的一列；不認得的代碼（比這一版新的）照後台給的那句內文。rid＝信件編號，往來記錄補回來時靠它不重複
 export function chatNoteEntry({ kind, body, nick, rid, t }) {
   const code = kind.slice(4)
-  const text = Object.hasOwn(CHAT_NOTE_TEXT, code) ? (code.startsWith('ask_') ? '' : plain(nick)) + CHAT_NOTE_TEXT[code] : String(body ?? '')
-  return isEventCode(code) ? { k: 'sys', rid, text, t, event: true } : { k: 'sys', rid, text, t }
+  const event = isEventCode(code) ? true : undefined
+  if (!Object.hasOwn(CHAT_NOTE_TEXT, code)) return tableRecordRow('chat_note_unknown', { text: String(body ?? '') }, { rid, t, event })
+  if (code.startsWith('ask_')) return tableRecordRow('chat_note_ask', { text: CHAT_NOTE_TEXT[code] }, { rid, t, event })
+  return tableRecordRow('chat_note_event', { peer: plain(nick), text: CHAT_NOTE_TEXT[code] }, { rid, t, event })
 }
 
 // 即時收到的信是小字就在這裡收掉，回 true（呼叫端照常 ack、不當一般信）。找不到是哪位夥伴的只寫 log，打開對話時往來記錄會補

@@ -462,7 +462,7 @@ export function scanNotifyKeys(files, read = f => fs.readFileSync(f, 'utf8')) {
   return used
 }
 
-const SYS_ROWS = new Set(['ui/lib/status/bar-status.mjs', 'ui/lib/chat/chat-note.mjs', 'ui/lib/rooms/room-hub.mjs', 'ui/lib/mobile/mobile-rooms.mjs'])
+const SYS_ROWS = new Set(['ui/lib/status/bar-status.mjs'])
 const ROW_BUILDERS = new Set(['ui/lib/status/bar-status.mjs', 'ui/lib/notice/notify-sinks.mjs'])
 
 export function scanRecordRows(files, read = f => fs.readFileSync(f, 'utf8')) {
