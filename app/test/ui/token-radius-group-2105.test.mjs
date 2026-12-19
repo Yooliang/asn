@@ -324,6 +324,8 @@ test('#2105 kit.css 載入判定：註釋裡的假連結、data-href、假檔名
   assert.deepEqual(radiusDefinitions(':root{--radius-1:4px;--radius-1:;}').map(d => d.value), ['4px', ''])
   assert.deepEqual(radiusDefinitions('.a{--radius-1:}').map(d => d.value), [''])
   assert.deepEqual(radiusDefinitions('@property --radius-1{syntax:"*";inherits:false}'), [{ token: '--radius-1', value: '' }])
+  assert.deepEqual(radiusDefinitions('@PROPERTY --radius-1{syntax:"*";inherits:false}'), [{ token: '--radius-1', value: '' }])
+  assert.deepEqual(radiusDefinitions('@property --RADIUS-1{syntax:"<length>";inherits:false;initial-value:9px}'), [])
   assert.notDeepEqual(tokenRedefsIn('.a{--sp-1:;}'), [])
   assert.notDeepEqual(tokenRedefsIn('@property --sp-1{syntax:"*";inherits:false}'), [])
   assert.notDeepEqual(inlineStyles('<div style="--radius-1:;">').flatMap(inline => tokenRedefsIn(`.x{${inline}}`)), [])
