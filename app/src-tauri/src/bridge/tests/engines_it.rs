@@ -2337,11 +2337,10 @@ async fn acp_改名_設定檔裡的_沒對話的_已停止的_同名的_都擋�
         assert_eq!(rename_blocking(&admin, &old, new).await.unwrap_err(), want, "{new}");
     }
     let e = rename_blocking(&admin, "Gemini", "小新").await.unwrap_err();
-    assert_eq!(e, "這位是另外設定的，請到那台電腦改名");
+    assert_eq!(e, "還沒有對話，請先寄一封信給它", "設定檔裡的現在能改名，沒對話照樣擋");
     let bad = rename_blocking(&admin, &old, "-壞").await.unwrap_err();
     assert_eq!(bad, engines::acp_admin::BAD_NAME);
-    assert!(h.log_text().contains("擋下：這位是另外設定的"), "擋下的原因也記 log");
-    // 改名的每一句說明（含失敗、處理中）都在 20 字內（擁有者 #1227），細節記 log
+    assert!(h.log_text().contains("擋下：還沒有對話"), "擋下的原因也記 log");
     let all = [e.as_str(), bad.as_str(), "還沒有對話，請先寄一封信給它", "已停止，請先重開", "已有同名的夥伴，換個名字", "新名字和現在的一樣", "找不到這個工作者", "工作者正在處理信件，等它做完再試", "工作者正在啟動，稍後再試", "這個工作者正在關閉", "工作者管理還沒啟動", engines::acp_admin::RENAME_FAILED, engines::acp_admin::RENAME_HALF];
     for msg in all {
         assert!(msg.chars().count() <= 20, "給人看的說明 20 字內：{msg}");
@@ -2885,4 +2884,30 @@ async fn 單號2292_再試仍是502_舊驅動還沒結束時補送_不能沿用�
     let body = room_bodies(&h).into_iter().find(|b| b.contains("收到：")).unwrap();
     assert!(!body.contains(&format!("(pid={})", pids[1])), "補送沿用了快結束的舊驅動（pid={}）：{body}", pids[1]);
     assert!(!h.log_text().contains("code=crash"), "補送不該被舊驅動的結束拖成 crash：{}", h.log_text());
+}
+
+#[tokio::test]
+async fn _3951_改名_寫在agents_json的也能改_撞到沒開起來的名字被擋_重啟後新名還在() {
+    let off = json!({ "name": "佔名", "worker_id": "wid-off", "engine": "acp", "command": "node", "enabled": false });
+    let mut h = eh(Some(json!([worker("Gemini", "acp", json!({})), off])), &[], "acp", &[]).await;
+    let admin = ByShown(h.set.acp_admin().unwrap());
+    wait_pid(&admin, "Gemini", |_| true).await;
+    h.put_pull(to_agent(1, "Gemini", "一")).await;
+    h.wait("回覆", |h| h.fr.sent().len() == 1).await;
+    wait_not_busy(&admin, "Gemini").await;
+    let before = std::fs::read_to_string(h.work.path().join("agents.json")).unwrap();
+    let e = rename_blocking(&admin, "Gemini", "佔名").await.unwrap_err();
+    assert!(e.contains("同名"), "撞到設定檔裡沒開起來的名字也要擋：{e}");
+    assert_eq!(std::fs::read_to_string(h.work.path().join("agents.json")).unwrap(), before, "擋下時設定檔不動");
+    let r = rename_blocking(&admin, "Gemini", "小雙").await.unwrap();
+    assert_eq!((r["old_name"].as_str(), r["new_name"].as_str()), (Some("Gemini"), Some("小雙")));
+    assert!(admin.has_worker("小雙") && !admin.has_worker("Gemini"), "工作者清單換成新名字");
+    let after = std::fs::read_to_string(h.work.path().join("agents.json")).unwrap();
+    assert_eq!(after.replace("\"小雙\"", "\"Gemini\""), before, "設定檔只換那一列的名字，固定編號 wid-Gemini 不變");
+    let renamed = read_json(&h, engines::acp_renames::RENAMES_FILE);
+    assert_eq!((renamed["renamed"][0]["from"].as_str(), renamed["renamed"][0]["worker_id"].as_str()), (Some("Gemini"), Some("wid-Gemini")), "{renamed}");
+    h.restart().await;
+    let admin = ByShown(h.set.acp_admin().unwrap());
+    wait_pid(&admin, "小雙", |_| true).await;
+    assert!(!admin.has_worker("Gemini"), "重啟後照設定檔的新名建回來");
 }

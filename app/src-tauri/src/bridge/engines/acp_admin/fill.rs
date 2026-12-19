@@ -1,11 +1,4 @@
-//! 使用者確認後替設定檔（agents.json）缺固定編號的夥伴補編號（#2702）。
-//! 載入時設定檔一個字都不改（#2479 不變）；只有使用者在畫面按了確認才走這裡，而且是改設定檔的唯一出口。
-//! 保留原檔格式的做法：不重寫整份 JSON（會洗掉縮排、單行陣列與換行），而是在原文裡只插入／替換那一筆的 worker_id，
-//! 其餘位元組逐字不動（含 BOM、CRLF）。改完讀回驗證，不對就用「改前讀進記憶體的原始位元組」還原（備份檔只是給人手動救的後路）。
-//! 已知限制：原子寫入是「寫暫存檔再改名」，改名會丟掉原檔的權限與 Windows 自訂的存取權限（ACL）；備份與重寫後的主檔一律走 `SECRET_SETTINGS`（Unix 0600）。
-//! 0600 的後果：Unix 上主檔補完後由原本的 0644 變成 0600，別的帳號或容器裡不同 uid 的程序會讀不到這份設定（Windows 不受影響）。
-//! 殘窗有兩個：①「再讀比對」到「改名完成」之間使用者存檔，是改名直接蓋掉對方（讀回仍符合預期，不還原）；
-//! ②讀回不符時，還原才會蓋掉對方。這是單次由人按的操作，窗口很小，不再多做防護。
+use super::super::acp_config::WorkerKey;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
@@ -202,85 +195,149 @@ fn prune_old_backups(dir: &Path, log: &dyn Fn(String)) {
     }
 }
 
-/// 使用者確認後，替寫在設定檔（agents.json）、缺固定編號的內建通道夥伴補上固定編號；回補了哪幾位（名字, 新編號）（沒有缺的回空，不建備份、不動檔）。
-/// 不收名字：補全部「載入器接受、而且缺編號」的；已有編號的、載入器不接受的一個字都不動。編號一律用 `new_worker_id`（亂數，不由名字推導）。
-/// 流程：讀檔→產生新原文→改前備份→寫入前再讀一次比對（被別人改過就放棄）→原子寫入→讀回驗證（解析結果必須剛好等於由原解析結果補上編號的預期）→不對就用「改前讀進記憶體的位元組」還原（備份檔只是給人手動救的後路，程式不靠它還原）。
-/// 給畫面的是白話；原因與檔案路徑一律交給 `log`
 pub fn fill_keyless_config(agents_file: &Path, work_dir: &Path, taken: &dyn Fn(&str) -> bool, log: &dyn Fn(String)) -> Result<Vec<(String, String)>, String> {
     fill_with(agents_file, work_dir, taken, log, &|p, bytes| crate::settings::atomic::write(p, bytes, crate::settings::atomic::SECRET_SETTINGS), &backup_agents)
 }
 
-type WriteFn<'a> = &'a dyn Fn(&Path, &[u8]) -> std::io::Result<()>;
-type BackupFn<'a> = &'a dyn Fn(&Path, &str) -> Result<PathBuf, String>;
-
-/// [`fill_keyless_config`] 的本體：`write` 是主要那一次寫入、`backup` 是改前備份（測試用它們注入寫壞／寫失敗／備份失敗）；還原一律走真的寫入
 fn fill_with(agents_file: &Path, work_dir: &Path, taken: &dyn Fn(&str) -> bool, log: &dyn Fn(String), write: WriteFn, backup: BackupFn) -> Result<Vec<(String, String)>, String> {
-    let fail = |why: String, screen: &str| {
-        log(format!("acp: 補編號失敗（{}）：{why}", agents_file.display()));
-        Err(screen.to_string())
-    };
+    let words = EditWords { action: "補編號", failed: FILL_FAILED, restored: FILL_RESTORED, half: FILL_HALF, bad_format: FILL_BAD_FORMAT, changed: FILL_CHANGED };
+    let done = edit_config_with(agents_file, log, write, backup, &words, false, |parsed, body| {
+        let Plan { fills: plan, same_name } = plan_fills(parsed, work_dir, taken, super::super::new_worker_id).map_err(|e| EditFail { why: e, screen: FILL_BAD_FORMAT })?;
+        if !same_name.is_empty() {
+            log(format!("acp: 補編號略過 {} 位和現有夥伴同名的設定（沒有補、不動它們）：{}", same_name.len(), same_name.join("、")));
+        }
+        if plan.is_empty() {
+            return Ok(None);
+        }
+        let list_len = parsed.get("workers").and_then(Value::as_array).map_or(0, Vec::len);
+        let new_body = filled_text(body, list_len, &plan).map_err(|e| EditFail { why: e, screen: FILL_FAILED })?;
+        let names: Vec<&str> = plan.iter().map(|(_, n, _)| n.as_str()).collect();
+        let edit = ConfigEdit { new_body, expected: expected_after(parsed, &plan), done: format!("acp: 已替設定檔補固定編號（{} 位：{}）", plan.len(), names.join("、")) };
+        Ok(Some((edit, plan.into_iter().map(|(_, n, id)| (n, id)).collect::<Vec<_>>())))
+    });
+    match done {
+        Ok(v) => Ok(v.unwrap_or_default()),
+        Err(f) => {
+            log(format!("acp: 補編號失敗（{}）：{}", agents_file.display(), f.why));
+            Err(f.screen.to_string())
+        }
+    }
+}
+
+pub fn read_config_rows(agents_file: &Path) -> Result<Vec<(String, String)>, String> {
     let bytes = match std::fs::read(agents_file) {
         Ok(b) => b,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
-        Err(e) => return fail(format!("讀不到：{e}"), FILL_FAILED),
+        Err(e) => return Err(format!("設定檔讀不到：{e}")),
     };
-    let Ok(text) = String::from_utf8(bytes.clone()) else { return fail("不是 UTF-8".into(), FILL_BAD_FORMAT) };
+    let text = String::from_utf8(bytes).map_err(|_| "設定檔不是 UTF-8".to_string())?;
+    let parsed: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| format!("設定檔不是合法的 JSON：{e}"))?;
+    let list = parsed.get("workers").and_then(Value::as_array).ok_or("設定檔缺少 workers 陣列")?;
+    Ok(list.iter().map(|row| (row.get("name").and_then(Value::as_str).unwrap_or_default().to_string(), row.get("worker_id").and_then(Value::as_str).unwrap_or_default().to_string())).collect())
+}
+
+pub fn rename_config_worker(agents_file: &Path, key: &WorkerKey, to: &str, log: &dyn Fn(String)) -> Result<(), String> {
+    rename_with(agents_file, key, to, log, &|p, bytes| crate::settings::atomic::write(p, bytes, crate::settings::atomic::SECRET_SETTINGS), &backup_agents)
+}
+
+fn rename_with(agents_file: &Path, key: &WorkerKey, to: &str, log: &dyn Fn(String), write: WriteFn, backup: BackupFn) -> Result<(), String> {
+    let words = EditWords { action: "改名", failed: RENAME_CONFIG_FAILED, restored: RENAME_CONFIG_FAILED, half: RENAME_CONFIG_HALF, bad_format: RENAME_CONFIG_FAILED, changed: RENAME_CONFIG_CHANGED };
+    edit_config_with(agents_file, log, write, backup, &words, true, |parsed, body| {
+        let list = parsed.get("workers").and_then(Value::as_array).ok_or(EditFail { why: "設定檔缺少 workers 陣列".into(), screen: RENAME_CONFIG_FAILED })?;
+        let hits: Vec<usize> = list.iter().enumerate().filter(|(_, row)| key.is_row(row)).map(|(i, _)| i).collect();
+        let [i] = hits[..] else {
+            return Err(EditFail { why: if hits.is_empty() { "設定檔裡沒有這一筆".into() } else { "設定檔裡有兩筆同一個固定編號".into() }, screen: RENAME_CONFIG_FAILED });
+        };
+        let from = list[i].get("name").and_then(Value::as_str).unwrap_or_default().to_string();
+        let spans = worker_spans(body.as_bytes());
+        if spans.len() != list.len() {
+            return Err(EditFail { why: format!("workers 位置對不上（原文 {} 筆、解析 {} 筆）", spans.len(), list.len()), screen: RENAME_CONFIG_FAILED });
+        }
+        let Some(open) = spans[i] else { return Err(EditFail { why: format!("workers[{i}] 在原文裡不是物件"), screen: RENAME_CONFIG_FAILED }) };
+        let Some((_, (s, e))) = json_members(body.as_bytes(), open).into_iter().rev().find(|(k, _)| k == "name") else {
+            return Err(EditFail { why: format!("workers[{i}] 沒有 name"), screen: RENAME_CONFIG_FAILED });
+        };
+        let mut new_body = body.to_string();
+        new_body.replace_range(s..e, &serde_json::to_string(to).unwrap());
+        let mut expected = parsed.clone();
+        expected["workers"][i]["name"] = Value::String(to.to_string());
+        Ok(Some((ConfigEdit { new_body, expected, done: format!("acp: 已改設定檔裡的名字（{from} → {to}）") }, ())))
+    })
+    .map(|_| ())
+    .map_err(|f| f.why)
+}
+
+const RENAME_CONFIG_FAILED: &str = "改名失敗，已恢復原名";
+const RENAME_CONFIG_HALF: &str = "改名失敗，有檔案沒改回";
+const RENAME_CONFIG_CHANGED: &str = "ASN 的設定剛剛被改動過，這次沒有寫入，請再按一次。";
+
+type WriteFn<'a> = &'a dyn Fn(&Path, &[u8]) -> std::io::Result<()>;
+type BackupFn<'a> = &'a dyn Fn(&Path, &str) -> Result<PathBuf, String>;
+
+struct EditWords {
+    action: &'static str,
+    failed: &'static str,
+    restored: &'static str,
+    half: &'static str,
+    bad_format: &'static str,
+    changed: &'static str,
+}
+
+struct EditFail {
+    why: String,
+    screen: &'static str,
+}
+
+struct ConfigEdit {
+    new_body: String,
+    expected: Value,
+    done: String,
+}
+
+fn edit_config_with<T>(agents_file: &Path, log: &dyn Fn(String), write: WriteFn, backup: BackupFn, words: &EditWords, missing_is_error: bool, make: impl FnOnce(&Value, &str) -> Result<Option<(ConfigEdit, T)>, EditFail>) -> Result<Option<T>, EditFail> {
+    let fail = |why: String, screen: &'static str| EditFail { why, screen };
+    let bytes = match std::fs::read(agents_file) {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound && !missing_is_error => return Ok(None),
+        Err(e) => return Err(fail(format!("讀不到：{e}"), words.failed)),
+    };
+    let Ok(text) = String::from_utf8(bytes.clone()) else { return Err(fail("不是 UTF-8".into(), words.bad_format)) };
     let body = text.trim_start_matches('\u{feff}');
     let parsed: Value = match serde_json::from_str(body) {
         Ok(v) => v,
-        Err(e) => return fail(format!("不是合法的 JSON：{e}"), FILL_BAD_FORMAT),
+        Err(e) => return Err(fail(format!("不是合法的 JSON：{e}"), words.bad_format)),
     };
     let bom = text.len() - body.len();
-    let Plan { fills: plan, same_name } = match plan_fills(&parsed, work_dir, taken, super::super::new_worker_id) {
-        Ok(p) => p,
-        Err(e) => return fail(e, FILL_BAD_FORMAT),   // 目前 plan_fills 只會因缺 workers 陣列失敗：檔案本身的格式問題，重試不會好
-    };
-    if !same_name.is_empty() {
-        log(format!("acp: 補編號略過 {} 位和現有夥伴同名的設定（沒有補、不動它們）：{}", same_name.len(), same_name.join("、")));
+    let Some((edit, out)) = make(&parsed, body)? else { return Ok(None) };
+    match serde_json::from_str::<Value>(&edit.new_body) {
+        Ok(v) if v == edit.expected => {}
+        Ok(_) => return Err(fail("產生的新內容和預期不一致（沒有寫檔）".into(), words.failed)),
+        Err(e) => return Err(fail(format!("產生的新內容不合法（沒有寫檔）：{e}"), words.failed)),
     }
-    if plan.is_empty() {
-        return Ok(vec![]);
-    }
-    let list_len = parsed.get("workers").and_then(Value::as_array).map_or(0, Vec::len);
-    let new_body = match filled_text(body, list_len, &plan) {
-        Ok(t) => t,
-        Err(e) => return fail(e, FILL_FAILED),
-    };
-    // 預期結果由「原本解析的結果」產生，不是由手寫掃描器的輸出解析而來：編號插錯位置但仍是合法 JSON 時，這一關和讀回都會抓到
-    let expected = expected_after(&parsed, &plan);
-    match serde_json::from_str::<Value>(&new_body) {
-        Ok(v) if v == expected => {}
-        Ok(_) => return fail("產生的新內容和預期不一致（沒有寫檔）".into(), FILL_FAILED),
-        Err(e) => return fail(format!("產生的新內容不合法（沒有寫檔）：{e}"), FILL_FAILED),
-    }
-    let new_text = format!("{}{new_body}", &text[..bom]);
+    let new_text = format!("{}{}", &text[..bom], edit.new_body);
     let bak = match backup(agents_file, &text) {
         Ok(p) => p,
-        Err(e) => return fail(e, FILL_FAILED),
+        Err(e) => return Err(fail(e, words.failed)),
     };
-    // 讀檔到這裡之間設定檔若被別人改過，寫下去就會蓋掉對方的修改：再讀一次比對，不同就放棄（備份也拿掉，免得留一份沒用的）
-    // 讀不到（被占用、剛被刪）和內容被改過是兩回事：前者不知道有沒有被改，畫面講「沒有補成功」；後者才說被改動過
     let (why, screen) = match std::fs::read(agents_file) {
-        Ok(now) if now == bytes => (None, FILL_FAILED),
-        Ok(_) => (Some("備份之後、寫入之前設定檔被改過（沒有寫檔）".to_string()), FILL_CHANGED),
-        Err(e) => (Some(format!("備份之後、寫入之前讀不到設定檔（沒有寫檔）：{e}")), FILL_FAILED),
+        Ok(now) if now == bytes => (None, words.failed),
+        Ok(_) => (Some("備份之後、寫入之前設定檔被改過（沒有寫檔）".to_string()), words.changed),
+        Err(e) => (Some(format!("備份之後、寫入之前讀不到設定檔（沒有寫檔）：{e}")), words.failed),
     };
     if let Some(why) = why {
-        // 原檔不見了（NotFound）時，剛留的備份就是唯一一份原文，留著給人救；其他情形（含讀不到但檔還在）才拿掉
         if matches!(std::fs::metadata(agents_file), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
             log(format!("acp: 原檔不見了，留下剛做的備份當唯一一份原文：{}", bak.display()));
         } else if let Err(e) = std::fs::remove_file(&bak) {
-            log(format!("acp: 放棄補編號後刪不掉剛留的備份（{}）：{e}", bak.display()));
+            log(format!("acp: 放棄{}後刪不掉剛留的備份（{}）：{e}", words.action, bak.display()));
         }
-        return fail(why, screen);
+        return Err(fail(why, screen));
     }
     prune_old_backups(agents_file.parent().unwrap_or(Path::new(".")), log);
     let restore = || crate::settings::atomic::write(agents_file, &bytes, crate::settings::atomic::SECRET_SETTINGS);
     let verdict = match write(agents_file, new_text.as_bytes()) {
         Err(e) => {
-            // 原子寫入失敗時原檔通常沒被動過（Windows 檔被占用、改名重試用完）：內容還是原樣就不還原、不嚇使用者
             if std::fs::read(agents_file).is_ok_and(|now| now == bytes) {
-                return fail(format!("寫入失敗，原檔沒有被動過：{e}（備份 {}）", bak.display()), FILL_FAILED);
+                return Err(fail(format!("寫入失敗，原檔沒有被動過：{e}（備份 {}）", bak.display()), words.failed));
             }
             Err(format!("寫入失敗：{e}"))
         }
@@ -288,20 +345,19 @@ fn fill_with(agents_file: &Path, work_dir: &Path, taken: &dyn Fn(&str) -> bool, 
             Err(e) => Err(format!("寫完讀不回來：{e}")),
             Ok(back) => match serde_json::from_str::<Value>(back.trim_start_matches('\u{feff}')) {
                 Err(e) => Err(format!("寫完讀回不是合法 JSON：{e}")),
-                Ok(v) if v != expected => Err("寫完讀回的內容和預期不一致".to_string()),
+                Ok(v) if v != edit.expected => Err("寫完讀回的內容和預期不一致".to_string()),
                 Ok(_) => Ok(()),
             },
         },
     };
     match verdict {
         Ok(()) => {
-            let names: Vec<&str> = plan.iter().map(|(_, n, _)| n.as_str()).collect();
-            log(format!("acp: 已替設定檔補固定編號（{} 位：{}），改前備份 {}", plan.len(), names.join("、"), bak.display()));
-            Ok(plan.into_iter().map(|(_, n, id)| (n, id)).collect())
+            log(format!("{}，改前備份 {}", edit.done, bak.display()));
+            Ok(Some(out))
         }
         Err(why) => match restore() {
-            Ok(()) => fail(format!("{why}；已用改前內容還原（備份 {}）", bak.display()), FILL_RESTORED),
-            Err(e) => fail(format!("{why}；還原也失敗：{e}（備份 {}）", bak.display()), FILL_HALF),
+            Ok(()) => Err(fail(format!("{why}；已用改前內容還原（備份 {}）", bak.display()), words.restored)),
+            Err(e) => Err(fail(format!("{why}；還原也失敗：{e}（備份 {}）", bak.display()), words.half)),
         },
     }
 }
