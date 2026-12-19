@@ -9,23 +9,42 @@ const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 const TOKEN_NAME = /^--radius-1$/
 
 function unescapeCss(css) {
-  return css.replace(/\\([0-9a-fA-F]{1,6})\s?|\\(.)/g, (m, hex, ch) => hex ? String.fromCodePoint(parseInt(hex, 16)) : ch)
+  return css.replace(/\\([0-9a-fA-F]{1,6})(?:\r\n|[ \t\r\n\f])?|\\(.)/g, (m, hex, ch) => hex ? String.fromCodePoint(parseInt(hex, 16)) : ch)
+}
+
+function bareCss(css) {
+  return unescapeCss(css.replace(/\/\*[\s\S]*?\*\//g, ' '))
+}
+
+function tokenDefs(css) {
+  const bare = bareCss(css)
+  const defs = [...bare.matchAll(/(?<![\w-])--radius-1\s*:\s*([^;}]+)/g)].map(m => m[1].trim())
+  for (const m of bare.matchAll(/(?<![\w-])@property\s+--radius-1(?![\w-])\s*\{([^}]*)\}/gi)) {
+    const initial = m[1].match(/(?:^|;)\s*initial-value\s*:([^;}]+)/i)
+    defs.push(initial ? initial[1].trim() : '')
+  }
+  return defs
 }
 
 function radiusDecls(css) {
-  const bare = unescapeCss(css.replace(/\/\*[\s\S]*?\*\//g, ''))
-  return [...bare.matchAll(/(?:^|[;{])\s*((?:-(?:moz|webkit)-)?border(?:-[a-z]+)*-radius(?:-[a-z]+)?|clip-path|shape-outside)\s*:([^;}]+)/gi)]
+  const bare = bareCss(css)
+  return [...bare.matchAll(/(?:^|[;{}])\s*((?:-(?:moz|webkit)-)?border(?:-[a-z]+)*-radius(?:-[a-z]+)?|clip-path|shape-outside)\s*:([^;}]+)/gi)]
     .map(m => ({ prop: m[1].toLowerCase(), value: m[2].trim() }))
     .filter(d => !/^(clip-path|shape-outside)$/.test(d.prop) || /\bround\b/i.test(d.value))
     .map(d => /^(clip-path|shape-outside)$/.test(d.prop) ? { ...d, value: d.value.slice(d.value.toLowerCase().indexOf('round') + 5).trim() } : d)
 }
 
 function customDefs(css) {
-  const bare = unescapeCss(css.replace(/\/\*[\s\S]*?\*\//g, ''))
+  const bare = bareCss(css)
   const defs = new Map()
-  for (const m of bare.matchAll(/(?:^|[;{])\s*(--[\w-]+)\s*:([^;}]+)/g)) {
-    if (!defs.has(m[1])) defs.set(m[1], [])
-    defs.get(m[1]).push(m[2].trim())
+  const add = (name, value) => {
+    if (!defs.has(name)) defs.set(name, [])
+    defs.get(name).push(value.trim())
+  }
+  for (const m of bare.matchAll(/(?:^|[;{}])\s*(--[\w-]+)\s*:([^;}]+)/g)) add(m[1], m[2])
+  for (const m of bare.matchAll(/(?<![\w-])@property\s+(--[\w-]+)\s*\{([^}]*)\}/gi)) {
+    const initial = m[2].match(/(?:^|;)\s*initial-value\s*:([^;}]+)/i)
+    if (initial) add(m[1], initial[1])
   }
   return defs
 }
@@ -93,15 +112,15 @@ function scan(css) {
     decls,
     px,
     exact: px.filter(d => parseFloat(d.px) === 4),
-    tokenUses: decls.reduce((n, d) => n + (d.value.match(/[Vv][Aa][Rr]\(\s*--radius-1\s*(?=[,)])/g) ?? []).length, 0),
+    tokenUses: decls.reduce((n, d) => n + (d.value.match(/(?<![\w-])[Vv][Aa][Rr]\(\s*--radius-1\s*(?=[,)])/g) ?? []).length, 0),
   }
 }
 
 
 test('#2105 token 前提：kit.css 的 :root 定義 --radius-1 為 4px，且全樹只有這一處定義', () => {
-  const kit = read('ui/themes/base/kit.css').replace(/\/\*[\s\S]*?\*\//g, '')
+  const kit = bareCss(read('ui/themes/base/kit.css'))
   assert.match(kit, /:root\{[^}]*--radius-1:4px\b/, '--radius-1 應在 :root 定義為 4px')
-  const defs = [...kit.matchAll(/--radius-1\s*:\s*([^;}]+)/g)].map(m => m[1].trim())
+  const defs = tokenDefs(read('ui/themes/base/kit.css'))
   assert.deepEqual(defs, ['4px'], `kit.css 的 --radius-1 定義應恰一處且為 4px，實測 ${JSON.stringify(defs)}`)
   const uiDir = path.join(root, 'ui')
   const cssFiles = fs.readdirSync(uiDir, { recursive: true })
@@ -110,8 +129,7 @@ test('#2105 token 前提：kit.css 的 :root 定義 --radius-1 為 4px，且全�
   assert.ok(cssFiles.length >= 10, `只掃到 ${cssFiles.length} 份 CSS，守門可能是空的`)
   for (const f of cssFiles) {
     if (f === 'themes/base/kit.css') continue
-    const bare = read(`ui/${f}`).replace(/\/\*[\s\S]*?\*\//g, '')
-    assert.ok(!/--radius-1\s*:/.test(bare), `ui/${f} 重新定義了 --radius-1，token 值不再逐一相等`)
+    assert.deepEqual(tokenDefs(read(`ui/${f}`)), [], `ui/${f} 重新定義了 --radius-1，token 值不再逐一相等`)
   }
 })
 
@@ -126,7 +144,7 @@ test('#2105 relogin-drawer 圓角：宣告數恰釘 5 條、值恰為實測 22px
   assert.deepEqual(found.decls.map(d => d.value).filter(v => !/px/i.test(v)), ['50%', '50%'], 'relogin-drawer.css 非 px 圓角白名單應恰為實測 50% 兩處，新增 rem／%／關鍵字圓角要在同一張 PR 更新這支守門')
 })
 
-test('#2105 圓角掃描規則：只看 border-radius 與四角長寫（含 -moz- 前綴），只有真 var(--radius-1) 的備援值不算寫死，其他 var() 備援、calc() 裡的、自訂變數間接寫死與假 var 都照算，px 大小寫、小數與科學記號寫法正規化後比對，非 px 宣告也進宣告數', () => {
+test('#2105 圓角掃描規則：只看 border-radius 與四角長寫（含 -moz- 前綴），只有真 var(--radius-1) 的備援值不算寫死，其他 var() 備援、calc() 裡的、自訂變數間接寫死與假 var 都照算，px 大小寫、小數與科學記號寫法正規化後比對，非 px 宣告也進宣告數，巢狀規則後、註釋當空白、跳脫重定義與 CRLF 終止符、@property 間接都照掃，假 var 不算 token 用處', () => {
   assert.deepEqual(scan('.a{border-radius:4px 3px;border-top-left-radius:4px}').exact.map(d => d.px), ['4px', '4px'])
   assert.deepEqual(scan('.a{border-radius:4PX;border-bottom-right-radius:4.0px;border-start-start-radius:4.00Px}').exact.map(d => d.px), ['4PX', '4.0px', '4.00Px'])
   assert.deepEqual(scan('.a{border-radius:4.5px;border-top-right-radius:3.9PX}').exact, [])
@@ -170,4 +188,14 @@ test('#2105 圓角掃描規則：只看 border-radius 與四角長寫（含 -moz
   assert.deepEqual(scan('.a{clip-path:inset(0 round 4px);shape-outside:inset(0 round 3px)}').exact.map(d => d.px), ['4px'])
   assert.equal(scan('.a{clip-path:inset(4px)}').decls.length, 0)
   assert.equal(scan('.a{border-radius:var(--sp-2)}').decls.length, 1, '引用非圓角變數的新宣告靠宣告數恰釘擋')
+  assert.deepEqual(scan('.a{.b{color:red}border-radius:4px}').exact.map(d => d.px), ['4px'])
+  assert.deepEqual(scan('.a{.b{color:red}--custom:4px;border-radius:var(--custom)}').exact.map(d => d.px), ['4px'])
+  assert.deepEqual(scan('.a{clip-path:inset(0 round/**/4px);shape-outside:inset(0 round/**/4px)}').exact.map(d => d.px), ['4px', '4px'])
+  assert.deepEqual(tokenDefs(String.raw`.a{--radius\-1:9px}`), ['9px'])
+  assert.deepEqual(tokenDefs('@property --radius-1{syntax:"<length>";inherits:false;initial-value:9px}'), ['9px'])
+  assert.deepEqual(scan('.a{border\\2d\r\nradius:4px;border-top-left-radius:4\\70\r\nx}').exact.map(d => d.px), ['4px', '4px'])
+  assert.deepEqual(scan('.a{border\\2d\rradius:4px}').exact.map(d => d.px), ['4px'])
+  assert.deepEqual(scan('.a{border-radius:var(--custom)}@property --custom{syntax:"<length>";inherits:false;initial-value:4px}').exact.map(d => d.px), ['4px'])
+  assert.equal(scan('.a{border-radius:myvar(--radius-1);border-top-left-radius:-var(--radius-1)}').tokenUses, 0)
+  assert.equal(scan('.a{border-radius:calc(var(--radius-1))}').tokenUses, 1)
 })
