@@ -540,7 +540,6 @@ pub struct Core {
     login_retry_at: u64,
     stuck_todo: Vec<stuck_prompt_notice::StuckItem>,
     stuck_retry_at: u64,
-    /// 換帳號畫面自動選（#2725）還沒寄出的通知
     auto_notices: auto_continue_notice::AutoNotices,
     /// 終端服務中斷的通知失敗後，這個時間之前不再試
     mux_notice_retry_at: u64,
