@@ -2,6 +2,7 @@ import { blockContextMenu } from '../../lib/core/nomenu.mjs'
 import { AsnButton, AsnNote, AsnStatus } from '../../lib/core/ui-kit.mjs'
 import { AsnLoginShell } from '../../parts/login-shell.mjs'
 import { LAST_USED_LABEL, bindNext, PROVIDERS, SKIP_LABEL, STILL_RUNNING_NOTE, canStart, errorText, phaseText, showSkip } from '../../lib/account/login.mjs'
+import { clearRosterCache } from '../../lib/account/roster-cache.mjs'
 import { RESIZE_DIRS, authApi, createWindowHub, ctl, mobileStateApi, resizeFrom, shellApi } from '../../lib/core/tauri.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
 import { afterBind } from '../../lib/mobile/mobile.mjs'
@@ -44,7 +45,7 @@ const app = createApp({
     const start = async key => {
       if (!canStart(phase.value)) return
       provider.value = key; error.value = ''; phase.value = 'waiting'
-      try { await authApi.login(key) } catch (e) { error.value = errorText(e); phase.value = 'error'; return }
+      try { clearRosterCache(); await authApi.login(key) } catch (e) { error.value = errorText(e); phase.value = 'error'; return }
       await finish()
     }
     const skip = async () => {
