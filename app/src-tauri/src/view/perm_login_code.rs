@@ -1,5 +1,5 @@
 use super::{Entry, Origin, WINDOW_KEY};
-use crate::launch::claude_screen::LOGIN_CODE_KIND;
+use crate::login_code_reply::{code_ok, LOGIN_CODE_KIND};
 use crate::secret_remote::crypto::RequestKey;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -8,8 +8,6 @@ use zeroize::Zeroizing;
 pub(crate) const CANCEL_TEXT: &str = "沒有拿到可用的授權碼，已取消，沒有送進終端";
 pub(crate) const FORMAT_TEXT: &str = "授權碼的格式不對，沒有送進終端";
 pub(crate) const ABORT_TEXT: &str = "送授權碼的過程中斷了，沒有確認有沒有送出";
-const CODE_MAX: usize = 512;
-const CODE_MARKS: &[u8] = b"-_#.~+/=";
 
 #[derive(Debug, Default)]
 pub(crate) struct Keys(HashMap<String, RequestKey>);
@@ -53,10 +51,6 @@ pub(crate) fn is_login_code(row: &Value) -> bool {
     row.get("ask_kind").and_then(Value::as_str) == Some(LOGIN_CODE_KIND)
 }
 
-pub(crate) fn code_ok(code: &[u8]) -> bool {
-    !code.is_empty() && code.len() <= CODE_MAX && code.iter().all(|b| b.is_ascii_alphanumeric() || CODE_MARKS.contains(b))
-}
-
 pub(crate) fn plan(id: &str, key: Option<RequestKey>, taken: Option<(String, String)>, row: &Value, launch_of: &dyn Fn(&str) -> Option<String>) -> Plan {
     let cipher = row.get("cipher").and_then(Value::as_str);
     let (Some(key), Some(cipher), Some((window, tracked))) = (key, cipher, taken) else { return Plan::Cancel };
@@ -90,21 +84,49 @@ pub(crate) async fn attach(terms: &std::sync::Arc<crate::launch::term::LiveTerms
     Ok(Some(key))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Ended {
+    Cancelled,
+    Refused,
+    Gone,
+    Sent,
+    SendFailed,
+}
+
+impl Ended {
+    pub(crate) fn reopen(self) -> bool {
+        matches!(self, Ended::Cancelled | Ended::Refused | Ended::SendFailed)
+    }
+}
+
 #[cfg(term_host)]
-pub(crate) async fn finish(relay: &crate::relay::Relay, terms: &std::sync::Arc<crate::launch::term::LiveTerms>, data_dir: &std::path::Path, id: &str, key: Option<RequestKey>, taken: Option<(String, String)>, row: &Value) {
+pub(crate) async fn finish(relay: &crate::relay::Relay, terms: &std::sync::Arc<crate::launch::term::LiveTerms>, data_dir: &std::path::Path, id: &str, key: Option<RequestKey>, taken: Option<(String, String)>, row: &Value) -> Ended {
     use super::live::result;
     match plan(id, key, taken, row, &|n| crate::launch::window_launch::lookup(n)) {
-        Plan::Cancel => result(relay, data_dir, id, "cancelled", "-", CANCEL_TEXT).await,
-        Plan::Fail { hash, why } => result(relay, data_dir, id, "failed", &hash, why).await,
+        Plan::Cancel => {
+            result(relay, data_dir, id, "cancelled", "-", CANCEL_TEXT).await;
+            Ended::Cancelled
+        }
+        Plan::Fail { hash, why } => {
+            result(relay, data_dir, id, "failed", &hash, why).await;
+            Ended::Refused
+        }
         Plan::Send { name, hash, code } => {
             let Some(notice) = crate::launch::term::askable_window_notices().into_iter().find(|w| super::window_key(&w.name) == super::window_key(&name)) else {
-                return result(relay, data_dir, id, "failed", &hash, super::GONE_TEXT).await;
+                result(relay, data_dir, id, "failed", &hash, super::GONE_TEXT).await;
+                return Ended::Gone;
             };
             let (terms, want) = (terms.clone(), hash.clone());
             let sent = tokio::task::spawn_blocking(move || crate::launch::term::window_login_code_send(&terms, &notice, &want, &code)).await.unwrap_or_else(|_| Err(ABORT_TEXT.to_string()));
             match sent {
-                Ok(()) => result(relay, data_dir, id, "done", &hash, "").await,
-                Err(why) => result(relay, data_dir, id, "failed", &hash, &why).await,
+                Ok(()) => {
+                    result(relay, data_dir, id, "done", &hash, "").await;
+                    Ended::Sent
+                }
+                Err(why) => {
+                    result(relay, data_dir, id, "failed", &hash, &why).await;
+                    Ended::SendFailed
+                }
             }
         }
     }

@@ -268,7 +268,7 @@ test('#1445 守門：警告在本文框外面（之前）、按住的按鈕綁�
   assert.match(body, /v-for="l in view\.risk\.lines"/)
   assert.ok(!/view\.risk[^"]*ask\.cur\.text/.test(body), '警告不讀本文')
   for (const ev of ['@pointerdown="acts.holdStart(o)"', '@pointerup="acts.holdEnd()"', '@pointerleave="acts.holdEnd()"', '@pointercancel="acts.holdEnd()"', '@keydown="acts.holdKey(o, $event)"', '@keyup="acts.holdKeyUp($event)"', '@click="acts.press(o)"']) assert.ok(body.includes(ev), ev)
-  assert.match(js, /const permOn = \{ press: permPress, holdStart: permHoldStart, holdEnd: \(\) => permHold\.cancel\(\), holdKey: permHoldKey, holdKeyUp: e => permHold\.keyUp\(e\) \}/, '元件的事件接到原本那幾支')
+  assert.match(js, /const permOn = \{ sendCode: sendLoginCode, openLogin, press: permPress, holdStart: permHoldStart, holdEnd: \(\) => permHold\.cancel\(\), holdKey: permHoldKey, holdKeyUp: e => permHold\.keyUp\(e\) \}/, '元件的事件接到原本那幾支')
   assert.match(js, /const permPress = o => \{ if \(!o\.hold\) void decidePermReq\(o\.n\) \}/)
   assert.match(js, /createHold\(\{ onDone: n => \{ void decidePermReq\(n\) \}/)
   assert.match(js, /screen\.onBlur\(\(\) => permHold\.cancel\(\)\)/, '失去焦點就取消按住')

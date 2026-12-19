@@ -1,6 +1,6 @@
 import { createDeskAsk } from '../../lib/notice/desk-ask.mjs'
 import { rowAskPicker } from '../../lib/notice/desk-ask-api.mjs'
-import { permAskApi } from '../../lib/core/tauri.mjs'
+import { linkApi, permAskApi } from '../../lib/core/tauri.mjs'
 import { deskAskApi, opDialogApi } from './ops-transport.mjs'
 import { windowPorts as windowApi } from '../../shells/current-shell.mjs'
 import { pageScreen, windowScreen } from '../../shells/page-screen.mjs'
@@ -16,16 +16,17 @@ export function useDeskAsk({ view, ui, friends, pendingRows, selfNode, signedIn,
   const viewing = () => (view.value === 'chat' ? friends.value.find(f => f.id === ui.active && !f.room) ?? rows().find(f => f.id === ui.active) ?? null : null)
   const shownId = () => (paneOnly.value === 'list' ? '' : viewing()?.id ?? '')
   const screen = windowScreen(pageScreen, windowApi.mainVisible)
+  const openPage = (url, failText) => linkApi.openLink(url).then(() => '', () => failText)
   const local = { offer: deskAskApi?.partnerAskOffer ?? (async () => null), choose: deskAskApi?.partnerAskChoose ?? (async () => null) }
   const ask = createDeskAsk({
     friend: viewing, friends: () => friends.value, selfNode: () => selfNode, signedIn, screen, say, hub, hands: true, entry: { shownId },
-    pane: () => panes[ui.active] ?? null, local, remote: permAskApi, ops: opDialogApi,
+    pane: () => panes[ui.active] ?? null, local, remote: permAskApi, ops: opDialogApi, openPage,
   })
   let rowAsk = null
   const picker = rowAskPicker({ rows, selfNode: () => selfNode, viewingId: () => viewing()?.id ?? '', boxOn: () => rowAsk?.boxOn() ?? '', remote: permAskApi })
   rowAsk = createDeskAsk({
     friend: picker.friend, friends: rows,
-    selfNode: () => selfNode, signedIn, screen, say, hub, pane: () => null, local, remote: picker.remote,
+    selfNode: () => selfNode, signedIn, screen, say, hub, pane: () => null, local, remote: picker.remote, openPage,
   })
   const paneOf = id => panes[id] ?? null
   return { ...ask, rowAskBox: rowAsk.askBox, rowAskBody: rowAsk.askBody, setPane, paneRef, paneOf }
