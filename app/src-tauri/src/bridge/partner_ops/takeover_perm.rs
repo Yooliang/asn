@@ -3,6 +3,7 @@ use std::io::BufRead;
 use std::path::Path;
 
 const CARRIED: [&str; 4] = ["acceptEdits", "auto", "dontAsk", "plan"];
+const ALLOW_FLAG: &str = "--allow-dangerously-skip-permissions";
 const NOT_CARRIED: [&str; 2] = ["default", "manual"];
 
 pub(super) const UNREAD_NOTE: &str = "沒讀到原本視窗的權限模式，新的視窗用預設的。請看畫面底部的狀態列，需要的話自己切回去";
@@ -37,13 +38,20 @@ pub(super) struct Carry {
     pub seen: String,
 }
 
+fn keep_allow(mut out: Vec<String>, before: &[String]) -> Vec<String> {
+    if before.iter().any(|a| a == ALLOW_FLAG) && !out.iter().any(|a| a == ALLOW_FLAG) {
+        out.push(ALLOW_FLAG.to_string());
+    }
+    out
+}
+
 pub(super) fn carry(argv: Vec<String>, original: &[String], transcript: &Path) -> Carry {
-    if !perm_args_from_argv(original).is_empty() {
+    if perm_args_from_argv(original).iter().any(|a| a != ALLOW_FLAG) {
         return Carry { argv, note: None, seen: "cmdline".into() };
     }
     let mode = last_mode(transcript);
     match mode.as_deref() {
-        Some(m) if CARRIED.contains(&m) => Carry { argv: with_recorded_perm(argv, Some(vec!["--permission-mode".into(), m.into()])), note: None, seen: m.into() },
+        Some(m) if CARRIED.contains(&m) => Carry { argv: keep_allow(with_recorded_perm(argv.clone(), Some(vec!["--permission-mode".into(), m.into()])), &argv), note: None, seen: m.into() },
         Some(m) if NOT_CARRIED.contains(&m) => Carry { argv, note: None, seen: m.into() },
         Some("bypassPermissions") => Carry { argv, note: Some(BYPASS_NOTE), seen: "bypassPermissions".into() },
         Some(m) => Carry { argv, note: Some(UNREAD_NOTE), seen: super::clean(m, 40) },
