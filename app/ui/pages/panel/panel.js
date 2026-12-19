@@ -105,7 +105,7 @@ const app = createApp({
     return {
       ...fpShow, FPS: FP_SHOW_TEXT, QR_TEXT,
       kind, key, title: computed(() => (kind === 'fpshow' ? FP_SHOW_TEXT.pcTitle : title.value)), itemTitle: computed(() => item.value?.title ?? ''), guide: computed(() => (kind === 'guide' ? item.value : null)),
-      st, meAv, ctl, RESIZE_DIRS, resizeFrom, pickFile, device, avatarOf, pageScreen, cloudClaim,
+      st, meAv, caps, ctl, RESIZE_DIRS, resizeFrom, pickFile, device, avatarOf, pageScreen, cloudClaim,
       act: (op, value) => emit('asn:set', { op, value }),
     }
   },

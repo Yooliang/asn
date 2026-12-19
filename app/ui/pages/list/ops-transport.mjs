@@ -3,7 +3,7 @@ import { caps } from '../../shells/current-shell.mjs'
 import { transportsFor } from '../../shells/transports.mjs'
 
 const picked = transportsFor(caps)
-export const { partnerOps: opsApi, launch: launchApi, models: modelsApi, site: siteApi, accountAuth: accountAuthApi } = picked
+export const { partnerOps: opsApi, launch: launchApi, models: modelsApi, site: siteApi, accountAuth: accountAuthApi, photo: photoApi } = picked
 export const { launchSetup: launchSetupApi, localTerm: localTermApi, partnerNotice: partnerNoticeApi, piLocal: piLocalApi, deskAsk: deskAskApi, taskManager: taskManagerApi, accountSwitch: accountSwitchApi, chatBar: chatBarApi } = picked.desktopOnly ?? {}
 export const opDialogApi = chatBarApi ?? { ...opsApi, ...launchApi }
 export const phoneBarApi = picked.kind === 'phone' ? Object.freeze({ ...opDialogApi, ...modelsApi, authStatus: () => authApi.status() }) : null
