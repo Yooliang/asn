@@ -559,7 +559,6 @@ pub struct Core {
     missing: HashMap<PartnerId, u64>,
     started_at: u64,
     awaiting: HashMap<PartnerId, HashSet<MailId>>,
-    /// 已經告訴過寄件人「先留著」的（寄件人位址, 夥伴代號）：同一次重開每組只說一次。夥伴那一半記代號，改名、互換名字都跟著原本那一位
     awaiting_told: HashSet<(SenderKey, PartnerId)>,
     /// 先留著的信：編號 → 第一次被先留著的時間（毫秒），送出時在抬頭註明「原本幾點收到」
     await_first: HashMap<MailId, u64>,
