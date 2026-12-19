@@ -44,10 +44,8 @@ use tokio::sync::mpsc;
 
 pub type BoxFut<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
-/// 引擎非同步回報給核心的事件
 #[derive(Debug, Clone, PartialEq)]
 pub enum EngineEvent {
-    /// 信已交給對方（核心此時才 ack 並開始計時）
     Sent(String),
     Fail(String, String),
     UpstreamFail { id: String, reason: String, retryable: bool },
