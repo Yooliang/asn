@@ -64,7 +64,7 @@ test('守門自測：讀舊原始路徑的寫法都抓得到，公開網址與�
     `/^site_official\\/public\\/link\\/config\\.mjs$/`,
   ]
   bad.push(`path.join(root, 'site_official', 'public', '${dir}', '${name}')`)
-  const good = [`fetch('https://myasn.app/link/config.mjs')`, `import { ANON_KEY } from '../link/config.mjs'`, `import { RELAY_URL } from './config.mjs'`, `const SITE_CONFIG_REL = 'link/config.mjs'`]
+  const good = [`fetch('https://relay.myasn.app/link/config.mjs')`, `import { ANON_KEY } from '../link/config.mjs'`, `import { RELAY_URL } from './config.mjs'`, `const SITE_CONFIG_REL = 'link/config.mjs'`]
   assert.deepEqual(oldSourceReaders(bad.map((text, i) => ({ file: `b${i}`, text }))), bad.map((_, i) => `b${i}`))
   assert.deepEqual(oldSourceReaders(good.map((text, i) => ({ file: `g${i}`, text }))), [])
 })
