@@ -98,7 +98,7 @@ test('#3867 清單頁接線：正在看的那位含暫時列、開窗回來掛�
 
 test('#3867 電腦版回報看得懂沒進名單視窗的框', () => {
   assert.match(read('src-tauri/src/lib/term_cmds.rs'), /set_caps_source\(perm_remote::ASK_SHOW_CAP, std::sync::Arc::new\(perm_remote::show_caps\)\)/)
-  assert.match(read('src-tauri/src/view/perm_remote.rs'), /ASK_SHOW_CAP: &str = "ask_show"/)
+  assert.match(read('src-tauri/src/view/ask_show_cap.rs'), /ASK_SHOW_CAP: &str = "ask_show"/)
 })
 
 test('#3867 暫時列掛框：沒點開也挑那一列，正在看它、這台自己的、還沒拿到開窗編號的不挑', () => {
