@@ -97,7 +97,6 @@ pub struct AcpAdminImpl {
     pub workers: Arc<Mutex<Vec<Slot>>>,
     /// 接手用：做工作者的函式、存對話編號的帳本、接手名冊檔、通知名單有變的通道、等載入的上限
     pub adopt: Option<AdoptEnv>,
-    /// 切換模型後記下來的檔案（acp-model-choices.json）
     pub models_file: PathBuf,
     pub partners_file: PathBuf,
     pub adopted_file: PathBuf,
@@ -211,7 +210,6 @@ enum Roster {
 type Undo = (&'static str, Box<dyn FnOnce() -> Result<(), String>>);
 
 pub const BAD_NAME: &str = "名字只能用英數、中文、連字號";
-/// 改名失敗、檔案都改回去了（細節在 log）
 pub const RENAME_FAILED: &str = "改名失敗，已恢復原名";
 /// 改名失敗，而且有檔案沒能改回去（細節在 log）
 pub const RENAME_HALF: &str = "改名失敗，有檔案沒改回";
