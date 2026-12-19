@@ -109,6 +109,6 @@ export const sheetLive = (pg, html, want) => {
   return tagAttrs(html, 'link').some(({ attrs: a, at }) => {
     const base = bases.find(b => b.at < at && 'href' in b.attrs)?.attrs.href.replace(/[\t\n\r]/g, '').replace(/^[\0-\x20]+|[\0-\x20]+$/g, '')
     const from = base === undefined || base === '' || /^[?#]/.test(base) ? pg : resolveHref(pg, base.endsWith('/') ? base + 'index.html' : base)
-    return resolveHref(from, a.href ?? '') === want && /(?:^|[ \t\n\f\r])stylesheet(?:[ \t\n\f\r]|$)/i.test(a.rel ?? '') && !/(?:^|[ \t\n\f\r])alternate(?:[ \t\n\f\r]|$)/i.test(a.rel ?? '') && !('disabled' in a) && (a.type === undefined || /^[ \t\n\f\r]*(?:text\/css)?[ \t\n\f\r]*$/i.test(a.type)) && (a.media === undefined || a.media.split(',').some(q => /^[ \t\n\f\r]*(?:only[ \t\n\f\r]+)?(?:all|screen)?[ \t\n\f\r]*$/i.test(q)))
+    return resolveHref(from, a.href ?? '') === want && /(?:^|[ \t\n\f\r])stylesheet(?:[ \t\n\f\r]|$)/i.test(a.rel ?? '') && !/(?:^|[ \t\n\f\r])alternate(?:[ \t\n\f\r]|$)/i.test(a.rel ?? '') && !('disabled' in a) && !('integrity' in a) && (a.type === undefined || /^[ \t\n\f\r]*(?:text\/css)?[ \t\n\f\r]*$/i.test(a.type)) && (a.media === undefined || a.media.split(',').some(q => /^[ \t\n\f\r]*(?:only[ \t\n\f\r]+)?(?:all|screen)?[ \t\n\f\r]*$/i.test(q)))
   })
 }
