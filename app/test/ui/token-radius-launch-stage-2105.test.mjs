@@ -8,9 +8,7 @@ import { RADIUS_TOKENS, radiusDefinitions, scanRadius, tokenPropertyRegistration
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
-
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 const SCANNER_IMPORT = "import { RADIUS_TOKENS, radiusDefinitions, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const GUARD_IMPORT = "import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'"
@@ -18,10 +16,8 @@ const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, maskCommentsAndStrings, sp
 const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, GUARD_IMPORT, SPACING_IMPORT])
 const BANNED_NAMES = Object.freeze(['RADIUS_TOKENS', 'scanRadius', 'radiusDefinitions', 'tokenPropertyRegistrations', 'loadsKitCss', 'boundNames', 'lexJs', 'scan', 'declsOf', 'radiusDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'RADIUS_NAME', 'TOKEN_NAME', 'RADIUS_VAR', 'SP_NAME'])
 const importViolations = source => {
-  const { masked, tokens } = lexJs(source)
-  const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
-  const skeleton = line => line.replace(/'[^']*'/, m => "'" + ' '.repeat(m.length - 2) + "'")
-  const exactLines = new Set()
+  const { masked, tokens } = lexJs(source), maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
+  const skeleton = line => line.replace(/'[^']*'/, m => "'" + ' '.repeat(m.length - 2) + "'"), exactLines = new Set()
   maskedLines.forEach((line, idx) => { if (EXACT_IMPORTS.some(exact => skeleton(exact) === line && sourceLines[idx] === exact)) exactLines.add(idx) })
   const violations = EXACT_IMPORTS.filter(exact => !maskedLines.some((line, idx) => skeleton(exact) === line && sourceLines[idx] === exact)).map(exact => 'missing exact import: ' + exact)
   const bound = boundNames(tokens.filter(token => !exactLines.has(token.line)))
@@ -29,54 +25,65 @@ const importViolations = source => {
   return violations
 }
 const kitScopeDefs = css => {
-  const bare = maskCommentsAndStrings(css)
-  const scopes = {}
+  const bare = maskCommentsAndStrings(css), scopes = {}
   let depth = 0, start = 0, selector = ''
   for (let i = 0; i < bare.length; i++) {
     if (bare[i] === '{') { if (depth === 0) { selector = bare.slice(start, i).trim(); start = i + 1 } depth++ }
-    else if (bare[i] === '}') { depth--; if (depth === 0) { scopes[selector] = (scopes[selector] ?? '') + bare.slice(start, i); start = i + 1 } }
-  }
+    else if (bare[i] === '}') { depth--; if (depth === 0) { scopes[selector] = (scopes[selector] ?? '') + bare.slice(start, i); start = i + 1 } } }
   const pick = body => Object.fromEntries([...(body ?? '').matchAll(/(?:^|;)[ \t\n\r\f]*(--radius-1|--sp-[1-5])[ \t\n\r\f]*:([^;}]+)/g)].map(m => [m[1], m[2].trim()]))
   return { root: pick(scopes[':root']), mBody: pick(scopes['.m-body']) }
 }
-const radiusVarRefs = css => scanRadius(css).radius.flatMap(d => {
-  const value = d.value.replace(/\\([0-9a-fA-F]{1,6}[ \t\n\r\f]?|.)/g, (_, esc) => /^[0-9a-fA-F]/.test(esc) ? String.fromCodePoint(parseInt(esc, 16)) : esc)
-  return [...value.matchAll(/(?<![^ \t\n\r\f(:,*)/])[Vv][Aa][Rr]\([ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)/g)].map(m => m[1])
-})
-
-const decodeEntities = text => text
-  .replace(/&#x([0-9a-fA-F]+);?/g, (_, h) => String.fromCodePoint(parseInt(h, 16)))
-  .replace(/&#(\d+);?/g, (_, d) => String.fromCodePoint(Number(d)))
-  .replace(/&sol;/gi, '/')
-const tagAttrs = (html, name) => {
-  const bare = html
-    .replace(/<!--[\s\S]*?(?:--!?>|$)/g, '')
-    .replace(/<(script|textarea|title|style|template|noscript|xmp|iframe|noembed|noframes)\b(?:[^>"']|"[^"]*"|'[^']*')*>[\s\S]*?<\/\1\s*>/gi, '')
-    .replace(/<\/?[a-zA-Z][\w-]*(?:[^>"']|"[^"]*"|'[^']*')*>/g, tag => new RegExp(`^<\/?(?:link|base)\\b`, 'i').test(tag) ? tag : ' ')
-  return [...bare.matchAll(new RegExp(`<${name}\\b(?:[^>"']|"[^"]*"|'[^']*')*>`, 'gi'))].map(m => {
-    const attrs = {}
-    for (const a of m[0].matchAll(/([a-zA-Z-]+)(?:[ \t\n\r\f]*=[ \t\n\r\f]*(?:"([^"]*)"|'([^']*)'|([^ \t\n\r\f>]+)))?/g)) if (!(a[1].toLowerCase() in attrs)) attrs[a[1].toLowerCase()] = decodeEntities(a[2] ?? a[3] ?? a[4] ?? '')
-    return attrs
-  })
+const radiusVarRefs = css => scanRadius(css).radius.flatMap(d => [...d.value.replace(/\\([0-9a-fA-F]{1,6}[ \t\n\r\f]?|.)/g, (_, esc) => /^[0-9a-fA-F]/.test(esc) ? String.fromCodePoint(parseInt(esc, 16)) : esc).matchAll(/(?<![^ \t\n\r\f(:,*)/])[Vv][Aa][Rr]\([ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)/g)].map(m => m[1]))
+const decodeEntities = text => text.replace(/&(#[xX][0-9a-fA-F]+|#\d+);?|&(sol|bsol|period|colon|Tab|NewLine|amp|percnt|hyphen|num|quest);/g, (_, num, named) => num ? String.fromCodePoint(parseInt(num.slice(num[1] === 'x' || num[1] === 'X' ? 2 : 1), num[1] === 'x' || num[1] === 'X' ? 16 : 10)) : { sol: '/', bsol: '\\', period: '.', colon: ':', Tab: '\t', NewLine: '\n', amp: '&', percnt: '%', hyphen: '-', num: '#', quest: '?' }[named])
+const blankForeign = html => {
+  const stack = [], out = [], blank = text => text.replace(/[^\n\r]/g, ' '), foreign = () => stack.length > 0 && stack[stack.length - 1].kind !== 'html'
+  let i = 0
+  while (i < html.length) {
+    if (html.startsWith('<!--', i)) { const abrupt = html.startsWith('<!-->', i) ? 5 : html.startsWith('<!--->', i) ? 6 : 0, m = abrupt ? null : /--!?>/.exec(html.slice(i + 4)), stop = abrupt ? i + abrupt : m ? i + 4 + m.index + m[0].length : html.length; out.push(html.slice(i, stop)); i = stop; continue }
+    if (foreign() && html.startsWith('<![CDATA[', i)) { const end = html.indexOf(']]>', i + 9), stop = end < 0 ? html.length : end + 3; out.push(blank(html.slice(i, stop))); i = stop; continue }
+    if (/^<[!?]/.test(html.slice(i)) || (html.startsWith('</', i) && !/[a-zA-Z>]/.test(html[i + 2] ?? ''))) { const end = html.indexOf('>', i), stop = end < 0 ? html.length : end + 1; out.push(blank(html.slice(i, stop))); i = stop; continue }
+    const m = /^<(\/?)([a-zA-Z][\w-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/.exec(html.slice(i))
+    if (!m) { out.push(html[i++]); continue }
+    const name = m[2].toLowerCase(), selfClosing = /(?:^|[\s"'])\/\s*$/.test(m[3]); i += m[0].length
+    if (m[1]) { const at = stack.map(e => e.name).lastIndexOf(name); if (at >= 0) stack.length = at; out.push(m[0]); continue }
+    if (!foreign() && (name === 'template' || name === 'select')) { let depth = 1, stop = html.length; const raw = ['textarea', 'style', 'title', 'xmp'].map(t => `<${t}(?=[\\s/>])(?:[^>\\"']|\\"[^\\"]*\\"|'[^']*')*>[\\s\\S]*?(?:</${t}(?=[\\s/>])(?:[^>\\"']|\\"[^\\"]*\\"|'[^']*')*>|$)`).join('|'); const re = new RegExp(`<!--[\\s\\S]*?(?:--!?>|$)|<script(?=[\\s/>])(?:[^>\\"']|\\"[^\\"]*\\"|'[^']*')*>[\\s\\S]*?(?:</script(?=[\\s/>])(?:[^>\\"']|\\"[^\\"]*\\"|'[^']*')*>|$)|${raw}|<plaintext(?=[\\s/>])[\\s\\S]*$|</?${name}(?=[\\s/>])(?:[^>\\"']|\\"[^\\"]*\\"|'[^']*')*>${name === 'select' ? '|<(?:input|keygen|textarea|template)(?=[\\\\s/>])[^>]*>' : ''}`, 'gi'); re.lastIndex = i; let t; while ((t = re.exec(html))) { if (t[0].startsWith('<!--') || /^<(?:script|textarea|style|title|xmp|plaintext)/i.test(t[0])) continue; if (/^<template/i.test(t[0])) { let d = 1; const tre = /<\/?template(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>/gi; tre.lastIndex = re.lastIndex; let u; while ((u = tre.exec(html))) { d += u[0].startsWith('</') ? -1 : 1; if (!d) break } re.lastIndex = tre.lastIndex; continue } if (/^<(?:input|keygen|textarea)/i.test(t[0])) { stop = t.index; break } if (name === 'select' && /^<select/i.test(t[0])) { stop = re.lastIndex; break } depth += t[0].startsWith('</') ? -1 : 1; if (!depth) { stop = re.lastIndex; break } } out.push(m[0], blank(html.slice(i, stop))); i = stop; continue }
+    if (!foreign() && name === 'script') { let state = 0, stop = html.length; const re = /<!--|<script(?=[\s/>])[^>]*>|<\/script(?=[\s/>])[^>]*>|-->/gi; re.lastIndex = i; let t; while ((t = re.exec(html))) { const tok = t[0].toLowerCase(); if (tok === '<!--') state = Math.max(state, 1); else if (tok.startsWith('<script')) { if (state === 1) state = 2 } else if (tok.startsWith('</script')) { if (state === 2) state = 1; else { stop = re.lastIndex; break } } else if (state === 1) state = 0 } out.push(m[0], blank(html.slice(i, stop))); i = stop; continue }
+    if ((!foreign() && ['textarea', 'title', 'style', 'noscript', 'xmp', 'iframe', 'noembed', 'noframes'].includes(name)) || (foreign() && ['script', 'style'].includes(name) && !selfClosing)) {
+      const close = new RegExp(`</${name}(?=[\\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>`, 'i').exec(html.slice(i)), stop = close ? i + close.index + close[0].length : html.length
+      out.push(m[0], blank(html.slice(i, stop))); i = stop; continue }
+    if (!foreign() && name === 'plaintext') { out.push(m[0], blank(html.slice(i))); break }
+    if (foreign() && (['b', 'big', 'blockquote', 'body', 'br', 'center', 'code', 'dd', 'div', 'dl', 'dt', 'em', 'embed', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'head', 'hr', 'i', 'img', 'li', 'listing', 'menu', 'meta', 'nobr', 'ol', 'p', 'pre', 'ruby', 's', 'small', 'span', 'strong', 'strike', 'sub', 'sup', 'table', 'tt', 'u', 'ul', 'var'].includes(name) || (name === 'font' && /(?:^|[\s\/])(?:color|face|size)(?=[\s=\/>]|$)/i.test(m[3].replace(/"[^"]*"|'[^']*'/g, ' '))))) while (foreign()) stack.pop()
+    if (foreign()) {
+      const enc = [...m[3].matchAll(/(?:^|[\s\/])([a-zA-Z][\w:.-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)].find(a => a[1].toLowerCase() === 'encoding')
+      const integration = stack[stack.length - 1].kind === 'svg' ? ['foreignobject', 'desc', 'title'].includes(name) : ['mi', 'mo', 'mn', 'ms', 'mtext'].includes(name) || (name === 'annotation-xml' && ['text/html', 'application/xhtml+xml'].includes(decodeEntities(enc?.[2] ?? enc?.[3] ?? enc?.[4] ?? '').toLowerCase()))
+      if (name === 'link' || name === 'base') { out.push(blank(m[0])); continue }
+      if (!selfClosing && (integration || name === 'svg' || name === 'math')) stack.push({ name, kind: integration ? 'html' : name })
+    } else if (!selfClosing && (name === 'svg' || name === 'math')) stack.push({ name, kind: name })
+    out.push(m[0]) }
+  return out.join('')
 }
-const linkTags = html => tagAttrs(html, 'link')
-const resolveHref = (pg, href) => {
-  const clean = decodeEntities(href).replace(/[\t\n\r]/g, '').trim().replace(/\\/g, '/').split(/[?#]/)[0]
-  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(clean) || clean.startsWith('//')) return '\0' + clean
+const tagAttrs = (html, name) => {
+  const bare = blankForeign(html).replace(/<!--(?:>|->|[\s\S]*?(?:--!?>|$))/g, '')
+    .replace(/<\/?[a-zA-Z][\w-]*(?:[^>"']|"[^"]*"|'[^']*')*>/g, tag => new RegExp(`^<\/?(?:link|base|plaintext)(?=[\\s/>])`, 'i').test(tag) ? tag : ' ')
+  return [...bare.matchAll(new RegExp(`<${name}(?=[\\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>`, 'gi'))].map(m => {
+    const attrs = {}
+    for (const a of m[0].matchAll(/(?:^|[\s\/])([a-zA-Z][a-zA-Z0-9-]*)(?=[\s=\/>])(?:[ \t\n\r\f]*=[ \t\n\r\f]*(?:"([^"]*)"|'([^']*)'|([^ \t\n\r\f>]+)))?/g)) if (!(a[1].toLowerCase() in attrs)) attrs[a[1].toLowerCase()] = decodeEntities(a[2] ?? a[3] ?? a[4] ?? '')
+    return { attrs, at: m.index } })
+}
+const linkTags = html => tagAttrs(html, 'link'), resolveHref = (pg, href) => {
+  const clean = href.replace(/%2f/gi, '/').replace(/%5c/gi, '\\').replace(/[\t\n\r]/g, '').replace(/^[\x00-\x20]+|[\x00-\x20]+$/g, '').replace(/\\/g, '/').split(/[?#]/)[0]
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(clean) || clean.startsWith('//')) return '\0/' + clean
   const parts = clean.startsWith('/') ? [] : pg.split('/').slice(0, -1)
-  for (const rawSeg of clean.split('/')) {
-    const seg = rawSeg.replace(/%2e/gi, '.')
-    if (seg === '..') parts.pop()
-    else if (seg && seg !== '.') parts.push(seg)
-  }
-  return parts.join('/')
+  for (const rawSeg of clean.split('/')) { const seg = rawSeg.replace(/%([0-9a-f]{2})/gi, (m, h) => { const c = String.fromCharCode(parseInt(h, 16)); return /[A-Za-z0-9\-._~]/.test(c) ? c : m }); if (seg === '..') parts.pop(); else if (seg && seg !== '.') parts.push(seg) }
+  return parts.join('/') + (/(?:^|\/)(?:\.\.?)?$/.test(clean) && clean ? '/' : '')
 }
 const sheetLive = (pg, html, want) => {
-  const base = tagAttrs(html, 'base').find(a => a.href)
-  const from = base ? resolveHref(pg, base.href.endsWith('/') ? base.href + 'index.html' : base.href) : pg
-  return linkTags(html).some(a => resolveHref(from, a.href ?? '') === want && /(?:^|\s)stylesheet(?:\s|$)/i.test(a.rel ?? '') && !/(?:^|\s)alternate(?:\s|$)/i.test(a.rel ?? '') && !('disabled' in a) && (a.type === undefined || /^\s*text\/css\s*$/i.test(a.type)) && (a.media === undefined || /^\s*(?:all|screen)\s*$/i.test(a.media)))
+  const bases = tagAttrs(html, 'base')
+  return linkTags(html).some(({ attrs: a, at }) => {
+    const base = bases.find(b => b.at < at && 'href' in b.attrs)?.attrs.href.replace(/[\t\n\r]/g, '').trim()
+    const from = base === undefined || base === '' || /^[?#]/.test(base) ? pg : resolveHref(pg, base.endsWith('/') ? base + 'index.html' : /(?:^|\/)(?:\.|\.\.)$/.test(base) ? base + '/index.html' : base)
+    return resolveHref(from, a.href ?? '') === want && /(?:^|\s)stylesheet(?:\s|$)/i.test(a.rel ?? '') && !/(?:^|\s)alternate(?:\s|$)/i.test(a.rel ?? '') && !('disabled' in a) && (a.type === undefined || /^\s*(?:text\/css)?\s*$/i.test(a.type)) && (a.media === undefined || a.media.trim() === '' || a.media.split(',').some(q => { q = q.trim().toLowerCase(); if (!/^(?:(?:only|not)\s+)?(?:[a-z-]+(?:\s+and\s+\([^()]+:[^()]+\))*|\([^()]+:[^()]+\)(?:\s+and\s+\([^()]+:[^()]+\))*)$/.test(q)) return false; if (q.startsWith('(') || q.startsWith('not (')) return true; const t = q.match(/^(only|not)?\s*([a-z-]+)/); return t ? (t[1] === 'not' ? t[2] !== 'screen' && t[2] !== 'all' : t[2] === 'all' || t[2] === 'screen') : false })) })
 }
-
 test('#2105 token 前提：kit.css 的 --radius-1 恰定義一處、在 :root 且為 4px，全樹其他 CSS 不重定義，間距 token 定義恰釘', () => {
   const defs = radiusDefinitions(read('ui/themes/base/kit.css'))
   assert.deepEqual(defs, [{ token: '--radius-1', value: '4px' }], 'kit.css 的 --radius-1 應恰定義一處且為 4px')
@@ -86,6 +93,7 @@ test('#2105 token 前提：kit.css 的 --radius-1 恰定義一處、在 :root �
   assert.notDeepEqual(kitScopeDefs('.m-body{--radius-1:4px}'), { root: kitRoot, mBody: {} })
   assert.notDeepEqual(kitScopeDefs('@media print{:root{--radius-1:4px}}'), { root: kitRoot, mBody: {} })
   assert.notDeepEqual(kitScopeDefs('@property --radius-1{initial-value:4px}'), { root: kitRoot, mBody: {} })
+  for (const fake of ['/* :root{--radius-1:4px} */', '.a{content:":root{--radius-1:4px}"}', 'html:root{--radius-1:4px}', ':root:hover{--radius-1:4px}', ':root,.never{--radius-1:4px}']) assert.notDeepEqual(kitScopeDefs(fake + ':root{--sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:24px}'), { root: kitRoot, mBody: {} }, fake); assert.equal(radiusDefinitions(':root{--radius-1:9px}:root{--radius-1:4px}').length, 2, '重複 :root 定義靠定義數恰釘擋')
   assert.notDeepEqual(kitScopeDefs(':root{--radius-1:4px}.never{--sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:24px}'), { root: kitRoot, mBody: {} })
   const cssFiles = fs.readdirSync(path.join(root, 'ui'), { recursive: true })
     .map(f => String(f).split(path.sep).join('/'))
@@ -97,6 +105,7 @@ test('#2105 token 前提：kit.css 的 --radius-1 恰定義一處、在 :root �
     assert.deepEqual(radiusDefinitions(read(`ui/${f}`)), [], `ui/${f} 不應重定義 --radius-1`)
     assert.deepEqual(spDefinitions(read(`ui/${f}`)), [], `ui/${f} 不應重定義 --sp-1～--sp-5，間距 token 備援豁免靠這組定義`)
     assert.deepEqual(tokenPropertyRegistrations(read(`ui/${f}`)), [], `ui/${f} 不應以 @property 註冊 --radius-1／--sp-1～--sp-5，沒給 initial-value 的註冊也會改變繼承`)
+    assert.doesNotMatch(maskCommentsAndStrings(read(`ui/${f}`)), /@import(?![\w-])/i, `ui/${f} 不應以 @import 帶入未掃的樣式重定義 token`)
   }
   assert.deepEqual(tokenPropertyRegistrations('@property --radius-1{syntax:"*";inherits:false}'), ['--radius-1'])
   assert.deepEqual(tokenPropertyRegistrations('@property --sp-2{syntax:"*";inherits:false}'), ['--sp-2'])
@@ -104,7 +113,9 @@ test('#2105 token 前提：kit.css 的 --radius-1 恰定義一處、在 :root �
   assert.deepEqual(tokenPropertyRegistrations('.a{content:"@property --radius-1"}'), [])
   assert.deepEqual(tokenPropertyRegistrations('@property --radius\\-1{inherits:false}'), ['--radius-1'])
   assert.deepEqual(tokenPropertyRegistrations('@property --radius-10{inherits:false}'), [])
-  assert.match(maskCommentsAndStrings('@import url("evil.css");'), /@import(?![\w-])/i)
+  assert.deepEqual(tokenPropertyRegistrations('@propert\\79 --radius-1{inherits:false}'), ['--radius-1'], '跳脫 @property 關鍵字字尾遮罩後與變數名黏連，也要認出 token 註冊')
+  assert.deepEqual(tokenPropertyRegistrations('@propert\\79\t--sp-2{inherits:false}'), ['--sp-2']); assert.deepEqual(tokenPropertyRegistrations('@property --radius-1{syntax:"<length>";inherits:false;initial-value:9px}'), ['--radius-1'], '改值註冊也要擋'); assert.deepEqual(tokenPropertyRegistrations('@property--radius-10{inherits:false}'), []); assert.deepEqual(tokenPropertyRegistrations('@propertyx--radius-1{inherits:false}'), [])
+  assert.match(maskCommentsAndStrings('@import url("evil.css");'), /@import(?![\w-])/i); assert.match(maskCommentsAndStrings('@\\69mport url("evil.css");'), /@import(?![\w-])/i, '跳脫 @import 也要認')
   assert.doesNotMatch(maskCommentsAndStrings('/* @import url("evil.css"); */ .a{border-radius:6px}'), /@import(?![\w-])/i)
   const spDefs = spDefinitions(read('ui/themes/base/kit.css'))
   for (const [tok, value] of Object.entries(SP_TOKENS)) {
@@ -116,7 +127,7 @@ test('#2105 token 前提：kit.css 的 --radius-1 恰定義一處、在 :root �
   assert.deepEqual(radiusDefinitions('/* @property --radius-1{initial-value:9px} */ .a{border-radius:var(--radius-1)}'), [])
   assert.deepEqual(radiusDefinitions('.a{content:";--radius-1:9px"}'), [])
   assert.deepEqual(radiusDefinitions(':root{--radius\\-1:9px}'), [{ token: '--radius-1', value: '9px' }])
-  assert.deepEqual(radiusDefinitions('@property --radius\\-1{initial\\-value:9px}'), [{ token: '--radius-1', value: '9px' }])
+  assert.deepEqual(radiusDefinitions('@property --radius\\-1{initial\\-value:9px}'), [{ token: '--radius-1', value: '9px' }]); assert.deepEqual(radiusDefinitions('@propert\\79 --radius-1{initial-value:9px}'), [{ token: '--radius-1', value: '9px' }])
 })
 
 test('#2105 launch-stage 圓角：宣告數恰釘（圓角 3 條、間距 13 條）、圓角值恰為實測 50%／50%／999px、寫死 px 恰一處、等值 4px 寫死零處、非 px 白名單恰 50% 兩處、間距寫死恰四處，新增寫死／非 px／間接引用都要更新守門', () => {
@@ -170,6 +181,9 @@ test('#2105 圓角掃描規則：大小寫、小數、科學記號與開頭小�
   assert.deepEqual(scanRadius('.a{border-radius:4px 6px / 4px}').exact.map(d => d.px), ['4px', '4px'])
   assert.deepEqual(scanRadius('.a{border-top-left-radius:4px;border-start-start-radius:4px}').exact.map(d => d.px), ['4px', '4px'])
   assert.deepEqual(scanRadius('.a{-webkit-border-radius:4px;-moz-border-radius:4px;-moz-border-radius-topleft:4px}').exact.map(d => d.px), ['4px', '4px', '4px'])
+  assert.deepEqual(scanRadius('.a{-khtml-border-radius:4px;-o-border-radius:4px;-ms-border-radius:4px;-o-border-top-left-radius:4px;-ms-border-start-start-radius:4px;-khtml-border-radius-topleft:4px}').exact.map(d => d.px), ['4px', '4px', '4px', '4px', '4px', '4px'], '通用廠商前綴圓角（含四角分寫與舊角名）都要掃')
+  assert.deepEqual(scanRadius('.a{-webkit-clip-path:inset(0 round 4px);-o-shape-outside:inset(0 round 4px)}').exact.map(d => d.px), ['4px', '4px'], '前綴 clip-path／shape-outside 的 round 歸圓角桶')
+  assert.deepEqual(scanRadius('.a{-webkit-padding-start:8px;-ms-margin-top:8px;-khtml-gap:8px}').spacingPx.map(d => d.px), ['8px', '8px', '8px'], '前綴間距屬性也要掃'); assert.deepEqual(scanRadius('.a{border-spacing:8px;-webkit-border-vertical-spacing:8px;-webkit-border-horizontal-spacing:8px;shape-margin:8px}').spacingPx.map(d => d.px), ['8px', '8px', '8px', '8px'], 'border-spacing／shape-margin 也要掃')
   assert.deepEqual(scanRadius('.a{border:2px solid red;outline-offset:4px}').decls, [])
   assert.deepEqual(scanRadius('.a{clip-path:inset(0 round 4px)}').exact.map(d => d.px), ['4px'])
   assert.deepEqual(scanRadius('.a{shape-outside:inset(0 round 4px)}').exact.map(d => d.px), ['4px'])
@@ -189,7 +203,7 @@ test('#2105 圓角掃描規則：大小寫、小數、科學記號與開頭小�
   assert.deepEqual(scanRadius('.a{--x:var(--x);border-radius:var(--x,6px)}').exact, [])
   assert.deepEqual(scanRadius('.a{--x:var(--radius-1,4px);border-radius:var(--x)}').exact, [])
   assert.deepEqual(scanRadius('.a{--x:4PX;border-radius:calc(VAR( --x ) + 2px)}').exact.map(d => d.px), ['4PX'])
-  assert.deepEqual(scanRadius('@property --x{syntax:"<length>";inherits:false;initial-value:4px} .a{border-radius:var(--x)}').exact.map(d => d.px), ['4px'])
+  assert.deepEqual(scanRadius('@property --x{syntax:"<length>";inherits:false;initial-value:4px} .a{border-radius:var(--x)}').exact.map(d => d.px), ['4px']); assert.deepEqual(scanRadius('@propert\\79 --x{initial-value:4px} .a{border-radius:var(--x)}').exact.map(d => d.px), ['4px'], '黏連 @property 的 initial-value 間接寫死也要追')
   assert.deepEqual(scanRadius('/* @property --x{initial-value:4px} */ .a{border-radius:var(--x)}').exact, [])
   assert.deepEqual(scanRadius('.a{--pád:4px;border-radius:var(--pád)}').exact.map(d => d.px), ['4px'])
   assert.deepEqual(scanRadius('.a{margin:var(--pad)} .b{--pad:8px}').spacingPx.map(d => [d.px, d.via]), [['8px', '--pad']])
@@ -231,7 +245,7 @@ test('#2105 載入 launch-stage 的頁面都有以啟用中的 link 載入定義
   assert.equal(sheetLive('pages/chat/chat.html', '<!-- <link rel="stylesheet" href="../../parts/launch-stage.css"> -->', 'parts/launch-stage.css'), false)
   assert.equal(sheetLive('pages/chat/chat.html', '<link rel="stylesheet" href="../../parts/launch-stage.css.evil">', 'parts/launch-stage.css'), false)
   assert.equal(sheetLive('pages/chat/chat.html', '<link rel="stylesheet" href="../../parts/launch-stage.css" href="../../themes/base/kit.css">', 'themes/base/kit.css'), false, '重複 href 瀏覽器只取第一個，後面藏的 kit.css 不算載入')
-  for (const fake of ['<link rel="stylesheet" media="not all" href="../../themes/base/kit.css">', '<link rel="alternate stylesheet" href="../../themes/base/kit.css">', '<link rel="preload" href="../../themes/base/kit.css">', '<link rel="stylesheet" disabled href="../../themes/base/kit.css">', '<link rel="stylesheet" href="../../evil/themes/base/kit.css">', '<link rel="stylesheet" type="text/plain" href="../../themes/base/kit.css">', '<script>const s = "<link rel=stylesheet href=../../themes/base/kit.css>"</script>', '<textarea><link rel="stylesheet" href="../../themes/base/kit.css"></textarea>', '<div title="<link rel=stylesheet href=../../themes/base/kit.css>"></div>', '<noscript><link rel="stylesheet" href="../../themes/base/kit.css"></noscript>']) {
+  for (const fake of ['<link rel="stylesheet" media="not all" href="../../themes/base/kit.css">', '<link rel="alternate stylesheet" href="../../themes/base/kit.css">', '<link rel="preload" href="../../themes/base/kit.css">', '<link rel="stylesheet" disabled href="../../themes/base/kit.css">', '<link rel="stylesheet" href="../../evil/themes/base/kit.css">', '<link rel="stylesheet" type="text/plain" href="../../themes/base/kit.css">', '<script>const s = "<link rel=stylesheet href=../../themes/base/kit.css>"</script>', '<textarea><link rel="stylesheet" href="../../themes/base/kit.css"></textarea>', '<div title="<link rel=stylesheet href=../../themes/base/kit.css>"></div>', '<noscript><link rel="stylesheet" href="../../themes/base/kit.css"></noscript>', '<script><link rel="stylesheet" href="../../themes/base/kit.css">', '<textarea><link rel="stylesheet" href="../../themes/base/kit.css">', '<title><link rel="stylesheet" href="../../themes/base/kit.css">', '<plaintext><link rel="stylesheet" href="../../themes/base/kit.css">', '<plaintext/><link rel="stylesheet" href="../../themes/base/kit.css">', '<script/><link rel="stylesheet" href="../../themes/base/kit.css">', '<link rel="stylesheet" href="themes/base/kit.css"><base href="../../">', '<base href=""><base href="../../"><link rel="stylesheet" href="themes/base/kit.css">', '<base href><base href="../../"><link rel="stylesheet" href="themes/base/kit.css">', '<base href=" "><base href="../../"><link rel="stylesheet" href="themes/base/kit.css">', '<link-x rel="stylesheet" href="../../themes/base/kit.css">', '<base-x href="../../"><link rel="stylesheet" href="themes/base/kit.css">', '<svg><link rel="stylesheet" href="../../themes/base/kit.css"></svg>', '<math><link rel="stylesheet" href="../../themes/base/kit.css"></math>', '<svg><base href="../../"></svg><link rel="stylesheet" href="themes/base/kit.css">', '<link rel="stylesheet" href="../../themes/base/kit&amp;#47;css">', '<link rel="stylesheet" href="%252e%252e/%252e%252e/themes/base/kit.css">', '<template><template></template><link rel="stylesheet" href="../../themes/base/kit.css"></template>', '<link rel="stylesheet" xlink:href="../../themes/base/kit.css">', '<link rel="stylesheet" _href="../../themes/base/kit.css">', '<link x:rel="stylesheet" href="../../themes/base/kit.css">', '<select><link rel="stylesheet" href="../../themes/base/kit.css"></select>', '</ <link rel="stylesheet" href="../../themes/base/kit.css"> >', '<svg><font title=" color=x"><link rel="stylesheet" href="../../themes/base/kit.css"></font></svg>', '<math><annotation-xml encoding=" text/html "><link rel="stylesheet" href="../../themes/base/kit.css"></annotation-xml></math>', '<link rel="stylesheet" href="../../themes/base/kit.css/">', '<link rel="stylesheet" href="../../themes/base/kit.css/.">', '<link rel="stylesheet" href="..&SOL;..&SOL;themes/base/kit.css">', '<link rel="stylesheet" href="../../themes/base/kit&periodcss">', '<link rel="stylesheet" media="print" href="../../themes/base/kit.css">', '<link rel="stylesheet" media="not screen" href="../../themes/base/kit.css">', '<link rel="stylesheet" media="print," href="../../themes/base/kit.css">', '<link rel="stylesheet" media="tv" href="../../themes/base/kit.css">', '<link rel="stylesheet" media="," href="../../themes/base/kit.css">', '<link rel="stylesheet" media="not screen and (min-width:1px)" href="../../themes/base/kit.css">', '<select><!-- </select> --><link rel="stylesheet" href="../../themes/base/kit.css"></select>', '<select><script>const s="</select>"</script><link rel="stylesheet" href="../../themes/base/kit.css"></select>', '<script><!--<script></script><link rel="stylesheet" href="../../themes/base/kit.css"></script>', '<template><textarea></template></textarea><link rel="stylesheet" href="../../themes/base/kit.css"></template>', '<select><template><input></template><link rel="stylesheet" href="../../themes/base/kit.css"></select>', '<select><template></select></template><link rel="stylesheet" href="../../themes/base/kit.css"></select>', '<math><annotation-xml x:encoding="text/html"><link rel="stylesheet" href="../../themes/base/kit.css"></annotation-xml></math>', '<base href="javascript:x"><link rel="stylesheet" href="themes/base/kit.css">', '<link rel="stylesheet" media="screen and" href="../../themes/base/kit.css">', '<link rel="stylesheet" media="(min-width:)" href="../../themes/base/kit.css">', '<link rel="stylesheet" media="screen;" href="../../themes/base/kit.css">']) {
     assert.equal(sheetLive('pages/chat/chat.html', fake, 'themes/base/kit.css'), false, fake)
   }
   assert.equal(sheetLive('pages/chat/chat.html', '<link rel="stylesheet" type="text/css" href="../../themes/base/kit.css">', 'themes/base/kit.css'), true)
@@ -241,6 +255,8 @@ test('#2105 載入 launch-stage 的頁面都有以啟用中的 link 載入定義
   assert.equal(sheetLive('pages/chat/chat.html', '<link rel="styleshee&#116;" href="../../parts/launch-stage.css">', 'parts/launch-stage.css'), true)
   assert.equal(sheetLive('pages/chat/chat.html', '<base href="../../"><link rel="stylesheet" href="parts/launch-stage.css">', 'parts/launch-stage.css'), true)
   assert.equal(sheetLive('pages/chat/chat.html', '<base href="https://evil.example/"><link rel="stylesheet" href="themes/base/kit.css">', 'themes/base/kit.css'), false)
+  for (const real of ['<link rel="stylesheet" media="" href="../../themes/base/kit.css">', '<link rel="stylesheet" media=" " type="" href="../../themes/base/kit.css">', '<link rel="stylesheet" type=" " href="../../themes/base/kit.css">', '<link rel="stylesheet" href="..&sol;..&sol;themes&sol;base&sol;kit&period;css">', '<link rel="stylesheet" href="../../themes/base/kit&#x2e;css">', '<link rel="stylesheet" href="../../themes&#x2f;base/kit.css">', '<link rel="stylesheet" href="../../themes&#47base/kit.css">', '<link rel="stylesheet" href="..%2f..%2fthemes%2fbase%2fkit.css">', '<link rel="stylesheet" href="..%5c..%5cthemes%5cbase%5ckit.css">', '<link rel="stylesheet" href="../../themes/base/kit%2ecss">', '<link rel="stylesheet" href="../../themes/base/%6bit.css">', '<base target="_blank"><base href="../../"><link rel="stylesheet" href="themes/base/kit.css">', '<script-x><link rel="stylesheet" href="../../themes/base/kit.css"></script-x>', '<svg><foreignObject><link rel="stylesheet" href="../../themes/base/kit.css"></foreignObject></svg>', '<link rel="stylesheet" x:disabled href="../../themes/base/kit.css">', '<svg><font color><link rel="stylesheet" href="../../themes/base/kit.css"></font></svg>', '<link rel="stylesheet" href="..&Tab;/..&sol;themes/base/kit.css">', '<link rel="stylesheet" href="../../themes/base/kit&NewLine;.css">', '<link rel="stylesheet" href="\x01../../themes/base/kit.css">', '<link rel="stylesheet" media="(min-width:1px)" href="../../themes/base/kit.css">', '<link rel="stylesheet" media="not print" href="../../themes/base/kit.css">', '<link rel="stylesheet" media="print, screen" href="../../themes/base/kit.css">', '<!--><link rel="stylesheet" href="../../themes/base/kit.css">', '<!---><link rel="stylesheet" href="../../themes/base/kit.css">', '<select><input><link rel="stylesheet" href="../../themes/base/kit.css">', '<svg><plaintext></svg><link rel="stylesheet" href="../../themes/base/kit.css">', '<svg><title><link rel="stylesheet" href="../../themes/base/kit.css"></title></svg>', '<link rel="stylesheet" href="..&percnt;2f..&percnt;2fthemes/base/kit.css">', '<link rel="stylesheet" href="../../themes/base/kit&#X2e;css">', '<link rel="stylesheet" href="../../themes/base/kit.css&num;x">', '<link rel="stylesheet" href="../../themes/base/kit.css&quest;v=1">', '<select><select><link rel="stylesheet" href="../../themes/base/kit.css"></select>', '<math><annotation-xml encoding="text/html"><link rel="stylesheet" href="../../themes/base/kit.css"></annotation-xml></math>']) assert.equal(sheetLive('pages/chat/chat.html', real, 'themes/base/kit.css'), true, real)
+  assert.equal(sheetLive('pages/chat/chat.html', '<base href="../../parts/launch-stage.css/.."><link rel="stylesheet" href="launch-stage.css">', 'parts/launch-stage.css'), true, 'base 點段解析'); assert.equal(sheetLive('pages/chat/chat.html', '<base href="../../parts/."><link rel="stylesheet" href="launch-stage.css">', 'parts/launch-stage.css'), true); assert.equal(sheetLive('pages/chat/chat.html', '<link rel="stylesheet" href="../../parts/launch&hyphen;stage.css">', 'parts/launch-stage.css'), true)
 })
 
 test('#2105 kit.css 載入判定：註釋裡的假連結、data-href、假檔名與純文字不算載入，真 link 才算', () => {
