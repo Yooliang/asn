@@ -101,7 +101,6 @@ test('#2690 電腦的通知詳情頁用同一份判斷', () => {
   assert.match(html, /<div class="nt-body" v-else-if="row\.rest">/)
 })
 
-// ---------- 額度恢復 ----------
 const NOW = Date.parse('2026-12-08T09:00:00Z')
 const MIN = 60_000
 const SENT = NOW - 60 * MIN   // 通知寄出的時間
