@@ -512,7 +512,6 @@ pub struct Core {
     /// 收發室 worker 一輪只交一封（todo-next-185）：已把一封交給 worker、它這一輪還沒結束（記下交出去的時間）。
     /// 這段時間再來的信與群組訊息先留著不處理（信留在信箱、群組游標不前進），這一輪結束才收下一封；處理中再送進去的信可能轉交失敗
     fwd_turn_open: Option<u64>,
-    /// 有信或群組訊息因為上面這個先留著；這一輪結束時要馬上再拉一次
     fwd_gated: bool,
     respond_sent: String,
     active: HashMap<PartnerId, u64>,
@@ -534,7 +533,6 @@ pub struct Core {
     bounce_notices: HashSet<MailId>,
     room_fail_notices: HashMap<fail_notice::NoticeKey, (u64, u32)>,
     pub(super) worker_fails: u32,
-    /// 同一種被擋原因連續幾次就換一輪新對話（#2146 ③）：計數與換輪狀態
     pub(super) rotate: rotate::RotateState,
     /// 已經通知過送錯的編號（每個編號只通知一次）
     misroute_notified: HashSet<MailId>,
