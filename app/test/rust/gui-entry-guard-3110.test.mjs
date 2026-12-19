@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { rustShape } from '../helpers/hint-registry-scan.mjs'
+import { rustShape } from '../helpers/rust-source-scan.mjs'
 import { ALLOWED, DEAD, GATE_ALLOWED, GATE_PATTERNS, SRC, assertArms, callSites, countOf, fnText, implFnText, norm, read, scanText, scanWith, tally } from '../helpers/gui-entry-scan-3110.mjs'
 
 test('#3110 GUI 入口呼叫點逐項登記：正式 Rust 碼的 gui_path／spawn_gui／start_in_workspace*／spawn_in_workspace_clean／.start(帶參數／.spawn(&與三參數／runner.spawn*／dir.gui 直取與巢狀／閉包解構／UFCS 與 use as 別名 UFCS 與函式指標／r# 前綴與放行清單逐項（檔案、impl、所在函式、被呼叫名、次數）相同，新增未登記入口紅燈', () => {
