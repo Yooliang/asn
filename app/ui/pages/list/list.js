@@ -184,6 +184,7 @@ import { useWideDevice } from './use-wide-device.mjs'
 import { withCloudKeys } from '../../lib/settings/wide-device.mjs'
 import { AsnNoticePage, useNarrowNotice } from '../../parts/notice-page.mjs'
 import { AsnNoticeFeedList } from '../../parts/notice-feed-list.mjs'
+import { AsnNoticeDetail } from '../../parts/notice-detail.mjs'
 import { AsnRosterRow } from '../../parts/roster-row.mjs'
 import { AsnGroupHead } from '../../parts/group-head.mjs'
 import { UsageSheet } from '../../lib/usage/usage-bar.mjs'
@@ -626,6 +627,7 @@ app.component('asn-acct-tabs', AsnAcctTabs)
 app.component('asn-page-head', AsnPageHead)
 app.component('asn-notice-list', AsnNoticeList)
 app.component('asn-notice-feed-list', AsnNoticeFeedList)
+app.component('asn-notice-detail', AsnNoticeDetail)
 app.component('asn-roster-row', AsnRosterRow)
 app.component('asn-group-head', AsnGroupHead)
 await loadAvatarStyle(currentAvatarStyle())
