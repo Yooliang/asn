@@ -141,3 +141,4 @@ export async function handleSecretAction(deps: LaunchDeps, me: { id: string }, a
   }
   return { status: 404, body: { error: "not_found" } };
 }
+export { CIPHER_RE, PUB_RE };
