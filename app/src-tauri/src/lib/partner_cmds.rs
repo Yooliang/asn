@@ -37,8 +37,9 @@ async fn ask_disk_root_consent(handle: &AppHandle, picked: &str) -> bool {
 pub(super) async fn launch_cwd_browse(app: State<'_, App>, handle: AppHandle) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
     let start = identity::home_dir();
+    let browse_handle = handle.clone();
     let picked = tokio::task::spawn_blocking(move || {
-        let mut b = handle.dialog().file().set_title("選擇工作資料夾");
+        let mut b = browse_handle.dialog().file().set_title("選擇工作資料夾");
         if start.is_dir() {
             b = b.set_directory(&start);
         }
