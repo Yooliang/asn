@@ -226,7 +226,6 @@
     "app/ui/pages/list/use-tabs-prefs.mjs": 3,
     "app/ui/pages/login/login.js": 2,
     "app/ui/pages/setup-progress/setup-progress.js": 2,
-    "app/ui/pages/shot/shot.js": 2,
-    "app/ui/pages/toast/toast.js": 1
+    "app/ui/pages/shot/shot.js": 2
   }
 }
