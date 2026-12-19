@@ -400,7 +400,7 @@ export default {
     { op: 'notMatch', pat: /call\(\s*['"]open_machine_log_dir['"]\s*,/, why: 'open_machine_log_dir：前端不能帶路徑參數', from: 'open-log-dir-guard.test.mjs:16' },
     { op: 'match', pat: /partnerOp: body => invoke\('relay_partner_op', \{ body \}\)/, why: '接線：名單右鍵用 menuItems（不另寫判斷、不重複切換模型）；喚醒按鈕與圖示；接班舊介面已清掉', from: 'partner-ops-ui.test.mjs:133', lf: true },
     { op: 'match', pat: /partnerOps: ids => invoke\('relay_partner_ops', \{ ids \}\)/, why: '接線：名單右鍵用 menuItems（不另寫判斷、不重複切換模型）；喚醒按鈕與圖示；接班舊介面已清掉', from: 'partner-ops-ui.test.mjs:133', lf: true },
-    { op: 'has', pat: "invoke('relay_attachment_save', { id, name })", why: '守門：另存走 Rust 的系統對話框——前端沒有 fs／dialog 權限、reveal 不帶路徑、save 只多帶一個建議檔名', from: 'photo.test.mjs:425' },
+    { op: 'has', pat: "call('relay_attachment_save', { id, name })", why: '守門：另存走 Rust 的系統對話框——前端沒有 fs／dialog 權限、reveal 不帶路徑、save 只多帶一個建議檔名', from: 'photo.test.mjs:425' },
     { op: 'match', pat: /subscribe\('attach-cache-cleared', \(\) => shownPhotos\.clear\(\)\)/, why: '看大圖記住的圖：登入、登出、Rust 通知快取清空時都丟掉；到期時間交給 Rust（#1493）', from: 'photo.test.mjs:466' },
     { op: 'match', pat: /getChatPins: \(\) => invoke\('auth_chat_pins_get'\)/, why: '接線：電腦與手機都接上同步；手機搜尋時不再藏起釘選那一組；封存優先', from: 'pins-sync.test.mjs:279' },
     { op: 'match', pat: /setChatPins: pins => invoke\('auth_chat_pins_set', \{ pins \}\)/, why: '接線：電腦與手機都接上同步；手機搜尋時不再藏起釘選那一組；封存優先', from: 'pins-sync.test.mjs:280' },
