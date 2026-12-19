@@ -80,14 +80,10 @@ pub struct AccountInfo {
     pub plan: String,
     pub org: String,
     pub current: bool,
-    /// 已經在帳號庫裡（`list` 一律 true；`current_login` 才可能是 false）
     pub saved: bool,
-    /// 存的登入不完整（權杖檔沒有 refreshToken）：不能切換過去。只是布林，不含任何權杖內容
     pub login_incomplete: bool,
-    /// 上次確認可用的時間（毫秒）：切走前核對成功時記下（#1512 C）。沒記過、讀不懂是 None。只是時間
     #[serde(skip_serializing_if = "Option::is_none")]
     pub usable_at_ms: Option<i64>,
-    /// `plan` 取自哪個欄位（只給記錄用，不上報、不進介面）：`PLAN_FROM_*` 之一，沒有值是 `PLAN_FROM_NONE`
     #[serde(skip)]
     pub plan_from: &'static str,
 }
@@ -156,7 +152,7 @@ async fn off_main<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> 
 pub async fn claude_accounts_list() -> Result<Vec<AccountInfo>, String> {
     off_main(|| {
         let _g = lock_as("list");
-        list(&claude_home())
+        list_in(&claude_home(), std::env::var_os("CLAUDE_CONFIG_DIR"))
     })
     .await
 }
@@ -171,7 +167,7 @@ pub async fn claude_account_current() -> Result<Option<AccountInfo>, String> {
             crate::claude_login::log(&format!("{}：{why}", crate::claude_login::UNREADABLE_TEXT));
             return Err(crate::claude_login::UNREADABLE_TEXT.to_string());
         }
-        Ok(current_login(&home))
+        Ok(current_login_in(&home, std::env::var_os("CLAUDE_CONFIG_DIR")))
     })
     .await?
 }
@@ -217,10 +213,9 @@ pub fn local_switch(email: &str) -> Result<SwitchOutcome, String> {
     let _g = lock_as("local_switch_recheck");
     recheck_switched(&home, out, seq, &cfg, std::time::Duration::from_millis(150)).map_err(|e| e.to_string())
 }
-/// 帳號庫清單（遠端回報用）
 pub fn local_list() -> Vec<AccountInfo> {
     let _g = lock_as("local_list");
-    list(&claude_home())
+    list_in(&claude_home(), std::env::var_os("CLAUDE_CONFIG_DIR"))
 }
 pub fn save_after_phone_login(home: &Path) -> R<AccountInfo> {
     let _g = lock_as("login_phone_after");
@@ -249,6 +244,9 @@ mod hold_tests;
 #[path = "claude_accounts/tests.rs"]
 #[cfg(test)]
 mod tests;
+#[path = "claude_accounts/config_dir_tests.rs"]
+#[cfg(test)]
+mod config_dir_tests;
 #[path = "claude_accounts/auto_loop_tests.rs"]
 #[cfg(test)]
 mod auto_loop_tests;
@@ -275,7 +273,7 @@ pub use self::auto::{AutoOutcome, ExternalChange, Steady, Watch, AUTO_FIRST, aut
 #[allow(unused_imports)]
 use self::library::{info_of, read_cred, read_usable_at, saved_accounts, write_usable_at};
 #[allow(unused_imports)]
-pub use self::library::{current_email, current_identity, current_login, delete, identity_in_text, library_suspect, list, migrate_legacy, save_current};
+pub use self::library::{current_email, current_identity, current_login_in, delete, identity_in_text, library_suspect, list_in, migrate_legacy, save_current};
 #[allow(unused_imports)]
 use self::profile::{PROFILE_TIMEOUT, access_token, fetch_profile, parse_profile, verdict};
 #[allow(unused_imports)]
@@ -283,7 +281,7 @@ pub use self::profile::{HttpFail, Lookup, OrgInfo, Sub, SubLog, profile_lookup, 
 #[allow(unused_imports)]
 pub(crate) use self::profile::{PROFILE_URL, account_of_profile, fetch_json, org_of_profile};
 #[allow(unused_imports)]
-use self::scan::{Saved, Top, current_fragment, email_of_fragment, field, line_indent, scan_top, skip_value, skip_ws, uuid_of_fragment};
+use self::scan::{Saved, Top, current_fragment, email_of_fragment, field, fragment_at, line_indent, scan_top, skip_value, skip_ws, uuid_of_fragment};
 #[allow(unused_imports)]
 pub use self::scan::{extract_fragment, replace_fragment};
 #[allow(unused_imports)]
