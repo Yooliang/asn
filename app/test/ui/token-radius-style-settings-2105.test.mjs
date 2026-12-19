@@ -282,7 +282,7 @@ function stylesheetHrefs(html) {
     const attrs = tagAttrs(tag)
     const relValue = (attrs.rel ?? '').toLowerCase().split(/\s+/)
     if (!relValue.includes('stylesheet') || relValue.includes('alternate')) continue
-    if ('disabled' in attrs || 'integrity' in attrs) continue
+    if ('disabled' in attrs || 'integrity' in attrs || attrs.title?.trim()) continue
     if (attrs.type && attrs.type.trim().toLowerCase() !== 'text/css') continue
     if (!mediaApplies(attrs.media)) continue
     if (attrs.href?.trim()) hrefs.push(attrs.href.trim().replace(/\\/g, '/'))
@@ -296,6 +296,7 @@ function importHrefs(html) {
     if (tagName !== 'style') continue
     const attrs = tagAttrs(tag)
     if (attrs.type && attrs.type.trim().toLowerCase() !== 'text/css') continue
+    if (attrs.title?.trim()) continue
     if (!mediaApplies(attrs.media)) continue
     let css = decodeEscapes(content.replace(/\/\*[\s\S]*?\*\//g, ' '))
     for (;;) {
@@ -312,6 +313,15 @@ function importHrefs(html) {
   return hrefs
 }
 
+function baseHref(html) {
+  for (const { tag, tagName } of htmlTags(html)) {
+    if (tagName !== 'base') continue
+    const href = tagAttrs(tag).href
+    if (href?.trim()) return href.trim()
+  }
+  return null
+}
+
 test('#2105 token 前提：kit.css 的 --radius-1 為 4px、--sp-2 為 8px，且全樹（含內嵌樣式）只有這一處定義', () => {
   const kit = prepared(read('ui/themes/base/kit.css'))
   const defs = customDefs(read('ui/themes/base/kit.css')).get('--radius-1') ?? []
@@ -324,10 +334,12 @@ test('#2105 token 前提：kit.css 的 --radius-1 為 4px、--sp-2 為 8px，且
     .filter(f => f.endsWith('.css'))
   assert.ok(cssFiles.length >= 10, `只掃到 ${cssFiles.length} 份 CSS，守門可能是空的`)
   assert.deepEqual(customDefs(read('ui/themes/base/kit.css')).get('--sp-2') ?? [], ['8px'], 'kit.css 的 --sp-2 應恰定義一次且為 8px')
+  assert.deepEqual(customDefs(read('ui/themes/base/kit.css')).get('--sp-1') ?? [], ['4px'], 'kit.css 的 --sp-1 應恰定義一次且為 4px（遷移前借用處等值前提）')
   for (const f of cssFiles) {
     if (f === 'themes/base/kit.css') continue
     assert.ok(!customDefs(read(`ui/${f}`)).has('--radius-1'), `ui/${f} 重新定義了 --radius-1，token 值不再逐一相等`)
     assert.ok(!customDefs(read(`ui/${f}`)).has('--sp-2'), `ui/${f} 重新定義了 --sp-2，借用的圓角值不再是 8px`)
+    assert.ok(!customDefs(read(`ui/${f}`)).has('--sp-1'), `ui/${f} 重新定義了 --sp-1`)
   }
   const htmlFiles = fs.readdirSync(uiDir, { recursive: true })
     .map(f => String(f).split(path.sep).join('/'))
@@ -340,6 +352,7 @@ test('#2105 token 前提：kit.css 的 --radius-1 為 4px、--sp-2 為 8px，且
         if (!css) continue
         assert.ok(!customDefs(css).has('--radius-1'), `ui/${f} 內嵌樣式重新定義了 --radius-1`)
         assert.ok(!customDefs(css).has('--sp-2'), `ui/${f} 內嵌樣式重新定義了 --sp-2`)
+        assert.ok(!customDefs(css).has('--sp-1'), `ui/${f} 內嵌樣式重新定義了 --sp-1`)
       }
     }
   }
@@ -438,11 +451,19 @@ test('#2105 載入 style-settings.css 的頁面都有真載入定義 token 的 k
     const html = read(`ui/pages/${f}`)
     const resolved = [...stylesheetHrefs(html), ...importHrefs(html)]
       .map(href => path.posix.normalize(path.posix.join(dir, href.split(/[?#]/)[0])))
-    if (resolved.includes('ui/parts/style-settings.css')) loading.push({ f, resolved })
+    if (resolved.includes('ui/parts/style-settings.css')) loading.push({ f, resolved, html, raw: [...stylesheetHrefs(html), ...importHrefs(html)] })
   }
   assert.deepEqual(loading.map(x => x.f).sort(), ['askpass/askpass.html', 'chat/chat.html', 'list/list.html', 'login/login.html', 'onboard/onboard.html', 'panel/panel.html', 'setup-progress/setup-progress.html', 'toast/toast.html'])
-  for (const { f, resolved } of loading) {
+  for (const { f, resolved, html, raw } of loading) {
     assert.ok(resolved.includes('ui/themes/base/kit.css'), `${f} 用了 var(--radius-1) 卻沒真載入 kit.css`)
+    assert.equal(baseHref(html), null, `${f} 有 <base href> 會改樣式表解析基準，守門的路徑判定不再成立`)
+    raw.forEach((href, idx) => {
+      assert.ok(!/^[a-z][a-z0-9+.-]*:/i.test(href) && !href.startsWith('//'), `${f} 載入外部樣式表 ${href}，不在 token 重定義掃描範圍`)
+      assert.ok(resolved[idx].startsWith('ui/') && fs.existsSync(path.join(root, resolved[idx])), `${f} 載入 ui 樹外或不存在的樣式表 ${href}（解析為 ${resolved[idx]}）`)
+    })
+  }
+  for (const cssFile of ['ui/parts/style-settings.css', 'ui/themes/base/kit.css']) {
+    assert.ok(!/@import\b/i.test(prepared(read(cssFile))), `${cssFile} 不准 @import 外部樣式表重定義 token`)
   }
   assert.deepEqual(stylesheetHrefs('<link rel="stylesheet" href="../../themes/base/kit.css">'), ['../../themes/base/kit.css'])
   assert.deepEqual(stylesheetHrefs('<!-- <link rel="stylesheet" href="kit.css"> -->'), [])
@@ -485,4 +506,8 @@ test('#2105 載入 style-settings.css 的頁面都有真載入定義 token 的 k
   assert.deepEqual(stylesheetHrefs('<link rel="stylesheet" integrity="sha256-AAAA" href="kit.css">'), [])
   assert.deepEqual(stylesheetHrefs('<link rel="styleshee&#116;" href="../../parts/style&#45;settings.css">'), ['../../parts/style-settings.css'])
   assert.deepEqual(stylesheetHrefs('<link rel="stylesheet" href=" ..\\..\\parts\\style-settings.css ">'), ['../../parts/style-settings.css'])
+  assert.deepEqual(stylesheetHrefs('<link rel="stylesheet" title="b" href="kit.css">'), [])
+  assert.deepEqual(importHrefs('<style title="b">@import "kit.css";</style>'), [])
+  assert.equal(baseHref('<base href="../">'), '../')
+  assert.equal(baseHref('<link rel="stylesheet" href="kit.css">'), null)
 })
