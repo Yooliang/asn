@@ -5,7 +5,6 @@ import { routeMail } from '../partner/routing.mjs'
 import { plain } from './text.mjs'
 import { tableRecordRow } from '../notice/notify-sinks.mjs'
 
-// 失敗那一行（#3163）：和下令那台狀態列的字一樣。again＝再按一次有用的原因，後面接同一句
 const failed = reason => `：沒有成功：${reason}`
 const again = reason => `${failed(reason)}，再按一次就會重試`
 
@@ -53,7 +52,6 @@ const isEventCode = code => code === 'op_failed' || code.startsWith('handover_')
 
 export const isChatNote = m => typeof m?.kind === 'string' && m.kind.startsWith('sys:')
 
-// 對話記錄的一列；不認得的代碼（比這一版新的）照後台給的那句內文。rid＝信件編號，往來記錄補回來時靠它不重複
 export function chatNoteEntry({ kind, body, nick, rid, t }) {
   const code = kind.slice(4)
   const event = isEventCode(code) ? true : undefined
@@ -62,7 +60,6 @@ export function chatNoteEntry({ kind, body, nick, rid, t }) {
   return tableRecordRow('chat_note_event', { peer: plain(nick), text: CHAT_NOTE_TEXT[code] }, { rid, t, event })
 }
 
-// 即時收到的信是小字就在這裡收掉，回 true（呼叫端照常 ack、不當一般信）。找不到是哪位夥伴的只寫 log，打開對話時往來記錄會補
 export function takeChatNote(m, { friends, logOf, changed, log, now }) {
   if (!isChatNote(m)) return false
   const { id } = routeMail(friends, m)

@@ -14,13 +14,8 @@ export function unmatchedNote(r) {
   return { many: names.length > 1, names: names.join('、') }
 }
 
-// 背景群組（使用者沒在看）的已讀補查間隔：5 分鐘才問一次後台（#2161 F3）；可見的群組每次都查
 export const RECEIPTS_BACKGROUND_MS = 300_000
 
-// 確認卡片的重整名單（#2161 F3）：只對「看得見的」與「有變動的」群組打 group_confirm_list。
-// 後台建立確認時會經 room_append 寫一則群組訊息（last_seq 加一），所以列的 lastSeq／unread 變了就是可能有新卡片。
-//  timer（60 秒計時器）：只打看得見的；bell（門鈴）：看得見的＋有變動的；其他（start、groupFlow…）：全打並建立快照。
-// isVisible 可回 Promise。回 Set(要打的群組代號)；略過的次數記 cards:skippedBackground
 export function createCardGate({ counter = null } = {}) {
   let prev = new Map()
   return async function pick(why, ids, { rowOf, isVisible }) {
@@ -167,7 +162,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     const err = postError(text, { signedIn: true, identity: ident })
     if (err) { st.note = err; return false }
     try {
-      const reply = Number.isInteger(opts?.replySeq) && opts.replySeq > 0 ? { reply_to: opts.replySeq } : {}   // 回覆某則訊息：後台記下引用並自動 @ 原作者
+      const reply = Number.isInteger(opts?.replySeq) && opts.replySeq > 0 ? { reply_to: opts.replySeq } : {}
       const r = await api.post({ room: id, body: text, ...(ident.agent ? { from_agent: ident.agent } : {}), ...reply })
       st.note = ''
       const warn = unmatchedNote(r)
