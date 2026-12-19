@@ -326,7 +326,6 @@ const QUOTA_JITTER_MAX_MS: u64 = 60_000;
 const QUOTA_RETRY_MS: u64 = 3_600_000;
 const AUTH_FIRST_PROBE_MS: u64 = 300_000;
 const CHANNEL_RESEND_NOTE: &str = "（收發室）這封因收發室重開重送，上一輪可能做到一半，先確認現況再動手。";
-/// 重送一次還是沒做完
 const CHANNEL_GIVE_UP: &str = "收發室重開時這封信沒有處理完，已重送一次仍沒做完。上一輪可能做到一半，請確認現況後再寄";
 
 /// 額度用完而扣住的個人信（內文只在記憶體；重啟後靠重新拉到的同一封補回）
@@ -524,7 +523,6 @@ pub struct Core {
     dup_held: HashMap<MailId, u64>,
     /// 收發室 worker 的 Claude 額度用完，到這個時間（毫秒）前不送信給 worker；0＝沒有
     quota_until: u64,
-    /// 扣住的原因是收發室登入失效（最近一次扣住的原因；全部送完才清）：群組訊息重送的延遲說明用
     hold_auth: bool,
     held_auth: HashSet<MailId>,
     hold_since: u64,
@@ -536,7 +534,6 @@ pub struct Core {
     fwd_items: HashMap<MailId, HeldItem>,
     fwd_rooms: HashMap<MailId, RoomFwd>,
     late_from: Option<u64>,
-    /// 核對轉交對象：送給 worker 還在進行中的訊息（編號 → (目標, 帶編號的全文)），送錯時用同一份重送一次
     fwd_text: HashMap<MailId, (String, String)>,
     /// 已經因為送錯重送過一次的編號（第二次還是錯就回 Fail）
     misrouted_once: HashSet<MailId>,

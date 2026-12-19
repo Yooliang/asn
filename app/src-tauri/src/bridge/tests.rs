@@ -499,7 +499,6 @@ fn cfg(work: &std::path::Path, sessions: &std::path::Path) -> Config {
 
 fn new_core(fr: &FakeRelay, work: &std::path::Path, sessions: &std::path::Path, sink: Arc<FakeSink>, now: u64) -> Core {
     let relay = Arc::new(Relay::new(fr.url.clone(), "fake-test-key".into(), "T".into(), "T-ASN".into()));
-    // 假的「程序還活著」：pid 99999 以上視為已死
     let alive: Arc<dyn Fn(u32) -> bool + Send + Sync> = Arc::new(|p| p < 90_000);
     let mut c = Core::new(cfg(work, sessions), relay, sink, NONCE, Arc::new(BridgeLog::new(None)), alive, now);
     c.set_created(Arc::new(|p| Some(u64::from(p))));
