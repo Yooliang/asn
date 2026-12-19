@@ -555,7 +555,6 @@ pub struct Core {
     known: super::known::Known,
     pub window_probe: Option<Arc<dyn Fn(u32) -> (bool, Vec<String>) + Send + Sync>>,
     probed: HashMap<u32, (bool, Vec<String>)>,
-    /// 這一次收發室跑著的期間看過的夥伴
     seen_run: HashSet<PartnerId>,
     /// 從名單消失的夥伴 → 第一次發現不見的時間；消失超過 FORGET_AFTER_MS 才把它的名字從 known 拿掉（見該常數）
     missing: HashMap<PartnerId, u64>,
