@@ -13,7 +13,7 @@ const URL_SCHEME: &str = "https://";
 fn path_is_authorize(url: &str) -> bool {
     let Some(rest) = url.strip_prefix(URL_SCHEME) else { return false };
     let Some(at) = rest.find('/') else { return false };
-    AUTHORIZE_PATHS.iter().any(|p| rest[at..].strip_prefix(p).is_some_and(|after| after.is_empty() || after.starts_with(['?', '#', '/'])))
+    AUTHORIZE_PATHS.iter().any(|p| rest[at..].strip_prefix(p).is_some_and(|after| after.is_empty() || after.starts_with(['?', '#'])))
 }
 
 fn is_official_authorize_url(row: &str) -> bool {
