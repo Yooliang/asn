@@ -139,8 +139,22 @@ function plainNonPx(text) {
   return [...text.matchAll(/(?<![\w.])((?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?(?:rem|em|pt|pc|in|cm|mm|q|vw|vh|vi|vb|vmin|vmax|svw|svh|svi|svb|svmin|svmax|lvw|lvh|lvi|lvb|lvmin|lvmax|dvw|dvh|dvi|dvb|dvmin|dvmax|cqw|cqh|cqi|cqb|cqmin|cqmax|ch|ex|cap|ic|lh|rlh|rch|rex|rcap|ric))\b/gi)].map(m => m[1])
 }
 
-function hardcoded(value, defs, seen = new Set()) {
-  const found = { px: [], nonPx: [] }
+function mathHardIn(value) {
+  let rest = value
+  for (const span of varSpans(value).filter(sp => TOKEN_NAME.test(sp.varName)).reverse()) {
+    rest = rest.slice(0, span.start) + ' '.repeat(span.end - span.start) + rest.slice(span.end)
+  }
+  return mathSpans(rest)
+    .filter(sp => {
+      const inner = rest.slice(sp.start, sp.end)
+      return plainPx(inner).length > 0 || plainNonPx(inner).length > 0 ||
+        varSpans(inner).some(v => !TOKEN_NAME.test(v.varName))
+    })
+    .map(sp => `${rest.slice(sp.start, sp.end).match(/^[a-z]+/i)[0].toLowerCase()}(...)`)
+}
+
+function hardcoded(value, defs, seen = new Set(), countUses = true) {
+  const found = { px: [], nonPx: [], exactMath: mathHardIn(value), tokenUses: 0, sp2Uses: 0 }
   const ALLOWED_FN = new Set(['var', 'calc', 'min', 'max', 'clamp', 'round', 'mod', 'rem', 'abs', 'sign', 'hypot', 'pow', 'sqrt', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2', 'exp', 'log', 'style'])
   const addText = text => {
     found.px.push(...plainPx(text)); found.nonPx.push(...plainNonPx(text))
@@ -148,24 +162,30 @@ function hardcoded(value, defs, seen = new Set()) {
       if (!ALLOWED_FN.has(f[1].toLowerCase())) found.nonPx.push(`${f[1].toLowerCase()}(...)`)
     }
   }
-  const merge = sub => { found.px.push(...sub.px); found.nonPx.push(...sub.nonPx) }
+  const merge = sub => {
+    found.px.push(...sub.px); found.nonPx.push(...sub.nonPx); found.exactMath.push(...sub.exactMath)
+    found.tokenUses += sub.tokenUses; found.sp2Uses += sub.sp2Uses
+  }
   let at = 0
   for (const span of varSpans(value)) {
     addText(value.slice(at, span.start))
-    if (span.varName === '--sp-1') found.nonPx.push('var(--sp-1)')
+    if (TOKEN_NAME.test(span.varName)) {
+      if (countUses) found.tokenUses++
+    } else if (span.varName === '--sp-1') found.nonPx.push('var(--sp-1)')
     else if (span.varName === '--sp-2') {
+      if (countUses) found.sp2Uses++
       if (defs.has('--sp-2')) found.nonPx.push('var(--sp-2)')
-      if (span.fallback !== null) merge(hardcoded(span.fallback, defs, new Set(seen).add(span.varName)))
-    }
-    else if (!TOKEN_NAME.test(span.varName)) {
+      if (span.fallback !== null) merge(hardcoded(span.fallback, defs, new Set(seen).add(span.varName), false))
+    } else {
       if (/^--[\w-]+$/.test(span.varName) && !defs.has(span.varName)) found.nonPx.push(`var(${span.varName})`)
       if (!/^--[\w-]+$/.test(span.varName)) addText(span.varName)
       const next = new Set(seen)
       next.add(span.varName)
-      if (defs.has(span.varName) && !seen.has(span.varName)) {
-        for (const def of defs.get(span.varName)) merge(hardcoded(def, defs, next))
+      const defined = defs.has(span.varName)
+      if (defined && !seen.has(span.varName)) {
+        for (const def of defs.get(span.varName)) merge(hardcoded(def, defs, next, countUses))
       }
-      if (span.fallback !== null) merge(hardcoded(span.fallback, defs, next))
+      if (span.fallback !== null) merge(hardcoded(span.fallback, defs, next, countUses && !defined))
     }
     at = span.end
   }
@@ -176,28 +196,17 @@ function hardcoded(value, defs, seen = new Set()) {
 function scan(css) {
   const decls = radiusDecls(css)
   const defs = customDefs(css)
-  const px = decls.flatMap(d => hardcoded(d.value, defs).px.map(v => ({ ...d, px: v })))
-  const nonPx = decls.flatMap(d => hardcoded(d.value, defs).nonPx.map(v => ({ ...d, px: v })))
-  const mathHard = decls.flatMap(d => {
-    let rest = d.value
-    for (const span of varSpans(d.value).filter(sp => TOKEN_NAME.test(sp.varName)).reverse()) {
-      rest = rest.slice(0, span.start) + ' '.repeat(span.end - span.start) + rest.slice(span.end)
-    }
-    return mathSpans(rest)
-      .filter(sp => {
-        const inner = rest.slice(sp.start, sp.end)
-        return plainPx(inner).length > 0 || plainNonPx(inner).length > 0 ||
-          varSpans(inner).some(v => !TOKEN_NAME.test(v.varName))
-      })
-      .map(sp => ({ ...d, px: `${rest.slice(sp.start, sp.end).match(/^[a-z]+/i)[0].toLowerCase()}(...)` }))
-  })
+  const parts = decls.map(d => ({ d, h: hardcoded(d.value, defs) }))
+  const px = parts.flatMap(({ d, h }) => h.px.map(v => ({ ...d, px: v })))
+  const nonPx = parts.flatMap(({ d, h }) => h.nonPx.map(v => ({ ...d, px: v })))
+  const exactMath = parts.flatMap(({ d, h }) => h.exactMath.map(v => ({ ...d, px: v })))
   return {
     decls,
     px,
     nonPx,
-    exact: [...px.filter(d => parseFloat(d.px) === 4), ...mathHard],
-    tokenUses: decls.reduce((n, d) => n + varSpans(d.value).filter(sp => TOKEN_NAME.test(sp.varName)).length, 0),
-    sp2Uses: decls.reduce((n, d) => n + varSpans(d.value).filter(sp => sp.varName === '--sp-2').length, 0),
+    exact: [...px.filter(d => parseFloat(d.px) === 4), ...exactMath],
+    tokenUses: parts.reduce((n, { h }) => n + h.tokenUses, 0),
+    sp2Uses: parts.reduce((n, { h }) => n + h.sp2Uses, 0),
   }
 }
 
@@ -410,6 +419,12 @@ test('#2105 圓角掃描規則：等值異寫、廠商前綴、邏輯角、非 p
   assert.deepEqual(scan('.a{--sp-2:4px;border-radius:var(--sp-2)}').nonPx.map(d => d.px), ['var(--sp-2)'])
   assert.deepEqual(scan('.a{border-radius:var(--sp-2,4px)}').exact.map(d => d.px), ['4px'])
   assert.deepEqual(scan('.a{border-radius:attr(data-r length, var(--radius-1))}').nonPx.map(d => d.px), ['attr(...)'])
+  assert.deepEqual(scan('.a{--r9:calc(8px/2);border-radius:var(--r9)}').exact.map(d => d.px), ['calc(...)'])
+  assert.deepEqual(scan('.a{--r9:calc(var(--sp-2)/2);border-radius:var(--r9)}').exact.map(d => d.px), ['calc(...)'])
+  assert.deepEqual(scan('@property --r9{syntax:"<length>";inherits:false;initial-value:calc(1px*4)} .a{border-radius:var(--r9)}').exact.map(d => d.px), ['calc(...)'])
+  assert.equal(scan('.a{--r9:var(--sp-2);border-radius:var(--r9) 6px}').sp2Uses, 1)
+  assert.equal(scan('.a{--r9:var(--radius-1);border-radius:var(--r9)}').tokenUses, 1)
+  assert.equal(scan('.a{border-radius:var(--sp-2,var(--radius-1))}').tokenUses, 0)
 })
 
 test('#2105 載入 style-settings.css 的頁面都有真載入定義 token 的 kit.css', () => {
