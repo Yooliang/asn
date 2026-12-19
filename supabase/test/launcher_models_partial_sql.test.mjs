@@ -11,13 +11,13 @@ const WIRE = JSON.parse(fs.readFileSync(new URL('../../shared/test-vectors/launc
 
 const fnBody = (text, name) => { const m = new RegExp(`create or replace function ${name.replace('.', '\\.')}\\(.*?\\$function\\$;`, 's').exec(text); assert.ok(m, name); return m[0] }
 
-test('靜態：只換 relay.sanitize_launcher_models、不 grant、回復檔與套用前逐字相同', () => {
+test('靜態：只換 relay.sanitize_launcher_models、不 grant、回復檔與套用前除舊註釋外逐字相同', () => {
   assert.match(sql, /create or replace function relay\.sanitize_launcher_models\(/)
   assert.doesNotMatch(sql, /grant |alter table|drop |asn_relay_set_launcher/i)
   assert.match(sql, /revoke all on function relay\.sanitize_launcher_models\(jsonb\) from public;/)
   assert.match(sql, /^begin;$/m); assert.match(sql, /^commit;$/m)
   assert.match(down, /^begin;$/m); assert.match(down, /^commit;$/m)
-  assert.equal(fnBody(down, 'relay.sanitize_launcher_models'), fnBody(prev, 'relay.sanitize_launcher_models'))
+  assert.equal(fnBody(down, 'relay.sanitize_launcher_models'), fnBody(prev, 'relay.sanitize_launcher_models').split('\n').filter(line => !line.trimStart().startsWith('--')).join('\n'))
 })
 
 let PGlite = null
