@@ -9,7 +9,7 @@ const cap = read('src-tauri/src/view/ask_show_cap.rs')
 
 test('#3867 能力名稱只在一個小檔定義，手機也會編譯它', () => {
   assert.match(lib, /#\[path = "view\/ask_show_cap\.rs"\] #\[cfg\(any\(term_host, not\(desktop\), test\)\)\]\nmod ask_show_cap;/)
-  assert.equal(cap.match(/"ask_show"/g).length, 3)
+  assert.equal(cap.split('#[cfg(test)]')[0].match(/"ask_show"/g).length, 1)
   assert.match(cap, /ASK_SHOW_CAP: &str = "ask_show"/)
   assert.doesNotMatch(read('src-tauri/src/view/perm_remote.rs'), /ASK_SHOW_CAP: &str/)
   assert.match(read('src-tauri/src/view/perm_remote.rs'), /pub use crate::ask_show_cap::\{show_caps, ASK_SHOW_CAP, ASK_SHOW_VERSION\}/)
