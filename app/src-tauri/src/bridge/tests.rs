@@ -2848,7 +2848,9 @@ mod awaiting_it; mod wake_mode_4814;
 mod rename_it; mod bell_pull_4927_it;
 mod name_gate_it;
 mod directory_snapshot_it;
-mod close_known_it; mod identity_it; mod claim_it; mod reply_same_name_it; mod pending_unbound_it; mod corrlog_header_it; mod room_notice_absent_it; mod keyless_fill_it; mod launch_partner_id_it; mod launch_cancel_3891_it; mod rekey_followup_it; mod launch_guard_it; mod hold_forwards_it; mod launcher_reply_it; mod owner_replied_mark_it;
+mod close_known_it; mod acp_admin_lazy_3952_it; mod identity_it; mod claim_it; mod reply_same_name_it; mod pending_unbound_it; mod corrlog_header_it; mod room_notice_absent_it; mod keyless_fill_it; mod launch_partner_id_it; mod launch_cancel_3891_it; mod rekey_followup_it; mod launch_guard_it; mod hold_forwards_it; mod launcher_reply_it; mod owner_replied_mark_it;
+
+
 
 fn put_many(fr: &FakeRelay, from: u32, to: u32, window: &str) {
     for n in from..to {
