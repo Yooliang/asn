@@ -11,7 +11,7 @@ test('開新夥伴畫面：只選廠牌，沒有「運行」（電腦版對話�
   const d = list.slice(list.indexOf('class="partner-dlg" title="開新夥伴"'), list.indexOf('<!-- 終端：等你回答的提示框'))
   assert.ok(d.length > 500, '截到對話框範圍')
   for (const gone of ['<legend>運行</legend>', 'partner-run', 'partnerRun', 'partnerRunChoice', 'partnerRunModel', 'name="partner-run"', '運行']) assert.ok(!d.includes(gone), `電腦版對話框不該再有 ${gone}`)
-  assert.ok(d.includes('aria-label="模型"') && d.includes('v-for="m in dlgVendors"') && d.includes('m.badge.text') && d.includes(':disabled="m.disabled"'), '電腦版：廠牌卡、右邊的短標示、反灰不能選')
+  assert.ok(d.includes('<asn-choice-group label="模型">') && d.includes('v-for="m in dlgVendors"') && d.includes('m.badge.text') && d.includes(':disabled="m.disabled"'), '電腦版：廠牌卡、右邊的短標示、反灰不能選')
   assert.ok(d.includes(`m.badge.kind === 'loggedOut'`), '尚未登入的字樣有自己的樣式（跟反灰的尚未安裝分開）')
 })
 
