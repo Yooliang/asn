@@ -26,6 +26,35 @@ const importViolations = source => {
   for (const name of BANNED_NAMES) if (bound.has(name)) violations.push('local redefinition: ' + name)
   return violations
 }
+const maskCssText = css => css.replace(/\/\*[\s\S]*?(?:\*\/|$)|"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'|url\([^)]*\)/gi, m => ' '.repeat(m.length))
+const topRuleBodies = (css, selector) => {
+  const masked = maskCssText(css).replace(/^\uFEFF/, ' ')
+  const bodies = []
+  let depth = 0, start = 0, open = -1
+  for (let i = 0; i < masked.length; i++) {
+    const ch = masked[i]
+    if (ch === '{') { if (depth === 0) open = i; depth++ }
+    else if (ch === '}') {
+      depth--
+      if (depth === 0 && open >= 0) { if (masked.slice(start, open).trim() === selector) bodies.push(masked.slice(open + 1, i)); start = i + 1; open = -1 }
+      else if (depth < 0) { depth = 0; start = i + 1 }
+    } else if (ch === ';' && depth === 0) start = i + 1
+  }
+  return bodies
+}
+const ownDeclText = body => {
+  let out = '', depth = 0
+  for (const ch of body) {
+    if ('{(['.includes(ch)) depth++
+    else if ('})]'.includes(ch)) depth = Math.max(0, depth - 1)
+    else if (depth === 0) out += ch
+  }
+  return out
+}
+const kitBlockHas = (css, selector, tokens) => {
+  const decls = Object.entries(tokens).map(([name, value]) => `${name}:${value}`).join('; ')
+  return topRuleBodies(css, selector).some(body => new RegExp('(?:^|[;\\s])' + decls + '(?=$|[;\\s])').test(ownDeclText(body)))
+}
 test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m-body）、值與畫面規範第五節一致，全樹其他 CSS 不重定義', () => {
   const kit = read('ui/themes/base/kit.css')
   const defs = fsDefinitions(kit)
@@ -33,8 +62,8 @@ test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m
     assert.deepEqual(defs.filter(d => d.token === tokenName).map(d => d.value), [FS_ROOT_TOKENS[tokenName], FS_TOKENS[tokenName]], `${tokenName} 應在 kit.css 恰定義兩次（:root ${FS_ROOT_TOKENS[tokenName]}、.m-body ${FS_TOKENS[tokenName]}）`)
   }
   const declText = tokens => Object.entries(tokens).map(([tokenName, tokenValue]) => `${tokenName}:${tokenValue}`).join('; ')
-  assert.match(kit, new RegExp(':root\\{[^}]*' + declText(FS_ROOT_TOKENS)), ':root 那組字級變數要真的寫在 :root 區塊裡，選擇器對調不算')
-  assert.match(kit, new RegExp('\\.m-body\\{[^}]*' + declText(FS_TOKENS)), '.m-body 那組字級變數要真的寫在 .m-body 區塊裡，選擇器對調不算')
+  assert.equal(kitBlockHas(kit, ':root', FS_ROOT_TOKENS), true, ':root 那組字級變數要真的寫在頂層 :root 區塊裡，選擇器對調、註釋／字串偽造、@media 包裹都不算')
+  assert.equal(kitBlockHas(kit, '.m-body', FS_TOKENS), true, '.m-body 那組字級變數要真的寫在頂層 .m-body 區塊裡，選擇器對調、註釋／字串偽造、@media 包裹都不算')
   const cssFiles = fs.readdirSync(path.join(root, 'ui'), { recursive: true })
     .map(f => String(f).split(path.sep).join('/'))
     .filter(f => f.endsWith('.css') && f !== 'themes/base/kit.css')
@@ -49,6 +78,15 @@ test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m
   assert.deepEqual(fsDefinitions('.a{content:";--fs-3:9px"}'), [])
   assert.deepEqual(fsDefinitions(':root{--fs\\-3:9px}'), [{ token: '--fs-3', value: '9px' }])
   assert.deepEqual(fsDefinitions('@property --fs\\-3{initial\\-value:9px}'), [{ token: '--fs-3', value: '9px' }])
+  const rootDecls = declText(FS_ROOT_TOKENS), bodyDecls = declText(FS_TOKENS)
+  assert.equal(kitBlockHas(`:root{${rootDecls}}`, ':root', FS_ROOT_TOKENS), true, '頂層 :root 真區塊要通過')
+  assert.equal(kitBlockHas(`.m-body{${bodyDecls}}`, '.m-body', FS_TOKENS), true, '頂層 .m-body 真區塊要通過')
+  for (const fake of [`/* :root{${rootDecls}} */ .foo{${rootDecls}}`, `.a{content:":root{${rootDecls}}"} .foo{${rootDecls}}`, `@media (max-width:1px){:root{${rootDecls}}}`, `@supports (width:1px){:root{${rootDecls}}}`, `:root{.x{${rootDecls}}}`, `:root{--x:(${rootDecls})}`, ':root{---fs-1:11px; --fs-2:12px; --fs-3:14px; --fs-4:16px}', `:root{${bodyDecls}}`, `.foo{${rootDecls}}`]) {
+    assert.equal(kitBlockHas(fake, ':root', FS_ROOT_TOKENS), false, ':root 偽造不算真區塊：' + fake.slice(0, 32))
+  }
+  for (const fake of [`/* .m-body{${bodyDecls}} */ .bar{${bodyDecls}}`, `.a{content:".m-body{${bodyDecls}}"} .bar{${bodyDecls}}`, `@media (max-width:1px){.m-body{${bodyDecls}}}`, `.m-body{${rootDecls}}`]) {
+    assert.equal(kitBlockHas(fake, '.m-body', FS_TOKENS), false, '.m-body 偽造不算真區塊：' + fake.slice(0, 32))
+  }
 })
 
 test('#2105 aero 字級：字級／間距宣告恰 0 條（非 px 也算），寫死 px 與 token 用處恰 0', () => {
