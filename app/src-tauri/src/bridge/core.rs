@@ -548,7 +548,6 @@ pub struct Core {
     mux_lost: HashSet<PartnerId>,
     mux_exited: HashSet<PartnerId>,
     mux_pending_at: u64,
-    /// 下次向後台查封存名單的時間（見 core/archive_sync.rs）與查失敗的 log 是否已寫過
     archive_next_at: u64,
     archive_warned: bool,
     /// 本人剛關掉的視窗：名單更新時還看得到它也不記回認得的夥伴（見 known::JustClosed）
