@@ -98,14 +98,15 @@ pub fn room_text(room_name: &str, msg: &Value, attach_cmd: Option<&str>) -> Stri
     room_text_waited(room_name, msg, attach_cmd, 0, "respond")
 }
 
-/// 同 room_text；多位被叫醒（順位資訊總數 ≥ 2）時，提示行後面多一行「順位：…」。waited_ms＝依順位已延遲的毫秒數。
-/// 收件視窗自己會寄信（engine_id 是 claude、pi；與個人信 mail::preamble 同一個界線）時，說明行最後（順位行之後、內文之前）
-/// 多一行「保持能回應」的提醒（#494，mail::responsive_note，依收件視窗的廠牌）
 pub fn room_text_waited(room_name: &str, msg: &Value, attach_cmd: Option<&str>, waited_ms: u64, engine_id: &str) -> String {
+    room_text_for_window(room_name, msg, attach_cmd, waited_ms, engine_id, true)
+}
+
+pub fn room_text_for_window(room_name: &str, msg: &Value, attach_cmd: Option<&str>, waited_ms: u64, engine_id: &str, plugin: bool) -> String {
     let hint = if has_relation(msg) { format!("{ROOM_HINT}{RELATION_HINT}") } else { ROOM_HINT.to_string() };
     let rank_line = wake_of(msg).filter(|w| w.total >= 2).map(|w| format!("{}\n", wake_line(&w, waited_ms))).unwrap_or_default();
     let note = if super::mail::sends_own_mail(engine_id) {
-        format!("{}\n", super::mail::responsive_note(engine_id))
+        format!("{}\n", super::mail::responsive_note_for(engine_id, plugin))
     } else if engine_id == "acp" {
         format!("{ACP_ROOM_NOTE}\n")
     } else {

@@ -276,9 +276,8 @@ impl Core {
         let prev = self.room_context(&room_id, member, seq).await; // 前面最近 5 則當上下文（只讀；失敗就不附）
         // 自動回信的 worker 由橋代寄回答：不附「保持能回應」的提醒（與個人信同一個判斷）
         let pre_engine = if self.is_respond(to.as_ref()) { "respond".to_string() } else { self.engine_of(to.as_ref()) };
-        // 分兩段組：收發室寫的抬頭與說明行、之後的內文與前面幾則。短版退路只留前段（short_fwd.rs）
         let body = rooms::room_body(msg, self.cfg.attach_cmd.as_deref());
-        let mut head = rooms::room_text_waited(&room_name, msg, self.cfg.attach_cmd.as_deref(), waited_ms, &pre_engine);
+        let mut head = rooms::room_text_for_window(&room_name, msg, self.cfg.attach_cmd.as_deref(), waited_ms, &pre_engine, self.window_has_plugin(to.as_ref()));
         head.truncate(head.len() - body.len()); // 組好的那段一定以 body 結尾
         let head = match late {
             Some(t) => Self::with_late_line(head, t, self.hold_auth),
