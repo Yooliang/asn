@@ -32,8 +32,9 @@ function measure(html, js) {
     else if (next?.value === '[' || (next?.value === '?.' && after?.value === '[')) jsStyleWrites.push('[]')
     else jsStyleWrites.push('(style)')
   })
-  const jsStyleApiNames = new Set(['cssText', 'setProperty', 'removeProperty', 'adoptedStyleSheets', 'insertRule', 'deleteRule', 'replaceSync', 'registerProperty', 'setAttribute', 'setAttributeNS', 'getAttributeNode', 'attributes', 'classList', 'innerHTML', 'outerHTML', 'insertAdjacentHTML', 'textContent', 'innerText', 'styleSheets', 'CSSStyleSheet', 'createElement', 'querySelector', 'querySelectorAll', 'assign', 'Reflect', 'Proxy', 'defineProperty', 'defineProperties', 'getOwnPropertyDescriptor', 'setPrototypeOf', '__lookupGetter__', 'eval', 'Function', 'require', 'removeAttribute', 'toggleAttribute', 'className', 'hidden', 'id', 'remove', 'appendChild', 'append', 'prepend', 'before', 'after', 'insertBefore', 'replaceWith', 'replaceChildren', 'animate', 'attachShadow', 'FontFace', 'sheet', 'disabled', 'write', 'writeln', 'setTimeout', 'setInterval', 'setHTML', 'setHTMLUnsafe', 'createContextualFragment', 'createElementNS', 'importNode', 'adoptNode', 'execCommand', 'showPopover', 'hidePopover', 'togglePopover', '__defineSetter__', '__defineGetter__', 'Worker', 'importScripts', 'designMode', 'contentEditable'])
+  const jsStyleApiNames = new Set(['cssText', 'setProperty', 'removeProperty', 'adoptedStyleSheets', 'insertRule', 'deleteRule', 'replaceSync', 'registerProperty', 'setAttribute', 'setAttributeNS', 'getAttributeNode', 'attributes', 'classList', 'innerHTML', 'outerHTML', 'insertAdjacentHTML', 'textContent', 'innerText', 'styleSheets', 'CSSStyleSheet', 'createElement', 'querySelector', 'querySelectorAll', 'assign', 'Reflect', 'Proxy', 'defineProperty', 'defineProperties', 'getOwnPropertyDescriptor', 'setPrototypeOf', '__lookupGetter__', 'eval', 'Function', 'require', 'removeAttribute', 'toggleAttribute', 'className', 'hidden', 'id', 'remove', 'appendChild', 'append', 'prepend', 'before', 'after', 'insertBefore', 'replaceWith', 'replaceChildren', 'animate', 'attachShadow', 'FontFace', 'sheet', 'disabled', 'write', 'writeln', 'setTimeout', 'setInterval', 'setHTML', 'setHTMLUnsafe', 'createContextualFragment', 'createElementNS', 'importNode', 'adoptNode', 'execCommand', 'showPopover', 'hidePopover', 'togglePopover', '__defineSetter__', '__defineGetter__', 'Worker', 'importScripts', 'designMode', 'contentEditable', 'attributeStyleMap', 'createAttribute', 'createAttributeNS', 'setAttributeNode', 'setAttributeNodeNS', 'removeChild', 'replaceChild', 'insertAdjacentElement', 'insertAdjacentText', 'insertNode', 'cloneNode', 'DOMParser', 'Animation', 'KeyframeEffect', 'timeline', 'customElements', 'constructor', 'globalThis', 'getOwnPropertyDescriptors', 'getOwnPropertySymbols', 'data', 'nodeValue', 'appendData', 'firstChild', 'firstElementChild', 'childNodes', 'children', 'parentNode', 'parentElement', 'ownerDocument', 'documentElement', 'head', 'createRange', 'extractContents', 'surroundContents', 'deleteContents', 'getElementsByTagName', 'getElementsByClassName', 'getElementsByName'])
   return {
+    htmlTags: [...html.matchAll(/<[^>]*>/g)].map(m => m[0]),
     styleBlocks: blocks.length,
     styleOpenTags: [...html.matchAll(/<style(?:\s[^>]*)?\/?>/gi)].map(m => m[0]),
     scriptTags: [...outside.matchAll(/<script\b[^>]*>/gi)].map(m => m[0]),
@@ -62,11 +63,15 @@ function measure(html, js) {
     jsStyleApis: jsTokens.filter(token => token.kind === 'name' && jsStyleApiNames.has(token.value)).map(token => token.value),
     jsComputedAccess: jsTokens.filter((token, idx) => token.value === '[' && (jsTokens[idx - 1]?.cat === 'value' || jsTokens[idx - 1]?.value === '?.' || jsTokens[idx - 1]?.value === '}')).length,
     jsImports: js.split(/\r\n|[\n\r\u2028\u2029]/).filter(line => /^import\s/.test(line)),
+    jsStrings: [...lexJs(js).masked.matchAll(/'[^'\n]*'|"[^"\n]*"/g)].map(m => js.slice(m.index, m.index + m[0].length)),
+    jsTemplates: jsTokens.filter(token => token.kind === 'templateStart').length,
+    jsModuleTokens: jsTokens.filter(token => token.kind === 'name' && (token.value === 'import' || token.value === 'export')).map(token => token.value),
     jsDynamicImports: jsTokens.filter((token, idx) => token.value === 'import' && jsTokens[idx + 1]?.value === '(').length,
   }
 }
 
 const EXPECTED = {
+  htmlTags: ['<!doctype html>', '<html lang="zh-Hant">', '<head>', '<meta charset="utf-8">', '<meta name="viewport" content="width=device-width,initial-scale=1">', '<title>', '</title>', '<style>', '</style>', '</head>', '<body>', '<canvas id="cv" aria-label="截圖框選區域">', '</canvas>', '<div id="hint" role="status">', '</div>', '<script type="module" src="shot.js">', '</script>', '</body>', '</html>'],
   styleBlocks: 1,
   styleOpenTags: ['<style>'],
   scriptTags: ['<script type="module" src="shot.js">'],
@@ -100,6 +105,9 @@ const EXPECTED = {
     "import { installUiLog } from '../../lib/core/ui-log.mjs'",
     "import { winSize as view } from '../../lib/core/win-size.mjs'",
   ],
+  jsStrings: ["'../../lib/photo/shot.mjs'", "'../../lib/core/tauri.mjs'", "'../../lib/core/ui-log.mjs'", "'../../lib/core/win-size.mjs'", "'shot'", "'m'", "'cv'", "'hint'", "'2d'", "'rgba(0,0,0,.45)'", "'#1e88e5'", "'rgba(10,24,40,.85)'", "'#fff'", "'middle'", "'image/png'", "'pointerdown'", "'none'", "'pointermove'", "'pointerup'", "'contextmenu'", "'keydown'", "'Escape'"],
+  jsTemplates: 2,
+  jsModuleTokens: ['import', 'import', 'import', 'import'],
   jsDynamicImports: 0,
 }
 
@@ -111,7 +119,7 @@ test('#2105 shot 內嵌樣式：全樹唯一 <style> 表面恰釘，字級 font 
   assert.ok(!/kit\.css/.test(html), 'shot 是獨立覆蓋視窗、不載 kit.css；要改用 token 先載入並在同一張 PR 更新這支守門')
 })
 
-test('#2105 shot 內嵌樣式掃描規則：加宣告、改值、自訂變數間接寫死、假 var、廠商前綴、第二個 <style>、style 屬性、stylesheet link、@import、JS 改樣式的等價寫法（setAttribute、括號存取、Object.assign、間接變數、計算式成員、unicode 跳脫、行內處理器、額外 script／import）都抓得到，註釋與字串裡的假宣告不誤殺', () => {
+test('#2105 shot 內嵌樣式掃描規則：加宣告、改值、自訂變數間接寫死、假 var、廠商前綴、第二個 <style>、style 屬性、stylesheet link、@import、JS 改樣式的等價寫法（setAttribute、括號存取、Object.assign、間接變數、計算式成員、unicode 跳脫、行內處理器、額外 script／import）都抓得到，註釋裡的假宣告不誤殺', () => {
   const html = read('ui/pages/shot/shot.html')
   const js = read('ui/pages/shot/shot.js')
   const drift = (mutatedHtml, mutatedJs = js) => assert.notDeepEqual(measure(mutatedHtml, mutatedJs), EXPECTED)
@@ -169,9 +177,28 @@ test('#2105 shot 內嵌樣式掃描規則：加宣告、改值、自訂變數間
   drift(html, js + "\nsetTimeout(\"hint.style.padding = '8px'\", 0)\n")
   drift(html, js + "\ndocument.write('<style>#hint{padding:8px}</style>')\n")
   drift(html, js + "\nhint.setHTMLUnsafe('<span style=\"padding:8px\"></span>')\n")
+  drift(html, js + "\nhint.attributeStyleMap.set('padding', '99px')\n")
+  drift(html, js + "\nconst a = document.createAttribute('style'); a.value = 'padding:99px'; hint.setAttributeNode(a)\n")
+  drift(html, js + "\ndocument.head.firstElementChild.firstChild.data = '#hint{padding:99px}'\n")
+  drift(html, js + "\nhint.parentNode.removeChild(hint)\n")
+  drift(html, js + "\nnew Animation(new KeyframeEffect(hint, [{ padding: '99px' }], { fill: 'forwards' }), document.timeline).play()\n")
+  drift(html, js + "\nconst { 'style': s } = hint; s.padding = '99px'\n")
+  drift(html, js + "\nconst { ['sty' + 'le']: s } = hint; s.padding = '99px'\n")
+  drift(html, js + "\nconst { 'setAttribute': sa } = Element.prototype; sa.call(hint, 'style', 'padding:99px')\n")
+  drift(html, js + "\n;(() => {}).constructor(\"hint.style.padding = '99px'\")()\n")
+  drift(html, "import{evil}from'./evil.mjs'\n" + js)
+  drift(html, js + "\nexport * from './evil.mjs'\n")
+  drift(html, js.replace("hint.style.display = 'none'", "hint.style.display = 'block'"))
+  drift(html.replace('</head>', '<base href="https://example.invalid/"></head>'))
+  drift(html.replace('</head>', '<meta http-equiv="refresh" content="0"></head>'))
+  drift(html.replace('</body>', '<span id="hint">x</span></body>'))
+  drift(html.replace('</body>', '<iframe srcdoc="x"></iframe></body>'))
+  drift(html.replace('<style>', '<!--<style>').replace('</style>', '</style>-->'))
+  drift(html.replace('<div id="hint"', '<template><div id="hint"'))
+  drift(html.replace('</head>', '<style\u200b>#hint{padding:99px}</style></head>'))
+  drift(html.replace('<html lang="zh-Hant">', '<html lang="zh-Hant" hidden>'))
   assert.deepEqual(measure(html.replace('</style>', '/* #hint{font-size:99px} */</style>'), js), EXPECTED, '註釋裡的假宣告不算')
   assert.deepEqual(measure(html, js + "\n// hint.style.padding = '8px'\n"), EXPECTED, 'JS 註釋裡的假改樣式不算')
-  assert.deepEqual(measure(html, js + '\nconst fake = "hint.style.padding = \'8px\'"\n'), EXPECTED, 'JS 字串裡的假改樣式不算')
 })
 
 const EXACT_IMPORTS = [
