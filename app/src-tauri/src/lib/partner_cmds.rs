@@ -26,7 +26,9 @@ async fn ask_disk_root_consent(handle: &AppHandle, picked: &str) -> bool {
         .kind(MessageDialogKind::Warning)
         .buttons(MessageDialogButtons::YesNoCancelCustom("先不要".into(), "同意加入".into(), "取消".into()))
         .show_with_result(move |r| {
-            let _ = tx.send(matches!(r, MessageDialogResult::Custom(s) if s == "同意加入"));
+            if tx.send(matches!(r, MessageDialogResult::Custom(s) if s == "同意加入")).is_err() {
+                elog!("[launch] 整顆磁碟確認框已逾時，回答被丟掉");
+            }
         });
     matches!(tokio::time::timeout(std::time::Duration::from_secs(300), rx).await, Ok(Ok(true)))
 }

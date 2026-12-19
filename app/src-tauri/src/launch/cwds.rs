@@ -36,24 +36,8 @@ fn dedupe_key(p: &str) -> String {
     }
 }
 
-pub fn is_disk_root(p: &str) -> bool {
-    let Some(t) = norm_path(p) else { return false };
-    if t == "/" {
-        return true;
-    }
-    let b = t.as_bytes();
-    b.len() == 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b[2] == b'\\' || b[2] == b'/')
-}
-
-pub fn resolved_is_disk_root(p: &str) -> bool {
-    is_disk_root(p) || canonical_launch_cwd(p).ok().is_some_and(|c| is_disk_root(&c.to_string_lossy()))
-}
-
-pub fn in_prefs_allow(data_dir: &Path, cwd: &str) -> bool {
-    let Some(p) = norm_path(cwd) else { return false };
-    let prefs = launch_prefs_get_sync(data_dir).unwrap_or(Value::Null);
-    str_list(&prefs, "cwdAllow").iter().any(|x| norm_path(x).map(|y| dedupe_key(&y) == dedupe_key(&p)).unwrap_or(false))
-}
+mod root;
+pub use root::{in_prefs_allow, is_disk_root, resolved_is_disk_root};
 
 pub fn merge_sources(sources: &[Vec<String>], is_dir: &dyn Fn(&str) -> bool, limit: usize) -> Vec<String> {
     let mut seen = std::collections::HashSet::new();
@@ -806,34 +790,8 @@ mod tests {
         assert_eq!(check_prefs_write(&json!({ "cwdAllow": [long.clone()] }), &json!({ "cwdAllow": [long.clone(), ok.clone()] })), Ok(()));
         assert_eq!(grant_local_cwd(&mut cfg(vec![]), &long, root.path(), data.path()), Ok(()));
     }
-
-    #[test]
-    fn _2082_整顆磁碟沒同意不加入_同意才加入_舊清單不動() {
-        assert!(is_disk_root("/"));
-        assert!(is_disk_root(r"C:\"));
-        assert!(is_disk_root("D:/"));
-        assert!(!is_disk_root(r"C:\work"));
-        assert!(!is_disk_root("/home"));
-        assert!(!is_disk_root(r"\\server\share"));
-        let data = tempfile::tempdir().unwrap();
-        let root = data.path().ancestors().last().unwrap().to_string_lossy().into_owned();
-        assert!(is_disk_root(&root), "{root}");
-        assert!(matches!(validate_cwd(&[], &root, false), Err(CwdReject::RootNeedsConsent(_))));
-        assert!(validate_cwd(&[], &root, true).is_ok());
-        assert!(matches!(add_validated(data.path(), &root, false), Err(CwdReject::RootNeedsConsent(_))));
-        assert!(add_to_prefs_allow(data.path(), &root).unwrap_err().contains("整顆磁碟"));
-        assert!(check_prefs_write(&json!({}), &json!({ "cwdAllow": [root.clone()] })).unwrap_err().contains("整顆磁碟"));
-        crate::launch::prefs::launch_prefs_set_sync(data.path(), json!({ "recentCwd": [root.clone()] })).unwrap();
-        let mut c = cfg(vec![]);
-        assert!(grant_local_cwd(&mut c, &root, data.path(), data.path()).unwrap_err().contains("整顆磁碟"));
-        assert!(c.cwd_allow.is_empty());
-        let saved = launch_prefs_get_sync(data.path()).unwrap();
-        assert!(str_list(&saved, "cwdAllow").is_empty());
-        let added = add_validated(data.path(), &root, true).unwrap();
-        assert!(matches!(add_validated(data.path(), &root, false), Err(CwdReject::Duplicate(_))));
-        assert_eq!(add_to_prefs_allow(data.path(), &root), Ok(()));
-        assert_eq!(check_prefs_write(&json!({ "cwdAllow": [added.clone()] }), &json!({ "cwdAllow": [added] })), Ok(()));
-        grant_local_cwd(&mut c, &root, data.path(), data.path()).unwrap();
-        assert_eq!(c.cwd_allow.len(), 1);
-    }
 }
+
+#[cfg(test)]
+#[path = "cwds/root_tests.rs"]
+mod root_tests;
