@@ -22,7 +22,7 @@ _migration_notice_printed = False
 OFFICIAL_RELAY_HOSTS = frozenset(
     urllib.parse.urlparse(url).hostname
     for url in (DEFAULT_RELAY_URL, LEGACY_RELAY_URL))
-DEFAULT_PUBLIC_CONFIG_URL = "https://asnmessenger.web.app/link/config.mjs"
+DEFAULT_PUBLIC_CONFIG_URL = "https://myasn.app/link/config.mjs"
 DEFAULT_DYNAMIC_CREDENTIALS_DIR = "/opt/muse/skills/custom-connector-setup/bin"
 SECRET_CONFIG_FIELDS = {"relay_key", "api_key", "key", "token", "password", "cookie", "bell_topic"}
 REDACTED_FIELDS = {"bell_topic", "relay_key", "api_key", "x-relay-key", "anon_key"}

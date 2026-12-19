@@ -117,7 +117,7 @@ test('廣告輪播：循環一圈回到起點；連結只有官網與正見的�
   for (let k = 0; k < ADS.length; k++) { seq.push(i); i = nextAd(i) }
   assert.deepEqual(seq, ADS.map((_, k) => k))
   assert.equal(i, 0)
-  assert.deepEqual(adUrls(), ['https://asnmessenger.web.app/privacy', 'https://policy-tw.web.app'])
+  assert.deepEqual(adUrls(), ['https://myasn.app/privacy', 'https://policy-tw.web.app'])
   for (const a of ADS) assert.ok(!/msn|messenger|microsoft/i.test(JSON.stringify([a.title, a.sub, a.cta, a.badge])), a.key)
   assert.equal(nextAd(0, 0), 0)
 })
@@ -142,14 +142,14 @@ test('statusOf：waiting 之類＝暫離', async () => {
   assert.equal(statusOf('working'), 'busy')
 })
 
-test('廣告：打包備用的輪播順序與內容；每則一句標語加一個短按鈕字；沒有希緒、Irori 的宣傳', () => {
+test('#3943 廣告：打包備用的輪播順序與內容，隱私連結走新網域；每則一句標語加一個短按鈕字；沒有希緒、Irori 的宣傳', () => {
   assert.deepEqual(ADS.map(a => a.key), ['cloud-agent', 'privacy', 'policy', 'rent'])
   assert.ok(!ADS.some(a => /android/i.test(JSON.stringify(a))))
   for (const a of ADS) {
     assert.ok(a.title && a.sub && !/\n/.test(a.sub) && a.sub.length <= 24, `${a.key} 標語要一句`)
     assert.ok(a.cta.length <= 3, `${a.key} 按鈕字要短`)
   }
-  assert.equal(ADS[1].url, 'https://asnmessenger.web.app/privacy')
+  assert.equal(ADS[1].url, 'https://myasn.app/privacy')
   assert.equal(ADS[2].url, 'https://policy-tw.web.app')
   let i = 0; const seq = []
   for (let k = 0; k < ADS.length * 2; k++) { seq.push(ADS[i].key); i = nextAd(i) }
