@@ -17,7 +17,7 @@ export function radiusDefinitions(css) {
       .map(m => ({ token: m[1], value: cssTrim(m[2]) })),
     ...propertyInitialValues(css)
       .filter(d => RADIUS_NAME.test(d.name))
-      .map(d => ({ token: d.name, value: d.value })),
+      .map(d => ({ token: d.name, value: d.value ?? '' })),
   ]
 }
 

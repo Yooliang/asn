@@ -181,7 +181,7 @@ export function maskCommentsAndStrings(css) {
 }
 
 function spacingDecls(css) {
-  return [...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*((?:padding|margin|scroll-padding|scroll-margin|(?:grid-)?(?:row-|column-)?gap)(?:-[a-z]+)*)[ \t\n\r\f]*:([^;}]+)/gi)]
+  return [...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*((?:-(?:[a-z0-9_\u0080-\uFFFF]+-)+)?(?:(?:scroll-)?(?:padding|margin)|(?:grid-)?(?:row-|column-)?gap|border(?:-(?:vertical|horizontal))?-spacing|shape-margin)(?:-[a-z0-9_\u0080-\uFFFF]+)*)[ \t\n\r\f]*:([^;}]+)/gi)]
     .map(m => ({ prop: m[1].toLowerCase(), value: cssTrim(m[2]) }))
 }
 
@@ -203,9 +203,9 @@ export function propertyInitialValues(css) {
     }
     const body = bare.slice(m.index + m[0].length, depth === 0 ? i - 1 : bare.length)
       .replace(/"[^"]*"|'[^']*'/g, '""')
-    for (const initial of body.matchAll(/(?:^|;)[ \t\n\r\f]*initial-value[ \t\n\r\f]*:([^;]+)/gi)) {
-      found.push({ name: m[1], value: cssTrim(initial[1]) })
-    }
+    const initials = [...body.matchAll(/(?:^|;)[ \t\n\r\f]*initial-value[ \t\n\r\f]*:([^;]+)/gi)]
+    if (initials.length === 0) found.push({ name: m[1], value: null })
+    for (const initial of initials) found.push({ name: m[1], value: cssTrim(initial[1]) })
   }
   return found
 }
@@ -219,7 +219,7 @@ export function customProps(css) {
   for (const m of maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)[ \t\n\r\f]*:([^;}]+)/g)) {
     add(m[1], cssTrim(m[2]))
   }
-  for (const { name: propLabel, value } of propertyInitialValues(css)) add(propLabel, value)
+  for (const { name: propLabel, value } of propertyInitialValues(css)) if (value !== null) add(propLabel, value)
   return props
 }
 
@@ -324,7 +324,7 @@ export function spDefinitions(css) {
       .map(m => ({ token: m[1], value: cssTrim(m[2]) })),
     ...propertyInitialValues(css)
       .filter(d => SP_NAME.test(d.name))
-      .map(d => ({ token: d.name, value: d.value })),
+      .map(d => ({ token: d.name, value: d.value ?? '' })),
   ]
 }
 
