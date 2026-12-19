@@ -514,7 +514,6 @@ pub struct Core {
     fwd_turn_open: Option<u64>,
     /// 有信或群組訊息因為上面這個先留著；這一輪結束時要馬上再拉一次
     fwd_gated: bool,
-    /// 自動回信模式：上次回報名單時自己視窗的狀態（變了就立刻重報）
     respond_sent: String,
     active: HashMap<PartnerId, u64>,
     dup_held: HashMap<MailId, u64>,
@@ -534,7 +533,6 @@ pub struct Core {
     misrouted_once: HashSet<MailId>,
     bounce_notices: HashSet<MailId>,
     room_fail_notices: HashMap<fail_notice::NoticeKey, (u64, u32)>,
-    /// 這個 worker 啟動以來回報失敗幾次
     pub(super) worker_fails: u32,
     /// 同一種被擋原因連續幾次就換一輪新對話（#2146 ③）：計數與換輪狀態
     pub(super) rotate: rotate::RotateState,
