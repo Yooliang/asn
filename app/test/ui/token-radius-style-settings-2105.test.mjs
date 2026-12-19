@@ -1,4 +1,3 @@
-// #2105 style-settings 圓角 token 守門。合成案例兩句一行，是為了守新檔 500 行上限；判定邏輯段照常分行。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -47,7 +46,7 @@ function declValue(bare, from) {
 }
 function radiusDecls(css) {
   const bare = prepared(css)
-  return [...bare.matchAll(/(?:^|[;{}])[ \t\n\f\r]*((?:-webkit-|-moz-)?border(?:-[a-z]+)*-radius)[ \t\n\f\r]*:/gi)]
+  return [...bare.matchAll(/(?:^|[;{}])[ \t\n\f\r]*((?:-(?:[a-z][a-z0-9]*-)+)?border(?:-[a-z]+)*-radius(?:-(?:topleft|topright|bottomleft|bottomright))?)[ \t\n\f\r]*:/gi)]
     .map(m => ({ prop: m[1].toLowerCase(), value: declValue(bare, m.index + m[0].length) }))
 }
 function customDefs(css) {
@@ -60,15 +59,11 @@ function customDefs(css) {
   for (const m of bare.matchAll(/(?:^|[;{}])[ \t\n\f\r]*(--[\w-]+)[ \t\n\f\r]*:/g)) add(m[1], declValue(bare, m.index + m[0].length))
   for (const m of bare.matchAll(/@property[ \t\n\f\r]+(--[\w-]+)[ \t\n\f\r]*\{([^}]*)\}/gi)) {
     const initials = [...m[2].matchAll(/(?:^|;)[ \t\n\f\r]*initial-value[ \t\n\f\r]*:/gi)]
-    // 無 initial-value 的 @property 也要登記：它切斷繼承、讓 var() 變 guaranteed-invalid，
-    // 只登記有 initial-value 的會讓這種重定義躲過全樹掃描（--radius-1／--sp-1／--sp-2 同理）。
     if (!initials.length) add(m[1], '@property')
     for (const d of initials) add(m[1], declValue(m[2], d.index + d[0].length))
   }
   return defs
 }
-// 只認頂層、無條件、選擇器恰為 :root 的區塊：@media print{:root{…}}、.x :root{…}、
-// :root[data-skin]{…}、:root,.x{…} 都不算 token 的定義處（假 :root 永不匹配也曾被子字串比對放行）。
 function topRootBlocks(css) {
   const bare = prepared(css)
   const blocks = []
@@ -412,7 +407,8 @@ test('#2105 圓角掃描規則：等值異寫、廠商前綴、邏輯角、非 p
   assert.deepEqual(scan('.a{--custom:4px;border-radius:var(--custom)}').exact.map(d => d.px), ['4px']); assert.deepEqual(scan('.a{--a:var(--b);--b:4e0px;border-radius:var(--a)}').exact.map(d => d.px), ['4e0px'])
   assert.deepEqual(scan('.a{--custom:var(--radius-1,4px);border-radius:var(--custom)}').exact, []); assert.deepEqual(scan('.a{--a:var(--b);--b:var(--a);border-radius:var(--a)}').exact, [])
   assert.deepEqual(scan('.a{border-radius:xvar(--radius-1,4px);border-top-left-radius:my-var(--radius-1,4px);border-bottom-left-radius:-var(--radius-1,4px)}').exact.map(d => d.px), ['4px', '4px', '4px']); assert.equal(scan('.a{border-radius:xvar(--radius-1)}').tokenUses, 0)
-  assert.deepEqual(scan('.a{-webkit-border-radius:4px}').exact.map(d => d.px), ['4px']); assert.deepEqual(scan('.a{-webkit-border-top-left-radius:4PX;-MOZ-BORDER-TOP-LEFT-RADIUS:4PX}').exact.map(d => d.px), ['4PX', '4PX'])
+  assert.deepEqual(scan('.a{-webkit-border-radius:4px}').exact.map(d => d.px), ['4px']); assert.deepEqual(scan('.a{-o-border-radius:4px;-ms-border-radius:4px;-khtml-border-radius:4px;-foo-border-radius:4px}').exact.map(d => d.px), ['4px', '4px', '4px', '4px'], '任一廠商前綴的 border-radius 都算圓角宣告')
+  assert.deepEqual(scan('.a{-moz-border-radius-topleft:4px;-o-border-top-left-radius:4PX}').exact.map(d => d.px), ['4px', '4PX'], '舊式廠商角落寫法也算圓角宣告'); assert.equal(scan('.a{--my-border-radius:4px}').decls.length, 0, '自訂變數不是圓角宣告'); assert.deepEqual(scan('.a{-foo2-border-radius:4px;-foo-bar-border-radius:4px;border-radius :4px}').exact.map(d => d.px), ['4px', '4px', '4px'], '帶數字或連字號的廠商前綴與冒號前空白都算圓角宣告'); assert.deepEqual(scan('.a{-webkit-border-top-left-radius:4PX;-MOZ-BORDER-TOP-LEFT-RADIUS:4PX}').exact.map(d => d.px), ['4PX', '4PX'])
   assert.deepEqual(scan('.a{border-start-start-radius:4px;border-end-end-radius:4PX}').exact.map(d => d.px), ['4px', '4PX']); assert.deepEqual(scan('.a{border-radius:0.25rem;border-top-left-radius:3pt;border-bottom-left-radius:calc(0.25em)}').nonPx.map(d => d.px), ['0.25rem', '3pt', '0.25em'])
   assert.deepEqual(scan('.a{border-radius:var(--x,0.25rem);border-top-left-radius:var(--radius-1,0.25rem)}').nonPx.map(d => d.px), ['var(--x)', '0.25rem']); assert.deepEqual(scan('.a{--r:0.25rem;border-radius:var(--r)}').nonPx.map(d => d.px), ['0.25rem'])
   assert.deepEqual(scan('.a{border-radius:var(--sp-1)}').nonPx.map(d => d.px), ['var(--sp-1)']); assert.deepEqual(scan('.a{--r:var(--sp-1);border-radius:var(--r)}').nonPx.map(d => d.px), ['var(--sp-1)'])
@@ -428,9 +424,9 @@ test('#2105 圓角掃描規則：等值異寫、廠商前綴、邏輯角、非 p
   assert.equal(scan('.a{border-radius:var(--sp-2,var(--radius-1))}').sp2Uses, 1); assert.deepEqual(scan('.a{border-radius:1cqw;border-top-left-radius:1svmin;border-bottom-left-radius:1vi}').nonPx.map(d => d.px), ['1cqw', '1svmin', '1vi'])
   assert.ok(customDefs(':root{--radius\\2d 1:9px}').has('--radius-1')); assert.ok(customDefs('@property --radius-1{syntax:"<length>";inherits:false;initial-value:9px}').has('--radius-1'))
   assert.ok(customDefs('@property --radius-1{syntax:"*";inherits:false}').has('--radius-1'), '@property 無 initial-value 也要登記'); assert.ok(customDefs('@property --sp-1{syntax:"*";inherits:false}').has('--sp-1'), '@property --sp-1 無 initial-value 也要登記')
-  assert.ok(customDefs('@property --sp-2{syntax:"*";inherits:false}').has('--sp-2'), '@property --sp-2 無 initial-value 也要登記'); assert.deepEqual(topRootBlocks('@media print{:root{--radius-1:4px;--sp-1:4px;--sp-2:8px}}'), [], '@media 內的假 :root 不算定義處')
+  assert.ok(customDefs('@property --sp-2{syntax:"*";inherits:false}').has('--sp-2'), '@property --sp-2 無 initial-value 也要登記'); assert.deepEqual(customDefs('@property --radius-1{syntax:"<length>";inherits:false;initial-value:9px}').get('--radius-1'), ['9px'], '@property 改值也要登記、不能只認 4px'); assert.deepEqual(topRootBlocks('@media print{:root{--radius-1:4px;--sp-1:4px;--sp-2:8px}}'), [], '@media 內的假 :root 不算定義處')
   assert.deepEqual(topRootBlocks('.x :root{--radius-1:4px}'), [], '.x :root 不算定義處'); assert.deepEqual(topRootBlocks(':root[data-skin="modern"]{--radius-1:4px}'), [], '帶屬性的 :root 不算定義處')
-  assert.deepEqual(topRootBlocks(':root,.x{--radius-1:4px}'), [], '選擇器清單不算恰為 :root'); assert.equal(topRootBlocks(':root{--radius-1:4px}').length, 1, '頂層恰 :root 要認得')
+  assert.deepEqual(topRootBlocks(':root,.x{--radius-1:4px}'), [], '選擇器清單不算恰為 :root'); assert.deepEqual(topRootBlocks('@layer x{:root{--radius-1:4px}}'), [], '@layer 內的 :root 不算頂層無條件定義處'); assert.equal(topRootBlocks(':root{--radius-1:4px}').length, 1, '頂層恰 :root 要認得')
   assert.equal(topRootBlocks('@media print{.a{color:red}} :root{--radius-1:4px}').length, 1, '條件區塊之後的頂層 :root 要認得'); assert.deepEqual(scan('.a{border-radius:*var(--radius-1,4px)}').exact.map(d => d.px), ['4px'])
   assert.equal(scan('.a{border-radius:(var(--radius-1))}').tokenUses, 0); assert.equal(scan('.a{border-radius:calc(2*var(--radius-1))}').tokenUses, 1)
   assert.equal(scan('.a{border-radius:calc((var(--radius-1)))}').tokenUses, 1); assert.deepEqual(scan('.a{border-radius:abs(var(--sp-1)) var(--radius-1)}').nonPx.map(d => d.px), ['var(--sp-1)'])
