@@ -131,6 +131,17 @@ fn _3867_授權路徑兩種開頭都認_後面只能是結尾或分隔() {
 }
 
 #[test]
+fn _3867_貼錯碼那頁兩行說明換成別的字就不認() {
+    for (name, text) in [("貼錯碼頁", bad_code()), ("第一次啟動貼錯碼頁", first_bad())] {
+        assert_eq!(kind_of(&text), Some(K::LoginCode), "{name}");
+        let tail = text.replacen("Copy all of it, including the # in the middle.", "Something else entirely.", 1);
+        assert_ne!(kind_of(&tail), Some(K::LoginCode), "{name} 第二行換字");
+        let head = text.replacen("That doesn't look like the full code.", "Something else entirely.", 1);
+        assert_ne!(kind_of(&head), Some(K::LoginCode), "{name} 第一行換字");
+    }
+}
+
+#[test]
 fn _3867_網址不合格就不認_非官方網域_路徑不對_不是_https() {
     let cases = [
         ("非官方網域", with("https://claude.ai/", "https://claude.ai.example.test/")),
