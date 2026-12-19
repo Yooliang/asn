@@ -22,7 +22,8 @@ test('四個大分頁在 list.html 只有一份，點了走 pickTop，不是直�
 
 test('pickTop：先換分頁；只有「單窗格顯示對話」時才回到名單，並排或名單在前時就只是換分頁', () => {
   const voice = code('pages/list/use-devices-voice.mjs')
-  assert.match(voice, /const pickTop = key => \{\s*if \(paneOnly\.value === ''\) goTop\(key\); else narrowFourth\.whenIdle\(\(\) => pickNarrow\(key\)\)/)
+  assert.match(voice, /const pickTop = \(key, fromSwipe = false\) => \{\s*if \(!fromSwipe && swipeRef && narrowSwipeTargetKey\(swipeRef, TOP_TABS\.map\(t => t\.key\)\) !== key\) narrowClearSwipeTarget\(swipeRef\)\s*if \(paneOnly\.value === ''\) goTop\(key\); else narrowFourth\.whenIdle\(\(\) => pickNarrow\(key\)\)/, '#5363 非滑動導航（點分頁）先清滑動目標，免得軌道朝舊目標；滑動進來不清')
+  assert.match(voice, /pick: key => pickTop\(key, true\)/, '#5363 滑動換頁走 pickTop 時標 fromSwipe，目標頁留到落地才清')
   assert.match(voice, /narrowFourth\.leave\(\{ run: \(\) => \{ if \(key === 'chats'\) \{ chatTab\.open\(\); return \} goTop\(key\); if \(paneOnly\.value === 'chat'\) backToList\(\) \} \}\)/)
   assert.match(voice, /useDevicesVoice\(\{ tab, goTop,/)
   assert.match(voice, /toggleDp, backToList, pickTop,/)
