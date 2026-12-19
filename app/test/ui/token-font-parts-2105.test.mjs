@@ -62,7 +62,7 @@ const resolveHref = (page, href) => {
   for (const seg of clean.split('/')) { if (seg === '..') parts.pop(); else if (seg && seg !== '.') parts.push(seg) }
   return parts.join('/')
 }
-const activeStylesheet = (page, html, target) => linkTags(html).some(a => resolveHref(page, a.href ?? '') === target && /(?:^|\s)stylesheet(?:\s|$)/i.test(a.rel ?? '') && !/(?:^|\s)alternate(?:\s|$)/i.test(a.rel ?? '') && !('disabled' in a) && (a.media === undefined || /^\s*(?:all|screen)\s*$/i.test(a.media)))
+const activeStylesheet = (page, html, stylesheetPath) => linkTags(html).some(a => resolveHref(page, a.href ?? '') === stylesheetPath && /(?:^|\s)stylesheet(?:\s|$)/i.test(a.rel ?? '') && !/(?:^|\s)alternate(?:\s|$)/i.test(a.rel ?? '') && !('disabled' in a) && (a.media === undefined || /^\s*(?:all|screen)\s*$/i.test(a.media)))
 
 test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m-body）、值與畫面規範第五節一致，全樹其他 CSS 不重定義', () => {
   const defs = fsDefinitions(read('ui/themes/base/kit.css'))
