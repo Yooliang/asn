@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { ROSTER_CACHE_KEY, clearRosterCache, loadRosterCache, saveRosterCache } from '../../ui/lib/account/roster-cache.mjs'
 import { createAccountsUi } from '../../ui/lib/account/claude-accounts.mjs'
-import { rosterView, rosterOk } from '../../ui/lib/account/account-roster.mjs'
+import { rosterView, rosterOk, claudeLoginLostEither } from '../../ui/lib/account/account-roster.mjs'
 import { LOCAL_KEYS } from '../../ui/lib/settings/local-prefs.mjs'
 
 const NOW = Date.parse('2026-12-20T12:00:00Z')
@@ -105,4 +105,28 @@ test('#5454 接線：開設備與帳號時不再因為有快取就不讀後台',
   const src = fs.readFileSync(new URL('../../ui/pages/list/use-devices-voice.mjs', import.meta.url), 'utf8')
   assert.doesNotMatch(src, /if \(!accounts\.state\.roster\) void accounts\.refreshRoster\(\)/)
   assert.match(src, /void shellApi\.showMain\(\)\.catch\(\(\) => \{\}\)\n\s*void accounts\.refreshRoster\(\)/)
+})
+
+test('#5454 快取的列表標「還沒更新過」：向後台讀成功才算；讀不到、舊快取都不算（通知頁不拿它判登入已恢復）', async () => {
+  const st = mem(); saveRosterCache(ROSTER, st)
+  await withStorage(st, async () => {
+    const down = mkUi(async cmd => { if (cmd === 'acct_roster') throw new Error('offline'); return null })
+    assert.equal(down.state.rosterLive, false, '剛從快取載入')
+    await down.refreshRoster()
+    assert.equal(down.state.rosterLive, false, '後台讀不到，仍是快取')
+    const up = mkUi(async cmd => (cmd === 'acct_roster' ? ROSTER : null))
+    await up.refreshRoster()
+    assert.equal(up.state.rosterLive, true)
+    const noCache = mkUi(async cmd => (cmd === 'acct_roster' ? { error: 'forbidden' } : null))
+    await noCache.refreshRoster()
+    assert.equal(noCache.state.rosterLive, false, '後台回錯不算')
+  })
+})
+
+test('#5454 通知頁只拿這次向後台讀到的列表判登入失效與額度：快取說正常也不能判成已恢復', () => {
+  const list = fs.readFileSync(new URL('../../ui/pages/list/list.js', import.meta.url), 'utf8')
+  assert.match(list, /roster: computed\(\(\) => \(accounts\.state\.rosterLive \? accounts\.state\.roster : null\)\)/)
+  const cached = { now: iso(NOW), accounts: [{ ...ROSTER.accounts[0], nodes: [{ node: NODE, current: true, reported_at: iso(NOW - H), login_failed: false }] }] }
+  assert.equal(claudeLoginLostEither([], cached, NODE), false, '列表是新讀的：正常就是已恢復')
+  assert.equal(claudeLoginLostEither([], null, NODE), undefined, '還沒更新過的快取當沒有列表：不知道，不說已恢復')
 })

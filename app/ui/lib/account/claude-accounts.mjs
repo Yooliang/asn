@@ -1,4 +1,4 @@
-import { fetchRoster, normalizeQuotaState } from './account-roster.mjs'
+import { fetchRoster, normalizeQuotaState, rosterOk } from './account-roster.mjs'
 import { loadRosterCache, saveRosterCache } from './roster-cache.mjs'
 import { REPORT_RETRY_MS } from '../device/device-state.mjs'
 import { nextReport, reportsDue } from '../core/report-reload.mjs'
@@ -75,10 +75,16 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     quotaState: normalizeQuotaState(null),
     rowSwitch: {},
     roster: loadRosterCache(),
+    rosterLive: false,
     switchVendors,
   })
   const say = (text, kind) => { s.msg = text; s.msgKind = text ? kind : '' }
-  const refreshRoster = async () => { const next = await fetchRoster(() => api.roster(), undefined, s.roster); if (next !== s.roster) saveRosterCache(next); s.roster = next }
+  const refreshRoster = async () => {
+    let live = false
+    const next = await fetchRoster(async () => { const v = await api.roster(); live = rosterOk(v); return v }, undefined, s.roster)
+    if (live) { saveRosterCache(next); s.rosterLive = true }
+    s.roster = next
+  }
   const refresh = async () => {
     if (!local) return
     try { s.list = await api.list() } catch (e) { say(errText(e), 'fail') }
