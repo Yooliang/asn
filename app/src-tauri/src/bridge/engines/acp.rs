@@ -314,7 +314,6 @@ pub struct AcpEngine {
     store: Arc<Mutex<Option<Arc<Store>>>>,
     queue_env: Arc<Mutex<Arc<dyn super::partner_queue::QueueEnv>>>,
     queue_busy: Mutex<()>,
-    /// 開機時沒讀到的名冊（被占用等）：之後每輪輪詢再讀一次，讀到了才建回裡面的工作者
     roster_retry: Mutex<RosterRetry>,
 }
 

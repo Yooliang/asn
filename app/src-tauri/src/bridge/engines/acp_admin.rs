@@ -109,7 +109,6 @@ pub struct AcpAdminImpl {
     pub models_file: PathBuf,
     pub partners_file: PathBuf,
     pub adopted_file: PathBuf,
-    /// 改名後「舊名 → 固定編號鍵」的對照（acp-former-names.json）
     pub renames_file: PathBuf,
     /// 名單有變時通知
     pub events: EventTx,
@@ -405,7 +404,6 @@ impl AcpAdmin for AcpAdminImpl {
         let pid = w.admin_remove()?;
         self.workers.lock().unwrap().retain(|s| s.key != *key);
         let _ = self.events.send(EngineEvent::RosterChanged);
-        // 2. 刪名冊；3. 刪記下的模型。哪一步失敗就照實說做到哪裡
         let half = |screen: &'static str, left: &'static str, e: String| {
             if let Some(env) = (self.adopt)() {
                 env.store.note(format!("acp: 移除只做到一半，程序已結束；{left}：{e}"));
