@@ -319,14 +319,11 @@ impl SenderKey {
     }
 }
 
-/// 額度用完時最多扣住幾封個人信；超過的信不收（不 ack，留在伺服器下次再拉）。
-/// 比信箱一頁（INBOX_PAGE）少 10 封：扣住的信不 ack 會一直排在信箱最前面，不留空位整頁會被它們占滿
 const QUOTA_MAIL_MAX: usize = INBOX_PAGE - 10;
 const QUOTA_ROOM_MAX: usize = 200;
 const QUOTA_MARGIN_MS: u64 = 60_000;
 const QUOTA_JITTER_MAX_MS: u64 = 60_000;
 const QUOTA_RETRY_MS: u64 = 3_600_000;
-/// 收發室登入失效時第一次試送提早到這麼久之後（之後才每小時一次）：能很快發現已經好了，也讓登入失效偵測看得到第二筆
 const AUTH_FIRST_PROBE_MS: u64 = 300_000;
 /// 重開前已開始處理的通道信，重送時附在內文前（「（收發室）」開頭：內文行首的同樣字樣會被跳脫）
 const CHANNEL_RESEND_NOTE: &str = "（收發室）這封因收發室重開重送，上一輪可能做到一半，先確認現況再動手。";
@@ -532,14 +529,12 @@ pub struct Core {
     hold_auth: bool,
     /// 因登入失效而扣住的個人信編號：重送時延遲說明寫登入失效；信處理完（ack）就清
     held_auth: HashSet<MailId>,
-    /// 這一段扣住從什麼時候算起（毫秒）；偵測到重新登入（登入檔比它新）就提早試送，試送後重新起算
     hold_since: u64,
     pub relogin_since: Option<Arc<dyn Fn(u64) -> bool + Send + Sync>>,
     pub wake_report: Option<Arc<dyn Fn() + Send + Sync>>,
     pub quota_jitter: Arc<dyn Fn() -> u64 + Send + Sync>,
     quota_ep: Option<QuotaEpisode>,
     held_items: HashMap<MailId, HeldItem>,
-    /// 已交給 worker、還沒確認的個人信與群組訊息：額度用完時轉成扣住
     fwd_items: HashMap<MailId, HeldItem>,
     fwd_rooms: HashMap<MailId, RoomFwd>,
     /// 重送中：這則原本收到的時間（轉交文字要加延遲抬頭）

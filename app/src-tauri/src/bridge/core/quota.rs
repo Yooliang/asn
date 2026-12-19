@@ -141,7 +141,6 @@ impl Core {
         let until = resets_at.map(|s| s * 1000 + QUOTA_MARGIN_MS + (self.quota_jitter)().min(QUOTA_JITTER_MAX_MS)).filter(|u| *u > now).unwrap_or(now + QUOTA_RETRY_MS);
         self.quota_until = self.quota_until.max(until);
         let until = self.quota_until;
-        // 登入失效的第一次試送提早（約 5 分鐘）：馬上知道是不是暫時的，也讓登入失效偵測湊得到第二筆；之後才每小時一次
         let first_probe = if auth && !was_holding { AUTH_FIRST_PROBE_MS } else { QUOTA_RETRY_MS };
         self.next_probe_at = (now + first_probe).min(until);
         self.probe_id = None;
