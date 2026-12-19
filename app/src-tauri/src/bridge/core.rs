@@ -516,7 +516,6 @@ pub struct Core {
     fwd_gated: bool,
     /// 自動回信模式：上次回報名單時自己視窗的狀態（變了就立刻重報）
     respond_sent: String,
-    /// 0.2 E2／E4（#397）：各夥伴最後一次收到信或被看到在忙的時間（毫秒），名單回報時帶給後台；只存記憶體
     active: HashMap<PartnerId, u64>,
     dup_held: HashMap<MailId, u64>,
     quota_until: u64,
@@ -534,7 +533,6 @@ pub struct Core {
     fwd_text: HashMap<MailId, (String, String)>,
     misrouted_once: HashSet<MailId>,
     bounce_notices: HashSet<MailId>,
-    /// 群組訊息轉交失敗的通知冷卻（群組, 收件視窗）→（上次貼的時間, 冷卻中略過幾則）
     room_fail_notices: HashMap<fail_notice::NoticeKey, (u64, u32)>,
     /// 這個 worker 啟動以來回報失敗幾次
     pub(super) worker_fails: u32,
