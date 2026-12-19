@@ -492,7 +492,6 @@ pub struct Core {
     launcher_reply_told: String,
     /// 這台在後台的設備名（名單查來）與上次查的時間（毫秒，0＝還沒查過）；見 notice_device
     own_device: std::sync::Mutex<(Option<String>, u64)>,
-    /// 這台電腦的外掛狀態從哪裡來（預設讀 claude_mod 的全域狀態；測試可換）
     mod_src: Arc<dyn Fn() -> Option<Value> + Send + Sync>,
     mod_sent: Option<(String, u64)>,
     legacy_src: Arc<dyn Fn() -> Vec<String> + Send + Sync>,
@@ -532,7 +531,6 @@ pub struct Core {
     hold_sent: Option<Option<u64>>,
     hold_try_at: u64,
     cap_sent: bool,
-    /// 扣住期間下一次試送的時間（毫秒；只存記憶體）
     next_probe_at: u64,
     /// 試送中的那一封（信件編號或群組訊息編號）；試送時放行額度閘門
     probe_id: Option<String>,
