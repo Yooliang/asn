@@ -490,7 +490,6 @@ pub struct Core {
     partner_dropped_told: Vec<String>,
     /// 啟動設定摘要上次記過 log 的那一行（丟了幾筆／沒寫進去），同一句不重複記
     launcher_reply_told: String,
-    /// 這台在後台的設備名（名單查來）與上次查的時間（毫秒，0＝還沒查過）；見 notice_device
     own_device: std::sync::Mutex<(Option<String>, u64)>,
     mod_src: Arc<dyn Fn() -> Option<Value> + Send + Sync>,
     mod_sent: Option<(String, u64)>,
@@ -532,7 +531,6 @@ pub struct Core {
     hold_try_at: u64,
     cap_sent: bool,
     next_probe_at: u64,
-    /// 試送中的那一封（信件編號或群組訊息編號）；試送時放行額度閘門
     probe_id: Option<String>,
     /// 連續幾次試送沒等到 worker 的任何回報（收到真的 Quota 事件就歸零）
     probe_misses: u32,
