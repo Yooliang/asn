@@ -72,12 +72,16 @@ pub fn library_suspect(home: &Path, email: &str, uuid: &str) -> Option<usize> {
     (n > 0).then_some(n)
 }
 
-/// 目前登入的 email 與方案（方案只取權杖檔的 subscriptionType 這一個字串欄位）；沒登入回 None
-pub fn current_login(home: &Path) -> Option<AccountInfo> {
-    let (frag, uuid) = current_fragment(home).ok().flatten()?;
+pub fn current_login_in(home: &Path, cfg_env: Option<std::ffi::OsString>) -> Option<AccountInfo> {
+    let path = crate::claude_login::live_json_path(home, cfg_env.clone());
+    let (frag, uuid) = fragment_at(&path).ok().flatten()?;
     let email = email_of_fragment(&frag)?;
     let saved = saved_accounts(home).into_iter().any(|s| s.uuid == uuid || s.email == email);
-    let mut info = info_of(&frag, &email, &cred_path(home), true);
+    let cred = match crate::claude_login::live_config_dir(cfg_env) {
+        Some(dir) => cred_path_in(&dir),
+        None => cred_path(home),
+    };
+    let mut info = info_of(&frag, &email, &cred, true);
     info.saved = saved;
     Some(info)
 }
@@ -113,8 +117,8 @@ pub(super) fn write_usable_at(dir: &Path, now_ms: i64) -> std::io::Result<()> {
     atomic::write(&dir.join(USABLE_AT), now_ms.to_string().as_bytes(), atomic::SETTINGS)
 }
 
-pub fn list(home: &Path) -> Vec<AccountInfo> {
-    let cur = current_fragment(home).ok().flatten();
+pub fn list_in(home: &Path, cfg_env: Option<std::ffi::OsString>) -> Vec<AccountInfo> {
+    let cur = fragment_at(&crate::claude_login::live_json_path(home, cfg_env)).ok().flatten();
     saved_accounts(home)
         .into_iter()
         .map(|s| {

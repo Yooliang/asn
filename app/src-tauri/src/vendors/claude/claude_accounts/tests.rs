@@ -38,7 +38,7 @@ fn sw(h: &Path, email: &str) -> R<SwitchOutcome> {
     switch_impl(h, email, Fault::None, &fake_who)
 }
 pub(super) fn emails(h: &Path) -> Vec<String> {
-    list(h).into_iter().map(|a| a.email).collect()
+    list_in(h, None).into_iter().map(|a| a.email).collect()
 }
 
 #[test]
@@ -68,9 +68,8 @@ fn 加入帳號_以_email_識別_庫裡有權杖與帳號資訊_清單沒有權�
     assert_eq!((info.email.as_str(), info.plan.as_str(), info.current, info.saved), ("a@x.test", "max", true, true));
     assert_eq!(read(dir_of(h, "a@x.test").join(CRED)), cred("A1"));
     assert!(read(dir_of(h, "a@x.test").join(FRAG)).contains("A@x.test"));
-    let shown = serde_json::to_string(&list(h)).unwrap();
+    let shown = serde_json::to_string(&list_in(h, None)).unwrap();
     assert!(!shown.contains("FAKE-"), "清單不可含權杖");
-    // 再加一次同一個登入：不報錯、不重複，並用最新權杖更新
     login(h, "u-a", "a@x.test", "A2");
     save_current(h).unwrap();
     assert_eq!(emails(h), vec!["a@x.test"]);
@@ -118,7 +117,7 @@ fn 切換來回_回存最新權杖_且_claude_json_其他欄位一個字不動()
     assert_eq!(read(cred_path(h)), cred("A2"));
     assert_eq!(read(dir_of(h, "b@x.test").join(CRED)), cred("B1"));
     assert_eq!(read(cj_path(h)), before, "來回之後 .claude.json 與原本完全相同");
-    let cur: Vec<_> = list(h).into_iter().filter(|a| a.current).map(|a| a.email).collect();
+    let cur: Vec<_> = list_in(h, None).into_iter().filter(|a| a.current).map(|a| a.email).collect();
     assert_eq!(cur, vec!["a@x.test"]);
 }
 
@@ -132,8 +131,30 @@ fn 目前登入還沒加入帳號庫_不准切走() {
     let (c0, j0) = (read(cred_path(h)), read(cj_path(h)));
     assert_eq!(sw(h, "a@x.test"), Err(AccErr::CurrentUnsaved));
     assert_eq!((read(cred_path(h)), read(cj_path(h))), (c0, j0), "什麼都沒動");
-    let cur = current_login(h).unwrap();
+    let cur = current_login_in(h, None).unwrap();
     assert_eq!((cur.email.as_str(), cur.saved), ("c@x.test", false));
+}
+
+#[test]
+fn 設定資料夾有登入檔_使用中與清單標記都讀那一份_1941() {
+    let d = setup();
+    let h = d.path();
+    login(h, "u-a", "a@x.test", "A1");
+    save_current(h).unwrap();
+    login(h, "u-b", "b@x.test", "B1");
+    save_current(h).unwrap();
+    login(h, "u-a", "a@x.test", "A1");
+    fs::write(cred_path(h), r#"{"claudeAiOauth":{"accessToken":"FAKE-ACCESS-A1","subscriptionType":"free"}}"#).unwrap();
+    let cfg = setup();
+    fs::write(cfg.path().join(".claude.json"), cj("u-b", "b@x.test")).unwrap();
+    fs::write(cred_path_in(cfg.path()), cred("B1")).unwrap();
+    let cur = current_login_in(h, Some(cfg.path().into())).unwrap();
+    assert_eq!((cur.email.as_str(), cur.plan.as_str(), cur.saved, cur.login_incomplete), ("b@x.test", "max", true, false));
+    let marked: Vec<_> = list_in(h, Some(cfg.path().into())).into_iter().filter(|a| a.current).map(|a| a.email).collect();
+    assert_eq!(marked, vec!["b@x.test"]);
+    let empty = setup();
+    assert_eq!(current_login_in(h, Some(empty.path().into())).unwrap().email, "a@x.test");
+    assert_eq!(current_login_in(h, None).unwrap().email, "a@x.test");
 }
 
 #[test]
@@ -249,13 +270,13 @@ fn 清單標出登入不完整_只是布林_不含權杖() {
     let d = setup();
     let h = d.path();
     two_accounts_b_cred(h, r#"{"claudeAiOauth":{"accessToken":"FAKE-ACCESS-B","refreshToken":""}}"#);
-    let l = list(h);
+    let l = list_in(h, None);
     let flags: Vec<(&str, bool)> = l.iter().map(|a| (a.email.as_str(), a.login_incomplete)).collect();
     assert_eq!(flags, vec![("a@x.test", false), ("b@x.test", true)]);
     let shown = serde_json::to_string(&l).unwrap();
     assert!(!shown.contains("FAKE-"), "清單不可含權杖：{shown}");
     assert!(shown.contains("\"login_incomplete\":true"));
-    assert!(!current_login(h).unwrap().login_incomplete);
+    assert!(!current_login_in(h, None).unwrap().login_incomplete);
 }
 
 #[test]
@@ -321,11 +342,9 @@ fn 舊版以名字存的帳號_讀到就自動遷移成_email_資料夾() {
     assert_eq!(emails(h), vec!["a@x.test", "b@x.test"]);
     assert!(!store_root(h).join("工作").exists() && !store_root(h).join("個人").exists(), "舊資料夾已改名");
     assert_eq!(read(dir_of(h, "b@x.test").join(CRED)), cred("B1"));
-    // 遷移後切換照常運作，且目前登入（甲）判得出來
-    assert_eq!(list(h).into_iter().filter(|a| a.current).map(|a| a.email).collect::<Vec<_>>(), vec!["a@x.test"]);
+    assert_eq!(list_in(h, None).into_iter().filter(|a| a.current).map(|a| a.email).collect::<Vec<_>>(), vec!["a@x.test"]);
     sw(h, "b@x.test").unwrap();
     assert_eq!(read(cred_path(h)), cred("B1"));
-    // 目標已存在：不覆蓋、清單不重複
     let dup = store_root(h).join("甲的複本");
     fs::create_dir_all(&dup).unwrap();
     fs::write(dup.join(CRED), cred("OLD")).unwrap();
@@ -410,7 +429,7 @@ fn usable_after(l: Lookup) -> (Option<String>, Option<i64>) {
     login(h, "u-a", "a@x.test", "A2");
     switch_impl(h, "b@x.test", Fault::None, &|_| l.clone()).expect("切換照常完成");
     let raw = std::fs::read_to_string(dir_of(h, "a@x.test").join(USABLE_AT)).ok();
-    let listed = list(h).into_iter().find(|a| a.email == "a@x.test").unwrap().usable_at_ms;
+    let listed = list_in(h, None).into_iter().find(|a| a.email == "a@x.test").unwrap().usable_at_ms;
     (raw, listed)
 }
 
@@ -445,7 +464,7 @@ fn 上次確認可用_寫不進去也照樣切換() {
     assert_eq!(out.email, "b@x.test");
     assert_eq!(read(cred_path(h)), cred("B1"));
     assert_eq!(read(dir_of(h, "a@x.test").join(CRED)), cred("A2"), "回存照常");
-    assert_eq!(list(h).into_iter().find(|a| a.email == "a@x.test").unwrap().usable_at_ms, None);
+    assert_eq!(list_in(h, None).into_iter().find(|a| a.email == "a@x.test").unwrap().usable_at_ms, None);
 }
 
 #[test]
@@ -647,7 +666,7 @@ fn 隔離檔_切走查詢逾時或失敗_存成隔離檔_正式那份不動() {
         assert_eq!(read(quar(h)), cred("A2"), "跟正式那份同一個資料夾");
         assert_eq!(read(dir_of(h, "a@x.test").join(CRED)), cred("A1"));
         assert_eq!(emails(h), vec!["a@x.test", "b@x.test"], "清單不受影響");
-        assert!(!serde_json::to_string(&list(h)).unwrap().contains("FAKE-"));
+        assert!(!serde_json::to_string(&list_in(h, None)).unwrap().contains("FAKE-"));
     }
 }
 
