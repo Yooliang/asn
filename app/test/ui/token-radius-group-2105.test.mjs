@@ -36,7 +36,7 @@ const kitRootDefs = css => {
     if (bare[i] === '{') { if (depth === 0) { selector = bare.slice(start, i).trim(); start = i + 1 } depth++ }
     else if (bare[i] === '}') { depth--; if (depth === 0) { scopes[selector] = (scopes[selector] ?? '') + bare.slice(start, i); start = i + 1 } }
   }
-  return Object.fromEntries([...(scopes[':root'] ?? '').matchAll(/(?:^|;)[ \t\n\r\f]*(--radius-1)[ \t\n\r\f]*:([^;}]+)/g)].map(m => [m[1], m[2].trim()]))
+  return Object.fromEntries([...(scopes[':root'] ?? '').matchAll(/(?:^|;)[ \t\n\r\f]*(--radius-1)[ \t\n\r\f]*:([^;}]*)/g)].map(m => [m[1], m[2].trim()]))
 }
 const radiusVarRefs = css => scanRadius(css).radius.flatMap(d => {
   const value = d.value.replace(/\\([0-9a-fA-F]{1,6}[ \t\n\r\f]?|.)/g, (_, esc) => /^[0-9a-fA-F]/.test(esc) ? String.fromCodePoint(parseInt(esc, 16)) : esc)
@@ -138,7 +138,9 @@ const decodeEntities = text => text
   .replace(/&#(\d+);?/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)))
   .replace(/&(colon|sol|period|Tab|NewLine);/g, (_, name) => ({ colon: ':', sol: '/', period: '.', Tab: '\t', NewLine: '\n' })[name])
 const inlineStyles = html => [...html.matchAll(/(?<![\w:-])style[ \t\n\r\f]*=[ \t\n\r\f]*(?:"([^"]*)"|'([^']*)'|([^\s"'`=<>]+))/gi)].map(m => decodeEntities(m[1] ?? m[2] ?? m[3] ?? ''))
-const tokenRedefsIn = css => [...radiusDefinitions(css), ...spDefinitions(css)]
+const tokenRedefsIn = css => [...radiusDefinitions(css), ...spDefinitions(css),
+  ...[...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*(--sp-[1-5])[ \t\n\r\f]*:[ \t\n\r\f]*(?=[;}]|$)/g)].map(m => ({ token: m[1], value: '' })),
+  ...[...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*@property[ \t\n\r\f]+(--sp-[1-5])[ \t\n\r\f]*\{/gi)].map(m => ({ token: m[1], value: 'registered' }))]
 const styleBlocks = html => [...html.matchAll(/<style\b[^>]*>([\s\S]*?)(?:<\/style\s*\/?>|$)/gi)].map(m => m[1])
 
 test('#2105 token 前提：kit.css 的 --radius-1 恰定義一次且為 4px、在頂層 :root，全樹其他 CSS 不重定義', () => {
@@ -167,6 +169,7 @@ test('#2105 token 前提：kit.css 的 --radius-1 恰定義一次且為 4px、�
     assert.deepEqual(radiusDefinitions(read(`ui/${f}`)), [], `ui/${f} 不應重定義 --radius-1`)
     assert.deepEqual(spDefinitions(read(`ui/${f}`)), [], `ui/${f} 不應重定義 --sp-1～--sp-5，間距 token 備援豁免靠這組定義`)
     assert.equal(hasImport(read(`ui/${f}`)), false, `ui/${f} 不准 @import 外部樣式覆寫 --radius-1／--sp-1～--sp-5`)
+    assert.deepEqual(tokenRedefsIn(read(`ui/${f}`)), [], `ui/${f} 不應以空值或 @property 註冊重定義 token`)
   }
   assert.deepEqual(radiusDefinitions(':root{--radius-1:9px;--radius-1:10px}').map(d => d.value), ['9px', '10px'])
   assert.deepEqual(radiusDefinitions('/* --radius-1:9px */ .a{border-radius:var(--radius-1)}'), [])
@@ -315,6 +318,13 @@ test('#2105 kit.css 載入判定：註釋裡的假連結、data-href、假檔名
   assert.equal(sheetLive(pg, '<svg><link rel="stylesheet" href="../../themes/base/kit.css"></svg>', want), false)
   assert.equal(sheetLive(pg, '<? <link rel="stylesheet" href="../../themes/base/kit.css"> >', want), false)
   assert.deepEqual(scanRadius('.a{-moz-outline-radius:4px}').exact.map(d => d.px), ['4px'])
+  assert.deepEqual(scanRadius('.a{-moz-outline-radius-topleft:4px;-moz-border-radius-bottomright:4px}').exact.map(d => d.px), ['4px', '4px'])
+  assert.deepEqual(radiusDefinitions(':root{--radius-1:4px;--radius-1:;}').map(d => d.value), ['4px', ''])
+  assert.deepEqual(radiusDefinitions('.a{--radius-1:}').map(d => d.value), [''])
+  assert.deepEqual(radiusDefinitions('@property --radius-1{syntax:"*";inherits:false}'), [{ token: '--radius-1', value: '' }])
+  assert.notDeepEqual(tokenRedefsIn('.a{--sp-1:;}'), [])
+  assert.notDeepEqual(tokenRedefsIn('@property --sp-1{syntax:"*";inherits:false}'), [])
+  assert.notDeepEqual(inlineStyles('<div style="--radius-1:;">').flatMap(inline => tokenRedefsIn(`.x{${inline}}`)), [])
   assert.equal(loadsSheet(pg, '<svg><foreignObject><link rel="stylesheet" href="../../themes/base/group.css"></foreignObject></svg>', 'ui/themes/base/group.css'), true)
   assert.equal(loadsSheet(pg, '<math><annotation-xml encoding="text/html"><link rel="stylesheet" href="../../themes/base/group.css"></annotation-xml></math>', 'ui/themes/base/group.css'), true)
   assert.equal(loadsSheet(pg, '<svg><desc><link rel="stylesheet" href="../../themes/base/group.css"></desc></svg>', 'ui/themes/base/group.css'), true)

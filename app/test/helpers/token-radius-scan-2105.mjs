@@ -6,24 +6,23 @@ const TOKEN_NAME = /^--(?:radius-1|sp-[1-5])$/
 const RADIUS_VAR = String.raw`(?<![^ \t\n\r\f(:,*)/])[Vv][Aa][Rr]\([ \t\n\r\f]*--radius-1[ \t\n\r\f]*(?:,|\))`
 
 function radiusDecls(css) {
-  return [...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*((?:-moz-outline-radius|(?:-webkit-|-moz-)?border(?:-[a-z]+)*-radius)|(?:scroll-)?(?:padding|margin)(?:-[a-z]+)*|(?:grid-)?(?:row-|column-)?gap)[ \t\n\r\f]*:([^;}]+)/gi)]
+  return [...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*((?:-moz-(?:outline|border)-radius(?:-(?:topleft|topright|bottomleft|bottomright))?|(?:-webkit-|-moz-)?border(?:-[a-z]+)*-radius)|(?:scroll-)?(?:padding|margin)(?:-[a-z]+)*|(?:grid-)?(?:row-|column-)?gap)[ \t\n\r\f]*:([^;}]+)/gi)]
     .map(m => ({ prop: m[1].toLowerCase(), value: cssTrim(m[2]) }))
 }
 
 export function radiusDefinitions(css) {
   return [
-    ...[...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*(--radius-1)[ \t\n\r\f]*:([^;}]+)/g)]
+    ...[...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*(--radius-1)[ \t\n\r\f]*:([^;}]*)/g)]
       .map(m => ({ token: m[1], value: cssTrim(m[2]) })),
-    ...propertyInitialValues(css)
-      .filter(d => RADIUS_NAME.test(d.name))
-      .map(d => ({ token: d.name, value: d.value })),
+    ...[...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*@property[ \t\n\r\f]+(--radius-1)[ \t\n\r\f]*\{/gi)]
+      .map(m => ({ token: m[1], value: propertyInitialValues(css).find(d => d.name === m[1])?.value ?? '' })),
   ]
 }
 
 export function scanRadius(css) {
   const decls = radiusDecls(css)
-  const radius = decls.filter(d => d.prop.endsWith('-radius'))
-  const spacing = decls.filter(d => !d.prop.endsWith('-radius'))
+  const radius = decls.filter(d => d.prop.includes('radius'))
+  const spacing = decls.filter(d => !d.prop.includes('radius'))
   const pxSets = pxByProp(customProps(css), TOKEN_NAME)
   const px = radius.flatMap(d => hardcodedPx(d.value, pxSets, null, TOKEN_NAME).map(v => ({ ...d, ...v })))
   const spacingPx = spacing.flatMap(d => hardcodedPx(d.value, pxSets, null, TOKEN_NAME).map(v => ({ ...d, ...v })))
