@@ -23,7 +23,7 @@ fn labels(s: &ClaudeScreen) -> Vec<(u32, String, OptionKind)> {
 fn 登入畫面算要傳到手機的種類() {
     assert!(LOGIN_ASKABLE);
     assert!(goes_to_phone("login"), "登入進傳到手機的種類；能不能建請求由後台的能力閘門決定");
-    assert!(goes_to_window_ask("login") && goes_to_window_ask("trust") && goes_to_window_ask("bypass_warning"));
+    assert!(goes_to_window_ask("login") && goes_to_window_ask("trust") && goes_to_window_ask("bypass_warning") && goes_to_window_ask("login_code"));
     for other in ["permission", "usage_menu", "plan_approval", "question", "held_message", "other_account", "attention"] {
         assert!(!goes_to_window_ask(other), "{other} 不放進沒有夥伴代號的框");
     }

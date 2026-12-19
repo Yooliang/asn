@@ -310,7 +310,7 @@ fn 守門_登入只有本人按了才送_沒有別的入口() {
         assert!(b.contains("hash") && b.contains("offer.hash != hash"), "{f} 先核對雜湊");
         assert!(b.contains("self.phone_send_choice("), "{f}");
     }
-    assert_eq!(send.matches("send_input(").count(), 1, "只送一次固定指令");
+    assert_eq!(send.matches("send_input(").count(), 2, "只有固定指令與授權碼兩處送字");
     assert!(send.contains("send_input(&snap.window.sock, snap.pane_id, LOGIN_COMMAND, true)"));
     assert!(send.find("check()?").unwrap() < send.find("send_input(").unwrap(), "先重查再送字");
     assert!(send.find("login_typed").unwrap() < send.find("send_enter(").unwrap(), "核對輸入框內容才按 Enter");
@@ -329,6 +329,7 @@ fn 守門_登入只有本人按了才送_沒有別的入口() {
 fn 守門_沒有夥伴代號的取框與送字只有遠端請求那一支叫得到() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let (term_rs, term_dir, perm) = (root.join("launch/term.rs"), root.join("launch/term"), root.join("view/perm_remote.rs"));
+    let perm_code = root.join("view/perm_login_code.rs");
     let mut files = Vec::new();
     fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
         for e in std::fs::read_dir(dir).unwrap().flatten() {
@@ -343,9 +344,10 @@ fn 守門_沒有夥伴代號的取框與送字只有遠端請求那一支叫得�
     walk(&root, &mut files);
     assert!(files.contains(&perm));
     let tests = root.join("launch/term_window_ask_tests.rs");
-    for f in files.iter().filter(|f| !f.starts_with(&term_dir) && **f != term_rs && **f != perm && **f != tests) {
+    let code_tests = [root.join("view/perm_login_code_tests.rs"), root.join("launch/term_login_code_tests.rs")];
+    for f in files.iter().filter(|f| !f.starts_with(&term_dir) && **f != term_rs && **f != perm && **f != perm_code && **f != tests && !code_tests.contains(f)) {
         let text = std::fs::read_to_string(f).unwrap();
-        for name in ["window_phone_offer", "window_phone_answer", "askable_window_notices", "login_command_send"] {
+        for name in ["window_phone_offer", "window_phone_answer", "askable_window_notices", "login_command_send", "window_login_url", "window_login_code_send"] {
             assert!(!text.contains(name), "{} 不能叫 {name}", f.display());
         }
     }
