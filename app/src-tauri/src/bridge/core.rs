@@ -518,7 +518,6 @@ pub struct Core {
     respond_sent: String,
     /// 0.2 E2／E4（#397）：各夥伴最後一次收到信或被看到在忙的時間（毫秒），名單回報時帶給後台；只存記憶體
     active: HashMap<PartnerId, u64>,
-    /// 收件名同時有兩個以上視窗而留在信箱的信：信件編號 → 第一次說明的時間（#584；只存記憶體）
     dup_held: HashMap<MailId, u64>,
     quota_until: u64,
     hold_auth: bool,
@@ -534,7 +533,6 @@ pub struct Core {
     late_from: Option<u64>,
     fwd_text: HashMap<MailId, (String, String)>,
     misrouted_once: HashSet<MailId>,
-    /// 這封信本身就是收發室通知（編號）：被退時不再發通知
     bounce_notices: HashSet<MailId>,
     /// 群組訊息轉交失敗的通知冷卻（群組, 收件視窗）→（上次貼的時間, 冷卻中略過幾則）
     room_fail_notices: HashMap<fail_notice::NoticeKey, (u64, u32)>,
