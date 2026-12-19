@@ -5,7 +5,7 @@ import { LINE_CHAT_MSGS, LINE_GROUP_MSGS, LINE_LOOK_ME } from './smoke-line.mjs'
 import { DTERM_ME, DTERM_ME2, DTERM_MEMBERS, DTERM_MEMBERS2, DTERM_NODE, LTERM_ME, LTERM_MEMBERS } from './smoke-desk-term.mjs'
 import {
   BAR_MEMBERS, CHAT_MSGS_SAMPLE, CLOUD_BAR_ME, DNOTICE_ASK_MEMBERS, DNOTICE_ME, dnoticeMails, fakeTable, FPMARK_MEMBERS, GJUMP_MEMBERS, GJUMP_MSGS, GROUP_ME,
-  GROUP_OFFLINE_LONG_ROOM, GROUP_OFFLINE_ROOM, GROUP_ROOM, MACCT_MEMBERS, MANY_DEVICES, MTERMVIEW_TEXT, mtermviewFrames, PARTNER_ME, PARTNER_MEMBERS,
+  GROUP_OFFLINE_LONG_ROOM, GROUP_OFFLINE_MANY_ROOM, GROUP_OFFLINE_ROOM, GROUP_ROOM, MACCT_MEMBERS, MANY_DEVICES, MTERMVIEW_TEXT, mtermviewFrames, PARTNER_ME, PARTNER_MEMBERS,
   PHOTO_ZOOM_FULL, PHOTO_ZOOM_MSGS, PROBES, TASKMGR_ME, TASKMGR_MEMBERS, taskmgrSnapshot, TASKS_SAMPLE, UNREAD_MEMBERS, unreadMails
 } from './smoke-fixtures.mjs'
 import { ABOUT_ME, ROSTER_ME, ROSTER_SAMPLE, ROSTERS } from './smoke-scenarios.mjs'
@@ -39,7 +39,7 @@ export const tableFor = scenario => {
     if (scenario.state.bar === 'tasks') t.tasks_query = TASKS_SAMPLE
   }
   if (scenario.state.groupTab) {
-    t.relay_rooms = { rooms: [scenario.state.offline ? (scenario.state.longName ? GROUP_OFFLINE_LONG_ROOM : GROUP_OFFLINE_ROOM) : GROUP_ROOM] }
+    t.relay_rooms = { rooms: [scenario.state.offline ? (scenario.state.manyOffline ? GROUP_OFFLINE_MANY_ROOM : scenario.state.longName ? GROUP_OFFLINE_LONG_ROOM : GROUP_OFFLINE_ROOM) : GROUP_ROOM] }
     t.relay_room_read = { messages: [] }
     setGroupConfirms(t, GROUP_ME)
   }

@@ -153,6 +153,9 @@ export const GJUMP_MSGS = [
 ]
 export const LONG_ROOM_NAME = '這是一個名字很長很長的專案討論群組'
 export const GROUP_OFFLINE_LONG_ROOM = { ...GROUP_OFFLINE_ROOM, name: LONG_ROOM_NAME }
+export const GROUP_OFFLINE_MANY_ROOM = { ...GROUP_OFFLINE_ROOM, members: [GROUP_OFFLINE_ROOM.members[0], ...Array.from({ length: 24 }, (_, i) => ({ key: `x:r2m${String(i + 1).padStart(5, '0')}`, name: `成員${i + 1}`, member_kind: 'ai', kind: 'ai', mine: false, engine: 'gpt', online: false }))] }
+export const GOFFLINE_SCROLL_MANY = { scroll: 'many', count: 24 }
+export const GOFFLINE_SCROLL_FEW = { scroll: 'few' }
 export const GOFFLINE_WANT = { count: 2, names: ['審稿', '報表'], label: '2 人離線', center: true }
 export const GOFFLINE_LONG_WANT = { count: 2, names: ['審稿', '報表'], label: '2 人離線', fit: true }
 export const GOFFLINE_LONG_ELL = { ...GOFFLINE_LONG_WANT, ell: true }
