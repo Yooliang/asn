@@ -84,6 +84,25 @@ pub fn device_replace_error(e: &str) -> String {
     }
 }
 
+pub fn device_web_error(e: &str) -> String {
+    let has = |c: &str| e.contains(c);
+    if has("HTTP 401") || has("unauthorized") {
+        "登入已過期，請重新登入 ASN。".into()
+    } else if has("not_found") || has("HTTP 404") {
+        "找不到這筆網頁登入，請重新整理登入清單再試。".into()
+    } else if has("not_owner") || has("HTTP 403") {
+        "這台設備不能管理這個帳號的網頁登入，請重新登入 ASN 再試。".into()
+    } else if has("bad_request") || has("HTTP 400") {
+        "這筆登入的資料不完整，請重新整理登入清單再試。".into()
+    } else if has("HTTP 429") {
+        "操作太頻繁，請過一分鐘再試".into()
+    } else if has("internal") || has("HTTP 500") || has("HTTP 502") || has("HTTP 503") || has("HTTP 504") {
+        "後台出了問題，請稍後再試。".into()
+    } else {
+        "沒有成功，請稍後再試".into()
+    }
+}
+
 pub const BAD_REQUEST_TEXT: &str = "這個操作這次沒辦法送出，請把 ASN 更新到最新版再試。";
 
 pub const SIGN_HEADER: &str = "x-asn-user";
