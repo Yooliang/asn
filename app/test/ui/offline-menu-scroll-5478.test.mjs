@@ -41,10 +41,11 @@ test('#5478 名單的捲動不連帶捲動後面的頁面', () => {
 
 test('#5478 冒煙情境：多位離線成員的群組，窄版（現代、LINE、矮螢幕）與電腦版都量名單高度與捲動', () => {
   const want = ['list-group-offline-many-narrow-modern', 'list-group-offline-many-narrow-line', 'list-group-offline-many-short-modern', 'list-group-offline-many-desktop-modern', 'list-group-offline-few-narrow-modern']
-  for (const name of want) {
-    const sc = SCENARIOS.find(s => s.name === name)
-    assert.ok(sc, name)
-    assert.equal(sc.probe.goffline.scroll === 'many' || sc.probe.goffline.scroll === 'few', true, name)
+  const byKey = new Map(SCENARIOS.map(s => [s.name, s]))
+  for (const key of want) {
+    const sc = byKey.get(key)
+    assert.ok(sc, key)
+    assert.equal(sc.probe.goffline.scroll === 'many' || sc.probe.goffline.scroll === 'few', true, key)
   }
   assert.ok(GROUP_OFFLINE_MANY_ROOM.members.filter(m => m.online === false).length >= 20)
 })
