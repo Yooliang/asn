@@ -6,7 +6,7 @@ const TOKEN_NAME = /^--(?:radius-1|sp-[1-5])$/
 const RADIUS_VAR = String.raw`(?<![^ \t\n\r\f(:,*)/])[Vv][Aa][Rr]\([ \t\n\r\f]*--radius-1[ \t\n\r\f]*(?:,|\))`
 
 function radiusDecls(css) {
-  return [...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*((?:-webkit-|-moz-)?border(?:-[a-z]+)*-radius|(?:scroll-)?(?:padding|margin)(?:-[a-z]+)*|(?:grid-)?(?:row-|column-)?gap)[ \t\n\r\f]*:([^;}]+)/gi)]
+  return [...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*((?:-moz-outline-radius|(?:-webkit-|-moz-)?border(?:-[a-z]+)*-radius)|(?:scroll-)?(?:padding|margin)(?:-[a-z]+)*|(?:grid-)?(?:row-|column-)?gap)[ \t\n\r\f]*:([^;}]+)/gi)]
     .map(m => ({ prop: m[1].toLowerCase(), value: cssTrim(m[2]) }))
 }
 

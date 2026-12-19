@@ -46,7 +46,7 @@ const radiusVarRefs = css => scanRadius(css).radius.flatMap(d => {
 const hasImport = css => /@import(?![\w-])/i.test(maskCommentsAndStrings(css))
 const parseTags = html => {
   const links = []
-  let hasBase = false
+  let hasBase = false, foreignDepth = 0
   const rawText = new Set(['script', 'style', 'textarea', 'title', 'xmp', 'template', 'noscript', 'iframe', 'noembed', 'noframes'])
   let i = 0
   while (i < html.length) {
@@ -55,6 +55,18 @@ const parseTags = html => {
     if (html.startsWith('<!--', lt)) {
       const end = html.indexOf('-->', lt + 4)
       i = end < 0 ? html.length : end + 3
+      continue
+    }
+    if (html.startsWith('<?', lt) || html.startsWith('<!', lt)) {
+      const end = html.indexOf('>', lt + 2)
+      i = end < 0 ? html.length : end + 1
+      continue
+    }
+    const closeMatch = /^<\/[ \t\n\r\f]*([a-zA-Z][a-zA-Z0-9-]*)/.exec(html.slice(lt))
+    if (closeMatch) {
+      if (['svg', 'math'].includes(closeMatch[1].toLowerCase()) && foreignDepth > 0) foreignDepth--
+      const end = html.indexOf('>', lt + 2)
+      i = end < 0 ? html.length : end + 1
       continue
     }
     const nameMatch = /^<\s*([a-zA-Z][a-zA-Z0-9-]*)/.exec(html.slice(lt))
@@ -69,8 +81,10 @@ const parseTags = html => {
       j++
     }
     const tagText = html.slice(lt, Math.min(j + 1, html.length))
+    if (tagName === 'plaintext') break
+    if (['svg', 'math'].includes(tagName) && !/\/\s*>$/.test(tagText)) foreignDepth++
     if (tagName === 'base') hasBase = true
-    if (tagName === 'link') {
+    if (tagName === 'link' && foreignDepth === 0) {
       const attrs = {}
       for (const a of tagText.matchAll(/(?<![\w:-])([a-zA-Z-]+)(?:[ \t\n\r\f]*=[ \t\n\r\f]*(?:"([^"]*)"|'([^']*)'|([^\s"'`=<>]+)))?/g)) {
         if (a[1].toLowerCase() === 'link') continue
@@ -87,7 +101,7 @@ const parseTags = html => {
   return { links, hasBase }
 }
 const resolveHref = (pg, href) => {
-  let clean = href.replace(/&(?:#47|#x2f|sol);/gi, '/').replace(/\\/g, '/').split(/[?#]/)[0]
+  let clean = decodeEntities(href).replace(/[\t\n\r]/g, '').trim().replace(/\\/g, '/').split(/[?#]/)[0]
   try { clean = decodeURIComponent(clean) } catch {}
   const parts = clean.startsWith('/') ? [] : pg.split('/').slice(0, -1)
   for (const seg of clean.split('/')) { if (seg === '..') parts.pop(); else if (seg && seg !== '.') parts.push(seg) }
@@ -106,10 +120,10 @@ const loadsSheet = (pg, html, want) => parseTags(html).links.some(a => resolveHr
 const decodeEntities = text => text
   .replace(/&#x([0-9a-fA-F]+);?/g, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
   .replace(/&#(\d+);?/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)))
-  .replace(/&(colon|sol|hyphen|dash);/gi, (_, name) => ({ colon: ':', sol: '/', hyphen: '-', dash: '-' })[name.toLowerCase()])
-const inlineStyles = html => [...html.matchAll(/(?<![\w:-])style[ \t\n\r\f]*=[ \t\n\r\f]*(?:"([^"]*)"|'([^']*)')/gi)].map(m => decodeEntities(m[1] ?? m[2] ?? ''))
+  .replace(/&(colon|sol|hyphen|dash|period|Tab|NewLine);/gi, (_, name) => ({ colon: ':', sol: '/', hyphen: '-', dash: '-', period: '.', tab: '\t', newline: '\n' })[name.toLowerCase()])
+const inlineStyles = html => [...html.matchAll(/(?<![\w:-])style[ \t\n\r\f]*=[ \t\n\r\f]*(?:"([^"]*)"|'([^']*)'|([^\s"'`=<>]+))/gi)].map(m => decodeEntities(m[1] ?? m[2] ?? m[3] ?? ''))
 const tokenRedefsIn = css => [...radiusDefinitions(css), ...spDefinitions(css)]
-const styleBlocks = html => [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)].map(m => m[1])
+const styleBlocks = html => [...html.matchAll(/<style\b[^>]*>([\s\S]*?)(?:<\/style\s*\/?>|$)/gi)].map(m => m[1])
 
 test('#2105 token 前提：kit.css 的 --radius-1 恰定義一次且為 4px、在頂層 :root，全樹其他 CSS 不重定義', () => {
   const kit = read('ui/themes/base/kit.css')
@@ -131,7 +145,7 @@ test('#2105 token 前提：kit.css 的 --radius-1 恰定義一次且為 4px、�
   assert.equal(hasImport('.a{content:"@import"}'), false)
   const cssFiles = fs.readdirSync(path.join(root, 'ui'), { recursive: true })
     .map(f => String(f).split(path.sep).join('/'))
-    .filter(f => f.endsWith('.css') && f !== 'themes/base/kit.css')
+    .filter(f => f.toLowerCase().endsWith('.css') && f !== 'themes/base/kit.css')
   assert.ok(cssFiles.length >= 10, `只掃到 ${cssFiles.length} 支其他 CSS，守門可能是空的`)
   for (const f of cssFiles) {
     assert.deepEqual(radiusDefinitions(read(`ui/${f}`)), [], `ui/${f} 不應重定義 --radius-1`)
@@ -209,11 +223,18 @@ test('#2105 圓角掃描規則：大小寫、小數、科學記號與開頭小�
 test('#2105 載入 group.css 的頁面都有以 link href 載入定義 token 的 kit.css', () => {
   const pagesDir = path.join(root, 'ui/pages')
   const pages = fs.readdirSync(pagesDir, { recursive: true })
-    .filter(f => String(f).endsWith('.html'))
+    .filter(f => String(f).toLowerCase().endsWith('.html'))
     .map(f => String(f).split(path.sep).join('/'))
   const loading = pages.filter(f => loadsSheet(`ui/pages/${f}`, read(`ui/pages/${f}`), 'ui/themes/base/group.css')).sort()
   assert.deepEqual(loading, ['chat/chat.html', 'list/list.html'])
+  const cssSet = new Set(fs.readdirSync(path.join(root, 'ui'), { recursive: true })
+    .map(x => 'ui/' + String(x).split(path.sep).join('/')).filter(x => x.toLowerCase().endsWith('.css')))
   for (const f of pages) {
+    for (const a of parseTags(read(`ui/pages/${f}`)).links) {
+      if (!/(?:^|\s)stylesheet(?:\s|$)/i.test(a.rel ?? '')) continue
+      const resolved = resolveHref(`ui/pages/${f}`, a.href ?? '')
+      assert.ok(cssSet.has(resolved), `${f} 的 stylesheet 連結 ${a.href} 要指向 ui/ 樹內已掃的 CSS，不准 data:／外部樣式覆寫 token`)
+    }
     for (const block of styleBlocks(read(`ui/pages/${f}`))) {
       assert.deepEqual(tokenRedefsIn(block), [], `${f} 的 <style> 不應重定義 --radius-1／--sp-1～--sp-5`)
       assert.equal(hasImport(block), false, `${f} 的 <style> 不准 @import 外部樣式覆寫 token 或載入 group.css 繞過載入清單`)
@@ -268,6 +289,16 @@ test('#2105 kit.css 載入判定：註釋裡的假連結、data-href、假檔名
     assert.notDeepEqual(inlineStyles(html).flatMap(inline => tokenRedefsIn(`.x{${inline}}`)), [], 'inline style 重定義 token 要被抓到：' + html)
   }
   assert.deepEqual(inlineStyles('<div :style="{ \'--h\': 205 }">'), [])
+  assert.notDeepEqual(inlineStyles('<html style=--radius-1:9px>').flatMap(inline => tokenRedefsIn(`.x{${inline}}`)), [])
+  assert.deepEqual(styleBlocks('<style>:root{--radius-1:9px}').flatMap(b => tokenRedefsIn(b).map(d => d.value)), ['9px'])
+  assert.deepEqual(styleBlocks('<style>:root{--radius-1:9px}</style/>').flatMap(b => tokenRedefsIn(b).map(d => d.value)), ['9px'])
+  for (const href of ['../../themes/base/group&#46;css', '../../themes/base/group&period;css', ' ../../themes/base/group.css ', '../../themes/base/group.css&#9;']) {
+    assert.equal(loadsSheet(pg, `<link rel="stylesheet" href="${href}">`, 'ui/themes/base/group.css'), true, href)
+  }
+  assert.equal(sheetLive(pg, '<plaintext><link rel="stylesheet" href="../../themes/base/kit.css">', want), false)
+  assert.equal(sheetLive(pg, '<svg><link rel="stylesheet" href="../../themes/base/kit.css"></svg>', want), false)
+  assert.equal(sheetLive(pg, '<? <link rel="stylesheet" href="../../themes/base/kit.css"> >', want), false)
+  assert.deepEqual(scanRadius('.a{-moz-outline-radius:4px}').exact.map(d => d.px), ['4px'])
 })
 
 test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整釘住且不准本地遮蔽，假匯入藏在註釋／字串／模板字串也不算，RADIUS_TOKENS 凍結不可改值', () => {
