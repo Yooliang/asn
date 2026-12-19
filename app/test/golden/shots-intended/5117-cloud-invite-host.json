@@ -1,0 +1,6 @@
+{
+  "reason": "#5117 第二片：雲端 AI 的邀請說明文字裡的技能文件連結從 https://myasn.app/skill/asn-cloud-agent.md 改成 https://relay.myasn.app/skill/asn-cloud-agent.md（只放行一個主機）；手機「新增夥伴」頁的邀請文字段只差這個網址，其餘畫面不變",
+  "scenarios": [
+    "m-set-devices-add-agent"
+  ]
+}
