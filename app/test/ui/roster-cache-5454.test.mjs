@@ -130,3 +130,9 @@ test('#5454 通知頁只拿這次向後台讀到的列表判登入失效與額�
   assert.equal(claudeLoginLostEither([], cached, NODE), false, '列表是新讀的：正常就是已恢復')
   assert.equal(claudeLoginLostEither([], null, NODE), undefined, '還沒更新過的快取當沒有列表：不知道，不說已恢復')
 })
+
+test('#5454 冒煙：每個情境開頁前都清掉帳號列表快取，「後台讀不到列表」的情境不會被前一個情境留下的快取蓋掉', () => {
+  const src = fs.readFileSync(new URL('../smoke/smoke-inject.mjs', import.meta.url), 'utf8')
+  assert.match(src, /try \{ localStorage\.removeItem\('asnRosterCache'\) \} catch \(e\) \{\}/)
+  assert.ok(ROSTER_CACHE_KEY === 'asnRosterCache')
+})
