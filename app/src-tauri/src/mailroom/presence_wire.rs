@@ -5,6 +5,7 @@ pub(crate) type Roster = HashMap<String, Value>;
 
 pub(crate) const TOPIC_PREFIX: &str = "asn-pres-";
 
+#[cfg(test)]
 pub(crate) fn topic_of(tenant: &str) -> String {
     format!("{TOPIC_PREFIX}{tenant}")
 }
