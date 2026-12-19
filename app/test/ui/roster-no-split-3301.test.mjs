@@ -123,7 +123,7 @@ test('#3301 設定摘要寫得出不分與不分組', () => {
 test('#3301 畫面接線：不分時沒有左欄、不分組時沒有標頭、選過的值寫回存檔與快照', () => {
   const html = read('pages/list/list.html')
   assert.match(html, /<nav class="rail"[^>]*v-if="[^"]*dimTab !== 'none'">/)
-  assert.match(html, /<button class="g-head" type="button" v-if="g\.kind !== 'none'"/)
+  assert.match(html, /<asn-group-head v-if="g\.kind !== 'none'"/)
   const list = jsSource('ui/pages/list/list.js')
   assert.match(list, /case 'groupDim': case 'groupOrder': case 'sortBy': Object\.assign\(dims, rosterPick\(dims, op, value, \{ skin: skin\.value \}\)\); break/)
   assert.match(list, /groupPicked: dims\.groupPicked === true/)
