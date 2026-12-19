@@ -561,7 +561,6 @@ pub struct Core {
     awaiting: HashMap<PartnerId, HashSet<MailId>>,
     awaiting_told: HashSet<(SenderKey, PartnerId)>,
     await_first: HashMap<MailId, u64>,
-    /// 走原文替換的編號 → 全文雜湊（收到 Sent 時核對已套用紀錄）
     exact_ids: HashMap<MailId, String>,
     /// 啟動自我測試通過了（見 core/selftest.rs；沒開旗標、沒通過、測不了都是 false）
     exact_verified: bool,
