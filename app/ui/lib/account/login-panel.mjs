@@ -1,5 +1,6 @@
 import { LOGOUT_CANCEL_LABEL, LOGOUT_DONE_TEXT, LOGOUT_NOTE, LOGOUT_ONLY_LABEL, LOGOUT_PHONE_NOTE, LOGOUT_STOP_AUTOSTART_NOTE, LOGOUT_STOP_DONE_TEXT, LOGOUT_STOP_LABEL, LOGOUT_STOP_NOTE, PROVIDERS, accountView, errorText } from './login.mjs'
 import { authApi, autostartApi } from '../core/tauri.mjs'
+import { clearRosterCache } from './roster-cache.mjs'
 import { checkName } from '../onboard/onboard.mjs'
 import { accountDisplayName } from '../mobile/mobile.mjs'
 import { UI_KIT } from '../core/ui-kit.mjs'
@@ -30,7 +31,7 @@ export const LoginPanel = {
       emit('changed', msg.value)
     }
     // 登入完成後自動綁定這台電腦（舊租戶還沒被認領時不擋，小字會提示）
-    const login = key => run(async () => { waiting.value = true; await authApi.login(key); waiting.value = false; const out = await authApi.bind(); if (out?.restart_failed) throw new Error(out.restart_failed) })   // 綁定好但沒能自動重開：把提示顯示在小字（#2204）
+    const login = key => run(async () => { waiting.value = true; clearRosterCache(); await authApi.login(key); waiting.value = false; const out = await authApi.bind(); if (out?.restart_failed) throw new Error(out.restart_failed) })   // 綁定好但沒能自動重開：把提示顯示在小字（#2204）
     const saveName = async () => {
       if (nameBusy.value) return
       const c = checkName(nameText.value)
@@ -99,6 +100,7 @@ export const LogoutPanel = {
       let restore
       try {
         restore = await props.beforeLogout?.()
+        clearRosterCache()
         await authApi.logout(stop === true)
         if (!props.autostart) return location.reload()
         msg.value = stop === true ? LOGOUT_STOP_DONE_TEXT : LOGOUT_DONE_TEXT

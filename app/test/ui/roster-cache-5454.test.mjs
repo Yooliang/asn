@@ -5,7 +5,6 @@ import { ROSTER_CACHE_KEY, clearRosterCache, loadRosterCache, saveRosterCache } 
 import { createAccountsUi } from '../../ui/lib/account/claude-accounts.mjs'
 import { rosterView, rosterOk } from '../../ui/lib/account/account-roster.mjs'
 import { LOCAL_KEYS } from '../../ui/lib/settings/local-prefs.mjs'
-import { makeHost, setHost, host } from '../../ui/lib/core/host.mjs'
 
 const NOW = Date.parse('2026-12-20T12:00:00Z')
 const H = 3600_000
@@ -92,22 +91,14 @@ test('#5454 快取的列表照現有新鮮度規則標示：隔很久才打開�
   assert.equal(rosterView(cached, { now: NOW }).vendors[0].accounts[0].quota.stale, false)
 })
 
-test('#5454 登入、登出：快取清掉（換人不會看到上一個人的帳號列表）', async () => {
-  const st = mem(); saveRosterCache(ROSTER, st)
-  await withStorage(st, async () => {
-    const saved = host
-    const calls = []
-    setHost(makeHost({ core: { invoke: async cmd => { calls.push(cmd); return null } } }))
-    try {
-      const { authApi } = await import('../../ui/lib/core/tauri.mjs')
-      await authApi.logout(false)
-      assert.equal(st.m.has('asnRosterCache'), false, '登出清掉')
-      saveRosterCache(ROSTER, st)
-      await authApi.login('google')
-      assert.equal(st.m.has('asnRosterCache'), false, '登入也清掉')
-      assert.ok(calls.includes('auth_logout') && calls.includes('auth_login'))
-    } finally { setHost(saved) }
-  })
+test('#5454 登入、登出：快取清掉（換人不會看到上一個人的帳號列表）；三個呼叫處都接了', () => {
+  const read = f => fs.readFileSync(new URL(`../../ui/${f}`, import.meta.url), 'utf8')
+  const panel = read('lib/account/login-panel.mjs'), page = read('pages/login/login.js')
+  assert.match(panel, /clearRosterCache\(\); await authApi\.login\(key\)/)
+  assert.match(panel, /clearRosterCache\(\)\n\s*await authApi\.logout\(stop === true\)/)
+  assert.match(page, /clearRosterCache\(\); await authApi\.login\(key\)/)
+  const callers = ['lib/account/login-panel.mjs', 'pages/login/login.js'].flatMap(f => read(f).match(/authApi\.(login|logout)\(/g) ?? [])
+  assert.equal(callers.length, 3, '登入登出的呼叫處多了就要一起接上清除')
 })
 
 test('#5454 接線：開設備與帳號時不再因為有快取就不讀後台', () => {
