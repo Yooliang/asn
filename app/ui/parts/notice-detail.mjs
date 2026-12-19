@@ -32,6 +32,6 @@ export const AsnNoticeDetail = {
       <div class="nt-go" v-if="row.go"><asn-button level="primary" @click="$emit('go', row.go)">{{ row.go.label }}</asn-button></div>
       <details class="m-screen-fold" v-if="row.chat && row.chat.screen"><summary>{{ NOTICE_SCREEN_LABEL }}</summary><div class="m-body md-on"><pre class="md-code"><code>{{ row.chat.screen }}</code></pre></div></details>
     </template>
-    <asn-status class="nt-empty" kind="empty" :text="emptyText" v-else></asn-status>
+    <asn-status class="nt-none" kind="empty" :text="emptyText" v-else></asn-status>
   </div>`,
 }
