@@ -9,11 +9,26 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 const TOKEN_NAME = /^--radius-1$/
 
+function decodeEscapes(text) {
+  return text.replace(/\\([0-9a-fA-F]{1,6}\s?|[\s\S])/g, (m, esc) => {
+    if (/^[0-9a-fA-F]/.test(esc)) {
+      const code = parseInt(esc, 16)
+      return code === 0 || code > 0x10ffff ? '�' : String.fromCodePoint(code)
+    }
+    return esc
+  })
+}
+
+function normalizeCss(css) {
+  const masked = css.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '""')
+  return decodeEscapes(masked.replace(/\/\*[\s\S]*?\*\//g, ''))
+}
+
 function radiusDecls(css) {
-  const bare = css.replace(/\/\*[\s\S]*?\*\//g, '')
-  const decls = [...bare.matchAll(/(?:^|[;{])\s*((?:-webkit-|-moz-)?border(?:-[a-z]+)*-radius)\s*:([^;}]+)/gi)]
+  const bare = normalizeCss(css)
+  const decls = [...bare.matchAll(/(?:^|[;{}])\s*((?:-(?:webkit|moz|khtml|o)-)?border(?:-[a-z]+)*-radius(?:-[a-z]+)?)\s*:([^;}]+)/gi)]
     .map(m => ({ prop: m[1].toLowerCase(), value: m[2].trim() }))
-  for (const m of bare.matchAll(/(?:^|[;{])\s*((?:-webkit-)?clip-path)\s*:([^;}]+)/gi)) {
+  for (const m of bare.matchAll(/(?:^|[;{}])\s*((?:-webkit-)?clip-path)\s*:([^;}]+)/gi)) {
     const round = m[2].match(/(?<![\w-])round(?![\w-])([\s\S]*)$/i)
     if (round) decls.push({ prop: m[1].toLowerCase(), value: round[1].replace(/\)\s*$/, '').trim() })
   }
@@ -21,9 +36,9 @@ function radiusDecls(css) {
 }
 
 function customDefs(css) {
-  const bare = css.replace(/\/\*[\s\S]*?\*\//g, '')
+  const bare = normalizeCss(css)
   const defs = new Map()
-  for (const m of bare.matchAll(/(?:^|[;{])\s*(--[\w-]+)\s*:([^;}]+)/g)) {
+  for (const m of bare.matchAll(/(?:^|[;{}])\s*(--[\w-]+)\s*:([^;}]+)/g)) {
     if (!defs.has(m[1])) defs.set(m[1], [])
     defs.get(m[1]).push(m[2].trim())
   }
@@ -67,7 +82,7 @@ function varSpans(value) {
   return spans
 }
 
-const LENGTH_UNIT = 'px|rem|em|pt|pc|in|cm|mm|q|vw|vh|vmin|vmax|svw|svh|lvw|lvh|dvw|dvh|ch|ex|cap|ic|lh|rlh'
+const LENGTH_UNIT = 'px|rem|em|pt|pc|in|cm|mm|q|vw|vh|vmin|vmax|svw|svh|svmin|svmax|lvw|lvh|lvmin|lvmax|dvw|dvh|dvmin|dvmax|cqw|cqh|cqi|cqb|cqmin|cqmax|vb|vi|ch|ex|cap|ic|lh|rlh'
 function plainLengths(text) {
   return [...text.matchAll(new RegExp(`(?<![\\w.])((?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:e[+-]?\\d+)?(?:${LENGTH_UNIT}))\\b`, 'gi'))].map(m => m[1])
 }
@@ -92,41 +107,128 @@ function hardcodedLengths(value, defs, seen = new Set()) {
   return found
 }
 
-function scan(css) {
+function calcEqualsToken(rawValue) {
+  let value = rawValue
+  for (const span of varSpans(rawValue)) {
+    if (TOKEN_NAME.test(span.name)) value = value.slice(0, span.start) + ' '.repeat(span.end - span.start) + value.slice(span.end)
+  }
+  const hits = []
+  const re = /(?<![\w-])calc\(/gi
+  let m
+  while ((m = re.exec(value)) !== null) {
+    let depth = 1
+    let i = m.index + 5
+    for (; i < value.length && depth > 0; i++) {
+      if (value[i] === '(') depth++
+      else if (value[i] === ')') depth--
+    }
+    const inner = value.slice(m.index + 5, depth === 0 ? i - 1 : value.length)
+    re.lastIndex = i
+    if (!/px/i.test(inner) || !/^[\d\s.+\-*/()pxeE]+$/i.test(inner)) continue
+    if (plainLengths(inner).some(v => /px$/i.test(v) && parseFloat(v) === 4)) continue
+    const tokens = inner.replace(/px/gi, '').match(/\d+(?:\.\d+)?(?:e[+-]?\d+)?|\.\d+(?:e[+-]?\d+)?|[+\-*/()]/gi)
+    if (!tokens) continue
+    let at = 0
+    const parseExpr = () => {
+      let v = parseTerm()
+      while (tokens[at] === '+' || tokens[at] === '-') {
+        const op = tokens[at++]
+        const rhs = parseTerm()
+        v = op === '+' ? v + rhs : v - rhs
+      }
+      return v
+    }
+    const parseTerm = () => {
+      let v = parseFactor()
+      while (tokens[at] === '*' || tokens[at] === '/') {
+        const op = tokens[at++]
+        const rhs = parseFactor()
+        v = op === '*' ? v * rhs : v / rhs
+      }
+      return v
+    }
+    const parseFactor = () => {
+      const t = tokens[at++]
+      if (t === '(') {
+        const v = parseExpr()
+        if (tokens[at] === ')') at++
+        return v
+      }
+      if (t === '-') return -parseFactor()
+      if (t === '+') return parseFactor()
+      return parseFloat(t)
+    }
+    const result = parseExpr()
+    if (at === tokens.length && Math.abs(result - 4) < 1e-9) hits.push('calc=4px')
+  }
+  return hits
+}
+
+function scan(css, externalDefs = new Map()) {
   const decls = radiusDecls(css)
   const defs = customDefs(css)
-  const lengths = decls.flatMap(d => hardcodedLengths(d.value, defs).map(v => ({ ...d, px: v })))
+  for (const [name, values] of externalDefs) {
+    if (!defs.has(name)) defs.set(name, [])
+    defs.get(name).push(...values)
+  }
+  const lengths = decls.flatMap(d => [...hardcodedLengths(d.value, defs), ...calcEqualsToken(d.value)].map(v => ({ ...d, px: v })))
   const px = lengths.filter(d => /px$/i.test(d.px))
   return {
     decls,
     lengths,
     px,
     nonPx: lengths.filter(d => !/px$/i.test(d.px)),
-    exact: px.filter(d => parseFloat(d.px) === 4),
+    exact: px.filter(d => parseFloat(d.px) === 4 || d.px === 'calc=4px'),
     tokenUses: decls.reduce((n, d) => n + (d.value.match(/(?<![\w-])[Vv][Aa][Rr]\(\s*--radius-1\s*(?=[,)])/g) ?? []).length, 0),
   }
 }
 
 test('#2105 token 前提：kit.css 的 --radius-1 為 4px，且全樹只有這一處定義', () => {
-  const kit = read('ui/themes/base/kit.css').replace(/\/\*[\s\S]*?\*\//g, '')
+  const kit = normalizeCss(read('ui/themes/base/kit.css'))
   const defs = [...kit.matchAll(/--radius-1\s*:\s*([^;}]+)/g)].map(m => m[1].trim())
   assert.deepEqual(defs, ['4px'], `kit.css 的 --radius-1 定義應恰一處且為 4px，實測 ${JSON.stringify(defs)}`)
-  const rootBlocks = [...kit.matchAll(/:root\s*\{([^}]*)\}/g)].map(m => m[1])
-  assert.ok(rootBlocks.some(b => /(?<![\w-])--radius-1\s*:\s*4px(?![\w.])/.test(b)), 'kit.css 的 --radius-1 要定義在 :root 裡')
+  let kitNoMedia = kit
+  for (let at = kitNoMedia.search(/@media\b/i); at >= 0; at = kitNoMedia.search(/@media\b/i)) {
+    const open = kitNoMedia.indexOf('{', at)
+    if (open < 0) break
+    let depth = 1
+    let i = open + 1
+    for (; i < kitNoMedia.length && depth > 0; i++) {
+      if (kitNoMedia[i] === '{') depth++
+      else if (kitNoMedia[i] === '}') depth--
+    }
+    kitNoMedia = kitNoMedia.slice(0, at) + kitNoMedia.slice(i)
+  }
+  const rootBlocks = [...kitNoMedia.matchAll(/:root\s*\{([^}]*)\}/g)].map(m => m[1])
+  assert.ok(rootBlocks.some(b => /(?<![\w-])--radius-1\s*:\s*4px(?![\w.])/.test(b)), 'kit.css 的 --radius-1 要定義在 @media 外的 :root 裡')
   const uiDir = path.join(root, 'ui')
-  const cssFiles = fs.readdirSync(uiDir, { recursive: true })
+  const uiFiles = fs.readdirSync(uiDir, { recursive: true })
     .map(f => String(f).split(path.sep).join('/'))
-    .filter(f => f.endsWith('.css'))
+  const cssFiles = uiFiles.filter(f => f.endsWith('.css'))
   assert.ok(cssFiles.length >= 10, `只掃到 ${cssFiles.length} 份 CSS，守門可能是空的`)
   for (const f of cssFiles) {
     if (f === 'themes/base/kit.css') continue
-    const bare = read(`ui/${f}`).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\\-/g, '-')
+    const bare = normalizeCss(read(`ui/${f}`))
+    assert.ok(!/--radius-1\s*:/.test(bare) && !/@property\s+--radius-1(?![\w-])/.test(bare), `ui/${f} 重新定義了 --radius-1，token 值不再逐一相等`)
+  }
+  const htmlFiles = uiFiles.filter(f => f.endsWith('.html'))
+  assert.ok(htmlFiles.length >= 8, `只掃到 ${htmlFiles.length} 份頁面，守門可能是空的`)
+  for (const f of htmlFiles) {
+    const bare = decodeEscapes(read(`ui/${f}`))
     assert.ok(!/--radius-1\s*:/.test(bare) && !/@property\s+--radius-1(?![\w-])/.test(bare), `ui/${f} 重新定義了 --radius-1，token 值不再逐一相等`)
   }
 })
 
 test('#2105 style-shell 圓角：等於 token 值的寫死 4px 歸零，宣告恰 52 條、token 恰 6 處、剩餘寫死 px 恰 37 處、非 px 長度 0 處', () => {
-  const found = scan(read('ui/parts/style-shell.css'))
+  const externalDefs = new Map()
+  for (const f of fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(x => String(x).split(path.sep).join('/')).filter(x => x.endsWith('.css') && x !== 'parts/style-shell.css')) {
+    for (const [name, values] of customDefs(read(`ui/${f}`))) {
+      if (!externalDefs.has(name)) externalDefs.set(name, [])
+      externalDefs.get(name).push(...values)
+    }
+  }
+  assert.ok(externalDefs.size >= 10, `只收集到 ${externalDefs.size} 個外部變數定義，間接掃描可能是空的`)
+  const found = scan(read('ui/parts/style-shell.css'), externalDefs)
   assert.equal(found.decls.length, 52, `圓角宣告應恰 52 條，實測 ${found.decls.length} 條，多一條少一條都要同步改這裡的釘值`)
   assert.deepEqual(found.exact, [], 'border-radius 的 4px 要改 var(--radius-1)')
   assert.equal(found.tokenUses, 6, `圓角 token 應恰 6 處，實測 ${found.tokenUses} 處（遷移前 0 處）`)
@@ -182,6 +284,18 @@ test('#2105 圓角掃描規則：等值異寫與非 token var 備援都算寫死
   assert.equal(scan('.a{clip-path:inset(0 round var(--radius-1))}').tokenUses, 1)
   assert.deepEqual(scan('.a{clip-path:circle(50%)}').decls, [])
   assert.deepEqual(scan('.a{border-start-start-radius:4px;border-end-end-radius:4PX}').exact.map(d => d.px), ['4px', '4PX'])
+  assert.deepEqual(scan('.a{&:hover{color:red}border-radius:4px}').exact.map(d => d.px), ['4px'])
+  assert.deepEqual(scan('.a{border-radiu\\73:4px}').exact.map(d => d.px), ['4px'])
+  assert.deepEqual(scan('.a{content:"/*";border-radius:4px;--x:"*/"}').exact.map(d => d.px), ['4px'])
+  assert.deepEqual(scan('.a{clip-path:inset(0 r\\6fund 4px)}').exact.map(d => d.px), ['4px'])
+  assert.deepEqual(scan('.a{-moz-border-radius-topleft:4px;-khtml-border-radius:4px}').exact.map(d => d.px), ['4px', '4px'])
+  assert.deepEqual(scan('.a{border-radius:4p\\78}').exact.map(d => d.px), ['4px'])
+  assert.deepEqual(scan('.a{border-radius:calc(2px + 2px);border-top-left-radius:calc(4 * 1px);border-bottom-left-radius:calc(8px / 2)}').exact.map(d => d.px), ['calc=4px', 'calc=4px', 'calc=4px'])
+  assert.deepEqual(scan('.a{border-radius:calc(2px + 3px)}').exact, [])
+  assert.deepEqual(scan('.a{border-radius:1cqw;border-top-left-radius:1svmin;border-bottom-left-radius:1dvmax}').nonPx.map(d => d.px), ['1cqw', '1svmin', '1dvmax'])
+  assert.deepEqual(scan('.a{border-radius:var(--r)}', new Map([['--r', ['4px']]])).exact.map(d => d.px), ['4px'])
+  assert.deepEqual(scan('.a{--\\72:4px;border-radius:var(--r)}').exact.map(d => d.px), ['4px'])
+  assert.deepEqual(scan('@property --\\72{syntax:"<length>";initial-value:4px} .a{border-radius:var(--r)}').exact.map(d => d.px), ['4px'])
 })
 
 test('#2105 載入 style-shell 的頁面都有以 link href 真載入定義 token 的 kit.css', () => {
@@ -189,7 +303,7 @@ test('#2105 載入 style-shell 的頁面都有以 link href 真載入定義 toke
   const pages = fs.readdirSync(pagesDir, { recursive: true })
     .filter(f => String(f).endsWith('.html'))
     .map(f => String(f).split(path.sep).join('/'))
-  const loading = pages.filter(f => read(`ui/pages/${f}`).includes('parts/style-shell.css'))
+  const loading = pages.filter(f => read(`ui/pages/${f}`).includes('style-shell.css'))
   assert.ok(loading.length >= 8, `只找到 ${loading.length} 個載入 style-shell.css 的頁面`)
   for (const f of loading) {
     assert.ok(loadsKitCss(read(`ui/pages/${f}`)), `${f} 用了 var(--radius-1) 卻沒以 link href 載入 kit.css`)
@@ -199,9 +313,9 @@ test('#2105 載入 style-shell 的頁面都有以 link href 真載入定義 toke
   assert.equal(loadsKitCss('<link data-href="../../themes/base/kit.css">'), false)
   assert.equal(loadsKitCss('<link rel="stylesheet" href="../../themes/base/kit.css.evil">'), false)
   assert.equal(loadsKitCss('<link rel="stylesheet" href="../../themes/base/kit.css">'), true)
-  assert.equal(loadsKitCss("<link href='../../themes/base/kit.css'>"), true)
-  assert.equal(loadsKitCss('<LINK HREF=../../themes/base/kit.css>'), true)
+  assert.equal(loadsKitCss("<link rel='stylesheet' href='../../themes/base/kit.css'>"), true)
+  assert.equal(loadsKitCss('<LINK REL=stylesheet HREF=../../themes/base/kit.css>'), true)
   assert.equal(loadsKitCss('<link href=../../themes/base/kit.css/>'), false)
-  assert.equal(loadsKitCss('<link href="../../themes/base/kit.css"/>'), true)
-  assert.equal(loadsKitCss('<link href=../../themes/base/kit.css />'), true)
+  assert.equal(loadsKitCss('<link rel="stylesheet" href="../../themes/base/kit.css"/>'), true)
+  assert.equal(loadsKitCss('<link rel=stylesheet href=../../themes/base/kit.css />'), true)
 })
