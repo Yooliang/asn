@@ -254,22 +254,43 @@ fn rename_with(agents_file: &Path, key: &WorkerKey, to: &str, log: &dyn Fn(Strin
             return Err(EditFail { why: format!("workers 位置對不上（原文 {} 筆、解析 {} 筆）", spans.len(), list.len()), screen: RENAME_CONFIG_FAILED });
         }
         let Some(open) = spans[i] else { return Err(EditFail { why: format!("workers[{i}] 在原文裡不是物件"), screen: RENAME_CONFIG_FAILED }) };
-        let Some((_, (s, e))) = json_members(body.as_bytes(), open).into_iter().rev().find(|(k, _)| k == "name") else {
+        let members = json_members(body.as_bytes(), open);
+        let Some((s, e)) = members.iter().rev().find(|(k, _)| k == "name").map(|(_, span)| *span) else {
             return Err(EditFail { why: format!("workers[{i}] 沒有 name"), screen: RENAME_CONFIG_FAILED });
         };
-        let mut new_body = body.to_string();
-        new_body.replace_range(s..e, &serde_json::to_string(to).unwrap());
+        let mut edits = vec![(s, e, serde_json::to_string(to).unwrap())];
         let mut expected = parsed.clone();
         expected["workers"][i]["name"] = Value::String(to.to_string());
+        let cwd_written = list[i].get("cwd").and_then(Value::as_str).map(str::trim).is_some_and(|c| !c.is_empty());
+        if !cwd_written {
+            let pinned = format!("workers/{from}");
+            match members.iter().rev().find(|(k, _)| k == "cwd") {
+                Some((_, (cs, ce))) => edits.push((*cs, *ce, serde_json::to_string(&pinned).unwrap())),
+                None => {
+                    let next = json_skip_ws(body.as_bytes(), open + 1);
+                    let comma = if body.as_bytes().get(next) == Some(&b'}') { "" } else { "," };
+                    edits.push((open + 1, open + 1, format!("{}\"cwd\": {}{comma}", &body[open + 1..next], serde_json::to_string(&pinned).unwrap())));
+                }
+            }
+            expected["workers"][i]["cwd"] = Value::String(pinned);
+        }
+        edits.sort_by_key(|(s, _, _)| std::cmp::Reverse(*s));
+        let mut new_body = body.to_string();
+        for (s, e, ins) in edits {
+            new_body.replace_range(s..e, &ins);
+        }
         Ok(Some((ConfigEdit { new_body, expected, done: format!("acp: 已改設定檔裡的名字（{from} → {to}）") }, ())))
     })
     .map(|_| ())
-    .map_err(|f| f.why)
+    .map_err(|f| {
+        log(format!("acp: 改設定檔裡的名字失敗（{}）：{}", agents_file.display(), f.why));
+        f.screen.to_string()
+    })
 }
 
 const RENAME_CONFIG_FAILED: &str = "改名失敗，已恢復原名";
-const RENAME_CONFIG_HALF: &str = "改名失敗，有檔案沒改回";
-const RENAME_CONFIG_CHANGED: &str = "ASN 的設定剛剛被改動過，這次沒有寫入，請再按一次。";
+pub(super) const RENAME_CONFIG_HALF: &str = "改名失敗，有檔案沒改回";
+pub(super) const RENAME_CONFIG_CHANGED: &str = "設定剛被改動，請再按一次";
 
 type WriteFn<'a> = &'a dyn Fn(&Path, &[u8]) -> std::io::Result<()>;
 type BackupFn<'a> = &'a dyn Fn(&Path, &str) -> Result<PathBuf, String>;

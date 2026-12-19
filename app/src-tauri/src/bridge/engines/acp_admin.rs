@@ -312,7 +312,10 @@ impl AcpAdminImpl {
                     "接手名冊"
                 }
                 Roster::Agents => {
-                    fill::rename_config_worker(&self.agents_file, key, &to, &|m| store.note(m)).map_err(|e| fail("設定檔寫不進去", e))?;
+                    fill::rename_config_worker(&self.agents_file, key, &to, &|m| store.note(m)).map_err(|e| {
+                        store.note(format!("acp: 改名 {from} → {to}：設定檔寫不進去（{e}）"));
+                        e
+                    })?;
                     "設定檔"
                 }
             };
@@ -332,6 +335,10 @@ impl AcpAdminImpl {
         })();
         match r {
             Ok(()) => Ok(()),
+            Err(e) if e == fill::RENAME_CONFIG_HALF || e == fill::RENAME_CONFIG_CHANGED => {
+                roll_back(undo, &|m| store.note(m), name, new_name);
+                Err(e)
+            }
             Err(_) if roll_back(undo, &|m| store.note(m), name, new_name) => Err(RENAME_FAILED.into()),
             Err(_) => Err(RENAME_HALF.into()),
         }
