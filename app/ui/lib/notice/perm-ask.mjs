@@ -3,6 +3,7 @@
 // 全文只用來給本人看（不寫儲存、不放網址、不進 console、不放系統通知）。
 import { clean, errorText as baseError } from '../term/term-ask.mjs'
 import { isPartnerId } from '../partner-id.mjs'
+import { isLoginRow, loginOf } from './login-code-ask.mjs'
 
 export const POLL_MS = 30_000
 /** 框開著時多久查一次這筆還在不在（電腦撤回不會通知手機，#921） */
@@ -31,8 +32,9 @@ export function normalizeList(raw, nameOf = () => '', nowMs = Date.now()) {
     const options = Array.isArray(r.options)
       ? r.options.filter(o => o && Number.isInteger(o.n) && o.n >= 1 && o.n <= 9 && typeof o.label === 'string').map(o => ({ n: o.n, label: clean(o.label, 200) }))
       : []
-    if (typeof r.prompt_text !== 'string') continue   // 選項可以是空的：多選、一次多題看得到但不能按
-    // #1445：權限框的完整原始選項（新電腦＋新後台才有）。種類只認四種，不認得的當「不再詢問」（要按住；以後新增的放行類不會變成點一下）
+    const login = loginOf(r)
+    if (isLoginRow(r) && !login) continue
+    if (typeof r.prompt_text !== 'string') continue
     const full = Array.isArray(r.options_full)
       ? r.options_full.filter(o => o && Number.isInteger(o.n) && o.n >= 1 && o.n <= 9 && typeof o.label === 'string').map(o => ({ n: o.n, label: clean(o.label, 200), kind: KINDS.includes(o.kind) ? o.kind : 'allow_always' }))
       : []
@@ -42,7 +44,7 @@ export function normalizeList(raw, nameOf = () => '', nowMs = Date.now()) {
       id: r.id, hash: r.body_hash, until, deviceName: clean(nameOf(r.node), 60) || '某台電腦', window: clean(r.window_name, 64),
       text: clean(r.prompt_text, TEXT_MAX), complete: r.complete === true, options,
       full, risk: full.length ? normalizeRisk(r.risk) : { codes: [], uncertain: false },
-      fullLen: Number.isInteger(r.full_len) && r.full_len >= 0 ? r.full_len : null,
+      fullLen: Number.isInteger(r.full_len) && r.full_len >= 0 ? r.full_len : null, login,
     })
   }
   return out

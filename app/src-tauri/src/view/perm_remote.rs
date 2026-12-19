@@ -230,6 +230,13 @@ impl Tracker {
         Some((name.clone(), t.hash.clone()))
     }
 
+    pub fn reopen(&mut self, slot: &str) {
+        if let Some(t) = self.tracks.get_mut(slot) {
+            t.sends = 0;
+            t.next_try_ms = 0;
+        }
+    }
+
     pub fn has_active(&self) -> bool {
         self.tracks.values().any(|t| t.id.is_some())
     }
@@ -386,7 +393,12 @@ mod live {
         let secret = tracker.login_keys.remove(id);
         let taken = tracker.take(id);
         if secret.is_some() || login_code_req::is_login_code(row) {
-            login_code_req::finish(relay, terms, data_dir, id, secret, taken, row).await;
+            let window = taken.as_ref().map(|(name, _)| name.clone());
+            if login_code_req::finish(relay, terms, data_dir, id, secret, taken, row).await {
+                if let Some(name) = window {
+                    tracker.reopen(&name);
+                }
+            }
             return;
         }
         let Some((key, tracked)) = taken else {

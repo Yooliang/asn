@@ -13,6 +13,7 @@ import {
   truncNote as pqTruncNote
 } from './perm-ask.mjs'
 import { QUIET_MS as PQ_QUIET_MS, askFor as pqAskFor, barFor as pqBarFor, recordText as pqRecord, waitsYou } from './ask-box.mjs'
+import { LOGIN_CODE_TEXT, pasteErrorText, loginResultOf, replyArgs } from './login-code-ask.mjs'
 import { createHold } from './hold-press.mjs'
 import { vibratePhone } from '../mobile/mobile.mjs'
 
@@ -23,7 +24,7 @@ import { vibratePhone } from '../mobile/mobile.mjs'
  *  signedIn：本人登入著沒有；screen：畫面看不看得到、失去焦點（shells/page-screen.mjs）
  *  blocked：有別的東西蓋著畫面時先不放框；say：在對話尾端留一行
  */
-export function createAskSession({ api, chat: pqChat, friends, deviceName: pqDeviceName, signedIn, screen, blocked = () => false, say }) {
+export function createAskSession({ api, chat: pqChat, friends, deviceName: pqDeviceName, signedIn, screen, blocked = () => false, say, openPage = async () => LOGIN_CODE_TEXT.openFail }) {
   const { reactive, ref, computed, watch } = globalThis.Vue
   // friendId：這一筆接在哪位夥伴的對話最下面。choice：本人按了第幾項
   const pq = reactive({ cur: null, armed: false, busy: false, error: '', waiting: false, result: null, friendId: '', choice: 0 })
@@ -98,7 +99,7 @@ export function createAskSession({ api, chat: pqChat, friends, deviceName: pqDev
     pqResultTimer = setInterval(async () => {
       tries += 1
       let r = null
-      try { r = pqResult(await api.permReqList(), id) } catch { /* 出口已留警告記錄，下一輪再查 */ }
+      try { const raw = await api.permReqList(); r = pq.cur?.login ? loginResultOf(raw, id) : pqResult(raw, id) } catch { /* 出口已留警告記錄，下一輪再查 */ }
       if (!r && tries < PQ_RESULT_TRIES) return
       clearInterval(pqResultTimer)
       Object.assign(pq, { waiting: false, result: r ?? { ok: false, text: PERMREQ_TEXT.unknown } })
@@ -112,6 +113,20 @@ export function createAskSession({ api, chat: pqChat, friends, deviceName: pqDev
     pq.busy = true; pq.error = ''; pq.choice = n
     try { await api.permReqDecide(args); pqDismissed.add(cur.id); pqNote(pqWaiting.value); pqWaitResult(cur.id) }
     catch (e) { pq.error = pqError(e); pq.busy = false }
+  }
+  async function sendLoginCode(code) {
+    const cur = pq.cur
+    if (!cur?.login || pq.busy || !pq.armed) return
+    const args = replyArgs(cur, code)
+    if (!args) { pq.error = LOGIN_CODE_TEXT.formatBad; return }
+    pq.busy = true; pq.error = ''
+    try { await api.permReqReply(args); pqDismissed.add(cur.id); pqNote(pqWaiting.value); pqWaitResult(cur.id) }
+    catch (e) { pq.error = pasteErrorText(e); pq.busy = false }
+  }
+  async function openLogin() {
+    const url = pq.cur?.login?.url
+    if (!url || pq.busy) return
+    pq.error = await openPage(url, LOGIN_CODE_TEXT.openFail)
   }
   // #1445：照原本的選項顯示、危險提示（只從電腦端的代碼查表，不從本文推斷）、要小心的放行類按住一秒才算
   const permOpts = computed(() => pqOptionsView(pq.cur))
@@ -140,7 +155,7 @@ export function createAskSession({ api, chat: pqChat, friends, deviceName: pqDev
   })
   watch(() => waitsYou(pqChat()), on => { if (on) void checkPermReqs() })
   const permView = computed(() => ({ opts: permOpts.value, risk: permRisk.value, trunc: permTrunc.value, held: permHeld.value }))
-  const permOn = { press: permPress, holdStart: permHoldStart, holdEnd: () => permHold.cancel(), holdKey: permHoldKey, holdKeyUp: e => permHold.keyUp(e) }
+  const permOn = { sendCode: sendLoginCode, openLogin, press: permPress, holdStart: permHoldStart, holdEnd: () => permHold.cancel(), holdKey: permHoldKey, holdKeyUp: e => permHold.keyUp(e) }
   screen.onVisibility(() => { if (screen.visible()) { pqWatchStart(); pqAutoArm() } else { pqWatchStop(); clearTimeout(pqAutoTimer); pqAutoTimer = 0 } void checkPermReqs() })
   setInterval(() => { void checkPermReqs() }, PQ_POLL_MS)
   return { pq, pqBar, pqQuietId, pqWaiting, permView, permOn, permHold, decidePermReq, checkPermReqs }

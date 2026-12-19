@@ -29,6 +29,15 @@ pub(super) async fn perm_req_decide(app: State<'_, App>, auth: State<'_, auth::A
 
 #[cfg(feature = "gui")]
 #[tauri::command]
+pub(super) async fn perm_req_reply(app: State<'_, App>, auth: State<'_, auth::AuthState>, id: String, code: String) -> Result<Value, String> {
+    let code = zeroize::Zeroizing::new(code);
+    let listing = api_signed_by_owner(&app, &auth, "不能回答權限提示", "perm_req_list", None).await?;
+    let body = crate::login_code_reply::reply_body(&id, &listing, &code)?;
+    api_signed_by_owner(&app, &auth, "不能回答權限提示", "perm_req_reply", Some(body)).await
+}
+
+#[cfg(feature = "gui")]
+#[tauri::command]
 pub(super) async fn secret_req_pending(app: State<'_, App>, auth: State<'_, auth::AuthState>) -> Result<Value, String> {
     let r = relay_of(&app)?;
     let token = crate::account::signing_token(&auth).await;

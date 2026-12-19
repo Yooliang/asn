@@ -5,13 +5,14 @@ import { plain } from '../chat/text.mjs'
 import { withoutAsn } from '../roster/roster.mjs'
 import { heldTitle, isHeldOptions } from './held.mjs'
 import { DANGER_SCREENS, askTone } from './perm-ask.mjs'
+import { LOGIN_CODE_TEXT } from './login-code-ask.mjs'
 
 const CHOICE_CODES = ['permission', 'trust', 'bypass_warning', 'usage_menu', 'other_account', 'plan_approval', 'question', 'question_view', 'held_message', 'attention', 'switch_model']
 const labelsOf = codes => new Set(STUCK_SCREENS.filter(s => codes.includes(s.code)).map(s => s.label))
 const CHOICE_LABELS = labelsOf(CHOICE_CODES)
 const DANGER_LABELS = labelsOf(DANGER_SCREENS)
-const NO_CHOICE_LABELS = labelsOf(['login', 'usage_limit'])
-const LOGIN_LABELS = labelsOf(['login'])
+const NO_CHOICE_LABELS = labelsOf(['login', 'login_code', 'usage_limit'])
+const LOGIN_LABELS = labelsOf(['login', 'login_code'])
 const shows = (f, labels) => String(f?.psm ?? '').split('・').some(s => labels.has(s))
 
 export const BOX_TEXT = Object.freeze({
@@ -136,13 +137,13 @@ export function boxView({ friend, ask = null, canOpen = false, quiet = false, or
   const req = ask?.cur ?? null
   if (!req && (quiet || friend.pending || !waitsChoice(friend))) return null
   const choosable = !!req && (req.options.length > 0 || req.full.length > 0)
-  const mode = ask?.result ? 'done' : choosable ? 'choose' : friend.cloudNode === true ? 'reply' : canOpen && origin !== 'own' ? 'open' : 'away'
+  const mode = ask?.result ? 'done' : req?.login ? 'code' : choosable ? 'choose' : friend.cloudNode === true ? 'reply' : canOpen && origin !== 'own' ? 'open' : 'away'
   const checking = mode === 'open' && origin === 'pending'
   const picking = (mode === 'choose' && !ask.waiting) || mode === 'open'
   return {
     mode,
     tone: toneOf(friend, req),
-    title: isHeldOptions(req?.options) ? heldTitle(plain(friend.nick)) : BOX_TEXT.title(plain(friend.nick)),
+    title: req?.login ? LOGIN_CODE_TEXT.title(plain(friend.nick)) : isHeldOptions(req?.options) ? heldTitle(plain(friend.nick)) : BOX_TEXT.title(plain(friend.nick)),
     headLine: picking ? BOX_TEXT.waiting : '',
     open: mode === 'open' ? BOX_TEXT.openTerm : '',
     openOff: checking,
@@ -163,7 +164,7 @@ export function plateWaiting(plate, line) {
  * 而全文的規則是只給本人看、不寫進儲存。例外是外來訊息那兩顆，字是 ASN 自己固定的。
  */
 export function recordText(cur, n, result) {
-  if (!result?.ok) return result?.text ?? ''
+  if (!result?.ok || cur?.login) return result?.text ?? ''
   const picked = cur?.full?.find(o => o.n === n)
   const kind = picked?.kind
   if (kind === 'allow_once') return BOX_TEXT.allowed

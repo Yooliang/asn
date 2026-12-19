@@ -22,7 +22,7 @@ export const localRow = (offer, f, expiresAt) => ({
 
 /**
  * friend：正在看的那一則一對一對話（沒有回 null）；selfNode：這台的節點
- * local：{ offer(partnerId), choose(partnerId, hash, n) }；remote：{ permReqList(), permReqDecide(args) }
+ * local：{ offer(partnerId), choose(partnerId, hash, n) }；remote：{ permReqList(), permReqDecide(args), permReqReply(args) }
  */
 export function createDeskAskApi({ friend, selfNode, local, remote, now = Date.now }) {
   const ownIds = new Map()   // 本機的框編號 → 夥伴代號：這些編號絕不送後台
@@ -85,7 +85,12 @@ export function createDeskAskApi({ friend, selfNode, local, remote, now = Date.n
     results = [...results.filter(r => r.id !== args.id), result].slice(-KEPT_RESULTS)
   }
 
-  return { permReqList, permReqDecide }
+  async function permReqReply(args) {
+    await remote.permReqReply(args)
+    waiting = new Map(waiting).set(args.id, now() + REMOTE_WAIT_MS)
+  }
+
+  return { permReqList, permReqDecide, permReqReply }
 }
 
 export function rowAskPicker({ rows, selfNode, viewingId, boxOn, remote }) {
@@ -96,5 +101,5 @@ export function rowAskPicker({ rows, selfNode, viewingId, boxOn, remote }) {
     list = normalizeList(raw)
     return raw
   }
-  return { friend, remote: { permReqList, permReqDecide: args => remote.permReqDecide(args) } }
+  return { friend, remote: { permReqList, permReqDecide: args => remote.permReqDecide(args), permReqReply: args => remote.permReqReply(args) } }
 }
