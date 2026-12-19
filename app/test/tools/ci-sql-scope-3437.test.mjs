@@ -1,0 +1,140 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { importSpecs } from '../helpers/import-specs.mjs'
+
+const repo = new URL('../../../', import.meta.url)
+const read = f => fs.readFileSync(new URL(f, repo), 'utf8')
+const exists = f => fs.existsSync(new URL(f, repo))
+const wf = read('.github/workflows/asn-linux-build.yml').replace(/\r\n/g, '\n')
+const sqlLine = wf.split('\n').find(l => l.includes('then sql=true; fi')) ?? ''
+const patterns = [...sqlLine.matchAll(/grep -E(v?)q '([^']+)'/g)].map(m => ({ invert: m[1] === 'v', re: new RegExp(m[2]) }))
+const sqlOf = files => files.some(f => patterns.some(p => p.invert ? !p.re.test(f) : p.re.test(f)))
+
+const TABLE = [
+  ['只改後台 migration', ['supabase/migrations/20261216070000_site_record_key.sql'], true],
+  ['只改後台函式', ['supabase/functions/_shared/partners.ts'], true],
+  ['只改 SQL 測試', ['supabase/test/acct_roster_sql.test.mjs'], true],
+  ['只改共用向量', ['shared/test-vectors/model-id.json'], true],
+  ['只改畫面共用層（SQL 測試會匯入）', ['app/ui/lib/chat/chat-note.mjs'], true],
+  ['只改通知種類登記表（SQL 測試會讀）', ['docs/通知種類.md'], true],
+  ['只改跨界讀的 Rust', ['app/src-tauri/src/inbox_mode.rs'], true],
+  ['只改登入網域比對的 Rust', ['app/src-tauri/src/agent_setup/device_login.rs', 'app/src-tauri/src/device/device_relay.rs'], true],
+  ['只改跨界匯入的 release 檔', ['release/migration_risk.mjs'], true],
+  ['只改 release 共用暫存目錄（github_release 匯入）', ['release/tmp_dir.mjs'], true],
+  ['只改跨界匯入的 build/lib', ['build/lib/root.mjs'], true],
+  ['只改執行器', ['ci/run-root-tests.mjs'], true],
+  ['只改重試判斷腳本', ['ci/retry-external.sh'], true],
+  ['只改跨界讀的基準檔', ['app/test/golden/op-note-3163.json'], true],
+  ['只改跨界匯入的測試輔助', ['app/test/helpers/tmp-dir.mjs'], true],
+  ['只改這支 workflow 本身', ['.github/workflows/asn-linux-build.yml'], true],
+  ['表外路徑在 sql 判斷行預設跑（只改表外路徑時 core 閘門整支不跑，端到端以 workflow-yaml 的 builder／appx 列為準）', ['unknown-top/x.mjs'], true],
+  ['app 底下的表外路徑預設跑', ['app/unknown/x.bin'], true],
+  ['畫面頂層新檔預設跑', ['app/ui/new-entry.mjs'], true],
+  ['根目錄表外檔預設跑', ['.gitignore'], true],
+  ['只改畫面頁面', ['app/ui/pages/m/boot.mjs'], false],
+  ['只改畫面零件與樣式', ['app/ui/parts/setting-home.mjs', 'app/ui/themes/base/base.css', 'app/ui/shells/transports.mjs', 'app/ui/img/logo.svg'], false],
+  ['只改節點測試', ['app/test/ui/x.test.mjs', 'app/test/tools/y.test.mjs', 'app/test/golden/css-orphans-baseline.json'], false],
+  ['只改 Rust 其餘部分', ['app/src-tauri/src/foo.rs', 'app/src-tauri/Cargo.toml', 'app/src-tauri/gen/android/app/x.kt'], false],
+  ['只改文件', ['docs/開發紀律.md', 'README.md', 'AGENTS.md'], false],
+  ['只改官網與 console 與預覽站', ['site_official/public/index.html', 'site_console/public/index.html', 'site_demo/check.mjs', 'site_download/x.html'], false],
+  ['只改 plugins 與 deploy', ['plugins/muse/test/test_x.py', 'deploy/x.sh', 'cloudflare/x.mjs'], false],
+  ['只改其他 workflow 與共用 action', ['.github/workflows/asn-node-tests.yml', '.github/actions/asn-node-setup/action.yml'], false],
+  ['只改 release 與 build 與 ci 其餘部分', ['release/tag_check.mjs', 'build/dicebear-entry.mjs', 'ci/scope.mjs'], false],
+  ['只改相依清單', ['app/package.json', 'app/package-lock.json'], false],
+  ['混合：畫面頁面加文件', ['app/ui/pages/m/boot.mjs', 'docs/a.md'], false],
+  ['混合：畫面頁面加共用層就跑', ['app/ui/pages/m/boot.mjs', 'app/ui/lib/x.mjs'], true],
+  ['混合：文件加通知種類就跑', ['docs/a.md', 'docs/通知種類.md'], true],
+  ['混合：節點測試加後台就跑', ['app/test/ui/x.test.mjs', 'supabase/migrations/1.sql'], true],
+]
+
+test('#3437 sql-tests 範圍表：改到哪些路徑一定跑 SQL 測試', () => {
+  assert.equal(patterns.length, 2, 'workflow 的 sql 判斷要有例外與略過兩個樣式')
+  assert.equal(patterns[0].invert, false, '第一個樣式是例外清單（命中就跑）')
+  assert.equal(patterns[1].invert, true, '第二個樣式是略過清單（有不在清單的就跑）')
+  for (const [label, files, want] of TABLE) assert.equal(sqlOf(files), want, label)
+})
+
+const entries = () => {
+  const names = fs.readdirSync(new URL('supabase/test/', repo)).filter(f => f.endsWith('.test.mjs') && (f.includes('_sql') || f.includes('login_domains')))
+  assert.ok(names.length > 200, `SQL 測試入口只找到 ${names.length} 支，挑檔規則可能變了`)
+  return [...names.map(f => `supabase/test/${f}`), 'supabase/test/run_root_tests.test.mjs', 'supabase/test/retry_external.test.mjs', 'ci/run-root-tests.mjs']
+}
+
+const closure = () => {
+  const seen = new Set(entries())
+  const walk = file => {
+    for (const spec of importSpecs(read(file)).filter(s => s.startsWith('.'))) {
+      const target = path.posix.normalize(path.posix.join(path.posix.dirname(file), spec))
+      if (!seen.has(target) && exists(target)) { seen.add(target); walk(target) }
+    }
+  }
+  entries().forEach(walk)
+  return seen
+}
+
+test('#3437 SQL 測試真的會匯入的檔，全部都判為要跑（匯入推導，改了匯入關係這條會紅）', () => {
+  const seen = closure()
+  assert.ok(seen.size > 300, `匯入推導失效：只找到 ${seen.size} 個檔`)
+  for (const want of ['app/ui/lib/chat/chat-note.mjs', 'supabase/functions/_shared/partners.ts', 'release/migration_risk.mjs', 'build/lib/root.mjs', 'app/test/helpers/tmp-dir.mjs']) assert.ok(seen.has(want), `匯入推導沒找到 ${want}`)
+  for (const f of seen) assert.equal(sqlOf([f]), true, `${f}：被 SQL 測試匯入，卻判成略過`)
+})
+
+const ROOT_TOPS = ['app/', 'docs/', 'shared/', 'release/', 'build/', 'ci/', 'site_official/', 'site_console/', 'site_demo/', 'plugins/', '.github/']
+const LITERAL = /['"`]([^'"`\s]+)['"`]/g
+
+test('#3437 SQL 測試讀的檔（路徑字面）解析出來，沒有一個落在略過名單', () => {
+  const seen = closure()
+  const targets = new Set()
+  for (const f of seen) {
+    for (const m of read(f).matchAll(LITERAL)) {
+      const lit = m[1]
+      if (lit.includes('${') || lit.includes('*') || lit.includes('://')) continue
+      let target = null
+      if (lit.startsWith('../') || lit.startsWith('./')) target = path.posix.normalize(path.posix.join(path.posix.dirname(f), lit))
+      else if (ROOT_TOPS.some(t => lit.startsWith(t))) target = lit
+      if (!target || target.startsWith('..')) continue
+      targets.add(target.endsWith('/') ? `${target}x.txt` : target)
+    }
+  }
+  for (const want of ['docs/通知種類.md', 'shared/test-vectors/model-id.json', 'app/test/golden/op-note-3163.json', 'ci/retry-external.sh', 'app/src-tauri/src/inbox_mode.rs', 'app/src-tauri/src/agent_setup/claude_login.rs', 'app/src-tauri/src/secret_remote/link.rs']) assert.ok(targets.has(want), `讀檔目標解析失效：沒解析到 ${want}`)
+  for (const t of targets) assert.equal(sqlOf([t]), true, `${t}：SQL 測試讀它，卻判成略過`)
+})
+
+const DYNAMIC_OK = [
+  /^supabase\//,
+  /^\.\.\/(migrations|rollback|functions)\//,
+  /^\.\.\/\$\{(f|dir)\}/,
+  /^\.\.\/\.\.\/\$\{f\}$/,
+  /^app\/src-tauri\/src\/\$\{file\}$/,
+]
+
+test('#3437 SQL 測試的動態讀檔只准已登記的形狀（新的動態路徑要先確認讀到哪）', () => {
+  const seen = closure()
+  const found = new Set()
+  for (const f of seen) {
+    if (!f.startsWith('supabase/test/')) continue
+    for (const m of read(f).matchAll(/`([^`]*\$\{[^`]*)`/g)) {
+      const lit = m[1]
+      if (/^(\.\.\/|app\/|docs\/|shared\/|release\/|build\/|ci\/|supabase\/)/.test(lit)) found.add(lit)
+    }
+  }
+  assert.ok(found.size > 10, `動態路徑掃描失效：只找到 ${found.size} 個`)
+  for (const lit of found) assert.ok(DYNAMIC_OK.some(re => re.test(lit)), `${lit}：沒登記的動態讀檔形狀，要確認它讀的範圍都在判跑清單裡再登記`)
+})
+
+test('#3437 sql-tests 工作看 scope 輸出、矩陣兩份、清單抓不到與非 PR 一律跑', () => {
+  const job = wf.match(/^  sql-tests:\n([\s\S]*?)(?=^  \S|(?![\s\S]))/m)?.[1] ?? ''
+  assert.ok(job, '找不到 sql-tests 工作')
+  assert.match(job, /needs: scope\n/)
+  assert.match(job, /if: \$\{\{ needs\.scope\.outputs\.sql == 'true' \}\}/)
+  assert.match(job, /shard: \[1, 2\]/)
+  assert.match(job, /node ci\/run-root-tests\.mjs _sql login_domains/)
+  assert.doesNotMatch(job, /continue-on-error|\|\| true/)
+  assert.match(wf, /win=true; adr=true; smk=true; sql=true; core=true/, 'sql 預設要跑')
+  assert.match(wf, /if \[ "\$EVENT" = "pull_request" \]/, '只有 PR 才依改動略過，push 與手動觸發全跑')
+  assert.match(wf, /\[ -n "\$files" \]/, '改動清單抓不到或為空時不略過')
+  assert.match(wf, /previous_filename/, '改名前的舊路徑也要算進改動')
+  assert.match(wf, /if \[ "\$core" = false \][^\n]*docs\/通知種類\\\.md\$\|supabase\//, '只改通知種類或 supabase/ 時 core 不跑也不能把 sql 關掉')
+})
