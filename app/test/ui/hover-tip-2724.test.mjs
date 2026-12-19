@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { AsnHoverTip, TIP_ALIGNS } from '../../ui/lib/core/ui-kit.mjs'
 import { UsageBar } from '../../ui/lib/usage/usage-bar.mjs'
 import { stripSlashComments, stripHtmlComments } from '../helpers/name-key-strip.mjs'
-import { ALLOW_CLASSES } from '../helpers/hint-classes-scan.mjs'
+import { ALLOW_CLASSES } from '../helpers/ui-class-scan.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const UI = path.join(ROOT, 'ui')

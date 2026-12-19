@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { isMainScript, repoRoot } from '../build/lib/root.mjs'
-import { rustNoComments } from '../app/test/helpers/hint-registry-scan.mjs'
+import { rustNoComments } from '../app/test/helpers/rust-source-scan.mjs'
 import { existsAt, gitAt, isMainPush, resolveBaseRef, showAt } from '../app/test/helpers/pr-base.mjs'
 import {
   stripCssComments, stripHashComments, stripHtmlComments, stripHtmlStyleComments, stripSlashComments, stripSqlComments, stripXmlComments,
