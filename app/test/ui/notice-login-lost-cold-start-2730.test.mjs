@@ -170,6 +170,6 @@ test('接線：通知去處列的現況一律問 claudeLoginLostEither（設備�
   assert.match(list, /devices: deviceTree, roster: computed\(\(\) => accounts\.state\.roster\)/, 'list.js 把設備樹與帳號列表交出去')
   assert.match(page, /watch\(shown, v => \{ if \(!v\) return; void refreshRoster\(\); void refreshReplace\?\.\(\); read\(\) \}, \{ immediate: true \}\)/, '進通知分頁補讀帳號列表')
   assert.match(list, /refreshRoster: \(\) => accounts\.refreshRoster\(\)/)
-  assert.match(jsSource('ui/lib/account/claude-accounts.mjs'), /const refreshRoster = async \(\) => \{ s\.roster = await fetchRoster\(\(\) => api\.roster\(\), undefined, s\.roster\) \}/, 'refreshRoster 還是原本那一支（讀不到沿用上一次）')
+  assert.match(jsSource('ui/lib/account/claude-accounts.mjs'), /const refreshRoster = async \(\) => \{ const next = await fetchRoster\(\(\) => api\.roster\(\), undefined, s\.roster\); if \(next !== s\.roster\) saveRosterCache\(next\); s\.roster = next \}/, 'refreshRoster 讀不到沿用上一次，讀成功才存快取')
   assert.match(list, /reports: authPending\.mark\(accounts\.state\.reports\), roster: accounts\.state\.roster,/, '設備樹那邊也傳 roster（treeOf 與它一致）')
 })
