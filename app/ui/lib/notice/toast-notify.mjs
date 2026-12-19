@@ -1,5 +1,6 @@
 import { notify } from './notify.mjs'
 import { plain } from '../chat/text.mjs'
+import { autoAvatarDataUrl, isAvatarDataUrl } from '../avatar/avatar.mjs'
 
 export const peerName = name => plain(String(name ?? '')).trim() || '夥伴'
 
@@ -16,3 +17,9 @@ export function notifyToast(n, look, more = {}) {
 }
 
 export const notifyLaunchOk = (name, label, toast) => notify('launch_ok', launchOkSlots(name, label), { friendId: toast.cid, toast })
+
+export function toastView(q) {
+  const t = { cid: q.get('cid') ?? '', title: q.get('title') ?? '', line: q.get('line') ?? '', status: q.get('status') ?? 'online', hue: Number(q.get('hue')) || 210, dp: q.get('dp') ?? '?' }
+  t.src = isAvatarDataUrl(q.get('av')) ? q.get('av') : autoAvatarDataUrl(t.cid)
+  return t
+}

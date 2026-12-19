@@ -264,7 +264,7 @@ test('守門：名單、對話區、提示、設定頁都接上大頭貼；上�
   assert.ok(read('pages/list/list.html').includes('avOf(c)') && read('pages/list/list.html').includes('meAv') && read('pages/list/list.html').includes('removeAvatar'))
   assert.ok(jsSource('ui/lib/chat/chatpane.mjs').includes('friendAv') && jsSource('ui/lib/chat/chatpane.mjs').includes('meAv'))
   assert.ok(!/\{\{\s*(friend\.dp|initial\(me\.nick\))\s*\}\}/.test(jsSource('ui/lib/chat/chatpane.mjs')), '對話區不該再用單字色塊')
-  assert.ok(read('pages/toast/toast.js').includes('autoAvatarDataUrl') && read('pages/toast/toast.html').includes('t.src'))
+  assert.ok(read('pages/toast/toast.js').includes('toastView') && read('lib/notice/toast-notify.mjs').includes('autoAvatarDataUrl') && read('pages/toast/toast.html').includes('t.src'))
   assert.ok(read('lib/core/tauri.mjs').includes("call('relay_set_avatar'") && read('lib/core/tauri.mjs').includes("call('relay_avatar'"))
   assert.ok(jsSource('ui/pages/list/list.js').includes('avatarFor(n.friend'), '提示帶的圖要照顯示規則')
   assert.ok(read('lib/avatar/avatar-canvas.mjs').includes('squareCrop') && read('lib/avatar/avatar-canvas.mjs').includes('checkAvatarDataUrl'))
