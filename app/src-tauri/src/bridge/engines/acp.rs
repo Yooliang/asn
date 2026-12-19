@@ -474,7 +474,7 @@ impl AcpEngine {
             }
         }
         if changed {
-            let _ = self.ctx.events.send(EngineEvent::RosterChanged);
+            let _ = self.ctx.events.send(EngineEvent::RosterChanged("acp"));
         }
     }
 
@@ -659,7 +659,7 @@ impl Engine for AcpEngine {
         }
         let loaded = self.load_new_workers(&filled);
         // 送不出去＝接收端（橋）已經不在了，沒人需要被通知
-        let _ = self.ctx.events.send(EngineEvent::RosterChanged);
+        let _ = self.ctx.events.send(EngineEvent::RosterChanged("acp"));
         loaded?;
         Ok(filled.len())
     }

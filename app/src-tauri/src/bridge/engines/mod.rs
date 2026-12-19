@@ -51,7 +51,7 @@ pub enum EngineEvent {
     UpstreamFail { id: String, reason: String, retryable: bool },
     TurnOk { worker: String, id: String },
     Reply { from: String, text: String, mail_id: Option<String> },
-    RosterChanged,
+    RosterChanged(&'static str),
     RosterRefreshed,
     Replied(String),
 }
@@ -289,16 +289,26 @@ impl EngineSet {
             e.stop();
         }
     }
-    /// 各引擎重列一次名單存起來（讀不到的引擎沿用上次的）。名單有變回傳 true
+    async fn refresh_engine(&self, e: &Arc<dyn Engine>) -> bool {
+        if let Some(ws) = e.list().await {
+            let mut g = self.cache.lock().unwrap();
+            let changed = g.get(e.id()).map(|old| signature(old)) != Some(signature(&ws));
+            g.insert(e.id(), ws);
+            return changed;
+        }
+        false
+    }
+    pub async fn refresh_one(&self, id: &str) -> bool {
+        match self.engines.iter().find(|e| e.id() == id) {
+            Some(e) => self.refresh_engine(e).await,
+            None => false,
+        }
+    }
     pub async fn refresh_all(&self) -> bool {
         let mut changed = false;
         for e in &self.engines {
-            if let Some(ws) = e.list().await {
-                let mut g = self.cache.lock().unwrap();
-                if g.get(e.id()).map(|old| signature(old)) != Some(signature(&ws)) {
-                    changed = true;
-                }
-                g.insert(e.id(), ws);
+            if self.refresh_engine(e).await {
+                changed = true;
             }
         }
         changed

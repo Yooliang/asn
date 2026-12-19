@@ -406,7 +406,7 @@ impl AcpAdmin for AcpAdminImpl {
         // 1. 結束程序（正在處理信件就整個不做）
         let pid = w.admin_remove()?;
         self.workers.lock().unwrap().retain(|s| s.key != *key);
-        let _ = self.events.send(EngineEvent::RosterChanged);
+        let _ = self.events.send(EngineEvent::RosterChanged("acp"));
         // 2. 刪名冊；3. 刪記下的模型。哪一步失敗就照實說做到哪裡
         // 錯誤原文（作業系統／解析器的英文、帶路徑）只進 log，畫面用固定白話句。log 另外寫維運要知道的後果：
         // 開機是照兩份記錄把工作者建回來的，記錄沒清掉重啟後它會回來；只剩模型沒清掉不會
@@ -450,7 +450,7 @@ impl AcpAdmin for AcpAdminImpl {
         drop(ws);
         w.start();
         env.store.note(format!("acp: 工作者 {current} 改名為 {new_name}（結束程序 pid={pid}，帶原本的對話重開）"));
-        let _ = self.events.send(EngineEvent::RosterChanged);
+        let _ = self.events.send(EngineEvent::RosterChanged("acp"));
         Ok(json!({ "kind": "acp", "pid": pid, "old_name": current, "new_name": new_name }))
     }
 
@@ -522,7 +522,7 @@ impl AcpAdmin for AcpAdminImpl {
         if let Err(e) = remember_adopted(&env.file, json!({ "name": name, "session_id": session_id, "cwd": cwd, "worker_id": cfg.worker_id })) {
             env.store.note(format!("acp: adopted roster not saved, this worker will not survive a restart: {e}"));
         }
-        let _ = env.events.send(EngineEvent::RosterChanged);
+        let _ = env.events.send(EngineEvent::RosterChanged("acp"));
         Ok(json!({ "kind": "adopt", "name": name, "already": false }))
     }
 }

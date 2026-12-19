@@ -4,16 +4,21 @@ use crate::bridge::roster::Window;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 struct StubEngine {
+    id: &'static str,
     windows: Arc<Mutex<Vec<Window>>>,
     list_calls: Arc<AtomicUsize>,
+    hang: bool,
 }
 
 impl Engine for StubEngine {
     fn id(&self) -> &'static str {
-        "acp"
+        self.id
     }
     fn list(&self) -> BoxFut<'_, Option<Vec<Window>>> {
         self.list_calls.fetch_add(1, Ordering::SeqCst);
+        if self.hang {
+            return Box::pin(std::future::pending());
+        }
         let windows = self.windows.lock().unwrap().clone();
         Box::pin(async move { Some(windows) })
     }
@@ -37,11 +42,13 @@ async fn _3029_名單有變事件先重列引擎_新工作者立刻上名單不�
     let mut core = new_core(&fr, work.path(), sessions.path(), sink, T0);
     let windows: Arc<Mutex<Vec<Window>>> = Arc::new(Mutex::new(vec![]));
     let list_calls = Arc::new(AtomicUsize::new(0));
-    let stub = Arc::new(StubEngine { windows: windows.clone(), list_calls: list_calls.clone() });
+    let stub = Arc::new(StubEngine { id: "acp", windows: windows.clone(), list_calls: list_calls.clone(), hang: false });
+    let slow_calls = Arc::new(AtomicUsize::new(0));
+    let slow = Arc::new(StubEngine { id: "aegis", windows: Arc::new(Mutex::new(vec![])), list_calls: slow_calls.clone(), hang: true });
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
-    let set = EngineSet::new(vec![stub], tx);
+    let set = EngineSet::new(vec![stub, slow], tx);
     core.set_engines(set.clone());
-    set.refresh_all().await;
+    set.refresh_one("acp").await;
     core.refresh_roster(T0).await;
     assert!(!roster_names(&fr).contains(&"新工作者".to_string()), "{:?}", roster_names(&fr));
     let calls_before = list_calls.load(Ordering::SeqCst);
@@ -49,11 +56,13 @@ async fn _3029_名單有變事件先重列引擎_新工作者立刻上名單不�
     let mut w = Window::claude("新工作者", Some("idle".into()), "", 0, T0, None);
     w.engine = "acp".into();
     windows.lock().unwrap().push(w);
-    core.on_engine_event(EngineEvent::RosterChanged, T0 + 1_000).await;
+    tokio::time::timeout(std::time::Duration::from_secs(2), core.on_engine_event(EngineEvent::RosterChanged("acp"), T0 + 1_000)).await.expect("別的引擎重列卡住時，名單有變事件不能被拖住");
     assert!(roster_names(&fr).contains(&"新工作者".to_string()), "事件那次上傳就要有新工作者：{:?}", roster_names(&fr));
-    assert_eq!(list_calls.load(Ordering::SeqCst), calls_before + 1, "事件只重列一次");
+    assert_eq!(list_calls.load(Ordering::SeqCst), calls_before + 1, "事件只重列送事件的引擎一次");
+    assert_eq!(slow_calls.load(Ordering::SeqCst), 0, "事件不能重列其他引擎");
 
     core.on_engine_event(EngineEvent::RosterRefreshed, T0 + 2_000).await;
     assert_eq!(list_calls.load(Ordering::SeqCst), calls_before + 1, "定時重列已列過的事件不重列第二次");
+    assert_eq!(slow_calls.load(Ordering::SeqCst), 0, "定時已重列的事件不重列任何引擎");
     assert!(roster_names(&fr).contains(&"新工作者".to_string()), "{:?}", roster_names(&fr));
 }
