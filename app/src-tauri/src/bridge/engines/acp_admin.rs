@@ -110,7 +110,6 @@ pub struct AcpAdminImpl {
     pub partners_file: PathBuf,
     pub adopted_file: PathBuf,
     pub renames_file: PathBuf,
-    /// 名單有變時通知
     pub events: EventTx,
 }
 
