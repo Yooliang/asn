@@ -535,7 +535,6 @@ pub struct Core {
     probe_prev_until: u64,
     held_first: HashMap<MailId, u64>,
     wait_alerts: super::wait_alert::WaitAlerts,
-    /// 通知失敗後，這個時間之前不再試
     wait_retry_at: u64,
     /// 登入逾時畫面（#1792）：通知過誰、失敗後多久再試
     login_alerts: super::login_alert::LoginAlerts,
