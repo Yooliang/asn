@@ -95,7 +95,6 @@ fn missing_in(ws: &[Slot], key: &WorkerKey) -> &'static str {
 
 pub struct AcpAdminImpl {
     pub workers: Arc<Mutex<Vec<Slot>>>,
-    /// 接手用：做工作者的函式、存對話編號的帳本、接手名冊檔、通知名單有變的通道、等載入的上限
     pub adopt: Option<AdoptEnv>,
     pub models_file: PathBuf,
     pub partners_file: PathBuf,
@@ -211,7 +210,6 @@ type Undo = (&'static str, Box<dyn FnOnce() -> Result<(), String>>);
 
 pub const BAD_NAME: &str = "名字只能用英數、中文、連字號";
 pub const RENAME_FAILED: &str = "改名失敗，已恢復原名";
-/// 改名失敗，而且有檔案沒能改回去（細節在 log）
 pub const RENAME_HALF: &str = "改名失敗，有檔案沒改回";
 
 /// 倒著執行「改回去」；任何一步改回去失敗都記一筆（不吞掉），回「全部改回去了沒」
