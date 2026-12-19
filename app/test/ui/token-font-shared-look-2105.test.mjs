@@ -60,18 +60,42 @@ const spacingValueOk = d => {
   const one = String.raw`(?:0|auto|[Vv][Aa][Rr]\([ \t]*--sp-[1-5][ \t]*(?:,[ \t]*(?:[0-9]*\.?[0-9]+px|[Vv][Aa][Rr]\([ \t]*--sp-[1-5][ \t]*(?:,[ \t]*[0-9]*\.?[0-9]+px[ \t]*)?\))[ \t]*)?\))`
   return new RegExp('^' + one + '(?: ' + one + '){0,3}$').test(v)
 }
-const linkTags = html => [...html.replace(/<!--[\s\S]*?(?:--!?>|$)/g, '').matchAll(/<link\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi)].map(m => {
+const NAMED_ENTITIES = { Tab: '\t', NewLine: '\n', sol: '/', bsol: '\\', period: '.', colon: ':', semi: ';', quest: '?', num: '#', percnt: '%', amp: '&', quot: '"', apos: "'", lt: '<', gt: '>', equals: '=', plus: '+', comma: ',', hyphen: '-', minus: '-', lowbar: '_', excl: '!', dollar: '$', lpar: '(', rpar: ')', ast: '*', commat: '@', lsqb: '[', rsqb: ']', Hat: '^', grave: '`', lcub: '{', verbar: '|', rcub: '}', nbsp: '\u00a0' }
+const decodeEntities = s => s.replace(/&#(?:x([0-9a-fA-F]+)|([0-9]+));?|&([a-zA-Z][a-zA-Z0-9]+);/g, (m, hex, dec, name) => name ? (NAMED_ENTITIES[name] ?? m) : ((n => n > 0 && n <= 0x10FFFF ? String.fromCodePoint(n) : '\uFFFD')(parseInt(hex ?? dec, hex ? 16 : 10))))
+const tagAttrs = (html, tag) => [...html.replace(/<!--[\s\S]*?(?:--!?>|$)/g, '').matchAll(new RegExp('<' + tag + '\\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*>', 'gi'))].map(m => {
   const attrs = {}
   for (const a of m[0].matchAll(/([a-zA-Z-]+)(?:[ \t\n\r\f]*=[ \t\n\r\f]*(?:"([^"]*)"|'([^']*)'|([^ \t\n\r\f>]+)))?/g)) if (!(a[1].toLowerCase() in attrs)) attrs[a[1].toLowerCase()] = a[2] ?? a[3] ?? a[4] ?? ''
   return attrs
 })
-const resolveHref = (page, href) => {
-  const clean = href.replace(/&(?:#47|#x2f|sol);/gi, '/').split(/[?#]/)[0]
-  const parts = clean.startsWith('/') ? [] : page.split('/').slice(0, -1)
+const cleanHref = href => decodeEntities(href ?? '').replace(/[\t\n\r]/g, '').replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, '').replace(/\\/g, '/').split(/[?#]/)[0].replace(/%2e/gi, '.')
+const resolveHref = (page, href, base) => {
+  const clean = cleanHref(href)
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(clean) || clean.startsWith('//')) return clean
+  let parts
+  if (clean.startsWith('/')) parts = []
+  else if (base != null && cleanHref(base)) { const resolvedBase = resolveHref(page, base); parts = resolvedBase ? resolvedBase.split('/') : []; if (!/(?:\/|\/\.)$/.test(cleanHref(base)) && parts.length) parts.pop() }
+  else parts = page.split('/').slice(0, -1)
   for (const seg of clean.split('/')) { if (seg === '..') parts.pop(); else if (seg && seg !== '.') parts.push(seg) }
   return parts.join('/')
 }
-const activeStylesheet = (page, html, wantPath) => linkTags(html).some(a => resolveHref(page, a.href ?? '') === wantPath && /(?:^|\s)stylesheet(?:\s|$)/i.test(a.rel ?? '') && !/(?:^|\s)alternate(?:\s|$)/i.test(a.rel ?? '') && !('disabled' in a) && (a.media === undefined || /^\s*(?:all|screen)\s*$/i.test(a.media)))
+const mediaApplies = media => media === undefined || decodeEntities(media).split(',').some(raw => {
+  let q = raw.trim().toLowerCase().replace(/^only\s+/, ''); const negated = q.startsWith('not '); if (negated) q = q.slice(4).trim()
+  const type = /^[a-z-]+/.exec(q)?.[0], applies = !type || type === 'screen' || type === 'all'
+  return negated ? (type ? !applies : true) : applies
+})
+const styleImports = html => [...html.replace(/<!--[\s\S]*?(?:--!?>|$)/g, '').matchAll(/<style\b([^>]*)>([\s\S]*?)(?:<\/style\s*>|$)/gi)].flatMap(m => {
+  const styleMedia = /media[ \t\n\r\f]*=[ \t\n\r\f]*(?:"([^"]*)"|'([^']*)')/i.exec(m[1])
+  if (styleMedia && !mediaApplies(styleMedia[1] ?? styleMedia[2])) return []
+  const css = m[2].replace(/\/\*[\s\S]*?(?:\*\/|$)/g, '')
+  return [...css.matchAll(/(?:^|[;}])\s*@import\s+(?:url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)|"([^"]*)"|'([^']*)')\s*([^;]*)/gi)].map(i => ({
+    href: (i[1] ?? i[2] ?? i[3] ?? i[4] ?? i[5] ?? '').trim().replace(/\\([0-9a-fA-F]{1,6}[ \t\n\r\f]?|.)/g, (_, esc) => /^[0-9a-fA-F]/.test(esc) ? String.fromCodePoint(parseInt(esc, 16)) : esc),
+    media: (i[6] ?? '').replace(/supports\([^)]*\)/gi, '').replace(/\blayer\b(?:\s+[a-z-]+)?/gi, '').trim() || undefined,
+  }))
+})
+const activeStylesheet = (page, html, wantPath) => {
+  const base = tagAttrs(html, 'base').find(a => 'href' in a)?.href, rel = a => decodeEntities(a.rel ?? '')
+  return tagAttrs(html, 'link').some(a => resolveHref(page, a.href ?? '', base) === wantPath && /(?:^|\s)stylesheet(?:\s|$)/i.test(rel(a)) && !/(?:^|\s)alternate(?:\s|$)/i.test(rel(a)) && !('disabled' in a) && mediaApplies(a.media)) || styleImports(html).some(i => resolveHref(page, i.href, base) === wantPath && mediaApplies(i.media))
+}
 
 test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m-body）、值與畫面規範第五節一致，全樹其他 CSS 不重定義', () => {
   const defs = fsDefinitions(read('ui/themes/base/kit.css'))
@@ -214,14 +238,17 @@ test('#2105 載入 shared-look 的頁面都有以 link href 載入定義 token �
   assert.deepEqual(loading, ['askpass/askpass.html', 'chat/chat.html', 'list/list.html', 'login/login.html', 'onboard/onboard.html', 'panel/panel.html', 'setup-progress/setup-progress.html', 'toast/toast.html'], '載入 shared-look.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
   for (const f of loading) {
     assert.ok(loadsKitCss(read(`ui/pages/${f}`)), `${f} 用了 var(--fs-…) 卻沒以 link href 載入 kit.css`)
-    assert.ok(activeStylesheet(`pages/${f}`, read(`ui/pages/${f}`), 'themes/base/kit.css'), `${f} 的 kit.css 連結要是啟用中的 stylesheet（rel 含 stylesheet 且非 alternate、無 disabled、media 缺省或 all／screen、href 解析後恰為 themes/base/kit.css）`)
+    assert.ok(activeStylesheet(`pages/${f}`, read(`ui/pages/${f}`), 'themes/base/kit.css'), `${f} 的 kit.css 連結要是啟用中的 stylesheet（rel 含 stylesheet 且非 alternate、無 disabled、media 在 screen 適用（缺省、all／screen 含條件式、非 print 排除）、href 經實體解碼／反斜線／%2e／尾端空白正規化與 base／@import 解析後恰為 themes/base/kit.css）`)
   }
   assert.equal(activeStylesheet('pages/list/list.html', '<link rel="stylesheet" href="../../themes/base/./shared-look.css">', 'themes/base/shared-look.css'), true)
   assert.equal(activeStylesheet('pages/list/list.html', '<link rel="stylesheet" href="../../themes/base&#47;shared-look.css">', 'themes/base/shared-look.css'), true)
   assert.equal(activeStylesheet('pages/list/list.html', '<!-- <link rel="stylesheet" href="../../themes/base/shared-look.css"> -->', 'themes/base/shared-look.css'), false)
   assert.equal(activeStylesheet('pages/list/list.html', '<link rel="stylesheet" href="../../themes/base/shared-look.css.evil">', 'themes/base/shared-look.css'), false)
-  for (const fake of ['<link rel="stylesheet" media="not all" href="../../themes/base/kit.css">', '<link rel="alternate stylesheet" href="../../themes/base/kit.css">', '<link rel="preload" href="../../themes/base/kit.css">', '<link rel="stylesheet" disabled href="../../themes/base/kit.css">', '<link rel="stylesheet" href="../../evil/themes/base/kit.css">']) {
-    assert.equal(activeStylesheet('pages/list/list.html', fake, 'themes/base/kit.css'), false, fake)
+  for (const fake of ['<link rel="stylesheet" media="not all" href="../../themes/base/kit.css">', '<link rel="alternate stylesheet" href="../../themes/base/kit.css">', '<link rel="preload" href="../../themes/base/kit.css">', '<link rel="stylesheet" disabled href="../../themes/base/kit.css">', '<link rel="stylesheet" href="../../evil/themes/base/kit.css">', '<link rel="stylesheet" media="print" href="../../themes/base/shared-look.css">', '<style>@import "../../themes/base/shared-look.css" print;</style>', '<base href="../../evil/"><link rel="stylesheet" href="shared-look.css">', '<link rel="stylesheet" media="not screen" href="../../themes/base/shared-look.css">', '<style media="print">@import "../../themes/base/shared-look.css";</style>', '<!-- <style>@import "../../themes/base/shared-look.css";</style> -->']) {
+    assert.equal(activeStylesheet('pages/list/list.html', fake, fake.includes('shared-look') ? 'themes/base/shared-look.css' : 'themes/base/kit.css'), false, fake)
+  }
+  for (const sneaky of ['<link rel="stylesheet" href="..&#047;..&#047;themes&#047;base&#047;shared-look.css">', '<link rel="stylesheet" href="..\\..\\themes\\base\\shared-look.css">', '<base href="../../themes/base/"><link rel="stylesheet" href="shared-look.css">', '<style>@import "../../themes/base/shared-look.css";</style>', '<style>@import url(../../themes/base/shared-look.css) screen;</style>', '<link rel="stylesheet" media="screen and (max-width:9999px)" href="../../themes/base/shared-look.css">', '<link rel="stylesheet" href="%2e%2e/%2E%2e/themes/base/shared-look.css">', '<link rel="stylesheet" href="../../themes/base/shared-look.css&#9;">', '<link rel="stylesheet" href=" ../../themes/base/shared-look.css&Tab;">', '<link rel="stylesheet" href="..&#x0002f;..&sol;themes/base/shared-look.css">', '<base href="../../themes/base/"><style>@import "shared-look.css";</style>', '<link rel="stylesheet" media="(max-width:9999px)" href="../../themes/base/shared-look.css">', '<link rel="stylesheet" media="print, screen" href="../../themes/base/shared-look.css">']) {
+    assert.equal(activeStylesheet('pages/list/list.html', sneaky, 'themes/base/shared-look.css'), true, sneaky)
   }
 })
 
