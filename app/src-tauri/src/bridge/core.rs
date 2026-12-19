@@ -538,7 +538,6 @@ pub struct Core {
     wait_retry_at: u64,
     login_alerts: super::login_alert::LoginAlerts,
     login_retry_at: u64,
-    /// 卡在確認框超過 5 分鐘的保底通知（#2256）：還沒送完的、失敗後多久再試
     stuck_todo: Vec<stuck_prompt_notice::StuckItem>,
     stuck_retry_at: u64,
     /// 換帳號畫面自動選（#2725）還沒寄出的通知
