@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { walk } from './hint-classes-scan.mjs'
+import { walk } from './ui-class-scan.mjs'
 
 export const TOUCH_KINDS = Object.freeze(['contextmenu', 'hover', 'title', 'drag'])
 export const TOUCH_STATUSES = Object.freeze(['已有觸控替代', '變灰說明', '例外', '待補'])

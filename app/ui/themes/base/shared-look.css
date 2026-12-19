@@ -163,7 +163,7 @@
 .asn-pane-box{border-color:var(--line)}
 .asn-pane-box--ask{background:rgba(255,255,255,.4)}
 .asn-pane-box--confirm{background:rgba(255,248,220,.6)}
-.term-opt.on{outline-color:var(--accent)}
+.opt-row--stacked .opt-row-btn.on{outline-color:var(--accent)}
 .term-view-screen{background:#000}
 .term-view-screen::-webkit-scrollbar{background:#000}
 .term-view-screen::-webkit-scrollbar-thumb{background:#555}

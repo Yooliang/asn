@@ -490,6 +490,21 @@ def build_parser(config):
     return parser
 
 
+def quota_note(out):
+    q = out.get("recipient_quota") if isinstance(out, dict) else None
+    if not isinstance(q, dict) or q.get("state") != "exhausted":
+        return None
+    base = "這封信已寄出，但對方額度可能不夠、已經停止回應。"
+    at = q.get("resets_at")
+    if isinstance(at, str):
+        try:
+            when = datetime.fromisoformat(at.replace("Z", "+00:00")).astimezone(timezone(timedelta(hours=8)))
+            return base + "預計台北時間 " + f"{when.year}/{when.month}/{when.day} {when:%H:%M:%S}" + " 重置。"
+        except ValueError:
+            pass
+    return base
+
+
 def emit(status, result):
     print(json.dumps({"status": status, "result": sanitize(result)}, ensure_ascii=False))
     return 0 if status < 400 else 1
@@ -531,6 +546,9 @@ def main(argv=None):
                 body["attachment_ids"] = ids
                 body["body"] = "\n".join(labels) + "\n" + body["body"]
             status, out = api("send", method="POST", body=body, config=config)
+            note = quota_note(out)
+            if note and isinstance(out, dict):
+                out = {**out, "note": note}
         elif args.cmd in ("roster", "presence"):
             if args.cmd == "presence":
                 if args.state == "waiting" and not args.detail:
