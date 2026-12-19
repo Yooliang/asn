@@ -74,9 +74,12 @@ pub(super) fn uuid_of_fragment(frag: &str) -> Option<String> {
     v.get("accountUuid")?.as_str().filter(|s| !s.is_empty()).map(String::from)
 }
 
-/// 目前登入的 oauthAccount 原文與 accountUuid（檔案不存在、沒有這欄就是 None；檔案壞掉是錯誤）
 pub(super) fn current_fragment(home: &Path) -> R<Option<(String, String)>> {
-    let Ok(text) = std::fs::read_to_string(cj_path(home)) else { return Ok(None) };
+    fragment_at(&cj_path(home))
+}
+
+pub(super) fn fragment_at(path: &Path) -> R<Option<(String, String)>> {
+    let Ok(text) = std::fs::read_to_string(path) else { return Ok(None) };
     Ok(extract_fragment(&text)?.and_then(|f| uuid_of_fragment(&f).map(|u| (f, u))))
 }
 
