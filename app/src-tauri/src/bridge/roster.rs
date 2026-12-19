@@ -782,6 +782,7 @@ mod tests_ctx;
 
 mod assemble;
 pub use self::assemble::{assemble_roster_body, RosterBodyParts, UploadMeta};
+mod presence_codes; pub use self::presence_codes::presence_states;
 
 #[cfg(test)]
 mod tests_assemble;

@@ -100,26 +100,17 @@ pub struct Relay {
     setup_requested: Mutex<Option<SetupAsk>>,
     caps_sources: Mutex<Vec<(&'static str, CapsSource)>>,
     pub presence_wake: tokio::sync::Notify,
-    /// App 目前在不在前景（只有手機版回報；#1281）。預設 false：推播把 App 在背景喚醒時，這一筆不能算前景；
-    /// 畫面真的在前景時，外殼與網頁會立刻告知（set_foreground），前景時網頁每 30 秒再告知一次（續命）。電腦版不看這個值。
-    /// 存「最後一次收到前景告知的時間（毫秒）」，0＝沒有（背景）；超過 [FG_TTL_MS] 沒續命就當背景（背景時網頁被凍住不會續命，
-    /// 所以就算進背景的告知遺失、程序還活著，也不會永遠報前景）
     foreground_ms: AtomicU64,
-    /// 這個 Relay 要不要在在線回報裡帶 foreground：手機版帶，電腦版不帶（維持舊行為）
     reports_foreground: bool,
-    /// 正在聽的歌（預設關；開了才有值，回報時蓋過個人訊息）
     pub now_playing: std::sync::Arc<crate::nowplaying::NowPlaying>,
-    /// 畫面端最近一次呼叫收信（relay_inbox）的時間（毫秒）；0＝這次啟動以來畫面從沒收過
     ui_inbox_ms: AtomicU64,
-    /// 這個 Relay 建立的時間（毫秒），畫面從沒收過信時拿來算「已經多久沒人收」
     started_ms: u64,
-    /// 畫面沒在收信時由 Rust 代收的信（已向後台 ack）。畫面下次收信時原樣交給畫面，畫面確認收下才移除；存檔 window-spool.json，重開程式不遺失
     spool: Mutex<Vec<Value>>,
+    #[cfg(desktop)]
+    presence_link: presence_state::Link,
 }
 
-/// 畫面端超過這麼久沒收信，Rust 就代收寄給 ASN 視窗的信（畫面自己每 120 秒收一次，留足餘裕）
 pub const UI_STALE_MS: u64 = 300_000;
-/// 代收存放最多留幾封（超過丟最舊的）
 const SPOOL_MAX: usize = 500;
 const SPOOL_FILE: &str = "window-spool.json";
 
@@ -147,6 +138,8 @@ mod closed_port_3031_tests;
 pub(crate) mod entry_tests;
 #[cfg(test)]
 mod presence_token_tests;
+#[cfg(test)]
+mod presence_state_tests;
 
 pub type CapsSource = std::sync::Arc<dyn Fn() -> Option<Value> + Send + Sync>;
 
@@ -157,12 +150,16 @@ mod builders;
 mod client;
 mod inbox_calls;
 mod presence_loop;
-#[cfg(test)]
-mod presence_token;
+#[cfg(desktop)]
+mod presence_state;
+#[cfg(desktop)]
+pub(crate) mod presence_token;
 mod signed_calls;
 #[allow(unused_imports)]
 pub use self::entry::{cloudflare_error, never_reached_backend, fallback_of, global as entry_global, judge, Entry, Verdict};
 pub use self::presence_loop::{presence_loop, refuse_remote_requests, spawn_headless, HEADLESS_NO_SETUP, PRESENCE_EVERY_MS};
+#[cfg(desktop)]
+pub(crate) use self::presence_state::presence_jitter;
 #[allow(unused_imports)]
 pub use self::bodies::{merge_caps, FG_TTL_MS, PRESENCE_PSM_MAX, build_ack_body, build_history_body, build_presence_body, build_presence_body_fg, build_send_body, build_sent_status_body, build_set_name_body, build_succeed_body, build_window_rename_body, clean_presence_psm, inbox_action, normalize_presence_status, partner_sync_unsupported, pending_window_renames, platform_name, push_token_ok, set_name_unsupported, valid_before, valid_partner_id, with_before, with_partner_id, without_person};
 #[allow(unused_imports)]
