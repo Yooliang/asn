@@ -35,19 +35,19 @@ test('#882 再配一個的頁面最上面提醒會蓋掉舊設定，兩種方式
   const m = mountComponent(AsnAddDevice, Vue => { flow = flowIn(Vue); flow.start('agent', { bind: BIND, again: true }); return { flow } })
   try {
     await settle(m)
-    const note = m.find('.ad-again-note')
+    const note = [...m.container.querySelectorAll('p.asn-status.k-fail')].find(e => e.textContent.trim() === ADD_TEXT.againNote)
     assert.equal(note.textContent.trim(), ADD_TEXT.againNote)
     assert.match(ADD_TEXT.againNote, /加入夥伴/)
     assert.match(ADD_TEXT.againNote, /蓋掉舊設定/)
     assert.ok(note.compareDocumentPosition(m.find('.ad-ways')) & 4, '提醒在方式切換與複製說明之前')
     await m.trigger(m.find('.ad-way-password'), 'click')
     await settle(m)
-    assert.ok(m.find('.ad-again-note'), '手動密碼那條路也看得到提醒')
+    assert.ok([...m.container.querySelectorAll('p.asn-status.k-fail')].some(e => e.textContent.trim() === ADD_TEXT.againNote), '手動密碼那條路也看得到提醒')
   } finally { m.unmount() }
   const first = mountComponent(AsnAddDevice, Vue => { flow = flowIn(Vue); flow.start('agent', { bind: BIND }); return { flow } })
   try {
     await settle(first)
-    assertNoEl(first.container, '.ad-again-note', '第一次配對不顯示再配提醒')
+    assert.ok(![...first.container.querySelectorAll('p.asn-status')].some(e => e.textContent.trim() === ADD_TEXT.againNote), '第一次配對不顯示再配提醒')
   } finally { first.unmount() }
 })
 
