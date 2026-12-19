@@ -1,6 +1,23 @@
+const SITE = 'https://myasn.app'
+const SITE_PATHS = new Set(['/skill/asn-cloud-agent.md', '/skill/version.json', '/link/config.mjs'])
+const SITE_HEADERS = ['accept', 'accept-encoding', 'if-none-match', 'if-modified-since', 'range', 'user-agent']
+
+async function forwardSite(req, u) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET, HEAD' } })
+  }
+  const headers = new Headers()
+  for (const name of SITE_HEADERS) {
+    const value = req.headers.get(name)
+    if (value) headers.set(name, value)
+  }
+  return fetch(SITE + u.pathname + u.search, { method: req.method, headers, redirect: 'manual' })
+}
+
 export default {
   async fetch(req) {
     const u = new URL(req.url)
+    if (SITE_PATHS.has(u.pathname)) return forwardSite(req, u)
     const path = u.pathname.startsWith('/v1/') ? u.pathname : '/v1/relay' + (u.pathname === '/' ? '' : u.pathname)
     const sb = 'https://etccgmkrosbzpltudlgt.supabase.co'
     const target = /^\/(auth|realtime|storage|rest|graphql)\/v1(\/|$)/.test(u.pathname) ? sb + u.pathname + u.search : sb + '/functions' + path + u.search

@@ -4,24 +4,24 @@ use crate::launch::resume::project_dir_name;
 
 const SID: &str = "sid-220";
 
-struct Case {
-    r: Rig,
-    req: TakeoverReq,
-    bin: PathBuf,
-    extra: PathBuf,
+pub(super) struct Case {
+    pub(super) r: Rig,
+    pub(super) req: TakeoverReq,
+    pub(super) bin: PathBuf,
+    pub(super) extra: PathBuf,
 }
 
-fn args_of(c: &Case) -> Vec<String> {
+pub(super) fn args_of(c: &Case) -> Vec<String> {
     let extra = c.extra.to_string_lossy().into_owned();
     let bin = c.bin.to_string_lossy().into_owned();
     [&bin, "--dangerously-skip-permissions", "--model", "opus[1m]", "-n", "目標", "--resume", SID, "--add-dir", &extra, "--mcp-config", r#"{"a":"b c"}"#, "--append-system-prompt", ""].map(String::from).to_vec()
 }
 
-fn set_cmd(r: &Rig, args: &[String]) {
+pub(super) fn set_cmd(r: &Rig, args: &[String]) {
     r.os().cmd.lock().unwrap().insert(220, crate::launch::local::win_cmdline(args));
 }
 
-fn transcript(r: &Rig, folder: &str, text: &str) {
+pub(super) fn transcript(r: &Rig, folder: &str, text: &str) {
     let dir = r.projects.join(folder);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join(format!("{SID}.jsonl")), text).unwrap();
@@ -48,7 +48,7 @@ fn case_with(o: Opt) -> Case {
     c
 }
 
-fn case() -> Case {
+pub(super) fn case() -> Case {
     case_with(Opt::default())
 }
 
@@ -56,7 +56,7 @@ fn site(r: &Rig, os: &'static str) -> Site {
     Site { os, config_root: Some(r.tmp.path().to_path_buf()), home_root: r.tmp.path().join("home"), path: None }
 }
 
-fn run(c: &Case) -> Value {
+pub(super) fn run(c: &Case) -> Value {
     c.r.ops.takeover_at(&c.req, &site(&c.r, "linux"))
 }
 

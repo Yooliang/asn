@@ -4,6 +4,7 @@
   { "file": "supabase/migrations/20261130740000_term_perm_notice_partner_id.sql", "fn": "public.asn_relay_term_view_start", "count": 6, "reason": "重定義：多收夥伴編號；視窗名簽在握手裡仍要收，經 relay.partner_resolve 換成編號", "task": "E2" },
   { "file": "supabase/migrations/20261130740000_term_perm_notice_partner_id.sql", "fn": "public.asn_relay_perm_req_create", "count": 2, "reason": "重定義：多收夥伴編號；只帶視窗名的呼叫照收", "task": "E2" },
   { "file": "supabase/migrations/20261215080000_perm_req_window_ask.sql", "fn": "public.asn_relay_perm_req_create", "count": 2, "reason": "重定義：多收開窗編號與種類；只帶視窗名的呼叫照收", "task": "E2" },
+  { "file": "supabase/migrations/20261219180000_perm_req_login_code.sql", "fn": "public.asn_relay_perm_req_create", "count": 2, "reason": "重定義：多收登入網址與請求端公鑰；只帶視窗名的呼叫照收", "task": "E2" },
   { "file": "supabase/migrations/20261130740000_term_perm_notice_partner_id.sql", "fn": "public.asn_relay_waiting_notice", "count": 2, "reason": "重定義：多收夥伴編號；只帶名字的呼叫照收", "task": "E2" },
   { "file": "supabase/migrations/20261130740000_term_perm_notice_partner_id.sql", "fn": "public.asn_relay_compact_notice", "count": 2, "reason": "重定義：多收夥伴編號；只帶名字的呼叫照收", "task": "E2" },
   { "file": "supabase/migrations/20261130740000_term_perm_notice_partner_id.sql", "fn": "public.asn_relay_set_partner_avatar", "count": 6, "reason": "重定義：多收夥伴編號；只帶名字的呼叫經 relay.partner_resolve 換成編號", "task": "E2" },
@@ -56,6 +57,7 @@
   { "file": "supabase/migrations/20261216130000_notice_priority.sql", "fn": "public.asn_relay_send_notice", "count": 5, "reason": "重定義：只加分數判斷與記要推（#2101）；p_window 是限流時間窗、不是夥伴名，簽名沿用前一版（20261119200000），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261216180000_waiting_notice_account_stuck_text.sql", "fn": "public.asn_relay_waiting_notice", "count": 2, "reason": "重定義：只改換帳號停住那則通知的一句話（#4628）；p_window 與 v_name 沿用前一版（20261216020000），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261218200000_waiting_notice_stuck_screen_title.sql", "fn": "public.asn_relay_waiting_notice", "count": 2, "reason": "重定義：卡住提示的標題照 p_tool 帶的畫面代號換（#5059）；p_window 與 v_name 沿用前一版（20261216180000），處數不增加", "task": "E2" },
-  { "file": "supabase/migrations/20261219040000_waiting_notice_external_imports_title.sql", "fn": "public.asn_relay_waiting_notice", "count": 2, "reason": "重定義：卡住提示的標題只多一種畫面代號（匯入資料夾外的檔，#5128）；p_window 與 v_name 沿用前一版（20261218200000），處數不增加", "task": "E2" }
+  { "file": "supabase/migrations/20261219040000_waiting_notice_external_imports_title.sql", "fn": "public.asn_relay_waiting_notice", "count": 2, "reason": "重定義：卡住提示的標題只多一種畫面代號（匯入資料夾外的檔，#5128）；p_window 與 v_name 沿用前一版（20261218200000），處數不增加", "task": "E2" },
+  { "file": "supabase/migrations/20261220100000_room_members_quota.sql", "fn": "public.asn_relay_group_members", "count": 2, "reason": "重定義：成員清單回傳時多包一層額度欄位（#5453）；p_agent 與 room_actor_key 的呼叫沿用前一版（20261023170100），處數不增加", "task": "E2" }
  ]
 }

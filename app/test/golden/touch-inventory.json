@@ -1514,6 +1514,15 @@
    "test": "test/ui/touch-inventory-3184.test.mjs"
   },
   {
+   "key": "title|ui/parts/notice-page.mjs|<asn-phone-head title=\"NOTICE_LABEL\">",
+   "kind": "title",
+   "file": "ui/parts/notice-page.mjs",
+   "anchor": "<asn-phone-head title=\"NOTICE_LABEL\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/dialog-shell.test.mjs"
+  },
+  {
    "key": "title|ui/parts/notify-panel.mjs|<asn-setting-section title=\"NOTIFY_SECTION_TITLE\">",
    "kind": "title",
    "file": "ui/parts/notify-panel.mjs",

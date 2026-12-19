@@ -94,5 +94,5 @@ test('接線（#351）：DeepSeek、MiniMax 以「只能經 pi」列進開新夥
   assert.ok(js.includes("if (dlgRemote.value) return launchVendorCards(dlgRemoteLauncher.value, { loggedOut: dlgLoginOut.value })"), '別台用那台回報的清單（D2 #422），這台用本機 pi')
   assert.ok(js.includes('partnerDlg.vendor && dlgVendors.value.find(m => m.id === partnerDlg.vendor)'), 'profile 都是 pi，靠 vendor 分辨')
   assert.ok(js.includes("partnerDlg.node === info.node"), '只在選這台時加')
-  assert.ok(html.includes('on: partnerDlg.vendor ? partnerDlg.vendor === m.id : partnerDlg.profile === m.profileId'))
+  assert.ok(html.includes(':selected="partnerDlg.vendor ? partnerDlg.vendor === m.id : partnerDlg.profile === m.profileId"'))
 })

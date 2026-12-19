@@ -50,9 +50,14 @@ test('#5384 守門：終端窗格的提問與確認外框走共用容器，不�
   assert.ok(js.includes("app.component('asn-pane-box', AsnPaneBox)"), '清單頁有註冊')
 })
 
-test('#5384 守門：pmodel 只剩開夥伴對話框的廠牌卡', () => {
+test('#5412 守門：選項卡只剩開夥伴對話框的廠牌卡，舊的 pmodel 規則與寫法都沒了', () => {
   const html = read('pages/list/list.html')
-  const lines = html.split('\n').filter(l => /class="pmodel"/.test(l))
+  const lines = html.split('\n').filter(l => /<asn-choice-card\b/.test(l))
   assert.equal(lines.length, 1)
   assert.ok(lines[0].includes('v-for="m in dlgVendors"'))
+  assert.ok(!/pmodel/.test(html))
+  for (const f of ['themes/base/style.css', 'themes/base/shared-look.css', 'parts/choice-card.css']) {
+    const css = read(f)
+    assert.equal(/pmodel|partner-models/.test(css), false, f)
+  }
 })

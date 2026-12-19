@@ -1498,7 +1498,7 @@ async fn _2479_c2_整批移除舊筆_手寫設定檔與模型紀錄原樣_舊筆
     let admin = ByShown(eng.acp_admin().unwrap());
     assert!(!admin.has_worker("開的舊") && admin.info("開的舊").is_none());
     assert_eq!(admin.remove("開的舊").unwrap_err(), "找不到這個工作者");
-    assert_eq!(admin.rename("手寫新", "手寫舊").unwrap_err(), "這位是另外設定的，請到那台電腦改名");
+    assert_eq!(admin.rename("手寫新", "手寫舊").unwrap_err(), "已有同名的夥伴，換個名字", "設定檔裡沒開起來的名字也擋撞名");
     eng.remove_keyless().unwrap();
     assert_eq!(eng.keyless(), KeylessList { removable: vec![], config: vec!["手寫舊".to_string()], same_name: vec![] });
     assert!(read_partners(&work.path().join(PARTNERS_FILE)).is_empty());

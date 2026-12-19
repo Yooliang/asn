@@ -1,5 +1,6 @@
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
 import { AsnStatus } from '../../lib/core/ui-kit.mjs'
+import { AsnLoginShell } from '../../parts/login-shell.mjs'
 import { OnboardCard } from '../../lib/onboard/onboard-card.mjs'
 import { ConnectStep } from '../../lib/launch/connect-tools.mjs'
 import { ONBOARD_STORE, TEXT, markOnboarded, planOnboarding } from '../../lib/onboard/onboard.mjs'
@@ -43,6 +44,7 @@ const app = createApp({
     return { isPhone, TEXT, RESIZE_DIRS,resizeFrom, ctl, steps, failed, connect, connectApi, deviceDefault: info.window_name, api, named, finish, quit: () => shellApi.quitApp() }
   },
 })
+app.component('asn-login-shell', AsnLoginShell)
 app.component('onboard-card', OnboardCard)
 app.component('connect-step', ConnectStep)
 app.component('asn-status', AsnStatus)

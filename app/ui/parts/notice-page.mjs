@@ -1,4 +1,4 @@
-import { NOTICE_CATS, NOTICE_CAT_ALL, isNoticeFriend } from '../lib/notice/notice.mjs'
+import { NOTICE_CATS, NOTICE_CAT_ALL, NOTICE_LABEL, isNoticeFriend } from '../lib/notice/notice.mjs'
 import { createFirstSeen, filterNoticeFeed, noticeFeed } from '../lib/notice/notice-feed.mjs'
 import { AsnNoticeFeedList } from './notice-feed-list.mjs'
 import { claudeLoginLostEither, claudeQuotaOutFromRoster } from '../lib/account/account-roster.mjs'
@@ -6,10 +6,11 @@ import { chatStateIn } from '../lib/notice/ask-box.mjs'
 import { newDevicePendingOf } from '../lib/device/device-replace.mjs'
 import { narrowChatPaneProps } from '../lib/roster/narrow-chat-view.mjs'
 import { AsnButton, AsnStatus } from '../lib/core/ui-kit.mjs'
+import { AsnPhoneHead } from './phone-frame.mjs'
 
 export const AsnNoticePage = {
   name: 'AsnNoticePage',
-  components: { AsnButton, AsnStatus, AsnNoticeFeedList },
+  components: { AsnButton, AsnStatus, AsnNoticeFeedList, AsnPhoneHead },
   props: {
     unreadCount: { type: Number, default: 0 },
     rows: { type: Array, default: () => [] },
@@ -24,17 +25,15 @@ export const AsnNoticePage = {
     hintNames: { type: Array, default: () => [] },
     loadOlder: { type: Function, default: null },
   },
-  emits: ['action', 'dismiss', 'yes', 'no', 'go', 'markAll'],
+  emits: ['action', 'dismiss', 'yes', 'no', 'go', 'markAll', 'avatar'],
   setup(props) {
     const { computed, ref } = globalThis.Vue
     const cat = ref(NOTICE_CAT_ALL)
     const shownLog = computed(() => filterNoticeFeed(props.log, cat.value))
     const shownRows = computed(() => (cat.value === NOTICE_CAT_ALL ? props.rows : []))
-    return { cat, shownLog, shownRows, NOTICE_CATS, NOTICE_CAT_ALL }
+    return { cat, shownLog, shownRows, NOTICE_CATS, NOTICE_CAT_ALL, NOTICE_LABEL }
   },
-  template: `<header class="m-head m-chathead">
-    <div class="m-head-tx"><div class="m-title">通知</div></div>
-  </header>
+  template: `<asn-phone-head :avatar="meAv" :avatar-class="me ? 'st-' + me.status : ''" :title="NOTICE_LABEL" @avatar="$emit('avatar')"></asn-phone-head>
   <asn-notice-feed-list v-model:cat="cat" head-only :cats="NOTICE_CATS" :unread-count="unreadCount" @mark-all="$emit('markAll')"></asn-notice-feed-list>
   <chat-pane v-if="chat && (cat === NOTICE_CAT_ALL || shownLog.length)" :friend="chat" :me="me" :log="shownLog" :friend-av="friendAv" :me-av="meAv" v-bind="pane" :photo-api="photoApi" :hint-names="hintNames" :load-older="loadOlder">
     <template #local-item="{ m }"><asn-notice-list :rows="[m.row]" :confirm="confirm" @action="(r, id) => $emit('action', r, id)" @dismiss="r => $emit('dismiss', r)" @yes="r => $emit('yes', r)" @no="r => $emit('no', r)"></asn-notice-list></template>
