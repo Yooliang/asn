@@ -11,6 +11,6 @@ export const AsnOptionRow = {
   },
   emits: ['pick'],
   template: `<div :class="stacked ? 'opt-row opt-row--stacked' : 'asn-actions opt-row'" :role="stacked ? 'group' : null" :aria-label="stacked ? '選項' : null">
-    <asn-button v-for="o in options" :key="o.n" class="opt-row-btn" :class="{ on: selected === o.n }" :aria-pressed="selected === null ? null : selected === o.n" :disabled="disabled" @click="$emit('pick', o.n)">{{ o.n }}. {{ o.label }}</asn-button>
+    <asn-button v-for="o in options" :key="o.n" class="opt-row-btn" :class="{ on: selected === o.n }" :aria-pressed="stacked ? selected === o.n : null" :disabled="disabled" @click="$emit('pick', o.n)">{{ o.n }}. {{ o.label }}</asn-button>
   </div>`,
 }
