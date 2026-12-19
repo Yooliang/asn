@@ -239,6 +239,7 @@ pub fn owner_ask_note(engine_id: &str) -> Option<&'static str> {
     match engine_id { "claude" => super::claude_mail::owner_ask_note(), "pi" => super::engines::pi::owner_ask_note(), _ => None }
 }
 
+#[cfg(test)]
 pub fn responsive_note(engine_id: &str) -> String { responsive_note_for(engine_id, true) }
 
 pub fn responsive_note_for(engine_id: &str, plugin: bool) -> String {
