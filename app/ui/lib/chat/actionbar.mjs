@@ -15,7 +15,7 @@ import { briefWhy, buildPartnerMenu } from '../partner/partner-menu.mjs'
 import { AsnAvatar } from '../avatar/avatar-badge.mjs'
 import { PartnerOpDialog, PartnerOpStrip, createOpRunner, loadOpsContext } from '../partner/partner-ops-ui.mjs'
 import { canInviteFrom } from '../rooms/groups.mjs'
-import { offlineView } from '../rooms/group-offline.mjs'
+import { offlineView, roomHeadList } from '../rooms/group-offline.mjs'
 import { placeMenu } from '../roster/menu-place.mjs'
 import { winSize } from '../core/win-size.mjs'
 import { TERM_BACK_TIP, TERM_BTN_TERM, TERM_LABEL, TERM_TIP, TERM_WAITING_NOTE, termButtonView } from '../term/term-entry.mjs'
@@ -306,7 +306,7 @@ export const OfflineMenuButton = {
 <div class="mbar-offline" v-if="view">
   <button class="mbtn mbtn-offline" type="button" ref="btn" data-slot="offline" :class="{ on: open }" aria-haspopup="true" :aria-expanded="open" :aria-label="view.aria" :title="view.title" @click="toggle">{{ view.label }}</button>
   <teleport to="body">
-    <ul class="ab-menu ab-ops more-menu offline-menu" v-if="open" ref="pop" role="group" aria-label="離線的成員" :style="{ left: pos.x + 'px', top: pos.y + 'px', visibility: pos.ready ? 'visible' : 'hidden' }">
+    <ul class="ab-menu ab-ops more-menu offline-menu" v-if="open" ref="pop" role="group" :aria-label="view.menu" :style="{ left: pos.x + 'px', top: pos.y + 'px', visibility: pos.ready ? 'visible' : 'hidden' }">
       <li class="menu-note" v-for="it in view.items" :key="it.key || it.label" :class="{ 'mem-pick': it.key }" :role="it.key ? 'button' : null" :tabindex="it.key ? 0 : null" :aria-label="it.key ? '開啟和 ' + it.label + ' 的對話' : null" @click="pick(it)" @keydown.enter.prevent="pick(it)" @keydown.space.prevent="pick(it)">{{ it.label }}</li>
     </ul>
   </teleport>
@@ -428,7 +428,7 @@ export const ActionBar = {
     const showSubs = computed(() => slot.value.subs.ok)
     // 現代外觀頂部（#1421）：名牌、「終端」圓鈕、「更多」選單；Aero 下整列藏起來，資料與 handler 都沿用上面這組
     const plate = computed(() => nameplateView(props.friend))
-    const offlineNames = computed(() => (isRoom.value && Array.isArray(props.friend?.offline) ? props.friend.offline : []))
+    const offlineNames = computed(() => (isRoom.value ? roomHeadList(props.friend) : []))
     const termReady = computed(() => !lite.value && slot.value.window?.term === true)
     const moreItems = computed(() => (lite.value || !props.api || !props.friend
       ? (isRoom.value ? groupAll.value : opsAll.value)
