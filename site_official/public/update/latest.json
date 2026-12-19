@@ -1,15 +1,11 @@
 {
-  "version": "0.3.46",
-  "notes": "- 改善：Codex 分支視窗扣掉父對話累積用量\n- 改善：舊提示樣式退場：設定列標籤下的小字\n- 改善：多選題：夥伴視窗最底下多一條嵌著名字的分隔線時也認得，Submit 照樣是獨立一顆\n- 改善：＃5135：安卓外殼橋叫外殼方法丟例外時記 log\n- 改善：金鑰顯示中拉寬或縮窄視窗不再掉金鑰\n- 改善：手機原生的掃 QR Code 整段拿掉\n- 改善：效能量測行另外寫進手機系統記錄，正式版也撈得到\n- 改善：刪掉電腦版權限框退場後剩下的死程式\n- 改善：通知分頁：分類列固定在最上面，本機提醒和通知放同一條捲動\n- 改善：手機放開寬版本體：不再夾成窄版，轉向時收好返回記錄\n- 改善：忙閒狀態的短效憑證換發\n- 改善：舊提示樣式退場：語音輸入「要先下載辨識引擎」那條",
-  "pub_date": "2026-12-18T18:53:43.646Z",
+  "version": "0.3.47",
+  "notes": "- 新增：Presence 連線層：私有頻道加入、憑證更新、track 與狀態解析\n- 改善：除錯用的 shape 指令也看 CLAUDE_CONFIG_DIR，跟額度迴圈讀同一份憑證\n- 改善：已讀同步只在有未讀時才打，啟動／重連／登入補打一次\n- 改善：Codex 用量列帶上沒有壓縮可讀的標記\n- 改善：官網連結確認頁與時間軸頁改走 relay.myasn.app，不再寫死 Supabase 主機\n- 改善：窄版對話能力表改必填：沒傳 caps 直接丟錯，不靜默當沒有觸控鍵盤\n- 改善：cmd /c 後面是批次檔時，參數的 ＆ | ＜ ＞ ^ % 逐個包好\n- 改善：Android 目標不加 --lib 也編得過：asn 本體 cli 段與三支命令列程式擋在 desktop 後面\n- 改善：Linux 服務記憶體保護的補強",
+  "pub_date": "2026-12-19T01:03:16.465Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjRGSjIzRUJhcTgzRlFHYi8wZGFQRWM5cGxzRUdZOGU2WGh2alBBeDE5UTRTUVZvdE1DUjRhZHQ0QUdydTkvekF6TlFHRzZxVVVRZGxzUEVkdjRUSXdRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NjE5OTk5CWZpbGU6QVNOXzAuMy40Nl94NjQtc2V0dXAuZXhlClBWb0V5UFp4SkIxR3lFdzN3Y2FMSEd5QmJiTmRydHJzR3FQK1lPckQ5QUNCWGZ5bnQrVmNPYkx1TVI5ZGpyQUR5WVlUcHVmVlFCc0VhTjRndnFDOUJRPT0K",
-      "url": "https://myasn.app/update/ASN_0.3.46_x64-setup.exe"
-    },
-    "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybnlLWFEwS3R2N2tMUHI3MnZIdE1wZ29iTkRYMzdobUpDVWhzUFdQQUMyUCt0bHdEbFFjV2x2RTA2T3JOM3RXNHNqbGpaM0hyekROVUtvbkxCaCtXWHdBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NjIwNzA0CWZpbGU6QVNOXzAuMy40Nl9hbWQ2NC5BcHBJbWFnZQoyV2phOU5ZbXpRWUNiVFliMUZZSitEQTBDcVpSVm15OWxWdVVmTG8zYkJQcTAwWENHSGVnSnV6d0dUN0I3UHV4cGVxMUhuZU5WWXNJSitObHV1WkFCQT09Cg==",
-      "url": "https://myasn.app/update/ASN_0.3.46_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjI2YzREZTYzRFpJeXhPUDlITHJiWi84YUtTUjNPZUo3Qjg3K0dac3R0cnU2SmhYSG83V21CdjEwTXJpdkZvM3VZeFhxenIzRHJLZ29lTzZFeTcxVWdRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NjQyMTcyCWZpbGU6QVNOXzAuMy40N194NjQtc2V0dXAuZXhlCmVYSm05L2t4ZHVnT0tVaGZvcnlzZlZsU1AyVTJ2b21STkhuZjBGUVFMTGRmME9tbjFYSXA0WStyTEppVWQ5K0VvZHNaNEdVU0dFZE9DMUpBM0pMNkRBPT0K",
+      "url": "https://myasn.app/update/ASN_0.3.47_x64-setup.exe"
     }
   }
 }
