@@ -488,7 +488,6 @@ pub struct Core {
     usage_sent_at: u64,
     /// 後台回報「這幾個視窗名它沒收」（dropped）：上次記過 log 的那一份，同一份不重複記；等 #2503 的通知（roster_notice.rs）合進來再接畫面
     partner_dropped_told: Vec<String>,
-    /// 啟動設定摘要上次記過 log 的那一行（丟了幾筆／沒寫進去），同一句不重複記
     launcher_reply_told: String,
     own_device: std::sync::Mutex<(Option<String>, u64)>,
     mod_src: Arc<dyn Fn() -> Option<Value> + Send + Sync>,
@@ -532,7 +531,6 @@ pub struct Core {
     cap_sent: bool,
     next_probe_at: u64,
     probe_id: Option<String>,
-    /// 連續幾次試送沒等到 worker 的任何回報（收到真的 Quota 事件就歸零）
     probe_misses: u32,
     /// 這次試送是在暫停時間已過之後才送的
     probe_after_reset: bool,
