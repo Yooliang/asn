@@ -560,7 +560,6 @@ pub struct Core {
     started_at: u64,
     awaiting: HashMap<PartnerId, HashSet<MailId>>,
     awaiting_told: HashSet<(SenderKey, PartnerId)>,
-    /// 先留著的信：編號 → 第一次被先留著的時間（毫秒），送出時在抬頭註明「原本幾點收到」
     await_first: HashMap<MailId, u64>,
     /// 走原文替換的編號 → 全文雜湊（收到 Sent 時核對已套用紀錄）
     exact_ids: HashMap<MailId, String>,
