@@ -101,18 +101,15 @@ fn missing_in(ws: &[Slot], key: &WorkerKey) -> &'static str {
     if ws.iter().filter(|s| s.key == *key).count() > 1 { KEY_SHARED } else { NOT_FOUND }
 }
 
+pub type AdoptSource = Arc<dyn Fn() -> Option<AdoptEnv> + Send + Sync>;
+
 pub struct AcpAdminImpl {
     pub workers: Arc<Mutex<Vec<Slot>>>,
-    /// 接手用：做工作者的函式、存對話編號的帳本、接手名冊檔、通知名單有變的通道、等載入的上限
-    pub adopt: Option<AdoptEnv>,
-    /// 切換模型後記下來的檔案（acp-model-choices.json）
+    pub adopt: AdoptSource,
     pub models_file: PathBuf,
-    /// 「開新夥伴」名冊（acp-partners.json）與接手名冊（acp-adopted.json）：移除時從這裡刪
     pub partners_file: PathBuf,
     pub adopted_file: PathBuf,
-    /// 改名後「舊名 → 固定編號鍵」的對照（acp-former-names.json）
     pub renames_file: PathBuf,
-    /// 名單有變時通知
     pub events: EventTx,
 }
 
@@ -252,9 +249,8 @@ impl AcpAdminImpl {
         missing_in(&self.workers.lock().unwrap(), key)
     }
 
-    /// 名冊暫時讀不到：細節記 log，回給畫面的是簡短原因
     fn unreadable(&self, doing: &str, e: String) -> String {
-        if let Some(env) = &self.adopt {
+        if let Some(env) = (self.adopt)() {
             env.store.note(format!("acp: {doing}時名冊讀不到：{e}"));
         }
         ROSTER_UNREADABLE.to_string()
@@ -406,7 +402,7 @@ impl AcpAdmin for AcpAdminImpl {
         self.workers.lock().unwrap().retain(|s| s.key != *key);
         let _ = self.events.send(EngineEvent::RosterChanged("acp"));
         let half = |screen: &'static str, left: &'static str, e: String| {
-            if let Some(env) = &self.adopt {
+            if let Some(env) = (self.adopt)() {
                 env.store.note(format!("acp: 移除只做到一半，程序已結束；{left}：{e}"));
             }
             screen.to_string()
@@ -425,11 +421,8 @@ impl AcpAdmin for AcpAdminImpl {
         Ok(json!({ "kind": "acp", "pid": pid, "removed": true }))
     }
 
-    /// 改名：鎖住工作者清單（改名途中進來的信等一下，不會被當成「已關閉」退掉）→ 檢查 → 停掉舊驅動（不清帳本）→ 搬檔案 →
-    /// 用新名字建工作者（工作資料夾不變）、下一輪重送開頭說明並告知新名 → 換掉清單裡的那一個、啟動、通知名單有變。
-    /// 搬檔案失敗：已改的都改回去，用原名重開
     fn rename(&self, key: &WorkerKey, new_name: &str) -> Result<Value, String> {
-        let env = self.adopt.as_ref().ok_or("工作者管理還沒啟動")?;
+        let env = (self.adopt)().ok_or("工作者管理還沒啟動")?;
         let mut ws = self.workers.lock().unwrap();
         let current = position(&ws, key).map(|i| ws[i].name.clone()).unwrap_or_default();
         let (i, roster) = self.rename_check(&ws, key, new_name).inspect_err(|e| env.store.note(format!("acp: 工作者 {current} 改名為 {new_name} 擋下：{e}")))?;
@@ -456,8 +449,7 @@ impl AcpAdmin for AcpAdminImpl {
     }
 
     fn adopt(&self, session_id: &str, cwd: &str) -> Result<Value, String> {
-        let env = self.adopt.as_ref().ok_or("沒有可以接手的 Grok 工作者設定")?;
-        // 已經有工作者在用這一段對話（含接手後改過名的）：不重複開
+        let env = (self.adopt)().ok_or("沒有可以接手的 Grok 工作者設定")?;
         let using = self.workers.lock().unwrap().iter().find(|s| !session_id.is_empty() && env.store.get(s.handle.cfg()) == session_id).map(|s| s.name.clone());
         if let Some(name) = using {
             return Ok(json!({ "kind": "adopt", "name": name, "already": true }));
@@ -700,8 +692,7 @@ mod tests {
         let sink = logs.clone();
         let store = Store::open(d.path().join("sessions.json"), Arc::new(move |m| sink.lock().unwrap().push(m)));
         let (events, _rx) = tokio::sync::mpsc::unbounded_channel();
-        let admin = AcpAdminImpl { workers: Default::default(), adopt: None, models_file: d.path().join("m.json"), partners_file: d.path().join("p.json"), adopted_file: d.path().join("a.json"), renames_file: d.path().join("r.json"), events };
-        // 兩份記錄裡都沒有這一位：第一步就寫不進去
+        let admin = AcpAdminImpl { workers: Default::default(), adopt: Arc::new(|| None), models_file: d.path().join("m.json"), partners_file: d.path().join("p.json"), adopted_file: d.path().join("a.json"), renames_file: d.path().join("r.json"), events };
         for (roster, label) in [(Roster::Partners, "名冊寫不進去"), (Roster::Adopted, "接手名冊寫不進去")] {
             logs.lock().unwrap().clear();
             let e = admin.move_files(&store, roster, &WorkerKey::new("k1").unwrap(), "甲", "乙").unwrap_err();

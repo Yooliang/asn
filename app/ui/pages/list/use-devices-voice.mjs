@@ -7,7 +7,7 @@ import { catSummary, normalizeCatKey } from '../../lib/settings/settings-cats.mj
 import { loadCloudNodes, saveCloudNodes, nextCloudNodes, sameNodes } from '../../lib/account/cloud-memory.mjs'
 import { autoFoldSide, isNarrow, sideAutoFolded, toggleCollapsed } from '../../lib/roster/merge.mjs'
 import { narrowShell } from '../../lib/roster/narrow-shell.mjs'
-import { createNarrowSwipe, narrowChatTransform, narrowNeighborKey, narrowPageOffset, narrowSettleLoop, narrowTrackIndex, narrowPagerTransform, narrowSwipeShift, narrowSwipeState } from '../../lib/roster/narrow-swipe.mjs'
+import { createNarrowSwipe, narrowChatTransform, narrowNeighborKey, narrowPageOffset, narrowSettleLoop, narrowTrackIndex, narrowPagerTransform, narrowSwipeShift, narrowSwipeState, narrowSwipeTargetKey, narrowSwipeLanded, narrowClearSwipeTarget } from '../../lib/roster/narrow-swipe.mjs'
 import { perf } from '../../lib/perf/perf-trace.mjs'
 import { FOURTH_CHECK_MS, narrowFourthLabel } from '../../lib/roster/narrow-fourth.mjs'
 import { chatTabHint, createNarrowChatTab } from '../../lib/roster/narrow-chat-tab.mjs'
@@ -111,7 +111,9 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const topShown = computed(() => (chatTab.showing() ? 'chats' : fourthViewing.value ? FOURTH_SLOT : topOf(tab.value)))
     const fourthPage = computed(() => narrowFourthSt.fourth?.page ?? null)
     const fourthBack = () => { narrowFourth.back() }
-    const pickTop = key => {
+    let swipeRef = null
+    const pickTop = (key, fromSwipe = false) => {
+      if (!fromSwipe && swipeRef && narrowSwipeTargetKey(swipeRef, TOP_TABS.map(t => t.key)) !== key) narrowClearSwipeTarget(swipeRef)
       if (paneOnly.value === '') goTop(key); else narrowFourth.whenIdle(() => pickNarrow(key))
     }
     const pickNarrow = key => {
@@ -142,26 +144,27 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       narrowFourth.check()
       if (narrowFourthSt.viewing) narrowFourth.leave({ run: () => { if (topOf(t) === FOURTH_SLOT) narrowFourthSt.fourth = null } })
     })
-    // 左右滑動切換四個大分頁（#3248 S2）：只有窄版接手；順序跟上方分頁列一樣（LINE 外觀的順序不同）；放開換頁走 pickTop。規則在 lib/roster/narrow-swipe.mjs
     const swipe = reactive(narrowSwipeState())
     const { start: swipeStart, move: swipeMove, end: swipeEnd } = createNarrowSwipe({
-      state: swipe, order: () => TOP_TABS.map(t => t.key), current: () => topShown.value, pick: pickTop, narrow: () => paneOnly.value !== '',
+      state: swipe, order: () => TOP_TABS.map(t => t.key), current: () => topShown.value, pick: key => pickTop(key, true), narrow: () => paneOnly.value !== '',
     })
+    swipeRef = swipe
     const swipeOrder = TOP_TABS.map(t => t.key)
     const trackIndex = computed(() => narrowTrackIndex(swipe, swipeOrder, topShown.value))
     const pageStyle = key => {
       const off = paneOnly.value === '' ? 0 : narrowPageOffset(swipe, swipeOrder, topShown.value, key)
       return off ? { transform: `translate3d(${off * 100}%, 0, 0)` } : {}
     }
-    const swipeNeighbor = computed(() => narrowNeighborKey(swipe, swipeOrder, topShown.value))
+    const swipeTargetKey = computed(() => narrowSwipeTargetKey(swipe, swipeOrder))
+    const swipeNeighbor = computed(() => narrowNeighborKey(swipe, swipeOrder, swipeTargetKey.value || topShown.value))
     const swipePeek = ref('')
     watch(swipeNeighbor, k => { if (k) swipePeek.value = k })
     const swipeStyle = { '--nsw-pages': swipeOrder.length }
     const pagerStyle = computed(() => (paneOnly.value === '' ? {} : { transform: narrowPagerTransform(trackIndex.value, narrowSwipeShift(swipe), swipeOrder.length) }))
-    const chatPeek = computed(() => paneOnly.value !== '' && (swipe.dragging || swipe.moving) && (topShown.value === 'chats' || swipeNeighbor.value === 'chats' || swipePeek.value === 'chats'))
-    const chatPeekStyle = computed(() => (chatPeek.value ? { transform: narrowChatTransform(trackIndex.value, narrowSwipeShift(swipe), swipeOrder.indexOf('chats')) } : {}))
+    const chatPeek = computed(() => paneOnly.value !== '' && (swipe.dragging || swipe.moving || swipeTargetKey.value) && (topShown.value === 'chats' || swipeNeighbor.value === 'chats' || swipePeek.value === 'chats' || swipeTargetKey.value === 'chats'))
+    const chatPeekStyle = computed(() => (chatPeek.value ? { transform: narrowChatTransform(trackIndex.value, narrowSwipeShift(swipe), swipeOrder.indexOf('chats'), swipeOrder.length) } : {}))
     let swipeSettleTimer = 0
-    const swipeSettled = () => { clearTimeout(swipeSettleTimer); swipeSettleTimer = 0; swipe.moving = false; swipePeek.value = ''; narrowSettleLoop(swipe) }
+    const swipeSettled = () => { if (swipe.dragging) return; clearTimeout(swipeSettleTimer); swipeSettleTimer = 0; swipe.moving = false; swipePeek.value = ''; narrowSettleLoop(swipe) }
     watch(() => pagerStyle.value.transform, () => {
       if (swipe.dragging || swipe.snap || paneOnly.value === '') return
       swipe.moving = true
@@ -169,7 +172,20 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       swipeSettleTimer = setTimeout(swipeSettled, PAGER_SETTLE_MS)
     })
     const pagerMoved = e => { if (e.target === e.currentTarget && e.propertyName === 'transform' && !swipe.dragging) swipeSettled() }
-    // 大幅廣告的網頁（iframe）：--shot 不載入；載入失敗或 5 秒內沒載入完就退回樣板（load 事件才算成功）
+    watch(topShown, current => { if (narrowSwipeLanded(swipe, swipeOrder, current) && swipe.loopIndex != null) setTimeout(() => { if (!swipe.dragging) narrowSettleLoop(swipe) }, PAGER_SETTLE_MS) })
+    watch(paneOnly, only => { if (only === '') narrowClearSwipeTarget(swipe) })
+    let swipeTargetTimer = 0
+    const swipeTargetFallback = key => {
+      swipeTargetTimer = setTimeout(() => {
+        if (swipeTargetKey.value !== key) return
+        if (swipe.dragging) { swipeTargetFallback(key); return }
+        narrowClearSwipeTarget(swipe)
+      }, 5000)
+    }
+    watch(swipeTargetKey, key => {
+      clearTimeout(swipeTargetTimer)
+      if (key) swipeTargetFallback(key)
+    })
     const pageSrc = a => (info.shot || pageFail[a.key] ? '' : adPageUrl(a))
     const pageLoaded = reactive({})
     let pageTimer = null
@@ -442,5 +458,5 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       const missing = otherDeviceNodes().filter(k => !accounts.state.reports[k])
       if (missing.length) void accounts.loadReports(missing)
     }, { immediate: true })
-  return { authPending, catSub, view, paneOnly, sideFolded, sideLocked, toggleDp, backToList, pickTop, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, pagerStyle, pagerMoved, pageStyle, chatPeek, chatPeekStyle, pageSrc, pageDone, pageBroken, tabItems, mergedTabs, chatTabMenu, closeChatTabMenu, chatTabMenuPos, openChatTabMenu, tabPinLabel, menuCloseTab, menuCloseOther, menuCloseRight, menuCloseAll, hasIdleTabs, menuCloseIdle, menuTogglePin, chatTabMenuPanel, isChatTabPinned, deviceDrag, deviceDrop, clearDeviceDrag, onDeviceDragStart, onDeviceDragOver, onDeviceDrop, onDeviceTabKey, onTabDragStart, onTabDragEnd, onTabDragOver, onTabDrop, tabDragClass, ttsVoices, sttSt, voiceMsg, sttText, refreshVoice, saveVoice, accounts, usage, agentInstall, reloginFlow, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, guideRechecking, guideRecheck, setGuideHidden, guideAct, guideSite, devicesOpen, deviceMenu, deviceMenuPos, deviceAcct, openDeviceMenu, closeDeviceMenu, groupHeadPressOf, chatTabPressOf, avPressOf, openDeviceAcct, deviceMenuSwitch, deviceTree, otherDeviceNodes, fourthViewing, fourthLabel, fourthHead, fourthTitle, topShown, fourthPage, fourthBack }
+  return { authPending, catSub, view, paneOnly, sideFolded, sideLocked, toggleDp, backToList, pickTop, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, pagerStyle, pagerMoved, pageStyle, chatPeek, chatPeekStyle, swipeTargetKey, pageSrc, pageDone, pageBroken, tabItems, mergedTabs, chatTabMenu, closeChatTabMenu, chatTabMenuPos, openChatTabMenu, tabPinLabel, menuCloseTab, menuCloseOther, menuCloseRight, menuCloseAll, hasIdleTabs, menuCloseIdle, menuTogglePin, chatTabMenuPanel, isChatTabPinned, deviceDrag, deviceDrop, clearDeviceDrag, onDeviceDragStart, onDeviceDragOver, onDeviceDrop, onDeviceTabKey, onTabDragStart, onTabDragEnd, onTabDragOver, onTabDrop, tabDragClass, ttsVoices, sttSt, voiceMsg, sttText, refreshVoice, saveVoice, accounts, usage, agentInstall, reloginFlow, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, guideRechecking, guideRecheck, setGuideHidden, guideAct, guideSite, devicesOpen, deviceMenu, deviceMenuPos, deviceAcct, openDeviceMenu, closeDeviceMenu, groupHeadPressOf, chatTabPressOf, avPressOf, openDeviceAcct, deviceMenuSwitch, deviceTree, otherDeviceNodes, fourthViewing, fourthLabel, fourthHead, fourthTitle, topShown, fourthPage, fourthBack }
 }
