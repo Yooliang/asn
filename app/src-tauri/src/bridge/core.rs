@@ -557,7 +557,6 @@ pub struct Core {
     probed: HashMap<u32, (bool, Vec<String>)>,
     seen_run: HashSet<PartnerId>,
     missing: HashMap<PartnerId, u64>,
-    /// 收發室這次起來的時間（毫秒）：等夥伴接回來的寬限期從這裡算
     started_at: u64,
     /// 正在等接回的夥伴 → 先留著的信編號（每個夥伴最多 AWAIT_MAIL_MAX 封）
     awaiting: HashMap<PartnerId, HashSet<MailId>>,
