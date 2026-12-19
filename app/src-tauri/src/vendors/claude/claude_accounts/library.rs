@@ -152,7 +152,7 @@ pub fn save_current(home: &Path) -> R<AccountInfo> {
     std::fs::create_dir_all(&dir)?;
     atomic::write(&dir.join(CRED), &cred, atomic::SECRET_SETTINGS)?;
     atomic::write(&dir.join(FRAG), frag.as_bytes(), atomic::SETTINGS)?;
-    list(home).into_iter().find(|a| a.email == email).ok_or(AccErr::NotFound)
+    list_in(home, None).into_iter().find(|a| a.email == email).ok_or(AccErr::NotFound)
 }
 
 pub fn delete(home: &Path, email: &str) -> R<()> {
