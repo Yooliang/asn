@@ -189,6 +189,18 @@ fn _3867_清輸入列前畫面已經不是這一頁_不送清除鍵() {
 }
 
 #[test]
+fn _3867_輸入列原本有字_清之前畫面換頁_碼不送出() {
+    let rig = rig_with(typed());
+    let hash = want(&rig);
+    *rig.runner.inner.screen.borrow_mut() = GONE.to_string();
+    then(&rig, twice(vec![typed()]));
+    let err = go(&rig, &hash).unwrap_err();
+    assert!(err.contains("清不掉"), "{err}");
+    leak_free(&err);
+    assert!(!sent(&rig).iter().any(|s| s == CODE), "換頁之後不能把碼送進那個窗格：{:?}", sent(&rig));
+}
+
+#[test]
 fn _3867_送字檔只有這一處送授權碼_不寫_log_不碰網址() {
     let send = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("launch/term/login_send.rs")).replace("\r\n", "\n");
     let body = send.split("fn window_login_code_send(").nth(1).unwrap();

@@ -15,6 +15,13 @@ pub(super) const LOGIN_UNSURE: &str = "按了 Enter，但看不出有沒有送�
 
 pub(super) const LOGIN_CHANGED: &str = "畫面變了，沒有送出登入";
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Clear {
+    Done,
+    Gone,
+    Stuck,
+}
+
 pub(super) const LOGIN_CODE_CHANGED: &str = "畫面變了，沒有送出授權碼";
 
 pub(super) const LOGIN_CODE_BOX_USED: &str = "輸入列裡原本就有字，清不掉，沒有送出授權碼";
@@ -102,27 +109,33 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         })
     }
 
-    fn login_code_clear(&self, snap: &SessionSnap, title: &str, want: &str) -> bool {
-        if self.login_code_view(title, want).is_err() {
-            return true;
+    fn login_code_clear(&self, snap: &SessionSnap, title: &str, want: &str) -> Clear {
+        match self.login_code_view(title, want) {
+            Err(why) if why == LOGIN_CODE_CHANGED => return Clear::Gone,
+            Err(_) => return Clear::Stuck,
+            Ok(_) => {}
         }
-        let Ok(dir) = self.dir() else { return false };
+        let Ok(dir) = self.dir() else { return Clear::Stuck };
         let w = self.wez(&dir);
-        w.send_bytes(&snap.window.sock, snap.pane_id, CLEAR_LINE).is_ok() && self.login_code_wait(|| self.login_code_view(title, want).is_ok_and(|(_, page)| page.input_empty))
+        let cleared = w.send_bytes(&snap.window.sock, snap.pane_id, CLEAR_LINE).is_ok() && self.login_code_wait(|| self.login_code_view(title, want).is_ok_and(|(_, page)| page.input_empty));
+        if cleared {
+            Clear::Done
+        } else {
+            Clear::Stuck
+        }
     }
 
     fn login_code_fail(&self, snap: &SessionSnap, title: &str, want: &str, why: &str) -> String {
-        if self.login_code_clear(snap, title, want) {
-            why.to_string()
-        } else {
-            [why, "；", LOGIN_CODE_LEFT].concat()
+        match self.login_code_clear(snap, title, want) {
+            Clear::Stuck => [why, "；", LOGIN_CODE_LEFT].concat(),
+            Clear::Done | Clear::Gone => why.to_string(),
         }
     }
 
     pub(super) fn window_login_code_send(&self, title: &str, want: &str, code: &[u8]) -> Result<(), String> {
         let code = std::str::from_utf8(code).map_err(|_| LOGIN_CODE_NOT_SENT)?;
         let (snap, page) = self.login_code_view(title, want)?;
-        if !page.input_empty && !self.login_code_clear(&snap, title, want) {
+        if !page.input_empty && self.login_code_clear(&snap, title, want) != Clear::Done {
             return Err(LOGIN_CODE_BOX_USED.into());
         }
         let dir = self.dir()?;
