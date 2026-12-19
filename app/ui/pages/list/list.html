@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="../../parts/update-panel.css">
 <link rel="stylesheet" href="../../parts/account-card.css">
 <link rel="stylesheet" href="../../parts/ask-box.css">
+<link rel="stylesheet" href="../../parts/choice-card.css">
 <link rel="stylesheet" href="../../parts/launch-stage.css">
 <link rel="stylesheet" href="../../parts/relogin-drawer.css">
 <link rel="stylesheet" href="../../parts/voice-screen.css">
@@ -398,15 +399,9 @@
       </div>
       </div>
       <div v-show="!partnerDlg.progress &amp;&amp; partnerDlg.step === 2" class="partner-step">
-      <div class="partner-models" role="radiogroup" aria-label="模型">
-        <!-- 只選廠牌（#2354）：卡片只寫名稱，右邊同一行放短標示（尚未安裝、尚未登入＝反灰不能選；無終端畫面）；開法由系統自動決定 -->
-        <button v-for="m in dlgVendors" :key="m.id" type="button" class="pmodel" :class="{ on: partnerDlg.vendor ? partnerDlg.vendor === m.id : partnerDlg.profile === m.profileId, off: m.disabled }" :disabled="m.disabled" @click="pickPartnerModel(m)">
-          <span class="pmodel-ic" :data-m="m.id"></span>
-          <span class="pmodel-lb">{{ m.label }}</span>
-          <small class="pmodel-tag" :class="{ 'is-out': m.badge.kind === 'loggedOut' }" v-if="m.badge.text">{{ m.badge.text }}</small>
-        </button>
-      </div>
-      <!-- #539 之四：這家有型號清單才出現（跟「切換模型」同一份）；預設不指定。只能經 pi 的廠牌（DeepSeek、MiniMax）同一格改成 pi 的模型清單 -->
+      <asn-choice-group label="模型">
+        <asn-choice-card v-for="m in dlgVendors" :key="m.id" :icon="m.id" :label="m.label" :tag="m.badge.text" :tag-accent="m.badge.kind === 'loggedOut'" :selected="partnerDlg.vendor ? partnerDlg.vendor === m.id : partnerDlg.profile === m.profileId" :disabled="m.disabled" @click="pickPartnerModel(m)"></asn-choice-card>
+      </asn-choice-group>
       <label class="partner-model-pick" v-if="dlgPiPick">型號
         <select class="set-sel" v-model="partnerDlg.piModel" aria-label="型號">
           <option value="">預設（{{ piChoice.defaultModel }}）</option>
