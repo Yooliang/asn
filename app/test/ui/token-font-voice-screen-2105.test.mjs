@@ -13,8 +13,8 @@ const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 const SCANNER_IMPORT = "import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, scanFont } from '../helpers/token-font-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const GUARD_IMPORT = "import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'"
-const EXACT_IMPORTS = [SCANNER_IMPORT, KIT_IMPORT, GUARD_IMPORT]
-const BANNED_NAMES = ['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'boundNames', 'lexJs', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'VOICE_FS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR']
+const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, GUARD_IMPORT])
+const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'boundNames', 'lexJs', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'VOICE_FS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR'])
 const importViolations = source => {
   const { masked, tokens } = lexJs(source)
   const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -26,11 +26,32 @@ const importViolations = source => {
   for (const name of BANNED_NAMES) if (bound.has(name)) violations.push('local redefinition: ' + name)
   return violations
 }
+const kitScopeDefs = css => {
+  const bare = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/"[^"]*"|'[^']*'/g, '""')
+  const scopes = {}
+  let depth = 0, start = 0, selector = ''
+  for (let i = 0; i < bare.length; i++) {
+    if (bare[i] === '{') { if (depth === 0) { selector = bare.slice(start, i).trim(); start = i + 1 } depth++ }
+    else if (bare[i] === '}') { depth--; if (depth === 0) { scopes[selector] = (scopes[selector] ?? '') + bare.slice(start, i); start = i + 1 } }
+  }
+  const pick = body => Object.fromEntries([...(body ?? '').matchAll(/(--fs-[1-4])[ \t\n\r\f]*:([^;}]+)/g)].map(m => [m[1], m[2].trim()]))
+  return { root: pick(scopes[':root']), mBody: pick(scopes['.m-body']) }
+}
+const fontVarRefs = css => scanFont(css).font.flatMap(d => {
+  const value = d.value.replace(/\\([0-9a-fA-F]{1,6}[ \t\n\r\f]?|.)/g, (_, esc) => /^[0-9a-fA-F]/.test(esc) ? String.fromCodePoint(parseInt(esc, 16)) : esc)
+  return [...value.matchAll(/(?<![^ \t\n\r\f(:,*)/])[Vv][Aa][Rr]\([ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)/g)].map(m => m[1])
+})
+
 test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m-body）、值與畫面規範第五節一致，全樹其他 CSS 不重定義', () => {
   const defs = fsDefinitions(read('ui/themes/base/kit.css'))
   for (const tokenName of Object.keys(FS_TOKENS)) {
     assert.deepEqual(defs.filter(d => d.token === tokenName).map(d => d.value), [FS_ROOT_TOKENS[tokenName], FS_TOKENS[tokenName]], `${tokenName} 應在 kit.css 恰定義兩次（:root ${FS_ROOT_TOKENS[tokenName]}、.m-body ${FS_TOKENS[tokenName]}）`)
   }
+  assert.deepEqual(kitScopeDefs(read('ui/themes/base/kit.css')), { root: FS_ROOT_TOKENS, mBody: FS_TOKENS }, 'kit.css 字級變數要在頂層 :root 與 .m-body 各定義一組，搬錯選擇器或作用域對調不算')
+  assert.notDeepEqual(kitScopeDefs('.never{--fs-1:11px;--fs-2:12px;--fs-3:14px;--fs-4:16px}.also-never{--fs-1:12px;--fs-2:14px;--fs-3:16px;--fs-4:18px}'), { root: FS_ROOT_TOKENS, mBody: FS_TOKENS })
+  assert.notDeepEqual(kitScopeDefs('.m-body{--fs-1:11px;--fs-2:12px;--fs-3:14px;--fs-4:16px}:root{--fs-1:12px;--fs-2:14px;--fs-3:16px;--fs-4:18px}'), { root: FS_ROOT_TOKENS, mBody: FS_TOKENS })
+  assert.notDeepEqual(kitScopeDefs('@media print{:root{--fs-1:11px;--fs-2:12px;--fs-3:14px;--fs-4:16px}.m-body{--fs-1:12px;--fs-2:14px;--fs-3:16px;--fs-4:18px}}'), { root: FS_ROOT_TOKENS, mBody: FS_TOKENS })
+  assert.notDeepEqual(kitScopeDefs(':root{--fs-1:11px;--fs-2:12px;--fs-3:14px;--fs-4:16px}@property --fs-1{initial-value:12px}'), { root: FS_ROOT_TOKENS, mBody: FS_TOKENS })
   const cssFiles = fs.readdirSync(path.join(root, 'ui'), { recursive: true })
     .map(f => String(f).split(path.sep).join('/'))
     .filter(f => f.endsWith('.css') && f !== 'themes/base/kit.css')
@@ -53,6 +74,13 @@ test('#2105 voice-screen 字級：寫死 px 不多於實測 3 處、等值寫死
   assert.ok(found.font.length >= 4, `voice-screen.css 應至少有 4 條 font-size／font 宣告，掃到 ${found.font.length} 條，守門可能是空的`)
   assert.ok(found.px.length <= 3, `font-size／font 裡寫死 px 剩 ${found.px.length} 處，高於實測的 3 處（13px／19px／14px），新增的要改 var(--fs-1)～var(--fs-4)（畫面規範第五節）`)
   assert.ok(found.exact.length <= 1, `等於字級 token 值的寫死 px 剩 ${found.exact.length} 處，高於實測的 1 處（14px）`)
+  assert.deepEqual(fontVarRefs(css).filter(name => !/^--fs-[1-4]$/.test(name)), [], 'voice-screen 字級宣告只准引用 var(--fs-1)～var(--fs-4)，引用其他變數（跨檔定義的自訂變數、尺度外 --fs-5、間距 --sp-*）都算繞過字級尺度')
+  assert.deepEqual(fontVarRefs('.a{font-size:var(--brand-size)}'), ['--brand-size'])
+  assert.deepEqual(fontVarRefs('.a{font-size:var(--fs-5)}'), ['--fs-5'])
+  assert.deepEqual(fontVarRefs('.a{font-size:var(--sp-5,99px)}'), ['--sp-5'])
+  assert.deepEqual(fontVarRefs('.a{--x:var(--sp-5);font-size:var(--x)}'), ['--x'])
+  assert.deepEqual(fontVarRefs('.a{font-size:var(--fs\\-3)}'), ['--fs-3'])
+  assert.deepEqual(fontVarRefs('.a{font-size:xvar(--brand-size)}'), [])
   assert.deepEqual(found.px.map(d => d.px), ['13px', '19px', '14px'], 'voice-screen.css 寫死字級 px 應恰為實測三處，換值或新增都要在同一張 PR 更新這支守門')
 })
 
@@ -126,7 +154,7 @@ test('#2105 載入 voice-screen 的頁面都有以 link href 載入定義 token 
     .filter(f => String(f).endsWith('.html'))
     .map(f => String(f).split(path.sep).join('/'))
   const loading = pages.filter(f => read(`ui/pages/${f}`).includes('parts/voice-screen.css')).sort()
-  assert.deepEqual(loading, ['list/list.html'])
+  assert.deepEqual(loading, ['list/list.html'], '載入 voice-screen.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
   for (const f of loading) {
     assert.ok(loadsKitCss(read(`ui/pages/${f}`)), `${f} 用了 var(--fs-…) 卻沒以 link href 載入 kit.css`)
   }
