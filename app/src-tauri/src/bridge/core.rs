@@ -507,7 +507,6 @@ pub struct Core {
     /// 開關補報連續失敗的次數與最後一次失敗的時間：後台不通時照退避時間再試，不每秒打一次（成功或開關已對上就歸零）
     pub(super) remote_flags_fails: u32,
     remote_flags_fail_at: u64,
-    /// 自動回信模式：已交給 worker、這一輪還沒看到它回報結果（名單 busy 的依據之一）
     respond_open: bool,
     fwd_turn_open: Option<u64>,
     fwd_gated: bool,
@@ -533,7 +532,6 @@ pub struct Core {
     pub(super) worker_fails: u32,
     pub(super) rotate: rotate::RotateState,
     misroute_notified: HashSet<MailId>,
-    /// 轉交給 worker 的來信是誰寄的（編號 → 來源）：送錯通知寄件人用；只存記憶體，數量有上限
     fwd_origin: HashMap<MailId, Origin>,
     /// 最近轉交成功、還沒通知過的信：對方視窗扣住信的通知只有收件人名
     recent_forwards: Vec<held_notice::Forwarded>,
