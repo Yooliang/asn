@@ -403,16 +403,11 @@ export function accountDeviceRows(devices, vendor, email, usedOn, opts = {}) {
     const v = (d.vendors ?? []).find(x => x.key === vendor)
     const has = (v?.accounts ?? []).find(x => String(x.email ?? '').trim().toLowerCase() === mail)
     const u = used.get(d.key)
-    // 設備樹沒有這個廠商（還沒收到那台的回報）時，後台說它用過這個帳號就列出來；有回報卻沒這個帳號＝沒登入，不列
     const unreported = !d.self && !v && Boolean(u)
     const auth = vendor === 'claude' && !has && mail && String(d.authState?.account ?? '').trim().toLowerCase() === mail ? d.authState : null
-    // 後台說這台正在用這個帳號，就一定列出（手機沒有自己的帳號庫、設備樹裡看不到它的帳號，也一樣）
-    // 只在設備樹裡根本沒有這個廠商（手機沒有自己的 Claude 帳號庫）時才信後台；本機有這個廠商的帳號庫就以庫為準，
-    // 後台舊資料說在用也不畫（#2110：換過帳號、後台還沒更新時，不能把本機沒登入的帳號寫成「使用中」）
     const usingByBackend = u?.current === true && !v
     if (!has && !unreported && !usingByBackend && !auth) continue
     const offline = deviceRowOffline(d, v)
-    // 離線的設備在每張帳號卡都一律「離線中」：後台舊回報說它正在用這個帳號也一樣，不寫「使用中」（#2111 ⑥）
     const current = !offline && (d.self && has ? has.current === true : (u?.current === true || has?.current === true))
     const st = offline ? { state: 'offline', reason: '' } : rowStateOf(d, v ?? { accounts: [] }, has, vendor, current, Array.isArray(opts.vendors) ? opts.vendors : ['claude', 'grok'])
     const busy = st.state !== 'current' && st.state !== 'offline' && opts.switchingNode === d.key
