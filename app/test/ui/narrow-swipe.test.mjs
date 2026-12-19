@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { jsSource } from '../helpers/js-module.mjs'
-import { NARROW_SWIPE_BLOCK, createNarrowSwipe, narrowChatTransform, narrowNeighborKey, narrowPageOffset, narrowSettleLoop, narrowTrackIndex, narrowPagerTransform, narrowSwipeShift, narrowSwipeState } from '../../ui/lib/roster/narrow-swipe.mjs'
+import { NARROW_SWIPE_BLOCK, createNarrowSwipe, narrowChatTransform, narrowNeighborKey, narrowPageOffset, narrowSettleLoop, narrowTrackIndex, narrowPagerTransform, narrowSwipeShift, narrowSwipeState, narrowSwipeTargetKey, narrowSwipeLanded } from '../../ui/lib/roster/narrow-swipe.mjs'
 import { SWIPE_BLOCK_BASE } from '../../ui/lib/core/swipe-pager.mjs'
 import { TOP_TABS, TOP_TABS_LINE } from '../../ui/lib/roster/tabs.mjs'
 
@@ -91,6 +91,7 @@ test('#4553 接回去的那一頁搬到旁邊：拖動中看得到、吸附完�
   assert.equal(narrowTrackIndex(w.state, KEYS, 'notice'), -1)
   assert.deepEqual(offsets(w.state, 'notice'), [0, 0, 0, -4])
   const later = []
+  narrowSwipeLanded(w.state, KEYS, 'notice')
   narrowSettleLoop(w.state, f => later.push(f))
   assert.equal(w.state.loop, null); assert.equal(w.state.snap, true)
   assert.equal(narrowTrackIndex(w.state, KEYS, 'notice'), 3)
@@ -186,7 +187,7 @@ test('不抄第二份：narrow-swipe.mjs 沒有自己的門檻數字、不 impor
 test('接線：名單頁換分頁走 pickTop（點上方分頁列同一條）、順序跟分頁列一樣、只有窄版接手', () => {
   const src = jsSource('ui/pages/list/list.js') + '\n' + read('pages/list/use-devices-voice.mjs')
   const call = src.slice(src.indexOf('createNarrowSwipe({'), src.indexOf('createNarrowSwipe({') + 400)
-  assert.match(call, /pick: pickTop\b/, '放開換頁叫 pickTop，不另開第二條切分頁的路')
+  assert.match(call, /pick: key => pickTop\(key, true\)/, '放開換頁叫 pickTop（標記滑動來源，不清目標），不另開第二條切分頁的路')
   assert.match(call, /order: \(\) => TOP_TABS\.map\(t => t\.key\)/, '順序跟窄版手機分頁列一樣，三套外觀同一份')
   assert.match(call, /current: \(\) => topShown\.value/, '目前第幾個＝上方分頁列亮的那一格（正在看借第 4 格的內頁時是第 4 格）')
   assert.match(call, /narrow: \(\) => paneOnly\.value !== ''/)
@@ -216,6 +217,8 @@ test('四頁並排：軌道寬是頁數倍、位移照手機同一條式子，�
   assert.equal(narrowPagerTransform(2, 30, 4), 'translate3d(calc(-50% + 30px), 0, 0)')
   assert.equal(narrowChatTransform(0, -40), 'translate3d(calc(100% + -40px), 0, 0)')
   assert.equal(narrowChatTransform(2, 30), 'translate3d(calc(-100% + 30px), 0, 0)')
+  assert.equal(narrowChatTransform(5, 0, 1, 4), 'translate3d(calc(0% + 0px), 0, 0)', '#5363 繞圈目標在軌道外時聊天欄跟最近的對話槽位，不飛出畫面')
+  assert.equal(narrowChatTransform(4, -40, 1, 4), 'translate3d(calc(100% + -40px), 0, 0)')
   const w = build({ current: 'partners' })
   w.sw.start(touch(400)); w.sw.move(touch(350)); w.sw.move(touch(300))
   assert.equal(narrowNeighborKey(w.state, KEYS, 'partners'), 'chats', '往左拖隔壁是對話')
@@ -250,8 +253,8 @@ test('樣式：窄版軌道四格並排平移、拖動中不套緩動、放開�
 test('非目前頁 inert＋aria-hidden：Tab／讀螢幕／點擊都進不去隔壁頁，寬版不鎖', () => {
   const html = read('pages/list/list.html')
   for (const page of KEYS) {
-    assert.match(html, new RegExp(`data-page="${page}" :inert="paneOnly !== '' && topShown !== '${page}'"`), page + ' 非目前頁要 inert')
-    assert.match(html, new RegExp(`data-page="${page}"[^>]*:aria-hidden="paneOnly !== '' && topShown !== '${page}'`), page + ' 非目前頁要 aria-hidden')
+    assert.match(html, new RegExp(`data-page="${page}" :inert="paneOnly !== '' && \\(swipeTargetKey \\|\\| topShown\\) !== '${page}'"`), page + ' 非目前頁要 inert')
+    assert.match(html, new RegExp(`data-page="${page}"[^>]*:aria-hidden="paneOnly !== '' && \\(swipeTargetKey \\|\\| topShown\\) !== '${page}'`), page + ' 非目前頁要 aria-hidden')
   }
 })
 
@@ -278,4 +281,66 @@ test('#4516 窄版停在清單時聊天欄不畫電腦版分頁列：拖向或�
   assert.equal(shown({ friend: null }, 'chat'), true, '窄版停在通知或面板分頁時保留返回鈕那一列')
   assert.equal(shown({ friend: {} }, 'chat'), false)
   assert.equal(shown({ friend: null }, 'list'), false, '滑動途中露出來的聊天欄')
+})
+
+test('#5363 放開到閥值先記目標頁：換頁還沒落地（目前頁未變）軌道與目標鍵已是新頁，不先回彈；落地才清掉', () => {
+  const w = build({ current: 'chats' })
+  drag(w, 400, 250)
+  assert.deepEqual(w.picked, ['settings'])
+  assert.equal(w.state.target, 2)
+  assert.equal(narrowTrackIndex(w.state, KEYS, 'chats'), 2, '目前頁還沒變，軌道已朝目標頁，不回彈回對話頁')
+  assert.equal(narrowSwipeTargetKey(w.state, KEYS), 'settings', '分頁列高亮與指示條跟目標頁走')
+  assert.equal(narrowTrackIndex(w.state, KEYS, 'settings'), 2, '換頁落地後位置不變，不再跳一次')
+  narrowSettleLoop(w.state, f => f())
+  assert.equal(w.state.target, 2, '吸附結束不清除目標：落地慢過吸附時不能先彈回舊頁')
+  assert.equal(narrowSwipeLanded(w.state, KEYS, 'chats'), false, '還停在出發頁＝還沒落地，目標留著')
+  assert.equal(narrowSwipeLanded(w.state, KEYS, 'settings'), true, '落地才清目標')
+  assert.equal(w.state.target, null)
+  assert.equal(narrowSwipeTargetKey(w.state, KEYS), '')
+  assert.equal(narrowTrackIndex(w.state, KEYS, 'settings'), 2)
+})
+
+test('#5363 繞圈換頁未落地：接回來的那頁留著不撤走；沒拖夠不記目標、照舊回彈', () => {
+  const w = build({ current: 'partners' })
+  drag(w, 250, 400)
+  assert.deepEqual(w.picked, ['notice'])
+  assert.equal(narrowTrackIndex(w.state, KEYS, 'partners'), -1)
+  assert.equal(narrowSwipeTargetKey(w.state, KEYS), 'notice')
+  assert.deepEqual(KEYS.map(k => narrowPageOffset(w.state, KEYS, 'partners', k)), [0, 0, 0, -4], '換頁未落地前通知頁還搬在左邊，滑過去看得到')
+  narrowSettleLoop(w.state, f => f())
+  assert.equal(w.state.loop, -1, '吸附先結束、落地未到：繞圈頁不撤走，不露空白')
+  assert.deepEqual(KEYS.map(k => narrowPageOffset(w.state, KEYS, 'partners', k)), [0, 0, 0, -4])
+  const b = build({ current: 'chats' })
+  drag(b, 400, 330, { ms: 600 })
+  assert.deepEqual(b.picked, [])
+  assert.equal(b.state.target, null)
+  assert.equal(narrowTrackIndex(b.state, KEYS, 'chats'), 1)
+})
+
+test('#5363 接線：分頁列亮哪格看目標頁優先於目前頁，軌道與高亮同一拍', () => {
+  assert.match(read('pages/list/list.js'), /narrowPhoneCur\(swipeTargetKey\.value \|\| topShown\.value/)
+  assert.match(read('pages/list/use-devices-voice.mjs'), /swipeTargetKey = computed\(\(\) => narrowSwipeTargetKey\(swipe, swipeOrder\)\)/)
+})
+
+test('#5363 等落地期間再拖一次：鄰頁從眼前那頁（目標頁）算，不是從舊頁算；被別的導航取代就清目標', () => {
+  const w = build({ current: 'chats' })
+  drag(w, 400, 250)
+  assert.deepEqual(w.picked, ['settings'])
+  drag(w, 400, 250)
+  assert.deepEqual(w.picked, ['settings', 'notice'], '第二拖從設定往左到通知，不重送設定')
+  assert.equal(w.state.from, 'settings')
+  assert.equal(narrowSwipeLanded(w.state, KEYS, 'partners'), true, '目前頁變成出發與目標以外的頁＝被取代，清目標')
+  assert.equal(w.state.target, null)
+  const loop = build({ current: 'notice' })
+  drag(loop, 400, 250)
+  assert.deepEqual(loop.picked, ['partners'])
+  drag(loop, 400, 250)
+  assert.deepEqual(loop.picked, ['partners', 'chats'], '繞圈目標再拖一次照樣往下一頁，不超出軌道範圍')
+  assert.equal(loop.state.target, 5, '目標位置不折回軌道內，吸附不長距離掃頁；落地後歸位')
+})
+
+test('#5363 第四格有內頁時滑向通知格：分頁列亮內頁格、指示條不跳回第一格', () => {
+  const list = read('pages/list/list.js')
+  assert.match(list, /swipeTargetKey\.value === 'notice' && !!narrowFourthSt\.fourth/, '目標是通知格且第四格有內頁時，亮的是內頁格')
+  assert.match(read('pages/list/list.html'), /\(swipeTargetKey \|\| topShown\) !== 'notice'/, 'inert／aria-hidden 跟目標頁走')
 })
