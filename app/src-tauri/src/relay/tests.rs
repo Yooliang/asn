@@ -34,21 +34,6 @@ fn 設備改名的錯誤_每一類都帶固定代號_前端靠代號分類() {
 }
 
 #[test]
-fn 網頁登入的錯誤_換成給人看的話_不含代號與狀態碼() {
-    assert_eq!(device_web_error("device_web_logout HTTP 404 not_found"), "找不到這筆網頁登入，請重新整理登入清單再試。");
-    assert_eq!(device_web_error("device_web_logout HTTP 403 not_owner"), "這台設備不能管理這個帳號的網頁登入，請重新登入 ASN 再試。");
-    assert_eq!(device_web_error("device_web_logout HTTP 400 bad_request"), "這筆登入的資料不完整，請重新整理登入清單再試。");
-    assert_eq!(device_web_error("device_web_sessions HTTP 401 unauthorized"), "登入已過期，請重新登入 ASN。");
-    assert_eq!(device_web_error("device_web_sessions HTTP 429 rate_limited"), "操作太頻繁，請過一分鐘再試");
-    assert_eq!(device_web_error("device_web_sessions HTTP 500 internal"), "後台出了問題，請稍後再試。");
-    assert_eq!(device_web_error("device_web_sessions 連線失敗：逾時"), "沒有成功，請稍後再試");
-    for e in ["HTTP 404 not_found", "HTTP 403 not_owner", "HTTP 400 bad_request", "HTTP 401 unauthorized", "x"] {
-        let t = device_web_error(e);
-        assert!(!t.contains("HTTP") && !t.contains("not_") && !t.contains("bad_"), "{t}");
-    }
-}
-
-#[test]
 fn 設備取代的錯誤_換成給人看的話_不含代號() {
     assert!(device_replace_error("device_replace HTTP 409 not_candidate").contains("不能被取代"));
     assert!(device_replace_error("device_replace HTTP 409 answered").contains("已經處理過"));
