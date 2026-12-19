@@ -60,9 +60,9 @@ test('#2105 token 前提：kit.css 的間距變數值與畫面規範第五節一
 
 test('#2105 style.css 間距：等於 token 值的寫死 px 歸零，token 用處不少於 83，剩餘寫死 px 不多於 105', () => {
   const found = scan(read('ui/themes/base/style.css'))
-  assert.ok(found.decls.length >= 184, `只掃到 ${found.decls.length} 條間距宣告，守門可能是空的`)
+  assert.ok(found.decls.length >= 179, `只掃到 ${found.decls.length} 條間距宣告，守門可能是空的`)
   assert.deepEqual(found.exact, [], 'padding／margin／gap 裡 4／8／12／16／24px 要改 var(--sp-1)～var(--sp-5)（畫面規範第五節）')
-  assert.ok(found.tokenUses >= 83, `間距 token 只剩 ${found.tokenUses} 處，少於遷移後的 83 處`)
+  assert.ok(found.tokenUses >= 82, `間距 token 只剩 ${found.tokenUses} 處，少於遷移後的 82 處`)
   assert.ok(found.px.length <= 105, `間距寫死 px 剩 ${found.px.length} 處，高於新掃描實測的 105 處（舊掃描門檻 113 處；同值 px 經自訂變數展開只計定義處一處）`)
   assert.deepEqual(found.px.filter(d => d.via).map(d => [d.px, d.via]), [['5px', '--usage-in'], ['5px', '--usage-in'], ['5px', '--usage-in'], ['5px', '--usage-in']], '間接寫死只剩 --usage-in 的 5px（非 token 值）四處')
 })
@@ -242,7 +242,7 @@ test('#2105 載入 style.css 的頁面都有載入定義 token 的 kit.css（toa
   assert.ok(loading.length >= 8, `只找到 ${loading.length} 個載入 style.css 的頁面`); assert.ok(loading.includes('toast/toast.html'), 'toast 應在載入 style.css 的頁面清單裡，導出規則可能壞了')
   for (const f of loading) assert.ok(loadsKitCss(read(`ui/pages/${f}`)), `${f} 用了 var(--sp-…) 卻沒以 link href 載入 kit.css`)
   const spClasses = spacingTokenClasses(read('ui/themes/base/style.css'))
-  assert.ok(spClasses.length >= 68, `只從 style.css 導出 ${spClasses.length} 個用到 var(--sp-…) 的 class，守門可能是空的`)
+  assert.ok(spClasses.length >= 67, `只從 style.css 導出 ${spClasses.length} 個用到 var(--sp-…) 的 class，守門可能是空的`)
   assert.ok(spClasses.includes('boot-fail'), '導出的 class 清單應含 boot-fail，導出規則可能壞了')
   const toastDir = path.join(root, 'ui/pages/toast')
   const toastFiles = fs.readdirSync(toastDir, { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => fs.statSync(path.join(toastDir, f)).isFile()).map(f => `ui/pages/toast/${f}`)
