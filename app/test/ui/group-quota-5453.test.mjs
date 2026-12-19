@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
 import { offlineNames, offlineView, quotaOutNames, roomHeadList } from '../../ui/lib/rooms/group-offline.mjs'
-import { roomItems } from '../../ui/lib/mobile/mobile-rooms.mjs'
+import { roomItems, roomPseudoFriend } from '../../ui/lib/mobile/mobile-rooms.mjs'
 import { OfflineMenuButton } from '../../ui/lib/chat/actionbar.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 
@@ -75,4 +75,14 @@ test('#5453 接線：電腦群組頂端、手機窄版標頭、名單的群組�
   assert.match(read('pages/list/use-narrow-chat.mjs'), /offlineView\(roomHeadList\(friend\.value\)\)/)
   assert.match(read('lib/chat/actionbar.mjs'), /role="group" :aria-label="view\.menu"/)
   assert.match(read('parts/phone-frame.mjs'), /role="group" :aria-label="view\.offline\.menu"/)
+})
+
+test('#5453 整條路：後台成員清單 → 名單的群組列 → 群組標頭用的物件 → 按鈕文字（只有額度用完時也有按鈕）', () => {
+  const onlyQuota = [me, ai('H~乙', '乙', true, { quota_out: true }), ai('H~戊', '戊', true, { quota_out: true }), ai('H~甲', '甲', true)]
+  const headOf = members => { const [row] = roomItems([{ id: 'g1', name: '群', members, last_seq: 1 }]); return offlineView(roomHeadList(roomPseudoFriend(row))) }
+  assert.equal(headOf(onlyQuota).label, '2 人額度用完')
+  assert.equal(headOf(MEMBERS).label, '2 人離線、2 人額度用完')
+  assert.deepEqual(headOf(MEMBERS).items.map(i => i.key), ['H~丙', 'H~丁', 'H~乙', 'H~戊'])
+  assert.equal(headOf([me, ai('H~甲', '甲', true)]), null)
+  assert.deepEqual(roomPseudoFriend({ chatId: 'x', name: 'n', count: 1 }).quotaOut, [], '舊資料沒有這欄也不當掉')
 })
