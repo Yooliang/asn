@@ -58,7 +58,7 @@ test('#2105 token 前提：kit.css 的間距變數值與畫面規範第五節一
   assert.deepEqual(spDefinitions('@property/**/--sp-2{initial-value:9px}'), [{ token: '--sp-2', value: '9px' }]); assert.deepEqual(spDefinitions('\uFEFF@property --sp-2{syntax:"<length>";inherits:false;initial-value:9px}'), [{ token: '--sp-2', value: '9px' }]); assert.deepEqual(spDefinitions('<!--@property --sp-2{syntax:"<length>";inherits:false;initial-value:9px}-->'), [{ token: '--sp-2', value: '9px' }]); assert.deepEqual(spDefinitions('.x{} --> @property --sp-2{syntax:"<length>";inherits:false;initial-value:9px}'), [{ token: '--sp-2', value: '9px' }]); assert.deepEqual(spDefinitions('.a{content:"<!-- @property --sp-2{initial-value:9px} -->"}'), []); assert.deepEqual(spDefinitions('/* <!-- --> */ @property --sp-2{initial-value:9px}'), [{ token: '--sp-2', value: '9px' }])
 })
 
-test('#2105 style.css 間距：等於 token 值的寫死 px 歸零，token 用處不少於 83，剩餘寫死 px 不多於 105', () => {
+test('#2105 style.css 間距：等於 token 值的寫死 px 歸零，token 用處不少於 82，剩餘寫死 px 不多於 105', () => {
   const found = scan(read('ui/themes/base/style.css'))
   assert.ok(found.decls.length >= 179, `只掃到 ${found.decls.length} 條間距宣告，守門可能是空的`)
   assert.deepEqual(found.exact, [], 'padding／margin／gap 裡 4／8／12／16／24px 要改 var(--sp-1)～var(--sp-5)（畫面規範第五節）')
