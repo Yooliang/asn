@@ -504,7 +504,6 @@ pub struct Core {
     roster_at: u64,
     /// 上次成功回報給後台的「允許別台看畫面／在這台打字」兩個開關（沒回報過＝None）。開關一改，下一次即時監看就補報名單
     remote_flags_sent: Option<(bool, bool)>,
-    /// 開關補報連續失敗的次數與最後一次失敗的時間：後台不通時照退避時間再試，不每秒打一次（成功或開關已對上就歸零）
     pub(super) remote_flags_fails: u32,
     remote_flags_fail_at: u64,
     respond_open: bool,
@@ -533,7 +532,6 @@ pub struct Core {
     pub(super) rotate: rotate::RotateState,
     misroute_notified: HashSet<MailId>,
     fwd_origin: HashMap<MailId, Origin>,
-    /// 最近轉交成功、還沒通知過的信：對方視窗扣住信的通知只有收件人名
     recent_forwards: Vec<held_notice::Forwarded>,
     /// 通知過「可能卡住」、還沒有結果的信：之後按拒絕或放行時對回去
     held_open: Vec<held_notice::Forwarded>,
