@@ -14,15 +14,15 @@ pub(super) async fn launch_cwd_candidates(app: State<'_, App>) -> Result<Vec<Str
     launch::launch_cwd_candidates(app.data_dir.clone()).await
 }
 
-/// 「瀏覽…」：在 Rust 端開「選擇資料夾」對話框；選好的資料夾寫進本機白名單並回傳，取消回 null。
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
 pub(super) async fn launch_cwd_browse(app: State<'_, App>, handle: AppHandle) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
     let start = identity::home_dir();
+    let browse_handle = handle.clone();
     let picked = tokio::task::spawn_blocking(move || {
-        let mut b = handle.dialog().file().set_title("選擇工作資料夾");
+        let mut b = browse_handle.dialog().file().set_title("選擇工作資料夾");
         if start.is_dir() {
             b = b.set_directory(&start);
         }
@@ -31,7 +31,17 @@ pub(super) async fn launch_cwd_browse(app: State<'_, App>, handle: AppHandle) ->
     .await
     .map_err(|e| format!("背景工作失敗：{e}"))?;
     match picked {
-        Some(p) => Ok(Some(launch::launch_cwd_add(app.data_dir.clone(), p.to_string_lossy().into_owned()).await?)),
+        Some(p) => {
+            let picked = p.to_string_lossy().into_owned();
+            let mut root_consented = false;
+            if launch::launch_cwd_needs_root_consent(&app.data_dir, &picked) {
+                if !crate::input_consent::ask_disk_root_ok(&handle, &picked).await {
+                    return Ok(None);
+                }
+                root_consented = true;
+            }
+            Ok(Some(launch::launch_cwd_add(app.data_dir.clone(), picked, root_consented).await?))
+        }
         None => Ok(None),
     }
 }
