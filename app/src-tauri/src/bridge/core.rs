@@ -536,7 +536,6 @@ pub struct Core {
     held_first: HashMap<MailId, u64>,
     wait_alerts: super::wait_alert::WaitAlerts,
     wait_retry_at: u64,
-    /// 登入逾時畫面（#1792）：通知過誰、失敗後多久再試
     login_alerts: super::login_alert::LoginAlerts,
     login_retry_at: u64,
     /// 卡在確認框超過 5 分鐘的保底通知（#2256）：還沒送完的、失敗後多久再試
