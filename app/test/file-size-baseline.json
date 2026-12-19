@@ -5,7 +5,7 @@
     "src-tauri/src/accounts/acct_remote/tests.rs": 1016,
     "src-tauri/src/accounts/auth/tests.rs": 918,
     "src-tauri/src/accounts/login_watch/tests.rs": 586,
-    "src-tauri/src/agent_tools/models/tests.rs": 768,
+    "src-tauri/src/agent_tools/models/tests.rs": 767,
     "src-tauri/src/askpass/tests.rs": 624,
     "src-tauri/src/bridge/engines/acp_sensitive/tests_form.rs": 730,
     "src-tauri/src/bridge/engines/partner_queue/tests.rs": 1526,
