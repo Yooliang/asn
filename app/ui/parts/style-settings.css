@@ -232,6 +232,7 @@
 .asn-notice-detail .nt-h{overflow-wrap:anywhere}
 .asn-notice-detail .nt-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
 .asn-notice-detail .nt-go{display:flex;margin-top:var(--sp-3)}
+.asn-notice-detail .nt-empty{justify-content:center;padding:18px 14px;text-align:center;line-height:1.7}
 .skin-pick{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 10px;padding:0;border:0}
 .skin-pick legend{padding:0;margin-bottom:6px;font-weight:600}
 .skin-opt{display:flex;flex-direction:column;gap:6px;align-items:flex-start;padding:var(--sp-2);border-width:1px;border-style:solid;border-radius:8px;cursor:pointer}

@@ -15,7 +15,7 @@ test('_5382_有通知時顯示標題_類別_裝置_時間', () => {
   assert.equal(m.find('.nt-dev').textContent, '小甲的電腦')
   assert.ok(m.find('time.nt-time').textContent.length > 0)
   assert.equal(m.find('.nt-body').textContent, '請稍後再試')
-  assertNoEl(m, '.empty-list', '有通知不顯示空狀態')
+  assertNoEl(m, '.nt-empty', '有通知不顯示空狀態')
   m.unmount()
 })
 
@@ -69,11 +69,11 @@ test('_5382_一般通知有終端畫面時用等寬區塊顯示不顯示一般�
 
 test('_5382_沒有通知時顯示空狀態_兩種句子由呼叫端給', () => {
   const a = mountComponent(AsnNoticeDetail, { row: null, emptyText: '從左邊選一則通知。' })
-  assert.equal(a.find('.empty-list').textContent, '從左邊選一則通知。')
+  assert.equal(a.find('.nt-empty').textContent, '從左邊選一則通知。')
   assertNoEl(a, '.nt-h')
   a.unmount()
   const b = mountComponent(AsnNoticeDetail, { row: null })
-  assert.equal(b.find('.empty-list').textContent, '目前沒有通知。')
+  assert.equal(b.find('.nt-empty').textContent, '目前沒有通知。')
   b.unmount()
 })
 

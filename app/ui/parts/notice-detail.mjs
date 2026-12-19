@@ -1,9 +1,9 @@
-import { AsnButton } from '../lib/core/ui-kit.mjs'
+import { AsnButton, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { NOTICE_CAT_ICON, NOTICE_CAT_LABEL, NOTICE_CHAT_LEAD, NOTICE_SCREEN_LABEL, noticeTime } from '../lib/notice/notice.mjs'
 
 export const AsnNoticeDetail = {
   name: 'AsnNoticeDetail',
-  components: { AsnButton },
+  components: { AsnButton, AsnStatus },
   props: {
     row: { type: Object, default: null },
     emptyText: { type: String, default: '目前沒有通知。' },
@@ -32,6 +32,6 @@ export const AsnNoticeDetail = {
       <div class="nt-go" v-if="row.go"><asn-button level="primary" @click="$emit('go', row.go)">{{ row.go.label }}</asn-button></div>
       <details class="m-screen-fold" v-if="row.chat && row.chat.screen"><summary>{{ NOTICE_SCREEN_LABEL }}</summary><div class="m-body md-on"><pre class="md-code"><code>{{ row.chat.screen }}</code></pre></div></details>
     </template>
-    <p class="empty-list" v-else>{{ emptyText }}</p>
+    <asn-status class="nt-empty" kind="empty" :text="emptyText" v-else></asn-status>
   </div>`,
 }
