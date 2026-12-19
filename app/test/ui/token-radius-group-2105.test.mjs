@@ -3,197 +3,185 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { loadsKitCss } from '../helpers/kit-css-load.mjs'
+import { RADIUS_TOKENS, radiusDefinitions, scanRadius } from '../helpers/token-radius-scan-2105.mjs'
+import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
-const TOKEN_NAME = /^--radius-1$/
 
-function radiusDecls(css) {
-  const bare = css.replace(/\/\*[\s\S]*?\*\//g, '')
-  return [...bare.matchAll(/(?:^|[;{])\s*((?:-webkit-|-moz-)?border(?:-[a-z]+)*-radius)\s*:([^;}]+)/gi)]
-    .map(m => ({ prop: m[1].toLowerCase(), value: m[2].trim() }))
+const SCANNER_IMPORT = "import { RADIUS_TOKENS, radiusDefinitions, scanRadius } from '../helpers/token-radius-scan-2105.mjs'"
+const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
+const GUARD_IMPORT = "import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'"
+const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
+const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, GUARD_IMPORT, SPACING_IMPORT])
+const BANNED_NAMES = Object.freeze(['RADIUS_TOKENS', 'radiusDefinitions', 'scanRadius', 'loadsKitCss', 'boundNames', 'lexJs', 'SP_TOKENS', 'maskCommentsAndStrings', 'spDefinitions', 'scan', 'radiusDecls', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'TOKENS', 'RADIUS_NAME', 'TOKEN_NAME', 'RADIUS_VAR'])
+const importViolations = source => {
+  const { masked, tokens } = lexJs(source)
+  const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
+  const skeleton = line => line.replace(/'[^']*'/, m => "'" + ' '.repeat(m.length - 2) + "'")
+  const exactLines = new Set()
+  maskedLines.forEach((line, idx) => { if (EXACT_IMPORTS.some(exact => skeleton(exact) === line && sourceLines[idx] === exact)) exactLines.add(idx) })
+  const violations = EXACT_IMPORTS.filter(exact => !maskedLines.some((line, idx) => skeleton(exact) === line && sourceLines[idx] === exact)).map(exact => 'missing exact import: ' + exact)
+  const bound = boundNames(tokens.filter(token => !exactLines.has(token.line)))
+  for (const banned of BANNED_NAMES) if (bound.has(banned)) violations.push('local redefinition: ' + banned)
+  return violations
 }
-
-function customDefs(css) {
-  const bare = css.replace(/\/\*[\s\S]*?\*\//g, '')
-  const defs = new Map()
-  for (const m of bare.matchAll(/(?:^|[;{])\s*(--[\w-]+)\s*:([^;}]+)/g)) {
-    if (!defs.has(m[1])) defs.set(m[1], [])
-    defs.get(m[1]).push(m[2].trim())
+const kitRootDefs = css => {
+  const bare = maskCommentsAndStrings(css)
+  const scopes = {}
+  let depth = 0, start = 0, selector = ''
+  for (let i = 0; i < bare.length; i++) {
+    if (bare[i] === '{') { if (depth === 0) { selector = bare.slice(start, i).trim(); start = i + 1 } depth++ }
+    else if (bare[i] === '}') { depth--; if (depth === 0) { scopes[selector] = (scopes[selector] ?? '') + bare.slice(start, i); start = i + 1 } }
   }
-  return defs
+  return Object.fromEntries([...(scopes[':root'] ?? '').matchAll(/(?:^|;)[ \t\n\r\f]*(--radius-1)[ \t\n\r\f]*:([^;}]+)/g)].map(m => [m[1], m[2].trim()]))
 }
+const radiusVarRefs = css => scanRadius(css).radius.flatMap(d => {
+  const value = d.value.replace(/\\([0-9a-fA-F]{1,6}[ \t\n\r\f]?|.)/g, (_, esc) => /^[0-9a-fA-F]/.test(esc) ? String.fromCodePoint(parseInt(esc, 16)) : esc)
+  return [...value.matchAll(/(?<![^ \t\n\r\f(:,*)/])[Vv][Aa][Rr]\([ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)/g)].map(m => m[1])
+})
 
-function varSpans(value) {
-  const spans = []
-  const re = /var\(/gi
-  let m
-  while ((m = re.exec(value)) !== null) {
-    if (m.index > 0 && /[\w-]/.test(value[m.index - 1])) continue
-    let depth = 1
-    let comma = -1
-    let i = m.index + 4
-    for (; i < value.length && depth > 0; i++) {
-      const ch = value[i]
-      if (ch === '(') depth++
-      else if (ch === ')') {
-        depth--
-        if (depth === 0) break
-      } else if (ch === ',' && depth === 1 && comma < 0) comma = i
-    }
-    const closed = depth === 0
-    const end = closed ? i + 1 : value.length
-    const innerEnd = closed ? i : value.length
-    spans.push({
-      start: m.index,
-      end,
-      name: value.slice(m.index + 4, comma < 0 ? innerEnd : comma).trim(),
-      fallback: comma < 0 ? null : value.slice(comma + 1, innerEnd),
-    })
-    re.lastIndex = end
+test('#2105 token 前提：kit.css 的 --radius-1 恰定義一次且為 4px、在頂層 :root，全樹其他 CSS 不重定義', () => {
+  const kit = read('ui/themes/base/kit.css')
+  assert.deepEqual(radiusDefinitions(kit).map(d => d.value), ['4px'], 'kit.css 的 --radius-1 應恰定義一次且為 4px')
+  assert.deepEqual(kitRootDefs(kit), RADIUS_TOKENS, 'kit.css 的 --radius-1 要定義在頂層 :root，搬錯選擇器不算')
+  assert.notDeepEqual(kitRootDefs('.never{--radius-1:4px}'), RADIUS_TOKENS)
+  assert.notDeepEqual(kitRootDefs('@media print{:root{--radius-1:4px}}'), RADIUS_TOKENS)
+  assert.notDeepEqual(kitRootDefs(':root{--radius-1:9px}'), RADIUS_TOKENS)
+  const spDefs = spDefinitions(kit)
+  for (const [tok, value] of Object.entries(SP_TOKENS)) {
+    assert.deepEqual(spDefs.filter(d => d.token === tok).map(d => d.value), [value], `${tok} 應在 kit.css 恰定義一次且為 ${value}，間距 token 備援豁免靠這組定義`)
   }
-  return spans
-}
-
-function plainPx(text) {
-  return [...text.matchAll(/(?<![\w.])((?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?px)\b/gi)].map(m => m[1])
-}
-
-function hardcodedPx(value, defs, seen = new Set()) {
-  const found = []
-  let at = 0
-  for (const span of varSpans(value)) {
-    found.push(...plainPx(value.slice(at, span.start)))
-    if (!TOKEN_NAME.test(span.name)) {
-      if (!/^--[\w-]+$/.test(span.name)) found.push(...plainPx(span.name))
-      const next = new Set(seen)
-      next.add(span.name)
-      if (defs.has(span.name) && !seen.has(span.name)) {
-        for (const def of defs.get(span.name)) found.push(...hardcodedPx(def, defs, next))
-      }
-      if (span.fallback !== null) found.push(...hardcodedPx(span.fallback, defs, next))
-    }
-    at = span.end
-  }
-  found.push(...plainPx(value.slice(at)))
-  return found
-}
-
-function scan(css) {
-  const decls = radiusDecls(css)
-  const defs = customDefs(css)
-  const px = decls.flatMap(d => hardcodedPx(d.value, defs).map(v => ({ ...d, px: v })))
-  return {
-    decls,
-    px,
-    exact: px.filter(d => parseFloat(d.px) === 4),
-    tokenUses: decls.reduce((n, d) => n + (d.value.match(/(?<![\w-])[Vv][Aa][Rr]\(\s*--radius-1\s*(?=[,)])/g) ?? []).length, 0),
-  }
-}
-
-function stylesheetHrefs(html) {
-  const bare = html
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, '')
-    .replace(/<template\b[^>]*>[\s\S]*?<\/template\s*>/gi, '')
-    .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript\s*>/gi, '')
-  const hrefs = []
-  for (const tag of bare.matchAll(/<link\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi)) {
-    const attrs = {}
-    for (const a of tag[0].matchAll(/(?<![\w:-])([a-zA-Z-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'`=<>]+)))?/g)) {
-      if (a[1].toLowerCase() === 'link') continue
-      if (!(a[1].toLowerCase() in attrs)) attrs[a[1].toLowerCase()] = a[2] ?? a[3] ?? a[4] ?? ''
-    }
-    const relValue = (attrs.rel ?? '').toLowerCase().split(/\s+/)
-    if (!relValue.includes('stylesheet') || relValue.includes('alternate')) continue
-    if ('disabled' in attrs) continue
-    if (attrs.type && attrs.type.trim().toLowerCase() !== 'text/css') continue
-    const media = (attrs.media ?? '').trim().toLowerCase()
-    if (media && !/(^|,)\s*(all|screen)\b/.test(media) && !/^not\s+(print|speech)\b/.test(media)) continue
-    if (attrs.href) hrefs.push(attrs.href)
-  }
-  return hrefs
-}
-
-test('#2105 token 前提：kit.css 的 --radius-1 為 4px，且全樹只有這一處定義', () => {
-  const kit = read('ui/themes/base/kit.css').replace(/\/\*[\s\S]*?\*\//g, '')
-  const defs = [...kit.matchAll(/--radius-1\s*:\s*([^;}]+)/g)].map(m => m[1].trim())
-  assert.deepEqual(defs, ['4px'], `kit.css 的 --radius-1 定義應恰一處且為 4px，實測 ${JSON.stringify(defs)}`)
-  const rootBlocks = [...kit.matchAll(/:root\s*\{([^}]*)\}/g)].map(m => m[1])
-  assert.ok(rootBlocks.some(b => /(?<![\w-])--radius-1\s*:\s*4px(?![\w.])/.test(b)), 'kit.css 的 --radius-1 要定義在 :root 裡')
-  const uiDir = path.join(root, 'ui')
-  const cssFiles = fs.readdirSync(uiDir, { recursive: true })
+  const cssFiles = fs.readdirSync(path.join(root, 'ui'), { recursive: true })
     .map(f => String(f).split(path.sep).join('/'))
-    .filter(f => f.endsWith('.css'))
-  assert.ok(cssFiles.length >= 10, `只掃到 ${cssFiles.length} 份 CSS，守門可能是空的`)
+    .filter(f => f.endsWith('.css') && f !== 'themes/base/kit.css')
+  assert.ok(cssFiles.length >= 10, `只掃到 ${cssFiles.length} 支其他 CSS，守門可能是空的`)
   for (const f of cssFiles) {
-    if (f === 'themes/base/kit.css') continue
-    const bare = read(`ui/${f}`).replace(/\/\*[\s\S]*?\*\//g, '')
-    assert.ok(!/--radius-1\s*:/.test(bare), `ui/${f} 重新定義了 --radius-1，token 值不再逐一相等`)
+    assert.deepEqual(radiusDefinitions(read(`ui/${f}`)), [], `ui/${f} 不應重定義 --radius-1`)
+    assert.deepEqual(spDefinitions(read(`ui/${f}`)), [], `ui/${f} 不應重定義 --sp-1～--sp-5，間距 token 備援豁免靠這組定義`)
   }
+  assert.deepEqual(radiusDefinitions(':root{--radius-1:9px;--radius-1:10px}').map(d => d.value), ['9px', '10px'])
+  assert.deepEqual(radiusDefinitions('/* --radius-1:9px */ .a{border-radius:var(--radius-1)}'), [])
+  assert.deepEqual(radiusDefinitions('@property --radius-1{syntax:"<length>";inherits:false;initial-value:9px}'), [{ token: '--radius-1', value: '9px' }])
+  assert.deepEqual(radiusDefinitions('/* @property --radius-1{initial-value:9px} */ .a{border-radius:var(--radius-1)}'), [])
+  assert.deepEqual(radiusDefinitions('.a{content:";--radius-1:9px"}'), [])
+  assert.deepEqual(radiusDefinitions(':root{--radius\\-1:9px}'), [{ token: '--radius-1', value: '9px' }])
+  assert.deepEqual(radiusDefinitions('@property --radius\\-1{initial\\-value:9px}'), [{ token: '--radius-1', value: '9px' }])
 })
 
-test('#2105 group.css 圓角：等於 token 值的寫死 4px 歸零，token 用處不少於 3，剩餘寫死 px 不多於 26', () => {
-  const found = scan(read('ui/themes/base/group.css'))
-  assert.ok(found.decls.length >= 27, `只掃到 ${found.decls.length} 條圓角宣告，守門可能是空的`)
+test('#2105 group 圓角：宣告數恰釘（圓角 27 條、間距 85 條）、圓角值恰為實測、等值寫死 4px 歸零、token 恰 3 處，非 px 圓角宣告新增或換值也要更新守門', () => {
+  const css = read('ui/themes/base/group.css')
+  const found = scanRadius(css)
+  assert.equal(found.decls.length, 112, `group.css 圓角／間距宣告應恰為實測 112 條，掃到 ${found.decls.length} 條，新增宣告（非 px 圓角、scroll 間距都算）要在同一張 PR 更新這支守門`)
+  assert.equal(found.radius.length, 27, `group.css 圓角宣告應恰為實測 27 條，掃到 ${found.radius.length} 條，新增非 px 圓角宣告（rem／%／關鍵字／calc 縮放）也要在同一張 PR 更新這支守門`)
+  assert.equal(found.spacing.length, 85, `group.css 間距宣告應恰為實測 85 條，掃到 ${found.spacing.length} 條，新增 scroll 間距等宣告也要在同一張 PR 更新這支守門`)
+  assert.deepEqual(found.radius.map(d => d.value), ['14px 14px 0 0', '14px 14px 0 0', '10px', '10px', 'var(--radius-1)', '6px', 'var(--radius-1)', '3px', '6px', '9px', '50%', '7px', '6px', '6px', '12px', '17px', 'var(--radius-1)', '3px', '3px', '9px', '8px', '5px', '0 0 7px 7px', '8px', '6px', '9px', '6px'], 'group.css 圓角宣告值應恰為實測 27 處，換成 rem／%／關鍵字等非 px 寫法或新增都要在同一張 PR 更新這支守門，新增的 4px 要改 var(--radius-1)')
+  assert.deepEqual(found.px.map(d => d.px), ['14px', '14px', '14px', '14px', '10px', '10px', '6px', '3px', '6px', '9px', '7px', '6px', '6px', '12px', '17px', '3px', '3px', '9px', '8px', '5px', '7px', '7px', '8px', '6px', '9px', '6px'], 'group.css 圓角寫死 px 應恰為實測 26 處（遷移前 29 處），換值或新增都要在同一張 PR 更新這支守門')
   assert.deepEqual(found.exact, [], 'border-radius 的 4px 要改 var(--radius-1)')
-  assert.ok(found.tokenUses >= 3, `圓角 token 只剩 ${found.tokenUses} 處，少於遷移後的 3 處（遷移前 0 處）`)
-  assert.ok(found.px.length <= 26, `圓角寫死 px 剩 ${found.px.length} 處，高於遷移後的 26 處（遷移前 29 處）`)
+  assert.equal(found.tokenUses, 3, `圓角 token 用處應恰為遷移後的 3 處（遷移前 0 處），掃到 ${found.tokenUses} 處`)
+  assert.ok(found.spacingPx.length <= 57, `間距寫死 px 剩 ${found.spacingPx.length} 處，高於實測的 57 處`)
+  assert.deepEqual(radiusVarRefs(css).filter(ref => ref !== '--radius-1'), [], 'group 圓角宣告只准引用 var(--radius-1)，引用其他變數（同為 4px 的 --sp-1／--btn-radius、跨檔自訂變數）都算繞過圓角 token')
+  assert.deepEqual(radiusVarRefs('.a{border-radius:var(--sp-1)}'), ['--sp-1'])
+  assert.deepEqual(radiusVarRefs('.a{border-radius:var(--btn-radius)}'), ['--btn-radius'])
+  assert.deepEqual(radiusVarRefs('.a{border-radius:var(--radius\\-1)}'), ['--radius-1'])
+  assert.deepEqual(radiusVarRefs('.a{border-radius:xvar(--sp-1)}'), [])
+  assert.equal(scanRadius('.a{border-radius:2rem}').radius.length, 1, '非 px 圓角宣告也要被宣告數恰釘抓到')
+  assert.deepEqual(scanRadius('.a{border-radius:2rem}').px, [], '非 px 圓角宣告不進寫死 px 清單，靠宣告數與宣告值恰釘擋')
+  assert.equal(scanRadius('.a{scroll-margin-top:2rem}').spacing.length, 1, 'scroll 間距宣告也要被宣告數恰釘抓到')
 })
 
-test('#2105 圓角掃描規則：等值異寫與非 token var 備援都算寫死，只有 var(--radius-1…) 備援免計', () => {
-  assert.deepEqual(scan('.a{border-radius:4px;border-top-left-radius:3px}').exact.map(d => d.px), ['4px'])
-  assert.deepEqual(scan('.a{border-radius:var(--radius-1,4px);padding:4px;width:4px}').exact, [])
-  assert.deepEqual(scan('.a{border-radius:calc(4px + 1px)}').exact.map(d => d.px), ['4px'])
-  assert.equal(scan('.a{border-radius:var(--radius-1)}').tokenUses, 1)
-  assert.deepEqual(scan('/* .a{border-radius:4px} */ .b{border-radius:3px}').exact, [])
-  assert.deepEqual(scan('.a{BORDER-RADIUS:4PX;border-bottom-right-radius:4.0px;-moz-border-radius:04px}').exact.map(d => d.px), ['4PX', '4.0px', '04px'])
-  assert.deepEqual(scan('.a{border-radius:4e0px .4e1px}').exact.map(d => d.px), ['4e0px', '.4e1px'])
-  assert.deepEqual(scan('.a{border-radius:VAR( --radius-1 , 4px )}').exact, [])
-  assert.equal(scan('.a{border-radius:VAR( --radius-1 , 4px )}').tokenUses, 1)
-  assert.deepEqual(scan('.a{border-radius:var(--undefined,4px)}').exact.map(d => d.px), ['4px'])
-  assert.deepEqual(scan('.a{border-radius:var(--RADIUS-1,4px)}').exact.map(d => d.px), ['4px'])
-  assert.deepEqual(scan('.a{border-radius:var(--radius-10,4px)}').exact.map(d => d.px), ['4px'])
-  assert.equal(scan('.a{border-radius:var(--radius-10)}').tokenUses, 0)
-  assert.deepEqual(scan('.a{--custom:4px;border-radius:var(--custom)}').exact.map(d => d.px), ['4px'])
-  assert.deepEqual(scan('.a{--custom:var(--radius-1,4px);border-radius:var(--custom)}').exact, [])
-  assert.deepEqual(scan('.a{--a:var(--b);--b:var(--a);border-radius:var(--a)}').exact, [])
-  assert.equal(scan('.a{border-radius:xvar(--radius-1)}').tokenUses, 0)
-  assert.deepEqual(scan('.a{-webkit-border-radius:4px}').exact.map(d => d.px), ['4px'])
-  assert.deepEqual(scan('.a{border-radius:4.5px;border-top-right-radius:3.9PX}').exact, [])
-  assert.deepEqual(scan('.a{border-radius:400e-2px;border-top-left-radius:0.04e2px;border-bottom-left-radius:4E+0PX}').exact.map(d => d.px), ['400e-2px', '0.04e2px', '4E+0PX'])
-  assert.deepEqual(scan('.a{border-radius:var(--x,calc(4px));border-top-left-radius:var(--x,var(--radius-1,4px))}').exact.map(d => d.px), ['4px'])
-  assert.deepEqual(scan('.a{border-radius:calc(var(--radius-1) + 1px)}').exact, [])
-  assert.deepEqual(scan('.a{-webkit-border-top-left-radius:4PX}').exact.map(d => d.px), ['4PX'])
+test('#2105 圓角掃描規則：大小寫、小數、科學記號與開頭小數正規化，只有真 var(--radius-1)／var(--sp-1)～var(--sp-5) 的備援值不算寫死，其他 var() 備援與 calc() 裡的照算，圓角與間距宣告含 grid-gap／scroll 間距的 px 一併擋，自訂變數間接寫死追定義、假 var 不豁免', () => {
+  assert.deepEqual(scanRadius('.a{border-radius:4px;border-top-left-radius:3px}').exact.map(d => d.px), ['4px'])
+  assert.deepEqual(scanRadius('.a{BORDER-RADIUS:4PX;border-bottom-right-radius:4.0px;-moz-border-radius:04px}').exact.map(d => d.px), ['4PX', '4.0px', '04px'])
+  assert.deepEqual(scanRadius('.a{border-radius:4e0px .4e1px}').exact.map(d => d.px), ['4e0px', '.4e1px'])
+  assert.deepEqual(scanRadius('.a{border-radius:400e-2px;border-top-left-radius:0.04e2px;border-bottom-left-radius:4E+0PX}').exact.map(d => d.px), ['400e-2px', '0.04e2px', '4E+0PX'])
+  assert.deepEqual(scanRadius('.a{border-radius:4.5px;border-top-right-radius:3.9PX}').exact, [])
+  assert.deepEqual(scanRadius('.a{-webkit-border-radius:4px;-webkit-border-top-left-radius:4PX;border-start-start-radius:4px}').exact.map(d => d.px), ['4px', '4PX', '4px'])
+  assert.deepEqual(scanRadius('.a{border-radius:var(--radius-1,4px);padding:4px;width:4px}').exact, [])
+  assert.deepEqual(scanRadius('.a{border-radius:VAR( --radius-1 , 4px )}').exact, [])
+  assert.equal(scanRadius('.a{border-radius:VAR( --radius-1 , 4px )}').tokenUses, 1)
+  assert.deepEqual(scanRadius('.a{border-radius:calc(4px + 1px)}').exact.map(d => d.px), ['4px'])
+  assert.deepEqual(scanRadius('.a{border-radius:calc(var(--radius-1) + 1px)}').exact, [])
+  assert.deepEqual(scanRadius('/* .a{border-radius:4px} */ .b{border-radius:3px}').exact, [])
+  assert.deepEqual(scanRadius('.a{content:";border-radius:4px"}').exact, [])
+  assert.deepEqual(scanRadius('.a{border-radius:var(--undefined,4px)}').exact.map(d => d.px), ['4px'])
+  assert.deepEqual(scanRadius('.a{border-radius:var(--RADIUS-1,4px)}').exact.map(d => d.px), ['4px'])
+  assert.deepEqual(scanRadius('.a{border-radius:var(--radius-10,4px)}').exact.map(d => d.px), ['4px'])
+  assert.equal(scanRadius('.a{border-radius:var(--radius-10)}').tokenUses, 0)
+  assert.deepEqual(scanRadius('.a{--custom:4px;border-radius:var(--custom)}').exact.map(d => d.px), ['4px'])
+  assert.deepEqual(scanRadius('.a{--a:var(--b);--b:4px;border-radius:var(--a)}').exact.map(d => d.px), ['4px'])
+  assert.deepEqual(scanRadius('.a{--custom:var(--radius-1,4px);border-radius:var(--custom)}').exact, [])
+  assert.deepEqual(scanRadius('.a{--a:var(--b);--b:var(--a);border-radius:var(--a)}').exact, [])
+  assert.deepEqual(scanRadius('@property --custom{syntax:"<length>";inherits:false;initial-value:4px} .a{border-radius:var(--custom)}').exact.map(d => d.px), ['4px'])
+  assert.equal(scanRadius('.a{border-radius:xvar(--radius-1)}').tokenUses, 0)
+  assert.deepEqual(scanRadius('.a{border-radius:xvar(--radius-1,4px);border-top-left-radius:.var(--radius-1,4px);border-top-right-radius:évar(--radius-1,4px)}').exact.map(d => d.px), ['4px', '4px', '4px'])
+  assert.equal(scanRadius('.a{border-radius:var(--radius-1\u00a0,4px)}').tokenUses, 0)
+  assert.deepEqual(scanRadius('.a{border-radius:var(--radius-1\u00a0,4px)}').exact.map(d => d.px), ['4px'])
+  assert.deepEqual(scanRadius('.a{scroll-margin-top:8px;scroll-padding-bottom:12PX;SCROLL-PADDING:4px;grid-gap:16px}').spacingPx.map(d => d.px), ['8px', '12PX', '4px', '16px'])
+  assert.deepEqual(scanRadius('.a{padding:var(--sp-2,8px);margin:var(--x,12px);gap:calc(8px)}').spacingPx.map(d => d.px), ['12px', '8px'])
+  assert.deepEqual(scanRadius('.a{--pad:12px;scroll-margin:var(--pad)}').spacingPx.map(d => d.px), ['12px'])
+  assert.deepEqual(scanRadius('.a{border\\-radius:4px}').exact.map(d => d.px), ['4px'])
+  assert.deepEqual(scanRadius('.a{border-radius:v\\61r(--radius-1,4px)}').exact, [])
+  assert.equal(scanRadius('.a{border-radius:v\\61r(--radius-1,4px)}').tokenUses, 1)
+  assert.deepEqual(scanRadius('.a{border-radius:var(--radius\\-1,4px)}').exact, [])
+  assert.equal(scanRadius('.a{border-radius:var(--radius\\-1,4px)}').tokenUses, 1)
+  assert.deepEqual(scanRadius('.a{border-radius:4\\70 x}').exact.map(d => d.px), ['4px'])
 })
 
-test('#2105 載入 group.css 的頁面都有真載入定義 token 的 kit.css', () => {
+test('#2105 載入 group.css 的頁面都有以 link href 載入定義 token 的 kit.css', () => {
   const pagesDir = path.join(root, 'ui/pages')
   const pages = fs.readdirSync(pagesDir, { recursive: true })
     .filter(f => String(f).endsWith('.html'))
     .map(f => String(f).split(path.sep).join('/'))
-  const loading = []
-  for (const f of pages) {
-    const dir = path.posix.dirname(`ui/pages/${f}`)
-    const resolved = stylesheetHrefs(read(`ui/pages/${f}`))
-      .map(href => path.posix.normalize(path.posix.join(dir, href.split(/[?#]/)[0])))
-    if (resolved.includes('ui/themes/base/group.css')) loading.push({ f, resolved })
+  const loading = pages.filter(f => read(`ui/pages/${f}`).includes('themes/base/group.css')).sort()
+  assert.deepEqual(loading, ['chat/chat.html', 'list/list.html'])
+  for (const f of loading) {
+    assert.ok(loadsKitCss(read(`ui/pages/${f}`)), `${f} 用了 var(--radius-1) 卻沒以 link href 載入 kit.css`)
   }
-  assert.ok(loading.length >= 2, `只找到 ${loading.length} 個載入 group.css 的頁面`)
-  for (const { f, resolved } of loading) {
-    assert.ok(resolved.includes('ui/themes/base/kit.css'), `${f} 用了 var(--radius-1) 卻沒真載入 kit.css`)
+})
+
+test('#2105 kit.css 載入判定：註釋裡的假連結、data-href、假檔名與純文字不算載入，真 link 才算', () => {
+  assert.equal(loadsKitCss('<!-- themes/base/kit.css -->'), false)
+  assert.equal(loadsKitCss('<!-- <link rel="stylesheet" href="../../themes/base/kit.css"> -->'), false)
+  assert.equal(loadsKitCss('themes/base/kit.css'), false)
+  assert.equal(loadsKitCss('<link data-href="../../themes/base/kit.css">'), false)
+  assert.equal(loadsKitCss('<link rel="stylesheet" href="../../themes/base/kit.css.evil">'), false)
+  assert.equal(loadsKitCss('<link rel="stylesheet" href="../../themes/base/kit.css">'), true)
+  assert.equal(loadsKitCss("<link href='../../themes/base/kit.css'>"), true)
+  assert.equal(loadsKitCss('<LINK HREF=../../themes/base/kit.css>'), true)
+  assert.equal(loadsKitCss('<link href=../../themes/base/kit.css/>'), false)
+  assert.equal(loadsKitCss('<link href="../../themes/base/kit.css"/>'), true)
+  assert.equal(loadsKitCss('<link href=../../themes/base/kit.css />'), true)
+})
+
+test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整釘住且不准本地遮蔽，假匯入藏在註釋／字串／模板字串也不算，RADIUS_TOKENS 凍結不可改值', () => {
+  const text = read('test/ui/token-radius-group-2105.test.mjs')
+  assert.equal(Object.isFrozen(RADIUS_TOKENS), true, 'RADIUS_TOKENS 要凍結，不准改值繞過 token 前提')
+  assert.deepEqual(RADIUS_TOKENS, { '--radius-1': '4px' })
+  assert.throws(() => { RADIUS_TOKENS['--radius-1'] = '9px' }, TypeError, '改 RADIUS_TOKENS 的值要丟錯')
+  assert.equal(RADIUS_TOKENS['--radius-1'], '4px')
+  const exactImports = EXACT_IMPORTS.join('\n')
+  assert.deepEqual(importViolations(text), [], 'group 圓角守門要完整匯入共用掃描器與 loadsKitCss 且不准本地遮蔽')
+  assert.deepEqual(importViolations(exactImports), [], '正常完整匯入行要通過')
+  for (const exact of EXACT_IMPORTS) {
+    const others = EXACT_IMPORTS.filter(e => e !== exact).join('\n')
+    for (const fake of ['// ' + exact, '/*\n' + exact + '\n*/', 'const s = `\n' + exact + '\n`', 'const s = "' + exact + '"', exact + ' ', exact + ';', ' ' + exact]) {
+      assert.notDeepEqual(importViolations(others + '\n' + fake), [], '假匯入不算完整匯入行：' + fake.slice(0, 24))
+    }
   }
-  assert.deepEqual(stylesheetHrefs('<link rel="stylesheet" href="../../themes/base/kit.css">'), ['../../themes/base/kit.css'])
-  assert.deepEqual(stylesheetHrefs('<!-- <link rel="stylesheet" href="kit.css"> -->'), [])
-  assert.deepEqual(stylesheetHrefs('<link rel="alternate stylesheet" href="kit.css">'), [])
-  assert.deepEqual(stylesheetHrefs('<link rel="stylesheet" media="print" href="kit.css">'), [])
-  assert.deepEqual(stylesheetHrefs('<script>const s = "<link rel=stylesheet href=kit.css>"</script>'), [])
-  assert.deepEqual(stylesheetHrefs('<link rel=stylesheet href=../../themes/base/kit.css/>'), ['../../themes/base/kit.css/'])
-  assert.deepEqual(stylesheetHrefs('<link rel="stylesheet" data-href="../../themes/base/kit.css">'), [])
-  assert.deepEqual(stylesheetHrefs('<link data-rel="stylesheet" href="../../themes/base/kit.css">'), [])
-  assert.deepEqual(stylesheetHrefs('<link rel="stylesheet" type="text/plain" href="kit.css">'), [])
-  assert.deepEqual(stylesheetHrefs('<link rel="stylesheet" media="not screen" href="kit.css">'), [])
-  assert.deepEqual(stylesheetHrefs('<link rel="stylesheet" href="other.css" href="kit.css">'), ['other.css'])
-  assert.deepEqual(stylesheetHrefs('<link rel="stylesheet" media="print" media="screen" href="kit.css">'), [])
-  assert.deepEqual(stylesheetHrefs('<noscript><link rel="stylesheet" href="kit.css"></noscript>'), [])
+  assert.deepEqual(importViolations(exactImports + '\nconst s = "const scanRadius = evil"\n/* const scanRadius = evil */\nconst t = `const scanRadius = evil`'), [], '註釋／字串／模板字串裡的文字不算重定義')
+  assert.notDeepEqual(importViolations(exactImports + '\nconst s = `${(() => { const scanRadius = evil })()}`'), [], '模板字串插值裡的重定義要被抓到')
+  const bypasses = [
+    n => 'const ' + n + ' = evil', n => 'const {' + n + '} = evil', n => 'const {x: ' + n + '} = evil', n => 'const [' + n + '] = evil',
+    n => 'for (const ' + n + ' of evil) {}', n => 'class ' + n + ' {}', n => 'function ' + n + '() {}', n => 'function f(' + n + ') {}',
+    n => 'const g = (' + n + ') => ' + n, n => 'try {} catch (' + n + ') {}', n => 'const x = 1, ' + n + ' = evil',
+    n => 'const o = { m(' + n + ') {} }', n => 'import {x as ' + n + "} from './evil.mjs'", n => 'export const ' + n + ' = evil',
+  ]
+  for (const name of ['scanRadius', 'loadsKitCss']) {
+    for (const make of bypasses) {
+      assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
+    }
+  }
 })
