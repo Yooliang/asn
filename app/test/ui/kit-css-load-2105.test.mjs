@@ -168,3 +168,58 @@ test('#2105 kit.css 載入判定：剝除拼接假標籤、titled stylesheet set
     `<link rel="stylesheet" href="${kit}" data-\u212a="x">`,
   ]) assert.equal(loadsKitCss(html), true, html)
 })
+
+test('#2105 kit.css 載入判定：foreign content 內 HTML 名稱分 namespace、結束標籤不穿 template 邊界、template 內 plaintext、SVG style 定義 stylesheet set', () => {
+  const base = '<base href="https://example.com/">'
+  const kitB = `<link rel="stylesheet" title="B" href="${kit}">`
+  for (const html of [
+    ...['template', 'select', 'frameset', 'textarea', 'noscript', 'script', 'style', 'xmp', 'iframe', 'noembed', 'noframes', 'plaintext'].map(t => `<svg><${t}><foreignObject>${base}</foreignObject></${t}></svg>${real}`),
+    ...['title', 'template', 'select', 'frameset', 'textarea', 'noscript', 'script', 'style', 'xmp', 'iframe', 'noembed', 'noframes', 'plaintext', 'desc', 'foreignObject'].map(t => `<math><${t}><mi>${base}</mi></${t}></math>${real}`),
+    `<math><annotation-xml encoding="text/plain"><mi>${base}</mi></annotation-xml></math>${real}`,
+    `<svg><template/><foreignObject>${base}</foreignObject></svg>${real}`,
+    `<svg><template><div>${base}</div></template></svg>${real}`,
+    `<select><template></select>${real}</template></select>`,
+    `<svg><foreignObject><template></foreignObject></template>${base}</foreignObject></svg>${real}`,
+    `<math><mi><template></mi></template>${base}</mi></math>${real}`,
+    `<frameset><template></frameset>${real}</template></frameset>`,
+    `<select><template><select></select>${real}</template></select>`,
+    `<svg><foreignObject><select></foreignObject></select>${base}</foreignObject></svg>${real}`,
+    `<template><template></template>${real}</template>`,
+    `<template><plaintext></template>${real}`,
+    `<select><template><plaintext></template></select>${real}`,
+    `<template><svg><foreignObject><plaintext></foreignObject></svg></template>${real}`,
+    `<svg><foreignObject><template><plaintext></template></foreignObject></svg>${real}`,
+    `<svg><style title="A">x</style></svg>${kitB}`,
+    `<svg><template><style title="A">x</style></template></svg>${kitB}`,
+    `<svg><foreignObject><svg><style title="A">x</style></svg></foreignObject></svg>${kitB}`,
+    `<svg><style title="A"/></svg>${kitB}`,
+    `<svg><template><math><mi>${base}</mi></math></template></svg>${real}`,
+    `<math><title><svg><foreignObject>${base}</foreignObject></svg></title></math>${real}`,
+    `<svg><foreignObject><svg><template><div>${real}</div></template></svg></foreignObject></svg>`,
+    `<math><mi><svg><template><div>${real}</div></template></svg></mi></math>`,
+  ]) assert.equal(loadsKitCss(html), false, html)
+  for (const html of [
+    ...['template', 'select', 'frameset', 'textarea', 'noscript'].map(t => `<svg><${t}>${base}</${t}></svg>${real}`),
+    ...['template', 'select', 'frameset', 'textarea', 'noscript'].map(t => `<svg><${t}></${t}>${base}</svg>${real}`),
+    `<math><title>${base}</title></math>${real}`,
+    `<template><svg><foreignObject>${base}</foreignObject></svg></template>${real}`,
+    `<template><select></select></template>${real}`,
+    `<template><select></template>${real}`,
+    `<svg><foreignObject><template>${base}</template></foreignObject></svg>${real}`,
+    `<select><template></template></select>${real}`,
+    `<template><select><plaintext></select></template>${real}`,
+    `<template><svg><plaintext></plaintext></svg></template>${real}`,
+    `<svg><plaintext></plaintext></svg>${real}`,
+    `<math><plaintext></plaintext></math>${real}`,
+    `<select><plaintext></select>${real}`,
+    `<svg><style title="A">x</style></svg><link rel="stylesheet" title="A" href="${kit}">`,
+    `<svg><style>x</style></svg>${kitB}`,
+    `<svg><style title="A" type="text/plain">x</style></svg>${kitB}`,
+    `<template><svg><style title="A">x</style></svg></template>${kitB}`,
+    `<math><style title="A">x</style></math>${kitB}`,
+    `<select><svg><style title="A">x</style></svg></select>${kitB}`,
+    `${kitB}<svg><style title="A">x</style></svg>`,
+    `<meta http-equiv="default-style" content="B"><svg><style title="A">x</style></svg>${kitB}`,
+    `<svg><template><div>${real}</div></template></svg>`,
+  ]) assert.equal(loadsKitCss(html), true, html)
+})

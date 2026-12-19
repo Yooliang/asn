@@ -109,11 +109,18 @@ function rawTextEnd(html, at, name) {
   return tag ? tag.end : html.length
 }
 
+function entryName(entry) {
+  if (entry.startsWith('integration:')) return entry.slice(12)
+  if (entry.startsWith('foreign-svg:')) return entry.slice(12)
+  if (entry.startsWith('foreign-math:')) return entry.slice(13)
+  return entry
+}
+
 function contextOf(stack) {
   for (let k = stack.length - 1; k >= 0; k--) {
     if (stack[k].startsWith('integration:')) return 'integration'
-    if (stack[k] === 'svg') return 'foreign-svg'
-    if (stack[k] === 'math') return 'foreign-math'
+    if (stack[k] === 'svg' || stack[k].startsWith('foreign-svg:')) return 'foreign-svg'
+    if (stack[k] === 'math' || stack[k].startsWith('foreign-math:')) return 'foreign-math'
     return 'inert'
   }
   return 'html'
@@ -154,53 +161,67 @@ function collectTags(html) {
     const tag = parseTag(html, i)
     if (!tag) break
     i = tag.end
+    const templateAt = stack.lastIndexOf('template')
+    const selectAt = stack.lastIndexOf('select')
+    const framesetAt = stack.lastIndexOf('frameset')
+    const modeAt = Math.max(selectAt > templateAt ? selectAt : -1, framesetAt > templateAt ? framesetAt : -1)
     if (tag.isEnd) {
+      let matchAt = -1
       for (let k = stack.length - 1; k >= 0; k--) {
-        if (stack[k] === tag.name || stack[k] === `integration:${tag.name}`) {
-          stack.length = k
+        if (entryName(stack[k]) === tag.name) {
+          matchAt = k
           break
         }
       }
-      if (tag.name === 'frameset' && !stack.length) return tags
+      if (matchAt === -1 || matchAt < templateAt || (matchAt < modeAt && tag.name !== 'template')) continue
+      const matched = stack[matchAt]
+      stack.length = matchAt
+      if (matched === 'frameset' && !stack.length) return tags
       continue
     }
-    const top = stack[stack.length - 1]
-    if (top === 'select') {
-      if (tag.name === 'select' || tag.name === 'input' || tag.name === 'keygen' || tag.name === 'table') {
-        stack.pop()
-        continue
-      }
-      if (tag.name === 'textarea') {
-        stack.pop()
+    if (modeAt !== -1) {
+      if (tag.name === 'template') stack.push('template')
+      else if (tag.name === 'script') i = rawTextEnd(html, i, 'script')
+      else if (stack[modeAt] === 'select' && (tag.name === 'select' || tag.name === 'input' || tag.name === 'keygen' || tag.name === 'table')) stack.length = modeAt
+      else if (stack[modeAt] === 'select' && tag.name === 'textarea') {
+        stack.length = modeAt
         i = rawTextEnd(html, i, 'textarea')
-        continue
-      }
+      } else if (stack[modeAt] === 'frameset' && tag.name === 'frameset') stack.push('frameset')
+      else if (stack[modeAt] === 'frameset' && tag.name === 'noframes') i = rawTextEnd(html, i, 'noframes')
+      continue
     }
     const inertAncestor = stack.some(entry => entry === 'template' || entry === 'select' || entry === 'frameset')
-    if (tag.name === 'plaintext') {
-      if ((context === 'html' || context === 'integration') && !inertAncestor) return tags
+    if (context === 'foreign-svg' || context === 'foreign-math') {
+      const annotationXml = tag.name === 'annotation-xml' && ['text/html', 'application/xhtml+xml'].includes(asciiLower(tag.attrs.encoding ?? ''))
+      if (!tag.selfClosing && ((context === 'foreign-svg' && SVG_INTEGRATION.has(tag.name)) || (context === 'foreign-math' && (MATH_INTEGRATION.has(tag.name) || annotationXml)))) {
+        stack.push(`integration:${tag.name}`)
+        continue
+      }
+      if (BREAKOUT.has(tag.name) || (tag.name === 'font' && ('color' in tag.attrs || 'face' in tag.attrs || 'size' in tag.attrs))) {
+        while (stack.length && (stack[stack.length - 1] === 'svg' || stack[stack.length - 1] === 'math' || stack[stack.length - 1].startsWith('foreign-'))) stack.pop()
+        if (tag.name === 'meta' && !stack.length) tags.push(tag)
+        else if (tag.name === 'meta' && contextOf(stack) === 'integration' && !stack.some(entry => entry === 'template' || entry === 'select' || entry === 'frameset')) tags.push({ ...tag, effectOnly: true })
+        continue
+      }
+      if (tag.name === 'style' && context === 'foreign-svg' && !inertAncestor) tags.push({ ...tag, effectOnly: true })
+      if (!tag.selfClosing && (tag.name === 'svg' || tag.name === 'math')) stack.push(tag.name)
+      else if (!tag.selfClosing && (RAW_TEXT.has(tag.name) || CONTAINER.has(tag.name) || tag.name === 'plaintext' || tag.name === 'annotation-xml')) stack.push(context === 'foreign-svg' ? `foreign-svg:${tag.name}` : `foreign-math:${tag.name}`)
       continue
     }
-    const annotationXml = tag.name === 'annotation-xml' && ['text/html', 'application/xhtml+xml'].includes(asciiLower(tag.attrs.encoding ?? ''))
-    if (!tag.selfClosing && ((context === 'foreign-svg' && SVG_INTEGRATION.has(tag.name)) || (context === 'foreign-math' && (MATH_INTEGRATION.has(tag.name) || annotationXml)))) {
-      stack.push(`integration:${tag.name}`)
-      continue
-    }
-    if ((context === 'foreign-svg' || context === 'foreign-math') && (BREAKOUT.has(tag.name) || (tag.name === 'font' && ('color' in tag.attrs || 'face' in tag.attrs || 'size' in tag.attrs)))) {
-      while (stack.length && (stack[stack.length - 1] === 'svg' || stack[stack.length - 1] === 'math' || stack[stack.length - 1].startsWith('integration:'))) stack.pop()
-    }
+    if (tag.name === 'plaintext') return tags
     if (RAW_TEXT.has(tag.name)) {
-      if (tag.name === 'style' && !inertAncestor && (!stack.length || contextOf(stack) === 'integration')) tags.push(stack.length ? { ...tag, effectOnly: true } : tag)
+      if (tag.name === 'style' && !inertAncestor && (!stack.length || context === 'integration')) tags.push(stack.length ? { ...tag, effectOnly: true } : tag)
       i = rawTextEnd(html, i, tag.name)
       continue
     }
     if (CONTAINER.has(tag.name)) {
       if ((tag.name === 'svg' || tag.name === 'math') && tag.selfClosing) continue
+      if (tag.name === 'frameset' && stack.length) continue
       stack.push(tag.name)
       continue
     }
     if (!stack.length) tags.push(tag)
-    else if (contextOf(stack) === 'integration' && !inertAncestor && (tag.name === 'base' || tag.name === 'meta' || tag.name === 'link')) tags.push({ ...tag, effectOnly: true })
+    else if (context === 'integration' && !inertAncestor && (tag.name === 'base' || tag.name === 'meta' || tag.name === 'link')) tags.push({ ...tag, effectOnly: true })
   }
   return tags
 }
