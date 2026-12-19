@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import path from 'node:path'
 import { StepError, bad, trimmed } from './linux_latest_lib.mjs'
 import { compareVersions } from './site_files.mjs'
@@ -5,7 +6,11 @@ import { compareVersions } from './site_files.mjs'
 export const SITE_FILES = ['site_official/public/update/latest.json', 'site_official/public/index.html']
 
 const readAt = (git, ref, rel) => { try { return git(['show', `${ref}:${rel}`]) } catch { return null } }
-const removeWorktree = (git, wt, log) => { try { git(['worktree', 'remove', '--force', wt]) } catch { log(`暫存 worktree 沒清掉：${wt}（可手動 git worktree remove）`) } }
+const removeWorktree = (git, wt, log) => { try { git(['worktree', 'remove', '--force', wt]); return true } catch { log(`暫存 worktree 沒清掉：${wt}（可手動 git worktree remove）`); return false } }
+const cleanupTmpWorktree = (git, wt, log, added) => {
+  if (added && !removeWorktree(git, wt, log)) return
+  try { fs.rmSync(wt, { recursive: true, force: true }) } catch (e) { log(`暫存資料夾刪不掉（${wt}）：${e?.message ?? e}`) }
+}
 
 export async function pushSiteToMain({ git, fsx, mkTmp, log, version, build, message, runTests, isPublic, maxTries = 3, files = SITE_FILES }) {
   let pub = false
@@ -28,8 +33,10 @@ export async function pushSiteToMain({ git, fsx, mkTmp, log, version, build, mes
     const built = build(main)
     const wt = mkTmp()
     let sha = null
+    let added = false
     try {
       git(['worktree', 'add', '--detach', wt, base])
+      added = true
       for (const f of files) {
         const dest = path.join(wt, ...f.split('/'))
         fsx.mkdirSync(path.dirname(dest), { recursive: true })
@@ -43,7 +50,7 @@ export async function pushSiteToMain({ git, fsx, mkTmp, log, version, build, mes
         sha = trimmed(git(['-C', wt, 'rev-parse', 'HEAD']))
       }
     } finally {
-      removeWorktree(git, wt, log)
+      cleanupTmpWorktree(git, wt, log, added)
     }
     if (!sha) { log('最新 origin/main 上的兩個網站檔已是這次的內容，不需要提交'); return { sha: base, pushed: false } }
     try { git(['push', 'origin', `${sha}:main`]); return { sha, pushed: true } } catch (e) {
@@ -59,12 +66,14 @@ export const checkoutSiteSha = (git, sha, base = 'origin/main') => { if (base ==
 export async function withDeploySite({ git, mkTmp, log, repoRoot, base, sha }, run) {
   if (base === 'origin/main') return run(path.join(repoRoot, 'site_official'))
   const wt = mkTmp()
-  git(['worktree', 'add', '--detach', wt, base])
+  let added = false
   try {
+    git(['worktree', 'add', '--detach', wt, base])
+    added = true
     git(['-C', wt, 'restore', `--source=${sha}`, '--staged', '--worktree', '--', 'site_official'])
     return await run(path.join(wt, 'site_official'))
   } finally {
-    removeWorktree(git, wt, log)
+    cleanupTmpWorktree(git, wt, log, added)
   }
 }
 

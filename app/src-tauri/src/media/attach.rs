@@ -275,8 +275,7 @@ pub async fn send_attachment_signed(relay: &Relay, http: &reqwest::Client, paylo
         crate::relay::build_send_body(&Value::Object(send), &relay.window_name())?
     };
 
-    // 要上傳網址也帶登入憑證：額度依寄件人分開算，本人以登入憑證判定（同信件的本人簽章）；沒登入就和以前一樣不帶
-    let init = relay.api_signed("attach_init", Some(init_body(&photo)), token).await.map_err(|e| explain(&e))?;
+    let init = relay.signed_optional("attach_init", Some(init_body(&photo)), token).await.map_err(|e| explain(&e))?;
     let id = init.get("id").and_then(Value::as_str).filter(|s| is_uuid(s)).ok_or("ASN 沒有給附件編號")?.to_string();
     let url = init.get("upload_url").and_then(Value::as_str).ok_or("ASN 沒有給上傳網址")?;
     if !same_host(url, relay.base()) {
@@ -298,12 +297,11 @@ pub async fn send_attachment_signed(relay: &Relay, http: &reqwest::Client, paylo
         m.insert("attachment_ids".into(), json!([id]));
     }
     if room.is_some() {
-        let sent = relay.api_signed("room_post", Some(body), token).await.map_err(|e| explain(&e))?;
+        let sent = relay.signed_optional("room_post", Some(body), token).await.map_err(|e| explain(&e))?;
         return Ok(json!({ "seq": sent.get("seq"), "attachment_id": id, "name": photo.name, "bytes": photo.bytes.len() }));
     }
     let body = if signed { body } else { crate::relay::without_person(body) };
-    let sent = relay.api_signed("send", Some(body), token).await.map_err(|e| explain(&e))?;
-    // 信已寄出但附件沒附上（#1205）：照樣回成功（信確實寄出了，畫面要照常顯示「我」那封），另帶 missing_note 讓畫面在下面加一行說缺哪個
+    let sent = relay.signed_optional("send", Some(body), token).await.map_err(|e| explain(&e))?;
     let mut out = json!({ "id": sent.get("id"), "attachment_id": id, "name": photo.name, "bytes": photo.bytes.len() });
     if let Some(msg) = missing_attachments_message(&missing_attachment_names(&[photo.name.clone()], &[id.clone()], &sent)) {
         out["missing_note"] = json!(msg);

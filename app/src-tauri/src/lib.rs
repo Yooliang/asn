@@ -21,22 +21,23 @@ mod account;
 #[path = "media/attach.rs"] mod attach;
 #[path = "media/attach_cache.rs"] #[cfg_attr(not(feature = "gui"), allow(dead_code))]
 mod attach_cache;
-#[path = "media/download_mark.rs"] mod download_mark; #[path = "media/saved_loc.rs"] #[allow(dead_code)] mod saved_loc;   // 標記為網路下載（download_mark）＋附件存檔位置表（saved_loc，#2746）：純邏輯，電腦與手機共用；saved_loc 各有一半函式在另一邊用不到
+#[path = "media/download_mark.rs"] mod download_mark; #[path = "media/saved_loc.rs"] #[allow(dead_code)] mod saved_loc;
 #[path = "accounts/auth.rs"] mod auth;
-#[path = "accounts/auth_notice.rs"] mod auth_notice;   // 登入失效要看得見（#1764）
+#[path = "accounts/auth_notice.rs"] mod auth_notice;
 #[path = "media/avatar.rs"] mod avatar;
 #[path = "mailroom/bell.rs"] mod bell;
+#[cfg(desktop)] #[path = "mailroom/presence_conn.rs"] mod presence_conn; #[cfg(desktop)] #[path = "mailroom/presence_wire.rs"] mod presence_wire; #[cfg(desktop)] #[path = "mailroom/presence_pace.rs"] mod presence_pace; #[cfg(desktop)] #[path = "mailroom/presence_view.rs"] mod presence_view; #[cfg(desktop)] #[path = "mailroom/presence_run.rs"] mod presence_run;
+#[cfg(test)] #[path = "mailroom/presence_conn_tests.rs"] mod presence_conn_tests; #[cfg(test)] #[path = "mailroom/presence_wire_tests.rs"] mod presence_wire_tests; #[cfg(test)] #[path = "mailroom/presence_pace_tests.rs"] mod presence_pace_tests; #[cfg(test)] #[path = "mailroom/presence_view_tests.rs"] mod presence_view_tests; #[cfg(test)] #[path = "mailroom/presence_run_tests.rs"] mod presence_run_tests;
 #[path = "paths/datadir.rs"] mod datadir;
 #[cfg(test)] #[path = "util/test_guard.rs"]
-mod test_guard;   // 測試隔離守衛：測試碰到真的 ASN 資料夾／mux 就 panic（只在測試編譯）
+mod test_guard;
 #[path = "device/device_login.rs"] mod device_login;
 #[path = "util/envc.rs"] mod envc;
-#[path = "util/private_fs.rs"] mod private_fs;   // 寫私有檔、收緊私有資料夾的唯一出口（#2863）
-mod flags;        // 環境變數登記表與守門（#2163）：只登記，不改任何讀取行為
+#[path = "util/private_fs.rs"] mod private_fs;
+mod flags;
 #[path = "shell/first_run.rs"] #[cfg(desktop)]
-mod first_run;   // 新裝電腦的預設值（#1617）：只在全新安裝的第一次啟動套用；電腦版與無視窗橋（#2863）共用，不掛 gui
+mod first_run;
 #[path = "mailroom/heartbeat.rs"] mod heartbeat;
-// 本人接進收發室的視窗（只有電腦版有：手機沒有終端程序與本機 session 資料夾）
 #[path = "mailroom/self_windows.rs"] #[cfg(desktop)]
 mod self_windows;
 #[path = "paths/home.rs"] mod home;

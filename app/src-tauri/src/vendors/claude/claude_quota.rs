@@ -364,9 +364,8 @@ fn fail_code_text(f: HttpFail) -> String {
     }
 }
 
-/// 讀這台目前登入的憑證；沒有或本機判斷已過期就回說明文字（不連網）
-fn shape_cred(home: &Path, now_ms: i64) -> Result<Vec<u8>, String> {
-    let cred = std::fs::read(claude_accounts::cred_path(home)).unwrap_or_default();
+fn shape_cred(home: &Path, cfg_env: Option<OsString>, now_ms: i64) -> Result<Vec<u8>, String> {
+    let cred = std::fs::read(live_cred_path(home, cfg_env)).unwrap_or_default();
     if token_of(&cred).is_none() {
         return Err("沒有可用的登入（找不到 access token），沒有查詢".into());
     }
@@ -376,10 +375,8 @@ fn shape_cred(home: &Path, now_ms: i64) -> Result<Vec<u8>, String> {
     Ok(cred)
 }
 
-/// `asn-cli claude-usage --shape`：讀這台目前登入的憑證，向額度端點查一次（跟正式查額度同一個 `HttpNet::usage`），只回欄位結構。
-/// 不印值、不印標頭；失敗只印狀態碼。本機判斷登入過期時不連網。
-pub fn shape_report(home: &Path, now_ms: i64, net: &dyn Net) -> String {
-    let cred = match shape_cred(home, now_ms) {
+pub fn shape_report(home: &Path, cfg_env: Option<OsString>, now_ms: i64, net: &dyn Net) -> String {
+    let cred = match shape_cred(home, cfg_env, now_ms) {
         Ok(c) => c,
         Err(msg) => return msg,
     };
@@ -389,10 +386,8 @@ pub fn shape_report(home: &Path, now_ms: i64, net: &dyn Net) -> String {
     }
 }
 
-/// `asn-cli claude-usage --profile-shape`：同上，但查帳號資料端點（`Net::profile`），印欄位結構。
-/// 字串寫成 `<字串>`；只有 `PROFILE_VALUE_KEYS` 白名單的固定代碼欄位會印實際值（用來比對免費或停訂帳號的回應）。
-pub fn profile_shape_report(home: &Path, now_ms: i64, net: &dyn Net) -> String {
-    let cred = match shape_cred(home, now_ms) {
+pub fn profile_shape_report(home: &Path, cfg_env: Option<OsString>, now_ms: i64, net: &dyn Net) -> String {
+    let cred = match shape_cred(home, cfg_env, now_ms) {
         Ok(c) => c,
         Err(msg) => return msg,
     };

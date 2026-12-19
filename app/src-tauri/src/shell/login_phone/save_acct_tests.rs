@@ -18,7 +18,7 @@ pub fn who(cred: &[u8]) -> Lookup {
 }
 
 fn emails(home: &Path) -> Vec<String> {
-    let mut v: Vec<String> = claude_accounts::list(home).into_iter().map(|a| a.email).collect();
+    let mut v: Vec<String> = claude_accounts::list_in(home, None).into_iter().map(|a| a.email).collect();
     v.sort();
     v
 }
@@ -58,7 +58,7 @@ async fn 授權成功後_帳號存進帳號庫_清單看得到() {
     assert_eq!(files.len(), 1);
     assert_log_clean(&rig.log());
     assert!(files[0].contains("FAKE-REFRESH-a@example.com"), "庫裡存的是授權後的權杖");
-    assert!(claude_accounts::list(home)[0].current);
+    assert!(claude_accounts::list_in(home, None)[0].current);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -80,7 +80,7 @@ async fn 授權前原帳號不在庫_先存起來_授權後兩個帳號都在庫
 }
 
 fn lib_cred_of(home: &Path, email: &str) -> String {
-    let dir = claude_accounts::list(home).into_iter().find(|a| a.email == email).map(|_| ()).map(|_| home.join(".asn/claude-accounts"));
+    let dir = claude_accounts::list_in(home, None).into_iter().find(|a| a.email == email).map(|_| ()).map(|_| home.join(".asn/claude-accounts"));
     let root = dir.unwrap();
     for e in std::fs::read_dir(root).unwrap().flatten() {
         if let Ok(f) = std::fs::read_to_string(e.path().join("account.json")) {

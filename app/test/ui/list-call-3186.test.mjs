@@ -7,6 +7,7 @@ import { cases } from '../partner-menu-cases.mjs'
 import { createHangUpOnBack, createPhoneCallApi } from '../../ui/lib/mobile/phone-call.mjs'
 import { createNarrowBack } from '../../ui/lib/roster/narrow-back.mjs'
 import { CALL_MARKER } from '../../ui/lib/call/call-session.mjs'
+import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 
 const { ChatPane } = await import('../../ui/lib/chat/chatpane.mjs')
 const hadVue = Object.getOwnPropertyDescriptor(globalThis, 'Vue')
@@ -236,7 +237,7 @@ function narrow({ skin, paneFace, call }) {
       const V = globalThis.Vue
       n = useNarrowChat({
         ui: V.reactive({ active: c.friend.id }), paneOnly: V.ref('chat'), mergedTabs: V.ref([c.friend]), skin: V.ref(skin), askBox: V.ref(null),
-        paneOf: () => paneFace, opsCtx: V.computed(() => c.ctx), refreshOpsCtx: () => {}, runOp: () => {}, openGroup: () => {}, call, isPhone: true,
+        paneOf: () => paneFace, opsCtx: V.computed(() => c.ctx), refreshOpsCtx: () => {}, runOp: () => {}, openGroup: () => {}, call, isPhone: true, caps: capsAndroid,
       })
       return () => V.h('i')
     },

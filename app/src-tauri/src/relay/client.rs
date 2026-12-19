@@ -13,6 +13,8 @@ impl Relay {
             presence: Mutex::new(("online".into(), String::new())), presence_slow: AtomicBool::new(false), presence_ok: AtomicBool::new(false), presence_closed: AtomicBool::new(false), update_requested: AtomicBool::new(false), setup_requested: Mutex::new(None), caps_sources: Mutex::new(Vec::new()),
             presence_wake: tokio::sync::Notify::new(), foreground_ms: AtomicU64::new(0), reports_foreground: cfg!(target_os = "android"), now_playing: Default::default(),
             ui_inbox_ms: AtomicU64::new(0), started_ms: crate::heartbeat::now_ms(), spool: Mutex::new(vec![]),
+            #[cfg(desktop)]
+            presence_link: Default::default(),
         }
     }
 
@@ -33,8 +35,7 @@ impl Relay {
         self.log_line(&server_error_line(name, status, attempt, body));
     }
 
-    /// 印到 stderr，接了記錄去處的話也寫進去
-    fn log_line(&self, line: &str) {
+    pub(super) fn log_line(&self, line: &str) {
         elog!("{line}");
         let sink = self.log_sink.lock().unwrap_or_else(|p| p.into_inner()).clone();
         if let Some(f) = sink {
@@ -109,9 +110,17 @@ impl Relay {
         if let Some(caps) = self.caps() {
             body["caps"] = caps;
         }
+        #[cfg(desktop)]
+        let ready_field = self.presence_ready_field();
+        #[cfg(desktop)]
+        if let Some(ready) = ready_field {
+            body["presence_ready"] = json!(ready);
+        }
         match self.api_with("asn_presence", Some(body), timeout).await {
             Ok(v) => {
                 self.presence_ok.store(true, Ordering::Relaxed);
+                #[cfg(desktop)]
+                self.presence_ready_sent(ready_field);
                 if self.presence_slow.swap(false, Ordering::Relaxed) {
                     self.log_line("asn_presence recovered: back to normal interval");
                 }

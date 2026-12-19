@@ -1,16 +1,10 @@
-// #1258 ① 發版前守門：驗 wezterm-pins.json 的 Linux 自建包（大小、SHA-256、建置來源證明、解開後的成員）。只在發版機或 CI 跑，要有 gh 與 xz。
-// 用法：node release/verify_wezterm_linux_pins.mjs [--pins <pins.json>] [--dl-dir <資料夾>] [--expect-self-built]
-//   --pins              指定 pins 檔（預設 build/wezterm-pins.json）；切換前可拿「填了候選值的副本」先驗
-//   --dl-dir            下載與暫存的資料夾；裡面已有同名檔就直接用（不重抓），沒有就下載進去（預設用系統暫存夾裡新建的資料夾）
-//   --expect-self-built pins 的 linux 段必須是自建版；還是上游版就失敗（切換之後的發版流程要帶這個）
-// 結束碼：0＝全部通過，或 linux 仍是上游版（會明確印出「略過」）；1＝有任何一項不符、清單是空的、或參數不對。
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { isMainScript } from '../build/lib/root.mjs'
 import { planFromPins, verifyLinuxPins, parseTar, downloadUrl, attestationArgs } from './wezterm_linux_pins.mjs'
+import { withOwnTmpDir } from './tmp_dir.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const DEFAULT_PINS = path.join(HERE, '..', 'build', 'wezterm-pins.json')
@@ -68,7 +62,6 @@ export function realIo(plan, dlDir, runGh = spawnSync, runXz = spawnSync, ghTime
   }
 }
 
-/** 主流程，回結束碼；log 與 io 可注入 */
 export async function main(argv, { log = console.log, errLog = console.error, makeIo = realIo } = {}) {
   let opts
   try { opts = parseArgs(argv) } catch (e) { errLog(String(e.message)); return 1 }
@@ -83,7 +76,7 @@ export async function main(argv, { log = console.log, errLog = console.error, ma
     log('Linux 仍為上游版，略過自建驗證（沒有驗任何東西；切到自建版後這支才會真的檢查）')
     return 0
   }
-  const dlDir = opts.dlDir ?? fs.mkdtempSync(path.join(os.tmpdir(), 'wezterm-linux-pins-'))
+  return withOwnTmpDir('wezterm-linux-pins-', opts.dlDir, log, async dlDir => {
   fs.mkdirSync(dlDir, { recursive: true })
   log(`驗證 ${plan.entries.length} 包（${plan.tag}，${plan.repo}）`)
   const { results, ok } = await verifyLinuxPins(plan, makeIo(plan, dlDir))
@@ -93,6 +86,7 @@ export async function main(argv, { log = console.log, errLog = console.error, ma
   }
   log(ok ? `全部 ${results.length} 包通過` : '有包沒通過：不可把這些雜湊寫進 pins 或發版')
   return ok ? 0 : 1
+  })
 }
 
 if (isMainScript(import.meta.url)) {

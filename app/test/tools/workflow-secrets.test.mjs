@@ -24,8 +24,8 @@ const GUARDS = [
   'app/test/tools/release-android-workflow-guard.test.mjs',
   'app/test/rust/release-rehearsal-guard.test.mjs',
   'app/test/logic/site-deploy-workflow-guard.test.mjs',
+  'app/test/logic/console-deploy-workflow-guard.test.mjs',
 ]
-/** 在第一個 steps: 底下插一個新步驟（content 是步驟的 env 那一行） */
 const withStep = (text, envLine) => {
   const out = text.replace(/\n {4}steps:\n/, `\n    steps:\n      - name: extra\n        env:\n          ${envLine}\n        run: echo hi\n`)
   assert.notEqual(out, text, '找不到 steps:，測試基準失效')
@@ -142,7 +142,7 @@ test('覆蓋：沒有專屬守門的 workflow 與共用 action，除 secrets.GIT
     assert.equal(m.length, 1, `${g} 要剛好有一個 FILE／RELEASE／REHEARSAL 常數指向它守的 workflow`)
     return m[0][1]
   })
-  assert.equal(new Set(guarded).size, GUARDS.length, '五份守門守的 workflow 不能重複')
+  assert.equal(new Set(guarded).size, GUARDS.length, '各份守門守的 workflow 不能重複')
   for (const f of guarded) assert.ok(fs.existsSync(new URL(f, root)), f)
   const all = [
     ...fs.readdirSync(new URL('.github/workflows/', root)).filter(f => /\.ya?ml$/.test(f)).map(f => `.github/workflows/${f}`),
@@ -250,6 +250,7 @@ test('接線：每份守門都引入這支並把原文（raw）與允許名單�
     'app/test/tools/release-android-workflow-guard.test.mjs': /secretUsageProblems\(raw, allowedSecrets\(FILE\)\)/,
     'app/test/rust/release-rehearsal-guard.test.mjs': /secretUsageProblems\(raw, \[\]\)/,
     'app/test/logic/site-deploy-workflow-guard.test.mjs': /secretUsageProblems\(raw, allowedSecrets\(FILE\)\)/,
+    'app/test/logic/console-deploy-workflow-guard.test.mjs': /secretUsageProblems\(raw, allowedSecrets\(FILE\)\)/,
   }
   assert.deepEqual(Object.keys(want).sort(), [...GUARDS].sort())
   for (const g of GUARDS) {

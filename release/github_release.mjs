@@ -1,9 +1,9 @@
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { execFileSync, spawn } from 'node:child_process'
 import { isMainScript } from '../build/lib/root.mjs'
+import { withOwnTmpDir } from './tmp_dir.mjs'
 
 export const REPO = 'Yooliang/asn'
 export const SITE_BASE = 'https://myasn.app'
@@ -92,14 +92,8 @@ export async function download(fetchFn, url, { idleTimeoutMs = DOWNLOAD_IDLE_TIM
 }
 
 export async function publishRelease({ tmp, ...args }) {
-  if (tmp) return publishIn(tmp, args)
-  const own = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-gh-release-'))
-  try { return await publishIn(own, args) } finally {
-    try { fs.rmSync(own, { recursive: true, force: true, maxRetries: 3 }) } catch (e) {
-      const said = `發版用的暫存資料夾 ${own} 刪不掉：${e?.message ?? e}`
-      try { (args.log ?? console.warn)(said) } catch { console.warn(said) }
-    }
-  }
+  const log = line => { try { (args.log ?? console.warn)(line) } catch { console.warn(line) } }
+  return withOwnTmpDir('asn-gh-release-', tmp, log, own => publishIn(own, args))
 }
 
 async function publishIn(tmp, { version, files, notes = '', target, gh, ghDownload, ghUpload, fetchFn = fetch, log = () => {}, downloadIdleTimeoutMs }) {
@@ -130,12 +124,15 @@ async function publishIn(tmp, { version, files, notes = '', target, gh, ghDownlo
     if (size === undefined) { await (ghUpload ?? defaultGhUpload(gh))(tag, w); log(`已上傳 ${w.name}（${w.size} 位元組）`) }
     else if (size !== w.size) throw new Error(`草稿 ${tag} 上已經有 ${w.name}，大小 ${size} 跟這次的 ${w.size} 不一樣：不覆蓋，請人工確認`)
   }
-  // 草稿不公開：用 gh 登入下載回來比對
   for (const w of want) {
     const dir = fs.mkdtempSync(path.join(tmp, 'dl-'))
-    await ghDownload(version, w.name, dir, { idleTimeoutMs: downloadIdleTimeoutMs, log })
-    const buf = fs.readFileSync(path.join(dir, w.name))
-    if (sha256(buf) !== w.sha256) throw new Error(`草稿 ${tag} 的 ${w.name} 下載回來的 sha256 跟本機的不一樣：不轉正式`)
+    try {
+      await ghDownload(version, w.name, dir, { idleTimeoutMs: downloadIdleTimeoutMs, log })
+      const buf = fs.readFileSync(path.join(dir, w.name))
+      if (sha256(buf) !== w.sha256) throw new Error(`草稿 ${tag} 的 ${w.name} 下載回來的 sha256 跟本機的不一樣：不轉正式`)
+    } finally {
+      try { fs.rmSync(dir, { recursive: true, force: true }) } catch (e) { log(`草稿下載比對的暫存資料夾 ${dir} 刪不掉：${e?.message ?? e}`) }
+    }
   }
   gh(['release', 'edit', tag, '--repo', REPO, '--draft=false', '--latest'])
   log(`${tag} 轉成正式版、設為 Latest`)

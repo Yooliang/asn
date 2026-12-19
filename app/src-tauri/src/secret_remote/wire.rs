@@ -46,27 +46,16 @@ impl Backend for Relay {
         Box::pin(async move { self.api("secret_request", Some(body)).await })
     }
     fn request_signed<'a>(&'a self, body: Value, token: &'a str) -> BoxFut<'a, Result<Value, String>> {
-        Box::pin(async move {
-            if token.is_empty() {
-                return Err(not_signed());
-            }
-            self.api_signed("secret_request", Some(body), Some(token)).await
-        })
+        Box::pin(async move { self.signed_required("secret_request", Some(body), Some(token), not_signed()).await })
     }
     fn fetch(&self, body: Value) -> BoxFut<'_, Result<Value, String>> {
         Box::pin(async move { self.api("secret_fetch", Some(body)).await })
     }
     fn pending<'a>(&'a self, token: Option<&'a str>) -> BoxFut<'a, Result<Value, String>> {
-        Box::pin(async move {
-            let t = token.filter(|t| !t.is_empty()).ok_or_else(not_signed)?;
-            self.api_signed("secret_pending", Some(json!({})), Some(t)).await
-        })
+        Box::pin(async move { self.signed_required("secret_pending", Some(json!({})), token, not_signed()).await })
     }
     fn reply<'a>(&'a self, body: Value, token: Option<&'a str>) -> BoxFut<'a, Result<Value, String>> {
-        Box::pin(async move {
-            let t = token.filter(|t| !t.is_empty()).ok_or_else(not_signed)?;
-            self.api_signed("secret_reply", Some(body), Some(t)).await
-        })
+        Box::pin(async move { self.signed_required("secret_reply", Some(body), token, not_signed()).await })
     }
 }
 

@@ -127,3 +127,12 @@ test('#3584 Linux 重跑：主線已有同簽章同網址的 Linux 項→原樣�
   assert.throws(() => mergeLinuxLatest({ latestText: have, version: '0.3.22', signature: 'S', url: 'other', allowSame: true }), /已經有/)
   assert.doesNotThrow(() => mergeLinuxLatest({ latestText: have, version: '0.3.22', signature: 'x', url: 'x', precheck: true }))
 })
+
+test('#5159 官網檔推主線：mkTmp 回既有空資料夾，推完資料夾不留', async () => {
+  const c = mkWorld()
+  const wt = path.join(c.root, 'wt-existing')
+  fs.mkdirSync(wt)
+  const r = await callPush(c, { mkTmp: () => wt })
+  assert.equal(r.pushed, true)
+  assert.equal(fs.existsSync(wt), false)
+})

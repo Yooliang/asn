@@ -2,7 +2,7 @@
 
 專案：Supabase `asn`，區域東京，專案代號 `etccgmkrosbzpltudlgt`。
 函式網址：`https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay`
-預設連線網址：`https://relay.myasn.app`（Cloudflare Worker 轉發：`/auth/v1`、`/realtime/v1`（含 WebSocket）、`/storage/v1`、`/rest/v1`、`/graphql/v1` 原樣轉 Supabase，其餘轉 relay 函式）。上面的舊網址照常可用，舊版 App 繼續打舊網址不受影響；沒有設定環境變數、也沒存網址的安裝，升級後預設就改走新網域（附件簽名網址仍是 Supabase 的主機，用戶端認這一對官方主機）。自己存的是舊預設網址的裝置，升級後自動改走新網域並記一行 log（雲端代理的 `relay.env` 由 `claim.mjs` 改寫）；自訂網址照舊不動。
+預設連線網址：`https://relay.myasn.app`（Cloudflare Worker 轉發，程式在 `cloudflare/relay-proxy/`：`/auth/v1`、`/realtime/v1`（含 WebSocket）、`/storage/v1`、`/rest/v1`、`/graphql/v1` 原樣轉 Supabase，其餘轉 relay 函式）。上面的舊網址照常可用，舊版 App 繼續打舊網址不受影響；沒有設定環境變數、也沒存網址的安裝，升級後預設就改走新網域（附件簽名網址照入口分流：經 relay.myasn.app 進來的請求，Worker 帶 `x-asn-entry-host: relay.myasn.app` 標頭，後台發 relay.myasn.app 主機的簽名網址；直連 Supabase 的舊版照舊拿 Supabase 主機，用戶端認這一對官方主機。標頭只決定簽名網址的主機，不做身分或權限判斷）。自己存的是舊預設網址的裝置，升級後自動改走新網域並記一行 log（雲端代理的 `relay.env` 由 `claim.mjs` 改寫）；自訂網址照舊不動。
 
 入口請求量怎麼量（Cloudflare 當天數＋資料庫各動作次數，降量版本上線後照著量）：[relay/入口請求量量法.md](relay/入口請求量量法.md)。
 
@@ -28,7 +28,7 @@ supabase/
 |---|---|
 | `tenants` | 租戶（舊租戶序號 1＋每個登入帳號各一個，見 [AUTH.md](AUTH.md)）；含序號、`id_prefix` 與 `owner_user` |
 | `account_events` | 帳號動作稽核（建租戶、建節點、認領、換金鑰；不含金鑰） |
-| `nodes` | 節點：代號、名稱、`key_hash`、`bell_topic`、種類、角色（owner／member）、`can_invite`、`can_roster`、狀態（active／left）、`last_seen_at`、頭像、所在設備名稱、**`owner_user`**（對應 `auth.users`，可為空＝尚未認領）、`device_id`（登入建立的節點才有）、`created_via` |
+| `nodes` | 節點：代號、名稱、`key_hash`、`bell_topic`、種類、角色（owner／member）、`can_invite`、`can_roster`、狀態（active／left）、`last_seen_at`、頭像、所在設備名稱、**`owner_user`**（對應 `auth.users`，可為空＝尚未認領）、`device_id`（登入建立的節點才有）、`created_via`、`presence_ready_at`（這台回報「已支援名單忙閒走新方式」的時間，超過名單鈴設定表的 `ready_seconds`（預設 180 秒）當沒支援，#5111） |
 | `invites` | 一次性邀請碼（只存雜湊，15 分鐘失效） |
 | `register_attempts` | 註冊限流計數 |
 | `messages` | 一對一訊息：寄收節點與視窗、內文（≤ 20,000 字）、`reply_to`、`expects_reply`、`created_at／delivered_at／acked_at` |
@@ -168,6 +168,7 @@ node <新版目錄>/release/backend_deploy.mjs fn --record-only
 - **發 relay 函式之前一定對帳**：部署指令會先跑 `node supabase/tools/schema-check.mjs`（回退除外；要先 `supabase link`、裝 pglite，見上面的準備）。結束碼 0 才發；1＝它列出是哪幾支 migration 沒套齊，處理完重跑；2＝沒對成，一樣不發。它比 `public`、`relay` 的函式（本體、回傳型別、security definer、函式層級的設定）、欄位、索引、約束；索引連有沒有建好也比，建到一半失敗留下的無效索引會列成「正式庫的索引無效（建到一半失敗），要刪掉重建」（#5184）；只改資料、排程、觸發器、權限、RLS 的 migration 它看不到，那幾種套完自己查。
 - 套一支 migration 之後，在對應的 PR 或單上留一行「已套用（時間、驗證結果）」。
 - migration 只新增檔案，已套用的不改；每個 migration 盡量附回復做法（見 `supabase/rollback/` 的寫法）。
+- 名單鈴分流（#5111，`20261219140000_roster_bell_split.sql`）：開關在名單鈴設定表的 `status_skip_ready`，預設關；要關回現況，把它改回 false 即可，不用發版也不用回復檔。回復檔 `supabase/rollback/20261219140000_roster_bell_split_down.sql` 把兩支函式逐字換回 `20261219120000_roster_bell_merge.sql` 的版本並拿掉新欄位；回復後 Edge 的 `asn_relay_set_presence_ready` 會找不到函式，只記 log，不影響在線回報。
 - `supabase/.temp/` 是 CLI 的本機暫存，已列入 `.gitignore`。
 - 後端單元測試：`cd supabase/functions && deno test -A _shared/`。
 - 型別檢查（CI 也跑）：`cd supabase/functions && deno check */index.ts`。

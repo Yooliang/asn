@@ -2,8 +2,7 @@ import { createPhoneSaved } from '../../lib/mobile/mobile-saved.mjs'
 import { openDownloadsOnPhone, savePhotoOnPhone } from '../../lib/mobile/mobile.mjs'
 import { sharePhoto } from '../../lib/photo/photo-inline.mjs'
 
-export function createListPhotoApi({ isPhone, desktop, phone, bridge, log = () => {} }) {
-  if (!isPhone) return desktop
+export function createPhonePhotoApi({ phone, bridge, log = () => {} }) {
   const saved = createPhoneSaved({
     api: phone,
     exportSaved: path => savePhotoOnPhone(path, bridge),

@@ -68,7 +68,7 @@ export function createAuthPending({ read = () => undefined, reload = async () =>
     if (!marked.length) return reports
     const out = { ...reports }
     for (const [node, e] of marked) {
-      const authState = { phase: e.phase, kind: NOTE_KIND[e.phase], text: AUTH_PENDING_TEXT[e.phase] }
+      const authState = { phase: e.phase, kind: NOTE_KIND[e.phase], text: AUTH_PENDING_TEXT[e.phase], ...(e.account ? { account: e.account } : {}) }
       const accounts = (out[node].accounts ?? []).map(a => (e.lost.includes(a.email) && a.login_failed === true ? { ...a, auth_state: authState } : a))
       out[node] = { ...out[node], accounts, authState }
     }

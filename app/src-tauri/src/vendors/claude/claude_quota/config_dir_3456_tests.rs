@@ -119,3 +119,38 @@ fn 設定資料夾沒登入後登入_下一輪立刻查_不等排程() {
     assert_eq!(state_view(h.path(), Some(cfg.path().into()))["email"], "b@x.test");
     assert_eq!(state_view(h.path(), Some(cfg.path().into()))["status"], "ok");
 }
+
+#[test]
+fn shape_除錯指令_設了設定資料夾_讀那邊的憑證_不讀家目錄() {
+    let _g = GUARD.lock().unwrap_or_else(|e| e.into_inner());
+    let h = home("a@x.test", NOW - 1);
+    let cfg = tempfile::tempdir().unwrap();
+    login(cfg.path(), "b@x.test");
+    std::fs::write(cfg.path().join(".credentials.json"), cred_json(NOW + 86_400_000)).unwrap();
+    let f = serve(profile_ok("b@x.test"), usage_ok());
+    let usage = shape_report(h.path(), Some(cfg.path().into()), NOW, &f.net);
+    assert!(usage.contains("five_hour") && !usage.contains("過期"), "家目錄憑證已過期，查得到表示用的是設定資料夾那份：{usage}");
+    let f = serve(profile_ok("b@x.test"), usage_ok());
+    let profile = profile_shape_report(h.path(), Some(cfg.path().into()), NOW, &f.net);
+    assert!(profile.contains("organization") && !profile.contains("過期"), "{profile}");
+    assert!(shape_report(h.path(), None, NOW, &f.net).contains("過期"), "沒設設定資料夾時照舊讀家目錄");
+}
+
+#[test]
+fn shape_除錯指令_設定資料夾沒有登入檔_退回家目錄() {
+    let _g = GUARD.lock().unwrap_or_else(|e| e.into_inner());
+    let h = home("a@x.test", NOW + 86_400_000);
+    let cfg = tempfile::tempdir().unwrap();
+    std::fs::write(cfg.path().join(".credentials.json"), cred_json(NOW - 1)).unwrap();
+    let f = serve(profile_ok("a@x.test"), usage_ok());
+    let usage = shape_report(h.path(), Some(cfg.path().into()), NOW, &f.net);
+    assert!(usage.contains("five_hour") && !usage.contains("過期"), "設定資料夾沒有 .claude.json 就跟帳號回報一樣看家目錄：{usage}");
+}
+
+#[test]
+fn shape_除錯指令_命令列把設定資料夾傳下去() {
+    let cmd = include_str!("../../../cli/claude_usage_cmd.rs");
+    assert!(cmd.contains("let cfg_env = crate::claude_dirs::env_value();"), "設定資料夾要從唯一出口取");
+    assert!(cmd.contains("shape_report(&home, cfg_env, now, &net)"));
+    assert!(cmd.contains("profile_shape_report(&home, cfg_env, now, &net)"));
+}

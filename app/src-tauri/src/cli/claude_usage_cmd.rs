@@ -20,13 +20,13 @@ pub async fn main(args: &[String], _env: &Env, io: &mut Io<'_>) -> R<i32> {
     }
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
     let home = crate::claude_accounts::claude_home();
-    // 查詢是阻塞的（另開執行緒跑），不佔用非同步執行緒
+    let cfg_env = crate::claude_dirs::env_value();
     let out = tokio::task::spawn_blocking(move || {
         let net = crate::claude_quota::HttpNet::real();
         if profile {
-            crate::claude_quota::profile_shape_report(&home, now, &net)
+            crate::claude_quota::profile_shape_report(&home, cfg_env, now, &net)
         } else {
-            crate::claude_quota::shape_report(&home, now, &net)
+            crate::claude_quota::shape_report(&home, cfg_env, now, &net)
         }
     })
     .await

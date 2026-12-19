@@ -161,10 +161,12 @@ pub async fn launch_cwd_candidates(data_dir: PathBuf) -> Result<Vec<String>, Str
     .await
 }
 
-/// 「瀏覽…」選好的資料夾：經 [`cwds::validate_cwd`] 驗證（存在、是資料夾、不超過上限）後寫進本機白名單；回傳正規化後的路徑。
-/// 已經在清單裡的不算錯（開新夥伴對話框挑到舊資料夾照樣選得到）。
-pub async fn launch_cwd_add(data_dir: PathBuf, cwd: String) -> Result<String, String> {
-    blocking_timeout(move || match cwds::add_validated(&data_dir, &cwd) {
+pub fn launch_cwd_needs_root_consent(data_dir: &std::path::Path, cwd: &str) -> bool {
+    cwds::resolved_is_disk_root(cwd) && !cwds::in_prefs_allow(data_dir, cwd)
+}
+
+pub async fn launch_cwd_add(data_dir: PathBuf, cwd: String, root_consented: bool) -> Result<String, String> {
+    blocking_timeout(move || match cwds::add_validated(&data_dir, &cwd, root_consented) {
         Ok(p) => Ok(p),
         Err(cwds::CwdReject::Duplicate(p)) => Ok(p),
         Err(e) => {
@@ -241,12 +243,9 @@ pub fn launch_prefs_set_checked(data_dir: &std::path::Path, prefs: Value) -> Res
     })?
 }
 
-/// 遠端開新夥伴。有登入就帶本人簽章（成員角色的電腦不帶，後台回 403 forbidden；跟 [`relay_launchers`] 一樣），沒登入照舊不帶。
-/// 錯誤一律換成白話（[`launch_error_text`]），畫面不會看到動作名與 HTTP 字樣；原文（只有動作名、狀態碼、後台的錯誤代碼，不含金鑰與內文）先交給 `log` 留底，
-/// 不然下次遇到不認得的錯誤，畫面只剩一句「沒成功」，也沒有任何地方能查
 pub async fn relay_launch(relay: &Relay, body: Value, token: Option<&str>, log: &(dyn Fn(String) + Sync)) -> Result<Value, String> {
     let signed = token.is_some_and(|t| !t.is_empty());
-    relay.api_signed("launch", Some(body), token).await.map_err(|e| {
+    relay.signed_optional("launch", Some(body), token).await.map_err(|e| {
         log(format!("開新夥伴失敗：{e}（{}）", if signed { "有帶本人簽章" } else { "沒登入，沒帶簽章" }));
         launch_error_text(&e, signed)
     })
@@ -285,13 +284,13 @@ pub fn launch_error_text(e: &str, signed: bool) -> String {
 
 pub async fn relay_launchers(relay: &Relay, ids: Option<Vec<String>>, token: Option<&str>) -> Result<Value, String> {
     let body = ids.map(|v| json!({ "ids": v }));
-    relay.api_signed("launchers", body, token).await
+    relay.signed_optional("launchers", body, token).await
 }
 
 pub async fn relay_launch_cancel(relay: &Relay, id: &str, token: Option<&str>, log: &(dyn Fn(String) + Sync)) -> Result<Value, String> {
     let signed = token.is_some_and(|t| !t.is_empty());
     let body = crate::relay::build_launch_cancel_body(id)?;
-    relay.api_signed("launch_cancel", Some(body), token).await.map_err(|e| {
+    relay.signed_optional("launch_cancel", Some(body), token).await.map_err(|e| {
         log(format!("取消開窗失敗：{e}（{}）", if signed { "有帶本人簽章" } else { "沒登入，沒帶簽章" }));
         launch_cancel_error_text(&e, signed)
     })

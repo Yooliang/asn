@@ -16,8 +16,7 @@ fn 能力只經一個出口送_一個來源一個名字() {
     assert_eq!(setup.matches("set_caps_source(").count(), 2);
     assert!(setup.contains("set_caps_source(perm_remote::ASK_SHOW_CAP, std::sync::Arc::new(perm_remote::show_caps))"));
     assert!(setup.contains("set_caps_source(perm_remote::ASK_SERVE_CAP, std::sync::Arc::new(perm_remote::serve_caps))"));
-    let me = include_str!("perm_remote.rs");
-    let me = me.split("#[cfg(test)]\nmod tests").next().unwrap();
+    let me = crate::settings::src_scan::prod_source(include_str!("perm_remote.rs"));
     assert_eq!(me.matches("set_caps_source(").count(), 0, "這個檔只提供來源，不自己註冊");
 }
 
@@ -163,8 +162,7 @@ fn 輪詢本體只有一份_視窗版只是呼叫它() {
     assert!(setup.contains("perm_remote::run_poller("));
     assert!(!setup.contains("perm_remote::Tracker"), "迴圈本體在 perm_remote，這裡不另寫一份");
     assert!(!setup.contains("perm_req_take"));
-    let me = include_str!("perm_remote.rs");
-    let me = me.split("#[cfg(test)]\nmod tests").next().unwrap();
+    let me = crate::settings::src_scan::prod_source(include_str!("perm_remote.rs"));
     assert_eq!(me.matches("pub async fn run_poller(").count(), 1);
     assert_eq!(me.matches("Tracker::default()").count(), 1);
 }
