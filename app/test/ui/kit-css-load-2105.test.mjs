@@ -223,3 +223,56 @@ test('#2105 kit.css 載入判定：foreign content 內 HTML 名稱分 namespace�
     `<svg><template><div>${real}</div></template></svg>`,
   ]) assert.equal(loadsKitCss(html), true, html)
 })
+
+test('#2105 kit.css 載入判定：integration point 內未關閉 HTML 元素擋 ancestor 結束標籤、MathML text integration 內 mglyph 與 malignmark 分 namespace', () => {
+  const base = '<base href="https://example.com/">'
+  const kitB = `<link rel="stylesheet" title="B" href="${kit}">`
+  const ancestors = [
+    ['<svg><foreignObject>', '</foreignObject>', '</svg>'],
+    ['<svg><desc>', '</desc>', '</svg>'],
+    ['<math><mi>', '</mi>', '</math>'],
+    ['<math><annotation-xml encoding="text/html">', '</annotation-xml>', '</math>'],
+  ]
+  for (const html of [
+    ...ancestors.flatMap(([open, close, outer]) => ['div', 'span', 'foo', 'p'].map(t => `${open}<${t}>${close}${base}${outer}${real}`)),
+    `<svg><foreignObject><div><svg></div>${base}</foreignObject></svg>${real}`,
+    `<svg><foreignObject><span><svg></span>${base}</foreignObject></svg>${real}`,
+    `<math><mi><div><math></div>${base}</mi></math>${real}`,
+    `<svg><foreignObject><div/></foreignObject>${base}</svg>${real}`,
+    `<math><mi><span/></mi>${base}</math>${real}`,
+    ...['mi', 'mo', 'mn', 'ms', 'mtext'].flatMap(t => ['mglyph', 'malignmark'].map(m => `<math><${t}><${m}/>${base}</${t}></math>${real}`)),
+    `<math><annotation-xml encoding="text/html"><mglyph>${base}</mglyph></annotation-xml></math>${real}`,
+    `<math><annotation-xml encoding="text/html"><mglyph/>${base}</annotation-xml></math>${real}`,
+    `<math><annotation-xml encoding="application/xhtml+xml"><malignmark>${base}</malignmark></annotation-xml></math>${real}`,
+    `<math><annotation-xml encoding="text/html"><mglyph><style title="A">x</style></mglyph></annotation-xml></math>${kitB}`,
+    `<svg><foreignObject><mglyph>${base}</mglyph></foreignObject></svg>${real}`,
+    `<math><mi><div><mglyph>${base}</mglyph></div></mi></math>${real}`,
+    `<math><mi><mglyph></mglyph>${base}</mi></math>${real}`,
+    `<math><mi><mglyph/><style title="A">x</style></mi></math>${kitB}`,
+    `<math><mi><mglyph><div>${base}</div></mglyph></mi></math>${real}`,
+    `<math><mi><mglyph><span>${base}</span></mglyph></mi></math>${real}`,
+    `<math><mi><mglyph><meta http-equiv="default-style" content="A"></mglyph></mi></math>${kitB}`,
+    `<svg><title><div></title>${base}</svg>${real}`,
+    `<svg><foreignObject><div></foreignObject></svg>${base}${real}`,
+    `<math><annotation-xml encoding="text/html"><mglyph></annotation-xml>${base}</math>${real}`,
+    `<svg><foreignObject><mglyph></foreignObject>${base}</svg>${real}`,
+    `<math><mi><foo/></mi>${base}</math>${real}`,
+  ]) assert.equal(loadsKitCss(html), false, html)
+  for (const html of [
+    ...ancestors.flatMap(([open, close, outer]) => ['div', 'span', 'foo', 'p'].map(t => `${open}<${t}></${t}>${close}${base}${outer}${real}`)),
+    `<svg><foreignObject><br></foreignObject>${base}</svg>${real}`,
+    `<svg><foreignObject><img src="x"></foreignObject>${base}</svg>${real}`,
+    `<svg><foreignObject><div><svg></svg></div></foreignObject>${base}</svg>${real}`,
+    `<svg><foreignObject><div><svg></div></foreignObject>${base}</svg>${real}`,
+    ...['mi', 'mo', 'mn', 'ms', 'mtext'].flatMap(t => ['mglyph', 'malignmark'].map(m => `<math><${t}><${m}>${base}</${m}></${t}></math>${real}`)),
+    `<math><mi><mglyph><style title="A">x</style></mglyph></mi></math>${kitB}`,
+    `<math><mtext><malignmark><style title="A">x</style></malignmark></mtext></math>${kitB}`,
+    `<math><mi><mglyph><mglyph></mglyph>${base}</mglyph></mi></math>${real}`,
+    `<math><mi><malignmark><foo>${base}</foo></malignmark></mi></math>${real}`,
+    `<svg><foreignObject><div></foreignObject></div></foreignObject>${base}</svg>${real}`,
+    `<svg><foreignObject><wbr></foreignObject>${base}</svg>${real}`,
+    `<math><mi><mglyph src=x/>${base}</mglyph></mi></math>${real}`,
+    `<math><mi><mglyph><foo><style title="A">x</style></foo></mglyph></mi></math>${kitB}`,
+    `<math><mi><mglyph><link rel="stylesheet" title="A" href="other.css"></mglyph></mi></math>${kitB}`,
+  ]) assert.equal(loadsKitCss(html), true, html)
+})

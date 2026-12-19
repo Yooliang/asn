@@ -9,6 +9,8 @@ const SVG_INTEGRATION = new Set(['foreignobject', 'desc', 'title'])
 const MATH_INTEGRATION = new Set(['mi', 'mo', 'mn', 'ms', 'mtext'])
 const BREAKOUT = new Set(['b', 'big', 'blockquote', 'body', 'br', 'center', 'code', 'dd', 'div', 'dl', 'dt', 'em', 'embed', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'head', 'hr', 'i', 'img', 'li', 'listing', 'menu', 'meta', 'nobr', 'ol', 'p', 'pre', 'ruby', 's', 'small', 'span', 'strong', 'strike', 'sub', 'sup', 'table', 'tt', 'u', 'ul', 'var'])
 const MEDIA_OK = new Set(['all', 'screen', 'only all', 'only screen', 'not print', 'not speech'])
+const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'keygen', 'link', 'meta', 'param', 'source', 'track', 'wbr'])
+const MATHML_GLYPH = new Set(['mglyph', 'malignmark'])
 
 function parseTag(html, at) {
   let i = at + 1
@@ -110,6 +112,7 @@ function rawTextEnd(html, at, name) {
 }
 
 function entryName(entry) {
+  if (entry.startsWith('html:')) return entry.slice(5)
   if (entry.startsWith('integration:')) return entry.slice(12)
   if (entry.startsWith('foreign-svg:')) return entry.slice(12)
   if (entry.startsWith('foreign-math:')) return entry.slice(13)
@@ -118,6 +121,7 @@ function entryName(entry) {
 
 function contextOf(stack) {
   for (let k = stack.length - 1; k >= 0; k--) {
+    if (stack[k].startsWith('html:')) continue
     if (stack[k].startsWith('integration:')) return 'integration'
     if (stack[k] === 'svg' || stack[k].startsWith('foreign-svg:')) return 'foreign-svg'
     if (stack[k] === 'math' || stack[k].startsWith('foreign-math:')) return 'foreign-math'
@@ -175,6 +179,7 @@ function collectTags(html) {
       }
       if (matchAt === -1 || matchAt < templateAt || (matchAt < modeAt && tag.name !== 'template')) continue
       const matched = stack[matchAt]
+      if (!matched.startsWith('html:') && matched !== 'template' && stack.slice(matchAt + 1).some(entry => entry.startsWith('html:'))) continue
       stack.length = matchAt
       if (matched === 'frameset' && !stack.length) return tags
       continue
@@ -201,11 +206,11 @@ function collectTags(html) {
         while (stack.length && (stack[stack.length - 1] === 'svg' || stack[stack.length - 1] === 'math' || stack[stack.length - 1].startsWith('foreign-'))) stack.pop()
         if (tag.name === 'meta' && !stack.length) tags.push(tag)
         else if (tag.name === 'meta' && contextOf(stack) === 'integration' && !stack.some(entry => entry === 'template' || entry === 'select' || entry === 'frameset')) tags.push({ ...tag, effectOnly: true })
+        else if (contextOf(stack) === 'integration' && !VOID.has(tag.name)) stack.push(`html:${tag.name}`)
         continue
       }
       if (tag.name === 'style' && context === 'foreign-svg' && !inertAncestor) tags.push({ ...tag, effectOnly: true })
-      if (!tag.selfClosing && (tag.name === 'svg' || tag.name === 'math')) stack.push(tag.name)
-      else if (!tag.selfClosing && (RAW_TEXT.has(tag.name) || CONTAINER.has(tag.name) || tag.name === 'plaintext' || tag.name === 'annotation-xml')) stack.push(context === 'foreign-svg' ? `foreign-svg:${tag.name}` : `foreign-math:${tag.name}`)
+      if (!tag.selfClosing) stack.push(tag.name === 'svg' || tag.name === 'math' ? tag.name : `${context}:${tag.name}`)
       continue
     }
     if (tag.name === 'plaintext') return tags
@@ -220,8 +225,14 @@ function collectTags(html) {
       stack.push(tag.name)
       continue
     }
+    const top = stack[stack.length - 1] ?? ''
+    if (context === 'integration' && MATHML_GLYPH.has(tag.name) && top.startsWith('integration:') && MATH_INTEGRATION.has(entryName(top))) {
+      if (!tag.selfClosing) stack.push(`foreign-math:${tag.name}`)
+      continue
+    }
     if (!stack.length) tags.push(tag)
     else if (context === 'integration' && !inertAncestor && (tag.name === 'base' || tag.name === 'meta' || tag.name === 'link')) tags.push({ ...tag, effectOnly: true })
+    if (context === 'integration' && !VOID.has(tag.name)) stack.push(`html:${tag.name}`)
   }
   return tags
 }
