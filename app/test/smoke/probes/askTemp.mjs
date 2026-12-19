@@ -41,7 +41,7 @@ const source = () => `(async () => {
     if (!dev || dev.disabled) return fail('第 1 頁選不到「辦公室」');
     await real({ click: at(dev) }, 400);
     await real({ click: at(btn('下一步')) }, 500);
-    const claude = [...dlg().querySelectorAll('.pmodel')].find(x => txt(x.querySelector('.pmodel-lb')) === 'Claude' && vis(x));
+    const claude = [...dlg().querySelectorAll('.asn-choice')].find(x => txt(x.querySelector('.asn-choice-lb')) === 'Claude' && vis(x));
     if (claude && !claude.className.includes('on')) { claude.click(); await sleep(250) }
     await real({ click: at(btn('下一步')) }, 500);
     const nameInput = dlg().querySelector('input[aria-label="夥伴名字"]');

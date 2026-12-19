@@ -18,7 +18,7 @@ test('#1763 R10b 開新夥伴對話框：沒有舊按鈕、舊提示 class', () 
   assert.ok(d.length > 500, '切到的區塊太短，守門會是空的')
   assert.ok(!/aero-btn|partner-hint|partner-err/.test(d))
   const hand = d.match(/<button\b[^>]*>/g) || []
-  assert.ok(hand.length > 0 && hand.every(b => /class="(pdevice|pmodel)"/.test(b)), '除了選設備、選廠牌的卡片，不該再有手寫按鈕')
+  assert.ok(hand.length > 0 && hand.every(b => /class="pdevice"/.test(b)), '除了選設備的卡片，不該再有手寫按鈕；廠牌卡走共用的選項卡')
 })
 
 test('#1763 R10b 開新夥伴對話框：按鈕走共用 asn-button，排列走 asn-actions', () => {

@@ -28,14 +28,14 @@ export const dlaunchProbeSource = ({ step = 2, termServer = true } = {}) => `(as
     // 只看畫面上看得到的字（innerText 不含被收起的第 3 頁）
     const shown = dlg().innerText.replace(/\\s+/g, ' ');
     if (shown.includes('運行')) return { ok: false, why: '對話框畫面上還寫著「運行」：' + shown.slice(0, 160) };
-    const cardInfo = c => ({ label: txt(c.querySelector('.pmodel-lb')), tag: txt(c.querySelector('.pmodel-tag')), disabled: c.disabled === true })
+    const cardInfo = c => ({ label: txt(c.querySelector('.asn-choice-lb')), tag: txt(c.querySelector('.asn-choice-tag')), disabled: c.disabled === true })
     const got = cards().map(c => { const i = cardInfo(c); return i.label + '/' + i.tag + '/' + (i.disabled ? '灰' : '可') }).join('、');
     const wantCards = 'Claude//可、Codex/尚未登入/可、Gemini/無終端畫面/可、Grok/尚未安裝/灰、DeepSeek/尚未安裝/灰、MiniMax/尚未安裝/灰';
     if (got !== wantCards) return { ok: false, why: '廠牌卡與標示不對：' + got + '（應為 ' + wantCards + '）' };
     // 標示在卡片右邊、跟名稱同一行
     for (const c of cards()) {
-      const tag = c.querySelector('.pmodel-tag'); if (!tag) continue;
-      const a = c.querySelector('.pmodel-lb').getBoundingClientRect(), b = tag.getBoundingClientRect(), box = c.getBoundingClientRect();
+      const tag = c.querySelector('.asn-choice-tag'); if (!tag) continue;
+      const a = c.querySelector('.asn-choice-lb').getBoundingClientRect(), b = tag.getBoundingClientRect(), box = c.getBoundingClientRect();
       if (Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) > 8) return { ok: false, why: '標示跟名稱不在同一行：' + txt(c) };
       if (b.left < a.right - 0.5 || b.right > box.right + 0.5) return { ok: false, why: '標示不在卡片右邊：' + txt(c) };
       if (c.scrollWidth > c.clientWidth + 1) return { ok: false, why: '卡片字被切掉：' + txt(c) };
@@ -45,7 +45,7 @@ export const dlaunchProbeSource = ({ step = 2, termServer = true } = {}) => `(as
     for (const c of cards().filter(x => x.disabled)) { c.click(); await sleep(60) }
     if (!cards()[0].className.includes('on') || cards().filter(c => c.className.includes('on')).length !== 1) return { ok: false, why: '點反灰的卡片之後選取變了' };
     // 尚未登入的（Codex）只標字樣、不反灰：點了選得起來（偵測可能是快取，不能擋人），再點回 Claude；標示用主色、跟反灰的尚未安裝分開
-    const codexTag = cards()[1].querySelector('.pmodel-tag'), missTag = cards()[3].querySelector('.pmodel-tag');
+    const codexTag = cards()[1].querySelector('.asn-choice-tag'), missTag = cards()[3].querySelector('.asn-choice-tag');
     if (cards()[1].className.includes('off') || getComputedStyle(cards()[1]).opacity !== '1') return { ok: false, why: '尚未登入的 Codex 卡片被反灰了' };
     if (getComputedStyle(codexTag).color === getComputedStyle(missTag).color) return { ok: false, why: '尚未登入與尚未安裝的字樣顏色一樣，分不出來' };
     cards()[1].click(); await sleep(150);

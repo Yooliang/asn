@@ -224,7 +224,7 @@ fn _4215_自動送鍵入口盤點_切換模型框開著不會被自動送的_ent
         ("send_enter", &["launch/term/login_send.rs", "launch/wezterm/cli_ops.rs"]),
         ("send_line", &["launch/term/read.rs", "launch/wezterm/cli_ops.rs"]),
         ("send_input", &["launch/term/login_send.rs", "launch/term/read.rs", "launch/wezterm/cli_ops.rs"]),
-        ("send_bytes", &["launch/term/screen_actions.rs", "launch/term/status.rs", "launch/wezterm/cli_ops.rs"]),
+        ("send_bytes", &["launch/term/login_send.rs", "launch/term/screen_actions.rs", "launch/term/status.rs", "launch/wezterm/cli_ops.rs"]),
         ("send_raw", &["launch/wezterm/cli_ops.rs"]),
         ("\"send-text\"", &["launch/wezterm/cli_ops.rs"]),
         ("confirm_send", &["launch/term/read.rs", "lib/partner_cmds.rs", "view/term_remote.rs"]),
