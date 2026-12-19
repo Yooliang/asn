@@ -103,6 +103,9 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     }
 
     fn login_code_clear(&self, snap: &SessionSnap, title: &str, want: &str) -> bool {
+        if self.login_code_view(title, want).is_err() {
+            return true;
+        }
         let Ok(dir) = self.dir() else { return false };
         let w = self.wez(&dir);
         w.send_bytes(&snap.window.sock, snap.pane_id, CLEAR_LINE).is_ok() && self.login_code_wait(|| self.login_code_view(title, want).is_ok_and(|(_, page)| page.input_empty))

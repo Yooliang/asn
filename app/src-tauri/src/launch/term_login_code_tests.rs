@@ -107,7 +107,7 @@ fn _3867_輸入列原本有字_先清掉才送_清不掉就不送() {
     let rig = rig_with(typed());
     let hash = want(&rig);
     *rig.runner.inner.screen.borrow_mut() = GONE.into();
-    then(&rig, [twice(vec![typed()]), twice(vec![fresh()]), twice(vec![typed()]), vec![GONE.into(), GONE.into()]].concat());
+    then(&rig, [twice(vec![typed()]), twice(vec![typed()]), twice(vec![fresh()]), twice(vec![typed()]), vec![GONE.into(), GONE.into()]].concat());
     assert_eq!(go(&rig, &hash), Ok(()));
     assert_eq!(sent(&rig), [CLEAR, CODE, ENTER_KEY]);
     let rig = rig_with(typed());
@@ -174,6 +174,18 @@ fn _3867_只有_enter_送不進去_碼已在輸入列_要嘗試清掉並講白�
     assert!(err.contains("輸入列裡可能還留著授權碼"), "碼已經在輸入列：清不掉要講白話，不能只說沒送出：{err}");
     leak_free(&err);
     assert_eq!(sent(&rig), [CODE, ENTER_KEY, CLEAR], "Enter 失敗之後仍要嘗試清輸入列");
+}
+
+#[test]
+fn _3867_清輸入列前畫面已經不是這一頁_不送清除鍵() {
+    let rig = rig_with(fresh());
+    let hash = want(&rig);
+    *rig.runner.inner.screen.borrow_mut() = GONE.to_string();
+    then(&rig, [twice(vec![fresh()]), twice(vec![typed()])].concat());
+    *rig.runner.inner.fail_substr.borrow_mut() = Some(ENTER_KEY.into());
+    let err = go(&rig, &hash).unwrap_err();
+    assert_eq!(err, "授權碼送不進終端，沒有送出", "{err}");
+    assert_eq!(sent(&rig), [CODE, ENTER_KEY], "已經離開登入頁，不能把清除鍵送給別的畫面");
 }
 
 #[test]
