@@ -60,12 +60,11 @@ const tagAttrs = (html, name) => {
   })
 }
 const linkTags = html => tagAttrs(html, 'link')
-const resolveHref = (pg, href) => {
+const resolveHref = (pg, href, loose = false) => {
   const clean = decodeEntities(href).replace(/[\t\n\r]/g, '').trim().replace(/\\/g, '/').split(/[?#]/)[0]
   if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(clean) || clean.startsWith('//')) return '\0' + clean
   const parts = clean.startsWith('/') ? [] : pg.split('/').slice(0, -1)
-  for (const rawSeg of clean.split('/')) {
-    const seg = rawSeg.replace(/%2e/gi, '.')
+  for (const seg of clean.split('/').flatMap(rawSeg => loose ? rawSeg.replace(/%([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\/g, '/').split('/') : [rawSeg.replace(/%2e/gi, '.')])) {
     if (seg === '..') parts.pop()
     else if (seg && seg !== '.') parts.push(seg)
   }
@@ -75,6 +74,12 @@ const sheetLive = (pg, html, want) => {
   const base = tagAttrs(html, 'base').find(a => a.href)
   const from = base ? resolveHref(pg, base.href.endsWith('/') ? base.href + 'index.html' : base.href) : pg
   return linkTags(html).some(a => resolveHref(from, a.href ?? '') === want && /(?:^|\s)stylesheet(?:\s|$)/i.test(a.rel ?? '') && !/(?:^|\s)alternate(?:\s|$)/i.test(a.rel ?? '') && !('disabled' in a) && (a.type === undefined || /^\s*text\/css\s*$/i.test(a.type)) && (a.media === undefined || /^\s*(?:all|screen)\s*$/i.test(a.media)))
+}
+const styleImportHrefs = html => [...html.replace(/<!--[\s\S]*?(?:--!?>|$)/g, '').replace(/<(script|textarea|title|template|noscript|xmp|iframe|noembed|noframes)\b(?:[^>"']|"[^"]*"|'[^']*')*>[\s\S]*?<\/\1\s*>/gi, '').matchAll(/<style\b(?:[^>"']|"[^"]*"|'[^']*')*>([\s\S]*?)(?:<\/style\s*>|$)/gi)].flatMap(m => [...m[1].replace(/\/\*[\s\S]*?(?:\*\/|$)/g, '').replace(/<!--|-->/g, '').matchAll(/(?:^|[;}])\s*@import\s*(?:url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)|"([^"]*)"|'([^']*)')/gi)].map(i => (i[1] ?? i[2] ?? i[3] ?? i[4] ?? i[5] ?? '').trim().replace(/\\([0-9a-fA-F]{1,6}[ \t\n\r\f]?|.)/g, (_, esc) => /^[0-9a-fA-F]/.test(esc) ? String.fromCodePoint(parseInt(esc, 16)) : esc)))
+const sheetLoaded = (pg, html, want) => {
+  const base = tagAttrs(html, 'base').find(a => a.href)
+  const from = base ? resolveHref(pg, base.href.endsWith('/') ? base.href + 'index.html' : base.href, true) : pg
+  return linkTags(html).some(a => resolveHref(from, a.href ?? '', true) === want && /(?:^|\s)stylesheet(?:\s|$)/i.test(a.rel ?? '') && !/(?:^|\s)alternate(?:\s|$)/i.test(a.rel ?? '') && !('disabled' in a) && (a.type === undefined || /^\s*text\/css\s*$/i.test(a.type))) || styleImportHrefs(html).some(href => resolveHref(from, href, true) === want)
 }
 
 test('#2105 token 前提：kit.css 的 --radius-1 恰定義一處、在 :root 且為 4px，全樹其他 CSS 不重定義，間距 token 定義恰釘', () => {
@@ -97,6 +102,7 @@ test('#2105 token 前提：kit.css 的 --radius-1 恰定義一處、在 :root �
     assert.deepEqual(radiusDefinitions(read(`ui/${f}`)), [], `ui/${f} 不應重定義 --radius-1`)
     assert.deepEqual(spDefinitions(read(`ui/${f}`)), [], `ui/${f} 不應重定義 --sp-1～--sp-5，間距 token 備援豁免靠這組定義`)
     assert.deepEqual(tokenPropertyRegistrations(read(`ui/${f}`)), [], `ui/${f} 不應以 @property 註冊 --radius-1／--sp-1～--sp-5，沒給 initial-value 的註冊也會改變繼承`)
+    assert.doesNotMatch(maskCommentsAndStrings(read(`ui/${f}`)), /@import(?![\w-])/i, `ui/${f} 不應以 @import 帶入未掃的樣式（data: 內嵌也算）重定義 token`)
   }
   assert.deepEqual(tokenPropertyRegistrations('@property --radius-1{syntax:"*";inherits:false}'), ['--radius-1'])
   assert.deepEqual(tokenPropertyRegistrations('@property --sp-2{syntax:"*";inherits:false}'), ['--sp-2'])
@@ -106,6 +112,9 @@ test('#2105 token 前提：kit.css 的 --radius-1 恰定義一處、在 :root �
   assert.deepEqual(tokenPropertyRegistrations('@property --radius-10{inherits:false}'), [])
   assert.match(maskCommentsAndStrings('@import url("evil.css");'), /@import(?![\w-])/i)
   assert.doesNotMatch(maskCommentsAndStrings('/* @import url("evil.css"); */ .a{border-radius:6px}'), /@import(?![\w-])/i)
+  assert.match(maskCommentsAndStrings('@import url("data:text/css,%3Aroot%7B--radius-1%3A9px%7D");'), /@import(?![\w-])/i, '其他 CSS 以 @import data: 帶入未掃樣式重定義 token，前提迴圈對每支 app/ui CSS 一併禁 @import 才擋得住')
+  assert.match(maskCommentsAndStrings('@\\69mport "evil.css";'), /@import(?![\w-])/i, '跳脫寫法的 @import 正規化後也要被前提迴圈的 @import 禁令抓到')
+  assert.doesNotMatch(maskCommentsAndStrings('.a{content:"@import evil.css"}'), /@import(?![\w-])/i)
   const spDefs = spDefinitions(read('ui/themes/base/kit.css'))
   for (const [tok, value] of Object.entries(SP_TOKENS)) {
     assert.deepEqual(spDefs.filter(d => d.token === tok).map(d => d.value), [value], `${tok} 應在 kit.css 恰定義一次且為 ${value}`)
@@ -220,7 +229,7 @@ test('#2105 載入 about-panel 的頁面都有以啟用中的 link 載入定義 
   const pages = fs.readdirSync(pagesDir, { recursive: true })
     .filter(f => String(f).endsWith('.html'))
     .map(f => String(f).split(path.sep).join('/'))
-  const loading = pages.filter(f => sheetLive(`pages/${f}`, read(`ui/pages/${f}`), 'parts/about-panel.css')).sort()
+  const loading = pages.filter(f => sheetLoaded(`pages/${f}`, read(`ui/pages/${f}`), 'parts/about-panel.css')).sort()
   assert.deepEqual(loading, ['list/list.html', 'panel/panel.html'], '載入 about-panel.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
   for (const f of loading) {
     assert.ok(loadsKitCss(read(`ui/pages/${f}`)), `${f} 用了 var(--radius-1) 卻沒以 link href 載入 kit.css`)
@@ -241,6 +250,15 @@ test('#2105 載入 about-panel 的頁面都有以啟用中的 link 載入定義 
   assert.equal(sheetLive('pages/chat/chat.html', '<link rel="styleshee&#116;" href="../../parts/about-panel.css">', 'parts/about-panel.css'), true)
   assert.equal(sheetLive('pages/chat/chat.html', '<base href="../../"><link rel="stylesheet" href="parts/about-panel.css">', 'parts/about-panel.css'), true)
   assert.equal(sheetLive('pages/chat/chat.html', '<base href="https://evil.example/"><link rel="stylesheet" href="themes/base/kit.css">', 'themes/base/kit.css'), false)
+  for (const sneaky of ['<link rel="stylesheet" media="(min-width:0px)" href="../../parts/about-panel.css">', '<link rel="stylesheet" media="screen and (min-width:0px)" href="../../parts/about-panel.css">', '<link rel="stylesheet" media="print" href="../../parts/about-panel.css">', '<style>@import "../../parts/about-panel.css";</style>', '<style media="print">@import url(../../parts/about-panel.css) print;</style>', '<style>@import "../../parts/about%2dpanel.css";</style>', '<link rel="stylesheet" href="../../parts/about%2dpanel.css">', '<link rel="stylesheet" href="../../parts/about%2Dpanel%2ecss">']) {
+    assert.equal(sheetLoaded('pages/chat/chat.html', sneaky, 'parts/about-panel.css'), true, 'about-panel 載入偵測要放寬（stylesheet link 不論 media、掃 <style> @import、href segment percent-decode），新頁面這樣載入卻沒 kit 要紅：' + sneaky)
+    assert.equal(sheetLive('pages/chat/chat.html', sneaky, 'themes/base/kit.css'), false, '無 kit 時 kit 啟用判定維持嚴格、不能算有載入 kit：' + sneaky)
+  }
+  for (const fake of ['<!-- <style>@import "../../parts/about-panel.css";</style> -->', '<script>const s = "<style>@import \\"../../parts/about-panel.css\\";</style>"</script>', '<textarea><style>@import "../../parts/about-panel.css";</style></textarea>', '<style>/* @import "../../parts/about-panel.css"; */</style>', '<style>@import "../../parts/about-panel.css.evil";</style>']) {
+    assert.equal(sheetLoaded('pages/chat/chat.html', fake, 'parts/about-panel.css'), false, fake)
+  }
+  assert.equal(sheetLive('pages/chat/chat.html', '<link rel="stylesheet" media="(min-width:0px)" href="../../themes/base/kit.css">', 'themes/base/kit.css'), false, 'kit 啟用判定維持嚴格：media 條件式不算啟用中的 kit')
+  assert.equal(sheetLive('pages/chat/chat.html', '<style>@import "../../themes/base/kit.css";</style>', 'themes/base/kit.css'), false, 'kit 啟用判定維持嚴格：<style> @import 不算啟用中的 kit link')
 })
 
 test('#2105 kit.css 載入判定：註釋裡的假連結、data-href、假檔名與純文字不算載入，真 link 才算', () => {
