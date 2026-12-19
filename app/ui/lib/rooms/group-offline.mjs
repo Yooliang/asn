@@ -51,7 +51,8 @@ export function offlineView(list0) {
   const both = out.length > 0 && quota.length > 0
   const kind = both ? 'both' : quota.length ? 'quota' : 'offline'
   const rows = [...out, ...quota].map(n => (both ? { key: n.key, label: `${n.label}（${n.quota ? HEAD_TEXT.both.quotaTag : HEAD_TEXT.both.offlineTag}）` } : { key: n.key, label: n.label }))
-  const label = both ? `${HEAD_TEXT.offline.count(out.length)}、${HEAD_TEXT.quota.count(quota.length)}` : HEAD_TEXT[kind].count(items.length)
+  const lines = both ? [`${HEAD_TEXT.offline.count(out.length)}、`, HEAD_TEXT.quota.count(quota.length)] : [HEAD_TEXT[kind].count(items.length)]
+  const label = lines.join('')
   const text = HEAD_TEXT[kind]
-  return { count: items.length, names: rows.map(n => n.label), items: rows, label, aria: `${label}，查看是哪幾位`, title: text.title, menu: text.menu }
+  return { count: items.length, names: rows.map(n => n.label), items: rows, label, lines, aria: `${label}，查看是哪幾位`, title: text.title, menu: text.menu }
 }
