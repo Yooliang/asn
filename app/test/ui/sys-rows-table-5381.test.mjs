@@ -1,5 +1,3 @@
-// #5381 對話裡自己建的系統小字列都經訊息表（位置 B）：後台小字、群組系統信、群組點名提示。
-// 還原驗證：room-hub 改回直接建系統小字列 → 守門紅；從訊息表拿掉任一列 → 對應測試紅。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
