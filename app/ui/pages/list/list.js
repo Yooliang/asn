@@ -194,6 +194,7 @@ import { AsnPhoneChatHead, AsnPhoneHead, AsnPhoneOpsSheet, AsnPhonePlus, AsnPhon
 import { AsnSelect } from '../../parts/setting-parts.mjs'
 import { deskTabOf, narrowHeadKind, narrowPhoneCur, narrowPhoneDot, narrowPhoneIcon, narrowPhoneIndicator, narrowPhoneLabel, narrowPhoneTabs, narrowPlusPick, ONLY_VIEW_LABEL } from '../../lib/roster/narrow-phone-frame.mjs'
 import { AsnLaunchStage } from '../../parts/launch-stage.mjs'
+import { AsnChoiceCard, AsnChoiceGroup } from '../../parts/choice-card.mjs'
 import { AsnTermAdopt, AsnTermClose, AsnTermList, AsnTermPaneAsk, AsnTermPrompt, AsnTermSendBody, AsnTermSendConfirm, AsnTermSendForm, AsnTermUnlock } from '../../parts/term-dialogs.mjs'
 import { AsnPaneBox } from '../../parts/pane-box.mjs'
 import { AsnAcctDone, AsnAcctIncoming, AsnDeviceAcct } from '../../parts/account-dialogs.mjs'
@@ -584,6 +585,8 @@ app.component('asn-phone-tabs', AsnPhoneTabs)
 app.component('asn-phone-head', AsnPhoneHead)
 app.component('asn-phone-plus', AsnPhonePlus)
 app.component('asn-launch-stage', AsnLaunchStage)
+app.component('asn-choice-group', AsnChoiceGroup)
+app.component('asn-choice-card', AsnChoiceCard)
 app.component('asn-phone-chat-head', AsnPhoneChatHead)
 app.component('asn-phone-ops-sheet', AsnPhoneOpsSheet)
 app.component('asn-notice-page', AsnNoticePage)

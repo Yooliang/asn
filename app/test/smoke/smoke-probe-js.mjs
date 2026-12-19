@@ -112,7 +112,7 @@ export const OFFLINE_FIT_JS = [
 
 
 export const COMPOSE_SUBMIT_JS = `const go = ta && ta.closest('form').querySelector('button[type=submit]');`
-export const MODEL_CARDS_JS = `const cards = () => [...dlg().querySelectorAll('.pmodel')];`
+export const MODEL_CARDS_JS = `const cards = () => [...dlg().querySelectorAll('.asn-choice-card')];`
 export const PARTNER_DLG_JS = `const dlg = () => [...document.querySelectorAll('.dlg-back .partner-dlg')].find(vis);`
 export const TERM_ENTRY_JS = `const entry = await wait(() => vis('.chatpane .actionbar button').find(b => b.getAttribute('aria-disabled') !== 'true' && (b.getAttribute('aria-label') || b.textContent || '').includes('終端')));`
 export const NAME_OF_JS = `const nameOf = li => txt(li.querySelector('.b-nick'));`

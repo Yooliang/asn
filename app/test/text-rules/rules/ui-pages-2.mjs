@@ -110,7 +110,6 @@ export default {
     { op: 'match', pat: /\.buddy-menu,[^{]*\{position:fixed;z-index:62/, why: 'list.html：主選單與二級選單都是最外層的 fixed 元素，不放在 .tabbar／可捲動容器裡；二級選單被點到不會關主選單', from: 'menu-place.test.mjs:64', msg: '主選單 fixed' },
     { op: 'match', pat: /\.buddy-subpop\{z-index:63/, why: 'list.html：主選單與二級選單都是最外層的 fixed 元素，不放在 .tabbar／可捲動容器裡；二級選單被點到不會關主選單', from: 'menu-place.test.mjs:65', msg: '二級選單比主選單高一層' },
     { op: 'match', pat: /\.mc-plus,\.mc-dict\{display:none\}/, why: '復古 Aero：新的「＋」與語音輸入鈕在 style.css 預設就是 display:none（modern.css 才讓它們出現）', from: 'modern-composer.test.mjs:13', lf: true },
-    { op: 'match', pat: /\.pmodel-tag\{margin-left:auto;/, why: '廠牌卡右邊的短標示（#2354）：標示靠右、同一行；反灰的標示用警示色；運行選項的樣式（#384）已拿掉', from: 'partner-launch-ui.test.mjs:170' },
     { op: 'hasNot', pat: '.partner-run', why: '廠牌卡右邊的短標示（#2354）：標示靠右、同一行；反灰的標示用警示色；運行選項的樣式（#384）已拿掉', from: 'partner-launch-ui.test.mjs:172', msg: '運行選項的樣式不留著' },
     { op: 'match', pat: /\.toolbar\{[^}]*flex-wrap:wrap/, why: '介面接線：設備分組標題旁有小綠點與有新版小字；狀態下拉與個人訊息交給 set_presence；工具列窄寬度會換行', from: 'presence.test.mjs:70' },
     { op: 'match', pat: /\.avb-v\{position:absolute;right:-5px;bottom:-5px/, why: '電腦版名單與對話視窗：廠商小圖疊在頭像右下角，跟手機一樣（#336，裝飾用、不念），統一用 <asn-avatar>', from: 'roster-vendor-badge.test.mjs:29', msg: '跟手機一樣疊在頭像右下角（擁有者 10/27 傍晚）' },
@@ -120,9 +119,12 @@ export default {
     { op: 'match', pat: /\.avb\.off \.avb-v\{filter:grayscale\(1\)\}/, why: '電腦版名單與對話視窗：廠商小圖疊在頭像右下角，跟手機一樣（#336，裝飾用、不念），統一用 <asn-avatar>', from: 'roster-vendor-badge.test.mjs:31', msg: '離線整顆灰階' },
   ],
   'app/ui/themes/base/shared-look.css': [
-    { op: 'match', pat: /\.pmodel\.off \.pmodel-tag\{color:#9a3b14\}/, why: '廠牌卡右邊的短標示（#2354）：標示靠右、同一行；反灰的標示用警示色；運行選項的樣式（#384）已拿掉', from: 'partner-launch-ui.test.mjs:171' },
-    { op: 'match', pat: /\.pmodel-tag\.is-out\{color:var\(--accent\)\}/, why: '廠牌卡右邊的短標示（#2354）：標示靠右、同一行；反灰的標示用警示色；運行選項的樣式（#384）已拿掉', from: 'partner-launch-ui.test.mjs:177', msg: '電腦版：同上' },
     { op: 'match', pat: /\.avb-v\{[^}]*background:#fff/, why: '樣式：操作列平常隱藏，滑過／鍵盤聚焦才出現；手機點訊息（act-on）才出現；深色模式的廠商小圖可讀', from: 'group-msg-actions.test.mjs:58', msg: '白底小方塊，淺色深色都清楚', lf: true },
+  ],
+  'app/ui/parts/choice-card.css': [
+    { op: 'match', pat: /\.asn-choice-tag\{margin-left:auto;/, why: '廠牌卡右邊的短標示（#2354）：標示靠右、同一行；反灰的標示用警示色；運行選項的樣式（#384）已拿掉', from: 'partner-launch-ui.test.mjs:170' },
+    { op: 'match', pat: /\.asn-choice-card\.off \.asn-choice-tag\{color:#9a3b14\}/, why: '廠牌卡右邊的短標示（#2354）：標示靠右、同一行；反灰的標示用警示色；運行選項的樣式（#384）已拿掉', from: 'partner-launch-ui.test.mjs:171' },
+    { op: 'match', pat: /\.asn-choice-tag\.is-out\{color:var\(--accent\)\}/, why: '廠牌卡右邊的短標示（#2354）：標示靠右、同一行；反灰的標示用警示色；運行選項的樣式（#384）已拿掉', from: 'partner-launch-ui.test.mjs:177', msg: '電腦版：同上' },
   ],
   'app/ui/themes/aero/aero.css': [
   ],
