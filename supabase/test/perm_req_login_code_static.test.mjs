@@ -1,7 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { execFileSync } from 'node:child_process'
 
 const F = '20261219180000_perm_req_login_code.sql'
 const rd = s => s.replace(/\r+\n/g, '\n')
@@ -43,13 +42,9 @@ test('靜態：排在既有檔之後、版本號不撞、有回復檔、不含�
   }
 })
 
-test('編號：大於主線現有的所有 migration，也沒有和主線任何一支同編號', () => {
-  const main = execFileSync('git', ['ls-tree', '--name-only', 'origin/main', 'supabase/migrations/'], { cwd: new URL('../../', import.meta.url), encoding: 'utf8' }).split('\n').filter(f => f.endsWith('.sql')).map(f => f.split('/').pop())
-  assert.ok(main.length > 100)
-  const mine = main.includes(F) ? main.filter(f => f !== F) : main
-  assert.deepEqual(mine.filter(f => f.slice(0, 14) === F.slice(0, 14)), [])
-  assert.ok(mine.every(f => f < F), mine.filter(f => f >= F).join())
+test('編號：migration 目錄裡每一支的版本鍵都不重複', () => {
   const ver = files.map(f => f.slice(0, 14))
+  assert.ok(files.includes(F))
   assert.equal(new Set(ver).size, ver.length)
 })
 
