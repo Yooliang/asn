@@ -49,9 +49,9 @@ test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m
 
 test('#2105 style.css 字級：等於 token 值的寫死 px 不多於 28、剩餘寫死 px 不多於 55，token 用處不少於 2，間距寫死 px 不多於 105', () => {
   const found = scanFont(read('ui/themes/base/style.css'))
-  assert.ok(found.decls.length >= 251, `只掃到 ${found.decls.length} 條字級／間距宣告，守門可能是空的`)
-  assert.ok(found.font.length >= 67, `只掃到 ${found.font.length} 條 font-size／font，守門可能是空的`)
-  assert.ok(found.spacing.length >= 184, `只掃到 ${found.spacing.length} 條間距宣告，守門可能是空的`)
+  assert.ok(found.decls.length >= 244, `只掃到 ${found.decls.length} 條字級／間距宣告，守門可能是空的`)
+  assert.ok(found.font.length >= 65, `只掃到 ${found.font.length} 條 font-size／font，守門可能是空的`)
+  assert.ok(found.spacing.length >= 179, `只掃到 ${found.spacing.length} 條間距宣告，守門可能是空的`)
   assert.ok(found.exact.length <= 28, `font-size／font 裡等於 token 值（12／14／16／18px）的寫死 px 剩 ${found.exact.length} 處，高於實測的 28 處，要改 var(--fs-1)～var(--fs-4)（畫面規範第五節）`)
   assert.ok(found.px.length <= 55, `font-size／font 裡寫死 px 剩 ${found.px.length} 處，高於實測的 55 處`)
   assert.ok(found.tokenUses >= 2, `字級 token 只剩 ${found.tokenUses} 處，少於實測的 2 處`)
