@@ -8,21 +8,21 @@ const ui = new URL('../../ui/', import.meta.url)
 const read = p => fs.readFileSync(new URL(p, ui), 'utf8').replace(/\r\n/g, '\n')
 const stripReduced = css => css.replace(/@media\s*\(prefers-reduced-motion:reduce\)\s*\{[^{}]*\{[^{}]*\}\s*\}/g, '')
 const rules = (css, keepMedia = false) => [...(keepMedia ? css : stripReduced(css)).replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
-  .flatMap(m => splitTop(m[1]).map(sel => ({ sel: sel.replace(/\s+/g, ' ').replace(/data-skin=([a-z]+)/g, 'data-skin="$1"').trim(), decls: m[2] })))
+  .flatMap(m => splitTop(m[1]).map(selector => ({ selector: selector.replace(/\s+/g, ' ').replace(/data-skin=([a-z]+)/g, 'data-skin="$1"').trim(), decls: m[2] })))
 const splitDecls = s => { const out = []; let d = 0, q = '', cur = ''; for (const ch of s) { if (q) { cur += ch; if (ch === q) q = '' } else if (ch === '"' || ch === "'") { q = ch; cur += ch } else if (ch === '(') { d++; cur += ch } else if (ch === ')') { d--; cur += ch } else if (ch === ';' && d === 0) { out.push(cur); cur = '' } else cur += ch } out.push(cur); return out }
 const declMap = decls => Object.fromEntries(splitDecls(decls).filter(x => x.trim()).map(d => {
   const i = d.indexOf(':'); return [d.slice(0, i).trim(), d.slice(i + 1).trim()]
 }))
-const toastSel = sel => /\.toast(-body)?(?![\w-])/.test(sel)
+const isToastSelector = selector => /\.toast(-body)?(?![\w-])/.test(selector)
 const links = () => [...read('pages/toast/toast.html').matchAll(/href="([^"]+\.css)"/g)]
   .map(m => path.posix.normalize(path.posix.join('pages/toast', m[1])))
 
-function cascade(skin, target) {
+function cascade(skin, targetSelector) {
   const matched = []
   links().forEach((file, order) => {
-    for (const r of rules(read(file))) {
-      if (r.sel === target) matched.push({ order, spec: 1, decls: r.decls })
-      else if (r.sel === `:root[data-skin="${skin}"] ${target}`) matched.push({ order, spec: 2, decls: r.decls })
+    for (const rule of rules(read(file))) {
+      if (rule.selector === targetSelector) matched.push({ order, spec: 1, decls: rule.decls })
+      else if (rule.selector === `:root[data-skin="${skin}"] ${targetSelector}`) matched.push({ order, spec: 2, decls: rule.decls })
     }
   })
   const out = {}, sides = {}
@@ -43,9 +43,9 @@ function cascade(skin, target) {
 test('#5378 右下角小視窗三套外觀級聯後與搬移前同值', () => {
   assert.ok(links().length >= 8, 'toast 頁樣式表清單讀得到')
   const seen = new Set()
-  for (const file of links()) for (const r of rules(read(file), true)) if (toastSel(r.sel)) {
-    seen.add(r.sel)
-    assert.ok(!/!important/.test(r.decls), `${file} ${r.sel} 不准用 !important 蓋級聯`)
+  for (const file of links()) for (const rule of rules(read(file), true)) if (isToastSelector(rule.selector)) {
+    seen.add(rule.selector)
+    assert.ok(!/!important/.test(rule.decls), `${file} ${rule.selector} 不准用 !important 蓋級聯`)
   }
   assert.deepEqual([...seen].sort(), ['.toast', '.toast .titlebar', '.toast-body', '.toast-body .tx', '.toast-body b', '.toast-body small',
     ':root[data-skin="line"] .toast', ':root[data-skin="modern"] .toast'].sort(),
@@ -77,10 +77,10 @@ test('#5378 右下角小視窗三套外觀級聯後與搬移前同值', () => {
 })
 
 test('#5378 style-shell 的 toast 規則只留結構、不再自刻顏色', () => {
-  const shell = rules(read('parts/style-shell.css'), true).filter(r => toastSel(r.sel) && !r.sel.startsWith('html.toast-page'))
+  const shell = rules(read('parts/style-shell.css'), true).filter(rule => isToastSelector(rule.selector) && !rule.selector.startsWith('html.toast-page'))
   assert.ok(shell.length >= 5, 'toast 結構規則還在 style-shell')
   const paint = /^(color|background|border|border-(top|right|bottom|left)|border-(top|right|bottom|left)-color|border-color|box-shadow|text-shadow|outline|outline-color|fill|stroke|caret-color|accent-color|filter|--)/ 
-  for (const r of shell) for (const k of Object.keys(declMap(r.decls)))
+  for (const rule of shell) for (const k of Object.keys(declMap(rule.decls)))
     assert.ok(!paint.test(k) || /^border-(width|style|radius|top-left-radius|top-right-radius|bottom-left-radius|bottom-right-radius)$/.test(k),
-      `${r.sel} 不准在 style-shell 自刻 ${k}，顏色走 aero／base／skin-common`)
+      `${rule.selector} 不准在 style-shell 自刻 ${k}，顏色走 aero／base／skin-common`)
 })
