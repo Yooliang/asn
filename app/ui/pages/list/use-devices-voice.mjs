@@ -416,7 +416,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       if (!node) return
       deviceAcct.node = node; deviceAcct.label = deviceTree.value.find(d => d.key === node)?.label ?? accounts.remoteNodes().find(d => d.key === node)?.label ?? ''; deviceAcct.selected = email
       void shellApi.showMain().catch(() => {})
-      if (!accounts.state.roster) void accounts.refreshRoster()
+      void accounts.refreshRoster()
       await accounts.remoteSelect(node, vendor)
     }
     const deviceMenuSwitch = async () => {
