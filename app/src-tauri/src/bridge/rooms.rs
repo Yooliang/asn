@@ -95,11 +95,6 @@ pub fn room_text(room_name: &str, msg: &Value, attach_cmd: Option<&str>) -> Stri
     room_text_for_window(room_name, msg, attach_cmd, 0, "respond", true)
 }
 
-#[cfg(test)]
-pub fn room_text_waited(room_name: &str, msg: &Value, attach_cmd: Option<&str>, waited_ms: u64, engine_id: &str) -> String {
-    room_text_for_window(room_name, msg, attach_cmd, waited_ms, engine_id, true)
-}
-
 pub fn room_text_for_window(group: &str, msg: &Value, attach_cmd: Option<&str>, waited_ms: u64, engine_id: &str, plugin: bool) -> String {
     let hint = if has_relation(msg) { format!("{ROOM_HINT}{RELATION_HINT}") } else { ROOM_HINT.to_string() };
     let rank_line = wake_of(msg).filter(|w| w.total >= 2).map(|w| format!("{}\n", wake_line(&w, waited_ms))).unwrap_or_default();
@@ -366,6 +361,10 @@ impl Cursors {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    fn room_text_waited(room_name: &str, msg: &Value, attach_cmd: Option<&str>, waited_ms: u64, engine_id: &str) -> String {
+        room_text_for_window(room_name, msg, attach_cmd, waited_ms, engine_id, true)
+    }
 
     #[test]
     fn 群組信抬頭的群組名稱走共用的名稱清理() {

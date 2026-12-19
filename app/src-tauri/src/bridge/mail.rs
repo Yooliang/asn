@@ -239,12 +239,10 @@ pub fn owner_ask_note(engine_id: &str) -> Option<&'static str> {
     match engine_id { "claude" => super::claude_mail::owner_ask_note(), "pi" => super::engines::pi::owner_ask_note(), _ => None }
 }
 
-#[cfg(test)]
-pub fn responsive_note(engine_id: &str) -> String { responsive_note_for(engine_id, true) }
+pub fn responsive_note(engine_id: &str) -> String { format!("{RESPONSIVE_HEAD}{}{RESPONSIVE_TAIL}", owner_ask_note(engine_id).unwrap_or_default()) }
 
 pub fn responsive_note_for(engine_id: &str, plugin: bool) -> String {
-    let ask = if engine_id == "claude" && !plugin { Some(super::claude_mail::owner_ask_note_no_mod()) } else { owner_ask_note(engine_id) };
-    format!("{RESPONSIVE_HEAD}{}{RESPONSIVE_TAIL}", ask.unwrap_or_default())
+    if engine_id == "claude" && !plugin { format!("{RESPONSIVE_HEAD}{}{RESPONSIVE_TAIL}", super::claude_mail::owner_ask_note_no_mod()) } else { responsive_note(engine_id) }
 }
 
 pub fn sends_own_mail(engine_id: &str) -> bool {
