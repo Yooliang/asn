@@ -89,19 +89,16 @@ fn codex_清單標_partial_其他家與失敗不標_false_不輸出() {
     assert!(r.partial, "Codex 的清單不保證完整");
     assert_eq!(r.models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["a-1"], "隱藏的不列");
     assert_eq!(serde_json::to_value(&r).unwrap()["partial"], true);
-    // 其他家、失敗、解析不出來：不標，序列化也沒有這個鍵
     let agy = VendorModels::from_text(Vendor::Gemini, "x-1\tX\n");
     assert!(!agy.partial && serde_json::to_value(&agy).unwrap().get("partial").is_none());
     let bad = VendorModels::from_text(Vendor::Codex, "not json");
     assert!(!bad.partial && serde_json::to_value(&bad).unwrap().get("partial").is_none());
     assert!(!ok(Vendor::Codex).partial, "只有探測的解析結果會標，手建的不標");
-    // 沿用上次清單（stale）時標記跟著留下
     let (c, t0) = (leak(), Instant::now());
     c.put(Vendor::Codex, r, t0);
     c.put(Vendor::Codex, VendorModels::error(Vendor::Codex, Code::Timeout, "逾時"), t0 + Duration::from_secs(700));
     let kept = c.current(Vendor::Codex, t0 + Duration::from_secs(710));
     assert!(kept.stale && kept.partial);
-    // 回報一筆都放不下時改成 error，標記要拿掉
     let big = VendorModels { partial: true, ..VendorModels::from_list(Vendor::Codex, vec![ModelEntry { id: "m".into(), name: "n".repeat(80) }]) };
     assert!(!limit_with(vec![big], 50, 100, 0)[0].partial);
 }
@@ -130,7 +127,6 @@ fn entry(id: &str, label: &str) -> ModelEntry {
     ModelEntry { id: id.into(), name: label.into() }
 }
 
-/// 跟 wire 樣本逐字相同的四家（codex ok、gemini stale、pi pending、claude 不支援）
 fn wire_sample() -> Vec<VendorModels> {
     let t0 = Instant::now();
     let c = leak();
@@ -150,9 +146,6 @@ fn wire_樣本_真的序列化結果與共用樣本逐字相同() {
     assert_eq!(to_report_value(&limit_for_report(wire_sample())), wire_models(), "形狀改了：後台 sanitizeModels 與這份樣本要一起改");
 }
 
-/// 後台 `sanitizeModels`（PR-B #2384）規則的鏡像：樣本與真的輸出都要整份被收下、原樣不變。
-/// 這只是 Rust 端的就近檢查；真的對照在 supabase/functions/_shared/launch_models_wire_test.ts（Edge）
-/// 與 supabase/test/launcher_models_sql.test.mjs（SQL）：它們讀同一份 wire 樣本，丟進真的整理函式。
 fn backend_accepts(v: &serde_json::Value) -> Result<(), String> {
     let arr = v.as_array().ok_or("models 不是陣列")?;
     if arr.len() > 8 {
@@ -162,7 +155,7 @@ fn backend_accepts(v: &serde_json::Value) -> Result<(), String> {
     for e in arr {
         let o = e.as_object().ok_or("不是物件")?;
         for k in o.keys() {
-            if !["vendor", "status", "code", "stale", "age_s", "models"].contains(&k.as_str()) {
+            if !["vendor", "status", "code", "stale", "age_s", "partial", "models"].contains(&k.as_str()) {
                 return Err(format!("後台不收的欄位：{k}"));
             }
         }
@@ -182,6 +175,9 @@ fn backend_accepts(v: &serde_json::Value) -> Result<(), String> {
         }
         if o.get("age_s").is_some_and(|a| !a.as_u64().is_some_and(|n| n <= 31_536_000)) {
             return Err("age_s 不合格".into());
+        }
+        if o.get("partial").is_some_and(|p| p != &serde_json::Value::Bool(true)) {
+            return Err("partial 只收布林 true".into());
         }
         let list = o["models"].as_array().ok_or("models")?;
         if list.len() > 200 {
@@ -204,14 +200,17 @@ fn backend_accepts(v: &serde_json::Value) -> Result<(), String> {
 #[test]
 fn wire_後台會收下_樣本與最大量的真輸出都過後台的規則() {
     assert_eq!(backend_accepts(&wire_models()), Ok(()));
-    // 最大量：pi 兩百筆、其他各五十筆、名字很長
     let big: Vec<VendorModels> = Vendor::ALL.iter().map(|v| many(*v, 300, 40)).collect();
     let out = to_report_value(&limit_for_report(big));
     assert_eq!(backend_accepts(&out), Ok(()), "{}", serde_json::to_string(&out).unwrap().len());
-    // 鏡像本身要會擋：夾帶 reason 就不收
     let mut bad = wire_models();
     bad[0]["reason"] = "x".into();
     assert!(backend_accepts(&bad).is_err());
+    for partial in [serde_json::json!(false), serde_json::json!("true"), serde_json::json!(1), serde_json::Value::Null] {
+        let mut bad = wire_models();
+        bad[0]["partial"] = partial;
+        assert!(backend_accepts(&bad).is_err());
+    }
 }
 
 #[test]
