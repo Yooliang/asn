@@ -120,7 +120,7 @@ export const phoneWideProbeSource = () => `(async () => {
   if (!vis('.list-pane .buddy').length) return { ok: false, why: '開聊天後名單不見了' };
   if (history.state?.asnNarrow) return { ok: false, why: '寬版開聊天不該壓欄位返回記錄' };
   tab('通知').click();
-  if (!await until(() => !!vis('.list-pane .notice-list').length)) return { ok: false, why: '寬版按「通知」左邊沒有通知清單' };
+  if (!await until(() => !!vis('.list-pane .asn-notice-feed').length)) return { ok: false, why: '寬版按「通知」左邊沒有通知清單' };
   tab('設定').click();
   if (!await until(() => vis('.list-pane .guide-item').length > 0)) return { ok: false, why: '寬版設定分頁沒有任何一類' };
   tab('夥伴').click();
