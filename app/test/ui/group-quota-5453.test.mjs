@@ -108,6 +108,7 @@ test('#5477 窄版標頭：離線與額度用完合寫時分成兩行，各自�
     const btn = m1.find('.m-offline-btn')
     assert.equal(btn.className.includes('is-multi'), false)
     assert.equal(btn.textContent.trim(), '1 人離線')
+    assert.equal(btn.querySelectorAll('.m-offline-line').length, 0)
   } finally { m1.unmount() }
 })
 
