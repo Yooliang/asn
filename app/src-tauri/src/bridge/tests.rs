@@ -502,7 +502,6 @@ fn new_core(fr: &FakeRelay, work: &std::path::Path, sessions: &std::path::Path, 
     // 假的「程序還活著」：pid 99999 以上視為已死
     let alive: Arc<dyn Fn(u32) -> bool + Send + Sync> = Arc::new(|p| p < 90_000);
     let mut c = Core::new(cfg(work, sessions), relay, sink, NONCE, Arc::new(BridgeLog::new(None)), alive, now);
-    // 假的「程序建立時間」：固定用程序編號當值（同一個程序）。不假造的話會去查這台機器上真的同號 PID，
     c.set_created(Arc::new(|p| Some(u64::from(p))));
     c.set_elevated_check(Arc::new(|_| false));
     c.quota_jitter = Arc::new(|| 0);

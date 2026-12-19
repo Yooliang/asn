@@ -325,7 +325,6 @@ const QUOTA_MARGIN_MS: u64 = 60_000;
 const QUOTA_JITTER_MAX_MS: u64 = 60_000;
 const QUOTA_RETRY_MS: u64 = 3_600_000;
 const AUTH_FIRST_PROBE_MS: u64 = 300_000;
-/// 重開前已開始處理的通道信，重送時附在內文前（「（收發室）」開頭：內文行首的同樣字樣會被跳脫）
 const CHANNEL_RESEND_NOTE: &str = "（收發室）這封因收發室重開重送，上一輪可能做到一半，先確認現況再動手。";
 /// 重送一次還是沒做完
 const CHANNEL_GIVE_UP: &str = "收發室重開時這封信沒有處理完，已重送一次仍沒做完。上一輪可能做到一半，請確認現況後再寄";
@@ -527,7 +526,6 @@ pub struct Core {
     quota_until: u64,
     /// 扣住的原因是收發室登入失效（最近一次扣住的原因；全部送完才清）：群組訊息重送的延遲說明用
     hold_auth: bool,
-    /// 因登入失效而扣住的個人信編號：重送時延遲說明寫登入失效；信處理完（ack）就清
     held_auth: HashSet<MailId>,
     hold_since: u64,
     pub relogin_since: Option<Arc<dyn Fn(u64) -> bool + Send + Sync>>,
@@ -537,7 +535,6 @@ pub struct Core {
     held_items: HashMap<MailId, HeldItem>,
     fwd_items: HashMap<MailId, HeldItem>,
     fwd_rooms: HashMap<MailId, RoomFwd>,
-    /// 重送中：這則原本收到的時間（轉交文字要加延遲抬頭）
     late_from: Option<u64>,
     /// 核對轉交對象：送給 worker 還在進行中的訊息（編號 → (目標, 帶編號的全文)），送錯時用同一份重送一次
     fwd_text: HashMap<MailId, (String, String)>,
