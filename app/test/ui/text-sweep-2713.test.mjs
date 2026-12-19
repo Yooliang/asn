@@ -185,9 +185,9 @@ test('_2702_全域守門_使用者可見的白話檔不含內部詞', () => {
 const RS_FILES = ['bridge/engines/acp.rs', 'bridge/engines/acp_admin.rs', 'bridge/engines/acp_admin/fill.rs', 'bridge/engines/mod.rs', 'bridge/partner_ops.rs', 'bridge/partner_ops/addressed.rs', 'bridge/partner_ops/resume_ops.rs', 'bridge/engines/partner_queue.rs', 'bridge/engines/pi_adopt.rs', 'bridge/engines/acp_worker.rs', 'bridge/engines/acp_worker/admin.rs', 'bridge/engines/grok_adopt.rs', 'bridge/partner_ops/engine_ops.rs', 'launch/awaiting.rs', 'bridge/launcher/cancel.rs', 'launch/stuck_resume.rs', 'launch/auto_resume.rs', 'bridge/core/identity/withheld.rs', 'launch/switch.rs', 'launch/term_adopt.rs', 'launch/win_term.rs', 'bridge/engines/pi.rs', 'launch/mod.rs', 'accounts/account.rs']
 const RS_ALLOW = {
   // 補設定的 fail(原因, 畫面句)：原因只進 log，畫面顯示的是 FILL_* 白話常數
-  'bridge/engines/acp_admin/fill.rs': ['缺少 workers 陣列', 'workers 位置對不上', '在原文裡不是物件', '備份之後、寫入之前設定檔被改過', '備份之後、寫入之前讀不到設定檔'],
+  'bridge/engines/acp_admin/fill.rs': ['缺少 workers 陣列', 'workers 位置對不上', '在原文裡不是物件', '備份之後、寫入之前設定檔被改過', '備份之後、寫入之前讀不到設定檔', '=補編號', '已替設定檔補固定編號', '設定檔讀不到', '設定檔不是 UTF-8', '設定檔不是合法的 JSON', '設定檔裡沒有這一筆', '設定檔裡有兩筆同一個固定編號', '沒有 name', '已改設定檔裡的名字'],
   // 改名搬檔案的 fail(說明, 原因)：說明只進 log（store.note），畫面回的是 RENAME_FAILED／RENAME_HALF；undo 標籤也只給 roll_back 寫 log。標籤用「=」整句比對，免得放過整個檔
-  'bridge/engines/acp_admin.rs': ['=名冊寫不進去', '=接手名冊寫不進去', '=名冊', '=接手名冊'],
+  'bridge/engines/acp_admin.rs': ['=名冊寫不進去', '=接手名冊寫不進去', '=名冊', '=接手名冊', '=設定檔寫不進去', '=設定檔'],
 }
 const rsAllowed = (f, s) => (RS_ALLOW[f] ?? []).some(a => (a.startsWith('=') ? s === a.slice(1) : s.includes(a)))
 

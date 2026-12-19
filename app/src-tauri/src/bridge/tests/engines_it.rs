@@ -3,7 +3,7 @@ use crate::bridge::engines::{self, EngineCtx, EngineEvent, EngineSet, Notice, Pi
 use crate::bridge::engines::acp_admin::by_shown::ByShown;
 use std::path::{Path, PathBuf};
 use tokio::sync::mpsc::UnboundedReceiver;
-mod agy_steps_it;
+mod agy_steps_it; mod rename_3951_it;
 mod reply_id_it;
 mod codex_usage_2760_it; mod acp_usage_2760_it;
 fn now() -> u64 {
@@ -2884,30 +2884,4 @@ async fn 單號2292_再試仍是502_舊驅動還沒結束時補送_不能沿用�
     let body = room_bodies(&h).into_iter().find(|b| b.contains("收到：")).unwrap();
     assert!(!body.contains(&format!("(pid={})", pids[1])), "補送沿用了快結束的舊驅動（pid={}）：{body}", pids[1]);
     assert!(!h.log_text().contains("code=crash"), "補送不該被舊驅動的結束拖成 crash：{}", h.log_text());
-}
-
-#[tokio::test]
-async fn _3951_改名_寫在agents_json的也能改_撞到沒開起來的名字被擋_重啟後新名還在() {
-    let off = json!({ "name": "佔名", "worker_id": "wid-off", "engine": "acp", "command": "node", "enabled": false });
-    let mut h = eh(Some(json!([worker("Gemini", "acp", json!({})), off])), &[], "acp", &[]).await;
-    let admin = ByShown(h.set.acp_admin().unwrap());
-    wait_pid(&admin, "Gemini", |_| true).await;
-    h.put_pull(to_agent(1, "Gemini", "一")).await;
-    h.wait("回覆", |h| h.fr.sent().len() == 1).await;
-    wait_not_busy(&admin, "Gemini").await;
-    let before = std::fs::read_to_string(h.work.path().join("agents.json")).unwrap();
-    let e = rename_blocking(&admin, "Gemini", "佔名").await.unwrap_err();
-    assert!(e.contains("同名"), "撞到設定檔裡沒開起來的名字也要擋：{e}");
-    assert_eq!(std::fs::read_to_string(h.work.path().join("agents.json")).unwrap(), before, "擋下時設定檔不動");
-    let r = rename_blocking(&admin, "Gemini", "小雙").await.unwrap();
-    assert_eq!((r["old_name"].as_str(), r["new_name"].as_str()), (Some("Gemini"), Some("小雙")));
-    assert!(admin.has_worker("小雙") && !admin.has_worker("Gemini"), "工作者清單換成新名字");
-    let after = std::fs::read_to_string(h.work.path().join("agents.json")).unwrap();
-    assert_eq!(after.replace("\"小雙\"", "\"Gemini\""), before, "設定檔只換那一列的名字，固定編號 wid-Gemini 不變");
-    let renamed = read_json(&h, engines::acp_renames::RENAMES_FILE);
-    assert_eq!((renamed["renamed"][0]["from"].as_str(), renamed["renamed"][0]["worker_id"].as_str()), (Some("Gemini"), Some("wid-Gemini")), "{renamed}");
-    h.restart().await;
-    let admin = ByShown(h.set.acp_admin().unwrap());
-    wait_pid(&admin, "小雙", |_| true).await;
-    assert!(!admin.has_worker("Gemini"), "重啟後照設定檔的新名建回來");
 }
