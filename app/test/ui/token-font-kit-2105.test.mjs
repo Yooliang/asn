@@ -57,7 +57,7 @@ const kitBlockHas = (css, selector, tokens) => {
   const decls = Object.entries(tokens).map(([name, value]) => `${name}:${value}`).join('; ')
   return topRuleBodies(css, selector).some(body => new RegExp('(?:^|[;\\s])' + decls + '(?=$|[;\\s])').test(ownDeclText(body)))
 }
-test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m-body）、值與畫面規範第五節一致，全樹其他 CSS 不重定義', () => {
+test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m-body）、值與畫面規範第五節一致，全樹其他 CSS 不重定義（含無 initial-value 的 @property 註冊）', () => {
   const kit = read('ui/themes/base/kit.css')
   const defs = fsDefinitions(kit)
   for (const tokenName of Object.keys(FS_TOKENS)) {
@@ -80,6 +80,16 @@ test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m
   assert.deepEqual(fsDefinitions('.a{content:";--fs-3:9px"}'), [])
   assert.deepEqual(fsDefinitions(':root{--fs\\-3:9px}'), [{ token: '--fs-3', value: '9px' }])
   assert.deepEqual(fsDefinitions('@property --fs\\-3{initial\\-value:9px}'), [{ token: '--fs-3', value: '9px' }])
+  assert.deepEqual(fsDefinitions('@property --fs-3{syntax:"*";inherits:false}'), [{ token: '--fs-3', value: '' }], '無 initial-value 的 @property 註冊會掏空字級 token，算重定義')
+  assert.deepEqual(fsDefinitions('@property --fs\\-3{syntax:"*";inherits:false}'), [{ token: '--fs-3', value: '' }], '跳脫寫法的無 initial-value @property 註冊也算重定義')
+  assert.deepEqual(fsDefinitions('@propert\\79 --fs-3{syntax:"*";inherits:false}'), [{ token: '--fs-3', value: '' }], '@property 本身跳脫寫法的無 initial-value 註冊也算重定義')
+  assert.deepEqual(fsDefinitions('@PROPERTY --fs-3{syntax:"*";inherits:false}'), [{ token: '--fs-3', value: '' }], '大寫 @PROPERTY 無 initial-value 註冊也算重定義')
+  assert.deepEqual(fsDefinitions('@property --fs-3{syntax:"*";inherits:false;/* initial-value:9px */}'), [{ token: '--fs-3', value: '' }], 'initial-value 只寫在註釋裡不算有給')
+  assert.deepEqual(fsDefinitions('@property --fs-3{syntax:"initial-value:9px";inherits:false}'), [{ token: '--fs-3', value: '' }], 'initial-value 只寫在字串裡不算有給')
+  assert.deepEqual(fsDefinitions('@property --fs-3é{syntax:"*";inherits:false}'), [], '非 ASCII 後綴是不同名字，不誤殺')
+  assert.deepEqual(fsDefinitions('@property --fs-33{syntax:"*";inherits:false}'), [], '--fs-33 是不同名字，不誤殺')
+  assert.deepEqual(fsDefinitions('/* @property --fs-3{syntax:"*";inherits:false} */ .a{font-size:var(--fs-3)}'), [])
+  assert.deepEqual(fsDefinitions('.a{content:"@property --fs-3{syntax:*}"}'), [])
   const rootDecls = declText(FS_ROOT_TOKENS), bodyDecls = declText(FS_TOKENS)
   assert.equal(kitBlockHas(`:root{${rootDecls}}`, ':root', FS_ROOT_TOKENS), true, '頂層 :root 真區塊要通過')
   assert.equal(kitBlockHas(`.m-body{${bodyDecls}}`, '.m-body', FS_TOKENS), true, '頂層 .m-body 真區塊要通過')
