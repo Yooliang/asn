@@ -19,7 +19,7 @@ export const TRUST_FULL = JSON.stringify([{ n: 1, label: 'Yes, I trust this fold
 let seq = 0
 export const uuid = () => `00000000-0000-4000-8000-${String(++seq).padStart(12, '0')}`
 
-export async function boot({ mutate = {}, upTo = f => true } = {}) {
+export async function boot({ mutate = {}, upTo = f => f <= F } = {}) {
   const db = track(new PGlite())
   await db.exec(`create role service_role; create role anon; create role authenticated; create schema auth;
     create table auth.users(id uuid primary key, email text, created_at timestamptz default now());

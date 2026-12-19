@@ -54,7 +54,7 @@ export const drmProbeSource = ({ kase, closed = false }) => `(async () => {
     if (stepNow() !== '模型') return fail('應該在第 2 步：' + stepNow());
     if (!txt(dlg()).includes('設備：辦公室')) return fail('第 2 頁要寫是替哪台開：' + txt(dlg()).slice(0, 120));
     if (want.kase === 'claude') {
-      const c = cards().find(x => txt(x.querySelector('.pmodel-lb')) === 'Claude');
+      const c = cards().find(x => txt(x.querySelector('.asn-choice-lb')) === 'Claude');
       if (!c) return fail('找不到 Claude 的卡片');
       if (!c.className.includes('on')) { c.click(); await sleep(250) }
       await sleep(300);
@@ -63,7 +63,7 @@ export const drmProbeSource = ({ kase, closed = false }) => `(async () => {
       expand();
       return { ok: true, why: '' };
     }
-    const g = cards().find(x => txt(x.querySelector('.pmodel-lb')) === 'Gemini');
+    const g = cards().find(x => txt(x.querySelector('.asn-choice-lb')) === 'Gemini');
     if (!g) return fail('找不到 Gemini 的卡片：' + cards().map(x => txt(x)).join('、'));
     if (g.disabled) return fail('Gemini 的卡片是反灰的');
     g.click(); await sleep(300);

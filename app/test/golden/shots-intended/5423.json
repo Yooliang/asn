@@ -1,0 +1,32 @@
+{
+  "reason": "#5423 手機版通知頁頁首改用共用頁首：標題與設定頁同大（modern 與 line 22px、aero 16px）並帶使用者頭像，通知頁本身像素有差；其餘情境只差在畫面外的通知頁頁首結構（多一個頭像、不再是對話頁首樣式），畫面本身像素不變",
+  "scenarios": [
+    "list-390-notice-aero",
+    "list-390-notice-line",
+    "list-390-notice-modern",
+    "list-narrow-notice-device",
+    "list-notice-narrow",
+    "list-line-nav-notice-narrow",
+    "list-line-narrow",
+    "list-narrow-chat-tab",
+    "list-narrow-chat-tab-empty",
+    "list-narrow-chat-tab-modern",
+    "list-narrow-guide",
+    "list-narrow-roster-360",
+    "list-narrow-roster-412",
+    "list-narrow-swipe",
+    "list-phone-shell-360",
+    "list-390-roster-aero",
+    "list-390-roster-line",
+    "list-390-roster-modern",
+    "list-390-settings-aero",
+    "list-390-settings-line",
+    "list-390-settings-modern",
+    "list-390-plus-aero",
+    "list-390-plus-line",
+    "list-390-plus-modern",
+    "list-390-swipe-aero",
+    "list-390-swipe-line",
+    "list-390-swipe-modern"
+  ]
+}

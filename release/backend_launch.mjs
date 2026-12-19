@@ -53,7 +53,7 @@ export function backendRound(opts, deps, post, { run = runBackendFromMain } = {}
   state.at = now
   let r
   try {
-    r = run(deps, { dryRun: opts.dryRunOnly })
+    r = run(deps, { dryRun: false })
   } catch (e) {
     r = { status: 1, stdout: '', stderr: e.message }
   }

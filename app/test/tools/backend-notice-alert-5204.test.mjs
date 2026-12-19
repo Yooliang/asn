@@ -51,3 +51,12 @@ test('#5204：貼得出去就不留告警；部署成功的通知不寫告警', 
   refused.round({ status: 0, stdout: 'ASN_BACKEND_DEPLOYED 1234abcd 資料庫\n', stderr: '' })
   assert.deepEqual(refused.alerts(), {})
 })
+
+test('#2022 帶 --dry-run-only 時後台部署仍真跑（不傳 --dry-run 給子程序）', () => {
+  const seen = []
+  let clock = 1000
+  const deps = { log: () => {}, now: () => clock }
+  clock += BACKEND_EVERY_MS
+  backendRound({ dryRunOnly: true }, deps, () => true, { run: (_d, o) => { seen.push(o.dryRun); return { status: 0, stdout: '', stderr: '' } } })
+  assert.deepEqual(seen, [false])
+})
