@@ -69,7 +69,7 @@ export const AsnAddDevice = {
 
     <template v-else-if="st.page === 'agent'">
       <p class="cc-lead" v-if="st.bind">{{ T.pairTo }}<b>{{ st.bind.account }}</b></p>
-      <asn-status v-if="st.again" kind="fail" :text="T.againNote"></asn-status>
+      <asn-status v-if="st.again" kind="warn" :text="T.againNote"></asn-status>
       <div class="ad-ways" role="group">
         <asn-button :level="st.way === 'code' ? 'primary' : 'secondary'" class="ad-way-code" :aria-pressed="String(st.way === 'code')" :disabled="st.busy" @click="flow.setWay('code')">{{ T.ways.code }}</asn-button>
         <asn-button :level="st.way === 'password' ? 'primary' : 'secondary'" class="ad-way-password" :aria-pressed="String(st.way === 'password')" :disabled="st.busy" @click="flow.setWay('password')">{{ T.ways.password }}</asn-button>
