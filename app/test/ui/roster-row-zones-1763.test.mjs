@@ -32,6 +32,17 @@ const desktopChats = () => between(CHATS_DESKTOP, GUIDE_CARD, chatsPageAt())
 const partners = () => between(PARTNER_FOR, GUIDE_CARD)
 const narrowChats = () => between(NARROW_CHATS, '<div class="list chat-list"', chatsPageAt())
 
+const TOGGLE = '="collapsed[g.key] = !collapsed[g.key]"'
+const PRESS = 'v-bind="groupHeadPressOf(g)"'
+
+const groupHeadWired = s => {
+  const comp = s.match(/<asn-group-head\b[^>]*>/g)
+  const own = s.match(/<button\b[^>]*class="g-head"[^>]*>/g)
+  if (comp) return comp.every(t => t.includes('@toggle' + TOGGLE) && t.includes(PRESS))
+  if (own) return own.every(t => t.includes('@click' + TOGGLE) && t.includes(PRESS))
+  return false
+}
+
 const rows = s => s.match(/<asn-roster-row[\s>]/g)?.length ?? 0
 
 test('_r5a_1763_分區_對話分頁電腦區塊沒有自刻列_列都是名單列元件', () => {
@@ -75,4 +86,22 @@ test('_r5a_1763_分區_自刻列判定_任何標籤的類別詞元都算_不同�
   assert.equal(hasSelfMade('<li :class="[a ? \'buddy\' : \'\']">'), true)
   assert.equal(hasSelfMade('<asn-roster-row kind="room">'), false)
   assert.equal(hasSelfMade('<div class="buddy-x room-btns">'), false)
+})
+
+test('_r5a_1763_分區_夥伴頁分組標頭接了收合與長按_兩種形狀都吃', () => {
+  const zone = partners()
+  assert.ok(zone.includes('groupHeading(g)'), '夥伴頁區塊沒切到分組標頭')
+  assert.equal(groupHeadWired(zone), true)
+})
+
+test('_r5a_1763_分區_分組標頭判定_元件與自刻兩種形狀_拿掉接線或標頭都紅', () => {
+  const t = '="collapsed[g.key] = !collapsed[g.key]"'
+  const p = 'v-bind="groupHeadPressOf(g)"'
+  assert.equal(groupHeadWired(`<asn-group-head @toggle${t} ${p}></asn-group-head>`), true)
+  assert.equal(groupHeadWired(`<button class="g-head" type="button" @click${t} ${p}>`), true)
+  assert.equal(groupHeadWired(`<asn-group-head ${p}></asn-group-head>`), false)
+  assert.equal(groupHeadWired(`<asn-group-head @toggle${t}></asn-group-head>`), false)
+  assert.equal(groupHeadWired(`<button class="g-head" type="button" ${p}>`), false)
+  assert.equal(groupHeadWired(`<button class="g-head" @click${t}>`), false)
+  assert.equal(groupHeadWired('<div></div>'), false)
 })
