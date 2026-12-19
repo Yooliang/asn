@@ -22,7 +22,25 @@ function blockEnd(toks, depth, from) {
   return toks.length
 }
 
+function isDiscardWrapperUse(toks, k) {
+  let head = pv(toks, k - 1, '&') ? k - 1 : k
+  let outerParen = -1
+  while (pv(toks, head - 1, '(')) {
+    outerParen = head - 1
+    head = outerParen
+    if (id(toks, head - 1, 'Some') || id(toks, head - 1, 'Ok')) head--
+  }
+  if (outerParen < 0) return false
+  const before = toks[head - 1]
+  if (before?.t === 'p' && before.v === '=' && id(toks, head - 2, '_')) return true
+  const closeAt = matchTok(toks, outerParen, '(', ')')
+  const afterClose = toks[closeAt]
+  if (afterClose?.t === 'p' && afterClose.v === '.' && (id(toks, closeAt + 1, 'is_some') || id(toks, closeAt + 1, 'is_none'))) return true
+  return before?.t === 'p' && [';', '{', '}'].includes(before.v) && afterClose?.t === 'p' && afterClose.v === ';'
+}
+
 function isPassingUse(toks, k) {
+  if (isDiscardWrapperUse(toks, k)) return false
   let p = k - 1
   if (pv(toks, p, '&')) p--
   const prev = toks[p]
@@ -58,7 +76,7 @@ function bindingBefore(toks, i) {
   if (letAt !== undefined) {
     let k = letAt + 1
     if (id(toks, k, 'mut')) k++
-    if (pv(toks, k, '_')) return { discard: true }
+    if (id(toks, k, '_')) return { discard: true }
     if (pv(toks, k, '(') && toks[k + 1]?.t === 'id') return { name: toks[k + 1].v, at: k + 1 }
     if ((id(toks, k, 'Some') || id(toks, k, 'Ok')) && pv(toks, k + 1, '(') && toks[k + 2]?.t === 'id') return { name: toks[k + 2].v, at: k + 2 }
     if (toks[k]?.t === 'id' && seg.some(j => j > k && id(toks, j, 'match'))) return { match: true }

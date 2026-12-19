@@ -321,6 +321,13 @@ test('#5432 守門探針：取了簽章沒傳的每一種形狀都要紅，正�
     'async fn f(r: &R, auth: &A) { let tok = account::signing_token(auth).await; r.partner_list(None).await; }',
     'async fn f(r: &R, auth: &A) { let token = account::signing_token(auth).await; let _ = token; r.partner_list(None).await; }',
     'async fn f(r: &R, auth: &A) { let token = account::signing_token(auth).await; let _ = token.as_deref(); r.partner_list(None).await; }',
+    'async fn f(r: &R, auth: &A) { let token = account::signing_token(auth).await; (token); r.partner_list(None).await; }',
+    'async fn f(r: &R, auth: &A) { let token = account::signing_token(auth).await; let _ = Some(token); r.partner_list(None).await; }',
+    'async fn f(r: &R, auth: &A) { let token = account::signing_token(auth).await; let _ = Ok(token); r.partner_list(None).await; }',
+    'async fn f(r: &R, auth: &A) { let token = account::signing_token(auth).await; let _ = Some(&token); r.partner_list(None).await; }',
+    'async fn f(r: &R, auth: &A) { let token = account::signing_token(auth).await; let _ = (token); r.partner_list(None).await; }',
+    'async fn f(r: &R, auth: &A) { let token = account::signing_token(auth).await; Some(token); r.partner_list(None).await; }',
+    'async fn f(r: &R, auth: &A) { let token = account::signing_token(auth).await; (token.as_deref()); r.partner_list(None).await; }',
     'async fn f(r: &R, auth: &A) { let token = account::signing_token(auth).await; if token.is_some() {} r.partner_list(None).await; }',
     'async fn f(r: &R, auth: &A) { let _ = account::signing_token(auth).await; r.partner_list(None).await; }',
     'async fn f(auth: &A) { account::signing_token(auth).await; }',
@@ -350,6 +357,9 @@ test('#5432 守門探針：取了簽章沒傳的每一種形狀都要紅，正�
     'async fn f(r: &R, auth: &A) { r.partner_list(account::signing_token(auth).await.as_deref()).await; }',
     'async fn f(auth: &A) -> Option<String> { return account::signing_token(auth).await; }',
     'async fn f(r: &R, auth: &A) { let token: Option<String> = account::signing_token(auth).await; r.partner_list(token.as_deref()).await; }',
+    'async fn f(r: &R, auth: &A) { let token = account::signing_token(auth).await; r.run(Some(token)).await; }',
+    'async fn f(auth: &A) -> Option<String> { let token = account::signing_token(auth).await; return Some(token); }',
+    'async fn f(auth: &A) -> Option<String> { let token = account::signing_token(auth).await; (token) }',
   ]
   for (const src of okCases) assert.deepEqual(scan(src), [], `正常傳法要綠：${src}`)
 })
