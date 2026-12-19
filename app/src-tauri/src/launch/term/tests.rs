@@ -38,6 +38,7 @@ pub(super) struct FakeInner {
     pub(super) screen: RefCell<String>,
     sleeps: RefCell<Vec<Duration>>,
     screens: RefCell<Vec<String>>,
+    get_fail_after: RefCell<Option<usize>>,
     list_jsons: RefCell<Vec<String>>,
     fail_substr: RefCell<Option<String>>,
     version_out: RefCell<String>,
@@ -71,6 +72,7 @@ fn fake_inner(started: Vec<Option<u64>>, list_json: String, screen: String) -> F
         screen: RefCell::new(screen),
         sleeps: RefCell::new(Vec::new()),
         screens: RefCell::new(Vec::new()),
+        get_fail_after: RefCell::new(None),
         list_jsons: RefCell::new(Vec::new()),
         fail_substr: RefCell::new(None),
         version_out: RefCell::new("wezterm 20240203-110809-5046fc22".into()),
@@ -108,13 +110,11 @@ impl FakeRunner {
 }
 impl Runner for FakeRunner {
     fn run(&self, _p: &Path, args: &[String], env: &EnvVars, _timeout: Duration) -> Result<wezterm::RunOutput, String> {
-        // 開窗大小的 --config 在 "cli" 前面：比對子命令時先拿掉，整串參數看 clean_calls
         let args: &[String] = match args.iter().position(|a| a == "cli") {
             Some(i) if args.first().map(String::as_str) == Some("--config") => &args[i..],
             _ => args,
         };
         self.inner.calls.borrow_mut().push((args.to_vec(), env.clone()));
-        // mux 模式的 cli 在 "cli" 後面多一個 --no-auto-start：比對子命令時先拿掉
         let sub: Vec<String> = args.iter().filter(|a| a.as_str() != "--no-auto-start").cloned().collect();
         let kind = sub.get(1).cloned().unwrap_or_default();
         self.inner.trace.borrow_mut().push(format!("run:{kind}"));
@@ -146,6 +146,12 @@ impl Runner for FakeRunner {
                 q.remove(0)
             }
         } else if args.iter().any(|a| a == "get-text") {
+            if let Some(n) = self.inner.get_fail_after.borrow_mut().as_mut() {
+                if *n == 0 {
+                    return Err("WezTerm cli 失敗：假的讀畫面失敗".into());
+                }
+                *n -= 1;
+            }
             let mut q = self.inner.screens.borrow_mut();
             if q.is_empty() {
                 self.inner.screen.borrow().clone()
@@ -183,7 +189,6 @@ impl Runner for FakeRunner {
     fn kill_tree(&self, pid: u32) {
         self.inner.tree_killed.borrow_mut().push(pid);
         if !*self.inner.survive_kill.borrow() {
-            // 真的程序結束之後就查不到建立時間
             self.inner.pid_started.borrow_mut().entry(pid).or_default().insert(0, None);
         }
     }
@@ -424,7 +429,6 @@ fn agy_帶上_settings_參數_grok_不帶_其他參數一律不收() {
     let starts = started_args(&rig.runner);
     assert_eq!(starts[0], vec!["start", "--always-new-process", "--cwd", rig.cwd.as_str(), "--workspace", "asn-1", "--", "C:/bin/agy.exe", "--settings", "C:/asn/gemini-session-settings.json"]);
     assert_eq!(starts[1], vec!["start", "--always-new-process", "--cwd", rig.cwd.as_str(), "--workspace", "asn-2", "--", "C:/bin/grok.exe"], "grok 不帶");
-    // 只認 --settings 這一組：別的旗標、多出來的參數、空值都不帶
     for bad in [vec!["--dangerously-skip-permissions".to_string(), "x".into()], vec!["--settings".into(), "a".into(), "b".into()], vec!["--settings".into(), " ".into()], vec![]] {
         let mut rig = make(default_profiles(), vec![]);
         rig.svc.set_agy_args(Box::new(move || bad.clone()));
@@ -445,7 +449,6 @@ fn 通訊檔不見就拒絕送字與讀取且不執行_cli() {
     assert!(send.contains("通訊檔不存在"), "{send}");
     assert!(read.contains("通訊檔不存在"), "{read}");
     assert_eq!(rig.runner.args().len(), before, "通訊檔不存在時不可執行 cli");
-    // 關閉不走 cli，仍用對照表裡的 Window 核對建立時間
     rig.svc.stop(&id).unwrap();
     assert!(rig.svc.list().is_empty());
     assert_eq!(rig.runner.killed(), vec![42]);
@@ -619,7 +622,6 @@ fn cli_count(r: &FakeRunner) -> usize {
 fn 視窗程序已不在_通訊檔還在_status_不下_cli_且那一列被移除() {
     let rig = make(default_profiles(), vec![]);
     let id = rig.svc.start("grok", &rig.cwd, &rig.config).unwrap();
-    // 異常結束：通訊檔（假檔案系統裡）還在，程序不在了
     *rig.runner.inner.proc_dead.borrow_mut() = true;
     let before = cli_count(&rig.runner);
     let e = rig.svc.status(&id).unwrap_err();
@@ -640,7 +642,6 @@ fn 視窗程序編號被回收_建立時間對不上_也移除_查不到建立�
     assert_eq!(cli_count(&rig.runner), before);
     assert!(rig.svc.list().is_empty());
 
-    // 程序在、只是查不到建立時間：不誤刪
     let rig = make(default_profiles(), vec![]);
     let id = rig.svc.start("grok", &rig.cwd, &rig.config).unwrap();
     rig.runner.inner.pid_started.borrow_mut().insert(42, vec![None]);
@@ -722,7 +723,6 @@ fn 隔離設定檔只在缺少時建立且不覆蓋() {
     svc.ensure_config().unwrap();
     assert_eq!(std::fs::read_to_string(&path).unwrap(), ISOLATED_CONFIG);
     assert!(ISOLATED_CONFIG.contains("exit_behavior = \"Hold\""), "程式結束後視窗留著（設計 1.4）");
-    // 舊版寫的空設定升級成新的
     std::fs::write(&path, "return {}\n").unwrap();
     svc.ensure_config().unwrap();
     assert_eq!(std::fs::read_to_string(&path).unwrap(), ISOLATED_CONFIG, "舊版的空設定要升級");
@@ -742,7 +742,6 @@ fn 開關關著_隔離設定檔照_0_1_113_寫空設定_已存在的不動不升
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "return {}\n", "0.1.113 寫的內容");
     svc.ensure_config().unwrap();
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "return {}\n", "關著不升級成 Hold");
-    // #611：第 1 階段寫的 Hold 版本（一個字不差）關著時改回空設定
     std::fs::write(&path, ISOLATED_CONFIG).unwrap();
     svc.ensure_config().unwrap();
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "return {}\n", "是我們寫的 Hold 版本要改回");

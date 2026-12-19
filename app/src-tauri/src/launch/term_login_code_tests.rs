@@ -201,6 +201,20 @@ fn _3867_輸入列原本有字_清之前畫面換頁_碼不送出() {
 }
 
 #[test]
+fn _3867_按過_enter_之後讀不到畫面_不確定清掉沒有_句子仍講可能還留著() {
+    let rig = rig_with(fresh());
+    let hash = want(&rig);
+    *rig.runner.inner.screen.borrow_mut() = typed();
+    then(&rig, [twice(vec![fresh()]), twice(vec![typed()])].concat());
+    *rig.runner.inner.fail_substr.borrow_mut() = Some(ENTER_KEY.into());
+    *rig.runner.inner.get_fail_after.borrow_mut() = Some(4);
+    let err = go(&rig, &hash).unwrap_err();
+    assert!(err.contains("輸入列裡可能還留著授權碼"), "讀不到畫面時不確定有沒有清掉：{err}");
+    leak_free(&err);
+    assert_eq!(sent(&rig), [CODE, ENTER_KEY], "讀不到畫面就不送清除鍵");
+}
+
+#[test]
 fn _3867_送字檔只有這一處送授權碼_不寫_log_不碰網址() {
     let send = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("launch/term/login_send.rs")).replace("\r\n", "\n");
     let body = send.split("fn window_login_code_send(").nth(1).unwrap();
