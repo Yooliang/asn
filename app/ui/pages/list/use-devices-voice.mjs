@@ -144,7 +144,6 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       narrowFourth.check()
       if (narrowFourthSt.viewing) narrowFourth.leave({ run: () => { if (topOf(t) === FOURTH_SLOT) narrowFourthSt.fourth = null } })
     })
-    // 左右滑動切換四個大分頁（#3248 S2）：只有窄版接手；順序跟上方分頁列一樣（LINE 外觀的順序不同）；放開換頁走 pickTop。規則在 lib/roster/narrow-swipe.mjs
     const swipe = reactive(narrowSwipeState())
     const { start: swipeStart, move: swipeMove, end: swipeEnd } = createNarrowSwipe({
       state: swipe, order: () => TOP_TABS.map(t => t.key), current: () => topShown.value, pick: key => pickTop(key, true), narrow: () => paneOnly.value !== '',
@@ -187,7 +186,6 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       clearTimeout(swipeTargetTimer)
       if (key) swipeTargetFallback(key)
     })
-    // 大幅廣告的網頁（iframe）：--shot 不載入；載入失敗或 5 秒內沒載入完就退回樣板（load 事件才算成功）
     const pageSrc = a => (info.shot || pageFail[a.key] ? '' : adPageUrl(a))
     const pageLoaded = reactive({})
     let pageTimer = null
