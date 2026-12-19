@@ -26,11 +26,11 @@ function bindAskEntry({ shownId, friends, session }) {
   bindBanner(watch, 'ask_pending', read)
 }
 
-export function createDeskAsk({ friend, friends, selfNode, signedIn, screen, pane, local, remote, ops = null, say, hub, hands = false, entry = null }) {
+export function createDeskAsk({ friend, friends, selfNode, signedIn, screen, pane, local, remote, ops = null, say, hub, hands = false, entry = null, openPage }) {
   const own = () => isOwnPartner(friend(), selfNode())
   const session = createAskSession({
     api: createDeskAskApi({ friend, selfNode, local, remote }),
-    chat: friend, friends, deviceName: () => '', screen, say,
+    chat: friend, friends, deviceName: () => '', screen, say, openPage,
     signedIn: () => own() || signedIn(),
     blocked: () => screen.covered() || !!pane()?.termBar?.on,
   })

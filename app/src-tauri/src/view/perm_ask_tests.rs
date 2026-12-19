@@ -37,8 +37,8 @@ fn 能力名稱與後台三處一致() {
 #[test]
 fn 能力來源_開著帶_關著不帶_合起來只有一個物件() {
     assert_eq!(serve_caps().unwrap(), serde_json::json!({ "ask_serve": 1 }));
-    assert_eq!(show_caps().unwrap(), serde_json::json!({ "ask_show": 1 }));
-    assert_eq!(crate::relay::merge_caps([serve_caps(), show_caps()]), Some(serde_json::json!({ "ask_serve": 1, "ask_show": 1 })));
+    assert_eq!(show_caps().unwrap(), serde_json::json!({ "ask_show": 2 }));
+    assert_eq!(crate::relay::merge_caps([serve_caps(), show_caps()]), Some(serde_json::json!({ "ask_serve": 1, "ask_show": 2 })));
     let login = Some(serde_json::json!({ "login_phone": 2 }));
     assert_eq!(crate::relay::merge_caps([login.clone(), serve_caps()]), Some(serde_json::json!({ "login_phone": 2, "ask_serve": 1 })));
     assert_eq!(crate::relay::merge_caps([None, serve_caps()]), Some(serde_json::json!({ "ask_serve": 1 })));
