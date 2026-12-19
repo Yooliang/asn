@@ -159,16 +159,16 @@ test('網址規則：後台的官方網域與 login_domains.json 同一份，路
   const HOST = `^https://(([a-z0-9-]+\\.)*(${D.suffix.map(esc).join('|')})|${D.exact.map(esc).join('|')})(:443)?`
   const sqlRule = body(mig, 'relay.login_link_ok').match(/p_link ~ '([^']+)'/)[1]
   assert.ok(sqlRule.startsWith(HOST), '官方網域要等於清單產生的規則')
-  assert.equal(sqlRule.slice(HOST.length), '(/oauth/authorize|/cai/oauth/authorize)([/?#][\\x21-\\x5b\\x5d-\\x7e]*)?$')
+  assert.equal(sqlRule.slice(HOST.length), '(/oauth/authorize|/cai/oauth/authorize)([?#][\\x21-\\x5b\\x5d-\\x7e]*)?$')
   const ts = root('supabase/functions/_shared/perm_request.ts')
   assert.ok(ts.includes('LINK_RE.test(u)'))
   const edgeLink = new RegExp(root('supabase/functions/_shared/secret_remote.ts').match(/export const LINK_RE = \/(.*)\/;/)[1].replace(/\\\//g, '/'))
   const edgePath = new RegExp(ts.match(/const LOGIN_PATH_RE = \/(.*)\/;/)[1].replace(/\\\//g, '/'))
-  assert.equal(edgePath.source, '^https:\\/\\/[^/?#]+(\\/oauth\\/authorize|\\/cai\\/oauth\\/authorize)([/?#]|$)')
+  assert.equal(edgePath.source, '^https:\\/\\/[^/?#]+(\\/oauth\\/authorize|\\/cai\\/oauth\\/authorize)([?#]|$)')
   const sql = new RegExp(sqlRule)
   const edge = u => u.length >= 12 && u.length <= 2048 && edgeLink.test(u) && edgePath.test(u)
-  const good = ['https://claude.ai/oauth/authorize?code=true&client_id=abc&response_type=code', 'https://claude.com/cai/oauth/authorize?code=true&state=x', 'https://claude.ai:443/oauth/authorize', 'https://console.anthropic.com/oauth/authorize/x?y=1', 'https://claude.ai/oauth/authorize#frag']
-  const bad = ['https://evil.com/oauth/authorize?x=1', 'https://claude.ai.evil.com/oauth/authorize', 'https://claude.ai@evil.com/oauth/authorize', 'https://claude.ai/login', 'https://claude.ai/oauth/authorizeX', 'https://claude.ai/oauth/authorize/../../x\\y', 'http://claude.ai/oauth/authorize', 'https://claude.ai/', 'https://claude.ai:8443/oauth/authorize', 'https://claude.ai/oauth/authorize?a b', 'https://claude.ai/foo/oauth/authorize', 'https://claude.ai//oauth/authorize', '', 'https://claude.ai/cai/oauth/authorizeabc']
+  const good = ['https://claude.ai/oauth/authorize?code=true&client_id=abc&response_type=code', 'https://claude.com/cai/oauth/authorize?code=true&state=x', 'https://claude.ai:443/oauth/authorize', 'https://console.anthropic.com/oauth/authorize?y=1', 'https://claude.ai/oauth/authorize#frag']
+  const bad = ['https://evil.com/oauth/authorize?x=1', 'https://claude.ai.evil.com/oauth/authorize', 'https://claude.ai@evil.com/oauth/authorize', 'https://claude.ai/login', 'https://claude.ai/oauth/authorizeX', 'https://claude.ai/oauth/authorize/../../x\\y', 'https://claude.ai/oauth/authorize/../../x', 'https://claude.ai/oauth/authorize/%2e%2e/%2e%2e/x', 'https://claude.ai/oauth/authorize/%2E%2E/x', 'https://claude.ai/oauth/authorize/./x', 'https://claude.ai/oauth/authorize/x', 'https://claude.com/cai/oauth/authorize/../x', 'http://claude.ai/oauth/authorize', 'https://claude.ai/', 'https://claude.ai:8443/oauth/authorize', 'https://claude.ai/oauth/authorize?a b', 'https://claude.ai/foo/oauth/authorize', 'https://claude.ai//oauth/authorize', '', 'https://claude.ai/cai/oauth/authorizeabc']
   for (const u of good) { assert.ok(sql.test(u), `後台應收：${u}`); assert.ok(edge(u), `Edge 應收：${u}`) }
   for (const u of bad) { assert.ok(!sql.test(u), `後台應拒：${u}`); assert.ok(!edge(u), `Edge 應拒：${u}`) }
 })

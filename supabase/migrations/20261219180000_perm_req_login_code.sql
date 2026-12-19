@@ -41,7 +41,7 @@ create or replace function relay.login_link_ok(p_link text)
  returns boolean language sql immutable set search_path to ''
 as $function$
   select coalesce(p_link is not null and char_length(p_link) between 12 and 2048
-    and p_link ~ '^https://(([a-z0-9-]+\.)*(claude\.ai|claude\.com|anthropic\.com)|auth\.openai\.com|accounts\.x\.ai)(:443)?(/oauth/authorize|/cai/oauth/authorize)([/?#][\x21-\x5b\x5d-\x7e]*)?$', false);
+    and p_link ~ '^https://(([a-z0-9-]+\.)*(claude\.ai|claude\.com|anthropic\.com)|auth\.openai\.com|accounts\.x\.ai)(:443)?(/oauth/authorize|/cai/oauth/authorize)([?#][\x21-\x5b\x5d-\x7e]*)?$', false);
 $function$;
 
 create or replace function relay.node_cap_at_least(p_node text, p_cap text, p_min integer)

@@ -44,7 +44,7 @@ export type PermCreate = {
 
 export const ASK_KINDS = ["window", "login", "login_code"] as const;
 export type AskKind = typeof ASK_KINDS[number];
-const LOGIN_PATH_RE = /^https:\/\/[^/?#]+(\/oauth\/authorize|\/cai\/oauth\/authorize)([/?#]|$)/;
+const LOGIN_PATH_RE = /^https:\/\/[^/?#]+(\/oauth\/authorize|\/cai\/oauth\/authorize)([?#]|$)/;
 export const loginUrlOk = (u: unknown): u is string => typeof u === "string" && u.length >= 12 && u.length <= LINK_MAX && LINK_RE.test(u) && LOGIN_PATH_RE.test(u);
 
 export function parseRisk(r: Json | null | undefined): Risk {

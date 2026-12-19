@@ -53,7 +53,7 @@ test('建立：網址與公鑰只有 login_code 收，壞的一律 bad_request �
   const db = await ready()
   const bads = [
     { url: 'https://evil.example/oauth/authorize?x=1' }, { url: 'https://claude.ai.evil.example/oauth/authorize' }, { url: 'https://claude.ai@evil.example/oauth/authorize' },
-    { url: 'https://claude.ai/login' }, { url: 'https://claude.ai/oauth/authorizeX' }, { url: 'http://claude.ai/oauth/authorize' }, { url: 'https://claude.ai/oauth/authorize?a b' },
+    { url: 'https://claude.ai/login' }, { url: 'https://claude.ai/oauth/authorizeX' }, { url: 'https://claude.ai/oauth/authorize/../../x' }, { url: 'https://claude.ai/oauth/authorize/%2e%2e/x' }, { url: 'https://claude.ai/oauth/authorize/./x' }, { url: 'http://claude.ai/oauth/authorize' }, { url: 'https://claude.ai/oauth/authorize?a b' },
     { url: 'https://claude.ai/oauth/authorize?' + 'a'.repeat(2100) }, { url: null }, { pub: null }, { pub: 'A'.repeat(42) }, { pub: 'A'.repeat(44) }, { pub: 'A'.repeat(42) + '!' },
     { kind: 'window', pub: null }, { kind: 'window', url: null }, { kind: 'login', pub: null }, { kind: null, pub: null },
   ]

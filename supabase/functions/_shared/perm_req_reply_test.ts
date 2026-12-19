@@ -47,7 +47,7 @@ Deno.test("建立 login_code：收網址與公鑰，其餘欄位照舊", () => {
 Deno.test("建立 login_code：網址不是官方網域、路徑不對、公鑰格式不對、缺任何一個，一律拒絕", () => {
   const bads = [
     { login_url: "https://evil.example/oauth/authorize?x=1" }, { login_url: "https://claude.ai.evil.example/oauth/authorize" }, { login_url: "https://claude.ai@evil.example/oauth/authorize" },
-    { login_url: "https://claude.ai/login" }, { login_url: "https://claude.ai/oauth/authorizeX" }, { login_url: "http://claude.ai/oauth/authorize" }, { login_url: "https://claude.ai/oauth/authorize?a b" },
+    { login_url: "https://claude.ai/login" }, { login_url: "https://claude.ai/oauth/authorizeX" }, { login_url: "https://claude.ai/oauth/authorize/../../x" }, { login_url: "https://claude.ai/oauth/authorize/%2e%2e/x" }, { login_url: "https://claude.ai/oauth/authorize/./x" }, { login_url: "http://claude.ai/oauth/authorize" }, { login_url: "https://claude.ai/oauth/authorize?a b" },
     { login_url: "https://claude.ai/oauth/authorize?" + "a".repeat(2100) }, { login_url: 5 }, { login_url: undefined }, { req_pub: undefined }, { req_pub: "A".repeat(42) }, { req_pub: "A".repeat(44) }, { req_pub: "A".repeat(42) + "!" }, { req_pub: 7 },
   ];
   for (const b of bads) assertEquals(parseCreate({ ...code, ...b } as never), null, JSON.stringify(b).slice(0, 90));
