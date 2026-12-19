@@ -71,7 +71,7 @@ test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m
 test('#2105 relogin-drawer 字級：寫死 px 不多於實測 8 處、等值寫死不多於 6 處，間距表面由 token-spacing-relogin-drawer 守門管、本支不重複釘間距門檻', () => {
   const css = read('ui/parts/relogin-drawer.css')
   const found = scanFont(css)
-  assert.ok(found.font.length >= 8, `relogin-drawer.css 應至少有 8 條 font-size／font 宣告，掃到 ${found.font.length} 條，守門可能是空的`)
+  assert.equal(found.font.length, 8, `relogin-drawer.css font-size／font 宣告應恰為實測 8 條，掃到 ${found.font.length} 條，新增非 px 字級宣告（rem／關鍵字／calc 縮放）也要在同一張 PR 更新這支守門`)
   assert.ok(found.px.length <= 8, `font-size／font 裡寫死 px 剩 ${found.px.length} 處，高於實測的 8 處（18px／20px／14px／18px／16px／30px／16px／16px），新增的要改 var(--fs-1)～var(--fs-4)（畫面規範第五節）`)
   assert.ok(found.exact.length <= 6, `等於字級 token 值的寫死 px 剩 ${found.exact.length} 處，高於實測的 6 處（18px／14px／18px／16px／16px／16px）`)
   assert.deepEqual(fontVarRefs(css).filter(name => !/^--fs-[1-4]$/.test(name)), [], 'relogin-drawer 字級宣告只准引用 var(--fs-1)～var(--fs-4)，引用其他變數（跨檔定義的自訂變數、尺度外 --fs-5、間距 --sp-*）都算繞過字級尺度')
