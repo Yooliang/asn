@@ -136,10 +136,9 @@ fn wire_sample() -> Vec<VendorModels> {
     let c = leak();
     c.put(Vendor::Gemini, VendorModels::from_list(Vendor::Gemini, vec![entry("gemini-4-argon-medium", "Gemini 4 Argon (Medium)")]), t0);
     c.put(Vendor::Gemini, VendorModels::error(Vendor::Gemini, Code::Timeout, "逾時"), t0 + Duration::from_secs(700));
-    // age_s＝距上次成功 1260 秒
     let gemini = c.lookup(Vendor::Gemini, t0 + Duration::from_secs(1260)).unwrap().0;
     vec![
-        VendorModels::from_list(Vendor::Codex, vec![entry("gpt-6-luna", "GPT-6 Luna"), entry("gpt-5.6-terra", "GPT-5.6 Terra")]),
+        VendorModels { partial: true, ..VendorModels::from_list(Vendor::Codex, vec![entry("gpt-6-luna", "GPT-6 Luna"), entry("gpt-5.6-terra", "GPT-5.6 Terra")]) },
         gemini,
         VendorModels::pending(Vendor::Pi),
         claude_unsupported(),
