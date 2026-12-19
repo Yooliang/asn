@@ -424,7 +424,7 @@ async fn 消化_grok_gemini_出現在名單_引擎名正確_admin_找得到_佇�
     r.sort();
     assert_eq!(r, vec![("小格".to_string(), Some("grok".to_string())), ("小雙".to_string(), Some("gemini".to_string()))], "{}", h.log_text());
     assert!(!h.work.path().join(QUEUE_FILE).exists(), "佇列處理完清掉");
-    assert!(matches!(h.rx.try_recv(), Ok(EngineEvent::RosterChanged)), "名單有變要通知核心");
+    assert!(matches!(h.rx.try_recv(), Ok(EngineEvent::RosterChanged("acp"))), "名單有變要通知核心");
     let admin = ByShown(h.eng.acp_admin().unwrap());
     assert!(admin.has_worker("小格") && admin.has_worker("小雙"));
     assert_eq!(admin.info("小格").unwrap()["engine"], "grok", "選單／接手靠這個引擎名找人");
