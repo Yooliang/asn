@@ -52,3 +52,17 @@ test('#4484 沒有可靠來源的格子明寫、不拿忙碌充數', () => {
 test('#4484 矩陣登記在 BRIDGE-ENGINES 連結裡', () => {
   assert.ok(read('docs/design/BRIDGE-ENGINES.md').includes('ENGINE-STATUS-MATRIX-4484.md'), 'BRIDGE-ENGINES.md 要連到矩陣文件')
 })
+
+test('#4484 launch 終端畫面訊號三列都有盤、結論不寫只有兩條', () => {
+  const rows = matrixRows()
+  const cell = (engine, i) => rows.find(r => r[0].startsWith(engine))[i]
+  assert.ok(cell('Claude', 3).includes('screen_catalog.rs') && cell('Claude', 3).includes('apply_screen_codes'), 'Claude 等使用者要盤 launch 卡住畫面清單')
+  assert.ok(cell('Grok', 2).includes('term/status.rs') && cell('Grok', 3).includes('waiting_user'), 'Grok 忙閒與等使用者要盤 ASN 終端讀畫面規則')
+  assert.ok(cell('Pi', 3).includes('term/status.rs') && cell('Pi', 3).includes('waiting_user'), 'Pi 等使用者要盤 ASN 終端提問')
+  for (const engine of ['Claude', 'Grok', 'Pi']) {
+    assert.ok(cell(engine, 3).includes('ASN'), `${engine} 的終端畫面訊號要註明範圍`)
+  }
+  const doc = read('docs/design/ENGINE-STATUS-MATRIX-4484.md')
+  assert.ok(!doc.includes('等使用者只有兩條真訊號'), '結論不能再寫等使用者只有兩條')
+  assert.ok(doc.includes('src/launch/'), '基準範圍要含 launch/')
+})
