@@ -1,13 +1,11 @@
-/* 自 style.css 搬出（#2479 清債，只搬不改）：右下角提示、左側頁籤、廣告、頭像欄、整合模式版面、登入畫面、「開始」頁。載入順序見各頁 <link>，緊接在 style.css 後面。 */
-/* ---------- 右下角提示（獨立的小視窗） ---------- */
 html.toast-page,html.toast-page body{background:transparent}
-.toast{display:block;width:100%;height:100vh;border:1px solid rgba(40,80,130,.7);border-radius:7px;background:linear-gradient(180deg,var(--glass-top),var(--glass-bottom));box-shadow:inset 0 0 0 1px var(--glass-edge);padding:0 5px 5px;cursor:pointer;text-align:left;
+.toast{display:block;width:100%;height:100vh;border-width:1px;border-style:solid;border-radius:7px;padding:0 5px 5px;cursor:pointer;text-align:left;
   animation:slide-in .45s cubic-bezier(.2,.8,.3,1) both}
 .toast .titlebar{height:24px;font-size:12px}
-.toast-body{display:flex;gap:10px;align-items:center;padding:10px;height:calc(100% - 24px);background:linear-gradient(var(--panel),var(--panel-soft));border:1px solid var(--line);border-radius:3px}
+.toast-body{display:flex;gap:10px;align-items:center;padding:10px;height:calc(100% - 24px);border-width:1px;border-style:solid;border-radius:3px}
 .toast-body .tx{min-width:0}
-.toast-body b{display:block;color:var(--link);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.toast-body small{display:block;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.toast-body b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.toast-body small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sp{display:block;width:100%;height:100vh;border-width:1px;border-style:solid;border-radius:7px;overflow:hidden}
 .sp .titlebar{height:24px;font-size:12px}
 .sp-body{display:flex;flex-direction:column;gap:6px;padding:10px var(--sp-3);height:calc(100% - 24px);border-width:1px;border-style:solid;border-radius:3px;overflow:auto}

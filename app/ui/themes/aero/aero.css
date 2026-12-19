@@ -6,6 +6,7 @@
 .search-ic{border-color:var(--line);background:linear-gradient(#fdfeff,#e3eef9);color:var(--title-fg)}
 .search-ic:hover{border-color:var(--accent);background:linear-gradient(#f2f9ff,#bfe0fb)}
 .sp{border-color:rgba(40,80,130,.7);background:linear-gradient(180deg,var(--glass-top),var(--glass-bottom));box-shadow:inset 0 0 0 1px var(--glass-edge),0 6px 18px rgba(0,0,0,.28)}
+.toast{border-color:rgba(40,80,130,.7);background:linear-gradient(180deg,var(--glass-top),var(--glass-bottom));box-shadow:inset 0 0 0 1px var(--glass-edge)}
 .body{background:linear-gradient(90deg,#dcebf9,#eef5fd)}
 .rtab .mono{color:#2a6fc0;text-shadow:0 1px 0 #fff}
 .ad-wrap{border-color:#9bb8d6;background:#dbe9f7}

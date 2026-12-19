@@ -363,8 +363,9 @@ button,input,select,textarea{color:inherit}
 .tool{border-color:transparent;background:none;color:var(--title-fg)}
 .composer textarea{background:transparent}
 .empty-chat{color:var(--muted)}
-.sp-body{background:linear-gradient(var(--panel),var(--panel-soft));border-color:var(--line)}
-.sp-title{color:var(--link)}
+.sp-body,.toast-body{background:linear-gradient(var(--panel),var(--panel-soft));border-color:var(--line)}
+.sp-title,.toast-body b{color:var(--link)}
+.toast-body small{color:var(--muted)}
 .sp-line{color:var(--fg)}
 .rail{border-right-color:var(--line)}
 .ttab{border-color:transparent;background:transparent;color:var(--title-fg)}
