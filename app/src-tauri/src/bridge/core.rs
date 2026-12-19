@@ -553,7 +553,6 @@ pub struct Core {
     just_closed: super::known::JustClosed,
     wait_fields_warned: bool,
     known: super::known::Known,
-    /// #767：查一個視窗程序是不是 ASN 開的、原本的權限（測試沒有這個）。查過的編號不重查
     pub window_probe: Option<Arc<dyn Fn(u32) -> (bool, Vec<String>) + Send + Sync>>,
     probed: HashMap<u32, (bool, Vec<String>)>,
     /// 這一次收發室跑著的期間看過的夥伴
