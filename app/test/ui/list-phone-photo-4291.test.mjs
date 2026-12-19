@@ -1,6 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createListPhotoApi } from '../../ui/pages/list/phone-photo.mjs'
+import { createPhonePhotoApi } from '../../ui/pages/list/phone-photo.mjs'
+import { capsAndroid } from '../../ui/shells/caps-android.mjs'
+import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
+import { DEFAULT_IMPLS, transportsFor } from '../../ui/shells/transports.mjs'
 import { phoneStack, itemUri } from '../helpers/phone-shell.mjs'
 import { jsSource } from '../helpers/js-module.mjs'
 
@@ -12,13 +15,19 @@ function phoneApi() {
   st.bridge.shareFile = async (...a) => { shared.push(a); return { ok: true } }
   const fetched = []
   const phone = { ...st.rust, fetch: async (id, expiresAt) => { fetched.push([id, expiresAt]); return { name: 'a.png', mime: 'image/png', data_url: PNG } } }
-  const api = createListPhotoApi({ isPhone: true, desktop: { save: async () => { throw new Error('不該走電腦那份') } }, phone, bridge: st.bridge })
+  const api = createPhonePhotoApi({ phone, bridge: st.bridge })
   return { st, api, fetched, shared }
 }
 
-test('#4291 第 1 項：電腦照舊拿電腦的 photoApi；手機拿手機那份（存進「下載」、開下載清單、分享、沒有開啟檔案）', async () => {
-  const desktop = { save: async () => '/tmp/x', open: async () => {} }
-  assert.equal(createListPhotoApi({ isPhone: false, desktop, phone: {}, bridge: null }), desktop)
+test('#5006 照片傳輸：電腦拿電腦那份、手機拿手機那份（存進「下載」、開下載清單、分享、沒有開啟檔案）', async () => {
+  const desktop = transportsFor(capsDesktop).photo
+  assert.equal(desktop, DEFAULT_IMPLS.desktop.photo)
+  assert.equal(typeof desktop.open, 'function')
+  assert.equal(desktop.share, undefined)
+  const phone = transportsFor(capsAndroid).photo
+  assert.equal(phone, DEFAULT_IMPLS.phone.photo)
+  for (const m of ['fetch', 'save', 'reveal', 'savedState', 'savedRecord']) assert.equal(typeof phone[m], 'function', m)
+  assert.equal(phone.open, undefined)
 
   const { st, api, fetched, shared } = phoneApi()
   assert.equal(typeof api.open, 'undefined')
@@ -41,9 +50,10 @@ test('#4291 第 1 項：電腦照舊拿電腦的 photoApi；手機拿手機那�
   assert.deepEqual(shared[0].slice(0, 2), ['a.png', 'image/png'])
 })
 
-test('#4291 第 1 項：名單頁把手機那份交給對話區與通知頁，不再直接傳電腦的 photoApi', () => {
+test('#5006 照片傳輸：名單頁經 ops-transport 取 photoApi，不再自己用 isPhone 挑兩份', () => {
   const list = jsSource('ui/pages/list/list.js')
-  assert.match(list, /const listPhotoApi = createListPhotoApi\(\{ isPhone, desktop: photoApi, phone: mobilePhotoApi, bridge: phoneShell/)
-  assert.match(list, /loadOlder, photoApi: listPhotoApi, shotApi/)
-  assert.doesNotMatch(list, /loadOlder, photoApi, shotApi/)
+  assert.match(list, /import \{ accountAuthApi, phoneUsageApi, photoApi \} from '\.\/ops-transport\.mjs'/)
+  assert.doesNotMatch(list, /createListPhotoApi|mobilePhotoApi|listPhotoApi/)
+  assert.match(list, /loadOlder, photoApi, shotApi/)
+  assert.doesNotMatch(jsSource('ui/pages/list/phone-photo.mjs'), /isPhone/)
 })

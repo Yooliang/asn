@@ -173,7 +173,7 @@ test('能力名稱：三張表都是 21 個（#4381 加了 shellVoice、storeUpd
   assert.deepEqual([capsDesktop.shellSelfUpdate, capsAndroid.shellSelfUpdate, capsWeb.shellSelfUpdate], [true, false, false])
   assert.deepEqual(Object.keys(capsAndroid).filter(k => /play|store|selfUpdate$/i.test(k)), ['shellSelfUpdate', 'storeUpdate'], '更新相關的能力只有這兩個')
   assert.deepEqual([capsDesktop.storeUpdate, capsAndroid.storeUpdate, capsWeb.storeUpdate], [false, true, false], '只有手機走商店更新')
-  assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /updateList = props\.phone \? PLAY_ITEMS\b/, '手機固定傳 Play 那一項')
+  assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /updateList = caps\.storeUpdate \? PLAY_ITEMS\b/, '走商店更新才傳 Play 那一項（#5007）')
 })
 
 test('版面接線：電腦殼真的掛載，「更新」與版本記錄都畫成 split（is-split）', async () => {
