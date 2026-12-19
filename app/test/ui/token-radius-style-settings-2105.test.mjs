@@ -38,10 +38,22 @@ function decodeEscapes(css) {
 
 const prepared = css => decodeEscapes(maskCommentsAndStrings(css))
 
+function declValue(bare, from) {
+  let depth = 0
+  let i = from
+  for (; i < bare.length; i++) {
+    const ch = bare[i]
+    if (ch === '(') depth++
+    else if (ch === ')') depth = Math.max(0, depth - 1)
+    else if (depth === 0 && (ch === ';' || ch === '}')) break
+  }
+  return bare.slice(from, i).trim()
+}
+
 function radiusDecls(css) {
   const bare = prepared(css)
-  return [...bare.matchAll(/(?:^|[;{}])[ \t\n\f\r]*((?:-webkit-|-moz-)?border(?:-[a-z]+)*-radius)[ \t\n\f\r]*:([^;}]+)/gi)]
-    .map(m => ({ prop: m[1].toLowerCase(), value: m[2].trim() }))
+  return [...bare.matchAll(/(?:^|[;{}])[ \t\n\f\r]*((?:-webkit-|-moz-)?border(?:-[a-z]+)*-radius)[ \t\n\f\r]*:/gi)]
+    .map(m => ({ prop: m[1].toLowerCase(), value: declValue(bare, m.index + m[0].length) }))
 }
 
 function customDefs(css) {
@@ -51,16 +63,16 @@ function customDefs(css) {
     if (!defs.has(name)) defs.set(name, [])
     defs.get(name).push(value.trim())
   }
-  for (const m of bare.matchAll(/(?:^|[;{}])[ \t\n\f\r]*(--[\w-]+)[ \t\n\f\r]*:([^;}]+)/g)) add(m[1], m[2])
+  for (const m of bare.matchAll(/(?:^|[;{}])[ \t\n\f\r]*(--[\w-]+)[ \t\n\f\r]*:/g)) add(m[1], declValue(bare, m.index + m[0].length))
   for (const m of bare.matchAll(/@property[ \t\n\f\r]+(--[\w-]+)[ \t\n\f\r]*\{([^}]*)\}/gi)) {
-    for (const d of m[2].matchAll(/(?:^|;)[ \t\n\f\r]*initial-value[ \t\n\f\r]*:([^;]+)/gi)) add(m[1], d[1])
+    for (const d of m[2].matchAll(/(?:^|;)[ \t\n\f\r]*initial-value[ \t\n\f\r]*:/gi)) add(m[1], declValue(m[2], d.index + d[0].length))
   }
   return defs
 }
 
 function mathSpans(value) {
   const spans = []
-  const re = /(?:calc|min|max|clamp|round|mod|rem)\(/gi
+  const re = /(?:calc|min|max|clamp|round|mod|rem|abs|sign|hypot|pow|sqrt|sin|cos|tan|asin|acos|atan|atan2|exp|log)\(/gi
   let m
   while ((m = re.exec(value)) !== null) {
     if (m.index > 0 && /[\w-]/.test(value[m.index - 1])) continue
@@ -85,7 +97,7 @@ function varSpans(value) {
   while ((m = re.exec(value)) !== null) {
     if (m.index > 0) {
       const prev = value[m.index - 1]
-      if (/[ \t\n\f\r,\/)]/.test(prev)) {}
+      if (/[ \t\n\f\r,\/):]/.test(prev)) {}
       else if (prev === '(' || prev === '+' || prev === '-') { if (!inMath(m.index)) continue }
       else if (prev === '*') {
         if (!inMath(m.index)) continue
@@ -129,13 +141,22 @@ function plainNonPx(text) {
 
 function hardcoded(value, defs, seen = new Set()) {
   const found = { px: [], nonPx: [] }
-  const addText = text => { found.px.push(...plainPx(text)); found.nonPx.push(...plainNonPx(text)) }
+  const ALLOWED_FN = new Set(['var', 'calc', 'min', 'max', 'clamp', 'round', 'mod', 'rem', 'abs', 'sign', 'hypot', 'pow', 'sqrt', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2', 'exp', 'log', 'style'])
+  const addText = text => {
+    found.px.push(...plainPx(text)); found.nonPx.push(...plainNonPx(text))
+    for (const f of text.matchAll(/(?<![\w-])([a-zA-Z][a-zA-Z-]*)\(/g)) {
+      if (!ALLOWED_FN.has(f[1].toLowerCase())) found.nonPx.push(`${f[1].toLowerCase()}(...)`)
+    }
+  }
   const merge = sub => { found.px.push(...sub.px); found.nonPx.push(...sub.nonPx) }
   let at = 0
   for (const span of varSpans(value)) {
     addText(value.slice(at, span.start))
     if (span.varName === '--sp-1') found.nonPx.push('var(--sp-1)')
-    else if (span.varName === '--sp-2') {}
+    else if (span.varName === '--sp-2') {
+      if (defs.has('--sp-2')) found.nonPx.push('var(--sp-2)')
+      if (span.fallback !== null) merge(hardcoded(span.fallback, defs, new Set(seen).add(span.varName)))
+    }
     else if (!TOKEN_NAME.test(span.varName)) {
       if (/^--[\w-]+$/.test(span.varName) && !defs.has(span.varName)) found.nonPx.push(`var(${span.varName})`)
       if (!/^--[\w-]+$/.test(span.varName)) addText(span.varName)
@@ -180,11 +201,33 @@ function scan(css) {
   }
 }
 
-function stylesheetHrefs(html) {
-  const bare = html
-    .replace(/<!--[\s\S]*?(?:--!?>|$)/g, '')
-    .replace(/<(script|style|textarea|title|xmp|noscript|template)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '')
-  const hrefs = []
+function decodeEntities(text) {
+  return text
+    .replace(/&#x([0-9a-fA-F]+);?/g, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);?/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)))
+    .replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+}
+
+function tagAttrs(tag) {
+  const attrs = {}
+  for (const a of tag.matchAll(/(?<![\w:-])([a-zA-Z-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'`=<>]+)))?/g)) {
+    const key = a[1].toLowerCase()
+    if (!(key in attrs)) attrs[key] = decodeEntities(a[2] ?? a[3] ?? a[4] ?? '')
+  }
+  return attrs
+}
+
+function mediaApplies(media) {
+  const value = (media ?? '').trim().toLowerCase()
+  return !value || value.split(',').some(part => /^(all|screen|not\s+(print|speech))$/.test(part.trim()))
+}
+
+function htmlTags(html) {
+  const bare = html.replace(/<!--[\s\S]*?(?:--!?>|$)/g, '')
+  const tags = []
+  let rawTag = ''
+  let templateDepth = 0
   for (let i = 0; i < bare.length; i++) {
     if (bare[i] !== '<') continue
     let j = i + 1
@@ -195,36 +238,72 @@ function stylesheetHrefs(html) {
       else if (ch === '"' || ch === "'") quote = ch
       else if (ch === '>') break
     }
+    if (j >= bare.length) break
     const tag = bare.slice(i, j + 1)
+    const nameMatch = tag.match(/^<\s*(\/?)\s*([a-zA-Z][a-zA-Z0-9-]*)/)
+    const closing = nameMatch?.[1] === '/'
+    const tagName = (nameMatch?.[2] ?? '').toLowerCase()
+    const contentStart = j + 1
     i = j
-    if (!/^<link\b/i.test(tag)) continue
-    const attrs = {}
-    for (const a of tag.matchAll(/(?<![\w:-])([a-zA-Z-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'`=<>]+)))?/g)) {
-      if (a[1].toLowerCase() === 'link') continue
-      if (!(a[1].toLowerCase() in attrs)) attrs[a[1].toLowerCase()] = a[2] ?? a[3] ?? a[4] ?? ''
+    if (rawTag) {
+      if (closing && tagName === rawTag) rawTag = ''
+      continue
     }
+    if (templateDepth > 0) {
+      if (!closing && tagName === 'template') templateDepth++
+      else if (closing && tagName === 'template') templateDepth--
+      continue
+    }
+    if (!closing && ['script', 'style', 'textarea', 'title', 'xmp', 'noscript'].includes(tagName)) {
+      const closeAt = bare.toLowerCase().indexOf(`</${tagName}`, contentStart)
+      tags.push({ tag, tagName, content: closeAt < 0 ? bare.slice(contentStart) : bare.slice(contentStart, closeAt) })
+      rawTag = tagName
+      continue
+    }
+    if (!closing && tagName === 'template') { templateDepth = 1; continue }
+    if (!closing) tags.push({ tag, tagName, content: '' })
+  }
+  return tags
+}
+
+function stylesheetHrefs(html) {
+  const hrefs = []
+  for (const { tag, tagName } of htmlTags(html)) {
+    if (tagName !== 'link') continue
+    const attrs = tagAttrs(tag)
     const relValue = (attrs.rel ?? '').toLowerCase().split(/\s+/)
     if (!relValue.includes('stylesheet') || relValue.includes('alternate')) continue
-    if ('disabled' in attrs) continue
+    if ('disabled' in attrs || 'integrity' in attrs) continue
     if (attrs.type && attrs.type.trim().toLowerCase() !== 'text/css') continue
-    const media = (attrs.media ?? '').trim().toLowerCase()
-    if (media && !media.split(',').some(part => /^(all|screen|not\s+(print|speech))$/.test(part.trim()))) continue
-    if (attrs.href) hrefs.push(attrs.href)
+    if (!mediaApplies(attrs.media)) continue
+    if (attrs.href?.trim()) hrefs.push(attrs.href.trim().replace(/\\/g, '/'))
   }
   return hrefs
 }
 
 function importHrefs(html) {
-  const bare = html.replace(/<!--[\s\S]*?(?:--!?>|$)/g, '')
   const hrefs = []
-  for (const style of bare.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)) {
-    const css = style[1].replace(/\/\*[\s\S]*?\*\//g, '')
-    for (const m of css.matchAll(/@import\s+(?:url\(\s*)?["']?([^"'()\s]+)["']?\s*\)?/gi)) hrefs.push(m[1])
+  for (const { tag, tagName, content } of htmlTags(html)) {
+    if (tagName !== 'style') continue
+    const attrs = tagAttrs(tag)
+    if (attrs.type && attrs.type.trim().toLowerCase() !== 'text/css') continue
+    if (!mediaApplies(attrs.media)) continue
+    let css = decodeEscapes(content.replace(/\/\*[\s\S]*?\*\//g, ' '))
+    for (;;) {
+      css = css.replace(/^\s+/, '')
+      const charset = css.match(/^@charset\s+("[^"]*"|'[^']*')\s*;/i)
+      if (charset) { css = css.slice(charset[0].length); continue }
+      const imp = css.match(/^@import\s*(?:url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)|"([^"]*)"|'([^']*)')([^;]*);/i)
+      if (!imp) break
+      const href = (imp[1] ?? imp[2] ?? imp[3] ?? imp[4] ?? imp[5] ?? '').trim()
+      if (href && !imp[6].trim()) hrefs.push(href.replace(/\\/g, '/'))
+      css = css.slice(imp[0].length)
+    }
   }
   return hrefs
 }
 
-test('#2105 token 前提：kit.css 的 --radius-1 為 4px，且全樹只有這一處定義', () => {
+test('#2105 token 前提：kit.css 的 --radius-1 為 4px、--sp-2 為 8px，且全樹（含內嵌樣式）只有這一處定義', () => {
   const kit = prepared(read('ui/themes/base/kit.css'))
   const defs = customDefs(read('ui/themes/base/kit.css')).get('--radius-1') ?? []
   assert.deepEqual(defs, ['4px'], `kit.css 的 --radius-1 定義應恰一處且為 4px，實測 ${JSON.stringify(defs)}`)
@@ -235,9 +314,25 @@ test('#2105 token 前提：kit.css 的 --radius-1 為 4px，且全樹只有這�
     .map(f => String(f).split(path.sep).join('/'))
     .filter(f => f.endsWith('.css'))
   assert.ok(cssFiles.length >= 10, `只掃到 ${cssFiles.length} 份 CSS，守門可能是空的`)
+  assert.deepEqual(customDefs(read('ui/themes/base/kit.css')).get('--sp-2') ?? [], ['8px'], 'kit.css 的 --sp-2 應恰定義一次且為 8px')
   for (const f of cssFiles) {
     if (f === 'themes/base/kit.css') continue
     assert.ok(!customDefs(read(`ui/${f}`)).has('--radius-1'), `ui/${f} 重新定義了 --radius-1，token 值不再逐一相等`)
+    assert.ok(!customDefs(read(`ui/${f}`)).has('--sp-2'), `ui/${f} 重新定義了 --sp-2，借用的圓角值不再是 8px`)
+  }
+  const htmlFiles = fs.readdirSync(uiDir, { recursive: true })
+    .map(f => String(f).split(path.sep).join('/'))
+    .filter(f => f.endsWith('.html'))
+  for (const f of htmlFiles) {
+    const html = read(`ui/${f}`)
+    for (const { tag, tagName, content } of htmlTags(html)) {
+      const inline = tagAttrs(tag).style ?? ''
+      for (const css of [tagName === 'style' ? content : '', inline]) {
+        if (!css) continue
+        assert.ok(!customDefs(css).has('--radius-1'), `ui/${f} 內嵌樣式重新定義了 --radius-1`)
+        assert.ok(!customDefs(css).has('--sp-2'), `ui/${f} 內嵌樣式重新定義了 --sp-2`)
+      }
+    }
   }
 })
 
@@ -308,6 +403,13 @@ test('#2105 圓角掃描規則：等值異寫、廠商前綴、邏輯角、非 p
   assert.equal(scan('.a{border-radius:(var(--radius-1))}').tokenUses, 0)
   assert.equal(scan('.a{border-radius:calc(2*var(--radius-1))}').tokenUses, 1)
   assert.equal(scan('.a{border-radius:calc((var(--radius-1)))}').tokenUses, 1)
+  assert.deepEqual(scan('.a{border-radius:abs(var(--sp-1)) var(--radius-1)}').nonPx.map(d => d.px), ['var(--sp-1)'])
+  assert.deepEqual(scan('.a{border-radius:hypot(2.4px,3.2px) 0 0}').exact.map(d => d.px), ['hypot(...)'])
+  assert.deepEqual(scan('.a{border-radius:if(style(--x:1): var(--radius-1);else:var(--sp-1))}').nonPx.map(d => d.px), ['if(...)', 'var(--sp-1)'])
+  assert.deepEqual(scan('.a{--r:if(style(--x:1): 6px;else:4px);border-radius:var(--r)}').exact.map(d => d.px), ['4px'])
+  assert.deepEqual(scan('.a{--sp-2:4px;border-radius:var(--sp-2)}').nonPx.map(d => d.px), ['var(--sp-2)'])
+  assert.deepEqual(scan('.a{border-radius:var(--sp-2,4px)}').exact.map(d => d.px), ['4px'])
+  assert.deepEqual(scan('.a{border-radius:attr(data-r length, var(--radius-1))}').nonPx.map(d => d.px), ['attr(...)'])
 })
 
 test('#2105 載入 style-settings.css 的頁面都有真載入定義 token 的 kit.css', () => {
@@ -352,4 +454,20 @@ test('#2105 載入 style-settings.css 的頁面都有真載入定義 token 的 k
   assert.deepEqual(stylesheetHrefs('<link rel="stylesheet" media="screen and (min-width:99999px)" href="kit.css">'), [])
   assert.deepEqual(importHrefs('<style>@import "../../parts/style-settings.css";</style>'), ['../../parts/style-settings.css'])
   assert.deepEqual(importHrefs('<style>/* @import "kit.css"; */</style>'), [])
+  assert.deepEqual(importHrefs('<style>.a{color:red} @import "kit.css";</style>'), [])
+  assert.deepEqual(importHrefs('<style>@import "kit.css" print;</style>'), [])
+  assert.deepEqual(importHrefs('<style>@import "kit.css" supports(display:bogus);</style>'), [])
+  assert.deepEqual(importHrefs('<style>@media screen { @import "kit.css"; }</style>'), [])
+  assert.deepEqual(importHrefs('<style>.a{content:"@import \'kit.css\'"}</style>'), [])
+  assert.deepEqual(importHrefs('<style type="text/plain">@import "kit.css";</style>'), [])
+  assert.deepEqual(importHrefs('<style media="print">@import "kit.css";</style>'), [])
+  assert.deepEqual(importHrefs('<style>@import"../../parts/style-settings.css";</style>'), ['../../parts/style-settings.css'])
+  assert.deepEqual(importHrefs('<style>@\\69mport "../../parts/style-settings.css";</style>'), ['../../parts/style-settings.css'])
+  assert.deepEqual(importHrefs('<style>@import/**/"../../parts/style-settings.css";</style>'), ['../../parts/style-settings.css'])
+  assert.deepEqual(stylesheetHrefs('<template><template></template><link rel="stylesheet" href="kit.css"></template>'), [])
+  assert.deepEqual(stylesheetHrefs('<template><link rel="stylesheet" href="kit.css">'), [])
+  assert.deepEqual(stylesheetHrefs('<script>var x=1;<link rel="stylesheet" href="kit.css">'), [])
+  assert.deepEqual(stylesheetHrefs('<link rel="stylesheet" integrity="sha256-AAAA" href="kit.css">'), [])
+  assert.deepEqual(stylesheetHrefs('<link rel="styleshee&#116;" href="../../parts/style&#45;settings.css">'), ['../../parts/style-settings.css'])
+  assert.deepEqual(stylesheetHrefs('<link rel="stylesheet" href=" ..\\..\\parts\\style-settings.css ">'), ['../../parts/style-settings.css'])
 })
