@@ -5,7 +5,7 @@ const decodeEntities = text => text.replace(/&#(?:x|X)([0-9a-fA-F]+);?|&#(\d+);?
 const RAW_TEXT = new Set(['script', 'style', 'textarea', 'title', 'xmp', 'iframe', 'noembed', 'noframes', 'noscript'])
 const BREAKOUT = new Set(['b', 'big', 'blockquote', 'body', 'br', 'center', 'code', 'dd', 'div', 'dl', 'dt', 'em', 'embed', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'head', 'hr', 'i', 'img', 'li', 'listing', 'menu', 'meta', 'nobr', 'ol', 'p', 'pre', 'ruby', 's', 'small', 'span', 'strong', 'strike', 'sub', 'sup', 'table', 'tt', 'u', 'ul', 'var'])
 const INTEGRATION = new Set(['foreignobject', 'desc', 'title', 'mi', 'mo', 'mn', 'ms', 'mtext', 'annotation-xml'])
-const tagAttrs = (html, name) => {
+const tagAttrs = (html, wantTag) => {
   const found = [], stack = []
   const foreignNow = () => { for (let i = stack.length - 1; i >= 0; i--) { if (stack[i] === 'svg' || stack[i] === 'math') return stack[i]; if (INTEGRATION.has(stack[i]) || stack[i] === 'template' || stack[i] === 'select' || stack[i] === 'frameset') return '' } return '' }
   const suppressed = () => { for (let i = stack.length - 1; i >= 0; i--) { if (INTEGRATION.has(stack[i])) return false; if (['svg', 'math', 'template', 'select', 'frameset'].includes(stack[i])) return true } return false }
@@ -89,7 +89,7 @@ const tagAttrs = (html, name) => {
     if (RAW_TEXT.has(parsed.tag) && !foreign) { at = skipRaw(parsed.tag, at); continue }
     if (parsed.tag === 'template' || ((parsed.tag === 'svg' || parsed.tag === 'math') && !parsed.selfClosing) || (parsed.tag === 'frameset' && !foreign)) { stack.push(parsed.tag); continue }
     if (parsed.tag === 'select' && !foreign) { const idx = stack.lastIndexOf('select'); if (idx >= 0) stack.length = idx; else stack.push('select'); continue }
-    if (parsed.tag === name && !suppressed()) found.push({ attrs: parsed.attrs, at: lt })
+    if (parsed.tag === wantTag && !suppressed()) found.push({ attrs: parsed.attrs, at: lt })
   }
   return found
 }
