@@ -116,5 +116,5 @@ test('#3186 清單頁讓指紋驗證跟著寬版或窄版的面板', () => {
 })
 
 test('#3186 清單頁把分類清單與手機旗標交給樣板', () => {
-  assert.match(read('ui/pages/list/list.js'), /settingCats: wideSettingCats\(\{ phone: isPhone \}\), widePanel: widePhonePanelProps\(\{ phone: isPhone, peerVerify \}\)/)
+  assert.match(read('ui/pages/list/list.js'), /settingCats: wideSettingCats\(\{ phone: isPhone \}\), widePanel: widePhonePanelProps\(\{ phone: isPhone, peerVerify, caps \}\)/)
 })

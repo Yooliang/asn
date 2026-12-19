@@ -3,11 +3,11 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { androidBridge } from '../../ui/shells/android-bridge.mjs'
 import { SHARE_FILE_NO_SUPPORT, SHARE_NO_SUPPORT, sharePhoto } from '../../ui/lib/photo/photo-inline.mjs'
-import { createListPhotoApi } from '../../ui/pages/list/phone-photo.mjs'
+import { createPhonePhotoApi } from '../../ui/pages/list/phone-photo.mjs'
 
 const fetchFull = async () => ({ data_url: 'data:image/webp;base64,QUJD', mime: 'image/webp' })
 const bridgeOf = shareFile => androidBridge({ AsnAndroid: { vibrate() {}, ...(shareFile && { shareFile }) } }, { log: () => {} })
-const listApi = bridge => createListPhotoApi({ isPhone: true, desktop: null, phone: { fetch: fetchFull }, bridge })
+const listApi = bridge => createPhonePhotoApi({ phone: { fetch: fetchFull }, bridge })
 
 test('#5045 外殼有分享檔案：網頁沒有分享功能也把檔名、類型、內容交給外殼', async () => {
   const got = []

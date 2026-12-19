@@ -73,7 +73,7 @@ test('電腦窄版：只有更新、關於沿用電腦原頁，其他（含某�
 })
 
 test('設備與帳號的內頁：依上方切換畫面板的哪一類，看某台時帶那一台', () => {
-  const stack = { title: '', layout: 'stack', phone: false }
+  const stack = { title: '', layout: 'stack', phone: false, caps: null }
   assert.deepEqual(narrowPanelProps(acctPage(), {}), { catKey: 'devices', ...stack, dev: '' })
   assert.deepEqual(narrowPanelProps(acctPage('W'), { acctTab: 'devices' }), { catKey: 'devices', ...stack, dev: 'W' })
   assert.deepEqual(narrowPanelProps(acctPage('W'), { acctTab: 'accounts' }), { catKey: 'accounts', ...stack, dev: '' })
