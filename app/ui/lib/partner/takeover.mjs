@@ -1,5 +1,5 @@
 import { AsnDialog } from '../core/dialog.mjs'
-import { AsnActions, AsnButton, AsnStatus } from '../core/ui-kit.mjs'
+import { AsnActions, AsnButton, AsnNote, AsnStatus } from '../core/ui-kit.mjs'
 import { copyManualCommand } from '../launch/model-switch.mjs'
 import { hasCjk } from '../notice/plain-errors.mjs'
 import { partnerEngine } from './partner-ops.mjs'
@@ -46,7 +46,7 @@ export async function askTakeover(api, partnerId, log = m => console.info('[ASN]
 export async function runTakeover(api, partnerId, look, log = m => console.info('[ASN]', m)) {
   try {
     const r = await api.claudeTakeoverRun({ partner_id: partnerId, pid: look.pid, sessionId: look.sessionId })
-    if (r?.ok === true) return { ok: true, reason: '', manual: '' }
+    if (r?.ok === true) return { ok: true, reason: '', manual: '', note: plain(r.note, '') }
     log(`接手沒有完成（${r?.stage ?? '不明'}）：${r?.reason ?? ''}`)
     return { ok: false, reason: plain(r?.reason, TAKEOVER_TEXT.failed), manual: String(r?.manual ?? '') }
   } catch (e) {
@@ -57,7 +57,7 @@ export async function runTakeover(api, partnerId, look, log = m => console.info(
 
 export function createTakeoverDialog({ api, partnerId, state, log }) {
   async function check() {
-    Object.assign(state, { phase: 'checking', reason: '', manual: '', copied: false })
+    Object.assign(state, { phase: 'checking', reason: '', manual: '', note: '', copied: false })
     const look = await askTakeover(api, partnerId, log)
     state.look = look
     if (!look) Object.assign(state, { phase: 'blocked', reason: TAKEOVER_TEXT.unknown })
@@ -69,17 +69,17 @@ export function createTakeoverDialog({ api, partnerId, state, log }) {
     if (state.phase !== 'confirm') return false
     state.phase = 'busy'
     const r = await runTakeover(api, partnerId, state.look, log)
-    Object.assign(state, { phase: r.ok ? 'done' : 'failed', reason: r.reason, manual: r.manual })
+    Object.assign(state, { phase: r.ok ? 'done' : 'failed', reason: r.reason, manual: r.manual, note: r.note ?? '' })
     return r.ok
   }
   return { check, submit }
 }
 
-export const initialTakeover = () => ({ phase: 'checking', look: null, reason: '', manual: '', copied: false })
+export const initialTakeover = () => ({ phase: 'checking', look: null, reason: '', manual: '', note: '', copied: false })
 
 export const TakeoverDialog = {
   name: 'TakeoverDialog',
-  components: { AsnDialog, AsnActions, AsnButton, AsnStatus },
+  components: { AsnDialog, AsnActions, AsnButton, AsnNote, AsnStatus },
   props: { api: { type: Object, default: null }, partnerId: { type: String, required: true }, name: { type: String, default: '' } },
   emits: ['close', 'done'],
   setup(props, { emit }) {
@@ -102,6 +102,7 @@ export const TakeoverDialog = {
   </template>
   <asn-status kind="busy" :text="T.busy" v-else-if="st.phase === 'busy'"></asn-status>
   <asn-status kind="ok" :text="T.done(name)" v-else-if="st.phase === 'done'"></asn-status>
+  <asn-note v-if="st.phase === 'done' && st.note">{{ st.note }}</asn-note>
   <asn-status kind="fail" :text="st.reason" v-else></asn-status>
   <template v-if="st.manual">
     <p class="asn-lead">{{ T.manual }}</p>
