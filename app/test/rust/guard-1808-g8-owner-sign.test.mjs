@@ -5,6 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { srcModule } from '../helpers/rs-module.mjs'
 import { scanProd } from '../helpers/owner-sign-scan.mjs'
+import { scanSigningTokenPass } from '../helpers/owner-sign-pass-scan.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const repo = path.join(root, '..')
@@ -303,4 +304,52 @@ test('#1753 view_d 的後台介面把 token 設成必填參數；api_inner 只�
   const relay = srcModule('relay.rs')
   assert.ok(relay.includes('pub const SIGN_HEADER: &str = "x-asn-user";'))
   assert.ok(relay.includes('user_token.filter(|t| !t.is_empty())') && relay.includes('req.header(SIGN_HEADER, format!("Bearer {t}"))'), '空憑證不帶標頭、有憑證帶 Bearer')
+})
+
+test('#5432 指令取了本人簽章卻沒傳下去要紅（partner_list／send_signed 傳 None 的形狀）', () => {
+  const sources = new Map(rsFiles.map(f => [rel(f), read(f)]))
+  const { bad, bindings } = scanSigningTokenPass(sources)
+  assert.ok(bindings >= 40, `只掃到 ${bindings} 個取簽章綁定，掃描可能壞了`)
+  assert.deepEqual(bad, [], '取了 signing_token 卻沒傳給呼叫端，人在視窗裡打的字會悄悄不被標成本人')
+})
+
+test('#5432 守門探針：取了簽章沒傳的每一種形狀都要紅，正常傳法要綠', () => {
+  const scan = src => scanSigningTokenPass(new Map([['probe.rs', src]])).bad
+  const badCases = [
+    'async fn f(r: &R, auth: &A) { let token = account::signing_token(auth).await; r.partner_list(None).await; }',
+    'async fn f(r: &R, auth: &A, p: &P) { let token = account::signing_token(auth).await; r.send_signed(p, None).await; }',
+    'async fn f(r: &R, auth: &A) { let tok = account::signing_token(auth).await; r.partner_list(None).await; }',
+    'async fn f(r: &R, auth: &A) { let token = account::signing_token(auth).await; let _ = token; r.partner_list(None).await; }',
+    'async fn f(r: &R, auth: &A) { let token = account::signing_token(auth).await; let _ = token.as_deref(); r.partner_list(None).await; }',
+    'async fn f(r: &R, auth: &A) { let token = account::signing_token(auth).await; if token.is_some() {} r.partner_list(None).await; }',
+    'async fn f(r: &R, auth: &A) { let _ = account::signing_token(auth).await; r.partner_list(None).await; }',
+    'async fn f(auth: &A) { account::signing_token(auth).await; }',
+    'use account::signing_token as st; async fn f(r: &R, auth: &A) { let token = st(auth).await; r.partner_list(token.as_deref()).await; }',
+    'async fn f(r: &R, auth: &A) { let token = account::signing_token_checked(auth).await; if let Err(e) = &token {} r.remote_list(None).await; }',
+    'async fn f(r: &R, auth: &A) { let (token, why) = match account::signing_token_checked(auth).await { Ok(t) => (Some(t), None), Err(e) => (None, Some(e)) }; r.rooms_as(None).await; }',
+    'async fn f(r: &R, auth: &A) { if let Some(token) = account::signing_token(auth).await { r.run(None).await; } }',
+    'async fn f(r: &R, auth: &A) { match account::signing_token(auth).await { Some(t) => r.publish(None).await, None => {} } }',
+    'async fn f(r: &R, auth: &A) { let token = account::signing_token(auth).await; r.partner_list(None).await; } async fn g(r: &R, auth: &A) { let token = account::signing_token(auth).await; r.partner_list(token.as_deref()).await; }',
+    'async fn f(r: &R, auth: &A) { let token = account::signing_token(auth).await; r.partner_list(None).await; let token = account::signing_token(auth).await; r.partner_list(token.as_deref()).await; }',
+    'async fn f(r: &R, auth: &A) { let mut token = account::signing_token(auth).await; token = None; r.partner_list(token.as_deref()).await; }',
+    'async fn f(r: &R, auth: &A) { let token = account::signing_token(auth).await; r.partner_list(None).await; r.each(|token| token.as_deref()); }',
+  ]
+  for (const src of badCases) assert.ok(scan(src).length > 0, `沒傳要紅：${src}`)
+  const okCases = [
+    'async fn f(r: &R, auth: &A) { let token = account::signing_token(auth).await; r.partner_list(token.as_deref()).await; }',
+    'async fn f(r: &R, auth: &A, p: &P) { let token = account::signing_token(auth).await; r.send_signed(p, token.as_deref()).await; }',
+    'async fn f(r: &R, auth: &A) { let tok = account::signing_token(auth).await; r.partner_list(tok.as_deref()).await; }',
+    'async fn f(r: &R, auth: &A) { let token = account::signing_token_checked(auth).await; if let Err(e) = &token {} r.remote_list(token).await; }',
+    'async fn f(r: &R, auth: &A) { let (token, why) = match account::signing_token_checked(auth).await { Ok(t) => (Some(t), None), Err(e) => (None, Some(e)) }; r.rooms_as(token.as_deref()).await; }',
+    'async fn f(r: &R, auth: &A) { if let Some(token) = account::signing_token(auth).await { r.run(Some(&token)).await; } }',
+    'async fn f(r: &R, auth: &A) { let sent = match account::signing_token(auth).await { Some(t) => r.publish(&t).await, None => Err(1) }; }',
+    'pub async fn signing_token(auth: &A) -> Option<String> { match signing_token_checked(auth).await { Ok(t) => Some(t), Err(e) => None } }',
+    'async fn f(auth: &A) -> Result<String, E> { account::signing_token(auth).await.filter(|t| !t.is_empty()).ok_or(E) }',
+    'async fn f(auth: &A) -> Result<(), E> { account::signing_token(auth).await.filter(|t| !t.is_empty()).ok_or(E)?; Ok(()) }',
+    'async fn f(r: &R, auth: &A) { let token = account::signing_token(auth).await; r.send_with(|p| async move { r.send_signed(&p, token.as_deref()).await }).await; }',
+    'async fn f(r: &R, auth: &A) { r.partner_list(account::signing_token(auth).await.as_deref()).await; }',
+    'async fn f(auth: &A) -> Option<String> { return account::signing_token(auth).await; }',
+    'async fn f(r: &R, auth: &A) { let token: Option<String> = account::signing_token(auth).await; r.partner_list(token.as_deref()).await; }',
+  ]
+  for (const src of okCases) assert.deepEqual(scan(src), [], `正常傳法要綠：${src}`)
 })
