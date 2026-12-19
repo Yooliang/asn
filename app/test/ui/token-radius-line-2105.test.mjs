@@ -27,15 +27,74 @@ const importViolations = source => {
   return violations
 }
 function stylesheetHrefs(html) {
-  const bare = html
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, '')
-    .replace(/<template\b[^>]*>[\s\S]*?<\/template\s*>/gi, '')
-    .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript\s*>/gi, '')
+  const rawText = new Set(['script', 'style', 'textarea', 'title', 'xmp', 'iframe', 'noembed', 'noframes', 'noscript'])
   const hrefs = []
-  for (const tag of bare.matchAll(/<link\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi)) {
+  const tagEnd = from => {
+    let quote = ''
+    for (let i = from; i < html.length; i++) {
+      const ch = html[i]
+      if (quote) { if (ch === quote) quote = '' }
+      else if (ch === '"' || ch === "'") quote = ch
+      else if (ch === '>') return i
+    }
+    return -1
+  }
+  const skipRaw = (name, from) => {
+    const close = new RegExp(`</${name}(?=[\\s/>])`, 'gi')
+    close.lastIndex = from
+    const found = close.exec(html)
+    if (!found) return html.length
+    const end = tagEnd(found.index)
+    return end < 0 ? html.length : end + 1
+  }
+  const skipNested = (name, from) => {
+    let depth = 1, at = from
+    while (at < html.length && depth > 0) {
+      const lt = html.indexOf('<', at)
+      if (lt < 0) return html.length
+      if (html.startsWith('<!--', lt)) {
+        const end = /--!?>/.exec(html.slice(lt + 4))
+        at = end ? lt + 4 + end.index + end[0].length : html.length
+        continue
+      }
+      const tag = /^<(\/?)([a-zA-Z][^\s/>]*)/.exec(html.slice(lt))
+      const end = tagEnd(lt)
+      if (!tag || end < 0) return html.length
+      const inner = tag[2].toLowerCase()
+      at = end + 1
+      if (!tag[1] && rawText.has(inner)) at = skipRaw(inner, at)
+      else if (!tag[1] && inner === name && !/\/\s*>$/.test(html.slice(lt, end + 1))) depth++
+      else if (tag[1] && inner === name) depth--
+    }
+    return at
+  }
+  let at = 0
+  while (at < html.length) {
+    const lt = html.indexOf('<', at)
+    if (lt < 0) break
+    if (html.startsWith('<!--', lt)) {
+      const end = /--!?>/.exec(html.slice(lt + 4))
+      at = end ? lt + 4 + end.index + end[0].length : html.length
+      continue
+    }
+    const tag = /^<(\/?)([a-zA-Z][^\s/>]*)/.exec(html.slice(lt))
+    if (!tag) {
+      const end = html.indexOf('>', lt)
+      at = end < 0 ? html.length : end + 1
+      continue
+    }
+    const end = tagEnd(lt)
+    if (end < 0) break
+    const name = tag[2].toLowerCase()
+    const text = html.slice(lt, end + 1)
+    at = end + 1
+    if (tag[1]) continue
+    if (name === 'plaintext') break
+    if (rawText.has(name)) { at = skipRaw(name, at); continue }
+    if (name === 'template' || ((name === 'svg' || name === 'math') && !/\/\s*>$/.test(text))) { at = skipNested(name, at); continue }
+    if (name !== 'link') continue
     const attrs = {}
-    for (const a of tag[0].matchAll(/(?<![\w:-])([a-zA-Z-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'`=<>]+)))?/g)) {
+    for (const a of text.matchAll(/(?<![\w:-])([a-zA-Z-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'`=<>]+)))?/g)) {
       if (a[1].toLowerCase() === 'link') continue
       if (!(a[1].toLowerCase() in attrs)) attrs[a[1].toLowerCase()] = a[2] ?? a[3] ?? a[4] ?? ''
     }
@@ -44,7 +103,7 @@ function stylesheetHrefs(html) {
     if ('disabled' in attrs) continue
     if (attrs.type && attrs.type.trim().toLowerCase() !== 'text/css') continue
     const media = (attrs.media ?? '').trim().toLowerCase()
-    if (media && !/(^|,)\s*(all|screen)\b/.test(media) && !/^not\s+(print|speech)\b/.test(media)) continue
+    if (media && !media.split(',').some(query => /^(?:only\s+)?(?:all|screen)$/.test(query.trim()))) continue
     if (attrs.href) hrefs.push(attrs.href)
   }
   return hrefs
@@ -189,6 +248,17 @@ test('#2105 載入 line 的頁面都有真載入定義 token 的 kit.css（rel �
   assert.deepEqual(resolvedStylesheets('chat/chat.html', '<link rel="alternate stylesheet" href="../../themes/base/kit.css">'), [])
   assert.deepEqual(resolvedStylesheets('chat/chat.html', '<link rel="stylesheet" href="../../themes/base/kit.css" disabled>'), [])
   assert.deepEqual(resolvedStylesheets('chat/chat.html', '<link rel="stylesheet" media="print" href="../../themes/base/kit.css">'), [])
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<link rel="stylesheet" media="screen" href="../../themes/base/kit.css">'), ['ui/themes/base/kit.css'])
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<link rel="stylesheet" media=" SCREEN " href="../../themes/base/kit.css">'), ['ui/themes/base/kit.css'])
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<link rel="stylesheet" media="only screen" href="../../themes/base/kit.css">'), ['ui/themes/base/kit.css'])
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<link rel="stylesheet" media="print, screen" href="../../themes/base/kit.css">'), ['ui/themes/base/kit.css'])
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<link rel="stylesheet" media="screen and (max-width:0px)" href="../../themes/base/kit.css">'), [], '帶條件的 media 永遠可能不套用，不算真載入')
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<link rel="stylesheet" media="all and (max-width:0px)" href="../../themes/base/kit.css">'), [])
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<link rel="stylesheet" media="only screen and (max-width:0px)" href="../../themes/base/kit.css">'), [])
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<link rel="stylesheet" media="(max-width:0px)" href="../../themes/base/kit.css">'), [])
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<link rel="stylesheet" media="screen and (max-width:0px), print" href="../../themes/base/kit.css">'), [])
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<link rel="stylesheet" media="not all" href="../../themes/base/kit.css">'), [])
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<link rel="stylesheet" media="not print" href="../../themes/base/kit.css">'), [], 'media 含條件或否定寫法一律不算無條件真載入')
   assert.deepEqual(resolvedStylesheets('chat/chat.html', '<link rel="stylesheet" href="themes/base/kit.css">'), ['ui/pages/chat/themes/base/kit.css'])
   assert.deepEqual(resolvedStylesheets('chat/chat.html', '<link rel="stylesheet" href="../themes/base/kit.css">'), ['ui/pages/themes/base/kit.css'])
   assert.deepEqual(resolvedStylesheets('chat/chat.html', '<script>var s = \'<link rel="stylesheet" href="../../themes/base/kit.css">\';</script>'), [])
@@ -196,6 +266,23 @@ test('#2105 載入 line 的頁面都有真載入定義 token 的 kit.css（rel �
   assert.deepEqual(resolvedStylesheets('chat/chat.html', '<noscript><link rel="stylesheet" href="../../themes/base/kit.css"></noscript>'), [])
   assert.deepEqual(resolvedStylesheets('chat/chat.html', '<link rel="stylesheet" href="evil.css" href="../../themes/base/kit.css">'), ['ui/pages/chat/evil.css'])
   assert.deepEqual(resolvedStylesheets('chat/chat.html', '<!-- <link rel="stylesheet" href="../../themes/line/line.css"> -->'), [])
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<style><link rel="stylesheet" href="../../themes/base/kit.css"></style>'), [], 'style 裡的假 link 不是真載入')
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<textarea><link rel="stylesheet" href="../../themes/base/kit.css"></textarea>'), [], 'textarea 裡的假 link 不是真載入')
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<title><link rel="stylesheet" href="../../themes/base/kit.css"></title>'), [], 'title 裡的假 link 不是真載入')
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<xmp><link rel="stylesheet" href="../../themes/base/kit.css"></xmp>'), [])
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<iframe><link rel="stylesheet" href="../../themes/base/kit.css"></iframe>'), [])
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<plaintext><link rel="stylesheet" href="../../themes/base/kit.css">'), [])
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<style data-x=">"><link rel="stylesheet" href="../../themes/base/kit.css"></style>'), [], 'raw-text 開標籤屬性值裡的 > 不算標籤結束')
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<style><link rel="stylesheet" href="../../themes/base/kit.css">'), [], '沒關的 style 後面全是文字，假 link 不算')
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<textarea><link rel="stylesheet" href="../../themes/base/kit.css">'), [])
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<title><link rel="stylesheet" href="../../themes/base/kit.css">'), [])
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<template><template></template><link rel="stylesheet" href="../../themes/base/kit.css"></template>'), [], '巢狀 template 裡的假 link 不算')
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<!-- <link rel="stylesheet" href="../../themes/base/kit.css">'), [], '沒關的註釋裡的假 link 不算')
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<div data-x="<link rel=stylesheet href=../../themes/base/kit.css>"></div>'), [], '屬性值裡的假 link 不算')
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<svg><link rel="stylesheet" href="../../themes/base/kit.css"></svg>'), [], 'svg 裡的 link 不是 HTML stylesheet 載入')
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<style>.a{color:red}</style><link rel="stylesheet" href="../../themes/base/kit.css">'), ['ui/themes/base/kit.css'], 'raw-text 元素後面的真 link 照算')
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<svg/><link rel="stylesheet" href="../../themes/base/kit.css">'), ['ui/themes/base/kit.css'], '自閉合 svg 後面的真 link 照算')
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<svg><svg/></svg><link rel="stylesheet" href="../../themes/base/kit.css">'), ['ui/themes/base/kit.css'])
 })
 
 test('#2105 kit.css 載入判定：註釋裡的假連結、data-href、假檔名與純文字不算載入，真 link 才算', () => {
