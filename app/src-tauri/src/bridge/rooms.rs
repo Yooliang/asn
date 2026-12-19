@@ -91,30 +91,23 @@ fn has_relation(msg: &Value) -> bool {
     room_header("", msg).contains(" relation=")
 }
 
-/// 轉交給視窗的群組訊息文字（標頭、提示、內文＋附件提示行）；不分引擎的部分（沒有「保持能回應」的提醒）。
-/// 內文經過與個人信同一份的跳脫（mail::escape_body，#499）：成員手打的假抬頭、假提醒在行首加「（內文）」；
-/// 收發室自己寫的抬頭、提示行、順位行、提醒、附件提示行不經過跳脫
 pub fn room_text(room_name: &str, msg: &Value, attach_cmd: Option<&str>) -> String {
-    room_text_waited(room_name, msg, attach_cmd, 0, "respond")
+    room_text_for_window(room_name, msg, attach_cmd, 0, "respond", true)
 }
 
-/// 同 room_text；多位被叫醒（順位資訊總數 ≥ 2）時，提示行後面多一行「順位：…」。waited_ms＝依順位已延遲的毫秒數。
-/// 收件視窗自己會寄信（engine_id 是 claude、pi；與個人信 mail::preamble 同一個界線）時，說明行最後（順位行之後、內文之前）
-/// 多一行「保持能回應」的提醒（#494，mail::responsive_note，依收件視窗的廠牌）
-pub fn room_text_waited(room_name: &str, msg: &Value, attach_cmd: Option<&str>, waited_ms: u64, engine_id: &str) -> String {
+pub fn room_text_for_window(group: &str, msg: &Value, attach_cmd: Option<&str>, waited_ms: u64, engine_id: &str, plugin: bool) -> String {
     let hint = if has_relation(msg) { format!("{ROOM_HINT}{RELATION_HINT}") } else { ROOM_HINT.to_string() };
     let rank_line = wake_of(msg).filter(|w| w.total >= 2).map(|w| format!("{}\n", wake_line(&w, waited_ms))).unwrap_or_default();
     let note = if super::mail::sends_own_mail(engine_id) {
-        format!("{}\n", super::mail::responsive_note(engine_id))
+        format!("{}\n", super::mail::responsive_note_for(engine_id, plugin))
     } else if engine_id == "acp" {
         format!("{ACP_ROOM_NOTE}\n")
     } else {
         String::new()
     };
-    format!("{}\n{}\n{}{}{}", room_header(room_name, msg), hint, rank_line, note, room_body(msg, attach_cmd))
+    format!("{}\n{}\n{}{}{}", room_header(group, msg), hint, rank_line, note, room_body(msg, attach_cmd))
 }
 
-/// room_text_waited 的最後一段：跳脫後的內文＋附件提示行。它前面的就是收發室寫的抬頭與說明行（短版退路只留那一段，core/short_fwd.rs）
 pub fn room_body(msg: &Value, attach_cmd: Option<&str>) -> String {
     let body = msg.get("body").and_then(Value::as_str).unwrap_or("");
     body_with_notes(&super::mail::escape_body(body), msg.get("attachments"), attach_cmd)
@@ -368,6 +361,10 @@ impl Cursors {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    fn room_text_waited(room_name: &str, msg: &Value, attach_cmd: Option<&str>, waited_ms: u64, engine_id: &str) -> String {
+        room_text_for_window(room_name, msg, attach_cmd, waited_ms, engine_id, true)
+    }
 
     #[test]
     fn 群組信抬頭的群組名稱走共用的名稱清理() {
