@@ -37,7 +37,7 @@
     "src-tauri/src/media/attach/tests.rs": 618,
     "src-tauri/src/relay/tests.rs": 1499,
     "src-tauri/src/secret_remote/tests.rs": 611,
-    "src-tauri/src/settings/bridge_prefs_tests.rs": 564,
+    "src-tauri/src/settings/bridge_prefs_tests.rs": 563,
     "src-tauri/src/settings/moved_tests.rs": 534,
     "src-tauri/src/vendors/claude/claude_accounts/tests.rs": 958,
     "src-tauri/src/vendors/claude/claude_quota/tests.rs": 673,

@@ -105,6 +105,16 @@ pub async fn ask_known_ok(app: &AppHandle, device: &str, node: &str, sign_pub: &
 }
 
 #[cfg(feature = "gui")]
+pub fn disk_root_text(picked: &str) -> String {
+    format!("你選的是整顆磁碟「{}」。\n\n加入後，夥伴可以在這顆磁碟的任何資料夾裡工作。\n\n要允許嗎？", clean(picked, 200))
+}
+
+#[cfg(feature = "gui")]
+pub async fn ask_disk_root_ok(app: &AppHandle, picked: &str) -> bool {
+    ask_allow(app, "ASN：加入整顆磁碟", disk_root_text(picked)).await
+}
+
+#[cfg(feature = "gui")]
 async fn ask_allow(app: &AppHandle, title: &str, text: String) -> bool {
     use std::sync::atomic::{AtomicBool, Ordering};
     use tauri_plugin_dialog::{DialogExt, MessageDialogKind};

@@ -344,8 +344,7 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
         } else {
             (None, None, None, None)
         };
-        // 門鈴：有 anon 金鑰才開；一響就叫前端去拉信
-        if let Some(url) = anon_url {
+        if let Some(url) = anon_url.clone() {
             let h = handle.clone();
             #[cfg(desktop)]
             let term_wake_bell = term_wake.clone();
@@ -404,6 +403,15 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
                     }
                 })
                 .await;
+            });
+        }
+        #[cfg(desktop)]
+        if let (Some(url), Some(relay), true) = (anon_url, handle.state::<App>().relay.clone(), handle.state::<App>().shot.is_none()) {
+            let h = handle.clone();
+            presence_run::start(relay, url, handle.state::<App>().node.clone(), move |update| {
+                if let Err(e) = h.emit("relay-presence", update.payload()) {
+                    elog!("relay-presence emit failed: {e}");
+                }
             });
         }
     }
