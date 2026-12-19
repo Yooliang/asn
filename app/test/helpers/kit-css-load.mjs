@@ -1,9 +1,13 @@
 const HTML_WS = /[\t\n\f\r ]/
 const trimHtmlWs = value => value.replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '')
+const asciiLower = value => value.replace(/[A-Z]/g, ch => String.fromCharCode(ch.charCodeAt(0) + 32))
 const isWs = ch => ch !== undefined && HTML_WS.test(ch)
 const isLetter = ch => ch !== undefined && /[a-zA-Z]/.test(ch)
 const RAW_TEXT = new Set(['script', 'style', 'textarea', 'title', 'xmp', 'iframe', 'noembed', 'noframes', 'noscript'])
 const CONTAINER = new Set(['template', 'svg', 'math', 'select', 'frameset'])
+const SVG_INTEGRATION = new Set(['foreignobject', 'desc', 'title'])
+const MATH_INTEGRATION = new Set(['mi', 'mo', 'mn', 'ms', 'mtext'])
+const BREAKOUT = new Set(['b', 'big', 'blockquote', 'body', 'br', 'center', 'code', 'dd', 'div', 'dl', 'dt', 'em', 'embed', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'head', 'hr', 'i', 'img', 'li', 'listing', 'menu', 'meta', 'nobr', 'ol', 'p', 'pre', 'ruby', 's', 'small', 'span', 'strong', 'strike', 'sub', 'sup', 'table', 'tt', 'u', 'ul', 'var'])
 const MEDIA_OK = new Set(['all', 'screen', 'only all', 'only screen', 'not print', 'not speech'])
 
 function parseTag(html, at) {
@@ -12,7 +16,7 @@ function parseTag(html, at) {
   if (isEnd) i++
   const nameStart = i
   while (i < html.length && !isWs(html[i]) && html[i] !== '/' && html[i] !== '>') i++
-  const name = html.slice(nameStart, i).toLowerCase()
+  const name = asciiLower(html.slice(nameStart, i))
   const attrs = {}
   while (i < html.length) {
     while (i < html.length && isWs(html[i])) i++
@@ -26,7 +30,7 @@ function parseTag(html, at) {
     const attrStart = i
     if (html[i] === '=') i++
     while (i < html.length && !isWs(html[i]) && html[i] !== '=' && html[i] !== '/' && html[i] !== '>') i++
-    const attrName = html.slice(attrStart, i).toLowerCase()
+    const attrName = asciiLower(html.slice(attrStart, i))
     while (i < html.length && isWs(html[i])) i++
     let value = ''
     if (html[i] === '=') {
@@ -74,11 +78,11 @@ function doctypeEnd(html, at) {
 
 function scriptEnd(html, at) {
   let state = 0
-  const re = /<!--|-->|<\/?script(?=[\t\n\f\r />])/gi
+  const re = /<!--|-->|<\/?[sS][cC][rR][iI][pP][tT](?=[\t\n\f\r />])/g
   re.lastIndex = at
   let m
   while ((m = re.exec(html)) !== null) {
-    const tok = m[0].toLowerCase()
+    const tok = asciiLower(m[0])
     if (tok === '<!--') {
       if (state === 0) state = 1
     } else if (tok === '-->') {
@@ -96,7 +100,8 @@ function scriptEnd(html, at) {
 
 function rawTextEnd(html, at, name) {
   if (name === 'script') return scriptEnd(html, at)
-  const re = new RegExp(`</${name}(?=[\\t\\n\\f\\r />])`, 'gi')
+  const pattern = [...name].map(ch => `[${ch}${ch.toUpperCase()}]`).join('')
+  const re = new RegExp(`</${pattern}(?=[\\t\\n\\f\\r />])`, 'g')
   re.lastIndex = at
   const m = re.exec(html)
   if (!m) return html.length
@@ -104,36 +109,35 @@ function rawTextEnd(html, at, name) {
   return tag ? tag.end : html.length
 }
 
-function inForeign(stack) {
+function contextOf(stack) {
   for (let k = stack.length - 1; k >= 0; k--) {
-    if (stack[k] === 'svg' || stack[k] === 'math') return true
-    if (stack[k] === 'template' || stack[k] === 'select' || stack[k] === 'frameset') return false
+    if (stack[k].startsWith('integration:')) return 'integration'
+    if (stack[k] === 'svg') return 'foreign-svg'
+    if (stack[k] === 'math') return 'foreign-math'
+    return 'inert'
   }
-  return false
+  return 'html'
 }
 
-function stripInert(html) {
-  let out = ''
-  let i = 0
+function collectTags(html) {
+  const tags = []
   const stack = []
+  let i = 0
   while (i < html.length) {
     const lt = html.indexOf('<', i)
-    if (lt === -1) {
-      if (!stack.length) out += html.slice(i)
-      break
-    }
-    if (!stack.length) out += html.slice(i, lt)
+    if (lt === -1) break
     i = lt
     if (html.startsWith('<!--', i)) {
       i = commentEnd(html, i)
       continue
     }
-    if (html.startsWith('<![CDATA[', i) && inForeign(stack)) {
+    const context = contextOf(stack)
+    if (html.startsWith('<![CDATA[', i) && (context === 'foreign-svg' || context === 'foreign-math')) {
       const end = html.indexOf(']]>', i + 9)
       i = end === -1 ? html.length : end + 3
       continue
     }
-    if (/^<!doctype(?=[\t\n\f\r >])/i.test(html.slice(i, i + 10))) {
+    if (/^<![dD][oO][cC][tT][yY][pP][eE](?=[\t\n\f\r >])/.test(html.slice(i, i + 10))) {
       i = doctypeEnd(html, i)
       continue
     }
@@ -144,21 +148,23 @@ function stripInert(html) {
       continue
     }
     if (!isLetter(next) && !(next === '/' && isLetter(html[i + 2]))) {
-      if (!stack.length) out += '<'
       i++
       continue
     }
     const tag = parseTag(html, i)
     if (!tag) break
     i = tag.end
-    const top = stack[stack.length - 1]
     if (tag.isEnd) {
-      if (top === tag.name) {
-        stack.pop()
-        if (tag.name === 'frameset' && !stack.length) return out
+      for (let k = stack.length - 1; k >= 0; k--) {
+        if (stack[k] === tag.name || stack[k] === `integration:${tag.name}`) {
+          stack.length = k
+          break
+        }
       }
+      if (tag.name === 'frameset' && !stack.length) return tags
       continue
     }
+    const top = stack[stack.length - 1]
     if (top === 'select') {
       if (tag.name === 'select' || tag.name === 'input' || tag.name === 'keygen' || tag.name === 'table') {
         stack.pop()
@@ -170,11 +176,21 @@ function stripInert(html) {
         continue
       }
     }
+    const inertAncestor = stack.some(entry => entry === 'template' || entry === 'select' || entry === 'frameset')
     if (tag.name === 'plaintext') {
-      if (top !== 'select' && top !== 'frameset' && !inForeign(stack)) return out
+      if ((context === 'html' || context === 'integration') && !inertAncestor) return tags
       continue
     }
+    const annotationXml = tag.name === 'annotation-xml' && ['text/html', 'application/xhtml+xml'].includes(asciiLower(tag.attrs.encoding ?? ''))
+    if (!tag.selfClosing && ((context === 'foreign-svg' && SVG_INTEGRATION.has(tag.name)) || (context === 'foreign-math' && (MATH_INTEGRATION.has(tag.name) || annotationXml)))) {
+      stack.push(`integration:${tag.name}`)
+      continue
+    }
+    if ((context === 'foreign-svg' || context === 'foreign-math') && (BREAKOUT.has(tag.name) || (tag.name === 'font' && ('color' in tag.attrs || 'face' in tag.attrs || 'size' in tag.attrs)))) {
+      while (stack.length && (stack[stack.length - 1] === 'svg' || stack[stack.length - 1] === 'math' || stack[stack.length - 1].startsWith('integration:'))) stack.pop()
+    }
     if (RAW_TEXT.has(tag.name)) {
+      if (tag.name === 'style' && !inertAncestor && (!stack.length || contextOf(stack) === 'integration')) tags.push(stack.length ? { ...tag, effectOnly: true } : tag)
       i = rawTextEnd(html, i, tag.name)
       continue
     }
@@ -183,37 +199,54 @@ function stripInert(html) {
       stack.push(tag.name)
       continue
     }
-    if (!stack.length) out += html.slice(lt, tag.end)
+    if (!stack.length) tags.push(tag)
+    else if (contextOf(stack) === 'integration' && !inertAncestor && (tag.name === 'base' || tag.name === 'meta' || tag.name === 'link')) tags.push({ ...tag, effectOnly: true })
   }
-  return out
+  return tags
+}
+
+function relTokens(tag) {
+  return asciiLower(trimHtmlWs(tag.attrs.rel ?? '')).split(/[\t\n\f\r ]+/)
+}
+
+function typeOk(tag) {
+  return !tag.attrs.type || asciiLower(trimHtmlWs(tag.attrs.type)) === 'text/css'
+}
+
+function stylesheetTitle(tag) {
+  const title = tag.attrs.title ?? ''
+  if (!title || !typeOk(tag)) return null
+  if (tag.name === 'style') return title
+  if (tag.name !== 'link' || !trimHtmlWs(tag.attrs.href ?? '')) return null
+  const rel = relTokens(tag)
+  return rel.includes('stylesheet') && !rel.includes('alternate') ? title : null
 }
 
 export function loadsKitCss(html) {
-  const bare = stripInert(html)
+  const tags = collectTags(html)
+  let preferred = null
+  let explicit = null
+  for (const tag of tags) {
+    if (tag.name === 'meta' && asciiLower(tag.attrs['http-equiv'] ?? '') === 'default-style' && 'content' in tag.attrs) explicit = tag.attrs.content
+    if (preferred === null) preferred = stylesheetTitle(tag)
+  }
+  const selected = explicit ?? preferred
   let baseSeen = false
-  let i = 0
-  while (i < bare.length) {
-    const lt = bare.indexOf('<', i)
-    if (lt === -1) break
-    i = lt
-    if (!isLetter(bare[i + 1])) {
-      i++
-      continue
-    }
-    const tag = parseTag(bare, i)
-    if (!tag) break
-    i = tag.end
+  for (const tag of tags) {
     if (tag.name === 'base') {
       if ('href' in tag.attrs) baseSeen = true
       continue
     }
-    if (tag.name !== 'link' || baseSeen) continue
+    if (tag.effectOnly || tag.name !== 'link' || baseSeen) continue
     const attrs = tag.attrs
-    const rel = trimHtmlWs(attrs.rel ?? '').toLowerCase().split(/[\t\n\f\r ]+/)
-    if (!rel.includes('stylesheet') || rel.includes('alternate')) continue
+    const rel = relTokens(tag)
+    if (!rel.includes('stylesheet')) continue
+    const title = attrs.title ?? ''
+    if (rel.includes('alternate') && !(title && title === explicit)) continue
+    if (title && title !== selected) continue
     if ('disabled' in attrs || 'integrity' in attrs) continue
-    if (attrs.type && trimHtmlWs(attrs.type).toLowerCase() !== 'text/css') continue
-    const media = trimHtmlWs(attrs.media ?? '').toLowerCase()
+    if (!typeOk(tag)) continue
+    const media = asciiLower(trimHtmlWs(attrs.media ?? ''))
     if (media && !media.split(',').some(part => MEDIA_OK.has(trimHtmlWs(part.replace(/[\t\n\f\r ]+/g, ' '))))) continue
     if (/^(?:\.{1,2}\/)*themes\/base\/kit\.css(?:[?#].*)?$/.test(trimHtmlWs(attrs.href ?? ''))) return true
   }

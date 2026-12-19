@@ -124,3 +124,47 @@ test('#2105 kit.css 載入判定：真 link 各種寫法都算載入', () => {
     `${real}<base href="https://example.com/">`,
   ]) assert.equal(loadsKitCss(html), true, html)
 })
+
+test('#2105 kit.css 載入判定：剝除拼接假標籤、titled stylesheet set、integration point 內 base、Unicode 小寫化冒充都不算載入', () => {
+  const fakeLinkText = `link rel="stylesheet" href="${kit}">`
+  for (const html of [
+    `<<!--x-->${fakeLinkText}`,
+    `<<template></template>${fakeLinkText}`,
+    `<<script></script>${fakeLinkText}`,
+    `<<svg></svg>${fakeLinkText}`,
+    `<<!foo>${fakeLinkText}`,
+    `<<!DOCTYPE html>${fakeLinkText}`,
+    `<</div>${fakeLinkText}`,
+    `<<![CDATA[x]]>${fakeLinkText}`,
+    `<link rel="stylesheet" title="A" href="other.css"><link rel="stylesheet" title="B" href="${kit}">`,
+    `<style title="A">x</style><link rel="stylesheet" title="B" href="${kit}">`,
+    `<meta http-equiv="default-style" content="A"><link rel="stylesheet" title="B" href="${kit}">`,
+    `<link rel="stylesheet" title="B" href="${kit}"><meta http-equiv="default-style" content="A">`,
+    `<svg><foreignObject><base href="https://example.com/"></foreignObject></svg>${real}`,
+    `<svg><desc><base href="https://example.com/"></desc></svg>${real}`,
+    `<svg><title><base href="https://example.com/"></title></svg>${real}`,
+    `<math><annotation-xml encoding="text/html"><base href="https://example.com/"></annotation-xml></math>${real}`,
+    `<math><annotation-xml encoding="application/xhtml+xml"><base href="https://example.com/"></annotation-xml></math>${real}`,
+    ...['mi', 'mo', 'mn', 'ms', 'mtext'].map(t => `<math><${t}><base href="https://example.com/"></${t}></math>${real}`),
+    `<lin\u212a rel="stylesheet" href="${kit}">`,
+  ]) assert.equal(loadsKitCss(html), false, html)
+  for (const html of [
+    `<<!--x-->base href="https://example.com/">${real}`,
+    `<<template></template>base href="https://example.com/">${real}`,
+    `<link rel="stylesheet" title="B" href="${kit}">`,
+    `<link rel="stylesheet" title="A" href="other.css"><link rel="stylesheet" title="A" href="${kit}">`,
+    `<link rel="stylesheet" title="A" href="other.css">${real}`,
+    `<link rel="alternate stylesheet" title="A" href="other.css"><link rel="stylesheet" title="B" href="${kit}">`,
+    `<link rel="stylesheet" title="A"><link rel="stylesheet" title="B" href="${kit}">`,
+    `<link rel="stylesheet" title="A" href="other.css"><link rel="stylesheet" title="" href="${kit}">`,
+    `<link rel="stylesheet" title="A" href="other.css"><meta http-equiv="default-style" content="B"><link rel="stylesheet" title="B" href="${kit}">`,
+    `<meta http-equiv="default-style" content="B"><link rel="alternate stylesheet" title="B" href="${kit}">`,
+    `<svg><base href="https://example.com/"></svg>${real}`,
+    `<math><base href="https://example.com/"></math>${real}`,
+    `<math><annotation-xml encoding="text/plain"><base href="https://example.com/"></annotation-xml></math>${real}`,
+    `<svg><foreignObject><svg><base href="https://example.com/"></svg></foreignObject></svg>${real}`,
+    `<svg><foreignObject><template><base href="https://example.com/"></template></foreignObject></svg>${real}`,
+    `${real}<svg><foreignObject><base href="https://example.com/"></foreignObject></svg>`,
+    `<link rel="stylesheet" href="${kit}" data-\u212a="x">`,
+  ]) assert.equal(loadsKitCss(html), true, html)
+})
