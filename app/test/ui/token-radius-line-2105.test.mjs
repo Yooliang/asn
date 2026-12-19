@@ -4,17 +4,17 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadsKitCss } from '../helpers/kit-css-load.mjs'
-import { RADIUS_TOKENS, radiusDefinitions, scanRadius } from '../helpers/token-radius-scan-2105.mjs'
+import { RADIUS_TOKENS, radiusDefinitions, radiusRootDefinitions, scanRadius } from '../helpers/token-radius-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 
-const SCANNER_IMPORT = "import { RADIUS_TOKENS, radiusDefinitions, scanRadius } from '../helpers/token-radius-scan-2105.mjs'"
+const SCANNER_IMPORT = "import { RADIUS_TOKENS, radiusDefinitions, radiusRootDefinitions, scanRadius } from '../helpers/token-radius-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const GUARD_IMPORT = "import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'"
 const EXACT_IMPORTS = [SCANNER_IMPORT, KIT_IMPORT, GUARD_IMPORT]
-const BANNED_NAMES = ['RADIUS_TOKENS', 'radiusDefinitions', 'scanRadius', 'loadsKitCss', 'boundNames', 'lexJs', 'scan', 'radiusDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'propertyInitialValues', 'cssTrim', 'EXACT', 'RADIUS_NAME', 'RADIUS_VAR']
+const BANNED_NAMES = ['RADIUS_TOKENS', 'radiusDefinitions', 'radiusRootDefinitions', 'scanRadius', 'loadsKitCss', 'boundNames', 'lexJs', 'scan', 'radiusDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'propertyInitialValues', 'cssTrim', 'EXACT', 'RADIUS_NAME', 'RADIUS_VAR']
 const importViolations = source => {
   const { masked, tokens } = lexJs(source)
   const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -26,10 +26,39 @@ const importViolations = source => {
   for (const name of BANNED_NAMES) if (bound.has(name)) violations.push('local redefinition: ' + name)
   return violations
 }
+function stylesheetHrefs(html) {
+  const bare = html
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, '')
+    .replace(/<template\b[^>]*>[\s\S]*?<\/template\s*>/gi, '')
+    .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript\s*>/gi, '')
+  const hrefs = []
+  for (const tag of bare.matchAll(/<link\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi)) {
+    const attrs = {}
+    for (const a of tag[0].matchAll(/(?<![\w:-])([a-zA-Z-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'`=<>]+)))?/g)) {
+      if (a[1].toLowerCase() === 'link') continue
+      if (!(a[1].toLowerCase() in attrs)) attrs[a[1].toLowerCase()] = a[2] ?? a[3] ?? a[4] ?? ''
+    }
+    const relValue = (attrs.rel ?? '').toLowerCase().split(/\s+/)
+    if (!relValue.includes('stylesheet') || relValue.includes('alternate')) continue
+    if ('disabled' in attrs) continue
+    if (attrs.type && attrs.type.trim().toLowerCase() !== 'text/css') continue
+    const media = (attrs.media ?? '').trim().toLowerCase()
+    if (media && !/(^|,)\s*(all|screen)\b/.test(media) && !/^not\s+(print|speech)\b/.test(media)) continue
+    if (attrs.href) hrefs.push(attrs.href)
+  }
+  return hrefs
+}
+
+const resolvedStylesheets = (page, html) => {
+  const dir = path.posix.dirname(`ui/pages/${page}`)
+  return stylesheetHrefs(html).map(href => path.posix.normalize(path.posix.join(dir, href.split(/[?#]/)[0])))
+}
+
 test('#2105 token 前提：kit.css 的 :root 恰定義 --radius-1 為 4px，全樹其他 CSS 不重定義', () => {
   const kit = read('ui/themes/base/kit.css')
   assert.deepEqual(radiusDefinitions(kit).map(d => d.value), ['4px'], '--radius-1 應在 kit.css 恰定義一次且為 4px')
-  assert.match(kit, /:root\{[^}]*--radius-1:4px;/, '--radius-1 要真的寫在 :root 區塊裡，選擇器對調不算')
+  assert.deepEqual(radiusRootDefinitions(kit), ['4px'], '--radius-1 要真的寫在 :root 區塊的頂層宣告裡，註釋／字串／巢狀規則／別的變數值裡的假文字不算，選擇器對調不算')
   const cssFiles = fs.readdirSync(path.join(root, 'ui'), { recursive: true })
     .map(f => String(f).split(path.sep).join('/'))
     .filter(f => f.endsWith('.css') && f !== 'themes/base/kit.css')
@@ -44,6 +73,13 @@ test('#2105 token 前提：kit.css 的 :root 恰定義 --radius-1 為 4px，全�
   assert.deepEqual(radiusDefinitions('.a{content:";--radius-1:9px"}'), [])
   assert.deepEqual(radiusDefinitions(':root{--radius\\-1:9px}'), [{ token: '--radius-1', value: '9px' }])
   assert.deepEqual(radiusDefinitions('@property --radius\\-1{initial\\-value:9px}'), [{ token: '--radius-1', value: '9px' }])
+  assert.deepEqual(radiusDefinitions('@property --radius-1{syntax:"*";inherits:false}'), [{ token: '--radius-1', value: '(no initial-value)' }], '無 initial-value 的 @property 註冊會廢掉繼承，也要算重定義')
+  assert.deepEqual(radiusRootDefinitions(':root{--radius-1:4px}'), ['4px'])
+  assert.deepEqual(radiusRootDefinitions(':root{/* --radius-1:4px; */} .foo{--radius-1:4px}'), [])
+  assert.deepEqual(radiusRootDefinitions(':root{&:hover{--radius-1:4px;}}'), [])
+  assert.deepEqual(radiusRootDefinitions(':root{content:"--radius-1:4px;"} .foo{--radius-1:4px}'), [])
+  assert.deepEqual(radiusRootDefinitions(':root{--x:--radius-1:4px;} .foo{--radius-1:4px}'), [])
+  assert.deepEqual(radiusRootDefinitions('.foo{--radius-1:4px}'), [])
 })
 
 test('#2105 line 圓角：宣告數恰釘 41 條、等值寫死 4px 歸零、token 用處恰 2、剩餘寫死 px 恰為實測 26 處，非 px 宣告新增或換值也要更新守門', () => {
@@ -69,7 +105,7 @@ test('#2105 line 圓角：宣告數恰釘 41 條、等值寫死 4px 歸零、tok
   assert.deepEqual(found.px.filter(d => d.via), [], 'line.css 圓角不准經自訂變數間接寫死 px')
 })
 
-test('#2105 圓角掃描規則：只看 border-radius 與四角長寫（含邏輯角與 -webkit-／-moz- 前綴這類額外屬性名），只有真 var(--radius-1) 的備援值不算寫死，其他 var() 備援與 calc() 裡的照算，屬性與 px 大小寫、小數與科學記號寫法正規化後比對，自訂變數間接寫死追定義、假 var（含標點前綴）不豁免、非 px 宣告照樣被宣告數抓到', () => {
+test('#2105 圓角掃描規則：只看 border-radius 與四角長寫（含邏輯角與廠商前綴歷史屬性名這類額外屬性名），只有真 var(--radius-1) 的備援值不算寫死，其他 var() 備援與 calc() 裡的照算，屬性與 px 大小寫、小數與科學記號寫法正規化後比對，自訂變數間接寫死追定義、假 var（含標點前綴）不豁免、非 px 宣告照樣被宣告數抓到', () => {
   assert.deepEqual(scanRadius('.a{border-radius:4px 3px;border-top-left-radius:4px}').exact.map(d => d.px), ['4px', '4px'])
   assert.deepEqual(scanRadius('.a{border-radius:4PX;border-bottom-right-radius:4.0px;border-start-start-radius:4.00Px}').exact.map(d => d.px), ['4PX', '4.0px', '4.00Px'])
   assert.deepEqual(scanRadius('.a{border-radius:4.5px;border-top-right-radius:3.9PX}').exact, [])
@@ -95,6 +131,8 @@ test('#2105 圓角掃描規則：只看 border-radius 與四角長寫（含邏�
   assert.deepEqual(scanRadius('.a{-moz-border-radius:04px;-MOZ-BORDER-TOP-LEFT-RADIUS:4PX}').exact.map(d => d.px), ['04px', '4PX'])
   assert.deepEqual(scanRadius('.a{-webkit-border-radius:4px;-webkit-border-top-left-radius:4PX}').exact.map(d => d.px), ['4px', '4PX'])
   assert.deepEqual(scanRadius('.a{border-start-end-radius:4px;border-end-start-radius:4px;border-end-end-radius:4px}').exact.map(d => d.px), ['4px', '4px', '4px'])
+  assert.deepEqual(scanRadius('.a{-moz-border-radius-topleft:4px;-moz-border-radius-topright:4PX;-moz-border-radius-bottomleft:4.0px;-moz-border-radius-bottomright:4e0px}').exact.map(d => d.px), ['4px', '4PX', '4.0px', '4e0px'])
+  assert.deepEqual(scanRadius('.a{-khtml-border-radius:4px;-o-border-radius:4px;-ms-border-radius:4px}').exact.map(d => d.px), ['4px', '4px', '4px'])
   assert.deepEqual(scanRadius('.a{--custom:4px;border-radius:var(--custom)}').exact.map(d => [d.px, d.via]), [['4px', '--custom']])
   assert.deepEqual(scanRadius('.a{--custom:4.0PX;border-top-left-radius:var(--custom)}').exact.map(d => d.px), ['4.0PX'])
   assert.deepEqual(scanRadius('.a{--a:var(--b);--b:4e0px;border-radius:var(--a)}').exact.map(d => d.px), ['4e0px'])
@@ -134,16 +172,30 @@ test('#2105 圓角掃描規則：只看 border-radius 與四角長寫（含邏�
   assert.equal(scanRadius('.a{border-radius:50%}').decls.length, 1, '非 px 圓角宣告也要被宣告數恰釘抓到')
 })
 
-test('#2105 載入 line 的頁面都有以 link href 載入定義 token 的 kit.css', () => {
+test('#2105 載入 line 的頁面都有真載入定義 token 的 kit.css（rel 是 stylesheet、href 相對於頁面解析後恰是 ui/themes/base/kit.css）', () => {
   const pagesDir = path.join(root, 'ui/pages')
   const pages = fs.readdirSync(pagesDir, { recursive: true })
     .filter(f => String(f).endsWith('.html'))
     .map(f => String(f).split(path.sep).join('/'))
-  const loading = pages.filter(f => read(`ui/pages/${f}`).includes('themes/line/line.css')).sort()
+  const loading = pages.filter(f => resolvedStylesheets(f, read(`ui/pages/${f}`)).includes('ui/themes/line/line.css')).sort()
   assert.deepEqual(loading, ['askpass/askpass.html', 'chat/chat.html', 'list/list.html', 'login/login.html', 'onboard/onboard.html', 'panel/panel.html', 'setup-progress/setup-progress.html', 'toast/toast.html'])
   for (const f of loading) {
     assert.ok(loadsKitCss(read(`ui/pages/${f}`)), `${f} 載入 line.css 卻沒以 link href 載入 kit.css`)
+    assert.ok(resolvedStylesheets(f, read(`ui/pages/${f}`)).includes('ui/themes/base/kit.css'), `${f} 的 kit.css 連結不是真的 stylesheet 載入（rel／disabled／media／路徑解析後不對）`)
   }
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<link rel="stylesheet" href="../../themes/base/kit.css">'), ['ui/themes/base/kit.css'])
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<link rel="icon" href="../../themes/base/kit.css">'), [])
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<link rel="preload" href="../../themes/base/kit.css">'), [])
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<link rel="alternate stylesheet" href="../../themes/base/kit.css">'), [])
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<link rel="stylesheet" href="../../themes/base/kit.css" disabled>'), [])
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<link rel="stylesheet" media="print" href="../../themes/base/kit.css">'), [])
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<link rel="stylesheet" href="themes/base/kit.css">'), ['ui/pages/chat/themes/base/kit.css'])
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<link rel="stylesheet" href="../themes/base/kit.css">'), ['ui/pages/themes/base/kit.css'])
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<script>var s = \'<link rel="stylesheet" href="../../themes/base/kit.css">\';</script>'), [])
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<template><link rel="stylesheet" href="../../themes/base/kit.css"></template>'), [])
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<noscript><link rel="stylesheet" href="../../themes/base/kit.css"></noscript>'), [])
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<link rel="stylesheet" href="evil.css" href="../../themes/base/kit.css">'), ['ui/pages/chat/evil.css'])
+  assert.deepEqual(resolvedStylesheets('chat/chat.html', '<!-- <link rel="stylesheet" href="../../themes/line/line.css"> -->'), [])
 })
 
 test('#2105 kit.css 載入判定：註釋裡的假連結、data-href、假檔名與純文字不算載入，真 link 才算', () => {
