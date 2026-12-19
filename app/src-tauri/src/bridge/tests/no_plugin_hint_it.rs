@@ -57,6 +57,16 @@ async fn 沒有外掛的視窗收群組信_說明也叫夥伴用_asn_send_回() 
 }
 
 #[tokio::test]
+async fn 群組信轉給沒有外掛的視窗_抬頭下的說明叫夥伴用_asn_send_回() {
+    let mut h = ready(None).await;
+    let msgs = vec![super::rooms_launch::rmsg(3, json!({"forMe": {"T-乙": true}}))];
+    super::rooms_launch::set_rooms(&h, vec![super::rooms_launch::room(msgs, json!([{"member": "T~T-乙", "read_seq": 1}]))]);
+    h.core.pull("test", T0).await;
+    let t = h.said().iter().find(|x| x.contains("[群組 專案群]")).cloned().unwrap_or_default();
+    assert!(t.contains("沒有載入 ASN 外掛") && !t.contains("回覆擁有者要用 ```asn"), "{t}");
+}
+
+#[tokio::test]
 async fn 不能直送的四種原因各留一行分得出來的紀錄_不帶信件內文() {
     let cases = [
         (None, "外掛狀態檔不存在"),
