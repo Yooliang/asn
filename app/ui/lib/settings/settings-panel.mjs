@@ -128,7 +128,7 @@ export const SettingsPanel = {
     const openVendors = ref(readOpenVendors())
     const keepOpen = keys => { openVendors.value = keys; saveOpenVendors(keys) }
     const startAdd = (page, from) => { backToList(); add.value.start(page, from) }
-    const pairCloud = b => { add.value.start('agent', { bind: b }); act('open-setting', 'devices') }
+    const pairCloud = b => { add.value.start('agent', { bind: b, again: b?.again === true }); act('open-setting', 'devices') }
     const addCloud = vendor => { add.value.start('agent', { vendor }); act('open-setting', 'devices') }
     const addPc = vendor => { startAdd('pc', { vendor }); act('open-setting', 'devices') }
     const addCancel = (bind, vendor) => { if (bind || vendor) act('open-setting', 'accounts') }
