@@ -105,7 +105,13 @@ test('#2105 kit 字級／間距：宣告恰 48 條（font 16、間距 32），�
     { prop: 'margin-left', value: '-5px', px: '5px' },
     { prop: 'margin-left', value: '-1px', px: '1px' },
   ], 'kit.css 間距寫死 px 應恰為實測四處（--btn-px 手機 14px、--why-gap 2px、提示箭頭與分段鈕邊框的 -5px／-1px），其他寫死要改 var(--sp-1)～var(--sp-5)')
-  assert.deepEqual(found.font.filter(d => !/^(?:inherit|var\(--(?:fs-[1-4]|why-fs)\))$/.test(d.value)), [], 'kit.css 字級宣告形狀只准 var(--fs-1)～var(--fs-4)／var(--why-fs) 或 inherit，calc 放大與 rem／%／pt 等尺度外單位都算寫死')
+  assert.deepEqual(found.font.filter(d => !/^(?:inherit|var\(--(?:fs-[1-4]|why-fs)\))$/.test(d.value)), [], 'kit.css 字級宣告形狀只准 var(--fs-1)～var(--fs-4)／var(--why-fs) 或 inherit，calc 放大與 rem／%／pt 等尺度外單位都算寫死（格式恰釘：大小寫、空白、備援寫法改了也要更新守門）')
+  const spacingValueOk = d => d.value.split(/\s+/).every(part => /^(?:0|var\(--(?:sp-[1-5]|btn-px|why-gap)\)|-5px|-1px)$/.test(part))
+  assert.deepEqual(found.spacing.filter(d => !spacingValueOk(d)), [], 'kit.css 間距宣告形狀只准 0／var(--sp-1)～var(--sp-5)／var(--btn-px)／var(--why-gap)／-5px／-1px 的組合（格式恰釘），calc 放大、rem／em 與假 var 都算尺度外')
+  for (const bad of ['3rem', '2em', 'calc(var(--sp-2)*3)', 'xvar(--sp-2)', 'var(--evil)', 'var(--sp-2,8px)', '8px']) {
+    assert.equal(spacingValueOk({ value: bad }), false, bad + ' 不在間距尺度內')
+  }
+  for (const good of ['0', 'var(--sp-2)', '0 var(--sp-3) 0 var(--sp-1)', '-5px']) assert.equal(spacingValueOk({ value: good }), true, good)
 })
 
 test('#2105 字級掃描規則：大小寫、小數、科學記號與開頭小數正規化，只有真 var(--fs-1)～var(--fs-4)／var(--sp-1)～var(--sp-5) 的備援值不算寫死，其他 var() 備援與 calc() 裡的照算，font 簡寫與間距宣告含 grid-gap／scroll 間距的 px 一併擋，自訂變數間接寫死追定義、假 var 不豁免', () => {
@@ -181,13 +187,31 @@ test('#2105 字級掃描規則：大小寫、小數、科學記號與開頭小�
   assert.deepEqual(scanFont('.a{font-size:var(--x,var(--fs-3,16px))}').exact, [])
 })
 
+const linkTags = html => [...html.replace(/<!--[\s\S]*?(?:--!?>|$)/g, '').matchAll(/<link\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi)].map(m => {
+  const attrs = {}
+  for (const a of m[0].matchAll(/([a-zA-Z-]+)(?:[ \t\n\r\f]*=[ \t\n\r\f]*(?:"([^"]*)"|'([^']*)'|([^ \t\n\r\f>]+)))?/g)) if (!(a[1].toLowerCase() in attrs)) attrs[a[1].toLowerCase()] = a[2] ?? a[3] ?? a[4] ?? ''
+  return attrs
+})
+const resolveHref = (page, href) => {
+  const clean = href.replace(/&(?:#47|#x2f|sol);/gi, '/').split(/[?#]/)[0]
+  const parts = clean.startsWith('/') ? [] : page.split('/').slice(0, -1)
+  for (const seg of clean.split('/')) { if (seg === '..') parts.pop(); else if (seg && seg !== '.') parts.push(seg) }
+  return parts.join('/')
+}
+const activeStylesheet = (page, html, stylesheetPath) => linkTags(html).some(a => resolveHref(page, a.href ?? '') === stylesheetPath && /(?:^|\s)stylesheet(?:\s|$)/i.test(a.rel ?? '') && !/(?:^|\s)alternate(?:\s|$)/i.test(a.rel ?? '') && !('disabled' in a) && (a.media === undefined || /^\s*(?:all|screen)\s*$/i.test(a.media)))
+
 test('#2105 載入 kit.css 的頁面清單恰釘，頁面都有以 link href 真載入 kit.css', () => {
   const pagesDir = path.join(root, 'ui/pages')
   const pages = fs.readdirSync(pagesDir, { recursive: true })
     .filter(f => String(f).endsWith('.html'))
     .map(f => String(f).split(path.sep).join('/'))
-  const loading = pages.filter(f => loadsKitCss(read(`ui/pages/${f}`))).sort()
+  const loading = pages.filter(f => activeStylesheet(`pages/${f}`, read(`ui/pages/${f}`), 'themes/base/kit.css')).sort()
   assert.deepEqual(loading, ['askpass/askpass.html', 'chat/chat.html', 'list/list.html', 'login/login.html', 'onboard/onboard.html', 'panel/panel.html', 'setup-progress/setup-progress.html', 'toast/toast.html'], '載入 kit.css 的頁面清單變了，新增頁面要確認字級／間距 token 有定義並更新這支守門')
+  for (const f of loading) assert.ok(loadsKitCss(read(`ui/pages/${f}`)), `${f} 的 kit.css 連結要同時通過共用 loadsKitCss 判定`)
+  assert.equal(activeStylesheet('pages/list/list.html', '<link rel="stylesheet" href="../../themes/base/kit.css">', 'themes/base/kit.css'), true)
+  for (const fake of ['<link rel="alternate stylesheet" href="../../themes/base/kit.css">', '<link rel="stylesheet" disabled href="../../themes/base/kit.css">', '<link rel="preload" href="../../themes/base/kit.css">', '<link rel="stylesheet" media="print" href="../../themes/base/kit.css">', '<link href="../../themes/base/kit.css">', '<link rel="stylesheet" href="../../evil/themes/base/kit.css">', '<!-- <link rel="stylesheet" href="../../themes/base/kit.css"> -->']) {
+    assert.equal(activeStylesheet('pages/list/list.html', fake, 'themes/base/kit.css'), false, fake)
+  }
 })
 
 test('#2105 kit.css 載入判定：註釋裡的假連結、data-href、假檔名與純文字不算載入，真 link 才算', () => {
