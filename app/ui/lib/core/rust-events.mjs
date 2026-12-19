@@ -26,7 +26,7 @@ export const RUST_EVENTS = Object.freeze({
   'auth-signed-out': { scope: 'all', platform: 'both', shape: '無' },
   'attach-cache-cleared': { scope: 'all', platform: 'both', shape: '無' },
   'relay-bell': { scope: 'all', platform: 'both', shape: '{kind}（mail／roster 等；沒帶種類＝null）' },
-  'relay-presence': { scope: 'all', platform: 'desktop', shape: '{joined, by_node}（by_node：節點代號 → {夥伴編號 → 狀態碼 b 忙／i 閒／w 等回答}；joined 為 false 時 by_node 是空的，畫面退回名單值）', listeners: 0 },
+  'relay-presence': { scope: 'all', platform: 'desktop', shape: '{joined, by_node}（by_node：節點代號 → {夥伴編號 → 狀態碼 b 忙／i 閒／w 等回答}；joined 為 false 時 by_node 是空的，畫面退回名單值）' },
   'term-being-viewed': { scope: 'all', platform: 'desktop', shape: '陣列 [{id,who,window,input,partnerId}]（別台正連到這台的夥伴終端；partnerId 可能是 null）' },
   'window-spool': { scope: 'all', platform: 'desktop', shape: '數字（代收區封數）' },
   'term-view-frame': { scope: 'window', platform: 'desktop', shape: 'ViewFrame{view_id,seq,text,meta}' },
@@ -63,5 +63,4 @@ export const rustEventNames = () => Object.keys(RUST_EVENTS).filter(k => !isJsEv
 export const jsEventNames = () => Object.keys(RUST_EVENTS).filter(isJsEvent)
 export const shellEventNames = () => Object.keys(RUST_EVENTS).filter(isShellEvent)
 
-// 已經搬到 hub 的事件（其餘還是各處直接 listen，之後的 PR 再搬）
-export const HUB_MIGRATED = Object.freeze(['agent-setup', 'agent-setup-remote', 'asn:frame', 'asn:open', 'update-progress','asn:stt-progress', 'claude-mod-status', 'claude-account-auto', 'grok-account-auto', 'acct-incoming', 'auth-signed-out', 'attach-cache-cleared', 'asn:invite', 'asn:now-playing', 'term-being-viewed', 'relay-bell', 'window-spool', 'term-view-frame', 'term-view-closed', 'term-view-input-error', 'term-view-remote-frame', 'term-view-remote-end', 'asn:fpshow', 'asn:state', 'asn:log', 'asn:room', 'asn:avatars', 'asn:avatar-style','asn:older', 'asn:attach-done', 'asn:panel', 'asn:settings', 'asn:call', 'asn:cmd', 'asn:set'])
+export const HUB_MIGRATED = Object.freeze(['agent-setup', 'agent-setup-remote', 'asn:frame', 'asn:open', 'update-progress','asn:stt-progress', 'claude-mod-status', 'claude-account-auto', 'grok-account-auto', 'acct-incoming', 'auth-signed-out', 'attach-cache-cleared', 'asn:invite', 'asn:now-playing', 'term-being-viewed', 'relay-bell', 'relay-presence', 'window-spool', 'term-view-frame', 'term-view-closed', 'term-view-input-error', 'term-view-remote-frame', 'term-view-remote-end', 'asn:fpshow', 'asn:state', 'asn:log', 'asn:room', 'asn:avatars', 'asn:avatar-style','asn:older', 'asn:attach-done', 'asn:panel', 'asn:settings', 'asn:call', 'asn:cmd', 'asn:set'])

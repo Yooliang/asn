@@ -152,9 +152,9 @@
 :root[data-skin="line"] .msg .m-body.tone-them,:root[data-skin="line"] .msg .m-body.tone-me,:root[data-skin="line"] .msg .m-body.tone-same,
 :root[data-skin="line"] .m-chat .msg .m-body.tone-them,:root[data-skin="line"] .m-chat .msg .m-body.tone-me,:root[data-skin="line"] .m-chat .msg .m-body.tone-same{
   position:relative;padding:var(--sp-2) 13px;border-radius:17px;font-size:15px;line-height:1.5;color:#1b1f24}
-:root[data-skin="line"] .msg .m-body.tone-them,:root[data-skin="line"] .m-chat .msg .m-body.tone-them{background:var(--line-them);border-top-left-radius:4px}
+:root[data-skin="line"] .msg .m-body.tone-them,:root[data-skin="line"] .m-chat .msg .m-body.tone-them{background:var(--line-them);border-top-left-radius:var(--radius-1)}
 :root[data-skin="line"] .msg .m-body.tone-me,:root[data-skin="line"] .msg .m-body.tone-same,
-:root[data-skin="line"] .m-chat .msg .m-body.tone-me,:root[data-skin="line"] .m-chat .msg .m-body.tone-same{background:var(--line-me);border-top-right-radius:4px}
+:root[data-skin="line"] .m-chat .msg .m-body.tone-me,:root[data-skin="line"] .m-chat .msg .m-body.tone-same{background:var(--line-me);border-top-right-radius:var(--radius-1)}
 :root[data-skin="line"] .msg.mine .m-body{color:#1b1f24}
 :root[data-skin="line"] .msg .m-body.tone-them::before,:root[data-skin="line"] .msg .m-body.tone-me::before,:root[data-skin="line"] .msg .m-body.tone-same::before{
   content:"";position:absolute;top:0;width:9px;height:11px;pointer-events:none}

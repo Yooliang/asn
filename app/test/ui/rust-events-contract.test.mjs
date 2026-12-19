@@ -32,7 +32,7 @@ export function emittedNames(files) {
 
 const rustNames = emittedNames(walk(SRC))
 const tableNames = new Set(rustEventNames())
-const NO_LISTENER_OK = new Set(['relay-presence'])
+const NO_LISTENER_OK = new Set()
 
 test('Rust 送的每個事件都在事件表裡（新增事件要先登記）', () => {
   const missing = [...rustNames].filter(n => !tableNames.has(n)).sort()
