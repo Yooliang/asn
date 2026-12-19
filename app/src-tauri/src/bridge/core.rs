@@ -494,7 +494,6 @@ pub struct Core {
     own_device: std::sync::Mutex<(Option<String>, u64)>,
     /// 這台電腦的外掛狀態從哪裡來（預設讀 claude_mod 的全域狀態；測試可換）
     mod_src: Arc<dyn Fn() -> Option<Value> + Send + Sync>,
-    /// 上次成功回報的外掛狀態（內容, 時間）；沒變化就不重報
     mod_sent: Option<(String, u64)>,
     legacy_src: Arc<dyn Fn() -> Vec<String> + Send + Sync>,
     roster_fp: Option<String>,
@@ -532,7 +531,6 @@ pub struct Core {
     held_open: Vec<held_notice::Forwarded>,
     hold_sent: Option<Option<u64>>,
     hold_try_at: u64,
-    /// 超過上限的旗標已經報給後台（每次額度用完只報一次）
     cap_sent: bool,
     /// 扣住期間下一次試送的時間（毫秒；只存記憶體）
     next_probe_at: u64,
