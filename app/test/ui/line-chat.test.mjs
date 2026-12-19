@@ -170,7 +170,7 @@ test('標題列人數：電腦與手機都顯示同一份 psm（「N 位成員�
   assert.match(linesWith(bar, /class="mbar-count"/)[0], /\{\{ friend\.psm \}\}/)
   assert.match(linesWith(m, /class="m-plate-count"/)[0], /\{\{ view\.plate\.count \}\}/)
   assert.match(read('ui/lib/roster/narrow-chat-view.mjs'), /count: line && room \? text\(friend\.psm\) : ''/)
-  assert.match(bar, /offlineView\(props\.names\)/); assert.match(mjs, /offlineView\(friend\.value\.offline\)/)
+  assert.match(bar, /offlineView\(props\.names\)/); assert.match(mjs, /offlineView\(roomHeadList\(friend\.value\)\)/)
 })
 
 test('LINE 外觀：空白的系統提示不畫成一條小橫槓', () => {

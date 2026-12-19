@@ -11,7 +11,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::State;
 
-pub const SKILL_URL: &str = "https://myasn.app/skill/asn-cloud-agent.md";
+pub const SKILL_URL: &str = "https://relay.myasn.app/skill/asn-cloud-agent.md";
 
 #[derive(Serialize)]
 pub struct Created {

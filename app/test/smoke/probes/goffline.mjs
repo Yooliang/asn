@@ -22,6 +22,24 @@ export const gofflineProbeSource = ({ goffline }) => `(async () => {
   }
   if (want.none) return btn ? { ok: false, why: '不該出現「離線」按鈕，卻看得到' } : { ok: true, why: window.__center ? '名牌中心差 ' + window.__center.diff + '、名牌寬 ' + window.__center.width + '／內容寬 ' + window.__center.natural : '' };
   if (!btn) return { ok: false, why: '現代外觀的群組頂端沒有「N 人離線」' };
+  if (want.scroll) {
+    btn.click(); await sleep(300);
+    const menu = document.querySelector('.chat-area .m-offline-menu, .offline-menu');
+    if (!menu) return { ok: false, why: '名單沒打開' };
+    const cs = getComputedStyle(menu), mr = menu.getBoundingClientRect();
+    const rowsAll = [...menu.children];
+    if (mr.bottom > innerHeight + 1 || mr.top < -1) return { ok: false, why: '名單超出視窗：上 ' + mr.top + '、下 ' + mr.bottom + '、視窗高 ' + innerHeight };
+    const over = menu.scrollHeight - menu.clientHeight;
+    if (want.scroll === 'few') return over > 1 || cs.overflowY === 'scroll' ? { ok: false, why: '列數少卻出現捲軸：多出 ' + over + '、overflow-y ' + cs.overflowY } : { ok: true, why: '列數少，沒有捲軸、名單下緣 ' + mr.bottom };
+    if (rowsAll.length < want.count) return { ok: false, why: '名單列數 ' + rowsAll.length + ' 少於 ' + want.count };
+    if (over <= 1) return { ok: false, why: '列數多卻沒有超出名單高度，量不出可捲動' };
+    if (cs.overflowY !== 'auto' && cs.overflowY !== 'scroll') return { ok: false, why: '名單超出高度但 overflow-y 是 ' + cs.overflowY };
+    menu.scrollTop = menu.scrollHeight; await sleep(150);
+    const last = rowsAll[rowsAll.length - 1].getBoundingClientRect(), box = menu.getBoundingClientRect();
+    if (menu.scrollTop <= 0) return { ok: false, why: '名單捲不動' };
+    if (last.bottom > box.bottom + 1 || last.bottom > innerHeight + 1 || last.top < box.top - 1) return { ok: false, why: '捲到底後最後一列仍看不到：列下緣 ' + last.bottom + '、名單下緣 ' + box.bottom + '、視窗高 ' + innerHeight };
+    return { ok: true, why: '名單高 ' + box.height + '／內容高 ' + menu.scrollHeight + '／視窗高 ' + innerHeight };
+  }
   ${BTN_LABEL_GUARD_JS}
   ${ARIA_OFFLINE_GUARD_JS}
   if (want.fit) {
