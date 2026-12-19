@@ -22,7 +22,7 @@ function decodeEscape(src, j) {
   return [{ n: '\n', t: '\t', r: '\r', 0: '\0' }[e] ?? e ?? '', j + 2]
 }
 
-function tokenize(src) {
+export function tokenize(src) {
   const toks = []
   const n = src.length
   let i = 0
@@ -140,7 +140,7 @@ function cfgMustTest(toks) {
   return parse()
 }
 
-function matchTok(toks, i, open, close) {
+export function matchTok(toks, i, open, close) {
   let d = 0
   for (let k = i; k < toks.length; k++) {
     if (pv(toks, k, open)) d++
@@ -216,7 +216,7 @@ function itemEnd(toks, from) {
   return toks.length
 }
 
-function stripTestItems(toks) {
+export function stripTestItems(toks) {
   const { rules, inv } = macroRanges(toks)
   const ranges = []
   const drop = new Set()
@@ -265,7 +265,7 @@ function resolveMod(sources, fromRel, prefix, name, p) {
   return cands.map(c => path.posix.normalize(c)).find(c => sources.has(c)) || null
 }
 
-function collectEdges(sources, tokenized) {
+export function collectEdges(sources, tokenized) {
   const edges = []
   const unresolved = []
   for (const [name, toks] of tokenized) {
@@ -311,7 +311,7 @@ function collectEdges(sources, tokenized) {
   return { edges, unresolved }
 }
 
-function testOnlyFiles(sources, edges) {
+export function testOnlyFiles(sources, edges) {
   const testReach = new Set()
   let changed = true
   while (changed) {
