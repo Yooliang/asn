@@ -46,8 +46,12 @@ const radiusVarRefs = css => scanRadius(css).radius.flatMap(d => {
 const hasImport = css => /@import(?![\w-])/i.test(maskCommentsAndStrings(css))
 const parseTags = html => {
   const links = []
-  let hasBase = false, foreignDepth = 0
+  let hasBase = false
   const rawText = new Set(['script', 'style', 'textarea', 'title', 'xmp', 'template', 'noscript', 'iframe', 'noembed', 'noframes'])
+  const integration = new Set(['foreignobject', 'desc', 'title', 'annotation-xml', 'mtext', 'mi', 'mo', 'mn', 'ms', 'merror'])
+  const voidTags = new Set(['link', 'base', 'meta', 'img', 'br', 'hr', 'input', 'source', 'wbr', 'col', 'area', 'track', 'embed', 'param'])
+  const stack = []
+  const inForeign = () => stack.length > 0 && stack[stack.length - 1].foreign
   let i = 0
   while (i < html.length) {
     const lt = html.indexOf('<', i)
@@ -64,7 +68,9 @@ const parseTags = html => {
     }
     const closeMatch = /^<\/[ \t\n\r\f]*([a-zA-Z][a-zA-Z0-9-]*)/.exec(html.slice(lt))
     if (closeMatch) {
-      if (['svg', 'math'].includes(closeMatch[1].toLowerCase()) && foreignDepth > 0) foreignDepth--
+      const closing = closeMatch[1].toLowerCase()
+      const at = stack.map(f => f.tag).lastIndexOf(closing)
+      if (at >= 0) stack.length = at
       const end = html.indexOf('>', lt + 2)
       i = end < 0 ? html.length : end + 1
       continue
@@ -81,10 +87,10 @@ const parseTags = html => {
       j++
     }
     const tagText = html.slice(lt, Math.min(j + 1, html.length))
-    if (tagName === 'plaintext') break
-    if (['svg', 'math'].includes(tagName) && !/\/\s*>$/.test(tagText)) foreignDepth++
-    if (tagName === 'base') hasBase = true
-    if (tagName === 'link' && foreignDepth === 0) {
+    const selfClosing = /\/\s*>$/.test(tagText)
+    if (tagName === 'plaintext' && !inForeign()) break
+    if (tagName === 'base' && !inForeign()) hasBase = true
+    if (tagName === 'link' && !inForeign()) {
       const attrs = {}
       for (const a of tagText.matchAll(/(?<![\w:-])([a-zA-Z-]+)(?:[ \t\n\r\f]*=[ \t\n\r\f]*(?:"([^"]*)"|'([^']*)'|([^\s"'`=<>]+)))?/g)) {
         if (a[1].toLowerCase() === 'link') continue
@@ -93,9 +99,16 @@ const parseTags = html => {
       links.push(attrs)
     }
     i = j + 1
-    if (rawText.has(tagName) && !/\/\s*>$/.test(tagText)) {
-      const close = new RegExp('</' + tagName + '\\s*>', 'i').exec(html.slice(i))
-      i = close ? i + close.index + close[0].length : html.length
+    if (!selfClosing && !voidTags.has(tagName)) {
+      const foreign = ['svg', 'math'].includes(tagName) ? true
+        : inForeign() && integration.has(tagName) ? false
+        : inForeign()
+      stack.push({ tag: tagName, foreign })
+      if (rawText.has(tagName) && !foreign) {
+        const close = new RegExp('</' + tagName + '\\s*\\/?>', 'i').exec(html.slice(i))
+        i = close ? i + close.index + close[0].length : html.length
+        stack.pop()
+      }
     }
   }
   return { links, hasBase }
@@ -299,6 +312,11 @@ test('#2105 kit.css 載入判定：註釋裡的假連結、data-href、假檔名
   assert.equal(sheetLive(pg, '<svg><link rel="stylesheet" href="../../themes/base/kit.css"></svg>', want), false)
   assert.equal(sheetLive(pg, '<? <link rel="stylesheet" href="../../themes/base/kit.css"> >', want), false)
   assert.deepEqual(scanRadius('.a{-moz-outline-radius:4px}').exact.map(d => d.px), ['4px'])
+  assert.equal(loadsSheet(pg, '<svg><foreignObject><link rel="stylesheet" href="../../themes/base/group.css"></foreignObject></svg>', 'ui/themes/base/group.css'), true)
+  assert.equal(loadsSheet(pg, '<math><annotation-xml encoding="text/html"><link rel="stylesheet" href="../../themes/base/group.css"></annotation-xml></math>', 'ui/themes/base/group.css'), true)
+  assert.equal(loadsSheet(pg, '<svg><desc><link rel="stylesheet" href="../../themes/base/group.css"></desc></svg>', 'ui/themes/base/group.css'), true)
+  assert.equal(loadsSheet(pg, '<svg><link rel="stylesheet" href="../../themes/base/group.css"></svg>', 'ui/themes/base/group.css'), false)
+  assert.equal(sheetLive(pg, '<svg><foreignObject><link rel="stylesheet" href="../../themes/base/kit.css"></foreignObject></svg>', want), true)
 })
 
 test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整釘住且不准本地遮蔽，假匯入藏在註釋／字串／模板字串也不算，RADIUS_TOKENS 凍結不可改值', () => {
