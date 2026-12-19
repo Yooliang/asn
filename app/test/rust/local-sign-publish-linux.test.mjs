@@ -12,21 +12,15 @@ import { verifyOnlineLinux } from '../../../release/verify_online.mjs'
 import { buildZip } from '../../../release/zip_lite.mjs'
 import { tmpDir } from '../helpers/tmp-dir.mjs'
 
-const V = '0.2.38'
-const TAG = `linux-v${V}`
-const SHA = 'a'.repeat(40)
-const ORIG = 'b'.repeat(40)
-const APP = `ASN_${V}_amd64.AppImage`
-const DEB = `ASN_${V}_amd64.deb`
+const V = '0.2.38', TAG = `linux-v${V}`
+const SHA = 'a'.repeat(40), ORIG = 'b'.repeat(40)
+const APP = `ASN_${V}_amd64.AppImage`, DEB = `ASN_${V}_amd64.deb`
 const BRIDGES = [`asn-bridge_${V}_linux_x86_64`, `asn-bridge_${V}_linux_aarch64`, `asn-cli_${V}_linux_x86_64`, `asn-cli_${V}_linux_aarch64`]
 const BRIDGE_ASSETS = BRIDGES.flatMap(n => [n, `${n}.sig`])
-const sha256 = b => crypto.createHash('sha256').update(b).digest('hex')
-const b64 = b => Buffer.from(b).toString('base64')
+const sha256 = b => crypto.createHash('sha256').update(b).digest('hex'), b64 = b => Buffer.from(b).toString('base64')
 
-const kp = crypto.generateKeyPairSync('ed25519')
-const keyId = crypto.randomBytes(8)
-const pubRaw = Buffer.concat([Buffer.from('Ed'), keyId, kp.publicKey.export({ type: 'spki', format: 'der' }).subarray(12)])
-const PUBKEY_TEXT = b64(`untrusted comment: minisign public key: TEST\n${b64(pubRaw)}\n`)
+const kp = crypto.generateKeyPairSync('ed25519'), keyId = crypto.randomBytes(8)
+const PUBKEY_TEXT = b64(`untrusted comment: minisign public key: TEST\n${b64(Buffer.concat([Buffer.from('Ed'), keyId, kp.publicKey.export({ type: 'spki', format: 'der' }).subarray(12)]))}\n`)
 function minisign(bytes, fileName, alg = 'ED') {
   const sig = crypto.sign(null, crypto.createHash('blake2b512').update(bytes).digest(), kp.privateKey)
   const trusted = `timestamp:1\tfile:${fileName}\tversion:${V}`
@@ -34,8 +28,7 @@ function minisign(bytes, fileName, alg = 'ED') {
   return b64(`untrusted comment: signature from tauri secret key\n${b64(Buffer.concat([Buffer.from(alg), keyId, sig]))}\ntrusted comment: ${trusted}\n${b64(global)}\n`)
 }
 
-const WIN_URL = `https://asnmessenger.web.app/update/ASN_${V}_x64-setup.exe`
-const WIN = { signature: 'V0lOLVNJRw==', url: WIN_URL }
+const WIN_URL = `https://asnmessenger.web.app/update/ASN_${V}_x64-setup.exe`, WIN = { signature: 'V0lOLVNJRw==', url: WIN_URL }
 const LATEST = { version: V, notes: '- 修正：甲', pub_date: '2026-11-21T01:00:00.000Z', platforms: { 'windows-x86_64': WIN } }
 const LATEST_TEXT = `${JSON.stringify(LATEST, null, 2)}\n`
 const INDEX = `<html>\n<body>\n<section id="download">\n  <div>\n        <a class="btn" href="${WIN_URL}">下載 Windows 版</a>\n        <div>Edge</div>\n  </div>\n</section>\n</body>\n</html>\n`
@@ -128,7 +121,7 @@ function world(mod = () => {}) {
   })
   const deps = {
     repoRoot: repo, git, gh, log: m => w.logs.push(m), now: () => Date.parse('2026-11-21T00:00:00Z'), sleep: async () => {}, onlineAttempts: 2, onlineIntervalMs: 1,
-    mkTmp: () => tmpDir('lin-dl-'),
+    mkTmp: () => { const d = tmpDir('lin-dl-'); (w.tmpDirs ??= []).push(d); return d },
     ghDownloadArtifact: (id, dest) => { ev('gh artifact', [id]); fs.writeFileSync(dest, w.zip) },
     ghDownload: () => {},
     asnCli: async args => { ev(`asn-cli ${args[0]}`, args); return { status: w.asnStatus[args[0]] ?? 0 } },
@@ -408,6 +401,13 @@ test('--dry-run：只到簽章與驗簽（含暫存的網站檔產物），不�
   assert.equal(read(x, 'site_official/public/index.html'), INDEX)
   assert.ok(x.r.dir.startsWith(os.tmpdir()))
   assert.ok(JSON.parse(fs.readFileSync(path.join(x.r.dir, 'site-out', 'latest.json'), 'utf8')).platforms['linux-x86_64'])
+})
+test('#5159 正式成功刪下載簽章暫存、回傳 dir 為 null；失敗保留並在 log 寫明路徑', async () => {
+  const ok = await run(), bad = await run(w => { w.attachFails = true }), dry = await run(null, { dryRun: true })
+  assert.deepEqual([ok.r.ok, ok.r.dir, fs.existsSync(ok.w.tmpDirs[0])], [true, null, false], ok.r.error)
+  assert.deepEqual([bad.r.ok, fs.existsSync(bad.w.tmpDirs[0])], [false, true], '失敗保留供查')
+  assert.ok(bad.w.logs.some(l => l.includes(bad.w.tmpDirs[0]) && /保留/.test(l)), 'log 寫明保留路徑')
+  assert.ok(dry.w.logs.some(l => l.includes(dry.r.dir) && /保留/.test(l)), 'dry-run log 寫明產物路徑')
 })
 test('--dry-run 失敗也不貼群組', async () => {
   const x = await run(w => { w.ancestor = false }, { dryRun: true })

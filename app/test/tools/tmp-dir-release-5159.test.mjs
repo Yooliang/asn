@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { fileURLToPath } from 'node:url'
-import { withOwnTmpDir } from '../../../release/tmp_dir.mjs'
+import { withOwnTmpDir, removeOwnTmpDir } from '../../../release/tmp_dir.mjs'
 import { apply, plan, siteUrl } from '../../../release/github_legacy.mjs'
 import { main } from '../../../release/verify_wezterm_linux_pins.mjs'
 import { withDeploySite } from '../../../release/site_to_main.mjs'
@@ -120,7 +120,7 @@ test('#5159 守門：release／ci 的 mkdtemp 處數只准變少，新增沒清�
     'release/github_legacy.mjs': [1, '自己開的 tmp 底下的 f- 子資料夾，上傳後逐個刪'],
     'release/github_release.mjs': [1, 'publishIn 草稿比對的 dl- 子資料夾，finally 逐個刪'],
     'release/line_merge_back.mjs': [2, 'finally 刪'],
-    'release/local_sign_publish.mjs': [1, 'mkTmp 呼叫端生命週期待收（#5159）'],
+    'release/local_sign_publish.mjs': [1, 'mkTmp 注入點的真接線；呼叫端成功刪、dry-run／失敗保留並 log（#5159）'],
     'release/release_pr.mjs': [1, 'finally 刪'],
     'release/release_pr_launch.mjs': [1, 'finally 刪'],
     'release/tmp_dir.mjs': [1, '共用出口本身，finally 刪自己開的'],
@@ -164,4 +164,22 @@ test('#5159 withDeploySite 的 mkTmp 資料夾：成功、run 丟錯、worktree 
   assert.equal(fs.existsSync(wt4), true)
   assert.match(logs4.join('\n'), /暫存 worktree 沒清掉/)
   fs.rmSync(wt4, { recursive: true, force: true })
+})
+
+test('#5159 removeOwnTmpDir：刪自己開的、空值安全、刪除失敗只記一行不丟、log 丟錯也不丟', t => {
+  const dir = tmpDir('asn-5159-rm-')
+  fs.writeFileSync(path.join(dir, 'a.txt'), 'x')
+  removeOwnTmpDir(dir, () => {})
+  assert.equal(fs.existsSync(dir), false)
+  removeOwnTmpDir(null, () => {})
+  removeOwnTmpDir(undefined)
+  const dir2 = tmpDir('asn-5159-rm2-')
+  t.mock.method(fs, 'rmSync', () => { throw new Error('刪不掉') })
+  const logs = []
+  removeOwnTmpDir(dir2, line => logs.push(line))
+  assert.equal(logs.length, 1)
+  assert.match(logs[0], /暫存資料夾刪不掉/)
+  removeOwnTmpDir(dir2, () => { throw new Error('log 炸了') })
+  t.mock.restoreAll()
+  fs.rmSync(dir2, { recursive: true, force: true })
 })
