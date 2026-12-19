@@ -543,7 +543,6 @@ pub struct Core {
     auto_notices: auto_continue_notice::AutoNotices,
     mux_notice_retry_at: u64,
     mux_resume_notice_retry_at: u64,
-    /// 「監看看不到終端服務」通知的重試時間
     mux_blind_retry_at: u64,
     /// 共用終端服務中斷、還沒接回來的夥伴（launch::mux_watch 的狀態檔，每隔幾秒讀一次）：寄給它們的信先留著
     mux_pending: HashSet<PartnerId>,
