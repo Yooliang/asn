@@ -36,7 +36,7 @@ export const EXPECTED_STRUCTURE = {
   inner: page('個人', ['返回', '標題'], ['內頁內容'], ['夥伴', '對話', '設定', '個人']),
   account: page('帳號', ['返回', '標題'], ['帳號卡'], ['夥伴', '對話', '設定', '帳號']),
   device: page('設備', ['返回', '標題'], ['設備詳情'], ['夥伴', '對話', '設定', '設備']),
-  notice: page('通知', ['標題'], ['通知氣泡']),
+  notice: page('通知', ['頭像', '標題'], ['通知氣泡']),
   swipe: Object.fromEntries(['aero', 'modern', 'line'].map(skin => {
     const side = { swipe: { pages: TAB_LABELS, pager: '拖動中' } }
     return [skin, { phone: side, narrow: side }]
