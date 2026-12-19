@@ -354,6 +354,7 @@ test('#2105 token 前提：kit.css 的 --radius-1 為 4px、--sp-2 為 8px，且
   assert.ok(cssFiles.length >= 10, `只掃到 ${cssFiles.length} 份 CSS，守門可能是空的`)
   assert.deepEqual(customDefs(read('ui/themes/base/kit.css')).get('--sp-2') ?? [], ['8px'], 'kit.css 的 --sp-2 應恰定義一次且為 8px')
   assert.deepEqual(customDefs(read('ui/themes/base/kit.css')).get('--sp-1') ?? [], ['4px'], 'kit.css 的 --sp-1 應恰定義一次且為 4px（遷移前借用處等值前提）')
+  assert.ok(!/@import\b/i.test(prepared(read('ui/themes/base/kit.css'))), 'ui/themes/base/kit.css 不准 @import 外部樣式表重定義 token')
   for (const f of cssFiles) {
     if (f === 'themes/base/kit.css') continue
     assert.ok(!customDefs(read(`ui/${f}`)).has('--radius-1'), `ui/${f} 重新定義了 --radius-1，token 值不再逐一相等`)
@@ -533,4 +534,5 @@ test('#2105 載入 style-settings.css 的頁面都有真載入定義 token 的 k
   assert.deepEqual(auditHrefs('<style>@import "https://evil.example/x.css" screen;</style>'), ['https://evil.example/x.css'])
   assert.deepEqual(auditHrefs('<link rel="stylesheet" media="screen and (min-width:1px)" href="https://evil.example/x.css">'), ['https://evil.example/x.css'])
   assert.deepEqual(auditHrefs('<link rel="stylesheet" integrity="sha256-AAAA" href="https://evil.example/x.css">'), ['https://evil.example/x.css'])
+  assert.deepEqual(auditHrefs('<link rel="stylesheet" disabled href="https://evil.example/x.css">'), [])
 })
