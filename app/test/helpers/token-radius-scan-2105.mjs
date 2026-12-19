@@ -1,0 +1,47 @@
+import { cssTrim, customProps, hardcodedPx, maskCommentsAndStrings, propertyInitialValues, pxByProp } from './token-spacing-relogin-drawer-scan-2105.mjs'
+
+export const RADIUS_TOKENS = Object.freeze({ '--radius-1': '4px' })
+const EXACT = new Set(Object.values(RADIUS_TOKENS).map(v => parseFloat(v)))
+const RADIUS_NAME = /^--radius-1$/
+const SP_NAME = /^--sp-[1-5]$/
+const RADIUS_VAR = String.raw`(?<![^ \t\n\r\f(:,*)/])[Vv][Aa][Rr]\([ \t\n\r\f]*--radius-1[ \t\n\r\f]*(?:,|\))`
+
+function radiusDecls(css) {
+  return [...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*((?:-webkit-|-moz-)?border(?:-[a-z]+)*-radius|-moz-border-radius-[a-z]+|clip-path|shape-outside|(?:scroll-)?(?:padding|margin)(?:-[a-z]+)*|(?:grid-)?(?:row-|column-)?gap)[ \t\n\r\f]*:([^;}]+)/gi)]
+    .map(m => ({ prop: m[1].toLowerCase(), value: cssTrim(m[2]) }))
+}
+
+export function radiusDefinitions(css) {
+  return [
+    ...[...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*(--radius-1)[ \t\n\r\f]*:([^;}]+)/g)]
+      .map(m => ({ token: m[1], value: cssTrim(m[2]) })),
+    ...propertyInitialValues(css)
+      .filter(d => RADIUS_NAME.test(d.name))
+      .map(d => ({ token: d.name, value: d.value })),
+  ]
+}
+
+export function tokenPropertyRegistrations(css) {
+  return [...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*@property[ \t\n\r\f]+(--(?:radius-1|sp-[1-5]))(?![\w-])/gi)]
+    .map(m => m[1])
+}
+
+export function scanRadius(css) {
+  const decls = radiusDecls(css)
+  const radius = decls.filter(d => d.prop.includes('radius') || d.prop === 'clip-path' || d.prop === 'shape-outside')
+  const spacing = decls.filter(d => !radius.includes(d))
+  const defs = customProps(css)
+  const radiusPxSets = pxByProp(defs, RADIUS_NAME)
+  const spacingPxSets = pxByProp(defs, SP_NAME)
+  const px = radius.flatMap(d => hardcodedPx(d.value, radiusPxSets, null, RADIUS_NAME).map(v => ({ ...d, ...v })))
+  const spacingPx = spacing.flatMap(d => hardcodedPx(d.value, spacingPxSets, null, SP_NAME).map(v => ({ ...d, ...v })))
+  return {
+    decls,
+    radius,
+    spacing,
+    px,
+    spacingPx,
+    exact: px.filter(d => EXACT.has(Math.abs(parseFloat(d.px)))),
+    tokenUses: radius.reduce((n, d) => n + (d.value.match(new RegExp(RADIUS_VAR, 'g')) ?? []).length, 0),
+  }
+}
