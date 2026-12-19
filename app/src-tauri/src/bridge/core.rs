@@ -509,8 +509,6 @@ pub struct Core {
     remote_flags_fail_at: u64,
     /// 自動回信模式：已交給 worker、這一輪還沒看到它回報結果（名單 busy 的依據之一）
     respond_open: bool,
-    /// 收發室 worker 一輪只交一封（todo-next-185）：已把一封交給 worker、它這一輪還沒結束（記下交出去的時間）。
-    /// 這段時間再來的信與群組訊息先留著不處理（信留在信箱、群組游標不前進），這一輪結束才收下一封；處理中再送進去的信可能轉交失敗
     fwd_turn_open: Option<u64>,
     fwd_gated: bool,
     respond_sent: String,
@@ -534,7 +532,6 @@ pub struct Core {
     room_fail_notices: HashMap<fail_notice::NoticeKey, (u64, u32)>,
     pub(super) worker_fails: u32,
     pub(super) rotate: rotate::RotateState,
-    /// 已經通知過送錯的編號（每個編號只通知一次）
     misroute_notified: HashSet<MailId>,
     /// 轉交給 worker 的來信是誰寄的（編號 → 來源）：送錯通知寄件人用；只存記憶體，數量有上限
     fwd_origin: HashMap<MailId, Origin>,
