@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="../../parts/update-panel.css">
 <link rel="stylesheet" href="../../parts/account-card.css">
 <link rel="stylesheet" href="../../parts/ask-box.css">
+<link rel="stylesheet" href="../../parts/choice-card.css">
 <link rel="stylesheet" href="../../parts/launch-stage.css">
 <link rel="stylesheet" href="../../parts/relogin-drawer.css">
 <link rel="stylesheet" href="../../parts/voice-screen.css">
@@ -98,7 +99,7 @@
         </div>
       </nav>
       <div class="content nsw-pager" :class="{ dragging: swipe.dragging || swipe.snap, moving: swipe.moving, armed: swipe.mode !== '' }" :style="pagerStyle" @transitionend="pagerMoved" role="tabpanel">
-        <section class="nsw-pg" data-page="partners" :inert="paneOnly !== '' && topShown !== 'partners'" :aria-hidden="paneOnly !== '' && topShown !== 'partners' ? 'true' : undefined" aria-label="夥伴" :style="pageStyle('partners')">
+        <section class="nsw-pg" data-page="partners" :inert="paneOnly !== '' && (swipeTargetKey || topShown) !== 'partners'" :aria-hidden="paneOnly !== '' && (swipeTargetKey || topShown) !== 'partners' ? 'true' : undefined" aria-label="夥伴" :style="pageStyle('partners')">
     <asn-phone-head v-if="paneOnly !== ''" :avatar="meAv" :avatar-class="'st-' + me.status" :title="selfDeviceName" @avatar="pickTop('settings')"><template #sub><div class="m-conn"><span class="dot" :class="conn === 'on' ? 'st-online' : conn === 'off' ? 'st-busy' : 'st-away'"></span><span class="m-conn-tx">{{ narrowHeadSub }}</span></div></template><template #right><asn-phone-plus :open="plusOpen" :badge="termWaitCount" @toggle="plusOpen = !plusOpen" @close="plusOpen = false" @pick="pickPlus"></asn-phone-plus></template></asn-phone-head>
         <template v-if="paneOnly !== '' || isDevice">
           <div class="search">
@@ -143,7 +144,7 @@
           </div>
         </template>
         </section>
-        <section class="nsw-pg" data-page="chats" :inert="paneOnly !== '' && topShown !== 'chats'" :aria-hidden="paneOnly !== '' && topShown !== 'chats' ? 'true' : undefined" aria-label="對話" :style="pageStyle('chats')">
+        <section class="nsw-pg" data-page="chats" :inert="paneOnly !== '' && (swipeTargetKey || topShown) !== 'chats'" :aria-hidden="paneOnly !== '' && (swipeTargetKey || topShown) !== 'chats' ? 'true' : undefined" aria-label="對話" :style="pageStyle('chats')">
     <asn-phone-head v-if="paneOnly !== ''" title="對話"></asn-phone-head>
         <div class="list" v-if="paneOnly !== ''">
           <div class="empty-list">{{ chatHint }}</div>
@@ -172,7 +173,7 @@
           <div class="gl-pad" v-if="!roomRows.length && !hub.st.err && !chatQuery.trim()"><asn-status kind="empty" text="要和好幾位一起聊，可以建立群組，或貼上別人給你的邀請連結加入。"></asn-status></div>
         </div>
         </section>
-        <section class="nsw-pg" data-page="settings" :inert="paneOnly !== '' && topShown !== 'settings'" :aria-hidden="paneOnly !== '' && topShown !== 'settings' ? 'true' : undefined" aria-label="設定" :style="pageStyle('settings')">
+        <section class="nsw-pg" data-page="settings" :inert="paneOnly !== '' && (swipeTargetKey || topShown) !== 'settings'" :aria-hidden="paneOnly !== '' && (swipeTargetKey || topShown) !== 'settings' ? 'true' : undefined" aria-label="設定" :style="pageStyle('settings')">
     <asn-phone-head v-if="paneOnly !== ''" :avatar="meAv" :avatar-class="'st-' + me.status" title="設定" @avatar="pickTop('settings')"></asn-phone-head>
         <div class="list guide-list" v-if="paneOnly === '' && tab === 'guide'">
           <button class="pane-back guide-back" type="button" @click="tab = 'settings'">‹ 設定</button>
@@ -206,7 +207,7 @@
           </ul>
         </div>
         </section>
-        <section class="nsw-pg" data-page="notice" :inert="paneOnly !== '' && topShown !== 'notice'" :aria-hidden="paneOnly !== '' && topShown !== 'notice' ? 'true' : undefined" aria-label="通知" :style="pageStyle('notice')">
+        <section class="nsw-pg" data-page="notice" :inert="paneOnly !== '' && (swipeTargetKey || topShown) !== 'notice'" :aria-hidden="paneOnly !== '' && (swipeTargetKey || topShown) !== 'notice' ? 'true' : undefined" aria-label="通知" :style="pageStyle('notice')">
         <section class="nf-host" v-if="fourthViewing" :aria-label="fourthLabel" :data-kind="fourthPage && fourthPage.kind">
           <asn-phone-head v-if="fourthHead" chat back @back="fourthBack"><asn-page-head :head="fourthHead"></asn-page-head></asn-phone-head>
           <asn-phone-head v-else chat back :title="fourthTitle" :sub="fourthPage && fourthPage.kind === 'guide' && !narrowSet.guideOpen ? GUIDE_ENTRY_SUB : ''" @back="fourthBack"></asn-phone-head>
@@ -218,14 +219,12 @@
         </section>
         <section class="m-pgin m-chat" aria-label="通知" v-if="paneOnly !== '' && !fourthViewing">
           <asn-notice-page :rows="localNotices" :confirm="localConfirm" :chat="narrowNotice.chat" :me="me" :log="narrowNotice.log" :friend-av="narrowNotice.chat ? avOf(narrowNotice.chat) : ''" :me-av="meAv" :pane="narrowNotice.pane" :photo-api="photoApi" :hint-names="friends" :load-older="loadOlder" :unread-count="noticeUnreadN"
-            @mark-all="markAllNotices" @action="actLocalNotice" @dismiss="dismissLocalNotice" @yes="confirmLocalNotice" @no="cancelLocalNotice" @go="goNotice"></asn-notice-page>
+            @avatar="pickTop('settings')" @mark-all="markAllNotices" @action="actLocalNotice" @dismiss="dismissLocalNotice" @yes="confirmLocalNotice" @no="cancelLocalNotice" @go="goNotice"></asn-notice-page>
         </section>
-        <div class="list notice-list" v-if="tab === 'notice' && paneOnly === ''">
-          <asn-notice-feed-list v-model:cat="noticeView.cat" :cats="NOTICE_CATS" :rows="noticeShown" :unread-count="noticeUnreadN" :sel-key="ui.mode === 'merged' && ui.active === NOTICE_TAB ? noticeView.sel : ''" @open="openNoticeRow" @mark-all="markAllNotices">
+        <asn-notice-feed-list v-if="tab === 'notice' && paneOnly === ''" v-model:cat="noticeView.cat" :cats="NOTICE_CATS" :rows="noticeShown" :unread-count="noticeUnreadN" :sel-key="ui.mode === 'merged' && ui.active === NOTICE_TAB ? noticeView.sel : ''" @open="openNoticeRow" @mark-all="markAllNotices">
             <template v-if="noticeView.cat === 'all'"><asn-notice-list :rows="localNotices" :confirm="localConfirm" @action="actLocalNotice" @dismiss="dismissLocalNotice" @yes="confirmLocalNotice" @no="cancelLocalNotice"></asn-notice-list></template>
             <div class="empty-list" v-if="!noticeShown.length && !(noticeView.cat === 'all' && localNotices.length)">{{ noticeAll.length || localNotices.length ? '這一類目前沒有通知。' : '目前沒有通知。' }}</div>
-          </asn-notice-feed-list>
-        </div>
+        </asn-notice-feed-list>
         </section>
       </div>
     </div>
@@ -298,9 +297,9 @@
           <details class="tp-screen" v-else open><summary>終端最近畫面（只讀）</summary><pre class="term-prompt-text">{{ termPane.screen || '（目前讀不到畫面）' }}</pre></details>
         </div>
         <div class="tp-compose" v-if="termPaneRow.adopted">
-          <div class="tp-confirm" v-if="termSendConfirmView" role="group" aria-label="確認送字">
+          <asn-pane-box tone="confirm" label="確認送字" v-if="termSendConfirmView">
             <asn-term-send-body :view="termSendConfirmView" :st="termSend" @back="termSendBack" @phone="termSendPhone" @send="termSendConfirm"></asn-term-send-body>
-          </div>
+          </asn-pane-box>
           <asn-note v-if="termComposer.mode === 'locked'" action-label="允許…" @action="adoptUnlockAsk(termPaneRow, termComposer.unlock)">{{ termComposer.reason }}。</asn-note>
           <asn-note v-else-if="termComposer.mode === 'blocked'">{{ termComposer.reason }}</asn-note>
           <asn-term-send-form v-else :send="termSend" :draft="termSendDraft" :rows="2" :locked="Boolean(termSendConfirmView)" @ask="termSendAsk"></asn-term-send-form>
@@ -316,29 +315,7 @@
           </template>
         </div>
       </template>
-      <!-- 通知內容（整合模式）：「通知」分頁點一則就顯示在這裡；唯讀、沒有輸入列。內容是後台送來的，一律當純文字 -->
-      <div class="pane panel-pane notice-pane" v-if="view === 'chat' && ui.active === NOTICE_TAB">
-        <template v-if="noticeSelRow">
-          <div class="nt-meta">
-            <svg class="cat-ic" viewBox="0 0 24 24" aria-hidden="true"><path :d="NOTICE_CAT_ICON[noticeSelRow.cat]"/></svg>
-            <span class="nt-cat">{{ NOTICE_CAT_LABEL[noticeSelRow.cat] }}</span>
-            <span class="nt-dev" v-if="noticeSelRow.dev">{{ noticeSelRow.dev }}</span>
-            <time class="nt-time">{{ noticeTime(noticeSelRow.t) }}</time>
-          </div>
-          <h2 class="panel-h nt-h">{{ noticeSelRow.title }}</h2>
-          <template v-if="noticeSelRow.chat">
-            <div class="nt-body" v-if="noticeSelRow.chat.rest">{{ noticeSelRow.chat.rest }}</div>
-            <div class="nt-body">{{ NOTICE_CHAT_LEAD }}</div>
-          </template>
-          <template v-else>
-            <div class="m-body md-on" v-if="noticeSelRow.screen"><pre class="md-code"><code>{{ noticeSelRow.screen }}</code></pre></div>
-            <div class="nt-body" v-else-if="noticeSelRow.rest">{{ noticeSelRow.rest }}</div>
-          </template>
-          <div class="nt-go" v-if="noticeSelRow.go"><asn-button level="primary" @click="goNotice(noticeSelRow.go)">{{ noticeSelRow.go.label }}</asn-button></div>
-          <details class="m-screen-fold" v-if="noticeSelRow.chat && noticeSelRow.chat.screen"><summary>{{ NOTICE_SCREEN_LABEL }}</summary><div class="m-body md-on"><pre class="md-code"><code>{{ noticeSelRow.chat.screen }}</code></pre></div></details>
-        </template>
-        <p class="empty-list" v-else>{{ noticeAll.length ? '從左邊選一則通知。' : '目前沒有通知。' }}</p>
-      </div>
+      <asn-notice-detail v-if="view === 'chat' && ui.active === NOTICE_TAB" :row="noticeSelRow" :empty-text="noticeAll.length ? '從左邊選一則通知。' : '目前沒有通知。'" @go="goNotice"></asn-notice-detail>
       <div class="pane home-pane" v-if="view === 'home' && ads.length">
         <div class="hero" role="region" aria-label="宣傳" aria-roledescription="輪播">
           <section v-for="(a, i) in ads" :key="a.key" v-show="i === adI" class="hero-slide" :style="{ '--h': a.hue }" :aria-label="a.title + '：' + a.sub">
@@ -422,15 +399,9 @@
       </div>
       </div>
       <div v-show="!partnerDlg.progress &amp;&amp; partnerDlg.step === 2" class="partner-step">
-      <div class="partner-models" role="radiogroup" aria-label="模型">
-        <!-- 只選廠牌（#2354）：卡片只寫名稱，右邊同一行放短標示（尚未安裝、尚未登入＝反灰不能選；無終端畫面）；開法由系統自動決定 -->
-        <button v-for="m in dlgVendors" :key="m.id" type="button" class="pmodel" :class="{ on: partnerDlg.vendor ? partnerDlg.vendor === m.id : partnerDlg.profile === m.profileId, off: m.disabled }" :disabled="m.disabled" @click="pickPartnerModel(m)">
-          <span class="pmodel-ic" :data-m="m.id"></span>
-          <span class="pmodel-lb">{{ m.label }}</span>
-          <small class="pmodel-tag" :class="{ 'is-out': m.badge.kind === 'loggedOut' }" v-if="m.badge.text">{{ m.badge.text }}</small>
-        </button>
-      </div>
-      <!-- #539 之四：這家有型號清單才出現（跟「切換模型」同一份）；預設不指定。只能經 pi 的廠牌（DeepSeek、MiniMax）同一格改成 pi 的模型清單 -->
+      <asn-choice-group label="模型">
+        <asn-choice-card v-for="m in dlgVendors" :key="m.id" :icon="m.id" :label="m.label" :tag="m.badge.text" :tag-accent="m.badge.kind === 'loggedOut'" :selected="partnerDlg.vendor ? partnerDlg.vendor === m.id : partnerDlg.profile === m.profileId" :disabled="m.disabled" @click="pickPartnerModel(m)"></asn-choice-card>
+      </asn-choice-group>
       <label class="partner-model-pick" v-if="dlgPiPick">型號
         <select class="set-sel" v-model="partnerDlg.piModel" aria-label="型號">
           <option value="">預設（{{ piChoice.defaultModel }}）</option>

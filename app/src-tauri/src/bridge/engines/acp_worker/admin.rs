@@ -157,7 +157,7 @@ impl Worker {
         }
         self.cancel_approvals();
         self.log(format!("遠端管理：關閉（結束程序 pid={pid}，本次執行不再收信）"));
-        let _ = self.i.events.send(crate::bridge::engines::EngineEvent::RosterChanged);
+        let _ = self.i.events.send(crate::bridge::engines::EngineEvent::RosterChanged("acp"));
         Ok(pid)
     }
 
@@ -223,7 +223,7 @@ impl Worker {
     fn revive_after_admin_stop(&self) {
         let was = std::mem::replace(&mut self.st.lock().unwrap().admin_stopped, false);
         if was {
-            let _ = self.i.events.send(crate::bridge::engines::EngineEvent::RosterChanged);
+            let _ = self.i.events.send(crate::bridge::engines::EngineEvent::RosterChanged("acp"));
         }
     }
 
@@ -269,7 +269,7 @@ impl Worker {
             self.st.lock().unwrap().model = model.to_string();
             let saved = self.save_model(models_file, model);
             self.log(format!("遠端管理：切換模型為 {model}（原生切換，沒有重開）"));
-            let _ = self.i.events.send(crate::bridge::engines::EngineEvent::RosterChanged);
+            let _ = self.i.events.send(crate::bridge::engines::EngineEvent::RosterChanged("acp"));
 
             return Ok((pid, false, saved));
         }
@@ -287,7 +287,7 @@ impl Worker {
         self.log(format!("遠端管理：切換模型為 {model}（結束程序 pid={pid}，帶同一段對話重開）"));
         self.revive_after_admin_stop();
         self.warm();
-        let _ = self.i.events.send(crate::bridge::engines::EngineEvent::RosterChanged);
+        let _ = self.i.events.send(crate::bridge::engines::EngineEvent::RosterChanged("acp"));
         Ok((pid, true, saved))
     }
 

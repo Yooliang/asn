@@ -32,6 +32,10 @@ pub const LOGIN_PHONE_TEXT: &str = "需要登入";
 
 pub const LOGIN_COMMAND: &str = "/login";
 
+pub const LOGIN_CODE_PHONE_TEXT: &str = "等你貼授權碼";
+
+pub const LOGIN_CODE_KIND: &str = "login_code";
+
 const LOGIN_SUBSCRIPTION: &str = "Claude account with subscription";
 
 const LOGIN_BIND_MENU: &str = "login-menu";
@@ -203,11 +207,9 @@ pub fn goes_to_phone(code: &str) -> bool {
 }
 
 pub fn goes_to_window_ask(code: &str) -> bool {
-    code == status_code(ClaudeScreenKind::TrustFolder) || code == status_code(ClaudeScreenKind::BypassWarning) || code == status_code(ClaudeScreenKind::Login)
+    code == status_code(ClaudeScreenKind::TrustFolder) || code == status_code(ClaudeScreenKind::BypassWarning) || code == status_code(ClaudeScreenKind::Login) || code == status_code(ClaudeScreenKind::LoginCode)
 }
 
-/// 選項列開頭（可以有縮排）的游標符號換成空格：游標在哪一列不算內容。**雜湊就是從這份文字算的**，建請求和送字前重查
-/// 都走 `phone_text`，所以只有這一處決定游標算不算（#921）。列的寬度不變，內容其餘部分一個字不動
 pub(super) fn hide_cursor(line: &str) -> String {
     let body = line.trim_start();
     match body.strip_prefix(CURSOR) {
@@ -267,6 +269,10 @@ pub fn phone_text(screen: &str) -> Option<PromptText> {
         ClaudeScreenKind::Login => {
             let bind = if login_needs_command(&found) { LOGIN_BIND_COMMAND } else { LOGIN_BIND_MENU };
             Some(PromptText { text: LOGIN_PHONE_TEXT.to_string(), complete: true, bind: bind.to_string(), countdown_allowed: false })
+        }
+        ClaudeScreenKind::LoginCode => {
+            let page = login_code_page(screen)?;
+            Some(PromptText { text: LOGIN_CODE_PHONE_TEXT.to_string(), complete: true, bind: page.url, countdown_allowed: false })
         }
         ClaudeScreenKind::Question | ClaudeScreenKind::QuestionView => {
             let lines: Vec<&str> = screen.lines().map(str::trim_end).collect();

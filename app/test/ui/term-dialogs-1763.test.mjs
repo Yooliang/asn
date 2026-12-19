@@ -45,7 +45,7 @@ test('#1763 R4a 終端提問框走共用外殼與共用按鈕：沒選之前不�
     assert.ok(buttons(m).every(b => b.classList.contains('asn-btn') && !b.classList.contains('aero-btn')))
     assert.equal(buttons(m)[1].disabled, true)
     assert.ok(!box(m).textContent.includes('將選擇'))
-    await press(m, box(m).querySelectorAll('.term-opt')[1])
+    await press(m, box(m).querySelectorAll('.opt-row-btn')[1])
     assert.deepEqual(m.emitted('pick'), [[2]])
     await press(m, buttons(m)[0])
     assert.equal(m.emitted('dismiss').length, 1)
@@ -418,5 +418,5 @@ test('#1763 R4b 清單上面疊著送字確認框按 Esc：只退回確認框，
 test('#1763 R4d 矮視窗貼長文：輸入區可以縮也可以捲，確認列的預覽框跟著變矮', () => {
   const css = fs.readFileSync(new URL('../../ui/parts/style-settings.css', import.meta.url), 'utf8')
   assert.match(css, /\.tp-compose\{[^}]*min-height:0;overflow-y:auto[^}]*\}/)
-  assert.match(css, /\.tp-confirm \.term-prompt-text\{max-height:clamp\(48px,calc\(100vh - 460px\),140px\)\}/)
+  assert.match(css, /\.asn-pane-box--confirm \.term-prompt-text\{max-height:clamp\(48px,calc\(100vh - 460px\),140px\)\}/)
 })

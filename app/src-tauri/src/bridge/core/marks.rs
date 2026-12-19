@@ -113,13 +113,14 @@ impl Core {
     }
 
     pub(super) fn sent_to_sender(&self, p: &Pending) -> bool {
-        for to in [p.from_agent.as_str(), ""] {
-            let f = self.cfg.work_dir.join("sent").join(sent_mark_name(&p.target, &p.from_node, to));
-            if std::fs::read_to_string(f).ok().and_then(|s| s.trim().parse::<u64>().ok()).map(|t| t >= p.t0).unwrap_or(false) {
-                return true;
-            }
+        let mut names = vec![sent_mark_name(&p.target, &p.from_node, &p.from_agent), sent_mark_name(&p.target, &p.from_node, "")];
+        if mail::is_person_alias(&p.from_agent) {
+            names.push(sent_mark_name(&p.target, &p.from_agent, ""));
         }
-        false
+        names.iter().any(|n| {
+            let f = self.cfg.work_dir.join("sent").join(n);
+            std::fs::read_to_string(f).ok().and_then(|s| s.trim().parse::<u64>().ok()).map(|t| t >= p.t0).unwrap_or(false)
+        })
     }
 
     pub(super) fn prune_marks(&mut self) {

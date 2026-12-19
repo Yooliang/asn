@@ -1,8 +1,5 @@
-// 名字當鍵守門（#2479）用的去註解工具。回傳值一律和原文等長、換行保留（行號不變）；字串內容原樣保留，
-// 因為有些規則要看字串裡的東西（樣板字串組出來的鍵、SQL 片段）。Rust 的去註解用 hint-registry-scan.mjs 那一支，不在這裡另寫。
 
 const blank = s => s.replace(/[^\n]/g, ' ')
-// 前一個有意義的字是這些，接下來的 / 是正規式字面的開頭，不是除號
 const REGEX_AFTER_CHAR = new Set(['', '(', ',', '=', ':', '[', '!', '&', '|', '?', '{', '}', ';', '+', '-', '*', '%', '<', '>', '~', '^'])
 const REGEX_AFTER_WORD = new Set(['return', 'typeof', 'case', 'delete', 'void', 'throw', 'new', 'in', 'of', 'else', 'do', 'yield', 'await'])
 

@@ -173,6 +173,13 @@ Deno.test("#2353 sanitizeModels：廠牌、status、code、stale、age_s 的白�
   assertEquals(launcherModels(bad)!.map((v) => v.vendor), ["good"]);
 });
 
+Deno.test("#2492 sanitizeModels：partial 只收布林 true，false 不輸出、非布林整家丟掉", () => {
+  assertEquals(launcherModels([MV("codex", { partial: true })]), [{ vendor: "codex", status: "ok", partial: true, models: [{ id: "gpt-6-luna", name: "GPT-6 Luna" }] }]);
+  assertEquals(launcherModels([MV("codex", { partial: false })]), [{ vendor: "codex", status: "ok", models: [{ id: "gpt-6-luna", name: "GPT-6 Luna" }] }]);
+  assertEquals(launcherModels([MV("codex", { partial: null })])!.length, 1);
+  for (const partial of ["true", 1, {}, []]) assertEquals(launcherModels([MV("codex", { partial }), MV("good")])!.map((v) => v.vendor), ["good"], JSON.stringify(partial));
+});
+
 Deno.test("#2353 sanitizeModels：vendor 去重留先出現（且合格）的、最多 8 家、每家最多 200 筆", () => {
   assertEquals(launcherModels([MV("codex", { status: "pending" }), MV("codex", { status: "ok" })])!.map((v) => v.status), ["pending"]);
   assertEquals(launcherModels([MV("codex", { status: "weird" }), MV("codex", { status: "ok" })])!.map((v) => v.status), ["ok"], "不合格的不佔位");

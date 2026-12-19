@@ -8,18 +8,12 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const repo = path.join(root, '..')
 const read = p => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n')
 const spec = read(path.join(repo, 'docs', '畫面規範.md'))
-const registry = read(path.join(repo, 'docs', '提示清單.md'))
 
 const section = () => {
   const start = spec.indexOf('### 4A-6 ')
   assert.ok(start >= 0, '畫面規範要有 4A-6 四類對照表（#4173）')
   const end = spec.indexOf('\n## ', start)
   return spec.slice(start, end < 0 ? undefined : end)
-}
-
-export const sideloadSites = texts => {
-  const tokens = ['REQUEST_INSTALL_PACKAGES', 'canRequestPackageInstalls', 'ACTION_MANAGE_UNKNOWN_APP_SOURCES', 'MANAGE_UNKNOWN_APP_SOURCES']
-  return texts.filter(({ text }) => tokens.some(t => text.includes(t))).map(({ name }) => name)
 }
 
 test('#4173 四類對照表每一類都在，含位置、元件、返回與焦點欄', () => {
@@ -38,20 +32,30 @@ test('#4173 文件不准再指向不存在的版面區塊定義', () => {
   assert.deepEqual(bad, [], `這些文件還指向不存在的文件：${bad.join('、')}；改指地基清單或唯一出口`)
 })
 
-test('#4173 未知來源安裝有呼叫點就要先登記提示清單', () => {
-  const dir = path.join(root, 'src-tauri', 'gen', 'android', 'app', 'src', 'main', 'java')
-  const texts = []
-  const walk = d => {
-    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
-      const p = path.join(d, e.name)
-      if (e.isDirectory()) walk(p)
-      else if (e.name.endsWith('.kt')) texts.push({ name: e.name, text: read(p) })
-    }
-  }
-  walk(dir)
-  const sites = sideloadSites(texts)
-  for (const name of sites)
-    assert.ok(registry.includes('未知來源') && registry.includes(name), `${name} 有未知來源安裝呼叫點，提示清單要登記這一列`)
-  assert.deepEqual(sideloadSites([{ name: 'X.kt', text: 'canRequestPackageInstalls()' }]), ['X.kt'])
-  assert.deepEqual(sideloadSites([{ name: 'Y.kt', text: 'install()' }]), [])
+test('#4366 文件不准再指向已退場的提示清單與兩份舊基準', () => {
+  const docs = fs.readdirSync(path.join(repo, 'docs')).filter(n => n.endsWith('.md'))
+  const bad = docs.filter(n => /提示清單\.md|hint-classes\.json|hint-registry\.json/.test(read(path.join(repo, 'docs', n))))
+  assert.deepEqual(bad, [], `這些文件還指向已退場的檔案：${bad.join('、')}`)
+  assert.ok(!fs.existsSync(path.join(repo, 'docs', '提示清單.md')), '提示清單已於 #4366 退場，不准復活')
+})
+
+test('#5386 共用掃描檔已照用途改名，舊檔名與只給舊守門用的函式不准復活', () => {
+  const oldNames = ['hint-classes-scan.mjs', 'hint-registry-scan.mjs']
+  for (const n of oldNames)
+    assert.ok(!fs.existsSync(path.join(root, 'test', 'helpers', n)), `${n} 已改名，不准復活`)
+  const scanDirs = ['app/test/helpers', 'app/test/ui', 'app/test/rust', 'ci', 'docs']
+  const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e =>
+    e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)])
+  const bad = scanDirs.flatMap(d => walk(path.join(repo, d)))
+    .filter(p => path.basename(p) !== 'comm-classes-4173.test.mjs')
+    .filter(p => /\.(mjs|js|md)$/.test(p))
+    .filter(p => oldNames.some(n => read(p).includes(n)))
+    .map(p => path.relative(repo, p))
+  assert.deepEqual(bad, [], `這些檔還指向舊掃描檔名：${bad.join('、')}`)
+  const uiScan = read(path.join(root, 'test', 'helpers', 'ui-class-scan.mjs'))
+  const rustScan = read(path.join(root, 'test', 'helpers', 'rust-source-scan.mjs'))
+  for (const n of ['evaluateMoves', 'withScanned', 'pairedProblems', 'withoutPaired', 'scanUiAt'])
+    assert.ok(!uiScan.includes(n), `ui-class-scan 不准留只給舊守門用的 ${n}`)
+  for (const n of ['scanExtraClasses', 'readUiTexts', 'scanNative', 'parseRegistry', 'checkRegistryFormat', 'tokenKind', 'stripKotlin'])
+    assert.ok(!rustScan.includes(n), `rust-source-scan 不准留只給舊守門用的 ${n}`)
 })

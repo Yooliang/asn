@@ -99,7 +99,7 @@ test('#3790 沒開成只貼一次固定句，不帶子程序原文，發佈迴�
   assert.equal(prSpawns(e).length, 3)
   assert.deepEqual(e.calls.posts, [FAILED_MESSAGE])
   assert.match(FAILED_MESSAGE, /^發版線沒開成/)
-  assert.equal(prSpawns(e)[0][1].includes('--dry-run'), true)
+  assert.equal(prSpawns(e)[0][1].includes('--dry-run'), false, '--dry-run-only 只擋正式發佈，開線照常真跑（#2022）')
   assert.equal(e.calls.gh.length, 6)
 })
 

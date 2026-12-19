@@ -188,7 +188,7 @@ function spacingDecls(css) {
 export function propertyInitialValues(css) {
   const bare = maskCommentsAndStrings(css)
   const found = []
-  for (const m of bare.matchAll(/(?:^|[;{}])[ \t\n\r\f]*@property[ \t\n\r\f]+(--[\w\u0080-\uFFFF-]+)[ \t\n\r\f]*\{/gi)) {
+  for (const m of bare.matchAll(/(?:^|[;{}])[ \t\n\r\f]*@property[ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)[ \t\n\r\f]*\{/gi)) {
     let depth = 1
     let quote = null
     let i = m.index + m[0].length

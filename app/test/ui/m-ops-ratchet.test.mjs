@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { scanUi } from '../helpers/hint-classes-scan.mjs'
+import { scanUi } from '../helpers/ui-class-scan.mjs'
 
 const APP = fileURLToPath(new URL('../../', import.meta.url))
 const GOLDEN = path.join(APP, 'test/golden/m-ops-shells.json')

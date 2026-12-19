@@ -97,7 +97,13 @@ export default {
     { op: 'match', pat: /self\.sys_alert\.health\.set_failing\(false\)/, why: '接線：Rust 端有指令、已註冊（既有那段連續字串沒被切斷）、Status 帶兩個欄位、橋有送系統告警狀態', from: 'sys-alert-bar-2440.test.mjs:108' },
   ],
   'app/src-tauri/src/bridge/engines/acp_admin.rs': [
-    { op: 'match', pat: /管詳情、重開、換班接手、關閉（停止本次執行，不改設定檔）、切換模型、移除、改名七件事；喚醒不支援/, why: '現況：電腦端（partner_ops.rs）——非 Claude 的關閉與切換模型根本找不到對象；ACP 工作者做七件事（含停止、切換模型、移除、改名）', from: 'engine-ops-matrix.test.mjs:55' },
+    { op: 'match', pat: /fn info\(/, why: '現況：電腦端（partner_ops.rs）——非 Claude 的關閉與切換模型根本找不到對象；ACP 工作者做七件事（含停止、切換模型、移除、改名），喚醒不支援。七件事逐支釘 trait 方法，不靠檔頭註釋', from: 'engine-ops-matrix.test.mjs:55' },
+    { op: 'match', pat: /fn restart\(/, why: '現況：電腦端（partner_ops.rs）——非 Claude 的關閉與切換模型根本找不到對象；ACP 工作者做七件事（含停止、切換模型、移除、改名），喚醒不支援。七件事逐支釘 trait 方法，不靠檔頭註釋', from: 'engine-ops-matrix.test.mjs:55' },
+    { op: 'match', pat: /fn handover\(/, why: '現況：電腦端（partner_ops.rs）——非 Claude 的關閉與切換模型根本找不到對象；ACP 工作者做七件事（含停止、切換模型、移除、改名），喚醒不支援。七件事逐支釘 trait 方法，不靠檔頭註釋', from: 'engine-ops-matrix.test.mjs:55' },
+    { op: 'match', pat: /fn stop\(/, why: '現況：電腦端（partner_ops.rs）——非 Claude 的關閉與切換模型根本找不到對象；ACP 工作者做七件事（含停止、切換模型、移除、改名），喚醒不支援。七件事逐支釘 trait 方法，不靠檔頭註釋', from: 'engine-ops-matrix.test.mjs:55' },
+    { op: 'match', pat: /fn set_model\(/, why: '現況：電腦端（partner_ops.rs）——非 Claude 的關閉與切換模型根本找不到對象；ACP 工作者做七件事（含停止、切換模型、移除、改名），喚醒不支援。七件事逐支釘 trait 方法，不靠檔頭註釋', from: 'engine-ops-matrix.test.mjs:55' },
+    { op: 'match', pat: /fn remove\(/, why: '現況：電腦端（partner_ops.rs）——非 Claude 的關閉與切換模型根本找不到對象；ACP 工作者做七件事（含停止、切換模型、移除、改名），喚醒不支援。七件事逐支釘 trait 方法，不靠檔頭註釋', from: 'engine-ops-matrix.test.mjs:55' },
+    { op: 'match', pat: /fn rename\(/, why: '現況：電腦端（partner_ops.rs）——非 Claude 的關閉與切換模型根本找不到對象；ACP 工作者做七件事（含停止、切換模型、移除、改名），喚醒不支援。七件事逐支釘 trait 方法，不靠檔頭註釋', from: 'engine-ops-matrix.test.mjs:55' },
   ],
   'app/src-tauri/src/bridge/mod.rs': [
     { op: 'match', pat: /pub partner_directory_fail: bool/, why: '接線：Rust 端 Status 帶這個欄位、橋有設旗標與恢復；門檻 5 分鐘；log 只寫原因類別與持續多久', from: 'partner-directory-bar-2479.test.mjs:82' },

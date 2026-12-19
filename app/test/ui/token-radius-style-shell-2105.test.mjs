@@ -315,7 +315,7 @@ test('#2105 載入 style-shell 的頁面都有以 link href 真載入定義 toke
   assert.equal(loadsKitCss('<link rel="stylesheet" href="../../themes/base/kit.css">'), true)
   assert.equal(loadsKitCss("<link rel='stylesheet' href='../../themes/base/kit.css'>"), true)
   assert.equal(loadsKitCss('<LINK REL=stylesheet HREF=../../themes/base/kit.css>'), true)
-  assert.equal(loadsKitCss('<link href=../../themes/base/kit.css/>'), false)
+  assert.equal(loadsKitCss('<link rel=stylesheet href=../../themes/base/kit.css/>'), false)
   assert.equal(loadsKitCss('<link rel="stylesheet" href="../../themes/base/kit.css"/>'), true)
   assert.equal(loadsKitCss('<link rel=stylesheet href=../../themes/base/kit.css />'), true)
 })

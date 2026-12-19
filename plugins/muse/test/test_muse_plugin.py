@@ -108,6 +108,8 @@ class ConfigTest(unittest.TestCase):
 
     def test_4528_default_and_stored_legacy_relay_url_migrate(self):
         self.assertEqual("https://relay.myasn.app", asn.load_config(env={}).relay_url)
+        self.assertEqual("https://myasn.app/link/config.mjs",
+                         asn.load_config(env={}).public_config_url)
         legacy = "https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay"
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
@@ -1056,6 +1058,21 @@ class InboxReaderTest(unittest.TestCase):
             self.assertNotIn("不該出現", text)
             self.assertEqual([{"name": None, "mime": "image/webp", "bytes": 10}],
                              data["result"]["messages"][0]["attachments"])
+
+
+class RecipientQuotaNoteTest(unittest.TestCase):
+    def test_only_exhausted_prints_note_with_taipei_reset(self):
+        ex = {"id": "m1", "recipient_quota": {"state": "exhausted", "window": "five_hour",
+                                              "resets_at": "2026-12-19T10:30:00Z", "read_at": None}}
+        note = asn.quota_note(ex)
+        self.assertIn("這封信已寄出，但對方額度可能不夠、已經停止回應", note)
+        self.assertIn("2026/12/19 18:30:00", note)
+        bare = {"id": "m1", "recipient_quota": {"state": "exhausted", "resets_at": None}}
+        self.assertNotIn("重置", asn.quota_note(bare))
+        for q in ({"state": "ok"}, {"state": "stale"}, {"state": "unknown"}):
+            self.assertIsNone(asn.quota_note({"id": "m1", "recipient_quota": q}))
+        self.assertIsNone(asn.quota_note({"id": "m1"}))
+        self.assertIsNone(asn.quota_note("x"))
 
 
 if __name__ == "__main__":
