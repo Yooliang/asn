@@ -322,6 +322,25 @@ function baseHref(html) {
   return null
 }
 
+function auditHrefs(html) {
+  const hrefs = []
+  for (const { tag, tagName, content } of htmlTags(html)) {
+    if (tagName === 'link') {
+      const attrs = tagAttrs(tag)
+      const relValue = (attrs.rel ?? '').toLowerCase().split(/\s+/)
+      if (!relValue.includes('stylesheet') || 'disabled' in attrs) continue
+      if (attrs.href?.trim()) hrefs.push(attrs.href.trim().replace(/\\/g, '/'))
+    } else if (tagName === 'style') {
+      const css = decodeEscapes(content.replace(/\/\*[\s\S]*?\*\//g, ' '))
+      for (const m of css.matchAll(/@import\s*(?:url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)|"([^"]*)"|'([^']*)')/gi)) {
+        const href = (m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5] ?? '').trim()
+        if (href) hrefs.push(href.replace(/\\/g, '/'))
+      }
+    }
+  }
+  return hrefs
+}
+
 test('#2105 token 前提：kit.css 的 --radius-1 為 4px、--sp-2 為 8px，且全樹（含內嵌樣式）只有這一處定義', () => {
   const kit = prepared(read('ui/themes/base/kit.css'))
   const defs = customDefs(read('ui/themes/base/kit.css')).get('--radius-1') ?? []
@@ -340,6 +359,7 @@ test('#2105 token 前提：kit.css 的 --radius-1 為 4px、--sp-2 為 8px，且
     assert.ok(!customDefs(read(`ui/${f}`)).has('--radius-1'), `ui/${f} 重新定義了 --radius-1，token 值不再逐一相等`)
     assert.ok(!customDefs(read(`ui/${f}`)).has('--sp-2'), `ui/${f} 重新定義了 --sp-2，借用的圓角值不再是 8px`)
     assert.ok(!customDefs(read(`ui/${f}`)).has('--sp-1'), `ui/${f} 重新定義了 --sp-1`)
+    assert.ok(!/@import\b/i.test(prepared(read(`ui/${f}`))), `ui/${f} 不准 @import 外部樣式表重定義 token`)
   }
   const htmlFiles = fs.readdirSync(uiDir, { recursive: true })
     .map(f => String(f).split(path.sep).join('/'))
@@ -449,21 +469,20 @@ test('#2105 載入 style-settings.css 的頁面都有真載入定義 token 的 k
   for (const f of pages) {
     const dir = path.posix.dirname(`ui/pages/${f}`)
     const html = read(`ui/pages/${f}`)
+    assert.equal(baseHref(html), null, `${f} 有 <base href> 會改樣式表解析基準，守門的路徑判定不再成立`)
     const resolved = [...stylesheetHrefs(html), ...importHrefs(html)]
       .map(href => path.posix.normalize(path.posix.join(dir, href.split(/[?#]/)[0])))
-    if (resolved.includes('ui/parts/style-settings.css')) loading.push({ f, resolved, html, raw: [...stylesheetHrefs(html), ...importHrefs(html)] })
+    const auditRaw = auditHrefs(html)
+    const auditResolved = auditRaw.map(href => path.posix.normalize(path.posix.join(dir, href.split(/[?#]/)[0])))
+    if (auditResolved.includes('ui/parts/style-settings.css')) loading.push({ f, resolved, html, raw: auditRaw, auditResolved })
   }
   assert.deepEqual(loading.map(x => x.f).sort(), ['askpass/askpass.html', 'chat/chat.html', 'list/list.html', 'login/login.html', 'onboard/onboard.html', 'panel/panel.html', 'setup-progress/setup-progress.html', 'toast/toast.html'])
-  for (const { f, resolved, html, raw } of loading) {
+  for (const { f, resolved, raw, auditResolved } of loading) {
     assert.ok(resolved.includes('ui/themes/base/kit.css'), `${f} 用了 var(--radius-1) 卻沒真載入 kit.css`)
-    assert.equal(baseHref(html), null, `${f} 有 <base href> 會改樣式表解析基準，守門的路徑判定不再成立`)
     raw.forEach((href, idx) => {
       assert.ok(!/^[a-z][a-z0-9+.-]*:/i.test(href) && !href.startsWith('//'), `${f} 載入外部樣式表 ${href}，不在 token 重定義掃描範圍`)
-      assert.ok(resolved[idx].startsWith('ui/') && fs.existsSync(path.join(root, resolved[idx])), `${f} 載入 ui 樹外或不存在的樣式表 ${href}（解析為 ${resolved[idx]}）`)
+      assert.ok(auditResolved[idx].startsWith('ui/') && fs.existsSync(path.join(root, auditResolved[idx])), `${f} 載入 ui 樹外或不存在的樣式表 ${href}（解析為 ${auditResolved[idx]}）`)
     })
-  }
-  for (const cssFile of ['ui/parts/style-settings.css', 'ui/themes/base/kit.css']) {
-    assert.ok(!/@import\b/i.test(prepared(read(cssFile))), `${cssFile} 不准 @import 外部樣式表重定義 token`)
   }
   assert.deepEqual(stylesheetHrefs('<link rel="stylesheet" href="../../themes/base/kit.css">'), ['../../themes/base/kit.css'])
   assert.deepEqual(stylesheetHrefs('<!-- <link rel="stylesheet" href="kit.css"> -->'), [])
@@ -510,4 +529,8 @@ test('#2105 載入 style-settings.css 的頁面都有真載入定義 token 的 k
   assert.deepEqual(importHrefs('<style title="b">@import "kit.css";</style>'), [])
   assert.equal(baseHref('<base href="../">'), '../')
   assert.equal(baseHref('<link rel="stylesheet" href="kit.css">'), null)
+  assert.deepEqual(auditHrefs('<link rel="stylesheet" title="b" href="../../parts/style-settings.css">'), ['../../parts/style-settings.css'])
+  assert.deepEqual(auditHrefs('<style>@import "https://evil.example/x.css" screen;</style>'), ['https://evil.example/x.css'])
+  assert.deepEqual(auditHrefs('<link rel="stylesheet" media="screen and (min-width:1px)" href="https://evil.example/x.css">'), ['https://evil.example/x.css'])
+  assert.deepEqual(auditHrefs('<link rel="stylesheet" integrity="sha256-AAAA" href="https://evil.example/x.css">'), ['https://evil.example/x.css'])
 })
