@@ -541,7 +541,6 @@ pub struct Core {
     stuck_todo: Vec<stuck_prompt_notice::StuckItem>,
     stuck_retry_at: u64,
     auto_notices: auto_continue_notice::AutoNotices,
-    /// 終端服務中斷的通知失敗後，這個時間之前不再試
     mux_notice_retry_at: u64,
     mux_resume_notice_retry_at: u64,
     /// 「監看看不到終端服務」通知的重試時間
