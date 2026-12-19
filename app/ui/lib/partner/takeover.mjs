@@ -101,8 +101,10 @@ export const TakeoverDialog = {
     <ul class="model-points"><li v-for="p in T.points" :key="p">{{ p }}</li></ul>
   </template>
   <asn-status kind="busy" :text="T.busy" v-else-if="st.phase === 'busy'"></asn-status>
-  <asn-status kind="ok" :text="T.done(name)" v-else-if="st.phase === 'done'"></asn-status>
-  <asn-note v-if="st.phase === 'done' && st.note">{{ st.note }}</asn-note>
+  <template v-else-if="st.phase === 'done'">
+    <asn-status kind="ok" :text="T.done(name)"></asn-status>
+    <asn-note v-if="st.note">{{ st.note }}</asn-note>
+  </template>
   <asn-status kind="fail" :text="st.reason" v-else></asn-status>
   <template v-if="st.manual">
     <p class="asn-lead">{{ T.manual }}</p>

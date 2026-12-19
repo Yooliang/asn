@@ -40,3 +40,23 @@ test('#5230 接手成功且沒有備註：不多出一行；備註不是中文�
     } finally { m.unmount() }
   }
 })
+
+const fails = m => [...m.document.body.querySelectorAll('.dlg [role="status"]')].filter(e => /fail/.test(e.className))
+
+test('#5230 確認階段與已接手階段都不多出失敗狀態列', async () => {
+  const m = mountComponent(TakeoverDialog, { api: api({ ok: true, note: '' }), partnerId: PID, name: '小牧' })
+  try {
+    await settle(m)
+    assert.ok(text(m).includes('關掉並接手'))
+    assert.equal(fails(m).length, 0)
+    await m.trigger(m.findByText('關掉並接手', 'button', m.document.body), 'click')
+    await settle(m)
+    assert.ok(text(m).includes('已接手'))
+    assert.equal(fails(m).length, 0)
+  } finally { m.unmount() }
+})
+
+test('#5230 接手成功帶備註時也沒有失敗狀態列', async () => {
+  const m = await finish({ ok: true, note: UNREAD })
+  try { assert.equal(fails(m).length, 0) } finally { m.unmount() }
+})
