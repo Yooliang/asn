@@ -244,6 +244,9 @@ mod hold_tests;
 #[path = "claude_accounts/tests.rs"]
 #[cfg(test)]
 mod tests;
+#[path = "claude_accounts/config_dir_tests.rs"]
+#[cfg(test)]
+mod config_dir_tests;
 #[path = "claude_accounts/auto_loop_tests.rs"]
 #[cfg(test)]
 mod auto_loop_tests;
