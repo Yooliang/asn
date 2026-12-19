@@ -121,7 +121,6 @@ export class AsnCore {
     this.contextWatch = createContextWatch()
     this.hub = hub ?? createEventHub({ log: m => this.log(m), warn: m => console.warn('[ASN]', m) })
     this.presence = null
-    this.hub.subscribe('relay-presence', p => { this.presence = p; this.#applyPresence() })
     this.timers = []
     this.paced = createCoreTimers({ screen, network, now, refreshList: () => this.refreshRoster(), pullInbox: () => this.pull('poll'), syncReads: () => this.syncReads(), failing: () => this.conn === 'off', readsDue: () => this.#readsDue() })
     this.pulling = this.again = false
@@ -241,6 +240,7 @@ export class AsnCore {
     await this.#syncAvatars(members)
   }
 
+  setPresence(p) { this.presence = p; this.#applyPresence() }
   #applyPresence(emit = true) { const next = overlayPresence(this.friends, this.selfNode, this.presence); if (!next) return; this.friends = next; if (emit) this.emit('state') }
   async refreshLocal() { this.#applyLocal(await this.#readLocal()) }
   async #readLocal() { try { return await this.transport.localWindows?.() } catch (e) { const why = String(e?.message ?? e); if (why !== this.localErr) this.log(`localWindows failed: ${this.localErr = why}`) } }   // 讀不到、逾時、這個平台沒有＝undefined；同一種原因只記一次

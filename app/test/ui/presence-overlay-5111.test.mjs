@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
@@ -27,7 +28,7 @@ const joined = by_node => ({ joined: true, by_node })
 test('#5111 對方在 Presence 裡有這位：用 Presence 的狀態；等回答也帶出需要你回應', async () => {
   const { core, at, close } = await boot()
   assert.equal(at('W', 'W-政策').status, 'online')
-  core.emit('relay-presence', joined({ W: { [P('W-政策')]: 'b', [P('W-忙')]: 'w' } }))
+  core.setPresence(joined({ W: { [P('W-政策')]: 'b', [P('W-忙')]: 'w' } }))
   assert.equal(at('W', 'W-政策').status, 'busy')
   assert.equal(at('W', 'W-忙').status, 'away')
   assert.equal(at('W', 'W-忙').needsInput, true)
@@ -36,19 +37,19 @@ test('#5111 對方在 Presence 裡有這位：用 Presence 的狀態；等回答
 
 test('#5111 Presence 裡沒有這位或沒有這台：名單的值不動，更不會被當成閒', async () => {
   const { core, at, close } = await boot()
-  core.emit('relay-presence', joined({ W: { [P('W-政策')]: 'b' } }))
+  core.setPresence(joined({ W: { [P('W-政策')]: 'b' } }))
   assert.equal(at('W', 'W-忙').status, 'busy')
-  core.emit('relay-presence', joined({}))
+  core.setPresence(joined({}))
   assert.equal(at('W', 'W-忙').status, 'busy')
-  core.emit('relay-presence', joined({ Z: { [P('W-忙')]: 'i' } }))
+  core.setPresence(joined({ Z: { [P('W-忙')]: 'i' } }))
   assert.equal(at('W', 'W-忙').status, 'busy')
   await close()
 })
 
 test('#5111 對方離開 Presence：那台全部退回名單值（含需要回應的記號）', async () => {
   const { core, at, close } = await boot()
-  core.emit('relay-presence', joined({ W: { [P('W-政策')]: 'b', [P('W-忙')]: 'w' } }))
-  core.emit('relay-presence', joined({}))
+  core.setPresence(joined({ W: { [P('W-政策')]: 'b', [P('W-忙')]: 'w' } }))
+  core.setPresence(joined({}))
   assert.equal(at('W', 'W-政策').status, 'online')
   assert.equal(at('W', 'W-忙').status, 'busy')
   assert.equal(at('W', 'W-忙').needsInput, false)
@@ -62,7 +63,7 @@ test('#5111 名單說離線的不被拉上線；名單才有的狀態（額度�
   const { core, at, close } = await boot(list)
   assert.equal(at('W', 'W-斷線').status, 'offline')
   assert.equal(at('W', 'W-額度').status, 'quota')
-  core.emit('relay-presence', joined({ W: { [P('W-斷線')]: 'b', [P('W-額度')]: 'i' } }))
+  core.setPresence(joined({ W: { [P('W-斷線')]: 'b', [P('W-額度')]: 'i' } }))
   assert.equal(at('W', 'W-斷線').status, 'offline')
   assert.equal(at('W', 'W-額度').status, 'quota')
   await close()
@@ -71,31 +72,31 @@ test('#5111 名單說離線的不被拉上線；名單才有的狀態（額度�
 test('#5111 雲端代理只用名單的值', async () => {
   const { core, at, close } = await boot()
   assert.equal(at('C', 'C-雲').status, 'online')
-  core.emit('relay-presence', joined({ C: { [PID('C', 'C-雲')]: 'b' } }))
+  core.setPresence(joined({ C: { [PID('C', 'C-雲')]: 'b' } }))
   assert.equal(at('C', 'C-雲').status, 'online')
   await close()
 })
 
 test('#5111 同一個夥伴代號在別台的 Presence 也有：只信名單所在的那台', async () => {
   const { core, at, close } = await boot()
-  core.emit('relay-presence', joined({ X: { [P('W-政策')]: 'b' } }))
+  core.setPresence(joined({ X: { [P('W-政策')]: 'b' } }))
   assert.equal(at('W', 'W-政策').status, 'online')
-  core.emit('relay-presence', joined({ X: { [P('W-政策')]: 'b' }, W: { [P('W-政策')]: 'w' } }))
+  core.setPresence(joined({ X: { [P('W-政策')]: 'b' }, W: { [P('W-政策')]: 'w' } }))
   assert.equal(at('W', 'W-政策').status, 'away')
   await close()
 })
 
 test('#5111 這台自己的夥伴不被 Presence 蓋（本機現讀優先）', async () => {
   const { core, at, close } = await boot()
-  core.emit('relay-presence', joined({ T: { [PID('T', 'T-本機')]: 'b' } }))
+  core.setPresence(joined({ T: { [PID('T', 'T-本機')]: 'b' } }))
   assert.equal(at('T', 'T-本機').status, 'online')
   await close()
 })
 
 test('#5111 加入失敗（joined 為 false）：就算帶著內容也全部退回名單值', async () => {
   const { core, at, close } = await boot()
-  core.emit('relay-presence', joined({ W: { [P('W-政策')]: 'b' } }))
-  core.emit('relay-presence', { joined: false, by_node: { W: { [P('W-政策')]: 'b' } } })
+  core.setPresence(joined({ W: { [P('W-政策')]: 'b' } }))
+  core.setPresence({ joined: false, by_node: { W: { [P('W-政策')]: 'b' } } })
   assert.equal(at('W', 'W-政策').status, 'online')
   await close()
 })
@@ -103,7 +104,7 @@ test('#5111 加入失敗（joined 為 false）：就算帶著內容也全部退�
 test('#5111 重拉名單後 Presence 仍套在新名單上；名單改成離線就以名單為準', async () => {
   const list = members()
   const { core, at, relay, close } = await boot(list)
-  core.emit('relay-presence', joined({ W: { [P('W-政策')]: 'b' } }))
+  core.setPresence(joined({ W: { [P('W-政策')]: 'b' } }))
   list[1].agents[0].status = 'idle'
   await core.refreshRoster()
   assert.equal(at('W', 'W-政策').status, 'busy')
@@ -112,7 +113,7 @@ test('#5111 重拉名單後 Presence 仍套在新名單上；名單改成離線�
   assert.equal(at('W', 'W-政策').status, 'offline')
   list[1].agents[0].online = true
   await core.refreshRoster()
-  core.emit('relay-presence', joined({}))
+  core.setPresence(joined({}))
   assert.equal(at('W', 'W-政策').status, 'online')
   await close()
   void relay
@@ -121,7 +122,7 @@ test('#5111 重拉名單後 Presence 仍套在新名單上；名單改成離線�
 test('#5111 壞的內容與不認得的狀態碼：略過，不丟錯、不改狀態', async () => {
   const { core, at, close } = await boot()
   for (const bad of [null, undefined, 'x', 7, [], { joined: true }, { joined: true, by_node: 'x' }, { joined: true, by_node: { W: 'x' } }, joined({ W: { [P('W-政策')]: 'z' } })]) {
-    core.emit('relay-presence', bad)
+    core.setPresence(bad)
     assert.equal(at('W', 'W-政策').status, 'online')
   }
   await close()
@@ -131,4 +132,9 @@ test('#5111 純函式：沒有任何變動回 null（呼叫端不用重畫）', 
   const f = { id: 'W/p', node: 'W', partnerId: P('W-政策'), status: 'online', backendStatus: 'online' }
   assert.equal(overlayPresence(new Map([['W/p', f]]), 'T', null), null)
   assert.equal(overlayPresence(new Map([['W/p', f]]), 'T', joined({ W: { [P('W-政策')]: 'i' } })).get('W/p').fromPresence, true)
+})
+
+test('#5111 接線：畫面主頁收到 relay-presence 就交給 AsnCore', () => {
+  const src = fs.readFileSync(new URL('../../ui/pages/list/chat-open.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  assert.match(src, /core\.on\('relay-presence', p => core\.setPresence\(p\)\)/)
 })
