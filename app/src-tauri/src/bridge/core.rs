@@ -328,7 +328,6 @@ const AUTH_FIRST_PROBE_MS: u64 = 300_000;
 const CHANNEL_RESEND_NOTE: &str = "（收發室）這封因收發室重開重送，上一輪可能做到一半，先確認現況再動手。";
 const CHANNEL_GIVE_UP: &str = "收發室重開時這封信沒有處理完，已重送一次仍沒做完。上一輪可能做到一半，請確認現況後再寄";
 
-/// 額度用完而扣住的個人信（內文只在記憶體；重啟後靠重新拉到的同一封補回）
 struct HeldItem {
     mail: Mail,
     raw: Option<Value>,
@@ -521,7 +520,6 @@ pub struct Core {
     active: HashMap<PartnerId, u64>,
     /// 收件名同時有兩個以上視窗而留在信箱的信：信件編號 → 第一次說明的時間（#584；只存記憶體）
     dup_held: HashMap<MailId, u64>,
-    /// 收發室 worker 的 Claude 額度用完，到這個時間（毫秒）前不送信給 worker；0＝沒有
     quota_until: u64,
     hold_auth: bool,
     held_auth: HashSet<MailId>,
@@ -535,7 +533,6 @@ pub struct Core {
     fwd_rooms: HashMap<MailId, RoomFwd>,
     late_from: Option<u64>,
     fwd_text: HashMap<MailId, (String, String)>,
-    /// 已經因為送錯重送過一次的編號（第二次還是錯就回 Fail）
     misrouted_once: HashSet<MailId>,
     /// 這封信本身就是收發室通知（編號）：被退時不再發通知
     bounce_notices: HashSet<MailId>,
