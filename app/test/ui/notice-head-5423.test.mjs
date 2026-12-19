@@ -31,7 +31,7 @@ test('_5423_通知頁頁首沒有頭像時不出現頭像按鈕也不留空洞',
 test('_5423_守門_通知頁不再手寫頁首_掛載處傳頭像並接開設定_頁首標題落在樣式表的非對話頁首規則', () => {
   const src = read('ui/parts/notice-page.mjs')
   assert.equal(/<header/.test(src), false)
-  assert.match(src, /<asn-phone-head :avatar="meAv"[^>]*title="通知" @avatar="\$emit\('avatar'\)"><\/asn-phone-head>/)
+  assert.match(src, /<asn-phone-head :avatar="meAv"[^>]*:title="NOTICE_LABEL" @avatar="\$emit\('avatar'\)"><\/asn-phone-head>/)
   assert.match(src, /emits: \[[^\]]*'avatar'/)
   const html = read('ui/pages/list/list.html')
   const at = html.indexOf('<asn-notice-page ')
