@@ -496,8 +496,6 @@ pub struct Core {
     mod_src: Arc<dyn Fn() -> Option<Value> + Send + Sync>,
     /// 上次成功回報的外掛狀態（內容, 時間）；沒變化就不重報
     mod_sent: Option<(String, u64)>,
-    /// 名單頂層 used_legacy_env 從哪裡來（正式＝envc 的全域記錄；測試預設給空的，
-    /// 不讓別的測試讀環境時記下的舊名影響名單內容；要驗內容用 set_legacy_env_source 換）
     legacy_src: Arc<dyn Fn() -> Vec<String> + Send + Sync>,
     roster_fp: Option<String>,
     roster_at: u64,
@@ -533,7 +531,6 @@ pub struct Core {
     recent_forwards: Vec<held_notice::Forwarded>,
     held_open: Vec<held_notice::Forwarded>,
     hold_sent: Option<Option<u64>>,
-    /// 上次為了回報收信暫停而重報名單的時間（失敗時不要每個 tick 都重試）
     hold_try_at: u64,
     /// 超過上限的旗標已經報給後台（每次額度用完只報一次）
     cap_sent: bool,
