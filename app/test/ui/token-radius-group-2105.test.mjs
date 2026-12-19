@@ -87,7 +87,8 @@ const parseTags = html => {
   return { links, hasBase }
 }
 const resolveHref = (pg, href) => {
-  const clean = href.replace(/&(?:#47|#x2f|sol);/gi, '/').replace(/\\/g, '/').split(/[?#]/)[0]
+  let clean = href.replace(/&(?:#47|#x2f|sol);/gi, '/').replace(/\\/g, '/').split(/[?#]/)[0]
+  try { clean = decodeURIComponent(clean) } catch {}
   const parts = clean.startsWith('/') ? [] : pg.split('/').slice(0, -1)
   for (const seg of clean.split('/')) { if (seg === '..') parts.pop(); else if (seg && seg !== '.') parts.push(seg) }
   return parts.join('/')
@@ -101,6 +102,13 @@ const sheetLive = (pg, html, want) => {
     && (a.media === undefined || /^\s*(?:all|screen)\s*$/i.test(a.media)))
 }
 const loadsSheet = (pg, html, want) => parseTags(html).links.some(a => resolveHref(pg, a.href ?? '') === want)
+
+const decodeEntities = text => text
+  .replace(/&#x([0-9a-fA-F]+);?/g, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+  .replace(/&#(\d+);?/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)))
+  .replace(/&(colon|sol|hyphen|dash);/gi, (_, name) => ({ colon: ':', sol: '/', hyphen: '-', dash: '-' })[name.toLowerCase()])
+const inlineStyles = html => [...html.matchAll(/(?<![\w:-])style[ \t\n\r\f]*=[ \t\n\r\f]*(?:"([^"]*)"|'([^']*)')/gi)].map(m => decodeEntities(m[1] ?? m[2] ?? ''))
+const tokenRedefsIn = css => [...radiusDefinitions(css), ...spDefinitions(css)]
 const styleBlocks = html => [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)].map(m => m[1])
 
 test('#2105 token 前提：kit.css 的 --radius-1 恰定義一次且為 4px、在頂層 :root，全樹其他 CSS 不重定義', () => {
@@ -205,15 +213,18 @@ test('#2105 載入 group.css 的頁面都有以 link href 載入定義 token 的
     .map(f => String(f).split(path.sep).join('/'))
   const loading = pages.filter(f => loadsSheet(`ui/pages/${f}`, read(`ui/pages/${f}`), 'ui/themes/base/group.css')).sort()
   assert.deepEqual(loading, ['chat/chat.html', 'list/list.html'])
+  for (const f of pages) {
+    for (const block of styleBlocks(read(`ui/pages/${f}`))) {
+      assert.deepEqual(tokenRedefsIn(block), [], `${f} 的 <style> 不應重定義 --radius-1／--sp-1～--sp-5`)
+      assert.equal(hasImport(block), false, `${f} 的 <style> 不准 @import 外部樣式覆寫 token 或載入 group.css 繞過載入清單`)
+    }
+    for (const inline of inlineStyles(read(`ui/pages/${f}`))) {
+      assert.deepEqual(tokenRedefsIn(`.x{${inline}}`), [], `${f} 的 style 屬性不應重定義 --radius-1／--sp-1～--sp-5`)
+    }
+  }
   for (const f of loading) {
     assert.ok(loadsKitCss(read(`ui/pages/${f}`)), `${f} 用了 var(--radius-1) 卻沒以 link href 載入 kit.css`)
     assert.ok(sheetLive(`ui/pages/${f}`, read(`ui/pages/${f}`), 'ui/themes/base/kit.css'), `${f} 的 kit.css 連結要真生效（rel=stylesheet、未 disabled、media 非 print）`)
-    for (const block of styleBlocks(read(`ui/pages/${f}`))) {
-      assert.deepEqual(radiusDefinitions(block), [], `${f} 的 <style> 不應重定義 --radius-1`)
-      assert.deepEqual(spDefinitions(block), [], `${f} 的 <style> 不應重定義 --sp-1～--sp-5`)
-      assert.equal(hasImport(block), false, `${f} 的 <style> 不准 @import 外部樣式覆寫 token`)
-    }
-    assert.ok(!/--(?:radius-1|sp-[1-5])\s*:/.test(read(`ui/pages/${f}`)), `${f} 不應以內嵌樣式或 style 屬性重定義 token`)
   }
 })
 
@@ -251,6 +262,12 @@ test('#2105 kit.css 載入判定：註釋裡的假連結、data-href、假檔名
   assert.equal(loadsSheet(pg, '<link rel="stylesheet" href="../../themes//base/group.css">', 'ui/themes/base/group.css'), true)
   assert.equal(loadsSheet(pg, '<link rel="stylesheet" href="../../themes/./base/group.css">', 'ui/themes/base/group.css'), true)
   assert.deepEqual(styleBlocks('<style>:root{--radius-1:9px}</style>').map(b => radiusDefinitions(b).map(d => d.value)), [['9px']])
+  assert.equal(loadsSheet(pg, '<link rel="stylesheet" href="../../themes/base/group%2ecss">', 'ui/themes/base/group.css'), true)
+  assert.equal(sheetLive(pg, '<link rel="stylesheet" href="../../themes/base/kit%2ecss">', want), true)
+  for (const html of ['<div style="--radius\\-1:9px">', '<div style="--radius-1/**/ :9px">', '<div style="--radius-1&#58;9px">', '<div style="--radius&#45;1:9px">', "<div style='--sp-2:9px'>"]) {
+    assert.notDeepEqual(inlineStyles(html).flatMap(inline => tokenRedefsIn(`.x{${inline}}`)), [], 'inline style 重定義 token 要被抓到：' + html)
+  }
+  assert.deepEqual(inlineStyles('<div :style="{ \'--h\': 205 }">'), [])
 })
 
 test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整釘住且不准本地遮蔽，假匯入藏在註釋／字串／模板字串也不算，RADIUS_TOKENS 凍結不可改值', () => {
