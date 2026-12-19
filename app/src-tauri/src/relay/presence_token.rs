@@ -23,6 +23,7 @@ impl PresenceCert {
         &self.topic
     }
 
+    #[cfg(test)]
     pub(crate) fn expires_in(&self) -> Duration {
         self.expires_in
     }
@@ -124,6 +125,7 @@ impl Renewer {
         self.lease.as_ref().map(|l| &l.cert)
     }
 
+    #[cfg(test)]
     pub(crate) fn failures(&self) -> u32 {
         self.failures
     }

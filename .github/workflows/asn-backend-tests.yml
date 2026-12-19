@@ -1,7 +1,5 @@
 name: ASN 後端測試
 
-# 和 asn-linux-build.yml 分開：這些測試不連 Rust，約兩分鐘跑完。
-# 每張 PR 都跑、不篩路徑：有跨資料夾的守門（例如 legacy_env 會讀 envc.rs），用路徑篩選就會漏（#685）。
 on:
   push:
     branches: [main]
@@ -18,7 +16,47 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  edge-functions:
+  scope:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      edge: ${{ steps.s.outputs.edge }}
+    steps:
+      - if: github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            ci
+            build/lib
+
+      - id: s
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -u
+          edge=true
+          if [ "$EVENT" = "pull_request" ]; then
+            if files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')" && [ -n "$files" ]; then
+              if scoped="$(printf '%s\n' "$files" | env -u GH_TOKEN node ci/scope.mjs --edge)"; then
+                case "$scoped" in
+                  edge=true|edge=false) edge="${scoped#edge=}" ;;
+                esac
+              fi
+            fi
+          fi
+          echo "edge=$edge" >> "$GITHUB_OUTPUT"
+          echo "這一輪：edge=$edge" >> "$GITHUB_STEP_SUMMARY"
+
+  edge-functions-run:
+    needs: scope
+    if: ${{ needs.scope.outputs.edge == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -60,6 +98,35 @@ jobs:
       # deno test 只檢查測試檔引用到的模組，各支 Function 的進入點沒人驗過（#2197）；用萬用字元，新增的 Function 也會驗到
       - name: Edge Function 型別檢查（deno check）
         run: deno check */index.ts
+
+  edge-functions-gate:
+    name: edge-functions
+    needs: [scope, edge-functions-run]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: 依是否動到後端函式範圍判斷結果
+        shell: bash
+        env:
+          SCOPE: ${{ needs.scope.result }}
+          EDGE: ${{ needs.scope.outputs.edge }}
+          CHECK: ${{ needs.edge-functions-run.result }}
+        run: |
+          echo "判斷結果：$SCOPE、是否跑後端函式檢查：$EDGE、檢查結果：$CHECK"
+          if [ "$SCOPE" != "success" ]; then
+            echo "判斷範圍的工作沒有成功（$SCOPE）"
+            exit 1
+          fi
+          if [ "$EDGE" = "true" ]; then
+            [ "$CHECK" = "success" ] || { echo "後端函式檢查結果不是 success（$CHECK）"; exit 1; }
+          elif [ "$EDGE" = "false" ]; then
+            [ "$CHECK" = "skipped" ] || { echo "沒動到後端函式範圍卻不是略過（$CHECK）"; exit 1; }
+            echo "沒動到後端函式範圍，略過後端函式檢查"
+          else
+            echo "無法辨識的判斷輸出：$EDGE"
+            exit 1
+          fi
 
   cloud-skill-doc:
     runs-on: ubuntu-24.04

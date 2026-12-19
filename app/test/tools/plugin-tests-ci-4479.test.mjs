@@ -12,7 +12,7 @@ const stepLines = runPattern => {
   let start = at
   while (start > 0 && !/^\s+- /.test(lines[start])) start--
   let end = at + 1
-  while (end < lines.length && !/^\s+- /.test(lines[end])) end++
+  while (end < lines.length && !/^\s+- /.test(lines[end]) && !/^ {0,2}\S/.test(lines[end])) end++
   return lines.slice(start, end).join('\n')
 }
 

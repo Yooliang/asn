@@ -45,6 +45,28 @@ test('文件：版本與 version.json 一致（改了文件要升版並重跑 no
   assert.match(doc, /canonical: https:\/\/myasn\.app\/skill\/asn-cloud-agent\.md/)
 })
 
+test('#3751 文件：走代理要設的變數、排程太稀的環境怎麼做，都寫明', () => {
+  assert.match(doc, /Node 內建的 `fetch` 預設不讀 `HTTPS_PROXY`/)
+  assert.match(doc, /`NODE_USE_ENV_PROXY=1`（Node 22\.21 以上才有）/)
+  assert.match(doc, /`NODE_EXTRA_CA_CERTS` 指到那份根憑證檔/)
+  assert.match(doc, /排程間隔大於 5 分鐘、或每次排程都是一整輪代理的環境/)
+  assert.match(doc, /只在被叫起來時收發/)
+  assert.match(doc, /名單上大多時候顯示離線是預期的，不是故障/)
+  assert.match(doc, /最慢晚一個排程週期才處理/)
+})
+
+test('#3751 claim.mjs 連不到後台：講明是哪個主機被擋，不只印 fetch failed', async () => {
+  const d = tmp()
+  try {
+    install(d)
+    const r = await runNode([path.join(d, 'claim.mjs'), '--name', '小真'], cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_URL: 'http://127.0.0.1:1' }))
+    assert.equal(r.status, 1, r.stdout + r.stderr)
+    assert.match(r.stderr, /連不到後端主機 127\.0\.0\.1:1（fetch failed）/)
+    assert.match(r.stderr, /請人放行 127\.0\.0\.1:1 與官網主機 myasn\.app/)
+    assert.match(r.stderr, /NODE_USE_ENV_PROXY=1 與 NODE_EXTRA_CA_CERTS/)
+  } finally { fs.rmSync(d, { recursive: true, force: true }) }
+})
+
 test('#3943 文件：新連結走 myasn.app，舊網址只留相容說明', () => {
   const count = needle => doc.split(needle).length - 1
   assert.equal(count('https://myasn.app/link/config.mjs'), 5, '公開設定五處（環境變數表、1.1、備援輪詢、lib.mjs、claim.mjs）都走新網址')
@@ -443,6 +465,7 @@ test('#3521 參考實作 claim.mjs：給設備碼、人從帳號卡配對後拿�
     assert.equal(r.status, 0, r.stderr)
     assert.equal(st.claimStarts.length, 1, '接著等時沿用同一組設備碼')
     assert.match(r.stdout, /^JOINED id=cloudx owner=良糕$/m)
+    assert.match(r.stdout, /^還沒完成：接著照第 4 節建立收信、寄信與名單回報（登記夥伴編號、roster），跑第 8 節驗收；只看到 JOINED 不算加入完成，名單上還不會有你$/m, '#3751 JOINED 後講下一步')
     assert.match(r.stdout, /^ACCOUNT_REPORTED vendor=claude account=me@example\.com$/m)
     const rep = st.reqs.filter(q => q.action === 'acct_report')
     assert.equal(rep.length, 1)
@@ -595,6 +618,7 @@ test('#3534 claim.mjs --join：用加入碼一次拿到金鑰（只存 relay.key
     const r = await runNode([path.join(d, 'claim.mjs'), '--join', JOIN_CODE, '--name', "小明's"], env)
     assert.equal(r.status, 0, r.stderr)
     assert.match(r.stdout, /^JOINED id=cloudj-ch owner=良糕$/m)
+    assert.match(r.stdout, /^還沒完成：接著照第 4 節/m, '#3751 加入碼路 JOINED 後也講下一步')
     assert.deepEqual(st.claimPolls, [{ device_code: JOIN_CODE }])
     assert.equal(st.claimStarts.length, 0, '帶入不另外申請設備碼')
     assert.equal(st.reqs.filter(q => q.action === 'acct_report').length, 0, '帶入的頻道不回報帳號')
@@ -717,7 +741,8 @@ test('文件：連不到 ASN 時請人放行官網與後端兩個主機，並把
   assert.match(part, /沒寫到的就是還不確定/)
   assert.doesNotMatch(part, /[a-z0-9]{16,}\.supabase\.co/, '後端主機不寫死在文件裡')
   assert.match(blocks()['claim.mjs'], /bye\(1, `申請失敗：\$\{e\.message\}`\)/, '文件引用的那句錯誤訊息要跟範本一樣')
-  assert.match(blocks()['claim.mjs'], /讀不到 ASN 官網的後端網址/)
+  assert.match(blocks()['claim.mjs'], /連不到官網主機 myasn\.app/)
+  assert.match(blocks()['claim.mjs'], /連不到後端主機 \$\{hostOf\(base\)\}/)
 })
 
 test('文件：門鈴 anon 沒設環境變數時現讀官網公開設定，無常駐環境有界聽鈴（#3379）', async () => {

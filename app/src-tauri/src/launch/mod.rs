@@ -161,10 +161,12 @@ pub async fn launch_cwd_candidates(data_dir: PathBuf) -> Result<Vec<String>, Str
     .await
 }
 
-/// 「瀏覽…」選好的資料夾：經 [`cwds::validate_cwd`] 驗證（存在、是資料夾、不超過上限）後寫進本機白名單；回傳正規化後的路徑。
-/// 已經在清單裡的不算錯（開新夥伴對話框挑到舊資料夾照樣選得到）。
-pub async fn launch_cwd_add(data_dir: PathBuf, cwd: String) -> Result<String, String> {
-    blocking_timeout(move || match cwds::add_validated(&data_dir, &cwd) {
+pub fn launch_cwd_needs_root_consent(data_dir: &std::path::Path, cwd: &str) -> bool {
+    cwds::resolved_is_disk_root(cwd) && !cwds::in_prefs_allow(data_dir, cwd)
+}
+
+pub async fn launch_cwd_add(data_dir: PathBuf, cwd: String, root_consented: bool) -> Result<String, String> {
+    blocking_timeout(move || match cwds::add_validated(&data_dir, &cwd, root_consented) {
         Ok(p) => Ok(p),
         Err(cwds::CwdReject::Duplicate(p)) => Ok(p),
         Err(e) => {

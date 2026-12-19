@@ -220,16 +220,17 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
     }
     }
     if let Some(r) = relay_obj.clone() {
-        // 心跳：每 30 秒寫一次（格式同 self-recv.mjs），pid 用本程式
         let wd = work_dir.clone();
         let r2 = r.clone();
-        // 啟動時把視窗名同步成這台設備的顯示名（別台設備的前台依設備分組時顯示它）
         let r3 = r.clone();
         tauri::async_runtime::spawn(async move { r3.sync_device_name().await });
-        // 手機也上傳設備公鑰（電腦版在下面的終端輪詢那段啟動）
         #[cfg(not(desktop))]
         start_device_key_publish(r.clone(), handle.state::<App>().data_dir.clone());
-        // 帳號回報：啟動後 5 秒起每 5 分鐘一次，停在登入畫面也照跑（用節點金鑰，不用本人登入）；--shot 截圖模式不動
+        #[cfg(not(desktop))]
+        {
+            let h = handle.clone();
+            r.set_caps_source(ask_show_cap::ASK_SHOW_CAP, ask_show_cap::signed_in_source(move || h.state::<auth::AuthState>().status().signed_in));
+        }
         #[cfg(desktop)]
         if handle.state::<App>().shot.is_none() {
             let (r6, wd6) = (r.clone(), work_dir.clone());
@@ -344,8 +345,7 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
         } else {
             (None, None, None, None)
         };
-        // 門鈴：有 anon 金鑰才開；一響就叫前端去拉信
-        if let Some(url) = anon_url {
+        if let Some(url) = anon_url.clone() {
             let h = handle.clone();
             #[cfg(desktop)]
             let term_wake_bell = term_wake.clone();
@@ -404,6 +404,15 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
                     }
                 })
                 .await;
+            });
+        }
+        #[cfg(desktop)]
+        if let (Some(url), Some(relay), true) = (anon_url, handle.state::<App>().relay.clone(), handle.state::<App>().shot.is_none()) {
+            let h = handle.clone();
+            presence_run::start(relay, url, handle.state::<App>().node.clone(), move |update| {
+                if let Err(e) = h.emit("relay-presence", update.payload()) {
+                    elog!("relay-presence emit failed: {e}");
+                }
             });
         }
     }

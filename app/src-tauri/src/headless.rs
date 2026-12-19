@@ -301,6 +301,7 @@ fn run(o: RunOpts) -> i32 {
     let view_wake = cfg.view_wake.clone();
     let perm_wake = cfg.perm_wake.clone();
     let (view_dir, view_node, view_url) = (work_dir.clone(), id.node.clone(), anon_url.clone());
+    let track_url = anon_url.clone();
     crate::rt::block_on(async move {
         let running = match crate::bridge::start_with(cfg, relay.clone(), anon_url, launch) {
             Ok(r) => r,
@@ -320,13 +321,16 @@ fn run(o: RunOpts) -> i32 {
         let restart = agent.restart.clone();
         init_perm_switch(perm_wake.is_some(), &work_dir);
         let presence = spawn_presence(&relay, agent, &work_dir);
+        let tracking = track_url.map(|url| crate::presence_run::start_quiet(relay.clone(), url, view_node.clone()));
         let view = view_wake.and_then(|wake| start_view(&relay, view_dir, view_node, view_url, wake));
         let perm = perm_wake.and_then(|wake| start_perm(&relay, work_dir.clone(), wake));
         let code = wait_for_stop_or_update(&restart).await;
         acct.abort();
         say("asn-bridge：收到停止訊號，收尾中");
         presence.abort();
-        // 為了更新重啟：先讓手上的送出與回覆做完
+        if let Some(t) = tracking {
+            t.abort();
+        }
         if code != 0 {
             running.drain(std::time::Duration::from_secs(10)).await;
         }

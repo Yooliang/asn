@@ -75,7 +75,7 @@ export const SETTING_OPS = [
 
 export const SettingsPanel = {
   components: { ...UI_KIT, TakeoverDialog, AsnAvatarStylePage, AsnAboutPanel,AsnNotifyPanel, AsnVoicePanel, AsnLookPanel, AsnUpdatePanel, AsnReleaseLog, AsnProfilePanel, NarrowProfile, AsnDeviceList, AsnAccountList, AsnAccountCard, AsnAccountAction, AsnRemoteCliBox, AsnRemoteLoginRows, AsnDeviceDetail, AsnDeviceReplace, AsnPeerBlocked, AsnPeerFingerprint, AsnPeerForgotten, AsnForgetConfirm, AsnDialog, LoginPanel, LogoutPanel, OtherAccountAutoPanel, NoticePrefsPanel, AsnAddDevice, FpMark, TaskTree, AsnAdvancedSettings, AsnAuthEntry, AsnToggle, AsnSettingSection, AsnSettingRow, AsnSelect, AsnText },
-  props: { title: { type: String, default: '' }, st: { type: Object, required: true }, catKey: { type: String, required: true }, meAv: { type: String, default: '' }, dev: { type: String, default: '' }, askRemove: { type: Boolean, default: false }, layout: { type: String, default: ATTRS_DESKTOP.layout }, deviceStack: { type: Boolean, default: false }, phone: { type: Boolean, default: false }, profileApi: { type: Object, default: null }, accountAuth: { type: Object, default: null }, usageBar: { type: Boolean, default: null }, installUi: { type: Boolean, default: AGENT_INSTALL_UI }, deviceUpdate: { type: Object, default: null }, avatarOf: { type: Function, default: null }, cloudClaim: { type: Object, default: null }, remoteCli: { type: Object, default: null }, screen: { type: Object, default: null }, cloudKey: { type: Function, default: null }, keepKey: { type: Function, default: null }, peerVerify: { type: Object, default: null } },
+  props: { title: { type: String, default: '' }, st: { type: Object, required: true }, catKey: { type: String, required: true }, meAv: { type: String, default: '' }, dev: { type: String, default: '' }, askRemove: { type: Boolean, default: false }, layout: { type: String, default: ATTRS_DESKTOP.layout }, deviceStack: { type: Boolean, default: false }, phone: { type: Boolean, default: false }, caps: { type: Object, default: null }, profileApi: { type: Object, default: null }, accountAuth: { type: Object, default: null }, usageBar: { type: Boolean, default: null }, installUi: { type: Boolean, default: AGENT_INSTALL_UI }, deviceUpdate: { type: Object, default: null }, avatarOf: { type: Function, default: null }, cloudClaim: { type: Object, default: null }, remoteCli: { type: Object, default: null }, screen: { type: Object, default: null }, cloudKey: { type: Function, default: null }, keepKey: { type: Function, default: null }, peerVerify: { type: Object, default: null } },
   emits: ['act', 'avatar-file', 'usage-bar', 'dev', 'device-update', 'buddy', 'launch'],
   setup(props, { emit }) {
     const { ref, reactive, toRefs, computed, watch, onMounted, onBeforeUnmount } = globalThis.Vue
@@ -128,7 +128,7 @@ export const SettingsPanel = {
     const openVendors = ref(readOpenVendors())
     const keepOpen = keys => { openVendors.value = keys; saveOpenVendors(keys) }
     const startAdd = (page, from) => { backToList(); add.value.start(page, from) }
-    const pairCloud = b => { add.value.start('agent', { bind: b }); act('open-setting', 'devices') }
+    const pairCloud = b => { add.value.start('agent', { bind: b, again: b?.again === true }); act('open-setting', 'devices') }
     const addCloud = vendor => { add.value.start('agent', { vendor }); act('open-setting', 'devices') }
     const addPc = vendor => { startAdd('pc', { vendor }); act('open-setting', 'devices') }
     const addCancel = (bind, vendor) => { if (bind || vendor) act('open-setting', 'accounts') }
@@ -213,12 +213,12 @@ export const SettingsPanel = {
     }
     const act = (op, value) => emit('act', op, value)
     const about = computed(() => aboutView({ deviceName: props.st.deviceName }))
-    const deviceListLayout = panelLayout  // 「設備列表」版面（電腦是 split，排序用 HTML5 拖放；畫面在 parts/device-list.mjs，行為仍在上面的 dragStart／dragOver／drop／gripKey）
-    const peerBlockedLayout = 'split'  // 「被擋下的提示」的版面（電腦窄版也是 split：重新接受走電腦的確認框；畫面在 parts/known-peers.mjs，行為仍在這個檔）
-    const deviceDetailLayout = panelLayout // 「設備詳情」「換新電腦」卡片的版面（電腦是 split；畫面在 parts/device-detail.mjs、parts/device-replace.mjs，行為仍在這個檔）
-    const profileLayout = panelLayout // 「個人」頁版面（電腦是 split；大頭貼選檔後的裁切流程仍在 pickFile／panel.js，元件只畫畫面）
-    const caps = props.phone ? capsAndroid : capsDesktop
-    const updateList = props.phone ? PLAY_ITEMS : updateItems(capsDesktop), updateLayout = panelLayout
+    const deviceListLayout = panelLayout
+    const peerBlockedLayout = 'split'
+    const deviceDetailLayout = panelLayout
+    const profileLayout = panelLayout
+    const caps = props.caps ?? (props.phone ? capsAndroid : capsDesktop)
+    const updateList = caps.storeUpdate ? PLAY_ITEMS : updateItems(caps), updateLayout = panelLayout
     const notifyList = computed(() => (props.phone ? notifyItems({ push: caps.push, vibrate: caps.vibrate }) : notifyItems(capsDesktop, { nowPlaying: narrowNowPlayingInNotify(panelLayout.value, { phone: props.phone }) }))), notifyLayout = panelLayout
     const notifyValues = computed(() => ({ ...props.st.notify, [NOW_PLAYING_KEY]: props.st.nowPlaying?.on === true }))
     const notifyToggle = p => (p?.key === NOW_PLAYING_KEY ? act('now-playing', p.on === true) : act('notify', p))

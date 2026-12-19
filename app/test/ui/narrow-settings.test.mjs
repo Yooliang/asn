@@ -109,7 +109,7 @@ test('層數、標題、第 4 格分頁字：電腦限定的類各一層、標�
 })
 
 test('面板屬性：設定的內頁帶 stack 版面、標題留空（標題在第 4 格）；不是設定的頁、手機收不到的頁沒有面板', () => {
-  const desk = { title: '', layout: 'stack', phone: false, dev: '' }
+  const desk = { title: '', layout: 'stack', phone: false, caps: null, dev: '' }
   assert.deepEqual(narrowPanelProps({ kind: 'setting', cat: 'look' }, DESKTOP), { catKey: 'look', ...desk })
   assert.deepEqual(narrowPanelProps({ kind: 'setting', cat: 'notify' }, DESKTOP), { catKey: 'notify', ...desk })
   assert.deepEqual(narrowPanelProps({ kind: 'setting', cat: 'advanced:claude' }, PHONE), { catKey: 'advanced:claude', ...desk, phone: true })

@@ -16,7 +16,36 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  node-test:
+  scope:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      plugins: ${{ steps.s.outputs.plugins }}
+      console: ${{ steps.s.outputs.console }}
+    steps:
+      - id: s
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -u
+          plugins=true; console=true
+          if [ "$EVENT" = "pull_request" ]; then
+            if files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')" && [ -n "$files" ] && [ "$(printf '%s\n' "$files" | wc -l)" -lt 3000 ]; then
+              plugins=false; console=false
+              if printf '%s\n' "$files" | grep -Eq '^(plugins/(muse|claude-mod)/|\.github/workflows/asn-node-tests\.yml$|\.github/actions/asn-node-setup/)'; then plugins=true; fi
+              if printf '%s\n' "$files" | grep -Eq '^(site_console/|\.github/workflows/asn-node-tests\.yml$|\.github/actions/asn-node-setup/)'; then console=true; fi
+            fi
+          fi
+          echo "plugins=$plugins" >> "$GITHUB_OUTPUT"
+          echo "console=$console" >> "$GITHUB_OUTPUT"
+          echo "這一輪：plugins=$plugins、console=$console" >> "$GITHUB_STEP_SUMMARY"
+
+  node-test-run:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -46,12 +75,84 @@ jobs:
       - name: 非 SQL 的後端測試（supabase/test）
         run: node ci/run-root-tests.mjs --exclude=_sql,login_domains --timeout=60
 
+  plugin-tests:
+    needs: scope
+    if: ${{ !cancelled() && (needs.scope.outputs.plugins == 'true' || needs.scope.result == 'failure') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+
       - name: Muse 外掛測試（plugins/muse）
         run: python3 -m unittest discover -s plugins/muse/test
 
       - name: Claude 外掛測試（plugins/claude-mod）
         run: npx --yes @anthropic-ai/claude-code@2.1.336 plugin test plugins/claude-mod
 
+  console-tests:
+    needs: scope
+    if: ${{ !cancelled() && (needs.scope.outputs.console == 'true' || needs.scope.result == 'failure') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+
       - name: 控制台測試（site_console）
         working-directory: site_console
         run: node --test
+
+  node-test-gate:
+    name: node-test
+    needs: [scope, node-test-run, plugin-tests, console-tests]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: 依範圍判斷 Node 測試結果
+        shell: bash
+        env:
+          SCOPE: ${{ needs.scope.result }}
+          PLUGINS: ${{ needs.scope.outputs.plugins }}
+          CONSOLE: ${{ needs.scope.outputs.console }}
+          NODE: ${{ needs.node-test-run.result }}
+          PLUGIN: ${{ needs.plugin-tests.result }}
+          CONSOLE_TESTS: ${{ needs.console-tests.result }}
+        run: |
+          echo "判斷結果：$SCOPE、plugins 是否跑：$PLUGINS、console 是否跑：$CONSOLE、node-test-run：$NODE、plugin-tests：$PLUGIN、console-tests：$CONSOLE_TESTS"
+          fail=0
+          judge() {
+            if [ "$SCOPE" = "failure" ]; then
+              want=success
+            elif [ "$2" = "true" ]; then
+              want=success
+            elif [ "$2" = "false" ]; then
+              want=skipped
+            else
+              echo "無法辨識的判斷輸出：$1=$2"
+              fail=1
+              return
+            fi
+            if [ "$3" != "$want" ]; then
+              echo "$1 結果是 $3，應該是 $want"
+              fail=1
+            fi
+          }
+          if [ "$SCOPE" != "success" ] && [ "$SCOPE" != "failure" ]; then
+            echo "判斷範圍的工作結果不對（$SCOPE）"
+            fail=1
+          fi
+          if [ "$NODE" != "success" ]; then
+            echo "node-test-run 結果不是 success（$NODE）"
+            fail=1
+          fi
+          judge plugins "$PLUGINS" "$PLUGIN"
+          judge console "$CONSOLE" "$CONSOLE_TESTS"
+          exit $fail
