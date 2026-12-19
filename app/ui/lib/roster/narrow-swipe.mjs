@@ -3,7 +3,7 @@ import { perf } from '../perf/perf-trace.mjs'
 
 export const NARROW_SWIPE_BLOCK = `${SWIPE_BLOCK_BASE}, .tabbar, [role="menu"], [role="dialog"], .m-ops`
 
-export const narrowSwipeState = () => ({ mode: '', locked: '', x0: 0, y0: 0, t0: 0, dx: 0, base: 0, shift: 0, width: 0, dragging: false, moving: false, loop: null, back: null, snap: false })
+export const narrowSwipeState = () => ({ mode: '', locked: '', x0: 0, y0: 0, t0: 0, dx: 0, base: 0, shift: 0, width: 0, dragging: false, moving: false, loopIndex: null, back: null, snap: false, targetIndex: null, from: '' })
 
 export const narrowSwipeShift = state => (state.dragging ? Math.round(state.shift) : 0)
 
@@ -17,26 +17,48 @@ export function narrowNeighborKey(state, order, current) {
 
 const loopOf = (state, order, current) => {
   const n = order.length
-  return state.loop != null && order[(state.loop + n) % n] === current ? state.loop : null
+  return state.loopIndex != null && (state.targetIndex === state.loopIndex || order[((state.loopIndex % n) + n) % n] === current) ? state.loopIndex : null
 }
 
-export const narrowTrackIndex = (state, order, current) => loopOf(state, order, current) ?? narrowPagerIndex(order, current)
+export const narrowTrackIndex = (state, order, current) => state.targetIndex ?? loopOf(state, order, current) ?? narrowPagerIndex(order, current)
+
+export const narrowSwipeTargetKey = (state, order) => (state.targetIndex == null || !order.length ? '' : order[((state.targetIndex % order.length) + order.length) % order.length])
+
+export function narrowSwipeLanded(state, order, current) {
+  if (state.targetIndex == null) return false
+  if (current !== narrowSwipeTargetKey(state, order) && current === state.from) return false
+  state.targetIndex = null
+  state.from = ''
+  return true
+}
 
 export function narrowPageOffset(state, order, current, key) {
-  const n = order.length, at = narrowPagerIndex(order, current), page = order.indexOf(key), loop = loopOf(state, order, current)
-  const back = loop == null ? state.back : null
-  const before = loop === -1 || (back === -1 && at === 0) || (state.dragging && at === 0 && state.shift > 0)
-  const after = loop === n || (back === n && at === n - 1) || (state.dragging && at === n - 1 && state.shift < 0)
-  if (before && page === n - 1) return -n
-  if (after && page === 0) return n
-  return 0
+  const n = order.length, page = order.indexOf(key)
+  if (!n || page < 0 || (!state.dragging && state.targetIndex == null && state.loopIndex == null && state.back == null)) return 0
+  const at = narrowPagerIndex(order, current)
+  const back = (state.back === -1 && at === 0) || (state.back === n && at === n - 1) ? state.back : null
+  const base = state.targetIndex ?? loopOf(state, order, current) ?? back ?? at
+  const pos = base - (state.dragging && state.width > 0 ? state.shift / state.width : 0)
+  const off = Math.round((pos - page) / n) * n
+  return Math.abs(page + off - pos) < 1 ? off + 0 : 0
+}
+
+export function narrowClearSwipeTarget(state, defer = f => setTimeout(f, 32)) {
+  state.targetIndex = null
+  state.from = ''
+  state.back = null
+  if (state.loopIndex == null) return
+  state.snap = true
+  state.loopIndex = null
+  defer(() => { state.snap = false })
 }
 
 export function narrowSettleLoop(state, defer = f => setTimeout(f, 32)) {
+  if (state.targetIndex != null && state.loopIndex === state.targetIndex) return
   state.back = null
-  if (state.loop == null) return
+  if (state.loopIndex == null) return
   state.snap = true
-  state.loop = null
+  state.loopIndex = null
   defer(() => { state.snap = false })
 }
 
@@ -48,25 +70,18 @@ function wrapSide(state, at, n) {
 
 export const narrowPagerTransform = (index, shift, count) => `translate3d(calc(${-index * 100 / count}% + ${Math.round(shift)}px), 0, 0)`
 
-export const narrowChatTransform = (index, shift, chatIndex = 1) => `translate3d(calc(${(chatIndex - index) * 100}% + ${Math.round(shift)}px), 0, 0)`
+export const narrowChatTransform = (index, shift, chatIndex = 1, count = 0) => `translate3d(calc(${(chatIndex + (count ? Math.round((index - chatIndex) / count) * count : 0) - index) * 100}% + ${Math.round(shift)}px), 0, 0)`
 
-/**
- * 電腦窄版左右滑切換大分頁的手勢處理（start／move／end 接觸控事件）：順序、目前第幾個、換頁走哪裡由呼叫端給，手勢是 swipe-pager 同一份
- * @param {object} o
- * @param {object} o.state narrowSwipeState() 的響應式物件，手勢控制器直接改它、畫面自己讀
- * @param {() => string[]} o.order 大分頁的順序（鍵），一共幾個、哪一個在第幾格都從這裡來
- * @param {() => string} o.current 目前的大分頁（鍵）
- * @param {(key: string) => void} o.pick 放開換到哪一個大分頁（名單頁的 pickTop）
- * @param {() => boolean} o.narrow 現在是不是窄版（只有窄版才接手）
- */
 export function createNarrowSwipe({ state, order, current, pick, narrow, now, env }) {
-  const index = () => Math.max(0, order().indexOf(current()))
+  const index = () => state.targetIndex ?? Math.max(0, order().indexOf(current()))
   const pager = createSwipePager({
     state, index, count: () => order().length, loop: true,
     commit: to => {
       const n = order().length
-      state.loop = to < 0 || to >= n ? to : null
-      pick(order()[(to + n) % n])
+      state.from = narrowSwipeTargetKey(state, order()) || current()
+      state.targetIndex = to
+      state.loopIndex = to < 0 || to >= n ? to : null
+      pick(order()[((to % n) + n) % n])
     },
     blocked: () => !narrow(), blockSelector: NARROW_SWIPE_BLOCK, now, env,
   })
@@ -74,7 +89,7 @@ export function createNarrowSwipe({ state, order, current, pick, narrow, now, en
   const end = () => {
     const side = wrapSide(state, index(), order().length)
     pager.end()
-    state.back = state.loop == null ? side : null
+    state.back = state.loopIndex == null ? side : null
   }
   return { start, move: pager.move, end: () => perf.switchSpan('滑動換頁', end, current) }
 }
