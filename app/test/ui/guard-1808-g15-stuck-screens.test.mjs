@@ -40,11 +40,11 @@ test('#1813 #1254 #1512 #1632 #1792 每一種畫面種類在唯一的清單（sc
   const peekOnly = [...catalogSrc.matchAll(/pub\(crate\) const (?:UNKNOWN|BLANK|NO_WINDOW|READ_FAILED): &str = "([a-z_]+)";/g)].map(m => m[1])
   assert.deepEqual(peekOnly, ['unknown', 'blank', 'no_window', 'read_failed'], '開窗判斷用的四個代號')
   assert.deepEqual([...gen.matchAll(/\{ code: "([a-z_]+)", label:/g)].map(m => m[1]), [...Object.values(codeOf), ...peekOnly], 'stuck-screens.mjs 和 Rust 清單的代號不一致')
-  // #1799：認不得種類的選單（attention）不跳提醒，只寫 ui.log；其餘種類都要有提醒文字（本人不在電腦前也能知道）
-  const noNotice = kinds.filter(k => codeOf[k] !== 'attention' && !noticeText({ code: codeOf[k], name: '甲' }))
+  const quiet = ['attention', 'login_code']
+  const noNotice = kinds.filter(k => !quiet.includes(codeOf[k]) && !noticeText({ code: codeOf[k], name: '甲' }))
   assert.deepEqual(noNotice, [], '沒有提醒文字的種類')
-  assert.equal(noticeText({ code: 'attention', name: '甲' }), null)
-  for (const k of kinds.filter(k => codeOf[k] !== 'attention')) {
+  for (const code of quiet) assert.equal(noticeText({ code, name: '甲' }), null, code)
+  for (const k of kinds.filter(k => !quiet.includes(codeOf[k]))) {
     const n = noticeText({ code: codeOf[k], name: '甲' })
     assert.match(n.title + n.body, /[一-鿿]/)
     assert.ok(n.body.includes('「甲」') && !n.body.includes('{name}'), `${codeOf[k]} 的提醒要換成夥伴名`)
