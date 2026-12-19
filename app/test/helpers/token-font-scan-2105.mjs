@@ -8,7 +8,7 @@ const TOKEN_NAME = /^--(?:fs-[1-4]|sp-[1-5])$/
 const FS_VAR = String.raw`(?<![^ \t\n\r\f(:,*)/])[Vv][Aa][Rr]\([ \t\n\r\f]*--fs-[1-4][ \t\n\r\f]*(?:,|\))`
 
 function fontDecls(css) {
-  return [...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*(font-size|font|(?:scroll-)?(?:padding|margin)(?:-[a-z]+)*|(?:grid-)?(?:row-|column-)?gap)[ \t\n\r\f]*:([^;}]+)/gi)]
+  return [...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*((?:-(?:[a-z0-9_\u0080-\uFFFF]+-)+)?(?:font-size|font|text-size-adjust|(?:scroll-)?(?:padding|margin)(?:-[a-z0-9_\u0080-\uFFFF]+)*|(?:grid-)?(?:row-|column-)?gap(?:-[a-z0-9_\u0080-\uFFFF]+)*))[ \t\n\r\f]*:([^;}]+)/gi)]
     .map(m => ({ prop: m[1].toLowerCase(), value: cssTrim(m[2]) }))
 }
 
@@ -24,8 +24,8 @@ export function fsDefinitions(css) {
 
 export function scanFont(css) {
   const decls = fontDecls(css)
-  const font = decls.filter(d => d.prop === 'font-size' || d.prop === 'font')
-  const spacing = decls.filter(d => d.prop !== 'font-size' && d.prop !== 'font')
+  const font = decls.filter(d => /(?:^|-)font(?:-size)?$/.test(d.prop) || d.prop.endsWith('text-size-adjust'))
+  const spacing = decls.filter(d => !font.includes(d))
   const pxSets = pxByProp(customProps(css), TOKEN_NAME)
   const px = font.flatMap(d => hardcodedPx(d.value, pxSets, null, TOKEN_NAME).map(v => ({ ...d, ...v })))
   const spacingPx = spacing.flatMap(d => hardcodedPx(d.value, pxSets, null, TOKEN_NAME).map(v => ({ ...d, ...v })))

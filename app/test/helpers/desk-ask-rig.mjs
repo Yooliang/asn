@@ -28,7 +28,7 @@ export const rounds = async (a, n = 1) => { for (let i = 0; i < n; i++) await a.
 export const HALF_MINUTE = POLL_MS / LOCAL_ASK_MS
 
 export function fakes({ chooseError = '' } = {}) {
-  const seen = { offered: [], chosen: [], listed: 0, decided: [] }
+  const seen = { offered: [], chosen: [], listed: 0, decided: [], replied: [], pages: [] }
   const world = { offer: offer(), requests: [remoteRow()], recent: [] }
   const local = {
     offer: async id => { seen.offered.push(id); return world.offers?.[id] ?? world.offer },
@@ -37,6 +37,7 @@ export function fakes({ chooseError = '' } = {}) {
   const remote = {
     permReqList: async () => { seen.listed++; return { requests: world.requests, recent: world.recent } },
     permReqDecide: async a => { seen.decided.push(a) },
+    permReqReply: async a => { seen.replied.push(a) },
   }
   return { seen, world, local, remote }
 }
@@ -59,7 +60,7 @@ export function start(t, { friend = mine, roster = null, signedIn = () => true, 
       current = globalThis.Vue.shallowRef(friend)
       list = globalThis.Vue.shallowRef(roster)
       const linked = wire ? wire({ remote: f.remote, boxOn: () => ask?.boxOn() ?? '' }) : { friend: () => current.value, remote: f.remote }
-      ask = createDeskAsk({ friend: linked.friend, friends: () => list.value ?? [current.value], selfNode: () => 'me', signedIn, screen, pane: () => pane, local: f.local, remote: linked.remote, say: x => said.push(x), hub, hands, entry: entry ? { shownId: () => current.value?.id ?? '', open: id => opened.push(id) } : null })
+      ask = createDeskAsk({ friend: linked.friend, friends: () => list.value ?? [current.value], selfNode: () => 'me', signedIn, screen, pane: () => pane, local: f.local, remote: linked.remote, say: x => said.push(x), openPage: async url => { f.seen.pages.push(url); return '' }, hub, hands, entry: entry ? { shownId: () => current.value?.id ?? '', open: id => opened.push(id) } : null })
       return () => null
     },
   })
