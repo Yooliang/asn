@@ -273,12 +273,11 @@ impl Core {
             self.on_fail(&id, ELEVATED_WHY).await;
             return true;
         }
-        let prev = self.room_context(&room_id, member, seq).await; // 前面最近 5 則當上下文（只讀；失敗就不附）
-        // 自動回信的 worker 由橋代寄回答：不附「保持能回應」的提醒（與個人信同一個判斷）
+        let prev = self.room_context(&room_id, member, seq).await;
         let pre_engine = if self.is_respond(to.as_ref()) { "respond".to_string() } else { self.engine_of(to.as_ref()) };
         let body = rooms::room_body(msg, self.cfg.attach_cmd.as_deref());
         let mut head = rooms::room_text_for_window(&room_name, msg, self.cfg.attach_cmd.as_deref(), waited_ms, &pre_engine, self.window_has_plugin(to.as_ref()));
-        head.truncate(head.len() - body.len()); // 組好的那段一定以 body 結尾
+        head.truncate(head.len() - body.len());
         let head = match late {
             Some(t) => Self::with_late_line(head, t, self.hold_auth),
             None => head,

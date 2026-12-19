@@ -91,9 +91,6 @@ fn has_relation(msg: &Value) -> bool {
     room_header("", msg).contains(" relation=")
 }
 
-/// 轉交給視窗的群組訊息文字（標頭、提示、內文＋附件提示行）；不分引擎的部分（沒有「保持能回應」的提醒）。
-/// 內文經過與個人信同一份的跳脫（mail::escape_body，#499）：成員手打的假抬頭、假提醒在行首加「（內文）」；
-/// 收發室自己寫的抬頭、提示行、順位行、提醒、附件提示行不經過跳脫
 pub fn room_text(room_name: &str, msg: &Value, attach_cmd: Option<&str>) -> String {
     room_text_for_window(room_name, msg, attach_cmd, 0, "respond", true)
 }
@@ -116,7 +113,6 @@ pub fn room_text_for_window(group: &str, msg: &Value, attach_cmd: Option<&str>, 
     format!("{}\n{}\n{}{}{}", room_header(group, msg), hint, rank_line, note, room_body(msg, attach_cmd))
 }
 
-/// room_text_waited 的最後一段：跳脫後的內文＋附件提示行。它前面的就是收發室寫的抬頭與說明行（短版退路只留那一段，core/short_fwd.rs）
 pub fn room_body(msg: &Value, attach_cmd: Option<&str>) -> String {
     let body = msg.get("body").and_then(Value::as_str).unwrap_or("");
     body_with_notes(&super::mail::escape_body(body), msg.get("attachments"), attach_cmd)
