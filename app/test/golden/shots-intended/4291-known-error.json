@@ -1,6 +1,0 @@
-{
-  "reason": "asn#4291：手機設備清單讀不到認得的電腦時，清單底下多一行錯誤說明與「重試」",
-  "scenarios": [
-    "m-set-devices-error"
-  ]
-}

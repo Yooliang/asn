@@ -1,4 +1,0 @@
-{
-  "reason": "#4801：重新登入走完、那台的新回報到之前，那一列寫「授權確認中…」、鈕不能按，不再寫登入已失效。這是新增情境，舊畫面停在失效狀態，新舊一定不同。",
-  "scenarios": ["list-drelogin-pending", "list-drelogin-pending-390"]
-}

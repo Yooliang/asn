@@ -1,9 +1,0 @@
-{
-  "reason": "#4533 設定帳號頁：帳號卡雲端列的「配對」改成「＋雲端代理」（擁有者要求），舊手機頁 m.html 共用帳號卡所以跟著變；廠商標題列改成整列可點，外層多一個放新增鈕的容器，只有結構與這顆鈕的字變，位置與高度不變。",
-  "scenarios": [
-    "m-set-accounts-aero",
-    "m-set-accounts-empty",
-    "m-set-accounts-line",
-    "m-set-accounts-modern"
-  ]
-}

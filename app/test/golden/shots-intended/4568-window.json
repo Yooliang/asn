@@ -1,9 +1,0 @@
-{
-  "reason": "#4568「視窗與系統匣」照稿分成「關閉與啟動」「夥伴」「收發信」三段：標題靠左控制靠右、說明收進「？」；終端服務的現況（固定、重開生效、背景夥伴）與出錯訊息照舊直接顯示",
-  "scenarios": [
-    "list-set-window-aero",
-    "list-set-window-modern",
-    "list-set-window-line",
-    "list-notes-env-settings"
-  ]
-}

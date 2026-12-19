@@ -1,9 +1,0 @@
-{
-  "reason": "#2105 about-panel 字級 token 化：手機 stack 版面 intro 由寫死 14px 改 var(--fs-2)；手機設定區現況不在 .m-body 作用域內，--fs-2 解析為 :root 的 12px，intro 字變小、卡片高度跟著縮；電腦 split 版面 intro 本來沒有寫死字級、不變。文字與行為不變。",
-  "scenarios": [
-    "m-set-about-aero",
-    "m-set-about-modern",
-    "m-set-about-line",
-    "m-set-about-360"
-  ]
-}

@@ -1,8 +1,0 @@
-{
-  "reason": "手機設定 → 設備清單裡，認得的電腦列右邊補上指紋小圖示（已確認／尚未確認），舊手機頁本來就有（#3186 h2）",
-  "scenarios": [
-    "m-set-devices-aero",
-    "m-set-devices-line",
-    "m-set-devices-modern"
-  ]
-}

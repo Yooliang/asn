@@ -1,7 +1,0 @@
-You are not authenticated.
-
-Default model: grok-9-sample
-
-Available models:
-  * grok-9-sample (default)
-  - grok-9-other

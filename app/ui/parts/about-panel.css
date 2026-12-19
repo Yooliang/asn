@@ -1,9 +1,0 @@
-.asn-about-ver.is-split { display: block; margin-top: var(--sp-3); color: var(--col-about-about-ver-is-split-fg); }
-.asn-about-intro.is-split { margin: 0; line-height: 1.6; }
-.asn-about-device.is-split, .asn-about-maker.is-split, .asn-about-art.is-split { display: block; margin-top: var(--sp-1); color: var(--col-about-about-device-is-split-fg); }
-.asn-about-links.is-split { margin-top: var(--sp-3); }
-.asn-about-maker.is-split { margin-top: var(--sp-3); }
-
-.asn-about-intro:where(.is-stack){margin:0 0 var(--sp-2);font-size:var(--fs-2);line-height:1.6;text-align:left}
-.asn-about-links:where(.is-stack){margin-top:var(--sp-3)}
-.asn-about-maker:where(.is-stack){margin-top:var(--sp-3)}

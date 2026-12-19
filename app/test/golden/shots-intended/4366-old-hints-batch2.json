@@ -1,9 +1,0 @@
-{
-  "reason": "#4366 舊提示 class 退場第二批：重新登入時看得到的遺失紀錄提示，從黃色外框的一塊改成一則一行的警告狀態行",
-  "scenarios": [
-    "list-drelogin-local",
-    "list-drelogin-remote",
-    "list-drelogin-drawer",
-    "list-drelogin-drawer-390"
-  ]
-}
