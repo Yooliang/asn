@@ -47,3 +47,17 @@ test('#4359 盤點對照表逐項覆蓋 hint-classes 與提示清單，數字與
   const filed = Object.fromEntries(Object.entries(inventory.registry).flatMap(([group, names]) => names.map(name => [name, group])))
   assert.deepEqual(filed, derived, 'registry 分類要照提示清單的位置與狀態欄機械推導：原生歸不納入-原生；位置含 A～F 且已搬歸已搬待刪、未搬或部分歸六處待搬；其餘照位置欄歸不納入')
 })
+
+test('#4366 選項框自己畫面裡的警示與小字三個 class 歸不納入-元件內，不算待搬', () => {
+  for (const name of ['m-hold-tip', 'm-perm-warn', 'm-perm-warn-h']) {
+    assert.ok(inventory.classes['不納入-元件內'].includes(name), `${name} 要在不納入-元件內`)
+    assert.ok(!inventory.classes['六處待搬'].includes(name), `${name} 不該在六處待搬`)
+  }
+})
+
+test('#4366 舊 class 層沒有待搬：older-note、op-strip、term-view-ask 是元件自己的畫面，歸不納入-元件內', () => {
+  assert.deepEqual(inventory.classes['六處待搬'], [])
+  for (const name of ['older-note', 'op-strip', 'term-view-ask']) {
+    assert.ok(inventory.classes['不納入-元件內'].includes(name), `${name} 要在不納入-元件內`)
+  }
+})

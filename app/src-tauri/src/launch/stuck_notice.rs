@@ -60,6 +60,19 @@ pub(crate) fn current_code_by_title(shown: &DisplayName) -> Option<&'static str>
 
 pub(crate) const EXCERPT_LINES: usize = 24;
 pub(crate) const EXCERPT_CHARS: usize = 300;
+pub(crate) fn excerpt_omitted() -> &'static str {
+    "省略"
+}
+
+const LOGIN_WORDS: [&str; 12] = ["login", "log in", "sign in", "oauth", "authorize", "paste code", "auth code", "authorization", "token", "授權", "登入", "驗證碼"];
+
+pub(crate) fn login_related<S: AsRef<str>>(lines: &[S]) -> bool {
+    lines.iter().any(|l| {
+        let l = l.as_ref();
+        let lower = l.to_lowercase();
+        l.contains("://") || LOGIN_WORDS.iter().any(|w| lower.contains(w))
+    })
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct WhereStuck {
@@ -78,6 +91,9 @@ fn safe_excerpt(text: &str, max_lines: usize) -> String {
     let lines: Vec<&str> = text.lines().map(str::trim_end).collect();
     let end = lines.iter().rposition(|l| !l.trim().is_empty()).map_or(0, |i| i + 1);
     let tail = &lines[end.saturating_sub(max_lines)..end];
+    if login_related(tail) {
+        return excerpt_omitted().to_string();
+    }
     let cleaned: Vec<String> = tail.iter().map(|l| strip_unsafe(&l.replace(char::is_whitespace, " ")).split_whitespace().collect::<Vec<_>>().join(" ")).collect();
     let flat = crate::relay::mask_group_keep_lines(&cleaned).join(" ");
     let masked = crate::agent_tools::models::mask_text(&flat);
