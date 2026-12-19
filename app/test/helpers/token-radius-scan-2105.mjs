@@ -22,7 +22,7 @@ export function radiusDefinitions(css) {
 }
 
 export function tokenPropertyRegistrations(css) {
-  return [...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*@property[ \t\n\r\f]+(--(?:radius-1|sp-[1-5]))(?![\w-])/gi)]
+  return [...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*@property[ \t\n\r\f]*(--(?:radius-1|sp-[1-5]))(?![\w-])/gi)]
     .map(m => m[1])
 }
 
