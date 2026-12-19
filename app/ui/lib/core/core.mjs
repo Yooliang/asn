@@ -12,6 +12,7 @@ import { asnByNode, asnLastByNode, cloudOnlineNodes } from '../device/presence.m
 import { deviceNameOf, nodeNamesOf, nodeFactsOf, unnamedLabelOf } from '../device/device-known.mjs'
 import { WAKE_ENGINES, partnerEngine } from '../partner/partner-ops.mjs'
 import { coalesced, overlayLocal } from '../partner/local-status.mjs'
+import { overlayPresence } from '../partner/presence-status.mjs'
 import { isProcessName, archivedKeysOf, buildFriends, cleanPsm, expectsReplyTo, isAsnWindow, mergeFriends, withoutCloudNode } from '../roster/roster.mjs'
 import { friendId, isPartnerId, readSavedArchive } from '../partner-id.mjs'
 import { createContextWatch } from '../account/context-usage.mjs'
@@ -119,6 +120,7 @@ export class AsnCore {
     this.unnumbered = []
     this.contextWatch = createContextWatch()
     this.hub = hub ?? createEventHub({ log: m => this.log(m), warn: m => console.warn('[ASN]', m) })
+    this.presence = null
     this.timers = []
     this.paced = createCoreTimers({ screen, network, now, refreshList: () => this.refreshRoster(), pullInbox: () => this.pull('poll'), syncReads: () => this.syncReads(), failing: () => this.conn === 'off', readsDue: () => this.#readsDue() })
     this.pulling = this.again = false
@@ -215,7 +217,7 @@ export class AsnCore {
     const next = new Map()
     for (const m of merged) {
       const old = this.friends.get(m.id)
-      const f = this.#decorate({ unread: 0, waiting: false, replyTo: null, ...withoutCloudNode(old ?? {}), ...m, backendStatus: m.status, contextPct: m.status === 'offline' ? null : (m.contextPct ?? null), modLoaded: m.modLoaded ?? null, deviceMod: m.deviceMod ?? null, elevated: m.elevated === true })
+      const f = this.#decorate({ unread: 0, waiting: false, replyTo: null, ...withoutCloudNode(old ?? {}), ...m, backendStatus: m.status, backendNeedsInput: m.needsInput === true, contextPct: m.status === 'offline' ? null : (m.contextPct ?? null), modLoaded: m.modLoaded ?? null, deviceMod: m.deviceMod ?? null, elevated: m.elevated === true })
       next.set(m.id, f)
       if (this.rosterLoaded && !isAsnWindow(f) && announcesLogin(prev.get(m.id), f.status)) {
         queueMicrotask(() => this.emit('notify', { kind: 'login', friend: f, line: messageText('login_ok', { peer: peerName(f.nick) }), sound: 'login', toast: true }))
@@ -229,7 +231,8 @@ export class AsnCore {
     }
     this.cwdOf = new Map(live.map(l => [l.id, '']))
     for (const m of Array.isArray(members) ? members : []) for (const a of Array.isArray(m?.agents) ? m.agents : []) if (a && a.cwd_label && friendId(m.id, a.partner_id)) this.cwdOf.set(friendId(m.id, a.partner_id), String(a.cwd_label))
-    this.#applyLocal(locals, true)   // 本機視窗以本機現讀為準，蓋掉後台稍舊的狀態
+    this.#applyPresence(false)
+    this.#applyLocal(locals, true)
     this.rosterLoaded = true
     this.#mergeLegacyNotice()
     this.emit('state')
@@ -237,9 +240,10 @@ export class AsnCore {
     await this.#syncAvatars(members)
   }
 
-  // 本機視窗現讀：名單上「這台電腦」的夥伴，狀態以本機狀態檔為準（延遲 ≤ localMs，不經後台）。讀失敗就維持名單給的
+  setPresence(p) { this.presence = p; this.#applyPresence() }
+  #applyPresence(emit = true) { const next = overlayPresence(this.friends, this.selfNode, this.presence); if (!next) return; this.friends = next; if (emit) this.emit('state') }
   async refreshLocal() { this.#applyLocal(await this.#readLocal()) }
-  async #readLocal() { try { return await this.transport.localWindows?.() } catch (e) { const why = String(e?.message ?? e); if (why !== this.localErr) this.log(`localWindows failed: ${this.localErr = why}`) } }   // 讀不到、逾時、這個平台沒有＝undefined；同一種原因只記一次
+  async #readLocal() { try { return await this.transport.localWindows?.() } catch (e) { const why = String(e?.message ?? e); if (why !== this.localErr) this.log(`localWindows failed: ${this.localErr = why}`) } }
   #applyLocal(locals, quiet = false) {
     if (locals === undefined) return; const next = overlayLocal(this.friends, this.selfNode, locals, this.cwdOf, this.localSeen)
     const names = (Array.isArray(locals) ? locals : []).map(w => w?.name).filter(n => typeof n === 'string' && n)
