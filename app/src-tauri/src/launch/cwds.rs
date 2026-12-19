@@ -152,7 +152,7 @@ impl CwdReject {
             CwdReject::Duplicate(p) => format!("這個資料夾已經在清單裡：{p}"),
             CwdReject::TooMany => format!("最多只能加入 {MAX_ALLOW} 個資料夾"),
             CwdReject::TooLong => format!("資料夾路徑太長（超過 {LAUNCH_CWD_MAX_CHARS} 字），請改用路徑短一點的資料夾"),
-            CwdReject::RootNeedsConsent(p) => format!("這是整顆磁碟（{p}），要先確認才會加入。請用「加入資料夾…」或「瀏覽…」選它，並在確認框按「同意加入」"),
+            CwdReject::RootNeedsConsent(p) => format!("這是整顆磁碟（{p}），要先確認才會加入。請用「加入資料夾…」或「瀏覽…」選它，並在確認框按「允許」"),
             CwdReject::SaveFailed => "設定存不進去，請稍後再試".into(),
         }
     }

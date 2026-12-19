@@ -16,25 +16,6 @@ pub(super) async fn launch_cwd_candidates(app: State<'_, App>) -> Result<Vec<Str
 
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
-async fn ask_disk_root_consent(handle: &AppHandle, picked: &str) -> bool {
-    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind, MessageDialogResult};
-    let (tx, rx) = tokio::sync::oneshot::channel::<bool>();
-    handle
-        .dialog()
-        .message(format!("你選的是整顆磁碟「{picked}」。\n\n加入後，夥伴可以在這顆磁碟的任何資料夾裡工作。\n\n要加入嗎？"))
-        .title("ASN：加入整顆磁碟")
-        .kind(MessageDialogKind::Warning)
-        .buttons(MessageDialogButtons::YesNoCancelCustom("先不要".into(), "同意加入".into(), "取消".into()))
-        .show_with_result(move |r| {
-            if tx.send(matches!(r, MessageDialogResult::Custom(s) if s == "同意加入")).is_err() {
-                elog!("[launch] 整顆磁碟確認框已逾時，回答被丟掉");
-            }
-        });
-    matches!(tokio::time::timeout(std::time::Duration::from_secs(300), rx).await, Ok(Ok(true)))
-}
-
-#[cfg(feature = "gui")]
-#[cfg(desktop)]
 #[tauri::command]
 pub(super) async fn launch_cwd_browse(app: State<'_, App>, handle: AppHandle) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
@@ -54,7 +35,7 @@ pub(super) async fn launch_cwd_browse(app: State<'_, App>, handle: AppHandle) ->
             let picked = p.to_string_lossy().into_owned();
             let mut root_consented = false;
             if launch::launch_cwd_needs_root_consent(&app.data_dir, &picked) {
-                if !ask_disk_root_consent(&handle, &picked).await {
+                if !crate::input_consent::ask_disk_root_ok(&handle, &picked).await {
                     return Ok(None);
                 }
                 root_consented = true;
