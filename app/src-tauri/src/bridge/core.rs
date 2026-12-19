@@ -544,7 +544,6 @@ pub struct Core {
     mux_notice_retry_at: u64,
     mux_resume_notice_retry_at: u64,
     mux_blind_retry_at: u64,
-    /// 共用終端服務中斷、還沒接回來的夥伴（launch::mux_watch 的狀態檔，每隔幾秒讀一次）：寄給它們的信先留著
     mux_pending: HashSet<PartnerId>,
     /// 其中確定中斷、還沒接回的（只有這些可以跟寄件人說「服務中斷」）
     mux_lost: HashSet<PartnerId>,
