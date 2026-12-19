@@ -14,6 +14,9 @@ const kitlessClassViolations = (html, files, classes) => {
   return files.flatMap(({ file, text }) => classes.filter(cls => usesClass(text, cls)).map(cls => `${file} 用到 ${cls}`))
 }
 
+const linkTags = html => [...html.replace(/<!--[\s\S]*?(?:--!?>|$)/g, '').matchAll(/<link\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi)].map(m => { const attrs = {}; for (const a of m[0].matchAll(/([a-zA-Z-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)) if (!(a[1].toLowerCase() in attrs)) attrs[a[1].toLowerCase()] = a[2] ?? a[3] ?? a[4] ?? ''; return attrs })
+const resolveHref = (pg, href) => { const clean = href.replace(/&(?:#47|#x2f|sol);/gi, '/').split(/[?#]/)[0].replace(/%([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))); const parts = clean.startsWith('/') ? [] : pg.split('/').slice(0, -1); for (const seg of clean.split('/')) { if (seg === '..') parts.pop(); else if (seg && seg !== '.') parts.push(seg) } return parts.join('/') }
+const sheetLive = (pg, html, want) => linkTags(html).some(a => resolveHref(pg, a.href ?? '') === want && /(?:^|\s)stylesheet(?:\s|$)/i.test(a.rel ?? '') && !/(?:^|\s)alternate(?:\s|$)/i.test(a.rel ?? '') && !('disabled' in a) && (a.media === undefined || /^\s*(?:all|screen)\s*$/i.test(a.media)))
 const SCANNER_IMPORT = "import { TOKENS, scan, spDefinitions, spacingTokenClasses, usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const GUARD_IMPORT = "import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'"
@@ -30,7 +33,7 @@ const importViolations = source => {
   for (const name of BANNED_NAMES) if (bound.has(name)) violations.push('local redefinition: ' + name)
   return violations
 }
-test('#2105 token 前提：kit.css 的間距變數值與畫面規範第五節一致，且全樹只有這一處定義', () => {
+test('#2105 token 前提：kit.css 的間距變數值與畫面規範第五節一致，ui 全樹 CSS、頁面內嵌 style 與 JS setProperty 都不重定義', () => {
   const kit = read('ui/themes/base/kit.css')
   const defs = spDefinitions(kit)
   for (const [tokenName, value] of Object.entries(TOKENS)) {
@@ -38,38 +41,33 @@ test('#2105 token 前提：kit.css 的間距變數值與畫面規範第五節一
   }
   const cssFiles = fs.readdirSync(path.join(root, 'ui'), { recursive: true })
     .map(f => String(f).split(path.sep).join('/'))
-    .filter(f => f.endsWith('.css') && f !== 'themes/base/kit.css')
+    .filter(f => /\.css$/i.test(f) && f !== 'themes/base/kit.css')
   assert.ok(cssFiles.length >= 10, `只掃到 ${cssFiles.length} 支其他 CSS，守門可能是空的`)
-  for (const f of cssFiles) {
-    assert.deepEqual(spDefinitions(read(`ui/${f}`)), [], `ui/${f} 不應重定義 --sp-1～--sp-5`)
-  }
-  assert.equal(spDefinitions(':root{--sp-2:8px;--sp-2:9px}').length, 2)
-  assert.deepEqual(spDefinitions('/* --sp-2:9px */ .a{padding:var(--sp-2)}'), [])
-  assert.deepEqual(spDefinitions('@property --sp-2{syntax:"<length>";inherits:false;initial-value:9px}'), [{ token: '--sp-2', value: '9px' }])
-  assert.deepEqual(spDefinitions('@property --sp-2{syntax:"<length>";inherits:false;initial-value:8px;initial-value:9px}'), [{ token: '--sp-2', value: '8px' }, { token: '--sp-2', value: '9px' }])
-  assert.deepEqual(spDefinitions('/* @property --sp-2{initial-value:9px} */ .a{padding:var(--sp-2)}'), [])
-  assert.deepEqual(spDefinitions('.a{content:"/*"} :root{--sp-2:9px} .b{content:"*/"}'), [{ token: '--sp-2', value: '9px' }])
-  assert.deepEqual(spDefinitions(".a{content:'/*'} @property --sp-2{initial-value:9px} .b{content:'*/'}"), [{ token: '--sp-2', value: '9px' }])
-  assert.deepEqual(spDefinitions('/* " */ :root{--sp-2:9px} /* \' */'), [{ token: '--sp-2', value: '9px' }])
-  assert.deepEqual(spDefinitions('.a{content:";--sp-2:9px"}'), [])
-  assert.deepEqual(spDefinitions('.a{background:url(/*)} :root{--sp-2:9px} .b{background:url(*/)}'), [{ token: '--sp-2', value: '9px' }])
-  assert.deepEqual(spDefinitions(':root{--sp\\-2:9px}'), [{ token: '--sp-2', value: '9px' }])
-  assert.deepEqual(spDefinitions('@property --sp\\-2{initial\\-value:9px}'), [{ token: '--sp-2', value: '9px' }])
+  for (const f of cssFiles) assert.deepEqual(spDefinitions(read(`ui/${f}`)), [], `ui/${f} 不應重定義 --sp-1～--sp-5`)
+  const uiFiles = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/'))
+  const pageFiles = uiFiles.filter(f => /\.html$/i.test(f))
+  assert.ok(pageFiles.length >= 5, `只掃到 ${pageFiles.length} 支頁面，內嵌 style 前提可能是空的`)
+  for (const f of pageFiles) { const text = read(`ui/${f}`); assert.deepEqual(spDefinitions(text), [], `ui/${f} 內嵌 style 不應重定義 --sp-1～--sp-5`); for (const m of text.matchAll(/\bstyle\s*=\s*"([^"]*)"|\bstyle\s*=\s*'([^']*)'/gi)) assert.deepEqual(spDefinitions('.x{' + (m[1] ?? m[2]) + '}'), [], `ui/${f} style 屬性不應重定義 --sp-1～--sp-5`) }
+  for (const f of uiFiles.filter(f => /\.(?:mjs|js|html)$/i.test(f))) assert.doesNotMatch(read(`ui/${f}`), /setProperty\(\s*['"`]--sp-[1-5]['"`]/, `ui/${f} 不應用 setProperty 重定義 --sp-1～--sp-5`)
+  assert.equal(spDefinitions(':root{--sp-2:8px;--sp-2:9px}').length, 2); assert.deepEqual(spDefinitions('/* --sp-2:9px */ .a{padding:var(--sp-2)}'), [])
+  assert.deepEqual(spDefinitions('@property --sp-2{syntax:"<length>";inherits:false;initial-value:9px}'), [{ token: '--sp-2', value: '9px' }]); assert.deepEqual(spDefinitions('@property --sp-2{syntax:"<length>";inherits:false;initial-value:8px;initial-value:9px}'), [{ token: '--sp-2', value: '8px' }, { token: '--sp-2', value: '9px' }])
+  assert.deepEqual(spDefinitions('/* @property --sp-2{initial-value:9px} */ .a{padding:var(--sp-2)}'), []); assert.deepEqual(spDefinitions('.a{content:"/*"} :root{--sp-2:9px} .b{content:"*/"}'), [{ token: '--sp-2', value: '9px' }])
+  assert.deepEqual(spDefinitions(".a{content:'/*'} @property --sp-2{initial-value:9px} .b{content:'*/'}"), [{ token: '--sp-2', value: '9px' }]); assert.deepEqual(spDefinitions('/* " */ :root{--sp-2:9px} /* \' */'), [{ token: '--sp-2', value: '9px' }])
+  assert.deepEqual(spDefinitions('.a{content:";--sp-2:9px"}'), []); assert.deepEqual(spDefinitions('.a{background:url(/*)} :root{--sp-2:9px} .b{background:url(*/)}'), [{ token: '--sp-2', value: '9px' }])
+  assert.deepEqual(spDefinitions(':root{--sp\\-2:9px}'), [{ token: '--sp-2', value: '9px' }]); assert.deepEqual(spDefinitions('@property --sp\\-2{initial\\-value:9px}'), [{ token: '--sp-2', value: '9px' }])
   assert.deepEqual(spDefinitions('@property/**/--sp-2{initial-value:9px}'), [{ token: '--sp-2', value: '9px' }]); assert.deepEqual(spDefinitions('\uFEFF@property --sp-2{syntax:"<length>";inherits:false;initial-value:9px}'), [{ token: '--sp-2', value: '9px' }]); assert.deepEqual(spDefinitions('<!--@property --sp-2{syntax:"<length>";inherits:false;initial-value:9px}-->'), [{ token: '--sp-2', value: '9px' }]); assert.deepEqual(spDefinitions('.x{} --> @property --sp-2{syntax:"<length>";inherits:false;initial-value:9px}'), [{ token: '--sp-2', value: '9px' }]); assert.deepEqual(spDefinitions('.a{content:"<!-- @property --sp-2{initial-value:9px} -->"}'), []); assert.deepEqual(spDefinitions('/* <!-- --> */ @property --sp-2{initial-value:9px}'), [{ token: '--sp-2', value: '9px' }])
 })
 
 test('#2105 parts 間距：宣告數恰釘 27 條、等於 token 值的寫死 px 歸零、token 用處恰 12 處、剩餘寫死 px 恰為實測七處，新增或換值要在同一張 PR 更新守門', () => {
   const found = scan(read('ui/parts/parts.css'))
-  assert.equal(found.decls.length, 27, `parts.css 間距宣告應恰為實測 27 條，掃到 ${found.decls.length} 條，新增宣告（scroll 間距、非 px 單位都算）要在同一張 PR 更新這支守門`)
-  assert.deepEqual(found.exact, [], 'padding／margin／gap 裡 4／8／12／16／24px 要改 var(--sp-1)～var(--sp-5)（畫面規範第五節）')
+  assert.equal(found.decls.length, 27, `parts.css 間距宣告應恰為實測 27 條，掃到 ${found.decls.length} 條，新增宣告（scroll 間距、非 px 單位都算）要在同一張 PR 更新這支守門`); assert.deepEqual(found.exact, [], 'padding／margin／gap 裡 4／8／12／16／24px 要改 var(--sp-1)～var(--sp-5)（畫面規範第五節）')
   assert.equal(found.tokenUses, 12, `間距 token 用處應恰為實測 12 處，掃到 ${found.tokenUses} 處，遷移或新增要在同一張 PR 更新這支守門`)
   assert.deepEqual(found.px.map(d => d.px), ['2px', '2px', '2px', '18px', '28px', '44px', '3px'], 'parts.css 間距寫死 px 應恰為實測七處（calc 裡的 2px／18px 與自訂變數 --asn-hit／--asn-switch-pad 間接的），換值或新增都要在同一張 PR 更新這支守門')
 })
 
 
 test('#2105 間距掃描規則：只看 padding／margin／gap／grid-gap／scroll 間距，只有真 var(--sp-1)～var(--sp-5) 的備援值不算寫死，其他 var() 備援與 calc() 裡的照算，屬性與 px 大小寫、小數與科學記號寫法正規化後比對，自訂變數間接寫死追定義、假 var（含標點前綴）不豁免、JS 空白（NBSP／U+2028／U+3000）不算 CSS 空白、`)`／`/` 前置的真 var 照計、巢狀規則 } 後第一條宣告照掃', () => {
-  assert.deepEqual(scan('.a{padding:8px 10px;margin-top:4px;gap:6px}').exact.map(d => d.px), ['8px', '4px'])
-  assert.deepEqual(scan('.a{padding:12PX;margin:4.0px;gap:16.00Px;row-gap:24.000pX}').exact.map(d => d.px), ['12PX', '4.0px', '16.00Px', '24.000pX'])
+  assert.deepEqual(scan('.a{padding:8px 10px;margin-top:4px;gap:6px}').exact.map(d => d.px), ['8px', '4px']); assert.deepEqual(scan('.a{padding:12PX;margin:4.0px;gap:16.00Px;row-gap:24.000pX}').exact.map(d => d.px), ['12PX', '4.0px', '16.00Px', '24.000pX'])
   assert.deepEqual(scan('.a{padding:12.5px;margin:4.5PX;gap:8.1px}').exact, [])
   assert.deepEqual(scan('.a{padding:12e0px;margin:1.2e1px;gap:.12e2px;row-gap:1200e-2px}').exact.map(d => d.px), ['12e0px', '1.2e1px', '.12e2px', '1200e-2px'])
   assert.deepEqual(scan('.a{padding:12E+0PX;margin:.4e1px;gap:400e-2px;row-gap:0.16e2px}').exact.map(d => d.px), ['12E+0PX', '.4e1px', '400e-2px', '0.16e2px'])
@@ -236,15 +234,15 @@ test('#2105 間距掃描規則：只看 padding／margin／gap／grid-gap／scro
 })
 
 test('#2105 載入 parts 的頁面都有載入定義 token 的 kit.css（toast 不載入這份；它若用到遷移的間距 class 就要先載入 kit.css）', () => {
-  const pagesDir = path.join(root, 'ui/pages')
-  const pages = fs.readdirSync(pagesDir, { recursive: true })
-    .filter(f => String(f).endsWith('.html'))
-    .map(f => String(f).split(path.sep).join('/'))
-  const loading = pages.filter(f => read(`ui/pages/${f}`).includes('parts/parts.css'))
-  assert.deepEqual(loading, ['list/list.html'], '載入 parts.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
-  for (const f of loading) {
-    assert.ok(loadsKitCss(read(`ui/pages/${f}`)), `${f} 用了 var(--sp-…) 卻沒以 link href 載入 kit.css`)
-  }
+  const pages = fs.readdirSync(path.join(root, 'ui/pages'), { recursive: true }).filter(f => String(f).endsWith('.html')).map(f => String(f).split(path.sep).join('/'))
+  const loading = pages.filter(f => sheetLive(`pages/${f}`, read(`ui/pages/${f}`), 'parts/parts.css')).sort()
+  assert.deepEqual(loading, ['list/list.html'], '以啟用中的 link 載入 parts.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
+  for (const f of loading) assert.ok(loadsKitCss(read(`ui/pages/${f}`)) && sheetLive(`pages/${f}`, read(`ui/pages/${f}`), 'themes/base/kit.css'), `${f} 用了 var(--sp-…) 卻沒以啟用中的 link 載入 kit.css`)
+  assert.equal(sheetLive('pages/list/list.html', '<link rel="stylesheet" href="../../parts/./parts.css">', 'parts/parts.css'), true); assert.equal(sheetLive('pages/list/list.html', '<link rel="stylesheet" href="../../parts//parts.css">', 'parts/parts.css'), true); assert.equal(sheetLive('pages/list/list.html', '<link rel="stylesheet" href="../../%70arts/parts%2Ecss">', 'parts/parts.css'), true)
+  assert.equal(sheetLive('pages/list/list.html', '<!-- <link rel="stylesheet" href="../../parts/parts.css"> -->', 'parts/parts.css'), false); assert.equal(sheetLive('pages/list/list.html', '<!-- parts/parts.css -->', 'parts/parts.css'), false)
+  for (const fake of ['<link rel="alternate stylesheet" href="../../parts/parts.css">', '<link rel="stylesheet" disabled href="../../parts/parts.css">', '<link rel="stylesheet" media="print" href="../../parts/parts.css">', '<link rel="stylesheet" href="../../evil.css" href="../../parts/parts.css">', '<link rel="preload" href="../../parts/parts.css">']) assert.equal(sheetLive('pages/list/list.html', fake, 'parts/parts.css'), false, fake)
+  const uiFiles = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => /\.(?:css|mjs|js)$/i.test(f))
+  for (const f of uiFiles) assert.ok(!read(`ui/${f}`).includes('parts/parts.css'), `ui/${f} 以 JS 或 @import 載入 parts.css，要先更新這支守門的載入判定`)
   const spClasses = spacingTokenClasses(read('ui/parts/parts.css'))
   assert.ok(spClasses.length >= 10, `只從 parts.css 導出 ${spClasses.length} 個用到 var(--sp-…) 的 class，守門可能是空的`)
   assert.ok(spClasses.includes('asn-sec'), '導出的 class 清單應含 asn-sec，導出規則可能壞了')
