@@ -119,6 +119,10 @@ test('#2105 字級掃描規則：大小寫、小數、科學記號與開頭小�
   assert.deepEqual(scanFont('<!--.a{font-size:16px}-->').exact.map(d => d.px), ['16px'])
   assert.deepEqual(scanFont('.a{&:hover{font-size:16px}}').exact.map(d => d.px), ['16px'])
   assert.deepEqual(scanFont('.a{font-size:var(--x,var(--fs-3,16px))}').exact, [])
+  assert.deepEqual(scanFont('.a{row-gap:8px;column-gap:12px;padding-block:4px;margin-inline-start:16px;scroll-padding-block:8px;scroll-margin-inline:12px}').spacingPx.map(d => d.px), ['8px', '12px', '4px', '16px', '8px', '12px'])
+  assert.deepEqual(scanFont('.a{font-size:var(--FS-3,16px)}').exact.map(d => d.px), ['16px'])
+  assert.deepEqual(scanFont('.a{margin:var(--SP-2,8px)}').spacingPx.map(d => d.px), ['8px'])
+  assert.equal(scanFont('.a{font-size:var(--FS-3)}').tokenUses, 0)
 })
 
 test('#2105 載入 mobile.css 的頁面都有以 link href 載入定義 token 的 kit.css', () => {
@@ -177,6 +181,7 @@ test('#2105 kit.css 載入判定與字級掃描器只有一份：匯入行完整
     n => 'function ' + n + '() {}', n => 'function f(' + n + ') {}', n => 'const g = (' + n + ') => ' + n, n => 'const g = ' + n + ' => ' + n,
     n => 'const g = ({' + n + '}) => ' + n, n => 'try {} catch (' + n + ') {}', n => 'try {} catch ({' + n + '}) {}', n => 'const x = 1, ' + n + ' = evil',
     n => 'const o = { m(' + n + ') {} }', n => 'const ' + n.replace('a', '\\u0061') + ' = evil', n => 'const \\u{' + n.codePointAt(0).toString(16) + '}' + n.slice(1) + ' = evil', n => 'import {x as ' + n + "} from './evil.mjs'",
+    n => 'import ' + n + " from './evil.mjs'", n => 'import * as ' + n + " from './evil.mjs'", n => 'let ' + n + ' = evil', n => 'var ' + n + ' = evil', n => 'function f() { let ' + n + ' = evil }',
   ]
   for (const name of ['scanFont', 'loadsKitCss']) {
     for (const make of bypasses) {
