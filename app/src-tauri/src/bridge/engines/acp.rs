@@ -694,6 +694,7 @@ impl Engine for AcpEngine {
             partners_file: wd.join(super::partner_queue::PARTNERS_FILE),
             adopted_file: wd.join(ADOPTED_FILE),
             renames_file: wd.join(super::acp_renames::RENAMES_FILE),
+            agents_file: self.ctx.agents_file.clone(),
             events: self.ctx.events.clone(),
         }))
     }
