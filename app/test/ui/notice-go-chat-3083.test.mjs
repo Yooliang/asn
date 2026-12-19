@@ -82,9 +82,9 @@ test('通知對話（手機通知頁、分開的通知視窗）：引導句在�
 test('接線：兩頁的「前往對話」都開那一位；電腦詳情用同一份內文分法', () => {
   assert.match(jsSource('ui/pages/list/chat-open.mjs'), /go\?\.page === 'chat'\) return openChat\(go\.friendId\)/)
   assert.match(jsSource('ui/pages/list/chat-open.mjs'), /noticeRows\([^\n]*chatState: chatStateIn\(friends\.value\) \}\)/)
-  const html = jsSource('ui/pages/list/list.html')
-  assert.match(html, /<template v-if="noticeSelRow\.chat">[\s\S]*?\{\{ NOTICE_CHAT_LEAD \}\}/)
-  assert.match(html, /<details class="m-screen-fold" v-if="noticeSelRow\.chat && noticeSelRow\.chat\.screen"><summary>\{\{ NOTICE_SCREEN_LABEL \}\}<\/summary>/)
+  const html = jsSource('ui/parts/notice-detail.mjs')
+  assert.match(html, /<template v-if="row\.chat">[\s\S]*?\{\{ NOTICE_CHAT_LEAD \}\}/)
+  assert.match(html, /<details class="m-screen-fold" v-if="row\.chat && row\.chat\.screen"><summary>\{\{ NOTICE_SCREEN_LABEL \}\}<\/summary>/)
 })
 
 test('內文怎麼分：有終端畫面的收起來，沒有的照原樣；不是這種通知回 null', async () => {

@@ -75,7 +75,7 @@ import { PartnerOpDialog } from '../../lib/partner/partner-ops-ui.mjs'
 import { contextLabel } from '../../lib/account/context-usage.mjs'
 import { elevatedBadge } from '../../lib/partner/elevated.mjs'
 import {
-  NOTICE_CATS, NOTICE_CAT_ICON, NOTICE_CAT_LABEL, NOTICE_CHAT_LEAD, NOTICE_ID, NOTICE_SCREEN_LABEL, NOTICE_TAB, noticeTime, withoutNoticeTabs
+  NOTICE_CATS, NOTICE_CAT_ICON, NOTICE_ID, NOTICE_TAB, withoutNoticeTabs
 } from '../../lib/notice/notice.mjs'
 import { termServiceTrustNoticeText } from '../../lib/partner/partner-launch-notify.mjs'
 import { ONBOARD_STORE } from '../../lib/onboard/onboard.mjs'
@@ -184,6 +184,7 @@ import { useWideDevice } from './use-wide-device.mjs'
 import { withCloudKeys } from '../../lib/settings/wide-device.mjs'
 import { AsnNoticePage, useNarrowNotice } from '../../parts/notice-page.mjs'
 import { AsnNoticeFeedList } from '../../parts/notice-feed-list.mjs'
+import { AsnNoticeDetail } from '../../parts/notice-detail.mjs'
 import { AsnRosterRow } from '../../parts/roster-row.mjs'
 import { AsnGroupHead } from '../../parts/group-head.mjs'
 import { UsageSheet } from '../../lib/usage/usage-bar.mjs'
@@ -537,7 +538,7 @@ const app = createApp({
       narrowPtr,
       narrowNotice,
       termOpSlotEl,
-      version: info.version, skin, lookNow, paneOnly, sideFolded, sideLocked, backToList, pickTop, NOTICE_TAB, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, pagerStyle, pagerMoved, pageStyle, chatPeek, chatPeekStyle, swipeTargetKey, NOTICE_CATS, NOTICE_CAT_ICON, NOTICE_CAT_LABEL, NOTICE_CHAT_LEAD, NOTICE_SCREEN_LABEL, noticeView, noticeShown, noticeAll, noticeUnreadN, noticeSelRow, goNotice,noticeTime, markAllNotices, openNoticeRow, accounts, accountLine, deviceMenu, deviceMenuPos, openDeviceMenu, closeDeviceMenu, groupHeadPressOf, chatTabPressOf, avPressOf, deviceMenuSwitch, deviceAcct, deviceAcctView, deviceAcctTitleText, closeDeviceAcct, deviceAcctSubmit, voice, voiceCfg, ttsVoices, sttSt, sttText, voiceMsg, saveVoice, installFromSettings, AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
+      version: info.version, skin, lookNow, paneOnly, sideFolded, sideLocked, backToList, pickTop, NOTICE_TAB, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, pagerStyle, pagerMoved, pageStyle, chatPeek, chatPeekStyle, swipeTargetKey, NOTICE_CATS, NOTICE_CAT_ICON, noticeView, noticeShown, noticeAll, noticeUnreadN, noticeSelRow, goNotice,markAllNotices, openNoticeRow, accounts, accountLine, deviceMenu, deviceMenuPos, openDeviceMenu, closeDeviceMenu, groupHeadPressOf, chatTabPressOf, avPressOf, deviceMenuSwitch, deviceAcct, deviceAcctView, deviceAcctTitleText, closeDeviceAcct, deviceAcctSubmit, voice, voiceCfg, ttsVoices, sttSt, sttText, voiceMsg, saveVoice, installFromSettings, AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
       upd, autoCheck, checkUpdate, installUpdate,
       reloginBar, localNotices, localConfirm, dismissLocalNotice, actLocalNotice, askLocalNotice, cancelLocalNotice, confirmLocalNotice, roomsNote, refreshRooms,
       frame, FRAMES, FRAME_LABEL, setFrame, closeTo, CLOSE_CHOICES, CLOSE_LABEL, setCloseTo, trayOk, autostart, setAutostart, RESIZE_DIRS, resizeFrom, avMenu,
@@ -626,6 +627,7 @@ app.component('asn-acct-tabs', AsnAcctTabs)
 app.component('asn-page-head', AsnPageHead)
 app.component('asn-notice-list', AsnNoticeList)
 app.component('asn-notice-feed-list', AsnNoticeFeedList)
+app.component('asn-notice-detail', AsnNoticeDetail)
 app.component('asn-roster-row', AsnRosterRow)
 app.component('asn-group-head', AsnGroupHead)
 await loadAvatarStyle(currentAvatarStyle())

@@ -96,15 +96,14 @@ test('#2690 電腦的通知詳情頁用同一份判斷', () => {
   const [row] = noticeRows([{ k: 'them', id: 'n1', t: 1, kind: 'notice:waiting', text: STUCK }])
   assert.equal(row.screen, SCREEN)
   assert.equal(noticeRows([{ k: 'them', id: 'n2', t: 1, kind: 'notice:quota', text: QUOTA }])[0].screen, '')
-  const html = jsSource('ui/pages/list/list.html')
-  assert.match(html, /v-if="noticeSelRow\.screen"><pre class="md-code"><code>\{\{ noticeSelRow\.screen \}\}<\/code><\/pre>/)
-  assert.match(html, /<div class="nt-body" v-else-if="noticeSelRow\.rest">/)
+  const html = jsSource('ui/parts/notice-detail.mjs')
+  assert.match(html, /v-if="row\.screen"><pre class="md-code"><code>\{\{ row\.screen \}\}<\/code><\/pre>/)
+  assert.match(html, /<div class="nt-body" v-else-if="row\.rest">/)
 })
 
-// ---------- 額度恢復 ----------
 const NOW = Date.parse('2026-12-08T09:00:00Z')
 const MIN = 60_000
-const SENT = NOW - 60 * MIN   // 通知寄出的時間
+const SENT = NOW - 60 * MIN
 const iso = t => new Date(t).toISOString()
 const win = (name, left, readAt, resetsAt) => ({ name, left_pct: left, read_at: iso(readAt), resets_at: iso(resetsAt), read_node: 'A' })
 const rosterWith = (windows, { current = true } = {}) => ({ now: iso(NOW), accounts: [{ vendor: 'claude', account: 'a@example.test', plan: 'max', windows, nodes: [{ node: 'A', current, reported_at: iso(NOW) }] }] })

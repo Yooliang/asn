@@ -220,12 +220,10 @@
           <asn-notice-page :rows="localNotices" :confirm="localConfirm" :chat="narrowNotice.chat" :me="me" :log="narrowNotice.log" :friend-av="narrowNotice.chat ? avOf(narrowNotice.chat) : ''" :me-av="meAv" :pane="narrowNotice.pane" :photo-api="photoApi" :hint-names="friends" :load-older="loadOlder" :unread-count="noticeUnreadN"
             @mark-all="markAllNotices" @action="actLocalNotice" @dismiss="dismissLocalNotice" @yes="confirmLocalNotice" @no="cancelLocalNotice" @go="goNotice"></asn-notice-page>
         </section>
-        <div class="list notice-list" v-if="tab === 'notice' && paneOnly === ''">
-          <asn-notice-feed-list v-model:cat="noticeView.cat" :cats="NOTICE_CATS" :rows="noticeShown" :unread-count="noticeUnreadN" :sel-key="ui.mode === 'merged' && ui.active === NOTICE_TAB ? noticeView.sel : ''" @open="openNoticeRow" @mark-all="markAllNotices">
+        <asn-notice-feed-list v-if="tab === 'notice' && paneOnly === ''" v-model:cat="noticeView.cat" :cats="NOTICE_CATS" :rows="noticeShown" :unread-count="noticeUnreadN" :sel-key="ui.mode === 'merged' && ui.active === NOTICE_TAB ? noticeView.sel : ''" @open="openNoticeRow" @mark-all="markAllNotices">
             <template v-if="noticeView.cat === 'all'"><asn-notice-list :rows="localNotices" :confirm="localConfirm" @action="actLocalNotice" @dismiss="dismissLocalNotice" @yes="confirmLocalNotice" @no="cancelLocalNotice"></asn-notice-list></template>
             <div class="empty-list" v-if="!noticeShown.length && !(noticeView.cat === 'all' && localNotices.length)">{{ noticeAll.length || localNotices.length ? '這一類目前沒有通知。' : '目前沒有通知。' }}</div>
-          </asn-notice-feed-list>
-        </div>
+        </asn-notice-feed-list>
         </section>
       </div>
     </div>
@@ -316,29 +314,7 @@
           </template>
         </div>
       </template>
-      <!-- 通知內容（整合模式）：「通知」分頁點一則就顯示在這裡；唯讀、沒有輸入列。內容是後台送來的，一律當純文字 -->
-      <div class="pane panel-pane notice-pane" v-if="view === 'chat' && ui.active === NOTICE_TAB">
-        <template v-if="noticeSelRow">
-          <div class="nt-meta">
-            <svg class="cat-ic" viewBox="0 0 24 24" aria-hidden="true"><path :d="NOTICE_CAT_ICON[noticeSelRow.cat]"/></svg>
-            <span class="nt-cat">{{ NOTICE_CAT_LABEL[noticeSelRow.cat] }}</span>
-            <span class="nt-dev" v-if="noticeSelRow.dev">{{ noticeSelRow.dev }}</span>
-            <time class="nt-time">{{ noticeTime(noticeSelRow.t) }}</time>
-          </div>
-          <h2 class="panel-h nt-h">{{ noticeSelRow.title }}</h2>
-          <template v-if="noticeSelRow.chat">
-            <div class="nt-body" v-if="noticeSelRow.chat.rest">{{ noticeSelRow.chat.rest }}</div>
-            <div class="nt-body">{{ NOTICE_CHAT_LEAD }}</div>
-          </template>
-          <template v-else>
-            <div class="m-body md-on" v-if="noticeSelRow.screen"><pre class="md-code"><code>{{ noticeSelRow.screen }}</code></pre></div>
-            <div class="nt-body" v-else-if="noticeSelRow.rest">{{ noticeSelRow.rest }}</div>
-          </template>
-          <div class="nt-go" v-if="noticeSelRow.go"><asn-button level="primary" @click="goNotice(noticeSelRow.go)">{{ noticeSelRow.go.label }}</asn-button></div>
-          <details class="m-screen-fold" v-if="noticeSelRow.chat && noticeSelRow.chat.screen"><summary>{{ NOTICE_SCREEN_LABEL }}</summary><div class="m-body md-on"><pre class="md-code"><code>{{ noticeSelRow.chat.screen }}</code></pre></div></details>
-        </template>
-        <p class="empty-list" v-else>{{ noticeAll.length ? '從左邊選一則通知。' : '目前沒有通知。' }}</p>
-      </div>
+      <asn-notice-detail v-if="view === 'chat' && ui.active === NOTICE_TAB" :row="noticeSelRow" :empty-text="noticeAll.length ? '從左邊選一則通知。' : '目前沒有通知。'" @go="goNotice"></asn-notice-detail>
       <div class="pane home-pane" v-if="view === 'home' && ads.length">
         <div class="hero" role="region" aria-label="宣傳" aria-roledescription="輪播">
           <section v-for="(a, i) in ads" :key="a.key" v-show="i === adI" class="hero-slide" :style="{ '--h': a.hue }" :aria-label="a.title + '：' + a.sub">
