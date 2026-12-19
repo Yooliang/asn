@@ -58,6 +58,104 @@ test('路徑怎麼寫都改不掉轉去的主機', async () => {
   }
 })
 
+const SITE = 'https://myasn.app'
+const SITE_PATHS = ['/skill/asn-cloud-agent.md', '/skill/version.json', '/link/config.mjs']
+
+test('#5117 技能文件、版本檔、公開設定轉給官網同路徑', async () => {
+  for (const path of SITE_PATHS) {
+    assert.equal((await forward(path)).target, SITE + path, path)
+    assert.equal((await forward(path + '?v=26&x=1')).target, SITE + path + '?v=26&x=1', path)
+    assert.equal((await forward(path, { method: 'HEAD' })).method, 'HEAD', path)
+  }
+})
+
+test('#5117 轉給官網時不帶金鑰、授權、cookie 與內部標頭', async () => {
+  const secret = {
+    authorization: 'Bearer secret',
+    apikey: 'anon-key',
+    'x-api-key': 'k',
+    cookie: 'a=b',
+    'x-asn-entry-host': 'evil.example',
+    'x-forwarded-for': '198.51.100.1',
+    'cf-connecting-ip': '203.0.113.7',
+    accept: 'text/markdown',
+    'if-none-match': '"abc"',
+  }
+  for (const path of SITE_PATHS) {
+    const sent = await forward(path, { headers: secret })
+    const names = [...sent.headers.keys()]
+    for (const bad of ['authorization', 'apikey', 'x-api-key', 'cookie', 'x-asn-entry-host', 'x-forwarded-for', 'cf-connecting-ip']) {
+      assert.ok(!names.includes(bad), `${path} ${bad}`)
+    }
+    assert.equal(sent.headers.get('accept'), 'text/markdown', path)
+    assert.equal(sent.headers.get('if-none-match'), '"abc"', path)
+    assert.equal(sent.redirect, 'manual', path)
+  }
+})
+
+test('#5117 官網路徑只收 GET 與 HEAD，其餘回 405 且不轉出去', async () => {
+  for (const method of ['POST', 'PUT', 'DELETE', 'PATCH']) {
+    for (const path of SITE_PATHS) {
+      const real = globalThis.fetch
+      let called = false
+      globalThis.fetch = async () => {
+        called = true
+        return new Response('ok')
+      }
+      let res
+      try {
+        res = await worker.fetch(new Request(ENTRY + path, { method, body: 'x' }))
+      } finally {
+        globalThis.fetch = real
+      }
+      assert.equal(res.status, 405, `${method} ${path}`)
+      assert.equal(res.headers.get('allow'), 'GET, HEAD')
+      assert.equal(called, false, `${method} ${path}`)
+    }
+  }
+})
+
+test('#5117 官網回應的狀態與標頭原樣回', async () => {
+  const real = globalThis.fetch
+  globalThis.fetch = async () => new Response('x', { status: 203, headers: { 'cache-control': 'public, max-age=60', etag: '"abc"' } })
+  try {
+    const res = await worker.fetch(new Request(ENTRY + '/skill/version.json'))
+    assert.equal(res.status, 203)
+    assert.equal(res.headers.get('cache-control'), 'public, max-age=60')
+    assert.equal(res.headers.get('etag'), '"abc"')
+  } finally {
+    globalThis.fetch = real
+  }
+})
+
+test('#5117 官網路徑怎麼寫都改不掉轉去的主機，也不會外溢到別的路徑', async () => {
+  for (const base of SITE_PATHS) {
+    for (const path of [base + '?//evil.example', base + '?@evil.example', '//evil.example' + base, '/%2F%2Fevil.example' + base, base + '/../../x']) {
+      const target = new URL((await forward(path)).target)
+      assert.ok(target.origin === SITE || target.origin === SUPABASE, path)
+      if (target.origin === SITE) assert.ok(SITE_PATHS.includes(target.pathname), path)
+    }
+  }
+  for (const path of ['/skill/', '/skill/other.md', '/skill/asn-cloud-agent.md/x', '/link/', '/link/config.mjs/x', '/link/other.mjs', '/skill/%2e%2e/x']) {
+    assert.equal(new URL((await forward(path)).target).origin, SUPABASE, path)
+  }
+})
+
+test('#5117 加了官網路徑後既有路徑的去向不變', async () => {
+  const cases = [
+    ['/?action=whoami', `${SUPABASE}/functions/v1/relay?action=whoami`],
+    ['/skill', `${SUPABASE}/functions/v1/relay/skill`],
+    ['/auth/v1/health', `${SUPABASE}/auth/v1/health`],
+    ['/realtime/v1/websocket?vsn=1.0.0', `${SUPABASE}/realtime/v1/websocket?vsn=1.0.0`],
+  ]
+  for (const [path, target] of cases) {
+    const sent = await forward(path, { headers: { authorization: 'Bearer k' } })
+    assert.equal(sent.target, target, path)
+    assert.equal(sent.headers.get('authorization'), 'Bearer k', path)
+    assert.equal(sent.headers.get('x-asn-entry-host'), 'relay.myasn.app', path)
+  }
+})
+
 test('內文只隨非 GET／HEAD 的請求轉出去，轉址不代跟', async () => {
   const posted = await forward('/', { method: 'POST', body: '{"action":"whoami"}' })
   assert.equal(await new Response(posted.body).text(), '{"action":"whoami"}')
