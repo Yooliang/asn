@@ -243,7 +243,7 @@ export class AsnCore {
   setPresence(p) { this.presence = p; this.#applyPresence() }
   #applyPresence(emit = true) { const next = overlayPresence(this.friends, this.selfNode, this.presence); if (!next) return; this.friends = next; if (emit) this.emit('state') }
   async refreshLocal() { this.#applyLocal(await this.#readLocal()) }
-  async #readLocal() { try { return await this.transport.localWindows?.() } catch (e) { const why = String(e?.message ?? e); if (why !== this.localErr) this.log(`localWindows failed: ${this.localErr = why}`) } }   // 讀不到、逾時、這個平台沒有＝undefined；同一種原因只記一次
+  async #readLocal() { try { return await this.transport.localWindows?.() } catch (e) { const why = String(e?.message ?? e); if (why !== this.localErr) this.log(`localWindows failed: ${this.localErr = why}`) } }
   #applyLocal(locals, quiet = false) {
     if (locals === undefined) return; const next = overlayLocal(this.friends, this.selfNode, locals, this.cwdOf, this.localSeen)
     const names = (Array.isArray(locals) ? locals : []).map(w => w?.name).filter(n => typeof n === 'string' && n)
