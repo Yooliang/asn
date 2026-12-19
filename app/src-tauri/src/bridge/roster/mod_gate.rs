@@ -28,6 +28,51 @@ fn mod_takes_mail_at(dir: &Path, sid: &str, now_ms: u64, min: &[u64; 3]) -> bool
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SubmitBlock {
+    NoStatusFile,
+    Stale,
+    Waiting,
+    PluginTooOld(String),
+    NoChannel,
+}
+
+impl SubmitBlock {
+    pub fn log_text(&self) -> String {
+        match self {
+            SubmitBlock::NoStatusFile => "外掛狀態檔不存在，這個視窗沒有載入 ASN 外掛".into(),
+            SubmitBlock::Stale => "外掛狀態檔過期、已結束或讀不了".into(),
+            SubmitBlock::Waiting => "視窗在等本人回應".into(),
+            SubmitBlock::PluginTooOld(v) => format!("外掛版本 {v} 低於 {}", SUBMIT_MOD_MIN.map(|n| n.to_string()).join(".")),
+            SubmitBlock::NoChannel => "橋沒有直送外掛的通道".into(),
+        }
+    }
+}
+
+pub fn mod_submit_block(dir: &Path, sid: &str, now_ms: u64) -> SubmitBlock {
+    let path = dir.join(format!("{sid}.json"));
+    if !valid_sid(sid) || !path.exists() {
+        return SubmitBlock::NoStatusFile;
+    }
+    if read_mod_status(&path, sid, now_ms).is_none() {
+        return SubmitBlock::Stale;
+    }
+    let Some(v) = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) else { return SubmitBlock::Stale };
+    if v.get("state").and_then(Value::as_str) == Some("waiting_user") || v.get("waitingTool").is_some() {
+        return SubmitBlock::Waiting;
+    }
+    let plugin = v.get("plugin").and_then(Value::as_str).unwrap_or("");
+    if mod_takes_mail_at(dir, sid, now_ms, &SUBMIT_MOD_MIN) {
+        return SubmitBlock::NoChannel;
+    }
+    let shown: String = plugin.strip_prefix("asn@").unwrap_or("").chars().filter(|c| c.is_ascii_digit() || *c == '.').take(24).collect();
+    SubmitBlock::PluginTooOld(if shown.is_empty() { "不明".into() } else { shown })
+}
+
+pub fn mod_status_loaded(dir: &Path, sid: &str, now_ms: u64) -> bool {
+    valid_sid(sid) && read_mod_status(&dir.join(format!("{sid}.json")), sid, now_ms).is_some()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FlightView {
     Answered(bool, String),
     Waiting(String),

@@ -260,10 +260,9 @@ test('m.js 第一批：已搬的指令不再直接 invoke、走具名出口', ()
   const ask = src(path.join(UI, 'lib/notice/ask-session.mjs'))
   assert.equal((ask.match(/api\.permReqList\(\)/g) ?? []).length, 3)
   assert.equal((ask.match(/api\.permReqDecide\(args\)/g) ?? []).length, 1)
-  assert.equal((ask.match(/出口已留警告記錄，下一輪再查/g) ?? []).length, 3)
+  assert.equal((ask.match(/出口已留警告記錄，下一輪再查/g) ?? []).length, 2)
 })
 
-// ---- ⑪：m.js 第二批（安裝並登入、啟動與前景狀態、連結、啟動器、推播、手機更新）的出口：指令名與參數形狀與以前直接 invoke 時完全相同 ----
 test('手機第二批出口：指令名與參數形狀不變', async () => {
   const calls = []
   const m = await load(async (cmd, args) => { calls.push([cmd, args]); return null })

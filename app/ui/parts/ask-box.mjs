@@ -6,6 +6,7 @@ import { HELD_HINT } from '../lib/notice/held.mjs'
 import { TEXT, ruleSegments } from '../lib/notice/perm-ask.mjs'
 import { AsnButton, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { LineIcon } from '../lib/chat/line-icons.mjs'
+import { AsnLoginCode } from './login-code-box.mjs'
 
 export const AsnAskBody = {
   name: 'AsnAskBody',
@@ -46,7 +47,7 @@ export const AsnAskBody = {
 
 export const AsnAskBox = {
   name: 'AsnAskBox',
-  components: { AsnAskBody, AsnButton, AsnNote, LineIcon },
+  components: { AsnAskBody, AsnLoginCode, AsnButton, AsnNote, LineIcon },
   props: {
     box: { type: Object, required: true },
     body: { type: Object, default: null },
@@ -55,7 +56,8 @@ export const AsnAskBox = {
   template: `<section class="asn-askbox" :class="{ 'is-danger': box.tone === 'danger' }" :aria-label="box.title">
       <h3 class="asn-askbox-h"><line-icon name="hand" :size="18"></line-icon><span>{{ box.title }}</span></h3>
       <div class="asn-askbox-bd">
-        <asn-ask-body v-if="body" v-bind="body"></asn-ask-body>
+        <asn-login-code v-if="body && body.ask.cur.login" :ask="body.ask" :acts="body.acts"></asn-login-code>
+        <asn-ask-body v-else-if="body" v-bind="body"></asn-ask-body>
         <asn-note v-if="box.away">{{ box.away }}</asn-note>
         <asn-button class="asn-askbox-go" v-if="box.open" :disabled="box.openOff" @click="$emit('open')">{{ box.open }}</asn-button>
         <button type="button" class="asn-askbox-link" v-if="box.see" @click="$emit('open')">{{ box.see }}</button>
