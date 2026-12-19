@@ -282,7 +282,7 @@ test('#1860H 接線：list.js 與 m.js 都用同一個 createReplaceFlow／syncA
     assert.doesNotMatch(s.replace(/\/\/.*$/gm, ''), /invoke\('relay_device_replace/, f + ' 要走出口')
   }
   assert.match(src('parts/device-detail.mjs'), /data-replace/)
-  assert.match(src('lib/settings/settings-panel.mjs'), /<asn-device-replace\b[^>]*:cards="rp\.cards"[^>]*@pick="\(id, old\) => act\('replace-pick'/); assert.match(src('pages/list/list.html'), /goNotice\(noticeSelRow\.go\)/)
+  assert.match(src('lib/settings/settings-panel.mjs'), /<asn-device-replace\b[^>]*:cards="rp\.cards"[^>]*@pick="\(id, old\) => act\('replace-pick'/); assert.match(src('pages/list/list.html'), /<asn-notice-detail [^>]*@go="goNotice"/); assert.match(src('parts/notice-detail.mjs'), /\$emit\('go', row\.go\)/)
   assert.match(jsSource('ui/pages/list/list.js'), /case 'replace-do'/); assert.match(jsSource('ui/pages/list/list.js'), /case 'replace-keep'/)
   const p = src('lib/settings/settings-panel.mjs'); assert.ok(p.indexOf('<asn-device-list') > 0 && p.indexOf('<asn-device-replace') > 0 && p.indexOf('<asn-device-replace') < p.indexOf('<asn-device-list'))
 })

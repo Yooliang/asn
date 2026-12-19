@@ -6,7 +6,7 @@ export const AsnNoticeDetail = {
   components: { AsnButton, AsnStatus },
   props: {
     row: { type: Object, default: null },
-    emptyText: { type: String, default: '目前沒有通知。' },
+    emptyText: { type: String, default: '' },
   },
   emits: ['go'],
   setup() {

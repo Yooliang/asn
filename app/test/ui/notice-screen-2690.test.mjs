@@ -96,9 +96,9 @@ test('#2690 電腦的通知詳情頁用同一份判斷', () => {
   const [row] = noticeRows([{ k: 'them', id: 'n1', t: 1, kind: 'notice:waiting', text: STUCK }])
   assert.equal(row.screen, SCREEN)
   assert.equal(noticeRows([{ k: 'them', id: 'n2', t: 1, kind: 'notice:quota', text: QUOTA }])[0].screen, '')
-  const html = jsSource('ui/pages/list/list.html')
-  assert.match(html, /v-if="noticeSelRow\.screen"><pre class="md-code"><code>\{\{ noticeSelRow\.screen \}\}<\/code><\/pre>/)
-  assert.match(html, /<div class="nt-body" v-else-if="noticeSelRow\.rest">/)
+  const html = jsSource('ui/parts/notice-detail.mjs')
+  assert.match(html, /v-if="row\.screen"><pre class="md-code"><code>\{\{ row\.screen \}\}<\/code><\/pre>/)
+  assert.match(html, /<div class="nt-body" v-else-if="row\.rest">/)
 })
 
 // ---------- 額度恢復 ----------

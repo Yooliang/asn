@@ -135,7 +135,6 @@ test('守門：大分頁有「通知」（最後一格，和手機一樣，#1429
   assert.ok(!/withNoticeGroup/.test(js), '電腦版名單不再用 withNoticeGroup')
   assert.match(js, /withoutNoticeItems\(rosterShownGroups\(activeFriends\(friendsAct\.value\), o\)\)/, '名單（含搜尋）拿掉通知對話')
   assert.match(js, /archivedFriends\(friendsAct\.value\), o\)\.flatMap\(g => g\.items\)\.filter\(f => !isNoticeFriend\(f\)\)/, '已封存組也不放通知')
-  // 通知清單與通知內容兩塊：不能有 v-html
   const list = html.slice(html.indexOf('<asn-notice-feed-list v-if="tab === \'notice\''), html.indexOf('<div class="c-foot">'))
   const pane = read('parts/notice-detail.mjs')
   for (const [name, part] of [['通知清單', list], ['通知內容', pane]]) {

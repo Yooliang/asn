@@ -72,7 +72,7 @@ test('_5382_沒有通知時顯示空狀態_兩種句子由呼叫端給', () => {
   assert.equal(a.find('.nt-none').textContent, '從左邊選一則通知。')
   assertNoEl(a, '.nt-h')
   a.unmount()
-  const b = mountComponent(AsnNoticeDetail, { row: null })
+  const b = mountComponent(AsnNoticeDetail, { row: null, emptyText: '目前沒有通知。' })
   assert.equal(b.find('.nt-none').textContent, '目前沒有通知。')
   b.unmount()
 })
