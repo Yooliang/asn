@@ -54,3 +54,10 @@ test('#4366 選項框自己畫面裡的警示與小字三個 class 歸不納入-
     assert.ok(!inventory.classes['六處待搬'].includes(name), `${name} 不該在六處待搬`)
   }
 })
+
+test('#4366 舊 class 層沒有待搬：older-note、op-strip、term-view-ask 是元件自己的畫面，歸不納入-元件內', () => {
+  assert.deepEqual(inventory.classes['六處待搬'], [])
+  for (const name of ['older-note', 'op-strip', 'term-view-ask']) {
+    assert.ok(inventory.classes['不納入-元件內'].includes(name), `${name} 要在不納入-元件內`)
+  }
+})
