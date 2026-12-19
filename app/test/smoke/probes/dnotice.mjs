@@ -52,7 +52,7 @@ export const dnoticeProbeSource = ({ dnotice }) => `(async () => {
     const bubbles = () => [...page().querySelectorAll('.msg .m-body')];
     for (let i = 0; i < 40 && !(page() && bubbles().length >= 4 && badge() === ''); i++) await sleep(100);
     if (!listShown(list) || !shown(page())) return { ok: false, why: '窄視窗的通知分頁應該是整頁的手機通知頁' };
-    if (page().querySelector('.m-chathead .m-title')?.textContent.trim() !== '通知') return { ok: false, why: '通知頁標題列應寫「通知」' };
+    if (page().querySelector('.m-head .m-title')?.textContent.trim() !== '通知') return { ok: false, why: '通知頁標題列應寫「通知」' };
     if (document.querySelector('.asn-notice-feed.list, .nt-row, .asn-notice-detail')) return { ok: false, why: '窄視窗不該再有電腦版的通知清單或右邊內容' };
     const nChips = [...page().querySelectorAll('.nt-chips .nt-chip')].map(e => e.textContent.trim()).join('／');
     if (nChips !== '全部／卡住／登入／額度／安全／交接／其他') return { ok: false, why: '窄視窗通知頁的分類小籤不對：' + nChips };

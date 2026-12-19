@@ -218,7 +218,7 @@
         </section>
         <section class="m-pgin m-chat" aria-label="通知" v-if="paneOnly !== '' && !fourthViewing">
           <asn-notice-page :rows="localNotices" :confirm="localConfirm" :chat="narrowNotice.chat" :me="me" :log="narrowNotice.log" :friend-av="narrowNotice.chat ? avOf(narrowNotice.chat) : ''" :me-av="meAv" :pane="narrowNotice.pane" :photo-api="photoApi" :hint-names="friends" :load-older="loadOlder" :unread-count="noticeUnreadN"
-            @mark-all="markAllNotices" @action="actLocalNotice" @dismiss="dismissLocalNotice" @yes="confirmLocalNotice" @no="cancelLocalNotice" @go="goNotice"></asn-notice-page>
+            @avatar="pickTop('settings')" @mark-all="markAllNotices" @action="actLocalNotice" @dismiss="dismissLocalNotice" @yes="confirmLocalNotice" @no="cancelLocalNotice" @go="goNotice"></asn-notice-page>
         </section>
         <asn-notice-feed-list v-if="tab === 'notice' && paneOnly === ''" v-model:cat="noticeView.cat" :cats="NOTICE_CATS" :rows="noticeShown" :unread-count="noticeUnreadN" :sel-key="ui.mode === 'merged' && ui.active === NOTICE_TAB ? noticeView.sel : ''" @open="openNoticeRow" @mark-all="markAllNotices">
             <template v-if="noticeView.cat === 'all'"><asn-notice-list :rows="localNotices" :confirm="localConfirm" @action="actLocalNotice" @dismiss="dismissLocalNotice" @yes="confirmLocalNotice" @no="cancelLocalNotice"></asn-notice-list></template>
