@@ -10,12 +10,18 @@ pub(super) const BYPASS_NOTE: &str = "原本的視窗是「略過所有確認」
 
 pub(super) fn last_mode(transcript: &Path) -> Option<String> {
     let file = std::fs::File::open(transcript).ok()?;
+    let mut reader = std::io::BufReader::new(file);
     let mut last = None;
-    for line in std::io::BufReader::new(file).lines().map_while(Result::ok) {
-        if !line.contains("\"permission-mode\"") {
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        if reader.read_until(b'\n', &mut line).ok()? == 0 {
+            break;
+        }
+        if !line.windows(17).any(|w| w == b"\"permission-mode\"") {
             continue;
         }
-        let Ok(v) = serde_json::from_str::<serde_json::Value>(&line) else { continue };
+        let Ok(v) = serde_json::from_slice::<serde_json::Value>(&line) else { continue };
         if v.get("type").and_then(|t| t.as_str()) == Some("permission-mode") {
             if let Some(m) = v.get("permissionMode").and_then(|m| m.as_str()) {
                 last = Some(m.to_string());

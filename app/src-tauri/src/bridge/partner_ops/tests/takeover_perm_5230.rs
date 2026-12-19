@@ -86,3 +86,19 @@ fn _5230_對話檔讀不到模式_白話提示且不加旗標() {
     assert!(perm_args_from_argv(&argv).is_empty(), "{argv:?}");
     assert!(v["note"].as_str().unwrap().contains("沒讀到原本視窗的權限模式"), "{v}");
 }
+
+#[test]
+fn _5230_對話檔中間有一行壞掉_跳過那行_仍取最後的模式() {
+    let c = case();
+    plain_cmd(&c);
+    modes(&c, &["auto"]);
+    let dir = c.r.projects.join(project_dir_name(&c.r.work.to_string_lossy()));
+    let file = std::fs::read_dir(&dir).unwrap().next().unwrap().unwrap().path();
+    let mut bytes = std::fs::read(&file).unwrap();
+    bytes.extend_from_slice(b"{\"type\":\"user\",\"text\":\"\xff\xfe\"}\n");
+    bytes.extend_from_slice(b"{\"type\":\"permission-mode\",\"permissionMode\":\"manual\",\"sessionId\":\"sid-220\"}\n");
+    std::fs::write(&file, bytes).unwrap();
+    let v = run(&c);
+    let argv = launched(&c, &v);
+    assert!(perm_args_from_argv(&argv).is_empty(), "{argv:?}");
+}
