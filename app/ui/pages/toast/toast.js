@@ -1,4 +1,5 @@
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
+import { autoAvatarDataUrl, isAvatarDataUrl } from '../../lib/avatar/avatar.mjs'
 import { currentAvatarStyle, loadAvatarStyle } from '../../lib/avatar/avatar-style.mjs'
 import { toastView } from '../../lib/notice/toast-notify.mjs'
 import { toastApi } from '../../lib/core/tauri.mjs'
@@ -7,7 +8,7 @@ installUiLog({ source: 'toast' })
 
 const { createApp } = Vue
 await loadAvatarStyle(currentAvatarStyle())
-const t = toastView(new URLSearchParams(location.search))
+const t = toastView(new URLSearchParams(location.search), { isAvatarDataUrl, autoAvatarDataUrl })
 
 createApp({
   setup() {
