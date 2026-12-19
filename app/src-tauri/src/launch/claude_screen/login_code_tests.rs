@@ -115,7 +115,7 @@ fn _3867_第一次啟動的畫面仍要整頁結構都對() {
 }
 
 #[test]
-fn _3867_授權路徑兩種開頭都認_後面只能是結尾或分隔() {
+fn _3867_授權路徑兩種開頭都認_後面只接查詢或結尾() {
     let cai = with("https://claude.ai/oauth/authorize?", "https://claude.com/cai/oauth/authorize?");
     assert_eq!(kind_of(&cai), Some(K::LoginCode));
     assert_eq!(kind_of(&with("https://claude.ai/oauth/authorize?", "https://claude.com/cai/oauth/authorize#")), Some(K::LoginCode));
@@ -124,6 +124,10 @@ fn _3867_授權路徑兩種開頭都認_後面只能是結尾或分隔() {
         ("別的前綴", with("https://claude.ai/oauth/authorize?", "https://claude.com/other/oauth/authorize?")),
         ("非官方網域加 cai 路徑", with("https://claude.ai/oauth/authorize?", "https://example.test/cai/oauth/authorize?")),
         ("官方網域藏在別的網域前段", with("https://claude.ai/oauth/authorize?", "https://claude.com.example.test/cai/oauth/authorize?")),
+        ("路徑後面接斜線", with("https://claude.ai/oauth/authorize?", "https://claude.ai/oauth/authorize/x?")),
+        ("路徑後面接點點", with("https://claude.ai/oauth/authorize?", "https://claude.ai/oauth/authorize/../x?")),
+        ("路徑後面接編碼點點", with("https://claude.ai/oauth/authorize?", "https://claude.ai/oauth/authorize/%2e%2e/x?")),
+        ("cai 路徑後面接斜線", with("https://claude.ai/oauth/authorize?", "https://claude.com/cai/oauth/authorize/../x?")),
     ];
     for (name, text) in cases {
         assert_ne!(kind_of(&text), Some(K::LoginCode), "{name}");

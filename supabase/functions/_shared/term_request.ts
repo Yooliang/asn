@@ -29,8 +29,10 @@ const ERROR_TEXT: Record<string, string> = {
   rate_limited: "請求太多次了，請稍後再試",
   unsupported: "這台的版本還不能把這種提示傳到別台",
   no_viewer: "目前沒有能顯示這種提示的設備在線",
+  bad_cipher: "密文格式不對",
+  already_answered: "這筆請求已經回覆過了",
 };
-const STATUS: Record<string, number> = { forbidden: 403, not_found: 404, bad_request: 400, bad_choice: 400, hash_mismatch: 409, busy: 409, rate_limited: 429, unsupported: 409, no_viewer: 409 };
+const STATUS: Record<string, number> = { forbidden: 403, not_found: 404, bad_request: 400, bad_choice: 400, hash_mismatch: 409, busy: 409, rate_limited: 429, unsupported: 409, no_viewer: 409, already_answered: 409 };
 export const fail = (code: string): Reply => ({ status: STATUS[code] ?? 400, body: { error: code, detail: ERROR_TEXT[code] ?? code } });
 
 const call = rpcCall(fail, true);
