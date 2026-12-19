@@ -27,10 +27,14 @@ const importViolations = source => {
   return violations
 }
 test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m-body）、值與畫面規範第五節一致，全樹其他 CSS 不重定義', () => {
-  const defs = fsDefinitions(read('ui/themes/base/kit.css'))
+  const kit = read('ui/themes/base/kit.css')
+  const defs = fsDefinitions(kit)
   for (const tokenName of Object.keys(FS_TOKENS)) {
     assert.deepEqual(defs.filter(d => d.token === tokenName).map(d => d.value), [FS_ROOT_TOKENS[tokenName], FS_TOKENS[tokenName]], `${tokenName} 應在 kit.css 恰定義兩次（:root ${FS_ROOT_TOKENS[tokenName]}、.m-body ${FS_TOKENS[tokenName]}）`)
   }
+  const declText = tokens => Object.entries(tokens).map(([name, value]) => `${name}:${value}`).join('; ')
+  assert.match(kit, new RegExp(':root\\{[^}]*' + declText(FS_ROOT_TOKENS)), ':root 那組字級變數要真的寫在 :root 區塊裡，選擇器對調不算')
+  assert.match(kit, new RegExp('\\.m-body\\{[^}]*' + declText(FS_TOKENS)), '.m-body 那組字級變數要真的寫在 .m-body 區塊裡，選擇器對調不算')
   const cssFiles = fs.readdirSync(path.join(root, 'ui'), { recursive: true })
     .map(f => String(f).split(path.sep).join('/'))
     .filter(f => f.endsWith('.css') && f !== 'themes/base/kit.css')
