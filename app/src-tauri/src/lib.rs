@@ -26,10 +26,8 @@ mod attach_cache;
 #[path = "accounts/auth_notice.rs"] mod auth_notice;
 #[path = "media/avatar.rs"] mod avatar;
 #[path = "mailroom/bell.rs"] mod bell;
-#[cfg(test)] #[path = "mailroom/presence_conn.rs"] mod presence_conn;
-#[cfg(test)] #[path = "mailroom/presence_wire.rs"] mod presence_wire;
-#[cfg(test)] #[path = "mailroom/presence_conn_tests.rs"] mod presence_conn_tests;
-#[cfg(test)] #[path = "mailroom/presence_wire_tests.rs"] mod presence_wire_tests;
+#[cfg(desktop)] #[path = "mailroom/presence_conn.rs"] mod presence_conn; #[cfg(desktop)] #[path = "mailroom/presence_wire.rs"] mod presence_wire; #[cfg(desktop)] #[path = "mailroom/presence_pace.rs"] mod presence_pace; #[cfg(desktop)] #[path = "mailroom/presence_view.rs"] mod presence_view; #[cfg(desktop)] #[path = "mailroom/presence_run.rs"] mod presence_run;
+#[cfg(test)] #[path = "mailroom/presence_conn_tests.rs"] mod presence_conn_tests; #[cfg(test)] #[path = "mailroom/presence_wire_tests.rs"] mod presence_wire_tests; #[cfg(test)] #[path = "mailroom/presence_pace_tests.rs"] mod presence_pace_tests; #[cfg(test)] #[path = "mailroom/presence_view_tests.rs"] mod presence_view_tests; #[cfg(test)] #[path = "mailroom/presence_run_tests.rs"] mod presence_run_tests;
 #[path = "paths/datadir.rs"] mod datadir;
 #[cfg(test)] #[path = "util/test_guard.rs"]
 mod test_guard;
