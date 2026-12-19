@@ -16,7 +16,7 @@ test('#4308 site_console 的測試有 CI 在跑，改壞會紅', () => {
   let start = at
   while (start > 0 && !/^\s+- /.test(lines[start])) start--
   let end = at + 1
-  while (end < lines.length && !/^\s+- /.test(lines[end])) end++
+  while (end < lines.length && !/^\s+- /.test(lines[end]) && !/^ {0,2}\S/.test(lines[end])) end++
   const step = lines.slice(start, end).join('\n')
   assert.match(step, /^\s+run: node --test\s*$/m, '這一步要跑 node --test')
   assert.doesNotMatch(step, /continue-on-error|\|\| true|set \+e|^\s+if:/m, '這一步不准吞掉失敗或被條件略過')

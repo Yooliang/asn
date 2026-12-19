@@ -144,6 +144,7 @@ impl Core {
         let mut upload: Vec<Window> = self.roster.iter().filter(|w| !w.partner_id.as_ref().is_some_and(|id| withheld.contains(id))).cloned().collect();
         self.known.display_windows(&mut upload, crate::bridge::name_gate::display_effective());
         let unreported: Vec<String> = upload.iter().filter_map(|w| w.partner_id.as_ref().filter(|id| self.identity.is_unreported(id)).map(|id| id.to_string())).collect();
+        self.relay.offer_presence_states(roster::presence_states(&upload, &unreported));
         let flags = self.remote_flags();
         let mut body = roster::assemble_roster_body(roster::RosterBodyParts {
             windows: &upload,

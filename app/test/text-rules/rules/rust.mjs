@@ -163,7 +163,7 @@ export default {
   'app/src-tauri/src/launch/mod.rs': [
     { op: 'match', pat: /relay\.signed_optional\("launch", Some\(body\), token\)/, why: '#380 #1753 開新夥伴與各電腦啟動設定都走共用簽章函式，而且 lib.rs 的命令真的把簽章交進去', from: 'guard-1808-g8-owner-sign.test.mjs:71', lf: true },
     { op: 'match', pat: /relay\.signed_optional\("launchers", body, token\)/, why: '#380 #1753 開新夥伴與各電腦啟動設定都走共用簽章函式，而且 lib.rs 的命令真的把簽章交進去', from: 'guard-1808-g8-owner-sign.test.mjs:72', lf: true },
-    { op: 'match', pat: /cwds::add_validated\(&data_dir, &cwd\)/, why: 'Rust 接線：加入與整份存檔都經過驗證函式；使用時的三道檢查沒被拿掉', from: 'launch-cwd-list-1548.test.mjs:92', lf: true },
+    { op: 'match', pat: /cwds::add_validated\(&data_dir, &cwd, root_consented\)/, why: 'Rust 接線：加入與整份存檔都經過驗證函式；使用時的三道檢查沒被拿掉', from: 'launch-cwd-list-1548.test.mjs:92', lf: true },
     { op: 'match', pat: /cwds::check_prefs_write\(current, &prefs\)/, why: 'Rust 接線：加入與整份存檔都經過驗證函式；使用時的三道檢查沒被拿掉', from: 'launch-cwd-list-1548.test.mjs:93', lf: true },
   ],
   'app/src-tauri/src/launch/pi.rs': [

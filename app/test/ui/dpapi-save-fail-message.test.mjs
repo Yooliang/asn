@@ -38,7 +38,8 @@ test('解密失敗：取 GetLastError 並寫 ui.log（不上畫面，字不變�
 
 test('dpapi_log 寫進 ui.log（不是只有 stderr），錯誤碼格式由純函式產生', () => {
   const log = auth.split('fn dpapi_log(')[1].split('\n}\n')[0]
-  assert.match(log, /crate::ui_log::append\(dir/)
+  assert.match(log, /crate::auth_notice::append_line\(dir/)
+  assert.doesNotMatch(log, /crate::ui_log/)
   assert.match(log, /dpapi_err_line\(op, code\)/)
   assert.match(auth, /format!\("Windows \{op\}失敗 0x\{code:08X\}"\)/)
 })

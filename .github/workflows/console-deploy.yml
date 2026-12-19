@@ -1,0 +1,177 @@
+name: console-deploy
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'site_console/public/**'
+      - 'site_console/firebase.json'
+      - 'site_console/.firebaserc'
+      - 'release/FIREBASE_TOOLS_VERSION'
+      - '.github/workflows/console-deploy.yml'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: console-deploy-dryrun-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  scope:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      core: ${{ steps.s.outputs.core }}
+    steps:
+      - if: github.event_name == 'pull_request'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            ci
+            build/lib
+            .github/workflows
+
+      - id: s
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+          MERGE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          core=true
+          if [ "$EVENT" = "pull_request" ]; then
+            echo "本輪測的合併提交：pull/$PR/merge=$MERGE_SHA"
+            if files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')" && [ -n "$files" ]; then
+              if scoped="$(printf '%s\n' "$files" | env -u GH_TOKEN node ci/scope.mjs --workflow .github/workflows/console-deploy.yml)" && [ "$scoped" = run=false ]; then core=false; fi
+            fi
+          fi
+          echo "core=$core" >> "$GITHUB_OUTPUT"
+          echo "這一輪：core=$core" >> "$GITHUB_STEP_SUMMARY"
+
+  console-dryrun:
+    needs: scope
+    if: ${{ needs.scope.outputs.core == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+
+      - name: firebase 設定檢查（不登入）
+        run: |
+          set -euo pipefail
+          FB_VER="$(grep -v '^#' release/FIREBASE_TOOLS_VERSION | tr -d '[:space:]')"
+          echo "firebase-tools 固定版本：$FB_VER"
+          test "$(npx --yes "firebase-tools@$FB_VER" --version)" = "$FB_VER"
+          node --input-type=module -e '
+            import fs from "node:fs"
+            import path from "node:path"
+            const cfg = JSON.parse(fs.readFileSync("site_console/firebase.json", "utf8"))
+            const h = cfg.hosting
+            if (!h || h.target !== "console" || typeof h.public !== "string") throw new Error("firebase.json 的 hosting 不是 target console 加 public 目錄")
+            const dir = path.join("site_console", h.public)
+            if (!fs.statSync(dir).isDirectory()) throw new Error("public 目錄不存在：" + dir)
+            const html = fs.readFileSync(path.join(dir, "index.html"), "utf8")
+            if (!html.includes("<title>ASN 主控台</title>")) throw new Error("index.html 標題不是 ASN 主控台")
+            const refs = [...html.matchAll(/(?:href|src)="([^"]+)"/g)].map(m => m[1]).filter(r => !/^(https?:|data:|#)/.test(r))
+            for (const r of refs) if (!fs.existsSync(path.join(dir, r))) throw new Error("index.html 引用的本地檔不存在：" + r)
+            const rc = JSON.parse(fs.readFileSync("site_console/.firebaserc", "utf8"))
+            if (rc.projects?.default !== "asnmessenger") throw new Error(".firebaserc 的預設專案不是 asnmessenger")
+            if (!(rc.targets?.asnmessenger?.hosting?.console ?? []).includes("asn-console")) throw new Error(".firebaserc 的 console target 不是 asn-console")
+            console.log("firebase.json 可解析；public =", dir, "；本地引用", refs.length, "個都在")
+          '
+
+  console-deploy:
+    needs: console-dryrun
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: site-deploy
+    concurrency:
+      group: console-deploy-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+
+      - name: 寫入部署憑證暫存檔
+        env:
+          SA_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ASNMESSENGER }}
+        run: |
+          set -euo pipefail
+          test -n "$SA_JSON"
+          umask 077
+          printf '%s' "$SA_JSON" > "$RUNNER_TEMP/firebase-sa.json"
+          chmod 600 "$RUNNER_TEMP/firebase-sa.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-sa.json" >> "$GITHUB_ENV"
+
+      - name: 部署到 Firebase Hosting
+        run: |
+          set -euo pipefail
+          FB_VER="$(grep -v '^#' release/FIREBASE_TOOLS_VERSION | tr -d '[:space:]')"
+          cd site_console
+          npx --yes "firebase-tools@$FB_VER" deploy --only hosting:console --project asnmessenger --non-interactive
+
+      - name: 線上核對
+        run: |
+          set -euo pipefail
+          node --input-type=module -e '
+            let last = ""
+            for (let i = 0; i < 10; i++) {
+              try {
+                const res = await fetch("https://asn-console.web.app/", { cache: "no-store" })
+                const body = await res.text()
+                if (res.ok && body.includes("<title>ASN 主控台</title>")) { console.log("線上首頁核對通過"); process.exit(0) }
+                last = "狀態 " + res.status
+              } catch (e) { last = String(e) }
+              await new Promise(r => setTimeout(r, 6000))
+            }
+            throw new Error("線上核對沒過：" + last)
+          '
+
+      - name: 刪除憑證暫存檔
+        if: always()
+        run: |
+          set -euo pipefail
+          rm -f "$RUNNER_TEMP/firebase-sa.json"
+
+  console-gate:
+    needs:
+      - scope
+      - console-dryrun
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: 彙總各項檢查的結果
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          bad="$(printf '%s' "$NEEDS" | jq -rn 'input | (if .scope.result == "success" then empty else "scope：\(.scope.result // "沒有結果")" end), (to_entries[] | select(.key != "scope" and .value.result != "success" and .value.result != "skipped") | "\(.key)：\(.value.result)")')" || bad="讀不到前面各項的結果"
+          if [ -n "$bad" ]; then
+            printf '這些檢查沒過：\n%s\n' "$bad" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "全部通過，或依改動不需要跑" | tee -a "$GITHUB_STEP_SUMMARY"
