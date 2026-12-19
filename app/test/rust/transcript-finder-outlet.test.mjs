@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { rustProd, isRustTestFile } from '../helpers/hint-registry-scan.mjs'
+import { rustProd, isRustTestFile } from '../helpers/rust-source-scan.mjs'
 
 const SRC = fileURLToPath(new URL('../../src-tauri/src/', import.meta.url))
 const OUTLET = 'launch/resume.rs'

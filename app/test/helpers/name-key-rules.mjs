@@ -1,7 +1,7 @@
 // 名字當鍵守門（#2479）的規則 R1～R8。每條規則是純函式：給「去掉註解的程式碼」，回傳命中的位置清單。
 // 規則目的：認人一律拿夥伴代號比對、當鍵；名字只在核准的入口換成代號。
 // 名字詞表在 name-key-words.mjs（各規則共用）；R2 在 name-key-r2.mjs。
-import { rustShape } from './hint-registry-scan.mjs'
+import { rustShape } from './rust-source-scan.mjs'
 import { NAME_WORD, P_PARAMS, LOOKUP_ENDINGS } from './name-key-words.mjs'
 import { findR2, isPageFile, isR2NonPartnerFile } from './name-key-r2.mjs'
 import { paramRange } from './name-key-parens.mjs'
