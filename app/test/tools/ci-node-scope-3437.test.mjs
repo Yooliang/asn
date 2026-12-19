@@ -103,9 +103,9 @@ test('#3437 plugins 兩組測試的匯入不出各自資料夾（匯入推導，
     }
   }
   const local = new Set(fs.readdirSync(new URL('plugins/muse/', repo)).filter(f => f.endsWith('.py')).map(f => f.slice(0, -3)))
-  const stdlib = spawnSync('python3', ['-c', 'import sys; print("\\n".join(sorted(sys.stdlib_module_names)))'], { encoding: 'utf8' })
-  assert.equal(stdlib.status, 0, 'python3 讀不到標準函式庫清單')
-  const allowed = new Set([...local, ...stdlib.stdout.split('\n').filter(Boolean)])
+  const stdlib = ['python3', 'python'].map(cmd => spawnSync(cmd, ['-c', 'import sys; print("\\n".join(sorted(sys.stdlib_module_names)))'], { encoding: 'utf8' })).find(r => r.status === 0)
+  assert.ok(stdlib, 'python3／python 讀不到標準函式庫清單')
+  const allowed = new Set([...local, ...stdlib.stdout.split(/\r?\n/).filter(Boolean)])
   const pyFiles = [...walk('plugins/muse/', '.py')]
   assert.ok(pyFiles.length >= 8, `plugins/muse 只找到 ${pyFiles.length} 支 .py`)
   for (const file of pyFiles) {
@@ -185,8 +185,8 @@ test('#3437 彙總工作頂著必過名稱 node-test：拆出去的兩組紅了�
   assert.equal(env.NODE, '${{ needs.node-test-run.result }}')
   assert.equal(env.PLUGIN, '${{ needs.plugin-tests.result }}')
   assert.equal(env.CONSOLE_TESTS, '${{ needs.console-tests.result }}')
-  const run = stepsOf(gate)[0].run
-  const bash = ['/bin/bash', '/usr/bin/bash'].find(p => fs.existsSync(p))
+  const run = stepsOf(gate)[0].run.replace(/\r/g, '')
+  const bash = ['/bin/bash', '/usr/bin/bash', 'bash'].find(p => spawnSync(p, ['-c', 'exit 0']).status === 0)
   assert.ok(bash, '找不到 bash 跑彙總那段 shell')
   const judge = (SCOPE, PLUGINS, CONSOLE, NODE, PLUGIN, CONSOLE_TESTS) =>
     spawnSync(bash, ['-e', '-c', run], { encoding: 'utf8', env: { ...process.env, SCOPE, PLUGINS, CONSOLE, NODE, PLUGIN, CONSOLE_TESTS } }).status

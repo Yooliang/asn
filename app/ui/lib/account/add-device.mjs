@@ -64,6 +64,7 @@ export const ADD_TEXT = Object.freeze({
   noAccount: '不掛帳號',
   idLabel: '節點代號（可留空，系統自動取）',
   pairTo: '配對到帳號：',
+  againNote: '這個帳號已經有雲端了。只是要替同一個雲端代理加夥伴，請回上一頁按「加入夥伴」。真的要再配一個時注意：把下面的說明或密碼貼到已經有 ASN 設定的環境，會蓋掉舊設定，舊夥伴可能就連不上。',
   checking: '正在確認設備碼…',
   joining: '加入中…',
   hostJoined: name => `已讓「${name}」加入。它幾秒內會自己啟動，之後開機也會自己跑。`,
@@ -79,7 +80,7 @@ export const ADD_TEXT = Object.freeze({
 })
 
 const blank = () => ({
-  page: '', way: 'code', from: 'agent', bind: null, vendor: '', copied: '', note: '',
+  page: '', way: 'code', from: 'agent', bind: null, vendor: '', again: false, copied: '', note: '',
   boxes: emptyBoxes(), focus: 0, checking: false, req: null, name: '', nodeId: '', account: null, msg: '',
   secret: null, reveal: false, joinedText: '', clipNote: '', clipKind: '',
 })
@@ -117,13 +118,14 @@ export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o
   const reset = () => { ask++; epoch++; failed.clear(); Object.assign(s, blank()) }
   const clearCode = msg => { ask++; failed.clear(); Object.assign(s, { boxes: emptyBoxes(), focus: 0, checking: false, req: null, name: '', nodeId: '', msg }) }
 
-  function start(page, { bind, vendor } = {}) {
+  function start(page, { bind, vendor, again } = {}) {
     reset()
     say('')
     void clearClipboard().then(ok => { if (!ok) say(ADD_TEXT.clipFail); else if (s.clipNote === ADD_TEXT.clipCleared) { s.clipNote = ''; s.clipKind = '' } })
     s.bind = cleanBind(bind)
     s.vendor = s.bind?.vendor ?? cleanVendor(vendor)
     s.account = s.bind
+    s.again = again === true && page === 'agent'
     s.from = page === 'host' ? 'host' : 'agent'
     s.page = page
   }

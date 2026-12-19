@@ -148,13 +148,12 @@ pub fn report_fail(f: SigningFail) {
 }
 
 #[cfg(feature = "gui")]
-fn append_line(dir: &Path, line: &str) {
+pub(crate) fn append_line(dir: &Path, line: &str) {
     let _ = crate::ui_log::append(dir, &[line.to_string()]);
 }
 
-/// 沒有視窗的版本（無 gui）沒有 ui_log：直接附加到同一個 ui.log（寫不進去就算了；超過 1 MB 只留後半）。手機有視窗，走上面的 ui_log::append（#2129 ①）
 #[cfg(not(feature = "gui"))]
-fn append_line(dir: &Path, line: &str) {
+pub(crate) fn append_line(dir: &Path, line: &str) {
     append_plain(dir, line);
 }
 
