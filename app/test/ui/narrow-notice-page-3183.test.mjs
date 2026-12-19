@@ -53,7 +53,7 @@ test('_3183_通知頁元件_沒有通知時寫還沒有通知', async () => {
 test('_3183_守門_電腦窄版掛和手機同一個通知頁元件_寬版與分開模式照舊是清單_手機樣式表在通知頁啟用', () => {
   const html = read('ui/pages/list/list.html'), js = read('ui/pages/list/list.js')
   const narrow = html.indexOf(`v-if="paneOnly !== '' && !fourthViewing"`)
-  assert.ok(narrow > 0 && narrow < html.indexOf(`<div class="list notice-list" v-if="tab === 'notice' && paneOnly === ''">`))
+  assert.ok(narrow > 0 && narrow < html.indexOf(`<asn-notice-feed-list v-if="tab === 'notice' && paneOnly === ''"`))
   assert.equal(html.split('<asn-notice-page ').length - 1, 1)
   assert.match(js, /extraPhoneCss: \(\) => paneOnly\.value !== ''/)
   assert.match(js, /const narrowNotice = reactive\(useNarrowNotice\(\{/)

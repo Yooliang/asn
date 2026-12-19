@@ -1649,6 +1649,15 @@
    "test": "test/ui/dialog-shell.test.mjs"
   },
   {
+   "key": "title|ui/parts/term-dialogs.mjs|<asn-pane-box title=\"row.prompt.title\">",
+   "kind": "title",
+   "file": "ui/parts/term-dialogs.mjs",
+   "anchor": "<asn-pane-box title=\"row.prompt.title\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/pane-box-5384.test.mjs"
+  },
+  {
    "key": "title|ui/parts/term-req-sheet.mjs|<asn-dialog title=\"flow.tq.cur.kind === 'answer' ? T.titleAnswer : T.titleSend\">",
    "kind": "title",
    "file": "ui/parts/term-req-sheet.mjs",

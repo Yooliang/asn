@@ -394,15 +394,13 @@ impl AcpAdmin for AcpAdminImpl {
 
     fn remove(&self, key: &WorkerKey) -> Result<Value, String> {
         let w = self.find(key).ok_or_else(|| self.missing(key))?;
-        // 名冊讀不到要和「不在名冊裡」分開講：讀不到時什麼都還沒動
         let (in_partners, in_adopted) = self.memberships(key, "移除")?;
         if !in_partners && !in_adopted {
             return Err(REMOVE_OUTSIDE_CONFIG.into());
         }
-        // 1. 結束程序（正在處理信件就整個不做）
         let pid = w.admin_remove()?;
         self.workers.lock().unwrap().retain(|s| s.key != *key);
-        let _ = self.events.send(EngineEvent::RosterChanged);
+        let _ = self.events.send(EngineEvent::RosterChanged("acp"));
         let half = |screen: &'static str, left: &'static str, e: String| {
             if let Some(env) = (self.adopt)() {
                 env.store.note(format!("acp: 移除只做到一半，程序已結束；{left}：{e}"));
@@ -440,7 +438,7 @@ impl AcpAdmin for AcpAdminImpl {
         drop(ws);
         w.start();
         env.store.note(format!("acp: 工作者 {current} 改名為 {new_name}（結束程序 pid={pid}，帶原本的對話重開）"));
-        let _ = self.events.send(EngineEvent::RosterChanged);
+        let _ = self.events.send(EngineEvent::RosterChanged("acp"));
         Ok(json!({ "kind": "acp", "pid": pid, "old_name": current, "new_name": new_name }))
     }
 
@@ -511,7 +509,7 @@ impl AcpAdmin for AcpAdminImpl {
         if let Err(e) = remember_adopted(&env.file, json!({ "name": name, "session_id": session_id, "cwd": cwd, "worker_id": cfg.worker_id })) {
             env.store.note(format!("acp: adopted roster not saved, this worker will not survive a restart: {e}"));
         }
-        let _ = env.events.send(EngineEvent::RosterChanged);
+        let _ = env.events.send(EngineEvent::RosterChanged("acp"));
         Ok(json!({ "kind": "adopt", "name": name, "already": false }))
     }
 }
