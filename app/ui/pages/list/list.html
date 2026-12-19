@@ -296,9 +296,9 @@
           <details class="tp-screen" v-else open><summary>終端最近畫面（只讀）</summary><pre class="term-prompt-text">{{ termPane.screen || '（目前讀不到畫面）' }}</pre></details>
         </div>
         <div class="tp-compose" v-if="termPaneRow.adopted">
-          <div class="tp-confirm" v-if="termSendConfirmView" role="group" aria-label="確認送字">
+          <asn-pane-box tone="confirm" label="確認送字" v-if="termSendConfirmView">
             <asn-term-send-body :view="termSendConfirmView" :st="termSend" @back="termSendBack" @phone="termSendPhone" @send="termSendConfirm"></asn-term-send-body>
-          </div>
+          </asn-pane-box>
           <asn-note v-if="termComposer.mode === 'locked'" action-label="允許…" @action="adoptUnlockAsk(termPaneRow, termComposer.unlock)">{{ termComposer.reason }}。</asn-note>
           <asn-note v-else-if="termComposer.mode === 'blocked'">{{ termComposer.reason }}</asn-note>
           <asn-term-send-form v-else :send="termSend" :draft="termSendDraft" :rows="2" :locked="Boolean(termSendConfirmView)" @ask="termSendAsk"></asn-term-send-form>

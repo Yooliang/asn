@@ -136,8 +136,9 @@
 .term-badge{position:absolute;top:-4px;right:-4px;min-width:12px;height:12px;border-radius:6px;font-size:9px;line-height:12px;text-align:center;font-weight:700}
 .term-prompt-rule{border-width:0;border-style:none;border-top-width:1px;border-top-style:solid;height:0;margin:5px 0}
 .term-prompt-text{margin:6px 0;padding:6px var(--sp-2);max-height:140px;overflow:auto;white-space:pre-wrap;word-break:break-word;font:12px/1.4 Consolas,monospace;border-width:1px;border-style:solid;border-radius:var(--radius-1)}
-.term-options{flex-direction:column;align-items:stretch;margin-bottom:var(--sp-2)}
+.term-options{display:flex;flex-direction:column;align-items:stretch;gap:var(--sp-1);margin-bottom:var(--sp-2)}
 .term-opt{text-align:left;justify-content:flex-start}
+.term-opt.on{outline-width:2px;outline-style:solid}
 .term-list-dlg .dlg-body{display:flex;flex-direction:column;gap:var(--sp-2)}
 .term-rows{list-style:none;margin:6px 0;padding:0}
 .term-row{display:flex;gap:10px;align-items:center;padding:var(--sp-1) 2px;border-bottom-width:1px;border-bottom-style:solid;font-size:13px}
@@ -164,12 +165,13 @@
 .tp-log li{display:flex;gap:var(--sp-2);justify-content:space-between;padding:var(--sp-1) 0;border-bottom-width:1px;border-bottom-style:dashed}
 .tp-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tp-st{font-style:normal;font-size:11px;white-space:nowrap}
-.tp-ask{margin:0 0 10px;padding:var(--sp-2);border-width:1px;border-style:solid;border-radius:var(--radius-1)}
-.tp-ask-title{margin:0 0 var(--sp-1);font-weight:700}
+.asn-pane-box{padding:var(--sp-2);border-width:1px;border-style:solid;border-radius:var(--radius-1)}
+.asn-pane-box--ask{margin:0 0 10px}
+.asn-pane-box--confirm{margin:0 0 var(--sp-2)}
+.asn-pane-box--confirm .term-prompt-text{max-height:clamp(48px,calc(100vh - 460px),140px)}
+.asn-pane-box-title{margin:0 0 var(--sp-1);font-weight:700}
 .tp-screen summary{cursor:pointer;font-size:12px}
 .tp-compose{border-top-width:1px;border-top-style:solid;padding:var(--sp-2) var(--sp-3);min-height:0;overflow-y:auto}
-.tp-confirm{margin:0 0 var(--sp-2);padding:var(--sp-2);border-width:1px;border-style:solid;border-radius:var(--radius-1)}
-.tp-confirm .term-prompt-text{max-height:clamp(48px,calc(100vh - 460px),140px)}
 .tp-compose .set-input{width:100%;box-sizing:border-box}
 .term-view{position:relative;flex:0 1 38%;display:flex;flex-direction:column;min-height:0;overflow:hidden;border-bottom-width:1px;border-bottom-style:solid}
 .term-view + .conv{min-height:72px}
