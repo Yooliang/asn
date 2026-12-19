@@ -51,12 +51,13 @@ const decodeEntities = text => text
 const tagAttrs = (html, name) => {
   const bare = html
     .replace(/<!--[\s\S]*?(?:--!?>|$)/g, '')
-    .replace(/<(script|textarea|title|style|template|noscript|xmp|iframe|noembed|noframes)\b(?:[^>"']|"[^"]*"|'[^']*')*>[\s\S]*?<\/\1\s*>/gi, '')
-    .replace(/<\/?[a-zA-Z][\w-]*(?:[^>"']|"[^"]*"|'[^']*')*>/g, tag => new RegExp(`^<\/?(?:link|base)\\b`, 'i').test(tag) ? tag : ' ')
-  return [...bare.matchAll(new RegExp(`<${name}\\b(?:[^>"']|"[^"]*"|'[^']*')*>`, 'gi'))].map(m => {
+    .replace(/<(script|textarea|title|style|template|noscript|xmp|iframe|noembed|noframes)(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>(?:[\s\S]*?<\/\1(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>|[\s\S]*$)/gi, '')
+    .replace(/<\/?[a-zA-Z][\w-]*(?:[^>"']|"[^"]*"|'[^']*')*>/g, tag => new RegExp(`^<\/?(?:link|base|plaintext)(?=[\\s/>])`, 'i').test(tag) ? tag : ' ')
+    .replace(/<plaintext(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>[\s\S]*$/i, '')
+  return [...bare.matchAll(new RegExp(`<${name}(?=[\\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>`, 'gi'))].map(m => {
     const attrs = {}
     for (const a of m[0].matchAll(/([a-zA-Z-]+)(?:[ \t\n\r\f]*=[ \t\n\r\f]*(?:"([^"]*)"|'([^']*)'|([^ \t\n\r\f>]+)))?/g)) if (!(a[1].toLowerCase() in attrs)) attrs[a[1].toLowerCase()] = decodeEntities(a[2] ?? a[3] ?? a[4] ?? '')
-    return attrs
+    return { attrs, at: m.index }
   })
 }
 const linkTags = html => tagAttrs(html, 'link')
@@ -72,9 +73,12 @@ const resolveHref = (pg, href) => {
   return parts.join('/')
 }
 const sheetLive = (pg, html, want) => {
-  const base = tagAttrs(html, 'base').find(a => a.href)
-  const from = base ? resolveHref(pg, base.href.endsWith('/') ? base.href + 'index.html' : base.href) : pg
-  return linkTags(html).some(a => resolveHref(from, a.href ?? '') === want && /(?:^|\s)stylesheet(?:\s|$)/i.test(a.rel ?? '') && !/(?:^|\s)alternate(?:\s|$)/i.test(a.rel ?? '') && !('disabled' in a) && (a.type === undefined || /^\s*text\/css\s*$/i.test(a.type)) && (a.media === undefined || /^\s*(?:all|screen)\s*$/i.test(a.media)))
+  const bases = tagAttrs(html, 'base')
+  return linkTags(html).some(({ attrs: a, at }) => {
+    const base = bases.find(b => b.at < at && 'href' in b.attrs)?.attrs.href.replace(/[\t\n\r]/g, '').trim()
+    const from = base === undefined || base === '' || /^[?#]/.test(base) ? pg : resolveHref(pg, base.endsWith('/') ? base + 'index.html' : base)
+    return resolveHref(from, a.href ?? '') === want && /(?:^|\s)stylesheet(?:\s|$)/i.test(a.rel ?? '') && !/(?:^|\s)alternate(?:\s|$)/i.test(a.rel ?? '') && !('disabled' in a) && (a.type === undefined || /^\s*text\/css\s*$/i.test(a.type)) && (a.media === undefined || /^\s*(?:all|screen)\s*$/i.test(a.media))
+  })
 }
 
 test('#2105 token 前提：kit.css 的 --radius-1 恰定義一處、在 :root 且為 4px，全樹其他 CSS 不重定義，間距 token 定義恰釘', () => {
@@ -231,7 +235,7 @@ test('#2105 載入 ask-box 的頁面都有以啟用中的 link 載入定義 toke
   assert.equal(sheetLive('pages/chat/chat.html', '<!-- <link rel="stylesheet" href="../../parts/ask-box.css"> -->', 'parts/ask-box.css'), false)
   assert.equal(sheetLive('pages/chat/chat.html', '<link rel="stylesheet" href="../../parts/ask-box.css.evil">', 'parts/ask-box.css'), false)
   assert.equal(sheetLive('pages/chat/chat.html', '<link rel="stylesheet" href="../../parts/ask-box.css" href="../../themes/base/kit.css">', 'themes/base/kit.css'), false, '重複 href 瀏覽器只取第一個，後面藏的 kit.css 不算載入')
-  for (const fake of ['<link rel="stylesheet" media="not all" href="../../themes/base/kit.css">', '<link rel="alternate stylesheet" href="../../themes/base/kit.css">', '<link rel="preload" href="../../themes/base/kit.css">', '<link rel="stylesheet" disabled href="../../themes/base/kit.css">', '<link rel="stylesheet" href="../../evil/themes/base/kit.css">', '<link rel="stylesheet" type="text/plain" href="../../themes/base/kit.css">', '<script>const s = "<link rel=stylesheet href=../../themes/base/kit.css>"</script>', '<textarea><link rel="stylesheet" href="../../themes/base/kit.css"></textarea>', '<div title="<link rel=stylesheet href=../../themes/base/kit.css>"></div>', '<noscript><link rel="stylesheet" href="../../themes/base/kit.css"></noscript>']) {
+  for (const fake of ['<link rel="stylesheet" media="not all" href="../../themes/base/kit.css">', '<link rel="alternate stylesheet" href="../../themes/base/kit.css">', '<link rel="preload" href="../../themes/base/kit.css">', '<link rel="stylesheet" disabled href="../../themes/base/kit.css">', '<link rel="stylesheet" href="../../evil/themes/base/kit.css">', '<link rel="stylesheet" type="text/plain" href="../../themes/base/kit.css">', '<script>const s = "<link rel=stylesheet href=../../themes/base/kit.css>"</script>', '<textarea><link rel="stylesheet" href="../../themes/base/kit.css"></textarea>', '<div title="<link rel=stylesheet href=../../themes/base/kit.css>"></div>', '<noscript><link rel="stylesheet" href="../../themes/base/kit.css"></noscript>', '<script><link rel="stylesheet" href="../../themes/base/kit.css">', '<script><link rel="stylesheet" href="../../themes/base/kit.css"></script/>', '<textarea><link rel="stylesheet" href="../../themes/base/kit.css">', '<plaintext><link rel="stylesheet" href="../../themes/base/kit.css">', '<link rel="stylesheet" href="themes/base/kit.css"><base href="../../">', '<base href=""><base href="../../"><link rel="stylesheet" href="themes/base/kit.css">', '<base href><base href="../../"><link rel="stylesheet" href="themes/base/kit.css">', '<base href=" "><base href="../../"><link rel="stylesheet" href="themes/base/kit.css">', '<script><base href="../../"></script><link rel="stylesheet" href="themes/base/kit.css">', '<plaintext/><link rel="stylesheet" href="../../themes/base/kit.css">', '<script/><link rel="stylesheet" href="../../themes/base/kit.css">', '<link-x rel="stylesheet" href="../../themes/base/kit.css">', '<base-x href="../../"><link rel="stylesheet" href="themes/base/kit.css">']) {
     assert.equal(sheetLive('pages/chat/chat.html', fake, 'themes/base/kit.css'), false, fake)
   }
   assert.equal(sheetLive('pages/chat/chat.html', '<link rel="stylesheet" type="text/css" href="../../themes/base/kit.css">', 'themes/base/kit.css'), true)
@@ -241,6 +245,10 @@ test('#2105 載入 ask-box 的頁面都有以啟用中的 link 載入定義 toke
   assert.equal(sheetLive('pages/chat/chat.html', '<link rel="styleshee&#116;" href="../../parts/ask-box.css">', 'parts/ask-box.css'), true)
   assert.equal(sheetLive('pages/chat/chat.html', '<base href="../../"><link rel="stylesheet" href="parts/ask-box.css">', 'parts/ask-box.css'), true)
   assert.equal(sheetLive('pages/chat/chat.html', '<base href="https://evil.example/"><link rel="stylesheet" href="themes/base/kit.css">', 'themes/base/kit.css'), false)
+  assert.equal(sheetLive('pages/chat/chat.html', '<script>1</script/><link rel="stylesheet" href="../../themes/base/kit.css">', 'themes/base/kit.css'), true, '</script/> 是 raw text 的合適結束標籤，之後的真 link 要算載入')
+  assert.equal(sheetLive('pages/chat/chat.html', '<link rel="stylesheet" href="../../parts/ask-box.css"><plaintext>', 'parts/ask-box.css'), true, 'plaintext 之前的真 link 要算載入')
+  assert.equal(sheetLive('pages/chat/chat.html', '<base target="_blank"><base href="../../"><link rel="stylesheet" href="parts/ask-box.css">', 'parts/ask-box.css'), true, '沒 href 的 base 不算，要認第一個帶 href 的')
+  for (const real of ['<script-x><link rel="stylesheet" href="../../themes/base/kit.css"></script-x>', '<plaintext-x></plaintext-x><link rel="stylesheet" href="../../themes/base/kit.css">', '<div title="<plaintext>"></div><link rel="stylesheet" href="../../themes/base/kit.css">', '<link rel="stylesheet" href="themes/base/kit.css"><base href="../../"><link rel="stylesheet" href="themes/base/kit.css">']) assert.equal(sheetLive('pages/chat/chat.html', real, 'themes/base/kit.css'), true, real)
 })
 
 test('#2105 kit.css 載入判定：註釋裡的假連結、data-href、假檔名與純文字不算載入，真 link 才算', () => {
