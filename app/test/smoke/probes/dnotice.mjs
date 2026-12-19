@@ -12,7 +12,7 @@ export const dnoticeProbeSource = ({ dnotice }) => `(async () => {
     const bellHere = () => document.querySelector('.top-tabs .ttab-notice');
     if (!await until(() => !!bellHere())) return { ok: false, why: '上方沒有「通知」分頁' };
     bellHere().click();
-    const list = () => document.querySelector('.notice-list');
+    const list = () => document.querySelector('.asn-notice-feed');
     const cards = () => list() ? list().querySelectorAll('.ln-row').length : 0;
     const rows = () => list() ? [...list().querySelectorAll('.nt-row')] : [];
     if (!await until(() => cards() >= 8 && rows().length === 4)) return { ok: false, why: '這個情境要有 8 張本機提醒和 4 則通知，實際 ' + cards() + ' 張、' + rows().length + ' 則' };
@@ -52,8 +52,8 @@ export const dnoticeProbeSource = ({ dnotice }) => `(async () => {
     const bubbles = () => [...page().querySelectorAll('.msg .m-body')];
     for (let i = 0; i < 40 && !(page() && bubbles().length >= 4 && badge() === ''); i++) await sleep(100);
     if (!listShown(list) || !shown(page())) return { ok: false, why: '窄視窗的通知分頁應該是整頁的手機通知頁' };
-    if (page().querySelector('.m-chathead .m-title')?.textContent.trim() !== '通知') return { ok: false, why: '通知頁標題列應寫「通知」' };
-    if (document.querySelector('.notice-list, .nt-row, .notice-pane')) return { ok: false, why: '窄視窗不該再有電腦版的通知清單或右邊內容' };
+    if (page().querySelector('.m-head .m-title')?.textContent.trim() !== '通知') return { ok: false, why: '通知頁標題列應寫「通知」' };
+    if (document.querySelector('.asn-notice-feed.list, .nt-row, .asn-notice-detail')) return { ok: false, why: '窄視窗不該再有電腦版的通知清單或右邊內容' };
     const nChips = [...page().querySelectorAll('.nt-chips .nt-chip')].map(e => e.textContent.trim()).join('／');
     if (nChips !== '全部／卡住／登入／額度／安全／交接／其他') return { ok: false, why: '窄視窗通知頁的分類小籤不對：' + nChips };
     if (!page().querySelector('.nt-chips > .nt-all:last-child')) return { ok: false, why: '窄視窗通知頁分類列最後面找不到「全部標為已讀」' };
@@ -79,34 +79,34 @@ export const dnoticeProbeSource = ({ dnotice }) => `(async () => {
     if (page() || !listShown(list)) return { ok: false, why: '換到「夥伴」後通知頁應收起' };
     return noScroll() ? { ok: true, why: '' } : { ok: false, why: '換分頁後出現橫向捲動' };
   }
-  const rows = [...document.querySelectorAll('.notice-list .nt-row')];
+  const rows = [...document.querySelectorAll('.asn-notice-feed .nt-row')];
   if (rows.length !== 4) return { ok: false, why: '通知清單應有 4 則，實際 ' + rows.length };
-  const chips = [...document.querySelectorAll('.notice-list .nt-chip')].map(e => e.textContent.trim()).join('／');
+  const chips = [...document.querySelectorAll('.asn-notice-feed .nt-chip')].map(e => e.textContent.trim()).join('／');
   if (chips !== '全部／卡住／登入／額度／安全／交接／其他') return { ok: false, why: '分類小籤不對：' + chips };
   const first = rows[0];
   if (!first.textContent.includes('辦公室有新的登入')) return { ok: false, why: '最新的一則不在最上面：' + first.textContent.trim().slice(0, 30) };
   if (first.querySelector('b')) return { ok: false, why: '通知內文被當成 HTML（出現 <b> 元素）' };
   if (!first.textContent.includes('<b>不認得</b>')) return { ok: false, why: '摘要沒有原樣顯示角括號' };
   if (!first.querySelector('.nt-dot')) return { ok: false, why: '未讀的通知沒有紅點' };
-  if (document.querySelector('.notice-list .nt-head, .notice-list .nt-title')) return { ok: false, why: '通知清單上方不該有「通知」標題（#3044）' };
-  const all = document.querySelector('.notice-list .nt-chips > .nt-all:last-child');
+  if (document.querySelector('.asn-notice-feed .nt-head, .asn-notice-feed .nt-title')) return { ok: false, why: '通知清單上方不該有「通知」標題（#3044）' };
+  const all = document.querySelector('.asn-notice-feed .nt-chips > .nt-all:last-child');
   if (!shown(all)) return { ok: false, why: '分類列最後面找不到「全部標為已讀」' };
   const lastChip = all.previousElementSibling.getBoundingClientRect(), at = all.getBoundingClientRect();
   if (at.top + at.height / 2 < lastChip.top || (at.top < lastChip.bottom && at.left < lastChip.right)) return { ok: false, why: '「全部標為已讀」沒有排在最後一顆分類鈕之後' };
-  const chip = t => [...document.querySelectorAll('.notice-list .nt-chip')].find(e => e.textContent.trim() === t);
+  const chip = t => [...document.querySelectorAll('.asn-notice-feed .nt-chip')].find(e => e.textContent.trim() === t);
   chip('登入').click(); await sleep(200);
-  const loginRows = document.querySelectorAll('.notice-list .nt-row').length;
+  const loginRows = document.querySelectorAll('.asn-notice-feed .nt-row').length;
   if (loginRows !== 1) return { ok: false, why: '「登入」分類應只剩 1 則，實際 ' + loginRows };
   chip('全部').click(); await sleep(200);
   ${NO_SCROLL_GUARD_JS}
-  document.querySelector('.notice-list .nt-row').click(); await sleep(500);
+  document.querySelector('.asn-notice-feed .nt-row').click(); await sleep(500);
   if (mode === 'split') {
     const calls = (globalThis.__smokeCalls || []).filter(c => c[0] === 'open_chat');
     if (!calls.some(c => c[1] && c[1].id === 'notice:me')) return { ok: false, why: '分離模式點通知應打開「通知」對話視窗' };
-    if (document.querySelector('.notice-pane')) return { ok: false, why: '分離模式不該有右邊的通知內容' };
+    if (document.querySelector('.asn-notice-detail')) return { ok: false, why: '分離模式不該有右邊的通知內容' };
     return noScroll() ? { ok: true, why: '' } : { ok: false, why: '點開後出現橫向捲動' };
   }
-  const pane = document.querySelector('.notice-pane');
+  const pane = document.querySelector('.asn-notice-detail');
   if (!shown(pane)) return { ok: false, why: '右邊沒有顯示通知內容' };
   const body = pane.querySelector('.nt-body');
   if (!body || body.querySelector('b') || !body.textContent.includes('<b>不認得</b>')) return { ok: false, why: '通知內容沒有用純文字顯示' };

@@ -167,11 +167,11 @@ test('#2105 kit.css 載入判定：註釋裡的假連結、data-href、假檔名
   assert.equal(loadsKitCss('<link data-href="../../themes/base/kit.css">'), false)
   assert.equal(loadsKitCss('<link rel="stylesheet" href="../../themes/base/kit.css.evil">'), false)
   assert.equal(loadsKitCss('<link rel="stylesheet" href="../../themes/base/kit.css">'), true)
-  assert.equal(loadsKitCss("<link href='../../themes/base/kit.css'>"), true)
-  assert.equal(loadsKitCss('<LINK HREF=../../themes/base/kit.css>'), true)
-  assert.equal(loadsKitCss('<link href=../../themes/base/kit.css/>'), false)
-  assert.equal(loadsKitCss('<link href="../../themes/base/kit.css"/>'), true)
-  assert.equal(loadsKitCss('<link href=../../themes/base/kit.css />'), true)
+  assert.equal(loadsKitCss("<link rel='stylesheet' href='../../themes/base/kit.css'>"), true)
+  assert.equal(loadsKitCss('<LINK REL=stylesheet HREF=../../themes/base/kit.css>'), true)
+  assert.equal(loadsKitCss('<link rel=stylesheet href=../../themes/base/kit.css/>'), false)
+  assert.equal(loadsKitCss('<link rel="stylesheet" href="../../themes/base/kit.css"/>'), true)
+  assert.equal(loadsKitCss('<link rel=stylesheet href=../../themes/base/kit.css />'), true)
 })
 
 test('#2105 kit.css 載入判定與字級掃描器只有一份：匯入行完整釘住且不准本地遮蔽，假匯入藏在註釋／字串／模板字串也不算，FS_TOKENS／FS_ROOT_TOKENS 凍結不可改值', () => {

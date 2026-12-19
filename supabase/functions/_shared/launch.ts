@@ -147,12 +147,13 @@ const isRec = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 
 
 function sanitizeVendor(e: unknown): Json | null {
   if (!isRec(e)) return null;
-  const { vendor, status, stale, code, age_s, models } = e;
+  const { vendor, status, stale, code, age_s, partial, models } = e;
   if (typeof vendor !== "string" || !VENDOR_RE.test(vendor)) return null;
   if (typeof status !== "string" || !MODEL_STATUS.has(status)) return null;
   if (stale != null && typeof stale !== "boolean") return null;
   if (code != null && !(typeof code === "string" && MODEL_CODE.has(code))) return null;
   if (age_s != null && !(Number.isInteger(age_s) && (age_s as number) >= 0 && (age_s as number) <= AGE_S_MAX)) return null;
+  if (partial != null && typeof partial !== "boolean") return null;
   if (models != null && !Array.isArray(models)) return null;
   const list: { id: string; name: string }[] = [];
   for (const m of (models ?? []) as unknown[]) {
@@ -166,6 +167,7 @@ function sanitizeVendor(e: unknown): Json | null {
   if (stale != null) o.stale = stale;
   if (code != null) o.code = code;
   if (age_s != null) o.age_s = age_s;
+  if (partial === true) o.partial = true;
   o.models = list;
   return o;
 }

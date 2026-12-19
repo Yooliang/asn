@@ -35,7 +35,7 @@ test('#4361 notify(鍵) 的鍵都要在訊息表裡；沒人用的鍵記進基�
   assert.deepEqual(Object.keys(base).filter(k => !unused.includes(k)), [], '這些鍵現在有人用了，請從 app/test/golden/notify-unused.json 刪掉')
 })
 
-test('#4365 對話尾端記錄行只准從通知出口寫；後台與群組的系統行照舊', () => {
+test('#4365 對話尾端記錄行只准從通知出口寫（後台與群組的系統行也走訊息表 B 位置，#5381）', () => {
   assert.deepEqual(scanRecordRows(files()), [], '前端自己要寫的記錄行請呼叫 notify(鍵)，位置填 B（app/ui/lib/notice/message-table.mjs）')
   const caught = scanRecordRows([path.join(UI, 'pages/x/new.mjs')], () => "lg.push({ k: 'sys', text })\nbarRecordEntry({ text })")
   assert.deepEqual(caught, ['ui/pages/x/new.mjs 直接寫系統小字', 'ui/pages/x/new.mjs 直接組記錄行'])

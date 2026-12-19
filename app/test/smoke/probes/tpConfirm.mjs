@@ -32,7 +32,7 @@ export const tpConfirmProbeSource = () => `(async () => {
   const send = await waitFor(() => [...document.querySelectorAll('.tp-compose button')].find(b => b.textContent.trim() === '送出' && !b.disabled));
   if (!send) return { ok: false, why: '「送出」沒有變成可以按' };
   send.click();
-  const box = await waitFor(() => document.querySelector('.tp-confirm'));
+  const box = await waitFor(() => document.querySelector('.asn-pane-box--confirm'));
   if (!box) return { ok: false, why: '確認列沒有出現' };
   await sleep(200);
   const buttons = [...box.querySelectorAll('button')];

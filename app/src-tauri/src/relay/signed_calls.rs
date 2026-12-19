@@ -60,6 +60,24 @@ impl Relay {
         self.signed_required("partner_list", Some(json!({})), token, crate::err_code::signed_out("無法取得夥伴清單")).await
     }
 
+    pub async fn device_web_sessions(&self, token: Option<&str>) -> Result<Value, String> {
+        let Some(t) = token.filter(|t| !t.is_empty()) else { return Err(crate::err_code::signed_out("無法查看網頁登入")) };
+        self.signed_required("device_web_sessions", Some(json!({})), Some(t), crate::err_code::signed_out("無法查看網頁登入")).await.map_err(|e| { elog!("device_web_sessions failed: {e}"); device_web_error(&e) })
+    }
+
+    pub async fn device_web_logout(&self, node: &str, token: Option<&str>) -> Result<Value, String> {
+        if !crate::identity::valid_id(node) {
+            return Err("這筆登入的資料不完整，請重新整理登入清單再試。".into());
+        }
+        let Some(t) = token.filter(|t| !t.is_empty()) else { return Err(crate::err_code::signed_out("無法登出網頁")) };
+        self.signed_required("device_web_logout", Some(json!({ "node": node })), Some(t), crate::err_code::signed_out("無法登出網頁")).await.map_err(|e| { elog!("device_web_logout failed: {e}"); device_web_error(&e) })
+    }
+
+    pub async fn device_web_logout_all(&self, token: Option<&str>) -> Result<Value, String> {
+        let Some(t) = token.filter(|t| !t.is_empty()) else { return Err(crate::err_code::signed_out("無法登出全部網頁")) };
+        self.signed_required("device_web_logout_all", Some(json!({})), Some(t), crate::err_code::signed_out("無法登出全部網頁")).await.map_err(|e| { elog!("device_web_logout_all failed: {e}"); device_web_error(&e) })
+    }
+
     pub async fn launch_signed(&self, body: &Value, token: Option<&str>) -> Result<Value, String> {
         let b = build_launch_body(body)?;
         self.signed_required("launch", Some(b), token, crate::err_code::signed_out("無法替電腦開新夥伴")).await

@@ -499,15 +499,11 @@ fn cfg(work: &std::path::Path, sessions: &std::path::Path) -> Config {
 
 fn new_core(fr: &FakeRelay, work: &std::path::Path, sessions: &std::path::Path, sink: Arc<FakeSink>, now: u64) -> Core {
     let relay = Arc::new(Relay::new(fr.url.clone(), "fake-test-key".into(), "T".into(), "T-ASN".into()));
-    // 假的「程序還活著」：pid 99999 以上視為已死
     let alive: Arc<dyn Fn(u32) -> bool + Send + Sync> = Arc::new(|p| p < 90_000);
     let mut c = Core::new(cfg(work, sessions), relay, sink, NONCE, Arc::new(BridgeLog::new(None)), alive, now);
-    // 假的「程序建立時間」：固定用程序編號當值（同一個程序）。不假造的話會去查這台機器上真的同號 PID，
-    // CI（Linux 讀 /proc）剛好有 5100 之類的行程時，session 檔的 startedAt（T0）比它早，視窗就被當成 pid 重用而排除。
-    // 要測 pid 重用的測試自己再 set_created（例如 self_pull_it、這個檔裡 pid 5002 那條）
     c.set_created(Arc::new(|p| Some(u64::from(p))));
-    // 假的「視窗是不是系統管理員身分開的」：一律不是（不去查這台機器上真的同號程序）；要測的測試自己再 set_elevated_check
     c.set_elevated_check(Arc::new(|_| false));
+    c.quota_jitter = Arc::new(|| 0);
     c
 }
 
@@ -2836,7 +2832,7 @@ mod reply_fail_it;
 mod aegis_it;
 mod engines_it;
 mod pi_it;
-mod quota_it;
+mod quota_it; mod quota_jitter_1938_it;
 mod exact_it;
 mod e2e_real;
 mod gate_it;
@@ -2849,15 +2845,13 @@ mod rooms_launch; mod headless_handoff_it;
 mod self_pull_it;
 mod elevated_it;
 mod awaiting_it; mod wake_mode_4814;
-mod rename_it; mod bell_pull_4927_it;
+mod rename_it; mod bell_pull_4927_it; mod roster_changed_3029_it;
 mod name_gate_it;
 mod directory_snapshot_it;
-mod close_known_it; mod identity_it; mod claim_it; mod reply_same_name_it; mod pending_unbound_it; mod corrlog_header_it; mod room_notice_absent_it; mod keyless_fill_it; mod launch_partner_id_it; mod launch_cancel_3891_it; mod rekey_followup_it; mod launch_guard_it; mod hold_forwards_it; mod launcher_reply_it;
+mod close_known_it; mod acp_admin_lazy_3952_it; mod identity_it; mod claim_it; mod reply_same_name_it; mod pending_unbound_it; mod corrlog_header_it; mod room_notice_absent_it; mod keyless_fill_it; mod launch_partner_id_it; mod launch_cancel_3891_it; mod rekey_followup_it; mod launch_guard_it; mod hold_forwards_it; mod launcher_reply_it; mod owner_replied_mark_it;
 
 
-// ---- 信箱行頭堵塞（寄給別人的新信被一整頁「橋不處理」的舊信擋在後面）----------------------------------------
 
-/// 寄給指定視窗的信 from..to（連續編號）
 fn put_many(fr: &FakeRelay, from: u32, to: u32, window: &str) {
     for n in from..to {
         fr.put(mail(n, json!({"to_agent": window})));

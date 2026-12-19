@@ -4,19 +4,19 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadsKitCss } from '../helpers/kit-css-load.mjs'
-import { RADIUS_TOKENS, radiusDefinitions, scanRadius } from '../helpers/token-radius-scan-2105.mjs'
+import { RADIUS_TOKENS, radiusDefinitions, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 
-const SCANNER_IMPORT = "import { RADIUS_TOKENS, radiusDefinitions, scanRadius } from '../helpers/token-radius-scan-2105.mjs'"
+const SCANNER_IMPORT = "import { RADIUS_TOKENS, radiusDefinitions, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const GUARD_IMPORT = "import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'"
 const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
 const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, GUARD_IMPORT, SPACING_IMPORT])
-const BANNED_NAMES = Object.freeze(['RADIUS_TOKENS', 'radiusDefinitions', 'scanRadius', 'loadsKitCss', 'boundNames', 'lexJs', 'SP_TOKENS', 'maskCommentsAndStrings', 'spDefinitions', 'scan', 'radiusDecls', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'TOKENS', 'RADIUS_NAME', 'TOKEN_NAME', 'RADIUS_VAR'])
+const BANNED_NAMES = Object.freeze(['RADIUS_TOKENS', 'radiusDefinitions', 'scanRadius', 'tokenPropertyRegistrations', 'loadsKitCss', 'boundNames', 'lexJs', 'SP_TOKENS', 'maskCommentsAndStrings', 'spDefinitions', 'scan', 'radiusDecls', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'TOKENS', 'EXACT', 'RADIUS_NAME', 'TOKEN_NAME', 'RADIUS_VAR', 'SP_NAME'])
 const importViolations = source => {
   const { masked, tokens } = lexJs(source)
   const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -140,7 +140,7 @@ const decodeEntities = text => text
 const inlineStyles = html => [...html.matchAll(/(?<![\w:-])style[ \t\n\r\f]*=[ \t\n\r\f]*(?:"([^"]*)"|'([^']*)'|([^\s"'`=<>]+))/gi)].map(m => decodeEntities(m[1] ?? m[2] ?? m[3] ?? ''))
 const tokenRedefsIn = css => [...radiusDefinitions(css), ...spDefinitions(css),
   ...[...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*(--sp-[1-5])[ \t\n\r\f]*:[ \t\n\r\f]*(?=[;}]|$)/g)].map(m => ({ token: m[1], value: '' })),
-  ...[...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*@property[ \t\n\r\f]+(--sp-[1-5])[ \t\n\r\f]*\{/gi)].map(m => ({ token: m[1], value: 'registered' }))]
+  ...tokenPropertyRegistrations(css).map(token => ({ token, value: 'registered' }))]
 const styleBlocks = html => [...html.matchAll(/<style\b[^>]*>([\s\S]*?)(?:<\/style\s*\/?>|$)/gi)].map(m => m[1])
 
 test('#2105 token 前提：kit.css 的 --radius-1 恰定義一次且為 4px、在頂層 :root，全樹其他 CSS 不重定義', () => {
@@ -201,7 +201,7 @@ test('#2105 group 圓角：宣告數恰釘（圓角 27 條、間距 85 條）、
   assert.equal(scanRadius('.a{scroll-margin-top:2rem}').spacing.length, 1, 'scroll 間距宣告也要被宣告數恰釘抓到')
 })
 
-test('#2105 圓角掃描規則：大小寫、小數、科學記號與開頭小數正規化，只有真 var(--radius-1)／var(--sp-1)～var(--sp-5) 的備援值不算寫死，其他 var() 備援與 calc() 裡的照算，圓角與間距宣告含 grid-gap／scroll 間距的 px 一併擋，自訂變數間接寫死追定義、假 var 不豁免', () => {
+test('#2105 圓角掃描規則：大小寫、小數、科學記號與開頭小數正規化，圓角只有真 var(--radius-1) 的備援值不算寫死、間距只有真 var(--sp-1)～var(--sp-5) 的備援值不算寫死，圓角引用 --sp-* 備援照算，其他 var() 備援與 calc() 裡的照算，圓角與間距宣告含 grid-gap／scroll 間距的 px 一併擋，自訂變數間接寫死追定義、假 var 不豁免', () => {
   assert.deepEqual(scanRadius('.a{border-radius:4px;border-top-left-radius:3px}').exact.map(d => d.px), ['4px'])
   assert.deepEqual(scanRadius('.a{BORDER-RADIUS:4PX;border-bottom-right-radius:4.0px;-moz-border-radius:04px}').exact.map(d => d.px), ['4PX', '4.0px', '04px'])
   assert.deepEqual(scanRadius('.a{border-radius:4e0px .4e1px}').exact.map(d => d.px), ['4e0px', '.4e1px'])
@@ -215,6 +215,7 @@ test('#2105 圓角掃描規則：大小寫、小數、科學記號與開頭小�
   assert.deepEqual(scanRadius('.a{border-radius:calc(var(--radius-1) + 1px)}').exact, [])
   assert.deepEqual(scanRadius('/* .a{border-radius:4px} */ .b{border-radius:3px}').exact, [])
   assert.deepEqual(scanRadius('.a{content:";border-radius:4px"}').exact, [])
+  assert.deepEqual(scanRadius('.a{border-radius:var(--sp-1,4px)}').exact.map(d => d.px), ['4px'])
   assert.deepEqual(scanRadius('.a{border-radius:var(--undefined,4px)}').exact.map(d => d.px), ['4px'])
   assert.deepEqual(scanRadius('.a{border-radius:var(--RADIUS-1,4px)}').exact.map(d => d.px), ['4px'])
   assert.deepEqual(scanRadius('.a{border-radius:var(--radius-10,4px)}').exact.map(d => d.px), ['4px'])
@@ -275,11 +276,12 @@ test('#2105 kit.css 載入判定：註釋裡的假連結、data-href、假檔名
   assert.equal(loadsKitCss('<link data-href="../../themes/base/kit.css">'), false)
   assert.equal(loadsKitCss('<link rel="stylesheet" href="../../themes/base/kit.css.evil">'), false)
   assert.equal(loadsKitCss('<link rel="stylesheet" href="../../themes/base/kit.css">'), true)
-  assert.equal(loadsKitCss("<link href='../../themes/base/kit.css'>"), true)
-  assert.equal(loadsKitCss('<LINK HREF=../../themes/base/kit.css>'), true)
+  assert.equal(loadsKitCss("<link rel='stylesheet' href='../../themes/base/kit.css'>"), true)
+  assert.equal(loadsKitCss("<link href='../../themes/base/kit.css'>"), false)
+  assert.equal(loadsKitCss('<LINK REL=stylesheet HREF=../../themes/base/kit.css>'), true)
   assert.equal(loadsKitCss('<link href=../../themes/base/kit.css/>'), false)
-  assert.equal(loadsKitCss('<link href="../../themes/base/kit.css"/>'), true)
-  assert.equal(loadsKitCss('<link href=../../themes/base/kit.css />'), true)
+  assert.equal(loadsKitCss('<link rel="stylesheet" href="../../themes/base/kit.css"/>'), true)
+  assert.equal(loadsKitCss('<link rel=stylesheet href=../../themes/base/kit.css />'), true)
   const pg = 'ui/pages/chat/chat.html', want = 'ui/themes/base/kit.css'
   assert.equal(sheetLive(pg, '<link rel="stylesheet" href="../../themes/base/kit.css">', want), true)
   assert.equal(sheetLive(pg, '<link rel="stylesheet" href="../../themes/base/kit.css" disabled>', want), false)

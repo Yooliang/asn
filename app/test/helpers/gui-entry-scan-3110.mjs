@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { isRustTestFile, rustProd, rustShape } from './hint-registry-scan.mjs'
+import { isRustTestFile, rustProd, rustShape } from './rust-source-scan.mjs'
 
 export const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'src-tauri', 'src')
 

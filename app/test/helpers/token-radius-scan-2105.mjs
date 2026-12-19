@@ -1,38 +1,53 @@
 import { cssTrim, customProps, hardcodedPx, maskCommentsAndStrings, propertyInitialValues, pxByProp } from './token-spacing-relogin-drawer-scan-2105.mjs'
 
 export const RADIUS_TOKENS = Object.freeze({ '--radius-1': '4px' })
+const EXACT = new Set(Object.values(RADIUS_TOKENS).map(v => parseFloat(v)))
 const RADIUS_NAME = /^--radius-1$/
-const TOKEN_NAME = /^--(?:radius-1|sp-[1-5])$/
+const SP_NAME = /^--sp-[1-5]$/
 const RADIUS_VAR = String.raw`(?<![^ \t\n\r\f(:,*)/])[Vv][Aa][Rr]\([ \t\n\r\f]*--radius-1[ \t\n\r\f]*(?:,|\))`
 
 function radiusDecls(css) {
-  return [...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*((?:-moz-(?:outline|border)-radius(?:-(?:topleft|topright|bottomleft|bottomright))?|(?:-webkit-|-moz-)?border(?:-[a-z]+)*-radius)|(?:scroll-)?(?:padding|margin)(?:-[a-z]+)*|(?:grid-)?(?:row-|column-)?gap)[ \t\n\r\f]*:([^;}]+)/gi)]
+  return [...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*((?:-(?:[a-z0-9_\u0080-\uFFFF]+-)+)?(?:border|outline)(?:-[a-z0-9_\u0080-\uFFFF]+)*-radius(?:-[a-z0-9_\u0080-\uFFFF]+)*|(?:-(?:[a-z0-9_\u0080-\uFFFF]+-)+)?(?:clip-path|shape-outside)(?:-[a-z0-9_\u0080-\uFFFF]+)*|(?:-(?:[a-z0-9_\u0080-\uFFFF]+-)+)?(?:scroll-)?(?:padding|margin)(?:-[a-z0-9_\u0080-\uFFFF]+)*|(?:-(?:[a-z0-9_\u0080-\uFFFF]+-)+)?(?:grid-)?(?:row-|column-)?gap(?:-[a-z0-9_\u0080-\uFFFF]+)*|(?:-(?:[a-z0-9_\u0080-\uFFFF]+-)+)?(?:border(?:-(?:vertical|horizontal))?-spacing|shape-margin)(?:-[a-z0-9_\u0080-\uFFFF]+)*)[ \t\n\r\f]*:([^;}]+)/gi)]
     .map(m => ({ prop: m[1].toLowerCase(), value: cssTrim(m[2]) }))
 }
 
 export function radiusDefinitions(css) {
+  const initials = propertyInitialValues(css)
+    .filter(({ name: propName }) => RADIUS_NAME.test(propName))
+  const registrations = [...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*@property[ \t\n\r\f]*(--radius-1)(?![\w\u0080-\uFFFF-])/gi)]
+    .map(m => {
+      const at = initials.findIndex(({ name: propName }) => propName === m[1])
+      return { token: m[1], value: at >= 0 ? initials.splice(at, 1)[0].value : '' }
+    })
   return [
     ...[...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*(--radius-1)[ \t\n\r\f]*:([^;}]*)/g)]
       .map(m => ({ token: m[1], value: cssTrim(m[2]) })),
-    ...[...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*@property[ \t\n\r\f]+(--radius-1)[ \t\n\r\f]*\{/gi)]
-      .map(m => ({ token: m[1], value: propertyInitialValues(css).find(d => d.name === m[1])?.value ?? '' })),
+    ...registrations,
+    ...initials.map(({ name: propName, value }) => ({ token: propName, value })),
   ]
+}
+
+export function tokenPropertyRegistrations(css) {
+  return [...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*@property[ \t\n\r\f]*(--(?:radius-1|sp-[1-5]))(?![\w\u0080-\uFFFF-])/gi)]
+    .map(m => m[1])
 }
 
 export function scanRadius(css) {
   const decls = radiusDecls(css)
-  const radius = decls.filter(d => d.prop.includes('radius'))
-  const spacing = decls.filter(d => !d.prop.includes('radius'))
-  const pxSets = pxByProp(customProps(css), TOKEN_NAME)
-  const px = radius.flatMap(d => hardcodedPx(d.value, pxSets, null, TOKEN_NAME).map(v => ({ ...d, ...v })))
-  const spacingPx = spacing.flatMap(d => hardcodedPx(d.value, pxSets, null, TOKEN_NAME).map(v => ({ ...d, ...v })))
+  const radius = decls.filter(d => d.prop.includes('radius') || d.prop.includes('clip-path') || d.prop.includes('shape-outside'))
+  const spacing = decls.filter(d => !radius.includes(d))
+  const defs = customProps(css)
+  const radiusPxSets = pxByProp(defs, RADIUS_NAME)
+  const spacingPxSets = pxByProp(defs, SP_NAME)
+  const px = radius.flatMap(d => hardcodedPx(d.value, radiusPxSets, null, RADIUS_NAME).map(v => ({ ...d, ...v })))
+  const spacingPx = spacing.flatMap(d => hardcodedPx(d.value, spacingPxSets, null, SP_NAME).map(v => ({ ...d, ...v })))
   return {
     decls,
     radius,
     spacing,
     px,
     spacingPx,
-    exact: px.filter(d => Math.abs(parseFloat(d.px)) === 4),
+    exact: px.filter(d => EXACT.has(Math.abs(parseFloat(d.px)))),
     tokenUses: radius.reduce((n, d) => n + (d.value.match(new RegExp(RADIUS_VAR, 'g')) ?? []).length, 0),
   }
 }

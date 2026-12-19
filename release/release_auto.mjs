@@ -208,7 +208,7 @@ export function autoReleaseRound(opts, deps, post, { run }) {
   state.at = now
   let r
   try {
-    r = run({ git: deps.git, gh: deps.gh, log: deps.log, dryRun: opts.dryRunOnly === true })
+    r = run({ git: deps.git, gh: deps.gh, log: deps.log, dryRun: false })
     if (r.status === 'merged') {
       const follow = run({ git: deps.git, gh: deps.gh, log: deps.log, dryRun: false })
       r = { ...r, text: `${r.text}；接著：${follow.text}`, follow }
