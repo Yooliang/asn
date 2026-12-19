@@ -50,7 +50,6 @@ pub enum EngineEvent {
     /// 信已交給對方（核心此時才 ack 並開始計時）
     Sent(String),
     Fail(String, String),
-    /// 上游 5xx 擋下這一輪（#1670）：和 Fail 一樣是失敗，另外告訴核心這一輪沒有工具步驟（retryable），可以延遲補送
     UpstreamFail { id: String, reason: String, retryable: bool },
     TurnOk { worker: String, id: String },
     Reply { from: String, text: String, mail_id: Option<String> },
