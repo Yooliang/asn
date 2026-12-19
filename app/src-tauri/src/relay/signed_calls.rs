@@ -60,6 +60,21 @@ impl Relay {
         self.signed_required("partner_list", Some(json!({})), token, crate::err_code::signed_out("無法取得夥伴清單")).await
     }
 
+    pub async fn device_web_sessions(&self, token: Option<&str>) -> Result<Value, String> {
+        self.signed_required("device_web_sessions", Some(json!({})), token, crate::err_code::signed_out("無法查看網頁登入")).await
+    }
+
+    pub async fn device_web_logout(&self, node: &str, token: Option<&str>) -> Result<Value, String> {
+        if !crate::identity::valid_id(node) {
+            return Err(format!("節點格式不對：{node}"));
+        }
+        self.signed_required("device_web_logout", Some(json!({ "node": node })), token, crate::err_code::signed_out("無法登出網頁")).await
+    }
+
+    pub async fn device_web_logout_all(&self, token: Option<&str>) -> Result<Value, String> {
+        self.signed_required("device_web_logout_all", Some(json!({})), token, crate::err_code::signed_out("無法登出全部網頁")).await
+    }
+
     pub async fn launch_signed(&self, body: &Value, token: Option<&str>) -> Result<Value, String> {
         let b = build_launch_body(body)?;
         self.signed_required("launch", Some(b), token, crate::err_code::signed_out("無法替電腦開新夥伴")).await
