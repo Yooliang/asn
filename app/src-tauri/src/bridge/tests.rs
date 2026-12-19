@@ -2839,7 +2839,7 @@ mod gate_it;
 mod rotate_it; mod forward_full_it; mod forward_short_it; mod forward_norm_it; mod forward_fail_it; mod forward_exact_default_it; mod forward_reselftest_it; mod forward_notapplied_it;
 mod mux_it; mod claude_dirs_it; mod presence_it;
 mod wait_it;
-mod stuck_prompt_it; mod auto_continue_it; mod owner_submit_it;
+mod stuck_prompt_it; mod auto_continue_it; mod owner_submit_it; mod no_plugin_hint_it;
 mod respond_it;
 mod rooms_launch; mod headless_handoff_it;
 mod self_pull_it;
