@@ -54,13 +54,13 @@ test('群組系統信：附件提示接在後面、隱藏標記去掉，欄位�
 })
 
 test('群組點名對不到人：一人與多人的句子逐字不變', () => {
-  assert.deepEqual(unmatchedNote({ unmatched: ['小甲'] }), { key: 'room_unmatched_one', slots: { names: '小甲' } })
+  assert.deepEqual(unmatchedNote({ unmatched: ['小甲'] }), { many: false, names: '小甲' })
   assert.equal(messageText('room_unmatched_one', { names: '小甲' }), '小甲 不在這個群組，這則沒有點到他。')
   const many = unmatchedNote({ unmatched: ['甲', ' 乙 ', '', 3] })
-  assert.equal(many.key, 'room_unmatched_many')
-  assert.equal(messageText(many.key, many.slots), '甲、乙 不在這個群組，這則沒有點到他們。')
+  assert.deepEqual(many, { many: true, names: '甲、乙' })
+  assert.equal(messageText('room_unmatched_many', { names: many.names }), '甲、乙 不在這個群組，這則沒有點到他們。')
   for (const r of [null, {}, { unmatched: [] }, { unmatched: 'x' }, { unmatched: ['', '  '] }]) assert.equal(unmatchedNote(r), null)
-  assert.deepEqual(tableRecordRow(many.key, many.slots, { t: T, id: `unmatched-${T}` }), { k: 'sys', id: `unmatched-${T}`, text: '甲、乙 不在這個群組，這則沒有點到他們。', t: T })
+  assert.deepEqual(tableRecordRow('room_unmatched_many', { names: many.names }, { t: T, id: `unmatched-${T}` }), { k: 'sys', id: `unmatched-${T}`, text: '甲、乙 不在這個群組，這則沒有點到他們。', t: T })
 })
 
 test('守門：app/ui 只剩底部條那一處直接建系統小字列', () => {

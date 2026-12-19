@@ -11,7 +11,7 @@ import { tableRecordRow } from '../notice/notify-sinks.mjs'
 export function unmatchedNote(r) {
   const names = (Array.isArray(r?.unmatched) ? r.unmatched : []).map(n => (typeof n === 'string' ? n.trim() : '')).filter(Boolean)
   if (!names.length) return null
-  return { key: names.length > 1 ? 'room_unmatched_many' : 'room_unmatched_one', slots: { names: names.join('、') } }
+  return { many: names.length > 1, names: names.join('、') }
 }
 
 // 背景群組（使用者沒在看）的已讀補查間隔：5 分鐘才問一次後台（#2161 F3）；可見的群組每次都查
@@ -180,7 +180,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
   function view(id) {
     const log = st.logs[id] ?? [], notes = st.notices[id]
     if (!notes?.length) return log
-    const sys = n => tableRecordRow(n.key, n.slots, { t: n.t, id: `unmatched-${n.t}` })
+    const sys = n => tableRecordRow(n.many ? 'room_unmatched_many' : 'room_unmatched_one', { names: n.names }, { t: n.t, id: `unmatched-${n.t}` })
     const seqs = new Set(log.map(e => e.seq))
     const tail = notes.filter(n => n.seq === null || !seqs.has(n.seq))
     return [...log.flatMap(e => [e, ...notes.filter(n => n.seq === e.seq).map(sys)]), ...tail.map(sys)]

@@ -446,6 +446,10 @@ export function scanNotifyKeys(files, read = f => fs.readFileSync(f, 'utf8')) {
   const add = (k, f) => used.set(k, [...(used.get(k) ?? []), rel(f)])
   for (const f of files) {
     const src = read(f)
+    for (const m of src.matchAll(/\btableRecordRow\s*\(/g)) {
+      const [first] = callArgs(src, m.index + m[0].length - 1)
+      if (first !== undefined) for (const k of keyStrings(first, src)) add(k, f)
+    }
     const chat = CHAT_DIRS.some(d => rel(f).startsWith(d))
     const imports = importsOf(src).some(s => /notice\/(?:notify|banner-bind)\.mjs$|^\.\/(?:notify|banner-bind)\.mjs$/.test(s))
     if (!imports && !chat) continue
