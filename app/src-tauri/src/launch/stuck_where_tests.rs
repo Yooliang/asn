@@ -165,9 +165,13 @@ fn _3867_登入相關頁面不寫畫面摘錄() {
     }
     for text in [LOGIN_URL, LOGIN_BAD_CODE] {
         let got = where_stuck(text);
-        assert_eq!(got.code, "unknown");
-        assert_eq!(got.excerpt, excerpt_omitted());
+        assert_eq!(got.code, "login_code");
+        assert!(got.excerpt.is_empty() && got.why.is_empty(), "{got:?}");
     }
+    let folded = LOGIN_URL.replace("&client_id", "\n&client_id");
+    let got = where_stuck(&folded);
+    assert_eq!(got.code, "unknown");
+    assert_eq!(got.excerpt, excerpt_omitted());
     assert_eq!(where_stuck("授權碼貼這裡\n").excerpt, excerpt_omitted());
     assert_eq!(where_stuck("請先登入\n").excerpt, excerpt_omitted());
     assert_eq!(where_stuck("Please SIGN IN again\n").excerpt, excerpt_omitted());
@@ -190,4 +194,19 @@ fn _3867_不是登入的認不得畫面照舊寫摘錄() {
     assert_eq!(got.code, "unknown");
     assert!(got.excerpt.contains("Compiling asn") && got.excerpt.contains("unused variable"), "{}", got.excerpt);
     assert!(!login_related(&["Compiling asn v0.1.0", "plain output"]));
+}
+
+#[test]
+fn _3867_等授權碼的畫面_整份輸出不含網址與授權碼() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/login-code/");
+    for name in ["claude-login-code-go-back", "claude-login-code-cancel", "claude-login-code-bad-code", "claude-login-code-after-menu"] {
+        let text = std::fs::read_to_string(format!("{dir}{name}.txt")).unwrap().replace("\r\n", "\n");
+        let got = where_stuck(&text);
+        assert_eq!(got.code, "login_code", "{name}");
+        assert!(got.excerpt.is_empty() && got.why.is_empty(), "{name}：{got:?}");
+        let all = format!("{got:?}");
+        for leaked in ["://", "oauth", "authorize", "client_id", "state=", "FAKE", "00000000", "Paste code", "full code", "Copy all"] {
+            assert!(!all.contains(leaked), "{name} 的輸出含 {leaked}：{all}");
+        }
+    }
 }

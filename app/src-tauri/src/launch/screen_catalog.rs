@@ -37,7 +37,7 @@ pub(crate) struct TerminalStep {
     pub timeout: &'static str,
 }
 
-pub(crate) const SCREEN_CATALOG: [ScreenEntry; 14] = [
+pub(crate) const SCREEN_CATALOG: [ScreenEntry; 15] = [
     ScreenEntry {
         kind: K::Permission,
         code: "permission",
@@ -88,6 +88,7 @@ pub(crate) const SCREEN_CATALOG: [ScreenEntry; 14] = [
         hint: None,
         terminal: None,
     },
+    ScreenEntry { kind: K::LoginCode, code: "login_code", label: "等你貼授權碼", notice: None, hint: None, terminal: None },
     ScreenEntry {
         kind: K::UsageLimit,
         code: "usage_limit",
@@ -215,10 +216,10 @@ mod tests {
 
     #[test]
     fn 每個畫面種類都在清單裡_代號不重複() {
-        let all = [K::Permission, K::TrustFolder, K::ExternalImports, K::BypassWarning, K::Login, K::UsageLimit, K::UsageMenu, K::OtherAccount, K::PlanApproval, K::Question, K::QuestionView, K::Attention, K::HeldMessage, K::SwitchModel];
+        let all = [K::Permission, K::TrustFolder, K::ExternalImports, K::BypassWarning, K::Login, K::UsageLimit, K::UsageMenu, K::OtherAccount, K::PlanApproval, K::Question, K::QuestionView, K::Attention, K::HeldMessage, K::SwitchModel, K::LoginCode];
         for k in all {
             match k {
-                K::Permission | K::TrustFolder | K::ExternalImports | K::BypassWarning | K::Login | K::UsageLimit | K::UsageMenu | K::OtherAccount | K::PlanApproval | K::Question | K::QuestionView | K::Attention | K::HeldMessage | K::SwitchModel => {}
+                K::Permission | K::TrustFolder | K::ExternalImports | K::BypassWarning | K::Login | K::UsageLimit | K::UsageMenu | K::OtherAccount | K::PlanApproval | K::Question | K::QuestionView | K::Attention | K::HeldMessage | K::SwitchModel | K::LoginCode => {}
             }
             assert_eq!(SCREEN_CATALOG.iter().filter(|e| e.kind == k).count(), 1, "{k:?} 要剛好一列");
         }

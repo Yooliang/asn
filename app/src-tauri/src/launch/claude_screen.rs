@@ -22,6 +22,7 @@ pub enum ClaudeScreenKind {
     Attention,
     HeldMessage,
     SwitchModel,
+    LoginCode,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -195,6 +196,9 @@ pub fn classify(text: &str) -> Option<ClaudeScreen> {
     let lines: Vec<&str> = text.lines().map(str::trim_end).collect();
     let end = lines.iter().rposition(|l| !l.trim().is_empty())? + 1;
     let lines = &lines[..end];
+    if login_code::is_login_code_page(lines) {
+        return Some(screen(ClaudeScreenKind::LoginCode, "", Vec::new(), 0, None, None));
+    }
     if let Some(q) = question_box(lines) {
         return Some(q.screen);
     }
@@ -689,6 +693,9 @@ mod login_ask_tests;
 mod external_imports_tests;
 
 mod countdown;
+mod login_code;
+#[cfg(test)]
+mod login_code_tests;
 #[cfg(test)]
 mod countdown_tests;
 pub use self::countdown::without_countdown;

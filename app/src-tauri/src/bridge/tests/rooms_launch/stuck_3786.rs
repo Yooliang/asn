@@ -237,3 +237,18 @@ async fn _3867_登入相關頁面的畫面摘錄不進_log_別的認不得畫面
     let _ = run_one(&mut q, "T-登別", json!({}), 900).await;
     assert!(q.h.core.log.has("excerpt=\"$ cargo build Compiling asn\""), "{:?}", q.h.core.log.recent());
 }
+
+#[tokio::test]
+async fn _3867_等授權碼的真畫面_只記代號_整份_log_不含網址與授權碼() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/login-code/");
+    for (i, name) in ["claude-login-code-go-back", "claude-login-code-cancel", "claude-login-code-bad-code", "claude-login-code-after-menu"].into_iter().enumerate() {
+        let text = std::fs::read_to_string(format!("{dir}{name}.txt")).unwrap().replace("\r\n", "\n");
+        let mut p = pharness(vec![Some(crate::launch::stuck_notice::where_stuck(&text))], None, (100, 500, 20)).await;
+        let r = run_one(&mut p, &format!("T-碼{i}"), json!({}), 900).await;
+        assert!(p.h.core.log.has("stuck code=login_code") && !p.h.core.log.has("excerpt="), "{name}：{:?}", p.h.core.log.recent());
+        let all = format!("{:?}{r:?}", p.h.core.log.recent());
+        for leaked in ["://", "oauth", "authorize", "client_id", "state=", "FAKE", "example.test", "response_type", "Paste code", "full code", "Copy all"] {
+            assert!(!all.contains(leaked), "{name} 的 log 或回報含 {leaked}：{all}");
+        }
+    }
+}
