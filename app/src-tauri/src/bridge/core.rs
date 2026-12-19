@@ -533,7 +533,6 @@ pub struct Core {
     probe_misses: u32,
     probe_after_reset: bool,
     probe_prev_until: u64,
-    /// 扣住過的信第一次收到的時間（信件編號 → 毫秒；ack 才清）：信被重新拉回、再扣住或之後才轉交時，延遲抬頭仍寫第一次收到的時間
     held_first: HashMap<MailId, u64>,
     /// 夥伴卡在框上：什麼時候該通知本人
     wait_alerts: super::wait_alert::WaitAlerts,
