@@ -44,7 +44,7 @@ function maskedCss(css) {
         j++
       } else break
     }
-    return { name, end: j }
+    return { text: name, end: j }
   }
   for (let i = 0; i < css.length; i++) {
     if (css[i] === '/' && css[i + 1] === '*') {
@@ -69,7 +69,7 @@ function maskedCss(css) {
     } else if (/[a-zA-Z_\-]/.test(css[i]) || css.charCodeAt(i) >= 128 || css[i] === '\\') {
       const ident = identAt(i)
       if (ident.end === i) continue
-      if (ident.name.toLowerCase() === 'url' && css[ident.end] === '(' && !/[\w#@.\-]/.test(css[i - 1] ?? '') && (css.charCodeAt(i - 1) || 0) < 128) {
+      if (ident.text.toLowerCase() === 'url' && css[ident.end] === '(' && !/[\w#@.\-]/.test(css[i - 1] ?? '') && (css.charCodeAt(i - 1) || 0) < 128) {
         let j = ident.end + 1
         for (;;) {
           while (j < css.length && /[ \t\n\r\f]/.test(css[j])) j++
@@ -129,7 +129,7 @@ function propertyRegs(css) {
     }
     const body = bare.slice(m.index + m[0].length, depth === 0 ? i - 1 : bare.length)
     const initials = [...body.matchAll(/(?:^|[;{}\s])\s*initial-value\s*:([^;}]+)/gi)].map(x => x[1].trim())
-    regs.push({ name: m[1], initials })
+    regs.push({ prop: m[1], initials })
   }
   return regs
 }
@@ -138,7 +138,7 @@ function tokenDefs(css) {
   const bare = bareCss(css)
   const defs = [...bare.matchAll(/(?<![\w-])--radius-1\s*:\s*([^;}]+)/g)].map(m => m[1].trim())
   for (const reg of propertyRegs(css)) {
-    if (reg.name === '--radius-1') defs.push(...(reg.initials.length ? reg.initials : ['']))
+    if (reg.prop === '--radius-1') defs.push(...(reg.initials.length ? reg.initials : ['']))
   }
   return defs
 }
@@ -216,7 +216,7 @@ function customDefs(css) {
   }
   for (const m of bare.matchAll(/(?:^|[;{}\s])\s*(--[\w\-\u0080-\uFFFF]+)\s*:([^;}]+)/g)) add(m[1], m[2])
   for (const reg of propertyRegs(css)) {
-    for (const initial of reg.initials) add(reg.name, initial)
+    for (const initial of reg.initials) add(reg.prop, initial)
   }
   return defs
 }
