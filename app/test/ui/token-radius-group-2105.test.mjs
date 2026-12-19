@@ -57,8 +57,11 @@ const parseTags = html => {
     const lt = html.indexOf('<', i)
     if (lt < 0) break
     if (html.startsWith('<!--', lt)) {
-      const end = html.indexOf('-->', lt + 4)
-      i = end < 0 ? html.length : end + 3
+      if (html.startsWith('<!-->', lt)) { i = lt + 5; continue }
+      if (html.startsWith('<!--->', lt)) { i = lt + 6; continue }
+      const ends = [html.indexOf('-->', lt + 4), html.indexOf('--!>', lt + 4)].filter(x => x >= 0)
+      const end = ends.length ? Math.min(...ends) : -1
+      i = end < 0 ? html.length : end + (html.startsWith('--!>', end) ? 4 : 3)
       continue
     }
     if (html.startsWith('<?', lt) || html.startsWith('<!', lt)) {
@@ -75,7 +78,7 @@ const parseTags = html => {
       i = end < 0 ? html.length : end + 1
       continue
     }
-    const nameMatch = /^<\s*([a-zA-Z][a-zA-Z0-9-]*)/.exec(html.slice(lt))
+    const nameMatch = /^<([a-zA-Z][a-zA-Z0-9-]*)/.exec(html.slice(lt))
     if (!nameMatch) { i = lt + 1; continue }
     const tagName = nameMatch[1].toLowerCase()
     let j = lt + nameMatch[0].length, quote = null
@@ -94,12 +97,12 @@ const parseTags = html => {
       const attrs = {}
       for (const a of tagText.matchAll(/(?<![\w:-])([a-zA-Z-]+)(?:[ \t\n\r\f]*=[ \t\n\r\f]*(?:"([^"]*)"|'([^']*)'|([^\s"'`=<>]+)))?/g)) {
         if (a[1].toLowerCase() === 'link') continue
-        if (!(a[1].toLowerCase() in attrs)) attrs[a[1].toLowerCase()] = a[2] ?? a[3] ?? a[4] ?? ''
+        if (!(a[1].toLowerCase() in attrs)) attrs[a[1].toLowerCase()] = decodeEntities(a[2] ?? a[3] ?? a[4] ?? '')
       }
       links.push(attrs)
     }
     i = j + 1
-    if (!selfClosing && !voidTags.has(tagName)) {
+    if ((!selfClosing || rawText.has(tagName)) && !voidTags.has(tagName)) {
       const foreign = ['svg', 'math'].includes(tagName) ? true
         : inForeign() && integration.has(tagName) ? false
         : inForeign()
@@ -131,9 +134,9 @@ const sheetLive = (pg, html, want) => {
 const loadsSheet = (pg, html, want) => parseTags(html).links.some(a => resolveHref(pg, a.href ?? '') === want)
 
 const decodeEntities = text => text
-  .replace(/&#x([0-9a-fA-F]+);?/g, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+  .replace(/&#[xX]([0-9a-fA-F]+);?/g, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
   .replace(/&#(\d+);?/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)))
-  .replace(/&(colon|sol|hyphen|dash|period|Tab|NewLine);/gi, (_, name) => ({ colon: ':', sol: '/', hyphen: '-', dash: '-', period: '.', tab: '\t', newline: '\n' })[name.toLowerCase()])
+  .replace(/&(colon|sol|period|Tab|NewLine);/g, (_, name) => ({ colon: ':', sol: '/', period: '.', Tab: '\t', NewLine: '\n' })[name])
 const inlineStyles = html => [...html.matchAll(/(?<![\w:-])style[ \t\n\r\f]*=[ \t\n\r\f]*(?:"([^"]*)"|'([^']*)'|([^\s"'`=<>]+))/gi)].map(m => decodeEntities(m[1] ?? m[2] ?? m[3] ?? ''))
 const tokenRedefsIn = css => [...radiusDefinitions(css), ...spDefinitions(css)]
 const styleBlocks = html => [...html.matchAll(/<style\b[^>]*>([\s\S]*?)(?:<\/style\s*\/?>|$)/gi)].map(m => m[1])
@@ -317,6 +320,17 @@ test('#2105 kit.css 載入判定：註釋裡的假連結、data-href、假檔名
   assert.equal(loadsSheet(pg, '<svg><desc><link rel="stylesheet" href="../../themes/base/group.css"></desc></svg>', 'ui/themes/base/group.css'), true)
   assert.equal(loadsSheet(pg, '<svg><link rel="stylesheet" href="../../themes/base/group.css"></svg>', 'ui/themes/base/group.css'), false)
   assert.equal(sheetLive(pg, '<svg><foreignObject><link rel="stylesheet" href="../../themes/base/kit.css"></foreignObject></svg>', want), true)
+  assert.equal(loadsSheet(pg, '<link rel="styleshee&#116;" href="../../themes/base/group&#X2E;css">', 'ui/themes/base/group.css'), true)
+  assert.deepEqual(parseTags('<link rel="styleshee&#116;" href="https://evil.example/x.css">').links.map(a => a.rel), ['stylesheet'])
+  assert.notDeepEqual(inlineStyles('<div style="--radius-1&#X3A;9px">').flatMap(inline => tokenRedefsIn(`.x{${inline}}`)), [])
+  for (const open of ['<!-->', '<!--->', '<!-- x --!>']) {
+    assert.equal(loadsSheet(pg, open + '<link rel="stylesheet" href="../../themes/base/group.css">', 'ui/themes/base/group.css'), true, open)
+  }
+  assert.equal(sheetLive(pg, '<script/><link rel="stylesheet" href="../../themes/base/kit.css">', want), false)
+  assert.equal(sheetLive(pg, '<style/><link rel="stylesheet" href="../../themes/base/kit.css">', want), false)
+  assert.equal(sheetLive(pg, '<template/><link rel="stylesheet" href="../../themes/base/kit.css">', want), false)
+  assert.equal(sheetLive(pg, '< link rel="stylesheet" href="../../themes/base/kit.css">', want), false)
+  assert.equal(sheetLive(pg, '<link rel="stylesheet" href="../../themes/base/kit&PERIOD;css">', want), false)
 })
 
 test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整釘住且不准本地遮蔽，假匯入藏在註釋／字串／模板字串也不算，RADIUS_TOKENS 凍結不可改值', () => {
