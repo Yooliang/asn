@@ -14,8 +14,8 @@ const button = (label, busy = false) => ({ label, disabled: busy, state: busy ? 
 export function useDeviceUpdate({ cur, onScreen, rel, loadRel, api, errorText, playView, openPlay, visibility = { hidden: () => false, watch: () => {} }, timers = {} }) {
   const { computed, reactive, ref, watch } = globalThis.Vue
   const mine = ref({}), errs = reactive({}), statusUnread = ref(false)
-  const shown = computed(() => (onScreen.value && cur.value && cur.value.cloud !== true ? cur.value : null))   // 雲端沒有版本區
-  const remoteKey = computed(() => (shown.value && !shown.value.self && !shown.value.phone ? shown.value.key : ''))   // 要查遠端狀態的那一台（電腦）
+  const shown = computed(() => (onScreen.value && cur.value ? cur.value : null))
+  const remoteKey = computed(() => (shown.value && !shown.value.self && !shown.value.phone && shown.value.cloud !== true ? shown.value.key : ''))   // 要查遠端狀態的那一台（電腦）
 
   let asked = 0   // 「讀不讀得到狀態」只認最後發出的那一次查詢，舊的晚回來不算
   const remoteStatus = () => {
@@ -70,10 +70,16 @@ export function useDeviceUpdate({ cur, onScreen, rel, loadRel, api, errorText, p
     return job ? { line, button: button(TEXT.update) } : { line, hint: statusUnread.value ? TEXT.statusUnread : '' }
   }
 
+  const cloudView = d => {
+    if (!d.asnVersion) return null
+    return behindSiteLatest(d.asnVersion, rel, d.platform) ? { line: TEXT.newer(latest(d.platform)) } : { line: noteOrLatest(d.asnVersion, d.platform) }
+  }
+
   const devUpdate = computed(() => {
     const d = shown.value
     if (!d) return null
     if (d.self) return selfView()
+    if (d.cloud === true) return cloudView(d)
     return d.phone ? phoneView(d) : computerView(d)
   })
 
