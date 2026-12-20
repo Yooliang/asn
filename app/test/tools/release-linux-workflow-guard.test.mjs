@@ -172,8 +172,6 @@ const checkSitePublish = wf => {
   return bad
 }
 
-// #1892 守門缺口：run: 區塊不得內插 ${{ }}（外部字串一律經 env:）；不准 || true、set +e、continue-on-error。
-// 唯一例外（整行精確相等才放行，附理由與至少命中次數）：
 const RUN_ALLOW = [
   { line: `ids=$(printf '%s\\n' "$all" | grep -vx "$RUN_ID" | grep -v '^$' || true)`, min: 1, why: '取「其他發版 run 編號」：grep 沒找到（＝沒有別的 run）回 1 是正常，不該讓 guard 紅' },
 ]
