@@ -260,10 +260,8 @@ const transitiveScripts = entries => {
 
 test('#2105 官網 sub.css 載入頁恰釘：log 與 roadmap 的 link 與 script 清單連順序恰釘（home.css 在前、sub.css 在後），無內嵌 style、無 style 屬性、無 inline JS、載入腳本傳遞匯入不改樣式', () => {
   const links = [
-    '<link rel="stylesheet" href="/home.css">',
-    '<link rel="stylesheet" href="/sub.css">',
-    '<link rel="icon" href="/img/logo.svg" type="image/svg+xml">',
-    '<link rel="icon" href="/img/favicon-32.png" type="image/png" sizes="32x32">',
+    '<link rel="stylesheet" href="/home.css">', '<link rel="stylesheet" href="/sub.css">',
+    '<link rel="icon" href="/img/logo.svg" type="image/svg+xml">', '<link rel="icon" href="/img/favicon-32.png" type="image/png" sizes="32x32">',
     '<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">',
   ]
   for (const [page, script] of [['log.html', 'log'], ['roadmap.html', 'roadmap']]) {
@@ -275,94 +273,55 @@ test('#2105 官網 sub.css 載入頁恰釘：log 與 roadmap 的 link 與 script
     assert.ok(sheetLive(page, html, 'home.css'), page + ' 的 home.css 連結要是啟用中的 stylesheet（共用 sheetLive）')
   }
   for (const [fake, want] of [
-    ['<link rel="alternate stylesheet" href="/sub.css">', false],
-    ['<link rel="stylesheet" disabled href="/sub.css">', false],
-    ['<link rel="stylesheet" media="print" href="/sub.css">', false],
-    ['<link rel="stylesheet" integrity="sha384-x" href="/sub.css">', false],
-    ['<link rel="stylesheet" type="text/plain" href="/sub.css">', false],
-    ['<link rel="stylesheet" href="/other.css" href="/sub.css">', false],
-    ['<!-- <link rel="stylesheet" href="/sub.css"> -->', false],
-    ['<base href="https://evil.example/"><link rel="stylesheet" href="sub.css">', false],
-    ['<template><link rel="stylesheet" href="/sub.css"></template>', false],
-    ['<link rel="x\u00a0stylesheet" href="/sub.css">', false],
-    ['<link rel="stylesheet" href="/sub.css.evil">', false],
-    ['<link rel="stylesheet" href="/./sub.css">', true],
-    ['<link rel="stylesheet" href="/sub&#46;css">', true],
-    ['<link rel="stylesheet" media="print, screen" href="/sub.css">', true],
-    ['<link rel="stylesheet" type="text/css" href="/sub.css">', true],
+    ['<link rel="alternate stylesheet" href="/sub.css">', false], ['<link rel="stylesheet" disabled href="/sub.css">', false], ['<link rel="stylesheet" media="print" href="/sub.css">', false],
+    ['<link rel="stylesheet" integrity="sha384-x" href="/sub.css">', false], ['<link rel="stylesheet" type="text/plain" href="/sub.css">', false], ['<link rel="stylesheet" href="/other.css" href="/sub.css">', false],
+    ['<!-- <link rel="stylesheet" href="/sub.css"> -->', false], ['<base href="https://evil.example/"><link rel="stylesheet" href="sub.css">', false], ['<template><link rel="stylesheet" href="/sub.css"></template>', false],
+    ['<link rel="x\u00a0stylesheet" href="/sub.css">', false], ['<link rel="stylesheet" href="/sub.css.evil">', false], ['<link rel="stylesheet" href="/./sub.css">', true],
+    ['<link rel="stylesheet" href="/sub&#46;css">', true], ['<link rel="stylesheet" media="print, screen" href="/sub.css">', true], ['<link rel="stylesheet" type="text/css" href="/sub.css">', true],
     ['<link rel="&Tab;stylesheet" href="/sub.css">', true],
   ]) assert.equal(sheetLive('log.html', fake, 'sub.css'), want, '共用 sheetLive 判定：' + fake)
   const html = read('../site_official/public/log.html')
   for (const evil of [
-    '<style>.tag{border-radius:8px}</style>',
-    '<style/>.tag{border-radius:8px}</style>',
-    '<style >.tag{border-radius:8px}</style>',
-    '<div title=">" style="border-radius:8px"></div>',
-    "<div title='>' style='border-radius:8px'></div>",
-    '<div title=">" style=border-radius:8px></div>',
-    '<img src=x onerror="document.body.style.borderRadius=\'8px\'">',
-    '<div title=">" onclick="x()"></div>',
-    '<body onload=x()>',
-    '<a href="javascript:document.body.style.borderRadius=\'8px\'">x</a>',
-    '<a href="java&#115;cript:x()">x</a>',
-    '<a href="jav&#x09;ascript:x()">x</a>',
-    '<a href="  javascript:x()">x</a>',
-    '<form action="javascript:x()"></form>',
-    '<iframe srcdoc="<style>.tag{border-radius:8px}</style>"></iframe>',
-    '<div data-x="border-radius:8px"></div>',
-    '<base href="https://evil.example/">',
-    '<!--><style>.tag{border-radius:8px}</style>',
-    '<!---><style>.tag{border-radius:8px}</style>',
-    '<!--><img src=x onerror="x()">',
-    '<!---><div style="border-radius:8px"></div>',
-    '<div title="<!--" style="border-radius:8px"></div><!-- -->',
-    '<div title="<!--"></div><base href="https://evil.example/"><!-- -->',
-    '<img title="<!--" src=x onerror="x()"><!-- -->',
-    '<textarea><!--</textarea><style>.tag{border-radius:8px}</style><!-- -->',
-    '<xmp><!--</xmp><style>.tag{border-radius:8px}</style><!-- -->',
-    '<iframe><!--</iframe><style>.tag{border-radius:8px}</style><!-- -->',
-    '<noembed><!--</noembed><style>.tag{border-radius:8px}</style><!-- -->',
-    '<noframes><!--</noframes><style>.tag{border-radius:8px}</style><!-- -->',
-    '<noscript><!--</noscript><style>.tag{border-radius:8px}</style><!-- -->',
-    '<title><!--</title><style>.tag{border-radius:8px}</style><!-- -->',
-    '<?x <!-- ?><style>.tag{border-radius:8px}</style><!-- -->',
-    '<![CDATA[<!--]]><style>.tag{border-radius:8px}</style><!-- -->',
-    '<!DOCTYPE html " <!-- "><style>.tag{border-radius:8px}</style><!-- -->',
+    '<style>.tag{border-radius:8px}</style>', '<style/>.tag{border-radius:8px}</style>',
+    '<style >.tag{border-radius:8px}</style>', '<div title=">" style="border-radius:8px"></div>',
+    "<div title='>' style='border-radius:8px'></div>", '<div title=">" style=border-radius:8px></div>',
+    '<img src=x onerror="document.body.style.borderRadius=\'8px\'">', '<div title=">" onclick="x()"></div>',
+    '<body onload=x()>', '<a href="javascript:document.body.style.borderRadius=\'8px\'">x</a>',
+    '<a href="java&#115;cript:x()">x</a>', '<a href="jav&#x09;ascript:x()">x</a>',
+    '<a href="  javascript:x()">x</a>', '<form action="javascript:x()"></form>',
+    '<iframe srcdoc="<style>.tag{border-radius:8px}</style>"></iframe>', '<div data-x="border-radius:8px"></div>',
+    '<base href="https://evil.example/">', '<!--><style>.tag{border-radius:8px}</style>',
+    '<!---><style>.tag{border-radius:8px}</style>', '<!--><img src=x onerror="x()">',
+    '<!---><div style="border-radius:8px"></div>', '<div title="<!--" style="border-radius:8px"></div><!-- -->',
+    '<div title="<!--"></div><base href="https://evil.example/"><!-- -->', '<img title="<!--" src=x onerror="x()"><!-- -->',
+    '<textarea><!--</textarea><style>.tag{border-radius:8px}</style><!-- -->', '<xmp><!--</xmp><style>.tag{border-radius:8px}</style><!-- -->',
+    '<iframe><!--</iframe><style>.tag{border-radius:8px}</style><!-- -->', '<noembed><!--</noembed><style>.tag{border-radius:8px}</style><!-- -->',
+    '<noframes><!--</noframes><style>.tag{border-radius:8px}</style><!-- -->', '<noscript><!--</noscript><style>.tag{border-radius:8px}</style><!-- -->',
+    '<title><!--</title><style>.tag{border-radius:8px}</style><!-- -->', '<?x <!-- ?><style>.tag{border-radius:8px}</style><!-- -->',
+    '<![CDATA[<!--]]><style>.tag{border-radius:8px}</style><!-- -->', '<!DOCTYPE html " <!-- "><style>.tag{border-radius:8px}</style><!-- -->',
     '<!DOCTYPE html PUBLIC "-//X//DTD <!--//EN" "sys"><style>.tag{border-radius:8px}</style><!-- -->',
-    '<!DOCTYPE html [ <!ENTITY x "<!--"> ]><style>.tag{border-radius:8px}</style><!-- -->',
-    '</! <!-- ><style>.tag{border-radius:8px}</style><!-- -->',
-    '</ <!-- ><style>.tag{border-radius:8px}</style><!-- -->',
-    '<svg><![CDATA[a>b <!-- ]]><style>.tag{border-radius:8px}</style><!-- --></svg>',
+    '<!DOCTYPE html [ <!ENTITY x "<!--"> ]><style>.tag{border-radius:8px}</style><!-- -->', '</! <!-- ><style>.tag{border-radius:8px}</style><!-- -->',
+    '</ <!-- ><style>.tag{border-radius:8px}</style><!-- -->', '<svg><![CDATA[a>b <!-- ]]><style>.tag{border-radius:8px}</style><!-- --></svg>',
     '<math><![CDATA[a>b <!-- ]]><style>.tag{border-radius:8px}</style><!-- --></math>',
     '<svg><foreignObject><![CDATA[<!--]]><style>.tag{border-radius:8px}</style><!-- --></foreignObject></svg>',
-    '<svg><p><![CDATA[<!--]]><style>.tag{border-radius:8px}</style><!-- --></svg>',
-    '<svg/><![CDATA[<!--]]><style>.tag{border-radius:8px}</style><!-- -->',
+    '<svg><p><![CDATA[<!--]]><style>.tag{border-radius:8px}</style><!-- --></svg>', '<svg/><![CDATA[<!--]]><style>.tag{border-radius:8px}</style><!-- -->',
     '<!-><style>.tag{border-radius:8px}</style><!-- -->',
     '<math><annotation-xml encoding="text/html"><![CDATA[<!--]]><style>.tag{border-radius:8px}</style><!-- --></annotation-xml></math>',
     '<svg><font color="red"><![CDATA[<!--]]><style>.tag{border-radius:8px}</style><!-- --></svg>',
-    '<!DOCTYPE html PUBLIC "a><style>.tag{border-radius:8px}</style><!--" "sys">',
-    '<!DOCTYPE html SYSTEM "a><img src=x onerror="x()"><!--">',
-    "<!DOCTYPE html PUBLIC 'a><style>.tag{border-radius:8px}</style><!--' \"sys\">",
-    "<!DOCTYPE html SYSTEM 'a><style>.tag{border-radius:8px}</style><!--'>",
-    '<!DOCTYPE html PUBLIC "pub" "a><style>.tag{border-radius:8px}</style><!--">',
-    '<svg><!DOCTYPE html PUBLIC "a><style>.tag{border-radius:8px}</style><!--" "sys"></svg>',
-    '<!DOCTYPE html PUBLIC "a>b <!--><style>.tag{border-radius:8px}</style>',
-    '<!DOCTYPE html PUBLIC "a><!-- --> b" "sys"><base href="https://evil.example/"><!-- -->',
+    '<!DOCTYPE html PUBLIC "a><style>.tag{border-radius:8px}</style><!--" "sys">', '<!DOCTYPE html SYSTEM "a><img src=x onerror="x()"><!--">',
+    "<!DOCTYPE html PUBLIC 'a><style>.tag{border-radius:8px}</style><!--' \"sys\">", "<!DOCTYPE html SYSTEM 'a><style>.tag{border-radius:8px}</style><!--'>",
+    '<!DOCTYPE html PUBLIC "pub" "a><style>.tag{border-radius:8px}</style><!--">', '<svg><!DOCTYPE html PUBLIC "a><style>.tag{border-radius:8px}</style><!--" "sys"></svg>',
+    '<!DOCTYPE html PUBLIC "a>b <!--><style>.tag{border-radius:8px}</style>', '<!DOCTYPE html PUBLIC "a><!-- --> b" "sys"><base href="https://evil.example/"><!-- -->',
   ]) assert.ok(htmlViolations(html + evil).length > 0, 'HTML 繞法要抓到：' + evil)
   for (const inert of [
-    '<?x "a>b <!--" ?><style>.tag{border-radius:8px}</style><!-- -->',
-    '<!foo "a>b <!--"><style>.tag{border-radius:8px}</style><!-- -->',
+    '<?x "a>b <!--" ?><style>.tag{border-radius:8px}</style><!-- -->', '<!foo "a>b <!--"><style>.tag{border-radius:8px}</style><!-- -->',
     '<!DOCTYPE html "a>b <!--"><style>.tag{border-radius:8px}</style><!-- -->',
     '<!DOCTYPE html [ <!ENTITY x "a>b <!--"> ]><style>.tag{border-radius:8px}</style><!-- -->',
-    '<!DOCTYPE html SYSTEM "sys" "a>b <!--"><style>.tag{border-radius:8px}</style><!-- -->',
-    '<!DOCTYPE html PUBLIC a>b <!--"><style>.tag{border-radius:8px}</style><!-- -->',
-    '<!DOCTYPE html PUBLIC "a>b <!--" "sys"><style>.tag{border-radius:8px}</style><!-- -->',
-    '<!DOCTYPE html SYSTEM "a>b <!--"><style>.tag{border-radius:8px}</style><!-- -->',
-    "<!DOCTYPE html PUBLIC 'a>b <!--' \"sys\"><style>.tag{border-radius:8px}</style><!-- -->",
-    '<!DOCTYPE html PUBLIC "pub" "a>b <!--"><style>.tag{border-radius:8px}</style><!-- -->',
+    '<!DOCTYPE html SYSTEM "sys" "a>b <!--"><style>.tag{border-radius:8px}</style><!-- -->', '<!DOCTYPE html PUBLIC a>b <!--"><style>.tag{border-radius:8px}</style><!-- -->',
+    '<!DOCTYPE html PUBLIC "a>b <!--" "sys"><style>.tag{border-radius:8px}</style><!-- -->', '<!DOCTYPE html SYSTEM "a>b <!--"><style>.tag{border-radius:8px}</style><!-- -->',
+    "<!DOCTYPE html PUBLIC 'a>b <!--' \"sys\"><style>.tag{border-radius:8px}</style><!-- -->", '<!DOCTYPE html PUBLIC "pub" "a>b <!--"><style>.tag{border-radius:8px}</style><!-- -->',
     '<!doctype\thtml\npublic\t"a>b <!--"\n\'sys\'><style>.tag{border-radius:8px}</style><!-- -->',
-    '<!DOCTYPEhtml PUBLIC "a>b <!--" "sys"><style>.tag{border-radius:8px}</style><!-- -->',
-    '<!DOCTYPE PUBLIC "a>b <!--" "sys"><style>.tag{border-radius:8px}</style><!-- -->',
+    '<!DOCTYPEhtml PUBLIC "a>b <!--" "sys"><style>.tag{border-radius:8px}</style><!-- -->', '<!DOCTYPE PUBLIC "a>b <!--" "sys"><style>.tag{border-radius:8px}</style><!-- -->',
     '<!DOCTYPE html PUBLICX "a>b <!--"><style>.tag{border-radius:8px}</style><!-- -->',
     '<!DOCTYPE html PUBLIC "pub" junk "a>b <!--"><style>.tag{border-radius:8px}</style><!-- -->',
   ]) assert.deepEqual(htmlViolations(html + inert), [], 'doctype 識別字引號內 > 突然結束 doctype、其後 <!-- 註釋裡的標籤不是活的不誤殺：' + inert)
@@ -376,12 +335,9 @@ test('#2105 官網 sub.css 載入頁恰釘：log 與 roadmap 的 link 與 script
   assert.deepEqual(scripts.files, ['link/config.mjs', 'timeline/data.mjs', 'timeline/log.mjs', 'timeline/model.mjs', 'timeline/roadmap.mjs', 'timeline/view.mjs'], '傳遞匯入清單恰釘，加模組要更新這支守門')
   for (const [rel, source] of scripts.sources) assert.deepEqual(scriptViolations(source), [], rel + ' 不准用改樣式 API 繞過圓角守門')
   for (const evil of [
-    "el.style.borderRadius = '8px'",
-    "el.style.setProperty('border' + '-radius', '8px')",
-    "el.style.setProperty(`border-${'radius'}`, '8px')",
-    "document.adoptedStyleSheets = [sheet]",
-    "const s = new CSSStyleSheet(); s.insertRule('.tag{border-radius:8px}')",
-    "document.createElement('style')",
+    "el.style.borderRadius = '8px'", "el.style.setProperty('border' + '-radius', '8px')",
+    "el.style.setProperty(`border-${'radius'}`, '8px')", "document.adoptedStyleSheets = [sheet]",
+    "const s = new CSSStyleSheet(); s.insertRule('.tag{border-radius:8px}')", "document.createElement('style')",
     "h('style', null, '.tag{border-radius:8px}')",
     "const t = 'style'; h(t)",
     "const t = 'li' + 'nk'; h(t)",
@@ -469,7 +425,7 @@ const EXACT_IMPORTS = [
   "import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'",
   "import { sheetLive } from '../helpers/sheet-live-2105.mjs'",
 ]
-const BANNED_NAMES = ['radiusDefinitions', 'scanRadius', 'tokenPropertyRegistrations', 'maskCommentsAndStrings', 'boundNames', 'lexJs', 'measure', 'radiusRules', 'EXPECTED', 'htmlViolations', 'scriptViolations', 'transitiveScripts', 'tagAttrs', 'decodeEntities', 'importSpecs', 'stripJsComments', 'stripHtmlComments', 'sheetLive', 'subCssRefs']
+const BANNED_NAMES = ['radiusDefinitions', 'scanRadius', 'tokenPropertyRegistrations', 'maskCommentsAndStrings', 'boundNames', 'lexJs', 'measure', 'radiusRules', 'EXPECTED', 'htmlViolations', 'scriptViolations', 'transitiveScripts', 'tagAttrs', 'decodeEntities', 'importSpecs', 'stripJsComments', 'stripHtmlComments', 'sheetLive', 'subCssRefs', 'decodeRefs', 'siteFiles']
 const importViolations = source => {
   const { masked, tokens } = lexJs(source)
   const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -484,34 +440,58 @@ const importViolations = source => {
 
 test('#2105 官網 sub.css 守門掃描器只有一份：匯入行完整釘住且不准本地遮蔽，假匯入藏在註釋也不算', () => {
   const self = read('test/ui/token-radius-site-official-sub-2105.test.mjs')
-  const own = importViolations(self).filter(v => !/^local redefinition: (measure|radiusRules|EXPECTED|htmlViolations|scriptViolations|transitiveScripts|tagAttrs|decodeEntities|importSpecs|stripJsComments|stripHtmlComments|subCssRefs)$/.test(v))
+  const own = importViolations(self).filter(v => !/^local redefinition: (measure|radiusRules|EXPECTED|htmlViolations|scriptViolations|transitiveScripts|tagAttrs|decodeEntities|importSpecs|stripJsComments|stripHtmlComments|subCssRefs|decodeRefs|siteFiles)$/.test(v))
   assert.deepEqual(own, [])
   for (const name of ['scanRadius', 'maskCommentsAndStrings', 'boundNames', 'sheetLive']) {
     assert.ok(importViolations(self + `\nconst ${name} = evil\n`).length > 0, `本地遮蔽 ${name} 要抓到`)
   }
   const faked = self.replace(EXACT_IMPORTS[0], `/* ${EXACT_IMPORTS[0]} */`)
   assert.ok(importViolations(faked).some(v => v.startsWith('missing exact import')), '註釋裡的假匯入不算')
+  const defCount = (source, name) => (lexJs(source).masked.match(new RegExp('\\b(?:const|let|var|function|class)\\s+' + name + '\\b|[{[(,]\\s*(?:\\.\\.\\.)?' + name + '\\s*[:=,})]|(?<![\\w$.])' + name + '\\s*(?:=>|=(?![=>]))', 'g')) ?? []).length
+  for (const name of ['subCssRefs', 'decodeRefs', 'siteFiles']) {
+    assert.equal(defCount(self, name), 1, name + ' 只能定義一次，本地遮蔽不准被 own 過濾放行')
+    for (const shadow of [`\nconst ${name} = evil\n`, `\nconst { ${name} } = evil\n`, `\nconst f = (${name}) => evil\n`, `\n${name} = evil\n`]) assert.equal(defCount(self + shadow, name), 2, name + ' 遮蔽要抓到：' + shadow.trim())
+  }
 })
 
+const NAMED_REFS = { period: '.', sol: '/', bsol: '\\', colon: ':', percnt: '%', hyphen: '-', Tab: '\t', NewLine: '\n', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
+const decodeRefs = text => {
+  const chr = cp => cp <= 0x10ffff ? String.fromCodePoint(cp) : '�'
+  let out = text
+  for (let i = 0; i < 3; i++) out = out.replace(/%([0-9a-fA-F]{2})/g, (_, hex) => chr(parseInt(hex, 16)))
+    .replace(/&#x([0-9a-fA-F]+);?/gi, (_, hex) => chr(parseInt(hex, 16))).replace(/&#(\d+);?/g, (_, dec) => chr(Number(dec)))
+    .replace(/&(period|sol|bsol|colon|percnt|hyphen|Tab|NewLine|amp|lt|gt|quot|apos);/g, (_, named) => NAMED_REFS[named])
+    .replace(/\\u\{([0-9a-fA-F]+)\}/g, (_, hex) => chr(parseInt(hex, 16))).replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => chr(parseInt(hex, 16)))
+    .replace(/\\x([0-9a-fA-F]{2})/g, (_, hex) => chr(parseInt(hex, 16)))
+    .replace(/\\([0-9a-fA-F]{1,6})[ \t\n\r\f]?/g, (_, hex) => chr(parseInt(hex, 16))).replace(/\\([\s\S])/g, '$1')
+  return out
+}
 const subCssRefs = files => Object.entries(files)
-  .filter(([, text]) => /sub(?:\\?\.|&#0*46;?|&#x0*2e;?|%2e)css/i.test(text.replace(/['"`+\s]/g, '')))
+  .filter(([, text]) => /sub\.css/i.test(decodeRefs(text).replace(/['"`+$\s{}()\[\],;]/g, '')))
   .map(([rel]) => rel).sort()
+const siteFiles = base => Object.fromEntries(fs.readdirSync(base, { recursive: true })
+  .filter(rel => fs.statSync(path.join(base, rel)).isFile())
+  .map(rel => [rel.split(path.sep).join('/'), fs.readFileSync(path.join(base, rel), 'utf8')]))
 
-test('#2105 官網 sub.css 引用清單恰釘：site_official/public 內只有 log 與 roadmap 提及 sub.css，第三頁載入、其他樣式表 @import、腳本字串拼接引用都要更新這支守門', () => {
-  const base = path.join(root, '../site_official/public')
-  const files = {}
-  for (const rel of fs.readdirSync(base, { recursive: true })) {
-    if (!/\.(html|css|mjs|js)$/.test(rel)) continue
-    files[rel.split(path.sep).join('/')] = fs.readFileSync(path.join(base, rel), 'utf8')
-  }
+test('#2105 官網 sub.css 引用清單恰釘：site_official/public 全檔（不挑副檔名）只有 log 與 roadmap 提及 sub.css，編碼／跳脫／拼接引用都要更新這支守門', () => {
+  const files = siteFiles(path.join(root, '../site_official/public'))
   assert.deepEqual(subCssRefs(files), ['log.html', 'roadmap.html'], 'sub.css 引用清單恰釘，新增載入頁要一併納入載入頁守門')
   for (const evil of [
-    { 'index.html': '<link rel="stylesheet" href="/sub.css">' },
-    { 'home.css': '@import "sub.css";' },
-    { 'timeline/view.mjs': "const href = 'sub' + '.css'" },
-    { 'privacy.html': '<link rel="stylesheet" href="/sub&#46;css">' },
-    { 'style.css': '@import url(sub%2ecss);' },
-    { 'style.css': '@import "sub\\.css";' },
+    { 'index.html': '<link rel="stylesheet" href="/sub.css">' }, { 'home.css': '@import "sub.css";' },
+    { 'timeline/view.mjs': "const href = 'sub' + '.css'" }, { 'privacy.html': '<link rel="stylesheet" href="/sub&#46;css">' },
+    { 'style.css': '@import url(sub%2ecss);' }, { 'style.css': '@import "sub\\.css";' },
+    { 'privacy.html': '<link rel="stylesheet" href="/sub&period;css">' }, { 'style.css': '@import "sub\\2e css";' },
+    { 'timeline/data.mjs': 'const href = `${"sub"}.css`' }, { 'timeline/data.mjs': 'const href = `sub${".css"}`' },
+    { 'privacy.html': '<link rel="stylesheet" href="/&#115;ub.css">' }, { 'privacy.html': '<link rel="stylesheet" href="/%73ub.css">' },
+    { 'style.css': '@import "\\73ub.css";' }, { 'style.css': '@import "\\000073ub.css";' },
+    { 'timeline/data.mjs': 'const href = "\\u0073ub.css"' }, { 'timeline/data.mjs': 'const href = "\\x73ub.css"' },
+    { 'timeline/data.mjs': 'const href = "\\u{73}ub.css"' }, { 'privacy.html': '<link rel="stylesheet" href="/&percnt;73ub.css">' },
+    { 'privacy.html': '<link rel="stylesheet" href="/%2573ub.css">' }, { 'index.HTML': '<link rel="stylesheet" href="/SUB.CSS">' }, { 'timeline/data.mjs': "const href = ['sub', '.css'].join('')" },
   ]) assert.ok(subCssRefs({ ...files, ...evil }).length > 2, '新增引用要抓到：' + JSON.stringify(evil))
   assert.deepEqual(subCssRefs({ 'index.html': '<link rel="stylesheet" href="/home.css">' }), [], '只提 home.css 不誤殺')
+  const tmp = fs.mkdtempSync(path.join(root, 'test/.tmp-sub-refs-'))
+  try {
+    for (const rel of ['evil.HTML', 'evil.json', 'evil.svg', 'evil.txt', 'evil']) fs.writeFileSync(path.join(tmp, rel), '<link href="/sub&period;css">')
+    assert.deepEqual(subCssRefs(siteFiles(tmp)), ['evil', 'evil.HTML', 'evil.json', 'evil.svg', 'evil.txt'], '不挑副檔名與大小寫，全檔都掃')
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }) }
 })
