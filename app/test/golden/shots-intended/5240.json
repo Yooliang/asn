@@ -1,0 +1,12 @@
+{
+  "reason": "#5240 設定頁「通知」欄的說明文字，要你動手與安全類由 12 種變成 13 種（新增沒裝外掛的通知）；只差這一行字，其餘畫面不變",
+  "scenarios": [
+    "m-set-notices-aero",
+    "m-set-notices-360",
+    "m-set-notices-modern",
+    "m-set-notices-line",
+    "list-set-narrow-notices-aero",
+    "list-set-narrow-notices-modern",
+    "list-set-narrow-notices-line"
+  ]
+}

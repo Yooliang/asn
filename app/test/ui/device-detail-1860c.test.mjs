@@ -69,7 +69,8 @@ test('別台與手機的詳情沒有這個設定（只有被切換的那台自�
 
 test('詳情的辨認區沒有「代號」那一列；名字空白時的標題「電腦（X7K2）」照留', async () => {
   const id = deviceIdentity({ node: 'node-old-pc-X7K2', label: '', named: false, platform: 'windows', createdMs: Date.UTC(2026, 10, 5), online: false, seenMs: Date.UTC(2026, 10, 19) })
-  assert.deepEqual(id.rows.map(r => r.key), ['created', 'platform', 'seen'])
+  assert.deepEqual(id.rows.map(r => r.key), ['created', 'platform', 'seen', 'version'], '#5510 沒回報版本也列版本列')
+  assert.equal(id.rows.at(-1).value, '尚未回報版本')
   assert.equal(IDENTITY_TEXT.code, undefined)
   assert.equal(id.title, '電腦（X7K2）', '名字空白時的辨認線索照留')
   assert.equal(unnamedClue({ node: 'node-fp-name-Q9Z8', phone: true }), '手機（Q9Z8）')

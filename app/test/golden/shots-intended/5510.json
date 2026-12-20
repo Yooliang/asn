@@ -1,0 +1,22 @@
+{
+  "reason": "#5510 擁有者定：設備清單第二行加版本純文字「電腦 · 0.3.52 · 在線」，設備詳情內頁補 ASN 版本區（雲端也畫、無版本寫尚未回報版本）。手機設備清單/詳情情境像素與結構因此有差；進階頁情境只差畫面外設備頁結構、像素不變",
+  "scenarios": [
+    "list-390-device-aero",
+    "list-390-device-line",
+    "list-390-device-modern",
+    "list-set-narrow-advanced-aero",
+    "list-set-narrow-advanced-line",
+    "list-set-narrow-advanced-modern",
+    "list-set-narrow-devices-aero",
+    "list-set-narrow-devices-line",
+    "list-set-narrow-devices-modern",
+    "m-set-advanced-aero",
+    "m-set-advanced-line",
+    "m-set-advanced-modern",
+    "m-set-devices-aero",
+    "m-set-devices-empty",
+    "m-set-devices-error",
+    "m-set-devices-line",
+    "m-set-devices-modern"
+  ]
+}
