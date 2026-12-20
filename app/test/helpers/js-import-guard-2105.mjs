@@ -282,7 +282,32 @@ export const stripJsComments = source => {
 }
 const ATTR_ENTITIES = { quot: '"', apos: "'", amp: '&', lt: '<', gt: '>' }
 const decodeAttrEntities = text => text.replace(/&(?:#([0-9]+);?|#[xX]([0-9a-fA-F]+);?|(quot|apos|amp|lt|gt);)/g, (m, dec, hex, named) => named ? ATTR_ENTITIES[named] : String.fromCodePoint(Math.min(parseInt(dec ?? hex, dec ? 10 : 16), 0x10ffff)))
-export const stripHtmlComments = (text, maskCss) => text.replace(/<!--[\s\S]*?-->|(<script\b(?:[^>"']|"[^"]*"|'[^']*')*>)([\s\S]*?)(?:<\/script\s*>|$)|(<style\b(?:[^>"']|"[^"]*"|'[^']*')*>)([\s\S]*?)(?:<\/style\s*>|$)/gi, (m, a, b, c, d) => b !== undefined ? a + stripJsComments(b) + '</script>' : d !== undefined ? c + maskCss(d) + '</style>' : ' ').replace(/(\bon\w+\s*=\s*")([^"]*)(")/gi, (_, a, b, c) => a + stripJsComments(decodeAttrEntities(b)) + c).replace(/(\bon\w+\s*=\s*')([^']*)(')/gi, (_, a, b, c) => a + stripJsComments(decodeAttrEntities(b)) + c)
+export const stripHtmlComments = (text, maskCss) => {
+  const onAttrs = tag => tag.replace(/(\bon\w+\s*=\s*")([^"]*)(")/gi, (_, a, b, c) => a + stripJsComments(decodeAttrEntities(b)) + c).replace(/(\bon\w+\s*=\s*')([^']*)(')/gi, (_, a, b, c) => a + stripJsComments(decodeAttrEntities(b)) + c)
+  const tagEnd = start => { let quote = ''; for (let j = start; j < text.length; j++) { const c = text[j]; if (quote) { if (c === quote) quote = '' } else if (c === '"' || c === "'") quote = c; else if (c === '>') return j + 1 } return text.length }
+  let out = '', i = 0
+  while (i < text.length) {
+    const lt = text.indexOf('<', i)
+    if (lt < 0) { out += text.slice(i); break }
+    out += text.slice(i, lt)
+    if (text.startsWith('<!-->', lt)) { out += ' '; i = lt + 5; continue }
+    if (text.startsWith('<!--->', lt)) { out += ' '; i = lt + 6; continue }
+    if (text.startsWith('<!--', lt)) {
+      const ends = [text.indexOf('-->', lt + 4), text.indexOf('--!>', lt + 4)].filter(x => x >= 0)
+      if (!ends.length) { out += ' '; break }
+      const end = Math.min(...ends); out += ' '; i = end + (text.startsWith('--!>', end) ? 4 : 3); continue
+    }
+    const end = tagEnd(lt), tag = text.slice(lt, end), raw = /^<(script|style)(?=[\s/>])/i.exec(tag)
+    if (raw && !/\/\s*>$/.test(tag)) {
+      const close = new RegExp('</' + raw[1] + '\\s*>', 'ig'); close.lastIndex = end
+      const found = close.exec(text), contentEnd = found ? found.index : text.length
+      out += onAttrs(tag) + (raw[1].toLowerCase() === 'script' ? stripJsComments(text.slice(end, contentEnd)) : maskCss(text.slice(end, contentEnd))) + (found ? found[0] : '')
+      i = found ? contentEnd + found[0].length : text.length; continue
+    }
+    out += onAttrs(tag); i = end
+  }
+  return out
+}
 export const boundNames = tokens => {
   const bound = new Set(), value = i => tokens[i]?.value, kind = i => tokens[i]?.kind
   const matching = start => {
