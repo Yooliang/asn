@@ -11,9 +11,7 @@ import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../h
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
-// ui/vendor/ 是 prep 產生、git 忽略的第三方檔（xterm.js 等，見 .gitignore），不在守門掃描範圍；只排除這個資料夾
 const inUiScan = f => !f.startsWith('vendor/')
-
 const SCANNER_IMPORT = "import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, scanFont } from '../helpers/token-font-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
