@@ -280,10 +280,10 @@ export const stripJsComments = source => {
   for (const [start, stop] of comments) { out += source.slice(last, start) + source.slice(start, stop).replace(/[^\n\r\u2028\u2029]/g, ' '); last = stop }
   return out + source.slice(last)
 }
-const ATTR_ENTITIES = { quot: '"', apos: "'", amp: '&', lt: '<', gt: '>' }
-const decodeAttrEntities = text => text.replace(/&(?:#([0-9]+);?|#[xX]([0-9a-fA-F]+);?|(quot|apos|amp|lt|gt);)/g, (m, dec, hex, named) => named ? ATTR_ENTITIES[named] : String.fromCodePoint(Math.min(parseInt(dec ?? hex, dec ? 10 : 16), 0x10ffff)))
+const ATTR_ENTITIES = { quot: '"', QUOT: '"', apos: "'", amp: '&', AMP: '&', lt: '<', LT: '<', gt: '>', GT: '>', grave: '`', DiacriticalGrave: '`', sol: '/', ast: '*', midast: '*', bsol: '\\' }
+const decodeAttrEntities = text => text.replace(/&(?:#([0-9]+);?|#[xX]([0-9a-fA-F]+);?|(quot|QUOT|amp|AMP|lt|LT|gt|GT)(?:;|(?![A-Za-z0-9=]))|(apos|grave|DiacriticalGrave|sol|ast|midast|bsol);)/g, (m, dec, hex, legacy, named) => legacy || named ? ATTR_ENTITIES[legacy ?? named] : String.fromCodePoint(Math.min(parseInt(dec ?? hex, dec ? 10 : 16), 0x10ffff)))
 export const stripHtmlComments = (text, maskCss) => {
-  const onAttrs = tag => tag.replace(/(\bon\w+\s*=\s*")([^"]*)(")/gi, (_, a, b, c) => a + stripJsComments(decodeAttrEntities(b)) + c).replace(/(\bon\w+\s*=\s*')([^']*)(')/gi, (_, a, b, c) => a + stripJsComments(decodeAttrEntities(b)) + c)
+  const onAttrs = tag => tag.replace(/(\s)([a-zA-Z_:][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g, (m, space, name, dq, sq) => { if (!/^on\w+$/i.test(name) || (dq === undefined && sq === undefined)) return m; const quote = dq !== undefined ? '"' : "'"; return space + name + '=' + quote + stripJsComments(decodeAttrEntities(dq ?? sq)) + quote })
   const tagEnd = start => { let quote = ''; for (let j = start; j < text.length; j++) { const c = text[j]; if (quote) { if (c === quote) quote = '' } else if (c === '"' || c === "'") quote = c; else if (c === '>') return j + 1 } return text.length }
   let out = '', i = 0
   while (i < text.length) {
@@ -299,7 +299,7 @@ export const stripHtmlComments = (text, maskCss) => {
     }
     const end = tagEnd(lt), tag = text.slice(lt, end), raw = /^<(script|style)(?=[\s/>])/i.exec(tag)
     if (raw && !/\/\s*>$/.test(tag)) {
-      const close = new RegExp('</' + raw[1] + '\\s*>', 'ig'); close.lastIndex = end
+      const close = new RegExp('</' + raw[1] + '(?:[\\s/](?:[^>"\']|"[^"]*"|\'[^\']*\')*)?>', 'ig'); close.lastIndex = end
       const found = close.exec(text), contentEnd = found ? found.index : text.length
       out += onAttrs(tag) + (raw[1].toLowerCase() === 'script' ? stripJsComments(text.slice(end, contentEnd)) : maskCss(text.slice(end, contentEnd))) + (found ? found[0] : '')
       i = found ? contentEnd + found[0].length : text.length; continue
