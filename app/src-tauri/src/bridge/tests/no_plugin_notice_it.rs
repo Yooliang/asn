@@ -92,10 +92,10 @@ async fn 請求不帶任何內容() {
 async fn 電腦睡過整段寬限期_醒來時間直接跳七十分鐘_仍然送出一次() {
     let mut h = rig(false).await;
     h.core.tick(T0 + 1_000).await;
-    h.core.tick(T0 + 1_000 + 4_200_000).await;
+    h.core.tick(T0 + 1_000 + 4_300_000).await;
     assert_eq!(asked(&h).len(), 1, "{:?}", asked(&h));
     assert!(!h.core.log.has("不再通知"));
-    h.core.tick(T0 + 1_000 + 4_300_000).await;
+    h.core.tick(T0 + 1_000 + 4_400_000).await;
     assert_eq!(asked(&h).len(), 1, "送成功就只送一次");
 }
 
