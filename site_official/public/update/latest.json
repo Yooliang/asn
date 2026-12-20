@@ -1,15 +1,15 @@
 {
-  "version": "0.3.53",
-  "notes": "- 改善：群組頂端：額度用完的夥伴與離線合在同一顆，寫「N 人額度用完」\n- 改善：帳號頁：先用上次讀到的帳號列表，再向後台更新\n- 改善：手機群組的離線名單太長時，在名單裡捲動，最後一位也點得到\n- 改善：雲端 AI 只放行一個主機：技能文件與邀請連結改指 relay.myasn.app\n- 改善：窄版群組標頭：離線與額度用完合寫時分兩行，群組名留得下",
-  "pub_date": "2026-12-20T04:23:43.809Z",
+  "version": "0.3.54",
+  "notes": "- 改善：這台電腦有夥伴視窗沒載入外掛：約十分鐘後通知本人一次\n- 改善：背景模式 Gemini：同一個定時器步驟只算一次期限，響的時候不再往後推\n- 改善：夥伴頁：拿掉搜尋框旁的「只看」，設備下拉併進搜尋框左邊\n- 改善：接近滿載無論右下角通知開關與手機前景背景都記進通知分頁\n- 改善：設備清單第二行加版本純文字\n- 改善：橋端：備用轉交不能直送的紀錄帶狀態與外掛版本\n- 改善：整輪超過上限與安靜逾時分開講：通知不再寫沒動靜\n- 改善：雲端代理範本抽成原始碼：plugins/cloud-agent 放正本，技能文件與版本檔改由產生器產生\n- 改善：外掛端：區段沒寄出寫進狀態檔，代送的本人信也記下位址\n- 改善：＃5501 第二片：夥伴上下文快滿時，對話最下面放「換班接手」卡片取代手機頂端橫幅\n- 改善：雲端代理技能版號改跟 ASN 主版號走，文件不再自編版次\n- 改善：換班中標記改兩支執行器共用，卡片讀得到工具列發起的換班",
+  "pub_date": "2026-12-20T16:18:20.102Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjJ2QVgraTkycjVaSjNDRVVyaTdxcXJRY0thZWhWYmJEd284YVM5cXRHdktGVlNaWS9BNHdjZE9uUmRhU0h2dWpMVW0yU1JNempFNFVWaTFRenQ1dFFFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NzQwNjAwCWZpbGU6QVNOXzAuMy41M194NjQtc2V0dXAuZXhlCkhnOGVUeDJ4WUFxaTdYTzB1SFc2S2ppRUxqL2tHdDFrRDVkTXRINDI4NytodEJ3aTFUbUxvKzFlZ2VtMWFKVTVTZ2hmbnJ3MXRJZGwzT2xXVldNTkNRPT0K",
-      "url": "https://myasn.app/update/ASN_0.3.53_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0Nybng1R1BVYSttSzRNREJRNXpCTlI2eFNXbENWRVNVTEtjNFR3RERFYzBVUWpYbUpodEZscmxBQlFsS2FzclJiL2R4L3BCUHZOdGp1bU9nRTNycHpCOFFVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NzgzNDI1CWZpbGU6QVNOXzAuMy41NF94NjQtc2V0dXAuZXhlCk4xSXI0ZDdtMlF3MFVSRTBKR3JLVnB6aE1CNjhzSG9UVkdjWllwWk9qUm1pN2xzb0J6SzdpTEtDMXlGblhKSEE4SlJnOW51cDBOeG02QkFTcm1BNkJBPT0K",
+      "url": "https://myasn.app/update/ASN_0.3.54_x64-setup.exe"
     },
     "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybnhzdXNKczlIa3IzTmQxT3UzYUNXR0Nwa3drZzFJQVJtNWMvTmtNK2k3MHlKMVJyKzUxODkxSFp1WWRmZDAwdUkwTk12QmlxaFArZGthK3RuUHRXYkFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NzQwMjA0CWZpbGU6QVNOXzAuMy41M19hbWQ2NC5BcHBJbWFnZQpUS21vTEZ3czhVYWZ2cW9wVzF0QjZuMHJwM2h3KzZjbm5mYkNjcWJPc1BRRGpQdTRhUWpub2c3UFZ3cFFHUmFlZ2hsd09YeFYzaitCS3ZtOEkzN2dDdz09Cg==",
-      "url": "https://myasn.app/update/ASN_0.3.53_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjVJUjNhSnVjOEVjZHNPMjd5T0xVcUpETGRGSHBsZmE5dUZaZGFWK3dZWnJBUkxSMk1kRlRsRWlTeXRuOVI5YnU0TCtVakxZdkdYUDF4TmxGVWlOUUFNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NzgyMjQ5CWZpbGU6QVNOXzAuMy41NF9hbWQ2NC5BcHBJbWFnZQpZMGhQZGFZQ2lER2JGcm9yMmh0Wi9ab2pKdk5VbzVUZnRFUHhROFFCeURSMEo2cFVlV0JCWlljenIvck5mUUJKQXJ2YlRGODgzL3lXVXpjZlpkdytEZz09Cg==",
+      "url": "https://myasn.app/update/ASN_0.3.54_amd64.AppImage"
     }
   }
 }
