@@ -8,9 +8,7 @@ import { sheetLive } from '../helpers/sheet-live-2105.mjs'
 import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, scanFont } from '../helpers/token-font-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
-
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
-
 const SCANNER_IMPORT = "import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, scanFont } from '../helpers/token-font-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
@@ -21,47 +19,44 @@ const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', '
 const importViolations = source => {
   const { masked, tokens } = lexJs(source)
   const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
-  const skeleton = line => line.replace(/'[^']*'/, m => "'" + ' '.repeat(m.length - 2) + "'")
-  const exactLines = new Set()
+  const skeleton = line => line.replace(/'[^']*'/, m => "'" + ' '.repeat(m.length - 2) + "'"), exactLines = new Set()
   maskedLines.forEach((line, idx) => { if (EXACT_IMPORTS.some(exact => skeleton(exact) === line && sourceLines[idx] === exact)) exactLines.add(idx) })
   const violations = EXACT_IMPORTS.filter(exact => !maskedLines.some((line, idx) => skeleton(exact) === line && sourceLines[idx] === exact)).map(exact => 'missing exact import: ' + exact)
-  const bound = boundNames(tokens.filter(token => !exactLines.has(token.line)))
-  for (const name of BANNED_NAMES) if (bound.has(name)) violations.push('local redefinition: ' + name)
+  const bound = boundNames(tokens.filter(token => !exactLines.has(token.line))); for (const name of BANNED_NAMES) if (bound.has(name)) violations.push('local redefinition: ' + name)
   return violations
 }
 const kitScopeDefs = css => {
-  const bare = maskCommentsAndStrings(css)
-  const scopes = {}
+  const bare = maskCommentsAndStrings(css), scopes = {}
   let depth = 0, start = 0, selector = ''
   for (let i = 0; i < bare.length; i++) {
     if (bare[i] === '{') { if (depth === 0) { selector = bare.slice(start, i).trim(); start = i + 1 } depth++ }
-    else if (bare[i] === '}') { depth--; if (depth === 0) { scopes[selector] = (scopes[selector] ?? '') + bare.slice(start, i); start = i + 1 } }
-  }
+    else if (bare[i] === '}') { depth--; if (depth === 0) { scopes[selector] = (scopes[selector] ?? '') + bare.slice(start, i); start = i + 1 } } }
   const pick = (body, re) => Object.fromEntries([...(body ?? '').matchAll(re)].map(m => [m[1], m[2].trim()]))
   return { root: pick(scopes[':root'], /(?:^|;)[ \t\n\r\f]*(--fs-[1-4])[ \t\n\r\f]*:([^;}]+)/g), mBody: pick(scopes['.m-body'], /(?:^|;)[ \t\n\r\f]*(--fs-[1-4])[ \t\n\r\f]*:([^;}]+)/g), spRoot: pick(scopes[':root'], /(?:^|;)[ \t\n\r\f]*(--sp-[1-5])[ \t\n\r\f]*:([^;}]+)/g) }
 }
 const varRefsOf = decls => decls.flatMap(d => {
   const value = d.value.replace(/\\([0-9a-fA-F]{1,6}[ \t\n\r\f]?|.)/g, (_, esc) => /^[0-9a-fA-F]/.test(esc) ? String.fromCodePoint(parseInt(esc, 16)) : esc)
-  return [...value.matchAll(/(?<![^ \t\n\r\f(:,*)/])[Vv][Aa][Rr]\([ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)/g)].map(m => m[1])
-})
+  return [...value.matchAll(/(?<![^ \t\n\r\f(:,*)/])[Vv][Aa][Rr]\([ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)/g)].map(m => m[1]) })
 const fontVarRefs = css => varRefsOf(scanFont(css).font)
 const spacingVarRefs = css => varRefsOf(scanFont(css).spacing)
 const entityDecode = text => text.replace(/&(?:#[xX]([0-9a-fA-F]+);?|#(\d+);?|(AMP|DiacriticalGrave|GT|Hat|LT|NewLine|QUOT|Tab|UnderBar|VerticalLine|amp|apos|ast|bsol|colon|comma|commat|dollar|equals|excl|fjlig|grave|gt|lbrace|lbrack|lcub|lowbar|lpar|lsqb|lt|midast|num|percnt|period|plus|quest|quot|rbrace|rbrack|rcub|rpar|rsqb|semi|sol|verbar|vert|hyphen);|(amp|lt|gt|quot|AMP|LT|GT|QUOT)(?![0-9A-Za-z=]))/g, (_, hex, dec, named, legacy) => (named ?? legacy) ? { AMP: "&", DiacriticalGrave: "`", GT: ">", Hat: "^", LT: "<", NewLine: "\n", QUOT: "\"", Tab: "\t", UnderBar: "_", VerticalLine: "|", amp: "&", apos: "'", ast: "*", bsol: "\\", colon: ":", comma: ",", commat: "@", dollar: "$", equals: "=", excl: "!", fjlig: "fj", grave: "`", gt: ">", lbrace: "{", lbrack: "[", lcub: "{", lowbar: "_", lpar: "(", lsqb: "[", lt: "<", midast: "*", num: "#", percnt: "%", period: ".", plus: "+", quest: "?", quot: "\"", rbrace: "}", rbrack: "]", rcub: "}", rpar: ")", rsqb: "]", semi: ";", sol: "/", verbar: "|", vert: "|", hyphen: "-" }[named ?? legacy] : String.fromCodePoint(Math.min(parseInt(hex ?? dec, hex ? 16 : 10), 0x10ffff)))
 const percentDecode = text => text.replace(/%([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
 const cssUnescape = text => text.replace(/\\(?:(\r\n|[\r\n\f])|([0-9a-fA-F]{1,6})(?:\r\n|[ \t\n\r\f])?|([\s\S]))/g, (_, continuation, hex, escaped) => {
-  if (continuation) return ''
-  if (!hex) return escaped
-  const codePoint = parseInt(hex, 16)
-  return codePoint === 0 || codePoint > 0x10ffff || (codePoint >= 0xd800 && codePoint <= 0xdfff) ? '\uFFFD' : String.fromCodePoint(codePoint)
-})
-const referencesModern = html => { const decoded = entityDecode(html); return [percentDecode(decoded), decoded].some(variant => /modern\.css/i.test(percentDecode(cssUnescape(variant).replace(/[\t\r\n]/g, '')).replace(/[\t\r\n]/g, ''))) }
+  const codePoint = hex ? parseInt(hex, 16) : 0
+  return continuation ? '' : !hex ? escaped : codePoint === 0 || codePoint > 0x10ffff || (codePoint >= 0xd800 && codePoint <= 0xdfff) ? '\uFFFD' : String.fromCodePoint(codePoint) })
+const referencesModern = html => {
+  const seen = new Set([html]), queue = [[html, 0]]
+  for (let head = 0; head < queue.length; head++) {
+    const [text, depth] = queue[head]
+    if (/modern\.css/i.test(text)) return true
+    if (depth < 16) for (const next of [entityDecode(text), percentDecode(text), text.replace(/[\t\r\n]/g, ''), cssUnescape(text).replace(/\\/g, '\uE000')]) if (next !== text && !seen.has(next)) { seen.add(next); queue.push([next, depth + 1]) }
+  }
+  return false
+}
 const pageDefs = (scanDefs, html) => [...scanDefs(html.replace(/\r\n|\r/g, '\n')), ...scanDefs(entityDecode(html).replace(/\r\n|\r/g, '\n')), ...[...html.matchAll(/(?=(?<![-\w])style[ \t\n\r\f]*=[ \t\n\r\f]*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))/gi)].flatMap(m => scanDefs(`.x{${entityDecode(m[1] ?? m[2] ?? m[3]).replace(/\r\n|\r/g, '\n')}}`))]
-
 const fontValueOk = d => {
   const v = d.value.trim().replace(/\s+/g, ' ')
-  if (/^inherit$/i.test(v)) return true
-  if (/^(?:14px|15px|12\.5px|0)$/.test(v)) return true
-  if (/^600 10px\/16px var\(--font-ui\)$/.test(v)) return true
+  if (/^inherit$/i.test(v) || /^(?:14px|15px|12\.5px|0)$/.test(v) || /^600 10px\/16px var\(--font-ui\)$/.test(v)) return true
   return /^[Vv][Aa][Rr]\([ \t]*--fs-[1-4][ \t]*(?:,[ \t]*(?:(?:11|12|14|16|18)px|[Vv][Aa][Rr]\([ \t]*--fs-[1-4][ \t]*(?:,[ \t]*(?:11|12|14|16|18)px[ \t]*)?\))[ \t]*)?\)$/.test(v)
 }
 
@@ -78,9 +73,7 @@ test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m
   assert.notDeepEqual((({ root, mBody }) => ({ root, mBody }))(kitScopeDefs('.m-body{--fs-1:11px;--fs-2:12px;--fs-3:14px;--fs-4:16px}:root{--fs-1:12px;--fs-2:14px;--fs-3:16px;--fs-4:18px}')), { root: FS_ROOT_TOKENS, mBody: FS_TOKENS })
   assert.notDeepEqual((({ root, mBody }) => ({ root, mBody }))(kitScopeDefs('@media print{:root{--fs-1:11px;--fs-2:12px;--fs-3:14px;--fs-4:16px}.m-body{--fs-1:12px;--fs-2:14px;--fs-3:16px;--fs-4:18px}}')), { root: FS_ROOT_TOKENS, mBody: FS_TOKENS })
   assert.notDeepEqual((({ root, mBody }) => ({ root, mBody }))(kitScopeDefs(':root{--fs-1:11px;--fs-2:12px;--fs-3:14px;--fs-4:16px}@property --fs-1{initial-value:12px}')), { root: FS_ROOT_TOKENS, mBody: FS_TOKENS })
-  const cssFiles = fs.readdirSync(path.join(root, 'ui'), { recursive: true })
-    .map(f => String(f).split(path.sep).join('/'))
-    .filter(f => f.endsWith('.css') && f !== 'themes/base/kit.css')
+  const cssFiles = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => f.endsWith('.css') && f !== 'themes/base/kit.css')
   assert.ok(cssFiles.length >= 10, `只掃到 ${cssFiles.length} 支其他 CSS，守門可能是空的`)
   for (const f of cssFiles) {
     assert.deepEqual(fsDefinitions(read(`ui/${f}`)), [], `ui/${f} 不應重定義 --fs-1～--fs-4`)
@@ -90,13 +83,13 @@ test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m
   for (const [tokenName, value] of Object.entries(SP_TOKENS)) {
     assert.deepEqual(spDefs.filter(d => d.token === tokenName).map(d => d.value), [value], `${tokenName} 應在 kit.css 恰定義一次且為 ${value}`)
   }
-  assert.deepEqual(spDefinitions(':root{--sp-2:99px}').map(d => d.value), ['99px'])
+  assert.deepEqual(spDefinitions(':root{--sp-2:99px}').map(d => d.value), ['99px']); assert.deepEqual(spDefinitions(".a{content:'x\\\r\n';--sp-2:99px}").map(d => d.value), ['99px'], '直接掃 CSS 時字串續行 CRLF 後的重定義間距 token 要被抓到，遮罩不能把宣告吞進字串')
   assert.deepEqual(spDefinitions('.a{content:"/*"} html:root{--sp-2:99px} .b{content:"*/"}').map(d => d.value), ['99px'])
   assert.deepEqual(fsDefinitions(':root{--fs-3:9px;--fs-3:10px}').map(d => d.value), ['9px', '10px'])
   assert.deepEqual(fsDefinitions('/* --fs-3:9px */ .a{font-size:var(--fs-3)}'), [])
   assert.deepEqual(fsDefinitions('@property --fs-3{syntax:"<length>";inherits:false;initial-value:9px}'), [{ token: '--fs-3', value: '9px' }])
   assert.deepEqual(fsDefinitions('/* @property --fs-3{initial-value:9px} */ .a{font-size:var(--fs-3)}'), [])
-  assert.deepEqual(fsDefinitions('.a{content:";--fs-3:9px"}'), [])
+  assert.deepEqual(fsDefinitions('.a{content:";--fs-3:9px"}'), []); assert.deepEqual(fsDefinitions(".a{content:'x\\\r\n';--fs-3:99px}").map(d => d.value), ['99px'], '直接掃 CSS 時字串續行 CRLF 後的重定義字級 token 要被抓到，遮罩不能把宣告吞進字串')
   assert.deepEqual(fsDefinitions(':root{--fs\\-3:9px}'), [{ token: '--fs-3', value: '9px' }])
   assert.deepEqual(fsDefinitions('@property --fs\\-3{initial\\-value:9px}'), [{ token: '--fs-3', value: '9px' }])
   assert.deepEqual(fsDefinitions('@property --fs-3{syntax:"*";inherits:false}'), [{ token: '--fs-3', value: '' }], '無 initial-value 的 @property 註冊會掏空字級 token，算重定義')
@@ -174,10 +167,7 @@ test('#2105 字級掃描規則：大小寫、小數、科學記號與開頭小�
   assert.deepEqual(scanFont('.a{FONT:italic bold 1.6e1px/1.5 sans-serif}').exact.map(d => d.px), ['1.6e1px'])
   assert.deepEqual(scanFont('.a{font:var(--fs-3,16px)/1.5 sans-serif}').px, [])
   assert.deepEqual(scanFont('.a{font-family:sans-serif;font-weight:700}').decls, [])
-  assert.deepEqual(
-    scanFont('.a{grid-gap:8px;grid-row-gap:4px;grid-column-gap:12px;gap:16px}').decls.map(d => d.prop),
-    ['grid-gap', 'grid-row-gap', 'grid-column-gap', 'gap'],
-  )
+  assert.deepEqual(scanFont('.a{grid-gap:8px;grid-row-gap:4px;grid-column-gap:12px;gap:16px}').decls.map(d => d.prop), ['grid-gap', 'grid-row-gap', 'grid-column-gap', 'gap'])
   assert.deepEqual(scanFont('.a{grid-gap:8px}').spacingPx.map(d => d.px), ['8px'])
   assert.deepEqual(scanFont('.a{margin:8px}').spacingPx.map(d => d.px), ['8px'])
   assert.deepEqual(scanFont('.a{margin-top:.5e1px;padding:var(--sp-2,8px)}').spacingPx.map(d => d.px), ['.5e1px'])
@@ -229,8 +219,8 @@ test('#2105 載入 modern 的頁面都有以啟用中的 link 載入定義 token
   assert.deepEqual(loading, ['askpass/askpass.html', 'chat/chat.html', 'list/list.html', 'login/login.html', 'onboard/onboard.html', 'panel/panel.html', 'setup-progress/setup-progress.html', 'toast/toast.html'], '載入 modern.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
   const referencing = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => /\.html$/i.test(f) && referencesModern(read(`ui/${f}`))).sort()
   assert.deepEqual(referencing, ['pages/askpass/askpass.html', 'pages/chat/chat.html', 'pages/list/list.html', 'pages/login/login.html', 'pages/onboard/onboard.html', 'pages/panel/panel.html', 'pages/setup-progress/setup-progress.html', 'pages/toast/toast.html'], '引用 modern.css 的 HTML（含 @import／preload／pages 外）恰為載入八頁，新增引用要確認 kit.css 並更新守門')
-  for (const ref of ['<link rel="stylesheet" href="themes/modern/modern&#46;css">', '<link rel="stylesheet" href="themes/modern/modern&#x2e;css">', '<link rel="stylesheet" href="themes/modern/modern&period;css">', '<!-- x --!><link rel="stylesheet" href="themes/modern/modern.css">', '<!--><link rel="stylesheet" href="themes/modern/modern.css">', '<!---><link rel="stylesheet" href="themes/modern/modern.css">', '<title><!--</title><link rel="stylesheet" href="modern.css"><!-- -->', '<link href="mod&#9;ern.css">', '<link href="themes/modern/modern%2ecss">', '<link href="themes/modern/modern&percnt;2ecss">', '<style>@import "modern\\2e\tcss";</style>', '<style>.a{background:url(modern\\2e\ncss)}</style>', '<style>@import "modern\\25 2ecss";</style>', '<style>@import "modern\\\n.css";</style>', '<style>@import "modern\\\r.css";</style>', '<style>@import "modern\\\r\n.css";</style>', '<style>@import "modern\\\f.css";</style>', "<style>@import 'modern\\\n.css';</style>", '<style>.a{background:url("modern\\\n.css")}</style>', '<style>@import "mod\\\nern.css";</style>', '<style>@import "modern.c\\\nss";</style>', '<style>@import "modern\\&#10;.css";</style>', '<style>@import "modern&bsol;\n.css";</style>', '<style>@import "modern\\2e\\\ncss";</style>', '<style>@import "modern\\2e\\\rcss";</style>', '<style>@import "modern\\2e\\\r\ncss";</style>', '<style>@import "modern\\2e\\\fcss";</style>', '<style>@import "m\\6f\\\ndern.css";</style>', '<style>@import "mo\\64\\\nern.css";</style>', '<style>@import "modern\\25\\\n2ecss";</style>', '<style>@import "modern.\\9\\\ncss";</style>', '<style>@import "modern.\\d\\\ncss";</style>', "<style>.a{background:url('modern\\2e\\&NewLine;css')}</style>", '<style>@import "modern\\2e&bsol;&#10;css";</style>', '<style>@import "modern\\2e&bsol;&#12;css";</style>', '<style>@import "modern\\00002e\\\ncss";</style>', '<style>@import "modern\\2E\\\ncss";</style>', '<style>@import "modern\\2e \\\ncss";</style>', '<style>@import "modern\\2e\\\n\\\ncss";</style>', '<style>@import "modern\\2e%5c%0acss";</style>', '<style>@import "modern\\2e%63ss";</style>', '<link href="themes/modern/modern%2\tecss">', '<link href="themes/modern/modern%2\necss">']) assert.equal(referencesModern(ref), true, '實體編碼／註釋提早結束後的 modern 引用要被抓進清單：' + ref)
-  for (const notRef of ['<style>@import "modern\\2ecss";</style>', '<style>@import "modern.\\9css";</style>', '<style>@import "modern\\\\2e css";</style>']) assert.equal(referencesModern(notRef), false, 'hex 跳脫把後面字母併進去或反斜線本身被跳脫時瀏覽器不載入 modern.css，不誤殺：' + notRef)
+  for (const ref of ['<link rel="stylesheet" href="themes/modern/modern&#46;css">', '<link rel="stylesheet" href="themes/modern/modern&#x2e;css">', '<link rel="stylesheet" href="themes/modern/modern&period;css">', '<!-- x --!><link rel="stylesheet" href="themes/modern/modern.css">', '<!--><link rel="stylesheet" href="themes/modern/modern.css">', '<!---><link rel="stylesheet" href="themes/modern/modern.css">', '<title><!--</title><link rel="stylesheet" href="modern.css"><!-- -->', '<link href="mod&#9;ern.css">', '<link href="themes/modern/modern%2ecss">', '<link href="themes/modern/modern&percnt;2ecss">', '<style>@import "modern\\2e\tcss";</style>', '<style>.a{background:url(modern\\2e\ncss)}</style>', '<style>@import "modern\\25 2ecss";</style>', '<style>@import "modern\\\n.css";</style>', '<style>@import "modern\\\r.css";</style>', '<style>@import "modern\\\r\n.css";</style>', '<style>@import "modern\\\f.css";</style>', "<style>@import 'modern\\\n.css';</style>", '<style>.a{background:url("modern\\\n.css")}</style>', '<style>@import "mod\\\nern.css";</style>', '<style>@import "modern.c\\\nss";</style>', '<style>@import "modern\\&#10;.css";</style>', '<style>@import "modern&bsol;\n.css";</style>', '<style>@import "modern\\2e\\\ncss";</style>', '<style>@import "modern\\2e\\\rcss";</style>', '<style>@import "modern\\2e\\\r\ncss";</style>', '<style>@import "modern\\2e\\\fcss";</style>', '<style>@import "m\\6f\\\ndern.css";</style>', '<style>@import "mo\\64\\\nern.css";</style>', '<style>@import "modern\\25\\\n2ecss";</style>', '<style>@import "modern.\\9\\\ncss";</style>', '<style>@import "modern.\\d\\\ncss";</style>', "<style>.a{background:url('modern\\2e\\&NewLine;css')}</style>", '<style>@import "modern\\2e&bsol;&#10;css";</style>', '<style>@import "modern\\2e&bsol;&#12;css";</style>', '<style>@import "modern\\00002e\\\ncss";</style>', '<style>@import "modern\\2E\\\ncss";</style>', '<style>@import "modern\\2e \\\ncss";</style>', '<style>@import "modern\\2e\\\n\\\ncss";</style>', '<style>@import "modern\\2e%5c%0acss";</style>', '<style>@import "modern\\2e%63ss";</style>', '<link href="themes/modern/modern%2\tecss">', '<link href="themes/modern/modern%2\necss">', '<style>@import "modern\\25 5c2e css";</style>', '<style>@import "modern\\25 5c%0a.css";</style>', '<link href="modern%5\tc2e css">', '<link href="modern%5\rc2e css">', '<link href="modern%5\nc2e css">', '<link href="modern%5c%092e%20css">', '<link href="modern%26%2346%3bcss">', '<style>@import "modern\\26 #46;css";</style>', '<link href="modern%25252ecss">', '<link href="modern&amp;#46;css">', '<style>@import "modern\\25 26#46;css";</style>', '<link href="modern%5c25%202ecss">', '<link href="modern%2525252ecss">', '<link href="modern&amp;amp;#46;css">']) assert.equal(referencesModern(ref), true, '實體編碼／註釋提早結束後的 modern 引用要被抓進清單：' + ref)
+  for (const notRef of ['<style>@import "modern\\2ecss";</style>', '<style>@import "modern.\\9css";</style>', '<style>@import "modern\\\\2e css";</style>', '<style>@import "modern\\\\2e css";</style>\t&amp;', '<style>@import "modern\\5c2e css";</style>']) assert.equal(referencesModern(notRef), false, 'hex 跳脫把後面字母併進去或反斜線本身被跳脫時瀏覽器不載入 modern.css，不誤殺：' + notRef)
   assert.equal(referencesModern('<!-- <link rel="stylesheet" href="themes/modern/modern&#46;css"> -->'), true, '註釋不剝、保守算引用，上下文盲剝除會漏掉 title／屬性／raw text 裡假註釋後的真 link')
   for (const inline of ['<div style="--fs-3:99px">', '<div style="--fs&#45;3:99px">', '<div style="--fs&#x2d;3:99px">', '<div style="--fs-3&#58;99px">', '<div style="content:&quot;x&quot;;--fs-3:99px">', "<div style='content:&apos;x&apos;;--fs-3:99px'>", '<div title=\'style="x\' style="--fs-3:99px">', '<div style="/*&ast;&sol;--fs-3:99px">', '<div style="color:red&semi;--fs-3:99px">', '<div style="/*x&midast;&sol;--fs&#45;3:99px">', '<div style=\'content:"x&QUOT;;--fs&#45;3:99px\'>', '<div style=\'content:"x&quot ;--fs&#45;3:99px\'>', '<div style=\'content:"x&QUOT ;--fs&#45;3:99px\'>', "<div style=\"content:'x\\\r\n';--fs-3:99px\">", "<div style=\"content:'x\\\r';--fs-3:99px\">", "<div style=\"content:'x\\&#13;&#10;';--fs-3:99px\">"]) assert.notDeepEqual(pageDefs(fsDefinitions, inline), [], 'inline style 實體編碼重定義字級 token 要被抓到：' + inline)
   for (const inline of ['<div style="--sp&#45;2:99px">', '<div style="/*x&midast;&sol;--sp&#45;2:99px">', '<div style=\'content:"x&QUOT;;--sp&#45;2:99px\'>', '<div style=\'content:"x&quot ;--sp&#45;2:99px\'>', '<div style=\'content:"x&QUOT ;--sp&#45;2:99px\'>', "<div style=\"content:'x\\\r\n';--sp-2:99px\">", "<div style=\"content:'x\\&#13;&#10;';--sp-2:99px\">"]) assert.notDeepEqual(pageDefs(spDefinitions, inline), [], 'inline style 實體編碼重定義間距 token 要被抓到：' + inline)
