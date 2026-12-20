@@ -5,16 +5,12 @@ import os from 'node:os'
 import path from 'node:path'
 import http from 'node:http'
 import { spawn } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
+import { blocks } from './_helpers.mjs'
 
-const here = path.dirname(fileURLToPath(import.meta.url))
-const doc = fs.readFileSync(path.join(here, '../../site_official/public/skill/asn-cloud-agent.md'), 'utf8').replace(/\r\n/g, '\n')
-
-function block(name) {
-  for (const m of doc.matchAll(/```js\n([\s\S]*?)\n```/g)) {
-    if (new RegExp(`^// ${name.replace('.', '\\.')}`).test(m[1])) return m[1] + '\n'
-  }
-  throw new Error(`文件裡找不到 ${name}`)
+const block = name => {
+  const src = blocks()[name]
+  if (!src) throw new Error(`找不到 ${name}`)
+  return src
 }
 
 const UUID = '11111111-1111-4111-8111-111111111111'

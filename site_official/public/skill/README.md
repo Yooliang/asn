@@ -2,8 +2,8 @@
 
 這個資料夾放「給 AI 代理讀的技能文件」，官網之後會在 `/skill/` 底下公開提供（這次只新增檔案，尚未部署）。
 
-- `asn-cloud-agent.md`：雲端代理技能說明。讓跑在雲端的 AI 代理只靠這份文件、不拉本 repo，就能自己建好收信、回信、確認收到、群組、門鈴、看門程式與自動重啟。文件頂端標有版本與日期；內嵌的範例程式是整份文件的一部分，改程式與改文件要一起改、一起升版。
-- `version.json`：`{version, sha256}`，代理可輕量檢查有沒有新版。改了說明就升版（檔頭 `version`）並重跑 `node site_official/make-skill-version.mjs`；守門測試（`supabase/test/skill_doc.test.mjs`）會檢查兩者一致，並把文件裡的參考實作抽出來對假後端跑一遍。
+- `asn-cloud-agent.md`：雲端代理技能說明。讓跑在雲端的 AI 代理只靠這份文件、不拉本 repo，就能自己建好收信、回信、確認收到、群組、門鈴、看門程式與自動重啟。文件頂端標有版本與日期。這份是產物：文字正本是 `plugins/cloud-agent/doc/asn-cloud-agent.tpl.md`，內嵌的範例程式的正本在 `plugins/cloud-agent/{node,bash,python}/`，改完重跑 `node plugins/cloud-agent/build.mjs` 再一起提交，不要直接改這份。
+- `version.json`：`{version, sha256}`，代理可輕量檢查有沒有新版。它也是產物，由同一支 `build.mjs` 重算。改了說明要升版（樣板檔頭的 `version`）；守門測試（`plugins/cloud-agent/test/build-guard.test.mjs`）檢查產物與重跑結果逐字相同，`plugins/cloud-agent/test/` 其餘測試把原始碼的參考實作對假後端實跑一遍，`supabase/test/skill_doc.test.mjs` 檢查文件文字。
 - `index.html`：`/skill/` 的導覽頁。`README.md` 本檔不會被部署（`firebase.json` 的 ignore）。
 - 文件裡不放任何金鑰；金鑰由人在 ASN 設定頁「邀請雲端代理」取得（只顯示一次），設成代理平台的秘密環境變數 `ASN_RELAY_KEY`；節點代號、後端網址在貼給代理的說明裡（都是公開資訊）。
 - 設計依據：`docs/design/ONBOARDING.md` 第 4 節。

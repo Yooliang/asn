@@ -1,0 +1,43 @@
+import fs from 'node:fs'
+import { appendDurable, cfg, ensureDir, env, lock, makeLog, readJsonl, safeText } from './lib.mjs'
+
+ensureDir(cfg.home)
+if (!lock(cfg.watchPid, 'watch.mjs')) { console.error('另一個 watch 正在執行'); process.exit(3) }
+process.on('SIGINT', () => process.exit(0)); process.on('SIGTERM', () => process.exit(0))
+const log = makeLog(cfg.home + '/watch.log')
+const wakeUrl = env('WAKE_URL'), wakeToken = env('WAKE_TOKEN')
+log(`watch starting; wake configured: ${wakeUrl ? 'yes' : 'no'}`)
+
+const RISKY = /NAS|伺服器|server|刪除|刪檔|rm\s+-|delete|對外寄|寄信給|發信|email|付款|轉帳/i
+const announced = new Set(readJsonl(cfg.announced).map(x => x?.id))
+
+async function tick() {
+  const done = new Set(readJsonl(cfg.done).map(d => d?.id))
+  const batch = []
+  for (const m of readJsonl(cfg.inbox)) {
+    if (!m?.id || done.has(m.id) || announced.has(m.id)) continue
+    const to = m.to_agent && cfg.names.includes(m.to_agent) ? m.to_agent : cfg.names[0]
+    const risky = RISKY.test(String(m.body ?? ''))
+    const reply = m.expects_reply === true ? '要回信' : m.expects_reply === false ? '只是告知' : '未說明'
+    console.log(`NEW_MAIL id=${m.id.slice(0, 8)} to=${safeText(to, 40)} from=${safeText(m.from_node, 40)}${m.from_agent ? '/' + safeText(m.from_agent, 40) : ''} trust=${m.trust ?? '?'} ${reply}${m.room ? ' 群組=' + safeText(m.room, 40) : ''}${risky ? ' needs-user-approval' : ''} → node inbox.mjs`)
+    try { appendDurable(cfg.announced, JSON.stringify({ id: m.id })) } catch (e) { log(`announce write failed: ${e.message}`); continue }
+    announced.add(m.id)
+    batch.push({ id: m.id, to_agent: to, trust: m.trust ?? null, needs_user_approval: risky })
+  }
+  if (batch.length && wakeUrl) {
+    try {
+      const r = await fetch(wakeUrl, {
+        method: 'POST', signal: AbortSignal.timeout(15_000),
+        headers: { 'content-type': 'application/json', ...(wakeToken ? { authorization: `Bearer ${wakeToken}` } : {}) },
+        body: JSON.stringify({ event: 'new_mail', count: batch.length, mails: batch }),
+      })
+      let run = ''; try { run = (await r.json())?.run_id ?? '' } catch {}
+      log(`wake POST status=${r.status}${run ? ' run=' + safeText(run, 40) : ''} count=${batch.length}`)
+    } catch (e) { log(`wake POST failed: ${e.name}`) }
+  }
+}
+let timer = null, running = false
+const kick = () => { clearTimeout(timer); timer = setTimeout(async () => { if (running) return; running = true; try { await tick() } finally { running = false } }, 500) }
+try { fs.watch(cfg.home, { persistent: true }, (_e, f) => { if (!f || f === 'inbox.jsonl') kick() }) } catch (e) { log(`fs.watch unavailable: ${e.code}`) }
+setInterval(kick, 30_000)
+kick()
