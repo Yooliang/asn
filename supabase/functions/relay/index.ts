@@ -12,6 +12,7 @@ import { parseAsnPresence } from "../_shared/asn_presence.ts";
 import { handleJevPair, pairAllowed } from "../_shared/jev_pair.ts";
 import { handlePartnerClaim, handlePartnerList, handlePartnerSucceed, handlePartnerSync } from "../_shared/partners.ts";
 import { handleDeviceRename } from "../_shared/device_rename.ts";
+import { clientIp } from "../_shared/client_ip.ts";
 import { handleDeviceReplace, handleDeviceReplaceCandidates, handleDeviceReplaceDismiss } from "../_shared/device_replace.ts";
 import { findSentByClientId, parseClientId, sendWithClientId } from "../_shared/send_client_id.ts";
 import { recipientQuota, withRecipientQuota } from "../_shared/recipient_quota.ts";
@@ -226,7 +227,7 @@ async function handle(req: Request): Promise<Response> {
     if (!reissue && (typeof b.name !== "string" || typeof b.machine !== "string" || b.machine.length < 1 || b.machine.length > 40)) {
       return json(400, { error: "bad_request" });
     }
-    const ip = (req.headers.get("x-forwarded-for") ?? "unknown").split(",")[0].trim();
+    const ip = clientIp(req.headers, Deno.env.get("ASN_PROXY_KEY"));
     const key = b64u(32);
     const bellTopic = "relay-bell-" + b64u(18);
     const ipHash = await sha256Hex("ip:" + ip);
@@ -261,7 +262,7 @@ async function handle(req: Request): Promise<Response> {
     const cors = approveCorsHeaders(req.headers.get("origin"), action);
     if (req.method === "OPTIONS") return cors ? new Response(null, { status: 204, headers: cors }) : json(403, { error: "forbidden" });
     if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
-    const ip = (req.headers.get("x-forwarded-for") ?? "unknown").split(",")[0].trim();
+    const ip = clientIp(req.headers, Deno.env.get("ASN_PROXY_KEY"));
     const r = await handleDeviceCodeAction(
       { rpc: async (fn, args) => await db.rpc(fn, args), verifyJwt: accountDeps.verifyJwt, sha256Hex, newCodes: () => ({ userCode: randomUserCode(), deviceCode: b64u(32) }), newSecrets: accountDeps.newSecrets, ring },
       action, { ip, authHeader: req.headers.get("authorization"), body: await req.json().catch(() => null) },
@@ -287,10 +288,9 @@ async function handle(req: Request): Promise<Response> {
     return json(r.status, r.body);
   }
 
-  // 額度查詢（見 _shared/quota_read.ts）：不用金鑰，憑代碼查單一帳號；回應不快取
   if (action === QUOTA_READ_ACTION) {
     if (req.method !== "GET") return json(405, { error: "method" });
-    const ip = (req.headers.get("x-forwarded-for") ?? "unknown").split(",")[0].trim();
+    const ip = clientIp(req.headers, Deno.env.get("ASN_PROXY_KEY"));
     const r = await handleQuotaRead({ rpc: async (fn, args) => await db.rpc(fn, args), sha256Hex }, url.searchParams.get("hash") ?? "", ip);
     const res = json(r.status, r.body);
     res.headers.set("cache-control", "no-store");

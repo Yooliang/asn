@@ -15,7 +15,7 @@ async function forwardSite(req, u) {
 }
 
 export default {
-  async fetch(req) {
+  async fetch(req, env) {
     const u = new URL(req.url)
     if (SITE_PATHS.has(u.pathname)) return forwardSite(req, u)
     const path = u.pathname.startsWith('/v1/') ? u.pathname : '/v1/relay' + (u.pathname === '/' ? '' : u.pathname)
@@ -27,6 +27,13 @@ export default {
     if (cip) headers.set('x-forwarded-for', cip)
     else headers.delete('x-forwarded-for')
     headers.set('x-asn-entry-host', 'relay.myasn.app')
+    headers.delete('x-asn-client-ip')
+    headers.delete('x-asn-proxy-key')
+    const proxyKey = env && env.ASN_PROXY_KEY
+    if (cip && proxyKey) {
+      headers.set('x-asn-client-ip', cip)
+      headers.set('x-asn-proxy-key', proxyKey)
+    }
     const init = { method: req.method, headers, redirect: 'manual' }
     if (req.method !== 'GET' && req.method !== 'HEAD') init.body = req.body
     return fetch(target, init)
