@@ -27,6 +27,27 @@ const evalStringExprs = text => {
   let out = text
   for (let prev = ''; prev !== out;) {
     prev = out
+    const vars = {}
+    for (const m of out.matchAll(/(?:const|let|var)\s+([\w$]+)\s*=\s*(['"`])((?:(?!\2).)*)\2/g)) vars[m[1]] = m[3]
+    for (const m of out.matchAll(/(?:const|let|var)\s+\[\s*([\w$\s,]+)\]\s*=\s*\[([^\]]*)\]/g)) {
+      const names = m[1].split(',').map(s => s.trim()).filter(Boolean)
+      const values = [...m[2].matchAll(/(['"`])((?:(?!\1).)*)\1/g)].map(x => x[2])
+      names.forEach((name, i) => { if (values[i] !== undefined) vars[name] = values[i] })
+    }
+    for (const m of out.matchAll(/(?:const|let|var)\s+\{\s*([\w$\s,:]+)\}\s*=\s*\{([^}]*)\}/g)) {
+      const props = {}
+      for (const p of m[2].matchAll(/([\w$]+)\s*:\s*(['"`])((?:(?!\2).)*)\2/g)) props[p[1]] = p[3]
+      for (const part of m[1].split(',').map(s => s.trim()).filter(Boolean)) {
+        const [key, alias] = part.split(':').map(s => s.trim())
+        if (props[key] !== undefined) vars[alias ?? key] = props[key]
+      }
+    }
+    for (const m of out.matchAll(/(?:const|let|var)\s+([\w$]+)\s*=\s*\{([^}]*)\}/g)) {
+      for (const p of m[2].matchAll(/([\w$]+)\s*:\s*(['"`])((?:(?!\2).)*)\2/g)) {
+        out = out.replace(new RegExp('\\b' + m[1].replace(/\$/g, '\\$') + '\\s*(?:\\.\\s*' + p[1] + '\\b|\\[\\s*[\'"`]' + p[1] + '[\'"`]\\s*\\])', 'g'), "'" + p[3] + "'")
+      }
+    }
+    for (const [name, value] of Object.entries(vars)) out = out.replace(new RegExp('\\b' + name.replace(/\$/g, '\\$') + '\\b', 'g'), "'" + value + "'")
     out = out
       .replace(/String\.from(?:CharCode|CodePoint)\(([\w\s,]+)\)/g, (m, args) => { const codes = args.split(',').map(s => parseInt(s.trim())); return codes.every(n => Number.isInteger(n) && n >= 0 && n <= 0x10FFFF) ? "'" + String.fromCodePoint(...codes) + "'" : m })
       .replace(/\batob\(\s*(['"`])([A-Za-z0-9+/=]+)\1\s*\)/g, (_, q, b64) => "'" + Buffer.from(b64, 'base64').toString('utf8') + "'")
@@ -41,11 +62,14 @@ const evalStringExprs = text => {
       .replace(/(['"`])((?:(?!\1).)*)\1\s*\[\s*(\d+)\s*\]/g, (_, q, s, i) => "'" + (s[Number(i)] ?? '') + "'")
       .replace(/(['"`])((?:(?!\1).)*)\1\s*\.\s*(?:slice|substring)\(\s*(-?\d+)\s*(?:,\s*(-?\d+)\s*)?\)/g, (_, q, s, a, b) => "'" + s.slice(Number(a), b === undefined ? undefined : Number(b)) + "'")
       .replace(/(['"`])((?:(?!\1).)*)\1\s*\.\s*(?:charAt|at)\(\s*(-?\d+)\s*\)/g, (_, q, s, i) => "'" + (s.at(Number(i)) ?? '') + "'")
+      .replace(/(['"`])((?:(?!\1).)*)\1\s*\.\s*concat\s*\(\s*\.\.\.\s*\[\s*(['"`])((?:(?!\3).)*)\3\s*\]\s*\)/g, (_, q, s, q2, t) => "'" + s + t + "'")
+      .replace(/(['"`])((?:(?!\1).)*)\1\s*\.\s*pad(?:End|Start)\(\s*(\d+)\s*,\s*(['"`])((?:(?!\4).)*)\4\s*\)/g, (m, q, s, n, q2, pad) => "'" + (m.includes('padEnd') ? s.padEnd(Number(n), pad) : s.padStart(Number(n), pad)) + "'")
+      .replace(/\(\s*\(\s*\)\s*=>\s*(['"`])((?:(?!\1).)*)\1\s*\)\s*\(\s*\)/g, (_, q, s) => "'" + s + "'")
+      .replace(/\(\s*function\s*\(\s*\)\s*\{\s*return\s*(['"`])((?:(?!\1).)*)\1\s*;?\s*\}\s*\)\s*\(\s*\)/g, (_, q, s) => "'" + s + "'")
+      .replace(/\?\s*(['"`])((?:(?!\1).)*)\1\s*:\s*(['"`])((?:(?!\3).)*)\3\s*\)\s*\+\s*(['"`])((?:(?!\5).)*)\5/g, (_, q, a, q2, b, q3, suf) => "'" + a + suf + "' '" + b + suf + "'")
+      .replace(/\?\s*(['"`])((?:(?!\1).)*)\1\s*:\s*(['"`])((?:(?!\3).)*)\3/g, (_, q, a, q2, b) => "'" + a + "' '" + b + "'")
       .replace(/(?<![\w$])\(\s*(['"`][^'"`]*['"`])\s*\)/g, '$1')
     out = normalizeJsConcat(out)
-    const vars = {}
-    for (const m of out.matchAll(/(?:const|let|var)\s+([\w$]+)\s*=\s*(['"`])((?:(?!\2).)*)\2/g)) vars[m[1]] = m[3]
-    for (const [name, value] of Object.entries(vars)) out = out.replace(new RegExp('\\b' + name.replace(/\$/g, '\\$') + '\\b', 'g'), "'" + value + "'")
   }
   return out
 }
@@ -61,7 +85,7 @@ export const redefinesToken = html => {
 }
 export const pageFontOverride = html => {
   const text = normalizeJsConcat(evalStringExprs(percentDecode(htmlScanText(html))))
-  return /<style(?=[\s/>])|font-size\s*(?:\/\*[\s\S]*?\*\/\s*)?[:=]|mathsize\s*=|(?:^|[;"'\s])font\s*:|zoom\s*:|(?:^|[;"'\s])scale\s*:|transform\s*:[^;}]*scale\s*\(|setProperty['"`\]]*\s*(?:\.\s*(?:bind|call|apply)\b|\(\s*['"`]?(?:--(?:fs-[1-4]|sp-[1-5])|font(?:-size)?)['"`\s,])|fontSize['"`\]]*\s*[:=]|cssText['"`\]]*\s*[:=]|Object\.assign\s*\([^)]*style|Reflect\.(?:set|get|apply)\b|toggleAttribute\s*\(|deleteRule\s*\(|replaceWith\s*\(|setAttribute\s*\(\s*['"`](?:style|disabled|href|media)['"`]|\.style\s*=(?!=)|disabled['"`\]]*\s*=\s*(?:true|!0|!!|1(?![\d.]))|\.(?:href|media)\s*=(?!=)|\[\s*['"`](?:href|media|disabled|style)['"`]\s*\]\s*=|adoptedStyleSheets|insertRule|replaceSync|createElement(?:NS)?\s*\([^)]*['"`](?:style|link)['"`]|innerHTML\s*\+?=|document\.write\s*\(|\.remove\s*\(|removeChild\s*\(|java\s*script\s*:/i.test(text)
+  return /<style(?=[\s/>])|font-size\s*(?:\/\*[\s\S]*?\*\/\s*)?[:=]|mathsize\s*=|(?:^|[;"'\s])font\s*:|zoom\s*:|(?:^|[;"'\s])scale\s*:|transform\s*:[^;}]*scale\s*\(|setProperty['"`\]]*\s*(?:\.\s*(?:bind|call|apply)\b|\(\s*['"`]?(?:--(?:fs-[1-4]|sp-[1-5])|font(?:-size)?)['"`\s,])|fontSize['"`\]]*\s*[:=]|cssText['"`\]]*\s*[:=]|Object\.assign\s*\([^)]*style|Reflect\.(?:set|get|apply)\b|toggleAttribute\s*\(|deleteRule\s*\(|replaceWith\s*\(|setAttribute\s*\(\s*['"`](?:style|disabled|href|media)['"`]|\.style\s*=(?!=)|disabled['"`\]]*\s*=\s*(?:true|!0|!!|1(?![\d.]))|\.(?:href|media)\s*=(?!=)|\[\s*['"`](?:href|media|disabled|style)['"`]\s*\]\s*=|adoptedStyleSheets|insertRule|replaceSync|createElement(?:NS)?\s*\([^)]*['"`](?:style|link)['"`]|innerHTML\s*\+?=|document\.write\s*\(|\.remove\s*\(|removeChild\s*\(|java\s*script\s*:|attributeName\s*=\s*['"]?(?:font-size|font)\b/i.test(text)
 }
 const attrValue = (tag, name) => {
   const m = new RegExp('(?:^|\\s)' + name + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\'|([^\\s>]+))', 'i').exec(tag)
@@ -80,7 +104,7 @@ export const pageInventory = html => {
     events: [...text.matchAll(/[\s/](on[a-z]+)\s*=/gi)].filter(m => m[1].toLowerCase() !== 'only').length,
     styleAttrs: [...text.matchAll(/[\s/]style\s*=/gi)].length,
     metas: [...text.matchAll(/<meta(?=[\s/>])[^>]*>/gi)].map(m => [attrValue(m[0], 'name') ?? attrValue(m[0], 'http-equiv') ?? attrValue(m[0], 'charset'), attrValue(m[0], 'content')]),
-    fontTags: [...text.matchAll(/<(font|big|small|sub|sup|h[1-6]|code)(?=[\s/>])/gi)].map(m => m[1].toLowerCase()),
+    fontTags: [...text.matchAll(/<(font|big|small|sub|sup|h[1-6]|code|pre|tt)(?=[\s/>])/gi)].map(m => m[1].toLowerCase()),
     attrsDigest: createHash('sha256').update(JSON.stringify([...text.matchAll(/[\s/](:?class|:?id)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)].map(m => [m[1].toLowerCase(), m[2] ?? m[3] ?? m[4]]))).digest('hex'),
   }
 }
