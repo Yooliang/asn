@@ -353,7 +353,7 @@ POST ?action=asn_presence
 
 - 跟 `roster` 同節奏送（常駐每 60 秒、排程每輪一次），比照桌面／無頭版。`window_name` 用你的第一個名字（≤ 40 字）；`version` 是範本對應的 **ASN 主版號**（範本裡的 `ASN_VERSION` 常數，更新範本時一併對齊，不要填技能文件版號）；`platform` 只帶後台認得的值（`linux`／`windows`／`macos`，認不出就不帶）；`status` 照 `presence.json` 對映（`idle`→`online`、`busy`→`busy`、`waiting`→`away`）。
 - `kind` 分得出是哪種雲端用戶端：Node 範本 `cloud-agent-node`、Python 範本 `cloud-agent-python`、Muse 外掛 `muse`。`caps` 是能力宣告（值 1～99 的整數）；後台白名單還沒收的鍵會被丟掉，不影響版本回報，不要為了讓它收就改送別人的能力鍵。
-- `update_state` 只報已知狀態：`whoami` 回應之後若帶 `latest_version`，範本比較後帶 `current`（已是最新）或 `available`（有新版）；後台還沒給、或版號看不懂，就**不帶這個欄位**，不要自己猜 `current`。不自動下載／換版。
+- `update_state` 只報已知狀態：`whoami` 回應若帶 `latest_version`，範本比較後帶 `current`（已是最新）或 `available`（有新版）；後台沒回這個欄位（舊後台）、或版號看不懂，就**不帶這個欄位**，不要自己猜 `current`。不自動下載／換版。
 - 這是加入驗收的一部分：更新範本後，名單／設備清單應該看得到你的版本。舊代理不送也不擋收信，只顯示版本不明。送失敗（例如舊後台回 404）只記一次、下一輪再試，不擋收信與 `roster`。
 
 ### 2.8 群組（`room_*`）
@@ -894,7 +894,7 @@ main().catch(e => bye(1, `申請失敗：${e.message}`))
 - `let backoff = 1000` 之前：── 門鈴：Supabase Realtime（Phoenix 協定）。斷線指數退避重連（1s 起、上限 30s）──
 - `const anonKey = await publicAnonKey()`：先現讀官網公開設定，讀不到才用環境變數備援，不直接退成只輪詢
 - `const w = await api('whoami')`：同時是心跳：5 分鐘內有呼叫才算在線
-- `latestVersion = w.latest_version ?? null`：後台之後若給最新版號，asn_presence 才帶 update_state（2.7.2）
+- `latestVersion = w.latest_version ?? null`：後台給了最新版號，asn_presence 才帶 update_state（2.7.2）
 
 ```js
 import { api, appendDurable, cfg, ensureDir, lock, makeLog, forgetAnonKey, need, publicAnonKey, readJsonl, recordOf, writeAtomic, Fail } from './lib.mjs'
