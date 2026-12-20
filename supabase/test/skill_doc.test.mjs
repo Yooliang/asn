@@ -182,7 +182,6 @@ test('參考實作 recv.mjs：信先寫進 inbox.jsonl 才 ack；金鑰被撤銷
     assert.equal(st.presences[0]?.update_state, undefined, '不知道最新版就不編造 update_state')
     child.kill()
 
-    // 金鑰錯（例如被撤銷）：whoami 401 → 立刻停下來（exit 5）並留下 recv.halt，不狂打
     const bad = cleanEnv({ ASN_CLOUD_HOME: d2, ASN_RELAY_URL: st.url, ASN_RELAY_ID: 'cloudx', ASN_RELAY_KEY: 'revoked-key-value' })
     const code = await new Promise(res => {
       const c = spawn(process.execPath, [path.join(d2, 'recv.mjs')], { env: bad, stdio: 'ignore', windowsHide: true })
