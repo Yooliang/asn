@@ -8,19 +8,20 @@ const isMark = (v, kind) => v !== null && typeof v === 'object' && v.__kind === 
 const isMulti = v => isMark(v, 'multi'); const multiOf = vals => { const out = []
   for (const v of vals) for (const x of isMulti(v) ? v.values : [v]) if (!out.includes(x) && out.length < 64) out.push(x)
   return out.length === 1 ? out[0] : { __kind: 'multi', values: out } }; const expand = v => isMulti(v) ? v.values : [v]
-const isPlain = v => v !== null && typeof v === 'object' && !Array.isArray(v) && !v.__kind && !(v instanceof RegExp) && !(v instanceof Map) && !(v instanceof Set) && !(v instanceof Date) && !(v instanceof URL) && !ArrayBuffer.isView(v) && !(v instanceof ArrayBuffer)
+const isPlain = v => v !== null && typeof v === 'object' && !Array.isArray(v) && !v.__kind && !(v instanceof RegExp) && !(v instanceof Map) && !(v instanceof Set) && !(v instanceof WeakMap) && !(v instanceof WeakSet) && !(v instanceof Date) && !(v instanceof URL) && !ArrayBuffer.isView(v) && !(v instanceof ArrayBuffer)
 const NAMESPACES = new Set(['String', 'Number', 'Boolean', 'Array', 'Object', 'Function', 'RegExp', 'Buffer', 'Uint8Array', 'Uint16Array', 'Uint32Array', 'Int8Array', 'Int16Array', 'Int32Array', 'Float32Array', 'Float64Array', 'BigInt64Array', 'BigUint64Array', 'ArrayBuffer', 'DataView', 'Map', 'Set', 'WeakMap', 'WeakSet', 'Promise', 'Symbol', 'BigInt', 'Date', 'URL', 'URLSearchParams', 'TextDecoder', 'TextEncoder', 'Reflect', 'JSON', 'Math', 'Proxy', 'Intl', 'Error', 'TypeError', 'RangeError', 'SyntaxError'])
 const BUILTINS = new Set(['atob', 'btoa', 'decodeURIComponent', 'decodeURI', 'encodeURIComponent', 'encodeURI', 'unescape', 'escape', 'parseInt', 'parseFloat', 'isNaN', 'isFinite', 'eval'])
 const unescapeJs = raw => raw.replace(/\\(?:x([0-9a-fA-F]{2})|u\{([0-9a-fA-F]+)\}|u([0-9a-fA-F]{4})|([0-7]{1,3})|(\r\n|[\s\S]))/g, (_, hex, braced, uni, oct, ch) => {
   if (hex || braced || uni) return String.fromCodePoint(parseInt(hex ?? braced ?? uni, 16)); if (oct) return String.fromCodePoint(parseInt(oct, 8))
-  return { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f', v: '\v', 0: '\0' }[ch] ?? (/[\n\r\u2028\u2029]/.test(ch) ? '' : ch) }); const toPrimitive = v => {
+  return { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f', v: '\v', 0: '\0' }[ch] ?? (/[\n\r\u2028\u2029]/.test(ch) ? '' : ch) }); let primHook = null; const toPrimitive = v => {
   if (v === UNKNOWN || isMark(v, 'fn') || isMark(v, 'builtin') || isMark(v, 'ns') || isMark(v, 'method') || isMark(v, 'bound') || isMark(v, 'class')) return UNKNOWN
   if (Array.isArray(v)) return v.map(x => x === null || x === undefined || x === UNKNOWN ? '' : String(toPrimitive(x))).join(',')
   if (ArrayBuffer.isView(v)) return Buffer.from(v.buffer ?? v, v.byteOffset ?? 0, v.byteLength).toString('utf8'); if (v instanceof RegExp) return String(v); if (v instanceof URL) return v.href; if (v instanceof Date) return v.toISOString()
-  if (isPlain(v) || v instanceof Map || v instanceof Set) return '[object Object]'; if (isMark(v, 'proxy')) return toPrimitive(v.target); return v }
+  if (isPlain(v)) { const hooked = primHook ? primHook(v) : undefined; return hooked === undefined ? '[object Object]' : hooked }
+  if (v instanceof Map || v instanceof Set) return '[object Object]'; if (isMark(v, 'proxy')) return toPrimitive(v.target); return v }
 const truthy = v => { if (isMulti(v)) { const ts = v.values.map(truthy); return ts.every(t => t === true) ? true : ts.every(t => t === false) ? false : UNKNOWN }
   return v === UNKNOWN ? UNKNOWN : Boolean(toPrimitive(v) === UNKNOWN ? v : toPrimitive(v)) }; const sanitize = v => { if (typeof v === 'function' || typeof v === 'symbol' || v instanceof Promise) return UNKNOWN
-  if (v !== null && typeof v === 'object' && v.constructor && !['Object', 'Array', 'RegExp', 'Map', 'Set', 'Date', 'URL', 'URLSearchParams', 'Buffer', 'Uint8Array', 'Uint16Array', 'Uint32Array', 'Int8Array', 'Int16Array', 'Int32Array', 'Float32Array', 'Float64Array', 'ArrayBuffer', 'DataView', 'TextDecoder', 'TextEncoder', 'String', 'Number', 'Boolean'].includes(v.constructor.name) && !v.__kind) return UNKNOWN
+  if (v !== null && typeof v === 'object' && v.constructor && !['Object', 'Array', 'RegExp', 'Map', 'Set', 'Date', 'URL', 'URLSearchParams', 'Buffer', 'Uint8Array', 'Uint16Array', 'Uint32Array', 'Int8Array', 'Int16Array', 'Int32Array', 'Float32Array', 'Float64Array', 'ArrayBuffer', 'DataView', 'TextDecoder', 'TextEncoder', 'String', 'Number', 'Boolean', 'WeakMap', 'WeakSet'].includes(v.constructor.name) && !v.__kind) return UNKNOWN
   return v }; function makeParser(text, env, ctx, opts = {}) { let i = 0; const n = text.length; const err = () => { throw { parse: true } }; const step = () => { if (++ctx.steps > 4000000) throw { budget: true } }; const record = v => {
     if (isMulti(v)) { if (!ctx.probe) for (const x of v.values) record(x); return }
     if (typeof v === 'string') { if (v.length <= 50000 && ctx.collect.size < 30000) ctx.collect.add(v); return }; if (v === UNKNOWN || v === null || typeof v !== 'object') return
@@ -41,7 +42,8 @@ const truthy = v => { if (isMulti(v)) { const ts = v.values.map(truthy); return 
   const registerDeclared = names => { for (let f = ctx.scopes.length - 1; f >= 0; f--) if (ctx.scopes[f].env === env) { for (const n of names) ctx.scopes[f].names.add(n); return } }
   const trackAssign = (identName, value) => { for (const f of ctx.tracks) if (f.env === env) { if (!f.log.has(identName)) f.log.set(identName, []); f.log.get(identName).push(value) } }
   const withTrack = fn => { const frame = { env, log: new Map() }; ctx.tracks.push(frame); try { return { result: fn(), log: frame.log } } finally { ctx.tracks.pop() } }
-  const restoreNames = (snap, names) => { for (const n of names) if (snap.has(n)) env.set(n, snap.get(n)); else env.delete(n) }; const scanMatching = from => { const pairs = { '(': ')', '[': ']', '{': '}' }; const stack = [pairs[text[from]]]
+  const restoreNames = (snap, names) => { for (const n of names) if (snap.has(n)) env.set(n, snap.get(n)); else env.delete(n) }
+  const syncCells = frame => { if (frame.cells) for (const [k, cell] of frame.cells) if (env.has(k)) cell.value = env.get(k) }; const scanMatching = from => { const pairs = { '(': ')', '[': ']', '{': '}' }; const stack = [pairs[text[from]]]
     let j = from + 1, prev = text[from]; while (j < n && stack.length) { const c = text[j]; if (c === "'" || c === '"' || c === '`') { j++
         while (j < n && text[j] !== c) { if (text[j] === '\\') j++; else if (c === '`' && text[j] === '$' && text[j + 1] === '{') { stack.push('}'); j++ } j++ }; j++; prev = c; continue; }
       if (c === '/' && text[j + 1] === '/') { while (j < n && text[j] !== '\n') j++; continue }; if (c === '/' && text[j + 1] === '*') { const e = text.indexOf('*/', j + 2); j = e < 0 ? n : e + 2; continue }
@@ -57,17 +59,19 @@ const truthy = v => { if (isMulti(v)) { const ts = v.values.map(truthy); return 
     const keys = new Set(sources.flatMap(one => isPlain(one) || Array.isArray(one) ? Object.keys(one) : []))
     for (const k of keys) obj[k] = multiOf(sources.map(one => isPlain(one) || Array.isArray(one) ? (k in one ? (isMark(one[k], 'getter') ? callValue(one[k].fn, one, []) : one[k]) : undefined) : UNKNOWN)); return obj }
   const bindPattern = (pat, value) => { if (!pat) return
-    if (pat.identName) { const bound = 'defaultValue' in pat ? multiOf(expand(value).map(one => one === undefined ? pat.defaultValue : one)) : value
+    if (pat.identName) { const bound = 'defaultValue' in pat || 'defaultText' in pat
+        ? multiOf(expand(value).map(one => one === undefined ? evalDefault(pat) : one)) : value
       env.set(pat.identName, bound); trackAssign(pat.identName, bound); return }
-    if (pat.ref) { setRef(pat.ref, value === undefined && 'defaultValue' in pat ? pat.defaultValue : value); return }
-    const v = materialize(value === undefined && 'defaultValue' in pat ? pat.defaultValue : value); if (pat.elems) {
+    if (pat.ref) { setRef(pat.ref, value === undefined && ('defaultValue' in pat || 'defaultText' in pat) ? evalDefault(pat) : value); return }
+    const v = materialize(value === undefined && ('defaultValue' in pat || 'defaultText' in pat) ? evalDefault(pat) : value); if (pat.elems) {
       const itemsOf = x => typeof x === 'string' || Array.isArray(x) ? [...x] : x instanceof Map || x instanceof Set ? [...x] : null
       pat.elems.forEach((p, idx) => { if (p) bindPattern(p, isMulti(v) ? multiOf(v.values.map(x => { const items = itemsOf(x); return items ? items[idx] : UNKNOWN })) : itemsOf(v) ? itemsOf(v)[idx] : UNKNOWN) })
       if (pat.rest) bindPattern(pat.rest, isMulti(v) ? multiOf(v.values.map(x => itemsOf(x) ? itemsOf(x).slice(pat.elems.length) : UNKNOWN)) : itemsOf(v) ? itemsOf(v).slice(pat.elems.length) : UNKNOWN) }; if (pat.props) { const used = new Set()
       for (const { key, pattern } of pat.props) { used.add(String(key)); bindPattern(pattern, v === UNKNOWN || v === null || v === undefined ? UNKNOWN : getProp(v, key)) }; if (pat.rest) { const rest = {}
         for (const one of expand(v)) if (isPlain(one)) for (const [k, x] of Object.entries(one)) if (!used.has(k)) rest[k] = k in rest ? multiOf([rest[k], x]) : x
         bindPattern(pat.rest, isPlain(v) || isMulti(v) ? rest : UNKNOWN) } } }; const getProp = (v, key) => { if (isMulti(v) || isMulti(key)) return multiOf(expand(v).flatMap(one => expand(key).map(k => getProp(one, k))))
-    if (v === UNKNOWN || v === null || v === undefined) return UNKNOWN; const k = typeof key === 'number' ? String(key) : key; if (typeof k !== 'string') return UNKNOWN; if (isMark(v, 'proxy')) {
+    if (v === null || v === undefined) { if (!ctx.probe) ctx.throwRisk++; return UNKNOWN }
+    if (v === UNKNOWN) return UNKNOWN; if (isMark(v, 'promise') || isMark(v, 'iterator')) return { __kind: 'method', recv: v, identName: String(key) }; const k = typeof key === 'number' ? String(key) : key; if (typeof k !== 'string') return UNKNOWN; if (isMark(v, 'proxy')) {
       const trap = isPlain(v.handler) ? v.handler.get : UNKNOWN; return isMark(trap, 'fn') || isMark(trap, 'builtin') ? callValue(trap, v.handler, [v.target, k, v]) : getProp(v.target, k) }; if (isMark(v, 'ns')) {
       if (v.identName === 'Global') { if (env.has(k) && !['globalThis', 'window', 'self', 'global'].includes(k)) return env.get(k); if (['globalThis', 'window', 'self', 'global'].includes(k)) return v; return { __kind: 'builtin', identName: k } } if (k === 'prototype') return { __kind: 'ns', identName: v.identName + '.prototype' }; return { __kind: 'builtin', identName: v.identName + '.' + k } }
     if (isMark(v, 'class')) { if (k in v.statics) { const x = v.statics[k]; return isMark(x, 'getter') ? callValue(x.fn, v, []) : x }; return k === 'prototype' ? { ...v.methods } : UNKNOWN }
@@ -82,7 +86,10 @@ const truthy = v => { if (isMulti(v)) { const ts = v.values.map(truthy); return 
       if (Object.prototype.hasOwnProperty.call(v, k)) { const x = v[k]; return isMark(x, 'getter') ? callValue(x.fn, v, []) : x }; if (k === 'constructor') return { __kind: 'ns', identName: 'Object' }
       return typeof Object.prototype[k] === 'function' ? { __kind: 'method', recv: v, identName: k } : ctx.partial.has(v) ? UNKNOWN : undefined }; try { const x = v[k]; if (typeof x === 'function') return { __kind: 'native', recv: v, identName: k }
       if (k === 'constructor' && x && x.name) return { __kind: 'ns', identName: x.name }; return sanitize(x) } catch { return UNKNOWN } }; const setRef = (ref, value) => { if (!ref) return; if (ref.identName) { env.set(ref.identName, value); trackAssign(ref.identName, value); return }
-    const { obj, key } = ref; if (isMulti(obj) || isMulti(key)) { for (const one of expand(obj)) for (const k of expand(key)) setRef({ obj: one, key: k }, value); return }
+    const { obj, key } = ref; if (isMulti(obj) || isMulti(key)) { for (const one of expand(obj)) for (const k of expand(key))
+        if ((isPlain(one) || Array.isArray(one)) && expand(key).length > 1) { one[k] = multiOf([one[k], value]); ctx.recorded.delete(one); record(one) }
+        else setRef({ obj: one, key: k }, value); return }
+    if (isMark(obj, 'class')) { obj.statics[String(key)] = value; record(obj.statics); return }
     if (isMark(obj, 'ns') && obj.identName === 'Global') { env.set(String(key), value); trackAssign(String(key), value); return }
     if (isMark(obj, 'proxy')) { const trap = isPlain(obj.handler) ? obj.handler.set : UNKNOWN; if (isMark(trap, 'fn')) callValue(trap, obj.handler, [obj.target, key, value, obj])
       else setRef({ obj: obj.target, key }, value); return; }; if (isPlain(obj) || Array.isArray(obj)) { const existing = obj[key]; if (isMark(existing, 'setter')) callValue(existing.fn, obj, [value])
@@ -101,32 +108,58 @@ const truthy = v => { if (isMulti(v)) { const ts = v.values.map(truthy); return 
         for (const k of frame.names) if (!captured.has(k)) { if (frame.snapshot.has(k)) child.set(k, frame.snapshot.get(k)); else child.delete(k) } }
       const declaredHere = new Set(ctx.scopes.filter(f => f.env === env).flatMap(f => [...f.names])); const callerOnly = []
       for (const [k, v] of env) if (!child.has(k) && !declaredHere.has(k)) { child.set(k, v); callerOnly.push(k) }
-      for (const [k, frame] of captured) if (!ctx.scopes.includes(frame) && fn.closure.has(k)) child.set(k, fn.closure.get(k))
+      for (const [k, frame] of captured) { if (frame.withObj && (isPlain(frame.withObj) || Array.isArray(frame.withObj)) && k in frame.withObj) child.set(k, getProp(frame.withObj, k))
+        else if (!ctx.scopes.includes(frame) && fn.cells?.has(k)) child.set(k, fn.cells.get(k).value)
+        else if (!ctx.scopes.includes(frame) && fn.closure.has(k)) child.set(k, fn.closure.get(k)) }
       const paramNames = makeParser(fn.paramsText, child, ctx).bindParams(args)
-      const frame = { env: child, names: new Set(paramNames), fn: true }; ctx.scopes.push(frame); let r
+      if (!paramNames.includes('arguments')) child.set('arguments', fn.arrow ? env.get('arguments') : [...args])
+      if (fn.identName && !paramNames.includes(fn.identName)) child.set(fn.identName, fn)
+      const frame = { env: child, names: new Set(paramNames), fn: true }; ctx.scopes.push(frame); let r; const yieldFrame = { values: [] }
+      if (fn.generator) ctx.yieldStack.push(yieldFrame)
       try { const body = makeParser(fn.bodyText, child, ctx, { inFunction: true, thisValue: thisArg }); r = fn.exprBody ? body.parseComma().v : body.parseProgram(false).v }
-      finally { ctx.scopes.pop() }
-      for (const k of child.keys()) { if (frame.names.has(k)) continue; const capFrame = captured.get(k)
+      finally { ctx.scopes.pop(); if (fn.generator) ctx.yieldStack.pop() }
+      for (const [k, capFrame] of captured) { if (fn.cells?.has(k) && child.has(k)) fn.cells.get(k).value = child.get(k)
+        if (capFrame.withObj && child.has(k)) setRef({ obj: capFrame.withObj, key: k }, child.get(k)) }
+      for (const k of child.keys()) { if (frame.names.has(k) || k === 'arguments') continue; const capFrame = captured.get(k)
         if (capFrame && (env !== defEnv || !ctx.scopes.includes(capFrame))) continue
         if (env.get(k) !== child.get(k)) trackAssign(k, child.get(k)); env.set(k, child.get(k))
         if (defEnv !== env && defEnv.has(k) && !callerOnly.includes(k)) defEnv.set(k, child.get(k)) }
-      record(r); return r } catch (e) { if (e.budget) throw e; return UNKNOWN } finally { ctx.calls-- } }
-  const makeFunction = (paramsText, bodyText, exprBody, closure, noCapture = false) => { const captured = new Map()
-    if (!noCapture) for (const frame of ctx.scopes) if (frame.env === env) for (const k of frame.names) captured.set(k, frame)
-    return { __kind: 'fn', paramsText, bodyText, exprBody, closure, captured, defEnv: env } }; const construct = (callee, args) => { if (isMulti(callee) || args.some(isMulti))
+      record(r); if (fn.generator) return { __kind: 'iterator', values: yieldFrame.values, index: 0 }
+      if (fn.isAsync) return isMark(r, 'promise') ? r : { __kind: 'promise', value: r }
+      return r } catch (e) { if (e.budget) throw e; return UNKNOWN } finally { ctx.calls-- } }
+  const makeFunction = (paramsText, bodyText, exprBody, closure, noCapture = false, flags = {}) => { const captured = new Map(); const cells = new Map()
+    if (!noCapture) for (const frame of ctx.scopes) if (frame.env === env) for (const k of frame.names) { captured.set(k, frame)
+      frame.cells ??= new Map(); if (!frame.cells.has(k)) frame.cells.set(k, { value: env.get(k) }); cells.set(k, frame.cells.get(k)) }
+    return { __kind: 'fn', paramsText, bodyText, exprBody, closure, captured, cells, defEnv: env, ...flags } }; const construct = (callee, args) => { if (isMulti(callee) || args.some(isMulti))
       return multiOf(expand(callee).flatMap(one => args.reduce((acc, a) => acc.flatMap(part => expand(a).map(x => [...part, x])), [[]]).slice(0, 16).map(part => construct(one, part))))
     if (args.includes(UNKNOWN) && !isMark(callee, 'fn') && !isMark(callee, 'class')) return UNKNOWN; if (isMark(callee, 'bound')) return construct(callee.fn, [...callee.preset, ...args]); if (isMark(callee, 'class')) {
       const instance = { ...callee.fields }; for (const [k, m] of Object.entries(callee.methods)) instance[k] = m; if (callee.ctor) callUser(callee.ctor, instance, args); record(instance); return instance }; if (isMark(callee, 'fn')) {
       const instance = {}; const r = callUser(callee, instance, args); return r !== null && typeof r === 'object' ? r : instance }
     const identName = isMark(callee, 'ns') ? callee.identName : isMark(callee, 'builtin') ? callee.identName.replace(/^Global\./, '') : ''; if (!identName) return UNKNOWN
     if (identName === 'Proxy') return isPlain(args[1]) || args[1] === UNKNOWN ? { __kind: 'proxy', target: args[0], handler: args[1] } : UNKNOWN; if (identName === 'Function') return functionFromArgs(args)
-    if (identName === 'Promise' || identName === 'Symbol' || identName === 'BigInt') return UNKNOWN; const ctor = globalThis[identName]; if (typeof ctor !== 'function') return UNKNOWN; const converted = args.map(convertArg)
+    if (identName === 'Promise') { const prom = { __kind: 'promise', value: UNKNOWN }
+      if (isMark(args[0], 'fn') || typeof args[0] === 'function') callValue(args[0], undefined,
+        [v => { prom.value = isMark(v, 'promise') ? v.value : v }, v => { prom.value = v; prom.rejected = true }])
+      return prom }
+    if (identName === 'Symbol' || identName === 'BigInt') return UNKNOWN; const ctor = globalThis[identName]; if (typeof ctor !== 'function') return UNKNOWN; const converted = args.map(convertArg)
     if (converted.includes(UNKNOWN)) return UNKNOWN; try { return sanitize(new ctor(...converted)) } catch { return UNKNOWN } }; const functionFromArgs = args => { if (!args.length || args.some(a => typeof a !== 'string')) return UNKNOWN
-    return makeFunction(args.slice(0, -1).join(','), args[args.length - 1], false, snapshot(), true) }; const callValue = (callee, thisArg, args) => { step(); ctx.callCount++; if (isMulti(callee) || isMulti(thisArg) || args.some(isMulti))
+    return makeFunction(args.slice(0, -1).join(','), args[args.length - 1], false, snapshot(), true) }; const callValue = (callee, thisArg, args) => { step(); ctx.callCount++; const result = callValueInner(callee, thisArg, args)
+    if (result === UNKNOWN && !ctx.probe) ctx.throwRisk++; return result }
+  const callValueInner = (callee, thisArg, args) => { if (isMulti(callee) || isMulti(thisArg) || args.some(isMulti))
       return multiOf(expand(callee).flatMap(one => expand(thisArg).flatMap(self => args.reduce((acc, a) => acc.flatMap(part => expand(a).map(x => [...part, x])), [[]]).slice(0, 16).map(part => callValue(one, self, part)))))
     if (callee === UNKNOWN || callee === null || callee === undefined) return UNKNOWN
+    if (typeof callee === 'function') { try { return sanitize(callee(...args.map(convertArg))) } catch { return UNKNOWN } }
     if (isMark(callee, 'bound')) return callValue(callee.fn, callee.thisArg, [...callee.preset, ...args]); if (isMark(callee, 'fn')) return callUser(callee, thisArg, args)
     if (isMark(callee, 'native')) return thisArg === undefined ? UNKNOWN : applyNative(callee.recv[callee.identName], thisArg, args); if (isMark(callee, 'method')) { const { recv, identName } = callee
+      if (isMark(recv, 'promise')) { if (identName === 'then') { const cb = recv.rejected ? args[1] : args[0]
+          if (!isMark(cb, 'fn') && typeof cb !== 'function') return recv; const out = callValue(cb, undefined, [recv.value])
+          return isMark(out, 'promise') ? out : { __kind: 'promise', value: out } }
+        if (identName === 'catch') { if (!recv.rejected) return recv; const out = callValue(args[0], undefined, [recv.value])
+          return isMark(out, 'promise') ? out : { __kind: 'promise', value: out } }
+        if (identName === 'finally') { if (isMark(args[0], 'fn')) callValue(args[0], undefined, []); return recv } return UNKNOWN }
+      if (isMark(recv, 'iterator')) { if (identName === 'next') { const done = recv.index >= recv.values.length
+          return { value: done ? undefined : recv.values[recv.index++], done } }
+        if (identName === 'Symbol.iterator') return recv; return UNKNOWN }
       if (['call', 'apply', 'bind'].includes(identName) && (isMark(recv, 'fn') || isMark(recv, 'builtin') || isMark(recv, 'method') || isMark(recv, 'bound') || isMark(recv, 'native'))) {
         if (identName === 'bind') return { __kind: 'bound', fn: recv, thisArg: args[0], preset: args.slice(1) }; if (identName === 'call') return callValue(recv, args[0], args.slice(1)); const list = args[1]
         return callValue(recv, args[0], Array.isArray(list) || typeof list === 'string' ? [...list] : list === null || list === undefined ? [] : [UNKNOWN]) }
@@ -144,7 +177,12 @@ const truthy = v => { if (isMulti(v)) { const ts = v.values.map(truthy); return 
         case 'String': return a === undefined ? '' : String(toPrimitive(a) === UNKNOWN ? err() : toPrimitive(a)); case 'Number': return a === undefined ? 0 : Number(toPrimitive(a))
         case 'Boolean': return Boolean(a === UNKNOWN ? err() : toPrimitive(a)); case 'BigInt': return BigInt(toPrimitive(a)); case 'Array': return args.length === 1 && typeof a === 'number' ? Array(a).fill(undefined) : [...args]
         case 'Object': return a === null || a === undefined ? {} : a; case 'RegExp': return new RegExp(toPrimitive(a), b === undefined ? undefined : toPrimitive(b)); case 'Function': return functionFromArgs(args)
-        case 'Symbol': return UNKNOWN; case 'Date': return UNKNOWN; case 'String.fromCharCode': case 'String.fromCodePoint': return String[identName.split('.')[1]](...args.map(x => Number(toPrimitive(x)))); case 'String.raw': {
+        case 'Symbol': return UNKNOWN; case 'Date': return UNKNOWN
+        case 'Promise.resolve': return isMark(a, 'promise') ? a : { __kind: 'promise', value: a }
+        case 'Promise.reject': return { __kind: 'promise', value: a, rejected: true }
+        case 'Promise.all': return { __kind: 'promise', value: Array.isArray(a) ? a.map(x => isMark(x, 'promise') ? x.value : x) : UNKNOWN }
+        case 'Promise.race': case 'Promise.any': return Array.isArray(a) && a.length ? (isMark(a[0], 'promise') ? a[0] : { __kind: 'promise', value: a[0] }) : { __kind: 'promise', value: UNKNOWN }
+        case 'Promise.allSettled': return { __kind: 'promise', value: Array.isArray(a) ? a.map(x => ({ status: 'fulfilled', value: isMark(x, 'promise') ? x.value : x })) : UNKNOWN }; case 'String.fromCharCode': case 'String.fromCodePoint': return String[identName.split('.')[1]](...args.map(x => Number(toPrimitive(x)))); case 'String.raw': {
           const raw = isPlain(a) ? a.raw : Array.isArray(a) ? a : UNKNOWN; if (!Array.isArray(raw)) return UNKNOWN; return raw.map((part, idx) => String(part) + (idx < args.length - 1 ? String(toPrimitive(args[idx + 1])) : '')).join('') }
         case 'Array.from': {
           const items = typeof a === 'string' || Array.isArray(a) || a instanceof Map || a instanceof Set || ArrayBuffer.isView(a) ? [...a] : isPlain(a) && typeof a.length === 'number' ? Array.from({ length: a.length }, (_, idx) => getProp(a, String(idx))) : UNKNOWN
@@ -157,8 +195,15 @@ const truthy = v => { if (isMulti(v)) { const ts = v.values.map(truthy); return 
           ctx.recorded.delete(dest); record(dest); return a }; case 'Object.create': { const proto = materialize(a); const created = isPlain(proto) ? { ...proto } : {}
           if (isPlain(b)) for (const [k, d] of Object.entries(b)) created[k] = isPlain(d) ? d.value : UNKNOWN; record(created); return created }
         case 'Object.setPrototypeOf': case 'Reflect.setPrototypeOf': { if (isPlain(a) || Array.isArray(a)) { assignInto(a, b); ctx.recorded.delete(a); record(a) }; return a }
-        case 'Object.freeze': case 'Object.seal': case 'Object.preventExtensions': return a; case 'Object.defineProperty': { if ((isPlain(a) || Array.isArray(a)) && isPlain(c)) { if ('value' in c) a[String(b)] = c.value
-            else if (isMark(c.get, 'fn') || isMark(c.set, 'fn')) a[String(b)] = { __kind: 'getter', fn: c.get, setter: c.set }; ctx.recorded.delete(a); record(a) }; return a }
+        case 'Object.freeze': case 'Object.seal': case 'Object.preventExtensions': return a
+        case 'Object.defineProperty': case 'Reflect.defineProperty': { const dest = isMark(a, 'ns') && a.identName === 'Global' ? null : a
+            if (isPlain(c)) { const stored = 'value' in c ? c.value : isMark(c.get, 'fn') || isMark(c.set, 'fn') ? { __kind: 'getter', fn: c.get, setter: c.set } : UNKNOWN
+              if (dest === null) { env.set(String(b), stored); trackAssign(String(b), stored) }
+              else if (isPlain(dest) || Array.isArray(dest)) { dest[String(b)] = stored; ctx.recorded.delete(dest); record(dest) } }
+            return a }
+        case 'Object.defineProperties': { if (isPlain(b)) for (const [k, d] of Object.entries(b)) callBuiltin('Object.defineProperty', thisArg, [a, k, d]); return a }
+        case 'Reflect.deleteProperty': { if (isMark(a, 'ns') && a.identName === 'Global') env.delete(String(b))
+          else if (isPlain(a) || Array.isArray(a)) delete a[String(b)]; return true }
         case 'Object.getOwnPropertyDescriptor': { const m = materialize(a); if (!isPlain(m) && !Array.isArray(m)) return UNKNOWN
           const found = getProp(m, String(b)); return found === undefined && !(String(b) in m) ? undefined : { value: found, get: isMark(m[String(b)], 'getter') ? m[String(b)].fn : undefined } }
         case 'Object.getOwnPropertyDescriptors': { const m = materialize(a); return isPlain(m) || Array.isArray(m)
@@ -173,27 +218,37 @@ const truthy = v => { if (isMulti(v)) { const ts = v.values.map(truthy); return 
       if (/^(Uint8Array|Uint16Array|Uint32Array|Int8Array|Int16Array|Int32Array|Float32Array|Float64Array)\.(from|of)$/.test(identName)) { const [ctorName, method] = identName.split('.'); const converted = args.map(convertArg)
         return converted.includes(UNKNOWN) ? UNKNOWN : sanitize(globalThis[ctorName][method](...converted)) }; if (identName === 'URL.createObjectURL' || identName === 'URL.revokeObjectURL') return UNKNOWN; const [ns, method] = identName.split('.')
       const host = globalThis[ns]; if (host && typeof host[method] === 'function' && NAMESPACES.has(ns)) return applyNative(host[method], host, args) } catch (e) { if (e && e.budget) throw e; return UNKNOWN }; return UNKNOWN }
+  if (!ctx.primHookSet) { ctx.primHookSet = true; primHook = v => { if (ctx.primDepth > 5) return undefined; ctx.primDepth++
+      try { for (const key of ['Symbol.toPrimitive', 'valueOf', 'toString']) { const m = getProp(v, key)
+          if (isMark(m, 'fn') || isMark(m, 'builtin') || isMark(m, 'method') || isMark(m, 'bound')) {
+            const r = callValue(m, v, key === 'Symbol.toPrimitive' ? ['default'] : [])
+            if (typeof r === 'string' || typeof r === 'number' || typeof r === 'boolean' || typeof r === 'bigint') return r } }
+        return undefined } finally { ctx.primDepth-- } } }
+  const captureDefault = pat => { const snap = snapshot(); const start = i; ctx.probe++
+    try { parseAssign() } finally { ctx.probe-- }
+    pat.defaultText = text.slice(start, i); restore(snap) }
+  const evalDefault = pat => 'defaultText' in pat ? makeParser(pat.defaultText, env, ctx, opts).parseComma().v : pat.defaultValue
   const parsePattern = () => { ws(); if (eat('[')) { const elems = []; let rest = null; while (!eat(']')) { if (eat(',')) { elems.push(null); continue }; if (eat('...')) { rest = parsePattern(); expect(']'); break }
-        const p = parsePattern(); if (eat('=')) p.defaultValue = parseAssign().v; elems.push(p); if (!eat(',')) { expect(']'); break } }; return { elems, rest } }; if (eat('{')) { const props = []; let rest = null; while (!eat('}')) {
-        if (eat('...')) { rest = parsePattern() } else { let key; if (eat('[')) { key = parseComma().v; expect(']') } else if (peek() === "'" || peek() === '"') key = parseString(); else if (/[0-9]/.test(peek())) key = String(parseNumber())
-          else key = ident(); if (!key && key !== '') err(); const pattern = eat(':') ? parsePattern() : { identName: key }; if (eat('=')) pattern.defaultValue = parseAssign().v; props.push({ key, pattern }) }
+        const p = parsePattern(); if (eat('=')) captureDefault(p); elems.push(p); if (!eat(',')) { expect(']'); break } }; return { elems, rest } }; if (eat('{')) { const props = []; let rest = null; while (!eat('}')) {
+        if (eat('...')) { rest = parsePattern() } else { let key; if (eat('[')) { key = parseComma().v; if (isMark(key, 'builtin') || isMark(key, 'ns')) key = key.identName; expect(']') } else if (peek() === "'" || peek() === '"') key = parseString(); else if (/[0-9]/.test(peek())) key = String(parseNumber())
+          else key = ident(); if (!key && key !== '') err(); const pattern = eat(':') ? parsePattern() : { identName: key }; if (eat('=')) captureDefault(pattern); props.push({ key, pattern }) }
         if (!eat(',')) { expect('}'); break } }; return { props, rest } }; const identName = ident(); if (!identName) err(); return { identName } }; const bindParams = args => { const names = []; let idx = 0; ws(); while (i < n) { if (eat('...')) {
         const p = parsePattern(); names.push(...patternNames(p)); bindPattern(p, args.slice(idx)); idx = args.length } else { const p = parsePattern(); names.push(...patternNames(p)); let value = idx < args.length ? args[idx] : undefined
-        if (eat('=')) { const dv = parseAssign().v; if (value === undefined) value = dv }; bindPattern(p, value); idx++; }; if (!eat(',')) break; ws(); if (i >= n) break; }; return names }; const probeFunction = fn => { ctx.probe++; try {
+        if (eat('=')) { const holder = {}; captureDefault(holder); if (value === undefined) value = evalDefault(holder) }; bindPattern(p, value); idx++; }; if (!eat(',')) break; ws(); if (i >= n) break; }; return names }; const probeFunction = fn => { ctx.probe++; try {
       const child = new Map(); makeParser(fn.paramsText, child, ctx).bindParams([]); const body = makeParser(fn.bodyText, child, ctx, { inFunction: true }); if (fn.exprBody) body.parseComma(); else body.parseProgram(false)
-    } catch (e) { if (e.budget) throw e } finally { ctx.probe-- } }; const finishFunction = (paramsText, closure) => { ws(); ctx.probe++; try { if (eat('{')) { const start = i; const close = scanMatching(start - 1); const child = new Map()
+    } catch (e) { if (e.budget) throw e } finally { ctx.probe-- } }; const finishFunction = (paramsText, closure, flags = {}) => { ws(); ctx.probe++; try { if (eat('{')) { const start = i; const close = scanMatching(start - 1); const child = new Map()
         const frame = { env: child, names: new Set(), fn: true }; ctx.scopes.push(frame); let probePos = 0
         try { for (const n of makeParser(paramsText, child, ctx).bindParams([])) frame.names.add(n)
           const bodyParser = makeParser(close > 0 ? text.slice(start, close) : text.slice(start), child, ctx, { inFunction: true })
           bodyParser.parseProgram(close > 0 ? false : true); probePos = bodyParser.pos() }
         finally { ctx.scopes.pop() }
-        if (close > 0 && probePos <= close - start) { i = close + 1; return makeFunction(paramsText, text.slice(start, close), false, closure) }
-        i = start + probePos; return makeFunction(paramsText, text.slice(start, i - 1), false, closure) }
+        if (close > 0 && probePos <= close - start) { i = close + 1; return makeFunction(paramsText, text.slice(start, close), false, closure, false, flags) }
+        i = start + probePos; return makeFunction(paramsText, text.slice(start, i - 1), false, closure, false, flags) }
       const start = i; const child = new Map(); makeParser(paramsText, child, ctx).bindParams([])
       const exprParser = makeParser(text.slice(start), child, ctx, { inFunction: true }); exprParser.parseAssign(); i = start + exprParser.pos()
-      return makeFunction(paramsText, text.slice(start, i), true, closure) } finally { ctx.probe-- } }; const parseFunctionValue = (isAsync = false) => { eat('async'); expect('function'); eat('*')
+      return makeFunction(paramsText, text.slice(start, i), true, closure, false, flags) } finally { ctx.probe-- } }; const parseFunctionValue = (isAsync = false) => { eat('async'); expect('function'); const generator = eat('*')
     const identName = peekIdent() && peek() !== '(' ? ident() : ''; ws(); if (peek() !== '(') err(); const close = scanMatching(i); if (close < 0) err(); const paramsText = text.slice(i + 1, close); i = close + 1; const closure = snapshot()
-    const fn = finishFunction(paramsText, closure); fn.identName = identName; if (identName) fn.closure.set(identName, fn); return fn }; const parseArrow = paramsText => { expect('=>'); return finishFunction(paramsText, snapshot()) }
+    const fn = finishFunction(paramsText, closure, { isAsync, generator }); fn.identName = identName; if (identName) fn.closure.set(identName, fn); return fn }; const parseArrow = (paramsText, isAsync = false) => { expect('=>'); return finishFunction(paramsText, snapshot(), { arrow: true, isAsync }) }
   const parseString = () => { ws(); const quote = text[i]; if (quote !== "'" && quote !== '"') err(); let j = i + 1; while (j < n && text[j] !== quote && text[j] !== '\n' && text[j] !== '\r') j += text[j] === '\\' ? 2 : 1
     if (text[j] !== quote) err(); const raw = text.slice(i + 1, j); i = j + 1; return unescapeJs(raw) }; const parseNumber = () => { ws()
     const m = /^(?:0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|(?:\d[\d_]*)?\.\d[\d_]*(?:[eE][+-]?\d+)?|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?)n?/.exec(text.slice(i, i + 80)); if (!m) err(); i += m[0].length
@@ -214,23 +269,26 @@ const truthy = v => { if (isMulti(v)) { const ts = v.values.map(truthy); return 
         else { partial = true; values.push(UNKNOWN) } } else values.push(item.v); if (!eat(',')) { expect(']'); break } }; if (partial || values.includes(UNKNOWN)) ctx.partial.add(values); return node(values, { elems }) }
   const parseObjectLiteral = () => { expect('{'); const obj = {}, props = []; let partial = false; while (!eat('}')) { if (eat('...')) { const src = parseAssign().v
         if (expand(src).some(one => isPlain(materialize(one)) || Array.isArray(one))) assignInto(obj, src); else partial = true } else { let modifier = ''; const save = i; const word = peekIdent(); if (['get', 'set', 'async'].includes(word)) {
-          ident(); if (peek() !== ':' && peek() !== ',' && peek() !== '}' && peek() !== '(' && peek() !== '=') modifier = word; else i = save }; eat('*'); let key; if (eat('[')) { key = parseComma().v; expect(']') }
+          ident(); if (peek() !== ':' && peek() !== ',' && peek() !== '}' && peek() !== '(' && peek() !== '=') modifier = word; else i = save }; const genMark = eat('*'); let key; if (eat('[')) { key = parseComma().v; if (isMark(key, 'builtin') || isMark(key, 'ns')) key = key.identName; expect(']') }
         else if (peek() === "'" || peek() === '"') key = parseString(); else if (/[0-9]/.test(peek())) key = String(parseNumber()); else key = ident(); if (key === '' || key === undefined) err(); ws(); if (peek() === '(') {
-          const close = scanMatching(i); if (close < 0) err(); const paramsText = text.slice(i + 1, close); i = close + 1; const fn = finishFunction(paramsText, snapshot())
+          const close = scanMatching(i); if (close < 0) err(); const paramsText = text.slice(i + 1, close); i = close + 1; const fn = finishFunction(paramsText, snapshot(), { isAsync: modifier === 'async', generator: genMark })
           const value = modifier === 'get' ? { __kind: 'getter', fn } : modifier === 'set' ? { __kind: 'setter', fn } : fn; if (typeof key === 'string' || typeof key === 'number') obj[String(key)] = value; else partial = true
           props.push({ key, valueNode: node(value) }) } else if (eat(':')) { const valueNode = parseAssign(); if (typeof key === 'string' || typeof key === 'number') obj[String(key)] = valueNode.v; else if (isMulti(key)) for (const k of key.values) if (typeof k === 'string' || typeof k === 'number') obj[String(k)] = valueNode.v; else partial = true
           props.push({ key, valueNode }) } else { let valueNode = node(env.has(key) ? env.get(key) : UNKNOWN, { ref: { identName: key } }); if (eat('=')) valueNode = { ...node(parseAssign().v), ref: { identName: key }, assignDefault: true }
           obj[String(key)] = valueNode.v; props.push({ key, valueNode }) } }; if (!eat(',')) { expect('}'); break } }; if (partial) ctx.partial.add(obj); return node(obj, { props }) }; const parseClass = () => { expect('class')
-    let identName = ''; if (peekIdent() && peekIdent() !== 'extends') identName = ident(); if (eat('extends')) parseAssign(); expect('{'); const statics = {}, methods = {}, fields = {}; let ctor = null; while (!eat('}')) { if (eat(';')) continue
+    let identName = ''; if (peekIdent() && peekIdent() !== 'extends') identName = ident(); if (eat('extends')) parseAssign(); expect('{'); const statics = {}, methods = {}, fields = {}, staticBlocks = []; let ctor = null; while (!eat('}')) { if (eat(';')) continue
       let isStatic = false, modifier = ''; for (let k = 0; k < 3; k++) { const word = peekIdent()
-        if (word === 'static' && !isStatic) { ident(); isStatic = true; if (peek() === '{') { i++; const bp = makeParser(text.slice(i), new Map(env), ctx, { inFunction: true }); bp.parseProgram(true); i += bp.pos(); break } continue }
-        if (['get', 'set', 'async'].includes(word)) { const save = i; ident(); if (peek() !== '(' && peek() !== '=' && peek() !== ';') { modifier = word; continue } i = save }; break; }; if (peek() === '}') continue; eat('*'); let key
-      if (eat('[')) { key = parseComma().v; expect(']') } else if (peek() === "'" || peek() === '"') key = parseString(); else if (peek() === '#') { i++; key = '#' + ident() } else key = ident(); if (!key) err(); ws(); if (peek() === '(') {
-        const close = scanMatching(i); if (close < 0) err(); const paramsText = text.slice(i + 1, close); i = close + 1; const fn = finishFunction(paramsText, snapshot())
+        if (word === 'static' && !isStatic) { ident(); isStatic = true; if (peek() === '{') { const brace = i; i++; const close = scanMatching(brace)
+            staticBlocks.push(text.slice(i, close > 0 ? close : n)); i = close > 0 ? close + 1 : n; break } continue }
+        if (['get', 'set', 'async'].includes(word)) { const save = i; ident(); if (peek() !== '(' && peek() !== '=' && peek() !== ';') { modifier = word; continue } i = save }; break; }; if (peek() === '}') continue; const genMark = eat('*'); let key
+      if (eat('[')) { key = parseComma().v; if (isMark(key, 'builtin') || isMark(key, 'ns')) key = key.identName; expect(']') } else if (peek() === "'" || peek() === '"') key = parseString(); else if (peek() === '#') { i++; key = '#' + ident() } else key = ident(); if (!key) err(); ws(); if (peek() === '(') {
+        const close = scanMatching(i); if (close < 0) err(); const paramsText = text.slice(i + 1, close); i = close + 1; const fn = finishFunction(paramsText, snapshot(), { isAsync: modifier === 'async', generator: genMark })
         const value = modifier === 'get' ? { __kind: 'getter', fn } : modifier === 'set' ? { __kind: 'setter', fn } : fn; if (key === 'constructor') ctor = fn; else if (isStatic) statics[String(key)] = value
         else methods[String(key)] = value } else { const value = eat('=') ? parseAssign().v : undefined; if (isStatic) statics[String(key)] = value; else fields[String(key)] = value; eat(';') } }
     const cls = { __kind: 'class', identName, statics, methods, fields, ctor }
     if (identName) for (const m of [...Object.values(statics), ...Object.values(methods), ctor]) { const fn = isMark(m, 'getter') || isMark(m, 'setter') ? m.fn : m; if (isMark(fn, 'fn')) fn.closure.set(identName, cls) }
+    for (const blockText of staticBlocks) { const blockEnv = new Map(env); if (identName) blockEnv.set(identName, cls)
+      try { makeParser(blockText, blockEnv, ctx, { inFunction: true, thisValue: cls }).parseProgram(false) } catch (e) { if (e.budget) throw e } }
     record(statics); record(fields); return cls }; const parseArgs = () => { expect('('); const args = []; while (!eat(')')) {
       if (eat('...')) { const v = parseAssign().v; const lists = expand(v).map(one => typeof one === 'string' || Array.isArray(one) || one instanceof Map || one instanceof Set || ArrayBuffer.isView(one) ? [...one] : null)
         if (lists.every(Boolean)) { const width = Math.max(0, ...lists.map(list => list.length))
@@ -240,7 +298,9 @@ const truthy = v => { if (isMulti(v)) { const ts = v.values.map(truthy); return 
           current = node(current.v === null || current.v === undefined ? undefined : callValue(current.v, current.thisArg, args)) } else if (eat('[')) { const key = parseComma().v; expect(']')
           current = current.v === null || current.v === undefined ? node(undefined) : memberNode(current, key) } else { const identName = ident(); if (!identName) err()
           current = current.v === null || current.v === undefined ? node(undefined) : memberNode(current, identName) }; continue; }; if (text[i] === '.' && text[i + 1] !== '.' && /[\p{L}_$]/u.test(text[i + 1] ?? '')) { i++
-        current = memberNode(current, ident()); continue; }; if (peek() === '[') { i++; const key = parseComma().v; expect(']'); current = memberNode(current, key); continue; }; if (allowCall && peek() === '(') { const args = parseArgs()
+        current = memberNode(current, ident()); continue; }
+      if (text[i] === '.' && text[i + 1] === '#') { i += 2; current = memberNode(current, '#' + ident()); continue; }
+      if (peek() === '[') { i++; const key = parseComma().v; expect(']'); current = memberNode(current, key); continue; }; if (allowCall && peek() === '(') { const args = parseArgs()
         current = node(callValue(current.v, current.thisArg, args)); continue; }; if (allowCall && peek() === '`') { const tpl = parseTemplate(); const parts = [...tpl.parts]; parts.raw = tpl.rawParts
         current = node(callValue(current.v, current.thisArg, [parts, ...tpl.values])); continue; }; break; }; return current }; const parsePrimary = () => { step(); if (++ctx.depth > 300) { ctx.depth--; err() }; try { ws()
       const c = text[i] ?? ''; if (c === "'" || c === '"') return node(parseString()); if (c === '`') return node(parseTemplate().value); if (/[0-9]/.test(c) || (c === '.' && /[0-9]/.test(text[i + 1] ?? ''))) return node(parseNumber())
@@ -261,9 +321,18 @@ const truthy = v => { if (isMulti(v)) { const ts = v.values.map(truthy); return 
         case '!=': return a !== null && typeof a === 'object' && b !== null && typeof b === 'object' ? a !== b : pa != pb; case '===': return a === b; case '!==': return a !== b; case '<': return pa < pb; case '<=': return pa <= pb
         case '>': return pa > pb; case '>=': return pa >= pb; default: return UNKNOWN } } catch { return UNKNOWN } }; const parseUnary = () => { ws(); if (eat('++') || eat('--')) { const op = text.slice(i - 2, i)
       const target = parseUnary(); const value = multiOf(expand(target.v).map(one => one === UNKNOWN ? UNKNOWN : Number(toPrimitive(one)) + (op === '++' ? 1 : -1))); if (target.ref) setRef(target.ref, value); return node(value) }; const word = peekIdent()
-    if (['typeof', 'void', 'delete', 'await', 'yield'].includes(word)) { ident(); const operand = parseUnary()
+    if (['typeof', 'void', 'delete', 'await', 'yield'].includes(word)) { ident(); const delegate = word === 'yield' && eat('*'); const operand = parseUnary()
+      if (word === 'yield') { const frame = ctx.yieldStack[ctx.yieldStack.length - 1]
+        if (frame) { if (delegate && isMark(operand.v, 'iterator')) frame.values.push(...operand.v.values)
+          else if (delegate && (Array.isArray(operand.v) || typeof operand.v === 'string')) frame.values.push(...operand.v)
+          else frame.values.push(operand.v) }
+        return node(UNKNOWN) }
+      if (word === 'await') return node(isMark(operand.v, 'promise') ? operand.v.value : operand.v)
       if (word === 'typeof') return node(multiOf(expand(operand.v).map(one => one === UNKNOWN ? UNKNOWN : isMark(one, 'fn') || isMark(one, 'builtin') || isMark(one, 'method') ? 'function' : one === null ? 'object' : typeof one)))
-      if (word === 'void') return node(undefined); if (word === 'delete') { if (operand.ref && !operand.ref.identName && (isPlain(operand.ref.obj) || Array.isArray(operand.ref.obj))) delete operand.ref.obj[operand.ref.key]; return node(true) }
+      if (word === 'void') return node(undefined); if (word === 'delete') { if (operand.ref && !operand.ref.identName) {
+        if (isMark(operand.ref.obj, 'ns') && operand.ref.obj.identName === 'Global') env.delete(String(operand.ref.key))
+        else if (isPlain(operand.ref.obj) || Array.isArray(operand.ref.obj)) delete operand.ref.obj[operand.ref.key] }
+      return node(true) }
       return operand }; if (word === 'new') { ident(); if (eat('.')) { ident(); return node(UNKNOWN) }; const callee = parseCallChain(parsePrimary(), false); const args = peek() === '(' ? parseArgs() : []
       return parseCallChain(node(construct(callee.v, args))) }; const c = peek(); if (['-', '+', '~', '!'].includes(c) && eat(c)) { const operand = parseUnary()
       return node(multiOf(expand(operand.v).map(one => { if (one === UNKNOWN) return UNKNOWN; const p = toPrimitive(one); if (p === UNKNOWN) return UNKNOWN
@@ -284,20 +353,28 @@ const truthy = v => { if (isMulti(v)) { const ts = v.values.map(truthy); return 
       let rest = null; for (const el of item.elems) { if (el?.spread) rest = nodeToPattern({ ...el, spread: false }); else elems.push(el ? nodeToPattern(el) : null) }; return { elems, rest } }; if (item.props) { const props = []
       for (const { key, valueNode } of item.props) props.push({ key, pattern: nodeToPattern(valueNode) }); return { props, rest: null } }; if (item.ref?.identName) return { identName: item.ref.identName }; if (item.ref) return { ref: item.ref }
     return null }; const parseAssignBody = () => { ws(); const save = i; const word = peekIdent(); if (word === 'async') { ident(); if (peek() === '(') { const close = scanMatching(i)
-        if (close > 0 && text.slice(close + 1).trimStart().startsWith('=>')) { const paramsText = text.slice(i + 1, close); i = close + 1; return node(parseArrow(paramsText)) } }; const identName = peekIdent(); if (identName) { ident()
-        if (text.startsWith('=>', i)) return node(parseArrow(identName)) }; i = save } else if (word && word !== 'function' && word !== 'class') { ident(); ws(); if (text.startsWith('=>', i)) return node(parseArrow(word)); i = save
+        if (close > 0 && text.slice(close + 1).trimStart().startsWith('=>')) { const paramsText = text.slice(i + 1, close); i = close + 1; return node(parseArrow(paramsText, true)) } }; const identName = peekIdent(); if (identName) { ident()
+        if (text.startsWith('=>', i)) return node(parseArrow(identName, true)) }; i = save } else if (word && word !== 'function' && word !== 'class') { ident(); ws(); if (text.startsWith('=>', i)) return node(parseArrow(word)); i = save
     } else if (peek() === '(') { const close = scanMatching(i); if (close > 0 && text.slice(close + 1).trimStart().startsWith('=>')) { const paramsText = text.slice(i + 1, close); i = close + 1; return node(parseArrow(paramsText)) } }
     const left = parseConditional(); ws()
     const op = ['>>>=', '**=', '<<=', '>>=', '&&=', '||=', '??=', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '='].find(candidate => text.startsWith(candidate, i) && !(candidate === '=' && (text[i + 1] === '=' || text[i + 1] === '>')))
     if (!op) return left; i += op.length; const right = parseAssign(); if (op === '=') { if (left.ref) setRef(left.ref, right.v); else if (left.elems || left.props) bindPattern(nodeToPattern(left), right.v); return node(right.v) }
-    const baseOp = op.slice(0, -1); let value; if (['&&', '||', '??'].includes(baseOp)) value = applyBinary(baseOp, left.v, right.v); else value = applyBinary(baseOp, left.v, right.v); if (left.ref) setRef(left.ref, value)
+    const baseOp = op.slice(0, -1)
+    if (['&&', '||', '??'].includes(baseOp) && left.ref && !left.ref.identName && (isMulti(left.ref.key) || isMulti(left.ref.obj))) {
+      const results = []
+      for (const one of expand(left.ref.obj)) for (const k of expand(left.ref.key)) {
+        const old = getProp(one, k); const next = applyBinary(baseOp, old, right.v); results.push(next)
+        if (isPlain(one) || Array.isArray(one)) { one[k] = multiOf([old, next]); ctx.recorded.delete(one); record(one) }
+        else setRef({ obj: one, key: k }, next) }
+      return node(multiOf(results)) }
+    const value = applyBinary(baseOp, left.v, right.v); if (left.ref) setRef(left.ref, value)
     return node(value) }; const parseAssign = () => { if (++ctx.depth > 400) { ctx.depth--; err() }; try { return parseAssignBody() } finally { ctx.depth-- } }; const parseComma = () => { let current = parseAssign()
     while (eat(',')) current = parseAssign(); return current }; const parseDeclarators = (kind = 'const', register = true) => { const names = []; for (;;) { const pattern = parsePattern(); names.push(...patternNames(pattern))
       let value = UNKNOWN; if (eat('=')) value = parseAssign().v; bindPattern(pattern, value); if (!eat(',')) break; }
     if (kind !== 'var' && register) registerDeclared(names); return names }
   const parseBlock = () => { const brace = i; expect('{'); const close = scanMatching(brace); const snap = snapshot()
     const frame = { env, names: new Set(), snapshot: snap }; ctx.scopes.push(frame)
-    try { return parseProgram(true) } finally { ctx.scopes.pop(); restoreNames(snap, frame.names); if (close > 0 && i < close + 1) i = close + 1 } }; const captureStatement = () => { const start = i; const saved = ctx.tracks; ctx.tracks = []
+    try { return parseProgram(true) } finally { ctx.scopes.pop(); syncCells(frame); restoreNames(snap, frame.names); if (close > 0 && i < close + 1) i = close + 1 } }; const captureStatement = () => { const start = i; const saved = ctx.tracks; ctx.tracks = []
     try { const result = parseStatement(); return { text: text.slice(start, i), result } } finally { ctx.tracks = saved } }
   const evalText = (snippet, inFunction = opts.inFunction) => makeParser(snippet, env, ctx, { inFunction, thisValue: opts.thisValue }).parseProgram(false); const parseFor = () => { expect('for'); eat('await'); expect('('); const preLoop = snapshot()
     let pattern = null, declaredKind = null, declaredNames = []; const word = peekIdent()
@@ -311,7 +388,7 @@ const truthy = v => { if (isMulti(v)) { const ts = v.values.map(truthy); return 
         : typeof one === 'string' || Array.isArray(one) || one instanceof Map || one instanceof Set ? [...one] : null)
       const frame = { env, names: new Set(patternNames(pattern)), snapshot: preLoop }; ctx.scopes.push(frame); let result = node(undefined)
       try { if (lists.length === 1 && lists[0]) { for (const item of lists[0].slice(0, 200)) { bindPattern(pattern, item); const r = evalText(body.text)
-            if (r.returned || r.broke) { result = r; break } } }
+            if (r.returned || r.threw) { result = r; break } if (r.broke) break } }
         else { bindPattern(pattern, lists.every(Boolean) ? multiOf(lists.flat()) : UNKNOWN)
           const tracked = withTrack(() => evalText(body.text)); const after = snapshot(); restore(preBody); mergeEnvs(preBody, after, tracked.log)
           if (tracked.result.returned) result = node(undefined) } }
@@ -326,13 +403,13 @@ const truthy = v => { if (isMulti(v)) { const ts = v.values.map(truthy); return 
         if (cond === false) break
         if (cond === UNKNOWN) { const preRound = snapshot(); const tracked = withTrack(() => { const r = evalText(body.text); if (updateText) evalText(updateText); return r })
           const after = snapshot(); restore(preRound); mergeEnvs(preRound, after, tracked.log); break }
-        const r = evalText(body.text); if (r.returned || r.broke) { result = r; break }
+        const r = evalText(body.text); if (r.returned || r.threw) { result = r; break } if (r.broke) break
         if (updateText) evalText(updateText); if (!condText) break } }
     finally { ctx.scopes.pop(); if (declaredKind && declaredKind !== 'var') restoreNames(preLoop, declaredNames) }
     return result }; const parseStatementBody = () => { step(); ws(); const word = peekIdent()
     if (['const', 'let', 'var'].includes(word)) { ident(); parseDeclarators(word); eat(';'); return node(undefined) }
     if (word === 'function' || (word === 'async' && text.slice(i).trimStart().startsWith('async function'))) {
-      const fn = parseFunctionValue(); if (fn.identName) { env.set(fn.identName, fn); registerDeclared([fn.identName]); trackAssign(fn.identName, fn) }; return node(fn) }
+      const fn = parseFunctionValue(word === 'async'); if (fn.identName) { env.set(fn.identName, fn); registerDeclared([fn.identName]); trackAssign(fn.identName, fn) }; return node(fn) }
     if (word === 'class') { const cls = parseClass(); if (cls.identName) { env.set(cls.identName, cls); registerDeclared([cls.identName]); trackAssign(cls.identName, cls) }; return node(cls) } if (word === 'return') { ident(); const c = peek()
       const value = c === ';' || c === '}' || c === '' ? undefined : parseComma().v; eat(';'); return { ...node(value), returned: Boolean(opts.inFunction) } }
     if (word === 'throw') { ident(); const thrown = parseComma().v; eat(';')
@@ -344,30 +421,35 @@ const truthy = v => { if (isMulti(v)) { const ts = v.values.map(truthy); return 
       const preBody = snapshot(); const body = captureStatement(); restore(preBody)
       for (let round = 0; round < 50; round++) { const cond = truthy(evalText(condText).v); if (cond === false) break
         if (cond === UNKNOWN) { const preRound = snapshot(); const tracked = withTrack(() => evalText(body.text)); const after = snapshot(); restore(preRound); mergeEnvs(preRound, after, tracked.log); break }
-        const r = evalText(body.text); if (r.returned || r.broke) return r }
+        const r = evalText(body.text); if (r.returned || r.threw) return r; if (r.broke) break }
       return node(undefined) }
     if (word === 'do') { ident(); const preBody = snapshot(); const body = captureStatement(); restore(preBody); expect('while'); expect('('); const condStart = i; parseComma()
       const condText = text.slice(condStart, i); restore(preBody); expect(')'); eat(';')
-      for (let round = 0; round < 50; round++) { const r = evalText(body.text); if (r.returned || r.broke) return r; const cond = truthy(evalText(condText).v)
+      for (let round = 0; round < 50; round++) { const r = evalText(body.text); if (r.returned || r.threw) return r; if (r.broke) break; const cond = truthy(evalText(condText).v)
         if (cond === false) break
         if (cond === UNKNOWN) { const preRound = snapshot(); const tracked = withTrack(() => evalText(body.text)); const after = snapshot(); restore(preRound); mergeEnvs(preRound, after, tracked.log); break } }
       return node(undefined) }; if (word === 'for') return parseFor()
-    if (word === 'switch') { ident(); expect('('); parseComma(); expect(')'); expect('{'); const pre = snapshot()
+    if (word === 'switch') { ident(); expect('('); const disc = parseComma().v; expect(')'); expect('{'); const pre = snapshot()
       const frame = { env, names: new Set(), snapshot: pre }; ctx.scopes.push(frame); const segments = []
-      while (!eat('}')) { let isDefault = false
-        if (eat('case')) { parseComma(); expect(':') } else if (eat('default')) { expect(':'); isDefault = true } else break
+      while (!eat('}')) { let isDefault = false, caseValue = UNKNOWN
+        if (eat('case')) { caseValue = parseComma().v; expect(':') } else if (eat('default')) { expect(':'); isDefault = true } else break
         const segStart = i; while (peek() !== '}' && peekIdent() !== 'case' && peekIdent() !== 'default') { const before = i; parseStatement(); if (i === before) i++ }
-        segments.push({ text: text.slice(segStart, i), isDefault }) }
+        segments.push({ text: text.slice(segStart, i), isDefault, caseValue }) }
       restore(pre); const finals = []; let anyReturn = false, allReturn = segments.length > 0
-      if (!segments.some(seg => seg.isDefault)) { finals.push(pre); allReturn = false }
-      for (let entry = 0; entry < segments.length; entry++) { restore(pre); let returned = false
+      const discValues = expand(disc); const discKnown = discValues.every(v => v !== UNKNOWN)
+      let entries = segments.map((_, idx) => idx)
+      if (discKnown) { const matched = segments.findIndex(seg => !seg.isDefault && discValues.some(v => v === seg.caseValue))
+        const fallback = segments.findIndex(seg => seg.isDefault)
+        entries = matched >= 0 ? [matched] : fallback >= 0 ? [fallback] : [] }
+      if (!segments.some(seg => seg.isDefault) && (!discKnown || entries.length === 0)) { finals.push(pre); allReturn = false }
+      for (const entry of entries) { restore(pre); let returned = false
         for (let k = entry; k < segments.length; k++) { const r = evalText(segments[k].text); if (r.returned) { returned = true; break } if (r.broke) break }
         if (returned) anyReturn = true; else { allReturn = false; finals.push(snapshot()) } }
       restore(pre); for (const fin of finals) mergeEnvs(snapshot(), fin); restoreNames(pre, frame.names); ctx.scopes.pop()
       return allReturn && anyReturn ? { ...node(undefined), returned: Boolean(opts.inFunction) } : node(undefined) }
-    if (word === 'try') { ident(); const pre = snapshot(); const throwFrame = { values: [], envAtThrow: null }; const callsBefore = ctx.callCount
+    if (word === 'try') { ident(); const pre = snapshot(); const throwFrame = { values: [], envAtThrow: null }; const riskBefore = ctx.throwRisk
       ctx.throwStack.push(throwFrame); const trackedTry = withTrack(() => parseBlock()); ctx.throwStack.pop()
-      const tryEnv = snapshot(); const mayThrow = throwFrame.values.length > 0 || ctx.callCount > callsBefore
+      const tryEnv = snapshot(); const mayThrow = throwFrame.values.length > 0 || ctx.throwRisk > riskBefore
       const parseCatch = startEnv => { restore(startEnv); let catchNames = []
         const frame = { env, names: new Set(), snapshot: startEnv }; ctx.scopes.push(frame)
         if (eat('(')) { const pattern = parsePattern(); catchNames = patternNames(pattern); for (const n of catchNames) frame.names.add(n)
@@ -382,18 +464,20 @@ const truthy = v => { if (isMulti(v)) { const ts = v.values.map(truthy); return 
       const { catchEnv, log } = parseCatch(mergedStart); restore(pre); mergeEnvs(tryEnv, catchEnv, log)
       if (eat('finally')) parseBlock(); return trackedTry.result.returned ? node(undefined) : trackedTry.result }
     if (word === 'with') { ident(); expect('('); const obj = materialize(parseComma().v); expect(')'); const snap = snapshot()
-      const frame = { env, names: new Set(), snapshot: snap }; ctx.scopes.push(frame)
+      const frame = { env, names: new Set(), snapshot: snap, withObj: obj }; ctx.scopes.push(frame)
       if (isPlain(obj) || Array.isArray(obj)) for (const k of Object.keys(obj)) { frame.names.add(k); env.set(k, getProp(obj, k)) }
-      try { return parseStatement() } finally { ctx.scopes.pop(); restoreNames(snap, frame.names) } }; if (word === 'import' && peek() !== '(' && !text.slice(i + 6).trimStart().startsWith('(')) { ident(); const start = i; let depth = 0
+      try { return parseStatement() } finally { ctx.scopes.pop(); syncCells(frame)
+        if (isPlain(obj) || Array.isArray(obj)) for (const k of frame.names) if (env.has(k)) setRef({ obj, key: k }, env.get(k))
+        restoreNames(snap, frame.names) } }; if (word === 'import' && peek() !== '(' && !text.slice(i + 6).trimStart().startsWith('(')) { ident(); const start = i; let depth = 0
       while (i < n) { const c = text[i]; if (c === "'" || c === '"') { parseString(); break }; if (c === '{') depth++; else if (c === '}') depth--; else if (c === ';' && depth === 0) break
         else if (c === '\n' && depth === 0 && text.slice(start, i).includes(' from ')) break; i++; }; for (const identName of text.slice(start, i).match(/[A-Za-z_$][\w$]*/g) ?? []) if (!['from', 'as'].includes(identName)) env.set(identName, UNKNOWN)
       eat(';'); return node(undefined) }; if (word === 'export') { ident(); if (eat('default')) { parseAssign(); eat(';'); return node(undefined) }; if (peek() === '{' || peek() === '*') {
         while (i < n && text[i] !== ';' && text[i] !== '\n') i++; eat(';'); return node(undefined) }; return parseStatement() }; if (peek() === '{') return parseBlock(); if (word) { const save = i; const label = ident()
-      if (eat(':') && !text.startsWith(':', i)) return parseStatement(); i = save }; const value = parseComma(); eat(';'); return value }; const parseStatement = () => { if (++ctx.depth > 400) { ctx.depth--; err() }
+      if (eat(':') && !text.startsWith(':', i)) { const r = parseStatement(); return r.broke ? node(undefined) : r }; i = save }; const value = parseComma(); eat(';'); return value }; const parseStatement = () => { if (++ctx.depth > 400) { ctx.depth--; err() }
     try { return parseStatementBody() } finally { ctx.depth-- } }; const parseProgram = stopBrace => { let value = UNKNOWN; for (;;) { ws(); if (i >= n) break; if (stopBrace && text[i] === '}') { i++; break }
       if (text[i] === ';') { i++; continue }; const start = i; try { const result = parseStatement(); value = result.v; if (result.returned || result.broke || result.continued || result.threw) return { ...result, v: value }; if (i === start) i++
       } catch (e) { if (e.budget) throw e; i = start + 1 }; step() }; return { v: value } }; return { parseProgram, parseComma, parseAssign, bindParams, pos: () => i } }; export const foldRefs = text => { const out = new Set()
-  for (const octal of /\\[0-7]/.test(text) ? [false, true] : [false]) { const ctx = { collect: new Set(), steps: 0, calls: 0, depth: 0, probe: 0, scopes: [], tracks: [], throwStack: [], callCount: 0, partial: new WeakSet(), recorded: new WeakSet() }; const seen = new Set()
+  for (const octal of /\\[0-7]/.test(text) ? [false, true] : [false]) { const ctx = { collect: new Set(), steps: 0, calls: 0, depth: 0, probe: 0, scopes: [], tracks: [], throwStack: [], callCount: 0, throwRisk: 0, yieldStack: [], primDepth: 0, primHookSet: false, partial: new WeakSet(), recorded: new WeakSet() }; const seen = new Set()
     const stack = [decodeRefs(text, octal)]; while (stack.length && seen.size < 500) { const current = stack.pop(); if (seen.has(current)) continue; seen.add(current); out.add(current); const before = new Set(ctx.collect)
       try { makeParser(current, new Map(), ctx).parseProgram(false) } catch (e) { if (!e.budget) throw e }; const decoded = [], coded = []; for (const candidate of ctx.collect) { out.add(candidate); if (before.has(candidate)) continue
         const next = decodeRefs(candidate, octal); if (next !== candidate && !seen.has(next)) decoded.push(next); else if (candidate.length < 4000 && /[=()]/.test(candidate) && !seen.has(candidate)) coded.push(candidate) }
