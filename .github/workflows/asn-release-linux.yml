@@ -550,14 +550,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh workflow run site-deploy.yml --ref main
+          gh workflow run site-deploy.yml --repo "$GITHUB_REPOSITORY" --ref main
 
       - name: 觸發下載站部署
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh workflow run download-deploy.yml --ref main
+          gh workflow run download-deploy.yml --repo "$GITHUB_REPOSITORY" --ref main
 
   notify:
     needs:

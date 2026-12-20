@@ -27,8 +27,8 @@ const PINNED = {
   [SITE_JOB]: {
     'if': DORMANT.if, 'runs-on': DORMANT['runs-on'], 'timeout-minutes': DORMANT['timeout-minutes'], needs: 'linux-publish', permissions: { actions: 'write' },
     steps: [
-      { env: { GH_TOKEN: TOKEN }, run: script('gh workflow run site-deploy.yml --ref main') },
-      { env: { GH_TOKEN: TOKEN }, run: script('gh workflow run download-deploy.yml --ref main') },
+      { env: { GH_TOKEN: TOKEN }, run: script('gh workflow run site-deploy.yml --repo "$GITHUB_REPOSITORY" --ref main') },
+      { env: { GH_TOKEN: TOKEN }, run: script('gh workflow run download-deploy.yml --repo "$GITHUB_REPOSITORY" --ref main') },
     ],
   },
 }

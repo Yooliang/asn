@@ -135,7 +135,7 @@ const checkSitePublish = jobs => {
   if (/\bgit\s/.test(t)) bad.push('site-publish 不准用 git')
   if (sj.defaults !== undefined) bad.push('site-publish 不准有 defaults')
   const runs = [...t.matchAll(/\bworkflow\s+run\b[^\n]*/g)].map(m => m[0].trim())
-  if (runs.length !== 1 || runs[0] !== 'workflow run site-deploy.yml --ref main') bad.push('site-publish 只准一個 gh workflow run site-deploy.yml --ref main：' + runs.join(' | ').slice(0, 80))
+  if (runs.length !== 1 || runs[0] !== 'workflow run site-deploy.yml --repo "$GITHUB_REPOSITORY" --ref main') bad.push('site-publish 只准一個 gh workflow run site-deploy.yml --repo "$GITHUB_REPOSITORY" --ref main：' + runs.join(' | ').slice(0, 80))
   if (/gh\s+workflow\s+(?!run\b)|workflow_dispatch|firebase/.test(t)) bad.push('site-publish 不准做 workflow run 以外的 workflow 操作或直接部署')
   const tokenSteps = steps.filter(st => /github\.token/.test(T(st)))
   if (tokenSteps.length !== 1 || tokenSteps.some(st => !GH_TOKEN_OK(st))) bad.push('github.token 只能以 GH_TOKEN 放在步驟的 env: 底下，且剛好用一次')
@@ -377,7 +377,7 @@ test('site-publish：休眠開關、needs desktop-publish、權限只有 actions
   assert.equal(envNameOf(s), null)
   assert.equal(stepsOf(s).length, 1)
   assert.deepEqual(checkSitePublish(jobs), [])
-  assert.equal([...T(s).matchAll(/workflow run site-deploy\.yml --ref main$/gm)].length, 1)
+  assert.equal([...T(s).matchAll(/workflow run site-deploy\.yml --repo "\$GITHUB_REPOSITORY" --ref main$/gm)].length, 1)
   assert.ok(runCount(s) >= 1, 'site-publish 的 run 區塊命中數太少')
   assert.ok(!needsOf(jobs.notify).includes(SITE_PUBLISH_JOB))
   assert.doesNotMatch(T(jobs[PUBLISH_JOB]), /\bgit\s+push\b|\bworkflow\s+run\b/)
@@ -390,7 +390,7 @@ test('site-publish 壞例子：每條規則都會紅，desktop-publish 的 push�
   const at = release.indexOf(SP), end = release.indexOf('  # ---- 3. 官網紀錄草稿')
   assert.ok(at > 0 && end > at)
   const sub = (from, to) => { const seg = release.slice(at, end); assert.ok(seg.includes(from), `site-publish 內找不到：${from}`); return release.slice(0, at) + seg.replace(from, to) + release.slice(end) }
-  const TRIG = '          gh workflow run site-deploy.yml --ref main\n'
+  const TRIG = '          gh workflow run site-deploy.yml --repo "$GITHUB_REPOSITORY" --ref main\n'
   const CHECKOUT = '      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0\n        with:\n          persist-credentials: false\n'
   assert.deepEqual(allProblems(release), [])
   assert.ok(hit(sub(IF, ''), /site-publish 要有/))
@@ -412,7 +412,7 @@ test('site-publish 壞例子：每條規則都會紅，desktop-publish 的 push�
   assert.ok(hit(sub('    steps:\n', '    defaults:\n      run:\n        shell: bash\n    steps:\n'), /site-publish 不准有 defaults/))
   assert.ok(hit(sub(TRIG, TRIG + '          git push -f origin HEAD:main\n'), /site-publish 不准用 git/))
   assert.ok(hit(sub(TRIG, TRIG + '          gh workflow run asn-release.yml --ref main\n'), /只准一個 gh workflow run site-deploy\.yml/))
-  assert.ok(hit(sub(TRIG, '          gh workflow run site-deploy.yml --ref other\n'), /只准一個 gh workflow run site-deploy\.yml/))
+  assert.ok(hit(sub(TRIG, '          gh workflow run site-deploy.yml --repo "$GITHUB_REPOSITORY" --ref other\n'), /只准一個 gh workflow run site-deploy\.yml/))
   assert.ok(hit(sub(TRIG, ''), /只准一個 gh workflow run site-deploy\.yml/))
   assert.ok(hit(sub(TRIG, TRIG + '          gh workflow enable x.yml\n'), /workflow run 以外/))
   assert.ok(hit(sub('        env:\n          GH_TOKEN: ${{ github.token }}\n        run: |\n          set -euo pipefail\n          gh workflow run', '        run: |\n          set -euo pipefail\n          gh workflow run'), /github\.token 只能以 GH_TOKEN/))

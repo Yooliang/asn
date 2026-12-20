@@ -130,7 +130,7 @@ const checkSitePublish = wf => {
   if (sj.defaults !== undefined) bad.push('linux-site-publish 不准有 defaults')
   if (steps.length !== 2 || steps.some(s => typeof s.run !== 'string' || s.uses !== undefined)) bad.push('linux-site-publish 只准兩個 run 步驟（不 checkout、不用別的 action）')
   const gw = steps.filter(s => typeof s.run === 'string').flatMap(s => s.run.match(/gh\s+workflow\s+run[^\n]*/g) ?? [])
-  if (gw.join('|') !== 'gh workflow run site-deploy.yml --ref main|gh workflow run download-deploy.yml --ref main') bad.push('linux-site-publish 只准先 gh workflow run site-deploy.yml --ref main、再 gh workflow run download-deploy.yml --ref main')
+  if (gw.join('|') !== 'gh workflow run site-deploy.yml --repo "$GITHUB_REPOSITORY" --ref main|gh workflow run download-deploy.yml --repo "$GITHUB_REPOSITORY" --ref main') bad.push('linux-site-publish 只准先 gh workflow run site-deploy.yml --repo "$GITHUB_REPOSITORY" --ref main、再 gh workflow run download-deploy.yml --repo "$GITHUB_REPOSITORY" --ref main')
   if (/\bgit\s|site_official|latest\.json|index\.html|artifact/.test(t)) bad.push('linux-site-publish 不准用 git、不碰網站檔、不用 artifact')
   if (steps.some(s => !(isMap(s.env) && /^\$\{\{\s*github\.token\s*\}\}$/.test(String(s.env.GH_TOKEN)) && Object.keys(s.env).length === 1))) bad.push('linux-site-publish 每一步的 env 只准 GH_TOKEN: github.token')
   return bad
@@ -338,8 +338,8 @@ test('2c linux-publish 的專屬規則：休眠開關、needs、權限、無 env
 test('2d linux-site-publish 的專屬規則：休眠開關、needs、權限只有 actions: write、不能被呼叫、只有兩步依序觸發官網與下載站部署；壞例子會紅', () => {
   assert.deepEqual(checkSitePublish(loadWorkflow(wf, FILE).wf), [])
   const SJ = '    needs: linux-publish\n    if: vars.ASN_CI_PUBLISH == \'true\'\n'
-  const T1 = '          gh workflow run site-deploy.yml --ref main\n'
-  const T2 = '          gh workflow run download-deploy.yml --ref main\n'
+  const T1 = '          gh workflow run site-deploy.yml --repo "$GITHUB_REPOSITORY" --ref main\n'
+  const T2 = '          gh workflow run download-deploy.yml --repo "$GITHUB_REPOSITORY" --ref main\n'
   assert.ok(flagged(mutate('      contents: write\n    defaults', '      contents: write\n      actions: write\n    defaults'), /actions: write 不准出現在 linux-publish|linux-publish 的權限/))
   assert.ok(flagged(mutate('    permissions:\n      actions: write\n', '    permissions:\n      contents: write\n      actions: write\n'), /linux-site-publish 的權限|不准 contents: write/))
   assert.ok(flagged(mutate('    permissions:\n      actions: write\n', '    permissions:\n      contents: read\n'), /linux-site-publish 的權限/))
@@ -349,7 +349,7 @@ test('2d linux-site-publish 的專屬規則：休眠開關、needs、權限只�
   assert.ok(flagged(mutate('    steps:\n      - name: 觸發官網部署', '    steps:\n      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262\n        with:\n          persist-credentials: false\n\n      - name: 觸發官網部署'), /只准兩個 run 步驟/))
   assert.ok(flagged(mutate(T1, T1 + '          gh workflow run asn-release.yml --ref main\n'), /只准先 gh workflow run site-deploy/))
   assert.ok(flagged(mutate(T2, ''), /只准先 gh workflow run site-deploy/))
-  assert.ok(flagged(mutate(T2, '          gh workflow run download-deploy.yml --ref other\n'), /只准先 gh workflow run site-deploy/))
+  assert.ok(flagged(mutate(T2, '          gh workflow run download-deploy.yml --repo "$GITHUB_REPOSITORY" --ref other\n'), /只准先 gh workflow run site-deploy/))
   assert.ok(flagged(mutate(T1, T1 + '          git push origin main\n'), /不准用 git/))
   assert.ok(flagged(mutate('    steps:\n      - name: 觸發官網部署', '    defaults:\n      run:\n        shell: bash\n    steps:\n      - name: 觸發官網部署'), /不准有 defaults/))
   assert.ok(flagged(mutate(T1, T1 + '          cp x site_official/public/index.html\n'), /不碰網站檔/))

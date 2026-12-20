@@ -467,7 +467,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh workflow run site-deploy.yml --ref main
+          gh workflow run site-deploy.yml --repo "$GITHUB_REPOSITORY" --ref main
 
   # ---- 3. 官網紀錄草稿：只放 artifact，不寫入任何地方；不依賴電腦版 ----
   site-draft:
