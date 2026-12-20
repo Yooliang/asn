@@ -86,9 +86,9 @@ const tagAttrs = (html, wantTag) => {
         (foreign === 'math' && (['mi', 'mo', 'mn', 'ms', 'mtext'].includes(parsed.tag) ||
           (parsed.tag === 'annotation-xml' && /^(?:text\/html|application\/xhtml\+xml)$/i.test(parsed.attrs.encoding ?? '')))))) { stack.push(parsed.tag); continue }
     if (parsed.tag === 'plaintext' && !foreign && !stack.includes('select') && !stack.includes('frameset')) break
+    if (['input', 'keygen', 'textarea'].includes(parsed.tag) && stack.includes('select') && !stack.slice(stack.lastIndexOf('select') + 1).includes('template')) stack.length = stack.lastIndexOf('select')
     if (RAW_TEXT.has(parsed.tag) && !foreign) { at = skipRaw(parsed.tag, at); continue }
     if (parsed.tag === 'template' || ((parsed.tag === 'svg' || parsed.tag === 'math') && !parsed.selfClosing) || (parsed.tag === 'frameset' && !foreign)) { stack.push(parsed.tag); continue }
-    if (['input', 'keygen', 'textarea'].includes(parsed.tag) && stack.includes('select') && !stack.slice(stack.lastIndexOf('select') + 1).includes('template')) stack.length = stack.lastIndexOf('select')
     if (parsed.tag === 'select' && !foreign) { const idx = stack.lastIndexOf('select'); if (idx >= 0) stack.length = idx; else stack.push('select'); continue }
     if (parsed.tag === wantTag && !suppressed()) found.push({ attrs: parsed.attrs, at: lt })
   }
