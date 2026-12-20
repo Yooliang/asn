@@ -68,17 +68,17 @@ test('#3301 只看：已封存的夥伴跟著只看篩', () => {
 })
 
 test('#3301 只看：選了一台卻沒有夥伴時，空白頁說那台沒有、怎麼看其他的', () => {
-  assert.equal(onlyEmptyText('書房電腦'), '書房電腦目前沒有視窗。要看其他的，「只看」選「全部」。')
+  assert.equal(onlyEmptyText('書房電腦'), '書房電腦目前沒有視窗。要看其他的，左邊的選單選「全部」。')
   assert.match(read('pages/list/use-tabs-prefs.mjs'), /onlyLabel\.value \? onlyEmptyText\(onlyLabel\.value\) : '這一頁目前沒有視窗。'/)
 })
 
 test('#3301 只看：選了一台又搜尋不到時，空白頁說只搜了那台、怎麼改回搜全部；沒選只看時維持原句', () => {
-  assert.equal(searchEmptyText('書房電腦'), '書房電腦沒有符合的聯絡人。要搜全部，「只看」選「全部」。')
+  assert.equal(searchEmptyText('書房電腦'), '書房電腦沒有符合的聯絡人。要搜全部，左邊的選單選「全部」。')
   assert.equal(searchEmptyText(''), '沒有符合的聯絡人。')
   assert.match(read('pages/list/use-tabs-prefs.mjs'), /normalizeSearchQuery\(query\.value\) \? searchEmptyText\(onlyLabel\.value\) :/)
 })
 
-test('#3301 只看：清單頁接上，不存檔、搜尋框右側、選了非全部變主色', () => {
+test('#3301 只看：清單頁接上，不存檔、併進搜尋框左邊且不顯示「只看」字、選了非全部變主色（#5522）', () => {
   const prefs = read('pages/list/use-tabs-prefs.mjs')
   assert.match(prefs, /const onlyView = ref\(''\)/)
   assert.match(prefs, /onlyViewOptions\(dims\.tabDim, dev\.value\.all, skin\.value\)/)
@@ -88,9 +88,13 @@ test('#3301 只看：清單頁接上，不存檔、搜尋框右側、選了非�
   assert.match(prefs, /searchKey: flat \? tabKey : null/)
   assert.match(prefs, /launchPending\.value\.filter\(p => !tabKey \|\| dims\.tabDim !== 'device' \|\| p\.node === tabKey\)/)
   const html = read('pages/list/list.html')
-  const search = html.slice(html.indexOf('<input ref="searchInput" v-model="query"'), html.indexOf('class="search-plus"'))
-  assert.match(search, /<label class="only-view" :class="\{ on: onlyView \}" v-if="paneOnly !== '' && onlyOptions\.length">/)
-  assert.match(search, /<asn-select v-model="onlyView" :options="onlyOptions" :label="ONLY_VIEW_LABEL"><\/asn-select>/)
+  const box = html.slice(html.indexOf('<span class="search-box">'), html.indexOf('class="search-plus"'))
+  assert.ok(box.indexOf('class="only-view"') > -1 && box.indexOf('class="only-view"') < box.indexOf('<input ref="searchInput"'), '設備下拉要在搜尋框裡面、輸入框左邊')
+  assert.doesNotMatch(box, /<span>\{\{ ONLY_VIEW_LABEL \}\}<\/span>/, '畫面上不顯示「只看」兩個字')
+  assert.match(box, /<label class="only-view" :class="\{ on: onlyView \}" v-if="paneOnly !== '' && onlyOptions\.length">/)
+  assert.match(box, /<asn-select v-model="onlyView" :options="onlyOptions" :label="ONLY_VIEW_LABEL"><\/asn-select>/, '無障礙名稱保留')
+  assert.match(read('themes/base/style.css'), /\.search-box:has\(> \.only-view\)\{border:1px solid var\(--line\);border-radius:3px/, '下拉與搜尋框共用一個外框')
+  assert.match(read('themes/base/style.css'), /\.only-view \.asn-select\{[^}]*border-right:1px solid var\(--line\);border-radius:0/, '下拉與輸入之間只用一條細分隔線')
   assert.match(read('pages/list/list.js'), /app\.component\('asn-select', AsnSelect\)/)
   assert.match(read('themes/base/style.css'), /\.only-view\.on \.asn-select\{background:var\(--btn-primary-bg\);border-color:var\(--btn-primary-line\);color:#fff/)
 })

@@ -80,8 +80,11 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .search-box input{padding-right:30px}
 .search-in{position:absolute;top:50%;right:3px;width:22px;height:22px;margin-top:-11px;padding:0;border:0;border-radius:3px;cursor:pointer;display:grid;place-items:center}
 .search-in:focus-visible{outline:2px solid;outline-offset:0}
-.only-view{flex:none;display:flex;align-items:center;gap:var(--sp-1);font-size:12px}
-.only-view .asn-select{min-height:26px;max-width:8em;font-size:12px}
+.search-box:has(> .only-view){border:1px solid var(--line);border-radius:3px;background:var(--panel);overflow:hidden}
+.search-box:has(> .only-view) input{border:0;border-radius:0;background:transparent}
+.only-view{flex:none;display:flex;align-self:stretch;font-size:12px}
+.only-view .asn-select{min-height:26px;max-width:8em;font-size:12px;border:0;border-right:1px solid var(--line);border-radius:0;background:transparent}
+.only-view .asn-select:focus-visible{outline-offset:-2px}
 .only-view.on .asn-select{background:var(--btn-primary-bg);border-color:var(--btn-primary-line);color:#fff;font-weight:600}
 .only-view.on .asn-select option{color:var(--asn-fg);background:var(--asn-bg);font-weight:400}
 .buddy-menu,.launch-picker,.device-menu,.av-menu.buddy-menu,.av-menu.launch-picker,.av-menu.device-menu{position:fixed;z-index:62;margin:0;max-width:min(320px,calc(100vw - 16px))}
