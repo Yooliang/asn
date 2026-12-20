@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadsKitCss } from '../helpers/kit-css-load.mjs'
+import { sheetLive } from '../helpers/sheet-live-2105.mjs'
 import { RADIUS_TOKENS, radiusDefinitions, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
@@ -11,10 +12,11 @@ import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../h
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 const SCANNER_IMPORT = "import { RADIUS_TOKENS, radiusDefinitions, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
+const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
 const GUARD_IMPORT = "import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'"
 const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
-const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, GUARD_IMPORT, SPACING_IMPORT])
-const BANNED_NAMES = Object.freeze(['RADIUS_TOKENS', 'scanRadius', 'radiusDefinitions', 'tokenPropertyRegistrations', 'loadsKitCss', 'boundNames', 'lexJs', 'scan', 'declsOf', 'radiusDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'RADIUS_NAME', 'TOKEN_NAME', 'RADIUS_VAR', 'SP_NAME'])
+const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT])
+const BANNED_NAMES = Object.freeze(['RADIUS_TOKENS', 'scanRadius', 'radiusDefinitions', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'lexJs', 'scan', 'declsOf', 'radiusDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'RADIUS_NAME', 'TOKEN_NAME', 'RADIUS_VAR', 'SP_NAME'])
 const importViolations = source => {
   const { masked, tokens } = lexJs(source), maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
   const skeleton = line => line.replace(/'[^']*'/, m => "'" + ' '.repeat(m.length - 2) + "'"), exactLines = new Set()
@@ -34,56 +36,17 @@ const kitScopeDefs = css => {
   return { root: pick(scopes[':root']), mBody: pick(scopes['.m-body']) }
 }
 const radiusVarRefs = css => scanRadius(css).radius.flatMap(d => [...d.value.replace(/\\([0-9a-fA-F]{1,6}[ \t\n\r\f]?|.)/g, (_, esc) => /^[0-9a-fA-F]/.test(esc) ? String.fromCodePoint(parseInt(esc, 16)) : esc).matchAll(/(?<![^ \t\n\r\f(:,*)/])[Vv][Aa][Rr]\([ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)/g)].map(m => m[1]))
-const decodeEntities = text => text.replace(/&(#[xX][0-9a-fA-F]+|#\d+);?|&(sol|bsol|period|colon|Tab|NewLine|amp|percnt|hyphen|num|quest);/g, (_, num, named) => num ? String.fromCodePoint(parseInt(num.slice(num[1] === 'x' || num[1] === 'X' ? 2 : 1), num[1] === 'x' || num[1] === 'X' ? 16 : 10)) : { sol: '/', bsol: '\\', period: '.', colon: ':', Tab: '\t', NewLine: '\n', amp: '&', percnt: '%', hyphen: '-', num: '#', quest: '?' }[named])
-const blankForeign = html => {
-  const stack = [], out = [], blank = text => text.replace(/[^\n\r]/g, ' '), foreign = () => stack.length > 0 && stack[stack.length - 1].kind !== 'html'
-  let i = 0
-  while (i < html.length) {
-    if (html.startsWith('<!--', i)) { const abrupt = html.startsWith('<!-->', i) ? 5 : html.startsWith('<!--->', i) ? 6 : 0, m = abrupt ? null : /--!?>/.exec(html.slice(i + 4)), stop = abrupt ? i + abrupt : m ? i + 4 + m.index + m[0].length : html.length; out.push(html.slice(i, stop)); i = stop; continue }
-    if (foreign() && html.startsWith('<![CDATA[', i)) { const end = html.indexOf(']]>', i + 9), stop = end < 0 ? html.length : end + 3; out.push(blank(html.slice(i, stop))); i = stop; continue }
-    if (/^<[!?]/.test(html.slice(i)) || (html.startsWith('</', i) && !/[a-zA-Z>]/.test(html[i + 2] ?? ''))) { const end = html.indexOf('>', i), stop = end < 0 ? html.length : end + 1; out.push(blank(html.slice(i, stop))); i = stop; continue }
-    const m = /^<(\/?)([a-zA-Z][\w-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/.exec(html.slice(i))
-    if (!m) { out.push(html[i++]); continue }
-    const tag = m[2].toLowerCase(), selfClosing = /(?:^|[\s"'])\/\s*$/.test(m[3]); i += m[0].length
-    if (m[1]) { const at = stack.map(e => e.tag).lastIndexOf(tag); if (at >= 0) stack.length = at; out.push(m[0]); continue }
-    if (!foreign() && (tag === 'template' || tag === 'select')) { let depth = 1, stop = html.length; const raw = ['textarea', 'style', 'title', 'xmp'].map(t => `<${t}(?=[\\s/>])(?:[^>\\"']|\\"[^\\"]*\\"|'[^']*')*>[\\s\\S]*?(?:</${t}(?=[\\s/>])(?:[^>\\"']|\\"[^\\"]*\\"|'[^']*')*>|$)`).join('|'); const re = new RegExp(`<!--[\\s\\S]*?(?:--!?>|$)|<script(?=[\\s/>])(?:[^>\\"']|\\"[^\\"]*\\"|'[^']*')*>[\\s\\S]*?(?:</script(?=[\\s/>])(?:[^>\\"']|\\"[^\\"]*\\"|'[^']*')*>|$)|${raw}|<plaintext(?=[\\s/>])[\\s\\S]*$|</?${tag}(?=[\\s/>])(?:[^>\\"']|\\"[^\\"]*\\"|'[^']*')*>${tag === 'select' ? '|<(?:input|keygen|textarea|template)(?=[\\\\s/>])[^>]*>' : ''}`, 'gi'); re.lastIndex = i; let t; while ((t = re.exec(html))) { if (t[0].startsWith('<!--') || /^<(?:script|textarea|style|title|xmp|plaintext)/i.test(t[0])) continue; if (/^<template/i.test(t[0])) { let d = 1; const tre = /<\/?template(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>/gi; tre.lastIndex = re.lastIndex; let u; while ((u = tre.exec(html))) { d += u[0].startsWith('</') ? -1 : 1; if (!d) break } re.lastIndex = tre.lastIndex; continue } if (/^<(?:input|keygen|textarea)/i.test(t[0])) { stop = t.index; break } if (tag === 'select' && /^<select/i.test(t[0])) { stop = re.lastIndex; break } depth += t[0].startsWith('</') ? -1 : 1; if (!depth) { stop = re.lastIndex; break } } out.push(m[0], blank(html.slice(i, stop))); i = stop; continue }
-    if (!foreign() && tag === 'script') { let state = 0, stop = html.length; const re = /<!--|<script(?=[\s/>])[^>]*>|<\/script(?=[\s/>])[^>]*>|-->/gi; re.lastIndex = i; let t; while ((t = re.exec(html))) { const tok = t[0].toLowerCase(); if (tok === '<!--') state = Math.max(state, 1); else if (tok.startsWith('<script')) { if (state === 1) state = 2 } else if (tok.startsWith('</script')) { if (state === 2) state = 1; else { stop = re.lastIndex; break } } else if (state === 1) state = 0 } out.push(m[0], blank(html.slice(i, stop))); i = stop; continue }
-    if ((!foreign() && ['textarea', 'title', 'style', 'noscript', 'xmp', 'iframe', 'noembed', 'noframes'].includes(tag)) || (foreign() && ['script', 'style'].includes(tag) && !selfClosing)) {
-      const close = new RegExp(`</${tag}(?=[\\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>`, 'i').exec(html.slice(i)), stop = close ? i + close.index + close[0].length : html.length
-      out.push(m[0], blank(html.slice(i, stop))); i = stop; continue }
-    if (!foreign() && tag === 'plaintext') { out.push(m[0], blank(html.slice(i))); break }
-    if (foreign() && (['b', 'big', 'blockquote', 'body', 'br', 'center', 'code', 'dd', 'div', 'dl', 'dt', 'em', 'embed', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'head', 'hr', 'i', 'img', 'li', 'listing', 'menu', 'meta', 'nobr', 'ol', 'p', 'pre', 'ruby', 's', 'small', 'span', 'strong', 'strike', 'sub', 'sup', 'table', 'tt', 'u', 'ul', 'var'].includes(tag) || (tag === 'font' && /(?:^|[\s\/])(?:color|face|size)(?=[\s=\/>]|$)/i.test(m[3].replace(/"[^"]*"|'[^']*'/g, ' '))))) while (foreign()) stack.pop()
-    if (foreign()) {
-      const enc = [...m[3].matchAll(/(?:^|[\s\/])([a-zA-Z][\w:.-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)].find(a => a[1].toLowerCase() === 'encoding')
-      const integration = stack[stack.length - 1].kind === 'svg' ? ['foreignobject', 'desc', 'title'].includes(tag) : ['mi', 'mo', 'mn', 'ms', 'mtext'].includes(tag) || (tag === 'annotation-xml' && ['text/html', 'application/xhtml+xml'].includes(decodeEntities(enc?.[2] ?? enc?.[3] ?? enc?.[4] ?? '').toLowerCase()))
-      if (tag === 'link' || tag === 'base') { out.push(blank(m[0])); continue }
-      if (!selfClosing && (integration || tag === 'svg' || tag === 'math')) stack.push({ tag, kind: integration ? 'html' : tag })
-    } else if (!selfClosing && (tag === 'svg' || tag === 'math')) stack.push({ tag, kind: tag })
-    out.push(m[0]) }
-  return out.join('')
-}
-const tagAttrs = (html, tag) => {
-  const bare = blankForeign(html).replace(/<!--(?:>|->|[\s\S]*?(?:--!?>|$))/g, '')
-    .replace(/<\/?[a-zA-Z][\w-]*(?:[^>"']|"[^"]*"|'[^']*')*>/g, whole => new RegExp(`^<\/?(?:link|base|plaintext)(?=[\\s/>])`, 'i').test(whole) ? whole : ' ')
-  return [...bare.matchAll(new RegExp(`<${tag}(?=[\\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>`, 'gi'))].map(m => {
-    const attrs = {}
-    for (const a of m[0].matchAll(/(?:^|[\s\/])([a-zA-Z][a-zA-Z0-9-]*)(?=[\s=\/>])(?:[ \t\n\r\f]*=[ \t\n\r\f]*(?:"([^"]*)"|'([^']*)'|([^ \t\n\r\f>]+)))?/g)) if (!(a[1].toLowerCase() in attrs)) attrs[a[1].toLowerCase()] = decodeEntities(a[2] ?? a[3] ?? a[4] ?? '')
-    return { attrs, at: m.index } })
-}
-const linkTags = html => tagAttrs(html, 'link'), resolveHref = (pg, href) => {
-  const clean = href.replace(/%2f/gi, '/').replace(/%5c/gi, '\\').replace(/[\t\n\r]/g, '').replace(/^[\x00-\x20]+|[\x00-\x20]+$/g, '').replace(/\\/g, '/').split(/[?#]/)[0]
-  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(clean) || clean.startsWith('//')) return '\0/' + clean
-  const parts = clean.startsWith('/') ? [] : pg.split('/').slice(0, -1)
-  for (const rawSeg of clean.split('/')) { const seg = rawSeg.replace(/%([0-9a-f]{2})/gi, (m, h) => { const c = String.fromCharCode(parseInt(h, 16)); return /[A-Za-z0-9\-._~]/.test(c) ? c : m }); if (seg === '..') parts.pop(); else if (seg && seg !== '.') parts.push(seg) }
-  return parts.join('/') + (/(?:^|\/)(?:\.\.?)?$/.test(clean) && clean ? '/' : '')
-}
-const sheetLive = (pg, html, want) => {
-  const bases = tagAttrs(html, 'base')
-  return linkTags(html).some(({ attrs: a, at }) => {
-    const base = bases.find(b => b.at < at && 'href' in b.attrs)?.attrs.href.replace(/[\t\n\r]/g, '').trim()
-    const from = base === undefined || base === '' || /^[?#]/.test(base) ? pg : resolveHref(pg, base.endsWith('/') ? base + 'index.html' : /(?:^|\/)(?:\.|\.\.)$/.test(base) ? base + '/index.html' : base)
-    return resolveHref(from, a.href ?? '') === want && /(?:^|\s)stylesheet(?:\s|$)/i.test(a.rel ?? '') && !/(?:^|\s)alternate(?:\s|$)/i.test(a.rel ?? '') && !('disabled' in a) && (a.type === undefined || /^\s*(?:text\/css)?\s*$/i.test(a.type)) && (a.media === undefined || a.media.trim() === '' || a.media.split(',').some(q => { q = q.trim().toLowerCase(); if (!/^(?:(?:only|not)\s+)?(?:[a-z-]+(?:\s+and\s+\([^()]+:[^()]+\))*|\([^()]+:[^()]+\)(?:\s+and\s+\([^()]+:[^()]+\))*)$/.test(q)) return false; if (q.startsWith('(') || q.startsWith('not (')) return true; const t = q.match(/^(only|not)?\s*([a-z-]+)/); return t ? (t[1] === 'not' ? t[2] !== 'screen' && t[2] !== 'all' : t[2] === 'all' || t[2] === 'screen') : false })) })
-}
+const cssUnescape = text => text.replace(/\\([0-9a-fA-F]{1,6}[ \t\n\r\f]?|.)/g, (_, esc) => /^[0-9a-fA-F]/.test(esc) ? String.fromCodePoint(parseInt(esc, 16)) : esc)
+const hasImport = css => /@[\x00-\x1f]*import(?![\w-])/i.test(cssUnescape(maskCommentsAndStrings(css)))
+const LOOSE_ENTITIES = { sol: '/', bsol: '\\', period: '.', colon: ':', percnt: '%', hyphen: '-', Tab: '\t', NewLine: '\n', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
+const decodeLooseEntities = text => text.replace(/&(?:#[xX]([0-9a-fA-F]+);?|#(\d+);?|(sol|bsol|period|colon|percnt|hyphen|Tab|NewLine|amp|lt|gt|quot|apos);)/g, (_, hex, dec, named) => named ? LOOSE_ENTITIES[named] : String.fromCodePoint(parseInt(hex ?? dec, hex ? 16 : 10)))
+const decodePct = text => text.replace(/%([0-9a-fA-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+const decodeRefs = text => decodePct(decodePct(text.replace(/['"`]\s*\+\s*['"`]/g, '').replace(/\batob\(\s*['"`]([A-Za-z0-9+/=]+)['"`]\s*\)/g, (_, b64) => { try { return Buffer.from(b64, 'base64').toString('latin1') } catch { return _ } }).replace(/(?:String\.)?fromCharCode\(\s*([0-9,\s]+)\)/g, (_, nums) => nums.split(',').map(n => String.fromCharCode(Number(n.trim()))).join('')).replace(/(?:String\.)?fromCodePoint\(\s*([0-9,\s]+)\)/g, (_, nums) => nums.split(',').map(n => String.fromCodePoint(Number(n.trim()))).join('')).replace(/\[\s*((?:['\"`][^'\"`]*['\"`]\s*,\s*)*['\"`][^'\"`]*['\"`])\s*\]\s*\.join\(\s*(['\"`])([^'\"`]*)\2\s*\)/g, (_, items, _q, sep) => [...items.matchAll(/['\"`]([^'\"`]*)['\"`]/g)].map(m => m[1]).join(sep)).replace(/['"`]([^'"`]+)['"`]\s*\.\s*split\(\s*(['"`])\2\s*\)\s*\.\s*reverse\(\)\s*\.\s*join\(\s*(['"`])\3\s*\)/g, (_, str) => [...str].reverse().join(''))).replace(/&#x([0-9a-fA-F]+);?/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/&#(\d+);?/g, (_, dec) => String.fromCharCode(Number(dec))).replace(/&hyphen;/gi, '-').replace(/&colon;/gi, ':').replace(/&percnt;/gi, '%').replace(/&period;/gi, '.').replace(/&Tab;/g, '\t').replace(/&NewLine;/g, '\n').replace(/\\u\{([0-9a-fA-F]+)\}/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\x([0-9a-fA-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\([0-9a-fA-F]{1,6})[ \t\n\r\f]?/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\(.)/g, '$1').replace(/[\t\n\r]/g, ''))
+const stripLineComments = text => text.replace(/(https?|ftp|file|blob|data):\/\//gi, '$1:\u0001\u0001').replace(/(^|[^\/:])\/\/[^\n\r\u2028\u2029]*/g, '$1')
+const referencesReloginDrawer = (page, html) => /relogin-drawer\.css/i.test(decodeRefs(stripLineComments(html.replace(/\/\*[\s\S]*?\*\//g, ''))).replace(/\\/g, '/').replace(/['"`+$\s{}]/g, '')) || sheetLive(page, decodePct(html).replace(/\smedia\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/\sdisabled(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*))?(?=[\s/>])/gi, ''), 'parts/relogin-drawer.css')
+const referencesSheet = (page, html) => /launch-stage\.css/i.test(decodeRefs(stripLineComments(html.replace(/\/\*[\s\S]*?\*\//g, ''))).replace(/\\/g, '/').replace(/['"`+$\s{}]/g, '')) || sheetLive(page, decodePct(html).replace(/\smedia\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/\sdisabled(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*))?(?=[\s/>])/gi, ''), 'parts/launch-stage.css')
+const redefinesToken = text => { const bare = decodeRefs(text.replace(/(?<!\\)\\[tnrfv]/g, ' ').replace(/(https?|ftp|file|blob|data):\/\//g, '$1:\u0001\u0001').replace(/(^|[^\/])\/\/[^\n\r\u2028\u2029]*/g, '$1')).replace(/\/\*[\s\S]*?\*\//g, ''); const flat = bare.replace(/\$\{/g, '').replace(/['\"`+\s{}]/g, ''); return /(?:(?<![\w$\u0080-\uFFFF-])setProperty\]?\)*\??\.?\(\(*|(?<![\w$\u0080-\uFFFF-])registerProperty\]?\)*\??\.?\(.{0,500}?(?:(?<![\w$\u0080-\uFFFF-])\[?name\]?:\(*|(?:(?<![\w$\u0080-\uFFFF-])name|(?<![\w$\u0080-\uFFFF-])get(?:name|\[name\]))\(\)return\(*))--(?:radius-1|sp-[1-5])(?![\w\u0080-\uFFFF-])/.test(flat) || /(?<![\w\u0080-\uFFFF-])--(?:radius-1|sp-[1-5])(?![\w\u0080-\uFFFF-])\s*:|@property(?:\s|\/\*[\s\S]*?\*\/)*--(?:radius-1|sp-[1-5])(?![\w\u0080-\uFFFF-])/i.test(bare) || (/(?<![\w$\u0080-\uFFFF-])setProperty(?![\w$\u0080-\uFFFF])/.test(bare) && /(?<!var\(\s*)--(?:radius-1|sp-[1-5])(?![\w\u0080-\uFFFF-])/i.test(bare)) || (/(?<![\w$\u0080-\uFFFF-])registerProperty(?![\w$\u0080-\uFFFF])/.test(bare) && /(?<!var\(\s*)--(?:radius-1|sp-[1-5])(?![\w\u0080-\uFFFF-])/i.test(bare.replace(/(?:rename|\$name|éname)['\"`]?\s*:\s*['\"`]--(?:radius-1|sp-[1-5])['\"`]/g, '').replace(/(?:\$getname|égetname|'-getname'|\$get\['name'\])\s*\(\)\s*\{\s*return\s*['\"`]--(?:radius-1|sp-[1-5])['\"`]\s*\}/g, ''))) || /['\"`]--(?:radius-1|sp-[1-5])['\"`]\s*\]\s*=(?!=)/.test(bare) }
+const allCornerShapeProps = css => [...cssUnescape(maskCommentsAndStrings(css)).matchAll(/(?:^|[;{}])[ \t\n\r\f]*(all|(?:-[a-z]+-)?corner(?:-[a-z]+)*-shape)[ \t\n\r\f]*:/gi)].map(m => m[1].toLowerCase())
 test('#2105 token 前提：kit.css 的 --radius-1 恰定義一處、在 :root 且為 4px，全樹其他 CSS 不重定義，間距 token 定義恰釘', () => {
   const defs = radiusDefinitions(read('ui/themes/base/kit.css'))
   assert.deepEqual(defs, [{ token: '--radius-1', value: '4px' }], 'kit.css 的 --radius-1 應恰定義一處且為 4px')
@@ -117,6 +80,17 @@ test('#2105 token 前提：kit.css 的 --radius-1 恰定義一處、在 :root �
   assert.deepEqual(tokenPropertyRegistrations('@propert\\79\t--sp-2{inherits:false}'), ['--sp-2']); assert.deepEqual(tokenPropertyRegistrations('@property --radius-1{syntax:"<length>";inherits:false;initial-value:9px}'), ['--radius-1'], '改值註冊也要擋'); assert.deepEqual(tokenPropertyRegistrations('@property--radius-10{inherits:false}'), []); assert.deepEqual(tokenPropertyRegistrations('@propertyx--radius-1{inherits:false}'), [])
   assert.match(maskCommentsAndStrings('@import url("evil.css");'), /@import(?![\w-])/i); assert.match(maskCommentsAndStrings('@\\69mport url("evil.css");'), /@import(?![\w-])/i, '跳脫 @import 也要認')
   assert.doesNotMatch(maskCommentsAndStrings('/* @import url("evil.css"); */ .a{border-radius:6px}'), /@import(?![\w-])/i)
+  const uiFiles = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/'))
+  const pageFiles = uiFiles.filter(f => /\.html$/i.test(f))
+  assert.ok(pageFiles.length >= 5, `只掃到 ${pageFiles.length} 支頁面，內嵌 style 前提可能是空的`)
+  for (const f of pageFiles) { const text = read(`ui/${f}`), bare = text.replace(/<!--|-->/g, ';').replace(/[<>]/g, ';'); assert.deepEqual(radiusDefinitions(bare), [], `ui/${f} 內嵌 style 不應重定義 --radius-1`); assert.deepEqual(spDefinitions(bare), [], `ui/${f} 內嵌 style 不應重定義 --sp-1～--sp-5`); assert.deepEqual(tokenPropertyRegistrations(bare), [], `ui/${f} 內嵌 style 不應以 @property 註冊 --radius-1／--sp-1～--sp-5`); for (const m of text.matchAll(/\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)) { const decl = decodeLooseEntities(m[1] ?? m[2] ?? m[3]); assert.deepEqual(radiusDefinitions('.x{' + decl + '}'), [], `ui/${f} style 屬性不應重定義 --radius-1`); assert.deepEqual(spDefinitions('.x{' + decl + '}'), [], `ui/${f} style 屬性不應重定義 --sp-1～--sp-5`) } }
+  for (const f of uiFiles.filter(f => /\.(?:mjs|js|html)$/i.test(f))) assert.equal(redefinesToken(read(`ui/${f}`)), false, `ui/${f} 不應以 setProperty／registerProperty／括號賦值等在執行期重定義 --radius-1／--sp-1～--sp-5（字串拼接、編碼、實體都算），新增要在同一張 PR 更新這支守門`)
+  assert.equal(redefinesToken('<style>:root{--radius-1:9px}</style>'), true, '頁面 style 區塊重定義要被抓到')
+  assert.equal(redefinesToken('<body style="--radius-1:9px">'), true, 'style 屬性重定義要被抓到')
+  assert.equal(redefinesToken('<body style="--radius-1&#58;9px">'), true, '實體編碼冒號重定義要被抓到')
+  assert.equal(redefinesToken('<body style="--radius&#45;1:9px">'), true, '實體編碼連字號重定義要被抓到')
+  assert.equal(redefinesToken('<body style="--radius&#x2d;1:9px">'), true, '十六進位實體重定義要被抓到')
+  assert.equal(redefinesToken("el.style.setProperty('--radius'+'-1','9px')"), true, '字串拼接 setProperty 重定義要被抓到')
   const spDefs = spDefinitions(read('ui/themes/base/kit.css'))
   for (const [tok, value] of Object.entries(SP_TOKENS)) {
     assert.deepEqual(spDefs.filter(d => d.token === tok).map(d => d.value), [value], `${tok} 應在 kit.css 恰定義一次且為 ${value}`)
@@ -145,6 +119,8 @@ test('#2105 launch-stage 圓角：宣告數恰釘（圓角 3 條、間距 13 條
   assert.deepEqual(found.spacingPx.map(d => d.px), ['6px', '2px', '6px', '3px'], 'launch-stage.css 間距寫死 px 應恰為實測四處，換值、換成非 px 單位或新增都要在同一張 PR 更新這支守門')
   assert.deepEqual(found.spacing.map(d => `${d.prop}:${d.value}`), ['margin:0', 'padding:6px 0 var(--sp-1)', 'gap:var(--sp-1)', 'margin:0', 'padding:var(--sp-1) var(--sp-3) 0', 'margin:2px 0 0', 'padding:0 var(--sp-3)', 'gap:6px', 'margin:var(--sp-2) 0 0', 'padding:0 var(--sp-3)', 'padding:3px var(--sp-3)', 'margin:var(--sp-2) 0 0', 'padding:0 var(--sp-3)'], 'launch-stage.css 間距宣告屬性與值應恰為實測十三處，換成非 px 值、calc 縮放、引用其他變數或換屬性（clip-path／scroll 間距）都要在同一張 PR 更新這支守門')
   assert.doesNotMatch(maskCommentsAndStrings(css), /@import(?![\w-])/i, 'launch-stage.css 不應以 @import 帶入未掃的樣式')
+  assert.deepEqual(allCornerShapeProps(css), [], 'launch-stage.css all／corner-shape 宣告應恰為實測零處（all:unset 會清掉圓角、corner-shape 會改圓角形狀），新增要在同一張 PR 更新這支守門')
+  assert.deepEqual(allCornerShapeProps('.a{all:unset}'), ['all']); assert.deepEqual(allCornerShapeProps('.a{corner-shape:squircle}'), ['corner-shape']); assert.deepEqual(allCornerShapeProps('.a{corner-top-left-shape:bevel}'), ['corner-top-left-shape'])
   assert.deepEqual(radiusVarRefs(css).filter(ref => ref !== '--radius-1'), [], 'launch-stage 圓角宣告只准引用 var(--radius-1)，引用其他變數（跨檔定義的自訂變數、間距 --sp-*、字級 --fs-*）都算繞過圓角尺度')
   assert.deepEqual(radiusVarRefs('.a{border-radius:var(--brand-radius)}'), ['--brand-radius'])
   assert.deepEqual(radiusVarRefs('.a{border-radius:var(--sp-2)}'), ['--sp-2'])
@@ -255,8 +231,15 @@ test('#2105 載入 launch-stage 的頁面都有以啟用中的 link 載入定義
   assert.equal(sheetLive('pages/chat/chat.html', '<link rel="styleshee&#116;" href="../../parts/launch-stage.css">', 'parts/launch-stage.css'), true)
   assert.equal(sheetLive('pages/chat/chat.html', '<base href="../../"><link rel="stylesheet" href="parts/launch-stage.css">', 'parts/launch-stage.css'), true)
   assert.equal(sheetLive('pages/chat/chat.html', '<base href="https://evil.example/"><link rel="stylesheet" href="themes/base/kit.css">', 'themes/base/kit.css'), false)
-  for (const real of ['<link rel="stylesheet" media="" href="../../themes/base/kit.css">', '<link rel="stylesheet" media=" " type="" href="../../themes/base/kit.css">', '<link rel="stylesheet" type=" " href="../../themes/base/kit.css">', '<link rel="stylesheet" href="..&sol;..&sol;themes&sol;base&sol;kit&period;css">', '<link rel="stylesheet" href="../../themes/base/kit&#x2e;css">', '<link rel="stylesheet" href="../../themes&#x2f;base/kit.css">', '<link rel="stylesheet" href="../../themes&#47base/kit.css">', '<link rel="stylesheet" href="..%2f..%2fthemes%2fbase%2fkit.css">', '<link rel="stylesheet" href="..%5c..%5cthemes%5cbase%5ckit.css">', '<link rel="stylesheet" href="../../themes/base/kit%2ecss">', '<link rel="stylesheet" href="../../themes/base/%6bit.css">', '<base target="_blank"><base href="../../"><link rel="stylesheet" href="themes/base/kit.css">', '<script-x><link rel="stylesheet" href="../../themes/base/kit.css"></script-x>', '<svg><foreignObject><link rel="stylesheet" href="../../themes/base/kit.css"></foreignObject></svg>', '<link rel="stylesheet" x:disabled href="../../themes/base/kit.css">', '<svg><font color><link rel="stylesheet" href="../../themes/base/kit.css"></font></svg>', '<link rel="stylesheet" href="..&Tab;/..&sol;themes/base/kit.css">', '<link rel="stylesheet" href="../../themes/base/kit&NewLine;.css">', '<link rel="stylesheet" href="\x01../../themes/base/kit.css">', '<link rel="stylesheet" media="(min-width:1px)" href="../../themes/base/kit.css">', '<link rel="stylesheet" media="not print" href="../../themes/base/kit.css">', '<link rel="stylesheet" media="print, screen" href="../../themes/base/kit.css">', '<!--><link rel="stylesheet" href="../../themes/base/kit.css">', '<!---><link rel="stylesheet" href="../../themes/base/kit.css">', '<select><input><link rel="stylesheet" href="../../themes/base/kit.css">', '<svg><plaintext></svg><link rel="stylesheet" href="../../themes/base/kit.css">', '<svg><title><link rel="stylesheet" href="../../themes/base/kit.css"></title></svg>', '<link rel="stylesheet" href="..&percnt;2f..&percnt;2fthemes/base/kit.css">', '<link rel="stylesheet" href="../../themes/base/kit&#X2e;css">', '<link rel="stylesheet" href="../../themes/base/kit.css&num;x">', '<link rel="stylesheet" href="../../themes/base/kit.css&quest;v=1">', '<select><select><link rel="stylesheet" href="../../themes/base/kit.css"></select>', '<math><annotation-xml encoding="text/html"><link rel="stylesheet" href="../../themes/base/kit.css"></annotation-xml></math>']) assert.equal(sheetLive('pages/chat/chat.html', real, 'themes/base/kit.css'), true, real)
+  for (const real of ['<link rel="stylesheet" media="" href="../../themes/base/kit.css">', '<link rel="stylesheet" media=" " type="" href="../../themes/base/kit.css">', '<link rel="stylesheet" type=" " href="../../themes/base/kit.css">', '<link rel="stylesheet" href="..&sol;..&sol;themes&sol;base&sol;kit&period;css">', '<link rel="stylesheet" href="../../themes/base/kit&#x2e;css">', '<link rel="stylesheet" href="../../themes&#x2f;base/kit.css">', '<link rel="stylesheet" href="../../themes&#47base/kit.css">', '<link rel="stylesheet" href="..%2f..%2fthemes%2fbase%2fkit.css">', '<link rel="stylesheet" href="..%5c..%5cthemes%5cbase%5ckit.css">', '<link rel="stylesheet" href="../../themes/base/kit%2ecss">', '<link rel="stylesheet" href="../../themes/base/%6bit.css">', '<base target="_blank"><base href="../../"><link rel="stylesheet" href="themes/base/kit.css">', '<script-x><link rel="stylesheet" href="../../themes/base/kit.css"></script-x>', '<svg><foreignObject><link rel="stylesheet" href="../../themes/base/kit.css"></foreignObject></svg>', '<link rel="stylesheet" x:disabled href="../../themes/base/kit.css">', '<svg><font color><link rel="stylesheet" href="../../themes/base/kit.css"></font></svg>', '<link rel="stylesheet" href="..&Tab;/..&sol;themes/base/kit.css">', '<link rel="stylesheet" href="../../themes/base/kit&NewLine;.css">', '<link rel="stylesheet" href="\x01../../themes/base/kit.css">', '<link rel="stylesheet" media="not print" href="../../themes/base/kit.css">', '<link rel="stylesheet" media="print, screen" href="../../themes/base/kit.css">', '<!--><link rel="stylesheet" href="../../themes/base/kit.css">', '<!---><link rel="stylesheet" href="../../themes/base/kit.css">', '<select><input><link rel="stylesheet" href="../../themes/base/kit.css">', '<svg><plaintext></svg><link rel="stylesheet" href="../../themes/base/kit.css">', '<svg><title><link rel="stylesheet" href="../../themes/base/kit.css"></title></svg>', '<link rel="stylesheet" href="..&percnt;2f..&percnt;2fthemes/base/kit.css">', '<link rel="stylesheet" href="../../themes/base/kit&#X2e;css">', '<link rel="stylesheet" href="../../themes/base/kit.css&num;x">', '<link rel="stylesheet" href="../../themes/base/kit.css&quest;v=1">', '<select><select><link rel="stylesheet" href="../../themes/base/kit.css"></select>', '<math><annotation-xml encoding="text/html"><link rel="stylesheet" href="../../themes/base/kit.css"></annotation-xml></math>']) assert.equal(sheetLive('pages/chat/chat.html', real, 'themes/base/kit.css'), true, real)
   assert.equal(sheetLive('pages/chat/chat.html', '<base href="../../parts/launch-stage.css/.."><link rel="stylesheet" href="launch-stage.css">', 'parts/launch-stage.css'), true, 'base 點段解析'); assert.equal(sheetLive('pages/chat/chat.html', '<base href="../../parts/."><link rel="stylesheet" href="launch-stage.css">', 'parts/launch-stage.css'), true); assert.equal(sheetLive('pages/chat/chat.html', '<link rel="stylesheet" href="../../parts/launch&hyphen;stage.css">', 'parts/launch-stage.css'), true)
+  const referencing = pages.filter(f => referencesSheet(`pages/${f}`, read(`ui/pages/${f}`))).sort()
+  assert.deepEqual(referencing, loading, '引用 launch-stage.css 的頁面清單（含 @import／編碼／字串拼接載入）應恰為 link 載入清單，新頁面以 @import 載入也要更新這支守門')
+  assert.equal(referencesSheet('pages/list/list.html', '<style>@import "../../parts/launch-stage.css"</style>'), true, '@import 載入要被引用清單抓到')
+  assert.equal(referencesSheet('pages/list/list.html', '<style>@import "../../parts/launch-stage\\2e css"</style>'), true, 'CSS 跳脫 @import 載入要被引用清單抓到')
+  for (const f of pages) assert.ok(!/@import[^;]*launch-stage\.css/i.test(decodeRefs(read(`ui/pages/${f}`))), `ui/pages/${f} 不應以 @import 載入 launch-stage.css，載入清單只認 link`)
+  const mentionFiles = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => /\.(?:css|mjs|js|html)$/i.test(f) && !referencing.map(r => 'pages/' + r).includes(f))
+  for (const f of mentionFiles) assert.ok(!/launch-stage\.css/i.test(decodeRefs(stripLineComments(read(`ui/${f}`))).replace(/['"`+$\s{}]/g, '')), `ui/${f} 提及或以 JS／@import 載入 launch-stage.css（編碼與字串拼接都算），要先更新這支守門的載入判定`)
 })
 
 test('#2105 kit.css 載入判定：註釋裡的假連結、data-href、假檔名與純文字不算載入，真 link 才算', () => {
@@ -280,8 +263,8 @@ test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整
   assert.deepEqual(RADIUS_TOKENS, { '--radius-1': '4px' })
   assert.throws(() => { RADIUS_TOKENS['--radius-1'] = '9px' }, TypeError, '改 RADIUS_TOKENS 的值要丟錯')
   assert.equal(RADIUS_TOKENS['--radius-1'], '4px')
-  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + GUARD_IMPORT + '\n' + SPACING_IMPORT
-  assert.deepEqual(importViolations(text), [], 'launch-stage 圓角守門要完整匯入共用掃描器與 loadsKitCss 且不准本地遮蔽')
+  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\n' + SPACING_IMPORT
+  assert.deepEqual(importViolations(text), [], 'launch-stage 圓角守門要完整匯入共用掃描器、loadsKitCss 與 sheetLive 且不准本地遮蔽')
   assert.deepEqual(importViolations(exactImports), [], '正常完整匯入行要通過')
   for (const exact of EXACT_IMPORTS) {
     const others = EXACT_IMPORTS.filter(e => e !== exact).join('\n')
@@ -302,7 +285,7 @@ test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整
     n => 'const g = ({' + n + '}) => ' + n, n => 'try {} catch (' + n + ') {}', n => 'try {} catch ({' + n + '}) {}', n => 'const x = 1, ' + n + ' = evil',
     n => 'const o = { m(' + n + ') {} }', n => 'const ' + n.replace('a', '\\u0061') + ' = evil', n => 'const \\u{' + n.codePointAt(0).toString(16) + '}' + n.slice(1) + ' = evil', n => 'import {x as ' + n + "} from './evil.mjs'",
   ]
-  for (const banned of ['scanRadius', 'loadsKitCss']) {
+  for (const banned of ['scanRadius', 'loadsKitCss', 'sheetLive']) {
     for (const make of bypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(banned)), [], banned + ' 繞法要被抓到：' + make(banned))
     }
@@ -330,7 +313,7 @@ test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整
     n => 'using other = evil, ' + n + ' = evil2', n => 'for (using ' + n + ' of evil) {}',
     n => '{ using ' + n + ' = evil; }', n => 'async function f() { await using ' + n + ' = evil; }',
   ]
-  for (const banned of ['scanRadius', 'loadsKitCss']) {
+  for (const banned of ['scanRadius', 'loadsKitCss', 'sheetLive']) {
     for (const make of [...regexBypasses, ...computedBypasses, ...usingBypasses]) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(banned)), [], banned + ' 繞法要被抓到：' + make(banned))
     }
@@ -362,7 +345,7 @@ test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整
     n => 'class C { static { const ' + n + ' = evil } }', n => 'const o = {[(' + n + ') => ' + n + ']: 1}',
     n => 'let q /*c*/ /"/.test(s); const ' + n + ' = evil', n => 'using /*c*/ ' + n + ' = evil',
   ]
-  for (const banned of ['scanRadius', 'loadsKitCss']) {
+  for (const banned of ['scanRadius', 'loadsKitCss', 'sheetLive']) {
     for (const make of moreBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(banned)), [], banned + ' 繞法要被抓到：' + make(banned))
     }
@@ -394,7 +377,7 @@ test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整
     n => "class C { static {} ['m'](" + n + ') {} }', n => 'class C { static {} *m(' + n + ') {} }',
     n => 'class C { a() {} [`m${x}`](' + n + ') {} }', n => "class C { a() {} static ['m'](" + n + ') {} }',
   ]
-  for (const banned of ['scanRadius', 'loadsKitCss']) {
+  for (const banned of ['scanRadius', 'loadsKitCss', 'sheetLive']) {
     for (const make of asiBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(banned)), [], banned + ' 繞法要被抓到：' + make(banned))
     }
@@ -408,7 +391,7 @@ test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整
       n => 'class C { x = 1 //c' + lt + ' m(' + n + ') {} }', n => '// const ' + n + ' = evil' + lt + 'const ' + n + ' = evil',
       n => 'const ' + n + lt + '= evil', n => 'class C { x = 1 /*c' + lt + 'c*/ *m(' + n + ') {} }',
     ]
-    for (const banned of ['scanRadius', 'loadsKitCss']) for (const make of ltBypasses) {
+    for (const banned of ['scanRadius', 'loadsKitCss', 'sheetLive']) for (const make of ltBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(banned)), [], banned + ' 換行字元繞法要被抓到：' + JSON.stringify(make(banned)))
     }
     assert.deepEqual(importViolations(EXACT_IMPORTS.join(lt) + lt + 'const x = 1'), [], '換行字元分隔的完整匯入行要通過')
@@ -486,7 +469,7 @@ test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整
   for (const code of innocent) {
     assert.deepEqual(importViolations(exactImports + '\n' + code), [], '正常寫法不誤殺：' + code)
   }
-  for (const banned of ['scanRadius', 'loadsKitCss']) for (const value of ['{}', 'function() {}', 'class {}', '() => {}']) for (const sep of ['\n', ' ', '\r', '\u2028']) for (const cont of ["['m'](", '*m(', '`t`(']) {
+  for (const banned of ['scanRadius', 'loadsKitCss', 'sheetLive']) for (const value of ['{}', 'function() {}', 'class {}', '() => {}']) for (const sep of ['\n', ' ', '\r', '\u2028']) for (const cont of ["['m'](", '*m(', '`t`(']) {
     const code = 'class C { x = ' + value + sep + cont + banned + ') }'
     assert.deepEqual(importViolations(exactImports + '\n' + code), [], '欄位值延續呼叫不誤殺：' + JSON.stringify(code))
   }
