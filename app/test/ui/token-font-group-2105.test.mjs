@@ -8,6 +8,7 @@ import { sheetLive } from '../helpers/sheet-live-2105.mjs'
 import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, scanFont } from '../helpers/token-font-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
+import { fontValueOk, fontVarRefs, htmlScanText, kitScopeDefs, pageFontOverride, pageInventory, redefinesToken, referencesSheet, ruleBindings, ruleBindingsDigest } from '../helpers/token-font-page-2105.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
@@ -17,8 +18,9 @@ const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
 const GUARD_IMPORT = "import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'"
 const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
-const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT])
-const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'lexJs', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR'])
+const PAGE_IMPORT = "import { fontValueOk, fontVarRefs, htmlScanText, kitScopeDefs, pageFontOverride, pageInventory, redefinesToken, referencesSheet, ruleBindings, ruleBindingsDigest } from '../helpers/token-font-page-2105.mjs'"
+const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT, PAGE_IMPORT])
+const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'lexJs', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'fontValueOk', 'fontVarRefs', 'htmlScanText', 'kitScopeDefs', 'pageFontOverride', 'pageInventory', 'redefinesToken', 'referencesSheet', 'ruleBindings', 'ruleBindingsDigest', 'decodeHtmlRefs', 'decodeCssEscapes', 'normalizeJsConcat', 'evalStringExprs', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR'])
 const importViolations = source => {
   const { masked, tokens } = lexJs(source)
   const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -30,35 +32,8 @@ const importViolations = source => {
   for (const name of BANNED_NAMES) if (bound.has(name)) violations.push('local redefinition: ' + name)
   return violations
 }
-const kitScopeDefs = css => {
-  const bare = maskCommentsAndStrings(css)
-  const scopes = {}
-  let depth = 0, start = 0, selector = ''
-  for (let i = 0; i < bare.length; i++) {
-    if (bare[i] === '{') { if (depth === 0) { selector = bare.slice(start, i).trim(); start = i + 1 } depth++ }
-    else if (bare[i] === '}') { depth--; if (depth === 0) { scopes[selector] = (scopes[selector] ?? '') + bare.slice(start, i); start = i + 1 } }
-  }
-  const pick = (body, re) => Object.fromEntries([...(body ?? '').matchAll(re)].map(m => [m[1], m[2].trim()]))
-  return { root: pick(scopes[':root'], /(?:^|;)[ \t\n\r\f]*(--fs-[1-4])[ \t\n\r\f]*:([^;}]+)/g), mBody: pick(scopes['.m-body'], /(?:^|;)[ \t\n\r\f]*(--fs-[1-4])[ \t\n\r\f]*:([^;}]+)/g), spRoot: pick(scopes[':root'], /(?:^|;)[ \t\n\r\f]*(--sp-[1-5])[ \t\n\r\f]*:([^;}]+)/g) }
-}
-const fontVarRefs = css => scanFont(css).font.flatMap(d => {
-  const value = d.value.replace(/\\([0-9a-fA-F]{1,6}[ \t\n\r\f]?|.)/g, (_, esc) => /^[0-9a-fA-F]/.test(esc) ? String.fromCodePoint(parseInt(esc, 16)) : esc)
-  return [...value.matchAll(/(?<![^ \t\n\r\f(:,*)/])[Vv][Aa][Rr]\([ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)/g)].map(m => m[1])
-})
 
-const NAMED_HTML_REFS = Object.freeze({ sol: '/', period: '.', colon: ':', percnt: '%', Tab: '\t', NewLine: '\n', amp: '&', AMP: '&', lt: '<', LT: '<', gt: '>', GT: '>', quot: '"', QUOT: '"', apos: "'" })
-const decodeHtmlRefs = text => text.replace(/&#(?:x|X)([0-9a-fA-F]+);?|&#(\d+);?|&([a-zA-Z][a-zA-Z0-9]+);/g, (m, hex, dec, name) => name ? (NAMED_HTML_REFS[name] ?? m) : ((n => n > 0 && n <= 0x10FFFF ? String.fromCodePoint(n) : '\uFFFD')(parseInt(hex ?? dec, hex ? 16 : 10))))
-const decodeCssEscapes = text => text.replace(/\\([0-9a-fA-F]{1,6}(?:\r\n|[ \t\n\r\f])?|[^\n\r\f])/g, (_, esc) => { const n = /^[0-9a-fA-F]/.test(esc) ? parseInt(esc, 16) : 0; return n ? (n <= 0x10FFFF ? String.fromCodePoint(n) : '\uFFFD') : esc })
-const htmlScanText = html => decodeCssEscapes(decodeHtmlRefs(html).replace(/\\u\{([0-9a-fA-F]+)\}|\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})/g, (_, a, b, c) => String.fromCodePoint(parseInt(a ?? b ?? c, 16))))
-const referencesGroupCss = html => /group(?:\.css|['`]\s*\+\s*['`]\.?css)/i.test(htmlScanText(html).replace(/[\t\n\r]/g, '').replace(/%([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))))
-const redefinesToken = html => /--(?:fs-[1-4]|sp-[1-5])(?:[ \t\n\r\f]|\/\*[\s\S]*?\*\/)*:|@property(?:[ \t\n\r\f]|\/\*[\s\S]*?\*\/)+--(?:fs-[1-4]|sp-[1-5])(?![\w\u0080-\uFFFF-])/.test(htmlScanText(html))
 
-const fontValueOk = d => {
-  const v = d.value.trim().replace(/\s+/g, ' ')
-  if (/^inherit$/i.test(v)) return true
-  if (/^(?:10px|11px|12px|13px|14px|16px|\.92em)$/.test(v)) return true
-  return /^[Vv][Aa][Rr]\([ \t]*--fs-[1-4][ \t]*(?:,[ \t]*(?:(?:11|12|14|16|18)px|[Vv][Aa][Rr]\([ \t]*--fs-[1-4][ \t]*(?:,[ \t]*(?:11|12|14|16|18)px[ \t]*)?\))[ \t]*)?\)$/.test(v)
-}
 
 test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m-body）、間距變數恰定義在頂層 :root 一組、值與畫面規範第五節一致，全樹其他 CSS 不重定義（含無 initial-value 的 @property 註冊）', () => {
   const defs = fsDefinitions(read('ui/themes/base/kit.css'))
@@ -126,10 +101,10 @@ test('#2105 group 字級：宣告數恰釘（字級 38 條、間距 85 條）、
   assert.deepEqual(fontVarRefs('.a{--x:var(--sp-5);font-size:var(--x)}'), ['--x'])
   assert.deepEqual(fontVarRefs('.a{font-size:var(--fs\\-3)}'), ['--fs-3'])
   assert.deepEqual(fontVarRefs('.a{font-size:xvar(--brand-size)}'), [])
-  const bannedDecl = /@import\b|(?:^|[;{])[ \t\n\r\f]*(?:zoom|all|size-adjust|font-size-adjust|scale|initial-letter)[ \t\n\r\f]*:/i
+  const bannedDecl = /@(?:import|namespace)\b|(?:^|[;{])[ \t\n\r\f]*(?:zoom|all|size-adjust|font-size-adjust|scale|initial-letter)[ \t\n\r\f]*:/i
   assert.doesNotMatch(maskCommentsAndStrings(css), bannedDecl, 'group.css 不准 @import 外部樣式、zoom／all 重置／size-adjust／font-size-adjust／scale／initial-letter 縮放文字，這些不在字級掃描白名單內')
   assert.doesNotMatch(maskCommentsAndStrings(read('ui/themes/base/kit.css')), /@import\b/i, 'kit.css 不准 @import 外部樣式掏空 token 前提')
-  for (const bad of ['@import "data:text/css,:root%7B--fs-3:99px%7D";', ':root{zoom:2}', '.a{all:unset}', '@font-face{size-adjust:200%}', '.a{font-size-adjust:2}', '.a{scale:2}', '.a{initial-letter:3}']) assert.match(maskCommentsAndStrings(bad), bannedDecl, bad)
+  for (const bad of ['@import "data:text/css,:root%7B--fs-3:99px%7D";', '@namespace url(http://example.com/);', ':root{zoom:2}', '.a{all:unset}', '@font-face{size-adjust:200%}', '.a{font-size-adjust:2}', '.a{scale:2}', '.a{initial-letter:3}']) assert.match(maskCommentsAndStrings(bad), bannedDecl, bad)
   assert.doesNotMatch(maskCommentsAndStrings('.a{content:"zoom:2;all:unset"}'), bannedDecl, '字串裡的文字不誤殺')
   assert.deepEqual([...maskCommentsAndStrings(css).matchAll(/line-height[ \t\n\r\f]*:([^;}]+)/gi)].map(m => m[1].trim()), ['1.55', '1.4', '1.5', '1', '1.5', '15px', '1.5', '1.5', '1'], 'line-height 恰釘實測九值，改值或新增都要更新守門')
   assert.doesNotMatch(maskCommentsAndStrings(css), /(?:^|[;{])[ \t\n\r\f]*(?:letter-spacing|word-spacing|border-spacing|text-indent)[ \t\n\r\f]*:/i, 'group.css 目前無 letter-spacing／word-spacing／border-spacing／text-indent，新增要在同一張 PR 更新守門'); assert.deepEqual([...maskCommentsAndStrings(css).matchAll(/(?:^|[;{])[ \t\n\r\f]*(?:-webkit-)?transform[ \t\n\r\f]*:([^;}]+)/gi)].map(m => m[1].trim()), ['translateX(-50%)'], 'transform 恰釘置中平移一處，scale 縮放文字要在同一張 PR 更新守門')
@@ -138,6 +113,15 @@ test('#2105 group 字級：宣告數恰釘（字級 38 條、間距 85 條）、
     assert.equal(fontValueOk({ prop: 'font-size', value: bad }), false, bad + ' 不在字級尺度內')
   }
   for (const good of ['10px', '13px', '16px', '.92em', 'var(--fs-1)', 'var(--fs-2,12px)', 'var(--fs-3,var(--fs-2,12px))', 'inherit']) assert.equal(fontValueOk({ prop: 'font-size', value: good }), true, good)
+  assert.equal(ruleBindings(css).length, 128, 'group.css 規則恰 128 條')
+  assert.equal(ruleBindingsDigest(css), '70532d868aa3b6f69919238194e97157ee85912a5c6bf57e376f57f147aeed56', 'group.css 宣告連選擇器與 at-rule 上下文綁定恰釘（sha256 of JSON.stringify(ruleBindings(css))），改選擇器、宣告搬家或整段包 @media／@layer 都要更新守門')
+  assert.notDeepEqual(ruleBindings('.a{font-size:13px}'), ruleBindings('@media print{.a{font-size:13px}}'), '整段包 @media 算上下文改變')
+  assert.notDeepEqual(ruleBindings('.a{font-size:13px}'), ruleBindings('@layer x{.a{font-size:13px}}'), '整段包 @layer 算上下文改變')
+  assert.deepEqual(ruleBindings('/* .x{} */ .a[title="{}"]{font-size:13px}'), ['.a[title="{}"]{font-size:13px}'], '註釋與字串裡的大括號不算規則')
+  assert.notDeepEqual(ruleBindings('.a{font-size:13px}.b{color:red}'), ruleBindings('.a{color:red}.b{font-size:13px}'), '字級宣告搬到相鄰選擇器算綁定改變')
+  assert.deepEqual(ruleBindings('@namespace url(http://example.com/); .a{font-size:13px}'), ['@namespace url(http://example.com/)', '.a{font-size:13px}'], '分號結尾的 @namespace 要進綁定清單')
+  assert.notDeepEqual(ruleBindings('.a .b{font-size:13px}'), ruleBindings('.a/**/.b{font-size:13px}'), '註釋不產生空白，後代與複合選擇器要分得出來')
+  assert.notDeepEqual(ruleBindings('[class="a  b"]{font-size:13px}'), ruleBindings('[class="a b"]{font-size:13px}'), '字串內空白不壓縮')
 })
 test('#2105 字級掃描規則：大小寫、小數、科學記號與開頭小數正規化，只有真 var(--fs-1)～var(--fs-4)／var(--sp-1)～var(--sp-5) 的備援值不算寫死，其他 var() 備援與 calc() 裡的照算，font 簡寫與間距宣告含 grid-gap／scroll 間距、廠商前綴間距別名與 text-size-adjust 的 px 一併擋，自訂變數間接寫死追定義、假 var 不豁免', () => {
   assert.deepEqual(scanFont('.a{font-size:16px}').exact.map(d => d.px), ['16px'])
@@ -219,16 +203,31 @@ test('#2105 載入 group 的頁面都有以啟用中的 link 載入定義 token 
     .map(f => String(f).split(path.sep).join('/'))
   const loading = pages.filter(f => sheetLive(`pages/${f}`, read(`ui/pages/${f}`), 'themes/base/group.css')).sort()
   assert.deepEqual(loading, ['chat/chat.html', 'list/list.html'], '載入 group.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
-  const referencing = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => /\.(?:html|htm|css|mjs|js|cjs|json|svg|xml)$/i.test(f) && referencesGroupCss(read(`ui/${f}`))).sort()
+  const referencing = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => /\.(?:html|htm|css|mjs|js|cjs|json|svg|xml)$/i.test(f) && referencesSheet(read(`ui/${f}`), 'group')).sort()
   assert.deepEqual(referencing, ['pages/chat/chat.html', 'pages/list/list.html', 'themes/shared/skin-common.css'], '提到 group.css 的 ui 檔（HTML／CSS／JS／SVG 等，含 @import／preload／pages 外／註釋提及）恰為載入兩頁與 skin-common 註釋，新增引用要確認 kit.css 並更新守門')
-  for (const sneaky of ['<link rel="stylesheet" href="themes/base/group&#46;css">', '<link rel="stylesheet" href="themes/base/group&period;css">', '<link rel="stylesheet" href="themes/base/group&#x2e;css">', '<link rel="stylesheet" href="themes&#47;base&#47;group.css">', '<!-- --!><link rel="stylesheet" href="themes/base/group.css">', '<!-- group.css -->', '<style>@import "themes/base/group\\.css";</style>', '<link rel="stylesheet" href="themes/base/group%2ecss">', '<link rel="stylesheet" href="themes/base/gro\tup.css">', "const href = 'themes/base/group\\u002ecss'", '<link rel="stylesheet" href="themes/base/group&percnt;2ecss">', '<link rel="stylesheet" href="themes/base/%67roup.css">', "const href = 'themes/base/group\\x2ecss'", "const href = 'themes/base/group' + '.css'"]) assert.equal(referencesGroupCss(sneaky), true, sneaky)
-  for (const innocent of ['groupcss', 'group&#38;#46;css', 'group.cssx'.slice(0, 8)]) assert.equal(referencesGroupCss(innocent), false, innocent)
+  for (const sneaky of ['<link rel="stylesheet" href="themes/base/group&#46;css">', '<link rel="stylesheet" href="themes/base/group&period;css">', '<link rel="stylesheet" href="themes/base/group&#x2e;css">', '<link rel="stylesheet" href="themes&#47;base&#47;group.css">', '<!-- --!><link rel="stylesheet" href="themes/base/group.css">', '<!-- group.css -->', '<style>@import "themes/base/group\\.css";</style>', '<link rel="stylesheet" href="themes/base/group%2ecss">', '<link rel="stylesheet" href="themes/base/gro\tup.css">', "const href = 'themes/base/group\\u002ecss'", '<link rel="stylesheet" href="themes/base/group&percnt;2ecss">', '<link rel="stylesheet" href="themes/base/%67roup.css">', "const href = 'themes/base/group\\x2ecss'", "const href = 'themes/base/group' + '.css'", 'const href = "themes/base/group." + "css"', "const href = `themes/base/group${'.css'}`", "const href = `${'themes/base/group'}.css`", String.raw`const href = 'themes/base/\147roup.css'`, "const href = 'themes/base/gro' + 'up.css'", 'const href = "themes/base/group" + ".css"', "const href = 'themes/base/group'/*c*/ + '.css'", "const href = ('themes/base/group') + ('.css')", "const href = 'themes/base/group'.concat('.css')", "const href = ['themes/base/group', '.css'].join('')", "let href = 'themes/base/group'; href += '.css'", "const href = 'themes/base/gro\\\nup.css'", "const href = ('themes/base/group') + '.css'", "const a = 'themes/base/group'; const href = a + '.css'", "const href = ['themes/base/group', 'css'].join('.')", "const href = String.fromCharCode(103, 114, 111, 117, 112, 46, 99, 115, 115)", "const href = atob('dGhlbWVzL2Jhc2UvZ3JvdXAuY3Nz')", String.raw`const href = 'themes/base/group\56css'`, "const e = '.css'; const href = 'themes/base/group'.concat(e)", "let href = 'themes/base/group'; const e = '.css'; href += e", "const a = 'gro'; const b = 'up.css'; const href = 'themes/base/' + a + b", "const href = String.fromCodePoint(103, 114, 111, 117, 112, 46, 99, 115, 115)", "const href = 'groupXcss'.replace(/X/, '.')", "const href = [...'ssc.puorg'].reverse().join('')"]) assert.equal(referencesSheet(sneaky, 'group'), true, sneaky)
+  for (const innocent of ['groupcss', 'group&#38;#46;css', 'group.cssx'.slice(0, 8)]) assert.equal(referencesSheet(innocent, 'group'), false, innocent)
   for (const f of loading) {
     const html = read(`ui/pages/${f}`)
     assert.equal(redefinesToken(html), false, `${f} 頁面內不准重定義字級／間距 token（style 區塊／inline style／實體與跳脫寫法都算）`)
+    assert.equal(pageFontOverride(html), false, `${f} 頁面內不准以 style 區塊／inline script 覆寫字級或停用 kit.css`)
     assert.doesNotMatch(htmlScanText(html), /content-security-policy/i, `${f} 有 CSP meta 時 kit.css 是否被擋要人工確認並更新守門`)
     assert.doesNotMatch(htmlScanText(html), /<link[^>]*\btitle\s*=/i, `${f} 的 stylesheet link 帶 title 會進 titled set、kit.css 可能不套用，要更新守門`)
   }
+  assert.deepEqual(pageInventory(read('ui/pages/chat/chat.html')), {"links":["../../themes/base/style.css","../../themes/base/shared-look.css","../../themes/aero/aero.css","../../parts/style-shell.css","../../parts/style-chat-media.css","../../parts/style-settings.css","../../parts/ask-box.css","../../themes/base/kit.css","../../themes/base/group.css","../../themes/shared/skin-common.css","../../themes/modern/modern.css","../../themes/line/line.css"],"scripts":["../../themes/skin-boot.js","../../vendor/vue.global.prod.js","chat.js"],"styles":0,"inlineScripts":0,"events":0,"styleAttrs":0,"metas":[["utf-8",null],["viewport","width=device-width,initial-scale=1"]],"fontTags":[],"attrsDigest":"4606a88b2bb0c0129a6c86db44a2da0d24265a00409e22387f0cff0689014568"}, 'chat 頁 link／script 清單恰釘，新增外部或 data: 樣式表、style 區塊、inline script 都要更新守門')
+  assert.deepEqual(pageInventory(read('ui/pages/list/list.html')), {"links":["../../themes/base/style.css","../../themes/base/shared-look.css","../../themes/aero/aero.css","../../parts/style-shell.css","../../parts/style-chat-media.css","../../parts/style-settings.css","../../parts/parts.css","../../parts/about-panel.css","../../parts/update-panel.css","../../parts/account-card.css","../../parts/ask-box.css","../../parts/choice-card.css","../../parts/launch-stage.css","../../parts/relogin-drawer.css","../../parts/voice-screen.css","../../themes/base/kit.css","../../themes/base/mobile.css","../../themes/base/mobile-page.css","../../themes/base/group.css","../../themes/shared/skin-common.css","../../themes/modern/modern.css","../../themes/line/line.css"],"scripts":["../../themes/skin-boot.js","../../vendor/vue.global.prod.js","list.js"],"styles":0,"inlineScripts":0,"events":0,"styleAttrs":0,"metas":[["utf-8",null],["viewport","width=device-width,initial-scale=1"]],"fontTags":["small","h2","small","small","small","small","small","small"],"attrsDigest":"432cbfdfffd0d26e269c3781a1039414438faed45f3d5f5a789716d811533dca"}, 'list 頁 link／script 清單恰釘，新增外部或 data: 樣式表、style 區塊、inline script 都要更新守門')
+  for (const sneaky of ['<script>el.style.setProperty(\'--fs-3\', \'99px\')</script>', "<script>el.style['setProperty']('--sp-2', '99px')</script>", "<script>const s = el.style; s.cssText = '--fs' + '-3:99px'</script>", "<script>el.style['cssText'] = 'font-size:99px'</script>", "<script>el.style.fontSize = '99px'</script>", '<style>*{font-size:99px!important}</style>', '<style>[data-x]{font-size:99px}</style>', '<script>kitLink.disabled = true</script>', "<script>document.querySelector('link').remove()</script>", '<script>document.adoptedStyleSheets = [sheet]</script>', '<div style="font-size:99px!important"></div>', '<div style="font:99px sans-serif"></div>', '<body style="font-size&#58;99px">', '<body onload="Object.assign(document.body.style, {fontSize: \'99px\'})">', '<body onload="const l = document.createElement(\'link\'); l.href = \'https://evil.example/x.css\'">', '<body onload="document.querySelector(\'link\').disabled = !!1">', '<body onload="const p = document.body.style.setProperty.bind(document.body.style); p(\'--fs-3\', \'99px\')">', '<body onload="document.body.setAttribute(\'style\', \'font-size:99px\')">', '<body onload="const l = document.querySelector(\'link\'); l.remove()">', '<div/style="zoom:2"></div>', '<div onfocusin="Reflect.set(document.body.style, \'fontSize\', \'99px\')"></div>', '<div onfocusin="document.querySelector(\'link\').toggleAttribute(\'disabled\', true)"></div>', '<div onfocusin="document.head.innerHTML += \'<li\' + \'nk rel=stylesheet href=https://evil.example/x.css>\'"></div>']) assert.equal(pageFontOverride(sneaky), true, sneaky)
+  for (const sneaky of ['<link rel="stylesheet" href="data:text/css,:root{--fs-3%3A99px}">', '<div style="--fs%2d3%3A99px"></div>', "<script>el.style.setProperty('--fs-3', '99px')</script>", "<script>el.style.cssText = '--sp' + '-2:99px'</script>"]) assert.equal(redefinesToken(sneaky), true, sneaky)
+  assert.equal(pageInventory('<link rel="stylesheet" href="https://evil.example/x.css">').links.length, 1, '外部 https 樣式表要進 link 清單、與恰釘清單不符就紅')
+  assert.equal(pageInventory('<script>alert(1)</script>').inlineScripts, 1, 'inline script 要進清單')
+  assert.equal(pageInventory('<script src="x.js">alert(1)</script>').inlineScripts, 1, '帶 src 又有內容的 script 算 inline')
+  assert.equal(pageInventory('<body onload="x()">').events, 1, '事件屬性要進清單')
+  assert.equal(pageInventory('<div style="color:red"></div>').styleAttrs, 1, 'inline style 屬性要進清單')
+  assert.equal(pageInventory('<div onfocusin="x()"></div>').events, 1, '有限列舉外的事件屬性也要進清單')
+  assert.equal(pageInventory('<div/style="color:red"></div>').styleAttrs, 1, '斜線分隔的 style 屬性也要進清單')
+  assert.deepEqual(pageInventory('<meta name="viewport" content="width=device-width, initial-scale=3">').metas, [['viewport', 'width=device-width, initial-scale=3']], 'viewport meta 要進清單')
+  assert.deepEqual(pageInventory('<font size="7">x</font>').fontTags, ['font'], 'UA 字級標籤要進清單')
+  assert.notEqual(pageInventory('<html class="m-body">').attrsDigest, pageInventory('<html>').attrsDigest, '根元素加 class 要改 attrsDigest')
   for (const f of loading) {
     assert.ok(loadsKitCss(read(`ui/pages/${f}`)), `${f} 用了 var(--fs-1)～var(--fs-4) 卻沒以 link href 載入 kit.css`)
     assert.ok(sheetLive(`pages/${f}`, read(`ui/pages/${f}`), 'themes/base/kit.css'), `${f} 的 kit.css 連結要是啟用中的 stylesheet（rel 含 stylesheet 且非 alternate、無 disabled、media 缺省或 all／screen、href 解析後恰為 themes/base/kit.css）`)
@@ -284,9 +283,11 @@ test('#2105 kit.css 載入判定與字級掃描器只有一份：匯入行完整
   assert.deepEqual(SP_TOKENS, { '--sp-1': '4px', '--sp-2': '8px', '--sp-3': '12px', '--sp-4': '16px', '--sp-5': '24px' })
   assert.throws(() => { FS_TOKENS['--fs-3'] = '9px' }, TypeError, '改 FS_TOKENS 的值要丟錯')
   assert.equal(FS_TOKENS['--fs-3'], '16px')
-  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\n' + SPACING_IMPORT
+  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\n' + SPACING_IMPORT + '\n' + PAGE_IMPORT
   assert.deepEqual(importViolations(text), [], 'group 守門要完整匯入共用掃描器、loadsKitCss 與 sheetLive 且不准本地遮蔽')
-  for (const own of ['kitScopeDefs', 'fontVarRefs', 'decodeHtmlRefs', 'decodeCssEscapes', 'htmlScanText', 'referencesGroupCss', 'redefinesToken', 'fontValueOk', 'importViolations']) assert.equal([...text.matchAll(new RegExp('const ' + own + ' =', 'g'))].length, 1, own + ' 在本檔恰定義一次，不准第二份遮蔽')
+  for (const own of ['importViolations']) assert.equal([...text.matchAll(new RegExp('const ' + own + ' =', 'g'))].length, 1, own + ' 在本檔恰定義一次，不准第二份遮蔽')
+  const pageHelper = read('test/helpers/token-font-page-2105.mjs')
+  for (const own of ['decodeHtmlRefs', 'decodeCssEscapes', 'htmlScanText', 'normalizeJsConcat', 'referencesSheet', 'redefinesToken', 'pageFontOverride', 'pageInventory', 'ruleBindings', 'ruleBindingsDigest', 'kitScopeDefs', 'fontVarRefs', 'fontValueOk']) assert.equal([...pageHelper.matchAll(new RegExp('export const ' + own + ' =', 'g'))].length, 1, own + ' 在共用 helper 恰定義一次')
   assert.deepEqual(importViolations(exactImports), [], '正常完整匯入行要通過')
   for (const exact of EXACT_IMPORTS) {
     const others = EXACT_IMPORTS.filter(e => e !== exact).join('\n')
@@ -307,7 +308,7 @@ test('#2105 kit.css 載入判定與字級掃描器只有一份：匯入行完整
     n => 'const g = ({' + n + '}) => ' + n, n => 'try {} catch (' + n + ') {}', n => 'try {} catch ({' + n + '}) {}', n => 'const x = 1, ' + n + ' = evil',
     n => 'const o = { m(' + n + ') {} }', n => 'const ' + n.replace('a', '\\u0061') + ' = evil', n => 'const \\u{' + n.codePointAt(0).toString(16) + '}' + n.slice(1) + ' = evil', n => 'import {x as ' + n + "} from './evil.mjs'", n => 'var ' + n + ' = evil', n => 'let ' + n + ' = evil', n => 'async function ' + n + '() {}',
   ]
-  for (const name of ['scanFont', 'loadsKitCss', 'sheetLive']) {
+  for (const name of ['scanFont', 'loadsKitCss', 'sheetLive', 'pageFontOverride']) {
     for (const make of bypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
     }
@@ -335,7 +336,7 @@ test('#2105 kit.css 載入判定與字級掃描器只有一份：匯入行完整
     n => 'using other = evil, ' + n + ' = evil2', n => 'for (using ' + n + ' of evil) {}',
     n => '{ using ' + n + ' = evil; }', n => 'async function f() { await using ' + n + ' = evil; }',
   ]
-  for (const name of ['scanFont', 'loadsKitCss', 'sheetLive']) {
+  for (const name of ['scanFont', 'loadsKitCss', 'sheetLive', 'pageFontOverride']) {
     for (const make of [...regexBypasses, ...computedBypasses, ...usingBypasses]) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
     }
@@ -367,7 +368,7 @@ test('#2105 kit.css 載入判定與字級掃描器只有一份：匯入行完整
     n => 'class C { static { const ' + n + ' = evil } }', n => 'const o = {[(' + n + ') => ' + n + ']: 1}',
     n => 'let q /*c*/ /"/.test(s); const ' + n + ' = evil', n => 'using /*c*/ ' + n + ' = evil',
   ]
-  for (const name of ['scanFont', 'loadsKitCss', 'sheetLive']) {
+  for (const name of ['scanFont', 'loadsKitCss', 'sheetLive', 'pageFontOverride']) {
     for (const make of moreBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
     }
@@ -399,7 +400,7 @@ test('#2105 kit.css 載入判定與字級掃描器只有一份：匯入行完整
     n => "class C { static {} ['m'](" + n + ') {} }', n => 'class C { static {} *m(' + n + ') {} }',
     n => 'class C { a() {} [`m${x}`](' + n + ') {} }', n => "class C { a() {} static ['m'](" + n + ') {} }',
   ]
-  for (const name of ['scanFont', 'loadsKitCss', 'sheetLive']) {
+  for (const name of ['scanFont', 'loadsKitCss', 'sheetLive', 'pageFontOverride']) {
     for (const make of asiBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
     }
@@ -413,7 +414,7 @@ test('#2105 kit.css 載入判定與字級掃描器只有一份：匯入行完整
       n => 'class C { x = 1 //c' + lt + ' m(' + n + ') {} }', n => '// const ' + n + ' = evil' + lt + 'const ' + n + ' = evil',
       n => 'const ' + n + lt + '= evil', n => 'class C { x = 1 /*c' + lt + 'c*/ *m(' + n + ') {} }',
     ]
-    for (const name of ['scanFont', 'loadsKitCss', 'sheetLive']) for (const make of ltBypasses) {
+    for (const name of ['scanFont', 'loadsKitCss', 'sheetLive', 'pageFontOverride']) for (const make of ltBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 換行字元繞法要被抓到：' + JSON.stringify(make(name)))
     }
     assert.deepEqual(importViolations(EXACT_IMPORTS.join(lt) + lt + 'const x = 1'), [], '換行字元分隔的完整匯入行要通過')
@@ -491,7 +492,7 @@ test('#2105 kit.css 載入判定與字級掃描器只有一份：匯入行完整
   for (const code of innocent) {
     assert.deepEqual(importViolations(exactImports + '\n' + code), [], '正常寫法不誤殺：' + code)
   }
-  for (const name of ['scanFont', 'loadsKitCss', 'sheetLive']) for (const value of ['{}', 'function() {}', 'class {}', '() => {}']) for (const sep of ['\n', ' ', '\r', '\u2028']) for (const cont of ["['m'](", '*m(', '`t`(']) {
+  for (const name of ['scanFont', 'loadsKitCss', 'sheetLive', 'pageFontOverride']) for (const value of ['{}', 'function() {}', 'class {}', '() => {}']) for (const sep of ['\n', ' ', '\r', '\u2028']) for (const cont of ["['m'](", '*m(', '`t`(']) {
     const code = 'class C { x = ' + value + sep + cont + name + ') }'
     assert.deepEqual(importViolations(exactImports + '\n' + code), [], '欄位值延續呼叫不誤殺：' + JSON.stringify(code))
   }
