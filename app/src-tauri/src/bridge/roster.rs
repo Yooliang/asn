@@ -772,7 +772,7 @@ pub fn parse_partner_answer(resp: &Value) -> PartnerAnswer {
 }
 
 mod mod_gate;
-pub use self::mod_gate::{mod_flight_view, mod_status_loaded, mod_status_note, mod_submit_block, mod_takes_submit, FlightView, SubmitBlock};
+pub use self::mod_gate::{mod_flight_view, mod_status_loaded, mod_submit_block, mod_submit_reason, mod_takes_submit, FlightView, SubmitBlock};
 
 #[cfg(test)]
 mod tests;

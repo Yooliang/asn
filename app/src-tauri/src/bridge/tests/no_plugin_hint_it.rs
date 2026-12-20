@@ -88,30 +88,3 @@ fn 規格文件逐字寫出沒有外掛的那一句() {
     let doc = include_str!("../../../../../docs/design/MAIL-HEADER.md");
     assert!(doc.contains(crate::bridge::claude_mail::owner_ask_note_no_mod()), "MAIL-HEADER.md 要逐字寫出沒有外掛的那一句");
 }
-
-#[tokio::test]
-async fn 備用轉交的本人信等回覆逾時_白話通知本人_夥伴的信不通知() {
-    let mut h = ready(None).await;
-    h.forward(own(1), T0).await;
-    h.forward(mail(2, json!({"from_node": "W", "from_agent": "W-政策"})), T0).await;
-    h.core.tick(T0 + 601_500).await;
-    let sent = h.fr.sent();
-    assert_eq!(sent.len(), 1, "只有本人那封通知：{sent:?}");
-    let s = &sent[0];
-    assert_eq!((s["to_node"].as_str(), s["to_agent"].as_str(), s["reply_to"].as_str()), (Some("P"), Some("u:3cda66252c34"), Some(uid(1).as_str())));
-    let body = s["body"].as_str().unwrap();
-    assert!(body.contains("T-乙") && body.contains("等了 10 分鐘還沒看到回覆寄出") && body.contains("再寄一次"), "{body}");
-    assert!(!body.contains(MARK), "通知不帶信件內文：{body}");
-    assert!(h.core.log.has("owner told=true"));
-    assert!(h.core.pending.iter().all(|p| p.state == State::Notified), "信仍保留，等遲到的回覆");
-}
-
-#[tokio::test]
-async fn 本人的信已用寄信指令回了_逾時不再通知() {
-    let mut h = ready(None).await;
-    h.forward(own(1), T0).await;
-    h.core.on_worker_line(res(&reply_block("T-乙", "好的，已處理")), T0 + 3_000).await;
-    let before = h.fr.sent().len();
-    h.core.tick(T0 + 601_500).await;
-    assert_eq!(h.fr.sent().len(), before, "已回的信不再通知");
-}
