@@ -8,6 +8,7 @@ on:
       - 'site_official/**'
       - 'release/site_predeploy.mjs'
       - 'release/site_verify_online.mjs'
+      - 'release/site_generate.mjs'
       - 'release/github_release.mjs'
       - 'release/online_checks.mjs'
       - 'build/lib/root.mjs'
@@ -118,6 +119,14 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
+
+      - name: 對照產生器（只報告，不擋部署）
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node release/site_generate.mjs --site site_official --check
 
       # 服務帳號 JSON 只經 env 進這一步，寫到 RUNNER_TEMP（權限 600），下一步起用 GOOGLE_APPLICATION_CREDENTIALS 指過去
       - name: 寫入部署憑證暫存檔
