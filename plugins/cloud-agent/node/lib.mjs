@@ -1,0 +1,179 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const HERE = path.dirname(fileURLToPath(import.meta.url))
+
+export const env = n => (process.env['ASN_' + n] || process.env['IRORI_' + n] || '').trim()
+
+export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+export const ID_RE = /^[A-Za-z0-9_-]{1,32}$/
+export class Fail extends Error { constructor(code, msg) { super(msg); this.code = code } }
+
+const LEGACY_RELAY_HOST = 'etccgmkrosbzpltudlgt.supabase.co'
+export const LEGACY_RELAY_URL = `https://${LEGACY_RELAY_HOST}/functions/v1/relay`
+export const NEW_RELAY_URL = 'https://relay.myasn.app'
+export const migrateRelayUrl = url => {
+  const u = String(url ?? '').trim().replace(/\/+$/, '')
+  try {
+    const p = new URL(u)
+    if (p.protocol === 'https:' && p.hostname === LEGACY_RELAY_HOST && !p.username && !p.password && (!p.port || p.port === '443') && p.pathname.replace(/\/+$/, '') === '/functions/v1/relay') return NEW_RELAY_URL
+  } catch {}
+  return u
+}
+
+const HOME = env('CLOUD_HOME') || path.join(process.env.HOME || process.cwd(), 'asn-relay')
+const storedRelayUrl = env('RELAY_URL').replace(/\/+$/, '')
+export const cfg = {
+  home: HOME,
+  baseUrl: migrateRelayUrl(storedRelayUrl),
+  legacyRelayUrlMigrated: migrateRelayUrl(storedRelayUrl) !== storedRelayUrl,
+  node: env('RELAY_ID'),
+  anonKey: env('RELAY_ANON_KEY'),
+  names: (env('CLOUD_NAMES') || env('CLOUD_ROSTER_NAME') || 'Agent').split(',').map(s => s.trim()).filter(Boolean),
+  engine: env('CLOUD_ENGINE') || 'agent',
+  pollMs: Number(env('RECV_POLL_MS') || 120_000),
+  inbox: path.join(HOME, 'inbox.jsonl'),
+  done: path.join(HOME, 'done.jsonl'),
+  announced: path.join(HOME, 'announced.jsonl'),
+  rooms: path.join(HOME, 'rooms.json'),
+  log: path.join(HOME, 'recv.log'),
+  recvPid: path.join(HOME, 'recv.pid'),
+  halt: path.join(HOME, 'recv.halt'),
+  watchPid: path.join(HOME, 'watch.pid'),
+  attachDir: path.join(HOME, 'attachments'),
+  keyFile: path.join(HOME, 'relay.key'),
+  envFile: path.join(HOME, 'relay.env'),
+  claim: path.join(HOME, 'claim.json'),
+}
+
+export function relayKey() {
+  const fromEnv = env('RELAY_KEY')
+  if (fromEnv) return fromEnv
+  try { return fs.readFileSync(cfg.keyFile, 'utf8').trim() } catch { return '' }
+}
+
+let anonCache = ''
+export async function publicAnonKey() {
+  if (anonCache) return anonCache
+  try {
+    const res = await fetch('https://relay.myasn.app/link/config.mjs', { signal: AbortSignal.timeout(15_000) })
+    const m = res.ok ? /export const ANON_KEY = "([^"]+)"/.exec(await res.text()) : null
+    if (m) anonCache = m[1]
+  } catch {}
+  return anonCache || cfg.anonKey
+}
+export function forgetAnonKey() { anonCache = '' }
+
+export function need() {
+  if (cfg.legacyRelayUrlMigrated) console.error(`後台網址存的是舊預設值 ${LEGACY_RELAY_URL}，這台改用 ${NEW_RELAY_URL}；自訂網址不受影響`)
+  if (!cfg.baseUrl) throw new Fail(2, '沒有設定 ASN_RELAY_URL')
+  if (!ID_RE.test(cfg.node)) throw new Fail(2, 'ASN_RELAY_ID 沒設或格式不對')
+  if (!relayKey()) throw new Fail(2, '還沒有節點金鑰：照第 1.1 節跑 node claim.mjs --name <名字> 自己申請加入（舊做法是請人把金鑰設成平台的秘密變數 ASN_RELAY_KEY）')
+}
+
+export async function api(action, { method = 'GET', body, query = '' } = {}) {
+  const res = await fetch(`${cfg.baseUrl}?action=${action}${query}`, {
+    method,
+    headers: { 'x-relay-key': relayKey(), ...(body ? { 'content-type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(20_000),
+  })
+  const text = await res.text()
+  let data = null
+  try { data = JSON.parse(text) } catch {}
+  if (!res.ok) {
+    const e = new Error(`${action} HTTP ${res.status} ${data?.error ?? ''}`.trim())
+    e.status = res.status; e.code = data?.error
+    throw e
+  }
+  return data
+}
+
+export function ensureDir(d) { fs.mkdirSync(d, { recursive: true, mode: 0o700 }); try { fs.chmodSync(d, 0o700) } catch {} }
+
+export function writeAtomic(file, data) {
+  const tmp = `${file}.${process.pid}.tmp`
+  const fd = fs.openSync(tmp, 'w', 0o600)
+  try { fs.writeSync(fd, data); fs.fsyncSync(fd) } finally { fs.closeSync(fd) }
+  fs.renameSync(tmp, file)
+}
+
+export function appendDurable(file, line) {
+  const fd = fs.openSync(file, 'a+', 0o600)
+  try {
+    const size = fs.fstatSync(fd).size
+    let prefix = ''
+    if (size > 0) { const b = Buffer.alloc(1); fs.readSync(fd, b, 0, 1, size - 1); if (b[0] !== 0x0a) prefix = '\n' }
+    fs.writeSync(fd, prefix + line + '\n'); fs.fsyncSync(fd)
+  } finally { fs.closeSync(fd) }
+}
+
+export function readJsonl(file) {
+  let text = ''
+  try { text = fs.readFileSync(file, 'utf8') } catch (e) { if (e.code === 'ENOENT') return []; throw e }
+  const out = []
+  for (const l of text.split('\n')) { if (l.trim()) { try { out.push(JSON.parse(l)) } catch {} } }
+  return out
+}
+
+export function lock(pidFile, match) {
+  try {
+    const old = Number(fs.readFileSync(pidFile, 'utf8'))
+    if (old && old !== process.pid) {
+      let alive = true
+      try { process.kill(old, 0) } catch (e) { alive = e.code === 'EPERM' }
+      if (alive) {
+        let ours = true
+        try { ours = fs.readFileSync(`/proc/${old}/cmdline`, 'utf8').includes(match) } catch {}
+        if (ours) return false
+      }
+    }
+  } catch {}
+  writeAtomic(pidFile, String(process.pid))
+  process.on('exit', () => { try { if (Number(fs.readFileSync(pidFile, 'utf8')) === process.pid) fs.unlinkSync(pidFile) } catch {} })
+  return true
+}
+
+export function makeLog(file = cfg.log) {
+  let size = 0
+  try { size = fs.statSync(file).size } catch {}
+  return msg => {
+    try {
+      const line = `${new Date().toISOString()} ${msg}\n`
+      if (size + line.length > 20 * 1024 * 1024) { try { fs.renameSync(file, file + '.1') } catch {}; size = 0 }
+      fs.appendFileSync(file, line, { mode: 0o600 }); size += line.length
+    } catch {}
+  }
+}
+
+export const safeText = (v, max = 80) => String(v ?? '')
+  .replace(new RegExp('[\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069]', 'g'), ' ')
+  .replace(/[〔〕［］【】「」『』()（）[\]{}<>《》`'"“”‘’\\/|:*?;&$%!#^~=,]/g, ' ')
+  .replace(/\s+/g, ' ').trim().replace(/^[.\s]+/, '').slice(0, max).trim()
+
+export function cleanAttachments(v) {
+  if (!Array.isArray(v)) return []
+  const pos = n => (Number.isInteger(n) && n > 0 && n < 1e9 ? n : null)
+  return v.filter(a => a && typeof a.id === 'string' && UUID_RE.test(a.id)).slice(0, 4).map(a => ({
+    id: a.id.toLowerCase(), kind: a.kind === 'image' ? 'image' : 'file', name: safeText(a.name) || 'file',
+    mime: /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i.test(a.mime ?? '') ? String(a.mime).toLowerCase() : 'application/octet-stream',
+    bytes: pos(a.bytes), width: pos(a.width), height: pos(a.height), expired: a.expired === true,
+  }))
+}
+
+export const recordOf = m => ({
+  id: m.id, trust: m.trust ?? null, from_node: m.from_node, from_agent: m.from_agent ?? null, to_agent: m.to_agent ?? null,
+  reply_to: m.reply_to ?? null, created_at: m.created_at ?? null,
+  expects_reply: typeof m.expects_reply === 'boolean' ? m.expects_reply : null,
+  body: m.body, received_at: new Date().toISOString(),
+  ...(cleanAttachments(m.attachments).length ? { attachments: cleanAttachments(m.attachments) } : {}),
+})
+
+export function externalBlock(m) {
+  const reply = m.expects_reply === true ? '是' : m.expects_reply === false ? '否' : '未知'
+  const flat = s => String(s ?? '').replace(/<<<|>>>/g, x => (x === '<<<' ? '＜＜＜' : '＞＞＞'))
+  const atts = (m.attachments ?? []).map(a => `${a.kind === 'image' ? '〔照片〕' : '〔檔案〕'}${a.name}${a.expired ? '（已過期）' : `　下載：node "${path.join(HERE, 'attach.mjs')}" --id ${a.id}`}`)
+  const where = m.room ? `群組=${m.room}#${m.seq}` : `編號=${m.id}`
+  return `<<<外部信件 ${where} 來源=${m.from_node ?? ''}${m.from_agent ? '/' + m.from_agent : ''} 信任=${m.trust ?? '?'} 要回信=${reply} >>>\n${flat(m.body)}${atts.length ? '\n' + atts.join('\n') : ''}\n<<<信件結束>>>`
+}

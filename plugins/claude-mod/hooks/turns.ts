@@ -223,12 +223,15 @@ const OWNER_KEY = 'asn:owner'
 const ROWS_KEPT = 500
 const SIDS_KEPT = 50
 
+export type SegmentOutcome = { id?: string; ok: boolean; detail: string }
+
 export type OutboxIo = {
   send: (input: { to: string; body: string; expects_reply: boolean; reply_to?: string }) => Promise<string | undefined>
   sid: () => Promise<string>
   load: (key: string) => Promise<unknown>
   save: (key: string, value: unknown) => Promise<unknown>
   log: (text: string) => void
+  report?: (outcome: SegmentOutcome) => void
 }
 
 export const failedText = (failures: readonly string[]): string =>
@@ -291,21 +294,25 @@ export function createOutbox(turns: ReturnType<typeof createTurns>) {
 
   const deliver = async (io: OutboxIo, block: AsnBlock) => {
     const known = block.id ? turns.find(block.id) : turns.lastOwner()
+    const replyTo = block.id ?? known?.id ?? ''
+    const report = (ok: boolean, detail: string) => io.report?.({ ...(replyTo ? { id: replyTo } : {}), ok, detail })
     if (known && !isOwner(known.from)) {
       io.log('asn 區段只寄給本人；夥伴的信請用 asn_send')
+      report(false, '區段沒寄出：編號是夥伴的信，區段只寄給本人')
       return
     }
     const to = known?.from ?? (await lastAddress(io))
-    const replyTo = block.id ?? known?.id ?? ''
     const what = `${replyTo ? `回 ${replyTo}` : '新信'}「${[...block.body].slice(0, 30).join('')}」`
     if (!to) {
       io.log(`asn 區段沒寄出（${what}）：這個視窗還不知道本人的收件位址`)
       failures.push(`${what}：這個視窗還不知道本人的收件位址`)
+      report(false, '區段沒寄出：這個視窗還不知道本人的收件位址')
       return
     }
     const target = { to, ...(replyTo ? { replyTo } : {}) }
     if (duplicate(to, block.body, replyTo)) {
       turns.replied(target)
+      report(true, '區段已寄出')
       return
     }
     claim(to, block.body, replyTo)
@@ -314,11 +321,13 @@ export function createOutbox(turns: ReturnType<typeof createTurns>) {
       .catch(err => (err instanceof Error ? err.message : String(err)))
     if (why === undefined) {
       turns.replied(target)
+      report(true, '區段已寄出')
       return
     }
     unclaim(to, block.body, replyTo)
     io.log(`asn 區段沒寄出（${what}）：${why}`)
     failures.push(`${what}：${why}`)
+    report(false, `區段沒寄出：${why}`)
   }
 
   const queue = (io: OutboxIo, job: () => Promise<unknown>): Promise<unknown> => {

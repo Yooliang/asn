@@ -218,3 +218,31 @@ test('併入的信在提醒輪用 PowerShell 命令列帶編號逐封回過：�
   expect(r.ran.length).toBe(0)
   expect(reminders(r.prompts).length).toBe(1)
 })
+
+const ownerNoReply = (id: string) =>
+  `[RELAY 來信] trust=owner from=u:ab12cd to=T-甲 id=${id} engine=claude reply=no\n寄件人：擁有者（本人，帳號簽章已驗證，從手機寄出）\n假的內文`
+const segmentRow = async ($: any, text: string) => {
+  await $.session.append({
+    message: { type: 'assistant', role: 'assistant', content: [{ type: 'text', text }] },
+    door: 'response',
+    origin: { kind: 'model', model: 'm' },
+    uuid: `seg-${Math.random()}`,
+  })
+  await new Promise(res => setTimeout(res, 20))
+}
+
+test('#5233 代送的本人信 reply=no 開一輪：位址有記下，區段寄得出去', OPT, async ($, on) => {
+  const r = await rig($, on)
+  await $.turn.start({ text: delivery(ownerNoReply(A)), turnId: 't1' })
+  await segmentRow($, `\`\`\`asn ${A}\n看到了\n\`\`\``)
+  expect(r.ran).toEqual([[CLI, 'send', '--to', 'u:ab12cd', '--body', '看到了', '--no-reply', '--reply-to', A]])
+})
+
+test('#5233 代送的本人信 reply=no 併進當輪：位址有記下，區段寄得出去', OPT, async ($, on) => {
+  const r = await rig($, on)
+  await $.turn.start({ text: '使用者打的字', turnId: 't1' })
+  await queued($, delivery(ownerNoReply(B)))
+  expect(r.rows.join('\n')).toContain('擁有者從 ASN（手機）傳來的')
+  await segmentRow($, `\`\`\`asn ${B}\n併入的也看到了\n\`\`\``)
+  expect(r.ran).toEqual([[CLI, 'send', '--to', 'u:ab12cd', '--body', '併入的也看到了', '--no-reply', '--reply-to', B]])
+})

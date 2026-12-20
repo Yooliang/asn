@@ -64,7 +64,7 @@ function rig({ isPhone = true, visible = true } = {}) {
   return { c, host, written, narrow, off: () => { offA(); offF(); offD() } }
 }
 
-test('#5501 第一片：手機在背景照記進通知分頁、不跳橫幅；前景照舊跳橫幅且只記一次', () => {
+test('#5501 第一片：手機在背景或前景都照記進通知分頁、不跳橫幅，且只記一次', () => {
   const away = rig({ visible: false })
   try {
     away.narrow.onNotice(contextNotice(away.c.friend))
@@ -74,7 +74,7 @@ test('#5501 第一片：手機在背景照記進通知分頁、不跳橫幅；�
   const front = rig({ visible: true })
   try {
     front.narrow.onNotice(contextNotice(front.c.friend))
-    assert.ok(front.host.current(), '前景照舊跳橫幅')
+    assert.equal(front.host.current(), null, '前景也不跳橫幅，換成對話最下面的換班接手卡片（第二片）')
     assert.deepEqual(front.written.map(e => e.key), ['context_near_full'], '只記一次')
   } finally { front.off() }
 })

@@ -10,7 +10,7 @@ function skipString(text, start) {
   let i = start + 1
   while (i < text.length) {
     const ch = text[i]
-    if (ch === '\\') i += 2
+    if (ch === '\\') i += text[i + 1] === '\r' && text[i + 2] === '\n' ? 3 : 2
     else if (ch === quote) return i + 1
     else if (ch === '\n' || ch === '\r' || ch === '\f') return i
     else i++

@@ -23,6 +23,8 @@ export function applyNotPartner(hits, entries) {
 
 const approved = (rule, file, text, count = 1, reason = '#3290 手機本次畫面授權綁節點與視窗名：只在記憶體、最長 600 秒、對不上只會多驗一次本人') => Object.freeze({ rule, file, text, count, reason })
 const CONSENT_RS = 'app/src-tauri/src/device/consent.rs'
+const CLOUD_NODE = 'plugins/cloud-agent/node/'
+const CLOUD_REASON = '#5508 雲端代理後端只給名字、沒夥伴代號，搬家不改行為；待後端給代號後移除'
 export const APPROVED_HITS = Object.freeze([
   approved('R2', CONSENT_RS, 'g.node == node && g.partner == partner'),
   approved('R5', CONSENT_RS, 'pub fn granted(&mut self, node: &str, partner: &str, now: Duration)'),
@@ -31,9 +33,11 @@ export const APPROVED_HITS = Object.freeze([
   approved('R5', CONSENT_RS, 'pub fn granted(node: &str, partner: &str) -> bool'),
   approved('R5', 'app/src-tauri/src/android/android.rs', 'pub fn term_view_remote_granted('),
   approved('R1', 'app/src-tauri/src/bridge/known/alias.rs', 'same_name(&a.to_lowercase(), &b.to_lowercase())', 1, '#2622 撞名比對（分序號時避開別位已在用的名字）不分大小寫：只為了不分到同名，不用來認人、不當鍵；alias 的比對一律問這個出口'),
+  approved('R2', `${CLOUD_NODE}inbox.mjs`, "const list = mails.filter(m => m?.id && !seen.has(m.id) && seen.add(m.id)).filter(m => all || !done.has(m.id)).filter(m => !agent || owner(m) === agent)", 1, CLOUD_REASON),
+  approved('R6', `${CLOUD_NODE}recv.mjs`, "log(`mail stored id=${m.id} from=${m.from_node}/${m.from_agent ?? ''} expects_reply=${m.expects_reply ?? '?'}`)", 1, CLOUD_REASON),
+  approved('R6', `${CLOUD_NODE}recv.mjs`, "const claim_key = crypto.createHash('sha256').update(`${cfg.node}/${name}`).digest('hex').slice(0, 32)", 1, CLOUD_REASON),
 ])
 
-/** 清單格式：規則認得、檔與文字有寫、處數是正整數、理由有寫、不重複 */
 export function checkNotPartner(entries) {
   const bad = []
   const seen = new Set()

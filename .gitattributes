@@ -43,3 +43,6 @@ app/src-tauri/tests/fixtures/self_update/* binary
 deploy/linux-bridge/*.sh text eol=lf
 site_official/public/install.sh text eol=lf
 app/src-tauri/src/launch/local/shim_fixtures/* binary
+
+# 雲端代理範本原始碼與樣板：官網技能文件的雜湊以 LF 計，在 Windows 檢出也要一致
+plugins/cloud-agent/** text eol=lf
