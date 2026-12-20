@@ -12,7 +12,7 @@ export const lexJs = source => {
   const blank = text => text.replace(/[^\n\r\u2028\u2029]/g, ' ')
   const countLines = text => (text.match(/\r\n|[\n\r\u2028\u2029]/g) || []).length
   const lineEnd = from => { let k = from; while (k < source.length && !LINE_TERMINATOR.test(source[k])) k++; return k }
-  const tokens = [], stack = [{ kind: 'root', ternary: 0 }]
+  const tokens = [], comments = [], stack = [{ kind: 'root', ternary: 0 }]
   const pendingFunctions = [], pendingClasses = [], declarations = []
   let out = '', i = 0, line = 0, newlineBefore = false, prev = null, prevPrev = null
   const top = () => stack[stack.length - 1]
@@ -94,6 +94,7 @@ export const lexJs = source => {
   const stmtPositionAt = index => stmtPosition(tokens[index]) || (tokens[index]?.kind === 'string' && ['from', 'import'].includes(tokens[index - 1]?.value))
   if (source.startsWith('#!')) {
     const stop = lineEnd(0)
+    comments.push([0, stop])
     out += blank(source.slice(0, stop)); i = stop
   }
   while (i < source.length) {
@@ -115,6 +116,7 @@ export const lexJs = source => {
       const end = lineComment ? lineEnd(i) : source.indexOf('*/', i + 2)
       const stop = lineComment ? end : end < 0 ? source.length : end + 2
       const seg = source.slice(i, stop)
+      comments.push([i, stop])
       out += blank(seg); line += countLines(seg)
       if (LINE_TERMINATOR.test(seg)) newlineBefore = true
       i = stop; continue
@@ -269,7 +271,48 @@ export const lexJs = source => {
     }
     push('punct', punct, cat, extra)
   }
-  return { masked: out, tokens }
+  return { masked: out, tokens, comments }
+}
+export const stripJsComments = source => {
+  const { comments } = lexJs(source)
+  if (!comments.length) return source
+  let out = '', last = 0
+  for (const [start, stop] of comments) { out += source.slice(last, start) + source.slice(start, stop).replace(/[^\n\r\u2028\u2029]/g, ' '); last = stop }
+  return out + source.slice(last)
+}
+const ATTR_ENTITIES = { quot: '"', QUOT: '"', apos: "'", amp: '&', AMP: '&', lt: '<', LT: '<', gt: '>', GT: '>', grave: '`', DiacriticalGrave: '`', sol: '/', ast: '*', midast: '*', bsol: '\\', NewLine: '\n', Tab: '\t' }
+const decodeAttrEntities = text => text.replace(/&(?:#([0-9]+);?|#[xX]([0-9a-fA-F]+);?|(quot|QUOT|amp|AMP|lt|LT|gt|GT)(?:;|(?![A-Za-z0-9=]))|(apos|grave|DiacriticalGrave|sol|ast|midast|bsol|NewLine|Tab);)/g, (m, dec, hex, legacy, named) => legacy || named ? ATTR_ENTITIES[legacy ?? named] : String.fromCodePoint(Math.min(parseInt(dec ?? hex, dec ? 10 : 16), 0x10ffff)))
+export const stripHtmlComments = (text, maskCss) => {
+  const onAttrs = tag => tag.replace(/(\s)([a-zA-Z_:][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g, (m, space, name, dq, sq) => { if (!/^on\w+$/i.test(name) || (dq === undefined && sq === undefined)) return m; const quote = dq !== undefined ? '"' : "'"; return space + name + '=' + quote + stripJsComments(decodeAttrEntities(dq ?? sq)) + quote })
+  const tagEnd = start => { let quote = '', prev = ''; for (let j = start; j < text.length; j++) { const c = text[j]; if (quote) { if (c === quote) { quote = ''; prev = c } } else if ((c === '"' || c === "'") && prev === '=') quote = c; else if (c === '>') return j + 1; else if (!/\s/.test(c)) prev = c } return text.length }
+  let out = '', i = 0
+  while (i < text.length) {
+    const lt = text.indexOf('<', i)
+    if (lt < 0) { out += text.slice(i); break }
+    out += text.slice(i, lt)
+    if (text.startsWith('<!-->', lt)) { out += ' '; i = lt + 5; continue }
+    if (text.startsWith('<!--->', lt)) { out += ' '; i = lt + 6; continue }
+    if (text.startsWith('<!--', lt)) {
+      const ends = [text.indexOf('-->', lt + 4), text.indexOf('--!>', lt + 4)].filter(x => x >= 0)
+      if (!ends.length) { out += ' '; break }
+      const end = Math.min(...ends); out += ' '; i = end + (text.startsWith('--!>', end) ? 4 : 3); continue
+    }
+    const end = tagEnd(lt), tag = text.slice(lt, end), raw = /^<(script|style)(?=[\s/>])/i.exec(tag), inert = /^<(textarea|title|xmp|iframe|noembed|noframes)(?=[\s/>])/i.exec(tag)
+    if (raw && !/\/\s*>$/.test(tag)) {
+      const close = new RegExp('</' + raw[1] + '(?:[\\s/](?:[^>"\']|"[^"]*"|\'[^\']*\')*)?>', 'ig'); close.lastIndex = end
+      const found = close.exec(text), contentEnd = found ? found.index : text.length
+      out += onAttrs(tag) + (raw[1].toLowerCase() === 'script' ? stripJsComments(text.slice(end, contentEnd)) : maskCss(text.slice(end, contentEnd))) + (found ? found[0] : '')
+      i = found ? contentEnd + found[0].length : text.length; continue
+    }
+    if (inert && !/\/\s*>$/.test(tag)) {
+      const close = new RegExp('</' + inert[1] + '(?:[\\s/](?:[^>"\']|"[^"]*"|\'[^\']*\')*)?>', 'ig'); close.lastIndex = end
+      const found = close.exec(text), contentEnd = found ? found.index : text.length
+      out += onAttrs(tag) + text.slice(end, contentEnd) + (found ? found[0] : '')
+      i = found ? contentEnd + found[0].length : text.length; continue
+    }
+    out += onAttrs(tag); i = end
+  }
+  return out
 }
 export const boundNames = tokens => {
   const bound = new Set(), value = i => tokens[i]?.value, kind = i => tokens[i]?.kind

@@ -180,6 +180,17 @@ export function maskCommentsAndStrings(css) {
   return out.replace(/<!--|-->/g, m => blank(m))
 }
 
+export function stripCssComments(css) {
+  let out = '', i = 0
+  while (i < css.length) {
+    if (css.startsWith('/*', i)) { const close = css.indexOf('*/', i + 2), end = close < 0 ? css.length : close + 2; out += blank(css.slice(i, end)); i = end }
+    else if (css[i] === '"' || css[i] === "'") { const end = skipString(css, i); out += css.slice(i, end); i = end }
+    else if (css[i] === '\\') { out += css.slice(i, i + 2); i += 2 }
+    else { out += css[i]; i++ }
+  }
+  return out
+}
+
 function spacingDecls(css) {
   return [...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*((?:-(?:[a-z0-9_\u0080-\uFFFF]+-)+)?(?:(?:scroll-)?(?:padding|margin)|(?:grid-)?(?:row-|column-)?gap|border(?:-(?:vertical|horizontal))?-spacing|shape-margin)(?:-[a-z0-9_\u0080-\uFFFF]+)*)[ \t\n\r\f]*:([^;}]+)/gi)]
     .map(m => ({ prop: m[1].toLowerCase(), value: cssTrim(m[2]) }))

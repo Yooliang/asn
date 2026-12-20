@@ -1,6 +1,6 @@
 const entityChar = n => String.fromCodePoint(n === 0 || n > 0x10FFFF || (n >= 0xD800 && n <= 0xDFFF) ? 0xFFFD : n)
-const NAMED_ENTITIES = { sol: '/', Tab: '\t', NewLine: '\n', colon: ':', amp: '&', AMP: '&', lt: '<', LT: '<', gt: '>', GT: '>', quot: '"', QUOT: '"', apos: "'" }
-const decodeEntities = text => text.replace(/&#(?:x|X)([0-9a-fA-F]+);?|&#(\d+);?|&(sol|Tab|NewLine|colon|amp|AMP|lt|LT|gt|GT|quot|QUOT|apos);/g,
+const NAMED_ENTITIES = { sol: '/', Tab: '\t', NewLine: '\n', colon: ':', amp: '&', AMP: '&', lt: '<', LT: '<', gt: '>', GT: '>', quot: '"', QUOT: '"', apos: "'", period: '.', bsol: '\\', hyphen: '-', num: '#', quest: '?', percnt: '%' }
+const decodeEntities = text => text.replace(/&#(?:x|X)([0-9a-fA-F]+);?|&#(\d+);?|&(sol|Tab|NewLine|colon|amp|AMP|lt|LT|gt|GT|quot|QUOT|apos|period|bsol|hyphen|num|quest|percnt);/g,
   (_, hex, dec, named) => named ? NAMED_ENTITIES[named] : entityChar(hex ? parseInt(hex, 16) : Number(dec)))
 const RAW_TEXT = new Set(['script', 'style', 'textarea', 'title', 'xmp', 'iframe', 'noembed', 'noframes', 'noscript'])
 const BREAKOUT = new Set(['b', 'big', 'blockquote', 'body', 'br', 'center', 'code', 'dd', 'div', 'dl', 'dt', 'em', 'embed', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'head', 'hr', 'i', 'img', 'li', 'listing', 'menu', 'meta', 'nobr', 'ol', 'p', 'pre', 'ruby', 's', 'small', 'span', 'strong', 'strike', 'sub', 'sup', 'table', 'tt', 'u', 'ul', 'var'])
@@ -76,7 +76,7 @@ const tagAttrs = (html, wantTag) => {
     const parsed = parseTag(lt, next === '/')
     if (!parsed) break
     at = parsed.end
-    if (next === '/') { const idx = stack.lastIndexOf(parsed.tag); if (idx >= 0) stack.length = idx; continue }
+    if (next === '/') { const idx = stack.lastIndexOf(parsed.tag); if (idx >= 0 && !stack.slice(idx + 1).includes('template')) stack.length = idx; continue }
     if (foreign && (BREAKOUT.has(parsed.tag) || (parsed.tag === 'font' && ('color' in parsed.attrs || 'face' in parsed.attrs || 'size' in parsed.attrs)))) {
       while (stack.length && (stack[stack.length - 1] === 'svg' || stack[stack.length - 1] === 'math')) stack.pop()
       continue
@@ -86,29 +86,31 @@ const tagAttrs = (html, wantTag) => {
         (foreign === 'math' && (['mi', 'mo', 'mn', 'ms', 'mtext'].includes(parsed.tag) ||
           (parsed.tag === 'annotation-xml' && /^(?:text\/html|application\/xhtml\+xml)$/i.test(parsed.attrs.encoding ?? '')))))) { stack.push(parsed.tag); continue }
     if (parsed.tag === 'plaintext' && !foreign && !stack.includes('select') && !stack.includes('frameset')) break
+    if (['input', 'keygen', 'textarea'].includes(parsed.tag) && stack.includes('select') && !stack.slice(stack.lastIndexOf('select') + 1).includes('template')) stack.length = stack.lastIndexOf('select')
     if (RAW_TEXT.has(parsed.tag) && !foreign) { at = skipRaw(parsed.tag, at); continue }
     if (parsed.tag === 'template' || ((parsed.tag === 'svg' || parsed.tag === 'math') && !parsed.selfClosing) || (parsed.tag === 'frameset' && !foreign)) { stack.push(parsed.tag); continue }
+    if (['input', 'keygen', 'textarea'].includes(parsed.tag) && stack.includes('select') && !stack.slice(stack.lastIndexOf('select') + 1).includes('template')) stack.length = stack.lastIndexOf('select')
     if (parsed.tag === 'select' && !foreign) { const idx = stack.lastIndexOf('select'); if (idx >= 0) stack.length = idx; else stack.push('select'); continue }
     if (parsed.tag === wantTag && !suppressed()) found.push({ attrs: parsed.attrs, at: lt })
   }
   return found
 }
 const resolveHref = (pg, href) => {
-  const clean = href.replace(/[\t\n\r]/g, '').replace(/^[\0-\x20]+|[\0-\x20]+$/g, '').replace(/\\/g, '/').split(/[?#]/)[0]
+  const clean = href.replace(/%2f/gi, '/').replace(/%5c/gi, '\\').replace(/[\t\n\r]/g, '').replace(/^[\0-\x20]+|[\0-\x20]+$/g, '').replace(/\\/g, '/').split(/[?#]/)[0]
   if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(clean) || clean.startsWith('//')) return '\0' + clean
   const parts = clean.startsWith('/') ? [] : pg.split('/').slice(0, -1)
   for (const rawSeg of clean.split('/')) {
-    const seg = rawSeg.replace(/%2e/gi, '.')
+    const seg = rawSeg.replace(/%([0-9a-f]{2})/gi, (m, h) => { const c = String.fromCharCode(parseInt(h, 16)); return /[A-Za-z0-9\-._~]/.test(c) ? c : m })
     if (seg === '..') parts.pop()
     else if (seg && seg !== '.') parts.push(seg)
   }
-  return parts.join('/')
+  return parts.join('/') + (/(?:^|\/)(?:\.\.?)?$/.test(clean) && clean ? '/' : '')
 }
 export const sheetLive = (pg, html, want) => {
   const bases = tagAttrs(html, 'base')
   return tagAttrs(html, 'link').some(({ attrs: a, at }) => {
     const base = bases.find(b => b.at < at && 'href' in b.attrs)?.attrs.href.replace(/[\t\n\r]/g, '').replace(/^[\0-\x20]+|[\0-\x20]+$/g, '')
     const from = base === undefined || base === '' || /^[?#]/.test(base) ? pg : resolveHref(pg, base.endsWith('/') ? base + 'index.html' : base)
-    return resolveHref(from, a.href ?? '') === want && /(?:^|[ \t\n\f\r])stylesheet(?:[ \t\n\f\r]|$)/i.test(a.rel ?? '') && !/(?:^|[ \t\n\f\r])alternate(?:[ \t\n\f\r]|$)/i.test(a.rel ?? '') && !('disabled' in a) && !('integrity' in a) && (a.type === undefined || /^[ \t\n\f\r]*(?:text\/css)?[ \t\n\f\r]*$/i.test(a.type)) && (a.media === undefined || a.media.split(',').some(q => /^[ \t\n\f\r]*(?:only[ \t\n\f\r]+)?(?:all|screen)?[ \t\n\f\r]*$/i.test(q)))
+    return !from.startsWith('\0') && resolveHref(from, a.href ?? '') === want && /(?:^|[ \t\n\f\r])stylesheet(?:[ \t\n\f\r]|$)/i.test(a.rel ?? '') && !/(?:^|[ \t\n\f\r])alternate(?:[ \t\n\f\r]|$)/i.test(a.rel ?? '') && !('disabled' in a) && !('integrity' in a) && (a.type === undefined || /^[ \t\n\f\r]*(?:text\/css)?[ \t\n\f\r]*$/i.test(a.type)) && (a.media === undefined || /^[ \t\n\f\r]*$/.test(a.media) || a.media.split(',').some(rawQ => { const q = rawQ.replace(/^[ \t\n\f\r]+|[ \t\n\f\r]+$/g, '').toLowerCase(); const t = /^(only|not)?[ \t\n\f\r]*([a-z-]+)$/.exec(q); return t ? (t[1] === 'not' ? t[2] !== 'screen' && t[2] !== 'all' : t[2] === 'all' || t[2] === 'screen') : false }))
   })
 }
