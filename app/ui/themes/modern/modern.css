@@ -49,6 +49,9 @@
 
 
 :root[data-skin="modern"] .search input,:root[data-skin="modern"] .set-sel,:root[data-skin="modern"] .set-input,:root[data-skin="modern"] .set-area{border-color:#c9c6be}
+:root[data-skin="modern"] .search-box.joined{min-height:36px;border-color:#c9c6be;border-radius:999px;background:var(--panel-soft)}
+:root[data-skin="modern"] .search-box.joined input{height:auto;border:0;border-radius:0;background:transparent}
+:root[data-skin="modern"] .search-box.joined .only-view{padding:0 var(--sp-2) 0 var(--sp-3)}
 
 :root[data-skin="modern"] .dp{position:relative;padding:0;border-radius:50%;background:none;box-shadow:none}
 :root[data-skin="modern"] .avb-v{top:-5px;bottom:auto}
