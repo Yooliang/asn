@@ -7,6 +7,7 @@ import { radiusDefinitions, scanRadius, tokenPropertyRegistrations } from '../he
 import { maskCommentsAndStrings } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 import { sheetLive } from '../helpers/sheet-live-2105.mjs'
+import { foldRefs } from '../helpers/const-fold-2105.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
@@ -273,8 +274,9 @@ const EXACT_IMPORTS = [
   "import { maskCommentsAndStrings } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'",
   "import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'",
   "import { sheetLive } from '../helpers/sheet-live-2105.mjs'",
+  "import { foldRefs } from '../helpers/const-fold-2105.mjs'",
 ]
-const BANNED_NAMES = ['radiusDefinitions', 'scanRadius', 'tokenPropertyRegistrations', 'maskCommentsAndStrings', 'boundNames', 'lexJs', 'measure', 'radiusRules', 'EXPECTED', 'htmlViolations', 'scriptViolations', 'transitiveScripts', 'tagAttrs', 'decodeEntities', 'importSpecs', 'stripJsComments', 'stripHtmlComments', 'sheetLive', 'subCssRefs', 'decodeRefs', 'siteFiles', 'foldRefs', 'decodeText', 'litVal', 'splitTop', 'evalExpr', 'foldCalls', 'collectEnv', 'substituteVars']
+const BANNED_NAMES = ['radiusDefinitions', 'scanRadius', 'tokenPropertyRegistrations', 'maskCommentsAndStrings', 'boundNames', 'lexJs', 'measure', 'radiusRules', 'EXPECTED', 'htmlViolations', 'scriptViolations', 'transitiveScripts', 'tagAttrs', 'decodeEntities', 'importSpecs', 'stripJsComments', 'stripHtmlComments', 'sheetLive', 'subCssRefs', 'siteFiles', 'foldRefs', 'decodeText']
 const importViolations = source => {
   const { masked, tokens } = lexJs(source)
   const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -289,15 +291,15 @@ const importViolations = source => {
 
 test('#2105 官網 sub.css 守門掃描器只有一份：匯入行完整釘住且不准本地遮蔽，假匯入藏在註釋也不算', () => {
   const self = read('test/ui/token-radius-site-official-sub-2105.test.mjs')
-  const own = importViolations(self).filter(v => !/^local redefinition: (measure|radiusRules|EXPECTED|htmlViolations|scriptViolations|transitiveScripts|tagAttrs|decodeEntities|importSpecs|stripJsComments|stripHtmlComments|subCssRefs|decodeRefs|siteFiles|foldRefs|decodeText|litVal|splitTop|evalExpr|foldCalls|collectEnv|substituteVars)$/.test(v))
+  const own = importViolations(self).filter(v => !/^local redefinition: (measure|radiusRules|EXPECTED|htmlViolations|scriptViolations|transitiveScripts|tagAttrs|decodeEntities|importSpecs|stripJsComments|stripHtmlComments|subCssRefs|siteFiles|decodeText)$/.test(v))
   assert.deepEqual(own, [])
-  for (const name of ['scanRadius', 'maskCommentsAndStrings', 'boundNames', 'sheetLive']) {
+  for (const name of ['scanRadius', 'maskCommentsAndStrings', 'boundNames', 'sheetLive', 'foldRefs']) {
     assert.ok(importViolations(self + `\nconst ${name} = evil\n`).length > 0, `本地遮蔽 ${name} 要抓到`)
   }
   const faked = self.replace(EXACT_IMPORTS[0], `/* ${EXACT_IMPORTS[0]} */`)
   assert.ok(importViolations(faked).some(v => v.startsWith('missing exact import')), '註釋裡的假匯入不算')
-  for (const name of ['subCssRefs', 'decodeRefs', 'siteFiles', 'foldRefs', 'decodeText']) {
-    const stripped = self.split('\n').filter(line => !new RegExp('^(?:const|function) ' + name + '\\b').test(line)).join('\n')
+  for (const name of ['subCssRefs', 'siteFiles', 'foldRefs', 'decodeText']) {
+    const stripped = self.split('\n').filter(line => !new RegExp('^(?:const|function) ' + name + '\\b').test(line) && !new RegExp('^import .*\\{[^}]*\\b' + name + '\\b').test(line)).join('\n')
     const shadowed = src => boundNames(lexJs(src).tokens).has(name) || new RegExp('(?<![\\w$.])' + name + '\\s*=(?![=>])').test(lexJs(src).masked)
     assert.ok(!shadowed(stripped), name + ' 拿掉自身定義後不該再有綁定，本地遮蔽不准被 own 過濾放行')
     for (const shadow of [`\nconst ${name} = evil\n`, `\nconst { ${name} } = evil\n`, `\nconst { x: ${name} } = evil\n`, `\nconst f = ({ x: ${name} }) => evil\n`, `\nconst f = (${name}) => evil\n`, `\nimport { x as ${name} } from './evil.mjs'\n`, `\n${name} = evil\n`]) assert.ok(shadowed(stripped + shadow), name + ' 遮蔽要抓到：' + shadow.trim())
@@ -305,152 +307,6 @@ test('#2105 官網 sub.css 守門掃描器只有一份：匯入行完整釘住�
   }
 })
 
-const NAMED_REFS = { period: '.', sol: '/', bsol: '\\', colon: ':', percnt: '%', hyphen: '-', Tab: '\t', NewLine: '\n', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
-const decodeRefs = (text, octal = false) => {
-  const chr = cp => cp <= 0x10ffff ? String.fromCodePoint(cp) : '�'
-  let out = text
-  for (let i = 0; i < 3; i++) out = out.replace(/%([0-9a-fA-F]{2})/g, (_, hex) => chr(parseInt(hex, 16)))
-    .replace(/&#x([0-9a-fA-F]+);?/gi, (_, hex) => chr(parseInt(hex, 16))).replace(/&#(\d+);?/g, (_, dec) => chr(Number(dec)))
-    .replace(/&(period|sol|bsol|colon|percnt|hyphen|Tab|NewLine|amp|lt|gt|quot|apos);/g, (_, named) => NAMED_REFS[named])
-    .replace(/\\u\{([0-9a-fA-F]+)\}/g, (_, hex) => chr(parseInt(hex, 16))).replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => chr(parseInt(hex, 16)))
-    .replace(/\\x([0-9a-fA-F]{2})/g, (_, hex) => chr(parseInt(hex, 16)))
-    .replace(octal ? /\\([0-7]{1,3})/g : /\\([0-9a-fA-F]{1,6})[ \t\n\r\f]?/g, (_, n) => chr(parseInt(n, octal ? 8 : 16))).replace(/\\([\s\S])/g, '$1')
-  return out
-}
-const LIT = String.raw`'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|` + '`(?:[^`\\\\]|\\\\.)*`'
-const litVal = (raw, env) => raw[0] !== '`' ? raw.slice(1, -1) : raw.slice(1, -1).replace(/\$\{([^}]*)\}/g, (_, e) => evalExpr(e, env) ?? '')
-const splitTop = (s, sep) => {
-  const parts = []; let depth = 0, quote = '', start = 0
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i]
-    if (quote) { if (c === '\\') i++; else if (c === quote) quote = ''; continue } if ('\'"`'.includes(c)) quote = c; else if ('([{'.includes(c)) depth++; else if (')]}'.includes(c)) depth--
-    else if (c === sep && depth === 0) { parts.push(s.slice(start, i)); start = i + 1 }
-  }
-  parts.push(s.slice(start)); return parts
-}
-function evalExpr(expr, env) {
-  const e = expr.trim().replace(/;$/, '')
-  if (!e || e.length > 2000) return undefined
-  const wraps = (s, open, close) => { if (s[0] !== open || s[s.length - 1] !== close) return false; let depth = 0, quote = ''
-    for (let i = 0; i < s.length; i++) {
-      const c = s[i]
-      if (quote) { if (c === '\\') i++; else if (c === quote) quote = ''; continue } if ('\'"`'.includes(c)) quote = c
-      else if ('([{'.includes(c)) depth++
-      else if (')]}'.includes(c) && --depth === 0) return i === s.length - 1
-    }
-    return false }
-  if (wraps(e, '(', ')')) { const inner = evalExpr(e.slice(1, -1), env); if (inner !== undefined) return inner }
-  for (const op of ['+', '-', '*', '/', '%']) {
-    const terms = splitTop(e, op)
-    if (terms.length < 2 || (op === '-' && terms[0].trim() === '' && terms.length === 2)) continue
-    const vals = terms.map((t, i) => t.trim() === '' && i === 0 ? 0 : evalExpr(t, env))
-    if (vals.some(v => v === undefined)) continue
-    if (op === '+' && vals.every(v => ['string', 'number'].includes(typeof v) || Array.isArray(v))) return vals.some(v => typeof v !== 'number') ? vals.map(String).join('') : vals.reduce((a, b) => a + b)
-    if (vals.every(v => typeof v === 'number')) return vals.reduce((a, b) => op === '-' ? a - b : op === '*' ? a * b : op === '/' ? a / b : a % b)
-  }
-  if (new RegExp('^(?:' + LIT + ')$').test(e)) return litVal(e, env)
-  if (/^-?(?:0[xX][0-9a-fA-F]+|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)$/.test(e)) return Number(e)
-  if (/^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*|\[['"][^'"]*['"]\])*$/.test(e)) return env.get(e.replace(/\[['"]([^'"]*)['"]\]/g, '.$1'))
-  if (wraps(e, '[', ']')) {
-    const vals = []
-    for (const t of splitTop(e.slice(1, -1), ',')) { if (!t.trim()) continue; const v = evalExpr(t.replace(/^\s*\.\.\./, ''), env); if ((Array.isArray(v) || typeof v === 'string') && /^\s*\.\.\./.test(t)) vals.push(...v); else if (['string', 'number'].includes(typeof v)) vals.push(v); else return undefined }
-    return vals
-  }
-  const call = e.match(/^(atob|decodeURIComponent|decodeURI|unescape)\(([\s\S]*)\)$/); if (call) { const v = evalExpr(call[2], env)
-    if (typeof v !== 'string') return undefined
-    try { return call[1] === 'atob' ? Buffer.from(v.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('latin1') : decodeURIComponent(v) } catch { return undefined }
-  }
-  const buf = e.match(/^Buffer\.from\(([\s\S]*?)\)(?:\.toString\(([\s\S]*?)\))?$/); if (buf) { const args = splitTop(buf[1], ',').map(t => evalExpr(t, env)), enc = args[1] ?? 'utf8'
-    if (typeof args[0] === 'string' && ['base64', 'base64url', 'hex', 'utf8', 'latin1', 'binary', 'ascii'].includes(enc)) return Buffer.from(args[0], enc).toString('utf8')
-    return undefined
-  }
-  const chars = e.match(/^(?:String\.)?from(?:CharCode|CodePoint)\(([\s\S]*)\)$/); if (chars) { const nums = []
-    for (const t of splitTop(chars[1], ',')) { const v = evalExpr(t.replace(/^\s*\.\.\./, ''), env); if (Array.isArray(v) && /^\s*\.\.\./.test(t)) nums.push(...v); else nums.push(v) }
-    return nums.length && nums.every(n => Number.isFinite(n) && n >= 0 && n <= 0x10ffff) ? String.fromCodePoint(...nums) : undefined
-  }
-  const arrayFrom = e.match(/^Array\.from\(([\s\S]*)\)$/); if (arrayFrom) { const v = evalExpr(splitTop(arrayFrom[1], ',')[0], env); return typeof v === 'string' || Array.isArray(v) ? [...v] : undefined }
-  const raw = e.match(/^String\.raw(`(?:[^`\\]|\\.)*`)$/) || e.match(/^String\(([\s\S]*)\)$/); if (raw) { const v = evalExpr(raw[1], env); return v === undefined ? undefined : String(v) }
-  const bracket = e.match(/^([\s\S]+)\[([\s\S]+)\]\(([\s\S]*)\)$/)
-  if (bracket) { const name = evalExpr(bracket[2], env); if (typeof name === 'string' && /^[A-Za-z_$][\w$]*$/.test(name)) return evalExpr(bracket[1] + '.' + name + '(' + bracket[3] + ')', env) }
-  let depth = 0, quote = '', dot = -1; for (let i = 0; i < e.length; i++) {
-    const c = e[i]
-    if (quote) { if (c === '\\') i++; else if (c === quote) quote = ''; continue }
-    if ('\'"`'.includes(c)) quote = c
-    else if ('([{'.includes(c)) depth++
-    else if (')]}'.includes(c)) depth--
-    else if (c === '.' && depth === 0 && /[A-Za-z_$]/.test(e[i + 1] ?? '')) dot = i
-  }
-  if (dot > 0) {
-    const method = e.slice(dot + 1).match(/^([A-Za-z_$][\w$]*)\(([\s\S]*)\)$/); if (method) {
-      const recv = evalExpr(e.slice(0, e[dot - 1] === '?' ? dot - 1 : dot), env), args = method[2].trim() === '' ? [] : splitTop(method[2], ',').map(t => evalExpr(t, env))
-      const str = v => typeof v === 'string' ? v : undefined
-      try {
-        if (method[1] === 'join' && Array.isArray(recv) && (args.length === 0 || ['string', 'number'].includes(typeof args[0]))) return recv.join(args[0] ?? ',')
-        if (method[1] === 'concat' && (typeof recv === 'string' || Array.isArray(recv)) && args.every(v => v !== undefined)) return typeof recv === 'string' ? recv + args.map(String).join('') : [...recv, ...args.flat()]
-        if ((method[1] === 'replace' || method[1] === 'replaceAll') && typeof recv === 'string' && typeof args[1] === 'string') {
-          const fromRaw = splitTop(method[2], ',')[0].trim()
-          if (fromRaw[0] === '/') { const cut = fromRaw.lastIndexOf('/'), flags = fromRaw.slice(cut + 1); return recv[method[1]](new RegExp(fromRaw.slice(1, cut), method[1] === 'replaceAll' && !flags.includes('g') ? flags + 'g' : flags), args[1]) }
-          return typeof args[0] === 'string' ? recv[method[1]](args[0], args[1]) : undefined
-        }
-        if (method[1] === 'split' && typeof recv === 'string' && (args.length === 0 || ['string', 'number'].includes(typeof args[0]))) return recv.split(args[0])
-        if (method[1] === 'reverse' && Array.isArray(recv)) return [...recv].reverse()
-        if ((method[1] === 'charCodeAt' || method[1] === 'codePointAt') && typeof recv === 'string' && (args.length === 0 || typeof args[0] === 'number')) return recv[method[1]](args[0] ?? 0)
-        if (['slice', 'substring', 'substr', 'toLowerCase', 'toUpperCase', 'trim', 'repeat', 'charAt', 'padEnd', 'padStart'].includes(method[1]) && typeof recv === 'string' && args.every(v => ['string', 'number'].includes(typeof v))) return str(recv[method[1]](...args))
-        if (method[1] === 'toString' && recv !== undefined) return String(recv)
-      } catch { return undefined }
-    }
-  }
-  const index = e.match(/^([\s\S]+)\[([\s\S]+)\]$/); if (index) { const base = evalExpr(index[1], env), key = evalExpr(index[2], env); if ((typeof base === 'string' || Array.isArray(base)) && ['string', 'number'].includes(typeof key)) return base[key] }
-  return undefined
-}
-const foldCalls = (t, env) => {
-  const q = v => JSON.stringify(v), arg = String.raw`((?:[^()]|\([^()]*\))*)`
-  const known = lit => !lit.includes('${') || [...lit.matchAll(/\$\{([^}]*)\}/g)].every(m => evalExpr(m[1], env) !== undefined)
-  let out = t
-  for (let prev = ''; prev !== out; ) { prev = out; out = out.replace(new RegExp('(' + LIT + String.raw`)\s*\+\s*(` + LIT + ')', 'g'), (m, a, b) => known(a) && known(b) ? q(litVal(a, env) + litVal(b, env)) : m) }
-  return out.replace(new RegExp(String.raw`\b(?:atob|decodeURIComponent|decodeURI|unescape)\(` + arg + String.raw`\)`, 'g'), m => { const v = evalExpr(m, env); return typeof v === 'string' ? q(v) : m })
-    .replace(new RegExp(String.raw`\bBuffer\.from\(` + arg + String.raw`\)(?:\.toString\(` + arg + String.raw`\))?`, 'g'), m => { const v = evalExpr(m, env); return typeof v === 'string' ? q(v) : m })
-    .replace(new RegExp(String.raw`\b(?:String\.)?from(?:CharCode|CodePoint)\(` + arg + String.raw`\)`, 'g'), m => { const v = evalExpr(m, env); return typeof v === 'string' ? q(v) : m })
-    .replace(new RegExp(String.raw`\[[^\]]*\]\s*\??\.\s*join\(` + arg + String.raw`\)`, 'g'), m => { const v = evalExpr(m, env); return typeof v === 'string' ? q(v) : m })
-    .replace(new RegExp('(' + LIT + String.raw`)\s*\??\.\s*split\(` + arg + String.raw`\)(?:\s*\??\.\s*reverse\(\))?\s*\??\.\s*join\(` + arg + String.raw`\)`, 'g'), m => { const v = evalExpr(m, env); return typeof v === 'string' ? q(v) : m })
-    .replace(new RegExp(String.raw`(?:\[\s*\.\.\.\s*(?:` + LIT + String.raw`)\s*\]|Array\.from\(` + arg + String.raw`\))\s*\??\.\s*reverse\(\)\s*\??\.\s*join\(` + arg + String.raw`\)`, 'g'), m => { const v = evalExpr(m, env); return typeof v === 'string' ? q(v) : m })
-    .replace(new RegExp('(' + LIT + String.raw`)\s*\??\.\s*(?:replace|replaceAll|concat|slice|substring|substr|toLowerCase|toUpperCase|trim|repeat|charAt|padEnd|padStart)\(` + arg + String.raw`\)`, 'g'), m => { const v = evalExpr(m, env); return typeof v === 'string' ? q(v) : m })
-    .replace(/String\.raw(`(?:[^`\\]|\\.)*`)/g, m => { const v = evalExpr(m, env); return typeof v === 'string' ? q(v) : m })
-}
-const collectEnv = (t, env) => {
-  for (const m of t.matchAll(/(?:^|[;\n{}(,])\s*(?:const|let|var)?\s*([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)?)\s*(\+?=)(?![=>])\s*([^\n;]+)/g)) {
-    const [, name, op, rhs] = m, val = evalExpr(rhs, env); if (['if', 'while', 'for', 'return'].includes(name) || val === undefined) continue
-    if (op === '+=') { if (typeof env.get(name) === 'string' && typeof val === 'string') env.set(name, env.get(name) + val) } else env.set(name, val)
-  }
-  for (const m of t.matchAll(/\b(?:const|let|var)\s*([A-Za-z_$][\w$]*)\s*=\s*\{([^}]*)\}/g))
-    for (const part of splitTop(m[2], ',')) {
-      const kv = part.match(/^\s*(?:([A-Za-z_$][\w$]*)|['"]([^'"]*)['"])\s*:\s*([\s\S]+)$/)
-      if (kv) { const v = evalExpr(kv[3], env); if (typeof v === 'string') env.set(m[1] + '.' + (kv[1] ?? kv[2]), v) }
-    }
-  for (const m of t.matchAll(/\b(?:const|let|var)\s*\[([^\]]*)\]\s*=\s*\[([^\]]*)\]/g)) { const vals = splitTop(m[2], ',').map(s => evalExpr(s, env))
-    splitTop(m[1], ',').map(s => s.trim()).forEach((n, i) => { if (/^[A-Za-z_$][\w$]*$/.test(n) && typeof vals[i] === 'string') env.set(n, vals[i]) })
-  }
-  for (const m of t.matchAll(/\b(?:const|let|var)\s*\{([^}]*)\}\s*=\s*\{([^}]*)\}/g)) { const obj = new Map()
-    for (const part of splitTop(m[2], ',')) { const kv = part.match(/^\s*(?:([A-Za-z_$][\w$]*)|['"]([^'"]*)['"])\s*:\s*([\s\S]+)$/); if (kv) obj.set(kv[1] ?? kv[2], evalExpr(kv[3], env)) }
-    for (const part of splitTop(m[1], ',')) { const kv = part.match(/^\s*([A-Za-z_$][\w$]*)(?:\s*:\s*([A-Za-z_$][\w$]*))?\s*(?:=.*)?$/); if (kv && typeof obj.get(kv[1]) === 'string') env.set(kv[2] ?? kv[1], obj.get(kv[1])) }
-  }
-  return env
-}
-const substituteVars = (t, env) => t.replace(/(?<![\w$.])([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)(?=\s*(?:[,)\]}+?:;.]|$))|(?<=[(,+?:[]\s*|\$\{\s*|\.\.\.\s*|(?<![=!<>])=(?![=>])\s*|\breturn\s+)([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)(?![\w$])/g,
-  (m, a, b, offset, whole) => {
-    if (/(?:const|let|var|function|class)\s+$/.test(whole.slice(0, offset))) return m
-    const parts = (a ?? b).split('.')
-    for (let n = parts.length; n > 0; n--) { const v = env.get(parts.slice(0, n).join('.')); if (typeof v === 'string' || typeof v === 'number' || Array.isArray(v)) return JSON.stringify(v) + (n < parts.length ? '.' + parts.slice(n).join('.') : '') }
-    return m
-  })
-const foldRefs = text => { const candidates = []
-  for (const octal of /\\[0-7]/.test(text) ? [false, true] : [false]) {
-    let t = decodeRefs(text, octal); const env = new Map()
-    for (let i = 0, prev = ''; i < 6 && t !== prev; i++) { prev = t; t = foldCalls(t, env); collectEnv(t, env); if (env.size) t = substituteVars(t, env) }
-    candidates.push(t, ...[...env.values()].flatMap(v => Array.isArray(v) ? [v.join(''), v.join('.')] : typeof v === 'string' ? [v] : []))
-  }
-  return candidates
-}
 const subCssRefs = files => Object.entries(files).filter(([, text]) => { subCssRefs.cache ??= new Map()
     if (!subCssRefs.cache.has(text)) subCssRefs.cache.set(text, foldRefs(text).some(c => /sub\.css/i.test(c.replace(/['"`+$\s{}()\[\],;]/g, ''))))
     return subCssRefs.cache.get(text)
@@ -476,9 +332,17 @@ test('#2105 官網 sub.css 引用清單恰釘：site_official 全檔（不挑副
     { 'public/timeline/data.mjs': "link(Buffer.from('c3ViLmNzcw==', 'base64').toString())" }, { 'public/timeline/data.mjs': 'link(String.fromCharCode(115, 117, 98, 46, 99, 115, 115))' }, { 'public/timeline/data.mjs': 'link(String.fromCodePoint(0x73, 0x75, 0x62, 0x2e, 0x63, 0x73, 0x73))' }, { 'public/timeline/data.mjs': "link('ssc.bus'.split('').reverse().join(''))" }, { 'public/timeline/data.mjs': "link([...'ssc.bus'].reverse().join(''))" }, { 'public/timeline/data.mjs': "link('subXcss'.replace('X', '.'))" }, { 'public/timeline/data.mjs': "link('subXcss'.replace(/X/g, '.'))" }, { 'public/timeline/data.mjs': "const href = '\\163ub.css'" }, { 'public/timeline/data.mjs': "const href = 'sub\\56css'" },
     { 'public/timeline/data.mjs': "const b = 'c3ViLmNzcwo='; link(atob(b))" }, { 'public/timeline/data.mjs': "link(atob('c3Vi' + 'LmNzcwo='))" }, { 'public/timeline/data.mjs': "const sep = '.'; link(['sub', 'css'].join(sep))" }, { 'public/timeline/data.mjs': "const r = '.'; link('subXcss'.replace('X', r))" }, { 'public/timeline/data.mjs': 'link(String.fromCharCode(100 + 15, 117, 98, 46, 99, 115, 115))' }, { 'public/timeline/data.mjs': "link(Buffer.from('7375622e637373', 'hex').toString())" }, { 'public/timeline/data.mjs': "link(Buffer.from('c3ViLmNzcw', 'base64url').toString())" }, { 'public/timeline/data.mjs': "const b = 'c3ViLmNzcw=='; const href = atob(b)" }, { 'public/timeline/data.mjs': "link(atob(['c3Vi', 'LmNzcw=='].join('')))" }, { 'public/timeline/data.mjs': "const sep = String.fromCharCode(46); link(['sub', 'css'].join(sep))" },
     { 'public/timeline/data.mjs': "const x = 'X'; link('subXcss'.replace(x, '.'))" }, { 'public/timeline/data.mjs': 'const base = 100; link(String.fromCharCode(base + 15, 117, 98, 46, 99, 115, 115))' }, { 'public/timeline/data.mjs': "link(['sub', 'css'].join(atob('Lg==')))" }, { 'public/timeline/data.mjs': "link('subXcss'.replace('X', atob('Lg==')))" }, { 'public/timeline/data.mjs': "const parts = ['sub', 'css']; const sep = '.'; link(parts.join(sep))" }, { 'public/timeline/data.mjs': "link(atob(atob('YzNWaUxtTnpjdz09')))" }, { 'public/timeline/data.mjs': 'const codes = [115, 117, 98, 46, 99, 115, 115]; link(String.fromCharCode(...codes))' }, { 'public/timeline/data.mjs': 'link(String.fromCharCode(23 * 5, 117, 98, 46, 99, 115, 115))' }, { 'public/timeline/data.mjs': "const parts = ['sub', 'css']; link(parts['join']('.'))" }, { 'public/timeline/data.mjs': "link(['sub', 'css']?.join('.'))" }, { 'public/timeline/data.mjs': "link(String.fromCharCode('s'.charCodeAt(0), 117, 98, 46, 99, 115, 115))" }, { 'public/timeline/data.mjs': "const s = 'subXcss'; const r = '.'; link(s.replace('X', r))" },
+    { 'public/timeline/data.mjs': "link(((['sub', 'css'])).join('.'))" }, { 'public/timeline/data.mjs': "link(('sub').concat('.css'))" }, { 'public/timeline/data.mjs': "link(['sub', 'css'].join?.('.'))" }, { 'public/timeline/data.mjs': "link(atob?.('c3ViLmNzcw=='))" }, { 'public/timeline/data.mjs': "link(atob((('c3ViLmNzcw=='))))" }, { 'public/timeline/data.mjs': "link(['css', 'sub'].reverse().join('.'))" }, { 'public/timeline/data.mjs': "const s = 'ssc.bus'; link(s.split('').reverse().join(''))" }, { 'public/timeline/data.mjs': "link('sub'.concat(...['.', 'css']))" }, { 'public/timeline/data.mjs': "link(['sub', 'css'].join(...['.']))" }, { 'public/timeline/data.mjs': "link('sub'.concat(...'.css'))" },
+    { 'public/timeline/data.mjs': 'link(String.fromCharCode(0b1110011, 1_17, 98, 46, 99, 115, 115))' }, { 'public/timeline/data.mjs': 'link(String.fromCharCode(96 | 19, 117 ^ 0, ~-99, 46 << 0, 99, 115, 115))' }, { 'public/timeline/data.mjs': "link(String.fromCharCode(parseInt('73', 16), parseInt('0x75'), Number('98'), 46, 99, 115, 115))" }, { 'public/timeline/data.mjs': 'link(Buffer.from([115, 117, 98, 46, 99, 115, 115]).toString())' }, { 'public/timeline/data.mjs': 'link(Buffer.from(new Uint8Array([115, 117, 98, 46, 99, 115, 115])).toString())' }, { 'public/timeline/data.mjs': "link(unescape('%u0073ub.css'))" }, { 'public/timeline/data.mjs': "const f = x => x + '.css'; link(f('sub'))" }, { 'public/timeline/data.mjs': "function g(x) { return x + '.css' } link(g('sub'))" }, { 'public/timeline/data.mjs': "link((x => x + '.css')('sub'))" }, { 'public/timeline/data.mjs': "link((1 < 2 ? 'sub' : 'x') + '.css')" },
+    { 'public/timeline/data.mjs': "const o = { h: 'sub' + '.css' }; const { h } = o; link(h)" }, { 'public/timeline/data.mjs': "const p = ['sub' + '.css']; const [h] = p; link(h)" }, { 'public/timeline/data.mjs': "let h; (h = 'sub' + '.css'); link(h)" }, { 'public/timeline/data.mjs': "const a = []; a[0] = 'sub' + '.css'; link(a[0])" }, { 'public/timeline/data.mjs': "const o = {}; o.h = 'sub' + '.css'; link(o.h)" }, { 'public/timeline/data.mjs': "link('subXcss'.replace('X', () => '.'))" }, { 'public/timeline/data.mjs': "link('subXcss'.split(/X/).join('.'))" }, { 'public/timeline/data.mjs': "link(atob('JTczdWIuY3Nz'))" }, { 'public/timeline/data.mjs': "link('%73ub' + '.css')" }, { 'public/timeline/data.mjs': "link(atob(atob(atob(atob(atob(atob(atob('Vm1wR2IyUXhVWGhYV0d4VFlrWndjMVV3V2t0V2JHeDBUbFZPYWxadVFrcFphazVyVlVaV1ZVMUVhejA9')))))))" },
+    { 'public/timeline/data.mjs': "link(['sub', 'css'].map(x => x).join('.'))" }, { 'public/timeline/data.mjs': "link(('sub' + '.css').normalize())" }, { 'public/timeline/data.mjs': 'link(String.fromCharCode(...[115, 117, 98, 46, 99, 115, 115].map(n => n)))' }, { 'public/timeline/data.mjs': "link((null ?? 'sub') + '.css')" }, { 'public/timeline/data.mjs': "link(('sub' || 'x') + '.css')" }, { 'public/timeline/data.mjs': "link(Object.values({ h: 'sub' + '.css' })[0])" }, { 'public/timeline/data.mjs': "link(JSON.parse('{\\\"h\\\":\\\"sub.css\\\"}').h)" }, { 'public/timeline/data.mjs': 'link(new TextDecoder().decode(new Uint8Array([115, 117, 98, 46, 99, 115, 115])))' }, { 'public/timeline/data.mjs': "const o = { get h() { return 'sub' + '.css' } }; link(o.h)" }, { 'public/timeline/data.mjs': "link(['sub', 'css']['jo' + 'in']('.'))" },
+    { 'public/timeline/data.mjs': "link([].join.call(['sub', 'css'], '.'))" }, { 'public/timeline/data.mjs': "link(Reflect.apply([].join, ['sub', 'css'], ['.']))" }, { 'public/timeline/data.mjs': "let h = ''; for (const c of atob('c3ViLmNzcw==')) h += c; link(h)" }, { 'public/timeline/data.mjs': "const make = () => { const s = 'sub'; return () => s + '.css' }; link(make()())" }, { 'public/timeline/data.mjs': "class A { static h = 'sub' + '.css' } link(A.h)" }, { 'public/timeline/data.mjs': "link(new Proxy({}, { get: () => 'sub' + '.css' }).h)" }, { 'public/timeline/data.mjs': "const b = new Uint8Array(7); b[0] = 115; b[1] = 117; b[2] = 98; b[3] = 46; b[4] = 99; b[5] = 115; b[6] = 115; link(new TextDecoder().decode(b))" }, { 'public/timeline/data.mjs': "link(Function('return \"sub\" + \".css\"')())" }, { 'public/timeline/data.mjs': 'link(String.raw`sub${\'.\'}css`)' }, { 'public/timeline/data.mjs': "const { atob: a } = globalThis; link(a('c3ViLmNzcw=='))" },
     { 'firebase.json': '{"hosting":{"rewrites":[{"source":"/x.css","destination":"/sub.css"}]}}' }, { 'firebase.json': '{"hosting":{"rewrites":[{"source":"/x.css","destination":"/\\u0073ub.css"}]}}' },
   ]) assert.ok(subCssRefs({ ...files, ...evil }).length > 3, '新增引用要抓到：' + JSON.stringify(evil))
   assert.deepEqual(subCssRefs({ 'public/index.html': '<link rel="stylesheet" href="/home.css">' }), [], '只提 home.css 不誤殺')
+  for (const inert of [
+    { 'public/timeline/data.mjs': "const p = ['sub', 'css']; const sep = '-'; link(p.join(sep))" }, { 'public/timeline/data.mjs': "link(['sub', 'css'].join('-'))" }, { 'public/timeline/data.mjs': "link('subXcss'.split('X', 1).join('.'))" }, { 'public/timeline/data.mjs': "const p = ['sub', 'css']; link(p.length)" }, { 'public/timeline/data.mjs': "link('sub'.concat('-', 'css'))" }, { 'public/timeline/data.mjs': "const atob = x => 'home.css'; link(atob('c3ViLmNzcw=='))" }, { 'public/timeline/data.mjs': "const j = ['sub', 'css'].join; link(j('.'))" },
+  ]) assert.deepEqual(subCssRefs(inert), [], '組不出 sub.css 的寫法不誤殺：' + JSON.stringify(inert))
   const tmp = fs.mkdtempSync(path.join(root, 'test/.tmp-sub-refs-'))
   try {
     for (const rel of ['evil.HTML', 'evil.json', 'evil.svg', 'evil.txt', 'evil']) fs.writeFileSync(path.join(tmp, rel), '<link href="/sub&period;css">')
