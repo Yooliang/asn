@@ -8,7 +8,7 @@ import { createEventHub } from './event-hub.mjs'
 import { createCoreTimers } from './core-timers.mjs'
 import { isAvatarDataUrl, partnerAvatarKey } from '../avatar/avatar.mjs'
 import { renamedInfo } from '../partner/rename.mjs'
-import { asnByNode, asnLastByNode, cloudOnlineNodes } from '../device/presence.mjs'
+import { asnByNode, asnLastByNode, cloudOnlineNodes, cloudStateByNode } from '../device/presence.mjs'
 import { deviceNameOf, nodeNamesOf, nodeFactsOf, unnamedLabelOf } from '../device/device-known.mjs'
 import { WAKE_ENGINES, partnerEngine } from '../partner/partner-ops.mjs'
 import { coalesced, overlayLocal } from '../partner/local-status.mjs'
@@ -111,7 +111,7 @@ export class AsnCore {
     this.nodeOrder = []
     this.nodeFacts = {}
     this.nodeNames = {}
-    this.asn = {}; this.asnLast = {}; this.cloudOnline = []
+    this.asn = {}; this.asnLast = {}; this.cloudOnline = []; this.cloudState = {}
     this.avatars = new Map()
     this.conn = 'connecting'
     this.connWhy = ''
@@ -203,7 +203,7 @@ export class AsnCore {
     catch (e) { this.log(`list failed: ${e.message}`); this.listFailed = true; this.#setConn('off', connReason(e)); this.emit('state'); return }
     const locals = await this.#readLocal()
     this.nodeOrder = (Array.isArray(members) ? members : []).map(m => m?.id).filter(x => typeof x === 'string')
-    this.asn = asnByNode(members); this.asnLast = asnLastByNode(members); this.cloudOnline = cloudOnlineNodes(members)
+    this.asn = asnByNode(members); this.asnLast = asnLastByNode(members); this.cloudOnline = cloudOnlineNodes(members); this.cloudState = cloudStateByNode(members)
     this.nodeNames = nodeNamesOf(members)
     this.nodeFacts = nodeFactsOf(members)
     const skipped = []
@@ -764,9 +764,8 @@ export class AsnCore {
   logOf(id) { return this.logs.get(id) ?? [] }
   paneViewOf(id) { return this.logOf(id).slice(-(this.viewBase + (this.olderExtra.get(id) ?? 0))) }
   viewOf(id) { return this.logOf(id).slice(-(VIEW_BASE + (this.olderExtra.get(id) ?? 0))) }
-  snapshot() { return { conn: this.conn, connWhy: this.connWhy, unnumbered: this.unnumbered.length, unnumberedList: this.unnumbered.map(u => ({ node: u.node, name: u.name })), windowName: this.windowName, selfNode: this.selfNode, nodeOrder: [...this.nodeOrder], nodeNames: { ...this.nodeNames }, nodeFacts: { ...this.nodeFacts }, asn: this.asn, asnLast: this.asnLast, cloudOnline: this.cloudOnline, friends:[...this.friends.values()].map(f => ({ ...f })) } }
+  snapshot() { return { conn: this.conn, connWhy: this.connWhy, unnumbered: this.unnumbered.length, unnumberedList: this.unnumbered.map(u => ({ node: u.node, name: u.name })), windowName: this.windowName, selfNode: this.selfNode, nodeOrder: [...this.nodeOrder], nodeNames: { ...this.nodeNames }, nodeFacts: { ...this.nodeFacts }, asn: this.asn, asnLast: this.asnLast, cloudOnline: this.cloudOnline, cloudState: this.cloudState, friends:[...this.friends.values()].map(f => ({ ...f })) } }
 
-  // ---------- 存檔 ----------
   #scheduleSave() { if (!this.saveTimer) this.saveTimer = setTimeout(() => { this.saveTimer = null; void this.flush() }, 300) }
   async flush() {
     if (this.saveTimer) { clearTimeout(this.saveTimer); this.saveTimer = null }
