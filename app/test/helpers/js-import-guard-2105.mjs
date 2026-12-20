@@ -280,6 +280,9 @@ export const stripJsComments = source => {
   for (const [start, stop] of comments) { out += source.slice(last, start) + source.slice(start, stop).replace(/[^\n\r\u2028\u2029]/g, ' '); last = stop }
   return out + source.slice(last)
 }
+const ATTR_ENTITIES = { quot: '"', apos: "'", amp: '&', lt: '<', gt: '>' }
+const decodeAttrEntities = text => text.replace(/&(?:#([0-9]+);?|#[xX]([0-9a-fA-F]+);?|(quot|apos|amp|lt|gt);)/g, (m, dec, hex, named) => named ? ATTR_ENTITIES[named] : String.fromCodePoint(Math.min(parseInt(dec ?? hex, dec ? 10 : 16), 0x10ffff)))
+export const stripHtmlComments = (text, maskCss) => text.replace(/<!--[\s\S]*?-->|(<script\b(?:[^>"']|"[^"]*"|'[^']*')*>)([\s\S]*?)(?:<\/script\s*>|$)|(<style\b(?:[^>"']|"[^"]*"|'[^']*')*>)([\s\S]*?)(?:<\/style\s*>|$)/gi, (m, a, b, c, d) => b !== undefined ? a + stripJsComments(b) + '</script>' : d !== undefined ? c + maskCss(d) + '</style>' : ' ').replace(/(\bon\w+\s*=\s*")([^"]*)(")/gi, (_, a, b, c) => a + stripJsComments(decodeAttrEntities(b)) + c).replace(/(\bon\w+\s*=\s*')([^']*)(')/gi, (_, a, b, c) => a + stripJsComments(decodeAttrEntities(b)) + c)
 export const boundNames = tokens => {
   const bound = new Set(), value = i => tokens[i]?.value, kind = i => tokens[i]?.kind
   const matching = start => {
