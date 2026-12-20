@@ -50,7 +50,7 @@ test('守門：樞紐用 notifyPlan 決定聲音與右下角通知，存檔寫 n
   const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /const plan = notifyPlan\(n, \{ caps, notifyPrefs: notifyPrefs\.value, status: me\.status \}\)/)
   assert.match(js, /if \(plan\.sound\) SOUNDS\[plan\.sound\]/)
-  assert.match(js, /if \(plan\.toast\) notifyToast\(n, /)
+  assert.match(js, /if \(plan\.toast \|\| \(n\.kind === 'context' && caps\.desktopToast\)\) notifyToast\(n, [^\n]*\{ recordOnly: !plan\.toast \}\)/)
   assert.match(js, /notify: notifyPrefs\.value, skin: skin\.value, frame:/)
   assert.match(js, /notifyFromSaved\(savedMe\)/)
   assert.match(js, /\bfile: \(\) =>/, '收到檔案有自己的聲音')

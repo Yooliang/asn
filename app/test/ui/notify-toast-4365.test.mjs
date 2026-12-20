@@ -56,7 +56,7 @@ test('#4365 右下角小視窗：設定關掉就不跳；開不起來只寫 log�
 test('#4365 右下角小視窗：清單頁有註冊出口、新通知走 notify', () => {
   const list = jsSource('ui/pages/list/list.js')
   assert.match(list, /registerSink\('F', toastSink\(windowApi, \{ isOn: \(\) => caps\.desktopToast && notifyPrefs\.value\.toast !== false \}\)\)/)
-  assert.match(list, /if \(plan\.toast\) notifyToast\(n,/)
+  assert.match(list, /if \(plan\.toast \|\| \(n\.kind === 'context' && caps\.desktopToast\)\) notifyToast\(n,[^\n]*\{ recordOnly: !plan\.toast \}\)/)
 })
 
 test('#4365 右下角小視窗：只有「上下文快滿」同時進通知分頁', () => {
