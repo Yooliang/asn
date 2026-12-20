@@ -388,7 +388,6 @@ test('#5510 雲端詳情也有 ASN 版本區：有版本顯示版號與最新/�
     assert.equal(v.be.count('update_remote_status'), 0, '雲端不查遠端更新狀態')
   } finally { v.done() }
 
-  // 守 cloudView 路徑：電腦詳情讀不到遠端狀態時多一行提示，雲端走 cloudView 不該帶那行（拿掉 cloud 分流就會紅）
   const w = open(rowOf('Q', '0.3.8'), { backend: { fail: { update_remote_status: '連不上' } } })
   try {
     await w.show()

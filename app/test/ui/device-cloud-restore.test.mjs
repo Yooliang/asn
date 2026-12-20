@@ -1,6 +1,3 @@
-// 雲端代理的標示在「名單還沒回來」時不能掉（#2867 審查）：冷啟動、斷網、離線超過 30 天不在名單上時，好友是從本機存檔還原的，
-// 存檔要帶 cloudNode，設備樹才認得它是雲端代理、不把這台看成「只剩 claude／agent 引擎的自己的機器」而洗掉本機記憶。
-// 另外名單每次都重新說明節點是不是雲端代理，舊列的 cloudNode 不能殘留；machine 是雲端代理、送過帳號回報仍標雲端（#3408）；它自己送在線/版本回報也仍是雲端（#5510）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { AsnCore, restoredFriendOf, savedFriendOf } from '../../ui/lib/core/core.mjs'
