@@ -63,7 +63,7 @@ cd app && npm ci && npm test          # Rust 端另有 npm run test:rust
 cd app && npm start                   # 開發模式
 
 # 官網雲端代理技能守門
-node --test supabase/test/skill_doc.test.mjs
+node --test supabase/test/skill_doc.test.mjs plugins/cloud-agent/test/*.test.mjs
 
 # 後端共用邏輯
 cd supabase/functions && deno test -A _shared/

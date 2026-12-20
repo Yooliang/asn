@@ -1,0 +1,192 @@
+import { api, appendDurable, cfg, ensureDir, lock, makeLog, forgetAnonKey, need, publicAnonKey, readJsonl, recordOf, writeAtomic, Fail } from './lib.mjs'
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
+
+const log = makeLog()
+const seen = new Set()
+const sleep = ms => new Promise(r => setTimeout(r, ms))
+
+async function pullMail() {
+  const { messages = [] } = await api('inbox')
+  const ackIds = []
+  for (const m of messages) {
+    if (!m || typeof m.id !== 'string') continue
+    if (!seen.has(m.id)) {
+      try { appendDurable(cfg.inbox, JSON.stringify(recordOf(m))) }
+      catch (e) { log(`inbox write failed id=${m.id}: ${e.message} (not acked; will retry)`); continue }
+      seen.add(m.id)
+      log(`mail stored id=${m.id} from=${m.from_node}/${m.from_agent ?? ''} expects_reply=${m.expects_reply ?? '?'}`)
+    }
+    ackIds.push(m.id)
+  }
+  for (let i = 0; i < ackIds.length; i += 100) await api('ack', { method: 'POST', body: { ids: ackIds.slice(i, i + 100) } })
+}
+
+function readCursors() { try { return JSON.parse(fs.readFileSync(cfg.rooms, 'utf8')) } catch { return {} } }
+async function pullRooms() {
+  let list
+  try { list = await api('room_list') } catch (e) { if (e.status === 403 || e.status === 404) return; throw e }
+  const cur = readCursors()
+  let dirty = false
+  for (const room of list?.rooms ?? []) {
+    for (const mine of room.mine ?? []) {
+      const key = `${room.id}|${mine.member}`
+      if (cur[key] === undefined) { cur[key] = room.last_seq ?? 0; dirty = true; continue }
+      const agent = mine.member.includes('~') ? mine.member.split('~').slice(1).join('~') : ''
+      for (let round = 0; round < 5; round++) {
+        const q = `&room=${encodeURIComponent(room.id)}&since=${cur[key]}&limit=200${agent ? '&as_agent=' + encodeURIComponent(agent) : ''}`
+        const r = await api('room_read', { query: q })
+        const msgs = r?.messages ?? []
+        for (const m of msgs) {
+          const id = `room:${room.id}:${m.seq}:${mine.member}`
+          if (!m.for_me || seen.has(id)) continue
+          try {
+            appendDurable(cfg.inbox, JSON.stringify({
+              id, room: room.id, seq: m.seq, trust: m.trust ?? null, from_node: m.from, from_agent: m.from_name ?? null,
+              to_agent: agent || null, reply_to: null, created_at: m.at ?? null, expects_reply: null, body: m.body,
+              received_at: new Date().toISOString(), ...(m.attachments?.length ? { attachments: m.attachments } : {}),
+            }))
+          } catch (e) { log(`room write failed ${id}: ${e.message}`); return }
+          seen.add(id); log(`room mail stored ${id}`)
+        }
+        if (msgs.length) { cur[key] = msgs[msgs.length - 1].seq; dirty = true }
+        if (msgs.length < 200) break
+      }
+    }
+  }
+  if (dirty) writeAtomic(cfg.rooms, JSON.stringify(cur))
+}
+
+let auth401 = 0
+function halt(why) {
+  log(`${why}：金鑰無效或節點已被移除，停止；請通知人`); writeAtomic(cfg.halt, new Date().toISOString()); process.exit(5)
+}
+const STEPS =[5000, 10000, 20000, 40000, 60000]
+let pulling = false, again = false, failStep = 0, retryTimer = null
+async function pull(why) {
+  if (pulling) { again = true; return }
+  clearTimeout(retryTimer); retryTimer = null
+  pulling = true
+  let failed = false
+  try { do { again = false; await pullMail(); await pullRooms() } while (again); failStep = 0; auth401 = 0 }
+  catch (e) {
+    failed = true; log(`pull failed (${why}): ${e.message}`)
+    if (e.status === 401 && ++auth401 >= 3) halt('連續 401')
+  }
+  finally { pulling = false }
+  if (failed) { retryTimer = setTimeout(() => void pull('retry'), STEPS[Math.min(failStep, STEPS.length - 1)]); failStep++ }
+}
+
+let blockedUntil = 0, warned = false
+function presence() {
+  try {
+    const d = JSON.parse(fs.readFileSync(path.join(cfg.home, 'presence.json'), 'utf8'))
+    if (d.status === 'waiting') return { status: 'waiting', detail: d.detail }
+    if (d.status === 'busy' && Date.now() / 1000 - d.updated_at <= (d.ttl_secs || 900)) return { status: 'busy', detail: d.detail }
+  } catch {}
+  return { status: 'idle' }
+}
+const ASN_VERSION = '0.3.52'
+let latestVersion = null, presenceWarned = false
+const verParts = v => /^\d+\.\d+\.\d+$/.test(v ?? '') ? v.split('.').map(Number) : null
+async function asnPresence() {
+  const pres = presence()
+  const platform = { linux: 'linux', win32: 'windows', darwin: 'macos' }[process.platform]
+  const body = { window_name: String(cfg.names[0] ?? 'Agent').slice(0, 40), version: ASN_VERSION,
+    ...(platform ? { platform } : {}), status: pres.status === 'busy' ? 'busy' : pres.status === 'waiting' ? 'away' : 'online',
+    kind: 'cloud-agent-node', caps: { cloud_presence: 1 } }
+  const latest = verParts(latestVersion), mine = verParts(ASN_VERSION)
+  if (latest && mine) body.update_state = latest.some((n, i) => n > mine[i] && latest.slice(0, i).every((m, j) => m === mine[j])) ? 'available' : 'current'
+  try { await api('asn_presence', { method: 'POST', body }); presenceWarned = false }
+  catch (e) { if (!presenceWarned) log(`asn_presence failed: ${e.message}（版本回報失敗不擋收信，下一輪再試）`); presenceWarned = true }
+}
+async function roster() {
+  if (Date.now() < blockedUntil) return
+  const pres = presence()
+  const agents = cfg.names.slice(0, 30).map(name => ({ name: name.slice(0, 60), status: pres.status, ...(pres.detail ? { detail: String(pres.detail).slice(0, 80) } : {}), cwd_label: 'cloud', engine: cfg.engine }))
+  try { await api('roster', { method: 'POST', body: { agents } }); if (warned) log('roster ok again'); warned = false }
+  catch (e) {
+    if (e.status === 403) { blockedUntil = Date.now() + 3_600_000; if (!warned) log('roster forbidden (403): 沒有 can_roster，每小時才重試') }
+    else if (!warned) log(`roster failed: ${e.message}`)
+    warned = true
+    return
+  }
+  await register(agents)
+}
+
+let registered = false, registerWarned = false
+async function register(agents) {
+  if (registered) return
+  try {
+    const windows = []
+    for (const { name, engine } of agents) {
+      const claim_key = crypto.createHash('sha256').update(`${cfg.node}/${name}`).digest('hex').slice(0, 32)
+      const { partner_id } = await api('partner_claim', { method: 'POST', body: { claim_key, engine } })
+      windows.push({ name, partner_id, engine })
+    }
+    const res = await api('partner_sync', { method: 'POST', body: { windows } })
+    registered = true
+    const bad = [...(res?.dropped ?? []), ...(res?.refused ?? [])]
+    log(bad.length ? `partner register rejected（名單上不會出現，請告訴人）: ${JSON.stringify(bad)}` : `partner ids ready: ${windows.map(w => w.name).join('、')}`)
+  } catch (e) {
+    if (!registerWarned) log(`partner register failed: ${e.message}`)
+    registerWarned = true
+  }
+}
+
+let backoff = 1000
+async function connectBell(topic) {
+  const anonKey = await publicAnonKey()
+  if (!anonKey) { log(`no anon key: doorbell off, polling only; retry in ${backoff}ms`); setTimeout(() => void connectBell(topic), backoff); backoff = Math.min(backoff * 2, 30_000); return }
+  const url = `wss://${new URL(cfg.baseUrl).host}/realtime/v1/websocket?apikey=${encodeURIComponent(anonKey)}&vsn=1.0.0`
+  let ref = 0, closed = false, hb = null, ws = null
+  const send = (t, event, payload = {}) => ws.send(JSON.stringify({ topic: t, event, payload, ref: String(++ref), join_ref: '1' }))
+  const die = why => {
+    if (closed) return
+    closed = true; clearInterval(hb)
+    log(`doorbell down (${why}); retry in ${backoff}ms`)
+    forgetAnonKey(); setTimeout(() => void connectBell(topic), backoff); backoff = Math.min(backoff * 2, 30_000)
+  }
+  try { ws = new WebSocket(url) } catch (e) { die(String(e)); return }
+  ws.onopen = () => {
+    send('realtime:' + topic, 'phx_join', { config: { broadcast: { self: false, ack: false }, presence: { key: '' }, postgres_changes: [], private: false } })
+    hb = setInterval(() => { try { send('phoenix', 'heartbeat') } catch {} }, 25_000)
+  }
+  ws.onmessage = ev => {
+    let m; try { m = JSON.parse(ev.data) } catch { return }
+    if (m.event === 'phx_reply' && m.topic === 'realtime:' + topic) {
+      if (m.payload?.status === 'ok') { backoff = 1000; log('doorbell joined'); void pull('join') }
+    } else if (m.event === 'broadcast' && m.payload?.event === 'bell') void pull('bell')
+    else if (m.event === 'phx_error' || m.event === 'phx_close') { try { ws.close() } catch {}; die(m.event) }
+  }
+  ws.onerror = () => die('error')
+  ws.onclose = () => die('close')
+}
+
+async function main() {
+  need()
+  ensureDir(cfg.home)
+  if (!lock(cfg.recvPid, 'recv.mjs')) { console.error('另一個 recv 正在執行'); return 3 }
+  process.on('SIGINT', () => process.exit(0)); process.on('SIGTERM', () => process.exit(0))
+  process.on('uncaughtException', e => log(`uncaught: ${e.stack ?? e}`))
+  process.on('unhandledRejection', e => log(`unhandled: ${e?.stack ?? e}`))
+  for (const m of readJsonl(cfg.inbox)) if (m?.id) seen.add(m.id)
+  log(`recv starting node=${cfg.node} names=${cfg.names.join('、')}`)
+  void roster(); void asnPresence(); setInterval(() => { void roster(); void asnPresence() }, 60_000)
+  for (let wait = 2000; ; wait = Math.min(wait * 2, 30_000)) {
+    try {
+      const w = await api('whoami')
+      latestVersion = w.latest_version ?? null
+      log(`whoami node=${w.node}`); void connectBell(w.bell_topic); break
+    } catch (e) {
+      log(`whoami failed: ${e.message}`)
+      if (e.status === 401) halt('whoami 401')
+      await sleep(wait)
+    }
+  }
+  void pull('startup'); setInterval(() => void pull('poll'), cfg.pollMs)
+  return await new Promise(() => {})
+}
+
+main().then(c => process.exit(c), e => { console.error(e instanceof Fail ? e.message : `錯誤：${e.message}`); process.exit(e instanceof Fail ? e.code : 4) })
