@@ -137,7 +137,7 @@ export const AsnDeviceDetail = {
           <div class="m-card">
             <div class="m-dv-devrow">
               <span class="m-dv-devname">
-                <b v-if="dev.asnVersion">{{ dev.asnVersion }}</b><small class="m-fine" v-else-if="!(asnUpdate && asnUpdate.busy)">{{ IDENTITY_TEXT.noVersion }}</small>
+                <b v-if="dev.asnVersion">{{ dev.asnVersion }}</b><small class="m-fine" v-else-if="!(asnUpdate && asnUpdate.busy)">{{ IDENTITY_TEXT.noVersion }}</small><small class="m-fine" v-if="dev.asnVersion && dev.cloudKind">{{ dev.cloudKind }}</small>
                 <span class="m-dv-btns" v-if="asnUpdate && asnUpdate.line"><asn-status :kind="asnUpdate.err ? 'fail' : asnUpdate.busy ? 'busy' : 'empty'" :role="asnUpdate.err ? 'alert' : 'status'" :text="asnUpdate.line"></asn-status><asn-help v-if="asnUpdate.help" :key="dev.key" :text="asnUpdate.help" :label="asnUpdate.helpLabel"></asn-help></span>
                 <small class="m-fine" v-if="asnUpdate && asnUpdate.hint">{{ asnUpdate.hint }}</small>
               </span>
