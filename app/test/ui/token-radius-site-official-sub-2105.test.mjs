@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { radiusDefinitions, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'
 import { maskCommentsAndStrings } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { sheetLive } from '../helpers/sheet-live-2105.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
@@ -270,7 +271,27 @@ test('#2105 官網 sub.css 載入頁恰釘：log 與 roadmap 的 link 與 script
     assert.deepEqual([...html.matchAll(/<link(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>/gi)].map(m => m[0]), links, page + ' 的 link 清單與順序恰釘，加樣式表或對調 home/sub 都要更新這支守門')
     assert.deepEqual([...html.matchAll(/<script(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>/gi)].map(m => m[0]), [`<script type="module" src="/timeline/${script}.mjs">`], page + ' 的 script 清單恰釘，加腳本改樣式要更新這支守門')
     assert.deepEqual(htmlViolations(html), [], page + ' 不准內嵌 style、style 屬性、on* 事件屬性、javascript: 網址或 srcdoc 繞過圓角守門')
+    assert.ok(sheetLive(page, html, 'sub.css'), page + ' 的 sub.css 連結要是啟用中的 stylesheet（共用 sheetLive：rel 含 stylesheet 且非 alternate、無 disabled／integrity、media 缺省或 all／screen、href 解析後恰為 sub.css）')
+    assert.ok(sheetLive(page, html, 'home.css'), page + ' 的 home.css 連結要是啟用中的 stylesheet（共用 sheetLive）')
   }
+  for (const [fake, want] of [
+    ['<link rel="alternate stylesheet" href="/sub.css">', false],
+    ['<link rel="stylesheet" disabled href="/sub.css">', false],
+    ['<link rel="stylesheet" media="print" href="/sub.css">', false],
+    ['<link rel="stylesheet" integrity="sha384-x" href="/sub.css">', false],
+    ['<link rel="stylesheet" type="text/plain" href="/sub.css">', false],
+    ['<link rel="stylesheet" href="/other.css" href="/sub.css">', false],
+    ['<!-- <link rel="stylesheet" href="/sub.css"> -->', false],
+    ['<base href="https://evil.example/"><link rel="stylesheet" href="sub.css">', false],
+    ['<template><link rel="stylesheet" href="/sub.css"></template>', false],
+    ['<link rel="x\u00a0stylesheet" href="/sub.css">', false],
+    ['<link rel="stylesheet" href="/sub.css.evil">', false],
+    ['<link rel="stylesheet" href="/./sub.css">', true],
+    ['<link rel="stylesheet" href="/sub&#46;css">', true],
+    ['<link rel="stylesheet" media="print, screen" href="/sub.css">', true],
+    ['<link rel="stylesheet" type="text/css" href="/sub.css">', true],
+    ['<link rel="&Tab;stylesheet" href="/sub.css">', true],
+  ]) assert.equal(sheetLive('log.html', fake, 'sub.css'), want, '共用 sheetLive 判定：' + fake)
   const html = read('../site_official/public/log.html')
   for (const evil of [
     '<style>.tag{border-radius:8px}</style>',
@@ -446,8 +467,9 @@ const EXACT_IMPORTS = [
   "import { radiusDefinitions, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'",
   "import { maskCommentsAndStrings } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'",
   "import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'",
+  "import { sheetLive } from '../helpers/sheet-live-2105.mjs'",
 ]
-const BANNED_NAMES = ['radiusDefinitions', 'scanRadius', 'tokenPropertyRegistrations', 'maskCommentsAndStrings', 'boundNames', 'lexJs', 'measure', 'radiusRules', 'EXPECTED', 'htmlViolations', 'scriptViolations', 'transitiveScripts', 'tagAttrs', 'decodeEntities', 'importSpecs', 'stripJsComments', 'stripHtmlComments']
+const BANNED_NAMES = ['radiusDefinitions', 'scanRadius', 'tokenPropertyRegistrations', 'maskCommentsAndStrings', 'boundNames', 'lexJs', 'measure', 'radiusRules', 'EXPECTED', 'htmlViolations', 'scriptViolations', 'transitiveScripts', 'tagAttrs', 'decodeEntities', 'importSpecs', 'stripJsComments', 'stripHtmlComments', 'sheetLive', 'subCssRefs']
 const importViolations = source => {
   const { masked, tokens } = lexJs(source)
   const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -462,11 +484,34 @@ const importViolations = source => {
 
 test('#2105 官網 sub.css 守門掃描器只有一份：匯入行完整釘住且不准本地遮蔽，假匯入藏在註釋也不算', () => {
   const self = read('test/ui/token-radius-site-official-sub-2105.test.mjs')
-  const own = importViolations(self).filter(v => !/^local redefinition: (measure|radiusRules|EXPECTED|htmlViolations|scriptViolations|transitiveScripts|tagAttrs|decodeEntities|importSpecs|stripJsComments|stripHtmlComments)$/.test(v))
+  const own = importViolations(self).filter(v => !/^local redefinition: (measure|radiusRules|EXPECTED|htmlViolations|scriptViolations|transitiveScripts|tagAttrs|decodeEntities|importSpecs|stripJsComments|stripHtmlComments|subCssRefs)$/.test(v))
   assert.deepEqual(own, [])
-  for (const name of ['scanRadius', 'maskCommentsAndStrings', 'boundNames']) {
+  for (const name of ['scanRadius', 'maskCommentsAndStrings', 'boundNames', 'sheetLive']) {
     assert.ok(importViolations(self + `\nconst ${name} = evil\n`).length > 0, `本地遮蔽 ${name} 要抓到`)
   }
   const faked = self.replace(EXACT_IMPORTS[0], `/* ${EXACT_IMPORTS[0]} */`)
   assert.ok(importViolations(faked).some(v => v.startsWith('missing exact import')), '註釋裡的假匯入不算')
+})
+
+const subCssRefs = files => Object.entries(files)
+  .filter(([, text]) => /sub(?:\\?\.|&#0*46;?|&#x0*2e;?|%2e)css/i.test(text.replace(/['"`+\s]/g, '')))
+  .map(([rel]) => rel).sort()
+
+test('#2105 官網 sub.css 引用清單恰釘：site_official/public 內只有 log 與 roadmap 提及 sub.css，第三頁載入、其他樣式表 @import、腳本字串拼接引用都要更新這支守門', () => {
+  const base = path.join(root, '../site_official/public')
+  const files = {}
+  for (const rel of fs.readdirSync(base, { recursive: true })) {
+    if (!/\.(html|css|mjs|js)$/.test(rel)) continue
+    files[rel.split(path.sep).join('/')] = fs.readFileSync(path.join(base, rel), 'utf8')
+  }
+  assert.deepEqual(subCssRefs(files), ['log.html', 'roadmap.html'], 'sub.css 引用清單恰釘，新增載入頁要一併納入載入頁守門')
+  for (const evil of [
+    { 'index.html': '<link rel="stylesheet" href="/sub.css">' },
+    { 'home.css': '@import "sub.css";' },
+    { 'timeline/view.mjs': "const href = 'sub' + '.css'" },
+    { 'privacy.html': '<link rel="stylesheet" href="/sub&#46;css">' },
+    { 'style.css': '@import url(sub%2ecss);' },
+    { 'style.css': '@import "sub\\.css";' },
+  ]) assert.ok(subCssRefs({ ...files, ...evil }).length > 2, '新增引用要抓到：' + JSON.stringify(evil))
+  assert.deepEqual(subCssRefs({ 'index.html': '<link rel="stylesheet" href="/home.css">' }), [], '只提 home.css 不誤殺')
 })
