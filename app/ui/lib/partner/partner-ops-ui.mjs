@@ -106,7 +106,10 @@ export function createOpRunner({ api, state, onDone = () => {}, onRecord = () =>
     const name = friend.nick || friend.agent || ''
     const put = view => { if (view?.phase !== 'failed' && token.get(id) === mine && current === id) state.runs = setRun(state.runs, id, { op, name, view, seq: mine }) }
     put(opProgressView(null, { op }))
-    const v = await run(api, friend, op, input, { onUpdate: put })
+    const setHanding = on => { const { [id]: _drop, ...rest } = state.handing ?? {}; state.handing = on ? { ...rest, [id]: true } : rest }
+    if (op === 'handover') setHanding(true)
+    let v
+    try { v = await run(api, friend, op, input, { onUpdate: put }) } finally { if (op === 'handover') setHanding(false) }
     if (!v) return v
     const live = token.get(id) === mine
     const rec = opLineNote({ op, name, seq: mine, view: v })

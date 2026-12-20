@@ -4,6 +4,7 @@ import { mountComponent } from '../helpers/render.mjs'
 import '../helpers/saved-loc-pane.mjs'
 import { handoverDue } from '../../ui/lib/account/context-usage.mjs'
 import { OP_LABEL } from '../../ui/lib/partner/partner-ops.mjs'
+import { createOpRunner } from '../../ui/lib/partner/partner-ops-ui.mjs'
 
 const { ChatPane } = await import('../../ui/lib/chat/chatpane.mjs')
 
@@ -59,13 +60,13 @@ test('#5501 第二片：按下按鈕走換班接手出口（帶那位夥伴）�
   try {
     await p.m.trigger(p.m.find('.asn-handover button'), 'click')
     assert.deepEqual(p.calls, [['M1/p1', 'click']])
-    await p.set({ opNote: { phase: 'working', done: false, text: '夥伴一：正在處理…' } })
+    await p.set({ handoverBusy: true })
     const btn = p.m.find('.asn-handover button')
     assert.equal(btn.disabled, true)
     assert.equal(btn.textContent.trim(), '換班中…')
     await p.m.trigger(btn, 'click')
     assert.equal(p.calls.length, 1, '進行中不能再按')
-    await p.set({ opNote: { phase: 'failed', done: true, text: '夥伴一：沒有成功' } })
+    await p.set({ handoverBusy: false })
     assert.equal(p.m.find('.asn-handover button').disabled, false)
   } finally { p.m.unmount() }
 })
@@ -76,5 +77,49 @@ test('#5501 第二片：換班完成（用量歸零）卡片自己消失', async
     assert.ok(p.card())
     await p.set({ friend: friend({ contextPct: 3 }) })
     assert.equal(p.card(), null)
+  } finally { p.m.unmount() }
+})
+
+test('#5501 第二片：別的操作進行中卡片不寫換班中；有人換班時才算換班中', async () => {
+  const p = await pane()
+  try {
+    await p.set({ opNote: { phase: 'working', done: false, text: '夥伴一：正在處理…' } })
+    const btn = p.m.find('.asn-handover button')
+    assert.equal(btn.disabled, false)
+    assert.equal(btn.textContent.trim(), OP_LABEL.handover)
+  } finally { p.m.unmount() }
+})
+
+test('#5501 第二片：甲換班中，乙也開始換班，甲仍算換班中；各自結束各自解除', async () => {
+  const gates = {}
+  const run = (api, f) => new Promise(res => { gates[f.id] = () => res({ phase: 'done', done: true, text: '完成' }) })
+  const state = { runs: {} }
+  const runner = createOpRunner({ api: {}, state, run })
+  const a = { id: 'M1/pa', nick: '甲' }, b = { id: 'M1/pb', nick: '乙' }
+  const pa = runner.start(a, 'handover', {}), pb = runner.start(b, 'handover', {})
+  assert.deepEqual(Object.keys(state.handing).sort(), [a.id, b.id])
+  gates[b.id](); await pb
+  assert.deepEqual(Object.keys(state.handing), [a.id])
+  gates[a.id](); await pa
+  assert.deepEqual(Object.keys(state.handing), [])
+  const pr = runner.start(a, 'rename', {}); assert.equal(state.handing[a.id], undefined); gates[a.id](); await pr
+})
+
+test('#5501 第二片：人停在最底部時卡片升出來，畫面跟著捲到最底', async () => {
+  const p = await pane({ friend: friend({ contextPct: 3 }) })
+  try {
+    await new Promise(r => setTimeout(r, 400))
+    const box = p.m.find('.msgs')
+    let top = 0
+    Object.defineProperty(box, 'clientHeight', { configurable: true, get: () => 400 })
+    Object.defineProperty(box, 'scrollHeight', { configurable: true, get: () => 400 + (box.querySelector('.asn-askbox') ? 138 : 0) })
+    Object.defineProperty(box, 'scrollTop', { configurable: true, get: () => top, set: v => { top = Math.max(0, Math.min(v, 400 + (box.querySelector('.asn-askbox') ? 138 : 0) - 400)) } })
+    box.getBoundingClientRect = () => ({ top: 0, bottom: 400 })
+    const realFind = box.querySelector.bind(box)
+    box.querySelector = sel => { const el = realFind(sel); if (el && sel === '.asn-askbox') el.getBoundingClientRect = () => ({ top: 262 - top, bottom: 400 - top }); return el }
+    p.P.friend.contextPct = 92
+    await settle(p.m)
+    await new Promise(r => setTimeout(r, 50))
+    assert.equal(top, 138, '卡片升出來後要捲到最底，看得到卡片')
   } finally { p.m.unmount() }
 })
