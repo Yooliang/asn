@@ -87,3 +87,26 @@ async fn 請求不帶任何內容() {
     h.core.tick(T0 + 1_000 + GRACE).await;
     assert_eq!(asked(&h), vec![json!({})]);
 }
+
+#[tokio::test]
+async fn 電腦睡過整段寬限期_醒來時間直接跳七十分鐘_仍然送出一次() {
+    let mut h = rig(false).await;
+    h.core.tick(T0 + 1_000).await;
+    h.core.tick(T0 + 1_000 + 4_200_000).await;
+    assert_eq!(asked(&h).len(), 1, "{:?}", asked(&h));
+    assert!(!h.core.log.has("不再通知"));
+    h.core.tick(T0 + 1_000 + 4_300_000).await;
+    assert_eq!(asked(&h).len(), 1, "送成功就只送一次");
+}
+
+#[tokio::test]
+async fn 時間跳過一小時且送過失敗_才放棄_紀錄講明() {
+    let mut h = rig(false).await;
+    h.fr.st.lock().unwrap().no_plugin_status = 503;
+    h.core.tick(T0 + 1_000).await;
+    h.core.tick(T0 + 1_000 + 4_300_000).await;
+    assert_eq!(asked(&h).len(), 1, "放棄前至少試過一次");
+    assert!(h.core.log.has("no-plugin: 送過但一直失敗，過了一小時，不再通知"));
+    h.core.tick(T0 + 1_000 + 4_400_000).await;
+    assert_eq!(asked(&h).len(), 1, "放棄後不再試");
+}

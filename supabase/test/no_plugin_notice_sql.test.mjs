@@ -6,7 +6,7 @@ import fs from 'node:fs'
 const rd = s => s.replace(/\r+\n/g, '\n')
 const mig = rd(fs.readFileSync(new URL('../migrations/20261221100000_no_plugin_notice.sql', import.meta.url), 'utf8'))
 const down = rd(fs.readFileSync(new URL('../rollback/20261221100000_no_plugin_notice_down.sql', import.meta.url), 'utf8'))
-const TAIL = '：有夥伴視窗沒有載入 ASN 外掛\n沒有外掛，夥伴的回信要靠命令列寄出，ASN 已經這樣提示它們，信照樣送得到。想讓回信走原本的路，請到這台電腦的 ASN 設定安裝外掛，再重開那些夥伴視窗。'
+const TAIL = '：有夥伴視窗沒有載入 ASN 外掛\n沒有外掛，夥伴的回信要靠命令列寄出，ASN 已經這樣提示它們，信照樣送得到。想讓回信走原本的路，先重開那些夥伴視窗；還是一樣，就重新開啟 ASN。'
 const bodyOf = name => name + TAIL
 
 test('靜態：一支函式、security definer、search_path 空、只授權 service_role、固定內文與限頻', () => {

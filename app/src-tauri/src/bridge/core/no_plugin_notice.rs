@@ -38,11 +38,6 @@ impl Core {
         if waited < GRACE_MS {
             return;
         }
-        if waited > GRACE_MS + GIVE_UP_MS {
-            self.no_plugin.told = true;
-            self.log.line("no-plugin: 過了一小時還沒送成，不再通知");
-            return;
-        }
         match self.relay.api_status("no_plugin_notice", json!({})).await {
             Ok((200, v)) => {
                 self.no_plugin.told = true;
@@ -54,13 +49,22 @@ impl Core {
                 self.log.line(&format!("no-plugin: 後台回 {status}，只留本機紀錄"));
             }
             Ok((status, _)) => {
-                self.no_plugin.retry_at = now + RETRY_MS;
                 self.log.line(&format!("no-plugin: 後台回 {status}，稍後再試"));
+                self.no_plugin_retry_or_give_up(now, waited);
             }
             Err(e) => {
-                self.no_plugin.retry_at = now + RETRY_MS;
                 self.log.line(&format!("no-plugin: owner notice failed: {e}"));
+                self.no_plugin_retry_or_give_up(now, waited);
             }
+        }
+    }
+
+    fn no_plugin_retry_or_give_up(&mut self, now: u64, waited: u64) {
+        if waited > GRACE_MS + GIVE_UP_MS {
+            self.no_plugin.told = true;
+            self.log.line("no-plugin: 送過但一直失敗，過了一小時，不再通知");
+        } else {
+            self.no_plugin.retry_at = now + RETRY_MS;
         }
     }
 }
