@@ -84,10 +84,10 @@ const PAGE_ONLY_OPS = ['archive', 'unarchive']
 
 const handingCounts = new Map()
 export const sharedHanding = {}
-const bumpHanding = (id, delta) => {
+const bumpHanding = (id, delta, handing) => {
   const n = (handingCounts.get(id) ?? 0) + delta
-  if (n > 0) { handingCounts.set(id, n); sharedHanding[id] = true }
-  else { handingCounts.delete(id); delete sharedHanding[id] }
+  if (n > 0) { handingCounts.set(id, n); handing[id] = true }
+  else { handingCounts.delete(id); delete handing[id] }
 }
 
 export function createOpRunner({ api, state, onDone = () => {}, onRecord = () => {}, failInBar = null, run = runPartnerOp, setTimer = (f, ms) => setTimeout(f, ms), clearTimer = t => clearTimeout(t), now = Date.now } = {}) {
@@ -115,9 +115,9 @@ export function createOpRunner({ api, state, onDone = () => {}, onRecord = () =>
     const name = friend.nick || friend.agent || ''
     const put = view => { if (view?.phase !== 'failed' && token.get(id) === mine && current === id) state.runs = setRun(state.runs, id, { op, name, view, seq: mine }) }
     put(opProgressView(null, { op }))
-    if (op === 'handover') bumpHanding(id, 1)
+    if (op === 'handover') bumpHanding(id, 1, state.handing)
     let v
-    try { v = await run(api, friend, op, input, { onUpdate: put }) } finally { if (op === 'handover') bumpHanding(id, -1) }
+    try { v = await run(api, friend, op, input, { onUpdate: put }) } finally { if (op === 'handover') bumpHanding(id, -1, state.handing) }
     if (!v) return v
     const live = token.get(id) === mine
     const rec = opLineNote({ op, name, seq: mine, view: v })

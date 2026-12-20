@@ -106,20 +106,28 @@ test('#5501 第二片：甲換班中，乙也開始換班，甲仍算換班中�
   const pr = runner.start(a, 'rename', {}); assert.equal(state.handing[a.id], undefined); gates[a.id](); await pr
 })
 
-test('#5561：工具列那支執行器發起換班，名單那支的 handing 也看得到；兩處都結束才解除', async () => {
-  const gates = []
-  const run = () => new Promise(res => gates.push(() => res({ phase: 'done', done: true, text: '完成' })))
-  const barState = { runs: {} }, listState = { runs: {} }
-  const bar = createOpRunner({ api: {}, state: barState, run })
-  const list = createOpRunner({ api: {}, state: listState, run })
-  const a = { id: 'M1/p5561', nick: '甲' }
-  const p1 = bar.start(a, 'handover', {})
-  assert.equal(listState.handing[a.id], true)
-  const p2 = list.start(a, 'handover', {})
-  gates[0](); await p1
-  assert.equal(listState.handing[a.id], true)
-  gates[1](); await p2
-  assert.equal(listState.handing[a.id], undefined)
+test('#5561：工具列那支執行器發起換班，卡片按鈕變換班中不能按；兩處都結束才恢復', async () => {
+  const p = await pane()
+  try {
+    const Vue = p.m.Vue
+    const gates = []
+    const run = () => new Promise(res => gates.push(() => res({ phase: 'done', done: true, text: '完成' })))
+    const barState = Vue.reactive({ runs: {} }), listState = Vue.reactive({ runs: {} })
+    const bar = createOpRunner({ api: {}, state: barState, run })
+    const list = createOpRunner({ api: {}, state: listState, run })
+    await p.set({ handoverBusy: Vue.computed(() => !!listState.handing?.[friend().id]) })
+    const btn = () => p.m.find('.asn-handover button')
+    const p1 = bar.start(friend(), 'handover', {})
+    await settle(p.m)
+    assert.equal(btn().disabled, true)
+    assert.equal(btn().textContent.trim(), '換班中…')
+    const p2 = list.start(friend(), 'handover', {})
+    gates[0](); await p1; await settle(p.m)
+    assert.equal(btn().disabled, true)
+    gates[1](); await p2; await settle(p.m)
+    assert.equal(btn().disabled, false)
+    assert.equal(btn().textContent.trim(), OP_LABEL.handover)
+  } finally { p.m.unmount() }
 })
 
 test('#5501 第二片：人停在最底部時卡片升出來，畫面跟著捲到最底', async () => {
