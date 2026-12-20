@@ -146,9 +146,9 @@ export const DEVICE_DETAIL_TEXT = Object.freeze({
   allBuddies: n => `全部 ${n} 位`,
   fewer: '收合',
   fingerprint: '指紋',
-  // ASN 版本下面那一行與「更新」鈕（#2983 乙；什麼時候出哪一句在 lib/update/device-update.mjs）
   newer: v => `有新版 ${v}`,
   latest: '已是最新',
+  cloudKinds: Object.freeze({ 'cloud-agent-node': 'Node 版', 'cloud-agent-python': 'Python 版', muse: 'Muse' }),
   update: '更新',
   updating: '更新中',
   retry: '重試',

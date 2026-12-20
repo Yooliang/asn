@@ -257,26 +257,24 @@ export const friends = ref([])
 watch([() => friends.value, () => devPrefs.deviceRemoved], () => { const next = pruneRemoved(devPrefs.deviceRemoved, friends.value, { selfNode: info.node, cloudOnline: cloudOnline.value }); if (next.length !== devPrefs.deviceRemoved.length) devPrefs.deviceRemoved = next }, { deep: true })
 export const nodeOrder = ref([])
 export const asnBadge = node => deviceAsn(asnMap.value[node])
-export const nodeFacts = ref({})   // 節點 → { createdMs, seenMs }（設備詳情辨認區）
-export const nodeNames = ref({})   // 節點 → 後台記的設備名（名單每個成員的 name，沒有夥伴的設備也有）
-export const asnMap = ref({})   // 節點 → 在線的 ASN 視窗（版本與狀態），名單設備分組標題旁的小綠點用
+export const nodeFacts = ref({})
+export const nodeNames = ref({})
+export const asnMap = ref({})
 export const asnLastMap = ref({})
-export const cloudOnline = ref([])   // 在線的雲端代理節點（#3147）：設備在線、隱藏、排序用
+export const cloudStateMap = ref({})
+export const cloudOnline = ref([])
 export const conn = ref('connecting')
-export const rosterReady = ref(false)   // 名單讀到過了（新手引導卡要等這個，免得名單還沒到就說這台沒有視窗）
-export const connWhy = ref('')   // conn 為 off 時的簡短原因（core.connReason）
-// 獨立對話視窗的用量列要用的兩樣東西（#2708）：每位夥伴的帳號信箱（名單視窗查名冊算好）與自動交接次數上限；跟著名單快照一起送，對話視窗不另讀名冊
+export const rosterReady = ref(false)
+export const connWhy = ref('')
 export const usageShare = ref({ accounts: {}, compactLimit: null })
-export const unnumberedList = ref(null)   // 名單上在線、卻沒有夥伴代號的條目 [{ node, name }]（名單還沒載入前是 null）：它們沒辦法對話，通知分頁列出是哪幾位、在哪台電腦
-// 別台電腦正連到這台的夥伴終端（Rust 的 term-being-viewed 事件，只有名單視窗訂閱；形狀見 lib/term/term-viewed.mjs）。
-// 放在這裡是為了跟著名單快照（asn:state）一起送給獨立對話視窗：對話視窗晚於連線才開時，一開就拿得到目前有誰連著，不用等下一次變動
+export const unnumberedList = ref(null)
 export const beingViewed = ref([])
 export const pendingRows = ref([])   // 開窗中的暫時列（#3113）：chat-open 跟著 launchPending 寫進來；分頁與對話視窗點得進去
 export const sync = () => {
   const s = core.snapshot()
   friends.value = s.friends
   nodeOrder.value = s.nodeOrder
-  asnMap.value = s.asn ?? {}; asnLastMap.value = s.asnLast ?? {}; cloudOnline.value = s.cloudOnline ?? []
+  asnMap.value = s.asn ?? {}; asnLastMap.value = s.asnLast ?? {}; cloudOnline.value = s.cloudOnline ?? []; cloudStateMap.value = s.cloudState ?? {}
   nodeNames.value = s.nodeNames ?? {}
   nodeFacts.value = s.nodeFacts ?? {}
   conn.value = s.conn
