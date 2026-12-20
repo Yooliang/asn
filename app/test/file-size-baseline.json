@@ -47,7 +47,7 @@
     "test/logic/post-pending.test.mjs": 564,
     "test/rust/local-sign-publish.test.mjs": 547,
     "test/tools/play-upload.test.mjs": 514,
-    "test/tools/release-workflow-guard.test.mjs": 784,
+    "test/tools/release-workflow-guard.test.mjs": 778,
     "test/ui/account-roster.test.mjs": 530,
     "test/ui/event-gate.test.mjs": 558,
     "test/ui/name-key-guard.test.mjs": 772,

@@ -319,9 +319,7 @@ test('#2022 ②-2 desktop-publish：休眠開關、needs desktop-sign、權限�
   assert.match(T(p), /name:\s*asn-installer-signed/)
   assert.doesNotMatch(T(p), /asn-site-files|upload-artifact/)
   assert.deepEqual(checkPublish(jobs), [])
-  // run 區塊的全檔規則（不內插 ${{ }}、不 || true、不 set +e、不 continue-on-error）確實涵蓋這個 job：它至少有 3 個 run 區塊
   assert.ok(runCount(p) >= 3, 'desktop-publish 的 run 區塊命中數太少')
-  // 下游 notify 沒有接 desktop-publish，所以它被略過時 notify 不受影響
   assert.ok(!needsOf(jobs.notify).includes(PUBLISH_JOB))
 })
 
@@ -361,14 +359,11 @@ test('#2022 ②-2 壞例子：desktop-publish 的每條規則都會紅（休眠�
   assert.ok(hit(mutate(anchor, anchor + '          node x.mjs || true\n'), /\|\| true/))
   assert.ok(hit(mutate(anchor, anchor + '          set +e\n'), /set \+e/))
   assert.ok(hit(mutate(IF, IF + '    continue-on-error: true\n'), /continue-on-error/))
-  // token 位置：從步驟 env 拿掉
   assert.ok(hit(mutate('          GH_TOKEN: ${{ github.token }}\n          VERSION: ${{ steps.files.outputs.version }}\n          TARGET', '          VERSION: ${{ steps.files.outputs.version }}\n          TARGET'), /github\.token 只能以 GH_TOKEN/))
-  // 順序與 target
   assert.ok(hit(mutate('--target "$TARGET"', ''), /target 要用觸發的 commit/))
   assert.ok(hit(mutate('TARGET: ${{ github.sha }}', 'TARGET: main'), /target 要用觸發的 commit/))
   assert.ok(hit(mutate('name: asn-installer-signed\n          path: signed-in', 'name: asn-installer-unsigned\n          path: signed-in'), /desktop-publish 缺 name: asn-installer-signed/))
   assert.ok(hit(mutate('release/ci_site_files.mjs', 'release/other.mjs'), /缺 release\/ci_site_files\.mjs/))
-  // 註解裡提到不算
   assert.deepEqual(allProblems(`${release}\n# git push; workflow run; contents: write; secrets.ASN_X\n`), [])
 })
 
@@ -466,7 +461,6 @@ test('3 權限白名單：逐 job 比對 3.2 表；頂層只有 contents: read�
   assert.equal([...T(w.doc).matchAll(/contents:\s*write/g)].length, 1)
   assert.deepEqual(Object.entries(jobs).filter(([, j]) => /contents:\s*write/.test(T(j))).map(([n]) => n), [PUBLISH_JOB])
   assert.doesNotMatch(T(w.doc), /write-all/)
-  // id-token／attestations 只在 attest；issues 只在 notify；actions 只在 guard（各至少命中 1 次）
   for (const [k, only] of [['id-token', 'attest'], ['attestations', 'attest'], ['issues', 'notify'], ['actions', 'guard']]) {
     const have = Object.entries(jobs).filter(([, j]) => k in (permsOf(j) ?? {})).map(([n]) => n)
     assert.deepEqual(have, k === 'actions' ? [only, SITE_PUBLISH_JOB] : [only], k)

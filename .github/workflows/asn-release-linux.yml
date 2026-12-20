@@ -498,8 +498,6 @@ jobs:
           retention-days: 14
           overwrite: true
 
-  # 休眠開關：vars.ASN_CI_PUBLISH 恰為 true 才跑（變數不存在＝略過）。整份 workflow 只有這個 job 有 contents: write；沒有 environment、沒有 secrets（只用 github.token）。
-  # notify 不接這個 job（跟 linux-sign、電腦版 desktop-publish 一樣）：失敗沒有通知，發版後要看這個 job 的結論。
   linux-publish:
     needs: linux-sign
     if: vars.ASN_CI_PUBLISH == 'true'
@@ -511,11 +509,11 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
 
@@ -561,7 +559,6 @@ jobs:
           set -euo pipefail
           gh workflow run download-deploy.yml --ref main
 
-  # ---- 3. 通知：無 environment、無 secrets；成功失敗都留一行（只寫哪一步與連結，不貼 log） ----
   notify:
     needs:
       - guard

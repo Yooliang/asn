@@ -397,12 +397,6 @@ jobs:
           retention-days: 14
           overwrite: true
 
-  # 休眠開關：整個 job 只在 repo variable ASN_CI_PUBLISH 恰為 true 時才跑。這個變數現在不存在，所以合進來後本 job 一律略過，現行發版流程完全不變。
-  #   原因：在 #2022 ④ 之前，工作機的常駐程式（release/auto_publish.mjs → local_sign_publish.mjs）仍會建同一個 Release v<版本>，兩邊同時建會撞。
-  #   ④ 切換時才設這個變數，同時退役本機那條。
-  # 權限只有 contents: write（建 Release 要）；不掛 environment、不用任何 secrets，gh 用 github.token（只在需要的那一步的 env:）。
-  # 建 Release 重用 release/github_release.mjs 的 publishRelease：草稿 → 上傳（不覆蓋）→ 下載比對 sha256 → 轉正式並設 Latest → 匿名下載再比一次，不一致退回草稿。
-  # notify 不接這個 job（跟 desktop-sign 一樣，等 ④ 切換時一起處理）；本 job 被略過時不影響 notify。
   desktop-publish:
     needs:
       - desktop-sign

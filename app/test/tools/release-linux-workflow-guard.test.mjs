@@ -295,31 +295,19 @@ test('2 secrets／environment：別的 job 加 secret 或 environment、linux-si
 test('2b linux-sign 的專屬規則：secret 只在簽章步驟 env、不用金鑰檔、needs／權限／步驟順序／上傳／AppImage 剛好 1 個；壞例子會紅', () => {
   assert.deepEqual(checkSign(loadWorkflow(wf, FILE).wf), [])
   const has = flagged
-  // secret 搬到 run: 裡
   assert.ok(has(mutate('          test -s "$APPIMAGE.sig"', '          echo "${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}" > /dev/null\n          test -s "$APPIMAGE.sig"'), /只能在簽章步驟的 env/))
-  // 金鑰檔、命令列參數
   assert.ok(has(mutate('signer sign "$APPIMAGE" > /dev/null', 'signer sign -f key.txt "$APPIMAGE" > /dev/null'), /金鑰檔/))
   assert.ok(has(mutate('signer sign "$APPIMAGE" > /dev/null', 'signer sign -k abc "$APPIMAGE" > /dev/null'), /命令列參數/))
-  // 權限
   assert.ok(has(mutate('    environment: release\n    permissions:\n      contents: read', '    environment: release\n    permissions:\n      contents: write'), /linux-sign 的權限|job linux-sign 的 permissions/))
-  // needs
   assert.ok(has(mutate('      - linux\n      - attest-linux\n    runs-on', '      - linux\n    runs-on'), /linux-sign 的 needs/))
-  // 拿掉 npm ci --ignore-scripts
   assert.ok(has(mutate('          npm ci --ignore-scripts\n', '          npm ci\n'), /缺 npm ci --ignore-scripts/))
-  // 上傳名稱改回 unsigned
   assert.ok(has(mutate('name: asn-linux-signed', 'name: asn-linux-unsigned'), /缺 name: asn-linux-signed|順序不對/))
-  assert.ok(has(mutate('          retention-days: 14\n          overwrite: true\n\n  # 休眠開關', '          retention-days: 90\n          overwrite: true\n\n  # 休眠開關'), /保留天數/))
-  // 驗簽被拿掉
+  assert.ok(has(mutate('          retention-days: 14\n          overwrite: true\n\n  linux-publish:', '          retention-days: 90\n          overwrite: true\n\n  linux-publish:'), /保留天數/))
   assert.ok(has(mutate('release/ci_verify_sig.mjs', 'release/other.mjs'), /缺 release\/ci_verify_sig/))
-  // 發 Release／動官網
   assert.ok(has(mutate('          test -s "$APPIMAGE.sig"', '          test -s "$APPIMAGE.sig"\n          gh release create x'), /不建 Release/))
-  // checkout 憑證留存
   assert.ok(has(mutate('      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0\n        with:\n          persist-credentials: false\n\n      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0\n        with:\n          node-version: \'22\'\n          cache: npm\n          cache-dependency-path: app/package-lock.json\n\n      - name: 安裝 tauri cli', '      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0\n        with:\n          fetch-depth: 1\n\n      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0\n        with:\n          node-version: \'22\'\n          cache: npm\n          cache-dependency-path: app/package-lock.json\n\n      - name: 安裝 tauri cli'), /persist-credentials/))
-  // AppImage 剛好 1 個的檢查拿掉
   assert.ok(has(mutate('          if [ "${#files[@]}" -ne 1 ]; then echo "AppImage 要剛好一個，實際 ${#files[@]} 個" >&2; exit 1; fi\n', ''), /AppImage 剛好 1 個/))
-  // notify 接 linux-sign 也紅
   assert.ok(has(mutate('      - attest-linux\n    if: always()', '      - attest-linux\n      - linux-sign\n    if: always()'), /notify 不接 linux-sign/))
-  // on 加 pull_request
   assert.ok(has(mutate('on:\n  push:', 'on:\n  pull_request:\n  push:'), /只能有 push/))
 })
 
@@ -341,8 +329,8 @@ test('2c linux-publish 的專屬規則：休眠開關、needs、權限、無 env
   assert.ok(flagged(mutate('--unsigned-dir unsigned-in', '--unsigned-dir unsigned-in --out "$RUNNER_TEMP/linux-site-files"'), /不碰官網檔|發佈步驟只能是/))
   assert.ok(flagged(mutate('--unsigned-dir unsigned-in', '--unsigned-dir unsigned-in --latest site_official/public/update/latest.json'), /不碰官網檔|發佈步驟只能是/))
   assert.ok(flagged(mutate('--signed-dir signed-in --unsigned-dir', '--signed-dir other-in --unsigned-dir'), /發佈步驟只能是/))
-  assert.ok(flagged(mutate("          persist-credentials: false\n\n      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0\n        with:\n          node-version: '22'\n\n      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0\n        with:\n          name: asn-linux-signed\n", "          ref: main\n          persist-credentials: false\n\n      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0\n        with:\n          node-version: '22'\n\n      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0\n        with:\n          name: asn-linux-signed\n"), /不指定 ref/))
-  assert.ok(flagged(mutate('      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0\n        with:\n          node-version: \'22\'\n\n      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0\n        with:\n          name: asn-linux-signed\n          path: signed-in\n', '      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0\n        with:\n          name: asn-linux-signed\n          path: signed-in\n\n      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0\n        with:\n          node-version: \'22\'\n'), /順序不對/))
+  assert.ok(flagged(mutate("          persist-credentials: false\n\n      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020\n        with:\n          node-version: '22'\n\n      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0\n        with:\n          name: asn-linux-signed\n", "          ref: main\n          persist-credentials: false\n\n      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020\n        with:\n          node-version: '22'\n\n      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0\n        with:\n          name: asn-linux-signed\n"), /不指定 ref/))
+  assert.ok(flagged(mutate('      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020\n        with:\n          node-version: \'22\'\n\n      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0\n        with:\n          name: asn-linux-signed\n          path: signed-in\n', '      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0\n        with:\n          name: asn-linux-signed\n          path: signed-in\n\n      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0\n        with:\n          node-version: \'22\'\n'), /順序不對/))
   assert.ok(flagged(mutate('      - attest-linux\n    if: always()', '      - attest-linux\n      - linux-publish\n    if: always()'), /notify 不接 linux-publish/))
   assert.ok(flagged(mutate('--unsigned-dir unsigned-in', '--unsigned-dir unsigned-in\n\n      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02\n        with:\n          name: asn-linux-site-files\n          path: x'), /linux-publish 不准再上傳官網檔 artifact/))
 })
