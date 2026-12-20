@@ -105,6 +105,7 @@ fn kill_with(sh: &Arc<Shared>, why: &'static str) {
             e
         }
         ("stop", _) => WorkerError::new("stopped", "工作者被停止"),
+        "turn-too-long" => WorkerError::new("turn-too-long", crate::err_code::TIMED_OUT),
         _ => WorkerError::new("timeout", crate::err_code::TIMED_OUT),
     };
     sh.finish(Err(err));
@@ -345,7 +346,7 @@ impl Driver for AgyDriver {
                     r = &mut rx => return r.unwrap_or_else(|_| Err(WorkerError::new("crash", "agy 通道關閉"))),
                     _ = tokio::time::sleep(std::time::Duration::from_millis(wait)) => {
                         let n = now_ms();
-                        if n >= started + max_ms || (n >= self.quiet_since().saturating_add(timeout_ms) && !self.subagents_still_writing(timeout_ms)) { self.kill("timeout") }
+                        if n >= started + max_ms { self.kill("turn-too-long") } else if n >= self.quiet_since().saturating_add(timeout_ms) && !self.subagents_still_writing(timeout_ms) { self.kill("timeout") }
                     }
                 }
             }
