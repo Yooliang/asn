@@ -170,9 +170,14 @@ impl Core {
         }
         let Some(sid) = self.window(Some(to)).filter(|w| w.pid != 0).map(|w| w.session_id.clone().unwrap_or_default()) else { return Typed::Skipped("找不到這個視窗的程序".into()) };
         let Some(send) = self.owner_submit.submitter.clone().filter(|_| roster::mod_takes_submit(&self.cfg.status_dir, &sid, self.now)) else {
-            return Typed::Skipped(roster::mod_submit_block(&self.cfg.status_dir, &sid, self.now).log_text());
+            return Typed::Skipped(self.submit_block_text(&sid));
         };
         self.submit_owner_mail(send, m, to, &sid, body).await
+    }
+
+    fn submit_block_text(&self, sid: &str) -> String {
+        let why = roster::mod_submit_block(&self.cfg.status_dir, sid, self.now).log_text();
+        format!("{why}（{}）", roster::mod_status_note(&self.cfg.status_dir, sid))
     }
 
     async fn submit_owner_mail(&mut self, send: OwnerSubmitter, m: &Mail, to: &PartnerId, sid: &str, text: &str) -> Typed {

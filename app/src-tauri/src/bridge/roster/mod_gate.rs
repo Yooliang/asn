@@ -68,6 +68,20 @@ pub fn mod_submit_block(dir: &Path, sid: &str, now_ms: u64) -> SubmitBlock {
     SubmitBlock::PluginTooOld(if shown.is_empty() { "不明".into() } else { shown })
 }
 
+pub fn mod_status_note(dir: &Path, sid: &str) -> String {
+    let v = valid_sid(sid)
+        .then(|| std::fs::read_to_string(dir.join(format!("{sid}.json"))).ok())
+        .flatten()
+        .filter(|t| t.len() as u64 <= MOD_STATUS_MAX_BYTES)
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok());
+    let pick = |key: &str, strip: &str| -> String {
+        let raw = v.as_ref().and_then(|v| v.get(key)).and_then(Value::as_str).unwrap_or("");
+        let shown: String = raw.strip_prefix(strip).unwrap_or(raw).chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')).take(24).collect();
+        if shown.is_empty() { "無".into() } else { shown }
+    };
+    format!("狀態 {}、外掛版本 {}", pick("state", ""), pick("plugin", "asn@"))
+}
+
 pub fn mod_status_loaded(dir: &Path, sid: &str, now_ms: u64) -> bool {
     valid_sid(sid) && read_mod_status(&dir.join(format!("{sid}.json")), sid, now_ms).is_some()
 }
