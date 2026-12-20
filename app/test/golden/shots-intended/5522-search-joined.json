@@ -1,0 +1,32 @@
+{
+  "reason": "#5522 窄版夥伴頁搜尋列：拿掉「只看」字樣，設備下拉移到搜尋框左邊、和輸入框併成同一個外框（共用邊框與圓角，中間一條細分隔線），選了某台只把下拉字改成主色加粗。復古與現代外觀名單頁看得到時像素有差；設定、裝置、帳號等頁時名單頁在畫面外，結構快照列到這個搜尋列，所以只有結構差。清新外觀沒有這個下拉，不變。畫面是刻意改的，不是壞掉。",
+  "scenarios": [
+    "list-390-account-aero",
+    "list-390-account-modern",
+    "list-390-device-aero",
+    "list-390-device-modern",
+    "list-390-inner-aero",
+    "list-390-inner-modern",
+    "list-390-plus-aero",
+    "list-390-plus-modern",
+    "list-390-roster-aero",
+    "list-390-roster-modern",
+    "list-390-settings-aero",
+    "list-390-settings-modern",
+    "list-drelogin-drawer-390",
+    "list-drelogin-pending-390",
+    "list-narrow-notice-device",
+    "list-narrow-roster-360",
+    "list-narrow-roster-412",
+    "list-phone-shell-360",
+    "list-set-narrow-accounts-aero",
+    "list-set-narrow-accounts-modern",
+    "list-set-narrow-devices-aero",
+    "list-set-narrow-devices-modern",
+    "m-set-accounts-aero",
+    "m-set-accounts-modern",
+    "m-set-devices-add-agent",
+    "m-set-devices-aero",
+    "m-set-devices-modern"
+  ]
+}

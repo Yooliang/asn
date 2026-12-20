@@ -40,6 +40,7 @@ mod quota;
 pub(crate) mod dev_prefix;
 mod selftest;
 mod mux_notice;
+mod no_plugin_notice;
 mod compact_notice;
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
@@ -544,6 +545,7 @@ pub struct Core {
     mux_notice_retry_at: u64,
     mux_resume_notice_retry_at: u64,
     mux_blind_retry_at: u64,
+    no_plugin: no_plugin_notice::NoPluginNotice,
     mux_pending: HashSet<PartnerId>,
     mux_lost: HashSet<PartnerId>,
     mux_exited: HashSet<PartnerId>,
