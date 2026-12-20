@@ -45,6 +45,17 @@ test('文件：版本與 version.json 一致（改了文件要升版並重跑 no
   assert.match(doc, /canonical: https:\/\/relay\.myasn\.app\/skill\/asn-cloud-agent\.md/)
 })
 
+test('#5507 文件：三處 ASN_VERSION 主版號一致（recv.mjs／poll.py／plugins/muse），2.7.2 講明不編造 update_state', () => {
+  const nodeVer = /const ASN_VERSION = '([0-9.]+)'/.exec(blocks()['recv.mjs'])?.[1]
+  const pyVer = /ASN_VERSION = "([0-9.]+)"/.exec(doc)?.[1]
+  const muse = fs.readFileSync(path.join(here, '../../plugins/muse/asn.py'), 'utf8')
+  const museVer = /ASN_VERSION = "([0-9.]+)"/.exec(muse)?.[1]
+  assert.ok(nodeVer && nodeVer === pyVer && pyVer === museVer, `三處版號要一致：${nodeVer}／${pyVer}／${museVer}`)
+  assert.match(doc, /#### 2\.7\.2 版本回報（`asn_presence`）/)
+  assert.match(doc, /不要自己猜 `current`/)
+  assert.match(doc, /舊代理不送也不擋收信，只顯示版本不明/)
+})
+
 test('#3751 文件：走代理要設的變數、排程太稀的環境怎麼做，都寫明', () => {
   assert.match(doc, /Node 內建的 `fetch` 預設不讀 `HTTPS_PROXY`/)
   assert.match(doc, /`NODE_USE_ENV_PROXY=1`（Node 22\.21 以上才有）/)
@@ -163,9 +174,14 @@ test('參考實作 recv.mjs：信先寫進 inbox.jsonl 才 ack；金鑰被撤銷
     assert.equal(rows[0].body, '測試信')
     assert.deepEqual(st.acks[0], [U(7)], '寫進檔案之後才 ack')
     assert.ok(!fs.readFileSync(inbox, 'utf8').includes(FAKE_KEY))
+    for (let i = 0; i < 60 && !st.presences.length; i++) await sleep(100)
+    assert.equal(st.presences[0]?.kind, 'cloud-agent-node')
+    assert.match(st.presences[0]?.version ?? '', /^\d+\.\d+\.\d+$/)
+    assert.equal(st.presences[0]?.status, 'online')
+    assert.deepEqual(st.presences[0]?.caps, { cloud_presence: 1 })
+    assert.equal(st.presences[0]?.update_state, undefined, '不知道最新版就不編造 update_state')
     child.kill()
 
-    // 金鑰錯（例如被撤銷）：whoami 401 → 立刻停下來（exit 5）並留下 recv.halt，不狂打
     const bad = cleanEnv({ ASN_CLOUD_HOME: d2, ASN_RELAY_URL: st.url, ASN_RELAY_ID: 'cloudx', ASN_RELAY_KEY: 'revoked-key-value' })
     const code = await new Promise(res => {
       const c = spawn(process.execPath, [path.join(d2, 'recv.mjs')], { env: bad, stdio: 'ignore', windowsHide: true })
@@ -227,6 +243,13 @@ test('參考實作 poll.py：登記被拒不擋收信；群組成員只有節點
     assert.equal(rows2.find(x => x.room === 'r-agent')?.to_agent, 'Agent')
     const reads = st.reqs.filter(q => q.action === 'room_read')
     assert.equal(reads.at(-1)?.query.as_agent, 'Agent', '成員是節點~名字時帶 as_agent')
+    assert.ok(st.presences.length >= 2, 'poll 每輪都要送 asn_presence')
+    assert.equal(st.presences[0]?.kind, 'cloud-agent-python')
+    assert.match(st.presences[0]?.version ?? '', /^\d+\.\d+\.\d+$/)
+    assert.equal(st.presences[0]?.window_name, 'Agent')
+    st.presenceStatus = 404
+    const r3 = await runPython([path.join(d, 'poll.py')], env)
+    assert.equal(r3.status, 0, 'asn_presence 被舊後台拒絕不能擋收信：' + r3.stderr)
     assert.ok(!(r1.stdout + r2.stdout + r1.stderr + r2.stderr).includes(FAKE_KEY))
   } finally { await st.close(); fs.rmSync(d, { recursive: true, force: true }) }
 })
