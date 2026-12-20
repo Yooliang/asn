@@ -15,9 +15,9 @@ export function useDeviceUpdate({ cur, onScreen, rel, loadRel, api, errorText, p
   const { computed, reactive, ref, watch } = globalThis.Vue
   const mine = ref({}), errs = reactive({}), statusUnread = ref(false)
   const shown = computed(() => (onScreen.value && cur.value ? cur.value : null))
-  const remoteKey = computed(() => (shown.value && !shown.value.self && !shown.value.phone && shown.value.cloud !== true ? shown.value.key : ''))   // 要查遠端狀態的那一台（電腦）
+  const remoteKey = computed(() => (shown.value && !shown.value.self && !shown.value.phone && shown.value.cloud !== true ? shown.value.key : ''))
 
-  let asked = 0   // 「讀不讀得到狀態」只認最後發出的那一次查詢，舊的晚回來不算
+  let asked = 0
   const remoteStatus = () => {
     const n = ++asked
     const mark = unread => { if (n === asked) statusUnread.value = unread }
