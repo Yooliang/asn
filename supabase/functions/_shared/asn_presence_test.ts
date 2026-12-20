@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { parseAsnPresence, PSM_MAX } from "./asn_presence.ts";
+import { parseAsnPresence, parseNodeCaps, PSM_MAX } from "./asn_presence.ts";
 
 const ok = { window_name: "H-ASN", version: "0.1.13", status: "online" as const };
 
@@ -78,4 +78,26 @@ Deno.test("parseAsnPresence：foreground 只收 true／false，其餘當沒帶�
 Deno.test("relay asn_presence 動作：把 foreground 傳給資料庫函式（p_foreground）", async () => {
   const src = await Deno.readTextFile(new URL("../relay/index.ts", import.meta.url));
   assert(src.includes("p_foreground: p.foreground"), "要把解析後的 foreground 傳進 asn_relay_asn_presence_set");
+});
+
+Deno.test("parseAsnPresence：雲端代理的種類與更新狀態只收白名單，其餘當沒帶（不拒絕整筆）", () => {
+  for (const k of ["cloud-agent-node", "cloud-agent-python", "muse"]) assertEquals(parseAsnPresence({ ...ok, kind: k })?.kind, k);
+  for (const s of ["current", "available", "failed"]) assertEquals(parseAsnPresence({ ...ok, update_state: s })?.update_state, s);
+  for (const bad of ["", "Muse", "desktop", " muse", null, 5, {}, []]) {
+    const r = parseAsnPresence({ ...ok, kind: bad, update_state: bad });
+    assertEquals(r?.version, ok.version, "其餘欄位照常");
+    assert(r !== null && !("kind" in r) && !("update_state" in r), String(bad));
+  }
+  assertEquals(parseAsnPresence(ok), { ...ok, psm: null, platform: null, foreground: null });
+});
+
+Deno.test("parseNodeCaps：雲端代理的 cloud_presence 收得進來", () => {
+  assertEquals(parseNodeCaps({ cloud_presence: 1 }), { cloud_presence: 1 });
+  assertEquals(parseNodeCaps({ cloud_presence: 0 }), null);
+  assertEquals(parseNodeCaps({ cloud_presence: 1, nope: 1 }), { cloud_presence: 1 });
+});
+
+Deno.test("relay asn_presence 動作：把 kind 與 update_state 傳給資料庫函式", async () => {
+  const src = await Deno.readTextFile(new URL("../relay/index.ts", import.meta.url));
+  assert(src.includes("p_kind: p.kind ?? null, p_update_state: p.update_state ?? null"), "要把解析後的兩欄傳進 asn_relay_asn_presence_set");
 });
