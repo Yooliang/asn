@@ -221,7 +221,7 @@ test('8 對照產生器步驟：只報告不擋、在部署之前、只拿 GH_TO
   assert.ok(flagged(mutate('        ' + step + '\n', ''), /continue-on-error: true/))
   assert.ok(flagged(mutate('          GH_TOKEN: ${{ github.token }}', '          GH_TOKEN: ${{ secrets.OTHER }}'), /GH_TOKEN|secrets\./))
   assert.ok(flagged(mutate('site_generate.mjs --site site_official --check', 'site_generate.mjs --site site_official --write'), /只能跑/))
-  const block = wf.slice(wf.indexOf('      - name: 對照產生器'), wf.indexOf('      # 服務帳號 JSON'))
+  const block = wf.slice(wf.indexOf('      - name: 對照產生器'), wf.indexOf('      - name: 寫入部署憑證暫存檔'))
   assert.ok(block.includes('site_generate.mjs'))
   assert.ok(flagged(wf.replace(block, '').replace('      - name: 線上核對', block + '      - name: 線上核對'), /之前/))
   assert.ok(flagged(mutate("    timeout-minutes: 15\n", "    timeout-minutes: 15\n    continue-on-error: true\n"), /continue-on-error/))

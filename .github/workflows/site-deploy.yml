@@ -128,7 +128,6 @@ jobs:
           set -euo pipefail
           node release/site_generate.mjs --site site_official --check
 
-      # 服務帳號 JSON 只經 env 進這一步，寫到 RUNNER_TEMP（權限 600），下一步起用 GOOGLE_APPLICATION_CREDENTIALS 指過去
       - name: 寫入部署憑證暫存檔
         env:
           SA_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ASNMESSENGER }}
