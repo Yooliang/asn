@@ -4,21 +4,20 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadsKitCss } from '../helpers/kit-css-load.mjs'
-import { TOKENS, scan, spDefinitions, spacingTokenClasses, usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
+import { sheetLive } from '../helpers/sheet-live-2105.mjs'
+import { TOKENS, customProps, maskCommentsAndStrings, scan, spDefinitions, spacingTokenClasses, usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
+import { scanRadius } from '../helpers/token-radius-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
-
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
-const kitlessClassViolations = (html, files, classes) => {
-  if (loadsKitCss(html)) return []
-  return files.flatMap(({ file, text }) => classes.filter(cls => usesClass(text, cls)).map(cls => `${file} 用到 ${cls}`))
-}
-
-const SCANNER_IMPORT = "import { TOKENS, scan, spDefinitions, spacingTokenClasses, usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
-const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
-const GUARD_IMPORT = "import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'"
-const EXACT_IMPORTS = [SCANNER_IMPORT, KIT_IMPORT, GUARD_IMPORT]
-const BANNED_NAMES = ['TOKENS', 'scan', 'spDefinitions', 'spacingTokenClasses', 'usesClass', 'loadsKitCss', 'stripComments', 'maskCommentsAndStrings', 'spacingDecls', 'varSpans', 'hardcodedPx', 'boundNames', 'lexJs']
+const decodePct = text => text.replace(/%([0-9a-fA-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+const decodeRefs = text => decodePct(decodePct(text.replace(/['"`]\s*\+\s*['"`]/g, '').replace(/\batob\(\s*['"`]([A-Za-z0-9+/=]+)['"`]\s*\)/g, (_, b64) => { try { return Buffer.from(b64, 'base64').toString('latin1') } catch { return _ } }).replace(/(?:String\.)?fromCharCode\(\s*([0-9,\s]+)\)/g, (_, nums) => nums.split(',').map(n => String.fromCharCode(Number(n.trim()))).join('')).replace(/(?:String\.)?fromCodePoint\(\s*([0-9,\s]+)\)/g, (_, nums) => nums.split(',').map(n => String.fromCodePoint(Number(n.trim()))).join('')).replace(/\[\s*((?:['\"`][^'\"`]*['\"`]\s*,\s*)*['\"`][^'\"`]*['\"`])\s*\]\s*\.join\(\s*(['\"`])([^'\"`]*)\2\s*\)/g, (_, items, _q, sep) => [...items.matchAll(/['\"`]([^'\"`]*)['\"`]/g)].map(m => m[1]).join(sep)).replace(/['"`]([^'"`]+)['"`]\s*\.\s*split\(\s*(['"`])\2\s*\)\s*\.\s*reverse\(\)\s*\.\s*join\(\s*(['"`])\3\s*\)/g, (_, str) => [...str].reverse().join(''))).replace(/&#x([0-9a-fA-F]+);?/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/&#(\d+);?/g, (_, dec) => String.fromCharCode(Number(dec))).replace(/&hyphen;/gi, '-').replace(/&colon;/gi, ':').replace(/&percnt;/gi, '%').replace(/&period;/gi, '.').replace(/&Tab;/g, '\t').replace(/&NewLine;/g, '\n').replace(/\\u\{([0-9a-fA-F]+)\}/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\x([0-9a-fA-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\([0-9a-fA-F]{1,6})[ \t\n\r\f]?/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\(.)/g, '$1').replace(/[\t\n\r]/g, ''))
+const spJsHit = text => { const bare = decodeRefs(text.replace(/(?<!\\)\\[tnrfv]/g, ' ').replace(/(https?|ftp|file|blob|data):\/\//g, '$1:\u0001\u0001').replace(/(^|[^\/])\/\/[^\n\r\u2028\u2029]*/g, '$1')).replace(/\/\*[\s\S]*?\*\//g, ''); const flat = bare.replace(/\$\{/g, '').replace(/['"`+\s{}]/g, ''); return /(?:(?<![\w$\u0080-\uFFFF-])setProperty\]?\)*\??\.?\(\(*|(?<![\w$\u0080-\uFFFF-])registerProperty\]?\)*\??\.?\(.{0,500}?(?:(?<![\w$\u0080-\uFFFF-])\[?name\]?:\(*|(?:(?<![\w$\u0080-\uFFFF-])name|(?<![\w$\u0080-\uFFFF-])get(?:name|\[name\]))\(\)return\(*))--sp-[1-5](?![\w\u0080-\uFFFF-])/.test(flat) || /(?<![\w\u0080-\uFFFF-])--sp-[1-5](?![\w\u0080-\uFFFF-])\s*:|@property(?:\s|\/\*[\s\S]*?\*\/)*--sp-[1-5](?![\w\u0080-\uFFFF-])/i.test(bare) || (/(?<![\w$\u0080-\uFFFF-])setProperty(?![\w$\u0080-\uFFFF])/.test(bare) && /(?<!var\(\s*)--sp-[1-5](?![\w\u0080-\uFFFF-])/i.test(bare)) || (/(?<![\w$\u0080-\uFFFF-])registerProperty(?![\w$\u0080-\uFFFF])/.test(bare) && /(?<!var\(\s*)--sp-[1-5](?![\w\u0080-\uFFFF-])/.test(bare.replace(/(?:rename|\$name|éname)['"`]?\s*:\s*['"`]--sp-[1-5]['"`]/g, '').replace(/(?:\$getname|égetname|'-getname'|\$get\['name'\])\s*\(\)\s*\{\s*return\s*['"`]--sp-[1-5]['"`]\s*\}/g, ''))) }
+const referencesLaunchStage = (page, html) => /launch-stage\.css/i.test(decodeRefs(html).replace(/\\/g, '/').replace(/['"`+$\s{}]/g, '')) || sheetLive(page, decodePct(html).replace(/\smedia\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/\sdisabled(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*))?(?=[\s/>])/gi, ''), 'parts/launch-stage.css')
+const kitlessClassViolations = (html, files, classes) => loadsKitCss(html) ? [] : files.flatMap(({ file, text }) => classes.filter(cls => usesClass(text, cls)).map(cls => `${file} 用到 ${cls}`))
+const SCANNER_IMPORT = "import { TOKENS, customProps, maskCommentsAndStrings, scan, spDefinitions, spacingTokenClasses, usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"; const RADIUS_IMPORT = "import { scanRadius } from '../helpers/token-radius-scan-2105.mjs'"
+const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"; const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"; const GUARD_IMPORT = "import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'"; const EXACT_IMPORTS = [SCANNER_IMPORT, RADIUS_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT]
+const BANNED_NAMES = ['TOKENS', 'scan', 'spDefinitions', 'spacingTokenClasses', 'usesClass', 'scanRadius', 'radiusDecls', 'RADIUS_TOKENS', 'radiusDefinitions', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'stripComments', 'maskCommentsAndStrings', 'customProps', 'spacingDecls', 'varSpans', 'hardcodedPx', 'cssTrim', 'propertyInitialValues', 'pxByProp', 'boundNames', 'lexJs']
 const importViolations = source => {
   const { masked, tokens } = lexJs(source)
   const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -30,45 +29,45 @@ const importViolations = source => {
   for (const name of BANNED_NAMES) if (bound.has(name)) violations.push('local redefinition: ' + name)
   return violations
 }
-test('#2105 token 前提：kit.css 的間距變數值與畫面規範第五節一致，且全樹只有這一處定義', () => {
-  const kit = read('ui/themes/base/kit.css')
-  const defs = spDefinitions(kit)
+test('#2105 token 前提：kit.css 的間距變數值與畫面規範第五節一致，ui 全樹 CSS、頁面內嵌 style 與 JS setProperty／registerProperty 都不重定義（含 entity／跳脫／字串拼接繞法）', () => {
+  const kit = read('ui/themes/base/kit.css'); const defs = spDefinitions(kit)
   for (const [tokenName, value] of Object.entries(TOKENS)) {
     assert.deepEqual(defs.filter(d => d.token === tokenName).map(d => d.value), [value], `${tokenName} 應在 kit.css 恰定義一次且為 ${value}`)
   }
-  const cssFiles = fs.readdirSync(path.join(root, 'ui'), { recursive: true })
-    .map(f => String(f).split(path.sep).join('/'))
-    .filter(f => f.endsWith('.css') && f !== 'themes/base/kit.css')
+  const cssFiles = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => /\.css$/i.test(f) && f !== 'themes/base/kit.css')
   assert.ok(cssFiles.length >= 10, `只掃到 ${cssFiles.length} 支其他 CSS，守門可能是空的`)
-  for (const f of cssFiles) {
-    assert.deepEqual(spDefinitions(read(`ui/${f}`)), [], `ui/${f} 不應重定義 --sp-1～--sp-5`)
-  }
-  assert.equal(spDefinitions(':root{--sp-2:8px;--sp-2:9px}').length, 2)
-  assert.deepEqual(spDefinitions('/* --sp-2:9px */ .a{padding:var(--sp-2)}'), [])
-  assert.deepEqual(spDefinitions('@property --sp-2{syntax:"<length>";inherits:false;initial-value:9px}'), [{ token: '--sp-2', value: '9px' }])
-  assert.deepEqual(spDefinitions('@property --sp-2{syntax:"<length>";inherits:false;initial-value:8px;initial-value:9px}'), [{ token: '--sp-2', value: '8px' }, { token: '--sp-2', value: '9px' }])
-  assert.deepEqual(spDefinitions('/* @property --sp-2{initial-value:9px} */ .a{padding:var(--sp-2)}'), [])
-  assert.deepEqual(spDefinitions('.a{content:"/*"} :root{--sp-2:9px} .b{content:"*/"}'), [{ token: '--sp-2', value: '9px' }])
-  assert.deepEqual(spDefinitions(".a{content:'/*'} @property --sp-2{initial-value:9px} .b{content:'*/'}"), [{ token: '--sp-2', value: '9px' }])
-  assert.deepEqual(spDefinitions('/* " */ :root{--sp-2:9px} /* \' */'), [{ token: '--sp-2', value: '9px' }])
-  assert.deepEqual(spDefinitions('.a{content:";--sp-2:9px"}'), [])
-  assert.deepEqual(spDefinitions('.a{background:url(/*)} :root{--sp-2:9px} .b{background:url(*/)}'), [{ token: '--sp-2', value: '9px' }])
-  assert.deepEqual(spDefinitions(':root{--sp\\-2:9px}'), [{ token: '--sp-2', value: '9px' }])
-  assert.deepEqual(spDefinitions('@property --sp\\-2{initial\\-value:9px}'), [{ token: '--sp-2', value: '9px' }])
-  assert.deepEqual(spDefinitions('@property/**/--sp-2{initial-value:9px}'), [{ token: '--sp-2', value: '9px' }])
+  for (const f of cssFiles) assert.deepEqual(spDefinitions(read(`ui/${f}`)), [], `ui/${f} 不應重定義 --sp-1～--sp-5`)
+  const uiFiles = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')); const pageFiles = uiFiles.filter(f => /\.html$/i.test(f))
+  assert.ok(pageFiles.length >= 5, `只掃到 ${pageFiles.length} 支頁面，內嵌 style 前提可能是空的`)
+  for (const f of pageFiles) { const text = read(`ui/${f}`); assert.deepEqual(spDefinitions(text), [], `ui/${f} 內嵌 style 不應重定義 --sp-1～--sp-5`); for (const m of text.matchAll(/(?<![\w-])style\s*=\s*"([^"]*)"|(?<![\w-])style\s*=\s*'([^']*)'|(?<![\w-])style\s*=\s*([^\s>]+)/gi)) assert.deepEqual(spDefinitions('.x{' + decodeRefs(m[1] ?? m[2] ?? m[3]) + '}'), [], `ui/${f} style 屬性不應重定義 --sp-1～--sp-5`) }
+  for (const f of uiFiles.filter(f => /\.(?:mjs|js|html)$/i.test(f))) assert.equal(spJsHit(read(`ui/${f}`)), false, `ui/${f} 不應用 setProperty／registerProperty／cssText 重定義 --sp-1～--sp-5（entity、跳脫、字串拼接都算）`)
+  for (const hit of ["el.style.setProperty('--sp-2','9px')", "el.style.setProperty('--sp'+'-2','9px')", 'el.style.setProperty(`--sp-${2}`,"9px")', String.raw`el.style.setProperty('\u002d\u002dsp-2','9px')`, String.raw`el.style.setProperty('\x2d\x2dsp\x2d2','9px')`, "el.style.setProperty('&#45;&#45;sp-2','9px')", "el.style.setProperty('&#x2d;&#x2d;sp&#45;2','9px')", "CSS.registerProperty({name:'--sp-2',syntax:'*',inherits:false})", "el.style.cssText='--sp-2:9px'", "sheet.insertRule(':root{--sp-2:9px}',0)", 'sheet.insertRule("@property --sp-2{syntax:*;inherits:false}",0)', "el.style['setProperty']('--sp-2','9px')", "el.style.setProperty/*x*/('--sp-2','9px')", "el.style.cssText='color:red;--sp-2:9px'", "sheet.insertRule('.a{color:red;--sp-2:9px}',0)", "CSS.registerProperty({syntax:'*',inherits:false,name:'--sp-2'})", "CSS.registerProperty({['name']:'--sp-2',syntax:'*'})", "el.style.setProperty?.('--sp-2','9px')", "el.style.setProperty//x\n('--sp-2','9px')", "el.setAttribute('style','--sp-2:9px')", "el.style='--sp-2:9px'", "sheet.replace(':root{--sp-2:9px}')", "sheet.addRule(':root','--sp-2:9px')", "styleEl.textContent=':root{--sp-2:9px}'", "el.innerHTML='<style>:root{--sp-2:9px}</style>'", "el.style='color:red;--sp-2:9px'", "el.setAttribute?.('style','--sp-2:9px')", "el.style['setProperty']//x\n('--sp-2','9px')", "el.style.setProperty?.//x\n('--sp-2','9px')", "el.style.setProperty//x\r\n('--sp-2','9px')", "styleEl.textContent='@property --sp-2{syntax:\"*\";inherits:false}'", "el.innerHTML='<style>@property --sp-2{syntax:\"*\";inherits:false}</style>'", 'sheet.insertRule("@PROPERTY --sp-2{syntax:*}",0)', 'sheet.insertRule("@property/**/--sp-2{syntax:*}",0)', "el.insertAdjacentHTML('beforeend','<style>:root{--sp-2:9px}</style>')", "el.outerHTML='<div style=\"--sp-2:9px\">'", "document.write('<style>:root{--sp-2:9px}</style>')", "styleEl.innerText=':root{--sp-2:9px}'", "styleEl.append(':root{--sp-2:9px}')", "el.setAttribute('STYLE','--sp-2:9px')", "el.setAttributeNS(null,'style','--sp-2:9px')", "el.style.cssText='" + 'color:red;'.repeat(40) + "--sp-2:9px'", "CSS.registerProperty({syntax:'" + 'x'.repeat(220) + "',name:'--sp-2'})", "(el.style.setProperty)('--sp-2','9px')", "(CSS.registerProperty)({name:'--sp-2',syntax:'*'})", "CSS.registerProperty({get name(){return '--sp-2'},syntax:'*',inherits:false})", "CSS.registerProperty({name:('--sp-2'),syntax:'*'})", "CSS.registerProperty({['name']:('--sp-2')})", "CSS.registerProperty({get name(){return('--sp-2')}})", "CSS.registerProperty({get ['name'](){return '--sp-2'}})", "CSS.registerProperty({syntax:'*',get ['na'+'me'](){return '--sp-2'}})", "((el.style.setProperty))('--sp-2','9px')", "((el.style['setProperty']))?.('--sp-2','9px')", "CSS.registerProperty({name://x\n'--sp-2',syntax:'*'})", String.raw`sheet.insertRule('@property\t--sp-2{syntax:"*"}',0)`, String.raw`el.style.cssText='--sp-2\t:9px'`, String.raw`el.style.cssText='--sp-2\f:9px'`, "const n='--sp-2';el.style.setProperty(n,'9px')", "el.style.setProperty.call(el.style,'--sp-2','9px')", "el.style.setProperty(...['--sp-2','9px'])", "const f=el.style.setProperty.bind(el.style);f('--sp-2','9px')", "const o={name:'--sp-2',syntax:'*'};CSS.registerProperty(o)", "Reflect.apply(el.style.setProperty,el.style,['--sp-2','9px'])", "const n='--sp-2';CSS.registerProperty({name:n,syntax:'*'})", "const o={syntax:'*'};o.name='--sp-2';CSS.registerProperty(o)", "CSS.registerProperty({name:['--sp','2'].join('-'),syntax:'*'})", "CSS.registerProperty({name:'--sp'+String.fromCodePoint(45)+'2',syntax:'*'})"]) assert.equal(spJsHit(hit), true, 'JS 重定義 --sp-2 要被抓到：' + hit)
+  for (const miss of ["el.style.setProperty('--sp-22','9px')", "el.style.setProperty('--brand','var(--sp-2)')", "const x = 'padding:var(--sp-2)'", "el.style.setProperty('--sp-2é','9px')", "CSS.registerProperty({name:'--sp-2é',syntax:'*'})", 'sheet.insertRule("@property --sp-2é{syntax:*}",0)', 'sheet.insertRule("@property --sp-2-foo{syntax:*}",0)', "el.style.cssText='color:red;--sp-2é:9px'", "el.style.cssText='---sp-2:9px'", "el.style.cssText='--x--sp-2:9px'", "// el.style.setProperty('--sp-2','9px') 說明", "resetProperty('--sp-2')", "unregisterProperty({name:'--sp-2'})", "CSS.registerProperty({rename:'--sp-2'})", "const s='x'// --sp-2:9px 說明", "el.$setProperty('--sp-2','9px')", "el.$registerProperty({name:'--sp-2'})", "CSS.registerProperty({$name:'--sp-2'})", "ésetProperty('--sp-2','9px')", "CSS.registerProperty({éname:'--sp-2'})", "el['-setProperty']('--sp-2','9px')", "CSS.registerProperty({$getname(){return '--sp-2'}})", "CSS.registerProperty({égetname(){return '--sp-2'}})", "CSS.registerProperty({'-getname'(){return '--sp-2'}})", "CSS.registerProperty({$get['name'](){return '--sp-2'}})", "el.style.getPropertyValue('--sp-2')", "el.style.setProperty('--brand','var( --sp-2 )')"]) assert.equal(spJsHit(miss), false, '不是重定義 --sp-1～--sp-5 不誤殺：' + miss)
+  assert.equal(spDefinitions(':root{--sp-2:8px;--sp-2:9px}').length, 2); assert.deepEqual(spDefinitions('/* --sp-2:9px */ .a{padding:var(--sp-2)}'), [])
+  assert.deepEqual(spDefinitions('@property --sp-2{syntax:"<length>";inherits:false;initial-value:9px}'), [{ token: '--sp-2', value: '9px' }]); assert.deepEqual(spDefinitions('@property --sp-2{syntax:"<length>";inherits:false;initial-value:8px;initial-value:9px}'), [{ token: '--sp-2', value: '8px' }, { token: '--sp-2', value: '9px' }])
+  assert.deepEqual(spDefinitions('/* @property --sp-2{initial-value:9px} */ .a{padding:var(--sp-2)}'), []); assert.deepEqual(spDefinitions('.a{content:"/*"} :root{--sp-2:9px} .b{content:"*/"}'), [{ token: '--sp-2', value: '9px' }])
+  assert.deepEqual(spDefinitions(".a{content:'/*'} @property --sp-2{initial-value:9px} .b{content:'*/'}"), [{ token: '--sp-2', value: '9px' }]); assert.deepEqual(spDefinitions('/* " */ :root{--sp-2:9px} /* \' */'), [{ token: '--sp-2', value: '9px' }])
+  assert.deepEqual(spDefinitions('.a{content:";--sp-2:9px"}'), []); assert.deepEqual(spDefinitions('.a{background:url(/*)} :root{--sp-2:9px} .b{background:url(*/)}'), [{ token: '--sp-2', value: '9px' }])
+  assert.deepEqual(spDefinitions(':root{--sp\\-2:9px}'), [{ token: '--sp-2', value: '9px' }]); assert.deepEqual(spDefinitions('@property --sp\\-2{initial\\-value:9px}'), [{ token: '--sp-2', value: '9px' }])
+  assert.deepEqual(spDefinitions('@property/**/--sp-2{initial-value:9px}'), [{ token: '--sp-2', value: '9px' }]); assert.deepEqual(spDefinitions('\uFEFF@property --sp-2{syntax:"<length>";inherits:false;initial-value:9px}'), [{ token: '--sp-2', value: '9px' }]); assert.deepEqual(spDefinitions('<!--@property --sp-2{syntax:"<length>";inherits:false;initial-value:9px}-->'), [{ token: '--sp-2', value: '9px' }]); assert.deepEqual(spDefinitions('.x{} --> @property --sp-2{syntax:"<length>";inherits:false;initial-value:9px}'), [{ token: '--sp-2', value: '9px' }]); assert.deepEqual(spDefinitions('.a{content:"<!-- @property --sp-2{initial-value:9px} -->"}'), []); assert.deepEqual(spDefinitions('/* <!-- --> */ @property --sp-2{initial-value:9px}'), [{ token: '--sp-2', value: '9px' }]); assert.deepEqual(spDefinitions('@property --sp-2{syntax:"*";inherits:false}'), [{ token: '--sp-2', value: '' }], '無 initial-value 的 @property 註冊會掏空間距 token，算重定義'); assert.deepEqual(spDefinitions('@property --sp\\-2{syntax:"*";inherits:false}'), [{ token: '--sp-2', value: '' }], '跳脫寫法的無 initial-value @property 註冊也算重定義'); assert.deepEqual(spDefinitions('@property --sp-2é{syntax:"*";inherits:false}'), [], '非 ASCII 後綴是不同名字，不誤殺'); assert.deepEqual(spDefinitions('/* @property --sp-2{syntax:"*";inherits:false} */ .a{padding:var(--sp-2)}'), [], '註釋裡的假註冊不算重定義')
 })
-
-test('#2105 launch-stage 間距：等於 token 值的寫死 px 歸零，token 用處不少於 10，剩餘寫死 px 不多於 4', () => {
+test('#2105 launch-stage 間距：宣告數恰釘 13 條、等於 token 值的寫死 px 歸零、token 用處恰 10 處、剩餘寫死 px 恰四處，新增或換值要在同一張 PR 更新守門', () => {
   const found = scan(read('ui/parts/launch-stage.css'))
-  assert.ok(found.decls.length > 10, `只掃到 ${found.decls.length} 條間距宣告，守門可能是空的`)
-  assert.deepEqual(found.exact, [], 'padding／margin／gap 裡 4／8／12／16／24px 要改 var(--sp-1)～var(--sp-5)（畫面規範第五節）')
-  assert.ok(found.tokenUses >= 10, `間距 token 只剩 ${found.tokenUses} 處，少於這片遷移的 10 處`)
-  assert.ok(found.px.length <= 4, `間距寫死 px 剩 ${found.px.length} 處，高於遷移後的 4 處（遷移前 14 處）`)
+  assert.equal(found.decls.length, 13, `launch-stage.css 間距宣告應恰為實測 13 條，掃到 ${found.decls.length} 條，新增宣告（scroll 間距、非 px 單位都算）要在同一張 PR 更新這支守門`); assert.deepEqual(found.exact, [], 'padding／margin／gap 裡 4／8／12／16／24px 要改 var(--sp-1)～var(--sp-5)（畫面規範第五節）')
+  assert.deepEqual(found.decls, [{'prop': 'margin', 'value': '0'}, {'prop': 'padding', 'value': '6px 0 var(--sp-1)'}, {'prop': 'gap', 'value': 'var(--sp-1)'}, {'prop': 'margin', 'value': '0'}, {'prop': 'padding', 'value': 'var(--sp-1) var(--sp-3) 0'}, {'prop': 'margin', 'value': '2px 0 0'}, {'prop': 'padding', 'value': '0 var(--sp-3)'}, {'prop': 'gap', 'value': '6px'}, {'prop': 'margin', 'value': 'var(--sp-2) 0 0'}, {'prop': 'padding', 'value': '0 var(--sp-3)'}, {'prop': 'padding', 'value': '3px var(--sp-3)'}, {'prop': 'margin', 'value': 'var(--sp-2) 0 0'}, {'prop': 'padding', 'value': '0 var(--sp-3)'}], 'launch-stage.css 間距宣告清單應恰為實測 13 條，選擇器搬移或換值要在同一張 PR 更新這支守門')
+  assert.equal(found.tokenUses, 10, `間距 token 用處應恰為實測 10 處，掃到 ${found.tokenUses} 處，遷移或新增要在同一張 PR 更新這支守門`)
+  assert.deepEqual(found.px.map(d => [d.px, d.via ?? null]), [['6px', null], ['2px', null], ['6px', null], ['3px', null]], 'launch-stage.css 間距寫死 px 應恰為實測四處，新增或換值要在同一張 PR 更新這支守門')
+  assert.doesNotMatch(maskCommentsAndStrings(read('ui/parts/launch-stage.css')), /@import(?![\w-])/i, 'launch-stage.css 不應以 @import 帶入未掃的樣式，新增要在同一張 PR 更新這支守門'); assert.doesNotMatch(maskCommentsAndStrings(read('ui/parts/launch-stage.css')), /@property(?![\w-])/i, 'launch-stage.css 不應以 @property 註冊間接變數（無 initial-value 會改繼承、customProps 恰釘看不到），新增要在同一張 PR 更新這支守門'); assert.doesNotMatch(maskCommentsAndStrings('/* @property --pad{syntax:"*";inherits:false} */ .a{padding:0}'), /@property(?![\w-])/i, '註釋裡的假 @property 不誤殺'); assert.match(maskCommentsAndStrings('@\\70roperty --pad{syntax:"*";inherits:false}'), /@property(?![\w-])/i, '跳脫 @property 遮罩後要認出'); assert.doesNotMatch(maskCommentsAndStrings(read('ui/parts/launch-stage.css')), /(?<![\w-])all\s*:\s*(?:unset|initial|inherit|revert(?:-layer)?)(?![\w-])/i, 'launch-stage.css 不應以 all:unset／initial／inherit／revert 清掉間距宣告，新增要在同一張 PR 更新這支守門'); assert.match(maskCommentsAndStrings('.lst-title{\\61ll:unset}'), /(?<![\w-])all\s*:\s*unset(?![\w-])/i, '跳脫 all:unset 要被認出'); assert.doesNotMatch(maskCommentsAndStrings(read('ui/parts/launch-stage.css')), /@property(?![\w-])/i, 'launch-stage.css 不應以 @property 註冊自訂變數（含無 initial-value 者），新增要在同一張 PR 更新這支守門'); assert.match(maskCommentsAndStrings('@\\70roperty --lst-bulb{syntax:"*";inherits:false}'), /@property(?![\w-])/i, '跳脫 @property 無 initial-value 要被認出')
+  assert.deepEqual([...customProps(read('ui/parts/launch-stage.css')).entries()], [['--lst-bulb', ['var(--accent)', 'var(--away)', 'var(--online)', 'var(--busy)']]], 'launch-stage.css 自訂變數定義應恰為實測 --lst-bulb 四值（一般定義與 @property initial-value 都算），新增間接間距變數要在同一張 PR 更新這支守門')
+  const radiusScanSpacing = css => scanRadius(css).spacing.map(d => d.prop)
+  assert.deepEqual(radiusScanSpacing(read('ui/parts/launch-stage.css')), ['margin', 'padding', 'gap', 'margin', 'padding', 'margin', 'padding', 'gap', 'margin', 'padding', 'padding', 'margin', 'padding'], 'launch-stage.css 共用圓角掃描器認的間距宣告應恰為實測 13 條，新增要在同一張 PR 更新這支守門'); assert.deepEqual([...maskCommentsAndStrings(read('ui/parts/launch-stage.css')).matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => [m[1].trim(), scan(m[2]).decls]).filter(([, d]) => d.length), [['.lst-steps', [{'prop': 'margin', 'value': '0'}, {'prop': 'padding', 'value': '6px 0 var(--sp-1)'}]], ['.lst-steps li', [{'prop': 'gap', 'value': 'var(--sp-1)'}]], ['.lst-title', [{'prop': 'margin', 'value': '0'}, {'prop': 'padding', 'value': 'var(--sp-1) var(--sp-3) 0'}]], ['.lst-sub', [{'prop': 'margin', 'value': '2px 0 0'}, {'prop': 'padding', 'value': '0 var(--sp-3)'}]], ['.lst-sum', [{'prop': 'gap', 'value': '6px'}, {'prop': 'margin', 'value': 'var(--sp-2) 0 0'}, {'prop': 'padding', 'value': '0 var(--sp-3)'}]], ['.lst-sum li', [{'prop': 'padding', 'value': '3px var(--sp-3)'}]], ['.lst-reason', [{'prop': 'margin', 'value': 'var(--sp-2) 0 0'}, {'prop': 'padding', 'value': '0 var(--sp-3)'}]]], 'launch-stage.css 間距宣告與選擇器的綁定應恰為實測七組，對調選擇器名或搬宣告要在同一張 PR 更新這支守門')
+  assert.deepEqual(radiusScanSpacing('.x{-webkit-padding-start:8px;-moz-margin-start:8px;-WEBKIT-PADDING-END:8px}'), ['-webkit-padding-start', '-moz-margin-start', '-webkit-padding-end'], '廠商前綴間距宣告要被恰釘抓到'); assert.deepEqual(radiusScanSpacing('.x{border-spacing:8px;shape-margin:8px;-webkit-border-vertical-spacing:8px;-webkit-border-horizontal-spacing:8px}'), ['border-spacing', 'shape-margin', '-webkit-border-vertical-spacing', '-webkit-border-horizontal-spacing'], 'border-spacing／shape-margin 家族要被恰釘抓到'); assert.deepEqual(radiusScanSpacing('.x{-\\77 ebkit-padding-start:8px;border-sp\\61 cing:8px;shape-m\\61 rgin:8px;-webkit-border-vertical-sp\\61 cing:8px}'), ['-webkit-padding-start', 'border-spacing', 'shape-margin', '-webkit-border-vertical-spacing'], '跳脫寫法也要被恰釘抓到'); assert.deepEqual(radiusScanSpacing('/* .x{-webkit-padding-start:8px;border-spacing:8px;shape-margin:8px} */ .y{color:red}'), [], '註釋裡的假宣告不算命中')
+  assert.deepEqual([...customProps('.a{--pad:8px}').entries()], [['--pad', ['8px']]], '間接間距變數一般定義要被恰釘抓到'); assert.deepEqual([...customProps('@property --pad{initial-value:8px}').entries()], [['--pad', ['8px']]], '間接間距變數以 @property initial-value 定義也要被恰釘抓到'); assert.deepEqual([...customProps('.a{--p\\61 d:8px}').entries()], [['--pad', ['8px']]], '跳脫變數名的間接定義也要被恰釘抓到')
+  assert.match(maskCommentsAndStrings('@\\69mport "evil.css";'), /@import(?![\w-])/i, '跳脫 @import 遮罩後要認出'); assert.match(maskCommentsAndStrings('@impor\\74 "evil.css";'), /@import(?![\w-])/i); assert.doesNotMatch(maskCommentsAndStrings('/* @import "evil.css" */ .a{color:red}'), /@import(?![\w-])/i, '註釋裡的假 @import 不算命中')
 })
-
-test('#2105 間距掃描規則：只看 padding／margin／gap／grid-gap／scroll 間距，只有真 var(--sp-1)～var(--sp-5) 的備援值不算寫死，其他 var() 備援與 calc() 裡的照算，屬性與 px 大小寫、小數與科學記號寫法正規化後比對，自訂變數間接寫死追定義、假 var 不豁免', () => {
-  assert.deepEqual(scan('.a{padding:8px 10px;margin-top:4px;gap:6px}').exact.map(d => d.px), ['8px', '4px'])
-  assert.deepEqual(scan('.a{padding:12PX;margin:4.0px;gap:16.00Px;row-gap:24.000pX}').exact.map(d => d.px), ['12PX', '4.0px', '16.00Px', '24.000pX'])
+test('#2105 間距掃描規則：只看 padding／margin／gap／grid-gap／scroll 間距與廠商前綴邏輯別名／border-spacing／shape-margin，只有真 var(--sp-1)～var(--sp-5) 的備援值不算寫死，其他 var() 備援與 calc() 裡的照算，屬性與 px 大小寫、小數與科學記號寫法正規化後比對，自訂變數間接寫死追定義、假 var（含標點前綴）不豁免、JS 空白（NBSP／U+2028／U+3000）不算 CSS 空白、`)`／`/` 前置的真 var 照計、巢狀規則 } 後第一條宣告照掃', () => {
+  assert.deepEqual(scan('.probe{-webkit-padding-start:8px;-moz-padding-start:12px;border-spacing:16px}').decls.map(d => d.prop), ['-webkit-padding-start', '-moz-padding-start', 'border-spacing'], '廠商前綴邏輯別名與 border-spacing 要進宣告恰釘'); assert.deepEqual(scan('.a{-webkit-margin-before:4px;-ms-margin-start:12px;-o-padding-end:16px;-webkit-border-vertical-spacing:8px;shape-margin:16px;-webkit-shape-margin:4px}').exact.map(d => d.px), ['4px', '12px', '16px', '8px', '16px', '4px'], '通用廠商前綴、border-spacing 家族與 shape-margin 都要掃'); assert.deepEqual(scan('.a{-webkit-padding-st\\61rt:8px}').exact.map(d => d.px), ['8px'], '跳脫寫法的廠商前綴間距別名也要掃'); assert.deepEqual(scan('.a{--webkit-padding-start:8px;--border-spacing:12px}').decls, [], '自訂變數不是間距宣告，不誤殺')
+  assert.deepEqual(scan('.a{padding:8px 10px;margin-top:4px;gap:6px}').exact.map(d => d.px), ['8px', '4px']); assert.deepEqual(scan('.a{padding:12PX;margin:4.0px;gap:16.00Px;row-gap:24.000pX}').exact.map(d => d.px), ['12PX', '4.0px', '16.00Px', '24.000pX'])
   assert.deepEqual(scan('.a{padding:12.5px;margin:4.5PX;gap:8.1px}').exact, [])
   assert.deepEqual(scan('.a{padding:12e0px;margin:1.2e1px;gap:.12e2px;row-gap:1200e-2px}').exact.map(d => d.px), ['12e0px', '1.2e1px', '.12e2px', '1200e-2px'])
   assert.deepEqual(scan('.a{padding:12E+0PX;margin:.4e1px;gap:400e-2px;row-gap:0.16e2px}').exact.map(d => d.px), ['12E+0PX', '.4e1px', '400e-2px', '0.16e2px'])
@@ -102,6 +101,10 @@ test('#2105 間距掃描規則：只看 padding／margin／gap／grid-gap／scro
   assert.deepEqual(scan('.a{padding:xvar(--sp-2,12px);margin:my-var(--sp-3,8px)}').exact.map(d => d.px), ['12px', '8px'])
   assert.equal(scan('.a{padding:xvar(--sp-2);margin:my-var(--sp-3)}').tokenUses, 0)
   assert.deepEqual(spacingTokenClasses('.g{padding:var(--sp-6)} .h{padding:xvar(--sp-2)} .i{padding:var(--SP-3)} .j{padding:var(--sp-22)}'), [])
+  assert.deepEqual(scan('.a{&:hover{color:red} padding:8px}').exact.map(d => d.px), ['8px']); assert.deepEqual(scan('.a{&:hover{} --pad:12px;padding:var(--pad)}').exact.map(d => d.px), ['12px']); assert.deepEqual(spDefinitions('.a{&:hover{} --sp-2:9px}'), [{ token: '--sp-2', value: '9px' }])
+  assert.deepEqual(scan('.a{padding:.var(--sp-2,12px);margin:#var(--sp-3,8px);gap:!var(--sp-1,4px);row-gap:calc(1px+var(--sp-2,16px))}').exact.map(d => d.px), ['12px', '8px', '4px', '16px'])
+  assert.equal(scan('.a{padding:.var(--sp-2);margin:#var(--sp-3);gap:!var(--sp-1);row-gap:calc(1px+var(--sp-2))}').tokenUses, 0); assert.deepEqual(spacingTokenClasses('.a{padding:.var(--sp-2)} .b{margin:#var(--sp-3)} .c{gap:!var(--sp-1)} .d{padding:calc(1px+var(--sp-2))}'), [])
+  assert.equal(scan('.a{padding:calc(2*var(--sp-2));margin:var(--x,var(--sp-3,12px))}').tokenUses, 2); assert.deepEqual(scan('.a{padding:calc(2*var(--sp-2,8px));margin:var(--x,var(--sp-3,12px))}').exact, []); assert.deepEqual(spacingTokenClasses('.a{padding:calc(2*var(--sp-2))} .b{margin:var(--x,var(--sp-3))}'), ['a', 'b']);   assert.deepEqual(scan('.a{padding:var(--sp-2\u00a0,12px);margin:var(\u00a0--sp-3,8px);gap:\u00a0var(--sp-1,4px)}').exact.map(d => d.px), ['12px', '8px', '4px']); assert.equal(scan('.a{padding:var(--sp-2\u00a0,12px);margin:var(\u00a0--sp-3,8px);gap:\u00a0var(--sp-1,4px)}').tokenUses, 0); assert.deepEqual(spacingTokenClasses('.a{padding:var(--sp-2\u00a0,12px)} .b{margin:var(\u00a0--sp-3,8px)} .c{gap:\u00a0var(--sp-1,4px)}'), []); assert.deepEqual(scan('.a{--pad:\u00a0var(--sp-2,12px);padding:var(--pad)}').exact.map(d => d.px), ['12px']); assert.deepEqual(scan('.a{padding:var(--sp-2\u2028,12px);margin:var(--sp-3\u3000,8px)}').exact.map(d => d.px), ['12px', '8px']); assert.equal(scan('.a{padding:var(--sp-2\u2028,12px);margin:var(--sp-3\u3000,8px)}').tokenUses, 0); assert.deepEqual(scan('.a{padding:var(\t--sp-2\n,\f12px)}').exact, []); assert.equal(scan('.a{padding:var(\t--sp-2\n,\f12px)}').tokenUses, 1); assert.equal(scan('.a{padding:var(--sp-1)var(--sp-2,12px);margin:calc(16px/var(--sp-2,8px))}').tokenUses, 3); assert.deepEqual(scan('.a{padding:var(--sp-1)var(--sp-2,12px);margin:calc(16px/var(--sp-2,8px))}').exact.map(d => d.px), ['16px']); assert.deepEqual(spacingTokenClasses('.a{padding:var(--sp-1)var(--sp-2)} .b{margin:calc(16px/var(--sp-2))}'), ['a', 'b'])
   assert.deepEqual(scan('.a{padding:évar(--sp-2,12px);margin:Évar(--sp-3,8px);gap:中var(--sp-1,4px)}').exact.map(d => d.px), ['12px', '8px', '4px'])
   assert.equal(scan('.a{padding:évar(--sp-2);margin:calc(var(--sp-3,12px))}').tokenUses, 1)
   assert.deepEqual(spacingTokenClasses('.k{padding:évar(--sp-2)} .l{gap:中var(--sp-3)} .m{margin:var(--sp-1)}'), ['m'])
@@ -116,14 +119,9 @@ test('#2105 間距掃描規則：只看 padding／margin／gap／grid-gap／scro
   assert.deepEqual(scan('.a{padding:e\u0301var(--sp-2,12px);margin:calc(évar(--sp-3,8px))}').exact.map(d => d.px), ['12px', '8px'])
   assert.deepEqual(scan('.a{gap:6px}@property --pad{syntax:"}";inherits:false;initial-value:12px} .b{padding:var(--pad)}').exact.map(d => d.px), ['12px'])
   assert.deepEqual(spacingTokenClasses('.A .B{padding:VAR(--sp-2)} .C{gap:var( --sp-1 )}'), ['A', 'B', 'C'])
-  assert.deepEqual(
-    spacingTokenClasses('.a .b{padding:var(--sp-2)} .c{gap:8px} .d,.e{margin:var(--sp-1)} @media (min-width:1px){.f{padding:var(--sp-3)}} /* .g{padding:var(--sp-4)} */'),
-    ['a', 'b', 'd', 'e', 'f'],
-  )
-  assert.equal(usesClass('location.search', 'search'), false)
-  assert.equal(usesClass('<div class="lst-title">', 'lst-title'), true)
-  assert.equal(usesClass("querySelector('.lst-title')", 'lst-title'), true)
-  assert.equal(usesClass('lst-title-x x-lst-title', 'lst-title'), false)
+  assert.deepEqual(spacingTokenClasses('.a .b{padding:var(--sp-2)} .c{gap:8px} .d,.e{margin:var(--sp-1)} @media (min-width:1px){.f{padding:var(--sp-3)}} /* .g{padding:var(--sp-4)} */'), ['a', 'b', 'd', 'e', 'f'])
+  assert.equal(usesClass('location.search', 'search'), false); assert.equal(usesClass('<div class="asn-btn">', 'asn-btn'), true)
+  assert.equal(usesClass("querySelector('.asn-btn')", 'asn-btn'), true); assert.equal(usesClass('asn-btn-x x-asn-btn', 'asn-btn'), false)
   assert.deepEqual(scan('.a{PADDING:12px;Margin-Top:4PX;GRID-GAP:8px;grid-row-gap:16px}').exact.map(d => d.px), ['12px', '4PX', '8px', '16px'])
   assert.deepEqual(spacingTokenClasses('.a{padding:VAR( --sp-2 )} .b{padding:var(--sp-6)} .c{gap:var(--sp-22)}'), ['a'])
   assert.deepEqual(scan('.a{content:"/*";padding:8px} .b{content:"*/"}').exact.map(d => d.px), ['8px'])
@@ -180,7 +178,7 @@ test('#2105 間距掃描規則：只看 padding／margin／gap／grid-gap／scro
   assert.deepEqual(spacingTokenClasses('.a{padding:var(--sp\\-2)}'), ['a'])
   assert.deepEqual(scan('.a{--p\\61 d:12px;padding:var(--pad)}').exact.map(d => d.px), ['12px'])
   assert.deepEqual(scan('.a{--pad:12px;padding:var(--p\\61 d)}').exact.map(d => d.px), ['12px'])
-  assert.deepEqual(spacingTokenClasses('.lst\\-title{padding:var(--sp-2)}'), ['lst-title'])
+  assert.deepEqual(spacingTokenClasses('.asn\\-btn{padding:var(--sp-2)}'), ['asn-btn'])
   assert.deepEqual(scan('.a{padding:8\\70 x;margin:8p\\78}').exact.map(d => d.px), ['8px', '8px'])
   assert.deepEqual(scan('@\\70 roperty --pad{initial-value:12px} .a{padding:var(--pad)}').exact.map(d => d.px), ['12px'])
   assert.deepEqual(scan('.a{--p\\e1 d:12px;padding:var(--pád)}').exact.map(d => d.px), ['12px'])
@@ -229,63 +227,67 @@ test('#2105 間距掃描規則：只看 padding／margin／gap／grid-gap／scro
   assert.deepEqual(scan('.a{padding/**/:8px}').exact.map(d => d.px), ['8px'])
   assert.equal(scan('.a{padding:var(--sp-2/**/,8px)}').tokenUses, 1)
   assert.deepEqual(scan('.a{padding:var(--sp-2/**/,8px)}').exact, [])
-  assert.deepEqual(spacingTokenClasses('.a[class~="b"]{padding:var(--sp-2)}'), ['a', 'b'])
+  assert.deepEqual(spacingTokenClasses('.a[class~="b"]{padding:var(--sp-2)}'), ['a', 'b']); assert.deepEqual(spacingTokenClasses('[class~="a"]{padding:var(--sp-2)} [class~=b]{margin:var(--sp-1)} [class="c d"]{gap:var(--sp-3)} [cl\\61ss~="e"]{padding:var(--sp-2)} [CLASS~="f" i]{margin:var(--sp-4)}'), ['a', 'b', 'c', 'd', 'e', 'f']); assert.deepEqual(spacingTokenClasses('[data-class~="a"]{padding:var(--sp-2)} [class^="b"]{margin:var(--sp-1)}'), []); assert.deepEqual(spacingTokenClasses(':root{--pad:var(--sp-2)} .a{padding:var(--pad)}'), ['a']); assert.deepEqual(spacingTokenClasses(':root{--p1:var(--pad);--pad:var(--sp-2)} .a{padding:var(--p1)}'), ['a']); assert.deepEqual(spacingTokenClasses('.a{padding:var(--x,var(--pad))} :root{--pad:var(--sp-2)}'), ['a']); assert.deepEqual(spacingTokenClasses('.theme{--pad:var(--sp-2)} .a{padding:var(--pad)}'), ['theme', 'a']); assert.deepEqual(spacingTokenClasses(':root{--p1:var(--p2);--p2:var(--p1)} .a{padding:var(--p1)}'), []); assert.deepEqual(spacingTokenClasses('@property --pad{initial-value:var(--sp-2)} .a{padding:var(--pad)}'), ['a']); assert.deepEqual(spacingTokenClasses('.\u0130{padding:var(--sp-2)}'), ['\u0130']); assert.equal(usesClass('<div class="\u0130">', spacingTokenClasses('.\u0130{padding:var(--sp-2)}')[0]), true); assert.equal(usesClass('<div class="a">', spacingTokenClasses('.A{padding:var(--sp-2)}')[0]), true); assert.deepEqual(scan('\uFEFF@property --pad{syntax:"<length>";inherits:false;initial-value:12px} .a{padding:var(--pad)}').exact.map(d => d.px), ['12px']); assert.deepEqual(scan('<!-- @property --pad{syntax:"<length>";inherits:false;initial-value:12px} --> .a{padding:var(--pad)}').exact.map(d => d.px), ['12px']); assert.deepEqual(spacingTokenClasses('\uFEFF.a{padding:var(--sp-2)} <!-- .b{margin:var(--sp-1)} -->'), ['a', 'b']); assert.deepEqual(spacingTokenClasses('[class~="b"i]{padding:var(--sp-2)} [class="c"s]{margin:var(--sp-1)} [class~="d"I]{gap:var(--sp-3)} [svg|class~="e"i]{padding:var(--sp-4)} [class~="f"\\69]{margin:var(--sp-5)} [class~=\'g\'s]{gap:var(--sp-2)}'), ['b', 'c', 'd', 'e', 'f', 'g']); assert.deepEqual(spacingTokenClasses('[class~="b"x]{padding:var(--sp-2)} [class~="c" i x]{margin:var(--sp-1)}'), []); assert.deepEqual(spacingTokenClasses('[|class~=b i]{padding:var(--sp-2)} [|class~=c]{margin:var(--sp-1)} [|class=d s]{gap:var(--sp-3)}'), ['b', 'c', 'd']); assert.deepEqual(spacingTokenClasses('[|data-class~=b]{padding:var(--sp-2)} [||class~=c]{margin:var(--sp-1)} [|class~=d x]{gap:var(--sp-3)}'), []); assert.deepEqual(spacingTokenClasses(':root{--p1:var(--p1,var(--sp-2))} .a{padding:var(--p1)}'), ['a']); assert.deepEqual(spacingTokenClasses(':root{--p1:var(--sp-2);--p1:8px} .a{padding:var(--p1)} :root{--p2:8px;--p2:var(--sp-3)} .b{margin:var(--p2)}'), ['a', 'b']); const dia2105 = (n, leaf) => { let css = `:root{--d0:${leaf}}`; for (let i = 1; i <= n; i++) css += `:root{--d${i}:var(--d${i - 1}) var(--d${i - 1})}`; return css }; const diaStart = Date.now(); assert.deepEqual(spacingTokenClasses(`${dia2105(24, '8px')} .a{padding:var(--d24)}`), []); assert.deepEqual(spacingTokenClasses(`${dia2105(24, 'var(--sp-2)')} .a{padding:var(--d24)}`), ['a']); assert.deepEqual(scan(`${dia2105(24, '8px')} .a{padding:var(--d24)}`).px.map(d => [d.px, d.via]), [['8px', '--d24']]); assert.ok(Date.now() - diaStart < 5000, `菱形定義追蹤太慢：${Date.now() - diaStart}ms`); assert.deepEqual(scan('.a{--pad:8px 8px;padding:var(--pad)}').exact.map(d => d.px), ['8px']); assert.deepEqual(scan('.a{padding:8px 8px}').exact.map(d => d.px), ['8px', '8px'])
 })
-
-test('#2105 載入 launch-stage 的頁面都有載入定義 token 的 kit.css（toast 例外：它不載入這份、畫面也不用遷移的間距規則）', () => {
-  const pagesDir = path.join(root, 'ui/pages')
-  const pages = fs.readdirSync(pagesDir, { recursive: true })
-    .filter(f => String(f).endsWith('.html'))
-    .map(f => String(f).split(path.sep).join('/'))
-  const loading = pages.filter(f => read(`ui/pages/${f}`).includes('parts/launch-stage.css'))
-  assert.ok(loading.length >= 1, `只找到 ${loading.length} 個載入 launch-stage.css 的頁面`)
-  for (const f of loading) {
-    if (f === 'toast/toast.html') continue
-    assert.ok(loadsKitCss(read(`ui/pages/${f}`)), `${f} 用了 var(--sp-…) 卻沒以 link href 載入 kit.css`)
-  }
-  const spClasses = spacingTokenClasses(read('ui/parts/launch-stage.css'))
-  assert.ok(spClasses.length >= 5, `只從 launch-stage.css 導出 ${spClasses.length} 個用到 var(--sp-…) 的 class，守門可能是空的`)
-  assert.ok(spClasses.includes('lst-title'), '導出的 class 清單應含 lst-title，導出規則可能壞了')
-  const toastDir = path.join(root, 'ui/pages/toast')
-  const toastFiles = fs.readdirSync(toastDir, { recursive: true })
-    .map(f => String(f).split(path.sep).join('/'))
-    .filter(f => fs.statSync(path.join(toastDir, f)).isFile())
-    .map(f => `ui/pages/toast/${f}`)
+test('#2105 載入 launch-stage 的頁面都有以啟用中的 link 載入定義 token 的 kit.css（toast 也載入；它若拿掉 kit.css 就不准用遷移的間距 class）', () => {
+  const pages = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).filter(f => /\.html$/i.test(String(f))).map(f => String(f).split(path.sep).join('/'))
+  assert.ok(pages.length >= 5, `只掃到 ${pages.length} 支 ui 頁面，引用清單可能是空的`)
+  const referencing = pages.filter(f => referencesLaunchStage(f, read(`ui/${f}`))).sort()
+  assert.deepEqual(referencing, ['pages/list/list.html'], '引用 launch-stage.css 的頁面清單變了（編碼、反斜線、base 相對路徑都算引用），新增頁面要確認有載入 kit.css 並更新這支守門')
+  for (const f of referencing) { assert.ok(loadsKitCss(read(`ui/${f}`)) && sheetLive(f, read(`ui/${f}`), 'themes/base/kit.css'), `${f} 引用 launch-stage.css 卻沒以啟用中的 link 載入定義 token 的 kit.css，launch-stage 新增間距 token 前要先載入`); assert.ok(sheetLive(f, read(`ui/${f}`), 'parts/launch-stage.css'), `${f} 的 launch-stage.css link 應是啟用中的真 link，藏進 template／noscript／script 字串或改成 media=not all 都要在同一張 PR 更新這支守門`) }
+  assert.equal(referencesLaunchStage('pages/list/list.html', '<link rel="stylesheet" media="not all" href="%2e%2e/%2e%2e/parts/launch-stage.css">'), true, '編碼 href 的新頁面引用要被抓進清單')
+  assert.equal(referencesLaunchStage('pages/list/list.html', '<base href="../../parts/"><link rel="stylesheet" disabled href="launch-stage.css">'), true, 'base 相對路徑加 disabled 的引用要被抓進清單')
+  assert.equal(referencesLaunchStage('pages/list/list.html', '<link rel="stylesheet" href="..\\..\\parts\\launch%2dstage.css">'), true, '反斜線加編碼檔名的引用要被抓進清單')
+  assert.equal(referencesLaunchStage('pages/list/list.html', '<link rel="stylesheet" disabled="" href="../../parts/launch%2dstage.css">'), true, 'disabled 帶空值加編碼檔名的引用要被抓進清單')
+  assert.equal(referencesLaunchStage('pages/list/list.html', '<link rel="stylesheet" disabled=disabled href="../../parts/launch%2dstage.css">'), true, 'disabled 帶值的引用要被抓進清單')
+  assert.equal(referencesLaunchStage('pages/list/list.html', '<noscript><link rel="stylesheet" href="../../parts/launch%2dstage.css"></noscript>'), true, 'noscript 內編碼引用要被抓進清單')
+  assert.equal(referencesLaunchStage('pages/list/list.html', '<link rel="alternate stylesheet" href="../../parts/LAUNCH-STAGE.CSS">'), true, 'alternate 加大寫檔名的引用要被抓進清單')
+  assert.equal(referencesLaunchStage('pages/list/list.html', '<style>@import "../../parts/launch%2dstage.css"</style>'), true, 'html 內嵌 style 的 @import 編碼引用要被抓進清單')
+  assert.equal(referencesLaunchStage('pages/list/list.html', '<noscript><link rel="stylesheet" href="../../parts/launch&#45;stage.css"></noscript>'), true, 'noscript 內 entity 編碼引用要被抓進清單')
+  assert.equal(referencesLaunchStage('pages/list/list.html', '<link rel="alternate stylesheet" href="../../parts/launch&#x2d;stage.css">'), true, 'alternate 加 entity 編碼引用要被抓進清單')
+  assert.equal(referencesLaunchStage('pages/list/list.html', '<style>@import "../../parts/launch\\2d stage.css"</style>'), true, 'CSS escape 的 @import 引用要被抓進清單')
+  for (const fake of ['launch\\u002dstage.css', 'launch\\x2dstage.css', 'launch\\u{2d}stage.css', 'launch\\-stage.css', 'launch-stage\\.css', 'launch&hyphen;stage.css', 'launch-stage&period;css', 'launch-&Tab;stage.css', 'launch-st\tage.css', "${'launch-stage'}.css", 'launch-stage%2Ecss', 'launch-stage&percnt;2ecss']) assert.equal(referencesLaunchStage('pages/list/list.html', '<noscript><link rel="stylesheet" href="../../parts/' + fake + '"></noscript>'), true, '編碼引用要被抓進清單：' + fake)
+  assert.equal(referencesLaunchStage('pages/list/list.html', "<script>l.href=atob('Li4vLi4vcGFydHMvbGF1bmNoLXN0YWdlLmNzcw==')</script>"), true, 'atob base64 載入的引用要被抓進清單')
+  assert.equal(referencesLaunchStage('pages/list/list.html', "<script>l.href='../../parts/launch-stage'+String.fromCharCode(46)+'css'</script>"), true, 'fromCharCode 拼檔名的引用要被抓進清單')
+  assert.equal(referencesLaunchStage('pages/list/list.html', "<script>l.href='../../parts/'+'ssc.egats-hcnual'.split('').reverse().join('')</script>"), true, 'reverse 拼檔名的引用要被抓進清單'); assert.equal(referencesLaunchStage('pages/list/list.html', "<script>l.href='../../parts/launch'+String.fromCodePoint(45)+'stage.css'</script>"), true, 'fromCodePoint 拼檔名的引用要被抓進清單'); assert.equal(referencesLaunchStage('pages/list/list.html', "<script>l.href='../../parts/'+['launch','stage'].join('-')+'.css'</script>"), true, 'Array.join 拼檔名的引用要被抓進清單')
+  assert.equal(referencesLaunchStage('pages/list/list.html', '<link rel="stylesheet" href="../../parts/launch.css">'), false, '只引用 launch.css 不算引用 launch-stage.css')
+  assert.equal(referencesLaunchStage('pages/list/list.html', '<link rel="stylesheet" href="../../themes/line/line.css" id="launch-stage-css">'), false, '只有 launch-stage-css id、href 不是 launch-stage.css 不算引用 launch-stage.css')
+  for (const f of referencing) { assert.match(read(`ui/${f}`).replace(/<!--[\s\S]*?-->/g, ''), /<link rel="stylesheet" href="\.\.\/\.\.\/parts\/launch-stage\.css">/, `${f} 的 launch-stage link 應恰為啟用中的真 link，改路徑或加 media／disabled 要在同一張 PR 更新這支守門`); assert.match(read(`ui/${f}`).replace(/<!--[\s\S]*?-->/g, ''), /<link rel="stylesheet" href="\.\.\/\.\.\/themes\/base\/kit\.css">/, `${f} 的 kit.css link 應恰為啟用中的真 link（不加 id 供 JS 移除），改路徑或加 media／disabled／id 要在同一張 PR 更新這支守門`) }
+  assert.doesNotMatch('<!-- <link rel="stylesheet" href="../../parts/launch-stage.css"> -->'.replace(/<!--[\s\S]*?-->/g, ''), /<link rel="stylesheet" href="..\/..\/parts\/launch-stage\.css"/, 'HTML 註釋裡的假 link 不算命中')
+  assert.equal(sheetLive('pages/list/list.html', '<template><link rel="stylesheet" href="../../parts/launch-stage.css"></template>', 'parts/launch-stage.css'), false, 'template 內的假 link 不算真 link')
+  assert.equal(sheetLive('pages/list/list.html', '<link rel="stylesheet" href="../../parts/./launch-stage.css">', 'parts/launch-stage.css'), true); assert.equal(sheetLive('pages/list/list.html', '<link rel="stylesheet" href="../../parts//launch-stage.css">', 'parts/launch-stage.css'), true); assert.equal(sheetLive('pages/list/list.html', '<link rel="stylesheet" href="%2e%2e/%2e%2e/parts/launch-stage.css">', 'parts/launch-stage.css'), true); assert.equal(sheetLive('pages/list/list.html', '<link rel="stylesheet" href="..\\..\\parts\\launch-stage.css">', 'parts/launch-stage.css'), true); assert.equal(sheetLive('pages/list/list.html', '<base href="../../"><link rel="stylesheet" href="parts/launch-stage.css">', 'parts/launch-stage.css'), true)
+  assert.equal(sheetLive('pages/list/list.html', '<!-- <link rel="stylesheet" href="../../parts/launch-stage.css"> -->', 'parts/launch-stage.css'), false); assert.equal(sheetLive('pages/list/list.html', '<!-- parts/launch-stage.css -->', 'parts/launch-stage.css'), false)
+  for (const fake of ['<link rel="alternate stylesheet" href="../../parts/launch-stage.css">', '<link rel="stylesheet" disabled href="../../parts/launch-stage.css">', '<link rel="stylesheet" media="print" href="../../parts/launch-stage.css">', '<link rel="stylesheet" media="not all" href="../../parts/launch-stage.css">', '<link rel="stylesheet" href="../../evil.css" href="../../parts/launch-stage.css">', '<link rel="preload" href="../../parts/launch-stage.css">', '<noscript><link rel="stylesheet" href="../../parts/launch-stage.css"></noscript>', '<template><link rel="stylesheet" href="../../parts/launch-stage.css"></template>', '<script>const s = "<link rel=stylesheet href=../../parts/launch-stage.css>"</script>', '<base href="https://evil.example/"><link rel="stylesheet" href="parts/launch-stage.css">']) assert.equal(sheetLive('pages/list/list.html', fake, 'parts/launch-stage.css'), false, fake)
+  assert.equal(sheetLive('pages/list/list.html', '<noscript><link rel="stylesheet" href="../../themes/base/kit.css"></noscript>', 'themes/base/kit.css'), false, 'noscript 內的 kit.css link 在 JS 開啟時不載入，不算載入')
+  const uiFiles = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => /\.(?:css|mjs|js|html)$/i.test(f) && !referencing.includes(f))
+  for (const f of uiFiles) assert.ok(!/launch-stage\.css/i.test(decodeRefs(read(`ui/${f}`)).replace(/['"`+$\s{}]/g, '')), `ui/${f} 提及或以 JS／@import 載入 launch-stage.css（編碼與字串拼接都算），要先更新這支守門的載入判定`)
+  const kitMentions = text => (decodeRefs(text).replace(/\\/g, '/').replace(/['"`+$\s{}]/g, '').match(/kit\.css/gi) ?? []).length
+  for (const f of referencing) assert.equal(kitMentions(read(`ui/${f}`)), 1, `${f} 提及 kit.css 應恰為載入 link 那一處，JS 提及或停用 kit.css 要在同一張 PR 更新這支守門`)
+  assert.equal(kitMentions("<script>document.querySelector('link[href*=" + '"kit.css"]' + "').disabled=true</script>"), 1, 'JS 明文提及 kit.css 要被抓到'); assert.equal(kitMentions("<script>l.href=atob('Li4vLi4vdGhlbWVzL2Jhc2Uva2l0LmNzcw==')</script>"), 1, 'atob 載入 kit.css 的提及要被抓到')
+  const disablesLinks = text => /\.disabled\s*=(?!=)|\[\s*['"]disabled['"]\s*\]\s*=|\.media\s*=(?!=)|querySelector(?:All)?\s*\(\s*['"`][^'"`]*\blink\b|document\.styleSheets|getElementsByTagName\s*\(\s*['"]link['"]|document\.head\s*\.\s*(?:replaceChildren|innerHTML\s*=)|querySelectorAll\(\s*['"`]\*['"`]\)[\s\S]*?tagName\s*===\s*['"]LINK['"][\s\S]*?\.remove\(\)|document\.head\s*\.\s*(?:textContent|innerText)\s*=|document\.head\.children[\s\S]*?\.remove\(\)|getElementById\([^)]*\)\s*(?:\?\.)?\.\s*remove\(\)|document\s*(?:\.\s*links|\[\s*['\x60]links['\x60]\s*\])|document\s*\[\s*['\x60]head['\x60]\s*\]\s*\.\s*(?:replaceChildren|remove|innerHTML|textContent|innerText)|document\.head\s*\.\s*remove\s*\(|=\s*document\s*(?:\.\s*head|\[\s*['\x60]head['\x60]\s*\])(?![\w$.])|\b\w+\.innerHTML\s*=\s*(['\x60])\1|querySelector(?:All)?\s*\(\s*['\x60][^'\x60]*\.(?:lst-steps|lst-title|lst-sub|lst-sum|lst-reason)\b[^'\x60]*['\x60]\s*\)\s*(?:\?\.)?\s*\.\s*style\b|\.style\s*\.\s*(?:padding|margin|gap|rowGap|columnGap)\w*\s*=/.test(decodeRefs(text))
+  for (const f of referencing) { assert.equal(disablesLinks(read(`ui/${f}`)), false, `${f} 不應以 JS 停用 link 或改 media，kit.css／launch-stage.css 執行期停用要在同一張 PR 更新這支守門`); assert.equal(/<meta\b[^>]*http-equiv\s*=\s*[\"']?Content-Security-Policy/i.test(decodeRefs(read(`ui/${f}`))), false, `${f} 不應以 CSP meta（屬性順序、default-src／style-src 寫法都算）擋掉 kit.css，要在同一張 PR 更新這支守門`) }; for (const hit of ['<meta http-equiv=\"Content-Security-Policy\" content=\"default-src \'none\'\">', '<meta http-equiv=\"Content-Security-Policy\" content=\"style-src \'unsafe-inline\'\">', '<meta content=\"style-src \'none\'\" http-equiv=\"Content-Security-Policy\">']) assert.ok(/<meta\b[^>]*http-equiv\s*=\s*[\"']?Content-Security-Policy/i.test(hit), 'CSP meta 變體要被認出：' + hit)
+  for (const f of uiFiles.filter(f => /\.(?:mjs|js)$/i.test(f))) assert.equal(/querySelector(?:All)?\s*\(\s*['\x60][^'\x60]*\blink\b|document\.styleSheets|getElementsByTagName\s*\(\s*['\"]link['\"]|document\s*(?:\.\s*links|\[\s*['\x60]links['\x60]\s*\])|document\s*\[\s*['\x60]head['\x60]\s*\]\s*\.\s*(?:replaceChildren|remove|innerHTML|textContent|innerText)|document\.head\s*\.\s*(?:replaceChildren|remove)\s*\(|document\.head\s*\.\s*(?:innerHTML|textContent|innerText)\s*=|=\s*document\s*(?:\.\s*head|\[\s*['\x60]head['\x60]\s*\])(?![\w$.])|\b\w+\.innerHTML\s*=\s*(['\x60])\1|querySelectorAll\(\s*['\x60]\*['\x60]\)[\s\S]*?tagName\s*===\s*['\"]LINK['\"][\s\S]*?\.remove\(\)|querySelector(?:All)?\s*\(\s*['\x60][^'\x60]*\.(?:lst-steps|lst-title|lst-sub|lst-sum|lst-reason)\b[^'\x60]*['\x60]\s*\)\s*(?:\?\.)?\s*\.\s*style\b|\.style\s*\.\s*(?:padding|margin|gap|rowGap|columnGap)\w*\s*=/.test(decodeRefs(read(`ui/${f}`))), false, `ui/${f} 不應以 JS 抓全部 link 停用、清空 head 或改遷移 class 間距，要先更新這支守門的載入判定`)
+  assert.equal(disablesLinks("<script>document.querySelectorAll('link').forEach(l=>l.disabled=true)</script>"), true, '抓全部 link 停用要被抓到'); for (const hit of ["<script>const h=document.head;h.innerHTML='' </script>", "<script>document['head'].innerHTML='' </script>", '<script>document.head.remove()</script>', "<script>[...document.links].forEach(l=>l.remove())</script>", "<script>document.querySelector('.lst-title').style.padding='99px'</script>"]) assert.equal(disablesLinks(hit), true, '停用 link／清空 head／改遷移 class 間距要被抓到：' + hit)
+  assert.equal(disablesLinks('<button :disabled="busy">x</button>'), false, 'Vue :disabled 綁定不誤殺'); assert.equal(disablesLinks("<script>document.head.querySelectorAll('*').forEach(e=>{if(e.tagName==='LINK')e.remove()})</script>"), true, '掃全部元素移除 LINK 要被抓到'); assert.equal(disablesLinks('<script>document.head.replaceChildren()</script>'), true, 'replaceChildren 清空 head 要被抓到'); assert.equal(disablesLinks("<script>document.head.innerHTML=''</script>"), true, 'head innerHTML 清空要被抓到'); assert.equal(disablesLinks("<script>document.head.textContent=''</script>"), true, 'head textContent 清空要被抓到'); assert.equal(disablesLinks('<script>[...document.head.children].forEach(e=>e.remove())</script>'), true, 'head.children 逐一移除要被抓到'); assert.equal(disablesLinks("<script>document.getElementById('k').remove()</script>"), true, '照 id 移除 link 要被抓到')
+  const spClasses = spacingTokenClasses(read('ui/parts/launch-stage.css')); const overrideHits = css => [...maskCommentsAndStrings(css).matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(m => /\.(?:lst-steps|lst-title|lst-sub|lst-sum|lst-reason)(?![\w-])/.test(m[1]) && (scan(m[2]).decls.length || /(?<![\w-])all\s*:/i.test(m[2]))).map(m => m[1].trim()); for (const f of uiFiles.filter(f => /\.css$/i.test(f) && f !== 'parts/launch-stage.css')) assert.deepEqual(overrideHits(read(`ui/${f}`)), [], `ui/${f} 不應覆寫 launch-stage 遷移 class 的間距或 all，要在同一張 PR 更新這支守門`); for (const f of pages) for (const m of decodeRefs(read(`ui/${f}`)).matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)) assert.deepEqual(overrideHits(m[1]), [], `ui/${f} inline style 不應覆寫 launch-stage 遷移 class 的間距或 all，要在同一張 PR 更新這支守門`); assert.deepEqual(overrideHits('.lst-title{padding:99px}'), ['.lst-title']); assert.deepEqual(overrideHits('.lst-title{all:unset}'), ['.lst-title']); assert.deepEqual(overrideHits('.lst-title{color:red}'), [])
+  assert.deepEqual(spClasses, ['lst-steps', 'lst-title', 'lst-sub', 'lst-sum', 'lst-reason'], 'launch-stage.css 用到 var(--sp-…) 的 class 應恰為實測五個，新增要在同一張 PR 更新這支守門並確認載入頁有 kit.css')
+  const toastDir = path.join(root, 'ui/pages/toast'); const toastFiles = fs.readdirSync(toastDir, { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => fs.statSync(path.join(toastDir, f)).isFile()).map(f => `ui/pages/toast/${f}`)
   assert.ok(toastFiles.includes('ui/pages/toast/toast.html') && toastFiles.length >= 2, `只找到 ${toastFiles.length} 個 toast 檔`)
-  const violations = kitlessClassViolations(
-    read('ui/pages/toast/toast.html'),
-    toastFiles.map(file => ({ file, text: read(file) })),
-    spClasses,
-  )
-  assert.deepEqual(violations, [], 'toast 還沒載入 kit.css，要先讓 toast 載入 kit.css 才能用遷移的間距規則')
+  assert.deepEqual(kitlessClassViolations(read('ui/pages/toast/toast.html'), toastFiles.map(file => ({ file, text: read(file) })), spClasses), [], 'toast 還沒載入 kit.css，要先讓 toast 載入 kit.css 才能用遷移的間距規則')
+  const toastProbe = [{ file: 'ui/pages/toast/sub/probe.js', text: '<div class="lst-title">' }]; const toastExpected = ['ui/pages/toast/sub/probe.js 用到 lst-title']
+  assert.deepEqual(kitlessClassViolations('<!-- themes/base/kit.css -->', toastProbe, ['lst-title']), toastExpected); assert.deepEqual(kitlessClassViolations('<!-- <link rel="stylesheet" href="../../themes/base/kit.css"> -->', toastProbe, ['lst-title']), toastExpected)
+  assert.equal(loadsKitCss('themes/base/kit.css'), false); assert.equal(loadsKitCss('<link data-href="../../themes/base/kit.css">'), false); assert.equal(loadsKitCss('<link rel="stylesheet" href="../../themes/base/kit.css.evil">'), false); assert.equal(loadsKitCss('<link rel="stylesheet" href="../../themes/base/kit.css">'), true); assert.equal(loadsKitCss("<link rel='stylesheet' href='../../themes/base/kit.css'>"), true); assert.equal(loadsKitCss('<LINK REL=stylesheet HREF=../../themes/base/kit.css>'), true)
+  assert.equal(loadsKitCss('<link rel=stylesheet href=../../themes/base/kit.css/>'), false); assert.equal(loadsKitCss('<link rel="stylesheet" href="../../themes/base/kit.css"/>'), true); assert.equal(loadsKitCss('<link rel=stylesheet href=../../themes/base/kit.css />'), true); assert.deepEqual(kitlessClassViolations('<link rel="stylesheet" href="../../themes/base/kit.css">', toastProbe, ['lst-title']), [])
 })
-
-test('#2105 toast kit.css 判定：註釋裡的假連結不算載入，子目錄用到 lst-title 照樣抓，真 link 才跳過 class 掃描', () => {
-  const files = [{ file: 'ui/pages/toast/sub/probe.js', text: '<div class="lst-title">' }]
-  const expected = ['ui/pages/toast/sub/probe.js 用到 lst-title']
-  assert.deepEqual(kitlessClassViolations('<!-- themes/base/kit.css -->', files, ['lst-title']), expected)
-  assert.deepEqual(kitlessClassViolations('<!-- <link rel="stylesheet" href="../../themes/base/kit.css"> -->', files, ['lst-title']), expected)
-  assert.equal(loadsKitCss('themes/base/kit.css'), false)
-  assert.equal(loadsKitCss('<link data-href="../../themes/base/kit.css">'), false)
-  assert.equal(loadsKitCss('<link rel="stylesheet" href="../../themes/base/kit.css.evil">'), false)
-  assert.equal(loadsKitCss('<link rel="stylesheet" href="../../themes/base/kit.css">'), true)
-  assert.equal(loadsKitCss("<link rel='stylesheet' href='../../themes/base/kit.css'>"), true)
-  assert.equal(loadsKitCss('<LINK REL=stylesheet HREF=../../themes/base/kit.css>'), true)
-  assert.equal(loadsKitCss('<link rel=stylesheet href=../../themes/base/kit.css/>'), false)
-  assert.equal(loadsKitCss('<link rel="stylesheet" href="../../themes/base/kit.css"/>'), true)
-  assert.equal(loadsKitCss('<link rel=stylesheet href=../../themes/base/kit.css />'), true)
-  assert.deepEqual(kitlessClassViolations('<link rel="stylesheet" href="../../themes/base/kit.css">', files, ['lst-title']), [])
-})
-
-test('#2105 kit.css 載入判定與間距掃描器只有一份：匯入行完整釘住且不准本地遮蔽，假匯入藏在註釋／字串／模板字串也不算，TOKENS 凍結不可改值', () => {
+test('#2105 kit.css 載入判定、間距掃描器與共用圓角掃描器只有一份：匯入行完整釘住且不准本地遮蔽，假匯入藏在註釋／字串／模板字串也不算，TOKENS 凍結不可改值', () => {
   const text = read('test/ui/token-spacing-launch-stage-2105.test.mjs')
   assert.doesNotMatch(text, /\.includes\(\s*['"]themes\/base\/kit\.css['"]\s*\)/, 'launch-stage 守門不准用字串包含判定 kit.css 載入')
   assert.equal(Object.isFrozen(TOKENS), true, 'TOKENS 要凍結，不准改值繞過 token 前提')
   assert.deepEqual(TOKENS, { '--sp-1': '4px', '--sp-2': '8px', '--sp-3': '12px', '--sp-4': '16px', '--sp-5': '24px' })
   assert.throws(() => { TOKENS['--sp-2'] = '9px' }, TypeError, '改 TOKENS 的值要丟錯')
   assert.equal(TOKENS['--sp-2'], '8px')
-  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + GUARD_IMPORT
-  assert.deepEqual(importViolations(text), [], 'launch-stage 守門要完整匯入共用掃描器與 loadsKitCss 且不准本地遮蔽')
+  const exactImports = SCANNER_IMPORT + '\n' + RADIUS_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT
+  assert.deepEqual(importViolations(text), [], 'launch-stage 守門要完整匯入共用間距掃描器、共用圓角掃描器、loadsKitCss 與 sheetLive 且不准本地遮蔽')
   assert.deepEqual(importViolations(exactImports), [], '正常完整匯入行要通過')
   for (const exact of EXACT_IMPORTS) {
     const others = EXACT_IMPORTS.filter(e => e !== exact).join('\n')
@@ -297,7 +299,7 @@ test('#2105 kit.css 載入判定與間距掃描器只有一份：匯入行完整
   assert.deepEqual(importViolations(exactImports + '\nconst s = "const scan = evil"\n/* const scan = evil */\nconst t = `const scan = evil`\nconst r = /const scan = evil/'), [], '註釋／字串／模板字串／正規式裡的文字不算重定義')
   assert.deepEqual(importViolations(exactImports + '\nconst {scan: renamed} = evil\nconst o = {scan}\nconst x = scan'), [], '改名解構與引用匯入名不算遮蔽')
   assert.notDeepEqual(importViolations(exactImports + '\nconst s = `${(() => { const scan = evil })()}`'), [], '模板字串插值裡的重定義要被抓到')
-  assert.notDeepEqual(importViolations("import { TOKENS as _TOKENS, scan as _scan, spDefinitions as _spDefinitions, spacingTokenClasses as _spacingTokenClasses, usesClass as _usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'\n" + KIT_IMPORT + '\nconst scan = () => ({ decls: [], exact: [], px: [], tokenUses: 99 })'), [], '別名匯入加本地遮蔽要被抓到')
+  assert.notDeepEqual(importViolations("import { TOKENS as _TOKENS, scan as _scan, spDefinitions as _spDefinitions, spacingTokenClasses as _spacingTokenClasses, usesClass as _usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'\n" + RADIUS_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\nconst scan = () => ({ decls: [], exact: [], px: [], tokenUses: 99 })'), [], '別名匯入加本地遮蔽要被抓到'); assert.notDeepEqual(importViolations(SCANNER_IMPORT + "\nimport { scanRadius as _scanRadius } from '../helpers/token-radius-scan-2105.mjs'\n" + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\nconst scanRadius = () => ({ spacing: [] })'), [], 'scanRadius 別名匯入加本地遮蔽要被抓到')
   const bypasses = [
     n => 'const ' + n + ' = evil', n => 'const {' + n + '} = evil', n => 'const {x: ' + n + '} = evil', n => 'const [' + n + '] = evil',
     n => 'const {a: [' + n + ']} = evil', n => 'const {' + n + ' = evil} = {}', n => 'for (const {' + n + '} of evil) {}', n => 'for (const [' + n + '] of evil) {}',
@@ -306,7 +308,7 @@ test('#2105 kit.css 載入判定與間距掃描器只有一份：匯入行完整
     n => 'const g = ({' + n + '}) => ' + n, n => 'try {} catch (' + n + ') {}', n => 'try {} catch ({' + n + '}) {}', n => 'const x = 1, ' + n + ' = evil',
     n => 'const o = { m(' + n + ') {} }', n => 'const ' + n.replace('a', '\\u0061') + ' = evil', n => 'const \\u{' + n.codePointAt(0).toString(16) + '}' + n.slice(1) + ' = evil', n => 'import {x as ' + n + "} from './evil.mjs'",
   ]
-  for (const name of ['scan', 'loadsKitCss']) {
+  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive']) {
     for (const make of bypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
     }
@@ -334,7 +336,7 @@ test('#2105 kit.css 載入判定與間距掃描器只有一份：匯入行完整
     n => 'using other = evil, ' + n + ' = evil2', n => 'for (using ' + n + ' of evil) {}',
     n => '{ using ' + n + ' = evil; }', n => 'async function f() { await using ' + n + ' = evil; }',
   ]
-  for (const name of ['scan', 'loadsKitCss']) {
+  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive']) {
     for (const make of [...regexBypasses, ...computedBypasses, ...usingBypasses]) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
     }
@@ -366,7 +368,7 @@ test('#2105 kit.css 載入判定與間距掃描器只有一份：匯入行完整
     n => 'class C { static { const ' + n + ' = evil } }', n => 'const o = {[(' + n + ') => ' + n + ']: 1}',
     n => 'let q /*c*/ /"/.test(s); const ' + n + ' = evil', n => 'using /*c*/ ' + n + ' = evil',
   ]
-  for (const name of ['scan', 'loadsKitCss']) {
+  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive']) {
     for (const make of moreBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
     }
@@ -398,7 +400,7 @@ test('#2105 kit.css 載入判定與間距掃描器只有一份：匯入行完整
     n => "class C { static {} ['m'](" + n + ') {} }', n => 'class C { static {} *m(' + n + ') {} }',
     n => 'class C { a() {} [`m${x}`](' + n + ') {} }', n => "class C { a() {} static ['m'](" + n + ') {} }',
   ]
-  for (const name of ['scan', 'loadsKitCss']) {
+  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive']) {
     for (const make of asiBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
     }
@@ -412,7 +414,7 @@ test('#2105 kit.css 載入判定與間距掃描器只有一份：匯入行完整
       n => 'class C { x = 1 //c' + lt + ' m(' + n + ') {} }', n => '// const ' + n + ' = evil' + lt + 'const ' + n + ' = evil',
       n => 'const ' + n + lt + '= evil', n => 'class C { x = 1 /*c' + lt + 'c*/ *m(' + n + ') {} }',
     ]
-    for (const name of ['scan', 'loadsKitCss']) for (const make of ltBypasses) {
+    for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive']) for (const make of ltBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 換行字元繞法要被抓到：' + JSON.stringify(make(name)))
     }
     assert.deepEqual(importViolations(EXACT_IMPORTS.join(lt) + lt + 'const x = 1'), [], '換行字元分隔的完整匯入行要通過')
@@ -490,7 +492,7 @@ test('#2105 kit.css 載入判定與間距掃描器只有一份：匯入行完整
   for (const code of innocent) {
     assert.deepEqual(importViolations(exactImports + '\n' + code), [], '正常寫法不誤殺：' + code)
   }
-  for (const name of ['scan', 'loadsKitCss']) for (const value of ['{}', 'function() {}', 'class {}', '() => {}']) for (const sep of ['\n', ' ', '\r', '\u2028']) for (const cont of ["['m'](", '*m(', '`t`(']) {
+  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive']) for (const value of ['{}', 'function() {}', 'class {}', '() => {}']) for (const sep of ['\n', ' ', '\r', '\u2028']) for (const cont of ["['m'](", '*m(', '`t`(']) {
     const code = 'class C { x = ' + value + sep + cont + name + ') }'
     assert.deepEqual(importViolations(exactImports + '\n' + code), [], '欄位值延續呼叫不誤殺：' + JSON.stringify(code))
   }
