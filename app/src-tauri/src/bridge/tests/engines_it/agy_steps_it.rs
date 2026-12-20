@@ -125,7 +125,7 @@ async fn _5530_agy_同一個定時器步驟開始與結束各送一次_期限只
 #[test]
 fn _5530_agy_定時器期限同一步驟只算一次_不同步驟照算_沒有步驟編號照算() {
     let mut until = 0u64;
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = crate::key_tables::StepIdSet::new();
     assert!(engines::agy_quiet::arm_timer(&mut until, &mut seen, Some("3"), 360_000, 1_000));
     assert_eq!(until, 361_000);
     assert!(!engines::agy_quiet::arm_timer(&mut until, &mut seen, Some("3"), 360_000, 361_000));

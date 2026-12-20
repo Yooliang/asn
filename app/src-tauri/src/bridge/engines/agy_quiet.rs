@@ -1,6 +1,5 @@
 use super::acp_policy::valid_conv_id;
 use serde_json::Value;
-use std::collections::HashSet;
 use std::path::Path;
 use std::time::UNIX_EPOCH;
 
@@ -44,7 +43,7 @@ pub fn timer_wait_ms(tool: &str, params: Option<&Value>) -> Option<u64> {
     Some(secs.saturating_mul(1000))
 }
 
-pub fn arm_timer(until: &mut u64, seen: &mut HashSet<String>, step: Option<&str>, ms: u64, now: u64) -> bool {
+pub fn arm_timer(until: &mut u64, seen: &mut crate::key_tables::StepIdSet, step: Option<&str>, ms: u64, now: u64) -> bool {
     if let Some(key) = step {
         if !seen.insert(key.to_string()) {
             return false;
