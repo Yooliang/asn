@@ -37,6 +37,6 @@ jobs:
             exit 0
           fi
           if ! gh issue comment 5115 --repo "$GITHUB_REPOSITORY" --body "$line"; then
-            echo "留言到 5115 號單 失敗：通知只剩這份 step summary 與紅燈。" >> "$GITHUB_STEP_SUMMARY"
+            echo "留言到 5115 號單失敗：通知只剩這份 step summary 與紅燈。" >> "$GITHUB_STEP_SUMMARY"
           fi
           exit 1
