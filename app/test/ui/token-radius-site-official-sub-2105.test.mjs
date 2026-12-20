@@ -319,7 +319,32 @@ test('#2105 官網 sub.css 載入頁恰釘：log 與 roadmap 的 link 與 script
     '<!-><style>.tag{border-radius:8px}</style><!-- -->',
     '<math><annotation-xml encoding="text/html"><![CDATA[<!--]]><style>.tag{border-radius:8px}</style><!-- --></annotation-xml></math>',
     '<svg><font color="red"><![CDATA[<!--]]><style>.tag{border-radius:8px}</style><!-- --></svg>',
+    '<!DOCTYPE html PUBLIC "a><style>.tag{border-radius:8px}</style><!--" "sys">',
+    '<!DOCTYPE html SYSTEM "a><img src=x onerror="x()"><!--">',
+    "<!DOCTYPE html PUBLIC 'a><style>.tag{border-radius:8px}</style><!--' \"sys\">",
+    "<!DOCTYPE html SYSTEM 'a><style>.tag{border-radius:8px}</style><!--'>",
+    '<!DOCTYPE html PUBLIC "pub" "a><style>.tag{border-radius:8px}</style><!--">',
+    '<svg><!DOCTYPE html PUBLIC "a><style>.tag{border-radius:8px}</style><!--" "sys"></svg>',
+    '<!DOCTYPE html PUBLIC "a>b <!--><style>.tag{border-radius:8px}</style>',
+    '<!DOCTYPE html PUBLIC "a><!-- --> b" "sys"><base href="https://evil.example/"><!-- -->',
   ]) assert.ok(htmlViolations(html + evil).length > 0, 'HTML 繞法要抓到：' + evil)
+  for (const inert of [
+    '<?x "a>b <!--" ?><style>.tag{border-radius:8px}</style><!-- -->',
+    '<!foo "a>b <!--"><style>.tag{border-radius:8px}</style><!-- -->',
+    '<!DOCTYPE html "a>b <!--"><style>.tag{border-radius:8px}</style><!-- -->',
+    '<!DOCTYPE html [ <!ENTITY x "a>b <!--"> ]><style>.tag{border-radius:8px}</style><!-- -->',
+    '<!DOCTYPE html SYSTEM "sys" "a>b <!--"><style>.tag{border-radius:8px}</style><!-- -->',
+    '<!DOCTYPE html PUBLIC a>b <!--"><style>.tag{border-radius:8px}</style><!-- -->',
+    '<!DOCTYPE html PUBLIC "a>b <!--" "sys"><style>.tag{border-radius:8px}</style><!-- -->',
+    '<!DOCTYPE html SYSTEM "a>b <!--"><style>.tag{border-radius:8px}</style><!-- -->',
+    "<!DOCTYPE html PUBLIC 'a>b <!--' \"sys\"><style>.tag{border-radius:8px}</style><!-- -->",
+    '<!DOCTYPE html PUBLIC "pub" "a>b <!--"><style>.tag{border-radius:8px}</style><!-- -->',
+    '<!doctype\thtml\npublic\t"a>b <!--"\n\'sys\'><style>.tag{border-radius:8px}</style><!-- -->',
+    '<!DOCTYPEhtml PUBLIC "a>b <!--" "sys"><style>.tag{border-radius:8px}</style><!-- -->',
+    '<!DOCTYPE PUBLIC "a>b <!--" "sys"><style>.tag{border-radius:8px}</style><!-- -->',
+    '<!DOCTYPE html PUBLICX "a>b <!--"><style>.tag{border-radius:8px}</style><!-- -->',
+    '<!DOCTYPE html PUBLIC "pub" junk "a>b <!--"><style>.tag{border-radius:8px}</style><!-- -->',
+  ]) assert.deepEqual(htmlViolations(html + inert), [], 'doctype 識別字引號內 > 突然結束 doctype、其後 <!-- 註釋裡的標籤不是活的不誤殺：' + inert)
   assert.deepEqual(htmlViolations(html + '<!-- <style/>.tag{border-radius:8px}</style><img onerror=x()> -->'), [], '註釋裡的假標籤不誤殺')
   assert.deepEqual(htmlViolations(html + '<div title="a > b"></div>'), [], '引號內的 > 本身不誤殺')
   assert.deepEqual(htmlViolations(html + '<? <style>.tag{border-radius:8px}</style> ?>'), [], 'bogus comment 裡的假標籤不誤殺')
