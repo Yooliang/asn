@@ -544,6 +544,14 @@ async function handle(req: Request): Promise<Response> {
     if (data?.notify === "sent") pushNotice(me.id);
     return json(200, { ok: true, notify: data?.notify ?? "skipped" });
   }
+  if (action === "no_plugin_notice" && req.method === "POST") {
+    const { data, error } = await db.rpc("asn_relay_no_plugin_notice", { p_node: me.id });
+    if (error) { console.error(error); return json(500, { error: "internal" }); }
+    if (data?.error === "forbidden") return json(403, { error: "forbidden" });
+    if (data?.error) return json(400, { error: data.error });
+    for (const t of new Set<string>((Array.isArray(data?.bell_topics) ? data.bell_topics : []).filter((t: unknown): t is string => typeof t === "string" && t.length > 0))) await ring(t);
+    return json(200, { ok: true, notify: data?.notify ?? "skipped" });
+  }
   if (action === "outbox_bad_notice" && req.method === "POST") {
     const { data, error } = await db.rpc("asn_relay_outbox_bad_notice", { p_node: me.id });
     if (error) { console.error(error); return json(500, { error: "internal" }); }
