@@ -114,6 +114,29 @@ async fn _3865_agy_定時器步驟回報失敗_不延長期限() {
     assert!(!log.contains("定時器"), "{log}");
 }
 
+#[tokio::test]
+async fn _5530_agy_同一個定時器步驟開始與結束各送一次_期限只算一次() {
+    let uh = agy_home();
+    let (reply, log) = quiet_turn(&uh, "@@TIMERREPLAY 5 60 100", "replay-done").await;
+    assert!(!reply.contains("太久沒有動靜"), "{reply}");
+    assert_eq!(log.matches("的定時器").count(), 1, "{log}");
+}
+
+#[test]
+fn _5530_agy_定時器期限同一步驟只算一次_不同步驟照算_沒有步驟編號照算() {
+    let mut until = 0u64;
+    let mut seen = std::collections::HashSet::new();
+    assert!(engines::agy_quiet::arm_timer(&mut until, &mut seen, Some("3"), 360_000, 1_000));
+    assert_eq!(until, 361_000);
+    assert!(!engines::agy_quiet::arm_timer(&mut until, &mut seen, Some("3"), 360_000, 361_000));
+    assert_eq!(until, 361_000, "同一步驟結束再送一次不能把期限再往後推");
+    assert!(engines::agy_quiet::arm_timer(&mut until, &mut seen, Some("5"), 360_000, 361_000));
+    assert_eq!(until, 721_000, "另一個定時器步驟照算");
+    assert!(engines::agy_quiet::arm_timer(&mut until, &mut seen, None, 360_000, 721_000));
+    assert!(engines::agy_quiet::arm_timer(&mut until, &mut seen, None, 360_000, 1_100_000));
+    assert_eq!(until, 1_460_000, "沒有步驟編號就沒辦法認同一個，照原本每次都算");
+}
+
 #[test]
 fn _3865_agy_只有_schedule_才算定時器() {
     let p = json!({"DurationSeconds": "300"});
