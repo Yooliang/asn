@@ -12,12 +12,18 @@ function radiusDecls(css) {
 }
 
 export function radiusDefinitions(css) {
+  const initials = propertyInitialValues(css)
+    .filter(({ name: propName }) => RADIUS_NAME.test(propName))
+  const registrations = [...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*@[Pp][Rr][Oo][Pp][Ee][Rr][Tt][Yy][ \t\n\r\f]*(--radius-1)(?![\w\u0080-\uFFFF-])/g)]
+    .map(m => {
+      const at = initials.findIndex(({ name: propName }) => propName === m[1])
+      return { token: m[1], value: at >= 0 ? initials.splice(at, 1)[0].value ?? '' : '' }
+    })
   return [
-    ...[...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*(--radius-1)[ \t\n\r\f]*:([^;}]+)/g)]
+    ...[...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*(--radius-1)[ \t\n\r\f]*:([^;}]*)/g)]
       .map(m => ({ token: m[1], value: cssTrim(m[2]) })),
-    ...propertyInitialValues(css)
-      .filter(d => RADIUS_NAME.test(d.name))
-      .map(d => ({ token: d.name, value: d.value ?? '' })),
+    ...registrations,
+    ...initials.map(({ name: propName, value }) => ({ token: propName, value: value ?? '' })),
   ]
 }
 
