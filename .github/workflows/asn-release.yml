@@ -467,9 +467,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       actions: write
-    defaults:
-      run:
-        shell: bash
     steps:
       - name: 觸發官網部署
         env:

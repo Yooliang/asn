@@ -511,10 +511,8 @@ jobs:
       run:
         shell: bash
     steps:
-      # 取最新 main 的網站檔（latest.json 要已是電腦版這一版）；重跑時也會拿到新的
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: main
           persist-credentials: false
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -531,7 +529,7 @@ jobs:
           name: asn-linux-unsigned
           path: unsigned-in
 
-      - name: 附加到 Release 並產官網檔（前提不成立就在上傳前停下）
+      - name: 等電腦版 Release 公開後附加（前提不成立就在上傳前停下）
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
@@ -539,7 +537,7 @@ jobs:
           set -euo pipefail
           version="${TAG#linux-v}"
           if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "標籤格式不對：$TAG" >&2; exit 1; fi
-          node release/ci_linux_publish.mjs --version "$version" --signed-dir signed-in --unsigned-dir unsigned-in --index site_official/public/index.html --latest site_official/public/update/latest.json --out "$RUNNER_TEMP/linux-site-files"
+          node release/ci_linux_publish.mjs --version "$version" --signed-dir signed-in --unsigned-dir unsigned-in
 
   linux-site-publish:
     needs: linux-publish
@@ -548,9 +546,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       actions: write
-    defaults:
-      run:
-        shell: bash
     steps:
       - name: 觸發官網部署
         env:
