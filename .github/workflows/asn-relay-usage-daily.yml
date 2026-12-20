@@ -1,0 +1,42 @@
+name: ASN 入口請求量每日檢查
+
+on:
+  schedule:
+    - cron: '30 16 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: asn-relay-usage-daily
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: 讀前一天入口請求量，超過門檻或讀不到就留言到 #5115
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_ANALYTICS_TOKEN: ${{ secrets.CLOUDFLARE_ANALYTICS_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          ASN_RELAY_WORKER_NAME: ${{ vars.ASN_RELAY_WORKER_NAME }}
+          ASN_RELAY_DAILY_THRESHOLD: ${{ vars.ASN_RELAY_DAILY_THRESHOLD }}
+        run: |
+          set -uo pipefail
+          line="$(node ci/relay-usage-daily.mjs)"
+          code=$?
+          echo "$line" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$code" -eq 0 ]; then
+            exit 0
+          fi
+          if ! gh issue comment 5115 --repo "$GITHUB_REPOSITORY" --body "$line"; then
+            echo "留言到 #5115 失敗：通知只剩這份 step summary 與紅燈。" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit 1
