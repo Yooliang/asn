@@ -1,9 +1,9 @@
 import fs from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { isMainScript } from '../build/lib/root.mjs'
 import { attachToRelease, releaseState, realGh, realGhUpload, sha256 } from './github_release.mjs'
 import { StepError, DesktopPendingError, bad, mergeLinuxLatest, patchLinuxLinks, appImageName, debName, headlessNames, linuxUrl, LINUX_PLATFORM } from './linux_latest_lib.mjs'
-import { realGit } from './ci_site_push.mjs'
 
 export const WAIT_INTERVAL_MS = 60000
 export const WAIT_LIMIT = 40
@@ -40,6 +40,18 @@ function checkDir(dir, names) {
     out.set(n, buf)
   }
   return out
+}
+
+export function realGit({ token, cwd = process.cwd(), env = process.env, out = s => console.log(s) } = {}) {
+  const b64 = token ? Buffer.from(`x-access-token:${token}`).toString('base64') : ''
+  if (b64) out(`::add-mask::${b64}`)
+  const scrub = s => { let t = String(s); for (const x of [token, b64]) if (x) t = t.split(x).join('***'); return t }
+  return (args, { auth = false } = {}) => {
+    const e = { ...env, GIT_TERMINAL_PROMPT: '0' }
+    if (auth && b64) Object.assign(e, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader', GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${b64}` })
+    try { return execFileSync('git', args, { cwd, env: e, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 }) }
+    catch (err) { throw new Error(scrub(err.stderr || err.message)) }
+  }
 }
 
 export function refreshFromMain({ latest, index }, git = realGit({ token: process.env.GH_TOKEN })) {

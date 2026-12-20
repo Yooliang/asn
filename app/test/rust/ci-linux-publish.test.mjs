@@ -6,7 +6,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { run, parseArgs, WAIT_INTERVAL_MS, WAIT_LIMIT } from '../../../release/ci_linux_publish.mjs'
+import { run, parseArgs, realGit, WAIT_INTERVAL_MS, WAIT_LIMIT } from '../../../release/ci_linux_publish.mjs'
 import { StepError, mergeLinuxLatest, LATEST_PATH, INDEX_PATH } from '../../../release/linux_latest_lib.mjs'
 import { loadWorkflow } from '../helpers/workflow-model.mjs'
 import { tmpDir } from '../helpers/tmp-dir.mjs'
@@ -217,4 +217,13 @@ test('#4139 linux-publish 的 job 時限容得下等滿上限再加原本的 20 
   const yml = fs.readFileSync(new URL(`../../../${file}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   const minutes = Number(loadWorkflow(yml, file).wf.jobs['linux-publish']['timeout-minutes'])
   assert.ok(minutes >= WAIT_LIMIT * WAIT_INTERVAL_MS / 60000 + 20, `timeout-minutes 只有 ${minutes}`)
+})
+
+test('token 不進 log：realGit 只對 base64 值印 ::add-mask::，錯誤訊息抹掉 token', () => {
+  const lines = []
+  const git = realGit({ token: 'ghs_SECRET123', out: s => lines.push(s) })
+  assert.equal(lines.length, 1)
+  assert.equal(lines[0], `::add-mask::${Buffer.from('x-access-token:ghs_SECRET123').toString('base64')}`)
+  assert.ok(!lines.join('\n').includes('ghs_SECRET123'))
+  assert.throws(() => git(['--no-such-option-ghs_SECRET123']), err => !err.message.includes('ghs_SECRET123'))
 })

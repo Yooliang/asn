@@ -120,13 +120,12 @@ jobs:
         with:
           node-version: '22'
 
-      - name: 對照產生器（只報告，不擋部署）
-        continue-on-error: true
+      - name: 依 Release 產官網檔
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          node release/site_generate.mjs --site site_official --check
+          node release/site_generate.mjs --site site_official --write
 
       - name: 寫入部署憑證暫存檔
         env:

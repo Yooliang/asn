@@ -397,7 +397,6 @@ jobs:
           retention-days: 14
           overwrite: true
 
-  # ---- 2c. 電腦版發佈（#2022 ②-2）：用 CI 建 GitHub Release，並產 latest.json／index.html 放進 artifact；不推 main、不部署官網（②-3 的事） ----
   # 休眠開關：整個 job 只在 repo variable ASN_CI_PUBLISH 恰為 true 時才跑。這個變數現在不存在，所以合進來後本 job 一律略過，現行發版流程完全不變。
   #   原因：在 #2022 ④ 之前，工作機的常駐程式（release/auto_publish.mjs → local_sign_publish.mjs）仍會建同一個 Release v<版本>，兩邊同時建會撞。
   #   ④ 切換時才設這個變數，同時退役本機那條。
@@ -460,23 +459,6 @@ jobs:
           set -euo pipefail
           node release/github_release.mjs --version "$VERSION" --exe "signed-in/ASN_${VERSION}_x64-setup.exe" --sig "signed-in/ASN_${VERSION}_x64-setup.exe.sig" --notes-file "$RUNNER_TEMP/notes.md" --target "$TARGET"
 
-      - name: 上傳官網檔（latest.json、index.html）
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: asn-site-files
-          path: |
-            ${{ runner.temp }}/site-files/latest.json
-            ${{ runner.temp }}/site-files/index.html
-          if-no-files-found: error
-          retention-days: 14
-          overwrite: true
-
-  # ---- 2d. 官網檔回 main 並觸發部署（#2022 ②-3）：把 desktop-publish 產的 latest.json／index.html 直接推 main（不開 PR），再明確觸發 site-deploy.yml ----
-  # 同一個休眠開關（vars.ASN_CI_PUBLISH），needs desktop-publish：它被略過，這個 job 也跟著略過。
-  # 權限只有 contents: write（推 main）與 actions: write（觸發 workflow）；不掛 environment、不用任何 secrets，token 只用 github.token，只在需要的那一步的 env:。
-  # 為什麼要另外觸發：用 GITHUB_TOKEN 推上去的提交不會觸發其他 workflow。
-  # 推送與版本不退檢查全在 release/ci_site_push.mjs（最多 3 次、不強推、只推 HEAD:main、token 不進命令列與 log）。失敗不另外發通知，看這個 job 的 log。
-  # notify 不接這個 job。
   site-publish:
     needs:
       - desktop-publish
@@ -484,45 +466,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
-      contents: write
       actions: write
     defaults:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: main
-          persist-credentials: false
-          fetch-depth: 0
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: '22'
-
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: asn-site-files
-          path: site-in
-
-      - name: 確認標籤格式
-        id: ver
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          version="${TAG#v}"
-          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "標籤格式不對：$TAG" >&2; exit 1; fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-
-      - name: 版本不退檢查並推回 main（最多 3 次）
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.ver.outputs.version }}
-        run: |
-          set -euo pipefail
-          node release/ci_site_push.mjs --version "$VERSION" --files site-in
-
       - name: 觸發官網部署
         env:
           GH_TOKEN: ${{ github.token }}

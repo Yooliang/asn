@@ -40,7 +40,7 @@ const TABLE = {
   'install-check': { perms: { contents: 'read' } },
   'desktop-sign': { perms: { contents: 'read' } },
   'desktop-publish': { perms: { contents: 'write' } },
-  'site-publish': { perms: { contents: 'write', actions: 'write' } },
+  'site-publish': { perms: { actions: 'write' } },
   'site-draft': { perms: { contents: 'read' } },
   notify: { perms: { contents: 'read', issues: 'write' } },
   'site-record': { perms: { contents: 'read' } },
@@ -95,7 +95,6 @@ const checkSign = jobs => {
   return bad
 }
 
-/** 發佈類 job（desktop-publish、site-publish）的共同規則：休眠開關、無 environment／secrets／job 層 env、token 只在步驟 env、checkout 不留憑證 */
 const publishCommon = (name, j, perms, permsText) => {
   const bad = []
   if (j.if !== PUBLISH_IF.slice(4)) bad.push(name + ' 要有 ' + PUBLISH_IF + '（休眠開關），現在是 [' + (j.if === undefined ? '' : 'if: ' + j.if) + ']')
@@ -114,47 +113,40 @@ const checkPublish = jobs => {
   const bad = publishCommon('desktop-publish', pj, 'contents: write', 'contents: write')
   if (needsOf(pj).join() !== 'desktop-sign') bad.push('desktop-publish 的 needs 要剛好是 desktop-sign，現在是 [' + needsOf(pj).join(', ') + ']')
   if (!/persist-credentials:\s*false/.test(t)) bad.push('desktop-publish 的 checkout 要 persist-credentials: false')
-  if (/\bgit\s+push\b/.test(t)) bad.push('desktop-publish 不准 git push（推 main 是 ②-3 的事）')
+  if (/\bgit\s+push\b/.test(t)) bad.push('desktop-publish 不准 git push')
+  if (/asn-site-files|upload-artifact/.test(t)) bad.push('desktop-publish 不准再上傳官網檔 artifact')
   if (/\bworkflow\s+run\b|gh\s+workflow\b|site-deploy|firebase|workflow_dispatch/.test(t)) bad.push('desktop-publish 不准觸發 workflow／部署官網（workflow run、site-deploy、firebase）')
   const tokenSteps = stepsOf(pj).filter(st => /github\.token/.test(T(st)))
   if (tokenSteps.length < 1 || tokenSteps.some(st => !GH_TOKEN_OK(st))) bad.push('github.token 只能以 GH_TOKEN 放在步驟的 env: 底下，且至少用一次')
-  bad.push(...orderProblems('desktop-publish', t, ['actions/checkout@', 'name: asn-installer-signed', 'sha256sum -c SHA256SUMS.txt', 'release/ci_site_files.mjs', 'release/github_release.mjs', 'name: asn-site-files']))
+  bad.push(...orderProblems('desktop-publish', t, ['actions/checkout@', 'name: asn-installer-signed', 'sha256sum -c SHA256SUMS.txt', 'release/ci_site_files.mjs', 'release/github_release.mjs']))
   if (!/--target\s+"\$TARGET"/.test(t) || !/^TARGET:\s*\$\{\{\s*github\.sha\s*\}\}\s*$/m.test(t)) bad.push('建 Release 的 target 要用觸發的 commit（TARGET: github.sha、--target "$TARGET"）')
   return bad
 }
 
-/** #2022 ②-3 site-publish 的專屬規則（休眠開關、needs、權限、無 secrets／environment、checkout、只推 main、只觸發 site-deploy.yml、token 位置、順序）；回違規訊息陣列 */
 const checkSitePublish = jobs => {
   const sj = jobs[SITE_PUBLISH_JOB]
   if (sj === undefined) return []
   const t = T(sj)
-  const bad = publishCommon('site-publish', sj, 'actions: write, contents: write', 'contents: write 與 actions: write')
+  const bad = publishCommon('site-publish', sj, 'actions: write', 'actions: write')
   if (needsOf(sj).join() !== 'desktop-publish') bad.push('site-publish 的 needs 要剛好是 desktop-publish，現在是 [' + needsOf(sj).join(', ') + ']')
-  const co = stepsOf(sj).find(st => /actions\/checkout@/.test(st.uses ?? '')) ?? {}
-  if (!(isMap(co.with) && co.with['persist-credentials'] === 'false')) bad.push('site-publish 的 checkout 要 persist-credentials: false')
-  if (!(isMap(co.with) && co.with.ref === 'main')) bad.push('site-publish 的 checkout 要 ref: main')
-  // 只准推 main：workflow 內若出現 git push，只能是 git push origin HEAD:main；任何強推、推標籤都不准
-  for (const m of t.matchAll(/\bgit\s+push\b[^\n]*/g)) if (!/^git\s+push\s+origin\s+HEAD:main\s*$/.test(m[0].trim())) bad.push('site-publish 只准 git push origin HEAD:main：' + m[0].trim().slice(0, 60))
-  if (/--force\b|--force-with-lease|(?:^|\s)-f(?:\s|$)|--tags\b|refs\/tags|\+HEAD|\bgit\s+tag\b/m.test(t)) bad.push('site-publish 不准強推（--force／-f）、不准推標籤')
-  // 只准觸發 site-deploy.yml：每一個 workflow run 都要是 gh workflow run site-deploy.yml --ref main，且至少一個
+  const steps = stepsOf(sj)
+  if (steps.length !== 1) bad.push('site-publish 只准一個步驟（觸發官網部署），現在有 ' + steps.length + ' 個')
+  if (steps.some(st => st.uses !== undefined)) bad.push('site-publish 不准 checkout 或使用別的 action')
+  if (/\bgit\s/.test(t)) bad.push('site-publish 不准用 git')
   const runs = [...t.matchAll(/\bworkflow\s+run\b[^\n]*/g)].map(m => m[0].trim())
-  if (runs.length < 1) bad.push('site-publish 要用 gh workflow run site-deploy.yml --ref main 觸發官網部署')
-  for (const r of runs) if (r !== 'workflow run site-deploy.yml --ref main') bad.push('site-publish 只准觸發 site-deploy.yml（--ref main）：' + r.slice(0, 60))
+  if (runs.length !== 1 || runs[0] !== 'workflow run site-deploy.yml --ref main') bad.push('site-publish 只准一個 gh workflow run site-deploy.yml --ref main：' + runs.join(' | ').slice(0, 80))
   if (/gh\s+workflow\s+(?!run\b)|workflow_dispatch|firebase/.test(t)) bad.push('site-publish 不准做 workflow run 以外的 workflow 操作或直接部署')
-  const tokenSteps = stepsOf(sj).filter(st => /github\.token/.test(T(st)))
-  if (tokenSteps.length < 2 || tokenSteps.some(st => !GH_TOKEN_OK(st))) bad.push('github.token 只能以 GH_TOKEN 放在步驟的 env: 底下，且至少用兩次（推送、觸發）')
-  bad.push(...orderProblems('site-publish', t, ['actions/checkout@', 'name: asn-site-files', 'release/ci_site_push.mjs', 'workflow run site-deploy.yml']))
-  if (/site_official\/public|latest\.json/.test(t.replace(/release\/ci_site_push\.mjs/g, ''))) bad.push('site-publish 的 workflow 只呼叫腳本，不自己動網站檔')
+  const tokenSteps = steps.filter(st => /github\.token/.test(T(st)))
+  if (tokenSteps.length !== 1 || tokenSteps.some(st => !GH_TOKEN_OK(st))) bad.push('github.token 只能以 GH_TOKEN 放在步驟的 env: 底下，且剛好用一次')
+  if (/site_official|latest\.json|index\.html|artifact/.test(t)) bad.push('site-publish 不碰網站檔也不用 artifact')
   return bad
 }
 
-/** 每個 job 的 permissions 與 timeout 要照 3.2 表；id-token／attestations 只在 attest、issues: write 只在 notify、actions 只在 guard 與 site-publish */
 const checkPerms = (wf, jobs) => {
   const bad = []
-  // contents: write 只准 desktop-publish 與 site-publish（逐 job 檢查，頂層與其他 job 一律不准）
   const writes = n => T(n).split('\n').filter(l => /^contents:\s*write\b/.test(l)).length
-  const inPublish = [PUBLISH_JOB, SITE_PUBLISH_JOB].reduce((a, n) => a + (jobs[n] ? writes(jobs[n]) : 0), 0)
-  for (let i = 0; i < writes(wf.doc) - inPublish; i++) bad.push('不准 contents: write（只有 desktop-publish 與 site-publish 可以）')
+  const inPublish = jobs[PUBLISH_JOB] ? writes(jobs[PUBLISH_JOB]) : 0
+  for (let i = 0; i < writes(wf.doc) - inPublish; i++) bad.push('不准 contents: write（只有 desktop-publish 可以）')
   for (const name of ALL_JOBS) {
     const j = jobs[name]
     if (j === undefined) continue
@@ -324,7 +316,7 @@ test('#2022 ②-2 desktop-publish：休眠開關、needs desktop-sign、權限�
   assert.equal(envNameOf(p), null)
   assert.doesNotMatch(T(p), /\bgit\s+push\b|\bworkflow\s+run\b/)
   assert.match(T(p), /name:\s*asn-installer-signed/)
-  assert.match(T(p), /name:\s*asn-site-files/)
+  assert.doesNotMatch(T(p), /asn-site-files|upload-artifact/)
   assert.deepEqual(checkPublish(jobs), [])
   // run 區塊的全檔規則（不內插 ${{ }}、不 || true、不 set +e、不 continue-on-error）確實涵蓋這個 job：它至少有 3 個 run 區塊
   assert.ok(runCount(p) >= 3, 'desktop-publish 的 run 區塊命中數太少')
@@ -348,8 +340,8 @@ test('#2022 ②-2 壞例子：desktop-publish 的每條規則都會紅（休眠�
   assert.ok(hit(mutate('    permissions:\n      contents: write\n', '    permissions:\n      contents: read\n'), /desktop-publish 的權限|job desktop-publish 的 permissions/))
   assert.ok(hit(mutate('    permissions:\n      contents: write\n', '    permissions:\n      contents: write\n      id-token: write\n'), /desktop-publish 的權限|id-token 只能在 attest/))
   assert.ok(hit(mutate('    permissions:\n      contents: write\n', '    permissions:\n      contents: write\n      issues: write\n'), /desktop-publish 的權限|issues 只能在 notify/))
-  assert.ok(hit(mutate('    timeout-minutes: 120\n    permissions:\n      contents: read', '    timeout-minutes: 120\n    permissions:\n      contents: write'), /只有 desktop-publish 與 site-publish 可以/))
-  assert.ok(hit(mutate('permissions:\n  contents: read\n\n# 每個標籤', 'permissions:\n  contents: write\n\n# 每個標籤'), /只有 desktop-publish 與 site-publish 可以/))
+  assert.ok(hit(mutate('    timeout-minutes: 120\n    permissions:\n      contents: read', '    timeout-minutes: 120\n    permissions:\n      contents: write'), /只有 desktop-publish 可以/))
+  assert.ok(hit(mutate('permissions:\n  contents: read\n\n# 每個標籤', 'permissions:\n  contents: write\n\n# 每個標籤'), /只有 desktop-publish 可以/))
   assert.ok(hit(mutate('          TARGET: ${{ github.sha }}\n', '          TARGET: ${{ github.sha }}\n          K: ${{ secrets.ASN_X }}\n'), /desktop-publish 不准用 secrets|不准出現 secrets/))
   assert.ok(hit(mutate('          TARGET: ${{ github.sha }}\n', '          TARGET: ${{ github.sha }}\n          K: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}\n'), /desktop-publish 不准用 secrets|不准出現 secrets/))
   assert.ok(hit(mutate(IF, IF + '    environment: release\n'), /desktop-publish 不准掛 environment|只有 desktop-sign 可以掛 environment/))
@@ -373,91 +365,74 @@ test('#2022 ②-2 壞例子：desktop-publish 的每條規則都會紅（休眠�
   // 順序與 target
   assert.ok(hit(mutate('--target "$TARGET"', ''), /target 要用觸發的 commit/))
   assert.ok(hit(mutate('TARGET: ${{ github.sha }}', 'TARGET: main'), /target 要用觸發的 commit/))
-  assert.ok(hit(mutate('name: asn-site-files', 'name: asn-site-filez'), /desktop-publish 缺 name: asn-site-files/))
   assert.ok(hit(mutate('name: asn-installer-signed\n          path: signed-in', 'name: asn-installer-unsigned\n          path: signed-in'), /desktop-publish 缺 name: asn-installer-signed/))
   assert.ok(hit(mutate('release/ci_site_files.mjs', 'release/other.mjs'), /缺 release\/ci_site_files\.mjs/))
   // 註解裡提到不算
   assert.deepEqual(allProblems(`${release}\n# git push; workflow run; contents: write; secrets.ASN_X\n`), [])
 })
 
-test('#2022 ②-3 site-publish：休眠開關、needs desktop-publish、權限 contents＋actions: write、無 secrets／environment、checkout 不留憑證且是 main、只推 main、只觸發 site-deploy.yml、notify 不接', () => {
+test('site-publish：休眠開關、needs desktop-publish、權限只有 actions: write、無 secrets／environment、只有一步觸發 site-deploy.yml、不 checkout、notify 不接', () => {
   const jobs = jobsOf(release)
   const s = jobs[SITE_PUBLISH_JOB]
   assert.deepEqual(needsOf(s), ['desktop-publish'])
-  assert.equal(sorted(permsOf(s)), 'actions: write, contents: write')
+  assert.equal(sorted(permsOf(s)), 'actions: write')
   assert.equal(s.if, "vars.ASN_CI_PUBLISH == 'true'")
   assert.deepEqual(secretsOf(s), [])
   assert.equal(envNameOf(s), null)
-  assert.match(T(s), /^ref: main$/m)
-  assert.match(T(s), /persist-credentials: false/)
+  assert.equal(stepsOf(s).length, 1)
   assert.deepEqual(checkSitePublish(jobs), [])
   assert.equal([...T(s).matchAll(/workflow run site-deploy\.yml --ref main$/gm)].length, 1)
-  // run 區塊全檔規則涵蓋這個 job：至少 3 個 run 區塊
-  assert.ok(runCount(s) >= 3, 'site-publish 的 run 區塊命中數太少')
+  assert.ok(runCount(s) >= 1, 'site-publish 的 run 區塊命中數太少')
   assert.ok(!needsOf(jobs.notify).includes(SITE_PUBLISH_JOB))
-  // desktop-publish 原本的規則還在：不准 git push、不准 workflow run（只放寬給 site-publish）
   assert.doesNotMatch(T(jobs[PUBLISH_JOB]), /\bgit\s+push\b|\bworkflow\s+run\b/)
   assert.deepEqual(checkPublish(jobs), [])
 })
 
-test('#2022 ②-3 壞例子：site-publish 的每條規則都會紅，desktop-publish 的 push／workflow run 規則仍然紅', () => {
+test('site-publish 壞例子：每條規則都會紅，desktop-publish 的 push／workflow run／artifact 規則仍然紅', () => {
   const SP = '  site-publish:\n'
   const IF = "    if: vars.ASN_CI_PUBLISH == 'true'\n"
-  // 把替換限制在 site-publish 這一段之內
   const at = release.indexOf(SP), end = release.indexOf('  # ---- 3. 官網紀錄草稿')
   assert.ok(at > 0 && end > at)
   const sub = (from, to) => { const seg = release.slice(at, end); assert.ok(seg.includes(from), `site-publish 內找不到：${from}`); return release.slice(0, at) + seg.replace(from, to) + release.slice(end) }
-  const RUN_PUSH = '          node release/ci_site_push.mjs --version "$VERSION" --files site-in\n'
   const TRIG = '          gh workflow run site-deploy.yml --ref main\n'
+  const CHECKOUT = '      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0\n        with:\n          persist-credentials: false\n'
   assert.deepEqual(allProblems(release), [])
-  // 休眠開關
   assert.ok(hit(sub(IF, ''), /site-publish 要有/))
   assert.ok(hit(sub(IF, '    if: always()\n'), /site-publish 要有/))
-  // needs
   assert.ok(hit(sub('      - desktop-publish\n', '      - desktop-sign\n'), /site-publish 的 needs/))
   assert.ok(hit(sub('      - desktop-publish\n', '      - desktop-publish\n      - guard\n'), /site-publish 的 needs/))
-  // 權限：少一個、多一個、換別處
   assert.ok(hit(sub('      actions: write\n', ''), /site-publish 的權限/))
+  assert.ok(hit(sub('      actions: write\n', '      actions: write\n      contents: write\n'), /site-publish 的權限/))
   assert.ok(hit(sub('      actions: write\n', '      actions: write\n      issues: write\n'), /site-publish 的權限/))
-  assert.ok(hit(sub('      contents: write\n', '      contents: read\n'), /site-publish 的權限/))
-  assert.ok(hit(release.replace('    permissions:\n      contents: write\n    defaults', '    permissions:\n      contents: write\n      actions: write\n    defaults'), /actions: write 只有 site-publish/))
+  assert.ok(hit(sub('      actions: write\n', '      contents: write\n'), /site-publish 的權限/))
+  assert.ok(hit(release.replace('    permissions:\n      actions: write\n    defaults', '    permissions:\n      contents: write\n      actions: write\n    defaults'), /只有 desktop-publish 可以/))
   assert.ok(hit(mutate('    timeout-minutes: 120\n    permissions:\n      contents: read', '    timeout-minutes: 120\n    permissions:\n      contents: read\n      actions: write'), /actions: write 只有 site-publish/))
-  assert.ok(hit(mutate('    timeout-minutes: 120\n    permissions:\n      contents: read', '    timeout-minutes: 120\n    permissions:\n      contents: write'), /只有 desktop-publish 與 site-publish 可以/))
+  assert.ok(hit(mutate('    timeout-minutes: 120\n    permissions:\n      contents: read', '    timeout-minutes: 120\n    permissions:\n      contents: write'), /只有 desktop-publish 可以/))
   assert.ok(hit(mutate('permissions:\n  contents: read\n\n# 每個標籤', 'permissions:\n  contents: read\n  actions: write\n\n# 每個標籤'), /頂層 permissions|頂層不准 actions: write/))
-  assert.ok(hit(sub('          VERSION: ${{ steps.ver.outputs.version }}\n', '          VERSION: ${{ steps.ver.outputs.version }}\n          K: ${{ secrets.ASN_X }}\n'), /site-publish 不准用 secrets|不准出現 secrets/))
+  assert.ok(hit(sub('          GH_TOKEN: ${{ github.token }}\n', '          GH_TOKEN: ${{ github.token }}\n          K: ${{ secrets.ASN_X }}\n'), /site-publish 不准用 secrets|不准出現 secrets/))
   assert.ok(hit(sub(IF, IF + '    environment: release\n'), /site-publish 不准掛 environment|只有 desktop-sign 可以掛 environment/))
   assert.ok(hit(sub(IF, IF + '    env:\n      GH_TOKEN: ${{ github.token }}\n'), /site-publish 不准在 job 層放 env/))
-  // checkout：persist-credentials、ref
-  assert.ok(hit(sub('persist-credentials: false', 'persist-credentials: true'), /site-publish 的 checkout 要 persist-credentials/))
-  assert.ok(hit(sub('          ref: main\n', ''), /site-publish 的 checkout 要 ref: main/))
-  assert.ok(hit(sub('          ref: main\n', '          ref: master\n'), /site-publish 的 checkout 要 ref: main/))
-  // 只准推 main：別的分支、強推、標籤、-f
-  assert.ok(hit(sub(RUN_PUSH, RUN_PUSH + '          git push origin HEAD:other\n'), /只准 git push origin HEAD:main/))
-  assert.ok(hit(sub(RUN_PUSH, RUN_PUSH + '          git push origin HEAD:main --force\n'), /只准 git push origin HEAD:main|不准強推/))
-  assert.ok(hit(sub(RUN_PUSH, RUN_PUSH + '          git push -f origin HEAD:main\n'), /只准 git push origin HEAD:main|不准強推/))
-  assert.ok(hit(sub(RUN_PUSH, RUN_PUSH + '          git push origin "$TAG"\n'), /只准 git push origin HEAD:main/))
-  assert.ok(hit(sub(RUN_PUSH, RUN_PUSH + '          echo x --tags\n'), /不准強推|不准推標籤/))
-  assert.ok(hit(sub(RUN_PUSH, RUN_PUSH + '          echo +HEAD:main\n'), /不准強推|不准推標籤/))
-  // 只准觸發 site-deploy.yml
-  assert.ok(hit(sub(TRIG, TRIG + '          gh workflow run asn-release.yml --ref main\n'), /只准觸發 site-deploy\.yml/))
-  assert.ok(hit(sub(TRIG, '          gh workflow run site-deploy.yml --ref other\n'), /只准觸發 site-deploy\.yml/))
-  assert.ok(hit(sub(TRIG, ''), /要用 gh workflow run site-deploy\.yml/))
+  assert.ok(hit(sub('    steps:\n', '    steps:\n' + CHECKOUT + '\n'), /site-publish 只准一個步驟|site-publish 不准 checkout/))
+  assert.ok(hit(sub('    steps:\n', '    steps:\n      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093\n        with:\n          name: asn-site-files\n\n'), /site-publish 不准 checkout 或使用別的 action/))
+  assert.ok(hit(sub(TRIG, TRIG + '          git push origin HEAD:main\n'), /site-publish 不准用 git/))
+  assert.ok(hit(sub(TRIG, TRIG + '          git push -f origin HEAD:main\n'), /site-publish 不准用 git/))
+  assert.ok(hit(sub(TRIG, TRIG + '          gh workflow run asn-release.yml --ref main\n'), /只准一個 gh workflow run site-deploy\.yml/))
+  assert.ok(hit(sub(TRIG, '          gh workflow run site-deploy.yml --ref other\n'), /只准一個 gh workflow run site-deploy\.yml/))
+  assert.ok(hit(sub(TRIG, ''), /只准一個 gh workflow run site-deploy\.yml/))
   assert.ok(hit(sub(TRIG, TRIG + '          gh workflow enable x.yml\n'), /workflow run 以外/))
-  // token 位置
   assert.ok(hit(sub('        env:\n          GH_TOKEN: ${{ github.token }}\n        run: |\n          set -euo pipefail\n          gh workflow run', '        run: |\n          set -euo pipefail\n          gh workflow run'), /github\.token 只能以 GH_TOKEN/))
-  // 全檔 run 規則涵蓋新 job
-  assert.ok(hit(sub(RUN_PUSH, RUN_PUSH + '          echo "${{ github.ref_name }}"\n'), /run 內不准/))
-  assert.ok(hit(sub(RUN_PUSH, RUN_PUSH + '          x || true\n'), /\|\| true/))
-  assert.ok(hit(sub(RUN_PUSH, RUN_PUSH + '          set +e\n'), /set \+e/))
+  assert.ok(hit(sub(TRIG, TRIG + '          echo "${{ github.ref_name }}"\n'), /run 內不准/))
+  assert.ok(hit(sub(TRIG, TRIG + '          x || true\n'), /\|\| true/))
+  assert.ok(hit(sub(TRIG, TRIG + '          set +e\n'), /set \+e/))
   assert.ok(hit(sub(IF, IF + '    continue-on-error: true\n'), /continue-on-error/))
-  assert.ok(hit(sub('release/ci_site_push.mjs', 'release/other.mjs'), /缺 release\/ci_site_push\.mjs/))
-  assert.ok(hit(sub('name: asn-site-files', 'name: asn-site-filez'), /site-publish 缺 name: asn-site-files/))
-  assert.ok(hit(sub(RUN_PUSH, RUN_PUSH + '          cp x site_official/public/index.html\n'), /不自己動網站檔/))
+  assert.ok(hit(sub(TRIG, TRIG + '          cp x site_official/public/index.html\n'), /不碰網站檔/))
   const anchor = '          set -euo pipefail\n          version="${TAG#v}"\n          if ! [[ "$version" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]]; then echo "標籤格式不對：$TAG" >&2; exit 1; fi\n          sha256sum'
   assert.ok(release.includes(anchor))
   assert.ok(hit(mutate(anchor, anchor.replace('sha256sum', 'git push origin HEAD:main\n          sha256sum')), /desktop-publish 不准 git push/))
   assert.ok(hit(mutate(anchor, anchor.replace('sha256sum', 'gh workflow run site-deploy.yml\n          sha256sum')), /desktop-publish 不准觸發 workflow/))
-  // 註解裡提到不算
+  const UP = '      - name: 建 GitHub Release（草稿 → 上傳 → 比對 → 轉正式 → 匿名下載再比對）\n'
+  assert.ok(release.includes(UP))
+  assert.ok(hit(mutate(UP, '      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02\n        with:\n          name: asn-site-files\n          path: x\n\n' + UP), /desktop-publish 不准再上傳官網檔 artifact/))
   assert.deepEqual(allProblems(`${release}\n# git push -f origin HEAD:main; gh workflow run x.yml; actions: write; secrets.ASN_X\n`), [])
 })
 
@@ -483,14 +458,14 @@ test('2 secrets：除 asn-release-android.yml 外，其他 workflow 與 .github/
   }
 })
 
-test('3 權限白名單：逐 job 比對 3.2 表；頂層只有 contents: read；全檔 contents: write 只有 desktop-publish 與 site-publish 兩處（10 個 job 各一份 permissions）', () => {
+test('3 權限白名單：逐 job 比對 3.2 表；頂層只有 contents: read；全檔 contents: write 只有 desktop-publish 一處（10 個 job 各一份 permissions）', () => {
   const w = loadWorkflow(release, RELEASE).wf
   const jobs = w.jobs
   assert.equal(Object.values(jobs).filter(j => j.permissions !== undefined).length, 10)
   for (const j of ALL_JOBS) assert.equal(sorted(permsOf(jobs[j])), sorted(TABLE[j].perms), j)
   assert.deepEqual(w.perms, { contents: 'read' })
-  assert.equal([...T(w.doc).matchAll(/contents:\s*write/g)].length, 2)
-  assert.deepEqual(Object.entries(jobs).filter(([, j]) => /contents:\s*write/.test(T(j))).map(([n]) => n), [PUBLISH_JOB, SITE_PUBLISH_JOB])
+  assert.equal([...T(w.doc).matchAll(/contents:\s*write/g)].length, 1)
+  assert.deepEqual(Object.entries(jobs).filter(([, j]) => /contents:\s*write/.test(T(j))).map(([n]) => n), [PUBLISH_JOB])
   assert.doesNotMatch(T(w.doc), /write-all/)
   // id-token／attestations 只在 attest；issues 只在 notify；actions 只在 guard（各至少命中 1 次）
   for (const [k, only] of [['id-token', 'attest'], ['attestations', 'attest'], ['issues', 'notify'], ['actions', 'guard']]) {

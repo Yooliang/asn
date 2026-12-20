@@ -6,7 +6,7 @@ import { loadWorkflow, stepsOf, textOf, asList, envNameOf, sorted, usesProblems,
 
 const root = new URL('../../../', import.meta.url)
 const FILE = '.github/workflows/download-deploy.yml'
-const PATHS = ['site_official/public/update/latest.json', 'site_download/**', 'release/download_site.mjs', '.github/workflows/download-deploy.yml']
+const PATHS = ['site_download/**', 'release/download_site.mjs', '.github/workflows/download-deploy.yml']
 const GATE = "steps.build.outputs.deploy == 'true'"
 const BUILD_RUN = ['set -euo pipefail', 'if [ "$EVENT_NAME" = "schedule" ]; then', '  node release/download_site.mjs --skip-if-current', 'else', '  node release/download_site.mjs', 'fi', ''].join('\n')
 const read = rel => fs.readFileSync(new URL(rel, root), 'utf8').replace(/\r\n/g, '\n')
@@ -17,7 +17,7 @@ const check = raw => {
   if (error) return [...bad, error]
   if (Object.keys(wf.on).join() !== 'push,schedule,workflow_dispatch') bad.push('觸發事件只能是 push、schedule、workflow_dispatch')
   if (String(wf.on.push?.branches) !== 'main') bad.push('push 只能收 main')
-  if (asList(wf.on.push?.paths).join() !== PATHS.join()) bad.push('push.paths 不是規定的四條')
+  if (asList(wf.on.push?.paths).join() !== PATHS.join()) bad.push('push.paths 不是規定的三條')
   if (Object.keys(wf.jobs).join() !== 'download-deploy') bad.push('job 清單不對')
   const job = wf.jobs['download-deploy'] ?? {}
   if (job.if !== "github.ref == 'refs/heads/main'") bad.push('部署要限定 main')
@@ -58,10 +58,10 @@ test('壞例子：部署到別的站、拿掉組目錄驗簽、不限定 main、
   ]) assert.ok(check(bad).length >= 1)
 })
 
-test('壞例子：latest.json 觸發路徑、部署步驟、線上核對、略過開關被拿掉或關掉都會紅', () => {
+test('壞例子：多出 latest.json 觸發路徑、部署步驟、線上核對、略過開關被拿掉或關掉都會紅', () => {
   const step = name => `      - name: ${name}\n        if: steps.build.outputs.deploy == 'true'\n`
   for (const bad of [
-    mutate("      - 'site_official/public/update/latest.json'\n", ''),
+    mutate("    paths:\n", "    paths:\n      - 'site_official/public/update/latest.json'\n"),
     mutate(step('部署下載站'), '      - name: 部署下載站\n        if: false\n'),
     mutate(step('線上核對'), '      - name: 線上核對\n        if: false\n'),
     mutate('download_site.mjs --verify-online', 'download_site.mjs'),
