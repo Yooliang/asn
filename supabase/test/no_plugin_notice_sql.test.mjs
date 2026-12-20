@@ -6,7 +6,7 @@ import fs from 'node:fs'
 const rd = s => s.replace(/\r+\n/g, '\n')
 const mig = rd(fs.readFileSync(new URL('../migrations/20261221100000_no_plugin_notice.sql', import.meta.url), 'utf8'))
 const down = rd(fs.readFileSync(new URL('../rollback/20261221100000_no_plugin_notice_down.sql', import.meta.url), 'utf8'))
-const TAIL = '：有夥伴視窗沒有載入 ASN 外掛\n沒有外掛，夥伴的回信要靠命令列寄出，ASN 已經這樣提示它們，信照樣送得到。想讓回信走原本的路，先重開那些夥伴視窗；還是一樣，就重新開啟 ASN。'
+const TAIL = '：有夥伴視窗沒有接上 ASN 外掛\n沒有接上外掛的夥伴視窗，寫給你的回覆可能送不到你手上。先重開那些夥伴視窗；還是一樣，就重新開啟 ASN。'
 const bodyOf = name => name + TAIL
 
 test('靜態：一支函式、security definer、search_path 空、只授權 service_role、固定內文與限頻', () => {
@@ -18,7 +18,7 @@ test('靜態：一支函式、security definer、search_path 空、只授權 ser
   assert.match(body, /grant execute on function public\.asn_relay_no_plugin_notice\(text\) to service_role;/)
   assert.doesNotMatch(body, /to (public|anon|authenticated)\b/)
   assert.match(body, /asn_relay_send_notice\(p_node, 'no_plugin', v_body, 1, interval '7 days'\)/, '同一台 7 天最多 1 則')
-  assert.ok(body.includes("|| '：有夥伴視窗沒有載入 ASN 外掛' || E'\\n'"), '標題固定')
+  assert.ok(body.includes("|| '：有夥伴視窗沒有接上 ASN 外掛' || E'\\n'"), '標題固定')
   assert.ok(body.includes(TAIL.split('\n')[1]), '內文固定')
   assert.equal((body.match(/\(p_node text\)/g) ?? []).length, 1, '只有 p_node 一個參數，沒有可帶文字的參數')
   assert.match(down, /drop function if exists public\.asn_relay_no_plugin_notice\(text\);/)

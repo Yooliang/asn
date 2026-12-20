@@ -23,8 +23,8 @@ begin
     return jsonb_build_object('error', 'forbidden');
   end if;
   if v_owner is not null and public.asn_user_owns_node(v_owner, p_node) then
-    v_body := coalesce(nullif(v_computer, ''), '未命名設備') || '：有夥伴視窗沒有載入 ASN 外掛' || E'\n'
-      || '沒有外掛，夥伴的回信要靠命令列寄出，ASN 已經這樣提示它們，信照樣送得到。想讓回信走原本的路，先重開那些夥伴視窗；還是一樣，就重新開啟 ASN。';
+    v_body := coalesce(nullif(v_computer, ''), '未命名設備') || '：有夥伴視窗沒有接上 ASN 外掛' || E'\n'
+      || '沒有接上外掛的夥伴視窗，寫給你的回覆可能送不到你手上。先重開那些夥伴視窗；還是一樣，就重新開啟 ASN。';
     v_res := public.asn_relay_send_notice(p_node, 'no_plugin', v_body, 1, interval '7 days');
     if v_res is null or v_res ? 'error' then
       v_notify := 'failed';
