@@ -269,7 +269,7 @@ export const connWhy = ref('')
 export const usageShare = ref({ accounts: {}, compactLimit: null })
 export const unnumberedList = ref(null)
 export const beingViewed = ref([])
-export const pendingRows = ref([])   // 開窗中的暫時列（#3113）：chat-open 跟著 launchPending 寫進來；分頁與對話視窗點得進去
+export const pendingRows = ref([])
 export const sync = () => {
   const s = core.snapshot()
   friends.value = s.friends
