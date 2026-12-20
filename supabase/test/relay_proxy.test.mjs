@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import worker from '../../cloudflare/relay-proxy/worker.js'
 
 const SUPABASE = 'https://etccgmkrosbzpltudlgt.supabase.co'
@@ -194,4 +195,10 @@ test('設了轉發金鑰但沒有連線來源時，兩個標頭都不送', async
   const sent = await forward('/?action=whoami', { headers: { 'x-asn-client-ip': '198.51.100.1' } }, { ASN_PROXY_KEY: KEY })
   assert.equal(sent.headers.get('x-asn-client-ip'), null)
   assert.equal(sent.headers.get('x-asn-proxy-key'), null)
+})
+
+test('三處限流都走同一個取址函式，入口檔不自己讀位址標頭', () => {
+  const src = fs.readFileSync(new URL('../functions/relay/index.ts', import.meta.url), 'utf8')
+  assert.equal(src.split('clientIp(req.headers, Deno.env.get("ASN_PROXY_KEY"))').length - 1, 3)
+  assert.equal(/x-forwarded-for/i.test(src), false)
 })
