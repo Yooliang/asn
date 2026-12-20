@@ -387,7 +387,7 @@ test('site-publish：休眠開關、needs desktop-publish、權限只有 actions
 test('site-publish 壞例子：每條規則都會紅，desktop-publish 的 push／workflow run／artifact 規則仍然紅', () => {
   const SP = '  site-publish:\n'
   const IF = "    if: vars.ASN_CI_PUBLISH == 'true'\n"
-  const at = release.indexOf(SP), end = release.indexOf('  # ---- 3. 官網紀錄草稿')
+  const at = release.indexOf(SP), end = release.indexOf('  site-draft:\n')
   assert.ok(at > 0 && end > at)
   const sub = (from, to) => { const seg = release.slice(at, end); assert.ok(seg.includes(from), `site-publish 內找不到：${from}`); return release.slice(0, at) + seg.replace(from, to) + release.slice(end) }
   const TRIG = '          gh workflow run site-deploy.yml --repo "$GITHUB_REPOSITORY" --ref main\n'
