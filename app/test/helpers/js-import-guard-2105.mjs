@@ -12,7 +12,7 @@ export const lexJs = source => {
   const blank = text => text.replace(/[^\n\r\u2028\u2029]/g, ' ')
   const countLines = text => (text.match(/\r\n|[\n\r\u2028\u2029]/g) || []).length
   const lineEnd = from => { let k = from; while (k < source.length && !LINE_TERMINATOR.test(source[k])) k++; return k }
-  const tokens = [], stack = [{ kind: 'root', ternary: 0 }]
+  const tokens = [], comments = [], stack = [{ kind: 'root', ternary: 0 }]
   const pendingFunctions = [], pendingClasses = [], declarations = []
   let out = '', i = 0, line = 0, newlineBefore = false, prev = null, prevPrev = null
   const top = () => stack[stack.length - 1]
@@ -94,6 +94,7 @@ export const lexJs = source => {
   const stmtPositionAt = index => stmtPosition(tokens[index]) || (tokens[index]?.kind === 'string' && ['from', 'import'].includes(tokens[index - 1]?.value))
   if (source.startsWith('#!')) {
     const stop = lineEnd(0)
+    comments.push([0, stop])
     out += blank(source.slice(0, stop)); i = stop
   }
   while (i < source.length) {
@@ -115,6 +116,7 @@ export const lexJs = source => {
       const end = lineComment ? lineEnd(i) : source.indexOf('*/', i + 2)
       const stop = lineComment ? end : end < 0 ? source.length : end + 2
       const seg = source.slice(i, stop)
+      comments.push([i, stop])
       out += blank(seg); line += countLines(seg)
       if (LINE_TERMINATOR.test(seg)) newlineBefore = true
       i = stop; continue
@@ -269,7 +271,14 @@ export const lexJs = source => {
     }
     push('punct', punct, cat, extra)
   }
-  return { masked: out, tokens }
+  return { masked: out, tokens, comments }
+}
+export const stripJsComments = source => {
+  const { comments } = lexJs(source)
+  if (!comments.length) return source
+  let out = '', last = 0
+  for (const [start, stop] of comments) { out += source.slice(last, start) + source.slice(start, stop).replace(/[^\n\r\u2028\u2029]/g, ' '); last = stop }
+  return out + source.slice(last)
 }
 export const boundNames = tokens => {
   const bound = new Set(), value = i => tokens[i]?.value, kind = i => tokens[i]?.kind
