@@ -38,6 +38,7 @@ import { PARTNER_ID_RE, parseSetPartnerAvatar, setReply } from "../_shared/partn
 import * as signal from "../_shared/signal.ts";
 import { b64uBytes, sha256Hex } from "../_shared/signal.ts";
 import { json } from "../_shared/http_json.ts";
+import { handleWhoami } from "../_shared/whoami.ts";
 import { NODE_ID_RE as ID_RE, UUID_RE as UUID } from "../_shared/id_format.ts";
 import { roomPostAgent, touchActive } from "../_shared/last_active.ts";
 import { applyLauncher, handleNodeLaunchAction, LAUNCH_ACTIONS } from "../_shared/launch.ts";
@@ -330,9 +331,8 @@ async function handle(req: Request): Promise<Response> {
   }
 
   if (action === "whoami" && req.method === "GET") {
-    return json(200, { node: me.id, bell_topic: me.bell_topic });
+    return json(200, await handleWhoami({ rpc: async (fn, args) => await db.rpc(fn, args) }, me));
   }
-  // 換帳號畫面要不要自動選（#2725，見 _shared/account_flags.ts）
   if (action === "account_flags" && req.method === "GET") {
     const r = await handleAccountFlags({ rpc: async (fn, args) => await db.rpc(fn, args) }, me.id);
     return json(r.status, r.body);
@@ -605,6 +605,7 @@ async function handle(req: Request): Promise<Response> {
     if (p === null) return json(400, { error: "bad_request" });
     const { data, error } = await db.rpc("asn_relay_asn_presence_set", {
       p_node: me.id, p_window: p.window_name, p_version: p.version, p_status: p.status, p_psm: p.psm, p_foreground: p.foreground,
+      p_kind: p.kind ?? null, p_update_state: p.update_state ?? null,
     });
     if (error) { console.error(error); return json(500, { error: "internal" }); }
     if (data?.error === "not_found") return json(404, { error: "not_found" });

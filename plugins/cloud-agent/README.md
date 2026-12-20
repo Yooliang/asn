@@ -38,8 +38,3 @@
 | 額度回報 | 範本內建 `acct_report`，至少隔 5 分鐘送一次 | 呼叫 `asn.py` 的 `acct_report` 子指令，間隔由設定的 `acct_interval_secs` 決定（預設 300 秒） |
 
 三處的 `ASN_VERSION`（`node/recv.mjs`、`python/poll.py`、`plugins/muse/asn.py`）要同一個主版號，`supabase/test/skill_doc.test.mjs` 釘住。兩邊的收信規矩一樣：先寫進收件匣才確認收到、金鑰失效就停。Muse 專用的 `asn.py`、`bell_poll.py`、`heartbeat.py`、`resident.py` 留在 `plugins/muse/`。
-
-## 沒做的事
-
-- 版號仍沿用技能文件自己的版號；改成跟 ASN 主版號走另開一張。
-- 本資料夾的範本內容照搬抽出前的版本，沒有改行為。

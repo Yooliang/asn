@@ -8,8 +8,12 @@ export const PSM_MAX = 80;
 export const VERSION_RE = /^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,6}(-[0-9A-Za-z.]{1,16})?$/;
 export const STATUSES = ["online", "away", "busy", "offline"] as const;
 export type AsnStatus = (typeof STATUSES)[number];
-// 這台設備的平台（選填；#652）：電腦版帶 windows／macos／linux，安卓版帶 android。不認得的值當沒帶（不拒絕整筆回報，新版值舊後台也不壞）
 export const PLATFORMS = ["linux", "windows", "macos", "android", "ios"] as const;
+
+export const KINDS = ["cloud-agent-node", "cloud-agent-python", "muse"] as const;
+export type AsnKind = (typeof KINDS)[number];
+export const UPDATE_STATES = ["current", "available", "failed"] as const;
+export type UpdateState = (typeof UPDATE_STATES)[number];
 
 export interface AsnPresence {
   window_name: string;
@@ -18,12 +22,13 @@ export interface AsnPresence {
   status: AsnStatus;
   psm: string | null;
   platform: string | null;
-  // 手機端帶：true＝App 在前景、false＝在背景（#1281，只給推播判斷用）。沒帶或不是布林＝null（舊版 App、電腦版），後台視同前景
   foreground: boolean | null;
   caps?: Record<string, number>;
+  kind?: AsnKind;
+  update_state?: UpdateState;
 }
 
-export const CAPS_KEYS = ["login_phone", "ask_serve", "ask_show"] as const;
+export const CAPS_KEYS = ["login_phone", "ask_serve", "ask_show", "cloud_presence"] as const;
 const CAPS_MAX = 99;
 
 export function parseNodeCaps(v: unknown): Record<string, number> | null {
@@ -53,6 +58,8 @@ export function parseAsnPresence(b: unknown, nodeId: string | null = null): AsnP
   const platform = typeof o.platform === "string" && (PLATFORMS as readonly string[]).includes(o.platform) ? o.platform : null;
   const foreground = typeof o.foreground === "boolean" ? o.foreground : null;
   const caps = parseNodeCaps(o.caps);
+  const kind = typeof o.kind === "string" && (KINDS as readonly string[]).includes(o.kind) ? (o.kind as AsnKind) : null;
+  const update_state = typeof o.update_state === "string" && (UPDATE_STATES as readonly string[]).includes(o.update_state) ? (o.update_state as UpdateState) : null;
   const presence_ready = typeof o.presence_ready === "boolean" ? o.presence_ready : null;
-  return { window_name, version: o.version, status: o.status as AsnStatus, psm, platform, foreground, ...(caps ? { caps } : {}), ...(presence_ready === null ? {} : { presence_ready }) };
+  return { window_name, version: o.version, status: o.status as AsnStatus, psm, platform, foreground, ...(caps ? { caps } : {}), ...(kind ? { kind } : {}), ...(update_state ? { update_state } : {}), ...(presence_ready === null ? {} : { presence_ready }) };
 }
