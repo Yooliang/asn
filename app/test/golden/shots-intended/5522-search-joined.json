@@ -1,0 +1,32 @@
+{
+  "reason": "#5522 夥伴頁搜尋框：拿掉「只看」兩個字，設備下拉併進搜尋框左邊與輸入共用一個框；窄版名單相關情境的搜尋列長相故意改變，其他畫面不變",
+  "scenarios": [
+    "list-390-account-aero",
+    "list-390-account-modern",
+    "list-390-device-aero",
+    "list-390-device-modern",
+    "list-390-inner-aero",
+    "list-390-inner-modern",
+    "list-390-plus-aero",
+    "list-390-plus-modern",
+    "list-390-roster-aero",
+    "list-390-roster-modern",
+    "list-390-settings-aero",
+    "list-390-settings-modern",
+    "list-drelogin-drawer-390",
+    "list-drelogin-pending-390",
+    "list-narrow-notice-device",
+    "list-narrow-roster-360",
+    "list-narrow-roster-412",
+    "list-phone-shell-360",
+    "list-set-narrow-accounts-aero",
+    "list-set-narrow-accounts-modern",
+    "list-set-narrow-devices-aero",
+    "list-set-narrow-devices-modern",
+    "m-set-accounts-aero",
+    "m-set-accounts-modern",
+    "m-set-devices-add-agent",
+    "m-set-devices-aero",
+    "m-set-devices-modern"
+  ]
+}

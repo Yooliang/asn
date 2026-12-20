@@ -105,5 +105,6 @@ test('#3301 第四片：窄版沒有左欄，分組依不受分頁依限制，�
     assert.ok((await helpText(wide, '分組依')).includes(LOOK_HELP.groupDim + LOOK_GROUP_NOT_TAB))
     assert.ok((await helpText(wide, '排序依')).includes(LOOK_HELP.sortBy))
   } finally { wide.unmount() }
-  assert.match(LOOK_HELP.tabDim, /只看/)
+  assert.match(LOOK_HELP.tabDim, /搜尋框左邊的選單/)
+  assert.doesNotMatch(LOOK_HELP.tabDim, /只看/)
 })
