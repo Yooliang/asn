@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import { mountComponent } from '../helpers/render.mjs'
 import '../helpers/saved-loc-pane.mjs'
 import { handoverDue } from '../../ui/lib/account/context-usage.mjs'
-import { HANDOVER_CARD_TEXT } from '../../ui/parts/handover-card.mjs'
 import { OP_LABEL } from '../../ui/lib/partner/partner-ops.mjs'
 
 const { ChatPane } = await import('../../ui/lib/chat/chatpane.mjs')
@@ -27,7 +26,7 @@ test('#5501 第二片：達標、在線、沒有詢問框，對話最下面有�
   try {
     assert.ok(p.card(), '要有卡片')
     assert.equal(p.m.find('.asn-handover button').textContent.trim(), OP_LABEL.handover)
-    assert.equal(p.m.find('.asn-handover h3').textContent.trim(), HANDOVER_CARD_TEXT.title)
+    assert.equal(p.m.find('.asn-handover h3').textContent.trim(), '上下文快滿了')
   } finally { p.m.unmount() }
 })
 
@@ -63,7 +62,7 @@ test('#5501 第二片：按下按鈕走換班接手出口（帶那位夥伴）�
     await p.set({ opNote: { phase: 'working', done: false, text: '夥伴一：正在處理…' } })
     const btn = p.m.find('.asn-handover button')
     assert.equal(btn.disabled, true)
-    assert.equal(btn.textContent.trim(), HANDOVER_CARD_TEXT.busy)
+    assert.equal(btn.textContent.trim(), '換班中…')
     await p.m.trigger(btn, 'click')
     assert.equal(p.calls.length, 1, '進行中不能再按')
     await p.set({ opNote: { phase: 'failed', done: true, text: '夥伴一：沒有成功' } })
