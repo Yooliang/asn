@@ -35,6 +35,7 @@ struct Cur {
     violation: Option<(String, String, Option<String>, Option<String>)>,
     tools: bool,
     wait_until: u64,
+    timers: crate::key_tables::StepIdSet,
 }
 
 struct Shared {
@@ -162,12 +163,8 @@ fn on_step(sh: &Arc<Shared>, a: &DriverArgs, s: Value) {
         }
     }
     if let Some(ms) = agy_quiet::timer_wait_ms(s.get("tool_name").and_then(Value::as_str).unwrap_or(""), s.pointer("/tool_info/parameters")).filter(|_| s.get("state").and_then(Value::as_str) != Some("ERROR")) {
-        let until = now_ms().saturating_add(ms);
-        let longer = sh.cur.lock().unwrap().as_mut().is_some_and(|c| {
-            let longer = until > c.wait_until.saturating_add(10_000);
-            c.wait_until = c.wait_until.max(until);
-            longer
-        });
+        let step = s.get("step_index").map(|v| v.to_string());
+        let longer = sh.cur.lock().unwrap().as_mut().is_some_and(|c| agy_quiet::arm_timer(&mut c.wait_until, &mut c.timers, step.as_deref(), ms, now_ms()));
         if longer {
             (a.log)(format!("agy 排了 {} 秒的定時器，沒動靜的期限從它響的時候起算", ms / 1000));
         }
@@ -332,7 +329,7 @@ impl Driver for AgyDriver {
                 if g.is_some() {
                     return Err(WorkerError::new("agent", "上一輪還沒結束"));
                 }
-                *g = Some(Cur { tx: Some(tx), denied: vec![], seen: HashSet::new(), violation: None, tools: false, wait_until: 0 });
+                *g = Some(Cur { tx: Some(tx), denied: vec![], seen: HashSet::new(), violation: None, tools: false, wait_until: 0, timers: HashSet::new() });
             }
             let started = now_ms();
             self.touch();
@@ -370,7 +367,7 @@ pub(crate) fn run_events_for_test(a: &DriverArgs, events: Vec<Value>) -> Option<
 pub(crate) fn run_lines_for_test(a: &DriverArgs, lines: Vec<Result<Value, UnparsedLine>>) -> Option<WorkerError> {
     let sh = Arc::new(Shared { sid: Mutex::new(String::new()), resume_lost: AtomicBool::new(false), rpc: Mutex::new(None), cur: Mutex::new(None), last_activity: AtomicU64::new(0) });
     let (tx, mut rx) = oneshot::channel();
-    *sh.cur.lock().unwrap() = Some(Cur { tx: Some(tx), denied: vec![], seen: HashSet::new(), violation: None, tools: false, wait_until: 0 });
+    *sh.cur.lock().unwrap() = Some(Cur { tx: Some(tx), denied: vec![], seen: HashSet::new(), violation: None, tools: false, wait_until: 0, timers: HashSet::new() });
     for l in lines {
         match l {
             Ok(ev) => on_event(&sh, a, ev),
