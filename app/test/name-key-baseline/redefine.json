@@ -61,6 +61,9 @@
   { "file": "supabase/migrations/20261220100000_room_members_quota.sql", "fn": "public.asn_relay_group_members", "count": 2, "reason": "重定義：成員清單回傳時多包一層額度欄位（#5453）；p_agent 與 room_actor_key 的呼叫沿用前一版（20261023170100），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261221300000_node_caps_30_40.sql", "fn": "public.asn_node_create", "count": 2, "reason": "重定義：只把節點總數上限的數字換成讀 relay.node_cap_total()（#5564）；p_name 與 v_name 是設備名，沿用前一版（20261119200000），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261221300000_node_caps_30_40.sql", "fn": "public.asn_cloud_node_create", "count": 2, "reason": "重定義：只把節點總數與雲端代理上限的數字換成讀兩個小函式（#5564）；p_name 與 v_name 是設備名，沿用前一版（20261212120000），處數不增加", "task": "E2" },
-  { "file": "supabase/migrations/20261221300000_node_caps_30_40.sql", "fn": "public.asn_device_code_approve", "count": 2, "reason": "重定義：只把節點總數與雲端代理上限的數字換成讀兩個小函式（#5564）；p_name 與 v_name 是設備名，沿用前一版（20261216060000），處數不增加", "task": "E2" }
+  { "file": "supabase/migrations/20261221300000_node_caps_30_40.sql", "fn": "public.asn_device_code_approve", "count": 2, "reason": "重定義：只把節點總數與雲端代理上限的數字換成讀兩個小函式（#5564）；p_name 與 v_name 是設備名，沿用前一版（20261216060000），處數不增加", "task": "E2" },
+  { "file": "supabase/migrations/20261221400000_limit_tables.sql", "fn": "public.asn_node_create", "count": 2, "reason": "重定義：只把上限函式改成帶帳號呼叫（#5568）；p_name 與 v_name 是設備名，沿用前一版（20261221300000），處數不增加", "task": "E2" },
+  { "file": "supabase/migrations/20261221400000_limit_tables.sql", "fn": "public.asn_cloud_node_create", "count": 2, "reason": "重定義：只把上限函式改成帶帳號呼叫（#5568）；p_name 與 v_name 是設備名，沿用前一版（20261221300000），處數不增加", "task": "E2" },
+  { "file": "supabase/migrations/20261221400000_limit_tables.sql", "fn": "public.asn_device_code_approve", "count": 2, "reason": "重定義：只把上限函式改成帶帳號呼叫（#5568）；p_name 與 v_name 是設備名，沿用前一版（20261221300000），處數不增加", "task": "E2" }
  ]
 }

@@ -18,8 +18,15 @@ export function desktopRecord(draft, version) {
 
 export const linuxRecord = version => ({ version, platforms: ['Linux'] })
 
-export async function writeRecord(record, { key, fetchImpl = fetch }) {
-  const res = await fetchImpl(`${RELAY_URL}?action=site_record_write`, {
+export function recordBase(raw) {
+  if (raw === undefined || raw.trim() === '') return RELAY_URL
+  const url = raw.trim()
+  if (!/^https:\/\/[^\s?#]+$/.test(url)) throw new Error('ASN_SITE_RECORD_URL 格式不對：必須以 https:// 開頭，不能含空白、? 或 #')
+  return url
+}
+
+export async function writeRecord(record, { key, fetchImpl = fetch, base = RELAY_URL }) {
+  const res = await fetchImpl(`${base}?action=site_record_write`, {
     method: 'POST',
     redirect: 'error',
     signal: AbortSignal.timeout(RECORD_TIMEOUT_MS),
@@ -57,8 +64,9 @@ export async function main(argv, { env = process.env, readFile = p => fs.readFil
   const key = env.ASN_SITE_RECORD_KEY
   if (!key) { log('沒有拿到版本紀錄金鑰（environment site-record 的 ASN_SITE_RECORD_KEY）'); return 1 }
   try {
+    const base = recordBase(env.ASN_SITE_RECORD_URL)
     const record = linux ? linuxRecord(version) : desktopRecord(JSON.parse(readFile(file)), version)
-    const options = { key, fetchImpl }
+    const options = { key, fetchImpl, base }
     const r = linux ? await writeOnceRecordExists(record, options, { sleep, log }) : await writeRecord(record, options)
     log(`官網版本紀錄已${r.created ? '新增' : '更新'}：v${version}`)
     return 0
