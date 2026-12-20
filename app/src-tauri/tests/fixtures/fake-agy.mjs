@@ -209,6 +209,13 @@ async function handle(line) {
     await sleep(Number(t[2]))
     return resultOf('timer-done')
   }
+  if ((t = /@@TIMERREPLAY\s+(\d+)\s+(\d+)\s+(\d+)/.exec(body))) {
+    const si = step++
+    for (const [state, secs] of [['ACTIVE', t[1]], ['DONE', t[2]]]) out({ event: 'step_update', step_update: { conversation_id: conv, step_index: si, state, step_type: 'tool', tool_name: 'schedule', tool_info: { name: 'schedule', parameters: { DurationSeconds: secs, TimerCondition: 'any' } } } })
+    out({ event: 'step_update', step_update: { conversation_id: conv, step_index: step++, state: 'DONE', step_type: 'agent_response', text_delta: 'waiting' } })
+    await sleep(Number(t[3]))
+    return resultOf('replay-done')
+  }
   if ((t = /@@ENV\s+(\S+)/.exec(body))) return resultOf(`[env ${t[1]}=${process.env[t[1]] ? 'present' : 'absent'}]`)
   const hadPreamble = content.includes('ASN 收發室替你啟動的背景工作者')
   out({ event: 'step_update', step_update: { conversation_id: conv, step_index: step++, state: 'DONE', step_type: 'agent_response', text_delta: 'x' } })
