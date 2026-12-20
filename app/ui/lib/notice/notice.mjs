@@ -111,16 +111,12 @@ const TOPIC_CAT = {
   login: 'login', waiting_login: 'login',
   subscription: 'login',
   quota: 'quota',
-  compact: 'handoff',   // 視窗壓縮 N 次自動交接／請交接（#1852）；自己一類（#3044）
-  handoff_wait: 'handoff',   // 換班接手在等前任的子代理做完（#3062，原本和等待確認共用 waiting）
-  account_stuck: 'stuck',   // 換帳號的畫面沒有按完，要本人去選（#2725）；已替你選的 account_continued 只是告知，歸其他
+  compact: 'handoff',
+  handoff_wait: 'handoff',
+  account_stuck: 'stuck',
   view: 'security', term_view: 'security', device_key: 'security', node_mismatch: 'security',
-  new_device: 'security',   // 有一台新設備連上了（#1860 H）：和別台設備的安全事件同一類，點開能直接到設備頁看卡片
+  new_device: 'security',
 }
-// 點了這類通知要帶使用者去哪（電腦與手機同一份規則）：
-// 「新設備」＝設定 → 設備（卡片在清單最上面）；
-// 登入失效、夥伴要重新登入、額度（扣信）＝「設備與帳號 → 那台電腦」（那裡有「重新登入」）：要知道是哪一台才帶得去（needNode），對不到那台就只顯示文字
-// 等本人選的那幾種（#3083）＝回那位夥伴的對話按：要知道在講哪一位（needPartner，後台只在這幾種寫入），名單上找不到就沒有按鈕
 export const NOTICE_GO = {
   new_device: { page: 'devices', label: '查看設備' },
   login: { page: 'acct', label: '去重新登入', needNode: true },
