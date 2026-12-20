@@ -69,10 +69,11 @@ async fn 群組信轉給沒有外掛的視窗_抬頭下的說明叫夥伴用_asn
 #[tokio::test]
 async fn 不能直送的四種原因各留一行分得出來的紀錄_不帶信件內文() {
     let cases = [
-        (None, "外掛狀態檔不存在"),
-        (Some(json!({"state": "idle", "plugin": "asn@0.3.26", "at": 1})), "外掛狀態檔過期、已結束或讀不了"),
-        (Some(json!({"state": "waiting_user", "plugin": "asn@0.3.26"})), "視窗在等本人回應"),
-        (Some(json!({"state": "idle", "plugin": "asn@0.3.20"})), "外掛版本 0.3.20 低於 0.3.26"),
+        (None, "外掛狀態檔不存在，這個視窗沒有載入 ASN 外掛（狀態 無、外掛版本 無）"),
+        (Some(json!({"state": "idle", "plugin": "asn@0.3.26", "at": 1})), "外掛狀態檔過期、已結束或讀不了（狀態 idle、外掛版本 0.3.26）"),
+        (Some(json!({"state": "waiting_user", "plugin": "asn@0.3.26"})), "視窗在等本人回應（狀態 waiting_user、外掛版本 0.3.26）"),
+        (Some(json!({"state": "idle", "plugin": "asn@0.3.20"})), "外掛版本 0.3.20 低於 0.3.26（狀態 idle、外掛版本 0.3.20）"),
+        (Some(json!({"state": "idle"})), "外掛版本 不明 低於 0.3.26（狀態 idle、外掛版本 無）"),
     ];
     for (status, want) in cases {
         let mut h = ready(status).await;
