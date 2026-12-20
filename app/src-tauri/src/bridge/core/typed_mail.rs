@@ -170,7 +170,7 @@ impl Core {
         }
         let Some(sid) = self.window(Some(to)).filter(|w| w.pid != 0).map(|w| w.session_id.clone().unwrap_or_default()) else { return Typed::Skipped("找不到這個視窗的程序".into()) };
         let Some(send) = self.owner_submit.submitter.clone().filter(|_| roster::mod_takes_submit(&self.cfg.status_dir, &sid, self.now)) else {
-            return Typed::Skipped(roster::mod_submit_block(&self.cfg.status_dir, &sid, self.now).log_text());
+            return Typed::Skipped(roster::mod_submit_reason(&self.cfg.status_dir, &sid, self.now));
         };
         self.submit_owner_mail(send, m, to, &sid, body).await
     }

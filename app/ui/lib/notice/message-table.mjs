@@ -449,7 +449,7 @@ export const MESSAGES = Object.freeze([
     adjustable: false, place: ['F', 'A'], also: [], entry: '', background: '', backend: '',
     level: 'warn', priority: P.failure, seconds: 4,
     title: '{peer}', text: '{peer} 的上下文已用 {pct}%，快要壓縮了', slots: { peer: '夥伴名', pct: '白話' }, action: HANDOVER_ACTION,
-    when: '夥伴的上下文快滿了；要人處理，同時進通知分頁；手機版的 F 是頂端橫幅，前景時放那裡，附「換班接手」',
+    when: '夥伴的上下文快滿了；要人處理，同時進通知分頁，右下角通知關掉、手機在背景也照記（只記不跳）；手機版的 F 是頂端橫幅，前景時放那裡，附「換班接手」',
   }),
   Object.freeze({
     key: 'digest_msgs',
