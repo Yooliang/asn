@@ -387,4 +387,15 @@ test('#5510 雲端詳情也有 ASN 版本區：有版本顯示版號與最新/�
     assert.ok(!v.button())
     assert.equal(v.be.count('update_remote_status'), 0, '雲端不查遠端更新狀態')
   } finally { v.done() }
+
+  // 守 cloudView 路徑：電腦詳情讀不到遠端狀態時多一行提示，雲端走 cloudView 不該帶那行（拿掉 cloud 分流就會紅）
+  const w = open(rowOf('Q', '0.3.8'), { backend: { fail: { update_remote_status: '連不上' } } })
+  try {
+    await w.show()
+    await w.until('暫時讀不到更新狀態')
+    await w.show(rowOf('C', '0.3.8'))
+    await waitFor(() => !w.card().textContent.includes('暫時讀不到更新狀態'), { what: '雲端版本區拿掉電腦的遠端狀態提示' })
+    assert.deepEqual(w.lines(), ['0.3.8', '有新版 0.3.12'], '雲端版本區不帶電腦的遠端狀態提示')
+    assert.ok(!w.button())
+  } finally { w.done() }
 })

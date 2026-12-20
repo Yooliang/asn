@@ -50,6 +50,7 @@ test('實體電腦：有電腦版 ASN 的帳號回報（即使現在離線）或
   assert.equal(isCloudNode({ engines: ['claude'], rep: REPORTED }), false, '曾經回報過')
   assert.equal(isCloudNode({ engines: ['claude'], asnOnline: true }), false, '現在在線，還沒讀帳號回報')
   assert.equal(isCloudNode({ engines: ['cloud'], asnOnline: true }), false, '電腦版 ASN 上掛了雲端代理的視窗，仍是電腦')
+  assert.equal(isCloudNode({ engines: ['cloud'], asnOnline: true, cloudAgent: true }), true, '#5510 邀請建的雲端代理自己送在線/版本回報，仍是雲端')
   assert.equal(isCloudNode({ engines: [], rep: REPORTED }), false, '沒有夥伴也一樣')
 })
 

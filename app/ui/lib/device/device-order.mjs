@@ -141,7 +141,6 @@ export const ACTION_TEXT = {
 export const DEVICE_DETAIL_TEXT = Object.freeze({
   asn: 'ASN',
   asnOffline: '離線中',
-  noVersion: '尚未回報版本',
   buddies: n => `夥伴 ${n}`,
   noBuddy: '這台沒有夥伴',
   allBuddies: n => `全部 ${n} 位`,

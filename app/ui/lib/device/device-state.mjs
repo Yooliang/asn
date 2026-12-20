@@ -77,8 +77,9 @@ export function engineEvidence(engines = []) {
  *
  * 判斷順序：
  *   1. 手機、本機 → 不是雲端
- *   2. 現在有電腦版 ASN 在線（名單的 asn，或帳號回報的 asnOnline）→ 不是雲端
- *   3. 名單上的引擎全部是雲端代理 → 雲端（就算送過帳號回報也一樣，#3408：雲端代理的帳號照常顯示）
+ *   2. 節點本身是邀請建的雲端代理（cloudAgent，名單種類 cloud／cloudOnline）→ 雲端（它自己送的在線/版本回報不把它變電腦，#5510）
+ *   3. 現在有電腦版 ASN 在線（名單的 asn，或帳號回報的 asnOnline）→ 不是雲端
+ *   4. 名單上的引擎全部是雲端代理 → 雲端（就算送過帳號回報也一樣，#3408：雲端代理的帳號照常顯示）
  *   4. 帳號回報有時間（送過回報的是自己的機器，現在離線也算）→ 不是雲端
  *   5. 其他 → null（資料還不夠，不猜）
  *
@@ -87,9 +88,10 @@ export function engineEvidence(engines = []) {
  * （mobile-acct.mjs 的 createReportPrefetch；一分鐘內不重讀、同時最多 3 台）：帳號列表要用，這裡的第 2、3 條也靠它排除「掛著雲端代理視窗的電腦」。
  * 已接受的情況：新裝的電腦剛好離線、又還沒送過帳號回報時是 null（暫放電腦）。
  */
-export function isCloudNode({ phone = false, self = false, asnOnline = false, rep = undefined, engines = [] } = {}) {
+export function isCloudNode({ phone = false, self = false, asnOnline = false, rep = undefined, engines = [], cloudAgent = false } = {}) {
   if (phone) return false
   if (self) return false                       // 本機：電腦版自己就是電腦版 ASN；手機版的本機是手機（上一行）
+  if (cloudAgent) return true   // 邀請建的雲端代理節點：自己送在線/版本回報（#5507）也還是雲端
   if (asnOnline || rep?.asnOnline === true) return false   // 現在就有電腦版 ASN 在線
   if (engineEvidence(engines) === 'cloud') return true   // 只有雲端代理（送過帳號回報也一樣，#3408）
   if (rep && !rep.error && rep.reportedAt) return false   // 送過帳號回報（電腦版 ASN 或無頭橋）＝自己的機器
