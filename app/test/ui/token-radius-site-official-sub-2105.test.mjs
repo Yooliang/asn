@@ -89,7 +89,104 @@ test('#2105 官網 sub.css 圓角守門：宣告 11 條、寫死 px 10 處、tok
   assert.deepEqual(measure(read(CSS_REL)), EXPECTED)
 })
 
-test('#2105 官網 sub.css 載入頁恰釘：log 與 roadmap 的 link 與 script 清單連順序恰釘（home.css 在前、sub.css 在後），無內嵌 style、無 style 屬性、無第二份樣式來源繞過守門', () => {
+const NAMED_ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", colon: ':', sol: '/', Tab: '\t', NewLine: '\n', hyphen: '-' }
+const decodeEntities = text => text.replace(/&(?:#[xX]([0-9a-fA-F]+);?|#(\d+);?|([a-zA-Z]+);)/g, (m, hex, dec, named) => {
+  if (named) return NAMED_ENTITIES[named] ?? m
+  const cp = parseInt(hex ?? dec, hex ? 16 : 10)
+  return cp <= 0x10ffff ? String.fromCodePoint(cp) : m
+})
+const TAG_PATTERN = /<\/?[a-zA-Z][\w:-]*(?:[^>"']|"[^"]*"|'[^']*')*>/g
+const tagAttrs = tag => {
+  const inner = tag.replace(/^<\/?[a-zA-Z][\w:-]*/, '').replace(/\/?>$/, '')
+  return [...inner.matchAll(/([^\s"'`=<>\\/]+)(?:[ \t\n\r\f]*=[ \t\n\r\f]*(?:"([^"]*)"|'([^']*)'|([^\s"'`=<>]+)))?/g)]
+    .map(m => [m[1].toLowerCase(), decodeEntities(m[2] ?? m[3] ?? m[4] ?? '')])
+}
+const htmlViolations = html => {
+  const bare = html.replace(/<!--[\s\S]*?(?:--!?>|$)/g, '')
+  const violations = []
+  if (/<style(?=[\s/>]|$)/i.test(bare)) violations.push('inline-style-element')
+  if (/<base(?=[\s/>])/i.test(bare)) violations.push('base-element')
+  for (const m of bare.matchAll(TAG_PATTERN)) {
+    for (const [name, value] of tagAttrs(m[0])) {
+      const url = value.replace(/[\t\n\r]/g, '').replace(/^[\x00-\x20]+/, '')
+      if (name === 'style') violations.push('style-attribute')
+      if (/^on[a-z]+$/.test(name)) violations.push('inline-handler:' + name)
+      if (name === 'srcdoc') violations.push('srcdoc')
+      if (/^javascript:/i.test(url)) violations.push('javascript-url')
+      if (/^data:text\/html/i.test(url)) violations.push('data-html-url')
+      if (/border-radius|corner(?:-[a-z]+)*-shape/i.test(value)) violations.push('radius-in-attribute:' + name)
+    }
+  }
+  return violations
+}
+const stripJsComments = source => {
+  const masked = lexJs(source).masked
+  let out = '', quote = ''
+  for (let i = 0; i < source.length; i++) {
+    const c = source[i]
+    if (quote) { out += c; if (masked[i] === quote) quote = ''; continue }
+    if (masked[i] === "'" || masked[i] === '"' || masked[i] === '`') { quote = masked[i]; out += c; continue }
+    if (c === '/' && masked[i] === ' ' && (source[i + 1] === '/' || source[i + 1] === '*')) {
+      if (source[i + 1] === '/') { while (i < source.length && source[i] !== '\n') i++; out += '\n' }
+      else { while (i < source.length && /[ \n\r\u2028\u2029]/.test(masked[i])) i++; i--; out += ' ' }
+      continue
+    }
+    out += c
+  }
+  return out
+}
+const scriptViolations = source => {
+  const bare = stripJsComments(source)
+    .replace(/\\u\{([0-9a-fA-F]+)\}|\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})/g, (_, braced, plain, hex) => String.fromCodePoint(parseInt(braced ?? plain ?? hex, 16)))
+  const squashed = bare.replace(/['"`+\\\s]/g, '')
+  const banned = [
+    [/\bstyle\b/i, 'style-word'],
+    [/\bsetProperty\s*\(/, 'setProperty'],
+    [/\bcssText\b/, 'cssText'],
+    [/\badoptedStyleSheets\b/, 'adoptedStyleSheets'],
+    [/\bCSSStyleSheet\b/, 'CSSStyleSheet'],
+    [/\binsertRule\s*\(/, 'insertRule'],
+    [/\bstyleSheets\b/, 'styleSheets'],
+    [/\binnerHTML\b/, 'innerHTML'],
+    [/\bouterHTML\b/, 'outerHTML'],
+    [/\binsertAdjacentHTML\s*\(/, 'insertAdjacentHTML'],
+    [/\bdocument\s*\.\s*write/, 'document-write'],
+    [/\beval\s*\(/, 'eval'],
+    [/Function\s*\(/, 'Function'],
+    [/border-?radius/i, 'border-radius'],
+    [/corner-?shape/i, 'corner-shape'],
+    [/javascript\s*:/i, 'javascript-url'],
+    [/(?:createElement|\bh)\s*\(\s*(?:style|link)\b/i, 'create-style-or-link-element'],
+    [/(?:=|\(|,|\[)\s*link\s*[,;)\]]/, 'link-tag-literal'],
+    [/(?:setAttribute(?:NS)?|createAttribute(?:NS)?)\s*\([^)]*\bon[a-z]+\b/i, 'setAttribute-handler'],
+    [/\bon[a-z]+\s*=/i, 'handler-assignment'],
+    [/Worker\s*\(/, 'Worker'],
+    [/data:text\/html/i, 'data-html-url'],
+  ]
+  return banned.filter(([pattern]) => pattern.test(squashed)).map(([, label]) => label)
+}
+const importSpecs = source => {
+  const bare = stripJsComments(source)
+  const specs = [...bare.matchAll(/\b(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g)].map(m => m[1])
+  if (/\bimport\s*\(\s*(?!['"])/.test(bare)) specs.push(null)
+  return specs
+}
+const transitiveScripts = entries => {
+  const seen = new Map(), violations = [], queue = [...entries]
+  while (queue.length) {
+    const rel = queue.shift()
+    if (seen.has(rel)) continue
+    const source = read('../site_official/public/' + rel)
+    seen.set(rel, source)
+    for (const spec of importSpecs(source)) {
+      if (spec === null || !/^\.\.?\//.test(spec)) { violations.push(rel + ' 非相對匯入：' + spec); continue }
+      queue.push(path.posix.normalize(path.posix.join(path.posix.dirname(rel), spec.split(/[?#]/)[0])))
+    }
+  }
+  return { files: [...seen.keys()].sort(), sources: seen, violations }
+}
+
+test('#2105 官網 sub.css 載入頁恰釘：log 與 roadmap 的 link 與 script 清單連順序恰釘（home.css 在前、sub.css 在後），無內嵌 style、無 style 屬性、無 inline JS、載入腳本傳遞匯入不改樣式', () => {
   const links = [
     '<link rel="stylesheet" href="/home.css">',
     '<link rel="stylesheet" href="/sub.css">',
@@ -99,13 +196,62 @@ test('#2105 官網 sub.css 載入頁恰釘：log 與 roadmap 的 link 與 script
   ]
   for (const [page, script] of [['log.html', 'log'], ['roadmap.html', 'roadmap']]) {
     const html = read('../site_official/public/' + page)
-    assert.deepEqual([...html.matchAll(/<link\b[^>]*>/gi)].map(m => m[0]), links, page + ' 的 link 清單與順序恰釘，加第二份樣式表或對調 home/sub 都要更新這支守門')
-    assert.deepEqual([...html.matchAll(/<script\b[^>]*>/gi)].map(m => m[0]), [`<script type="module" src="/timeline/${script}.mjs">`], page + ' 的 script 清單恰釘，加腳本改樣式要更新這支守門')
-    assert.ok(!/<style[\s>]/i.test(html), page + ' 不准內嵌 style 繞過圓角守門')
-    const tags = [...html.matchAll(/<[a-zA-Z][^>]*>/g)].map(m => m[0])
-    assert.deepEqual(tags.filter(tag => /[\s/]style\s*=/i.test(tag)), [], page + ' 不准 style 屬性繞過圓角守門')
-    assert.deepEqual(tags.filter(tag => /border-radius/i.test(tag)), [], page + ' 的標籤不准直接寫 border-radius 繞過守門')
+    assert.deepEqual([...html.matchAll(/<link(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>/gi)].map(m => m[0]), links, page + ' 的 link 清單與順序恰釘，加樣式表或對調 home/sub 都要更新這支守門')
+    assert.deepEqual([...html.matchAll(/<script(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>/gi)].map(m => m[0]), [`<script type="module" src="/timeline/${script}.mjs">`], page + ' 的 script 清單恰釘，加腳本改樣式要更新這支守門')
+    assert.deepEqual(htmlViolations(html), [], page + ' 不准內嵌 style、style 屬性、on* 事件屬性、javascript: 網址或 srcdoc 繞過圓角守門')
   }
+  const html = read('../site_official/public/log.html')
+  for (const evil of [
+    '<style>.tag{border-radius:8px}</style>',
+    '<style/>.tag{border-radius:8px}</style>',
+    '<style >.tag{border-radius:8px}</style>',
+    '<div title=">" style="border-radius:8px"></div>',
+    "<div title='>' style='border-radius:8px'></div>",
+    '<div title=">" style=border-radius:8px></div>',
+    '<img src=x onerror="document.body.style.borderRadius=\'8px\'">',
+    '<div title=">" onclick="x()"></div>',
+    '<body onload=x()>',
+    '<a href="javascript:document.body.style.borderRadius=\'8px\'">x</a>',
+    '<a href="java&#115;cript:x()">x</a>',
+    '<a href="jav&#x09;ascript:x()">x</a>',
+    '<a href="  javascript:x()">x</a>',
+    '<form action="javascript:x()"></form>',
+    '<iframe srcdoc="<style>.tag{border-radius:8px}</style>"></iframe>',
+    '<div data-x="border-radius:8px"></div>',
+    '<base href="https://evil.example/">',
+  ]) assert.ok(htmlViolations(html + evil).length > 0, 'HTML 繞法要抓到：' + evil)
+  assert.deepEqual(htmlViolations(html + '<!-- <style/>.tag{border-radius:8px}</style><img onerror=x()> -->'), [], '註釋裡的假標籤不誤殺')
+  assert.deepEqual(htmlViolations(html + '<div title="a > b"></div>'), [], '引號內的 > 本身不誤殺')
+  const scripts = transitiveScripts(['timeline/log.mjs', 'timeline/roadmap.mjs'])
+  assert.deepEqual(scripts.violations, [], '載入腳本只准相對匯入本機模組，外部或動態匯入要更新這支守門')
+  assert.deepEqual(scripts.files, ['link/config.mjs', 'timeline/data.mjs', 'timeline/log.mjs', 'timeline/model.mjs', 'timeline/roadmap.mjs', 'timeline/view.mjs'], '傳遞匯入清單恰釘，加模組要更新這支守門')
+  for (const [rel, source] of scripts.sources) assert.deepEqual(scriptViolations(source), [], rel + ' 不准用改樣式 API 繞過圓角守門')
+  for (const evil of [
+    "el.style.borderRadius = '8px'",
+    "el.style.setProperty('border' + '-radius', '8px')",
+    "el.style.setProperty(`border-${'radius'}`, '8px')",
+    "document.adoptedStyleSheets = [sheet]",
+    "const s = new CSSStyleSheet(); s.insertRule('.tag{border-radius:8px}')",
+    "document.createElement('style')",
+    "h('style', null, '.tag{border-radius:8px}')",
+    "const t = 'style'; h(t)",
+    "const t = 'li' + 'nk'; h(t)",
+    "el.innerHTML = '<style>.tag{border-radius:8px}</style>'",
+    "el['sty' + 'le'].borderRadius = '8px'",
+    "el.setAttribute('st' + 'yle', 'border-radius:8px')",
+    "el.setAttribute('onclick', 'x()')",
+    "eval('el.style.borderRadius = 8')",
+    "a.href = 'java' + 'script:x()'",
+    "el.styl\\u0065.borderRadius = '8px'",
+    "document.write('<style></style>')",
+    "el.onclick = () => { el.style.borderRadius = '8px' }",
+    "const a = document.createAttribute('onclick')",
+    "new Worker('evil.js')",
+    "new Function('el.style.borderRadius = 8')()",
+  ]) assert.ok(scriptViolations(evil).length > 0, '腳本繞法要抓到：' + evil)
+  assert.deepEqual(scriptViolations('// javascript: 與 style 只在註釋裡\nconst s = "stylesheet"'), [], '註釋與 stylesheet 字面不誤殺')
+  assert.deepEqual(importSpecs("import x from 'https://evil.example/x.mjs'"), ['https://evil.example/x.mjs'], '外部匯入要被列出並擋下')
+  assert.deepEqual(importSpecs('const m = await import(name)'), [null], '動態匯入變數要被列出並擋下')
 })
 
 test('#2105 官網 sub.css 圓角掃描規則：加宣告、改值、刪宣告、搬選擇器、廠商前綴、角落長寫、clip-path、corner-shape、all 重置、var 間接、token 用處、@import、@property、定義 --radius-1、跳脫屬性名都抓得到，註釋與字串裡的假宣告不誤殺', () => {
@@ -140,7 +286,7 @@ const EXACT_IMPORTS = [
   "import { maskCommentsAndStrings } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'",
   "import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'",
 ]
-const BANNED_NAMES = ['radiusDefinitions', 'scanRadius', 'tokenPropertyRegistrations', 'maskCommentsAndStrings', 'boundNames', 'lexJs', 'measure', 'radiusRules', 'EXPECTED']
+const BANNED_NAMES = ['radiusDefinitions', 'scanRadius', 'tokenPropertyRegistrations', 'maskCommentsAndStrings', 'boundNames', 'lexJs', 'measure', 'radiusRules', 'EXPECTED', 'htmlViolations', 'scriptViolations', 'transitiveScripts', 'tagAttrs', 'decodeEntities', 'importSpecs', 'stripJsComments']
 const importViolations = source => {
   const { masked, tokens } = lexJs(source)
   const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -155,7 +301,7 @@ const importViolations = source => {
 
 test('#2105 官網 sub.css 守門掃描器只有一份：匯入行完整釘住且不准本地遮蔽，假匯入藏在註釋也不算', () => {
   const self = read('test/ui/token-radius-site-official-sub-2105.test.mjs')
-  const own = importViolations(self).filter(v => !/^local redefinition: (measure|radiusRules|EXPECTED)$/.test(v))
+  const own = importViolations(self).filter(v => !/^local redefinition: (measure|radiusRules|EXPECTED|htmlViolations|scriptViolations|transitiveScripts|tagAttrs|decodeEntities|importSpecs|stripJsComments)$/.test(v))
   assert.deepEqual(own, [])
   for (const name of ['scanRadius', 'maskCommentsAndStrings', 'boundNames']) {
     assert.ok(importViolations(self + `\nconst ${name} = evil\n`).length > 0, `本地遮蔽 ${name} 要抓到`)
