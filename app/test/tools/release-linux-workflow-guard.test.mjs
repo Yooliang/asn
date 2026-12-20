@@ -21,7 +21,7 @@ const TABLE = {
   'attest-linux': { contents: 'read', 'id-token': 'write', attestations: 'write' },
   'linux-sign': { contents: 'read' },
   'linux-publish': { contents: 'write' },
-  'linux-site-publish': { contents: 'write', actions: 'write' },
+  'linux-site-publish': { actions: 'write' },
   notify: { contents: 'read', issues: 'write' },
   'linux-site-record': { contents: 'read' },
 }
@@ -98,25 +98,24 @@ const checkPublish = wf => {
   if (pj.env !== undefined) bad.push('linux-publish 不准 job 層 env（環境變數只放在需要的那一步）')
   const steps = stepsOf(pj)
   const isCheckout = s => /^actions\/checkout@/.test(s.uses ?? '')
-  // 取最新 main 的網站檔，且不留憑證：同一個 checkout 步驟要同時有 ref: main 與 persist-credentials: false
-  if (!steps.some(s => isCheckout(s) && isMap(s.with) && s.with.ref === 'main' && s.with['persist-credentials'] === 'false')) bad.push('linux-publish 的 checkout 要 ref: main 與 persist-credentials: false')
+  if (!steps.some(s => isCheckout(s) && isMap(s.with) && s.with.ref === undefined && s.with['persist-credentials'] === 'false')) bad.push('linux-publish 的 checkout 要 persist-credentials: false 且不指定 ref（用標籤的提交）')
+  const PUB_RUN = 'set -euo pipefail\nversion="${TAG#linux-v}"\nif ! [[ "$version" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]]; then echo "標籤格式不對：$TAG" >&2; exit 1; fi\nnode release/ci_linux_publish.mjs --version "$version" --signed-dir signed-in --unsigned-dir unsigned-in\n'
+  if (!steps.some(s => s.run === PUB_RUN)) bad.push('linux-publish 的發佈步驟只能是標籤轉版號、再跑 ci_linux_publish.mjs 並只帶 --version、--signed-dir、--unsigned-dir')
+  if (/--index|--latest|--out\b|site_official/.test(t)) bad.push('linux-publish 不碰官網檔（不帶 --index、--latest、--out）')
   if (/git\s+push|workflow\s+run/.test(t)) bad.push('linux-publish 不准 git push、不准觸發 workflow（官網部署是 2022-5）')
-  // 步驟順序：checkout → setup-node → 下載已簽章 → 下載未簽章 → 附加到 Release 並產官網檔 → 上傳官網檔
   const order = [
     ['uses: actions/checkout@', isCheckout],
     ['uses: actions/setup-node@', s => /^actions\/setup-node@/.test(s.uses ?? '')],
     ['name: asn-linux-signed', s => s.with?.name === 'asn-linux-signed'],
     ['name: asn-linux-unsigned', s => s.with?.name === 'asn-linux-unsigned'],
     ['release/ci_linux_publish.mjs', s => typeof s.run === 'string' && s.run.includes('release/ci_linux_publish.mjs')],
-    ['name: asn-linux-site-files', s => s.with?.name === 'asn-linux-site-files'],
   ]
   const at = order.map(([, pred]) => steps.findIndex(pred))
   at.forEach((p, i) => { if (p < 0) bad.push(`linux-publish 缺 ${order[i][0]}`); else if (i > 0 && at[i - 1] >= 0 && p < at[i - 1]) bad.push(`linux-publish 的順序不對：${order[i][0]} 要在 ${order[i - 1][0]} 之後`) })
-  if (String(steps.find(s => s.with?.name === 'asn-linux-site-files')?.with?.['retention-days']) !== '14') bad.push('asn-linux-site-files 的保留天數要是 14')
+  if (/asn-linux-site-files|upload-artifact/.test(t)) bad.push('linux-publish 不准再上傳官網檔 artifact')
   return bad
 }
 
-/** #2022 2022-5 linux-site-publish（休眠推 main 並觸發官網部署）的專屬規則：開關、needs、權限、無 environment／secrets／job 層 env、只准一個 gh workflow run、不強推不推標籤、不碰 site 檔、步驟順序；吃解析後的結構；回違規訊息陣列 */
 const checkSitePublish = wf => {
   const bad = [], jobs = wf.jobs, sj = jobs[SITE_JOB]
   for (const [id, j] of Object.entries(jobs)) if (id !== SITE_JOB && /workflow\s+run/.test(textOf(j))) bad.push(`只有 ${SITE_JOB} 可以觸發 workflow，但 ${id} 有`)
@@ -124,25 +123,16 @@ const checkSitePublish = wf => {
   if (sj === undefined) return bad
   if (sj.if !== "vars.ASN_CI_PUBLISH == 'true'") bad.push("linux-site-publish 的 if 要剛好是 vars.ASN_CI_PUBLISH == 'true'")
   if (needsOf(sj).join() !== 'linux-publish') bad.push('linux-site-publish 的 needs 要剛好是 linux-publish')
-  if (sorted(permsOf(sj) ?? {}) !== 'actions: write, contents: write') bad.push('linux-site-publish 的權限要剛好是 actions: write、contents: write')
+  if (sorted(permsOf(sj) ?? {}) !== 'actions: write') bad.push('linux-site-publish 的權限要剛好是 actions: write')
   const t = textOf(sj)
   if (sj.environment !== undefined || /secrets(?:\.|:)/.test(t) || sj.env !== undefined) bad.push('linux-site-publish 不准 environment、secrets、job 層 env')
   const steps = stepsOf(sj)
-  const isCheckout = s => /^actions\/checkout@/.test(s.uses ?? '')
-  if (!steps.some(s => isCheckout(s) && isMap(s.with) && s.with.ref === 'main' && s.with['persist-credentials'] === 'false')) bad.push('linux-site-publish 的 checkout 要 ref: main 與 persist-credentials: false')
+  if (sj.defaults !== undefined) bad.push('linux-site-publish 不准有 defaults')
+  if (steps.length !== 2 || steps.some(s => typeof s.run !== 'string' || s.uses !== undefined)) bad.push('linux-site-publish 只准兩個 run 步驟（不 checkout、不用別的 action）')
   const gw = steps.filter(s => typeof s.run === 'string').flatMap(s => s.run.match(/gh\s+workflow\s+run[^\n]*/g) ?? [])
-  if (gw.join('|') !== 'gh workflow run site-deploy.yml --ref main') bad.push('linux-site-publish 只准一個 gh workflow run site-deploy.yml --ref main')
-  if (/git\s+(?:push|tag|commit)|--force|--tags|site_official\/public/.test(t)) bad.push('linux-site-publish 的 workflow 不准 git push／tag／commit／強推，也不自己動 site 檔（推送只在腳本裡）')
-  const runHas = str => s => typeof s.run === 'string' && s.run.includes(str)
-  const order = [
-    ['uses: actions/checkout@', isCheckout],
-    ['uses: actions/setup-node@', s => /^actions\/setup-node@/.test(s.uses ?? '')],
-    ['name: asn-linux-site-files', s => s.with?.name === 'asn-linux-site-files'],
-    ['release/ci_linux_site_push.mjs --version "$VERSION" --files linux-site-in', runHas('release/ci_linux_site_push.mjs --version "$VERSION" --files linux-site-in')],
-    ['gh workflow run', runHas('gh workflow run')],
-  ]
-  const at = order.map(([, pred]) => steps.findIndex(pred))
-  at.forEach((p, i) => { if (p < 0) bad.push(`linux-site-publish 缺 ${order[i][0]}`); else if (i > 0 && at[i - 1] >= 0 && p < at[i - 1]) bad.push(`linux-site-publish 的順序不對：${order[i][0]} 要在 ${order[i - 1][0]} 之後`) })
+  if (gw.join('|') !== 'gh workflow run site-deploy.yml --repo "$GITHUB_REPOSITORY" --ref main|gh workflow run download-deploy.yml --repo "$GITHUB_REPOSITORY" --ref main') bad.push('linux-site-publish 只准先 gh workflow run site-deploy.yml --repo "$GITHUB_REPOSITORY" --ref main、再 gh workflow run download-deploy.yml --repo "$GITHUB_REPOSITORY" --ref main')
+  if (/\bgit\s|site_official|latest\.json|index\.html|artifact/.test(t)) bad.push('linux-site-publish 不准用 git、不碰網站檔、不用 artifact')
+  if (steps.some(s => !(isMap(s.env) && /^\$\{\{\s*github\.token\s*\}\}$/.test(String(s.env.GH_TOKEN)) && Object.keys(s.env).length === 1))) bad.push('linux-site-publish 每一步的 env 只准 GH_TOKEN: github.token')
   return bad
 }
 
@@ -217,9 +207,8 @@ export const checkLinux = raw => {
   if (/\bset\s+-[A-Za-z]*x/.test(all)) bad.push('不准 set -x')
   const jobs = wf.jobs
   if (Object.keys(jobs).join() !== JOBS_WANT.join()) bad.push(`job 清單不對：[${Object.keys(jobs).join(', ')}]`)
-  // contents: write 逐 job 計數：整份解析後的行數扣掉 linux-publish 內的行數，剩下的一律不准（頂層與其他 job）
   const writeLines = t => t.split('\n').filter(l => WRITE_RE.test(l)).length
-  for (let i = writeLines(all) - writeLines(textOf(jobs[PUBLISH_JOB] ?? {})) - writeLines(textOf(jobs[SITE_JOB] ?? {})); i > 0; i--) bad.push('不准 contents: write（只有 linux-publish 與 linux-site-publish 可以）')
+  for (let i = writeLines(all) - writeLines(textOf(jobs[PUBLISH_JOB] ?? {})); i > 0; i--) bad.push('不准 contents: write（只有 linux-publish 可以）')
   for (const jobId of JOBS_WANT) {
     const j = jobs[jobId]
     if (j === undefined) continue
@@ -306,39 +295,26 @@ test('2 secrets／environment：別的 job 加 secret 或 environment、linux-si
 test('2b linux-sign 的專屬規則：secret 只在簽章步驟 env、不用金鑰檔、needs／權限／步驟順序／上傳／AppImage 剛好 1 個；壞例子會紅', () => {
   assert.deepEqual(checkSign(loadWorkflow(wf, FILE).wf), [])
   const has = flagged
-  // secret 搬到 run: 裡
   assert.ok(has(mutate('          test -s "$APPIMAGE.sig"', '          echo "${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}" > /dev/null\n          test -s "$APPIMAGE.sig"'), /只能在簽章步驟的 env/))
-  // 金鑰檔、命令列參數
   assert.ok(has(mutate('signer sign "$APPIMAGE" > /dev/null', 'signer sign -f key.txt "$APPIMAGE" > /dev/null'), /金鑰檔/))
   assert.ok(has(mutate('signer sign "$APPIMAGE" > /dev/null', 'signer sign -k abc "$APPIMAGE" > /dev/null'), /命令列參數/))
-  // 權限
   assert.ok(has(mutate('    environment: release\n    permissions:\n      contents: read', '    environment: release\n    permissions:\n      contents: write'), /linux-sign 的權限|job linux-sign 的 permissions/))
-  // needs
   assert.ok(has(mutate('      - linux\n      - attest-linux\n    runs-on', '      - linux\n    runs-on'), /linux-sign 的 needs/))
-  // 拿掉 npm ci --ignore-scripts
   assert.ok(has(mutate('          npm ci --ignore-scripts\n', '          npm ci\n'), /缺 npm ci --ignore-scripts/))
-  // 上傳名稱改回 unsigned
   assert.ok(has(mutate('name: asn-linux-signed', 'name: asn-linux-unsigned'), /缺 name: asn-linux-signed|順序不對/))
-  // 保留天數
-  assert.ok(has(mutate('          retention-days: 14\n          overwrite: true\n\n  # ---- 2d', '          retention-days: 90\n          overwrite: true\n\n  # ---- 2d'), /保留天數/))
-  // 驗簽被拿掉
+  assert.ok(has(mutate('          retention-days: 14\n          overwrite: true\n\n  linux-publish:', '          retention-days: 90\n          overwrite: true\n\n  linux-publish:'), /保留天數/))
   assert.ok(has(mutate('release/ci_verify_sig.mjs', 'release/other.mjs'), /缺 release\/ci_verify_sig/))
-  // 發 Release／動官網
   assert.ok(has(mutate('          test -s "$APPIMAGE.sig"', '          test -s "$APPIMAGE.sig"\n          gh release create x'), /不建 Release/))
-  // checkout 憑證留存
   assert.ok(has(mutate('      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0\n        with:\n          persist-credentials: false\n\n      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0\n        with:\n          node-version: \'22\'\n          cache: npm\n          cache-dependency-path: app/package-lock.json\n\n      - name: 安裝 tauri cli', '      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0\n        with:\n          fetch-depth: 1\n\n      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0\n        with:\n          node-version: \'22\'\n          cache: npm\n          cache-dependency-path: app/package-lock.json\n\n      - name: 安裝 tauri cli'), /persist-credentials/))
-  // AppImage 剛好 1 個的檢查拿掉
   assert.ok(has(mutate('          if [ "${#files[@]}" -ne 1 ]; then echo "AppImage 要剛好一個，實際 ${#files[@]} 個" >&2; exit 1; fi\n', ''), /AppImage 剛好 1 個/))
-  // notify 接 linux-sign 也紅
   assert.ok(has(mutate('      - attest-linux\n    if: always()', '      - attest-linux\n      - linux-sign\n    if: always()'), /notify 不接 linux-sign/))
-  // on 加 pull_request
   assert.ok(has(mutate('on:\n  push:', 'on:\n  pull_request:\n  push:'), /只能有 push/))
 })
 
 test('2c linux-publish 的專屬規則：休眠開關、needs、權限、無 environment／secrets／job 層 env、不推 main、步驟順序與 artifact 名稱；壞例子會紅', () => {
   const w = loadWorkflow(wf, FILE).wf
   assert.deepEqual(checkPublish(w), [])
-  assert.equal([...textOf(w.doc).matchAll(/^\s*contents:\s*write\b/gm)].length, 2, '整檔 contents: write 剛好 2 次（只有 linux-publish 與 linux-site-publish）')
+  assert.equal([...textOf(w.doc).matchAll(/^\s*contents:\s*write\b/gm)].length, 1, '整檔 contents: write 剛好 1 次（只有 linux-publish）')
   const IF = "    if: vars.ASN_CI_PUBLISH == 'true'\n"
   assert.ok(flagged(mutate(IF, "    if: vars.ASN_CI_PUBLISH != 'false'\n"), /linux-publish 的 if/))
   assert.ok(flagged(mutate(IF, ''), /linux-publish 的 if/))
@@ -349,32 +325,41 @@ test('2c linux-publish 的專屬規則：休眠開關、needs、權限、無 env
   assert.ok(flagged(mutate(IF, `${IF}    env:\n      X: y\n`), /job 層 env/))
   assert.ok(flagged(mutate('on:\n  push:', 'on:\n  pull_request:\n  push:'), /只能有 push/))
   assert.ok(flagged(mutate('name: asn-linux-signed\n          path: signed-in', 'name: asn-linux-signed-x\n          path: signed-in'), /缺 name: asn-linux-signed/))
-  assert.ok(flagged(mutate('--out "$RUNNER_TEMP/linux-site-files"', '--out "$RUNNER_TEMP/linux-site-files"\n          git push origin main'), /git push/))
-  assert.ok(flagged(mutate('          ref: main\n', ''), /ref: main/))
-  assert.ok(flagged(mutate('      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0\n        with:\n          node-version: \'22\'\n\n      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0\n        with:\n          name: asn-linux-signed\n          path: signed-in\n', '      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0\n        with:\n          name: asn-linux-signed\n          path: signed-in\n\n      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0\n        with:\n          node-version: \'22\'\n'), /順序不對/))
+  assert.ok(flagged(mutate('--unsigned-dir unsigned-in', '--unsigned-dir unsigned-in\n          git push origin main'), /git push/))
+  assert.ok(flagged(mutate('--unsigned-dir unsigned-in', '--unsigned-dir unsigned-in --out "$RUNNER_TEMP/linux-site-files"'), /不碰官網檔|發佈步驟只能是/))
+  assert.ok(flagged(mutate('--unsigned-dir unsigned-in', '--unsigned-dir unsigned-in --latest site_official/public/update/latest.json'), /不碰官網檔|發佈步驟只能是/))
+  assert.ok(flagged(mutate('--signed-dir signed-in --unsigned-dir', '--signed-dir other-in --unsigned-dir'), /發佈步驟只能是/))
+  assert.ok(flagged(mutate("          persist-credentials: false\n\n      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020\n        with:\n          node-version: '22'\n\n      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0\n        with:\n          name: asn-linux-signed\n", "          ref: main\n          persist-credentials: false\n\n      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020\n        with:\n          node-version: '22'\n\n      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0\n        with:\n          name: asn-linux-signed\n"), /不指定 ref/))
+  assert.ok(flagged(mutate('      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020\n        with:\n          node-version: \'22\'\n\n      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0\n        with:\n          name: asn-linux-signed\n          path: signed-in\n', '      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0\n        with:\n          name: asn-linux-signed\n          path: signed-in\n\n      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0\n        with:\n          node-version: \'22\'\n'), /順序不對/))
   assert.ok(flagged(mutate('      - attest-linux\n    if: always()', '      - attest-linux\n      - linux-publish\n    if: always()'), /notify 不接 linux-publish/))
-  // 結構判斷多出來的幾條（不靠文字相鄰、不靠引號寫法）：checkout 的 ref 與 persist-credentials 要在同一個步驟、保留天數看 site-files 那一步、拿掉整個 checkout
-  assert.ok(flagged(mutate('          ref: main\n          persist-credentials: false\n\n      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0\n        with:\n          node-version: \'22\'\n\n      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0\n        with:\n          name: asn-linux-signed', '          ref: main\n\n      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0\n        with:\n          node-version: \'22\'\n          persist-credentials: false\n\n      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0\n        with:\n          name: asn-linux-signed'), /ref: main 與 persist-credentials/))
-  assert.ok(flagged(mutate('          if-no-files-found: error\n          retention-days: 14\n          overwrite: true\n\n  # ---- 2d', '          if-no-files-found: error\n          retention-days: 90\n          overwrite: true\n\n  # ---- 2d'), /asn-linux-site-files 的保留天數/))
-  assert.ok(!flagged(mutate('          ref: main\n', '          ref: "main"\n'), /ref: main/))
+  assert.ok(flagged(mutate('--unsigned-dir unsigned-in', '--unsigned-dir unsigned-in\n\n      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02\n        with:\n          name: asn-linux-site-files\n          path: x'), /linux-publish 不准再上傳官網檔 artifact/))
 })
 
-test('2d linux-site-publish 的專屬規則：休眠開關、needs、權限、不能被呼叫、只准一個 gh workflow run、步驟順序；壞例子會紅', () => {
+test('2d linux-site-publish 的專屬規則：休眠開關、needs、權限只有 actions: write、不能被呼叫、只有兩步依序觸發官網與下載站部署；壞例子會紅', () => {
   assert.deepEqual(checkSitePublish(loadWorkflow(wf, FILE).wf), [])
   const SJ = '    needs: linux-publish\n    if: vars.ASN_CI_PUBLISH == \'true\'\n'
+  const T1 = '          gh workflow run site-deploy.yml --repo "$GITHUB_REPOSITORY" --ref main\n'
+  const T2 = '          gh workflow run download-deploy.yml --repo "$GITHUB_REPOSITORY" --ref main\n'
   assert.ok(flagged(mutate('      contents: write\n    defaults', '      contents: write\n      actions: write\n    defaults'), /actions: write 不准出現在 linux-publish|linux-publish 的權限/))
-  assert.ok(flagged(mutate('      contents: write\n      actions: write\n', '      contents: write\n'), /linux-site-publish 的權限/))
+  assert.ok(flagged(mutate('    permissions:\n      actions: write\n', '    permissions:\n      contents: write\n      actions: write\n'), /linux-site-publish 的權限|不准 contents: write/))
+  assert.ok(flagged(mutate('    permissions:\n      actions: write\n', '    permissions:\n      contents: read\n'), /linux-site-publish 的權限/))
   assert.ok(flagged(mutate(SJ, SJ.replace('linux-publish', 'linux-sign')), /linux-site-publish 的 needs/))
   assert.ok(flagged(mutate(SJ, '    needs: linux-publish\n'), /linux-site-publish 的 if/))
-  assert.ok(flagged(mutate('ref: main\n          persist-credentials: false\n          fetch-depth: 0', 'ref: main\n          persist-credentials: true\n          fetch-depth: 0'), /linux-site-publish 的 checkout/))
-  assert.ok(flagged(mutate('gh workflow run site-deploy.yml --ref main', 'gh workflow run site-deploy.yml --ref main\n          gh workflow run asn-release.yml --ref main'), /只准一個 gh workflow run/))
-  assert.ok(flagged(mutate('gh workflow run site-deploy.yml --ref main', 'git push origin main'), /不准 git push|只准一個/))
+  assert.ok(flagged(mutate(SJ, SJ + '    environment: release\n'), /不准 environment/))
+  assert.ok(flagged(mutate('    steps:\n      - name: 觸發官網部署', '    steps:\n      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262\n        with:\n          persist-credentials: false\n\n      - name: 觸發官網部署'), /只准兩個 run 步驟/))
+  assert.ok(flagged(mutate(T1, T1 + '          gh workflow run asn-release.yml --ref main\n'), /只准先 gh workflow run site-deploy/))
+  assert.ok(flagged(mutate(T2, ''), /只准先 gh workflow run site-deploy/))
+  assert.ok(flagged(mutate(T2, '          gh workflow run download-deploy.yml --repo "$GITHUB_REPOSITORY" --ref other\n'), /只准先 gh workflow run site-deploy/))
+  assert.ok(flagged(mutate(T1, T1 + '          git push origin main\n'), /不准用 git/))
+  assert.ok(flagged(mutate('    steps:\n      - name: 觸發官網部署', '    defaults:\n      run:\n        shell: bash\n    steps:\n      - name: 觸發官網部署'), /不准有 defaults/))
+  assert.ok(flagged(mutate(T1, T1 + '          cp x site_official/public/index.html\n'), /不碰網站檔/))
+  assert.ok(flagged(mutate('        env:\n          GH_TOKEN: ${{ github.token }}\n        run: |\n          set -euo pipefail\n          gh workflow run download', '        run: |\n          set -euo pipefail\n          gh workflow run download'), /GH_TOKEN: github.token/))
   assert.ok(flagged(mutate('      - attest-linux\n    if: always()', '      - attest-linux\n      - linux-site-publish\n    if: always()'), /notify 不接 linux-site-publish/))
   assert.ok(flagged(mutate('on:\n  push:', 'on:\n  workflow_call:\n  push:'), /workflow_call/))
   assert.ok(flagged(mutate('on:\n  push:', 'on:\n  pull_request_target:\n  push:'), /pull_request_target/))
 })
 
-test('3 權限：頂層 contents: read；id-token／attestations 只在 attest-linux；contents: write 只有 linux-publish 與 linux-site-publish；壞例子會紅', () => {
+test('3 權限：頂層 contents: read；id-token／attestations 只在 attest-linux；contents: write 只有 linux-publish；壞例子會紅', () => {
   const jobs = jobsOf(wf)
   for (const j of JOBS_WANT) assert.equal(sorted(permsOf(jobs[j])), sorted(TABLE[j]), j)
   assert.ok(flagged(mutate('permissions:\n  contents: read\n\n# 每個標籤', 'permissions:\n  contents: write\n\n# 每個標籤'), /contents: write|頂層/))

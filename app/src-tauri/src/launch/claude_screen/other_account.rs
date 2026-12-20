@@ -39,17 +39,21 @@ pub enum OtherAccountMenu {
 
 const TRAILING_MAX: usize = 3;
 
-fn bottom(text: &str) -> Option<(&str, Vec<&str>)> {
+fn footer_of(line: &str) -> Option<&'static str> {
+    [FIRST_FOOTER, SECOND_FOOTER].into_iter().find(|f| line.eq_ignore_ascii_case(f))
+}
+
+fn bottom(text: &str) -> Option<(&'static str, Vec<&str>)> {
     let mut lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
     while lines.last().is_some_and(|l| is_rule(l)) {
         lines.pop();
     }
     let from = lines.len().saturating_sub(TRAILING_MAX + 1);
-    let at = (from..lines.len()).rev().find(|&i| lines[i] == FIRST_FOOTER || lines[i] == SECOND_FOOTER)?;
+    let at = (from..lines.len()).rev().find(|&i| footer_of(lines[i]).is_some())?;
     if lines[at + 1..].iter().any(|l| is_rule(l) || l.starts_with(CURSOR) || l.starts_with('>')) {
         return None;
     }
-    let footer = lines[at];
+    let footer = footer_of(lines[at])?;
     lines.truncate(at);
     Some((footer, lines))
 }

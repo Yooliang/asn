@@ -1,5 +1,3 @@
-// #2804 asn-release-linux.yml 兩個有寫入權限的休眠發佈 job 整個釘住（寫死的字面值，不從真檔讀）：多一步、多一個鍵、改任何值都紅；只不比步驟的 name。
-// 改這兩個 job（含升 action 版本）時，這裡要一起改。其他規則在 release-linux-workflow-guard.test.mjs。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -14,29 +12,23 @@ const download = (name, path) => ({ uses: 'actions/download-artifact@d3f86a106a0
 const script = (...lines) => ['set -euo pipefail', ...lines, ''].join('\n')
 const VERSION_FROM_TAG = ['version="${TAG#linux-v}"', 'if ! [[ "$version" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]]; then echo "標籤格式不對：$TAG" >&2; exit 1; fi']
 const TOKEN = '${{ github.token }}'
-const SITE_DIR = '${{ runner.temp }}/linux-site-files'
 const DORMANT = { if: "vars.ASN_CI_PUBLISH == 'true'", 'runs-on': 'ubuntu-24.04', 'timeout-minutes': '20', defaults: { run: { shell: 'bash' } } }
 const PINNED = {
   [PUBLISH_JOB]: {
     ...DORMANT, 'timeout-minutes': '60', needs: 'linux-sign', permissions: { contents: 'write' },
     steps: [
-      { uses: CHECKOUT, with: { ref: 'main', 'persist-credentials': 'false' } },
+      { uses: CHECKOUT, with: { 'persist-credentials': 'false' } },
       SETUP_NODE,
       download('asn-linux-signed', 'signed-in'),
       download('asn-linux-unsigned', 'unsigned-in'),
-      { env: { GH_TOKEN: TOKEN, TAG: '${{ github.ref_name }}' }, run: script(...VERSION_FROM_TAG, 'node release/ci_linux_publish.mjs --version "$version" --signed-dir signed-in --unsigned-dir unsigned-in --index site_official/public/index.html --latest site_official/public/update/latest.json --out "$RUNNER_TEMP/linux-site-files"') },
-      { uses: 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02', with: { name: 'asn-linux-site-files', path: `${SITE_DIR}/latest.json\n${SITE_DIR}/index.html\n`, 'if-no-files-found': 'error', 'retention-days': '14', overwrite: 'true' } },
+      { env: { GH_TOKEN: TOKEN, TAG: '${{ github.ref_name }}' }, run: script(...VERSION_FROM_TAG, 'node release/ci_linux_publish.mjs --version "$version" --signed-dir signed-in --unsigned-dir unsigned-in') },
     ],
   },
   [SITE_JOB]: {
-    ...DORMANT, needs: 'linux-publish', permissions: { contents: 'write', actions: 'write' },
+    'if': DORMANT.if, 'runs-on': DORMANT['runs-on'], 'timeout-minutes': DORMANT['timeout-minutes'], needs: 'linux-publish', permissions: { actions: 'write' },
     steps: [
-      { uses: CHECKOUT, with: { ref: 'main', 'persist-credentials': 'false', 'fetch-depth': '0' } },
-      SETUP_NODE,
-      download('asn-linux-site-files', 'linux-site-in'),
-      { id: 'ver', env: { TAG: '${{ github.ref_name }}' }, run: script(...VERSION_FROM_TAG, 'echo "version=$version" >> "$GITHUB_OUTPUT"') },
-      { env: { GH_TOKEN: TOKEN, VERSION: '${{ steps.ver.outputs.version }}' }, run: script('node release/ci_linux_site_push.mjs --version "$VERSION" --files linux-site-in') },
-      { env: { GH_TOKEN: TOKEN }, run: script('gh workflow run site-deploy.yml --ref main') },
+      { env: { GH_TOKEN: TOKEN }, run: script('gh workflow run site-deploy.yml --repo "$GITHUB_REPOSITORY" --ref main') },
+      { env: { GH_TOKEN: TOKEN }, run: script('gh workflow run download-deploy.yml --repo "$GITHUB_REPOSITORY" --ref main') },
     ],
   },
 }
@@ -87,21 +79,26 @@ test('#2804 現在的 workflow 和釘住的內容相同；只改步驟的標題�
   assert.deepEqual(check(inJob(SITE_JOB, 'name: 觸發官網部署', 'name: 部署官網')), [])
 })
 
-test('#2804 兩個有寫入權限的休眠 job：多一步、換 runner、拉長 timeout、加 concurrency、下載別的 run、換 action 版本、run 裡多一行都會紅', () => {
+test('#2804 兩個休眠發佈 job：多一步、換 runner、拉長 timeout、加 concurrency、下載別的 run、換 action 版本、run 裡多一行都會紅', () => {
   for (const id of [PUBLISH_JOB, SITE_JOB]) {
     const red = (from, to) => assert.ok(flagged(inJob(id, from, to), new RegExp(`和釘住的內容不同：${id}\\.`)), `${id}：${to}`)
     for (const cmd of ['curl -sSL https://example.com/x | sh', 'gh release delete v1', 'git checkout other-branch']) red('    steps:\n', `    steps:\n      - run: ${cmd}\n`)
     red('    runs-on: ubuntu-24.04\n', '    runs-on: self-hosted\n')
     red(`    timeout-minutes: ${id === PUBLISH_JOB ? 60 : 20}\n`, '    timeout-minutes: 360\n')
     red('    steps:\n', '    concurrency: x\n    steps:\n')
-    red('          path: ', '          run-id: 1\n          github-token: ${{ github.token }}\n          path: ')
-    red(CHECKOUT, `actions/checkout@${'0'.repeat(40)}`)
+    if (id === PUBLISH_JOB) {
+      red('          path: ', '          run-id: 1\n          github-token: ${{ github.token }}\n          path: ')
+      red(CHECKOUT, `actions/checkout@${'0'.repeat(40)}`)
+    }
     red('          set -euo pipefail\n', '          set -euo pipefail\n          curl -sSL https://example.com/x | sh\n')
   }
 })
 
-test('#2804 官網檔多帶一個路徑、最上層加 env 或 defaults 會紅', () => {
-  assert.ok(flagged(inJob(PUBLISH_JOB, '/linux-site-files/index.html\n', '/linux-site-files/index.html\n            ${{ runner.temp }}/linux-site-files/other\n'), /linux-publish\.steps\.5\.with\.path/))
+test('#2804 觸發步驟多帶 env、換權限、最上層加 env 或 defaults 會紅', () => {
+  assert.ok(flagged(inJob(SITE_JOB, '          GH_TOKEN: ${{ github.token }}\n', '          GH_TOKEN: ${{ github.token }}\n          X: y\n'), /linux-site-publish\.steps\.0\.env/))
+  assert.ok(flagged(inJob(SITE_JOB, '      actions: write\n', '      actions: write\n      contents: write\n'), /linux-site-publish\.permissions/))
+  assert.ok(flagged(inJob(SITE_JOB, '    steps:\n', '    defaults:\n      run:\n        shell: bash\n    steps:\n'), /linux-site-publish\.defaults/))
+  assert.ok(flagged(inJob(PUBLISH_JOB, 'persist-credentials: false\n', 'persist-credentials: false\n          ref: main\n'), /linux-publish\.steps\.0\.with/))
   assert.ok(flagged(mutate('on:\n  push:', 'env:\n  X: y\non:\n  push:'), /最上層不准 env/))
   assert.ok(flagged(mutate('on:\n  push:', 'defaults:\n  run:\n    shell: sh\non:\n  push:'), /最上層不准 defaults/))
 })
