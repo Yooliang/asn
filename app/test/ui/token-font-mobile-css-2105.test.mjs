@@ -47,7 +47,7 @@ const fontVarRefs = css => scanFont(css).font.flatMap(d => {
 })
 
 const unescapeCss = css => css.replace(/\\([0-9a-fA-F]{1,6}[ \t\n\r\f]?|.)/g, (_, esc) => /^[0-9a-fA-F]/.test(esc) ? String.fromCodePoint(parseInt(esc, 16)) : esc)
-const decodeHtmlRefs = text => text.replace(/&#x([0-9a-fA-F]+);?/g, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);?/g, (_, d) => String.fromCodePoint(Number(d))).replace(/%2e/gi, '.')
+const decodeHtmlRefs = text => text.replace(/&#x([0-9a-fA-F]+);?/g, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);?/g, (_, d) => String.fromCodePoint(Number(d))).replace(/&(hyphen|colon|semi|sol|period|percnt);/gi, (_, n) => ({ hyphen: '-', colon: ':', semi: ';', sol: '/', period: '.', percnt: '%' })[n.toLowerCase()]).replace(/%([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
 
 const fontValueOk = d => {
   const v = d.value.trim().replace(/\s+/g, ' ')
@@ -126,10 +126,10 @@ test('#2105 mobile.css 字級：宣告數恰釘（字級 82 條、間距 204 條
   assert.deepEqual(fontVarRefs('.a{--x:var(--sp-5);font-size:var(--x)}'), ['--x'])
   assert.deepEqual(fontVarRefs('.a{font-size:var(--fs\\-3)}'), ['--fs-3'])
   assert.deepEqual(fontVarRefs('.a{font-size:xvar(--brand-size)}'), [])
-  const bannedDecl = /@import\b|(?:^|[;{}])[ \t\n\r\f]*(?:zoom|all|size-adjust|font-size-adjust)[ \t\n\r\f]*:/i
+  const bannedDecl = /@import\b|(?:^|[;{}])[ \t\n\r\f]*(?:zoom|all|size-adjust|font-size-adjust|font-stretch|font-variation-settings|word-spacing|border-spacing)[ \t\n\r\f]*:/i
   assert.doesNotMatch(unescapeCss(maskCommentsAndStrings(css)), bannedDecl, 'mobile.css 不准 @import 外部樣式、zoom／all 重置／size-adjust／font-size-adjust 縮放文字，這些不在字級掃描白名單內')
   assert.doesNotMatch(unescapeCss(maskCommentsAndStrings(read('ui/themes/base/kit.css'))), /@import\b/i, 'kit.css 不准 @import 外部樣式掏空 token 前提')
-  for (const bad of ['@import "data:text/css,:root%7B--fs-3:99px%7D";', ':root{zoom:2}', '.a{all:unset}', '@font-face{size-adjust:200%}', '.a{font-size-adjust:2}', '@\\69mport "x.css";', '.a{z\\6fom:2}', '.a{\\61ll:unset}', '.a{font-size-adjus\\74:2}']) assert.match(unescapeCss(maskCommentsAndStrings(bad)), bannedDecl, bad)
+  for (const bad of ['@import "data:text/css,:root%7B--fs-3:99px%7D";', ':root{zoom:2}', '.a{all:unset}', '@font-face{size-adjust:200%}', '.a{font-size-adjust:2}', '@\\69mport "x.css";', '.a{z\\6fom:2}', '.a{\\61ll:unset}', '.a{font-size-adjus\\74:2}', '.a{word-spacing:99px}', '.a{border-spacing:99px}', '.a{font-stretch:200%}', '.a{font-variation-settings:\"opsz\" 144}']) assert.match(unescapeCss(maskCommentsAndStrings(bad)), bannedDecl, bad)
   assert.doesNotMatch(maskCommentsAndStrings('.a{content:"zoom:2;all:unset"}'), bannedDecl, '字串裡的文字不誤殺')
   assert.deepEqual([...unescapeCss(maskCommentsAndStrings(css)).matchAll(/line-height[ \t\n\r\f]*:([^;}]+)/gi)].map(m => m[1].trim()), ["0", "0", "1.35", "1", "1.5", "0", "1.4", "0", "22px", "1.2", "0", "1.4", "1.45", "1.45", "1.5", "1.5", "1.5", "1.5", "18px", "1.2", "1.5", "24px", "18px", "18px", "18px", "18px", "1"], 'line-height 恰釘實測 27 值，改值或新增都要更新守門')
   assert.deepEqual([...unescapeCss(maskCommentsAndStrings(css)).matchAll(/letter-spacing[ \t\n\r\f]*:([^;}]+)/gi)].map(m => m[1].trim()), [".12em"], 'letter-spacing 恰釘實測 1 值，新增要在同一張 PR 更新守門')
@@ -220,16 +220,17 @@ test('#2105 載入 mobile.css 的頁面都有以啟用中的 link 載入定義 t
   const pages = fs.readdirSync(pagesDir, { recursive: true })
     .filter(f => String(f).endsWith('.html'))
     .map(f => String(f).split(path.sep).join('/'))
-  const loading = pages.filter(f => /mobile\.css/i.test(decodeHtmlRefs(read(`ui/pages/${f}`).replace(/<!--[\s\S]*?-->/g, '')))).sort()
+  const loading = pages.filter(f => /mobile\.css/i.test(unescapeCss(decodeHtmlRefs(read(`ui/pages/${f}`).replace(/<!--[\s\S]*?-->/g, ''))))).sort()
   assert.deepEqual(loading, ["list/list.html", "panel/panel.html"], '載入 mobile.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
   for (const f of loading) { const html = read(`ui/pages/${f}`); assert.equal(sheetLive(`pages/${f}`, html, 'themes/base/mobile.css'), false, `${f} 的 mobile.css 是 media=not all 預載、未啟用，啟用由窄螢幕切換，形狀變了要更新守門`); assert.match(html, /<link id="narrow-phone-css" rel="stylesheet" href="\.\.\/\.\.\/themes\/base\/mobile\.css" media="not all">/, `${f} 的 mobile.css 預載 link 形狀恰釘`); assert.equal(sheetLive(`pages/${f}`, html.replace(' media="not all">', '>'), 'themes/base/mobile.css'), true, `${f} 的 mobile.css 拿掉 media=not all 後要是啟用中的 stylesheet`) }
-  const referencing = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => /\.html$/i.test(f) && /mobile\.css/i.test(decodeHtmlRefs(read(`ui/${f}`).replace(/<!--[\s\S]*?-->/g, '')))).sort()
+  const referencing = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => /\.html$/i.test(f) && /mobile\.css/i.test(unescapeCss(decodeHtmlRefs(read(`ui/${f}`).replace(/<!--[\s\S]*?-->/g, ''))))).sort()
   assert.deepEqual(referencing, ["pages/list/list.html", "pages/panel/panel.html"], '引用 mobile.css 的 HTML（含 @import／preload／pages 外）恰為載入 0 頁，新增引用要確認 kit.css 並更新守門')
+  for (const bad of ['<div style="--fs&#45;3:99px"></div>', '<div style="--fs&hyphen;3:99px"></div>', '<div style="--fs-3&colon;99px"></div>']) assert.match(unescapeCss(decodeHtmlRefs(bad)), /--(?:fs|sp)-[1-5](?:\s|\/\*[\s\S]*?\*\/)*:/, bad); for (const bad of ['<style>@import "../../themes/base/mobil\\65.css";</style>', '<link rel="preload" href="../../themes/base/mobil%65.css">']) assert.match(unescapeCss(decodeHtmlRefs(bad)), /mobile\.css/i, bad)
   for (const f of loading) {
     const html = read(`ui/pages/${f}`)
     assert.deepEqual(fsDefinitions([...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map(m => m[1]).join('\n')), [], `${f} 頁面 style 區塊不准重定義字級 token（含無 initial-value 的 @property）`)
     assert.deepEqual(spDefinitions([...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map(m => m[1]).join('\n')), [], `${f} 頁面 style 區塊不准重定義間距 token（含無 initial-value 的 @property）`)
-    assert.doesNotMatch(unescapeCss(html), /--(?:fs|sp)-[1-5](?:\s|\/\*[\s\S]*?\*\/)*:/, `${f} 頁面內不准重定義字級／間距 token（inline style、跳脫與換行寫法都算）`)
+    assert.doesNotMatch(unescapeCss(decodeHtmlRefs(html)), /--(?:fs|sp)-[1-5](?:\s|\/\*[\s\S]*?\*\/)*:/, `${f} 頁面內不准重定義字級／間距 token（inline style、跳脫與換行寫法都算）`)
     assert.doesNotMatch(decodeHtmlRefs(html), /content-security-policy/i, `${f} 有 CSP meta 時 kit.css 是否被擋要人工確認並更新守門`)
     assert.doesNotMatch(html, /<link\b(?:[^>"']|"[^"]*"|'[^']*')*\btitle\s*=/i, `${f} 的 stylesheet link 帶 title 會進 titled set、kit.css 可能不套用，要更新守門`)
   }
