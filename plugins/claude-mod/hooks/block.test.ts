@@ -21,6 +21,7 @@ const rig = async ($: any, on: any, o: Opts = {}) => {
   const prompts: string[] = []
   const logs: string[] = []
   const rows: string[] = []
+  const writes: { path: string; doc: { segment?: { id?: string; ok: boolean; detail: string } } }[] = []
   const state: { control?: string; fail: boolean } = { fail: !!o.fail }
   const clock = mock.clock(on, { now: Date.now() })
   if (o.brokenStore) {
@@ -40,7 +41,7 @@ const rig = async ($: any, on: any, o: Opts = {}) => {
     }
     return { value: '{"version":"1.0.0"}' } as never
   })
-  on('fs.write', () => ({ value: undefined }) as never)
+  on('fs.write', (_: unknown, e: { path: string; text: string }) => { writes.push({ path: e.path, doc: JSON.parse(e.text) }); return { value: undefined } as never })
   on('ui.log', (_: unknown, e: { text: string }) => {
     logs.push(e.text)
     return { value: undefined } as never
@@ -66,7 +67,8 @@ const rig = async ($: any, on: any, o: Opts = {}) => {
   on('tool.call', () => ({ result: 'ok' }))
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   const reminders = () => prompts.filter(p => p.startsWith('〔ASN 回信提醒〕') || p.startsWith('〔ASN 區段未寄出〕'))
-  return { ran, prompts, logs, rows, state, clock, reminders }
+  const segment = () => writes.filter(w => w.doc.segment).at(-1)?.doc.segment
+  return { ran, prompts, logs, rows, state, clock, reminders, writes, segment }
 }
 
 let serial = 0
@@ -379,3 +381,33 @@ for (const reply of [true, false]) {
     expect(r.reminders()).toEqual([])
   })
 }
+
+test('#5233 區段沒寄出寫進狀態檔給橋看，不帶內文；寄成功後改成已寄出', OPT, async ($, on) => {
+  const r = await rig($, on)
+  await start($, '定時工作醒來')
+  await say($, block('祕密結果不要進狀態檔'))
+  await settle()
+  expect(r.segment()?.ok).toBe(false)
+  expect(r.segment()?.detail).toContain('不知道本人的收件位址')
+  expect(r.segment()?.detail).not.toContain('祕密結果')
+  await stop($)
+  await done($)
+  await start($, mail(A), 't2')
+  await say($, block('好了', A))
+  await settle()
+  expect(r.segment()).toMatchObject({ id: A, ok: true, detail: '區段已寄出' })
+})
+
+test('#5233 區段寄信指令失敗、編號是夥伴的信：狀態檔都記下沒寄出與原因', OPT, async ($, on) => {
+  const r = await rig($, on, { fail: true })
+  await start($, mail(A))
+  await say($, block('好了', A))
+  await settle()
+  expect(r.segment()).toMatchObject({ id: A, ok: false })
+  expect(r.segment()?.detail).toContain('exit 1')
+  await start($, mail(B, 'W/甲'), 't2')
+  await say($, block('寫給夥伴', B))
+  await settle()
+  expect(r.segment()).toMatchObject({ id: B, ok: false })
+  expect(r.segment()?.detail).toContain('夥伴')
+})
