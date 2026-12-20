@@ -16,7 +16,6 @@ export type StatusDoc = {
   at: number
   turnId: string
   plugin: string
-  // 以下三個是選填：拿得到才寫（見 PARTNER-OPS 第八節）
   model?: string
   context?: { used: number; limit: number; percent: number }
   ctxAt?: number
@@ -24,7 +23,6 @@ export type StatusDoc = {
   segment?: SegmentResult
   tasks?: TaskItem[]
   prompt?: QuestionPrompt
-  // 最近一次跳權限框的工具名（只有名字，不寫指令內容）：夥伴卡住太久時，收發室拿來通知本人
   waitingTool?: string
 }
 
@@ -306,7 +304,6 @@ export function createStatus(clock: () => number = Date.now) {
   let last: { state: WinState; detail: string; tasks?: TaskItem[]; prompt?: QuestionPrompt; waitingTool?: string } = { state: 'idle', detail: '' }
   let kept: { path: string; doc: StatusDoc } | undefined
 
-  // 寫檔排進同一條鏈，順序不亂
   const write = (io: Io, state: WinState, detail: string, tasks?: TaskItem[], prompt?: QuestionPrompt, waitingTool?: string): Promise<unknown> => {
     last = { state, detail, tasks, prompt, waitingTool }
     chain = chain
