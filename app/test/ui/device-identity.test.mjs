@@ -54,7 +54,8 @@ test('#1829 名字空白時，標題是「種類（代號末 4 碼）」，不�
 test('#1829 辨認區三列：建立時間、平台、最後在線（#1860 起不列代號末 4 碼）；後台沒給建立時間就整列不放，最後在線沒有紀錄寫「沒有紀錄」', () => {
   const r = rowOf(tree(), 'node-old-pc-X7K2').identity
   const by = Object.fromEntries(r.rows.map(x => [x.key, x]))
-  assert.deepEqual(r.rows.map(x => x.label), [IDENTITY_TEXT.created, IDENTITY_TEXT.platform, IDENTITY_TEXT.seen])
+  assert.deepEqual(r.rows.map(x => x.label), [IDENTITY_TEXT.created, IDENTITY_TEXT.platform, IDENTITY_TEXT.seen, IDENTITY_TEXT.version])
+  assert.equal(by.version.value, '尚未回報版本', '#5510 沒版本回報也列版本列、不空白消失')
   assert.equal(by.code, undefined, '詳情不列代號')
   assert.match(by.created.value, /^2026\/11\/05 \d\d:\d\d$/)
   assert.equal(by.platform.value, 'Windows')

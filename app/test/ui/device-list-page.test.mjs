@@ -96,6 +96,10 @@ test('順序只用拖曳（或把手上的上下鍵）：不再有上移／下�
   assert.equal(mod.deviceRowLine({ kindLabel: '電腦', online: true, self: true }), '電腦 · 運作中')
   assert.equal(mod.deviceRowLine({ kindLabel: '手機', online: true, self: true }), '手機 · 運作中')
   assert.equal(mod.deviceRowLine({ kindLabel: '電腦', online: true }), '電腦 · 在線')
+  assert.deepEqual(mod.deviceRowParts({ kindLabel: '電腦', online: true, asnVersion: '0.3.52' }), { kind: '電腦', version: '0.3.52', status: '在線' })
+  assert.deepEqual(mod.deviceRowParts({ kindLabel: '雲端', online: true }), { kind: '雲端', version: '', status: '在線' })
+  assert.deepEqual(mod.deviceRowParts({ kindLabel: '手機', online: false, asnVersion: '0.3.40' }), { kind: '手機', version: '0.3.40', status: '離線中' })
+  assert.equal(mod.deviceRowLine({ kindLabel: '電腦', online: true, asnVersion: '0.3.52' }), '電腦 · 0.3.52 · 在線')
 })
 test('dropAfter／dropSlot：游標在列的上半＝前、下半＝後；落在列外取最近的一端；空列表安全', () => {
   assert.equal(dropAfter(10, 0, 40), false); assert.equal(dropAfter(30, 0, 40), true)
