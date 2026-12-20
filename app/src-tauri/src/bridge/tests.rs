@@ -74,11 +74,11 @@ struct FState {
     /// 假後台回的 notify（空字串＝sent）
     wait_notice_notify: String,
     misroute_status: u16,
-    /// 寄件匣壞檔通知（outbox_bad_notice）收到的請求；outbox_bad_status 不為 0 就回這個狀態碼（模擬舊後台沒這個動作或壞了）
     outbox_bad_notices: Vec<Value>,
     outbox_bad_status: u16,
-    /// 接下來 N 次 outbox_bad_notice 回 503（之後照 outbox_bad_status／成功）
     outbox_bad_fail_n: usize,
+    no_plugin_notices: Vec<Value>,
+    no_plugin_status: u16,
     /// 寄信（send）收到的每一次請求（含失敗的）
     send_attempts: Vec<Value>,
     /// 接下來 N 次 send 回 send_fail_code（0＝503）；send_fail_store＝失敗前其實已收下（模擬回應在路上掉了）
@@ -391,7 +391,7 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
                 }
             }
         }
-        "partner_claim" => claim_it::answer(&mut s.claims, body), "list" if s.list_resp.is_some() => (200, s.list_resp.clone().unwrap_or_default()), _ => (404, json!({"error": "not_found"})),
+        "partner_claim" => claim_it::answer(&mut s.claims, body), "no_plugin_notice" => { s.no_plugin_notices.push(body); if s.no_plugin_status != 0 { (s.no_plugin_status, json!({"error": "x"})) } else { (200, json!({"ok": true, "notify": "sent"})) } } "list" if s.list_resp.is_some() => (200, s.list_resp.clone().unwrap_or_default()), _ => (404, json!({"error": "not_found"})),
     };
     drop(s);
     (code, out, action)
@@ -2839,7 +2839,7 @@ mod gate_it;
 mod rotate_it; mod forward_full_it; mod forward_short_it; mod forward_norm_it; mod forward_fail_it; mod forward_exact_default_it; mod forward_reselftest_it; mod forward_notapplied_it;
 mod mux_it; mod claude_dirs_it; mod presence_it;
 mod wait_it;
-mod stuck_prompt_it; mod auto_continue_it; mod owner_submit_it; mod no_plugin_hint_it;
+mod stuck_prompt_it; mod auto_continue_it; mod owner_submit_it; mod no_plugin_hint_it; mod no_plugin_notice_it;
 mod respond_it;
 mod rooms_launch; mod headless_handoff_it;
 mod self_pull_it;

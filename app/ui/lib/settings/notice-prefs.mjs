@@ -59,6 +59,7 @@ export const NOTICE_FIXED = Object.freeze([
   ['new_device', '新設備連上、可能要取代舊設備'],
   ['forward_stuck', '信件轉交連續被擋'],
   ['outbox_bad', '回信寄件匣壞了'],
+  ['no_plugin', '夥伴視窗沒有載入外掛'],
   ['web_login', '新的瀏覽器第一次登入帳號'],
 ].map(Object.freeze))
 

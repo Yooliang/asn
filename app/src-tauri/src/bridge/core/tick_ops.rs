@@ -100,6 +100,7 @@ impl Core {
         #[cfg(desktop)]
         self.usage_tick(now);
         self.mux_blind_tick(now).await;
+        self.no_plugin_notice_tick(now).await;
         self.archive_tick(now).await;
         self.ack_retry_tick(now).await;
         self.settle_submits().await;

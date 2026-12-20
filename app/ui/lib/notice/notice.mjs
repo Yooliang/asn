@@ -106,10 +106,10 @@ export const NOTICE_CATS = [
 ]
 export const NOTICE_CAT_LABEL = Object.fromEntries(NOTICE_CATS.map(c => [c.key, c.label]))
 const TOPIC_CAT = {
-  inbox_watch: 'stuck', waiting: 'stuck', mux_down: 'stuck', mux_blind: 'stuck', misroute: 'stuck',
-  app_crash: 'stuck',   // 這台電腦上的 ASN 意外關閉後重新開啟，夥伴整批離線過（#3220），和 mux_down 同類
+  inbox_watch: 'stuck', waiting: 'stuck', mux_down: 'stuck', mux_blind: 'stuck', misroute: 'stuck', no_plugin: 'stuck',
+  app_crash: 'stuck',
   login: 'login', waiting_login: 'login',
-  subscription: 'login',   // Claude 訂閱失效（#1646）：帳號不能用、要去換帳號或續訂，跟「登入失效」同一類；不是用量問題，不歸額度
+  subscription: 'login',
   quota: 'quota',
   compact: 'handoff',   // 視窗壓縮 N 次自動交接／請交接（#1852）；自己一類（#3044）
   handoff_wait: 'handoff',   // 換班接手在等前任的子代理做完（#3062，原本和等待確認共用 waiting）

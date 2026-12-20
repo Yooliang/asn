@@ -26,5 +26,6 @@ export const REMOTE_MESSAGES = Object.freeze([
   PAGED('bridge', true),
   PUSHED('forward_stuck', false),
   PAGED('outbox_bad', false),
+  PAGED('no_plugin', false),
   PUSHED('web_login', false),
 ])
