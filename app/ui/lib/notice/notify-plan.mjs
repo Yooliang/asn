@@ -14,7 +14,6 @@ function systemPart(n, notifyPrefs, status) {
 
 function pagePart(n, watching, foreground) {
   if (!n?.friend) return { banner: null, shake: false }
-  if (n.kind === 'context') return { banner: foreground ? { ...bannerOf(n), handover: true } : null, shake: false }
   if (n.kind !== 'msg' && n.kind !== 'nudge') return { banner: null, shake: false }
   return { banner: foreground && !watching ? bannerOf(n) : null, shake: n.kind === 'nudge' && watching }
 }

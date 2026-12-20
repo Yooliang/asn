@@ -50,6 +50,8 @@ mod 把這個視窗的細部狀態寫到本機檔，給 ASN 內建橋讀進 rost
   - `state`：`busy`｜`idle`｜`waiting_user`｜`background`｜`scheduled`
   - `detail`：人看得懂的短字串，例如 `背景工作 2 件`、`背景工作 1 件・閒置 2 件`、`背景工作 0 件・閒置 1 件`（#1368：件數只算在跑的，閒置另外寫）、`ScheduleWakeup 13:20`、`AskUserQuestion：<問題前 80 字>`、`中斷`、`出錯`、`已結束`
   - `at`：寫檔時間（epoch 毫秒）；`turnId`：目前這一輪；`plugin`：`asn@<plugin.json 的 version>`
+  - `segment`（選填，#5233）：最近一次 `asn` 區段的寄送結果 `{ id?, ok, detail, at }`；`id` 是回的那封信編號（沒帶編號就沒有），`detail` 是白話原因（不含區段內文，截到 200 字），`at` 是記下的時間。區段沒寄出（不知道本人位址、寄信指令失敗、編號是夥伴的信）寫 `ok:false`，之後寄成功改寫 `ok:true`；橋讀這欄就知道區段有沒有寄出，不必只看視窗內的提醒。
+  - `model`／`context`／`ctxAt`（選填）：拿得到才寫；`waitingTool`（選填）：最近一次跳權限框的工具名（只有名字，不寫指令內容），夥伴卡住太久時收發室拿來通知本人。
   - `tasks`（選填，#539 之三）：`state` 為 `background` 時寫，`[{ id, desc, kind?, st }]`，最多 20 筆，在跑的排前面。`command`（指令全文）與 `last_assistant_message` 不存；說明壓成一行、遮掉像金鑰的字串、截到 60 字。ASN 對話頁「工作項目」按鈕讀它列出本機的背景工作。
     - `st` 只有 `run`（在跑）與 `idle`（閒置）兩種（#1368）。Stop hook 的 `background_tasks` 只放 status 為 running／pending 的工作，teammate 一輪結束後 status 仍是 running，所以閒置要另外看：Stop 時（有背景工作才）呼叫 `$.agent.list()`（最多等 300ms；`agent.list`、`$.clock.sleep`、`setTimeout` 一起比，任一個上限先到就算逾時），用 Claude Code 自己換算好的 status：`running`／`waiting`／`pending` 算在跑、`idle` 算閒置、`completed`／`failed`／`killed` 不列不計，沒看過的值算在跑並用 `console.info` 記一筆。
     - 對應方式：`background_tasks` 裡 `type` 為 `subagent`、`teammate` 的整批改由 `agent.list` 涵蓋（teammate 的任務代號和 `agent.list` 的 id 對不上，所以只看 type）；`background_tasks` 裡這兩種的筆數比 `agent.list` 列得出來的（在跑＋閒置）多時，差額從 `background_tasks` 補算成在跑（優先補 id 不在 `agent.list` 裡的），件數不會比 `background_tasks` 少；其餘（shell、monitor、workflow…）照舊取 `id`、`description`、`type`，一律算在跑。子代理／teammate 那幾筆的 `id`、`desc`、`kind` 取自 `agent.list` 的 `id`、`description`、`type`。
@@ -72,7 +74,7 @@ mod 把這個視窗的細部狀態寫到本機檔，給 ASN 內建橋讀進 rost
 - **寫法**：開頭行 ```` ```asn ```` 或 ```` ```asn <信件編號> ````，收尾是同樣或更多個反引號單獨一行；別的程式碼區段裡面的字不掃。
 - **時機**：主迴圈的回答列一寫入（`session.append`、`door: response`）就寄；沒收尾的區段在本輪結束時寄到該段結尾。子代理的不寄。
 - **不重寄**：只處理本輪進行中的列；寄過的列編號記在 `$.store`，接回對話、壓縮或重開不會再寄舊話。
-- **寄給誰**：帶編號回那一封；沒帶回本輪最後一句本人的話；都沒有就寄給這個視窗最近一次的本人位址（記在 `$.store`）。還不知道位址就不寄，提醒改用 `asn_send`（asn-cli 沒有查本人位址的指令）。
+- **寄給誰**：帶編號回那一封；沒帶回本輪最後一句本人的話；都沒有就寄給這個視窗最近一次的本人位址（記在 `$.store`）。還不知道位址就不寄，提醒改用 `asn_send`（asn-cli 沒有查本人位址的指令）。本人位址在認得出本人信時就記下：控制檔 submit 的 `mail` 欄位、帶本人抬頭的信（不論 `reply=yes` 或 `reply=no`）、代送（備用轉交）進來且認得出收發室的本人信都算。
 - **重複**：同一輪同一收件人、去空白後內文相同（編號相同或有一邊沒給）的區段與 `asn_send` 只寄一次。
 - **說明列**：控制檔 submit 打進來的本人話（不論有沒有 `mail`）與帶本人抬頭的信，在存下的那一列後面附「這句是擁有者從 ASN（手機）傳來的，他看不到終端」與寫法；鍵盤打的字不附。
 - **提醒**：沒回的本人信有背景工作或排程也照樣提醒一次，再沒回就寄一行通知。內文上限同下，超過截斷並寫「內容過長，已截斷」。

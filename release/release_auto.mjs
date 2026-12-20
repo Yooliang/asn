@@ -45,7 +45,7 @@ const fail = (step, r) => `${step}失敗：${String(r.stderr || r.stdout || '').
 export function realTagCheck({ git, gh, repo = DEFAULT_REPO }) {
   return (tag, prefix, sha) => {
     const show = rel => { const r = git(['show', `${sha}:${rel}`]); return r.status === 0 ? r.stdout : '' }
-    const files = { packageJson: show(FILES.packageJson), cargoLock: show(FILES.cargoLock), cargoToml: show(FILES.cargoToml), tauriConf: show(FILES.tauriConf), changelog: show(FILES.changelog) }
+    const files = { packageJson: show(FILES.packageJson), cargoLock: show(FILES.cargoLock), cargoToml: show(FILES.cargoToml), tauriConf: show(FILES.tauriConf), pluginJson: show(FILES.pluginJson), changelog: show(FILES.changelog) }
     const ancestor = ref => git(['merge-base', '--is-ancestor', sha, ref]).status === 0
     const probe = {
       isAncestorOfMain: () => tagOnAcceptedRef(tag, ancestor),

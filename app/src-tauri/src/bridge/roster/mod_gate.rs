@@ -49,23 +49,39 @@ impl SubmitBlock {
 }
 
 pub fn mod_submit_block(dir: &Path, sid: &str, now_ms: u64) -> SubmitBlock {
+    mod_submit_read(dir, sid, now_ms).0
+}
+
+pub fn mod_submit_reason(dir: &Path, sid: &str, now_ms: u64) -> String {
+    let (block, v) = mod_submit_read(dir, sid, now_ms);
+    let pick = |key: &str, strip: &str| -> String {
+        let raw = v.as_ref().and_then(|v| v.get(key)).and_then(Value::as_str).unwrap_or("");
+        let shown: String = raw.strip_prefix(strip).unwrap_or(raw).chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')).take(24).collect();
+        if shown.is_empty() { "無".into() } else { shown }
+    };
+    format!("{}（狀態 {}、外掛版本 {}）", block.log_text(), pick("state", ""), pick("plugin", "asn@"))
+}
+
+fn mod_submit_read(dir: &Path, sid: &str, now_ms: u64) -> (SubmitBlock, Option<Value>) {
     let path = dir.join(format!("{sid}.json"));
     if !valid_sid(sid) || !path.exists() {
-        return SubmitBlock::NoStatusFile;
+        return (SubmitBlock::NoStatusFile, None);
     }
+    let small = std::fs::metadata(&path).is_ok_and(|m| m.len() <= MOD_STATUS_MAX_BYTES);
+    let v = small.then(|| std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok())).flatten();
     if read_mod_status(&path, sid, now_ms).is_none() {
-        return SubmitBlock::Stale;
+        return (SubmitBlock::Stale, v);
     }
-    let Some(v) = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) else { return SubmitBlock::Stale };
-    if v.get("state").and_then(Value::as_str) == Some("waiting_user") || v.get("waitingTool").is_some() {
-        return SubmitBlock::Waiting;
+    let Some(doc) = v.as_ref() else { return (SubmitBlock::Stale, None) };
+    if doc.get("state").and_then(Value::as_str) == Some("waiting_user") || doc.get("waitingTool").is_some() {
+        return (SubmitBlock::Waiting, v);
     }
-    let plugin = v.get("plugin").and_then(Value::as_str).unwrap_or("");
+    let plugin = doc.get("plugin").and_then(Value::as_str).unwrap_or("");
     if mod_takes_mail_at(dir, sid, now_ms, &SUBMIT_MOD_MIN) {
-        return SubmitBlock::NoChannel;
+        return (SubmitBlock::NoChannel, v);
     }
     let shown: String = plugin.strip_prefix("asn@").unwrap_or("").chars().filter(|c| c.is_ascii_digit() || *c == '.').take(24).collect();
-    SubmitBlock::PluginTooOld(if shown.is_empty() { "不明".into() } else { shown })
+    (SubmitBlock::PluginTooOld(if shown.is_empty() { "不明".into() } else { shown }), v)
 }
 
 pub fn mod_status_loaded(dir: &Path, sid: &str, now_ms: u64) -> bool {

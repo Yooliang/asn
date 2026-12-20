@@ -16,6 +16,7 @@ const good = () => ({
   cargoLock: lock(V),
   cargoToml: toml(V),
   tauriConf: JSON.stringify({ productName: 'ASN', version: V }),
+  pluginJson: JSON.stringify({ name: 'asn', version: V }),
   changelog: changelog(),
 })
 const onMain = { isAncestorOfMain: () => true }
@@ -46,6 +47,11 @@ test('Cargo.lock 沒有 asn 套件、或有兩段：失敗', () => {
 test('tauri.conf.json 與 Cargo.toml 版本不同：各自失敗', () => {
   fails(run(`v${V}`, { ...good(), tauriConf: JSON.stringify({ version: '0.2.36' }) }), /tauri\.conf\.json/)
   fails(run(`v${V}`, { ...good(), cargoToml: toml('0.2.36') }), /Cargo\.toml/)
+})
+
+test('外掛 plugin.json 版本不同、或讀不到：失敗', () => {
+  fails(run(`v${V}`, { ...good(), pluginJson: JSON.stringify({ version: '0.2.36' }) }), /plugin\.json/)
+  fails(run(`v${V}`, { ...good(), pluginJson: '' }), /讀不到.*plugin\.json/)
 })
 
 test('Cargo.toml 的 version 只認 [package] 區塊，依賴的 version 不算', () => {
@@ -231,6 +237,7 @@ const cliEnv = (files, { ancestor = true, out = [] } = {}) => {
       if (n.endsWith('Cargo.lock')) return files.cargoLock
       if (n.endsWith('Cargo.toml')) return files.cargoToml
       if (n.endsWith('tauri.conf.json')) return files.tauriConf
+      if (n.endsWith('plugin.json')) return files.pluginJson
       if (n.endsWith('CHANGELOG.md')) return files.changelog
       throw new Error('ENOENT')
     },
@@ -263,7 +270,7 @@ test('CLI：不在 main 或版本不符回 1 且不寫輸出；檔案讀不到�
 test('真實檔案：目前 repo 的版本檔彼此一致，用自己的版本當標籤能通過版本與 CHANGELOG 檢查', () => {
   const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
   const rd = rel => fs.readFileSync(path.join(root, rel), 'utf8')
-  const files = { packageJson: rd('package.json'), cargoLock: rd('src-tauri/Cargo.lock'), cargoToml: rd('src-tauri/Cargo.toml'), tauriConf: rd('src-tauri/tauri.conf.json'), changelog: rd('CHANGELOG.md') }
+  const files = { packageJson: rd('package.json'), cargoLock: rd('src-tauri/Cargo.lock'), cargoToml: rd('src-tauri/Cargo.toml'), tauriConf: rd('src-tauri/tauri.conf.json'), pluginJson: fs.readFileSync(path.join(root, '../plugins/claude-mod/.claude-plugin/plugin.json'), 'utf8'), changelog: rd('CHANGELOG.md') }
   const v = JSON.parse(files.packageJson).version
   const r = checkTag({ tag: `v${v}`, files, git: onMain })
   assert.deepEqual(r.problems, [])

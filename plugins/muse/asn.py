@@ -16,13 +16,14 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
 DEFAULT_RELAY_URL = "https://relay.myasn.app"
+ASN_VERSION = "0.3.52"
 USER_AGENT = "asn-client/1"
 LEGACY_RELAY_URL = "https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay"
 _migration_notice_printed = False
 OFFICIAL_RELAY_HOSTS = frozenset(
     urllib.parse.urlparse(url).hostname
     for url in (DEFAULT_RELAY_URL, LEGACY_RELAY_URL))
-DEFAULT_PUBLIC_CONFIG_URL = "https://myasn.app/link/config.mjs"
+DEFAULT_PUBLIC_CONFIG_URL = "https://relay.myasn.app/link/config.mjs"
 DEFAULT_DYNAMIC_CREDENTIALS_DIR = "/opt/muse/skills/custom-connector-setup/bin"
 SECRET_CONFIG_FIELDS = {"relay_key", "api_key", "key", "token", "password", "cookie", "bell_topic"}
 REDACTED_FIELDS = {"bell_topic", "relay_key", "api_key", "x-relay-key", "anon_key"}
@@ -432,6 +433,21 @@ def merge_detail(presence_detail, other_detail):
 
 
 
+def build_presence_body(config, name, roster_status, latest_version=None):
+    platform_name = {"linux": "linux", "windows": "windows", "win32": "windows",
+                     "macos": "macos", "darwin": "macos"}.get(config.resolved_platform())
+    body = {"window_name": str(name)[:40], "version": ASN_VERSION,
+            "status": {"busy": "busy", "waiting": "away"}.get(roster_status, "online"),
+            "kind": "muse", "caps": {"cloud_presence": 1}}
+    if platform_name:
+        body["platform"] = platform_name
+    latest = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", latest_version or "")
+    if latest:
+        body["update_state"] = ("available" if tuple(map(int, latest.groups()))
+                                > tuple(map(int, ASN_VERSION.split("."))) else "current")
+    return body
+
+
 def build_parser(config):
     parser = argparse.ArgumentParser(prog="asn.py")
     parser.add_argument("--config", default=None)
@@ -572,6 +588,14 @@ def main(argv=None):
                 agent["detail"] = detail
             status, out = api("roster", method="POST", config=config,
                               body={"agents": [agent], "platform": config.resolved_platform()})
+            try:
+                presence_status, _ = api(
+                    "asn_presence", method="POST", config=config,
+                    body=build_presence_body(config, agent["name"], agent["status"]))
+            except Exception:
+                presence_status = 0
+            if isinstance(out, dict):
+                out = {**out, "asn_presence_status": presence_status}
             if args.cmd == "presence" and isinstance(out, dict):
                 out = {**out, "presence": presence}
         elif args.cmd == "room_read":

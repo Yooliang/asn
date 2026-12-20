@@ -23,6 +23,8 @@ fn room_fail_reason(why: &str) -> Option<&'static str> {
         Some("需要重新登入")
     } else if has("額度用完") || Core::is_payment_error(why) {
         Some("額度用完了")
+    } else if has("超過整輪上限") {
+        Some("處理超過整輪上限，已中止")
     } else if has("太久沒有動靜") {
         Some("處理太久沒有動靜，已中止")
     } else if has("想做不被允許的事") || has("被政策拒絕") {
@@ -135,6 +137,7 @@ mod notice_tests {
             ("Gemini審查 需要登入：帳號登入失效或還沒登入。請登入 agy", "需要重新登入"),
             ("Gemini審查 的額度用完了（或被限流），請稍後再試。", "額度用完了"),
             ("Gemini審查 處理這封信太久沒有動靜（超過 5 分鐘），已中止這一輪。", "處理太久沒有動靜"),
+            ("Gemini審查 處理這封信超過整輪上限（30 分鐘），已中止這一輪。事情太長的話，請拆小一點再寄。", "處理超過整輪上限"),
             ("Gemini審查 想做不被允許的事：寫入檔案（D:/Github/x/asn-gemini-review/a.html）（…）", "它想寫檔或執行指令，被擋下了"),
             ("Gemini審查 沒有產出回覆文字（它想做的事被政策拒絕了：執行指令：dir）", "它想寫檔或執行指令，被擋下了"),
             ("Gemini審查 沒有產出回覆文字", "它沒有產出回覆"),

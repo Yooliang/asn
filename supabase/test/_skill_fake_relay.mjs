@@ -13,7 +13,7 @@ export async function startFakeRelay({ node = 'grok', rosterStatus = 200, onAck 
     { id: node, name: node, online: true, presence: 'live', agents: [] },
     { id: 'W', name: '工作', online: false, presence: 'idle', agents: [] },
   ]
-  const st = { claimStarts: [], claimPolls: [], approveAfter: 2, claimTaken: false, claimAccount: null, joinTaken: false, channelReports: [], mails: [], reqs: [], sent: [], rosters: [], acks: [], rosterStatus, roomListStatus, roomReadStatus: 200, roomPostStatus: 200, partnerClaimStatus: 200, partnerSyncStatus: 200, partnerSyncOut: null, posts: [], rooms: [], roomMsgs: {}, members: members ?? defaultMembers, url: '', port: 0 }
+  const st = { claimStarts: [], claimPolls: [], approveAfter: 2, claimTaken: false, claimAccount: null, joinTaken: false, channelReports: [], mails: [], reqs: [], sent: [], rosters: [], acks: [], rosterStatus, roomListStatus, roomReadStatus: 200, roomPostStatus: 200, partnerClaimStatus: 200, partnerSyncStatus: 200, partnerSyncOut: null, posts: [], rooms: [], roomMsgs: {}, members: members ?? defaultMembers, presences: [], presenceStatus: 200, latestVersion: null, url: '', port: 0 }
   let inboxFailsLeft = inboxFailRemaining
   const readBody = req => new Promise(r => { let b = ''; req.on('data', d => (b += d)); req.on('end', () => r(b ? JSON.parse(b) : null)) })
   const srv = http.createServer(async (req, res) => {
@@ -50,7 +50,8 @@ export async function startFakeRelay({ node = 'grok', rosterStatus = 200, onAck 
     }
     const k = req.headers['x-relay-key']
     if (k !== FAKE_KEY && k !== ISSUED_KEY) return out(401, { error: 'unauthorized' })
-    if (action === 'whoami') return out(200, { node, bell_topic: 'bell-test' })
+    if (action === 'whoami') return out(200, { node, bell_topic: 'bell-test', ...(st.latestVersion ? { latest_version: st.latestVersion } : {}) })
+    if (action === 'asn_presence') { st.presences.push(body); return out(st.presenceStatus, st.presenceStatus === 200 ? { ok: true } : { error: 'not_found' }) }
     if (action === 'cloud_channels_report') { st.channelReports.push(body); return out(200, { ok: true, count: Array.isArray(body?.channels) ? body.channels.length : 0 }) }
     if (action === 'acct_report') return out(200, { ok: true, count: Array.isArray(body?.accounts) ? body.accounts.length : 0 })
     if (action === 'list') return out(200, { members: st.members })

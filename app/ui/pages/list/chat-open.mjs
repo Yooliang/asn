@@ -95,7 +95,7 @@ core.on('notify', n => {
   if (plan.sound) SOUNDS[plan.sound]?.()
   if (caps.shellVoice ? phoneVoice.autoSpeak(n, { foreground: document.visibilityState === 'visible', calling: callBeats.anyCall() }) : shouldAutoSpeak(n, voiceCfg, me.status) && !callBeats.anyCall()) readAloud?.speakAuto(`auto:${n.friend.id}:${Date.now()}`, n.line)
   if (n.shake) void windowApi.shake(n.friend.id, ui.mode === 'merged')
-  if (plan.toast) notifyToast(n, { hue: n.friend.hue, dp: n.friend.dp, av: (a => (a.kind === 'upload' ? a.src : null))(avatarFor(n.friend, { avatars: avatars.value })) })
+  if (plan.toast || (n.kind === 'context' && caps.desktopToast)) notifyToast(n, { hue: n.friend.hue, dp: n.friend.dp, av: (a => (a.kind === 'upload' ? a.src : null))(avatarFor(n.friend, { avatars: avatars.value })) }, { recordOnly: !plan.toast })
 })
 
 async function openRoomChat(id) {
@@ -407,6 +407,7 @@ async function barPaneShown() {
 }
 export const bellTaps = []
 core.on('relay-bell', p => { const j = bellJobs(p); if (j.mail) void core.pull('bell'); if (j.roster) core.refreshRosterSoon(); roomBells.ring(p); if (j.rest) { refreshLaunchersOnBell(); for (const tap of bellTaps) tap() } })
+core.on('relay-presence', p => core.setPresence(p))
 core.on('window-spool', () => void core.pull('spool'))
 window.addEventListener('focus', () => core.refreshRosterSoon())
 core.on('asn:open', c => void openChat(c.cid))

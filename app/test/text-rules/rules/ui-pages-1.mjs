@@ -165,7 +165,7 @@ export default {
     { op: 'match', pat: /<nav class="rail" role="tablist" aria-label="設備頁籤" v-if="paneOnly === '' && isDevice && skin !== 'line' && dimTab !== 'none'">/, why: '電腦版「對話」分頁（0.2.18）：活動中的對話＋所有群組（很久沒動靜的排最後，原本的群組頁籤併進來）；搜尋和名單同一套比對；夥伴分頁回到剛才的設備頁籤', from: 'tabs.test.mjs:336', msg: '設備頁籤欄只在寬版輸出，LINE 外觀、窄版與分頁依不分都不輸出（#1527、#3498、#3301）', lf: true },
     { op: 'notMatch', pat: /v-for="t in FIXED_TABS"|rail-gap|rtab-groups|tab === 'groups'/, why: '電腦版「對話」分頁（0.2.18）：活動中的對話＋所有群組（很久沒動靜的排最後，原本的群組頁籤併進來）；搜尋和名單同一套比對；夥伴分頁回到剛才的設備頁籤', from: 'tabs.test.mjs:337', msg: '左邊不再有通知、群組、指引、齒輪', lf: true },
     { op: 'match', pat: /<ul class="av-menu launch-picker"[\s\S]*?groupFlow\.openCreate\(\)[\s\S]*?groupFlow\.openJoin\(\)[\s\S]*?<\/ul>/, why: '電腦版「對話」分頁（0.2.18）：活動中的對話＋所有群組（很久沒動靜的排最後，原本的群組頁籤併進來）；搜尋和名單同一套比對；夥伴分頁回到剛才的設備頁籤', from: 'tabs.test.mjs:341', msg: '「＋」選單裡有建立／加入群組', lf: true },
-    { op: 'match', pat: /<span class="search-box">\s*<input ref="searchInput"[^>]*>\s*<button class="search-in" type="button" title="搜尋" aria-label="搜尋" @click="focusSearch">/, why: '電腦版「對話」分頁（0.2.18）：活動中的對話＋所有群組（很久沒動靜的排最後，原本的群組頁籤併進來）；搜尋和名單同一套比對；夥伴分頁回到剛才的設備頁籤', from: 'tabs.test.mjs:343', lf: true },
+    { op: 'match', pat: /<span class="search-box"[^>]*>\s*(?:<asn-select [^>]*><\/asn-select>\s*)?<input ref="searchInput"[^>]*>\s*<button class="search-in" type="button" title="搜尋" aria-label="搜尋" @click="focusSearch">/, why: '電腦版「對話」分頁（0.2.18）：活動中的對話＋所有群組（很久沒動靜的排最後，原本的群組頁籤併進來）；搜尋和名單同一套比對；夥伴分頁回到剛才的設備頁籤', from: 'tabs.test.mjs:343', lf: true },
     { op: 'match', pat: /<button class="pane-back guide-back" type="button" @click="tab = 'settings'">‹ 設定<\/button>/, why: '電腦版「對話」分頁（0.2.18）：活動中的對話＋所有群組（很久沒動靜的排最後，原本的群組頁籤併進來）；搜尋和名單同一套比對；夥伴分頁回到剛才的設備頁籤', from: 'tabs.test.mjs:347', lf: true },
     { op: 'match', pat: /class="buddy guide-item guide-entry" type="button" @click="tab = 'guide'"/, why: '電腦版「對話」分頁（0.2.18）：活動中的對話＋所有群組（很久沒動靜的排最後，原本的群組頁籤併進來）；搜尋和名單同一套比對；夥伴分頁回到剛才的設備頁籤', from: 'tabs.test.mjs:348', lf: true },
     { op: 'match', pat: /<span class="b-nick">\{\{ GUIDE_ENTRY_LABEL \}\}<\/span><\/span><span class="b-psm">\{\{ GUIDE_ENTRY_SUB \}\}<\/span>/, why: '電腦版設定的「使用指引」列和手機用同一組字（GUIDE_ENTRY_LABEL／GUIDE_ENTRY_SUB）；指引裡不再提左邊的群組頁籤，設定分類叫「提醒與聲音」', from: 'tabs.test.mjs:353' },
@@ -203,7 +203,7 @@ export default {
   'app/ui/pages/login/login.html': [
     { op: 'match', pat: /v-if="canSkip"[^>]*>\{\{ STILL_RUNNING_NOTE \}\}/, why: '接線守門：登入畫面只在這台有金鑰時講收發信照常；提醒條與按鈕接上；登出預設不停收發', from: 'login-notice.test.mjs:39', msg: '新電腦（沒金鑰）不能說「還在收發信」', lf: true },
     { op: 'has', pat: "phase === 'restart'", why: '#2204 綁定成功但重新啟動失敗：停在請自己重開的畫面，不進名單、不能再按登入', from: 'login.test.mjs:35', msg: '畫面要顯示提示', lf: true },
-    { op: 'has', pat: "lastAvatar || '../../img/logo.svg'", why: '上次登入：頭像進大框、只有上次用的那顆按鈕有「上次使用」，預設用 ASN 自己的標誌原檔', from: 'login.test.mjs:146', msg: '沒登入過用專案裡的 logo 原檔', lf: true },
+    { op: 'has', pat: ':avatar="lastAvatar"', why: '上次登入：頭像進大框、只有上次用的那顆按鈕有「上次使用」，預設用 ASN 自己的標誌原檔', from: 'login.test.mjs:146', msg: '沒登入過用專案裡的 logo 原檔', lf: true },
   ],
   'app/ui/pages/login/login.js': [
     { op: 'match', pat: /STILL_RUNNING_NOTE/, why: '接線守門：登入畫面只在這台有金鑰時講收發信照常；提醒條與按鈕接上；登出預設不停收發', from: 'login-notice.test.mjs:40', lf: true },

@@ -82,7 +82,7 @@ issue #12 第二期。目標：打開 ASN ＝ 這台設備的收發室就上線�
 - **身分檔**：沒有 `ASN_RELAY_ID`、沒有 `~/.asn/node` 的新電腦，登入建立節點後 `write_node_files` 會把代號寫進 `~/.asn/node`（金鑰在 `<代號>.key`，先限縮權限再寫入、讀回比對）。之後 ASN、內建橋、未來的 `asn send` 都經 `identity::resolve` 讀同一份，所以是同一個節點。環境變數 `ASN_RELAY_ID` 永遠優先。
 - **device_id 綁定這台電腦**：ASN 資料夾（`%APPDATA%\tw.irori.asn\device_id`，本機自產的亂數）。後端以「帳號＋device_id」唯一：
   - 同一個帳號、同一個 `device_id` 重送 `node_create`＝換新金鑰（舊金鑰立即失效），不會多出節點；回應遺失或金鑰檔沒寫成功時重試即可。
-  - **重灌 Windows**：`%APPDATA%` 與 `~/.asn` 都沒了，產生新的 `device_id`，會建立**新節點**；舊節點留在帳號下，由使用者在「我的設備」移除（帳號上限 20 個）。若重灌時有保留 `%APPDATA%\tw.irori.asn` 與 `~/.asn`，就是同一台，什麼都不會變。
+  - **重灌 Windows**：`%APPDATA%` 與 `~/.asn` 都沒了，產生新的 `device_id`，會建立**新節點**；舊節點留在帳號下，由使用者在「我的設備」移除（帳號上限 40 個）。若重灌時有保留 `%APPDATA%\tw.irori.asn` 與 `~/.asn`，就是同一台，什麼都不會變。
   - **同一台換 Windows 使用者**：`%APPDATA%` 與家目錄都不同，視為另一台設備，建立新節點。
   - 「這就是這台電腦（接手）」的選單（ONBOARDING 3.3）仍是後續工作，不在本 PR。
 

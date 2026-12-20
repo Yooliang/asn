@@ -71,12 +71,11 @@ test('#4381 手機：只有訊息與震動會提示；正在看的對話不跳�
   assert.deepEqual(phone(null, base), { banner: null, vibrate: 0, shake: false })
 })
 
-test('#4381 手機：上下文快滿前景跳橫幅（帶換班接手、不震動、秒數照訊息表）；背景不跳；正在看那位也要跳；一般訊息橫幅沒有換手', () => {
+test('#4381 手機：上下文快滿不放頂端橫幅（前景、背景、正在看那位都一樣、不震動）；一般訊息橫幅沒有換手', () => {
   const n = { kind: 'context', friend: { id: 'A', nick: '甲', status: 'busy', hue: 1 }, line: '甲 的上下文已用 92%，快要壓縮了' }
-  const p = phone(n, { openId: '', foreground: true })
-  assert.equal(p.banner.id, 'A'); assert.equal(p.banner.handover, true); assert.equal(p.banner.ms, undefined); assert.equal(p.vibrate, 0)
+  assert.deepEqual(phone(n, { openId: '', foreground: true }), { banner: null, vibrate: 0, shake: false })
   assert.equal(phone(n, { foreground: false }).banner, null)
-  assert.equal(phone(n, { openId: 'A', foreground: true }).banner.id, 'A')
+  assert.equal(phone(n, { openId: 'A', foreground: true }).banner, null)
   assert.equal(phone({ kind: 'msg', friend: n.friend, line: '嗨' }, { foreground: true }).banner.handover, undefined)
 })
 
@@ -86,12 +85,11 @@ test('#4381 網頁：沒有系統通知就在頁內跳橫幅，沒有振動馬�
   assert.deepEqual([w.sound, w.toast, w.vibrate, w.banner?.id], [null, false, 0, 'A'])
 })
 
-test('#4381 守門：來信提醒規則只有一支，三個呼叫端都把能力表交進去', () => {
+test('#4381 守門：來信提醒規則只有一支，兩個呼叫端都把能力表交進去', () => {
   assert.doesNotMatch(read('lib/settings/prefs.mjs'), /export function notifyPlan/)
   assert.doesNotMatch(read('lib/mobile/mobile.mjs'), /export function notifyPlan/)
   assert.match(read('pages/list/chat-open.mjs'), /notifyPlan\(n, \{ caps, notifyPrefs: notifyPrefs\.value, status: me\.status \}\)/)
   assert.match(read('pages/list/phone-vibrate.mjs'), /notifyPlan\(n, \{ caps, openId, /)
-  assert.match(read('pages/list/use-narrow-chat.mjs'), /notifyPlan\(n, \{ caps, foreground: visible\(\) \}\)\.banner\?\.handover/)
   assert.match(read('pages/list/list.js'), /createPhoneVibrate\(\{ caps, /)
   assert.match(read('pages/list/list.js'), /useNarrowChat\(\{[^}]*\bcaps, isPhone,/)
 })

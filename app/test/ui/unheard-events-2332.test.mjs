@@ -8,7 +8,7 @@ import { jsSource } from '../helpers/js-module.mjs'
 const src = rel => fs.readFileSync(fileURLToPath(new URL(`../../${rel}`, import.meta.url)), 'utf8').replace(/\r\n/g, '\n')
 
 test('#2332 事件表裡沒有「Rust 送了、前端沒人接」的事件', () => {
-  assert.deepEqual(Object.entries(RUST_EVENTS).filter(([k, v]) => v.listeners === 0 && k !== 'relay-presence').map(([k]) => k), [])
+  assert.deepEqual(Object.entries(RUST_EVENTS).filter(([k, v]) => v.listeners === 0).map(([k]) => k), [])
 })
 
 test('#2332 term-req-update：Rust 不再送（畫面待確認清單本來就每 2 秒問 term_remote_pending）', () => {
