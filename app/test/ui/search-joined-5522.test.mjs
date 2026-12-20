@@ -71,3 +71,10 @@ test('#5522 併框：外框接手邊框與圓角，下拉與輸入框本身不�
   const modern = read('themes/modern/modern.css')
   assert.match(modern, /:root\[data-skin="modern"\] \.search-box\.joined input\{height:auto;border:0;border-radius:0;background:transparent\}/)
 })
+
+test('#5522 併框：焦點框畫在外框、順著外框圓角，內層輸入框與下拉不另畫直角焦點框', () => {
+  const css = read('themes/base/style.css')
+  assert.match(css, /\.search-box\.joined:focus-within\{outline:2px solid;outline-offset:1px\}/)
+  assert.match(css, /\.search-box\.joined input:focus-visible,\.search-box\.joined \.only-view:focus-visible\{outline:0\}/)
+  assert.match(css, /\.search-box\.joined:focus-within\{outline-color:var\(--accent\)\}/)
+})

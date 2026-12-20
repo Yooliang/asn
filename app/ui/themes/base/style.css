@@ -85,6 +85,8 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .search-box.joined .only-view{flex:none;min-height:0;max-width:8em;padding:0 var(--sp-2);border-right:1px solid;font-size:12px}
 .search-box.joined .only-view.on{color:var(--btn-primary-line);font-weight:600}
 .search-box.joined .only-view.on option{color:var(--asn-fg);background:var(--asn-bg);font-weight:400}
+.search-box.joined:focus-within{outline:2px solid;outline-offset:1px}
+.search-box.joined input:focus-visible,.search-box.joined .only-view:focus-visible{outline:0}
 .buddy-menu,.launch-picker,.device-menu,.av-menu.buddy-menu,.av-menu.launch-picker,.av-menu.device-menu{position:fixed;z-index:62;margin:0;max-width:min(320px,calc(100vw - 16px))}
 .buddy-subpop,.av-menu.buddy-subpop{z-index:63;list-style:none;padding:2px 0;width:max-content}
 .menu-shared{display:block;max-width:260px;padding:3px var(--sp-3) 5px;font-size:11px;line-height:1.35;white-space:normal;list-style:none;border-bottom:1px solid}
@@ -320,6 +322,7 @@ button,input,select,textarea{color:inherit}
 .search input{border-color:var(--line);background:var(--panel)}
 .search-box.joined{border-color:var(--line);background:var(--panel)}
 .search-box.joined .only-view{border-right-color:var(--line)}
+.search-box.joined:focus-within{outline-color:var(--accent)}
 .search-in{background:transparent;color:var(--title-fg)}
 .search-in:hover{color:var(--accent)}
 .search-in:focus-visible{outline-color:var(--accent)}
