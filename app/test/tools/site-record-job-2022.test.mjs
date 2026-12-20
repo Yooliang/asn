@@ -22,7 +22,7 @@ const pinned = (needs, timeout, middle, command) => ({
     { uses: 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262', with: { 'persist-credentials': 'false' } },
     { uses: 'actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020', with: { 'node-version': '22' } },
     ...middle,
-    { env: { ASN_SITE_RECORD_KEY: '${{ secrets.ASN_SITE_RECORD_KEY }}', TAG: '${{ github.ref_name }}' }, run: run(command) },
+    { env: { ASN_SITE_RECORD_KEY: '${{ secrets.ASN_SITE_RECORD_KEY }}', ASN_SITE_RECORD_URL: '${{ vars.ASN_SITE_RECORD_URL }}', TAG: '${{ github.ref_name }}' }, run: run(command) },
   ],
 })
 
@@ -79,6 +79,7 @@ for (const { file, job, want } of CASES) {
       inJob('      contents: read\n', '      contents: write\n'),
       inJob('    steps:\n', '    steps:\n      - run: env\n'),
       inJob('persist-credentials: false', 'persist-credentials: true'),
+      inJob('${{ vars.ASN_SITE_RECORD_URL }}', '${{ secrets.ASN_SITE_RECORD_URL }}'),
       head.replace('    steps:\n', '    steps:\n      - run: echo\n        env:\n          K: ${{ secrets.ASN_SITE_RECORD_KEY }}\n') + body,
       head.replace('    runs-on: ubuntu-24.04\n', '    environment: site-record\n    runs-on: ubuntu-24.04\n') + body,
     ]
