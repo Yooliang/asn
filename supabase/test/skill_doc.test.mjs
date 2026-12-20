@@ -9,7 +9,7 @@ test('文件：版本與 version.json 一致（文件是產物，改樣板或原
   const info = skillVersionInfo(fs.readFileSync(path.join(skillDir, 'asn-cloud-agent.md'), 'utf8'))
   const saved = JSON.parse(fs.readFileSync(path.join(skillDir, 'version.json'), 'utf8'))
   assert.deepEqual(saved, info)
-  assert.match(doc, new RegExp(`\\*\\*版本：${info.version}　`))
+  assert.ok(doc.includes(`**版本：${info.asn}　`))
   assert.match(doc, /canonical: https:\/\/relay\.myasn\.app\/skill\/asn-cloud-agent\.md/)
 })
 
