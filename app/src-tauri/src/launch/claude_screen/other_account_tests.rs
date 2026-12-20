@@ -177,3 +177,20 @@ fn 記號只認行首_對話裡提到不算() {
     let at_start = "  Started as    A\n  Logged in as  B\n";
     assert!(other_account_unseen(at_start).is_some(), "行首開頭才算");
 }
+
+#[test]
+fn 操作提示字母大小寫不同_照樣認得() {
+    use super::{OtherAccountMenu as M, other_account_menu, other_account_unseen};
+    let low = |text: String| text.replace("Enter to confirm", "enter to confirm").replace("Esc to exit", "esc to exit").replace("Esc to cancel", "esc to cancel");
+    let rule = "──────────────────────────────── 夥伴甲 ─";
+    for (label, text) in [("第一層", menu()), ("第二層（記住）", confirm()), ("第二層（複製）", copy_confirm())] {
+        let screen = format!("∷ Running scheduled task (Dec 21 6:46am)\n{}\n{rule}\n", low(text).trim_end());
+        assert_open(label, &screen);
+    }
+    assert!(matches!(other_account_menu(&low(menu())), Some(M::First { cursor: 0, .. })));
+    assert!(matches!(other_account_menu(&low(confirm())), Some(M::Continue { cursor: 1, .. })));
+    assert_eq!(other_account_menu(&low(copy_confirm())), Some(M::Copy));
+    let changed = low(menu()).replace("Exit Claude Code", "Leave Claude Code");
+    assert!(other_account_unseen(&changed).is_some(), "小寫頁尾、內容認不得也要留");
+    assert_closed("頁尾換字不認", &low(menu()).replace("esc to exit", "esc to quit"));
+}

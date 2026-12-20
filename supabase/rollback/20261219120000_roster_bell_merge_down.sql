@@ -1,5 +1,7 @@
 begin;
 
+alter table relay.nodes add column if not exists roster_bell_at timestamptz;
+
 drop function if exists public.asn_relay_roster_bell_flush(text);
 
 CREATE OR REPLACE FUNCTION public.asn_relay_roster(p_node text, p_agents jsonb)
