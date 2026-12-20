@@ -181,4 +181,5 @@ export const DEVICE_TEXT = {
   othersUnreadable: '暫時讀不到其他電腦，請重試。',
 }
 
-export const deviceRowLine = d => [d?.kindLabel || d?.kind || '電腦', d?.self ? '運作中' : d?.online ? '在線' : '離線中'].join(' · ')
+export const deviceRowParts = d => ({ kind: d?.kindLabel || d?.kind || '電腦', version: d?.asnVersion || '', status: d?.self ? '運作中' : d?.online ? '在線' : '離線中' })
+export const deviceRowLine = d => { const p = deviceRowParts(d); return [p.kind, ...(p.version ? [p.version] : []), p.status].join(' · ') }
