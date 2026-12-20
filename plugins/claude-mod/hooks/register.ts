@@ -1,12 +1,12 @@
 import type { Register } from 'claude-code'
-import { bashTargets, buildSendArgv, guardBash, isForwarded, planAutoReply, resolveCli, resolveMailbox, startNotice, trackFromText, unwrapDelivery, unwrapForwarded, type SendConfig, type StopLike } from './lib'
-import { createOutbox, createTurns, failedText, isOwner, MISSED_BODY, ownerNote, remindText, type Mail, type OutboxIo } from './turns'
+import { bashTargets, buildSendArgv, guardBash, isForwarded, planAutoReply, resolveCli, resolveMailbox, startNotice, ownerMailFromText, trackFromText, unwrapDelivery, unwrapForwarded, type SendConfig, type StopLike } from './lib'
+import { createOutbox, createTurns, failedText, isOwner, MISSED_BODY, ownerNote, remindText, type Mail, type OutboxIo, type SegmentOutcome } from './turns'
 import { ABANDONED_NOTE, createControl, POLL_MS, SUBMIT_AS_USER, SUBMIT_WAIT } from './control'
 import { agentsWithin, createStatus, questionDetail, questionPrompt } from './status'
 
 const TOOL = 'mcp__asn__asn_send'
 
-function outboxIo($: any, cfg: SendConfig): OutboxIo {
+function outboxIo($: any, cfg: SendConfig, report?: (outcome: SegmentOutcome) => void): OutboxIo {
   return {
     send: async input => {
       const c = await resolveCli(cfg, () => $.env.get('LOCALAPPDATA'), p => $.fs.stat(p) as never)
@@ -19,7 +19,12 @@ function outboxIo($: any, cfg: SendConfig): OutboxIo {
     load: key => $.store.get(key),
     save: (key, value) => $.store.set(key, value),
     log: text => $.ui.log(text),
+    ...(report ? { report } : {}),
   }
+}
+
+function statusIo($: any) {
+  return { home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: (p: string) => $.fs.read(p), write: (p: string, t: string) => $.fs.write(p, t), sid: () => $.session.id(), log: (t: string) => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() }
 }
 
 export const register: Register = (on, options) => {
@@ -73,7 +78,7 @@ export const register: Register = (on, options) => {
     const text = blocks.map(b => (b.type === 'text' ? b.text : '')).join('\n')
     if (e.door === 'response') {
       const kept = await next(e)
-      if (e.message.type === 'assistant') void outbox.row(outboxIo($, cfg()), e.uuid, text)
+      if (e.message.type === 'assistant') void outbox.row(outboxIo($, cfg(), outcome => void st.setSegment(statusIo($), outcome)), e.uuid, text)
       return kept
     }
     if (!queued && e.door !== 'prompt') return next(e)
@@ -88,10 +93,11 @@ export const register: Register = (on, options) => {
     const forwarded = queued ? unwrapForwarded(text, box) : undefined
     const phoned = e.origin?.kind === 'plugin' && (e.origin as { asUser?: boolean }).asUser ? turns.takePhone(text) : undefined
     const relayed = phoned || queued ? undefined : trackFromText(text, '')
-    const owners = phoned ? ownerNote(phoned.mail) : relayed && isOwner(relayed.from) ? ownerNote(relayed) : undefined
+    const ownerMail = forwarded !== undefined ? ownerMailFromText(forwarded) : queued ? undefined : ownerMailFromText(text)
+    const owners = phoned ? ownerNote(phoned.mail) : relayed && isOwner(relayed.from) ? ownerNote(relayed) : ownerMail ? ownerNote(ownerMail) : undefined
     const merged = turns.appended(text, queued, forwarded === undefined ? undefined : trackFromText(forwarded, ''))
     const note = [owners, merged].filter(Boolean).join('\n\n')
-    if (queued) await outbox.remember(outboxIo($, cfg()), turns.lastOwner()?.from)
+    if (queued || ownerMail) await outbox.remember(outboxIo($, cfg(), outcome => void st.setSegment(statusIo($), outcome)), ownerMail?.from ?? turns.lastOwner()?.from)
     const last = blocks.map(b => b.type).lastIndexOf('text')
     if (!note || last < 0) return next(e)
     const content = blocks.map((b, i) => (i === last && b.type === 'text' ? { ...b, text: `${b.text}\n\n${note}` } : b))
@@ -113,7 +119,7 @@ export const register: Register = (on, options) => {
             unphone()
             if (entry) turns.forget(entry)
           }
-          await outbox.remember(outboxIo($, cfg()), mail?.from)
+          await outbox.remember(outboxIo($, cfg(), outcome => void st.setSegment(statusIo($), outcome)), mail?.from)
           try {
             const r = await $.prompt.submit({ text, wait: SUBMIT_WAIT, asUser: SUBMIT_AS_USER })
             if (r.drop !== undefined) forget()
@@ -202,7 +208,7 @@ export const register: Register = (on, options) => {
         : undefined
       turns.start(e.turnId, e.text, trackFromText(unwrapDelivery(e.text, box), e.turnId))
       outbox.begin(e.turnId, e.text)
-      await outbox.remember(outboxIo($, cfg()), turns.lastOwner()?.from)
+      await outbox.remember(outboxIo($, cfg(), outcome => void st.setSegment(statusIo($), outcome)), ownerMailFromText(unwrapDelivery(e.text, box))?.from ?? turns.lastOwner()?.from)
     }
     if (e.agentId === undefined) st.turnStart({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() }, e.turnId)
     return next(e)
@@ -218,7 +224,7 @@ export const register: Register = (on, options) => {
 
   on('turn.complete', async ($, e, next) => {
     if (e.agentId === undefined) st.turnComplete({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() }, e.reason)
-    const failed = e.agentId === undefined && outbox.busy(e.turnId) ? await outbox.end(outboxIo($, cfg()), e.turnId) : []
+    const failed = e.agentId === undefined && outbox.busy(e.turnId) ? await outbox.end(outboxIo($, cfg(), outcome => void st.setSegment(statusIo($), outcome)), e.turnId) : []
     const closed = e.agentId === undefined ? turns.close(e.turnId) : undefined
     const unsent = e.reason === 'answer' ? failed : []
     if (closed || unsent.length > 0) {
