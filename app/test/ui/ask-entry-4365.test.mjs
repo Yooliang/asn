@@ -88,7 +88,7 @@ test('#4365 清單頁：窄版停在名單時，目前分頁那位在等也要�
 })
 
 test('#4803 守門：視窗頂端橫幅宿主不再畫等待選擇；總表那一列沒有橫幅入口', () => {
-  assert.match(jsSource('ui/pages/list/list.html'), /<asn-banner-host only="context_near_full"><\/asn-banner-host>/)
+  assert.doesNotMatch(jsSource('ui/pages/list/list.html'), /only="context_near_full"/)
   assert.doesNotMatch(jsSource('ui/pages/list/list.html'), /only="ask_pending/)
   assert.match(jsSource('ui/lib/notice/message-table.mjs'), /key: 'ask_pending',\s*adjustable: false, place: \['E'\], also: \[\], entry: '',/)
 })

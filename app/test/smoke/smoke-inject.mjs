@@ -4,7 +4,7 @@ import { withProbeTables } from './smoke-registry.mjs'
 import { LINE_CHAT_MSGS, LINE_GROUP_MSGS, LINE_LOOK_ME } from './smoke-line.mjs'
 import { DTERM_ME, DTERM_ME2, DTERM_MEMBERS, DTERM_MEMBERS2, DTERM_NODE, LTERM_ME, LTERM_MEMBERS } from './smoke-desk-term.mjs'
 import {
-  BAR_MEMBERS, CHAT_MSGS_SAMPLE, CLOUD_BAR_ME, DNOTICE_ASK_MEMBERS, DNOTICE_ME, dnoticeMails, fakeTable, FPMARK_MEMBERS, GJUMP_MEMBERS, GJUMP_MSGS, GROUP_ME,
+  BAR_MEMBERS, CHAT_MSGS_SAMPLE, CLOUD_BAR_ME, CONTEXT_FULL_MEMBERS, DNOTICE_ASK_MEMBERS, DNOTICE_ME, dnoticeMails, fakeTable, FPMARK_MEMBERS, GJUMP_MEMBERS, GJUMP_MSGS, GROUP_ME,
   GROUP_OFFLINE_LONG_ROOM, GROUP_OFFLINE_MANY_ROOM, GROUP_OFFLINE_ROOM, GROUP_ROOM, MACCT_MEMBERS, MANY_DEVICES, MTERMVIEW_TEXT, mtermviewFrames, PARTNER_ME, PARTNER_MEMBERS,
   PHOTO_ZOOM_FULL, PHOTO_ZOOM_MSGS, PROBES, TASKMGR_ME, TASKMGR_MEMBERS, taskmgrSnapshot, TASKS_SAMPLE, UNREAD_MEMBERS, unreadMails
 } from './smoke-fixtures.mjs'
@@ -31,7 +31,7 @@ export const tableFor = scenario => {
     t.device_known_list = { peers: [{ node: 'M1', name: '擁有者的手機', fingerprint: '3fa2c91b7d0e4a5f8c6b2d1e0f9a8b7c', first_seen_ms: 1763000000000 }] }
   }
   if (scenario.state.manyDevices) t.relay_list = { members: MANY_DEVICES }
-  if (scenario.state.partnerTab) setRoster(t, PARTNER_MEMBERS, PARTNER_ME)
+  if (scenario.state.partnerTab) setRoster(t, scenario.state.contextFull ? CONTEXT_FULL_MEMBERS : PARTNER_MEMBERS, PARTNER_ME)
   if (scenario.state.bar) {
     const cloud = scenario.state.bar.startsWith('cloud')
     setRoster(t, BAR_MEMBERS[scenario.state.bar], cloud ? CLOUD_BAR_ME : PARTNER_ME)
