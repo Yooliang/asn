@@ -101,20 +101,51 @@ const tagAttrs = tag => {
   return [...inner.matchAll(/([^\s"'`=<>\\/]+)(?:[ \t\n\r\f]*=[ \t\n\r\f]*(?:"([^"]*)"|'([^']*)'|([^\s"'`=<>]+)))?/g)]
     .map(m => [m[1].toLowerCase(), decodeEntities(m[2] ?? m[3] ?? m[4] ?? '')])
 }
+const stripHtmlComments = html => {
+  let out = '', i = 0
+  while (i < html.length) {
+    if (html.startsWith('<!--', i)) {
+      const rest = html.slice(i + 4)
+      if (rest.startsWith('>')) i += 5
+      else if (rest.startsWith('->')) i += 6
+      else {
+        const end = rest.search(/--!?>/)
+        i = end === -1 ? html.length : i + 4 + end + (rest.startsWith('--!>', end) ? 4 : 3)
+      }
+      continue
+    }
+    const tag = /^<(\/?)([a-zA-Z][\w:-]*)(?:[^>"']|"[^"]*"|'[^']*')*>/.exec(html.slice(i))
+    if (tag) {
+      out += tag[0]
+      i += tag[0].length
+      const tagName = tag[2].toLowerCase()
+      if (!tag[1] && ['textarea', 'title', 'script', 'style'].includes(tagName)) {
+        const close = html.slice(i).search(new RegExp('</' + tagName + '(?=[\\s/>])', 'i'))
+        const rawEnd = close === -1 ? html.length : i + close
+        out += html.slice(i, rawEnd)
+        i = rawEnd
+      }
+      continue
+    }
+    out += html[i]
+    i++
+  }
+  return out
+}
 const htmlViolations = html => {
-  const bare = html.replace(/<!--[\s\S]*?(?:--!?>|$)/g, '')
+  const bare = stripHtmlComments(html)
   const violations = []
   if (/<style(?=[\s/>]|$)/i.test(bare)) violations.push('inline-style-element')
   if (/<base(?=[\s/>])/i.test(bare)) violations.push('base-element')
   for (const m of bare.matchAll(TAG_PATTERN)) {
-    for (const [name, value] of tagAttrs(m[0])) {
+    for (const [attrName, value] of tagAttrs(m[0])) {
       const url = value.replace(/[\t\n\r]/g, '').replace(/^[\x00-\x20]+/, '')
-      if (name === 'style') violations.push('style-attribute')
-      if (/^on[a-z]+$/.test(name)) violations.push('inline-handler:' + name)
-      if (name === 'srcdoc') violations.push('srcdoc')
+      if (attrName === 'style') violations.push('style-attribute')
+      if (/^on[a-z]+$/.test(attrName)) violations.push('inline-handler:' + attrName)
+      if (attrName === 'srcdoc') violations.push('srcdoc')
       if (/^javascript:/i.test(url)) violations.push('javascript-url')
       if (/^data:text\/html/i.test(url)) violations.push('data-html-url')
-      if (/border-radius|corner(?:-[a-z]+)*-shape/i.test(value)) violations.push('radius-in-attribute:' + name)
+      if (/border-radius|corner(?:-[a-z]+)*-shape/i.test(value)) violations.push('radius-in-attribute:' + attrName)
     }
   }
   return violations
@@ -138,7 +169,9 @@ const stripJsComments = source => {
 const scriptViolations = source => {
   const bare = stripJsComments(source)
     .replace(/\\u\{([0-9a-fA-F]+)\}|\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})/g, (_, braced, plain, hex) => String.fromCodePoint(parseInt(braced ?? plain ?? hex, 16)))
-  const squashed = bare.replace(/['"`+\\\s]/g, '')
+  const squashed = bare.replace(/\$\{/g, '').replace(/['"`+\\\s]/g, '')
+  let joined = squashed
+  for (let prev = ''; prev !== joined; ) { prev = joined; joined = joined.replace(/\(([a-zA-Z]+)\)/g, '$1') }
   const banned = [
     [/\bstyle\b/i, 'style-word'],
     [/\bsetProperty\s*\(/, 'setProperty'],
@@ -156,14 +189,16 @@ const scriptViolations = source => {
     [/border-?radius/i, 'border-radius'],
     [/corner-?shape/i, 'corner-shape'],
     [/javascript\s*:/i, 'javascript-url'],
-    [/(?:createElement|\bh)\s*\(\s*(?:style|link)\b/i, 'create-style-or-link-element'],
-    [/(?:=|\(|,|\[)\s*link\s*[,;)\]]/, 'link-tag-literal'],
+    [/(?:createElement(?:NS)?|\bh)\s*\(\s*(?:style|link|script|base|iframe)\b/i, 'create-style-or-link-element'],
+    [/createElementNS\s*\([^)]*,\s*(?:style|link|script|base|iframe)\b/i, 'create-element-ns'],
+    [/\bsrcdoc\b/i, 'srcdoc'],
+    [/(?:^|[=(:,[?:;{}]|return|case)(?:link|script|base|iframe)(?=[,;)\]}:\[])/, 'link-tag-literal'],
     [/(?:setAttribute(?:NS)?|createAttribute(?:NS)?)\s*\([^)]*\bon[a-z]+\b/i, 'setAttribute-handler'],
     [/\bon[a-z]+\s*=/i, 'handler-assignment'],
     [/Worker\s*\(/, 'Worker'],
     [/data:text\/html/i, 'data-html-url'],
   ]
-  return banned.filter(([pattern]) => pattern.test(squashed)).map(([, label]) => label)
+  return banned.filter(([pattern]) => pattern.test(squashed) || pattern.test(joined)).map(([, label]) => label)
 }
 const importSpecs = source => {
   const bare = stripJsComments(source)
@@ -219,6 +254,14 @@ test('#2105 官網 sub.css 載入頁恰釘：log 與 roadmap 的 link 與 script
     '<iframe srcdoc="<style>.tag{border-radius:8px}</style>"></iframe>',
     '<div data-x="border-radius:8px"></div>',
     '<base href="https://evil.example/">',
+    '<!--><style>.tag{border-radius:8px}</style>',
+    '<!---><style>.tag{border-radius:8px}</style>',
+    '<!--><img src=x onerror="x()">',
+    '<!---><div style="border-radius:8px"></div>',
+    '<div title="<!--" style="border-radius:8px"></div><!-- -->',
+    '<div title="<!--"></div><base href="https://evil.example/"><!-- -->',
+    '<img title="<!--" src=x onerror="x()"><!-- -->',
+    '<textarea><!--</textarea><style>.tag{border-radius:8px}</style><!-- -->',
   ]) assert.ok(htmlViolations(html + evil).length > 0, 'HTML 繞法要抓到：' + evil)
   assert.deepEqual(htmlViolations(html + '<!-- <style/>.tag{border-radius:8px}</style><img onerror=x()> -->'), [], '註釋裡的假標籤不誤殺')
   assert.deepEqual(htmlViolations(html + '<div title="a > b"></div>'), [], '引號內的 > 本身不誤殺')
@@ -248,6 +291,25 @@ test('#2105 官網 sub.css 載入頁恰釘：log 與 roadmap 的 link 與 script
     "const a = document.createAttribute('onclick')",
     "new Worker('evil.js')",
     "new Function('el.style.borderRadius = 8')()",
+    "document.createElement('script')",
+    "h('script', { src: 'evil.js' })",
+    "const t = 'scr' + 'ipt'; h(t)",
+    "document.createElementNS('http://www.w3.org/1999/xhtml', 'script')",
+    "h('iframe', { srcdoc: '<link rel=stylesheet href=evil.css>' })",
+    "h('base', { href: 'https://evil.example/' })",
+    "document.createElement('base')",
+    "el.setAttribute('srcdoc', '<p>x</p>')",
+    "el.srcdoc = '<p>x</p>'",
+    "document.createElement(`scr${'ipt'}`)",
+    "document.createElementNS('a,b', 'script')",
+    "const o = { tag: 'script' }; document.createElement(o.tag)",
+    "const t = ok ? 'base' : 'div'; h(t)",
+    "function t() { return 'iframe' } h(t())",
+    "h('scr' + ('ipt'), { src: 'evil.js' })",
+    "el.setAttribute('src' + ('doc'), '<p>x</p>')",
+    "h('ba' + ('se'), { href: 'https://evil.example/' })",
+    "document.querySelector('base[href]').href = 'https://evil.example/'",
+    "document.querySelector('iframe[src]').src = 'https://evil.example/'",
   ]) assert.ok(scriptViolations(evil).length > 0, '腳本繞法要抓到：' + evil)
   assert.deepEqual(scriptViolations('// javascript: 與 style 只在註釋裡\nconst s = "stylesheet"'), [], '註釋與 stylesheet 字面不誤殺')
   assert.deepEqual(importSpecs("import x from 'https://evil.example/x.mjs'"), ['https://evil.example/x.mjs'], '外部匯入要被列出並擋下')
@@ -286,7 +348,7 @@ const EXACT_IMPORTS = [
   "import { maskCommentsAndStrings } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'",
   "import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'",
 ]
-const BANNED_NAMES = ['radiusDefinitions', 'scanRadius', 'tokenPropertyRegistrations', 'maskCommentsAndStrings', 'boundNames', 'lexJs', 'measure', 'radiusRules', 'EXPECTED', 'htmlViolations', 'scriptViolations', 'transitiveScripts', 'tagAttrs', 'decodeEntities', 'importSpecs', 'stripJsComments']
+const BANNED_NAMES = ['radiusDefinitions', 'scanRadius', 'tokenPropertyRegistrations', 'maskCommentsAndStrings', 'boundNames', 'lexJs', 'measure', 'radiusRules', 'EXPECTED', 'htmlViolations', 'scriptViolations', 'transitiveScripts', 'tagAttrs', 'decodeEntities', 'importSpecs', 'stripJsComments', 'stripHtmlComments']
 const importViolations = source => {
   const { masked, tokens } = lexJs(source)
   const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -301,7 +363,7 @@ const importViolations = source => {
 
 test('#2105 官網 sub.css 守門掃描器只有一份：匯入行完整釘住且不准本地遮蔽，假匯入藏在註釋也不算', () => {
   const self = read('test/ui/token-radius-site-official-sub-2105.test.mjs')
-  const own = importViolations(self).filter(v => !/^local redefinition: (measure|radiusRules|EXPECTED|htmlViolations|scriptViolations|transitiveScripts|tagAttrs|decodeEntities|importSpecs|stripJsComments)$/.test(v))
+  const own = importViolations(self).filter(v => !/^local redefinition: (measure|radiusRules|EXPECTED|htmlViolations|scriptViolations|transitiveScripts|tagAttrs|decodeEntities|importSpecs|stripJsComments|stripHtmlComments)$/.test(v))
   assert.deepEqual(own, [])
   for (const name of ['scanRadius', 'maskCommentsAndStrings', 'boundNames']) {
     assert.ok(importViolations(self + `\nconst ${name} = evil\n`).length > 0, `本地遮蔽 ${name} 要抓到`)
