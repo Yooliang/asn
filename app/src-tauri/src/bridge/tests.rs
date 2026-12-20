@@ -66,46 +66,32 @@ struct FState {
     mux_notices: Vec<Value>,
     mux_notice_status: u16,
     mux_notice_notify: String,
-    /// 接回結果通知（mux_resume_notice）收到的請求；mux_resume_status 不為 0 就回這個狀態碼（模擬舊後台沒這個動作）
     mux_resume_notices: Vec<Value>,
     mux_resume_status: u16,
-    /// 不為 0：ack 回這個狀態碼，信不算 ack
     ack_status: u16,
-    /// 假後台回的 notify（空字串＝sent）
     wait_notice_notify: String,
     misroute_status: u16,
-    /// 寄件匣壞檔通知（outbox_bad_notice）收到的請求；outbox_bad_status 不為 0 就回這個狀態碼（模擬舊後台沒這個動作或壞了）
     outbox_bad_notices: Vec<Value>,
     outbox_bad_status: u16,
-    /// 接下來 N 次 outbox_bad_notice 回 503（之後照 outbox_bad_status／成功）
     outbox_bad_fail_n: usize,
-    /// 寄信（send）收到的每一次請求（含失敗的）
+    no_plugin_notices: Vec<Value>,
+    no_plugin_status: u16,
     send_attempts: Vec<Value>,
-    /// 接下來 N 次 send 回 send_fail_code（0＝503）；send_fail_store＝失敗前其實已收下（模擬回應在路上掉了）
     send_fail_n: usize,
     send_fail_code: u16,
-    /// send 失敗時回的錯誤碼（空字串＝gateway）
     send_fail_err: String,
     send_fail_store: bool,
-    /// 依 client_id 去重（同 client_id 第二次回 200 duplicate，不再多一封）
     send_dedupe: bool,
     seen_cids: Vec<String>,
-    /// 帶附件的 send 回 400 bad_attachment；send_missing＝200 並附 attachments_missing
     send_attach_bad: bool,
     send_missing: bool,
-    /// 開了才認得 bridge_notice（預設 404，舊行為）
     bridge_notice_on: bool,
     bridge_notices: Vec<Value>,
-    /// 接下來 N 次 bridge_notice 回 503（模擬通知寄不出去）
     notice_fail_n: usize,
-    /// 開了：send 收下之後回應只送一半就斷線（回應讀到一半斷了）
     send_truncate: bool,
-    /// 寄信請求收到後先等這麼久（毫秒）才回，模擬半通的網路（#1249 第 6 條）
     send_delay_ms: u64,
-    /// 系統告警（system_alert，#2440）收到的每一次請求；sys_alert_script 依序回（狀態碼, 錯誤碼），用完了就回 200
     sys_alerts: Vec<Value>,
     sys_alert_script: std::collections::VecDeque<(u16, String)>,
-    /// 不為 0：第 N 次（含）以後的 system_alert 請求先卡 3 秒才回（模擬送到一半程式被關掉）
     sys_alert_stall_from: usize,
 }
 
@@ -391,7 +377,7 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
                 }
             }
         }
-        "partner_claim" => claim_it::answer(&mut s.claims, body), "list" if s.list_resp.is_some() => (200, s.list_resp.clone().unwrap_or_default()), _ => (404, json!({"error": "not_found"})),
+        "partner_claim" => claim_it::answer(&mut s.claims, body), "no_plugin_notice" => { s.no_plugin_notices.push(body); if s.no_plugin_status != 0 { (s.no_plugin_status, json!({"error": "x"})) } else { (200, json!({"ok": true, "notify": "sent"})) } } "list" if s.list_resp.is_some() => (200, s.list_resp.clone().unwrap_or_default()), _ => (404, json!({"error": "not_found"})),
     };
     drop(s);
     (code, out, action)
@@ -2839,7 +2825,7 @@ mod gate_it;
 mod rotate_it; mod forward_full_it; mod forward_short_it; mod forward_norm_it; mod forward_fail_it; mod forward_exact_default_it; mod forward_reselftest_it; mod forward_notapplied_it;
 mod mux_it; mod claude_dirs_it; mod presence_it;
 mod wait_it;
-mod stuck_prompt_it; mod auto_continue_it; mod owner_submit_it; mod no_plugin_hint_it;
+mod stuck_prompt_it; mod auto_continue_it; mod owner_submit_it; mod no_plugin_hint_it; mod no_plugin_notice_it;
 mod respond_it;
 mod rooms_launch; mod headless_handoff_it;
 mod self_pull_it;
