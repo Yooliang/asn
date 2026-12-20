@@ -10,6 +10,7 @@ import { NAME_WORD } from './name-key-words.mjs'
 export const R2_NON_PARTNER_FILES = Object.freeze([
   /^app\/test\/(?:[^/]+\/)*[^/]*workflow-guard[^/]*\.test\.mjs$/,
   /^app\/test\/rust\/release-rehearsal-guard\.test\.mjs$/,
+  /^app\/test\/helpers\/linux-bridge-guard\.mjs$/,
 ])
 export const isR2NonPartnerFile = file => R2_NON_PARTNER_FILES.some(re => re.test(file))
 
