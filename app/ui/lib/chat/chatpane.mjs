@@ -47,7 +47,7 @@ import { TermKeyArea } from '../term/term-key-area.mjs'
 import { VoiceScreen } from '../../parts/voice-screen.mjs'
 
 const { computed, nextTick, ref, watch } = Vue
-const STATUS = STATUS_LABEL   // 狀態字來自 partner-status.mjs 的唯一對照表
+const STATUS = STATUS_LABEL
 
 export const ChatPane = {
   name: 'ChatPane',

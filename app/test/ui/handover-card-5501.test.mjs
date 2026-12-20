@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mountComponent } from '../helpers/render.mjs'
+import { waitFor } from '../helpers/wait-for.mjs'
 import '../helpers/saved-loc-pane.mjs'
 import { handoverDue } from '../../ui/lib/account/context-usage.mjs'
 import { OP_LABEL } from '../../ui/lib/partner/partner-ops.mjs'
@@ -108,7 +109,7 @@ test('#5501 第二片：甲換班中，乙也開始換班，甲仍算換班中�
 test('#5501 第二片：人停在最底部時卡片升出來，畫面跟著捲到最底', async () => {
   const p = await pane({ friend: friend({ contextPct: 3 }) })
   try {
-    await new Promise(r => setTimeout(r, 400))
+    for (let i = 0; i < 8; i++) await new Promise(r => setTimeout(r, 50))
     const box = p.m.find('.msgs')
     let top = 0
     Object.defineProperty(box, 'clientHeight', { configurable: true, get: () => 400 })
@@ -119,7 +120,7 @@ test('#5501 第二片：人停在最底部時卡片升出來，畫面跟著捲�
     box.querySelector = sel => { const el = realFind(sel); if (el && sel === '.asn-askbox') el.getBoundingClientRect = () => ({ top: 262 - top, bottom: 400 - top }); return el }
     p.P.friend.contextPct = 92
     await settle(p.m)
-    await new Promise(r => setTimeout(r, 50))
+    await waitFor(() => top === 138, { what: '卡片升出來後捲到最底' })
     assert.equal(top, 138, '卡片升出來後要捲到最底，看得到卡片')
   } finally { p.m.unmount() }
 })
