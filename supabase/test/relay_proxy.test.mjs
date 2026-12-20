@@ -1,11 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import worker from '../../cloudflare/relay-proxy/worker.js'
 
 const SUPABASE = 'https://etccgmkrosbzpltudlgt.supabase.co'
 const ENTRY = 'https://relay.myasn.app'
 
-async function forward(path, init = {}) {
+async function forward(path, init = {}, env) {
   const real = globalThis.fetch
   let sent = null
   globalThis.fetch = async (target, options) => {
@@ -13,7 +14,7 @@ async function forward(path, init = {}) {
     return new Response('ok')
   }
   try {
-    await worker.fetch(new Request(ENTRY + path, init))
+    await worker.fetch(new Request(ENTRY + path, init), env)
   } finally {
     globalThis.fetch = real
   }
@@ -169,4 +170,46 @@ test('來源位址只認 Cloudflare 給的那一個', async () => {
   assert.equal(known.headers.get('x-forwarded-for'), '203.0.113.7')
   const unknown = await forward('/', { headers: { 'x-forwarded-for': '198.51.100.1' } })
   assert.equal(unknown.headers.get('x-forwarded-for'), null)
+})
+
+const KEY = 'k'.repeat(32)
+
+test('設了轉發金鑰時，連線來源與金鑰一起帶給後台，同名標頭以轉發入口設的為準', async () => {
+  const sent = await forward('/?action=whoami', {
+    headers: { 'cf-connecting-ip': '203.0.113.7', 'x-asn-client-ip': '198.51.100.1', 'x-asn-proxy-key': 'other' },
+  }, { ASN_PROXY_KEY: KEY })
+  assert.equal(sent.headers.get('x-asn-client-ip'), '203.0.113.7')
+  assert.equal(sent.headers.get('x-asn-proxy-key'), KEY)
+})
+
+test('沒設轉發金鑰時，兩個標頭都不送', async () => {
+  const init = { headers: { 'cf-connecting-ip': '203.0.113.7', 'x-asn-client-ip': '198.51.100.1', 'x-asn-proxy-key': 'other' } }
+  for (const env of [undefined, {}, { ASN_PROXY_KEY: '' }]) {
+    const sent = await forward('/?action=whoami', init, env)
+    assert.equal(sent.headers.get('x-asn-client-ip'), null)
+    assert.equal(sent.headers.get('x-asn-proxy-key'), null)
+  }
+})
+
+test('設了轉發金鑰但沒有連線來源時，兩個標頭都不送', async () => {
+  const sent = await forward('/?action=whoami', { headers: { 'x-asn-client-ip': '198.51.100.1' } }, { ASN_PROXY_KEY: KEY })
+  assert.equal(sent.headers.get('x-asn-client-ip'), null)
+  assert.equal(sent.headers.get('x-asn-proxy-key'), null)
+})
+
+test('只有轉給後台函式的請求帶轉發金鑰，後台自己的路徑不帶', async () => {
+  const init = { headers: { 'cf-connecting-ip': '203.0.113.7' } }
+  for (const path of ['/auth/v1/token', '/rest/v1/t', '/storage/v1/object/sign/a/b', '/realtime/v1/websocket', '/graphql/v1']) {
+    const sent = await forward(path, init, { ASN_PROXY_KEY: KEY })
+    assert.equal(sent.headers.get('x-asn-client-ip'), null, path)
+    assert.equal(sent.headers.get('x-asn-proxy-key'), null, path)
+  }
+  const fn = await forward('/?action=whoami', init, { ASN_PROXY_KEY: KEY })
+  assert.equal(fn.headers.get('x-asn-proxy-key'), KEY)
+})
+
+test('三處限流都走同一個取址函式，入口檔不自己讀位址標頭', () => {
+  const src = fs.readFileSync(new URL('../functions/relay/index.ts', import.meta.url), 'utf8')
+  assert.equal(src.split('clientIp(req.headers, Deno.env.get("ASN_PROXY_KEY"))').length - 1, 3)
+  assert.equal(/x-forwarded-for/i.test(src), false)
 })
