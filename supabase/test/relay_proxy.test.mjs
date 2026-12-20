@@ -197,6 +197,17 @@ test('設了轉發金鑰但沒有連線來源時，兩個標頭都不送', async
   assert.equal(sent.headers.get('x-asn-proxy-key'), null)
 })
 
+test('只有轉給後台函式的請求帶轉發金鑰，後台自己的路徑不帶', async () => {
+  const init = { headers: { 'cf-connecting-ip': '203.0.113.7' } }
+  for (const path of ['/auth/v1/token', '/rest/v1/t', '/storage/v1/object/sign/a/b', '/realtime/v1/websocket', '/graphql/v1']) {
+    const sent = await forward(path, init, { ASN_PROXY_KEY: KEY })
+    assert.equal(sent.headers.get('x-asn-client-ip'), null, path)
+    assert.equal(sent.headers.get('x-asn-proxy-key'), null, path)
+  }
+  const fn = await forward('/?action=whoami', init, { ASN_PROXY_KEY: KEY })
+  assert.equal(fn.headers.get('x-asn-proxy-key'), KEY)
+})
+
 test('三處限流都走同一個取址函式，入口檔不自己讀位址標頭', () => {
   const src = fs.readFileSync(new URL('../functions/relay/index.ts', import.meta.url), 'utf8')
   assert.equal(src.split('clientIp(req.headers, Deno.env.get("ASN_PROXY_KEY"))').length - 1, 3)

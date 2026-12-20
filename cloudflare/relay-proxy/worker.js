@@ -20,7 +20,8 @@ export default {
     if (SITE_PATHS.has(u.pathname)) return forwardSite(req, u)
     const path = u.pathname.startsWith('/v1/') ? u.pathname : '/v1/relay' + (u.pathname === '/' ? '' : u.pathname)
     const sb = 'https://etccgmkrosbzpltudlgt.supabase.co'
-    const target = /^\/(auth|realtime|storage|rest|graphql)\/v1(\/|$)/.test(u.pathname) ? sb + u.pathname + u.search : sb + '/functions' + path + u.search
+    const direct = /^\/(auth|realtime|storage|rest|graphql)\/v1(\/|$)/.test(u.pathname)
+    const target = direct ? sb + u.pathname + u.search : sb + '/functions' + path + u.search
     const headers = new Headers(req.headers)
     headers.delete('host')
     const cip = req.headers.get('cf-connecting-ip')
@@ -30,7 +31,7 @@ export default {
     headers.delete('x-asn-client-ip')
     headers.delete('x-asn-proxy-key')
     const proxyKey = env && env.ASN_PROXY_KEY
-    if (cip && proxyKey) {
+    if (cip && proxyKey && !direct) {
       headers.set('x-asn-client-ip', cip)
       headers.set('x-asn-proxy-key', proxyKey)
     }

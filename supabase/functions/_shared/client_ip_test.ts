@@ -18,15 +18,15 @@ Deno.test("轉發金鑰不符或後台沒設時取閘道填的位址", () => {
   const base = { "x-forwarded-for": "203.0.113.9", "x-asn-client-ip": "203.0.113.5" };
   assertEquals(clientIp(headers({ ...base, "x-asn-proxy-key": "x".repeat(32) }), KEY), "203.0.113.9");
   assertEquals(clientIp(headers({ ...base, "x-asn-proxy-key": KEY }), undefined), "203.0.113.9");
-  assertEquals(clientIp(headers({ ...base, "x-asn-proxy-key": "短" }), KEY), "203.0.113.9");
+  assertEquals(clientIp(headers({ ...base, "x-asn-proxy-key": "short" }), KEY), "203.0.113.9");
 });
 
 Deno.test("帶入的位址格式不對時退回閘道填的位址", () => {
-  const h = headers({ "x-forwarded-for": "203.0.113.9", "x-asn-proxy-key": KEY, "x-asn-client-ip": "不是位址" });
+  const h = headers({ "x-forwarded-for": "203.0.113.9", "x-asn-proxy-key": KEY, "x-asn-client-ip": "not-an-ip" });
   assertEquals(clientIp(h, KEY), "203.0.113.9");
 });
 
 Deno.test("沒有位址或格式不對回 unknown", () => {
   assertEquals(clientIp(headers({}), KEY), "unknown");
-  assertEquals(clientIp(headers({ "x-forwarded-for": "不是位址" }), KEY), "unknown");
+  assertEquals(clientIp(headers({ "x-forwarded-for": "not-an-ip" }), KEY), "unknown");
 });
