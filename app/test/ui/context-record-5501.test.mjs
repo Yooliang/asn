@@ -49,7 +49,7 @@ test('#5501 第一片：電腦關掉右下角通知，接近滿載照記進通�
 })
 
 function rig({ isPhone = true, visible = true } = {}) {
-  const c = cases().find(x => x.name === 'claude|idle|Q|ok')
+  const c = cases().find(x => x.friend.id === 'Q/claude' && x.friend.status === 'idle' && x.ctx.signedIn && x.ctx.machines.Q?.launcher)
   const host = createBannerHost({ setTimer: () => 1, clearTimer: () => {}, log: () => {} })
   const written = []
   const offA = registerSink('A', bannerSink(host))
