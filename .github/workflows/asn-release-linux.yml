@@ -554,19 +554,14 @@ jobs:
           retention-days: 14
           overwrite: true
 
-  # ---- 2d. Linux 官網檔推回 main 並觸發官網部署（#2022 2022-5，休眠） ----
-  # 同一個休眠開關（vars.ASN_CI_PUBLISH），needs linux-publish：它被略過，這個 job 也跟著略過。
-  # 權限只有 contents: write（推 main）與 actions: write（觸發官網部署）；不掛 environment、不用任何機密，token 只用 github.token，只放在需要的那一步的 env:。
-  # 為什麼要另外觸發：用 GITHUB_TOKEN 推上去的提交不會觸發其他 workflow。
-  # 推送在 release/ci_linux_site_push.mjs：每輪在 main 最新內容上只放入 Linux 項（不整檔覆蓋，不洗掉電腦版的項），最多 3 次、不強推、只推 HEAD:main。
-  # 只吃標籤推送，不能被別的 workflow 呼叫。notify 不接這個 job：失敗沒有通知，發版後要看這個 job 的結論。
   linux-site-publish:
     needs: linux-publish
     if: vars.ASN_CI_PUBLISH == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    environment: site-publish
     permissions:
-      contents: write
+      contents: read
       actions: write
     defaults:
       run:
@@ -597,9 +592,19 @@ jobs:
           if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "標籤格式不對：$TAG" >&2; exit 1; fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
+      - name: 產推送用的短效 token
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e
+        with:
+          client-id: ${{ vars.ASN_SITE_PUBLISH_CLIENT_ID }}
+          private-key: ${{ secrets.ASN_SITE_PUBLISH_APP_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+
       - name: 放入 Linux 項並推回 main（最多 3 次）
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
           VERSION: ${{ steps.ver.outputs.version }}
         run: |
           set -euo pipefail

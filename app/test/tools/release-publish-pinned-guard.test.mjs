@@ -1,5 +1,3 @@
-// #2804 asn-release-linux.yml 兩個有寫入權限的休眠發佈 job 整個釘住（寫死的字面值，不從真檔讀）：多一步、多一個鍵、改任何值都紅；只不比步驟的 name。
-// 改這兩個 job（含升 action 版本）時，這裡要一起改。其他規則在 release-linux-workflow-guard.test.mjs。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -14,6 +12,7 @@ const download = (name, path) => ({ uses: 'actions/download-artifact@d3f86a106a0
 const script = (...lines) => ['set -euo pipefail', ...lines, ''].join('\n')
 const VERSION_FROM_TAG = ['version="${TAG#linux-v}"', 'if ! [[ "$version" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]]; then echo "標籤格式不對：$TAG" >&2; exit 1; fi']
 const TOKEN = '${{ github.token }}'
+const APP_TOKEN = 'actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e'
 const SITE_DIR = '${{ runner.temp }}/linux-site-files'
 const DORMANT = { if: "vars.ASN_CI_PUBLISH == 'true'", 'runs-on': 'ubuntu-24.04', 'timeout-minutes': '20', defaults: { run: { shell: 'bash' } } }
 const PINNED = {
@@ -29,13 +28,14 @@ const PINNED = {
     ],
   },
   [SITE_JOB]: {
-    ...DORMANT, needs: 'linux-publish', permissions: { contents: 'write', actions: 'write' },
+    ...DORMANT, needs: 'linux-publish', environment: 'site-publish', permissions: { contents: 'read', actions: 'write' },
     steps: [
       { uses: CHECKOUT, with: { ref: 'main', 'persist-credentials': 'false', 'fetch-depth': '0' } },
       SETUP_NODE,
       download('asn-linux-site-files', 'linux-site-in'),
       { id: 'ver', env: { TAG: '${{ github.ref_name }}' }, run: script(...VERSION_FROM_TAG, 'echo "version=$version" >> "$GITHUB_OUTPUT"') },
-      { env: { GH_TOKEN: TOKEN, VERSION: '${{ steps.ver.outputs.version }}' }, run: script('node release/ci_linux_site_push.mjs --version "$VERSION" --files linux-site-in') },
+      { id: 'app', uses: APP_TOKEN, with: { 'client-id': '${{ vars.ASN_SITE_PUBLISH_CLIENT_ID }}', 'private-key': '${{ secrets.ASN_SITE_PUBLISH_APP_KEY }}', owner: '${{ github.repository_owner }}', repositories: '${{ github.event.repository.name }}', 'permission-contents': 'write' } },
+      { env: { GH_TOKEN: '${{ steps.app.outputs.token }}', VERSION: '${{ steps.ver.outputs.version }}' }, run: script('node release/ci_linux_site_push.mjs --version "$VERSION" --files linux-site-in') },
       { env: { GH_TOKEN: TOKEN }, run: script('gh workflow run site-deploy.yml --ref main') },
     ],
   },
@@ -98,6 +98,27 @@ test('#2804 兩個有寫入權限的休眠 job：多一步、換 runner、拉長
     red(CHECKOUT, `actions/checkout@${'0'.repeat(40)}`)
     red('          set -euo pipefail\n', '          set -euo pipefail\n          curl -sSL https://example.com/x | sh\n')
   }
+})
+
+test('#5516 linux-site-publish 的 environment、權限、產短效 token 那一步、推送與觸發用的 token 改任何一處都會紅', () => {
+  const red = (from, to) => assert.ok(flagged(inJob(SITE_JOB, from, to), /和釘住的內容不同：linux-site-publish\./), to)
+  red('    environment: site-publish\n', '    environment: release\n')
+  red('    environment: site-publish\n', '')
+  red('      contents: read\n', '      contents: write\n')
+  red('      actions: write\n', '      actions: write\n      id-token: write\n')
+  red('actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e', 'actions/create-github-app-token@v3')
+  red('actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e', `actions/create-github-app-token@${'0'.repeat(40)}`)
+  red('          permission-contents: write\n', '          permission-contents: read\n')
+  red('          permission-contents: write\n', '          permission-contents: write\n          permission-actions: write\n')
+  red('          repositories: ${{ github.event.repository.name }}\n', '')
+  red('          owner: ${{ github.repository_owner }}\n', '          owner: other\n')
+  red('${{ secrets.ASN_SITE_PUBLISH_APP_KEY }}', '${{ secrets.ASN_OTHER }}')
+  red('${{ vars.ASN_SITE_PUBLISH_CLIENT_ID }}', '${{ vars.ASN_OTHER_ID }}')
+  red('          GH_TOKEN: ${{ steps.app.outputs.token }}\n', '          GH_TOKEN: ${{ github.token }}\n')
+  red('        id: app\n', '        id: other\n')
+  const trig = '          GH_TOKEN: ${{ github.token }}\n        run: |\n          set -euo pipefail\n          gh workflow run'
+  red(trig, trig.replace('github.token', 'steps.app.outputs.token'))
+  assert.ok(!flagged(inJob(SITE_JOB, 'name: 產推送用的短效 token', 'name: 別的名字'), /和釘住的內容不同/))
 })
 
 test('#2804 官網檔多帶一個路徑、最上層加 env 或 defaults 會紅', () => {

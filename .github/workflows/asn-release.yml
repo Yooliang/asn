@@ -471,20 +471,15 @@ jobs:
           retention-days: 14
           overwrite: true
 
-  # ---- 2d. 官網檔回 main 並觸發部署（#2022 ②-3）：把 desktop-publish 產的 latest.json／index.html 直接推 main（不開 PR），再明確觸發 site-deploy.yml ----
-  # 同一個休眠開關（vars.ASN_CI_PUBLISH），needs desktop-publish：它被略過，這個 job 也跟著略過。
-  # 權限只有 contents: write（推 main）與 actions: write（觸發 workflow）；不掛 environment、不用任何 secrets，token 只用 github.token，只在需要的那一步的 env:。
-  # 為什麼要另外觸發：用 GITHUB_TOKEN 推上去的提交不會觸發其他 workflow。
-  # 推送與版本不退檢查全在 release/ci_site_push.mjs（最多 3 次、不強推、只推 HEAD:main、token 不進命令列與 log）。失敗不另外發通知，看這個 job 的 log。
-  # notify 不接這個 job。
   site-publish:
     needs:
       - desktop-publish
     if: vars.ASN_CI_PUBLISH == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    environment: site-publish
     permissions:
-      contents: write
+      contents: read
       actions: write
     defaults:
       run:
@@ -515,9 +510,19 @@ jobs:
           if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "標籤格式不對：$TAG" >&2; exit 1; fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
+      - name: 產推送用的短效 token
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e
+        with:
+          client-id: ${{ vars.ASN_SITE_PUBLISH_CLIENT_ID }}
+          private-key: ${{ secrets.ASN_SITE_PUBLISH_APP_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+
       - name: 版本不退檢查並推回 main（最多 3 次）
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
           VERSION: ${{ steps.ver.outputs.version }}
         run: |
           set -euo pipefail
