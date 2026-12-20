@@ -144,7 +144,7 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
     if (opsView.value.rows.find(r => r.key === 'handover')?.ok) runOp(f, 'handover')
     else openOps()
   }
-  const onNotice = n => { if (notifyPlan(n, { caps, foreground: visible() }).banner?.handover) notifyToast(n, {}, { onAction: () => void handover(n.friend.id) }) }
+  const onNotice = n => { if (notifyPlan(n, { caps, foreground: visible() }).banner?.handover) notifyToast(n, {}, { onAction: () => void handover(n.friend.id) }); else if (n.kind === 'context' && !caps.desktopToast) notifyToast(n, {}, { recordOnly: true }) }
   function toggleTerm() {
     const p = pane.value
     if (!p || !p.mSwitch) return

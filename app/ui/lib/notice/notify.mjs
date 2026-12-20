@@ -58,13 +58,15 @@ export function createNotify({ table = MESSAGES, thresholds = D_THRESHOLDS, sink
     const shown = []
     const away = !foreground()
     const stays = row.seconds === 0
-    if (away && row.background && seen(row.background, msg, ctx)) { sink(row.background, ctx).show(msg, ctx); shown.push(row.background) }
-    if (!(away && row.background) || stays) {
-      const primary = row.place.find(p => seen(p, msg, ctx))
-      if (primary) { sink(primary, ctx).show(msg, ctx); shown.push(primary) }
-      if (row.entry && !seen(row.place[0], msg, ctx) && seen(row.entry, msg, ctx)) { sink(row.entry, ctx).show({ ...msg, entry: true }, ctx); shown.push(row.entry) }
+    if (ctx.recordOnly !== true) {
+      if (away && row.background && seen(row.background, msg, ctx)) { sink(row.background, ctx).show(msg, ctx); shown.push(row.background) }
+      if (!(away && row.background) || stays) {
+        const primary = row.place.find(p => seen(p, msg, ctx))
+        if (primary) { sink(primary, ctx).show(msg, ctx); shown.push(primary) }
+        if (row.entry && !seen(row.place[0], msg, ctx) && seen(row.entry, msg, ctx)) { sink(row.entry, ctx).show({ ...msg, entry: true }, ctx); shown.push(row.entry) }
+      }
+      for (const p of row.also) if (seen(p, msg, ctx)) { sink(p, ctx).show(msg, ctx); shown.push(p) }
     }
-    for (const p of row.also) if (seen(p, msg, ctx)) { sink(p, ctx).show(msg, ctx); shown.push(p) }
     let wroteD = false
     if (ctx.quiet !== true && enterD(row, thresholds, eff) && sink('D')?.write) {
       const dkey = [key, friendId, msg.text].join('\x00')
