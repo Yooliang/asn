@@ -9,6 +9,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { AsnDeviceList, AsnDeviceRow, DEVICE_LIST_LAYOUTS } from '../../ui/parts/device-list.mjs'
 import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
+import { deviceRowLine } from '../../ui/lib/device/device-order.mjs'
 import { ATTRS_ANDROID, ATTRS_DESKTOP } from '../../ui/shells/platform-attrs.mjs'
 import { withIdentity } from '../helpers/with-identity.mjs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
@@ -179,6 +180,24 @@ test('隱藏與離線（電腦、手機）：已隱藏標「已隱藏」並加 h
       assert.ok(row('P').querySelector('.fpm, [class*="fp"]') || row('P').innerHTML.includes('指紋'), '手機那一列畫了指紋小圖示')
       assert.ok(!row('H').querySelector('.fpm'), '本機不畫指紋')
       assert.ok(row('G').textContent.includes('L-G'), '第二行用殼傳的函式')
+    } finally { m.unmount() }
+  }
+})
+test('版本純文字（電腦、手機）：種類後、狀態前；無版本不佔位，離線顯示最後版本', async () => {
+  const devs = [
+    dev('W', '工作機', { asnVersion: '0.3.52' }),
+    dev('C', '雲端代理', { kind: '雲端', kindLabel: '雲端' }),
+    dev('P', '紅米手機', { kind: '手機', kindLabel: '手機', phone: true, online: false, onlineText: '離線', asnVersion: '0.3.40' }),
+  ]
+  for (const layout of ['split', 'stack']) {
+    const m = mountComponent(AsnDeviceList, { layout, devs, rowLine: deviceRowLine })
+    try {
+      const sel = layout === 'split' ? 'li.dv-row' : 'li.m-dv-row'
+      const subCls = layout === 'split' ? '.dv-sub' : '.m-dv-rs'
+      const row = k => m.find(`${sel}[data-dev="${k}"]`)
+      assert.equal(row('W').querySelector(subCls).textContent.trim(), '電腦 · 0.3.52 · 在線', layout)
+      assert.equal(row('C').querySelector(subCls).textContent.trim(), '雲端 · 在線', `${layout} 雲端無版本不佔位`)
+      assert.equal(row('P').querySelector(subCls).textContent.trim(), '手機 · 0.3.40 · 離線中', layout)
     } finally { m.unmount() }
   }
 })
