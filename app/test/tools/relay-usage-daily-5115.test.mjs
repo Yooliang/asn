@@ -2,6 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { buildRequest, check, DEFAULT_THRESHOLD, missingConfig, parseThreshold, parseUsage, verdict, windowFor } from '../../../ci/relay-usage-daily.mjs'
+import { secretUsageProblems, allowedSecrets } from '../helpers/workflow-secrets.mjs'
+
+const FILE = '.github/workflows/asn-relay-usage-daily.yml'
 
 const payload = rows => ({ data: { viewer: { accounts: [{ workersInvocationsAdaptive: rows }] } } })
 const env = {
@@ -77,7 +80,9 @@ test('#5115 整條：未超過回 0、超過回 2、缺設定與 API 失敗回 3
 })
 
 test('#5115 workflow：每天台北 00:30 跑、金鑰只從 secret 讀、異常留言 #5115', () => {
-  const workflow = fs.readFileSync(new URL('../../../.github/workflows/asn-relay-usage-daily.yml', import.meta.url), 'utf8')
+  const raw = fs.readFileSync(new URL(`../../../${FILE}`, import.meta.url), 'utf8')
+  const workflow = raw
+  assert.deepEqual(secretUsageProblems(raw, allowedSecrets(FILE)), [])
   assert.match(workflow, /cron: '30 16 \* \* \*'/)
   assert.match(workflow, /secrets\.CLOUDFLARE_ANALYTICS_TOKEN/)
   assert.match(workflow, /vars\.CLOUDFLARE_ACCOUNT_ID/)
