@@ -42,3 +42,15 @@ pub fn timer_wait_ms(tool: &str, params: Option<&Value>) -> Option<u64> {
     let secs: u64 = v.as_u64().or_else(|| v.as_str()?.trim_matches('"').trim().parse().ok())?;
     Some(secs.saturating_mul(1000))
 }
+
+pub fn arm_timer(until: &mut u64, seen: &mut crate::key_tables::StepIdSet, step: Option<&str>, ms: u64, now: u64) -> bool {
+    if let Some(key) = step {
+        if !seen.insert(key.to_string()) {
+            return false;
+        }
+    }
+    let at = now.saturating_add(ms);
+    let longer = at > until.saturating_add(10_000);
+    *until = (*until).max(at);
+    longer
+}
