@@ -4,13 +4,13 @@ const GROUP_RE = /^[0-9a-fA-F]{1,4}$/;
 function v6Groups(text: string): number[] | null {
   const halves = text.split("::");
   if (halves.length > 2) return null;
-  const side = (part: string): number[] | null => {
+  const side = (part: string, v4Last: boolean): number[] | null => {
     if (part === "") return [];
     const out: number[] = [];
     const items = part.split(":");
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
-      if (i === items.length - 1 && V4_RE.test(item)) {
+      if (v4Last && i === items.length - 1 && V4_RE.test(item)) {
         const octets = item.split(".").map(Number);
         if (octets.some((o) => o > 255)) return null;
         out.push(octets[0] * 256 + octets[1], octets[2] * 256 + octets[3]);
@@ -22,8 +22,8 @@ function v6Groups(text: string): number[] | null {
     }
     return out;
   };
-  const head = side(halves[0]);
-  const tail = halves.length === 2 ? side(halves[1]) : [];
+  const head = side(halves[0], halves.length === 1);
+  const tail = halves.length === 2 ? side(halves[1], true) : [];
   if (!head || !tail) return null;
   if (halves.length === 1) return head.length === 8 ? head : null;
   const missing = 8 - head.length - tail.length;
