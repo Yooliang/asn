@@ -84,7 +84,7 @@ const tagAttrs = (html, wantTag) => {
     if (foreign && INTEGRATION.has(parsed.tag) && !parsed.selfClosing &&
       ((foreign === 'svg' && ['foreignobject', 'desc', 'title'].includes(parsed.tag)) ||
         (foreign === 'math' && (['mi', 'mo', 'mn', 'ms', 'mtext'].includes(parsed.tag) ||
-          (parsed.tag === 'annotation-xml' && /^[ \t\n\f\r]*(?:text\/html|application\/xhtml\+xml)[ \t\n\f\r]*$/i.test(parsed.attrs.encoding ?? '')))))) { stack.push(parsed.tag); continue }
+          (parsed.tag === 'annotation-xml' && /^(?:text\/html|application\/xhtml\+xml)$/i.test(parsed.attrs.encoding ?? '')))))) { stack.push(parsed.tag); continue }
     if (parsed.tag === 'plaintext' && !foreign && !stack.includes('select') && !stack.includes('frameset')) break
     if (RAW_TEXT.has(parsed.tag) && !foreign) { at = skipRaw(parsed.tag, at); continue }
     if (parsed.tag === 'template' || ((parsed.tag === 'svg' || parsed.tag === 'math') && !parsed.selfClosing) || (parsed.tag === 'frameset' && !foreign)) { stack.push(parsed.tag); continue }
