@@ -259,6 +259,7 @@ impl Driver for AcpDriver {
             self.touch();
             let prompt = client.prompt(&sid, &text, max_ms + 5000);
             tokio::pin!(prompt);
+            let mut too_long = false;
             let result = loop {
                 let last = self.sh.last_activity.load(Ordering::SeqCst);
                 let wake = (last + timeout_ms).min(started + max_ms);
@@ -267,7 +268,8 @@ impl Driver for AcpDriver {
                     r = &mut prompt => break Some(r),
                     _ = tokio::time::sleep(std::time::Duration::from_millis(wait)) => {
                         let (n, last) = (now_ms(), self.sh.last_activity.load(Ordering::SeqCst));
-                        if n >= started + max_ms || n >= last + timeout_ms { break None }
+                        if n >= started + max_ms { too_long = true; break None }
+                        if n >= last + timeout_ms { break None }
                     }
                 }
             };
@@ -276,7 +278,7 @@ impl Driver for AcpDriver {
                 None => {
                     client.cancel(&sid);
                     client.stop();
-                    Err(WorkerError::new("timeout", crate::err_code::TIMED_OUT))
+                    Err(WorkerError::new(if too_long { "turn-too-long" } else { "timeout" }, crate::err_code::TIMED_OUT))
                 }
                 Some(Err(e)) => {
                     if self.sh.stopped.load(Ordering::SeqCst) {
