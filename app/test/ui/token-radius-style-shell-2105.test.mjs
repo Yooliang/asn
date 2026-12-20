@@ -219,7 +219,7 @@ test('#2105 token 前提：kit.css 的 --radius-1 為 4px，且全樹只有這�
   }
 })
 
-test('#2105 style-shell 圓角：等於 token 值的寫死 4px 歸零，宣告恰 52 條、token 恰 6 處、剩餘寫死 px 恰 37 處、非 px 長度 0 處', () => {
+test('#2105 style-shell 圓角：等於 token 值的寫死 4px 歸零，宣告恰 53 條、token 恰 6 處、剩餘寫死 px 恰 37 處、非 px 長度 0 處', () => {
   const externalDefs = new Map()
   for (const f of fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(x => String(x).split(path.sep).join('/')).filter(x => x.endsWith('.css') && x !== 'parts/style-shell.css')) {
     for (const [name, values] of customDefs(read(`ui/${f}`))) {
@@ -229,7 +229,7 @@ test('#2105 style-shell 圓角：等於 token 值的寫死 4px 歸零，宣告�
   }
   assert.ok(externalDefs.size >= 10, `只收集到 ${externalDefs.size} 個外部變數定義，間接掃描可能是空的`)
   const found = scan(read('ui/parts/style-shell.css'), externalDefs)
-  assert.equal(found.decls.length, 52, `圓角宣告應恰 52 條，實測 ${found.decls.length} 條，多一條少一條都要同步改這裡的釘值`)
+  assert.equal(found.decls.length, 53, `圓角宣告應恰 53 條，實測 ${found.decls.length} 條，多一條少一條都要同步改這裡的釘值`)
   assert.deepEqual(found.exact, [], 'border-radius 的 4px 要改 var(--radius-1)')
   assert.equal(found.tokenUses, 6, `圓角 token 應恰 6 處，實測 ${found.tokenUses} 處（遷移前 0 處）`)
   assert.equal(found.px.length, 37, `圓角寫死 px 應恰 37 處，實測 ${found.px.length} 處（遷移前 43 處）`)

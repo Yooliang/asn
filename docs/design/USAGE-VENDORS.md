@@ -42,7 +42,7 @@
 ## 畫面規則
 
 - 三區（內容用量、壓縮、累積 token）各自獨立判斷，`usageView` 看鍵在不在（`'compact' in u`），不是看有沒有值。原始用量沒帶 `compact`／`compact_limit` 時，`usageOf` 不帶壓縮鍵，壓縮區不出現；帶了 `compact: null`（有壓縮概念、次數不明）時壓縮顯示「—」、抽屜寫「壓縮次數目前不明」，不放 0。只送 `total` 時，內容用量區寫「目前讀不到這個視窗的內容用量」。累積 token 欄位缺時該區不出現。
-- 某廠牌沒有某個概念（沒有壓縮、沒有快取、沒有累積記錄），就不送那個欄位，畫面那一區就不出現（壓縮見上一條）。但後台現在還做不到「不送」：`relay.partner_usage_json` 用 `jsonb_build_object` 組用量，`compact`、`compact_limit` 兩個鍵一律送、沒值是 `null`，名單原樣轉送，所以目前真實資料上壓縮區還不會消失、照舊顯示「—」；前端已照鍵判斷，接其他廠牌時後台要對沒有壓縮概念的廠牌拿掉這兩個鍵，壓縮區才真的不出現（見最後一節）。
+- 某廠牌沒有某個概念（沒有壓縮、沒有快取、沒有累積記錄），就不送那個欄位，畫面那一區就不出現。後台由資料表 `relay.usage_field_allow`（廠牌、欄位）放行：`relay.partner_usage_json` 先組出全部可缺欄位（`cache_read`、`sub`、`compact`、`compact_limit`、`custom_config`），該廠牌在表上有任何一列，就只留表上列的欄位；該廠牌完全沒有列（新廠牌、廠牌不明）全部放行，跟以前一樣。目前表上有 `claude`（五欄全放行）、`codex`、`pi`（`cache_read`、`sub`、`custom_config`，沒有壓縮與自動交接）。橋逐列送的 `compact_none` 旗標還在，兩邊任一邊說不放行就拿掉。接新廠牌時，在表上加那家的列，不用改函式；必送欄位（`here`、`before`、`total`、`age_s`、`device`、`first_at`、`since_at`、`since_total`）不進表、永遠送。
 - `usage` 裡什麼數字都沒有（或格式不對）時，畫面走「無用量資料」，帳號那一區照樣顯示查得到的帳號。
 - 數字一律是非負有限值；壞值在 `usageOf` 被丟掉，不會畫成 0。
 
@@ -50,5 +50,5 @@
 
 - Gemini（agy）的視窗用量後端來源：對話記錄或事件裡有沒有，要查證後接進名單回報（`context_pct` 等三欄與 `usage`），畫面不用再改。Codex 內容用量已接（rollout `token_count`）、pi 內容用量已接（擴充 `getContextUsage()` 進登記檔）、ACP 內容用量已接（`usage_update`）；三家的百分比都用 `bridge/roster.rs` 的 `usage_pct` 四捨五入。Gemini 背景工作者的 stream-json `result` 只有 `usage.input_tokens`、沒有上限，語意未查證前不接；狀態列的 `context_window` 只有互動 agy 視窗有、且不帶視窗對應。
 - Grok（非 ACP）、MiniMax 只有帳號額度、沒有視窗用量來源的證據；查證前不假裝有。
-- 沒有壓縮概念的廠牌，壓縮區要消失或改名、不放空欄位（#2760 的寫法）：前端已照鍵判斷（原始用量沒帶 `compact`／`compact_limit` 就不畫壓縮區），但後台 `relay.partner_usage_json` 還一律送 `compact`、`compact_limit` 兩個鍵（沒值是 `null`），真實資料上還走不到消失；接其他廠牌時要對沒有壓縮概念的廠牌拿掉這兩個鍵。
+- 沒有壓縮概念的廠牌，壓縮區要消失或改名、不放空欄位（#2760 的寫法）：前端照鍵判斷（原始用量沒帶 `compact`／`compact_limit` 就不畫壓縮區），後台由 `relay.usage_field_allow` 放行欄位（#5535），Codex、pi 已不送這兩個鍵。接其他廠牌時在表上加那家放行的欄位。
 - `usage_targets` 目前巡 Claude、Codex 與 pi；其他廠牌接上時，巡檢清單要跟著擴，測試要證明那家的視窗也會被巡到。
