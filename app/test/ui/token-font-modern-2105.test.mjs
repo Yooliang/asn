@@ -9,8 +9,7 @@ import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, scanFont } from '../helpers/t
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 
 const SCANNER_IMPORT = "import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, scanFont } from '../helpers/token-font-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
@@ -47,6 +46,9 @@ const varRefsOf = decls => decls.flatMap(d => {
 })
 const fontVarRefs = css => varRefsOf(scanFont(css).font)
 const spacingVarRefs = css => varRefsOf(scanFont(css).spacing)
+const entityDecode = text => text.replace(/&(?:#[xX]([0-9a-fA-F]+);?|#(\d+);?|(AMP|DiacriticalGrave|GT|Hat|LT|NewLine|QUOT|Tab|UnderBar|VerticalLine|amp|apos|ast|bsol|colon|comma|commat|dollar|equals|excl|fjlig|grave|gt|lbrace|lbrack|lcub|lowbar|lpar|lsqb|lt|midast|num|percnt|period|plus|quest|quot|rbrace|rbrack|rcub|rpar|rsqb|semi|sol|verbar|vert|hyphen);|(amp|lt|gt|quot|AMP|LT|GT|QUOT)(?![0-9A-Za-z=]))/g, (_, hex, dec, named, legacy) => (named ?? legacy) ? { AMP: "&", DiacriticalGrave: "`", GT: ">", Hat: "^", LT: "<", NewLine: "\n", QUOT: "\"", Tab: "\t", UnderBar: "_", VerticalLine: "|", amp: "&", apos: "'", ast: "*", bsol: "\\", colon: ":", comma: ",", commat: "@", dollar: "$", equals: "=", excl: "!", fjlig: "fj", grave: "`", gt: ">", lbrace: "{", lbrack: "[", lcub: "{", lowbar: "_", lpar: "(", lsqb: "[", lt: "<", midast: "*", num: "#", percnt: "%", period: ".", plus: "+", quest: "?", quot: "\"", rbrace: "}", rbrack: "]", rcub: "}", rpar: ")", rsqb: "]", semi: ";", sol: "/", verbar: "|", vert: "|", hyphen: "-" }[named ?? legacy] : String.fromCodePoint(Math.min(parseInt(hex ?? dec, hex ? 16 : 10), 0x10ffff)))
+const referencesModern = html => /modern\.css/i.test(entityDecode(html).replace(/%([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\([0-9a-fA-F]{1,6})[ \t\n\r\f]?/g, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/\\(.)/g, '$1').replace(/%([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/[\t\r\n]/g, ''))
+const pageDefs = (scanDefs, html) => [...scanDefs(html), ...scanDefs(entityDecode(html)), ...[...html.matchAll(/(?=(?<![-\w])style[ \t\n\r\f]*=[ \t\n\r\f]*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))/gi)].flatMap(m => scanDefs(`.x{${entityDecode(m[1] ?? m[2] ?? m[3])}}`))]
 
 const fontValueOk = d => {
   const v = d.value.trim().replace(/\s+/g, ' ')
@@ -215,29 +217,28 @@ test('#2105 字級掃描規則：大小寫、小數、科學記號與開頭小�
 })
 
 test('#2105 載入 modern 的頁面都有以啟用中的 link 載入定義 token 的 kit.css', () => {
-  const pagesDir = path.join(root, 'ui/pages')
-  const pages = fs.readdirSync(pagesDir, { recursive: true })
-    .filter(f => String(f).endsWith('.html'))
-    .map(f => String(f).split(path.sep).join('/'))
+  const pagesDir = path.join(root, 'ui/pages'), pages = fs.readdirSync(pagesDir, { recursive: true }).filter(f => String(f).endsWith('.html')).map(f => String(f).split(path.sep).join('/'))
   const loading = pages.filter(f => sheetLive(`pages/${f}`, read(`ui/pages/${f}`), 'themes/modern/modern.css')).sort()
   assert.deepEqual(loading, ['askpass/askpass.html', 'chat/chat.html', 'list/list.html', 'login/login.html', 'onboard/onboard.html', 'panel/panel.html', 'setup-progress/setup-progress.html', 'toast/toast.html'], '載入 modern.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
-  const referencing = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => /\.html$/i.test(f) && /modern\.css/i.test(read(`ui/${f}`).replace(/<!--[\s\S]*?-->/g, '').replace(/\\([0-9a-fA-F]{1,6})[ \t\n\r\f]?/g, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/\\(.)/g, '$1'))).sort()
+  const referencing = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => /\.html$/i.test(f) && referencesModern(read(`ui/${f}`))).sort()
   assert.deepEqual(referencing, ['pages/askpass/askpass.html', 'pages/chat/chat.html', 'pages/list/list.html', 'pages/login/login.html', 'pages/onboard/onboard.html', 'pages/panel/panel.html', 'pages/setup-progress/setup-progress.html', 'pages/toast/toast.html'], '引用 modern.css 的 HTML（含 @import／preload／pages 外）恰為載入八頁，新增引用要確認 kit.css 並更新守門')
+  for (const ref of ['<link rel="stylesheet" href="themes/modern/modern&#46;css">', '<link rel="stylesheet" href="themes/modern/modern&#x2e;css">', '<link rel="stylesheet" href="themes/modern/modern&period;css">', '<!-- x --!><link rel="stylesheet" href="themes/modern/modern.css">', '<!--><link rel="stylesheet" href="themes/modern/modern.css">', '<!---><link rel="stylesheet" href="themes/modern/modern.css">', '<title><!--</title><link rel="stylesheet" href="modern.css"><!-- -->', '<link href="mod&#9;ern.css">', '<link href="themes/modern/modern%2ecss">', '<link href="themes/modern/modern&percnt;2ecss">', '<style>@import "modern\\2e\tcss";</style>', '<style>.a{background:url(modern\\2e\ncss)}</style>', '<style>@import "modern\\25 2ecss";</style>']) assert.equal(referencesModern(ref), true, '實體編碼／註釋提早結束後的 modern 引用要被抓進清單：' + ref)
+  assert.equal(referencesModern('<!-- <link rel="stylesheet" href="themes/modern/modern&#46;css"> -->'), true, '註釋不剝、保守算引用，上下文盲剝除會漏掉 title／屬性／raw text 裡假註釋後的真 link')
+  for (const inline of ['<div style="--fs-3:99px">', '<div style="--fs&#45;3:99px">', '<div style="--fs&#x2d;3:99px">', '<div style="--fs-3&#58;99px">', '<div style="content:&quot;x&quot;;--fs-3:99px">', "<div style='content:&apos;x&apos;;--fs-3:99px'>", '<div title=\'style="x\' style="--fs-3:99px">', '<div style="/*&ast;&sol;--fs-3:99px">', '<div style="color:red&semi;--fs-3:99px">', '<div style="/*x&midast;&sol;--fs&#45;3:99px">', '<div style=\'content:"x&QUOT;;--fs&#45;3:99px\'>', '<div style=\'content:"x&quot ;--fs&#45;3:99px\'>', '<div style=\'content:"x&QUOT ;--fs&#45;3:99px\'>']) assert.notDeepEqual(pageDefs(fsDefinitions, inline), [], 'inline style 實體編碼重定義字級 token 要被抓到：' + inline)
+  for (const inline of ['<div style="--sp&#45;2:99px">', '<div style="/*x&midast;&sol;--sp&#45;2:99px">', '<div style=\'content:"x&QUOT;;--sp&#45;2:99px\'>', '<div style=\'content:"x&quot ;--sp&#45;2:99px\'>', '<div style=\'content:"x&QUOT ;--sp&#45;2:99px\'>']) assert.notDeepEqual(pageDefs(spDefinitions, inline), [], 'inline style 實體編碼重定義間距 token 要被抓到：' + inline)
   for (const f of loading) {
     const html = read(`ui/pages/${f}`)
-    assert.deepEqual(fsDefinitions(html), [], `${f} 頁面內不准重定義字級 token（style 區塊／inline style／跳脫寫法／無 initial-value 的 @property 都算）`)
-    assert.deepEqual(spDefinitions(html), [], `${f} 頁面內不准重定義間距 token`)
-    assert.doesNotMatch(html.replace(/&#x([0-9a-fA-F]+);?/g, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);?/g, (_, n) => String.fromCodePoint(Number(n))), /content-security-policy/i, `${f} 有 CSP meta（含實體跳脫寫法）時 kit.css 是否被擋要人工確認並更新守門`)
+    assert.deepEqual(pageDefs(fsDefinitions, html), [], `${f} 頁面內不准重定義字級 token（style 區塊／inline style／跳脫與實體編碼寫法／無 initial-value 的 @property 都算）`)
+    assert.deepEqual(pageDefs(spDefinitions, html), [], `${f} 頁面內不准重定義間距 token（含實體編碼寫法）`)
+    assert.doesNotMatch(entityDecode(html), /content-security-policy/i, `${f} 有 CSP meta（含實體跳脫寫法）時 kit.css 是否被擋要人工確認並更新守門`)
     assert.doesNotMatch(html, /<link[^>]*\btitle\s*=/i, `${f} 的 stylesheet link 帶 title 會進 titled set、kit.css 可能不套用，要更新守門`)
   }
   for (const f of loading) {
     assert.ok(loadsKitCss(read(`ui/pages/${f}`)), `${f} 用了 var(--fs-1)～var(--fs-4) 卻沒以 link href 載入 kit.css`)
     assert.ok(sheetLive(`pages/${f}`, read(`ui/pages/${f}`), 'themes/base/kit.css'), `${f} 的 kit.css 連結要是啟用中的 stylesheet（rel 含 stylesheet 且非 alternate、無 disabled、media 缺省或 all／screen、href 解析後恰為 themes/base/kit.css）`)
   }
-  assert.equal(sheetLive('pages/list/list.html', '<link rel="stylesheet" href="../../themes/modern/./modern.css">', 'themes/modern/modern.css'), true)
-  assert.equal(sheetLive('pages/list/list.html', '<link rel="stylesheet" href="../../themes&#47;modern&#47;modern.css">', 'themes/modern/modern.css'), true)
-  assert.equal(sheetLive('pages/list/list.html', '<!-- <link rel="stylesheet" href="../../themes/modern/modern.css"> -->', 'themes/modern/modern.css'), false)
-  assert.equal(sheetLive('pages/list/list.html', '<link rel="stylesheet" href="../../themes/modern/modern.css.evil">', 'themes/modern/modern.css'), false)
+  assert.equal(sheetLive('pages/list/list.html', '<link rel="stylesheet" href="../../themes/modern/./modern.css">', 'themes/modern/modern.css'), true); assert.equal(sheetLive('pages/list/list.html', '<link rel="stylesheet" href="../../themes&#47;modern&#47;modern.css">', 'themes/modern/modern.css'), true)
+  assert.equal(sheetLive('pages/list/list.html', '<!-- <link rel="stylesheet" href="../../themes/modern/modern.css"> -->', 'themes/modern/modern.css'), false); assert.equal(sheetLive('pages/list/list.html', '<link rel="stylesheet" href="../../themes/modern/modern.css.evil">', 'themes/modern/modern.css'), false)
   assert.equal(sheetLive('pages/list/list.html', '<link rel="stylesheet" href="../../themes/modern/modern.css" href="../../themes/base/kit.css">', 'themes/base/kit.css'), false, '重複 href 瀏覽器只取第一個，後面藏的 kit.css 不算載入')
   assert.equal(sheetLive('pages/list/list.html', '<link rel="stylesheet" integrity="sha256-invalid" href="../../themes/base/kit.css">', 'themes/base/kit.css'), false, 'integrity 不符的 kit.css 瀏覽器封鎖套用，不算載入')
   assert.equal(sheetLive('pages/list/list.html', '<link rel="stylesheet" media="all and (max-width:1px)" href="../../themes/base/kit.css">', 'themes/base/kit.css'), false, '條件 media 的 kit.css 不算常時載入')
@@ -259,8 +260,7 @@ test('#2105 載入 modern 的頁面都有以啟用中的 link 載入定義 token
 })
 
 test('#2105 kit.css 載入判定：註釋裡的假連結、data-href、假檔名與純文字不算載入，真 link 才算', () => {
-  assert.equal(loadsKitCss('<!-- themes/base/kit.css -->'), false)
-  assert.equal(loadsKitCss('<!-- <link rel="stylesheet" href="../../themes/base/kit.css"> -->'), false)
+  assert.equal(loadsKitCss('<!-- themes/base/kit.css -->'), false); assert.equal(loadsKitCss('<!-- <link rel="stylesheet" href="../../themes/base/kit.css"> -->'), false)
   assert.equal(loadsKitCss('themes/base/kit.css'), false)
   assert.equal(loadsKitCss('<link data-href="../../themes/base/kit.css">'), false)
   assert.equal(loadsKitCss('<link rel="stylesheet" href="../../themes/base/kit.css.evil">'), false)
@@ -285,7 +285,7 @@ test('#2105 kit.css 載入判定與字級掃描器只有一份：匯入行完整
   assert.equal(FS_TOKENS['--fs-3'], '16px')
   const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\n' + SPACING_IMPORT
   assert.deepEqual(importViolations(text), [], 'modern 守門要完整匯入共用掃描器、loadsKitCss 與 sheetLive 且不准本地遮蔽')
-  for (const own of ['kitScopeDefs', 'varRefsOf', 'fontVarRefs', 'spacingVarRefs', 'fontValueOk', 'importViolations']) assert.equal([...text.matchAll(new RegExp('const ' + own + ' =', 'g'))].length, 1, own + ' 在本檔恰定義一次，不准第二份遮蔽')
+  for (const own of ['kitScopeDefs', 'varRefsOf', 'fontVarRefs', 'spacingVarRefs', 'entityDecode', 'referencesModern', 'pageDefs', 'fontValueOk', 'importViolations']) assert.equal([...text.matchAll(new RegExp('const ' + own + ' =', 'g'))].length, 1, own + ' 在本檔恰定義一次，不准第二份遮蔽')
   assert.deepEqual(importViolations(exactImports), [], '正常完整匯入行要通過')
   for (const exact of EXACT_IMPORTS) {
     const others = EXACT_IMPORTS.filter(e => e !== exact).join('\n')
