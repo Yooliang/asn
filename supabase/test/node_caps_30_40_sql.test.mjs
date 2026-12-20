@@ -92,8 +92,8 @@ async function setup() {
   const pieces = mig.slice(mig.indexOf('create or replace function relay.node_cap_total'), mig.indexOf('create or replace function public.asn_device_code_approve'))
   await db.exec(pieces)
   const add = (n, o = {}) => db.query(
-    `insert into relay.nodes(id, name, key_hash, bell_topic, kind, tenant_id, owner_user, created_via, status) values ($1, 'x', 'h' || $1, 'b' || $1, $2, $3, $4, $5, 'active')`,
-    [n, o.kind ?? 'other', T, o.via ?? null, o.status ?? 'active'])
+    `insert into relay.nodes(id, name, key_hash, bell_topic, kind, tenant_id, owner_user, created_via, status) values ($1, 'x', 'h' || $1, 'b' || $1, $2, $3, $4, $5, $6)`,
+    [n, o.kind ?? 'other', T, U, o.via ?? null, o.status ?? 'active'])
   const create = async i => (await db.query(`select public.asn_node_create($1, $2, $2, $3, $4, $5) r`, [U, '電腦' + i, 'devid-' + String(i).padStart(16, 'x'), 'k' + i, 'bell' + i])).rows[0].r
   const cloud = async i => (await db.query(`select public.asn_cloud_node_create($1, $2, $3, $4) r`, [U, '雲端' + i, 'ck' + i, 'cbell' + i])).rows[0].r
   return { db, add, create, cloud }
