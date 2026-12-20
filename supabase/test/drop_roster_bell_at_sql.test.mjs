@@ -6,7 +6,7 @@ import fs from 'node:fs'
 
 closeAtEnd()
 
-const F = '20261220230000_drop_roster_bell_at.sql'
+const F = '20261221520000_drop_roster_bell_at.sql'
 const sql = p => rd(fs.readFileSync(new URL(p, import.meta.url), 'utf8'))
 const mig = sql(`../migrations/${F}`)
 const down = sql(`../rollback/${F.replace('.sql', '_down.sql')}`)
@@ -19,7 +19,7 @@ const roster = (db, status) => rpc(db, 'asn_relay_roster', { p_node: PC, p_agent
 const full = () => boot({ upTo: () => true })
 
 test('靜態：版本號沒撞、只拿掉這一個欄位、回復檔原樣加回', () => {
-  assert.equal(files.filter(f => f.startsWith('20261220230000_')).length, 1)
+  assert.equal(files.filter(f => f.startsWith('20261221520000_')).length, 1)
   assert.equal(mig.trim(), 'alter table relay.nodes drop column if exists roster_bell_at;')
   assert.equal(down.trim(), 'alter table relay.nodes add column if not exists roster_bell_at timestamptz;')
 })
