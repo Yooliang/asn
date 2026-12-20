@@ -184,7 +184,7 @@ test('#2983 遠端狀態只在電腦的詳情開著、或更新進行中才查',
     assert.equal(v.box.timer?.ms, ACTIVE_POLL_MS, '更新進行中：關掉詳情還是查到有結果')
 
     const asked = v.be.count('update_remote_status')
-    assert.equal(rowOf('C').cloud, true, '前提：這台是雲端')   // 雲端沒有跑 ASN，所以不帶版本
+    assert.equal(rowOf('C').cloud, true, '前提：這台是雲端')
     for (const dev of [rowOf('M', '0.3.8'), rowOf('P', '0.3.8'), rowOf('C')]) await v.show(dev)
     assert.equal(v.be.count('update_remote_status'), asked, '手機、這支手機、雲端的詳情不查')
   } finally { v.done() }
@@ -267,7 +267,7 @@ test('#2983 更新失敗後那台沒有版本號：照樣寫失敗、原因與�
   try {
     await v.show()
     await v.until('更新失敗')
-    assert.deepEqual(v.lines(), ['沒有紀錄', '更新失敗'])
+    assert.deepEqual(v.lines(), ['尚未回報版本', '更新失敗'])
     assert.deepEqual(await v.reason(), ['失敗原因', '裝完沒有開起來'])
     assert.equal(v.label(), '重試')
     await v.show(rowOf('Q', '0.3.12'))
@@ -367,4 +367,34 @@ test('#3492 官網最新版有發 Linux：落後的 Linux 設備照常寫有新�
     assert.deepEqual(v.lines(), ['0.3.17', '有新版 0.3.19'])
     assert.equal(v.label(), '更新')
   } finally { v.done() }
+})
+
+test('#5510 雲端詳情也有 ASN 版本區：有版本顯示版號與最新/落後，無版本寫尚未回報版本、不查遠端狀態', async () => {
+  const v = open(rowOf('C'))
+  try {
+    await v.show()
+    await v.until('尚未回報版本')
+    assert.ok(v.card(), '雲端詳情有 ASN 版本區')
+    assert.deepEqual(v.lines(), ['尚未回報版本'])
+    assert.ok(!v.button())
+    await v.show(rowOf('C', '0.3.12'))
+    await v.until('已是最新')
+    assert.deepEqual(v.lines(), ['0.3.12', '已是最新'])
+    assert.ok(!v.button(), '雲端不給遠端更新鈕')
+    await v.show(rowOf('C', '0.3.8'))
+    await v.until('有新版 0.3.12')
+    assert.deepEqual(v.lines(), ['0.3.8', '有新版 0.3.12'])
+    assert.ok(!v.button())
+    assert.equal(v.be.count('update_remote_status'), 0, '雲端不查遠端更新狀態')
+  } finally { v.done() }
+
+  const w = open(rowOf('Q', '0.3.8'), { backend: { fail: { update_remote_status: '連不上' } } })
+  try {
+    await w.show()
+    await w.until('暫時讀不到更新狀態')
+    await w.show(rowOf('C', '0.3.8'))
+    await waitFor(() => !w.card().textContent.includes('暫時讀不到更新狀態'), { what: '雲端版本區拿掉電腦的遠端狀態提示' })
+    assert.deepEqual(w.lines(), ['0.3.8', '有新版 0.3.12'], '雲端版本區不帶電腦的遠端狀態提示')
+    assert.ok(!w.button())
+  } finally { w.done() }
 })
