@@ -4,23 +4,31 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadsKitCss } from '../helpers/kit-css-load.mjs'
+import { sheetLive } from '../helpers/sheet-live-2105.mjs'
 import { RADIUS_TOKENS, radiusDefinitions, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, propertyInitialValues, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 const SCANNER_IMPORT = "import { RADIUS_TOKENS, radiusDefinitions, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
+const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
 const GUARD_IMPORT = "import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'"
 const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, maskCommentsAndStrings, propertyInitialValues, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
-const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, GUARD_IMPORT, SPACING_IMPORT])
-const BANNED_NAMES = Object.freeze(['RADIUS_TOKENS', 'scanRadius', 'radiusDefinitions', 'tokenPropertyRegistrations', 'loadsKitCss', 'boundNames', 'lexJs', 'scan', 'declsOf', 'radiusDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'RADIUS_NAME', 'TOKEN_NAME', 'RADIUS_VAR', 'SP_NAME'])
+const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT])
+const BANNED_NAMES = Object.freeze(['RADIUS_TOKENS', 'scanRadius', 'radiusDefinitions', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'blankForeign', 'boundNames', 'lexJs', 'scan', 'declsOf', 'radiusDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'RADIUS_NAME', 'TOKEN_NAME', 'RADIUS_VAR', 'SP_NAME', 'hasImport', 'sheetLoaded', 'radiusVarRefs', 'kitScopeDefs', 'cssUnescape', 'resolveLoose', 'styleImportHrefs', 'decodePct', 'importViolations', 'decodeRefs', 'stripLineComments', 'referencesSheet', 'redefinesToken', 'allCornerShapeProps', 'indirectDefs', 'btnRadiusRegistrations', 'decodeLooseEntities', 'LOOSE_ENTITIES', 'assert', 'test', 'fs', 'read', 'root'])
 const importViolations = source => {
   const { masked, tokens } = lexJs(source), maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
   const skeleton = line => line.replace(/'[^']*'/, m => "'" + ' '.repeat(m.length - 2) + "'"), exactLines = new Set()
   maskedLines.forEach((line, idx) => { if (EXACT_IMPORTS.some(exact => skeleton(exact) === line && sourceLines[idx] === exact)) exactLines.add(idx) })
   const violations = EXACT_IMPORTS.filter(exact => !maskedLines.some((line, idx) => skeleton(exact) === line && sourceLines[idx] === exact)).map(exact => 'missing exact import: ' + exact)
   const bound = boundNames(tokens.filter(token => !exactLines.has(token.line)))
-  for (const banned of BANNED_NAMES) if (bound.has(banned)) violations.push('local redefinition: ' + banned)
+  const ownDefs = { hasImport: 'const hasImport = css =>', sheetLoaded: 'const sheetLoaded = (pg, html, want) =>', radiusVarRefs: 'const radiusVarRefs = css =>', kitScopeDefs: 'const kitScopeDefs = css =>', cssUnescape: 'const cssUnescape = text =>', resolveLoose: 'const resolveLoose = (pg, href) =>', styleImportHrefs: 'const styleImportHrefs = html =>', decodePct: 'const decodePct = text =>', importViolations: 'const importViolations = source =>', decodeRefs: 'const decodeRefs = text =>', stripLineComments: 'const stripLineComments = text =>', referencesSheet: 'const referencesSheet = (page, html) =>', redefinesToken: 'const redefinesToken = text =>', allCornerShapeProps: 'const allCornerShapeProps = css =>', indirectDefs: 'const indirectDefs = css =>', btnRadiusRegistrations: 'const btnRadiusRegistrations = css =>', decodeLooseEntities: 'const decodeLooseEntities = text =>', LOOSE_ENTITIES: 'const LOOSE_ENTITIES = {', assert: "import assert from 'node:assert/strict'", test: "import { test } from 'node:test'", fs: "import fs from 'node:fs'", read: 'const root = path.join', root: 'const root = path.join' }
+  for (const banned of BANNED_NAMES) {
+    if (!bound.has(banned)) continue
+    const own = ownDefs[banned]
+    if (own && sourceLines.filter(line => line.startsWith(own)).length === 1 && maskedLines.filter(line => new RegExp('\\b(?:const|let|var|function|class)\\s+' + banned + '\\b').test(line)).length <= 1) continue
+    violations.push('local redefinition: ' + banned)
+  }
   return violations
 }
 const kitScopeDefs = css => {
@@ -32,81 +40,51 @@ const kitScopeDefs = css => {
   const pick = body => Object.fromEntries([...(body ?? '').matchAll(/(?:^|;)[ \t\n\r\f]*(--radius-1|--sp-[1-5])[ \t\n\r\f]*:([^;}]+)/g)].map(m => [m[1], m[2].trim()]))
   return { root: pick(scopes[':root']), mBody: pick(scopes['.m-body']) }
 }
-const radiusVarRefs = css => scanRadius(css).radius.flatMap(d => [...d.value.replace(/\\([0-9a-fA-F]{1,6}[ \t\n\r\f]?|.)/g, (_, esc) => /^[0-9a-fA-F]/.test(esc) ? String.fromCodePoint(parseInt(esc, 16)) : esc).matchAll(/(?<![^ \t\n\r\f(:,*)/])[Vv][Aa][Rr]\([ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)/g)].map(m => m[1]))
-const indirectDefs = css => [...[...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*(--btn-radius)[ \t\n\r\f]*:([^;}]+)/g)].map(m => m[1] + ':' + m[2].trim()), ...propertyInitialValues(css).filter(d => ['--btn-radius'].includes(d.name)).map(d => d.name + ':' + d.value)]; const btnRadiusRegistrations = css => [...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*@property[ \t\n\r\f]*(--btn-radius)(?![\w\u0080-\uFFFF-])/gi)].map(m => m[1])
-const decodeEntities = text => text.replace(/&#x([0-9a-fA-F]+);?/g, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);?/g, (_, d) => String.fromCodePoint(Number(d))).replace(/&sol;/gi, '/')
-const blankForeign = html => {
-  const stack = [], out = [], blank = text => text.replace(/[^\n\r]/g, ' '), foreign = () => stack.length > 0 && stack[stack.length - 1].kind !== 'html'
-  let i = 0
-  while (i < html.length) {
-    if (html.startsWith('<!--', i)) { const m = /--!?>/.exec(html.slice(i + 4)), stop = m ? i + 4 + m.index + m[0].length : html.length; out.push(html.slice(i, stop)); i = stop; continue }
-    if (foreign() && html.startsWith('<![CDATA[', i)) { const end = html.indexOf(']]>', i + 9), stop = end < 0 ? html.length : end + 3; out.push(blank(html.slice(i, stop))); i = stop; continue }
-    if (/^<[!?]/.test(html.slice(i))) { const end = html.indexOf('>', i), stop = end < 0 ? html.length : end + 1; out.push(blank(html.slice(i, stop))); i = stop; continue }
-    const m = /^<(\/?)([a-zA-Z][\w-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/.exec(html.slice(i))
-    if (!m) { out.push(html[i++]); continue }
-    const tagLabel = m[2].toLowerCase(), selfClosing = /(?:^|[\s"'])\/$/.test(m[3]); i += m[0].length
-    if (m[1]) { const at = stack.map(e => e.tagLabel).lastIndexOf(tagLabel); if (at >= 0) stack.length = at; out.push(m[0]); continue }
-    if ((!foreign() && ['script', 'textarea', 'title', 'style', 'template', 'noscript', 'xmp', 'iframe', 'noembed', 'noframes'].includes(tagLabel)) || (foreign() && ['script', 'style'].includes(tagLabel) && !selfClosing)) {
-      const close = new RegExp(`</${tagLabel}(?=[\\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>`, 'i').exec(html.slice(i)), stop = close ? i + close.index + close[0].length : html.length
-      out.push(m[0], html.slice(i, stop)); i = stop; continue }
-    if (!foreign() && tagLabel === 'plaintext') { out.push(m[0], html.slice(i)); break }
-    if (foreign() && (['b', 'big', 'blockquote', 'body', 'br', 'center', 'code', 'dd', 'div', 'dl', 'dt', 'em', 'embed', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'head', 'hr', 'i', 'img', 'li', 'listing', 'menu', 'meta', 'nobr', 'ol', 'p', 'pre', 'ruby', 's', 'small', 'span', 'strong', 'strike', 'sub', 'sup', 'table', 'tt', 'u', 'ul', 'var'].includes(tagLabel) || (tagLabel === 'font' && /(?:^|[\s"'/])(?:color|face|size)\s*=/i.test(m[3])))) while (foreign()) stack.pop()
-    if (foreign()) {
-      const enc = /(?:^|[\s"'/])encoding\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(m[3])
-      const integration = stack[stack.length - 1].kind === 'svg' ? ['foreignobject', 'desc', 'title'].includes(tagLabel) : ['mi', 'mo', 'mn', 'ms', 'mtext'].includes(tagLabel) || (tagLabel === 'annotation-xml' && ['text/html', 'application/xhtml+xml'].includes(decodeEntities(enc?.[1] ?? enc?.[2] ?? enc?.[3] ?? '').trim().toLowerCase()))
-      if (tagLabel === 'link' || tagLabel === 'base') { out.push(blank(m[0])); continue }
-      if (!selfClosing && (integration || tagLabel === 'svg' || tagLabel === 'math')) stack.push({ tagLabel, kind: integration ? 'html' : tagLabel })
-    } else if (!selfClosing && (tagLabel === 'svg' || tagLabel === 'math')) stack.push({ tagLabel, kind: tagLabel })
-    out.push(m[0]) }
-  return out.join('')
-}
-const tagAttrs = (html, tagLabel) => {
-  const bare = blankForeign(html).replace(/<!--[\s\S]*?(?:--!?>|$)/g, '')
-    .replace(/<(script|textarea|title|style|template|noscript|xmp|iframe|noembed|noframes)(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>(?:[\s\S]*?<\/\1(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>|[\s\S]*$)/gi, '')
-    .replace(/<\/?[a-zA-Z][\w-]*(?:[^>"']|"[^"]*"|'[^']*')*>/g, tag => new RegExp(`^<\/?(?:link|base|plaintext)(?=[\\s/>])`, 'i').test(tag) ? tag : ' ')
-    .replace(/<plaintext(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>[\s\S]*$/i, '')
-  return [...bare.matchAll(new RegExp(`<${tagLabel}(?=[\\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>`, 'gi'))].map(m => {
-    const attrs = {}
-    for (const a of m[0].matchAll(/([a-zA-Z-]+)(?:[ \t\n\r\f]*=[ \t\n\r\f]*(?:"([^"]*)"|'([^']*)'|([^ \t\n\r\f>]+)))?/g)) if (!(a[1].toLowerCase() in attrs)) attrs[a[1].toLowerCase()] = decodeEntities(a[2] ?? a[3] ?? a[4] ?? '')
-    return { attrs, at: m.index } })
-}
-const linkTags = html => tagAttrs(html, 'link'), resolveHref = (pg, href) => {
-  const clean = decodeEntities(href).replace(/[\t\n\r]/g, '').trim().replace(/\\/g, '/').split(/[?#]/)[0]
-  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(clean) || clean.startsWith('//')) return '\0' + clean
-  const parts = clean.startsWith('/') ? [] : pg.split('/').slice(0, -1)
-  for (const rawSeg of clean.split('/')) { const seg = rawSeg.replace(/%2e/gi, '.'); if (seg === '..') parts.pop(); else if (seg && seg !== '.') parts.push(seg) }
-  return parts.join('/')
-}
-const sheetLive = (pg, html, want) => {
-  const bases = tagAttrs(html, 'base')
-  return linkTags(html).some(({ attrs: a, at }) => {
-    const base = bases.find(b => b.at < at && 'href' in b.attrs)?.attrs.href.replace(/[\t\n\r]/g, '').trim()
-    const from = base === undefined || base === '' || /^[?#]/.test(base) ? pg : resolveHref(pg, base.endsWith('/') ? base + 'index.html' : base)
-    return resolveHref(from, a.href ?? '') === want && /(?:^|\s)stylesheet(?:\s|$)/i.test(a.rel ?? '') && !/(?:^|\s)alternate(?:\s|$)/i.test(a.rel ?? '') && !('disabled' in a) && (a.type === undefined || /^\s*text\/css\s*$/i.test(a.type)) && (a.media === undefined || /^\s*(?:all|screen)\s*$/i.test(a.media)) })
-}
-
+const radiusVarRefs = css => scanRadius(css).radius.flatMap(d => [...d.value.replace(/\\([0-9a-fA-F]{1,6}[ \t\n\r\f]?|.)/g, (_, esc) => /^[0-9a-fA-F]/.test(esc) ? String.fromCodePoint(parseInt(esc, 16)) : esc).matchAll(/(?<![^ \t\n\r\f(:,*/+-])[Vv][Aa][Rr]\([ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)/g)].map(m => m[1]))
+const indirectDefs = css => [...[...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}>])[ \t\n\r\f]*(--btn-radius)[ \t\n\r\f]*:([^;}]+)/g)].map(m => m[1] + ':' + m[2].trim()), ...propertyInitialValues(css).filter(d => ['--btn-radius'].includes(d.name)).map(d => d.name + ':' + d.value)];
+const btnRadiusRegistrations = css => [...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}>])[ \t\n\r\f]*@property[ \t\n\r\f]*(--btn-radius)(?![\w\u0080-\uFFFF-])/gi)].map(m => m[1])
+const cssUnescape = text => text.replace(/\\([0-9a-fA-F]{1,6}[ \t\n\r\f]?|.)/g, (_, esc) => /^[0-9a-fA-F]/.test(esc) ? String.fromCodePoint(parseInt(esc, 16)) : esc)
+const hasImport = css => /@[\x00-\x1f]*import(?![\w-])/i.test(cssUnescape(maskCommentsAndStrings(css)))
+const resolveLoose = (pg, href) => { const clean = href.replace(/[\t\n\r]/g, '').replace(/^[\x00-\x20]+|[\x00-\x20]+$/g, '').replace(/\\/g, '/').split(/[?#]/)[0]; if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(clean) || clean.startsWith('//')) return '\0' + clean; const parts = clean.startsWith('/') ? [] : pg.split('/').slice(0, -1); for (const seg of clean.split('/').flatMap(raw => raw.replace(/%([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\/g, '/').split('/'))) { if (seg === '..') parts.pop(); else if (seg && seg !== '.') parts.push(seg) } return parts.join('/') }
+const styleImportHrefs = html => [...html.replace(/<!--[\s\S]*?(?:--!?>|$)/g, '').replace(/<(script|textarea|title|template|noscript|xmp|iframe|noembed|noframes)\b(?:[^>"']|"[^"]*"|'[^']*')*>[\s\S]*?<\/\1\s*>/gi, '').matchAll(/<style\b(?:[^>"']|"[^"]*"|'[^']*')*>([\s\S]*?)(?:<\/style\s*>|$)/gi)].flatMap(m => [...cssUnescape(m[1].replace(/\/\*[\s\S]*?(?:\*\/|$)/g, '').replace(/<!--|-->/g, '')).matchAll(/(?:^|[;}])[\s\x00-\x1f]*@[\x00-\x1f]*import[\s\x00-\x1f]*(?:url\([\s\x00-\x1f]*(?:"([^"]*)"|'([^']*)'|([^)]*?))[\s\x00-\x1f]*\)|"([^"]*)"|'([^']*)')/gi)].map(i => (i[1] ?? i[2] ?? i[3] ?? i[4] ?? i[5] ?? '').trim()))
+const decodePct = text => text.replace(/%([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
+const NAMED_ENTITIES_2105 = { colon: ':', Tab: '\t', NewLine: '\n', hyphen: '-', sol: '/', semi: ';', equals: '=', lpar: '(', rpar: ')', amp: '&', quot: '"', apos: "'", lt: '<', gt: '>' }
+const decodeNamedEntities = text => text.replace(/&([A-Za-z]+);/g, (m, name) => NAMED_ENTITIES_2105[name] ?? m)
+const sheetLoaded = (pg, html, want) => sheetLive(pg, decodePct(html).replace(/\smedia\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, ''), want) || styleImportHrefs(html).some(href => resolveLoose(pg, href) === want)
+const LOOSE_ENTITIES = { sol: '/', bsol: '\\', period: '.', colon: ':', percnt: '%', hyphen: '-', Tab: '\t', NewLine: '\n', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
+const decodeLooseEntities = text => text.replace(/&(?:#[xX]([0-9a-fA-F]+);?|#(\d+);?|(sol|bsol|period|colon|percnt|hyphen|Tab|NewLine|amp|lt|gt|quot|apos);)/g, (_, hex, dec, named) => named ? LOOSE_ENTITIES[named] : String.fromCodePoint(parseInt(hex ?? dec, hex ? 16 : 10)))
+const decodeRefs = text => decodePct(decodePct(text.replace(/['"`]\s*\+\s*['"`]/g, '').replace(/\batob\(\s*['"`]([A-Za-z0-9+/=]+)['"`]\s*\)/g, (_, b64) => { try { return Buffer.from(b64, 'base64').toString('latin1') } catch { return _ } }).replace(/(?:String\.)?fromCharCode\(\s*([0-9,\s]+)\)/g, (_, nums) => nums.split(',').map(n => String.fromCharCode(Number(n.trim()))).join('')).replace(/(?:String\.)?fromCodePoint\(\s*([0-9,\s]+)\)/g, (_, nums) => nums.split(',').map(n => String.fromCodePoint(Number(n.trim()))).join('')).replace(/\[\s*((?:['\"`][^'\"`]*['\"`]\s*,\s*)*['\"`][^'\"`]*['\"`])\s*\]\s*\.join\(\s*(['\"`])([^'\"`]*)\2\s*\)/g, (_, items, _q, sep) => [...items.matchAll(/['\"`]([^'\"`]*)['\"`]/g)].map(m => m[1]).join(sep)).replace(/['"`]([^'"`]+)['"`]\s*\.\s*split\(\s*(['"`])\2\s*\)\s*\.\s*reverse\(\)\s*\.\s*join\(\s*(['"`])\3\s*\)/g, (_, str) => [...str].reverse().join(''))).replace(/&#x([0-9a-fA-F]+);?/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/&#(\d+);?/g, (_, dec) => String.fromCharCode(Number(dec))).replace(/&hyphen;/gi, '-').replace(/&colon;/gi, ':').replace(/&percnt;/gi, '%').replace(/&period;/gi, '.').replace(/&Tab;/g, '\t').replace(/&NewLine;/g, '\n').replace(/\\u\{([0-9a-fA-F]+)\}/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\x([0-9a-fA-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\([0-9a-fA-F]{1,6})[ \t\n\r\f]?/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\(.)/g, '$1').replace(/[\t\n\r]/g, ''))
+const stripLineComments = text => text.replace(/(https?|ftp|file|blob|data):\/\//gi, '$1:\u0001\u0001').replace(/(^|[^\/:])\/\/[^\n\r\u2028\u2029]*/g, '$1')
+const referencesSheet = (page, html) => /skin-common\.css/i.test(decodeRefs(stripLineComments(html.replace(/\/\*[\s\S]*?\*\//g, ''))).replace(/\\/g, '/').replace(/['"`+$\s{}]/g, '')) || sheetLive(page, decodePct(html).replace(/\smedia\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/\sdisabled(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*))?(?=[\s/>])/gi, ''), 'themes/shared/skin-common.css')
+const redefinesToken = text => { const bare = decodeRefs(text.replace(/(?<!\\)\\[tnrfv]/g, ' ').replace(/(https?|ftp|file|blob|data):\/\//g, '$1:\u0001\u0001').replace(/(^|[^\/])\/\/[^\n\r\u2028\u2029]*/g, '$1')).replace(/\/\*[\s\S]*?\*\//g, ''); const flat = bare.replace(/\$\{/g, '').replace(/['\"`+\s{}]/g, ''); return /(?:(?<![\w$\u0080-\uFFFF-])setProperty\]?\)*\??\.?\(\(*|(?<![\w$\u0080-\uFFFF-])registerProperty\]?\)*\??\.?\(.{0,500}?(?:(?<![\w$\u0080-\uFFFF-])\[?name\]?:\(*|(?:(?<![\w$\u0080-\uFFFF-])name|(?<![\w$\u0080-\uFFFF-])get(?:name|\[name\]))\(\)return\(*))--(?:radius-1|sp-[1-5]|btn-radius)(?![\w\u0080-\uFFFF-])/.test(flat) || /(?<![\w\u0080-\uFFFF-])--(?:radius-1|sp-[1-5]|btn-radius)(?![\w\u0080-\uFFFF-])\s*:|@property(?:\s|\/\*[\s\S]*?\*\/)*--(?:radius-1|sp-[1-5]|btn-radius)(?![\w\u0080-\uFFFF-])/i.test(bare) || (/(?<![\w$\u0080-\uFFFF-])setProperty(?![\w$\u0080-\uFFFF])/.test(bare) && /(?<!var\(\s*)--(?:radius-1|sp-[1-5]|btn-radius)(?![\w\u0080-\uFFFF-])/i.test(bare)) || (/(?<![\w$\u0080-\uFFFF-])registerProperty(?![\w$\u0080-\uFFFF])/.test(bare) && /(?<!var\(\s*)--(?:radius-1|sp-[1-5]|btn-radius)(?![\w\u0080-\uFFFF-])/i.test(bare.replace(/(?:rename|\$name|éname)['\"`]?\s*:\s*['\"`]--(?:radius-1|sp-[1-5]|btn-radius)['\"`]/g, '').replace(/(?:\$getname|égetname|'-getname'|\$get\['name'\])\s*\(\)\s*\{\s*return\s*['\"`]--(?:radius-1|sp-[1-5]|btn-radius)['\"`]\s*\}/g, ''))) || /['\"`]--(?:radius-1|sp-[1-5]|btn-radius)['\"`]\s*\]\s*=(?!=)/.test(bare) }
+const allCornerShapeProps = css => [...cssUnescape(maskCommentsAndStrings(css)).matchAll(/(?:^|[;{}])[ \t\n\r\f]*(all|(?:-[a-z]+-)?corner(?:-[a-z]+)*-shape)[ \t\n\r\f]*:/gi)].map(m => m[1].toLowerCase())
 test('#2105 token 前提：kit.css 的 --radius-1 恰定義一處、在 :root 且為 4px，全樹其他 CSS 不重定義，間距 token 定義恰釘', () => {
   const defs = radiusDefinitions(read('ui/themes/base/kit.css'))
   assert.deepEqual(defs, [{ token: '--radius-1', value: '4px' }], 'kit.css 的 --radius-1 應恰定義一處且為 4px')
   const kitRoot = { '--sp-1': '4px', '--sp-2': '8px', '--sp-3': '12px', '--sp-4': '16px', '--sp-5': '24px', '--radius-1': '4px' }
-  assert.deepEqual(kitScopeDefs(read('ui/themes/base/kit.css')), { root: kitRoot, mBody: {} }, 'kit.css 的 --radius-1 與 --sp-1～--sp-5 要定義在頂層 :root，搬錯選擇器或作用域不算')
-  assert.notDeepEqual(kitScopeDefs('.never{--radius-1:4px}'), { root: kitRoot, mBody: {} })
-  assert.notDeepEqual(kitScopeDefs('.m-body{--radius-1:4px}'), { root: kitRoot, mBody: {} })
-  assert.notDeepEqual(kitScopeDefs('@media print{:root{--radius-1:4px}}'), { root: kitRoot, mBody: {} })
-  assert.notDeepEqual(kitScopeDefs('@property --radius-1{initial-value:4px}'), { root: kitRoot, mBody: {} })
-  assert.notDeepEqual(kitScopeDefs(':root{--radius-1:4px}.never{--sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:24px}'), { root: kitRoot, mBody: {} })
+  assert.deepEqual(kitScopeDefs(read('ui/themes/base/kit.css')), { root: kitRoot, mBody: {} }, 'kit.css 的 --radius-1 與 --sp-1～--sp-5 要定義在頂層 :root，搬錯選擇器或作用域不算'); assert.notDeepEqual(kitScopeDefs('.never{--radius-1:4px}'), { root: kitRoot, mBody: {} }); assert.notDeepEqual(kitScopeDefs('.m-body{--radius-1:4px}'), { root: kitRoot, mBody: {} }); assert.notDeepEqual(kitScopeDefs('@media print{:root{--radius-1:4px}}'), { root: kitRoot, mBody: {} })
+  assert.notDeepEqual(kitScopeDefs('@property --radius-1{initial-value:4px}'), { root: kitRoot, mBody: {} }); assert.notDeepEqual(kitScopeDefs(':root{--radius-1:4px}.never{--sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:24px}'), { root: kitRoot, mBody: {} })
   const cssFiles = fs.readdirSync(path.join(root, 'ui'), { recursive: true })
     .map(f => String(f).split(path.sep).join('/'))
-    .filter(f => f.endsWith('.css') && f !== 'themes/base/kit.css')
-  assert.ok(cssFiles.length >= 10, `只掃到 ${cssFiles.length} 支其他 CSS，守門可能是空的`)
-  assert.deepEqual(tokenPropertyRegistrations(read('ui/themes/base/kit.css')), [], 'kit.css 不應以 @property 註冊 --radius-1／--sp-1～--sp-5，註冊會改變繼承、掏空 token 前提'); assert.deepEqual(btnRadiusRegistrations(read('ui/themes/base/kit.css')), [], 'kit.css 不應以 @property 註冊 --btn-radius，沒給 initial-value 的註冊也會改變繼承、掏空 skin-common 恰釘的 10px')
-  assert.doesNotMatch(maskCommentsAndStrings(read('ui/themes/base/kit.css')), /@import(?![\w-])/i, 'kit.css 不應以 @import 帶入未掃的樣式重定義 token')
+    .filter(f => /\.css$/i.test(f) && f !== 'themes/base/kit.css')
+  assert.ok(cssFiles.length >= 10, `只掃到 ${cssFiles.length} 支其他 CSS，守門可能是空的`); assert.deepEqual(tokenPropertyRegistrations(read('ui/themes/base/kit.css')), [], 'kit.css 不應以 @property 註冊 --radius-1／--sp-1～--sp-5，註冊會改變繼承、掏空 token 前提'); assert.deepEqual(btnRadiusRegistrations(read('ui/themes/base/kit.css')), [], 'kit.css 不應以 @property 註冊 --btn-radius，沒給 initial-value 的註冊也會改變繼承、掏空 skin-common 恰釘的 10px'); assert.equal(hasImport(read('ui/themes/base/kit.css')), false, 'kit.css 不應以 @import（含跳脫寫法）帶入未掃的樣式重定義 token')
   for (const f of cssFiles) {
     assert.deepEqual(radiusDefinitions(read(`ui/${f}`)), [], `ui/${f} 不應重定義 --radius-1`)
     assert.deepEqual(spDefinitions(read(`ui/${f}`)), [], `ui/${f} 不應重定義 --sp-1～--sp-5，間距 token 備援豁免靠這組定義`)
     assert.deepEqual(tokenPropertyRegistrations(read(`ui/${f}`)), [], `ui/${f} 不應以 @property 註冊 --radius-1／--sp-1～--sp-5，沒給 initial-value 的註冊也會改變繼承`); assert.deepEqual(btnRadiusRegistrations(read(`ui/${f}`)), [], `ui/${f} 不應以 @property 註冊 --btn-radius，沒給 initial-value 的註冊也會改變繼承、掏空 skin-common 恰釘的 10px`)
+    assert.equal(hasImport(read(`ui/${f}`)), false, `ui/${f} 不應以 @import（含跳脫寫法）轉一手載入 skin-common／kit 或帶入未掃的樣式重定義 token，新增 @import 要在同一張 PR 更新這支守門`)
   }
-  assert.deepEqual(tokenPropertyRegistrations('@property --radius-1{syntax:"*";inherits:false}'), ['--radius-1'])
+  const uiFiles = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/'))
+  const pageFiles = uiFiles.filter(f => /\.html$/i.test(f))
+  assert.ok(pageFiles.length >= 5, `只掃到 ${pageFiles.length} 支頁面，內嵌 style 前提可能是空的`)
+  for (const f of pageFiles) { const text = decodeNamedEntities(read(`ui/${f}`)).replace(/&#(\d+);?/g, (_, n) => String.fromCodePoint(Math.min(parseInt(n, 10), 0x10ffff))).replace(/&#[xX]([0-9a-fA-F]+);?/g, (_, h) => String.fromCodePoint(Math.min(parseInt(h, 16), 0x10ffff))); assert.deepEqual(radiusDefinitions(text), [], `ui/${f} 內嵌 style 不應重定義 --radius-1`); assert.deepEqual(spDefinitions(text), [], `ui/${f} 內嵌 style 不應重定義 --sp-1～--sp-5`); assert.deepEqual(tokenPropertyRegistrations(text), [], `ui/${f} 內嵌 style 不應以 @property 註冊 --radius-1／--sp-1～--sp-5`); assert.deepEqual(btnRadiusRegistrations(text), [], `ui/${f} 內嵌 style 不應以 @property 註冊 --btn-radius，沒給 initial-value 也會掏空恰釘的 10px`); assert.deepEqual(indirectDefs(text), [], `ui/${f} 內嵌 style 不應重定義 --btn-radius`); for (const m of text.matchAll(/\bstyle\s*=\s*"([^"]*)"|\bstyle\s*=\s*'([^']*)'|\bstyle\s*=\s*([^\s>]+)/gi)) { const decl = m[1] ?? m[2] ?? m[3]; assert.deepEqual(radiusDefinitions('.x{' + decl + '}'), [], `ui/${f} style 屬性不應重定義 --radius-1`); assert.deepEqual(spDefinitions('.x{' + decl + '}'), [], `ui/${f} style 屬性不應重定義 --sp-1～--sp-5`) } }
+  const tokenDefRe = /--(?:radius-1|sp-[1-5])\s*:/
+  for (const f of uiFiles.filter(f => /\.(?:mjs|js|html)$/i.test(f))) { const text = read(`ui/${f}`); assert.doesNotMatch(text, /setProperty\(\s*['"`]--(?:radius-1|sp-[1-5])['"`]/, `ui/${f} 不應用 setProperty 重定義 --radius-1／--sp-1～--sp-5`); assert.doesNotMatch(text, /--(?:radius|sp)-?['"`]?\s*\+|\+\s*['"`]--(?:radius|sp)-?/, `ui/${f} 不應用字串拼接組出 --radius-1／--sp-1～--sp-5 再 setProperty`); if (/\.(?:mjs|js)$/i.test(f)) assert.doesNotMatch(text, tokenDefRe, `ui/${f} 不應以 cssText／innerHTML 等字串定義 --radius-1／--sp-1～--sp-5`) }
+  for (const f of uiFiles.filter(f => /\.(?:mjs|js|html)$/i.test(f))) assert.equal(redefinesToken(read(`ui/${f}`)), false, `ui/${f} 不應以 setProperty／registerProperty／括號賦值等在執行期重定義 --radius-1／--sp-1～--sp-5／--btn-radius（字串拼接、atob、編碼、實體都算），新增要在同一張 PR 更新這支守門`)
+  assert.equal(redefinesToken('<style>:root{--radius-1:9px}</style>'), true, '頁面 style 區塊重定義要被抓到'); assert.equal(redefinesToken('<body style="--radius-1&#58;9px">'), true, 'style 屬性實體編碼重定義要被抓到'); assert.equal(redefinesToken("el.style.setProperty('--radius'+'-1','9px')"), true, '字串拼接 setProperty 重定義要被抓到'); assert.equal(radiusDefinitions('.x{' + decodeNamedEntities('--radius-1&colon;9px') + '}').length, 1, 'style 屬性命名實體 &colon; 重定義 --radius-1 要被掃到'); assert.equal(spDefinitions('.x{' + decodeNamedEntities('--sp-2&Tab;&colon;9px') + '}').length, 1, 'style 屬性命名實體 &Tab; 重定義 --sp-2 要被掃到'); assert.match("el.style.cssText='--radius-1:9px'", tokenDefRe, 'cssText 字串定義 --radius-1 要被掃到')
+  assert.match("el.style.cssText='--sp-2:9px'", tokenDefRe, 'cssText 字串定義 --sp-2 要被掃到'); assert.doesNotMatch("el.style.cssText='--radius-10:9px;--sp-9:9px'", tokenDefRe, 'cssText 字串定義 --radius-10／--sp-9 不誤殺'); assert.match("setProperty('--radius'+'-1','9px')", /--(?:radius|sp)-?['"`]?\s*\+/, 'setProperty 拼接組 token 名要被掃到')
+  assert.equal(radiusDefinitions('<style>:root{--radius-1:9px}</style>').length, 1, 'HTML 內嵌 style 重定義 --radius-1 要被掃到'); assert.equal(spDefinitions('<style>:root{--sp-2:9px}</style>').length, 1, 'HTML 內嵌 style 重定義 --sp-2 要被掃到')
+  assert.deepEqual(radiusDefinitions('.x{--radius-1:9px}'.replace('--radius-1', '--radius-10')), [], 'style 屬性掃描不誤殺 --radius-10'); assert.deepEqual(tokenPropertyRegistrations('@property --radius-1{syntax:"*";inherits:false}'), ['--radius-1'])
   assert.deepEqual(tokenPropertyRegistrations('@property --sp-2{syntax:"*";inherits:false}'), ['--sp-2'])
   assert.deepEqual(tokenPropertyRegistrations('/* @property --radius-1{inherits:false} */ .a{border-radius:var(--radius-1)}'), [])
   assert.deepEqual(tokenPropertyRegistrations('.a{content:"@property --radius-1"}'), [])
@@ -115,8 +93,13 @@ test('#2105 token 前提：kit.css 的 --radius-1 恰定義一處、在 :root �
   assert.deepEqual(tokenPropertyRegistrations('@propert\\79 --radius-1{inherits:false}'), ['--radius-1'], '跳脫 @property 關鍵字字尾遮罩後與變數名黏連，也要認出 token 註冊')
   assert.deepEqual(tokenPropertyRegistrations('@propert\\79\t--sp-2{inherits:false}'), ['--sp-2'])
   assert.deepEqual(tokenPropertyRegistrations('@PROPERT\\59 --sp-3{inherits:false}'), ['--sp-3']); assert.deepEqual(tokenPropertyRegistrations('@propert\\79\r\n--radius-1{inherits:false}'), ['--radius-1']); assert.deepEqual(tokenPropertyRegistrations('@property--radius-10{inherits:false}'), []); assert.deepEqual(tokenPropertyRegistrations('@propertyx--radius-1{inherits:false}'), [])
-  assert.match(maskCommentsAndStrings('@import url("evil.css");'), /@import(?![\w-])/i)
-  assert.doesNotMatch(maskCommentsAndStrings('/* @import url("evil.css"); */ .a{border-radius:6px}'), /@import(?![\w-])/i)
+  assert.equal(hasImport('@import url("evil.css");'), true)
+  assert.equal(hasImport('@\\69mport url("evil.css");'), true, '跳脫 @import 關鍵字也要認出')
+  assert.equal(hasImport('@impor\\74 "evil.css";'), true, '跳脫 @import 字尾也要認出')
+  assert.equal(hasImport('@\\000069mport "evil.css";'), true, '六位跳脫 @import 也要認出')
+  assert.equal(hasImport('/* @import url("evil.css"); */ .a{border-radius:6px}'), false)
+  assert.equal(hasImport('.a{content:"@import"}'), false, '字串裡的 @import 不算載入')
+  assert.equal(hasImport('@importx "evil.css";'), false, '@importx 不是 @import')
   const spDefs = spDefinitions(read('ui/themes/base/kit.css'))
   for (const [tok, value] of Object.entries(SP_TOKENS)) {
     assert.deepEqual(spDefs.filter(d => d.token === tok).map(d => d.value), [value], `${tok} 應在 kit.css 恰定義一次且為 ${value}`)
@@ -131,7 +114,6 @@ test('#2105 token 前提：kit.css 的 --radius-1 恰定義一處、在 :root �
   assert.deepEqual(radiusDefinitions('@propert\\79 --radius-1{initial-value:9px}'), [{ token: '--radius-1', value: '9px' }], '黏連形的 @property initial-value 也算 --radius-1 重定義')
   assert.deepEqual(propertyInitialValues('@propert\\79 --x{initial-value:4px}'), [{ name: '--x', value: '4px' }])
 })
-
 test('#2105 skin-common 圓角：宣告數恰釘（圓角 37 條、間距 50 條）、圓角值恰為實測序列、寫死 px 恰二十七處、等值 4px 寫死零處、非 px 白名單恰 50% 九處與 0 一處、間接圓角變數恰釘、間距寫死恰二十八處，新增寫死／非 px／間接引用都要更新守門', () => {
   const css = read('ui/themes/shared/skin-common.css')
   const found = scanRadius(css)
@@ -149,8 +131,10 @@ test('#2105 skin-common 圓角：宣告數恰釘（圓角 37 條、間距 50 條
   assert.deepEqual(indirectDefs('@propert\\79 --btn-radius{initial-value:4px}'), ['--btn-radius:4px'])
   assert.deepEqual(indirectDefs('@property --btn\\-radius{initial-value:4px}'), ['--btn-radius:4px']); assert.deepEqual(btnRadiusRegistrations('@property --btn-radius{syntax:"*";inherits:false}'), ['--btn-radius'], '間接圓角變數沒給 initial-value 的 @property 註冊也要被抓到，inherits:false 會掏空恰釘的 10px'); assert.deepEqual(btnRadiusRegistrations('@property --btn\\-radius{inherits:false}'), ['--btn-radius']); assert.deepEqual(btnRadiusRegistrations('@propert\\79 --btn-radius{inherits:false}'), ['--btn-radius']); assert.deepEqual(btnRadiusRegistrations('/* @property --btn-radius{inherits:false} */ .a{border-radius:var(--btn-radius)}'), []); assert.deepEqual(btnRadiusRegistrations('@property --btn-radius-2{inherits:false}'), [])
   assert.deepEqual(found.spacingPx.map(d => d.px), ['6px', '6px', '10px', '14px', '14px', '18px', '10px', '11px', '10px', '14px', '9px', '10px', '14px', '14px', '5px', '14px', '6px', '1px', '3px', '3px', '6px', '10px', '6px', '14px', '5px', '6px', '10px', '5px'], 'skin-common.css 間距寫死 px 應恰為實測二十八處，換值、換成非 px 單位或新增都要在同一張 PR 更新這支守門')
-  assert.deepEqual(found.spacing.map(d => `${d.prop}:${d.value}`), ['padding:6px var(--sp-2)', 'gap:6px', 'gap:var(--sp-2)', 'padding:var(--sp-2) 10px', 'padding:0 14px', 'padding:14px 18px', 'gap:10px', 'padding:11px var(--sp-4)', 'margin:0 var(--sp-2)', 'margin:10px var(--sp-3)', 'padding:var(--sp-3) 14px', 'gap:9px', 'padding:10px 14px', 'margin:0', 'padding:0', 'margin:0', 'padding:0 var(--sp-4)', 'column-gap:var(--sp-2)', 'gap:var(--sp-2)', 'padding:var(--sp-1) 14px var(--sp-1) 5px', 'gap:var(--sp-2)', 'padding:0', 'padding:var(--sp-2) 14px', 'padding:0 var(--sp-3)', 'padding:0 var(--sp-2)', 'margin:0', 'padding:0', 'padding:var(--sp-3) var(--sp-4)', 'margin-bottom:0', 'padding:6px var(--sp-2) 0', 'margin:0', 'padding:0', 'gap:1px', 'gap:0 var(--sp-1)', 'padding:0 3px', 'padding:0 0 0 3px', 'margin:6px 10px var(--sp-2)', 'gap:var(--sp-2)', 'padding:6px var(--sp-3)', 'margin:0', 'gap:var(--sp-2)', 'padding:var(--sp-1) 14px var(--sp-1) 5px', 'gap:0', 'padding:6px', 'gap:var(--sp-3)', 'padding:0 var(--sp-3)', 'padding:0 var(--chat-gap) var(--chat-gap)', 'column-gap:10px', 'column-gap:var(--sp-3)', 'gap:5px'], 'skin-common.css 間距宣告屬性與值應恰為實測四十九處，換成非 px 值、calc 縮放、引用其他變數或換屬性（clip-path／scroll 間距）都要在同一張 PR 更新這支守門')
-  assert.doesNotMatch(maskCommentsAndStrings(css), /@import(?![\w-])/i, 'skin-common.css 不應以 @import 帶入未掃的樣式')
+  assert.deepEqual(found.spacing.map(d => `${d.prop}:${d.value}`), ['padding:6px var(--sp-2)', 'gap:6px', 'gap:var(--sp-2)', 'padding:var(--sp-2) 10px', 'padding:0 14px', 'padding:14px 18px', 'gap:10px', 'padding:11px var(--sp-4)', 'margin:0 var(--sp-2)', 'margin:10px var(--sp-3)', 'padding:var(--sp-3) 14px', 'gap:9px', 'padding:10px 14px', 'margin:0', 'padding:0', 'margin:0', 'padding:0 var(--sp-4)', 'column-gap:var(--sp-2)', 'gap:var(--sp-2)', 'padding:var(--sp-1) 14px var(--sp-1) 5px', 'gap:var(--sp-2)', 'padding:0', 'padding:var(--sp-2) 14px', 'padding:0 var(--sp-3)', 'padding:0 var(--sp-2)', 'margin:0', 'padding:0', 'padding:var(--sp-3) var(--sp-4)', 'margin-bottom:0', 'padding:6px var(--sp-2) 0', 'margin:0', 'padding:0', 'gap:1px', 'gap:0 var(--sp-1)', 'padding:0 3px', 'padding:0 0 0 3px', 'margin:6px 10px var(--sp-2)', 'gap:var(--sp-2)', 'padding:6px var(--sp-3)', 'margin:0', 'gap:var(--sp-2)', 'padding:var(--sp-1) 14px var(--sp-1) 5px', 'gap:0', 'padding:6px', 'gap:var(--sp-3)', 'padding:0 var(--sp-3)', 'padding:0 var(--chat-gap) var(--chat-gap)', 'column-gap:10px', 'column-gap:var(--sp-3)', 'gap:5px'], 'skin-common.css 間距宣告屬性與值應恰為實測五十處，換成非 px 值、calc 縮放、引用其他變數或換屬性（clip-path／scroll 間距）都要在同一張 PR 更新這支守門')
+  assert.equal(hasImport(css), false, 'skin-common.css 不應以 @import（含跳脫寫法）帶入未掃的樣式')
+  assert.deepEqual(allCornerShapeProps(css), [], 'skin-common.css all／corner-shape 宣告應恰為實測零處（all:unset 會清掉圓角、corner-shape 會改圓角形狀），新增要在同一張 PR 更新這支守門')
+  assert.deepEqual(allCornerShapeProps('.a{all:unset}'), ['all']); assert.deepEqual(allCornerShapeProps('.a{corner-shape:squircle}'), ['corner-shape']); assert.deepEqual(allCornerShapeProps('.a{corner-top-left-shape:bevel}'), ['corner-top-left-shape'])
   assert.deepEqual(radiusVarRefs(css).filter(ref => ref !== '--radius-1'), [], 'skin-common 圓角宣告只准引用 var(--radius-1)，引用其他變數（跨檔定義的自訂變數、間距 --sp-*、字級 --fs-*）都算繞過圓角尺度')
   assert.deepEqual(radiusVarRefs('.a{border-radius:var(--brand-radius)}'), ['--brand-radius'])
   assert.deepEqual(radiusVarRefs('.a{border-radius:var(--sp-2)}'), ['--sp-2'])
@@ -159,8 +143,8 @@ test('#2105 skin-common 圓角：宣告數恰釘（圓角 37 條、間距 50 條
   assert.equal(scanRadius('.a{border-radius:1rem}').radius.length, 1, '非 px 圓角宣告也要被宣告數恰釘抓到')
   assert.deepEqual(scanRadius('.a{border-radius:1rem}').px, [], '非 px 圓角宣告不進寫死 px 清單，靠宣告數與宣告值恰釘擋')
   assert.equal(scanRadius('.a{scroll-margin-top:2rem}').spacing.length, 1, 'scroll 間距宣告也要被宣告數恰釘抓到')
+  assert.deepEqual(scanRadius('.a{-moz-border-radius:4px}').exact.map(d => d.px), ['4px'], '-moz- 前綴圓角也要掃')
 })
-
 test('#2105 圓角掃描規則：大小寫、小數、科學記號與開頭小數正規化，只有真 var(--radius-1) 的備援值不算寫死，其他 var() 備援與 calc() 裡的照算，四角分寫與廠商前綴、間距宣告含 grid-gap／scroll 間距的 px 一併擋，自訂變數間接寫死追定義、假 var 不豁免', () => {
   assert.deepEqual(scanRadius('.a{border-radius:4px}').exact.map(d => d.px), ['4px'])
   assert.deepEqual(scanRadius('.a{BORDER-RADIUS:4PX}').exact.map(d => d.px), ['4PX'])
@@ -232,24 +216,29 @@ test('#2105 圓角掃描規則：大小寫、小數、科學記號與開頭小�
   assert.deepEqual(scanRadius('.a{&:hover{border-radius:4px}}').exact.map(d => d.px), ['4px'])
   assert.deepEqual(scanRadius('.a{border-radius:var(--x,var(--radius-1,4px))}').exact, [])
 })
-
 test('#2105 載入 skin-common 的頁面都有以啟用中的 link 載入定義 token 的 kit.css', () => {
   const pagesDir = path.join(root, 'ui/pages')
   const pages = fs.readdirSync(pagesDir, { recursive: true })
-    .filter(f => String(f).endsWith('.html'))
+    .filter(f => /\.html$/i.test(String(f)))
     .map(f => String(f).split(path.sep).join('/'))
-  const loading = pages.filter(f => sheetLive(`pages/${f}`, read(`ui/pages/${f}`), 'themes/shared/skin-common.css')).sort()
+  const loading = pages.filter(f => sheetLoaded(`pages/${f}`, read(`ui/pages/${f}`), 'themes/shared/skin-common.css')).sort()
   assert.deepEqual(loading, ['askpass/askpass.html', 'chat/chat.html', 'list/list.html', 'login/login.html', 'onboard/onboard.html', 'panel/panel.html', 'setup-progress/setup-progress.html', 'toast/toast.html'], '載入 skin-common.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
+  const referencing = pages.filter(f => referencesSheet(`pages/${f}`, read(`ui/pages/${f}`))).sort()
+  assert.deepEqual(referencing, loading, '引用 skin-common.css 的頁面清單（含 @import／編碼／atob／字串拼接載入）應恰為 link 載入清單，新頁面以 @import 載入也要更新這支守門')
+  assert.equal(referencesSheet('pages/list/list.html', '<style>@import "../../themes/shared/skin-common.css"</style>'), true, '@import 載入要被引用清單抓到'); assert.equal(referencesSheet('pages/list/list.html', '<style>@import "../../themes/shared/skin-common\\2e css"</style>'), true, 'CSS 跳脫 @import 載入要被引用清單抓到')
+  for (const f of pages) assert.ok(!/@import[^;]*skin-common\.css/i.test(decodeRefs(read(`ui/pages/${f}`))), `ui/pages/${f} 不應以 @import 載入 skin-common.css，載入清單只認 link`)
+  const mentionFiles = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => /\.(?:css|mjs|js|html)$/i.test(f) && !referencing.map(r => 'pages/' + r).includes(f))
+  for (const f of mentionFiles) assert.ok(!/skin-common\.css/i.test(decodeRefs(stripLineComments(read(`ui/${f}`).replace(/\/\*[\s\S]*?\*\//g, ''))).replace(/['"`+$\s{}]/g, '')), `ui/${f} 提及或以 JS／@import 載入 skin-common.css（編碼、atob 與字串拼接都算，註釋提及不算），要先更新這支守門的載入判定`)
   for (const f of loading) {
     assert.ok(loadsKitCss(read(`ui/pages/${f}`)), `${f} 用了 var(--radius-1) 卻沒以 link href 載入 kit.css`)
     assert.ok(sheetLive(`pages/${f}`, read(`ui/pages/${f}`), 'themes/base/kit.css'), `${f} 的 kit.css 連結要是啟用中的 stylesheet（rel 含 stylesheet 且非 alternate、無 disabled、media 缺省或 all／screen、href 解析後恰為 themes/base/kit.css）`)
   }
   assert.equal(sheetLive('pages/chat/chat.html', '<link rel="stylesheet" href="../../themes/shared/./skin-common.css">', 'themes/shared/skin-common.css'), true)
-  assert.equal(sheetLive('pages/chat/chat.html', '<link rel="stylesheet" href="../../themes&#47;shared&#47;skin-common.css">', 'themes/shared/skin-common.css'), true)
+  assert.equal(sheetLive('pages/chat/chat.html', '<link rel="stylesheet" href="../../themes/shared&#47;skin-common.css">', 'themes/shared/skin-common.css'), true)
   assert.equal(sheetLive('pages/chat/chat.html', '<!-- <link rel="stylesheet" href="../../themes/shared/skin-common.css"> -->', 'themes/shared/skin-common.css'), false)
   assert.equal(sheetLive('pages/chat/chat.html', '<link rel="stylesheet" href="../../themes/shared/skin-common.css.evil">', 'themes/shared/skin-common.css'), false)
   assert.equal(sheetLive('pages/chat/chat.html', '<link rel="stylesheet" href="../../themes/shared/skin-common.css" href="../../themes/base/kit.css">', 'themes/base/kit.css'), false, '重複 href 瀏覽器只取第一個，後面藏的 kit.css 不算載入')
-  for (const fake of ['<link rel="stylesheet" media="not all" href="../../themes/base/kit.css">', '<link rel="alternate stylesheet" href="../../themes/base/kit.css">', '<link rel="preload" href="../../themes/base/kit.css">', '<link rel="stylesheet" disabled href="../../themes/base/kit.css">', '<link rel="stylesheet" href="../../evil/themes/base/kit.css">', '<link rel="stylesheet" type="text/plain" href="../../themes/base/kit.css">', '<script>const s = "<link rel=stylesheet href=../../themes/base/kit.css>"</script>', '<textarea><link rel="stylesheet" href="../../themes/base/kit.css"></textarea>', '<div title="<link rel=stylesheet href=../../themes/base/kit.css>"></div>', '<noscript><link rel="stylesheet" href="../../themes/base/kit.css"></noscript>', '<script><link rel="stylesheet" href="../../themes/base/kit.css">', '<script><link rel="stylesheet" href="../../themes/base/kit.css"></script/>', '<textarea><link rel="stylesheet" href="../../themes/base/kit.css">', '<plaintext><link rel="stylesheet" href="../../themes/base/kit.css">', '<link rel="stylesheet" href="themes/base/kit.css"><base href="../../">', '<base href=""><base href="../../"><link rel="stylesheet" href="themes/base/kit.css">', '<base href><base href="../../"><link rel="stylesheet" href="themes/base/kit.css">', '<base href=" "><base href="../../"><link rel="stylesheet" href="themes/base/kit.css">', '<script><base href="../../"></script><link rel="stylesheet" href="themes/base/kit.css">', '<plaintext/><link rel="stylesheet" href="../../themes/base/kit.css">', '<script/><link rel="stylesheet" href="../../themes/base/kit.css">', '<link-x rel="stylesheet" href="../../themes/base/kit.css">', '<base-x href="../../"><link rel="stylesheet" href="themes/base/kit.css">', '<svg><link rel="stylesheet" href="../../themes/base/kit.css"></svg>', '<math><link rel="stylesheet" href="../../themes/base/kit.css"></math>', '<svg><base href="../../"></svg><link rel="stylesheet" href="themes/base/kit.css">', '<math><base href="../../"></math><link rel="stylesheet" href="themes/base/kit.css">', '<svg><g><link rel="stylesheet" href="../../themes/base/kit.css"></g></svg>', '<svg><foreignObject></foreignObject><link rel="stylesheet" href="../../themes/base/kit.css"></svg>', '<svg><foreignObject/><link rel="stylesheet" href="../../themes/base/kit.css"></svg>', '<math><annotation-xml><link rel="stylesheet" href="../../themes/base/kit.css"></annotation-xml></math>', '<math><annotation-xml encoding="application/mathml+xml"><link rel="stylesheet" href="../../themes/base/kit.css"></annotation-xml></math>', '<svg><foreignObject><svg><link rel="stylesheet" href="../../themes/base/kit.css"></svg></foreignObject></svg>', '<svg><![CDATA[<link rel="stylesheet" href="../../themes/base/kit.css">]]></svg>', '<svg data-x=">"><link rel="stylesheet" href="../../themes/base/kit.css"></svg>', '<svg><script></svg></script><link rel="stylesheet" href="../../themes/base/kit.css"></svg>', '<svg><!-- </svg> --><link rel="stylesheet" href="../../themes/base/kit.css"></svg>', '<svg><font><link rel="stylesheet" href="../../themes/base/kit.css"></font></svg>', '<math><mi></mi><link rel="stylesheet" href="../../themes/base/kit.css"></math>', '<math><annotation-xml encoding="text/html"/><link rel="stylesheet" href="../../themes/base/kit.css"></math>', '<math><annotation-xml data-encoding="text/html"><link rel="stylesheet" href="../../themes/base/kit.css"></annotation-xml></math>', '<svg><font data-color="red"><link rel="stylesheet" href="../../themes/base/kit.css"></font></svg>', '<svg/ ><link rel="stylesheet" href="../../themes/base/kit.css"></svg>', '<svg a=b/><link rel="stylesheet" href="../../themes/base/kit.css"></svg>']) {
+  for (const fake of ['<link rel="stylesheet" media="not all" href="../../themes/base/kit.css">', '<link rel="alternate stylesheet" href="../../themes/base/kit.css">', '<link rel="preload" href="../../themes/base/kit.css">', '<link rel="stylesheet" disabled href="../../themes/base/kit.css">', '<link rel="stylesheet" href="../../evil/themes/base/kit.css">', '<link rel="stylesheet" type="text/plain" href="../../themes/base/kit.css">', '<script>const s = "<link rel=stylesheet href=../../themes/base/kit.css>"</script>', '<textarea><link rel="stylesheet" href="../../themes/base/kit.css"></textarea>', '<div title="<link rel=stylesheet href=../../themes/base/kit.css>"></div>', '<noscript><link rel="stylesheet" href="../../themes/base/kit.css"></noscript>', '<script><link rel="stylesheet" href="../../themes/base/kit.css">', '<script><link rel="stylesheet" href="../../themes/base/kit.css"></script/>', '<textarea><link rel="stylesheet" href="../../themes/base/kit.css">', '<plaintext><link rel="stylesheet" href="../../themes/base/kit.css">', '<link rel="stylesheet" href="themes/base/kit.css"><base href="../../">', '<base href=""><base href="../../"><link rel="stylesheet" href="themes/base/kit.css">', '<base href><base href="../../"><link rel="stylesheet" href="themes/base/kit.css">', '<base href=" "><base href="../../"><link rel="stylesheet" href="themes/base/kit.css">', '<script><base href="../../"></script><link rel="stylesheet" href="themes/base/kit.css">', '<plaintext/><link rel="stylesheet" href="../../themes/base/kit.css">', '<script/><link rel="stylesheet" href="../../themes/base/kit.css">', '<link-x rel="stylesheet" href="../../themes/base/kit.css">', '<base-x href="../../"><link rel="stylesheet" href="themes/base/kit.css">', '<svg><link rel="stylesheet" href="../../themes/base/kit.css"></svg>', '<math><link rel="stylesheet" href="../../themes/base/kit.css"></math>', '<svg><base href="../../"></svg><link rel="stylesheet" href="themes/base/kit.css">', '<math><base href="../../"></math><link rel="stylesheet" href="themes/base/kit.css">', '<svg><g><link rel="stylesheet" href="../../themes/base/kit.css"></g></svg>', '<svg><foreignObject></foreignObject><link rel="stylesheet" href="../../themes/base/kit.css"></svg>', '<svg><foreignObject/><link rel="stylesheet" href="../../themes/base/kit.css"></svg>', '<math><annotation-xml><link rel="stylesheet" href="../../themes/base/kit.css"></annotation-xml></math>', '<math><annotation-xml encoding="application/mathml+xml"><link rel="stylesheet" href="../../themes/base/kit.css"></annotation-xml></math>', '<svg><foreignObject><svg><link rel="stylesheet" href="../../themes/base/kit.css"></svg></foreignObject></svg>', '<svg><![CDATA[<link rel="stylesheet" href="../../themes/base/kit.css">]]></svg>', '<svg data-x=">"><link rel="stylesheet" href="../../themes/base/kit.css"></svg>', '<svg><!-- </svg> --><link rel="stylesheet" href="../../themes/base/kit.css"></svg>', '<svg><font><link rel="stylesheet" href="../../themes/base/kit.css"></font></svg>', '<math><mi></mi><link rel="stylesheet" href="../../themes/base/kit.css"></math>', '<math><annotation-xml encoding="text/html"/><link rel="stylesheet" href="../../themes/base/kit.css"></math>', '<math><annotation-xml data-encoding="text/html"><link rel="stylesheet" href="../../themes/base/kit.css"></annotation-xml></math>', '<svg><font data-color="red"><link rel="stylesheet" href="../../themes/base/kit.css"></font></svg>', '<svg/ ><link rel="stylesheet" href="../../themes/base/kit.css"></svg>', '<svg a=b/><link rel="stylesheet" href="../../themes/base/kit.css"></svg>']) {
     assert.equal(sheetLive('pages/chat/chat.html', fake, 'themes/base/kit.css'), false, fake)
   }
   assert.equal(sheetLive('pages/chat/chat.html', '<link rel="stylesheet" type="text/css" href="../../themes/base/kit.css">', 'themes/base/kit.css'), true)
@@ -259,12 +248,22 @@ test('#2105 載入 skin-common 的頁面都有以啟用中的 link 載入定義 
   assert.equal(sheetLive('pages/chat/chat.html', '<link rel="styleshee&#116;" href="../../themes/shared/skin-common.css">', 'themes/shared/skin-common.css'), true)
   assert.equal(sheetLive('pages/chat/chat.html', '<base href="../../"><link rel="stylesheet" href="themes/shared/skin-common.css">', 'themes/shared/skin-common.css'), true)
   assert.equal(sheetLive('pages/chat/chat.html', '<base href="https://evil.example/"><link rel="stylesheet" href="themes/base/kit.css">', 'themes/base/kit.css'), false)
+  for (const sneaky of ['<link rel="stylesheet" media="(min-width:0px)" href="../../themes/shared/skin-common.css">', '<link rel="stylesheet" media="print" href="../../themes/shared/skin-common.css">', '<link id="narrow-phone-page-css" rel="stylesheet" media="not all" href="../../themes/shared/skin-common.css">', '<style>@import "../../themes/shared/skin-common.css";</style>', '<style media="print">@import url(../../themes/shared/skin-common.css) print;</style>', '<style>@import "../../themes%2fshared%2fskin-common.css";</style>', '<link rel="stylesheet" href="../../themes%2fshared%2fskin-common.css">', '<link rel="stylesheet" href="../../themes%2Fshared%2Fskin-common%2Ecss">']) { assert.equal(sheetLoaded('pages/chat/chat.html', sneaky, 'themes/shared/skin-common.css'), true, 'skin-common 載入偵測要放寬（stylesheet link 不論 media、掃 <style> @import、href segment percent-decode），新頁面這樣載入卻沒 kit 要紅：' + sneaky); assert.equal(sheetLive('pages/chat/chat.html', sneaky, 'themes/base/kit.css'), false, '無 kit 時 kit 啟用判定維持嚴格：' + sneaky) }
+  for (const fake of ['<!-- <style>@import "../../themes/shared/skin-common.css";</style> -->', '<script>const s = "<style>@import \\"../../themes/shared/skin-common.css\\";</style>"</script>', '<textarea><style>@import "../../themes/shared/skin-common.css";</style></textarea>', '<style>/* @import "../../themes/shared/skin-common.css"; */</style>', '<style>@import "../../themes/shared/skin-common.css.evil";</style>']) assert.equal(sheetLoaded('pages/chat/chat.html', fake, 'themes/shared/skin-common.css'), false, fake)
   assert.equal(sheetLive('pages/chat/chat.html', '<script>1</script/><link rel="stylesheet" href="../../themes/base/kit.css">', 'themes/base/kit.css'), true, '</script/> 是 raw text 的合適結束標籤，之後的真 link 要算載入')
   assert.equal(sheetLive('pages/chat/chat.html', '<link rel="stylesheet" href="../../themes/shared/skin-common.css"><plaintext>', 'themes/shared/skin-common.css'), true, 'plaintext 之前的真 link 要算載入')
+  assert.equal(sheetLive('pages/chat/chat.html', '<link rel="x\u00a0stylesheet" href="../../themes/base/kit.css">', 'themes/base/kit.css'), false, 'rel 內 NBSP 不是 HTML 空白，假連結不算啟用（共用 sheetLive）')
+  assert.equal(sheetLive('pages/chat/chat.html', '<template><template></template><link rel="stylesheet" href="../../themes/base/kit.css"></template>', 'themes/base/kit.css'), false, '巢狀 template 內的假連結不算啟用（共用 sheetLive）')
+  assert.equal(sheetLive('pages/chat/chat.html', '<link rel="stylesheet" media="print, screen" href="../../themes/base/kit.css">', 'themes/base/kit.css'), true, 'media 清單含 screen 的真連結算啟用（共用 sheetLive）')
+  assert.equal(sheetLive('pages/chat/chat.html', '<link rel="stylesheet" type="" href="../../themes/base/kit.css">', 'themes/base/kit.css'), true, 'type 空值的真連結算啟用（共用 sheetLive）')
+  assert.equal(sheetLive('pages/chat/chat.html', '<link rel="&Tab;stylesheet" href="../../themes/base/kit.css">', 'themes/base/kit.css'), true, 'rel 內 &Tab; 實體的真連結算啟用（共用 sheetLive）')
+  assert.equal(sheetLive('pages/chat/chat.html', '<link rel="stylesheet" href="\x01../../themes/base/kit.css">', 'themes/base/kit.css'), true, 'href 開頭 C0 控制字元會被 URL 解析剝掉，真連結算啟用（共用 sheetLive）')
+  assert.equal(sheetLive('pages/chat/chat.html', '<svg><script></svg></script><link rel="stylesheet" href="../../themes/base/kit.css"></svg>', 'themes/base/kit.css'), true, 'svg 內 script 的 </svg> 先關掉 svg，之後的 link 是 HTML 真連結（共用 sheetLive，舊本地版誤判）')
+  assert.equal(sheetLive('pages/chat/chat.html', '<math><annotation-xml encoding=" TEXT/HTML "><link rel="stylesheet" href="../../themes/base/kit.css"></annotation-xml></math>', 'themes/base/kit.css'), false, 'annotation-xml encoding 前後空白不算 text/html 整合點（共用 sheetLive，舊本地版誤判）')
+  for (const sneakyImport of ['<style>@\\69mport "../../themes/shared/skin-common.css";</style>', '<style>@impor\\74 "../../themes/shared/skin-common.css";</style>', '<style>@import "\x01../../themes/shared/skin-common.css";</style>', '<style>@import url(../../themes/shared/skin-common\\.css);</style>']) assert.equal(sheetLoaded('pages/chat/chat.html', sneakyImport, 'themes/shared/skin-common.css'), true, '跳脫／C0 的 style @import 載入 skin-common 要被放寬偵測抓到：' + sneakyImport)
   assert.equal(sheetLive('pages/chat/chat.html', '<base target="_blank"><base href="../../"><link rel="stylesheet" href="themes/shared/skin-common.css">', 'themes/shared/skin-common.css'), true, '沒 href 的 base 不算，要認第一個帶 href 的')
-  for (const real of ['<script-x><link rel="stylesheet" href="../../themes/base/kit.css"></script-x>', '<plaintext-x></plaintext-x><link rel="stylesheet" href="../../themes/base/kit.css">', '<div title="<plaintext>"></div><link rel="stylesheet" href="../../themes/base/kit.css">', '<link rel="stylesheet" href="themes/base/kit.css"><base href="../../"><link rel="stylesheet" href="themes/base/kit.css">', '<svg><foreignObject><link rel="stylesheet" href="../../themes/base/kit.css"></foreignObject></svg>', '<math><annotation-xml encoding="text/html"><link rel="stylesheet" href="../../themes/base/kit.css"></annotation-xml></math>', "<math><annotation-xml encoding='application/xhtml+xml'><link rel=stylesheet href=../../themes/base/kit.css></annotation-xml></math>", '<svg></svg><link rel="stylesheet" href="../../themes/base/kit.css">', '<math></math><link rel="stylesheet" href="../../themes/base/kit.css">', '<svg/><link rel="stylesheet" href="../../themes/base/kit.css">', '<svg><foreignObject><base href="../../"><link rel="stylesheet" href="themes/base/kit.css"></foreignObject></svg>', '<math><annotation-xml encoding="text/html"><base href="../../"><link rel="stylesheet" href="themes/base/kit.css"></annotation-xml></math>', '<svg><foreignObject><svg></svg><link rel="stylesheet" href="../../themes/base/kit.css"></foreignObject></svg>', '<svg><desc><link rel="stylesheet" href="../../themes/base/kit.css"></desc></svg>', '<math><mi><link rel="stylesheet" href="../../themes/base/kit.css"></mi></math>', '<svg><p><link rel="stylesheet" href="../../themes/base/kit.css">', '<div title="<svg>"><link rel="stylesheet" href="../../themes/base/kit.css"></div>', '<script>const s = "<svg>"</script><link rel="stylesheet" href="../../themes/base/kit.css">', '<!-- <svg> --><link rel="stylesheet" href="../../themes/base/kit.css">', '<svg><font color="red"><link rel="stylesheet" href="../../themes/base/kit.css">', '<svg><FOREIGNOBJECT><link rel="stylesheet" href="../../themes/base/kit.css"></FOREIGNOBJECT></svg>', '<math><annotation-xml encoding=" TEXT/HTML "><link rel="stylesheet" href="../../themes/base/kit.css"></annotation-xml></math>']) assert.equal(sheetLive('pages/chat/chat.html', real, 'themes/base/kit.css'), true, real)
+  for (const real of ['<script-x><link rel="stylesheet" href="../../themes/base/kit.css"></script-x>', '<plaintext-x></plaintext-x><link rel="stylesheet" href="../../themes/base/kit.css">', '<div title="<plaintext>"></div><link rel="stylesheet" href="../../themes/base/kit.css">', '<link rel="stylesheet" href="themes/base/kit.css"><base href="../../"><link rel="stylesheet" href="themes/base/kit.css">', '<svg><foreignObject><link rel="stylesheet" href="../../themes/base/kit.css"></foreignObject></svg>', '<math><annotation-xml encoding="text/html"><link rel="stylesheet" href="../../themes/base/kit.css"></annotation-xml></math>', "<math><annotation-xml encoding='application/xhtml+xml'><link rel=stylesheet href=../../themes/base/kit.css></annotation-xml></math>", '<svg></svg><link rel="stylesheet" href="../../themes/base/kit.css">', '<math></math><link rel="stylesheet" href="../../themes/base/kit.css">', '<svg/><link rel="stylesheet" href="../../themes/base/kit.css">', '<svg><foreignObject><base href="../../"><link rel="stylesheet" href="themes/base/kit.css"></foreignObject></svg>', '<math><annotation-xml encoding="text/html"><base href="../../"><link rel="stylesheet" href="themes/base/kit.css"></annotation-xml></math>', '<svg><foreignObject><svg></svg><link rel="stylesheet" href="../../themes/base/kit.css"></foreignObject></svg>', '<svg><desc><link rel="stylesheet" href="../../themes/base/kit.css"></desc></svg>', '<math><mi><link rel="stylesheet" href="../../themes/base/kit.css"></mi></math>', '<svg><p><link rel="stylesheet" href="../../themes/base/kit.css">', '<div title="<svg>"><link rel="stylesheet" href="../../themes/base/kit.css"></div>', '<script>const s = "<svg>"</script><link rel="stylesheet" href="../../themes/base/kit.css">', '<!-- <svg> --><link rel="stylesheet" href="../../themes/base/kit.css">', '<svg><font color="red"><link rel="stylesheet" href="../../themes/base/kit.css">', '<svg><FOREIGNOBJECT><link rel="stylesheet" href="../../themes/base/kit.css"></FOREIGNOBJECT></svg>']) assert.equal(sheetLive('pages/chat/chat.html', real, 'themes/base/kit.css'), true, real)
 })
-
 test('#2105 kit.css 載入判定：註釋裡的假連結、data-href、假檔名與純文字不算載入，真 link 才算', () => {
   assert.equal(loadsKitCss('<!-- themes/base/kit.css -->'), false)
   assert.equal(loadsKitCss('<!-- <link rel="stylesheet" href="../../themes/base/kit.css"> -->'), false)
@@ -278,15 +277,16 @@ test('#2105 kit.css 載入判定：註釋裡的假連結、data-href、假檔名
   assert.equal(loadsKitCss('<link rel="stylesheet" href="../../themes/base/kit.css"/>'), true)
   assert.equal(loadsKitCss('<link rel=stylesheet href=../../themes/base/kit.css />'), true)
 })
-
 test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整釘住且不准本地遮蔽，假匯入藏在註釋／字串／模板字串也不算，RADIUS_TOKENS 凍結不可改值', () => {
   const text = read('test/ui/token-radius-skin-common-2105.test.mjs')
   assert.doesNotMatch(text, /\.includes\(\s*['"]themes\/base\/kit\.css['"]\s*\)/, 'skin-common 圓角守門不准用字串包含判定 kit.css 載入')
   assert.equal(Object.isFrozen(RADIUS_TOKENS), true, 'RADIUS_TOKENS 要凍結，不准改值繞過 token 前提')
+  assert.equal(Object.isFrozen(SP_TOKENS), true, 'SP_TOKENS 要凍結，不准改值繞過間距 token 前提')
+  assert.deepEqual(SP_TOKENS, { '--sp-1': '4px', '--sp-2': '8px', '--sp-3': '12px', '--sp-4': '16px', '--sp-5': '24px' })
   assert.deepEqual(RADIUS_TOKENS, { '--radius-1': '4px' })
   assert.throws(() => { RADIUS_TOKENS['--radius-1'] = '9px' }, TypeError, '改 RADIUS_TOKENS 的值要丟錯')
   assert.equal(RADIUS_TOKENS['--radius-1'], '4px')
-  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + GUARD_IMPORT + '\n' + SPACING_IMPORT
+  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\n' + SPACING_IMPORT
   assert.deepEqual(importViolations(text), [], 'skin-common 圓角守門要完整匯入共用掃描器與 loadsKitCss 且不准本地遮蔽')
   assert.deepEqual(importViolations(exactImports), [], '正常完整匯入行要通過')
   for (const exact of EXACT_IMPORTS) {
@@ -308,7 +308,7 @@ test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整
     n => 'const g = ({' + n + '}) => ' + n, n => 'try {} catch (' + n + ') {}', n => 'try {} catch ({' + n + '}) {}', n => 'const x = 1, ' + n + ' = evil',
     n => 'const o = { m(' + n + ') {} }', n => 'const ' + n.replace('a', '\\u0061') + ' = evil', n => 'const \\u{' + n.codePointAt(0).toString(16) + '}' + n.slice(1) + ' = evil', n => 'import {x as ' + n + "} from './evil.mjs'",
   ]
-  for (const banned of ['scanRadius', 'loadsKitCss']) {
+  for (const banned of ['scanRadius', 'loadsKitCss', 'hasImport', 'sheetLoaded', 'radiusVarRefs', 'importViolations', 'decodeRefs', 'stripLineComments', 'referencesSheet', 'redefinesToken', 'allCornerShapeProps', 'indirectDefs', 'btnRadiusRegistrations', 'decodeLooseEntities', 'LOOSE_ENTITIES', 'assert']) {
     for (const make of bypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(banned)), [], banned + ' 繞法要被抓到：' + make(banned))
     }
@@ -336,7 +336,7 @@ test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整
     n => 'using other = evil, ' + n + ' = evil2', n => 'for (using ' + n + ' of evil) {}',
     n => '{ using ' + n + ' = evil; }', n => 'async function f() { await using ' + n + ' = evil; }',
   ]
-  for (const banned of ['scanRadius', 'loadsKitCss']) {
+  for (const banned of ['scanRadius', 'loadsKitCss', 'hasImport', 'sheetLoaded', 'radiusVarRefs', 'importViolations', 'decodeRefs', 'stripLineComments', 'referencesSheet', 'redefinesToken', 'allCornerShapeProps', 'indirectDefs', 'btnRadiusRegistrations', 'decodeLooseEntities', 'LOOSE_ENTITIES', 'assert']) {
     for (const make of [...regexBypasses, ...computedBypasses, ...usingBypasses]) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(banned)), [], banned + ' 繞法要被抓到：' + make(banned))
     }
@@ -368,7 +368,7 @@ test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整
     n => 'class C { static { const ' + n + ' = evil } }', n => 'const o = {[(' + n + ') => ' + n + ']: 1}',
     n => 'let q /*c*/ /"/.test(s); const ' + n + ' = evil', n => 'using /*c*/ ' + n + ' = evil',
   ]
-  for (const banned of ['scanRadius', 'loadsKitCss']) {
+  for (const banned of ['scanRadius', 'loadsKitCss', 'hasImport', 'sheetLoaded', 'radiusVarRefs', 'importViolations', 'decodeRefs', 'stripLineComments', 'referencesSheet', 'redefinesToken', 'allCornerShapeProps', 'indirectDefs', 'btnRadiusRegistrations', 'decodeLooseEntities', 'LOOSE_ENTITIES', 'assert']) {
     for (const make of moreBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(banned)), [], banned + ' 繞法要被抓到：' + make(banned))
     }
@@ -400,7 +400,7 @@ test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整
     n => "class C { static {} ['m'](" + n + ') {} }', n => 'class C { static {} *m(' + n + ') {} }',
     n => 'class C { a() {} [`m${x}`](' + n + ') {} }', n => "class C { a() {} static ['m'](" + n + ') {} }',
   ]
-  for (const banned of ['scanRadius', 'loadsKitCss']) {
+  for (const banned of ['scanRadius', 'loadsKitCss', 'hasImport', 'sheetLoaded', 'radiusVarRefs', 'importViolations', 'decodeRefs', 'stripLineComments', 'referencesSheet', 'redefinesToken', 'allCornerShapeProps', 'indirectDefs', 'btnRadiusRegistrations', 'decodeLooseEntities', 'LOOSE_ENTITIES', 'assert']) {
     for (const make of asiBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(banned)), [], banned + ' 繞法要被抓到：' + make(banned))
     }
@@ -414,7 +414,7 @@ test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整
       n => 'class C { x = 1 //c' + lt + ' m(' + n + ') {} }', n => '// const ' + n + ' = evil' + lt + 'const ' + n + ' = evil',
       n => 'const ' + n + lt + '= evil', n => 'class C { x = 1 /*c' + lt + 'c*/ *m(' + n + ') {} }',
     ]
-    for (const banned of ['scanRadius', 'loadsKitCss']) for (const make of ltBypasses) {
+    for (const banned of ['scanRadius', 'loadsKitCss', 'hasImport', 'sheetLoaded', 'radiusVarRefs', 'importViolations', 'decodeRefs', 'stripLineComments', 'referencesSheet', 'redefinesToken', 'allCornerShapeProps', 'indirectDefs', 'btnRadiusRegistrations', 'decodeLooseEntities', 'LOOSE_ENTITIES', 'assert']) for (const make of ltBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(banned)), [], banned + ' 換行字元繞法要被抓到：' + JSON.stringify(make(banned)))
     }
     assert.deepEqual(importViolations(EXACT_IMPORTS.join(lt) + lt + 'const x = 1'), [], '換行字元分隔的完整匯入行要通過')
@@ -492,7 +492,7 @@ test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整
   for (const code of innocent) {
     assert.deepEqual(importViolations(exactImports + '\n' + code), [], '正常寫法不誤殺：' + code)
   }
-  for (const banned of ['scanRadius', 'loadsKitCss']) for (const value of ['{}', 'function() {}', 'class {}', '() => {}']) for (const sep of ['\n', ' ', '\r', '\u2028']) for (const cont of ["['m'](", '*m(', '`t`(']) {
+  for (const banned of ['scanRadius', 'loadsKitCss', 'hasImport', 'sheetLoaded', 'radiusVarRefs', 'importViolations', 'decodeRefs', 'stripLineComments', 'referencesSheet', 'redefinesToken', 'allCornerShapeProps', 'indirectDefs', 'btnRadiusRegistrations', 'decodeLooseEntities', 'LOOSE_ENTITIES', 'assert']) for (const value of ['{}', 'function() {}', 'class {}', '() => {}']) for (const sep of ['\n', ' ', '\r', '\u2028']) for (const cont of ["['m'](", '*m(', '`t`(']) {
     const code = 'class C { x = ' + value + sep + cont + banned + ') }'
     assert.deepEqual(importViolations(exactImports + '\n' + code), [], '欄位值延續呼叫不誤殺：' + JSON.stringify(code))
   }
