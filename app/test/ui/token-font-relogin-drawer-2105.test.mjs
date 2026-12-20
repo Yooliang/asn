@@ -47,7 +47,7 @@ const fontVarRefs = css => scanFont(css).font.flatMap(d => {
 })
 
 const unescapeCss = css => css.replace(/\\([0-9a-fA-F]{1,6}[ \t\n\r\f]?|.)/g, (_, esc) => /^[0-9a-fA-F]/.test(esc) ? String.fromCodePoint(parseInt(esc, 16)) : esc)
-const decodeHtmlRefs = text => text.replace(/&#x([0-9a-fA-F]+);?/g, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);?/g, (_, d) => String.fromCodePoint(Number(d))).replace(/%2e/gi, '.')
+const decodeHtmlRefs = text => text.replace(/&#x([0-9a-fA-F]+);?/g, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);?/g, (_, d) => String.fromCodePoint(Number(d))).replace(/&(hyphen|colon|semi|sol|period|percnt);/gi, (_, n) => ({ hyphen: '-', colon: ':', semi: ';', sol: '/', period: '.', percnt: '%' })[n.toLowerCase()]).replace(/%([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
 
 const fontValueOk = d => {
   const v = d.value.trim().replace(/\s+/g, ' ')
@@ -75,7 +75,7 @@ test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m
   assert.ok(cssFiles.length >= 10, `只掃到 ${cssFiles.length} 支其他 CSS，守門可能是空的`)
   for (const f of cssFiles) {
     assert.deepEqual(fsDefinitions(read(`ui/${f}`)), [], `ui/${f} 不應重定義 --fs-1～--fs-4`)
-    assert.deepEqual(spDefinitions(read(`ui/${f}`)), [], `ui/${f} 不應重定義 --sp-1～--sp-5，間距 token 備援豁免靠這組定義`)
+    assert.deepEqual(spDefinitions(read(`ui/${f}`)), [], `ui/${f} 不應重定義 --sp-1～--sp-5，間距 token 備援豁免靠這組定義`); assert.doesNotMatch(unescapeCss(maskCommentsAndStrings(read(`ui/${f}`))), /@import\b/i, `ui/${f} 不准 @import 外部樣式（含 data: 編碼重定義 token）`)
   }
   const spDefs = spDefinitions(read('ui/themes/base/kit.css'))
   for (const [tokenName, value] of Object.entries(SP_TOKENS)) {
@@ -124,15 +124,15 @@ test('#2105 relogin-drawer 字級：宣告數恰釘（字級 8 條、間距 9 �
   assert.deepEqual(fontVarRefs('.a{--x:var(--sp-5);font-size:var(--x)}'), ['--x'])
   assert.deepEqual(fontVarRefs('.a{font-size:var(--fs\\-3)}'), ['--fs-3'])
   assert.deepEqual(fontVarRefs('.a{font-size:xvar(--brand-size)}'), [])
-  const bannedDecl = /@import\b|(?:^|[;{}])[ \t\n\r\f]*(?:zoom|all|size-adjust|font-size-adjust)[ \t\n\r\f]*:/i
+  const bannedDecl = /@import\b|(?:^|[;{}])[ \t\n\r\f]*(?:zoom|all|size-adjust|font-size-adjust|font-stretch|font-variation-settings|word-spacing|border-spacing)[ \t\n\r\f]*:/i
   assert.doesNotMatch(unescapeCss(maskCommentsAndStrings(css)), bannedDecl, 'relogin-drawer.css 不准 @import 外部樣式、zoom／all 重置／size-adjust／font-size-adjust 縮放文字，這些不在字級掃描白名單內')
   assert.doesNotMatch(unescapeCss(maskCommentsAndStrings(read('ui/themes/base/kit.css'))), /@import\b/i, 'kit.css 不准 @import 外部樣式掏空 token 前提')
-  for (const bad of ['@import "data:text/css,:root%7B--fs-3:99px%7D";', ':root{zoom:2}', '.a{all:unset}', '@font-face{size-adjust:200%}', '.a{font-size-adjust:2}', '@\\69mport "x.css";', '.a{z\\6fom:2}', '.a{\\61ll:unset}', '.a{font-size-adjus\\74:2}']) assert.match(unescapeCss(maskCommentsAndStrings(bad)), bannedDecl, bad)
+  for (const bad of ['@import "data:text/css,:root%7B--fs-3:99px%7D";', ':root{zoom:2}', '.a{all:unset}', '@font-face{size-adjust:200%}', '.a{font-size-adjust:2}', '@\\69mport "x.css";', '.a{z\\6fom:2}', '.a{\\61ll:unset}', '.a{font-size-adjus\\74:2}', '.a{word-spacing:99px}', '.a{border-spacing:99px}', '.a{font-stretch:200%}', '.a{font-variation-settings:\"opsz\" 144}']) assert.match(unescapeCss(maskCommentsAndStrings(bad)), bannedDecl, bad)
   assert.doesNotMatch(maskCommentsAndStrings('.a{content:"zoom:2;all:unset"}'), bannedDecl, '字串裡的文字不誤殺')
   assert.deepEqual([...unescapeCss(maskCommentsAndStrings(css)).matchAll(/line-height[ \t\n\r\f]*:([^;}]+)/gi)].map(m => m[1].trim()), ['1.5', '1.5'], 'line-height 恰釘實測兩值，改值或新增都要更新守門')
   assert.doesNotMatch(unescapeCss(maskCommentsAndStrings(css)), /(?:^|[;{}])[ \t\n\r\f]*letter-spacing[ \t\n\r\f]*:/i, 'relogin-drawer.css 目前無 letter-spacing，新增要在同一張 PR 更新守門')
   assert.doesNotMatch(unescapeCss(maskCommentsAndStrings(css)), /(?:^|[;{}])[ \t\n\r\f]*text-indent[ \t\n\r\f]*:/i, 'relogin-drawer.css 目前無 text-indent，新增要在同一張 PR 更新守門')
-  assert.deepEqual([...unescapeCss(maskCommentsAndStrings(css)).matchAll(/(?:^|[;{}])[ \t\n\r\f]*(?:-webkit-)?(?:transform|scale)[ \t\n\r\f]*:([^;}]+)/gi)].map(m => m[1].trim()), ['rotate(360deg)'], 'transform 恰釘轉圈動畫一值且無 scale，縮放文字的新增寫法要在同一張 PR 更新守門')
+  assert.deepEqual([...unescapeCss(maskCommentsAndStrings(css)).matchAll(/(?:^|[;{}])[ \t\n\r\f]*(?:-[a-z]+-)?(?:transform|scale)[ \t\n\r\f]*:([^;}]+)/gi)].map(m => m[1].trim()), ['rotate(360deg)'], 'transform 恰釘轉圈動畫一值且無 scale，縮放文字的新增寫法要在同一張 PR 更新守門')
   assert.deepEqual(found.font.filter(d => !fontValueOk(d)), [], 'relogin-drawer 字級宣告形狀只准實測值、var(--fs-1)～var(--fs-4)（備援只准 token 值或同白名單 var）或 inherit 等關鍵字，calc 放大與 rem／%／pt 等尺度外單位都算寫死')
   for (const bad of ['calc(var(--fs-3)*2)', '2rem', '150%', '12pt', '12px', '15px', 'large', 'attr(data-size)', 'var(--fs-3,calc(99px))', 'min(var(--fs-3),99px)', 'var(--brand-size)', 'var(--fs-3,99px)']) {
     assert.equal(fontValueOk({ prop: 'font-size', value: bad }), false, bad + ' 不在字級尺度內')
@@ -219,13 +219,16 @@ test('#2105 載入 relogin-drawer 的頁面都有以啟用中的 link 載入定�
     .map(f => String(f).split(path.sep).join('/'))
   const loading = pages.filter(f => sheetLive(`pages/${f}`, read(`ui/pages/${f}`), 'parts/relogin-drawer.css')).sort()
   assert.deepEqual(loading, ['list/list.html'], '載入 relogin-drawer.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
-  const referencing = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => /\.html$/i.test(f) && /relogin-drawer\.css/i.test(decodeHtmlRefs(read(`ui/${f}`).replace(/<!--[\s\S]*?-->/g, '')))).sort()
-  assert.deepEqual(referencing, ['pages/list/list.html'], '引用 relogin-drawer.css 的 HTML（含 @import／preload／pages 外）恰為載入一頁，新增引用要確認 kit.css 並更新守門')
+  const referencing = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => /\.(?:html|css|js|mjs)$/i.test(f) && f !== 'parts/relogin-drawer.css' && /relogin-drawer\.css/i.test(unescapeCss(decodeHtmlRefs(read(`ui/${f}`).replace(/<!--[\s\S]*?-->/g, '').replace(/['\"`]\s*\+\s*['\"`]/g, ''))))).sort()
+  assert.deepEqual(referencing, ['pages/list/list.html', 'parts/relogin-drawer.mjs'], '引用 relogin-drawer.css 的 HTML／CSS／JS／mjs（含 @import／preload／編碼／字串拼接／pages 外）恰為實測清單，新增引用要確認 kit.css 並更新守門')
+  for (const bad of ['<div style="--fs&#45;3:99px"></div>', '<div style="--fs-3&#58;99px"></div>', '<div style="--fs&hyphen;3:99px"></div>']) assert.match(unescapeCss(decodeHtmlRefs(bad)), /--(?:fs|sp)-[1-5](?:\s|\/\*[\s\S]*?\*\/)*:/, bad); for (const bad of ['<style>@import "../../relogin-drawe\\72.css";</style>', '<link rel="preload" href="../../relogin-drawe%72.css"">', "load('relogin-d' + 'rawer.css')"]) assert.match(unescapeCss(decodeHtmlRefs(bad.replace(/['"`]\s*\+\s*['"`]/g, ''))), /relogin-drawer\.css/i, bad)
+  const injects = text => /setProperty\(\s*['"`](?:--(?:fs|sp)-[1-5]|font-size)['"`]|registerProperty\(\s*\{[^}]*name\s*:\s*['"`]--(?:fs|sp)-[1-5]['"`]|\.style\.fontSize\s*=|insertRule\([^;]*(?:--(?:fs|sp)-[1-5]\s*:|font-size\s*:)|cssText\s*=[^;]*(?:--(?:fs|sp)-[1-5]\s*:|font-size\s*:)/i.test(unescapeCss(decodeHtmlRefs(text.replace(/['"`]\s*\+\s*['"`]/g, '')))); for (const bad of ["el.style.setProperty('--fs-3', '99px')", "el.style.setProperty('--fs' + '-3', '99px')", "CSS.registerProperty({name:'--fs-3',syntax:'<length>',inherits:false})", 'el.style.fontSize = "99px"', "sheet.insertRule(':root{--fs-3:99px}')"]) assert.equal(injects(bad), true, bad); for (const f of fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => /\.(?:html|js|mjs)$/i.test(f))) assert.equal(injects(read(`ui/${f}`)), false, `ui/${f} 不應以 JS 注入重定義字級／間距 token 或 font-size`)
+  for (const f of fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => f.endsWith('.css') && f !== 'parts/relogin-drawer.css')) assert.doesNotMatch(unescapeCss(maskCommentsAndStrings(read(`ui/${f}`))), /\.m-rl[\w-]*[^{}]*\{[^}]*(?:^|;)[ \t\n\r\f]*(?:font-size|font|all|zoom)[ \t\n\r\f]*:/i, `ui/${f} 不應覆寫 relogin-drawer 的 m-rl* 字級`)
   for (const f of loading) {
     const html = read(`ui/pages/${f}`)
     assert.deepEqual(fsDefinitions([...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map(m => m[1]).join('\n')), [], `${f} 頁面 style 區塊不准重定義字級 token（含無 initial-value 的 @property）`)
     assert.deepEqual(spDefinitions([...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map(m => m[1]).join('\n')), [], `${f} 頁面 style 區塊不准重定義間距 token（含無 initial-value 的 @property）`)
-    assert.doesNotMatch(unescapeCss(html), /--(?:fs|sp)-[1-5](?:\s|\/\*[\s\S]*?\*\/)*:/, `${f} 頁面內不准重定義字級／間距 token（inline style、跳脫與換行寫法都算）`)
+    assert.doesNotMatch(unescapeCss(decodeHtmlRefs(html)), /--(?:fs|sp)-[1-5](?:\s|\/\*[\s\S]*?\*\/)*:/, `${f} 頁面內不准重定義字級／間距 token（inline style、跳脫與換行寫法都算）`)
     assert.doesNotMatch(decodeHtmlRefs(html), /content-security-policy/i, `${f} 有 CSP meta 時 kit.css 是否被擋要人工確認並更新守門`)
     assert.doesNotMatch(html, /<link\b(?:[^>"']|"[^"]*"|'[^']*')*\btitle\s*=/i, `${f} 的 stylesheet link 帶 title 會進 titled set、kit.css 可能不套用，要更新守門`)
   }
@@ -272,8 +275,8 @@ test('#2105 kit.css 載入判定：註釋裡的假連結、data-href、假檔名
 })
 
 test('#2105 kit.css 載入判定與字級掃描器只有一份：匯入行完整釘住且不准本地遮蔽，假匯入藏在註釋／字串／模板字串也不算，FS_TOKENS／FS_ROOT_TOKENS 凍結不可改值', () => {
-  const text = read('test/ui/token-font-line-2105.test.mjs')
-  assert.doesNotMatch(text, /\.includes\(\s*['"]themes\/base\/kit\.css['"]\s*\)/, 'line 守門不准用字串包含判定 kit.css 載入')
+  const text = read('test/ui/token-font-relogin-drawer-2105.test.mjs')
+  assert.doesNotMatch(text, /\.includes\(\s*['"]themes\/base\/kit\.css['"]\s*\)/, 'relogin-drawer 守門不准用字串包含判定 kit.css 載入')
   assert.equal(Object.isFrozen(FS_TOKENS), true, 'FS_TOKENS 要凍結，不准改值繞過 token 前提')
   assert.equal(Object.isFrozen(FS_ROOT_TOKENS), true, 'FS_ROOT_TOKENS 要凍結，不准改值繞過 token 前提')
   assert.deepEqual(FS_TOKENS, { '--fs-1': '12px', '--fs-2': '14px', '--fs-3': '16px', '--fs-4': '18px' })
@@ -283,7 +286,7 @@ test('#2105 kit.css 載入判定與字級掃描器只有一份：匯入行完整
   assert.throws(() => { FS_TOKENS['--fs-3'] = '9px' }, TypeError, '改 FS_TOKENS 的值要丟錯')
   assert.equal(FS_TOKENS['--fs-3'], '16px')
   const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\n' + SPACING_IMPORT
-  assert.deepEqual(importViolations(text), [], 'line 守門要完整匯入共用掃描器、loadsKitCss 與 sheetLive 且不准本地遮蔽')
+  assert.deepEqual(importViolations(text), [], 'relogin-drawer 守門要完整匯入共用掃描器、loadsKitCss 與 sheetLive 且不准本地遮蔽')
   assert.deepEqual(importViolations(exactImports), [], '正常完整匯入行要通過')
   for (const exact of EXACT_IMPORTS) {
     const others = EXACT_IMPORTS.filter(e => e !== exact).join('\n')
