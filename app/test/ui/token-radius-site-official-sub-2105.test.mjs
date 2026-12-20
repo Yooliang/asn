@@ -103,6 +103,7 @@ const tagAttrs = tag => {
 }
 const stripHtmlComments = html => {
   let out = '', i = 0
+  const stack = [], foreign = () => stack.length > 0 && stack[stack.length - 1].kind !== 'html'
   while (i < html.length) {
     if (html.startsWith('<!--', i)) {
       const rest = html.slice(i + 4)
@@ -114,17 +115,47 @@ const stripHtmlComments = html => {
       }
       continue
     }
-    const tag = /^<(\/?)([a-zA-Z][\w:-]*)(?:[^>"']|"[^"]*"|'[^']*')*>/.exec(html.slice(i))
+    if (foreign() && html.startsWith('<![CDATA[', i)) {
+      const end = html.indexOf(']]>', i + 9)
+      i = end === -1 ? html.length : end + 3
+      out += ' '
+      continue
+    }
+    if (/^<[!?]/.test(html.slice(i)) || (html.startsWith('</', i) && !/[a-zA-Z]/.test(html[i + 2] ?? ''))) {
+      const end = html.indexOf('>', i)
+      i = end === -1 ? html.length : end + 1
+      out += ' '
+      continue
+    }
+    const tag = /^<(\/?)([a-zA-Z][\w:-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/.exec(html.slice(i))
     if (tag) {
       out += tag[0]
       i += tag[0].length
       const tagName = tag[2].toLowerCase()
-      if (!tag[1] && ['textarea', 'title', 'script', 'style'].includes(tagName)) {
+      if (tag[1]) {
+        const at = stack.map(entry => entry.tag).lastIndexOf(tagName)
+        if (at >= 0) stack.length = at
+        continue
+      }
+      if (!foreign() && tagName === 'plaintext') break
+      if (['textarea', 'title', 'script', 'style', 'xmp', 'iframe', 'noembed', 'noframes', 'noscript'].includes(tagName)) {
         const close = html.slice(i).search(new RegExp('</' + tagName + '(?=[\\s/>])', 'i'))
         const rawEnd = close === -1 ? html.length : i + close
         out += html.slice(i, rawEnd)
         i = rawEnd
+        continue
       }
+      const selfClosing = /(?:^|[\s"'])\/\s*$/.test(tag[3])
+      if (foreign() && (['b', 'big', 'blockquote', 'body', 'br', 'center', 'code', 'dd', 'div', 'dl', 'dt', 'em', 'embed', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'head', 'hr', 'i', 'img', 'li', 'listing', 'menu', 'meta', 'nobr', 'ol', 'p', 'pre', 'ruby', 's', 'small', 'span', 'strong', 'strike', 'sub', 'sup', 'table', 'tt', 'u', 'ul', 'var'].includes(tagName) || (tagName === 'font' && /(?:^|[\s/])(?:color|face|size)(?=[\s=/>]|$)/i.test(tag[3].replace(/"[^"]*"|'[^']*'/g, ' '))))) {
+        while (foreign()) stack.pop()
+      }
+      if (foreign()) {
+        const encoding = [...tag[3].matchAll(/(?:^|[\s/])([a-zA-Z][\w:.-]*)(?:[ \t\n\r\f]*=[ \t\n\r\f]*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)].find(attr => attr[1].toLowerCase() === 'encoding')
+        const integration = stack[stack.length - 1].kind === 'svg'
+          ? ['foreignobject', 'desc'].includes(tagName)
+          : ['mi', 'mo', 'mn', 'ms', 'mtext'].includes(tagName) || (tagName === 'annotation-xml' && ['text/html', 'application/xhtml+xml'].includes(decodeEntities(encoding?.[2] ?? encoding?.[3] ?? encoding?.[4] ?? '').toLowerCase()))
+        if (!selfClosing && (integration || tagName === 'svg' || tagName === 'math')) stack.push({ tag: tagName, kind: integration ? 'html' : tagName })
+      } else if (!selfClosing && (tagName === 'svg' || tagName === 'math')) stack.push({ tag: tagName, kind: tagName })
       continue
     }
     out += html[i]
@@ -169,7 +200,10 @@ const stripJsComments = source => {
 const scriptViolations = source => {
   const bare = stripJsComments(source)
     .replace(/\\u\{([0-9a-fA-F]+)\}|\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})/g, (_, braced, plain, hex) => String.fromCodePoint(parseInt(braced ?? plain ?? hex, 16)))
-  const squashed = bare.replace(/\$\{/g, '').replace(/['"`+\\\s]/g, '')
+  const squashed = bare.replace(/\$\{/g, '').replace(/['"`+\\\s}]/g, '')
+  const literalTags = [...bare.matchAll(/'([^'\\\n]*)'|"([^"\\\n]*)"|`([^`]*)`/g)]
+    .map(m => (m[1] ?? m[2] ?? m[3]).replace(/\$\{[ \t\n\r\f]*(['"])([^'"]*)\1[ \t\n\r\f]*\}/g, '$2'))
+    .filter(value => ['style', 'link', 'script', 'base', 'iframe'].includes(value.toLowerCase()))
   let joined = squashed
   for (let prev = ''; prev !== joined; ) { prev = joined; joined = joined.replace(/\(([a-zA-Z]+)\)/g, '$1') }
   const banned = [
@@ -192,13 +226,15 @@ const scriptViolations = source => {
     [/(?:createElement(?:NS)?|\bh)\s*\(\s*(?:style|link|script|base|iframe)\b/i, 'create-style-or-link-element'],
     [/createElementNS\s*\([^)]*,\s*(?:style|link|script|base|iframe)\b/i, 'create-element-ns'],
     [/\bsrcdoc\b/i, 'srcdoc'],
-    [/(?:^|[=(:,[?:;{}]|return|case)(?:link|script|base|iframe)(?=[,;)\]}:\[])/, 'link-tag-literal'],
+    [/(?:^|[=(:,[?:;{}!~\-*%&|^<>]|\.\.\.|return|case|typeof|void|delete|yield|await|throw|else|do|instanceof)(?:link|script|base|iframe)(?=[,;)\]}:\[.|&?=!<>\-*%^~]|$)/i, 'link-tag-literal'],
     [/(?:setAttribute(?:NS)?|createAttribute(?:NS)?)\s*\([^)]*\bon[a-z]+\b/i, 'setAttribute-handler'],
     [/\bon[a-z]+\s*=/i, 'handler-assignment'],
     [/Worker\s*\(/, 'Worker'],
     [/data:text\/html/i, 'data-html-url'],
   ]
-  return banned.filter(([pattern]) => pattern.test(squashed) || pattern.test(joined)).map(([, label]) => label)
+  const found = banned.filter(([pattern]) => pattern.test(squashed) || pattern.test(joined)).map(([, label]) => label)
+  if (literalTags.length) found.push('tag-literal')
+  return found
 }
 const importSpecs = source => {
   const bare = stripJsComments(source)
@@ -262,9 +298,33 @@ test('#2105 官網 sub.css 載入頁恰釘：log 與 roadmap 的 link 與 script
     '<div title="<!--"></div><base href="https://evil.example/"><!-- -->',
     '<img title="<!--" src=x onerror="x()"><!-- -->',
     '<textarea><!--</textarea><style>.tag{border-radius:8px}</style><!-- -->',
+    '<xmp><!--</xmp><style>.tag{border-radius:8px}</style><!-- -->',
+    '<iframe><!--</iframe><style>.tag{border-radius:8px}</style><!-- -->',
+    '<noembed><!--</noembed><style>.tag{border-radius:8px}</style><!-- -->',
+    '<noframes><!--</noframes><style>.tag{border-radius:8px}</style><!-- -->',
+    '<noscript><!--</noscript><style>.tag{border-radius:8px}</style><!-- -->',
+    '<title><!--</title><style>.tag{border-radius:8px}</style><!-- -->',
+    '<?x <!-- ?><style>.tag{border-radius:8px}</style><!-- -->',
+    '<![CDATA[<!--]]><style>.tag{border-radius:8px}</style><!-- -->',
+    '<!DOCTYPE html " <!-- "><style>.tag{border-radius:8px}</style><!-- -->',
+    '<!DOCTYPE html PUBLIC "-//X//DTD <!--//EN" "sys"><style>.tag{border-radius:8px}</style><!-- -->',
+    '<!DOCTYPE html [ <!ENTITY x "<!--"> ]><style>.tag{border-radius:8px}</style><!-- -->',
+    '</! <!-- ><style>.tag{border-radius:8px}</style><!-- -->',
+    '</ <!-- ><style>.tag{border-radius:8px}</style><!-- -->',
+    '<svg><![CDATA[a>b <!-- ]]><style>.tag{border-radius:8px}</style><!-- --></svg>',
+    '<math><![CDATA[a>b <!-- ]]><style>.tag{border-radius:8px}</style><!-- --></math>',
+    '<svg><foreignObject><![CDATA[<!--]]><style>.tag{border-radius:8px}</style><!-- --></foreignObject></svg>',
+    '<svg><p><![CDATA[<!--]]><style>.tag{border-radius:8px}</style><!-- --></svg>',
+    '<svg/><![CDATA[<!--]]><style>.tag{border-radius:8px}</style><!-- -->',
+    '<!-><style>.tag{border-radius:8px}</style><!-- -->',
+    '<math><annotation-xml encoding="text/html"><![CDATA[<!--]]><style>.tag{border-radius:8px}</style><!-- --></annotation-xml></math>',
+    '<svg><font color="red"><![CDATA[<!--]]><style>.tag{border-radius:8px}</style><!-- --></svg>',
   ]) assert.ok(htmlViolations(html + evil).length > 0, 'HTML 繞法要抓到：' + evil)
   assert.deepEqual(htmlViolations(html + '<!-- <style/>.tag{border-radius:8px}</style><img onerror=x()> -->'), [], '註釋裡的假標籤不誤殺')
   assert.deepEqual(htmlViolations(html + '<div title="a > b"></div>'), [], '引號內的 > 本身不誤殺')
+  assert.deepEqual(htmlViolations(html + '<? <style>.tag{border-radius:8px}</style> ?>'), [], 'bogus comment 裡的假標籤不誤殺')
+  assert.deepEqual(htmlViolations(html + '<svg><![CDATA[<style>.tag{border-radius:8px}</style>]]></svg>'), [], 'foreign CDATA 裡的假標籤不誤殺')
+  assert.deepEqual(htmlViolations(html + '<plaintext><style>.tag{border-radius:8px}</style>'), [], 'plaintext 之後的文字不是活標籤不誤殺')
   const scripts = transitiveScripts(['timeline/log.mjs', 'timeline/roadmap.mjs'])
   assert.deepEqual(scripts.violations, [], '載入腳本只准相對匯入本機模組，外部或動態匯入要更新這支守門')
   assert.deepEqual(scripts.files, ['link/config.mjs', 'timeline/data.mjs', 'timeline/log.mjs', 'timeline/model.mjs', 'timeline/roadmap.mjs', 'timeline/view.mjs'], '傳遞匯入清單恰釘，加模組要更新這支守門')
@@ -310,8 +370,22 @@ test('#2105 官網 sub.css 載入頁恰釘：log 與 roadmap 的 link 與 script
     "h('ba' + ('se'), { href: 'https://evil.example/' })",
     "document.querySelector('base[href]').href = 'https://evil.example/'",
     "document.querySelector('iframe[src]').src = 'https://evil.example/'",
+    "const t = 'script'.slice(0); h(t)",
+    "const t = 'script' || 'div'; h(t)",
+    "const t = 'base' ?? 'div'; h(t)",
+    "const t = 'iframe'.toString(); h(t)",
+    "const t = 'link' && 'link'; h(t)",
+    "h(String.raw`scr${'ipt'}`)",
+    "const t = String.raw`style`; h(t)",
+    "const t = tag`base`; h(t)",
+    "const t = 'SCRIPT'.slice(0); h(t)",
+    "const t = 'scr' + 'ipt'.slice(0); h(t)",
+    "const t = ('scr' + 'ipt') || 'div'; h(t)",
+    "const t = `${'scr'}ipt`; h(t)",
+    "const t = typeof 'script'; h(t)",
   ]) assert.ok(scriptViolations(evil).length > 0, '腳本繞法要抓到：' + evil)
   assert.deepEqual(scriptViolations('// javascript: 與 style 只在註釋裡\nconst s = "stylesheet"'), [], '註釋與 stylesheet 字面不誤殺')
+  assert.deepEqual(scriptViolations("// 'script' 只在註釋裡\nconst s = 'rawscript'; const t = 'scripts'"), [], '註釋裡的標籤字面與相近字面不誤殺')
   assert.deepEqual(importSpecs("import x from 'https://evil.example/x.mjs'"), ['https://evil.example/x.mjs'], '外部匯入要被列出並擋下')
   assert.deepEqual(importSpecs('const m = await import(name)'), [null], '動態匯入變數要被列出並擋下')
 })
