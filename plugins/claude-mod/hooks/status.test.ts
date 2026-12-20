@@ -542,6 +542,22 @@ test('心跳：還沒寫過狀態就不寫；寫入失敗不拋錯', async () =>
   await st.write(io, 'idle', '')
   now = 10 * 60 * 1000
   await st.heartbeat(io)
-  // 寫入失敗沒有留下可重寫的內容，心跳不會再試
   expect(writes.length).toBe(1)
+})
+
+test('#5233 區段結果寫進狀態檔，之後的寫檔照舊保留，說明截到 200 字', async () => {
+  const writes: { segment?: { id?: string; ok: boolean; detail: string; at: number }; state: string }[] = []
+  const io = { home: async () => 'C:/Users/u', read: async () => '{"version":"1"}', write: async (_p: string, d: string) => { writes.push(JSON.parse(d)) }, sid: () => SID, root: 'R', log: () => {} }
+  const st = createStatus(() => 1234)
+  await st.write(io as never, 'busy', '')
+  expect(writes.at(-1)?.segment).toBeUndefined()
+  await st.setSegment(io as never, { id: '11111111-2222-3333-4444-555555555555', ok: false, detail: `區段沒寄出：${'x'.repeat(300)}` })
+  expect(writes.at(-1)?.segment?.ok).toBe(false)
+  expect(writes.at(-1)?.segment?.id).toBe('11111111-2222-3333-4444-555555555555')
+  expect(writes.at(-1)?.segment?.at).toBe(1234)
+  expect([...(writes.at(-1)?.segment?.detail ?? '')].length).toBeLessThanOrEqual(201)
+  await st.write(io as never, 'idle', '')
+  expect(writes.at(-1)?.segment?.ok).toBe(false)
+  await st.setSegment(io as never, { ok: true, detail: '區段已寄出' })
+  expect(writes.at(-1)?.segment).toEqual({ ok: true, detail: '區段已寄出', at: 1234 })
 })
