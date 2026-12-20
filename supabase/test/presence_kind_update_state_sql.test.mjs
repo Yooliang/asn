@@ -85,6 +85,8 @@ test('實跑：不在白名單的值不寫進去（當沒帶），直接塞壞�
 
 test('實跑：最新版取發版表最高的主版號，數值排序（0.3.10 大於 0.3.9）；沒有列是空', { skip }, async () => {
   const db = await boot()
+  assert.ok(await latest(db), '遷移鏈種的官網發版資料還在，函式有取到')
+  await db.query(`delete from public.asn_site_releases`)
   assert.equal(await latest(db), null)
   await release(db, '0.3.9')
   assert.equal(await latest(db), '0.3.9')
