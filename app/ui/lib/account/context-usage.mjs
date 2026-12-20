@@ -30,12 +30,11 @@ function alertDue(usage, pct) {
   return limit > 0 && count !== null ? isCompactHot(count, limit, pct) : pct >= CONTEXT_WARN_PCT
 }
 
-/**
- * 升破 80％的偵測（記在記憶體）。每次名單更新呼叫 update(friends)，回傳「這次剛升破」的 [{ id, pct }]。
- * - 同一個視窗一次升破只提醒一次；降回 80％以下再升上去才再提醒。
- * - 第一次呼叫只記下現況不提醒（程式剛開就已經很滿的視窗，不算「剛升破」）。
- * - 這一輪沒有用量資料（null：外掛狀態過期、視窗離線）的視窗，保留原本的記錄，不當成降回去。
- */
+export function handoverDue(friend) {
+  const p = pctOf(friend?.contextPct)
+  return p !== null && friend?.status !== 'offline' && friend?.room !== true && alertDue(friend.usage, p)
+}
+
 export function createContextWatch() {
   const alerted = new Map()
   let seeded = false

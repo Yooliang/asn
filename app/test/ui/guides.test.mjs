@@ -28,7 +28,7 @@ test('指引內容的出處：各篇提到的關鍵步驟都在（對照 repo �
   const cmds = guideByKey('cloud').blocks.filter(b => b.k === 'code' && b.t.startsWith('node ')).map(b => b.t.split(' '))
   assert.ok(cmds.length >= 6, '雲端指引的指令太少，檢查規則可能失效')
   for (const [, file, ...args] of cmds) {
-    assert.ok(skill.includes(`// ${file}：`), `官網技能沒有 ${file}`)
+    assert.ok(fs.existsSync(new URL(`../../../plugins/cloud-agent/node/${file}`, import.meta.url)), `雲端代理範本沒有 ${file}`)
     for (const flag of args.filter(a => a.startsWith('--'))) assert.ok(skill.includes(flag), `官網技能沒有 ${file} 的參數 ${flag}`)
   }
   assert.ok(!/relay\/(machine|cloud-agent)|boot\.example/.test(text('cloud')), '不指向已刪除的舊腳本')

@@ -11,7 +11,7 @@ const root = new URL('../../../', import.meta.url)
 const FILE = '.github/workflows/site-deploy.yml'
 const read = rel => fs.readFileSync(new URL(rel, root), 'utf8').replace(/\r\n/g, '\n')
 const SECRET = allowedSecrets(FILE)[0]
-const PATHS = ['site_official/**', 'release/site_predeploy.mjs', 'release/site_verify_online.mjs', 'release/github_release.mjs', 'release/online_checks.mjs', 'build/lib/root.mjs', 'release/FIREBASE_TOOLS_VERSION', 'shared/backend-config.mjs', 'release/legacy-installers.json', '.github/workflows/site-deploy.yml']
+const PATHS = ['site_official/**', 'release/site_predeploy.mjs', 'release/site_verify_online.mjs', 'release/site_generate.mjs', 'release/github_release.mjs', 'release/online_checks.mjs', 'build/lib/root.mjs', 'release/FIREBASE_TOOLS_VERSION', 'shared/backend-config.mjs', 'release/legacy-installers.json', '.github/workflows/site-deploy.yml']
 const JOB_PERMS = { scope: 'contents: read|pull-requests: read', 'site-gate': 'contents: read' }
 const IF_MAIN = "(github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'"
 
@@ -27,7 +27,7 @@ export const checkSite = raw => {
   if (/pull_request_target/.test(all)) bad.push('不准 pull_request_target')
   const listOf = (event, key) => (isMap(on[event]) && on[event][key] !== undefined ? asList(on[event][key]) : null)
   if (listOf('push', 'branches')?.join() !== 'main') bad.push('push 只能收 main')
-  if (listOf('push', 'paths')?.join() !== PATHS.join()) bad.push('push.paths 不是規定的十條')
+  if (listOf('push', 'paths')?.join() !== PATHS.join()) bad.push('push.paths 不是規定的十一條')
   if (on.pull_request !== null) bad.push('pull_request 底下不准寫條件：每張 PR 都要觸發，由 scope 判斷要不要演練（#3893）')
   if (Object.values(on).some(e => isMap(e) && 'tags' in e)) bad.push('不准 tags 觸發')
   bad.push(...topPermsProblems(wf))
@@ -64,12 +64,22 @@ export const checkSite = raw => {
   if (!depText.includes('node release/site_verify_online.mjs --site site_official')) bad.push('site-deploy 要跑 site_verify_online.mjs 線上核對')
   const verifyStep = stepsOf(dep).find(s => typeof s.run === 'string' && s.run.includes('node release/site_verify_online.mjs'))
   if (!verifyStep || !isMap(verifyStep.env) || verifyStep.env.GITHUB_TOKEN !== '${{ github.token }}' || Object.keys(verifyStep.env).join() !== 'GITHUB_TOKEN') bad.push('線上核對步驟要經 env 給 GITHUB_TOKEN（github.token），只給這一個')
-  if ((depText.match(/github\.token/g) ?? []).length !== 1) bad.push('github.token 在 site-deploy 只准出現一次（線上核對的 env）')
+  if ((depText.match(/github\.token/g) ?? []).length !== 2) bad.push('github.token 在 site-deploy 只准出現兩次（對照產生器與線上核對的 env）')
+  const depSteps = stepsOf(dep)
+  const genStep = depSteps.find(s => typeof s.run === 'string' && s.run.includes('node release/site_generate.mjs'))
+  const deployAt = depSteps.findIndex(s => typeof s.run === 'string' && s.run.includes('deploy --only hosting'))
+  if (!genStep) bad.push('site-deploy 要有跑 site_generate.mjs 的對照步驟')
+  else {
+    if (String(genStep['continue-on-error']) !== 'true') bad.push('對照產生器的步驟要 continue-on-error: true（只報告，不擋部署）')
+    if (genStep.run !== 'set -euo pipefail\nnode release/site_generate.mjs --site site_official --check\n') bad.push('對照產生器的步驟只能跑 set -euo pipefail 與 site_generate.mjs --site site_official --check')
+    if (!isMap(genStep.env) || Object.keys(genStep.env).join() !== 'GH_TOKEN' || genStep.env.GH_TOKEN !== '${{ github.token }}') bad.push('對照產生器的步驟要經 env 給 GH_TOKEN（github.token），只給這一個')
+    if (deployAt < 0 || depSteps.indexOf(genStep) > deployAt) bad.push('對照產生器的步驟要在部署到 Firebase Hosting 之前')
+  }
   if (/github\.token/.test(dryText)) bad.push('github.token 不准出現在 site-dryrun')
   if (!depText.includes('GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/') || !depText.includes('chmod 600')) bad.push('憑證要寫到 RUNNER_TEMP、chmod 600、設 GOOGLE_APPLICATION_CREDENTIALS')
   if (!stepsOf(dep).some(s => s.if === 'always()' && typeof s.run === 'string' && s.run.split('\n').some(l => l.startsWith('rm -f "$RUNNER_TEMP/firebase-sa.json"')))) bad.push('site-deploy 要有 if: always() 的刪憑證暫存檔步驟')
   bad.push(...usesProblems(wf, { min: 2 }), ...checkoutProblems(wf, 3))
-  if (/continue-on-error/.test(all)) bad.push('不准 continue-on-error')
+  if ((all.match(/continue-on-error/g) ?? []).length !== 1) bad.push('整份只准對照產生器那一步有 continue-on-error')
   if (/\bset\s+\+e/.test(all)) bad.push('不准 set +e')
   if (/\|\|\s*true\b/.test(all)) bad.push('不准 || true')
   const runs = runBlocks(wf)
@@ -101,7 +111,7 @@ test('整份 workflow 通過全部守門', () => {
   assert.deepEqual(checkSite(wf), [])
 })
 
-test('1 觸發：只有 main 的 push、pull_request、workflow_dispatch；推主線的 paths 十條（#4380 加後端網址設定檔的原始檔；#1947 補線上核對與共用相依、firebase-tools 版本檔），PR 不設條件（#3893）；壞例子會紅', () => {
+test('1 觸發：只有 main 的 push、pull_request、workflow_dispatch；推主線的 paths 十一條（#4380 加後端網址設定檔的原始檔；#1947 補線上核對與共用相依、firebase-tools 版本檔），PR 不設條件（#3893）；壞例子會紅', () => {
   assert.ok(flagged(mutate('  pull_request:\n', "  pull_request:\n    paths:\n      - 'site_official/**'\n"), /pull_request 底下不准寫條件/))
   assert.ok(flagged(mutate('  pull_request:\n', '  pull_request_target:\n'), /pull_request_target|觸發事件/))
   assert.ok(flagged(mutate('  workflow_dispatch:\n', '  workflow_dispatch:\n  schedule:\n    - cron: "0 0 * * *"\n'), /觸發事件/))
@@ -203,6 +213,18 @@ test('7 workflow 層級不取消 main 上的真部署（#1947-2）；壞例子�
     assert.ok(workflowCancelBad(wf.replace(head + cur, head + expr)).some(m => /pull_request/.test(m)), expr)
   }
   assert.ok(workflowCancelBad(mutate('cancel-in-progress: false', 'cancel-in-progress: true')).some(m => /job 層級/.test(m)))
+})
+
+test('8 對照產生器步驟：只報告不擋、在部署之前、只拿 GH_TOKEN；壞例子會紅', () => {
+  const step = 'continue-on-error: true'
+  assert.ok(flagged(mutate(step, 'continue-on-error: false'), /continue-on-error: true/))
+  assert.ok(flagged(mutate('        ' + step + '\n', ''), /continue-on-error: true/))
+  assert.ok(flagged(mutate('          GH_TOKEN: ${{ github.token }}', '          GH_TOKEN: ${{ secrets.OTHER }}'), /GH_TOKEN|secrets\./))
+  assert.ok(flagged(mutate('site_generate.mjs --site site_official --check', 'site_generate.mjs --site site_official --write'), /只能跑/))
+  const block = wf.slice(wf.indexOf('      - name: 對照產生器'), wf.indexOf('      - name: 寫入部署憑證暫存檔'))
+  assert.ok(block.includes('site_generate.mjs'))
+  assert.ok(flagged(wf.replace(block, '').replace('      - name: 線上核對', block + '      - name: 線上核對'), /之前/))
+  assert.ok(flagged(mutate("    timeout-minutes: 15\n", "    timeout-minutes: 15\n    continue-on-error: true\n"), /continue-on-error/))
 })
 
 test('6 步驟內容：跑 site_predeploy、固定版本 firebase-tools 來自 FIREBASE_TOOLS_VERSION；壞例子會紅', () => {

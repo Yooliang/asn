@@ -327,6 +327,14 @@ export function trackFromText(text: string, turnId: string): ReplyTrack | undefi
   return { turnId, from, id }
 }
 
+export function ownerMailFromText(text: string): { from: string; id: string } | undefined {
+  const h = parseRelayHead(text)
+  if (!h || h.trust !== 'owner') return undefined
+  const from = [h.replyLine?.to, h.from].find(v => v?.startsWith('u:'))
+  const id = (h.replyLine?.id || h.id).toLowerCase()
+  return from && id ? { from, id } : undefined
+}
+
 export function bashTargets(command: string): { to?: string; replyTo?: string }[] {
   const val = (tokens: string[], name: string): string | undefined => {
     let out: string | undefined
