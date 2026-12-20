@@ -639,6 +639,7 @@ jobs:
       - name: 寫官網版本紀錄（金鑰只在這一步的 env）
         env:
           ASN_SITE_RECORD_KEY: ${{ secrets.ASN_SITE_RECORD_KEY }}
+          ASN_SITE_RECORD_URL: ${{ vars.ASN_SITE_RECORD_URL }}
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
