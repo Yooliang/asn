@@ -38,7 +38,7 @@ function openList() {
         chatBarApi: {}, termViewApi: {}, remoteViewApi: {}, remoteInputApi: {}, remotePiModelsFor: noop, beingViewed: [], listScreen: {}, peerVerify: null,
         hub: reactive({ st: { cards: {} } }), photoApi: {}, shotApi: {}, usageApi: {}, usageAccount: '', compactLimit: 0, opRunner: { hold: noop, release: noop },
         narrow: { viewActive: () => true, paneProps: {}, openUsage: noop, openUrls: noop, onViewer: noop },
-        openMember: noop, backToList: noop, stopBeingViewed: noop, opNoteOf: () => '', avOf: () => '', openGroupMenu: noop, decideCard: noop, loadOlder: noop,
+        openMember: noop, backToList: noop, stopBeingViewed: noop, opNoteOf: () => '', opRun: { handing: {} }, avOf: () => '', openGroupMenu: noop, decideCard: noop, loadOlder: noop,
         setPaneCall: noop, sendTo: noop, nudgeTo: noop, addBarRecord: noop, sendAttachTo: noop, toggleDp: noop, openAskTerm: noop,
       }
       return { ...toRefs(s), ...still, wideLogs: reactive({}), mergedTabs: computed(() => tabs), paneRef: desk.paneRef }

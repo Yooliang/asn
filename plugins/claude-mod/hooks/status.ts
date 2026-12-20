@@ -16,18 +16,13 @@ export type StatusDoc = {
   at: number
   turnId: string
   plugin: string
-  // 以下三個是選填：拿得到才寫（見 PARTNER-OPS 第八節）
   model?: string
   context?: { used: number; limit: number; percent: number }
-  // 上面那個用量是什麼時候讀的（毫秒）：每次寫檔與心跳都重讀，所以和 at 幾乎同時。橋靠它判斷用量是不是壓縮之後才讀的；
-  // 沒有這一欄＝舊版外掛（心跳只換 at、用量照舊），橋不信它的新舊
   ctxAt?: number
   control?: ControlResult
-  // 背景工作列表（#539 之三）：只在 state 為 background 時寫；每筆只有代號、說明、類型，不存指令全文
+  segment?: SegmentResult
   tasks?: TaskItem[]
-  // 選擇框的問題和選項：只在 state 為 waiting_user 時寫（夥伴卡住太久時，收發室拿來通知本人）
   prompt?: QuestionPrompt
-  // 最近一次跳權限框的工具名（只有名字，不寫指令內容）：夥伴卡住太久時，收發室拿來通知本人
   waitingTool?: string
 }
 
@@ -37,8 +32,8 @@ export type QuestionPrompt = { question: string; options: string[] }
 export type TaskRun = 'run' | 'idle'
 export type TaskItem = { id: string; desc: string; kind?: string; st: TaskRun }
 
-// 外掛控制檔（control.ts）的執行結果：id 原樣回傳，detail 為中文且 ≤200 字（op:'command' 成功時放指令輸出，≤1500 字）
 export type ControlResult = { id: string; ok: boolean; detail: string }
+export type SegmentResult = { id?: string; ok: boolean; detail: string; at: number }
 export type ContextUsage = { used: number; limit: number; percent: number }
 
 export type CronLike = { schedule?: string; recurring?: boolean }
@@ -188,7 +183,7 @@ export function statusPath(home: string, sessionId: string): string {
 export function buildStatus(
   p: { sessionId: string; state: WinState; detail?: string; turnId?: string; version?: string },
   now: number,
-  extra: { model?: string; context?: ContextUsage; contextAt?: number; control?: ControlResult; tasks?: TaskItem[]; prompt?: QuestionPrompt; waitingTool?: string } = {},
+  extra: { model?: string; context?: ContextUsage; contextAt?: number; control?: ControlResult; segment?: SegmentResult; tasks?: TaskItem[]; prompt?: QuestionPrompt; waitingTool?: string } = {},
 ): StatusDoc {
   return {
     sessionId: p.sessionId,
@@ -200,6 +195,7 @@ export function buildStatus(
     ...(extra.model ? { model: extra.model } : {}),
     ...(extra.context ? { context: extra.context, ctxAt: extra.contextAt ?? now } : {}),
     ...(extra.control ? { control: extra.control } : {}),
+    ...(extra.segment ? { segment: extra.segment } : {}),
     ...(extra.prompt ? { prompt: extra.prompt } : {}),
     ...(extra.waitingTool ? { waitingTool: extra.waitingTool } : {}),
     ...(extra.tasks && extra.tasks.length ? { tasks: extra.tasks } : {}),
@@ -302,12 +298,12 @@ export function createStatus(clock: () => number = Date.now) {
   let chain: Promise<unknown> = Promise.resolve()
   let turnId = ''
   let stop: StopInfo | undefined
-  let ended: string | undefined // 本輪 turn.complete 的 reason；undefined＝還沒結束
-  let control: ControlResult | undefined // 最近一次控制檔結果；之後每次寫檔都保留，橋只認 id
+  let ended: string | undefined
+  let control: ControlResult | undefined
+  let segment: SegmentResult | undefined
   let last: { state: WinState; detail: string; tasks?: TaskItem[]; prompt?: QuestionPrompt; waitingTool?: string } = { state: 'idle', detail: '' }
-  let kept: { path: string; doc: StatusDoc } | undefined // 最近一次實際寫出去的內容（心跳只換 at 與用量）
+  let kept: { path: string; doc: StatusDoc } | undefined
 
-  // 寫檔排進同一條鏈，順序不亂
   const write = (io: Io, state: WinState, detail: string, tasks?: TaskItem[], prompt?: QuestionPrompt, waitingTool?: string): Promise<unknown> => {
     last = { state, detail, tasks, prompt, waitingTool }
     chain = chain
@@ -322,10 +318,9 @@ export function createStatus(clock: () => number = Date.now) {
         }
         const sid = await io.sid()
         const model = await Promise.resolve().then(() => io.model?.()).then(m => (typeof m === 'string' ? m : ''), () => '')
-        // 讀取時間在讀之前記下：寧可記得比實際早一點（橋多等一次心跳），不能記得比實際晚（壓縮前的舊值被當成壓縮後的）
         const readAt = clock()
         const context = await Promise.resolve().then(() => io.usage?.()).then(contextOf, () => undefined)
-        const doc = buildStatus({ sessionId: sid, state, detail, turnId, version }, clock(), { model, context, contextAt: readAt, control, tasks, prompt, waitingTool })
+        const doc = buildStatus({ sessionId: sid, state, detail, turnId, version }, clock(), { model, context, contextAt: readAt, control, segment, tasks, prompt, waitingTool })
         const path = statusPath(home, sid)
         await io.write(path, JSON.stringify(doc))
         kept = { path, doc }
@@ -352,7 +347,10 @@ export function createStatus(clock: () => number = Date.now) {
       control = r
       return write(io, last.state, last.detail, last.tasks, last.prompt, last.waitingTool)
     },
-    // 權限框回答了：工具名清掉，不然下一個框會帶到舊的
+    setSegment(io: Io, r: { id?: string; ok: boolean; detail: string }): Promise<unknown> {
+      segment = { ...(r.id ? { id: r.id } : {}), ok: r.ok, detail: clip(r.detail.replace(/\s+/g, ' ').trim(), 200), at: clock() }
+      return write(io, last.state, last.detail, last.tasks, last.prompt, last.waitingTool)
+    },
     clearWaitingTool(io: Io): Promise<unknown> {
       return last.waitingTool ? write(io, last.state, last.detail, last.tasks, last.prompt) : chain
     },

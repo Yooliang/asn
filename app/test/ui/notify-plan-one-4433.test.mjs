@@ -12,12 +12,12 @@ const UI = fileURLToPath(new URL('../../ui/', import.meta.url))
 const walk = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)])
 const read = f => fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n')
 
-test('#4433 新訊息提示判斷只有一份：notifyPlan 只在 notify-plan.mjs，三個消費者都用它', () => {
+test('#4433 新訊息提示判斷只有一份：notifyPlan 只在 notify-plan.mjs，兩個消費者都用它', () => {
   const files = walk(UI).filter(f => /\.(mjs|js)$/.test(f))
   assert.ok(files.length > 100, '掃得到整個 ui')
   const defs = files.filter(f => /export (function|const) notifyPlan\b/.test(read(f))).map(f => path.relative(UI, f).replaceAll(path.sep, '/'))
   assert.deepEqual(defs, ['lib/notice/notify-plan.mjs'])
-  for (const rel of ['pages/list/chat-open.mjs', 'pages/list/phone-vibrate.mjs', 'pages/list/use-narrow-chat.mjs']) {
+  for (const rel of ['pages/list/chat-open.mjs', 'pages/list/phone-vibrate.mjs']) {
     assert.match(read(path.join(UI, rel)), /import \{ notifyPlan \} from '[^']*lib\/notice\/notify-plan\.mjs'/, `${rel} 要用同一份判斷`)
   }
   for (const f of files) assert.ok(!/\b(BANNER_MS|CONTEXT_BANNER_MS)\b/.test(read(f)), `${path.relative(UI, f).replaceAll(path.sep, '/')} 不再有自己的橫幅秒數，秒數跟訊息表走`)
@@ -28,7 +28,7 @@ test('#4433 F 是右下角小視窗（電腦）／新訊息橫幅（手機），
   const fRows = MESSAGES.filter(r => r.place.includes('F'))
   assert.ok(fRows.length >= 6, 'F 列都在表上')
   for (const r of fRows) assert.equal(r.seconds, 4, `${r.key} 秒數照表`)
-  assert.deepEqual(MESSAGES.find(r => r.key === 'context_near_full').place, ['F', 'A'], '手機出口是 F 不可見時落 A')
+  assert.deepEqual(MESSAGES.find(r => r.key === 'context_near_full').place, ['F'], '接近滿載只走 F，手機不再放頂端橫幅')
 })
 
 test('#4433 一份判斷同時給電腦與手機，行為照舊', () => {
@@ -38,7 +38,6 @@ test('#4433 一份判斷同時給電腦與手機，行為照舊', () => {
   const phone = notifyPlan(msg, { caps: capsAndroid, phonePrefs: { vibrateMsg: true, vibrateNudge: true } })
   assert.deepEqual([phone.sound, phone.toast, phone.vibrate], [null, false, 60])
   const ctx = notifyPlan({ kind: 'context', friend: msg.friend, line: 'x' }, { caps: capsAndroid, foreground: true })
-  assert.equal(ctx.banner.handover, true)
-  assert.equal(ctx.banner.ms, undefined, '橫幅秒數由訊息表決定，判斷不帶自己的毫秒')
+  assert.equal(ctx.banner, null, '接近滿載不放頂端橫幅，改由對話最下面的換班接手卡片')
   assert.equal(notifyPlan({ kind: 'context', friend: msg.friend, line: 'x' }, { caps: capsAndroid, foreground: false }).banner, null)
 })
