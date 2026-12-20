@@ -104,6 +104,15 @@ async fn _5536_agy_子代理還在寫但整輪超過上限_通知說做太久不
 }
 
 #[tokio::test]
+async fn _5536_acp_整輪超過上限_通知說做太久_之後仍可用() {
+    let mut h = eh(Some(json!([worker("Gemini", "acp", json!({"turn_timeout_ms": 20000, "turn_max_ms": 1500}))])), &[], "acp", &[]).await;
+    h.put_pull(to_agent(1, "Gemini", "@@SLEEP")).await;
+    h.wait("整輪", |h| h.bodies().iter().any(|b| b.contains("超過整輪上限"))).await;
+    h.put_pull(to_agent(2, "Gemini", "還在嗎")).await;
+    h.wait("之後仍可用", |h| h.bodies().iter().any(|b| b.contains("收到：還在嗎"))).await;
+}
+
+#[tokio::test]
 async fn _3865_agy_排了定時器_等它響的這段不中止() {
     let uh = agy_home();
     let (reply, log) = quiet_turn(&uh, "@@TIMER 5 5000", "timer-done").await;
