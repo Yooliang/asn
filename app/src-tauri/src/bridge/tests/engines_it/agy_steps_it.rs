@@ -92,6 +92,27 @@ async fn _3865_agy_子代理也沒再寫記錄_照原本中止() {
 }
 
 #[tokio::test]
+async fn _5536_agy_子代理還在寫但整輪超過上限_通知說做太久不說沒動靜() {
+    let uh = agy_home();
+    let up = uh.path().display().to_string();
+    let mut h = eh(Some(json!([worker("Gemini", "agy-stream", json!({"turn_timeout_ms": 3000, "turn_max_ms": 5000}))])), &[("USERPROFILE", &up)], "acp", &[]).await;
+    h.put_pull(to_agent(1, "Gemini", &subagent_message(&uh, 20000, "busy"))).await;
+    h.wait("超過整輪上限", |h| h.bodies().iter().any(|b| b.contains("超過整輪上限"))).await;
+    let reply = h.bodies().remove(0);
+    assert!(!reply.contains("太久沒有動靜"), "{reply}");
+    assert!(h.log_text().contains("code=turn-too-long"), "{}", h.log_text());
+}
+
+#[tokio::test]
+async fn _5536_acp_整輪超過上限_通知說做太久_之後仍可用() {
+    let mut h = eh(Some(json!([worker("Gemini", "acp", json!({"turn_timeout_ms": 20000, "turn_max_ms": 1500}))])), &[], "acp", &[]).await;
+    h.put_pull(to_agent(1, "Gemini", "@@SLEEP")).await;
+    h.wait("整輪", |h| h.bodies().iter().any(|b| b.contains("超過整輪上限"))).await;
+    h.put_pull(to_agent(2, "Gemini", "還在嗎")).await;
+    h.wait("之後仍可用", |h| h.bodies().iter().any(|b| b.contains("收到：還在嗎"))).await;
+}
+
+#[tokio::test]
 async fn _3865_agy_排了定時器_等它響的這段不中止() {
     let uh = agy_home();
     let (reply, log) = quiet_turn(&uh, "@@TIMER 5 5000", "timer-done").await;

@@ -311,8 +311,7 @@ impl Worker {
                         ev(EngineEvent::Fail(job.id.clone(), self.explain(&err)));
                     }
                 }
-                // 登入／額度失敗後也換一個新的驅動：agy 這時多半已經結束；使用者登入好之後，新啟動的才讀得到新的登入狀態
-                if matches!(err.code, "timeout" | "violation" | "crash" | "auth" | "quota") {
+                if matches!(err.code, "timeout" | "turn-too-long" | "violation" | "crash" | "auth" | "quota") {
                     let d = self.st.lock().unwrap().driver.take();
                     if let Some(d) = d {
                         d.stop();
