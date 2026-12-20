@@ -91,7 +91,6 @@ export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], devi
     const judged = isCloudNode({ phone, self: isSelf, asnOnline, rep: reports[node], engines, cloudAgent })
     const { cloud, store: cloudStore } = rememberCloud((cloudNodes ?? []).includes(node), judged, engineEvidence(engines))
 
-    // 這台有哪些廠商：視窗用的引擎、啟動器回報的 CLI、帳號回報裡的廠商、本機登入的帳號
     const keys = new Set()
     for (const f of mine) { const k = vendorKey(engineKey(f)); if (!SKIP.has(k)) keys.add(k) }
     for (const p of vendorProfilesOf(launchers[node])) {

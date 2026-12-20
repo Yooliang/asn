@@ -68,11 +68,6 @@ export function isCloudNode({ phone = false, self = false, asnOnline = false, re
   return null
 }
 
-/**
- * 設備列「種類」那一段的字（#930，0.2.15）：手機／電腦；雲端節點這一段只寫「雲端」（取代「電腦」，不是接在後面）。
- * 雲端節點照一般設備各自一列，只在這裡標示，不另開分類（擁有者 11-07）。cloud 是 null（資料還不夠）就不標示，照舊是電腦。
- * 手機和電腦版都用這一個函式，兩邊字一樣。
- */
 export const CLOUD_TAG = '雲端'
 export function deviceKindLabel({ kind = '電腦', cloud = null } = {}) {
   return cloud === true ? CLOUD_TAG : kind   // 雲端夥伴只寫「雲端」（擁有者看過手機截圖），不再是「電腦 · 雲端」
