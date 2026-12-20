@@ -105,7 +105,7 @@ fn kill_with(sh: &Arc<Shared>, why: &'static str) {
             e
         }
         ("stop", _) => WorkerError::new("stopped", "工作者被停止"),
-        "turn-too-long" => WorkerError::new("turn-too-long", crate::err_code::TIMED_OUT),
+        ("turn-too-long", _) => WorkerError::new("turn-too-long", crate::err_code::TIMED_OUT),
         _ => WorkerError::new("timeout", crate::err_code::TIMED_OUT),
     };
     sh.finish(Err(err));
