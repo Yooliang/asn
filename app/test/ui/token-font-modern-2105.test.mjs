@@ -106,12 +106,12 @@ test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m
   assert.deepEqual(fsDefinitions('.a{content:"@property --fs-3{syntax:*}"}'), [])
 })
 
-test('#2105 modern 字級：宣告數恰釘（字級 8 條、間距 29 條）、字級值恰為實測八值、寫死 px 恰七處、等值寫死恰三處、token 用處恰 0、間距寫死恰二十六處，新增寫死／間接引用都要更新守門', () => {
+test('#2105 modern 字級：宣告數恰釘（字級 8 條、間距 30 條）、字級值恰為實測八值、寫死 px 恰七處、等值寫死恰三處、token 用處恰 0、間距寫死恰二十六處，新增寫死／間接引用都要更新守門', () => {
   const css = read('ui/themes/modern/modern.css')
   const found = scanFont(css)
-  assert.equal(found.decls.length, 37, `modern.css 字級／間距宣告應恰 37 條，掃到 ${found.decls.length} 條`)
+  assert.equal(found.decls.length, 38, `modern.css 字級／間距宣告應恰 38 條，掃到 ${found.decls.length} 條`)
   assert.equal(found.font.length, 8, `modern.css 應恰有 8 條 font-size／font 宣告，掃到 ${found.font.length} 條`)
-  assert.equal(found.spacing.length, 29, `modern.css 應恰有 29 條間距宣告，掃到 ${found.spacing.length} 條`)
+  assert.equal(found.spacing.length, 30, `modern.css 應恰有 30 條間距宣告，掃到 ${found.spacing.length} 條`)
   assert.deepEqual(found.font.map(d => d.value), ['14px', '15px', '12.5px', '600 10px/16px var(--font-ui)', '14px', '15px', 'inherit', '0'], 'modern 字級值恰釘實測八值，改值或新增都要更新守門')
   assert.deepEqual(found.px.map(d => d.px), ['14px', '15px', '12.5px', '10px', '16px', '14px', '15px'], '字級寫死 px 恰七處，新增寫死要改 var(--fs-1)～var(--fs-4)（畫面規範第五節）')
   assert.deepEqual(found.exact.map(d => d.px), ['14px', '16px', '14px'], '等於字級 token 值的寫死恰三處')
@@ -124,7 +124,7 @@ test('#2105 modern 字級：宣告數恰釘（字級 8 條、間距 29 條）、
   assert.deepEqual(fontVarRefs('.a{--x:var(--sp-5);font-size:var(--x)}'), ['--x'])
   assert.deepEqual(fontVarRefs('.a{font-size:var(--fs\\-3)}'), ['--fs-3'])
   assert.deepEqual(fontVarRefs('.a{font-size:xvar(--brand-size)}'), [])
-  assert.deepEqual(spacingVarRefs(css), ['--sp-2', '--sp-3', '--sp-1', '--sp-1', '--sp-1', '--sp-1', '--sp-2', '--sp-2', '--sp-1', '--sp-2', '--sp-3', '--sp-3'], 'modern 間距宣告引用恰釘實測十二個 --sp-1～--sp-3，跨檔定義的間接引用不准混入')
+  assert.deepEqual(spacingVarRefs(css), ['--sp-2', '--sp-3', '--sp-2', '--sp-3', '--sp-1', '--sp-1', '--sp-1', '--sp-1', '--sp-2', '--sp-2', '--sp-1', '--sp-2', '--sp-3', '--sp-3'], 'modern 間距宣告引用恰釘實測十四個 --sp-1～--sp-3，跨檔定義的間接引用不准混入')
   assert.deepEqual(spacingVarRefs('.a{margin:var(--brand,42px);padding:var(--sp-6,9px)}'), ['--brand', '--sp-6'])
   const bannedDecl = /@import\b|(?:^|[;{])[ \t\n\r\f]*(?:zoom|all|size-adjust|font-size-adjust)[ \t\n\r\f]*:/i
   assert.doesNotMatch(maskCommentsAndStrings(css), bannedDecl, 'modern.css 不准 @import 外部樣式、zoom／all 重置／size-adjust／font-size-adjust 縮放文字，這些不在字級掃描白名單內')
