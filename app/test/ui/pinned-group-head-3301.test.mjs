@@ -88,6 +88,19 @@ test('#3301 釘選自成一組：不分組的單欄名單維持單欄，釘選�
   assert.deepEqual(nicks(out[2]), ['阿明'])
 })
 
+test('#3301 釘選自成一組：待處理組不抽人，釘選的夥伴在待處理時仍留在待處理，待處理固定最前（#3293）', () => {
+  const waiting = { ...FRIENDS[1], status: 'online' }
+  const pendingGroup = { key: 'status:pending', kind: 'status', label: '待處理', items: [waiting] }
+  const looseGroup = { key: 'pending', label: '待處理', items: [waiting] }
+  const device = { key: 'device:L', kind: 'device', items: [FRIENDS[2], FRIENDS[3]] }
+  for (const g of [pendingGroup, looseGroup]) {
+    const out = withPinnedGroup([g, device], pins(ID.翻譯, ID.設計))
+    assert.deepEqual(keys(out), [PIN_GROUP_KEY, g.key, 'device:L'])
+    assert.deepEqual(nicks(out[1]), ['翻譯'])
+    assert.deepEqual(nicks(out[0]), ['設計'])
+  }
+})
+
 test('#3301 釘選自成一組：組內照現在選的排序依，標題只寫人數', () => {
   const byName = composed('device', pins(ID.翻譯, ID.設計, ID.客服), { sortBy: 'name' })
   assert.deepEqual(nicks(byName[0]), ['設計', '客服', '翻譯'].sort((a, b) => a.localeCompare(b, 'zh-Hant')))
