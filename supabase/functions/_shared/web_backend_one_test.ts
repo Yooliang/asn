@@ -14,6 +14,8 @@ const ADDED = [
 const BASE = [
   "list", "whoami", "inbox", "ack", "chat_history", "read_sync", "avatar", "partner_avatar",
   "web_sessions_list", "web_logout_all", "web_logout", "web_logout_node",
+  "room_list", "room_read", "room_post", "room_pin_get", "group_confirm_list", "group_invite_preview",
+  "group_create", "group_rename", "group_leave", "group_invite_revoke", "group_invite_accept", "group_ai_remove",
 ];
 const indexSrc = Deno.readTextFileSync(new URL("../relay/index.ts", import.meta.url)).replace(/\r\n/g, "\n");
 
@@ -26,7 +28,7 @@ function presenceRig(result: { data?: unknown; error?: unknown } = { data: { ok:
   return { deps: { rpc }, calls };
 }
 
-Deno.test("#4384 放行清單：原本 12 個加這張的 13 個，不多不少；attach_sweep、account_flags 照舊禁止", () => {
+Deno.test("#4384 放行清單：原本 24 個加這張的 13 個，不多不少；attach_sweep、account_flags 照舊禁止", () => {
   assertEquals([...WEB_ALLOWED_ACTIONS].sort(), [...BASE, ...ADDED].sort());
   for (const a of ["attach_sweep", "account_flags"]) {
     assert(WEB_DENIED_ACTIONS.has(a) && !WEB_ALLOWED_ACTIONS.has(a), a);
