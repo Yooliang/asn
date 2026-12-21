@@ -1,0 +1,151 @@
+{
+  "entries": [
+    {
+      "file": "app/ui/lib/avatar/avatar-badge.mjs",
+      "line": 41,
+      "snippet": "v-html=\"badge\"",
+      "nth": 1,
+      "signed": ""
+    },
+    {
+      "file": "app/ui/lib/chat/chatpane/template.mjs",
+      "line": 14,
+      "snippet": "v-html=\"emo(friend.nick)\"",
+      "nth": 1,
+      "signed": ""
+    },
+    {
+      "file": "app/ui/lib/chat/chatpane/template.mjs",
+      "line": 15,
+      "snippet": "v-html=\"emo(toPsm)\"",
+      "nth": 1,
+      "signed": ""
+    },
+    {
+      "file": "app/ui/lib/chat/chatpane/template.mjs",
+      "line": 54,
+      "snippet": "v-html=\"bodyHtml(shownBody(m).text)\"",
+      "nth": 1,
+      "signed": ""
+    },
+    {
+      "file": "app/ui/lib/chat/chatpane/template.mjs",
+      "line": 57,
+      "snippet": "v-html=\"bodyHtml(shownBody(m).text)\"",
+      "nth": 2,
+      "signed": ""
+    },
+    {
+      "file": "app/ui/lib/chat/chatpane/template.mjs",
+      "line": 219,
+      "snippet": "v-html=\"viewer.doc.html\"",
+      "nth": 1,
+      "signed": ""
+    },
+    {
+      "file": "app/ui/lib/chat/msg-menu.mjs",
+      "line": 144,
+      "snippet": "v-html=\"state.html\"",
+      "nth": 1,
+      "signed": ""
+    },
+    {
+      "file": "app/ui/lib/chat/msg-menu.mjs",
+      "line": 154,
+      "snippet": "v-html=\"it.icon\"",
+      "nth": 1,
+      "signed": ""
+    },
+    {
+      "file": "app/ui/lib/usage/usage-bar.mjs",
+      "line": 18,
+      "snippet": "v-html=\"svg()\"",
+      "nth": 1,
+      "signed": ""
+    },
+    {
+      "file": "app/ui/pages/list/list.html",
+      "line": 87,
+      "snippet": "v-html=\"vendorIcon(d.vendorKey)\"",
+      "nth": 1,
+      "signed": ""
+    },
+    {
+      "file": "app/ui/parts/account-list.mjs",
+      "line": 50,
+      "snippet": "v-html=\"vendorIconSvg(v.key)\"",
+      "nth": 1,
+      "signed": ""
+    },
+    {
+      "file": "app/ui/parts/account-list.mjs",
+      "line": 51,
+      "snippet": "v-html=\"vendorIconSvg(v.key)\"",
+      "nth": 2,
+      "signed": ""
+    },
+    {
+      "file": "app/ui/parts/account-list.mjs",
+      "line": 66,
+      "snippet": "v-html=\"vendorIconSvg(v.key)\"",
+      "nth": 3,
+      "signed": ""
+    },
+    {
+      "file": "app/ui/parts/account-list.mjs",
+      "line": 67,
+      "snippet": "v-html=\"vendorIconSvg(v.key)\"",
+      "nth": 4,
+      "signed": ""
+    },
+    {
+      "file": "app/ui/parts/advanced-settings.mjs",
+      "line": 24,
+      "snippet": "v-html=\"vendorIconSvg(v.key)\"",
+      "nth": 1,
+      "signed": ""
+    },
+    {
+      "file": "app/ui/parts/advanced-settings.mjs",
+      "line": 41,
+      "snippet": "v-html=\"vendorIconSvg(v.key)\"",
+      "nth": 2,
+      "signed": ""
+    },
+    {
+      "file": "app/ui/parts/phone-frame.mjs",
+      "line": 69,
+      "snippet": "v-html=\"emo(view.plate.name)\"",
+      "nth": 1,
+      "signed": ""
+    },
+    {
+      "file": "app/ui/parts/phone-frame.mjs",
+      "line": 80,
+      "snippet": "v-html=\"emo(friend.nick)\"",
+      "nth": 1,
+      "signed": ""
+    },
+    {
+      "file": "app/ui/parts/phone-frame.mjs",
+      "line": 82,
+      "snippet": "v-html=\"emo(view.status.psm)\"",
+      "nth": 1,
+      "signed": ""
+    },
+    {
+      "file": "app/ui/parts/roster-row.mjs",
+      "line": 36,
+      "snippet": "v-html=\"name\"",
+      "nth": 1,
+      "signed": ""
+    },
+    {
+      "file": "app/ui/parts/roster-row.mjs",
+      "line": 37,
+      "snippet": "v-html=\"psm\"",
+      "nth": 1,
+      "signed": ""
+    }
+  ]
+}

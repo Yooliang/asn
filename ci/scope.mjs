@@ -80,6 +80,7 @@ export const demoScopeOf = files => {
 
 export const PR_PATHS_WITHOUT_PUSH = {
   'wezterm-build.yml': ['.github/workflows/wezterm-build.yml', 'build/wezterm/wezterm-*.sh', 'build/wezterm/wezterm-*.mjs', 'patches/wezterm/**'],
+  'webapp-deploy.yml': ['.github/workflows/webapp-deploy.yml', 'site_webapp/**', 'release/FIREBASE_TOOLS_VERSION', 'release/online_checks.mjs'],
 }
 
 export const pushScope = (yaml, files, name = '') => {
