@@ -1,5 +1,5 @@
 import { cleanDisplayName } from "./account.ts";
-import { parseOrigins } from "./web_session.ts";
+import { parseOrigins, WEB_DEVICE } from "./web_session.ts";
 
 export const LINE_VERIFY_URL = "https://api.line.me/oauth2/v2.1/verify";
 export const LIFF_IP_MAX_PER_HOUR = 60;
@@ -69,11 +69,12 @@ export async function verifyLineIdToken(deps: Pick<LiffDeps, "fetch" | "now">, i
 
 export async function handleLiffLogin(
   deps: LiffDeps,
-  req: { origin: string | null; ip: string; body: unknown },
+  req: { origin: string | null; ip: string; device: string | null; body: unknown; register: (accessToken: string) => Promise<boolean> },
 ): Promise<Reply> {
   const channelId = (deps.env("ASN_LINE_LOGIN_CHANNEL_ID") ?? "").trim();
   const origins = liffOrigins(deps.env);
   if (!channelId || !req.origin || !origins.includes(req.origin)) return fail(403, "forbidden");
+  if (!req.device || !WEB_DEVICE.test(req.device)) return fail(400, "bad_request");
   const idToken = rec(req.body)?.id_token;
   if (typeof idToken !== "string" || !ID_TOKEN.test(idToken)) return fail(400, "bad_request");
 
@@ -125,5 +126,6 @@ export async function handleLiffLogin(
   const tokenHash = await deps.auth.generateTokenHash(email);
   const session = tokenHash ? await deps.auth.exchange(tokenHash) : null;
   if (!session) { console.error("liff_login session"); return fail(500, "internal"); }
+  if (!(await req.register(session.access_token))) { console.error("liff_login register"); return fail(500, "internal"); }
   return { status: 200, body: { ...session, user_id: userId } };
 }

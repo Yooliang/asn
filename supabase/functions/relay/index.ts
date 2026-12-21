@@ -73,7 +73,7 @@ import { approveCorsHeaders, DEVICE_CODE_ACTIONS, handleDeviceCodeAction, random
 import { CLOUD_CHANNEL_ACCOUNT_ACTIONS, handleCloudChannelAccountAction, handleCloudChannelsReport } from "../_shared/cloud_channels.ts";
 import { handleTts, TtsLimiter, ttsVoicesResponse } from "../_shared/tts.ts";
 import { handlePresenceToken, PRESENCE_PER_HOUR, PRESENCE_PER_MINUTE, presenceDisabledResponse, presenceEnabled } from "../_shared/presence_token.ts";
-import { announceWebLogin, DEVICE_WEB_ACTIONS, gateWebRequest, handleDeviceWebAction, handleWebAction, memoVerify, sessionIdOfToken, WEB_FORBIDDEN, webCredentialCheck, webCredentialTokens, webOrigins, webPreflight, webRequestInfo, withWebCors } from "../_shared/web_session.ts";
+import { announceWebLogin, DEVICE_WEB_ACTIONS, gateWebRequest, handleDeviceWebAction, handleWebAction, memoVerify, registerWebLogin, sessionIdOfToken, WEB_FORBIDDEN, WEB_HEADER, webCredentialCheck, webCredentialTokens, webOrigins, webPreflight, webRequestInfo, withWebCors } from "../_shared/web_session.ts";
 
 const ttsLimiter = new TtsLimiter();
 const presenceLimiter = new TtsLimiter(PRESENCE_PER_MINUTE, PRESENCE_PER_HOUR);
@@ -217,7 +217,14 @@ async function handle(req: Request): Promise<Response> {
 
   if (action === "liff_login") {
     if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
-    const r = await handleLiffLogin(liffDeps, { origin: req.headers.get("origin"), ip: clientIp(req.headers, Deno.env.get("ASN_PROXY_KEY")), body: await req.json().catch(() => null) });
+    const webDeps = { verifyJwt: accountDeps.verifyJwt, rpc: async (fn: string, args: Record<string, unknown>) => await db.rpc(fn, args), sha256Hex, origins: GATE_ORIGINS };
+    const register = async (token: string) => {
+      const g = await registerWebLogin(webDeps, { origin: req.headers.get("origin"), device: req.headers.get(WEB_HEADER), userAgent: req.headers.get("user-agent"), token });
+      if (g.kind !== "web") return false;
+      await announceWebLogin({ ring, push: { rpc: async (fn, args) => await db.rpc(fn, args), fcm }, background: signal.background }, g);
+      return true;
+    };
+    const r = await handleLiffLogin(liffDeps, { origin: req.headers.get("origin"), ip: clientIp(req.headers, Deno.env.get("ASN_PROXY_KEY")), device: req.headers.get(WEB_HEADER), body: await req.json().catch(() => null), register });
     return json(r.status, r.body);
   }
 

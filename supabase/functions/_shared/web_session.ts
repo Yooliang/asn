@@ -8,7 +8,7 @@ import { rpcCall } from "./rpc_call.ts";
 export const WEB_HEADER = "x-asn-web";
 export const WEB_FORBIDDEN = "web_forbidden";
 
-const WEB_DEVICE = /^[A-Za-z0-9_-]{16,64}$/;
+export const WEB_DEVICE = /^[A-Za-z0-9_-]{16,64}$/;
 
 export const WEB_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   "list",
@@ -287,6 +287,10 @@ export async function announceWebLogin(
   if (!n) return;
   for (const t of n.bell_topics) await deps.ring(t);
   if (n.notify === "sent" && n.mail_id) deps.background(pushNoticeIfDue(deps.push, g.me.id, "owner_mail", n.mail_id));
+}
+
+export async function registerWebLogin(deps: WebDeps, info: { origin: string | null; device: string | null; userAgent: string | null; token: string }): Promise<WebGate> {
+  return await gateWebRequest(deps, { action: "whoami", origin: info.origin, hasKey: false, device: info.device, userHeader: "Bearer " + info.token, userAgent: info.userAgent });
 }
 
 export async function gateWebRequest(deps: WebDeps, r: WebRequestInfo): Promise<WebGate> {

@@ -1,6 +1,6 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { LIFF_IP_MAX_PER_HOUR, LIFF_LINE_MAX_PER_HOUR, type LiffDeps, handleLiffLogin, liffOrigins, verifyLineIdToken } from "./liff_login.ts";
-import { WEB_ALLOWED_ACTIONS, WEB_DENIED_ACTIONS } from "./web_session.ts";
+import { gateWebRequest, registerWebLogin, WEB_ALLOWED_ACTIONS, WEB_DENIED_ACTIONS, webCredentialCheck, type WebDeps } from "./web_session.ts";
 
 const LIFF = "https://liff.example.com";
 const CHANNEL = "1234567890";
@@ -64,7 +64,8 @@ function rig(o: RigOpts = {}) {
   const done = () => { console.error = origError; };
   return { deps, calls, created, deleted, logs, done };
 }
-const req = (extra: Partial<{ origin: string | null; body: unknown }> = {}) => ({ origin: LIFF, ip: "1.2.3.4", body: { id_token: TOKEN }, ...extra });
+const DEVICE = "d".repeat(32);
+const req = (extra: Partial<{ origin: string | null; body: unknown; device: string | null; register: (t: string) => Promise<boolean> }> = {}) => ({ origin: LIFF, ip: "1.2.3.4", device: DEVICE, body: { id_token: TOKEN }, register: () => Promise.resolve(true), ...extra });
 
 Deno.test("#4386 第一次登入：建帳號與租戶、記下 LINE 身分、換出正式登入憑證；帳號鍵是隨機值、不含 LINE 代號", async () => {
   const r = rig();
@@ -197,4 +198,64 @@ Deno.test("#4386 驗 LINE ID token：送的是同一個頻道代號；成功回 
 
 Deno.test("#4386 liff_login 明列進網頁禁止清單、不在放行清單；index.ts 在網頁閘道之前處理它", () => {
   assert(WEB_DENIED_ACTIONS.has("liff_login") && !WEB_ALLOWED_ACTIONS.has("liff_login"));
+});
+
+const NODE = { id: "w1", bell_topic: "relay-bell-w1", role: "member", tenant_id: "t-1" };
+const SID = "11111111-1111-4111-8111-111111111111";
+
+function webRig(sessionIdOfAccess: (t: string) => string | null) {
+  const web = new Set<string>();
+  const deps: WebDeps = {
+    origins: [LIFF],
+    verifyJwt: (t) => Promise.resolve(t.startsWith("acc.") ? { id: "00000000-0000-4000-8000-000000000001", email: null, name: null, sessionId: sessionIdOfAccess(t) } : null),
+    sha256Hex: (s) => Promise.resolve("h(" + s + ")"),
+    rpc: (fn, args) => {
+      if (fn === "asn_relay_web_touch") { web.add(String(args.p_session)); return Promise.resolve({ data: { node: NODE, created: true }, error: null }); }
+      if (fn === "asn_relay_web_session_is_web") return Promise.resolve({ data: web.has(String(args.p_session)), error: null });
+      return Promise.resolve({ data: null, error: null });
+    },
+  };
+  return { deps, web };
+}
+
+Deno.test("#4386 剛發出的 LIFF 憑證：發出時就記成網頁登入，不帶網頁標頭打帳號動作也被認出是網頁", async () => {
+  const r = rig();
+  r.deps.auth.exchange = () => Promise.resolve({ access_token: "acc.token.issued-0123456789abcdef", refresh_token: "r", expires_in: 3600, expires_at: 1 });
+  const w = webRig(() => SID);
+  const register = async (token: string) => (await registerWebLogin(w.deps, { origin: LIFF, device: DEVICE, userAgent: "ua", token })).kind === "web";
+  const out = await handleLiffLogin(r.deps, req({ register }));
+  r.done();
+  assertEquals(out.status, 200);
+  assertEquals(await webCredentialCheck(w.deps, [String(out.body.access_token)], new Map()), "web");
+  assertEquals([...w.web], [SID]);
+});
+
+Deno.test("#4386 沒有記成網頁登入的憑證（空窗）會被當一般登入放行：證明上面那條測試鎖的是這個空窗", async () => {
+  const w = webRig(() => SID);
+  assertEquals(await webCredentialCheck(w.deps, ["acc.token.xxxxxxxxxxxxxxxxxxxx"], new Map()), "no");
+});
+
+Deno.test("#4386 記網頁登入失敗：回 500、不交出任何登入憑證；網頁標頭缺或格式不對：400 且不建帳號", async () => {
+  const r = rig();
+  const bad = await handleLiffLogin(r.deps, req({ register: () => Promise.resolve(false) }));
+  assertEquals(bad.status, 500);
+  assert(!("access_token" in bad.body) && !("refresh_token" in bad.body));
+  const r2 = rig();
+  for (const device of [null, "", "short", "x".repeat(65), "bad device bad device bad device"]) {
+    assertEquals((await handleLiffLogin(r2.deps, req({ device }))).status, 400, String(device));
+  }
+  r.done();
+  r2.done();
+  assertEquals(r2.created.length, 0);
+});
+
+Deno.test("#4386 記網頁登入在換出憑證之後、回應之前；憑證與網頁標頭帶給閘道，原樣不改", async () => {
+  const r = rig();
+  const seen: string[] = [];
+  const out = await handleLiffLogin(r.deps, req({ register: (t) => { seen.push(t); return Promise.resolve(true); } }));
+  r.done();
+  assertEquals(seen, [out.body.access_token]);
+  const w = webRig(() => SID);
+  const g = await gateWebRequest(w.deps, { action: "whoami", origin: LIFF, hasKey: false, device: DEVICE, userHeader: "Bearer acc.token.zzzzzzzzzzzzzzzzzzzz", userAgent: "ua" });
+  assertEquals(g.kind, "web");
 });
