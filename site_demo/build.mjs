@@ -33,9 +33,6 @@ const tableFor = (parts, name, state) => {
 }
 const backendSource = (parts, name, state) => [parts.clockSource(parts.SMOKE_NOW), parts.injectSource(tableFor(parts, name, state))].join('\n')
 
-const changed = (from, to) => Object.fromEntries(Object.keys(to).filter(k => k !== 'store_load' && JSON.stringify(from[k]) !== JSON.stringify(to[k])).map(k => [k, to[k] ?? null]))
-
-// 畫面程式原樣搬過去；原本的 .html 不搬（沒有假後台打不開），每個狀態另寫一份副本
 const copyUi = (ui, to) => {
   for (const file of listFiles(ui).filter(f => path.extname(f) !== '.html')) writeFileDeep(path.join(to, path.relative(ui, file)), fs.readFileSync(file))
 }
@@ -53,13 +50,8 @@ const writeState = ({ parts, ui, out, screen, state }) => {
 }
 
 const writeDemo = ({ parts, ui, out }) => {
-  const screen = { id: 'demo' }
-  const { url } = writeState({ parts, ui, out, screen, state: DEMO.base })
-  const base = tableFor(parts, `${screen.id}-${DEMO.base.id}`, DEMO.base)
-  const variantTable = v => tableFor(parts, `${screen.id}-${v.id}`, { ...DEMO.base, state: v.state ? { signedIn: true, ...v.state } : DEMO.base.state, patch: { ...DEMO.base.patch, ...v.patch } })
-  const dataOf = (v, cmds) => Object.fromEntries(Object.entries(changed(base, variantTable(v))).filter(([cmd]) => cmds.includes(cmd)))
-  const pages = DEMO.pages.map(({ cmds, variants, ...p }) => ({ ...p, variants: variants.map(({ title, see, gone, ...v }) => ({ id: v.id, title, see, gone, data: dataOf(v, cmds) })) }))
-  return { url, pages }
+  const { url } = writeState({ parts, ui, out, screen: { id: 'demo' }, state: DEMO })
+  return { url }
 }
 
 const writeCatalog = ({ parts, out, screens, demo }) => {

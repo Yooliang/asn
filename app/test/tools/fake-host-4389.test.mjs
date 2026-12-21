@@ -5,7 +5,7 @@ import path from 'node:path'
 import vm from 'node:vm'
 import { fileURLToPath } from 'node:url'
 import { injectSource } from '../smoke/smoke-inject.mjs'
-import { DATA_JS, FRAME_JS, skinJs } from '../../../site_demo/lib/page-shim.mjs'
+import { FRAME_JS, skinJs } from '../../../site_demo/lib/page-shim.mjs'
 import { repoRoot } from '../../../build/lib/root.mjs'
 
 const ORIGIN = 'http://preview.local'
@@ -32,31 +32,23 @@ test('#4389 冒煙裡還在自己覆寫 invoke 的檔只准減少（逐步收進
 })
 
 const boot = search => {
-  const parent = {}
-  const handlers = []
   const table = { relay_list: { members: [] }, store_load: { by: 'name', values: { me: JSON.stringify({ skin: 'aero' }) }, fallback: null } }
+  const saved = new Map()
   const sandbox = {
-    parent, location: { origin: ORIGIN, search }, URLSearchParams, setTimeout, setInterval, clearInterval, console, Date,
-    localStorage: { setItem() {}, removeItem() {} },
-    document: { documentElement: { classList: { toggle() {} } } },
-    addEventListener: (type, run) => (type === 'message' ? handlers.push(run) : run()),
+    location: { origin: ORIGIN, search }, URLSearchParams, setTimeout, setInterval, clearInterval, console, Date,
+    localStorage: { setItem: (k, v) => saved.set(k, v), removeItem() {} },
+    addEventListener: (type, run) => (type === 'message' ? null : run()),
   }
-  vm.runInNewContext(['globalThis.window = globalThis;', injectSource(table), FRAME_JS, skinJs(['aero', 'modern']), DATA_JS].join('\n'), sandbox)
-  const post = data => handlers.forEach(run => run({ data, source: parent, origin: ORIGIN }))
-  return { ask: (cmd, args) => sandbox.__TAURI__.core.invoke(cmd, args), post, sandbox }
+  vm.runInNewContext(['globalThis.window = globalThis;', injectSource(table), FRAME_JS, skinJs(['aero', 'modern'])].join('\n'), sandbox)
+  return { ask: (cmd, args) => sandbox.__TAURI__.core.invoke(cmd, args), sandbox, saved }
 }
 
-test('#4389 示範頁三段攔截疊在假後台上：沒人攔的照假後台答，外框、外觀、換資料各管各的，換資料最外層', async () => {
-  const { ask, post, sandbox } = boot('?skin=modern')
+test('#4389 示範頁兩段攔截疊在假後台上：沒人攔的照假後台答，外框、外觀各管各的', async () => {
+  const { ask, sandbox, saved } = boot('?skin=modern&frame=0')
+  assert.equal(saved.get('asnSkin'), 'modern', '開機前讀的是本機偏好，網址帶的外觀這裡也要給')
   assert.deepEqual(JSON.parse(JSON.stringify(await ask('relay_list'))), { members: [] })
-  assert.equal(await ask('frame_native'), false)
-  assert.equal(JSON.parse(await ask('store_load', { name: 'me' })).skin, 'modern', '網址帶外觀時蓋掉存檔裡的')
-  post({ type: 'preview-frame', show: false })
   assert.equal(await ask('frame_native'), true)
-  post({ type: 'preview-data', data: { store_load: { by: 'name', values: { me: '換掉了' }, fallback: null } } })
-  assert.equal(await ask('store_load', { name: 'me' }), '換掉了', '換資料的攔截在最外層，直接答')
-  post({ type: 'preview-data', data: {} })
-  assert.equal(JSON.parse(await ask('store_load', { name: 'me' })).skin, 'modern', '換回原本的狀態就回到假後台加外觀')
+  assert.equal(JSON.parse(await ask('store_load', { name: 'me' })).skin, 'modern', '網址帶外觀時蓋掉存檔裡的')
   await assert.rejects(ask('沒有這個指令'), /not found/)
   assert.deepEqual([...sandbox.__smokeMissing], ['沒有這個指令'])
 })
