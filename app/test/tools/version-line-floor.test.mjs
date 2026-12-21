@@ -3,9 +3,11 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { main } from '../../../release/release_pr.mjs'
+import { abandonLine, main, SKIPPED_NOTE, skippedVersions } from '../../../release/release_pr.mjs'
 import { FILES, PINS_PATH, releaseTag, WEZTERM_WORKFLOW } from '../../../release/release-tag.mjs'
 import { LINE_FLOOR, loadFloor, nextVersion } from '../../../release/version_line.mjs'
+import { parseChangelog } from '../../ui/lib/update/changelog.mjs'
+import { minorsWithGaps } from '../helpers/changelog-gaps.mjs'
 import { versionFiles, withRepo } from '../helpers/release-line-repo.mjs'
 import { createGh } from '../helpers/release-line-tag-rig.mjs'
 import { tmpDir } from '../helpers/tmp-dir.mjs'
@@ -52,6 +54,70 @@ test('#5654 開發版線：最新標籤低於下限時開 0.4.1，之後照常�
   assert.match(openPlan('0.3.55'), /版號：0\.3\.55 → 0\.4\.1/)
   assert.match(openPlan('0.4.1'), /版號：0\.4\.1 → 0\.4\.2/)
   assert.match(openPlan('0.3.55', { floor: '0.0.0' }), /版號：0\.3\.55 → 0\.3\.56/)
+})
+
+const logBefore04 = () => {
+  const log = fs.readFileSync(new URL('../../CHANGELOG.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const text = log.slice(0, log.search(/^## /m)) + log.slice(log.search(/^## 0\.3\./m))
+  return { text, top: parseChangelog(text)[0].version }
+}
+
+const openOnRealLog = ({ tagged = [], drafts = [] }, check) => {
+  const { text, top } = logBefore04()
+  const tags = [top, ...tagged].flatMap(v => ['v', 'android-v', 'linux-v'].map(prefix => `${prefix}${v}`))
+  return withRepo({ tags, fileVersion: top, changelogTop: top, baseFiles: { 'app/CHANGELOG.md': text } }, ({ git }) => {
+    for (const v of tagged) git(['push', '--quiet', 'origin', `HEAD:refs/heads/release-abandoned/${v}`])
+    const logs = []
+    const log = m => logs.push(m)
+    const code = main(['--release-line'], { git, gh: createGh({ published: [`v${top}`], drafts }), log, warn: log, now: new Date('2026-12-15T20:00:00Z') })
+    assert.equal(code, 0, logs.join('\n'))
+    return check({ git, top, text: logs.join('\n') })
+  })
+}
+
+const branchLog = (git, version) => {
+  git(['fetch', '--quiet', 'origin', `release/${version}`])
+  assert.match(git(['show', 'FETCH_HEAD:app/package.json']), new RegExp(`"version": "${version.replace(/\./g, '\\.')}"`))
+  return parseChangelog(git(['show', 'FETCH_HEAD:app/CHANGELOG.md']))
+}
+
+test('#5654 真的開出 0.4.1 發版線：版本檔是 0.4.1，接在真的更新說明上不算缺版', () => {
+  openOnRealLog({}, ({ git }) => {
+    const versions = branchLog(git, '0.4.1').map(e => e.version)
+    assert.equal(versions[0], '0.4.1')
+    assert.deepEqual(minorsWithGaps(versions), [])
+  })
+})
+
+test('#5654 0.4.1 放棄後改開 0.4.2：更新說明補一段 0.4.1 沒有上架，仍不算缺版', () => {
+  openOnRealLog({ tagged: ['0.4.1'], drafts: ['v0.4.1'] }, ({ git }) => {
+    const entries = branchLog(git, '0.4.2')
+    assert.deepEqual(entries.slice(0, 2).map(e => e.version), ['0.4.2', '0.4.1'])
+    assert.deepEqual(entries[1].lines, [SKIPPED_NOTE('0.4.2')])
+    assert.deepEqual(minorsWithGaps(entries.map(e => e.version)), [])
+  })
+})
+
+test('#5654 放棄還沒打標籤的 0.3 發版線：訊息講下一條線用 0.4.1', () => {
+  openOnRealLog({}, ({ git }) => {
+    git(['push', '--quiet', 'origin', 'HEAD:refs/heads/release/0.3.999'])
+    const logs = []
+    abandonLine({ git, gh: createGh(), log: m => logs.push(m), version: '0.3.999' })
+    assert.match(logs.join('\n'), /版號沒用掉，下一條線用 0\.4\.1/)
+  })
+})
+
+test('#5654 略過的版號：跨到新的次版號時從 .1 補起', () => {
+  assert.deepEqual(skippedVersions('0.3.55', '0.4.1'), [])
+  assert.deepEqual(skippedVersions('0.3.55', '0.4.3'), ['0.4.1', '0.4.2'])
+  assert.deepEqual(skippedVersions('0.4.1', '0.4.3'), ['0.4.2'])
+})
+
+test('#5654 缺版規則：次版號可以從 .0 或 .1 起，中間缺版照樣抓得到', () => {
+  assert.deepEqual(minorsWithGaps(['0.4.2', '0.4.1', '0.3.1', '0.3.0', '0.1.2']), [])
+  assert.deepEqual(minorsWithGaps(['0.5.0', '0.4.3', '0.4.1']), ['0.4'])
+  assert.deepEqual(minorsWithGaps(['0.4.2']), ['0.4'])
+  assert.deepEqual(minorsWithGaps(['0.3.2', '0.3.1']), ['0.3'])
 })
 
 test('#5654 備援的 bump.mjs 加第三段時也從下限起算（在暫存複本裡跑）', () => {

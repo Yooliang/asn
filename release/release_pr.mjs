@@ -124,10 +124,10 @@ export function prBody({ version, previous, lastTag, sha, notes, skipped, missin
 export { SKIPPED_NOTE }
 
 export function skippedVersions(published, version) {
-  const [a, b] = published.split('.')
-  if (version.split('.').slice(0, 2).join('.') !== `${a}.${b}`) return []
+  const line = version.split('.').slice(0, 2).join('.')
+  const from = published.startsWith(`${line}.`) ? published : `${line}.0`
   const out = []
-  for (let v = nextPatch(published); compareVersions(v, version) < 0 && out.length < 50; v = nextPatch(v)) out.push(v)
+  for (let v = nextPatch(from); compareVersions(v, version) < 0 && out.length < 50; v = nextPatch(v)) out.push(v)
   return out
 }
 
@@ -265,7 +265,7 @@ export function createReleaseLine({ git, gh, log, warn, dryRun = false, workDir 
   }
 }
 
-export function abandonLine({ git, gh, log, version }) {
+export function abandonLine({ git, gh, log, version, floor = LINE_FLOOR }) {
   if (!VERSION_AT.test(String(version))) {
     log(`版號格式不對：${version}`)
     return { done: false }
@@ -281,7 +281,7 @@ export function abandonLine({ git, gh, log, version }) {
   }
   const note = pushed.length
     ? `放棄發版線 ${version}：已經打過標籤（${pushed.join('、')}），版號用掉了，下一條線用更大的版號；分支留著，由清理收`
-    : `放棄發版線 ${version}：還沒打過任何標籤，版號沒用掉，下一條線仍用 ${version}`
+    : `放棄發版線 ${version}：還沒打過任何標籤，版號沒用掉，下一條線用 ${nextVersion(latestVersion(git), floor)}`
   for (const p of found) gh(['pr', 'close', String(p.number), '--repo', DEFAULT_REPO, '--comment', note])
   const dropped = !pushed.length && exists
   if (dropped) git(['push', '--quiet', 'origin', `:refs/heads/${branch}`])
@@ -316,7 +316,7 @@ export function main(argv = process.argv.slice(2), {
     return 2
   }
   try {
-    if (abandon) return abandonLine({ git, gh, log, version: abandon }).done ? 0 : 1
+    if (abandon) return abandonLine({ git, gh, log, version: abandon, floor }).done ? 0 : 1
     createReleaseLine({ git, gh, log, warn, dryRun, workDir, now, floor })
     return 0
   } catch (e) {
