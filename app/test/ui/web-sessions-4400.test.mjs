@@ -128,7 +128,7 @@ test('#4400 畫面：每一台列出來、這個瀏覽器沒有登出鈕、按�
     await settle(m)
     assert.deepEqual(m.findAll('.ws-row .ws-name').map(e => e.textContent.trim()), [`Chrome（Windows）${WEB_SESSIONS_TEXT.current}`, 'Safari（iPhone）', WEB_SESSIONS_TEXT.unknownBrowser])
     assert.equal(m.findAll('.ws-row .ws-out').length, 2)
-    assert.equal(m.findAll('.ws-row')[0].querySelector('.ws-out'), null)
+    assertNoEl(m.findAll('.ws-row')[0], '.ws-out')
     assertNoEl(m, '.asn-confirm', '還沒按登出就不該有確認')
     await m.trigger(m.findAll('.ws-row .ws-out')[0], 'click')
     assert.match(m.find('.asn-confirm').textContent, /要登出「Safari（iPhone）」嗎？/)

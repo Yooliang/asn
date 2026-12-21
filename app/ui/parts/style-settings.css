@@ -488,10 +488,3 @@
 .dv-vtoggle.asn-btn{display:flex;justify-content:flex-start;gap:var(--sp-2);min-height:0;padding:0;border:0;border-radius:0}
 .dv-vtoggle.asn-btn::after{content:'';position:absolute;inset:0}
 .dv-vempty{list-style:none;font-size:var(--fs-2);padding:2px 0}
-.ws-box{display:flex;flex-direction:column;gap:var(--sp-2);min-width:0}
-.ws-head{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2)}
-.ws-list{display:flex;flex-direction:column;gap:var(--sp-2);margin:0;padding:0;list-style:none}
-.ws-line{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2)}
-.ws-name{flex:1 1 8em;min-width:0;overflow-wrap:anywhere}
-.ws-cur{margin-left:var(--sp-2)}
-.ws-all{align-self:flex-start}
