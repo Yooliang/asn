@@ -352,7 +352,9 @@ test('#2557 系統返回鍵：第 2 步等於取消、第 4 步等於先關掉�
 const draw = async state => {
   globalThis.Vue = Vue
   const flow = { state, press: () => {}, openLink: () => {}, paste: () => {} }
-  return renderToString(Vue.createSSRApp({ render: () => Vue.h(AsnReloginDrawer, { flow }) }))
+  const ctx = {}
+  const html = await renderToString(Vue.createSSRApp({ render: () => Vue.h(AsnReloginDrawer, { flow }) }), ctx)
+  return html + (ctx.teleports?.body ?? '')
 }
 const bottom = html => [...html.slice(html.indexOf('m-rl-btns')).matchAll(/<button([^>]*)>(?:<!--\[-->)?([^<]*)/g)].map(m => (/ disabled/.test(m[1]) ? `(${m[2]})` : m[2])).join(' ')
 

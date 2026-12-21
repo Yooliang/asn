@@ -2,6 +2,7 @@ import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
+import { scopeToBody } from '../helpers/sheet-pull.mjs'
 import { reactive, rig, settle } from '../helpers/narrow-sheet-rig.mjs'
 import { createReloginDrawer } from '../../ui/lib/account/relogin-drawer.mjs'
 import { AsnReloginDrawer } from '../../ui/parts/relogin-drawer.mjs'
@@ -113,7 +114,7 @@ async function mountRelogin() {
     setIntervalFn: () => 1, clearIntervalFn: () => {},
   })
   const sheet = bindSheetBack({ record: 'relogin', nav: R.nav, push: record => R.sheetNav.push(record), gate: R.fourthNav, isOpen: () => flow.state.active, onBack: () => flow.dismiss() })
-  const m = mountComponent(AsnReloginDrawer, { flow })
+  const m = scopeToBody(mountComponent(AsnReloginDrawer, { flow }))
   const openRelogin = () => { if (sheet.open()) void flow.open('H', '家用', 'someone@example.com') }
   return { R, flow, m, openRelogin, requests }
 }
