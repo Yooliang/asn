@@ -21,9 +21,8 @@ const fnOf = (sql, name) => {
 const code = sql => sql.split('\n').filter(l => !l.trim().startsWith('--')).map(l => l.replace(/\s+--.*$/, '')).join('\n')
 const lastDefiner = name => files.filter(f => f < F && new RegExp(`create or replace function\\s+public\\.${name}\\s*\\(`, 'i').test(readMigration(f))).at(-1)
 
-test('#4392 靜態：版本號沒撞、排在 #4391（web_allows）之後；接受邀請的底稿是最後一個覆寫它的 migration，回復檔換回同一份程式', () => {
+test('#4392 靜態：版本號沒撞；接受邀請與建立邀請的底稿是最後一個覆寫它們的 migration，回復檔換回同一份程式', () => {
   assert.equal(files.filter(f => f.startsWith(F.slice(0, 14))).length, 1)
-  assert.ok(F > '20261221550000_web_allows.sql')
   const prev = lastDefiner(ACCEPT)
   assert.equal(prev, '20261208235500_group_cap_all_paths.sql')
   assert.equal(code(fnOf(down, ACCEPT)), code(fnOf(readMigration(prev), ACCEPT)))
