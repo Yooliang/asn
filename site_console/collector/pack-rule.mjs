@@ -1,4 +1,3 @@
-import fs from 'node:fs'
 export const PACKS_PER_RELEASE = 5
 
 export const isDocOrCi = f => /\.md$/i.test(f) || f.startsWith('docs/') || f.startsWith('.github/')
