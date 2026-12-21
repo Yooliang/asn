@@ -78,7 +78,10 @@ pub fn valid_partner_id(s: &str) -> bool {
     s.len() == 22 && s.starts_with("p_") && s[2..].bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
-/// 往來記錄請求加上一個選填欄位 `key`：值沒帶或 `valid` 不認就不送
+pub fn is_person_alias(s: &str) -> bool {
+    s.strip_prefix("u:").is_some_and(|h| h.len() == 12 && h.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
+}
+
 fn with_optional(mut body: Value, key: &str, value: Option<&str>, valid: fn(&str) -> bool) -> Value {
     if let (Some(o), Some(v)) = (body.as_object_mut(), value.filter(|v| valid(v))) {
         o.insert(key.into(), json!(v));
