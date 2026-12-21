@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import { AsnNotifyPanel, notifyItems } from '../../ui/parts/notify-panel.mjs'
 import { NOTIFY_ITEMS } from '../../ui/lib/settings/prefs.mjs'
 import { PUSH_TEXT, pushSettingView } from '../../ui/lib/mobile/mobile-push.mjs'
+import { BROWSER_NOTIFY_TEXT } from '../../ui/lib/notice/browser-notify.mjs'
 import { settingNeeds } from '../../ui/lib/settings/setting-needs.mjs'
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 import { capsAndroid } from '../../ui/shells/caps-android.mjs'
@@ -14,33 +15,35 @@ import { COLS, colOf, parsePlatform, parseList } from '../settings-list-check.mj
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const PLATFORMS = [['desktop', capsDesktop, ATTRS_DESKTOP, COLS.desktop], ['android', capsAndroid, ATTRS_ANDROID, COLS.mobile], ['web', capsWeb, ATTRS_WEB, COLS.web]]
 const SKINS = ['aero', 'modern', 'line']
-const TOKENS = ['notify', 'prefs.vibrateNudge', 'prefs.vibrateMsg', 'prefs.push']
+const TOKENS = ['notify', 'browser-notify', 'prefs.vibrateNudge', 'prefs.vibrateMsg', 'prefs.push']
 const pushOn = pushSettingView('granted', true)
+const browserOn = Object.freeze({ checked: true, note: '' })
 const VALUES = { toast: true, msg: false, nudge: true, file: false, vibrateNudge: true, vibrateMsg: false }
 
 for (const [pname, caps, attrs] of PLATFORMS) {
   for (const skin of SKINS) {
     test(`AsnNotifyPanel 在 ${pname} × ${skin} 都能渲染，項目照 notifyItems 的順序、字與開關狀態都對`, () => {
       const items = notifyItems(caps)
-      const m = mountComponent(AsnNotifyPanel, { items, values: VALUES, push: pushOn, layout: attrs.layout })
+      const m = mountComponent(AsnNotifyPanel, { items, values: VALUES, push: pushOn, browser: browserOn, layout: attrs.layout })
       try {
         m.document.documentElement.setAttribute('data-skin', skin)
         const switches = m.findAll('[role="switch"]')
         assert.deepEqual(m.findAll('.asn-row-label > span').map(l => l.textContent.trim()), items.map(i => i.label), '每一項一列，標題照 notifyItems 的順序')
         assert.equal(switches.length, items.length, '每一列一個開關')
         assert.equal(m.findAll('input[type="checkbox"]').length, 0, '不再用勾選框')
-        items.forEach((it, i) => { const want = it.kind === 'toggle' ? VALUES[it.key] : pushOn.checked; assert.equal(switches[i].getAttribute('aria-checked'), String(want), it.label); assert.equal(switches[i].getAttribute('aria-label'), it.label) })
+        items.forEach((it, i) => { const want = it.kind === 'toggle' ? VALUES[it.key] : it.kind === 'browser' ? browserOn.checked : pushOn.checked; assert.equal(switches[i].getAttribute('aria-checked'), String(want), it.label); assert.equal(switches[i].getAttribute('aria-label'), it.label) })
         if (items.length) assert.ok(m.find(attrs.layout === 'stack' ? '.is-stack' : '.is-split'), '版面類別跟著 layout')
       } finally { m.unmount() }
     })
   }
 }
 
-test('文字照搬家前：電腦四項、手機推播加兩個震動（字不變，推播排最前）', () => {
+test('文字照搬家前：電腦四項、手機推播加兩個震動（字不變，推播排最前）；網頁三個提示音加瀏覽器通知（#4401）', () => {
   assert.deepEqual(notifyItems(capsDesktop).map(i => i.label), ['右下角通知', '通知聲音', '震動聲音', '收到檔案聲音'])
   assert.deepEqual(notifyItems(capsDesktop).map(i => i.label), NOTIFY_ITEMS.map(i => i.label))
   assert.deepEqual(notifyItems(capsAndroid).map(i => i.label), [PUSH_TEXT.label, '對方傳來「震動」時，手機跟著震動', '收到新訊息時輕輕震一下'])
-  assert.deepEqual(notifyItems(capsWeb), [])
+  assert.deepEqual(notifyItems(capsWeb).map(i => i.label), ['通知聲音', '震動聲音', '收到檔案聲音', BROWSER_NOTIFY_TEXT.label])
+  assert.deepEqual(notifyItems(capsWeb).map(i => i.token), ['notify', 'notify', 'notify', 'browser-notify'])
   assert.deepEqual(notifyItems(undefined), [])
 })
 
@@ -86,7 +89,6 @@ test('按開關送對的事件：toggle 帶 { key, on }（兩種版面一樣）�
   }
 })
 
-// ---- notifyItems 跟 setting-needs／設定值清單一致 ----
 test('notifyItems 的每一項，在三張能力表下有沒有，跟 setting-needs 的 needs 一致（沒登記的項目不准出現）', () => {
   for (const [pname, caps] of PLATFORMS) {
     const got = new Set(notifyItems(caps).map(i => i.token))
@@ -112,8 +114,9 @@ test('notifyItems 的每一項，在三張能力表下有沒有，跟設定值�
   }
 })
 
-test('「聲音」的設定項：通知聲音、震動聲音、收到檔案聲音跟右下角通知同一個標記（notify），設定項都歸 desktopToast', () => {
-  assert.deepEqual(settingNeeds('notify'), ['desktopToast'])
+test('「聲音」的設定項：通知聲音、震動聲音、收到檔案聲音跟右下角通知同一個標記（notify），整列看 notifySound；右下角那一項另看 desktopToast（#4401）', () => {
+  assert.deepEqual(settingNeeds('notify'), ['notifySound'])
+  assert.deepEqual(settingNeeds('browser-notify'), ['browserNotify'])
   const sounds = notifyItems(capsDesktop).filter(i => i.label.includes('聲音'))
   assert.equal(sounds.length, 3)
   assert.ok(sounds.every(i => i.token === 'notify'))
@@ -121,23 +124,20 @@ test('「聲音」的設定項：通知聲音、震動聲音、收到檔案聲�
   assert.deepEqual(Object.keys(capsDesktop).filter(k => /sound|聲音/i.test(k)), ['notifySound'], '提示音只有一個獨立能力（母單 2.6）')
 })
 
-test('只關掉 desktopToast（其餘能力照開）：右下角通知那一組四項全部消失，震動與推播仍在（#2456 二審）', () => {
-  const need = settingNeeds('notify')
-  assert.deepEqual(need, ['desktopToast'], '右下角通知那一組只看 desktopToast')
-  // 基底用真的能力表：安卓表加開 desktopToast，兩組都在；再只把 desktopToast 關掉
-  const on = { ...capsAndroid, desktopToast: true }
-  const off = { ...on, desktopToast: false }
-  assert.deepEqual(notifyItems(on).filter(i => i.token === 'notify').map(i => i.label), NOTIFY_ITEMS.map(i => i.label), '開著時四項都在')
+test('只關掉 desktopToast：右下角通知那一項消失、三個聲音留著；只關掉 notifySound：三個聲音消失、右下角通知留著；震動與推播都不受影響', () => {
+  const on = { ...capsAndroid, desktopToast: true, notifySound: true }
+  assert.deepEqual(notifyItems(on).filter(i => i.token === 'notify').map(i => i.label), NOTIFY_ITEMS.map(i => i.label), '兩個能力都開時四項都在')
   assert.equal(NOTIFY_ITEMS.length, 4)
   assert.equal(on.vibrate, true); assert.equal(on.push, true)
-  const left = notifyItems(off)
-  for (const n of need) assert.equal(off[n], false, `只關了 ${n}`)
-  assert.equal(left.filter(i => i.token === 'notify').length, 0, '四項右下角通知全部消失')
-  assert.deepEqual(left.map(i => i.token), ['prefs.push', 'prefs.vibrateNudge', 'prefs.vibrateMsg'],'震動與推播還在')
-  assert.deepEqual(notifyItems({ ...capsDesktop, desktopToast: false }).filter(i => i.token === 'notify'), [])
+  const noToast = notifyItems({ ...on, desktopToast: false })
+  assert.deepEqual(noToast.filter(i => i.token === 'notify').map(i => i.key), ['msg', 'nudge', 'file'])
+  const noSound = notifyItems({ ...on, notifySound: false })
+  assert.deepEqual(noSound.filter(i => i.token === 'notify').map(i => i.key), ['toast'])
+  for (const left of [noToast, noSound]) assert.deepEqual(left.filter(i => i.token !== 'notify').map(i => i.token), ['prefs.push', 'prefs.vibrateNudge', 'prefs.vibrateMsg'], '震動與推播還在')
+  assert.deepEqual(notifyItems({ ...on, desktopToast: false, notifySound: false }).filter(i => i.token === 'notify'), [])
+  assert.deepEqual(notifyItems({ ...capsWeb, browserNotify: false }).map(i => i.token), ['notify', 'notify', 'notify'], '網頁關掉瀏覽器通知能力，那一列就不出現')
 })
 
-// ---- 版面接線：手機一定畫 stack、電腦一定畫 split；元件預設是 split，所以手機漏傳 :layout 會靜默畫成電腦版面 ----
 test('版面接線：電腦殼真的掛載，「提醒與聲音」畫成 split（is-split）', async () => {
   const { SettingsPanel } = await import('../../ui/lib/settings/settings-panel.mjs')
   const m = mountComponent(SettingsPanel, { st: { notify: { toast: true, msg: true, nudge: true, file: true } }, catKey: 'notify' })
