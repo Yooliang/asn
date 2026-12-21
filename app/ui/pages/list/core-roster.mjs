@@ -328,10 +328,8 @@ core.on('state', sync)
 core.on('log', pushLog)
 // 重抓群組列表，並更新開著的群組對話的新訊息與待主持人確認的卡片
 const cardGate = createCardGate({ counter: roomPollCounter })
-// 哪一聲門鈴要重抓群組清單（#2161 B1）：私信跳過、名單節流、其他照舊
 export const roomBells = createRoomBellGate({ refresh: () => void refreshRooms('bell'), counter: roomPollCounter })
-// 群組清單定時查詢（#2161）：定時器每分鐘叫 tick；視窗看不到時放慢到 5 分鐘（門鈴漏接時靠它補群組紅點），回到前景補查
-export const roomsPace = createPacedQuery({ run: () => refreshRooms('timer'), shown: async () => { await rosterScreen.refresh(); return rosterScreen.visible() }, hiddenMs: 5 * 60_000 })
+export const roomsPace = createPacedQuery({ run: () => refreshRooms('timer'), shown: async () => { await rosterScreen.refresh(); return rosterScreen.visible() }, shownMs: 60_000, hiddenMs: 5 * 60_000 })
 export async function refreshRooms(why = 'other') {
   roomsPace.mark()
   roomPollCounter.hit(`list:refreshRooms:${why}`)

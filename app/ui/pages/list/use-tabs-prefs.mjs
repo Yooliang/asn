@@ -41,10 +41,9 @@ export function useTabsPrefs() {
     // --shot 模式可用設定檔的 shotAd 固定停在某一則廣告（截圖用）；平常照常輪播
     if (info.shot && Number.isInteger(savedMe.shotAd)) adI.value = savedMe.shotAd
     else startAds()
-    // 大幅廣告的左右鍵與小圓點：換了就重新計時，不會剛點完又被自動換掉
     const stepAd = d => { adI.value = d < 0 ? prevAd(adI.value, ads.value.length) : nextAd(adI.value, ads.value.length); if (!info.shot) startAds() }
     const jumpAd = i => { adI.value = goAd(i, ads.value.length); if (!info.shot) startAds() }
-    setInterval(() => void roomsPace.tick(), 60_000)
+    setInterval(() => void roomsPace.tick(), 10_000)
     void refreshRooms('start')
     const query = ref('')
     const collapsed = reactive({ [ARCHIVE_GROUP_KEY]: true })   // 「已封存」群組預設收合
