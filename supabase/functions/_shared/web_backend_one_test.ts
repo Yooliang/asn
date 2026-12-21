@@ -103,5 +103,5 @@ Deno.test("#4384 帳號三動作用網頁登入憑證就能過：憑證放在登
     const r = await handleAccountAction(deps, a, headers.get(SIGN_HEADER), null, {});
     assertEquals(r.status, 200, a);
   }
-  assertEquals(seen, [`asn_account_settings:${USER}`, `asn_account_device_prefs:${USER}`, `asn_account_chat_pins:${USER}`]);
+  assertEquals(seen, [`asn_account_settings:${USER}`, `asn_account_web_idle:${USER}`, `asn_account_device_prefs:${USER}`, `asn_account_chat_pins:${USER}`]);
 });
