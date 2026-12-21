@@ -1,5 +1,3 @@
-// 手機「授權」抽屜的畫面（#2557）。狀態與流程在 lib/account/relogin-drawer.mjs（createReloginDrawer），這個元件只畫狀態、把按了什麼交回去。
-// 每一步抽屜同高、最下方固定三顆等寬按鈕（取消／上一步／下一步），用不到的變灰、位置不動。樣式在 parts/relogin-drawer.css。
 import { AsnButton, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { AsnDialog } from '../lib/core/dialog.mjs'
 import { DRAWER_TEXT, HEALTHY_TEXT, buttonsOf, progressOf, progressTotal } from '../lib/account/relogin-drawer.mjs'
@@ -7,7 +5,7 @@ import { DRAWER_TEXT, HEALTHY_TEXT, buttonsOf, progressOf, progressTotal } from 
 export const AsnReloginDrawer = {
   name: 'AsnReloginDrawer',
   components: { AsnButton, AsnDialog, AsnStatus },
-  props: { flow: { type: Object, required: true } },   // createReloginDrawer 回的那一份（state 要是響應式的）
+  props: { flow: { type: Object, required: true } },
   setup(props) {
     const { computed } = globalThis.Vue
     const st = computed(() => props.flow.state)
@@ -16,8 +14,7 @@ export const AsnReloginDrawer = {
     const total = computed(() => progressTotal(st.value.needsPair))
     return { st, buttons, lit, total, T: DRAWER_TEXT, HEALTHY_TEXT }
   },
-  template: `<asn-dialog v-if="st.active" layout="stack" class="m-rl" :title="T.title(st.label)" :data-step="st.step">
-      <div class="m-rl-grip" aria-hidden="true"></div>
+  template: `<asn-dialog v-if="st.active" layout="stack" class="m-rl" :title="T.title(st.label)" :data-step="st.step" :busy="st.picking" @close="flow.dismiss()">
       <h2 class="m-ops-h">{{ T.title(st.label) }}</h2>
       <div class="m-rl-steps" aria-hidden="true"><i v-for="n in total" :key="n" :class="{ on: n <= lit, bad: st.step === 'fail' && n === total }"></i></div>
       <div class="m-rl-body" aria-live="polite">

@@ -7,7 +7,7 @@ export const AsnTermReqSheet = {
   components: { AsnButton, AsnNote, AsnStatus, AsnDialog },
   props: { flow: { type: Object, required: true } },
   setup: () => ({ T: TERMREQ_TEXT }),
-  template: `<asn-dialog v-if="flow.tq.cur" layout="stack" :title="flow.tq.cur.kind === 'answer' ? T.titleAnswer : T.titleSend" @close="flow.laterTermReq()">
+  template: `<asn-dialog v-if="flow.tq.cur" layout="stack" :title="flow.tq.cur.kind === 'answer' ? T.titleAnswer : T.titleSend" :busy="flow.tq.busy" @close="flow.laterTermReq()">
       <h2 class="m-ops-h">{{ flow.tq.cur.kind === 'answer' ? T.titleAnswer : T.titleSend }}</h2>
       <p class="m-ops-lead">{{ flow.tq.cur.kind === 'answer' ? T.leadAnswer : T.leadSend }}</p>
       <dl class="m-ops-rows">
