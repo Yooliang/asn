@@ -13,8 +13,7 @@ export async function startFakeRelay({ node = 'grok', rosterStatus = 200, onAck 
     { id: node, name: node, online: true, presence: 'live', agents: [] },
     { id: 'W', name: '工作', online: false, presence: 'idle', agents: [] },
   ]
-  const st = { claimStarts: [], claimPolls: [], approveAfter: 2, claimTaken: false, claimAccount: null, joinTaken: false, channelReports: [], mails: [], reqs: [], sent: [], rosters: [], acks: [], rosterStatus, roomListStatus, roomReadStatus: 200, roomPostStatus: 200, partnerClaimStatus: 200, partnerSyncStatus: 200, partnerSyncOut: null, posts: [], rooms: [], roomMsgs: {}, members: members ?? defaultMembers, presences: [], presenceStatus: 200, latestVersion: null, url: '', port: 0 }
-  let inboxFailsLeft = inboxFailRemaining
+  const st = { claimStarts: [], claimPolls: [], approveAfter: 2, claimTaken: false, claimAccount: null, joinTaken: false, channelReports: [], mails: [], reqs: [], sent: [], rosters: [], acks: [], rosterStatus, roomListStatus, inboxFailRemaining, roomReadStatus: 200, roomPostStatus: 200, partnerClaimStatus: 200, partnerSyncStatus: 200, partnerSyncOut: null, posts: [], rooms: [], roomMsgs: {}, members: members ?? defaultMembers, presences: [], presenceStatus: 200, latestVersion: null, url: '', port: 0 }
   const readBody = req => new Promise(r => { let b = ''; req.on('data', d => (b += d)); req.on('end', () => r(b ? JSON.parse(b) : null)) })
   const srv = http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://x'), action = u.searchParams.get('action')
@@ -56,7 +55,7 @@ export async function startFakeRelay({ node = 'grok', rosterStatus = 200, onAck 
     if (action === 'acct_report') return out(200, { ok: true, count: Array.isArray(body?.accounts) ? body.accounts.length : 0 })
     if (action === 'list') return out(200, { members: st.members })
     if (action === 'inbox') {
-      if (inboxFailsLeft > 0) { inboxFailsLeft--; return out(500, { error: 'server_error' }) }
+      if (st.inboxFailRemaining > 0) { st.inboxFailRemaining--; return out(500, { error: 'server_error' }) }
       return out(200, { messages: st.mails.filter(m => !m.acked) })
     }
     if (action === 'ack') {

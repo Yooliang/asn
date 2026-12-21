@@ -33,7 +33,7 @@ function fakeGh({ pending = [], open = [], heads = {}, published = ['v0.3.29'], 
 
 const start = (git, gh, argv) => {
   const logs = []
-  const code = main(argv, { git, gh, log: m => logs.push(m), warn: m => logs.push(m), now: new Date('2026-12-15T20:00:00Z') })
+  const code = main(argv, { git, gh, log: m => logs.push(m), warn: m => logs.push(m), now: new Date('2026-12-15T20:00:00Z'), floor: '0.0.0' })
   return { code, logs: logs.join('\n') }
 }
 
@@ -286,7 +286,7 @@ test('#4661 開線：中間被放棄的版號自動補一段「沒有上架」�
   })
 })
 
-test('#4661 開線：沒跳號時更新說明不多一段；跳兩號補兩段；跨次版號或底稿已有那一段不補', () => {
+test('#4661 開線：沒跳號時更新說明不多一段；跳兩號補兩段；跨到次版號的 .0 或底稿已有那一段不補', () => {
   assert.deepEqual(skippedVersions('0.3.29', '0.3.30'), [])
   assert.deepEqual(skippedVersions('0.3.29', '0.3.32'), ['0.3.30', '0.3.31'])
   assert.deepEqual(skippedVersions('0.3.29', '0.4.0'), [])
@@ -304,5 +304,19 @@ test('#4661 開線：沒跳號時更新說明不多一段；跳兩號補兩段�
     const hand = run('0.3.29', '0.3.31', base.replace('## ', '## 0.3.30（2026-12-16）\n- 修正：人手補的\n\n## '))
     assert.match(hand, /人手補的/)
     assert.doesNotMatch(hand, /沒有上架/)
+  })
+})
+
+test('#5696 開線跨版本線：打過標籤沒上架的舊版號寫「沒有上架」，沒打過標籤的不寫', () => {
+  assert.deepEqual(skippedVersions('0.3.29', '0.4.1', ['0.3.28', '0.3.29', '0.3.30', '0.4.1']), ['0.3.30'])
+  withRepo({ tags: ['v0.3.30', 'android-v0.3.30', 'linux-v0.3.30'] }, ({ git }) => {
+    git(['push', '--quiet', 'origin', 'refs/tags/v0.3.30^{commit}:refs/heads/release-abandoned/0.3.30'])
+    const logs = []
+    const code = main(['--release-line'], { git, gh: fakeGh().gh, log: m => logs.push(m), warn: m => logs.push(m), now: new Date('2026-12-15T20:00:00Z'), floor: '0.4.0' })
+    assert.equal(code, 0, logs.join('\n'))
+    git(['fetch', '--quiet', 'origin', 'release/0.4.1'])
+    const changelog = git(['show', 'FETCH_HEAD:app/CHANGELOG.md'])
+    assert.deepEqual([...changelog.matchAll(/^## (\d+\.\d+\.\d+)/gm)].map(m => m[1]), ['0.4.1', '0.3.30', '0.3.29'])
+    assert.ok(changelog.includes(SKIPPED_NOTE('0.4.1')))
   })
 })

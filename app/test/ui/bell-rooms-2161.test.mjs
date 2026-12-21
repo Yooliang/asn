@@ -42,9 +42,18 @@ test('沒帶種類＝照舊全抓：剛抓完再響也馬上抓，每一聲都�
 test('不認得的種類也照舊全抓', () => {
   const r = rig()
   r.gate.noteRefresh()
-  r.gate.ring({ kind: 'room' }); r.gate.ring({ kind: 'something_new' })
+  r.gate.ring({ kind: 'something_new' })
+  assert.equal(r.out.refreshed.length, 1)
+  assert.deepEqual(r.out.keys, ['bell:something_new'])
+})
+
+test('#4927 room：群組發言鈴馬上重抓群組，不受名單節流擋', () => {
+  const r = rig()
+  r.gate.noteRefresh()
+  r.gate.ring({ kind: 'room' }); r.gate.ring({ kind: 'room' })
   assert.equal(r.out.refreshed.length, 2)
-  assert.deepEqual(r.out.keys, ['bell:room', 'bell:something_new'])
+  assert.equal(r.timers.size, 0)
+  assert.deepEqual(r.out.keys, ['bell:room', 'bell:room'])
 })
 
 test('mail：不重抓、也不排補抓', () => {
@@ -141,23 +150,26 @@ test('接線：每次重抓群組清單都先告訴 roomBells', () => {
   }
 })
 
-test('接線：後台只有寄信和名單兩處帶種類；群組那條路不帶', () => {
+test('接線：後台寄信、名單、群組發言各一處帶種類；確認卡與群組管理不帶', () => {
   const index = read('../../../supabase/functions/relay/index.ts')
   assert.ok(index.includes('const MAIL_BELL = { kind: "mail" };') && index.includes('const ROSTER_BELL = { kind: "roster" };'), '種類寫死在後台')
   assert.equal(index.split('ring(t, MAIL_BELL)').length, 2, '寄信門鈴只有一處')
   assert.equal(index.split('ring(t, ROSTER_BELL)').length, 2, '名單門鈴只有一處')
-  const code = index.split(/\r?\n/).filter(l => !l.trim().startsWith('//')).join(' ')   // 註解裡提到種類不算
+  const code = index.split(/\r?\n/).filter(l => !l.trim().startsWith('//')).join(' ')
   assert.equal(code.split('kind: "roster"').length, 2, '名單種類只有一處')
   assert.equal(code.split('kind: "mail"').length, 2, '寄信種類只有一處')
-  for (const f of ['rooms.ts', 'groups.ts']) {
-    const src = read(`../../../supabase/functions/_shared/${f}`)
-    assert.ok(!/kind: "(mail|roster)"/.test(src), `${f} 的門鈴不帶 mail／roster，用戶端才會照舊重抓群組`)
-  }
+  assert.ok(!code.includes('kind: "room"'), '群組種類只寫在 rooms.ts 的發言那一處')
+  const rooms = read('../../../supabase/functions/_shared/rooms.ts')
+  assert.equal(rooms.split('deps.ring(t, { kind: "room" })').length, 2, '只有發言敲 room 鈴，確認卡照舊不帶種類')
+  assert.ok(!/kind: "(mail|roster)"/.test(rooms), 'rooms.ts 的門鈴不帶 mail／roster')
+  const groups = read('../../../supabase/functions/_shared/groups.ts')
+  assert.ok(!/kind: "(mail|roster|room)"/.test(groups), '群組管理（建群、邀請、加人、確認決定）照舊不帶種類，用戶端全抓')
 })
 
-test('#4927 畫面分鈴：mail 只收信、roster 只重抓名單與群組、其他照舊全做', () => {
+test('#4927 畫面分鈴：mail 只收信、roster 只重抓名單與群組、room 只重抓群組、其他照舊全做', () => {
   assert.deepEqual(bellJobs({ kind: 'mail' }), { mail: true, roster: false, rest: false })
   assert.deepEqual(bellJobs({ kind: 'roster' }), { mail: false, roster: true, rest: false })
+  assert.deepEqual(bellJobs({ kind: 'room' }), { mail: false, roster: false, rest: false })
   for (const p of [undefined, null, {}, { kind: null }, { kind: '' }, { kind: 7 }, { kind: 'something_new' }]) {
     assert.deepEqual(bellJobs(p), { mail: true, roster: true, rest: true }, JSON.stringify(p))
   }

@@ -59,7 +59,7 @@ test('#4661 打標籤與開線：最近的 Release 是草稿就略過，取下�
   withRepo({ tags: ['v0.3.30', 'android-v0.3.30', 'linux-v0.3.30'] }, ({ git }) => {
     git(['push', '--quiet', 'origin', 'HEAD:refs/heads/release-abandoned/0.3.30'])
     const logs = []
-    const code = main(['--release-line', '--dry-run'], { git, gh: createGh({ published: ['v0.3.29'], drafts: ['v0.3.30'] }), log: m => logs.push(m), warn: m => logs.push(m), now: new Date('2026-12-15T20:00:00Z') })
+    const code = main(['--release-line', '--dry-run'], { git, gh: createGh({ published: ['v0.3.29'], drafts: ['v0.3.30'] }), log: m => logs.push(m), warn: m => logs.push(m), now: new Date('2026-12-15T20:00:00Z'), floor: '0.0.0' })
     assert.equal(code, 0)
     assert.match(logs.join('\n'), /從最近上架的 v0\.3\.29 起算/)
   })

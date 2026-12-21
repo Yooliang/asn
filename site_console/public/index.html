@@ -21,7 +21,7 @@
   <p class="headline" id="headline" hidden>
     <span class="figure lit"><b id="n-run">0</b><span>台在跑</span></span>
     <span class="figure"><b id="n-queue">0</b><span>項排隊</span></span>
-    <span class="figure" id="left" hidden><b id="n-left">0</b><span>張 0.3 議題</span></span>
+    <span class="figure" id="left" hidden><b id="n-left">0</b><span id="left-label">張議題</span></span>
   </p>
   <p class="verdict" id="verdict"></p>
   <nav class="lamps" id="lamps" aria-label="重點" hidden></nav>
@@ -53,8 +53,12 @@
       <header><h2>主線</h2><p id="main-note"></p></header>
       <div id="main"></div>
     </section>
+    <section id="s-release" class="sec release">
+      <header><h2>發版</h2><p id="release-note"></p></header>
+      <div id="release"></div>
+    </section>
     <section id="s-progress" class="sec progress">
-      <header><h2>0.3 進度</h2><p id="progress-note"></p></header>
+      <header><h2 id="progress-title">進度</h2><p id="progress-note"></p></header>
       <div id="progress"></div>
     </section>
     <section id="s-hour" class="sec hour">

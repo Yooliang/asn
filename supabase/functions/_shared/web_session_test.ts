@@ -78,9 +78,10 @@ Deno.test("沒帶動作、不認得的動作：一律拒絕（預設拒絕）", 
 });
 
 Deno.test("帳號動作（ACCOUNT_ACTIONS）：網頁憑證打進來一律先過放行清單，全部 403，不會被當成帳號動作處理", async () => {
-  for (const a of ACCOUNT_ACTIONS) {
+  const opened = ["account_settings", "account_device_prefs", "account_chat_pins"];
+  assertEquals([...ACCOUNT_ACTIONS].filter((a) => WEB_ALLOWED_ACTIONS.has(a)).sort(), [...opened].sort(), "帳號動作只放行這三個（#4384）");
+  for (const a of [...ACCOUNT_ACTIONS].filter((x) => !opened.includes(x))) {
     assert(!WEB_ALLOWED_ACTIONS.has(a), a + " 不在放行清單");
-    // 帶 Authorization 的帳號動作寫法也一樣：閘道看的是登入憑證標頭，動作不在清單就 403
     const g = await gateWebRequest(fake().deps, req({ action: a }));
     assertEquals(g.kind === "reply" ? g.status : g.kind, 403, a);
   }
@@ -545,8 +546,8 @@ Deno.test("守門：放行清單只准 A 級；B、C 級要經手機允許、D �
 });
 
 Deno.test("守門：母單 2.3 點名的類別照名字擋，級別被改成 A 也會紅", () => {
-  const MUST_D = /^(node_|cloud_node_|cloud_channel|device_replace|device_key_|secret_|perm_req_|push_|acct_share_|asn_setup_|asn_update_|site_|fp_show_)|^(register|reissue|invite|leave|roster|report|report_get|jev_pair)$|_notice$/;
-  const NOT_A = /^(term_req_|term_view_|launch|partner_op|partner_archive$|partner_usage_since$|acct_)|^(group_confirm_decide|group_ai_add|group_allow_others|group_invite_create|device_code_approve)$/;
+  const MUST_D = /^(device_code_approve$|node_|cloud_node_|cloud_channel|device_replace|device_key_|secret_|perm_req_|push_|acct_share_|asn_setup_|asn_update_|site_|fp_show_)|^(register|reissue|invite|leave|roster|report|report_get|jev_pair)$|_notice$/;
+  const NOT_A = /^(term_req_|term_view_|launch|partner_op|partner_archive$|partner_usage_since$|acct_)|^(group_confirm_decide|group_ai_add|group_allow_others|group_invite_create)$/;
   const all = [...LEVEL_OF.keys()];
   const notD = all.filter((a) => MUST_D.test(a) && LEVEL_OF.get(a) !== "D");
   assertEquals(notD, [], "這些照母單是 D 級：" + notD.join("、"));
@@ -558,10 +559,10 @@ Deno.test("守門：母單 2.3 點名的類別照名字擋，級別被改成 A �
 Deno.test("守門：級別對照照母單 2.3、2.4 的幾個關鍵動作", () => {
   const expect: Record<string, string> = {
     node_create: "D", register: "D", push_register: "D", secret_reply: "D", perm_req_decide: "D", attach_sweep: "D", account_flags: "D", group_upgrade: "D", room_create: "D", fp_show_request: "D",
-    device_code_approve: "B", group_confirm_decide: "B", group_ai_add: "B", group_allow_others: "B", acct_switch: "B", launch: "B", partner_op: "B", term_req_decide: "B",
+    device_code_approve: "D", group_confirm_decide: "B", group_ai_add: "B", group_allow_others: "B", acct_switch: "B", launch: "B", partner_op: "B", term_req_decide: "B",
     term_view_start: "B", term_view_report: "C", group_invite_create: "C",
     send: "A", attach_url: "A", device_code_peek: "A", group_create: "A", account_chat_pins: "A", tts: "A",
-    set_name: "待定", account_settings: "待定", account_name: "待定", whoami: "A",
+    set_name: "待定", account_settings: "A", account_name: "待定", whoami: "A",
     web_logout: "A", web_logout_node: "A", web_logout_all: "A", device_web_sessions: "D", device_web_logout: "D", device_web_logout_all: "D",
   };
   for (const [a, lv] of Object.entries(expect)) assertEquals(LEVEL_OF.get(a), lv, a);

@@ -8,7 +8,7 @@ import { createBrowserNotify } from '../../lib/notice/browser-notify.mjs'
 import {
   authApi, autostartApi, bridgeApi, emit, settingsApi, updateApi, shellApi, store
 } from '../../lib/core/tauri.mjs'
-import { caps, initShellFrame as initFrame } from '../../shells/current-shell.mjs'
+import { caps, initShellFrame as initFrame, isWeb } from '../../shells/current-shell.mjs'
 import { clampCompactN, clampCompactQuota } from '../../lib/settings/compact-handoff.mjs'
 import { ONBOARD_STORE, planOnboarding } from '../../lib/onboard/onboard.mjs'
 import { isPinned as chatIsPinned, normalizePins, togglePin } from '../../lib/chat/chat-pins.mjs'
@@ -21,6 +21,7 @@ import {
   withInstalling
 } from '../../lib/update/update.mjs'
 import { siteApi } from './ops-transport.mjs'
+import { mountWebLogin } from './web-login-mount.mjs'
 import { listScreen, listVisible } from './list-screen.mjs'
 import { reactive, ref, watch } from './boot.mjs'
 
@@ -59,11 +60,10 @@ if (info.shot) {
   window.onunhandledrejection = e => logFe('error', e.reason?.stack ?? e.reason ?? 'unhandled rejection')
 }
 if (info.needs_login) {
-  // 沒有節點金鑰（新電腦）：轉到登入畫面，登入後自動建立節點並重新啟動
-  location.replace('../login/login.html')
+  if (isWeb) await mountWebLogin()
+  else location.replace('../login/login.html')
   await new Promise(() => {})
 }
-// 登入後第一次進來：先走首次登入引導（帳號名稱＋設備名稱）；旗標已設、帳號與設備都有名字、沒登入、取不到帳號資料都直接往下
 if (!info.needs_login && !info.error && !info.shot) {
   const plan = await planOnboarding({ store: store(ONBOARD_STORE), status: authApi.status, accountInfo: authApi.accountInfo, startup: info })
   if (plan.steps.length) {

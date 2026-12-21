@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { LINE_FLOOR } from '../../../release/version_line.mjs'
 
 const read = rel => fs.readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8')
 const home = read('../../../site_official/public/index.html')
@@ -18,15 +19,15 @@ const parseRoad = html => {
 
 const minorOf = v => v.split('.').slice(0, 2).join('.')
 const cmp = (a, b) => a.split('.').map(Number).reduce((r, x, i) => r || x - Number(b.split('.')[i]), 0)
+const current = minorOf([appVersion, LINE_FLOOR].sort(cmp).at(-1))
 
 test('#4280 首頁藍圖卡片：解析得到 0.1 到 1.0 十張，版本由小到大', () => {
   const { items } = parseRoad(home)
   assert.deepEqual(items.map(i => i.version), ['0.1', '0.2', '0.3', '0.4', '0.5', '0.6', '0.7', '0.8', '0.9', '1.0'])
 })
 
-test('#4280 首頁藍圖卡片的進度跟著目前 App 版本走：比現在小的已完成、現在這一張進行中、之後的都不標', () => {
+test('#4280 首頁藍圖卡片的進度跟著目前開發中的版本走：比現在小的已完成、現在這一張進行中、之後的都不標', () => {
   assert.equal(appVersion, tauriVersion)
-  const current = minorOf(appVersion)
   const { items } = parseRoad(home)
   for (const i of items) {
     const want = cmp(i.version, current) < 0 ? 'done' : i.version === current ? 'now' : ''
@@ -38,7 +39,12 @@ test('#4280 首頁藍圖卡片的進度跟著目前 App 版本走：比現在小
 
 test('#4280 首頁藍圖卡片：說明那一句寫的「目前在 x.y」與現在這一張一致', () => {
   const { lead } = parseRoad(home)
-  assert.ok(lead.includes(`目前在 ${minorOf(appVersion)}`), `說明句要寫「目前在 ${minorOf(appVersion)}」：${lead}`)
+  assert.ok(lead.includes(`目前在 ${current}`), `說明句要寫「目前在 ${current}」：${lead}`)
+})
+
+test('#5654 藍圖頁的里程碑「目前這版」與首頁是同一張', () => {
+  const page = read('../../../site_official/public/roadmap.html')
+  assert.deepEqual([...page.matchAll(/<li class="now"><b>([^<]*)<\/b>/g)].map(m => m[1]), [current])
 })
 
 test('#4280 首頁藍圖卡片的名稱與版本規劃記錄的里程碑一致', () => {
@@ -55,8 +61,8 @@ test('#4280 首頁藍圖卡片的名稱與版本規劃記錄的里程碑一致',
 })
 
 test('#4280 解析本身會咬人：進度標錯、說明句沒跟上都抓得到', () => {
-  const bad = home.replace('<li class="now"><b>0.3</b>', '<li class=""><b>0.3</b>')
+  const bad = home.replace(`<li class="now"><b>${current}</b>`, `<li class=""><b>${current}</b>`)
   assert.notEqual(bad, home)
-  assert.equal(parseRoad(bad).items.find(i => i.version === '0.3').cls, '')
-  assert.ok(!parseRoad(home.replace('目前在 0.3', '目前在 0.2')).lead.includes('目前在 0.3'))
+  assert.equal(parseRoad(bad).items.find(i => i.version === current).cls, '')
+  assert.ok(!parseRoad(home.replace(`目前在 ${current}`, '目前在 0.2')).lead.includes(`目前在 ${current}`))
 })

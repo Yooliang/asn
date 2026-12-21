@@ -10,7 +10,7 @@ const slim = (r) => ({
   check_suite_node_id: r.check_suite_node_id, pull_requests: (r.pull_requests ?? []).slice(0, 1).map((p) => ({ number: p.number })),
 });
 
-export function createCollector({ github, readMilestone, packer, log, conflicts: before = [] }) {
+export function createCollector({ github, readMilestone, readRelease = async () => null, packer, log, conflicts: before = [] }) {
   let round = 0;
   let recent = { passed: [], failed: [] };
   let conflicts = before;
@@ -48,8 +48,15 @@ export function createCollector({ github, readMilestone, packer, log, conflicts:
     if (!milestone) return {};
     const openPrs = prNodes.map((p, i) => ({ n: p.number, title: p.title, draft: p.isDraft, stage: prs[i].stage }));
     const justMerged = commits.flatMap((c) => c.associatedPullRequests.nodes).map((p) => [p.number, mentionedIssues(p.title)]);
-    const { issues, done, merged, at } = milestone;
-    return { progress: buildProgress({ issues, done, openPrs, mergedRefs: [...merged, ...justMerged] }), progressAt: at };
+    const { title, issues, done, merged, at } = milestone;
+    return { progress: buildProgress({ title, issues, done, openPrs, mergedRefs: [...merged, ...justMerged] }), progressAt: at };
+  }
+
+  async function collectRelease(now) {
+    const found = await readRelease(now);
+    if (!found) return {};
+    const { at, ...release } = found;
+    return { release, releaseAt: at };
   }
 
   async function vouched(nodes) {
@@ -90,7 +97,7 @@ export function createCollector({ github, readMilestone, packer, log, conflicts:
     const typical = typicalSeconds([...prNodes.map((p) => p.commits.nodes[0]?.commit), ...commits].flatMap(rollupChecks));
     const prs = prNodes.map((p) => buildPr(p, conflicts.includes(p.number), mergeReview));
     conflicts = prs.filter((p) => p.conflict).map((p) => p.n);
-    const [pack, progress] = await Promise.all([packer.look(overview), collectProgress({ prNodes, prs, commits, now })]);
+    const [pack, progress, release] = await Promise.all([packer.look(overview), collectProgress({ prNodes, prs, commits, now }), collectRelease(now)]);
     return {
       now: { slots: SLOTS, ...buildNow({ runs, checksBySuite: checks, typical, ctx, now }) },
       prs,
@@ -98,6 +105,7 @@ export function createCollector({ github, readMilestone, packer, log, conflicts:
       pack,
       hour: buildHour({ ...recent, checksBySuite: new Map(failedSuites), ctx, now }),
       ...progress,
+      ...release,
     };
   }
 

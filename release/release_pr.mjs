@@ -9,9 +9,10 @@ import { compareVersions } from './auto_publish_core.mjs'
 import { isTestCiOrDoc, remoteTags } from './deploy_record.mjs'
 import { CUT_WINDOW, pickCutCommit } from './release_gate.mjs'
 import { COMMIT_PATHS, FILES, nextPatch, SKIPPED_NOTE, readVersions, taipeiDate, writeVersions } from './release-tag.mjs'
+import { LINE_FLOOR, nextVersion } from './version_line.mjs'
 import { checkText, LIMITS } from './site_record_check.mjs'
 import { capNotes, splitInternal } from './release_notes_tidy.mjs'
-import { lineTitleOf, TAG_VERSION_RE } from './release_line.mjs'
+import { abandonedRef, lineTitleOf, taggedVersions } from './release_line.mjs'
 import { OPEN_PR_FULL, OPEN_PR_LIMIT, openListFull } from './line_check.mjs'
 import { DEFAULT_REPO } from './tag_check.mjs'
 
@@ -122,29 +123,29 @@ export function prBody({ version, previous, lastTag, sha, notes, skipped, missin
 
 export { SKIPPED_NOTE }
 
-export function skippedVersions(published, version) {
-  const [a, b] = published.split('.')
-  if (version.split('.').slice(0, 2).join('.') !== `${a}.${b}`) return []
-  const out = []
-  for (let v = nextPatch(published); compareVersions(v, version) < 0 && out.length < 50; v = nextPatch(v)) out.push(v)
-  return out
+export function skippedVersions(published, version, tagged = []) {
+  const line = version.split('.').slice(0, 2).join('.')
+  const from = published.startsWith(`${line}.`) ? published : `${line}.0`
+  const out = tagged.filter(v => compareVersions(v, published) > 0 && compareVersions(v, version) < 0)
+  for (let v = nextPatch(from); compareVersions(v, version) < 0 && out.length < 50; v = nextPatch(v)) out.push(v)
+  return [...new Set(out)].sort(compareVersions)
 }
 
-function withSkippedSections(text, { published, version, date }) {
+function withSkippedSections(text, { published, version, date, tagged }) {
   if (!published) return text
   const have = new Set(parseChangelog(text).map(e => e.version))
-  return skippedVersions(published, version)
+  return skippedVersions(published, version, tagged)
     .filter(v => !have.has(v))
     .reduce((acc, v) => addChangelogSection(acc, { version: v, date, notes: SKIPPED_NOTE(version) }), text)
 }
 
-export function writeRelease(tree, { version, date, lines, base, published = null }) {
+export function writeRelease(tree, { version, date, lines, base, published = null, tagged = [] }) {
   const at = rel => path.join(tree, rel)
   const read = () => Object.fromEntries(Object.entries(FILES).map(([key, rel]) => [key, fs.readFileSync(at(rel), 'utf8')]))
   const texts = read()
   const versioned = writeVersions(texts, version)
   for (const key of Object.keys(FILES).filter(k => k !== 'changelog')) fs.writeFileSync(at(FILES[key]), versioned[key])
-  fs.writeFileSync(at(FILES.changelog), addChangelogSection(withSkippedSections(base, { published, version, date }), { version, date, notes: lines.join('\n') }))
+  fs.writeFileSync(at(FILES.changelog), addChangelogSection(withSkippedSections(base, { published, version, date, tagged }), { version, date, notes: lines.join('\n') }))
   const wrong = Object.entries(readVersions(read())).filter(([, v]) => v !== version)
   if (wrong.length) throw new Error(`改完版號不一致：${wrong.map(([key, v]) => `${FILES[key]}＝${v}`).join('、')}`)
 }
@@ -170,12 +171,12 @@ function afterCreateFailed({ git, gh, branch, log, error }) {
   throw error
 }
 
-function openPr({ git, gh, workDir, sha, version, date, lines, body, log, base, published }) {
+function openPr({ git, gh, workDir, sha, version, date, lines, body, log, base, published, tagged }) {
   const tree = path.join(workDir, 'edit')
   const branch = branchOf(version)
   git(['worktree', 'add', '--quiet', '--detach', tree, sha])
   try {
-    writeRelease(tree, { version, date, lines, base, published })
+    writeRelease(tree, { version, date, lines, base, published, tagged })
     git(['-C', tree, 'add', '--', ...COMMIT_PATHS])
     git(['-C', tree, 'commit', '--quiet', '-m', lineTitleOf(version)])
     git(['-C', tree, 'push', '--quiet', 'origin', `HEAD:refs/heads/${branch}`])
@@ -195,14 +196,11 @@ const VERSION_AT = /^\d+\.\d+\.\d+$/
 const TAG_KINDS = ['v', 'android-v', 'linux-v']
 
 export function latestVersion(git) {
-  const versions = [...remoteTags(git).keys()].map(t => TAG_VERSION_RE.exec(t)?.[1]).filter(Boolean)
-  return versions.filter(v => VERSION_AT.test(v)).reduce((a, b) => (compareVersions(a, b) >= 0 ? a : b), '0.0.0')
+  return taggedVersions(remoteTags(git)).filter(v => VERSION_AT.test(v)).reduce((a, b) => (compareVersions(a, b) >= 0 ? a : b), '0.0.0')
 }
 
-const abandonedRef = version => `refs/heads/release-abandoned/${version}`
-
-function lineBlockedBy({ git, gh, released, publishedTag }) {
-  const next = nextPatch(released)
+function lineBlockedBy({ git, gh, released, publishedTag, floor }) {
+  const next = nextVersion(released, floor)
   if (compareVersions(released, publishedTag.slice(1)) > 0 && !git(['ls-remote', '--heads', 'origin', abandonedRef(released)]).trim()) {
     return { why: `版本 ${released} 的標籤已經打了但還沒上架（建置與簽章可能還在跑），不開新線；真的要放棄，先跑 --abandon-line ${released}` }
   }
@@ -219,7 +217,7 @@ function stopWithoutTagTime(decision) {
   if (blind) throw new Error(blind.text)
 }
 
-export function createReleaseLine({ git, gh, log, warn, dryRun = false, workDir = null, now = new Date() }) {
+export function createReleaseLine({ git, gh, log, warn, dryRun = false, workDir = null, now = new Date(), floor = LINE_FLOOR }) {
   const { pick, tried } = pickCutCommit({ git, gh, warn, published: true, strict: true, now: now.getTime() })
   if (!pick) {
     log(`不開發版線：主線最近 ${CUT_WINDOW} 個提交裡找不到可以當起點的`)
@@ -229,13 +227,14 @@ export function createReleaseLine({ git, gh, log, warn, dryRun = false, workDir 
   }
   const { sha, lastTag } = pick
   const released = latestVersion(git)
-  const blocked = lineBlockedBy({ git, gh, released, publishedTag: lastTag })
+  const blocked = lineBlockedBy({ git, gh, released, publishedTag: lastTag, floor })
   if (blocked.why) {
     log(`不開發版線：${blocked.why}`)
     return null
   }
   const version = blocked.next
-  const baseCommit = remoteTags(git).get(lastTag)
+  const tags = remoteTags(git)
+  const baseCommit = tags.get(lastTag)
   const { members, missing } = membersSince(git, baseCommit, sha)
   const { notes, skipped, internal } = composeNotes(members)
   if (!notes.length) {
@@ -254,7 +253,7 @@ export function createReleaseLine({ git, gh, log, warn, dryRun = false, workDir 
   }
   const dir = workDir ?? fs.mkdtempSync(path.join(os.tmpdir(), 'asn-release-line-'))
   try {
-    const url = openPr({ git, gh, workDir: dir, sha, version, date, lines, body, log, base, published: lastTag.slice(1) })
+    const url = openPr({ git, gh, workDir: dir, sha, version, date, lines, body, log, base, published: lastTag.slice(1), tagged: taggedVersions(tags) })
     const number = /\/pull\/(\d+)/.exec(url)?.[1] ?? ''
     log(`發版線已開：${url}`)
     log(`${OPENED_MARKER} ${version} ${number}`)
@@ -264,7 +263,7 @@ export function createReleaseLine({ git, gh, log, warn, dryRun = false, workDir 
   }
 }
 
-export function abandonLine({ git, gh, log, version }) {
+export function abandonLine({ git, gh, log, version, floor = LINE_FLOOR }) {
   if (!VERSION_AT.test(String(version))) {
     log(`版號格式不對：${version}`)
     return { done: false }
@@ -280,7 +279,7 @@ export function abandonLine({ git, gh, log, version }) {
   }
   const note = pushed.length
     ? `放棄發版線 ${version}：已經打過標籤（${pushed.join('、')}），版號用掉了，下一條線用更大的版號；分支留著，由清理收`
-    : `放棄發版線 ${version}：還沒打過任何標籤，版號沒用掉，下一條線仍用 ${version}`
+    : `放棄發版線 ${version}：還沒打過任何標籤，版號沒用掉，下一條線用 ${nextVersion(latestVersion(git), floor)}`
   for (const p of found) gh(['pr', 'close', String(p.number), '--repo', DEFAULT_REPO, '--comment', note])
   const dropped = !pushed.length && exists
   if (dropped) git(['push', '--quiet', 'origin', `:refs/heads/${branch}`])
@@ -300,6 +299,7 @@ export function main(argv = process.argv.slice(2), {
   log = console.log,
   warn = console.error,
   now = new Date(),
+  floor = LINE_FLOOR,
 } = {}) {
   const dryRun = argv.includes('--dry-run')
   const line = argv.includes('--release-line')
@@ -314,8 +314,8 @@ export function main(argv = process.argv.slice(2), {
     return 2
   }
   try {
-    if (abandon) return abandonLine({ git, gh, log, version: abandon }).done ? 0 : 1
-    createReleaseLine({ git, gh, log, warn, dryRun, workDir, now })
+    if (abandon) return abandonLine({ git, gh, log, version: abandon, floor }).done ? 0 : 1
+    createReleaseLine({ git, gh, log, warn, dryRun, workDir, now, floor })
     return 0
   } catch (e) {
     log(abandon ? '放棄發版線沒做成' : '發版線沒開成')

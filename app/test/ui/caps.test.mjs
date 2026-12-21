@@ -37,11 +37,11 @@ test('電腦與手機的能力互補（這幾個本來就一邊有一邊沒有�
   for (const k of ['push', 'vibrate', 'shellVoice', 'storeUpdate', 'touchKeyboard', 'perfTrace']) {
     assert.equal(capsDesktop[k], false, `電腦 ${k}`); assert.equal(capsAndroid[k], true, `手機 ${k}`)
   }
-  assert.equal(capsDesktop.readAloud, true, '電腦 readAloud'); assert.equal(capsAndroid.readAloud, true, '手機 readAloud'); assert.equal(capsWeb.readAloud, false, '網頁 readAloud')
+  assert.equal(capsDesktop.readAloud, true, '電腦 readAloud'); assert.equal(capsAndroid.readAloud, true, '手機 readAloud'); assert.equal(capsWeb.readAloud, true, '網頁 readAloud（念出走後台的 tts）')
   assert.equal(capsDesktop.shellSelfUpdate, true, '電腦 shellSelfUpdate')
   assert.equal(capsAndroid.shellSelfUpdate, false, '手機 shellSelfUpdate（由 Google Play 更新）')
   assert.equal(capsWeb.shellSelfUpdate, false, '網頁 shellSelfUpdate')
-  assert.deepEqual(Object.entries(capsWeb).filter(([, v]) => v).map(([k]) => k), ['notifySound', 'browserNotify'])
+  assert.deepEqual(Object.entries(capsWeb).filter(([, v]) => v).map(([k]) => k), ['readAloud', 'notifySound', 'browserNotify'])
   assert.deepEqual([capsDesktop.notifySound, capsDesktop.browserNotify, capsAndroid.notifySound, capsAndroid.browserNotify], [true, false, false, false])
 })
 

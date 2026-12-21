@@ -1,8 +1,9 @@
-export const LOCAL_KEYS = ['asnSkin', 'asnCloudNodes', 'asnNewComputerGuideHidden', 'asnUsageBar', 'asnNoticeDismissedBatch', 'asnNoticeNotified', 'asnAvatarStyle', 'asnAccountOpen', 'asnRosterCache', 'asnWebStore', 'asnBrowserNotify']
-
+export const LOCAL_KEYS = ['asnSkin', 'asnCloudNodes', 'asnNewComputerGuideHidden', 'asnUsageBar', 'asnNoticeDismissedBatch', 'asnNoticeNotified', 'asnAvatarStyle', 'asnAccountOpen', 'asnRosterCache', 'asnWebStore', 'asnWebDevice', 'asnBrowserCredential', 'asnBrowserNotify']
 const check = key => { if (!LOCAL_KEYS.includes(key)) throw new Error(`本機偏好的鍵不在允許清單裡：${key}（要新增請同時改 local-prefs.mjs 與守門測試）`) }
 const defaultStorage = () => { try { return globalThis.localStorage ?? null } catch { return null } }
 const warn = (what, key, e) => console.warn('[ASN] 本機偏好' + what, key, String(e?.message ?? e))
+
+export const sessionStore = () => { try { return globalThis.sessionStorage ?? null } catch (e) { warn('分頁暫存打不開', 'sessionStorage', e); return null } }
 
 export function getLocal(key, storage = defaultStorage()) {
   check(key)
