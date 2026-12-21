@@ -84,5 +84,6 @@ export const LOGOUT_CANCEL_LABEL = '取消'
 export const LOGOUT_DONE_TEXT = '已登出，正在回到登入畫面…這台電腦照常收發信。'
 export const LOGOUT_STOP_DONE_TEXT = '已登出，ASN 即將關閉，關閉期間這台電腦不收發信；下次開啟 ASN 會恢復。'
 
-// 上次用哪種方式登入，就在那顆按鈕上標這個小標籤
 export const LAST_USED_LABEL = '上次使用'
+export const WEB_LOGIN_SUB = '登入後，這個瀏覽器就能收發信、管理你的夥伴。'
+export const WEB_LOGIN_GOING = '正在帶你到登入頁…'

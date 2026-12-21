@@ -143,6 +143,8 @@ html.toast-page,html.toast-page body{background:transparent}
 @media (prefers-reduced-motion:reduce){.shell.narrow-frame .nsw-pager,.shell.nsw-chat-peek.only-list > .chat-area,.shell.nsw-chat-peek.only-chat > .chat-area{transition:none}}
 .body.nf-on > .rail{display:none}
 .nf-host{flex:1;min-height:0;display:flex;flex-direction:column}
+.nsw-pager .nf-host:has(.asn-add-pick){position:relative}
+.nsw-pager .nf-host .m-ops:has(> .asn-add-pick){position:absolute}
 .nf-body{flex:1;min-height:0;overflow:auto}
 .nf-body > .list.settings{flex:none;overflow:visible}
 .pane-back{flex:none;align-self:center;height:26px;margin-right:var(--sp-1);padding:0 10px 0 7px;border-width:1px;border-style:solid;border-radius:5px;font:inherit;font-weight:600;cursor:pointer}
@@ -266,3 +268,4 @@ html.frame-native .win{padding:6px;border:0}
 .g-code{margin:var(--sp-1) 0 6px 28px;padding:6px var(--sp-2);border-width:1px;border-style:solid;border-radius:3px;overflow-x:auto}
 .g-code code{font:12px/1.5 Consolas,"Cascadia Mono",monospace;white-space:pre;user-select:text}
 
+#web-login{position:fixed;inset:0;z-index:9000;display:flex;flex-direction:column}

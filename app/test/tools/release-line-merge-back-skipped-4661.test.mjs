@@ -143,3 +143,116 @@ test('#4661 合回：主線在發版線開出之後改了沒被放棄的舊段�
     assert.ok(!gh.calls.some(a => a[1] === 'create'))
   })
 })
+
+const tagsOf = version => [`v${version}`, `android-v${version}`, `linux-v${version}`]
+const DROPPED = '修正：放棄版的一條'
+const skippedAs = into => `## 0.3.30（2026-12-21）\n- ${SKIPPED_NOTE(into)}\n\n`
+const original = `## 0.3.30（2026-12-21）\n- ${DROPPED}\n\n`
+
+function cutLine({ git, work }, { version, lines, baseTag, published, tagged = [] }) {
+  git(['checkout', '--quiet', '-B', `release/${version}`, git(['rev-parse', 'origin/main']).trim()])
+  writeRelease(work, { version, date: '2026-12-21', lines, base: git(['show', `${baseTag}:app/CHANGELOG.md`]), published, tagged })
+  git(['commit', '--quiet', '-am', `release: ${version}`])
+  for (const t of tagsOf(version)) git(['tag', t])
+  git(['push', '--quiet', 'origin', `release/${version}`, ...tagsOf(version)])
+  git(['checkout', '--quiet', '--detach', 'origin/main'])
+}
+
+const abandon = ({ git }, version) => git(['push', '--quiet', 'origin', `refs/tags/v${version}^{commit}:refs/heads/release-abandoned/${version}`])
+
+function mergeBack(ctx) {
+  const gh = fakeGh(ctx.git)
+  const opened = once(ctx, gh)
+  if (opened.status !== 'opened') return opened
+  const done = once(ctx, gh)
+  if (done.status !== 'merged') return done
+  ctx.git(['push', '--quiet', 'origin', `origin/${gh.branch}:refs/heads/main`])
+  ctx.git(['fetch', '--quiet', 'origin', 'main'])
+  return done
+}
+
+const mainLog = ({ git }) => git(['show', 'origin/main:app/CHANGELOG.md'])
+
+function mergedThenAbandoned(ctx) {
+  cutLine(ctx, { version: '0.3.30', lines: [DROPPED], baseTag: 'v0.3.29', published: '0.3.29' })
+  assert.equal(mergeBack(ctx).status, 'merged')
+  assert.ok(mainLog(ctx).includes(original))
+}
+
+const nextLine = (ctx, tagged) => cutLine(ctx, { version: '0.4.1', lines: [DROPPED, '修正：新的一條'], baseTag: 'v0.3.29', published: '0.3.29', tagged })
+
+function editMain({ git, work }, from, to) {
+  git(['checkout', '--quiet', '-B', 'main', 'origin/main'])
+  const log = path.join(work, 'app/CHANGELOG.md')
+  fs.writeFileSync(log, fs.readFileSync(log, 'utf8').replace(from, to))
+  git(['commit', '--quiet', '-am', '主線自己改更新說明'])
+  git(['push', '--quiet', 'origin', 'main'])
+  git(['checkout', '--quiet', '--detach', 'origin/main'])
+}
+
+test('#5696 跨版本線：放棄版已合回主線、下一條線的標籤沒有那一段→改成沒有上架；再下一版照留、照樣合得回去', () => {
+  withRepo({ packs: 6 }, ctx => {
+    mergedThenAbandoned(ctx)
+    abandon(ctx, '0.3.30')
+    nextLine(ctx, [])
+    assert.doesNotMatch(ctx.git(['show', 'v0.4.1:app/CHANGELOG.md']), /## 0\.3\.30/)
+    const first = mergeBack(ctx)
+    assert.equal(first.status, 'merged', first.text)
+    assert.ok(mainLog(ctx).includes(skippedAs('0.4.1')), mainLog(ctx))
+    cutLine(ctx, { version: '0.4.2', lines: ['修正：再下一條'], baseTag: 'v0.4.1', published: '0.4.1' })
+    const second = mergeBack(ctx)
+    assert.equal(second.status, 'merged', second.text)
+    assert.ok(mainLog(ctx).includes(skippedAs('0.4.1')), mainLog(ctx))
+    assert.deepEqual([...mainLog(ctx).matchAll(/^## (\d+\.\d+\.\d+)/gm)].map(m => m[1]), ['0.4.2', '0.4.1', '0.3.30', '0.3.29'])
+  })
+})
+
+test('#5696 前一版還沒合回就打了下一版：放棄版寫成併入它之後第一個沒被放棄的版號', () => {
+  withRepo({ packs: 6 }, ctx => {
+    mergedThenAbandoned(ctx)
+    abandon(ctx, '0.3.30')
+    nextLine(ctx, [])
+    cutLine(ctx, { version: '0.4.2', lines: ['修正：再下一條'], baseTag: 'v0.4.1', published: '0.4.1' })
+    const r = mergeBack(ctx)
+    assert.equal(r.status, 'merged', r.text)
+    assert.ok(mainLog(ctx).includes(skippedAs('0.4.1')), mainLog(ctx))
+  })
+})
+
+test('#5696 放棄版在下一條線開出之後才合回主線，標籤帶著沒有上架段→換成標籤那段', () => {
+  withRepo({ packs: 6 }, ctx => {
+    cutLine(ctx, { version: '0.3.30', lines: [DROPPED], baseTag: 'v0.3.29', published: '0.3.29' })
+    abandon(ctx, '0.3.30')
+    nextLine(ctx, ['0.3.30'])
+    ctx.git(['checkout', '--quiet', '-B', 'main', 'origin/main'])
+    ctx.git(['checkout', 'v0.3.30', '--', ...COMMIT_PATHS])
+    ctx.git(['commit', '--quiet', '-m', '放棄版的版號晚到主線'])
+    ctx.git(['push', '--quiet', 'origin', 'main'])
+    ctx.git(['checkout', '--quiet', '--detach', 'origin/main'])
+    const r = mergeBack(ctx)
+    assert.equal(r.status, 'merged', r.text)
+    assert.ok(mainLog(ctx).includes(skippedAs('0.4.1')), mainLog(ctx))
+  })
+})
+
+test('#5696 放棄版那段在主線被人改過：停下來講、不蓋掉', () => {
+  withRepo({ packs: 6 }, ctx => {
+    mergedThenAbandoned(ctx)
+    abandon(ctx, '0.3.30')
+    editMain(ctx, DROPPED, '修正：有人改寫過')
+    nextLine(ctx, [])
+    const r = mergeBack(ctx)
+    assert.equal(r.status, 'error', r.text)
+    assert.match(r.text, /0\.3\.30.*有標籤上沒有的段落/)
+  })
+})
+
+test('#5696 沒有放棄紀錄的多出段落：停下來講、不蓋掉', () => {
+  withRepo({ packs: 6 }, ctx => {
+    mergedThenAbandoned(ctx)
+    nextLine(ctx, [])
+    const r = mergeBack(ctx)
+    assert.equal(r.status, 'error', r.text)
+    assert.match(r.text, /0\.3\.30.*有標籤上沒有的段落/)
+  })
+})

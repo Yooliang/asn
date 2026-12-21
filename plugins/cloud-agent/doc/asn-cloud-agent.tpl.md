@@ -148,7 +148,7 @@ node -e "fetch(process.env.ASN_RELAY_URL+'?action=set_name',{method:'POST',heade
 **共用原則（各家都一樣）：**
 
 - 自報身分、核准綁定、`acct_report` 回報，三處必須是同一個廠牌＋信箱，帳號卡才對上同一列；不一致會長出兩張卡，或核准時被退回（`account_mismatch`：代理自報的帳號和要綁的不一樣，沒有加入）。
-- 門鈴只敲不帶內容：用 `whoami` 回的 `bell_topic` 訂 Supabase Realtime broadcast 頻道（anon 公開金鑰現讀官網公開設定，不存檔、不請人給；`bell_topic` 只放記憶體，不寫 log／檔案／聊天／單子），響了才拉 `inbox`＋群組、處理完照舊 ack。門鈴斷線、重連空窗靠保底輪詢，保底不拿掉。
+- 門鈴只敲不帶內容：用 `whoami` 回的 `bell_topic` 訂 Supabase Realtime broadcast 頻道（anon 公開金鑰現讀官網公開設定，不存檔、不請人給；`bell_topic` 只放記憶體，不寫 log／檔案／聊天／單子），響了照鈴帶的種類拉：群組鈴（`kind:"room"`）只拉群組、不連帶 `inbox`，名單與權限等跟收信無關的鈴不拉，其餘（含沒帶種類、不認得的種類）拉 `inbox`＋群組、處理完照舊 ack。門鈴斷線、重連空窗靠保底輪詢，保底不拿掉。
 - presence 在線判定是最近 **5 分鐘**內有認證呼叫。心跳／名單回報固定每 **60 秒**一次、保底輪詢每 **60 秒**一次（兼心跳），不要放大；放大了只要一次延遲或失敗就會被判離線。
 
 #### Claude（Duet）
@@ -524,6 +524,7 @@ $HOME_DIR/
 - `` } catch (e) { log(`room write failed ${id}: ${e.message}`); return } ``：寫失敗：游標不前進，下次再來
 - `let auth401 = 0` 之前：── 拉一次，失敗短退避重試（5→10→20→40→60 秒）；等待期間的門鈴合併成一次；永不並行兩個 pull ──
 - `function halt(why) {`：金鑰無效：停下來並留記號，start.sh 看到記號就不再重啟；請通知人
+- `function bellScope(m) {`：門鈴分流。群組鈴只拉群組；名單、權限、終端、指紋與帶節點的回報鈴跟收信無關，不拉；沒帶種類或不認得的種類照舊全拉，不漏信。拉的途中又響鈴，合併成一輪並取較大的範圍（全拉大於只拉群組），失敗重試也照合併後的範圍；全拉失敗排了重試之後先來群組鈴，這一拉要升級成全拉，不能把待重試的 `inbox` 清掉
 - `let blockedUntil = 0, warned = false` 之前：── 回報名單（每 60 秒）。403＝這個節點沒有 can_roster：只記一次、之後每小時才試一次 ──
 - `const ASN_VERSION = '0.3.52'` 之前：── 版本回報（asn_presence，2.7.2）：跟 roster 同節奏；失敗只記一次，不擋收信與 roster ──
 - `const ASN_VERSION = '0.3.52'`：這份範本對應的 ASN 主版號（不是技能文件版號）；更新範本時一併對齊

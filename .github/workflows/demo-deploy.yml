@@ -1,0 +1,151 @@
+name: demo-deploy
+
+on:
+  workflow_run:
+    workflows:
+      - ASN 畫面截圖比對
+    types:
+      - completed
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    if: ${{ github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.path == '.github/workflows/asn-ui-shots.yml' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      deploy: ${{ steps.p.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+
+      - id: p
+        name: 判斷要不要部署
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          echo "這一輪的提交：$HEAD_SHA" >> "$GITHUB_STEP_SUMMARY"
+          node ci/demo_deploy.mjs plan >> "$GITHUB_OUTPUT"
+
+  demo-deploy:
+    needs: plan
+    if: ${{ needs.plan.outputs.deploy == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: site-deploy
+    permissions:
+      contents: read
+      actions: read
+    concurrency:
+      group: demo-deploy-production
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+
+      - name: 下載主線檢查過的 demo 站
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          rm -rf site_demo/dist
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name demo-dist --dir site_demo/dist
+          test -f site_demo/dist/index.html
+          printf '%s' "$HEAD_SHA" > site_demo/dist/deployed.txt
+
+      - id: again
+        name: 部署前再查一次線上
+        env:
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          node ci/demo_deploy.mjs recheck >> "$GITHUB_OUTPUT"
+
+      - name: 寫入部署憑證暫存檔
+        if: steps.again.outputs.deploy == 'true'
+        env:
+          SA_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ASNMESSENGER }}
+        run: |
+          set -euo pipefail
+          test -n "$SA_JSON"
+          umask 077
+          printf '%s' "$SA_JSON" > "$RUNNER_TEMP/firebase-sa.json"
+          chmod 600 "$RUNNER_TEMP/firebase-sa.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-sa.json" >> "$GITHUB_ENV"
+
+      - name: 部署到 Firebase Hosting
+        if: steps.again.outputs.deploy == 'true'
+        run: |
+          set -euo pipefail
+          FB_VER="$(grep -v '^#' release/FIREBASE_TOOLS_VERSION | tr -d '[:space:]')"
+          cd site_demo
+          npx --yes "firebase-tools@$FB_VER" deploy --only hosting:asnmessenger-app --project asnmessenger --non-interactive
+
+      - name: 線上核對
+        if: steps.again.outputs.deploy == 'true'
+        env:
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          node ci/demo_deploy.mjs verify site_demo/dist
+
+      - name: 刪除憑證暫存檔
+        if: always()
+        run: |
+          set -euo pipefail
+          rm -f "$RUNNER_TEMP/firebase-sa.json"
+
+  notify:
+    needs:
+      - plan
+      - demo-deploy
+    if: ${{ failure() || needs.plan.result == 'cancelled' || needs.demo-deploy.result == 'cancelled' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: 在發版紀錄議題留言
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ vars.ASN_RELEASE_ISSUE }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          text="【demo 站部署失敗】提交 ${SHA:0:8}。${RUN_URL}"
+          echo "$text" >> "$GITHUB_STEP_SUMMARY"
+          if ! [[ "${ISSUE:-}" =~ ^[0-9]+$ ]]; then
+            echo "沒有設定 ASN_RELEASE_ISSUE：這次沒有留言，只有 step summary。" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if ! gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body "$text"; then
+            echo "留言到發版紀錄議題失敗：通知只剩這份 step summary。" >> "$GITHUB_STEP_SUMMARY"
+          fi

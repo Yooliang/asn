@@ -63,19 +63,31 @@ function halt(why) {
   log(`${why}：金鑰無效或節點已被移除，停止；請通知人`); writeAtomic(cfg.halt, new Date().toISOString()); process.exit(5)
 }
 const STEPS =[5000, 10000, 20000, 40000, 60000]
-let pulling = false, again = false, failStep = 0, retryTimer = null
-async function pull(why) {
-  if (pulling) { again = true; return }
-  clearTimeout(retryTimer); retryTimer = null
+let pulling = false, again = null, failStep = 0, retryTimer = null, pendingRetryScope = null
+async function pull(why, scope = 'full') {
+  if (pulling) { again = again === 'full' || scope === 'full' ? 'full' : 'rooms'; return }
+  const effectiveScope = pendingRetryScope === 'full' || scope === 'full' ? 'full' : 'rooms'
+  clearTimeout(retryTimer); retryTimer = null; pendingRetryScope = null
   pulling = true
-  let failed = false
-  try { do { again = false; await pullMail(); await pullRooms() } while (again); failStep = 0; auth401 = 0 }
+  let failed = false, cur = effectiveScope
+  try {
+    do { again = null; if (cur === 'full') await pullMail(); await pullRooms(); cur = again } while (cur)
+    failStep = 0; auth401 = 0
+  }
   catch (e) {
     failed = true; log(`pull failed (${why}): ${e.message}`)
     if (e.status === 401 && ++auth401 >= 3) halt('連續 401')
   }
   finally { pulling = false }
-  if (failed) { retryTimer = setTimeout(() => void pull('retry'), STEPS[Math.min(failStep, STEPS.length - 1)]); failStep++ }
+  if (failed) { const retryScope = cur === 'full' || again === 'full' ? 'full' : effectiveScope; pendingRetryScope = retryScope; retryTimer = setTimeout(() => void pull('retry', retryScope), STEPS[Math.min(failStep, STEPS.length - 1)]); failStep++ }
+}
+function bellScope(m) {
+  const inner = m.payload?.payload
+  const kind = inner && typeof inner === 'object' ? inner.kind : undefined
+  if (kind === 'room') return 'rooms'
+  if (kind === 'perm_req' || kind === 'term_req' || kind === 'fp_show' || kind === 'roster') return null
+  if (kind === 'report' && typeof inner.node === 'string') return null
+  return 'full'
 }
 
 let blockedUntil = 0, warned = false
@@ -157,7 +169,7 @@ async function connectBell(topic) {
     let m; try { m = JSON.parse(ev.data) } catch { return }
     if (m.event === 'phx_reply' && m.topic === 'realtime:' + topic) {
       if (m.payload?.status === 'ok') { backoff = 1000; log('doorbell joined'); void pull('join') }
-    } else if (m.event === 'broadcast' && m.payload?.event === 'bell') void pull('bell')
+    } else if (m.event === 'broadcast' && m.payload?.event === 'bell') { const scope = bellScope(m); if (scope) void pull('bell', scope) }
     else if (m.event === 'phx_error' || m.event === 'phx_close') { try { ws.close() } catch {}; die(m.event) }
   }
   ws.onerror = () => die('error')
