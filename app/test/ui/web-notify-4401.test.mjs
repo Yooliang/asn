@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { BROWSER_NOTIFY_KEY, BROWSER_NOTIFY_TEXT, browserNotifyView, createBrowserNotify, permissionOf, readBrowserNotify, setBrowserNotify, showBrowserNotify } from '../../ui/lib/notice/browser-notify.mjs'
+import { BROWSER_NOTIFY_KEY, BROWSER_NOTIFY_TEXT, browserNotifyView, createBrowserNotify, pageAway, permissionOf, readBrowserNotify, setBrowserNotify, showBrowserNotify } from '../../ui/lib/notice/browser-notify.mjs'
 import { notifyPlan } from '../../ui/lib/notice/notify-plan.mjs'
 import { notifyFromSaved, unreadTitle } from '../../ui/lib/settings/prefs.mjs'
 import { LOCAL_KEYS } from '../../ui/lib/settings/local-prefs.mjs'
@@ -56,6 +56,23 @@ test('#4401 瀏覽器通知：打開時先問瀏覽器，允許才存成開；�
   assert.equal(off.asked, 0); assert.equal(s5.map.get(BROWSER_NOTIFY_KEY), '0')
 })
 
+test('#4401 瀏覽器通知：問權限的視窗被直接關掉（仍是未決定）時存成關，寫「再按一次會再問」，不寫被擋下', async () => {
+  const s = memStore(); const closed = fakeNotification('default', 'default')
+  assert.deepEqual(await setBrowserNotify(true, { N: closed, storage: s }), { on: false, note: BROWSER_NOTIFY_TEXT.dismissed })
+  assert.equal(s.map.get(BROWSER_NOTIFY_KEY), '0')
+  assert.notEqual(BROWSER_NOTIFY_TEXT.dismissed, BROWSER_NOTIFY_TEXT.denied)
+  assert.deepEqual(await setBrowserNotify(true, { N: closed, storage: s }), { on: false, note: BROWSER_NOTIFY_TEXT.dismissed })
+  assert.equal(closed.asked, 2, '再按一次真的會再問')
+})
+
+test('#4401 沒在看這個頁面：分頁在背景，或分頁在前面但視窗沒有焦點（被別的程式蓋住）都算；看得到又有焦點才不算', () => {
+  assert.equal(pageAway({ visibilityState: 'hidden', hasFocus: () => true }), true)
+  assert.equal(pageAway({ visibilityState: 'visible', hasFocus: () => false }), true)
+  assert.equal(pageAway({ visibilityState: 'visible', hasFocus: () => true }), false)
+  assert.equal(pageAway({ visibilityState: 'visible' }), false, '沒有 hasFocus 時只看分頁')
+  assert.equal(pageAway(undefined), false)
+})
+
 test('#4401 瀏覽器通知：設定頁的開關只在「自己打開過且瀏覽器現在仍允許」時是開；之後在瀏覽器收回權限，開關變關並寫原因', () => {
   assert.deepEqual(browserNotifyView(true, fakeNotification('granted')), { checked: true, note: '' })
   assert.deepEqual(browserNotifyView(false, fakeNotification('granted')), { checked: false, note: '' })
@@ -106,13 +123,28 @@ test('#4401 瀏覽器通知：createBrowserNotify 讀存檔起步，isOn 還要�
   assert.deepEqual(bn.view(), { checked: false, note: BROWSER_NOTIFY_TEXT.denied })
 })
 
-test('#4401 畫出通知：標題是夥伴名、內文是那行字、同一位用同一個 tag；點了回到分頁並收掉；沒允許就不畫', () => {
+test('#4401 createBrowserNotify 的 show 把「點了打開哪位的對話」交給畫通知的那一支', () => {
+  const s = memStore(); s.setItem(BROWSER_NOTIFY_KEY, '1')
+  const N = fakeNotification('granted')
+  const opened = []
+  const note = createBrowserNotify({ N: () => N, storage: s }).show({ id: 'C', nick: '丙', line: '嗨' }, { open: id => opened.push(id) })
+  note.onclick()
+  assert.deepEqual(opened, ['C'])
+})
+
+test('#4401 畫出通知：標題是夥伴名、內文是那行字、同一位用同一個 tag；點了回到分頁、打開那位夥伴的對話並收掉；沒允許就不畫', () => {
   const N = fakeNotification('granted')
   let focused = 0
-  const note = showBrowserNotify({ id: 'A', nick: '甲', line: '晚上開會' }, { N, focus: () => { focused++ } })
+  const opened = []
+  const note = showBrowserNotify({ id: 'A', nick: '甲', line: '晚上開會' }, { N, focus: () => { focused++ }, open: id => opened.push(id) })
   assert.equal(note.title, '甲'); assert.deepEqual(note.opts, { body: '晚上開會', tag: 'asn-A' })
   note.onclick()
-  assert.equal(focused, 1); assert.equal(note.closed, true)
+  assert.equal(focused, 1); assert.equal(note.closed, true); assert.deepEqual(opened, ['A'])
+  const logs = []
+  const bad = showBrowserNotify({ id: 'B', nick: '乙', line: 'x' }, { N, focus: () => {}, open: () => { throw new Error('沒有這位') }, log: m => logs.push(m) })
+  bad.onclick()
+  assert.equal(bad.closed, true, '打不開對話也照樣收掉通知')
+  assert.equal(logs.length, 1); assert.match(logs[0], /沒有這位/)
   assert.equal(showBrowserNotify({ id: 'B', nick: '', line: '' }, { N }).title, BROWSER_NOTIFY_TEXT.fallbackTitle)
   assert.equal(showBrowserNotify({ id: 'A', nick: '甲', line: 'x' }, { N: fakeNotification('denied') }), null)
   assert.equal(showBrowserNotify(null, { N }), null)
@@ -149,8 +181,8 @@ test('#4401 分頁標題顯示未讀數：沒有未讀照原標題，超過 99 �
 test('#4401 接線：沒有系統匣的殼把未讀數寫在分頁標題，有系統匣的照舊寫系統匣；來信時帶開關與分頁是否在背景，跳通知只走 showBrowserNotify', () => {
   const src = read('pages/list/chat-open.mjs')
   assert.ok(src.includes("if (caps.tray) void trayApi.setUnread(n).catch(() => {}); else document.title = unreadTitle(tabTitleBase, n)"))
-  assert.ok(src.includes("browserOn: browserNotify.isOn(), tabHidden: document.visibilityState === 'hidden'"))
-  assert.ok(src.includes('if (plan.browser) browserNotify.show(plan.browser)'))
+  assert.ok(src.includes('browserOn: browserNotify.isOn(), tabHidden: pageAway() })'))
+  assert.ok(src.includes('if (plan.browser) browserNotify.show(plan.browser, { open: id => void openChat(id) })'))
   assert.ok(read('pages/list/startup-prefs.mjs').includes('document.title = tabTitleBase'))
   const list = read('pages/list/list.js')
   assert.ok(list.includes('browserNotify: caps.browserNotify ? browserNotify.view() : null'))
