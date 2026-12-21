@@ -9,7 +9,6 @@ import { FRAME_JS, skinJs } from '../../../site_demo/lib/page-shim.mjs'
 import { repoRoot } from '../../../build/lib/root.mjs'
 
 const ORIGIN = 'http://preview.local'
-const SMOKE_OVERRIDES = new Set(['app/test/smoke/probes/devname.mjs', 'app/test/smoke/probes/renameFollow.mjs', 'app/test/smoke/probes/tpConfirm.mjs', 'app/test/smoke/shots/settings-effects-lib.mjs', 'app/test/smoke/smoke-desk-term.mjs'])
 const OVERRIDE = /\.invoke\s*=(?!=)/
 
 const filesUnder = (dir, skip = () => false) => fs.readdirSync(path.join(repoRoot, dir), { withFileTypes: true }).flatMap(e => {
@@ -20,15 +19,11 @@ const filesUnder = (dir, skip = () => false) => fs.readdirSync(path.join(repoRoo
 
 const overriding = files => files.filter(f => OVERRIDE.test(fs.readFileSync(path.join(repoRoot, f), 'utf8')))
 
-test('#4389 假後台只經假主機的攔截串接：示範站與畫面程式不准自己覆寫 invoke', () => {
+test('#4389 假後台只經假主機的攔截串接：示範站、畫面程式與冒煙都不准自己覆寫 invoke', () => {
   const skip = rel => /\/(dist|node_modules|vendor)$/.test(rel)
-  assert.deepEqual(overriding([...filesUnder('site_demo', skip), ...filesUnder('app/ui', skip)]), [], '要改回應請用 window.__smokeAround.push(async (指令, 參數, next) => …)')
-})
-
-test('#4389 冒煙裡還在自己覆寫 invoke 的檔只准減少（逐步收進假主機的攔截串接）', () => {
-  const smoke = overriding(filesUnder('app/test/smoke'))
-  assert.deepEqual(smoke.filter(f => !SMOKE_OVERRIDES.has(f)), [], '冒煙要攔指令也請用 window.__smokeAround，不要新增覆寫 invoke 的檔')
-  assert.deepEqual([...SMOKE_OVERRIDES].filter(f => !smoke.includes(f)), [], '這幾個檔已經不覆寫了，請從 SMOKE_OVERRIDES 拿掉')
+  const files = ['site_demo', 'app/ui', 'app/test/smoke'].flatMap(dir => filesUnder(dir, skip))
+  assert.ok(files.length > 100)
+  assert.deepEqual(overriding(files), [], '要改回應請用 window.__smokeAround.push(async (指令, 參數, next) => …)')
 })
 
 const boot = search => {
