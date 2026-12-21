@@ -63,3 +63,20 @@ Deno.test("後台與這裡的常數一份：選項、預設、總時長天數跟
   assertEquals(Number(sql.match(/web_max_age\(\) returns interval[\s\S]*?interval '(\d+) days'/)![1]), WEB_MAX_AGE_DAYS);
   assert(WEB_IDLE_OPTIONS.includes(WEB_IDLE_DEFAULT));
 });
+
+Deno.test("帳號設定：讀取時查閒置登出失敗（例如資料庫還沒套新 migration）：照常回 200 不帶這個欄位，但記一行 log", async () => {
+  const f = fake((fn, args) => (fn === "asn_account_web_idle" ? { error: { code: "42883" } } : ok(fn, args)));
+  const logs: unknown[][] = [];
+  const orig = console.error;
+  console.error = (...a: unknown[]) => { logs.push(a); };
+  let r;
+  try {
+    r = await settings(f.deps, {});
+  } finally {
+    console.error = orig;
+  }
+  assertEquals(r.status, 200);
+  assertEquals("web_idle_minutes" in r.body, false);
+  assertEquals(r.body.ai_wake_limit, 5);
+  assert(logs.some((l) => l[0] === "account_settings web_idle read"), JSON.stringify(logs));
+});

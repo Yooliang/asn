@@ -228,6 +228,7 @@ export async function handleAccountAction(
     if (typeof d?.error === "string") return mapError(d.error);
     const idle = await deps.rpc("asn_account_web_idle", { p_user: user.id, p_minutes: idleMinutes });
     if (idle.error && idleMinutes !== null) { console.error("account_settings web_idle", idle.error); return { status: 500, body: { error: "internal" } }; }
+    if (idle.error && idleMinutes === null) console.error("account_settings web_idle read", idle.error);
     const idleData = idle.error ? null : (idle.data as Record<string, unknown> | null);
     if (typeof idleData?.error === "string") return mapError(idleData.error);
     return { status: 200, body: { ai_wake_limit: d.ai_wake_limit, ...(typeof d.other_account_auto === "boolean" ? { other_account_auto: d.other_account_auto } : {}), ...(typeof idleData?.web_idle_minutes === "number" ? { web_idle_minutes: idleData.web_idle_minutes } : {}) } };
