@@ -25,7 +25,7 @@ export const UsageBar = {
   name: 'UsageBar',
   components: { UsageIcon, AsnHoverTip },
   props: {
-    view: { type: Object, required: true },   // usageView() 的結果
+    view: { type: Object, required: true },
     phone: { type: Boolean, default: false },
   },
   emits: ['since', 'recalc', 'open'],
@@ -77,8 +77,6 @@ export const UsageBar = {
   </div>`,
 }
 
-// 手機的抽屜內容：最上面帳號信箱，接著累積 token 明細，然後整寬的「重新起算」（確認時變琥珀色、下面一行說明），最底小一點的「校準數字」（旁邊寫資料多舊、不在這台的原因）。外面那層浮層（m-ops）在 m.html
-// 手機沒有停住提示（按一下條就開抽屜），設計稿畫在條上的說明改放抽屜：到了自動交接那一輪的「已壓縮 N 次，請交接」（字與電腦停住提示同一句，來自 view.compact.title，不另寫字串）、重新起算失敗與連不上各一行（鈕上方）
 export const UsageSheet = {
   name: 'UsageSheet',
   components: { UsageIcon, AsnHelp },
@@ -90,7 +88,6 @@ export const UsageSheet = {
   },
   template: `<div class="usage-sheet">
     <div class="usage-sheet-top">
-      <span class="usage-sheet-grip" aria-hidden="true"></span>
       <p class="usage-sheet-acct" v-if="view.account"><usage-icon :name="vendorIcon(view.account)"></usage-icon><span class="usage-mail">{{ view.account.email }}</span><span class="usage-sheet-dev" v-if="view.device">{{ view.device }}</span></p>
     </div>
     <div class="usage-sheet-scroll">
