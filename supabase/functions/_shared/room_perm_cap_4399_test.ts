@@ -31,6 +31,19 @@ Deno.test("#4399 能問的訊息：這台沒回報 room_perm 就不叫醒，只�
   assertEquals([m.for_me, m.wake, m.from_perm], [false, undefined, "ask"]);
 });
 
+Deno.test("#4399 能問的訊息：沒回報 room_perm 的讀者不打分、不存叫醒順序", async () => {
+  const calls: string[] = [];
+  const d = deps({ key: "w02~佩佩", last_seq: 3, messages: [msg("ask")], room_perm: false });
+  const rpc = d.rpc;
+  d.rpc = (fn, args) => { calls.push(fn); return rpc(fn, args); };
+  let scored = 0;
+  d.rank = { cfg: { min: 0.5, exemptMentioned: false }, score: () => { scored++; return Promise.resolve(null); } } as unknown as RoomDeps["rank"];
+  const r = await handleNodeRoomAction(d, { id: "w02" }, "room_read", { room: "r1", since: "0" });
+  assertEquals(r.body.messages[0].for_me, false);
+  assertEquals(calls.includes("asn_relay_room_wake_set"), false);
+  assertEquals(scored, 0);
+});
+
 Deno.test("#4399 能問的訊息：回報了 room_perm 照常叫醒", async () => {
   const m = await readOne({ messages: [msg("ask")], room_perm: true });
   assertEquals([m.for_me, m.wake?.rank], [true, 1]);

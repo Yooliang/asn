@@ -395,7 +395,7 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
         const out: (RoomMessage & { for_me: boolean; wake?: Wake })[] = [];
         for (let i = 0; i < messages.length; i++) {
           let m = messages[i] as RoomMessage & { for_me: boolean };
-          // 被點名的全離線、我是在線的 AI：這則改叫醒我（排順位照一般規則）
+          if (r.data.room_perm === false && (m as { from_perm?: string }).from_perm === "ask") { out.push(askWithoutPermCap(m)); continue; }
           if (maybeFallback(m) && fallbackWake(m, members, selfKey) && wokenAis(m, members, selfKey)) m = { ...m, for_me: true };
           if (isSilentAiMsg(m, members)) {
             if (m.from === selfKey) { out.push({ ...m, for_me: false }); continue; }

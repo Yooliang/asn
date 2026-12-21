@@ -168,7 +168,7 @@ begin
 end;
 $function$;
 
-drop function if exists relay.room_reader_perm(text, text, text, uuid);
+drop function if exists relay.room_reader_perm(text, text, text, text);
 
 create or replace function relay.room_append(
   p_room text, p_from text, p_trust text, p_body text, p_mentions text[], p_kind text, p_seed boolean, p_user uuid,

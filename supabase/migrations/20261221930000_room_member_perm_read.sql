@@ -14,23 +14,23 @@ begin
   update relay.rooms set last_seq = last_seq + 1 where id = p_room returning last_seq into v_seq;
   insert into relay.room_messages (room_id, seq, from_member, trust, body, mentions, at, from_user, from_kind, is_seed, suppressed, from_perm)
     values (p_room, v_seq, p_from, p_trust, p_body, coalesce(p_mentions, '{}'), p_at, p_user, p_kind, coalesce(p_seed, false), coalesce(p_suppressed, '{}'),
-            (select rm.perm from relay.room_members rm where rm.room_id = p_room and rm.member = p_from));
+            case when p_kind is distinct from 'system' then (select rm.perm from relay.room_members rm where rm.room_id = p_room and rm.member = p_from) end);
   return v_seq;
 end;
 $function$;
 
-create or replace function relay.room_reader_perm(p_room text, p_from text, p_perm text, p_reader_user uuid)
+create or replace function relay.room_reader_perm(p_room text, p_from text, p_perm text, p_reader_node text)
  returns jsonb language sql stable security definer set search_path to ''
 as $function$
   select case when p_perm is null then '{}'::jsonb else jsonb_build_object('from_perm',
            case when m.perm is not null and array_position(array['view', 'ask', 'do'], m.perm) < array_position(array['view', 'ask', 'do'], p_perm)
                 then m.perm else p_perm end) end
-      || case when m.ai_note is not null and p_reader_user is not null and m.invited_by = p_reader_user
+      || case when m.ai_note is not null and public.asn_user_owns_node(m.invited_by, p_reader_node)
               then jsonb_build_object('from_note', m.ai_note) else '{}'::jsonb end
   from (select 1) one
   left join relay.room_members m on m.room_id = p_room and m.member = p_from;
 $function$;
-revoke all on function relay.room_reader_perm(text, text, text, uuid) from public, anon, authenticated;
+revoke all on function relay.room_reader_perm(text, text, text, text) from public, anon, authenticated;
 
 CREATE OR REPLACE FUNCTION public.asn_relay_room_post(p_node text, p_agent text, p_room text, p_body text, p_mentions text[], p_owner boolean DEFAULT false, p_signed_user uuid DEFAULT NULL::uuid)
  RETURNS jsonb
@@ -105,7 +105,6 @@ declare
   v_reads jsonb;
   v_wakes jsonb;
   v_ai boolean;
-  v_reader_user uuid;
 begin
   if v_key is null then
     return jsonb_build_object('error', 'forbidden');
@@ -118,7 +117,6 @@ begin
   select read_seq, visible_from_seq into v_read, v_vis from relay.room_members where room_id = p_room and member = v_key;
   v_mem := relay.receipt_members(p_room, v_reader, v_rt);
   v_ai := not coalesce(p_owner, false) and v_key <> '~owner' and v_key not like '~u:%';
-  select t.owner_user into v_reader_user from relay.tenants t where t.id = v_reader;
   v_since := coalesce(p_since, case when p_tail then null else v_read end);
   select coalesce(jsonb_agg(jsonb_build_object(
       'seq', s.seq,
@@ -147,7 +145,7 @@ begin
     ) || case when s.from_kind is distinct from 'system' and not s.is_seed
               then relay.receipt_of(v_mem, s.seq, s.from_member, relay.member_tenant(s.from_member, v_rt) is not distinct from v_reader)
               else '{}'::jsonb end
-         || case when v_ai then relay.room_reader_perm(p_room, s.from_member, s.from_perm, v_reader_user) else '{}'::jsonb end
+         || case when v_ai and s.from_kind is distinct from 'system' then relay.room_reader_perm(p_room, s.from_member, s.from_perm, p_node) else '{}'::jsonb end
       order by s.seq), '[]'::jsonb), max(s.seq)
   into v_msgs, v_max
   from (

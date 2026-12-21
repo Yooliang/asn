@@ -23,16 +23,16 @@ test('#4399 靜態：四個函式都以最後一版為底，只換這張的幾�
   const edits = {
     'relay.room_append': ['20261023170000_groups_p1a_schema.sql', [
       ['is_seed, suppressed)\n', 'is_seed, suppressed, from_perm)\n'],
-      ["coalesce(p_suppressed, '{}'));", "coalesce(p_suppressed, '{}'),\n            (select rm.perm from relay.room_members rm where rm.room_id = p_room and rm.member = p_from));"]]],
+      ["coalesce(p_suppressed, '{}'));", "coalesce(p_suppressed, '{}'),\n            case when p_kind is distinct from 'system' then (select rm.perm from relay.room_members rm where rm.room_id = p_room and rm.member = p_from) end);"]]],
     'public.asn_relay_room_post': ['20261213010000_room_no_post_limits.sql', [
       ["  if not p_owner and p_agent is not null and btrim(p_agent) <> ''\n",
         "  if exists (select 1 from relay.room_members rm where rm.room_id = p_room and rm.member = v_key and rm.perm = 'view') then\n    return jsonb_build_object('error', 'view_only');\n  end if;\n  if not p_owner and p_agent is not null and btrim(p_agent) <> ''\n"]]],
     'public.asn_relay_group_read': ['20261024210000_group_read_wakes.sql', [
-      ['  v_wakes jsonb;\n', '  v_wakes jsonb;\n  v_ai boolean;\n  v_reader_user uuid;\n'],
+      ['  v_wakes jsonb;\n', '  v_wakes jsonb;\n  v_ai boolean;\n'],
       ['  v_mem := relay.receipt_members(p_room, v_reader, v_rt);\n',
-        "  v_mem := relay.receipt_members(p_room, v_reader, v_rt);\n  v_ai := not coalesce(p_owner, false) and v_key <> '~owner' and v_key not like '~u:%';\n  select t.owner_user into v_reader_user from relay.tenants t where t.id = v_reader;\n"],
+        "  v_mem := relay.receipt_members(p_room, v_reader, v_rt);\n  v_ai := not coalesce(p_owner, false) and v_key <> '~owner' and v_key not like '~u:%';\n"],
       ["              else '{}'::jsonb end\n      order by s.seq)",
-        "              else '{}'::jsonb end\n         || case when v_ai then relay.room_reader_perm(p_room, s.from_member, s.from_perm, v_reader_user) else '{}'::jsonb end\n      order by s.seq)"],
+        "              else '{}'::jsonb end\n         || case when v_ai and s.from_kind is distinct from 'system' then relay.room_reader_perm(p_room, s.from_member, s.from_perm, p_node) else '{}'::jsonb end\n      order by s.seq)"],
       ["'reads', v_reads, 'wakes', v_wakes);",
         "'reads', v_reads, 'wakes', v_wakes)\n    || case when v_ai then jsonb_build_object('room_perm', relay.node_cap_fresh(p_node, 'room_perm')) else '{}'::jsonb end;"]]],
     'public.asn_relay_set_node_caps': ['20261221510000_node_caps_cloud_presence.sql', [
@@ -47,8 +47,8 @@ test('#4399 靜態：四個函式都以最後一版為底，只換這張的幾�
     assert.equal(fnOf(down, name), before, `${name} 回復檔換回上一版`)
   }
   for (const sql of [mig, down]) { assert.match(sql, /^begin;$/m); assert.match(sql, /^commit;$/m) }
-  assert.ok(mig.includes('revoke all on function relay.room_reader_perm(text, text, text, uuid) from public, anon, authenticated;'))
-  assert.ok(down.includes('drop function if exists relay.room_reader_perm(text, text, text, uuid);'))
+  assert.ok(mig.includes('revoke all on function relay.room_reader_perm(text, text, text, text) from public, anon, authenticated;'))
+  assert.ok(down.includes('drop function if exists relay.room_reader_perm(text, text, text, text);'))
   assert.ok(down.includes('alter table relay.room_messages drop column if exists from_perm;'))
   assert.doesNotMatch(mig, /--/, '不留註釋')
 })
@@ -57,7 +57,7 @@ const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 const U1 = '11111111-1111-1111-1111-111111111111', U2 = '22222222-2222-2222-2222-222222222222', U3 = '33333333-3333-3333-3333-333333333333'
 const T1 = 'aaaaaaaa-0000-0000-0000-000000000001', T2 = 'aaaaaaaa-0000-0000-0000-000000000002', T3 = 'aaaaaaaa-0000-0000-0000-000000000003'
-const PHN = 'phn7a1', W1 = 'wrk9b2', Q2 = 'oth3c4', Q3 = 'thr5d6'
+const PHN = 'phn7a1', W1 = 'wrk9b2', Q2 = 'oth3c4', Q3 = 'thr5d6', R1 = 'rol8e7'
 const hash = s => createHash('sha256').update(s).digest('hex')
 
 async function boot({ apply = true } = {}) {
@@ -72,8 +72,9 @@ async function boot({ apply = true } = {}) {
       ('${PHN}', '手機', 'k1', 'bell-p1', 'member', '${T1}', '${U1}', 'active', '手機'),
       ('${W1}', '家用機', 'k2', 'bell-w1', 'member', '${T1}', '${U1}', 'active', '工作機'),
       ('${Q2}', '案主的手機', 'k3', 'bell-q2', 'member', '${T2}', '${U2}', 'active', '手機'),
-      ('${Q3}', '同事的電腦', 'k4', 'bell-q3', 'member', '${T3}', '${U3}', 'active', '電腦');
-    insert into relay.roster(node, name, engine, seen_at) values ('${W1}', 'p01', 'claude', now()), ('${Q3}', 'p03', 'claude', now());`)
+      ('${Q3}', '同事的電腦', 'k4', 'bell-q3', 'member', '${T3}', '${U3}', 'active', '電腦'),
+      ('${R1}', '租戶角色節點', 'k5', 'bell-r1', 'member', '${T1}', null, 'active', '角色');
+    insert into relay.roster(node, name, engine, seen_at) values ('${W1}', 'p01', 'claude', now()), ('${Q3}', 'p03', 'claude', now()), ('${R1}', 'r01', 'claude', now());`)
   return db
 }
 const rpc = async (db, fn, args) => {
@@ -93,7 +94,7 @@ async function world(opts) {
   assert.ok((await rpc(db, 'asn_relay_group_invite_accept', { p_user: U2, p_node: Q2, p_code_hash: hash('client') })).room_id)
   await invite('peer', {})
   assert.ok((await rpc(db, 'asn_relay_group_invite_accept', { p_user: U3, p_node: Q3, p_code_hash: hash('peer') })).room_id)
-  await db.query(`insert into relay.room_members(room_id, member) values ($1, $2)`, [g.id, `${Q3}~p03`])
+  await db.query(`insert into relay.room_members(room_id, member) values ($1, $2), ($1, $3)`, [g.id, `${Q3}~p03`, `${R1}~r01`])
   const post = (user, node, body, reply = null) => reply
     ? rpc(db, 'asn_relay_room_post_reply', { p_node: node, p_agent: null, p_room: g.id, p_body: body, p_mentions: [], p_owner: false, p_signed_user: user, p_reply_to_seq: reply })
     : rpc(db, 'asn_relay_room_post', { p_node: node, p_agent: null, p_room: g.id, p_body: body, p_mentions: [], p_owner: false, p_signed_user: user })
@@ -131,6 +132,16 @@ const scenarios = {
     const s = (await w.post(U3, Q3, '同事發言')).seq
     assert.deepEqual(await w.post(U2, Q2, '回覆也不行', s), { error: 'view_only' })
     assert.equal((await w.db.query(`select count(*)::int n from relay.room_messages where room_id = $1 and body in ('我想說話', '回覆也不行')`, [w.g.id])).rows[0].n, 0)
+  },
+  '同租戶但不是邀請人名下的節點：讀得到級別，讀不到身分備註': async w => {
+    await w.post(U2, Q2, '幫我看報價')
+    assert.deepEqual(w.pick(w.of(await w.readAi(R1, 'r01'), '幫我看報價')), { from_perm: 'ask', from_note: undefined })
+  },
+  '系統訊息不帶級別': async w => {
+    const sys = (await w.readAi(W1, 'p01')).messages.filter(m => m.from_kind === 'system')
+    assert.ok(sys.length > 0)
+    for (const m of sys) assert.deepEqual(w.pick(m), { from_perm: undefined, from_note: undefined })
+    assert.equal((await w.db.query(`select count(*)::int n from relay.room_messages where room_id = $1 and from_kind = 'system' and from_perm is not null`, [w.g.id])).rows[0].n, 0)
   },
   '沒有級別的成員照舊，不帶級別': async w => {
     await w.post(U3, Q3, '一般成員')
