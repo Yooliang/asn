@@ -402,17 +402,26 @@ fn is_more_lines_marker(line: &str) -> bool {
     digits > 0 && matches!(rest[digits..].trim(), "more line" | "more lines")
 }
 
-/// 頁尾太長在窄視窗折成好幾行：第一行是 `Esc to cancel` 這類開頭，後面緊接的延續行也算頁尾（#2256）。
-/// 只認「緊接在頁尾行下面一行」，而且那行要像頁尾的後半段（含 `·`、`ctrl` 或頁尾常見字）：
-/// 判成權限框後手機可以遠端回答、答案會當按鍵送進終端，所以這裡寧可認不出來，也不要把一般文字當頁尾（#2256 二審）
+fn starts_with_ci(line: &str, prefix: &str) -> bool {
+    line.get(..prefix.len()).is_some_and(|head| head.eq_ignore_ascii_case(prefix))
+}
+
+fn contains_ci(line: &str, word: &str) -> bool {
+    line.to_ascii_lowercase().contains(&word.to_ascii_lowercase())
+}
+
+fn is_footer_line(line: &str) -> bool {
+    FOOTER_PREFIXES.iter().any(|f| starts_with_ci(line, f))
+}
+
 fn is_footer_continuation(lines: &[&str], idx: usize) -> bool {
     const TAIL_WORDS: [&str; 8] = ["·", "ctrl", "Tab to", "to cancel", "to amend", "to stop", "twice", "agents"];
     let t = lines[idx].trim();
-    if idx == 0 || t.starts_with(CURSOR) || numbered(t).is_some() || !TAIL_WORDS.iter().any(|w| t.contains(w)) {
+    if idx == 0 || t.starts_with(CURSOR) || numbered(t).is_some() || !TAIL_WORDS.iter().any(|w| contains_ci(t, w)) {
         return false;
     }
     let above = lines[idx - 1].trim();
-    FOOTER_PREFIXES.iter().any(|f| above.starts_with(f))
+    is_footer_line(above)
 }
 
 fn option_text_column(line: &str) -> Option<usize> {
@@ -449,9 +458,9 @@ fn menu_at_bottom(lines: &[&str]) -> Option<ClaudeScreen> {
             last -= 1;
         } else if t.is_empty() || is_rule(t) {
             last -= 1;
-        } else if FOOTER_PREFIXES.iter().any(|f| t.starts_with(f)) || t == EXTERNAL_FOOTER {
+        } else if is_footer_line(t) || t == EXTERNAL_FOOTER {
             footers += 1;
-            confirm_footer |= t.starts_with(USAGE_MENU_FOOTER);
+            confirm_footer |= starts_with_ci(t, USAGE_MENU_FOOTER);
             last -= 1;
         } else if is_footer_continuation(lines, last - 1) {
             footers += 1;
@@ -705,6 +714,8 @@ mod question;
 pub mod input;
 mod held;
 mod other_account;
+#[cfg(test)]
+mod footer_case_tests;
 #[cfg(test)]
 mod other_account_tests;
 #[allow(unused_imports)]
