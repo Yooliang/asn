@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { toastView } from '../../ui/lib/notice/toast-notify.mjs'
 import { autoAvatarDataUrl, isAvatarDataUrl } from '../../ui/lib/avatar/avatar.mjs'
 import { demoUploadUrl } from '../png.mjs'
-import { stripCssComments } from '../helpers/name-key-strip.mjs'
+import { stripCssComments, stripHtmlComments, stripSlashComments } from '../helpers/name-key-strip.mjs'
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..', 'ui')
 const params = obj => new URLSearchParams(obj)
@@ -51,12 +51,15 @@ const toastStyleFiles = entries => entries
   .sort()
 
 test('#5378 第三片：toast 頁殼保留，頁內沒有第二份預設值或樣式，樣式只在共用檔', () => {
-  const page = fs.readFileSync(path.join(UI, 'pages/toast/toast.js'), 'utf8')
-  const html = fs.readFileSync(path.join(UI, 'pages/toast/toast.html'), 'utf8')
-  assert.doesNotMatch(page, /'online'|"online"|\b210\b|'\?'|status\s*[:=]|hue\s*[:=]|dp\s*[:=]/, '狀態、色相、縮寫的預設值只准在 toastView，頁裡不准再寫一份')
-  assert.doesNotMatch(page, /\bt\.(?:status|hue|dp|src)\b/, '掛載殼不准再碰狀態、色相、縮寫、頭像，畫面模型組好就整包交給畫面')
-  assert.doesNotMatch(html, /'online'|"online"|\b210\b/, 'toast 頁的畫面也不准寫預設值，預設值只准在 toastView')
+  const page = stripSlashComments(fs.readFileSync(path.join(UI, 'pages/toast/toast.js'), 'utf8'))
+  const html = stripHtmlComments(fs.readFileSync(path.join(UI, 'pages/toast/toast.html'), 'utf8'))
+  assert.doesNotMatch(page, /['"`]online['"`]|\b210\b|['"`]\?['"`]|status\s*[:=]|hue\s*[:=]|dp\s*[:=]/, '狀態、色相、縮寫的預設值只准在 toastView，頁裡不准再寫一份')
+  assert.doesNotMatch(page, /\bt\.(?:status|hue|dp|src)\b|\bt\s*\[\s*['"`](?:status|hue|dp|src)['"`]\s*\]|\{[^}]*\b(?:status|hue|dp|src)\b[^}]*\}\s*=\s*t\b|\b(?:const|let|var)\s+\w+\s*=\s*t\s*[;\n]/, '掛載殼不准再碰狀態、色相、縮寫、頭像（點、括號、解構、別名都算），畫面模型組好就整包交給畫面')
+  assert.doesNotMatch(page, /\.style\b|insertRule|cssText|styleSheet|adoptedStyleSheets/, '掛載殼不准注入或改樣式，樣式只准在共用樣式檔')
+  assert.doesNotMatch(html, /['"`]online['"`]|\b210\b|['"`]\?['"`]|\|\||\?\?/, 'toast 頁的畫面也不准寫預設值或兜底，預設值只准在 toastView')
   assert.doesNotMatch(html, /<style[\s>]|\sstyle\s*=/i, 'toast 頁不准自帶樣式區塊或靜態 style，樣式只准在共用樣式檔')
+  assert.deepEqual(html.match(/:style\s*=/g) ?? [], [':style='], 'toast 頁只准一處動態 style 綁定（色相變數），其餘樣式走共用樣式檔')
+  assert.ok(html.includes(`:style="{ '--h': t.hue }"`), '唯一一處 :style 只能把 toastView 的色相交給樣式變數')
   const css = []
   const walk = dir => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
