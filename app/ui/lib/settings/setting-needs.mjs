@@ -132,6 +132,7 @@ export const ITEM_NEEDS = build(
   group([], 'file.local.asnNoticeDismissedBatch'),
   group([], 'file.local.asnNoticeNotified'),
   group([], 'file.local.asnAccountOpen'),
+  group([], 'file.local.asnAccountView'),
   group([], 'file.local.asnRosterCache'),
   group([], 'file.local.asnWebStore'),
   group([], 'file.local.asnWebDevice'),
