@@ -2,10 +2,9 @@
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { relayUrlSource } from '../../build/lib/relay-url.mjs'
-import { RELAY_URL_FILE, VENDOR_FILES } from '../../build/lib/vendor-files.mjs'
+import { relayUrlSource } from './relay-url.mjs'
+import { RELAY_URL_FILE, VENDOR_FILES } from './vendor-files.mjs'
 
-// 畫面本身，加上產假後台要用到的冒煙零件與它讀的檔
 const NEEDED = ['app/ui', 'app/test', 'app/src-tauri/tests', 'app/package.json', 'build/lib']
 export const PREVIEW_RELAY_URL = 'https://example.com/relay'
 
