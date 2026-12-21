@@ -58,15 +58,18 @@ async function world(apply = true) {
     const keys = Object.keys(args)
     return (await db.query(`select public.${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(', ')}) r`, keys.map(k => args[k]))).rows[0].r
   }
+  const invite = async (room, c) => {
+    await rpc('asn_relay_group_invite_create', { p_user: U1, p_node: PHN, p_kind: 'room', p_room: room, p_src_node: null, p_src_agent: null, p_seed: null, p_code_hash: hash(c), p_invitee: 'line', p_perm: null, p_ai_note: null, p_consent_version: null })
+    assert.equal((await rpc('asn_relay_group_invite_accept', { p_user: U2, p_node: WEB, p_code_hash: hash(c) })).room_id, room)
+  }
   const join = async name => {
     const g = await rpc('asn_relay_group_create', { p_user: U1, p_node: PHN, p_name: name, p_ai: [`${W1}~p01`] })
-    await rpc('asn_relay_group_invite_create', { p_user: U1, p_node: PHN, p_kind: 'room', p_room: g.id, p_src_node: null, p_src_agent: null, p_seed: null, p_code_hash: hash(name), p_invitee: 'line', p_perm: null, p_ai_note: null, p_consent_version: null })
-    assert.equal((await rpc('asn_relay_group_invite_accept', { p_user: U2, p_node: WEB, p_code_hash: hash(name) })).room_id, g.id)
+    await invite(g.id, name)
     return g.id
   }
   const leave = room => rpc('asn_relay_group_leave', { p_user: U2, p_node: WEB, p_room: room })
   const list = (node = WEB, user = U2) => rpc('asn_relay_group_list', { p_node: node, p_owner: false, p_signed_user: user })
-  return { db, join, leave, list }
+  return { db, rpc, invite, join, leave, list }
 }
 
 const scenarios = {
@@ -80,9 +83,14 @@ const scenarios = {
   '重新加入後就不在已離開清單': async w => {
     const a = await w.join('案子甲')
     await w.leave(a)
-    await w.db.query(`update relay.room_members set left_at = null where room_id = $1 and member = $2`, [a, '~u:' + U2])
+    await w.invite(a, '再邀一次')
     const r = await w.list()
     assert.deepEqual([r.rooms.map(x => x.id), r.left_rooms], [[a], []])
+  },
+  '主持人自己沒離開過：清單裡沒有別人的離開紀錄': async w => {
+    const a = await w.join('案子甲')
+    await w.leave(a)
+    assert.deepEqual((await w.list(PHN, U1)).left_rooms, [])
   },
   '沒有本人簽章的讀者（AI 節點）不帶已離開清單': async w => {
     await w.join('案子甲')
@@ -94,9 +102,9 @@ test('#4399 實跑：群組清單另帶本人已離開的群組', { skip }, asyn
   for (const [name, fn] of Object.entries(scenarios)) await fn(await world()).catch(e => { e.message = `${name}：${e.message}`; throw e })
 })
 
-test('#4399 還原驗證：沒套本 migration 時前兩條會紅', { skip }, async () => {
+test('#4399 還原驗證：沒套本 migration 時前三條會紅', { skip }, async () => {
   for (const [i, [name, fn]] of Object.entries(scenarios).entries()) {
     const outcome = await fn(await world(false)).then(() => 'green', () => 'red')
-    assert.equal(outcome, i < 2 ? 'red' : 'green', name)
+    assert.equal(outcome, i < 3 ? 'red' : 'green', name)
   }
 })

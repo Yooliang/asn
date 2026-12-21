@@ -103,6 +103,21 @@ const scenarios = {
     assert.deepEqual(await w.preview(U2, WEB, 'c1'), { error: 'invite_used' })
     assert.deepEqual(await w.accept(U2, WEB, 'c1'), { error: 'invite_used' })
   },
+  '一對一升級的邀請：再點回升級出的群組': async w => {
+    await w.db.query(`insert into relay.roster(node, name, engine, seen_at) values ('${PHN}', 'p01', 'claude', now())`)
+    await rpc(w.db, 'asn_relay_group_invite_create', {
+      p_user: U1, p_node: PHN, p_kind: 'conversation', p_room: null, p_src_node: PHN, p_src_agent: 'p01', p_seed: 0, p_code_hash: hash('c2'),
+      p_invitee: 'line', p_perm: null, p_ai_note: null, p_consent_version: null,
+    })
+    const a = await w.accept(U2, WEB, 'c2')
+    assert.ok(a.room_id, JSON.stringify(a))
+    assert.deepEqual(await w.preview(U2, WEB, 'c2'), { joined: true, room_id: a.room_id, kind: 'conversation', room_name: a.name })
+  },
+  '群組封存後再點：仍是失效': async w => {
+    await w.invite('c1'); await w.accept(U2, WEB, 'c1')
+    await w.db.query(`update relay.rooms set archived_at = now() where id = $1`, [w.g.id])
+    assert.deepEqual(await w.preview(U2, WEB, 'c1'), { error: 'invite_used' })
+  },
   '別人的網頁節點：看邀請被擋': async w => {
     await w.invite('c1')
     assert.deepEqual(await w.preview(U3, WEB, 'c1'), { error: 'forbidden' })
@@ -113,8 +128,8 @@ test('#4399 實跑：已加入的人再點同一個邀請直接進群組；別�
   for (const [name, fn] of Object.entries(scenarios)) await fn(await world()).catch(e => { e.message = `${name}：${e.message}`; throw e })
 })
 
-test('#4399 還原驗證：沒套本 migration 時，「再點用過的連結」與「過期之後再點」會紅，其餘仍綠', { skip }, async () => {
-  const red = new Set(['同一個人再點用過的連結：看邀請與接受都回已加入與群組', '過期之後再點：已加入的照樣直接進群組'])
+test('#4399 還原驗證：沒套本 migration 時，「再點用過的連結」「過期之後再點」「一對一升級」會紅，其餘仍綠', { skip }, async () => {
+  const red = new Set(['同一個人再點用過的連結：看邀請與接受都回已加入與群組', '過期之後再點：已加入的照樣直接進群組', '一對一升級的邀請：再點回升級出的群組'])
   for (const [name, fn] of Object.entries(scenarios)) {
     const outcome = await fn(await world(false)).then(() => 'green', () => 'red')
     assert.equal(outcome, red.has(name) ? 'red' : 'green', name)
