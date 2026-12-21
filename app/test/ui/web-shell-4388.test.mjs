@@ -14,7 +14,7 @@ import { ATTRS_ANDROID, ATTRS_DESKTOP, webAttrs, keepWebAttrs } from '../../ui/s
 import { DEFAULT_IMPLS, TRANSPORT_METHODS, missingMethods, transportKindOf, transportsFor } from '../../ui/shells/transports.mjs'
 import { windowPortsFor } from '../../ui/shells/window-ports.mjs'
 import { WEB_SUPPORTED_COMMANDS, WEB_UNSUPPORTED_COMMANDS } from '../../ui/lib/web/web-commands.mjs'
-import { WEB_STORE_KEY, WEB_UNSUPPORTED_CODE, WEB_UNSUPPORTED_TEXT, createWebHost } from '../../ui/lib/web/web-host.mjs'
+import { LINK_MAX_LENGTH, WEB_STORE_KEY, WEB_UNSUPPORTED_CODE, WEB_UNSUPPORTED_TEXT, createWebHost, linkAllowed } from '../../ui/lib/web/web-host.mjs'
 import { WEB_BOOT_SRC, insertWebBoot } from '../../ui/lib/web/web-boot-tag.mjs'
 import { host, setHost } from '../../ui/lib/core/host.mjs'
 import { invoke } from '../../ui/lib/core/tauri.mjs'
@@ -156,6 +156,59 @@ test('#4388 網頁主機：存檔存在瀏覽器本機（整份讀寫與只改�
   assert.equal(await h.invoke('store_load', { name: '__proto__' }), null)
   await unsupported(() => h.invoke('relay_list'))
   await unsupported(() => h.invoke('不存在的指令'))
+})
+
+test('#4388 網頁開連結：條件與電腦版 link_allowed 一樣嚴（http／https、有主機、無帳密、無空白與控制字元、不超過 2000 字）', () => {
+  const rust = fs.readFileSync(new URL('../../src-tauri/src/lib/system_cmds.rs', import.meta.url), 'utf8')
+  assert.match(rust, /url\.len\(\) > 2000/)
+  assert.equal(LINK_MAX_LENGTH, 2000)
+  const good = ['https://example.com/a?b=1#c', 'http://example.com', 'https://例子.tw/路徑', 'https://example.com:8443/x', `https://example.com/${'a'.repeat(LINK_MAX_LENGTH - 'https://example.com/'.length)}`]
+  for (const url of good) assert.equal(linkAllowed(url), true, url)
+  const bad = ['https://user:pass@example.com/', 'https://user@example.com/', 'https://:pw@example.com/', 'https://example.com/a b', 'https://example.com/a\tb', 'https://example.com/a\nb', 'https://example.com/a\u0000b', 'https://example.com/a\u0085b', ' https://example.com', `https://example.com/${'a'.repeat(LINK_MAX_LENGTH)}`, 'https://', 'javascript:alert(1)', 'data:text/html,x', 'file:///etc/passwd', 'ftp://example.com', '不是網址', '', undefined, null, 5, {}]
+  for (const url of bad) assert.equal(linkAllowed(url), false, String(url))
+})
+
+test('#4388 網頁開連結：瀏覽器擋下新分頁要講白話、不能當成功；預設開法開完把新分頁的 opener 清掉', async () => {
+  const opened = []
+  const blocked = createWebHost({ storage: memory(), openTab: url => { opened.push(url); return null } })
+  await assert.rejects(() => blocked.invoke('open_link', { url: 'https://example.com/a' }), /瀏覽器擋下了新分頁/)
+  assert.deepEqual(opened, ['https://example.com/a'])
+  const tab = { opener: 'x' }
+  const calls = []
+  const orig = globalThis.open
+  globalThis.open = (...args) => { calls.push(args); return tab }
+  try {
+    await createWebHost({ storage: memory() }).invoke('open_link', { url: 'https://example.com/b' })
+    assert.deepEqual(calls, [['https://example.com/b', '_blank']])
+    assert.equal(tab.opener, null)
+    globalThis.open = () => null
+    await assert.rejects(() => createWebHost({ storage: memory() }).invoke('open_link', { url: 'https://example.com/c' }), /瀏覽器擋下了新分頁/)
+    globalThis.open = undefined
+    await assert.rejects(() => createWebHost({ storage: memory() }).invoke('open_link', { url: 'https://example.com/d' }), /瀏覽器擋下了新分頁/)
+  } finally { globalThis.open = orig }
+})
+
+test('#4388 網頁存檔：名稱或欄位叫 __proto__ 也照實存、照實讀、可以刪，不靜默吞掉也不動到原型', async () => {
+  const h = createWebHost({ storage: memory() })
+  await h.invoke('settings_patch', { name: 'me', patch: { ['__proto__']: { a: 1 }, ok: 2 } })
+  const me = JSON.parse(await h.invoke('store_load', { name: 'me' }))
+  assert.deepEqual(Object.keys(me).sort(), ['__proto__', 'ok'])
+  assert.deepEqual(Object.getOwnPropertyDescriptor(me, '__proto__').value, { a: 1 })
+  assert.equal(Object.getPrototypeOf(me), Object.prototype)
+  assert.equal({}.a, undefined)
+  await h.invoke('settings_patch', { name: 'me', patch: { ['__proto__']: null } })
+  assert.deepEqual(Object.keys(JSON.parse(await h.invoke('store_load', { name: 'me' }))), ['ok'])
+  const warned = []
+  const origWarn = console.warn
+  console.warn = (...a) => { warned.push(a.join(' ')) }
+  await h.invoke('settings_patch', { name: '__proto__', patch: { x: 1 } })
+  await h.invoke('settings_patch', { name: '__proto__', patch: { y: 2 } })
+  console.warn = origWarn
+  assert.deepEqual(warned, [], '名稱叫 __proto__ 不能讓存檔被當成壞掉')
+  assert.deepEqual(JSON.parse(await h.invoke('store_load', { name: '__proto__' })), { x: 1, y: 2 })
+  await h.invoke('store_save', { name: '__proto__', text: 'T' })
+  assert.equal(await h.invoke('store_load', { name: '__proto__' }), 'T')
+  assert.deepEqual(Object.keys(JSON.parse(await h.invoke('store_load', { name: 'me' }))), ['ok'], '改 __proto__ 名稱的檔不動別的檔')
 })
 
 test('#4388 網頁主機：存檔壞掉不丟例外、存不進去講白話；不支援的錯誤經出口留代號', async () => {
