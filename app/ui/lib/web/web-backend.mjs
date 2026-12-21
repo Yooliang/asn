@@ -4,6 +4,7 @@ export const WEB_USER_HEADER = 'x-asn-user'
 export const WEB_DEVICE_HEADER = 'x-asn-web'
 export const SIGNED_OUT_CODE = 'auth:signed_out'
 export const SIGNED_OUT_TEXT = '尚未登入，請先登入'
+export const SESSION_EXPIRED_TEXT = '登入已失效，請重新登入（可能閒置太久、登入太久，或已在別處登出）'
 export const FORBIDDEN_CODE = 'web:forbidden'
 export const FORBIDDEN_TEXT = '網頁版不能做這件事'
 export const TOO_MANY_TEXT = '操作太頻繁，請稍後再試'
@@ -16,9 +17,9 @@ const urlOf = (base, action, query) => {
   return `${base.replace(/\/+$/, '')}?action=${encodeURIComponent(action)}${rows.map(([k, v]) => `&${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('')}`
 }
 
-const failure = (action, status, code, log) => {
+const failure = (action, status, code, log, expire) => {
   log('[ASN]', `網頁後台 ${action} 回 ${status} ${code}`)
-  if (status === 401) return signedOutError()
+  if (status === 401) { expire?.(); return Object.assign(new Error(SESSION_EXPIRED_TEXT), { code: SIGNED_OUT_CODE }) }
   if (status === 403 && code === 'web_forbidden') return Object.assign(new Error(FORBIDDEN_TEXT), { code: FORBIDDEN_CODE })
   if (status === 429) return Object.assign(new Error(TOO_MANY_TEXT), { status, backendCode: code })
   return Object.assign(new Error(`${action} HTTP ${status} ${code}`.trim()), { status, backendCode: code })
@@ -27,9 +28,10 @@ const failure = (action, status, code, log) => {
 export function createBackend({ base, session, fetchFn = (...a) => globalThis.fetch(...a), log = console.warn, timeoutMs = REQUEST_TIMEOUT_MS }) {
   async function send(action, { query, body, keepalive = false } = {}) {
     if (!session.signedIn()) throw signedOutError()
+    const sentToken = session.token()
     const init = {
       method: body === undefined ? 'GET' : 'POST',
-      headers: { [WEB_USER_HEADER]: `Bearer ${session.token()}`, [WEB_DEVICE_HEADER]: session.deviceId(), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+      headers: { [WEB_USER_HEADER]: `Bearer ${sentToken}`, [WEB_DEVICE_HEADER]: session.deviceId(), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       ...(keepalive ? { keepalive: true } : {}),
       signal: AbortSignal.timeout(timeoutMs),
@@ -42,7 +44,7 @@ export function createBackend({ base, session, fetchFn = (...a) => globalThis.fe
     if (!res.ok) {
       let code = ''
       try { const parsed = await res.json(); code = typeof parsed?.error === 'string' ? parsed.error : '' } catch (e) { log('[ASN]', `網頁後台 ${action} 的錯誤回應不是 JSON：${String(e?.message ?? e)}`) }
-      throw failure(action, res.status, code, log)
+      throw failure(action, res.status, code, log, () => { if (session.token() === sentToken) session.clearToken() })
     }
     return res
   }

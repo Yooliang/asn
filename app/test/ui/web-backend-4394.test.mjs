@@ -93,13 +93,14 @@ test('#4394 寄信帶本人標記與去重編號、不帶寄件視窗名；內�
   assert.equal(r.calls.length, 1)
 })
 
-test('#4394 轉發群組動作只放後台 A 級那幾個：B、C 級與沒聽過的名字不打後台、回不支援；清單與後台 A 級對得上', async () => {
+test('#4406 轉發群組動作放後台 A、B、C 級的 group_*（丁版登入後直接做）：D 級與沒聽過的名字不打後台、回不支援；清單與後台分級對得上', async () => {
   const ts = fs.readFileSync(fileURLToPath(new URL('../../../supabase/functions/_shared/web_session.ts', import.meta.url)), 'utf8')
   const level = k => new Set([...ts.slice(ts.indexOf(`  ${k}: [`), ts.indexOf('],', ts.indexOf(`  ${k}: [`))).matchAll(/"(group_[a-z_]+)"/g)].map(m => m[1]))
-  const a = level('A')
-  assert.deepEqual([...WEB_GROUP_ACTIONS].sort(), [...a].sort())
+  const allowed = new Set([...level('A'), ...level('B'), ...level('C')])
+  assert.deepEqual([...WEB_GROUP_ACTIONS].sort(), [...allowed].sort())
+  for (const action of ['group_confirm_decide', 'group_ai_add', 'group_allow_others', 'group_invite_create']) assert.ok(WEB_GROUP_ACTIONS.includes(action), action)
   const r = rig()
-  for (const action of [...level('B'), ...level('C'), 'group_upgrade', 'room_create', 'send']) {
+  for (const action of [...level('D')].filter(x => x.startsWith('group_')).concat(['group_upgrade', 'room_create', 'send'])) {
     await assert.rejects(() => r.host.invoke('relay_group', { action, body: {} }), e => e.message.includes('網頁版還沒有這個功能'), action)
   }
   assert.equal(r.calls.length, 0)
@@ -113,7 +114,7 @@ test('#4394 沒登入就不打後台：回「尚未登入」並帶代號；登�
   await assert.rejects(() => r.host.invoke('relay_list'), e => e.code === 'auth:signed_out' && /尚未登入/.test(e.message))
   assert.equal(r.calls.length, 0)
   r.session.setToken(TOKEN)
-  for (const [status, json, want] of [[401, { error: 'unauthorized' }, /尚未登入/], [403, { error: 'web_forbidden' }, /網頁版不能做這件事/], [429, { error: 'rate_limited' }, /太頻繁/], [500, { error: 'internal' }, /list HTTP 500 internal/]]) {
+  for (const [status, json, want] of [[401, { error: 'unauthorized' }, /登入已失效，請重新登入/], [403, { error: 'web_forbidden' }, /網頁版不能做這件事/], [429, { error: 'rate_limited' }, /太頻繁/], [500, { error: 'internal' }, /list HTTP 500 internal/]]) {
     const x = rig({ replies: { list: { status, json } } })
     await assert.rejects(() => x.host.invoke('relay_list'), e => want.test(e.message))
     assert.ok(!x.logs.join('\n').includes('secret-signature'))
@@ -342,4 +343,28 @@ test('#4394 指令名單：打後台的、自訂的與本機的合起來就是�
   assert.equal(new Set(WEB_SUPPORTED_COMMANDS).size, WEB_SUPPORTED_COMMANDS.length)
   for (const c of ['relay_list', 'relay_send', 'relay_room_read', 'relay_group', 'relay_attachment_fetch', 'tts_speak', 'site_releases', 'open_link']) assert.ok(WEB_SUPPORTED_COMMANDS.includes(c), c)
   for (const c of ['relay_set_avatar', 'relay_attachment_save', 'startup_info', 'relay_launch']) assert.ok(!WEB_SUPPORTED_COMMANDS.includes(c), c)
+})
+
+test('#4406 後台回 401 清掉本機登入並通知 watcher；舊請求晚回的 401 不清掉重新登入的新憑證；403 不清登入', async () => {
+  const r = rig({ replies: { list: { status: 401, json: { error: 'unauthorized' } } } })
+  const seen = []
+  r.session.onChange(v => seen.push(v))
+  await assert.rejects(() => r.host.invoke('relay_list'), e => e.code === 'auth:signed_out' && /閒置太久/.test(e.message) && /別處登出/.test(e.message))
+  assert.equal(r.session.signedIn(), false)
+  assert.deepEqual(seen, [false])
+  await assert.rejects(() => r.host.invoke('relay_list'), /尚未登入/)
+  assert.equal(r.calls.length, 1)
+  const f = rig({ replies: { list: { status: 403, json: { error: 'web_forbidden' } } } })
+  await assert.rejects(() => f.host.invoke('relay_list'), /網頁版不能做這件事/)
+  assert.equal(f.session.signedIn(), true)
+  let release
+  const session = createWebSession({ storage: memory() })
+  session.setToken('old-token')
+  const backend = createBackend({ base: BASE, session, fetchFn: () => new Promise(res => { release = () => res({ ok: false, status: 401, headers: { get: () => 'application/json' }, json: async () => ({ error: 'unauthorized' }), text: async () => '{}' }) }), log: () => {} })
+  const pending = backend.call('list')
+  session.setToken('new-token')
+  release()
+  await assert.rejects(pending, /登入已失效/)
+  assert.equal(session.signedIn(), true)
+  assert.equal(session.token(), 'new-token')
 })
