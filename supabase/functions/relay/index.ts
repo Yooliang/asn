@@ -5,6 +5,7 @@ import { rankFromEnv } from "../_shared/wake_rank.ts";
 import { GROUP_ACTIONS, handleGroupAction, signedRpc } from "../_shared/groups.ts";
 import { handleAgentInbox } from "../_shared/agent_inbox.ts";
 import { readNodeInbox } from "../_shared/inbox_exclude.ts";
+import { handleLiffLogin, type LiffDeps, liffOrigins } from "../_shared/liff_login.ts";
 import { ACCOUNT_ACTIONS, type AccountDeps, cleanDisplayName, handleAccountAction } from "../_shared/account.ts";
 import { expectsReplyArgs } from "../_shared/expects_reply.ts";
 import { parseSelfName } from "../_shared/node_name.ts";
@@ -163,6 +164,8 @@ const b64u = (n: number) => b64uBytes(crypto.getRandomValues(new Uint8Array(n)))
 const optStr = (v: unknown, n: number) => (typeof v === "string" && v ? v.slice(0, n) : null);
 
 const WEB_ORIGINS = webOrigins((k) => Deno.env.get(k));
+const LIFF_ORIGINS = liffOrigins((k) => Deno.env.get(k));
+const GATE_ORIGINS = [...WEB_ORIGINS, ...LIFF_ORIGINS];
 
 const accountDeps: AccountDeps = {
   // 驗證服務驗過簽章後，再從同一個憑證解出 session_id（網頁版靠它辨認網頁登入）；驗證結果只記幾秒，同一個請求不重複打驗證服務
@@ -178,20 +181,52 @@ const accountDeps: AccountDeps = {
   newSecrets: () => ({ key: b64u(32), bellTopic: "relay-bell-" + b64u(18) }),
 };
 
+const liffDeps: LiffDeps = {
+  env: (k) => Deno.env.get(k),
+  rpc: async (fn, args) => await db.rpc(fn, args),
+  fetch: async (url, init) => await fetch(url, init),
+  sha256Hex,
+  randomHex: (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, "0")).join(""),
+  now: Date.now,
+  auth: {
+    createUser: async ({ email, name }) => {
+      const { data, error } = await db.auth.admin.createUser({ email, email_confirm: true, user_metadata: name ? { full_name: name } : {} });
+      return error || !data?.user ? null : data.user.id;
+    },
+    deleteUser: async (id) => { await db.auth.admin.deleteUser(id); },
+    generateTokenHash: async (email) => {
+      const { data, error } = await db.auth.admin.generateLink({ type: "magiclink", email });
+      return error || !data?.properties?.hashed_token ? null : data.properties.hashed_token;
+    },
+    exchange: async (tokenHash) => {
+      const anon = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+      const { data, error } = await anon.auth.verifyOtp({ type: "magiclink", token_hash: tokenHash });
+      const ss = data?.session;
+      return error || !ss ? null : { access_token: ss.access_token, refresh_token: ss.refresh_token, expires_in: ss.expires_in, expires_at: ss.expires_at ?? null };
+    },
+  },
+};
+
 // 網頁版網域的回應補上跨來源許可標頭（其他來源原樣，見 _shared/web_session.ts）
-Deno.serve(async (req) => withWebCors(WEB_ORIGINS, req, await handle(req)));
+Deno.serve(async (req) => withWebCors(GATE_ORIGINS, req, await handle(req)));
 
 async function handle(req: Request): Promise<Response> {
   const url = new URL(req.url);
   const action = url.searchParams.get("action");
 
   // 網頁版的預檢請求：只認網頁版網域，在所有驗證之前處理
-  const preflight = webPreflight(WEB_ORIGINS, req);
+  const preflight = webPreflight(GATE_ORIGINS, req);
   if (preflight) return preflight;
+
+  if (action === "liff_login") {
+    if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
+    const r = await handleLiffLogin(liffDeps, { origin: req.headers.get("origin"), ip: clientIp(req.headers, Deno.env.get("ASN_PROXY_KEY")), body: await req.json().catch(() => null) });
+    return json(r.status, r.body);
+  }
 
   // 網頁版（登入身分＋瀏覽器代號，沒有節點金鑰）：先驗身分、再過放行清單，通過才往下；不放行的動作在這裡就結束，到不了後面任何分支（包含帳號動作）。
   const gate = await gateWebRequest(
-    { verifyJwt: accountDeps.verifyJwt, rpc: async (fn, args) => await db.rpc(fn, args), sha256Hex, origins: WEB_ORIGINS },
+    { verifyJwt: accountDeps.verifyJwt, rpc: async (fn, args) => await db.rpc(fn, args), sha256Hex, origins: GATE_ORIGINS },
     webRequestInfo(req, action),
   );
   if (gate.kind === "reply") return json(gate.status, gate.body);
