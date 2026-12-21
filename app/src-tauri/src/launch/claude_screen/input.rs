@@ -1,4 +1,4 @@
-use super::{classify, is_agent_row, is_rule, CURSOR, FOOTER_PREFIXES, STATUS_LINE_MARKS};
+use super::{classify, is_agent_row, is_footer_line, is_rule, CURSOR, STATUS_LINE_MARKS};
 
 const SPINNER_GLYPHS: [char; 11] = ['·', '✢', '✳', '✶', '✻', '✽', '✣', '✤', '✱', '*', '∗'];
 const RUNNING_MARKS: [&str; 2] = ["esc to interrupt", "queued messages"];
@@ -111,7 +111,7 @@ fn input_frame(lines: &[String], need_status_mark: bool, under_login: bool) -> O
     }
     let footer: Vec<&str> = lines[bottom + 1..end].iter().map(|l| l.trim()).filter(|l| !l.is_empty() && !is_agent_row(l)).collect();
     let blocked = footer.len() > MAX_FOOTER_ROWS
-        || footer.iter().any(|l| l.starts_with(CURSOR) || l.contains("-- NORMAL") || FOOTER_PREFIXES.iter().any(|p| l.starts_with(p)));
+        || footer.iter().any(|l| l.starts_with(CURSOR) || l.contains("-- NORMAL") || is_footer_line(l));
     let marked = footer.iter().any(|l| STATUS_LINE_MARKS.iter().any(|m| l.contains(m)));
     if blocked || (need_status_mark && !marked) {
         return None;
