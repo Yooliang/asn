@@ -73,6 +73,27 @@ test('#4401 瀏覽器通知：問權限時出錯，記一行 log、開關存成�
   assert.equal(logs.length, 1); assert.match(logs[0], /boom/)
   assert.deepEqual(bn.view(), { checked: false, note: BROWSER_NOTIFY_TEXT.failed })
   assert.equal(bn.isOn(), false)
+  assert.equal(s.map.get(BROWSER_NOTIFY_KEY), '0', '存檔也寫成關，重新整理後不會又變開')
+  N.permission = 'granted'
+  assert.equal(createBrowserNotify({ N: () => N, storage: s }).isOn(), false)
+})
+
+test('#4401 瀏覽器不准直接建通知（例如手機上的 Chrome 丟 Illegal constructor）：記一行 log、不丟出去、開關改關並寫不支援', () => {
+  const logs = []
+  const N = fakeNotification('granted')
+  const Bad = function () { throw new TypeError('Illegal constructor') }
+  Bad.permission = 'granted'; Bad.requestPermission = N.requestPermission
+  assert.equal(showBrowserNotify({ id: 'A', nick: '甲', line: 'x' }, { N: Bad, log: m => logs.push(m) }), null)
+  assert.equal(logs.length, 1); assert.match(logs[0], /Illegal constructor/)
+  const s = memStore(); s.setItem(BROWSER_NOTIFY_KEY, '1')
+  const bn = createBrowserNotify({ N: () => Bad, storage: s, log: m => logs.push(m) })
+  assert.equal(bn.isOn(), true)
+  assert.equal(bn.show({ id: 'A', nick: '甲', line: 'x' }), null)
+  assert.equal(logs.length, 2)
+  assert.equal(bn.isOn(), false); assert.equal(s.map.get(BROWSER_NOTIFY_KEY), '0')
+  assert.deepEqual(bn.view(), { checked: false, note: BROWSER_NOTIFY_TEXT.unsupported })
+  const ok = createBrowserNotify({ N: () => N, storage: memStore() })
+  assert.equal(ok.show({ id: 'A', nick: '甲', line: 'x' }), null, '開關關著不畫')
 })
 
 test('#4401 瀏覽器通知：createBrowserNotify 讀存檔起步，isOn 還要看瀏覽器現在允不允許', async () => {
@@ -129,7 +150,7 @@ test('#4401 接線：沒有系統匣的殼把未讀數寫在分頁標題，有�
   const src = read('pages/list/chat-open.mjs')
   assert.ok(src.includes("if (caps.tray) void trayApi.setUnread(n).catch(() => {}); else document.title = unreadTitle(tabTitleBase, n)"))
   assert.ok(src.includes("browserOn: browserNotify.isOn(), tabHidden: document.visibilityState === 'hidden'"))
-  assert.ok(src.includes('if (plan.browser) showBrowserNotify(plan.browser)'))
+  assert.ok(src.includes('if (plan.browser) browserNotify.show(plan.browser)'))
   assert.ok(read('pages/list/startup-prefs.mjs').includes('document.title = tabTitleBase'))
   const list = read('pages/list/list.js')
   assert.ok(list.includes('browserNotify: caps.browserNotify ? browserNotify.view() : null'))

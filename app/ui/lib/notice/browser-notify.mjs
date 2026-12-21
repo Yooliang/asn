@@ -34,9 +34,15 @@ export async function setBrowserNotify(want, { N = globalThis.Notification, stor
   return { on: ok, note: ok ? '' : BROWSER_NOTIFY_TEXT.denied }
 }
 
-export function showBrowserNotify(b, { N = globalThis.Notification, focus = () => globalThis.focus?.() } = {}) {
+export function showBrowserNotify(b, { N = globalThis.Notification, focus = () => globalThis.focus?.(), log = m => console.warn('[ASN]', m) } = {}) {
   if (!b || permissionOf(N) !== 'granted') return null
-  const note = new N(b.nick || BROWSER_NOTIFY_TEXT.fallbackTitle, { body: String(b.line ?? ''), tag: `asn-${b.id}` })
+  let note
+  try {
+    note = new N(b.nick || BROWSER_NOTIFY_TEXT.fallbackTitle, { body: String(b.line ?? ''), tag: `asn-${b.id}` })
+  } catch (e) {
+    log(`瀏覽器通知畫不出來：${String(e?.message ?? e)}`)
+    return null
+  }
   note.onclick = () => { focus(); note.close?.() }
   return note
 }
@@ -46,12 +52,19 @@ export function createBrowserNotify({ reactive = o => o, N = () => globalThis.No
   return {
     isOn: () => st.on === true && permissionOf(N()) === 'granted',
     view: () => { const v = browserNotifyView(st.on, N()); return { checked: v.checked, note: st.note || v.note } },
+    show(b) {
+      if (!b || st.on !== true) return null
+      const note = showBrowserNotify(b, { N: N(), log })
+      if (note === null && permissionOf(N()) === 'granted') { setLocal(BROWSER_NOTIFY_KEY, '0', storage); st.on = false; st.note = BROWSER_NOTIFY_TEXT.unsupported }
+      return note
+    },
     async set(want) {
       try {
         const r = await setBrowserNotify(want, { N: N(), storage })
         st.on = r.on; st.note = r.note
       } catch (e) {
         log(`瀏覽器通知開關失敗：${String(e?.message ?? e)}`)
+        setLocal(BROWSER_NOTIFY_KEY, '0', storage)
         st.on = false; st.note = BROWSER_NOTIFY_TEXT.failed
       }
     },

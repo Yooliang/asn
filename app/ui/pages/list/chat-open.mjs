@@ -23,7 +23,6 @@ import { trailingThrottle } from '../../lib/chat/session.mjs'
 import { closeChatTab, openChatTab, orderTabs } from '../../lib/roster/ctabs.mjs'
 import { totalUnread, unreadTitle } from '../../lib/settings/prefs.mjs'
 import { notifyPlan } from '../../lib/notice/notify-plan.mjs'
-import { showBrowserNotify } from '../../lib/notice/browser-notify.mjs'
 import { patchWithFallback } from '../../lib/settings/settings-save.mjs'
 import { emit, invoke, linkApi, trayApi, voiceApi } from '../../lib/core/tauri.mjs'
 import { caps, shellPorts as shellApi, windowPorts as windowApi } from '../../shells/current-shell.mjs'
@@ -94,7 +93,7 @@ export const voiceCfg = reactive(normalizeCfg(caps.localSpeech ? await voiceApi.
 core.on('notify', n => {
   const plan = notifyPlan(n, { caps, notifyPrefs: notifyPrefs.value, status: me.status, browserOn: browserNotify.isOn(), tabHidden: document.visibilityState === 'hidden' })
   if (plan.sound) SOUNDS[plan.sound]?.()
-  if (plan.browser) showBrowserNotify(plan.browser)
+  if (plan.browser) browserNotify.show(plan.browser)
   if (caps.shellVoice ? phoneVoice.autoSpeak(n, { foreground: document.visibilityState === 'visible', calling: callBeats.anyCall() }) : shouldAutoSpeak(n, voiceCfg, me.status) && !callBeats.anyCall()) readAloud?.speakAuto(`auto:${n.friend.id}:${Date.now()}`, n.line)
   if (n.shake) void windowApi.shake(n.friend.id, ui.mode === 'merged')
   if (plan.toast || (n.kind === 'context' && caps.desktopToast)) notifyToast(n, { hue: n.friend.hue, dp: n.friend.dp, av: (a => (a.kind === 'upload' ? a.src : null))(avatarFor(n.friend, { avatars: avatars.value })) }, { recordOnly: !plan.toast })
