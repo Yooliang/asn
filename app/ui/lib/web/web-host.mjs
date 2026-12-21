@@ -6,6 +6,14 @@ export const WEB_UNSUPPORTED_TEXT = '網頁版還沒有這個功能'
 export const WEB_STORE_KEY = 'asnWebStore'
 
 export const webUnsupported = () => new Error(`[${WEB_UNSUPPORTED_CODE}] ${WEB_UNSUPPORTED_TEXT}`)
+export const webUnsupportedError = () => Object.assign(new Error(WEB_UNSUPPORTED_TEXT), { code: WEB_UNSUPPORTED_CODE })
+
+const checkedLink = url => {
+  let parsed
+  try { parsed = new URL(String(url)) } catch { throw new Error('這個網址不能開') }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error('這個網址不能開')
+  return parsed.href
+}
 
 const plain = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {})
 const parseObject = (text, what) => {
@@ -31,8 +39,8 @@ export function createWebHost({ storage = undefined, openTab = url => globalThis
   }
   const emit = async (evt, payload) => { for (const fn of [...(listeners.get(evt) ?? [])]) fn(payload) }
   const handlers = {
-    open_link: ({ url }) => { openTab(String(url)) },
-    store_load: ({ name }) => readStore(storage)[name] ?? null,
+    open_link: ({ url }) => { openTab(checkedLink(url)) },
+    store_load: ({ name }) => { const all = readStore(storage); return Object.prototype.hasOwnProperty.call(all, name) ? all[name] : null },
     store_save: ({ name, text }) => { writeStore(storage, { ...readStore(storage), [name]: String(text) }) },
     settings_patch: ({ name, patch }) => { const all = readStore(storage); writeStore(storage, { ...all, [name]: mergePatch(all[name], patch) }) },
   }

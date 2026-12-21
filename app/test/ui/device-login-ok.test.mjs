@@ -11,7 +11,7 @@ const uiFiles = () => walk(new URL('../../ui', import.meta.url).pathname.replace
 
 test('守門：「允許替這台登入」只有設定頁那條路能改', () => {
   const hits = uiFiles().filter(f => fs.readFileSync(f, 'utf8').includes('device_known_login_ok'))
-  assert.deepEqual(hits.map(f => f.split(/[\/]/).pop()), ['tauri.mjs', 'web-commands.mjs'], '指令名只寫在出口與網頁指令名單')
+  assert.deepEqual(hits.map(f => f.split(/[\/]/).pop()).sort(), ['tauri.mjs', 'web-commands.mjs'], '指令名只寫在出口與網頁指令名單')
   assert.ok(jsSource('ui/pages/list/list.js').includes('knownDeviceApi.setLoginOk('), '設定頁那條路走出口')
   assert.ok(SETTING_OPS.includes('known-login-ok'))
   const lib = srcModule('lib.rs')

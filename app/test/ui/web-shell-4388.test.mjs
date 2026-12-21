@@ -26,6 +26,7 @@ const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isD
 
 const memory = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)) }, removeItem: k => { m.delete(k) }, raw: m } }
 const unsupported = fn => assert.rejects(fn, e => e.message.includes(WEB_UNSUPPORTED_TEXT) && e.message.includes(WEB_UNSUPPORTED_CODE))
+const cleanUnsupported = fn => assert.rejects(fn, e => e.code === WEB_UNSUPPORTED_CODE && e.message === WEB_UNSUPPORTED_TEXT)
 
 test('#4388 網頁能力表：只有提示音與瀏覽器通知是 true，其餘照單上的表全是 false；選到網頁那一組傳輸', () => {
   assert.deepEqual(Object.entries(capsWeb).filter(([, v]) => v).map(([k]) => k), ['notifySound', 'browserNotify'])
@@ -116,7 +117,7 @@ test('#4388 網頁傳輸：收信那組是真的、其餘組丟固定的「不�
   assert.equal(t.desktopOnly, null)
   assert.equal(t.relay, DEFAULT_IMPLS.phone.relay)
   for (const group of Object.keys(TRANSPORT_METHODS).filter(g => g !== 'relay')) {
-    for (const name of TRANSPORT_METHODS[group]) await unsupported(() => t[group][name]('x', 'y', 'z'))
+    for (const name of TRANSPORT_METHODS[group]) await cleanUnsupported(() => t[group][name]('x', 'y', 'z'))
   }
   const orig = host
   const calls = []
@@ -147,6 +148,12 @@ test('#4388 網頁主機：存檔存在瀏覽器本機（整份讀寫與只改�
   off()
   await h.emit('asn:x', 3)
   assert.deepEqual(got, [1, 2])
+  for (const bad of ['javascript:alert(1)', 'data:text/html,x', 'file:///etc/passwd', '不是網址', '', undefined]) {
+    await assert.rejects(() => h.invoke('open_link', { url: bad }), /這個網址不能開/)
+  }
+  assert.deepEqual(opened, ['https://example.com/a'])
+  assert.equal(await h.invoke('store_load', { name: 'constructor' }), null)
+  assert.equal(await h.invoke('store_load', { name: '__proto__' }), null)
   await unsupported(() => h.invoke('relay_list'))
   await unsupported(() => h.invoke('不存在的指令'))
 })

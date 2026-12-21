@@ -1,7 +1,7 @@
 import { desktopAccountAuthApi, mobileAccountAuthApi, mobileLaunchApi, mobileModelsApi, mobileOpsApi, mobilePhotoApi, mobileRoomApi, photoApi, relayApi, remoteInputApi, remoteViewApi, roomApi, siteApi, transport as desktopRelay } from '../lib/core/tauri.mjs'
 import { mobileRemoteInputApi, mobileRemoteViewApi } from '../lib/mobile/mobile-remote-view.mjs'
 import { androidBridge } from './android-bridge.mjs'
-import { webUnsupported } from '../lib/web/web-host.mjs'
+import { webUnsupportedError } from '../lib/web/web-host.mjs'
 import { createPhonePhotoApi } from '../pages/list/phone-photo.mjs'
 
 export const TRANSPORT_METHODS = Object.freeze({
@@ -28,7 +28,7 @@ export const DESKTOP_ONLY_METHODS = Object.freeze({
   chatBar: ['subagentsQuery', 'tasksQuery', 'modelSwitchQuery', 'modelSwitchRun', 'claudeTakeoverQuery', 'claudeTakeoverRun', 'partnerRepo', 'partnerUsageSince', 'partnerOp', 'partnerOps', 'partnerArchive', 'authStatus', 'launchers', 'agentModels', 'piModels', 'selfWindowRegister', 'selfWindowDefault'],
 })
 
-const unsupportedGroup = names => Object.freeze(Object.fromEntries(names.map(name => [name, async () => { throw webUnsupported() }])))
+const unsupportedGroup = names => Object.freeze(Object.fromEntries(names.map(name => [name, async () => { throw webUnsupportedError() }])))
 const unsupportedSet = Object.freeze({
   remoteView: unsupportedGroup(TRANSPORT_METHODS.remoteView),
   remoteInput: unsupportedGroup(TRANSPORT_METHODS.remoteInput),
