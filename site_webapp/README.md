@@ -6,8 +6,8 @@
 
 | | 示範站 `site_demo/` | 網頁版 `site_webapp/` |
 |---|---|---|
-| 主機 | 假後台加假主機，畫面全是假資料 | 網頁啟動模組（#4388）注入的網頁主機，不帶假主機、冒煙程式與模擬模式 |
-| 頁面 | 目錄頁加每個狀態一份副本 | 只有 `pages/list/list.html`，根網址轉到它 |
+| 主機 | 假後台加假主機，畫面全是假資料 | 網頁啟動模組（#4388）注入的網頁主機，不帶假主機與冒煙程式 |
+| 頁面 | 目錄頁加每個狀態一份副本；根網址換到清單頁副本 | 只有 `pages/list/list.html`，根網址轉到它 |
 | Vue | 含編譯器，安全政策帶 `unsafe-eval` | 不含編譯器，樣板在建置時預先編譯，安全政策沒有 `unsafe-eval` |
 | 站外網址 | 換成 `https://example.com` | 原樣保留（後端網址、外部連結都要用真的） |
 | 站台 | Firebase `asnmessenger-app` | Firebase `asn-message`（web.myasn.app） |
