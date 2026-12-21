@@ -58,7 +58,7 @@ export const checkDemo = raw => {
   const envs = [...raw.matchAll(/^\s*environment\s*:\s*(.*)$/gm)]
   if (envs.length !== 1 || envNameOf(dep) !== 'site-deploy') bad.push('environment: 整份只准 demo-deploy 掛，值是 site-deploy')
   const c = dep.concurrency
-  if (!(isMap(c) && Object.keys(c).sort().join() === 'cancel-in-progress,group' && c.group === 'demo-deploy-production' && c['cancel-in-progress'] === 'false')) bad.push('demo-deploy 要有 demo-deploy-production concurrency，排隊不取消正在部署的（後到的不一定是較新的提交）')
+  if (!(isMap(c) && Object.keys(c).sort().join() === 'cancel-in-progress,group,queue' && c.group === 'demo-deploy-production' && c['cancel-in-progress'] === 'false' && c.queue === 'max')) bad.push('demo-deploy 要有 demo-deploy-production concurrency，不取消正在部署的、排隊的也不互相取代（queue: max；後到的不一定是較新的提交）')
   const steps = stepsOf(dep)
   if (steps.map(stepKey).join('|') !== DEPLOY_STEPS.join('|')) bad.push(`demo-deploy 的步驟順序只能是 ${DEPLOY_STEPS.join('、')}`)
   const co = steps.find(s => /^actions\/checkout@/.test(s.uses ?? ''))
@@ -82,7 +82,7 @@ export const checkDemo = raw => {
   const del = byName('刪除憑證暫存檔')
   if (del.if !== 'always()' || !del.run?.split('\n').includes('rm -f "$RUNNER_TEMP/firebase-sa.json"')) bad.push('要有 if: always() 的刪憑證步驟')
   if (!byName('寫入部署憑證暫存檔').run?.includes('chmod 600') || !byName('寫入部署憑證暫存檔').run?.includes('GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/')) bad.push('憑證要寫到 RUNNER_TEMP、chmod 600')
-  if (needsOf(note).sort().join() !== 'demo-deploy,plan' || note.if !== "${{ failure() || needs.demo-deploy.result == 'cancelled' }}") bad.push('notify 要等 plan 與 demo-deploy，只在失敗或部署被取消時跑')
+  if (needsOf(note).sort().join() !== 'demo-deploy,plan' || note.if !== "${{ failure() || needs.plan.result == 'cancelled' || needs.demo-deploy.result == 'cancelled' }}") bad.push('notify 要等 plan 與 demo-deploy，只在失敗或被取消時跑')
   if (dep['timeout-minutes'] !== '20') bad.push('demo-deploy 要有 20 分鐘上限')
   const cred = byName('寫入部署憑證暫存檔').run?.split('\n').map(l => l.trim()) ?? []
   if (!cred.includes('test -n "$SA_JSON"') || !cred.includes('umask 077')) bad.push('寫憑證前要確認有值、先設 umask 077')
@@ -118,7 +118,8 @@ test('#3878 觸發與往下走的條件：五個條件、只接 ui-shots 跑完�
 test('#3878 部署工作：等 plan、看判斷、只在這個工作排隊、取出那一輪的提交、不重建，壞例子會紅', () => {
   assert.ok(flagged(mutate('    needs: plan\n', ''), /needs: plan/))
   assert.ok(flagged(mutate(`    if: ${IF_DEPLOY}\n`, ''), /看 plan 的判斷/))
-  assert.ok(flagged(mutate('      cancel-in-progress: false\n', '      cancel-in-progress: true\n'), /排隊不取消/))
+  assert.ok(flagged(mutate('      cancel-in-progress: false\n', '      cancel-in-progress: true\n'), /不取消正在部署的/))
+  assert.ok(flagged(mutate('      queue: max\n', ''), /queue: max/))
   assert.ok(flagged(mutate('    timeout-minutes: 20\n', '    timeout-minutes: 60\n'), /20 分鐘/))
   assert.ok(flagged(mutate('permissions:\n  contents: read\n\njobs:', 'permissions:\n  contents: read\n\nconcurrency:\n  group: demo-deploy-production\n  cancel-in-progress: true\n\njobs:'), /不准掛整支/))
   assert.ok(flagged(mutate(`          ref: ${HEAD}\n`, ''), /ref: head_sha/))
@@ -136,7 +137,8 @@ test('#3878 金鑰與部署：只在寫憑證那一步、只部署 demo 站、�
   assert.ok(flagged(mutate('        if: always()\n', ''), /always/))
   assert.ok(flagged(mutate('          node ci/demo_deploy.mjs verify site_demo/dist\n', '          echo ok\n'), /線上核對/))
   assert.ok(flagged(mutate('    permissions:\n      issues: write\n', '    permissions:\n      issues: write\n      contents: write\n'), /write 權限|permissions/))
-  assert.ok(flagged(mutate(" || needs.demo-deploy.result == 'cancelled'", ''), /部署被取消/))
+  assert.ok(flagged(mutate(" || needs.demo-deploy.result == 'cancelled'", ''), /被取消時跑/))
+  assert.ok(flagged(mutate(" || needs.plan.result == 'cancelled'", ''), /被取消時跑/))
   assert.ok(flagged(mutate('          test -n "$SA_JSON"\n', ''), /umask/))
   assert.ok(flagged(mutate('          umask 077\n', ''), /umask/))
   assert.ok(flagged(mutate('        if: steps.again.outputs.deploy == \'true\'\n        env:\n          HEAD_SHA', '        continue-on-error: true\n        if: steps.again.outputs.deploy == \'true\'\n        env:\n          HEAD_SHA'), /continue-on-error/))

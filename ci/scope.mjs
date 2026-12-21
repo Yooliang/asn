@@ -5,6 +5,7 @@ import { parseTriggerPaths, pathsMatch } from './premerge-check.mjs'
 export const SHOTS_RULES = [
   [/^\.github\/pull_request_template\.md$/, 'none'],
   [/^site_demo\//, 'none'],
+  [/^site_webapp\//, 'none'],
   [/^\.github\//, 'all'],
   [/^ci\//, 'all'],
   [/^app\/test\/smoke\//, 'all'],
@@ -28,7 +29,7 @@ export const SHOTS_RULES = [
   [/^(README|AGENTS|CLAUDE|SECURITY|THIRD_PARTY_NOTICES)\.md$|^LICENSE$/, 'none'],
 ]
 
-export const PREVIEW_RE = /^(site_demo\/|app\/ui\/|app\/test\/smoke\/|app\/test\/fake-relay\.mjs$|app\/package(-lock)?\.json$|release\/prep\.mjs$|build\/lib\/|build\/dicebear-entry\.mjs$|app\/src-tauri\/tests\/|shared\/backend-config\.mjs$|\.github\/workflows\/asn-ui-shots\.yml$|ci\/scope\.mjs$)/
+export const PREVIEW_RE = /^(site_demo\/|site_webapp\/|app\/ui\/|app\/test\/smoke\/|app\/test\/fake-relay\.mjs$|app\/package(-lock)?\.json$|release\/prep\.mjs$|build\/lib\/|build\/dicebear-entry\.mjs$|app\/src-tauri\/tests\/|shared\/backend-config\.mjs$|\.github\/workflows\/asn-ui-shots\.yml$|ci\/scope\.mjs$)/
 
 export const kindOf = file => {
   for (const [re, kind] of SHOTS_RULES) if (re.test(file)) return kind
@@ -53,7 +54,7 @@ export const EDGE_SKIP = [
   /^\.github\/(?!workflows\/asn-backend-tests\.yml$)/,
   /^ci\/(?!scope\.mjs$|premerge-check\.mjs$)/,
   /^build\/(?!lib\/root\.mjs$)/,
-  /^(site_official|site_console|site_demo|site_download|release|plugins|deploy|cloudflare|archive|patches|tools)\//,
+  /^(site_official|site_console|site_demo|site_webapp|site_download|release|plugins|deploy|cloudflare|archive|patches|tools)\//,
   /^app\/ui\/(?!lib\/)/,
   /^app\/test\//,
   /^app\/src-tauri\/(?!src\/(bridge\/launcher\.rs|util\/envc\.rs)$)/,
