@@ -23,12 +23,12 @@ node site_demo/build.mjs --with <分支>       # 目前分支的最新提交＋�
 
 建置會把畫面程式與冒煙假資料原樣放進輸出，所以先做公開前的檢查：
 
-1. 廣告資料一律清空：畫面上的廣告區塊在預覽頁已拿掉，`app/ui/lib/roster/tabs.mjs` 裡的廣告清單（`ADS`）也整段換成空陣列。找不到那個陣列（app 改了寫法）就建置失敗，不會默默讓廣告字串漏出去。規則在 `site_demo/lib/ads.mjs`。
+1. 廣告資料一律清空：畫面上的廣告區塊在預覽頁已拿掉，`app/ui/lib/roster/tabs.mjs` 裡的廣告清單（`ADS`）也整段換成空陣列。找不到那個陣列（app 改了寫法）就建置失敗，不會默默讓廣告字串漏出去。規則在 `build/lib/clear-ads.mjs`。
 2. 非 `vendor`（第三方程式）的文字檔裡，站外網址一律換成 `https://example.com`。
 3. 再套本機換名表（見下）。
 4. 最後整個輸出掃一遍：本機路徑、信箱（`example.com`、`example.org` 之外）、內網位址、站外網址只要還有，建置就失敗、不產出 `dist`。`vendor` 資料夾不處理也不掃。
 
-規則寫在 `site_demo/lib/names.mjs`。
+規則寫在 `build/lib/scan-names.mjs`。
 
 ### 本機換名表
 
