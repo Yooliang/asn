@@ -4,6 +4,7 @@ import { clockOffset, ago, clock, day, minutes } from './time.js';
 const REPO = 'https://github.com/Yooliang/asn';
 const STALE_MS = 5 * 60_000;
 const PROGRESS_STALE_MS = 20 * 60_000;
+const RELEASE_STALE_MS = 20 * 60_000;
 const KINDS = [
   ['shot', '畫', '畫面比對'],
   ['build', '編', '編譯'],
@@ -59,6 +60,8 @@ function normalize(raw) {
     hour: { pass: 0, fail: 0, buckets: [], ...(raw.hour ?? {}), fails: raw.hour?.fails ?? [] },
     progress: raw.progress ? { done: raw.progress.done ?? 0, items: raw.progress.items ?? [] } : null,
     progressAt: raw.progressAt ?? 0,
+    release: raw.release ? { ...raw.release, packs: (raw.release.packs ?? []).map((p) => ({ ...p, prs: p.prs ?? [] })) } : null,
+    releaseAt: raw.releaseAt ?? 0,
   };
 }
 
@@ -331,7 +334,41 @@ function tickProgress() {
 }
 
 
-const PARTS = { now: [drawMachines, drawQueue], prs: [drawPrs], pack: [drawPack], main: [drawMain], hour: [drawHour], progress: [drawProgress] };
+function drawRelease({ release }) {
+  if (!release) {
+    console.info('[主控台] 資料裡沒有發版進度，收集程式可能還沒換新或還沒讀到');
+    $('release').replaceChildren(h('p', { class: 'clear' }, '暫時讀不到。'));
+    return;
+  }
+  const open = new Set([...$('release').querySelectorAll('details[open]')].map((d) => d.dataset.key));
+  const counted = release.packs.filter((p) => p.counts);
+  const skipped = release.packs.filter((p) => !p.counts);
+  const figure = (name, value) => h('p', {}, h('span', {}, name), h('b', {}, value));
+  const row = (p) =>
+    h('details', { class: `step${p.counts ? '' : ' is-skipped'}`, 'data-key': String(p.n), open: open.has(String(p.n)) },
+      h('summary', {}, h('span', {}, `合併包 #${p.n}`), h('b', {}, p.prs.length), h('small', {}, p.counts ? '張' : '張，不算')),
+      h('ul', {}, ...(p.prs.length
+        ? p.prs.map((i) => h('li', {}, link(prUrl(i.n), {}, h('b', {}, `#${i.n}`), h('span', {}, i.title))))
+        : [h('li', {}, link(prUrl(p.n), {}, h('span', {}, '讀不到這一包裡有哪幾張，點開看合併包')))])));
+  $('release').replaceChildren(
+    h('div', { class: 'totals' }, figure('目前版號', release.version), figure('下一版', release.next), figure('算數的包', `${counted.length}／${release.need} 包`)),
+    h('div', { class: 'segs', 'aria-hidden': 'true' },
+      counted.length ? h('i', { class: 'seg pass', vars: { '--n': counted.length } }) : null,
+      counted.length < release.need ? h('i', { class: 'seg queue', vars: { '--n': release.need - counted.length } }) : null),
+    ...(release.packs.length ? [...counted, ...skipped].map(row) : [h('p', { class: 'clear' }, '上一版之後還沒有新的合併包。')]),
+    skipped.length ? h('p', { class: 'aside' }, '標「不算」的包只改了測試、檢查流程或文件，不計入門檻。') : '');
+}
+
+function tickRelease() {
+  const { release, releaseAt } = data;
+  const old = release !== null && serverNow() - releaseAt > RELEASE_STALE_MS;
+  if (old && !$('s-release').classList.contains('is-old')) console.info('[主控台] 發版進度太久沒更新，上次讀到', new Date(releaseAt).toISOString());
+  $('s-release').classList.toggle('is-old', old);
+  const counted = release ? release.packs.filter((p) => p.counts).length : 0;
+  setText($('release-note'), old ? `資料停在 ${clock(releaseAt)}` : release ? `${release.version} → ${release.next}，${counted}／${release.need} 包` : '');
+}
+
+const PARTS = { now: [drawMachines, drawQueue], prs: [drawPrs], pack: [drawPack], main: [drawMain], hour: [drawHour], progress: [drawProgress], release: [drawRelease] };
 
 function draw() {
   for (const [key, fns] of Object.entries(PARTS)) {
@@ -370,6 +407,7 @@ function tick() {
   tickMachines(t);
   tickWaits(t);
   tickProgress();
+  tickRelease();
 }
 
 subscribe({
