@@ -114,7 +114,7 @@ impl Core {
 
     pub(super) fn sent_to_sender(&self, p: &Pending) -> bool {
         let mut names = vec![sent_mark_name(&p.target, &p.from_node, &p.from_agent), sent_mark_name(&p.target, &p.from_node, "")];
-        if mail::is_person_alias(&p.from_agent) {
+        if crate::relay::is_person_alias(&p.from_agent) {
             names.push(sent_mark_name(&p.target, &p.from_agent, ""));
         }
         names.iter().any(|n| {

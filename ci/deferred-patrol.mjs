@@ -1,11 +1,12 @@
 import { execFileSync } from 'node:child_process'
 import { isMainScript, repoRoot } from '../build/lib/root.mjs'
+import { LINE_FLOOR, lineMilestone } from '../release/version_line.mjs'
 import { isNone, parseChecklist } from './pr-checklist.mjs'
 
 export const REPO = 'Yooliang/asn'
 export const STALE_DAYS = 3
 export const SINCE = '2026-12-11T09:13:21Z'
-export const MUST_CLAIM = Object.freeze(['0.3', '不佔版本'])
+export const mustClaim = (floor = LINE_FLOOR) => Object.freeze([lineMilestone(floor, floor), '不佔版本'])
 const CLAIM_LABEL = '領取-'
 const REF = /#(\d+)/g
 const DAY = 86_400_000
@@ -26,8 +27,9 @@ export function deferredRefs(prs) {
   return refs
 }
 
-export function judge(refs, tickets, { now, mentionedAfter }) {
+export function judge(refs, tickets, { now, mentionedAfter, floor = LINE_FLOOR }) {
   const out = { closedUnmentioned: [], unclaimed: [], stale: [], pullRefs: [] }
+  const claimNeeded = mustClaim(floor)
   for (const [number, from] of refs) {
     const t = tickets.get(number)
     const row = { number, title: t.title, from }
@@ -39,7 +41,7 @@ export function judge(refs, tickets, { now, mentionedAfter }) {
     } else {
       const idle = now - Date.parse(t.updatedAt)
       const claimed = t.assigned || t.labels.some(l => l.startsWith(CLAIM_LABEL))
-      if (!claimed && MUST_CLAIM.includes(t.milestone)) out.unclaimed.push({ ...row, milestone: t.milestone })
+      if (!claimed && claimNeeded.includes(t.milestone)) out.unclaimed.push({ ...row, milestone: t.milestone })
       if (idle > STALE_DAYS * DAY) out.stale.push({ ...row, days: Math.floor(idle / DAY) })
     }
   }
@@ -81,13 +83,13 @@ export const toTicket = issue => ({
   isPull: Boolean(issue.pull_request),
 })
 
-export function patrol({ api, mentionedAfter, now, since = SINCE }) {
+export function patrol({ api, mentionedAfter, now, since = SINCE, floor = LINE_FLOOR }) {
   let calls = 0
   const counted = url => { calls++; return api(url) }
   const prs = fetchMergedPrs(counted, since)
   const refs = deferredRefs(prs)
   const tickets = new Map([...refs.keys()].map(n => [n, toTicket(counted(`repos/${REPO}/issues/${n}`))]))
-  return render(judge(refs, tickets, { now, mentionedAfter }), { prCount: prs.length, ticketCount: refs.size, calls })
+  return render(judge(refs, tickets, { now, mentionedAfter, floor }), { prCount: prs.length, ticketCount: refs.size, calls })
 }
 
 export const gitMentionedAfter = (dir = repoRoot, ref = 'origin/main') => (number, sha) =>

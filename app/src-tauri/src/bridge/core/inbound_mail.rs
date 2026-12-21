@@ -18,14 +18,18 @@ impl Core {
             m.to_agent = Some(named);
         }
         if let Some(to) = m.to_agent.clone() {
-            // 寄給 ASN 自己視窗的信：留給 ASN 自己的畫面收（不轉交、不 ack）
+            if crate::relay::is_person_alias(&to) && !m.is_system_notice() {
+                if self.hold_for_owner(&m, raw.clone()) {
+                    self.log.line(&format!("id={} to={to} is the owner's person alias: kept in inbox for the owner, not acked", m.id));
+                }
+                return Some(to);
+            }
             if self.relay.active_names().contains(&to) {
                 if self.self_handled.insert(m.id.clone().into()) {
                     self.log.line(&format!("id={} to={to} is ASN's own window: bridge skips ({})", m.id, crate::relay::ui_seen_text(crate::heartbeat::now_ms(), self.relay.ui_inbox_at())));
                 }
                 return Some(to);
             }
-            // 這個視窗自己在收信（recv 心跳 90 秒內且 pid 活著）：橋不轉、不 ack；心跳過期就照舊轉交（只有 Claude 視窗會自己收信）
             let at = by_id.clone().or_else(|| self.partner_at(&to));
             if self.engine_of(at.as_ref()) == "claude" && crate::heartbeat::read_heartbeat(&self.cfg.work_dir, &to).map(|h| crate::heartbeat::alive_fresh(&h, self.now, crate::heartbeat::stale_ms(), |p| (self.alive)(p))).unwrap_or(false) {
                 if self.self_handled.insert(m.id.clone().into()) {
@@ -245,13 +249,16 @@ impl Core {
         None
     }
 
-    /// 沒指定收件視窗的信交給本人：留在信箱（不 ack、不轉交），ASN 畫面以「寄件人 → 未指定收件人」顯示並由本人決定；寄件人（要回覆的話）收到一次說明
-    pub(super) async fn hand_to_owner(&mut self, m: &Mail, raw: Option<Value>, from_agent: &str) {
+    fn hold_for_owner(&mut self, m: &Mail, raw: Option<Value>) -> bool {
         let raw = raw.unwrap_or_else(|| {
-            json!({ "id": m.id, "from_node": m.from_node, "from_agent": m.from_agent, "to_agent": null, "body": m.body, "trust": m.trust, "expects_reply": m.expects_reply,
+            json!({ "id": m.id, "from_node": m.from_node, "from_agent": m.from_agent, "to_agent": m.to_agent.clone().filter(|a| crate::relay::is_person_alias(a)), "body": m.body, "trust": m.trust, "expects_reply": m.expects_reply,
                 "created_at": null })
         });
-        if !self.relay.hold_unaddressed(raw) || !self.unrouted.insert(m.id.clone()) {
+        self.relay.hold_unaddressed(raw) && self.unrouted.insert(m.id.clone())
+    }
+
+    pub(super) async fn hand_to_owner(&mut self, m: &Mail, raw: Option<Value>, from_agent: &str) {
+        if !self.hold_for_owner(m, raw) {
             return;
         }
         let owner = self.relay.window_name();

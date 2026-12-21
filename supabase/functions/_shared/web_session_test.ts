@@ -58,11 +58,9 @@ Deno.test("放行清單內的每個動作都能通過", async () => {
 });
 
 Deno.test("node_create 與各種決定類動作：403 web_forbidden（新定義的錯誤碼），不建立登入記錄", async () => {
-  for (const a of ["node_create", "node_claim", "perm_req_decide", "term_req_decide", "secret_reply", "group_confirm_decide", "launch", "term_view_start", "acct_switch", "device_code_approve", "register", "reissue", "invite"]) {
-    // 已登記的網頁
+  for (const a of ["node_create", "node_claim", "perm_req_decide", "secret_reply", "term_view_accept", "launch_result", "acct_switch_result", "device_code_approve", "register", "reissue", "invite"]) {
     const known = await gateWebRequest(fake().deps, req({ action: a }));
     assertEquals(known.kind === "reply" ? [known.status, known.body.error] : known.kind, [403, WEB_FORBIDDEN], a);
-    // 沒登記過的瀏覽器：也是 403，而且資料庫呼叫要求不建立
     const f = fake({ touch: { error: "unknown" } });
     const fresh = await gateWebRequest(f.deps, req({ action: a }));
     assertEquals(fresh.kind === "reply" ? [fresh.status, fresh.body.error] : fresh.kind, [403, WEB_FORBIDDEN], a);
@@ -540,9 +538,18 @@ Deno.test("守門：每個分派的動作都有級別，而且只有一個；對
   assertEquals(ghost, [], "對照表裡有不存在的動作：" + ghost.join("、"));
 });
 
-Deno.test("守門：放行清單只准 A 級；B、C 級要經手機允許、D 級網頁永不提供、待定的第一版不放行", () => {
-  const notA = [...WEB_ALLOWED_ACTIONS].filter((a) => LEVEL_OF.get(a) !== "A").map((a) => a + "（" + (LEVEL_OF.get(a) ?? "沒標") + "）");
-  assertEquals(notA, [], "這些不是 A 級，不能放進放行清單：" + notA.join("、"));
+Deno.test("守門：放行清單只准 A、B、C 級（擁有者 2026-12-21 丁版，網頁不經手機允許）；D 級網頁永不提供、待定的第一版不放行", () => {
+  const bad = [...WEB_ALLOWED_ACTIONS].filter((a) => !["A", "B", "C"].includes(LEVEL_OF.get(a) ?? "")).map((a) => a + "（" + (LEVEL_OF.get(a) ?? "沒標") + "）");
+  assertEquals(bad, [], "這些是 D 級或待定，不能放進放行清單：" + bad.join("、"));
+});
+
+Deno.test("#4397 丁版：B、C 級每一個都在放行清單；D 與待定每一個都在禁止清單", () => {
+  for (const lv of ["B", "C"] as const) {
+    for (const a of WEB_ACTION_LEVELS[lv]) assert(WEB_ALLOWED_ACTIONS.has(a) && !WEB_DENIED_ACTIONS.has(a), `${a}（${lv}）要在放行清單`);
+  }
+  for (const lv of ["D", "待定"] as const) {
+    for (const a of WEB_ACTION_LEVELS[lv]) assert(WEB_DENIED_ACTIONS.has(a) && !WEB_ALLOWED_ACTIONS.has(a), `${a}（${lv}）要在禁止清單`);
+  }
 });
 
 Deno.test("守門：母單 2.3 點名的類別照名字擋，級別被改成 A 也會紅", () => {
@@ -575,7 +582,8 @@ Deno.test("index.ts：網頁閘道在帳號動作、金鑰驗證之前；網頁�
     assert(i >= 0, "找不到：" + s);
     return i;
   };
-  assert(at("webPreflight(WEB_ORIGINS, req)") < at("gateWebRequest("));
+  assert(at("webPreflight(GATE_ORIGINS, req)") < at('action === "liff_login"'));
+  assert(at('action === "liff_login"') < at("gateWebRequest("), "liff_login 是登入前的動作，在網頁閘道之前");
   assert(at("gateWebRequest(") < at("ACCOUNT_ACTIONS.has(action)) {\n    if (req.method"), "帳號動作要在網頁閘道之後");
   assert(at("gateWebRequest(") < at('action === "register"'));
   assert(at("gateWebRequest(") < at("const key = web ? null"), "金鑰驗證在網頁閘道之後");
@@ -583,7 +591,7 @@ Deno.test("index.ts：網頁閘道在帳號動作、金鑰驗證之前；網頁�
   assert(at("const me = nodes[0]") < at("DEVICE_WEB_ACTIONS.has(action)"), "設備頁的網頁登入管理要在金鑰驗過、知道是哪台之後");
   assert(at("webCredentialCheck(") < at("DEVICE_WEB_ACTIONS.has(action)"), "網頁憑證要先被擋下");
   assert(at("webCredentialCheck(") < at('action === "register"'), "網頁憑證的擋下要在第一個動作分支之前");
-  assert(code.includes("withWebCors(WEB_ORIGINS, req, await handle(req))"), "回應補跨來源許可標頭");
+  assert(code.includes("withWebCors(GATE_ORIGINS, req, await handle(req))"), "回應補跨來源許可標頭");
   assert(code.includes("sessionId: sessionIdOfToken(token, u.id)"), "驗憑證時一併取 session_id");
   assert(code.includes('"asn_relay_list", { p_tenant: me.tenant_id, ...(web ? { p_include_web: true } : {}) }'), "只有網頁才帶 p_include_web");
   assert(!code.includes("irori_relay_"));

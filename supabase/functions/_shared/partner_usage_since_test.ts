@@ -86,10 +86,10 @@ Deno.test("重新起算：資料庫回的錯誤碼對應到 HTTP 狀態（沒有
   assert(!JSON.stringify(e.body).includes("secret detail"));
 });
 
-Deno.test("partner_usage_since 在後台的分派清單裡（節點金鑰動作）、網頁登入一律不能做；index.ts 與封存同一條簽章路線", async () => {
+Deno.test("partner_usage_since 在後台的分派清單裡；網頁登入照丁版放行（#4397，擁有者 2026-12-21）；index.ts 與封存同一條簽章路線", async () => {
   assert(PARTNER_OP_ACTIONS.has("partner_usage_since"));
-  assert(WEB_DENIED_ACTIONS.has("partner_usage_since"), "網頁明確禁止");
-  assert(!WEB_ALLOWED_ACTIONS.has("partner_usage_since"), "網頁不在放行清單");
+  assert(WEB_ALLOWED_ACTIONS.has("partner_usage_since"), "網頁放行");
+  assert(!WEB_DENIED_ACTIONS.has("partner_usage_since"), "網頁不在禁止清單");
   const index = (await Deno.readTextFile(new URL("../relay/index.ts", import.meta.url))).replace(/\r\n/g, "\n");
   assert(
     index.includes('const signedOp = (action === "partner_usage_since" || action === "partner_op" || action === "partner_ops" || action === "partner_archive") ? await signedUserId('),
