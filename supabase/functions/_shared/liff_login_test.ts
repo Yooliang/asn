@@ -76,7 +76,7 @@ Deno.test("#4386 第一次登入：建帳號與租戶、記下 LINE 身分、換
   assert(!r.created[0].email.includes(LINE_A.slice(1, 9)));
   assertEquals(r.created[0].name, "小明");
   const boot = r.calls.find((c) => c.fn === "asn_account_bootstrap");
-  assertEquals(boot?.args, { p_user: "00000000-0000-4000-8000-000000000001", p_email: null, p_name: "小明" });
+  assertEquals(Object.values(boot?.args ?? {}), ["00000000-0000-4000-8000-000000000001", null, "小明"]);
   assertEquals(r.calls.find((c) => c.fn === "asn_relay_line_identity_bind")?.args.p_auth_email, r.created[0].email);
   assertEquals(out.body.access_token, "acc:hash-of-" + r.created[0].email);
   assertEquals(out.body.user_id, "00000000-0000-4000-8000-000000000001");

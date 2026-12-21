@@ -168,7 +168,6 @@ const LIFF_ORIGINS = liffOrigins((k) => Deno.env.get(k));
 const GATE_ORIGINS = [...WEB_ORIGINS, ...LIFF_ORIGINS];
 
 const accountDeps: AccountDeps = {
-  // 驗證服務驗過簽章後，再從同一個憑證解出 session_id（網頁版靠它辨認網頁登入）；驗證結果只記幾秒，同一個請求不重複打驗證服務
   verifyJwt: memoVerify(async (token) => {
     const { data, error } = await db.auth.getUser(token);
     const u = data?.user;
@@ -207,14 +206,12 @@ const liffDeps: LiffDeps = {
   },
 };
 
-// 網頁版網域的回應補上跨來源許可標頭（其他來源原樣，見 _shared/web_session.ts）
 Deno.serve(async (req) => withWebCors(GATE_ORIGINS, req, await handle(req)));
 
 async function handle(req: Request): Promise<Response> {
   const url = new URL(req.url);
   const action = url.searchParams.get("action");
 
-  // 網頁版的預檢請求：只認網頁版網域，在所有驗證之前處理
   const preflight = webPreflight(GATE_ORIGINS, req);
   if (preflight) return preflight;
 
@@ -224,7 +221,6 @@ async function handle(req: Request): Promise<Response> {
     return json(r.status, r.body);
   }
 
-  // 網頁版（登入身分＋瀏覽器代號，沒有節點金鑰）：先驗身分、再過放行清單，通過才往下；不放行的動作在這裡就結束，到不了後面任何分支（包含帳號動作）。
   const gate = await gateWebRequest(
     { verifyJwt: accountDeps.verifyJwt, rpc: async (fn, args) => await db.rpc(fn, args), sha256Hex, origins: GATE_ORIGINS },
     webRequestInfo(req, action),
