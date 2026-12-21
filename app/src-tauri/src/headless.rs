@@ -741,8 +741,6 @@ mod tests {
         assert_eq!(h.fallback, Some(d.path().join(".asn")));
     }
 
-    /// 守門：無視窗橋用到的核心模組不得直接用 tauri（只准經 crate::rt）。掃原始碼；檔案清單不是寫死的名單，
-    /// 而是「src 底下除了視窗版專屬檔案以外的全部」，所以新加的核心檔也會被管到。
     #[test]
     fn 核心模組不得直接用_tauri() {
         const GUI_ONLY: &[&str] = &[
