@@ -45,7 +45,7 @@ test('管理選單的「查不到這台電腦的設定」用改寫後的說明�
 test('接線：名單視窗用退避的節奏查啟動設定，不再每 15 秒固定打；開新夥伴查完 CLI 後補選本機', () => {
   const js = jsSource('ui/pages/list/list.js')
   assert.ok(js.includes('launchersDelay = nextLaunchersDelay(launchersDelay, err)'))
-  assert.ok(js.includes('setTimeout(() => void launchersLoop(), launchersDelay)') && js.includes('void launchersLoop()'))
+  assert.ok(js.includes('setTimeout(() => void launchersLoop(), LAUNCHERS_TICK_MS)') && js.includes('void launchersLoop()'))
   assert.ok(!/setInterval\(\(\) => \{ void refreshLaunchers\(\)/.test(js), '舊的固定 15 秒已拿掉')
   assert.match(js, /watch\(launchCtx, \(\) => \{\s*if \(partnerDlg\.open && partnerDlg\.step === 1 && !partnerDlg\.node && !launchDisableReasonFor\(info\.node\)\) pickPartnerDevice\(info\.node\)/)
 })
