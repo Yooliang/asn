@@ -51,7 +51,7 @@ const decodeCssEscapes = text => text.replace(/\\([0-9a-fA-F]{1,6})(?:\r\n|[ \t\
 })
 const cssPreludes = text => {
   const preludes = []
-  let buf = '', quote = '', comment = false
+  let buf = '', quote = '', comment = false, depth = 0
   for (let i = 0; i < text.length; i++) {
     const c = text[i]
     if (comment) {
@@ -68,35 +68,38 @@ const cssPreludes = text => {
       else if (c === quote || c === '\n' || c === '\r' || c === '\f') quote = ''
     } else if (c === '/' && text[i + 1] === '*') { comment = true; buf += c }
     else if (c === '"' || c === "'") { quote = c; buf += c }
-    else if (c === '{') { preludes.push(buf); buf = '' }
-    else if (c === '}') buf = ''
+    else if (c === '{') { preludes.push(buf); buf = ''; depth++ }
+    else if (c === '}') { buf = ''; depth = Math.max(0, depth - 1) }
+    else if (c === ';' && depth >= 1) buf = ''
     else if (c === ';' && buf.trimStart().startsWith('@')) { preludes.push(buf); buf = '' }
     else buf += c
   }
   return preludes
 }
 const ESCAPED = '\ue000'
-const decodeOutsideStrings = text => {
-  let out = '', quote = ''
+const normalizePrelude = text => {
+  let out = '', quote = '', stringBuf = ''
+  const flushString = () => { out += '"' + stringBuf.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"'; stringBuf = '' }
   for (let i = 0; i < text.length; i++) {
     const c = text[i]
     if (quote) {
       if (c === '\\') {
-        let hex = 0
-        while (hex < 6 && /[0-9a-fA-F]/.test(text[i + 1] ?? '')) { i++; hex++ }
-        if (hex) { if (text[i + 1] === '\r' && text[i + 2] === '\n') i += 2; else if (' \t\n\f\r'.includes(text[i + 1] ?? '')) i++ }
-        else if (i + 1 < text.length) { i++; if (text[i] === '\r' && text[i + 1] === '\n') i++ }
+        const rest = text.slice(i)
+        const cont = /^\\(?:\r\n|[\n\f\r])/.exec(rest)
+        if (cont) { i += cont[0].length - 1; continue }
+        const m = /^\\([0-9a-fA-F]{1,6})(?:\r\n|[ \t\n\f\r])?|^\\(.)/s.exec(rest)
+        if (m) { stringBuf += decodeCssEscapes(m[0]); i += m[0].length - 1 }
       }
-      else if (c === quote || c === '\n' || c === '\r' || c === '\f') { quote = ''; out += "''" }
+      else if (c === quote || c === '\n' || c === '\r' || c === '\f') { quote = ''; flushString() }
+      else stringBuf += c
     } else if (c === '"' || c === "'") quote = c
     else if (c === '/' && text[i + 1] === '*') {
       const end = text.indexOf('*/', i + 2)
       const next = end < 0 ? '' : text[end + 2] ?? ''
-      if (!(out.endsWith('.') && /[-\w]/.test(next))) out += ' '
+      if (!(out.endsWith('.') && /[-\\\w]/.test(next))) out += ' '
       i = end < 0 ? text.length : end + 1
     } else if (c === '\\') {
-      const rest = text.slice(i)
-      const m = /^\\([0-9a-fA-F]{1,6})(?:\r\n|[ \t\n\f\r])?|^\\(.)/s.exec(rest)
+      const m = /^\\([0-9a-fA-F]{1,6})(?:\r\n|[ \t\n\f\r])?|^\\(.)/s.exec(text.slice(i))
       if (m) {
         const decoded = decodeCssEscapes(m[0])
         out += /[-\w]/.test(decoded) || decoded.codePointAt(0) >= 0x80 ? decoded : ESCAPED
@@ -104,7 +107,7 @@ const decodeOutsideStrings = text => {
       }
     } else out += c
   }
-  if (quote) out += "''"
+  if (quote) flushString()
   return out
 }
 const TOAST_CLASSES = ['toast', 'toast-body', 'toast-page']
@@ -147,8 +150,8 @@ const attrHitsToast = prelude => {
 }
 const toastStyleFiles = entries => entries
   .filter(([, text]) => cssPreludes(text).some(prelude => {
-    const outside = decodeOutsideStrings(prelude)
-    return /@import\b/i.test(outside) || new RegExp(`\\.toast(?:-body|-page)?(?![-\\w${ESCAPED}])`).test(outside) || attrHitsToast(prelude)
+    const outside = normalizePrelude(prelude)
+    return /@import\b/i.test(outside.replace(/"(?:\\.|[^"\\])*"/g, '""')) || new RegExp(`\\.toast(?:-body|-page)?(?![-\\w${ESCAPED}\u0080-\uffff])`).test(outside.replace(/"(?:\\.|[^"\\])*"/g, '""')) || attrHitsToast(outside)
   }))
   .map(([rel]) => rel)
   .sort()
@@ -187,6 +190,10 @@ test('#5378 第三片：toast 頁殼保留，頁內沒有第二份預設值或�
   for (const cssText of ['[title="a\\\\"] .toast{color:red}', '[title="\\5c "] .toast{color:red}', '[title="a\\\\"] [class~="toast"]{color:red}', './**/toast{color:red}'])
     assert.deepEqual(toastStyleFiles([['x/new.css', cssText]]), ['x/new.css'], `繞過寫法要被抓到：${cssText}`)
   for (const cssText of ['[title="a\\".toast"]{color:red}', '[title="\\22.toast\\22"]{color:red}', '.toast\\:hover{color:red}', '.to/**/ast{color:red}'])
+    assert.deepEqual(toastStyleFiles([['x/new.css', cssText]]), [], `不是 toast 樣式，不誤報：${cssText}`)
+  for (const cssText of ['/* " */ [class~="toast"]{color:red}', '[/*x*/class~="toast"]{color:red}', '[class/**/~="toast"]{color:red}', '[class~=/*x*/"toast"]{color:red}', '[class~="toast"/**/i]{color:red}', '[\\63 lass~="toast"]{color:red}', '[class~=to\\61 st]{color:red}', '[class~="TOAST" \\69]{color:red}', './**/\\74oast{color:red}', '[class~="to\\\nast"]{color:red}'])
+    assert.deepEqual(toastStyleFiles([['x/new.css', cssText]]), ['x/new.css'], `繞過寫法要被抓到：${cssText}`)
+  for (const cssText of ['/* [class~="toast"] */ .a{color:red}', '.toasté{color:red}', '.toast\\e9 {color:red}', '.a{--x:.toast; .b{color:red}}'])
     assert.deepEqual(toastStyleFiles([['x/new.css', cssText]]), [], `不是 toast 樣式，不誤報：${cssText}`)
 })
 
