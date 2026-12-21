@@ -41,7 +41,7 @@ pub(super) fn question_box(lines: &[&str]) -> Option<QuestionBox> {
     }
     let lines = &lines[..n];
     let footer = lines.last()?.trim();
-    if !footer.starts_with(QUESTION_FOOTER) || !footer.contains("Esc to cancel") {
+    if !starts_with_ci(footer, QUESTION_FOOTER) || !contains_ci(footer, "Esc to cancel") {
         return None;
     }
     let mut i = lines.len() - 1;
