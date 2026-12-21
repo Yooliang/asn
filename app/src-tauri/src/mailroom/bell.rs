@@ -72,7 +72,7 @@ pub fn ring_actions(ring: &Ring) -> Vec<BellAction> {
             "perm_req" => vec![BellAction::WakePerm],
             "term_req" => vec![BellAction::WakeTerm],
             "fp_show" => vec![BellAction::WakeFpShow],
-            "mail" | "roster" => vec![BellAction::EmitBell(Some(k.clone()))],
+            "mail" | "roster" | "room" => vec![BellAction::EmitBell(Some(k.clone()))],
             other => all(Some(other)),
         },
         Ring::Bell(BellKind::Report { .. }) => vec![],
@@ -85,7 +85,7 @@ pub fn ring_actions(ring: &Ring) -> Vec<BellAction> {
 pub fn wakes_mail(ring: &Ring) -> bool {
     match ring {
         Ring::Bell(BellKind::Report { .. }) => false,
-        Ring::Bell(BellKind::Scoped(k)) => !matches!(k.as_str(), "perm_req" | "term_req" | "fp_show" | "roster"),
+        Ring::Bell(BellKind::Scoped(k)) => !matches!(k.as_str(), "perm_req" | "term_req" | "fp_show" | "roster" | "room"),
         _ => true,
     }
 }
@@ -94,12 +94,14 @@ pub fn wakes_mail(ring: &Ring) -> bool {
 pub enum BridgePull {
     None,
     MailOnly,
+    RoomOnly,
     Full,
 }
 
 pub fn bridge_pull(ring: &Ring) -> BridgePull {
     match ring {
         Ring::Bell(BellKind::Scoped(k)) if k == "mail" => BridgePull::MailOnly,
+        Ring::Bell(BellKind::Scoped(k)) if k == "room" => BridgePull::RoomOnly,
         _ if wakes_mail(ring) => BridgePull::Full,
         _ => BridgePull::None,
     }
@@ -562,13 +564,15 @@ pub(crate) mod tests {
         assert!(!ring_actions(&Ring::Bell(BellKind::Legacy)).contains(&WakeFpShow), "舊門鈴（每封信）不多打 fp_show_take");
         assert_eq!(bell_kind(&json!({"kind": "fp_show"})), BellKind::Scoped("fp_show".into()), "後台的門鈴只帶 kind");
         assert_eq!(ring_actions(&sc("something_new")), vec![EmitBell(Some("something_new".into())), WakeSecret, WakePerm, WakeTerm, WakeView, WakeAcctSwitch], "未知的 Scoped 全叫醒，不漏");
-        for k in ["mail", "roster"] {
+        for k in ["mail", "roster", "room"] {
             let ring = Ring::Bell(bell_kind(&json!({ "kind": k })));
             assert_eq!(ring_actions(&ring), vec![EmitBell(Some(k.into()))], "{k} 只通知畫面，不叫醒其他領取（#4927）");
         }
         assert!(wakes_mail(&sc("mail")), "mail 要叫醒收信");
         assert!(!wakes_mail(&sc("roster")), "roster 不是信，不叫醒收信（#4927）");
         assert_eq!(bridge_pull(&sc("mail")), BridgePull::MailOnly);
+        assert_eq!(bridge_pull(&sc("room")), BridgePull::RoomOnly, "群組發言只拉群組，不連帶收信與待辦（#4927）");
+        assert!(!wakes_mail(&sc("room")), "群組發言不是信，不叫醒收信（#4927）");
         assert_eq!(bridge_pull(&sc("roster")), BridgePull::None);
         assert_eq!(bridge_pull(&Ring::Bell(BellKind::Legacy)), BridgePull::Full);
         assert_eq!(bridge_pull(&Ring::Joined), BridgePull::Full);
