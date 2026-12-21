@@ -12,8 +12,6 @@ begin
   if p_user is null then
     return jsonb_build_object('targets', '[]'::jsonb);
   end if;
-  -- 需要你確認（confirm）：有人在等，不受每台 60 秒一則的名額限制、也不佔名額（不更新 last_sent_at）。
-  -- 同一個請求在 Edge 已去重，另有每台 10 秒一則的防洪；前景不推的規則照舊
   if p_kind = 'confirm' then
     select coalesce(jsonb_agg(jsonb_build_object('node', t.node, 'token', t.token) order by t.node), '[]'::jsonb) into v_out
       from relay.push_tokens t join relay.nodes n on n.id = t.node
