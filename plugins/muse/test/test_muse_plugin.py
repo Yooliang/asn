@@ -451,6 +451,17 @@ class BellTest(unittest.TestCase):
         self.assertEqual(1015, after(1000, 1060, 60, rooms_only=False, result=skipped))
         self.assertEqual(1060, after(1000, 1060, 60, rooms_only=True, result=skipped))
 
+    def test_4927_fallback_skipped_retries_soon_not_full_interval(self):
+        after = bell_poll.next_poll_after_fallback
+        skipped = {"new": [], "status": 200, "error": None, "skipped": True}
+        ok = {"new": [], "status": 200, "error": None}
+        failed = {"new": [], "status": 0, "error": "TimeoutExpired"}
+        self.assertEqual(1015, after(1000, 60, skipped))
+        self.assertEqual(1060, after(1000, 60, ok))
+        self.assertEqual(1060, after(1000, 60, failed))
+        self.assertEqual(1005, after(1000, 1, ok))
+        self.assertEqual(1005, after(1000, 5, skipped))
+
     def test_run_poll_passes_skipped_through(self):
         class Done:
             stdout = json.dumps({"status": 200,
