@@ -340,9 +340,10 @@ export const boundNames = tokens => {
     }
     return i
   }
+  const skipMember = i => { while (value(i) === '.' || value(i) === '?.' || value(i) === '[') i = value(i) === '[' ? matching(i) + 1 : value(i + 1) === '[' ? matching(i + 1) + 1 : i + 2; return i }
   const pattern = i => {
     if (value(i) === '...') return pattern(i + 1)
-    if (kind(i) === 'name') { bound.add(value(i)); return i + 1 }
+    if (kind(i) === 'name') { if (['.', '?.', '['].includes(value(i + 1))) return skipMember(i + 1); bound.add(value(i)); return i + 1 }
     if (value(i) === '{' || value(i) === '[') {
       const close = value(i) === '{' ? '}' : ']'
       i++
@@ -354,6 +355,7 @@ export const boundNames = tokens => {
         else if (kind(i) === 'name' || kind(i) === 'string' || kind(i) === 'number') {
           const key = value(i), keyKind = kind(i); i++
           if (value(i) === ':') i = pattern(i + 1)
+          else if (keyKind === 'name' && ['.', '?.', '['].includes(value(i))) i = skipMember(i)
           else if (keyKind === 'name') bound.add(key)
         } else i++
         if (value(i) === '=') i = skipExpr(i + 1, [',', close])
@@ -409,7 +411,7 @@ export const boundNames = tokens => {
     } else if (v === '(') { if (tokens[i].method || value(matching(i) + 1) === '=>') params(i) }
     else if (v === '{' || v === '[') {
       const next = value(matching(i) + 1)
-      if ((next === '=' && (assignPrev.has(prevValue) || (prevValue === '*' && value(i - 2) === 'yield'))) || ((next === 'of' || next === 'in') && prevValue === '(')) pattern(i)
+      if ((next === '=' && (assignPrev.has(prevValue) || tokens[i - 1]?.cat === 'stmt' || ['else', 'do'].includes(prevValue) || (prevValue === '*' && value(i - 2) === 'yield'))) || ((next === 'of' || next === 'in') && prevValue === '(')) pattern(i)
     }
   }
   return bound

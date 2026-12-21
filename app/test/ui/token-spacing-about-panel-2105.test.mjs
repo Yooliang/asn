@@ -302,7 +302,7 @@ test('#2105 kit.css 載入判定、間距掃描器與共用圓角掃描器只有
   assert.notDeepEqual(importViolations("import { TOKENS as _TOKENS, scan as _scan, spDefinitions as _spDefinitions, spacingTokenClasses as _spacingTokenClasses, usesClass as _usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'\n" + RADIUS_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\nconst scan = () => ({ decls: [], exact: [], px: [], tokenUses: 99 })'), [], '別名匯入加本地遮蔽要被抓到'); assert.notDeepEqual(importViolations(SCANNER_IMPORT + "\nimport { scanRadius as _scanRadius } from '../helpers/token-radius-scan-2105.mjs'\n" + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\nconst scanRadius = () => ({ spacing: [] })'), [], 'scanRadius 別名匯入加本地遮蔽要被抓到')
   const bypasses = [
     n => 'const ' + n + ' = evil', n => 'const {' + n + '} = evil', n => 'const {x: ' + n + '} = evil', n => 'const [' + n + '] = evil',
-    n => 'const {a: [' + n + ']} = evil', n => 'const {' + n + ' = evil} = {}', n => 'for (const {' + n + '} of evil) {}', n => 'for (const [' + n + '] of evil) {}',
+    n => 'const {a: [' + n + ']} = evil', n => 'if (x) [,' + n + '] = evil', n => 'if (x) y; else [,' + n + '] = evil', n => 'while (x) [[,' + n + ']] = evil', n => 'do [{a: [,' + n + ']}] = evil; while (x)', n => 'with (x) [,' + n + '] = evil', n => 'for (;;) [,' + n + '] = evil', n => 'if (x) [{a: ' + n + '}] = evil', n => 'const {' + n + ' = evil} = {}', n => 'for (const {' + n + '} of evil) {}', n => 'for (const [' + n + '] of evil) {}',
     n => 'for (const ' + n + ' of evil) {}', n => 'class ' + n + ' {}', n => 'const C = class ' + n + ' {}', n => 'function* ' + n + '() {}',
     n => 'function ' + n + '() {}', n => 'function f(' + n + ') {}', n => 'const g = (' + n + ') => ' + n, n => 'const g = ' + n + ' => ' + n,
     n => 'const g = ({' + n + '}) => ' + n, n => 'try {} catch (' + n + ') {}', n => 'try {} catch ({' + n + '}) {}', n => 'const x = 1, ' + n + ' = evil',
@@ -478,7 +478,7 @@ test('#2105 kit.css 載入判定、間距掃描器與共用圓角掃描器只有
     'const q18 = (class {}) / 2; const q19 = class {} / 2; const s19 = "const scan = evil"',
     'const q20 = a?.b() / 2; const q21 = new Foo() / 2; const s20 = "const loadsKitCss = evil"',
     'const scan\\u200c = evil; const s21 = "const loadsKitCss = evil"',
-    'o.scan = evil; globalThis.loadsKitCss = evil',
+    'o.scan = evil; globalThis.loadsKitCss = evil', '[scan.x] = evil; [,loadsKitCss.x] = evil; [[scan.x]] = evil; ({a: scan.x} = evil); ({a: [loadsKitCss.x]} = evil); ({a: {b: scan.x}} = evil); [scan["x"]] = evil; [...scan.x] = evil; f()[scan] = evil; (o)[loadsKitCss] = evil',
     'class C4 extends /re/.constructor {}',
     'class C5 { x = 1\n m(o) { return scan } }',
     'const o8 = { [`${"m"}`](o) { return scan } }',
