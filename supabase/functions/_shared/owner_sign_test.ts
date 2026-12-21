@@ -48,7 +48,9 @@ Deno.test("relay 的 send 與 room_post 接上本人簽章，且在節點金鑰�
 Deno.test("#4384 網頁路線寄信照樣帶本人簽章：send 取簽章不看是不是網頁，寄信函式拿到的簽章參數與電腦、手機一樣", async () => {
   const src = await Deno.readTextFile(new URL("../relay/index.ts", import.meta.url));
   const at = src.indexOf('action === "send" && req.method');
-  const send = src.slice(at, src.indexOf("// 遠端開視窗"));
+  const end = src.indexOf("if (action && LAUNCH_ACTIONS.has(action))", at);
+  assertEquals(at > 0 && end > at, true);
+  const send = src.slice(at, end);
   assertEquals(send.includes("const signed = await signedUserId(accountDeps.verifyJwt, req.headers.get(SIGN_HEADER));"), true);
   assertEquals(send.includes("...signedArgs(signed),"), true);
   assertEquals(/\bweb\b/.test(send), false);
