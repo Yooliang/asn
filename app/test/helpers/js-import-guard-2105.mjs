@@ -425,7 +425,8 @@ export const boundNames = tokens => {
         const plainUsing = [';', '{', '}', '(', ':', 'export', undefined].includes(prevValue)
         if ((awaitUsing || plainUsing) && kind(i + 1) === 'name' && (value(i + 2) === '=' || value(i + 2) === 'of')) declarators(i + 1)
       } else if (value(i + 1) === '=>') bound.add(v)
-      if (!(braceStack[braceStack.length - 1] === 'class' && (['{', ';', '}', 'static', 'accessor', ')', ']'].includes(prevValue) || ['number', 'string', 'regex', 'templateEnd', 'name'].includes(kind(i - 1)))) && (['=', '+=', '-=', '*=', '/=', '%=', '**=', '<<=', '>>=', '>>>=', '&=', '|=', '^=', '&&=', '||=', '??=', '++', '--'].includes(value(i + 1)) || ['++', '--'].includes(prevValue) || (prevValue === '(' && ['of', 'in'].includes(value(i + 1)) && (value(i - 2) === 'for' || (value(i - 2) === 'await' && value(i - 3) === 'for'))))) bound.add(v)
+      const postfixInc = ['++', '--'].includes(prevValue) && (['number', 'string', 'regex', 'templateEnd', 'name'].includes(kind(i - 2)) || [')', ']'].includes(value(i - 2)))
+      if (!(braceStack[braceStack.length - 1] === 'class' && (postfixInc || ['{', ';', '}', 'static', 'accessor', ')', ']'].includes(prevValue) || ['number', 'string', 'regex', 'templateEnd', 'name'].includes(kind(i - 1)))) && (['=', '+=', '-=', '*=', '/=', '%=', '**=', '<<=', '>>=', '>>>=', '&=', '|=', '^=', '&&=', '||=', '??=', '++', '--'].includes(value(i + 1)) || (['++', '--'].includes(prevValue) && !postfixInc) || (prevValue === '(' && ['of', 'in'].includes(value(i + 1)) && (value(i - 2) === 'for' || (value(i - 2) === 'await' && value(i - 3) === 'for'))))) bound.add(v)
     } else if (v === '(') { if (tokens[i].method || value(matching(i) + 1) === '=>') params(i) }
     else if (v === '{' || v === '[') {
       const next = value(matching(i) + 1)
