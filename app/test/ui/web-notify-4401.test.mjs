@@ -150,6 +150,16 @@ test('#4401 畫出通知：標題是夥伴名、內文是那行字、同一位�
   assert.equal(showBrowserNotify(null, { N }), null)
 })
 
+test('#4401 點瀏覽器通知：開對話是非同步、之後才失敗，也記一行 log', async () => {
+  const N = fakeNotification('granted')
+  const logs = []
+  const note = showBrowserNotify({ id: 'D', nick: '丁', line: 'x' }, { N, focus: () => {}, open: async () => { throw new Error('對話開不起來') }, log: m => logs.push(m) })
+  note.onclick()
+  await new Promise(r => setTimeout(r, 0))
+  assert.equal(note.closed, true)
+  assert.equal(logs.length, 1); assert.match(logs[0], /對話開不起來/)
+})
+
 test('#4401 來信提醒規則：瀏覽器通知走 notifyPlan，只在網頁、開關開、分頁在背景、是訊息或震動時才跳', () => {
   assert.deepEqual(plan(msg, { browserOn: true, tabHidden: true }).browser, { id: 'A', nick: '甲', line: '晚上開會', status: undefined, hue: undefined })
   assert.equal(plan({ ...msg, kind: 'nudge', sound: 'nudge' }, { browserOn: true, tabHidden: true }).browser?.id, 'A')
@@ -181,8 +191,8 @@ test('#4401 分頁標題顯示未讀數：沒有未讀照原標題，超過 99 �
 test('#4401 接線：沒有系統匣的殼把未讀數寫在分頁標題，有系統匣的照舊寫系統匣；來信時帶開關與分頁是否在背景，跳通知只走 showBrowserNotify', () => {
   const src = read('pages/list/chat-open.mjs')
   assert.ok(src.includes("if (caps.tray) void trayApi.setUnread(n).catch(() => {}); else document.title = unreadTitle(tabTitleBase, n)"))
-  assert.ok(src.includes('browserOn: browserNotify.isOn(), tabHidden: pageAway() })'))
-  assert.ok(src.includes('if (plan.browser) browserNotify.show(plan.browser, { open: id => void openChat(id) })'))
+  assert.ok(src.includes('browserOn: browserNotify.isOn(), tabHidden: pageAway(document) })'))
+  assert.ok(src.includes('if (plan.browser) browserNotify.show(plan.browser, { open: id => openChat(id) })'))
   assert.ok(read('pages/list/startup-prefs.mjs').includes('document.title = tabTitleBase'))
   const list = read('pages/list/list.js')
   assert.ok(list.includes('browserNotify: caps.browserNotify ? browserNotify.view() : null'))

@@ -16,7 +16,7 @@ export function permissionOf(N = globalThis.Notification) {
   return N.permission === 'granted' || N.permission === 'denied' ? N.permission : 'default'
 }
 
-export const pageAway = (doc = globalThis.document) => doc?.visibilityState === 'hidden' || (typeof doc?.hasFocus === 'function' && doc.hasFocus() === false)
+export const pageAway = doc => doc?.visibilityState === 'hidden' || (typeof doc?.hasFocus === 'function' && doc.hasFocus() === false)
 
 export const readBrowserNotify = storage => getLocal(BROWSER_NOTIFY_KEY, storage) === '1'
 
@@ -48,7 +48,11 @@ export function showBrowserNotify(b, { N = globalThis.Notification, focus = () =
   }
   note.onclick = () => {
     focus()
-    try { open(b.id) } catch (e) { log(`點瀏覽器通知打不開對話：${String(e?.message ?? e)}`) }
+    const fail = e => log(`點瀏覽器通知打不開對話：${String(e?.message ?? e)}`)
+    try {
+      const r = open(b.id)
+      if (typeof r?.catch === 'function') r.catch(fail)
+    } catch (e) { fail(e) }
     note.close?.()
   }
   return note
