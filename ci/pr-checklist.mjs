@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { isMainScript } from '../build/lib/root.mjs'
 import { commentLines, isScannedFile, kindOfFile, renamedSince } from './comment-lines.mjs'
 import { existsAt, showAt } from '../app/test/helpers/pr-base.mjs'
+import { isDocOrCi, isTestPath } from '../site_console/collector/pack-rule.mjs'
 
 export const ITEMS = [
   { id: 'both', key: '手機和電腦一起改了嗎', label: '手機和電腦一起改了嗎' },
@@ -113,8 +114,7 @@ export function searchFirstCheck(items = [], body = '') {
   return d.ok ? { required: true, ok: true, reason: d.reason, why: '' } : { required: true, ok: false, reason: d.reason, why: SEARCH_FIRST_HOW }
 }
 
-/** 檔案路徑是不是「只有文件或 CI 設定」（豁免標籤要靠這個驗證，貼了標籤也不放行程式變更） */
-export const isDocOrCi = f => /\.md$/i.test(f) || f.startsWith('docs/') || f.startsWith('.github/')
+export { isDocOrCi, isTestPath }
 
 /** 這張 PR 能不能免檢查表：回 { exempt, why, abuse }；abuse＝貼了標籤但改了不該豁免的檔案 */
 export function exemption({ title = '', headRef = '', labels = [], files = [] } = {}) {
@@ -184,8 +184,6 @@ export function oneSidedCheck({ files = [], body = '' } = {}) {
   return { required: true, ok: false, ...os, reason: d.reason, why }
 }
 
-/** 測試檔路徑 */
-export const isTestPath = f => /(^|\/)(tests?|__tests__|golden)\//.test(f) || /([._-]test\.|_test\.|tests\.rs$)/.test(f)
 
 /** 從 unified diff（-U0）取出每個檔案新增的行：Map(檔名 → [行…]) */
 export function addedLines(diff) {
