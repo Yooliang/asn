@@ -139,7 +139,7 @@ export function memberPermCheck(perm: unknown, opts: { web: boolean; consent: bo
   return null;
 }
 
-const NOTE_STRIP = /[\p{Cc}\p{Zl}\p{Zp}]/gu;
+const NOTE_STRIP = new RegExp(NOT_ONE_LINE.source, "gu");
 export function cleanAiNote(v: unknown): string | null | false {
   if (v === undefined || v === null) return null;
   if (typeof v !== "string") return false;
