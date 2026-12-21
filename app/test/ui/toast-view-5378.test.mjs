@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { toastView } from '../../ui/lib/notice/toast-notify.mjs'
 import { autoAvatarDataUrl, isAvatarDataUrl } from '../../ui/lib/avatar/avatar.mjs'
 import { demoUploadUrl } from '../png.mjs'
-import { stripCssComments, stripHtmlComments, stripSlashComments } from '../helpers/name-key-strip.mjs'
+import { stripCssComments } from '../helpers/name-key-strip.mjs'
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..', 'ui')
 const params = obj => new URLSearchParams(obj)
@@ -46,20 +46,15 @@ test('#5378 右下角小視窗：toast 頁只剩掛載殼，畫面邏輯不在�
 })
 
 const toastStyleFiles = entries => entries
-  .filter(([, text]) => /\.toast(?:-body|-page)?(?![\w-])/.test(stripCssComments(text).replace(/"[^"]*"|'[^']*'/g, "''")))
+  .filter(([, text]) => /\.toast(?:-body|-page)?(?![\w-])/.test(stripCssComments(text).replace(/"[^"]*"|'[^']*'/g, "''")) || /\[\s*class\s*[~|^$*]?=\s*['"]?toast(?:-body|-page)?['"]?\s*\]/.test(stripCssComments(text)))
   .map(([rel]) => rel)
   .sort()
 
 test('#5378 第三片：toast 頁殼保留，頁內沒有第二份預設值或樣式，樣式只在共用檔', () => {
-  const page = stripSlashComments(fs.readFileSync(path.join(UI, 'pages/toast/toast.js'), 'utf8'))
-  const html = stripHtmlComments(fs.readFileSync(path.join(UI, 'pages/toast/toast.html'), 'utf8'))
-  assert.doesNotMatch(page, /['"`]online['"`]|\b210\b|['"`]\?['"`]|status\s*[:=]|hue\s*[:=]|dp\s*[:=]/, '狀態、色相、縮寫的預設值只准在 toastView，頁裡不准再寫一份')
-  assert.doesNotMatch(page, /\bt\.(?:status|hue|dp|src)\b|\bt\s*\[\s*['"`](?:status|hue|dp|src)['"`]\s*\]|\{[^}]*\b(?:status|hue|dp|src)\b[^}]*\}\s*=\s*t\b|\b(?:const|let|var)\s+\w+\s*=\s*t\s*[;\n]/, '掛載殼不准再碰狀態、色相、縮寫、頭像（點、括號、解構、別名都算），畫面模型組好就整包交給畫面')
-  assert.doesNotMatch(page, /\.style\b|insertRule|cssText|styleSheet|adoptedStyleSheets/, '掛載殼不准注入或改樣式，樣式只准在共用樣式檔')
-  assert.doesNotMatch(html, /['"`]online['"`]|\b210\b|['"`]\?['"`]|\|\||\?\?/, 'toast 頁的畫面也不准寫預設值或兜底，預設值只准在 toastView')
-  assert.doesNotMatch(html, /<style[\s>]|\sstyle\s*=/i, 'toast 頁不准自帶樣式區塊或靜態 style，樣式只准在共用樣式檔')
-  assert.deepEqual(html.match(/:style\s*=/g) ?? [], [':style='], 'toast 頁只准一處動態 style 綁定（色相變數），其餘樣式走共用樣式檔')
-  assert.ok(html.includes(`:style="{ '--h': t.hue }"`), '唯一一處 :style 只能把 toastView 的色相交給樣式變數')
+  const page = fs.readFileSync(path.join(UI, 'pages/toast/toast.js'), 'utf8').replace(/\r\n/g, '\n')
+  const html = fs.readFileSync(path.join(UI, 'pages/toast/toast.html'), 'utf8').replace(/\r\n/g, '\n')
+  assert.equal(page, "import { blockContextMenu } from '../../lib/core/nomenu.mjs'\nimport { autoAvatarDataUrl, isAvatarDataUrl } from '../../lib/avatar/avatar.mjs'\nimport { currentAvatarStyle, loadAvatarStyle } from '../../lib/avatar/avatar-style.mjs'\nimport { toastView } from '../../lib/notice/toast-notify.mjs'\nimport { toastApi } from '../../lib/core/tauri.mjs'\nimport { installUiLog } from '../../lib/core/ui-log.mjs'\ninstallUiLog({ source: 'toast' })\n\nconst { createApp } = Vue\nawait loadAvatarStyle(currentAvatarStyle())\nconst t = toastView(new URLSearchParams(location.search), { isAvatarDataUrl, autoAvatarDataUrl })\n\ncreateApp({\n  setup() {\n    return { t, open: () => toastApi.click(t.cid) }\n  },\n}).mount('#app')\nrequestAnimationFrame(() => requestAnimationFrame(() => { toastApi.painted().catch(() => console.warn('[ASN]', '提示畫好回報失敗')) }))\nblockContextMenu(document)\n", 'toast.js 只准這份掛載殼：要加任何一行（預設值、別名、注入樣式都算）先把邏輯放進 toastView 或共用檔，真的要改殼就在同一張 PR 更新這份釘住的內容並說明')
+  assert.equal(html, "<!doctype html>\n<html lang=\"zh-Hant\" class=\"toast-page\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<title>ASN 提示</title>\n<link rel=\"stylesheet\" href=\"../../themes/base/style.css\">\n<link rel=\"stylesheet\" href=\"../../themes/base/shared-look.css\">\n<link rel=\"stylesheet\" href=\"../../themes/aero/aero.css\" id=\"skin-aero-css\">\n<link rel=\"stylesheet\" href=\"../../parts/style-shell.css\">\n<link rel=\"stylesheet\" href=\"../../parts/style-chat-media.css\">\n<link rel=\"stylesheet\" href=\"../../parts/style-settings.css\">\n<link rel=\"stylesheet\" href=\"../../themes/base/kit.css\">\n<link rel=\"stylesheet\" href=\"../../themes/shared/skin-common.css\">\n<link rel=\"stylesheet\" href=\"../../themes/modern/modern.css\">\n<link rel=\"stylesheet\" href=\"../../themes/line/line.css\">\n<script src=\"../../themes/skin-boot.js\"></script>\n</head>\n<body>\n<div id=\"app\" v-cloak>\n  <button class=\"toast\" @click=\"open\" aria-label=\"開啟對話\">\n    <div class=\"titlebar\"><span class=\"t-icon\"></span><span class=\"t-text\"><span class=\"brand\">Agent Sync Network Messenger</span></span></div>\n    <div class=\"toast-body\">\n      <div class=\"dp sm\" :class=\"'st-' + t.status\" :style=\"{ '--h': t.hue }\"><span><img :src=\"t.src\" alt=\"\"></span></div>\n      <div class=\"tx\"><b>{{ t.title }}</b><small>{{ t.line }}</small></div>\n    </div>\n  </button>\n</div>\n<script src=\"../../vendor/vue.global.prod.js\"></script>\n<script type=\"module\" src=\"toast.js\"></script>\n</body>\n</html>\n", 'toast.html 只准這份掛載殼：要加任何一行（兜底、v-bind 樣式、自帶 style 都算）先把邏輯放進 toastView、樣式放共用檔，真的要改殼就在同一張 PR 更新這份釘住的內容並說明')
   const css = []
   const walk = dir => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -78,6 +73,7 @@ test('#5378 第三片：toast 頁殼保留，頁內沒有第二份預設值或�
   assert.deepEqual(toastStyleFiles([['x/new.css', '.toast{color:red}']]), ['x/new.css'], '別的檔新寫 .toast 要被抓到')
   assert.deepEqual(toastStyleFiles([['x/new.css', '/* .toast{color:red} */ .a{content:".toast"}']]), [], '註解與字串裡的 .toast 不是樣式，不誤報')
   assert.deepEqual(toastStyleFiles([['x/new.css', '.toastx{color:red} .my-toast{color:red}']]), [], '名字相像的 class 不是 .toast，不誤報')
+  assert.deepEqual(toastStyleFiles([['x/new.css', '[class~="toast"]{color:red}']]), ['x/new.css'], '用屬性選擇器寫 .toast 樣式也要被抓到')
 })
 
 test('#5378 第三片：畫面規範登記位置 F 保留、位置 A 只放最需處理的事', () => {
