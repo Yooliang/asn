@@ -219,7 +219,7 @@ test('手機抽屜列距：分區、內文縮 14、長條 10、問號鈕與氣�
   assert.match(M, /\.usage-gauge\{height:10px/)
   assert.match(M, /\.usage-sheet-h \.asn-note\{justify-content:flex-start;margin-left:14px/)
   const html = read('ui/pages/list/list.html')
-  assert.match(html, /<asn-dialog v-if="narrow\.usageOpen && narrow\.usageView" layout="stack" :title="narrow\.text\.sheetTitle" @close="narrow\.closeUsage">\s*<usage-sheet /)
+  assert.match(html, /<asn-dialog v-if="narrow\.usageOpen && narrow\.usageView" layout="stack" class="m-body" :title="narrow\.text\.sheetTitle" @close="narrow\.closeUsage">\s*<usage-sheet /)
   assert.doesNotMatch(html, /usage-panel/)
 })
 

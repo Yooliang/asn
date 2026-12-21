@@ -200,9 +200,20 @@ test('#5703 確認指紋返回鍵：接了 peer-verify 記錄，返回鍵只收�
 })
 
 test('#5703 三個抽屜的呼叫處都接了 close，用量與 ops 沒有可傳的忙碌狀態所以不傳 busy', () => {
-  assert.match(read('ui/parts/phone-frame.mjs'), /<asn-dialog layout="stack" :title="view\.title" @close="\$emit\('close'\)">/)
+  assert.match(read('ui/parts/phone-frame.mjs'), /<asn-dialog layout="stack" class="m-body" :title="view\.title" @close="\$emit\('close'\)">/)
   assert.match(read('ui/parts/known-peers.mjs'), /<asn-dialog v-if="vp\.sheet && vp\.cur && vp\.ch" layout="stack" :title="title" :busy="vp\.busy" @close="\$emit\('sheet-close'\)">/)
-  assert.match(USAGE_FRAGMENT, /layout="stack" :title="narrow\.text\.sheetTitle" @close="narrow\.closeUsage"/)
+  assert.match(USAGE_FRAGMENT, /layout="stack" class="m-body" :title="narrow\.text\.sheetTitle" @close="narrow\.closeUsage"/)
   assert.doesNotMatch(USAGE_FRAGMENT, /:busy=/)
   assert.doesNotMatch(read('ui/parts/phone-frame.mjs'), /:busy=/)
+})
+
+test('#5703 抽屜搬到 body 後保留手機字級範圍：ops 與用量面板帶 m-body，樣式把面板裡的按鈕字級拉回 16 像素，與搬家前一致', () => {
+  assert.match(read('ui/parts/phone-frame.mjs'), /<asn-dialog layout="stack" class="m-body"/)
+  assert.match(USAGE_FRAGMENT, /layout="stack" class="m-body"/)
+  assert.match(read('ui/themes/base/mobile.css'), /,\.m-ops-panel\.m-body button\{font-size:16px\}/)
+  assert.doesNotMatch(read('ui/parts/known-peers.mjs'), /class="m-body"/, '確認指紋本來就在 m-body 之外，字級不變')
+  for (const d of DRAWERS.filter(x => x.kind !== 'known-peers')) {
+    const { m } = mountDrawer(d)
+    try { assert.ok(bodyFind(m, '.m-ops-panel').classList.contains('m-body'), `${d.kind}：面板帶 m-body`) } finally { m.unmount() }
+  }
 })

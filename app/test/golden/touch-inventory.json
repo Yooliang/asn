@@ -1145,6 +1145,15 @@
    "test": "test/ui/dialog-shell.test.mjs"
   },
   {
+   "key": "title|ui/pages/list/list.html|<asn-dialog class=\"m-body\" title=\"narrow.text.sheetTitle\">",
+   "kind": "title",
+   "file": "ui/pages/list/list.html",
+   "anchor": "<asn-dialog class=\"m-body\" title=\"narrow.text.sheetTitle\">",
+   "status": "例外",
+   "note": "元件 title prop 只當抽屜的名稱（螢幕閱讀），不是 hover 提示",
+   "test": "test/ui/drawer-shell-5703.test.mjs"
+  },
+  {
    "key": "title|ui/pages/list/list.html|<asn-dialog class=\"partner-dlg\" title=\"開新夥伴\">",
    "kind": "title",
    "file": "ui/pages/list/list.html",
@@ -1152,15 +1161,6 @@
    "status": "例外",
    "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
    "test": "test/ui/dialog-shell.test.mjs"
-  },
-  {
-   "key": "title|ui/pages/list/list.html|<asn-dialog title=\"narrow.text.sheetTitle\">",
-   "kind": "title",
-   "file": "ui/pages/list/list.html",
-   "anchor": "<asn-dialog title=\"narrow.text.sheetTitle\">",
-   "status": "例外",
-   "note": "元件 title prop 只當抽屜的名稱（螢幕閱讀），不是 hover 提示",
-   "test": "test/ui/drawer-shell-5703.test.mjs"
   },
   {
    "key": "title|ui/pages/list/list.html|<asn-peer-verify title=\"peerVerify.title()\">",
@@ -1568,10 +1568,10 @@
    "test": "test/ui/dialog-shell.test.mjs"
   },
   {
-   "key": "title|ui/parts/phone-frame.mjs|<asn-dialog title=\"view.title\">",
+   "key": "title|ui/parts/phone-frame.mjs|<asn-dialog class=\"m-body\" title=\"view.title\">",
    "kind": "title",
    "file": "ui/parts/phone-frame.mjs",
-   "anchor": "<asn-dialog title=\"view.title\">",
+   "anchor": "<asn-dialog class=\"m-body\" title=\"view.title\">",
    "status": "例外",
    "note": "元件 title prop 只當抽屜的名稱（螢幕閱讀），不是 hover 提示",
    "test": "test/ui/drawer-shell-5703.test.mjs"

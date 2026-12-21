@@ -1,7 +1,7 @@
 .m{display:flex;flex-direction:column;height:100dvh;min-height:0}
 .m[v-cloak]{display:none!important}
 .m button,.m input,.m select,.m textarea{font-size:16px}
-:where(.chat-stack).m-chat button,:where(.chat-stack).m-chat input,:where(.chat-stack).m-chat select,:where(.chat-stack).m-chat textarea{font-size:16px}
+:where(.chat-stack).m-chat button,:where(.chat-stack).m-chat input,:where(.chat-stack).m-chat select,:where(.chat-stack).m-chat textarea,.m-ops-panel.m-body button{font-size:16px}
 
 .m.is-login{background:url(../../img/login-bg-mobile.webp) center bottom/cover no-repeat,linear-gradient(180deg,var(--glass-top),var(--glass-bottom))}
 .m-btn-big{min-height:50px;font-weight:700}
