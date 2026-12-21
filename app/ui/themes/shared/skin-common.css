@@ -18,7 +18,7 @@
 :root[data-skin="modern"] .search input,:root[data-skin="line"] .search input{height:36px;border:1px solid var(--line);border-radius:999px;background:var(--panel-soft);padding:0 14px}
 :root[data-skin="modern"] .search-ic,:root[data-skin="line"] .search-ic{width:36px;height:36px;border:1px solid var(--line);border-radius:50%;background:var(--panel);color:var(--muted)}
 :root[data-skin="modern"] .plus-btn,:root[data-skin="line"] .plus-btn{width:28px;height:28px}
-:root[data-skin="modern"] .g-head,:root[data-skin="line"] .g-head{background:transparent;color:var(--muted);font-weight:600}
+:root[data-skin="modern"] .g-head,:root[data-skin="line"] .g-head{background:#ebedf0;color:var(--muted);font-weight:600}
 :root[data-skin="modern"] .buddy,:root[data-skin="line"] .buddy,:root[data-skin="modern"] .room-btn,:root[data-skin="line"] .room-btn{border-radius:10px}
 :root[data-skin="modern"] .unread,:root[data-skin="line"] .unread,:root[data-skin="modern"] .rtab-count,:root[data-skin="line"] .rtab-count{background:var(--accent);box-shadow:none}
 :root[data-skin="modern"] .c-foot,:root[data-skin="line"] .c-foot{background:transparent}
