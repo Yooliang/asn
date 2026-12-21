@@ -8,7 +8,7 @@ import { rpcCall } from "./rpc_call.ts";
 export const WEB_HEADER = "x-asn-web";
 export const WEB_FORBIDDEN = "web_forbidden";
 
-const WEB_DEVICE = /^[A-Za-z0-9_-]{16,64}$/;
+export const WEB_DEVICE = /^[A-Za-z0-9_-]{16,64}$/;
 
 export const WEB_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   "list",
@@ -52,7 +52,7 @@ export const DEVICE_WEB_ACTIONS: ReadonlySet<string> = new Set(["device_web_sess
 
 export const WEB_DENIED_ACTIONS: ReadonlySet<string> = new Set([
   "device_web_sessions", "device_web_logout", "device_web_logout_all",
-  "register", "reissue", "invite", "site_record_write", "node_create", "node_claim", "node_rotate_key", "cloud_node_create", "cloud_node_list", "cloud_node_revoke", "cloud_node_rename", "cloud_channel_list", "cloud_channel_invite", "cloud_channels_report",
+  "register", "reissue", "liff_login", "invite", "site_record_write", "node_create", "node_claim", "node_rotate_key", "cloud_node_create", "cloud_node_list", "cloud_node_revoke", "cloud_node_rename", "cloud_channel_list", "cloud_channel_invite", "cloud_channels_report",
   "node_setup_request", "node_setup_status", "node_setup_code_fetch", "node_device_key", "node_update_request", "node_update_status",
   "device_code_start", "device_code_poll", "device_code_approve", "device_code_peek", "device_key_publish", "device_key_alert", "device_key_bind_start", "device_rename", "leave",
   "device_replace_candidates", "device_replace", "device_replace_dismiss",
@@ -99,7 +99,7 @@ export const WEB_ACTION_LEVELS: Readonly<Record<WebActionLevel, readonly string[
   C: ["term_view_report", "group_invite_create"],
   D: [
     "device_web_sessions", "device_web_logout", "device_web_logout_all",
-    "register", "reissue", "invite", "leave", "node_create", "node_claim", "node_rotate_key", "node_device_key",
+    "register", "reissue", "liff_login", "invite", "leave", "node_create", "node_claim", "node_rotate_key", "node_device_key",
     "node_setup_request", "node_setup_status", "node_setup_code_fetch", "node_update_request", "node_update_status",
     "cloud_node_create", "cloud_node_list", "cloud_node_revoke", "cloud_node_rename", "cloud_channel_list", "cloud_channel_invite", "cloud_channels_report",
     "device_code_start", "device_code_poll", "device_code_approve", "device_key_publish", "device_key_alert", "device_key_bind_start",
@@ -123,10 +123,10 @@ export const WEB_ACTION_LEVELS: Readonly<Record<WebActionLevel, readonly string[
   待定: ["set_name", "window_rename", "set_avatar", "device_rename", "account_name"],
 };
 
-export function webOrigins(env: (k: string) => string | undefined): string[] {
+export function parseOrigins(raw: string | undefined): string[] {
   const out: string[] = [];
-  for (const raw of (env("ASN_WEB_ORIGINS") ?? "").split(",")) {
-    const s = raw.trim();
+  for (const item of (raw ?? "").split(",")) {
+    const s = item.trim();
     if (!s) continue;
     try {
       const u = new URL(s);
@@ -134,6 +134,10 @@ export function webOrigins(env: (k: string) => string | undefined): string[] {
     } catch { /* 不合格的設定值直接略過 */ }
   }
   return out;
+}
+
+export function webOrigins(env: (k: string) => string | undefined): string[] {
+  return parseOrigins(env("ASN_WEB_ORIGINS"));
 }
 
 export const isWebOrigin = (origins: readonly string[], origin: string | null | undefined): boolean => !!origin && origins.includes(origin);
@@ -304,6 +308,10 @@ export async function announceWebLogin(
   if (!n) return;
   for (const t of n.bell_topics) await deps.ring(t);
   if (n.notify === "sent" && n.mail_id) deps.background(pushNoticeIfDue(deps.push, g.me.id, "owner_mail", n.mail_id));
+}
+
+export async function registerWebLogin(deps: WebDeps, info: { origin: string | null; device: string | null; userAgent: string | null; token: string }): Promise<WebGate> {
+  return await gateWebRequest(deps, { action: "whoami", origin: info.origin, hasKey: false, device: info.device, userHeader: "Bearer " + info.token, userAgent: info.userAgent });
 }
 
 export async function gateWebRequest(deps: WebDeps, r: WebRequestInfo): Promise<WebGate> {
