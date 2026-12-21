@@ -286,7 +286,7 @@ const ATTR_ENTITIES = { quot: '"', QUOT: '"', apos: "'", amp: '&', AMP: '&', lt:
 const decodeAttrEntities = text => text.replace(/&(?:#([0-9]+);?|#[xX]([0-9a-fA-F]+);?|(quot|QUOT|amp|AMP|lt|LT|gt|GT)(?:;|(?![A-Za-z0-9=]))|(apos|grave|DiacriticalGrave|sol|ast|midast|bsol|NewLine|Tab);)/g, (m, dec, hex, legacy, named) => legacy || named ? ATTR_ENTITIES[legacy ?? named] : String.fromCodePoint(Math.min(parseInt(dec ?? hex, dec ? 10 : 16), 0x10ffff)))
 export const stripHtmlComments = (text, maskCss) => {
   const commentEnd = /--!?>/g
-  const onAttrs = tag => tag.replace(/(\s)([a-zA-Z_:][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g, (m, space, name, dq, sq) => { if (!/^on\w+$/i.test(name) || (dq === undefined && sq === undefined)) return m; const quote = dq !== undefined ? '"' : "'"; return space + name + '=' + quote + stripJsComments(decodeAttrEntities(dq ?? sq)) + quote })
+  const onAttrs = tag => tag.replace(/([\s/])([a-zA-Z_:][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g, (m, space, name, dq, sq) => { if (!/^on\w+$/i.test(name) || (dq === undefined && sq === undefined)) return m; const quote = dq !== undefined ? '"' : "'"; return space + name + '=' + quote + stripJsComments(decodeAttrEntities(dq ?? sq)) + quote })
   const tagEnd = start => { let quote = '', prev = ''; for (let j = start; j < text.length; j++) { const c = text[j]; if (quote) { if (c === quote) { quote = ''; prev = c } } else if ((c === '"' || c === "'") && prev === '=') quote = c; else if (c === '>') return j + 1; else if (!/\s/.test(c)) prev = c } return text.length }
   const parts = []
   let i = 0
@@ -307,7 +307,7 @@ export const stripHtmlComments = (text, maskCss) => {
       const isScript = raw[1].toLowerCase() === 'script'
       let found = null
       if (isScript) {
-        const scan = /<!--|<script(?=[\s/>])|<\/script(?:[\s/](?:[^>"']|"[^"]*"|'[^']*')*)?>|-->/gi
+        const scan = /<!-->|<!--->|<!--|<script(?=[\s/>])|<\/script(?:[\s/](?:[^>"']|"[^"]*"|'[^']*')*)?>|-->/gi
         scan.lastIndex = end
         let state = 'data', m
         while ((m = scan.exec(text))) {
@@ -315,7 +315,7 @@ export const stripHtmlComments = (text, maskCss) => {
           if (tok === '<!--') { if (state === 'data') state = 'escaped' }
           else if (tok.startsWith('<script')) { if (state === 'escaped') state = 'double' }
           else if (tok.startsWith('</script')) { if (state === 'double') state = 'escaped'; else { found = { index: m.index, 0: m[0] }; break } }
-          else if (state === 'escaped') state = 'data'
+          else if (state !== 'data') state = 'data'
         }
       } else {
         const close = new RegExp('</' + raw[1] + '(?:[\\s/](?:[^>"\']|"[^"]*"|\'[^\']*\')*)?>', 'ig'); close.lastIndex = end
@@ -425,7 +425,7 @@ export const boundNames = tokens => {
         const plainUsing = [';', '{', '}', '(', ':', 'export', undefined].includes(prevValue)
         if ((awaitUsing || plainUsing) && kind(i + 1) === 'name' && (value(i + 2) === '=' || value(i + 2) === 'of')) declarators(i + 1)
       } else if (value(i + 1) === '=>') bound.add(v)
-      if (!(braceStack[braceStack.length - 1] === 'class' && ['{', ';', '}', 'static', 'accessor'].includes(prevValue)) && (['=', '+=', '-=', '*=', '/=', '%=', '**=', '<<=', '>>=', '>>>=', '&=', '|=', '^=', '&&=', '||=', '??=', '++', '--'].includes(value(i + 1)) || ['++', '--'].includes(prevValue) || (prevValue === '(' && ['of', 'in'].includes(value(i + 1))))) bound.add(v)
+      if (!(braceStack[braceStack.length - 1] === 'class' && (['{', ';', '}', 'static', 'accessor', ')', ']'].includes(prevValue) || ['number', 'string', 'regex', 'templateEnd', 'name'].includes(kind(i - 1)))) && (['=', '+=', '-=', '*=', '/=', '%=', '**=', '<<=', '>>=', '>>>=', '&=', '|=', '^=', '&&=', '||=', '??=', '++', '--'].includes(value(i + 1)) || ['++', '--'].includes(prevValue) || (prevValue === '(' && ['of', 'in'].includes(value(i + 1)) && (value(i - 2) === 'for' || (value(i - 2) === 'await' && value(i - 3) === 'for'))))) bound.add(v)
     } else if (v === '(') { if (tokens[i].method || value(matching(i) + 1) === '=>') params(i) }
     else if (v === '{' || v === '[') {
       const next = value(matching(i) + 1)
