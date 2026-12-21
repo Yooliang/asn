@@ -190,9 +190,9 @@ test('#5690 額度牆每格只有圖示、帳號名、圓環與中央百分比�
   } finally { m.unmount() }
 })
 
-test('#5690 欄數跟版面旗標：窄版兩欄、寬版三欄，不寫第二套斷點', () => {
+test('#5690 欄數跟版面旗標：窄版與寬版都是三欄，不寫第二套斷點', () => {
   const css = read('ui/parts/quota-wall.css')
-  assert.match(css, /\.asn-qwall\.is-stack\{--qwall-cols:2/)
+  assert.match(css, /\.asn-qwall\.is-stack\{--qwall-cols:3/)
   assert.match(css, /\.asn-qwall\.is-split\{--qwall-cols:3/)
   assert.ok(!/@media|@container/.test(css))
   for (const [layout, cls] of [['stack', 'is-stack'], ['split', 'is-split']]) {
@@ -345,7 +345,7 @@ test('#5690 寬版帳號頁：標題右側有兩顆鈕，預設列表、切到�
   try { assertNoEl(dm, '.asn-icon-seg') } finally { dm.unmount() }
 })
 
-test('#5690 帳號頁額度牆：名單還沒讀到時不畫額度牆，顯示與列表相同的空狀態；窄版是兩欄；按夥伴送出前往事件', async () => {
+test('#5690 帳號頁額度牆：名單還沒讀到時不畫額度牆，顯示與列表相同的空狀態；窄版是三欄；按夥伴送出前往事件', async () => {
   pickAccountView('wall')
   const empty = mountPanel({ st: panelSt({ myAccounts: null }) })
   try {
