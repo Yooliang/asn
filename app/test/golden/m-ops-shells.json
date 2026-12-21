@@ -1,5 +1,7 @@
 {
   "shells": {},
-  "noLayout": {},
+  "noLayout": {
+    "ui/parts/known-peers.mjs": 1
+  },
   "handBack": []
 }
