@@ -86,3 +86,5 @@ export const LOGOUT_STOP_DONE_TEXT = '已登出，ASN 即將關閉，關閉期�
 
 // 上次用哪種方式登入，就在那顆按鈕上標這個小標籤
 export const LAST_USED_LABEL = '上次使用'
+export const WEB_LOGIN_SUB = '登入後，這個瀏覽器就能收發信、管理你的夥伴。'
+export const WEB_LOGIN_GOING = '正在帶你到登入頁…'

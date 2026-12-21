@@ -51,7 +51,24 @@ function mergePatch(text, patch) {
   return JSON.stringify(cur)
 }
 
-export function createWebHost({ storage = undefined, openTab = openInNewTab, backend = null, base = '', fetchFn = undefined, releases = null } = {}) {
+export const WEB_WINDOW_NAME = '網頁版'
+
+export const webStartupInfo = ({ signedIn, version }) => ({
+  node: '',
+  window_name: WEB_WINDOW_NAME,
+  window_name_custom: false,
+  old_names: [],
+  error: null,
+  needs_login: !signedIn,
+  can_skip_login: false,
+  last_login: null,
+  shot: false,
+  poll_ms: 120_000,
+  roster_ms: 60_000,
+  version,
+})
+
+export function createWebHost({ storage = undefined, openTab = openInNewTab, backend = null, base = '', fetchFn = undefined, releases = null, auth = null, version = '' } = {}) {
   const listeners = new Map()
   const on = (evt, fn) => {
     if (!listeners.has(evt)) listeners.set(evt, new Set())
@@ -66,6 +83,10 @@ export function createWebHost({ storage = undefined, openTab = openInNewTab, bac
     },
     store_load: ({ name }) => { const all = readStore(storage); return hasOwn(all, name) ? all[name] : null },
     store_save: ({ name, text }) => { writeStore(storage, { ...readStore(storage), [name]: String(text) }) },
+    startup_info: async () => { if (auth) await auth.boot(); return webStartupInfo({ signedIn: auth ? auth.status().signed_in : false, version }) },
+    auth_status: async () => { if (auth) await auth.boot(); const st = auth ? auth.status() : { signed_in: false, reason: '', failure: '' }; return { signed_in: st.signed_in, email: null, login_not_saved: false, notice: st.reason, failure: st.failure } },
+    auth_login: ({ provider }) => { if (!auth) throw webUnsupported(); return auth.login(provider) },
+    auth_logout: () => { if (!auth) throw webUnsupported(); return auth.logout() },
     settings_patch: ({ name, patch }) => { const all = readStore(storage); writeStore(storage, { ...all, [name]: mergePatch(hasOwn(all, name) ? all[name] : undefined, patch) }) },
   }
   const toBackend = async (cmd, args) => {
