@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { kitScopeDefs } from '../helpers/token-radius-scan-2105.mjs'
+import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
@@ -23,8 +24,12 @@ test('#5657 radius kitScopeDefs 共用出口：巢狀 @media 內的 :root 不算
 test('#5657 radius kitScopeDefs 已遷三支守門走共用出口、本地定義不再存在', () => {
   for (const name of ['token-radius-about-panel-2105', 'token-radius-account-card-2105', 'token-radius-choice-card-2105']) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
-    assert.ok(source.includes("kitScopeDefs, radiusDefinitions") && source.includes("from '../helpers/token-radius-scan-2105.mjs'"), name + ' 要從 token-radius-scan 匯入 kitScopeDefs')
-    assert.ok(!source.includes('const kitScopeDefs ='), name + ' 不得留本地 kitScopeDefs 定義')
-    assert.ok(source.includes("'kitScopeDefs'"), name + ' 的 BANNED_NAMES 要釘住 kitScopeDefs')
+    const lines = source.split('\n')
+    const importLine = lines.find(line => /^import \{[^}]*\bkitScopeDefs\b[^}]*\} from '\.\.\/helpers\/token-radius-scan-2105\.mjs'$/.test(line))
+    assert.ok(importLine, name + ' 要有一行真匯入從 token-radius-scan 匯入 kitScopeDefs')
+    const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
+    assert.ok(bannedLine && bannedLine.includes("'kitScopeDefs'"), name + ' 的 BANNED_NAMES 那行要釘住 kitScopeDefs')
+    const rest = lines.filter(line => line !== importLine).join('\n')
+    assert.ok(!boundNames(lexJs(rest).tokens).has('kitScopeDefs'), name + ' 不得在匯入行之外綁定 kitScopeDefs')
   }
 })
