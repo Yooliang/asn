@@ -48,7 +48,7 @@ test('通知：改單一開關不動其他；認不得的鍵忽略；摘要用�
 
 test('守門：樞紐用 notifyPlan 決定聲音與右下角通知，存檔寫 notify，不再有「音效」', () => {
   const js = jsSource('ui/pages/list/list.js')
-  assert.match(js, /const plan = notifyPlan\(n, \{ caps, notifyPrefs: notifyPrefs\.value, status: me\.status \}\)/)
+  assert.match(js, /const plan = notifyPlan\(n, \{ caps, notifyPrefs: notifyPrefs\.value, status: me\.status, browserOn: browserNotify\.isOn\(\), tabHidden: document\.visibilityState === 'hidden' \}\)/)
   assert.match(js, /if \(plan\.sound\) SOUNDS\[plan\.sound\]/)
   assert.match(js, /if \(plan\.toast \|\| \(n\.kind === 'context' && caps\.desktopToast\)\) notifyToast\(n, [^\n]*\{ recordOnly: !plan\.toast \}\)/)
   assert.match(js, /notify: notifyPrefs\.value, skin: skin\.value, frame:/)
