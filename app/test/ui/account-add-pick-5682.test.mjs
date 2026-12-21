@@ -6,6 +6,7 @@ import { reactive, rig } from '../helpers/narrow-sheet-rig.mjs'
 import { ADD_BUTTON_TEXT, ADD_PICK_TEXT, rosterView } from '../../ui/lib/account/account-roster.mjs'
 
 const { AsnAccountList } = await import('../../ui/parts/account-list.mjs')
+const { AsnAddPickDrawer } = await import('../../ui/parts/add-pick-drawer.mjs')
 const { useAddPick } = await import('../../ui/pages/list/use-add-pick.mjs')
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -13,13 +14,23 @@ const settle = async m => { for (let i = 0; i < 6; i++) { await new Promise(r =>
 const slots = { card: () => globalThis.Vue.h('li') }
 const VIEW = rosterView({ accounts: [] }, { now: Date.parse('2026-12-21T00:00:00Z') })
 
+function mountHost(P, addPick, events) {
+  const { h } = globalThis.Vue
+  const on = { onAdd: v => events.push(['add', v]), onAddPc: v => events.push(['add-pc', v]) }
+  const Host = { setup: () => () => h(AsnAccountList, { ...P, title: VIEW.title, addsDevice: true, addPick, ...on }, { ...slots, default: () => h(AsnAddPickDrawer, { addPick, vendors: P.vendors, ...on }) }) }
+  return mountComponent(Host)
+}
+
 async function setup(layout, { pick = true } = {}) {
   const t = rig()
   t.back.enter()
   const addPick = pick ? useAddPick(t.sheetNav) : null
-  const m = mountComponent(AsnAccountList, { layout, vendors: VIEW.vendors, title: VIEW.title, pairable: true, addsDevice: true, addPick }, { slots })
+  const P = reactive({ layout, vendors: VIEW.vendors, pairable: true })
+  const events = []
+  const m = mountHost(P, addPick, events)
   await settle(m)
-  return { ...t, m, addPick, end: closeAll(m, t) }
+  const emitted = name => events.filter(e => e[0] === name).map(e => [e[1]])
+  return { ...t, m, P, addPick, emitted, events, end: closeAll(m, t) }
 }
 const closeAll = (m, t) => async () => {
   m.unmount()
@@ -31,8 +42,8 @@ const items = m => m.findAll('.m-ops-item')
 
 test('接線標記：只有窄版清單頁把抽屜狀態交給設定面板，抽屜走共用外殼', () => {
   assert.match(read('ui/pages/list/list.html'), /<settings-panel v-if="narrowSet\.panel"[^>]*:add-pick="addPick"/)
-  assert.match(read('ui/lib/settings/settings-panel.mjs'), /<asn-account-list [^>]*:add-pick="addPick"/)
-  assert.match(read('ui/parts/add-pick-drawer.mjs'), /<asn-dialog layout="stack"/)
+  assert.match(read('ui/lib/settings/settings-panel.mjs'), /<asn-account-list [^>]*:add-pick="addPick"[^]*<asn-add-pick-drawer :add-pick="addPick"/)
+  assert.match(read('ui/parts/add-pick-drawer.mjs'), /<asn-dialog [^>]*layout="stack"/)
   assert.match(read('ui/pages/list/use-add-pick.mjs'), /bindSheetBack\(\{ record: 'add-pick'/)
 })
 
@@ -59,7 +70,7 @@ test('窄版：每列只有一個「＋」，按了才從下方升起抽屜，�
     assert.deepEqual(items(t.m).map(r => r.querySelector('.m-opt-t').textContent), ['一般設備', '雲端代理'])
     assert.deepEqual(items(t.m).map(r => r.querySelector('.m-opt-desc').textContent), [ADD_PICK_TEXT.notes.pc, ADD_PICK_TEXT.notes.agent])
     assert.equal(t.nav.sheet, 'add-pick')
-    assert.deepEqual(t.m.emitted('add'), []); assert.deepEqual(t.m.emitted('add-pc'), [])
+    assert.deepEqual(t.emitted('add'), []); assert.deepEqual(t.emitted('add-pc'), [])
   } finally { await t.end() }
 })
 
@@ -71,8 +82,8 @@ test('窄版：選「一般設備」才送出 add-pc、選「雲端代理」才�
       await t.m.trigger(t.m.find('[data-vendor="muse"] [data-addbar] button'), 'click'); await settle(t.m)
       await t.m.trigger(t.m.find(`[data-pick="${kind}"]`), 'click')
       t.flush(); await settle(t.m)
-      assert.deepEqual(t.m.emitted(event), [['muse']], kind)
-      assert.deepEqual(t.m.emitted(other), [], kind)
+      assert.deepEqual(t.emitted(event), [['muse']], kind)
+      assert.deepEqual(t.emitted(other), [], kind)
       assertNoEl(t.m, '.m-ops'); assert.equal(t.nav.sheet, '')
     } finally { await t.end() }
   }
@@ -92,7 +103,7 @@ test('窄版：取消鈕、點外面、系統返回鍵都能關抽屜，關掉�
       await close(t); t.flush(); await settle(t.m)
       assertNoEl(t.m, '.m-ops', name)
       assert.equal(t.nav.sheet, '', name)
-      assert.deepEqual(t.m.emitted('add'), [], name); assert.deepEqual(t.m.emitted('add-pc'), [], name)
+      assert.deepEqual(t.emitted('add'), [], name); assert.deepEqual(t.emitted('add-pc'), [], name)
     } finally { await t.end() }
   }
 })
@@ -107,16 +118,6 @@ test('字串出口：一般設備的字只有一份、說明純中文白話', ()
   for (const note of Object.values(ADD_PICK_TEXT.notes)) assert.doesNotMatch(note, /[A-Za-z]{4,}/)
 })
 
-async function hostSetup(layout) {
-  const t = rig()
-  t.back.enter()
-  const addPick = useAddPick(t.sheetNav)
-  const P = reactive({ layout, vendors: VIEW.vendors, pairable: true })
-  const Host = { setup: () => () => globalThis.Vue.h(AsnAccountList, { ...P, title: VIEW.title, addsDevice: true, addPick }, slots) }
-  const m = mountComponent(Host)
-  await settle(m)
-  return { ...t, m, P, addPick, end: closeAll(m, t) }
-}
 const quiet = async t => { for (let i = 0; i < 3; i++) { t.flush(); await settle(t.m) } }
 
 test('復原：抽屜開著時整份清單被拆掉（切到設備分頁、離開帳號頁、窄版轉寬版），狀態與返回記錄一起清掉，回來不會自己彈出', async () => {
@@ -127,14 +128,14 @@ test('復原：抽屜開著時整份清單被拆掉（切到設備分頁、離�
     t.m.unmount(); await quiet({ ...t, m: { nextTick: () => Promise.resolve() } })
     assert.equal(t.addPick.st.vendor, '')
     assert.equal(t.nav.sheet, '')
-    const again = mountComponent(AsnAccountList, { layout: 'stack', vendors: VIEW.vendors, title: VIEW.title, pairable: true, addsDevice: true, addPick: t.addPick }, { slots })
+    const again = mountHost(t.P, t.addPick, [])
     await settle(again)
     try { assertNoEl(again, '.m-ops', '回來時抽屜不會自己彈出') } finally { again.unmount() }
   } finally { await t.end() }
 })
 
 test('復原：同一份清單從窄版轉成寬版時抽屜關閉並清掉記錄', async () => {
-  const t = await hostSetup('stack')
+  const t = await setup('stack')
   try {
     await t.m.trigger(claudeAdd(t.m), 'click'); await settle(t.m)
     t.P.layout = 'split'; await quiet(t)
@@ -146,7 +147,7 @@ test('復原：同一份清單從窄版轉成寬版時抽屜關閉並清掉記�
 
 test('廠商中途不能再新增（不再可配對、或不在名單裡）：抽屜關閉，不會出現空標題', async () => {
   for (const change of [{ pairable: false }, { vendors: VIEW.vendors.filter(v => v.key !== 'claude') }]) {
-    const t = await hostSetup('stack')
+    const t = await setup('stack')
     try {
       await t.m.trigger(claudeAdd(t.m), 'click'); await settle(t.m)
       assert.equal(items(t.m).length, 2)
@@ -165,13 +166,13 @@ test('選定之後到跳頁完成之前，再按「＋」不會開第二個抽�
     await t.m.trigger(t.m.find('[data-pick="pc"]'), 'click')
     t.addPick.open('muse')
     assert.equal(t.addPick.st.vendor, '', '記錄還沒退完，不准再開')
-    assert.equal(t.m.emitted('add-pc').length, 0, '還沒跳頁')
+    assert.equal(t.emitted('add-pc').length, 0, '還沒跳頁')
     for (let i = 0; i < 20 && t.nav.sheet !== ''; i++) { t.flush(); if (t.nav.sheet === '') break; await new Promise(r => setTimeout(r, 0)) }
     assert.equal(t.nav.sheet, '')
     t.addPick.open('muse')
     assert.equal(t.addPick.st.vendor, '', '記錄退完、跳頁還沒發生的空檔也不准再開')
     await settle(t.m)
-    assert.deepEqual(t.m.emitted('add-pc'), [['claude']])
+    assert.deepEqual(t.emitted('add-pc'), [['claude']])
     t.addPick.open('muse'); await settle(t.m)
     assert.equal(t.addPick.st.vendor, 'muse', '跳頁完成後可以再開')
   } finally { await t.end() }
@@ -200,7 +201,7 @@ test('取消鈕寫「取消」，關掉後焦點回到被按的「＋」', async
     await t.m.trigger(plus, 'click'); await settle(t.m)
     assert.equal(t.m.find('.m-ops-cancel').textContent, '取消')
     await t.m.trigger(t.m.find('.m-ops-cancel'), 'click'); t.flush(); await settle(t.m)
-    assert.equal(document.activeElement, claudeAdd(t.m))
+    assert.ok(document.activeElement === claudeAdd(t.m))
   } finally { await t.end() }
 })
 

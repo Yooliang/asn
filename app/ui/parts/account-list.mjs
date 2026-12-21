@@ -1,14 +1,13 @@
 import { vendorIconSvg } from '../lib/roster/vendor-icons.mjs'
 import { ACCOUNT_LIST_TEXT, ADD_BUTTON_TEXT, ADD_PICK_TEXT, CLOUD_PAIR_VENDORS, accountAccordionOn } from '../lib/account/account-roster.mjs'
 import { AsnButton, AsnStatus } from '../lib/core/ui-kit.mjs'
-import { AsnAddPickDrawer } from './add-pick-drawer.mjs'
 import { useStack } from './layout.mjs'
 
 export const ACCOUNT_LIST_LAYOUTS = Object.freeze(['split', 'stack'])
 
 export const AsnAccountList = {
   name: 'AsnAccountList',
-  components: { AsnButton, AsnStatus, AsnAddPickDrawer },
+  components: { AsnButton, AsnStatus },
   props: {
     layout: { type: String, default: 'split' },
     vendors: { type: Array, default: () => [] },
@@ -50,10 +49,8 @@ export const AsnAccountList = {
       if (key && (!stack.value || !pickable(key))) props.addPick.close()
     })
     onBeforeUnmount(() => props.addPick?.close())
-    const pickLabel = computed(() => props.vendors.find(v => v.key === props.addPick?.st.vendor)?.label ?? '')
     const addClick = (b, v) => { if (b.event === 'pick') props.addPick.open(v.key); else emit(b.event, v.key) }
-    const choose = kind => props.addPick.choose(vendor => emit(kind === 'pc' ? 'add-pc' : 'add', vendor))
-    return { stack, pickLabel, addClick, choose, vendorIconSvg, accordion, isOpen, toggle, canAdd, adds, emptyText, T: ACCOUNT_LIST_TEXT }
+    return { stack, addClick, vendorIconSvg, accordion, isOpen, toggle, canAdd, adds, emptyText, T: ACCOUNT_LIST_TEXT }
   },
   template: `<section v-if="!stack" class="dv-my" :aria-label="title">
       <small v-if="empty">{{ empty }}</small>
@@ -86,6 +83,5 @@ export const AsnAccountList = {
         </ul>
       </div>
       <slot></slot>
-      <asn-add-pick-drawer v-if="addPick && addPick.st.vendor" :label="pickLabel" @pick="choose" @close="addPick.close()"></asn-add-pick-drawer>
     </section>`,
 }

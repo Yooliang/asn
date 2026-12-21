@@ -1433,6 +1433,15 @@
    "test": "test/ui/dialog-shell.test.mjs"
   },
   {
+   "key": "title|ui/parts/add-pick-drawer.mjs|<asn-dialog title=\"heading\">",
+   "kind": "title",
+   "file": "ui/parts/add-pick-drawer.mjs",
+   "anchor": "<asn-dialog title=\"heading\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/dialog-shell.test.mjs"
+  },
+  {
    "key": "title|ui/parts/cloud-claim.mjs|<asn-dialog class=\"cc-modal\" title=\"T.title\">",
    "kind": "title",
    "file": "ui/parts/cloud-claim.mjs",

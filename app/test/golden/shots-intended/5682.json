@@ -1,0 +1,20 @@
+{
+  "reason": "#5682 窄版帳號頁：每列右邊原本兩個鈕「＋一般設備」「＋雲端代理」改成一個「＋」，按下才升起抽屜選一般設備或雲端代理。差異只有廠商列右側的按鈕（兩個鈕變一個窄鈕）；名單與合併版面因為列頭不再換行，整體高度略縮、下方內容上移，沒有別處改動。抽屜本身沒有在這些畫面裡開著。",
+  "scenarios": [
+    "list-merged-280",
+    "list-merged-360",
+    "list-roster-gemini-360",
+    "list-drelogin-drawer-390",
+    "list-drelogin-pending-390",
+    "list-390-account-aero",
+    "list-390-account-modern",
+    "list-390-account-line",
+    "m-set-accounts-aero",
+    "m-set-accounts-modern",
+    "m-set-accounts-line",
+    "m-set-accounts-empty",
+    "list-set-narrow-accounts-aero",
+    "list-set-narrow-accounts-modern",
+    "list-set-narrow-accounts-line"
+  ]
+}
