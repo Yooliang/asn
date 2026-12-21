@@ -19,6 +19,7 @@ const TOKEN = 'header.payload.secret-signature'
 const NODE = 'n_abc123'
 const UUID1 = '11111111-1111-4111-8111-111111111111'
 const memory = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)) }, removeItem: k => { m.delete(k) } } }
+const until = async (cond, ms = 3000) => { const end = Date.now() + ms; while (!cond() && Date.now() < end) await new Promise(res => setTimeout(res, 2)); return cond() }
 const WEBP = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 1, 2, 3])
 
 function rig({ replies = {}, logs = [] } = {}) {
@@ -66,7 +67,7 @@ test('#4394 指令對照表：每個「對到後台」的指令打對動作名�
   for (const [cmd, args, action, method] of ROWS) {
     const r = rig({ replies: { attach_url: { json: { url: `${BASE}/file`, mime: 'image/webp', bytes: WEBP.length, name: 'a.webp' } }, tts: { mime: 'audio/mpeg' } } })
     r.host.invoke(cmd, args).catch(() => {})
-    await new Promise(res => setTimeout(res, 5))
+    await until(() => r.calls.length > 0)
     const call = r.calls[0]
     assert.ok(call, `${cmd} 沒打後台`)
     assert.deepEqual([call.action, call.method], [action, method], cmd)
@@ -193,14 +194,14 @@ test('#4394 在線回報：登入後立刻回報、之後每 60 秒一次、不�
   const win = { addEventListener: (e, f) => { listeners[e] = f }, removeEventListener: e => { delete listeners[e] } }
   const p = createPresence({ backend: r.backend, session: r.session, version: '0.3.54', screen: { visible: () => true, onVisibility: () => {} }, win, setTimer: c.set, clearTimer: c.clear, now: () => 1e9 })
   p.start()
-  await new Promise(res => setTimeout(res, 5))
+  await until(() => r.calls.length > 0)
   assert.equal(c.timers[0].ms, PRESENCE_MS)
   assert.equal(PRESENCE_MS, 60_000)
   const body = JSON.parse(r.calls[0].body)
   assert.deepEqual(Object.keys(body).sort(), ['foreground', 'status', 'version', 'window_name'])
   assert.equal(body.status, 'online')
   listeners.pagehide()
-  await new Promise(res => setTimeout(res, 5))
+  await until(() => r.calls.length > 1)
   const last = r.calls.at(-1)
   assert.deepEqual([last.action, JSON.parse(last.body).status, last.keepalive], ['asn_presence', 'offline', true])
   p.stop()
@@ -229,7 +230,7 @@ test('#4394 門鈴：斷線照退避重連（間隔倍增、有上限），連�
   const bell = createBell({ backend: r.backend, base: BASE, anon: 'anon key', emit: () => {}, onDown: n => down.push(n), makeSocket: u => new FakeSocket(u), setTimer: c.set, clearTimer: c.clear, setBeat: () => 1, clearBeat: () => {}, log: () => {} })
   bell.start()
   for (let i = 0; i < BELL_MAX_FAILURES; i += 1) {
-    await new Promise(res => setTimeout(res, 5))
+    await until(() => FakeSocket.all.length > i)
     const s = FakeSocket.all.at(-1)
     assert.equal(FakeSocket.all.length, i + 1)
     assert.equal(s.url, 'wss://relay.example.test/realtime/v1/websocket?apikey=anon%20key&vsn=1.0.0')
@@ -239,7 +240,7 @@ test('#4394 門鈴：斷線照退避重連（間隔倍增、有上限），連�
   assert.deepEqual(down, [BELL_MAX_FAILURES])
   assert.equal(c.timers.length, BELL_MAX_FAILURES - 1)
   bell.reconnect()
-  await new Promise(res => setTimeout(res, 5))
+  await until(() => FakeSocket.all.length > BELL_MAX_FAILURES)
   assert.equal(FakeSocket.all.length, BELL_MAX_FAILURES + 1)
 })
 
@@ -251,7 +252,7 @@ test('#4394 門鈴：入群後送心跳、收到門鈴就叫收信，種類不�
   const beats = []
   const bell = createBell({ backend: r.backend, base: BASE, anon: 'a', emit: (e, p) => rings.push([e, p]), onDown: () => {}, onUp: () => ups.push(1), makeSocket: u => new FakeSocket(u), setTimer: () => 1, clearTimer: () => {}, setBeat: f => { beats.push(f); return 1 }, clearBeat: () => {}, log: () => {} })
   bell.start()
-  await new Promise(res => setTimeout(res, 5))
+  await until(() => FakeSocket.all.length > 0)
   const s = FakeSocket.all[0]
   s.onopen()
   assert.equal(s.sent[0], joinFrame('relay-bell-x', 1))
@@ -277,18 +278,24 @@ test('#4394 網頁服務：登入才開在線回報與門鈴、登出就停並�
   const services = createWebServices({ backend: r.backend, session: r.session, base: BASE, anon: 'a', version: '0.3.54', screen: { visible: () => true, onVisibility: () => {} }, banner, emit: () => {}, win, bellDeps: { makeSocket: u => new FakeSocket(u), setTimer: f => { queueMicrotask(f); return 1 }, setBeat: () => 1, clearBeat: () => {}, log: () => {} } })
   assert.equal(r.calls.length, 0)
   r.session.setToken(TOKEN)
-  await new Promise(res => setTimeout(res, 20))
+  try {
+  await until(() => FakeSocket.all.length > 0 && r.calls.some(c => c.action === 'asn_presence'))
   assert.ok(r.calls.some(c => c.action === 'asn_presence') && r.calls.some(c => c.action === 'whoami'))
   assert.equal(FakeSocket.all.length > 0, true)
   let guard = 0
-  while (!shown.some(x => x[0] === BELL_BANNER_KEY) && guard++ < BELL_MAX_FAILURES + 2) { FakeSocket.all.at(-1).onclose(); await new Promise(res => setTimeout(res, 5)) }
+  while (!shown.some(x => x[0] === BELL_BANNER_KEY) && guard++ < BELL_MAX_FAILURES + 2) {
+    const n = FakeSocket.all.length
+    FakeSocket.all.at(-1).onclose()
+    await until(() => FakeSocket.all.length > n || shown.some(x => x[0] === BELL_BANNER_KEY))
+  }
   const warn = shown.find(x => x[0] === BELL_BANNER_KEY)
   assert.deepEqual([warn[1], warn[2]], ['warn', '重新連線'])
   const before = FakeSocket.all.length
   warn[3]()
-  await new Promise(res => setTimeout(res, 10))
+  await until(() => FakeSocket.all.length > before)
   assert.equal(FakeSocket.all.length, before + 1)
-  r.session.clearToken()
+  } finally { r.session.clearToken() }
+  assert.equal(FakeSocket.all.at(-1).closed, true)
   assert.equal(shown.at(-1)[0], 'withdraw')
   assert.equal(services.bell.failures() >= 0, true)
 })
