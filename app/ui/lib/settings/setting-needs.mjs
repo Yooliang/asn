@@ -50,6 +50,7 @@ export const ITEM_NEEDS = build(
   group([], 'replace-pick', 'replace-do', 'replace-keep'),
   group([], 'known-forget', 'known-restore', 'known-refresh'),
   group([], 'roster-refresh'),
+  group([], 'app.web-idle'),
   group(['hostAgents'], 'known-login-ok'),
   group(['taskManager'], 'tm-open', 'tm-close', 'tm-ask', 'tm-cancel', 'tm-confirm', 'tm-wake', 'tm-adopt', 'tm-view', 'tm-handover', 'tm-restart-ask', 'tm-restart-cancel', 'tm-restart-confirm'),
   group([], 'row-switch'),
