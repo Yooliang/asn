@@ -33,7 +33,7 @@ const dist = async () => {
   return built
 }
 const filesOf = dir => listFiles(dir).map(f => path.relative(dir, f).split(path.sep).join('/'))
-const textOf = (dir, rel) => fs.readFileSync(path.join(dir, rel), 'utf8')
+const textOf = (dir, rel) => fs.readFileSync(path.join(dir, rel), 'utf8').replace(/\r\n/g, '\n')
 
 const policy = () => {
   const value = hostingHeaders(readHosting()).find(h => h.key === 'Content-Security-Policy')?.value ?? ''
@@ -70,7 +70,7 @@ test('#4395 預先編譯：輸出用不含編譯器的 Vue，頁面沒有行內�
   const full = read('app/ui/vendor/vue.global.prod.js')
   assert.ok(runtime.length < full.length - 30000, '網頁版的 Vue 要比桌面版少一整個編譯器')
   assert.ok(runtime.includes('registerRuntimeCompiler'))
-  assert.equal(runtime, fs.readFileSync(path.join(repoRoot, 'app', 'node_modules', 'vue', 'dist', 'vue.runtime.global.prod.js'), 'utf8'), '放的是套件原樣的執行期版本')
+  assert.equal(runtime, fs.readFileSync(path.join(repoRoot, 'app', 'node_modules', 'vue', 'dist', 'vue.runtime.global.prod.js'), 'utf8').replace(/\r\n/g, '\n'), '放的是套件原樣的執行期版本')
   const html = textOf(out, LIST_PAGE)
   assert.deepEqual([...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>/g)].map(m => m[0]), [], '頁面不能有行內腳本')
   assert.doesNotMatch(html, /\son[a-z]+\s*=/i, '頁面不能有行內事件')
@@ -127,6 +127,9 @@ test('#4395 網頁版安全政策：script-src 只有自己、沒有 unsafe-eval
   assert.deepEqual(p['object-src'], ["'none'"])
   assert.deepEqual(p['base-uri'], ["'self'"])
   assert.deepEqual(p['default-src'], ["'self'"])
+  assert.deepEqual(p['media-src'], ["'self'", 'blob:'])
+  assert.deepEqual(p['form-action'], ["'none'"])
+  assert.deepEqual(p['style-src'], ["'self'", "'unsafe-inline'"])
   assert.ok(!JSON.stringify(p).includes('unsafe-eval'))
   assert.ok(!Object.values(p).flat().includes('*') && !Object.values(p).flat().some(v => /^https?:$/.test(v)))
   const hosting = readHosting()
@@ -134,6 +137,15 @@ test('#4395 網頁版安全政策：script-src 只有自己、沒有 unsafe-eval
   assert.equal(hosting.public, 'dist')
   assert.deepEqual(hosting.redirects, [{ source: '/', destination: '/pages/list/list.html', type: 302 }])
   assert.equal(fs.readFileSync(new URL('../../../site_demo/firebase.json', import.meta.url), 'utf8').includes("'unsafe-eval'"), true, 'demo 站照舊（對照組）')
+})
+
+test('#4395 網頁版工作不能被放過：web-app 工作沒有 continue-on-error，建置與檢查兩步都不吞失敗', () => {
+  const wf = read('.github/workflows/asn-ui-shots.yml')
+  const job = wf.slice(wf.indexOf('\n  web-app:'), wf.indexOf('\n  web-preview-gate:'))
+  assert.ok(job.includes('node site_webapp/check.mjs') && job.includes('node site_webapp/build.mjs'))
+  assert.doesNotMatch(job, /continue-on-error/)
+  assert.doesNotMatch(job, /\|\|\s*(true|:|exit 0)/)
+  assert.doesNotMatch(job, /set \+e/)
 })
 
 test('#4395 建置不把站外網址改成示範網址：後端網址與外部連結原樣留著，後端網址檔放真的網址', async () => {
