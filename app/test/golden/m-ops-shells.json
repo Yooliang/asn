@@ -1,20 +1,5 @@
 {
-  "shells": {
-    "ui/pages/list/list.html": {
-      "m-ops": 1,
-      "m-ops-panel": 1
-    },
-    "ui/parts/known-peers.mjs": {
-      "m-ops": 1,
-      "m-ops-panel": 1
-    },
-    "ui/parts/phone-frame.mjs": {
-      "m-ops": 1,
-      "m-ops-panel": 1
-    }
-  },
-  "noLayout": {
-    "ui/parts/known-peers.mjs": 1
-  },
+  "shells": {},
+  "noLayout": {},
   "handBack": []
 }

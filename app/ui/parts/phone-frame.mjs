@@ -2,6 +2,7 @@ import { LineIcon, itemIcon, isDangerItem } from '../lib/chat/line-icons.mjs'
 import { emo } from '../lib/chat/text.mjs'
 import { UsageIcon } from '../lib/usage/usage-bar.mjs'
 import { AsnButton, AsnNote } from '../lib/core/ui-kit.mjs'
+import { AsnDialog } from '../lib/core/dialog.mjs'
 
 export const AsnPhoneTabs = {
   name: 'AsnPhoneTabs',
@@ -99,8 +100,7 @@ export const AsnPhoneChatHead = {
 }
 
 export const PHONE_OPS_TEMPLATE = `
-<div class="m-ops" @click.self="$emit('close')">
-  <section class="m-ops-panel" role="dialog" aria-modal="true" :aria-label="view.title">
+<asn-dialog layout="stack" :title="view.title" @close="$emit('close')">
     <h2 class="m-ops-h">{{ view.title }}</h2>
     <template v-if="menu">
     <button v-if="view.usage" type="button" class="m-ops-item usage-menu-item" @click="$emit('pick', { kind: 'usage', key: 'usage' })"><usage-icon class="mi-ic" name="coin"></usage-icon><span class="m-opt-t">{{ view.usage.label }}</span></button>
@@ -111,12 +111,11 @@ export const PHONE_OPS_TEMPLATE = `
     <asn-button class="m-ops-cancel" @click="$emit('close')">取消</asn-button>
     </template>
     <slot v-else></slot>
-  </section>
-</div>`
+</asn-dialog>`
 
 export const AsnPhoneOpsSheet = {
   name: 'AsnPhoneOpsSheet',
-  components: { LineIcon, UsageIcon, AsnButton, AsnNote },
+  components: { LineIcon, UsageIcon, AsnButton, AsnNote, AsnDialog },
   props: {
     view: { type: Object, required: true },
     pin: { type: Object, default: null },
