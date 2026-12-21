@@ -4,6 +4,7 @@ import { webUnsupported, webUnsupportedError } from './web-errors.mjs'
 import { groupRequest } from './web-requests.mjs'
 import { bytesBase64, fetchAttachment, sendAttachment } from './web-attach.mjs'
 import { sendBody } from './web-requests.mjs'
+import { WEB_WINDOW_NAME } from './web-presence.mjs'
 
 export const WEB_STORE_KEY = 'asnWebStore'
 
@@ -50,8 +51,6 @@ function mergePatch(text, patch) {
   for (const [k, v] of Object.entries(patch ?? {})) { if (v === null) delete cur[k]; else setOwn(cur, k, v) }
   return JSON.stringify(cur)
 }
-
-export const WEB_WINDOW_NAME = '網頁版'
 
 export const webStartupInfo = ({ signedIn, version }) => ({
   node: '',

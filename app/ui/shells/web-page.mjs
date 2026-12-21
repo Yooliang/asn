@@ -1,6 +1,8 @@
+import { sessionStore } from '../lib/settings/local-prefs.mjs'
+
 export function browserPage(win = globalThis) {
   return {
-    session: win.sessionStorage,
+    session: sessionStore(),
     search: () => win.location.search,
     origin: () => win.location.origin,
     pathname: () => win.location.pathname,
