@@ -340,7 +340,7 @@ const truthy = v => { if (isMulti(v)) { const ts = v.values.map(truthy); return 
     if (['typeof', 'void', 'delete', 'await', 'yield'].includes(word)) { ident(); const delegate = word === 'yield' && eat('*'); const operand = word === 'yield' ? parseAssign() : parseUnary()
       if (word === 'yield') { const frame = ctx.yieldStack[ctx.yieldStack.length - 1]; if (frame) { const items = delegate ? iterate(operand.v) : null; if (items) frame.values.push(...items); else frame.values.push(operand.v) }; return node(UNKNOWN) }
       if (word === 'await') return node(isMark(operand.v, 'promise') ? operand.v.value : operand.v)
-      if (word === 'typeof') return node(multiOf(expand(operand.v).map(one => one === UNKNOWN ? UNKNOWN : isMark(one, 'fn') || isMark(one, 'builtin') || isMark(one, 'method') ? 'function' : one === null ? 'object' : typeof one)))
+      if (word === 'typeof') { if (operand.ref?.identName && !env.has(operand.ref.identName) && !NAMESPACES.has(operand.ref.identName) && !BUILTINS.has(operand.ref.identName) && !['globalThis', 'window', 'self', 'global', 'undefined', 'NaN', 'Infinity'].includes(operand.ref.identName)) return node('undefined'); return node(multiOf(expand(operand.v).map(one => one === UNKNOWN ? UNKNOWN : isMark(one, 'fn') || isMark(one, 'builtin') || isMark(one, 'method') ? 'function' : one === null ? 'object' : typeof one))) }
       if (word === 'void') return node(undefined); if (word === 'delete') { if (operand.ref && !operand.ref.identName) {
         if (isMark(operand.ref.obj, 'ns') && operand.ref.obj.identName === 'Global') env.delete(String(operand.ref.key))
         else if (isPlain(operand.ref.obj) || Array.isArray(operand.ref.obj)) delete operand.ref.obj[operand.ref.key] }
