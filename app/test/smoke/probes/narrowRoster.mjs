@@ -22,7 +22,7 @@ export const narrowRosterProbeSource = () => `(async () => { try {
   for (let i = 0; i < 80 && heads.length < 3; i++) { heads = [...document.querySelectorAll('#app.win .list-pane .list .g-head')].filter(vis).map(e => e.textContent.trim()); if (heads.length < 3) await sleep(100) }
   const W = window.innerWidth, list = document.querySelector('#app.win .list-pane .list');
   if (!heads.some(t => t.includes('群組對話（1）'))) return { ok: false, why: '寬 ' + W + '：名單沒有「群組對話（1）」分區：' + heads.join('／') };
-  if (!heads.some(t => t.includes('辦公室')) || !heads.some(t => t.includes('書房電腦'))) return { ok: false, why: '寬 ' + W + '：名單沒有列出各設備分區：' + heads.join('／') };
+  if (!heads.some(t => t.includes('釘選（3）')) || !heads.some(t => t.includes('書房電腦'))) return { ok: false, why: '寬 ' + W + '：名單沒有列出釘選與各設備分區：' + heads.join('／') };
   const rows = [...list.querySelectorAll('.buddy')].filter(vis);
   const room = rows.find(r => r.querySelector('.b-nick')?.textContent.trim() === '產品小組');
   if (!room) return { ok: false, why: '寬 ' + W + '：群組對話分區沒有「產品小組」' };

@@ -330,7 +330,7 @@ button,input,select,textarea{color:inherit}
 .launch-picker button.off{color:var(--muted)}
 .launch-picker .menu-sep{border-top-color:var(--line, #c9d8e8)}
 .pdevice{border-color:var(--line);background:var(--panel-soft)}
-.g-head{background:none;color:var(--title-fg)}
+.g-head{background:#ebedf0;color:var(--title-fg)}
 .caret{color:var(--muted)}
 .buddy{border-color:transparent;background:none}
 .buddy.offline .b-nick{color:var(--muted)}
