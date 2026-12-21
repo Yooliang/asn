@@ -28,7 +28,7 @@ test('靜態：兩個函式各只把同一份種類清單加上 headless，其�
   ])
   assert.equal(defOf(down, 'asn_relay_send_core'), defOf(read(PREV_SEND), 'asn_relay_send_core'))
   assert.equal(defOf(down, 'asn_relay_asn_presence_set'), defOf(read(PREV_SET), 'asn_relay_asn_presence_set'))
-  assert.match(down, /update relay\.asn_presence set kind = null where kind = 'headless';/)
+  assert.match(down, /lock table relay\.asn_presence in share row exclusive mode;\nupdate relay\.asn_presence set kind = null where kind = 'headless';/)
   assert.match(sql, /^begin;$/m); assert.match(sql, /^commit;$/m)
   assert.doesNotMatch(sql, /^\s*grant execute on function public\.asn_relay_send_core/im)
   assert.match(sql, /grant execute on function public\.asn_relay_asn_presence_set\(text, text, text, text, text, boolean, text, text\) to service_role;/)
@@ -69,8 +69,8 @@ async function world(upTo = null) {
   const q = async (t, a) => (await db.query(t, a)).rows
   const node = (id, o = {}) => db.query(
     `insert into relay.nodes(id, name, key_hash, bell_topic, kind, role, platform, tenant_id, owner_user, status, machine)
-     values ($1, $1, $2, $3, 'other', 'member', $4, $5, $6, 'active', 'm')`,
-    [id, 'k-' + id, 'bell-' + id, o.platform ?? null, T1, U1])
+     values ($1, $1, $2, $3, 'other', $7, $4, $5, $6, 'active', 'm')`,
+    [id, 'k-' + id, 'bell-' + id, o.platform ?? null, T1, U1, o.role ?? 'member'])
   const report = async (n, kind = null) => (await q(`select public.asn_relay_asn_presence_set($1, $2, '0.3.54', 'online', null, null, $3, null) r`, [n, n + '-ASN', kind]))[0].r
   const alias = (await q(`select public.asn_person_alias($1) a`, [U1]))[0].a
   const send = async (from, to, agent = null) => (await q(`select public.asn_relay_send_core($1, '寄件窗', $2, $3, '內文', null) r`, [from, to, agent]))[0].r
@@ -89,8 +89,8 @@ async function scenarios() {
       assert.equal(r.fanout, 1)
       assert.deepEqual((await w.rows()).map(x => [x.to_node, x.to_agent]), [['PC', 'PC-ASN']])
     },
-    '只有無視窗版在線：不分送給它，留一列給第一台節點': async w => {
-      await w.node('AI'); await w.node('HL', { platform: 'linux' })
+    '只有無視窗版在線：不分送給它，留一列給擁有者節點': async w => {
+      await w.node('AI', { role: 'owner' }); await w.node('HL', { platform: 'linux' })
       await w.report('HL', 'headless')
       const r = await w.send('AI', w.alias)
       assert.equal(r.fanout, 0)

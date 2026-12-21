@@ -117,7 +117,9 @@ const SPOOL_FILE: &str = "window-spool.json";
 
 impl Relay {
     pub fn set_presence_kind(&self, kind: &'static str) {
-        let _ = self.presence_kind.set(kind);
+        if self.presence_kind.set(kind).is_err() {
+            self.log_line(&format!("presence kind already set, ignoring {kind}"));
+        }
     }
 }
 

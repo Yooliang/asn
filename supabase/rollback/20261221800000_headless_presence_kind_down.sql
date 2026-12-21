@@ -1,5 +1,6 @@
 begin;
 
+lock table relay.asn_presence in share row exclusive mode;
 update relay.asn_presence set kind = null where kind = 'headless';
 alter table relay.asn_presence drop constraint if exists asn_presence_kind_check;
 alter table relay.asn_presence add constraint asn_presence_kind_check check (kind is null or kind in ('cloud-agent-node', 'cloud-agent-python', 'muse'));
