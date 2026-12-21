@@ -225,3 +225,62 @@ test('#4400 設備頁：有後端可以呼叫的畫面（電腦、手機、網�
     } finally { m.unmount() }
   } finally { setHost(before) }
 })
+
+test('#4400 網頁版後台失敗不把內部細節印到畫面：狀態碼、動作名、後台代號、英文例外、不是 JSON 的回應都換成白話，原文進 log', async () => {
+  const cases = [
+    ['400', 400, { error: 'bad_request' }],
+    ['404', 404, { error: 'not_found' }],
+    ['500', 500, { error: 'internal' }],
+    ['不是 JSON', 502, null],
+  ]
+  for (const [name, status, json] of cases) {
+    const calls = []
+    const fetchFn = async url => {
+      calls.push(new URL(url).searchParams.get('action'))
+      return { ok: false, status, headers: { get: () => 'text/html' }, json: async () => { if (json === null) throw new SyntaxError('Unexpected token <'); return json }, text: async () => '' }
+    }
+    const store = new Map()
+    const session = createWebSession({ storage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => { store.set(k, String(v)) }, removeItem: k => { store.delete(k) } } })
+    session.setToken('header.payload.secret-signature')
+    const logs = []
+    const backend = createBackend({ base: 'https://relay.example/fn', session, fetchFn, log: (...a) => logs.push(a.join(' ')) })
+    const host = createWebHost({ storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} }, backend, base: 'https://relay.example/fn', fetchFn })
+    const api = makeWebSessionsApi((cmd, args) => host.invoke(cmd, args))
+    const state = newWebSessionsState()
+    const flow = createWebSessions({ state, api, log: (...a) => logs.push(a.join(' ')) })
+    await flow.load()
+    assert.equal(state.error, WEB_SESSIONS_TEXT.readFailed, name)
+    state.raw = RAW
+    flow.ask(OTHER)
+    await flow.logout(OTHER)
+    assert.equal(state.error, WEB_SESSIONS_TEXT.failed, name)
+    assert.doesNotMatch(state.error, /HTTP|web_|bad_request|internal|not_found|\d{3}/, name)
+    assert.ok(logs.join('\n').includes(String(status)), `${name} 原文要進 log`)
+  }
+})
+
+test('#4400 錯誤白話：中文說明照樣顯示，夾英文代號或狀態碼的中文也不放過，英文例外與空字串換成預設句', async () => {
+  const cases = [
+    [new Error('尚未登入，請先登入'), '尚未登入，請先登入'],
+    [new Error('連線失敗：連不上 ASN，請檢查網路'), '連線失敗：連不上 ASN，請檢查網路'],
+    [new Error('網頁版不能做這件事'), '網頁版不能做這件事'],
+    [new Error('web_logout_node HTTP 500 internal'), 'X'],
+    [new Error('登出失敗 HTTP 500'), 'X'],
+    [new Error('登出失敗 [auth:bad_request]'), 'X'],
+    [new Error('登出失敗 HTTP 錯誤'), 'X'],
+    [new Error('登出失敗 web_logout_node'), 'X'],
+    [new TypeError('Failed to fetch'), 'X'],
+    [new Error('登出失敗 TypeError'), 'X'],
+    ['Network request failed', 'X'],
+    [new Error(''), 'X'],
+    [{}, 'X'],
+  ]
+  for (const [e, want] of cases) {
+    const t = flowOf({ fail: { logout: e } })
+    await t.flow.load()
+    t.flow.ask(OTHER)
+    t.state.raw = RAW
+    await t.flow.logout(OTHER)
+    assert.equal(t.state.error, want === 'X' ? WEB_SESSIONS_TEXT.failed : want, String(e?.message ?? e))
+  }
+})

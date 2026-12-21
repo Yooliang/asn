@@ -1,5 +1,5 @@
 import { agoText } from '../account/cloud-invite.mjs'
-import { msgOf, plainMessage } from '../notice/plain-errors.mjs'
+import { msgOf, plainChineseError, stripCode } from '../notice/plain-errors.mjs'
 import { trimmed as str } from '../core/value.mjs'
 import { webSessionsApi } from '../core/tauri.mjs'
 
@@ -23,6 +23,8 @@ export const WEB_SESSIONS_TEXT = Object.freeze({
 
 export const ALL_KEY = '*'
 
+const INTERNAL_DETAIL = /\bHTTP\b|\b\d{3}\b|\b[a-z]+_[a-z_]+\b|\[[a-z]+:[a-z_]+\]|[A-Za-z]{3,}Error|\bundefined\b|\bnull\b/i
+
 export function sessionsView(raw, now = Date.now()) {
   const list = Array.isArray(raw?.sessions) ? raw.sessions : []
   return list
@@ -39,7 +41,10 @@ export const newWebSessionsState = () => ({ raw: null, busy: '', ask: '', error:
 
 export function createWebSessions({ state, api = webSessionsApi, log = console.info, now = () => Date.now() }) {
   const view = () => sessionsView(state.raw, now())
-  const text = (e, fallback) => plainMessage(e, fallback)
+  const text = (e, fallback) => {
+    const plain = plainChineseError(stripCode(msgOf(e)), fallback)
+    return INTERNAL_DETAIL.test(plain) ? fallback : plain
+  }
   async function load() {
     if (state.busy) return false
     state.busy = 'load'; state.error = ''
