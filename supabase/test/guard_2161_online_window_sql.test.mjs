@@ -32,6 +32,7 @@ const ALLOW = [
   '20261208170000_reserved_name_fn.sql',
   // #2161 第④塊：asn_relay_partner_op 整支照上一版重寫、只換喚醒的在線判斷；本體裡改名撞名的 done_at（剛改好名的窗，不是在線門檻）沿用上一版原本的 interval '3 minutes'，一字不改。在線門檻都已用 relay.online_window()
   '20261208190000_node_online_rule.sql',
+  '20261221550000_web_allows.sql',
 ]
 
 /** 剝掉 SQL 註解（`--` 到行尾、區塊註解），但保留單引號字串內的內容（字串裡的 -- 不是註解）。 */
