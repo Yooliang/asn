@@ -259,9 +259,40 @@ jobs:
         shell: bash
         run: node site_demo/check.mjs --skin ${{ matrix.skin }}
 
+  web-app:
+    name: 網頁版建置與瀏覽器檢查
+    needs: changes
+    if: needs.changes.outputs.preview == 'true' && (github.event_name == 'pull_request' || github.event_name == 'push')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+
+      - name: 安裝依賴
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd app && npm ci --ignore-scripts)
+
+      - name: 產生 ui/vendor
+        shell: bash
+        run: node release/prep.mjs
+
+      - name: 建網頁版
+        shell: bash
+        run: node site_webapp/build.mjs
+
+      - name: 網頁版瀏覽器檢查
+        shell: bash
+        run: node site_webapp/check.mjs
+
   web-preview-gate:
     name: 預覽站瀏覽器檢查
-    needs: [changes, web-preview]
+    needs: [changes, web-preview, web-app]
     if: always() && (github.event_name == 'pull_request' || github.event_name == 'push')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -272,6 +303,7 @@ jobs:
           CHANGES: ${{ needs.changes.result }}
           PREVIEW: ${{ needs.changes.outputs.preview }}
           CHECK: ${{ needs.web-preview.result }}
+          APP_CHECK: ${{ needs.web-app.result }}
         run: |
           echo "判斷結果：$CHANGES、是否跑預覽站檢查：$PREVIEW、三套外觀結果：$CHECK"
           if [ "$CHANGES" != "success" ]; then
@@ -280,8 +312,10 @@ jobs:
           fi
           if [ "$PREVIEW" = "true" ]; then
             [ "$CHECK" = "success" ] || { echo "預覽站檢查結果不是 success（$CHECK）"; exit 1; }
+            [ "$APP_CHECK" = "success" ] || { echo "網頁版檢查結果不是 success（$APP_CHECK）"; exit 1; }
           elif [ "$PREVIEW" = "false" ]; then
             [ "$CHECK" = "skipped" ] || { echo "沒動到預覽站卻不是略過（$CHECK）"; exit 1; }
+            [ "$APP_CHECK" = "skipped" ] || { echo "沒動到預覽站卻不是略過（網頁版 $APP_CHECK）"; exit 1; }
             echo "沒動到預覽站範圍，略過預覽站檢查"
           else
             echo "無法辨識的判斷輸出：$PREVIEW"

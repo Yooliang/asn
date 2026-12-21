@@ -10,7 +10,7 @@ export const STATUSES = ["online", "away", "busy", "offline"] as const;
 export type AsnStatus = (typeof STATUSES)[number];
 export const PLATFORMS = ["linux", "windows", "macos", "android", "ios"] as const;
 
-export const KINDS = ["cloud-agent-node", "cloud-agent-python", "muse"] as const;
+export const KINDS = ["cloud-agent-node", "cloud-agent-python", "muse", "headless"] as const;
 export type AsnKind = (typeof KINDS)[number];
 export const UPDATE_STATES = ["current", "available", "failed"] as const;
 export type UpdateState = (typeof UPDATE_STATES)[number];

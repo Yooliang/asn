@@ -17,10 +17,10 @@ test('#2304 手機的語音設定在「提醒與聲音」那一列，摘要寫�
   assert.match(row.summary, /自動念：開/)
 })
 
-test('#2304 手機語音頁有自動念、聲音、試聽、語音輸入語言與麥克風狀態，電腦另有模型與下載，網頁沒有', () => {
+test('#2304 手機語音頁有自動念、聲音、試聽、語音輸入語言與麥克風狀態，電腦另有模型與下載，網頁只有聲音與自動念', () => {
   assert.deepEqual(voiceItems(capsAndroid).map(i => i.kind), ['voice', 'auto', 'preview', 'sttLang', 'mic'])
   assert.deepEqual(voiceItems(capsDesktop).map(i => i.kind), ['voice', 'auto', 'sttLang', 'sttModel', 'install'])
-  assert.deepEqual(voiceItems(capsWeb), [])
+  assert.deepEqual(voiceItems(capsWeb).map(i => i.kind), ['voice', 'auto'])
   assert.match(VOICE_PANEL_TEXT.phoneStt, /沒有自動判斷/)
   assert.match(VOICE_PANEL_TEXT.phoneStt, /可能會經過手機廠商的服務/)
   const panel = src('parts/voice-panel.mjs')

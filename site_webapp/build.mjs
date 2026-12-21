@@ -1,0 +1,83 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { writeFileDeep } from '../build/lib/file-out.mjs'
+import { isMainScript, repoRoot } from '../build/lib/root.mjs'
+import { listFiles } from '../build/lib/scan-files.mjs'
+import { GENERIC_FORBIDDEN } from '../build/lib/scan-names.mjs'
+import { buildSite, readWithRef } from '../build/lib/site-build.mjs'
+import { assertAllCollected, collectUiTemplates, loadVueTools, ROOT_RENDER_NAME, splitRoot, TEMPLATE_FILE, templatesScript, uncollectedLiterals } from '../build/lib/precompile-templates.mjs'
+import { relayUrlSource } from '../build/lib/relay-url.mjs'
+import { RELAY_URL_FILE } from '../build/lib/vendor-files.mjs'
+import { ANON_KEY, RELAY_URL } from '../shared/backend-config.mjs'
+import { WEB_CONFIG_FILE, webConfigSource } from '../build/lib/web-config.mjs'
+import { insertWebBoot } from '../app/ui/lib/web/web-boot-tag.mjs'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+export const DIST = path.join(here, 'dist')
+
+export const LEFT_OUT_PAGES = Object.freeze(['askpass', 'chat', 'login', 'onboard', 'panel', 'setup-progress', 'shot', 'toast'])
+export const LIST_PAGE = 'pages/list/list.html'
+export const LIST_SCRIPT = 'pages/list/list.js'
+export const VUE_FILE = 'vendor/vue.global.prod.js'
+export const WEBAPP_FORBIDDEN = Object.freeze(GENERIC_FORBIDDEN.filter(r => r.label !== '站外網址'))
+
+const ROOT_OPTION = 'const app = createApp({'
+const VUE_TAG = '<script src="../../vendor/vue.global.prod.js"></script>'
+const TEMPLATES_TAG = `<script src="../../${TEMPLATE_FILE}"></script>`
+
+const leftOut = rel => {
+  const parts = rel.split(path.sep)
+  return parts[0] === 'pages' && LEFT_OUT_PAGES.includes(parts[1])
+}
+
+export const prepareListPage = html => {
+  if (!html.includes(VUE_TAG)) throw new Error('list.html 找不到載入 Vue 的那一行，網頁版樣板沒地方接')
+  const { inner, html: emptied } = splitRoot(html)
+  return { rootTemplate: inner, html: insertWebBoot(emptied.replace(VUE_TAG, `${VUE_TAG}\n${TEMPLATES_TAG}`)) }
+}
+
+export const prepareListScript = source => {
+  if (source.split(ROOT_OPTION).length !== 2) throw new Error('list.js 找不到唯一的根元件宣告，網頁版接不上預先編譯的根畫面')
+  return source.replace(ROOT_OPTION, `${ROOT_OPTION}\n  render: globalThis.${ROOT_RENDER_NAME},`)
+}
+
+const copyUi = (ui, to) => {
+  for (const file of listFiles(ui)) {
+    const rel = path.relative(ui, file)
+    if (!leftOut(rel)) writeFileDeep(path.join(to, rel), fs.readFileSync(file))
+  }
+}
+
+export const buildWebapp = async ({ repo = repoRoot, out = DIST, ref = '', prep = true, log = console.log } = {}) => buildSite({
+  repo, out, ref, prep, offsite: false,
+  tmpName: 'asn-webapp-',
+  loadRules: async () => ({ renames: [], forbidden: WEBAPP_FORBIDDEN }),
+  write: async ({ staging, built }) => {
+    const ui = path.join(staging, 'app', 'ui')
+    const { compiler, runtimeFile } = loadVueTools(repo)
+    const { templates, failed } = collectUiTemplates({ ui, repo })
+    const missing = uncollectedLiterals({ ui, templates })
+    assertAllCollected({ missing, failed })
+    const page = prepareListPage(fs.readFileSync(path.join(ui, LIST_PAGE), 'utf8'))
+    copyUi(ui, built)
+    writeFileDeep(path.join(built, LIST_PAGE), page.html)
+    writeFileDeep(path.join(built, LIST_SCRIPT), prepareListScript(fs.readFileSync(path.join(ui, LIST_SCRIPT), 'utf8')))
+    writeFileDeep(path.join(built, TEMPLATE_FILE), templatesScript({ compiler, templates, rootTemplate: page.rootTemplate }))
+    writeFileDeep(path.join(built, VUE_FILE), fs.readFileSync(runtimeFile))
+    writeFileDeep(path.join(built, 'vendor', RELAY_URL_FILE), relayUrlSource(RELAY_URL))
+    writeFileDeep(path.join(built, 'vendor', WEB_CONFIG_FILE), webConfigSource({ relayUrl: RELAY_URL, anonKey: ANON_KEY, version: JSON.parse(fs.readFileSync(path.join(staging, 'app', 'package.json'), 'utf8')).version }))
+    log(`網頁版樣板：預先編譯 ${templates.length} 份加根畫面`)
+    return { templates: templates.length }
+  },
+})
+
+if (isMainScript(import.meta.url)) {
+  try {
+    const { templates } = await buildWebapp({ ref: readWithRef(process.argv.slice(2), 'node site_webapp/build.mjs [--with <分支>]') })
+    console.log(`建好了：${DIST}（預先編譯樣板 ${templates + 1} 份）`)
+  } catch (e) {
+    console.error(e.message)
+    process.exitCode = 1
+  }
+}

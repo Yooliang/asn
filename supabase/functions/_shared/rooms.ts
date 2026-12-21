@@ -246,11 +246,9 @@ export function wakeFromStored(info: StoredWake, selfKey: string): { for_me: boo
 
 export type RoomDeps = {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: Json; error: unknown }>;
-  ring: (topic: string) => Promise<void>;
+  ring: (topic: string, payload?: Record<string, unknown>) => Promise<void>;
   rosterHas: (node: string, agent: string) => Promise<boolean>;
-  /** 選填：訊息寫入後、敲門鈴前呼叫（附件在這裡綁到訊息，收信端一響就看得到附件） */
   beforeRing?: (seq: number) => Promise<void>;
-  /** 選填：叫醒順位的排序判斷（#230，Jev）；沒給或失敗＝固定順位 */
   rank?: RoomRank | null;
 };
 export type Reply = { status: number; body: Json };
@@ -297,8 +295,7 @@ export async function postMessage(
     : await call(deps, "asn_relay_room_post", { ...who3, p_body: body, p_mentions: mentions });
   if (isReply(res)) return res;
   if (deps.beforeRing) await deps.beforeRing(res.data.seq);
-  await Promise.all((res.data.bell_topics ?? []).map((t: string) => deps.ring(t)));
-  // #898：點名的名字不在這個群組，回給發言者（只回內文裡打的名字，不回成員鍵）
+  await Promise.all((res.data.bell_topics ?? []).map((t: string) => deps.ring(t, { kind: "room" })));
   const unmatched = unmatchedMentions(body, mem.data.members ?? []);
   return { status: 200, body: { seq: res.data.seq, mentions, ...(unmatched.length ? { unmatched } : {}) } };
 }

@@ -416,6 +416,33 @@ class BellTest(unittest.TestCase):
         self.assertFalse(bell_poll.wakes_mail(self.bell("perm_req")))
         self.assertFalse(bell_poll.wakes_mail({"event": "phx_reply"}))
 
+    def test_room_bell_wakes_rooms_only_poll(self):
+        self.assertTrue(bell_poll.wakes_mail(self.bell("room")))
+        self.assertTrue(bell_poll.is_room_bell(self.bell("room")))
+        self.assertFalse(bell_poll.is_room_bell(self.bell("mail")))
+        self.assertFalse(bell_poll.is_room_bell(self.bell("something_new")))
+        self.assertTrue(bell_poll.wakes_mail(self.bell("something_new")))
+        legacy = {"event": "broadcast",
+                  "payload": {"event": "bell", "payload": {}}}
+        self.assertTrue(bell_poll.wakes_mail(legacy))
+        self.assertFalse(bell_poll.is_room_bell(legacy))
+
+    def test_run_poll_rooms_only_passes_flag(self):
+        commands = []
+
+        class Done:
+            stdout = json.dumps({"new": [], "status": 200})
+
+        def runner(command, **kwargs):
+            commands.append(command)
+            return Done()
+
+        with mock.patch.object(bell_poll.subprocess, "run", side_effect=runner):
+            bell_poll.run_poll(None, fast=True, rooms_only=True)
+            bell_poll.run_poll(None, fast=True)
+        self.assertIn("--rooms-only", commands[0])
+        self.assertNotIn("--rooms-only", commands[1])
+
     def test_parse_public_config(self):
         text = ('export const RELAY_URL = "https://abc.supabase.co/functions/v1/relay"\n'
                 'export const ANON_KEY = "public-anon"\n')
@@ -603,6 +630,59 @@ class ResidentTest(unittest.TestCase):
             self.assertEqual(5, code)
             self.assertEqual(500, data["status"])
             self.assertEqual("room_list failed", data["error"])
+
+    def test_poll_rooms_only_skips_inbox_but_reads_rooms(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = self.config_file(tmp)
+            out = io.StringIO()
+            calls = []
+
+            def helper(config_path, *args):
+                calls.append(args[0])
+                if args[0] == "room_list":
+                    return {"status": 200, "result": {"rooms": [
+                        {"id": "g1", "last_seq": 3,
+                         "mine": [{"member": "n1~皮皮"}]}]}}
+                if args[0] == "room_read":
+                    return {"status": 200, "result": {"messages": [
+                        {"seq": 3, "for_me": True, "trust": "member",
+                         "from": "n2", "from_name": "asn真",
+                         "at": "2026-12-21T00:00:00Z", "body": "群組新訊息"}]}}
+                return {"status": 200, "result": {"messages": []}}
+
+            with mock.patch.object(poll, "run_helper", side_effect=helper):
+                with contextlib.redirect_stdout(out):
+                    code = poll.main(
+                        ["--config", config, "--fast", "--rooms-only"])
+            data = json.loads(out.getvalue())
+            self.assertEqual(0, code)
+            self.assertNotIn("inbox", calls)
+            self.assertNotIn("ack", calls)
+            self.assertIn("room_list", calls)
+            self.assertIn("room_read", calls)
+            self.assertEqual(1, len(data["new"]))
+            self.assertEqual("群組新訊息", data["new"][0]["body"])
+            self.assertEqual("g1", data["new"][0]["room"])
+
+    def test_poll_rooms_only_unauthorized_writes_halt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = self.config_file(tmp)
+            out = io.StringIO()
+
+            def helper(config_path, *args):
+                if args[0] == "room_list":
+                    return {"status": 401, "result": {}}
+                return {"status": 200, "result": {"messages": [], "rooms": []}}
+
+            with mock.patch.object(poll, "run_helper", side_effect=helper):
+                with contextlib.redirect_stdout(out):
+                    code = poll.main(
+                        ["--config", config, "--fast", "--rooms-only"])
+            data = json.loads(out.getvalue())
+            self.assertEqual(5, code)
+            self.assertEqual(401, data["status"])
+            self.assertTrue(os.path.exists(
+                os.path.join(tmp, "state", "recv.halt")))
 
     def test_bell_poll_crash_and_error_count_as_failure(self):
         with mock.patch.object(

@@ -82,14 +82,8 @@ const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const db = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
 
-// 手機推播（#797）：沒設秘密 FCM_SERVICE_ACCOUNT 就是 null，一律安靜不送（也不影響寄信）。見 _shared/push_ctl.ts
 const fcm = createFcm({ get: (k) => Deno.env.get(k) });
 
-// Doorbell: broadcast carries no mail content. payload 預設 {}（既有呼叫端不變）；回報匯流排（#2161）帶 { kind, node }，同樣不含內容。寄信帶 { kind: "mail" }、名單變動帶 { kind: "roster" }（#2161 B1，用戶端據此少抓群組清單）；
-// 群組發言、邀請、確認卡片維持不帶種類。舊客戶端只看 event=bell。
-// Also write the Firebase RTDB bell node b/<hash> = { at } (pointer only, see docs/relay/SIGNAL.md): devices that listen to it
-// pull /updates only when it changes. No-op when IRORI_FIREBASE_DB_URL / IRORI_FIREBASE_SA are not both set; failures only log.
-// 寫死在後台的門鈴種類，不取自用戶端的任何欄位
 const MAIL_BELL = { kind: "mail" };
 const ROSTER_BELL = { kind: "roster" };
 async function ring(topic: string, payload: Record<string, unknown> = {}) {

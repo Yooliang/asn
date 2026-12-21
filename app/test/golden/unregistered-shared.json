@@ -61,10 +61,6 @@
     "app/ui/lib/partner/display-only.mjs": [
       "isDisplayOnly"
     ],
-    "app/ui/lib/photo/photo.mjs": [
-      "normalizePhotos",
-      "photoExpired"
-    ],
     "app/ui/lib/roster/ctabs.mjs": [
       "closeChatTab",
       "orderTabs"
