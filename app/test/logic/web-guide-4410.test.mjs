@@ -82,6 +82,6 @@ test('#5721 網頁版使用說明：網頁還在做的每一類，網頁殼現�
     assert.match(list, r.says, `網頁還在做的清單要寫到 ${r.says}`)
     assert.ok(await webUnsupported(r.group), `網頁殼的 ${r.group} 已經能用，說明要把它從還在做的清單拿掉`)
   }
-  assert.match(list, /邀請別人加入群組、把 AI 加進群組/)
-  for (const a of ['group_invite_create', 'group_ai_add']) assert.ok(!WEB_GROUP_ACTIONS.includes(a), `網頁已經能做 ${a}，說明要把它從還在做的清單拿掉`)
+  for (const a of ['group_invite_create', 'group_ai_add']) assert.ok(WEB_GROUP_ACTIONS.includes(a), `網頁不能做 ${a} 了，說明要把群組邀請與帶 AI 寫回還在做的清單`)
+  assert.ok(!/群組/.test(list), '網頁已經能邀請別人加入群組、把 AI 加進群組，還在做的清單不該寫到群組')
 })
