@@ -214,3 +214,10 @@ test('所有可能是窄版的設定面板呼叫處都接了抽屜狀態；沒�
   }
   assert.ok(tags.some(t => /v-bind="narrowSet\.panel"/.test(t.tag) && /:add-pick="addPick"/.test(t.tag)))
 })
+
+test('窄版名單頁軌道有位移，抽屜遮罩要貼設定內頁而不是四頁寬的軌道：樣式與抽屜 class 都在', () => {
+  const css = read('ui/parts/style-shell.css')
+  assert.match(css, /\.nsw-pager \.nf-host:has\(\.asn-add-pick\)\{position:relative\}/)
+  assert.match(css, /\.nsw-pager \.nf-host \.m-ops:has\(> \.asn-add-pick\)\{position:absolute\}/)
+  assert.match(read('ui/parts/add-pick-drawer.mjs'), /<asn-dialog [^>]*class="asn-add-pick"/)
+})

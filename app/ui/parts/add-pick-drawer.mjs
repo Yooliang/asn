@@ -15,7 +15,7 @@ export const AsnAddPickDrawer = {
     const choose = kind => props.addPick.choose(vendor => emit(kind === 'pc' ? 'add-pc' : 'add', vendor))
     return { heading, choose, kinds: ADD_PICK_KINDS, titles: ADD_KIND_TITLE, T: ADD_PICK_TEXT, cancel: CONFIRM_NO_DEFAULT }
   },
-  template: `<asn-dialog v-if="addPick && addPick.st.vendor" layout="stack" :title="heading" @close="addPick.close()">
+  template: `<asn-dialog v-if="addPick && addPick.st.vendor" layout="stack" class="asn-add-pick" :title="heading" @close="addPick.close()">
       <h2 class="m-ops-h">{{ heading }}</h2>
       <button v-for="k in kinds" :key="k" type="button" class="m-ops-item" :data-pick="k" @click="choose(k)"><span class="m-opt-t">{{ titles[k] }}</span><small class="m-opt-desc">{{ T.notes[k] }}</small></button>
       <asn-button class="m-ops-cancel" @click="addPick.close()">{{ cancel }}</asn-button>
