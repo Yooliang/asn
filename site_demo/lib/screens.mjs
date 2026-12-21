@@ -29,7 +29,6 @@ const wide = (...steps) => steps.map(s => ({ ...s, from: SINGLE_PANE_BELOW }))
 const CHAT = [{ wait: '.actionbar, .m-back' }]
 const inSetting = (title, ready) => [{ wait: ready }, ...narrow({ click: '.ttab-settings, .m-tabs [data-tab="me"]' }, { click: '.m-row-btn', text: title }), { wait: ready }]
 
-// 冒煙情境沒給、缺了畫面會寫「操作沒有成功」的指令；情境自己有給的以情境為準
 const WEB_SESSIONS = { sessions: [
   { node: 'w_demo0001', browser: 'Chrome（Windows）', last_seen_at: '2026-12-21T11:59:00Z', signed_out_at: null, current: true },
   { node: 'w_demo0002', browser: 'Safari（iPhone）', last_seen_at: '2026-12-21T08:30:00Z', signed_out_at: null, current: false },
