@@ -145,6 +145,7 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
     let alive: Arc<dyn Fn(u32) -> bool + Send + Sync> = Arc::new(crate::heartbeat::pid_alive);
     let wake = Arc::new(Notify::new());
     let mail_wake = Arc::new(Notify::new());
+    let room_wake = Arc::new(Notify::new());
     let shutdown = Arc::new(Notify::new());
     let mut core = Core::new(cfg.clone(), relay.clone(), sink, &nonce, log.clone(), alive.clone(), crate::heartbeat::now_ms());
     let mut window_work: Vec<Arc<dyn Fn() -> bool + Send + Sync>> = vec![];
@@ -226,17 +227,17 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
     let mut tasks = vec![];
     let loop_done = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let done_guard = LoopDone(loop_done.clone());
-    let (loop_wake, loop_mail_wake, loop_shutdown) = (wake.clone(), mail_wake.clone(), shutdown.clone());
+    let (loop_wake, loop_mail_wake, loop_room_wake, loop_shutdown) = (wake.clone(), mail_wake.clone(), room_wake.clone(), shutdown.clone());
     tasks.push(crate::rt::spawn(async move {
         let _done = done_guard;
-        run_loop(core, lines, launched_rx, ev_rx, loop_wake, loop_mail_wake, loop_shutdown).await
+        run_loop(core, lines, launched_rx, ev_rx, loop_wake, loop_mail_wake, loop_room_wake, loop_shutdown).await
     }));
     if let Some(e) = &engine_set {
         tasks.push(e.spawn_refresher(cfg.engine_refresh_ms));
     }
     match anon_url {
         Some(url) => {
-            let (w2, mw2, l2) = (wake, mail_wake, log.clone());
+            let (w2, mw2, rw2, l2) = (wake, mail_wake, room_wake, log.clone());
             let view_wake = cfg.view_wake.clone();
             let perm_wake = cfg.perm_wake.clone();
             tasks.push(crate::rt::spawn(async move {
@@ -251,6 +252,7 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
                     match crate::bell::bridge_pull(ring) {
                         crate::bell::BridgePull::Full => w2.notify_one(),
                         crate::bell::BridgePull::MailOnly => mw2.notify_one(),
+                        crate::bell::BridgePull::RoomOnly => rw2.notify_one(),
                         crate::bell::BridgePull::None => {}
                     }
                 })
@@ -266,7 +268,7 @@ pub(super) fn now() -> u64 {
     crate::heartbeat::now_ms()
 }
 
-pub async fn run_loop(mut core: Core, mut lines: mpsc::UnboundedReceiver<WorkerLine>, launched: Option<mpsc::UnboundedReceiver<Launched>>, mut engine_events: mpsc::UnboundedReceiver<EngineEvent>, wake: Arc<Notify>, mail_wake: Arc<Notify>, shutdown: Arc<Notify>) {
+pub async fn run_loop(mut core: Core, mut lines: mpsc::UnboundedReceiver<WorkerLine>, launched: Option<mpsc::UnboundedReceiver<Launched>>, mut engine_events: mpsc::UnboundedReceiver<EngineEvent>, wake: Arc<Notify>, mail_wake: Arc<Notify>, room_wake: Arc<Notify>, shutdown: Arc<Notify>) {
     let (_keep, idle) = mpsc::unbounded_channel::<Launched>();
     let mut launched = launched.unwrap_or(idle);
     let every = |ms: u64| {
@@ -296,6 +298,7 @@ pub async fn run_loop(mut core: Core, mut lines: mpsc::UnboundedReceiver<WorkerL
             Some(ev) = engine_events.recv() => core.on_engine_event(ev, now()).await,
             _ = wake.notified() => core.pull("bell", now()).await,
             _ = mail_wake.notified() => core.pull_mail("bell-mail", now()).await,
+            _ = room_wake.notified() => core.pull_rooms(now()).await,
             _ = poll.tick() => core.pull("poll", now()).await,
             _ = roster.tick() => core.refresh_roster(now()).await,
             _ = watch.tick(), if watch_on => { core.watch_local(now()).await; }

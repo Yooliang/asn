@@ -4,6 +4,7 @@ export function bellJobs(payload) {
   const kind = typeof payload?.kind === 'string' ? payload.kind : ''
   if (kind === 'mail') return { mail: true, roster: false, rest: false }
   if (kind === 'roster') return { mail: false, roster: true, rest: false }
+  if (kind === 'room') return { mail: false, roster: false, rest: false }
   return { mail: true, roster: true, rest: true }
 }
 

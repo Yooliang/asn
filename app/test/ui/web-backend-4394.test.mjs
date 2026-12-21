@@ -340,6 +340,6 @@ test('#4394 版本紀錄：只收版本號與日期合格的列、字數有上�
 
 test('#4394 指令名單：打後台的、自訂的與本機的合起來就是「有對應」那一份', () => {
   assert.equal(new Set(WEB_SUPPORTED_COMMANDS).size, WEB_SUPPORTED_COMMANDS.length)
-  for (const c of ['relay_list', 'relay_send', 'relay_room_read', 'relay_group', 'relay_attachment_fetch', 'tts_speak', 'site_releases', 'open_link']) assert.ok(WEB_SUPPORTED_COMMANDS.includes(c), c)
-  for (const c of ['relay_set_avatar', 'relay_attachment_save', 'startup_info', 'relay_launch']) assert.ok(!WEB_SUPPORTED_COMMANDS.includes(c), c)
+  for (const c of ['relay_list', 'relay_send', 'relay_room_read', 'relay_group', 'relay_attachment_fetch', 'relay_attachment_save', 'tts_speak', 'site_releases', 'open_link']) assert.ok(WEB_SUPPORTED_COMMANDS.includes(c), c)
+  for (const c of ['relay_set_avatar', 'relay_attachment_reveal', 'startup_info', 'relay_launch']) assert.ok(!WEB_SUPPORTED_COMMANDS.includes(c), c)
 })

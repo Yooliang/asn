@@ -93,7 +93,7 @@ export async function sendAttachment({ backend, base, fetchFn = (...a) => global
   return { id: sent?.id ?? null, attachment_id: init.id, name: photo.name, bytes: photo.bytes.length, ...(missing ? { missing_note: `信已寄出，但 ${photo.name} 沒附上，請再寄一次這個附件` } : {}) }
 }
 
-export async function fetchAttachment({ backend, base, fetchFn = (...a) => globalThis.fetch(...a), log = console.warn }, id) {
+async function loadAttachment({ backend, base, fetchFn = (...a) => globalThis.fetch(...a), log = console.warn }, id) {
   if (typeof id !== 'string' || !UUID.test(id)) throw bad('附件編號格式不對')
   const info = await backend.call('attach_url', { query: { id } }).catch(e => {
     if (e?.status === 404) throw new Error(ATTACH_TEXT.missing)
@@ -113,6 +113,30 @@ export async function fetchAttachment({ backend, base, fetchFn = (...a) => globa
   if (bytes.length > limitOf(mime)) throw new Error(`檔案超過 ${limitOf(mime) / 1024 / 1024} MB 上限，已取消`)
   if (Number.isInteger(info.bytes) && info.bytes !== bytes.length) throw new Error('檔案大小不符，已取消')
   if (!contentOk(mime, bytes)) throw new Error('檔案內容跟型別對不上，已取消')
+  return { name: cleanPhotoName(info.name, 'file'), mime, bytes }
+}
+
+export async function fetchAttachment(deps, id) {
+  const { name, mime, bytes } = await loadAttachment(deps, id)
   if (!VIEWABLE_TYPES.includes(mime)) throw new Error('這種檔案不能在這裡看，請另存後開啟')
-  return { name: cleanPhotoName(info.name, 'file'), mime, data_url: `data:${mime};base64,${bytesBase64(bytes)}` }
+  return { name, mime, data_url: `data:${mime};base64,${bytesBase64(bytes)}` }
+}
+
+export const DOWNLOAD_REVOKE_MS = 60_000
+
+export function triggerDownload({ bytes, mime, name }, { doc = globalThis.document, urls = globalThis.URL, later = (fn, ms) => globalThis.setTimeout(fn, ms) } = {}) {
+  if (!doc?.createElement || typeof urls?.createObjectURL !== 'function') throw new Error('這個瀏覽器不能下載檔案')
+  const href = urls.createObjectURL(new Blob([bytes], { type: mime }))
+  const a = doc.createElement('a')
+  a.href = href
+  a.download = name
+  a.rel = 'noopener'
+  a.style.display = 'none'
+  doc.body.append(a)
+  try { a.click() } finally { a.remove(); later(() => urls.revokeObjectURL(href), DOWNLOAD_REVOKE_MS) }
+}
+
+export async function downloadAttachment(deps, id, { download = triggerDownload } = {}) {
+  download(await loadAttachment(deps, id))
+  return ''
 }

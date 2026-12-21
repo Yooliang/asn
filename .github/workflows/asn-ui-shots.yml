@@ -259,6 +259,16 @@ jobs:
         shell: bash
         run: node site_demo/check.mjs --skin ${{ matrix.skin }}
 
+      - name: 上傳主線檢查過的預覽站
+        if: github.event_name == 'push' && matrix.skin == 'aero'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: demo-dist
+          path: site_demo/dist/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
   web-app:
     name: 網頁版建置與瀏覽器檢查
     needs: changes

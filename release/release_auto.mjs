@@ -119,6 +119,7 @@ export const SECTIONS_AT = /^(?=## )/m
 export const versionOfSection = s => /^## (\d+\.\d+\.\d+)（/.exec(s)?.[1] ?? null
 
 export const isSkippedSection = (section, version) => new RegExp(`^## \\d+\\.\\d+\\.\\d+（\\d{4}-\\d{2}-\\d{2}）\\r?\\n- ${SKIPPED_NOTE(version)}\\r?\\n\\r?\\n?$`).test(section)
+export const isAnySkippedSection = section => isSkippedSection(section, '\\d+\\.\\d+\\.\\d+')
 
 export function changelogProblems({ base, tip, version, published = null }) {
   const cut = base.search(/^## /m)

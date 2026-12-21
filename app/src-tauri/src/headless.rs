@@ -265,6 +265,7 @@ fn run(o: RunOpts) -> i32 {
     if o.inbox {
         return run_inbox(&id.node, &home.primary, work_dir, relay, anon_url, install);
     }
+    relay.set_presence_kind("headless");
 
     let mut cfg = crate::bridge::core::Config::from_env(&id.node, work_dir.clone());
     cfg.data_dir = Some(work_dir.clone());

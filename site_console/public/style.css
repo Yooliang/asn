@@ -55,6 +55,7 @@ main { display: flex; flex-direction: column; padding: 0 var(--gap); }
 .machines { order: 1; }
 .queue { order: 2; }
 .prs { order: 3; }
+.release { order: 4; }
 .progress { order: 4; }
 .mainline { order: 5; }
 .hour { order: 6; }
@@ -169,7 +170,10 @@ h3 { font-size: 15px; font-weight: 700; margin: 18px 0 4px; }
 .totals p { display: flex; align-items: baseline; gap: 7px; white-space: nowrap; }
 .totals span { font-size: 14px; color: var(--ink-2); }
 .totals b { font-size: 44px; line-height: 1.05; font-variant-numeric: tabular-nums; }
-.progress .segs { margin-bottom: 8px; }
+.progress .segs, .release .segs { margin-bottom: 8px; }
+.release .totals { grid-template-columns: repeat(3, auto); justify-content: space-between; }
+.release .totals b { font-size: 30px; }
+.step.is-skipped { opacity: .6; }
 .step { border-bottom: 1px solid #a3b1a2; }
 .step summary { display: flex; align-items: baseline; gap: 4px; min-height: 44px; padding: 8px 0; cursor: pointer; list-style: none; }
 .step summary::-webkit-details-marker { display: none; }

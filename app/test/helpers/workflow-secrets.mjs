@@ -19,6 +19,7 @@ export const SECRET_NAMES = {
   '.github/workflows/site-deploy.yml': ['FIREBASE_SERVICE_ACCOUNT_ASNMESSENGER'],
   '.github/workflows/download-deploy.yml': ['FIREBASE_SERVICE_ACCOUNT_ASNMESSENGER'],
   '.github/workflows/console-deploy.yml': ['FIREBASE_SERVICE_ACCOUNT_ASNMESSENGER'],
+  '.github/workflows/demo-deploy.yml': ['FIREBASE_SERVICE_ACCOUNT_ASNMESSENGER'],
   '.github/workflows/asn-relay-usage-daily.yml': ['CLOUDFLARE_ANALYTICS_TOKEN'],
 }
 export const allowedSecrets = file => SECRET_NAMES[file] ?? []
