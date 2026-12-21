@@ -116,7 +116,6 @@ export function searchFirstCheck(items = [], body = '') {
 
 export { isDocOrCi, isTestPath }
 
-/** 這張 PR 能不能免檢查表：回 { exempt, why, abuse }；abuse＝貼了標籤但改了不該豁免的檔案 */
 export function exemption({ title = '', headRef = '', labels = [], files = [] } = {}) {
   if (/^tmp:/i.test(title.trim())) return { exempt: true, why: '臨時 CI 載具 PR（標題 tmp:）' }
   if (headRef.startsWith('release/')) return { exempt: true, why: 'release 分支' }
@@ -185,7 +184,6 @@ export function oneSidedCheck({ files = [], body = '' } = {}) {
 }
 
 
-/** 從 unified diff（-U0）取出每個檔案新增的行：Map(檔名 → [行…]) */
 export function addedLines(diff) {
   const out = new Map()
   let file = ''
