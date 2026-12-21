@@ -299,7 +299,7 @@ function stepWord(item, word) {
 
 function drawProgress({ progress }) {
   if (!progress) {
-    console.info('[主控台] 資料裡沒有 0.3 進度，收集程式可能還沒換新或還沒讀到');
+    console.info('[主控台] 資料裡沒有 0.4 進度，收集程式可能還沒換新或還沒讀到');
     $('progress').replaceChildren(h('p', { class: 'clear' }, '暫時讀不到。'));
     return;
   }
@@ -322,7 +322,7 @@ function drawProgress({ progress }) {
 function tickProgress() {
   const { progress, progressAt } = data;
   const old = progress !== null && serverNow() - progressAt > PROGRESS_STALE_MS;
-  if (old && !$('s-progress').classList.contains('is-old')) console.info('[主控台] 0.3 進度太久沒更新，上次讀到', new Date(progressAt).toISOString());
+  if (old && !$('s-progress').classList.contains('is-old')) console.info('[主控台] 0.4 進度太久沒更新，上次讀到', new Date(progressAt).toISOString());
   $('s-progress').classList.toggle('is-old', old);
   $('left').classList.toggle('is-old', old);
   const total = progress ? progress.done + progress.items.length : 0;
