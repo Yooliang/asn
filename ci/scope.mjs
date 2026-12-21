@@ -69,6 +69,14 @@ export const edgeScopeOf = files => {
   return { edge: hits.length > 0, hits }
 }
 
+export const DEMO_DEPLOY_RE = /^(\.github\/workflows\/demo-deploy\.yml$|ci\/demo_deploy\.mjs$|release\/FIREBASE_TOOLS_VERSION$|release\/online_checks\.mjs$)/
+
+export const demoScopeOf = files => {
+  const list = files.map(f => f.trim()).filter(Boolean)
+  const hits = list.filter(f => PREVIEW_RE.test(f) || DEMO_DEPLOY_RE.test(f))
+  return { deploy: hits.length > 0, hits }
+}
+
 export const PR_PATHS_WITHOUT_PUSH = {
   'wezterm-build.yml': ['.github/workflows/wezterm-build.yml', 'build/wezterm/wezterm-*.sh', 'build/wezterm/wezterm-*.mjs', 'patches/wezterm/**'],
 }
