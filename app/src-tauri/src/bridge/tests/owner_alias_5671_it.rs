@@ -58,7 +58,8 @@ async fn 沒啟用內建橋時自己撈信箱_本人代號信與沒指定收件�
     let ms = v["messages"].as_array().unwrap();
     assert_eq!(ms.len(), 2, "{ms:?}");
     assert_eq!(ms.iter().map(|m| m["id"].as_str()).collect::<Vec<_>>(), vec![Some(uid(1).as_str()), Some(uid(2).as_str())]);
-    assert!(ms.iter().all(|m| m["to_agent"].as_str() == Some("T-ASN") && m["unaddressed"].as_bool() == Some(true)), "{ms:?}");
+    assert_eq!(ms.iter().map(|m| m["to_agent"].as_str()).collect::<Vec<_>>(), vec![Some("T-ASN"), Some("T-ASN")], "{ms:?}");
+    assert_eq!(ms.iter().map(|m| m["unaddressed"].as_bool()).collect::<Vec<_>>(), vec![Some(true), Some(true)], "{ms:?}");
     assert_eq!(relay.inbox().await.unwrap()["messages"].as_array().unwrap().len(), 2);
     assert!(fr.acked().is_empty(), "畫面收下之前沒人 ack");
     relay.ack(&[uid(1), uid(2)]).await.unwrap();
