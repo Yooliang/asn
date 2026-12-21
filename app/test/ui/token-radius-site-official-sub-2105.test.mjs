@@ -5,7 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { radiusDefinitions, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'
 import { maskCommentsAndStrings } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
-import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { boundNames, lexJs, stripJsComments } from '../helpers/js-import-guard-2105.mjs'
 import { sheetLive } from '../helpers/sheet-live-2105.mjs'
 import { foldRefs } from '../helpers/const-fold-2105.mjs'
 
@@ -149,22 +149,6 @@ const htmlViolations = html => { const bare = stripHtmlComments(html); const vio
   }
   return violations
 }
-const stripJsComments = source => {
-  const masked = lexJs(source).masked
-  let out = '', quote = ''
-  for (let i = 0; i < source.length; i++) {
-    const c = source[i]
-    if (quote) { out += c; if (masked[i] === quote) quote = ''; continue }
-    if (masked[i] === "'" || masked[i] === '"' || masked[i] === '`') { quote = masked[i]; out += c; continue }
-    if (c === '/' && masked[i] === ' ' && (source[i + 1] === '/' || source[i + 1] === '*')) {
-      if (source[i + 1] === '/') { while (i < source.length && source[i] !== '\n') i++; out += '\n' }
-      else { while (i < source.length && /[ \n\r\u2028\u2029]/.test(masked[i])) i++; i--; out += ' ' }
-      continue
-    }
-    out += c
-  }
-  return out
-}
 const scriptViolations = source => { const bare = stripJsComments(source)
     .replace(/\\u\{([0-9a-fA-F]+)\}|\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})/g, (_, braced, plain, hex) => String.fromCodePoint(parseInt(braced ?? plain ?? hex, 16)))
   const squashed = bare.replace(/\$\{/g, '').replace(/['"`+\\\s}]/g, '')
@@ -272,7 +256,7 @@ test('#2105 官網 sub.css 圓角掃描規則：加宣告、改值、刪宣告�
 const EXACT_IMPORTS = [
   "import { radiusDefinitions, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'",
   "import { maskCommentsAndStrings } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'",
-  "import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'",
+  "import { boundNames, lexJs, stripJsComments } from '../helpers/js-import-guard-2105.mjs'",
   "import { sheetLive } from '../helpers/sheet-live-2105.mjs'",
   "import { foldRefs } from '../helpers/const-fold-2105.mjs'",
 ]
@@ -291,9 +275,9 @@ const importViolations = source => {
 
 test('#2105 官網 sub.css 守門掃描器只有一份：匯入行完整釘住且不准本地遮蔽，假匯入藏在註釋也不算', () => {
   const self = read('test/ui/token-radius-site-official-sub-2105.test.mjs')
-  const own = importViolations(self).filter(v => !/^local redefinition: (measure|radiusRules|EXPECTED|htmlViolations|scriptViolations|transitiveScripts|tagAttrs|decodeEntities|importSpecs|stripJsComments|stripHtmlComments|subCssRefs|siteFiles|decodeText)$/.test(v))
+  const own = importViolations(self).filter(v => !/^local redefinition: (measure|radiusRules|EXPECTED|htmlViolations|scriptViolations|transitiveScripts|tagAttrs|decodeEntities|importSpecs|stripHtmlComments|subCssRefs|siteFiles|decodeText)$/.test(v))
   assert.deepEqual(own, [])
-  for (const name of ['scanRadius', 'maskCommentsAndStrings', 'boundNames', 'sheetLive', 'foldRefs']) {
+  for (const name of ['scanRadius', 'maskCommentsAndStrings', 'boundNames', 'stripJsComments', 'sheetLive', 'foldRefs']) {
     assert.ok(importViolations(self + `\nconst ${name} = evil\n`).length > 0, `本地遮蔽 ${name} 要抓到`)
   }
   const faked = self.replace(EXACT_IMPORTS[0], `/* ${EXACT_IMPORTS[0]} */`)
