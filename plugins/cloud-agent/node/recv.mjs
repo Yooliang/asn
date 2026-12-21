@@ -63,12 +63,13 @@ function halt(why) {
   log(`${why}：金鑰無效或節點已被移除，停止；請通知人`); writeAtomic(cfg.halt, new Date().toISOString()); process.exit(5)
 }
 const STEPS =[5000, 10000, 20000, 40000, 60000]
-let pulling = false, again = null, failStep = 0, retryTimer = null
+let pulling = false, again = null, failStep = 0, retryTimer = null, pendingRetryScope = null
 async function pull(why, scope = 'full') {
   if (pulling) { again = again === 'full' || scope === 'full' ? 'full' : 'rooms'; return }
-  clearTimeout(retryTimer); retryTimer = null
+  const effectiveScope = pendingRetryScope === 'full' || scope === 'full' ? 'full' : 'rooms'
+  clearTimeout(retryTimer); retryTimer = null; pendingRetryScope = null
   pulling = true
-  let failed = false, cur = scope
+  let failed = false, cur = effectiveScope
   try {
     do { again = null; if (cur === 'full') await pullMail(); await pullRooms(); cur = again } while (cur)
     failStep = 0; auth401 = 0
@@ -78,7 +79,7 @@ async function pull(why, scope = 'full') {
     if (e.status === 401 && ++auth401 >= 3) halt('連續 401')
   }
   finally { pulling = false }
-  if (failed) { const retryScope = cur === 'full' || again === 'full' ? 'full' : scope; retryTimer = setTimeout(() => void pull('retry', retryScope), STEPS[Math.min(failStep, STEPS.length - 1)]); failStep++ }
+  if (failed) { const retryScope = cur === 'full' || again === 'full' ? 'full' : effectiveScope; pendingRetryScope = retryScope; retryTimer = setTimeout(() => void pull('retry', retryScope), STEPS[Math.min(failStep, STEPS.length - 1)]); failStep++ }
 }
 function bellScope(m) {
   const inner = m.payload?.payload

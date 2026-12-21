@@ -408,7 +408,7 @@ test('#5117 attach.mjs：OFFICIAL_HOSTS 照後端網址分流（relay 只認 rel
   assert.deepEqual(pick('relay.example.test'), ['relay.example.test'])
 })
 
-test('參考實作 recv.mjs：門鈴照種類分流，群組鈴只拉群組、名單等無關鈴不拉、沒帶種類照舊全拉（#4927）', async () => {
+test('參考實作 recv.mjs：門鈴照種類分流，群組鈴只拉群組、名單等無關鈴不拉、沒帶種類照舊全拉、全拉失敗後群組鈴不吞掉 inbox 重試（#4927）', async () => {
   const st = await startFakeRelay({ node: 'cloudx' })
   const d = tmp()
   let child = null
@@ -471,5 +471,17 @@ globalThis.WebSocket = class {
       ring(inner)
       await waitFor(() => count('inbox') === i0 + 1 && count('room_list') === r0 + 1, `${JSON.stringify(inner)} 鈴要照舊全拉`)
     }
+
+    st.mail(21, { to_agent: null, body: '全拉失敗後要重試的信' })
+    st.inboxFailRemaining = 1
+    const iFail = count('inbox'), rFail = count('room_list')
+    ring({ kind: 'mail' })
+    await waitFor(() => count('inbox') === iFail + 1, '全拉沒打到 inbox')
+    await sleep(400)
+    assert.equal(count('room_list'), rFail, '全拉在 inbox 失敗時還沒拉群組，失敗要排全拉重試')
+    ring({ kind: 'room' })
+    await waitFor(() => count('inbox') === iFail + 2 && count('room_list') === rFail + 1, '全拉失敗排了重試後，群組鈴不能把 inbox 重試清掉')
+    const rowsAfter = fs.readFileSync(path.join(d, 'inbox.jsonl'), 'utf8').trim().split('\n').map(JSON.parse)
+    assert.equal(rowsAfter.find(x => x.id === U(21))?.body, '全拉失敗後要重試的信', '群組鈴觸發的這一拉要把失敗的 inbox 補拉回來')
   } finally { try { child?.kill() } catch {} ; await st.close(); fs.rmSync(d, { recursive: true, force: true }) }
 })

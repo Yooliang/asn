@@ -887,7 +887,7 @@ main().catch(e => bye(1, `申請失敗：${e.message}`))
 - `` } catch (e) { log(`room write failed ${id}: ${e.message}`); return } ``：寫失敗：游標不前進，下次再來
 - `let auth401 = 0` 之前：── 拉一次，失敗短退避重試（5→10→20→40→60 秒）；等待期間的門鈴合併成一次；永不並行兩個 pull ──
 - `function halt(why) {`：金鑰無效：停下來並留記號，start.sh 看到記號就不再重啟；請通知人
-- `function bellScope(m) {`：門鈴分流。群組鈴只拉群組；名單、權限、終端、指紋與帶節點的回報鈴跟收信無關，不拉；沒帶種類或不認得的種類照舊全拉，不漏信。拉的途中又響鈴，合併成一輪並取較大的範圍（全拉大於只拉群組），失敗重試也照合併後的範圍
+- `function bellScope(m) {`：門鈴分流。群組鈴只拉群組；名單、權限、終端、指紋與帶節點的回報鈴跟收信無關，不拉；沒帶種類或不認得的種類照舊全拉，不漏信。拉的途中又響鈴，合併成一輪並取較大的範圍（全拉大於只拉群組），失敗重試也照合併後的範圍；全拉失敗排了重試之後先來群組鈴，這一拉要升級成全拉，不能把待重試的 `inbox` 清掉
 - `let blockedUntil = 0, warned = false` 之前：── 回報名單（每 60 秒）。403＝這個節點沒有 can_roster：只記一次、之後每小時才試一次 ──
 - `const ASN_VERSION = '0.3.52'` 之前：── 版本回報（asn_presence，2.7.2）：跟 roster 同節奏；失敗只記一次，不擋收信與 roster ──
 - `const ASN_VERSION = '0.3.52'`：這份範本對應的 ASN 主版號（不是技能文件版號）；更新範本時一併對齊
@@ -963,12 +963,13 @@ function halt(why) {
   log(`${why}：金鑰無效或節點已被移除，停止；請通知人`); writeAtomic(cfg.halt, new Date().toISOString()); process.exit(5)
 }
 const STEPS =[5000, 10000, 20000, 40000, 60000]
-let pulling = false, again = null, failStep = 0, retryTimer = null
+let pulling = false, again = null, failStep = 0, retryTimer = null, pendingRetryScope = null
 async function pull(why, scope = 'full') {
   if (pulling) { again = again === 'full' || scope === 'full' ? 'full' : 'rooms'; return }
-  clearTimeout(retryTimer); retryTimer = null
+  const effectiveScope = pendingRetryScope === 'full' || scope === 'full' ? 'full' : 'rooms'
+  clearTimeout(retryTimer); retryTimer = null; pendingRetryScope = null
   pulling = true
-  let failed = false, cur = scope
+  let failed = false, cur = effectiveScope
   try {
     do { again = null; if (cur === 'full') await pullMail(); await pullRooms(); cur = again } while (cur)
     failStep = 0; auth401 = 0
@@ -978,7 +979,7 @@ async function pull(why, scope = 'full') {
     if (e.status === 401 && ++auth401 >= 3) halt('連續 401')
   }
   finally { pulling = false }
-  if (failed) { const retryScope = cur === 'full' || again === 'full' ? 'full' : scope; retryTimer = setTimeout(() => void pull('retry', retryScope), STEPS[Math.min(failStep, STEPS.length - 1)]); failStep++ }
+  if (failed) { const retryScope = cur === 'full' || again === 'full' ? 'full' : effectiveScope; pendingRetryScope = retryScope; retryTimer = setTimeout(() => void pull('retry', retryScope), STEPS[Math.min(failStep, STEPS.length - 1)]); failStep++ }
 }
 function bellScope(m) {
   const inner = m.payload?.payload
