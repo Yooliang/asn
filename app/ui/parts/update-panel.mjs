@@ -18,7 +18,7 @@ export function updateItems(caps) {
   ]
 }
 
-export const WEB_RELOAD_TEXT = '網頁版由伺服器更新，重新整理頁面就是最新版。'
+const WEB_RELOAD_TEXT = '網頁版由伺服器更新，重新整理頁面就是最新版。'
 export const reloadOnly = caps => caps?.shellSelfUpdate === false && caps?.storeUpdate === false
 
 export const AsnUpdatePanel = {

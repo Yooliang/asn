@@ -571,7 +571,7 @@ export const SettingsPanel = {
         </asn-setting-section>
       </div>
       <template v-if="catKey === 'update'">
-        <asn-update-panel :items="updateList" :layout="updateLayout" :auto-check="st.autoCheck" :checking="st.upd.checking" :busy="st.upd.installing" :status="st.upd.status" @toggle="on => act('autoCheck', on)" @check="act('check-update')" :play="st.play" :reload="updateReload" @open-play="act('open-play')"></asn-update-panel>
+        <asn-update-panel :items="updateList" :layout="updateLayout" :auto-check="st.autoCheck" :checking="st.upd.checking" :busy="st.upd.installing" :status="st.upd.status" @toggle="on => act('autoCheck', on)" @check="act('check-update')" :reload="updateReload" :play="st.play" @open-play="act('open-play')"></asn-update-panel>
         <asn-release-log :log="st.log || []" :note="st.logNote" :retry="!!st.logRetry" :layout="updateLayout" @retry="act('releases-retry')"></asn-release-log>
       </template>
       <template v-if="catKey === 'launch'">

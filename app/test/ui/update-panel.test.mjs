@@ -5,7 +5,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { AsnReleaseLog, AsnUpdatePanel, PLAY_ITEMS, WEB_RELOAD_TEXT, reloadOnly, updateItems } from '../../ui/parts/update-panel.mjs'
+import { AsnReleaseLog, AsnUpdatePanel, PLAY_ITEMS, reloadOnly, updateItems } from '../../ui/parts/update-panel.mjs'
 import { PLAY_BUTTON_LABEL, PLAY_LATEST_TEXT, PLAY_NOTICE_NOT_AUTO, playNewText, playUpdateView } from '../../ui/lib/update/play-update.mjs'
 import { RETRY_LABEL, UNREADABLE_TEXT } from '../../ui/lib/update/releases.mjs'
 import { settingNeeds } from '../../ui/lib/settings/setting-needs.mjs'
@@ -63,7 +63,7 @@ test('#4401 網頁的「更新」只寫一句重新整理就是最新版，兩�
     const m = mountComponent(AsnUpdatePanel, { items: updateItems(capsWeb), layout, reload: reloadOnly(capsWeb), status: STATUS })
     try {
       assert.equal(m.findAll('.asn-update-reload').length, 1, layout)
-      assert.ok(m.container.textContent.includes(WEB_RELOAD_TEXT))
+      assert.ok(m.container.textContent.includes('重新整理頁面就是最新版'))
       assert.equal(m.findAll('input, button').length, 0)
     } finally { m.unmount() }
   }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { reloadOnly, updateItems, WEB_RELOAD_TEXT } from '../../ui/parts/update-panel.mjs'
+import { reloadOnly, updateItems } from '../../ui/parts/update-panel.mjs'
 import { UPDATE_RELOAD_SUMMARY, catSummary } from '../../ui/lib/settings/settings-cats.mjs'
 import { capsWeb } from '../../ui/shells/caps-web.mjs'
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
@@ -20,7 +20,6 @@ test('#4401 「更新」只寫重新整理就是最新版：只看能力表，�
   assert.equal(reloadOnly({ ...capsWeb, storeUpdate: true }), false)
   assert.equal(reloadOnly(undefined), false, '沒拿到能力表不寫')
   assert.deepEqual(updateItems(capsWeb), [], '網頁仍然沒有自動檢查與立即檢查')
-  assert.ok(WEB_RELOAD_TEXT.includes('重新整理'))
 })
 
 test('#4401 設定首頁「更新」那一列的摘要：網頁寫重新整理就是最新版，電腦照舊寫自動檢查，手機照舊用 Play 的字', () => {
