@@ -233,8 +233,6 @@ export async function handleAccountAction(
     return { status: 200, body: { ai_wake_limit: d.ai_wake_limit, ...(typeof d.other_account_auto === "boolean" ? { other_account_auto: d.other_account_auto } : {}), ...(typeof idleData?.web_idle_minutes === "number" ? { web_idle_minutes: idleData.web_idle_minutes } : {}) } };
   }
 
-  // 設備順序同步（migration 20261025010000_account_device_prefs.sql）：order／shown／removed 三個節點鍵陣列＋rev（毫秒時間戳）。
-  // body 帶 prefs ＝寫（整份以 rev 較新的為準，對方較新時回現有的並帶 stale）；沒帶＝讀（沒設過 prefs 為 null）。一律要本人的登入憑證。
   if (action === "account_device_prefs") {
     const o = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
     let prefs: Record<string, unknown> | null = null;
