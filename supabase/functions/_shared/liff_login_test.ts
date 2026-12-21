@@ -14,6 +14,7 @@ interface RigOpts {
   env?: Record<string, string>;
   line?: Record<string, unknown> | "down" | "reject";
   hitError?: "rate_limited";
+  hitOnlyLine?: boolean;
   existing?: Record<string, { user_id: string; auth_email: string }>;
   exchangeFails?: boolean;
   bindWinner?: string;
@@ -30,7 +31,7 @@ function rig(o: RigOpts = {}) {
     env: (k) => (o.env ?? ENV)[k],
     rpc: (fn, args) => {
       calls.push({ fn, args });
-      if (fn === "asn_relay_line_login_hit") return Promise.resolve({ data: o.hitError ? { error: o.hitError } : { ok: true }, error: null });
+      if (fn === "asn_relay_line_login_hit") return Promise.resolve({ data: o.hitError && (!o.hitOnlyLine || args.p_line_hash) ? { error: o.hitError } : { ok: true }, error: null });
       if (fn === "asn_relay_line_identity_find") return Promise.resolve({ data: store[args.p_line_user_id as string] ?? { user_id: null, auth_email: null }, error: null });
       if (fn === "asn_account_bootstrap") return Promise.resolve({ data: { ok: true }, error: null });
       if (fn === "asn_relay_line_identity_bind") {
@@ -120,6 +121,10 @@ Deno.test("#4386 限流：每個來源與每位 LINE 使用者各一個上限，
   const out = await handleLiffLogin(r.deps, req());
   r.done();
   assertEquals([out.status, out.body, r.created.length], [429, { error: "rate_limited" }, 0]);
+  const perLine = rig({ hitError: "rate_limited", hitOnlyLine: true });
+  const lineOut = await handleLiffLogin(perLine.deps, req());
+  perLine.done();
+  assertEquals([lineOut.status, perLine.created.length, perLine.calls.filter((c) => c.fn === "asn_relay_line_login_hit").length], [429, 0, 2]);
   const hit = r.calls[0];
   assertEquals([hit.fn, hit.args.p_line_hash, hit.args.p_ip_max, hit.args.p_line_max], ["asn_relay_line_login_hit", null, LIFF_IP_MAX_PER_HOUR, LIFF_LINE_MAX_PER_HOUR]);
 });
