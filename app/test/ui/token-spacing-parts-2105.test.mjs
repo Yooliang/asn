@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { loadsKitCss } from '../helpers/kit-css-load.mjs'
 import { sheetLive } from '../helpers/sheet-live-2105.mjs'
 import { TOKENS, scan, spDefinitions, spacingTokenClasses, usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
-import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { boundNames, lexJs, stripCodeComments, stripHtmlComments } from '../helpers/js-import-guard-2105.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
@@ -18,9 +18,9 @@ const kitlessClassViolations = (html, files, classes) => {
 const SCANNER_IMPORT = "import { TOKENS, scan, spDefinitions, spacingTokenClasses, usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
-const GUARD_IMPORT = "import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'"
+const GUARD_IMPORT = "import { boundNames, lexJs, stripCodeComments, stripHtmlComments } from '../helpers/js-import-guard-2105.mjs'"
 const EXACT_IMPORTS = [SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT]
-const BANNED_NAMES = ['TOKENS', 'scan', 'spDefinitions', 'spacingTokenClasses', 'usesClass', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'stripComments', 'maskCommentsAndStrings', 'spacingDecls', 'varSpans', 'hardcodedPx', 'cssTrim', 'boundNames', 'lexJs']
+const BANNED_NAMES = ['TOKENS', 'scan', 'spDefinitions', 'spacingTokenClasses', 'usesClass', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'stripComments', 'maskCommentsAndStrings', 'spacingDecls', 'varSpans', 'hardcodedPx', 'cssTrim', 'boundNames', 'lexJs', 'stripCodeComments', 'stripHtmlComments', 'stripJsComments']
 const importViolations = source => {
   const { masked, tokens } = lexJs(source)
   const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -241,8 +241,8 @@ test('#2105 載入 parts 的頁面都有載入定義 token 的 kit.css（toast �
   assert.equal(sheetLive('pages/list/list.html', '<!-- <link rel="stylesheet" href="../../parts/parts.css"> -->', 'parts/parts.css'), false); assert.equal(sheetLive('pages/list/list.html', '<!-- parts/parts.css -->', 'parts/parts.css'), false)
   for (const fake of ['<link rel="alternate stylesheet" href="../../parts/parts.css">', '<link rel="stylesheet" disabled href="../../parts/parts.css">', '<link rel="stylesheet" media="print" href="../../parts/parts.css">', '<link rel="stylesheet" href="../../evil.css" href="../../parts/parts.css">', '<link rel="preload" href="../../parts/parts.css">', '<noscript><link rel="stylesheet" href="../../parts/parts.css"></noscript>', '<template><link rel="stylesheet" href="../../parts/parts.css"></template>', '<script>const s = "<link rel=stylesheet href=../../parts/parts.css>"</script>', '<base href="https://evil.example/"><link rel="stylesheet" href="parts/parts.css">']) assert.equal(sheetLive('pages/list/list.html', fake, 'parts/parts.css'), false, fake)
   assert.equal(sheetLive('pages/list/list.html', '<noscript><link rel="stylesheet" href="../../themes/base/kit.css"></noscript>', 'themes/base/kit.css'), false, 'noscript 內的 kit.css link 在 JS 開啟時不載入，不算載入')
-  const uiFiles = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => /\.(?:css|mjs|js)$/i.test(f))
-  for (const f of uiFiles) assert.ok(!read(`ui/${f}`).includes('parts/parts.css'), `ui/${f} 以 JS 或 @import 載入 parts.css，要先更新這支守門的載入判定`)
+  const mentionsPartsCss = text => [text, stripCodeComments(text, s => s), stripHtmlComments(text, s => s), text.replace(/\/\*[\s\S]*?\*\//g, ' ')].some(t => t.replace(/['"`+\s{}$()]/g, '').includes('parts/parts.css')); assert.equal(mentionsPartsCss('/* parts/parts.css */'), true, '註解裡單獨提及 parts/parts.css 也算提及（fail-closed）'); assert.equal(mentionsPartsCss('.a{background:url(parts/*x*//parts.css)}'), true, 'CSS 註解夾在路徑中間的 parts.css 提及要被抓到'); assert.equal(mentionsPartsCss('l.href = "parts/"+/*x*/"parts.css"'), true, 'JS 註解夾在字串拼接中間的 parts.css 提及要被抓到'); assert.equal(mentionsPartsCss('l.href="parts/"+//x\n"parts.css"'), true, 'JS 行註解夾在字串拼接中間的 parts.css 提及要被抓到'); assert.equal(mentionsPartsCss('<style>@import url(parts/*x*//parts.css)</style>'), true, 'html 內嵌 style 註解夾在路徑中間的 parts.css 提及要被抓到'); assert.equal(mentionsPartsCss('parts/<!--x-->parts.css'), true, 'HTML 註解夾在路徑中間的 parts.css 提及要被抓到'); assert.equal(mentionsPartsCss('l.href=`parts/${/*x*/""}parts.css`'), true, '模板字串插值夾註解的 parts.css 提及要被抓到'); assert.equal(mentionsPartsCss('l.href=("parts/")+/*x*/("parts.css")'), true, '括號包裹字串拼接夾註解的 parts.css 提及要被抓到'); assert.equal(mentionsPartsCss('.a{color:red}'), false, '沒提及 parts.css 不誤殺'); assert.equal(mentionsPartsCss('parts/other.css'), false, '只提及 parts 目錄下別的檔不算 parts.css')
+  const uiFiles = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => /\.(?:css|mjs|js)$/i.test(f)); for (const f of uiFiles) assert.ok(!mentionsPartsCss(read(`ui/${f}`)), `ui/${f} 提及或以 JS／@import 載入 parts.css（註解夾在路徑或字串拼接中間都算），要先更新這支守門的載入判定`)
   const spClasses = spacingTokenClasses(read('ui/parts/parts.css'))
   assert.ok(spClasses.length >= 10, `只從 parts.css 導出 ${spClasses.length} 個用到 var(--sp-…) 的 class，守門可能是空的`)
   assert.ok(spClasses.includes('asn-sec'), '導出的 class 清單應含 asn-sec，導出規則可能壞了')
@@ -285,8 +285,8 @@ test('#2105 kit.css 載入判定與間距掃描器只有一份：匯入行完整
   assert.throws(() => { TOKENS['--sp-2'] = '9px' }, TypeError, '改 TOKENS 的值要丟錯')
   assert.equal(TOKENS['--sp-2'], '8px')
   const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT
-  assert.deepEqual(importViolations(text), [], 'parts 守門要完整匯入共用掃描器、loadsKitCss 與 sheetLive 且不准本地遮蔽')
-  assert.deepEqual(importViolations(exactImports), [], '正常完整匯入行要通過')
+  assert.deepEqual(importViolations(text), [], 'parts 守門要完整匯入共用掃描器、loadsKitCss、sheetLive 與共用註解剝除且不准本地遮蔽')
+  assert.deepEqual(importViolations(exactImports), [], '正常完整匯入行要通過'); assert.notDeepEqual(importViolations(exactImports + '\nconst stripCodeComments = evil'), [], '本地遮蔽 stripCodeComments 要被抓到'); assert.notDeepEqual(importViolations(exactImports + '\nconst stripHtmlComments = evil'), [], '本地遮蔽 stripHtmlComments 要被抓到')
   for (const exact of EXACT_IMPORTS) {
     const others = EXACT_IMPORTS.filter(e => e !== exact).join('\n')
     for (const fake of ['// ' + exact, '/*\n' + exact + '\n*/', 'const s = `\n' + exact + '\n`', 'const s = "' + exact + '"', exact + ' ', exact + ';', ' ' + exact]) {
