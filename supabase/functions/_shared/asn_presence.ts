@@ -74,7 +74,7 @@ export async function handleWebPresence(
   userAgent: string | null,
 ): Promise<{ status: number; body: Record<string, unknown> }> {
   const raw = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : null;
-  const p = raw ? parseAsnPresence({ ...raw, window_name: browserLabel(userAgent), platform: undefined, caps: undefined }, nodeId) : null;
+  const p = raw ? parseAsnPresence({ ...raw, window_name: browserLabel(userAgent) }, nodeId) : null;
   if (p === null) return { status: 400, body: { error: "bad_request" } };
   const { data, error } = await deps.rpc("asn_relay_asn_presence_set", {
     p_node: nodeId, p_window: p.window_name, p_version: p.version, p_status: p.status, p_psm: p.psm, p_foreground: p.foreground,
