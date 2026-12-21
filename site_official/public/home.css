@@ -337,7 +337,7 @@ footer .foot{display:flex;justify-content:space-between;align-items:flex-start;g
 
 .s-on{background:#35c277}.s-busy{background:#f29b1d}.s-off{background:#9aa5b8}.s-bad{background:#dd3b34}
 .av-a{background:#f0a400}.av-b{background:#3949ab}.av-c{background:#0aa0b5}
-.prog i.w30{width:30%}
+.prog i.w40{width:40%}
 
 @media (max-width:860px){
   header .bar{position:relative}
