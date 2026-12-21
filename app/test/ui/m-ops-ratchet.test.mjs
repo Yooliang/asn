@@ -8,7 +8,7 @@ import { scanUi } from '../helpers/ui-class-scan.mjs'
 const APP = fileURLToPath(new URL('../../', import.meta.url))
 const GOLDEN = path.join(APP, 'test/golden/m-ops-shells.json')
 const SHELL = 'ui/lib/core/dialog.mjs'
-const SHARED_DRAWERS = { 'ui/parts/relogin-drawer.mjs': 'relogin', 'ui/parts/urls-drawer.mjs': 'linkpick', 'ui/parts/secret-sheet.mjs': 'secret-ask', 'ui/parts/term-req-sheet.mjs': 'term-ask', 'ui/parts/leave-ask.mjs': 'narrow-leave' }
+const SHARED_DRAWERS = { 'ui/parts/relogin-drawer.mjs': 'relogin', 'ui/parts/add-pick-drawer.mjs': 'add-pick', 'ui/parts/urls-drawer.mjs': 'linkpick', 'ui/parts/secret-sheet.mjs': 'secret-ask', 'ui/parts/term-req-sheet.mjs': 'term-ask', 'ui/parts/leave-ask.mjs': 'narrow-leave' }
 const UNUSED_DRAWERS = []
 const UPDATE = 'ASN_GOLDEN_UPDATE=1 node --test test/ui/m-ops-ratchet.test.mjs'
 

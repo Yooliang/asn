@@ -2,7 +2,7 @@ import { getLocal, setLocal } from '../settings/local-prefs.mjs'
 import { WEB_BACKEND_COMMANDS, WEB_LOCAL_COMMANDS, WEB_SUPPORTED_COMMANDS } from './web-commands.mjs'
 import { webUnsupported, webUnsupportedError } from './web-errors.mjs'
 import { groupRequest } from './web-requests.mjs'
-import { bytesBase64, fetchAttachment, sendAttachment } from './web-attach.mjs'
+import { bytesBase64, downloadAttachment, fetchAttachment, sendAttachment, triggerDownload } from './web-attach.mjs'
 import { sendBody } from './web-requests.mjs'
 import { WEB_WINDOW_NAME } from './web-presence.mjs'
 
@@ -69,7 +69,7 @@ export const webStartupInfo = ({ signedIn, version }) => ({
   version,
 })
 
-export function createWebHost({ storage = undefined, openTab = openInNewTab, backend = null, base = '', fetchFn = undefined, releases = null, auth = null, version = '' } = {}) {
+export function createWebHost({ storage = undefined, openTab = openInNewTab, backend = null, base = '', fetchFn = undefined, releases = null, auth = null, version = '', download = triggerDownload } = {}) {
   const listeners = new Map()
   const on = (evt, fn) => {
     if (!listeners.has(evt)) listeners.set(evt, new Set())
@@ -108,6 +108,7 @@ export function createWebHost({ storage = undefined, openTab = openInNewTab, bac
     if (cmd === 'relay_group') { const { action, body } = groupRequest(args); return backend.call(action, { body }) }
     if (cmd === 'relay_send_attachment') return sendAttachment(deps, args.payload, { sendBody })
     if (cmd === 'relay_attachment_fetch') return fetchAttachment(deps, args.id)
+    if (cmd === 'relay_attachment_save') return downloadAttachment(deps, args.id, { download })
     const { mime, data } = await backend.bytes('tts', { body: ttsBody(args) })
     return { mime: mime.startsWith('audio/') ? mime : 'audio/mpeg', audio: bytesBase64(data) }
   }

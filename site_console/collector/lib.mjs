@@ -218,7 +218,7 @@ export function issueState({ open, labels, merged }) {
   return merged ? 'merged' : 'todo';
 }
 
-export function buildProgress({ issues, done, openPrs, mergedRefs }) {
+export function buildProgress({ title, issues, done, openPrs, mergedRefs }) {
   const landed = new Set(mergedRefs.flatMap(([, list]) => list));
   const items = issues.map((issue) => {
     const closers = issue.closedByPullRequestsReferences.nodes;
@@ -234,7 +234,7 @@ export function buildProgress({ issues, done, openPrs, mergedRefs }) {
     const stage = lead?.draft ? 'draft' : lead?.stage;
     return { n: issue.number, title: shortTitle(issue.title), state, ...(stage ? { stage } : {}) };
   });
-  return { done, items: items.sort((a, b) => b.n - a.n) };
+  return { ...(title ? { title } : {}), done, items: items.sort((a, b) => b.n - a.n) };
 }
 
 

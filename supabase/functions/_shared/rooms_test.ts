@@ -50,16 +50,17 @@ Deno.test("只回點名或 owner 的判定：owner 發的、被點名的才回�
 function fake(handlers: Record<string, (args: Record<string, unknown>) => unknown> = {}, roster = true) {
   const calls: { fn: string; args: Record<string, unknown> }[] = [];
   const rung: string[] = [];
+  const rungPayloads: unknown[] = [];
   const deps: RoomDeps = {
     rpc: (fn, args) => {
       calls.push({ fn, args });
       const h = handlers[fn];
       return Promise.resolve({ data: h ? h(args) : {}, error: null });
     },
-    ring: (t) => { rung.push(t); return Promise.resolve(); },
+    ring: (t, payload) => { rung.push(t); rungPayloads.push(payload); return Promise.resolve(); },
     rosterHas: () => Promise.resolve(roster),
   };
-  return { deps, calls, rung };
+  return { deps, calls, rung, rungPayloads };
 }
 const ME = { id: "w02" };
 const membersOk = () => ({ key: "w02", room: { id: "r1", name: "x" }, members: MEMBERS });
@@ -99,6 +100,15 @@ Deno.test("視窗代發：視窗名不在該節點 roster → 403 且不寫入�
   const post = ok.calls.find((c) => c.fn === "asn_relay_room_post")!;
   assertEquals([post.args.p_agent, post.args.p_mentions], ["H-視窗", ["aegis~小牧", "~owner"]]);
   assertEquals(ok.rung.sort(), ["t1", "t2"]);
+  assertEquals(ok.rungPayloads, [{ kind: "room" }, { kind: "room" }], "群組發言鈴帶 kind=room，用戶端只重抓群組（#4927）");
+});
+
+Deno.test("確認卡請求的門鈴不帶種類：用戶端照舊全抓，不被 room 分流漏掉（#4927）", async () => {
+  const f = fake({ asn_relay_group_confirm_request: () => ({ id: "00000000-0000-4000-8000-000000000001", short: "x", seq: 3, status: "pending", bell_topics: ["t1"] }) });
+  const r = await handleNodeRoomAction(f.deps, ME, "room_confirm_request", { room: "r1", as_agent: "H-視窗", kind: "data_change", summary: "刪檔" });
+  assertEquals(r.status, 200);
+  assertEquals(f.rung, ["t1"]);
+  assertEquals(f.rungPayloads, [undefined]);
 });
 
 Deno.test("限流與非成員：資料庫回 rate_limited → 429（不敲門鈴），not_member → 403", async () => {
