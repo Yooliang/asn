@@ -47,6 +47,6 @@ Deno.test("relay 的 send 與 room_post 接上本人簽章，且在節點金鑰�
 
 Deno.test("簽章標頭只在 send／room_post／launch／launchers／partner_op／partner_ops／secret_pending／secret_reply／acct_list／acct_switch／term_req_list／term_req_decide／web_allow_list／web_allow_decide／perm_req_list／perm_req_decide／device_pair_*／term_view_start／term_view_report／read_sync／群組動作（group_*）／額度查詢代碼（acct_share_create／acct_share_revoke）／設備頁的網頁登入（device_web_*）讀取；room_read／room_list 也帶（其他動作不碰）", async () => {
   const src = await Deno.readTextFile(new URL("../relay/index.ts", import.meta.url));
-  assertEquals(src.split("signedUserId(").length - 1, 15);
+  assertEquals(src.split("signedUserId(").length - 1, 16);
   assertEquals(src.split("SIGN_HEADER").length - 1, 26);
 });
