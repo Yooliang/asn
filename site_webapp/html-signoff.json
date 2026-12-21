@@ -138,14 +138,14 @@
       "line": 17,
       "snippet": "v-html=\"vendorIconSvg(cell.vendor)\"",
       "nth": 1,
-      "signed": ""
+      "signed": "Gemini 2026-12-22"
     },
     {
       "file": "app/ui/parts/quota-wall.mjs",
       "line": 35,
       "snippet": "v-html=\"vendorIconSvg(c.vendor)\"",
       "nth": 1,
-      "signed": ""
+      "signed": "Gemini 2026-12-22"
     },
     {
       "file": "app/ui/parts/roster-row.mjs",
