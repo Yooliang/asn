@@ -157,7 +157,7 @@ test('#4395 建置不把站外網址改成示範網址：後端網址與外部�
   assert.ok(demoOnly.length >= 0)
 })
 
-test('#4395 瀏覽器檢查的判斷：安全政策違規、站外連線、沒有預期的錯誤都記下，後端主機與「還沒有這個功能」不算', () => {
+test('#4395 瀏覽器檢查的判斷：安全政策違規、站外連線、沒有預期的錯誤都記下，後端主機不算；「還沒有這個功能」也要算錯誤（網頁主機接齊後不該再有）', () => {
   const base = 'http://127.0.0.1:1'
   const host = new URL(RELAY_URL).host
   const log = text => judgeEvent('Log.entryAdded', { entry: { level: 'info', text } }, base)
@@ -165,7 +165,7 @@ test('#4395 瀏覽器檢查的判斷：安全政策違規、站外連線、沒�
   assert.match(log("EvalError: Evaluating a string as JavaScript violates CSP unsafe-eval"), /瀏覽器錯誤/)
   assert.equal(log('一般訊息'), '')
   const exc = description => judgeEvent('Runtime.exceptionThrown', { exceptionDetails: { exception: { description } } }, base)
-  assert.equal(exc('Error: 網頁版還沒有這個功能'), '')
+  assert.match(exc('Error: 網頁版還沒有這個功能'), /未捕捉的錯誤/)
   assert.match(exc('TypeError: x is not a function'), /未捕捉的錯誤/)
   const req = url => judgeEvent('Network.requestWillBeSent', { request: { url } }, base)
   assert.equal(req(`${base}/lib/a.mjs`), '')

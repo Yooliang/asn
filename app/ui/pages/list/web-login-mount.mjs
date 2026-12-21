@@ -6,11 +6,8 @@ export async function mountWebLogin({ doc = document, vue = globalThis.Vue, auth
   const host = doc.createElement('div')
   host.id = 'web-login'
   doc.body.appendChild(host)
-  const app = vue.createApp({
-    components: { AsnWebLoginGate },
-    setup: () => ({ notice: status?.notice ?? '', failure: status?.failure ?? '', start: key => auth.login(key) }),
-    template: `<asn-web-login-gate :notice="notice" :failure="failure" :start="start"></asn-web-login-gate>`,
-  })
+  const props = { notice: status?.notice ?? '', failure: status?.failure ?? '', start: key => auth.login(key) }
+  const app = vue.createApp({ render: () => vue.h(AsnWebLoginGate, props) })
   app.mount(host)
   return app
 }

@@ -9,7 +9,6 @@ import { DIST } from './build.mjs'
 import { makeWebappServer } from './serve.mjs'
 
 const WAIT_MS = 30_000
-const NOT_YET_TEXT = '網頁版還沒有這個功能'
 const RELAY_HOST = new URL(RELAY_URL).host
 
 export const CSP_WORDS = /Content Security Policy|Refused to|unsafe-eval|EvalError/i
@@ -17,7 +16,7 @@ export const CSP_WORDS = /Content Security Policy|Refused to|unsafe-eval|EvalErr
 export const judgeEvent = (method, p, base) => {
   if (method === 'Runtime.exceptionThrown') {
     const text = p.exceptionDetails.exception?.description ?? p.exceptionDetails.text
-    return text.includes(NOT_YET_TEXT) ? '' : `未捕捉的錯誤：${text}`
+    return `未捕捉的錯誤：${text}`
   }
   if (method === 'Runtime.consoleAPICalled' && p.type === 'error') return `主控台錯誤：${p.args.map(a => a.value ?? a.description ?? '').join(' ')}`
   if (method === 'Log.entryAdded' && (p.entry.level === 'error' || CSP_WORDS.test(p.entry.text))) return `瀏覽器錯誤：${p.entry.text} ${p.entry.url ?? ''}`
@@ -38,7 +37,7 @@ const PRECOMPILED_PROBE = `(async () => {
   const drawn = box.querySelector('button') !== null
   let refused = ''
   try { Vue.createApp({ template: '<i>__none__</i>' }).mount(document.createElement('div')) } catch (e) { refused = String(e.message ?? e) }
-  return { drawn, rootRender: typeof globalThis.${ROOT_RENDER_NAME}, refused }
+  return { drawn, rootRender: typeof globalThis.${ROOT_RENDER_NAME}, refused, loginButtons: document.querySelectorAll('#web-login .login-btn').length }
 })()`
 
 const readArgs = argv => {
@@ -72,6 +71,7 @@ const checkPage = async (cdp, base, timeoutMs) => {
     const got = await evalValue(S, PRECOMPILED_PROBE, true)
     if (!got.drawn) problems.push('預先編譯的元件（共用按鈕）沒有畫出來')
     if (got.rootRender !== 'function') problems.push('根畫面的預先編譯函式不見了')
+    if (got.loginButtons !== 2) problems.push(`沒登入時應該出現登入畫面（Google 與 GitHub 兩顆按鈕），實際有 ${got.loginButtons} 顆`)
     if (!got.refused.includes(MISSING_TEMPLATE_TEXT)) problems.push(`沒預先編譯的樣板應該被拒絕，實際是：${got.refused || '沒有丟錯'}`)
   } catch (e) {
     problems.push(`檢查本身出錯：${e.message}`)
