@@ -11,9 +11,9 @@ const FIXTURES: [&str; 8] = [
     "claude-bypass-warning.synthetic.txt",
 ];
 
-fn fixture(name: &str) -> String {
+fn fixture(file: &str) -> String {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/term-screens/");
-    std::fs::read_to_string(format!("{dir}{name}")).unwrap().replace("\r\n", "\n")
+    std::fs::read_to_string(format!("{dir}{file}")).unwrap().replace("\r\n", "\n")
 }
 
 fn lowercase_footers(text: &str) -> (String, usize) {
@@ -34,14 +34,14 @@ fn lowercase_footers(text: &str) -> (String, usize) {
 
 #[test]
 fn 頁尾改成小寫_權限框_額度選單_信任資料夾_問答框照樣認得_結果和大寫版一樣() {
-    for name in FIXTURES {
-        let text = fixture(name);
+    for file in FIXTURES {
+        let text = fixture(file);
         let (low, changed) = lowercase_footers(&text);
-        assert!(changed > 0, "{name}：樣本裡找不到可以改小寫的頁尾，測試沒有意義");
-        assert_ne!(low, text, "{name}");
+        assert!(changed > 0, "{file}：樣本裡找不到可以改小寫的頁尾，測試沒有意義");
+        assert_ne!(low, text, "{file}");
         let upper = classify(&text);
-        assert!(upper.is_some(), "{name}：大寫版本來就該認得");
-        assert_eq!(classify(&low), upper, "{name}：頁尾小寫之後判斷結果要和大寫一樣");
+        assert!(upper.is_some(), "{file}：大寫版本來就該認得");
+        assert_eq!(classify(&low), upper, "{file}：頁尾小寫之後判斷結果要和大寫一樣");
     }
 }
 
