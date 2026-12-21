@@ -13,10 +13,10 @@ export const isVendorPath = rel => rel.split(/[\\/]/).includes('vendor')
 const ownFiles = dir => listFiles(dir).filter(f => !isVendorPath(path.relative(dir, f)))
 const textFiles = dir => ownFiles(dir).filter(f => !BINARY.has(path.extname(f).toLowerCase()))
 
-export const renameTree = (dir, renames = []) => {
+export const renameTree = (dir, renames = [], options = {}) => {
   for (const file of textFiles(dir)) {
     const before = fs.readFileSync(file, 'utf8')
-    const after = renameText(before, renames)
+    const after = renameText(before, renames, options)
     if (after !== before) fs.writeFileSync(file, after)
   }
 }
