@@ -22,6 +22,7 @@ import {
 import { termIdOf } from '../../lib/term/term-chat.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { playUpdateSummary } from '../../lib/update/play-update.mjs'
+import { reloadOnly } from '../../parts/update-panel.mjs'
 import { NARROW_VIEW_BASE, VIEW_BASE } from '../../lib/core/core.mjs'
 import { authApi, cliLoginApi, invoke, linkApi, makeAccountsApi, mobileAccountApi, PHONE_ACCOUNT_CMDS, voiceApi } from '../../lib/core/tauri.mjs'
 import { accountSwitchApi } from './ops-transport.mjs'
@@ -80,7 +81,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       skin: skin.value, frame: frame.value, mode: ui.mode, dpMode: ui.dpMode, toolbar: ui.toolbar, bubble: ui.bubble, tabDim: dims.tabDim, groupDim: dims.groupDim, groupPicked: dims.groupPicked === true, sortBy: dims.sortBy,
       notify: notifyPrefs.value, voiceEnabled: caps.shellVoice || ttsVoices.value.enabled, ttsAuto: (caps.shellVoice ? phoneVoice.cfg() : voiceCfg).tts_auto, sttLang: (caps.shellVoice ? phoneVoice.cfg() : voiceCfg).stt_lang,
       closeTo: closeTo.value, trayOk: trayOk.value, autostartSupported: autostart.supported, autostartOn: autostart.on,
-      maxPerHour: launchPrefs.maxPerHour, cwdCount: launchPrefs.cwdAllow.length, autoCheck: autoCheck.value, version: info.version,
+      maxPerHour: launchPrefs.maxPerHour, cwdCount: launchPrefs.cwdAllow.length, autoCheck: autoCheck.value, version: info.version, reloadOnly: reloadOnly(caps),
       updateText: playUpdateSummary(playView.value), vibrateMsg: normalizePrefs(phonePrefs.value).vibrateMsg, vibrateNudge: normalizePrefs(phonePrefs.value).vibrateNudge,
     }, { narrow: isNarrow({ mode: ui.mode, width: win.width }), mobile: isPhone })
     const view = computed(() => (ui.tabs.length ? 'chat' : 'home'))
