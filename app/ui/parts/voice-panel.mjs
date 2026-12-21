@@ -43,7 +43,7 @@ export function voiceItems(caps) {
     out.push({ kind: 'sttLang', key: 'stt_lang', label: VOICE_PANEL_TEXT.sttLang, token: 'voice-save' })
     out.push({ kind: 'sttModel', key: 'stt_model', label: VOICE_PANEL_TEXT.sttModel, token: 'voice-save' })
     out.push({ kind: 'install', key: 'install', label: VOICE_PANEL_TEXT.install, token: 'voice-install' })
-  } else {
+  } else if (caps.shellVoice === true) {
     out.push({ kind: 'preview', key: 'preview', label: VOICE_PANEL_TEXT.preview, token: 'voice-preview' })
     out.push({ kind: 'sttLang', key: 'stt_lang', label: VOICE_PANEL_TEXT.sttLang, token: 'prefs.voice' })
     out.push({ kind: 'mic', key: 'mic', label: VOICE_PANEL_TEXT.micAsk, token: 'voice-mic-settings' })

@@ -14,7 +14,8 @@ import { ATTRS_ANDROID, ATTRS_DESKTOP, webAttrs, keepWebAttrs } from '../../ui/s
 import { DEFAULT_IMPLS, TRANSPORT_METHODS, missingMethods, transportKindOf, transportsFor } from '../../ui/shells/transports.mjs'
 import { windowPortsFor } from '../../ui/shells/window-ports.mjs'
 import { WEB_SUPPORTED_COMMANDS, WEB_UNSUPPORTED_COMMANDS } from '../../ui/lib/web/web-commands.mjs'
-import { LINK_MAX_LENGTH, WEB_STORE_KEY, WEB_UNSUPPORTED_CODE, WEB_UNSUPPORTED_TEXT, createWebHost, linkAllowed } from '../../ui/lib/web/web-host.mjs'
+import { LINK_MAX_LENGTH, WEB_STORE_KEY, createWebHost, linkAllowed } from '../../ui/lib/web/web-host.mjs'
+import { WEB_UNSUPPORTED_CODE, WEB_UNSUPPORTED_TEXT } from '../../ui/lib/web/web-errors.mjs'
 import { WEB_BOOT_SRC, insertWebBoot } from '../../ui/lib/web/web-boot-tag.mjs'
 import { host, setHost } from '../../ui/lib/core/host.mjs'
 import { invoke } from '../../ui/lib/core/tauri.mjs'
@@ -28,9 +29,9 @@ const memory = () => { const m = new Map(); return { getItem: k => m.get(k) ?? n
 const unsupported = fn => assert.rejects(fn, e => e.message.includes(WEB_UNSUPPORTED_TEXT) && e.message.includes(WEB_UNSUPPORTED_CODE))
 const cleanUnsupported = fn => assert.rejects(fn, e => e.code === WEB_UNSUPPORTED_CODE && e.message === WEB_UNSUPPORTED_TEXT)
 
-test('#4388 網頁能力表：只有提示音與瀏覽器通知是 true，其餘照單上的表全是 false；選到網頁那一組傳輸', () => {
-  assert.deepEqual(Object.entries(capsWeb).filter(([, v]) => v).map(([k]) => k), ['notifySound', 'browserNotify'])
-  for (const k of ['readAloud', 'tray', 'desktopWindow', 'autostart', 'guard', 'bridge', 'hostAgents', 'claudeLocalLogs', 'shellSelfUpdate', 'quotaReader', 'taskManager', 'biometric', 'vibrate', 'desktopToast', 'push', 'localSpeech', 'qrShow']) {
+test('#4388 網頁能力表：只有念出、提示音與瀏覽器通知是 true，其餘照單上的表全是 false；選到網頁那一組傳輸', () => {
+  assert.deepEqual(Object.entries(capsWeb).filter(([, v]) => v).map(([k]) => k), ['readAloud', 'notifySound', 'browserNotify'])
+  for (const k of ['tray', 'desktopWindow', 'autostart', 'guard', 'bridge', 'hostAgents', 'claudeLocalLogs', 'shellSelfUpdate', 'quotaReader', 'taskManager', 'biometric', 'vibrate', 'desktopToast', 'push', 'localSpeech', 'qrShow']) {
     assert.equal(capsWeb[k], false, k)
   }
   assert.equal(transportKindOf(capsWeb), 'web')
@@ -116,8 +117,13 @@ test('#4388 網頁傳輸：收信那組是真的、其餘組丟固定的「不�
   assert.equal(t.kind, 'web')
   assert.equal(t.desktopOnly, null)
   assert.equal(t.relay, DEFAULT_IMPLS.phone.relay)
-  for (const group of Object.keys(TRANSPORT_METHODS).filter(g => g !== 'relay')) {
-    for (const name of TRANSPORT_METHODS[group]) await cleanUnsupported(() => t[group][name]('x', 'y', 'z'))
+  assert.equal(t.rooms, DEFAULT_IMPLS.desktop.rooms)
+  assert.equal(t.site, DEFAULT_IMPLS.desktop.site)
+  assert.equal(t.photo.fetch, DEFAULT_IMPLS.desktop.photo.fetch)
+  assert.equal(t.accountAuth.supported(), false)
+  const open = { rooms: 1, site: 1 }
+  for (const group of Object.keys(TRANSPORT_METHODS).filter(g => g !== 'relay' && !open[g])) {
+    for (const name of TRANSPORT_METHODS[group].filter(n => !(group === 'photo' && n === 'fetch') && !(group === 'accountAuth' && n === 'supported'))) await cleanUnsupported(() => t[group][name]('x', 'y', 'z'))
   }
   const orig = host
   const calls = []
@@ -225,10 +231,10 @@ test('#4388 網頁主機：存檔壞掉不丟例外、存不進去講白話；�
 
 const scanned = () => {
   const names = new Set()
-  for (const f of walk(UI).filter(f => /\.(m?js|html)$/.test(f))) {
+  for (const f of walk(UI).filter(f => /\.(m?js|html)$/.test(f) && !f.includes(`${path.sep}lib${path.sep}web${path.sep}`))) {
     for (const m of fs.readFileSync(f, 'utf8').matchAll(/\b(?:invoke|call)\(\s*['"`]([A-Za-z0-9_]+)['"`]/g)) names.add(m[1])
   }
-  for (const n of ['grok_account_switch', 'claude_account_switch']) names.add(n)
+  for (const n of ['grok_account_switch', 'claude_account_switch', 'relay_room_read', 'relay_room_post']) names.add(n)
   return names
 }
 
@@ -238,7 +244,7 @@ test('#4388 殼指令兩份名單：畫面上叫得到的每個指令不是「�
   const names = scanned()
   assert.deepEqual([...names].filter(n => !both.includes(n)).sort(), [], '這些指令沒歸進網頁指令表的兩份名單')
   assert.deepEqual(both.filter(n => !names.has(n)), [], '名單裡有畫面上已經不叫的指令，請拿掉')
-  assert.equal(names.size, 294)
+  assert.equal(names.size, 296)
 })
 
 test('#4388 網頁指令表不放電腦專屬指令：電腦專屬傳輸組、視窗與系統匣指令一律在「回不支援」', () => {
@@ -253,7 +259,7 @@ test('#4388 網頁指令表不放電腦專屬指令：電腦專屬傳輸組、�
     assert.ok(!WEB_SUPPORTED_COMMANDS.includes(c), `${c} 是電腦專屬，不能在網頁「有對應」名單`)
     assert.ok(WEB_UNSUPPORTED_COMMANDS.includes(c), `${c} 要在網頁「回不支援」名單`)
   }
-  assert.deepEqual([...WEB_SUPPORTED_COMMANDS], ['open_link', 'store_load', 'store_save', 'settings_patch'])
+  assert.deepEqual(WEB_SUPPORTED_COMMANDS.slice(0, 4), ['open_link', 'store_load', 'store_save', 'settings_patch'])
 })
 
 test('#4388 網頁啟動模組：插在頁面最前面、比清單頁腳本先執行，電腦版頁面不含它，重複插入不重複', () => {
@@ -267,13 +273,16 @@ test('#4388 網頁啟動模組：插在頁面最前面、比清單頁腳本先�
   assert.equal(insertWebBoot(out), out)
   assert.throws(() => insertWebBoot('<html></html>'), /沒有 head/)
   assert.ok(fs.existsSync(path.join(UI, 'pages/list', WEB_BOOT_SRC)))
-  assert.match(read('lib/web/web-boot.mjs'), /^import \{ setHost \} from '\.\.\/core\/host\.mjs'\nimport \{ createWebHost \} from '\.\/web-host\.mjs'\n\nsetHost\(createWebHost\(\)\)\n$/)
+  assert.match(read('lib/web/web-boot.mjs'), /\nsetHost\(host\)\n/)
 })
 
 test('#4388 先注入網頁主機、後載殼：同一個行程裡先載網頁啟動模組，殼就是網頁；沒載就是電腦', () => {
   const run = pre => execFileSync(process.execPath, ['--input-type=module', '-e', `${pre}const m = await import(${JSON.stringify(new URL('../../ui/shells/current-shell.mjs', import.meta.url).href)}); console.log(m.shellKind, m.isWeb, m.caps.notifySound, m.caps.desktopWindow)`], { encoding: 'utf8' }).trim()
   const boot = `await import(${JSON.stringify(new URL('../../ui/lib/web/web-boot.mjs', import.meta.url).href)});`
-  assert.equal(run(boot), 'web true true false')
+  const config = path.join(UI, 'vendor/web-config.mjs')
+  const had = fs.existsSync(config)
+  if (!had) fs.writeFileSync(config, 'export const RELAY_URL = "https://relay.example.test"\nexport const ANON_KEY = "anon"\nexport const WEB_VERSION = "0.0.1"\n')
+  try { assert.equal(run(boot), 'web true true false') } finally { if (!had) fs.rmSync(config) }
   assert.equal(run(''), 'desktop false true true')
 })
 

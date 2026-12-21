@@ -33,7 +33,7 @@ function fakeGh({ pending = [], open = [], heads = {}, published = ['v0.3.29'], 
 
 const start = (git, gh, argv) => {
   const logs = []
-  const code = main(argv, { git, gh, log: m => logs.push(m), warn: m => logs.push(m), now: new Date('2026-12-15T20:00:00Z') })
+  const code = main(argv, { git, gh, log: m => logs.push(m), warn: m => logs.push(m), now: new Date('2026-12-15T20:00:00Z'), floor: '0.0.0' })
   return { code, logs: logs.join('\n') }
 }
 
@@ -286,7 +286,7 @@ test('#4661 開線：中間被放棄的版號自動補一段「沒有上架」�
   })
 })
 
-test('#4661 開線：沒跳號時更新說明不多一段；跳兩號補兩段；跨次版號或底稿已有那一段不補', () => {
+test('#4661 開線：沒跳號時更新說明不多一段；跳兩號補兩段；跨到次版號的 .0 或底稿已有那一段不補', () => {
   assert.deepEqual(skippedVersions('0.3.29', '0.3.30'), [])
   assert.deepEqual(skippedVersions('0.3.29', '0.3.32'), ['0.3.30', '0.3.31'])
   assert.deepEqual(skippedVersions('0.3.29', '0.4.0'), [])
