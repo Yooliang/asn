@@ -16,6 +16,7 @@ export const fakeTable = ({ signedIn = true, needsLogin = false } = {}) => ({
   auth_status: { signed_in: signedIn, email: signedIn ? 'me@example.com' : null },
   auth_account_info: signedIn ? { email: 'me@example.com', created: '2026-01-01', node_count: 1, this_node_mine: true, name: '測試者' } : null,
   auth_other_account_auto_get: true,
+  auth_web_idle_get: 240,
   auth_notice_prefs_get: NOTICE_ITEMS,
   auth_notice_prefs_set: NOTICE_ITEMS,
   store_load: { by: 'name', values: { onboard: JSON.stringify({ done: true }), chats: JSON.stringify({ friends: [], logs: {} }), me: JSON.stringify({}) }, fallback: null },

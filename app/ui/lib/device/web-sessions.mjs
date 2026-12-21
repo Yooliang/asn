@@ -37,14 +37,16 @@ export function sessionsView(raw, now = Date.now()) {
     }))
 }
 
+export const plainError = (e, fallback) => {
+  const plain = plainChineseError(stripCode(msgOf(e)), fallback)
+  return INTERNAL_DETAIL.test(plain) ? fallback : plain
+}
+
 export const newWebSessionsState = () => ({ raw: null, busy: '', ask: '', error: '', note: '' })
 
 export function createWebSessions({ state, api = webSessionsApi, log = console.info, now = () => Date.now() }) {
   const view = () => sessionsView(state.raw, now())
-  const text = (e, fallback) => {
-    const plain = plainChineseError(stripCode(msgOf(e)), fallback)
-    return INTERNAL_DETAIL.test(plain) ? fallback : plain
-  }
+  const text = plainError
   async function load() {
     if (state.busy) return false
     state.busy = 'load'; state.error = ''
