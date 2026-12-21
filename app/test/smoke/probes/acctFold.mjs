@@ -41,7 +41,7 @@ export const acctFoldProbeSource = ({ acctFold }) => `(async () => {
     await sleep(100);
     if (toggle(v).getAttribute('aria-expanded') === was) return { ok: false, why: v + ' 點列尾沒有展開或收合' };
     const labels = addsOf(v).map(x => x.textContent.trim()).join();
-    if (labels !== (v === 'gemini' ? '' : '＋一般設備,＋雲端代理')) return { ok: false, why: v + ' 標題列的鈕不對：' + labels };
+    if (labels !== (v === 'gemini' ? '' : narrow ? '＋' : '＋一般設備,＋雲端代理')) return { ok: false, why: v + ' 標題列的鈕不對：' + labels };
     const now = head(v).getBoundingClientRect(), name = toggle(v).querySelector('b').getBoundingClientRect();
     for (const add of addsOf(v)) {
       const a = add.getBoundingClientRect(), label = add.textContent.trim();
@@ -55,9 +55,14 @@ export const acctFoldProbeSource = ({ acctFold }) => `(async () => {
   const backs = [['pc', 'link'], ['agent', 'link']];
   if (narrow) backs.push(['pc', 'head'], ['agent', 'system']);
   for (const [kind, how] of backs) {
-    const go = addsOf('claude').find(x => x.getAttribute('data-adds') === kind);
+    const go = addsOf('claude').find(x => x.getAttribute('data-adds') === (narrow ? 'pick' : kind));
     if (!go) return { ok: false, why: 'Claude 那一列沒有 ' + kind + ' 鈕' };
     go.click();
+    if (narrow) {
+      const item = () => [...document.querySelectorAll('.m-ops-item[data-pick="' + kind + '"]')].find(shown);
+      if (!await wait(item)) return { ok: false, why: '窄版按「＋」沒有升起 ' + kind + ' 選項的抽屜' };
+      item().click();
+    }
     if (!await wait(() => page(kind))) return { ok: false, why: '按標題列的鈕沒有到 ' + kind + ' 那一頁' };
     await sleep(200);
     const link = page(kind).querySelector('.ad-back');

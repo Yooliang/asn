@@ -241,7 +241,7 @@ test('#3835 電腦新增設備流程：廠商框加號不帶帳號、自報預�
 
 test('#3835／#4533 加號：設定頁分成一般設備與雲端代理兩顆', () => {
   const panel = read('../../ui/lib/settings/settings-panel.mjs')
-  assert.match(panel, /:pairable="Boolean\(cloudClaim\)" :device-count="devs\.length" adds-device @add="addCloud" @add-pc="addPc"/)
+  assert.match(panel, /:pairable="Boolean\(cloudClaim\)" :device-count="devs\.length" adds-device :add-pick="addPick" @add="addCloud" @add-pc="addPc"/)
   assert.match(panel, /const addCloud = vendor => \{ add\.value\.start\('agent', \{ vendor \}\); act\('open-setting', 'devices'\) \}/)
   assert.match(panel, /const addPc = vendor => \{ startAdd\('pc', \{ vendor \}\); act\('open-setting', 'devices'\) \}/)
 })
