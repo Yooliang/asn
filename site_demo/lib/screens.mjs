@@ -105,31 +105,7 @@ const Q_REPORT_OK = { accounts: [{ vendor: 'claude', email: 'me@example.com', pl
 const taken = (state, detail = null, more = {}) => ({ override: { setup_remote_status: { nodes: [{ id: 'Q', setup: { state, detail, replaced: null } }] }, ...more } })
 const drelogin = (id, title, ...steps) => shot(DESK, id, title, { drelogin: 'remote' }, [...inSetting('帳號', D_BTN), ...steps], { relay_list: { members: SET_MEMBERS.slice(0, 2) }, ...NOW_ACCT })
 
-const NO_ACCOUNTS = Object.freeze({
-  claude_accounts_list: [], claude_account_current: null, codex_account_current: null,
-  acct_roster: { accounts: [] },
-  acct_remote_list: { by: 'node', values: { Q: { accounts: [], asn_online: true, reported_at: Q_REPORT_OK.reported_at } }, fallback: { accounts: [], asn_online: false, reported_at: '' } },
-})
-
-export const DEMO = Object.freeze({
-  base: shot(DESK, 'home', '示範', { ...D_SET('accounts'), drelogin: 'healthy' }, [], { relay_list: { members: MEMBERS_WITH_ASN }, ...NOW_ACCT }),
-  pages: [{
-    key: 'accounts', title: '帳號', how: '設定 → 帳號', at: '.dv-acctpage, .m-dv-my', cmds: Object.keys(NO_ACCOUNTS),
-    variants: [
-      { id: 'has', title: '有帳號', see: '.asn-acct' },
-      { id: 'none', title: '還沒有帳號', patch: NO_ACCOUNTS, gone: '.asn-acct' },
-      { id: 'lost', title: '帳號需要重新登入', state: { drelogin: 'remote' }, see: '.asn-acct[data-status="lost"]' },
-    ],
-  }, {
-    key: 'device-auth', title: '設備授權', how: '設定 → 設備 → 詳情 → 授權', at: '.dv-auth', cmds: ['acct_remote_list'],
-    go: [{ click: '.ttab-settings', text: '設定' }, { click: '.cat-list .b-nick', text: '設備' }, { click: D_DEV_BTN, text: '詳情', within: ['.dv-row, .m-dv-row', '辦公室'] }, { click: '.dv-tabs .dv-auth-tab' }],
-    variants: [
-      { id: 'reported', title: '有帳號', see: '.dv-auth .dv-acct' },
-      { id: 'no-report', title: '這台沒有回報帳號', patch: { acct_remote_list: { by: 'node', values: { Q: { accounts: [], asn_online: false, reported_at: '' } }, fallback: { accounts: [], asn_online: false, reported_at: '' } } }, see: '.dv-auth [data-vendor="claude"] small', gone: '.dv-auth .dv-acct' },
-      { id: 'auth-lost', title: '登入失效', state: { drelogin: 'remote' }, see: '.dv-auth .asn-acct-lost' },
-    ],
-  }],
-})
+export const DEMO = Object.freeze(shot({ ...DESK, me: { ...DESK.me, session: null } }, 'home', '示範', { ...D_SET('accounts'), drelogin: 'healthy' }, [], { relay_list: { members: MEMBERS_WITH_ASN }, ...NOW_ACCT }))
 
 export const SCREENS = Object.freeze([
   { id: 'd-list', title: '清單', states: [
