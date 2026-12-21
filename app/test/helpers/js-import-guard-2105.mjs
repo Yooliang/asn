@@ -284,9 +284,17 @@ export const stripJsComments = source => {
 }
 const ATTR_ENTITIES = { quot: '"', QUOT: '"', apos: "'", amp: '&', AMP: '&', lt: '<', LT: '<', gt: '>', GT: '>', grave: '`', DiacriticalGrave: '`', sol: '/', ast: '*', midast: '*', bsol: '\\', NewLine: '\n', Tab: '\t' }
 const decodeAttrEntities = text => text.replace(/&(?:#([0-9]+);?|#[xX]([0-9a-fA-F]+);?|(quot|QUOT|amp|AMP|lt|LT|gt|GT)(?:;|(?![A-Za-z0-9=]))|(apos|grave|DiacriticalGrave|sol|ast|midast|bsol|NewLine|Tab);)/g, (m, dec, hex, legacy, named) => legacy || named ? ATTR_ENTITIES[legacy ?? named] : String.fromCodePoint(Math.min(parseInt(dec ?? hex, dec ? 10 : 16), 0x10ffff)))
-export const stripHtmlComments = (text, maskCss) => {
+export const stripHtmlComments = (text, maskCss = s => s) => {
   const commentEnd = /--!?>/g
-  const onAttrs = tag => tag.replace(/([\s/])([a-zA-Z_:][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g, (m, space, name, dq, sq) => { if (!/^on\w+$/i.test(name) || (dq === undefined && sq === undefined)) return m; const quote = dq !== undefined ? '"' : "'"; return space + name + '=' + quote + stripJsComments(decodeAttrEntities(dq ?? sq)) + quote })
+  const onAttrs = tag => tag.replace(/(?<=[\s/"'])([a-zA-Z_:][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g, (m, name, dq, sq, uq) => {
+    const value = decodeAttrEntities(dq ?? sq ?? uq), quote = dq !== undefined ? '"' : sq !== undefined ? "'" : ''
+    if (/^on\w+$/i.test(name)) return name + '=' + quote + stripJsComments(value) + quote
+    if (/^style$/i.test(name)) return name + '=' + quote + maskCss(value) + quote
+    if (/^srcdoc$/i.test(name)) return name + '="' + stripHtmlComments(value, maskCss).replace(/"/g, '&quot;') + '"'
+    const jsUrl = /^([\s\u0000-\u0020]*javascript:)([\s\S]*)$/i.exec(value)
+    if (jsUrl) return name + '=' + quote + jsUrl[1] + stripJsComments(jsUrl[2]) + quote
+    return m
+  })
   const tagEnd = start => { let quote = '', prev = ''; for (let j = start; j < text.length; j++) { const c = text[j]; if (quote) { if (c === quote) { quote = ''; prev = c } } else if ((c === '"' || c === "'") && prev === '=') quote = c; else if (c === '>') return j + 1; else if (!/\s/.test(c)) prev = c } return text.length }
   const parts = []
   let i = 0

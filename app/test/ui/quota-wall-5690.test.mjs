@@ -8,6 +8,7 @@ import { quotaRingView, quotaWallView, ringLevel } from '../../ui/lib/account/qu
 import { QUOTA_WALL_TEXT, accountPartners, quotaWallCells } from '../../ui/lib/account/quota-wall.mjs'
 import { LOCAL_KEYS } from '../../ui/lib/settings/local-prefs.mjs'
 
+import { pullDown, waitSettle } from '../helpers/sheet-pull.mjs'
 const { AsnQuotaWall } = await import('../../ui/parts/quota-wall.mjs')
 const { AsnAccountViewToggle } = await import('../../ui/parts/account-view-toggle.mjs')
 const { useQuotaWall } = await import('../../ui/pages/list/use-quota-wall.mjs')
@@ -206,11 +207,11 @@ test('#5690 按格升起抽屜：標題、帳號名與剩餘百分比、夥伴�
   try {
     await m.trigger(cellBtn(m, 'claude|ne762fec'), 'click'); await settle(m)
     await m.trigger(cellBtn(m, 'claude|ne762fec'), 'click'); await settle(m)
-    assert.equal(m.findAll('.m-ops').length, 1)
-    assert.equal(m.find('.m-ops-h').textContent, QUOTA_WALL_TEXT.drawerTitle)
-    assert.equal(m.find('.asn-qd-who .asn-qd-account').textContent, 'ne762fec')
-    assert.equal(m.find('.asn-qd-remain').textContent, '剩餘 18%')
-    const rows = [...m.findAll('.asn-qd-partner')].map(b => `${b.querySelector('.asn-qd-name').textContent}|${b.querySelector('.asn-qd-device').textContent}`)
+    assert.equal(m.findAll('.m-ops', m.document.body).length, 1)
+    assert.equal(m.find('.m-ops-h', m.document.body).textContent, QUOTA_WALL_TEXT.drawerTitle)
+    assert.equal(m.find('.asn-qd-who .asn-qd-account', m.document.body).textContent, 'ne762fec')
+    assert.equal(m.find('.asn-qd-remain', m.document.body).textContent, '剩餘 18%')
+    const rows = [...m.findAll('.asn-qd-partner', m.document.body)].map(b => `${b.querySelector('.asn-qd-name').textContent}|${b.querySelector('.asn-qd-device').textContent}`)
     assert.deepEqual(rows, ['asn西川|在「工作機」', 'asn雯|在「工作機」', 'asn悠|在「30家用」'])
   } finally { m.unmount() }
 })
@@ -219,9 +220,9 @@ test('#5690 沒有夥伴時抽屜寫「目前沒有夥伴在用這個帳號」�
   const m = mountWall({})
   try {
     await m.trigger(cellBtn(m, 'gemini|cwen0708'), 'click'); await settle(m)
-    assert.equal(m.find('.asn-qd-empty').textContent, '目前沒有夥伴在用這個帳號')
-    assertNoEl(m, '.asn-qd-partner')
-    assertNoEl(m, '.asn-qd-remain')
+    assert.equal(m.find('.asn-qd-empty', m.document.body).textContent, '目前沒有夥伴在用這個帳號')
+    assertNoEl(m.document.body, '.asn-qd-partner')
+    assertNoEl(m.document.body, '.asn-qd-remain')
   } finally { m.unmount() }
 })
 
@@ -229,16 +230,16 @@ test('#5690 按夥伴名字前往該夥伴的對話並關抽屜；關閉鈕與�
   const m = mountWall({})
   try {
     await m.trigger(cellBtn(m, 'claude|ne762fec'), 'click'); await settle(m)
-    await m.trigger(m.find('[data-partner="p4"]'), 'click'); await settle(m)
+    await m.trigger(m.find('[data-partner="p4"]', m.document.body), 'click'); await settle(m)
     assert.deepEqual(m.emitted('partner'), [['p4']])
-    assertNoEl(m, '.m-ops')
+    assertNoEl(m.document.body, '.m-ops')
     await m.trigger(cellBtn(m, 'claude|ne762fec'), 'click'); await settle(m)
-    assert.equal(m.find('.m-ops-cancel').textContent, '關閉')
-    await m.trigger(m.find('.m-ops-cancel'), 'click'); await settle(m)
-    assertNoEl(m, '.m-ops')
+    assert.equal(m.find('.m-ops-cancel', m.document.body).textContent, '關閉')
+    await m.trigger(m.find('.m-ops-cancel', m.document.body), 'click'); await settle(m)
+    assertNoEl(m.document.body, '.m-ops')
     await m.trigger(cellBtn(m, 'claude|ne762fec'), 'click'); await settle(m)
-    await m.trigger(m.find('.m-ops'), 'click'); await settle(m)
-    assertNoEl(m, '.m-ops')
+    await m.trigger(m.find('.m-ops', m.document.body), 'click'); await settle(m)
+    assertNoEl(m.document.body, '.m-ops')
     assert.equal(m.emitted('partner').length, 1)
   } finally { m.unmount() }
 })
@@ -249,7 +250,7 @@ test('#5690 關閉抽屜後焦點回到被按的格子', async () => {
     const btn = cellBtn(m, 'claude|ne762fec')
     btn.focus()
     await m.trigger(btn, 'click'); await settle(m)
-    await m.trigger(m.find('.m-ops-cancel'), 'click'); await settle(m)
+    await m.trigger(m.find('.m-ops-cancel', m.document.body), 'click'); await settle(m)
     assert.ok(document.activeElement === cellBtn(m, 'claude|ne762fec'))
   } finally { m.unmount() }
 })
@@ -267,7 +268,7 @@ test('#5690 抽屜所屬帳號消失時關閉；版面旋轉（窄轉寬）時�
     P.cells = P.cells.filter(c => c.key !== 'claude|ne762fec'); await settle(m); t.flush(); await settle(m)
     assert.equal(quota.st.key, '')
     assert.equal(t.nav.sheet, '')
-    assertNoEl(m, '.m-ops')
+    assertNoEl(m.document.body, '.m-ops')
     P.cells = quotaWallCells(VIEW().vendors)
     await settle(m)
     await m.trigger(cellBtn(m, 'claude|mu.yang'), 'click'); await settle(m)
@@ -293,10 +294,10 @@ test('#5690 窄版：系統返回鍵收抽屜；選了夥伴要等返回記錄�
     assert.equal(t.nav.sheet, 'quota-wall')
     await m.trigger(cellBtn(m, 'claude|ne762fec'), 'click'); await settle(m)
     t.press(); t.flush(); await settle(m)
-    assertNoEl(m, '.m-ops')
+    assertNoEl(m.document.body, '.m-ops')
     assert.equal(t.nav.sheet, '')
     await m.trigger(cellBtn(m, 'claude|ne762fec'), 'click'); await settle(m)
-    await m.trigger(m.find('[data-partner="p1"]'), 'click')
+    await m.trigger(m.find('[data-partner="p1"]', m.document.body), 'click')
     quota.open('claude|mu.yang')
     assert.equal(quota.st.key, '', '記錄還沒退完，不准再開')
     assert.equal(m.emitted('partner').length, 0)
@@ -357,7 +358,7 @@ test('#5690 帳號頁額度牆：名單還沒讀到時不畫額度牆，顯示�
     assert.ok(m.find('.asn-qwall.is-stack'))
     assertNoEl(m, '.asn-icon-seg')
     await m.trigger(cellBtn(m, 'claude|ne762fec'), 'click'); await settle(m)
-    await m.trigger(m.find('[data-partner="p4"]'), 'click'); await settle(m)
+    await m.trigger(m.find('[data-partner="p4"]', m.document.body), 'click'); await settle(m)
     assert.deepEqual(m.emitted('buddy'), [['p4']])
   } finally { m.unmount(); pickAccountView('list') }
 })
@@ -372,11 +373,32 @@ test('#5690 窄版標題列：設備／帳號切換搬進標題列，額度牆�
   assert.match(read('ui/parts/quota-wall-drawer.mjs'), /<asn-dialog [^>]*layout="stack"/)
 })
 
-test('#5690 樣式：復古外觀預設藏起 .lic，兩顆圖示鈕要自己放行；窄版的頁面軌道有位移，抽屜要靠頁面內定位；寬欄標題列把鈕推到右側；格子等高', () => {
+test('#5690 樣式：復古外觀預設藏起 .lic，兩顆圖示鈕要自己放行；抽屜掛到 body，沒有軌道補丁；寬欄標題列把鈕推到右側；格子等高', () => {
   const css = read('ui/parts/quota-wall.css')
   assert.match(css, /\.asn-icon-seg \.asn-iseg \.lic\{display:inline-block/)
-  assert.match(css, /\.nsw-pager \.nf-host:has\(\.asn-qdrawer\)\{position:relative\}/)
-  assert.match(css, /\.nsw-pager \.m-ops:has\(> \.asn-qdrawer\)\{position:absolute\}/)
+  assert.ok(!/\.nsw-pager[^{]*:has\([^)]*\.asn-qdrawer\)/.test(css), '不再有頁面軌道的定位補丁')
+  assert.ok(css.includes('.asn-qwall'), '前提：額度牆樣式還在，上面的否定才有意義')
   assert.match(css, /\.panel-hbar\{[^}]*justify-content:flex-end/)
   assert.match(css, /\.asn-qwall-grid li\{[^}]*display:flex/)
+})
+
+test('#5702 下拉關閉：額度牆抽屜收掉、返回記錄只退一次（不雙退）、不前往任何夥伴', async () => {
+  const t = rig()
+  t.back.enter()
+  const quota = useQuotaWall(t.sheetNav)
+  const m = mountWall({ layout: 'stack' }, quota)
+  try {
+    const before = t.depth()
+    await m.trigger(cellBtn(m, 'claude|ne762fec'), 'click'); await settle(m)
+    assert.equal(t.nav.sheet, 'quota-wall')
+    assert.equal(t.depth(), before + 1, '前提：開抽屜推了一筆記錄')
+    await pullDown(m, { by: 260 }); await waitSettle()
+    for (let i = 0; i < 3; i++) { t.flush(); await settle(m) }
+    assertNoEl(m.document.body, '.m-ops', '下拉後抽屜收掉')
+    assert.equal(quota.st.key, '')
+    assert.equal(t.nav.sheet, '')
+    assert.equal(t.depth(), before, '記錄剛好退一筆，沒有多退')
+    assert.equal(t.pending(), 0)
+    assert.deepEqual(m.emitted('partner'), [])
+  } finally { m.unmount(); t.end() }
 })

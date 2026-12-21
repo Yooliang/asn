@@ -1,11 +1,13 @@
+import { createSheetDrag, OFFSCREEN_PAD, SETTLE_MS } from './sheet-drag.mjs'
+
 export const closesDialog = e => e?.key === 'Escape' && !e.defaultPrevented
 
 export const closeUnlessBusy = st => { if (!st.busy) st.open = false }
 
 const opened = new Set()
-const onTop = self => [...opened].filter(e => e.props.layout !== 'stack').at(-1) === self
+const onTop = self => [...opened].filter(e => !e.closing).at(-1) === self
 const dialogAbove = el => {
-  const top = [...opened].filter(e => e.props.layout !== 'stack' && !e.closing).at(-1)
+  const top = [...opened].filter(e => !e.closing).at(-1)
   return !!top && !top.box.value?.contains(el)
 }
 
@@ -52,13 +54,36 @@ export const watchConfirmDismiss = (root, busy, cancel) => {
 
 export const AsnDialog = {
   inheritAttrs: false,
-  props: { title: { type: String, required: true }, initialFocus: { type: String, default: '' }, layout: { type: String, default: 'split' }, backdropClose: { type: Boolean, default: true } },
+  props: { title: { type: String, required: true }, initialFocus: { type: String, default: '' }, layout: { type: String, default: 'split' }, backdropClose: { type: Boolean, default: true }, busy: { type: Boolean, default: false } },
   emits: ['close'],
   setup(props, { emit }) {
-    const { onMounted, onBeforeUnmount, ref } = globalThis.Vue
+    const { onMounted, onBeforeUnmount, ref, nextTick } = globalThis.Vue
     const box = ref(null)
     const entry = { props, box, trigger: null, closing: false }
-    const onKey = e => { if (onTop(entry) && closesDialog(e) && !confirmIn(box.value)) { e.preventDefault(); emit('close') } }
+    const dy = ref(0)
+    const phase = ref('')
+    let leaving = false, timer = 0, gone = false
+    const requestClose = () => { if (!props.busy && !leaving) emit('close') }
+    const settleBack = () => { phase.value = 'settle'; dy.value = 0 }
+    const drag = createSheetDrag({
+      height: () => box.value?.offsetHeight ?? 0,
+      busy: () => props.busy,
+      onShift: v => { phase.value = 'drag'; dy.value = v },
+      onSettle: (verdict, { reduced }) => {
+        if (verdict !== 'close') return settleBack()
+        leaving = true
+        const done = () => {
+          timer = 0
+          emit('close')
+          nextTick(() => { leaving = false; if (!gone) settleBack() })
+        }
+        phase.value = 'settle'
+        dy.value = (box.value?.offsetHeight ?? 0) + OFFSCREEN_PAD
+        if (reduced) return done()
+        timer = setTimeout(done, SETTLE_MS)
+      },
+    })
+    const onKey = e => { if (onTop(entry) && closesDialog(e) && !confirmIn(box.value)) { e.preventDefault(); requestClose() } }
     onMounted(() => {
       for (const e of opened) if (e.closing && !e.box.value?.isConnected) opened.delete(e)
       opened.add(entry)
@@ -67,6 +92,8 @@ export const AsnDialog = {
       ;(box.value?.querySelector(props.initialFocus || ':not(*)') ?? box.value)?.focus()
     })
     onBeforeUnmount(() => {
+      gone = true
+      clearTimeout(timer)
       entry.closing = true
       document.removeEventListener('keydown', onKey, true)
       const now = document.activeElement
@@ -79,12 +106,14 @@ export const AsnDialog = {
       }
       if (restoreTo?.isConnected && restoreTo !== document.body && !restoreTo.disabled && !box.value?.contains(restoreTo)) restoreTo.focus?.()
     })
-    return { box }
+    return { box, dy, phase, drag, requestClose }
   },
-  template: `<div v-if="layout === 'stack'" class="m-ops" @click.self="backdropClose && $emit('close')">
+  template: `<teleport to="body">
+  <div v-if="layout === 'stack'" class="m-ops sheet" :class="{ 'is-drag': phase === 'drag', 'is-settle': phase === 'settle' }" :style="{ '--sheet-dy': dy + 'px' }" @click.self="backdropClose && requestClose()">
+    <div class="m-ops-grip" aria-hidden="true" @pointerdown="drag.down" @pointermove="drag.move" @pointerup="drag.up" @pointercancel="drag.cancel" @touchstart.stop @touchmove.stop @touchend.stop><i></i></div>
     <section class="m-ops-panel" ref="box" role="dialog" aria-modal="true" :aria-label="title" tabindex="-1" v-bind="$attrs"><slot></slot></section>
   </div>
-  <teleport v-else to="body"><div class="dlg-back" @mousedown.self="backdropClose && $emit('close')">
+  <div v-else class="dlg-back" @mousedown.self="backdropClose && requestClose()">
     <div class="dlg" ref="box" role="dialog" aria-modal="true" :aria-label="title" tabindex="-1" v-bind="$attrs">
       <header class="dlg-head"><h3>{{ title }}</h3><button class="dlg-x" type="button" aria-label="關閉" title="關閉" @click="$emit('close')">✕</button></header>
       <div class="dlg-body"><slot></slot></div>

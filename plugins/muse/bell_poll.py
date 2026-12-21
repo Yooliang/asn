@@ -286,6 +286,14 @@ def is_room_bell(message):
     return bell_kind(message) == "room"
 
 
+def next_poll_after_bell(now, next_poll, poll_interval, rooms_only, has_new):
+    if has_new:
+        return now + max(5, poll_interval)
+    if rooms_only:
+        return next_poll
+    return min(next_poll, now + 15)
+
+
 def wakes_mail(message):
     inner = bell_inner(message)
     if inner is None:
@@ -430,10 +438,9 @@ def main(argv=None):
                 last_result = result
             latency_ms = int((time.monotonic() - bell_at) * 1000)
             metrics["last_bell_latency_ms"] = latency_ms
-            if result["new"]:
-                next_poll = time.monotonic() + max(5, args.poll_interval)
-            else:
-                next_poll = min(next_poll, time.monotonic() + 15)
+            next_poll = next_poll_after_bell(
+                time.monotonic(), next_poll, args.poll_interval,
+                rooms_only, bool(result["new"]))
             if result["new"] or result.get("halted"):
                 bell.close()
                 return finish({**result, "doorbell": "bell",

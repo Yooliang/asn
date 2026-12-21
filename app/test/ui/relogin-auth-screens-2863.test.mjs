@@ -8,7 +8,11 @@ import { KEY_TEXT, NEED_PAIR_TEXT } from '../../ui/lib/account/auth-words.mjs'
 
 test('抽屜元件：配對、核對、配對碼三種畫面與進度格', async () => {
   globalThis.Vue = Vue
-  const draw = async state => renderToString(Vue.createSSRApp({ render: () => Vue.h(AsnReloginDrawer, { flow: { state, press: () => {}, choose: () => {}, openLink: () => {}, paste: () => {} } }) }))
+  const draw = async state => {
+    const ctx = {}
+    const html = await renderToString(Vue.createSSRApp({ render: () => Vue.h(AsnReloginDrawer, { flow: { state, press: () => {}, choose: () => {}, openLink: () => {}, paste: () => {} } }) }), ctx)
+    return html + (ctx.teleports?.body ?? '')
+  }
   const base = { active: true, node: 'H', label: '工作機', account: '', step: 'pair', req: null, left: 0, code: '', error: '', openErr: '', note: '', reason: '', needsPair: true, options: ['aaaa bbbb cccc dddd'], picking: false, pairCode: '', pairError: '' }
   const pair = await draw(base)
   for (const t of [DRAWER_TEXT.pairTitle('工作機'), DRAWER_TEXT.pairNote]) assert.ok(pair.includes(t), t)

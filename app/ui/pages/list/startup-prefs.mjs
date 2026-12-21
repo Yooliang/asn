@@ -4,6 +4,7 @@ import { notify } from '../../lib/notice/notify.mjs'
 import { normalizeNowPlaying } from '../../lib/roster/now-playing.mjs'
 import { normalizeClose, normalizeFrame, notifyFromSaved } from '../../lib/settings/prefs.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
+import { createBrowserNotify } from '../../lib/notice/browser-notify.mjs'
 import {
   authApi, autostartApi, bridgeApi, emit, settingsApi, updateApi, shellApi, store
 } from '../../lib/core/tauri.mjs'
@@ -50,8 +51,9 @@ export const SOUNDS = {
   nudge: () => { for (let i = 0; i < 7; i++) tone(95 + (i % 2) * 35, i * 0.07, 0.09, 'square', 0.05) },
 }
 
-export const info = reactive(await shellApi.startupInfo())   // 響應式：改設備名後就地更新，不重載頁面
-document.title = `Agent Sync Network Messenger (${info.version})`
+export const info = reactive(await shellApi.startupInfo())
+export const tabTitleBase = `Agent Sync Network Messenger (${info.version})`
+document.title = tabTitleBase
 if (info.shot) {
   const logFe = (level, msg) => shellApi.shotFrontendLog(level, msg).catch(() => {})
   window.onerror = (msg, src, line, col, err) => { logFe('error', `${msg} @ ${src}:${line}:${col} ${err?.stack ?? ''}`) }
@@ -91,6 +93,7 @@ watch(chatPins, () => pinsSync.noteLocal(), { deep: true })
 if (!info.shot) pinsSync.start()
 export const me = reactive({ psm: '', status: 'online', ...savedMe.me, nick: info.window_name })
 export const notifyPrefs = ref(notifyFromSaved(savedMe))
+export const browserNotify = createBrowserNotify({ reactive })
 export const skin = ref(applySkin(savedMe.skin))
 watch(skin, v => { applySkin(v); void emit('asn:skin', normalizeSkin(v)) })
 export const frame = ref(normalizeFrame(savedMe.frame))
