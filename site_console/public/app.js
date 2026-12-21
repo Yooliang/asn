@@ -1,4 +1,5 @@
 import { subscribe } from './feed.js';
+import { heading, leftLabel, progressNote } from './progress-title.js';
 import { clockOffset, ago, clock, day, minutes } from './time.js';
 
 const REPO = 'https://github.com/Yooliang/asn';
@@ -58,7 +59,7 @@ function normalize(raw) {
     pack: raw.pack ? { ...raw.pack, prs: raw.pack.prs ?? [], reason: raw.pack.reason ?? '' } : null,
     main: { rounds: (raw.main?.rounds ?? []).map((r) => ({ ...r, failed: r.failed ?? [] })) },
     hour: { pass: 0, fail: 0, buckets: [], ...(raw.hour ?? {}), fails: raw.hour?.fails ?? [] },
-    progress: raw.progress ? { done: raw.progress.done ?? 0, items: raw.progress.items ?? [] } : null,
+    progress: raw.progress ? { title: raw.progress.title ?? '', done: raw.progress.done ?? 0, items: raw.progress.items ?? [] } : null,
     progressAt: raw.progressAt ?? 0,
     release: raw.release ? { ...raw.release, packs: (raw.release.packs ?? []).map((p) => ({ ...p, prs: p.prs ?? [] })) } : null,
     releaseAt: raw.releaseAt ?? 0,
@@ -302,7 +303,7 @@ function stepWord(item, word) {
 
 function drawProgress({ progress }) {
   if (!progress) {
-    console.info('[主控台] 資料裡沒有 0.4 進度，收集程式可能還沒換新或還沒讀到');
+    console.info('[主控台] 資料裡沒有進度，收集程式可能還沒換新或還沒讀到');
     $('progress').replaceChildren(h('p', { class: 'clear' }, '暫時讀不到。'));
     return;
   }
@@ -324,13 +325,17 @@ function drawProgress({ progress }) {
 
 function tickProgress() {
   const { progress, progressAt } = data;
-  const old = progress !== null && serverNow() - progressAt > PROGRESS_STALE_MS;
-  if (old && !$('s-progress').classList.contains('is-old')) console.info('[主控台] 0.4 進度太久沒更新，上次讀到', new Date(progressAt).toISOString());
+  const title = progress?.title ?? '';
+  const stale = progress !== null && serverNow() - progressAt > PROGRESS_STALE_MS;
+  const old = stale || (progress !== null && !title);
+  if (stale && !$('s-progress').classList.contains('is-old')) console.info(`[主控台] ${heading(title)}太久沒更新，上次讀到`, new Date(progressAt).toISOString());
   $('s-progress').classList.toggle('is-old', old);
   $('left').classList.toggle('is-old', old);
+  setText($('progress-title'), heading(title));
+  setText($('left-label'), leftLabel(title));
   const total = progress ? progress.done + progress.items.length : 0;
-  const note = total ? `議題做完 ${Math.floor((progress.done / total) * 100)}%` : '';
-  setText($('progress-note'), old ? `資料停在 ${clock(progressAt)}` : note);
+  const percent = total ? `議題做完 ${Math.floor((progress.done / total) * 100)}%` : '';
+  setText($('progress-note'), progress ? progressNote({ title, stale, at: progressAt, percent, clock }) : '');
 }
 
 
