@@ -12,7 +12,7 @@ import { createPresence, PRESENCE_MS } from '../../ui/lib/web/web-presence.mjs'
 import { BELL_DOWN_ACTION, BELL_MAX_FAILURES, BELL_RETRY_BASE_MS, BELL_RETRY_MAX_MS, bellRetryDelay, classify, createBell, joinFrame } from '../../ui/lib/web/web-bell.mjs'
 import { createWebServices } from '../../ui/lib/web/web-services.mjs'
 import { createSiteReleases, parseReleases } from '../../ui/lib/web/web-site.mjs'
-import { bytesBase64 } from '../../ui/lib/web/web-attach.mjs'
+import { bytesBase64, sameHost } from '../../ui/lib/web/web-attach.mjs'
 import { LOCAL_KEYS } from '../../ui/lib/settings/local-prefs.mjs'
 
 globalThis.crypto ??= webcrypto
@@ -158,6 +158,24 @@ test('#4394 看附件：換下載網址、只認後台主機與檔頭對得上�
   const gone = rig({ replies: { attach_url: { status: 410, json: { error: 'gone' } } } })
   await assert.rejects(() => gone.host.invoke('relay_attachment_fetch', { id: UUID1 }), /超過保存期限/)
   await assert.rejects(() => r.host.invoke('relay_attachment_fetch', { id: '不是編號' }))
+})
+
+test('#4394 看附件：下載網址換成別的主機就取消、不打下載', async () => {
+  for (const url of ['https://evil.example.test/f', 'https://relay.example.test.evil.test/f', 'https://evil-relay.example.test/f', 'http://relay.example.test/f', 'https://relay.example.test:8443/f']) {
+    const r = rig({ replies: { attach_url: { json: { url, mime: 'image/webp', bytes: WEBP.length, name: 'a.webp' } } } })
+    let downloads = 0
+    const host = createWebHost({ backend: r.backend, base: BASE, fetchFn: async () => { downloads += 1; return { ok: true, status: 200, arrayBuffer: async () => WEBP.buffer } } })
+    await assert.rejects(() => host.invoke('relay_attachment_fetch', { id: UUID1 }), /不在 ASN 的主機/, url)
+    assert.equal(downloads, 0, url)
+  }
+})
+
+test('#4394 判斷是不是後台主機：只有協定、主機、埠都一樣才算，尾綴相同、不同埠、換協定、帶帳密都不算', () => {
+  const yes = ['https://relay.example.test/f', 'https://relay.example.test/a/b?x=1']
+  const no = ['https://evil-relay.example.test/f', 'https://xrelay.example.test/f', 'https://relay.example.test.evil.test/f', 'https://evil.test/relay.example.test', 'https://relay.example.test:8443/f', 'http://relay.example.test/f', 'https://user:pw@evil.test/f', '', 'not a url', 'ftp://relay.example.test/f', 'https://user:pw@relay.example.test/f']
+  for (const u of yes) assert.equal(sameHost(u, BASE), true, u)
+  for (const u of no) assert.equal(sameHost(u, BASE), false, u)
+  assert.equal(sameHost('https://relay.example.test/f', ''), false)
 })
 
 test('#4394 念出：回 mime 與 base64；文字空白或超過一千字不打後台', async () => {

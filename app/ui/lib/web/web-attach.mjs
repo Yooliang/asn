@@ -40,7 +40,7 @@ export function parsePhoto(payload) {
 export const sameHost = (url, base) => {
   if (!URL.canParse(url) || !URL.canParse(base)) return false
   const [u, b] = [new URL(url), new URL(base)]
-  return (u.protocol === 'https:' || u.protocol === 'http:') && u.hostname !== '' && u.hostname === b.hostname && u.protocol === b.protocol && u.port === b.port
+  return (u.protocol === 'https:' || u.protocol === 'http:') && u.hostname !== '' && u.username === '' && u.password === '' && u.hostname === b.hostname && u.protocol === b.protocol && u.port === b.port
 }
 
 export const ATTACH_TEXT = Object.freeze({
