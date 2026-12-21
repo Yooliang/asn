@@ -748,10 +748,10 @@ mod tests {
         // 視窗版專屬（lib.rs 用 cfg(feature = "gui") 掛上的模組與檔案）與兩個本來就要提到 tauri 的檔案
         const GUI_ONLY: &[&str] = &[
             "presence.rs", "input_consent.rs", "lib.rs", "main.rs", "rt.rs", "headless.rs", "account.rs", "ads.rs", "tray.rs", "updater.rs", "wins.rs", "shot.rs", "tts.rs", "stt.rs", "usage.rs", "cloud_invite.rs", "android.rs",
-            "claude_mod.rs", "claude_accounts.rs", "codex_accounts.rs", "dialog.rs", "desktop.rs", "tests.rs", "claude_auth.rs",
-            "relaunch.rs",   // 重新啟動 ASN 的共用流程（#2204）：lib.rs 用 cfg(feature = "gui")、cfg(desktop) 掛上，要 AppHandle 收尾與結束
-            "fp_show.rs",   // 手機核對指紋時跳出 QR Code 視窗（#1863）：lib.rs 用 cfg(all(desktop, feature = "gui")) 掛上
-            "guard.rs",   // 意外關閉自動重開（lib.rs 用 cfg(feature = "gui")、cfg(desktop) 掛上；設定頁的三支指令用 tauri::command）
+            "claude_mod.rs", "claude_accounts.rs", "codex_accounts.rs", "dialog.rs", "desktop.rs", "tests.rs", "claude_auth.rs", "web_idle.rs",
+            "relaunch.rs",
+            "fp_show.rs",
+            "guard.rs",
             "ask_local.rs",   // 本機對話回答夥伴的框（#2439）：perm_remote（cfg(desktop)）底下用 cfg(feature = "gui") 掛上，兩支指令用 tauri::command
             "webview_watch.rs",   // 畫面程序掛掉時寫記錄（asn#2968）：碰 tauri 的部分都掛 cfg(feature = "gui")，沒有視窗的測試建置只編記錄那幾支純函式
         ];
