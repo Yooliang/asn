@@ -12,7 +12,7 @@ import { COPIED_TEXT, COPY_FAILED_TEXT } from '../chat/copy-actions.mjs'
 const P = Object.freeze({ ...BAR_PRIORITY, rosterFail: 60, askPending: 80, relogin: 75, notSaved: 65, partnerDirectory: 59, sysAlert: 58, partnerSync: 57, updateFailed: 55, updating: 41, updateAvailable: 40 })
 
 export const PLACES = Object.freeze(['A', 'B', 'C', 'D', 'E', 'F'])
-export const PLACE_NAME = Object.freeze({ A: '視窗頂端橫幅', B: '訊息串系統訊息', C: '對話底部狀態列', D: '通知分頁', E: '選項框', F: '右下角小視窗（電腦）／新訊息橫幅（手機）' })
+export const PLACE_NAME = Object.freeze({ A: '視窗頂端橫幅', B: '訊息串系統訊息', C: '對話底部狀態列', D: '通知分頁', E: '選項框', F: '右下角小視窗（電腦）／新訊息橫幅（手機）／瀏覽器通知（網頁）' })
 export const LEVELS = Object.freeze(['danger', 'warn', 'info', 'plain'])
 export const LEVEL_NAME = Object.freeze({ danger: '危險', warn: '警告', info: '資訊', plain: '一般' })
 export const BACKGROUNDS = Object.freeze(['F', '系統通知', '推播'])
