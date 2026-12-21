@@ -18,6 +18,9 @@ export function updateItems(caps) {
   ]
 }
 
+export const WEB_RELOAD_TEXT = '網頁版由伺服器更新，重新整理頁面就是最新版。'
+export const reloadOnly = caps => caps?.shellSelfUpdate === false && caps?.storeUpdate === false
+
 export const AsnUpdatePanel = {
   name: 'AsnUpdatePanel',
   components: { AsnButton, AsnNote, AsnStatus, AsnToggle },
@@ -29,6 +32,7 @@ export const AsnUpdatePanel = {
     busy: { type: Boolean, default: false },
     status: { type: Object, default: () => ({ tone: '', head: '', lines: [] }) },
     play:{ type: Object, default: () => ({ kind: 'unknown' }) },
+    reload: { type: Boolean, default: false },
   },
   emits: ['toggle', 'check', 'open-play'],
   setup(props) {
@@ -37,9 +41,10 @@ export const AsnUpdatePanel = {
     const has = kind => props.items.some(i => i.kind === kind)
     const playText = computed(() => (props.play.kind === 'new' ? playNewText(props.play.version) : ''))
     const resultKind = computed(() => ({ ok: 'ok', err: 'fail', busy: 'busy' })[props.status.tone] ?? '')
-    return { stack, lay, has, playText, resultKind, PLAY_BUTTON_LABEL, PLAY_LATEST_TEXT, PLAY_NOTICE_NOT_AUTO }
+    return { stack, lay, has, playText, resultKind, PLAY_BUTTON_LABEL, PLAY_LATEST_TEXT, PLAY_NOTICE_NOT_AUTO, WEB_RELOAD_TEXT }
   },
-  template: `<template v-if="!stack">
+  template: `<asn-note v-if="reload" class="asn-update-reload" :class="lay">{{ WEB_RELOAD_TEXT }}</asn-note>
+  <template v-if="!stack">
     <section v-if="has('toggle') || has('check')" class="set-card asn-update-card" :class="lay" aria-label="更新">
       <asn-toggle v-if="has('toggle')" :model-value="autoCheck" label="自動檢查更新" @change="v => $emit('toggle', v)"></asn-toggle>
       <div v-if="has('check')" class="upd-row">
