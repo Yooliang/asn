@@ -4,11 +4,11 @@ import { ALL_KEY, WEB_SESSIONS_TEXT, createWebSessions, newWebSessionsState } fr
 export const AsnWebSessions = {
   name: 'AsnWebSessions',
   components: { AsnButton, AsnConfirm, AsnStatus },
-  props: { api: { type: Object, required: true } },
+  props: { api: { type: Object, default: null } },
   setup(props) {
     const { reactive, computed, onMounted } = globalThis.Vue
     const state = reactive(newWebSessionsState())
-    const flow = createWebSessions({ state, api: props.api })
+    const flow = createWebSessions({ state, api: props.api ?? undefined })
     const rows = computed(() => (state.raw ? flow.view() : []))
     const loading = computed(() => state.busy === 'load')
     onMounted(() => { void flow.load() })

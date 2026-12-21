@@ -1,6 +1,7 @@
 import { agoText } from '../account/cloud-invite.mjs'
 import { msgOf, plainMessage } from '../notice/plain-errors.mjs'
 import { trimmed as str } from '../core/value.mjs'
+import { webSessionsApi } from '../core/tauri.mjs'
 
 export const WEB_SESSIONS_TEXT = Object.freeze({
   title: '網頁登入',
@@ -36,7 +37,7 @@ export function sessionsView(raw, now = Date.now()) {
 
 export const newWebSessionsState = () => ({ raw: null, busy: '', ask: '', error: '', note: '' })
 
-export function createWebSessions({ state, api, log = console.info, now = () => Date.now() }) {
+export function createWebSessions({ state, api = webSessionsApi, log = console.info, now = () => Date.now() }) {
   const view = () => sessionsView(state.raw, now())
   const text = (e, fallback) => plainMessage(e, fallback)
   async function load() {
