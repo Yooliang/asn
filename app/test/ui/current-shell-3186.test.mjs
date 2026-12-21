@@ -29,7 +29,7 @@ test('#3186 跑在手機外殼：能力表、版面屬性、清單頁挑到的�
 
 test('#3186 沒有手機外殼物件（電腦、網頁預覽、測試）：照電腦那份', () => {
   for (const host of [{}, undefined, { AsnAndroid: null }]) {
-    assert.deepEqual(shellOf(host), { isPhone: false, caps: capsDesktop, attrs: ATTRS_DESKTOP })
+    assert.deepEqual(shellOf(host), { isPhone: false, isWeb: false, caps: capsDesktop, attrs: ATTRS_DESKTOP, kind: 'desktop' })
   }
 })
 

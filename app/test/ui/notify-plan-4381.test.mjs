@@ -79,10 +79,10 @@ test('#4381 手機：上下文快滿不放頂端橫幅（前景、背景、正�
   assert.equal(phone({ kind: 'msg', friend: n.friend, line: '嗨' }, { foreground: true }).banner.handover, undefined)
 })
 
-test('#4381 網頁：沒有系統通知就在頁內跳橫幅，沒有振動馬達就不震', () => {
+test('#4381 網頁：沒有系統通知就在頁內跳橫幅（提示音照出），沒有振動馬達就不震', () => {
   const n = { kind: 'nudge', sound: 'nudge', toast: true, friend: { id: 'A', nick: '甲' }, line: 'x' }
   const w = notifyPlan(n, { caps: capsWeb, notifyPrefs: notifyFromSaved({}), phonePrefs: { ...DEFAULT_PREFS, vibrateNudge: true } })
-  assert.deepEqual([w.sound, w.toast, w.vibrate, w.banner?.id], [null, false, 0, 'A'])
+  assert.deepEqual([w.sound, w.toast, w.vibrate, w.banner?.id], ['nudge', false, 0, 'A'])
 })
 
 test('#4381 守門：來信提醒規則只有一支，兩個呼叫端都把能力表交進去', () => {
