@@ -25,6 +25,7 @@ const CSP = hostingPolicy(readHosting())
 const SHA = 'e'.repeat(40)
 const withConnect = extra => CSP.replace(`connect-src https://${host} wss://${host}`, `connect-src https://${host} wss://${host} ${extra}`)
 const signedList = list => ({ entries: list.entries.map(e => ({ ...e, signed: '大象 2026-12-22' })) })
+const unsignedList = list => ({ entries: list.entries.map(e => ({ ...e, signed: '' })) })
 const quiet = { log: () => {}, summary: () => {}, sleep: async () => {} }
 
 test('#4412 簽核清單和當下掃描完全一致：app/ui 多一處、少一處 v-html 或 innerHTML，主線的 node 測試就紅', () => {
@@ -92,7 +93,7 @@ test('#4412 比對：多一處、少一處、片段不同、重複登記、欄�
 
 test('#4412 簽核：空的是還沒簽、格式不對也不算，名字加日期才算簽完；改寫清單保留同一處的簽核', () => {
   const list = readSignoff()
-  assert.equal(unsignedEntries(list).length, list.entries.length, '現在一處都還沒簽')
+  assert.equal(unsignedEntries(unsignedList(list)).length, list.entries.length, '空的就是還沒簽')
   assert.deepEqual(unsignedEntries(signedList(list)), [])
   const [a, b, ...rest] = signedList(list).entries
   const half = { entries: [{ ...a, signed: '' }, { ...b, signed: '大象' }, ...rest] }
@@ -180,7 +181,7 @@ test('#4412 check 與 ready 模式：演練只要清單一致；真部署另外�
   fs.mkdirSync(path.dirname(path.join(dist, LIST_PAGE)), { recursive: true })
   fs.writeFileSync(path.join(dist, LIST_PAGE), '<html></html>')
   fs.writeFileSync(path.join(dist, DEPLOYED_FILE), SHA)
-  assert.equal(await main(['ready'], { DEPLOY_SHA: SHA }, { ...quiet, dist }), 1, '現在還沒簽，真部署不放行')
+  assert.equal(await main(['ready'], { DEPLOY_SHA: SHA }, { ...quiet, dist, list: unsignedList(list) }), 1, '還沒簽，真部署不放行')
   assert.equal(await main(['ready'], { DEPLOY_SHA: SHA }, { ...quiet, dist, list: signedList(list) }), 0)
   assert.equal(await main(['ready'], { DEPLOY_SHA: 'f'.repeat(40) }, { ...quiet, dist, list: signedList(list) }), 1, '輸出記的提交不是這次的')
   assert.match(readyProblems({ list: signedList(list), dist: tmp(), sha: SHA }).join(), /還沒建網頁版/)
