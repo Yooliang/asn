@@ -48,8 +48,8 @@ export function createCollector({ github, readMilestone, readRelease = async () 
     if (!milestone) return {};
     const openPrs = prNodes.map((p, i) => ({ n: p.number, title: p.title, draft: p.isDraft, stage: prs[i].stage }));
     const justMerged = commits.flatMap((c) => c.associatedPullRequests.nodes).map((p) => [p.number, mentionedIssues(p.title)]);
-    const { issues, done, merged, at } = milestone;
-    return { progress: buildProgress({ issues, done, openPrs, mergedRefs: [...merged, ...justMerged] }), progressAt: at };
+    const { title, issues, done, merged, at } = milestone;
+    return { progress: buildProgress({ title, issues, done, openPrs, mergedRefs: [...merged, ...justMerged] }), progressAt: at };
   }
 
   async function collectRelease(now) {
