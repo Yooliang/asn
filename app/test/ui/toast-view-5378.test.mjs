@@ -79,7 +79,7 @@ const cssPreludes = text => {
 const ESCAPED = '\ue000'
 const normalizePrelude = text => {
   let out = '', quote = '', stringBuf = ''
-  const flushString = () => { out += '"' + stringBuf.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"'; stringBuf = '' }
+  const flushString = () => { out += '"' + stringBuf.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\a ').replace(/\r/g, '\\d ').replace(/\f/g, '\\c ') + '"'; stringBuf = '' }
   for (let i = 0; i < text.length; i++) {
     const c = text[i]
     if (quote) {
@@ -195,6 +195,8 @@ test('#5378 第三片：toast 頁殼保留，頁內沒有第二份預設值或�
     assert.deepEqual(toastStyleFiles([['x/new.css', cssText]]), ['x/new.css'], `繞過寫法要被抓到：${cssText}`)
   for (const cssText of ['/* [class~="toast"] */ .a{color:red}', '.toasté{color:red}', '.toast\\e9 {color:red}', '.a{--x:.toast; .b{color:red}}'])
     assert.deepEqual(toastStyleFiles([['x/new.css', cssText]]), [], `不是 toast 樣式，不誤報：${cssText}`)
+  for (const cssText of ['[title="a\\a b"][class~="toast"]{color:red}', '[title="a\\d b"][class~="toast"]{color:red}', '[title="a\\c b"][class~="toast"]{color:red}'])
+    assert.deepEqual(toastStyleFiles([['x/new.css', cssText]]), ['x/new.css'], `繞過寫法要被抓到：${cssText}`)
 })
 
 test('#5378 第三片：畫面規範登記位置 F 保留、位置 A 只放最需處理的事', () => {
