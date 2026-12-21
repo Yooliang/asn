@@ -5,15 +5,13 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { radiusDefinitions, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'
 import { maskCommentsAndStrings } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
-import { boundNames, lexJs, stripJsComments } from '../helpers/js-import-guard-2105.mjs'
+import { boundNames, cssUnescape as unescapeCss, lexJs, stripJsComments } from '../helpers/js-import-guard-2105.mjs'
 import { decodeEntities, sheetLive } from '../helpers/sheet-live-2105.mjs'
 import { foldRefs } from '../helpers/const-fold-2105.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 const CSS_REL = '../site_official/public/sub.css'
-
-const unescapeCss = text => text.replace(/\\([0-9a-fA-F]{1,6}[ \t\n\r\f]?|.)/g, (_, esc) => /^[0-9a-fA-F]/.test(esc) ? String.fromCodePoint(parseInt(esc, 16)) : esc)
 
 function radiusRules(css) {
   const bare = maskCommentsAndStrings(css), rules = [], stack = []
@@ -250,11 +248,11 @@ test('#2105 官網 sub.css 圓角掃描規則：加宣告、改值、刪宣告�
 const EXACT_IMPORTS = [
   "import { radiusDefinitions, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'",
   "import { maskCommentsAndStrings } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'",
-  "import { boundNames, lexJs, stripJsComments } from '../helpers/js-import-guard-2105.mjs'",
+  "import { boundNames, cssUnescape as unescapeCss, lexJs, stripJsComments } from '../helpers/js-import-guard-2105.mjs'",
   "import { decodeEntities, sheetLive } from '../helpers/sheet-live-2105.mjs'",
   "import { foldRefs } from '../helpers/const-fold-2105.mjs'",
 ]
-const BANNED_NAMES = ['radiusDefinitions', 'scanRadius', 'tokenPropertyRegistrations', 'maskCommentsAndStrings', 'boundNames', 'lexJs', 'measure', 'radiusRules', 'EXPECTED', 'htmlViolations', 'scriptViolations', 'transitiveScripts', 'tagAttrs', 'decodeEntities', 'NAMED_ENTITIES', 'importSpecs', 'stripJsComments', 'stripHtmlComments', 'sheetLive', 'subCssRefs', 'siteFiles', 'foldRefs', 'decodeText']
+const BANNED_NAMES = ['radiusDefinitions', 'scanRadius', 'tokenPropertyRegistrations', 'maskCommentsAndStrings', 'boundNames', 'cssUnescape', 'unescapeCss', 'lexJs', 'measure', 'radiusRules', 'EXPECTED', 'htmlViolations', 'scriptViolations', 'transitiveScripts', 'tagAttrs', 'decodeEntities', 'NAMED_ENTITIES', 'importSpecs', 'stripJsComments', 'stripHtmlComments', 'sheetLive', 'subCssRefs', 'siteFiles', 'foldRefs', 'decodeText']
 const importViolations = source => {
   const { masked, tokens } = lexJs(source)
   const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
