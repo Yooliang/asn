@@ -31,6 +31,7 @@ const ERR = {
   unauthorized: '請先登入，才能使用群組。',
   forbidden: '這個動作只有使用者本人能做。',
   not_member: '你不在這個群組裡。',
+  view_only: '你在這個群組只能觀看，不能發言。',
   not_found: '找不到（可能已被移除）。',
   bad_request: BAD_REQUEST_TEXT,
   bad_member: '這位夥伴不在你的名單裡，帶不進來。',

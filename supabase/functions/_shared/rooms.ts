@@ -266,11 +266,18 @@ export function replySeq(v: unknown): number | null {
 export function statusOfError(e: string): number {
   switch (e) {
     case "rate_limited": return 429;
-    case "forbidden": case "not_member": case "unknown_agent": return 403;
+    case "forbidden": case "not_member": case "unknown_agent": case "view_only": return 403;
     case "not_found": return 404;
     case "id_taken": case "version_conflict": case "no_host": return 409;
     default: return 400;
   }
+}
+
+export function askWithoutPermCap<T extends { from_perm?: string; for_me: boolean; wake?: Wake }>(m: T): T {
+  if (m.from_perm !== "ask") return m;
+  const out = { ...m, for_me: false };
+  delete out.wake;
+  return out;
 }
 
 async function call(deps: RoomDeps, fn: string, args: Record<string, unknown>): Promise<{ data: Json } | Reply> {
@@ -427,8 +434,7 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
         messages = out;
       }
     }
-    // reads＝讀者這邊最近發的訊息的已讀狀況（#224，舊後台沒有就不附）：原樣帶給用戶端
-    // wakes＝最近 40 則中已存下叫醒順序的訊息（晚到的順序靠它補上，舊後台沒有就不附）：同樣原樣帶給用戶端，只讀不算
+    if (r.data.room_perm === false) messages = messages.map((m: RoomMessage & { for_me: boolean; wake?: Wake }) => askWithoutPermCap(m));
     return { status: 200, body: {
       messages, last_seq: r.data.last_seq,
       ...(Array.isArray(r.data.reads) ? { reads: r.data.reads } : {}),
