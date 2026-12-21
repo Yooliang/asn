@@ -18,7 +18,7 @@ impl Core {
             m.to_agent = Some(named);
         }
         if let Some(to) = m.to_agent.clone() {
-            if mail::is_person_alias(&to) && !m.is_system_notice() {
+            if crate::relay::is_person_alias(&to) && !m.is_system_notice() {
                 if self.hold_for_owner(&m, raw.clone()) {
                     self.log.line(&format!("id={} to={to} is the owner's person alias: kept in inbox for the owner, not acked", m.id));
                 }
@@ -251,7 +251,7 @@ impl Core {
 
     fn hold_for_owner(&mut self, m: &Mail, raw: Option<Value>) -> bool {
         let raw = raw.unwrap_or_else(|| {
-            json!({ "id": m.id, "from_node": m.from_node, "from_agent": m.from_agent, "to_agent": m.to_agent.clone().filter(|a| mail::is_person_alias(a)), "body": m.body, "trust": m.trust, "expects_reply": m.expects_reply,
+            json!({ "id": m.id, "from_node": m.from_node, "from_agent": m.from_agent, "to_agent": m.to_agent.clone().filter(|a| crate::relay::is_person_alias(a)), "body": m.body, "trust": m.trust, "expects_reply": m.expects_reply,
                 "created_at": null })
         });
         self.relay.hold_unaddressed(raw) && self.unrouted.insert(m.id.clone())
