@@ -487,38 +487,6 @@ pub async fn auth_other_account_auto_set(auth: State<'_, AuthState>, on: bool) -
     Ok(on)
 }
 
-pub const WEB_IDLE_OPTIONS: [u32; 6] = [60, 240, 720, 1440, 4320, 10080];
-
-pub fn web_idle_of(v: &Value) -> Result<u32, String> {
-    v.get("web_idle_minutes")
-        .and_then(Value::as_u64)
-        .and_then(|n| u32::try_from(n).ok())
-        .filter(|n| WEB_IDLE_OPTIONS.contains(n))
-        .ok_or_else(|| "這項設定暫時讀不到，請稍後再試".to_string())
-}
-
-#[tauri::command]
-pub async fn auth_web_idle_get(auth: State<'_, AuthState>) -> Result<u32, String> {
-    let c = ctx()?;
-    let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
-    let v = call(&c.client, &c.relay_url, &token, "account_settings", None, json!({})).await?;
-    web_idle_of(&v)
-}
-
-#[tauri::command]
-pub async fn auth_web_idle_set(auth: State<'_, AuthState>, minutes: u32) -> Result<u32, String> {
-    if !WEB_IDLE_OPTIONS.contains(&minutes) {
-        return Err("沒有這個選項，請重新選".into());
-    }
-    let c = ctx()?;
-    let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
-    let v = call(&c.client, &c.relay_url, &token, "account_settings", None, json!({ "web_idle_minutes": minutes })).await?;
-    if web_idle_of(&v)? != minutes {
-        return Err("這項設定沒有存成，請稍後再試".into());
-    }
-    Ok(minutes)
-}
-
 /// 設備順序同步（帳號層）：order／shown／removed 是節點鍵陣列，rev 是毫秒時間戳；規則與後台 asn_account_device_prefs 一致
 /// （每個陣列最多 200 個、元素 1～32 字的英數與 _-、不重複）。不合格整份拒絕
 pub fn clean_device_prefs(v: &Value) -> Result<Value, String> {

@@ -29,24 +29,6 @@ use super::*;
 
 /// #2725：舊後台會忽略這一項也不帶回來，不能拿預設值頂替、也不能當成存好了
 #[test]
-fn 網頁閒置登出時間_只認名單內的值_沒帶回或不在名單就回錯_不猜() {
-    for m in WEB_IDLE_OPTIONS {
-        assert_eq!(web_idle_of(&serde_json::json!({ "ai_wake_limit": 20, "web_idle_minutes": m })), Ok(m));
-    }
-    for v in [
-        serde_json::json!({ "ai_wake_limit": 20 }),
-        serde_json::json!({ "web_idle_minutes": null }),
-        serde_json::json!({ "web_idle_minutes": "240" }),
-        serde_json::json!({ "web_idle_minutes": 30 }),
-        serde_json::json!({ "web_idle_minutes": -60 }),
-        serde_json::json!({ "web_idle_minutes": 240.5 }),
-        serde_json::json!({ "web_idle_minutes": 4294967296u64 }),
-    ] {
-        assert!(web_idle_of(&v).is_err(), "{v}");
-    }
-}
-
-#[test]
 fn 換帳號自動選_後台沒帶回就回錯_不猜() {
     assert_eq!(other_account_auto_of(&serde_json::json!({ "ai_wake_limit": 20, "other_account_auto": false })), Ok(false));
     assert_eq!(other_account_auto_of(&serde_json::json!({ "other_account_auto": true })), Ok(true));

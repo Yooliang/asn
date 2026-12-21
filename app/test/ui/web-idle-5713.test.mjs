@@ -39,7 +39,7 @@ const flowOf = (over = {}, editable = true) => {
 test('#5713 選項：前端、後台、Rust 三份名單一模一樣，預設四小時在名單內', () => {
   const ts = read('../../../supabase/functions/_shared/web_idle.ts')
   const tsList = JSON.parse(/WEB_IDLE_OPTIONS: readonly number\[\] = (\[[^\]]*\])/.exec(ts)[1])
-  const rs = read('../../src-tauri/src/accounts/account.rs')
+  const rs = read('../../src-tauri/src/accounts/web_idle.rs')
   const rsList = /WEB_IDLE_OPTIONS: \[u32; \d+\] = \[([^\]]*)\]/.exec(rs)[1].split(',').map(x => Number(x.trim()))
   assert.deepEqual([...WEB_IDLE_OPTIONS], tsList)
   assert.deepEqual(rsList, tsList)

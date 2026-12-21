@@ -12,7 +12,6 @@ export const WEB_IDLE_TEXT = Object.freeze({
   webOnly: '請在手機或電腦改。',
   readFailed: '讀不到自動登出的時間，請稍後再試。',
   saveFailed: '沒有存成，請稍後再試。',
-  loading: '讀取中…',
   options: Object.freeze({ 60: '1 小時', 240: '4 小時', 720: '12 小時', 1440: '1 天', 4320: '3 天', 10080: '7 天' }),
 })
 
