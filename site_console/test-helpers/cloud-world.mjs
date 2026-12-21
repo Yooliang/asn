@@ -58,6 +58,7 @@ export function cloudWorld({ board = 'on', pack = 'plan', prs = [], main = [main
       return { repository: { pullRequests: { nodes: pullRequests.nodes.map(gh.shelf.list) }, labeled, packs, ref: { target: { history: { nodes: history } } } } };
     }
     if (query.includes('milestone(')) return { repository: { milestone, pullRequests: { pageInfo: { hasNextPage: false }, nodes: [] } } };
+    if (query.includes('refs/tags/')) return { repository: { refs: { nodes: [{ name: 'v0.3.55', target: { oid: 'aaa' } }] }, line: { text: '{"floor":"0.4.0"}' } } };
     if (query.includes('CheckSuite{id')) {
       const live = { databaseId: 9, name: 'node-test', status: 'IN_PROGRESS', conclusion: null, startedAt: new Date(T0).toISOString(), completedAt: null, checkSuite: { workflowRun: { event: 'push', workflow: { name: 'ASN Node 測試' } } } };
       return { nodes: c.runs.map((r) => ({ id: r.check_suite_node_id, checkRuns: { nodes: [live] } })) };
@@ -72,6 +73,7 @@ export function cloudWorld({ board = 'on', pack = 'plan', prs = [], main = [main
       c.tokens += 1;
       return reply(201, { token: `token-${c.tokens}`, expires_at: new Date(c.clock + 3600_000).toISOString(), repository_selection: selection });
     }
+    if (path.includes('/compare/')) return reply(200, { commits: [] });
     if (path.includes('/actions/runs')) return reply(200, { workflow_runs: c.runs.filter((r) => path.includes(`status=${r.status}`)) });
     if (path.includes('/collaborators/')) return reply(200, { permission: roleOf(decodeURIComponent(path.split('/').at(-2)), c.roles) });
     if (/\/issues\/\d+\/comments$/.test(path)) return reply(201, { id: 1 });

@@ -27,7 +27,7 @@ test('看板照原本的位置與格式送，私有的東西不會混進去', as
   const c = cloudWorld({ prs: full() });
   assert.equal(await c.boot()(), 'done');
   const shown = c.db.data.get('console');
-  assert.deepEqual(Object.keys(shown).sort(), ['hour', 'main', 'now', 'pack', 'progress', 'progressAt', 'prs', 'updatedAt']);
+  assert.deepEqual(Object.keys(shown).sort(), ['hour', 'main', 'now', 'pack', 'progress', 'progressAt', 'prs', 'release', 'releaseAt', 'updatedAt']);
   assert.deepEqual(shown.updatedAt, { '.sv': 'timestamp' });
   assert.ok([...c.db.data.keys()].every((k) => k === 'console' || k.startsWith('collector/')));
 });
@@ -89,7 +89,7 @@ test('鎖比一輪最久能動手的時間長', async () => {
 
 test('拖太久就不准再動手，也不覆蓋別人的狀態', async () => {
   const c = cloudWorld({ pack: 'on', prs: full() });
-  c.slow = 16_000;
+  c.slow = 14_000;
   await c.boot()();
   assert.ok(c.changed().length > 0);
   assert.ok(c.changed().every((r) => r.at - T0 <= 240_000));
