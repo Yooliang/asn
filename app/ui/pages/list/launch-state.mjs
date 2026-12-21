@@ -15,7 +15,7 @@ import { launchApi, launchSetupApi, piLocalApi } from './ops-transport.mjs'
 import { piSetupError } from '../../lib/launch/pi-setup.mjs'
 import { cwdChoices, hasCwd, launchPrefsToSave, localCwds, normalizeLaunchPrefs } from '../../lib/launch/launch-prefs.mjs'
 import {
-  LAUNCHERS_HIDDEN_POLL_MS, LAUNCHERS_LIST_POLL_MS, isAuthDenied, nextLaunchersDelay, shouldRefreshOnBell
+  LAUNCHERS_HIDDEN_POLL_MS, LAUNCHERS_LIST_POLL_MS, LAUNCHERS_TICK_MS, isAuthDenied, nextLaunchersDelay, shouldRefreshOnBell
 } from '../../lib/launch/launcher-poll.mjs'
 import { createPacedQuery } from '../../lib/core/paced-query.mjs'
 import { latestCall } from '../../lib/core/latest-call.mjs'
@@ -146,10 +146,9 @@ export const refreshCliTools = singleFlight(async () => {
     stateLog.aiCliDetect(r?.tools)
   } catch (e) { console.info('[ASN] cli detect failed', e.message) }
 })
-// #380：被後台擋（401／403）就拉長下次查詢的間隔（最長 5 分鐘），查到恢復 60 秒；記錄只在狀態改變時寫一次
 let launchersDelay = LAUNCHERS_LIST_POLL_MS
 let launchersDenied = false
-export const launchersPace = createPacedQuery({ run: () => refreshLaunchers(), shown: listShown, hiddenMs: LAUNCHERS_HIDDEN_POLL_MS })
+export const launchersPace = createPacedQuery({ run: () => refreshLaunchers(), shown: listShown, shownMs: () => launchersDelay, hiddenMs: LAUNCHERS_HIDDEN_POLL_MS })
 function noteLaunchers(err) {
   const denied = !!err && isAuthDenied(err)
   if (denied !== launchersDenied) console.info('[ASN] 查各電腦啟動設定', denied ? `被後台擋下，改成較長間隔重查：${err.message}` : '恢復正常')
@@ -179,9 +178,8 @@ export function refreshLaunchersOnBell() {
 }
 export async function launchersLoop() {
   await launchersPace.tick()
-  setTimeout(() => void launchersLoop(), launchersDelay)
+  setTimeout(() => void launchersLoop(), LAUNCHERS_TICK_MS)
 }
-// pi 與 ASN 互通（#240 方案 A）：狀態在後端查；安裝與移除一定要使用者在設定頁按同意才會呼叫，沒有任何自動安裝
 export const piSetup = reactive({ raw: null, busy: false, confirm: false, msg: '' })
 export async function loadPiSetup() {
   if (!piLocalApi) return
