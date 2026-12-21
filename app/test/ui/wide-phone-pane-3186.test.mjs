@@ -105,7 +105,7 @@ test('#3186 用量抽屜不綁在窄版的聊天頭部底下', () => {
   const html = fs.readFileSync(new URL('../../ui/pages/list/list.html', import.meta.url), 'utf8')
   const from = html.indexOf('<template v-if="narrow.friend">')
   const end = html.indexOf('</template>', from)
-  const drawer = html.indexOf('<div class="m-ops" v-if="narrow.usageOpen && narrow.usageView"')
+  const drawer = html.indexOf('<asn-dialog v-if="narrow.usageOpen && narrow.usageView"')
   assert.ok(from > 0 && drawer > end, '抽屜要在窄版那一段外面')
 })
 

@@ -5,6 +5,7 @@ import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 import fs from 'node:fs'
 import { cases, row } from '../partner-menu-cases.mjs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
+import { scopeToBody } from '../helpers/sheet-pull.mjs'
 import { MOBILE_FIXED_LOOK } from '../../ui/lib/settings/look-info.mjs'
 import { NARROW_CHAT_PANE_PROPS, narrowChatPaneProps, narrowHasOps, narrowHeadView, narrowOpsView } from '../../ui/lib/roster/narrow-chat-view.mjs'
 import { AsnPhoneChatHead, AsnPhoneOpsSheet } from '../../ui/parts/phone-frame.mjs'
@@ -229,7 +230,7 @@ const sheetOf = (name, usage = null) => { const c = pick(name); return narrowOps
 
 test('⋯ 選單元件：標題是夥伴名字，順序是 用量 → 說明 → 管理項目 → 邀請／群組 → 取消', () => {
   const v = sheetOf('claude|idle|P|ok', { label: '用量' })
-  const m = mountComponent(AsnPhoneOpsSheet, { view: v })
+  const m = scopeToBody(mountComponent(AsnPhoneOpsSheet, { view: v }))
   try {
     assert.equal(m.find('h2.m-ops-h').textContent, '小花')
     assert.equal(m.find('section.m-ops-panel').getAttribute('aria-label'), '小花')
@@ -251,7 +252,7 @@ test('⋯ 選單元件：變灰的項目標 off、寫原因、按了不發事件
   const closedCase = CASES.find(c => narrowOpsView({ friend: c.friend, ctx: c.ctx }).rows.some(r => !r.ok && r.why))
   assert.ok(closedCase, '要有變灰且寫了原因的情境')
   const v = narrowOpsView({ friend: closedCase.friend, ctx: closedCase.ctx, usage: { label: '用量' } })
-  const m = mountComponent(AsnPhoneOpsSheet, { view: v })
+  const m = scopeToBody(mountComponent(AsnPhoneOpsSheet, { view: v }))
   try {
     const gray = v.rows.find(r => !r.ok && r.why)
     const btn = m.find(`button.m-ops-item.off[aria-describedby="ops-why-${gray.key}"]`)
@@ -274,7 +275,7 @@ test('⋯ 選單元件：變灰的項目標 off、寫原因、按了不發事件
     assert.equal(m.emitted('close').length, 2, '點面板裡面不收')
   } finally { m.unmount() }
   const g = sheetOf('room|idle|P|ok')
-  const r = mountComponent(AsnPhoneOpsSheet, { view: g })
+  const r = scopeToBody(mountComponent(AsnPhoneOpsSheet, { view: g }))
   try {
     await r.trigger(r.findByText(g.groups[0].label, 'button.m-ops-item'), 'click')
     assert.deepEqual(r.emitted('pick'), [[{ kind: 'group', key: g.groups[0].key }]])

@@ -6,6 +6,7 @@ import { AsnReloginDrawer } from '../../ui/parts/relogin-drawer.mjs'
 
 const body = { default: () => globalThis.Vue.h('button', { class: 'inside', type: 'button' }, '裡面的鈕') }
 const escape = m => m.trigger(m.document.body, 'keydown', { key: 'Escape' })
+const inBody = (m, sel) => m.document.body.querySelector(sel)
 const open = (props = {}) => mountComponent(AsnDialog, { title: '標題', ...props }, { slots: body })
 
 test('#1763 R3 不指定版面就是電腦對話框：搬到 body、有 ✕，Esc 與點遮罩都會要求關閉', async () => {
@@ -25,11 +26,12 @@ test('#1763 R3 不指定版面就是電腦對話框：搬到 body、有 ✕，Es
   } finally { m.unmount() }
 })
 
-test('#4173 手機版面是底部抽屜：原地畫、掛提示錨點、呼叫端的 class 併上去；沒有 ✕、沒給 initialFocus 焦點也進框、Esc 不關', async () => {
+test('#4173 手機版面是底部抽屜：掛到 body、呼叫端的 class 併上去；沒有 ✕、沒給 initialFocus 焦點也進框；Esc 與點遮罩都會要求關閉', async () => {
   const m = open({ layout: 'stack', class: 'mine', 'data-step': 'one' })
   try {
-    const panel = m.find('.m-ops > section.m-ops-panel')
-    assert.ok(panel, '抽屜外殼在原地')
+    const panel = inBody(m, '.m-ops > section.m-ops-panel')
+    assert.ok(panel, '抽屜外殼掛在 body')
+    assert.ok(m.find('.m-ops') === null, '原地不留外殼')
     assert.deepEqual(
       ['class', 'data-step', 'role', 'aria-modal', 'aria-label', 'tabindex'].map(a => panel.getAttribute(a)),
       ['m-ops-panel mine', 'one', 'dialog', 'true', '標題', '-1'])
@@ -37,50 +39,53 @@ test('#4173 手機版面是底部抽屜：原地畫、掛提示錨點、呼叫�
     assertNoEl(m.document.body, '.dlg-back')
     assertNoEl(m.document.body, '.dlg-x')
     assert.ok(m.document.activeElement === panel, '沒給 initialFocus，焦點停在抽屜本身')
-    await escape(m)
     await m.trigger(panel.querySelector('.inside'), 'click')
     await m.trigger(panel, 'click')
-    assert.equal(m.emitted('close').length, 0, 'Esc 與點面板裡面都不算關')
-    await m.trigger(m.find('.m-ops'), 'click')
-    assert.equal(m.emitted('close').length, 1, '點遮罩才算')
+    assert.equal(m.emitted('close').length, 0, '點面板裡面不算關')
+    await escape(m)
+    assert.equal(m.emitted('close').length, 1, 'Esc 算')
+    await m.trigger(inBody(m, '.m-ops'), 'click')
+    assert.equal(m.emitted('close').length, 2, '點遮罩也算')
   } finally { m.unmount() }
 })
 
 test('#1763 R3 手機版面有指定 initialFocus：焦點停在那一個；找不到就停在抽屜本身', () => {
   const hit = open({ layout: 'stack', initialFocus: '.inside' })
-  try { assert.ok(hit.document.activeElement === hit.find('.inside'), '停在指定的那一個') } finally { hit.unmount() }
+  try { assert.ok(hit.document.activeElement === inBody(hit, '.inside'), '停在指定的那一個') } finally { hit.unmount() }
   const miss = open({ layout: 'stack', initialFocus: '.nothing' })
   try {
-    const panel = miss.find('.m-ops-panel')
+    const panel = inBody(miss, '.m-ops-panel')
     assert.equal(panel.getAttribute('tabindex'), '-1')
     assert.ok(miss.document.activeElement === panel, '退回抽屜本身')
   } finally { miss.unmount() }
 })
 
-test('#1763 R3 重新登入抽屜走共用外殼：開著時是抽屜、關著時整個沒有；點遮罩與 Esc 不會替使用者按任何一顆', async () => {
+test('#1763 R3 重新登入抽屜走共用外殼：開著時是抽屜、關著時整個沒有；點遮罩與 Esc 會走返回鍵的路徑、不會替使用者按任何一顆', async () => {
   const pressed = []
+  const dismissed = []
   let state
   const m = mountComponent(AsnReloginDrawer, V => {
     state = V.reactive({ active: true, node: 'H', label: '工作機', account: '', step: 'prepare', req: null, left: 0, code: '', error: '', openErr: '', note: '', reason: '', needsPair: false, options: [], picking: false, pairCode: '', pairError: '' })
-    return { flow: { state, press: k => pressed.push(k), choose: () => {}, openLink: () => {}, paste: () => {} } }
+    return { flow: { state, press: k => pressed.push(k), dismiss: () => dismissed.push(1), choose: () => {}, openLink: () => {}, paste: () => {} } }
   })
   try {
-    const panel = m.find('.m-ops > section.m-ops-panel.m-rl')
-    assert.ok(panel, '抽屜畫在原地')
+    const panel = inBody(m, '.m-ops > section.m-ops-panel.m-rl')
+    assert.ok(panel, '抽屜掛在 body')
     assert.deepEqual([panel.getAttribute('data-step'), panel.getAttribute('role')], ['prepare', 'dialog'])
     assert.equal(panel.getAttribute('aria-label'), panel.querySelector('h2.m-ops-h').textContent)
     assert.equal(panel.querySelectorAll(':scope > .m-rl-btns button').length, 3, '三顆鈕直接在面板裡')
     await escape(m)
-    await m.trigger(m.find('.m-ops'), 'click')
+    await m.trigger(inBody(m, '.m-ops'), 'click')
     assert.deepEqual(pressed, [])
-    assert.ok(m.find('.m-ops-panel'), '抽屜還開著')
+    assert.equal(dismissed.length, 2, 'Esc 與點遮罩各走一次返回鍵的路徑')
+    assert.ok(inBody(m, '.m-ops-panel'), '抽屜還開著')
     state.active = false
     await m.nextTick()
-    assertNoEl(m, '.m-ops', '流程結束，整個抽屜收掉')
+    assertNoEl(m.document.body, '.m-ops', '流程結束，整個抽屜收掉')
   } finally { m.unmount() }
 })
 
-test('#1763 R4b 對話框疊著按 Esc：只有最上層要求關閉，收掉才輪到下面；抽屜版面不佔位', async () => {
+test('#1763 R4b 對話框疊著按 Esc：只有最上層要求關閉，收掉才輪到下面；抽屜開在最上面就先收抽屜', async () => {
   const closed = []
   let upper, drawer
   const Stacked = {
@@ -102,7 +107,7 @@ test('#1763 R4b 對話框疊著按 Esc：只有最上層要求關閉，收掉才
     drawer.value = true
     await m.nextTick()
     await escape(m)
-    assert.deepEqual(closed, ['上層', '下層'])
+    assert.deepEqual(closed, ['上層', '抽屜'])
   } finally { m.unmount() }
 })
 
@@ -126,7 +131,7 @@ test('#4173 對話框關閉後焦點回觸發鈕；焦點已移到別處時不�
       elsewhere = m.find('.elsewhere')
       trigger.focus()
       await m.trigger(trigger, 'click')
-      const box = layout === 'stack' ? m.find('.m-ops-panel') : m.document.body.querySelector('.dlg')
+      const box = inBody(m, layout === 'stack' ? '.m-ops-panel' : '.dlg')
       assert.ok(box.contains(m.document.activeElement) || m.document.activeElement === box, `${layout}：開啟時焦點進框`)
       show.value = false
       await m.nextTick()

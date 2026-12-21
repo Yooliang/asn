@@ -2,9 +2,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { AsnPeerBlocked, AsnPeerFingerprint, AsnPeerVerify } from '../../ui/parts/known-peers.mjs'
 import { mountComponent } from '../helpers/render.mjs'
+import { scopeToBody } from '../helpers/sheet-pull.mjs'
 
 const TEXTS = { cancel: '取消選擇', noneOption: '都不一樣', confirmButton: '確認指紋', fpLabel: '指紋' }
-const verify = () => mountComponent(AsnPeerVerify, { vp: { cur: { node: 'Q' }, busy: false, error: '', sheet: true, ch: { options: ['a', 'b', 'c', 'd'] } }, title: '確認這台', body: '四選一', texts: TEXTS })
+const verify = () => scopeToBody(mountComponent(AsnPeerVerify, { vp: { cur: { node: 'Q' }, busy: false, error: '', sheet: true, ch: { options: ['a', 'b', 'c', 'd'] } }, title: '確認這台', body: '四選一', texts: TEXTS }))
 
 test('#2105 手機指紋確認的浮層：每顆按鈕都是共用按鈕、都是次要鈕，沒有 m-btn 與裸按鈕', async () => {
   const b = verify()

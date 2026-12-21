@@ -1,0 +1,210 @@
+name: webapp-deploy
+
+on:
+  pull_request:
+  workflow_run:
+    workflows:
+      - ASN 發版（標籤觸發）
+    types:
+      - completed
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: webapp-deploy-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  scope:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      core: ${{ steps.s.outputs.core }}
+    steps:
+      - if: github.event_name == 'pull_request'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            ci
+            build/lib
+            .github/workflows
+
+      - id: s
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+          MERGE_SHA: ${{ github.sha }}
+          RELEASE_RESULT: ${{ github.event.workflow_run.conclusion }}
+        run: |
+          set -euo pipefail
+          core=true
+          if [ "$EVENT" = "pull_request" ]; then
+            echo "本輪測的合併提交：pull/$PR/merge=$MERGE_SHA"
+            if files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')" && [ -n "$files" ]; then
+              if scoped="$(printf '%s\n' "$files" | env -u GH_TOKEN node ci/scope.mjs --workflow .github/workflows/webapp-deploy.yml)" && [ "$scoped" = run=false ]; then core=false; fi
+            fi
+          elif [ "$EVENT" = "workflow_run" ] && [ "${RELEASE_RESULT:-}" != "success" ]; then
+            core=false
+            echo "發版沒有成功（${RELEASE_RESULT:-沒有結果}），這一輪不演練也不部署" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "core=$core" >> "$GITHUB_OUTPUT"
+          echo "這一輪：core=$core" >> "$GITHUB_STEP_SUMMARY"
+
+  webapp-dryrun:
+    needs: scope
+    if: ${{ needs.scope.outputs.core == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+
+      - name: 部署前檢查（演練）
+        run: |
+          set -euo pipefail
+          node site_webapp/deploy.mjs check
+
+      - name: firebase-tools 抓得到、能執行
+        run: |
+          set -euo pipefail
+          FB_VER="$(grep -v '^#' release/FIREBASE_TOOLS_VERSION | tr -d '[:space:]')"
+          echo "firebase-tools 固定版本：$FB_VER"
+          test "$(npx --yes "firebase-tools@$FB_VER" --version)" = "$FB_VER"
+
+  webapp-deploy:
+    needs: webapp-dryrun
+    if: ${{ vars.ASN_WEBAPP_DEPLOY == 'on' && ((github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.path == '.github/workflows/asn-release.yml' && github.event.workflow_run.head_repository.full_name == github.repository) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: site-deploy
+    concurrency:
+      group: webapp-deploy-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+
+      - name: 安裝依賴
+        run: |
+          set -euo pipefail
+          (cd app && npm ci --ignore-scripts)
+
+      - name: 產生 ui/vendor
+        run: node release/prep.mjs
+
+      - name: 建網頁版並記下這次的提交
+        env:
+          DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          set -euo pipefail
+          node site_webapp/build.mjs
+          printf '%s' "$DEPLOY_SHA" > site_webapp/dist/deployed.txt
+
+      - name: 部署前檢查（簽核全部簽完才放行）
+        env:
+          DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          set -euo pipefail
+          node site_webapp/deploy.mjs ready
+
+      - name: 寫入部署憑證暫存檔
+        env:
+          SA_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ASNMESSENGER }}
+        run: |
+          set -euo pipefail
+          test -n "$SA_JSON"
+          umask 077
+          printf '%s' "$SA_JSON" > "$RUNNER_TEMP/firebase-sa.json"
+          chmod 600 "$RUNNER_TEMP/firebase-sa.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-sa.json" >> "$GITHUB_ENV"
+
+      - name: 部署到 Firebase Hosting
+        run: |
+          set -euo pipefail
+          FB_VER="$(grep -v '^#' release/FIREBASE_TOOLS_VERSION | tr -d '[:space:]')"
+          cd site_webapp
+          npx --yes "firebase-tools@$FB_VER" deploy --only hosting:asn-message --project asnmessenger --non-interactive
+
+      - name: 線上核對
+        env:
+          DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          set -euo pipefail
+          node site_webapp/deploy.mjs verify
+
+      - name: 刪除憑證暫存檔
+        if: always()
+        run: |
+          set -euo pipefail
+          rm -f "$RUNNER_TEMP/firebase-sa.json"
+
+  notify:
+    needs:
+      - scope
+      - webapp-dryrun
+      - webapp-deploy
+    if: ${{ always() && github.event_name != 'pull_request' && vars.ASN_WEBAPP_DEPLOY == 'on' && (github.event_name == 'workflow_run' || github.ref == 'refs/heads/main') && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: 在發版紀錄議題留言
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ vars.ASN_RELEASE_ISSUE }}
+          FLOW: ${{ github.workflow }}
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          text="【網頁版部署失敗】${FLOW}，提交 ${SHA:0:8}。${RUN_URL}"
+          echo "$text" >> "$GITHUB_STEP_SUMMARY"
+          if ! [[ "${ISSUE:-}" =~ ^[0-9]+$ ]]; then
+            echo "沒有設定 ASN_RELEASE_ISSUE：這次沒有留言，只有 step summary。" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if ! gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body "$text"; then
+            echo "留言到發版紀錄議題失敗：通知只剩這份 step summary。" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  webapp-gate:
+    needs:
+      - scope
+      - webapp-dryrun
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: 彙總各項檢查的結果
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          bad="$(printf '%s' "$NEEDS" | jq -rn 'input | (if .scope.result == "success" then empty else "scope：\(.scope.result // "沒有結果")" end), (to_entries[] | select(.key != "scope" and .value.result != "success" and .value.result != "skipped") | "\(.key)：\(.value.result)")')" || bad="讀不到前面各項的結果"
+          if [ -n "$bad" ]; then
+            printf '這些檢查沒過：\n%s\n' "$bad" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "全部通過，或依改動不需要跑" | tee -a "$GITHUB_STEP_SUMMARY"

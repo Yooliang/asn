@@ -5,14 +5,14 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadsKitCss } from '../helpers/kit-css-load.mjs'
 import { sheetLive } from '../helpers/sheet-live-2105.mjs'
-import { RADIUS_TOKENS, radiusDefinitions, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'
-import { boundNames, lexJs, stripHtmlComments, stripJsComments } from '../helpers/js-import-guard-2105.mjs'
+import { RADIUS_TOKENS, kitScopeDefs, radiusDefinitions, resolveLoose, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'
+import { boundNames, cssUnescape, lexJs, stripHtmlComments, stripJsComments } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, stripCssComments, propertyInitialValues, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
-const SCANNER_IMPORT = "import { RADIUS_TOKENS, radiusDefinitions, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'"
+const SCANNER_IMPORT = "import { RADIUS_TOKENS, kitScopeDefs, radiusDefinitions, resolveLoose, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
-const GUARD_IMPORT = "import { boundNames, lexJs, stripHtmlComments, stripJsComments } from '../helpers/js-import-guard-2105.mjs'"
+const GUARD_IMPORT = "import { boundNames, cssUnescape, lexJs, stripHtmlComments, stripJsComments } from '../helpers/js-import-guard-2105.mjs'"
 const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, maskCommentsAndStrings, stripCssComments, propertyInitialValues, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
 const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT])
 const BANNED_NAMES = Object.freeze(['RADIUS_TOKENS', 'scanRadius', 'radiusDefinitions', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'blankForeign', 'boundNames', 'lexJs', 'stripJsComments', 'stripHtmlComments', 'scan', 'declsOf', 'radiusDecls', 'maskCommentsAndStrings', 'stripCssComments', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'RADIUS_NAME', 'TOKEN_NAME', 'RADIUS_VAR', 'SP_NAME', 'hasImport', 'sheetLoaded', 'radiusVarRefs', 'kitScopeDefs', 'cssUnescape', 'resolveLoose', 'styleImportHrefs', 'decodePct', 'importViolations', 'decodeRefs', 'stripLineComments', 'referencesSheet', 'redefinesToken', 'allCornerShapeProps', 'decodeLooseEntities', 'LOOSE_ENTITIES', 'decodeNamedEntities', 'NAMED_ENTITIES_2105', 'assert', 'test', 'fs', 'read', 'root'])
@@ -22,7 +22,7 @@ const importViolations = source => {
   maskedLines.forEach((line, idx) => { if (EXACT_IMPORTS.some(exact => skeleton(exact) === line && sourceLines[idx] === exact)) exactLines.add(idx) })
   const violations = EXACT_IMPORTS.filter(exact => !maskedLines.some((line, idx) => skeleton(exact) === line && sourceLines[idx] === exact)).map(exact => 'missing exact import: ' + exact)
   const bound = boundNames(tokens.filter(token => !exactLines.has(token.line)))
-  const ownDefs = { hasImport: 'const hasImport = css =>', sheetLoaded: 'const sheetLoaded = (pg, html, want) =>', radiusVarRefs: 'const radiusVarRefs = css =>', kitScopeDefs: 'const kitScopeDefs = css =>', cssUnescape: 'const cssUnescape = text =>', resolveLoose: 'const resolveLoose = (pg, href) =>', styleImportHrefs: 'const styleImportHrefs = html =>', decodePct: 'const decodePct = text =>', importViolations: 'const importViolations = source =>', decodeRefs: 'const decodeRefs = text =>', stripLineComments: 'const stripLineComments = (text, maskCss = maskCommentsAndStrings) =>', referencesSheet: 'const referencesSheet = (page, html) =>', redefinesToken: 'const redefinesToken = text =>', allCornerShapeProps: 'const allCornerShapeProps = css =>', decodeLooseEntities: 'const decodeLooseEntities = text =>', LOOSE_ENTITIES: 'const LOOSE_ENTITIES = {', decodeNamedEntities: 'const decodeNamedEntities = text =>', NAMED_ENTITIES_2105: 'const NAMED_ENTITIES_2105 = {', assert: "import assert from 'node:assert/strict'", test: "import { test } from 'node:test'", fs: "import fs from 'node:fs'", read: 'const root = path.join', root: 'const root = path.join' }
+  const ownDefs = { hasImport: 'const hasImport = css =>', sheetLoaded: 'const sheetLoaded = (pg, html, want) =>', radiusVarRefs: 'const radiusVarRefs = css =>', styleImportHrefs: 'const styleImportHrefs = html =>', decodePct: 'const decodePct = text =>', importViolations: 'const importViolations = source =>', decodeRefs: 'const decodeRefs = text =>', stripLineComments: 'const stripLineComments = (text, maskCss = maskCommentsAndStrings) =>', referencesSheet: 'const referencesSheet = (page, html) =>', redefinesToken: 'const redefinesToken = text =>', allCornerShapeProps: 'const allCornerShapeProps = css =>', decodeLooseEntities: 'const decodeLooseEntities = text =>', LOOSE_ENTITIES: 'const LOOSE_ENTITIES = {', decodeNamedEntities: 'const decodeNamedEntities = text =>', NAMED_ENTITIES_2105: 'const NAMED_ENTITIES_2105 = {', assert: "import assert from 'node:assert/strict'", test: "import { test } from 'node:test'", fs: "import fs from 'node:fs'", read: 'const root = path.join', root: 'const root = path.join' }
   for (const banned of BANNED_NAMES) {
     if (!bound.has(banned)) continue
     const own = ownDefs[banned]
@@ -31,19 +31,8 @@ const importViolations = source => {
   }
   return violations
 }
-const kitScopeDefs = css => {
-  const bare = maskCommentsAndStrings(css), scopes = {}
-  let depth = 0, start = 0, selector = ''
-  for (let i = 0; i < bare.length; i++) {
-    if (bare[i] === '{') { if (depth === 0) { selector = bare.slice(start, i).trim(); start = i + 1 } depth++ }
-    else if (bare[i] === '}') { depth--; if (depth === 0) { scopes[selector] = (scopes[selector] ?? '') + bare.slice(start, i); start = i + 1 } } }
-  const pick = body => Object.fromEntries([...(body ?? '').matchAll(/(?:^|;)[ \t\n\r\f]*(--radius-1|--sp-[1-5])[ \t\n\r\f]*:([^;}]+)/g)].map(m => [m[1], m[2].trim()]))
-  return { root: pick(scopes[':root']), mBody: pick(scopes['.m-body']) }
-}
-const radiusVarRefs = css => scanRadius(css).radius.flatMap(d => [...d.value.replace(/\\([0-9a-fA-F]{1,6}[ \t\n\r\f]?|.)/g, (_, esc) => /^[0-9a-fA-F]/.test(esc) ? String.fromCodePoint(parseInt(esc, 16)) : esc).matchAll(/(?<![^ \t\n\r\f(:,*/+-])[Vv][Aa][Rr]\([ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)/g)].map(m => m[1]))
-const cssUnescape = text => text.replace(/\\([0-9a-fA-F]{1,6}[ \t\n\r\f]?|.)/g, (_, esc) => /^[0-9a-fA-F]/.test(esc) ? String.fromCodePoint(parseInt(esc, 16)) : esc)
+const radiusVarRefs = css => scanRadius(css).radius.flatMap(d => [...cssUnescape(d.value).matchAll(/(?<![^ \t\n\r\f(:,*/+-])[Vv][Aa][Rr]\([ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)/g)].map(m => m[1]))
 const hasImport = css => /@[\x00-\x1f]*import(?![\w-])/i.test(cssUnescape(maskCommentsAndStrings(css)))
-const resolveLoose = (pg, href) => { const clean = href.replace(/[\t\n\r]/g, '').replace(/^[\x00-\x20]+|[\x00-\x20]+$/g, '').replace(/\\/g, '/').split(/[?#]/)[0]; if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(clean) || clean.startsWith('//')) return '\0' + clean; const parts = clean.startsWith('/') ? [] : pg.split('/').slice(0, -1); for (const seg of clean.split('/').flatMap(raw => raw.replace(/%([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\/g, '/').split('/'))) { if (seg === '..') parts.pop(); else if (seg && seg !== '.') parts.push(seg) } return parts.join('/') }
 const styleImportHrefs = html => [...html.replace(/<!--[\s\S]*?(?:--!?>|$)/g, '').replace(/<(script|textarea|title|template|noscript|xmp|iframe|noembed|noframes)\b(?:[^>"']|"[^"]*"|'[^']*')*>[\s\S]*?<\/\1\s*>/gi, '').matchAll(/<style\b(?:[^>"']|"[^"]*"|'[^']*')*>([\s\S]*?)(?:<\/style\s*>|$)/gi)].flatMap(m => [...cssUnescape(m[1].replace(/\/\*[\s\S]*?(?:\*\/|$)/g, '').replace(/<!--|-->/g, '')).matchAll(/(?:^|[;}])[\s\x00-\x1f]*@[\x00-\x1f]*import[\s\x00-\x1f]*(?:url\([\s\x00-\x1f]*(?:"([^"]*)"|'([^']*)'|([^)]*?))[\s\x00-\x1f]*\)|"([^"]*)"|'([^']*)')/gi)].map(i => (i[1] ?? i[2] ?? i[3] ?? i[4] ?? i[5] ?? '').trim()))
 const decodePct = text => text.replace(/%([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
 const NAMED_ENTITIES_2105 = { colon: ':', Tab: '\t', NewLine: '\n', hyphen: '-', sol: '/', semi: ';', equals: '=', lpar: '(', rpar: ')', amp: '&', quot: '"', apos: "'", lt: '<', gt: '>' }

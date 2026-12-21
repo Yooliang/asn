@@ -2,10 +2,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { AsnPeerVerify } from '../../ui/parts/known-peers.mjs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
+import { scopeToBody } from '../helpers/sheet-pull.mjs'
 
 const TEXTS = { cancel: '取消選擇', noneOption: '都不一樣' }
 
-const mount = vp => mountComponent(AsnPeerVerify, { vp: { cur: { node: 'Q' }, busy: false, ...vp }, title: '確認這台', body: '四選一說明', texts: TEXTS })
+const mount = vp => scopeToBody(mountComponent(AsnPeerVerify, { vp: { cur: { node: 'Q' }, busy: false, ...vp }, title: '確認這台', body: '四選一說明', texts: TEXTS }))
 
 const press = async (m, label) => {
   const btn = m.findByText(label)

@@ -55,7 +55,7 @@ async function setup(isPhone = true) {
   const end = () => { m.unmount(); R.end(); delete globalThis.Terminal; setHost(originalHost) }
   return { m, opens, end }
 }
-const rows = m => m.findAll('.m-ops-item')
+const rows = m => m.findAll('.m-ops-item', m.document.body)
 
 test('寬版手機看畫面時有按鍵列，兩個網址的長鈕按了升起清單，點一列開那一個', async () => {
   const t = await setup()

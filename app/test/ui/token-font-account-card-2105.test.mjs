@@ -5,21 +5,21 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadsKitCss } from '../helpers/kit-css-load.mjs'
 import { sheetLive } from '../helpers/sheet-live-2105.mjs'
-import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, scanFont } from '../helpers/token-font-scan-2105.mjs'
-import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, kitScopeDefs, scanFont } from '../helpers/token-font-scan-2105.mjs'
+import { boundNames, cssUnescape, lexJs } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { VENDOR_FILES } from '../../../build/lib/vendor-files.mjs'
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
-const SCANNER_IMPORT = "import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, scanFont } from '../helpers/token-font-scan-2105.mjs'"
+const SCANNER_IMPORT = "import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, kitScopeDefs, scanFont } from '../helpers/token-font-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
-const GUARD_IMPORT = "import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'"
+const GUARD_IMPORT = "import { boundNames, cssUnescape, lexJs } from '../helpers/js-import-guard-2105.mjs'"
 const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
 const VENDOR_IMPORT = "import { VENDOR_FILES } from '../../../build/lib/vendor-files.mjs'"
 const isVendorPrep = f => f.startsWith('vendor/') && VENDOR_FILES.includes(f.slice(7))
 const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT, VENDOR_IMPORT])
-const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'lexJs', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'VENDOR_FILES'])
+const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'cssUnescape', 'lexJs', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'VENDOR_FILES', 'kitScopeDefs'])
 const importViolations = source => {
   const { masked, tokens } = lexJs(source)
   const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -31,19 +31,8 @@ const importViolations = source => {
   for (const name of BANNED_NAMES) if (bound.has(name)) violations.push('local redefinition: ' + name)
   return violations
 }
-const kitScopeDefs = css => {
-  const bare = maskCommentsAndStrings(css)
-  const scopes = {}
-  let depth = 0, start = 0, selector = ''
-  for (let i = 0; i < bare.length; i++) {
-    if (bare[i] === '{') { if (depth === 0) { selector = bare.slice(start, i).trim(); start = i + 1 } depth++ }
-    else if (bare[i] === '}') { depth--; if (depth === 0) { scopes[selector] = (scopes[selector] ?? '') + bare.slice(start, i); start = i + 1 } }
-  }
-  const pick = (body, re) => Object.fromEntries([...(body ?? '').matchAll(re)].map(m => [m[1], m[2].trim()]))
-  return { root: pick(scopes[':root'], /(?:^|;)[ \t\n\r\f]*(--fs-[1-4])[ \t\n\r\f]*:([^;}]+)/g), mBody: pick(scopes['.m-body'], /(?:^|;)[ \t\n\r\f]*(--fs-[1-4])[ \t\n\r\f]*:([^;}]+)/g), spRoot: pick(scopes[':root'], /(?:^|;)[ \t\n\r\f]*(--sp-[1-5])[ \t\n\r\f]*:([^;}]+)/g) }
-}
 const fontVarRefs = css => scanFont(css).font.flatMap(d => {
-  const value = d.value.replace(/\\([0-9a-fA-F]{1,6}[ \t\n\r\f]?|.)/g, (_, esc) => /^[0-9a-fA-F]/.test(esc) ? String.fromCodePoint(parseInt(esc, 16)) : esc)
+  const value = cssUnescape(d.value)
   return [...value.matchAll(/(?<![^ \t\n\r\f(:,*)/])[Vv][Aa][Rr]\([ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)/g)].map(m => m[1])
 })
 const ASCII_ENTITIES = Object.freeze({ AMP: '&', amp: '&', 'AMP;': '&', 'amp;': '&', 'apos;': "'", 'ast;': '*', 'bsol;': '\\', 'colon;': ':', 'comma;': ',', 'commat;': '@', 'DiacriticalGrave;': '`', 'dollar;': '$', 'equals;': '=', 'excl;': '!', 'fjlig;': 'fj', 'grave;': '`', GT: '>', gt: '>', 'GT;': '>', 'gt;': '>', 'Hat;': '^', 'hyphen;': '-', 'lbrace;': '{', 'lbrack;': '[', 'lcub;': '{', 'lowbar;': '_', 'lpar;': '(', 'lsqb;': '[', LT: '<', lt: '<', 'LT;': '<', 'lt;': '<', 'midast;': '*', 'NewLine;': '\n', 'num;': '#', 'percnt;': '%', 'period;': '.', 'plus;': '+', 'quest;': '?', QUOT: '"', quot: '"', 'QUOT;': '"', 'quot;': '"', 'rbrace;': '}', 'rbrack;': ']', 'rcub;': '}', 'rpar;': ')', 'rsqb;': ']', 'semi;': ';', 'sol;': '/', 'Tab;': '\t', 'UnderBar;': '_', 'verbar;': '|', 'vert;': '|', 'VerticalLine;': '|' })
@@ -235,7 +224,7 @@ test('#2105 載入 account-card 的頁面都有以啟用中的 link 載入定義
   assert.deepEqual(VENDOR_FILES, ['vue.global.prod.js', 'relay-url.mjs', 'dicebear.mjs', 'dicebear-bottts.mjs', 'dicebear-thumbs.mjs', 'dicebear-lorelei.mjs', 'dicebear-notionists.mjs', 'dicebear-open-peeps.mjs', 'dicebear-pixel-art.mjs', 'dicebear-big-ears-neutral.mjs', 'xterm.js', 'xterm.css'], 'prep vendor 清單恰釘這十二檔，新增 vendor 檔要先確認不是自家程式再更新守門'); assert.equal(Object.isFrozen(VENDOR_FILES), true); for (const f of VENDOR_FILES) assert.equal(isVendorPrep(`vendor/${f}`), true, `prep 產生的 vendor/${f} 要排除 JS 注入全樹掃描`); for (const f of ['vendor/evil.mjs', 'vendor/sub/xterm.js', 'lib/vendor/xterm.js', 'vendor2/xterm.js', 'Vendor/xterm.js', 'vendor//xterm.js', 'vendor/xterm.js.bak']) assert.equal(isVendorPrep(f), false, `不是 prep 清單內的頂層 vendor 檔不排除、照掃：${f}`)
   for (const f of fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(x => String(x).split(path.sep).join('/')).filter(x => /\.(?:html|js|mjs)$/i.test(x) && !isVendorPrep(x))) assert.equal(jsInjects(read(`ui/${f}`)), false, `ui/${f} 不准以 JS 注入字級／間距 token 或 --acct-ring（prep 產生的第三方 vendor 恰釘清單排除：xterm 終端機自身的 style.fontSize 不是帳號卡注入，清單外 vendor 照掃）`)
   const sheetOrder = f => [...entityDecode(read(`ui/pages/${f}`)).matchAll(/<link\b[^>]*>/gi)].map(m => m[0]).filter(tag => /rel\s*=\s*["']?[^"'>]*stylesheet/i.test(tag)).map(tag => tag.match(/href\s*=\s*["']([^"']+)["']/i)?.[1] ?? tag)
-  assert.deepEqual(sheetOrder('list/list.html'), ['../../themes/base/style.css', '../../themes/base/shared-look.css', '../../themes/aero/aero.css', '../../parts/style-shell.css', '../../parts/style-chat-media.css', '../../parts/style-settings.css', '../../parts/parts.css', '../../parts/about-panel.css', '../../parts/update-panel.css', '../../parts/account-card.css', '../../parts/ask-box.css', '../../parts/choice-card.css', '../../parts/launch-stage.css', '../../parts/relogin-drawer.css', '../../parts/voice-screen.css', '../../themes/base/kit.css', '../../themes/base/mobile.css', '../../themes/base/mobile-page.css', '../../themes/base/group.css', '../../themes/shared/skin-common.css', '../../themes/modern/modern.css', '../../themes/line/line.css'], 'list 頁 stylesheet 載入順序恰釘，account-card／kit.css／skin-common 順序變了要更新守門'); assert.deepEqual(sheetOrder('panel/panel.html'), ['../../themes/base/style.css', '../../themes/base/shared-look.css', '../../themes/aero/aero.css', '../../parts/style-shell.css', '../../parts/style-chat-media.css', '../../parts/style-settings.css', '../../parts/about-panel.css', '../../parts/update-panel.css', '../../parts/account-card.css', '../../themes/base/kit.css', '../../themes/base/mobile.css', '../../themes/shared/skin-common.css', '../../themes/modern/modern.css', '../../themes/line/line.css'], 'panel 頁 stylesheet 載入順序恰釘，account-card／kit.css／skin-common 順序變了要更新守門')
+  assert.deepEqual(sheetOrder('list/list.html'), ['../../themes/base/style.css', '../../themes/base/shared-look.css', '../../themes/aero/aero.css', '../../parts/style-shell.css', '../../parts/sheet-drawer.css', '../../parts/style-chat-media.css', '../../parts/style-settings.css', '../../parts/parts.css', '../../parts/about-panel.css', '../../parts/update-panel.css', '../../parts/account-card.css', '../../parts/quota-wall.css', '../../parts/ask-box.css', '../../parts/choice-card.css', '../../parts/launch-stage.css', '../../parts/relogin-drawer.css', '../../parts/voice-screen.css', '../../themes/base/kit.css', '../../themes/base/mobile.css', '../../themes/base/mobile-page.css', '../../themes/base/group.css', '../../themes/shared/skin-common.css', '../../themes/modern/modern.css', '../../themes/line/line.css'], 'list 頁 stylesheet 載入順序恰釘，account-card／kit.css／skin-common 順序變了要更新守門'); assert.deepEqual(sheetOrder('panel/panel.html'), ['../../themes/base/style.css', '../../themes/base/shared-look.css', '../../themes/aero/aero.css', '../../parts/style-shell.css', '../../parts/sheet-drawer.css', '../../parts/style-chat-media.css', '../../parts/style-settings.css', '../../parts/about-panel.css', '../../parts/update-panel.css', '../../parts/account-card.css', '../../parts/quota-wall.css', '../../themes/base/kit.css', '../../themes/base/mobile.css', '../../themes/shared/skin-common.css', '../../themes/modern/modern.css', '../../themes/line/line.css'], 'panel 頁 stylesheet 載入順序恰釘，account-card／kit.css／skin-common 順序變了要更新守門')
   for (const f of loading) {
     assert.ok(loadsKitCss(read(`ui/pages/${f}`)), `${f} 用了 var(--fs-1)～var(--fs-4) 卻沒以 link href 載入 kit.css`); assert.ok(sheetLive(`pages/${f}`, read(`ui/pages/${f}`), 'themes/base/kit.css'), `${f} 的 kit.css 連結要是啟用中的 stylesheet（rel 含 stylesheet 且非 alternate、無 disabled、media 缺省或 all／screen、href 解析後恰為 themes/base/kit.css）`)
   }
@@ -277,7 +266,7 @@ test('#2105 kit.css 載入判定與字級掃描器只有一份：匯入行完整
   assert.equal(FS_TOKENS['--fs-3'], '16px')
   const exactImports = EXACT_IMPORTS.join('\n')
   assert.deepEqual(importViolations(text), [], 'account-card 守門要完整匯入共用掃描器、loadsKitCss 與 sheetLive 且不准本地遮蔽')
-  for (const own of ['kitScopeDefs', 'fontVarRefs', 'ASCII_ENTITIES', 'entityDecode', 'cssEscapeDecode', 'jsEscapeDecode', 'decoded', 'refsAccountCard', 'cssUnescaped', 'inlineRedefine', 'jsInjects', 'otherCssViolations', 'fontValueOk', 'importViolations', 'isVendorPrep', 'VENDOR_IMPORT']) assert.equal([...text.matchAll(new RegExp('const ' + own + ' =', 'g'))].length, 1, own + ' 在本檔恰定義一次，不准第二份遮蔽')
+  for (const own of ['fontVarRefs', 'ASCII_ENTITIES', 'entityDecode', 'cssEscapeDecode', 'jsEscapeDecode', 'decoded', 'refsAccountCard', 'cssUnescaped', 'inlineRedefine', 'jsInjects', 'otherCssViolations', 'fontValueOk', 'importViolations', 'isVendorPrep', 'VENDOR_IMPORT']) assert.equal([...text.matchAll(new RegExp('const ' + own + ' =', 'g'))].length, 1, own + ' 在本檔恰定義一次，不准第二份遮蔽')
   assert.deepEqual(importViolations(exactImports), [], '正常完整匯入行要通過')
   for (const exact of EXACT_IMPORTS) {
     const others = EXACT_IMPORTS.filter(e => e !== exact).join('\n')

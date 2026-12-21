@@ -9,6 +9,7 @@ const denied = new Error('launchers HTTP 403 forbidden')
 
 test('常數：列表 60 秒、追進度 15 秒、門鈴節流 30 秒', () => {
   assert.equal(lp.LAUNCHERS_LIST_POLL_MS, 60_000)
+  assert.equal(lp.LAUNCHERS_TICK_MS, 10_000)
   assert.equal(lp.LAUNCH_TRACK_POLL_MS, 15_000)
   assert.equal(lp.BELL_REFRESH_MIN_GAP_MS, 30_000)
   assert.equal(lp.LAUNCHERS_POLL_MAX_MS, 300_000)
@@ -35,7 +36,7 @@ test('shouldRefreshOnBell：30 秒內只觸發一次', () => {
 
 test('接線：launchersLoop 用列表常數、pollLaunchResults 用追進度常數', () => {
   assert.match(js, /let launchersDelay = LAUNCHERS_LIST_POLL_MS\b/)
-  assert.ok(js.includes('setTimeout(() => void launchersLoop(), launchersDelay)'))
+  assert.ok(js.includes('setTimeout(() => void launchersLoop(), LAUNCHERS_TICK_MS)'))
   assert.ok(js.includes('setInterval(() => void pollLaunchResults(), LAUNCH_TRACK_POLL_MS)'))
   assert.ok(!js.includes('LAUNCHERS_POLL_MS'), '不再引用舊的單一常數')
 })

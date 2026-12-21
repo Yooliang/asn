@@ -5,16 +5,15 @@
 
 import { msgOf, isSignedOut } from '../notice/plain-errors.mjs'
 
-export const LAUNCHERS_LIST_POLL_MS = 60_000   // 列表輪詢（launchersLoop）
-export const LAUNCH_TRACK_POLL_MS = 15_000     // 追剛開的夥伴的啟動進度（只在 launchTrack 有項目時才打）
-export const BELL_REFRESH_MIN_GAP_MS = 30_000   // 啟動設定很少變：門鈴（寄信也會敲）頂多每 30 秒順便刷新一次，最壞每分鐘 2 次，不會抵銷降頻
+export const LAUNCHERS_LIST_POLL_MS = 60_000
+export const LAUNCHERS_TICK_MS = 10_000
+export const LAUNCH_TRACK_POLL_MS = 15_000
+export const BELL_REFRESH_MIN_GAP_MS = 30_000
 export const LAUNCHERS_POLL_MAX_MS = 300_000
-export const LAUNCHERS_HIDDEN_POLL_MS = 300_000   // 視窗看不到時的列表輪詢間隔（#2161）；回到前景立刻補查
+export const LAUNCHERS_HIDDEN_POLL_MS = 300_000
 
-// 後台以沒有權限擋下（401／403、forbidden、unauthorized）
 export const isAuthDenied = e => /\b40[13]\b|forbidden|unauthori[sz]ed/i.test(msgOf(e))
 
-// 下一次查詢要等多久：被擋就加倍（至少從 60 秒起算、最長 5 分鐘）；其他失敗與成功都回到 60 秒
 export function nextLaunchersDelay(prevMs, err) {
   if (!err || !isAuthDenied(err)) return LAUNCHERS_LIST_POLL_MS
   return Math.min(LAUNCHERS_POLL_MAX_MS, Math.max(LAUNCHERS_LIST_POLL_MS, Number(prevMs) || 0) * 2)

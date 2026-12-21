@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 import fs from 'node:fs'
+import { scopeToBody } from '../helpers/sheet-pull.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 import { narrowChatPaneProps, narrowHeadView, narrowOpsView } from '../../ui/lib/roster/narrow-chat-view.mjs'
 import { AsnPhoneChatHead, AsnPhoneOpsSheet, PHONE_CHAT_HEAD_TEMPLATE, PHONE_OPS_TEMPLATE } from '../../ui/parts/phone-frame.mjs'
@@ -49,13 +50,13 @@ test('共用元件實際渲染：頁頭與選單掛得起來，置頂列只在�
   const head = mountComponent(AsnPhoneChatHead, { friend, avatar: 'x', view: narrowHeadView({ friend, skin: 'line', hasOps: true }) })
   try { assert.ok(head.find('.m-head-more')) } finally { head.unmount() }
   const view = narrowOpsView({ friend, ctx: cases()[0].ctx, usage: { label: '用量' } })
-  const sheet = mountComponent(AsnPhoneOpsSheet, { view, pin: { label: '置頂' } })
+  const sheet = scopeToBody(mountComponent(AsnPhoneOpsSheet, { view, pin: { label: '置頂' } }))
   try {
     assert.ok(sheet.find('.usage-menu-item'))
-    assert.ok(sheet.container.textContent.includes('置頂'))
+    assert.ok(sheet.document.body.textContent.includes('置頂'))
   } finally { sheet.unmount() }
-  const plain = mountComponent(AsnPhoneOpsSheet, { view })
-  try { assert.equal(plain.container.textContent.includes('置頂'), false) } finally { plain.unmount() }
+  const plain = scopeToBody(mountComponent(AsnPhoneOpsSheet, { view }))
+  try { assert.equal(plain.document.body.textContent.includes('置頂'), false) } finally { plain.unmount() }
   assert.ok(PHONE_CHAT_HEAD_TEMPLATE.includes('m-plate'))
   assert.ok(PHONE_OPS_TEMPLATE.includes('v-for="n in view.notes"'))
 })

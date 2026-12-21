@@ -427,6 +427,16 @@ class BellTest(unittest.TestCase):
         self.assertTrue(bell_poll.wakes_mail(legacy))
         self.assertFalse(bell_poll.is_room_bell(legacy))
 
+    def test_4927_room_bell_without_new_does_not_pull_fallback_forward(self):
+        after = bell_poll.next_poll_after_bell
+        self.assertEqual(1060, after(1000, 1060, 60, rooms_only=True, has_new=False))
+        self.assertEqual(990, after(1000, 990, 60, rooms_only=True, has_new=False))
+        self.assertEqual(1015, after(1000, 1060, 60, rooms_only=False, has_new=False))
+        self.assertEqual(1005, after(1000, 1005, 60, rooms_only=False, has_new=False))
+        self.assertEqual(1060, after(1000, 1010, 60, rooms_only=True, has_new=True))
+        self.assertEqual(1060, after(1000, 1010, 60, rooms_only=False, has_new=True))
+        self.assertEqual(1005, after(1000, 1010, 1, rooms_only=False, has_new=True))
+
     def test_run_poll_rooms_only_passes_flag(self):
         commands = []
 
