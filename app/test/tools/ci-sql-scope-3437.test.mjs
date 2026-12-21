@@ -19,6 +19,7 @@ const TABLE = [
   ['只改共用向量', ['shared/test-vectors/model-id.json'], true],
   ['只改畫面共用層（SQL 測試會匯入）', ['app/ui/lib/chat/chat-note.mjs'], true],
   ['只改通知種類登記表（SQL 測試會讀）', ['docs/通知種類.md'], true],
+  ['只改用量供應商文件（SQL 測試會讀）', ['docs/design/USAGE-VENDORS.md'], true],
   ['只改跨界讀的 Rust', ['app/src-tauri/src/inbox_mode.rs'], true],
   ['只改登入網域比對的 Rust', ['app/src-tauri/src/agent_setup/device_login.rs', 'app/src-tauri/src/device/device_relay.rs'], true],
   ['只改跨界匯入的 release 檔', ['release/migration_risk.mjs'], true],
@@ -98,7 +99,7 @@ test('#3437 SQL 測試讀的檔（路徑字面）解析出來，沒有一個落�
       targets.add(target.endsWith('/') ? `${target}x.txt` : target)
     }
   }
-  for (const want of ['docs/通知種類.md', 'shared/test-vectors/model-id.json', 'app/test/golden/op-note-3163.json', 'ci/retry-external.sh', 'app/src-tauri/src/inbox_mode.rs', 'app/src-tauri/src/agent_setup/claude_login.rs', 'app/src-tauri/src/secret_remote/link.rs']) assert.ok(targets.has(want), `讀檔目標解析失效：沒解析到 ${want}`)
+  for (const want of ['docs/通知種類.md', 'docs/design/USAGE-VENDORS.md', 'shared/test-vectors/model-id.json', 'app/test/golden/op-note-3163.json', 'ci/retry-external.sh', 'app/src-tauri/src/inbox_mode.rs', 'app/src-tauri/src/agent_setup/claude_login.rs', 'app/src-tauri/src/secret_remote/link.rs']) assert.ok(targets.has(want), `讀檔目標解析失效：沒解析到 ${want}`)
   for (const t of targets) assert.equal(sqlOf([t]), true, `${t}：SQL 測試讀它，卻判成略過`)
 })
 
@@ -136,5 +137,5 @@ test('#3437 sql-tests 工作看 scope 輸出、矩陣兩份、清單抓不到與
   assert.match(wf, /if \[ "\$EVENT" = "pull_request" \]/, '只有 PR 才依改動略過，push 與手動觸發全跑')
   assert.match(wf, /\[ -n "\$files" \]/, '改動清單抓不到或為空時不略過')
   assert.match(wf, /previous_filename/, '改名前的舊路徑也要算進改動')
-  assert.match(wf, /if \[ "\$core" = false \][^\n]*docs\/通知種類\\\.md\$\|supabase\//, '只改通知種類或 supabase/ 時 core 不跑也不能把 sql 關掉')
+  assert.match(wf, /if \[ "\$core" = false \][^\n]*docs\/\(通知種類\|design\/USAGE-VENDORS\)\\\.md\$\|supabase\//, '只改通知種類、用量供應商文件或 supabase/ 時 core 不跑也不能把 sql 關掉')
 })

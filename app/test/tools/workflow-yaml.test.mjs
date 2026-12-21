@@ -176,6 +176,7 @@ const SCOPE_TABLE = [
   ['只改畫面頁面：sql 不跑（#3437）', 'pull_request', ['app/ui/pages/x.mjs'], { ...NONE, smoke: 'true', sql: 'false' }],
   ['只改畫面共用層：sql 照跑（SQL 測試會匯入，#3437）', 'pull_request', ['app/ui/lib/x.mjs'], { ...NONE, smoke: 'true', sql: 'true' }],
   ['只改通知種類登記表：sql 照跑、其餘不跑（SQL 測試會讀，#3437）', 'pull_request', ['docs/通知種類.md'], { ...OFF, sql: 'true' }],
+  ['只改用量供應商文件：sql 照跑、其餘不跑（SQL 測試會讀，core 覆寫不准蓋掉，#3437）', 'pull_request', ['docs/design/USAGE-VENDORS.md'], { ...OFF, sql: 'true' }],
   ['只改後台函式共用檔：sql 照跑、其餘不跑（SQL 測試會匯入，core 覆寫不准蓋掉，#3437）', 'pull_request', ['supabase/functions/_shared/partners.ts'], { ...OFF, sql: 'true' }],
   ['只改冒煙測試資料', 'pull_request', ['app/test/smoke/x.mjs'], { ...NONE, smoke: 'true', sql: 'false' }],
   ['只改截圖工具：這支不管的資料夾，整支都不跑', 'pull_request', ['relay/asn/scripts/smoke-ui.mjs'], OFF],
