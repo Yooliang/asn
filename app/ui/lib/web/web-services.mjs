@@ -1,18 +1,18 @@
-import { createBell, BELL_DOWN_TEXT } from './web-bell.mjs'
+import { notify, withdraw } from '../notice/notify.mjs'
+import { createBell } from './web-bell.mjs'
 import { createPresence } from './web-presence.mjs'
 
-export const BELL_BANNER_KEY = 'web-bell-down'
-export const BELL_BANNER_ACTION = '重新連線'
+const defaultNotice = { show: ctx => notify('web_bell_down', {}, ctx), hide: () => withdraw('web_bell_down') }
 
-export function createWebServices({ backend, session, base, anon, version, screen, banner, emit, win = globalThis, bellDeps = {} }) {
+export function createWebServices({ backend, session, base, anon, version, screen, emit, win = globalThis, bellDeps = {}, notice = defaultNotice }) {
   const bell = createBell({
     backend, base, anon, emit, ...bellDeps,
-    onDown: () => banner.show({ key: BELL_BANNER_KEY, text: BELL_DOWN_TEXT, level: 'warn', action: BELL_BANNER_ACTION, onAction: () => { banner.withdraw(BELL_BANNER_KEY); bell.reconnect() } }),
-    onUp: () => banner.withdraw(BELL_BANNER_KEY),
+    onDown: () => notice.show({ onAction: () => { notice.hide(); bell.reconnect() } }),
+    onUp: () => notice.hide(),
   })
   const presence = createPresence({ backend, session, version, screen, win })
   const sync = signedIn => {
-    if (signedIn) { presence.start(); bell.start() } else { presence.stop(); bell.stop(); banner.withdraw(BELL_BANNER_KEY) }
+    if (signedIn) { presence.start(); bell.start() } else { presence.stop(); bell.stop(); notice.hide() }
   }
   screen.onVisibility(() => { if (screen.visible() && session.signedIn()) bell.reconnect() })
   session.onChange(sync)

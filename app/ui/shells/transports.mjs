@@ -1,7 +1,7 @@
 import { desktopAccountAuthApi, mobileAccountAuthApi, mobileLaunchApi, mobileModelsApi, mobileOpsApi, mobilePhotoApi, mobileRoomApi, photoApi, relayApi, remoteInputApi, remoteViewApi, roomApi, siteApi, transport as desktopRelay } from '../lib/core/tauri.mjs'
 import { mobileRemoteInputApi, mobileRemoteViewApi } from '../lib/mobile/mobile-remote-view.mjs'
 import { androidBridge } from './android-bridge.mjs'
-import { webUnsupportedError } from '../lib/web/web-host.mjs'
+import { webUnsupportedError } from '../lib/web/web-errors.mjs'
 import { createPhonePhotoApi } from '../pages/list/phone-photo.mjs'
 
 export const TRANSPORT_METHODS = Object.freeze({

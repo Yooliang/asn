@@ -1,4 +1,5 @@
-import { bad, nodeOf, idList, object, sendBody, historyBody, readSyncBody, roomReadQuery, roomPostBody, ACK_MAX, STATUS_MAX, PARTNER_ID } from './web-requests.mjs'
+import { isPartnerId } from '../partner-id.mjs'
+import { bad, nodeOf, idList, object, sendBody, historyBody, readSyncBody, roomReadQuery, roomPostBody, ACK_MAX, STATUS_MAX } from './web-requests.mjs'
 
 export const WEB_LOCAL_COMMANDS = Object.freeze(['open_link', 'store_load', 'store_save', 'settings_patch'])
 export const WEB_CUSTOM_COMMANDS = Object.freeze(['relay_group', 'relay_send_attachment', 'relay_attachment_fetch', 'tts_speak', 'site_releases'])
@@ -9,10 +10,10 @@ export const WEB_BACKEND_COMMANDS = Object.freeze({
   relay_ack: { action: 'ack', body: ({ ids }) => ({ ids: idList(ids, ACK_MAX, `一次最多確認 ${ACK_MAX} 封信`) }) },
   relay_send: { action: 'send', body: sendBody },
   relay_chat_history: { action: 'chat_history', body: historyBody },
-  relay_sent_status: { action: 'sent_status', body: ({ ids }) => ({ ids: idList(ids, STATUS_MAX, '信件 id 格式不對') }) },
+  relay_sent_status: { action: 'sent_status', body: ({ ids }) => ({ ids: idList(ids, STATUS_MAX) }) },
   relay_read_sync: { action: 'read_sync', body: readSyncBody },
   relay_avatar: { action: 'avatar', query: ({ node }) => ({ node: nodeOf(node) }) },
-  relay_partner_avatar: { action: 'partner_avatar', query: ({ partner }) => { if (typeof partner !== 'string' || !PARTNER_ID.test(partner)) throw bad(`夥伴編號格式不對：${partner}`); return { partner } } },
+  relay_partner_avatar: { action: 'partner_avatar', query: ({ partner }) => { if (!isPartnerId(partner)) throw bad(`夥伴編號格式不對：${partner}`); return { partner } } },
   relay_rooms: { action: 'room_list' },
   relay_room_read: { action: 'room_read', query: roomReadQuery },
   relay_room_post: { action: 'room_post', body: roomPostBody },

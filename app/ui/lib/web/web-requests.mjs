@@ -1,22 +1,24 @@
+import { isPartnerId } from '../partner-id.mjs'
 import { webUnsupported } from './web-errors.mjs'
 
 export const NODE_ID = /^[A-Za-z0-9_-]{1,32}$/
-export const PARTNER_ID = /^p_[0-9a-f]{20}$/
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const ISO_BEFORE = /^[0-9T:.+\-Z]{17,40}$/
-export const MAX_BODY = 20_000
+export const WEB_BODY_MAX = 20_000
 export const ACK_MAX = 100
 export const STATUS_MAX = 50
 export const READ_SYNC_MAX = 100
 
 export const WEB_GROUP_ACTIONS = Object.freeze(['group_create', 'group_rename', 'group_leave', 'group_invite_accept', 'group_invite_revoke', 'group_ai_remove', 'group_invite_preview', 'group_confirm_list'])
 
+export const bodyTooLong = () => `內文太長，上限 ${WEB_BODY_MAX} 字`
 export const bad = text => Object.assign(new Error(text), { code: 'web:bad_request' })
 export const object = (v, what) => { if (!v || typeof v !== 'object' || Array.isArray(v)) throw bad(`${what}格式不對`); return v }
 export const nodeOf = v => { if (typeof v !== 'string' || !NODE_ID.test(v)) throw bad(`節點格式不對：${v}`); return v }
-export const idList = (ids, max, tooMany) => {
+export const BAD_IDS_TEXT = '信件 id 格式不對'
+export const idList = (ids, max, tooMany = BAD_IDS_TEXT) => {
   if (!Array.isArray(ids) || ids.length > max) throw bad(tooMany)
-  if (!ids.every(i => typeof i === 'string' && UUID.test(i))) throw bad('信件 id 格式不對')
+  if (!ids.every(i => typeof i === 'string' && UUID.test(i))) throw bad(BAD_IDS_TEXT)
   return ids
 }
 const clean = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== ''))
@@ -26,7 +28,7 @@ export function sendBody({ payload }, newId = () => globalThis.crypto.randomUUID
   const toNode = nodeOf(o.to_node)
   const body = typeof o.body === 'string' ? o.body.trimEnd() : ''
   if (!body) throw bad('內文是空的')
-  if ([...body].length > MAX_BODY) throw bad(`內文超過 ${MAX_BODY} 字`)
+  if ([...body].length > WEB_BODY_MAX) throw bad(bodyTooLong())
   if (typeof o.expects_reply !== 'boolean') throw bad('expects_reply 一定要明說（true 或 false）')
   return clean({
     to_node: toNode,
@@ -44,7 +46,7 @@ export const historyBody = ({ node, agent, partnerId, before, limit }) => clean(
   node: nodeOf(node),
   agent: typeof agent === 'string' && [...agent].length <= 100 ? agent : undefined,
   limit: Number.isFinite(limit) && limit > 0 ? Math.min(200, Math.max(1, Math.trunc(limit))) : undefined,
-  partner_id: typeof partnerId === 'string' && PARTNER_ID.test(partnerId) ? partnerId : undefined,
+  partner_id: isPartnerId(partnerId) ? partnerId : undefined,
   before: typeof before === 'string' && ISO_BEFORE.test(before) ? before : undefined,
 })
 
@@ -66,7 +68,7 @@ export const roomReadQuery = ({ room, agent, since, limit, mark }) => clean({
 export function roomPostBody({ body }) {
   const o = object(body, '發言的內容')
   const text = typeof o.body === 'string' ? o.body : ''
-  if (!text.trim() || [...text].length > MAX_BODY) throw bad(`訊息要 1 到 ${MAX_BODY} 字`)
+  if (!text.trim() || [...text].length > WEB_BODY_MAX) throw bad(`訊息要 1 到 ${WEB_BODY_MAX} 字`)
   return clean({
     room: nodeOf(o.room),
     body: text,

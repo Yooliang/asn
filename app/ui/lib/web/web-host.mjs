@@ -1,11 +1,10 @@
 import { getLocal, setLocal } from '../settings/local-prefs.mjs'
 import { WEB_BACKEND_COMMANDS, WEB_LOCAL_COMMANDS, WEB_SUPPORTED_COMMANDS } from './web-commands.mjs'
-import { WEB_UNSUPPORTED_CODE, WEB_UNSUPPORTED_TEXT, webUnsupported, webUnsupportedError } from './web-errors.mjs'
+import { webUnsupported, webUnsupportedError } from './web-errors.mjs'
 import { groupRequest } from './web-requests.mjs'
 import { bytesBase64, fetchAttachment, sendAttachment } from './web-attach.mjs'
 import { sendBody } from './web-requests.mjs'
 
-export { WEB_UNSUPPORTED_CODE, WEB_UNSUPPORTED_TEXT, webUnsupported, webUnsupportedError }
 export const WEB_STORE_KEY = 'asnWebStore'
 
 

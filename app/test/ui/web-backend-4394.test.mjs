@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { webcrypto } from 'node:crypto'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { createBackend } from '../../ui/lib/web/web-backend.mjs'
@@ -8,12 +9,13 @@ import { createWebHost } from '../../ui/lib/web/web-host.mjs'
 import { WEB_BACKEND_COMMANDS, WEB_SUPPORTED_COMMANDS } from '../../ui/lib/web/web-commands.mjs'
 import { WEB_GROUP_ACTIONS } from '../../ui/lib/web/web-requests.mjs'
 import { createPresence, PRESENCE_MS } from '../../ui/lib/web/web-presence.mjs'
-import { BELL_MAX_FAILURES, BELL_RETRY_BASE_MS, BELL_RETRY_MAX_MS, bellRetryDelay, classify, createBell, joinFrame } from '../../ui/lib/web/web-bell.mjs'
-import { createWebServices, BELL_BANNER_KEY } from '../../ui/lib/web/web-services.mjs'
+import { BELL_DOWN_ACTION, BELL_MAX_FAILURES, BELL_RETRY_BASE_MS, BELL_RETRY_MAX_MS, bellRetryDelay, classify, createBell, joinFrame } from '../../ui/lib/web/web-bell.mjs'
+import { createWebServices } from '../../ui/lib/web/web-services.mjs'
 import { createSiteReleases, parseReleases } from '../../ui/lib/web/web-site.mjs'
 import { bytesBase64 } from '../../ui/lib/web/web-attach.mjs'
 import { LOCAL_KEYS } from '../../ui/lib/settings/local-prefs.mjs'
 
+globalThis.crypto ??= webcrypto
 const BASE = 'https://relay.example.test'
 const TOKEN = 'header.payload.secret-signature'
 const NODE = 'n_abc123'
@@ -273,9 +275,9 @@ test('#4394 網頁服務：登入才開在線回報與門鈴、登出就停並�
   const r = rig({ replies: { whoami: { json: { bell_topic: 'relay-bell-x' } } } })
   r.session.clearToken()
   const shown = []
-  const banner = { show: m => shown.push([m.key, m.level, m.action, m.onAction]), withdraw: k => shown.push(['withdraw', k]) }
+  const notice = { show: ctx => shown.push(['web_bell_down', 'warn', BELL_DOWN_ACTION, ctx.onAction]), hide: () => shown.push(['withdraw', 'web_bell_down']) }
   const win = { addEventListener: () => {}, removeEventListener: () => {} }
-  const services = createWebServices({ backend: r.backend, session: r.session, base: BASE, anon: 'a', version: '0.3.54', screen: { visible: () => true, onVisibility: () => {} }, banner, emit: () => {}, win, bellDeps: { makeSocket: u => new FakeSocket(u), setTimer: f => { queueMicrotask(f); return 1 }, setBeat: () => 1, clearBeat: () => {}, log: () => {} } })
+  const services = createWebServices({ backend: r.backend, session: r.session, base: BASE, anon: 'a', version: '0.3.54', screen: { visible: () => true, onVisibility: () => {} }, emit: () => {}, win, notice, bellDeps: { makeSocket: u => new FakeSocket(u), setTimer: f => { queueMicrotask(f); return 1 }, setBeat: () => 1, clearBeat: () => {}, log: () => {} } })
   assert.equal(r.calls.length, 0)
   r.session.setToken(TOKEN)
   try {
@@ -283,12 +285,12 @@ test('#4394 網頁服務：登入才開在線回報與門鈴、登出就停並�
   assert.ok(r.calls.some(c => c.action === 'asn_presence') && r.calls.some(c => c.action === 'whoami'))
   assert.equal(FakeSocket.all.length > 0, true)
   let guard = 0
-  while (!shown.some(x => x[0] === BELL_BANNER_KEY) && guard++ < BELL_MAX_FAILURES + 2) {
+  while (!shown.some(x => x[0] === 'web_bell_down') && guard++ < BELL_MAX_FAILURES + 2) {
     const n = FakeSocket.all.length
     FakeSocket.all.at(-1).onclose()
-    await until(() => FakeSocket.all.length > n || shown.some(x => x[0] === BELL_BANNER_KEY))
+    await until(() => FakeSocket.all.length > n || shown.some(x => x[0] === 'web_bell_down'))
   }
-  const warn = shown.find(x => x[0] === BELL_BANNER_KEY)
+  const warn = shown.find(x => x[0] === 'web_bell_down')
   assert.deepEqual([warn[1], warn[2]], ['warn', '重新連線'])
   const before = FakeSocket.all.length
   warn[3]()

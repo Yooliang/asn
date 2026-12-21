@@ -1,4 +1,5 @@
-export const SITE_RELEASES_UNREADABLE = '暫時讀不到版本紀錄'
+import { UNREADABLE_TEXT } from '../update/releases.mjs'
+
 export const SITE_CACHE_MS = 10 * 60 * 1000
 export const SITE_MAX_ROWS = 40
 export const SITE_MAX_ITEMS = 30
@@ -32,7 +33,7 @@ export function createSiteReleases({ base, anon, fetchFn = (...a) => globalThis.
       return rows
     } catch (e) {
       log('[ASN]', `版本紀錄讀取失敗：${String(e?.message ?? e)}`)
-      throw new Error(SITE_RELEASES_UNREADABLE)
+      throw new Error(UNREADABLE_TEXT)
     }
   }
 }

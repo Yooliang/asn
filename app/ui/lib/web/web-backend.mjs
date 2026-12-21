@@ -40,8 +40,9 @@ export function createBackend({ base, session, fetchFn = (...a) => globalThis.fe
       throw new Error(`${CONNECT_FAILED}：${OFFLINE_TEXT}`)
     }
     if (!res.ok) {
-      const parsed = await res.json().catch(() => null)
-      throw failure(action, res.status, typeof parsed?.error === 'string' ? parsed.error : '', log)
+      let code = ''
+      try { const parsed = await res.json(); code = typeof parsed?.error === 'string' ? parsed.error : '' } catch (e) { log('[ASN]', `網頁後台 ${action} 的錯誤回應不是 JSON：${String(e?.message ?? e)}`) }
+      throw failure(action, res.status, code, log)
     }
     return res
   }
