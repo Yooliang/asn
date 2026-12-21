@@ -4,7 +4,7 @@ import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
 import { SUPABASE_STUBS, migrationFiles, readMigration, runnable } from '../tools/schema-lib.mjs'
 
 closeAtEnd()
-const F = '20261221530000_line_identities.sql'
+const F = '20261221610000_line_identities.sql'
 const files = migrationFiles()
 const mig = readMigration(F)
 const down = readMigration(`../rollback/${F.replace('.sql', '_down.sql')}`)
@@ -21,6 +21,7 @@ async function boot() {
   const db = track(new PGlite())
   await db.exec(SUPABASE_STUBS)
   for (const f of files.filter(x => x <= F)) await db.exec(runnable(readMigration(f)))
+  await db.exec(`insert into auth.users(id, email) values ('${U1}', 'a@x.y'), ('${U2}', 'b@x.y')`)
   return { db, one: async (sql, args) => (await db.query(`select ${sql} r`, args)).rows[0].r }
 }
 
@@ -95,4 +96,14 @@ test('#4386 實跑：一般角色讀不到身分表與限流表', { skip }, asyn
     await assert.rejects(db.query(`select public.asn_relay_line_identity_find('${L1}')`), /permission denied/, role)
     await db.exec('reset role')
   }
+})
+
+test('#4386 實跑：帳號從身分系統刪掉時，LINE 身分那一筆跟著刪；沒有的帳號記不進身分表', { skip }, async () => {
+  const { db, one } = await boot()
+  await one(`public.asn_relay_line_identity_bind($1, $2::uuid, 'line-a@line.invalid')`, [L1, U1])
+  await one(`public.asn_relay_line_identity_bind($1, $2::uuid, 'line-b@line.invalid')`, [L2, U2])
+  await db.exec(`delete from auth.users where id = '${U1}'`)
+  assert.deepEqual((await db.query('select line_user_id from relay.line_identities')).rows, [{ line_user_id: L2 }])
+  assert.deepEqual(await one(`public.asn_relay_line_identity_find($1)`, [L1]), { user_id: null, auth_email: null })
+  await assert.rejects(one(`public.asn_relay_line_identity_bind($1, $2::uuid, 'line-c@line.invalid')`, [L1, '33333333-3333-4333-8333-333333333333']), /foreign key|violates/)
 })

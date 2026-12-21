@@ -190,21 +190,32 @@ const liffDeps: LiffDeps = {
   auth: {
     createUser: async ({ email, name }) => {
       const { data, error } = await db.auth.admin.createUser({ email, email_confirm: true, user_metadata: name ? { full_name: name } : {} });
+      if (error) console.error("liff_login createUser", authErrorCode(error));
       return error || !data?.user ? null : data.user.id;
     },
-    deleteUser: async (id) => { await db.auth.admin.deleteUser(id); },
+    deleteUser: async (id) => {
+      const { error } = await db.auth.admin.deleteUser(id);
+      if (error) {
+        console.error("liff_login deleteUser", authErrorCode(error));
+        throw new Error("deleteUser");
+      }
+    },
     generateTokenHash: async (email) => {
       const { data, error } = await db.auth.admin.generateLink({ type: "magiclink", email });
+      if (error) console.error("liff_login generateLink", authErrorCode(error));
       return error || !data?.properties?.hashed_token ? null : data.properties.hashed_token;
     },
     exchange: async (tokenHash) => {
-      const anon = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
-      const { data, error } = await anon.auth.verifyOtp({ type: "magiclink", token_hash: tokenHash });
+      const serviceClient = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+      const { data, error } = await serviceClient.auth.verifyOtp({ type: "magiclink", token_hash: tokenHash });
+      if (error) console.error("liff_login verifyOtp", authErrorCode(error));
       const ss = data?.session;
       return error || !ss ? null : { access_token: ss.access_token, refresh_token: ss.refresh_token, expires_in: ss.expires_in, expires_at: ss.expires_at ?? null };
     },
   },
 };
+
+const authErrorCode = (e: { code?: unknown; status?: unknown }): string => String(e.code ?? e.status ?? "error").slice(0, 60);
 
 Deno.serve(async (req) => withWebCors(GATE_ORIGINS, req, await handle(req)));
 

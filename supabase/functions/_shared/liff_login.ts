@@ -1,4 +1,5 @@
 import { cleanDisplayName } from "./account.ts";
+import { rpcCall } from "./rpc_call.ts";
 import { parseOrigins, WEB_DEVICE } from "./web_session.ts";
 
 export const LINE_VERIFY_URL = "https://api.line.me/oauth2/v2.1/verify";
@@ -8,6 +9,10 @@ export const LIFF_EMAIL_DOMAIN = "line.invalid";
 
 const LINE_USER_ID = /^U[0-9a-f]{32}$/;
 const ID_TOKEN = /^[A-Za-z0-9_-]{8,4096}\.[A-Za-z0-9_-]{8,4096}\.[A-Za-z0-9_-]{8,4096}$/;
+
+const failCode = (code: string): Reply => (code === "rate_limited" ? { status: 429, body: { error: "rate_limited" } } : { status: 500, body: { error: "internal" } });
+const call = rpcCall(failCode, false, true);
+const isReply = (x: { data: unknown } | Reply): x is Reply => "status" in x;
 
 type Rpc = (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
 type Reply = { status: number; body: Record<string, unknown> };
@@ -22,7 +27,7 @@ export interface LiffSession {
 export interface LiffDeps {
   env: (k: string) => string | undefined;
   rpc: Rpc;
-  fetch: (url: string, init: { method: string; headers: Record<string, string>; body: string }) => Promise<{ ok: boolean; json: () => Promise<unknown> }>;
+  fetch: (url: string, init: { method: string; headers: Record<string, string>; body: string }) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>;
   sha256Hex: (s: string) => Promise<string>;
   randomHex: (bytes: number) => string;
   now: () => number;
@@ -59,7 +64,8 @@ export async function verifyLineIdToken(deps: Pick<LiffDeps, "fetch" | "now">, i
     return "unavailable";
   }
   const j = rec(await res.json().catch(() => null));
-  if (!res.ok || !j) return res.ok ? "unavailable" : "invalid";
+  if (!res.ok) return res.status >= 500 || res.status === 429 ? "unavailable" : "invalid";
+  if (!j) return "unavailable";
   if (typeof j.sub !== "string" || !LINE_USER_ID.test(j.sub)) return "invalid";
   if (j.aud !== channelId) return "invalid";
   if (j.iss !== "https://access.line.me") return "invalid";
@@ -80,11 +86,9 @@ export async function handleLiffLogin(
 
   const ipHash = await deps.sha256Hex("liff-ip:" + req.ip);
   const hit = async (lineHash: string | null): Promise<Reply | null> => {
-    const { data, error } = await deps.rpc("asn_relay_line_login_hit", { p_ip_hash: ipHash, p_line_hash: lineHash, p_ip_max: LIFF_IP_MAX_PER_HOUR, p_line_max: LIFF_LINE_MAX_PER_HOUR });
-    if (error) { console.error("liff_login limiter"); return fail(500, "internal"); }
-    const d = rec(data);
-    if (d?.error === "rate_limited") return fail(429, "rate_limited");
-    return d?.ok === true ? null : fail(500, "internal");
+    const r = await call(deps, "asn_relay_line_login_hit", { p_ip_hash: ipHash, p_line_hash: lineHash, p_ip_max: LIFF_IP_MAX_PER_HOUR, p_line_max: LIFF_LINE_MAX_PER_HOUR });
+    if (isReply(r)) return r;
+    return rec(r.data)?.ok === true ? null : fail(500, "internal");
   };
   const blockedByIp = await hit(null);
   if (blockedByIp) return blockedByIp;
@@ -95,37 +99,42 @@ export async function handleLiffLogin(
   const blockedByLine = await hit(await deps.sha256Hex("liff-line:" + profile.sub));
   if (blockedByLine) return blockedByLine;
 
-  const found = await deps.rpc("asn_relay_line_identity_find", { p_line_user_id: profile.sub });
+  const found = await call(deps, "asn_relay_line_identity_find", { p_line_user_id: profile.sub });
+  if (isReply(found)) return found;
   const f = rec(found.data);
-  if (found.error || !f || f.error) { console.error("liff_login find"); return fail(500, "internal"); }
+  if (!f) return fail(500, "internal");
   let userId = typeof f.user_id === "string" ? f.user_id : null;
   let email = typeof f.auth_email === "string" ? f.auth_email : null;
+
+  const drop = async (id: string) => {
+    try {
+      await deps.auth.deleteUser(id);
+    } catch {
+      console.error("liff_login deleteUser");
+    }
+  };
 
   if (!userId || !email) {
     const fresh = `line-${deps.randomHex(16)}@${LIFF_EMAIL_DOMAIN}`;
     const created = await deps.auth.createUser({ email: fresh, name: profile.name });
-    if (!created) { console.error("liff_login create"); return fail(500, "internal"); }
-    const boot = await deps.rpc("asn_account_bootstrap", { p_user: created, p_email: null, p_name: profile.name });
-    if (boot.error) {
-      console.error("liff_login bootstrap");
-      await deps.auth.deleteUser(created).catch(() => {});
+    if (!created) return fail(500, "internal");
+    const bound = await call(deps, "asn_relay_line_identity_bind", { p_line_user_id: profile.sub, p_user_id: created, p_auth_email: fresh });
+    const b = isReply(bound) ? null : rec(bound.data);
+    if (!b || typeof b.user_id !== "string" || typeof b.auth_email !== "string") {
+      await drop(created);
       return fail(500, "internal");
     }
-    const bound = await deps.rpc("asn_relay_line_identity_bind", { p_line_user_id: profile.sub, p_user_id: created, p_auth_email: fresh });
-    const b = rec(bound.data);
-    if (bound.error || !b || b.error || typeof b.user_id !== "string" || typeof b.auth_email !== "string") {
-      console.error("liff_login bind");
-      await deps.auth.deleteUser(created).catch(() => {});
-      return fail(500, "internal");
-    }
-    if (b.user_id !== created) await deps.auth.deleteUser(created).catch(() => {});
+    if (b.user_id !== created) await drop(created);
     userId = b.user_id;
     email = b.auth_email;
   }
 
+  const boot = await call(deps, "asn_account_bootstrap", { p_user: userId, p_email: null, p_name: profile.name });
+  if (isReply(boot)) return boot;
+
   const tokenHash = await deps.auth.generateTokenHash(email);
   const session = tokenHash ? await deps.auth.exchange(tokenHash) : null;
-  if (!session) { console.error("liff_login session"); return fail(500, "internal"); }
+  if (!session) return fail(500, "internal");
   if (!(await req.register(session.access_token))) { console.error("liff_login register"); return fail(500, "internal"); }
   return { status: 200, body: { ...session, user_id: userId } };
 }

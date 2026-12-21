@@ -2,7 +2,7 @@ begin;
 
 create table if not exists relay.line_identities (
   line_user_id text primary key,
-  user_id uuid not null,
+  user_id uuid not null references auth.users (id) on delete cascade,
   auth_email text not null,
   created_at timestamptz not null default now(),
   last_login_at timestamptz not null default now(),
