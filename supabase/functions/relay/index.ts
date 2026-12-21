@@ -45,6 +45,7 @@ import { applyLauncher, handleNodeLaunchAction, LAUNCH_ACTIONS } from "../_share
 import { handleNodePartnerOpAction, PARTNER_OP_ACTIONS } from "../_shared/partner_ops.ts";
 import { ACCT_ACTIONS, handleAcctAction, requireSignedFlag } from "../_shared/account_switch.ts";
 import { handleQuotaRead, handleQuotaShare, QUOTA_READ_ACTION, QUOTA_SHARE_ACTIONS } from "../_shared/quota_read.ts";
+import { handleWebAllowPhone, handleWebAllowWeb, WEB_ALLOW_PHONE_ACTIONS, WEB_ALLOW_WEB_ACTIONS } from "../_shared/web_allow.ts";
 import { handleTermReqAction, TERM_REQ_ACTIONS, TERM_REQ_SIGNED_ACTIONS } from "../_shared/term_request.ts";
 import { handlePermReqAction, PERM_REQ_ACTIONS, PERM_REQ_SIGNED_ACTIONS } from "../_shared/perm_request.ts";
 import { FP_SHOW_ACTIONS, FP_SHOW_SIGNED_ACTIONS, handleFpShowAction } from "../_shared/fp_show.ts";
@@ -198,6 +199,12 @@ async function handle(req: Request): Promise<Response> {
   const web = gate.kind === "web" ? gate : null;
   if (web) {
     await announceWebLogin({ ring, push: { rpc: async (fn, args) => await db.rpc(fn, args), fcm }, background: signal.background }, web);
+    if (action && WEB_ALLOW_WEB_ACTIONS.has(action)) {
+      const raw = req.method === "POST" ? await req.json().catch(() => null) : null;
+      const allowDeps = { rpc: async (fn: string, args: Record<string, unknown>) => await db.rpc(fn, args), ring, onCreated: (id: string) => signal.background(notifyPush({ rpc: async (fn, args) => await db.rpc(fn, args), fcm }, "web_allow", web.me.id, id)) };
+      const r = await handleWebAllowWeb(allowDeps, { user: web.user.id, sessionId: web.sessionId }, action, raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {});
+      return json(r.status, r.body);
+    }
     const w = await handleWebAction({ rpc: async (fn, args) => await db.rpc(fn, args) }, action ?? "", web, async () => await req.json().catch(() => null));
     if (w) {
       for (const t of w.bellTopics) await ring(t);
@@ -941,6 +948,13 @@ async function handle(req: Request): Promise<Response> {
     const lapsed: string[] = [];
     const r = await handleAcctAction({ rpc: async (fn, args) => await db.rpc(fn, args), ring, onSubLapsed: (id) => lapsed.push(id) }, me, action, params, signedAcct, sigStateOf(signedAcct, req.headers.get(SIGN_HEADER)), requireSignedFlag(Deno.env.get("ASN_REQUIRE_SIGNED_ACCT")));
     if (lapsed.length > 0) pushNotice(me.id, "owner_mail", lapsed[0]);
+    return json(r.status, r.body);
+  }
+  if (action && WEB_ALLOW_PHONE_ACTIONS.has(action)) {
+    const raw = req.method === "POST" ? await req.json().catch(() => null) : null;
+    const signedAllow = await signedUserId(accountDeps.verifyJwt, req.headers.get(SIGN_HEADER));
+    const allowDeps = { rpc: async (fn: string, args: Record<string, unknown>) => await db.rpc(fn, args), ring };
+    const r = await handleWebAllowPhone(allowDeps, me, signedAllow, action, raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {});
     return json(r.status, r.body);
   }
   if (action && TERM_REQ_ACTIONS.has(action)) {

@@ -85,7 +85,7 @@ async function nodeName(deps: PushDeps, nodeId: string): Promise<string | null> 
 export async function notifyPush(deps: PushDeps, kind: PushKind, nodeId: string, messageId: string | null): Promise<void> {
   try {
     if (!deps.fcm) return;
-    if (kind === "confirm" && (!messageId || !firstConfirm(messageId))) return;
+    if ((kind === "confirm" || kind === "web_allow") && (!messageId || !firstConfirm(messageId))) return;
     const user = await recipient(deps, kind, nodeId, messageId);
     if (!user) return;
     const { data, error } = await deps.rpc("asn_relay_push_targets", { p_user: user, p_kind: kind });
@@ -96,15 +96,14 @@ export async function notifyPush(deps: PushDeps, kind: PushKind, nodeId: string,
     const now = Date.now();
     const targets: { node: string; token: string }[] = (Array.isArray(data?.targets) ? data!.targets : [])
       .filter((t: Json) => typeof t?.node === "string" && typeof t?.token === "string")
-      .filter((t: { node: string }) => kind !== "confirm" || confirmRoom(t.node, now));
+      .filter((t: { node: string }) => (kind !== "confirm" && kind !== "web_allow") || confirmRoom(t.node, now));
     if (targets.length === 0) return;
-    const content = kind === "confirm" ? { kind, name: await nodeName(deps, nodeId) } : undefined;
+    const content = kind === "confirm" ? { kind, name: await nodeName(deps, nodeId) } : kind === "web_allow" ? { kind } : undefined;
     const results = await Promise.all(targets.map(async (t) => ({ t, r: await deps.fcm!.send(t.token, content) })));
     const ok = results.filter((x) => x.r.status >= 200 && x.r.status < 300).length;
-    // 400、沒有錯誤碼的 404：分不出是權杖壞還是我們設錯（內容、專案代號）
     const plain = (x: { r: FcmResult }) => !x.r.invalid && (x.r.status === 400 || x.r.status === 404);
     if (results.every(plain)) {
-      console.warn("push all_4xx", kind, results.length);   // 整輪都是：我們這邊有問題，不刪權杖、不重試
+      console.warn("push all_4xx", kind, results.length);
       return;
     }
     for (const { t, r } of results) {

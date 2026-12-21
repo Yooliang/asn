@@ -15,7 +15,10 @@ export const CONFIRM_TITLE = "ASN 需要你確認";
 export const CONFIRM_BODY = "有一個需要你確認的畫面";
 export const CONFIRM_TAG = "asn-confirm";
 export const NAME_MAX = 32;
-export type PushKind = "owner_mail" | "waiting" | "confirm";
+export const WEB_ALLOW_TITLE = "ASN 需要你允許";
+export const WEB_ALLOW_BODY = "網頁有一件事要你在手機上允許";
+export const WEB_ALLOW_TAG = "asn-web-allow";
+export type PushKind = "owner_mail" | "waiting" | "confirm" | "web_allow";
 export const FCM_SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
 const SKEW_S = 60;
 
@@ -34,8 +37,16 @@ export function cleanName(raw: unknown): string | null {
   return cut.length > 0 ? cut : null;
 }
 
-/** 送給 FCM 的內容（測試鎖住：沒有 data）。owner_mail／waiting 是固定文字；confirm 只多電腦名 */
 export function pushMessage(deviceToken: string, kind: PushKind = "owner_mail", name: string | null = null) {
+  if (kind === "web_allow") {
+    return {
+      message: {
+        token: deviceToken,
+        notification: { title: WEB_ALLOW_TITLE, body: WEB_ALLOW_BODY },
+        android: { collapse_key: WEB_ALLOW_TAG, priority: "HIGH", notification: { tag: WEB_ALLOW_TAG, channel_id: PUSH_CHANNEL } },
+      },
+    };
+  }
   if (kind === "confirm") {
     const n = cleanName(name);
     return {

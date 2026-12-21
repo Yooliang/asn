@@ -2,7 +2,7 @@ import { assert, assertEquals } from "jsr:@std/assert@1";
 import { ACCOUNT_ACTIONS, type AuthUser } from "./account.ts";
 import { SIGN_HEADER } from "./owner_sign.ts";
 import {
-  announceWebLogin, browserLabel, DEVICE_WEB_ACTIONS, gateWebRequest, handleDeviceWebAction, handleWebAction, isWebOrigin, memoVerify, sessionIdOfToken, WEB_ACTION_LEVELS, WEB_ALLOWED_ACTIONS, WEB_DENIED_ACTIONS, WEB_FORBIDDEN,
+  announceWebLogin, browserLabel, DEVICE_WEB_ACTIONS, gateWebRequest, handleDeviceWebAction, handleWebAction, isWebOrigin, memoVerify, sessionIdOfToken, WEB_ACTION_LEVELS, WEB_ALLOWED_ACTIONS, WEB_DENIED_ACTIONS, WEB_FORBIDDEN, WEB_PHONE_ALLOWED_ACTIONS,
   webCorsHeaders, webCredentialCheck, webCredentialTokens, type WebDeps, webOrigins, webPreflight, type WebRequestInfo, withWebCors,
 } from "./web_session.ts";
 
@@ -418,7 +418,7 @@ const readSrc = (p: string) => Deno.readTextFileSync(new URL(p, FUNCS)).replace(
 const indexSrc = readSrc("relay/index.ts");
 const stripLineComments = (s: string) => s.replace(/^\s*\/\/.*$/gm, "").replace(/\s\/\/.*$/gm, "");
 
-const WEB_LIST_NAMES = new Set(["WEB_ALLOWED_ACTIONS", "WEB_DENIED_ACTIONS"]);
+const WEB_LIST_NAMES = new Set(["WEB_ALLOWED_ACTIONS", "WEB_DENIED_ACTIONS", "WEB_PHONE_ALLOWED_ACTIONS"]);
 const DISPATCH_FILES = [
   { path: "relay/index.ts", own: false },
   { path: "_shared/rooms.ts", own: true, roomPrefix: true },
@@ -518,15 +518,17 @@ Deno.test("守門：index.ts 寫到的每個動作集合，成員全都要被收
 Deno.test("守門：分派的每個動作，都要在網頁的「放行」或「禁止」清單明列（新動作漏列就紅）", () => {
   const all = dispatched();
   assert(all.size > 120, "應該掃得到一百二十個以上的動作：" + all.size);
-  const missing = [...all].filter((a) => !WEB_ALLOWED_ACTIONS.has(a) && !WEB_DENIED_ACTIONS.has(a));
+  const missing = [...all].filter((a) => !WEB_ALLOWED_ACTIONS.has(a) && !WEB_DENIED_ACTIONS.has(a) && !WEB_PHONE_ALLOWED_ACTIONS.has(a));
   assertEquals(missing, [], "沒有明列放行或禁止：" + missing.join("、"));
 });
 
 Deno.test("守門：放行與禁止兩份清單不重疊；清單裡的動作名都真的存在（不留過期的名字）", () => {
   const both = [...WEB_ALLOWED_ACTIONS].filter((a) => WEB_DENIED_ACTIONS.has(a));
   assertEquals(both, []);
+  const third = [...WEB_PHONE_ALLOWED_ACTIONS].filter((a) => WEB_ALLOWED_ACTIONS.has(a) || WEB_DENIED_ACTIONS.has(a));
+  assertEquals(third, [], "經手機允許的清單不能和放行、禁止重疊");
   const all = dispatched();
-  const ghost = [...WEB_ALLOWED_ACTIONS, ...WEB_DENIED_ACTIONS].filter((a) => !all.has(a));
+  const ghost = [...WEB_ALLOWED_ACTIONS, ...WEB_DENIED_ACTIONS, ...WEB_PHONE_ALLOWED_ACTIONS].filter((a) => !all.has(a));
   assertEquals(ghost, [], "清單裡有不存在的動作：" + ghost.join("、"));
 });
 
@@ -542,6 +544,35 @@ Deno.test("守門：每個分派的動作都有級別，而且只有一個；對
 Deno.test("守門：放行清單只准 A 級；B、C 級要經手機允許、D 級網頁永不提供、待定的第一版不放行", () => {
   const notA = [...WEB_ALLOWED_ACTIONS].filter((a) => LEVEL_OF.get(a) !== "A").map((a) => a + "（" + (LEVEL_OF.get(a) ?? "沒標") + "）");
   assertEquals(notA, [], "這些不是 A 級，不能放進放行清單：" + notA.join("、"));
+});
+
+Deno.test("守門：經手機允許才放行的清單只准 B、C 級；現在是空的（#4397 才搬動作進來）", () => {
+  const wrong = [...WEB_PHONE_ALLOWED_ACTIONS].filter((a) => LEVEL_OF.get(a) !== "B" && LEVEL_OF.get(a) !== "C").map((a) => a + "（" + (LEVEL_OF.get(a) ?? "沒標") + "）");
+  assertEquals(wrong, [], "這些不是 B 或 C 級，不能放進經手機允許的清單：" + wrong.join("、"));
+  assertEquals(WEB_PHONE_ALLOWED_ACTIONS.size, 0);
+});
+
+Deno.test("守門：經手機允許的清單裡的動作，沒有允許檢查就一律 403、有檢查才往下，且不能讓檢查缺席時放行", async () => {
+  const set = WEB_PHONE_ALLOWED_ACTIONS as Set<string>;
+  set.add("term_req_decide");
+  try {
+    const none = fake();
+    const g1 = await gateWebRequest(none.deps, req({ action: "term_req_decide" }));
+    assertEquals(g1.kind, "reply");
+    assertEquals(none.calls.length, 0);
+    const asked: string[] = [];
+    const no = fake();
+    no.deps.phoneAllow = (_u, _s, a) => { asked.push(a); return Promise.resolve(false); };
+    const g2 = await gateWebRequest(no.deps, req({ action: "term_req_decide" }));
+    assertEquals(g2.kind === "reply" ? g2.status : 0, 403);
+    assertEquals(asked, ["term_req_decide"]);
+    const yes = fake();
+    yes.deps.phoneAllow = () => Promise.resolve(true);
+    assertEquals((await gateWebRequest(yes.deps, req({ action: "term_req_decide" }))).kind, "web");
+    assertEquals((await gateWebRequest(yes.deps, req({ action: "list" }))).kind, "web");
+  } finally {
+    set.delete("term_req_decide");
+  }
 });
 
 Deno.test("守門：母單 2.3 點名的類別照名字擋，級別被改成 A 也會紅", () => {

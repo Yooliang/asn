@@ -27,6 +27,8 @@ export const WEB_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   "group_create", "group_rename", "group_leave", "group_invite_revoke", "group_invite_accept", "group_ai_remove",
 ]);
 
+export const WEB_PHONE_ALLOWED_ACTIONS: ReadonlySet<string> = new Set<string>([]);
+
 export const DEVICE_WEB_ACTIONS: ReadonlySet<string> = new Set(["device_web_sessions", "device_web_logout", "device_web_logout_all"]);
 
 export const WEB_DENIED_ACTIONS: ReadonlySet<string> = new Set([
@@ -55,6 +57,7 @@ export const WEB_DENIED_ACTIONS: ReadonlySet<string> = new Set([
   "send", "sent_status", "inbox_peek", "attach_init", "attach_commit", "attach_url", "attach_sweep",
   "group_ai_add", "group_allow_others", "group_invite_create", "group_upgrade",
   "room_create", "room_add", "room_remove", "room_pin_set", "room_confirm_request", "room_confirm_status",
+  "web_allow_create", "web_allow_status", "web_allow_cancel", "web_allow_list", "web_allow_decide",
 ]);
 
 export type WebActionLevel = "A" | "B" | "C" | "D" | "待定";
@@ -67,6 +70,7 @@ export const WEB_ACTION_LEVELS: Readonly<Record<WebActionLevel, readonly string[
     "send", "sent_status", "attach_init", "attach_commit", "attach_url", "room_post", "asn_presence", "tts", "tts_voices",
     "group_create", "group_rename", "group_leave", "group_invite_accept", "group_invite_revoke", "group_ai_remove",
     "device_code_peek", "web_sessions_list", "web_logout_all", "web_logout", "web_logout_node",
+    "web_allow_create", "web_allow_status", "web_allow_cancel",
   ],
   B: [
     "term_req_list", "term_req_decide", "device_code_approve",
@@ -98,6 +102,7 @@ export const WEB_ACTION_LEVELS: Readonly<Record<WebActionLevel, readonly string[
     "roster", "bridge_notice", "system_alert", "misroute_notice", "waiting_notice", "node_mismatch_notice", "mux_blind_notice", "mux_down_notice", "mux_resume_notice",
     "compact_notice", "outbox_bad_notice", "no_plugin_notice", "app_crash_notice", "chat_note", "set_partner_avatar", "jev_pair", "presence_token", "report", "report_get",
     "attach_sweep", "group_upgrade", "room_create", "room_add", "room_remove", "room_pin_set", "room_confirm_request", "room_confirm_status",
+    "web_allow_list", "web_allow_decide",
   ],
   待定: ["set_name", "window_rename", "set_avatar", "device_rename", "account_settings", "account_name"],
 };
@@ -208,6 +213,7 @@ export interface WebDeps {
   rpc: Rpc;
   sha256Hex: (s: string) => Promise<string>;
   origins: readonly string[];
+  phoneAllow?: (user: string, session: string, action: string) => Promise<boolean>;
 }
 
 export interface WebMe {
@@ -300,10 +306,11 @@ export async function gateWebRequest(deps: WebDeps, r: WebRequestInfo): Promise<
     console.error("web verifyJwt", String(e));
   }
   if (!user) return reply(401, "unauthorized");
-  // 網頁請求一定要有 session_id；沒有一律拒絕（不是網頁來源的缺值不在這裡處理）
   const sessionId = user.sessionId && UUID.test(user.sessionId) ? user.sessionId.toLowerCase() : null;
   if (!sessionId) return reply(401, "unauthorized");
-  const allowed = r.action !== null && WEB_ALLOWED_ACTIONS.has(r.action);
+  const needsPhone = r.action !== null && WEB_PHONE_ALLOWED_ACTIONS.has(r.action);
+  if (needsPhone && !deps.phoneAllow) return reply(403, WEB_FORBIDDEN);
+  const allowed = r.action !== null && (WEB_ALLOWED_ACTIONS.has(r.action) || needsPhone);
   const { data, error } = await deps.rpc("asn_relay_web_touch", {
     p_user: user.id, p_session: sessionId, p_device_hash: await deps.sha256Hex("asn-web-device:" + r.device),
     p_label: browserLabel(r.userAgent), p_create: allowed,
@@ -322,6 +329,7 @@ export async function gateWebRequest(deps: WebDeps, r: WebRequestInfo): Promise<
   const me = parseMe(d.node);
   if (!me) return reply(500, "internal");
   if (!allowed) return reply(403, WEB_FORBIDDEN);
+  if (needsPhone && !(await deps.phoneAllow!(user.id, sessionId, r.action!))) return reply(403, "phone_allow_required");
   return { kind: "web", me, user, sessionId, notice: d.created === true && d.first === true ? parseNotice(d.notice) : null };
 }
 
