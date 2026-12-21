@@ -34,7 +34,7 @@ function env({ desktopRows = [], linuxRows = [], files = {}, alive = [], gitOver
       calls.gh.push(args)
       if (ghStatus) return { status: ghStatus, stdout: '', stderr: 'boom' }
       const wf = args[args.indexOf('--workflow') + 1]
-      return { status: 0, stdout: JSON.stringify(wf === 'asn-release.yml' ? desktopRows : linuxRows), stderr: '' }
+      return { status: 0, stdout: args[0] === 'run' && args[1] === 'view' ? '{"jobs":[]}' : JSON.stringify(wf === 'asn-release.yml' ? desktopRows : linuxRows), stderr: '' }
     },
     git: (args) => {
       const k = args.join(' ')
