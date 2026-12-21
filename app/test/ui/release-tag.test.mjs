@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { releaseTag, parseArgs, FILES, COMMIT_PATHS, nextPatch, readVersions, taipeiDate , PINS_PATH, WEZTERM_WORKFLOW, pinsWorkflowProblem } from '../../../release/release-tag.mjs'
+import { nextVersion } from '../../../release/version_line.mjs'
 import { tmpDir } from '../helpers/tmp-dir.mjs'
 
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '../../..')
@@ -13,7 +14,7 @@ const RULES = [
   { glob: 'tools/**', platforms: [] },
 ]
 const CUR = JSON.parse(fs.readFileSync(path.join(REPO, FILES.packageJson), 'utf8')).version
-const NEXT = nextPatch(CUR)
+const NEXT = nextVersion(CUR)
 const esc = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 function mkTmp() {
@@ -99,7 +100,7 @@ test('不是加一 → 停；加 --allow-skip 可以', async () => {
   const s = setup()
   const r = await releaseTag(opts({ version: skip }), s.deps)
   assert.equal(r.ok, false)
-  assert.match(s.logs.join('\n'), /加一/)
+  assert.match(s.logs.join('\n'), new RegExp(`版號要正好是 ${esc(NEXT)}`))
   const s2 = setup()
   const r2 = await releaseTag(opts({ version: skip, allowSkip: true }), s2.deps)
   assert.equal(r2.ok, true)

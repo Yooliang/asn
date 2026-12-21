@@ -39,13 +39,15 @@ def public_config(config):
     return parse_public_config(text)
 
 
-def run_poll(config_path, fast=False):
+def run_poll(config_path, fast=False, rooms_only=False):
     started = time.monotonic()
     command = [sys.executable, POLL]
     if config_path:
         command += ["--config", config_path]
     if fast:
         command.append("--fast")
+    if rooms_only:
+        command.append("--rooms-only")
     try:
         proc = subprocess.run(command, capture_output=True, text=True, timeout=90)
         data = json.loads(proc.stdout)
@@ -265,14 +267,30 @@ class Doorbell:
                     return {}
 
 
-def wakes_mail(message):
+def bell_inner(message):
     if message.get("event") != "broadcast":
-        return False
+        return None
     payload = message.get("payload") or {}
     if payload.get("event") != "bell":
-        return False
+        return None
     inner = payload.get("payload") or {}
-    kind = inner.get("kind") if isinstance(inner, dict) else None
+    return inner if isinstance(inner, dict) else {}
+
+
+def bell_kind(message):
+    inner = bell_inner(message)
+    return inner.get("kind") if inner is not None else None
+
+
+def is_room_bell(message):
+    return bell_kind(message) == "room"
+
+
+def wakes_mail(message):
+    inner = bell_inner(message)
+    if inner is None:
+        return False
+    kind = inner.get("kind")
     if kind in ("perm_req", "term_req", "fp_show", "roster"):
         return False
     if kind == "report" and isinstance(inner.get("node"), str):
@@ -397,17 +415,18 @@ def main(argv=None):
         if wakes_mail(message):
             bell_at = time.monotonic()
             metrics["bells"] += 1
-            inner = (message.get("payload") or {}).get("payload") or {}
-            kind = inner.get("kind") if isinstance(inner, dict) else None
+            kind = bell_kind(message)
             metrics["last_bell_kind"] = kind if isinstance(kind, str) and \
                 re.fullmatch(r"[a-z][a-z0-9_]{0,31}", kind) else None
-            result = run_poll(args.config, fast=True)
+            rooms_only = is_room_bell(message)
+            result = run_poll(args.config, fast=True, rooms_only=rooms_only)
             last_result = result
             for delay in (2, 4):
                 if result["new"] or result.get("halted"):
                     break
                 time.sleep(delay)
-                result = run_poll(args.config, fast=True)
+                result = run_poll(args.config, fast=True,
+                                  rooms_only=rooms_only)
                 last_result = result
             latency_ms = int((time.monotonic() - bell_at) * 1000)
             metrics["last_bell_latency_ms"] = latency_ms

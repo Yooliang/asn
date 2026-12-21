@@ -1,7 +1,7 @@
 import { desktopAccountAuthApi, mobileAccountAuthApi, mobileLaunchApi, mobileModelsApi, mobileOpsApi, mobilePhotoApi, mobileRoomApi, photoApi, relayApi, remoteInputApi, remoteViewApi, roomApi, siteApi, transport as desktopRelay } from '../lib/core/tauri.mjs'
 import { mobileRemoteInputApi, mobileRemoteViewApi } from '../lib/mobile/mobile-remote-view.mjs'
 import { androidBridge } from './android-bridge.mjs'
-import { webUnsupportedError } from '../lib/web/web-host.mjs'
+import { webUnsupportedError } from '../lib/web/web-errors.mjs'
 import { createPhonePhotoApi } from '../pages/list/phone-photo.mjs'
 
 export const TRANSPORT_METHODS = Object.freeze({
@@ -35,16 +35,14 @@ const unsupportedSet = Object.freeze({
   partnerOps: unsupportedGroup(TRANSPORT_METHODS.partnerOps),
   launch: unsupportedGroup(TRANSPORT_METHODS.launch),
   models: unsupportedGroup(TRANSPORT_METHODS.models),
-  site: unsupportedGroup(TRANSPORT_METHODS.site),
-  rooms: unsupportedGroup(TRANSPORT_METHODS.rooms),
-  accountAuth: unsupportedGroup(TRANSPORT_METHODS.accountAuth),
-  photo: unsupportedGroup(TRANSPORT_METHODS.photo),
+  accountAuth: Object.freeze({ ...unsupportedGroup(TRANSPORT_METHODS.accountAuth), supported: () => false }),
+  photo: Object.freeze({ ...unsupportedGroup(TRANSPORT_METHODS.photo), fetch: photoApi.fetch, save: photoApi.save }),
 })
 
 export const DEFAULT_IMPLS = Object.freeze({
   desktop: Object.freeze({ relay: desktopRelay, remoteView: remoteViewApi, remoteInput: remoteInputApi, partnerOps: desktopRelay, launch: desktopRelay, models: desktopRelay, site: siteApi, rooms: roomApi, accountAuth: desktopAccountAuthApi, photo: photoApi, desktopOnly:Object.freeze({ launchSetup: desktopRelay, localTerm: desktopRelay, partnerNotice: desktopRelay, piLocal: desktopRelay, deskAsk: desktopRelay, taskManager: desktopRelay, accountSwitch: desktopRelay, chatBar: desktopRelay }) }),
   phone: Object.freeze({ relay: relayApi, remoteView: mobileRemoteViewApi, remoteInput: mobileRemoteInputApi, partnerOps: mobileOpsApi, launch: mobileLaunchApi, models: mobileModelsApi, site: siteApi, rooms: mobileRoomApi, accountAuth: mobileAccountAuthApi, photo: createPhonePhotoApi({ phone: mobilePhotoApi, bridge: androidBridge(globalThis), log: m => console.info('[ASN]', m) }) }),
-  web: Object.freeze({ relay: relayApi, ...unsupportedSet }),
+  web: Object.freeze({ relay: relayApi, site: siteApi, rooms: roomApi, ...unsupportedSet }),
 })
 
 export function transportKindOf(caps) {

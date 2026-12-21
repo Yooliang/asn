@@ -1,0 +1,65 @@
+import { CONNECT_FAILED, OFFLINE_TEXT } from '../notice/plain-errors.mjs'
+
+export const WEB_USER_HEADER = 'x-asn-user'
+export const WEB_DEVICE_HEADER = 'x-asn-web'
+export const SIGNED_OUT_CODE = 'auth:signed_out'
+export const SIGNED_OUT_TEXT = '尚未登入，請先登入'
+export const FORBIDDEN_CODE = 'web:forbidden'
+export const FORBIDDEN_TEXT = '網頁版不能做這件事'
+export const TOO_MANY_TEXT = '操作太頻繁，請稍後再試'
+export const REQUEST_TIMEOUT_MS = 30_000
+
+export const signedOutError = () => Object.assign(new Error(SIGNED_OUT_TEXT), { code: SIGNED_OUT_CODE })
+
+const urlOf = (base, action, query) => {
+  const rows = Object.entries(query ?? {}).filter(([, v]) => v !== undefined && v !== null && v !== '')
+  return `${base.replace(/\/+$/, '')}?action=${encodeURIComponent(action)}${rows.map(([k, v]) => `&${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('')}`
+}
+
+const failure = (action, status, code, log) => {
+  log('[ASN]', `網頁後台 ${action} 回 ${status} ${code}`)
+  if (status === 401) return signedOutError()
+  if (status === 403 && code === 'web_forbidden') return Object.assign(new Error(FORBIDDEN_TEXT), { code: FORBIDDEN_CODE })
+  if (status === 429) return Object.assign(new Error(TOO_MANY_TEXT), { status, backendCode: code })
+  return Object.assign(new Error(`${action} HTTP ${status} ${code}`.trim()), { status, backendCode: code })
+}
+
+export function createBackend({ base, session, fetchFn = (...a) => globalThis.fetch(...a), log = console.warn, timeoutMs = REQUEST_TIMEOUT_MS }) {
+  async function send(action, { query, body, keepalive = false } = {}) {
+    if (!session.signedIn()) throw signedOutError()
+    const init = {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { [WEB_USER_HEADER]: `Bearer ${session.token()}`, [WEB_DEVICE_HEADER]: session.deviceId(), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      ...(keepalive ? { keepalive: true } : {}),
+      signal: AbortSignal.timeout(timeoutMs),
+    }
+    let res
+    try { res = await fetchFn(urlOf(base, action, query), init) } catch (e) {
+      log('[ASN]', `網頁後台 ${action} 連不上：${e?.name ?? 'Error'}`)
+      throw new Error(`${CONNECT_FAILED}：${OFFLINE_TEXT}`)
+    }
+    if (!res.ok) {
+      let code = ''
+      try { const parsed = await res.json(); code = typeof parsed?.error === 'string' ? parsed.error : '' } catch (e) { log('[ASN]', `網頁後台 ${action} 的錯誤回應不是 JSON：${String(e?.message ?? e)}`) }
+      throw failure(action, res.status, code, log)
+    }
+    return res
+  }
+  return {
+    async call(action, options) {
+      const res = await send(action, options)
+      const text = await res.text()
+      if (!text) return null
+      try { return JSON.parse(text) } catch (e) {
+        log('[ASN]', `網頁後台 ${action} 的回應不是 JSON：${String(e?.message ?? e)}`)
+        throw new Error(`${action} 的回應格式不對`)
+      }
+    },
+    async bytes(action, options) {
+      const res = await send(action, options)
+      return { mime: res.headers.get('content-type') ?? '', data: new Uint8Array(await res.arrayBuffer()) }
+    },
+    ping: (action, options) => send(action, options).then(() => undefined),
+  }
+}

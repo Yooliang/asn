@@ -81,7 +81,7 @@ Deno.test("relay asn_presence 動作：把 foreground 傳給資料庫函式（p_
 });
 
 Deno.test("parseAsnPresence：雲端代理的種類與更新狀態只收白名單，其餘當沒帶（不拒絕整筆）", () => {
-  for (const k of ["cloud-agent-node", "cloud-agent-python", "muse"]) assertEquals(parseAsnPresence({ ...ok, kind: k })?.kind, k);
+  for (const k of ["cloud-agent-node", "cloud-agent-python", "muse", "headless"]) assertEquals(parseAsnPresence({ ...ok, kind: k })?.kind, k);
   for (const s of ["current", "available", "failed"]) assertEquals(parseAsnPresence({ ...ok, update_state: s })?.update_state, s);
   for (const bad of ["", "Muse", "desktop", " muse", null, 5, {}, []]) {
     const r = parseAsnPresence({ ...ok, kind: bad, update_state: bad });

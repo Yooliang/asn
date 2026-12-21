@@ -1,4 +1,30 @@
-export const WEB_SUPPORTED_COMMANDS = Object.freeze(['open_link', 'store_load', 'store_save', 'settings_patch'])
+import { isPartnerId } from '../partner-id.mjs'
+import { bad, nodeOf, idList, object, sendBody, historyBody, readSyncBody, roomReadQuery, roomPostBody, ACK_MAX, STATUS_MAX } from './web-requests.mjs'
+
+export const WEB_LOCAL_COMMANDS = Object.freeze(['open_link', 'store_load', 'store_save', 'settings_patch'])
+export const WEB_CUSTOM_COMMANDS = Object.freeze(['relay_group', 'relay_send_attachment', 'relay_attachment_fetch', 'relay_attachment_save', 'tts_speak', 'site_releases'])
+
+export const WEB_BACKEND_COMMANDS = Object.freeze({
+  relay_list: { action: 'list' },
+  relay_inbox: { action: 'inbox' },
+  relay_ack: { action: 'ack', body: ({ ids }) => ({ ids: idList(ids, ACK_MAX, `一次最多確認 ${ACK_MAX} 封信`) }) },
+  relay_send: { action: 'send', body: sendBody },
+  relay_chat_history: { action: 'chat_history', body: historyBody },
+  relay_sent_status: { action: 'sent_status', body: ({ ids }) => ({ ids: idList(ids, STATUS_MAX) }) },
+  relay_read_sync: { action: 'read_sync', body: readSyncBody },
+  relay_avatar: { action: 'avatar', query: ({ node }) => ({ node: nodeOf(node) }) },
+  relay_partner_avatar: { action: 'partner_avatar', query: ({ partner }) => { if (!isPartnerId(partner)) throw bad(`夥伴編號格式不對：${partner}`); return { partner } } },
+  relay_rooms: { action: 'room_list' },
+  relay_room_read: { action: 'room_read', query: roomReadQuery },
+  relay_room_post: { action: 'room_post', body: roomPostBody },
+  auth_device_prefs_get: { action: 'account_device_prefs', body: () => ({}), reshape: v => ({ prefs: v?.prefs ?? null }) },
+  auth_device_prefs_set: { action: 'account_device_prefs', body: ({ prefs }) => ({ prefs: object(prefs, '設備設定') }), reshape: v => ({ prefs: v?.prefs ?? null, stale: v?.stale === true }) },
+  auth_chat_pins_get: { action: 'account_chat_pins', body: () => ({}), reshape: v => ({ pins: v?.pins ?? null }) },
+  auth_chat_pins_set: { action: 'account_chat_pins', body: ({ pins }) => ({ pins: object(pins, '釘選設定') }), reshape: v => ({ pins: v?.pins ?? null, stale: v?.stale === true, rate_limited: false }), onError: e => (e?.backendCode === 'rate_limited' ? { pins: null, stale: false, rate_limited: true } : null) },
+  tts_voices: { action: 'tts_voices' },
+})
+
+export const WEB_SUPPORTED_COMMANDS = Object.freeze([...WEB_LOCAL_COMMANDS, ...Object.keys(WEB_BACKEND_COMMANDS), ...WEB_CUSTOM_COMMANDS])
 
 export const WEB_UNSUPPORTED_COMMANDS = Object.freeze([
   'acct_remote_allow_get', 'acct_remote_allow_set', 'acct_remote_apply', 'acct_remote_decline', 'acct_remote_pending', 'acct_remote_report', 'ads_fetch', 'agent_models',
@@ -7,7 +33,7 @@ export const WEB_UNSUPPORTED_COMMANDS = Object.freeze([
   'android_known_challenge', 'android_known_confirm', 'android_known_forget', 'android_known_list', 'android_known_restore', 'android_known_token', 'android_launch',
   'android_launch_cancel', 'android_launchers', 'android_partner_archive', 'android_partner_op', 'android_partner_ops', 'android_partner_usage_since', 'android_push_register',
   'android_push_unregister', 'android_term_req_decide', 'android_term_req_list', 'askpass_answer', 'askpass_info', 'auth_account_info', 'auth_account_name_set',
-  'auth_bind', 'auth_cancel', 'auth_chat_pins_get', 'auth_chat_pins_set', 'auth_device_prefs_get', 'auth_device_prefs_set', 'auth_login', 'auth_logout', 'auth_notice_prefs_get',
+  'auth_bind', 'auth_cancel', 'auth_login', 'auth_logout', 'auth_notice_prefs_get',
   'auth_notice_prefs_set', 'auth_other_account_auto_get', 'auth_other_account_auto_set', 'auth_skip_login', 'auth_status', 'auto_resume_status', 'autostart_blocked',
   'autostart_get', 'autostart_note', 'autostart_set', 'autostart_supported', 'bridge_fill_keyless', 'bridge_remove_keyless', 'bridge_retry_partner_sync', 'bridge_retry_roster',
   'bridge_retry_sys_alert', 'bridge_retry_term_fetch', 'bridge_set_auto_resume', 'bridge_set_compact_handoff', 'bridge_set_mobile_view', 'bridge_set_perm_phone',
@@ -22,20 +48,18 @@ export const WEB_UNSUPPORTED_COMMANDS = Object.freeze([
   'log_report_preview', 'log_report_send', 'main_layout', 'main_visible', 'model_switch_query', 'model_switch_run', 'openDownloads', 'open_chat', 'open_machine_log_dir',
   'open_panel', 'open_ui_log', 'open_url', 'open_windows', 'partner_ask_choose', 'partner_ask_offer', 'partner_launch_local', 'partner_notices', 'partner_notices_active',
   'partner_repo', 'perm_req_decide', 'perm_req_list', 'perm_req_reply', 'pi_models', 'pi_providers', 'pi_setup_install', 'pi_setup_remove', 'pi_setup_status',
-  'quit_app', 'quota_minimax_add', 'quota_minimax_remove', 'quota_readers_get', 'quota_readers_set', 'quota_share_create', 'quota_share_revoke', 'relaunch',
-  'relay_ack', 'relay_attachment_fetch', 'relay_attachment_open', 'relay_attachment_reveal', 'relay_attachment_save', 'relay_attachment_saved_record', 'relay_attachment_saved_state',
-  'relay_avatar', 'relay_chat_history', 'relay_device_replace', 'relay_device_replace_candidates', 'relay_device_replace_dismiss', 'relay_group', 'relay_inbox',
-  'relay_launch', 'relay_launch_cancel', 'relay_launchers', 'relay_list', 'relay_log_paths', 'relay_partner_archive', 'relay_partner_avatar', 'relay_partner_op',
-  'relay_partner_ops', 'relay_partner_usage_since', 'relay_read_sync', 'relay_rooms', 'relay_send', 'relay_send_attachment', 'relay_sent_status', 'relay_set_avatar',
+  'quit_app', 'quota_minimax_add', 'quota_minimax_remove', 'quota_readers_get', 'quota_readers_set', 'quota_share_create', 'quota_share_revoke', 'relaunch', 'relay_attachment_open', 'relay_attachment_reveal', 'relay_attachment_saved_record', 'relay_attachment_saved_state', 'relay_device_replace', 'relay_device_replace_candidates', 'relay_device_replace_dismiss', 
+  'relay_launch', 'relay_launch_cancel', 'relay_launchers', 'relay_log_paths', 'relay_partner_archive', 'relay_partner_op',
+  'relay_partner_ops', 'relay_partner_usage_since', 'relay_set_avatar',
   'secret_req_pending', 'secret_req_reply', 'self_window_default', 'self_window_register', 'set_close_to_tray', 'set_foreground', 'set_frame', 'set_now_playing',
   'set_presence', 'set_tray_unread', 'setup_device_cancel', 'setup_device_fetch', 'setup_device_request', 'setup_node_key_fetch', 'setup_node_pair_clear',
   'setup_node_state', 'setup_progress_snapshot', 'setup_remote_request', 'setup_remote_status', 'shake', 'shareFile', 'shot_begin', 'shot_cancel', 'shot_focus',
-  'shot_frontend_log', 'shot_image', 'shot_pick', 'shot_ready', 'shot_supported', 'show_main', 'show_toast', 'site_releases', 'startup_info', 'stt_cancel',
+  'shot_frontend_log', 'shot_image', 'shot_pick', 'shot_ready', 'shot_supported', 'show_main', 'show_toast', 'startup_info', 'stt_cancel',
   'stt_install', 'stt_status', 'stt_transcribe', 'subagents_query', 'take_shot', 'task_manager_list', 'task_manager_restart_asn', 'task_manager_restart_mux',
   'tasks_query', 'term_adopt', 'term_adopt_candidates', 'term_adopt_unlock', 'term_answer', 'term_env_notice', 'term_list', 'term_read', 'term_remote_offer_answer',
   'term_remote_offer_send', 'term_remote_pending', 'term_remote_withdraw', 'term_send', 'term_status', 'term_stop', 'term_view_available', 'term_view_close',
   'term_view_history', 'term_view_input', 'term_view_open', 'term_view_pane', 'term_view_remote_available', 'term_view_remote_granted', 'term_view_remote_input',
   'term_view_remote_revoke', 'term_view_remote_set', 'term_view_remote_start', 'term_view_remote_stop', 'term_view_set', 'term_view_state', 'term_viewed_stop',
-  'toast_click', 'toast_painted', 'tray_available', 'tts_speak', 'tts_voices', 'ui_log', 'update_check', 'update_install', 'update_remote_request', 'update_remote_status',
+  'toast_click', 'toast_painted', 'tray_available', 'ui_log', 'update_check', 'update_install', 'update_remote_request', 'update_remote_status',
   'usage_get', 'usage_recalc', 'usage_summary', 'vibrate', 'voice_cfg_get', 'voice_cfg_set', 'win_ctl',
 ])
