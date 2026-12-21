@@ -133,14 +133,8 @@ export const injectSource = table => `(() => {
     const payload = { view_id: tv.id, seq: tv.seq, text: T.__tvLive.text + String.fromCharCode(13, 10) + '  更新 ' + tv.seq, meta: { cursor_x: 2, cursor_y: 3, cols: 120, rows: 40 } };
     for (const fn of ((globalThis.__smokeListeners || {})['term-view-frame'] || [])) fn({ event: 'term-view-frame', payload });
   };
-  globalThis.__TAURI__ = {
-    // 事件：listen 記下回呼；表裡的 __emitOn[指令] 在那個指令被呼叫後依序推事件（例如看別台終端的假畫面幀）。回呼收到的是 { payload }，和真的 Tauri 一樣
-    event: {
-      listen: async (evt, fn) => { const ls = (globalThis.__smokeListeners ||= {}); (ls[evt] ||= []).push(fn); return () => { ls[evt] = (ls[evt] || []).filter(f => f !== fn) } },
-      emit: async () => {},
-    },
-    window: { getCurrentWindow: () => ({ startResizeDragging() {}, label: 'smoke' }) },
-    core: { invoke: async (cmd, args) => {
+  const around = (globalThis.__smokeAround = []);
+  const baseInvoke = async (cmd, args) => {
       if (T.__only && cmd.indexOf('plugin:') !== 0 && T.__only.indexOf(cmd) < 0) { missing.push(cmd); throw 'Command ' + cmd + ' not found' }
       if (T.__fail &&Object.prototype.hasOwnProperty.call(T.__fail, cmd)) { ${CALL_LOG_JS} throw T.__fail[cmd] }   // 後台回錯誤（#1763 T3）：表裡的 __fail[指令]＝錯誤文字
       if (T.__hang && T.__hang.indexOf(cmd) >= 0) { ${CALL_LOG_JS} return new Promise(() => {}) }   // 讀取中的畫面（#1763 T3）：這個指令永遠不回
@@ -166,6 +160,14 @@ export const injectSource = table => `(() => {
         return r;
       }
       return v === undefined ? null : JSON.parse(JSON.stringify(v));
-    } },
+  };
+  globalThis.__TAURI__ = {
+    // 事件：listen 記下回呼；表裡的 __emitOn[指令] 在那個指令被呼叫後依序推事件（例如看別台終端的假畫面幀）。回呼收到的是 { payload }，和真的 Tauri 一樣
+    event: {
+      listen: async (evt, fn) => { const ls = (globalThis.__smokeListeners ||= {}); (ls[evt] ||= []).push(fn); return () => { ls[evt] = (ls[evt] || []).filter(f => f !== fn) } },
+      emit: async () => {},
+    },
+    window: { getCurrentWindow: () => ({ startResizeDragging() {}, label: 'smoke' }) },
+    core: { invoke: (cmd, args) => around.reduce((next, run) => (c, a) => run(c, a, next), baseInvoke)(cmd, args) },
   };
 })();`

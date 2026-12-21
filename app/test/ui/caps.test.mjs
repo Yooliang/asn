@@ -14,7 +14,7 @@ import { normalizeQr } from '../../ui/lib/device/fp-qr.mjs'
 import { bindShellEvents } from '../../ui/lib/mobile/shell-events.mjs'
 import { createEventHub } from '../../ui/lib/core/event-hub.mjs'
 
-const NAMES = ['tray', 'desktopWindow', 'autostart', 'guard', 'bridge', 'localSpeech', 'readAloud', 'hostAgents', 'claudeLocalLogs', 'push', 'shellSelfUpdate', 'vibrate', 'desktopToast', 'quotaReader', 'taskManager', 'biometric', 'qrShow', 'shellVoice', 'storeUpdate', 'touchKeyboard', 'perfTrace']
+const NAMES = ['tray', 'desktopWindow', 'autostart', 'guard', 'bridge', 'localSpeech', 'readAloud', 'hostAgents', 'claudeLocalLogs', 'push', 'shellSelfUpdate', 'vibrate', 'desktopToast', 'quotaReader', 'taskManager', 'biometric', 'qrShow', 'shellVoice', 'storeUpdate', 'touchKeyboard', 'perfTrace', 'notifySound', 'browserNotify']
 const catKeys = SETTING_CATS.map(c => c.key)
 const src = f => readFileSync(new URL(`../../ui/${f}`, import.meta.url), 'utf8')
 
@@ -41,7 +41,8 @@ test('電腦與手機的能力互補（這幾個本來就一邊有一邊沒有�
   assert.equal(capsDesktop.shellSelfUpdate, true, '電腦 shellSelfUpdate')
   assert.equal(capsAndroid.shellSelfUpdate, false, '手機 shellSelfUpdate（由 Google Play 更新）')
   assert.equal(capsWeb.shellSelfUpdate, false, '網頁 shellSelfUpdate')
-  assert.ok(Object.values(capsWeb).every(v => v === false))
+  assert.deepEqual(Object.entries(capsWeb).filter(([, v]) => v).map(([k]) => k), ['notifySound', 'browserNotify'])
+  assert.deepEqual([capsDesktop.notifySound, capsDesktop.browserNotify, capsAndroid.notifySound, capsAndroid.browserNotify], [true, false, false, false])
 })
 
 test('入口：panel.js 拿電腦那張、m.js 拿手機那張，list.js 依跑在哪個平台挑（current-shell）', () => {

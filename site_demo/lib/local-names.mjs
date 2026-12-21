@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { GENERIC_FORBIDDEN } from './names.mjs'
+import { GENERIC_FORBIDDEN } from '../../build/lib/scan-names.mjs'
 
 export const LOCAL_NAMES_FILE = fileURLToPath(new URL('./names.local.mjs', import.meta.url))
 

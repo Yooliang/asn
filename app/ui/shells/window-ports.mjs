@@ -18,7 +18,7 @@ export function windowPortsFor(caps, screen = globalThis.document) {
     shell: Object.freeze({ ...shellApi, showMain: done }),
     initFrame: async () => {
       applyFrame(true)
-      screen?.querySelector?.('meta[name="viewport"]')?.setAttribute('content', PHONE_VIEWPORT)
+      if (caps?.biometric === true) screen?.querySelector?.('meta[name="viewport"]')?.setAttribute('content', PHONE_VIEWPORT)
     },
   })
 }

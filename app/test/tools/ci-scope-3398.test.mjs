@@ -91,7 +91,7 @@ test('#3486 預覽站瀏覽器檢查的範圍：動到 site_demo/、畫面與預
 })
 
 test('#4379 預覽站建置帶入的每一項，改到底下的檔都要跑預覽站檢查', () => {
-  const src = fs.readFileSync(new URL('site_demo/lib/source.mjs', repo), 'utf8')
+  const src = fs.readFileSync(new URL('build/lib/stage-source.mjs', repo), 'utf8')
   const needed = src.match(/const NEEDED = \[([^\]]+)\]/)[1].match(/'[^']+'/g).map(s => s.slice(1, -1))
   assert.ok(needed.length >= 5, '帶入清單讀不到')
   for (const entry of needed) {

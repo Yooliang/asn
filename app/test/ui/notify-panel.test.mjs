@@ -112,13 +112,13 @@ test('notifyItems 的每一項，在三張能力表下有沒有，跟設定值�
   }
 })
 
-test('「聲音」不另外加能力：通知聲音、震動聲音、收到檔案聲音跟右下角通知同一個標記（notify），都歸 desktopToast', () => {
+test('「聲音」的設定項：通知聲音、震動聲音、收到檔案聲音跟右下角通知同一個標記（notify），設定項都歸 desktopToast', () => {
   assert.deepEqual(settingNeeds('notify'), ['desktopToast'])
   const sounds = notifyItems(capsDesktop).filter(i => i.label.includes('聲音'))
   assert.equal(sounds.length, 3)
   assert.ok(sounds.every(i => i.token === 'notify'))
-  assert.equal(Object.keys(capsDesktop).length, 21, '比原本 17 個多出的只有 #4381 的語音交給外殼、商店更新、觸控鍵盤，和 #4954 的量時間，沒有聲音')
-  assert.ok(!Object.keys(capsDesktop).some(k => /sound|聲音/i.test(k)), '聲音不另外加能力')
+  assert.equal(Object.keys(capsDesktop).length, 23, '比原本 17 個多出的是 #4381 的語音交給外殼、商店更新、觸控鍵盤，#4954 的量時間，和 #4388 的提示音、瀏覽器通知')
+  assert.deepEqual(Object.keys(capsDesktop).filter(k => /sound|聲音/i.test(k)), ['notifySound'], '提示音只有一個獨立能力（母單 2.6）')
 })
 
 test('只關掉 desktopToast（其餘能力照開）：右下角通知那一組四項全部消失，震動與推播仍在（#2456 二審）', () => {

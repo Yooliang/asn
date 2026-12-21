@@ -1,9 +1,7 @@
-// 建置用的檔案走訪與整個輸出的換名、掃描
 import fs from 'node:fs'
 import path from 'node:path'
-import { findForbidden, GENERIC_FORBIDDEN, renameText } from './names.mjs'
+import { findForbidden, GENERIC_FORBIDDEN, renameText } from './scan-names.mjs'
 
-// 這些副檔名不當文字讀；其他一律當文字換名、掃描
 const BINARY = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico', '.woff', '.woff2', '.ttf', '.otf', '.mp3', '.wav', '.ogg', '.mp4', '.webm', '.pdf', '.wasm'])
 
 export const listFiles = dir => fs.readdirSync(dir, { withFileTypes: true })

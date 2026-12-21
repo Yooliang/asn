@@ -23,6 +23,8 @@ export const WEB_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   "web_logout_all",
   "web_logout",
   "web_logout_node",
+  "room_list", "room_read", "room_post", "room_pin_get", "group_confirm_list", "group_invite_preview",
+  "group_create", "group_rename", "group_leave", "group_invite_revoke", "group_invite_accept", "group_ai_remove",
 ]);
 
 export const DEVICE_WEB_ACTIONS: ReadonlySet<string> = new Set(["device_web_sessions", "device_web_logout", "device_web_logout_all"]);
@@ -38,7 +40,7 @@ export const WEB_DENIED_ACTIONS: ReadonlySet<string> = new Set([
   "perm_req_create", "perm_req_take", "perm_req_result", "perm_req_list", "perm_req_decide", "perm_req_reply",
   "term_req_create", "term_req_take", "term_req_result", "term_req_list", "term_req_decide",
   "secret_request", "secret_fetch", "secret_pending", "secret_reply",
-  "group_confirm_decide", "group_confirm_list", "acct_login_alert",
+  "group_confirm_decide", "acct_login_alert",
   "launch", "launchers", "launch_pending", "launch_result", "launch_cancel", "launch_cancel_result",
   "partner_op", "partner_ops", "partner_archive", "partner_usage_since", "partner_op_pending", "partner_op_result", "partner_op_progress", "partner_sync", "partner_claim", "partner_list", "partner_succeed",
   "acct_report", "acct_list", "acct_switch", "acct_switch_pending", "acct_switch_result", "acct_switch_status", "acct_switch_cancel", "acct_roster",
@@ -51,8 +53,8 @@ export const WEB_DENIED_ACTIONS: ReadonlySet<string> = new Set([
   "jev_pair", "presence_token",
   "report", "report_get",
   "send", "sent_status", "inbox_peek", "attach_init", "attach_commit", "attach_url", "attach_sweep",
-  "group_ai_add", "group_ai_remove", "group_allow_others", "group_create", "group_invite_accept", "group_invite_create", "group_invite_preview", "group_invite_revoke", "group_leave", "group_rename", "group_upgrade",
-  "room_list", "room_post", "room_read", "room_create", "room_add", "room_remove", "room_pin_set", "room_pin_get", "room_confirm_request", "room_confirm_status",
+  "group_ai_add", "group_allow_others", "group_invite_create", "group_upgrade",
+  "room_create", "room_add", "room_remove", "room_pin_set", "room_confirm_request", "room_confirm_status",
 ]);
 
 export type WebActionLevel = "A" | "B" | "C" | "D" | "待定";
