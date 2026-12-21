@@ -40,7 +40,7 @@ export function scanFont(css) {
   }
 }
 
-export const kitScopeDefs = css => {
+const kitScopes = css => {
   const bare = maskCommentsAndStrings(css)
   const scopes = {}
   let depth = 0, start = 0, selector = ''
@@ -48,6 +48,16 @@ export const kitScopeDefs = css => {
     if (bare[i] === '{') { if (depth === 0) { selector = bare.slice(start, i).trim(); start = i + 1 } depth++ }
     else if (bare[i] === '}') { depth--; if (depth === 0) { scopes[selector] = (scopes[selector] ?? '') + bare.slice(start, i); start = i + 1 } }
   }
-  const pick = (body, re) => Object.fromEntries([...(body ?? '').matchAll(re)].map(m => [m[1], m[2].trim()]))
-  return { root: pick(scopes[':root'], /(?:^|;)[ \t\n\r\f]*(--fs-[1-4])[ \t\n\r\f]*:([^;}]+)/g), mBody: pick(scopes['.m-body'], /(?:^|;)[ \t\n\r\f]*(--fs-[1-4])[ \t\n\r\f]*:([^;}]+)/g), spRoot: pick(scopes[':root'], /(?:^|;)[ \t\n\r\f]*(--sp-[1-5])[ \t\n\r\f]*:([^;}]+)/g) }
+  return scopes
+}
+const pickScope = (body, re) => Object.fromEntries([...(body ?? '').matchAll(re)].map(m => [m[1], m[2].trim()]))
+
+export const kitScopeDefs = css => {
+  const scopes = kitScopes(css)
+  return { root: pickScope(scopes[':root'], /(?:^|;)[ \t\n\r\f]*(--fs-[1-4])[ \t\n\r\f]*:([^;}]+)/g), mBody: pickScope(scopes['.m-body'], /(?:^|;)[ \t\n\r\f]*(--fs-[1-4])[ \t\n\r\f]*:([^;}]+)/g), spRoot: pickScope(scopes[':root'], /(?:^|;)[ \t\n\r\f]*(--sp-[1-5])[ \t\n\r\f]*:([^;}]+)/g) }
+}
+
+export const aliasScopeDefs = css => {
+  const scopes = kitScopes(css)
+  return { aliasRoot: pickScope(scopes[':root'], /(?:^|;)[ \t\n\r\f]*(--asn-fs(?:-s)?)[ \t\n\r\f]*:([^;}]+)/g), aliasMBody: pickScope(scopes['.m-body'], /(?:^|;)[ \t\n\r\f]*(--asn-fs(?:-s)?)[ \t\n\r\f]*:([^;}]+)/g) }
 }
