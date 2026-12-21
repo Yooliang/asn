@@ -5,20 +5,20 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadsKitCss } from '../helpers/kit-css-load.mjs'
 import { sheetLive } from '../helpers/sheet-live-2105.mjs'
-import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, scanFont } from '../helpers/token-font-scan-2105.mjs'
-import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { FS_ROOT_TOKENS, FS_TOKENS, aliasScopeDefs, fsDefinitions, kitScopeDefs, scanFont } from '../helpers/token-font-scan-2105.mjs'
+import { boundNames, cssUnescape as unescapeCss, lexJs } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 
-const SCANNER_IMPORT = "import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, scanFont } from '../helpers/token-font-scan-2105.mjs'"
+const SCANNER_IMPORT = "import { FS_ROOT_TOKENS, FS_TOKENS, aliasScopeDefs, fsDefinitions, kitScopeDefs, scanFont } from '../helpers/token-font-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
-const GUARD_IMPORT = "import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'"
+const GUARD_IMPORT = "import { boundNames, cssUnescape as unescapeCss, lexJs } from '../helpers/js-import-guard-2105.mjs'"
 const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
 const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT])
-const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'lexJs', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR'])
+const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'lexJs', 'unescapeCss', 'cssUnescape', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'kitScopeDefs', 'aliasScopeDefs'])
 const importViolations = source => {
   const { masked, tokens } = lexJs(source)
   const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -30,23 +30,11 @@ const importViolations = source => {
   for (const name of BANNED_NAMES) if (bound.has(name)) violations.push('local redefinition: ' + name)
   return violations
 }
-const kitScopeDefs = css => {
-  const bare = maskCommentsAndStrings(css)
-  const scopes = {}
-  let depth = 0, start = 0, selector = ''
-  for (let i = 0; i < bare.length; i++) {
-    if (bare[i] === '{') { if (depth === 0) { selector = bare.slice(start, i).trim(); start = i + 1 } depth++ }
-    else if (bare[i] === '}') { depth--; if (depth === 0) { scopes[selector] = (scopes[selector] ?? '') + bare.slice(start, i); start = i + 1 } }
-  }
-  const pick = (body, re) => Object.fromEntries([...(body ?? '').matchAll(re)].map(m => [m[1], m[2].trim()]))
-  return { root: pick(scopes[':root'], /(?:^|;)[ \t\n\r\f]*(--fs-[1-4])[ \t\n\r\f]*:([^;}]+)/g), mBody: pick(scopes['.m-body'], /(?:^|;)[ \t\n\r\f]*(--fs-[1-4])[ \t\n\r\f]*:([^;}]+)/g), spRoot: pick(scopes[':root'], /(?:^|;)[ \t\n\r\f]*(--sp-[1-5])[ \t\n\r\f]*:([^;}]+)/g), aliasRoot: pick(scopes[':root'], /(?:^|;)[ \t\n\r\f]*(--asn-fs(?:-s)?)[ \t\n\r\f]*:([^;}]+)/g), aliasMBody: pick(scopes['.m-body'], /(?:^|;)[ \t\n\r\f]*(--asn-fs(?:-s)?)[ \t\n\r\f]*:([^;}]+)/g) }
-}
 const fontVarRefs = css => scanFont(css).font.flatMap(d => {
-  const value = d.value.replace(/\\([0-9a-fA-F]{1,6}[ \t\n\r\f]?|.)/g, (_, esc) => /^[0-9a-fA-F]/.test(esc) ? String.fromCodePoint(parseInt(esc, 16)) : esc)
+  const value = unescapeCss(d.value)
   return [...value.matchAll(/(?<![^ \t\n\r\f(:,*)/])[Vv][Aa][Rr]\([ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)/g)].map(m => m[1])
 })
 
-const unescapeCss = css => css.replace(/\\([0-9a-fA-F]{1,6}[ \t\n\r\f]?|.)/g, (_, esc) => /^[0-9a-fA-F]/.test(esc) ? String.fromCodePoint(parseInt(esc, 16)) : esc)
 const ASCII_ENTITIES = Object.freeze({ AMP: '&', amp: '&', 'AMP;': '&', 'amp;': '&', 'apos;': "'", 'ast;': '*', 'bsol;': '\\', 'colon;': ':', 'comma;': ',', 'commat;': '@', 'DiacriticalGrave;': '`', 'dollar;': '$', 'equals;': '=', 'excl;': '!', 'fjlig;': 'fj', 'grave;': '`', GT: '>', gt: '>', 'GT;': '>', 'gt;': '>', 'Hat;': '^', 'hyphen;': '-', 'lbrace;': '{', 'lbrack;': '[', 'lcub;': '{', 'lowbar;': '_', 'lpar;': '(', 'lsqb;': '[', LT: '<', lt: '<', 'LT;': '<', 'lt;': '<', 'midast;': '*', 'NewLine;': '\n', 'num;': '#', 'percnt;': '%', 'period;': '.', 'plus;': '+', 'quest;': '?', QUOT: '"', quot: '"', 'QUOT;': '"', 'quot;': '"', 'rbrace;': '}', 'rbrack;': ']', 'rcub;': '}', 'rpar;': ')', 'rsqb;': ']', 'semi;': ';', 'sol;': '/', 'Tab;': '\t', 'UnderBar;': '_', 'verbar;': '|', 'vert;': '|', 'VerticalLine;': '|' }); const decodeHtmlRefs = text => text.replace(new RegExp('&(?:#[xX]([0-9a-fA-F]+);?|#(\\d+);?|(' + Object.keys(ASCII_ENTITIES).sort((a, b) => b.length - a.length).join('|') + '))', 'g'), (_, hex, dec, named) => named ? ASCII_ENTITIES[named] : String.fromCodePoint(Math.min(parseInt(hex ?? dec, hex ? 16 : 10), 0x10ffff))).replace(/%([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))); const aliasDefs = (css, name) => [...unescapeCss(maskCommentsAndStrings(css)).matchAll(new RegExp('(?:^|[;{}])[ \\t\\n\\r\\f]*(' + name + '(?![\\w-]))[ \\t\\n\\r\\f]*:([^;}]+)', 'g'))].map(m => m[2].trim()); const aliasProperty = css => /@property(?:[ \t\n\r\f]|\/\*[\s\S]*?\*\/)+--asn-fs(?:-s)?(?![\w-])/i.test(unescapeCss(maskCommentsAndStrings(css)))
 
 const fontValueOk = d => {
@@ -61,7 +49,8 @@ test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m
   for (const tokenName of Object.keys(FS_TOKENS)) {
     assert.deepEqual(defs.filter(d => d.token === tokenName).map(d => d.value), [FS_ROOT_TOKENS[tokenName], FS_TOKENS[tokenName]], `${tokenName} 應在 kit.css 恰定義兩次（:root ${FS_ROOT_TOKENS[tokenName]}、.m-body ${FS_TOKENS[tokenName]}）`)
   }
-  assert.deepEqual(kitScopeDefs(read('ui/themes/base/kit.css')), { root: FS_ROOT_TOKENS, mBody: FS_TOKENS, spRoot: SP_TOKENS, aliasRoot: {}, aliasMBody: {} }, 'kit.css 字級變數要在頂層 :root 與 .m-body 各定義一組、間距變數要在頂層 :root 定義一組，搬錯選擇器或作用域對調不算')
+  assert.deepEqual(kitScopeDefs(read('ui/themes/base/kit.css')), { root: FS_ROOT_TOKENS, mBody: FS_TOKENS, spRoot: SP_TOKENS }, 'kit.css 字級變數要在頂層 :root 與 .m-body 各定義一組、間距變數要在頂層 :root 定義一組，搬錯選擇器或作用域對調不算')
+  assert.deepEqual(aliasScopeDefs(read('ui/themes/base/kit.css')), { aliasRoot: {}, aliasMBody: {} }, 'kit.css 頂層 :root 與 .m-body 不應定義 --asn-fs／--asn-fs-s，別名定義只有 parts.css 一處')
   assert.deepEqual(kitScopeDefs('.never{--sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:24px}').spRoot, {}, '--sp-1～--sp-5 搬到 .never 不算定義在頂層 :root')
   assert.deepEqual(kitScopeDefs('.m-body{--sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:24px}').spRoot, {}, '--sp-1～--sp-5 只定義在 .m-body 不算頂層 :root 那組')
   assert.deepEqual(kitScopeDefs('@media print{:root{--sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:24px}}').spRoot, {}, '--sp-1～--sp-5 搬進 @media 裡的 :root 不算頂層 :root 那組')
@@ -139,7 +128,7 @@ test('#2105 parts 字級：宣告數恰釘（字級 10 條、間距 27 條）、
   for (const bad of ['calc(var(--fs-3)*2)', '2rem', '150%', '12pt', '99px', '98px', 'large', 'attr(data-size)', 'var(--fs-3,calc(99px))', 'min(var(--fs-3),99px)', 'var(--brand-size)', 'var(--fs-3,99px)']) {
     assert.equal(fontValueOk({ prop: 'font-size', value: bad }), false, bad + ' 不在字級尺度內')
   }
-  for (const good of ["var(--asn-fs)", "var(--fs-2,12px)", "inherit"]) assert.equal(fontValueOk({ prop: 'font-size', value: good }), true, good); const aliasScope = (({ aliasRoot, aliasMBody }) => ({ aliasRoot, aliasMBody }))(kitScopeDefs(css)); assert.deepEqual(aliasScope, { aliasRoot: { '--asn-fs': 'var(--fs-2,12px)', '--asn-fs-s': 'var(--fs-1,11px)' }, aliasMBody: { '--asn-fs': 'var(--fs-2,12px)', '--asn-fs-s': 'var(--fs-1,11px)' } }, '--asn-fs／--asn-fs-s 要在頂層 :root 與 .m-body 各定義一組，搬錯選擇器不算'); assert.deepEqual(aliasDefs(css, '--asn-fs'), ['var(--fs-2,12px)', 'var(--fs-2,12px)']); assert.deepEqual(aliasDefs(css, '--asn-fs-s'), ['var(--fs-1,11px)', 'var(--fs-1,11px)']); assert.equal(aliasProperty(css), false, 'parts.css 不應用 @property 定義 --asn-fs／--asn-fs-s'); for (const fake of ['.never{--asn-fs:var(--fs-2,12px);--asn-fs-s:var(--fs-1,11px)}.also{--asn-fs:var(--fs-2,12px);--asn-fs-s:var(--fs-1,11px)}', '@media print{:root{--asn-fs:var(--fs-2,12px);--asn-fs-s:var(--fs-1,11px)}.m-body{--asn-fs:var(--fs-2,12px);--asn-fs-s:var(--fs-1,11px)}}']) assert.notDeepEqual((({ aliasRoot, aliasMBody }) => ({ aliasRoot, aliasMBody }))(kitScopeDefs(fake)), aliasScope); assert.deepEqual(aliasDefs(':root{--asn\\-fs:99px}', '--asn-fs'), ['99px']); assert.equal(aliasProperty('@property/**/--asn-fs{initial-value:99px}'), true); const carrierFiles = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => /\.(?:html|htm|mjs)$/i.test(f)); assert.ok(carrierFiles.length >= 50, `只掃到 ${carrierFiles.length} 個 html／mjs，守門可能是空的`); for (const f of carrierFiles) assert.doesNotMatch(unescapeCss(decodeHtmlRefs(read(`ui/${f}`))), /--asn-fs(?:-s)?[ \t]*:|setProperty\([ \t]*['"`]--asn-fs/, `ui/${f} 不應以 inline style／JS 重定義 --asn-fs／--asn-fs-s`)
+  for (const good of ["var(--asn-fs)", "var(--fs-2,12px)", "inherit"]) assert.equal(fontValueOk({ prop: 'font-size', value: good }), true, good); const aliasScope = aliasScopeDefs(css); assert.deepEqual(aliasScope, { aliasRoot: { '--asn-fs': 'var(--fs-2,12px)', '--asn-fs-s': 'var(--fs-1,11px)' }, aliasMBody: { '--asn-fs': 'var(--fs-2,12px)', '--asn-fs-s': 'var(--fs-1,11px)' } }, '--asn-fs／--asn-fs-s 要在頂層 :root 與 .m-body 各定義一組，搬錯選擇器不算'); assert.deepEqual(aliasDefs(css, '--asn-fs'), ['var(--fs-2,12px)', 'var(--fs-2,12px)']); assert.deepEqual(aliasDefs(css, '--asn-fs-s'), ['var(--fs-1,11px)', 'var(--fs-1,11px)']); assert.equal(aliasProperty(css), false, 'parts.css 不應用 @property 定義 --asn-fs／--asn-fs-s'); for (const fake of ['.never{--asn-fs:var(--fs-2,12px);--asn-fs-s:var(--fs-1,11px)}.also{--asn-fs:var(--fs-2,12px);--asn-fs-s:var(--fs-1,11px)}', '@media print{:root{--asn-fs:var(--fs-2,12px);--asn-fs-s:var(--fs-1,11px)}.m-body{--asn-fs:var(--fs-2,12px);--asn-fs-s:var(--fs-1,11px)}}']) assert.notDeepEqual(aliasScopeDefs(fake), aliasScope); assert.deepEqual(aliasDefs(':root{--asn\\-fs:99px}', '--asn-fs'), ['99px']); assert.equal(aliasProperty('@property/**/--asn-fs{initial-value:99px}'), true); const carrierFiles = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => /\.(?:html|htm|mjs)$/i.test(f)); assert.ok(carrierFiles.length >= 50, `只掃到 ${carrierFiles.length} 個 html／mjs，守門可能是空的`); for (const f of carrierFiles) assert.doesNotMatch(unescapeCss(decodeHtmlRefs(read(`ui/${f}`))), /--asn-fs(?:-s)?[ \t]*:|setProperty\([ \t]*['"`]--asn-fs/, `ui/${f} 不應以 inline style／JS 重定義 --asn-fs／--asn-fs-s`)
 })
 
 test('#2105 字級掃描規則：大小寫、小數、科學記號與開頭小數正規化，只有真 var(--fs-1)～var(--fs-4)／var(--sp-1)～var(--sp-5) 的備援值不算寫死，其他 var() 備援與 calc() 裡的照算，font 簡寫與間距宣告含 grid-gap／scroll 間距、廠商前綴間距別名與 text-size-adjust 的 px 一併擋，自訂變數間接寫死追定義、假 var 不豁免', () => {

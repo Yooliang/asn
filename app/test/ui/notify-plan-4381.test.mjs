@@ -43,7 +43,7 @@ test('#4381 電腦：每個開關各自管一件事（右下角通知／一般�
 test('#4381 電腦：不跳頁內橫幅、不震（視窗抖動另由 n.shake 決定，不歸這裡）；上下文快滿走右下角通知、不出聲', () => {
   const all = notifyFromSaved({})
   const n = { kind: 'nudge', sound: 'nudge', toast: true, friend: { id: 'A', nick: '甲' }, line: 'x' }
-  assert.deepEqual(notifyPlan(n, { caps: capsDesktop, notifyPrefs: all, openId: 'A' }), { sound: 'nudge', toast: true, banner: null, shake: false, vibrate: 0 })
+  assert.deepEqual(notifyPlan(n, { caps: capsDesktop, notifyPrefs: all, openId: 'A' }), { sound: 'nudge', toast: true, banner: null, shake: false, vibrate: 0, browser: null })
   const c = { kind: 'context', friend: { id: 'A' }, line: 'x', toast: true }
   assert.deepEqual(desk(c, { toast: true, msg: true }, 'online'), { sound: null, toast: true })
   assert.deepEqual(desk(c, { toast: false }, 'online'), { sound: null, toast: false })
@@ -88,7 +88,7 @@ test('#4381 網頁：沒有系統通知就在頁內跳橫幅（提示音照出�
 test('#4381 守門：來信提醒規則只有一支，兩個呼叫端都把能力表交進去', () => {
   assert.doesNotMatch(read('lib/settings/prefs.mjs'), /export function notifyPlan/)
   assert.doesNotMatch(read('lib/mobile/mobile.mjs'), /export function notifyPlan/)
-  assert.match(read('pages/list/chat-open.mjs'), /notifyPlan\(n, \{ caps, notifyPrefs: notifyPrefs\.value, status: me\.status \}\)/)
+  assert.match(read('pages/list/chat-open.mjs'), /notifyPlan\(n, \{ caps, notifyPrefs: notifyPrefs\.value, status: me\.status, browserOn: /)
   assert.match(read('pages/list/phone-vibrate.mjs'), /notifyPlan\(n, \{ caps, openId, /)
   assert.match(read('pages/list/list.js'), /createPhoneVibrate\(\{ caps, /)
   assert.match(read('pages/list/list.js'), /useNarrowChat\(\{[^}]*\bcaps, isPhone,/)
@@ -98,7 +98,7 @@ test('#4381 沒拿到能力表不靜默：寫一行 log、這則不提醒，不�
   const logs = []
   const n = { kind: 'nudge', sound: 'nudge', toast: true, friend: { id: 'A', nick: '甲' }, line: 'x' }
   for (const caps of [undefined, null, {}, { desktopToast: true }, { vibrate: true }]) {
-    assert.deepEqual(notifyPlan(n, { caps, notifyPrefs: notifyFromSaved({}), log: m => logs.push(m) }), { sound: null, toast: false, banner: null, shake: false, vibrate: 0 })
+    assert.deepEqual(notifyPlan(n, { caps, notifyPrefs: notifyFromSaved({}), log: m => logs.push(m) }), { sound: null, toast: false, banner: null, shake: false, vibrate: 0, browser: null })
   }
   assert.equal(logs.length, 5)
   assert.match(logs[0], /來信提醒沒拿到能力表，這則不提醒（kind=nudge）/)

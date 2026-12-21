@@ -253,17 +253,16 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         i.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         i
     };
-    let (mut hb_t, mut gone_t, mut poll_t) = (every(env.heartbeat_ms), every(env.window_check_ms), every(env.poll_ms));
+    let (mut hb_t, mut gone_t) = (every(env.heartbeat_ms), every(env.window_check_ms));
     hb_t.tick().await;
     gone_t.tick().await;
-    poll_t.tick().await;
-    // 收信失敗的短退避重試：5s→10s→20s→40s→60s（上限），成功後重置
     let steps = if env.backoff_ms.is_empty() { super::env::DEFAULT_BACKOFF_MS.to_vec() } else { env.backoff_ms.clone() };
     let mut fail_step = 0usize;
     let mut retry_at: Option<tokio::time::Instant> = None;
+    let poll_dur = Duration::from_millis(env.poll_ms.max(10));
+    let mut next_poll = tokio::time::Instant::now() + poll_dur;
     let mut why = "startup";
     let code = loop {
-        // 拉一次（why 非空才拉）
         if !why.is_empty() {
             match pull_once!().await {
                 Ok(_) => {
@@ -277,6 +276,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
                     retry_at = Some(tokio::time::Instant::now() + Duration::from_millis(d));
                 }
             }
+            next_poll = tokio::time::Instant::now() + poll_dur;
             why = "";
         }
         let retry = async {
@@ -293,7 +293,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
                     break 0;
                 }
             }
-            _ = poll_t.tick() => why = "poll",
+            _ = tokio::time::sleep_until(next_poll) => why = "poll",
             _ = wake.notified() => why = "bell",
             _ = retry => why = "retry",
             _ = tokio::signal::ctrl_c() => break 0,

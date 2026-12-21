@@ -79,6 +79,16 @@ test('#4401 觸發下載：做一個隱藏的下載連結點一下就拿掉，�
   assert.throws(() => triggerDownload({ bytes: PDF, mime: 'application/pdf', name: 'a.pdf' }, { doc: null, urls: f.urls }), /不能下載檔案/)
 })
 
+test('#4401 觸發下載：連結放不進頁面時照樣排收回暫存網址，錯誤往外丟', () => {
+  const f = fakeDoc()
+  f.doc.body.append = () => { throw new Error('沒有 body') }
+  assert.throws(() => triggerDownload({ bytes: PDF, mime: 'application/pdf', name: 'a.pdf' }, { doc: f.doc, urls: f.urls, later: f.later }), /沒有 body/)
+  assert.equal(f.made[0].clicks, 0)
+  assert.equal(f.timers.length, 1)
+  f.timers[0].fn()
+  assert.deepEqual(f.urls.revoked, ['blob:asn/1'])
+})
+
 test('#4401 接線：網頁主機收 relay_attachment_save 走瀏覽器下載；網頁傳輸的照片另存不再是「網頁版還沒有」', async () => {
   assert.ok(WEB_SUPPORTED_COMMANDS.includes('relay_attachment_save'))
   assert.ok(!WEB_UNSUPPORTED_COMMANDS.includes('relay_attachment_save'))

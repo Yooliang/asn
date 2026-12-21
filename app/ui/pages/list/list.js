@@ -104,7 +104,7 @@ import {
 import { MY_STATUS_OPTIONS } from '../../lib/partner/partner-status.mjs'
 import { createApp, reactive, ref, computed, watch, nextTick } from './boot.mjs'
 import {
-  CONN_LABEL, autoAddClaude, autoCheck, autostart, bridge, checkUpdate, closeTo,
+  CONN_LABEL, autoAddClaude, autoCheck, autostart, bridge, browserNotify, checkUpdate, closeTo,
   devPrefs, frame, guard, info, installUpdate, isChatPinned, me,
   notifyPrefs, nowPlaying, releases, reloadReleases, savedMe, showNowPlaying, skin, trayOk, upd
 } from './startup-prefs.mjs'
@@ -370,12 +370,14 @@ const app = createApp({
       log: buildLogView({ entries: releases.entries, current: info.version, available: upd.phase === 'idle' ? null : upd.info }),
       logNote: releasesNote(releases), logRetry: releases.phase === 'error',
       push: phonePush?.view(), releasePush: phonePush?.release, play: phonePlay.view.value ?? undefined,
+      browserNotify: caps.browserNotify ? browserNotify.view() : null,
     }))
     const applySetting = async (op, value) => {
       switch (op) {
         case 'notify': if (!phoneVibrate?.set(value?.key, value?.on)) notifyPrefs.value = notifyWith(notifyPrefs.value, value?.key, value?.on); break
         case 'now-playing': showNowPlaying.value = value === true; break
         case 'push': phonePush?.setOn(value === true); break
+        case 'browser-notify': await browserNotify.set(value === true); break
         case 'me-status': if (Object.hasOwn(MY_STATUS_OPTIONS, value)) me.status = value; break
         case 'me-psm': me.psm = typeof value === 'string' ? value.slice(0, 60) : me.psm; break
         case 'frame': await setFrame(value); break

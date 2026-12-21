@@ -132,8 +132,10 @@ export function triggerDownload({ bytes, mime, name }, { doc = globalThis.docume
   a.download = name
   a.rel = 'noopener'
   a.style.display = 'none'
-  doc.body.append(a)
-  try { a.click() } finally { a.remove(); later(() => urls.revokeObjectURL(href), DOWNLOAD_REVOKE_MS) }
+  try {
+    doc.body.append(a)
+    a.click()
+  } finally { a.remove(); later(() => urls.revokeObjectURL(href), DOWNLOAD_REVOKE_MS) }
 }
 
 export async function downloadAttachment(deps, id, { download = triggerDownload } = {}) {

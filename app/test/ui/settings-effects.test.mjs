@@ -36,6 +36,7 @@ export const UNDRIVEN = {
   '語音頁的試聽與麥克風權限到系統設定開啟只有手機外殼才畫，效果紀錄的假手機外殼沒有這項支援；接線由 list-phone-voice-2304.test.mjs 守': ['voice-preview', 'voice-mic-settings'],
   '設備清單的「重試」只在讀不到認得的電腦時才畫，假後台的名單讀得到；接線由 narrow-offline-known-4291.test.mjs 守': ['known-refresh'],
   '設備清單的另一個「重試」只在一開始就讀不到夥伴名單時才畫，假後台的名單讀得到；接線由 forget-fail-roster-unread-4291.test.mjs 守': ['roster-refresh'],
+  '提醒與聲音頁的瀏覽器通知只有網頁殼（能力 browserNotify）才畫，效果紀錄跑的是電腦與手機設定頁，兩邊都沒有這項；網頁版還沒有效果紀錄（#4401）': ['browser-notify'],
 }
 const undriven = Object.values(UNDRIVEN).flat()
 const driven = new Set(golden.entries.flatMap(e => e.acts ?? []))
