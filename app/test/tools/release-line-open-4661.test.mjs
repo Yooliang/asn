@@ -33,7 +33,7 @@ function fakeGh({ pending = [], open = [], heads = {}, published = ['v0.3.29'], 
 
 const start = (git, gh, argv) => {
   const logs = []
-  const code = main(argv, { git, gh, log: m => logs.push(m), warn: m => logs.push(m), now: new Date('2026-12-15T20:00:00Z') })
+  const code = main(argv, { git, gh, log: m => logs.push(m), warn: m => logs.push(m), now: new Date('2026-12-15T20:00:00Z'), floor: '0.0.0' })
   return { code, logs: logs.join('\n') }
 }
 

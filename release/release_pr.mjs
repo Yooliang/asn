@@ -9,6 +9,7 @@ import { compareVersions } from './auto_publish_core.mjs'
 import { isTestCiOrDoc, remoteTags } from './deploy_record.mjs'
 import { CUT_WINDOW, pickCutCommit } from './release_gate.mjs'
 import { COMMIT_PATHS, FILES, nextPatch, SKIPPED_NOTE, readVersions, taipeiDate, writeVersions } from './release-tag.mjs'
+import { LINE_FLOOR, nextVersion } from './version_line.mjs'
 import { checkText, LIMITS } from './site_record_check.mjs'
 import { capNotes, splitInternal } from './release_notes_tidy.mjs'
 import { lineTitleOf, TAG_VERSION_RE } from './release_line.mjs'
@@ -201,8 +202,8 @@ export function latestVersion(git) {
 
 const abandonedRef = version => `refs/heads/release-abandoned/${version}`
 
-function lineBlockedBy({ git, gh, released, publishedTag }) {
-  const next = nextPatch(released)
+function lineBlockedBy({ git, gh, released, publishedTag, floor }) {
+  const next = nextVersion(released, floor)
   if (compareVersions(released, publishedTag.slice(1)) > 0 && !git(['ls-remote', '--heads', 'origin', abandonedRef(released)]).trim()) {
     return { why: `版本 ${released} 的標籤已經打了但還沒上架（建置與簽章可能還在跑），不開新線；真的要放棄，先跑 --abandon-line ${released}` }
   }
@@ -219,7 +220,7 @@ function stopWithoutTagTime(decision) {
   if (blind) throw new Error(blind.text)
 }
 
-export function createReleaseLine({ git, gh, log, warn, dryRun = false, workDir = null, now = new Date() }) {
+export function createReleaseLine({ git, gh, log, warn, dryRun = false, workDir = null, now = new Date(), floor = LINE_FLOOR }) {
   const { pick, tried } = pickCutCommit({ git, gh, warn, published: true, strict: true, now: now.getTime() })
   if (!pick) {
     log(`不開發版線：主線最近 ${CUT_WINDOW} 個提交裡找不到可以當起點的`)
@@ -229,7 +230,7 @@ export function createReleaseLine({ git, gh, log, warn, dryRun = false, workDir 
   }
   const { sha, lastTag } = pick
   const released = latestVersion(git)
-  const blocked = lineBlockedBy({ git, gh, released, publishedTag: lastTag })
+  const blocked = lineBlockedBy({ git, gh, released, publishedTag: lastTag, floor })
   if (blocked.why) {
     log(`不開發版線：${blocked.why}`)
     return null
@@ -300,6 +301,7 @@ export function main(argv = process.argv.slice(2), {
   log = console.log,
   warn = console.error,
   now = new Date(),
+  floor = LINE_FLOOR,
 } = {}) {
   const dryRun = argv.includes('--dry-run')
   const line = argv.includes('--release-line')
@@ -315,7 +317,7 @@ export function main(argv = process.argv.slice(2), {
   }
   try {
     if (abandon) return abandonLine({ git, gh, log, version: abandon }).done ? 0 : 1
-    createReleaseLine({ git, gh, log, warn, dryRun, workDir, now })
+    createReleaseLine({ git, gh, log, warn, dryRun, workDir, now, floor })
     return 0
   } catch (e) {
     log(abandon ? '放棄發版線沒做成' : '發版線沒開成')
