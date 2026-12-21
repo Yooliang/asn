@@ -7,21 +7,21 @@ import { loadsKitCss } from '../helpers/kit-css-load.mjs'
 import { sheetLive } from '../helpers/sheet-live-2105.mjs'
 import { TOKENS, customProps, maskCommentsAndStrings, scan, spDefinitions, spacingTokenClasses, usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { scanRadius } from '../helpers/token-radius-scan-2105.mjs'
-import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { boundNames, lexJs, stripCodeComments, stripHtmlComments } from '../helpers/js-import-guard-2105.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 const decodePct = text => text.replace(/%([0-9a-fA-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
 const decodeRefs = text => decodePct(text).replace(/&#x([0-9a-fA-F]+);?/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/&#(\d+);?/g, (_, dec) => String.fromCharCode(Number(dec))).replace(/&hyphen;/gi, '-').replace(/&period;/gi, '.').replace(/&Tab;/g, '\t').replace(/&NewLine;/g, '\n').replace(/\\u\{([0-9a-fA-F]+)\}/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\x([0-9a-fA-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\([0-9a-fA-F]{1,6})[ \t\n\r\f]?/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\(.)/g, '$1').replace(/[\t\n\r]/g, '')
 const boundText = (source, pattern, exact) => { const at = lexJs(source).masked.search(pattern); return at >= 0 && source.slice(at).startsWith(exact) }
-const referencesAero = (page, html) => /aero\.css/i.test(decodeRefs(html).replace(/\\/g, '/').replace(/['"`+$\s{}]/g, '')) || sheetLive(page, decodePct(html).replace(/\smedia\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/\sdisabled(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*))?(?=[\s/>])/gi, ''), 'themes/aero/aero.css')
+const referencesAero = (page, html) => [html, stripHtmlComments(html, s => s), html.replace(/\/\*[\s\S]*?\*\//g, ' ')].some(h => /aero\.css/i.test(decodeRefs(h).replace(/\\/g, '/').replace(/['"`+$\s{}]/g, ''))) || sheetLive(page, decodePct(html).replace(/\smedia\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/\sdisabled(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*))?(?=[\s/>])/gi, ''), 'themes/aero/aero.css')
 
 const SCANNER_IMPORT = "import { TOKENS, customProps, maskCommentsAndStrings, scan, spDefinitions, spacingTokenClasses, usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"; const RADIUS_IMPORT = "import { scanRadius } from '../helpers/token-radius-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
-const GUARD_IMPORT = "import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'"
+const GUARD_IMPORT = "import { boundNames, lexJs, stripCodeComments, stripHtmlComments } from '../helpers/js-import-guard-2105.mjs'"
 const EXACT_IMPORTS = [SCANNER_IMPORT, RADIUS_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT]
-const BANNED_NAMES = ['TOKENS', 'scan', 'spDefinitions', 'spacingTokenClasses', 'usesClass', 'scanRadius', 'radiusDecls', 'RADIUS_TOKENS', 'radiusDefinitions', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'stripComments', 'maskCommentsAndStrings', 'customProps', 'spacingDecls', 'varSpans', 'hardcodedPx', 'cssTrim', 'boundNames', 'lexJs']
+const BANNED_NAMES = ['TOKENS', 'scan', 'spDefinitions', 'spacingTokenClasses', 'usesClass', 'scanRadius', 'radiusDecls', 'RADIUS_TOKENS', 'radiusDefinitions', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'stripComments', 'maskCommentsAndStrings', 'customProps', 'spacingDecls', 'varSpans', 'hardcodedPx', 'cssTrim', 'boundNames', 'lexJs', 'stripCodeComments', 'stripHtmlComments']
 const importViolations = source => {
   const { masked, tokens } = lexJs(source)
   const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -261,13 +261,19 @@ test('#2105 載入 aero 的頁面都有載入定義 token 的 kit.css（aero lin
   for (const fake of ['aer\\u006f.css', 'aer\\x6f.css', 'aer\\u{6f}.css', 'aero\\.css', 'aero&period;css', 'aero&Tab;.css', 'aer\to.css', "${'aero'}.css"]) assert.equal(referencesAero('pages/chat/chat.html', '<noscript><link rel="stylesheet" href="../../themes/aero/' + fake + '"></noscript>'), true, '編碼引用要被抓進清單：' + fake)
   assert.equal(referencesAero('pages/chat/chat.html', '<link rel="stylesheet" href="../../themes/modern/modern.css">'), false, '只引用 modern.css 不算引用 aero.css')
   assert.equal(referencesAero('pages/chat/chat.html', '<link rel="stylesheet" href="../../themes/line/line.css" id="skin-aero-css">'), false, '只有 skin-aero-css id、href 不是 aero.css 不算引用 aero.css')
-  for (const f of referencing) assert.match(read(`ui/${f}`).replace(/<!--[\s\S]*?-->/g, ''), /<link rel="stylesheet" href="\.\.\/\.\.\/themes\/aero\/aero\.css" id="skin-aero-css">/, `${f} 的 aero link 應帶 skin-aero-css id 等外觀切換，改 id 或路徑要在同一張 PR 更新這支守門`)
-  assert.doesNotMatch('<!-- <link rel="stylesheet" href="../../themes/aero/aero.css" id="skin-aero-css"> -->'.replace(/<!--[\s\S]*?-->/g, ''), /<link rel="stylesheet" href="..\/..\/themes\/aero\/aero\.css"/, 'HTML 註釋裡的假 link 不算命中')
-  const mentionsSkinAeroId = text => decodeRefs(text).replace(/['"`+$\s{}]/g, '').includes('skin-aero-css')
-  assert.equal(mentionsSkinAeroId("getElementById('skin-aero'+'-css')"), true, '字串拼接的 skin-aero-css id 要被切換端清單抓到'); assert.equal(mentionsSkinAeroId('getElementById(`skin-aero-${"css"}`)'), true, '模板字串拼接的 skin-aero-css id 要被切換端清單抓到'); assert.equal(mentionsSkinAeroId("getElementById('skin-modern-css')"), false, '別的外觀 id 不算 aero 切換端')
+  const aeroLinkScan = html => stripHtmlComments(html, maskCommentsAndStrings)
+  for (const f of referencing) assert.match(aeroLinkScan(read(`ui/${f}`)), /<link rel="stylesheet" href="\.\.\/\.\.\/themes\/aero\/aero\.css" id="skin-aero-css">/, `${f} 的 aero link 應帶 skin-aero-css id 等外觀切換，改 id 或路徑要在同一張 PR 更新這支守門`)
+  assert.doesNotMatch(aeroLinkScan('<!-- <link rel="stylesheet" href="../../themes/aero/aero.css" id="skin-aero-css"> -->', maskCommentsAndStrings), /<link rel="stylesheet" href="..\/..\/themes\/aero\/aero\.css"/, 'HTML 註釋裡的假 link 不算命中')
+  assert.match(aeroLinkScan('<div title="<!--"></div><link rel="stylesheet" href="../../themes/aero/aero.css" id="skin-aero-css"><!-- -->', maskCommentsAndStrings), /<link rel="stylesheet" href="..\/..\/themes\/aero\/aero\.css" id="skin-aero-css">/, '屬性值裡的 <!-- 不是 HTML 註解，不准把後面的真 link 吞掉')
+  assert.match(aeroLinkScan('<!--><link rel="stylesheet" href="../../themes/aero/aero.css" id="skin-aero-css"><!-- -->', maskCommentsAndStrings), /<link rel="stylesheet" href="..\/..\/themes\/aero\/aero\.css" id="skin-aero-css">/, '突兀關閉的 <!--> 之後真 link 要被看到')
+  assert.doesNotMatch(aeroLinkScan('<style>.a{content:"<link rel="stylesheet" href="../../themes/aero/aero.css" id="skin-aero-css">"}</style>'), /id="skin-aero-css"/, 'style 字串裡的假 link 要被遮罩拿掉、不算真 link')
+  assert.equal(referencesAero('pages/chat/chat.html', '<!-- /* aero.css */ -->'), true, 'HTML 註解包 CSS 註解裡單獨提及 aero.css 也算引用（fail-closed，原文那一路釘住）'); assert.equal(referencesAero('pages/chat/chat.html', '<script>l.href="../../themes/aero/aero"+/*x*/".css"</script>'), true, 'script 註解夾在字串拼接中間的 aero.css 引用要被抓進清單')
+  assert.equal(referencesAero('pages/chat/chat.html', '<style>@import url(../../themes/aero/aero/*x*/.css)</style>'), true, 'style 註解夾在檔名中間的 aero.css 引用要被抓進清單'); assert.equal(referencesAero('pages/chat/chat.html', '<script>l.href="../../themes/aero/aero"+//x\n".css"</script>'), true, 'script 行註解夾在字串拼接中間的 aero.css 引用要被抓進清單')
+  const mentionsSkinAeroId = text => [text, stripCodeComments(text, s => s)].some(t => decodeRefs(t).replace(/['"`+$\s{}]/g, '').includes('skin-aero-css'))
+  assert.equal(mentionsSkinAeroId("// skin-aero-css"), true, '註解裡單獨提及 skin-aero-css 也算提及（fail-closed）'); assert.equal(mentionsSkinAeroId("getElementById('skin-aero'+/*x*/'-css')"), true, '註解夾在字串拼接中間的 skin-aero-css id 要被切換端清單抓到'); assert.equal(mentionsSkinAeroId("getElementById('skin-aero'+//x\n'-css')"), true, '行註解夾在字串拼接中間的 skin-aero-css id 要被切換端清單抓到'); assert.equal(mentionsSkinAeroId("getElementById('skin-aero'+'-css')"), true, '字串拼接的 skin-aero-css id 要被切換端清單抓到'); assert.equal(mentionsSkinAeroId('getElementById(`skin-aero-${"css"}`)'), true, '模板字串拼接的 skin-aero-css id 要被切換端清單抓到'); assert.equal(mentionsSkinAeroId("getElementById('skin-modern-css')"), false, '別的外觀 id 不算 aero 切換端')
   const activators = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => /\.(?:mjs|js)$/i.test(f) && mentionsSkinAeroId(read(`ui/${f}`))).sort()
   assert.deepEqual(activators, ['lib/settings/skin.mjs', 'themes/skin-boot.js'], '以 skin-aero-css id 切換 aero 的 JS 清單變了，切換端改名或移除要在同一張 PR 更新這支守門')
-  const skinCode = read('ui/lib/settings/skin.mjs').replace(/\/\*[\s\S]*?\*\/\n?/g, ''); assert.doesNotMatch(lexJs('const s = "export const AERO_LINK_ID = 1"').masked, /export const AERO_LINK_ID/, '字串裡的假常數不算命中'); assert.match(lexJs(skinCode).masked, /export const AERO_LINK_ID =/, 'skin.mjs 應真宣告 aero link id 常數'); assert.equal(boundText(skinCode, /export const AERO_LINK_ID =/, "export const AERO_LINK_ID = 'skin-aero-css'\n"), true, 'skin.mjs 的 aero link id 常數值應恰為 skin-aero-css（綁 masked 真宣告位置驗值，字串假值不算），改值要在同一張 PR 更新這支守門'); assert.equal(boundText("export const AERO_LINK_ID = 'evil-id'\nconst s = \"export const AERO_LINK_ID = 'skin-aero-css'\"", /export const AERO_LINK_ID =/, "export const AERO_LINK_ID = 'skin-aero-css'\n"), false, '真常數改值加字串假值不算命中'); assert.equal(boundText(skinCode, /const link = doc\.getElementById\?\.\(AERO_LINK_ID\)/, "const link = doc.getElementById?.(AERO_LINK_ID)\n  if (link) link.media = s === 'aero' ? 'all' : 'not all'\n"), true, 'skin.mjs 應以 skin-aero-css id 切換 media 啟用 aero（綁 masked 真宣告位置驗邏輯，字串假邏輯不算），切換邏輯改掉要在同一張 PR 更新這支守門'); assert.equal(boundText("const link = doc.getElementById?.(AERO_LINK_ID)\n  if (link) link.media = 'not all'\nconst s = \"const link = doc.getElementById?.(AERO_LINK_ID)\\n  if (link) link.media = s === 'aero' ? 'all' : 'not all'\"", /const link = doc\.getElementById\?\.\(AERO_LINK_ID\)/, "const link = doc.getElementById?.(AERO_LINK_ID)\n  if (link) link.media = s === 'aero' ? 'all' : 'not all'\n"), false, '真邏輯改掉加字串假邏輯不算命中')
+  const skinScan = text => stripCodeComments(text, maskCommentsAndStrings); const skinCode = skinScan(read('ui/lib/settings/skin.mjs')); assert.equal(boundText(skinScan('const s = "/*"\nexport const AERO_LINK_ID = \'skin-aero-css\'\nconst t = "*/"', maskCommentsAndStrings), /export const AERO_LINK_ID =/, "export const AERO_LINK_ID = 'skin-aero-css'\n"), true, '字串裡的 /* 與 */ 不是註解，不准把中間的真常數剝掉'); assert.ok(!skinScan("// export const AERO_LINK_ID = 'skin-aero-css'\nexport const AERO_LINK_ID = 'evil-id'\n", maskCommentsAndStrings).includes('skin-aero-css'), '行註解裡的假常數要被共用剝除拿掉'); assert.doesNotMatch(lexJs('const s = "export const AERO_LINK_ID = 1"').masked, /export const AERO_LINK_ID/, '字串裡的假常數不算命中'); assert.match(lexJs(skinCode).masked, /export const AERO_LINK_ID =/, 'skin.mjs 應真宣告 aero link id 常數'); assert.equal(boundText(skinCode, /export const AERO_LINK_ID =/, "export const AERO_LINK_ID = 'skin-aero-css'\n"), true, 'skin.mjs 的 aero link id 常數值應恰為 skin-aero-css（綁 masked 真宣告位置驗值，字串假值不算），改值要在同一張 PR 更新這支守門'); assert.equal(boundText("export const AERO_LINK_ID = 'evil-id'\nconst s = \"export const AERO_LINK_ID = 'skin-aero-css'\"", /export const AERO_LINK_ID =/, "export const AERO_LINK_ID = 'skin-aero-css'\n"), false, '真常數改值加字串假值不算命中'); assert.equal(boundText(skinCode, /const link = doc\.getElementById\?\.\(AERO_LINK_ID\)/, "const link = doc.getElementById?.(AERO_LINK_ID)\n  if (link) link.media = s === 'aero' ? 'all' : 'not all'\n"), true, 'skin.mjs 應以 skin-aero-css id 切換 media 啟用 aero（綁 masked 真宣告位置驗邏輯，字串假邏輯不算），切換邏輯改掉要在同一張 PR 更新這支守門'); assert.equal(boundText("const link = doc.getElementById?.(AERO_LINK_ID)\n  if (link) link.media = 'not all'\nconst s = \"const link = doc.getElementById?.(AERO_LINK_ID)\\n  if (link) link.media = s === 'aero' ? 'all' : 'not all'\"", /const link = doc\.getElementById\?\.\(AERO_LINK_ID\)/, "const link = doc.getElementById?.(AERO_LINK_ID)\n  if (link) link.media = s === 'aero' ? 'all' : 'not all'\n"), false, '真邏輯改掉加字串假邏輯不算命中')
   const bootCode = read('ui/themes/skin-boot.js'); assert.equal(boundText(bootCode, /var link = document\.getElementById\(/, "var link = document.getElementById('skin-aero-css')\n    if (link) link.media = s === 'aero' ? 'all' : 'not all'\n"), true, 'skin-boot 應以 skin-aero-css id 切換 media 啟用 aero（綁 masked 真宣告位置驗邏輯，字串假邏輯不算），切換邏輯改掉要在同一張 PR 更新這支守門'); assert.equal(boundText("var link = document.getElementById('skin-aero-css')\n    if (link) link.media = 'not all'\nvar s = \"var link = document.getElementById('skin-aero-css')\\n    if (link) link.media = s === 'aero' ? 'all' : 'not all'\"", /var link = document\.getElementById\(/, "var link = document.getElementById('skin-aero-css')\n    if (link) link.media = s === 'aero' ? 'all' : 'not all'\n"), false, 'skin-boot 真邏輯改掉加字串假邏輯不算命中')
   assert.equal(sheetLive('pages/chat/chat.html', '<template><link rel="stylesheet" href="../../themes/aero/aero.css"></template>', 'themes/aero/aero.css'), false, 'template 內的假 link 不算真 link')
   assert.equal(sheetLive('pages/chat/chat.html', '<link rel="stylesheet" href="../../themes/aero/./aero.css">', 'themes/aero/aero.css'), true); assert.equal(sheetLive('pages/chat/chat.html', '<link rel="stylesheet" href="../../themes//aero/aero.css">', 'themes/aero/aero.css'), true); assert.equal(sheetLive('pages/chat/chat.html', '<link rel="stylesheet" href="%2e%2e/%2e%2e/themes/aero/aero.css">', 'themes/aero/aero.css'), true); assert.equal(sheetLive('pages/chat/chat.html', '<link rel="stylesheet" href="..\\..\\themes\\aero\\aero.css">', 'themes/aero/aero.css'), true); assert.equal(sheetLive('pages/chat/chat.html', '<base href="../../"><link rel="stylesheet" href="themes/aero/aero.css">', 'themes/aero/aero.css'), true)
@@ -275,7 +281,9 @@ test('#2105 載入 aero 的頁面都有載入定義 token 的 kit.css（aero lin
   for (const fake of ['<link rel="alternate stylesheet" href="../../themes/aero/aero.css">', '<link rel="stylesheet" disabled href="../../themes/aero/aero.css">', '<link rel="stylesheet" media="print" href="../../themes/aero/aero.css">', '<link rel="stylesheet" media="not all" href="../../themes/aero/aero.css">', '<link rel="stylesheet" href="../../evil.css" href="../../themes/aero/aero.css">', '<link rel="preload" href="../../themes/aero/aero.css">', '<noscript><link rel="stylesheet" href="../../themes/aero/aero.css"></noscript>', '<template><link rel="stylesheet" href="../../themes/aero/aero.css"></template>', '<script>const s = "<link rel=stylesheet href=../../themes/aero/aero.css>"</script>', '<base href="https://evil.example/"><link rel="stylesheet" href="themes/aero/aero.css">']) assert.equal(sheetLive('pages/chat/chat.html', fake, 'themes/aero/aero.css'), false, fake)
   assert.equal(sheetLive('pages/chat/chat.html', '<noscript><link rel="stylesheet" href="../../themes/base/kit.css"></noscript>', 'themes/base/kit.css'), false, 'noscript 內的 kit.css link 在 JS 開啟時不載入，不算載入')
   const uiFiles = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => /\.(?:css|mjs|js|html)$/i.test(f) && !referencing.includes(f))
-  for (const f of uiFiles) assert.ok(!/aero\.css/i.test(decodeRefs(read(`ui/${f}`)).replace(/['"`+$\s{}]/g, '')), `ui/${f} 提及或以 JS／@import 載入 aero.css（編碼與字串拼接都算），要先更新這支守門的載入判定`)
+  const mentionsAeroCss = text => [text, stripCodeComments(text, s => s), text.replace(/\/\*[\s\S]*?\*\//g, ' ')].some(t => /aero\.css/i.test(decodeRefs(t).replace(/['"`+$\s{}]/g, '')))
+  assert.equal(mentionsAeroCss('/* aero.css */'), true, '註解裡單獨提及 aero.css 也算提及（fail-closed）'); assert.equal(mentionsAeroCss('.a{background:url(aero/*x*/.css)}'), true, 'CSS 註解夾在檔名中間的 aero.css 提及要被抓到'); assert.equal(mentionsAeroCss('l.href = "aero"+/*x*/".css"'), true, 'JS 註解夾在字串拼接中間的 aero.css 提及要被抓到'); assert.equal(mentionsAeroCss('<style>@import url(aero/*x*/.css)</style>'), true, 'html 內嵌 style 註解夾在檔名中間的 aero.css 提及要被抓到'); assert.equal(mentionsAeroCss('l.href="aero"+//x\n".css"'), true, 'JS 行註解夾在字串拼接中間的 aero.css 提及要被抓到'); assert.equal(mentionsAeroCss('.a{color:red}'), false, '沒提及 aero.css 不誤殺')
+  for (const f of uiFiles) assert.ok(!mentionsAeroCss(read(`ui/${f}`)), `ui/${f} 提及或以 JS／@import 載入 aero.css（編碼與字串拼接都算），要先更新這支守門的載入判定`)
   assert.deepEqual(spacingTokenClasses(read('ui/themes/aero/aero.css')), [], 'aero.css 用到 var(--sp-…) 的 class 應恰為實測零個，新增要在同一張 PR 更新這支守門並確認載入頁有 kit.css')
 })
 
@@ -287,7 +295,7 @@ test('#2105 kit.css 載入判定、間距掃描器與共用圓角掃描器只有
   assert.throws(() => { TOKENS['--sp-2'] = '9px' }, TypeError, '改 TOKENS 的值要丟錯')
   assert.equal(TOKENS['--sp-2'], '8px')
   const exactImports = SCANNER_IMPORT + '\n' + RADIUS_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT
-  assert.deepEqual(importViolations(text), [], 'aero 守門要完整匯入共用間距掃描器、共用圓角掃描器、loadsKitCss 與 sheetLive 且不准本地遮蔽')
+  assert.deepEqual(importViolations(text), [], 'aero 守門要完整匯入共用間距掃描器、共用圓角掃描器、loadsKitCss、sheetLive 與共用註解剝除且不准本地遮蔽')
   assert.deepEqual(importViolations(exactImports), [], '正常完整匯入行要通過')
   for (const exact of EXACT_IMPORTS) {
     const others = EXACT_IMPORTS.filter(e => e !== exact).join('\n')
@@ -308,7 +316,7 @@ test('#2105 kit.css 載入判定、間距掃描器與共用圓角掃描器只有
     n => 'const g = ({' + n + '}) => ' + n, n => 'try {} catch (' + n + ') {}', n => 'try {} catch ({' + n + '}) {}', n => 'const x = 1, ' + n + ' = evil',
     n => 'const o = { m(' + n + ') {} }', n => 'const ' + n.replace('a', '\\u0061') + ' = evil', n => 'const \\u{' + n.codePointAt(0).toString(16) + '}' + n.slice(1) + ' = evil', n => 'import {x as ' + n + "} from './evil.mjs'",
   ]
-  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive']) {
+  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive', 'stripCodeComments', 'stripHtmlComments']) {
     for (const make of bypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
     }
@@ -336,7 +344,7 @@ test('#2105 kit.css 載入判定、間距掃描器與共用圓角掃描器只有
     n => 'using other = evil, ' + n + ' = evil2', n => 'for (using ' + n + ' of evil) {}',
     n => '{ using ' + n + ' = evil; }', n => 'async function f() { await using ' + n + ' = evil; }',
   ]
-  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive']) {
+  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive', 'stripCodeComments', 'stripHtmlComments']) {
     for (const make of [...regexBypasses, ...computedBypasses, ...usingBypasses]) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
     }
@@ -368,7 +376,7 @@ test('#2105 kit.css 載入判定、間距掃描器與共用圓角掃描器只有
     n => 'class C { static { const ' + n + ' = evil } }', n => 'const o = {[(' + n + ') => ' + n + ']: 1}',
     n => 'let q /*c*/ /"/.test(s); const ' + n + ' = evil', n => 'using /*c*/ ' + n + ' = evil',
   ]
-  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive']) {
+  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive', 'stripCodeComments', 'stripHtmlComments']) {
     for (const make of moreBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
     }
@@ -400,7 +408,7 @@ test('#2105 kit.css 載入判定、間距掃描器與共用圓角掃描器只有
     n => "class C { static {} ['m'](" + n + ') {} }', n => 'class C { static {} *m(' + n + ') {} }',
     n => 'class C { a() {} [`m${x}`](' + n + ') {} }', n => "class C { a() {} static ['m'](" + n + ') {} }',
   ]
-  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive']) {
+  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive', 'stripCodeComments', 'stripHtmlComments']) {
     for (const make of asiBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
     }
@@ -414,7 +422,7 @@ test('#2105 kit.css 載入判定、間距掃描器與共用圓角掃描器只有
       n => 'class C { x = 1 //c' + lt + ' m(' + n + ') {} }', n => '// const ' + n + ' = evil' + lt + 'const ' + n + ' = evil',
       n => 'const ' + n + lt + '= evil', n => 'class C { x = 1 /*c' + lt + 'c*/ *m(' + n + ') {} }',
     ]
-    for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive']) for (const make of ltBypasses) {
+    for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive', 'stripCodeComments', 'stripHtmlComments']) for (const make of ltBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 換行字元繞法要被抓到：' + JSON.stringify(make(name)))
     }
     assert.deepEqual(importViolations(EXACT_IMPORTS.join(lt) + lt + 'const x = 1'), [], '換行字元分隔的完整匯入行要通過')
@@ -492,7 +500,7 @@ test('#2105 kit.css 載入判定、間距掃描器與共用圓角掃描器只有
   for (const code of innocent) {
     assert.deepEqual(importViolations(exactImports + '\n' + code), [], '正常寫法不誤殺：' + code)
   }
-  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive']) for (const value of ['{}', 'function() {}', 'class {}', '() => {}']) for (const sep of ['\n', ' ', '\r', '\u2028']) for (const cont of ["['m'](", '*m(', '`t`(']) {
+  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive', 'stripCodeComments', 'stripHtmlComments']) for (const value of ['{}', 'function() {}', 'class {}', '() => {}']) for (const sep of ['\n', ' ', '\r', '\u2028']) for (const cont of ["['m'](", '*m(', '`t`(']) {
     const code = 'class C { x = ' + value + sep + cont + name + ') }'
     assert.deepEqual(importViolations(exactImports + '\n' + code), [], '欄位值延續呼叫不誤殺：' + JSON.stringify(code))
   }
