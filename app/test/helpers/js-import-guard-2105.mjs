@@ -276,43 +276,48 @@ export const lexJs = source => {
 export const stripJsComments = source => {
   const { comments } = lexJs(source)
   if (!comments.length) return source
-  let out = '', last = 0
-  for (const [start, stop] of comments) { out += source.slice(last, start) + source.slice(start, stop).replace(/[^\n\r\u2028\u2029]/g, ' '); last = stop }
-  return out + source.slice(last)
+  const parts = []
+  let last = 0
+  for (const [start, stop] of comments) { parts.push(source.slice(last, start), source.slice(start, stop).replace(/[^\n\r\u2028\u2029]/g, ' ')); last = stop }
+  parts.push(source.slice(last))
+  return parts.join('')
 }
 const ATTR_ENTITIES = { quot: '"', QUOT: '"', apos: "'", amp: '&', AMP: '&', lt: '<', LT: '<', gt: '>', GT: '>', grave: '`', DiacriticalGrave: '`', sol: '/', ast: '*', midast: '*', bsol: '\\', NewLine: '\n', Tab: '\t' }
 const decodeAttrEntities = text => text.replace(/&(?:#([0-9]+);?|#[xX]([0-9a-fA-F]+);?|(quot|QUOT|amp|AMP|lt|LT|gt|GT)(?:;|(?![A-Za-z0-9=]))|(apos|grave|DiacriticalGrave|sol|ast|midast|bsol|NewLine|Tab);)/g, (m, dec, hex, legacy, named) => legacy || named ? ATTR_ENTITIES[legacy ?? named] : String.fromCodePoint(Math.min(parseInt(dec ?? hex, dec ? 10 : 16), 0x10ffff)))
 export const stripHtmlComments = (text, maskCss) => {
+  const commentEnd = /--!?>/g
   const onAttrs = tag => tag.replace(/(\s)([a-zA-Z_:][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g, (m, space, name, dq, sq) => { if (!/^on\w+$/i.test(name) || (dq === undefined && sq === undefined)) return m; const quote = dq !== undefined ? '"' : "'"; return space + name + '=' + quote + stripJsComments(decodeAttrEntities(dq ?? sq)) + quote })
   const tagEnd = start => { let quote = '', prev = ''; for (let j = start; j < text.length; j++) { const c = text[j]; if (quote) { if (c === quote) { quote = ''; prev = c } } else if ((c === '"' || c === "'") && prev === '=') quote = c; else if (c === '>') return j + 1; else if (!/\s/.test(c)) prev = c } return text.length }
-  let out = '', i = 0
+  const parts = []
+  let i = 0
   while (i < text.length) {
     const lt = text.indexOf('<', i)
-    if (lt < 0) { out += text.slice(i); break }
-    out += text.slice(i, lt)
-    if (text.startsWith('<!-->', lt)) { out += ' '; i = lt + 5; continue }
-    if (text.startsWith('<!--->', lt)) { out += ' '; i = lt + 6; continue }
+    if (lt < 0) { parts.push(text.slice(i)); break }
+    parts.push(text.slice(i, lt))
+    if (text.startsWith('<!-->', lt)) { parts.push(' '); i = lt + 5; continue }
+    if (text.startsWith('<!--->', lt)) { parts.push(' '); i = lt + 6; continue }
     if (text.startsWith('<!--', lt)) {
-      const ends = [text.indexOf('-->', lt + 4), text.indexOf('--!>', lt + 4)].filter(x => x >= 0)
-      if (!ends.length) { out += ' '; break }
-      const end = Math.min(...ends); out += ' '; i = end + (text.startsWith('--!>', end) ? 4 : 3); continue
+      commentEnd.lastIndex = lt + 4
+      const found = commentEnd.exec(text)
+      if (!found) { parts.push(' '); break }
+      parts.push(' '); i = found.index + found[0].length; continue
     }
     const end = tagEnd(lt), tag = text.slice(lt, end), raw = /^<(script|style)(?=[\s/>])/i.exec(tag), inert = /^<(textarea|title|xmp|iframe|noembed|noframes)(?=[\s/>])/i.exec(tag)
     if (raw && !/\/\s*>$/.test(tag)) {
       const close = new RegExp('</' + raw[1] + '(?:[\\s/](?:[^>"\']|"[^"]*"|\'[^\']*\')*)?>', 'ig'); close.lastIndex = end
       const found = close.exec(text), contentEnd = found ? found.index : text.length
-      out += onAttrs(tag) + (raw[1].toLowerCase() === 'script' ? stripJsComments(text.slice(end, contentEnd)) : maskCss(text.slice(end, contentEnd))) + (found ? found[0] : '')
+      parts.push(onAttrs(tag), raw[1].toLowerCase() === 'script' ? stripJsComments(text.slice(end, contentEnd)) : maskCss(text.slice(end, contentEnd)), found ? found[0] : '')
       i = found ? contentEnd + found[0].length : text.length; continue
     }
     if (inert && !/\/\s*>$/.test(tag)) {
       const close = new RegExp('</' + inert[1] + '(?:[\\s/](?:[^>"\']|"[^"]*"|\'[^\']*\')*)?>', 'ig'); close.lastIndex = end
       const found = close.exec(text), contentEnd = found ? found.index : text.length
-      out += onAttrs(tag) + text.slice(end, contentEnd) + (found ? found[0] : '')
+      parts.push(onAttrs(tag), text.slice(end, contentEnd), found ? found[0] : '')
       i = found ? contentEnd + found[0].length : text.length; continue
     }
-    out += onAttrs(tag); i = end
+    parts.push(onAttrs(tag)); i = end
   }
-  return out
+  return parts.join('')
 }
 export const boundNames = tokens => {
   const bound = new Set(), value = i => tokens[i]?.value, kind = i => tokens[i]?.kind
