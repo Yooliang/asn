@@ -47,7 +47,7 @@ import {
 import { DEVICE_TEXT, moveDevice, reorderDevice, visibleRows } from '../../lib/device/device-order.mjs'
 import { narrowPageHead, narrowPageTitle } from '../../lib/roster/narrow-settings.mjs'
 import { createUsageUi } from '../../lib/account/usage.mjs'
-import { normalizeCfg, sttStatusText } from '../../lib/voice/voice-prefs.mjs'
+import { keepsVoiceCfg, normalizeCfg, sttStatusText } from '../../lib/voice/voice-prefs.mjs'
 import { reactive, ref, computed, watch, onBeforeUnmount } from './boot.mjs'
 import {
   autoCheck, autostart, chatPins, closeTo, devPrefs, frame, info, meStore, notifyPrefs, savedMe, showNowPlaying, skin, trayOk
@@ -306,9 +306,9 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const sttText = computed(() => sttStatusText(sttSt.value))
     const refreshVoice = async () => {
       try { ttsVoices.value = await voiceApi.ttsVoices() } catch (e) { voiceMsg.value = plainMessage(e) }
-      try { sttSt.value = await voiceApi.sttStatus() } catch { /* 取不到就不顯示 */ }
+      if (caps.localSpeech) { try { sttSt.value = await voiceApi.sttStatus() } catch { /* 取不到就不顯示 */ } }
     }
-    if (caps.localSpeech) void refreshVoice()
+    if (keepsVoiceCfg(caps)) void refreshVoice()
     const saveVoice = async patch => {
       const next = normalizeCfg({ ...voiceCfg, ...patch })
       try { await voiceApi.cfgSet(next); Object.assign(voiceCfg, next); voiceMsg.value = ''; void refreshVoice() }
