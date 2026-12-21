@@ -407,3 +407,69 @@ test('#5117 attach.mjs：OFFICIAL_HOSTS 照後端網址分流（relay 只認 rel
   assert.deepEqual(pick(LEGACY), [RELAY, LEGACY])
   assert.deepEqual(pick('relay.example.test'), ['relay.example.test'])
 })
+
+test('參考實作 recv.mjs：門鈴照種類分流，群組鈴只拉群組、名單等無關鈴不拉、沒帶種類照舊全拉（#4927）', async () => {
+  const st = await startFakeRelay({ node: 'cloudx' })
+  const d = tmp()
+  let child = null
+  try {
+    install(d)
+    st.room('r-bell', ['cloudx'])
+    fs.writeFileSync(path.join(d, 'rooms.json'), JSON.stringify({ 'r-bell|cloudx': 0 }))
+    const bellFile = path.join(d, 'bell-control.json')
+    fs.writeFileSync(path.join(d, 'bell-stub.mjs'), `
+import fs from 'node:fs'
+const realFetch = globalThis.fetch
+globalThis.fetch = (url, opts) => String(url).includes('/link/config.mjs') ? Promise.reject(new Error('stubbed')) : realFetch(url, opts)
+let last = ''
+globalThis.WebSocket = class {
+  constructor() { setTimeout(() => this.onopen?.(), 10) }
+  send(text) {
+    const m = JSON.parse(text)
+    if (m.event !== 'phx_join') return
+    setTimeout(() => this.onmessage?.({ data: JSON.stringify({ event: 'phx_reply', topic: m.topic, payload: { status: 'ok' } }) }), 10)
+    setInterval(() => {
+      let cur = ''
+      try { cur = fs.readFileSync(process.env.ASN_TEST_BELL_FILE, 'utf8') } catch { return }
+      if (!cur || cur === last) return
+      last = cur
+      const inner = JSON.parse(cur).inner
+      this.onmessage?.({ data: JSON.stringify({ event: 'broadcast', payload: { event: 'bell', payload: inner } }) })
+    }, 30)
+  }
+  close() {}
+}
+`)
+    const env = cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_URL: st.url, ASN_RELAY_ID: 'cloudx', ASN_RELAY_KEY: FAKE_KEY, ASN_RELAY_ANON_KEY: 'fake-anon', ASN_RECV_POLL_MS: '600000', ASN_TEST_BELL_FILE: bellFile })
+    child = spawn(process.execPath, ['--import', path.join(d, 'bell-stub.mjs'), path.join(d, 'recv.mjs')], { env, stdio: 'ignore', windowsHide: true })
+    const count = action => st.reqs.filter(q => q.action === action).length
+    const waitFor = async (fn, what) => { for (let i = 0; i < 80 && !fn(); i++) await sleep(100); assert.ok(fn(), what) }
+    await waitFor(() => count('inbox') >= 1 && count('room_list') >= 1, '啟動全拉沒跑完')
+    await sleep(500)
+    let seq = 0
+    const ring = inner => fs.writeFileSync(bellFile, JSON.stringify({ seq: ++seq, inner }))
+
+    st.roomMsg('r-bell', { for_me: true, body: '群組鈴帶來的訊息' })
+    const inbox0 = count('inbox'), rooms0 = count('room_list')
+    ring({ kind: 'room' })
+    await waitFor(() => count('room_list') === rooms0 + 1, '群組鈴沒拉群組')
+    await sleep(400)
+    assert.equal(count('inbox'), inbox0, '群組鈴不該連帶拉收件匣')
+    const rows = fs.readFileSync(path.join(d, 'inbox.jsonl'), 'utf8').trim().split('\n').map(JSON.parse)
+    assert.equal(rows.find(x => x.room === 'r-bell')?.body, '群組鈴帶來的訊息', '只拉群組也要把群組訊息存下來')
+
+    for (const inner of [{ kind: 'roster' }, { kind: 'perm_req' }, { kind: 'term_req' }, { kind: 'fp_show' }, { kind: 'report', node: 'W' }]) {
+      const i0 = count('inbox'), r0 = count('room_list')
+      ring(inner)
+      await sleep(400)
+      assert.equal(count('inbox'), i0, `${inner.kind} 鈴不該拉收件匣`)
+      assert.equal(count('room_list'), r0, `${inner.kind} 鈴不該拉群組`)
+    }
+
+    for (const inner of [{ kind: 'mail' }, {}, { kind: 'something_new' }, { kind: 'report' }]) {
+      const i0 = count('inbox'), r0 = count('room_list')
+      ring(inner)
+      await waitFor(() => count('inbox') === i0 + 1 && count('room_list') === r0 + 1, `${JSON.stringify(inner)} 鈴要照舊全拉`)
+    }
+  } finally { try { child?.kill() } catch {} ; await st.close(); fs.rmSync(d, { recursive: true, force: true }) }
+})
