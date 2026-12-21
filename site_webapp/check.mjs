@@ -82,6 +82,58 @@ const checkPage = async (cdp, base, timeoutMs) => {
   return problems
 }
 
+const SIGNED_OUT_NOTICE = '已登出，請重新登入'
+
+const SEED_CREDENTIAL = `(() => { const t = Date.now(); localStorage.setItem('asnBrowserCredential', JSON.stringify({ access: 'seed', refresh: 'seed', expiresAt: t + 3600000, loginAt: t, lastUsedAt: t })) })()`
+
+const CORS = [
+  { name: 'access-control-allow-origin', value: '*' },
+  { name: 'access-control-allow-headers', value: '*' },
+  { name: 'access-control-allow-methods', value: '*' },
+]
+
+const checkSignedOut = async (cdp, base, timeoutMs) => {
+  const { targetId, sessionId, S } = await openTarget(cdp)
+  const problems = []
+  const off = cdp.on(d => {
+    if (d.sessionId !== sessionId) return
+    if (d.method === 'Fetch.requestPaused') {
+      const preflight = d.params.request.method === 'OPTIONS'
+      void S('Fetch.fulfillRequest', {
+        requestId: d.params.requestId,
+        responseCode: preflight ? 204 : 401,
+        responseHeaders: preflight ? CORS : [...CORS, { name: 'content-type', value: 'application/json' }],
+        body: preflight ? '' : Buffer.from('{"error":"unauthorized"}').toString('base64'),
+      }).catch(() => {})
+      return
+    }
+    const p = judgeEvent(d.method, d.params, base)
+    if (p && !/^瀏覽器錯誤：Failed to load resource: the server responded with a status of 401/.test(p)) problems.push(p)
+  })
+  try {
+    for (const domain of ['Runtime', 'Page', 'Log', 'Network']) await S(`${domain}.enable`)
+    await S('Fetch.enable', { patterns: [{ urlPattern: `${RELAY_URL}/*` }] })
+    await S('Page.addScriptToEvaluateOnNewDocument', { source: SEED_CREDENTIAL })
+    await S('Page.navigate', { url: `${base}/` })
+    const end = Date.now() + timeoutMs
+    let seen = { buttons: 0, text: '', stored: true }
+    while (Date.now() < end) {
+      seen = await evalValue(S, `({ buttons: document.querySelectorAll('#web-login .login-btn').length, text: document.querySelector('#web-login')?.textContent ?? '', stored: localStorage.getItem('asnBrowserCredential') !== null })`).catch(() => seen)
+      if (seen.buttons === 2) break
+      await sleep(300)
+    }
+    if (seen.buttons !== 2) problems.push(`後台回 401 之後畫面要回到登入畫面（兩顆登入按鈕），實際有 ${seen.buttons} 顆`)
+    if (!seen.text.includes(SIGNED_OUT_NOTICE)) problems.push(`後台回 401 之後登入畫面要寫「${SIGNED_OUT_NOTICE}」，實際是：${seen.text.slice(0, 80)}`)
+    if (seen.stored) problems.push('後台回 401 之後本機的登入憑證要清掉')
+  } catch (e) {
+    problems.push(`登入被清掉的檢查本身出錯：${e.message}`)
+  } finally {
+    off()
+    await closeTarget(cdp, targetId)
+  }
+  return problems
+}
+
 const run = async () => {
   const opts = readArgs(process.argv.slice(2))
   const server = makeWebappServer(DIST)
@@ -93,6 +145,7 @@ const run = async () => {
     body: async cdp => {
       const base = await listenLocal(server)
       failed.push(...await checkPage(cdp, base, opts.timeoutMs))
+      failed.push(...await checkSignedOut(cdp, base, opts.timeoutMs))
     },
   })
   server.close()

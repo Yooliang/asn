@@ -2,6 +2,7 @@ import { startBrowserLogin, finishBrowserLogin } from '../account/browser-login.
 import { createCredentialStore, renewCredential, RENEW_MARGIN_MS } from '../account/browser-credential.mjs'
 
 export const SIGNED_OUT_NOTICE = '已登出，請重新登入'
+export const NOTICE_KEY = 'asnWebLoginNotice'
 export const LOGIN_FAILED_TEXT = {
   state: '登入沒有完成：這次登入的驗證對不上，請再登入一次',
   denied: '登入被取消了，請再登入一次',
@@ -12,6 +13,8 @@ export const LOGIN_TOKEN_FAILED = LOGIN_FAILED_TEXT.token
 
 export function createWebLogin({ session, store = createCredentialStore(), base, anon, fetchFn, page, backend = null, locks = globalThis.navigator?.locks, now = () => Date.now(), timers = globalThis, log = console.warn }) {
   let reason = ''
+  const remember = why => { try { if (why) page.session.setItem(NOTICE_KEY, why); else page.session.removeItem(NOTICE_KEY) } catch (e) { log('[ASN]', `網頁登入說明存不進分頁暫存：${String(e?.message ?? e)}`) } }
+  const recall = () => { try { return page.session.getItem(NOTICE_KEY) ?? '' } catch (e) { log('[ASN]', `網頁登入說明讀不到：${String(e?.message ?? e)}`); return '' } }
   let failure = ''
   let timer = null
   const watchers = new Set()
@@ -22,6 +25,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
     store.clear()
     session.clearToken()
     reason = why
+    remember(why)
     changed()
   }
   const arm = () => {
@@ -39,6 +43,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
   }
   let booting = null
   const bootOnce = async () => {
+    reason = recall()
     const search = page.search()
     if (/[?&](state|code|error)=/.test(search)) {
       const out = await finishBrowserLogin({ base, anon, storage: page.session, search, fetchFn, now: now() })
@@ -46,6 +51,8 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
       if (out.ok) {
         store.save(out)
         session.setToken(out.access)
+        reason = ''
+        remember('')
         arm()
         changed()
       } else {
@@ -69,6 +76,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
     async login(provider) {
       failure = ''
       reason = ''
+      remember('')
       const url = await startBrowserLogin({ base, provider, storage: page.session, origin: page.origin(), pathname: page.pathname() })
       if (!url) throw new Error('不支援這種登入方式')
       page.assign(url)

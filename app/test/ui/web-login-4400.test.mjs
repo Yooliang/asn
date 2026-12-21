@@ -176,3 +176,32 @@ test('#4400 登入中途續期被拒：登出並說明；用過就把最後使�
   assert.equal(r.session.signedIn(), false)
   assert.equal(r.login.status().reason, SIGNED_OUT_NOTICE)
 })
+
+test('#4400 登入被清掉當下通知畫面回到登入；說明記在分頁暫存，重新整理也還在，重新登入就清掉', async () => {
+  const r = rig({ backendFetch: async () => ({ ok: false, status: 401, json: async () => ({ error: 'unauthorized' }) }) })
+  r.store.save({ access: 'AT', refresh: 'RT', expiresAt: 1000 + 3600 * 1000 })
+  const host = createWebHost({ auth: r.login, version: '1', storage: memory(), backend: r.backend })
+  const heard = []
+  await host.listen('asn:web-signed-out', p => heard.push(p))
+  await r.login.boot()
+  assert.deepEqual(heard, [])
+  await assert.rejects(() => host.invoke('relay_list'), e => e.code === 'auth:signed_out')
+  assert.equal(heard.length, 1)
+  const reloaded = createWebLogin({ session: createWebSession({ storage: r.local }), store: createCredentialStore({ storage: r.local, now: r.k.now }), base: BASE, anon: 'anon', fetchFn: tokenOk(), page: r.page, locks: mutex(), now: r.k.now, timers: noTimers, log: () => {} })
+  await reloaded.boot()
+  assert.equal(reloaded.status().reason, SIGNED_OUT_NOTICE)
+  assert.equal((await createWebHost({ auth: reloaded, storage: memory() }).invoke('auth_status')).notice, SIGNED_OUT_NOTICE)
+  await reloaded.login('google')
+  assert.equal(reloaded.status().reason, '')
+  assert.equal(r.sess.has('asnWebLoginNotice'), false)
+})
+
+test('#4400 登入狀態把登入失敗說明帶給畫面；只帶 error 的回來網址也當成登入回來並清參數', async () => {
+  const r = rig({ search: '?error=access_denied&error_description=x' })
+  const host = createWebHost({ auth: r.login, storage: memory() })
+  const st = await host.invoke('auth_status')
+  assert.equal(st.signed_in, false)
+  assert.equal(st.failure, LOGIN_FAILED_TEXT.denied)
+  assert.equal(r.state.cleaned, 1)
+  assert.equal(r.state.search, '')
+})

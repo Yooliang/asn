@@ -52,6 +52,8 @@ function mergePatch(text, patch) {
   return JSON.stringify(cur)
 }
 
+export const WEB_SIGNED_OUT_EVENT = 'asn:web-signed-out'
+
 export const webStartupInfo = ({ signedIn, version }) => ({
   node: '',
   window_name: WEB_WINDOW_NAME,
@@ -109,6 +111,7 @@ export function createWebHost({ storage = undefined, openTab = openInNewTab, bac
     const { mime, data } = await backend.bytes('tts', { body: ttsBody(args) })
     return { mime: mime.startsWith('audio/') ? mime : 'audio/mpeg', audio: bytesBase64(data) }
   }
+  if (auth) auth.onChange(() => { if (!auth.status().signed_in) void emit(WEB_SIGNED_OUT_EVENT, {}) })
   return {
     kind: 'web',
     available: true,

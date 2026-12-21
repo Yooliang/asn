@@ -5,7 +5,7 @@ import { normalizeNowPlaying } from '../../lib/roster/now-playing.mjs'
 import { normalizeClose, normalizeFrame, notifyFromSaved } from '../../lib/settings/prefs.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import {
-  authApi, autostartApi, bridgeApi, emit, settingsApi, updateApi, shellApi, store
+  authApi, autostartApi, bridgeApi, emit, listen, settingsApi, updateApi, shellApi, store
 } from '../../lib/core/tauri.mjs'
 import { caps, initShellFrame as initFrame, isWeb } from '../../shells/current-shell.mjs'
 import { clampCompactN, clampCompactQuota } from '../../lib/settings/compact-handoff.mjs'
@@ -57,6 +57,7 @@ if (info.shot) {
   window.onerror = (msg, src, line, col, err) => { logFe('error', `${msg} @ ${src}:${line}:${col} ${err?.stack ?? ''}`) }
   window.onunhandledrejection = e => logFe('error', e.reason?.stack ?? e.reason ?? 'unhandled rejection')
 }
+if (isWeb) void listen('asn:web-signed-out', () => mountWebLogin())
 if (info.needs_login) {
   if (isWeb) await mountWebLogin()
   else location.replace('../login/login.html')
