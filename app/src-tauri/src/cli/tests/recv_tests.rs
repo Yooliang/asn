@@ -330,3 +330,29 @@ fn iso_時間格式() {
     assert_eq!(iso(0), "1970-01-01T00:00:00.000Z");
     assert_eq!(iso(1_792_499_405_123), "2026-10-20T12:30:05.123Z");
 }
+
+#[test]
+fn _4927_watch_拉信抵扣定時地板_原定時點不重拉_滿間隔才補拉() {
+    let (fake, _inb) = inbox_backend(true, 1);
+    let mut f = fx(&fake.url(), Some("T-視窗甲"));
+    f.env.poll_ms = 3_000;
+    f.env.backoff_ms = vec![1_500];
+    f.env.heartbeat_ms = 50;
+    f.env.window_check_ms = 50;
+    let (out, err) = (Shared::default(), Shared::default());
+    let env = f.env.clone();
+    let (o2, e2) = (out.clone(), err.clone());
+    let h = std::thread::spawn(move || {
+        let (mut o, mut e, mut i) = (o2, e2, std::io::Cursor::new(Vec::<u8>::new()));
+        let mut io = Io { out: &mut o, err: &mut e, stdin: &mut i };
+        run(&["recv".to_string(), "--watch".to_string()], &env, &mut io)
+    });
+    wait_for("啟動拉信失敗後退避重試成功", || fake.of("inbox").len() == 2);
+    std::thread::sleep(std::time::Duration::from_millis(2_250));
+    assert_eq!(fake.of("inbox").len(), 2, "重試剛拉完，原定時點不該再拉：{}", err.text());
+    wait_for("滿一個間隔後定時補拉", || fake.of("inbox").len() >= 3);
+    std::thread::sleep(std::time::Duration::from_millis(750));
+    assert_eq!(fake.of("inbox").len(), 3, "定時拉完也要推滿間隔，不連環拉");
+    f.window_alive.store(false, Ordering::SeqCst);
+    assert_eq!(h.join().unwrap(), 0);
+}
