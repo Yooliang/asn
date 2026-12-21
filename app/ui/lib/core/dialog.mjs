@@ -83,7 +83,7 @@ export const AsnDialog = {
         timer = setTimeout(done, SETTLE_MS)
       },
     })
-    const onKey = e => { if (!props.busy && onTop(entry) && closesDialog(e) && !confirmIn(box.value)) { e.preventDefault(); requestClose() } }
+    const onKey = e => { if (onTop(entry) && closesDialog(e) && !confirmIn(box.value)) { e.preventDefault(); requestClose() } }
     onMounted(() => {
       for (const e of opened) if (e.closing && !e.box.value?.isConnected) opened.delete(e)
       opened.add(entry)

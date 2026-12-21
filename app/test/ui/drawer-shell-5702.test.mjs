@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { PANEL_HEIGHT, firePointer, gripOf, pullDown, waitSettle } from '../helpers/sheet-pull.mjs'
 import { AsnDialog } from '../../ui/lib/core/dialog.mjs'
+import { AsnConfirm } from '../../ui/lib/core/ui-kit.mjs'
 import { AsnAddPickDrawer } from '../../ui/parts/add-pick-drawer.mjs'
 import { AsnQuotaWallDrawer } from '../../ui/parts/quota-wall-drawer.mjs'
 import { AsnReloginDrawer } from '../../ui/parts/relogin-drawer.mjs'
@@ -163,5 +164,23 @@ test('#5702 手把事件不往上傳：按下時外層收不到', async () => {
     firePointer(m, gripOf(m), 'pointerdown', 100)
     assert.equal(seen, 0)
     assertNoEl(m, '.m-ops')
+  } finally { m.unmount() }
+})
+
+test('#5702 確認框在抽屜開著之後才出現：Esc 先讓確認框取消，抽屜不跟著關', async () => {
+  let showConfirm
+  const answers = []
+  const Late = {
+    components: { AsnDialog, AsnConfirm },
+    setup() { const { ref } = globalThis.Vue; showConfirm = ref(false); return { showConfirm, answers } },
+    template: `<asn-dialog layout="stack" title="抽屜" @close="answers.push('close')"><asn-confirm v-if="showConfirm" text="確定嗎" yes="好" @no="answers.push('no')"></asn-confirm></asn-dialog>`,
+  }
+  const m = mountComponent(Late)
+  try {
+    showConfirm.value = true
+    for (let i = 0; i < 4; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() }
+    assert.ok(!!bodyFind(m, '.asn-confirm-text'), '前提：確認框真的在抽屜裡')
+    await escape(m)
+    assert.deepEqual(answers, ['no'])
   } finally { m.unmount() }
 })

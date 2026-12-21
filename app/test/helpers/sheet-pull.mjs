@@ -31,3 +31,10 @@ export async function pullDown(m, { by = 200, from = 100, target = null, height 
 }
 
 export const waitSettle = () => new Promise(done => setTimeout(done, 380))
+
+export const scopeToBody = m => ({
+  ...m,
+  find: (sel, root = m.document.body) => m.find(sel, root),
+  findAll: (sel, root = m.document.body) => m.findAll(sel, root),
+  findByText: (text, sel = 'button', root = m.document.body) => m.findByText(text, sel, root),
+})
