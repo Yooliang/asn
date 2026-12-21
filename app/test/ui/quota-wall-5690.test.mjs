@@ -61,7 +61,7 @@ test('#5690 圓環值取各額度視窗剩最少的那個：兩個視窗取小�
   assert.equal(one.ring.level, ringLevel(76))
 })
 
-test('#5690 過期的視窗與讀不到數字的視窗不算進最少；全部讀不到就是灰格，文字取現成的白話', () => {
+test('#5690 過期的視窗與讀不到數字的視窗不算進最少；全部讀不到就是灰格，不帶任何原因文字', () => {
   const expired = quotaWallView({ bars: [{ label: '5 小時', pct: 3, expired: true }, { label: '每週', pct: 30 }] })
   assert.equal(expired.ring.pct, 30)
   const junk = quotaWallView({ bars: [{ label: '5 小時', pct: 'x' }, { label: '每週', pct: 55 }] })
@@ -70,8 +70,8 @@ test('#5690 過期的視窗與讀不到數字的視窗不算進最少；全部�
     const view = quotaWallView(quota)
     const ring = quotaRingView(quota)
     assert.equal(view.kind, 'blank')
-    assert.equal(view.text, ring.title || ring.sub)
-    assert.ok(view.text.length > 0)
+    assert.deepEqual(Object.keys(view).sort(), ['kind', 'stale'])
+    assert.ok((ring.title || ring.sub).length > 0)
   }
   assert.equal(quotaWallView({ bars: [{ label: '每週', pct: 5 }] }, { loginLost: true }).kind, 'blank')
   assert.equal(quotaWallView({ bars: [{ label: '每週', pct: 5 }] }, { subLapsed: true }).kind, 'blank')
@@ -90,7 +90,7 @@ test('#5690 順序固定：先照廠商順序、同廠商再照帳號名，不�
   assert.deepEqual(cells.map(c => `${c.vendor}:${c.account}`), ['claude:cwen0708', 'claude:mu.yang', 'claude:ne762fec', 'codex:ops.relay', 'gemini:cwen0708', 'grok:g.one', 'muse:muse.one'])
 })
 
-test('#5690 每格的資料：百分比、等級、灰格文字、無障礙名稱', () => {
+test('#5690 每格的資料：百分比、等級、灰格沒有文字、無障礙名稱', () => {
   const cells = quotaWallCells(VIEW().vendors)
   const cwen = cellOf(cells, 'claude', 'cwen0708')
   assert.deepEqual([cwen.kind, cwen.pct, cwen.level, cwen.aria], ['ring', 41, 'ok', 'Claude cwen0708 剩餘 41%'])
@@ -98,7 +98,8 @@ test('#5690 每格的資料：百分比、等級、灰格文字、無障礙名�
   assert.equal(cellOf(cells, 'claude', 'ne762fec').level, 'mid')
   const gray = cellOf(cells, 'gemini', 'cwen0708')
   assert.deepEqual([gray.kind, gray.pct, gray.arc], ['blank', null, ''])
-  assert.ok(gray.text && gray.aria.includes(gray.text))
+  assert.equal(gray.aria, 'Gemini cwen0708')
+  assert.ok(!('text' in gray))
 })
 
 test('#5690 登入失效的帳號畫灰格', () => {
@@ -161,7 +162,7 @@ test('#5690 檢視選擇：預設列表、記住額度牆、讀到怪值回列�
 const mountWall = (props, drawer = null) => mountComponent(AsnQuotaWall, { cells: quotaWallCells(VIEW().vendors), partnersOf: cell => accountPartners(VIEW().vendors, cell, DEVICES), layout: 'split', drawer, ...props })
 const cellBtn = (m, key) => m.find(`[data-cell="${key}"]`)
 
-test('#5690 額度牆每格只有圖示、帳號名、圓環與中央百分比；灰格是虛線空環加一行字；沒有等級字、小字、使用中', async () => {
+test('#5690 額度牆每格只有圖示、帳號名、圓環與中央百分比；灰格是虛線空環、沒有原因行；沒有等級字、小字、使用中', async () => {
   const m = mountWall({})
   try {
     const buttons = m.findAll('.asn-qcell')
@@ -179,7 +180,10 @@ test('#5690 額度牆每格只有圖示、帳號名、圓環與中央百分比�
     assert.ok(gray.classList.contains('is-blank'))
     assert.ok(gray.querySelector('.asn-ring.is-blank'))
     assert.equal(gray.querySelector('.asn-ring-num').textContent, '—')
-    assert.equal(gray.querySelector('.asn-qcell-why').textContent, gray.getAttribute('title'))
+    assertNoEl(gray, '.asn-qcell-why')
+    assert.equal(gray.getAttribute('title'), null)
+    assert.equal(gray.getAttribute('aria-label'), 'Gemini cwen0708')
+    assert.equal(gray.textContent.replace(/\s/g, ''), 'cwen0708—')
     const text = m.container.textContent
     for (const bad of ['使用中', '5 小時', '每週', 'Max', '快用完 ']) assert.ok(!text.includes(bad), `不該出現「${bad}」`)
     assert.deepEqual([...m.findAll('.asn-qwall-legend li')].map(li => li.textContent.replace(/\s/g, '')), ['充足30%以上', '偏低10～30%', '快用完不到10%'])

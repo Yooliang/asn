@@ -31,10 +31,9 @@ export const AsnQuotaWall = {
   template: `<section :class="['asn-qwall', lay]" :aria-label="T.group">
       <ul class="asn-qwall-legend"><li v-for="l in T.legend" :key="l.level" :class="'lv-' + l.level"><i aria-hidden="true"></i><b>{{ l.name }}</b><span>{{ l.range }}</span></li></ul>
       <ul class="asn-qwall-grid">
-        <li v-for="c in cells" :key="c.key"><button type="button" :class="['asn-qcell', { 'is-blank': c.kind === 'blank', 'is-stale': c.stale }]" :data-cell="c.key" :aria-label="c.aria" :title="c.kind === 'blank' ? c.text : null" @click="open(c)">
+        <li v-for="c in cells" :key="c.key"><button type="button" :class="['asn-qcell', { 'is-blank': c.kind === 'blank', 'is-stale': c.stale }]" :data-cell="c.key" :aria-label="c.aria" @click="open(c)">
           <span class="asn-qcell-head"><span class="asn-qcell-vi" aria-hidden="true" v-html="vendorIconSvg(c.vendor)"></span><b class="asn-qcell-name">{{ c.account }}</b></span>
           <asn-quota-ring :pct="c.pct" :level="c.level" :aria="c.aria"></asn-quota-ring>
-          <small class="asn-qcell-why" v-if="c.kind === 'blank'">{{ c.text }}</small>
         </button></li>
       </ul>
       <asn-quota-wall-drawer :cell="picked" :partners="partners" @close="close" @pick="pickPartner"></asn-quota-wall-drawer>

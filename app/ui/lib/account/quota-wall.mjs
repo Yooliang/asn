@@ -24,8 +24,8 @@ export function quotaWallCells(vendors, { loginLostOf = () => false } = {}) {
     return {
       key: wallCellKey(v.key, a.account), vendor: v.key, vendorLabel: v.label, account: a.account,
       kind: view.kind, stale: view.stale, pct: ring ? view.ring.pct : null, level: ring ? view.ring.level : '',
-      arc: ring && view.ring.pct > 0 ? arcOf(view.ring.pct) : '', text: ring ? '' : view.text,
-      aria: ring ? `${v.label} ${a.account} ${QUOTA_WALL_TEXT.remain(view.ring.pct)}` : `${v.label} ${a.account} ${view.text}`,
+      arc: ring && view.ring.pct > 0 ? arcOf(view.ring.pct) : '',
+      aria: ring ? `${v.label} ${a.account} ${QUOTA_WALL_TEXT.remain(view.ring.pct)}` : `${v.label} ${a.account}`,
     }
   }))
 }

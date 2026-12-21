@@ -48,7 +48,7 @@ export function quotaRingView(quota, { loginLost = false, subLapsed = false } = 
 
 export function quotaWallView(quota, flags = {}) {
   const view = quotaRingView(quota, flags)
-  if (view.kind !== 'ring') return { kind: 'blank', text: view.title || view.sub, aria: view.aria, stale: true }
+  if (view.kind !== 'ring') return { kind: 'blank', stale: true }
   const least = liveBars(quota).map(part).reduce((a, b) => (b.pct < a.pct ? b : a))
   return { kind: 'ring', ring: least, stale: view.stale }
 }

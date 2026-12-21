@@ -1586,15 +1586,6 @@
    "test": "test/ui/dialog-shell.test.mjs"
   },
   {
-   "key": "title|ui/parts/quota-wall.mjs|<button title=\"c.kind === 'blank' ? c.text : null\">",
-   "kind": "title",
-   "file": "ui/parts/quota-wall.mjs",
-   "anchor": "<button title=\"c.kind === 'blank' ? c.text : null\">",
-   "status": "例外",
-   "note": "灰格的說明文字同時以可見的一行字畫在格子裡，title 只是重複同一句，觸控一樣看得到",
-   "test": "test/ui/quota-wall-5690.test.mjs"
-  },
-  {
    "key": "title|ui/parts/relogin-drawer.mjs|<asn-dialog class=\"m-rl\" title=\"T.title(st.label)\">",
    "kind": "title",
    "file": "ui/parts/relogin-drawer.mjs",

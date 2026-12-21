@@ -27,7 +27,6 @@
 .asn-qcell .asn-ring{width:var(--qwall-ring);height:var(--qwall-ring)}
 .asn-qcell.is-stale .asn-ring{opacity:.55}
 .asn-qcell.is-blank{border-style:dashed;background:var(--panel-soft);color:var(--muted)}
-.asn-qcell-why{font-size:var(--fs-2);line-height:1.35;color:var(--muted);overflow-wrap:anywhere}
 .m-ops:has(> .asn-qdrawer){position:fixed;z-index:var(--z-mask);inset:0;display:flex;flex-direction:column;justify-content:flex-end;background:color-mix(in srgb,var(--fg) 45%,transparent)}
 .nsw-pager .nf-host:has(.asn-qdrawer){position:relative}
 .nsw-pager .m-ops:has(> .asn-qdrawer){position:absolute}
