@@ -1,6 +1,6 @@
 # ASN 網頁版站台
 
-網頁版本體的站台資料夾：把 `app/ui` 的清單頁（整合模式）建成只靠靜態託管就能開的網站。這裡只管建置、安全政策與 CI 守門；不部署（部署在 #4412），不接後台（指令接後台在 #4394，登入在 #4400）。
+網頁版本體的站台資料夾：把 `app/ui` 的清單頁（整合模式）建成只靠靜態託管就能開的網站。這裡管建置、安全政策、CI 守門與部署（#4412）；不接後台（指令接後台在 #4394，登入在 #4400）。
 
 ## 和示範站（`site_demo/`）的差別
 
@@ -38,3 +38,35 @@ node site_webapp/serve.mjs 5060             # 本機用站台設定的標頭開�
 `check.mjs` 打開建好的頁面：安全政策違規、站外連線、沒預期的錯誤都算失敗，並確認預先編譯的元件畫得出來、沒編進表的樣板會被拒絕。沒登入時還要看到登入畫面（Google 與 GitHub 兩顆按鈕）；任何未捕捉的錯誤（包括「網頁版還沒有這個功能」）都算失敗。
 
 沒在真的瀏覽器裡開過完整畫面；CI 的無頭瀏覽器檢查是目前唯一的實跑。
+
+## 部署（#4412）
+
+流程檔是 `.github/workflows/webapp-deploy.yml`（流程名稱 `webapp-deploy`），跟官網那支 `site-deploy` 分開。部署到 Firebase 專案 `asnmessenger` 的站台 `asn-message`（網址 `https://asn-message.web.app` 與 `https://web.myasn.app`）。
+
+- **PR 只演練**：改到這支流程檔、`site_webapp/**`、`release/FIREBASE_TOOLS_VERSION` 或 `release/online_checks.mjs` 的 PR 會跑演練（範圍登記在 `ci/scope.mjs` 的 `PR_PATHS_WITHOUT_PUSH`）。演練不碰金鑰、不部署，只做三件事：`node site_webapp/deploy.mjs check`（`firebase.json` 能解析、站台是 `asn-message`、`public` 指到 `build.mjs` 的輸出資料夾、`.firebaserc` 的預設專案是 `asnmessenger`、安全政策合規、簽核清單和當下掃描一致），以及確認固定版本的 `firebase-tools` 抓得到、能執行。
+- **跟發版部署**：`ASN 發版（標籤觸發）` 跑完而且成功，這支會被叫起來，取出那個標籤的提交部署。發版失敗就不演練也不部署。網頁版部署失敗不擋發版。
+- **手動觸發**：在 Actions 頁對 `webapp-deploy` 按 Run workflow。只有選 `main` 才會真部署，部署的是當下 `main` 的最新提交；選別的分支只跑演練。
+- **開關**：真部署另外要 repo 變數 `ASN_WEBAPP_DEPLOY` 設成 `on` 才會跑。擁有者做完母單 #4373 第 8 節（Auth 回呼網址、Edge 環境變數 `ASN_WEB_ORIGINS`、`site-deploy` 環境的核准規則）之後才打開；第一次真部署由擁有者確認後手動觸發，看過線上核對通過再交給發版自動跑。
+- **真部署做什麼**：掛 GitHub 環境 `site-deploy` 取金鑰（核准規則由擁有者設），照 lock 檔裝相依、`node release/prep.mjs`、`node site_webapp/build.mjs`，在 `dist/deployed.txt` 記下這次部署的提交，跑 `node site_webapp/deploy.mjs ready`（演練那些再加上簽核清單每一處都簽完，沒簽完就紅、不部署），寫入部署憑證暫存檔，`firebase-tools deploy --only hosting:asn-message --project asnmessenger`，最後線上核對，憑證暫存檔不論成敗都刪掉。
+- **線上核對**：`node site_webapp/deploy.mjs verify` 抓兩個網址的 `pages/list/list.html` 回應標頭：安全政策要等於 `firebase.json` 寫的那一條，而且 `script-src` 只有 `'self'`、沒有 `unsafe-eval`、`connect-src` 只有後台的 `https://` 與 `wss://` 兩個來源（後台主機取自 `shared/backend-config.mjs`）；`deployed.txt` 要等於這次部署的提交。抓取與重試用 `release/online_checks.mjs` 的零件，最多試 10 次、每次隔 6 秒。
+- **失敗通知**：發版叫起或在 `main` 手動觸發、開關打開時，演練、部署或線上核對失敗（含被取消），會在發版紀錄議題（repo 變數 `ASN_RELEASE_ISSUE`）留一則，開頭固定「【網頁版部署失敗】」，只帶流程名稱、提交前 8 碼與這一輪的連結，不貼 log；留言失敗只寫進這一輪的摘要，不讓流程更紅。
+
+## 簽核清單（`html-signoff.json`）
+
+畫面裡把 HTML 直接塞進頁面的地方（屬性 `v-html=`、指定 `.innerHTML =`／`.outerHTML =`、呼叫 `insertAdjacentHTML(`），每一處都要由另一位審查者看過、簽過才能部署（#1751 定案 12）。掃描範圍是 `app/ui`（`vendor` 不算），只算程式真的用到的地方，整行註解（`//`、`*`、`/*` 開頭）不算。掃描與比對在 `html-signoff.mjs`。
+
+- 清單每一處一筆：`file`（檔名）、`snippet`（那一處的寫法片段，比對靠它）、`nth`（同檔同片段的第幾個）、`line`（行號，只當參考、不比對）、`signed`（簽核的人與日期）。
+- 畫面多了、少了或改了一處，主線的 node 測試（`app/test/tools/webapp-deploy-4412.test.mjs`）和部署演練都會紅，紅燈訊息會列出是哪一處。作者跑 `node site_webapp/html-signoff.mjs --write` 照當下掃描改寫清單：沒變的那幾處保留原本的簽核，新的或片段改了的那幾處 `signed` 會是空字串。只看比對結果不改檔：`node site_webapp/html-signoff.mjs`。
+- 怎麼簽：作者以外的另一位審查者在 PR 上逐處看那一處塞進去的內容是不是都先跳脫過或是固定的圖示，在 PR 留言逐處寫「簽核：檔名 片段」；作者再把那位審查者的名字和日期填進對應那一筆的 `signed`，寫成「名字 年-月-日」（例如 `大象 2026-12-22`）。格式不對當沒簽。
+- 演練只要求清單和掃描一致；真部署另外要求每一處都簽完，有一處沒簽就紅、不部署。
+
+## 回滾
+
+線上壞了要回上一版，兩種做法擇一（都要有 Firebase 專案 `asnmessenger` 的 Hosting 管理權限，例如 Firebase Hosting 管理員或專案擁有者；由擁有者或擁有者指定、有這個權限的人做）：
+
+1. Firebase 主控台 → Hosting → 站台 `asn-message` → 版本紀錄，在上一個好的版本按「回復」。
+2. 指令：在主控台的版本紀錄查到上一個好的版本代號，跑 `npx firebase-tools@<release/FIREBASE_TOOLS_VERSION 的版本> hosting:clone asn-message@<版本代號> asn-message:live --project asnmessenger`（複製某一個版本用 `站台@版本代號`；`站台:名稱` 是預覽頻道的寫法，複製的是頻道上現在的版本，不是舊版本）。
+
+回滾之後線上的 `deployed.txt` 也跟著回到那一版記的提交。回滾不會改 repo，修好之後照常跟下一次發版或手動觸發部署。
+
+沒在真的 Firebase 上跑過真部署、線上核對與回滾；流程裡的每一段 shell 都在本機用假的指令跑過，線上核對用假的網站跑過。
