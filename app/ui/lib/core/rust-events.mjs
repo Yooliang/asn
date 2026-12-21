@@ -34,9 +34,8 @@ export const RUST_EVENTS = Object.freeze({
   'term-view-input-error': { scope: 'window', platform: 'desktop', shape: '{view_id,message,lost_bytes}' },
   'term-view-remote-frame': { scope: 'window', platform: 'both', shape: '{id,text,meta}' },
   'term-view-remote-end': { scope: 'window', platform: 'both', shape: '{id,text}' },
-  // 視窗之間的 JS 事件（#2038 PR-7）：由某個視窗的 emit（T.event.emit）廣播給所有視窗（含自己），不是 Rust 送的
-  //   origin:'js'＝JS 發的（缺省＝Rust）；from＝送出的視窗；to＝接收的視窗（文件用，執行期不擋）
   'asn:state': { origin: 'js', scope: 'all', platform: 'desktop', shape: '名單快照 { friends, me, ui, usageAccounts, compactLimit, beingViewed, … }', from: 'list', to: 'chat,panel' },
+  'asn:web-signed-out': { origin: 'js', scope: 'all', platform: 'both', shape: '{}（網頁版的登入被清掉：401、到期、登出）', from: 'web-host', to: 'list' },
   'asn:log': { origin: 'js', scope: 'all', platform: 'desktop', shape: '{ id, log }', from: 'list', to: 'chat' },
   'asn:room': { origin: 'js', scope: 'all', platform: 'desktop', shape: '{ id, cards, note }', from: 'list', to: 'chat' },
   'asn:avatars': { origin: 'js', scope: 'all', platform: 'desktop', shape: '節點→data URL 的物件', from: 'list', to: 'chat,panel' },
@@ -63,4 +62,4 @@ export const rustEventNames = () => Object.keys(RUST_EVENTS).filter(k => !isJsEv
 export const jsEventNames = () => Object.keys(RUST_EVENTS).filter(isJsEvent)
 export const shellEventNames = () => Object.keys(RUST_EVENTS).filter(isShellEvent)
 
-export const HUB_MIGRATED = Object.freeze(['agent-setup', 'agent-setup-remote', 'asn:frame', 'asn:open', 'update-progress','asn:stt-progress', 'claude-mod-status', 'claude-account-auto', 'grok-account-auto', 'acct-incoming', 'auth-signed-out', 'attach-cache-cleared', 'asn:invite', 'asn:now-playing', 'term-being-viewed', 'relay-bell', 'relay-presence', 'window-spool', 'term-view-frame', 'term-view-closed', 'term-view-input-error', 'term-view-remote-frame', 'term-view-remote-end', 'asn:fpshow', 'asn:state', 'asn:log', 'asn:room', 'asn:avatars', 'asn:avatar-style','asn:older', 'asn:attach-done', 'asn:panel', 'asn:settings', 'asn:call', 'asn:cmd', 'asn:set'])
+export const HUB_MIGRATED = Object.freeze(['agent-setup', 'agent-setup-remote', 'asn:frame', 'asn:open', 'update-progress','asn:stt-progress', 'claude-mod-status', 'claude-account-auto', 'grok-account-auto', 'acct-incoming', 'auth-signed-out', 'attach-cache-cleared', 'asn:invite', 'asn:now-playing', 'term-being-viewed', 'relay-bell', 'relay-presence', 'window-spool', 'term-view-frame', 'term-view-closed', 'term-view-input-error', 'term-view-remote-frame', 'term-view-remote-end', 'asn:fpshow', 'asn:state', 'asn:log', 'asn:room', 'asn:avatars', 'asn:avatar-style','asn:older', 'asn:attach-done', 'asn:panel', 'asn:settings', 'asn:call', 'asn:cmd', 'asn:set', 'asn:web-signed-out'])

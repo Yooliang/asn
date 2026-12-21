@@ -5,6 +5,7 @@ import { parseTriggerPaths, pathsMatch } from './premerge-check.mjs'
 export const SHOTS_RULES = [
   [/^\.github\/pull_request_template\.md$/, 'none'],
   [/^site_demo\//, 'none'],
+  [/^site_webapp\//, 'none'],
   [/^\.github\//, 'all'],
   [/^ci\//, 'all'],
   [/^app\/test\/smoke\//, 'all'],
@@ -28,7 +29,7 @@ export const SHOTS_RULES = [
   [/^(README|AGENTS|CLAUDE|SECURITY|THIRD_PARTY_NOTICES)\.md$|^LICENSE$/, 'none'],
 ]
 
-export const PREVIEW_RE = /^(site_demo\/|app\/ui\/|app\/test\/smoke\/|app\/test\/fake-relay\.mjs$|app\/package(-lock)?\.json$|release\/prep\.mjs$|build\/lib\/|build\/dicebear-entry\.mjs$|app\/src-tauri\/tests\/|shared\/backend-config\.mjs$|\.github\/workflows\/asn-ui-shots\.yml$|ci\/scope\.mjs$)/
+export const PREVIEW_RE = /^(site_demo\/|site_webapp\/|app\/ui\/|app\/test\/smoke\/|app\/test\/fake-relay\.mjs$|app\/package(-lock)?\.json$|release\/prep\.mjs$|build\/lib\/|build\/dicebear-entry\.mjs$|app\/src-tauri\/tests\/|shared\/backend-config\.mjs$|\.github\/workflows\/asn-ui-shots\.yml$|ci\/scope\.mjs$)/
 
 export const kindOf = file => {
   for (const [re, kind] of SHOTS_RULES) if (re.test(file)) return kind
@@ -53,7 +54,7 @@ export const EDGE_SKIP = [
   /^\.github\/(?!workflows\/asn-backend-tests\.yml$)/,
   /^ci\/(?!scope\.mjs$|premerge-check\.mjs$)/,
   /^build\/(?!lib\/root\.mjs$)/,
-  /^(site_official|site_console|site_demo|site_download|release|plugins|deploy|cloudflare|archive|patches|tools)\//,
+  /^(site_official|site_console|site_demo|site_webapp|site_download|release|plugins|deploy|cloudflare|archive|patches|tools)\//,
   /^app\/ui\/(?!lib\/)/,
   /^app\/test\//,
   /^app\/src-tauri\/(?!src\/(bridge\/launcher\.rs|util\/envc\.rs)$)/,
@@ -69,8 +70,17 @@ export const edgeScopeOf = files => {
   return { edge: hits.length > 0, hits }
 }
 
+export const DEMO_DEPLOY_RE = /^(\.github\/workflows\/demo-deploy\.yml$|ci\/demo_deploy\.mjs$|release\/FIREBASE_TOOLS_VERSION$|release\/online_checks\.mjs$)/
+
+export const demoScopeOf = files => {
+  const list = files.map(f => f.trim()).filter(Boolean)
+  const hits = list.filter(f => PREVIEW_RE.test(f) || DEMO_DEPLOY_RE.test(f))
+  return { deploy: hits.length > 0, hits }
+}
+
 export const PR_PATHS_WITHOUT_PUSH = {
   'wezterm-build.yml': ['.github/workflows/wezterm-build.yml', 'build/wezterm/wezterm-*.sh', 'build/wezterm/wezterm-*.mjs', 'patches/wezterm/**'],
+  'webapp-deploy.yml': ['.github/workflows/webapp-deploy.yml', 'site_webapp/**', 'release/FIREBASE_TOOLS_VERSION', 'release/online_checks.mjs'],
 }
 
 export const pushScope = (yaml, files, name = '') => {

@@ -1,11 +1,12 @@
 import { chatListRows, chatRowsUnread, filterChatRows, lastTrafficAt } from '../../lib/roster/recent.mjs'
 import { withLastLines, withUnreadGroup } from '../../lib/roster/unread-group.mjs'
 import { placeGroups } from '../../lib/roster/dims.mjs'
+import { withPinnedGroup } from '../../lib/roster/pinned-group.mjs'
 import { lastWords } from '../../lib/mobile/mobile.mjs'
 import { isMergedAway } from '../../lib/notice/notice.mjs'
 import { AD_MS, FIXED_TABS, topOf, goAd, moreUnread, nextAd, normalizeTab, openAdWith, prevAd } from '../../lib/roster/tabs.mjs'
 import { panelItem } from '../../lib/settings/panels.mjs'
-import { friendMatchesQuery, normalizeSearchQuery, rosterShownGroups } from '../../lib/chat/search.mjs'
+import { friendMatchesQuery, normalizeSearchQuery, rosterOrder, rosterShownGroups } from '../../lib/chat/search.mjs'
 import { plain } from '../../lib/chat/text.mjs'
 import { isAvatarDataUrl, removeAvatarUpload } from '../../lib/avatar/avatar.mjs'
 import { useAvatarPick } from '../../lib/avatar/avatar-pick.mjs'
@@ -37,19 +38,16 @@ export function useTabsPrefs() {
     const tab = shotTab, moreOpen = ref(false)
     let adTimer = null
     const startAds = () => { clearInterval(adTimer); adTimer = setInterval(() => { adI.value = nextAd(adI.value, ads.value.length) }, AD_MS) }
-    // --shot 模式可用設定檔的 shotAd 固定停在某一則廣告（截圖用）；平常照常輪播
     if (info.shot && Number.isInteger(savedMe.shotAd)) adI.value = savedMe.shotAd
     else startAds()
-    // 大幅廣告的左右鍵與小圓點：換了就重新計時，不會剛點完又被自動換掉
     const stepAd = d => { adI.value = d < 0 ? prevAd(adI.value, ads.value.length) : nextAd(adI.value, ads.value.length); if (!info.shot) startAds() }
     const jumpAd = i => { adI.value = goAd(i, ads.value.length); if (!info.shot) startAds() }
-    setInterval(() => void roomsPace.tick(), 60_000)
+    setInterval(() => void roomsPace.tick(), 10_000)
     void refreshRooms('start')
     const query = ref('')
-    const collapsed = reactive({ [ARCHIVE_GROUP_KEY]: true })   // 「已封存」群組預設收合
+    const collapsed = reactive({ [ARCHIVE_GROUP_KEY]: true })
     const dev = pages
-    const isDevice = computed(() => !FIXED_TABS.some(t => t.key === tab.value))   // 名單頁（設備／廠商／狀態的頁籤）；其餘是對話、通知、使用指引、設定
-    // 名單上方的四個大分頁（0.2.18）：目前在哪一個；點「夥伴」回到上次看的設備頁籤（沒有就第一個＝本機）
+    const isDevice = computed(() => !FIXED_TABS.some(t => t.key === tab.value))
     const top = computed(() => topOf(tab.value))
     let lastDevTab = isDevice.value ? tab.value : ''
     watch(tab, t => { if (topOf(t) === 'partners' && t) lastDevTab = t })
@@ -106,7 +104,7 @@ export function useTabsPrefs() {
     const onlyOptions = computed(() => (isNarrow({ mode: ui.mode, width: win.width }) ? onlyViewOptions(dims.tabDim, dev.value.all, skin.value) : []))
     watch(onlyOptions, opts => { onlyView.value = keepOnlyView(onlyView.value, opts) })
     const lastOf = id => lastWords(core.viewOf(id) ?? [])
-    const placedGroups = () => placeGroups(withUnreadGroup(withRoomsGroup(shown.value, narrowRooms.value), chatAll.value, normalizeSearchQuery(query.value), lastOf), dims.groupOrder)
+    const placedGroups = () => withPinnedGroup(placeGroups(withUnreadGroup(withRoomsGroup(shown.value, narrowRooms.value), chatAll.value, normalizeSearchQuery(query.value), lastOf), dims.groupOrder), chatPins.value, rosterOrder(chatPins.value, dims.sortBy))
     const partnerGroups = computed(() => {
       const narrow = isNarrow({ mode: ui.mode, width: win.width })
       if (narrow) return withLastLines(placedGroups(), lastOf)

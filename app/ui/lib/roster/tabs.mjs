@@ -42,8 +42,8 @@ export const statusNote = status => (Object.prototype.hasOwnProperty.call(STATUS
 export function groupHeading(g) {
   const items = g?.items ?? []
   if (g?.kind === 'notice') return g.label
-  if (g?.kind === 'archived' || g?.kind === 'rooms') return `${g.label}（${items.length}）`   // 名單最底下收合的「已封存」群組
-  if (g?.kind === 'status' || g?.kind === 'unread') return `${g.label} (${items.length})`   // 依狀態分的組與最上面的「未讀」（#3003）只寫人數
+  if (g?.kind === 'archived' || g?.kind === 'rooms' || g?.kind === 'pinned') return `${g.label}（${items.length}）`
+  if (g?.kind === 'status' || g?.kind === 'unread') return `${g.label} (${items.length})`
   return `${g?.label ?? ''} (${items.filter(c => c.status !== 'offline').length}/${items.length})`
 }
 

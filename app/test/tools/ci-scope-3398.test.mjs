@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { kindOf, pushScope, scopeOf } from '../../../ci/scope.mjs'
+import { parseTriggerPaths } from '../../../ci/premerge-check.mjs'
 import { loadWorkflow, stepsOf } from '../helpers/workflow-model.mjs'
 import { importSpecs } from '../helpers/import-specs.mjs'
 import { SKINS } from '../../ui/lib/settings/skin.mjs'
@@ -237,23 +238,25 @@ test('#4378 預覽站檢查三套外觀都跑：矩陣清單與 SKINS 全等，�
   assert.ok(gate, '找不到 web-preview-gate 彙總工作')
   assert.match(gate, /^\s+name: 預覽站瀏覽器檢查$/m)
   assert.equal([...bare.matchAll(/^\s+name: 預覽站瀏覽器檢查$/gm)].length, 1, '必過檢查名稱只能有一個工作')
-  assert.match(gate, /needs: \[changes, web-preview\]/)
+  assert.match(gate, /needs: \[changes, web-preview, web-app\]/)
   assert.match(gate, /if: always\(\)/); assert.match(gate, /\bgithub\.event_name\b.*\bpull_request\b/)
   assert.doesNotMatch(gate, /continue-on-error|\|\| true/)
   const problems = g => {
     const out = []
-    for (const [name, expr] of [['CHANGES', 'needs.changes.result'], ['PREVIEW', 'needs.changes.outputs.preview'], ['CHECK', 'needs.web-preview.result']]) {
+    for (const [name, expr] of [['CHANGES', 'needs.changes.result'], ['PREVIEW', 'needs.changes.outputs.preview'], ['CHECK', 'needs.web-preview.result'], ['APP_CHECK', 'needs.web-app.result']]) {
       if (!new RegExp(`^ {10}${name}: \\$\\{\\{ ${expr.replaceAll('.', '\\.')} \\}\\}$`, 'm').test(g)) out.push(`${name} 沒接到 ${expr}`)
     }
     if (!/\[ "\$CHANGES" != "success" \]/.test(g)) out.push('沒檢查 changes 成功')
     if (!/\[ "\$PREVIEW" = "true" \]/.test(g) || !/\[ "\$CHECK" = "success" \] \|\|/.test(g)) out.push('preview=true 時沒檢查預覽站結果 success')
     if (!/\[ "\$PREVIEW" = "false" \]/.test(g) || !/\[ "\$CHECK" = "skipped" \] \|\|/.test(g)) out.push('preview=false 時沒檢查預覽站結果 skipped')
+    if (!/\[ "\$APP_CHECK" = "success" \] \|\|/.test(g) || !/\[ "\$APP_CHECK" = "skipped" \] \|\|/.test(g)) out.push('沒檢查網頁版結果 success／skipped')
     if (!/else\n\s+echo "無法辨識的判斷輸出：\$PREVIEW"\n\s+exit 1/.test(g)) out.push('其他輸出值不紅')
     return out
   }
   assert.deepEqual(problems(gate), [])
   const broken = (from, to) => { assert.ok(gate.includes(from), `找不到要改的段落：${from}`); return problems(gate.replace(from, to)).length }
   assert.ok(broken('[ "$CHECK" = "success" ] ||', 'true ||') > 0, '把預覽站結果的比較改成 true')
+  assert.ok(broken('[ "$APP_CHECK" = "success" ] ||', 'true ||') > 0, '把網頁版結果的比較改成 true')
   assert.ok(broken('if [ "$PREVIEW" = "true" ]; then\n            [ "$CHECK" = "success" ] || { echo "預覽站檢查結果不是 success（$CHECK）"; exit 1; }', 'if [ "$PREVIEW" = "true" ]; then\n            true') > 0, 'PREVIEW=true 分支不比結果')
   assert.ok(broken('[ "$CHECK" = "skipped" ] ||', 'true ||') > 0, 'preview=false 時不檢查略過')
   assert.ok(broken('CHECK: ${{ needs.web-preview.result }}', 'CHECK: success') > 0, 'CHECK 寫死 success')
@@ -292,12 +295,14 @@ test('#4378 第 2 項：預覽站檢查推 main 也跑、其餘工作推 main �
     if (!ifOf('web-preview').includes(eventCond('pull_request'))) out.push('web-preview 在 PR 上不跑')
     if (!ifOf('web-preview').includes(eventCond('push'))) out.push('web-preview 推 main 時不跑')
     if (ifOf('web-preview').includes('workflow_dispatch')) out.push('web-preview 手動觸發也會跑，手動觸發只准跑單情境連跑')
+    if (!ifOf('web-app').includes("needs.changes.outputs.preview == 'true'")) out.push('web-app 沒有看 changes 的 preview 輸出')
+    if (!ifOf('web-app').includes(eventCond('pull_request')) || !ifOf('web-app').includes(eventCond('push'))) out.push('web-app 在 PR 或推 main 時不跑')
     if (!ifOf('web-preview-gate').includes('always()')) out.push('web-preview-gate 沒有 always()，web-preview 紅了彙總不會跑')
     if (!ifOf('web-preview-gate').includes(eventCond('pull_request'))) out.push('web-preview-gate 在 PR 上不跑')
     if (!ifOf('web-preview-gate').includes(eventCond('push'))) out.push('web-preview-gate 推 main 時不跑')
     if (ifOf('web-preview-gate').includes('workflow_dispatch')) out.push('web-preview-gate 手動觸發也會跑')
     for (const [id, job] of Object.entries(jobs)) {
-      if (['changes', 'web-preview', 'web-preview-gate'].includes(id)) continue
+      if (['changes', 'web-preview', 'web-app', 'web-preview-gate'].includes(id)) continue
       const cond = String(job?.if ?? '')
       if (!cond) out.push(`${id} 沒有 if，推 main 時也會跑`)
       else if (cond.includes("'push'")) out.push(`${id} 推 main 時會跑，推 main 只准跑預覽站檢查`)
@@ -362,6 +367,16 @@ test('#3893 沒有推主線觸發的 workflow（終端機自建）：照 scope.m
   const cli = input => spawnSync(process.execPath, ['ci/scope.mjs', '--workflow', '.github/workflows/wezterm-build.yml'], { cwd: repo, input, encoding: 'utf8' }).stdout
   assert.equal(cli('docs/a.md\n'), 'run=false\n')
   assert.equal(cli('docs/a.md\npatches/wezterm/x.patch\n'), 'run=true\n')
+})
+
+test('#4412 網頁版部署（沒有推主線觸發）：照 scope.mjs 登記的路徑判斷要不要演練；流程檔、site_webapp、固定版本檔與線上核對零件改了要跑，畫面與文件不跑', () => {
+  const web = fs.readFileSync(new URL('.github/workflows/webapp-deploy.yml', repo), 'utf8')
+  assert.ok(!parseTriggerPaths(web, 'push').paths, '這支沒有推主線的路徑，PR 範圍只看 scope.mjs 登記的')
+  for (const f of ['.github/workflows/webapp-deploy.yml', 'site_webapp/firebase.json', 'site_webapp/html-signoff.json', 'site_webapp/deploy.mjs', 'release/FIREBASE_TOOLS_VERSION', 'release/online_checks.mjs']) assert.deepEqual(pushScope(web, ['docs/a.md', f], 'webapp-deploy.yml'), { run: true, hits: [f] }, f)
+  for (const f of ['docs/a.md', 'app/ui/parts/roster-row.mjs', 'release/prep.mjs', '.github/workflows/site-deploy.yml', 'site_demo/build.mjs']) assert.equal(pushScope(web, [f], 'webapp-deploy.yml').run, false, f)
+  const cli = input => spawnSync(process.execPath, ['ci/scope.mjs', '--workflow', '.github/workflows/webapp-deploy.yml'], { cwd: repo, input, encoding: 'utf8' }).stdout
+  assert.equal(cli('docs/a.md\n'), 'run=false\n')
+  assert.equal(cli('docs/a.md\nsite_webapp/README.md\n'), 'run=true\n')
 })
 
 test('#3893 Linux 建置的 scope 用 ci/scope.mjs 判斷 core，只取出判斷要的三個資料夾，跑的時候不帶 token', () => {

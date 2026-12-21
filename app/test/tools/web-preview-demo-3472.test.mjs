@@ -7,13 +7,13 @@ import { pathToFileURL } from 'node:url'
 import { buildPreview } from '../../../site_demo/build.mjs'
 import { GENERIC_FORBIDDEN } from '../../../build/lib/scan-names.mjs'
 import { DATA_JS, FRAME_JS, stepsJs } from '../../../site_demo/lib/page-shim.mjs'
-import { framed } from '../helpers/framed.mjs'
+import { aroundHost, framed } from '../helpers/framed.mjs'
 import { waitFor } from '../helpers/wait-for.mjs'
 
 test('#3472 畫面裡收到換狀態的資料：指定的指令換成新回應、通知畫面重讀；別人送的不理', async () => {
   const heard = []
   const invoke = async cmd => `原本的 ${cmd}`
-  const { window, post } = framed(DATA_JS, { extra: { window: { __TAURI__: { core: { invoke } }, __smokeListeners: { 'asn:set': [e => heard.push(e.payload)] } } } })
+  const { window, post } = framed(DATA_JS, { extra: { window: aroundHost(invoke, { __smokeListeners: { 'asn:set': [e => heard.push(e.payload)] } }) } })
   const ask = async (cmd, args) => JSON.stringify(await window.__TAURI__.core.invoke(cmd, args))
   const data = { claude_accounts_list: [], store_load: { by: 'name', values: { me: '我的' }, fallback: '其他' } }
 
@@ -37,7 +37,7 @@ test('#3472 畫面裡收到換狀態的資料：指定的指令換成新回應�
 test('#3472 畫面收到「視窗框」的訊息：問外框的指令跟著答、標題列的開關跟著切；別人送的不理；網址帶 frame=0 一開始就收起來', async () => {
   const classes = new Set()
   const document = { documentElement: { classList: { toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)) } } }
-  const open = search => framed(FRAME_JS, { extra: { search, window: { __TAURI__: { core: { invoke: async cmd => `原本的 ${cmd}` } } }, globals: { document } } })
+  const open = search => framed(FRAME_JS, { extra: { search, window: aroundHost(async cmd => `原本的 ${cmd}`), globals: { document } } })
   const { window, post } = open('?skin=aero')
   const ask = cmd => window.__TAURI__.core.invoke(cmd)
   assert.equal(await ask('frame_native'), false)

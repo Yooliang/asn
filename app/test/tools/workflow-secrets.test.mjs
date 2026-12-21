@@ -26,6 +26,8 @@ const GUARDS = [
   'app/test/logic/site-deploy-workflow-guard.test.mjs',
   'app/test/logic/console-deploy-workflow-guard.test.mjs',
   'app/test/tools/relay-usage-daily-5115.test.mjs',
+  'app/test/logic/demo-deploy-workflow-guard.test.mjs',
+  'app/test/logic/webapp-deploy-workflow-guard.test.mjs',
 ]
 const withStep = (text, envLine) => {
   const out = text.replace(/\n {4}steps:\n/, `\n    steps:\n      - name: extra\n        env:\n          ${envLine}\n        run: echo hi\n`)
@@ -252,6 +254,8 @@ test('接線：每份守門都引入這支並把原文（raw）與允許名單�
     'app/test/rust/release-rehearsal-guard.test.mjs': /secretUsageProblems\(raw, \[\]\)/,
     'app/test/logic/site-deploy-workflow-guard.test.mjs': /secretUsageProblems\(raw, allowedSecrets\(FILE\)\)/,
     'app/test/logic/console-deploy-workflow-guard.test.mjs': /secretUsageProblems\(raw, allowedSecrets\(FILE\)\)/,
+    'app/test/logic/demo-deploy-workflow-guard.test.mjs': /secretUsageProblems\(raw, allowedSecrets\(FILE\)\)/,
+    'app/test/logic/webapp-deploy-workflow-guard.test.mjs': /secretUsageProblems\(raw, allowedSecrets\(FILE\)\)/,
     'app/test/tools/relay-usage-daily-5115.test.mjs': /secretUsageProblems\(raw, allowedSecrets\(FILE\)\)/,
   }
   assert.deepEqual(Object.keys(want).sort(), [...GUARDS].sort())

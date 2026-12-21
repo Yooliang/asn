@@ -15,7 +15,7 @@ export const spawnGit = cwd => args => {
 
 export function openLine(git, gh) {
   const out = []
-  const code = main(['--release-line'], { git, gh, log: m => out.push(m), warn: m => out.push(m), now: new Date('2026-12-15T20:00:00Z') })
+  const code = main(['--release-line'], { git, gh, log: m => out.push(m), warn: m => out.push(m), now: new Date('2026-12-15T20:00:00Z'), floor: '0.0.0' })
   assert.equal(code, 0)
   assert.ok(gh.body, out.join('\n'))
   return gh.body

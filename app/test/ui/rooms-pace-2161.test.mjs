@@ -51,11 +51,30 @@ test('群組清單定時查詢：視窗藏起來放慢到 5 分鐘，回前景�
   } finally { h.done() }
 })
 
-test('群組清單定時查詢接線：名單視窗交進 rosterScreen 與 5 分鐘，60 秒計時器呼叫 roomsPace.tick', () => {
+test('#4927 群組門鈴重抓抵扣定時地板：鈴後不到一分鐘的定時輪不重抓，滿一分鐘補抓', async () => {
+  const h = await boot()
+  try {
+    const tick10 = async () => { h.advance(10_000); await h.roomsPace.tick() }
+    for (let i = 0; i < 6; i++) await tick10()
+    assert.equal(h.n.rooms, 1, '沒有門鈴時照舊每分鐘抓一次')
+    for (let i = 0; i < 5; i++) await tick10()
+    h.roomsPace.mark()
+    await tick10()
+    assert.equal(h.n.rooms, 1, '門鈴剛重抓過，緊接著的定時輪不重抓')
+    for (let i = 0; i < 4; i++) await tick10()
+    assert.equal(h.n.rooms, 1, '距門鈴重抓 50 秒還不抓')
+    await tick10()
+    assert.equal(h.n.rooms, 2, '距門鈴重抓滿一分鐘補抓')
+  } finally { h.done() }
+})
+
+test('群組清單定時查詢接線：名單視窗交進 rosterScreen 與 5 分鐘，10 秒計時器呼叫 roomsPace.tick', () => {
   const pace = line(coreRoster, 'export const roomsPace')
   assert.ok(pace.includes('rosterScreen.refresh()') && pace.includes('rosterScreen.visible()'), 'shown 取自 rosterScreen')
+  assert.ok(pace.includes('shownMs: 60_000'), '看得到時兩次定時抓取至少隔一分鐘，門鈴重抓抵扣地板')
   assert.ok(pace.includes('hiddenMs: 5 * 60_000'), '藏起來 5 分鐘')
   const timer = line(tabsPrefs, 'setInterval(() => void roomsPace.tick')
-  assert.ok(timer.includes('60_000'))
+  assert.ok(timer.includes('10_000'), '定時器切細，抵扣後最晚約 65 秒補抓')
   assert.ok(!tabsPrefs.includes("refreshRooms('timer')"), '計時器不再直接呼叫 refreshRooms')
+  assert.ok(coreRoster.includes("export async function refreshRooms(why = 'other') {\n  roomsPace.mark()"), '門鈴等所有重抓入口都先 mark，抵扣才成立')
 })

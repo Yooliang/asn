@@ -53,7 +53,7 @@ test('#5218 在沒有鎖檔的舊提交目錄裡跑新版工具：命令列改�
   repo.commit({ [RELAY]: 'export const v = 2' })
   const next = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'asn-tool-')))
   try {
-    for (const part of ['release', 'ci', 'build/lib', 'app/test/helpers', `${TOOLS_DIR}/package.json`]) {
+    for (const part of ['release', 'ci', 'build/lib', 'app/test/helpers', 'site_console/collector/pack-rule.mjs', `${TOOLS_DIR}/package.json`]) {
       fs.cpSync(new URL(part, repoRoot), path.join(next, part), { recursive: true })
     }
     installTools((file, text) => {

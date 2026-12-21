@@ -2,16 +2,19 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { placeGroups } from '../../ui/lib/roster/dims.mjs'
+import { withPinnedGroup } from '../../ui/lib/roster/pinned-group.mjs'
+import { EMPTY_PINS } from '../../ui/lib/chat/chat-pins.mjs'
 import { chatListRows } from '../../ui/lib/roster/recent.mjs'
 import { withLastLines, withUnreadGroup } from '../../ui/lib/roster/unread-group.mjs'
 import { withRoomsGroup } from '../../ui/lib/roster/narrow-chat-tab.mjs'
 import { isNarrow } from '../../ui/lib/roster/merge.mjs'
 import { lastWords } from '../../ui/lib/mobile/mobile.mjs'
-import { normalizeSearchQuery } from '../../ui/lib/chat/search.mjs'
+import { normalizeSearchQuery, rosterOrder } from '../../ui/lib/chat/search.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const NOW = Date.parse('2026-12-18T02:00:00Z')
-const friend = (nick, extra = {}) => ({ id: `H/${nick}`, node: 'H', nick, psm: `${nick}的資料夾`, status: 'online', unread: 0, ...extra })
+let codeN = 0
+const friend = (nick, extra = {}) => ({ id: `H/p_${String(++codeN).padStart(20, '0')}`, node: 'H', nick, psm: `${nick}的資料夾`, status: 'online', unread: 0, ...extra })
 const amy = friend('阿明')
 const quiet = friend('小靜')
 const fresh = friend('未讀者', { unread: 2 })
@@ -29,12 +32,12 @@ const between = (from, to) => {
 }
 const region = between('const narrowRooms = computed(', '\n') + '\n' + between('const lastOf = id =>', 'const onlyLabel = computed(')
 
-const groupsAt = (width, { byDevice = false } = {}) => {
+const groupsAt = (width, { byDevice = false, pinned = [] } = {}) => {
   const rooms = [room, emptyRoom]
   const env = {
     computed: fn => ({ get value() { return fn() } }),
-    isNarrow, placeGroups, withUnreadGroup, withRoomsGroup, withLastLines, lastWords, normalizeSearchQuery,
-    plain: s => s, hub: { rows: () => rooms }, ui: { mode: 'merged' }, win: { width }, query: { value: '' }, dims: { groupOrder: [] },
+    isNarrow, placeGroups, withPinnedGroup, rosterOrder, chatPins: { value: { ...EMPTY_PINS, pins: pinned.map(id => ({ id, at: 1 })) } }, withUnreadGroup, withRoomsGroup, withLastLines, lastWords, normalizeSearchQuery,
+    plain: s => s, hub: { rows: () => rooms }, ui: { mode: 'merged' }, win: { width }, query: { value: '' }, dims: { groupOrder: [], sortBy: 'recent' },
     isDevice: { value: byDevice }, shown: { value: [DEVICE_GROUP] },
     core: { viewOf: id => LOGS[id] ?? [] },
     chatAll: { value: chatListRows({ friends: [amy, quiet, fresh], logOf: id => LOGS[id] ?? [], rooms, now: NOW }) },
@@ -73,4 +76,12 @@ test('#3186 f 寬版依設備分組照舊，不加最後一句', () => {
 test('#3186 f 名單樣板把最後一句畫在副標下面', () => {
   assert.match(read('../../ui/pages/list/list.html'), /:psm="c\.psm \? emo\(c\.psm\) : ''" psm-html :last="c\.lastLine \|\| ''"/)
   assert.match(read('../../ui/parts/roster-row.mjs'), /<span class="b-psm" v-else-if="psm">\{\{ psm \}\}<\/span>\n\s*<span class="b-psm b-last" v-if="last">\{\{ last \}\}<\/span>/)
+})
+
+test('#3301 窄版：釘選組在最上面，組裡的夥伴照樣帶最後一句', () => {
+  const groups = groupsAt(380, { pinned: [amy.id] })
+  assert.equal(groups[0].key, 'pinned')
+  assert.deepEqual(groups[0].items.map(c => c.id), [amy.id])
+  assert.equal(rowIn(groups, 'pinned', amy.id).lastLine, '報表整理好了')
+  assert.equal(rowIn(groups, 'H', amy.id), undefined)
 })

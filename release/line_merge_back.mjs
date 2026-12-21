@@ -5,10 +5,10 @@ import { addChangelogSection, parseChangelog } from '../app/ui/lib/update/change
 import { compareVersions } from './auto_publish_core.mjs'
 import { remoteTags } from './deploy_record.mjs'
 import { diffProblems } from './diff_check.mjs'
-import { checkRollupProblems, isSkippedSection, SECTIONS_AT, tagPlan, tagSplitProblem, versionOfSection } from './release_auto.mjs'
+import { checkRollupProblems, isAnySkippedSection, isSkippedSection, SECTIONS_AT, tagPlan, tagSplitProblem, versionOfSection } from './release_auto.mjs'
 import { STOP_LABEL } from './release_gate.mjs'
-import { TAG_VERSION_RE } from './release_line.mjs'
-import { COMMIT_PATHS, FILES, writeVersions } from './release-tag.mjs'
+import { ABANDONED_PREFIX, taggedVersions } from './release_line.mjs'
+import { COMMIT_PATHS, FILES, SKIPPED_NOTE, writeVersions } from './release-tag.mjs'
 import { findLineStart } from './line_check.mjs'
 import { DEFAULT_REPO } from './tag_check.mjs'
 
@@ -35,7 +35,7 @@ function redoneTimes(ask, number) {
 
 export function pendingMergeBack(run) {
   const tags = remoteTags(run)
-  const versions = [...new Set([...tags.keys()].map(t => TAG_VERSION_RE.exec(t)?.[1]).filter(Boolean))]
+  const versions = taggedVersions(tags)
   const version = versions.sort(compareVersions).reverse().find(v => {
     const plan = tagPlan(v, new Set(tags.keys()))
     return plan.every(p => p.exists) && !tagSplitProblem(v, tags, tags.get(plan[0].tag))
@@ -58,6 +58,17 @@ function missingSections(run, { version, sha, main }) {
 const sectionsOf = text => new Map(text.split(SECTIONS_AT).map(sec => [versionOfSection(sec), sec]).filter(([v]) => v))
 const sameSection = (a, b) => a.trimEnd() === b.trimEnd()
 
+function abandonedHistory(run, lf) {
+  const rows = run(['ls-remote', '--heads', 'origin', `${ABANDONED_PREFIX}*`]).split('\n').map(row => row.trim()).filter(Boolean)
+  const tips = new Map(rows.map(row => row.split(/\s+/)).map(([sha, ref]) => [ref.slice(ABANDONED_PREFIX.length), sha]))
+  const shipped = taggedVersions(remoteTags(run)).filter(v => !tips.has(v)).sort(compareVersions)
+  const own = v => sectionsOf(lf(run(['show', `${tips.get(v)}:${FILES.changelog}`]))).get(v)
+  return {
+    left: (v, section) => tips.has(v) && (isAnySkippedSection(section) || sameSection(section, own(v) ?? '')),
+    into: (v, fallback) => shipped.find(x => compareVersions(x, v) > 0) ?? fallback,
+  }
+}
+
 export function syncedChangelog(run, todo, mainText) {
   const { version, sha } = todo
   const eol = /\r\n/.test(mainText) ? '\r\n' : '\n'
@@ -67,13 +78,18 @@ export function syncedChangelog(run, todo, mainText) {
   const tag = sectionsOf(lf(run(['show', `${sha}:${FILES.changelog}`])))
   const start = findLineStart(run, sha).start
   const origin = start ? sectionsOf(lf(run(['show', `${start}:${FILES.changelog}`]))) : new Map()
+  let history = null
+  const abandoned = () => (history ??= abandonedHistory(run, lf))
   for (const [v, mainSec] of sectionsOf(text)) {
     const tagSec = tag.get(v)
     if (!tagSec && compareVersions(v, version) > 0) continue
     if (tagSec && sameSection(mainSec, tagSec)) continue
-    if (!tagSec) stop(v, '有標籤上沒有的段落')
-    if (!isSkippedSection(tagSec, version) || !origin.has(v) || !sameSection(mainSec, origin.get(v))) stop(v, '在發版線開出之後被人改過')
-    const fresh = tagSec.trimEnd() + mainSec.slice(mainSec.trimEnd().length)
+    const left = abandoned().left(v, mainSec)
+    if (!tagSec && !left) stop(v, '有標籤上沒有的段落')
+    if (!tagSec && isAnySkippedSection(mainSec)) continue
+    if (tagSec && !(isSkippedSection(tagSec, version) && (left || (origin.has(v) && sameSection(mainSec, origin.get(v)))))) stop(v, '在發版線開出之後被人改過')
+    const body = tagSec ? tagSec.trimEnd() : `${mainSec.split('\n')[0]}\n- ${SKIPPED_NOTE(abandoned().into(v, version))}`
+    const fresh = body + mainSec.slice(mainSec.trimEnd().length)
     text = text.split(SECTIONS_AT).map(sec => (versionOfSection(sec) === v ? fresh : sec)).join('')
   }
   const done = sectionsOf(text)

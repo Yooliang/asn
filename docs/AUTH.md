@@ -193,6 +193,7 @@ auth.users（人）  1 ──< N  relay.nodes（設備／代理）   以 nodes.o
 
 - 用戶端：只有 ASN 視窗的寄信指令（`relay_send`、`relay_send_attachment`）在 Rust 端盡力取登入憑證，放在標頭 `x-asn-user: Bearer <憑證>`（`Authorization` 要留給平台閘道）。取不到（沒登入、過期、逾時）就不帶，照舊寄。`asn-cli`、內建橋（含無視窗版）不碰憑證；`relay.rs` 的守門測試掃 `cli/`、`bin/`、`bridge/` 原始碼確認。
 - 後端：節點金鑰驗證照舊必備。`send`、`room_post` 讀 `x-asn-user`，驗證過才把使用者 id 傳給資料庫函式；函式再核對「這個節點的擁有者與所屬租戶的擁有者都是這個人」才標 owner（信件記在 `relay.messages.owner_signed`，群組訊息直接記 trust）。驗證失敗一律當沒帶，不擋寄送。
+- 網頁登入：網頁登入後就能直接下令（擁有者定案，#4373），網頁登入的憑證也算本人簽章；網頁路線的 `send` 照樣帶 `x-asn-user`，資料庫核對「網頁節點與租戶都是這個人的」，所以網頁寄的信標 `trust=owner`，跟電腦、手機本人打的字一樣；沒帶簽章或簽章是別人的，照舊標 `member`。測試：`supabase/test/web_send_owner_sql.test.mjs`、`supabase/functions/_shared/owner_sign_test.ts`。
 - 收件端：橋原樣顯示後端給的 `trust`，不用改。
 - 部署順序：先套 migration `20261021060000_owner_signed.sql`，再部署 `relay` 函式（函式只在有簽章時才帶新參數，舊資料庫不受影響）。
 
@@ -211,17 +212,18 @@ auth.users（人）  1 ──< N  relay.nodes（設備／代理）   以 nodes.o
 - 動作：`web_sessions_list`（登入清單）、`web_logout`（只登出自己這一筆）、`web_logout_node`（從清單登出指定的一筆，本文 `{ node }`，只能是自己帳號的，別人的回 404）、`web_logout_all`（登出這個帳號所有網頁）。新的瀏覽器第一次登入，寄一封通知信給本人（`notice:web_login`）。
 - 登入的一生（#4376）：下面幾種情況那筆登入就失效，之後那個憑證打任何動作都回 401，同帳號其他沒被登出的網頁照常可用。
   - 取代（replaced）：同一個瀏覽器（同帳號、同一個瀏覽器代號）有新登入進來，舊的那筆失效，一個瀏覽器只留一筆有效登入。「新登入」指同一個瀏覽器帶著新的 session_id 打放行清單內的動作。別的帳號用同一個瀏覽器代號不會影響這個帳號。
-  - 閒置（idle）：最後使用時間超過後台常數 `relay.web_idle_timeout()`。暫定 7 天，等母單 #4373 第 7.2 節第 10b 項定案，定了只改這一處；不是使用者設定。後台在這三個時機收掉閒置的登入：那筆登入下次來請求時（回 401）、同帳號有新登入時（先收掉閒置的，不佔 10 個的名額）、每天的排程清理（`asn_relay_web_sessions_purge`）。還沒被收掉的，登入清單也先標成已登出。
+  - 閒置（idle）：最後使用時間超過本人在帳號設定選的時間（`web_idle_minutes`，六檔：1 小時、4 小時、12 小時、1 天、3 天、7 天，預設 4 小時；只能在手機或電腦改，網頁不能改；沒設或值不在名單就用預設），由 `relay.web_idle_for(使用者)` 算。改了設定，已登入的網頁下一個請求就用新值。後台在這三個時機收掉閒置的登入：那筆登入下次來請求時（回 401）、同帳號有新登入時（先收掉閒置的，不佔 10 個的名額）、每天的排程清理（`asn_relay_web_sessions_purge`）。還沒被收掉的，登入清單也先標成已登出。
+  - 總時長（max_age）：登入滿 14 天（`relay.web_max_age()`，固定常數、不給選）即使一直有在用也失效，要重新登入；判斷與閒置在同樣的時機。
   - 單一登出（one）：網頁按登出（`web_logout`）、從清單登出一筆（`web_logout_node`）、設備頁登出一筆（`device_web_logout`）。
   - 登出全部：`web_logout_all`、`device_web_logout_all`。
-  - 失效時網頁節點一併撤銷。取代、閒置、單一登出各留一筆 `account_events`（`web_logout`，detail 記原因 replaced／idle／one、筆數與節點）；登出全部照舊記 `web_logout_all`，只記筆數。
+  - 失效時網頁節點一併撤銷。取代、閒置、單一登出各留一筆 `account_events`（`web_logout`，detail 記原因 replaced／idle／max_age／one、筆數與節點）；登出全部照舊記 `web_logout_all`，只記筆數。
 - 電腦與手機的設備頁（一般路線：節點金鑰加本人簽章 `x-asn-user`）：`device_web_sessions`（清單）、`device_web_logout`（本文 `{ node }`，登出一筆）、`device_web_logout_all`（登出全部，不看本文）。後台函式 `asn_relay_device_web_logout(使用者, 送請求的節點, 節點, 是否全部)`：登出一筆要給節點、是否全部為否；登出全部不給節點、是否全部為是，兩者對不上回 bad_request，不會把登出一筆當成登出全部。送請求的節點必須是本人的、不是網頁節點，不然回 403 `not_owner`；網頁打這三個動作一律 403，網頁的憑證拿來當一般路線的簽章也一律 403。
 - 這筆網頁登入還有效嗎：`asn_relay_web_session_valid(session_id)`（沒登出、網頁節點沒撤銷、沒閒置才算有效），給 #4391 的允許表判斷進行中的允許還有沒有效。它只看 session_id，不看是誰的；呼叫端要自己確認這筆登入屬於那個使用者。
 - 收信：網頁走獨立路線，不進「在線 ASN」的分送名單；開著網頁不改變手機與電腦的收信與推播。網頁不收登入（含夥伴要重新登入）、等待確認、換班接手在等、轉交被擋、設備金鑰、看畫面、新設備這幾類通知（清單以後台的 `relay.web_denied_notice` 為準）。
 
 ### 主控動作四級（#4377，規格在 #4373 第 2.3、2.4 節）
 
-網頁版的後台動作照「預設拒絕、放行清單」一張一張開。每個動作先定級，再決定網頁能不能做、要不要手機允許。
+網頁版的後台動作照「預設拒絕、放行清單」一張一張開。每個動作先定級，再決定網頁能不能做。擁有者 2026-12-21 定丁版：網頁像 Claude 的網頁一樣能直接下令，不經手機允許；A、B、C 級登入就能做，D 級與待定不放行（#4391、#4397）。
 
 級別照**動作名**定，一個動作一個級別，不分讀寫、不分是誰打的。完整的對照以程式 `supabase/functions/_shared/web_session.ts` 的 `WEB_ACTION_LEVELS` 為準；下面兩張表是說明，改級別時三處一起改。
 
@@ -236,19 +238,19 @@ auth.users（人）  1 ──< N  relay.nodes（設備／代理）   以 nodes.o
 | 級 | 意思 | 動作 |
 |---|---|---|
 | A 可放行 | 登入就能做，等對應子單搬進放行清單 | 讀：`list`、`whoami`、`inbox`、`inbox_peek`、`chat_history`、`read_sync`、`avatar`、`partner_avatar`、`quota_read`、`room_list`、`room_read`、`room_pin_get`、`group_confirm_list`、`group_invite_preview`、`device_code_peek`。寫自己的：`ack`、`send`、`sent_status`、`attach_init`、`attach_commit`、`attach_url`、`room_post`、`asn_presence`、`tts`、`tts_voices`、`group_create`、`group_rename`、`group_leave`、`group_invite_accept`、`group_invite_revoke`、`group_ai_remove`、`account_chat_pins`、`account_device_prefs`。網頁自己的：`web_sessions_list`、`web_logout`、`web_logout_node`、`web_logout_all` |
-| B 每次手機允許 | 一次允許只用一次 | 終端送字或代答（`term_req_list`、`term_req_decide`）；看畫面與遠端打字（`term_view_start`）；8 碼核准（`device_code_approve`）；遠端開夥伴（`launch`、`launchers`、`launch_cancel`）；管理夥伴（`partner_op`、`partner_ops`、`partner_archive`、`partner_usage_since`）；遠端換 Claude 帳號（`acct_list`、`acct_switch`、`acct_switch_status`、`acct_switch_cancel`）；主持人確認（`group_confirm_decide`）；群組授予信任（`group_ai_add`、`group_allow_others`） |
-| C 每次登入允許一次 | 同一次網頁登入內允許過就不再問 | 看畫面時回報狀態（`term_view_report`，看畫面的人那端）；建立邀請並帶最近 N 則給外人（`group_invite_create`；邀請權限高於「能問」時算 B，由 #4392 在網頁路線擋，「能做」的 B 級接線在 #3397） |
+| B 控制或授予信任 | 丁版：網頁登入就能做（原本要每次手機允許） | 終端送字或代答（`term_req_list`、`term_req_decide`）；看畫面與遠端打字（`term_view_start`）；遠端開夥伴（`launch`、`launchers`、`launch_cancel`）；管理夥伴（`partner_op`、`partner_ops`、`partner_archive`、`partner_usage_since`）；遠端換 Claude 帳號（`acct_list`、`acct_switch`、`acct_switch_status`、`acct_switch_cancel`）；主持人確認（`group_confirm_decide`）；群組授予信任（`group_ai_add`、`group_allow_others`） |
+| C 看畫面與帶歷史給外人 | 丁版：網頁登入就能做（原本每次登入要手機允許一次） | 看畫面時回報狀態（`term_view_report`，看畫面的人那端）；建立邀請並帶最近 N 則給外人（`group_invite_create`；邀請權限高於「能問」時算 B，由 #4392 在網頁路線擋，「能做」的 B 級接線在 #3397） |
 | D 網頁不提供 | 只能在手機或電腦本機做 | 節點金鑰類（`register`、`reissue`、`node_*`）、雲端代理（`cloud_node_*`、`cloud_channel*`）、設備汰換與記住設備（`device_replace*`、`device_key_*`）、遠端密碼代填（`secret_*`）、權限請求代答（`perm_req_*`）、遠端安裝與更新（`asn_setup_*`、`asn_update_result`）、額度分享（`acct_share_*`）、推播註冊（`push_*`）、官網寫入（`site_*`）、請電腦顯示指紋（`fp_show_*`）、電腦端的取件與回報、各種 `*_notice`；設備頁管理網頁登入（`device_web_sessions`、`device_web_logout`、`device_web_logout_all`，只走節點金鑰加本人簽章）。母單沒點名、照「沒列到就算 D」定的，見下一段 |
-| 待定 | 第一版不放行 | 改名字、頭像、裝置名（`set_name`、`window_rename`、`set_avatar`、`device_rename`、`account_name`）與 `account_settings`，等 #4373 第 7.2 節第 9 項 |
+| 待定 | 第一版不放行 | 改名字、頭像、裝置名（`set_name`、`window_rename`、`set_avatar`、`device_rename`、`account_name`），等 #4373 第 7.2 節第 9 項 |
 
 - 母單沒點名、依預設歸 D 的動作：`account_bootstrap`、`account_notice_prefs`（通知偏好，讀寫同一個動作）、`account_flags`、`set_partner_avatar`（電腦用節點金鑰改夥伴頭像）、`acct_roster`、`cloud_node_list`、`cloud_channel_list`、`usage_list`、`usage_report`、`chat_note`、`invite`、`leave`、`jev_pair`、`presence_token`、`report`、`report_get`、`roster`、`attach_sweep`（清理過期附件的運維動作）、`group_upgrade`、`room_create`、`room_add`、`room_remove`、`room_pin_set`、`room_confirm_request`、`room_confirm_status`。之後要開放其中一個，先改級別。
-- `account_settings` 一個動作讀寫都做，讀取本來算 A，但寫入待定，所以整個動作是待定。#4384 要放行讀取時，先把讀取拆成另一個動作名再定 A。`account_chat_pins`、`account_device_prefs` 寫入的只是自己的釘選與排序，別人看不到，所以整個動作照第 9 項建議定 A；改名字和頭像別人看得到，才待定。
-- 「手機允許」是網頁送出請求後，推播到同帳號的手機，由本人在手機上按允許；卡片與驗證框上的字由手機依種類自己組。流程、到期與冷卻見 #4391（後台）、#4396（手機卡片）、#4397（網頁端）。
+- `account_settings` 一個動作讀寫都做，讀取算 A，寫入待定（第 9 項）。#4384 的做法：動作列 A 級放行，網頁路線帶 `ai_wake_limit` 或 `other_account_auto` 任一寫入欄位，就在進帳號處理之前回 403 `web_forbidden`（欄位清單是 `_shared/web_session.ts` 的 `WEB_READ_ONLY_FIELDS`）；第 9 項決定開寫入時，刪掉那一關。`account_chat_pins`、`account_device_prefs` 寫入的只是自己的釘選與排序，別人看不到，所以整個動作照第 9 項建議定 A；改名字和頭像別人看得到，才待定。
+- 丁版沒有手機允許。被偷的網頁登入靠閒置自動登出（本人選）、總時長 14 天上限、手機與電腦的設備頁看得到並一鍵登出來收（#4391、#5665、#4396）。B、C 級仍分開標，方便之後要對哪一類加限制時找得到。
 - 守門（`supabase/functions/_shared/web_session_test.ts`）：
   - 分派的動作從 `relay/index.ts`、`_shared/rooms.ts`、`_shared/web_session.ts` 自動收集，認得三種寫法：`大寫集合.has(action)`、`action === 常數`（或 `!==`）、`action === "字面"`（或 `!==`）；`rooms.ts` 是靠 `room_` 前綴分派，裡面所有 `"room_…"` 字面都算。
   - 其他寫法（`switch (action)`、`"x" === action`、`.includes(action)`、`==`、`room_` 以外的 `startsWith`、小寫變數的 `.has(action)`）守門直接紅，免得新動作漏掉級別。`index.ts` 寫到的每個 `*_ACTIONS` 集合，成員都要被收到。
   - 每個分派的動作都要列在放行或禁止清單之一，而且只能有一個級別；清單與對照表裡不能有不存在的動作。
-  - 放行清單（`WEB_ALLOWED_ACTIONS`）只准 A 級；B、C、D、待定一律留在禁止清單。
+  - 放行清單（`WEB_ALLOWED_ACTIONS`）只准 A、B、C 級；B、C 級每一個都要在放行清單，D、待定每一個都要在禁止清單（#4397 丁版）。
   - 母單點名的類別另外照名字擋：例如 `node_*`、`secret_*`、`push_*`、`*_notice` 一定是 D；`term_req_*`、`term_view_*`、`launch*`、`acct_*`、`device_code_approve` 等不能是 A。只改級別、不改名字規則，守門照樣紅。
 
 #### 新增一個後台動作
@@ -260,20 +262,20 @@ auth.users（人）  1 ──< N  relay.nodes（設備／代理）   以 nodes.o
 #### 把動作開放給網頁
 
 - A 級：從禁止清單搬到放行清單就好，不用改守門。哪張子單放行哪些，見下表。
-- B、C 級：要同時滿足三件事才能開：#4391 建好「經手機允許才放行」的另一份清單、#4397 啟用、擁有者確認了該動作的級別。開的時候改那份清單，守門跟著改；在那之前一律不能放行。
+- B、C 級：丁版直接放行，跟 A 級一樣搬進放行清單；新增的 B、C 級動作也要放進放行清單，守門會檢查。
 - 擁有者的答案出來要改級別時，改 `WEB_ACTION_LEVELS`、守門「關鍵動作」那支測試裡的預期值，再改本節兩張表。
 
 | 動作 | 級 | 哪張子單放行 |
 |---|---|---|
-| `asn_presence`、`send`、`sent_status`、`attach_init`、`attach_commit`、`attach_url`、`inbox_peek`、`quota_read`、`account_device_prefs`、`account_chat_pins`（`account_settings` 的讀取要先拆動作） | A | #4384 |
+| `asn_presence`、`send`、`sent_status`、`attach_init`、`attach_commit`、`attach_url`、`inbox_peek`、`quota_read`、`account_settings`（網頁路線只放行讀取）、`account_device_prefs`、`account_chat_pins` | A | #4384 |
 | `tts`、`tts_voices` | A | #4384 |
 | `room_list`、`room_read`、`room_post`、`room_pin_get`、`group_confirm_list`、`group_invite_preview`、`group_create`、`group_rename`、`group_leave`、`group_invite_accept`、`group_invite_revoke`、`group_ai_remove` | A | #4390 |
 | `device_code_peek` | A | #4161 |
-| `group_ai_add`、`group_allow_others`、`group_confirm_decide` | B | #4397 經手機允許放行 |
-| `device_code_approve` | B | #4161 |
-| `term_view_start`（看畫面與打字） | B | 後台 #4397、被看的電腦 #4402、網頁畫面 #4406 |
+| `term_req_list`、`term_req_decide`、`launch`、`launchers`、`launch_cancel`、`partner_op`、`partner_ops`、`partner_archive`、`partner_usage_since`、`acct_list`、`acct_switch`、`acct_switch_status`、`acct_switch_cancel`、`group_confirm_decide`、`group_ai_add`、`group_allow_others` | B | #4397 丁版直接放行 |
+| `device_code_approve` | D | #4161；網頁不能核准新設備登入（擁有者 2026-12-21 定案）|
+| `term_view_start`（看畫面與打字） | B | #4397 丁版直接放行；網頁那端怎麼簽握手、被看的電腦怎麼收在 #4402、#4406 |
 | `term_view_report` | C | 同上 |
-| `group_invite_create` | C | #4397；擁有者選 A 級就改在 #4390 直接放行 |
+| `group_invite_create` | C | #4397 丁版直接放行；邀請權限上限（能問／能做）照 #4392 在網頁路線另外擋 |
 | `group_member_remove`、`group_member_update`（#4403 新增的動作） | 待定 | 第一版網頁不提供，明列進禁止清單 |
 | 訪客動作（換證、`guest_*`，#4386、#4399 新增） | D | 訪客走自己的路線，網頁路線永不提供 |
 | 待定與 D 級全部 | 待定、D | 不放行 |
@@ -286,5 +288,5 @@ auth.users（人）  1 ──< N  relay.nodes（設備／代理）   以 nodes.o
 | `term_req_*`、`launch*`、`acct_switch*`、`group_confirm_decide` | B | 第 6 項 |
 | `group_invite_create` | C | 第 7 項 |
 | `account_chat_pins`、`account_device_prefs` | A | 第 9 項 |
-| `set_name`、`window_rename`、`set_avatar`、`device_rename`、`account_name`、`account_settings` | 待定 | 第 9 項 |
+| `set_name`、`window_rename`、`set_avatar`、`device_rename`、`account_name` | 待定 | 第 9 項 |
 | 群組動作（`group_ai_add`、`group_allow_others` 為 B，其餘 A） | B、A | 第 26 項 |

@@ -238,10 +238,10 @@ export function rosterView(roster, opts = {}) {
     const row = {
       vendor, account, plan: planLabel(e.plan),
       current: Array.isArray(e.nodes) && e.nodes.some(n => n?.current === true),
-      quota: subLapsedOf(e) ? { ...rosterQuota(e, opts), fiveNote: '' } : rosterQuota(e, opts),   // 失效時不寫「只回報每週額度」這類額度備註（額度本身不畫）
-      shared: e.shared === true,   // 有沒有開查詢代碼（代碼本身讀不回來）
-      subLapsed: subLapsedOf(e),   // 訂閱已失效（#1646 F）：卡片標紅、不畫額度條
-      // 用在哪幾台（目前還有在回報這個帳號的設備；使用中的排前面）
+      currentNodes: [...new Set((Array.isArray(e.nodes) ? e.nodes : []).filter(n => n?.current === true && typeof n.node === 'string' && n.node).map(n => n.node))],
+      quota: subLapsedOf(e) ? { ...rosterQuota(e, opts), fiveNote: '' } : rosterQuota(e, opts),
+      shared: e.shared === true,
+      subLapsed: subLapsedOf(e),
       usedOn: usedOnOf(e, opts),
     }
     groups.set(vendor, [...(groups.get(vendor) ?? []), row])
@@ -306,7 +306,12 @@ export const DEVICE_BUTTON_TEXT = { group: '用在哪幾台' }
 
 export const CLOUD_PAIR_VENDORS = Object.freeze(['claude', 'codex', 'grok', 'muse'])
 export const ROSTER_VENDORS = Object.freeze(['claude', 'codex', 'gemini', 'grok', 'minimax', 'muse'])
-export const ADD_BUTTON_TEXT = Object.freeze({ pc: '＋一般設備', agent: '＋雲端代理' })
+export const ADD_KIND_TITLE = Object.freeze({ pc: '一般設備', agent: '雲端代理' })
+export const ADD_BUTTON_TEXT = Object.freeze({ pc: `＋${ADD_KIND_TITLE.pc}`, agent: `＋${ADD_KIND_TITLE.agent}` })
+export const ADD_PICK_TEXT = Object.freeze({
+  title: label => `新增到${label}`,
+  notes: Object.freeze({ pc: '在另一台電腦或手機安裝 ASN，用同一個帳號登入', agent: '讓雲端上的 AI 夥伴加入，成為你的好友' }),
+})
 export const ACCOUNT_LIST_TEXT = Object.freeze({ empty: '還沒有帳號', emptyPair: '還沒有帳號，按右上角的「＋」新增雲端', add: '＋', addLabel: label => `新增雲端到${label}`, expand: label => `展開${label}帳號`, collapse: label => `收起${label}帳號` })
 export const accountAccordionOn = ({ accounts = 0, devices = 0 } = {}) => accounts > 10 || devices > 20
 export const CLOUD_SLOT_TEXT = Object.freeze({ title: '雲端', empty: '尚未配對', pair: ADD_BUTTON_TEXT.agent, pairAgain: '再配一個', partners: '加入夥伴', online: '已連線', offline: '已配對，目前離線' })

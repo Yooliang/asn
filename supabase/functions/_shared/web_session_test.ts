@@ -58,11 +58,9 @@ Deno.test("放行清單內的每個動作都能通過", async () => {
 });
 
 Deno.test("node_create 與各種決定類動作：403 web_forbidden（新定義的錯誤碼），不建立登入記錄", async () => {
-  for (const a of ["node_create", "node_claim", "perm_req_decide", "term_req_decide", "secret_reply", "group_confirm_decide", "launch", "term_view_start", "acct_switch", "device_code_approve", "register", "reissue", "invite"]) {
-    // 已登記的網頁
+  for (const a of ["node_create", "node_claim", "perm_req_decide", "secret_reply", "term_view_accept", "launch_result", "acct_switch_result", "device_code_approve", "register", "reissue", "invite"]) {
     const known = await gateWebRequest(fake().deps, req({ action: a }));
     assertEquals(known.kind === "reply" ? [known.status, known.body.error] : known.kind, [403, WEB_FORBIDDEN], a);
-    // 沒登記過的瀏覽器：也是 403，而且資料庫呼叫要求不建立
     const f = fake({ touch: { error: "unknown" } });
     const fresh = await gateWebRequest(f.deps, req({ action: a }));
     assertEquals(fresh.kind === "reply" ? [fresh.status, fresh.body.error] : fresh.kind, [403, WEB_FORBIDDEN], a);
@@ -78,9 +76,10 @@ Deno.test("沒帶動作、不認得的動作：一律拒絕（預設拒絕）", 
 });
 
 Deno.test("帳號動作（ACCOUNT_ACTIONS）：網頁憑證打進來一律先過放行清單，全部 403，不會被當成帳號動作處理", async () => {
-  for (const a of ACCOUNT_ACTIONS) {
+  const opened = ["account_settings", "account_device_prefs", "account_chat_pins"];
+  assertEquals([...ACCOUNT_ACTIONS].filter((a) => WEB_ALLOWED_ACTIONS.has(a)).sort(), [...opened].sort(), "帳號動作只放行這三個（#4384）");
+  for (const a of [...ACCOUNT_ACTIONS].filter((x) => !opened.includes(x))) {
     assert(!WEB_ALLOWED_ACTIONS.has(a), a + " 不在放行清單");
-    // 帶 Authorization 的帳號動作寫法也一樣：閘道看的是登入憑證標頭，動作不在清單就 403
     const g = await gateWebRequest(fake().deps, req({ action: a }));
     assertEquals(g.kind === "reply" ? g.status : g.kind, 403, a);
   }
@@ -539,14 +538,23 @@ Deno.test("守門：每個分派的動作都有級別，而且只有一個；對
   assertEquals(ghost, [], "對照表裡有不存在的動作：" + ghost.join("、"));
 });
 
-Deno.test("守門：放行清單只准 A 級；B、C 級要經手機允許、D 級網頁永不提供、待定的第一版不放行", () => {
-  const notA = [...WEB_ALLOWED_ACTIONS].filter((a) => LEVEL_OF.get(a) !== "A").map((a) => a + "（" + (LEVEL_OF.get(a) ?? "沒標") + "）");
-  assertEquals(notA, [], "這些不是 A 級，不能放進放行清單：" + notA.join("、"));
+Deno.test("守門：放行清單只准 A、B、C 級（擁有者 2026-12-21 丁版，網頁不經手機允許）；D 級網頁永不提供、待定的第一版不放行", () => {
+  const bad = [...WEB_ALLOWED_ACTIONS].filter((a) => !["A", "B", "C"].includes(LEVEL_OF.get(a) ?? "")).map((a) => a + "（" + (LEVEL_OF.get(a) ?? "沒標") + "）");
+  assertEquals(bad, [], "這些是 D 級或待定，不能放進放行清單：" + bad.join("、"));
+});
+
+Deno.test("#4397 丁版：B、C 級每一個都在放行清單；D 與待定每一個都在禁止清單", () => {
+  for (const lv of ["B", "C"] as const) {
+    for (const a of WEB_ACTION_LEVELS[lv]) assert(WEB_ALLOWED_ACTIONS.has(a) && !WEB_DENIED_ACTIONS.has(a), `${a}（${lv}）要在放行清單`);
+  }
+  for (const lv of ["D", "待定"] as const) {
+    for (const a of WEB_ACTION_LEVELS[lv]) assert(WEB_DENIED_ACTIONS.has(a) && !WEB_ALLOWED_ACTIONS.has(a), `${a}（${lv}）要在禁止清單`);
+  }
 });
 
 Deno.test("守門：母單 2.3 點名的類別照名字擋，級別被改成 A 也會紅", () => {
-  const MUST_D = /^(node_|cloud_node_|cloud_channel|device_replace|device_key_|secret_|perm_req_|push_|acct_share_|asn_setup_|asn_update_|site_|fp_show_)|^(register|reissue|invite|leave|roster|report|report_get|jev_pair)$|_notice$/;
-  const NOT_A = /^(term_req_|term_view_|launch|partner_op|partner_archive$|partner_usage_since$|acct_)|^(group_confirm_decide|group_ai_add|group_allow_others|group_invite_create|device_code_approve)$/;
+  const MUST_D = /^(device_code_approve$|node_|cloud_node_|cloud_channel|device_replace|device_key_|secret_|perm_req_|push_|acct_share_|asn_setup_|asn_update_|site_|fp_show_)|^(register|reissue|invite|leave|roster|report|report_get|jev_pair)$|_notice$/;
+  const NOT_A = /^(term_req_|term_view_|launch|partner_op|partner_archive$|partner_usage_since$|acct_)|^(group_confirm_decide|group_ai_add|group_allow_others|group_invite_create)$/;
   const all = [...LEVEL_OF.keys()];
   const notD = all.filter((a) => MUST_D.test(a) && LEVEL_OF.get(a) !== "D");
   assertEquals(notD, [], "這些照母單是 D 級：" + notD.join("、"));
@@ -558,10 +566,10 @@ Deno.test("守門：母單 2.3 點名的類別照名字擋，級別被改成 A �
 Deno.test("守門：級別對照照母單 2.3、2.4 的幾個關鍵動作", () => {
   const expect: Record<string, string> = {
     node_create: "D", register: "D", push_register: "D", secret_reply: "D", perm_req_decide: "D", attach_sweep: "D", account_flags: "D", group_upgrade: "D", room_create: "D", fp_show_request: "D",
-    device_code_approve: "B", group_confirm_decide: "B", group_ai_add: "B", group_allow_others: "B", acct_switch: "B", launch: "B", partner_op: "B", term_req_decide: "B",
+    device_code_approve: "D", group_confirm_decide: "B", group_ai_add: "B", group_allow_others: "B", acct_switch: "B", launch: "B", partner_op: "B", term_req_decide: "B",
     term_view_start: "B", term_view_report: "C", group_invite_create: "C",
     send: "A", attach_url: "A", device_code_peek: "A", group_create: "A", account_chat_pins: "A", tts: "A",
-    set_name: "待定", account_settings: "待定", account_name: "待定", whoami: "A",
+    set_name: "待定", account_settings: "A", account_name: "待定", whoami: "A",
     web_logout: "A", web_logout_node: "A", web_logout_all: "A", device_web_sessions: "D", device_web_logout: "D", device_web_logout_all: "D",
   };
   for (const [a, lv] of Object.entries(expect)) assertEquals(LEVEL_OF.get(a), lv, a);

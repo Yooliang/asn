@@ -1,0 +1,131 @@
+import { getLocal, setLocal } from '../settings/local-prefs.mjs'
+import { WEB_BACKEND_COMMANDS, WEB_LOCAL_COMMANDS, WEB_SUPPORTED_COMMANDS } from './web-commands.mjs'
+import { webUnsupported, webUnsupportedError } from './web-errors.mjs'
+import { groupRequest } from './web-requests.mjs'
+import { bytesBase64, downloadAttachment, fetchAttachment, sendAttachment, triggerDownload } from './web-attach.mjs'
+import { sendBody } from './web-requests.mjs'
+import { WEB_WINDOW_NAME } from './web-presence.mjs'
+
+export const WEB_STORE_KEY = 'asnWebStore'
+
+
+export const LINK_MAX_LENGTH = 2000
+const LINK_REFUSED = '這個網址不能開'
+const POPUP_BLOCKED = '瀏覽器擋下了新分頁，請允許這個網站開啟新視窗後再試一次'
+
+export const linkAllowed = url => {
+  if (typeof url !== 'string' || !url || url.length > LINK_MAX_LENGTH || /[\s\u0000-\u001f\u007f-\u009f]/u.test(url)) return false
+  if (!URL.canParse(url)) return false
+  const parsed = new URL(url)
+  return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.hostname !== '' && parsed.username === '' && parsed.password === ''
+}
+
+const openInNewTab = url => {
+  const tab = globalThis.open?.(url, '_blank')
+  if (tab) tab.opener = null
+  return tab
+}
+
+const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k)
+const setOwn = (o, k, v) => { Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true }) }
+
+const TTS_TEXT_MAX = 1000
+const ttsBody = ({ text, voice }) => {
+  const clean = String(text ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g, ' ').trim()
+  if (!clean) throw new Error('沒有可以念的文字')
+  if ([...clean].length > TTS_TEXT_MAX) throw new Error(`一次最多念 ${TTS_TEXT_MAX} 字`)
+  return { text: clean, ...(typeof voice === 'string' && voice ? { voice } : {}) }
+}
+
+const plain = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {})
+const parseObject = (text, what) => {
+  try { return plain(text ? JSON.parse(text) : {}) } catch (e) { console.warn('[ASN]', `網頁存檔${what}格式錯誤，當作空的：${String(e?.message ?? e)}`); return {} }
+}
+const readStore = storage => parseObject(getLocal(WEB_STORE_KEY, storage), '')
+const writeStore = (storage, all) => {
+  if (!setLocal(WEB_STORE_KEY, JSON.stringify(all), storage)) throw new Error('瀏覽器存不進設定，請檢查是否關閉了網站資料儲存')
+}
+
+function mergePatch(text, patch) {
+  const cur = parseObject(text, '內的設定')
+  for (const [k, v] of Object.entries(patch ?? {})) { if (v === null) delete cur[k]; else setOwn(cur, k, v) }
+  return JSON.stringify(cur)
+}
+
+export const WEB_SIGNED_OUT_EVENT = 'asn:web-signed-out'
+
+export const webStartupInfo = ({ signedIn, version }) => ({
+  node: '',
+  window_name: WEB_WINDOW_NAME,
+  window_name_custom: false,
+  old_names: [],
+  error: null,
+  needs_login: !signedIn,
+  can_skip_login: false,
+  last_login: null,
+  shot: false,
+  poll_ms: 120_000,
+  roster_ms: 60_000,
+  version,
+})
+
+export function createWebHost({ storage = undefined, openTab = openInNewTab, backend = null, base = '', fetchFn = undefined, releases = null, auth = null, version = '', download = triggerDownload } = {}) {
+  const listeners = new Map()
+  const on = (evt, fn) => {
+    if (!listeners.has(evt)) listeners.set(evt, new Set())
+    listeners.get(evt).add(fn)
+    return Promise.resolve(() => listeners.get(evt)?.delete(fn))
+  }
+  const emit = async (evt, payload) => { for (const fn of [...(listeners.get(evt) ?? [])]) fn(payload) }
+  const handlers = {
+    open_link: ({ url }) => {
+      if (!linkAllowed(url)) throw new Error(LINK_REFUSED)
+      if (!openTab(url)) throw new Error(POPUP_BLOCKED)
+    },
+    store_load: ({ name }) => { const all = readStore(storage); return hasOwn(all, name) ? all[name] : null },
+    store_save: ({ name, text }) => { writeStore(storage, { ...readStore(storage), [name]: String(text) }) },
+    startup_info: async () => { if (auth) await auth.boot(); return webStartupInfo({ signedIn: auth ? auth.status().signed_in : false, version }) },
+    auth_status: async () => { if (auth) await auth.boot(); const st = auth ? auth.status() : { signed_in: false, reason: '', failure: '' }; return { signed_in: st.signed_in, email: null, login_not_saved: false, notice: st.reason, failure: st.failure } },
+    auth_login: ({ provider }) => { if (!auth) throw webUnsupported(); return auth.login(provider) },
+    auth_logout: () => { if (!auth) throw webUnsupported(); return auth.logout() },
+    settings_patch: ({ name, patch }) => { const all = readStore(storage); writeStore(storage, { ...all, [name]: mergePatch(hasOwn(all, name) ? all[name] : undefined, patch) }) },
+  }
+  const toBackend = async (cmd, args) => {
+    if (backend === null) throw webUnsupported()
+    const spec = WEB_BACKEND_COMMANDS[cmd]
+    if (spec) {
+      const body = spec.body ? spec.body(args) : undefined
+      let out
+      try { out = await backend.call(spec.action, { query: spec.query?.(args), body }) } catch (e) {
+        const mapped = spec.onError?.(e)
+        if (mapped) return mapped
+        throw e
+      }
+      return spec.reshape ? spec.reshape(out) : out
+    }
+    const deps = { backend, base, fetchFn }
+    if (cmd === 'site_releases') { if (!releases) throw webUnsupported(); return releases({ force: args.force === true }) }
+    if (cmd === 'relay_group') { const { action, body } = groupRequest(args); return backend.call(action, { body }) }
+    if (cmd === 'relay_send_attachment') return sendAttachment(deps, args.payload, { sendBody })
+    if (cmd === 'relay_attachment_fetch') return fetchAttachment(deps, args.id)
+    if (cmd === 'relay_attachment_save') return downloadAttachment(deps, args.id, { download })
+    const { mime, data } = await backend.bytes('tts', { body: ttsBody(args) })
+    return { mime: mime.startsWith('audio/') ? mime : 'audio/mpeg', audio: bytesBase64(data) }
+  }
+  if (auth) auth.onChange(() => { if (!auth.status().signed_in) void emit(WEB_SIGNED_OUT_EVENT, {}) })
+  return {
+    kind: 'web',
+    available: true,
+    hasEvent: true,
+    invoke: async (cmd, args) => {
+      if (!WEB_SUPPORTED_COMMANDS.includes(cmd)) throw webUnsupported()
+      if (!WEB_LOCAL_COMMANDS.includes(cmd)) return toBackend(cmd, args ?? {})
+      return handlers[cmd](args ?? {})
+    },
+    listen: on,
+    listenOwn: on,
+    emit,
+    emitTo: (_target, evt, payload) => emit(evt, payload),
+    window: null,
+  }
+}

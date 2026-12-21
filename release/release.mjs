@@ -6,6 +6,7 @@ import { buildLatestJson, fail, installerName, installerUrl, makeNodeRun, parseA
 import { changelogPath, readChangelog, readVersion, requireSmokeGate, siteUpdateDir } from './release-files.mjs'
 import { ensureWezTerm, requireWezTermBundled } from '../build/fetch-wezterm.mjs'
 import { root } from '../build/lib/root.mjs'
+import { nextVersion } from './version_line.mjs'
 
 const siteUpdate = siteUpdateDir(root)
 
@@ -14,11 +15,10 @@ const { skip: skipSmoke, rest: releaseArgv } = splitSkipFlag(process.argv.slice(
 try { opts = parseArgs(releaseArgv) } catch (e) { fail(e.message) }
 
 const changelogFile = changelogPath(root)
-const today = () => new Date().toLocaleDateString('sv-SE') // yyyy-mm-dd（本機日期）
+const today = () => new Date().toLocaleDateString('sv-SE')
 
-// --print-notes：只印這版會用的更新說明就結束（不 bump、不打包、不讀金鑰）
 if (opts.printNotes) {
-  const nextVer = opts.dryRun || opts.noBump ? readVersion(root) : readVersion(root).replace(/\d+$/, n => String(Number(n) + 1))
+  const nextVer = opts.dryRun || opts.noBump ? readVersion(root) : nextVersion(readVersion(root))
   console.log(resolveNotes({ arg: opts.notes, changelog: readChangelog(root), version: nextVer, date: today() }).notes)
   process.exit(0)
 }

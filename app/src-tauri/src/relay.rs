@@ -106,6 +106,7 @@ pub struct Relay {
     ui_inbox_ms: AtomicU64,
     started_ms: u64,
     spool: Mutex<Vec<Value>>,
+    presence_kind: std::sync::OnceLock<&'static str>,
     #[cfg(desktop)]
     presence_link: presence_state::Link,
 }
@@ -115,7 +116,11 @@ const SPOOL_MAX: usize = 500;
 const SPOOL_FILE: &str = "window-spool.json";
 
 impl Relay {
-
+    pub fn set_presence_kind(&self, kind: &'static str) {
+        if self.presence_kind.set(kind).is_err() {
+            self.log_line(&format!("presence kind already set, ignoring {kind}"));
+        }
+    }
 }
 
 #[cfg(test)]
@@ -139,6 +144,8 @@ pub(crate) mod entry_tests;
 #[cfg(test)]
 mod presence_token_tests;
 #[cfg(test)]
+mod presence_kind_5653_tests;
+#[cfg(test)]
 mod presence_state_tests;
 
 pub type CapsSource = std::sync::Arc<dyn Fn() -> Option<Value> + Send + Sync>;
@@ -161,7 +168,7 @@ pub use self::presence_loop::{presence_loop, refuse_remote_requests, spawn_headl
 #[cfg(desktop)]
 pub(crate) use self::presence_state::presence_jitter;
 #[allow(unused_imports)]
-pub use self::bodies::{merge_caps, FG_TTL_MS, PRESENCE_PSM_MAX, build_ack_body, build_history_body, build_presence_body, build_presence_body_fg, build_send_body, build_sent_status_body, build_set_name_body, build_succeed_body, build_window_rename_body, clean_presence_psm, inbox_action, normalize_presence_status, partner_sync_unsupported, pending_window_renames, platform_name, push_token_ok, set_name_unsupported, valid_before, valid_partner_id, with_before, with_partner_id, without_person};
+pub use self::bodies::{merge_caps, FG_TTL_MS, PRESENCE_PSM_MAX, build_ack_body, build_history_body, build_presence_body, build_presence_body_fg, build_send_body, build_sent_status_body, build_set_name_body, build_succeed_body, build_window_rename_body, clean_presence_psm, inbox_action, is_person_alias, normalize_presence_status, partner_sync_unsupported, pending_window_renames, platform_name, push_token_ok, set_name_unsupported, valid_before, valid_partner_id, with_before, with_partner_id, without_person};
 #[allow(unused_imports)]
 use self::builders::{LAUNCH_NAME_HINT, acct_node_ok, group_node_agent, group_room, group_seed, is_uuid_str, launch_model_field, launch_pi_fields, valid_room_agent, valid_window_key, window_keys};
 #[allow(unused_imports)]

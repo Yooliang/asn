@@ -166,7 +166,7 @@ test('#5378 第三片：toast 頁殼保留，頁內沒有第二份預設值或�
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, e.name)
       if (e.isDirectory()) walk(full)
-      else if (e.name.endsWith('.css')) css.push([path.relative(UI, full), fs.readFileSync(full, 'utf8')])
+      else if (e.name.endsWith('.css')) css.push([path.relative(UI, full).split(path.sep).join('/'), fs.readFileSync(full, 'utf8')])
     }
   }
   walk(UI)
