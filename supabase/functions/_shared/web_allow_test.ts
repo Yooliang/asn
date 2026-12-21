@@ -121,7 +121,7 @@ Deno.test("網頁發起：只收認得的種類；有手機才敲門鈴與推播
   const f = fake({ asn_relay_web_allow_create: { id: ID, status: "pending", expires_at: "t", phones: [{ node: "ph1", bell_topic: "bell-ph1" }] } });
   const r = await handleWebAllowWeb(f.deps, { user: USER, sessionId: SESSION }, "web_allow_create", { kind: "type_text", target: { device: "pc1", window: "w" } });
   assertEquals(r.status, 200);
-  assertEquals(f.calls[0].args, { p_user: USER, p_session: SESSION, p_kind: "type_text", p_target: { device: "pc1", window: "w" } });
+  assertEquals(f.calls[0].args, { p_user: USER, p_session: SESSION, p_kind: "type_text", p_scope: { device: "pc1", window: "w" } });
   assertEquals(f.rung.map((x) => x.topic), ["bell-ph1"]);
   assertEquals(f.created, [ID]);
   const again = fake({ asn_relay_web_allow_create: { id: ID, status: "pending", existing: true, phones: [] } });

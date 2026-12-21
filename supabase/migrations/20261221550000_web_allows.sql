@@ -69,7 +69,7 @@ as $function$
     else null end;
 $function$;
 
-create or replace function relay.web_allow_target_ok(p_kind text, p_target jsonb) returns boolean
+create or replace function relay.web_allow_target_ok(p_kind text, p_scope jsonb) returns boolean
  language plpgsql immutable set search_path to ''
 as $function$
 declare
@@ -78,7 +78,7 @@ declare
   v_k text;
   v_v jsonb;
 begin
-  if p_target is null or jsonb_typeof(p_target) <> 'object' then
+  if p_scope is null or jsonb_typeof(p_scope) <> 'object' then
     return false;
   end if;
   v_keys := case p_kind
@@ -95,12 +95,12 @@ begin
   if v_keys is null then
     return false;
   end if;
-  select coalesce(array_agg(k order by k), '{}') into v_have from jsonb_object_keys(p_target) as k;
+  select coalesce(array_agg(k order by k), '{}') into v_have from jsonb_object_keys(p_scope) as k;
   if v_have <> (select array_agg(x order by x) from unnest(v_keys) as x) then
     return false;
   end if;
   foreach v_k in array v_keys loop
-    v_v := p_target -> v_k;
+    v_v := p_scope -> v_k;
     if v_k = 'recent' then
       if jsonb_typeof(v_v) <> 'number' or (v_v #>> '{}') !~ '^[0-9]{1,2}$' then return false; end if;
     elsif v_k = 'code_hash' then
@@ -115,10 +115,10 @@ begin
 end;
 $function$;
 
-create or replace function relay.web_allow_target_hash(p_target jsonb) returns text
+create or replace function relay.web_allow_target_hash(p_scope jsonb) returns text
  language sql immutable set search_path to ''
 as $function$
-  select encode(sha256(convert_to(p_target::text, 'utf8')), 'hex');
+  select encode(sha256(convert_to(p_scope::text, 'utf8')), 'hex');
 $function$;
 
 create or replace function relay.web_allow_log(p_id uuid, p_event text) returns void
@@ -149,7 +149,7 @@ as $function$
      and exists (select 1 from relay.asn_presence p where p.node = n.id and p.updated_at > now() - relay.online_window());
 $function$;
 
-create or replace function public.asn_relay_web_allow_create(p_user uuid, p_session uuid, p_kind text, p_target jsonb)
+create or replace function public.asn_relay_web_allow_create(p_user uuid, p_session uuid, p_kind text, p_scope jsonb)
  returns jsonb language plpgsql security definer set search_path to ''
 as $function$
 declare
@@ -165,7 +165,7 @@ declare
   v_last_fail timestamptz;
   v_row relay.web_allows;
 begin
-  if p_user is null or p_session is null or v_level is null or not relay.web_allow_target_ok(p_kind, p_target) then
+  if p_user is null or p_session is null or v_level is null or not relay.web_allow_target_ok(p_kind, p_scope) then
     return jsonb_build_object('error', 'bad_request');
   end if;
   select s.device_hash into v_dev from relay.web_sessions s where s.session_id = p_session and s.user_id = p_user;
@@ -174,7 +174,7 @@ begin
   end if;
   perform pg_advisory_xact_lock(hashtext('web_allow:' || p_user::text));
   perform relay.web_allow_sweep(p_user);
-  v_hash := relay.web_allow_target_hash(p_target);
+  v_hash := relay.web_allow_target_hash(p_scope);
 
   select * into v_row from relay.web_allows
    where user_id = p_user and web_session_id = p_session and kind = p_kind and target_hash = v_hash and status = 'pending'
@@ -218,13 +218,13 @@ begin
   v_exp := now() + make_interval(secs => (v_lim ->> 'ttl_seconds')::int);
   if jsonb_array_length(v_phones) = 0 then
     insert into relay.web_allows (user_id, web_session_id, device_hash, kind, level, target, target_hash, status, expires_at, decided_at, end_reason)
-      values (p_user, p_session, v_dev, p_kind, v_level, p_target, v_hash, 'phone_offline', v_exp, now(), 'phone_offline')
+      values (p_user, p_session, v_dev, p_kind, v_level, p_scope, v_hash, 'phone_offline', v_exp, now(), 'phone_offline')
       returning id into v_id;
     perform relay.web_allow_log(v_id, 'phone_offline');
     return jsonb_build_object('error', 'phone_offline', 'id', v_id);
   end if;
   insert into relay.web_allows (user_id, web_session_id, device_hash, kind, level, target, target_hash, expires_at)
-    values (p_user, p_session, v_dev, p_kind, v_level, p_target, v_hash, v_exp)
+    values (p_user, p_session, v_dev, p_kind, v_level, p_scope, v_hash, v_exp)
     returning id into v_id;
   perform relay.web_allow_log(v_id, 'created');
   return jsonb_build_object('id', v_id, 'status', 'pending', 'expires_at', v_exp, 'phones', v_phones);
@@ -329,7 +329,7 @@ begin
 end;
 $function$;
 
-create or replace function public.asn_relay_web_allow_consume(p_user uuid, p_session uuid, p_kind text, p_target jsonb)
+create or replace function public.asn_relay_web_allow_consume(p_user uuid, p_session uuid, p_kind text, p_scope jsonb)
  returns jsonb language plpgsql security definer set search_path to ''
 as $function$
 declare
@@ -337,13 +337,13 @@ declare
   v_hash text;
   v_id uuid;
 begin
-  if p_user is null or p_session is null or v_level is null or not relay.web_allow_target_ok(p_kind, p_target) then
+  if p_user is null or p_session is null or v_level is null or not relay.web_allow_target_ok(p_kind, p_scope) then
     return jsonb_build_object('error', 'not_allowed');
   end if;
   if not public.asn_relay_web_session_valid(p_session) then
     return jsonb_build_object('error', 'not_allowed');
   end if;
-  v_hash := relay.web_allow_target_hash(p_target);
+  v_hash := relay.web_allow_target_hash(p_scope);
   if v_level = 'B' then
     update relay.web_allows set status = 'used', used_at = now()
      where id = (select a.id from relay.web_allows a

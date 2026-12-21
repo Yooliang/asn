@@ -92,7 +92,7 @@ export async function handleWebAllowWeb(deps: WebAllowDeps, ctx: WebAllowWebCtx,
   if (action === "web_allow_create") {
     const kind = params?.kind;
     if (typeof kind !== "string" || !Object.hasOwn(PHONE_ALLOW_KINDS, kind)) return fail("bad_request");
-    const r = await call(deps, "asn_relay_web_allow_create", { p_user: ctx.user, p_session: ctx.sessionId, p_kind: kind, p_target: params.target ?? null });
+    const r = await call(deps, "asn_relay_web_allow_create", { p_user: ctx.user, p_session: ctx.sessionId, p_kind: kind, p_scope: params.target ?? null });
     if (isReply(r)) return r;
     const phones: { bell_topic?: unknown }[] = Array.isArray(r.data.phones) ? r.data.phones : [];
     for (const p of phones) if (typeof p?.bell_topic === "string") await deps.ring(p.bell_topic, { kind: "web_allow" });
