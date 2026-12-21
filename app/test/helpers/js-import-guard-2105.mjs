@@ -319,6 +319,7 @@ export const stripHtmlComments = (text, maskCss) => {
   }
   return parts.join('')
 }
+export const stripCodeComments = (text, maskCss) => /^\s*</.test(text) ? stripHtmlComments(text, maskCss) : stripJsComments(text)
 export const boundNames = tokens => {
   const bound = new Set(), value = i => tokens[i]?.value, kind = i => tokens[i]?.kind
   const matching = start => {
