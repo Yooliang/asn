@@ -1,6 +1,9 @@
 export const LINE_PREFIX = 'release/'
+export const ABANDONED_PREFIX = 'refs/heads/release-abandoned/'
+export const abandonedRef = version => `${ABANDONED_PREFIX}${version}`
 
 export const TAG_VERSION_RE = /^(?:android-|linux-)?v([0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4})$/
+export const taggedVersions = tags => [...new Set([...tags.keys()].map(t => TAG_VERSION_RE.exec(t)?.[1]).filter(Boolean))]
 
 export const lineRefOfTag = tag => {
   const m = TAG_VERSION_RE.exec(String(tag ?? ''))
