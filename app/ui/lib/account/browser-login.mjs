@@ -1,0 +1,76 @@
+export const BROWSER_LOGIN_PROVIDERS = Object.freeze(['google', 'github'])
+export const BROWSER_LOGIN_STASH = 'asnBrowserLogin'
+
+const b64u = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+const rand = (n, random) => b64u(random.getRandomValues(new Uint8Array(n)))
+
+export const newVerifier = (random = globalThis.crypto) => rand(32, random)
+export const newState = (random = globalThis.crypto) => rand(16, random)
+
+export async function challengeOf(verifier, subtle = globalThis.crypto.subtle) {
+  return b64u(new Uint8Array(await subtle.digest('SHA-256', new TextEncoder().encode(verifier))))
+}
+
+export const returnUrl = (origin, pathname, state) => `${origin}${pathname}?state=${state}`
+
+export function buildAuthorizeUrl({ base, provider, state, challenge, redirect }) {
+  if (!BROWSER_LOGIN_PROVIDERS.includes(provider)) return null
+  return `${base}/auth/v1/authorize?provider=${provider}&redirect_to=${encodeURIComponent(redirect)}&code_challenge=${challenge}&code_challenge_method=s256`
+}
+
+export function buildTokenRequest({ base, anon, authCode, verifier }) {
+  return {
+    url: `${base}/auth/v1/token?grant_type=pkce`,
+    init: { method: 'POST', headers: { apikey: anon, 'content-type': 'application/json' }, body: JSON.stringify({ auth_code: authCode, code_verifier: verifier }) },
+  }
+}
+
+export function tokensFromReply(status, body, now = Date.now()) {
+  const access = body?.access_token
+  if (status !== 200 || typeof access !== 'string' || access === '') return null
+  const refresh = typeof body.refresh_token === 'string' ? body.refresh_token : ''
+  const seconds = Number.isFinite(body.expires_in) && body.expires_in > 0 ? body.expires_in : 3600
+  return { access, refresh, expiresAt: now + seconds * 1000 }
+}
+
+function same(a, b) {
+  if (a.length !== b.length) return false
+  let d = 0
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i)
+  return d === 0
+}
+
+const warn = (what, e) => console.warn('[ASN] 瀏覽器登入' + what, String(e?.message ?? e))
+
+export function takeStash(storage) {
+  let raw = null
+  try { raw = storage.getItem(BROWSER_LOGIN_STASH) } catch (e) { warn('暫存讀不到', e) }
+  try { storage.removeItem(BROWSER_LOGIN_STASH) } catch (e) { warn('暫存刪不掉', e); return null }
+  try { const v = JSON.parse(raw); return v && typeof v.v === 'string' && typeof v.s === 'string' ? v : null } catch (e) { warn('暫存格式不對', e); return null }
+}
+
+export async function startBrowserLogin({ base, provider, storage, origin, pathname, random = globalThis.crypto, subtle = globalThis.crypto.subtle }) {
+  const verifier = newVerifier(random)
+  const state = newState(random)
+  const url = buildAuthorizeUrl({ base, provider, state, challenge: await challengeOf(verifier, subtle), redirect: returnUrl(origin, pathname, state) })
+  if (!url) return null
+  storage.setItem(BROWSER_LOGIN_STASH, JSON.stringify({ v: verifier, s: state }))
+  return url
+}
+
+export async function finishBrowserLogin({ base, anon, storage, search, fetchFn, now = Date.now() }) {
+  const params = new URLSearchParams(search)
+  const state = params.get('state') || ''
+  const authCode = params.get('code') || ''
+  if (state === '' && authCode === '') return { ok: false, code: 'none' }
+  const stash = takeStash(storage)
+  if (!stash || state === '' || !same(stash.s, state)) return { ok: false, code: 'state' }
+  if (authCode === '') return { ok: false, code: 'denied' }
+  const req = buildTokenRequest({ base, anon, authCode, verifier: stash.v })
+  let res
+  try { res = await fetchFn(req.url, req.init) } catch (e) { warn('換權杖連不上', e); return { ok: false, code: 'network' } }
+  let body = null
+  try { body = await res.json() } catch (e) { warn('換權杖回覆讀不懂', e) }
+  const tokens = tokensFromReply(res.status, body, now)
+  return tokens ? { ok: true, ...tokens } : { ok: false, code: 'token' }
+}
