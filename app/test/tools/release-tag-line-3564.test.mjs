@@ -5,11 +5,12 @@ import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { releaseTag, FILES, COMMIT_PATHS, PINS_PATH, WEZTERM_WORKFLOW, TAG_PREFIX, nextPatch } from '../../../release/release-tag.mjs'
+import { releaseTag, FILES, COMMIT_PATHS, PINS_PATH, WEZTERM_WORKFLOW, TAG_PREFIX } from '../../../release/release-tag.mjs'
+import { nextVersion } from '../../../release/version_line.mjs'
 
 const REPO = fileURLToPath(new URL('../../../', import.meta.url))
 const CUR = JSON.parse(fs.readFileSync(path.join(REPO, FILES.packageJson), 'utf8')).version
-const NEXT = nextPatch(CUR)
+const NEXT = nextVersion(CUR)
 const LINE = `release/${NEXT}`
 const TAGS = [`v${NEXT}`, `linux-v${NEXT}`, `android-v${NEXT}`]
 const RULES = [{ glob: 'app/ui/**', platforms: ['desktop', 'linux', 'android'] }]

@@ -1,7 +1,7 @@
 import { mentionedIssues } from './lib.mjs';
 
 const EVERY_MS = 5 * 60_000;
-const MILESTONE = 98;
+const MILESTONE = 102;
 const MAX_PAGES = 60;
 
 const ISSUES = `issues(states:OPEN,first:100,after:$issues){pageInfo{hasNextPage endCursor} nodes{
@@ -52,7 +52,7 @@ export function createMilestone({ graphql, load, save, log }) {
       last = { issues: next.issues, done: next.done, merged: merged.prs, at: now };
       await save(merged);
     } catch (e) {
-      log('ERROR', `0.3 進度讀不到，沿用上次的：${e.message}`);
+      log('ERROR', `0.4 進度讀不到，沿用上次的：${e.message}`);
     }
     return last;
   };
