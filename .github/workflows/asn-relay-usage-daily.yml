@@ -29,6 +29,7 @@ jobs:
           ASN_RELAY_WORKER_NAME: ${{ vars.ASN_RELAY_WORKER_NAME }}
           ASN_RELAY_DAILY_THRESHOLD: ${{ vars.ASN_RELAY_DAILY_THRESHOLD }}
         run: |
+          set +e
           set -uo pipefail
           line="$(node ci/relay-usage-daily.mjs)"
           code=$?

@@ -90,3 +90,17 @@ test('#5115 workflow：每天台北 00:30 跑、金鑰只從 secret 讀、異常
   assert.match(workflow, /gh issue comment 5115/)
   assert.match(workflow, /node ci\/relay-usage-daily\.mjs/)
 })
+
+test('#5115 workflow：node 回非 0 也走得到留言，set +e 釘在 node 前且不被 -e 蓋掉', () => {
+  const raw = fs.readFileSync(new URL(`../../../${FILE}`, import.meta.url), 'utf8')
+  const lines = raw.split('\n').map(line => line.trim())
+  const setPlusE = lines.indexOf('set +e')
+  const nodeLine = lines.findIndex(line => line.includes('node ci/relay-usage-daily.mjs'))
+  assert.ok(setPlusE >= 0 && setPlusE < nodeLine, 'set +e 要在 node 之前，GitHub 預設 bash -e 才不會在 node 回非 0 時整步結束')
+  assert.equal(lines[nodeLine], 'line="$(node ci/relay-usage-daily.mjs)"', 'node 那行不准加 || true 之類把結束碼吞掉的寫法')
+  assert.equal(lines[nodeLine + 1], 'code=$?', 'code 要緊貼 node 那行，中間插指令會蓋掉結束碼')
+  assert.ok(lines.findIndex(line => line.includes('gh issue comment 5115')) > nodeLine, '留言要在 node 之後')
+  assert.ok(!lines.some(line => /^set\s+-[a-z]*e/.test(line) || line.includes('errexit')), '不准再開 -e／errexit 蓋掉 set +e')
+  assert.ok(lines.includes('shell: bash'), 'shell 恰釘 bash，不帶 -e 參數')
+  assert.ok(!lines.some(line => /^shell:/.test(line) && line !== 'shell: bash'), 'shell 不准改成帶 -e 的寫法')
+})
