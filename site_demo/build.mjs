@@ -1,17 +1,15 @@
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { eachFlag } from '../build/lib/cli-flags.mjs'
 import { writeFileDeep } from '../build/lib/file-out.mjs'
 import { isMainScript, repoRoot } from '../build/lib/root.mjs'
-import { clearAdsIn } from './lib/ads.mjs'
-import { listFiles, renameTree, scanTree } from './lib/files.mjs'
+import { clearAdsIn } from '../build/lib/clear-ads.mjs'
+import { listFiles } from '../build/lib/scan-files.mjs'
+import { buildSite, readWithRef } from '../build/lib/site-build.mjs'
 import { loadNameRules } from './lib/local-names.mjs'
 import { pageShimSource } from './lib/page-shim.mjs'
 import { previewPage } from './lib/pages.mjs'
 import { DEFAULT_TABLE, DEMO, SCREENS, VIEWS } from './lib/screens.mjs'
-import { runPrep, stageSource } from './lib/source.mjs'
 
 const webDir = path.dirname(fileURLToPath(import.meta.url))
 export const DIST = path.join(webDir, 'dist')
@@ -70,47 +68,26 @@ const writeCatalog = ({ parts, out, screens, demo }) => {
   writeFileDeep(path.join(out, 'screens.js'), `export const SKINS = ${JSON.stringify(skins)}\nexport const VIEWS = ${JSON.stringify(VIEWS)}\nexport const SCREENS = ${JSON.stringify(screens, null, 1)}\nexport const DEMO = ${JSON.stringify(demo)}\n`)
 }
 
-// names＝{ renames, forbidden }（沒給就讀本機換名表，沒有本機換名表就只做通用檢查）；檢查沒過就丟錯，out 不會有東西
-export const buildPreview = async ({ repo = repoRoot, out = DIST, ref = '', prep = true, names = null, log = console.log } = {}) => {
-  fs.rmSync(out, { recursive: true, force: true })   // 失敗時不可以留著上一次的 dist 讓人部署出去
-  const rules = names ?? await loadNameRules({ log })
-  const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-web-'))
-  try {
-    if (prep) runPrep(repo)
-    stageSource({ repo, ref, into: staging })
+export const buildPreview = async ({ repo = repoRoot, out = DIST, ref = '', prep = true, names = null, log = console.log } = {}) => buildSite({
+  repo, out, ref, prep,
+  tmpName: 'asn-web-',
+  loadRules: async () => names ?? await loadNameRules({ log }),
+  write: async ({ staging, built }) => {
     const parts = await loadParts(staging)
     const ui = path.join(staging, 'app', 'ui')
-    const built = path.join(staging, 'dist')
     copyUi(ui, path.join(built, 'app'))
-    clearAdsIn(path.join(built, 'app'))   // 廣告區塊在頁面上已拿掉；廣告資料也一律清空，不原樣放上預覽站
+    clearAdsIn(path.join(built, 'app'))
     const wanted = SCREENS.filter(s => !s.needs || fs.existsSync(path.join(ui, s.needs)))
     for (const s of SCREENS.filter(x => !wanted.includes(x))) log(`略過「${s.title}」：這一版畫面還沒有這個功能`)
     const screens = wanted.map(screen => ({ id: screen.id, title: screen.title, states: screen.states.map(state => writeState({ parts, ui, out: built, screen, state })) }))
     writeCatalog({ parts, out: built, screens, demo: writeDemo({ parts, ui, out: built }) })
-    renameTree(built, rules.renames)
-    const hits = scanTree(built, rules.forbidden)
-    if (hits.length) throw new Error(`輸出裡還有不該出現的字，沒有產出 dist（共 ${hits.length} 處）：\n${hits.slice(0, 40).join('\n')}`)
-    fs.cpSync(built, out, { recursive: true })
     return { screens }
-  } finally {
-    fs.rmSync(staging, { recursive: true, force: true })
-  }
-}
-
-const readRef = argv => {
-  const refs = []
-  eachFlag(argv, (flag, value, raw) => {
-    const ref = flag === '--with' ? value() : ''
-    if (!ref) throw new Error(`看不懂的參數：${raw}（用法：node site_demo/build.mjs [--with <分支>]）`)
-    refs.push(ref)
-  })
-  if (refs.length > 1) throw new Error('--with 一次只收一支分支')
-  return refs[0] ?? ''
-}
+  },
+})
 
 if (isMainScript(import.meta.url)) {
   try {
-    const { screens } = await buildPreview({ ref: readRef(process.argv.slice(2)) })
+    const { screens } = await buildPreview({ ref: readWithRef(process.argv.slice(2), 'node site_demo/build.mjs [--with <分支>]') })
     console.log(`建好了：${DIST}（${screens.length} 個畫面、${screens.reduce((n, s) => n + s.states.length, 0)} 個狀態）`)
   } catch (e) {
     console.error(e.message)
