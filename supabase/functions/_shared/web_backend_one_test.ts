@@ -28,8 +28,8 @@ function presenceRig(result: { data?: unknown; error?: unknown } = { data: { ok:
   return { deps: { rpc }, calls };
 }
 
-Deno.test("#4384 放行清單：原本 24 個加這張的 13 個，不多不少；attach_sweep、account_flags 照舊禁止", () => {
-  assertEquals([...WEB_ALLOWED_ACTIONS].sort(), [...BASE, ...ADDED].sort());
+Deno.test("#4384 放行清單：原本 24 個加這張的 13 個，再加 #4397 丁版的 B、C 級，不多不少；attach_sweep、account_flags 照舊禁止", () => {
+  assertEquals([...WEB_ALLOWED_ACTIONS].sort(), [...BASE, ...ADDED, ...WEB_ACTION_LEVELS.B, ...WEB_ACTION_LEVELS.C].sort());
   for (const a of ["attach_sweep", "account_flags"]) {
     assert(WEB_DENIED_ACTIONS.has(a) && !WEB_ALLOWED_ACTIONS.has(a), a);
     assert(WEB_ACTION_LEVELS.D.includes(a), a + " 是 D 級");
