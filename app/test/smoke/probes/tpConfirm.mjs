@@ -9,14 +9,13 @@ export const tpConfirmProbeSource = () => `(async () => {
   try {
   ${SLEEP_JS}
   ${pollJs('waitFor', 80)}
-  const core = globalThis.__TAURI__.core, orig = core.invoke;
   let waiting = true;
-  core.invoke = async (cmd, args) => {
+  window.__smokeAround.push(async (cmd, args, next) => {
     if (cmd === 'term_list') return ${JSON.stringify(ROWS)};
     if (cmd === 'term_status') return waiting ? { state: 'waiting_user', prompt: ${JSON.stringify(PROMPT)} } : { state: 'idle' };
     if (cmd === 'term_read') return { lines: [] };
-    return orig(cmd, args);
-  };
+    return next(cmd, args);
+  });
   const plus = await waitFor(() => document.querySelector('.plus-btn[aria-label*="終端等你回答"]'));
   if (!plus) return { ok: false, why: '「＋」沒有顯示有終端等你回答' };
   plus.click();
