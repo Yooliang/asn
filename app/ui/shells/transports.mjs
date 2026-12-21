@@ -36,7 +36,7 @@ const unsupportedSet = Object.freeze({
   launch: unsupportedGroup(TRANSPORT_METHODS.launch),
   models: unsupportedGroup(TRANSPORT_METHODS.models),
   accountAuth: Object.freeze({ ...unsupportedGroup(TRANSPORT_METHODS.accountAuth), supported: () => false }),
-  photo: Object.freeze({ ...unsupportedGroup(TRANSPORT_METHODS.photo), fetch: photoApi.fetch }),
+  photo: Object.freeze({ ...unsupportedGroup(TRANSPORT_METHODS.photo), fetch: photoApi.fetch, save: photoApi.save }),
 })
 
 export const DEFAULT_IMPLS = Object.freeze({

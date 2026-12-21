@@ -2,7 +2,7 @@ import { isPartnerId } from '../partner-id.mjs'
 import { bad, nodeOf, idList, object, sendBody, historyBody, readSyncBody, roomReadQuery, roomPostBody, ACK_MAX, STATUS_MAX } from './web-requests.mjs'
 
 export const WEB_LOCAL_COMMANDS = Object.freeze(['open_link', 'store_load', 'store_save', 'settings_patch'])
-export const WEB_CUSTOM_COMMANDS = Object.freeze(['relay_group', 'relay_send_attachment', 'relay_attachment_fetch', 'tts_speak', 'site_releases'])
+export const WEB_CUSTOM_COMMANDS = Object.freeze(['relay_group', 'relay_send_attachment', 'relay_attachment_fetch', 'relay_attachment_save', 'tts_speak', 'site_releases'])
 
 export const WEB_BACKEND_COMMANDS = Object.freeze({
   relay_list: { action: 'list' },
@@ -48,7 +48,7 @@ export const WEB_UNSUPPORTED_COMMANDS = Object.freeze([
   'log_report_preview', 'log_report_send', 'main_layout', 'main_visible', 'model_switch_query', 'model_switch_run', 'openDownloads', 'open_chat', 'open_machine_log_dir',
   'open_panel', 'open_ui_log', 'open_url', 'open_windows', 'partner_ask_choose', 'partner_ask_offer', 'partner_launch_local', 'partner_notices', 'partner_notices_active',
   'partner_repo', 'perm_req_decide', 'perm_req_list', 'perm_req_reply', 'pi_models', 'pi_providers', 'pi_setup_install', 'pi_setup_remove', 'pi_setup_status',
-  'quit_app', 'quota_minimax_add', 'quota_minimax_remove', 'quota_readers_get', 'quota_readers_set', 'quota_share_create', 'quota_share_revoke', 'relaunch', 'relay_attachment_open', 'relay_attachment_reveal', 'relay_attachment_save', 'relay_attachment_saved_record', 'relay_attachment_saved_state', 'relay_device_replace', 'relay_device_replace_candidates', 'relay_device_replace_dismiss', 
+  'quit_app', 'quota_minimax_add', 'quota_minimax_remove', 'quota_readers_get', 'quota_readers_set', 'quota_share_create', 'quota_share_revoke', 'relaunch', 'relay_attachment_open', 'relay_attachment_reveal', 'relay_attachment_saved_record', 'relay_attachment_saved_state', 'relay_device_replace', 'relay_device_replace_candidates', 'relay_device_replace_dismiss', 
   'relay_launch', 'relay_launch_cancel', 'relay_launchers', 'relay_log_paths', 'relay_partner_archive', 'relay_partner_op',
   'relay_partner_ops', 'relay_partner_usage_since', 'relay_set_avatar',
   'secret_req_pending', 'secret_req_reply', 'self_window_default', 'self_window_register', 'set_close_to_tray', 'set_foreground', 'set_frame', 'set_now_playing',
