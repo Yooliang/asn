@@ -5,6 +5,7 @@
   "path": "/i/",
   "hosts": ["myasn.app", "www.myasn.app", "asnmessenger.web.app"],
   "link": "https://myasn.app/i/",
+  "liff": { "origin": "https://liff.line.me/", "path": "/i/", "_說明": "#4392：邀請 LINE 用戶的連結 https://liff.line.me/〈LIFF ID〉/i/〈碼〉，只有後台組（groups.ts 的 liffInviteBase，LIFF ID 讀環境變數 ASN_LIFF_ID），碼的格式同 code；LIFF 頁（#4409）解析。電腦版、手機、官網不解析這種連結。" },
   "cases": [
     { "in": "asn://invite/AbCdEf0123456789_-xyz", "kind": "code", "code": "AbCdEf0123456789_-xyz" },
     { "in": "https://myasn.app/i/AbCdEf0123456789_-xyz", "kind": "code", "code": "AbCdEf0123456789_-xyz" },
