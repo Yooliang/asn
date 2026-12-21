@@ -53,6 +53,17 @@ export const AsnSegmented = {
   template: `<span class="asn-segmented" role="radiogroup" :aria-label="label"><button v-for="o in items" :key="o.value" type="button" class="asn-btn asn-seg" :class="{ 'is-on': o.checked }" role="radio" :aria-checked="o.checked ? 'true' : 'false'" :data-value="o.value" :disabled="o.disabled" :title="o.title || null" @click="pick(o.value)">{{ o.label }}</button></span>`,
 }
 
+export const AsnIconSegmented = {
+  name: 'AsnIconSegmented',
+  props: {
+    options: { type: Array, default: () => [] },
+    value: { type: String, default: '' },
+    label: { type: String, default: '' },
+  },
+  emits: ['pick'],
+  template: `<span class="asn-icon-seg" role="group" :aria-label="label"><button v-for="o in options" :key="o.value" type="button" class="asn-btn asn-iseg" :class="{ 'is-on': o.value === value }" :aria-pressed="o.value === value ? 'true' : 'false'" :aria-label="o.label" :title="o.label" :data-value="o.value" @click="$emit('pick', o.value)"><slot name="icon" :option="o"></slot></button></span>`,
+}
+
 export const AsnActions = {
   name: 'AsnActions',
   template: `<div class="asn-actions"><slot></slot></div>`,
@@ -204,4 +215,4 @@ export const AsnMoreMenu = {
   </span>`,
 }
 
-export const UI_KIT = Object.freeze({ AsnButton, AsnSegmented, AsnActions, AsnConfirm, AsnStatus, AsnNote, AsnMoreMenu })
+export const UI_KIT = Object.freeze({ AsnButton, AsnSegmented, AsnIconSegmented, AsnActions, AsnConfirm, AsnStatus, AsnNote, AsnMoreMenu })

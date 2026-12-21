@@ -1,6 +1,5 @@
 .m-ops:has(> .m-rl){position:fixed;z-index:var(--z-mask);inset:0;display:flex;flex-direction:column;justify-content:flex-end;background:var(--col-relogin-mask-bg)}
 .m-ops-panel.m-rl{display:flex;flex-direction:column;background:var(--panel);border-top:1px solid var(--line);box-shadow:0 -4px 16px var(--col-relogin-panel-shadow);box-sizing:border-box;width:100%;max-width:520px;margin-inline:auto;height:min(600px,92dvh);max-height:92dvh;overflow:hidden;gap:var(--sp-4);padding:var(--sp-3) 20px calc(20px + env(safe-area-inset-bottom,0px));border-radius:22px 22px 0 0}
-.m-rl-grip{flex:none;align-self:center;width:44px;height:5px;border-radius:3px;background:var(--line)}
 .m-rl-steps{flex:none;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}
 .m-rl-steps i{height:5px;border-radius:3px;background:var(--line)}
 .m-rl-steps i.on{background:var(--accent)}

@@ -60,7 +60,7 @@ async function setup(...urls) {
   const end = () => { m.unmount(); R.end(); delete globalThis.Terminal; setHost(originalHost) }
   return { m, opens, end }
 }
-const rows = m => m.findAll('.m-ops-item')
+const rows = m => m.findAll('.m-ops-item', m.document.body)
 const tapLong = async m => { await m.trigger(m.find('.m-term-login'), 'click'); await settle(m) }
 
 test('接線標記：list.html 掛了網址抽屜與 @urls-open，抽屜走共用外殼（不是手寫的 m-ops）', () => {
@@ -73,12 +73,12 @@ test('清單頁窄版：畫面上有兩個網址時按長鈕，升起抽屜、�
   const t = await setup(A, B)
   try {
     assert.equal(paneRef.value.urlRow.kind, 'many')
-    assertNoEl(t.m, '.m-ops', '還沒按之前抽屜沒開')
+    assertNoEl(t.m.document.body, '.m-ops', '還沒按之前抽屜沒開')
     await tapLong(t.m)
     assert.equal(narrowApi.urlsOpen, true)
-    assert.equal(t.m.find('.m-ops-h').textContent, '要開哪個連結？')
+    assert.equal(t.m.find('.m-ops-h', t.m.document.body).textContent, '要開哪個連結？')
     assert.deepEqual(rows(t.m).map(r => r.textContent), ['claude.ai/oauth/authorize', 'platform.claude.com/code/session_01AbCdEf'])
-    assert.equal(t.m.find('.m-ops-cancel').textContent, '取消')
+    assert.equal(t.m.find('.m-ops-cancel', t.m.document.body).textContent, '取消')
     assert.equal(R.nav.sheet, 'linkpick'); assert.equal(R.depth(), 2, '開抽屜多一筆記錄')
     assert.deepEqual(t.opens, [], '開抽屜不會開網址')
   } finally { t.end() }
@@ -93,7 +93,7 @@ test('點某一列：開的是那一個網址（走 open_link）、抽屜收起�
     assert.deepEqual(t.opens, [B])
     assert.equal(R.pending(), 1, '只叫退一筆')
     R.flush(); await settle(t.m)
-    assertNoEl(t.m, '.m-ops'); assert.deepEqual([R.nav.sheet, R.inChat(), R.depth()], ['', true, 1], '還在同一個對話')
+    assertNoEl(t.m.document.body, '.m-ops'); assert.deepEqual([R.nav.sheet, R.inChat(), R.depth()], ['', true, 1], '還在同一個對話')
   } finally { t.end() }
 })
 
@@ -101,12 +101,12 @@ test('取消鈕與系統返回鍵：只收抽屜、不開網址、留在對話',
   const t = await setup(A, B)
   try {
     await tapLong(t.m)
-    await t.m.trigger(t.m.find('.m-ops-cancel'), 'click')
+    await t.m.trigger(t.m.find('.m-ops-cancel', t.m.document.body), 'click')
     R.flush(); await settle(t.m)
-    assertNoEl(t.m, '.m-ops'); assert.deepEqual([R.nav.sheet, R.inChat(), R.depth()], ['', true, 1])
+    assertNoEl(t.m.document.body, '.m-ops'); assert.deepEqual([R.nav.sheet, R.inChat(), R.depth()], ['', true, 1])
     await tapLong(t.m)
     R.press(); await settle(t.m)
-    assertNoEl(t.m, '.m-ops'); assert.deepEqual([R.nav.sheet, R.inChat(), R.depth()], ['', true, 1])
+    assertNoEl(t.m.document.body, '.m-ops'); assert.deepEqual([R.nav.sheet, R.inChat(), R.depth()], ['', true, 1])
     assert.deepEqual(t.opens, [])
   } finally { t.end() }
 })
@@ -116,7 +116,7 @@ test('只有一個網址：按長鈕直接開、不升起抽屜', async () => {
   try {
     assert.equal(paneRef.value.urlRow.kind, 'one')
     await tapLong(t.m)
-    assertNoEl(t.m, '.m-ops'); assert.deepEqual(t.opens, [A]); assert.equal(R.depth(), 1)
+    assertNoEl(t.m.document.body, '.m-ops'); assert.deepEqual(t.opens, [A]); assert.equal(R.depth(), 1)
   } finally { t.end() }
 })
 

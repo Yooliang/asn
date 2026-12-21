@@ -410,3 +410,25 @@ fn done_標記_前綴要唯一_重複標記不重複寫() {
     assert_eq!(mark_done(d.path(), "bbbbbbbb", "T3").unwrap(), Some(B.to_string()));
     assert_eq!(done_ids(d.path()).len(), 2);
 }
+
+#[tokio::test]
+async fn _4927_收件匣模式門鈴拉信抵扣定時地板_原定時點不重拉_滿間隔才補拉() {
+    let d = tempfile::tempdir().unwrap();
+    let b = backend(|_| {}, 200);
+    let mut cfg = cfg_for(d.path(), "T");
+    cfg.poll_ms = 3_000;
+    let store = InboxStore::open(d.path()).unwrap();
+    let (wake, shutdown) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
+    let h = tokio::spawn(run_loop(relay(&b.fake.url()), store, cfg, Arc::new(BridgeLog::new(None)), wake.clone(), shutdown.clone()));
+    assert!(wait_until(|| b.fake.of("inbox").len() == 1).await, "啟動先收一次");
+    tokio::time::sleep(std::time::Duration::from_millis(1_500)).await;
+    wake.notify_one();
+    assert!(wait_until(|| b.fake.of("inbox").len() == 2).await, "門鈴收第二次");
+    tokio::time::sleep(std::time::Duration::from_millis(2_250)).await;
+    assert_eq!(b.fake.of("inbox").len(), 2, "門鈴剛拉完，原定時點不該再拉");
+    assert!(wait_until(|| b.fake.of("inbox").len() >= 3).await, "滿一個間隔後定時補拉");
+    tokio::time::sleep(std::time::Duration::from_millis(750)).await;
+    assert_eq!(b.fake.of("inbox").len(), 3, "定時拉完也要推滿間隔，不連環拉");
+    shutdown.notify_one();
+    tokio::time::timeout(std::time::Duration::from_secs(3), h).await.unwrap().unwrap();
+}

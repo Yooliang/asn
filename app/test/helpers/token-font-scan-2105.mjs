@@ -39,3 +39,25 @@ export function scanFont(css) {
     tokenUses: font.reduce((n, d) => n + (d.value.match(new RegExp(FS_VAR, 'g')) ?? []).length, 0),
   }
 }
+
+const kitScopes = css => {
+  const bare = maskCommentsAndStrings(css)
+  const scopes = {}
+  let depth = 0, start = 0, selector = ''
+  for (let i = 0; i < bare.length; i++) {
+    if (bare[i] === '{') { if (depth === 0) { selector = bare.slice(start, i).trim(); start = i + 1 } depth++ }
+    else if (bare[i] === '}') { depth--; if (depth === 0) { scopes[selector] = (scopes[selector] ?? '') + bare.slice(start, i); start = i + 1 } }
+  }
+  return scopes
+}
+const pickScope = (body, re) => Object.fromEntries([...(body ?? '').matchAll(re)].map(m => [m[1], m[2].trim()]))
+
+export const kitScopeDefs = css => {
+  const scopes = kitScopes(css)
+  return { root: pickScope(scopes[':root'], /(?:^|;)[ \t\n\r\f]*(--fs-[1-4])[ \t\n\r\f]*:([^;}]+)/g), mBody: pickScope(scopes['.m-body'], /(?:^|;)[ \t\n\r\f]*(--fs-[1-4])[ \t\n\r\f]*:([^;}]+)/g), spRoot: pickScope(scopes[':root'], /(?:^|;)[ \t\n\r\f]*(--sp-[1-5])[ \t\n\r\f]*:([^;}]+)/g) }
+}
+
+export const aliasScopeDefs = css => {
+  const scopes = kitScopes(css)
+  return { aliasRoot: pickScope(scopes[':root'], /(?:^|;)[ \t\n\r\f]*(--asn-fs(?:-s)?)[ \t\n\r\f]*:([^;}]+)/g), aliasMBody: pickScope(scopes['.m-body'], /(?:^|;)[ \t\n\r\f]*(--asn-fs(?:-s)?)[ \t\n\r\f]*:([^;}]+)/g) }
+}

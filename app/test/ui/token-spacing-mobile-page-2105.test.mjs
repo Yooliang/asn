@@ -5,8 +5,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadsKitCss } from '../helpers/kit-css-load.mjs'
 import { sheetLive } from '../helpers/sheet-live-2105.mjs'
-import { TOKENS, scan, spDefinitions, spacingTokenClasses, usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
-import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { TOKENS, maskCommentsAndStrings, scan, spDefinitions, spacingTokenClasses, usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
+import { boundNames, lexJs, stripHtmlComments, stripJsComments } from '../helpers/js-import-guard-2105.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
@@ -16,12 +16,12 @@ const boundText = (source, pattern, exact) => { const at = lexJs(source).masked.
 const topLevelOnly = css => { let out = '', depth = 0, atRule = false; for (let i = 0; i < css.length; i++) { const ch = css[i]; if (depth === 0 && ch === '@') atRule = true; if (ch === '{') { if (!atRule) out += ch; depth++ } else if (ch === '}') { depth--; if (depth === 0) { if (!atRule) out += ch; atRule = false } else if (!atRule) out += ch } else if (!atRule) out += ch } return out }
 const referencesMobilePage = (page, html) => /mobile-page\.css/i.test(decodeRefs(html).replace(/\\/g, '/').replace(/['"`+$\s{}]/g, '')) || sheetLive(page, decodePct(html).replace(/\smedia\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/\sdisabled(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*))?(?=[\s/>])/gi, ''), 'themes/base/mobile-page.css')
 
-const SCANNER_IMPORT = "import { TOKENS, scan, spDefinitions, spacingTokenClasses, usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
+const SCANNER_IMPORT = "import { TOKENS, maskCommentsAndStrings, scan, spDefinitions, spacingTokenClasses, usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
-const GUARD_IMPORT = "import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'"
+const GUARD_IMPORT = "import { boundNames, lexJs, stripHtmlComments, stripJsComments } from '../helpers/js-import-guard-2105.mjs'"
 const EXACT_IMPORTS = [SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT]
-const BANNED_NAMES = ['TOKENS', 'scan', 'spDefinitions', 'spacingTokenClasses', 'usesClass', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'stripComments', 'maskCommentsAndStrings', 'spacingDecls', 'varSpans', 'hardcodedPx', 'cssTrim', 'boundNames', 'lexJs']
+const BANNED_NAMES = ['TOKENS', 'scan', 'spDefinitions', 'spacingTokenClasses', 'usesClass', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'stripComments', 'maskCommentsAndStrings', 'spacingDecls', 'varSpans', 'hardcodedPx', 'cssTrim', 'boundNames', 'lexJs', 'stripHtmlComments', 'stripJsComments']
 const importViolations = source => {
   const { masked, tokens } = lexJs(source)
   const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -61,8 +61,8 @@ test('#2105 token 前提：kit.css 的間距變數值與畫面規範第五節一
 test('#2105 mobile-page 間距：宣告數恰釘 1 條、等於 token 值的寫死 px 歸零、token 用處恰 0 處、剩餘寫死 px 恰為實測零處，新增或換值要在同一張 PR 更新守門', () => {
   const found = scan(read('ui/themes/base/mobile-page.css'))
   assert.equal(found.decls.length, 1, `mobile-page.css 間距宣告應恰為實測 1 條，掃到 ${found.decls.length} 條，新增宣告（scroll 間距、非 px 單位都算）要在同一張 PR 更新這支守門`); assert.deepEqual(found.exact, [], 'padding／margin／gap 裡 4／8／12／16／24px 要改 var(--sp-1)～var(--sp-5)（畫面規範第五節）')
-  assert.match(topLevelOnly(read('ui/themes/base/mobile-page.css').replace(/\/\*[\s\S]*?\*\//g, '').replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '""')), /(?:^|})html,body\.m-body\{[^}]*margin:0;/, 'mobile-page.css 唯一間距宣告應恰在頂層 html,body.m-body 規則裡'); assert.deepEqual(found.decls, [{ prop: 'margin', value: '0' }], 'mobile-page.css 唯一間距宣告應恰為 html,body.m-body 的 margin:0，換值或新增都要在同一張 PR 更新這支守門')
-  assert.doesNotMatch('/* html,body.m-body{margin:0; */ .x{margin:0}'.replace(/\/\*[\s\S]*?\*\//g, ''), /(?:^|})html,body\.m-body\{[^}]*margin:0;/, '註釋裡的假規則不算選擇器命中'); assert.doesNotMatch('.x{content:"html,body.m-body{margin:0;"} .y{margin:0}'.replace(/"(?:\\.|[^"\\])*"/g, '""'), /(?:^|})html,body\.m-body\{[^}]*margin:0;/, '字串裡的假規則不算選擇器命中'); assert.doesNotMatch(topLevelOnly('@media print{.x{}html,body.m-body{margin:0;}}'), /(?:^|})html,body\.m-body\{[^}]*margin:0;/, '@media 包裹的規則不算頂層選擇器命中'); assert.doesNotMatch(topLevelOnly('@supports (display:grid){.x{}html,body.m-body{margin:0;}}'), /(?:^|})html,body\.m-body\{[^}]*margin:0;/, '@supports 包裹的規則不算頂層選擇器命中'); assert.equal(found.tokenUses, 0, `間距 token 用處應恰為實測 0 處，掃到 ${found.tokenUses} 處，遷移或新增要在同一張 PR 更新這支守門`)
+  assert.match(topLevelOnly(maskCommentsAndStrings(read('ui/themes/base/mobile-page.css'))), /(?:^|})html,body\.m-body\{[^}]*margin:0;/, 'mobile-page.css 唯一間距宣告應恰在頂層 html,body.m-body 規則裡'); assert.deepEqual(found.decls, [{ prop: 'margin', value: '0' }], 'mobile-page.css 唯一間距宣告應恰為 html,body.m-body 的 margin:0，換值或新增都要在同一張 PR 更新這支守門')
+  assert.doesNotMatch(maskCommentsAndStrings('/* html,body.m-body{margin:0; */ .x{margin:0}'), /(?:^|})html,body\.m-body\{[^}]*margin:0;/, '註釋裡的假規則不算選擇器命中'); assert.doesNotMatch(maskCommentsAndStrings('.x{content:"html,body.m-body{margin:0;"} .y{margin:0}'), /(?:^|})html,body\.m-body\{[^}]*margin:0;/, '字串裡的假規則不算選擇器命中'); assert.match(topLevelOnly(maskCommentsAndStrings('.a{content:"/*"}html,body.m-body{margin:0;} .b{content:"*/"}')), /(?:^|})html,body\.m-body\{[^}]*margin:0;/, 'CSS 字串裡的 /* 與 */ 不是註解，不准把中間的真規則剝掉'); assert.match(topLevelOnly(maskCommentsAndStrings(".a{content:'/*'}html,body.m-body{margin:0;} .b{content:'*/'}")), /(?:^|})html,body\.m-body\{[^}]*margin:0;/, 'CSS 單引號字串裡的 /* 與 */ 不是註解，不准把中間的真規則剝掉'); assert.doesNotMatch(topLevelOnly('@media print{.x{}html,body.m-body{margin:0;}}'), /(?:^|})html,body\.m-body\{[^}]*margin:0;/, '@media 包裹的規則不算頂層選擇器命中'); assert.doesNotMatch(topLevelOnly('@supports (display:grid){.x{}html,body.m-body{margin:0;}}'), /(?:^|})html,body\.m-body\{[^}]*margin:0;/, '@supports 包裹的規則不算頂層選擇器命中'); assert.equal(found.tokenUses, 0, `間距 token 用處應恰為實測 0 處，掃到 ${found.tokenUses} 處，遷移或新增要在同一張 PR 更新這支守門`)
   assert.deepEqual(found.px.map(d => d.px), [], 'mobile-page.css 間距寫死 px 應恰為實測零處，換值或新增都要在同一張 PR 更新這支守門')
 })
 
@@ -253,10 +253,10 @@ test('#2105 載入 mobile-page 的頁面都有載入定義 token 的 kit.css（m
   assert.equal(referencesMobilePage('pages/list/list.html', '<style>@import "../../themes/base/mobile\\2dpage.css"</style>'), true, 'CSS escape 的 @import 引用要被抓進清單')
   for (const fake of ['mobile\\u002dpage.css', 'mobile\\x2dpage.css', 'mobile\\u{2d}page.css', 'mobile\\-page.css', 'mobile-page\\.css', 'mobile&hyphen;page.css', 'mobile-page&period;css', 'mobile-&Tab;page.css', 'mobile-pag\te.css', "${'mobile-page'}.css"]) assert.equal(referencesMobilePage('pages/list/list.html', '<noscript><link rel="stylesheet" href="../../themes/base/' + fake + '"></noscript>'), true, '編碼引用要被抓進清單：' + fake)
   assert.equal(referencesMobilePage('pages/list/list.html', '<link rel="stylesheet" href="../../themes/base/mobile.css">'), false, '只引用 mobile.css 不算引用 mobile-page.css')
-  assert.doesNotMatch('<!-- <link id="narrow-phone-page-css" rel="stylesheet" href="../../themes/base/mobile-page.css" media="not all"> -->'.replace(/<!--[\s\S]*?-->/g, ''), /<link id="narrow-phone-page-css"/, 'HTML 註釋裡的假 link 不算命中'); assert.match(read('ui/pages/list/list.html').replace(/<!--[\s\S]*?-->/g, ''), /<link id="narrow-phone-page-css" rel="stylesheet" href="\.\.\/\.\.\/themes\/base\/mobile-page\.css" media="not all">/, 'mobile-page 在 list.html 應以 media=not all 掛著等 phone-css 啟用，改成直接啟用要在同一張 PR 更新這支守門')
+  assert.doesNotMatch(stripHtmlComments('<!-- <link id="narrow-phone-page-css" rel="stylesheet" href="../../themes/base/mobile-page.css" media="not all"> -->', maskCommentsAndStrings), /<link id="narrow-phone-page-css"/, 'HTML 註釋裡的假 link 不算命中'); assert.match(stripHtmlComments('<div title="<!--"><link id="narrow-phone-page-css" rel="stylesheet" href="../../themes/base/mobile-page.css" media="not all"><!-- -->', maskCommentsAndStrings), /<link id="narrow-phone-page-css"/, '屬性值裡的 <!-- 不是 HTML 註解，不准把後面的真 link 吞掉'); assert.match(stripHtmlComments('<script>const s = \'<!--\'</script><link id="narrow-phone-page-css" rel="stylesheet" href="../../themes/base/mobile-page.css" media="not all">', maskCommentsAndStrings), /<link id="narrow-phone-page-css"/, 'script 字串裡的 <!-- 不是 HTML 註解，不准把後面的真 link 吞掉'); assert.match(stripHtmlComments(read('ui/pages/list/list.html'), maskCommentsAndStrings), /<link id="narrow-phone-page-css" rel="stylesheet" href="\.\.\/\.\.\/themes\/base\/mobile-page\.css" media="not all">/, 'mobile-page 在 list.html 應以 media=not all 掛著等 phone-css 啟用，改成直接啟用要在同一張 PR 更新這支守門')
   const activators = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => /\.(?:mjs|js)$/i.test(f) && read(`ui/${f}`).includes('narrow-phone-page-css')).sort()
   assert.deepEqual(activators, ['lib/settings/phone-css.mjs'], '以 narrow-phone-page-css id 啟用 mobile-page 的 JS 清單變了，啟用端改名或移除要在同一張 PR 更新這支守門')
-  const phoneCssCode = read('ui/lib/settings/phone-css.mjs').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, ''); assert.doesNotMatch('/* export const NARROW_PHONE_PAGE_CSS_ID = \'narrow-phone-page-css\' */'.replace(/\/\*[\s\S]*?\*\//g, ''), /export const NARROW_PHONE_PAGE_CSS_ID/, '註釋裡的假常數不算命中'); assert.doesNotMatch(lexJs('const s = "export const NARROW_PHONE_PAGE_CSS_ID = 1"').masked, /export const NARROW_PHONE_PAGE_CSS_ID/, '字串裡的假常數不算命中'); assert.match(lexJs(phoneCssCode).masked, /export const NARROW_PHONE_PAGE_CSS_ID =/, 'phone-css 應真宣告啟用 id 常數'); assert.match(lexJs(phoneCssCode).masked, /const page = doc\?\.getElementById\?\.\(NARROW_PHONE_PAGE_CSS_ID\)/, 'phone-css 應真以啟用 id 抓 link'); assert.equal(boundText(phoneCssCode, /export const NARROW_PHONE_PAGE_CSS_ID =/, "export const NARROW_PHONE_PAGE_CSS_ID = 'narrow-phone-page-css'\n"), true, 'phone-css 的啟用 id 常數值應恰為 narrow-phone-page-css（綁 masked 真宣告位置驗值，字串假值不算），改值要在同一張 PR 更新這支守門'); assert.equal(boundText("export const NARROW_PHONE_PAGE_CSS_ID = 'evil-id'\nconst s = \"export const NARROW_PHONE_PAGE_CSS_ID = 'narrow-phone-page-css'\"", /export const NARROW_PHONE_PAGE_CSS_ID =/, "export const NARROW_PHONE_PAGE_CSS_ID = 'narrow-phone-page-css'\n"), false, '真常數改值加字串假值不算命中'); assert.equal(boundText("export const NARROW_PHONE_PAGE_CSS_ID = 'narrow-phone-page-css' + '-evil'\n", /export const NARROW_PHONE_PAGE_CSS_ID =/, "export const NARROW_PHONE_PAGE_CSS_ID = 'narrow-phone-page-css'\n"), false, '常數值後接續拼接不算命中'); assert.equal(boundText(phoneCssCode, /const page = doc\?\.getElementById\?\.\(NARROW_PHONE_PAGE_CSS_ID\)/, "const page = doc?.getElementById?.(NARROW_PHONE_PAGE_CSS_ID)\n  if (page) page.media = on ? 'all' : 'not all'\n"), true, 'phone-css 應以 narrow-phone-page-css id 切換 media 啟用 mobile-page（綁 masked 真宣告位置驗邏輯，字串假邏輯不算），啟用邏輯改掉要在同一張 PR 更新這支守門'); assert.equal(boundText("const page = doc?.getElementById?.(NARROW_PHONE_PAGE_CSS_ID)\n  if (page) page.media = 'not all'\nconst s = \"const page = doc?.getElementById?.(NARROW_PHONE_PAGE_CSS_ID)\\n  if (page) page.media = on ? 'all' : 'not all'\"", /const page = doc\?\.getElementById\?\.\(NARROW_PHONE_PAGE_CSS_ID\)/, "const page = doc?.getElementById?.(NARROW_PHONE_PAGE_CSS_ID)\n  if (page) page.media = on ? 'all' : 'not all'\n"), false, '真邏輯改掉加字串假邏輯不算命中'); assert.equal(boundText("const page = doc?.getElementById?.(NARROW_PHONE_PAGE_CSS_ID)\n  if (page) page.media = on ? 'all' : 'not all', page.media = 'not all'\n", /const page = doc\?\.getElementById\?\.\(NARROW_PHONE_PAGE_CSS_ID\)/, "const page = doc?.getElementById?.(NARROW_PHONE_PAGE_CSS_ID)\n  if (page) page.media = on ? 'all' : 'not all'\n"), false, '啟用邏輯後接逗號覆寫不算命中')
+  const phoneCssCode = stripJsComments(read('ui/lib/settings/phone-css.mjs')); assert.doesNotMatch(stripJsComments('/* export const NARROW_PHONE_PAGE_CSS_ID = \'narrow-phone-page-css\' */'), /export const NARROW_PHONE_PAGE_CSS_ID/, '註釋裡的假常數不算命中'); assert.match(lexJs(stripJsComments('const s = "//"; export const NARROW_PHONE_PAGE_CSS_ID = 1')).masked, /export const NARROW_PHONE_PAGE_CSS_ID/, 'JS 字串裡的 // 不是註解，不准把同行後面的真宣告剝掉'); assert.match(lexJs(stripJsComments('const s = "/*"; export const NARROW_PHONE_PAGE_CSS_ID = 1; const t = "*/"')).masked, /export const NARROW_PHONE_PAGE_CSS_ID/, 'JS 字串裡的 /* 與 */ 不是註解，不准把中間的真宣告剝掉'); assert.doesNotMatch(stripJsComments('// export const NARROW_PHONE_PAGE_CSS_ID = 1'), /export const NARROW_PHONE_PAGE_CSS_ID/, 'JS 行註釋裡的假常數不算命中'); assert.doesNotMatch(lexJs('const s = "export const NARROW_PHONE_PAGE_CSS_ID = 1"').masked, /export const NARROW_PHONE_PAGE_CSS_ID/, '字串裡的假常數不算命中'); assert.match(lexJs(phoneCssCode).masked, /export const NARROW_PHONE_PAGE_CSS_ID =/, 'phone-css 應真宣告啟用 id 常數'); assert.match(lexJs(phoneCssCode).masked, /const page = doc\?\.getElementById\?\.\(NARROW_PHONE_PAGE_CSS_ID\)/, 'phone-css 應真以啟用 id 抓 link'); assert.equal(boundText(phoneCssCode, /export const NARROW_PHONE_PAGE_CSS_ID =/, "export const NARROW_PHONE_PAGE_CSS_ID = 'narrow-phone-page-css'\n"), true, 'phone-css 的啟用 id 常數值應恰為 narrow-phone-page-css（綁 masked 真宣告位置驗值，字串假值不算），改值要在同一張 PR 更新這支守門'); assert.equal(boundText("export const NARROW_PHONE_PAGE_CSS_ID = 'evil-id'\nconst s = \"export const NARROW_PHONE_PAGE_CSS_ID = 'narrow-phone-page-css'\"", /export const NARROW_PHONE_PAGE_CSS_ID =/, "export const NARROW_PHONE_PAGE_CSS_ID = 'narrow-phone-page-css'\n"), false, '真常數改值加字串假值不算命中'); assert.equal(boundText("export const NARROW_PHONE_PAGE_CSS_ID = 'narrow-phone-page-css' + '-evil'\n", /export const NARROW_PHONE_PAGE_CSS_ID =/, "export const NARROW_PHONE_PAGE_CSS_ID = 'narrow-phone-page-css'\n"), false, '常數值後接續拼接不算命中'); assert.equal(boundText(phoneCssCode, /const page = doc\?\.getElementById\?\.\(NARROW_PHONE_PAGE_CSS_ID\)/, "const page = doc?.getElementById?.(NARROW_PHONE_PAGE_CSS_ID)\n  if (page) page.media = on ? 'all' : 'not all'\n"), true, 'phone-css 應以 narrow-phone-page-css id 切換 media 啟用 mobile-page（綁 masked 真宣告位置驗邏輯，字串假邏輯不算），啟用邏輯改掉要在同一張 PR 更新這支守門'); assert.equal(boundText("const page = doc?.getElementById?.(NARROW_PHONE_PAGE_CSS_ID)\n  if (page) page.media = 'not all'\nconst s = \"const page = doc?.getElementById?.(NARROW_PHONE_PAGE_CSS_ID)\\n  if (page) page.media = on ? 'all' : 'not all'\"", /const page = doc\?\.getElementById\?\.\(NARROW_PHONE_PAGE_CSS_ID\)/, "const page = doc?.getElementById?.(NARROW_PHONE_PAGE_CSS_ID)\n  if (page) page.media = on ? 'all' : 'not all'\n"), false, '真邏輯改掉加字串假邏輯不算命中'); assert.equal(boundText("const page = doc?.getElementById?.(NARROW_PHONE_PAGE_CSS_ID)\n  if (page) page.media = on ? 'all' : 'not all', page.media = 'not all'\n", /const page = doc\?\.getElementById\?\.\(NARROW_PHONE_PAGE_CSS_ID\)/, "const page = doc?.getElementById?.(NARROW_PHONE_PAGE_CSS_ID)\n  if (page) page.media = on ? 'all' : 'not all'\n"), false, '啟用邏輯後接逗號覆寫不算命中')
   assert.equal(sheetLive('pages/list/list.html', read('ui/pages/list/list.html').replaceAll('media="not all"', 'media="all"'), 'themes/base/mobile-page.css'), true, 'list.html 的 mobile-page link 應是文件裡的真 link（只差 media 未啟用），藏進 template／noscript／script 字串不算'); assert.equal(sheetLive('pages/list/list.html', '<template><link rel="stylesheet" href="../../themes/base/mobile-page.css"></template>', 'themes/base/mobile-page.css'), false, 'template 內的假 link 不算真 link'); assert.equal(sheetLive('pages/list/list.html', read('ui/pages/list/list.html'), 'themes/base/mobile-page.css'), false, 'media=not all 的 mobile-page link 尚未啟用，sheetLive 不應判為已載入')
   assert.equal(sheetLive('pages/list/list.html', '<link rel="stylesheet" href="../../themes/base/./mobile-page.css">', 'themes/base/mobile-page.css'), true); assert.equal(sheetLive('pages/list/list.html', '<link rel="stylesheet" href="../../themes//base/mobile-page.css">', 'themes/base/mobile-page.css'), true); assert.equal(sheetLive('pages/list/list.html', '<link rel="stylesheet" href="%2e%2e/%2e%2e/themes/base/mobile-page.css">', 'themes/base/mobile-page.css'), true); assert.equal(sheetLive('pages/list/list.html', '<link rel="stylesheet" href="..\\..\\themes\\base\\mobile-page.css">', 'themes/base/mobile-page.css'), true); assert.equal(sheetLive('pages/list/list.html', '<base href="../../"><link rel="stylesheet" href="themes/base/mobile-page.css">', 'themes/base/mobile-page.css'), true)
   assert.equal(sheetLive('pages/list/list.html', '<!-- <link rel="stylesheet" href="../../themes/base/mobile-page.css"> -->', 'themes/base/mobile-page.css'), false); assert.equal(sheetLive('pages/list/list.html', '<!-- themes/base/mobile-page.css -->', 'themes/base/mobile-page.css'), false)
@@ -275,7 +275,7 @@ test('#2105 kit.css 載入判定與間距掃描器只有一份：匯入行完整
   assert.throws(() => { TOKENS['--sp-2'] = '9px' }, TypeError, '改 TOKENS 的值要丟錯')
   assert.equal(TOKENS['--sp-2'], '8px')
   const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT
-  assert.deepEqual(importViolations(text), [], 'mobile-page 守門要完整匯入共用掃描器、loadsKitCss 與 sheetLive 且不准本地遮蔽')
+  assert.deepEqual(importViolations(text), [], 'mobile-page 守門要完整匯入共用掃描器、loadsKitCss、sheetLive 與共用註解剝除且不准本地遮蔽')
   assert.deepEqual(importViolations(exactImports), [], '正常完整匯入行要通過')
   for (const exact of EXACT_IMPORTS) {
     const others = EXACT_IMPORTS.filter(e => e !== exact).join('\n')
@@ -296,7 +296,7 @@ test('#2105 kit.css 載入判定與間距掃描器只有一份：匯入行完整
     n => 'const g = ({' + n + '}) => ' + n, n => 'try {} catch (' + n + ') {}', n => 'try {} catch ({' + n + '}) {}', n => 'const x = 1, ' + n + ' = evil',
     n => 'const o = { m(' + n + ') {} }', n => 'const ' + n.replace('a', '\\u0061') + ' = evil', n => 'const \\u{' + n.codePointAt(0).toString(16) + '}' + n.slice(1) + ' = evil', n => 'import {x as ' + n + "} from './evil.mjs'",
   ]
-  for (const name of ['scan', 'loadsKitCss', 'sheetLive']) {
+  for (const name of ['scan', 'loadsKitCss', 'sheetLive', 'maskCommentsAndStrings', 'stripHtmlComments', 'stripJsComments']) {
     for (const make of bypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
     }
@@ -324,7 +324,7 @@ test('#2105 kit.css 載入判定與間距掃描器只有一份：匯入行完整
     n => 'using other = evil, ' + n + ' = evil2', n => 'for (using ' + n + ' of evil) {}',
     n => '{ using ' + n + ' = evil; }', n => 'async function f() { await using ' + n + ' = evil; }',
   ]
-  for (const name of ['scan', 'loadsKitCss', 'sheetLive']) {
+  for (const name of ['scan', 'loadsKitCss', 'sheetLive', 'maskCommentsAndStrings', 'stripHtmlComments', 'stripJsComments']) {
     for (const make of [...regexBypasses, ...computedBypasses, ...usingBypasses]) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
     }
@@ -356,7 +356,7 @@ test('#2105 kit.css 載入判定與間距掃描器只有一份：匯入行完整
     n => 'class C { static { const ' + n + ' = evil } }', n => 'const o = {[(' + n + ') => ' + n + ']: 1}',
     n => 'let q /*c*/ /"/.test(s); const ' + n + ' = evil', n => 'using /*c*/ ' + n + ' = evil',
   ]
-  for (const name of ['scan', 'loadsKitCss', 'sheetLive']) {
+  for (const name of ['scan', 'loadsKitCss', 'sheetLive', 'maskCommentsAndStrings', 'stripHtmlComments', 'stripJsComments']) {
     for (const make of moreBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
     }
@@ -388,7 +388,7 @@ test('#2105 kit.css 載入判定與間距掃描器只有一份：匯入行完整
     n => "class C { static {} ['m'](" + n + ') {} }', n => 'class C { static {} *m(' + n + ') {} }',
     n => 'class C { a() {} [`m${x}`](' + n + ') {} }', n => "class C { a() {} static ['m'](" + n + ') {} }',
   ]
-  for (const name of ['scan', 'loadsKitCss', 'sheetLive']) {
+  for (const name of ['scan', 'loadsKitCss', 'sheetLive', 'maskCommentsAndStrings', 'stripHtmlComments', 'stripJsComments']) {
     for (const make of asiBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
     }
@@ -402,7 +402,7 @@ test('#2105 kit.css 載入判定與間距掃描器只有一份：匯入行完整
       n => 'class C { x = 1 //c' + lt + ' m(' + n + ') {} }', n => '// const ' + n + ' = evil' + lt + 'const ' + n + ' = evil',
       n => 'const ' + n + lt + '= evil', n => 'class C { x = 1 /*c' + lt + 'c*/ *m(' + n + ') {} }',
     ]
-    for (const name of ['scan', 'loadsKitCss', 'sheetLive']) for (const make of ltBypasses) {
+    for (const name of ['scan', 'loadsKitCss', 'sheetLive', 'maskCommentsAndStrings', 'stripHtmlComments', 'stripJsComments']) for (const make of ltBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 換行字元繞法要被抓到：' + JSON.stringify(make(name)))
     }
     assert.deepEqual(importViolations(EXACT_IMPORTS.join(lt) + lt + 'const x = 1'), [], '換行字元分隔的完整匯入行要通過')
@@ -480,7 +480,7 @@ test('#2105 kit.css 載入判定與間距掃描器只有一份：匯入行完整
   for (const code of innocent) {
     assert.deepEqual(importViolations(exactImports + '\n' + code), [], '正常寫法不誤殺：' + code)
   }
-  for (const name of ['scan', 'loadsKitCss', 'sheetLive']) for (const value of ['{}', 'function() {}', 'class {}', '() => {}']) for (const sep of ['\n', ' ', '\r', '\u2028']) for (const cont of ["['m'](", '*m(', '`t`(']) {
+  for (const name of ['scan', 'loadsKitCss', 'sheetLive', 'maskCommentsAndStrings', 'stripHtmlComments', 'stripJsComments']) for (const value of ['{}', 'function() {}', 'class {}', '() => {}']) for (const sep of ['\n', ' ', '\r', '\u2028']) for (const cont of ["['m'](", '*m(', '`t`(']) {
     const code = 'class C { x = ' + value + sep + cont + name + ') }'
     assert.deepEqual(importViolations(exactImports + '\n' + code), [], '欄位值延續呼叫不誤殺：' + JSON.stringify(code))
   }

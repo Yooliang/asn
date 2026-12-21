@@ -65,35 +65,35 @@
     },
     {
       "file": "app/ui/pages/list/list.html",
-      "line": 87,
+      "line": 88,
       "snippet": "v-html=\"vendorIcon(d.vendorKey)\"",
       "nth": 1,
       "signed": "Gemini 2026-12-21"
     },
     {
       "file": "app/ui/parts/account-list.mjs",
-      "line": 50,
+      "line": 60,
       "snippet": "v-html=\"vendorIconSvg(v.key)\"",
       "nth": 1,
       "signed": "Gemini 2026-12-21"
     },
     {
       "file": "app/ui/parts/account-list.mjs",
-      "line": 51,
+      "line": 61,
       "snippet": "v-html=\"vendorIconSvg(v.key)\"",
       "nth": 2,
       "signed": "Gemini 2026-12-21"
     },
     {
       "file": "app/ui/parts/account-list.mjs",
-      "line": 66,
+      "line": 76,
       "snippet": "v-html=\"vendorIconSvg(v.key)\"",
       "nth": 3,
       "signed": "Gemini 2026-12-21"
     },
     {
       "file": "app/ui/parts/account-list.mjs",
-      "line": 67,
+      "line": 77,
       "snippet": "v-html=\"vendorIconSvg(v.key)\"",
       "nth": 4,
       "signed": "Gemini 2026-12-21"
@@ -132,6 +132,20 @@
       "snippet": "v-html=\"emo(view.status.psm)\"",
       "nth": 1,
       "signed": "Gemini 2026-12-21"
+    },
+    {
+      "file": "app/ui/parts/quota-wall-drawer.mjs",
+      "line": 17,
+      "snippet": "v-html=\"vendorIconSvg(cell.vendor)\"",
+      "nth": 1,
+      "signed": "Gemini 2026-12-22"
+    },
+    {
+      "file": "app/ui/parts/quota-wall.mjs",
+      "line": 35,
+      "snippet": "v-html=\"vendorIconSvg(c.vendor)\"",
+      "nth": 1,
+      "signed": "Gemini 2026-12-22"
     },
     {
       "file": "app/ui/parts/roster-row.mjs",

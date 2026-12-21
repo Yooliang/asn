@@ -5,8 +5,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { radiusDefinitions, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'
 import { maskCommentsAndStrings } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
-import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
-import { sheetLive } from '../helpers/sheet-live-2105.mjs'
+import { boundNames, lexJs, stripJsComments } from '../helpers/js-import-guard-2105.mjs'
+import { decodeEntities, sheetLive } from '../helpers/sheet-live-2105.mjs'
 import { foldRefs } from '../helpers/const-fold-2105.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -61,12 +61,6 @@ test('#2105 官網 sub.css 圓角守門：宣告 11 條、寫死 px 10 處、tok
   assert.deepEqual(measure(read(CSS_REL)), EXPECTED)
 })
 
-const NAMED_ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", colon: ':', sol: '/', Tab: '\t', NewLine: '\n', hyphen: '-' }
-const decodeEntities = text => text.replace(/&(?:#[xX]([0-9a-fA-F]+);?|#(\d+);?|([a-zA-Z]+);)/g, (m, hex, dec, named) => {
-  if (named) return NAMED_ENTITIES[named] ?? m
-  const cp = parseInt(hex ?? dec, hex ? 16 : 10)
-  return cp <= 0x10ffff ? String.fromCodePoint(cp) : m
-})
 const TAG_PATTERN = /<\/?[a-zA-Z][\w:-]*(?:[^>"']|"[^"]*"|'[^']*')*>/g
 const tagAttrs = tag => { const inner = tag.replace(/^<\/?[a-zA-Z][\w:-]*/, '').replace(/\/?>$/, ''); return [...inner.matchAll(/([^\s"'`=<>\\/]+)(?:[ \t\n\r\f]*=[ \t\n\r\f]*(?:"([^"]*)"|'([^']*)'|([^\s"'`=<>]+)))?/g)]
     .map(m => [m[1].toLowerCase(), decodeEntities(m[2] ?? m[3] ?? m[4] ?? '')])
@@ -138,7 +132,7 @@ const htmlViolations = html => { const bare = stripHtmlComments(html); const vio
   if (/<base(?=[\s/>])/i.test(bare)) violations.push('base-element')
   for (const m of bare.matchAll(TAG_PATTERN)) {
     for (const [attrName, value] of tagAttrs(m[0])) {
-      const url = value.replace(/[\t\n\r]/g, '').replace(/^[\x00-\x20]+/, '')
+      const url = value.replace(/[\t\n\r]/g, '').replace(/^[\x00-\x20\uFFFD]+/, '')
       if (attrName === 'style') violations.push('style-attribute')
       if (/^on[a-z]+$/.test(attrName)) violations.push('inline-handler:' + attrName)
       if (attrName === 'srcdoc') violations.push('srcdoc')
@@ -148,22 +142,6 @@ const htmlViolations = html => { const bare = stripHtmlComments(html); const vio
     }
   }
   return violations
-}
-const stripJsComments = source => {
-  const masked = lexJs(source).masked
-  let out = '', quote = ''
-  for (let i = 0; i < source.length; i++) {
-    const c = source[i]
-    if (quote) { out += c; if (masked[i] === quote) quote = ''; continue }
-    if (masked[i] === "'" || masked[i] === '"' || masked[i] === '`') { quote = masked[i]; out += c; continue }
-    if (c === '/' && masked[i] === ' ' && (source[i + 1] === '/' || source[i + 1] === '*')) {
-      if (source[i + 1] === '/') { while (i < source.length && source[i] !== '\n') i++; out += '\n' }
-      else { while (i < source.length && /[ \n\r\u2028\u2029]/.test(masked[i])) i++; i--; out += ' ' }
-      continue
-    }
-    out += c
-  }
-  return out
 }
 const scriptViolations = source => { const bare = stripJsComments(source)
     .replace(/\\u\{([0-9a-fA-F]+)\}|\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})/g, (_, braced, plain, hex) => String.fromCodePoint(parseInt(braced ?? plain ?? hex, 16)))
@@ -222,7 +200,7 @@ test('#2105 官網 sub.css 載入頁恰釘：log 與 roadmap 的 link 與 script
   ]) assert.equal(sheetLive('log.html', fake, 'sub.css'), want, '共用 sheetLive 判定：' + fake)
   const html = read('../site_official/public/log.html')
   for (const evil of [
-    '<style>.tag{border-radius:8px}</style>', '<style/>.tag{border-radius:8px}</style>', '<style >.tag{border-radius:8px}</style>', '<div title=">" style="border-radius:8px"></div>', "<div title='>' style='border-radius:8px'></div>", '<div title=">" style=border-radius:8px></div>', '<img src=x onerror="document.body.style.borderRadius=\'8px\'">', '<div title=">" onclick="x()"></div>', '<body onload=x()>', '<a href="javascript:document.body.style.borderRadius=\'8px\'">x</a>', '<a href="java&#115;cript:x()">x</a>', '<a href="jav&#x09;ascript:x()">x</a>', '<a href="  javascript:x()">x</a>', '<form action="javascript:x()"></form>', '<iframe srcdoc="<style>.tag{border-radius:8px}</style>"></iframe>', '<div data-x="border-radius:8px"></div>',
+    '<style>.tag{border-radius:8px}</style>', '<style/>.tag{border-radius:8px}</style>', '<style >.tag{border-radius:8px}</style>', '<div title=">" style="border-radius:8px"></div>', "<div title='>' style='border-radius:8px'></div>", '<div title=">" style=border-radius:8px></div>', '<img src=x onerror="document.body.style.borderRadius=\'8px\'">', '<div title=">" onclick="x()"></div>', '<body onload=x()>', '<a href="javascript:document.body.style.borderRadius=\'8px\'">x</a>', '<a href="java&#115;cript:x()">x</a>', '<a href="jav&#x09;ascript:x()">x</a>', '<a href="  javascript:x()">x</a>', '<form action="javascript:x()"></form>', '<iframe srcdoc="<style>.tag{border-radius:8px}</style>"></iframe>', '<div data-x="border-radius:8px"></div>', '<a href="&#0;javascript:x()">x</a>', '<a href="&#x0;data:text/html,x">x</a>',
     '<base href="https://evil.example/">', '<!--><style>.tag{border-radius:8px}</style>', '<!---><style>.tag{border-radius:8px}</style>', '<!--><img src=x onerror="x()">', '<!---><div style="border-radius:8px"></div>', '<div title="<!--" style="border-radius:8px"></div><!-- -->', '<div title="<!--"></div><base href="https://evil.example/"><!-- -->', '<img title="<!--" src=x onerror="x()"><!-- -->', '<textarea><!--</textarea><style>.tag{border-radius:8px}</style><!-- -->', '<xmp><!--</xmp><style>.tag{border-radius:8px}</style><!-- -->', '<iframe><!--</iframe><style>.tag{border-radius:8px}</style><!-- -->', '<noembed><!--</noembed><style>.tag{border-radius:8px}</style><!-- -->', '<noframes><!--</noframes><style>.tag{border-radius:8px}</style><!-- -->', '<noscript><!--</noscript><style>.tag{border-radius:8px}</style><!-- -->', '<title><!--</title><style>.tag{border-radius:8px}</style><!-- -->', '<?x <!-- ?><style>.tag{border-radius:8px}</style><!-- -->',
     '<![CDATA[<!--]]><style>.tag{border-radius:8px}</style><!-- -->', '<!DOCTYPE html " <!-- "><style>.tag{border-radius:8px}</style><!-- -->', '<!DOCTYPE html PUBLIC "-//X//DTD <!--//EN" "sys"><style>.tag{border-radius:8px}</style><!-- -->', '<!DOCTYPE html [ <!ENTITY x "<!--"> ]><style>.tag{border-radius:8px}</style><!-- -->', '</! <!-- ><style>.tag{border-radius:8px}</style><!-- -->', '</ <!-- ><style>.tag{border-radius:8px}</style><!-- -->', '<svg><![CDATA[a>b <!-- ]]><style>.tag{border-radius:8px}</style><!-- --></svg>', '<math><![CDATA[a>b <!-- ]]><style>.tag{border-radius:8px}</style><!-- --></math>', '<svg><foreignObject><![CDATA[<!--]]><style>.tag{border-radius:8px}</style><!-- --></foreignObject></svg>', '<svg><p><![CDATA[<!--]]><style>.tag{border-radius:8px}</style><!-- --></svg>', '<svg/><![CDATA[<!--]]><style>.tag{border-radius:8px}</style><!-- -->', '<!-><style>.tag{border-radius:8px}</style><!-- -->',
     '<math><annotation-xml encoding="text/html"><![CDATA[<!--]]><style>.tag{border-radius:8px}</style><!-- --></annotation-xml></math>', '<svg><font color="red"><![CDATA[<!--]]><style>.tag{border-radius:8px}</style><!-- --></svg>', '<!DOCTYPE html PUBLIC "a><style>.tag{border-radius:8px}</style><!--" "sys">', '<!DOCTYPE html SYSTEM "a><img src=x onerror="x()"><!--">', "<!DOCTYPE html PUBLIC 'a><style>.tag{border-radius:8px}</style><!--' \"sys\">", "<!DOCTYPE html SYSTEM 'a><style>.tag{border-radius:8px}</style><!--'>", '<!DOCTYPE html PUBLIC "pub" "a><style>.tag{border-radius:8px}</style><!--">', '<svg><!DOCTYPE html PUBLIC "a><style>.tag{border-radius:8px}</style><!--" "sys"></svg>', '<!DOCTYPE html PUBLIC "a>b <!--><style>.tag{border-radius:8px}</style>', '<!DOCTYPE html PUBLIC "a><!-- --> b" "sys"><base href="https://evil.example/"><!-- -->',
@@ -272,11 +250,11 @@ test('#2105 官網 sub.css 圓角掃描規則：加宣告、改值、刪宣告�
 const EXACT_IMPORTS = [
   "import { radiusDefinitions, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'",
   "import { maskCommentsAndStrings } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'",
-  "import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'",
-  "import { sheetLive } from '../helpers/sheet-live-2105.mjs'",
+  "import { boundNames, lexJs, stripJsComments } from '../helpers/js-import-guard-2105.mjs'",
+  "import { decodeEntities, sheetLive } from '../helpers/sheet-live-2105.mjs'",
   "import { foldRefs } from '../helpers/const-fold-2105.mjs'",
 ]
-const BANNED_NAMES = ['radiusDefinitions', 'scanRadius', 'tokenPropertyRegistrations', 'maskCommentsAndStrings', 'boundNames', 'lexJs', 'measure', 'radiusRules', 'EXPECTED', 'htmlViolations', 'scriptViolations', 'transitiveScripts', 'tagAttrs', 'decodeEntities', 'importSpecs', 'stripJsComments', 'stripHtmlComments', 'sheetLive', 'subCssRefs', 'siteFiles', 'foldRefs', 'decodeText']
+const BANNED_NAMES = ['radiusDefinitions', 'scanRadius', 'tokenPropertyRegistrations', 'maskCommentsAndStrings', 'boundNames', 'lexJs', 'measure', 'radiusRules', 'EXPECTED', 'htmlViolations', 'scriptViolations', 'transitiveScripts', 'tagAttrs', 'decodeEntities', 'NAMED_ENTITIES', 'importSpecs', 'stripJsComments', 'stripHtmlComments', 'sheetLive', 'subCssRefs', 'siteFiles', 'foldRefs', 'decodeText']
 const importViolations = source => {
   const { masked, tokens } = lexJs(source)
   const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -291,9 +269,9 @@ const importViolations = source => {
 
 test('#2105 官網 sub.css 守門掃描器只有一份：匯入行完整釘住且不准本地遮蔽，假匯入藏在註釋也不算', () => {
   const self = read('test/ui/token-radius-site-official-sub-2105.test.mjs')
-  const own = importViolations(self).filter(v => !/^local redefinition: (measure|radiusRules|EXPECTED|htmlViolations|scriptViolations|transitiveScripts|tagAttrs|decodeEntities|importSpecs|stripJsComments|stripHtmlComments|subCssRefs|siteFiles|decodeText)$/.test(v))
+  const own = importViolations(self).filter(v => !/^local redefinition: (measure|radiusRules|EXPECTED|htmlViolations|scriptViolations|transitiveScripts|tagAttrs|importSpecs|stripHtmlComments|subCssRefs|siteFiles|decodeText)$/.test(v))
   assert.deepEqual(own, [])
-  for (const name of ['scanRadius', 'maskCommentsAndStrings', 'boundNames', 'sheetLive', 'foldRefs']) {
+  for (const name of ['scanRadius', 'maskCommentsAndStrings', 'boundNames', 'stripJsComments', 'sheetLive', 'decodeEntities', 'foldRefs']) {
     assert.ok(importViolations(self + `\nconst ${name} = evil\n`).length > 0, `本地遮蔽 ${name} 要抓到`)
   }
   const faked = self.replace(EXACT_IMPORTS[0], `/* ${EXACT_IMPORTS[0]} */`)

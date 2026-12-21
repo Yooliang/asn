@@ -238,10 +238,10 @@ export function rosterView(roster, opts = {}) {
     const row = {
       vendor, account, plan: planLabel(e.plan),
       current: Array.isArray(e.nodes) && e.nodes.some(n => n?.current === true),
-      quota: subLapsedOf(e) ? { ...rosterQuota(e, opts), fiveNote: '' } : rosterQuota(e, opts),   // 失效時不寫「只回報每週額度」這類額度備註（額度本身不畫）
-      shared: e.shared === true,   // 有沒有開查詢代碼（代碼本身讀不回來）
-      subLapsed: subLapsedOf(e),   // 訂閱已失效（#1646 F）：卡片標紅、不畫額度條
-      // 用在哪幾台（目前還有在回報這個帳號的設備；使用中的排前面）
+      currentNodes: [...new Set((Array.isArray(e.nodes) ? e.nodes : []).filter(n => n?.current === true && typeof n.node === 'string' && n.node).map(n => n.node))],
+      quota: subLapsedOf(e) ? { ...rosterQuota(e, opts), fiveNote: '' } : rosterQuota(e, opts),
+      shared: e.shared === true,
+      subLapsed: subLapsedOf(e),
       usedOn: usedOnOf(e, opts),
     }
     groups.set(vendor, [...(groups.get(vendor) ?? []), row])
