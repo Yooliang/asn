@@ -29,7 +29,7 @@ async function setup(layout, { pick = true } = {}) {
   const events = []
   const m = mountHost(P, addPick, events)
   await settle(m)
-  const emitted = name => events.filter(e => e[0] === name).map(e => [e[1]])
+  const emitted = kind => events.filter(e => e[0] === kind).map(e => [e[1]])
   return { ...t, m, P, addPick, emitted, events, end: closeAll(m, t) }
 }
 const closeAll = (m, t) => async () => {
