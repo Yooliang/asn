@@ -37,3 +37,10 @@ test('發版進度與它的更新時間：讀得到、寫不進去', () => {
     assert.equal(allowed('.write', at), false, `寫得進 ${at}`);
   }
 });
+
+test('進度與它的標題、更新時間：讀得到、寫不進去', () => {
+  for (const at of ['console/progress', 'console/progress/title', 'console/progressAt']) {
+    assert.equal(allowed('.read', at), true, `讀不到 ${at}`);
+    assert.equal(allowed('.write', at), false, `寫得進 ${at}`);
+  }
+});

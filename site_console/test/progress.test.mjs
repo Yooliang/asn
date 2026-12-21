@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildProgress, issueState, mentionedIssues } from '../collector/lib.mjs';
-import { createMilestone, FIRST, MORE_ISSUES, MORE_MERGED } from '../collector/milestone.mjs';
+import { heading, leftLabel, progressNote } from '../public/progress-title.js';
+import { createMilestone, FIRST, MILESTONE, MORE_ISSUES, MORE_MERGED } from '../collector/milestone.mjs';
 
 const issue = (number, { labels = [], closers = [], title = `單 ${number}` } = {}) => ({
   number,
@@ -74,7 +75,7 @@ const last = { hasNextPage: false, endCursor: null };
 const more = (endCursor) => ({ hasNextPage: true, endCursor });
 const mergedPr = (number, title, updatedAt) => ({ number, title, updatedAt });
 
-function fake({ issues = [[issue(12)]], merged = [[mergedPr(800, '修 #12', '2026-01-02')]], fail = () => false, saved = null } = {}) {
+function fake({ titles = { [MILESTONE]: '甲版' }, issues = [[issue(12)]], merged = [[mergedPr(800, '修 #12', '2026-01-02')]], fail = () => false, saved = null } = {}) {
   const asked = [];
   const stored = [];
   const errors = [];
@@ -85,7 +86,7 @@ function fake({ issues = [[issue(12)]], merged = [[mergedPr(800, '修 #12', '202
   const graphql = async (query, vars) => {
     asked.push(query);
     if (fail(query)) throw new Error('連不上');
-    const milestone = { closed: { totalCount: 7 }, issues: pageOf(issues, vars.issues) };
+    const milestone = { title: titles[asked.at(-1).match(/milestone\(number:(\d+)\)/)?.[1]], closed: { totalCount: 7 }, issues: pageOf(issues, vars.issues) };
     return { repository: { milestone, pullRequests: pageOf(merged, vars.merged) } };
   };
   const read = createMilestone({ graphql, load: () => saved, save: (m) => stored.push(m), log: (_, msg) => errors.push(msg) });
@@ -134,4 +135,56 @@ test('里程碑：已合併的 PR 第一次讀到底，之後只讀到上次看�
   const again = fake({ merged, saved: { through: '2026-01-03', prs: [[700, [12]], [803, [99]]] } });
   assert.deepEqual((await again.read(0)).merged, [[700, [12]], [803, [14]], [802, [13]]]);
   assert.deepEqual(again.asked, [FIRST, MORE_MERGED]);
+});
+
+test('進度資料帶著標題；沒有標題就不寫這個欄位', () => {
+  assert.equal(buildProgress({ title: '甲版', issues: [], done: 0, openPrs: [], mergedRefs: [] }).title, '甲版');
+  assert.equal('title' in buildProgress({ issues: [], done: 0, openPrs: [], mergedRefs: [] }), false);
+  assert.equal('title' in buildProgress({ title: '', issues: [], done: 0, openPrs: [], mergedRefs: [] }), false);
+});
+
+test('里程碑：讀回的標題是設定的那個里程碑自己的標題', async () => {
+  const { read } = fake({ titles: { [MILESTONE]: '乙版', 1: '丙版' } });
+  assert.equal((await read(0)).title, '乙版');
+});
+
+test('里程碑：目前設定的編號要對到 GitHub 上的 0.4，編號與標題不一致就紅', async () => {
+  const { read } = fake({ titles: { 98: '0.3', 102: '0.4' } });
+  assert.equal(MILESTONE, 102);
+  assert.equal((await read(0)).title, '0.4');
+});
+
+test('里程碑：讀不到時記錄用最後讀到的標題，沒讀過就用編號，不寫死版號', async () => {
+  const cold = fake({ fail: () => true });
+  await cold.read(0);
+  assert.match(cold.errors[0], new RegExp(`^里程碑 ${MILESTONE} 進度讀不到`));
+  let down = false;
+  const warm = fake({ fail: () => down });
+  await warm.read(0);
+  down = true;
+  await warm.read(5 * MIN);
+  assert.match(warm.errors[0], /^甲版 進度讀不到/);
+});
+
+test('畫面標題、張數字樣、記錄全由資料標題決定', () => {
+  assert.equal(heading('甲版'), '甲版 進度');
+  assert.equal(heading('乙版'), '乙版 進度');
+  assert.equal(leftLabel('甲版'), '張 甲版 議題');
+  assert.equal(leftLabel('乙版'), '張 乙版 議題');
+});
+
+test('舊資料沒有標題：標題只寫進度，不出現任何版號，並提示資料較舊', () => {
+  assert.equal(heading(''), '進度');
+  assert.equal(heading(undefined), '進度');
+  assert.equal(leftLabel(''), '張議題');
+  const clock = () => '12:00';
+  const note = progressNote({ title: '', stale: false, at: 1, percent: '議題做完 50%', clock });
+  assert.equal(note, '收集程式較舊');
+  assert.equal(progressNote({ title: '甲版', stale: false, at: 1, percent: '議題做完 50%', clock }), '議題做完 50%');
+  assert.equal(progressNote({ title: '甲版', stale: true, at: 1, percent: '', clock }), '資料停在 12:00');
+  for (const text of [heading(''), leftLabel(''), note]) assert.doesNotMatch(text, /\d+\.\d+/);
+});
+
+test('讀里程碑的查詢要同時要標題', () => {
+  assert.match(FIRST, new RegExp(`milestone\\(number:${MILESTONE}\\)\\{title `));
 });
