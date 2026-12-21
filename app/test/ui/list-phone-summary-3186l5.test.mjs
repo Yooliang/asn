@@ -7,6 +7,7 @@ import { visibleRows } from '../../ui/lib/device/device-order.mjs'
 import { rosterAccountCount, rosterView } from '../../ui/lib/account/account-roster.mjs'
 import { playUpdateSummary } from '../../ui/lib/update/play-update.mjs'
 import { normalizePrefs } from '../../ui/lib/mobile/mobile.mjs'
+import { reloadOnly } from '../../ui/parts/update-panel.mjs'
 
 const voice = fs.readFileSync(new URL('../../ui/pages/list/use-devices-voice.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const source = voice.slice(voice.indexOf('const catSub = key =>'), voice.indexOf('const view = computed('))
@@ -14,7 +15,7 @@ const source = voice.slice(voice.indexOf('const catSub = key =>'), voice.indexOf
 const ref = value => ({ value })
 function listCatSub(isPhone, mobilePrefs) {
   const env = {
-    catSummary, normalizeCatKey, isNarrow, visibleRows, rosterAccountCount, rosterView, playUpdateSummary, normalizePrefs,
+    catSummary, normalizeCatKey, isNarrow, visibleRows, rosterAccountCount, rosterView, playUpdateSummary, normalizePrefs, reloadOnly,
     isPhone, caps: { shellVoice: isPhone },
     phonePrefs: { value: mobilePrefs },
     deviceTree: ref([]),

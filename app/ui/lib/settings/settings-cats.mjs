@@ -23,6 +23,7 @@ export const SETTING_CATS = [
   { key: 'about', title: '關於', icon: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v6M12 7.5v.5' },
 ]
 export const SETTING_KEYS = SETTING_CATS.map(c => c.key)
+export const UPDATE_RELOAD_SUMMARY = '重新整理就是最新版'
 const CAT_ALIAS = { voice: 'notify' }
 export const normalizeCatKey = key => CAT_ALIAS[key] ?? key
 export const catByKey = key => {
@@ -90,6 +91,7 @@ export function catSummary(key, s = {}, opts) {
       return s.usageLine || '本機 Claude 用量估算'
     case 'update':
       if (mobile) return s.updateText || '這個版本不提供自動檢查'
+      if (s.reloadOnly === true) return UPDATE_RELOAD_SUMMARY
       return `自動檢查：${onOff(s.autoCheck)}`
     case 'about':
       return s.version ? `版本 ${s.version}` : '版本'

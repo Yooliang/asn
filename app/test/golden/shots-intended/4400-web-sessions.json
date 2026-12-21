@@ -1,0 +1,13 @@
+{
+  "reason": "#4400 設備頁（設定→設備）的設備清單下面多一塊「網頁登入」清單與登出鈕，設備頁因此變長、其後位置往下移。",
+  "scenarios": [
+    "m-set-devices-aero",
+    "m-set-devices-modern",
+    "m-set-devices-line",
+    "m-set-devices-empty",
+    "m-set-devices-error",
+    "list-set-narrow-devices-aero",
+    "list-set-narrow-devices-modern",
+    "list-set-narrow-devices-line"
+  ]
+}

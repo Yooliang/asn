@@ -197,8 +197,8 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
             Some((n, w)) => (to_node, to_agent) = (n.to_string(), w.to_string()),
             None => to_node = to.clone(),
         }
-        if !valid_id(&to_node) && !crate::bridge::mail::is_person_alias(&to_node) {
-            let wordish = to_node.chars().all(|c| c.is_alphanumeric() || "-_ .".contains(c)); // 明顯打錯的（如 bad!id）照舊不打後端
+        if !valid_id(&to_node) && !crate::relay::is_person_alias(&to_node) {
+            let wordish = to_node.chars().all(|c| c.is_alphanumeric() || "-_ .".contains(c));
             if !to_agent.is_empty() || !crate::valid_window_name(&to_node) || !wordish {
                 return Err(Fail::new(1, format!("--to {to} 的成員代號格式不對")));
             }
@@ -242,7 +242,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         let first = if lookup_first { Err(String::new()) } else { rl.api("send", Some(b.clone())).await };
         let r = match first {
             Ok(r) => r,
-            Err(e) if lookup_first || (to_agent.is_empty() && e.contains("unknown_to_node") && !crate::bridge::mail::is_person_alias(&to_node)) => {
+            Err(e) if lookup_first || (to_agent.is_empty() && e.contains("unknown_to_node") && !crate::relay::is_person_alias(&to_node)) => {
                 let members = rl.list().await.map_err(|le| backend(if e.is_empty() { le } else { e.clone() }))?;
                 let (w, compliant_path) = window_fallback(members.get("members").unwrap_or(&Value::Null), &to_node, &id.node).map_err(|c| {
                     if lookup_first && c.is_empty() {
