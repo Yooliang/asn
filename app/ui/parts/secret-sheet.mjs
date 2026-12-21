@@ -7,7 +7,7 @@ export const AsnSecretSheet = {
   components: { AsnButton, AsnNote, AsnStatus, AsnDialog },
   props: { flow: { type: Object, required: true } },
   setup: () => ({ T: SECRET_TEXT }),
-  template: `<asn-dialog v-if="flow.sec.cur" layout="stack" :title="T.title" @close="flow.laterSecret()">
+  template: `<asn-dialog v-if="flow.sec.cur" layout="stack" :title="T.title" :busy="flow.sec.busy" @close="flow.laterSecret()">
       <h2 class="m-ops-h">{{ T.title }}</h2>
       <p class="m-ops-lead">{{ flow.sec.cur.link ? T.linkLead : T.lead }}</p>
       <dl class="m-ops-rows">

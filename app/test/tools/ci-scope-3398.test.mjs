@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { kindOf, pushScope, scopeOf } from '../../../ci/scope.mjs'
+import { parseTriggerPaths } from '../../../ci/premerge-check.mjs'
 import { loadWorkflow, stepsOf } from '../helpers/workflow-model.mjs'
 import { importSpecs } from '../helpers/import-specs.mjs'
 import { SKINS } from '../../ui/lib/settings/skin.mjs'
@@ -366,6 +367,16 @@ test('#3893 沒有推主線觸發的 workflow（終端機自建）：照 scope.m
   const cli = input => spawnSync(process.execPath, ['ci/scope.mjs', '--workflow', '.github/workflows/wezterm-build.yml'], { cwd: repo, input, encoding: 'utf8' }).stdout
   assert.equal(cli('docs/a.md\n'), 'run=false\n')
   assert.equal(cli('docs/a.md\npatches/wezterm/x.patch\n'), 'run=true\n')
+})
+
+test('#4412 網頁版部署（沒有推主線觸發）：照 scope.mjs 登記的路徑判斷要不要演練；流程檔、site_webapp、固定版本檔與線上核對零件改了要跑，畫面與文件不跑', () => {
+  const web = fs.readFileSync(new URL('.github/workflows/webapp-deploy.yml', repo), 'utf8')
+  assert.ok(!parseTriggerPaths(web, 'push').paths, '這支沒有推主線的路徑，PR 範圍只看 scope.mjs 登記的')
+  for (const f of ['.github/workflows/webapp-deploy.yml', 'site_webapp/firebase.json', 'site_webapp/html-signoff.json', 'site_webapp/deploy.mjs', 'release/FIREBASE_TOOLS_VERSION', 'release/online_checks.mjs']) assert.deepEqual(pushScope(web, ['docs/a.md', f], 'webapp-deploy.yml'), { run: true, hits: [f] }, f)
+  for (const f of ['docs/a.md', 'app/ui/parts/roster-row.mjs', 'release/prep.mjs', '.github/workflows/site-deploy.yml', 'site_demo/build.mjs']) assert.equal(pushScope(web, [f], 'webapp-deploy.yml').run, false, f)
+  const cli = input => spawnSync(process.execPath, ['ci/scope.mjs', '--workflow', '.github/workflows/webapp-deploy.yml'], { cwd: repo, input, encoding: 'utf8' }).stdout
+  assert.equal(cli('docs/a.md\n'), 'run=false\n')
+  assert.equal(cli('docs/a.md\nsite_webapp/README.md\n'), 'run=true\n')
 })
 
 test('#3893 Linux 建置的 scope 用 ci/scope.mjs 判斷 core，只取出判斷要的三個資料夾，跑的時候不帶 token', () => {

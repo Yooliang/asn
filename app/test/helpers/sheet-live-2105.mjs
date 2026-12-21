@@ -1,6 +1,6 @@
 const entityChar = n => String.fromCodePoint(n === 0 || n > 0x10FFFF || (n >= 0xD800 && n <= 0xDFFF) ? 0xFFFD : n)
 const NAMED_ENTITIES = { sol: '/', Tab: '\t', NewLine: '\n', colon: ':', amp: '&', AMP: '&', lt: '<', LT: '<', gt: '>', GT: '>', quot: '"', QUOT: '"', apos: "'", period: '.', bsol: '\\', hyphen: '-', num: '#', quest: '?', percnt: '%' }
-const decodeEntities = text => text.replace(/&#(?:x|X)([0-9a-fA-F]+);?|&#(\d+);?|&(sol|Tab|NewLine|colon|amp|AMP|lt|LT|gt|GT|quot|QUOT|apos|period|bsol|hyphen|num|quest|percnt);/g,
+export const decodeEntities = text => text.replace(/&#(?:x|X)([0-9a-fA-F]+);?|&#(\d+);?|&(sol|Tab|NewLine|colon|amp|AMP|lt|LT|gt|GT|quot|QUOT|apos|period|bsol|hyphen|num|quest|percnt);/g,
   (_, hex, dec, named) => named ? NAMED_ENTITIES[named] : entityChar(hex ? parseInt(hex, 16) : Number(dec)))
 const RAW_TEXT = new Set(['script', 'style', 'textarea', 'title', 'xmp', 'iframe', 'noembed', 'noframes', 'noscript'])
 const BREAKOUT = new Set(['b', 'big', 'blockquote', 'body', 'br', 'center', 'code', 'dd', 'div', 'dl', 'dt', 'em', 'embed', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'head', 'hr', 'i', 'img', 'li', 'listing', 'menu', 'meta', 'nobr', 'ol', 'p', 'pre', 'ruby', 's', 'small', 'span', 'strong', 'strike', 'sub', 'sup', 'table', 'tt', 'u', 'ul', 'var'])

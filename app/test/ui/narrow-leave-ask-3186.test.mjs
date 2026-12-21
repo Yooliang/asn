@@ -76,7 +76,7 @@ async function shell() {
   const m = mountComponent(Host, {}, { globals: { history } })
   history.onpop = state => { box.records.onPop(state); box.ctl.onPop(state) }
   const click = async text => {
-    const b = m.findAll('button').find(x => x.textContent.trim() === text)
+    const b = m.findAll('button', m.document.body).find(x => x.textContent.trim() === text)
     assert.ok(b, `找不到按鈕「${text}」`)
     await m.trigger(b, 'click')
     await settle()
@@ -100,13 +100,13 @@ async function openCloudWithKey(s) {
   assert.equal(s.m.find('.ad-secret').value, FAKE_KEY, '金鑰真的在畫面上')
   assert.equal(s.ask.needs(), true, '金鑰在畫面上，離開要先問')
 }
-const dialog = s => s.m.find('.m-ops > section.m-ops-panel.m-leave')
+const dialog = s => s.m.find('.m-ops > section.m-ops-panel.m-leave', s.m.document.body)
 
 test('#3186 i-3 窄版金鑰還在畫面上按返回鈕：先跳出「金鑰還在畫面上」，留下什麼都不動，離開才丟金鑰退回', async () => {
   const s = await shell()
   try {
     await openCloudWithKey(s)
-    assertNoEl(s.m, '.m-ops', '還沒按返回，不該有確認抽屜')
+    assertNoEl(s.m.document.body, '.m-ops', '還沒按返回，不該有確認抽屜')
     assert.equal(s.ctl.back(), true)
     await settle()
     const panel = dialog(s)
@@ -117,7 +117,7 @@ test('#3186 i-3 窄版金鑰還在畫面上按返回鈕：先跳出「金鑰還�
     assert.equal(s.nav.sheet, 'narrow-leave', '抽屜佔一筆記錄')
     assert.equal(s.history.index, 2, '內頁那一層沒動，確認多一筆')
     await s.click(CLOUD_LEAVE_TEXT.stay)
-    assertNoEl(s.m, '.m-ops', '留下：抽屜收掉')
+    assertNoEl(s.m.document.body, '.m-ops', '留下：抽屜收掉')
     assert.equal(s.history.index, 1, '留下：確認那一筆退掉，內頁還在')
     assert.equal(s.nav.sheet, '')
     assert.equal(s.fourthSt.viewing, true)
@@ -126,7 +126,7 @@ test('#3186 i-3 窄版金鑰還在畫面上按返回鈕：先跳出「金鑰還�
     assert.equal(s.ctl.back(), true)
     await settle()
     await s.click(CLOUD_LEAVE_TEXT.leave)
-    assertNoEl(s.m, '.m-ops', '離開：抽屜收掉')
+    assertNoEl(s.m.document.body, '.m-ops', '離開：抽屜收掉')
     assert.equal(s.fourthSt.viewing, false, '離開：退出內頁')
     assert.equal(s.fourthSt.fourth, null)
     assertNoEl(s.m, '.ad-secret', '離開：金鑰丟掉')
@@ -146,7 +146,7 @@ test('#3186 i-3 窄版金鑰還在畫面上按系統返回鍵：歷史補回、�
     assert.equal(s.fourthSt.viewing, true)
     s.history.back()
     await settle()
-    assertNoEl(s.m, '.m-ops', '確認開著再按返回鍵＝留下，抽屜收掉')
+    assertNoEl(s.m.document.body, '.m-ops', '確認開著再按返回鍵＝留下，抽屜收掉')
     assert.equal(s.history.index, 1, '只退掉確認，沒有離開內頁')
     assert.equal(s.fourthSt.viewing, true)
     assert.equal(s.m.find('.ad-secret').value, FAKE_KEY)
@@ -176,7 +176,7 @@ test('#3186 i-3 窄版金鑰還在畫面上換開別的內頁：也要先問；�
     assert.equal(s.ask.needs(), false)
     assert.equal(s.ctl.back(), true)
     await settle()
-    assertNoEl(s.m, '.m-ops', '沒有金鑰：返回不問')
+    assertNoEl(s.m.document.body, '.m-ops', '沒有金鑰：返回不問')
     assert.equal(s.fourthSt.viewing, false)
   } finally { s.done() }
 })
@@ -223,7 +223,7 @@ test('#3186 i-3 窄版金鑰還在畫面上點大分頁、滑動換分頁、開�
     await s.click(CLOUD_LEAVE_TEXT.leave)
     assert.deepEqual(ran, ['go'], '離開：才換')
     assert.equal(s.fourthSt.viewing, false)
-    assertNoEl(s.m, '.m-ops', '只問一次，沒有第二次詢問')
+    assertNoEl(s.m.document.body, '.m-ops', '只問一次，沒有第二次詢問')
     assert.equal(s.ask.needs(), false)
     assertNoEl(s.m, '.ad-secret')
   } finally { s.done() }
@@ -237,7 +237,7 @@ test('#3186 i-3 窄版金鑰還在畫面上換開別的內頁（open）先問一
     await settle()
     await s.click(CLOUD_LEAVE_TEXT.leave)
     assert.equal(s.fourthSt.fourth.page.kind, 'guide')
-    assertNoEl(s.m, '.m-ops', 'open 已經問過，裡面的 leave 不再問')
+    assertNoEl(s.m.document.body, '.m-ops', 'open 已經問過，裡面的 leave 不再問')
   } finally { s.done() }
 })
 
@@ -265,12 +265,12 @@ test('#3186 i-3 窄版沒有金鑰在畫面上：離開內頁、換層都直接�
     assert.equal(s.ctl.open(CLOUD_PAGE), true)
     await settle()
     assert.equal(s.ctl.pushLayer(GUIDE_PAGE), true)
-    assertNoEl(s.m, '.m-ops')
+    assertNoEl(s.m.document.body, '.m-ops')
     assert.equal(s.fourthSt.fourth.page.kind, 'guide')
     const ran = []
     assert.equal(s.ctl.leave({ run: () => ran.push('go') }), true)
     await settle()
-    assertNoEl(s.m, '.m-ops')
+    assertNoEl(s.m.document.body, '.m-ops')
     assert.deepEqual(ran, ['go'])
   } finally { s.done() }
 })
@@ -303,12 +303,12 @@ test('#3186 i-3 寬窄雙實例：寬版建了金鑰、窄版沒有金鑰，窄�
     assert.equal(s.ask.needs(), false, '寬版的金鑰不算窄版的')
     assert.equal(s.ctl.open(LOOK_PAGE), true)
     await settle()
-    assertNoEl(s.m, '.m-ops', '外觀不問')
+    assertNoEl(s.m.document.body, '.m-ops', '外觀不問')
     assert.equal(s.fourthSt.viewing, true)
     assert.equal(s.fourthSt.fourth.page.cat, 'look')
     assert.equal(s.ctl.open(GUIDE_PAGE), true)
     await settle()
-    assertNoEl(s.m, '.m-ops', '換開別頁不問')
+    assertNoEl(s.m.document.body, '.m-ops', '換開別頁不問')
   } finally { s.done() }
 })
 
@@ -326,7 +326,7 @@ test('#3186 i-3 寬窄雙實例：窄版進出雲端代理，不會把寬版金�
     assert.equal(s.m.find('#wide .ad-secret').value, FAKE_KEY, '窄版卸載後寬版金鑰還在')
     assert.equal(s.ctl.open(GUIDE_PAGE), true)
     await settle()
-    assertNoEl(s.m, '.m-ops', '離開後不再問')
+    assertNoEl(s.m.document.body, '.m-ops', '離開後不再問')
   } finally { s.done() }
 })
 
@@ -350,7 +350,7 @@ test('#3186 i-3 離開雲端代理後，窄版開外觀、再開關於都不跳�
     await s.click(CLOUD_LEAVE_TEXT.leave)
     assert.equal(s.ctl.open({ kind: 'setting', cat: 'about' }), true)
     await settle()
-    assertNoEl(s.m, '.m-ops')
+    assertNoEl(s.m.document.body, '.m-ops')
     assert.equal(s.fourthSt.fourth.page.cat, 'about')
   } finally { s.done() }
 })

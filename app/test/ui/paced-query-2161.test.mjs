@@ -21,7 +21,7 @@ const CODE = [
   line(launchState, 'export const listSeen'),
   line(launchState, 'const listShown'),
   line(launchState, 'export const replacePace'),
-  block(launchState, 'let launchersDelay', '// pi 與 ASN'),
+  block(launchState, 'let launchersDelay', 'export const piSetup'),
   line(adsTerms, 'if (!info.shot) { void refreshKnown()'),
   line(tabsPrefs, 'setInterval(() => void roomsPace.tick'),
   line(tabsPrefs, "void refreshRooms('start')"),
@@ -33,7 +33,7 @@ const CODE = [
 
 const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r)) }
 
-async function boot({ visible = true } = {}) {
+async function boot({ visible = true, launchersFail = null } = {}) {
   const realNow = Date.now
   let t = 1_000_000
   Date.now = () => t
@@ -50,7 +50,7 @@ async function boot({ visible = true } = {}) {
     windowApi: { mainVisible: async () => win.visible, openPanel: async () => {} },
     sess, ui, info: { shot: false }, setInterval: add(true), setTimeout: add(false),
     refreshKnown: async () => {}, replaceFlow: { load: async () => { n.candidates++ } },
-    launchApi: { launchers: async () => { n.launchers++; return {} } },
+    launchApi: { launchers: async () => { n.launchers++; if (launchersFail?.on) throw new Error('launchers HTTP 403 forbidden'); return {} } },
     splitMachines: () => ({ launchers: {}, machines: {} }), remoteLaunchers: {}, remoteMachines: {},
     roomPollCounter: { hit() {} }, roomBells: { noteRefresh() {} }, hub: { refresh: async () => { n.rooms++ }, read: async () => {} },
     cardGate: async () => new Set(), openedRooms: new Set(), chatShownId: async () => false, sync() {}, pushLog() {},
@@ -182,4 +182,45 @@ run('門鈴剛刷新過啟動設定：緊接著回到前景不再打一次', {},
   const before = h.n.launchers
   await h.focus()
   assert.equal(h.n.launchers, before)
+})
+
+run('#4927 啟動設定門鈴重抓抵扣定時地板：鈴後不到一分鐘的定時輪不重抓，滿一分鐘補抓', {}, async h => {
+  await h.advance(50_000)
+  assert.equal(h.n.launchers, 1, '沒有門鈴時照舊每分鐘抓一次')
+  h.page.refreshLaunchersOnBell(); await settle()
+  assert.equal(h.n.launchers, 2, '門鈴重抓一次')
+  await h.advance(50_000)
+  assert.equal(h.n.launchers, 2, '距門鈴重抓 50 秒還不抓')
+  await h.advance(10_000)
+  assert.equal(h.n.launchers, 3, '距門鈴重抓滿一分鐘補抓')
+})
+
+test('#4927 啟動設定被後台擋：定時器切細檢查也不破壞退避，查到恢復 60 秒', async () => {
+  const fail = { on: true }
+  const info = console.info; console.info = () => {}
+  const h = await boot({ launchersFail: fail })
+  try {
+    assert.equal(h.n.launchers, 1, '啟動先查一次，被擋')
+    await h.advance(110_000)
+    assert.equal(h.n.launchers, 1, '退避 120 秒未到不重打')
+    await h.advance(20_000)
+    assert.equal(h.n.launchers, 2, '滿 120 秒重打一次，退避拉到 240 秒')
+    await h.advance(220_000)
+    assert.equal(h.n.launchers, 2, '退避 240 秒未到不重打')
+    await h.advance(10_000)
+    assert.equal(h.n.launchers, 3, '滿 240 秒重打一次，退避拉到 300 秒')
+    fail.on = false
+    await h.advance(300_000)
+    assert.equal(h.n.launchers, 4, '滿 300 秒重打，查到')
+    await h.advance(60_000)
+    assert.equal(h.n.launchers, 5, '查到後恢復 60 秒一輪')
+  } finally { console.info = info; h.done() }
+})
+
+test('#4927 啟動設定定時查詢接線：shownMs 每次重算退避間隔，10 秒計時器呼叫 launchersPace.tick', () => {
+  const pace = line(launchState, 'export const launchersPace')
+  assert.ok(pace.includes('shownMs: () => launchersDelay'), '看得到時間隔跟退避走，門鈴重抓抵扣地板')
+  assert.ok(pace.includes('hiddenMs: LAUNCHERS_HIDDEN_POLL_MS'), '藏起來 5 分鐘')
+  assert.ok(launchState.includes('setTimeout(() => void launchersLoop(), LAUNCHERS_TICK_MS)'), '定時器切細，抵扣後最晚約 65 秒補抓')
+  assert.ok(launchState.includes('export async function refreshLaunchers() {\n  launchersPace.mark()'), '門鈴等所有重抓入口都先 mark，抵扣才成立')
 })

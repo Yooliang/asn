@@ -49,6 +49,18 @@ const DEFAULT_STATE = path.join(process.env.LOCALAPPDATA || os.homedir(), 'asn-a
 export const BLOCKED_NOTICE_MS = 30 * 60 * 1000
 export const GH_FAIL_NOTICE_MS = 30 * 60 * 1000
 
+export const CLOUD_PUBLISH_JOBS = { desktop: ['desktop-publish', 'site-publish'], linux: ['linux-publish', 'linux-site-publish'] }
+
+export function cloudPublished(gh, platform, runId) {
+  const r = gh(['run', 'view', String(runId), '--json', 'jobs'])
+  if (r.status !== 0) return { ok: false, why: String(r.stderr).trim().slice(0, 200) }
+  let jobs
+  try { jobs = JSON.parse(r.stdout)?.jobs } catch (e) { return { ok: false, why: `輸出不是 JSON：${e.message}` } }
+  if (!Array.isArray(jobs)) return { ok: false, why: '輸出沒有工作清單' }
+  const succeededJobs = new Set(jobs.filter((j) => j.conclusion === 'success').map((j) => j.name))
+  return { ok: true, published: CLOUD_PUBLISH_JOBS[platform].every((job) => succeededJobs.has(job)) }
+}
+
 export const LOCAL_ALERT_CAUSES = ['auto-release-notice']
 export const ALERT_CAUSES = ['post-failed', 'already-running', 'bad-state', 'gh-failed', 'prep-failed', 'pending-bad', 'pending-write-failed', 'daemon-stopped', 'daemon-dead', 'daemon-start-failed', 'daemon-startup-failed', 'patrol-failed', PLATFORMS_FAILED]
 
@@ -340,16 +352,18 @@ export async function runOnce(opts, deps) {
       runs = runs.concat(toRuns(w.platform, w.re, rows))
     }
 
+    const d = decide({ runs, state, now: deps.now() })
+    const cloud = opts.dryRunOnly && (d.action === 'dryRun' || d.action === 'publish') ? cloudPublished(gh, d.platform, d.runId) : null
+    if (cloud && !cloud.ok) { log(`查不到 run ${d.runId} 的工作清單，這一輪不處理 ${d.key}：${cloud.why}`); return ghFailed() }
+
     alerts.resolve('gh-failed')
     if (nt.ghFailSince !== undefined) { log('gh 已恢復，清掉連續失敗計時'); setN({ ghFailSince: undefined, ghFailNoticed: undefined }) }
 
-    // 回報沒貼成時寫進待貼佇列：版號、平台取自 key，commit 由 runId 在這一輪的 run 列表對出來（對不到就不寫，寫入端會拒絕）
     const enqueueReport = (kind, key, runId) => {
       const [platform, version] = String(key).split('@')
       const run = runs.find((x) => x.runId === String(runId))
       enqueueOrAlert(opts, deps, alerts, { kind, platform, version, commit: run?.commit }, String(key))
     }
-    const d = decide({ runs, state, now: deps.now() })
     for (const n of d.notes || []) log(n)
     if (d.action === 'wait') { log(`等待：${d.reason}`); await sweepAfterIdle({ opts, deps, done: state.done, marks: nt.platforms, save: (platforms) => setN({ platforms }), alerts }); return { outcome: 'wait' } }
     if (d.action === 'report') {
@@ -362,6 +376,11 @@ export async function runOnce(opts, deps) {
       // ci-failed、blocked 的回報沒貼成：另寫進待貼佇列（只放固定欄位；版號取自 key、commit 取自 gh 的 run 列表）。其他回報沒有版號和 commit，不寫
       if (posted === false && PENDING_REPORT_KINDS.includes(d.result) && d.key) enqueueReport(d.result, d.key, d.state?.done?.[d.key]?.runId)
       return { outcome: 'report' }
+    }
+    if (cloud?.published) {
+      save(applyResult(d.state, { key: d.key, step: 'publish', ok: true, now: deps.now() }).state)
+      log(`${d.key}：run ${d.runId} 的 ${CLOUD_PUBLISH_JOBS[d.platform].join('、')} 都成功，GitHub 已發佈，記為已發佈，不跑本機試跑`)
+      return { outcome: 'cloud-published', key: d.key }
     }
     if (d.action === 'publish' && opts.dryRunOnly) { log(`--dry-run-only：${d.key} 待正式發佈，不執行`); return { outcome: 'dry-run-only' } }
     d.state.inflight.pid = deps.pid

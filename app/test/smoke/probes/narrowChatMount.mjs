@@ -78,7 +78,7 @@ export const narrowChatMountProbeSource = () => `(async () => {
     opener().click();
     if (!await until(() => shown(q('.m-ops .usage-menu-item')))) return { ok: false, why: '關掉用量列後「⋯」沒有「用量」' };
     q('.m-ops .usage-menu-item').click();
-    if (!await until(() => shown(q('.m-ops .usage-panel')))) return { ok: false, why: '點「用量」沒有升起用量抽屜' };
+    if (!await until(() => shown(q('.m-ops .usage-sheet')))) return { ok: false, why: '點「用量」沒有升起用量抽屜' };
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     if (!await until(() => !q('.m-ops'))) return { ok: false, why: '按 Esc 沒有收起用量抽屜' };
     q('.chat-area .m-chathead .m-back').click();

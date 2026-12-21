@@ -18,3 +18,5 @@ export const nextPatch = v => {
 }
 
 export const nextVersion = (v, floor = LINE_FLOOR) => (compareVersions(v, floor) < 0 ? nextPatch(floor) : nextPatch(v))
+
+export const lineMilestone = (version = LINE_FLOOR, floor = LINE_FLOOR) => (compareVersions(version, floor) < 0 ? floor : version).split('.').slice(0, 2).join('.')

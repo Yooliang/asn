@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { reactive, rig } from '../helpers/narrow-sheet-rig.mjs'
+import { pullDown, waitSettle } from '../helpers/sheet-pull.mjs'
 import { ADD_BUTTON_TEXT, ADD_PICK_TEXT, rosterView } from '../../ui/lib/account/account-roster.mjs'
 
 const { AsnAccountList } = await import('../../ui/parts/account-list.mjs')
@@ -38,7 +39,7 @@ const closeAll = (m, t) => async () => {
   t.end()
 }
 const claudeAdd = m => m.find('[data-vendor="claude"] [data-addbar] button')
-const items = m => m.findAll('.m-ops-item')
+const items = m => m.findAll('.m-ops-item', m.document.body)
 
 test('接線標記：只有窄版清單頁把抽屜狀態交給設定面板，抽屜走共用外殼', () => {
   assert.match(read('ui/pages/list/list.html'), /<settings-panel v-if="narrowSet\.panel"[^>]*:add-pick="addPick"/)
@@ -53,7 +54,7 @@ test('寬版：每列還是兩個原本的鈕、字與標籤不變、沒有抽�
     const bar = t.m.find('[data-vendor="claude"] [data-addbar]')
     assert.deepEqual([...bar.querySelectorAll('button')].map(b => b.textContent), [ADD_BUTTON_TEXT.pc, ADD_BUTTON_TEXT.agent])
     assert.deepEqual([...bar.querySelectorAll('button')].map(b => b.getAttribute('aria-label')), ['＋一般設備（Claude）', '＋雲端代理（Claude）'])
-    assertNoEl(t.m, '.m-ops')
+    assertNoEl(t.m.document.body, '.m-ops')
   } finally { await t.end() }
 })
 
@@ -64,9 +65,9 @@ test('窄版：每列只有一個「＋」，按了才從下方升起抽屜，�
     assert.equal(bars.length, 4)
     assert.ok(bars.every(b => b.querySelectorAll('button').length === 1 && b.querySelector('button').textContent === '＋'))
     assert.equal(claudeAdd(t.m).getAttribute('aria-label'), ADD_PICK_TEXT.title('Claude'))
-    assertNoEl(t.m, '.m-ops', '還沒按之前沒有抽屜')
+    assertNoEl(t.m.document.body, '.m-ops', '還沒按之前沒有抽屜')
     await t.m.trigger(claudeAdd(t.m), 'click'); await settle(t.m)
-    assert.equal(t.m.find('.m-ops-h').textContent, '新增到Claude')
+    assert.equal(t.m.find('.m-ops-h', t.m.document.body).textContent, '新增到Claude')
     assert.deepEqual(items(t.m).map(r => r.querySelector('.m-opt-t').textContent), ['一般設備', '雲端代理'])
     assert.deepEqual(items(t.m).map(r => r.querySelector('.m-opt-desc').textContent), [ADD_PICK_TEXT.notes.pc, ADD_PICK_TEXT.notes.agent])
     assert.equal(t.nav.sheet, 'add-pick')
@@ -80,19 +81,19 @@ test('窄版：選「一般設備」才送出 add-pc、選「雲端代理」才�
     try {
       const other = event === 'add' ? 'add-pc' : 'add'
       await t.m.trigger(t.m.find('[data-vendor="muse"] [data-addbar] button'), 'click'); await settle(t.m)
-      await t.m.trigger(t.m.find(`[data-pick="${kind}"]`), 'click')
+      await t.m.trigger(t.m.find(`[data-pick="${kind}"]`, t.m.document.body), 'click')
       t.flush(); await settle(t.m)
       assert.deepEqual(t.emitted(event), [['muse']], kind)
       assert.deepEqual(t.emitted(other), [], kind)
-      assertNoEl(t.m, '.m-ops'); assert.equal(t.nav.sheet, '')
+      assertNoEl(t.m.document.body, '.m-ops'); assert.equal(t.nav.sheet, '')
     } finally { await t.end() }
   }
 })
 
 test('窄版：取消鈕、點外面、系統返回鍵都能關抽屜，關掉不送出任何要求', async () => {
   const closers = {
-    取消鈕: async t => t.m.trigger(t.m.find('.m-ops-cancel'), 'click'),
-    點外面: async t => t.m.trigger(t.m.find('.m-ops'), 'click'),
+    取消鈕: async t => t.m.trigger(t.m.find('.m-ops-cancel', t.m.document.body), 'click'),
+    點外面: async t => t.m.trigger(t.m.find('.m-ops', t.m.document.body), 'click'),
     返回鍵: async t => { t.press() },
   }
   for (const [name, close] of Object.entries(closers)) {
@@ -101,7 +102,7 @@ test('窄版：取消鈕、點外面、系統返回鍵都能關抽屜，關掉�
       await t.m.trigger(claudeAdd(t.m), 'click'); await settle(t.m)
       assert.equal(items(t.m).length, 2, name)
       await close(t); t.flush(); await settle(t.m)
-      assertNoEl(t.m, '.m-ops', name)
+      assertNoEl(t.m.document.body, '.m-ops', name)
       assert.equal(t.nav.sheet, '', name)
       assert.deepEqual(t.emitted('add'), [], name); assert.deepEqual(t.emitted('add-pc'), [], name)
     } finally { await t.end() }
@@ -130,7 +131,7 @@ test('復原：抽屜開著時整份清單被拆掉（切到設備分頁、離�
     assert.equal(t.nav.sheet, '')
     const again = mountHost(t.P, t.addPick, [])
     await settle(again)
-    try { assertNoEl(again, '.m-ops', '回來時抽屜不會自己彈出') } finally { again.unmount() }
+    try { assertNoEl(again.document.body, '.m-ops', '回來時抽屜不會自己彈出') } finally { again.unmount() }
   } finally { await t.end() }
 })
 
@@ -141,7 +142,7 @@ test('復原：同一份清單從窄版轉成寬版時抽屜關閉並清掉記�
     t.P.layout = 'split'; await quiet(t)
     assert.equal(t.addPick.st.vendor, '')
     assert.equal(t.nav.sheet, '')
-    assertNoEl(t.m, '.m-ops')
+    assertNoEl(t.m.document.body, '.m-ops')
   } finally { await t.end() }
 })
 
@@ -154,7 +155,7 @@ test('廠商中途不能再新增（不再可配對、或不在名單裡）：�
       Object.assign(t.P, change); await quiet(t)
       assert.equal(t.addPick.st.vendor, '', JSON.stringify(Object.keys(change)))
       assert.equal(t.nav.sheet, '')
-      assertNoEl(t.m, '.m-ops')
+      assertNoEl(t.m.document.body, '.m-ops')
     } finally { await t.end() }
   }
 })
@@ -163,7 +164,7 @@ test('選定之後到跳頁完成之前，再按「＋」不會開第二個抽�
   const t = await setup('stack')
   try {
     await t.m.trigger(claudeAdd(t.m), 'click'); await settle(t.m)
-    await t.m.trigger(t.m.find('[data-pick="pc"]'), 'click')
+    await t.m.trigger(t.m.find('[data-pick="pc"]', t.m.document.body), 'click')
     t.addPick.open('muse')
     assert.equal(t.addPick.st.vendor, '', '記錄還沒退完，不准再開')
     assert.equal(t.emitted('add-pc').length, 0, '還沒跳頁')
@@ -199,8 +200,8 @@ test('取消鈕寫「取消」，關掉後焦點回到被按的「＋」', async
     const plus = claudeAdd(t.m)
     plus.focus()
     await t.m.trigger(plus, 'click'); await settle(t.m)
-    assert.equal(t.m.find('.m-ops-cancel').textContent, '取消')
-    await t.m.trigger(t.m.find('.m-ops-cancel'), 'click'); t.flush(); await settle(t.m)
+    assert.equal(t.m.find('.m-ops-cancel', t.m.document.body).textContent, '取消')
+    await t.m.trigger(t.m.find('.m-ops-cancel', t.m.document.body), 'click'); t.flush(); await settle(t.m)
     assert.ok(document.activeElement === claudeAdd(t.m))
   } finally { await t.end() }
 })
@@ -215,9 +216,28 @@ test('所有可能是窄版的設定面板呼叫處都接了抽屜狀態；沒�
   assert.ok(tags.some(t => /v-bind="narrowSet\.panel"/.test(t.tag) && /:add-pick="addPick"/.test(t.tag)))
 })
 
-test('窄版名單頁軌道有位移，抽屜遮罩要貼設定內頁而不是四頁寬的軌道：樣式與抽屜 class 都在', () => {
+test('窄版名單頁軌道有位移：抽屜掛到 body，不再靠頁內定位補丁；樣式沒有補丁、抽屜 class 還在', () => {
   const css = read('ui/parts/style-shell.css')
-  assert.match(css, /\.nsw-pager \.nf-host:has\(\.asn-add-pick\)\{position:relative\}/)
-  assert.match(css, /\.nsw-pager \.nf-host \.m-ops:has\(> \.asn-add-pick\)\{position:absolute\}/)
+  assert.ok(!/\.nsw-pager \.nf-host:has\(\.asn-add-pick\)/.test(css), '不再有 nf-host 補丁')
+  assert.ok(!/\.nsw-pager[^{]*\.m-ops:has\(> \.asn-add-pick\)/.test(css), '不再有 m-ops 補丁')
+  assert.ok(css.includes('.nsw-pager{'), '前提：軌道樣式還在，上面的否定才有意義')
   assert.match(read('ui/parts/add-pick-drawer.mjs'), /<asn-dialog [^>]*class="asn-add-pick"/)
+})
+
+test('#5702 下拉關閉：抽屜收掉、返回記錄只退一次（不雙退）、不送出任何要求', async () => {
+  const t = await setup('stack')
+  try {
+    const before = t.depth()
+    await t.m.trigger(claudeAdd(t.m), 'click'); await settle(t.m)
+    assert.equal(t.nav.sheet, 'add-pick')
+    assert.equal(t.depth(), before + 1, '前提：開抽屜推了一筆記錄')
+    await pullDown(t.m, { by: 260 }); await waitSettle()
+    for (let i = 0; i < 3; i++) { t.flush(); await settle(t.m) }
+    assertNoEl(t.m.document.body, '.m-ops', '下拉後抽屜收掉')
+    assert.equal(t.addPick.st.vendor, '')
+    assert.equal(t.nav.sheet, '')
+    assert.equal(t.depth(), before, '記錄剛好退一筆，沒有多退')
+    assert.equal(t.pending(), 0)
+    assert.deepEqual(t.emitted('add'), []); assert.deepEqual(t.emitted('add-pc'), [])
+  } finally { await t.end() }
 })

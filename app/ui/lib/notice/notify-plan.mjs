@@ -2,7 +2,7 @@ export const MSG_VIBRATE_MS = 60
 export const NUDGE_VIBRATE_MS = 300
 export const DEFAULT_VIBRATE_PREFS = Object.freeze({ vibrateMsg: false, vibrateNudge: true })
 
-const QUIET = Object.freeze({ sound: null, toast: false, banner: null, shake: false, vibrate: 0 })
+const QUIET = Object.freeze({ sound: null, toast: false, banner: null, shake: false, vibrate: 0, browser: null })
 
 const bannerOf = n => ({ id: n.friend.id, nick: n.friend.nick, line: String(n.line ?? ''), status: n.friend.status, hue: n.friend.hue })
 
@@ -19,13 +19,18 @@ function pagePart(n, watching, foreground) {
   return { banner: foreground && !watching ? bannerOf(n) : null, shake: n.kind === 'nudge' && watching }
 }
 
+function browserPart(n, browserOn, tabHidden) {
+  if (browserOn !== true || tabHidden !== true || !n?.friend) return null
+  return n.kind === 'msg' || n.kind === 'nudge' ? bannerOf(n) : null
+}
+
 function vibrateMs(n, phonePrefs, watching) {
   if (n?.kind === 'nudge') return phonePrefs.vibrateNudge ? NUDGE_VIBRATE_MS : 0
   if (n?.kind === 'msg') return phonePrefs.vibrateMsg && !watching ? MSG_VIBRATE_MS : 0
   return 0
 }
 
-export function notifyPlan(n, { caps, notifyPrefs = null, phonePrefs = DEFAULT_VIBRATE_PREFS, status = 'online', openId = '', foreground = true, log = m => console.warn('[ASN]', m) } = {}) {
+export function notifyPlan(n, { caps, notifyPrefs = null, phonePrefs = DEFAULT_VIBRATE_PREFS, status = 'online', openId = '', foreground = true, browserOn = false, tabHidden = false, log = m => console.warn('[ASN]', m) } = {}) {
   if (typeof caps?.desktopToast !== 'boolean' || typeof caps?.notifySound !== 'boolean' || typeof caps?.vibrate !== 'boolean') {
     log(`來信提醒沒拿到能力表，這則不提醒（kind=${String(n?.kind)}）`)
     return { ...QUIET }
@@ -36,5 +41,6 @@ export function notifyPlan(n, { caps, notifyPrefs = null, phonePrefs = DEFAULT_V
     toast: caps.desktopToast ? toastOf(n, notifyPrefs) : false,
     ...(caps.desktopToast ? { banner: null, shake: false } : pagePart(n, watching, foreground)),
     vibrate: caps.vibrate ? vibrateMs(n, phonePrefs, watching) : 0,
+    browser: caps.browserNotify === true ? browserPart(n, browserOn, tabHidden) : null,
   }
 }
