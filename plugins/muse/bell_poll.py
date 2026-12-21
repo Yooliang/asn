@@ -287,6 +287,12 @@ def is_room_bell(message):
     return bell_kind(message) == "room"
 
 
+def next_poll_after_fallback(now, poll_interval, result):
+    if result.get("skipped"):
+        return now + min(15, max(5, poll_interval))
+    return now + max(5, poll_interval)
+
+
 def next_poll_after_bell(now, next_poll, poll_interval, rooms_only, result):
     if result["new"]:
         return now + max(5, poll_interval)
@@ -376,7 +382,8 @@ def main(argv=None):
             result = run_poll(args.config)
             last_result = result
             metrics["fallback_polls"] += 1
-            next_poll = time.monotonic() + max(5, args.poll_interval)
+            next_poll = next_poll_after_fallback(
+                time.monotonic(), args.poll_interval, result)
             if result["new"] or result.get("halted"):
                 if bell:
                     bell.close()
