@@ -63,22 +63,23 @@ function halt(why) {
   log(`${why}：金鑰無效或節點已被移除，停止；請通知人`); writeAtomic(cfg.halt, new Date().toISOString()); process.exit(5)
 }
 const STEPS =[5000, 10000, 20000, 40000, 60000]
-let pulling = false, again = null, failStep = 0, retryTimer = null, pendingRetryScope = null
+let pulling = false, again = null, failStep = 0, retryTimer = null, pendingRetryScope = null, pollTimer = null
+function armPoll() { clearTimeout(pollTimer); pollTimer = setTimeout(() => void pull('poll'), cfg.pollMs) }
 async function pull(why, scope = 'full') {
   if (pulling) { again = again === 'full' || scope === 'full' ? 'full' : 'rooms'; return }
   const effectiveScope = pendingRetryScope === 'full' || scope === 'full' ? 'full' : 'rooms'
   clearTimeout(retryTimer); retryTimer = null; pendingRetryScope = null
   pulling = true
-  let failed = false, cur = effectiveScope
+  let failed = false, cur = effectiveScope, pulledFull = false
   try {
-    do { again = null; if (cur === 'full') await pullMail(); await pullRooms(); cur = again } while (cur)
+    do { again = null; if (cur === 'full') { pulledFull = true; await pullMail() } await pullRooms(); cur = again } while (cur)
     failStep = 0; auth401 = 0
   }
   catch (e) {
     failed = true; log(`pull failed (${why}): ${e.message}`)
     if (e.status === 401 && ++auth401 >= 3) halt('連續 401')
   }
-  finally { pulling = false }
+  finally { pulling = false; if (pulledFull) armPoll() }
   if (failed) { const retryScope = cur === 'full' || again === 'full' ? 'full' : effectiveScope; pendingRetryScope = retryScope; retryTimer = setTimeout(() => void pull('retry', retryScope), STEPS[Math.min(failStep, STEPS.length - 1)]); failStep++ }
 }
 function bellScope(m) {
@@ -197,7 +198,7 @@ async function main() {
       await sleep(wait)
     }
   }
-  void pull('startup'); setInterval(() => void pull('poll'), cfg.pollMs)
+  void pull('startup')
   return await new Promise(() => {})
 }
 

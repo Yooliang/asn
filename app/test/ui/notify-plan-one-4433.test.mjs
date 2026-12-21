@@ -23,8 +23,8 @@ test('#4433 新訊息提示判斷只有一份：notifyPlan 只在 notify-plan.mj
   for (const f of files) assert.ok(!/\b(BANNER_MS|CONTEXT_BANNER_MS)\b/.test(read(f)), `${path.relative(UI, f).replaceAll(path.sep, '/')} 不再有自己的橫幅秒數，秒數跟訊息表走`)
 })
 
-test('#4433 F 是右下角小視窗（電腦）／新訊息橫幅（手機），秒數與優先序在表上', () => {
-  assert.equal(PLACE_NAME.F, '右下角小視窗（電腦）／新訊息橫幅（手機）')
+test('#4433 F 是右下角小視窗（電腦）／新訊息橫幅（手機）／瀏覽器通知（網頁），秒數與優先序在表上', () => {
+  assert.equal(PLACE_NAME.F, '右下角小視窗（電腦）／新訊息橫幅（手機）／瀏覽器通知（網頁）')
   const fRows = MESSAGES.filter(r => r.place.includes('F'))
   assert.ok(fRows.length >= 6, 'F 列都在表上')
   for (const r of fRows) assert.equal(r.seconds, 4, `${r.key} 秒數照表`)

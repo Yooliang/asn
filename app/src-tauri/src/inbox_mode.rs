@@ -284,7 +284,6 @@ async fn roster_once<A: MailApi>(api: &A, cfg: &InboxCfg, blocked_until: &mut u6
     }
 }
 
-/// 主迴圈：門鈴（wake）／補拉／名單／失敗退避重試，直到 shutdown
 pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: InboxCfg, log: Arc<BridgeLog>, wake: Arc<Notify>, shutdown: Arc<Notify>) {
     let lg = |m: &str| log.line(m);
     let iso = || crate::cli::iso(now_ms());
@@ -293,8 +292,7 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
         i.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         i
     };
-    let (mut poll, mut roster_t, mut tick) = (every(cfg.poll_ms), every(cfg.roster_ms), every(250));
-    poll.tick().await;
+    let (mut roster_t, mut tick) = (every(cfg.roster_ms), every(250));
     roster_t.tick().await;
     tick.tick().await;
     let (mut blocked, mut warned) = (0u64, false);
@@ -318,12 +316,14 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
     }
     roster_once(&*api, &cfg, &mut blocked, &mut warned, &mut own, &lg).await;
     pull!("startup");
+    let poll_dur = std::time::Duration::from_millis(cfg.poll_ms.max(10));
+    let mut next_poll = tokio::time::Instant::now() + poll_dur;
     loop {
         tokio::select! {
-            _ = wake.notified() => pull!("bell"),
-            _ = poll.tick() => pull!("poll"),
+            _ = wake.notified() => { pull!("bell"); next_poll = tokio::time::Instant::now() + poll_dur; }
+            _ = tokio::time::sleep_until(next_poll) => { pull!("poll"); next_poll = tokio::time::Instant::now() + poll_dur; }
             _ = roster_t.tick() => roster_once(&*api, &cfg, &mut blocked, &mut warned, &mut own, &lg).await,
-            _ = tick.tick() => { if retry_at.map(|t| now_ms() >= t).unwrap_or(false) { pull!("retry"); } }
+            _ = tick.tick() => { if retry_at.map(|t| now_ms() >= t).unwrap_or(false) { pull!("retry"); next_poll = tokio::time::Instant::now() + poll_dur; } }
             _ = shutdown.notified() => break,
         }
     }

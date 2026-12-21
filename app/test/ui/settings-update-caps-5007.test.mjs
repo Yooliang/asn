@@ -18,16 +18,18 @@ async function mountUpdate(extra) {
     return {
       play: m.findAll('button').some(b => b.textContent.trim() === PLAY_BUTTON_LABEL),
       check: m.container.textContent.includes('立即檢查'),
+      reload: m.container.textContent.includes('重新整理頁面就是最新版'),
     }
   } finally { m.unmount() }
 }
 
 test('#5007 設定更新清單看 caps.storeUpdate，不看 phone', async () => {
-  assert.deepEqual(await mountUpdate({ phone: true, caps: capsAndroid, layout: 'stack' }), { play: true, check: false })
-  assert.deepEqual(await mountUpdate({ phone: false, caps: capsDesktop }), { play: false, check: true })
-  assert.deepEqual(await mountUpdate({ phone: true, caps: capsDesktop }), { play: false, check: true }, 'phone 是手機但能力表不走商店，就不給 Play 項')
-  assert.deepEqual(await mountUpdate({ phone: false, caps: capsAndroid, layout: 'stack' }), { play: true, check: false }, 'phone 不是手機但能力表走商店，就給 Play 項')
-  assert.deepEqual(await mountUpdate({ phone: true, caps: capsWeb }), { play: false, check: false }, '網頁版兩種更新都沒有，不畫沒作用的項')
+  assert.deepEqual(await mountUpdate({ phone: true, caps: capsAndroid, layout: 'stack' }), { play: true, check: false, reload: false })
+  assert.deepEqual(await mountUpdate({ phone: false, caps: capsDesktop }), { play: false, check: true, reload: false })
+  assert.deepEqual(await mountUpdate({ phone: true, caps: capsDesktop }), { play: false, check: true, reload: false }, 'phone 是手機但能力表不走商店，就不給 Play 項')
+  assert.deepEqual(await mountUpdate({ phone: false, caps: capsAndroid, layout: 'stack' }), { play: true, check: false, reload: false }, 'phone 不是手機但能力表走商店，就給 Play 項')
+  assert.deepEqual(await mountUpdate({ phone: true, caps: capsWeb }), { play: false, check: false, reload: true }, '網頁版兩種更新都沒有，不畫沒作用的項，只寫重新整理就是最新版')
+  assert.deepEqual(await mountUpdate({ phone: false, caps: capsWeb, layout: 'stack' }), { play: false, check: false, reload: true }, '#4401 真的掛設定面板：網頁兩種版面都寫那一句（setup 漏回傳 updateReload 會紅）')
 })
 
 test('#5007 三個真實掛載都把真能力表傳進設定面板', () => {

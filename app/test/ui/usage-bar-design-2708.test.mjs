@@ -142,10 +142,10 @@ test('設計稿色碼：三外觀的長條、琥珀膠囊、旗子鈕、小黃�
 test('燒橘 Claude 圖示、抽屜頂端把手、抽屜字級列高照設計稿；不畫子代理；還沒到自動交接那一輪，抽屜沒有「請交接」', () => {
   const hot = view(F({ contextPct: 91 }, U({ compact: 3 }))), s = mountComponent(UsageSheet, { view: hot }), plain = mountComponent(UsageSheet, { view: view() })
   try {
-    assert.ok(s.find('.usage-sheet-grip')); assert.doesNotMatch(s.find('.usage-sheet').textContent, /子代理/); assertNoEl(plain, '.usage-sheet-hot'); assert.doesNotMatch(plain.find('.usage-sheet').textContent, /請交接/)
+    assert.equal(s.findAll('.usage-sheet-grip').length, 0, '橫線由共用抽屜外殼提供，內容不再自畫'); assert.ok(!!s.find('.usage-sheet-top')); assert.doesNotMatch(s.find('.usage-sheet').textContent, /子代理/); assertNoEl(plain, '.usage-sheet-hot'); assert.doesNotMatch(plain.find('.usage-sheet').textContent, /請交接/)
     assert.deepEqual(s.findAll('.usage-sheet .usage-row span').map(e => e.textContent), ['這位夥伴合計', '本視窗', '之前的視窗'])
     const M = MOBILE.replace(/\s+/g, ' ')
-    assert.match(M, /\.usage-sheet-grip\{[^}]*width:36px;height:4px/); assert.match(M, /\.usage-sheet-acct \.usage-ic-claude\{color:var\(--usage-claude\)\}/)
+    assert.doesNotMatch(M, /usage-sheet-grip/); assert.match(M, /\.usage-sheet-acct \.usage-ic-claude\{color:var\(--usage-claude\)\}/)
     assert.match(styleCss().replace(/\s+/g, ' '), /\.usage-pop-since-btn,\.usage-sheet-since-btn\{[^}]*background:var\(--usage-btn-bg\)/, '抽屜的鈕與電腦明細裡的鈕同一組樣式（底色在共用檔，手機檔只放大高與字）')
     assert.match(M, /\.usage-menu-item\{min-height:44px;/)
     assert.match(M, /\.usage-sheet \.usage-row\{[^}]*min-height:24px[^}]*font-size:12\.5px/); assert.match(M, /\.usage-sheet-since-btn\{[^}]*min-height:44px[^}]*font-size:13\.5px/, '只有重新起算鈕保留 44 觸控目標')
@@ -218,7 +218,9 @@ test('手機抽屜列距：分區、內文縮 14、長條 10、問號鈕與氣�
   assert.match(M, /\.usage-sec>:not\(\.usage-sheet-h\):not\(\.usage-sheet-since\)\{margin-left:14px\}/)
   assert.match(M, /\.usage-gauge\{height:10px/)
   assert.match(M, /\.usage-sheet-h \.asn-note\{justify-content:flex-start;margin-left:14px/)
-  assert.match(read('ui/pages/list/list.html'), /class="m-ops-panel usage-panel"/)
+  const html = read('ui/pages/list/list.html')
+  assert.match(html, /<asn-dialog v-if="narrow\.usageOpen && narrow\.usageView" layout="stack" class="m-body" :title="narrow\.text\.sheetTitle" @close="narrow\.closeUsage">\s*<usage-sheet /)
+  assert.doesNotMatch(html, /usage-panel/)
 })
 
 test('手機抽屜：到了自動交接那一輪壓縮區換琥珀小標，字與電腦停住提示同一句', () => {

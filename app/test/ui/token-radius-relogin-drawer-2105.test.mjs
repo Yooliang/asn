@@ -6,16 +6,16 @@ import { fileURLToPath } from 'node:url'
 import { loadsKitCss } from '../helpers/kit-css-load.mjs'
 import { sheetLive } from '../helpers/sheet-live-2105.mjs'
 import { RADIUS_TOKENS, radiusDefinitions, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'
-import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { boundNames, cssUnescape, lexJs } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, customProps, maskCommentsAndStrings, propertyInitialValues, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 const SCANNER_IMPORT = "import { RADIUS_TOKENS, radiusDefinitions, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
-const GUARD_IMPORT = "import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'"
+const GUARD_IMPORT = "import { boundNames, cssUnescape, lexJs } from '../helpers/js-import-guard-2105.mjs'"
 const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, customProps, maskCommentsAndStrings, propertyInitialValues, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
 const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT])
-const BANNED_NAMES = Object.freeze(['RADIUS_TOKENS', 'scanRadius', 'radiusDefinitions', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'lexJs', 'scan', 'declsOf', 'radiusDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'RADIUS_NAME', 'TOKEN_NAME', 'RADIUS_VAR', 'SP_NAME'])
+const BANNED_NAMES = Object.freeze(['RADIUS_TOKENS', 'scanRadius', 'radiusDefinitions', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'lexJs', 'scan', 'declsOf', 'radiusDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'RADIUS_NAME', 'TOKEN_NAME', 'RADIUS_VAR', 'SP_NAME', 'cssUnescape'])
 const importViolations = source => {
   const { masked, tokens } = lexJs(source), maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
   const skeleton = line => line.replace(/'[^']*'/, m => "'" + ' '.repeat(m.length - 2) + "'"), exactLines = new Set()
@@ -34,8 +34,7 @@ const kitScopeDefs = css => {
   const pick = body => Object.fromEntries([...(body ?? '').matchAll(/(?:^|;)[ \t\n\r\f]*(--radius-1|--sp-[1-5])[ \t\n\r\f]*:([^;}]+)/g)].map(m => [m[1], m[2].trim()]))
   return { root: pick(scopes[':root']), mBody: pick(scopes['.m-body']) }
 }
-const radiusVarRefs = css => scanRadius(css).radius.flatMap(d => [...d.value.replace(/\\([0-9a-fA-F]{1,6}[ \t\n\r\f]?|.)/g, (_, esc) => /^[0-9a-fA-F]/.test(esc) ? String.fromCodePoint(parseInt(esc, 16)) : esc).matchAll(/(?:(?<![^ \t\n\r\f(:,*)/])|(?<=[\s(:,+\-*/]-[ \t\n\r\f]*))[Vv][Aa][Rr]\([ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)/g)].map(m => m[1]))
-const cssUnescape = text => text.replace(/\\([0-9a-fA-F]{1,6}[ \t\n\r\f]?|.)/g, (_, esc) => /^[0-9a-fA-F]/.test(esc) ? String.fromCodePoint(parseInt(esc, 16)) : esc)
+const radiusVarRefs = css => scanRadius(css).radius.flatMap(d => [...cssUnescape(d.value).matchAll(/(?:(?<![^ \t\n\r\f(:,*)/])|(?<=[\s(:,+\-*/]-[ \t\n\r\f]*))[Vv][Aa][Rr]\([ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)/g)].map(m => m[1]))
 const hasImport = css => /@[\x00-\x1f]*import(?![\w-])/i.test(cssUnescape(maskCommentsAndStrings(css)))
 const LOOSE_ENTITIES = { sol: '/', bsol: '\\', period: '.', colon: ':', percnt: '%', hyphen: '-', Tab: '\t', NewLine: '\n', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
 const decodeLooseEntities = text => text.replace(/&(?:#[xX]([0-9a-fA-F]+);?|#(\d+);?|(sol|bsol|period|colon|percnt|hyphen|Tab|NewLine|amp|lt|gt|quot|apos);)/g, (_, hex, dec, named) => named ? LOOSE_ENTITIES[named] : String.fromCodePoint(parseInt(hex ?? dec, hex ? 16 : 10)))
@@ -101,18 +100,18 @@ test('#2105 token 前提：kit.css 的 --radius-1 恰定義一處、在 :root �
   assert.deepEqual(propertyInitialValues('@propert\\79 --x{initial-value:4px}'), [{ name: '--x', value: '4px' }])
 })
 
-test('#2105 relogin-drawer 圓角：宣告數恰釘（圓角 5 條、間距 9 條）、圓角值恰為實測五值、寫死 px 恰四處、等值 4px 寫死零處、token 用處恰 0、非 px 白名單恰 50% 兩處、自訂變數定義恰零處、間距寫死恰七處，新增寫死／非 px／間接引用都要更新守門', () => {
+test('#2105 relogin-drawer 圓角：宣告數恰釘（圓角 4 條、間距 9 條）、圓角值恰為實測四值、寫死 px 恰四處、等值 4px 寫死零處、token 用處恰 0、非 px 白名單恰 50% 兩處、自訂變數定義恰零處、間距寫死恰七處，新增寫死／非 px／間接引用都要更新守門', () => {
   const css = read('ui/parts/relogin-drawer.css')
   const found = scanRadius(css)
-  assert.equal(found.decls.length, 14, `relogin-drawer.css 圓角／間距宣告應恰為實測 14 條，掃到 ${found.decls.length} 條，新增宣告（非 px 圓角、scroll 間距都算）要在同一張 PR 更新這支守門`)
-  assert.equal(found.radius.length, 5, `relogin-drawer.css border-radius 宣告應恰為實測 5 條，掃到 ${found.radius.length} 條，新增非 px 圓角宣告（rem／%／關鍵字／calc 縮放）也要在同一張 PR 更新這支守門`)
+  assert.equal(found.decls.length, 13, `relogin-drawer.css 圓角／間距宣告應恰為實測 13 條，掃到 ${found.decls.length} 條，新增宣告（非 px 圓角、scroll 間距都算）要在同一張 PR 更新這支守門`)
+  assert.equal(found.radius.length, 4, `relogin-drawer.css border-radius 宣告應恰為實測 4 條，掃到 ${found.radius.length} 條，新增非 px 圓角宣告（rem／%／關鍵字／calc 縮放）也要在同一張 PR 更新這支守門`)
   assert.equal(found.spacing.length, 9, `relogin-drawer.css 間距宣告應恰為實測 9 條，掃到 ${found.spacing.length} 條，新增 scroll 間距等宣告也要在同一張 PR 更新這支守門`)
-  assert.deepEqual(found.radius.map(d => d.prop), ['border-radius', 'border-radius', 'border-radius', 'border-radius', 'border-radius'], 'relogin-drawer.css 圓角宣告屬性應恰為實測五處 border-radius，新增四角分寫或廠商前綴要在同一張 PR 更新這支守門')
-  assert.deepEqual(found.radius.map(d => d.value), ['22px 22px 0 0', '3px', '3px', '50%', '50%'], 'relogin-drawer.css 圓角宣告值應恰為實測五值，五者都沒有等值設計變數（--radius-1 為 4px），不改數值，換值或新增要在同一張 PR 更新這支守門')
+  assert.deepEqual(found.radius.map(d => d.prop), ['border-radius', 'border-radius', 'border-radius', 'border-radius'], 'relogin-drawer.css 圓角宣告屬性應恰為實測四處 border-radius，新增四角分寫或廠商前綴要在同一張 PR 更新這支守門')
+  assert.deepEqual(found.radius.map(d => d.value), ['22px 22px 0 0', '3px', '50%', '50%'], 'relogin-drawer.css 圓角宣告值應恰為實測四值，四者都沒有等值設計變數（--radius-1 為 4px），不改數值，換值或新增要在同一張 PR 更新這支守門')
   assert.match(topLevelOnly(css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '""')), /(?:^|[}\n])\.m-ops-panel\.m-rl\{[^}]*border-radius:22px 22px 0 0\}/, 'relogin-drawer.css 的面板圓角應恰在頂層 .m-ops-panel.m-rl 規則的 border-radius 裡，搬到未用選擇器或 @media 包裹不算')
   assert.doesNotMatch(topLevelOnly('@media print{.m-ops-panel.m-rl{border-radius:22px 22px 0 0}}'), /(?:^|[}\n])\.m-ops-panel\.m-rl\{[^}]*border-radius:22px 22px 0 0\}/, '@media 包裹的規則不算頂層選擇器命中')
   assert.doesNotMatch(topLevelOnly('.never{border-radius:22px 22px 0 0}'), /(?:^|[}\n])\.m-ops-panel\.m-rl\{[^}]*border-radius:22px 22px 0 0\}/, '圓角搬到未用選擇器不算 .m-ops-panel.m-rl 命中')
-  assert.deepEqual(found.px.map(d => d.px), ['22px', '22px', '3px', '3px'], 'relogin-drawer.css 寫死圓角 px 應恰為實測四處，換值或新增都要在同一張 PR 更新這支守門')
+  assert.deepEqual(found.px.map(d => d.px), ['22px', '22px', '3px'], 'relogin-drawer.css 寫死圓角 px 應恰為實測三處，換值或新增都要在同一張 PR 更新這支守門')
   assert.deepEqual(found.exact, [], '等於 --radius-1 的寫死 4px 應恰為零處，新增的要改 var(--radius-1)')
   assert.equal(found.tokenUses, 0, `圓角 token 用處應恰為實測 0 處，掃到 ${found.tokenUses} 處，遷移時要在同一張 PR 更新這支守門`)
   assert.deepEqual(found.radius.map(d => d.value).filter(v => !/px/i.test(v)), ['50%', '50%'], 'relogin-drawer.css 非 px 圓角白名單應恰為實測 50% 兩處，新增 rem／%／關鍵字圓角要在同一張 PR 更新這支守門')
