@@ -122,10 +122,17 @@ const FILLS_WINDOW = `(() => {
   return full && !!bar && bar.getClientRects().length === 0 && document.documentElement.scrollWidth <= innerWidth && window === window.top;
 })()`
 
-const checkDemo = (cdp, base, demo, { skin, shots }, timeoutMs) => withPage(cdp, { base, ...DEMO_SIZES[0], mobile: false }, async S => {
+const AT_MAIN_LIST = `(() => {
+  const shown = sel => [...document.querySelectorAll(sel)].some(e => e.getClientRects().length > 0);
+  return shown('.buddy') && !shown('.dv-set, .dv-acctpage, .m-dv-my');
+})()`
+
+const checkDemo = (cdp, base, demo,{ skin, shots }, timeoutMs) => withPage(cdp, { base, ...DEMO_SIZES[0], mobile: false }, async S => {
   await S('Page.navigate', { url: `${base}/?skin=${skin}` })
   const opened = `location.pathname === ${JSON.stringify(`/${demo.url}`)} && document.documentElement.dataset.preview === 'ready' && document.documentElement.dataset.skin === ${JSON.stringify(skin)}`
   if (!(await until(S, opened, timeoutMs))) throw new Error('打開首頁沒有進到主程式，或主程式沒有照指定的外觀畫好')
+  await nap(SETTLE_MS)
+  if (!(await until(S, AT_MAIN_LIST, timeoutMs))) throw new Error('打開首頁沒有停在主清單')
   for (const size of [...DEMO_SIZES, DEMO_SIZES[0]]) {
     await S('Emulation.setDeviceMetricsOverride', { ...size, deviceScaleFactor: 1, mobile: false })
     if (!(await until(S, FILLS_WINDOW, timeoutMs))) throw new Error(`視窗 ${size.width}×${size.height}：主程式沒有佔滿整頁，或畫出了自畫的標題列`)

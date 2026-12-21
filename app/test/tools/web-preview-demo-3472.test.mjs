@@ -50,6 +50,15 @@ test('#5724 打開首頁就進主程式：整頁換成清單頁副本、不畫�
   assert.equal(fs.existsSync(path.join(dist, 'demo.html')), false)
 })
 
+test('#5724 首頁跟網頁版一樣停在主清單：假存檔沒有開著的分頁，帳號的假資料照舊帶著', async t => {
+  const dist = await built(t, 'asn-web-landing-')
+  const shim = fs.readFileSync(path.join(dist, 'app/fake/demo-home.js'), 'utf8')
+  const table = JSON.parse(shim.match(/^\s*const T = (.*);$/m)[1])
+  const { session } = JSON.parse(table.store_load.values.me)
+  assert.deepEqual(session?.tabs ?? [], [], '打開首頁不可以自己開著設定分頁')
+  assert.ok(table.claude_accounts_list.length > 0 && table.acct_roster.accounts.length > 0, '點進設定的帳號頁要看得到假帳號')
+})
+
 test('#3166 固定情境收了設備詳情的「授權」分頁：有這一格、頁面副本建得出來，步驟點到授權分頁', async t => {
   const dist = await built(t, 'asn-web-auth-')
   const { SCREENS } = await import(pathToFileURL(path.join(dist, 'screens.js')).href)

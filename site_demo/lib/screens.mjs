@@ -105,7 +105,7 @@ const Q_REPORT_OK = { accounts: [{ vendor: 'claude', email: 'me@example.com', pl
 const taken = (state, detail = null, more = {}) => ({ override: { setup_remote_status: { nodes: [{ id: 'Q', setup: { state, detail, replaced: null } }] }, ...more } })
 const drelogin = (id, title, ...steps) => shot(DESK, id, title, { drelogin: 'remote' }, [...inSetting('帳號', D_BTN), ...steps], { relay_list: { members: SET_MEMBERS.slice(0, 2) }, ...NOW_ACCT })
 
-export const DEMO = Object.freeze(shot(DESK, 'home', '示範', { ...D_SET('accounts'), drelogin: 'healthy' }, [], { relay_list: { members: MEMBERS_WITH_ASN }, ...NOW_ACCT }))
+export const DEMO = Object.freeze(shot({ ...DESK, me: { ...DESK.me, session: null } }, 'home', '示範', { ...D_SET('accounts'), drelogin: 'healthy' }, [], { relay_list: { members: MEMBERS_WITH_ASN }, ...NOW_ACCT }))
 
 export const SCREENS = Object.freeze([
   { id: 'd-list', title: '清單', states: [
