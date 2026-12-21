@@ -205,10 +205,10 @@ const rowsFromSeed = () => ({
   meetings: data.meetings.map((m, i) => ({ id: i + 1, held_at: new Date(`${m.time.replace(' ', 'T')}:00+08:00`).toISOString(), ...m })),
 })
 
-test('藍圖頁：里程碑是寫死的未來規劃（0.3 目前這版到 0.9），不讀發版記錄、不放時間軸', () => {
+test('藍圖頁：里程碑是寫死的未來規劃（0.4 目前這版到 0.9），不讀發版記錄、不放時間軸', () => {
   const html = read('site_official/public/roadmap.html')
   const ms = [...html.matchAll(/<li( class="now")?><b>(\d\.\d)<\/b>/g)].map(m => [m[2], Boolean(m[1])])
-  assert.deepEqual(ms, [['0.3', true], ['0.4', false], ['0.5', false], ['0.6', false], ['0.7', false], ['0.8', false], ['0.9', false]])
+  assert.deepEqual(ms, [['0.4', true], ['0.5', false], ['0.6', false], ['0.7', false], ['0.8', false], ['0.9', false]])
   assert.match(html, /<b>0\.4<\/b><div><strong>完整網頁版/)
   assert.match(html, /<b>0\.7<\/b><div><strong>多語系/)
   assert.ok(!html.includes('id="timeline"'))

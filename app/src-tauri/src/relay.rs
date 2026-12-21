@@ -106,6 +106,7 @@ pub struct Relay {
     ui_inbox_ms: AtomicU64,
     started_ms: u64,
     spool: Mutex<Vec<Value>>,
+    presence_kind: std::sync::OnceLock<&'static str>,
     #[cfg(desktop)]
     presence_link: presence_state::Link,
 }
@@ -115,7 +116,11 @@ const SPOOL_MAX: usize = 500;
 const SPOOL_FILE: &str = "window-spool.json";
 
 impl Relay {
-
+    pub fn set_presence_kind(&self, kind: &'static str) {
+        if self.presence_kind.set(kind).is_err() {
+            self.log_line(&format!("presence kind already set, ignoring {kind}"));
+        }
+    }
 }
 
 #[cfg(test)]
@@ -138,6 +143,8 @@ mod closed_port_3031_tests;
 pub(crate) mod entry_tests;
 #[cfg(test)]
 mod presence_token_tests;
+#[cfg(test)]
+mod presence_kind_5653_tests;
 #[cfg(test)]
 mod presence_state_tests;
 

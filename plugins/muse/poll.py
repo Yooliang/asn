@@ -86,6 +86,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog="poll.py")
     parser.add_argument("--config", default=None)
     parser.add_argument("--fast", action="store_true")
+    parser.add_argument("--rooms-only", action="store_true")
     args = parser.parse_args(argv)
     try:
         config = asn.load_config(config_path=args.config)
@@ -108,7 +109,8 @@ def main(argv=None):
                          ensure_ascii=False))
         return 0
     seen = {m.get("id") for m in read_jsonl(inbox_path)}
-    who = {"status": 200, "result": {}} if args.fast else run_helper(args.config, "whoami")
+    fast = args.fast or args.rooms_only
+    who = {"status": 200, "result": {}} if fast else run_helper(args.config, "whoami")
     if who.get("status") == 401:
         asn.write_recv_halt(state_dir)
         print(json.dumps({"status": 401, "error": "unauthorized", "halted": True,
@@ -118,15 +120,15 @@ def main(argv=None):
         print(json.dumps({"status": who.get("status") or 0, "error": "whoami failed",
                           "new": []}, ensure_ascii=False))
         return 5
-    detail = None if args.fast else subscription_detail(config)
-    if args.fast:
+    detail = None if fast else subscription_detail(config)
+    if fast:
         roster = {"result": {}}
     elif detail:
         roster = run_helper(args.config, "roster", "--detail", detail)
     else:
         roster = run_helper(args.config, "roster")
     acct_report = None
-    if not args.fast:
+    if not fast:
         try:
             last = 0
             try:
@@ -142,7 +144,8 @@ def main(argv=None):
                                        {"last_sent": now_ts, "result": acct_report.get("result")})
         except Exception as exc:
             acct_report = {"status": 0, "result": {"error": type(exc).__name__}}
-    inbox = run_helper(args.config, "inbox")
+    inbox = {"status": 200, "result": {"messages": []}} if args.rooms_only \
+        else run_helper(args.config, "inbox")
     if inbox.get("status") != 200:
         halted = inbox.get("status") == 401
         if halted:
@@ -172,6 +175,8 @@ def main(argv=None):
         cursors = {}
     dirty = False
     rooms = run_helper(args.config, "room_list")
+    if rooms.get("status") == 401:
+        asn.write_recv_halt(state_dir)
     if rooms.get("status") == 200:
         for room in rooms.get("result", {}).get("rooms", []) or []:
             for mine in room.get("mine", []) or []:

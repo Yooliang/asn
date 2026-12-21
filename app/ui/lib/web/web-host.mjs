@@ -1,12 +1,12 @@
 import { getLocal, setLocal } from '../settings/local-prefs.mjs'
-import { WEB_SUPPORTED_COMMANDS } from './web-commands.mjs'
+import { WEB_BACKEND_COMMANDS, WEB_LOCAL_COMMANDS, WEB_SUPPORTED_COMMANDS } from './web-commands.mjs'
+import { webUnsupported, webUnsupportedError } from './web-errors.mjs'
+import { groupRequest } from './web-requests.mjs'
+import { bytesBase64, downloadAttachment, fetchAttachment, sendAttachment, triggerDownload } from './web-attach.mjs'
+import { sendBody } from './web-requests.mjs'
 
-export const WEB_UNSUPPORTED_CODE = 'web:unsupported'
-export const WEB_UNSUPPORTED_TEXT = '網頁版還沒有這個功能'
 export const WEB_STORE_KEY = 'asnWebStore'
 
-export const webUnsupported = () => new Error(`[${WEB_UNSUPPORTED_CODE}] ${WEB_UNSUPPORTED_TEXT}`)
-export const webUnsupportedError = () => Object.assign(new Error(WEB_UNSUPPORTED_TEXT), { code: WEB_UNSUPPORTED_CODE })
 
 export const LINK_MAX_LENGTH = 2000
 const LINK_REFUSED = '這個網址不能開'
@@ -28,6 +28,14 @@ const openInNewTab = url => {
 const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k)
 const setOwn = (o, k, v) => { Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true }) }
 
+const TTS_TEXT_MAX = 1000
+const ttsBody = ({ text, voice }) => {
+  const clean = String(text ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g, ' ').trim()
+  if (!clean) throw new Error('沒有可以念的文字')
+  if ([...clean].length > TTS_TEXT_MAX) throw new Error(`一次最多念 ${TTS_TEXT_MAX} 字`)
+  return { text: clean, ...(typeof voice === 'string' && voice ? { voice } : {}) }
+}
+
 const plain = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {})
 const parseObject = (text, what) => {
   try { return plain(text ? JSON.parse(text) : {}) } catch (e) { console.warn('[ASN]', `網頁存檔${what}格式錯誤，當作空的：${String(e?.message ?? e)}`); return {} }
@@ -43,7 +51,7 @@ function mergePatch(text, patch) {
   return JSON.stringify(cur)
 }
 
-export function createWebHost({ storage = undefined, openTab = openInNewTab } = {}) {
+export function createWebHost({ storage = undefined, openTab = openInNewTab, backend = null, base = '', fetchFn = undefined, releases = null, download = triggerDownload } = {}) {
   const listeners = new Map()
   const on = (evt, fn) => {
     if (!listeners.has(evt)) listeners.set(evt, new Set())
@@ -60,12 +68,35 @@ export function createWebHost({ storage = undefined, openTab = openInNewTab } = 
     store_save: ({ name, text }) => { writeStore(storage, { ...readStore(storage), [name]: String(text) }) },
     settings_patch: ({ name, patch }) => { const all = readStore(storage); writeStore(storage, { ...all, [name]: mergePatch(hasOwn(all, name) ? all[name] : undefined, patch) }) },
   }
+  const toBackend = async (cmd, args) => {
+    if (backend === null) throw webUnsupported()
+    const spec = WEB_BACKEND_COMMANDS[cmd]
+    if (spec) {
+      const body = spec.body ? spec.body(args) : undefined
+      let out
+      try { out = await backend.call(spec.action, { query: spec.query?.(args), body }) } catch (e) {
+        const mapped = spec.onError?.(e)
+        if (mapped) return mapped
+        throw e
+      }
+      return spec.reshape ? spec.reshape(out) : out
+    }
+    const deps = { backend, base, fetchFn }
+    if (cmd === 'site_releases') { if (!releases) throw webUnsupported(); return releases({ force: args.force === true }) }
+    if (cmd === 'relay_group') { const { action, body } = groupRequest(args); return backend.call(action, { body }) }
+    if (cmd === 'relay_send_attachment') return sendAttachment(deps, args.payload, { sendBody })
+    if (cmd === 'relay_attachment_fetch') return fetchAttachment(deps, args.id)
+    if (cmd === 'relay_attachment_save') return downloadAttachment(deps, args.id, { download })
+    const { mime, data } = await backend.bytes('tts', { body: ttsBody(args) })
+    return { mime: mime.startsWith('audio/') ? mime : 'audio/mpeg', audio: bytesBase64(data) }
+  }
   return {
     kind: 'web',
     available: true,
     hasEvent: true,
     invoke: async (cmd, args) => {
       if (!WEB_SUPPORTED_COMMANDS.includes(cmd)) throw webUnsupported()
+      if (!WEB_LOCAL_COMMANDS.includes(cmd)) return toBackend(cmd, args ?? {})
       return handlers[cmd](args ?? {})
     },
     listen: on,

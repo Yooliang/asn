@@ -12,6 +12,7 @@ import { addChangelogSection, buildLogView, notesToLines, parseChangelog } from 
 import { changelogFirstSection, resolveNotes } from '../../../release/release-lib.mjs'
 import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { updateStatus } from '../../ui/lib/update/update.mjs'
+import { minorsWithGaps } from '../helpers/changelog-gaps.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const realLog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8')
@@ -35,14 +36,8 @@ test('真實的 CHANGELOG：0.1.2 起每版都有、由新到舊、每版至少�
   const num = v => v.split('.').map(Number)
   const newer = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]
   for (let i = 1; i < vs.length; i++) assert.ok(newer(num(vs[i - 1]), num(vs[i])) > 0, `${vs[i - 1]} 要比 ${vs[i]} 新`)
-  // 每個次版號裡逐版不跳號：0.1.x 從 0.1.2 開始，之後的次版號從 .0 開始
-  const byMinor = new Map()
-  for (const v of vs) { const [a, b, c] = num(v); const k = `${a}.${b}`; byMinor.set(k, [...(byMinor.get(k) ?? []), c]) }
-  for (const [k, cs] of byMinor) {
-    const first = k === '0.1' ? 2 : 0
-    assert.deepEqual(cs, Array.from({ length: cs[0] - first + 1 }, (_, i) => cs[0] - i), `${k}.x 有跳號或缺版`)
-  }
-  assert.ok(byMinor.has('0.1'), '0.1.x 的記錄不能不見')
+  assert.deepEqual(minorsWithGaps(vs), [], '有次版號跳號或缺版')
+  assert.ok(vs.some(v => v.startsWith('0.1.')), '0.1.x 的記錄不能不見')
   for (const e of es) { assert.match(e.date, /^\d{4}-\d{2}-\d{2}$/, e.version); assert.ok(e.lines.length >= 1, e.version) }
   assert.equal(changelogFirstSection(realLog).split('\n')[0].startsWith('- '), true, '最新一段可直接當 latest.json 的 notes')
 })
