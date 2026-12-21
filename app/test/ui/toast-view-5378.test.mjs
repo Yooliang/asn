@@ -138,12 +138,12 @@ const attrHitsToast = prelude => {
     const raw = decodeCssEscapes(sq ?? dq ?? bare ?? '')
     const value = flag && flag.toLowerCase() === 'i' ? raw.toLowerCase() : raw
     if (!value) continue
-    const hit = TOAST_CLASSES.some(name =>
-      op === '~=' || op === '=' ? name === value :
-      op === '*=' ? name.includes(value) :
-      op === '^=' ? name.startsWith(value) :
-      op === '$=' ? name.endsWith(value) :
-      op === '|=' ? name === value || name.startsWith(value + '-') : false)
+    const hit = TOAST_CLASSES.some(toastClass =>
+      op === '~=' || op === '=' ? toastClass === value :
+      op === '*=' ? toastClass.includes(value) :
+      op === '^=' ? toastClass.startsWith(value) :
+      op === '$=' ? toastClass.endsWith(value) :
+      op === '|=' ? toastClass === value || toastClass.startsWith(value + '-') : false)
     if (hit) return true
   }
   return false
