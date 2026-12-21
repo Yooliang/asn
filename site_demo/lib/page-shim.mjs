@@ -57,17 +57,16 @@ const SEND_SET_JS = `const sendSet = async payload => {
   };`
 
 export const DATA_JS = `(() => {
-  const core = window.__TAURI__.core, invoke = core.invoke;
   const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   const copy = v => JSON.parse(JSON.stringify(v ?? null));
   let data = {};
-  core.invoke = async (cmd, args) => {
-    if (!has(data, cmd)) return invoke(cmd, args);
+  window.__smokeAround.push(async (cmd, args, next) => {
+    if (!has(data, cmd)) return next(cmd, args);
     const v = data[cmd];
     if (!v?.by) return copy(v);
     const k = args?.[v.by];
     return copy(has(v.values, k) ? v.values[k] : v.fallback);
-  };
+  });
   ${SEND_SET_JS}
   addEventListener('message', e => {
     if (e?.data?.type !== 'preview-data' || e.source !== window.parent || e.origin !== location.origin) return;
@@ -77,9 +76,8 @@ export const DATA_JS = `(() => {
 })();`
 
 export const FRAME_JS = `(() => {
-  const core = window.__TAURI__.core, invoke = core.invoke;
   let native = new URLSearchParams(location.search).get('frame') === '0';
-  core.invoke = async (cmd, args) => (cmd === 'frame_native' ? native : invoke(cmd, args));
+  window.__smokeAround.push(async (cmd, args, next) => (cmd === 'frame_native' ? native : next(cmd, args)));
   addEventListener('message', e => {
     if (e?.data?.type !== 'preview-frame' || e.source !== window.parent || e.origin !== location.origin) return;
     native = e.data.show === false;
@@ -93,13 +91,12 @@ export const skinJs = skins => `(() => {
   const asked = new URLSearchParams(location.search).get('skin');
   let want = SKINS.includes(asked) ? asked : null;
   if (want) localStorage.setItem('asnSkin', want);
-  const core = window.__TAURI__.core, invoke = core.invoke;
-  core.invoke = async (cmd, args) => {
-    const r = await invoke(cmd, args);
+  window.__smokeAround.push(async (cmd, args, next) => {
+    const r = await next(cmd, args);
     if (!want || cmd !== 'store_load' || args?.name !== 'me' || typeof r !== 'string') return r;
     const me = JSON.parse(r);
     return JSON.stringify({ ...me, skin: want, mobilePrefs: { ...(me.mobilePrefs ?? {}), skin: want } });
-  };
+  });
   ${SEND_SET_JS}
   const apply = value => {
     want = value;

@@ -15,9 +15,6 @@
       "CALL_END_NOTE",
       "splitCallEnd"
     ],
-    "app/ui/lib/chat/chat-pins.mjs": [
-      "normalizePins"
-    ],
     "app/ui/lib/chat/line-icons.mjs": [
       "LineIcon"
     ],
