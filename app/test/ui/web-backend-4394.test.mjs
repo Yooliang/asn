@@ -59,6 +59,7 @@ const ROWS = [
   ['auth_chat_pins_set', { pins: { pins: [], unpinned: [], rev: 1 } }, 'account_chat_pins', 'POST'],
   ['tts_voices', {}, 'tts_voices', 'GET'],
   ['relay_device_web_sessions', {}, 'web_sessions_list', 'GET'],
+  ['auth_web_idle_get', {}, 'account_settings', 'POST'],
   ['relay_device_web_logout', { node: NODE }, 'web_logout_node', 'POST'],
   ['relay_device_web_logout_all', {}, 'web_logout_all', 'POST'],
   ['relay_group', { action: 'group_create', body: { name: 'x', ai: [] } }, 'group_create', 'POST'],
