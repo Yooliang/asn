@@ -8,7 +8,7 @@ export const capsWeb = Object.freeze({
   guard: false,
   bridge: false,
   localSpeech: false,
-  readAloud: false,
+  readAloud: true,
   hostAgents: false,
   claudeLocalLogs: false,
   push: false,
