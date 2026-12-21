@@ -211,10 +211,11 @@ auth.users（人）  1 ──< N  relay.nodes（設備／代理）   以 nodes.o
 - 動作：`web_sessions_list`（登入清單）、`web_logout`（只登出自己這一筆）、`web_logout_node`（從清單登出指定的一筆，本文 `{ node }`，只能是自己帳號的，別人的回 404）、`web_logout_all`（登出這個帳號所有網頁）。新的瀏覽器第一次登入，寄一封通知信給本人（`notice:web_login`）。
 - 登入的一生（#4376）：下面幾種情況那筆登入就失效，之後那個憑證打任何動作都回 401，同帳號其他沒被登出的網頁照常可用。
   - 取代（replaced）：同一個瀏覽器（同帳號、同一個瀏覽器代號）有新登入進來，舊的那筆失效，一個瀏覽器只留一筆有效登入。「新登入」指同一個瀏覽器帶著新的 session_id 打放行清單內的動作。別的帳號用同一個瀏覽器代號不會影響這個帳號。
-  - 閒置（idle）：最後使用時間超過後台常數 `relay.web_idle_timeout()`。暫定 7 天，等母單 #4373 第 7.2 節第 10b 項定案，定了只改這一處；不是使用者設定。後台在這三個時機收掉閒置的登入：那筆登入下次來請求時（回 401）、同帳號有新登入時（先收掉閒置的，不佔 10 個的名額）、每天的排程清理（`asn_relay_web_sessions_purge`）。還沒被收掉的，登入清單也先標成已登出。
+  - 閒置（idle）：最後使用時間超過本人在帳號設定選的時間（`web_idle_minutes`，六檔：1 小時、4 小時、12 小時、1 天、3 天、7 天，預設 4 小時；只能在手機或電腦改，網頁不能改；沒設或值不在名單就用預設），由 `relay.web_idle_for(使用者)` 算。改了設定，已登入的網頁下一個請求就用新值。後台在這三個時機收掉閒置的登入：那筆登入下次來請求時（回 401）、同帳號有新登入時（先收掉閒置的，不佔 10 個的名額）、每天的排程清理（`asn_relay_web_sessions_purge`）。還沒被收掉的，登入清單也先標成已登出。
+  - 總時長（max_age）：登入滿 14 天（`relay.web_max_age()`，固定常數、不給選）即使一直有在用也失效，要重新登入；判斷與閒置在同樣的時機。
   - 單一登出（one）：網頁按登出（`web_logout`）、從清單登出一筆（`web_logout_node`）、設備頁登出一筆（`device_web_logout`）。
   - 登出全部：`web_logout_all`、`device_web_logout_all`。
-  - 失效時網頁節點一併撤銷。取代、閒置、單一登出各留一筆 `account_events`（`web_logout`，detail 記原因 replaced／idle／one、筆數與節點）；登出全部照舊記 `web_logout_all`，只記筆數。
+  - 失效時網頁節點一併撤銷。取代、閒置、單一登出各留一筆 `account_events`（`web_logout`，detail 記原因 replaced／idle／max_age／one、筆數與節點）；登出全部照舊記 `web_logout_all`，只記筆數。
 - 電腦與手機的設備頁（一般路線：節點金鑰加本人簽章 `x-asn-user`）：`device_web_sessions`（清單）、`device_web_logout`（本文 `{ node }`，登出一筆）、`device_web_logout_all`（登出全部，不看本文）。後台函式 `asn_relay_device_web_logout(使用者, 送請求的節點, 節點, 是否全部)`：登出一筆要給節點、是否全部為否；登出全部不給節點、是否全部為是，兩者對不上回 bad_request，不會把登出一筆當成登出全部。送請求的節點必須是本人的、不是網頁節點，不然回 403 `not_owner`；網頁打這三個動作一律 403，網頁的憑證拿來當一般路線的簽章也一律 403。
 - 這筆網頁登入還有效嗎：`asn_relay_web_session_valid(session_id)`（沒登出、網頁節點沒撤銷、沒閒置才算有效），給 #4391 的允許表判斷進行中的允許還有沒有效。它只看 session_id，不看是誰的；呼叫端要自己確認這筆登入屬於那個使用者。
 - 收信：網頁走獨立路線，不進「在線 ASN」的分送名單；開著網頁不改變手機與電腦的收信與推播。網頁不收登入（含夥伴要重新登入）、等待確認、換班接手在等、轉交被擋、設備金鑰、看畫面、新設備這幾類通知（清單以後台的 `relay.web_denied_notice` 為準）。
@@ -236,7 +237,7 @@ auth.users（人）  1 ──< N  relay.nodes（設備／代理）   以 nodes.o
 | 級 | 意思 | 動作 |
 |---|---|---|
 | A 可放行 | 登入就能做，等對應子單搬進放行清單 | 讀：`list`、`whoami`、`inbox`、`inbox_peek`、`chat_history`、`read_sync`、`avatar`、`partner_avatar`、`quota_read`、`room_list`、`room_read`、`room_pin_get`、`group_confirm_list`、`group_invite_preview`、`device_code_peek`。寫自己的：`ack`、`send`、`sent_status`、`attach_init`、`attach_commit`、`attach_url`、`room_post`、`asn_presence`、`tts`、`tts_voices`、`group_create`、`group_rename`、`group_leave`、`group_invite_accept`、`group_invite_revoke`、`group_ai_remove`、`account_chat_pins`、`account_device_prefs`。網頁自己的：`web_sessions_list`、`web_logout`、`web_logout_node`、`web_logout_all` |
-| B 每次手機允許 | 一次允許只用一次 | 終端送字或代答（`term_req_list`、`term_req_decide`）；看畫面與遠端打字（`term_view_start`）；8 碼核准（`device_code_approve`）；遠端開夥伴（`launch`、`launchers`、`launch_cancel`）；管理夥伴（`partner_op`、`partner_ops`、`partner_archive`、`partner_usage_since`）；遠端換 Claude 帳號（`acct_list`、`acct_switch`、`acct_switch_status`、`acct_switch_cancel`）；主持人確認（`group_confirm_decide`）；群組授予信任（`group_ai_add`、`group_allow_others`） |
+| B 每次手機允許 | 一次允許只用一次 | 終端送字或代答（`term_req_list`、`term_req_decide`）；看畫面與遠端打字（`term_view_start`）；遠端開夥伴（`launch`、`launchers`、`launch_cancel`）；管理夥伴（`partner_op`、`partner_ops`、`partner_archive`、`partner_usage_since`）；遠端換 Claude 帳號（`acct_list`、`acct_switch`、`acct_switch_status`、`acct_switch_cancel`）；主持人確認（`group_confirm_decide`）；群組授予信任（`group_ai_add`、`group_allow_others`） |
 | C 每次登入允許一次 | 同一次網頁登入內允許過就不再問 | 看畫面時回報狀態（`term_view_report`，看畫面的人那端）；建立邀請並帶最近 N 則給外人（`group_invite_create`；邀請權限高於「能問」時算 B，由 #4392 在網頁路線擋，「能做」的 B 級接線在 #3397） |
 | D 網頁不提供 | 只能在手機或電腦本機做 | 節點金鑰類（`register`、`reissue`、`node_*`）、雲端代理（`cloud_node_*`、`cloud_channel*`）、設備汰換與記住設備（`device_replace*`、`device_key_*`）、遠端密碼代填（`secret_*`）、權限請求代答（`perm_req_*`）、遠端安裝與更新（`asn_setup_*`、`asn_update_result`）、額度分享（`acct_share_*`）、推播註冊（`push_*`）、官網寫入（`site_*`）、請電腦顯示指紋（`fp_show_*`）、電腦端的取件與回報、各種 `*_notice`；設備頁管理網頁登入（`device_web_sessions`、`device_web_logout`、`device_web_logout_all`，只走節點金鑰加本人簽章）。母單沒點名、照「沒列到就算 D」定的，見下一段 |
 | 待定 | 第一版不放行 | 改名字、頭像、裝置名（`set_name`、`window_rename`、`set_avatar`、`device_rename`、`account_name`）與 `account_settings`，等 #4373 第 7.2 節第 9 項 |
@@ -270,7 +271,7 @@ auth.users（人）  1 ──< N  relay.nodes（設備／代理）   以 nodes.o
 | `room_list`、`room_read`、`room_post`、`room_pin_get`、`group_confirm_list`、`group_invite_preview`、`group_create`、`group_rename`、`group_leave`、`group_invite_accept`、`group_invite_revoke`、`group_ai_remove` | A | #4390 |
 | `device_code_peek` | A | #4161 |
 | `group_ai_add`、`group_allow_others`、`group_confirm_decide` | B | #4397 經手機允許放行 |
-| `device_code_approve` | B | #4161 |
+| `device_code_approve` | D | #4161；網頁不能核准新設備登入（擁有者 2026-12-21 定案）|
 | `term_view_start`（看畫面與打字） | B | 後台 #4397、被看的電腦 #4402、網頁畫面 #4406 |
 | `term_view_report` | C | 同上 |
 | `group_invite_create` | C | #4397；擁有者選 A 級就改在 #4390 直接放行 |
