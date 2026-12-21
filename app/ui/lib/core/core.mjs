@@ -122,7 +122,7 @@ export class AsnCore {
     this.hub = hub ?? createEventHub({ log: m => this.log(m), warn: m => console.warn('[ASN]', m) })
     this.presence = null
     this.timers = []
-    this.paced = createCoreTimers({ screen, network, now, refreshList: () => this.refreshRoster(), pullInbox: () => this.pull('poll'), syncReads: () => this.syncReads(), failing: () => this.conn === 'off', readsDue: () => this.#readsDue() })
+    this.paced = createCoreTimers({ screen, network, now, refreshList: () => this.refreshRoster(), pullInbox: () => this.pull('poll'), syncReads: () => this.syncReads(), failing: () => this.conn === 'off', readsDue: () => this.#readsDue(), rosterMs })
     this.pulling = this.again = false
     this.statusPulling = false
     this.statusAgain = false

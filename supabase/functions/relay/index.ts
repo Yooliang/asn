@@ -8,7 +8,7 @@ import { readNodeInbox } from "../_shared/inbox_exclude.ts";
 import { ACCOUNT_ACTIONS, type AccountDeps, cleanDisplayName, handleAccountAction } from "../_shared/account.ts";
 import { expectsReplyArgs } from "../_shared/expects_reply.ts";
 import { parseSelfName } from "../_shared/node_name.ts";
-import { parseAsnPresence } from "../_shared/asn_presence.ts";
+import { handleWebPresence, parseAsnPresence } from "../_shared/asn_presence.ts";
 import { handleJevPair, pairAllowed } from "../_shared/jev_pair.ts";
 import { handlePartnerClaim, handlePartnerList, handlePartnerSucceed, handlePartnerSync } from "../_shared/partners.ts";
 import { handleDeviceRename } from "../_shared/device_rename.ts";
@@ -72,7 +72,7 @@ import { approveCorsHeaders, DEVICE_CODE_ACTIONS, handleDeviceCodeAction, random
 import { CLOUD_CHANNEL_ACCOUNT_ACTIONS, handleCloudChannelAccountAction, handleCloudChannelsReport } from "../_shared/cloud_channels.ts";
 import { handleTts, TtsLimiter, ttsVoicesResponse } from "../_shared/tts.ts";
 import { handlePresenceToken, PRESENCE_PER_HOUR, PRESENCE_PER_MINUTE, presenceDisabledResponse, presenceEnabled } from "../_shared/presence_token.ts";
-import { announceWebLogin, DEVICE_WEB_ACTIONS, gateWebRequest, handleDeviceWebAction, handleWebAction, memoVerify, sessionIdOfToken, WEB_FORBIDDEN, webCredentialCheck, webCredentialTokens, webOrigins, webPreflight, webRequestInfo, withWebCors } from "../_shared/web_session.ts";
+import { announceWebLogin, DEVICE_WEB_ACTIONS, gateWebRequest, handleDeviceWebAction, handleWebAction, memoVerify, sessionIdOfToken, WEB_FORBIDDEN, webCredentialCheck, webCredentialTokens, webOrigins, webPreflight, webRequestInfo, webWriteBlocked, withWebCors } from "../_shared/web_session.ts";
 
 const ttsLimiter = new TtsLimiter();
 const presenceLimiter = new TtsLimiter(PRESENCE_PER_MINUTE, PRESENCE_PER_HOUR);
@@ -271,7 +271,8 @@ async function handle(req: Request): Promise<Response> {
   if (action && ACCOUNT_ACTIONS.has(action)) {
     if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
     const raw = await req.json().catch(() => null);
-    const r = await handleAccountAction(accountDeps, action, req.headers.get("authorization"), req.headers.get("x-relay-key"), raw);
+    if (web && webWriteBlocked(action, raw)) return json(403, { error: WEB_FORBIDDEN });
+    const r = await handleAccountAction(accountDeps, action, web ? req.headers.get(SIGN_HEADER) : req.headers.get("authorization"), req.headers.get("x-relay-key"), raw);
     return json(r.status, r.body);
   }
   if (action && CLOUD_CHANNEL_ACCOUNT_ACTIONS.has(action)) {
@@ -593,6 +594,10 @@ async function handle(req: Request): Promise<Response> {
     for (const t of new Set<string>((Array.isArray(data?.bell_topics) ? data.bell_topics : []).filter((t: unknown): t is string => typeof t === "string" && t.length > 0))) await ring(t);
     if (data?.notify === "sent") pushNotice(me.id);
     return json(200, { ok: true, notify: data?.notify ?? "skipped" });
+  }
+  if (action === "asn_presence" && req.method === "POST" && web) {
+    const r = await handleWebPresence({ rpc: async (fn, args) => await db.rpc(fn, args) }, me.id, await req.json().catch(() => null), req.headers.get("user-agent"));
+    return json(r.status, r.body);
   }
   if (action === "asn_presence" && req.method === "POST") {
     const p = parseAsnPresence(await req.json().catch(() => null), me.id);

@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { deferredRefs, fetchMergedPrs, gitMentionedAfter, judge, patrol, toTicket } from '../../../ci/deferred-patrol.mjs'
+import { lineMilestone } from '../../../release/version_line.mjs'
 
 const body = less => `## 必填檢查
 - [x] **手機和電腦一起改了嗎？** 說明：只加守門與文件，不改 App 的行為。
@@ -23,9 +24,9 @@ const PR_3429 = { number: 3429, mergedAt: '2026-12-11T09:40:00Z', mergeSha: 'b',
 const PR_NONE = { number: 3433, mergedAt: '2026-12-11T10:05:00Z', mergeSha: 'c', body: body('無') }
 
 const NOW = Date.parse('2026-12-15T01:07:00Z')
-const issue = (over = {}) => ({ title: '吞錯誤守門第二版', state: 'open', state_reason: null, milestone: { title: '0.6' }, labels: [], assignees: [], updated_at: '2026-12-15T00:00:00Z', ...over })
-const one = over => judge(new Map([[3432, [{ pr: 3431, mergedAt: PR_3431.mergedAt, mergeSha: 'a', line: 'x（#3432）' }]]]),
-  new Map([[3432, toTicket(issue(over))]]), { now: NOW, mentionedAfter: () => false })
+const issue = (over = {}) => ({ title: '吞錯誤守門第二版', state: 'open', state_reason: null, milestone: { title: '之後' }, labels: [], assignees: [], updated_at: '2026-12-15T00:00:00Z', ...over })
+const one = (over, floor) => judge(new Map([[3432, [{ pr: 3431, mergedAt: PR_3431.mergedAt, mergeSha: 'a', line: 'x（#3432）' }]]]),
+  new Map([[3432, toTicket(issue(over))]]), { now: NOW, mentionedAfter: () => false, floor })
 
 test('#3247 巡檢：只收少做項目帶的單號，「無」不算', () => {
   const refs = deferredRefs([PR_3431, PR_3429, PR_NONE])
@@ -42,12 +43,21 @@ test('#3247 巡檢：單已關、併入後主線沒提交提到它才列', () =>
   assert.deepEqual(judge(refs, tickets, { now: NOW, mentionedAfter: () => true }).closedUnmentioned, [])
 })
 
-test('#3247 巡檢：沒人領只算 0.3 與不佔版本；有領取標籤或指派的不列', () => {
-  for (const title of ['0.3', '不佔版本']) assert.equal(one({ milestone: { title } }).unclaimed.length, 1, title)
-  assert.equal(one({ milestone: { title: '0.6' } }).unclaimed.length, 0)
+test('#3247 巡檢：沒人領只算目前版本線與不佔版本；有領取標籤或指派的不列', () => {
+  const line = lineMilestone()
+  for (const title of [line, '不佔版本']) assert.equal(one({ milestone: { title } }).unclaimed.length, 1, title)
+  assert.equal(one({ milestone: { title: '之後' } }).unclaimed.length, 0)
   assert.equal(one({ milestone: null }).unclaimed.length, 0)
-  assert.equal(one({ milestone: { title: '0.3' }, labels: [{ name: '領取-佩' }] }).unclaimed.length, 0)
-  assert.equal(one({ milestone: { title: '0.3' }, assignees: [{ login: 'x' }] }).unclaimed.length, 0)
+  assert.equal(one({ milestone: { title: line }, labels: [{ name: '領取-佩' }] }).unclaimed.length, 0)
+  assert.equal(one({ milestone: { title: line }, assignees: [{ login: 'x' }] }).unclaimed.length, 0)
+})
+
+test('#5659 巡檢看哪個里程碑跟著版本線下限走，不寫死版號', () => {
+  assert.equal(one({ milestone: { title: '0.9' } }, '0.9.0').unclaimed.length, 1)
+  for (const title of ['0.3', '0.4']) assert.equal(one({ milestone: { title } }, '0.9.0').unclaimed.length, 0, title)
+  const listed = { number: 3431, body: PR_3431.body, base: { ref: 'main' }, merged_at: PR_3431.mergedAt, updated_at: PR_3431.mergedAt, merge_commit_sha: 'a' }
+  const api = url => (url.includes('/pulls?') ? [listed] : issue({ milestone: { title: '0.9' } }))
+  assert.match(patrol({ api, mentionedAfter: () => true, now: NOW, floor: '0.9.0' }), /沒人領（2）/)
 })
 
 test('#3247 巡檢：超過 3 天沒動不分里程碑都列，剛好 3 天不列', () => {
@@ -70,7 +80,7 @@ test('#3247 巡檢：翻頁翻到比起算點舊就停；沒併、併到別的�
 test('#3247 巡檢：整趟輸出列出是哪張 PR 的哪一行；沒有要處理的也講明', () => {
   const listed = { number: 3431, body: PR_3431.body, base: { ref: 'main' }, merged_at: PR_3431.mergedAt, updated_at: PR_3431.mergedAt, merge_commit_sha: 'a' }
   const run = over => patrol({ api: url => (url.includes('/pulls?') ? [listed] : issue(over)), mentionedAfter: () => true, now: NOW })
-  const red = run({ milestone: { title: '0.3' } })
+  const red = run({ milestone: { title: lineMilestone() } })
   assert.match(red, /指到 2 張單（GitHub 呼叫 3 次）/)
   assert.match(red, /沒人領（2）/)
   assert.match(red, /來自 #3431：- 756 處舊帳這張沒清（#2617）/)

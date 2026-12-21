@@ -1,9 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { run, setup } from '../helpers/release-line-tag-rig.mjs'
-import { rewriteRows } from '../../../release/line_rewrite.mjs'
+import { rewriteIssue, rewriteRows } from '../../../release/line_rewrite.mjs'
 import { prBody } from '../../../release/release_pr.mjs'
 import { TAG_PREFIXES } from '../../../release/tag_check.mjs'
+import { lineMilestone } from '../../../release/version_line.mjs'
 
 const SECTIONS = '\n\n### 標題帶內部用語、沒進更新說明的單號\n- `改善：asn-cli 的 x` ← #11\n\n### 合併包有列、但找不到合併紀錄的單號\n#12（請人工確認要不要寫進更新說明）\n'
 
@@ -33,14 +34,14 @@ function withIssues(gh, { sections = true, issues = null, list = '[]', listStatu
 
 const created = gh => gh.calls.filter(a => a[0] === 'issue' && a[1] === 'create')
 
-test('#5098 發版線打齊標籤時，內文有內部用語或找不到合併紀錄的段落，就開「重寫更新說明」的單：列出條目、掛 0.3', () => {
+test('#5098 發版線打齊標籤時，內文有內部用語或找不到合併紀錄的段落，就開「重寫更新說明」的單：列出條目、掛版本線里程碑', () => {
   setup({ packs: 8 }, ({ git, gh }) => {
     const g = withIssues(gh)
     const r = run(git, g)
     assert.equal(r.status, 'tagged', r.text)
     const [made, ...more] = created(g)
     assert.equal(more.length, 0)
-    assert.equal(made[made.indexOf('--milestone') + 1], '0.3')
+    assert.equal(made[made.indexOf('--milestone') + 1], lineMilestone('0.3.30'))
     assert.equal(made[made.indexOf('--title') + 1], '重寫 0.3.30 更新說明')
     const body = made[made.indexOf('--body') + 1]
     assert.match(body, /asn-cli 的 x.*#11/s)
@@ -48,6 +49,14 @@ test('#5098 發版線打齊標籤時，內文有內部用語或找不到合併�
     assert.match(r.text, /已開單「重寫 0\.3\.30 更新說明」/)
     assert.ok(g.calls.some(a => a[1] === 'close'))
   })
+})
+
+test('#5659 重寫更新說明的單掛那條線的里程碑，不寫死版號', () => {
+  const calls = []
+  const gh = args => { calls.push(args); return { status: 0, stdout: '[]', stderr: '' } }
+  rewriteIssue({ gh, version: '0.9.2', number: 1, body: SECTIONS })
+  const made = calls.find(a => a[1] === 'create')
+  assert.equal(made[made.indexOf('--milestone') + 1], '0.9')
 })
 
 test('#5098 已有同名單不重開；查不到或開單失敗只寫進結果，照樣打標籤、關 PR', () => {

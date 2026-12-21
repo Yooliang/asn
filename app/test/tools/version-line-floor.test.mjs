@@ -5,7 +5,7 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { abandonLine, main, SKIPPED_NOTE, skippedVersions } from '../../../release/release_pr.mjs'
 import { FILES, PINS_PATH, releaseTag, WEZTERM_WORKFLOW } from '../../../release/release-tag.mjs'
-import { LINE_FLOOR, loadFloor, nextVersion } from '../../../release/version_line.mjs'
+import { LINE_FLOOR, lineMilestone, loadFloor, nextVersion } from '../../../release/version_line.mjs'
 import { parseChangelog } from '../../ui/lib/update/changelog.mjs'
 import { minorsWithGaps } from '../helpers/changelog-gaps.mjs'
 import { versionFiles, withRepo } from '../helpers/release-line-repo.mjs'
@@ -24,6 +24,13 @@ test('#5654 版本線下限：低於下限從下限的下一版發起，到了�
   }
   assert.equal(nextVersion('0.4.9', '0.5.0'), '0.5.1')
   assert.equal(nextVersion('0.3.55'), nextVersion('0.3.55', LINE_FLOOR))
+})
+
+test('#5659 里程碑取版號與下限較大者的前兩段', () => {
+  for (const [version, floor, milestone] of [['0.3.55', '0.4.0', '0.4'], ['0.4.0', '0.4.0', '0.4'], ['0.5.1', '0.4.0', '0.5'], ['0.9.2', '0.4.0', '0.9'], ['1.12.0', '0.4.0', '1.12'], ['0.3.55', '0.9.0', '0.9']]) {
+    assert.equal(lineMilestone(version, floor), milestone, `${version} 配下限 ${floor}`)
+  }
+  assert.equal(lineMilestone(), LINE_FLOOR.split('.').slice(0, 2).join('.'))
 })
 
 test('#5654 版本線下限只從 release/version-line.json 讀', () => {

@@ -245,7 +245,7 @@ test('#4388 殼指令兩份名單：畫面上叫得到的每個指令不是「�
   const names = scanned()
   assert.deepEqual([...names].filter(n => !both.includes(n)).sort(), [], '這些指令沒歸進網頁指令表的兩份名單')
   assert.deepEqual(both.filter(n => !names.has(n)), [], '名單裡有畫面上已經不叫的指令，請拿掉')
-  assert.equal(names.size, 296)
+  assert.equal(names.size, 299)
 })
 
 test('#4388 網頁指令表不放電腦專屬指令：電腦專屬傳輸組、視窗與系統匣指令一律在「回不支援」', () => {
@@ -256,7 +256,8 @@ test('#4388 網頁指令表不放電腦專屬指令：電腦專屬傳輸組、�
   for (const name of methods) for (const m of tauri.matchAll(new RegExp(`\\b${name}: [^\\n]*?invoke\\('([a-z0-9_]+)'`, 'g'))) commands.add(m[1])
   assert.ok(commands.size > 40, `掃到的電腦專屬指令只有 ${commands.size} 個`)
   const windowCommands = ['open_chat', 'open_panel', 'close_panels', 'close_chats', 'main_layout', 'show_main', 'shake', 'show_toast', 'open_windows', 'win_ctl', 'set_frame', 'set_close_to_tray', 'term_viewed_stop', 'quit_app']
-  for (const c of [...commands, ...windowCommands]) {
+  const webLogin = ['startup_info', 'auth_status', 'auth_login', 'auth_logout']
+  for (const c of [...commands, ...windowCommands].filter(n => !webLogin.includes(n))) {
     assert.ok(!WEB_SUPPORTED_COMMANDS.includes(c), `${c} 是電腦專屬，不能在網頁「有對應」名單`)
     assert.ok(WEB_UNSUPPORTED_COMMANDS.includes(c), `${c} 要在網頁「回不支援」名單`)
   }

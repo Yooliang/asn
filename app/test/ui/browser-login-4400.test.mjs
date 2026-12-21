@@ -74,6 +74,9 @@ test('#4400 state 對不上、重複使用、沒暫存、被拒絕都不換權�
   assert.deepEqual(await run(storage, `?state=${s2}&error=access_denied`), { ok: false, code: 'denied' })
   assert.equal(storage.size(), 0)
   assert.deepEqual(await run(memory(), ''), { ok: false, code: 'none' })
+  storage = memory(); await begin(storage)
+  assert.deepEqual(await run(storage, '?error=access_denied'), { ok: false, code: 'denied' })
+  assert.equal(storage.size(), 0)
   assert.equal(calls, 1)
 })
 

@@ -1,7 +1,7 @@
 import { isPartnerId } from '../partner-id.mjs'
 import { bad, nodeOf, idList, object, sendBody, historyBody, readSyncBody, roomReadQuery, roomPostBody, ACK_MAX, STATUS_MAX } from './web-requests.mjs'
 
-export const WEB_LOCAL_COMMANDS = Object.freeze(['open_link', 'store_load', 'store_save', 'settings_patch'])
+export const WEB_LOCAL_COMMANDS = Object.freeze(['open_link', 'store_load', 'store_save', 'settings_patch', 'startup_info', 'auth_status', 'auth_login', 'auth_logout'])
 export const WEB_CUSTOM_COMMANDS = Object.freeze(['relay_group', 'relay_send_attachment', 'relay_attachment_fetch', 'relay_attachment_save', 'tts_speak', 'site_releases'])
 
 export const WEB_BACKEND_COMMANDS = Object.freeze({
@@ -21,6 +21,9 @@ export const WEB_BACKEND_COMMANDS = Object.freeze({
   auth_device_prefs_set: { action: 'account_device_prefs', body: ({ prefs }) => ({ prefs: object(prefs, '設備設定') }), reshape: v => ({ prefs: v?.prefs ?? null, stale: v?.stale === true }) },
   auth_chat_pins_get: { action: 'account_chat_pins', body: () => ({}), reshape: v => ({ pins: v?.pins ?? null }) },
   auth_chat_pins_set: { action: 'account_chat_pins', body: ({ pins }) => ({ pins: object(pins, '釘選設定') }), reshape: v => ({ pins: v?.pins ?? null, stale: v?.stale === true, rate_limited: false }), onError: e => (e?.backendCode === 'rate_limited' ? { pins: null, stale: false, rate_limited: true } : null) },
+  relay_device_web_sessions: { action: 'web_sessions_list' },
+  relay_device_web_logout: { action: 'web_logout_node', body: ({ node }) => ({ node: nodeOf(node) }) },
+  relay_device_web_logout_all: { action: 'web_logout_all', body: () => ({}) },
   tts_voices: { action: 'tts_voices' },
 })
 
@@ -33,8 +36,8 @@ export const WEB_UNSUPPORTED_COMMANDS = Object.freeze([
   'android_known_challenge', 'android_known_confirm', 'android_known_forget', 'android_known_list', 'android_known_restore', 'android_known_token', 'android_launch',
   'android_launch_cancel', 'android_launchers', 'android_partner_archive', 'android_partner_op', 'android_partner_ops', 'android_partner_usage_since', 'android_push_register',
   'android_push_unregister', 'android_term_req_decide', 'android_term_req_list', 'askpass_answer', 'askpass_info', 'auth_account_info', 'auth_account_name_set',
-  'auth_bind', 'auth_cancel', 'auth_login', 'auth_logout', 'auth_notice_prefs_get',
-  'auth_notice_prefs_set', 'auth_other_account_auto_get', 'auth_other_account_auto_set', 'auth_skip_login', 'auth_status', 'auto_resume_status', 'autostart_blocked',
+  'auth_bind', 'auth_cancel', 'auth_notice_prefs_get',
+  'auth_notice_prefs_set', 'auth_other_account_auto_get', 'auth_other_account_auto_set', 'auth_skip_login', 'auto_resume_status', 'autostart_blocked',
   'autostart_get', 'autostart_note', 'autostart_set', 'autostart_supported', 'bridge_fill_keyless', 'bridge_remove_keyless', 'bridge_retry_partner_sync', 'bridge_retry_roster',
   'bridge_retry_sys_alert', 'bridge_retry_term_fetch', 'bridge_set_auto_resume', 'bridge_set_compact_handoff', 'bridge_set_mobile_view', 'bridge_set_perm_phone',
   'bridge_set_remote_launch', 'bridge_set_screen_watch', 'bridge_set_term_server', 'bridge_set_unaddressed_to', 'bridge_status', 'bridge_takeover', 'capture_ui_ready',
@@ -54,7 +57,7 @@ export const WEB_UNSUPPORTED_COMMANDS = Object.freeze([
   'secret_req_pending', 'secret_req_reply', 'self_window_default', 'self_window_register', 'set_close_to_tray', 'set_foreground', 'set_frame', 'set_now_playing',
   'set_presence', 'set_tray_unread', 'setup_device_cancel', 'setup_device_fetch', 'setup_device_request', 'setup_node_key_fetch', 'setup_node_pair_clear',
   'setup_node_state', 'setup_progress_snapshot', 'setup_remote_request', 'setup_remote_status', 'shake', 'shareFile', 'shot_begin', 'shot_cancel', 'shot_focus',
-  'shot_frontend_log', 'shot_image', 'shot_pick', 'shot_ready', 'shot_supported', 'show_main', 'show_toast', 'startup_info', 'stt_cancel',
+  'shot_frontend_log', 'shot_image', 'shot_pick', 'shot_ready', 'shot_supported', 'show_main', 'show_toast', 'stt_cancel',
   'stt_install', 'stt_status', 'stt_transcribe', 'subagents_query', 'take_shot', 'task_manager_list', 'task_manager_restart_asn', 'task_manager_restart_mux',
   'tasks_query', 'term_adopt', 'term_adopt_candidates', 'term_adopt_unlock', 'term_answer', 'term_env_notice', 'term_list', 'term_read', 'term_remote_offer_answer',
   'term_remote_offer_send', 'term_remote_pending', 'term_remote_withdraw', 'term_send', 'term_status', 'term_stop', 'term_view_available', 'term_view_close',
