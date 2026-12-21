@@ -1,5 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { jobsOf, stepsOf } from '../helpers/workflow-model.mjs'
 import * as rule from '../../../site_console/collector/pack-rule.mjs'
 import { isDocOrCi, isTestPath } from '../../../ci/pr-checklist.mjs'
 import { isTestCiOrDoc } from '../../../release/deploy_record.mjs'
@@ -18,4 +20,16 @@ test('#5650 規則的判斷：只有測試、CI、文件的包不算，多一個
   assert.equal(rule.packCounts({ files: ['app/test/a.test.mjs', 'docs/x.md', 'ci/y.mjs', '.github/workflows/z.yml'] }), false)
   assert.equal(rule.packCounts({ files: ['docs/x.md', 'app/ui/a.mjs'] }), true)
   assert.equal(rule.packCounts({ files: [] }), false)
+})
+
+test('#5650 規則檔改動一定會跑根目錄測試：node-test-run 這個 job 與它的步驟都沒有 if: 條件，而且真的跑 npm test 與根目錄測試', () => {
+  const raw = fs.readFileSync(new URL('../../../.github/workflows/asn-node-tests.yml', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const job = jobsOf(raw)['node-test-run']
+  assert.ok(job, 'workflow 要有 node-test-run 這個 job')
+  assert.equal(job.if, undefined, 'node-test-run 不准有 if:，否則改規則檔時可能不跑根目錄測試')
+  const steps = stepsOf(job)
+  assert.deepEqual(steps.filter(st => st.if !== undefined).map(st => st.name ?? st.run), [], 'node-test-run 的步驟不准有 if:')
+  const runs = steps.map(st => String(st.run ?? ''))
+  assert.ok(runs.some(r => /\bnpm test\b/.test(r)), '要跑 npm test')
+  assert.ok(runs.some(r => r.includes('ci/run-root-tests.mjs')), '要跑 ci/run-root-tests.mjs')
 })
