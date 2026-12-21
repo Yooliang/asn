@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url'
 import vm from 'node:vm'
 import { MIN_SIZE, SINGLE_PANE_BELOW } from '../../ui/lib/roster/merge.mjs'
 import { buildPreview } from '../../../site_demo/build.mjs'
-import { GENERIC_FORBIDDEN } from '../../../site_demo/lib/names.mjs'
+import { GENERIC_FORBIDDEN } from '../../../build/lib/scan-names.mjs'
 import { stepsJs } from '../../../site_demo/lib/page-shim.mjs'
 import { SCREENS, VIEWS } from '../../../site_demo/lib/screens.mjs'
 
