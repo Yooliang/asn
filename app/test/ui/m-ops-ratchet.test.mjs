@@ -13,6 +13,7 @@ const UNUSED_DRAWERS = []
 const FIXED_LAYERS = {
   '.m-ops.sheet': '共用抽屜外殼（dialog.mjs 的 stack 版型）',
   '.m-ops': '手寫抽屜外殼的舊樣式，個數由 m-ops-shells.json 管、只准減少（#5703 搬完就刪）',
+  '.m-ops:has(> .m-rl)': '授權抽屜原有的遮罩樣式，帶授權專用的遮罩色；token 三支 relogin-drawer 守門釘住它，要動得連同三支一起改，留給 #5703 一併收斂',
   '.dlg-back': '共用對話框外殼的遮罩（dialog.mjs 的 split 版型）',
   '.photo-viewer': '看圖全螢幕，不是抽屜',
   '.annot': '標註全螢幕，不是抽屜',
