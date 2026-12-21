@@ -1433,10 +1433,10 @@
    "test": "test/ui/dialog-shell.test.mjs"
   },
   {
-   "key": "title|ui/parts/add-pick-drawer.mjs|<asn-dialog title=\"heading\">",
+   "key": "title|ui/parts/add-pick-drawer.mjs|<asn-dialog class=\"asn-add-pick\" title=\"heading\">",
    "kind": "title",
    "file": "ui/parts/add-pick-drawer.mjs",
-   "anchor": "<asn-dialog title=\"heading\">",
+   "anchor": "<asn-dialog class=\"asn-add-pick\" title=\"heading\">",
    "status": "例外",
    "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
    "test": "test/ui/dialog-shell.test.mjs"
