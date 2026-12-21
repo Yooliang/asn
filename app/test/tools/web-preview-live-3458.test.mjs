@@ -6,10 +6,10 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Window } from 'happy-dom'
 import { buildPreview } from '../../../site_demo/build.mjs'
-import { GENERIC_FORBIDDEN } from '../../../site_demo/lib/names.mjs'
+import { GENERIC_FORBIDDEN } from '../../../build/lib/scan-names.mjs'
 import { skinJs, stepsJs } from '../../../site_demo/lib/page-shim.mjs'
 import { SCREENS } from '../../../site_demo/lib/screens.mjs'
-import { framed, PREVIEW_ORIGIN as ORIGIN } from '../helpers/framed.mjs'
+import { aroundHost, framed, PREVIEW_ORIGIN as ORIGIN } from '../helpers/framed.mjs'
 
 const nap = ms => new Promise(r => setTimeout(r, ms))
 
@@ -68,7 +68,7 @@ test('#3458 畫面裡收到換外觀：走清單頁本來收 asn:set 的那條�
   const { window, post } = framed(skinJs(['aero', 'modern', 'line']), {
     extra: {
       search: '?skin=aero',
-      window: { __TAURI__: { core: { invoke } }, __smokeListeners: { 'asn:set': [e => heard.push(e.payload)] } },
+      window: aroundHost(invoke, { __smokeListeners: { 'asn:set': [e => heard.push(e.payload)] } }),
       globals: { localStorage: { setItem: (k, v) => stored.set(k, v) } },
     },
   })

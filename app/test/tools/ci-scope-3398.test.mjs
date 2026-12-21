@@ -91,7 +91,7 @@ test('#3486 預覽站瀏覽器檢查的範圍：動到 site_demo/、畫面與預
 })
 
 test('#4379 預覽站建置帶入的每一項，改到底下的檔都要跑預覽站檢查', () => {
-  const src = fs.readFileSync(new URL('site_demo/lib/source.mjs', repo), 'utf8')
+  const src = fs.readFileSync(new URL('build/lib/stage-source.mjs', repo), 'utf8')
   const needed = src.match(/const NEEDED = \[([^\]]+)\]/)[1].match(/'[^']+'/g).map(s => s.slice(1, -1))
   assert.ok(needed.length >= 5, '帶入清單讀不到')
   for (const entry of needed) {
@@ -237,23 +237,25 @@ test('#4378 預覽站檢查三套外觀都跑：矩陣清單與 SKINS 全等，�
   assert.ok(gate, '找不到 web-preview-gate 彙總工作')
   assert.match(gate, /^\s+name: 預覽站瀏覽器檢查$/m)
   assert.equal([...bare.matchAll(/^\s+name: 預覽站瀏覽器檢查$/gm)].length, 1, '必過檢查名稱只能有一個工作')
-  assert.match(gate, /needs: \[changes, web-preview\]/)
+  assert.match(gate, /needs: \[changes, web-preview, web-app\]/)
   assert.match(gate, /if: always\(\)/); assert.match(gate, /\bgithub\.event_name\b.*\bpull_request\b/)
   assert.doesNotMatch(gate, /continue-on-error|\|\| true/)
   const problems = g => {
     const out = []
-    for (const [name, expr] of [['CHANGES', 'needs.changes.result'], ['PREVIEW', 'needs.changes.outputs.preview'], ['CHECK', 'needs.web-preview.result']]) {
+    for (const [name, expr] of [['CHANGES', 'needs.changes.result'], ['PREVIEW', 'needs.changes.outputs.preview'], ['CHECK', 'needs.web-preview.result'], ['APP_CHECK', 'needs.web-app.result']]) {
       if (!new RegExp(`^ {10}${name}: \\$\\{\\{ ${expr.replaceAll('.', '\\.')} \\}\\}$`, 'm').test(g)) out.push(`${name} 沒接到 ${expr}`)
     }
     if (!/\[ "\$CHANGES" != "success" \]/.test(g)) out.push('沒檢查 changes 成功')
     if (!/\[ "\$PREVIEW" = "true" \]/.test(g) || !/\[ "\$CHECK" = "success" \] \|\|/.test(g)) out.push('preview=true 時沒檢查預覽站結果 success')
     if (!/\[ "\$PREVIEW" = "false" \]/.test(g) || !/\[ "\$CHECK" = "skipped" \] \|\|/.test(g)) out.push('preview=false 時沒檢查預覽站結果 skipped')
+    if (!/\[ "\$APP_CHECK" = "success" \] \|\|/.test(g) || !/\[ "\$APP_CHECK" = "skipped" \] \|\|/.test(g)) out.push('沒檢查網頁版結果 success／skipped')
     if (!/else\n\s+echo "無法辨識的判斷輸出：\$PREVIEW"\n\s+exit 1/.test(g)) out.push('其他輸出值不紅')
     return out
   }
   assert.deepEqual(problems(gate), [])
   const broken = (from, to) => { assert.ok(gate.includes(from), `找不到要改的段落：${from}`); return problems(gate.replace(from, to)).length }
   assert.ok(broken('[ "$CHECK" = "success" ] ||', 'true ||') > 0, '把預覽站結果的比較改成 true')
+  assert.ok(broken('[ "$APP_CHECK" = "success" ] ||', 'true ||') > 0, '把網頁版結果的比較改成 true')
   assert.ok(broken('if [ "$PREVIEW" = "true" ]; then\n            [ "$CHECK" = "success" ] || { echo "預覽站檢查結果不是 success（$CHECK）"; exit 1; }', 'if [ "$PREVIEW" = "true" ]; then\n            true') > 0, 'PREVIEW=true 分支不比結果')
   assert.ok(broken('[ "$CHECK" = "skipped" ] ||', 'true ||') > 0, 'preview=false 時不檢查略過')
   assert.ok(broken('CHECK: ${{ needs.web-preview.result }}', 'CHECK: success') > 0, 'CHECK 寫死 success')
@@ -292,12 +294,14 @@ test('#4378 第 2 項：預覽站檢查推 main 也跑、其餘工作推 main �
     if (!ifOf('web-preview').includes(eventCond('pull_request'))) out.push('web-preview 在 PR 上不跑')
     if (!ifOf('web-preview').includes(eventCond('push'))) out.push('web-preview 推 main 時不跑')
     if (ifOf('web-preview').includes('workflow_dispatch')) out.push('web-preview 手動觸發也會跑，手動觸發只准跑單情境連跑')
+    if (!ifOf('web-app').includes("needs.changes.outputs.preview == 'true'")) out.push('web-app 沒有看 changes 的 preview 輸出')
+    if (!ifOf('web-app').includes(eventCond('pull_request')) || !ifOf('web-app').includes(eventCond('push'))) out.push('web-app 在 PR 或推 main 時不跑')
     if (!ifOf('web-preview-gate').includes('always()')) out.push('web-preview-gate 沒有 always()，web-preview 紅了彙總不會跑')
     if (!ifOf('web-preview-gate').includes(eventCond('pull_request'))) out.push('web-preview-gate 在 PR 上不跑')
     if (!ifOf('web-preview-gate').includes(eventCond('push'))) out.push('web-preview-gate 推 main 時不跑')
     if (ifOf('web-preview-gate').includes('workflow_dispatch')) out.push('web-preview-gate 手動觸發也會跑')
     for (const [id, job] of Object.entries(jobs)) {
-      if (['changes', 'web-preview', 'web-preview-gate'].includes(id)) continue
+      if (['changes', 'web-preview', 'web-app', 'web-preview-gate'].includes(id)) continue
       const cond = String(job?.if ?? '')
       if (!cond) out.push(`${id} 沒有 if，推 main 時也會跑`)
       else if (cond.includes("'push'")) out.push(`${id} 推 main 時會跑，推 main 只准跑預覽站檢查`)

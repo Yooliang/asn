@@ -1,9 +1,7 @@
-// 建置用的檔案走訪與整個輸出的換名、掃描
 import fs from 'node:fs'
 import path from 'node:path'
-import { findForbidden, GENERIC_FORBIDDEN, renameText } from './names.mjs'
+import { findForbidden, GENERIC_FORBIDDEN, renameText } from './scan-names.mjs'
 
-// 這些副檔名不當文字讀；其他一律當文字換名、掃描
 const BINARY = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico', '.woff', '.woff2', '.ttf', '.otf', '.mp3', '.wav', '.ogg', '.mp4', '.webm', '.pdf', '.wasm'])
 
 export const listFiles = dir => fs.readdirSync(dir, { withFileTypes: true })
@@ -15,10 +13,10 @@ export const isVendorPath = rel => rel.split(/[\\/]/).includes('vendor')
 const ownFiles = dir => listFiles(dir).filter(f => !isVendorPath(path.relative(dir, f)))
 const textFiles = dir => ownFiles(dir).filter(f => !BINARY.has(path.extname(f).toLowerCase()))
 
-export const renameTree = (dir, renames = []) => {
+export const renameTree = (dir, renames = [], options = {}) => {
   for (const file of textFiles(dir)) {
     const before = fs.readFileSync(file, 'utf8')
-    const after = renameText(before, renames)
+    const after = renameText(before, renames, options)
     if (after !== before) fs.writeFileSync(file, after)
   }
 }

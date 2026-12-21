@@ -17,10 +17,8 @@ export const GENERIC_FORBIDDEN = Object.freeze([
 
 export const replaceOffsiteUrls = text => text.replace(OFFSITE_URL, OFFSITE_REPLACEMENT)
 
-// renames＝本機換名表的 [[正規表示式, 取代字串], …]；沒有就只換站外網址
-export const renameText = (text, renames = []) => renames.reduce((t, [re, to]) => t.replace(re, to), replaceOffsiteUrls(text))
+export const renameText = (text, renames = [], { offsite = true } = {}) => renames.reduce((t, [re, to]) => t.replace(re, to), offsite ? replaceOffsiteUrls(text) : text)
 
-// 回 [{ label, found, line }]：每一行、每一類各記第一個
 export const findForbidden = (text, forbidden = GENERIC_FORBIDDEN) => text.split('\n').flatMap((row, i) => forbidden.flatMap(({ label, re }) => {
   const m = re.exec(row)
   return m ? [{ label, found: m[0], line: i + 1 }] : []

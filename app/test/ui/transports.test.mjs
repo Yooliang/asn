@@ -262,15 +262,18 @@ test('挑選：電腦拿電腦那份、手機拿手機那份（同一個物件�
   assert.notEqual(d.partnerOps, p.partnerOps)
   assert.notEqual(d.relay, p.relay)
   assert.equal(transportKindOf(capsWeb), 'web')
-  assert.throws(() => transportsFor(capsWeb), /web.*還沒做/)
-  assert.throws(() => transportsFor({}), /還沒做/)
-  assert.throws(() => transportsFor(undefined), /還沒做/)
+  assert.equal(transportsFor(capsWeb).kind, 'web')
+  assert.equal(transportsFor(capsWeb).relay, DEFAULT_IMPLS.web.relay)
+  assert.throws(() => transportsFor({ ...capsWeb }, { ...DEFAULT_IMPLS, web: null }), /web.*還沒做/)
+  assert.throws(() => transportsFor({}, { ...DEFAULT_IMPLS, web: null }), /還沒做/)
+  assert.throws(() => transportsFor(undefined, { ...DEFAULT_IMPLS, web: null }), /還沒做/)
 })
 
 test('缺方法就丟錯，並指出缺哪一個', () => {
   const { remoteInput, ...noInput } = DEFAULT_IMPLS.desktop
   assert.deepEqual(missingMethods(DEFAULT_IMPLS.desktop), [])
   assert.deepEqual(missingMethods(DEFAULT_IMPLS.phone), [])
+  assert.deepEqual(missingMethods(DEFAULT_IMPLS.web), [])
   assert.equal(missingMethods(noInput).length, TRANSPORT_METHODS.remoteInput.length)
   assert.throws(() => transportsFor(capsDesktop, { ...DEFAULT_IMPLS, desktop: noInput }), /desktop 傳輸缺少方法：remoteInput\.start/)
   const partial = { ...DEFAULT_IMPLS.phone, relay: { ...DEFAULT_IMPLS.phone.relay, ack: undefined } }
