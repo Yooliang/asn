@@ -119,12 +119,19 @@ begin
           and n.created_via is distinct from 'cloud-invite'
           and (n.id = v_to or n.owner_user = v_owner)
         order by
-          exists (select 1 from relay.asn_presence hp where hp.node = n.id and hp.kind = 'headless' and hp.updated_at > now() - relay.online_window())
-            and not exists (select 1 from relay.asn_presence op where op.node = n.id and op.kind is null and op.updated_at > now() - relay.online_window()),
-          exists (select 1 from relay.asn_presence hp where hp.node = n.id and hp.kind = 'headless')
-            and not exists (select 1 from relay.asn_presence op where op.node = n.id and op.kind is null),
+          case
+            when exists (select 1 from relay.asn_presence gp where gp.node = n.id and coalesce(gp.kind, '') not in ('cloud-agent-node', 'cloud-agent-python', 'muse', 'headless'))
+              and exists (select 1 from relay.asn_presence np where np.node = n.id and np.kind in ('cloud-agent-node', 'cloud-agent-python', 'muse', 'headless') and np.updated_at > now() - relay.online_window())
+              and not exists (select 1 from relay.asn_presence gp where gp.node = n.id and coalesce(gp.kind, '') not in ('cloud-agent-node', 'cloud-agent-python', 'muse', 'headless') and gp.updated_at > now() - relay.online_window()) then 1
+            when not exists (select 1 from relay.asn_presence gp where gp.node = n.id and coalesce(gp.kind, '') not in ('cloud-agent-node', 'cloud-agent-python', 'muse', 'headless'))
+              and exists (select 1 from relay.asn_presence np where np.node = n.id and np.kind in ('cloud-agent-node', 'cloud-agent-python', 'muse', 'headless'))
+              and not exists (select 1 from relay.asn_presence np where np.node = n.id and np.kind in ('cloud-agent-node', 'cloud-agent-python', 'muse', 'headless') and np.updated_at > now() - relay.online_window()) then 2
+            when not exists (select 1 from relay.asn_presence gp where gp.node = n.id and coalesce(gp.kind, '') not in ('cloud-agent-node', 'cloud-agent-python', 'muse', 'headless'))
+              and exists (select 1 from relay.asn_presence np where np.node = n.id and np.kind in ('cloud-agent-node', 'cloud-agent-python', 'muse', 'headless') and np.updated_at > now() - relay.online_window()) then 3
+            else 0
+          end,
           (n.id = v_to) desc,
-          (select max(op.updated_at) from relay.asn_presence op where op.node = n.id and op.kind is null) desc nulls last,
+          (select max(gp.updated_at) from relay.asn_presence gp where gp.node = n.id and coalesce(gp.kind, '') not in ('cloud-agent-node', 'cloud-agent-python', 'muse', 'headless')) desc nulls last,
           n.created_at
         limit 1;
       if v_topic is null then

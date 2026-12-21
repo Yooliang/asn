@@ -18,12 +18,19 @@ test('靜態：只改後備選節點的排序，其餘逐字相同；回復檔�
   assert.deepEqual(diff(defOf(sql, 'asn_relay_send_core'), defOf(read(PREV), 'asn_relay_send_core')), [
     [
       'order by',
-      "exists (select 1 from relay.asn_presence hp where hp.node = n.id and hp.kind = 'headless' and hp.updated_at > now() - relay.online_window())",
-      "and not exists (select 1 from relay.asn_presence op where op.node = n.id and op.kind is null and op.updated_at > now() - relay.online_window()),",
-      "exists (select 1 from relay.asn_presence hp where hp.node = n.id and hp.kind = 'headless')",
-      "and not exists (select 1 from relay.asn_presence op where op.node = n.id and op.kind is null),",
+      'case',
+      'when exists (select 1 from relay.asn_presence gp where gp.node = n.id and coalesce(gp.kind, \'\') not in (\'cloud-agent-node\', \'cloud-agent-python\', \'muse\', \'headless\'))',
+      'and exists (select 1 from relay.asn_presence np where np.node = n.id and np.kind in (\'cloud-agent-node\', \'cloud-agent-python\', \'muse\', \'headless\') and np.updated_at > now() - relay.online_window())',
+      'and not exists (select 1 from relay.asn_presence gp where gp.node = n.id and coalesce(gp.kind, \'\') not in (\'cloud-agent-node\', \'cloud-agent-python\', \'muse\', \'headless\') and gp.updated_at > now() - relay.online_window()) then 1',
+      'when not exists (select 1 from relay.asn_presence gp where gp.node = n.id and coalesce(gp.kind, \'\') not in (\'cloud-agent-node\', \'cloud-agent-python\', \'muse\', \'headless\'))',
+      'and exists (select 1 from relay.asn_presence np where np.node = n.id and np.kind in (\'cloud-agent-node\', \'cloud-agent-python\', \'muse\', \'headless\'))',
+      'and not exists (select 1 from relay.asn_presence np where np.node = n.id and np.kind in (\'cloud-agent-node\', \'cloud-agent-python\', \'muse\', \'headless\') and np.updated_at > now() - relay.online_window()) then 2',
+      'when not exists (select 1 from relay.asn_presence gp where gp.node = n.id and coalesce(gp.kind, \'\') not in (\'cloud-agent-node\', \'cloud-agent-python\', \'muse\', \'headless\'))',
+      'and exists (select 1 from relay.asn_presence np where np.node = n.id and np.kind in (\'cloud-agent-node\', \'cloud-agent-python\', \'muse\', \'headless\') and np.updated_at > now() - relay.online_window()) then 3',
+      'else 0',
+      'end,',
       '(n.id = v_to) desc,',
-      "(select max(op.updated_at) from relay.asn_presence op where op.node = n.id and op.kind is null) desc nulls last,",
+      '(select max(gp.updated_at) from relay.asn_presence gp where gp.node = n.id and coalesce(gp.kind, \'\') not in (\'cloud-agent-node\', \'cloud-agent-python\', \'muse\', \'headless\')) desc nulls last,',
       'n.created_at',
       'limit 1;',
     ],
@@ -65,9 +72,10 @@ async function world(upTo = null) {
        values ($1, $1, $2, $3, 'other', $7, $4, $5, $6, 'active', 'm', now() - ($8 || ' days')::interval)`,
       [id, 'k-' + id, 'bell-' + id, o.platform ?? null, T1, o.owner === null ? null : U1, o.role ?? 'member', String(o.ageDays ?? 0)])
   }
-  const report = async (n, kind = null, agoHours = 0) => {
-    const r = (await q(`select public.asn_relay_asn_presence_set($1, $2, '0.3.54', 'online', null, null, $3, null) r`, [n, n + '-ASN', kind]))[0].r
-    if (agoHours) await db.exec(`update relay.asn_presence set updated_at = now() - interval '${agoHours} hours' where node = '${n}'`)
+  const report = async (n, kind = null, agoHours = 0, win = null) => {
+    const w = win ?? n + '-ASN'
+    const r = (await q(`select public.asn_relay_asn_presence_set($1, $2, '0.3.54', 'online', null, null, $3, null) r`, [n, w, kind]))[0].r
+    if (agoHours) await db.exec(`update relay.asn_presence set updated_at = now() - interval '${agoHours} hours' where node = '${n}' and window_name = '${w}'`)
     return r
   }
   const alias = (await q(`select public.asn_person_alias($1) a`, [U1]))[0].a
@@ -132,6 +140,49 @@ async function scenarios() {
       assert.equal(r.fanout, 0)
       assert.deepEqual((await w.rows()).map(x => x.to_node), ['PC'])
     },
+    '雙用節點目前只 headless 在線、對上離線純無視窗節點：落到雙用那台': async w => {
+      await w.node('AI', { owner: null })
+      await w.node('PURE', { platform: 'linux', role: 'owner', ageDays: 30 })
+      await w.node('DUAL', { platform: 'windows', ageDays: 5 })
+      await w.report('PURE', 'headless', 2)
+      await w.report('DUAL', null, 48)
+      await w.report('DUAL', 'headless', 0, 'DUAL-headless')
+      const r = await w.send('AI', w.alias)
+      assert.equal(r.fanout, 0)
+      assert.deepEqual((await w.rows()).map(x => x.to_node), ['DUAL'])
+    },
+    '雙用節點目前只 headless 在線、對上離線一般節點：落到一般那台': async w => {
+      await w.node('AI', { owner: null })
+      await w.node('DUAL', { platform: 'windows', role: 'owner', ageDays: 30 })
+      await w.node('PC', { platform: 'windows', ageDays: 10 })
+      await w.report('DUAL', null, 48)
+      await w.report('DUAL', 'headless', 0, 'DUAL-headless')
+      await w.report('PC', null, 24)
+      const r = await w.send('AI', w.alias)
+      assert.equal(r.fanout, 0)
+      assert.deepEqual((await w.rows()).map(x => x.to_node), ['PC'])
+    },
+    '有畫面回報 kind 傳空字串：寫入端正規化為空值，雙用判斷照樣成立': async w => {
+      await w.node('AI', { owner: null })
+      await w.node('PURE', { platform: 'linux', role: 'owner', ageDays: 30 })
+      await w.node('DUAL', { platform: 'windows', ageDays: 5 })
+      await w.report('PURE', 'headless', 2)
+      await w.report('DUAL', '', 48)
+      await w.report('DUAL', 'headless', 0, 'DUAL-headless')
+      const r = await w.send('AI', w.alias)
+      assert.equal(r.fanout, 0)
+      assert.deepEqual((await w.rows()).map(x => x.to_node), ['DUAL'])
+    },
+    '只有 muse 回報、從未有畫面的節點在線：後備一樣跳過它，落到離線桌機': async w => {
+      await w.node('AI', { owner: null })
+      await w.node('MU', { platform: 'linux', role: 'owner', ageDays: 30 })
+      await w.node('PC', { platform: 'windows', ageDays: 10 })
+      await w.report('MU', 'muse')
+      await w.report('PC', null, 24)
+      const r = await w.send('AI', w.alias)
+      assert.equal(r.fanout, 0)
+      assert.deepEqual((await w.rows()).map(x => x.to_node), ['PC'])
+    },
     '只有無視窗版一台可選：照舊落到它，不退信': async w => {
       await w.node('AI', { owner: null })
       await w.node('HL', { platform: 'linux', role: 'owner' })
@@ -153,14 +204,14 @@ async function scenarios() {
   }
 }
 
-test('行為：後備跳過只以 headless 在線的節點，沒得選落到最近一台不是無視窗版的節點', { skip }, async () => {
+test('行為：後備依一般、雙用只無畫面在線、純無畫面離線、純無畫面在線排序，沒得選落到最近一台有畫面的節點', { skip }, async () => {
   for (const [name, fn] of Object.entries(await scenarios())) await fn(await world()).catch(e => { e.message = `${name}：${e.message}`; throw e })
 })
 
-test('還原驗證：沒套本 migration 時，前五條會紅、後兩條仍綠', { skip }, async () => {
+test('還原驗證：沒套本 migration 時，前九條會紅、後兩條仍綠', { skip }, async () => {
   const all = Object.entries(await scenarios())
   for (const [i, [name, fn]] of all.entries()) {
     const outcome = await fn(await world(MIG)).then(() => 'green', () => 'red')
-    assert.equal(outcome, i < 5 ? 'red' : 'green', name)
+    assert.equal(outcome, i < 9 ? 'red' : 'green', name)
   }
 })
