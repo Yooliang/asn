@@ -45,8 +45,46 @@ test('#5378 右下角小視窗：toast 頁只剩掛載殼，畫面邏輯不在�
   assert.ok(page.search(/^await loadAvatarStyle\(currentAvatarStyle\(\)\)$/m) < page.search(/^const t = toastView\(/m), '頭像風格要先載入完才組畫面模型，分檔風格才不會先用預設風格定版')
 })
 
+const decodeCssEscapes = text => text.replace(/\\([0-9a-fA-F]{1,6})[ \t\n\f\r]?|\\(.)/gs, (_, hex, ch) => hex ? String.fromCodePoint(parseInt(hex, 16) || 0xfffd) : ch)
+const cssPreludes = text => {
+  const src = stripCssComments(text)
+  const preludes = []
+  let buf = '', quote = ''
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i]
+    if (quote) {
+      buf += c
+      if (c === '\\') { if (i + 1 < src.length) buf += src[++i] }
+      else if (c === quote) quote = ''
+    } else if (c === '"' || c === "'") { quote = c; buf += c }
+    else if (c === '{') { preludes.push(buf); buf = '' }
+    else if (c === '}') buf = ''
+    else if (c === ';' && buf.trimStart().startsWith('@')) { preludes.push(buf); buf = '' }
+    else buf += c
+  }
+  return preludes
+}
+const TOAST_CLASSES = ['toast', 'toast-body', 'toast-page']
+const attrHitsToast = prelude => {
+  for (const m of prelude.matchAll(/\[\s*(?:\*|[-\w]+)?\|?\s*class\s*([~|^$*]?=)\s*(?:'([^']*)'|"([^"]*)"|([-\w]+))\s*[isIS]?\s*\]/gi)) {
+    const [, op, sq, dq, bare] = m
+    const value = sq ?? dq ?? bare
+    if (!value) continue
+    const hit = TOAST_CLASSES.some(name =>
+      op === '~=' || op === '=' ? name === value :
+      op === '*=' ? name.includes(value) :
+      op === '^=' ? name.startsWith(value) :
+      op === '$=' ? name.endsWith(value) :
+      op === '|=' ? name === value || name.startsWith(value + '-') : false)
+    if (hit) return true
+  }
+  return false
+}
 const toastStyleFiles = entries => entries
-  .filter(([, text]) => /\.toast(?:-body|-page)?(?![\w-])/.test(stripCssComments(text).replace(/"[^"]*"|'[^']*'/g, "''")) || /\[\s*class\s*[~|^$*]?=\s*['"]?toast(?:-body|-page)?['"]?\s*\]/.test(stripCssComments(text)))
+  .filter(([, text]) => cssPreludes(text).some(raw => {
+    const prelude = decodeCssEscapes(raw)
+    return /@import\b/i.test(prelude) || /\.toast(?:-body|-page)?(?![\w-])/.test(prelude) || attrHitsToast(prelude)
+  }))
   .map(([rel]) => rel)
   .sort()
 
@@ -69,11 +107,14 @@ test('#5378 第三片：toast 頁殼保留，頁內沒有第二份預設值或�
     'themes/aero/aero.css',
     'themes/base/style.css',
     'themes/shared/skin-common.css',
-  ], '.toast 樣式只准在這四支共用檔（結構、Aero 外框、內容色、modern／LINE 覆寫），新增落點要先收斂再改這份清單')
+  ], '以 toast 名稱寫的樣式只准在這四支共用檔（結構、Aero 外框、內容色、modern／LINE 覆寫），新增落點要先收斂再改這份清單；不用 toast 名稱的結構選擇器靠審查把關')
   assert.deepEqual(toastStyleFiles([['x/new.css', '.toast{color:red}']]), ['x/new.css'], '別的檔新寫 .toast 要被抓到')
   assert.deepEqual(toastStyleFiles([['x/new.css', '/* .toast{color:red} */ .a{content:".toast"}']]), [], '註解與字串裡的 .toast 不是樣式，不誤報')
   assert.deepEqual(toastStyleFiles([['x/new.css', '.toastx{color:red} .my-toast{color:red}']]), [], '名字相像的 class 不是 .toast，不誤報')
   assert.deepEqual(toastStyleFiles([['x/new.css', '[class~="toast"]{color:red}']]), ['x/new.css'], '用屬性選擇器寫 .toast 樣式也要被抓到')
+  for (const cssText of ['[class~="toast" i]{color:red}', '[CLASS~="toast"]{color:red}', '[*|class~="toast"]{color:red}', '[class*="toas"]{color:red}', '[class^="to"]{color:red}', '[class$="ast"]{color:red}', '.\\74 oast{color:red}', '.t\\6f ast{color:red}', '[class~="to\\61 st"]{color:red}', '.x{content:"\\""} .toast{color:red}', '@import "x.css";'])
+    assert.deepEqual(toastStyleFiles([['x/new.css', cssText]]), ['x/new.css'], `繞過寫法要被抓到：${cssText}`)
+  assert.deepEqual(toastStyleFiles([['x/new.css', '.a{content:\'[class~="toast"]\'}']]), [], '字串裡的屬性選擇器不是樣式，不誤報')
 })
 
 test('#5378 第三片：畫面規範登記位置 F 保留、位置 A 只放最需處理的事', () => {
