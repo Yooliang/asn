@@ -85,7 +85,7 @@ const resolveHrefLoose = (pg, href) => {
   }
   return parts.join('/')
 }
-const styleImportHrefs = html => [...looseBlankForeign(html).replace(/<!--[\s\S]*?(?:--!?>|$)/g, '').replace(/<(script|textarea|title|template|noscript|xmp|iframe|noembed|noframes)\b(?:[^>"']|"[^"]*"|'[^']*')*>(?:[\s\S]*?<\/\1(?=[\s/>])(?:[^>\"']|\"[^\"]*\"|'[^']*')*>|[\s\S]*$)/gi, '').matchAll(/<style(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>([\s\S]*?)(?:<\/style(?=[\s/>])(?:[^>\"']|\"[^\"]*\"|'[^']*')*>|$)/gi)].flatMap(m => [...m[1].replace(/\/\*[\s\S]*?(?:\*\/|$)/g, '').replace(/<!--|-->/g, '').replace(/\\([0-9a-fA-F]{1,6}[ \t\n\r\f]?|.)/gs, (_, esc) => /^[0-9a-fA-F]/.test(esc) ? String.fromCodePoint(parseInt(esc, 16)) : esc).matchAll(/(?:^|[;}])\s*@import\s*(?:url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)|"([^"]*)"|'([^']*)')/gi)].map(i => (i[1] ?? i[2] ?? i[3] ?? i[4] ?? i[5] ?? '').trim().replace(/\\([0-9a-fA-F]{1,6}[ \t\n\r\f]?|.)/g, (_, esc) => /^[0-9a-fA-F]/.test(esc) ? String.fromCodePoint(parseInt(esc, 16)) : esc)))
+const styleImportHrefs = html => [...looseBlankForeign(html).replace(/<!--[\s\S]*?(?:--!?>|$)/g, '').replace(/<(script|textarea|title|template|noscript|xmp|iframe|noembed|noframes)\b(?:[^>"']|"[^"]*"|'[^']*')*>(?:[\s\S]*?<\/\1(?=[\s/>])(?:[^>\"']|\"[^\"]*\"|'[^']*')*>|[\s\S]*$)/gi, '').matchAll(/<style(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>([\s\S]*?)(?:<\/style(?=[\s/>])(?:[^>\"']|\"[^\"]*\"|'[^']*')*>|$)/gi)].flatMap(m => [...m[1].replace(/\/\*[\s\S]*?(?:\*\/|$)/g, '').replace(/<!--|-->/g, '').replace(/\\([0-9a-fA-F]{1,6}[ \t\n\r\f]?|.)/gs, (_, esc) => /^[0-9a-fA-F]/.test(esc) ? String.fromCodePoint(parseInt(esc, 16)) : esc).matchAll(/(?:^|[;}])\s*@import\s*(?:url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)|"([^"]*)"|'([^']*)')/gi)].map(i => cssUnescape((i[1] ?? i[2] ?? i[3] ?? i[4] ?? i[5] ?? '').trim())))
 const sheetLoaded = (pg, html, want) => {
   const bases = looseTagAttrs(html, 'base')
   const baseFrom = at => { const raw = bases.find(b => (at === undefined || b.at < at) && 'href' in b.attrs)?.attrs.href.replace(/[\t\n\r]/g, '').replace(/^[\x00-\x20]+|[\x00-\x20]+$/g, ''); if (raw === undefined || raw === '' || /^[?#]/.test(raw)) return pg; try { new URL(raw, 'https://example.invalid/' + pg) } catch { return pg } return resolveHrefLoose(pg, raw.endsWith('/') ? raw + 'index.html' : raw) }
@@ -276,6 +276,7 @@ test('#2105 kit.css 載入判定：註釋裡的假連結、data-href、假檔名
 test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整釘住且不准本地遮蔽，假匯入藏在註釋／字串／模板字串也不算，RADIUS_TOKENS 凍結不可改值', () => {
   const text = read('test/ui/token-radius-line-2105.test.mjs')
   assert.doesNotMatch(text, /\.includes\(\s*['"]themes\/base\/kit\.css['"]\s*\)/, 'line 圓角守門不准用字串包含判定 kit.css 載入')
+  assert.doesNotMatch(text, /\.trim\(\)\.replace\(\/\\\\\(\[0-9a-fA-F\]\{1,6\}/, 'line 圓角守門 styleImportHrefs 尾段不准自帶匿名 cssUnescape 副本，要走共用出口（#5657）')
   assert.equal(Object.isFrozen(RADIUS_TOKENS), true, 'RADIUS_TOKENS 要凍結，不准改值繞過 token 前提')
   assert.deepEqual(RADIUS_TOKENS, { '--radius-1': '4px' })
   assert.throws(() => { RADIUS_TOKENS['--radius-1'] = '9px' }, TypeError, '改 RADIUS_TOKENS 的值要丟錯')
