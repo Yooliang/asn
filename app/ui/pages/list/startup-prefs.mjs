@@ -62,7 +62,6 @@ if (info.needs_login) {
   else location.replace('../login/login.html')
   await new Promise(() => {})
 }
-// 登入後第一次進來：先走首次登入引導（帳號名稱＋設備名稱）；旗標已設、帳號與設備都有名字、沒登入、取不到帳號資料都直接往下
 if (!info.needs_login && !info.error && !info.shot) {
   const plan = await planOnboarding({ store: store(ONBOARD_STORE), status: authApi.status, accountInfo: authApi.accountInfo, startup: info })
   if (plan.steps.length) {
