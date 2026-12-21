@@ -42,7 +42,7 @@ Deno.test("account_settings：other_account_auto 讀得到、改得動；不是�
   for (const bad of ["false", 0, 1, {}]) {
     assertEquals((await handleAccountAction(t.d, "account_settings", AUTH, null, { other_account_auto: bad })).status, 400, JSON.stringify(bad));
   }
-  assertEquals(t.calls.length, 1);
+  assertEquals(t.calls.length, 2);
 });
 
 Deno.test("account_settings：沒有要改這一項就不帶新參數；舊資料庫沒回這一項，回應也不捏造", async () => {

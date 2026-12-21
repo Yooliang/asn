@@ -55,7 +55,7 @@ Deno.test("account_settings：帶 ai_wake_limit ＝改（0～200 整數）；其
     const x = await handleAccountAction(t.d, "account_settings", `Bearer ${JWT}`, null, { ai_wake_limit: bad });
     assertEquals(x.status, 400, String(bad));
   }
-  assertEquals(t.calls.length, 1);
+  assertEquals(t.calls.length, 2);
   const nf = deps({ error: "not_found" });
   assertEquals((await handleAccountAction(nf.d, "account_settings", `Bearer ${JWT}`, null, {})).status, 404);
 });

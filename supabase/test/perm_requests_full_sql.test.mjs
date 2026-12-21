@@ -178,7 +178,8 @@ test('回復檔：靜態——交易內、只動 perm_requests 與這幾支函�
 test('回復檔：套上之後，函式、欄位、約束、權限都和沒有 #1445 的資料庫一樣；pending 的先取消；舊的建立與決定照常', { skip }, async () => {
   const LIFE = '20261217300000_web_session_life.sql'
   const RETIRED = '20261218100000_web_session_retired.sql'
-  const before = await boot({ skip: [MIG, WEB, BELL, PID, ASK, LOGIN, LIFE, RETIRED] })
+  const IDLE = '20261221545000_web_idle_choice.sql'
+  const before = await boot({ skip: [MIG, WEB, BELL, PID, ASK, LOGIN, LIFE, RETIRED, IDLE] })
   const db = await boot({ skip: [PID, ASK, LOGIN] })
   const pend = await create9(db)
   const done = await create9(db, { p_window_name: '小丙' })
