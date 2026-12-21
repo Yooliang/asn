@@ -402,7 +402,7 @@ begin
       from relay.push_tokens t join relay.nodes n on n.id = t.node
      where n.owner_user = p_user and n.status = 'active' and n.platform = 'android'
        and t.updated_at > now() - interval '30 days'
-       and not exists (select 1 from relay.asn_presence p where p.node = t.node and p.fg_at > now() - interval '3 minutes');
+       and not exists (select 1 from relay.asn_presence p where p.node = t.node and p.fg_at > now() - make_interval(mins => 3));
     return jsonb_build_object('targets', v_out);
   end if;
   with due as (
@@ -410,7 +410,7 @@ begin
       from relay.push_tokens t join relay.nodes n on n.id = t.node
      where n.owner_user = p_user and n.status = 'active' and n.platform = 'android'
        and t.updated_at > now() - interval '30 days'
-       and not exists (select 1 from relay.asn_presence p where p.node = t.node and p.fg_at > now() - interval '3 minutes')
+       and not exists (select 1 from relay.asn_presence p where p.node = t.node and p.fg_at > now() - make_interval(mins => 3))
   ), sent as (
     update relay.push_tokens t set last_sent_at = now()
       from due
