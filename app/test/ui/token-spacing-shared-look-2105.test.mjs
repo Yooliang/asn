@@ -7,17 +7,17 @@ import { loadsKitCss } from '../helpers/kit-css-load.mjs'
 import { sheetLive } from '../helpers/sheet-live-2105.mjs'
 import { TOKENS, customProps, maskCommentsAndStrings, scan, spDefinitions, spacingTokenClasses, usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { scanRadius } from '../helpers/token-radius-scan-2105.mjs'
-import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { boundNames, lexJs, stripCodeComments, stripHtmlComments } from '../helpers/js-import-guard-2105.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 const decodePct = text => text.replace(/%([0-9a-fA-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
 const decodeRefs = text => decodePct(text.replace(/['"`]\s*\+\s*['"`]/g, '').replace(/\batob\(\s*['"`]([A-Za-z0-9+/=]+)['"`]\s*\)/g, (_, b64) => { try { return Buffer.from(b64, 'base64').toString('latin1') } catch { return _ } }).replace(/(?:String\.)?fromCharCode\(\s*([0-9,\s]+)\)/g, (_, nums) => nums.split(',').map(n => String.fromCharCode(Number(n.trim()))).join('')).replace(/['"`]([^'"`]+)['"`]\s*\.\s*split\(\s*(['"`])\2\s*\)\s*\.\s*reverse\(\)\s*\.\s*join\(\s*(['"`])\3\s*\)/g, (_, str) => [...str].reverse().join(''))).replace(/&#x([0-9a-fA-F]+);?/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/&#(\d+);?/g, (_, dec) => String.fromCharCode(Number(dec))).replace(/&hyphen;/gi, '-').replace(/&period;/gi, '.').replace(/&Tab;/g, '\t').replace(/&NewLine;/g, '\n').replace(/\\u\{([0-9a-fA-F]+)\}/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\x([0-9a-fA-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\([0-9a-fA-F]{1,6})[ \t\n\r\f]?/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\(.)/g, '$1').replace(/[\t\n\r]/g, '')
-const referencesSharedLook = (page, html) => /shared-look\.css/i.test(decodeRefs(html).replace(/\\/g, '/').replace(/['"`+$\s{}]/g, '')) || sheetLive(page, decodePct(html).replace(/\smedia\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/\sdisabled(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*))?(?=[\s/>])/gi, ''), 'themes/base/shared-look.css')
+const referencesSharedLook = (page, html) => [html, stripHtmlComments(html, s => s), html.replace(/\/\*[\s\S]*?\*\//g, ' ')].some(h => /shared-look\.css/i.test(decodeRefs(h).replace(/\\/g, '/').replace(/['"`+$\s{}]/g, ''))) || sheetLive(page, decodePct(html).replace(/\smedia\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/\sdisabled(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*))?(?=[\s/>])/gi, ''), 'themes/base/shared-look.css')
 
 const SCANNER_IMPORT = "import { TOKENS, customProps, maskCommentsAndStrings, scan, spDefinitions, spacingTokenClasses, usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"; const RADIUS_IMPORT = "import { scanRadius } from '../helpers/token-radius-scan-2105.mjs'"
-const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"; const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"; const GUARD_IMPORT = "import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'"; const EXACT_IMPORTS = [SCANNER_IMPORT, RADIUS_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT]
-const BANNED_NAMES = ['TOKENS', 'scan', 'spDefinitions', 'spacingTokenClasses', 'usesClass', 'scanRadius', 'radiusDecls', 'RADIUS_TOKENS', 'radiusDefinitions', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'stripComments', 'maskCommentsAndStrings', 'customProps', 'spacingDecls', 'varSpans', 'hardcodedPx', 'cssTrim', 'boundNames', 'lexJs']
+const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"; const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"; const GUARD_IMPORT = "import { boundNames, lexJs, stripCodeComments, stripHtmlComments } from '../helpers/js-import-guard-2105.mjs'"; const EXACT_IMPORTS = [SCANNER_IMPORT, RADIUS_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT]
+const BANNED_NAMES = ['TOKENS', 'scan', 'spDefinitions', 'spacingTokenClasses', 'usesClass', 'scanRadius', 'radiusDecls', 'RADIUS_TOKENS', 'radiusDefinitions', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'stripComments', 'maskCommentsAndStrings', 'customProps', 'spacingDecls', 'varSpans', 'hardcodedPx', 'cssTrim', 'boundNames', 'lexJs', 'stripCodeComments', 'stripHtmlComments', 'stripJsComments']
 const importViolations = source => {
   const { masked, tokens } = lexJs(source)
   const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -253,25 +253,30 @@ test('#2105 載入 shared-look 的頁面都有載入定義 token 的 kit.css（s
   assert.equal(referencesSharedLook('pages/chat/chat.html', "<script>l.href='../../themes/base/'+'ssc.kool-derahs'.split('').reverse().join('')</script>"), true, 'reverse 拼檔名的引用要被抓進清單')
   assert.equal(referencesSharedLook('pages/chat/chat.html', '<link rel="stylesheet" href="../../themes/modern/modern.css">'), false, '只引用 modern.css 不算引用 shared-look.css')
   assert.equal(referencesSharedLook('pages/chat/chat.html', '<link rel="stylesheet" href="../../themes/line/line.css" id="shared-look-css">'), false, '只有 shared-look-css id、href 不是 shared-look.css 不算引用 shared-look.css')
-  for (const f of referencing) assert.match(read(`ui/${f}`).replace(/<!--[\s\S]*?-->/g, ''), /<link rel="stylesheet" href="\.\.\/\.\.\/themes\/base\/shared-look\.css">/, `${f} 的 shared-look link 應恰為啟用中的真 link，改路徑或加 media／disabled 要在同一張 PR 更新這支守門`)
-  assert.doesNotMatch('<!-- <link rel="stylesheet" href="../../themes/base/shared-look.css"> -->'.replace(/<!--[\s\S]*?-->/g, ''), /<link rel="stylesheet" href="..\/..\/themes\/base\/shared-look\.css"/, 'HTML 註釋裡的假 link 不算命中')
+  const sharedLookLinkScan = html => stripHtmlComments(html, maskCommentsAndStrings)
+  for (const f of referencing) assert.match(sharedLookLinkScan(read(`ui/${f}`)), /<link rel="stylesheet" href="\.\.\/\.\.\/themes\/base\/shared-look\.css">/, `${f} 的 shared-look link 應恰為啟用中的真 link，改路徑或加 media／disabled 要在同一張 PR 更新這支守門`)
+  assert.doesNotMatch(sharedLookLinkScan('<!-- <link rel="stylesheet" href="../../themes/base/shared-look.css"> -->'), /<link rel="stylesheet" href="..\/..\/themes\/base\/shared-look\.css"/, 'HTML 註釋裡的假 link 不算命中')
+  assert.match(sharedLookLinkScan('<div title="<!--"></div><link rel="stylesheet" href="../../themes/base/shared-look.css"><!-- -->'), /<link rel="stylesheet" href="..\/..\/themes\/base\/shared-look\.css"/, '屬性值裡的 <!-- 不是 HTML 註解，不准把後面的真 link 吞掉'); assert.match(sharedLookLinkScan('<!--><link rel="stylesheet" href="../../themes/base/shared-look.css"><!-- -->'), /<link rel="stylesheet" href="..\/..\/themes\/base\/shared-look\.css"/, '突兀關閉的空註解後面的真 link 要被看到'); assert.doesNotMatch(sharedLookLinkScan('<style>.a{content:"<link rel=stylesheet href=../../themes/base/shared-look.css>"}</style>'), /shared-look\.css/, 'style 字串裡的假 link 要被遮掉')
+  assert.equal(referencesSharedLook('pages/chat/chat.html', '<!-- /* shared-look.css */ -->'), true, 'HTML 註解包 CSS 註解裡單獨提及 shared-look.css 也算引用（fail-closed，原文那一路釘住）'); assert.equal(referencesSharedLook('pages/chat/chat.html', '<style>@import url(../../themes/base/shared-look/*x*/.css)</style>'), true, 'style 註解夾在檔名中間的 shared-look.css 引用要被抓進清單')
   assert.equal(sheetLive('pages/chat/chat.html', '<template><link rel="stylesheet" href="../../themes/base/shared-look.css"></template>', 'themes/base/shared-look.css'), false, 'template 內的假 link 不算真 link')
   assert.equal(sheetLive('pages/chat/chat.html', '<link rel="stylesheet" href="../../themes/base/./shared-look.css">', 'themes/base/shared-look.css'), true); assert.equal(sheetLive('pages/chat/chat.html', '<link rel="stylesheet" href="../../themes//base/shared-look.css">', 'themes/base/shared-look.css'), true); assert.equal(sheetLive('pages/chat/chat.html', '<link rel="stylesheet" href="%2e%2e/%2e%2e/themes/base/shared-look.css">', 'themes/base/shared-look.css'), true); assert.equal(sheetLive('pages/chat/chat.html', '<link rel="stylesheet" href="..\\..\\themes\\base\\shared-look.css">', 'themes/base/shared-look.css'), true); assert.equal(sheetLive('pages/chat/chat.html', '<base href="../../"><link rel="stylesheet" href="themes/base/shared-look.css">', 'themes/base/shared-look.css'), true)
   assert.equal(sheetLive('pages/chat/chat.html', '<!-- <link rel="stylesheet" href="../../themes/base/shared-look.css"> -->', 'themes/base/shared-look.css'), false); assert.equal(sheetLive('pages/chat/chat.html', '<!-- themes/base/shared-look.css -->', 'themes/base/shared-look.css'), false)
   for (const fake of ['<link rel="alternate stylesheet" href="../../themes/base/shared-look.css">', '<link rel="stylesheet" disabled href="../../themes/base/shared-look.css">', '<link rel="stylesheet" media="print" href="../../themes/base/shared-look.css">', '<link rel="stylesheet" media="not all" href="../../themes/base/shared-look.css">', '<link rel="stylesheet" href="../../evil.css" href="../../themes/base/shared-look.css">', '<link rel="preload" href="../../themes/base/shared-look.css">', '<noscript><link rel="stylesheet" href="../../themes/base/shared-look.css"></noscript>', '<template><link rel="stylesheet" href="../../themes/base/shared-look.css"></template>', '<script>const s = "<link rel=stylesheet href=../../themes/base/shared-look.css>"</script>', '<base href="https://evil.example/"><link rel="stylesheet" href="themes/base/shared-look.css">']) assert.equal(sheetLive('pages/chat/chat.html', fake, 'themes/base/shared-look.css'), false, fake)
   assert.equal(sheetLive('pages/chat/chat.html', '<noscript><link rel="stylesheet" href="../../themes/base/kit.css"></noscript>', 'themes/base/kit.css'), false, 'noscript 內的 kit.css link 在 JS 開啟時不載入，不算載入')
   const uiFiles = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => /\.(?:css|mjs|js|html)$/i.test(f) && !referencing.includes(f))
-  for (const f of uiFiles) assert.ok(!/shared-look\.css/i.test(decodeRefs(read(`ui/${f}`)).replace(/['"`+$\s{}]/g, '')), `ui/${f} 提及或以 JS／@import 載入 shared-look.css（編碼與字串拼接都算），要先更新這支守門的載入判定`)
-  const kitMentions = text => (decodeRefs(text).replace(/\\/g, '/').replace(/['"`+$\s{}]/g, '').match(/kit\.css/gi) ?? []).length
+  const mentionsSharedLookCss = text => [text, stripCodeComments(text, s => s), stripHtmlComments(text, s => s), text.replace(/\/\*[\s\S]*?\*\//g, ' ')].some(t => /shared-look\.css/i.test(decodeRefs(t).replace(/['"`+$\s{}]/g, '')))
+  assert.equal(mentionsSharedLookCss('/* shared-look.css */'), true, '註解裡單獨提及 shared-look.css 也算提及（fail-closed）'); assert.equal(mentionsSharedLookCss('.a{background:url(shared-look/*x*/.css)}'), true, 'CSS 註解夾在檔名中間的 shared-look.css 提及要被抓到'); assert.equal(mentionsSharedLookCss('shared-look<!--x-->.css'), true, 'HTML 註解夾在檔名中間的 shared-look.css 提及要被抓到')
+  for (const f of uiFiles) assert.ok(!mentionsSharedLookCss(read(`ui/${f}`)), `ui/${f} 提及或以 JS／@import 載入 shared-look.css（編碼與字串拼接都算），要先更新這支守門的載入判定`)
+  const kitMentions = text => Math.max(...[text, stripCodeComments(text, s => s), stripHtmlComments(text, s => s), text.replace(/\/\*[\s\S]*?\*\//g, ' '), stripCodeComments(text.replace(/<!--|-->/g, ' '), s => s), stripCodeComments(text.replace(/\/\*|\*\//g, ' '), s => s), stripCodeComments(text.replace(/<!--|-->/g, ' ').replace(/\/\*([\s\S]*?)\*\//g, (m, c) => /kit\.css/i.test(c) ? c : ' '), s => s)].map(t => (decodeRefs(t).replace(/\\/g, '/').replace(/['"`+$\s{}]/g, '').match(/kit\.css/gi) ?? []).length))
   for (const f of referencing) assert.equal(kitMentions(read(`ui/${f}`)), 1, `${f} 提及 kit.css 應恰為載入 link 那一處，JS 提及或停用 kit.css 要在同一張 PR 更新這支守門`)
   for (const f of uiFiles) assert.equal(kitMentions(read(`ui/${f}`)), 0, `ui/${f} 不應提及 kit.css（編碼與字串拼接都算），要先更新這支守門的載入判定`)
   assert.equal(kitMentions("<script>document.querySelector('link[href*=" + '"kit.css"]' + "').disabled=true</script>"), 1, 'JS 明文提及 kit.css 要被抓到')
-  assert.equal(kitMentions("<script>l.href=atob('Li4vLi4vdGhlbWVzL2Jhc2Uva2l0LmNzcw==')</script>"), 1, 'atob 載入 kit.css 的提及要被抓到')
-  const disablesLinks = text => /\.disabled\s*=(?!=)|\[\s*['"]disabled['"]\s*\]\s*=|\.media\s*=(?!=)|querySelector(?:All)?\s*\(\s*['"`][^'"`]*\blink\b|document\.styleSheets|getElementsByTagName\s*\(\s*['"]link['"]/.test(decodeRefs(text))
+  assert.equal(kitMentions("<script>l.href=atob('Li4vLi4vdGhlbWVzL2Jhc2Uva2l0LmNzcw==')</script>"), 1, 'atob 載入 kit.css 的提及要被抓到'); assert.equal(kitMentions('/* kit.css */'), 1, '註解裡單獨提及 kit.css 也算提及（fail-closed）'); assert.equal(kitMentions('kit/*x*/.css'), 1, '註解夾在檔名中間的 kit.css 提及要被抓到'); assert.equal(kitMentions('kit<!--x-->.css'), 1, 'HTML 註解夾在檔名中間的 kit.css 提及要被抓到')
+  const disablesLinks = text => [stripCodeComments(text, s => s), stripCodeComments(text, maskCommentsAndStrings)].some(t => /\.disabled\s*=(?!=)|\[\s*['"]disabled['"]\s*\]\s*=|\.media\s*=(?!=)|querySelector(?:All)?\s*\(\s*['"`][^'"`]*\blink\b|document\.styleSheets|getElementsByTagName\s*\(\s*['"]link['"]/.test(decodeRefs(t)))
   for (const f of referencing) assert.equal(disablesLinks(read(`ui/${f}`)), false, `${f} 不應以 JS 停用 link 或改 media，kit.css／shared-look.css 執行期停用要在同一張 PR 更新這支守門`)
-  for (const f of uiFiles.filter(f => /\.(?:mjs|js)$/i.test(f))) assert.equal(/querySelector(?:All)?\s*\(\s*['"`][^'"`]*\blink\b|document\.styleSheets|getElementsByTagName\s*\(\s*['"]link['"]/.test(decodeRefs(read(`ui/${f}`))), false, `ui/${f} 不應以 JS 抓全部 link 停用，要先更新這支守門的載入判定`)
+  for (const f of uiFiles.filter(f => /\.(?:mjs|js)$/i.test(f))) assert.equal([stripCodeComments(read(`ui/${f}`), s => s), stripCodeComments(read(`ui/${f}`), maskCommentsAndStrings)].some(t => /querySelector(?:All)?\s*\(\s*['"`][^'"`]*\blink\b|document\.styleSheets|getElementsByTagName\s*\(\s*['"]link['"]/.test(decodeRefs(t))), false, `ui/${f} 不應以 JS 抓全部 link 停用，要先更新這支守門的載入判定`)
   assert.equal(disablesLinks("<script>document.querySelectorAll('link').forEach(l=>l.disabled=true)</script>"), true, '抓全部 link 停用要被抓到')
-  assert.equal(disablesLinks('<button :disabled="busy">x</button>'), false, 'Vue :disabled 綁定不誤殺')
+  assert.equal(disablesLinks('<button :disabled="busy">x</button>'), false, 'Vue :disabled 綁定不誤殺'); assert.equal(disablesLinks('// l.disabled=true'), false, 'JS 註解裡的停用寫法不誤殺'); assert.equal(disablesLinks("const s='/*'; l.disabled=true"), true, '字串裡的 /* 不是註解，後面的停用要被抓到'); assert.equal(disablesLinks("document.querySelectorAll('link').forEach(l=>l.remove())"), true, '只抓全部 link 移除、沒寫 disabled 也要被抓到'); assert.equal(disablesLinks("getElementsByTagName('link')"), true, 'getElementsByTagName 抓 link 要被抓到'); assert.equal(disablesLinks("l['disabled']=true"), true, '括號寫法的 disabled 停用要被抓到')
   assert.deepEqual(spacingTokenClasses(read('ui/themes/base/shared-look.css')), [], 'shared-look.css 用到 var(--sp-…) 的 class 應恰為實測零個，新增要在同一張 PR 更新這支守門並確認載入頁有 kit.css')
 })
 
@@ -283,7 +288,7 @@ test('#2105 kit.css 載入判定、間距掃描器與共用圓角掃描器只有
   assert.throws(() => { TOKENS['--sp-2'] = '9px' }, TypeError, '改 TOKENS 的值要丟錯')
   assert.equal(TOKENS['--sp-2'], '8px')
   const exactImports = SCANNER_IMPORT + '\n' + RADIUS_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT
-  assert.deepEqual(importViolations(text), [], 'shared-look 守門要完整匯入共用間距掃描器、共用圓角掃描器、loadsKitCss 與 sheetLive 且不准本地遮蔽')
+  assert.deepEqual(importViolations(text), [], 'shared-look 守門要完整匯入共用間距掃描器、共用圓角掃描器、loadsKitCss、sheetLive 與共用註解剝除且不准本地遮蔽')
   assert.deepEqual(importViolations(exactImports), [], '正常完整匯入行要通過')
   for (const exact of EXACT_IMPORTS) {
     const others = EXACT_IMPORTS.filter(e => e !== exact).join('\n')
@@ -304,7 +309,7 @@ test('#2105 kit.css 載入判定、間距掃描器與共用圓角掃描器只有
     n => 'const g = ({' + n + '}) => ' + n, n => 'try {} catch (' + n + ') {}', n => 'try {} catch ({' + n + '}) {}', n => 'const x = 1, ' + n + ' = evil',
     n => 'const o = { m(' + n + ') {} }', n => 'const ' + n.replace('a', '\\u0061') + ' = evil', n => 'const \\u{' + n.codePointAt(0).toString(16) + '}' + n.slice(1) + ' = evil', n => 'import {x as ' + n + "} from './evil.mjs'",
   ]
-  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive']) {
+  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive', 'stripCodeComments', 'stripHtmlComments']) {
     for (const make of bypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
     }
@@ -332,7 +337,7 @@ test('#2105 kit.css 載入判定、間距掃描器與共用圓角掃描器只有
     n => 'using other = evil, ' + n + ' = evil2', n => 'for (using ' + n + ' of evil) {}',
     n => '{ using ' + n + ' = evil; }', n => 'async function f() { await using ' + n + ' = evil; }',
   ]
-  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive']) {
+  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive', 'stripCodeComments', 'stripHtmlComments']) {
     for (const make of [...regexBypasses, ...computedBypasses, ...usingBypasses]) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
     }
@@ -364,7 +369,7 @@ test('#2105 kit.css 載入判定、間距掃描器與共用圓角掃描器只有
     n => 'class C { static { const ' + n + ' = evil } }', n => 'const o = {[(' + n + ') => ' + n + ']: 1}',
     n => 'let q /*c*/ /"/.test(s); const ' + n + ' = evil', n => 'using /*c*/ ' + n + ' = evil',
   ]
-  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive']) {
+  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive', 'stripCodeComments', 'stripHtmlComments']) {
     for (const make of moreBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
     }
@@ -396,7 +401,7 @@ test('#2105 kit.css 載入判定、間距掃描器與共用圓角掃描器只有
     n => "class C { static {} ['m'](" + n + ') {} }', n => 'class C { static {} *m(' + n + ') {} }',
     n => 'class C { a() {} [`m${x}`](' + n + ') {} }', n => "class C { a() {} static ['m'](" + n + ') {} }',
   ]
-  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive']) {
+  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive', 'stripCodeComments', 'stripHtmlComments']) {
     for (const make of asiBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
     }
@@ -410,7 +415,7 @@ test('#2105 kit.css 載入判定、間距掃描器與共用圓角掃描器只有
       n => 'class C { x = 1 //c' + lt + ' m(' + n + ') {} }', n => '// const ' + n + ' = evil' + lt + 'const ' + n + ' = evil',
       n => 'const ' + n + lt + '= evil', n => 'class C { x = 1 /*c' + lt + 'c*/ *m(' + n + ') {} }',
     ]
-    for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive']) for (const make of ltBypasses) {
+    for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive', 'stripCodeComments', 'stripHtmlComments']) for (const make of ltBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 換行字元繞法要被抓到：' + JSON.stringify(make(name)))
     }
     assert.deepEqual(importViolations(EXACT_IMPORTS.join(lt) + lt + 'const x = 1'), [], '換行字元分隔的完整匯入行要通過')
@@ -488,7 +493,7 @@ test('#2105 kit.css 載入判定、間距掃描器與共用圓角掃描器只有
   for (const code of innocent) {
     assert.deepEqual(importViolations(exactImports + '\n' + code), [], '正常寫法不誤殺：' + code)
   }
-  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive']) for (const value of ['{}', 'function() {}', 'class {}', '() => {}']) for (const sep of ['\n', ' ', '\r', '\u2028']) for (const cont of ["['m'](", '*m(', '`t`(']) {
+  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive', 'stripCodeComments', 'stripHtmlComments']) for (const value of ['{}', 'function() {}', 'class {}', '() => {}']) for (const sep of ['\n', ' ', '\r', '\u2028']) for (const cont of ["['m'](", '*m(', '`t`(']) {
     const code = 'class C { x = ' + value + sep + cont + name + ') }'
     assert.deepEqual(importViolations(exactImports + '\n' + code), [], '欄位值延續呼叫不誤殺：' + JSON.stringify(code))
   }
