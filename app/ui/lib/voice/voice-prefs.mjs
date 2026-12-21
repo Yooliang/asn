@@ -25,7 +25,6 @@ export const keepsVoiceCfg = caps => caps?.readAloud === true && caps?.shellVoic
 
 export const shouldAutoSpeak = (notify, cfg, myStatus) => notify?.kind === 'msg' && cfg?.tts_auto === true && myStatus !== 'busy' && !!String(notify.line ?? '').trim()
 
-/** 設定頁語音辨識那一行的說明 */
 export function sttStatusText(st) {
   if (!st) return ''
   if (st.installing) return '正在下載…'
