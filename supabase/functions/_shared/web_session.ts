@@ -70,7 +70,7 @@ export const WEB_DENIED_ACTIONS: ReadonlySet<string> = new Set([
   "jev_pair", "presence_token",
   "report", "report_get",
   "attach_sweep",
-  "group_ai_add", "group_allow_others", "group_invite_create", "group_upgrade",
+  "group_ai_add", "group_allow_others", "group_invite_create", "group_upgrade", "group_note_list",
   "room_create", "room_add", "room_remove", "room_pin_set", "room_confirm_request", "room_confirm_status",
 ]);
 
@@ -79,7 +79,7 @@ export type WebActionLevel = "A" | "B" | "C" | "D" | "待定";
 export const WEB_ACTION_LEVELS: Readonly<Record<WebActionLevel, readonly string[]>> = {
   A: [
     "list", "whoami", "inbox", "ack", "inbox_peek", "chat_history", "read_sync", "avatar", "partner_avatar", "quota_read",
-    "room_list", "room_read", "room_pin_get", "group_confirm_list", "group_invite_preview",
+    "room_list", "room_read", "room_pin_get", "group_confirm_list", "group_invite_preview", "group_note_list",
     "account_settings", "account_device_prefs", "account_chat_pins",
     "send", "sent_status", "attach_init", "attach_commit", "attach_url", "room_post", "asn_presence", "tts", "tts_voices",
     "group_create", "group_rename", "group_leave", "group_invite_accept", "group_invite_revoke", "group_ai_remove",

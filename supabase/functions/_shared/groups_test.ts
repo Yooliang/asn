@@ -28,7 +28,7 @@ const sample: Record<string, unknown> = {
   group_invite_preview: { code: "abcdefghijklmnopqrstuvwx" }, group_invite_accept: { code: "abcdefghijklmnopqrstuvwx" },
   group_upgrade: { agent: "財務", extra: ["H~同名"] }, group_leave: { room: "g1" }, group_ai_add: { room: "g1", keys: ["H~a"] },
   group_ai_remove: { room: "g1", key: "H~a" }, group_allow_others: { room: "g1", key: "H~a", allow: false },
-  group_confirm_decide: { room: "g1", id: ID, approve: true }, group_confirm_list: { room: "g1" }, group_rename: { room: "g1", name: "新名字" },
+  group_confirm_decide: { room: "g1", id: ID, approve: true }, group_confirm_list: { room: "g1" }, group_rename: { room: "g1", name: "新名字" }, group_note_list: { room: "g1" },
 };
 
 Deno.test("沒有本人簽章：每個人的動作都 401，而且完全不碰資料庫（AI 只有節點金鑰）", async () => {

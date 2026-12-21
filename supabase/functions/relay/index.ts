@@ -2,7 +2,7 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { handleNodeRoomAction, type RoomDeps, syncNodeAuto } from "../_shared/rooms.ts";
 import { rankFromEnv } from "../_shared/wake_rank.ts";
-import { GROUP_ACTIONS, handleGroupAction, signedRpc } from "../_shared/groups.ts";
+import { GROUP_ACTIONS, handleGroupAction, inviteCaps, liffInviteBase, signedRpc } from "../_shared/groups.ts";
 import { handleAgentInbox } from "../_shared/agent_inbox.ts";
 import { readNodeInbox } from "../_shared/inbox_exclude.ts";
 import { handleLiffLogin, type LiffDeps, liffOrigins } from "../_shared/liff_login.ts";
@@ -159,6 +159,7 @@ const optStr = (v: unknown, n: number) => (typeof v === "string" && v ? v.slice(
 
 const WEB_ORIGINS = webOrigins((k) => Deno.env.get(k));
 const LIFF_ORIGINS = liffOrigins((k) => Deno.env.get(k));
+const LIFF_INVITE_BASE = liffInviteBase((k) => Deno.env.get(k));
 const GATE_ORIGINS = [...WEB_ORIGINS, ...LIFF_ORIGINS];
 
 const accountDeps: AccountDeps = {
@@ -375,7 +376,7 @@ async function handle(req: Request): Promise<Response> {
   }
 
   if (action === "whoami" && req.method === "GET") {
-    return json(200, await handleWhoami({ rpc: async (fn, args) => await db.rpc(fn, args) }, me));
+    return json(200, { ...await handleWhoami({ rpc: async (fn, args) => await db.rpc(fn, args) }, me), ...inviteCaps(LIFF_INVITE_BASE) });
   }
   if (action === "account_flags" && req.method === "GET") {
     const r = await handleAccountFlags({ rpc: async (fn, args) => await db.rpc(fn, args) }, me.id);
@@ -1050,7 +1051,7 @@ async function handle(req: Request): Promise<Response> {
     const r = await handleGroupAction({
       rpc: async (fn, args) => await db.rpc(fn, args), ring,
       signedUser: async () => await signedUserId(accountDeps.verifyJwt, req.headers.get(SIGN_HEADER)),
-      sha256Hex, newCode: () => b64u(24),
+      sha256Hex, newCode: () => b64u(24), web: web !== null, liffInviteBase: LIFF_INVITE_BASE,
     }, me, action, raw);
     return json(r.status, r.body);
   }
