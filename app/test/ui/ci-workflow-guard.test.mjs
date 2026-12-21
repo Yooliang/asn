@@ -235,7 +235,6 @@ test('#1977 守門本身會紅：拿掉 rust-test、串起兩個 job、少一步
   const buildHead = `  build:\n${PR_SKIP_HEAD}    runs-on: ubuntu-24.04\n`
   assert.ok(src.includes(buildHead), '找不到 build 開頭，壞例子無從替換')
   assert.ok(splitJobProblems(src.replace(buildHead, `  build:\n    needs: rust-test\n${PR_SKIP_HEAD}    runs-on: ubuntu-24.04\n`)).some(p => /needs/.test(p)))
-  // #2834：整套 job 的 if: 改成別的條件、或 rust-test 少了 PR 層編譯檢查，都要被抓到
   assert.ok(splitJobProblems(src.replace(PR_SKIP_HEAD, '    if: ${{ github.ref != \'refs/heads/main\' }}\n')).some(p => /只准是「PR 不跑」/.test(p)), '整套 job 的 if: 被改成別的條件')
   assert.ok(splitJobProblems(src.replace("needs.scope.outputs.windows == 'true'", "needs.scope.outputs.android == 'true'")).some(p => /windows-check job 層級/.test(p)), 'windows-check 讀錯 scope 輸出')
   assert.ok(splitJobProblems(src.replace('win=true; adr=true; smk=true', 'win=false; adr=false; smk=false')).some(p => /scope 預設/.test(p)), 'scope 預設被改成 false')
