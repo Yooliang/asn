@@ -109,3 +109,10 @@ export function assertNoEl(root, selector, msg = '') {
   const el = typeof root.find === 'function' ? root.find(selector) : root.querySelector(selector)
   if (el) assert.fail(`${msg ? `${msg}：` : ''}不該有「${selector}」，但畫面上找到了 <${String(el.tagName).toLowerCase()}>`)
 }
+
+export const scopeToBody = m => ({
+  ...m,
+  find: (sel, root = m.document.body) => m.find(sel, root),
+  findAll: (sel, root = m.document.body) => m.findAll(sel, root),
+  findByText: (text, sel = 'button', root = m.document.body) => m.findByText(text, sel, root),
+})

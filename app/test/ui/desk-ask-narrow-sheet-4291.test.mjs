@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { flush, start } from '../helpers/desk-ask-rig.mjs'
-import { assertNoEl, mountComponent } from '../helpers/render.mjs'
+import { assertNoEl, mountComponent, scopeToBody } from '../helpers/render.mjs'
 import { LOCAL_ASK_MS } from '../../ui/lib/notice/desk-ask.mjs'
 import { ARM_MS } from '../../ui/lib/notice/perm-ask.mjs'
 import { createAskSheets } from '../../ui/lib/notice/ask-sheets.mjs'
@@ -35,7 +35,7 @@ for (const [label, Sheet, rows, check, later] of [
     const { asks, nav } = narrowSheets(rows)
     await check(asks)
     await flush()
-    const sheet = mountComponent(Sheet, { flow: asks })
+    const sheet = scopeToBody(mountComponent(Sheet, { flow: asks }))
     t.after(() => sheet.unmount())
     await flush()
     assert.ok(sheet.find('.m-ops > section.m-ops-panel'), `${label}真的畫出來`)

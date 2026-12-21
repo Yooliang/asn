@@ -1,7 +1,7 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { mountComponent, assertNoEl } from '../helpers/render.mjs'
+import { mountComponent, assertNoEl, scopeToBody } from '../helpers/render.mjs'
 import { useNarrowAsks } from '../../ui/pages/list/use-narrow-asks.mjs'
 import { AsnNarrowAsks } from '../../ui/parts/narrow-asks.mjs'
 import { createNarrowFourth, narrowFourthState } from '../../ui/lib/roster/narrow-fourth.mjs'
@@ -74,7 +74,7 @@ function rig({ secrets = [], terms = [], signed = true, replyError = null, chat 
     deviceName: node => (node === 'N1' ? '工作機' : ''), bellTaps: [], onAuthorized() {}, sheetNav: { nav, push: record => narrowBack.pushSheet(record), gate: { busy: () => narrowBack.busy() || narrowFourth.busy(), whenSettled: () => Promise.all([narrowBack.whenSettled(), narrowFourth.whenSettled()]).then(() => {}) } }, setIntervalFn: fn => timers.push(fn),
   }))
   if (chat) narrowBack.enter()
-  const m = mountComponent(AsnNarrowAsks, { asks })
+  const m = scopeToBody(mountComponent(AsnNarrowAsks, { asks }))
   const byText = (text, sel = 'button') => m.findByText(text, sel)
   const press = async text => { await m.trigger(byText(text), 'click'); await settle() }
   const type = async text => { const input = m.find('input[type="password"]'); input.value = text; await m.trigger(input, 'input') }

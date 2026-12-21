@@ -115,7 +115,7 @@ test('清單頁真的接法：進對話後開網址抽屜，瀏覽記錄多一�
     assert.equal(narrowApi.urlsOpen, true)
     window.history.back(); flush(); await settle(t.m)
     assert.equal(narrowSheetNav.sheet, '', 'popstate 之後記錄清空')
-    assertNoEl(t.m, '.m-ops', '抽屜收起')
+    assertNoEl(t.m.document.body, '.m-ops', '抽屜收起')
     assert.deepEqual([narrowBack.pushed(), pane.showList], [true, false], '還在對話')
     assert.deepEqual(opens, [])
   } finally { t.end() }
@@ -128,7 +128,7 @@ test('從抽屜點某一列：開那個網址、記錄退一筆、人還在對�
     const before = idx
     await tapLong(t.m)
     assert.equal(idx, before + 1)
-    await t.m.trigger(t.m.findAll('.m-ops-item')[1], 'click')
+    await t.m.trigger(t.m.findAll('.m-ops-item', t.m.document.body)[1], 'click')
     flush(); await settle(t.m)
     assert.deepEqual(opens.slice(-1), [B])
     assert.equal(narrowSheetNav.sheet, '')
@@ -148,7 +148,7 @@ test('瀏覽記錄上沒有對話那一筆時（重開後直接在對話）：�
     assert.equal(narrowSheetNav.sheet, 'linkpick', '記錄有推')
     assert.equal(entries.at(-1).state.asnNarrowSheet, 'linkpick')
     window.history.back(); flush(); await settle(t.m)
-    assertNoEl(t.m, '.m-ops', '返回鍵把抽屜收掉')
+    assertNoEl(t.m.document.body, '.m-ops', '返回鍵把抽屜收掉')
     assert.equal(pane.showList, false, '沒有把人退到名單')
   } finally { t.end() }
 })
