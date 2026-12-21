@@ -1,11 +1,3 @@
-// #1979 第二項：一個指令發版。改版號（五處）＋寫 CHANGELOG 段＋提交＋依 ① 的判斷打標籤＋守門檢查＋推 main＋推標籤。
-// 用法：node release/release-tag.mjs <版號> --items-file <json> [--allow-skip] [--dry-run]
-//   版號：x.y.z，必須正好是下一版（目前版號的 patch 加一；目前版號低於版本線下限時，是下限的下一版）；要跳號才加 --allow-skip。
-//   --items-file：與 local_sign_publish.mjs 同格式（含 items 的 JSON 物件，或只有條目的字串陣列）。沒給就停，不自動編。
-//   --dry-run：只印計畫（平台表、新版號、CHANGELOG 段全文、會改的檔、會打的標籤、步驟），不改檔、不做 git 寫入。
-// 固定順序：前置檢查 → 改檔 → 提交 → 本機打標籤 → 官網紀錄預檢 → 版本測試 → 推 main → 每個標籤跑 tag_check → 推標籤。
-// 任一步失敗：停下、不推任何東西，印出已完成的步驟與還原指令（只印，不自動執行）。
-// 設計：所有外部動作（git、檔案、子程序、時間、log）由 deps 注入；只有直接執行時才接上真的。
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync, spawnSync } from 'node:child_process'
@@ -156,12 +148,6 @@ function loadItems(readFile, file) {
   return items.map(s => s.trim())
 }
 
-/**
- * opts＝parseArgs 的結果。deps（全部注入）：
- *   git(args, { input }?) → 字串（失敗要拋）；readFile(相對 repo 根的路徑或絕對路徑) → 文字；writeFile(路徑, 文字)；
- *   run(指令, 參數陣列) → { ok, output }（跑子程序，工作目錄是 repo 根）；now() → Date；log(字串)；rules（選用，平台對照表）；floor（選用，版本線下限，預設讀 release/version-line.json）
- * 回 { ok, dryRun, failedStep, completed, version, tags }
- */
 export async function releaseTag(opts, deps) {
   const { git, readFile, writeFile, run } = deps
   const log = deps.log ?? (() => {})
@@ -241,7 +227,6 @@ export async function releaseTag(opts, deps) {
       stop(opts.allowSkip ? `版號 ${ver} 必須大於目前版號 ${curVer}` : `版號要正好是 ${expect}（目前版號 ${curVer}，${belowFloor ? `低於版本線下限 ${floor}，從下限算起` : '加一'}）；要跳號請加 --allow-skip`)
     }
 
-    // 不要求分支名：工作機的發版工作樹是分離的 HEAD（雯 11-21）；要求的是 HEAD 等於最新 origin/main、工作樹乾淨，推送用 HEAD:main
     if (trimmed(git(['status', '--porcelain']))) problem('工作樹不乾淨：先提交或處理掉')
     if (!opts.dryRun) git(['fetch', 'origin', 'main', '--tags', '--quiet'])
     const head = trimmed(git(['rev-parse', 'HEAD']))

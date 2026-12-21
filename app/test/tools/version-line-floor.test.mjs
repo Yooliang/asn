@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { spawnSync } from 'node:child_process'
 import { main } from '../../../release/release_pr.mjs'
 import { FILES, PINS_PATH, releaseTag, WEZTERM_WORKFLOW } from '../../../release/release-tag.mjs'
 import { LINE_FLOOR, loadFloor, nextVersion } from '../../../release/version_line.mjs'
@@ -51,6 +52,22 @@ test('#5654 開發版線：最新標籤低於下限時開 0.4.1，之後照常�
   assert.match(openPlan('0.3.55'), /版號：0\.3\.55 → 0\.4\.1/)
   assert.match(openPlan('0.4.1'), /版號：0\.4\.1 → 0\.4\.2/)
   assert.match(openPlan('0.3.55', { floor: '0.0.0' }), /版號：0\.3\.55 → 0\.3\.56/)
+})
+
+test('#5654 備援的 bump.mjs 加第三段時也從下限起算（在暫存複本裡跑）', () => {
+  const tree = tmpDir('version-line-bump-')
+  const put = (rel, text) => {
+    fs.mkdirSync(path.dirname(path.join(tree, rel)), { recursive: true })
+    fs.writeFileSync(path.join(tree, rel), text)
+  }
+  for (const rel of ['release/bump.mjs', 'release/version_line.mjs', 'release/version-line.json', 'release/auto_publish_core.mjs', 'build/lib/root.mjs']) {
+    put(rel, fs.readFileSync(new URL(`../../../${rel}`, import.meta.url), 'utf8'))
+  }
+  for (const [rel, text] of Object.entries(versionFiles('0.3.55'))) put(rel, text)
+  const bump = spawnSync(process.execPath, [path.join(tree, 'release', 'bump.mjs')], { encoding: 'utf8' })
+  assert.equal(bump.status, 0, bump.stderr)
+  assert.match(bump.stdout, /0\.3\.55 → 0\.4\.1/)
+  assert.match(fs.readFileSync(path.join(tree, 'app/package.json'), 'utf8'), /"version": "0\.4\.1"/)
 })
 
 const tagAt = async (current, version, { allowSkip = false } = {}) => {
