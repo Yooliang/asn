@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
+import { isMainScript } from './root.mjs'
 import { listFiles } from './scan-files.mjs'
 
 const SOURCE_DIRS = ['lib', 'parts']
@@ -44,7 +45,7 @@ export const collectTemplates = async ui => {
   return { templates: [...found], failed }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMainScript(import.meta.url)) {
   globalThis.Vue = createRequire(path.resolve(process.argv[3]))('vue')
   const result = await collectTemplates(path.resolve(process.argv[2]))
   process.stdout.write(JSON.stringify(result), () => process.exit(0))

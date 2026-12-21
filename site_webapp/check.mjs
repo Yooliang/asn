@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { isMainScript } from '../build/lib/root.mjs'
 import { closeTarget, evalValue, listenLocal, makeBrowserSession, openTarget, sleep } from '../app/test/smoke/lib/cdp-lib.mjs'
 import { findBrowser } from '../app/test/smoke/smoke-lib.mjs'
 import { eachFlag, printVerdict, takeDriverFlag } from '../build/lib/cli-flags.mjs'
@@ -100,6 +101,6 @@ const run = async () => {
   process.exitCode = failed.length ? 1 : 0
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
+if (isMainScript(import.meta.url)) {
   run().catch(e => { console.error(e.message); process.exitCode = 1 })
 }
