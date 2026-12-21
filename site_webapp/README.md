@@ -35,6 +35,6 @@ node site_webapp/serve.mjs 5060             # 本機用站台設定的標頭開�
 
 `firebase.json` 的安全政策：`script-src 'self'`（沒有 `unsafe-eval`）；`connect-src` 只有後台的 `https://` 與 `wss://` 主機（取自 `shared/backend-config.mjs`）；`img-src` 只有自己、`data:`、`blob:` 與後台主機；`frame-ancestors 'none'`、`object-src 'none'`、`base-uri 'self'`。測試 `app/test/tools/site-webapp-4395.test.mjs` 逐項比對。
 
-`check.mjs` 打開建好的頁面：安全政策違規、站外連線、沒預期的錯誤都算失敗，並確認預先編譯的元件畫得出來、沒編進表的樣板會被拒絕。現在網頁主機只接了存檔與開連結，啟動時會因為「網頁版還沒有這個功能」停住，這一種錯誤檢查先放行，等 #4394 接上指令後收回。
+`check.mjs` 打開建好的頁面：安全政策違規、站外連線、沒預期的錯誤都算失敗，並確認預先編譯的元件畫得出來、沒編進表的樣板會被拒絕。沒登入時還要看到登入畫面（Google 與 GitHub 兩顆按鈕）；任何未捕捉的錯誤（包括「網頁版還沒有這個功能」）都算失敗。
 
 沒在真的瀏覽器裡開過完整畫面；CI 的無頭瀏覽器檢查是目前唯一的實跑。
