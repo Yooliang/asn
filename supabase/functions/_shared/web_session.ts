@@ -35,7 +35,7 @@ export const WEB_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
 ]);
 
 export const WEB_READ_ONLY_FIELDS: Readonly<Record<string, readonly string[]>> = {
-  account_settings: ["ai_wake_limit", "other_account_auto"],
+  account_settings: ["ai_wake_limit", "other_account_auto", "web_idle_minutes"],
 };
 
 export function webWriteBlocked(action: string, body: unknown): boolean {

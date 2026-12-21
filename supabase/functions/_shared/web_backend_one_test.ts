@@ -40,6 +40,7 @@ Deno.test("#4384 放行清單：原本 24 個加這張的 13 個，不多不少�
 Deno.test("#4384 account_settings：網頁帶寫入欄位就擋、只讀放行；另外兩個帳號偏好讀寫都放行", () => {
   assertEquals(webWriteBlocked("account_settings", { ai_wake_limit: 5 }), true);
   assertEquals(webWriteBlocked("account_settings", { other_account_auto: false }), true);
+  assertEquals(webWriteBlocked("account_settings", { web_idle_minutes: 10080 }), true);
   assertEquals(webWriteBlocked("account_settings", { ai_wake_limit: null }), true);
   assertEquals(webWriteBlocked("account_settings", {}), false);
   assertEquals(webWriteBlocked("account_settings", null), false);
