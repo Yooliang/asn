@@ -45,7 +45,23 @@ test('#5378 右下角小視窗：toast 頁只剩掛載殼，畫面邏輯不在�
   assert.ok(page.search(/^await loadAvatarStyle\(currentAvatarStyle\(\)\)$/m) < page.search(/^const t = toastView\(/m), '頭像風格要先載入完才組畫面模型，分檔風格才不會先用預設風格定版')
 })
 
-const decodeCssEscapes = text => text.replace(/\\([0-9a-fA-F]{1,6})[ \t\n\f\r]?|\\(.)/gs, (_, hex, ch) => hex ? String.fromCodePoint(parseInt(hex, 16) || 0xfffd) : ch)
+const decodeCssEscapes = text => text.replace(/\\([0-9a-fA-F]{1,6})(?:\r\n|[ \t\n\f\r])?|\\(.)/gs, (_, hex, ch) => {
+  if (!hex) return ch
+  const cp = parseInt(hex, 16)
+  return String.fromCodePoint(cp === 0 || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff) ? 0xfffd : cp)
+})
+const maskCssStrings = text => {
+  let out = '', quote = ''
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (quote) {
+      if (c === '\\') i++
+      else if (c === quote || c === '\n' || c === '\r' || c === '\f') { quote = ''; out += "''" }
+    } else if (c === '"' || c === "'") quote = c
+    else out += c
+  }
+  return out
+}
 const cssPreludes = text => {
   const src = stripCssComments(text)
   const preludes = []
@@ -54,8 +70,13 @@ const cssPreludes = text => {
     const c = src[i]
     if (quote) {
       buf += c
-      if (c === '\\') { if (i + 1 < src.length) buf += src[++i] }
-      else if (c === quote) quote = ''
+      if (c === '\\') {
+        let hex = 0
+        while (hex < 6 && /[0-9a-fA-F]/.test(src[i + 1] ?? '')) { buf += src[++i]; hex++ }
+        if (hex) { if (src[i + 1] === '\r' && src[i + 2] === '\n') { buf += src[++i]; buf += src[++i] } else if (' \t\n\f\r'.includes(src[i + 1] ?? '')) buf += src[++i] }
+        else if (i + 1 < src.length) { buf += src[++i]; if (src[i] === '\r' && src[i + 1] === '\n') buf += src[++i] }
+      }
+      else if (c === quote || c === '\n' || c === '\r' || c === '\f') quote = ''
     } else if (c === '"' || c === "'") { quote = c; buf += c }
     else if (c === '{') { preludes.push(buf); buf = '' }
     else if (c === '}') buf = ''
@@ -65,10 +86,26 @@ const cssPreludes = text => {
   return preludes
 }
 const TOAST_CLASSES = ['toast', 'toast-body', 'toast-page']
+const quotedRanges = text => {
+  const ranges = []
+  let quote = '', start = -1
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (quote) {
+      if (c === '\\') i++
+      else if (c === quote || c === '\n' || c === '\r' || c === '\f') { ranges.push([start, i]); quote = '' }
+    } else if (c === '"' || c === "'") { quote = c; start = i }
+  }
+  if (quote) ranges.push([start, text.length])
+  return ranges
+}
 const attrHitsToast = prelude => {
-  for (const m of prelude.matchAll(/\[\s*(?:\*|[-\w]+)?\|?\s*class\s*([~|^$*]?=)\s*(?:'([^']*)'|"([^"]*)"|([-\w]+))\s*[isIS]?\s*\]/gi)) {
-    const [, op, sq, dq, bare] = m
-    const value = sq ?? dq ?? bare
+  const ranges = quotedRanges(prelude)
+  for (const m of prelude.matchAll(/\[\s*(?:\*|[-\w]+)?\|?\s*class\s*([~|^$*]?=)\s*(?:'([^']*)'|"([^"]*)"|([-\w]+))\s*([isIS])?\s*\]/gi)) {
+    if (ranges.some(([a, b]) => m.index > a && m.index < b)) continue
+    const [, op, sq, dq, bare, flag] = m
+    const raw = sq ?? dq ?? bare
+    const value = flag && flag.toLowerCase() === 'i' ? raw?.toLowerCase() : raw
     if (!value) continue
     const hit = TOAST_CLASSES.some(name =>
       op === '~=' || op === '=' ? name === value :
@@ -83,7 +120,8 @@ const attrHitsToast = prelude => {
 const toastStyleFiles = entries => entries
   .filter(([, text]) => cssPreludes(text).some(raw => {
     const prelude = decodeCssEscapes(raw)
-    return /@import\b/i.test(prelude) || /\.toast(?:-body|-page)?(?![\w-])/.test(prelude) || attrHitsToast(prelude)
+    const masked = maskCssStrings(prelude)
+    return /@import\b/i.test(masked) || /\.toast(?:-body|-page)?(?![\w-])/.test(masked) || attrHitsToast(prelude)
   }))
   .map(([rel]) => rel)
   .sort()
@@ -115,6 +153,10 @@ test('#5378 第三片：toast 頁殼保留，頁內沒有第二份預設值或�
   for (const cssText of ['[class~="toast" i]{color:red}', '[CLASS~="toast"]{color:red}', '[*|class~="toast"]{color:red}', '[class*="toas"]{color:red}', '[class^="to"]{color:red}', '[class$="ast"]{color:red}', '.\\74 oast{color:red}', '.t\\6f ast{color:red}', '[class~="to\\61 st"]{color:red}', '.x{content:"\\""} .toast{color:red}', '@import "x.css";'])
     assert.deepEqual(toastStyleFiles([['x/new.css', cssText]]), ['x/new.css'], `繞過寫法要被抓到：${cssText}`)
   assert.deepEqual(toastStyleFiles([['x/new.css', '.a{content:\'[class~="toast"]\'}']]), [], '字串裡的屬性選擇器不是樣式，不誤報')
+  for (const cssText of ['[class~="TOAST" i]{color:red}', '[class*="TOA" i]{color:red}', '.\\74\r\noast{color:red}', '[class~="to\\61\r\nst"]{color:red}', '.a{content:"x\n} .toast{color:red}'])
+    assert.deepEqual(toastStyleFiles([['x/new.css', cssText]]), ['x/new.css'], `繞過寫法要被抓到：${cssText}`)
+  for (const cssText of ['[title=".toast"]{color:red}', '[title=\'[class~="toast"]\']{color:red}', '[data-x="@import"]{color:red}', '.\\ffffff{color:red}'])
+    assert.deepEqual(toastStyleFiles([['x/new.css', cssText]]), [], `不是 toast 樣式，不誤報也不崩潰：${cssText}`)
 })
 
 test('#5378 第三片：畫面規範登記位置 F 保留、位置 A 只放最需處理的事', () => {
