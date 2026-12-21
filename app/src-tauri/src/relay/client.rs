@@ -12,7 +12,7 @@ impl Relay {
             client: reqwest::Client::new(), base, entry: entry::global(), key: std::sync::RwLock::new(key), node, window: Mutex::new(window), old: Mutex::new(vec![]), ack_agent: Mutex::new(HashMap::new()), unaddressed: Mutex::new(vec![]), unaddressed_acked: Mutex::new(vec![]), bridge_on: AtomicBool::new(false), connect_retry_ms: if cfg!(test) { &[][..] } else { &CONNECT_RETRY_MS[..] }, gateway_retry_ms: if cfg!(test) { &[][..] } else { &GATEWAY_RETRY_MS[..] }, log_sink: Mutex::new(None), owner_dir: Mutex::new(None),
             presence: Mutex::new(("online".into(), String::new())), presence_slow: AtomicBool::new(false), presence_ok: AtomicBool::new(false), presence_closed: AtomicBool::new(false), update_requested: AtomicBool::new(false), setup_requested: Mutex::new(None), caps_sources: Mutex::new(Vec::new()),
             presence_wake: tokio::sync::Notify::new(), foreground_ms: AtomicU64::new(0), reports_foreground: cfg!(target_os = "android"), now_playing: Default::default(),
-            ui_inbox_ms: AtomicU64::new(0), started_ms: crate::heartbeat::now_ms(), spool: Mutex::new(vec![]),
+            ui_inbox_ms: AtomicU64::new(0), started_ms: crate::heartbeat::now_ms(), spool: Mutex::new(vec![]), presence_kind: std::sync::OnceLock::new(),
             #[cfg(desktop)]
             presence_link: Default::default(),
         }
@@ -109,6 +109,9 @@ impl Relay {
         let mut body = build_presence_body_fg(&self.window_name(), version, &status, &psm, self.presence_foreground());
         if let Some(caps) = self.caps() {
             body["caps"] = caps;
+        }
+        if let Some(kind) = self.presence_kind.get() {
+            body["kind"] = json!(kind);
         }
         #[cfg(desktop)]
         let ready_field = self.presence_ready_field();

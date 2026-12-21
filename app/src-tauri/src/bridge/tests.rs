@@ -2927,8 +2927,8 @@ async fn 定時輪詢_整頁都是橋不處理的信也照樣每個週期再收�
     let core = Core::new(c, relay, Arc::new(FakeSink::default()), NONCE, Arc::new(BridgeLog::new(None)), alive, T0);
     let (_ltx, lrx) = tokio::sync::mpsc::unbounded_channel();
     let (_etx, erx) = tokio::sync::mpsc::unbounded_channel();
-    let (wake, mail_wake, stop) = (Arc::new(tokio::sync::Notify::new()), Arc::new(tokio::sync::Notify::new()), Arc::new(tokio::sync::Notify::new()));
-    let task = tokio::spawn(super::run_loop(core, lrx, None, erx, wake, mail_wake, stop.clone()));
+    let (wake, mail_wake, room_wake, stop) = (Arc::new(tokio::sync::Notify::new()), Arc::new(tokio::sync::Notify::new()), Arc::new(tokio::sync::Notify::new()), Arc::new(tokio::sync::Notify::new()));
+    let task = tokio::spawn(super::run_loop(core, lrx, None, erx, wake, mail_wake, room_wake, stop.clone()));
     let t0 = std::time::Instant::now();
     while inbox_query_count(&fr) < 4 && t0.elapsed() < std::time::Duration::from_secs(20) {
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;

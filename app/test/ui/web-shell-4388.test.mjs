@@ -120,10 +120,11 @@ test('#4388 網頁傳輸：收信那組是真的、其餘組丟固定的「不�
   assert.equal(t.rooms, DEFAULT_IMPLS.desktop.rooms)
   assert.equal(t.site, DEFAULT_IMPLS.desktop.site)
   assert.equal(t.photo.fetch, DEFAULT_IMPLS.desktop.photo.fetch)
+  assert.equal(t.photo.save, DEFAULT_IMPLS.desktop.photo.save, '#4401 另存在網頁走瀏覽器下載')
   assert.equal(t.accountAuth.supported(), false)
   const open = { rooms: 1, site: 1 }
   for (const group of Object.keys(TRANSPORT_METHODS).filter(g => g !== 'relay' && !open[g])) {
-    for (const name of TRANSPORT_METHODS[group].filter(n => !(group === 'photo' && n === 'fetch') && !(group === 'accountAuth' && n === 'supported'))) await cleanUnsupported(() => t[group][name]('x', 'y', 'z'))
+    for (const name of TRANSPORT_METHODS[group].filter(n => !(group === 'photo' && (n === 'fetch' || n === 'save')) && !(group === 'accountAuth' && n === 'supported'))) await cleanUnsupported(() => t[group][name]('x', 'y', 'z'))
   }
   const orig = host
   const calls = []
