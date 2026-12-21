@@ -1,4 +1,5 @@
 import { ROSTER_FAIL_TEXT, ROSTER_FAIL_ACTION, ROSTER_FAIL_ACTION_BUSY } from '../roster/roster-fail-bar.mjs'
+import { BELL_DOWN_ACTION, BELL_DOWN_TEXT } from '../web/web-bell.mjs'
 import { LOGIN_NOT_SAVED_ACTION, LOGIN_NOT_SAVED_TEXT, RELOGIN_BAR_ACTION } from '../account/login.mjs'
 import { SYS_ALERT_TEXT, SYS_ALERT_ACTION, SYS_ALERT_ACTION_BUSY } from './sys-alert-bar.mjs'
 import { PARTNER_SYNC_TEXT, PARTNER_SYNC_ACTION, PARTNER_SYNC_ACTION_BUSY, PARTNER_DIRECTORY_TEXT, PARTNER_DIRECTORY_ACTION } from '../partner/partner-sync-bar.mjs'
@@ -267,6 +268,13 @@ export const MESSAGES = Object.freeze([
     level: 'warn', priority: P.notSaved, seconds: 0,
     text: LOGIN_NOT_SAVED_TEXT, slots: {}, action: LOGIN_NOT_SAVED_ACTION,
     when: '換到新憑證卻存不下來；「需要重新登入」成立時不顯示這則；按 × 只在這次啟動期間不再顯示',
+  }),
+  Object.freeze({
+    key: 'web_bell_down',
+    adjustable: false, place: ['A'], also: [], entry: '', background: '', backend: '',
+    level: 'warn', priority: P.failure, seconds: 0,
+    text: BELL_DOWN_TEXT, slots: {}, action: BELL_DOWN_ACTION,
+    when: '網頁版的即時通知連續連不上、退避重連到上限後停下；按「重新連線」或回到前景再連，連上就撤回',
   }),
   Object.freeze({
     key: 'sys_alert_failed',

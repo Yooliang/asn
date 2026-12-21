@@ -1,11 +1,11 @@
-import { isDocOrCi, isTestPath } from '../ci/pr-checklist.mjs'
+import { isTestCiOrDoc } from '../site_console/collector/pack-rule.mjs'
+
+export { isTestCiOrDoc }
 
 export const SIDES = {
   db: { key: 'db', label: '資料庫', prefix: 'backend-db', dir: 'supabase/migrations' },
   fn: { key: 'fn', label: 'relay 函式', prefix: 'backend-fn', dir: 'supabase/functions' },
 }
-
-export const isTestCiOrDoc = file => isTestPath(file) || isDocOrCi(file) || file.startsWith('ci/')
 
 export const tagName = (side, time, mark) => `${side.prefix}/${time}/${mark}`
 

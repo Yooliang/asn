@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createMilestone } from '../collector/milestone.mjs';
+import { createRelease } from '../collector/release.mjs';
 import { createPack } from '../collector/pack.mjs';
 import { createMeter, foldCalls, REPO, unfoldCalls } from '../collector/queries.mjs';
 import { BUSY_MS, changes, createCollector, IDLE_MS, summary, waitAfter } from '../collector/round.mjs';
@@ -82,7 +83,7 @@ export function createTick({ id, db, fetch, readPem, now, sleep, log }) {
       },
       log,
     });
-    return { app: app.id, meter, github, packer, collector: createCollector({ github, readMilestone, packer, log, conflicts: memo?.conflicts }), callsLastHour: github.callsLastHour };
+    return { app: app.id, meter, github, packer, collector: createCollector({ github, readMilestone, readRelease: createRelease({ github, log }), packer, log, conflicts: memo?.conflicts }), callsLastHour: github.callsLastHour };
   }
 
 

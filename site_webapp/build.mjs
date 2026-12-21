@@ -9,7 +9,8 @@ import { buildSite, readWithRef } from '../build/lib/site-build.mjs'
 import { assertAllCollected, collectUiTemplates, loadVueTools, ROOT_RENDER_NAME, splitRoot, TEMPLATE_FILE, templatesScript, uncollectedLiterals } from '../build/lib/precompile-templates.mjs'
 import { relayUrlSource } from '../build/lib/relay-url.mjs'
 import { RELAY_URL_FILE } from '../build/lib/vendor-files.mjs'
-import { RELAY_URL } from '../shared/backend-config.mjs'
+import { ANON_KEY, RELAY_URL } from '../shared/backend-config.mjs'
+import { WEB_CONFIG_FILE, webConfigSource } from '../build/lib/web-config.mjs'
 import { insertWebBoot } from '../app/ui/lib/web/web-boot-tag.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -65,6 +66,7 @@ export const buildWebapp = async ({ repo = repoRoot, out = DIST, ref = '', prep 
     writeFileDeep(path.join(built, TEMPLATE_FILE), templatesScript({ compiler, templates, rootTemplate: page.rootTemplate }))
     writeFileDeep(path.join(built, VUE_FILE), fs.readFileSync(runtimeFile))
     writeFileDeep(path.join(built, 'vendor', RELAY_URL_FILE), relayUrlSource(RELAY_URL))
+    writeFileDeep(path.join(built, 'vendor', WEB_CONFIG_FILE), webConfigSource({ relayUrl: RELAY_URL, anonKey: ANON_KEY, version: JSON.parse(fs.readFileSync(path.join(staging, 'app', 'package.json'), 'utf8')).version }))
     log(`網頁版樣板：預先編譯 ${templates.length} 份加根畫面`)
     return { templates: templates.length }
   },

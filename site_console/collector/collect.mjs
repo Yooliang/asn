@@ -6,6 +6,7 @@ import { createGithub, STATE } from './github.mjs';
 import { createMilestone } from './milestone.mjs';
 import { localPack } from './pack-local.mjs';
 import { createPack } from './pack.mjs';
+import { createRelease } from './release.mjs';
 import { BUSY_MS, changes, createCollector, IDLE_MS, summary, waitAfter } from './round.mjs';
 
 const LOG = path.join(STATE, 'collector.log');
@@ -43,7 +44,8 @@ const github = createGithub({ log });
 const { callsLastHour } = github;
 const readMilestone = createMilestone({ graphql: github.graphql, load: loadMerged, save: (merged) => writeFileSync(MERGED_FILE, JSON.stringify(merged)), log });
 const packer = createPack({ github, ...localPack({ log }) });
-const { collect } = createCollector({ github, readMilestone, packer, log });
+const readRelease = createRelease({ github, log });
+const { collect } = createCollector({ github, readMilestone, readRelease, packer, log });
 
 let published = {};
 

@@ -1,13 +1,12 @@
-// 版本號加一（預設第三段）：package.json、src-tauri/tauri.conf.json、src-tauri/Cargo.toml 三處一起改（test/ui/version.test.mjs 會檢查一致）。
-// 用法：node release/bump.mjs [patch|minor]；每次出要給人裝的版本前跑一次（npm run release 會先跑它再打包）。
 import fs from 'node:fs'
 import path from 'node:path'
 import { root, repoRoot } from '../build/lib/root.mjs'
+import { nextVersion } from './version_line.mjs'
 const part = process.argv[2] || 'patch'
 const pkgFile = path.join(root, 'package.json')
 const cur = JSON.parse(fs.readFileSync(pkgFile, 'utf8')).version
-const [a, b, c] = cur.split('.').map(Number)
-const next = part === 'minor' ? `${a}.${b + 1}.0` : `${a}.${b}.${c + 1}`
+const [a, b] = cur.split('.').map(Number)
+const next = part === 'minor' ? `${a}.${b + 1}.0` : nextVersion(cur)
 const sub = (file, re, rep) => {
   const s = fs.readFileSync(file, 'utf8')
   if (!re.test(s)) throw new Error(`${file} 找不到版本號`)
