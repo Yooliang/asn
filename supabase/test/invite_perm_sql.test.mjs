@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import { SUPABASE_STUBS, migrationFiles, readMigration, runnable } from '../tools/schema-lib.mjs'
 
 closeAtEnd()
-const F = '20261221700000_invite_perm.sql'
+const F = '20261221900000_invite_perm.sql'
 const mig = readMigration(F)
 const down = readMigration(`../rollback/${F.replace('.sql', '_down.sql')}`)
 const files = migrationFiles()
