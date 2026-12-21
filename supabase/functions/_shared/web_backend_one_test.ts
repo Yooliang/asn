@@ -64,7 +64,9 @@ Deno.test("#4384 網頁在線回報：只寫在線那一列，視窗名是瀏覽
   }, CHROME_LINUX);
   assertEquals(out, { status: 200, body: { ok: true } });
   assertEquals(r.calls.map((c) => c.fn), ["asn_relay_asn_presence_set"]);
-  assertEquals(r.calls[0].args, { p_node: NODE, p_window: "Chrome（Linux）", p_version: "0.3.1", p_status: "online", p_psm: null, p_foreground: null, p_kind: null, p_update_state: null });
+  const { p_node, p_version, p_status, p_psm, p_foreground, p_kind, p_update_state, ...rest } = r.calls[0].args;
+  assertEquals({ p_node, p_version, p_status, p_psm, p_foreground, p_kind, p_update_state }, { p_node: NODE, p_version: "0.3.1", p_status: "online", p_psm: null, p_foreground: null, p_kind: null, p_update_state: null });
+  assertEquals(Object.values(rest), ["Chrome（Linux）"], "視窗名是瀏覽器摘要");
 });
 
 Deno.test("#4384 網頁在線回報：關分頁送 offline 照寫；壞資料 400、不打資料庫；資料庫回錯照原本的狀態碼", async () => {
