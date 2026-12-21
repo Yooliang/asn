@@ -21,6 +21,9 @@ export const WEB_BACKEND_COMMANDS = Object.freeze({
   auth_device_prefs_set: { action: 'account_device_prefs', body: ({ prefs }) => ({ prefs: object(prefs, '設備設定') }), reshape: v => ({ prefs: v?.prefs ?? null, stale: v?.stale === true }) },
   auth_chat_pins_get: { action: 'account_chat_pins', body: () => ({}), reshape: v => ({ pins: v?.pins ?? null }) },
   auth_chat_pins_set: { action: 'account_chat_pins', body: ({ pins }) => ({ pins: object(pins, '釘選設定') }), reshape: v => ({ pins: v?.pins ?? null, stale: v?.stale === true, rate_limited: false }), onError: e => (e?.backendCode === 'rate_limited' ? { pins: null, stale: false, rate_limited: true } : null) },
+  relay_device_web_sessions: { action: 'web_sessions_list' },
+  relay_device_web_logout: { action: 'web_logout_node', body: ({ node }) => ({ node: nodeOf(node) }) },
+  relay_device_web_logout_all: { action: 'web_logout_all', body: () => ({}) },
   tts_voices: { action: 'tts_voices' },
 })
 

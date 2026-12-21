@@ -195,6 +195,12 @@ export const makeDeviceReplaceApi = (call = invoke) => ({
   dismiss: newNode => call('relay_device_replace_dismiss', { new: newNode }),
 })
 export const deviceReplaceApi = makeDeviceReplaceApi()
+export const makeWebSessionsApi = (call = invoke) => ({
+  list: () => call('relay_device_web_sessions'),
+  logout: node => call('relay_device_web_logout', { node }),
+  logoutAll: () => call('relay_device_web_logout_all'),
+})
+export const webSessionsApi = makeWebSessionsApi()
 export const cloudApi = {
   create: name => invoke('cloud_agent_create', { name }),
   list: () => invoke('cloud_agent_list'),

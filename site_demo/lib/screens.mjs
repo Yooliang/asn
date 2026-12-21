@@ -30,7 +30,11 @@ const CHAT = [{ wait: '.actionbar, .m-back' }]
 const inSetting = (title, ready) => [{ wait: ready }, ...narrow({ click: '.ttab-settings, .m-tabs [data-tab="me"]' }, { click: '.m-row-btn', text: title }), { wait: ready }]
 
 // 冒煙情境沒給、缺了畫面會寫「操作沒有成功」的指令；情境自己有給的以情境為準
-export const DEFAULT_TABLE = Object.freeze({ android_known_list: { peers: [] }, device_known_list: { peers: [] } })
+const WEB_SESSIONS = { sessions: [
+  { node: 'w_demo0001', browser: 'Chrome（Windows）', last_seen_at: '2026-12-21T11:59:00Z', signed_out_at: null, current: true },
+  { node: 'w_demo0002', browser: 'Safari（iPhone）', last_seen_at: '2026-12-21T08:30:00Z', signed_out_at: null, current: false },
+] }
+export const DEFAULT_TABLE = Object.freeze({ android_known_list: { peers: [] }, device_known_list: { peers: [] }, relay_device_web_sessions: WEB_SESSIONS })
 
 const agent = (name, more = {}) => ({ name, status: 'idle', cwd_label: name, ...more })
 const OTHER = { id: 'R', name: '書房電腦', agents: [agent('研究', { engine: 'codex' }), agent('備份', { online: false })] }
