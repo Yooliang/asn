@@ -68,6 +68,7 @@ def run_poll(config_path, fast=False, rooms_only=False):
         "halted": bool(data.get("halted")) or data.get("status") == 401,
         "status": data.get("status"),
         "error": data.get("error"),
+        "skipped": bool(data.get("skipped")),
         "poll_ms": int((time.monotonic() - started) * 1000),
     }
 
@@ -286,10 +287,10 @@ def is_room_bell(message):
     return bell_kind(message) == "room"
 
 
-def next_poll_after_bell(now, next_poll, poll_interval, rooms_only, has_new):
-    if has_new:
+def next_poll_after_bell(now, next_poll, poll_interval, rooms_only, result):
+    if result["new"]:
         return now + max(5, poll_interval)
-    if rooms_only:
+    if rooms_only or not (result_failed(result) or result.get("skipped")):
         return next_poll
     return min(next_poll, now + 15)
 
@@ -440,7 +441,7 @@ def main(argv=None):
             metrics["last_bell_latency_ms"] = latency_ms
             next_poll = next_poll_after_bell(
                 time.monotonic(), next_poll, args.poll_interval,
-                rooms_only, bool(result["new"]))
+                rooms_only, result)
             if result["new"] or result.get("halted"):
                 bell.close()
                 return finish({**result, "doorbell": "bell",

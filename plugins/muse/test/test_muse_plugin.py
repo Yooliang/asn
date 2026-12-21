@@ -429,13 +429,39 @@ class BellTest(unittest.TestCase):
 
     def test_4927_room_bell_without_new_does_not_pull_fallback_forward(self):
         after = bell_poll.next_poll_after_bell
-        self.assertEqual(1060, after(1000, 1060, 60, rooms_only=True, has_new=False))
-        self.assertEqual(990, after(1000, 990, 60, rooms_only=True, has_new=False))
-        self.assertEqual(1015, after(1000, 1060, 60, rooms_only=False, has_new=False))
-        self.assertEqual(1005, after(1000, 1005, 60, rooms_only=False, has_new=False))
-        self.assertEqual(1060, after(1000, 1010, 60, rooms_only=True, has_new=True))
-        self.assertEqual(1060, after(1000, 1010, 60, rooms_only=False, has_new=True))
-        self.assertEqual(1005, after(1000, 1010, 1, rooms_only=False, has_new=True))
+        ok = {"new": [], "status": 200, "error": None}
+        failed = {"new": [], "status": 500, "error": "room_list failed"}
+        fresh = {"new": [{"body": "一"}], "status": 200, "error": None}
+        self.assertEqual(1060, after(1000, 1060, 60, rooms_only=True, result=ok))
+        self.assertEqual(1060, after(1000, 1060, 60, rooms_only=True, result=failed))
+        self.assertEqual(990, after(1000, 990, 60, rooms_only=True, result=ok))
+        self.assertEqual(1060, after(1000, 1010, 60, rooms_only=True, result=fresh))
+        self.assertEqual(1060, after(1000, 1010, 60, rooms_only=False, result=fresh))
+        self.assertEqual(1005, after(1000, 1010, 1, rooms_only=False, result=fresh))
+
+    def test_4927_mail_bell_fast_poll_success_without_new_keeps_fallback(self):
+        after = bell_poll.next_poll_after_bell
+        ok = {"new": [], "status": 200, "error": None}
+        failed = {"new": [], "status": 0, "error": "TimeoutExpired"}
+        self.assertEqual(1060, after(1000, 1060, 60, rooms_only=False, result=ok))
+        self.assertEqual(990, after(1000, 990, 60, rooms_only=False, result=ok))
+        self.assertEqual(1015, after(1000, 1060, 60, rooms_only=False, result=failed))
+        self.assertEqual(1005, after(1000, 1005, 60, rooms_only=False, result=failed))
+        skipped = {"new": [], "status": 200, "error": None, "skipped": True}
+        self.assertEqual(1015, after(1000, 1060, 60, rooms_only=False, result=skipped))
+        self.assertEqual(1060, after(1000, 1060, 60, rooms_only=True, result=skipped))
+
+    def test_run_poll_passes_skipped_through(self):
+        class Done:
+            stdout = json.dumps({"status": 200,
+                                 "skipped": "another poll is running",
+                                 "new": []})
+
+        with mock.patch.object(bell_poll.subprocess, "run",
+                               return_value=Done()):
+            result = bell_poll.run_poll(None, fast=True)
+        self.assertTrue(result["skipped"])
+        self.assertFalse(bell_poll.result_failed(result))
 
     def test_run_poll_rooms_only_passes_flag(self):
         commands = []

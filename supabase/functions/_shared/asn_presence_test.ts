@@ -91,6 +91,11 @@ Deno.test("parseAsnPresence：雲端代理的種類與更新狀態只收白名�
   assertEquals(parseAsnPresence(ok), { ...ok, psm: null, platform: null, foreground: null });
 });
 
+Deno.test("parseNodeCaps：橋回報的 room_perm 收得進來（#4399）", () => {
+  assertEquals(parseNodeCaps({ room_perm: 1 }), { room_perm: 1 });
+  assertEquals(parseNodeCaps({ room_perm: 0 }), null);
+});
+
 Deno.test("parseNodeCaps：雲端代理的 cloud_presence 收得進來", () => {
   assertEquals(parseNodeCaps({ cloud_presence: 1 }), { cloud_presence: 1 });
   assertEquals(parseNodeCaps({ cloud_presence: 0 }), null);

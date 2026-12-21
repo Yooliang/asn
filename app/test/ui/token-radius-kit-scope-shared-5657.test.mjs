@@ -21,8 +21,8 @@ test('#5657 radius kitScopeDefs 共用出口：巢狀 @media 內的 :root 不算
   assert.deepEqual(kitScopeDefs('@property --radius-1{initial-value:4px}'), { root: {}, mBody: {} })
 })
 
-test('#5657 radius kitScopeDefs 已遷三支守門走共用出口、本地定義不再存在', () => {
-  for (const name of ['token-radius-about-panel-2105', 'token-radius-account-card-2105', 'token-radius-choice-card-2105']) {
+test('#5657 radius kitScopeDefs 已遷六支守門走共用出口、本地定義不再存在', () => {
+  for (const name of ['token-radius-about-panel-2105', 'token-radius-account-card-2105', 'token-radius-choice-card-2105', 'token-radius-style-shell-2105', 'token-radius-update-panel-2105', 'token-radius-voice-screen-2105']) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = source.split('\n')
     const importLine = lines.find(line => /^import \{[^}]*\bkitScopeDefs\b[^}]*\} from '\.\.\/helpers\/token-radius-scan-2105\.mjs'$/.test(line))
