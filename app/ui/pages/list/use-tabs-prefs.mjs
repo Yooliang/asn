@@ -38,7 +38,6 @@ export function useTabsPrefs() {
     const tab = shotTab, moreOpen = ref(false)
     let adTimer = null
     const startAds = () => { clearInterval(adTimer); adTimer = setInterval(() => { adI.value = nextAd(adI.value, ads.value.length) }, AD_MS) }
-    // --shot 模式可用設定檔的 shotAd 固定停在某一則廣告（截圖用）；平常照常輪播
     if (info.shot && Number.isInteger(savedMe.shotAd)) adI.value = savedMe.shotAd
     else startAds()
     const stepAd = d => { adI.value = d < 0 ? prevAd(adI.value, ads.value.length) : nextAd(adI.value, ads.value.length); if (!info.shot) startAds() }
@@ -46,10 +45,9 @@ export function useTabsPrefs() {
     setInterval(() => void roomsPace.tick(), 10_000)
     void refreshRooms('start')
     const query = ref('')
-    const collapsed = reactive({ [ARCHIVE_GROUP_KEY]: true })   // 「已封存」群組預設收合
+    const collapsed = reactive({ [ARCHIVE_GROUP_KEY]: true })
     const dev = pages
-    const isDevice = computed(() => !FIXED_TABS.some(t => t.key === tab.value))   // 名單頁（設備／廠商／狀態的頁籤）；其餘是對話、通知、使用指引、設定
-    // 名單上方的四個大分頁（0.2.18）：目前在哪一個；點「夥伴」回到上次看的設備頁籤（沒有就第一個＝本機）
+    const isDevice = computed(() => !FIXED_TABS.some(t => t.key === tab.value))
     const top = computed(() => topOf(tab.value))
     let lastDevTab = isDevice.value ? tab.value : ''
     watch(tab, t => { if (topOf(t) === 'partners' && t) lastDevTab = t })

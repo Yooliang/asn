@@ -326,7 +326,6 @@ export const meAv = computed(() => selfAvatarSrc({ selfNode: info.node, windowNa
 
 core.on('state', sync)
 core.on('log', pushLog)
-// 重抓群組列表，並更新開著的群組對話的新訊息與待主持人確認的卡片
 const cardGate = createCardGate({ counter: roomPollCounter })
 export const roomBells = createRoomBellGate({ refresh: () => void refreshRooms('bell'), counter: roomPollCounter })
 export const roomsPace = createPacedQuery({ run: () => refreshRooms('timer'), shown: async () => { await rosterScreen.refresh(); return rosterScreen.visible() }, shownMs: 60_000, hiddenMs: 5 * 60_000 })
