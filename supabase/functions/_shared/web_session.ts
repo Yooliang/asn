@@ -25,7 +25,24 @@ export const WEB_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   "web_logout_node",
   "room_list", "room_read", "room_post", "room_pin_get", "group_confirm_list", "group_invite_preview",
   "group_create", "group_rename", "group_leave", "group_invite_revoke", "group_invite_accept", "group_ai_remove",
+  "asn_presence",
+  "send", "sent_status",
+  "attach_init", "attach_commit", "attach_url",
+  "inbox_peek",
+  "quota_read",
+  "account_settings", "account_device_prefs", "account_chat_pins",
+  "tts", "tts_voices",
 ]);
+
+export const WEB_READ_ONLY_FIELDS: Readonly<Record<string, readonly string[]>> = {
+  account_settings: ["ai_wake_limit", "other_account_auto"],
+};
+
+export function webWriteBlocked(action: string, body: unknown): boolean {
+  const fields = WEB_READ_ONLY_FIELDS[action];
+  const o = asRecord(body);
+  return !!fields && !!o && fields.some((k) => k in o);
+}
 
 export const DEVICE_WEB_ACTIONS: ReadonlySet<string> = new Set(["device_web_sessions", "device_web_logout", "device_web_logout_all"]);
 
@@ -35,7 +52,7 @@ export const WEB_DENIED_ACTIONS: ReadonlySet<string> = new Set([
   "node_setup_request", "node_setup_status", "node_setup_code_fetch", "node_device_key", "node_update_request", "node_update_status",
   "device_code_start", "device_code_poll", "device_code_approve", "device_code_peek", "device_key_publish", "device_key_alert", "device_key_bind_start", "device_rename", "leave",
   "device_replace_candidates", "device_replace", "device_replace_dismiss",
-  "account_bootstrap", "account_name", "account_settings", "account_device_prefs", "account_chat_pins", "account_notice_prefs",
+  "account_bootstrap", "account_name", "account_notice_prefs",
   "account_flags",
   "perm_req_create", "perm_req_take", "perm_req_result", "perm_req_list", "perm_req_decide", "perm_req_reply",
   "term_req_create", "term_req_take", "term_req_result", "term_req_list", "term_req_decide",
@@ -47,12 +64,12 @@ export const WEB_DENIED_ACTIONS: ReadonlySet<string> = new Set([
   "term_view_start", "term_view_report", "term_view_pending", "term_view_accept", "term_view_notice", "term_view_stop",
   "fp_show_request", "fp_show_status", "fp_show_end", "fp_show_take", "fp_show_ack",
   "asn_setup_result", "asn_setup_code_put", "asn_update_result",
-  "acct_share_create", "acct_share_revoke", "quota_read", "usage_report", "usage_list", "site_meeting_add", "site_release_upsert", "site_item_upsert", "push_register", "push_unregister",
+  "acct_share_create", "acct_share_revoke", "usage_report", "usage_list", "site_meeting_add", "site_release_upsert", "site_item_upsert", "push_register", "push_unregister",
   "roster", "bridge_notice", "system_alert", "misroute_notice", "waiting_notice", "node_mismatch_notice", "mux_blind_notice", "mux_down_notice", "mux_resume_notice", "compact_notice", "outbox_bad_notice", "no_plugin_notice", "app_crash_notice", "chat_note",
-  "asn_presence", "set_name", "window_rename", "set_avatar", "set_partner_avatar", "tts", "tts_voices",
+  "set_name", "window_rename", "set_avatar", "set_partner_avatar",
   "jev_pair", "presence_token",
   "report", "report_get",
-  "send", "sent_status", "inbox_peek", "attach_init", "attach_commit", "attach_url", "attach_sweep",
+  "attach_sweep",
   "group_ai_add", "group_allow_others", "group_invite_create", "group_upgrade",
   "room_create", "room_add", "room_remove", "room_pin_set", "room_confirm_request", "room_confirm_status",
 ]);
@@ -63,7 +80,7 @@ export const WEB_ACTION_LEVELS: Readonly<Record<WebActionLevel, readonly string[
   A: [
     "list", "whoami", "inbox", "ack", "inbox_peek", "chat_history", "read_sync", "avatar", "partner_avatar", "quota_read",
     "room_list", "room_read", "room_pin_get", "group_confirm_list", "group_invite_preview",
-    "account_device_prefs", "account_chat_pins",
+    "account_settings", "account_device_prefs", "account_chat_pins",
     "send", "sent_status", "attach_init", "attach_commit", "attach_url", "room_post", "asn_presence", "tts", "tts_voices",
     "group_create", "group_rename", "group_leave", "group_invite_accept", "group_invite_revoke", "group_ai_remove",
     "device_code_peek", "web_sessions_list", "web_logout_all", "web_logout", "web_logout_node",
@@ -99,7 +116,7 @@ export const WEB_ACTION_LEVELS: Readonly<Record<WebActionLevel, readonly string[
     "compact_notice", "outbox_bad_notice", "no_plugin_notice", "app_crash_notice", "chat_note", "set_partner_avatar", "jev_pair", "presence_token", "report", "report_get",
     "attach_sweep", "group_upgrade", "room_create", "room_add", "room_remove", "room_pin_set", "room_confirm_request", "room_confirm_status",
   ],
-  待定: ["set_name", "window_rename", "set_avatar", "device_rename", "account_settings", "account_name"],
+  待定: ["set_name", "window_rename", "set_avatar", "device_rename", "account_name"],
 };
 
 export function webOrigins(env: (k: string) => string | undefined): string[] {

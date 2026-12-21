@@ -3,6 +3,7 @@
 // 視窗名同 ASN 視窗名（去頭尾空白、1～40 字、不含控制字元）；版本 x.y.z（可接 -預發布）；狀態白名單；個人訊息 ≤ 80 字、可空。
 // offline＝ASN 關閉時的最後一次回報，後端刪掉那一列。
 import { parseSelfName } from "./node_name.ts";
+import { browserLabel } from "./web_session.ts";
 
 export const PSM_MAX = 80;
 export const VERSION_RE = /^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,6}(-[0-9A-Za-z.]{1,16})?$/;
@@ -62,4 +63,27 @@ export function parseAsnPresence(b: unknown, nodeId: string | null = null): AsnP
   const update_state = typeof o.update_state === "string" && (UPDATE_STATES as readonly string[]).includes(o.update_state) ? (o.update_state as UpdateState) : null;
   const presence_ready = typeof o.presence_ready === "boolean" ? o.presence_ready : null;
   return { window_name, version: o.version, status: o.status as AsnStatus, psm, platform, foreground, ...(caps ? { caps } : {}), ...(kind ? { kind } : {}), ...(update_state ? { update_state } : {}), ...(presence_ready === null ? {} : { presence_ready }) };
+}
+
+type PresenceRpc = (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
+
+export async function handleWebPresence(
+  deps: { rpc: PresenceRpc },
+  nodeId: string,
+  body: unknown,
+  userAgent: string | null,
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  const raw = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : null;
+  const p = raw ? parseAsnPresence({ ...raw, window_name: browserLabel(userAgent), platform: undefined, caps: undefined }, nodeId) : null;
+  if (p === null) return { status: 400, body: { error: "bad_request" } };
+  const { data, error } = await deps.rpc("asn_relay_asn_presence_set", {
+    p_node: nodeId, p_window: p.window_name, p_version: p.version, p_status: p.status, p_psm: p.psm, p_foreground: p.foreground,
+    p_kind: null, p_update_state: null,
+  });
+  if (error) { console.error(error); return { status: 500, body: { error: "internal" } }; }
+  const d = data && typeof data === "object" ? (data as Record<string, unknown>) : {};
+  if (d.error === "not_found") return { status: 404, body: { error: "not_found" } };
+  if (d.error === "too_many") return { status: 429, body: { error: "too_many" } };
+  if (d.error) return { status: 400, body: { error: "bad_request" } };
+  return { status: 200, body: { ok: true } };
 }
