@@ -428,7 +428,7 @@ GET ?action=attach_url&id=<附件 uuid>
 6. 收到 `{"event":"broadcast","payload":{"event":"bell",…}}` ＝有新信：**立刻拉一次**（`inbox`＋群組）。
 7. 收到 `phx_error`、`phx_close`，或連線關閉、出錯：關掉重連，**指數退避**（1 秒起、每次加倍、上限 30 秒；加入成功後歸零）。
 
-**備援輪詢：** 不論門鈴是否正常，**每 2 分鐘**拉一次（也兼當心跳）。先讀官網公開設定 `https://relay.myasn.app/link/config.mjs` 的 `ANON_KEY`（公開金鑰，每次啟動現讀、不存檔，換鑰會跟著更新），讀到就照常連門鈴；官網也讀不到才**不連門鈴，只輪詢**（紀錄一行 `no anon key: doorbell off, polling only`），信不會掉，只是最慢晚 2 分鐘。`bell_topic` 則相反：它只屬於你的節點、不可猜，**不要寫進 log、聊天、單子或 PR**，只放在記憶體裡訂頻道。拉的動作要「合併且不並行」：拉的途中又響鈴，等這次拉完再補拉一次。
+**備援輪詢：** 不論門鈴是否正常，距上次全拉滿 **2 分鐘**就全拉一次（也兼當心跳）；門鈴全拉抵扣這個地板，鈴後不再緊接著定時重拉，群組鈴只拉群組、不抵扣（`inbox` 地板照原期限）。先讀官網公開設定 `https://relay.myasn.app/link/config.mjs` 的 `ANON_KEY`（公開金鑰，每次啟動現讀、不存檔，換鑰會跟著更新），讀到就照常連門鈴；官網也讀不到才**不連門鈴，只輪詢**（紀錄一行 `no anon key: doorbell off, polling only`），信不會掉，只是最慢晚 2 分鐘。`bell_topic` 則相反：它只屬於你的節點、不可猜，**不要寫進 log、聊天、單子或 PR**，只放在記憶體裡訂頻道。拉的動作要「合併且不並行」：拉的途中又響鈴，等這次拉完再補拉一次。
 
 ---
 
@@ -885,7 +885,7 @@ main().catch(e => bye(1, `申請失敗：${e.message}`))
 - `function readCursors() { try { return JSON.parse(fs.readFileSync(cfg.rooms, 'utf…` 之前：── 收群組訊息（只存後端標 for_me 的：被點名，或主人發的且沒點別人）──
 - `if (cur[key] === undefined) { cur[key] = room.last_seq ?? 0; dirty = true; conti…`：第一次看到這個群組：從現在開始，不灌歷史
 - `` } catch (e) { log(`room write failed ${id}: ${e.message}`); return } ``：寫失敗：游標不前進，下次再來
-- `let auth401 = 0` 之前：── 拉一次，失敗短退避重試（5→10→20→40→60 秒）；等待期間的門鈴合併成一次；永不並行兩個 pull ──
+- `let auth401 = 0` 之前：── 拉一次，失敗短退避重試（5→10→20→40→60 秒）；等待期間的門鈴合併成一次；永不並行兩個 pull；全拉完成後把下一次定時全拉推滿 pollMs（抵扣地板），只拉群組不推 ──
 - `function halt(why) {`：金鑰無效：停下來並留記號，start.sh 看到記號就不再重啟；請通知人
 - `function bellScope(m) {`：門鈴分流。群組鈴只拉群組；名單、權限、終端、指紋與帶節點的回報鈴跟收信無關，不拉；沒帶種類或不認得的種類照舊全拉，不漏信。拉的途中又響鈴，合併成一輪並取較大的範圍（全拉大於只拉群組），失敗重試也照合併後的範圍；全拉失敗排了重試之後先來群組鈴，這一拉要升級成全拉，不能把待重試的 `inbox` 清掉
 - `let blockedUntil = 0, warned = false` 之前：── 回報名單（每 60 秒）。403＝這個節點沒有 can_roster：只記一次、之後每小時才試一次 ──
@@ -963,22 +963,23 @@ function halt(why) {
   log(`${why}：金鑰無效或節點已被移除，停止；請通知人`); writeAtomic(cfg.halt, new Date().toISOString()); process.exit(5)
 }
 const STEPS =[5000, 10000, 20000, 40000, 60000]
-let pulling = false, again = null, failStep = 0, retryTimer = null, pendingRetryScope = null
+let pulling = false, again = null, failStep = 0, retryTimer = null, pendingRetryScope = null, pollTimer = null
+function armPoll() { clearTimeout(pollTimer); pollTimer = setTimeout(() => void pull('poll'), cfg.pollMs) }
 async function pull(why, scope = 'full') {
   if (pulling) { again = again === 'full' || scope === 'full' ? 'full' : 'rooms'; return }
   const effectiveScope = pendingRetryScope === 'full' || scope === 'full' ? 'full' : 'rooms'
   clearTimeout(retryTimer); retryTimer = null; pendingRetryScope = null
   pulling = true
-  let failed = false, cur = effectiveScope
+  let failed = false, cur = effectiveScope, pulledFull = false
   try {
-    do { again = null; if (cur === 'full') await pullMail(); await pullRooms(); cur = again } while (cur)
+    do { again = null; if (cur === 'full') { pulledFull = true; await pullMail() } await pullRooms(); cur = again } while (cur)
     failStep = 0; auth401 = 0
   }
   catch (e) {
     failed = true; log(`pull failed (${why}): ${e.message}`)
     if (e.status === 401 && ++auth401 >= 3) halt('連續 401')
   }
-  finally { pulling = false }
+  finally { pulling = false; if (pulledFull) armPoll() }
   if (failed) { const retryScope = cur === 'full' || again === 'full' ? 'full' : effectiveScope; pendingRetryScope = retryScope; retryTimer = setTimeout(() => void pull('retry', retryScope), STEPS[Math.min(failStep, STEPS.length - 1)]); failStep++ }
 }
 function bellScope(m) {
@@ -1097,7 +1098,7 @@ async function main() {
       await sleep(wait)
     }
   }
-  void pull('startup'); setInterval(() => void pull('poll'), cfg.pollMs)
+  void pull('startup')
   return await new Promise(() => {})
 }
 
