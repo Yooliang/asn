@@ -2828,7 +2828,7 @@ mod wait_it;
 mod stuck_prompt_it; mod auto_continue_it; mod owner_submit_it; mod no_plugin_hint_it; mod no_plugin_notice_it;
 mod respond_it;
 mod rooms_launch; mod headless_handoff_it;
-mod self_pull_it;
+mod self_pull_it; mod owner_alias_5671_it;
 mod elevated_it;
 mod awaiting_it; mod wake_mode_4814;
 mod rename_it; mod bell_pull_4927_it; mod roster_changed_3029_it;
