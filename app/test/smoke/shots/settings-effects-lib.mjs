@@ -36,18 +36,16 @@ export const recorderSource = () => `(() => {
     await new Promise(r => setTimeout(r, 25));
     return false;
   };
-  const inv = T.core.invoke;
   globalThis.__rec = [];
   globalThis.__openLog = [];
-  T.core.invoke = async (cmd, args) => {
+  window.__smokeAround.push(async (cmd, args, next) => {
     let a = null;
     try { a = args === undefined ? null : JSON.parse(JSON.stringify(args)); } catch (e) { a = '(參數無法序列化)'; }
     const r = { cmd, args: a };
     globalThis.__rec.push(r);
-    try { return await inv(cmd, args); } catch (e) { r.err = String(e && e.message ? e.message : e).slice(0, 100); throw e; }
-  };
+    try { return await next(cmd, args); } catch (e) { r.err = String(e && e.message ? e.message : e).slice(0, 100); throw e; }
+  });
   window.open = (u) => { globalThis.__openLog.push(String(u)); return null; };
-  // 連結不真的離開頁面（記在 __openLog）；只擋預設動作，頁面自己的點擊處理照跑
   document.addEventListener('click', ev => {
     const a = ev.target && ev.target.closest ? ev.target.closest('a[href]') : null;
     if (a) { globalThis.__openLog.push('a:' + a.getAttribute('href')); ev.preventDefault(); }

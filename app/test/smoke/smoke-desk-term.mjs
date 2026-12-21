@@ -22,7 +22,6 @@ const TABS_TWO_GUARD_JS = `if (tabs().length < 2) return { ok: false, why: '分�
 const LOST_AGAIN_GUARD_JS = `if (vis('.term-view-lost button').some(b => b.textContent.trim() === '再看一次')) return { ok: false, why: '終端區還有「再看一次」（電腦版離開太久而結束時，重新看只用「終端」切換）' };`
 
 const TA_JS = `const ta = document.querySelector('.chatpane .compose-row textarea');`
-const CORE_JS = `const core = globalThis.__TAURI__.core, orig = core.invoke;`
 const GONOW_JS = `const goNow = () => (vis('.chatpane .compose-row button[type=submit]')[0] || {}).textContent || '';`
 const NOTE_JS = `const note = await wait(() => document.querySelector('.term-wait-note'));`
 const ROWSOF_JS = `const rowsOf = () => (vis('.term-view-screen .xterm-rows')[0] || {}).textContent || '';`
@@ -95,18 +94,16 @@ export const dtermProbeSource = ({ kind }) => `(async () => {
   entry.click();
   ${ROWSOF2_JS}
   ${TERM_FAKE_SCREEN_GUARD_JS}
-  // multi：輸入框送多行 → 先問一次；按「取消」不送，字放回輸入框；再送一次按「送出」才送（整段＋Enter）。兩顆鈕的字取自 PASTE_TEXT（本機和看別台同字，#1378）
-  // refused：輸入框送出 → 等連上那台時保留原本的畫面、上面疊「正在連到那台電腦」（#1647）→ 那台沒允許 → 自動回到只能看、寫明原因、字放回輸入框，沒有送進任何字
   if (kind === 'refused') {
-    ${CORE_JS}
-    core.invoke = async (cmd, args) => {
+    const layer = async (cmd, args, next) => {
       if (cmd === 'term_view_remote_start' && args && args.scope === 'input') {
         ${CALL_LOG_JS}
         setTimeout(() => { for (const fn of ((globalThis.__smokeListeners || {})['term-view-remote-end'] || [])) fn({ event: 'term-view-remote-end', payload: { id: 'v2', text: '那邊的人沒有允許' } }) }, 900);
         return { id: 'v2', expires_s: Math.floor(Date.now() / 1000) + 600 };
       }
-      return orig(cmd, args);
+      return next(cmd, args);
     };
+    window.__smokeAround.push(layer);
     ${TA_JS}
     ${COMPOSE_SUBMIT_JS}
     ${NO_COMPOSE_GUARD_JS}
@@ -125,17 +122,15 @@ export const dtermProbeSource = ({ kind }) => `(async () => {
     if (document.querySelector('.term-wait-note')) return { ok: false, why: '那台沒允許，等待那一行還在' };
     if (!(await wait(() => document.body.textContent.includes('沒有開始打字：那邊的人沒有允許')))) return { ok: false, why: '沒有寫明沒開始打字的原因' };
     if (document.querySelector('.term-remote-input')) return { ok: false, why: '那台沒允許，沒有自動回到只能看' };
-    core.invoke = orig;
+    window.__smokeAround.splice(window.__smokeAround.indexOf(layer), 1);
     return { ok: true, why: '' };
   }
-  // waitcolor（#1762）：送出後等那台連上的這段，保留原本 xterm 的彩色畫面、上面只疊一條「正在連到那台電腦」；不再有純文字的 .term-wait-snap。
-  // 發起一直不回（卡在連線中），探測在等待中就收尾，讓截圖拍到等待畫面
   if (kind === 'waitcolor') {
-    ${CORE_JS}
-    core.invoke = async (cmd, args) => {
+    const layer = async (cmd, args, next) => {
       if (cmd === 'term_view_remote_start' && args && args.scope === 'input') return await new Promise(() => {});
-      return orig(cmd, args);
+      return next(cmd, args);
     };
+    window.__smokeAround.push(layer);
     ${TA_JS}
     ${COMPOSE_SUBMIT_JS}
     ${NO_COMPOSE_GUARD_JS}
