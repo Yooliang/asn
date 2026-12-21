@@ -22,7 +22,7 @@ Cloudflare Worker `asn-relay-proxy`，把 `relay.myasn.app` 的請求轉到 Supa
 
 ## 限流用的連線來源
 
-後台的三處限流（註冊、裝置授權登入、額度查詢）原本只看請求標頭裡的位址；經本入口轉進去時，後台看到的是轉發出口，大家會被算成同一個來源。現在本入口把 Cloudflare 給的連線來源放進 `x-asn-client-ip`，並附上共用金鑰 `x-asn-proxy-key`；後台（`supabase/functions/_shared/client_ip.ts`）金鑰相符才採用，否則照原本取法；取到 IPv6 時只取前 64 位元，同一網段算同一個來源。
+後台的四處限流（註冊、裝置授權登入、額度查詢、LIFF 登入）原本只看請求標頭裡的位址；經本入口轉進去時，後台看到的是轉發出口，大家會被算成同一個來源。現在本入口把 Cloudflare 給的連線來源放進 `x-asn-client-ip`，並附上共用金鑰 `x-asn-proxy-key`；後台（`supabase/functions/_shared/client_ip.ts`）金鑰相符才採用，否則照原本取法；取到 IPv6 時只取前 64 位元，同一網段算同一個來源。
 
 - 要在 Worker 與後台函式各設一個同名機密 `ASN_PROXY_KEY`，值一樣、至少 32 個隨機字元，由負責部署的人產生，不進版控、不進紀錄。
 - 兩邊都沒設時行為與以前完全相同；只設一邊也等於沒設。
