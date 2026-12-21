@@ -16,7 +16,6 @@ export const LoginPanel = {
   setup(props, { emit }) {
     const { ref, computed, onMounted } = globalThis.Vue
     const status = ref(null), info = ref(null), busy = ref(false), msg = ref(''), waiting = ref(false)
-    // 帳號名稱（我的名字，所有設備共用）：登入後才有；改了走後台 account_name
     const nameText = ref(''), nameBusy = ref(false), nameMsg = ref('')
     const view = computed(() => accountView(status.value, info.value))
     const refresh = async () => {
