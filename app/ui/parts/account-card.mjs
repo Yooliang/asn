@@ -1,21 +1,17 @@
 import { AsnButton, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { LOGIN_LOST_TEXT, SUB_LAPSED_TEXT, DEVICE_BUTTON_TEXT, DEVICE_ROW_TEXT, CLOUD_SLOT_TEXT, CLOUD_PAIR_VENDORS, cloudTitleOf } from '../lib/account/account-roster.mjs'
 import { PLAN_UNKNOWN, planLabel } from '../lib/account/account-quota.mjs'
-import { RING_TEXT, quotaRingView } from '../lib/account/quota-ring.mjs'
+import { quotaRingView } from '../lib/account/quota-ring.mjs'
+import { AsnQuotaRing } from './quota-ring.mjs'
 import { accountCardKey, accountStatusOf } from '../lib/device/device-account-lines.mjs'
 import { useLayout } from './layout.mjs'
 
-export const HOLD_MS = 500    // 滑鼠停住／手指長按多久才顯示「額度回報時間」（滑過去、點一下都不顯示）
-export const SHOW_MS = 2500   // 手指長按顯示後多久自己收起（放開手指之後不用再點一次）
-
-// 圓環的幾何：viewBox 100×100、圓心 50、半徑 44（線寬 9 由樣式決定）；弧長＝圓周 × 剩餘百分比，從正上方順時針畫
-const RING_R = 44
-const RING_C = 2 * Math.PI * RING_R
-const arcOf = pct => { const len = (RING_C * pct) / 100; return `${len.toFixed(2)} ${(RING_C - len).toFixed(2)}` }
+export const HOLD_MS = 500
+export const SHOW_MS = 2500
 
 export const AsnAccountCard = {
   name: 'AsnAccountCard',
-  components: { AsnButton, AsnStatus },
+  components: { AsnButton, AsnStatus, AsnQuotaRing },
   props: {
     vendor: { type: String, required: true },
     acct: { type: Object, required: true },
@@ -39,8 +35,6 @@ export const AsnAccountCard = {
     const plan = computed(() => planLabel(props.acct.plan) || PLAN_UNKNOWN)
     const cardKey = computed(() => accountCardKey(props.vendor, props.acct.account))
     const ring = computed(() => (view.value.kind === 'ring' ? view.value.ring : null))
-    const ringClass = computed(() => ['asn-ring', ring.value ? `lv-${ring.value.level}` : 'is-blank'])
-    const arc = computed(() => (ring.value && ring.value.pct > 0 ? arcOf(ring.value.pct) : ''))
     const heading = computed(() => (ring.value ? ring.value.label : view.value.title))
     const subline = computed(() => (ring.value ? ring.value.reset : view.value.sub))
     // 「N 天前」只放在負責回報額度的那幾台旁；沒有時間就不畫標籤
@@ -62,7 +56,7 @@ export const AsnAccountCard = {
     const pairableVendor = computed(() => CLOUD_PAIR_VENDORS.includes(props.vendor))
     const hasCloud = computed(() => Boolean(props.cloud) || pairableVendor.value)
     const cloudTitle = computed(() => cloudTitleOf(props.vendor))
-    return { hasCloud, pairableVendor, cloudTitle, lay, view, status, plan, cardKey, ring, ringClass, arc, heading, subline, ageOf, whyId, tipNode, showTip, hideTip, hoverIn, hoverOut, pressDown, pressUp, CLOUD_SLOT_TEXT, LOGIN_LOST_TEXT, SUB_LAPSED_TEXT, DEVICE_BUTTON_TEXT, DEVICE_ROW_TEXT, RING_TEXT, RING_R }
+    return { hasCloud, pairableVendor, cloudTitle, lay, view, status, plan, cardKey, ring, heading, subline, ageOf, whyId, tipNode, showTip, hideTip, hoverIn, hoverOut, pressDown, pressUp, CLOUD_SLOT_TEXT, LOGIN_LOST_TEXT, SUB_LAPSED_TEXT, DEVICE_BUTTON_TEXT, DEVICE_ROW_TEXT }
   },
   template: `<li :class="['asn-acct', lay]" :data-acct-card="cardKey" :data-status="status">
     <header class="asn-acct-head">
@@ -76,10 +70,7 @@ export const AsnAccountCard = {
     </header>
     <div class="asn-acct-body">
       <div :class="['asn-acct-quota', { 'is-stale': view.stale }]">
-        <div :class="ringClass" role="img" :aria-label="ring ? ring.aria : view.aria">
-          <svg class="asn-ring-svg" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><circle class="asn-ring-track" cx="50" cy="50" :r="RING_R"></circle><circle class="asn-ring-arc" v-if="arc" cx="50" cy="50" :r="RING_R" :stroke-dasharray="arc" transform="rotate(-90 50 50)"></circle></svg>
-          <span class="asn-ring-num" aria-hidden="true">{{ ring ? ring.pct : RING_TEXT.blank }}<small v-if="ring">%</small></span>
-        </div>
+        <asn-quota-ring :pct="ring ? ring.pct : null" :level="ring ? ring.level : ''" :aria="ring ? ring.aria : view.aria"></asn-quota-ring>
         <b class="asn-acct-qname" v-if="heading">{{ heading }}</b>
         <span class="asn-acct-qreset" v-if="subline">{{ subline }}</span>
         <div :class="['asn-acct-five', 'lv-' + view.bar.level]" v-if="view.bar">
