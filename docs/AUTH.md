@@ -193,6 +193,7 @@ auth.users（人）  1 ──< N  relay.nodes（設備／代理）   以 nodes.o
 
 - 用戶端：只有 ASN 視窗的寄信指令（`relay_send`、`relay_send_attachment`）在 Rust 端盡力取登入憑證，放在標頭 `x-asn-user: Bearer <憑證>`（`Authorization` 要留給平台閘道）。取不到（沒登入、過期、逾時）就不帶，照舊寄。`asn-cli`、內建橋（含無視窗版）不碰憑證；`relay.rs` 的守門測試掃 `cli/`、`bin/`、`bridge/` 原始碼確認。
 - 後端：節點金鑰驗證照舊必備。`send`、`room_post` 讀 `x-asn-user`，驗證過才把使用者 id 傳給資料庫函式；函式再核對「這個節點的擁有者與所屬租戶的擁有者都是這個人」才標 owner（信件記在 `relay.messages.owner_signed`，群組訊息直接記 trust）。驗證失敗一律當沒帶，不擋寄送。
+- 網頁登入：網頁登入後就能直接下令（擁有者定案，#4373），網頁登入的憑證也算本人簽章；網頁路線的 `send` 照樣帶 `x-asn-user`，資料庫核對「網頁節點與租戶都是這個人的」，所以網頁寄的信標 `trust=owner`，跟電腦、手機本人打的字一樣；沒帶簽章或簽章是別人的，照舊標 `member`。測試：`supabase/test/web_send_owner_sql.test.mjs`、`supabase/functions/_shared/owner_sign_test.ts`。
 - 收件端：橋原樣顯示後端給的 `trust`，不用改。
 - 部署順序：先套 migration `20261021060000_owner_signed.sql`，再部署 `relay` 函式（函式只在有簽章時才帶新參數，舊資料庫不受影響）。
 

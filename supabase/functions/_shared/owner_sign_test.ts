@@ -45,6 +45,15 @@ Deno.test("relay 的 send 與 room_post 接上本人簽章，且在節點金鑰�
   assertEquals(/asn_relay_room_post: "asn_relay_room_post"/.test(groups) && groups.includes("p_signed_user: signed"), true);
 });
 
+Deno.test("#4384 網頁路線寄信照樣帶本人簽章：send 取簽章不看是不是網頁，寄信函式拿到的簽章參數與電腦、手機一樣", async () => {
+  const src = await Deno.readTextFile(new URL("../relay/index.ts", import.meta.url));
+  const at = src.indexOf('action === "send" && req.method');
+  const send = src.slice(at, src.indexOf("// 遠端開視窗"));
+  assertEquals(send.includes("const signed = await signedUserId(accountDeps.verifyJwt, req.headers.get(SIGN_HEADER));"), true);
+  assertEquals(send.includes("...signedArgs(signed),"), true);
+  assertEquals(/\bweb\b/.test(send), false);
+});
+
 Deno.test("簽章標頭只在 send／room_post／launch／launchers／partner_op／partner_ops／secret_pending／secret_reply／acct_list／acct_switch／term_req_list／term_req_decide／perm_req_list／perm_req_decide／device_pair_*／term_view_start／term_view_report／read_sync／群組動作（group_*）／額度查詢代碼（acct_share_create／acct_share_revoke）／設備頁的網頁登入（device_web_*）讀取；room_read／room_list 也帶（其他動作不碰）／網頁路線的帳號動作（#4384，把登入憑證交給帳號處理）", async () => {
   const src = await Deno.readTextFile(new URL("../relay/index.ts", import.meta.url));
   assertEquals(src.split("signedUserId(").length - 1, 15);
