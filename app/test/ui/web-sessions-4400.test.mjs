@@ -268,6 +268,7 @@ test('#4400 錯誤白話：中文說明照樣顯示，夾英文代號或狀態�
     [new Error('登出失敗 HTTP 500'), 'X'],
     [new Error('登出失敗 [auth:bad_request]'), 'X'],
     [new Error('登出失敗 HTTP 錯誤'), 'X'],
+    [new Error('web_sessions_list HTTP 500 boom'), 'X'],
     [new Error('登出失敗 web_logout_node'), 'X'],
     [new TypeError('Failed to fetch'), 'X'],
     [new Error('登出失敗 TypeError'), 'X'],
@@ -283,4 +284,21 @@ test('#4400 錯誤白話：中文說明照樣顯示，夾英文代號或狀態�
     await t.flow.logout(OTHER)
     assert.equal(t.state.error, want === 'X' ? WEB_SESSIONS_TEXT.failed : want, String(e?.message ?? e))
   }
+})
+
+test('#4400 網頁版設備頁：沒有節點（空字串）的自己那一台不算已選中，進來是清單、清單下面有網頁登入', async () => {
+  const sent = []
+  const fake = { core: { invoke: async cmd => { sent.push(cmd); return cmd === 'relay_device_web_sessions' ? RAW : {} } } }
+  const before = realHost
+  setHost(makeHost(fake))
+  const devs = [withIdentity({ key: '', label: '這個瀏覽器', self: true, kind: '電腦', online: true, onlineText: '在線', hidden: false, removed: false, vendors: [] })]
+  try {
+    const m = mountComponent(SettingsPanel, { st: { devices: devs }, meAv: '', catKey: 'devices', dev: '' })
+    try {
+      await settle(m)
+      assert.equal(m.findAll('.ws-box .ws-row').length, 3)
+      assertNoEl(m, '.dv-tabs')
+      assert.equal(m.findAll('.dv-list .dv-row').length, 1)
+    } finally { m.unmount() }
+  } finally { setHost(before) }
 })

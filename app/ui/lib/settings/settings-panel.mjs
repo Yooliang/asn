@@ -135,7 +135,7 @@ export const SettingsPanel = {
     const addCloud = vendor => { add.value.start('agent', { vendor }); act('open-setting', 'devices') }
     const addPc = vendor => { startAdd('pc', { vendor }); act('open-setting', 'devices') }
     const addCancel = (bind, vendor) => { if (bind || vendor) act('open-setting', 'accounts') }
-    const curDev = computed(() => devs.value.find(d => d.key === picked.value) ?? null)
+    const curDev = computed(() => (picked.value ? devs.value.find(d => d.key === picked.value) ?? null : null))
     const view = ref('info')
     const openInfo = key => { if (addSt.value) { addSt.value.listMsg = ''; addSt.value.listKind = '' } picked.value = key; view.value = 'info'; askRemove.value = false; renaming.value = false }
     const openTasks = key => { picked.value = key; view.value = 'tasks'; askRemove.value = false; renaming.value = false; act('tm-open') }
