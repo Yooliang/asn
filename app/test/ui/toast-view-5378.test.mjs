@@ -6,7 +6,6 @@ import { fileURLToPath } from 'node:url'
 import { toastView } from '../../ui/lib/notice/toast-notify.mjs'
 import { autoAvatarDataUrl, isAvatarDataUrl } from '../../ui/lib/avatar/avatar.mjs'
 import { demoUploadUrl } from '../png.mjs'
-import { stripCssComments } from '../helpers/name-key-strip.mjs'
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..', 'ui')
 const params = obj => new URLSearchParams(obj)
@@ -50,40 +49,63 @@ const decodeCssEscapes = text => text.replace(/\\([0-9a-fA-F]{1,6})(?:\r\n|[ \t\
   const cp = parseInt(hex, 16)
   return String.fromCodePoint(cp === 0 || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff) ? 0xfffd : cp)
 })
-const maskCssStrings = text => {
-  let out = '', quote = ''
+const cssPreludes = text => {
+  const preludes = []
+  let buf = '', quote = '', comment = false
   for (let i = 0; i < text.length; i++) {
     const c = text[i]
-    if (quote) {
-      if (c === '\\') i++
-      else if (c === quote || c === '\n' || c === '\r' || c === '\f') { quote = ''; out += "''" }
-    } else if (c === '"' || c === "'") quote = c
-    else out += c
-  }
-  return out
-}
-const cssPreludes = text => {
-  const src = stripCssComments(text)
-  const preludes = []
-  let buf = '', quote = ''
-  for (let i = 0; i < src.length; i++) {
-    const c = src[i]
-    if (quote) {
+    if (comment) {
+      buf += c
+      if (c === '*' && text[i + 1] === '/') { buf += text[++i]; comment = false }
+    } else if (quote) {
       buf += c
       if (c === '\\') {
         let hex = 0
-        while (hex < 6 && /[0-9a-fA-F]/.test(src[i + 1] ?? '')) { buf += src[++i]; hex++ }
-        if (hex) { if (src[i + 1] === '\r' && src[i + 2] === '\n') { buf += src[++i]; buf += src[++i] } else if (' \t\n\f\r'.includes(src[i + 1] ?? '')) buf += src[++i] }
-        else if (i + 1 < src.length) { buf += src[++i]; if (src[i] === '\r' && src[i + 1] === '\n') buf += src[++i] }
+        while (hex < 6 && /[0-9a-fA-F]/.test(text[i + 1] ?? '')) { buf += text[++i]; hex++ }
+        if (hex) { if (text[i + 1] === '\r' && text[i + 2] === '\n') { buf += text[++i]; buf += text[++i] } else if (' \t\n\f\r'.includes(text[i + 1] ?? '')) buf += text[++i] }
+        else if (i + 1 < text.length) { buf += text[++i]; if (text[i] === '\r' && text[i + 1] === '\n') buf += text[++i] }
       }
       else if (c === quote || c === '\n' || c === '\r' || c === '\f') quote = ''
-    } else if (c === '"' || c === "'") { quote = c; buf += c }
+    } else if (c === '/' && text[i + 1] === '*') { comment = true; buf += c }
+    else if (c === '"' || c === "'") { quote = c; buf += c }
     else if (c === '{') { preludes.push(buf); buf = '' }
     else if (c === '}') buf = ''
     else if (c === ';' && buf.trimStart().startsWith('@')) { preludes.push(buf); buf = '' }
     else buf += c
   }
   return preludes
+}
+const ESCAPED = '\ue000'
+const decodeOutsideStrings = text => {
+  let out = '', quote = ''
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (quote) {
+      if (c === '\\') {
+        let hex = 0
+        while (hex < 6 && /[0-9a-fA-F]/.test(text[i + 1] ?? '')) { i++; hex++ }
+        if (hex) { if (text[i + 1] === '\r' && text[i + 2] === '\n') i += 2; else if (' \t\n\f\r'.includes(text[i + 1] ?? '')) i++ }
+        else if (i + 1 < text.length) { i++; if (text[i] === '\r' && text[i + 1] === '\n') i++ }
+      }
+      else if (c === quote || c === '\n' || c === '\r' || c === '\f') { quote = ''; out += "''" }
+    } else if (c === '"' || c === "'") quote = c
+    else if (c === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2)
+      const next = end < 0 ? '' : text[end + 2] ?? ''
+      if (!(out.endsWith('.') && /[-\w]/.test(next))) out += ' '
+      i = end < 0 ? text.length : end + 1
+    } else if (c === '\\') {
+      const rest = text.slice(i)
+      const m = /^\\([0-9a-fA-F]{1,6})(?:\r\n|[ \t\n\f\r])?|^\\(.)/s.exec(rest)
+      if (m) {
+        const decoded = decodeCssEscapes(m[0])
+        out += /[-\w]/.test(decoded) || decoded.codePointAt(0) >= 0x80 ? decoded : ESCAPED
+        i += m[0].length - 1
+      }
+    } else out += c
+  }
+  if (quote) out += "''"
+  return out
 }
 const TOAST_CLASSES = ['toast', 'toast-body', 'toast-page']
 const quotedRanges = text => {
@@ -92,7 +114,12 @@ const quotedRanges = text => {
   for (let i = 0; i < text.length; i++) {
     const c = text[i]
     if (quote) {
-      if (c === '\\') i++
+      if (c === '\\') {
+        let hex = 0
+        while (hex < 6 && /[0-9a-fA-F]/.test(text[i + 1] ?? '')) { i++; hex++ }
+        if (hex) { if (text[i + 1] === '\r' && text[i + 2] === '\n') i += 2; else if (' \t\n\f\r'.includes(text[i + 1] ?? '')) i++ }
+        else if (i + 1 < text.length) { i++; if (text[i] === '\r' && text[i + 1] === '\n') i++ }
+      }
       else if (c === quote || c === '\n' || c === '\r' || c === '\f') { ranges.push([start, i]); quote = '' }
     } else if (c === '"' || c === "'") { quote = c; start = i }
   }
@@ -101,11 +128,12 @@ const quotedRanges = text => {
 }
 const attrHitsToast = prelude => {
   const ranges = quotedRanges(prelude)
-  for (const m of prelude.matchAll(/\[\s*(?:\*|[-\w]+)?\|?\s*class\s*([~|^$*]?=)\s*(?:'([^']*)'|"([^"]*)"|([-\w]+))\s*([isIS])?\s*\]/gi)) {
+  for (const m of prelude.matchAll(/\[\s*(?:(?:\*|[-\w\\]*)?\|)?\s*([-\w\\]+)\s*([~|^$*]?=)\s*(?:'((?:\\.|[^'\\])*)'|"((?:\\.|[^"\\])*)"|([-\w\\]+))\s*([isIS])?\s*\]/g)) {
     if (ranges.some(([a, b]) => m.index > a && m.index < b)) continue
-    const [, op, sq, dq, bare, flag] = m
-    const raw = sq ?? dq ?? bare
-    const value = flag && flag.toLowerCase() === 'i' ? raw?.toLowerCase() : raw
+    const [, attr, op, sq, dq, bare, flag] = m
+    if (decodeCssEscapes(attr).toLowerCase() !== 'class') continue
+    const raw = decodeCssEscapes(sq ?? dq ?? bare ?? '')
+    const value = flag && flag.toLowerCase() === 'i' ? raw.toLowerCase() : raw
     if (!value) continue
     const hit = TOAST_CLASSES.some(name =>
       op === '~=' || op === '=' ? name === value :
@@ -118,10 +146,9 @@ const attrHitsToast = prelude => {
   return false
 }
 const toastStyleFiles = entries => entries
-  .filter(([, text]) => cssPreludes(text).some(raw => {
-    const prelude = decodeCssEscapes(raw)
-    const masked = maskCssStrings(prelude)
-    return /@import\b/i.test(masked) || /\.toast(?:-body|-page)?(?![\w-])/.test(masked) || attrHitsToast(prelude)
+  .filter(([, text]) => cssPreludes(text).some(prelude => {
+    const outside = decodeOutsideStrings(prelude)
+    return /@import\b/i.test(outside) || new RegExp(`\\.toast(?:-body|-page)?(?![-\\w${ESCAPED}])`).test(outside) || attrHitsToast(prelude)
   }))
   .map(([rel]) => rel)
   .sort()
@@ -157,6 +184,10 @@ test('#5378 第三片：toast 頁殼保留，頁內沒有第二份預設值或�
     assert.deepEqual(toastStyleFiles([['x/new.css', cssText]]), ['x/new.css'], `繞過寫法要被抓到：${cssText}`)
   for (const cssText of ['[title=".toast"]{color:red}', '[title=\'[class~="toast"]\']{color:red}', '[data-x="@import"]{color:red}', '.\\ffffff{color:red}'])
     assert.deepEqual(toastStyleFiles([['x/new.css', cssText]]), [], `不是 toast 樣式，不誤報也不崩潰：${cssText}`)
+  for (const cssText of ['[title="a\\\\"] .toast{color:red}', '[title="\\5c "] .toast{color:red}', '[title="a\\\\"] [class~="toast"]{color:red}', './**/toast{color:red}'])
+    assert.deepEqual(toastStyleFiles([['x/new.css', cssText]]), ['x/new.css'], `繞過寫法要被抓到：${cssText}`)
+  for (const cssText of ['[title="a\\".toast"]{color:red}', '[title="\\22.toast\\22"]{color:red}', '.toast\\:hover{color:red}', '.to/**/ast{color:red}'])
+    assert.deepEqual(toastStyleFiles([['x/new.css', cssText]]), [], `不是 toast 樣式，不誤報：${cssText}`)
 })
 
 test('#5378 第三片：畫面規範登記位置 F 保留、位置 A 只放最需處理的事', () => {
