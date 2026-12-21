@@ -110,7 +110,7 @@ test('#4173 AsnConfirm 多框與對話框裡：Esc 只取消最後開的、點�
   const d = mountComponent(InDialog)
   try {
     await settle(d)
-    await d.trigger(d.find('.m-ops'), 'click')
+    await d.trigger(d.find('.m-ops', d.document.body), 'click')
     assert.deepEqual(answers, ['no'], '點遮罩只送一次取消，不再送對話框 close')
   } finally { d.unmount() }
   const busy = mountComponent(AsnConfirm, { text: 'x', yes: '好', busy: true })

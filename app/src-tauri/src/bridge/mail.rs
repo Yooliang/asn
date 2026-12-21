@@ -113,12 +113,6 @@ fn parse_sent_ms(t: &str) -> Option<u64> {
     crate::timeutil::parse_ts_ms(t).and_then(|v| u64::try_from(v).ok())
 }
 
-/// 本人代號：`u:` 加十二位小寫十六進位（後台 asn_person_alias）
-pub fn is_person_alias(s: &str) -> bool {
-    s.strip_prefix("u:").is_some_and(|h| h.len() == 12 && h.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
-}
-
-/// 給人看的名稱：控制字元與換行變空白、拿掉會干擾抬頭的括號引號、空白收斂、最長到夥伴名字上限（`PARTNER_NAME_MAX`），夥伴名不會被截掉
 pub fn clean_label(v: &str) -> String {
     let t: String = v
         .chars()
@@ -132,9 +126,8 @@ fn label(v: &Option<String>) -> String {
     v.as_deref().map(clean_label).unwrap_or_default()
 }
 
-/// 本人簽章的信（有 sender_display）且寄件視窗名是人代號 → 回信位址是人代號本身，不掛在任何節點底下；其餘 `節點/視窗名`
 pub fn is_person_mail(m: &Mail) -> bool {
-    m.trust == "owner" && !label(&m.sender_display).is_empty() && is_person_alias(m.from_agent.as_deref().unwrap_or(""))
+    m.trust == "owner" && !label(&m.sender_display).is_empty() && crate::relay::is_person_alias(m.from_agent.as_deref().unwrap_or(""))
 }
 
 pub fn from_address(m: &Mail) -> String {
@@ -531,11 +524,9 @@ mod tests {
         let old = Mail::from_json(&json!({"id": ID, "from_node": "XISU", "from_agent": alias, "trust": "owner", "expects_reply": false, "body": "x"})).unwrap();
         assert!(mail_head(&old, "claude").contains(&format!("from=XISU/{alias} ")));
         assert_eq!(reply_line(&old), None);
-        // 人代號格式
-        assert!(is_person_alias(alias) && !is_person_alias("u:3CDA66252C34") && !is_person_alias("u:3cda6625") && !is_person_alias("XISU"));
+        assert!(crate::relay::is_person_alias(alias) && !crate::relay::is_person_alias("u:3CDA66252C34") && !crate::relay::is_person_alias("u:3cda6625") && !crate::relay::is_person_alias("XISU"));
     }
 
-    // 守門：docs/design/MAIL-HEADER.md 的範本（外掛逐字解析）要和實際輸出字面一致
     #[test]
     fn 規格文件的信頭範本_和實際輸出字面一致() {
         let doc = include_str!("../../../../docs/design/MAIL-HEADER.md").replace("\r\n", "\n");

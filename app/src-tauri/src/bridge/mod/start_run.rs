@@ -276,35 +276,34 @@ pub async fn run_loop(mut core: Core, mut lines: mpsc::UnboundedReceiver<WorkerL
         i.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         i
     };
-    let (mut poll, mut roster, mut tick) = (every(core.cfg.poll_ms), every(core.cfg.roster_ms), every(core.cfg.tick_ms));
-    // 本機視窗狀態監看（0＝關）：狀態一變就立刻回報名單
+    let (mut roster, mut tick) = (every(core.cfg.roster_ms), every(core.cfg.tick_ms));
     let watch_on = core.cfg.watch_ms > 0;
     let mut watch = every(core.cfg.watch_ms);
-    poll.tick().await;
     roster.tick().await;
     tick.tick().await;
     watch.tick().await;
-    // 其他引擎先啟動並列一次名單（最多等 8 秒，慢的引擎之後由背景重列補上），第一次回報的名單才不缺 Gemini／Codex
     if let Some(e) = core.engines.clone() {
         e.start();
         let _ = tokio::time::timeout(std::time::Duration::from_secs(8), e.refresh_all()).await;
     }
     core.refresh_roster(now()).await;
     core.pull("startup", now()).await;
+    let poll_dur = std::time::Duration::from_millis(core.cfg.poll_ms.max(10));
+    let mut next_poll = tokio::time::Instant::now() + poll_dur;
     loop {
         tokio::select! {
             Some(l) = lines.recv() => core.on_worker_line(l, now()).await,
             Some(ev) = launched.recv() => core.on_launched(ev, now()).await,
             Some(ev) = engine_events.recv() => core.on_engine_event(ev, now()).await,
-            _ = wake.notified() => core.pull("bell", now()).await,
+            _ = wake.notified() => { core.pull("bell", now()).await; next_poll = tokio::time::Instant::now() + poll_dur; }
             _ = mail_wake.notified() => core.pull_mail("bell-mail", now()).await,
             _ = room_wake.notified() => core.pull_rooms(now()).await,
-            _ = poll.tick() => core.pull("poll", now()).await,
+            _ = tokio::time::sleep_until(next_poll) => { core.pull("poll", now()).await; next_poll = tokio::time::Instant::now() + poll_dur; }
             _ = roster.tick() => core.refresh_roster(now()).await,
             _ = watch.tick(), if watch_on => { core.watch_local(now()).await; }
             _ = tick.tick() => {
                 core.tick(now()).await;
-                if core.retry_due(now()) { core.pull("retry", now()).await }
+                if core.retry_due(now()) { core.pull("retry", now()).await; next_poll = tokio::time::Instant::now() + poll_dur; }
             }
             _ = shutdown.notified() => break,
         }

@@ -1,7 +1,7 @@
 .m{display:flex;flex-direction:column;height:100dvh;min-height:0}
 .m[v-cloak]{display:none!important}
 .m button,.m input,.m select,.m textarea{font-size:16px}
-:where(.chat-stack).m-chat button,:where(.chat-stack).m-chat input,:where(.chat-stack).m-chat select,:where(.chat-stack).m-chat textarea{font-size:16px}
+:where(.chat-stack).m-chat button,:where(.chat-stack).m-chat input,:where(.chat-stack).m-chat select,:where(.chat-stack).m-chat textarea,.m-ops-panel.m-body button{font-size:16px}
 
 .m.is-login{background:url(../../img/login-bg-mobile.webp) center bottom/cover no-repeat,linear-gradient(180deg,var(--glass-top),var(--glass-bottom))}
 .m-btn-big{min-height:50px;font-weight:700}
@@ -338,10 +338,7 @@ body > .callview.mobile{position:fixed;inset:0;z-index:90;padding:calc(env(safe-
 .m-body .usage-none{flex:1;justify-content:flex-end}
 .m-body .usage-ctx b{flex:none;min-width:3ch;width:var(--usage-w-pct);text-align:right}
 .usage-menu-item{min-height:44px;background:var(--usage-menu-bg);font-weight:700}
-.usage-sheet{display:flex;flex-direction:column}   /* 列距照設計稿：各元素自己的外距，不再用 gap（gap 讓每列多 8px） */
-.m-ops-panel.usage-panel{padding-top:10px;border-radius:18px 18px 0 0}
-.usage-sheet-grip{display:block;width:36px;height:4px;margin:0 auto 10px;border-radius:2px;background:var(--line)}
-/* 抽屜字級與列高照設計稿：內文 12.5、列高 24、說明 11.5、按鈕字 13.5；只有「重新起算」鈕保留 44 點觸控目標 */
+.usage-sheet{display:flex;flex-direction:column}
 .usage-sheet-acct,.usage-sheet-none{display:flex;align-items:center;gap:6px;margin:0 0 var(--sp-2);color:var(--muted);font-size:12px;overflow-wrap:anywhere}
 .usage-sheet-acct .usage-ic-claude{color:var(--usage-claude)}
 .usage-sheet-acct .usage-ic-vendor{color:var(--fg)}

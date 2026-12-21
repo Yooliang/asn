@@ -5,7 +5,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { AsnReleaseLog, AsnUpdatePanel, PLAY_ITEMS, updateItems } from '../../ui/parts/update-panel.mjs'
+import { AsnReleaseLog, AsnUpdatePanel, PLAY_ITEMS, reloadOnly, updateItems } from '../../ui/parts/update-panel.mjs'
 import { PLAY_BUTTON_LABEL, PLAY_LATEST_TEXT, PLAY_NOTICE_NOT_AUTO, playNewText, playUpdateView } from '../../ui/lib/update/play-update.mjs'
 import { RETRY_LABEL, UNREADABLE_TEXT } from '../../ui/lib/update/releases.mjs'
 import { settingNeeds } from '../../ui/lib/settings/setting-needs.mjs'
@@ -53,6 +53,22 @@ test('網頁（shellSelfUpdate 是 false）：updateItems 是空的，兩種版�
     const m = mountComponent(AsnUpdatePanel, { items: updateItems(capsWeb), layout, autoCheck: true, status: STATUS, play: { kind: 'new', version: '9.9.9' } })
     try { assert.equal(m.findAll('input, button, p, label, section, div').length, 0, `${layout}：網頁什麼都不畫`) } finally { m.unmount() }
   }
+})
+
+test('#4401 網頁的「更新」只寫一句重新整理就是最新版，兩種版面都一樣；電腦與手機不出現這句', () => {
+  assert.equal(reloadOnly(capsWeb), true)
+  assert.equal(reloadOnly(capsDesktop), false)
+  assert.equal(reloadOnly(capsAndroid), false)
+  for (const layout of ['split', 'stack']) {
+    const m = mountComponent(AsnUpdatePanel, { items: updateItems(capsWeb), layout, reload: reloadOnly(capsWeb), status: STATUS })
+    try {
+      assert.equal(m.findAll('.asn-update-reload').length, 1, layout)
+      assert.ok(m.container.textContent.includes('重新整理頁面就是最新版'))
+      assert.equal(m.findAll('input, button').length, 0)
+    } finally { m.unmount() }
+  }
+  const d = mountComponent(AsnUpdatePanel, { ...upProps(capsDesktop, ATTRS_DESKTOP), reload: reloadOnly(capsDesktop) })
+  try { assert.equal(d.findAll('.asn-update-reload').length, 0) } finally { d.unmount() }
 })
 
 test('文字與順序照搬家前：電腦「自動檢查更新」→「立即檢查」→ 狀態', () => {

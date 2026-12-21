@@ -38,3 +38,4 @@ export const CLOSE_LABEL = { tray: '縮到系統匣', quit: '結束程式' }
 export const normalizeClose = v => (v === 'quit' ? 'quit' : 'tray')
 
 export const totalUnread = friends => (Array.isArray(friends) ? friends : []).filter(f => !isAsnWindow(f) && !isMergedAway(f) && !isArchived(f)).reduce((n, f) => n + (Number.isInteger(f?.unread) && f.unread > 0 ? f.unread : 0), 0)
+export const unreadTitle = (base, n) => (Number.isInteger(n) && n > 0 ? `(${n > 99 ? '99+' : n}) ${base}` : base)

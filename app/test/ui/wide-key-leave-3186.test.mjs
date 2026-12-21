@@ -76,7 +76,7 @@ async function shell({ narrow = false } = {}) {
     await settle()
   }
   const click = async text => {
-    const b = m.findAll('button').find(x => x.textContent.trim() === text)
+    const b = m.findAll('button', m.document.body).find(x => x.textContent.trim() === text)
     assert.ok(b, `找不到按鈕「${text}」`)
     await m.trigger(b, 'click')
     await settle()
@@ -87,7 +87,7 @@ async function shell({ narrow = false } = {}) {
     await press('.ad-make')
     assert.equal(m.find('.ad-secret').value, FAKE_KEY, '金鑰真的在畫面上')
   }
-  const dialog = () => m.find('.m-ops > section.m-ops-panel.m-leave')
+  const dialog = () => m.find('.m-ops > section.m-ops-panel.m-leave', m.document.body)
   const back = async () => { history.back(); await settle() }
   return { m, history, press, click, withKey, dialog, back, box, done: () => m.unmount() }
 }
@@ -102,13 +102,13 @@ test('#3186 寬版手機金鑰在畫面上按返回：先問；留下金鑰還�
     assert.equal(s.dialog().querySelector('h2.m-ops-h').textContent, CLOUD_LEAVE_TEXT.title)
     assert.equal(s.m.find('.ad-secret').value, FAKE_KEY)
     await s.click(CLOUD_LEAVE_TEXT.stay)
-    assertNoEl(s.m, '.m-ops')
+    assertNoEl(s.m.document.body, '.m-ops')
     assert.equal(s.m.find('.ad-secret').value, FAKE_KEY, '留下：金鑰還在')
     assert.equal(s.history.index, 1, '留下：返回記錄補回來')
     await s.back()
     assert.ok(s.dialog(), '再按返回還是先問')
     await s.click(CLOUD_LEAVE_TEXT.leave)
-    assertNoEl(s.m, '.m-ops')
+    assertNoEl(s.m.document.body, '.m-ops')
     assertNoEl(s.m, '.ad-secret', '離開：金鑰丟掉')
     assert.equal(s.history.index, 0, '不留按了沒反應的返回')
   } finally { s.done() }
@@ -132,7 +132,7 @@ test('#3186 寬版手機金鑰在畫面上切去別頁：先問；留下不切�
     await settle()
     await s.click(CLOUD_LEAVE_TEXT.leave)
     assert.deepEqual(ran, ['go'], '離開：切過去，只切一次')
-    assertNoEl(s.m, '.m-ops')
+    assertNoEl(s.m.document.body, '.m-ops')
     assertNoEl(s.m, '.ad-secret')
     assert.equal(s.history.index, 0, '不留按了沒反應的返回')
     assert.equal(s.box.held(go), false, '沒有金鑰了，之後直接放行')
@@ -146,7 +146,7 @@ test('#3186 寬版手機確認開著再按返回＝留下', async () => {
     await s.back()
     assert.ok(s.dialog())
     await s.back()
-    assertNoEl(s.m, '.m-ops')
+    assertNoEl(s.m.document.body, '.m-ops')
     assert.equal(s.m.find('.ad-secret').value, FAKE_KEY)
     assert.equal(s.history.index, 1)
   } finally { s.done() }

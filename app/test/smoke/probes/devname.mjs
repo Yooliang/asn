@@ -55,24 +55,22 @@ export const devnameProbeSource = ({ devname, skin = '' }) => `(async () => {
       if (!text.includes('我的名字')) return { ok: false, why: '沒有走到個人頁（找不到「我的名字」）' };
       return { ok: true, why: '' };
     }
-    // ---- 改名流程（手機）：假的 Tauri 外殼包一層，模擬「後台記住新名字、重讀名單就帶新名字」 ----
     if (kind.startsWith('m-rename')) {
-      const T = globalThis.__TAURI__.core, inv = T.invoke; let renamed = '';
+      let renamed = '';
       const mode = kind === 'm-rename-fail' ? 'fail' : kind === 'm-rename-blocked' ? 'blocked' : 'ok';
-      T.invoke = async (cmd, args) => {
+      window.__smokeAround.push(async (cmd, args, next) => {
         if (cmd === 'android_known_rename') {
           if (mode === 'fail') throw '改名沒成功，請稍後再試';
           renamed = args.name;
           if (mode === 'blocked') return { ok: true, name: args.name, changed: true, window_rename_failed: '這個名字是保留給系統通知的（「ASN 通知」或結尾是「收發室」）' };
           return { ok: true, name: args.name, changed: true, self_renamed: true, window_name: args.name };
         }
-        const r = await inv(cmd, args);
+        const r = await next(cmd, args);
         if (cmd === 'relay_list' && renamed) for (const m of r.members) if (m.id === 'P') m.name = renamed;
         return r;
-      };
+      });
       ${NO_DEVICES_PRESS_GUARD_JS}
-      // 列表最上面沒有改名區塊了（#1860）：進這支手機自己那一列的「詳情」再改名
-      const selfRow = await wait(() => [...document.querySelectorAll('.m-dv-row')].find(r => vis(r) && r.textContent.includes('運作中')));   // 本機那一列只寫「運作中」
+      const selfRow = await wait(() => [...document.querySelectorAll('.m-dv-row')].find(r => vis(r) && r.textContent.includes('運作中')));
       if (!selfRow) return { ok: false, why: '找不到這支手機那一列' };
       [...selfRow.querySelectorAll('button')].find(b => b.textContent.trim() === '詳情')?.click();
       await sleep(400);
@@ -110,11 +108,9 @@ export const devnameProbeSource = ({ devname, skin = '' }) => `(async () => {
       if (!toast.textContent.includes('保留給系統通知') || !toast.textContent.includes('請改用別的名字')) return { ok: false, why: '說明少了原因或怎麼辦：' + toast.textContent };
       return { ok: true, why: '' };
     }
-    // ---- 首次引導（電腦 onboard.html、手機 m.html）連不上後台：名字先存本機，說「連上後會自動套用」 ----
     if (kind === 'o-offline' || kind === 'mo-offline') {
       if (${JSON.stringify(skin)}) document.documentElement.dataset.skin = ${JSON.stringify(skin)};
-      const T = globalThis.__TAURI__.core, inv = T.invoke;
-      T.invoke = async (cmd, args) => { if (cmd === 'device_rename' || cmd === 'android_known_rename') throw '改名沒成功，請稍後再試'; return inv(cmd, args) };
+      window.__smokeAround.push(async (cmd, args, next) => { if (cmd === 'device_rename' || cmd === 'android_known_rename') throw '改名沒成功，請稍後再試'; return next(cmd, args) });
       const inp = await wait(() => [...document.querySelectorAll('.onboard-form input')].find(vis));
       if (!inp) return { ok: false, why: '沒有首次引導的輸入欄' };
       ${SET_NAME_NEW_JS}

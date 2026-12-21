@@ -15,8 +15,8 @@ const SOURCE = () => `(async () => {
   ${AT_JS}
   ${pollJs('waitFor', 80)}
   const MEMBERS = ${JSON.stringify(membersOf(NAMES.after).map(withCodes))};
-  const T = globalThis.__TAURI__.core, inv = T.invoke; let renamed = false;
-  T.invoke = async (cmd, args) => (cmd === 'relay_list' && renamed ? { members: MEMBERS } : inv(cmd, args));
+  let renamed = false;
+  window.__smokeAround.push(async (cmd, args, next) => (cmd === 'relay_list' && renamed ? { members: MEMBERS } : next(cmd, args)));
   const deskTab = async () => { const tab = await waitFor(() => [...document.querySelectorAll('.top-tabs .ttab')].find(t => txt(t).startsWith('對話'))); if (tab) { globalThis.__smokeInput(JSON.stringify({ click: at(tab) })); await sleep(600) } return tab };
   const deskRows = () => [...document.querySelectorAll('.chat-list ul > li')].filter(vis);
   ${NAME_OF_JS}

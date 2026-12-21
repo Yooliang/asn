@@ -179,6 +179,8 @@ export const authApi = {
   setAccountName: name => invoke('auth_account_name_set', { name }),
   getOtherAccountAuto: () => invoke('auth_other_account_auto_get'),
   setOtherAccountAuto: on => invoke('auth_other_account_auto_set', { on }),
+  getWebIdle: () => invoke('auth_web_idle_get'),
+  setWebIdle: minutes => invoke('auth_web_idle_set', { minutes }),
   getDevicePrefs: () => invoke('auth_device_prefs_get'),
   getNoticePrefs: () => invoke('auth_notice_prefs_get'),
   setNoticePref: (topic, level) => invoke('auth_notice_prefs_set', { topic, level }),
@@ -195,6 +197,12 @@ export const makeDeviceReplaceApi = (call = invoke) => ({
   dismiss: newNode => call('relay_device_replace_dismiss', { new: newNode }),
 })
 export const deviceReplaceApi = makeDeviceReplaceApi()
+export const makeWebSessionsApi = (call = invoke) => ({
+  list: () => call('relay_device_web_sessions'),
+  logout: node => call('relay_device_web_logout', { node }),
+  logoutAll: () => call('relay_device_web_logout_all'),
+})
+export const webSessionsApi = makeWebSessionsApi()
 export const cloudApi = {
   create: name => invoke('cloud_agent_create', { name }),
   list: () => invoke('cloud_agent_list'),
