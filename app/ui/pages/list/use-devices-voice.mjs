@@ -306,7 +306,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const sttText = computed(() => sttStatusText(sttSt.value))
     const refreshVoice = async () => {
       try { ttsVoices.value = await voiceApi.ttsVoices() } catch (e) { voiceMsg.value = plainMessage(e) }
-      if (caps.localSpeech) { try { sttSt.value = await voiceApi.sttStatus() } catch { /* 取不到就不顯示 */ } }
+      if (caps.localSpeech) { try { sttSt.value = await voiceApi.sttStatus() } catch { sttSt.value = null } }
     }
     if (keepsVoiceCfg(caps)) void refreshVoice()
     const saveVoice = async patch => {
