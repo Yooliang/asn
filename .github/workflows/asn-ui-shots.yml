@@ -266,6 +266,7 @@ jobs:
           name: demo-dist
           path: site_demo/dist/
           if-no-files-found: error
+          overwrite: true
           retention-days: 7
 
   web-preview-gate:

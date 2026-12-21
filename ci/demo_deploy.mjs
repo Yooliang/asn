@@ -60,6 +60,7 @@ export function decide({ git, head, online, recheck = false }) {
   if (online.missing) return { deploy: true, why: `線上還沒有 ${DEPLOYED_FILE}，第一次部署` }
   if (online.sha === head) return { deploy: false, why: '線上已經是這個提交' }
   if (git(['cat-file', '-e', `${online.sha}^{commit}`]).status !== 0) return { deploy: true, why: `線上記的提交 ${online.sha.slice(0, 8)} 在 repo 裡找不到` }
+  if (!isAncestor(git, online.sha, 'origin/main')) return { deploy: true, why: `線上記的提交 ${online.sha.slice(0, 8)} 不在主線上` }
   if (isAncestor(git, head, online.sha)) return { deploy: false, why: `線上已經是更新的提交 ${online.sha.slice(0, 8)}` }
   if (!isAncestor(git, online.sha, head)) return { deploy: true, why: `線上的提交 ${online.sha.slice(0, 8)} 不是這一版的祖先` }
   if (recheck) return { deploy: true, why: `線上還是較舊的 ${online.sha.slice(0, 8)}` }
@@ -84,6 +85,7 @@ const spawnIn = (cmd, cwd) => args => spawnSync(cmd, args, { cwd, encoding: 'utf
 export async function main(argv = process.argv.slice(2), env = process.env, {
   git = spawnIn('git', repoRoot), gh = spawnIn('gh', repoRoot), fetchFn = fetch, now = Date.now,
   sleep = ms => new Promise(r => setTimeout(r, ms)), out = s => process.stdout.write(`${s}\n`), log = s => process.stderr.write(`${s}\n`),
+  summary = s => { if (env.GITHUB_STEP_SUMMARY) fs.appendFileSync(env.GITHUB_STEP_SUMMARY, `${s}\n`) },
 } = {}) {
   const mode = argv[0]
   const head = String(env.HEAD_SHA ?? '')
@@ -96,6 +98,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {
       }
       const { deploy, why } = decide({ git, head, online: await readOnline(fetchFn, now()), recheck: mode === 'recheck' })
       log(`${deploy ? '要部署' : '不部署'}：${why}`)
+      summary(`${mode === 'plan' ? '判斷' : '部署前再查'}：${deploy ? '要部署' : '不部署'}，${why}`)
       out(`deploy=${deploy}`)
       return 0
     }
@@ -110,6 +113,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {
     throw new Error(`不認得的模式：${mode ?? '（沒給）'}，只有 plan、recheck、verify`)
   } catch (e) {
     log(`demo 站部署（${head.slice(0, 8) || '沒有提交'}）：${e.message}`)
+    summary(`demo 站部署（${head.slice(0, 8) || '沒有提交'}）出錯：${e.message}`)
     return 1
   }
 }

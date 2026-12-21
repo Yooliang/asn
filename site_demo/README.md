@@ -51,9 +51,9 @@ node site_demo/serve.mjs                     # http://127.0.0.1:5050/，標頭�
 
 平常不用手動部署：主線合進改到預覽站範圍的改動、主線上的預覽站檢查三套外觀都過了，`.github/workflows/demo-deploy.yml` 就把檢查過的那一份部署上去（#3878）。要不要部署由 `ci/demo_deploy.mjs` 判斷：拿線上 `deployed.txt` 記的提交和這一版比，中間有改到預覽站範圍或部署流程本身才部署；線上已經是同一版或更新的就不部署。部署後兩個網址都核對 `deployed.txt` 與首頁，沒過或判斷出錯就在發版紀錄議題留一則「【demo 站部署失敗】」。demo 站部署失敗不算主線紅，不擋合併。
 
-自動部署建出來的不會套本機換名表（`site_demo/lib/names.local.mjs` 只在領隊電腦），只有通用檢查。
+CI 上沒有本機換名表（`site_demo/lib/names.local.mjs`），自動部署建出來的只做通用檢查，跟沒放這個檔的本機建置一樣。
 
-手動只在要提早看的時候用。版本照 `release/FIREBASE_TOOLS_VERSION`。先建好、看過、檢查通過，在 `site_demo` 資料夾裡執行：
+手動只在要提早看的時候用：手動部署的沒有 `deployed.txt`，下一次主線部署會當成第一次，蓋回主線那一版。版本照 `release/FIREBASE_TOOLS_VERSION`。先建好、看過、檢查通過，在 `site_demo` 資料夾裡執行：
 
 ```sh
 npx firebase-tools@15.35.0 deploy --only hosting:asnmessenger-app --project asnmessenger
