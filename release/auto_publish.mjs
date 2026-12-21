@@ -57,7 +57,8 @@ export function cloudPublished(gh, platform, runId) {
   let jobs
   try { jobs = JSON.parse(r.stdout)?.jobs } catch (e) { return { ok: false, why: `輸出不是 JSON：${e.message}` } }
   if (!Array.isArray(jobs)) return { ok: false, why: '輸出沒有工作清單' }
-  return { ok: true, published: CLOUD_PUBLISH_JOBS[platform].every((name) => jobs.some((j) => j.name === name && j.conclusion === 'success')) }
+  const succeededJobs = new Set(jobs.filter((j) => j.conclusion === 'success').map((j) => j.name))
+  return { ok: true, published: CLOUD_PUBLISH_JOBS[platform].every((job) => succeededJobs.has(job)) }
 }
 
 export const LOCAL_ALERT_CAUSES = ['auto-release-notice']
