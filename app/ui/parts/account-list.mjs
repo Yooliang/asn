@@ -23,7 +23,7 @@ export const AsnAccountList = {
   },
   emits: ['add', 'add-pc', 'open-change'],
   setup(props, { emit }) {
-    const { computed, ref } = globalThis.Vue
+    const { computed, ref, watch, onBeforeUnmount } = globalThis.Vue
     const accountCount = computed(() => props.vendors.reduce((n, v) => n + (v.accounts?.length ?? 0), 0))
     const accordion = computed(() => accountAccordionOn({ accounts: accountCount.value, devices: props.deviceCount }))
     const openKeys = ref(new Set(props.openVendors))
@@ -44,6 +44,12 @@ export const AsnAccountList = {
       return [['add-pc', 'pc'], ['add', 'agent']].map(([event, kind]) => ({ event, kind, text: ADD_BUTTON_TEXT[kind], name: `${ADD_BUTTON_TEXT[kind]}（${v.label}）` }))
     }
     const emptyText = v => (canAdd(v) && !props.addsDevice ? ACCOUNT_LIST_TEXT.emptyPair : ACCOUNT_LIST_TEXT.empty)
+    const pickable = key => props.vendors.some(x => x.key === key && canAdd(x))
+    watch([() => props.addPick?.st.vendor, stack, () => props.pairable, () => props.vendors], () => {
+      const key = props.addPick?.st.vendor
+      if (key && (!stack.value || !pickable(key))) props.addPick.close()
+    })
+    onBeforeUnmount(() => props.addPick?.close())
     const pickLabel = computed(() => props.vendors.find(v => v.key === props.addPick?.st.vendor)?.label ?? '')
     const addClick = (b, v) => { if (b.event === 'pick') props.addPick.open(v.key); else emit(b.event, v.key) }
     const choose = kind => props.addPick.choose(vendor => emit(kind === 'pc' ? 'add-pc' : 'add', vendor))
