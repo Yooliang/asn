@@ -23,4 +23,6 @@ export const capsWeb = Object.freeze({
   storeUpdate: false,
   touchKeyboard: false,
   perfTrace: false,
+  notifySound: true,
+  browserNotify: true,
 })

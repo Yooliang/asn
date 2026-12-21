@@ -1,6 +1,7 @@
 import { desktopAccountAuthApi, mobileAccountAuthApi, mobileLaunchApi, mobileModelsApi, mobileOpsApi, mobilePhotoApi, mobileRoomApi, photoApi, relayApi, remoteInputApi, remoteViewApi, roomApi, siteApi, transport as desktopRelay } from '../lib/core/tauri.mjs'
 import { mobileRemoteInputApi, mobileRemoteViewApi } from '../lib/mobile/mobile-remote-view.mjs'
 import { androidBridge } from './android-bridge.mjs'
+import { webUnsupportedError } from '../lib/web/web-host.mjs'
 import { createPhonePhotoApi } from '../pages/list/phone-photo.mjs'
 
 export const TRANSPORT_METHODS = Object.freeze({
@@ -27,13 +28,25 @@ export const DESKTOP_ONLY_METHODS = Object.freeze({
   chatBar: ['subagentsQuery', 'tasksQuery', 'modelSwitchQuery', 'modelSwitchRun', 'claudeTakeoverQuery', 'claudeTakeoverRun', 'partnerRepo', 'partnerUsageSince', 'partnerOp', 'partnerOps', 'partnerArchive', 'authStatus', 'launchers', 'agentModels', 'piModels', 'selfWindowRegister', 'selfWindowDefault'],
 })
 
+const unsupportedGroup = names => Object.freeze(Object.fromEntries(names.map(name => [name, async () => { throw webUnsupportedError() }])))
+const unsupportedSet = Object.freeze({
+  remoteView: unsupportedGroup(TRANSPORT_METHODS.remoteView),
+  remoteInput: unsupportedGroup(TRANSPORT_METHODS.remoteInput),
+  partnerOps: unsupportedGroup(TRANSPORT_METHODS.partnerOps),
+  launch: unsupportedGroup(TRANSPORT_METHODS.launch),
+  models: unsupportedGroup(TRANSPORT_METHODS.models),
+  site: unsupportedGroup(TRANSPORT_METHODS.site),
+  rooms: unsupportedGroup(TRANSPORT_METHODS.rooms),
+  accountAuth: unsupportedGroup(TRANSPORT_METHODS.accountAuth),
+  photo: unsupportedGroup(TRANSPORT_METHODS.photo),
+})
+
 export const DEFAULT_IMPLS = Object.freeze({
   desktop: Object.freeze({ relay: desktopRelay, remoteView: remoteViewApi, remoteInput: remoteInputApi, partnerOps: desktopRelay, launch: desktopRelay, models: desktopRelay, site: siteApi, rooms: roomApi, accountAuth: desktopAccountAuthApi, photo: photoApi, desktopOnly:Object.freeze({ launchSetup: desktopRelay, localTerm: desktopRelay, partnerNotice: desktopRelay, piLocal: desktopRelay, deskAsk: desktopRelay, taskManager: desktopRelay, accountSwitch: desktopRelay, chatBar: desktopRelay }) }),
   phone: Object.freeze({ relay: relayApi, remoteView: mobileRemoteViewApi, remoteInput: mobileRemoteInputApi, partnerOps: mobileOpsApi, launch: mobileLaunchApi, models: mobileModelsApi, site: siteApi, rooms: mobileRoomApi, accountAuth: mobileAccountAuthApi, photo: createPhonePhotoApi({ phone: mobilePhotoApi, bridge: androidBridge(globalThis), log: m => console.info('[ASN]', m) }) }),
-  web: null,
+  web: Object.freeze({ relay: relayApi, ...unsupportedSet }),
 })
 
-/** 這張能力表要用哪一種傳輸：有電腦視窗＝desktop；有本人確認用的生物辨識（只有手機外殼）＝phone；都沒有＝web */
 export function transportKindOf(caps) {
   if (caps?.desktopWindow === true) return 'desktop'
   if (caps?.biometric === true) return 'phone'
@@ -51,7 +64,7 @@ export function missingMethods(set) {
 export function transportsFor(caps, impls = DEFAULT_IMPLS) {
   const kind = transportKindOf(caps)
   const set = impls[kind]
-  if (!set) throw new Error(`這個平台（${kind}）的傳輸還沒做，現在只有電腦與手機`)
+  if (!set) throw new Error(`這個平台（${kind}）的傳輸還沒做`)
   const miss = missingMethods(set)
   if (kind === 'desktop') miss.push(...missingDesktopOnly(set))
   if (miss.length) throw new Error(`${kind} 傳輸缺少方法：${miss.join('、')}`)
