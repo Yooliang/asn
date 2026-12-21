@@ -1,10 +1,11 @@
 import { execFileSync } from 'node:child_process'
 import { isMainScript, repoRoot } from '../build/lib/root.mjs'
 import { compareVersions } from './auto_publish_core.mjs'
+import { PACKS_PER_RELEASE, packCounts } from '../site_console/collector/pack-rule.mjs'
 import { ensureCommit, isTestCiOrDoc, recordedState, remoteTags, SIDES } from './deploy_record.mjs'
 import { DEFAULT_REPO, parentCheckProblems, TAG_RE } from './tag_check.mjs'
 
-export const PACKS_PER_RELEASE = 5
+export { PACKS_PER_RELEASE, packCounts }
 export const PACKS_NO_WAIT_ABOVE = 8
 export const MIN_RELEASE_GAP_MS = 2 * 60 * 60 * 1000
 export const CUT_WINDOW = 15
@@ -12,8 +13,6 @@ export const STOP_LABEL = '停發版'
 export const BACKEND_PATHS = Object.values(SIDES).map(side => side.dir)
 const PACK_SUBJECT = /^Merge pull request #(\d+) from [^/\s]+\/pack\//
 const BACKEND_OK = new Set(['none', 'deployed'])
-
-export const packCounts = pack => pack.files.some(f => !isTestCiOrDoc(f))
 
 const numbers = list => list.map(n => `#${n}`).join('、')
 const check = (name, state, text) => ({ name, state, text })
