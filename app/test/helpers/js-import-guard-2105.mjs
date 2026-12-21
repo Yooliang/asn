@@ -320,6 +320,7 @@ export const stripHtmlComments = (text, maskCss) => {
   return parts.join('')
 }
 export const stripCodeComments = (text, maskCss) => /^\s*</.test(text) ? stripHtmlComments(text, maskCss) : stripJsComments(text)
+export const cssUnescape = text => text.replace(/\\([0-9a-fA-F]{1,6}[ \t\n\r\f]?|.)/g, (_, esc) => /^[0-9a-fA-F]/.test(esc) ? String.fromCodePoint(parseInt(esc, 16)) : esc)
 export const boundNames = tokens => {
   const bound = new Set(), value = i => tokens[i]?.value, kind = i => tokens[i]?.kind
   const matching = start => {
