@@ -14,3 +14,8 @@ export const framed = (code, { width = 900, extra = {} } = {}) => {
   const post = (data, { source = parent, origin = PREVIEW_ORIGIN } = {}) => handlers.forEach(run => run({ data, source, origin }))
   return { window, post }
 }
+
+export const aroundHost = (base, extra = {}) => {
+  const around = []
+  return { __TAURI__: { core: { invoke: (cmd, args) => around.reduce((next, run) => (c, a) => run(c, a, next), base)(cmd, args) } }, __smokeAround: around, ...extra }
+}
