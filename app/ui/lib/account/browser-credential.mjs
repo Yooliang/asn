@@ -44,6 +44,7 @@ export function createCredentialStore({ storage = undefined, now = () => Date.no
       if (t - touched < TOUCH_EVERY_MS) return
       const c = read(storage)
       if (!c) return
+      if (expiredReason(c, t)) { removeLocal(CREDENTIAL_KEY, storage); touched = 0; return }
       touched = t
       setLocal(CREDENTIAL_KEY, JSON.stringify({ ...c, lastUsedAt: t }), storage)
     },

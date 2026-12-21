@@ -43,6 +43,19 @@ test('#4400 使用會把閒置時間往後推，一分鐘內不重複寫入；�
   assert.equal(JSON.parse(storage.getItem(C.CREDENTIAL_KEY)).loginAt, 0)
 })
 
+test('#4400 放了超過期限的分頁，第一次點下去先 touch 也不能把過期的憑證續命：load 回未登入、存放處清掉', () => {
+  for (const [warm, at] of [[false, C.IDLE_MAX_MS + 1000], [true, C.LOGIN_MAX_MS + 1000]]) {
+    const storage = memory(), k = clock(0)
+    const s = C.createCredentialStore({ storage, now: k.now })
+    s.save(tokens({ access: 'a1' }))
+    if (warm) { for (let d = 1; d <= 13; d++) { k.set(d * DAY); s.touch() } }
+    k.set(at)
+    s.touch()
+    assert.equal(storage.has(C.CREDENTIAL_KEY), false, String(warm))
+    assert.equal(s.load(), null, String(warm))
+  }
+})
+
 test('#4400 登出清掉；格式壞掉的存檔當未登入並清掉', () => {
   const storage = memory(), k = clock(0)
   const s = C.createCredentialStore({ storage, now: k.now })
