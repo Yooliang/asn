@@ -7,7 +7,7 @@ import { createWebHost } from './web-host.mjs'
 import { createSiteReleases } from './web-site.mjs'
 import { createWebServices } from './web-services.mjs'
 import { createWebLogin } from './web-login.mjs'
-import { browserPage } from './web-page.mjs'
+import { browserPage } from '../../shells/web-page.mjs'
 
 const hooks = {}
 const backend = createBackend({ base: config.RELAY_URL, session: webSession, prepare: () => hooks.login?.prepare(), onSignedOut: () => hooks.login?.expireFromBackend() })
