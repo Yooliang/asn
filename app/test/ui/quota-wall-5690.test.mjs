@@ -367,3 +367,12 @@ test('#5690 窄版標題列：設備／帳號切換搬進標題列，額度牆�
   assert.match(read('ui/pages/list/use-quota-wall.mjs'), /bindSheetBack\(\{ record: 'quota-wall'/)
   assert.match(read('ui/parts/quota-wall-drawer.mjs'), /<asn-dialog [^>]*layout="stack"/)
 })
+
+test('#5690 樣式：復古外觀預設藏起 .lic，兩顆圖示鈕要自己放行；窄版的頁面軌道有位移，抽屜要靠頁面內定位；寬欄標題列把鈕推到右側；格子等高', () => {
+  const css = read('ui/parts/quota-wall.css')
+  assert.match(css, /\.asn-icon-seg \.asn-iseg \.lic\{display:inline-block/)
+  assert.match(css, /\.nsw-pager \.nf-host\{position:relative\}/)
+  assert.match(css, /\.nsw-pager \.m-ops:has\(> \.asn-qdrawer\)\{position:absolute\}/)
+  assert.match(css, /\.panel-hbar\{[^}]*justify-content:flex-end/)
+  assert.match(css, /\.asn-qwall-grid li\{[^}]*display:flex/)
+})
