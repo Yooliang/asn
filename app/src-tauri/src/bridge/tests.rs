@@ -66,46 +66,32 @@ struct FState {
     mux_notices: Vec<Value>,
     mux_notice_status: u16,
     mux_notice_notify: String,
-    /// 接回結果通知（mux_resume_notice）收到的請求；mux_resume_status 不為 0 就回這個狀態碼（模擬舊後台沒這個動作）
     mux_resume_notices: Vec<Value>,
     mux_resume_status: u16,
-    /// 不為 0：ack 回這個狀態碼，信不算 ack
     ack_status: u16,
-    /// 假後台回的 notify（空字串＝sent）
     wait_notice_notify: String,
     misroute_status: u16,
-    /// 寄件匣壞檔通知（outbox_bad_notice）收到的請求；outbox_bad_status 不為 0 就回這個狀態碼（模擬舊後台沒這個動作或壞了）
     outbox_bad_notices: Vec<Value>,
     outbox_bad_status: u16,
-    /// 接下來 N 次 outbox_bad_notice 回 503（之後照 outbox_bad_status／成功）
     outbox_bad_fail_n: usize,
-    /// 寄信（send）收到的每一次請求（含失敗的）
+    no_plugin_notices: Vec<Value>,
+    no_plugin_status: u16,
     send_attempts: Vec<Value>,
-    /// 接下來 N 次 send 回 send_fail_code（0＝503）；send_fail_store＝失敗前其實已收下（模擬回應在路上掉了）
     send_fail_n: usize,
     send_fail_code: u16,
-    /// send 失敗時回的錯誤碼（空字串＝gateway）
     send_fail_err: String,
     send_fail_store: bool,
-    /// 依 client_id 去重（同 client_id 第二次回 200 duplicate，不再多一封）
     send_dedupe: bool,
     seen_cids: Vec<String>,
-    /// 帶附件的 send 回 400 bad_attachment；send_missing＝200 並附 attachments_missing
     send_attach_bad: bool,
     send_missing: bool,
-    /// 開了才認得 bridge_notice（預設 404，舊行為）
     bridge_notice_on: bool,
     bridge_notices: Vec<Value>,
-    /// 接下來 N 次 bridge_notice 回 503（模擬通知寄不出去）
     notice_fail_n: usize,
-    /// 開了：send 收下之後回應只送一半就斷線（回應讀到一半斷了）
     send_truncate: bool,
-    /// 寄信請求收到後先等這麼久（毫秒）才回，模擬半通的網路（#1249 第 6 條）
     send_delay_ms: u64,
-    /// 系統告警（system_alert，#2440）收到的每一次請求；sys_alert_script 依序回（狀態碼, 錯誤碼），用完了就回 200
     sys_alerts: Vec<Value>,
     sys_alert_script: std::collections::VecDeque<(u16, String)>,
-    /// 不為 0：第 N 次（含）以後的 system_alert 請求先卡 3 秒才回（模擬送到一半程式被關掉）
     sys_alert_stall_from: usize,
 }
 
@@ -391,7 +377,7 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
                 }
             }
         }
-        "partner_claim" => claim_it::answer(&mut s.claims, body), "list" if s.list_resp.is_some() => (200, s.list_resp.clone().unwrap_or_default()), _ => (404, json!({"error": "not_found"})),
+        "partner_claim" => claim_it::answer(&mut s.claims, body), "no_plugin_notice" => { s.no_plugin_notices.push(body); if s.no_plugin_status != 0 { (s.no_plugin_status, json!({"error": "x"})) } else { (200, json!({"ok": true, "notify": "sent"})) } } "list" if s.list_resp.is_some() => (200, s.list_resp.clone().unwrap_or_default()), _ => (404, json!({"error": "not_found"})),
     };
     drop(s);
     (code, out, action)
@@ -499,15 +485,11 @@ fn cfg(work: &std::path::Path, sessions: &std::path::Path) -> Config {
 
 fn new_core(fr: &FakeRelay, work: &std::path::Path, sessions: &std::path::Path, sink: Arc<FakeSink>, now: u64) -> Core {
     let relay = Arc::new(Relay::new(fr.url.clone(), "fake-test-key".into(), "T".into(), "T-ASN".into()));
-    // 假的「程序還活著」：pid 99999 以上視為已死
     let alive: Arc<dyn Fn(u32) -> bool + Send + Sync> = Arc::new(|p| p < 90_000);
     let mut c = Core::new(cfg(work, sessions), relay, sink, NONCE, Arc::new(BridgeLog::new(None)), alive, now);
-    // 假的「程序建立時間」：固定用程序編號當值（同一個程序）。不假造的話會去查這台機器上真的同號 PID，
-    // CI（Linux 讀 /proc）剛好有 5100 之類的行程時，session 檔的 startedAt（T0）比它早，視窗就被當成 pid 重用而排除。
-    // 要測 pid 重用的測試自己再 set_created（例如 self_pull_it、這個檔裡 pid 5002 那條）
     c.set_created(Arc::new(|p| Some(u64::from(p))));
-    // 假的「視窗是不是系統管理員身分開的」：一律不是（不去查這台機器上真的同號程序）；要測的測試自己再 set_elevated_check
     c.set_elevated_check(Arc::new(|_| false));
+    c.quota_jitter = Arc::new(|| 0);
     c
 }
 
@@ -2836,28 +2818,26 @@ mod reply_fail_it;
 mod aegis_it;
 mod engines_it;
 mod pi_it;
-mod quota_it;
+mod quota_it; mod quota_jitter_1938_it;
 mod exact_it;
 mod e2e_real;
 mod gate_it;
 mod rotate_it; mod forward_full_it; mod forward_short_it; mod forward_norm_it; mod forward_fail_it; mod forward_exact_default_it; mod forward_reselftest_it; mod forward_notapplied_it;
-mod mux_it; mod claude_dirs_it;
+mod mux_it; mod claude_dirs_it; mod presence_it;
 mod wait_it;
-mod stuck_prompt_it; mod auto_continue_it; mod owner_submit_it;// 卡住通知、換帳號自動選（#2725）
+mod stuck_prompt_it; mod auto_continue_it; mod owner_submit_it; mod no_plugin_hint_it; mod no_plugin_notice_it;
 mod respond_it;
 mod rooms_launch; mod headless_handoff_it;
 mod self_pull_it;
 mod elevated_it;
 mod awaiting_it; mod wake_mode_4814;
-mod rename_it; mod bell_pull_4927_it;
+mod rename_it; mod bell_pull_4927_it; mod roster_changed_3029_it;
 mod name_gate_it;
 mod directory_snapshot_it;
-mod close_known_it; mod identity_it; mod claim_it; mod reply_same_name_it; mod pending_unbound_it; mod corrlog_header_it; mod room_notice_absent_it; mod keyless_fill_it; mod launch_partner_id_it; mod launch_cancel_3891_it; mod rekey_followup_it; mod launch_guard_it; mod hold_forwards_it; mod launcher_reply_it;
+mod close_known_it; mod acp_admin_lazy_3952_it; mod identity_it; mod claim_it; mod reply_same_name_it; mod pending_unbound_it; mod corrlog_header_it; mod room_notice_absent_it; mod keyless_fill_it; mod launch_partner_id_it; mod launch_cancel_3891_it; mod rekey_followup_it; mod launch_guard_it; mod hold_forwards_it; mod launcher_reply_it; mod owner_replied_mark_it;
 
 
-// ---- 信箱行頭堵塞（寄給別人的新信被一整頁「橋不處理」的舊信擋在後面）----------------------------------------
 
-/// 寄給指定視窗的信 from..to（連續編號）
 fn put_many(fr: &FakeRelay, from: u32, to: u32, window: &str) {
     for n in from..to {
         fr.put(mail(n, json!({"to_agent": window})));

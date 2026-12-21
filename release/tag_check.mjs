@@ -109,6 +109,7 @@ export function checkTag({ tag, files, git, prefix = 'v', gh, repo }) {
     'app/src-tauri/Cargo.lock（asn 套件）': cargoLockVersion(files.cargoLock),
     'app/src-tauri/Cargo.toml': cargoTomlVersion(files.cargoToml),
     'app/src-tauri/tauri.conf.json': jsonVersion(files.tauriConf),
+    'plugins/claude-mod/.claude-plugin/plugin.json': jsonVersion(files.pluginJson),
   }
   for (const [name, v] of Object.entries(found)) {
     if (v === null) problems.push(`讀不到 ${name} 的版本`)
@@ -151,9 +152,10 @@ export function main(argv = process.argv.slice(2), env = process.env, {
   const tag = (argv[0] && !argv[0].startsWith('--') ? argv[0] : undefined) ?? env.GITHUB_REF_NAME
   const base = 'app'
   const rd = rel => { try { return readFile(path.join(base, rel)) } catch { return '' } }
+  const rdRoot = rel => { try { return readFile(rel) } catch { return '' } }
   const files = {
     packageJson: rd('package.json'), cargoLock: rd('src-tauri/Cargo.lock'), cargoToml: rd('src-tauri/Cargo.toml'),
-    tauriConf: rd('src-tauri/tauri.conf.json'), changelog: rd('CHANGELOG.md'),
+    tauriConf: rd('src-tauri/tauri.conf.json'), pluginJson: rdRoot('plugins/claude-mod/.claude-plugin/plugin.json'), changelog: rd('CHANGELOG.md'),
   }
   const onRef = (t, ref) => { try { run(['merge-base', '--is-ancestor', `${t}^{commit}`, ref]); return true } catch { return false } }
   const mainHits = new Map()

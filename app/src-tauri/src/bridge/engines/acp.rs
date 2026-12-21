@@ -259,6 +259,7 @@ impl Driver for AcpDriver {
             self.touch();
             let prompt = client.prompt(&sid, &text, max_ms + 5000);
             tokio::pin!(prompt);
+            let mut too_long = false;
             let result = loop {
                 let last = self.sh.last_activity.load(Ordering::SeqCst);
                 let wake = (last + timeout_ms).min(started + max_ms);
@@ -267,7 +268,8 @@ impl Driver for AcpDriver {
                     r = &mut prompt => break Some(r),
                     _ = tokio::time::sleep(std::time::Duration::from_millis(wait)) => {
                         let (n, last) = (now_ms(), self.sh.last_activity.load(Ordering::SeqCst));
-                        if n >= started + max_ms || n >= last + timeout_ms { break None }
+                        if n >= started + max_ms { too_long = true; break None }
+                        if n >= last + timeout_ms { break None }
                     }
                 }
             };
@@ -276,7 +278,7 @@ impl Driver for AcpDriver {
                 None => {
                     client.cancel(&sid);
                     client.stop();
-                    Err(WorkerError::new("timeout", crate::err_code::TIMED_OUT))
+                    Err(WorkerError::new(if too_long { "turn-too-long" } else { "timeout" }, crate::err_code::TIMED_OUT))
                 }
                 Some(Err(e)) => {
                     if self.sh.stopped.load(Ordering::SeqCst) {
@@ -310,15 +312,10 @@ pub struct AcpEngine {
     ctx: EngineCtx,
     approvals: Arc<Approvals>,
     make_driver: MakeDriver,
-    /// 以固定編號鍵認人（#2479）；名字只拿來顯示、當收件地址與擋撞名
     workers: Arc<Mutex<Vec<Slot>>>,
-    /// 帳本（start 時才開）；接手要用同一份存對話編號
-    store: Mutex<Option<Arc<Store>>>,
-    /// 消化「開新夥伴」請求用的本機環境（啟動設定、指令是否存在）；測試換成假的
-    queue_env: Mutex<Arc<dyn super::partner_queue::QueueEnv>>,
-    /// 同一時間只有一輪在消化請求
+    store: Arc<Mutex<Option<Arc<Store>>>>,
+    queue_env: Arc<Mutex<Arc<dyn super::partner_queue::QueueEnv>>>,
     queue_busy: Mutex<()>,
-    /// 開機時沒讀到的名冊（被占用等）：之後每輪輪詢再讀一次，讀到了才建回裡面的工作者
     roster_retry: Mutex<RosterRetry>,
 }
 
@@ -343,8 +340,8 @@ impl AcpEngine {
             approvals: Approvals::new(),
             make_driver: make_driver.unwrap_or_else(default_make_driver),
             workers: Arc::new(Mutex::new(vec![])),
-            store: Mutex::new(None),
-            queue_env: Mutex::new(env),
+            store: Arc::new(Mutex::new(None)),
+            queue_env: Arc::new(Mutex::new(env)),
             queue_busy: Mutex::new(()),
             roster_retry: Mutex::new(RosterRetry::default()),
         }
@@ -474,7 +471,7 @@ impl AcpEngine {
             }
         }
         if changed {
-            let _ = self.ctx.events.send(EngineEvent::RosterChanged);
+            let _ = self.ctx.events.send(EngineEvent::RosterChanged("acp"));
         }
     }
 
@@ -658,33 +655,34 @@ impl Engine for AcpEngine {
             return Ok(0);
         }
         let loaded = self.load_new_workers(&filled);
-        // 送不出去＝接收端（橋）已經不在了，沒人需要被通知
-        let _ = self.ctx.events.send(EngineEvent::RosterChanged);
+        let _ = self.ctx.events.send(EngineEvent::RosterChanged("acp"));
         loaded?;
         Ok(filled.len())
     }
 
     fn acp_admin(&self) -> Option<Arc<dyn super::acp_admin::AcpAdmin>> {
-        let store = self.store.lock().unwrap().clone();
-        let adopt = store.map(|store| {
-            let (ctx, approvals, make_driver) = (self.ctx.clone(), self.approvals.clone(), self.make_driver.clone());
-            super::acp_admin::AdoptEnv {
+        let (store_cell, queue_env) = (self.store.clone(), self.queue_env.clone());
+        let (ctx, approvals, make_driver) = (self.ctx.clone(), self.approvals.clone(), self.make_driver.clone());
+        let adopt: super::acp_admin::AdoptSource = Arc::new(move || {
+            let store = store_cell.lock().unwrap().clone()?;
+            let (ctx, approvals, make_driver) = (ctx.clone(), approvals.clone(), make_driver.clone());
+            Some(super::acp_admin::AdoptEnv {
                 make: Arc::new({
-                    let store = store.clone();
+                    let (store, ctx, approvals, make_driver) = (store.clone(), ctx.clone(), approvals.clone(), make_driver.clone());
                     move |cfg| make_worker_with(&ctx, &approvals, &make_driver, cfg, store.clone(), false)
                 }),
                 store,
-                file: self.ctx.work_dir.join(ADOPTED_FILE),
-                events: self.ctx.events.clone(),
+                file: ctx.work_dir.join(ADOPTED_FILE),
+                events: ctx.events.clone(),
                 wait_ms: super::acp_admin::ADOPT_WAIT_MS,
                 base: {
-                    let (env, work_dir) = (self.queue_env.lock().unwrap().clone(), self.ctx.work_dir.clone());
+                    let (env, work_dir) = (queue_env.lock().unwrap().clone(), ctx.work_dir.clone());
                     Arc::new(move |cwd: &str| {
                         let req = super::partner_queue::Req { profile: "grok".into(), name: super::grok_adopt::worker_name(cwd, ""), cwd: cwd.to_string(), model: None };
                         super::partner_queue::build_cfg(&*env, &req, &work_dir).map_err(|e| format!("這台電腦沒有現成的 Grok 內建通道工作者，改用「開新夥伴」的 grok 設定也開不起來：{e}"))
                     })
                 },
-            }
+            })
         });
         let wd = &self.ctx.work_dir;
         Some(Arc::new(super::acp_admin::AcpAdminImpl {
@@ -694,6 +692,7 @@ impl Engine for AcpEngine {
             partners_file: wd.join(super::partner_queue::PARTNERS_FILE),
             adopted_file: wd.join(ADOPTED_FILE),
             renames_file: wd.join(super::acp_renames::RENAMES_FILE),
+            agents_file: self.ctx.agents_file.clone(),
             events: self.ctx.events.clone(),
         }))
     }

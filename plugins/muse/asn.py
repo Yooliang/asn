@@ -16,13 +16,14 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
 DEFAULT_RELAY_URL = "https://relay.myasn.app"
+ASN_VERSION = "0.3.52"
 USER_AGENT = "asn-client/1"
 LEGACY_RELAY_URL = "https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay"
 _migration_notice_printed = False
 OFFICIAL_RELAY_HOSTS = frozenset(
     urllib.parse.urlparse(url).hostname
     for url in (DEFAULT_RELAY_URL, LEGACY_RELAY_URL))
-DEFAULT_PUBLIC_CONFIG_URL = "https://asnmessenger.web.app/link/config.mjs"
+DEFAULT_PUBLIC_CONFIG_URL = "https://relay.myasn.app/link/config.mjs"
 DEFAULT_DYNAMIC_CREDENTIALS_DIR = "/opt/muse/skills/custom-connector-setup/bin"
 SECRET_CONFIG_FIELDS = {"relay_key", "api_key", "key", "token", "password", "cookie", "bell_topic"}
 REDACTED_FIELDS = {"bell_topic", "relay_key", "api_key", "x-relay-key", "anon_key"}
@@ -432,6 +433,21 @@ def merge_detail(presence_detail, other_detail):
 
 
 
+def build_presence_body(config, name, roster_status, latest_version=None):
+    platform_name = {"linux": "linux", "windows": "windows", "win32": "windows",
+                     "macos": "macos", "darwin": "macos"}.get(config.resolved_platform())
+    body = {"window_name": str(name)[:40], "version": ASN_VERSION,
+            "status": {"busy": "busy", "waiting": "away"}.get(roster_status, "online"),
+            "kind": "muse", "caps": {"cloud_presence": 1}}
+    if platform_name:
+        body["platform"] = platform_name
+    latest = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", latest_version or "")
+    if latest:
+        body["update_state"] = ("available" if tuple(map(int, latest.groups()))
+                                > tuple(map(int, ASN_VERSION.split("."))) else "current")
+    return body
+
+
 def build_parser(config):
     parser = argparse.ArgumentParser(prog="asn.py")
     parser.add_argument("--config", default=None)
@@ -490,6 +506,21 @@ def build_parser(config):
     return parser
 
 
+def quota_note(out):
+    q = out.get("recipient_quota") if isinstance(out, dict) else None
+    if not isinstance(q, dict) or q.get("state") != "exhausted":
+        return None
+    base = "這封信已寄出，但對方額度可能不夠、已經停止回應。"
+    at = q.get("resets_at")
+    if isinstance(at, str):
+        try:
+            when = datetime.fromisoformat(at.replace("Z", "+00:00")).astimezone(timezone(timedelta(hours=8)))
+            return base + "預計台北時間 " + f"{when.year}/{when.month}/{when.day} {when:%H:%M:%S}" + " 重置。"
+        except ValueError:
+            pass
+    return base
+
+
 def emit(status, result):
     print(json.dumps({"status": status, "result": sanitize(result)}, ensure_ascii=False))
     return 0 if status < 400 else 1
@@ -531,6 +562,9 @@ def main(argv=None):
                 body["attachment_ids"] = ids
                 body["body"] = "\n".join(labels) + "\n" + body["body"]
             status, out = api("send", method="POST", body=body, config=config)
+            note = quota_note(out)
+            if note and isinstance(out, dict):
+                out = {**out, "note": note}
         elif args.cmd in ("roster", "presence"):
             if args.cmd == "presence":
                 if args.state == "waiting" and not args.detail:
@@ -554,6 +588,14 @@ def main(argv=None):
                 agent["detail"] = detail
             status, out = api("roster", method="POST", config=config,
                               body={"agents": [agent], "platform": config.resolved_platform()})
+            try:
+                presence_status, _ = api(
+                    "asn_presence", method="POST", config=config,
+                    body=build_presence_body(config, agent["name"], agent["status"]))
+            except Exception:
+                presence_status = 0
+            if isinstance(out, dict):
+                out = {**out, "asn_presence_status": presence_status}
             if args.cmd == "presence" and isinstance(out, dict):
                 out = {**out, "presence": presence}
         elif args.cmd == "room_read":

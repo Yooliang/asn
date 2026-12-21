@@ -108,6 +108,8 @@ class ConfigTest(unittest.TestCase):
 
     def test_4528_default_and_stored_legacy_relay_url_migrate(self):
         self.assertEqual("https://relay.myasn.app", asn.load_config(env={}).relay_url)
+        self.assertEqual("https://relay.myasn.app/link/config.mjs",
+                         asn.load_config(env={}).public_config_url)
         legacy = "https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay"
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
@@ -322,15 +324,40 @@ class PresenceTest(unittest.TestCase):
             asn.write_presence(config, "busy", detail="審查 PR")
             sent = {}
             def fake_api(action, method="GET", body=None, query="", config=None):
-                sent.update(body or {})
+                sent[action] = body or {}
                 return 200, {"ok": True, "count": 1}
             with mock.patch.object(asn, "load_config", return_value=config), \
                     mock.patch.object(asn, "api", side_effect=fake_api), \
                     contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(0, asn.main(["roster", "--detail", "免費週額度已用 36%"]))
-            agent = sent["agents"][0]
+            agent = sent["roster"]["agents"][0]
             self.assertEqual("busy", agent["status"])
             self.assertEqual("審查 PR・免費週額度已用 36%", agent["detail"])
+            presence = sent["asn_presence"]
+            self.assertEqual("muse", presence["kind"])
+            self.assertEqual(asn.ASN_VERSION, presence["version"])
+            self.assertEqual("busy", presence["status"])
+            self.assertNotIn("update_state", presence)
+
+
+class AsnPresenceBodyTest(unittest.TestCase):
+    def test_status_mapping_and_update_state_only_when_known(self):
+        config = asn.load_config(env={"ASN_AGENT_NAME": "夥伴甲", "ASN_PLATFORM": "linux"})
+        body = asn.build_presence_body(config, "夥伴甲", "waiting")
+        self.assertEqual("away", body["status"])
+        self.assertEqual("linux", body["platform"])
+        self.assertEqual({"cloud_presence": 1}, body["caps"])
+        self.assertNotIn("update_state", body)
+        newer = asn.build_presence_body(config, "夥伴甲", "idle",
+                                        latest_version="99.0.0")
+        self.assertEqual("available", newer["update_state"])
+        self.assertEqual("online", newer["status"])
+        same = asn.build_presence_body(config, "夥伴甲", "idle",
+                                       latest_version=asn.ASN_VERSION)
+        self.assertEqual("current", same["update_state"])
+        bad = asn.build_presence_body(config, "夥伴甲", "idle",
+                                      latest_version="not-a-version")
+        self.assertNotIn("update_state", bad)
 
 
 class AttachmentTest(unittest.TestCase):
@@ -1056,6 +1083,21 @@ class InboxReaderTest(unittest.TestCase):
             self.assertNotIn("不該出現", text)
             self.assertEqual([{"name": None, "mime": "image/webp", "bytes": 10}],
                              data["result"]["messages"][0]["attachments"])
+
+
+class RecipientQuotaNoteTest(unittest.TestCase):
+    def test_only_exhausted_prints_note_with_taipei_reset(self):
+        ex = {"id": "m1", "recipient_quota": {"state": "exhausted", "window": "five_hour",
+                                              "resets_at": "2026-12-19T10:30:00Z", "read_at": None}}
+        note = asn.quota_note(ex)
+        self.assertIn("這封信已寄出，但對方額度可能不夠、已經停止回應", note)
+        self.assertIn("2026/12/19 18:30:00", note)
+        bare = {"id": "m1", "recipient_quota": {"state": "exhausted", "resets_at": None}}
+        self.assertNotIn("重置", asn.quota_note(bare))
+        for q in ({"state": "ok"}, {"state": "stale"}, {"state": "unknown"}):
+            self.assertIsNone(asn.quota_note({"id": "m1", "recipient_quota": q}))
+        self.assertIsNone(asn.quota_note({"id": "m1"}))
+        self.assertIsNone(asn.quota_note("x"))
 
 
 if __name__ == "__main__":

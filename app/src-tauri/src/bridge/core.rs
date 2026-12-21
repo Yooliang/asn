@@ -40,6 +40,7 @@ mod quota;
 pub(crate) mod dev_prefix;
 mod selftest;
 mod mux_notice;
+mod no_plugin_notice;
 mod compact_notice;
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
@@ -319,23 +320,15 @@ impl SenderKey {
     }
 }
 
-/// 額度用完時最多扣住幾封個人信；超過的信不收（不 ack，留在伺服器下次再拉）。
-/// 比信箱一頁（INBOX_PAGE）少 10 封：扣住的信不 ack 會一直排在信箱最前面，不留空位整頁會被它們占滿
 const QUOTA_MAIL_MAX: usize = INBOX_PAGE - 10;
-/// 額度用完時最多扣住幾則群組訊息（群組在伺服器端、靠游標讀，不占信箱）
 const QUOTA_ROOM_MAX: usize = 200;
-/// 額度重置時間加的緩衝（毫秒）
 const QUOTA_MARGIN_MS: u64 = 60_000;
-/// 讀不到重置時間（或值不可信）時，多久後再試；扣住期間的試送也是每隔這麼久一次（毫秒）
+const QUOTA_JITTER_MAX_MS: u64 = 60_000;
 const QUOTA_RETRY_MS: u64 = 3_600_000;
-/// 收發室登入失效時第一次試送提早到這麼久之後（之後才每小時一次）：能很快發現已經好了，也讓登入失效偵測看得到第二筆
 const AUTH_FIRST_PROBE_MS: u64 = 300_000;
-/// 重開前已開始處理的通道信，重送時附在內文前（「（收發室）」開頭：內文行首的同樣字樣會被跳脫）
 const CHANNEL_RESEND_NOTE: &str = "（收發室）這封因收發室重開重送，上一輪可能做到一半，先確認現況再動手。";
-/// 重送一次還是沒做完
 const CHANNEL_GIVE_UP: &str = "收發室重開時這封信沒有處理完，已重送一次仍沒做完。上一輪可能做到一半，請確認現況後再寄";
 
-/// 額度用完而扣住的個人信（內文只在記憶體；重啟後靠重新拉到的同一封補回）
 struct HeldItem {
     mail: Mail,
     raw: Option<Value>,
@@ -494,151 +487,84 @@ pub struct Core {
     usage_sent_gen: u64,
     #[cfg_attr(not(all(feature = "gui", desktop)), allow(dead_code))]
     usage_sent_at: u64,
-    /// 後台回報「這幾個視窗名它沒收」（dropped）：上次記過 log 的那一份，同一份不重複記；等 #2503 的通知（roster_notice.rs）合進來再接畫面
     partner_dropped_told: Vec<String>,
-    /// 啟動設定摘要上次記過 log 的那一行（丟了幾筆／沒寫進去），同一句不重複記
     launcher_reply_told: String,
-    /// 這台在後台的設備名（名單查來）與上次查的時間（毫秒，0＝還沒查過）；見 notice_device
     own_device: std::sync::Mutex<(Option<String>, u64)>,
-    /// 這台電腦的外掛狀態從哪裡來（預設讀 claude_mod 的全域狀態；測試可換）
     mod_src: Arc<dyn Fn() -> Option<Value> + Send + Sync>,
-    /// 上次成功回報的外掛狀態（內容, 時間）；沒變化就不重報
     mod_sent: Option<(String, u64)>,
-    /// 名單頂層 used_legacy_env 從哪裡來（正式＝envc 的全域記錄；測試預設給空的，
-    /// 不讓別的測試讀環境時記下的舊名影響名單內容；要驗內容用 set_legacy_env_source 換）
     legacy_src: Arc<dyn Fn() -> Vec<String> + Send + Sync>,
-    /// 上次回報名單時本機 Claude 視窗的指紋與時間（即時監看用）
     roster_fp: Option<String>,
     roster_at: u64,
-    /// 上次成功回報給後台的「允許別台看畫面／在這台打字」兩個開關（沒回報過＝None）。開關一改，下一次即時監看就補報名單
     remote_flags_sent: Option<(bool, bool)>,
-    /// 開關補報連續失敗的次數與最後一次失敗的時間：後台不通時照退避時間再試，不每秒打一次（成功或開關已對上就歸零）
     pub(super) remote_flags_fails: u32,
     remote_flags_fail_at: u64,
-    /// 自動回信模式：已交給 worker、這一輪還沒看到它回報結果（名單 busy 的依據之一）
     respond_open: bool,
-    /// 收發室 worker 一輪只交一封（todo-next-185）：已把一封交給 worker、它這一輪還沒結束（記下交出去的時間）。
-    /// 這段時間再來的信與群組訊息先留著不處理（信留在信箱、群組游標不前進），這一輪結束才收下一封；處理中再送進去的信可能轉交失敗
     fwd_turn_open: Option<u64>,
-    /// 有信或群組訊息因為上面這個先留著；這一輪結束時要馬上再拉一次
     fwd_gated: bool,
-    /// 自動回信模式：上次回報名單時自己視窗的狀態（變了就立刻重報）
     respond_sent: String,
-    /// 0.2 E2／E4（#397）：各夥伴最後一次收到信或被看到在忙的時間（毫秒），名單回報時帶給後台；只存記憶體
     active: HashMap<PartnerId, u64>,
-    /// 收件名同時有兩個以上視窗而留在信箱的信：信件編號 → 第一次說明的時間（#584；只存記憶體）
     dup_held: HashMap<MailId, u64>,
-    /// 收發室 worker 的 Claude 額度用完，到這個時間（毫秒）前不送信給 worker；0＝沒有
     quota_until: u64,
-    /// 扣住的原因是收發室登入失效（最近一次扣住的原因；全部送完才清）：群組訊息重送的延遲說明用
     hold_auth: bool,
-    /// 因登入失效而扣住的個人信編號：重送時延遲說明寫登入失效；信處理完（ack）就清
     held_auth: HashSet<MailId>,
-    /// 這一段扣住從什麼時候算起（毫秒）；偵測到重新登入（登入檔比它新）就提早試送，試送後重新起算
     hold_since: u64,
-    /// 偵測重新登入：給「扣住開始時間」，回登入檔是否比它新；測試預設沒有（絕不讀真實家目錄）
     pub relogin_since: Option<Arc<dyn Fn(u64) -> bool + Send + Sync>>,
-    /// 叫醒帳號回報：因登入失效開始扣住的那一刻叫一次，讓登入失效通知與回報的 login_failed 不等下一輪；測試預設沒有
     pub wake_report: Option<Arc<dyn Fn() + Send + Sync>>,
+    pub quota_jitter: Arc<dyn Fn() -> u64 + Send + Sync>,
     quota_ep: Option<QuotaEpisode>,
-    /// 扣住的個人信（信件編號 → 內文）
     held_items: HashMap<MailId, HeldItem>,
-    /// 已交給 worker、還沒確認的個人信與群組訊息：額度用完時轉成扣住
     fwd_items: HashMap<MailId, HeldItem>,
     fwd_rooms: HashMap<MailId, RoomFwd>,
-    /// 重送中：這則原本收到的時間（轉交文字要加延遲抬頭）
     late_from: Option<u64>,
-    /// 核對轉交對象：送給 worker 還在進行中的訊息（編號 → (目標, 帶編號的全文)），送錯時用同一份重送一次
     fwd_text: HashMap<MailId, (String, String)>,
-    /// 已經因為送錯重送過一次的編號（第二次還是錯就回 Fail）
     misrouted_once: HashSet<MailId>,
-    /// 這封信本身就是收發室通知（編號）：被退時不再發通知
     bounce_notices: HashSet<MailId>,
-    /// 群組訊息轉交失敗的通知冷卻（群組, 收件視窗）→（上次貼的時間, 冷卻中略過幾則）
     room_fail_notices: HashMap<fail_notice::NoticeKey, (u64, u32)>,
-    /// 這個 worker 啟動以來回報失敗幾次
     pub(super) worker_fails: u32,
-    /// 同一種被擋原因連續幾次就換一輪新對話（#2146 ③）：計數與換輪狀態
     pub(super) rotate: rotate::RotateState,
-    /// 已經通知過送錯的編號（每個編號只通知一次）
     misroute_notified: HashSet<MailId>,
-    /// 轉交給 worker 的來信是誰寄的（編號 → 來源）：送錯通知寄件人用；只存記憶體，數量有上限
     fwd_origin: HashMap<MailId, Origin>,
-    /// 最近轉交成功、還沒通知過的信：對方視窗扣住信的通知只有收件人名
     recent_forwards: Vec<held_notice::Forwarded>,
-    /// 通知過「可能卡住」、還沒有結果的信：之後按拒絕或放行時對回去
     held_open: Vec<held_notice::Forwarded>,
-    /// 上次成功回報給後台的 inbox_hold_until（None＝還沒報過；啟動後第一次名單一定報一次，順便清掉上次沒收乾淨的舊值）
     hold_sent: Option<Option<u64>>,
-    /// 上次為了回報收信暫停而重報名單的時間（失敗時不要每個 tick 都重試）
     hold_try_at: u64,
-    /// 超過上限的旗標已經報給後台（每次額度用完只報一次）
     cap_sent: bool,
-    /// 扣住期間下一次試送的時間（毫秒；只存記憶體）
     next_probe_at: u64,
-    /// 試送中的那一封（信件編號或群組訊息編號）；試送時放行額度閘門
     probe_id: Option<String>,
-    /// 連續幾次試送沒等到 worker 的任何回報（收到真的 Quota 事件就歸零）
     probe_misses: u32,
-    /// 這次試送是在暫停時間已過之後才送的
     probe_after_reset: bool,
-    /// 試送前的暫停時間（試送沒回應時要還原，沒回應不是額度用完的證據，不能延長）
     probe_prev_until: u64,
-    /// 扣住過的信第一次收到的時間（信件編號 → 毫秒；ack 才清）：信被重新拉回、再扣住或之後才轉交時，延遲抬頭仍寫第一次收到的時間
     held_first: HashMap<MailId, u64>,
-    /// 夥伴卡在框上：什麼時候該通知本人
     wait_alerts: super::wait_alert::WaitAlerts,
-    /// 通知失敗後，這個時間之前不再試
     wait_retry_at: u64,
-    /// 登入逾時畫面（#1792）：通知過誰、失敗後多久再試
     login_alerts: super::login_alert::LoginAlerts,
     login_retry_at: u64,
-    /// 卡在確認框超過 5 分鐘的保底通知（#2256）：還沒送完的、失敗後多久再試
     stuck_todo: Vec<stuck_prompt_notice::StuckItem>,
     stuck_retry_at: u64,
-    /// 換帳號畫面自動選（#2725）還沒寄出的通知
     auto_notices: auto_continue_notice::AutoNotices,
-    /// 終端服務中斷的通知失敗後，這個時間之前不再試
     mux_notice_retry_at: u64,
     mux_resume_notice_retry_at: u64,
-    /// 「監看看不到終端服務」通知的重試時間
     mux_blind_retry_at: u64,
-    /// 共用終端服務中斷、還沒接回來的夥伴（launch::mux_watch 的狀態檔，每隔幾秒讀一次）：寄給它們的信先留著
+    no_plugin: no_plugin_notice::NoPluginNotice,
     mux_pending: HashSet<PartnerId>,
-    /// 其中確定中斷、還沒接回的（只有這些可以跟寄件人說「服務中斷」）
     mux_lost: HashSet<PartnerId>,
-    /// 確定自己結束的夥伴（監看記的）：不等它接回
     mux_exited: HashSet<PartnerId>,
     mux_pending_at: u64,
-    /// 下次向後台查封存名單的時間（見 core/archive_sync.rs）與查失敗的 log 是否已寫過
     archive_next_at: u64,
     archive_warned: bool,
-    /// 本人剛關掉的視窗：名單更新時還看得到它也不記回認得的夥伴（見 known::JustClosed）
     just_closed: super::known::JustClosed,
-    /// session 檔缺欄位的紀錄已經寫過（每次啟動一次）
     wait_fields_warned: bool,
-    /// 認得的夥伴（#766）：存檔的視窗名單；重開後還沒接回來的夥伴，寄給它的信先留著、群組點名游標不前進
     known: super::known::Known,
-    /// #767：查一個視窗程序是不是 ASN 開的、原本的權限（測試沒有這個）。查過的編號不重查
     pub window_probe: Option<Arc<dyn Fn(u32) -> (bool, Vec<String>) + Send + Sync>>,
     probed: HashMap<u32, (bool, Vec<String>)>,
-    /// 這一次收發室跑著的期間看過的夥伴
     seen_run: HashSet<PartnerId>,
-    /// 從名單消失的夥伴 → 第一次發現不見的時間；消失超過 FORGET_AFTER_MS 才把它的名字從 known 拿掉（見該常數）
     missing: HashMap<PartnerId, u64>,
-    /// 收發室這次起來的時間（毫秒）：等夥伴接回來的寬限期從這裡算
     started_at: u64,
-    /// 正在等接回的夥伴 → 先留著的信編號（每個夥伴最多 AWAIT_MAIL_MAX 封）
     awaiting: HashMap<PartnerId, HashSet<MailId>>,
-    /// 已經告訴過寄件人「先留著」的（寄件人位址, 夥伴代號）：同一次重開每組只說一次。夥伴那一半記代號，改名、互換名字都跟著原本那一位
     awaiting_told: HashSet<(SenderKey, PartnerId)>,
-    /// 先留著的信：編號 → 第一次被先留著的時間（毫秒），送出時在抬頭註明「原本幾點收到」
     await_first: HashMap<MailId, u64>,
-    /// 走原文替換的編號 → 全文雜湊（收到 Sent 時核對已套用紀錄）
     exact_ids: HashMap<MailId, String>,
-    /// 啟動自我測試通過了（見 core/selftest.rs；沒開旗標、沒通過、測不了都是 false）
     exact_verified: bool,
-    /// 自我測試：背景執行緒交回的結果（取走就清空）、有沒有正在跑、下次最早什麼時候再跑、做法（測試時換成假的）
     selftest_slot: Arc<std::sync::Mutex<Option<(Option<String>, forward_selftest::Outcome)>>>,
     selftest_busy: bool,
     selftest_next_at: u64,

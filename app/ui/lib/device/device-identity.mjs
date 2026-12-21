@@ -9,6 +9,7 @@ export const IDENTITY_TEXT = Object.freeze({
   version: 'ASN 版本',
   online: '現在在線',
   noRecord: '沒有紀錄',
+  noVersion: '尚未回報版本',
   firstSeen: date => `第一次見到 ${date}`,
 })
 
@@ -70,14 +71,14 @@ export function deviceIdentity({ node = '', label = '', named = false, platform 
   const T = IDENTITY_TEXT
   const title = named ? label : unnamedClue({ phone, node })
   const pText = PLATFORM_TEXT[String(platform ?? '').toLowerCase()] ?? ''
-  const seenAgo = seenMs && seenMs <= now ? agoText(new Date(seenMs).toISOString(), now) : ''   // 時間在未來（兩台電腦時鐘差）就不寫「多久以前」
+  const seenAgo = seenMs && seenMs <= now ? agoText(new Date(seenMs).toISOString(), now) : ''
   const seen = online ? T.online : (seenMs ? `${dateTimeText(seenMs)}${seenAgo ? `（${seenAgo}）` : ''}` : T.noRecord)
   const rows = [
-    ...(createdMs ? [{ key: 'created', label: T.created, value: dateTimeText(createdMs) }] : []),   // 後台沒給建立時間就整列不放（#1829 領隊拍板）
-    ...(pText ? [{ key: 'platform', label: T.platform, value: pText }] : []),   // 平台拿不到就整列不放（使用者看了做不了什麼）
-    { key: 'seen', label: T.seen, value: seen },   // 代號末 4 碼不在詳情裡：使用者看不到也改不了代號，寫出來沒有意義（#1860）。名字空白時的「電腦（X7K2）」照留（標題）
+    ...(createdMs ? [{ key: 'created', label: T.created, value: dateTimeText(createdMs) }] : []),
+    ...(pText ? [{ key: 'platform', label: T.platform, value: pText }] : []),
+    { key: 'seen', label: T.seen, value: seen },
   ]
-  if (version) rows.push({ key: 'version', label: T.version, value: String(version) })
+  rows.push({ key: 'version', label: T.version, value: version ? String(version) : T.noVersion })
   return { title, named: Boolean(named), rows }
 }
 

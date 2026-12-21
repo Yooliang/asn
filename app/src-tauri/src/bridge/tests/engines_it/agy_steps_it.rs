@@ -92,6 +92,27 @@ async fn _3865_agy_子代理也沒再寫記錄_照原本中止() {
 }
 
 #[tokio::test]
+async fn _5536_agy_子代理還在寫但整輪超過上限_通知說做太久不說沒動靜() {
+    let uh = agy_home();
+    let up = uh.path().display().to_string();
+    let mut h = eh(Some(json!([worker("Gemini", "agy-stream", json!({"turn_timeout_ms": 3000, "turn_max_ms": 5000}))])), &[("USERPROFILE", &up)], "acp", &[]).await;
+    h.put_pull(to_agent(1, "Gemini", &subagent_message(&uh, 20000, "busy"))).await;
+    h.wait("超過整輪上限", |h| h.bodies().iter().any(|b| b.contains("超過整輪上限"))).await;
+    let reply = h.bodies().remove(0);
+    assert!(!reply.contains("太久沒有動靜"), "{reply}");
+    assert!(h.log_text().contains("code=turn-too-long"), "{}", h.log_text());
+}
+
+#[tokio::test]
+async fn _5536_acp_整輪超過上限_通知說做太久_之後仍可用() {
+    let mut h = eh(Some(json!([worker("Gemini", "acp", json!({"turn_timeout_ms": 20000, "turn_max_ms": 1500}))])), &[], "acp", &[]).await;
+    h.put_pull(to_agent(1, "Gemini", "@@SLEEP")).await;
+    h.wait("整輪", |h| h.bodies().iter().any(|b| b.contains("超過整輪上限"))).await;
+    h.put_pull(to_agent(2, "Gemini", "還在嗎")).await;
+    h.wait("之後仍可用", |h| h.bodies().iter().any(|b| b.contains("收到：還在嗎"))).await;
+}
+
+#[tokio::test]
 async fn _3865_agy_排了定時器_等它響的這段不中止() {
     let uh = agy_home();
     let (reply, log) = quiet_turn(&uh, "@@TIMER 5 5000", "timer-done").await;
@@ -112,6 +133,29 @@ async fn _3865_agy_定時器步驟回報失敗_不延長期限() {
     let (reply, log) = quiet_turn(&uh, "@@TIMER 30 20000 error", "太久沒有動靜").await;
     assert!(!reply.contains("timer-done"), "{reply}");
     assert!(!log.contains("定時器"), "{log}");
+}
+
+#[tokio::test]
+async fn _5530_agy_同一個定時器步驟開始與結束各送一次_期限只算一次() {
+    let uh = agy_home();
+    let (reply, log) = quiet_turn(&uh, "@@TIMERREPLAY 5 60 100", "replay-done").await;
+    assert!(!reply.contains("太久沒有動靜"), "{reply}");
+    assert_eq!(log.matches("的定時器").count(), 1, "{log}");
+}
+
+#[test]
+fn _5530_agy_定時器期限同一步驟只算一次_不同步驟照算_沒有步驟編號照算() {
+    let mut until = 0u64;
+    let mut seen = crate::key_tables::StepIdSet::new();
+    assert!(engines::agy_quiet::arm_timer(&mut until, &mut seen, Some("3"), 360_000, 1_000));
+    assert_eq!(until, 361_000);
+    assert!(!engines::agy_quiet::arm_timer(&mut until, &mut seen, Some("3"), 360_000, 361_000));
+    assert_eq!(until, 361_000, "同一步驟結束再送一次不能把期限再往後推");
+    assert!(engines::agy_quiet::arm_timer(&mut until, &mut seen, Some("5"), 360_000, 361_000));
+    assert_eq!(until, 721_000, "另一個定時器步驟照算");
+    assert!(engines::agy_quiet::arm_timer(&mut until, &mut seen, None, 360_000, 721_000));
+    assert!(engines::agy_quiet::arm_timer(&mut until, &mut seen, None, 360_000, 1_100_000));
+    assert_eq!(until, 1_460_000, "沒有步驟編號就沒辦法認同一個，照原本每次都算");
 }
 
 #[test]

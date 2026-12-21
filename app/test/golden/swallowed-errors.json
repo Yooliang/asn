@@ -13,7 +13,7 @@
     "app/src-tauri/src/accounts/acct_remote/taken.rs": 5,
     "app/src-tauri/src/accounts/auth.rs": 1,
     "app/src-tauri/src/accounts/auth/pkce_loopback.rs": 4,
-    "app/src-tauri/src/accounts/auth/token_store.rs": 2,
+    "app/src-tauri/src/accounts/auth/token_store.rs": 1,
     "app/src-tauri/src/accounts/auth_notice.rs": 3,
     "app/src-tauri/src/accounts/login_watch.rs": 1,
     "app/src-tauri/src/agent_setup/agy_install.rs": 4,
@@ -226,7 +226,6 @@
     "app/ui/pages/list/use-tabs-prefs.mjs": 3,
     "app/ui/pages/login/login.js": 2,
     "app/ui/pages/setup-progress/setup-progress.js": 2,
-    "app/ui/pages/shot/shot.js": 2,
-    "app/ui/pages/toast/toast.js": 1
+    "app/ui/pages/shot/shot.js": 2
   }
 }

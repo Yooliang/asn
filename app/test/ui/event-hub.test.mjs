@@ -122,23 +122,21 @@ test('broadcast／sendTo：走注入的 emit／emitTo；沒注入就什麼都不
   await createEventHub().broadcast('a', 1)
 })
 
-test('事件表：Rust 23 種＋JS 13 種＋外殼 5 種、欄位齊、已搬的都在表裡', () => {
-  assert.equal(rustEventNames().length, 23)
+test('事件表：Rust 24 種＋JS 13 種＋外殼 5 種、欄位齊、已搬的都在表裡', () => {
+  assert.equal(rustEventNames().length, 24)
   assert.equal(jsEventNames().length, 13)
   assert.equal(shellEventNames().length, 5)
-  assert.equal(Object.keys(RUST_EVENTS).length, 41)
+  assert.equal(Object.keys(RUST_EVENTS).length, 42)
   for (const [k, v] of Object.entries(RUST_EVENTS)) {
     assert.ok(['all', 'window'].includes(v.scope), k)
     assert.ok(['desktop', 'mobile', 'both'].includes(v.platform), k)
     assert.equal(typeof v.shape, 'string', k)
   }
   for (const k of HUB_MIGRATED) assert.ok(k in RUST_EVENTS, k)
-  // asn:skin 在表裡（事件名的唯一來源），但 skin-boot.js 是 classic script 不經 hub，所以不進已搬清單
   assert.ok('asn:skin' in RUST_EVENTS && !HUB_MIGRATED.includes('asn:skin'))
-  assert.deepEqual([...HUB_MIGRATED].sort(), ['acct-incoming', 'agent-setup','agent-setup-remote','asn:attach-done', 'asn:avatar-style', 'asn:avatars','asn:call', 'asn:cmd', 'asn:fpshow', 'asn:frame', 'asn:invite', 'asn:log', 'asn:now-playing', 'asn:older', 'asn:open', 'asn:panel', 'asn:room', 'asn:set', 'asn:settings', 'asn:state', 'asn:stt-progress', 'attach-cache-cleared', 'auth-signed-out', 'claude-account-auto', 'claude-mod-status', 'grok-account-auto', 'relay-bell', 'term-being-viewed', 'term-view-closed', 'term-view-frame', 'term-view-input-error', 'term-view-remote-end', 'term-view-remote-frame', 'update-progress', 'window-spool'].sort())
+  assert.deepEqual([...HUB_MIGRATED].sort(), ['acct-incoming', 'agent-setup','agent-setup-remote','asn:attach-done', 'asn:avatar-style', 'asn:avatars','asn:call', 'asn:cmd', 'asn:fpshow', 'asn:frame', 'asn:invite', 'asn:log', 'asn:now-playing', 'asn:older', 'asn:open', 'asn:panel', 'asn:room', 'asn:set', 'asn:settings', 'asn:state', 'asn:stt-progress', 'attach-cache-cleared', 'auth-signed-out', 'claude-account-auto', 'claude-mod-status', 'grok-account-auto', 'relay-bell', 'relay-presence', 'term-being-viewed', 'term-view-closed', 'term-view-frame', 'term-view-input-error', 'term-view-remote-end', 'term-view-remote-frame', 'update-progress', 'window-spool'].sort())
 })
 
-// ---------- AsnCore 委派 ----------
 const mkCore = extra => new AsnCore({ transport: { list: async () => [], inbox: async () => [], ack: async () => {}, send: async () => ({}) }, store: { load: async () => null, save: async () => {} }, selfNode: 'n', windowName: 'w', ...extra })
 
 test('AsnCore.on／emit 行為不變：串接、例外記 log、四種內部事件照扇出', () => {

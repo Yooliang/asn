@@ -191,7 +191,7 @@ test('#4358 每個代號的副標跟著代號走：不在等人就不寫要你�
   const answer = '要你處理才會繼續。按「看畫面」就能在這裡回答。'
   const away = '要你處理才會繼續，請到那台設備上按。'
   const expected = {
-    permission: answer, trust: answer, external_imports: answer, bypass_warning: answer, login: answer,
+    permission: answer, trust: answer, external_imports: answer, bypass_warning: answer, login: answer, login_code: answer,
     usage_menu: answer, other_account: answer, plan_approval: answer,
     question: answer, question_view: answer, attention: answer, switch_model: answer,
     usage_limit: '等額度恢復後才能繼續。',

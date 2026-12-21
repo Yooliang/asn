@@ -26,12 +26,12 @@ export function rememberNarrowTab({ saved, now, pick, list, save, watch }) {
 }
 export const narrowPlusPick = op => (['create', 'join', 'launch'].includes(op) ? op : '')
 
-export const ONLY_VIEW_LABEL = '只看'
+export const ONLY_VIEW_ARIA = '只看哪些夥伴'
 export const ONLY_ALL_LABEL = '全部'
 export const onlyViewOptions = (tabDim, tabs, skin) => (tabDim === NO_DIM || skin === 'line' || !Array.isArray(tabs) || tabs.length < 2 ? []
   : [{ value: '', label: ONLY_ALL_LABEL }, ...tabs.map(t => ({ value: t.key, label: t.label }))])
-export const onlyEmptyText = label => `${label}目前沒有視窗。要看其他的，「${ONLY_VIEW_LABEL}」選「${ONLY_ALL_LABEL}」。`
-export const searchEmptyText = label => (label ? `${label}沒有符合的聯絡人。要搜全部，「${ONLY_VIEW_LABEL}」選「${ONLY_ALL_LABEL}」。` : '沒有符合的聯絡人。')
+export const onlyEmptyText = label => `${label}目前沒有視窗。要看其他的，把搜尋框左邊的選單選「${ONLY_ALL_LABEL}」。`
+export const searchEmptyText = label => (label ? `${label}沒有符合的聯絡人。要搜全部，把搜尋框左邊的選單選「${ONLY_ALL_LABEL}」。` : '沒有符合的聯絡人。')
 export const keepOnlyView = (only, options) => (options.some(o => o.value === only) ? only : '')
 
 export function narrowRosterPlan({ narrow, skin, tabDim, groupDim, groupPicked, tab, only = '' } = {}) {

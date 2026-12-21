@@ -111,8 +111,9 @@ const source = probe => `(async () => {
     if (!nicks.includes('demo') || !nicks.includes('阿明')) return { ok: false, why: '窄版名單沒同時看得到兩台設備的夥伴：' + nicks.join('／') };
     const input = q('.list-pane .search input');
     if (!shown(input)) return { ok: false, why: '窄版夥伴頁看不到搜尋框' };
-    const cs = getComputedStyle(input);
-    if (input.getBoundingClientRect().height < 44 || parseFloat(cs.borderTopLeftRadius) < 22) return { ok: false, why: '窄版搜尋框沒對齊手機圓角框：高 ' + Math.round(input.getBoundingClientRect().height) + '、圓角 ' + cs.borderTopLeftRadius };
+    const frame = input.closest('.search-box.joined') || input;
+    const cs = getComputedStyle(frame);
+    if (frame.getBoundingClientRect().height < 44 || parseFloat(cs.borderTopLeftRadius) < 22) return { ok: false, why: '窄版搜尋框沒對齊手機圓角框：高 ' + Math.round(frame.getBoundingClientRect().height) + '、圓角 ' + cs.borderTopLeftRadius };
     if (shown(q('.list-pane .search .search-in'))) return { ok: false, why: '窄版搜尋框右邊還留著電腦版放大鏡鈕，手機是簡單圓角框' };
   }
   const shellEl = q('.shell.narrow-frame');

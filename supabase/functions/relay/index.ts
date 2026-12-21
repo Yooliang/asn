@@ -12,8 +12,10 @@ import { parseAsnPresence } from "../_shared/asn_presence.ts";
 import { handleJevPair, pairAllowed } from "../_shared/jev_pair.ts";
 import { handlePartnerClaim, handlePartnerList, handlePartnerSucceed, handlePartnerSync } from "../_shared/partners.ts";
 import { handleDeviceRename } from "../_shared/device_rename.ts";
+import { clientIp } from "../_shared/client_ip.ts";
 import { handleDeviceReplace, handleDeviceReplaceCandidates, handleDeviceReplaceDismiss } from "../_shared/device_replace.ts";
 import { findSentByClientId, parseClientId, sendWithClientId } from "../_shared/send_client_id.ts";
+import { recipientQuota, withRecipientQuota } from "../_shared/recipient_quota.ts";
 import { bellTopicsOf, handleChatHistory, personArgs, voiceArgs } from "../_shared/account_me.ts";
 import { normalizeRosterAgents, planRosterGroupSync, rosterBellTopics, rosterDropped } from "../_shared/roster.ts";
 import { reportPresenceReady, scheduleRosterBellFlush } from "../_shared/roster_bell.ts";
@@ -36,6 +38,7 @@ import { PARTNER_ID_RE, parseSetPartnerAvatar, setReply } from "../_shared/partn
 import * as signal from "../_shared/signal.ts";
 import { b64uBytes, sha256Hex } from "../_shared/signal.ts";
 import { json } from "../_shared/http_json.ts";
+import { handleWhoami } from "../_shared/whoami.ts";
 import { NODE_ID_RE as ID_RE, UUID_RE as UUID } from "../_shared/id_format.ts";
 import { roomPostAgent, touchActive } from "../_shared/last_active.ts";
 import { applyLauncher, handleNodeLaunchAction, LAUNCH_ACTIONS } from "../_shared/launch.ts";
@@ -225,7 +228,7 @@ async function handle(req: Request): Promise<Response> {
     if (!reissue && (typeof b.name !== "string" || typeof b.machine !== "string" || b.machine.length < 1 || b.machine.length > 40)) {
       return json(400, { error: "bad_request" });
     }
-    const ip = (req.headers.get("x-forwarded-for") ?? "unknown").split(",")[0].trim();
+    const ip = clientIp(req.headers, Deno.env.get("ASN_PROXY_KEY"));
     const key = b64u(32);
     const bellTopic = "relay-bell-" + b64u(18);
     const ipHash = await sha256Hex("ip:" + ip);
@@ -260,7 +263,7 @@ async function handle(req: Request): Promise<Response> {
     const cors = approveCorsHeaders(req.headers.get("origin"), action);
     if (req.method === "OPTIONS") return cors ? new Response(null, { status: 204, headers: cors }) : json(403, { error: "forbidden" });
     if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
-    const ip = (req.headers.get("x-forwarded-for") ?? "unknown").split(",")[0].trim();
+    const ip = clientIp(req.headers, Deno.env.get("ASN_PROXY_KEY"));
     const r = await handleDeviceCodeAction(
       { rpc: async (fn, args) => await db.rpc(fn, args), verifyJwt: accountDeps.verifyJwt, sha256Hex, newCodes: () => ({ userCode: randomUserCode(), deviceCode: b64u(32) }), newSecrets: accountDeps.newSecrets, ring },
       action, { ip, authHeader: req.headers.get("authorization"), body: await req.json().catch(() => null) },
@@ -286,10 +289,9 @@ async function handle(req: Request): Promise<Response> {
     return json(r.status, r.body);
   }
 
-  // 額度查詢（見 _shared/quota_read.ts）：不用金鑰，憑代碼查單一帳號；回應不快取
   if (action === QUOTA_READ_ACTION) {
     if (req.method !== "GET") return json(405, { error: "method" });
-    const ip = (req.headers.get("x-forwarded-for") ?? "unknown").split(",")[0].trim();
+    const ip = clientIp(req.headers, Deno.env.get("ASN_PROXY_KEY"));
     const r = await handleQuotaRead({ rpc: async (fn, args) => await db.rpc(fn, args), sha256Hex }, url.searchParams.get("hash") ?? "", ip);
     const res = json(r.status, r.body);
     res.headers.set("cache-control", "no-store");
@@ -329,9 +331,8 @@ async function handle(req: Request): Promise<Response> {
   }
 
   if (action === "whoami" && req.method === "GET") {
-    return json(200, { node: me.id, bell_topic: me.bell_topic });
+    return json(200, await handleWhoami({ rpc: async (fn, args) => await db.rpc(fn, args) }, me));
   }
-  // 換帳號畫面要不要自動選（#2725，見 _shared/account_flags.ts）
   if (action === "account_flags" && req.method === "GET") {
     const r = await handleAccountFlags({ rpc: async (fn, args) => await db.rpc(fn, args) }, me.id);
     return json(r.status, r.body);
@@ -543,6 +544,14 @@ async function handle(req: Request): Promise<Response> {
     if (data?.notify === "sent") pushNotice(me.id);
     return json(200, { ok: true, notify: data?.notify ?? "skipped" });
   }
+  if (action === "no_plugin_notice" && req.method === "POST") {
+    const { data, error } = await db.rpc("asn_relay_no_plugin_notice", { p_node: me.id });
+    if (error) { console.error(error); return json(500, { error: "internal" }); }
+    if (data?.error === "forbidden") return json(403, { error: "forbidden" });
+    if (data?.error) return json(400, { error: data.error });
+    for (const t of new Set<string>((Array.isArray(data?.bell_topics) ? data.bell_topics : []).filter((t: unknown): t is string => typeof t === "string" && t.length > 0))) await ring(t);
+    return json(200, { ok: true, notify: data?.notify ?? "skipped" });
+  }
   if (action === "outbox_bad_notice" && req.method === "POST") {
     const { data, error } = await db.rpc("asn_relay_outbox_bad_notice", { p_node: me.id });
     if (error) { console.error(error); return json(500, { error: "internal" }); }
@@ -596,6 +605,7 @@ async function handle(req: Request): Promise<Response> {
     if (p === null) return json(400, { error: "bad_request" });
     const { data, error } = await db.rpc("asn_relay_asn_presence_set", {
       p_node: me.id, p_window: p.window_name, p_version: p.version, p_status: p.status, p_psm: p.psm, p_foreground: p.foreground,
+      p_kind: p.kind ?? null, p_update_state: p.update_state ?? null,
     });
     if (error) { console.error(error); return json(500, { error: "internal" }); }
     if (data?.error === "not_found") return json(404, { error: "not_found" });
@@ -857,17 +867,13 @@ async function handle(req: Request): Promise<Response> {
       const r = sendReply(sent.id, await reconcileAttachments({ rpc }, me.id, att.ids, sent.id));
       return json(r.status, r.body);
     }
-    // 補綁＋核對：綁失敗、附件在檢查後過期、或另一個同時送來的請求先綁好，都看實際結果；有缺只回報（信已寄出，仍是 200）
     const missing = await reconcileAttachments({ rpc }, me.id, att.ids, sent.id);
-    // 回信寄給人代號時會扇出給這個帳號所有在線的 ASN，每台的門鈴都敲
     for (const t of bellTopicsOf(sent)) await ring(t, MAIL_BELL);
-    // 寄給本人（回傳有 fanout 的那條路）：手機 App 關著時推一則固定文字。收件人由伺服器端用這封信查，背景跑，失敗不影響寄信
     if (typeof (sent as { fanout?: unknown }).fanout === "number") signal.background(notifyPush({ rpc: async (fn, args) => await db.rpc(fn, args), fcm }, "owner_mail", me.id, sent.id));
-    await touchActive(rpc, me.id, str(b.from_agent));   // 最後活動時間（#397）：背景寫入，失敗不影響寄信
+    await touchActive(rpc, me.id, str(b.from_agent));
     const done = sendReply(sent.id, missing);
-    return json(done.status, done.body);
+    return json(done.status, withRecipientQuota(done.body, await recipientQuota(rpc, me.id, sent.id)));
   }
-  // 遠端開視窗：launch／launchers 只有 owner 節點（SQL 判斷）；launch_pending／launch_result 是機器橋取待辦、回報結果
   if (action && LAUNCH_ACTIONS.has(action)) {
     const raw = req.method === "POST" ? await req.json().catch(() => null) : null;
     const params = { ...Object.fromEntries(url.searchParams), ...(raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) };

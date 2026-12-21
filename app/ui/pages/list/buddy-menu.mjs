@@ -102,6 +102,11 @@ export const opRun = reactive({ runs: {} })
 export const opRunner = createOpRunner({ api: opsApi, state: opRun, onRecord: e => { if (!isRoomChat(e.friendId)) core.addBarRecord(e.friendId, e.text, e.rid, e.look) }, onDone: d => onPartnerOpDone({ op: d.op, newName: d.input?.newName, friend: d.friend }) })
 export const opNoteOf = id => opLineNote(runFor(opRun.runs, id))
 export const onOpRun = opRunner.onRun(() => opDlg.friend)
+export async function handoverFromCard(friend, e) {
+  await refreshOpsCtx()
+  if (partnerMenuItems(friend, buddyOpsCtx.value).find(i => i.key === 'p:handover')?.ok) openPartnerOpFor(friend, 'handover')
+  else void openBuddyMenu(friend, e)
+}
 export function launchNewFromOp(e) { closeOpDlg(); openPartnerDlg(e?.node || '') }
 const modelSwitcher = createModelSwitcher({ transport: chatBarApi, log: m => console.info('[ASN]', m) })
 export const buddyModel = reactive({ show: false, state: 'none', reason: '', current: '', items: [], open: false, st: null })

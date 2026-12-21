@@ -54,7 +54,7 @@ test('#3062 換班接手在等子代理的通知也歸「交接」（信文照�
 
 test('#3044 清單上方沒有「通知（數字）」標題；「全部標為已讀」排在分類列最後面', () => {
   const html = read('pages/list/list.html'), css = styleCss()
-  const list = html.slice(html.indexOf('<div class="list notice-list"'), html.indexOf('<div class="c-foot">'))
+  const list = html.slice(html.indexOf('<asn-notice-feed-list v-if="tab === \'notice\''), html.indexOf('<div class="c-foot">'))
   assert.ok(list.length > 100, '通知清單找得到')
   assert.ok(!/nt-head|nt-title|\{\{ noticeUnreadN \}\}/.test(list), '清單裡不再有標題與標題旁的未讀數（數字只留在上方分頁）')
   assert.match(list, /<asn-notice-feed-list [^>]*:cats="NOTICE_CATS"[^>]*:unread-count="noticeUnreadN"[\s\S]*?@mark-all="markAllNotices"/, '分類列與按鈕交給共用元件')
@@ -135,9 +135,8 @@ test('守門：大分頁有「通知」（最後一格，和手機一樣，#1429
   assert.ok(!/withNoticeGroup/.test(js), '電腦版名單不再用 withNoticeGroup')
   assert.match(js, /withoutNoticeItems\(rosterShownGroups\(activeFriends\(friendsAct\.value\), o\)\)/, '名單（含搜尋）拿掉通知對話')
   assert.match(js, /archivedFriends\(friendsAct\.value\), o\)\.flatMap\(g => g\.items\)\.filter\(f => !isNoticeFriend\(f\)\)/, '已封存組也不放通知')
-  // 通知清單與通知內容兩塊：不能有 v-html
-  const list = html.slice(html.indexOf('<div class="list notice-list"'), html.indexOf('<div class="c-foot">'))
-  const pane = html.slice(html.indexOf('<div class="pane panel-pane notice-pane"'), html.indexOf('<div class="pane home-pane"'))
+  const list = html.slice(html.indexOf('<asn-notice-feed-list v-if="tab === \'notice\''), html.indexOf('<div class="c-foot">'))
+  const pane = read('parts/notice-detail.mjs')
   for (const [name, part] of [['通知清單', list], ['通知內容', pane]]) {
     assert.ok(part.length > 100, `${name} 找得到`)
     assert.ok(!/v-html/.test(part), `${name} 不能用 v-html`)
@@ -146,8 +145,8 @@ test('守門：大分頁有「通知」（最後一格，和手機一樣，#1429
   assert.ok(!/v-html/.test(feed), '通知列元件不能用 v-html')
   assert.match(feed, /\{\{ r\.title \}\}/)
   assert.match(feed, /\{\{ r\.summary \}\}/)
-  assert.match(pane, /\{\{ noticeSelRow\.rest \}\}/)
-  assert.match(css, /\.notice-pane \.nt-body\{white-space:pre-wrap/)
+  assert.match(pane, /\{\{ row\.rest \}\}/)
+  assert.match(css, /\.asn-notice-detail \.nt-body\{white-space:pre-wrap/)
 })
 
 test('守門：通知不會變成一般對話分頁；存檔與還原都拿掉通知分頁', () => {

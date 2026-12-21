@@ -98,7 +98,30 @@ pub(super) async fn relay_device_replace_dismiss(app: State<'_, App>, auth: Stat
     r.device_replace_dismiss(&new, token.as_deref()).await
 }
 
-/// 指定「新視窗是某某的接班」（#153，要本人簽章）：夥伴 ID 沿用前任
+#[cfg(feature = "gui")]
+#[tauri::command]
+pub(super) async fn relay_device_web_sessions(app: State<'_, App>, auth: State<'_, auth::AuthState>) -> Result<Value, String> {
+    let r = relay_of(&app)?;
+    let token = account::signing_token(&auth).await;
+    r.device_web_sessions(token.as_deref()).await
+}
+
+#[cfg(feature = "gui")]
+#[tauri::command]
+pub(super) async fn relay_device_web_logout(app: State<'_, App>, auth: State<'_, auth::AuthState>, node: String) -> Result<Value, String> {
+    let r = relay_of(&app)?;
+    let token = account::signing_token(&auth).await;
+    r.device_web_logout(&node, token.as_deref()).await
+}
+
+#[cfg(feature = "gui")]
+#[tauri::command]
+pub(super) async fn relay_device_web_logout_all(app: State<'_, App>, auth: State<'_, auth::AuthState>) -> Result<Value, String> {
+    let r = relay_of(&app)?;
+    let token = account::signing_token(&auth).await;
+    r.device_web_logout_all(token.as_deref()).await
+}
+
 #[cfg(feature = "gui")]
 #[tauri::command]
 pub(super) async fn relay_partner_succeed(app: State<'_, App>, auth: State<'_, auth::AuthState>, predecessor: String, node: String, name: String) -> Result<Value, String> {

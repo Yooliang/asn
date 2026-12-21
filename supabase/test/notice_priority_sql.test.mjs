@@ -75,7 +75,12 @@ test('#2101 靜態：回復檔的寄送函式與套用前逐字相同（整行�
 test('#2101 靜態：基礎優先序表與 docs/通知種類.md 逐列相同', () => {
   const inSql = [...mig.matchAll(/^ {2}\('([a-z_]+)', (\d+), (true|false)\)/gm)].map(m => [m[1], Number(m[2]), m[3] === 'true'])
   assert.ok(inSql.length > 0)
-  assert.deepEqual(inSql, docRows())
+  const dir = new URL('../migrations/', import.meta.url)
+  const later = fs.readdirSync(dir).filter(f => f.endsWith('.sql') && f > `${NAME}.sql`).sort().flatMap(f => (
+    [...read(`../migrations/${f}`).matchAll(/insert into relay\.notice_priority \(topic, priority, adjustable\) values \('([a-z_]+)', (\d+), (true|false)\)/g)]
+      .map(m => [m[1], Number(m[2]), m[3] === 'true'])))
+  const byCode = (a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)
+  assert.deepEqual([...inSql, ...later].sort(byCode), docRows().sort(byCode))
 })
 
 test('#2101 靜態：資料庫的推送門檻與訊息表同值', () => {

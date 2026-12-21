@@ -99,6 +99,6 @@ impl AcpEngine {
         if let (true, Ok(rows)) = (do_adopted, adopted) {
             self.restore_adopted(&store, rows, None);
         }
-        let _ = self.ctx.events.send(EngineEvent::RosterChanged);
+        let _ = self.ctx.events.send(EngineEvent::RosterChanged("acp"));
     }
 }

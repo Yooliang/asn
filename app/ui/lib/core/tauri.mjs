@@ -123,12 +123,15 @@ export const transport = {
   piSetupInstall: () => invoke('pi_setup_install'),
   piSetupRemove: () => invoke('pi_setup_remove'),
 }
+export const makePhotoApi = (call = invoke) => ({
+  fetch: (id, expiresAt = null) => call('relay_attachment_fetch', { id, expiresAt }),
+  save: (id, name) => call('relay_attachment_save', { id, name }),
+  savedState: ids => call('relay_attachment_saved_state', { ids }),
+})
 export const photoApi = {
-  fetch: (id, expiresAt = null) => invoke('relay_attachment_fetch', { id, expiresAt }),
-  save: (id, name) => invoke('relay_attachment_save', { id, name }),
+  ...makePhotoApi(),
   reveal: id => invoke('relay_attachment_reveal', { id }),
   open: id => invoke('relay_attachment_open', { id }),
-  savedState: ids => invoke('relay_attachment_saved_state', { ids }),
 }
 export const usageApi = {
   usageGet: partnerId => invoke('usage_get', { partnerId }),
@@ -505,16 +508,14 @@ export const makeMobileOpsApi = (call = invoke) => ({
 })
 export const mobileOpsApi = makeMobileOpsApi()
 export const makeMobilePhotoApi = (call = invoke) => ({
-  fetch: (id, expiresAt = null) => call('relay_attachment_fetch', { id, expiresAt }),
-  save: (id, name) => call('relay_attachment_save', { id, name }),
-  savedState: ids => call('relay_attachment_saved_state', { ids }),   // 同電腦版的 photoApi.savedState：Rust 查不了項目還在不在，有記錄的一律先回 here；記錄有外殼給的項目位址的，每筆多帶選用的 uri（由 lib/mobile/mobile-saved.mjs 請外殼確認，電腦版沒有這個欄位）
-  savedRecord: (id, label, uri) => call('relay_attachment_saved_record', { id, label, uri: uri || null }),   // 外殼把檔案放進「下載」之後記下給人看的位置與項目位址（都只記下來、不會拿去開任何東西）；手機專用，電腦的位置在存檔當下由 Rust 自己記
+  ...makePhotoApi(call),
+  savedRecord: (id, label, uri) => call('relay_attachment_saved_record', { id, label, uri: uri || null }),
 })
 export const mobilePhotoApi = makeMobilePhotoApi()
-// 權限詢問：名下電腦在等本人回答的框，由 Rust 簽章。手機與電腦的對話共用
 export const makePermAskApi = (call = invoke) => ({
   permReqList: () => call('perm_req_list'),
   permReqDecide: args => call('perm_req_decide', { id: args.id, choiceN: args.choiceN, hash: args.hash }),
+  permReqReply: args => call('perm_req_reply', { id: args.id, code: args.code }),
 })
 export const permAskApi = makePermAskApi()
 export const makeMobileAskApi = (call = invoke) => ({

@@ -25,7 +25,7 @@ function fake(handlers: Record<string, (args: Record<string, unknown>) => Json>)
 }
 
 Deno.test("send：寄件節點永遠是金鑰驗出來的節點（body 的 from_node 無效）、成功才敲門鈴、錯誤對應狀態碼", async () => {
-  const f = fake({ asn_relay_send: () => ({ id: UUID, bell_topic: "bell-x" }) });
+  const f = fake({ asn_relay_send: () => ({ id: UUID, bell_topic: "bell-x" }), asn_relay_sent_quota: () => null });
   const r = await relayCall(f.deps, WHO, "send", { to_node: "H", body: "hi", from_node: "evil", from_agent: "角色", reply_to: "nope" });
   assertEquals([r.status, r.body], [200, { id: UUID }]);
   assertEquals(f.of("asn_relay_send")[0].args.p_from_node, "ROLE1");
@@ -45,7 +45,9 @@ Deno.test("list 用租戶、whoami 回金鑰的節點；inbox／ack／sent_statu
   });
   assertEquals((await relayCall(f.deps, WHO, "list")).body, { members: [{ id: "H" }] });
   assertEquals(f.calls[0].args, { p_tenant: "ta" });
-  assertEquals((await relayCall(f.deps, WHO, "whoami")).body, { node: "ROLE1", bell_topic: "b" });
+  assertEquals((await relayCall(f.deps, WHO, "whoami")).body, { node: "ROLE1", bell_topic: "b", update_channel: "stable" });
+  const withLatest = fake({ asn_relay_latest_version: () => "0.3.53" });
+  assertEquals((await relayCall(withLatest.deps, WHO, "whoami")).body, { node: "ROLE1", bell_topic: "b", latest_version: "0.3.53", update_channel: "stable" });
   await relayCall(f.deps, WHO, "inbox");
   assertEquals(f.of("asn_relay_inbox").at(-1)!.args, { p_node: "ROLE1" });
   assertEquals((await relayCall(f.deps, WHO, "ack", { ids: [UUID] })).body, { acked: 1 });
@@ -103,8 +105,19 @@ Deno.test("資料庫錯誤回 500 internal（不外洩細節）", async () => {
   assertEquals([r.status, r.body], [500, { error: "internal" }]);
 });
 
+Deno.test("send：回應附收件夥伴的額度（#5390）：用完照樣寄出並多一個 recipient_quota，只留四個欄位；查不到或出錯一律當 unknown，信不受影響", async () => {
+  const quota = { state: "exhausted", window: "five_hour", resets_at: "2026-12-19T10:30:00Z", read_at: "2026-12-19T08:00:00Z", email: "a@b.c" };
+  const f = fake({ asn_relay_send: () => ({ id: UUID, bell_topic: "bell-x" }), asn_relay_sent_quota: () => quota });
+  const r = await relayCall(f.deps, WHO, "send", { to_node: "H", body: "hi" });
+  assertEquals([r.status, r.body], [200, { id: UUID, recipient_quota: { state: "exhausted", window: "five_hour", resets_at: "2026-12-19T10:30:00Z", read_at: "2026-12-19T08:00:00Z" } }]);
+  assertEquals(f.of("asn_relay_sent_quota")[0].args, { p_from_node: "ROLE1", p_msg_id: UUID });
+  const broken = fake({ asn_relay_send: () => ({ id: UUID, bell_topic: "bell-x" }) });
+  const r2 = await relayCall(broken.deps, WHO, "send", { to_node: "H", body: "hi" });
+  assertEquals([r2.status, r2.body], [200, { id: UUID, recipient_quota: { state: "unknown", window: null, resets_at: null, read_at: null } }]);
+});
+
 Deno.test("send：expects_reply（寄件人明說要不要等回信）true／false 帶進資料庫函式；沒給或 null 不帶；型別不對 400 且不碰資料庫", async () => {
-  const f = fake({ asn_relay_send: () => ({ id: UUID, bell_topic: "bell-x" }) });
+  const f = fake({ asn_relay_send: () => ({ id: UUID, bell_topic: "bell-x" }), asn_relay_sent_quota: () => null });
   const lastSend = () => f.of("asn_relay_send").at(-1)!.args;
   assertEquals((await relayCall(f.deps, WHO, "send", { to_node: "H", body: "請回我", expects_reply: true })).status, 200);
   assertEquals(lastSend().p_expects_reply, true);

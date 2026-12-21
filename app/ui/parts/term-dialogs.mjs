@@ -1,11 +1,13 @@
 import { AsnDialog } from '../lib/core/dialog.mjs'
 import { AsnActions, AsnButton, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { AsnToggle } from './setting-parts.mjs'
+import { AsnPaneBox } from './pane-box.mjs'
+import { AsnOptionRow } from './option-row.mjs'
 import { ruleSegments } from '../lib/notice/perm-ask.mjs'
 import { TERM_CLOSE_NOTE } from '../lib/term/term-chat.mjs'
 import { SEND_MAX, UNLOCK_TEXT } from '../lib/term/term-panel.mjs'
 
-const KIT = Object.freeze({ AsnDialog, AsnActions, AsnButton, AsnNote, AsnStatus })
+const KIT = Object.freeze({ AsnDialog, AsnActions, AsnButton, AsnNote, AsnStatus, AsnPaneBox, AsnOptionRow })
 
 const NO_OPTIONS = '這個提示看不出選項，請直接在終端裡處理。'
 
@@ -63,14 +65,13 @@ export const AsnTermPaneAsk = {
   },
   emits: ['unlock', 'answer'],
   setup: () => ({ NO_OPTIONS }),
-  template: `<div class="tp-ask">
-    <p class="tp-ask-title">{{ row.prompt.title }}</p>
+  template: `<asn-pane-box tone="ask" :title="row.prompt.title">
     <asn-term-prompt-text :text="row.prompt.text"></asn-term-prompt-text>
     <asn-note v-if="row.adopted && !row.answerUnlocked" action-label="允許…" @action="$emit('unlock', row, 'answer')">這位夥伴還沒允許代答，請直接在終端裡處理，或先</asn-note>
-    <asn-actions v-else-if="row.prompt.options.length"><asn-button v-for="o in row.prompt.options" :key="o.n" :disabled="busy" @click="$emit('answer', o.n)">{{ o.n }}. {{ o.label }}</asn-button></asn-actions>
+    <asn-option-row v-else-if="row.prompt.options.length" :options="row.prompt.options" :disabled="busy" @pick="n => $emit('answer', n)"></asn-option-row>
     <asn-note v-else>{{ NO_OPTIONS }}</asn-note>
     <asn-status kind="fail" v-if="error" :text="error"></asn-status>
-  </div>`,
+  </asn-pane-box>`,
 }
 
 export const AsnTermPrompt = {
@@ -86,9 +87,7 @@ export const AsnTermPrompt = {
   template: `<asn-dialog layout="split" :backdrop-close="false" class="term-prompt" :title="prompt.pv.title" @close="$emit('dismiss')">
     <p class="partner-node">{{ prompt.row.title }}<template v-if="prompt.row.folder">・{{ prompt.row.folder }}</template></p>
     <asn-term-prompt-text :text="prompt.pv.text"></asn-term-prompt-text>
-    <div class="partner-models term-options" role="group" aria-label="選項" v-if="prompt.pv.options.length">
-      <button v-for="o in prompt.pv.options" :key="o.n" type="button" class="pmodel term-opt" :class="{ on: st.selected === o.n }" :aria-pressed="st.selected === o.n" @click="$emit('pick', o.n)"><span class="pmodel-lb">{{ o.n }}. {{ o.label }}</span></button>
-    </div>
+    <asn-option-row v-if="prompt.pv.options.length" stacked :options="prompt.pv.options" :selected="st.selected" @pick="n => $emit('pick', n)"></asn-option-row>
     <asn-note v-else>{{ NO_OPTIONS }}</asn-note>
     <asn-note v-if="st.selected">{{ will }}</asn-note>
     <asn-status kind="ok" v-if="st.note" :text="st.note"></asn-status>

@@ -26,7 +26,6 @@ export const SECONDS_AUTO = 'auto'
 export const ACK_ACTION = '知道了'
 const UPDATE_ACTION = '更新'
 const UPDATE_RETRY_ACTION = '重試'
-const HANDOVER_ACTION = '換班接手'
 
 const CAMERA_MISS = '打不開相機：請到手機的「設定 → 應用程式 → ASN → 權限」確認相機已允許；也可以改按「傳照片」從相簿選。'
 
@@ -347,6 +346,48 @@ export const MESSAGES = Object.freeze([
     when: '在夥伴對話裡下的指令，系統的回覆寫回同一個對話',
   }),
   Object.freeze({
+    key: 'chat_note_event',
+    adjustable: false, place: ['B'], also: [], entry: '', background: '', backend: '',
+    level: 'warn', priority: P.failure, seconds: 0,
+    text: '{peer}{text}', slots: { peer: '夥伴名', text: '白話' },
+    when: '後台寄來的換班與遠端操作結果（換班、操作失敗），寫在那位夥伴的對話',
+  }),
+  Object.freeze({
+    key: 'chat_note_ask',
+    adjustable: false, place: ['B'], also: [], entry: '', background: '', backend: '',
+    level: 'plain', priority: P.other, seconds: 0,
+    text: '{text}', slots: { text: '白話' },
+    when: '後台寄來的詢問框結果（允許、永遠允許、拒絕），整句就是文字，不接夥伴名',
+  }),
+  Object.freeze({
+    key: 'chat_note_unknown',
+    adjustable: false, place: ['B'], also: [], entry: '', background: '', backend: '',
+    level: 'plain', priority: P.other, seconds: 0,
+    text: '{text}', slots: { text: '白話' },
+    when: '後台寄來、這一版還不認得代碼的小字，內文由後台生成',
+  }),
+  Object.freeze({
+    key: 'room_system',
+    adjustable: false, place: ['B'], also: [], entry: '', background: '', backend: '',
+    level: 'plain', priority: P.other, seconds: 0,
+    text: '{text}', slots: { text: '白話' },
+    when: '群組裡系統發的訊息，內文由後台生成',
+  }),
+  Object.freeze({
+    key: 'room_unmatched_one',
+    adjustable: false, place: ['B'], also: [], entry: '', background: '', backend: '',
+    level: 'plain', priority: P.other, seconds: 0,
+    text: '{names} 不在這個群組，這則沒有點到他。', slots: { names: '白話' },
+    when: '在群組點名的一個人不在群組裡，只留在自己這台的畫面',
+  }),
+  Object.freeze({
+    key: 'room_unmatched_many',
+    adjustable: false, place: ['B'], also: [], entry: '', background: '', backend: '',
+    level: 'plain', priority: P.other, seconds: 0,
+    text: '{names} 不在這個群組，這則沒有點到他們。', slots: { names: '白話' },
+    when: '在群組點名的好幾個人不在群組裡，只留在自己這台的畫面',
+  }),
+  Object.freeze({
     key: 'send_failed',
     adjustable: false, place: ['B'], also: [], entry: '', background: '', backend: '',
     level: 'warn', priority: P.failure, seconds: 0,
@@ -404,10 +445,10 @@ export const MESSAGES = Object.freeze([
   }),
   Object.freeze({
     key: 'context_near_full',
-    adjustable: false, place: ['F', 'A'], also: [], entry: '', background: '', backend: '',
+    adjustable: false, place: ['F'], also: [], entry: '', background: '', backend: '',
     level: 'warn', priority: P.failure, seconds: 4,
-    title: '{peer}', text: '{peer} 的上下文已用 {pct}%，快要壓縮了', slots: { peer: '夥伴名', pct: '白話' }, action: HANDOVER_ACTION,
-    when: '夥伴的上下文快滿了；要人處理，同時進通知分頁；手機版的 F 是頂端橫幅，前景時放那裡，附「換班接手」',
+    title: '{peer}', text: '{peer} 的上下文已用 {pct}%，快要壓縮了', slots: { peer: '夥伴名', pct: '白話' },
+    when: '夥伴的上下文快滿了；要人處理，同時進通知分頁，右下角通知關掉、手機前景或背景也照記（只記不跳）；手機不再跳頂端橫幅，改在那位夥伴對話的最下面出現「換班接手」卡片（用量降回門檻、夥伴離線或換班完成就消失）',
   }),
   Object.freeze({
     key: 'digest_msgs',

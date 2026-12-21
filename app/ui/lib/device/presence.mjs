@@ -3,13 +3,12 @@
 
 const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,6}(-[0-9A-Za-z.]{1,16})?$/
 import { isCloudAgentNode } from '../roster/roster.mjs'
-import { STATUS_LABEL as LABEL } from '../partner/partner-status.mjs'   // 狀態字取自唯一的對照表（#2441）
+import { STATUS_LABEL as LABEL } from '../partner/partner-status.mjs'
 
-// 名單 members → { 節點: [{ window_name, version, status, psm }] }；格式不對的列丟掉，沒有 asn 的節點不列
 export function asnByNode(members) {
   const out = {}
   for (const m of Array.isArray(members) ? members : []) {
-    if (!m || typeof m.id !== 'string' || !Array.isArray(m.asn)) continue
+    if (!m || typeof m.id !== 'string' || !Array.isArray(m.asn) || isCloudAgentNode(m)) continue
     const rows = []
     for (const a of m.asn) {
       if (!a || typeof a.window_name !== 'string' || !a.window_name || typeof a.version !== 'string' || !VERSION.test(a.version)) continue
@@ -21,8 +20,21 @@ export function asnByNode(members) {
   return out
 }
 
-// 在線的雲端代理節點（#3147）：雲端代理沒有電腦版 ASN、不會有 asn 列，夥伴沒帶編號時也沒有夥伴列，設備在線只能看名單成員自己的 online。
-// 另外放一份節點清單、不塞進上面那張 asn 表：那張還用來判斷 ASN 程式有沒有開、能不能更新。一般電腦不看成員的 online（#2161 的在線規則不動）
+const CLOUD_KINDS = ['cloud-agent-node', 'cloud-agent-python', 'muse']
+const UPDATE_STATES = ['current', 'available']
+export function cloudStateByNode(members) {
+  const out = {}
+  for (const m of Array.isArray(members) ? members : []) {
+    if (!m || typeof m.id !== 'string' || !Array.isArray(m.asn) || !isCloudAgentNode(m)) continue
+    const rows = m.asn.filter(a => a && typeof a.version === 'string' && VERSION.test(a.version))
+    const last = rows.reduce((best, a) => (!best || String(a.updated_at ?? '') > String(best.updated_at ?? '') ? a : best), null)
+    if (!last) continue
+    const kind = CLOUD_KINDS.includes(last.kind) ? last.kind : '', updateState = UPDATE_STATES.includes(last.update_state) ? last.update_state : ''
+    if (kind || updateState) out[m.id] = { kind, updateState }
+  }
+  return out
+}
+
 export function asnLastByNode(members) {
   const out = {}
   for (const m of Array.isArray(members) ? members : []) {

@@ -44,21 +44,15 @@ use tokio::sync::mpsc;
 
 pub type BoxFut<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
-/// 引擎非同步回報給核心的事件
 #[derive(Debug, Clone, PartialEq)]
 pub enum EngineEvent {
-    /// 信已交給對方（核心此時才 ack 並開始計時）
     Sent(String),
     Fail(String, String),
-    /// 上游 5xx 擋下這一輪（#1670）：和 Fail 一樣是失敗，另外告訴核心這一輪沒有工具步驟（retryable），可以延遲補送
     UpstreamFail { id: String, reason: String, retryable: bool },
-    /// 工作者正常結束了一輪（連續幾次成功才算上游恢復，#1670）
     TurnOk { worker: String, id: String },
-    /// from＝視窗名；mail_id＝引擎確定這是回哪一封時帶上
     Reply { from: String, text: String, mail_id: Option<String> },
-    /// 名單有變（核心立刻重新回報）
-    RosterChanged,
-    /// 這封信的回覆都交給核心了（只有 [`Engine::ack_after_reply`] 的引擎用）：核心確認寄回都成功才 ack
+    RosterChanged(&'static str),
+    RosterRefreshed,
     Replied(String),
 }
 pub type EventTx = mpsc::UnboundedSender<EngineEvent>;
@@ -295,16 +289,26 @@ impl EngineSet {
             e.stop();
         }
     }
-    /// 各引擎重列一次名單存起來（讀不到的引擎沿用上次的）。名單有變回傳 true
+    async fn refresh_engine(&self, e: &Arc<dyn Engine>) -> bool {
+        if let Some(ws) = e.list().await {
+            let mut g = self.cache.lock().unwrap();
+            let changed = g.get(e.id()).map(|old| signature(old)) != Some(signature(&ws));
+            g.insert(e.id(), ws);
+            return changed;
+        }
+        false
+    }
+    pub async fn refresh_one(&self, id: &str) -> bool {
+        match self.engines.iter().find(|e| e.id() == id) {
+            Some(e) => self.refresh_engine(e).await,
+            None => false,
+        }
+    }
     pub async fn refresh_all(&self) -> bool {
         let mut changed = false;
         for e in &self.engines {
-            if let Some(ws) = e.list().await {
-                let mut g = self.cache.lock().unwrap();
-                if g.get(e.id()).map(|old| signature(old)) != Some(signature(&ws)) {
-                    changed = true;
-                }
-                g.insert(e.id(), ws);
+            if self.refresh_engine(e).await {
+                changed = true;
             }
         }
         changed
@@ -381,14 +385,13 @@ impl EngineSet {
             None => Err(format!("沒有載入「{engine}」引擎")),
         }
     }
-    /// 背景定時重列名單；有變就通知核心立刻回報。回傳的任務在 ASN 結束時被中止
     pub fn spawn_refresher(self: &Arc<Self>, every_ms: u64) -> crate::rt::JoinHandle<()> {
         let me = self.clone();
         crate::rt::spawn(async move {
             loop {
                 tokio::time::sleep(std::time::Duration::from_millis(every_ms.max(50))).await;
                 if me.refresh_all().await {
-                    let _ = me.events.send(EngineEvent::RosterChanged);
+                    let _ = me.events.send(EngineEvent::RosterRefreshed);
                 }
             }
         })

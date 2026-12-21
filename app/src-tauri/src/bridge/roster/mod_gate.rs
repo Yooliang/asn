@@ -28,6 +28,67 @@ fn mod_takes_mail_at(dir: &Path, sid: &str, now_ms: u64, min: &[u64; 3]) -> bool
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SubmitBlock {
+    NoStatusFile,
+    Stale,
+    Waiting,
+    PluginTooOld(String),
+    NoChannel,
+}
+
+impl SubmitBlock {
+    pub fn log_text(&self) -> String {
+        match self {
+            SubmitBlock::NoStatusFile => "外掛狀態檔不存在，這個視窗沒有載入 ASN 外掛".into(),
+            SubmitBlock::Stale => "外掛狀態檔過期、已結束或讀不了".into(),
+            SubmitBlock::Waiting => "視窗在等本人回應".into(),
+            SubmitBlock::PluginTooOld(v) => format!("外掛版本 {v} 低於 {}", SUBMIT_MOD_MIN.map(|n| n.to_string()).join(".")),
+            SubmitBlock::NoChannel => "橋沒有直送外掛的通道".into(),
+        }
+    }
+}
+
+pub fn mod_submit_block(dir: &Path, sid: &str, now_ms: u64) -> SubmitBlock {
+    mod_submit_read(dir, sid, now_ms).0
+}
+
+pub fn mod_submit_reason(dir: &Path, sid: &str, now_ms: u64) -> String {
+    let (block, v) = mod_submit_read(dir, sid, now_ms);
+    let pick = |key: &str, strip: &str| -> String {
+        let raw = v.as_ref().and_then(|v| v.get(key)).and_then(Value::as_str).unwrap_or("");
+        let shown: String = raw.strip_prefix(strip).unwrap_or(raw).chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')).take(24).collect();
+        if shown.is_empty() { "無".into() } else { shown }
+    };
+    format!("{}（狀態 {}、外掛版本 {}）", block.log_text(), pick("state", ""), pick("plugin", "asn@"))
+}
+
+fn mod_submit_read(dir: &Path, sid: &str, now_ms: u64) -> (SubmitBlock, Option<Value>) {
+    let path = dir.join(format!("{sid}.json"));
+    if !valid_sid(sid) || !path.exists() {
+        return (SubmitBlock::NoStatusFile, None);
+    }
+    let small = std::fs::metadata(&path).is_ok_and(|m| m.len() <= MOD_STATUS_MAX_BYTES);
+    let v = small.then(|| std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok())).flatten();
+    if read_mod_status(&path, sid, now_ms).is_none() {
+        return (SubmitBlock::Stale, v);
+    }
+    let Some(doc) = v.as_ref() else { return (SubmitBlock::Stale, None) };
+    if doc.get("state").and_then(Value::as_str) == Some("waiting_user") || doc.get("waitingTool").is_some() {
+        return (SubmitBlock::Waiting, v);
+    }
+    let plugin = doc.get("plugin").and_then(Value::as_str).unwrap_or("");
+    if mod_takes_mail_at(dir, sid, now_ms, &SUBMIT_MOD_MIN) {
+        return (SubmitBlock::NoChannel, v);
+    }
+    let shown: String = plugin.strip_prefix("asn@").unwrap_or("").chars().filter(|c| c.is_ascii_digit() || *c == '.').take(24).collect();
+    (SubmitBlock::PluginTooOld(if shown.is_empty() { "不明".into() } else { shown }), v)
+}
+
+pub fn mod_status_loaded(dir: &Path, sid: &str, now_ms: u64) -> bool {
+    valid_sid(sid) && read_mod_status(&dir.join(format!("{sid}.json")), sid, now_ms).is_some()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FlightView {
     Answered(bool, String),
     Waiting(String),

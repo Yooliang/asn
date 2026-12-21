@@ -110,10 +110,11 @@ test('#3790 開關預設關、--auto-release 才開', () => {
   assert.match(parseArgs(['--auto-release', '--ack', 'x']).error ?? '', /只能搭配常駐或巡檢/)
 })
 
-function realWorld({ version = '0.3.31', parentRuns, ancestor = true } = {}) {
+function realWorld({ version = '0.3.31', pluginVersion = version, parentRuns, ancestor = true } = {}) {
   const files = {
     'app/package.json': `{ "version": "${version}" }`,
     'app/src-tauri/tauri.conf.json': `{ "version": "${version}" }`,
+    'plugins/claude-mod/.claude-plugin/plugin.json': `{ "version": "${pluginVersion}" }`,
     'app/src-tauri/Cargo.toml': `[package]\nname = "asn"\nversion = "${version}"\n`,
     'app/src-tauri/Cargo.lock': `[[package]]\nname = "asn"\nversion = "${version}"\n`,
     'app/CHANGELOG.md': `## ${version}（2026-12-16）\n- 改善：甲\n`,
@@ -134,7 +135,16 @@ test('#3790 真的標籤檢查接進來：版號、更新說明、在主線上�
   assert.equal(realWorld()('linux-v0.3.31', 'linux-v', MERGE).ok, true)
   assert.equal(realWorld()('android-v0.3.31', 'android-v', MERGE).ok, true)
   assert.match(realWorld({ version: '0.3.30' })('v0.3.31', 'v', MERGE).problems.join(), /版本是 0\.3\.30/)
+  assert.match(realWorld({ pluginVersion: '0.3.30' })('v0.3.31', 'v', MERGE).problems.join(), /plugin\.json 的版本是 0\.3\.30/)
   assert.match(realWorld({ ancestor: false })('v0.3.31', 'v', MERGE).problems.join(), /不在 origin\/main/)
   const red = [{ databaseId: 1, workflowName: 'ASN Node 測試', status: 'completed', conclusion: 'failure', createdAt: '2026-12-16T00:00:00Z' }]
   assert.match(realWorld({ parentRuns: red })('v0.3.31', 'v', MERGE).problems.join(), /ASN Node 測試.*失敗|沒有跑過/)
+})
+
+test('#2022 帶 --dry-run-only 時開線後的打標籤與合回仍真跑，只有正式發佈不跑', () => {
+  const seen = []
+  let clock = 1000
+  const deps = { git: () => ok, gh: () => ok, log: () => {}, now: () => clock }
+  autoReleaseRound({ dryRunOnly: true }, deps, () => {}, { run: o => { seen.push(o.dryRun); return { status: 'tagged', text: 'x' } } })
+  assert.deepEqual(seen, [false], '--dry-run-only 不能讓打標籤變成只報告')
 })

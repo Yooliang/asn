@@ -16,7 +16,7 @@ export const narrowSettingKeys = ({ phone = false } = {}) => catsFor(capsOf(phon
 
 export const wideSettingCats = ({ phone = false } = {}) => (phone === true ? SETTING_CATS.filter(c => narrowSettingKeys({ phone }).includes(c.key)) : SETTING_CATS)
 
-export const widePhonePanelProps = ({ phone = false, peerVerify = null } = {}) => Object.freeze(phone === true ? { phone: true, peerVerify } : {})
+export const widePhonePanelProps = ({ phone = false, peerVerify = null, caps = null } = {}) => Object.freeze(phone === true ? { phone: true, peerVerify, caps } : { caps })
 
 export const peerVerifyPanel = ({ paneOnly, view, active, tabId, cat, dev, narrowPanel = null }) => {
   if (paneOnly !== '') return narrowPanel
@@ -72,7 +72,7 @@ const panelLayoutFor = (catKey, phone) => (!phone && DESKTOP_KEPT_PAGES.includes
 export function narrowPanelProps(raw, ctx = {}) {
   const page = narrowNormalizePage(raw, ctx)
   const phone = ctx.phone === true
-  const props = (catKey, dev) => ({ catKey, title: '', layout: panelLayoutFor(catKey, phone), phone, dev })
+  const props = (catKey, dev) => ({ catKey, title: '', layout: panelLayoutFor(catKey, phone), phone, caps: ctx.caps ?? null, dev })
   if (page?.kind === 'acct') {
     const catKey = acctTabOf(ctx.acctTab)
     return props(catKey, catKey === 'devices' ? page.node : '')

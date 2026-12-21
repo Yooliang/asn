@@ -241,9 +241,10 @@ pub fn owner_ask_note(engine_id: &str) -> Option<&'static str> {
 
 pub fn responsive_note(engine_id: &str) -> String { format!("{RESPONSIVE_HEAD}{}{RESPONSIVE_TAIL}", owner_ask_note(engine_id).unwrap_or_default()) }
 
-/// 收件視窗自己會寄信（claude、pi）：要回信指示與「保持能回應」的提醒只給這兩種（個人信與群組信同一個界線）。
-/// 背景工作者、Codex 這類轉接器的回答由橋自動寄回，不能叫它們用 asn_send；
-/// 它們那一輪的最後回答就是寄回去的信，叫它把工作丟到背景，寄回去的會是半成品
+pub fn responsive_note_for(engine_id: &str, plugin: bool) -> String {
+    if engine_id == "claude" && !plugin { format!("{RESPONSIVE_HEAD}{}{RESPONSIVE_TAIL}", super::claude_mail::owner_ask_note_no_mod()) } else { responsive_note(engine_id) }
+}
+
 pub fn sends_own_mail(engine_id: &str) -> bool {
     matches!(engine_id, "claude" | "pi")
 }
@@ -253,13 +254,11 @@ pub fn preamble(m: &Mail, engine_id: &str) -> String {
     preamble_late(m, engine_id, None)
 }
 
-/// 同 preamble；late＝這封因額度用完延遲、原本收到的時間（毫秒）時，在「寄件人：」那行（含語音說明）之後加一行延遲說明（收發室寫的）
 pub fn preamble_late(m: &Mail, engine_id: &str, late: Option<u64>) -> String {
-    preamble_late_kind(m, engine_id, late, false)
+    preamble_late_kind(m, engine_id, late, false, true)
 }
 
-/// 同 preamble_late；auth＝延遲的原因是收發室登入失效（不是額度用完），延遲說明改寫登入失效
-pub fn preamble_late_kind(m: &Mail, engine_id: &str, late: Option<u64>, auth: bool) -> String {
+pub fn preamble_late_kind(m: &Mail, engine_id: &str, late: Option<u64>, auth: bool, plugin: bool) -> String {
     let mut out = format!("{}{}\n", sender_line(m), if m.voice { VOICE_NOTE } else { "" });
     if let Some(t) = late {
         out += &hold_late_line(t, auth);
@@ -270,7 +269,7 @@ pub fn preamble_late_kind(m: &Mail, engine_id: &str, late: Option<u64>, auth: bo
             out += &r;
             out.push('\n');
         }
-        out += &responsive_note(engine_id);
+        out += &responsive_note_for(engine_id, plugin);
         out.push('\n');
     }
     out

@@ -153,6 +153,14 @@ impl TypedBook {
 }
 
 impl Core {
+    pub(super) fn window_has_plugin(&self, to: Option<&PartnerId>) -> bool {
+        if self.engine_of(to) != "claude" {
+            return true;
+        }
+        let Some(sid) = self.window(to).and_then(|w| w.session_id.clone()) else { return true };
+        roster::mod_status_loaded(&self.cfg.status_dir, &sid, self.now)
+    }
+
     pub(super) async fn owner_mail_into_window(&mut self, m: &Mail, to: &PartnerId, body: &str) -> Typed {
         if !is_person_mail(m) || m.is_system_notice() || self.engine_of(Some(to)) != "claude" || self.is_respond(Some(to)) {
             return Typed::Skipped(String::new());
@@ -162,7 +170,7 @@ impl Core {
         }
         let Some(sid) = self.window(Some(to)).filter(|w| w.pid != 0).map(|w| w.session_id.clone().unwrap_or_default()) else { return Typed::Skipped("找不到這個視窗的程序".into()) };
         let Some(send) = self.owner_submit.submitter.clone().filter(|_| roster::mod_takes_submit(&self.cfg.status_dir, &sid, self.now)) else {
-            return Typed::Skipped("視窗在等本人回應，或 ASN 外掛沒載入、版本太舊".into());
+            return Typed::Skipped(roster::mod_submit_reason(&self.cfg.status_dir, &sid, self.now));
         };
         self.submit_owner_mail(send, m, to, &sid, body).await
     }

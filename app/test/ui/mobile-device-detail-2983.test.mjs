@@ -116,7 +116,7 @@ test('#2983 在線判斷看 ASN 回報：只有 ASN 在線、沒有夥伴的電�
 const cloudFriend = friend('C', 'c', { cloudNode: true, status: 'offline' })
 const NEVER_REPORTED = { loading: false, asnOnline: false, reportedAt: '', msg: '', list: [] }
 
-test('#2983 版本列：有回報寫版本（多個取最新）、離線寫「離線中」、雲端整區不畫、在線但沒回報版本寫「沒有紀錄」', async () => {
+test('#2983 版本列：有回報寫版本（多個取最新）；#5510 離線、雲端、在線沒回報都寫「尚未回報版本」、雲端也畫版本區', async () => {
   const friends = [friend('Q', 'a'), friend('G', 'b', { status: 'offline' }), cloudFriend, friend('N', 'd')]
   const args = {
     friends, nodeOrder: ['P', 'Q', 'G', 'C', 'N'], reports: { C: NEVER_REPORTED },
@@ -127,12 +127,12 @@ test('#2983 版本列：有回報寫版本（多個取最新）、離線寫「�
   try {
     assert.equal(asnCard(), '0.3.8')
     await v.show(rowOf(args, 'G'))
-    assert.equal(asnCard(), '離線中')
+    assert.equal(asnCard(), '尚未回報版本', '#5510 離線沒版本寫尚未回報版本')
     await v.show(rowOf(args, 'C'))
     assert.equal(rowOf(args, 'C').cloud, true, '前提：這台是雲端')
-    assert.equal(asnCard(), null)
+    assert.equal(asnCard(), '尚未回報版本', '#5510 雲端也畫 ASN 版本區')
     await v.show(rowOf(args, 'N'))
-    assert.equal(asnCard(), '沒有紀錄', '讀不到不整塊消失')
+    assert.equal(asnCard(), '尚未回報版本', '讀不到不整塊消失')
   } finally { v.m.unmount() }
 })
 

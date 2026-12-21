@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { scanTextCounts, HINT_RE } from './hint-classes-scan.mjs'
+import { scanTextCounts, HINT_RE } from './ui-class-scan.mjs'
 import { stripHtmlComments, stripSlashComments } from './name-key-strip.mjs'
 
 export const KIT_EXT = new Set(['.html', '.js', '.mjs'])

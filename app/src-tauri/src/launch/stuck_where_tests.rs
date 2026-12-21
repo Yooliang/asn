@@ -149,3 +149,64 @@ fn _3786_信箱位址與家目錄路徑在摘錄與原因裡都遮掉() {
     let w = WhereStuck::failed("read_failed", r"打不開 C:\Users\Bob\AppData\x");
     assert!(!w.why.contains("Bob") && w.why.contains('~'), "{}", w.why);
 }
+
+const LOGIN_PICK: &str = "Welcome back\n\n Select login method:\n\n ❯ 1. Claude account with subscription\n   2. Anthropic Console account\n";
+const LOGIN_URL: &str = "Login\n\nBrowser didn't open? Use the URL below to sign in (c to copy)\n\nhttps://claude.ai/oauth/authorize?code=true&client_id=fake-id&state=fake\n\nPaste code here if prompted\n> \n\nesc to go back\n";
+const LOGIN_BAD_CODE: &str = "Login\n\nBrowser didn't open? Use the URL below to sign in (c to copy)\n\nhttps://claude.ai/oauth/authorize?code=true&client_id=fake-id&state=fake\n\nPaste code here if prompted\n> abc\n✘ That doesn't look like the full code.\nCopy all of it, including the # in the middle.\n\nesc to continue without logging in\n";
+
+#[test]
+fn _3867_登入相關頁面不寫畫面摘錄() {
+    for text in [LOGIN_PICK, LOGIN_URL, LOGIN_BAD_CODE] {
+        let got = where_stuck(text);
+        assert!(got.excerpt.is_empty() || got.excerpt == excerpt_omitted(), "{}", got.excerpt);
+        for leaked in ["://", "oauth", "Paste code", "Browser didn't", "login method", "full code"] {
+            assert!(!got.excerpt.contains(leaked), "{leaked}：{}", got.excerpt);
+        }
+    }
+    for text in [LOGIN_URL, LOGIN_BAD_CODE] {
+        let got = where_stuck(text);
+        assert_eq!(got.code, "login_code");
+        assert!(got.excerpt.is_empty() && got.why.is_empty(), "{got:?}");
+    }
+    let folded = LOGIN_URL.replace("&client_id", "\n&client_id");
+    let got = where_stuck(&folded);
+    assert_eq!(got.code, "unknown");
+    assert_eq!(got.excerpt, excerpt_omitted());
+    assert_eq!(where_stuck("授權碼貼這裡\n").excerpt, excerpt_omitted());
+    assert_eq!(where_stuck("請先登入\n").excerpt, excerpt_omitted());
+    assert_eq!(where_stuck("Please SIGN IN again\n").excerpt, excerpt_omitted());
+    assert_eq!(WhereStuck::failed("read_failed", "連線到 http://127.0.0.1:9 失敗").why, excerpt_omitted());
+}
+
+#[test]
+fn _3867_每條判斷單獨成立_只含網址或只含貼碼提示也省略() {
+    assert_eq!(where_stuck("see https://example.test/a\nplain output\n").excerpt, excerpt_omitted());
+    assert_eq!(where_stuck("Paste code here if prompted\n>\n").excerpt, excerpt_omitted());
+    for word in ["login", "log in", "sign in", "oauth", "authorize", "paste code", "auth code", "authorization", "token", "授權", "登入", "驗證碼"] {
+        assert!(login_related(&[format!("plain {word} plain")]), "{word}");
+    }
+    assert!(!login_related(&["plain output", "second line"]));
+}
+
+#[test]
+fn _3867_不是登入的認不得畫面照舊寫摘錄() {
+    let got = where_stuck("$ cargo build\n   Compiling asn v0.1.0\nwarning: unused variable\n");
+    assert_eq!(got.code, "unknown");
+    assert!(got.excerpt.contains("Compiling asn") && got.excerpt.contains("unused variable"), "{}", got.excerpt);
+    assert!(!login_related(&["Compiling asn v0.1.0", "plain output"]));
+}
+
+#[test]
+fn _3867_等授權碼的畫面_整份輸出不含網址與授權碼() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/login-code/");
+    for name in ["claude-login-code-go-back", "claude-login-code-cancel", "claude-login-code-bad-code", "claude-login-code-after-menu"] {
+        let text = std::fs::read_to_string(format!("{dir}{name}.txt")).unwrap().replace("\r\n", "\n");
+        let got = where_stuck(&text);
+        assert_eq!(got.code, "login_code", "{name}");
+        assert!(got.excerpt.is_empty() && got.why.is_empty(), "{name}：{got:?}");
+        let all = format!("{got:?}");
+        for leaked in ["://", "oauth", "authorize", "client_id", "state=", "FAKE", "00000000", "Paste code", "full code", "Copy all"] {
+            assert!(!all.contains(leaked), "{name} 的輸出含 {leaked}：{all}");
+        }
+    }
+}

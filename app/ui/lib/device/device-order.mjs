@@ -146,9 +146,9 @@ export const DEVICE_DETAIL_TEXT = Object.freeze({
   allBuddies: n => `全部 ${n} 位`,
   fewer: '收合',
   fingerprint: '指紋',
-  // ASN 版本下面那一行與「更新」鈕（#2983 乙；什麼時候出哪一句在 lib/update/device-update.mjs）
   newer: v => `有新版 ${v}`,
   latest: '已是最新',
+  cloudKinds: Object.freeze({ 'cloud-agent-node': 'Node 版', 'cloud-agent-python': 'Python 版', muse: 'Muse' }),
   update: '更新',
   updating: '更新中',
   retry: '重試',
@@ -181,4 +181,5 @@ export const DEVICE_TEXT = {
   othersUnreadable: '暫時讀不到其他電腦，請重試。',
 }
 
-export const deviceRowLine = d => [d?.kindLabel || d?.kind || '電腦', d?.self ? '運作中' : d?.online ? '在線' : '離線中'].join(' · ')
+export const deviceRowParts = d => ({ kind: d?.kindLabel || d?.kind || '電腦', version: d?.asnVersion || '', status: d?.self ? '運作中' : d?.online ? '在線' : '離線中' })
+export const deviceRowLine = d => { const p = deviceRowParts(d); return [p.kind, ...(p.version ? [p.version] : []), p.status].join(' · ') }

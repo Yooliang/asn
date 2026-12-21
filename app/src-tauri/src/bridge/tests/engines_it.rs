@@ -3,7 +3,7 @@ use crate::bridge::engines::{self, EngineCtx, EngineEvent, EngineSet, Notice, Pi
 use crate::bridge::engines::acp_admin::by_shown::ByShown;
 use std::path::{Path, PathBuf};
 use tokio::sync::mpsc::UnboundedReceiver;
-mod agy_steps_it;
+mod agy_steps_it; mod rename_3951_it;
 mod reply_id_it;
 mod codex_usage_2760_it; mod acp_usage_2760_it;
 fn now() -> u64 {
@@ -14,8 +14,7 @@ fn fake(name: &str) -> String {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name).display().to_string()
 }
 
-/// 引擎子程序環境的來源：目前的環境變數（要有 PATH 才找得到 node）加上測試指定的；同名的以測試指定為準
-fn eenv(extra: &[(&str, &str)]) -> Vec<(String, String)> {
+pub(super) fn eenv(extra: &[(&str, &str)]) -> Vec<(String, String)> {
     let mut v: Vec<(String, String)> = crate::bridge::engines::acp_sensitive::env_without_homes().into_iter().filter(|(k, _)| !extra.iter().any(|(e, _)| e.eq_ignore_ascii_case(k)) && !k.to_uppercase().starts_with("FAKE_") && !k.to_uppercase().starts_with("IRORI_CODEX")).collect();
     v.extend(extra.iter().map(|(k, val)| (k.to_string(), val.to_string())));
     v
@@ -2337,11 +2336,10 @@ async fn acp_改名_設定檔裡的_沒對話的_已停止的_同名的_都擋�
         assert_eq!(rename_blocking(&admin, &old, new).await.unwrap_err(), want, "{new}");
     }
     let e = rename_blocking(&admin, "Gemini", "小新").await.unwrap_err();
-    assert_eq!(e, "這位是另外設定的，請到那台電腦改名");
+    assert_eq!(e, "還沒有對話，請先寄一封信給它", "設定檔裡的現在能改名，沒對話照樣擋");
     let bad = rename_blocking(&admin, &old, "-壞").await.unwrap_err();
     assert_eq!(bad, engines::acp_admin::BAD_NAME);
-    assert!(h.log_text().contains("擋下：這位是另外設定的"), "擋下的原因也記 log");
-    // 改名的每一句說明（含失敗、處理中）都在 20 字內（擁有者 #1227），細節記 log
+    assert!(h.log_text().contains("擋下：還沒有對話"), "擋下的原因也記 log");
     let all = [e.as_str(), bad.as_str(), "還沒有對話，請先寄一封信給它", "已停止，請先重開", "已有同名的夥伴，換個名字", "新名字和現在的一樣", "找不到這個工作者", "工作者正在處理信件，等它做完再試", "工作者正在啟動，稍後再試", "這個工作者正在關閉", "工作者管理還沒啟動", engines::acp_admin::RENAME_FAILED, engines::acp_admin::RENAME_HALF];
     for msg in all {
         assert!(msg.chars().count() <= 20, "給人看的說明 20 字內：{msg}");
@@ -2585,9 +2583,9 @@ async fn guard_1486_群組訊息交給通道時_提示它不一定要回_不要�
     room_for(&h, vec![(2, "@@ECHO_PROMPT")]);
     h.core.pull_rooms(now()).await;
     h.wait("交出去了", |h| h.core.log.recent().iter().any(|l| l.contains("handed room=R1 #2"))).await;
-    let text = crate::bridge::rooms::room_text_waited("專案群", &json!({"seq": 2, "from": "W~W-政策", "trust": "member", "body": "x"}), None, 0, "acp");
+    let text = crate::bridge::rooms::room_text_for_window("專案群", &json!({"seq": 2, "from": "W~W-政策", "trust": "member", "body": "x"}), None, 0, "acp", true);
     assert!(text.contains(crate::bridge::rooms::ACP_ROOM_NOTE), "{text}");
-    let claude = crate::bridge::rooms::room_text_waited("專案群", &json!({"seq": 2, "from": "W~W-政策", "trust": "member", "body": "x"}), None, 0, "claude");
+    let claude = crate::bridge::rooms::room_text_for_window("專案群", &json!({"seq": 2, "from": "W~W-政策", "trust": "member", "body": "x"}), None, 0, "claude", true);
     assert!(!claude.contains(crate::bridge::rooms::ACP_ROOM_NOTE), "Claude 視窗不加這行");
 }
 
