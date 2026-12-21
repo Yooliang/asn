@@ -62,7 +62,8 @@ export async function finishBrowserLogin({ base, anon, storage, search, fetchFn,
   const params = new URLSearchParams(search)
   const state = params.get('state') || ''
   const authCode = params.get('code') || ''
-  if (state === '' && authCode === '') return { ok: false, code: 'none' }
+  if (state === '' && authCode === '' && !params.has('error')) return { ok: false, code: 'none' }
+  if (state === '' && params.has('error')) { takeStash(storage); return { ok: false, code: 'denied' } }
   const stash = takeStash(storage)
   if (!stash || state === '' || !same(stash.s, state)) return { ok: false, code: 'state' }
   if (authCode === '') return { ok: false, code: 'denied' }

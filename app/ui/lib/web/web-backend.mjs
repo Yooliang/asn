@@ -24,8 +24,9 @@ const failure = (action, status, code, log) => {
   return Object.assign(new Error(`${action} HTTP ${status} ${code}`.trim()), { status, backendCode: code })
 }
 
-export function createBackend({ base, session, fetchFn = (...a) => globalThis.fetch(...a), log = console.warn, timeoutMs = REQUEST_TIMEOUT_MS }) {
+export function createBackend({ base, session, fetchFn = (...a) => globalThis.fetch(...a), log = console.warn, timeoutMs = REQUEST_TIMEOUT_MS, prepare = null, onSignedOut = null }) {
   async function send(action, { query, body, keepalive = false } = {}) {
+    if (prepare) await prepare()
     if (!session.signedIn()) throw signedOutError()
     const init = {
       method: body === undefined ? 'GET' : 'POST',
@@ -42,6 +43,7 @@ export function createBackend({ base, session, fetchFn = (...a) => globalThis.fe
     if (!res.ok) {
       let code = ''
       try { const parsed = await res.json(); code = typeof parsed?.error === 'string' ? parsed.error : '' } catch (e) { log('[ASN]', `網頁後台 ${action} 的錯誤回應不是 JSON：${String(e?.message ?? e)}`) }
+      if (res.status === 401 && onSignedOut) onSignedOut()
       throw failure(action, res.status, code, log)
     }
     return res
