@@ -35,7 +35,6 @@ function mkBus() {
   return { mkWin, disposeAll: () => wins.forEach(w => w.hub.dispose()) }
 }
 
-// ---------- 事件表 ----------
 test('事件表：JS 事件每一種都在已搬清單（asn:skin 例外：classic script 不經 hub）', () => {
   const js = jsEventNames()
   assert.equal(js.length, 14, '先有正向：表上有 14 種 JS 事件，下面的迴圈才不是空集合')
