@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import { SUPABASE_STUBS, migrationFiles, readMigration, runnable } from '../tools/schema-lib.mjs'
 
 closeAtEnd()
-const F = '20261221940000_group_ai_add_view_only.sql'
+const F = '20261221960000_group_ai_add_view_only.sql'
 const PREV = '20261208234500_group_ai_add_all_or_none.sql'
 const FN = 'public.asn_relay_group_ai_add'
 const mig = readMigration(F)
