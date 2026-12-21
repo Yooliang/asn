@@ -628,7 +628,7 @@ app.component('group-sheet', GroupSheet)
 app.component('asn-dialog', AsnDialog)
 app.component('asn-avatar', AsnAvatar)
 app.component('pin-dot', PinDot)
-app.component('asn-room-avatar', AsnRoomAvatar)   // 群組列的大頭像（#3003）
+app.component('asn-room-avatar', AsnRoomAvatar)
 app.component('new-guide-card', NewGuideCard)
 app.component('partner-op-dialog', PartnerOpDialog)
 app.component('guide-doc', GuideDoc)

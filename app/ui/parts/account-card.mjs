@@ -37,17 +37,14 @@ export const AsnAccountCard = {
     const ring = computed(() => (view.value.kind === 'ring' ? view.value.ring : null))
     const heading = computed(() => (ring.value ? ring.value.label : view.value.title))
     const subline = computed(() => (ring.value ? ring.value.reset : view.value.sub))
-    // 「N 天前」只放在負責回報額度的那幾台旁；沒有時間就不畫標籤
     const ageOf = b => (quota.value.ageLabel && (quota.value.readNodes || []).includes(b.node) ? quota.value.ageLabel : '')
     const whyId = b => `asn-acct-why-${props.vendor}-${props.acct.account}-${b.node}`
-    // 停住（滑鼠）／長按（手指）「N 天前」顯示「額度回報時間」；鍵盤聚焦也顯示。同一時間只顯示一個
     const tipNode = ref('')
     let holdTimer = 0, hideTimer = 0
     const clearTimers = () => { clearTimeout(holdTimer); clearTimeout(hideTimer); holdTimer = 0; hideTimer = 0 }
     const showTip = node => { clearTimeout(hideTimer); tipNode.value = node }
     const hideTip = () => { clearTimers(); tipNode.value = '' }
     const holdThen = (node, after) => { clearTimeout(holdTimer); holdTimer = setTimeout(() => { holdTimer = 0; showTip(node); after?.() }, HOLD_MS) }
-    // 指標類型沒帶（舊環境）時，進入／離開當滑鼠、按下當手指
     const hoverIn = (node, ev) => { if (ev?.pointerType === 'mouse' || ev?.pointerType === undefined) holdThen(node) }
     const hoverOut = ev => { if (ev?.pointerType === 'mouse' || ev?.pointerType === undefined) hideTip() }
     const pressDown = (node, ev) => { if (ev?.pointerType !== 'mouse') holdThen(node, () => { hideTimer = setTimeout(hideTip, SHOW_MS) }) }
