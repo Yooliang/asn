@@ -5,7 +5,7 @@ export const RADIUS_TOKENS = Object.freeze({ '--radius-1': '4px' })
 const EXACT = new Set(Object.values(RADIUS_TOKENS).map(v => parseFloat(v)))
 const RADIUS_NAME = /^--radius-1$/
 const SP_NAME = /^--sp-[1-5]$/
-const RADIUS_VAR = String.raw`(?<![^ \t\n\r\f(:,*)/])[Vv][Aa][Rr]\([ \t\n\r\f]*--radius-1[ \t\n\r\f]*(?:,|\))`
+const RADIUS_VAR = String.raw`(?<![^ \t\n\r\f(:,*/+-])[Vv][Aa][Rr]\([ \t\n\r\f]*--radius-1[ \t\n\r\f]*(?:,|\))`
 
 function radiusDecls(css) {
   return [...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*((?:-(?:[a-z0-9_\u0080-\uFFFF]+-)+)?(?:border|outline)(?:-[a-z0-9_\u0080-\uFFFF]+)*-radius(?:-[a-z0-9_\u0080-\uFFFF]+)*|(?:-(?:[a-z0-9_\u0080-\uFFFF]+-)+)?(?:clip-path|shape-outside)(?:-[a-z0-9_\u0080-\uFFFF]+)*|(?:-(?:[a-z0-9_\u0080-\uFFFF]+-)+)?(?:scroll-)?(?:padding|margin)(?:-[a-z0-9_\u0080-\uFFFF]+)*|(?:-(?:[a-z0-9_\u0080-\uFFFF]+-)+)?(?:grid-)?(?:row-|column-)?gap(?:-[a-z0-9_\u0080-\uFFFF]+)*|(?:-(?:[a-z0-9_\u0080-\uFFFF]+-)+)?(?:border(?:-(?:vertical|horizontal))?-spacing|shape-margin)(?:-[a-z0-9_\u0080-\uFFFF]+)*)[ \t\n\r\f]*:([^;}]+)/gi)]
@@ -53,7 +53,7 @@ export function scanRadius(css) {
   }
 }
 
-export const radiusVarRefs = css => scanRadius(css).radius.flatMap(d => [...cssUnescape(d.value).matchAll(/(?<![^ \t\n\r\f(:,*)/])[Vv][Aa][Rr]\([ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)/g)].map(m => m[1]))
+export const radiusVarRefs = css => scanRadius(css).radius.flatMap(d => [...cssUnescape(d.value).matchAll(/(?<![^ \t\n\r\f(:,*/+-])[Vv][Aa][Rr]\([ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)/g)].map(m => m[1]))
 
 export const resolveLoose = (pg, href) => { const clean = href.replace(/[\t\n\r]/g, '').replace(/^[\x00-\x20]+|[\x00-\x20]+$/g, '').replace(/\\/g, '/').split(/[?#]/)[0]; if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(clean) || clean.startsWith('//')) return '\0' + clean; const parts = clean.startsWith('/') ? [] : pg.split('/').slice(0, -1); for (const seg of clean.split('/').flatMap(raw => raw.replace(/%([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\/g, '/').split('/'))) { if (seg === '..') parts.pop(); else if (seg && seg !== '.') parts.push(seg) } return parts.join('/') }
 
