@@ -24,7 +24,7 @@ fn key_of(row: &RosterRow) -> Option<WorkerKey> {
 
 impl AcpEngine {
     fn archived_keys(&self) -> Result<HashSet<WorkerKey>, &'static str> {
-        known::archived_workers_in(&self.ctx.work_dir).map(|ids| ids.iter().filter_map(|id| WorkerKey::new(id)).collect())
+        known::archived_workers_in(&self.ctx.work_dir)
     }
 
     pub(super) fn hold_archived(&self, rows: Vec<RosterRow>, kind: Held) -> Vec<RosterRow> {

@@ -1,5 +1,6 @@
 use super::*;
 use crate::bridge::engines::acp::ADOPTED_FILE;
+use crate::bridge::engines::acp_config::WorkerKey;
 use crate::bridge::known::{test_id, Known, KNOWN_FILE};
 use std::collections::HashSet;
 
@@ -12,7 +13,7 @@ fn partners_json(cwd: &Path, rows: &[(&str, &str)]) -> String {
 fn seal(work: &Path, workers: &[&str]) {
     let f = work.join(KNOWN_FILE);
     let mut k = Known::load(&f, 1000);
-    let ids: Vec<(String, crate::partner::id::PartnerId)> = workers.iter().map(|w| (w.to_string(), test_id(w))).collect();
+    let ids: Vec<(WorkerKey, crate::partner::id::PartnerId)> = workers.iter().map(|w| (WorkerKey::new(w).unwrap(), test_id(w))).collect();
     k.set_archived(ids.iter().map(|(_, id)| id.clone()).collect::<HashSet<_>>());
     k.note_archived_workers(ids);
     k.save_if_dirty(&f, 1000).unwrap();

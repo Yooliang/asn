@@ -84,7 +84,7 @@ async fn _5890_封存的內建通道工作者_存檔記下它的固定編號_取
     h.fr.st.lock().unwrap().list_resp = Some(json!({"members": [{"id": h.core.cfg.node.clone(), "archived_keys": [sealed.to_string()]}]}));
     h.core.archive_tick(T0 + 2_000).await;
     let workers = || crate::bridge::known::archived_workers_in(h.work.path()).unwrap();
-    assert_eq!(workers(), ["k-acp".to_string()].into(), "只記封存的那一位");
+    assert_eq!(workers(), [crate::bridge::engines::acp_config::WorkerKey::new("k-acp").unwrap()].into(), "只記封存的那一位");
     h.fr.st.lock().unwrap().list_resp = Some(json!({"members": [{"id": h.core.cfg.node.clone(), "archived_keys": []}]}));
     h.core.archive_tick(T0 + 2_000 + 600_000).await;
     assert!(workers().is_empty(), "取消封存後拿掉，下次開 ASN 就建回");
