@@ -2,14 +2,16 @@ import { AsnButton, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { autoAvatarDataUrl } from '../lib/avatar/avatar.mjs'
 import { currentAvatarStyle } from '../lib/avatar/avatar-style.mjs'
 import { AVATAR_STYLE_TEXT, avatarStyleOf } from '../lib/avatar/avatar-styles.mjs'
+import { NOW_PLAYING_TEXT } from '../lib/roster/now-playing.mjs'
 import { WEB_LOCK_TEXT } from '../lib/settings/web-lock.mjs'
+import { AsnSettingRow, AsnSettingSection, AsnToggle } from './setting-parts.mjs'
 
 const STYLE_ROW_INFO = `<span class="avs-pv"><img :src="styleThumb" alt=""></span>
         <span class="avs-tx"><b>{{ AVATAR_STYLE_TEXT.title }}</b><span>{{ styleName }}</span></span>`
 
 export const AsnProfilePanel = {
   name: 'AsnProfilePanel',
-  components: { AsnButton, AsnNote, AsnStatus },
+  components: { AsnButton, AsnNote, AsnStatus, AsnSettingRow, AsnSettingSection, AsnToggle },
   props: {
     meAv: { type: String, default: '' },
     avSelf: { type: String, default: '' },
@@ -28,15 +30,17 @@ export const AsnProfilePanel = {
     psm: { type: String, default: '' },
     loggingOut: { type: Boolean, default: false },
     locked: { type: Boolean, default: false },
+    nowPlayingRow: { type: Boolean, default: false },
+    nowPlaying: { type: Boolean, default: false },
   },
-  emits: ['pick-avatar', 'remove-avatar', 'open-avatar-style', 'commit-name', 'logout','update:nameDraft', 'update:statusValue', 'update:psm'],
+  emits: ['pick-avatar', 'remove-avatar', 'open-avatar-style', 'commit-name', 'logout','update:nameDraft', 'update:statusValue', 'update:psm', 'now-playing'],
   setup(props, { emit }) {
     const { computed, ref } = globalThis.Vue
     const fileEl = ref(null)
     const model = key => computed({ get: () => props[key], set: v => emit(`update:${key}`, v) })
     const styleThumb = computed(() => autoAvatarDataUrl(props.avSelf))
     const styleName = computed(() => avatarStyleOf(currentAvatarStyle()).name)
-    return { fileEl, nameModel: model('nameDraft'), statusModel: model('statusValue'), psmModel: model('psm'), AVATAR_STYLE_TEXT, WEB_LOCK_TEXT, styleThumb, styleName }
+    return { fileEl, nameModel: model('nameDraft'), statusModel: model('statusValue'), psmModel: model('psm'), AVATAR_STYLE_TEXT, NOW_PLAYING_TEXT, WEB_LOCK_TEXT, styleThumb, styleName }
   },
   template: `    <slot name="login"></slot>
     <input ref="fileEl" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" hidden @change="$emit('pick-avatar', $event)">
@@ -63,6 +67,13 @@ export const AsnProfilePanel = {
     <div class="m-card m-form">
       <label>狀態<select class="set-sel" v-model="statusModel"><option v-for="(label, key) in statusOptions" :key="key" :value="key">{{ label }}</option></select></label>
       <label>個人訊息<input class="set-input" v-model="psmModel" maxlength="60" :disabled="locked" placeholder="輸入個人訊息" enterkeyhint="done" @keydown.enter="$event.target.blur()"><small v-if="locked" class="m-fine">{{ WEB_LOCK_TEXT.psm }}</small></label>
+    </div>
+    <div v-if="nowPlayingRow" class="asn-notify-card is-stack">
+      <asn-setting-section>
+        <asn-setting-row :label="NOW_PLAYING_TEXT.label" :help="locked ? WEB_LOCK_TEXT.nowPlaying : NOW_PLAYING_TEXT.note">
+          <asn-toggle :model-value="nowPlaying" :label="NOW_PLAYING_TEXT.label" :disabled="locked" @change="v => $emit('now-playing', v)"></asn-toggle>
+        </asn-setting-row>
+      </asn-setting-section>
     </div>
     <slot name="logout"><div class="m-logout">
       <asn-button state="danger" :disabled="loggingOut" @click="$emit('logout')">登出</asn-button>
