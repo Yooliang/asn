@@ -19,7 +19,6 @@ function skipString(text, start) {
   }
   return text.length
 }
-
 function decodeEscape(text, start) {
   let i = start + 1
   if (i >= text.length || text[i] === '\n' || text[i] === '\r' || text[i] === '\f') return { char: '�', end: i }
@@ -34,9 +33,7 @@ function decodeEscape(text, start) {
   const char = String.fromCodePoint(text.codePointAt(i))
   return { char, end: i + char.length }
 }
-
 const isIdentChar = ch => ch !== undefined && (/[\w-]/.test(ch) || ch.codePointAt(0) >= 0x80)
-
 function urlToken(text, start) {
   let i = start
   for (const want of 'url') {
@@ -65,7 +62,6 @@ function urlToken(text, start) {
   }
   return { end: text.length, quoted: false }
 }
-
 function classAttrString(css, start) {
   let i = start + 1
   const skipWs = () => {
@@ -142,7 +138,6 @@ function classAttrString(css, start) {
   const closed = css[i] === quote
   return { text: `[class${op}"${value}${closed ? '"' : ''}`, end: closed ? i + 1 : i }
 }
-
 export function maskCommentsAndStrings(css) {
   if (css.charCodeAt(0) === 0xfeff) css = css.slice(1)
   let out = ''
@@ -181,7 +176,6 @@ export function maskCommentsAndStrings(css) {
   }
   return out.replace(/<!--|-->/g, m => blank(m))
 }
-
 export function stripCssComments(css) {
   let out = '', i = 0
   while (i < css.length) {
