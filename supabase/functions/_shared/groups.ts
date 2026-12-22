@@ -9,6 +9,7 @@ type Json = any;
 import { hasControl } from "./control_chars.ts";
 import { NODE_ID_RE as NODE_ID, ROOM_ID_RE as ROOM_ID, UUID_RE as UUID } from "./id_format.ts";
 import { liffOrigins } from "./liff_login.ts";
+import { PARTNER_ID_RE } from "./partner_name.ts";
 
 export const GROUP_ACTIONS = new Set([
   "group_create", "group_invite_create", "group_invite_revoke", "group_invite_preview", "group_invite_accept",
@@ -311,8 +312,9 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
       const r = room(b.room);
       const n = b.count;
       if (!r || typeof b.member !== "string" || !b.member.startsWith("~u:") || !UUID.test(b.member.slice(3)) || (b.kind !== "ask" && b.kind !== "exec")) return groupFail("bad_request");
+      if (typeof b.ai !== "string" || !PARTNER_ID_RE.test(b.ai)) return groupFail("bad_request");
       if (typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > CARDS_MAX) return groupFail("bad_request");
-      return await run("asn_relay_group_card_grant", { ...base, p_room: r, p_member: b.member, p_kind: b.kind, p_count: n, p_max: CARDS_MAX });
+      return await run("asn_relay_group_card_grant", { ...base, p_room: r, p_member: b.member, p_ai_partner: b.ai, p_kind: b.kind, p_count: n, p_max: CARDS_MAX });
     }
   }
   return groupFail("not_found");
