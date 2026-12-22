@@ -67,7 +67,7 @@ if (info.needs_login) {
 }
 if (!info.needs_login && !info.error && !info.shot) {
   const plan = await planOnboarding({ store: store(ONBOARD_STORE), status: authApi.status, accountInfo: authApi.accountInfo, startup: info, device: !isWeb })
-  if (isWeb && plan.unknown && (await authApi.status().catch(e => { console.info('[ASN] 讀不到登入狀態', String(e?.message ?? e)); return null }))?.signed_in !== true) {
+  if (isWeb && plan.unknown && (await authApi.status().catch(e => { console.info('[ASN] 網頁啟動讀名字後確認登入狀態失敗', String(e?.message ?? e)); return null }))?.signed_in !== true) {
     await mountWebLogin()
     await new Promise(() => {})
   }
