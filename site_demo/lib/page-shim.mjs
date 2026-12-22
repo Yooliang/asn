@@ -1,6 +1,5 @@
-// 每個預覽頁在畫面程式之前載入的腳本：假後台（冒煙那一套）前後再加上預覽需要的幾段。這裡的字串在瀏覽器裡執行。
+import { DEFAULT_SCENARIO, SCENARIOS, SCENARIO_KEY, scenarioOf } from './scenarios.mjs'
 
-// 一份只活在這個頁面裡的儲存：目錄頁的多個框同網域，用真的 localStorage 會互相蓋掉外觀
 const STORAGE_JS = `(() => {
   const make = () => {
     const m = new Map();
@@ -130,4 +129,13 @@ export const stepsJs = steps => `(() => {
   ));
 })();`
 
-export const pageShimSource = ({ backend, steps, skins }) => [STORAGE_JS, LINKS_JS, FRAMED_JS, backend, FRAME_JS, skinJs(skins), stepsJs(steps)].join('\n')
+export const SCENARIO_JS = `(() => {
+  const scenarioOf = ${scenarioOf.toString()};
+  const pick = (search, stored) => scenarioOf(search, stored, ${JSON.stringify(SCENARIOS.map(s => s.id))}, ${JSON.stringify(DEFAULT_SCENARIO)});
+  const KEY = ${JSON.stringify(SCENARIO_KEY)};
+  const stored = (() => { try { return localStorage.getItem(KEY) } catch { return null } })();
+  window.__demoScenario = pick(location.search, stored);
+  addEventListener('storage', e => { if (e.key === KEY && pick(location.search, e.newValue) !== window.__demoScenario) location.reload() });
+})();`
+
+export const pageShimSource = ({ backend, steps, skins, scenario = false }) => [...(scenario ? [SCENARIO_JS] : []), STORAGE_JS, LINKS_JS, FRAMED_JS, backend, FRAME_JS, skinJs(skins), stepsJs(steps)].join('\n')

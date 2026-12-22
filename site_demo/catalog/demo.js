@@ -1,4 +1,5 @@
 import { DEMO } from './screens.js'
 
-const skin = new URLSearchParams(location.search).get('skin')
-location.replace(`${DEMO.url}?${new URLSearchParams({ ...(skin && { skin }), frame: '0' })}`)
+const query = new URLSearchParams(location.search)
+const keep = Object.fromEntries(['skin', 'scenario'].map(key => [key, query.get(key)]).filter(([, value]) => value))
+location.replace(`${DEMO.url}?${new URLSearchParams({ ...keep, frame: '0' })}`)
