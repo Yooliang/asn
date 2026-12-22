@@ -10,7 +10,7 @@ import { boundNames, cssUnescape, lexJs } from '../helpers/js-import-guard-2105.
 import { cssEscapeDecode } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { VENDOR_FILES } from '../../../build/lib/vendor-files.mjs'
-import { decodeHtmlRefs, fontVarRefs } from '../helpers/token-font-page-2105.mjs'
+import { cssUnescaped, decodeHtmlRefs, fontVarRefs } from '../helpers/token-font-page-2105.mjs'
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 const SCANNER_IMPORT = "import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, kitScopeDefs, makeFontValueOk, scanFont } from '../helpers/token-font-scan-2105.mjs'"
@@ -21,9 +21,9 @@ const GUARD_STRONG_IMPORT = "import { cssEscapeDecode } from '../helpers/js-impo
 const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
 const VENDOR_IMPORT = "import { VENDOR_FILES } from '../../../build/lib/vendor-files.mjs'"
 const isVendorPrep = f => f.startsWith('vendor/') && VENDOR_FILES.includes(f.slice(7))
-const PAGE_IMPORT = "import { decodeHtmlRefs, fontVarRefs } from '../helpers/token-font-page-2105.mjs'"
+const PAGE_IMPORT = "import { cssUnescaped, decodeHtmlRefs, fontVarRefs } from '../helpers/token-font-page-2105.mjs'"
 const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, GUARD_STRONG_IMPORT, SPACING_IMPORT, VENDOR_IMPORT, PAGE_IMPORT])
-const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'cssUnescape', 'cssEscapeDecode', 'lexJs', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'VENDOR_FILES', 'kitScopeDefs', 'makeFontValueOk', 'fontVarRefs', 'decodeHtmlRefs', 'ASCII_ENTITIES', 'entityDecode'])
+const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'cssUnescape', 'cssEscapeDecode', 'lexJs', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'VENDOR_FILES', 'kitScopeDefs', 'makeFontValueOk', 'fontVarRefs', 'decodeHtmlRefs', 'cssUnescaped', 'ASCII_ENTITIES', 'entityDecode'])
 const importViolations = source => {
   const { masked, tokens } = lexJs(source)
   const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -66,7 +66,6 @@ const decoded = text => {
   return d
 }
 const refsAccountCard = text => /account-card\.css/i.test(decoded(text.replace(/%([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))).replace(/%([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/[\t\r\n]/g, ''))
-const cssUnescaped = css => cssEscapeDecode(maskCommentsAndStrings(css))
 const inlineRedefine = html => /--(?:fs-[1-4]|sp-[1-5]|acct-ring)(?:[ \t\r\n\f]|\/\*[\s\S]*?\*\/)*:/.test(decoded(html))
 const jsInjects = text => { const d = decoded(text); return /['"`]--(?:fs-[1-4]|sp-[1-5]|acct-ring)['"`]/.test(d) || /['\"`]--(?:fs|sp|acct)-['\"`][ \t\r\n]*\+/.test(d) || /`--(?:fs|sp|acct)-[^`]*\$\{/.test(d) || /`--\$\{\s*['"`](?:fs|sp|acct)['"`]\s*\}-/.test(d) || /setProperty[ \t\r\n]*\([ \t\r\n]*['"`](?:--(?:fs-[1-4]|sp-[1-5]|acct-ring)|font-size)['"`]/i.test(d) || /(?:cssText|setAttribute[ \t\r\n]*\([ \t\r\n]*['"`]style['"`][ \t\r\n]*,|insertRule[ \t\r\n]*\()[^;]*(?:--(?:fs-[1-4]|sp-[1-5]|acct-ring)[ \t\r\n]*:|font-(?:size[ \t\r\n]*:|\$\{[^;]*:))/i.test(d) || /\.style(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n\r\u2028\u2029]*(?:\n|\r\n?|\u2028|\u2029|$))*(?:\.(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n\r\u2028\u2029]*(?:\n|\r\n?|\u2028|\u2029|$))*fontSize|\[(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n\r\u2028\u2029]*(?:\n|\r\n?|\u2028|\u2029|$))*\(*(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n\r\u2028\u2029]*(?:\n|\r\n?|\u2028|\u2029|$))*(?:['\"`]font-?size['\"`]|fontSize)(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n\r\u2028\u2029]*(?:\n|\r\n?|\u2028|\u2029|$))*\)*(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n\r\u2028\u2029]*(?:\n|\r\n?|\u2028|\u2029|$))*\]|\[(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n\r\u2028\u2029]*(?:\n|\r\n?|\u2028|\u2029|$))*`font-?\$\{[^\]]*\])(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n\r\u2028\u2029]*(?:\n|\r\n?|\u2028|\u2029|$))*=/i.test(d) }
 const otherCssViolations = (css, classes) => { const bare = cssUnescaped(css), out = []; if (/--acct-ring[ \t\n\r\f]*:/.test(bare)) out.push('--acct-ring'); if (/(?:^|[;{])[ \t\n\r\f]*(?:-webkit-|-moz-|-ms-)?text-size-adjust[ \t\n\r\f]*:/i.test(bare)) out.push('text-size-adjust'); for (const m of bare.matchAll(/([^{}]+)\{([^{}]*)\}/g)) { if (classes.some(c => new RegExp('(^|[^\\w-])' + c + '(?![\\w-])').test(m[1])) && /(?:^|;)[ \t\n\r\f]*(?:font-size|font|zoom|all|scale|(?:-[a-z]+-)?transform|border-spacing|letter-spacing|word-spacing|font-stretch|font-variation-settings|font-size-adjust|size-adjust)[ \t\n\r\f]*:/i.test(m[2])) out.push(m[1].trim()) } return out }
@@ -258,7 +257,7 @@ test('#2105 kit.css 載入判定與字級掃描器只有一份：匯入行完整
   assert.equal(FS_TOKENS['--fs-3'], '16px')
   const exactImports = EXACT_IMPORTS.join('\n')
   assert.deepEqual(importViolations(text), [], 'account-card 守門要完整匯入共用掃描器、loadsKitCss 與 sheetLive 且不准本地遮蔽')
-  for (const own of ['jsEscapeDecode', 'decoded', 'refsAccountCard', 'cssUnescaped', 'inlineRedefine', 'jsInjects', 'otherCssViolations', 'fontValueOk', 'importViolations', 'isVendorPrep', 'VENDOR_IMPORT']) assert.equal([...text.matchAll(new RegExp('const ' + own + ' =', 'g'))].length, 1, own + ' 在本檔恰定義一次，不准第二份遮蔽')
+  for (const own of ['jsEscapeDecode', 'decoded', 'refsAccountCard', 'inlineRedefine', 'jsInjects', 'otherCssViolations', 'fontValueOk', 'importViolations', 'isVendorPrep', 'VENDOR_IMPORT']) assert.equal([...text.matchAll(new RegExp('const ' + own + ' =', 'g'))].length, 1, own + ' 在本檔恰定義一次，不准第二份遮蔽')
   assert.deepEqual(importViolations(exactImports), [], '正常完整匯入行要通過'); assert.notDeepEqual(importViolations(exactImports + '\nconst decodeHtmlRefs = evil'), [], '本地遮蔽 decodeHtmlRefs 要被抓到'); assert.notDeepEqual(importViolations(exactImports + '\nconst entityDecode = evil'), [], '本地遮蔽 entityDecode 要被抓到')
   for (const exact of EXACT_IMPORTS) {
     const others = EXACT_IMPORTS.filter(e => e !== exact).join('\n')
