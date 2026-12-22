@@ -456,7 +456,7 @@ const BANNED_AFTER = [/^ = /, /^\)/, /^(?:\)|, OWN_DEFS\))/, /^: /]
 export const bannedLineOf = source => {
   const lines = source.split(/\r\n|[\n\r\u2028\u2029]/), masked = lexJs(source).masked
   const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), flat = maskedLines.join('\n')
-  if (flat.includes('\\') || /(?<![\w$.])Object(?![\w$])(?!\.(?:freeze|keys|entries|fromEntries|isFrozen)\()/.test(flat)) return -1
+  if (flat.includes('\\') || /(?<![\w$])Object(?![\w$])(?!\.(?:freeze|keys|entries|fromEntries|isFrozen)\()/.test(flat) || /(?<![\w$])(?:globalThis|constructor|Reflect|__proto__|prototype|setPrototypeOf|defineProperty|defineProperties)(?![\w$])/.test(flat) || /(?<!(?<![\w$.])Object\.)(?<![\w$])freeze(?![\w$])/.test(flat)) return -1
   for (const m of flat.matchAll(/(?<![\w$])BANNED_NAMES(?![\w$])/g)) {
     const before = flat.slice(0, m.index + m[0].length), after = flat.slice(m.index + m[0].length)
     if (!BANNED_USES.some((re, k) => re.test(before) && BANNED_AFTER[k].test(after))) return -1

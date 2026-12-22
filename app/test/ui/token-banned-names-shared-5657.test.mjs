@@ -61,6 +61,11 @@ test('#5657 bannedNamesOf：重複宣告、遮蔽、改動、取別名或拿去�
     "Object['freeze'] = () => []",
     "const O = Object; O.freeze = () => []",
     "Object.defineProperty(Object, 'freeze', { value: () => [] })",
+    "globalThis.Object.freeze = () => []",
+    "globalThis['Object'].freeze = () => []",
+    "({}).constructor.freeze = () => []",
+    "Reflect.set(Object, 'freeze', () => [])",
+    "const o = { freeze: () => [] }",
   ]) {
     const source = "const BANNED_NAMES = ['scan']\n" + tail
     assert.equal(bannedNamesOf(source), null, JSON.stringify(tail))
