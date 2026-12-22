@@ -27,7 +27,7 @@ export function createPointerSort({ drag, canStart, canDrop = () => true, commit
   }
 
   function release() {
-    globalThis.document?.removeEventListener('keydown', onKey, true)
+    armed?.root?.removeEventListener('keydown', onKey, true)
     armed = null
     Object.assign(drag, idle)
   }
@@ -42,7 +42,7 @@ export function createPointerSort({ drag, canStart, canDrop = () => true, commit
     armed.started = true
     Object.assign(drag, { key: armed.key, over: '', after: false })
     armed.el.setPointerCapture?.(armed.id)
-    globalThis.document?.addEventListener('keydown', onKey, true)
+    armed.root?.addEventListener('keydown', onKey, true)
   }
 
   return {
@@ -50,7 +50,7 @@ export function createPointerSort({ drag, canStart, canDrop = () => true, commit
       swallow = false
       if (e.button > 0 || !pointerTypes.includes(e.pointerType ?? 'mouse') || !canStart(key)) return
       if (armed) cancel()
-      armed = { key, id: e.pointerId, x: e.clientX, y: e.clientY, el: e.currentTarget, started: false }
+      armed = { key, id: e.pointerId, x: e.clientX, y: e.clientY, el: e.currentTarget, root: e.currentTarget?.ownerDocument, started: false }
       if (threshold <= 0) begin()
     },
     move(e) {
@@ -63,8 +63,9 @@ export function createPointerSort({ drag, canStart, canDrop = () => true, commit
       const slot = outsideCross(container?.getBoundingClientRect(), e, axis)
         ? { target: '', after: false }
         : dropSlot(sortRows(container, selector, keyAttr, axis), axis === 'x' ? e.clientX : e.clientY)
-      const ok = slot.target && slot.target !== drag.key && canDrop(drag.key, slot.target)
-      Object.assign(drag, ok ? { over: slot.target, after: slot.after } : { over: '', after: false })
+      const { target: over, after } = slot
+      const ok = over && over !== drag.key && canDrop(drag.key, over)
+      Object.assign(drag, ok ? { over, after } : { over: '', after: false })
     },
     up(e) {
       if (!armed || e?.pointerId !== armed.id) return
