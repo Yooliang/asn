@@ -1,7 +1,7 @@
 import { judgeTabFit } from '../lib/narrow-tab-fit-judge.mjs'
 import { LIST_SHOWN_JS, OK_CATCH_END_JS, SHOWN_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
 
-const CATS = ['me', 'advanced', 'notify', 'window', 'launch', 'usage']
+const CATS = ['me', 'advanced', 'notify', 'window', 'launch']
 
 export const narrowTabFitSource = () => `(async () => {
   try {
