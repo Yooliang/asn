@@ -109,7 +109,7 @@ begin
 end;
 $function$;
 
-drop function if exists relay.room_card_left(text, text, text);
-drop function if exists relay.room_card_ais(text, text);
+drop function if exists relay.ai_card_left(text, text, uuid);
+drop function if exists relay.room_card_ais(text, uuid);
 
 commit;
