@@ -1,6 +1,3 @@
-// 畫面頁的副本：head 最前面載假後台、標 noindex、拿掉廣告框
-
-// 廣告框的開頭標籤；整個區塊（含巢狀 div）拿掉
 const AD_BLOCKS = [/<div class="ad-wrap"[^>]*>/, /<div class="hero"[^>]*>/]
 
 export const removeDivBlock = (html, openRe) => {
@@ -16,9 +13,9 @@ export const removeDivBlock = (html, openRe) => {
   throw new Error(`廣告區塊沒有對應的結尾：${open[0]}`)
 }
 
-export const previewPage = (html, fakeSrc) => {
+export const previewPage = (html, fakeSrc, moduleSrc = '') => {
   if (!/<head>/.test(html)) throw new Error('頁面沒有 <head>，插不進假後台')
-  const withShim = html.replace('<head>', () => `<head>\n<script src="${fakeSrc}"></script>\n<meta name="robots" content="noindex, nofollow">`)
+  const withShim = html.replace('<head>', () => `<head>\n<script src="${fakeSrc}"></script>${moduleSrc ? `\n<script type="module" src="${moduleSrc}"></script>` : ''}\n<meta name="robots" content="noindex, nofollow">`)
   const cleaned = AD_BLOCKS.reduce(removeDivBlock, withShim)
   if (/<iframe/i.test(cleaned)) throw new Error('頁面裡還有 iframe：預覽版不放任何外框，請在 site_demo/lib/pages.mjs 補上要拿掉的區塊')
   return cleaned

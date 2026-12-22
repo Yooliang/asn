@@ -80,6 +80,12 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     const code = parseInviteInput(state.input)
     if (!code) { state.error = '邀請碼看起來不對，請貼上完整的連結或邀請碼。'; return }
     const p = await api.invitePreview(code)
+    if (p?.joined === true && typeof p.room_id === 'string' && p.room_id) {
+      await refreshRooms()
+      close()
+      openRoom(p.room_id)
+      return
+    }
     state.code = code; state.join = previewView(p); state.step = 'preview'
   })
   const acceptInvite = () => guard(async () => {
