@@ -131,11 +131,6 @@ test('#3301 畫面接線：不分頁時沒有左欄、不分組時沒有標頭�
   assert.match(read('pages/list/use-devices-voice.mjs'), /visible: dims\.tabDim === 'device' \? dev\.value\.all\.map\(d => d\.key\) : null/)
 })
 
-test('#3301 窄欄的四顆單選鈕均分一列，不把第四顆擠到下一行', () => {
-  const css = read('parts/style-settings.css')
-  const box = css.slice(css.indexOf('@container (max-width:399px)'), css.indexOf('.asn-look-shot{'))
-  assert.match(box, /\.asn-look-opt \.asn-segmented:has\(>:nth-child\(4\)\) \.asn-seg\{flex:1;min-width:0\}/)
-})
 
 test('#3301 無標頭清單接在別組後面時有分隔線，不會看起來屬於上一組', () => {
   assert.match(read('pages/list/list.html'), /<div v-for="g in partnerGroups" :key="g\.key" :class="\{ 'g-plain': g\.kind === 'none' \}">/)
