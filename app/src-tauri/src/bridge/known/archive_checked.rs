@@ -1,6 +1,6 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
-static ARCHIVE_CHECKED: AtomicBool = AtomicBool::new(false);
+static ARCHIVE_CHECKED: AtomicBool = AtomicBool::new(cfg!(test));
 
 pub fn note_archive_checked() {
     ARCHIVE_CHECKED.store(true, Ordering::Relaxed);

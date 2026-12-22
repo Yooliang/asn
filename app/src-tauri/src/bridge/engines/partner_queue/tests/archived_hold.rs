@@ -15,7 +15,7 @@ fn seal(work: &Path, workers: &[&str]) {
     let mut k = Known::load(&f, 1000);
     let ids: Vec<(WorkerKey, crate::partner::id::PartnerId)> = workers.iter().map(|w| (WorkerKey::new(w).unwrap(), test_id(w))).collect();
     k.set_archived(ids.iter().map(|(_, id)| id.clone()).collect::<HashSet<_>>());
-    k.note_archived_workers(ids);
+    k.note_acp_workers(ids);
     k.save_if_dirty(&f, 1000).unwrap();
 }
 
@@ -42,10 +42,10 @@ async fn _5890_開_asn_時跳過已封存的開新夥伴工作者_取消封存�
     seal(work.path(), &[]);
     eng.poll();
     assert_eq!(listed(&eng).await, ["k-open"], "隔一段時間才重查");
-    eng.release_unarchived_at(u64::MAX);
+    eng.release_unarchived_at(u64::MAX, true);
     wait_for(|| seen.lock().unwrap().iter().any(|(_, k)| k == "k-sealed")).await;
     assert_eq!(listed(&eng).await, ["k-open", "k-sealed"]);
-    eng.release_unarchived_at(u64::MAX);
+    eng.release_unarchived_at(u64::MAX, true);
     assert_eq!(listed(&eng).await, ["k-open", "k-sealed"], "不會建第二次");
     assert_eq!(std::fs::read_to_string(&file).unwrap(), roster, "名冊一個字都沒改");
     eng.stop();
@@ -101,12 +101,12 @@ async fn _5890_封存存檔暫時讀不到時_不把封存中的工作者放出�
     std::fs::remove_file(&known).unwrap();
     std::fs::create_dir(&known).unwrap();
     eng.poll();
-    eng.release_unarchived_at(u64::MAX);
+    eng.release_unarchived_at(u64::MAX, true);
     assert_eq!(listed(&eng).await, ["k-open"], "讀不到不能當成取消封存");
     assert_eq!(logs.lock().unwrap().iter().filter(|l| l.contains("看不出封存中的工作者取消了沒")).count(), 1, "記一行，不每輪重複：{:?}", logs.lock().unwrap());
     std::fs::remove_dir(&known).unwrap();
     seal(work.path(), &[]);
-    eng.release_unarchived_at(u64::MAX);
+    eng.release_unarchived_at(u64::MAX, true);
     wait_for(|| seen.lock().unwrap().iter().any(|(_, k)| k == "k-sealed")).await;
     eng.stop();
 }
