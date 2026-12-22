@@ -3,7 +3,7 @@ import { STATUS_TEXT } from '../core/ui-kit.mjs'
 
 export const LIFF_PHASES = Object.freeze(['loading', 'ready', 'unusable'])
 
-export function startLiff({ login, view }) {
+export function startLiff({ login, view, log = console.warn }) {
   let phase = ''
   const show = (next, reason = '') => {
     if (phase === 'unusable') return phase
@@ -16,6 +16,9 @@ export function startLiff({ login, view }) {
     if (out.ok) show('ready')
     else if (out.reason !== 'redirecting') show('unusable', out.reason)
     return phase
+  }).catch(e => {
+    log('[ASN]', `LINE 入口開機失敗：${String(e?.message ?? e)}`)
+    return show('unusable')
   })
   return { done, unusable: reason => show('unusable', reason) }
 }

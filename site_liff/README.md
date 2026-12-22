@@ -19,10 +19,10 @@ node site_liff/build.mjs --with <分支>    # 目前分支的最新提交＋那�
 
 ## LINE SDK
 
-`@line/liff` 2.32.0，版號寫死。套件寫明使用 LIFF 就受 LINE Developers Agreement 約束，見 `THIRD_PARTY_NOTICES.md`。SDK 會連 `https://api.line.me`；登入時整頁轉到 LINE 的登入頁，回來再換 ASN 憑證。SDK 有幾個情況會從 LINE 的網址載入額外的提示腳本，安全政策沒開，那些提示不會出現。
+`@line/liff` 2.32.0，版號寫死。套件寫明使用 LIFF 就受 LINE Developers Agreement 約束，見 `THIRD_PARTY_NOTICES.md`。SDK 會連 `https://api.line.me`，初始化時也會從 `https://liffsdk.line-scdn.net` 抓自己的多語系字（沒開的話 SDK 的錯誤提示會變成原始鍵名）；登入時整頁轉到 LINE 的登入頁，回來再換 ASN 憑證。`vendor/liff.mjs` 由三邊共用的 `release/prep.mjs` 產生，電腦版與手機版的 `ui/vendor` 也會有這一份（約 83 KB），不會被載入。
 
 ## 安全政策
 
-`firebase.json` 的安全政策：`script-src 'self'`；`connect-src` 只有後台的 `https://` 與 `wss://` 主機加 `https://api.line.me`；`frame-ancestors 'none'`、`object-src 'none'`、`base-uri 'self'`、`form-action 'none'`。測試 `app/test/tools/site-liff-4409.test.mjs` 逐項比對。
+`firebase.json` 的安全政策：`script-src 'self'`；`connect-src` 只有後台的 `https://` 與 `wss://` 主機加 `https://api.line.me`、`https://liffsdk.line-scdn.net`；`frame-ancestors 'none'`、`object-src 'none'`、`base-uri 'self'`、`form-action 'none'`。測試 `app/test/tools/site-liff-4409.test.mjs` 逐項比對。
 
 站台名 `asn-liff` 還沒在 Firebase 建；部署流程等入口頁做好再加。

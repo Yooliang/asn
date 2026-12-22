@@ -30,12 +30,12 @@ const write = (dir, rel, text) => {
   fs.writeFileSync(path.join(dir, rel), text)
 }
 
-test('#4409 LINE 入口安全政策：script-src 只有自己，connect-src 只有後台主機加 LINE 的 API', () => {
+test('#4409 LINE 入口安全政策：script-src 只有自己，connect-src 只有後台主機加 LINE 的 API 與 SDK 的多語系字', () => {
   const p = policy()
   const host = new URL(RELAY_URL).host
   assert.deepEqual(p['default-src'], ["'self'"])
   assert.deepEqual(p['script-src'], ["'self'"])
-  assert.deepEqual(p['connect-src'], [`https://${host}`, `wss://${host}`, 'https://api.line.me'])
+  assert.deepEqual(p['connect-src'], [`https://${host}`, `wss://${host}`, 'https://api.line.me', 'https://liffsdk.line-scdn.net'])
   assert.deepEqual(p['img-src'], ["'self'", 'data:', 'blob:', `https://${host}`])
   assert.deepEqual(p['style-src'], ["'self'", "'unsafe-inline'"])
   assert.deepEqual(p['media-src'], ["'self'", 'blob:'])

@@ -40,3 +40,12 @@ test('#4409 入口：之後宣告無法使用就換成無法使用，不再跳�
   assert.deepEqual(view.shown.map(s => s.phase), ['loading', 'unusable'])
   assert.equal(view.shown.at(-1).text, LIFF_TEXT.unusable)
 })
+
+test('#4409 入口：開機丟例外就顯示無法使用的白話並記下原因，不停在讀取中', async () => {
+  const view = fakeView()
+  const logs = []
+  const entry = startLiff({ login: { boot: async () => { throw new Error('storage disabled') } }, view, log: (...a) => logs.push(a.join(' ')) })
+  assert.equal(await entry.done, 'unusable')
+  assert.deepEqual(view.shown.at(-1), { phase: 'unusable', text: LIFF_TEXT.unusable })
+  assert.match(logs.join('\n'), /storage disabled/)
+})
