@@ -7,6 +7,7 @@ import { eachFlag, printVerdict, takeDriverFlag } from '../build/lib/cli-flags.m
 import { writeFileDeep } from '../build/lib/file-out.mjs'
 import { DIST } from './build.mjs'
 import { linkGuardProblems } from './lib/link-guard-check.mjs'
+import { REFUSED_KEY, SCENARIOS, SCENARIO_KEY } from './lib/scenarios.mjs'
 import { makePreviewServer } from './serve.mjs'
 
 const WAIT_MS = 30_000
@@ -127,9 +128,11 @@ const AT_MAIN_LIST = `(() => {
   return shown('.buddy') && !shown('.dv-set, .dv-acctpage, .m-dv-my');
 })()`
 
-const checkDemo = (cdp, base, demo,{ skin, shots }, timeoutMs) => withPage(cdp, { base, ...DEMO_SIZES[0], mobile: false }, async S => {
+const demoOpened = (demo, skin) => `location.pathname === ${JSON.stringify(`/${demo.url}`)} && document.documentElement.dataset.preview === 'ready' && document.documentElement.dataset.skin === ${JSON.stringify(skin)}`
+
+const checkDemo = (cdp, base, demo, { skin, shots }, timeoutMs) => withPage(cdp, { base, ...DEMO_SIZES[0], mobile: false }, async S => {
   await S('Page.navigate', { url: `${base}/?skin=${skin}` })
-  const opened = `location.pathname === ${JSON.stringify(`/${demo.url}`)} && document.documentElement.dataset.preview === 'ready' && document.documentElement.dataset.skin === ${JSON.stringify(skin)}`
+  const opened = demoOpened(demo, skin)
   if (!(await until(S, opened, timeoutMs))) throw new Error('打開首頁沒有進到主程式，或主程式沒有照指定的外觀畫好')
   await nap(SETTLE_MS)
   if (!(await until(S, AT_MAIN_LIST, timeoutMs))) throw new Error('打開首頁沒有停在主清單')
@@ -138,6 +141,45 @@ const checkDemo = (cdp, base, demo,{ skin, shots }, timeoutMs) => withPage(cdp, 
     if (!(await until(S, FILLS_WINDOW, timeoutMs))) throw new Error(`視窗 ${size.width}×${size.height}：主程式沒有佔滿整頁，或畫出了自畫的標題列`)
     await nap(SETTLE_MS)
     if (shots) writeFileDeep(path.join(shots, `demo-${skin}-${size.width}x${size.height}.png`), await capturePng(S))
+  }
+})
+
+const SHELL_KIND = `import('/app/shells/current-shell.mjs').then(m => m.shellKind)`
+
+const expectShell = async (S, { base, path: where, demo, skin, want }, timeoutMs) => {
+  await S('Page.navigate', { url: `${base}/${where}` })
+  if (!(await until(S, demoOpened(demo, skin), timeoutMs))) throw new Error(`打開 ${where || '首頁'} 沒有進到主程式`)
+  await nap(SETTLE_MS)
+  const got = await evalValue(S, `Promise.all([window.__demoScenario, ${SHELL_KIND}, document.querySelector('#app')?.innerText.trim().length ?? 0]).then(([scenario, shell, text]) => ({ scenario, shell, text }))`, true)
+  if (got.scenario !== want || got.shell !== want) throw new Error(`情境要 ${want}：首頁認到 ${got.scenario}、殼是 ${got.shell}`)
+  if (!got.text) throw new Error(`情境 ${want} 下畫面沒有畫出來`)
+}
+
+const pickScenario = async (S, { base, id }, timeoutMs) => {
+  await S('Page.navigate', { url: `${base}/scenario.html` })
+  if ((await until(S, `document.querySelectorAll('.scenarios button').length`, timeoutMs)) !== SCENARIOS.length) throw new Error('情境頁的按鈕數量跟情境表對不上')
+  await evalValue(S, `document.querySelector('.scenarios button[data-key="${id}"]').click()`)
+  const saved = await evalValue(S, `[localStorage.getItem(${JSON.stringify(SCENARIO_KEY)}), document.querySelector('.scenarios button[aria-pressed="true"]')?.dataset.key]`)
+  if (saved[0] !== id || saved[1] !== id) throw new Error(`按下「${id}」之後，存的是 ${saved[0]}、標出來的是 ${saved[1]}`)
+}
+
+const checkScenarios = (cdp, base, demo, { skin }, timeoutMs) => withPage(cdp, { base, ...DEMO_SIZES[0], mobile: false }, async S => {
+  try {
+    await expectShell(S, { base, path: `?scenario=web&skin=${skin}`, demo, skin, want: 'web' }, timeoutMs)
+    const refusal = await evalValue(S, `import('/app/lib/core/host.mjs').then(m => m.host.invoke('term_list')).then(() => '沒有被拒絕', e => String(e.message))`, true)
+    if (!refusal.includes('網頁版還沒有這個功能')) throw new Error(`網頁情境下不支援的指令沒有被拒絕：${refusal}`)
+    await pickScenario(S, { base, id: 'web' }, timeoutMs)
+    const listed = await until(S, `document.querySelector('.refused')?.innerText.includes('term_list')`, timeoutMs)
+    if (!listed) throw new Error('情境頁沒有列出剛被拒絕的指令')
+    await evalValue(S, `document.querySelector('.refused-clear').click()`)
+    if (await evalValue(S, `document.querySelectorAll('.refused li').length + (document.querySelector('.refused-empty').hidden ? 1 : 0)`)) throw new Error('按清除之後情境頁還列著被拒絕的指令')
+    await expectShell(S, { base, path: `?skin=${skin}`, demo, skin, want: 'web' }, timeoutMs)
+    await pickScenario(S, { base, id: 'desktop' }, timeoutMs)
+    await expectShell(S, { base, path: `?skin=${skin}`, demo, skin, want: 'desktop' }, timeoutMs)
+  } finally {
+    await S('Page.navigate', { url: `${base}/scenario.html` })
+    await until(S, `document.querySelectorAll('.scenarios button').length`, timeoutMs)
+    await evalValue(S, `localStorage.removeItem(${JSON.stringify(SCENARIO_KEY)}); localStorage.removeItem(${JSON.stringify(REFUSED_KEY)})`)
   }
 })
 
@@ -177,6 +219,11 @@ const run = async () => {
         const demo = await checkDemo(cdp, base, DEMO, { skin, shots: opts.shots }, opts.timeoutMs)
         failed.push(...demo.map(p => `示範頁（${skin}） ${p}`))
         printVerdict({ ok: !demo.length, message: `示範頁（${skin}）` })
+      }
+      for (const skin of skins) {
+        const scenario = await checkScenarios(cdp, base, DEMO, { skin }, opts.timeoutMs)
+        failed.push(...scenario.map(p => `情境設定（${skin}） ${p}`))
+        printVerdict({ ok: !scenario.length, message: `情境設定（${skin}）` })
       }
     },
   })

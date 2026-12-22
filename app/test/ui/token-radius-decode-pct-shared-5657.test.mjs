@@ -1,0 +1,32 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { decodePct } from '../helpers/const-fold-2105.mjs'
+import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+
+test('#5657 decodePct 共用出口：單次 %XX 解碼，與原本地版等價', () => {
+  assert.equal(decodePct('%2e%2e%2fkit%2ecss'), '../kit.css')
+  assert.equal(decodePct('%41%62%63'), 'Abc')
+  assert.equal(decodePct('%252e'), '%2e')
+  assert.equal(decodePct('100%'), '100%')
+  assert.equal(decodePct('%2'), '%2')
+  assert.equal(decodePct('%zz'), '%zz')
+  assert.equal(decodePct('kit.css'), 'kit.css')
+})
+
+test('#5657 已遷三支 radius 守門走共用 decodePct、本地定義不再存在', () => {
+  for (const name of ['token-radius-aero-2105', 'token-radius-choice-card-2105', 'token-radius-kit-2105']) {
+    const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
+    const lines = source.split('\n')
+    const importLine = lines.find(line => line === "import { decodePct } from '../helpers/const-fold-2105.mjs'")
+    assert.ok(importLine, name + ' 要有一行真匯入從 const-fold 匯入 decodePct')
+    const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
+    assert.ok(bannedLine && bannedLine.includes("'decodePct'"), name + ' 的 BANNED_NAMES 那行要釘住 decodePct')
+    const rest = lines.filter(line => line !== importLine).join('\n')
+    assert.ok(!boundNames(lexJs(rest).tokens).has('decodePct'), name + ' 不得在匯入行之外綁定 decodePct')
+  }
+})
