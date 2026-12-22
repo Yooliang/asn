@@ -19,7 +19,7 @@ const fnOf = sql => {
 
 test('#5992 靜態：以補卡那一版為底，成員鍵先還原再檢查；回復檔換回上一版', () => {
   assert.equal(files.filter(f => f.startsWith(F.slice(0, 14))).length, 1)
-  assert.equal(files.filter(f => f < F && f.includes('card_grant')).at(-1), PREV)
+  assert.equal(files.filter(f => f < F && /create or replace function\s+public\.asn_relay_group_card_grant\s*\(/i.test(readMigration(f))).at(-1), PREV)
   assert.equal(fnOf(down), fnOf(readMigration(PREV)))
   assert.match(fnOf(mig), /v_member := relay\.room_resolve_key\(p_room, p_member\);/)
   assert.doesNotMatch(fnOf(mig).slice(fnOf(mig).indexOf('\n', fnOf(mig).indexOf('v_member := '))), /\bp_member\b/, '還原之後只用還原出來的真實鍵')
@@ -82,7 +82,8 @@ async function world(sql = mig) {
   })
   const cards = async () => (await db.query('select ask_cards, exec_cards from relay.ai_cards where ai_partner = $1 and user_id = $2', [PID, U2])).rows.map(r => [r.ask_cards, r.exec_cards])[0] ?? null
   const logMember = async () => (await db.query("select member from relay.room_card_log where action = 'grant' order by id")).rows.map(r => r.member)
-  return { db, g, keyOf, viewKey, grant, cards, logMember }
+  const lastLine = async () => (await db.query('select body from relay.room_messages where room_id = $1 order by seq desc limit 1', [g.id])).rows[0].body
+  return { db, g, keyOf, viewKey, grant, cards, logMember, lastLine }
 }
 
 test('#5992 實跑：用成員清單上的鍵 x:<代號> 補卡，跟用真實鍵補的一樣，紀錄記真實鍵', { skip }, async () => {
@@ -91,6 +92,7 @@ test('#5992 實跑：用成員清單上的鍵 x:<代號> 補卡，跟用真實�
   assert.equal(key, await w.keyOf(`~u:${U2}`))
   assert.equal((await w.grant(key)).remaining, 5)
   assert.deepEqual(await w.cards(), [5, 3])
+  assert.equal(await w.lastLine(), '小明 幫 小美 補了 5 張詢問卡，給 網站夥伴 用。')
   assert.equal((await w.grant(`~u:${U2}`, 1)).remaining, 6, '舊的真實鍵照樣能用')
   assert.deepEqual(await w.logMember(), [`~u:${U2}`, `~u:${U2}`])
 })

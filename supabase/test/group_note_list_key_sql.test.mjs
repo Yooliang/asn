@@ -93,6 +93,17 @@ test('#5992 實跑：邀請人讀到的鍵就是成員清單上那一位的鍵�
   assert.deepEqual(await w.notes(U1, Q2), { error: 'forbidden' })
 })
 
+test('#5992 實跑：讀的人跟群組不同租戶時，讀到的也是成員清單上的鍵，不露出群組建立者的真實鍵', { skip }, async () => {
+  const w = await world()
+  const host = (await w.db.query('select relay.room_human_member($1, $2::uuid) k', [w.g.id, U1])).rows[0].k
+  await w.db.query("update relay.room_members set invited_by = $1, ai_note = '回來看看' where room_id = $2 and member = $3", [U2, w.g.id, host])
+  const mine = await w.notes(U2, Q2)
+  const byName = Object.fromEntries((await w.members(T2)).map(m => [m.name, m.key]))
+  assert.deepEqual(mine.notes.map(n => [n.key, n.ai_note]), [[byName['邀請人'], '回來看看']])
+  assert.match(mine.notes[0].key, /^x:[0-9a-f-]{36}$/, '跟群組同租戶的成員，對別的租戶的讀者也只給代號')
+  assert.doesNotMatch(JSON.stringify(mine), new RegExp(`${U1}|~u:|~owner`))
+})
+
 test('#5992 還原驗證：沒套本 migration 時回的是原始成員鍵（拿掉修正會紅）', { skip }, async () => {
   const w = await world({ apply: false })
   const mine = await w.notes(U1, PHN)
