@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { SUPABASE_STUBS, migrationFiles, readMigration, runnable } from '../tools/schema-lib.mjs'
 
 closeAtEnd()
-const F = '20261222170000_card_ledger.sql'
+const F = '20261222310000_card_ledger.sql'
 const mig = readMigration(F)
 const down = readMigration(`../rollback/${F.replace('.sql', '_down.sql')}`)
 const files = migrationFiles()
@@ -168,6 +168,20 @@ const scenarios = {
     assert.deepEqual(await w.cards(), [9, 3])
     assert.equal((await w.log(s)).length, 1)
   },
+  '從提問、開執行卡請求、受邀者送出到 AI 執行：整件事只用掉 1 張執行卡': async w => {
+    const s = await w.say('首頁換成春天那張吧')
+    assert.deepEqual(await w.cards(), [9, 3])
+    const q = await w.rpc('asn_relay_room_card_request', { p_node: W1, p_partner_id: PID, p_room: w.g.id, p_seq: s, p_summary: '首頁換圖', p_exec_default: 3 })
+    assert.ok(q.id, JSON.stringify(q))
+    const sub = await w.rpc('asn_relay_group_card_submit', { p_user: U2, p_node: M2, p_room: w.g.id, p_id: q.id, p_submit: true, p_exec_default: 3 })
+    assert.equal(sub.status, 'submitted', JSON.stringify(sub))
+    assert.deepEqual(await w.cards(), [9, 3], '送出那則不扣詢問卡')
+    assert.deepEqual(await w.log(Number(sub.seq)), [])
+    const read = (await w.read(W1, '網站夥伴')).find(m => Number(m.seq) === Number(sub.seq))
+    assert.equal(Number(read.card_request.seq), s, 'AI 從送出那則讀到原本那則問題的序號')
+    assert.deepEqual(await w.use(Number(read.card_request.seq), 'exec'), { remaining: 2, refunded: true })
+    assert.deepEqual(await w.cards(), [10, 2])
+  },
   'AI 讀群組看得到那則的結果，人讀不到；只看自己那一份': async w => {
     await w.setCards(0, 3, PID2)
     const s = await w.say('兩位都看一下', [AI, AI2])
@@ -205,7 +219,7 @@ test('#5980 還原驗證：主人自己問也扣，主人那條會紅', { skip }
 test('#5980 還原驗證：改執行不退詢問卡，改執行那條會紅', { skip }, async () => {
   const cut = mig.replace("  if p_kind = 'exec'\n     and exists", "  if false\n     and exists")
   assert.notEqual(cut, mig)
-  await run(cut, new Set(['改執行：扣 1 張執行卡、退回那張詢問卡、補記；再叫一次只回已扣過']))
+  await run(cut, new Set(['改執行：扣 1 張執行卡、退回那張詢問卡、補記；再叫一次只回已扣過', '從提問、開執行卡請求、受邀者送出到 AI 執行：整件事只用掉 1 張執行卡']))
 })
 
 test('#5980 還原驗證：詢問卡不足的那一則 AI 仍能扣，不足那條會紅', { skip }, async () => {
@@ -250,4 +264,10 @@ test('#5980 還原驗證：同一個夥伴不去重，兩個成員鍵那條會�
   const cut = mig.replace('    continue when v_pid is null or v_pid = any(v_seen);\n', '    continue when v_pid is null;\n')
   assert.notEqual(cut, mig)
   await run(cut, new Set(['同一個夥伴在群組裡掛兩個成員鍵、一則都點到：只扣一張']))
+})
+
+test('#5980 還原驗證：送出執行卡那則也扣詢問卡，整件事那條會紅', { skip }, async () => {
+  const cut = mig.replace("    continue when exists (select 1 from relay.room_card_requests q", "    continue when false and exists (select 1 from relay.room_card_requests q")
+  assert.notEqual(cut, mig)
+  await run(cut, new Set(['從提問、開執行卡請求、受邀者送出到 AI 執行：整件事只用掉 1 張執行卡']))
 })

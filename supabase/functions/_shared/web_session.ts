@@ -35,7 +35,7 @@ export const WEB_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   "term_req_list", "term_req_decide", "launch", "launchers", "launch_cancel", "partner_op",
   "partner_ops", "partner_archive", "partner_usage_since", "acct_list", "acct_switch", "acct_switch_status",
   "acct_switch_cancel", "group_confirm_decide", "group_ai_add", "group_allow_others", "term_view_start", "term_view_report",
-  "group_invite_create", "group_card_grant",
+  "group_invite_create", "group_card_grant", "group_card_submit",
 ]);
 
 export const WEB_READ_ONLY_FIELDS: Readonly<Record<string, readonly string[]>> = {
@@ -75,7 +75,7 @@ export const WEB_DENIED_ACTIONS: ReadonlySet<string> = new Set([
   "report", "report_get",
   "attach_sweep",
   "group_upgrade", "group_note_list",
-  "room_create", "room_add", "room_remove", "room_pin_set", "room_confirm_request", "room_confirm_status", "room_card_use",
+  "room_create", "room_add", "room_remove", "room_pin_set", "room_confirm_request", "room_confirm_status", "room_card_use", "room_card_request",
 ]);
 
 export type WebActionLevel = "A" | "B" | "C" | "D" | "待定";
@@ -94,7 +94,7 @@ export const WEB_ACTION_LEVELS: Readonly<Record<WebActionLevel, readonly string[
     "launch", "launchers", "launch_cancel",
     "partner_op", "partner_ops", "partner_archive", "partner_usage_since",
     "acct_list", "acct_switch", "acct_switch_status", "acct_switch_cancel",
-    "group_confirm_decide", "group_ai_add", "group_allow_others", "term_view_start", "group_card_grant",
+    "group_confirm_decide", "group_ai_add", "group_allow_others", "term_view_start", "group_card_grant", "group_card_submit",
   ],
   C: ["term_view_report", "group_invite_create"],
   D: [
@@ -119,7 +119,7 @@ export const WEB_ACTION_LEVELS: Readonly<Record<WebActionLevel, readonly string[
     "roster", "bridge_notice", "system_alert", "misroute_notice", "waiting_notice", "node_mismatch_notice", "mux_blind_notice", "mux_down_notice", "mux_resume_notice",
     "compact_notice", "outbox_bad_notice", "no_plugin_notice", "app_crash_notice", "chat_note", "set_partner_avatar", "jev_pair", "presence_token", "report", "report_get",
     "attach_sweep", "group_upgrade", "room_create", "room_add", "room_remove", "room_pin_set", "room_confirm_request", "room_confirm_status",
-    "room_card_use",
+    "room_card_use", "room_card_request",
   ],
   待定: ["set_name", "window_rename", "set_avatar", "device_rename", "account_name"],
 };
