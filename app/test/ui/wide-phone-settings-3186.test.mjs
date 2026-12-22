@@ -92,7 +92,7 @@ test('#3186 指紋驗證看的面板：寬版看寬版的分類與電腦，窄�
 test('#3186 寬版手機進設備重讀認得的電腦，換一台看清掉上一台的提示', async () => {
   const at = reactive({ ...WIDE_AT, cat: 'info', dev: '' })
   let reads = 0
-  const pv = useNarrowPeerVerify({ isPhone: true, reactive, watch, panel: () => peerVerifyPanel(at), api: { list: async () => { reads++; return [] } } })
+  const pv = useNarrowPeerVerify({ reactive, watch, panel: () => peerVerifyPanel(at), api: { list: async () => { reads++; return [] } } })
   await nextTick()
   assert.equal(reads, 1)
   at.cat = 'devices'
