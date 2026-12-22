@@ -57,7 +57,6 @@ import { AsnCloudClaim } from '../../parts/cloud-claim.mjs'
 import { AsnLeaveAsk } from '../../parts/leave-ask.mjs'
 import { AsnNarrowAsks } from '../../parts/narrow-asks.mjs'
 import { AsnPeerVerify } from '../../parts/known-peers.mjs'
-import { knownPeers, makeDeskPeerVerify } from '../../lib/mobile/mobile-known-peers.mjs'
 import { createCloudClaim } from '../../lib/account/cloud-claim.mjs'
 import { AsnAcctTabs, AsnSettingHome } from '../../parts/setting-home.mjs'
 import { AsnPageHead } from '../../parts/page-head.mjs'
@@ -113,6 +112,7 @@ import { createPhoneVibrate } from './phone-vibrate.mjs'
 import { createPhonePlay } from './phone-play.mjs'
 import { accountAuthApi, phoneUsageApi, photoApi } from './ops-transport.mjs'
 import { chatBarApi, opDialogApi, phoneBarApi, piLocalApi } from './ops-transport.mjs'
+import { narrowPeerVerifyApi, peerVerifyApi } from './ops-transport.mjs'
 import {
   asnBadge, asnMap, avOf, avatars, behindLatest, beingViewed, cloudOnline, conn,connWhy, core, dims, dismissNotSaved, dismissReloginBar,
   askLocalNotice, cancelLocalNotice, confirmLocalNotice, dismissLocalNotice, friends, goLogin, hub, loadOlder, localConfirm, localNotices, logs, wideLogs, lookNow, meAv, mineViewApi, nodeNames, openedRooms,
@@ -299,7 +299,7 @@ const app = createApp({
     const { dev: wideDev, shown: wideDeviceShown } = useWideDevice({ ui, paneOnly, view, deviceTree: computed(() => withCloudKeys(deviceTree.value, cloudClaim)), tabId: panelTabId('setting'), catOf: () => normalizeCatKey(ui.panel.setting) })
     setWideDevicePick(node => { if (paneOnly.value === '') wideDev.value = node })
     const narrowAsks = reactive(useNarrowAsks({
-      reactive, enabled: () => isPhone, drawerEnabled: () => accountAuthApi?.supported?.() === true, askApi: mobileAskApi, accountAuth: accountAuthApi, verifyApi: isPhone ? knownPeers : makeDeskPeerVerify(),
+      reactive, enabled: () => isPhone, drawerEnabled: () => accountAuthApi?.supported?.() === true, askApi: mobileAskApi, accountAuth: accountAuthApi, verifyApi: peerVerifyApi,
       openLink: linkApi.openLink, notify: pageResult, readClipboard: () => navigator.clipboard.readText(), signedIn: () => reloginBar.signedIn, visible: () => listScreen.visible(),
       deviceName: node => deviceNameOf(node, { nodeNames: nodeNames.value, friends: friends.value }), bellTaps, onAuthorized: ({ node, account, healthy }) => { if (!healthy) authPending.start(node, account); void accounts.refreshRoster(); void accounts.loadReports([node]) },
       sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate }, onVisible: fn => listScreen.onVisibility(fn),
@@ -508,7 +508,7 @@ const app = createApp({
     }))
     watch(() => caps.shellVoice && (narrowSet.panel?.catKey === 'notify' || normalizeCatKey(ui.panel.setting) === 'notify'), on => { if (on) void phoneVoice.load() }, { immediate: true })
     document.addEventListener('visibilitychange', () => { if (caps.shellVoice && document.visibilityState === 'visible') phoneVoice.refreshMic() })
-    const peerVerify = useNarrowPeerVerify({ isPhone, reactive, watch, panel: () => peerVerifyPanel({ paneOnly: paneOnly.value, view: view.value, active: ui.active, tabId: panelTabId('setting'), cat: normalizeCatKey(ui.panel.setting), dev: wideDev.value, narrowPanel: narrowSet.panel }), sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate } })
+    const peerVerify = useNarrowPeerVerify({ api: narrowPeerVerifyApi, reactive, watch, panel: () => peerVerifyPanel({ paneOnly: paneOnly.value, view: view.value, active: ui.active, tabId: panelTabId('setting'), cat: normalizeCatKey(ui.panel.setting), dev: wideDev.value, narrowPanel: narrowSet.panel }), sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate } })
     const narrowDevice = useDevicePane({ panel: computed(() => narrowSet.panel), viewing: fourthViewing, deviceTree, openChat, rel: releases, loadRel: reloadReleases, playView: phonePlay.view, openPlay: phonePlay.open })
     const wideDevice = useDevicePane({ panel: computed(() => ({ catKey: 'devices', dev: wideDev.value })), viewing: wideDeviceShown, deviceTree, openChat, rel: releases, loadRel: reloadReleases, playView: phonePlay.view, openPlay: phonePlay.open })
     watch(() => narrowSet.panel?.catKey, k => { if (k) settingShown(k) })
