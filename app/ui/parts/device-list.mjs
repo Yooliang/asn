@@ -1,13 +1,4 @@
-// 「設備列表」共用元件 AsnDeviceList／AsnDeviceRow（#1763 C7a，規格 U9 前半）：電腦設定（lib/settings/settings-panel.mjs 的 devices 頁）與手機設定（m.html 的設備與帳號頁）都用這一組。
-// 只負責畫與發事件：不碰 Tauri、不存任何東西。排序、隱藏、永久移除、忘記、恢復的邏輯一行都沒動，仍在各殼：
-//   電腦＝lib/settings/settings-panel.mjs 的 dragStart／dragOver／drop／gripKey／act('device-reorder'｜'device-move'｜'device-restore')、forget.ask；
-//   手機＝m.js 的 gripDown／gripMove／gripUp／gripKey、acctMove、acctRestore、forgetKnown。
-// 排序方式（不新增能力名稱）：兩邊其實都是「把手拖曳＋鍵盤上下鍵」，差別只在輸入事件——電腦用 HTML5 拖放（dragstart／dragover／drop），手機用指標事件（pointerdown／move／up）。
-//   這是輸入方式的差異，不放進 caps；版面照殼的 data-layout（shells/platform-attrs.mjs）：split＝電腦（滑鼠，HTML5 拖放）、stack＝手機（觸控，指標事件）。
-//   元件把每個原生事件原封往外送（連同 $event），殼接著呼叫原本的處理函式，所以兩邊的排序效果與搬家前相同。
-// 這一張只搬列表與列（含「已移除的設備」摺疊區）；設備詳情、認得的電腦、改名、QR、忘記的確認屬於 C7b，仍在殼裡。「換新電腦」的取代卡片（dv-replace）也不在這裡。
-// 兩種版面的標籤、順序、字都跟搬家前逐字相同；沿用原本的 class（dv-*、m-dv-*），沒有新增或刪除 CSS。根元素不加任何新 class，也不多包一層（多根），所以版面不受影響。
-import { AsnButton } from '../lib/core/ui-kit.mjs'
+import { AsnButton, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { FpMark } from '../lib/device/fp-mark.mjs'
 import { DEVICE_TEXT } from '../lib/device/device-order.mjs'
 import { useStack } from './layout.mjs'
@@ -55,22 +46,33 @@ export const AsnDeviceRow = {
     </li>`,
 }
 
+export const AsnListRow = {
+  name: 'AsnListRow',
+  props: { layout: { type: String, default: 'split' } },
+  setup(props) {
+    return { stack: useStack(props) }
+  },
+  template: `<li v-if="!stack" class="dv-row dv-plain"><span class="dv-row-go"><span class="dv-name"><slot></slot></span></span><slot name="action"></slot></li>
+    <li v-else class="m-dv-row m-dv-plain"><span class="m-row-tx"><slot></slot></span><slot name="action"></slot></li>`,
+}
+
 export const AsnDeviceList = {
   name: 'AsnDeviceList',
-  components: { AsnButton, AsnDeviceRow },
+  components: { AsnButton, AsnDeviceRow, AsnStatus },
   props: {
-    devs: { type: Array, default: () => [] },                                  // 要列出的設備（殼算：visibleRows，含已隱藏、不含永久移除）
+    devs: { type: Array, default: () => [] },
     layout: { type: String, default: 'split' },
     drag: { type: Object, default: () => ({ key: '', over: '', after: false }) },
-    removed: { type: Object, default: () => ({ count: 0, items: [] }) },       // 已永久移除的設備（殼算：removedDevices）：items 每筆 { key, label, firstSeen, kind: 'restore'｜其他, peer }
-    rowLine: { type: Function, default: () => '' },                            // d → 第二行字
-    fpOf: { type: Function, default: () => null },                             // d → { kind, label }｜null
-    blockedOf: { type: Function, default: () => false },                       // d → 是否被擋下
+    removed: { type: Object, default: () => ({ count: 0, items: [] }) },
+    rowLine: { type: Function, default: () => '' },
+    fpOf: { type: Function, default: () => null },
+    blockedOf: { type: Function, default: () => false },
     blockedText: { type: String, default: '' },
-    forgetBusy: { type: Boolean, default: false },                             // 「忘記」處理中（殼的 known.busy）
-    forgetNote: { type: String, default: null },                               // 手機版面：有「忘記」那種列時，摺疊區底下的說明（電腦版面沒有這一句）
+    forgetBusy: { type: Boolean, default: false },
+    forgetNote: { type: String, default: null },
+    readError: { type: String, default: '' },
   },
-  emits: ['open', 'drag-start', 'drag-over', 'drag-drop', 'drag-end', 'grip-down', 'grip-move', 'grip-up', 'grip-cancel', 'grip-key', 'restore', 'forget'],
+  emits: ['open', 'drag-start', 'drag-over', 'drag-drop', 'drag-end', 'grip-down', 'grip-move', 'grip-up', 'grip-cancel', 'grip-key', 'restore', 'forget', 'retry'],
   setup(props) {
     return { stack: useStack(props), DEVICE_TEXT }
   },
@@ -80,7 +82,7 @@ export const AsnDeviceList = {
         <asn-device-row v-for="d in devs" :key="d.key" layout="split" :d="d" :drag="drag" :line="rowLine(d)" :fp="fpOf(d)" :blocked="blockedOf(d)" :blocked-text="blockedText"
           @open="k => $emit('open', k)" @drag-start="(k, e) => $emit('drag-start', k, e)" @drag-over="(k, e) => $emit('drag-over', k, e)" @drag-drop="(k, e) => $emit('drag-drop', k, e)" @drag-end="$emit('drag-end')" @grip-key="(k, e) => $emit('grip-key', k, e)"></asn-device-row>
       </ul>
-      <details class="dv-removed" v-if="removed.count">
+      <details class="dv-removed" v-if="removed.count || readError" :open="readError ? true : null">
         <summary>{{ DEVICE_TEXT.removedTitle(removed.count) }}</summary>
         <ul class="dv-removed-list">
           <li class="dv-removed-row" v-for="r in removed.items" :key="r.key" :data-removed="r.key">
@@ -88,6 +90,7 @@ export const AsnDeviceList = {
             <asn-button fixed v-if="r.kind === 'restore'" @click="$emit('restore', r)">{{ DEVICE_TEXT.restore }}</asn-button>
             <asn-button fixed v-else state="danger" :disabled="forgetBusy" @click="$emit('forget', r)">{{ DEVICE_TEXT.forget }}</asn-button>
           </li>
+          <li class="dv-removed-row dv-removed-err" v-if="readError"><asn-status kind="unreadable" :text="readError" retry @retry="$emit('retry')"></asn-status></li>
         </ul>
       </details>
     </template>
@@ -97,7 +100,7 @@ export const AsnDeviceList = {
         <asn-device-row v-for="d in devs" :key="d.key" layout="stack" :d="d" :drag="drag" :line="rowLine(d)" :fp="fpOf(d)" :blocked="blockedOf(d)" :blocked-text="blockedText"
           @open="k => $emit('open', k)" @grip-down="(k, e) => $emit('grip-down', k, e)" @grip-move="e => $emit('grip-move', e)" @grip-up="e => $emit('grip-up', e)" @grip-cancel="e => $emit('grip-cancel', e)" @grip-key="(k, e) => $emit('grip-key', k, e)"></asn-device-row>
       </ul>
-      <details class="m-dv-removed" v-if="removed.count">
+      <details class="m-dv-removed" v-if="removed.count || readError" :open="readError ? true : null">
         <summary>{{ DEVICE_TEXT.removedTitle(removed.count) }}</summary>
         <ul class="m-dv-removed-list">
           <li class="m-dv-removed-row" v-for="r in removed.items" :key="r.key" :data-removed="r.key">
@@ -105,6 +108,7 @@ export const AsnDeviceList = {
             <asn-button fixed v-if="r.kind === 'restore'" @click="$emit('restore', r)">{{ DEVICE_TEXT.restore }}</asn-button>
             <asn-button fixed v-else state="danger" :disabled="forgetBusy" @click="$emit('forget', r)">{{ DEVICE_TEXT.forget }}</asn-button>
           </li>
+          <li class="m-dv-removed-row dv-removed-err" v-if="readError"><asn-status kind="unreadable" :text="readError" retry @retry="$emit('retry')"></asn-status></li>
         </ul>
         <p class="m-fine" v-if="forgetNote !== null && removed.items.some(r => r.kind === 'forget')">{{ forgetNote }}</p>
       </details>
