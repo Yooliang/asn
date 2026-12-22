@@ -11,7 +11,7 @@ export const LIFF_TEXT = Object.freeze({
 
 const reasonOf = status => (status === 429 || status === 503 ? 'busy' : status === 0 ? 'offline' : 'unusable')
 
-export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) => globalThis.fetch(...a), now = () => Date.now(), log = console.warn }) {
+export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) => globalThis.fetch(...a), now = () => Date.now(), reload = () => globalThis.location.reload(), log = console.warn }) {
   let ready = null
   let renewing = null
   let failure = ''
@@ -23,6 +23,11 @@ export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) =
   const tokenFresh = () => {
     const exp = Number(sdk.getDecodedIDToken?.()?.exp)
     return !Number.isFinite(exp) || exp * 1000 > now()
+  }
+  const relogin = () => {
+    if (sdk.isInClient?.()) reload()
+    else sdk.login()
+    return { ok: false, reason: 'redirecting' }
   }
   async function exchange() {
     const idToken = sdk.getIDToken()
@@ -51,14 +56,12 @@ export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) =
       sdk.login()
       return { ok: false, reason: 'redirecting' }
     }
+    if (!tokenFresh()) return sdk.isInClient?.() ? fail('noToken', 'LINE 給的 ID token 已過期') : relogin()
     return exchange()
   }
   async function renewOnce() {
     session.clearToken()
-    if (!tokenFresh()) {
-      sdk.login()
-      return { ok: false, reason: 'redirecting' }
-    }
+    if (!tokenFresh()) return relogin()
     return exchange()
   }
   return {
