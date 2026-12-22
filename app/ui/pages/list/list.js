@@ -497,14 +497,12 @@ const app = createApp({
         default: break
       }
     }
-    // 分離模式的指引、設定視窗：開起來先問一聲（hello），樞紐回目前要顯示哪一篇與設定快照；之後設定一變就推新快照
     const settingShown = k => {
-      if (normalizeCatKey(k) !== 'devices') taskMgr.close()   // 離開「設備」頁就不再更新工作管理員
-      if (k === 'usage') void usage.refresh()
-      if (normalizeCatKey(k) === 'launch') void refreshCliStatus(false)   // 打開「啟動設定」時查一次版本與登入（最新版 6 小時內不重抓）
-      if (advancedVendorOf(k) === 'pi') void loadPiSetup()   // 打開「進階設定 → pi」時重查一次：啟動那次沒查到的話，這一頁不能一直停在讀不到
-      if (k) void accounts.refreshQuota()   // 打開設定頁（或換頁籤）時重讀額度
-      if (['devices', 'accounts'].includes(normalizeCatKey(k))) void accounts.refreshRoster()   // 打開「設備」或「帳號」時讀一次帳號列表（#374）
+      if (normalizeCatKey(k) !== 'devices') taskMgr.close()
+      if (normalizeCatKey(k) === 'launch') void refreshCliStatus(false)
+      if (advancedVendorOf(k) === 'pi') void loadPiSetup()
+      if (k) void accounts.refreshQuota()
+      if (['devices', 'accounts'].includes(normalizeCatKey(k))) void accounts.refreshRoster()
     }
     watch(() => ui.panel.setting, settingShown, { immediate: true })
     const narrowSet = reactive(useNarrowSettings({

@@ -5,7 +5,7 @@ import path from 'node:path'
 import { relayUrlSource } from './relay-url.mjs'
 import { RELAY_URL_FILE, VENDOR_FILES } from './vendor-files.mjs'
 
-const NEEDED = ['app/ui', 'app/test', 'app/src-tauri/tests', 'app/package.json', 'build/lib']
+const NEEDED = ['app/ui', 'app/test', 'app/src-tauri/tests', 'app/package.json', 'app/CHANGELOG.md', 'build/lib']
 export const PREVIEW_RELAY_URL = 'https://example.com/relay'
 
 const git = (repo, args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
