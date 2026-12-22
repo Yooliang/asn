@@ -1487,6 +1487,15 @@
    "test": "test/ui/touch-inventory-3184.test.mjs"
   },
   {
+   "key": "title|ui/parts/collab-panel.mjs|<asn-button title=\"r.room ? null : T.noRoom\">",
+   "kind": "title",
+   "file": "ui/parts/collab-panel.mjs",
+   "anchor": "<asn-button title=\"r.room ? null : T.noRoom\">",
+   "status": "變灰說明",
+   "note": "沒有同在一個群組補不了時變灰，原因用可見小字寫在清單下方，title 只是重複",
+   "test": "test/ui/collab-5961.test.mjs"
+  },
+  {
    "key": "title|ui/parts/known-peers.mjs|<asn-dialog title=\"box.title\">",
    "kind": "title",
    "file": "ui/parts/known-peers.mjs",

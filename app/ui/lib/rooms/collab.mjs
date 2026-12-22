@@ -22,6 +22,7 @@ export const COLLAB_TEXT = Object.freeze({
   grant: '補卡',
   grantTitle: name => `幫 ${name} 補卡`,
   grantAi: ai => `對「${ai}」`,
+  grantKind: '補哪一種卡',
   grantCount: '張數',
   grantOk: '補好了。',
   grantCancel: '取消',

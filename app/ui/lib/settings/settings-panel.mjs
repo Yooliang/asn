@@ -638,7 +638,7 @@ export const SettingsPanel = {
         </div>
       </template>
       <template v-if="catKey === 'collab'">
-        <asn-collab-panel v-if="hostReady()" :layout="panelLayout"></asn-collab-panel>
+        <asn-collab-panel v-if="hostReady()"></asn-collab-panel>
       </template>
       <template v-if="catKey === 'usage'">
         <div class="usage-set">

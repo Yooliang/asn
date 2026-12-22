@@ -1,11 +1,10 @@
 import { UI_KIT } from '../lib/core/ui-kit.mjs'
-import { AsnDialog } from '../lib/core/dialog.mjs'
 import { CARD_FIND_MAX, CARD_MAX, COLLAB_TEXT, createCollab, newCollabState } from '../lib/rooms/collab.mjs'
 
 export const AsnCollabPanel = {
   name: 'AsnCollabPanel',
-  components: { ...UI_KIT, AsnDialog },
-  props: { api: { type: Object, default: null }, layout: { type: String, default: 'split' } },
+  components: { ...UI_KIT },
+  props: { api: { type: Object, default: null } },
   setup(props) {
     const { reactive, onMounted, computed } = globalThis.Vue
     const state = reactive(newCollabState())
@@ -15,7 +14,7 @@ export const AsnCollabPanel = {
     const kinds = [{ value: 'ask', label: COLLAB_TEXT.ask }, { value: 'exec', label: COLLAB_TEXT.exec }]
     return { T: COLLAB_TEXT, MAX: CARD_MAX, FIND_MAX: CARD_FIND_MAX, state, flow, list, kinds }
   },
-  template: `<div class="collab-set">
+  template: `<div class="launch-set collab-set">
     <asn-status v-if="!state.loaded" kind="busy"></asn-status>
     <asn-status v-else-if="state.error" kind="fail" :text="state.error"></asn-status>
     <template v-else>
@@ -34,7 +33,7 @@ export const AsnCollabPanel = {
           <asn-status v-else-if="state.saveMsg" kind="ok" :text="state.saveMsg"></asn-status>
         </div>
       </section>
-      <section class="set-card collab-empty" :aria-label="T.emptyTitle">
+      <section class="set-card collab-need" :aria-label="T.emptyTitle">
         <header class="vendor-h"><b>{{ T.emptyTitle }}</b></header>
         <label class="launch-max">{{ T.findLabel }}
           <input class="set-input" type="search" :maxlength="FIND_MAX" :placeholder="T.findPlaceholder" :value="state.q" @change="flow.find($event.target.value)">
@@ -44,26 +43,27 @@ export const AsnCollabPanel = {
         <ul class="launch-cwd-list" v-if="list.length">
           <li v-for="r in list" :key="r.key">
             <span class="launch-cwd-path"><b>{{ r.line }}</b> <small>{{ r.state }}</small></span>
-            <asn-button :aria-label="T.grant + '：' + r.line" :disabled="!r.room" :title="r.room ? null : T.noRoom" @click="flow.openGrant(r)">{{ T.grant }}</asn-button>
+            <asn-button :aria-label="T.grant + '：' + r.line" :disabled="!r.room || Boolean(state.grant)" :title="r.room ? null : T.noRoom" @click="flow.openGrant(r)">{{ T.grant }}</asn-button>
           </li>
         </ul>
         <asn-status v-else-if="state.q.trim() && state.found !== null" kind="empty" :text="T.findNone"></asn-status>
         <asn-status v-else kind="empty" :text="T.noneEmpty"></asn-status>
         <asn-note v-if="list.some(r => !r.room)">{{ T.noRoom }}</asn-note>
       </section>
+      <section v-if="state.grant" class="set-card collab-grant" :aria-label="T.grantTitle(state.grant.row.name)">
+        <header class="vendor-h"><b>{{ T.grantTitle(state.grant.row.name) }}</b> <small>{{ T.grantAi(state.grant.row.ai) }}</small></header>
+        <asn-segmented :options="kinds" :value="state.grant.kind" :label="T.grantKind" @pick="v => flow.setGrant('kind', v)"></asn-segmented>
+        <label class="launch-max">{{ T.grantCount }}
+          <input class="set-input" type="number" min="1" :max="MAX" :value="state.grant.count" :disabled="state.grant.busy" @change="flow.setGrant('count', $event.target.value)">
+          張
+        </label>
+        <asn-status v-if="state.grant.busy" kind="busy"></asn-status>
+        <asn-status v-else-if="state.grant.error" kind="fail" :text="state.grant.error"></asn-status>
+        <asn-actions>
+          <asn-button :disabled="state.grant.busy" @click="flow.closeGrant()">{{ T.grantCancel }}</asn-button>
+          <asn-button level="primary" :disabled="state.grant.busy" @click="flow.submitGrant()">{{ T.grantSubmit }}</asn-button>
+        </asn-actions>
+      </section>
     </template>
-    <asn-dialog v-if="state.grant" :title="T.grantTitle(state.grant.row.name)" :layout="layout" :busy="state.grant.busy" @close="flow.closeGrant()">
-      <p>{{ T.grantAi(state.grant.row.ai) }}</p>
-      <asn-segmented :options="kinds" :value="state.grant.kind" :label="T.grantCount" @pick="v => flow.setGrant('kind', v)"></asn-segmented>
-      <label class="launch-max">{{ T.grantCount }}
-        <input class="set-input" type="number" min="1" :max="MAX" :value="state.grant.count" :disabled="state.grant.busy" @change="flow.setGrant('count', $event.target.value)">
-        張
-      </label>
-      <asn-status v-if="state.grant.error" kind="fail" :text="state.grant.error"></asn-status>
-      <asn-actions>
-        <asn-button :disabled="state.grant.busy" @click="flow.closeGrant()">{{ T.grantCancel }}</asn-button>
-        <asn-button level="primary" :disabled="state.grant.busy" @click="flow.submitGrant()">{{ T.grantSubmit }}</asn-button>
-      </asn-actions>
-    </asn-dialog>
   </div>`,
 }
