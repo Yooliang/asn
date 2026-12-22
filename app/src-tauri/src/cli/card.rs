@@ -1,4 +1,4 @@
-use super::caller::{backend, find_caller, http_status, identity, relay};
+use super::caller::{backend, find_caller, identity, relay};
 use super::env::Env;
 use super::{Fail, Io, R};
 use crate::relay::encode_component;
@@ -9,8 +9,8 @@ pub const KINDS: [&str; 2] = ["ask", "exec"];
 const USAGE: &str = "用法：
   asn room card-use --room <群組id|群組名> --seq <觸發的訊息序號> --kind ask|exec
     ask＝詢問卡（只是問答，你直接回就好）、exec＝執行卡（對方要你動手）
-    扣的是那則訊息發言者的卡；只有邀請這位的人的 AI 能扣；同一則訊息同一種卡只扣一次
-結束碼：0 已扣、10 對方的卡用完了、11 不是邀請人的 AI、3 不是成員或找不到、4 後端錯誤。";
+    --seq 要是點名你的那一則；扣的是那則訊息發言者的卡；只有邀請這位的人的 AI 能扣；同一則訊息同一種卡只扣一次
+結束碼：0 已扣（或這一則早就扣過）、10 對方的卡用完了、11 不是邀請人的 AI、12 這位沒有卡片制度不用扣、3 不是成員、找不到或認不出你、4 後端錯誤。";
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Req {
@@ -64,6 +64,9 @@ pub fn success_line(kind: &str, res: &Value) -> R<String> {
     let Some(left) = res.get("remaining").and_then(Value::as_u64) else {
         return Err(Fail::new(4, "後台沒有回剩幾張卡，不確定有沒有扣成功；先用 asn room --room-read 看群組裡有沒有「用了 1 張」那一行"));
     };
+    if res.get("repeat").and_then(Value::as_bool) == Some(true) {
+        return Ok(format!("這一則已經扣過了，{}剩 {left} 張", card_label(kind)));
+    }
     Ok(format!("已扣 1 張{}，剩 {left} 張", card_label(kind)))
 }
 
@@ -72,11 +75,17 @@ pub fn failure(kind: &str, e: &str) -> Fail {
     if e.contains("card_empty") {
         return Fail::new(10, format!("對方的{label}用完了，請對方找邀請他的人補卡"));
     }
-    if e.contains("forbidden") || http_status(e) == Some(403) {
+    if e.contains("no_cards") {
+        return Fail::new(12, format!("這位沒有{label}，不用扣"));
+    }
+    if e.contains("forbidden") {
         return Fail::new(11, "只有邀請這位的人的 AI 能扣他的卡");
     }
-    if http_status(e) == Some(404) {
-        return Fail::new(3, "找不到那則訊息，請確認 --seq 是群組裡觸發的那則訊息的序號");
+    if e.contains("not_member") {
+        return Fail::new(3, "這台電腦上你這位 AI 不在這個群組裡");
+    }
+    if e.contains("not_found") {
+        return Fail::new(3, "找不到那則訊息，請確認 --seq 是群組裡點名你的那一則的序號");
     }
     backend(e.to_string())
 }
@@ -89,12 +98,15 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     }
     let id = identity(env, true)?;
     let me = find_caller(env, "扣受邀者的卡")?;
+    let Some(partner) = me.partner_id.as_ref() else {
+        return Err(Fail::new(3, "認不出你是哪一位夥伴，請從 ASN 開的視窗執行"));
+    };
     let my_key = format!("{}~{}", id.node, me.name);
     let rl = relay(&id, &me.name);
     let want = a.room.clone().unwrap_or_default();
     let rid = super::room::my_room_id(&rl, &my_key, &me, want.trim()).await?;
     let kind = a.kind.clone().unwrap_or_default();
-    let body = json!({ "room": rid, "as_agent": me.name, "seq": a.seq.unwrap_or_default(), "kind": kind });
+    let body = json!({ "room": rid, "partner_id": partner.to_string(), "seq": a.seq.unwrap_or_default(), "kind": kind });
     let res = rl.api(&format!("room_card_use&room={}", encode_component(&rid)), Some(body)).await.map_err(|e| failure(&kind, &e))?;
     io.outln(&success_line(&kind, &res)?);
     Ok(0)

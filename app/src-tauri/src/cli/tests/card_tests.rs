@@ -1,5 +1,15 @@
 use super::*;
+use crate::bridge::directory_snapshot::{self, Entry};
 use crate::cli::card::{card_label, failure, parse_args, success_line};
+
+const ME: &str = "p_aaaaaaaaaaaaaaaaaaaa";
+
+fn known(url: &str) -> Fx {
+    let f = fx(url, Some("T-視窗甲"));
+    let e = Entry { pid: CLAUDE_PID, partner_id: ME.parse().unwrap(), bridge_pid: BRIDGE_PID, bridge_started: BRIDGE_ST, window_started: WIN_ST, acp_sender: None };
+    directory_snapshot::sync(&f.work(), &[e]).unwrap();
+    f
+}
 
 fn card_backend(reply: fn(&serde_json::Value) -> Resp) -> Fake {
     Fake::start(move |req: &Req, _| match req.action().as_str() {
@@ -38,21 +48,21 @@ fn 參數檢查() {
 #[test]
 fn 成功_詢問卡_送出群組序號卡別_印剩幾張() {
     let b = card_backend(|_| Resp::ok(json!({"remaining": 4})));
-    let f = fx(&b.url(), Some("T-視窗甲"));
+    let f = known(&b.url());
     let (c, out, err) = go(&f.env, &["room", "card-use", "--room", "客服群", "--seq", "7", "--kind", "ask"], "");
     assert_eq!(c, 0, "{err}");
     assert!(out.contains("已扣 1 張詢問卡，剩 4 張"), "{out}");
     let post = b.of("room_card_use").into_iter().next().unwrap();
     let body = post.json();
-    assert_eq!((body["room"].as_str(), body["as_agent"].as_str(), body["seq"].as_u64(), body["kind"].as_str()), (Some("g1"), Some("T-視窗甲"), Some(7), Some("ask")));
+    assert_eq!((body["room"].as_str(), body["partner_id"].as_str(), body["seq"].as_u64(), body["kind"].as_str()), (Some("g1"), Some(ME), Some(7), Some("ask")));
     assert_eq!(post.param("room").as_deref(), Some("g1"));
-    assert!(body.get("member").is_none() && body.get("target").is_none(), "扣誰由後台從發言者取，不帶");
+    assert!(body.get("as_agent").is_none() && body.get("member").is_none() && body.get("target").is_none(), "用夥伴編號認人，不送視窗名；扣誰由後台從發言者取，不帶");
 }
 
 #[test]
 fn 成功_執行卡_字用執行卡_剩零張也是成功() {
     let b = card_backend(|_| Resp::ok(json!({"remaining": 0})));
-    let f = fx(&b.url(), Some("T-視窗甲"));
+    let f = known(&b.url());
     let (c, out, err) = go(&f.env, &["room", "card-use", "--room", "g1", "--seq", "12", "--kind", "exec"], "");
     assert_eq!(c, 0, "{err}");
     assert!(out.contains("已扣 1 張執行卡，剩 0 張"), "{out}");
@@ -63,7 +73,7 @@ fn 成功_執行卡_字用執行卡_剩零張也是成功() {
 fn 卡用完_結束碼_10_兩種卡各自的字() {
     for (kind, label) in [("ask", "詢問卡"), ("exec", "執行卡")] {
         let b = card_backend(|_| Resp::json(409, json!({"error": "card_empty"})));
-        let f = fx(&b.url(), Some("T-視窗甲"));
+        let f = known(&b.url());
         let (c, out, err) = go(&f.env, &["room", "card-use", "--room", "g1", "--seq", "7", "--kind", kind], "");
         assert_eq!(c, 10, "{kind}：{err}");
         assert!(err.contains(&format!("對方的{label}用完了，請對方找邀請他的人補卡")) && !out.contains("已扣"), "{kind}：{err}");
@@ -73,7 +83,7 @@ fn 卡用完_結束碼_10_兩種卡各自的字() {
 #[test]
 fn 不是邀請人的_ai_結束碼_11() {
     let b = card_backend(|_| Resp::json(403, json!({"error": "forbidden"})));
-    let f = fx(&b.url(), Some("T-視窗甲"));
+    let f = known(&b.url());
     let (c, out, err) = go(&f.env, &["room", "card-use", "--room", "g1", "--seq", "7", "--kind", "ask"], "");
     assert_eq!(c, 11, "{err}");
     assert!(err.contains("只有邀請這位的人的 AI 能扣他的卡") && !out.contains("已扣"), "{err}");
@@ -85,7 +95,10 @@ fn 狀態碼不同也認錯誤代碼_找不到那則訊息與其他後端錯誤�
         assert_eq!(failure("ask", &format!("room_card_use HTTP {status} card_empty")).code, 10, "{status}");
         assert_eq!(failure("ask", &format!("room_card_use HTTP {status} forbidden")).code, 11, "{status}");
     }
-    assert_eq!(failure("ask", "room_card_use HTTP 403").code, 11);
+    assert_eq!(failure("ask", "room_card_use HTTP 403 not_member").code, 3, "403 不一定是不是邀請人");
+    assert_eq!(failure("ask", "room_card_use HTTP 403").code, 4, "沒有代碼不亂猜");
+    assert_eq!(failure("exec", "room_card_use HTTP 409 no_cards").code, 12);
+    assert!(failure("exec", "room_card_use HTTP 409 no_cards").msg.contains("這位沒有執行卡，不用扣"));
     assert_eq!(failure("ask", "room_card_use HTTP 404 not_found").code, 3);
     assert_eq!(failure("ask", "room_card_use HTTP 500 boom").code, 4);
     assert_eq!(failure("ask", "room_card_use 連不上").code, 4);
@@ -94,6 +107,8 @@ fn 狀態碼不同也認錯誤代碼_找不到那則訊息與其他後端錯誤�
 #[test]
 fn 後台沒回剩幾張_當作後端錯誤_不假裝成功() {
     assert_eq!(success_line("ask", &json!({"remaining": 2})).unwrap(), "已扣 1 張詢問卡，剩 2 張");
+    assert_eq!(success_line("exec", &json!({"remaining": 3, "repeat": true})).unwrap(), "這一則已經扣過了，執行卡剩 3 張");
+    assert_eq!(success_line("ask", &json!({"remaining": 3, "repeat": false})).unwrap(), "已扣 1 張詢問卡，剩 3 張");
     for bad in [json!({}), json!({"remaining": "2"}), json!({"remaining": -1}), json!(null)] {
         let e = success_line("ask", &bad).unwrap_err();
         assert_eq!(e.code, 4, "{bad}");
@@ -104,7 +119,7 @@ fn 後台沒回剩幾張_當作後端錯誤_不假裝成功() {
 #[test]
 fn 不在的群組被擋_不送扣卡() {
     let b = card_backend(|_| Resp::ok(json!({"remaining": 1})));
-    let f = fx(&b.url(), Some("T-視窗甲"));
+    let f = known(&b.url());
     let (c, _, err) = go(&f.env, &["room", "card-use", "--room", "別人的群", "--seq", "7", "--kind", "ask"], "");
     assert_eq!(c, 3, "{err}");
     assert!(err.contains("不在這個群組"), "{err}");
@@ -114,8 +129,32 @@ fn 不在的群組被擋_不送扣卡() {
 #[test]
 fn 參數不合法_不連後台() {
     let b = card_backend(|_| Resp::ok(json!({"remaining": 1})));
-    let f = fx(&b.url(), Some("T-視窗甲"));
+    let f = known(&b.url());
     let (c, _, err) = go(&f.env, &["room", "card-use", "--room", "g1", "--seq", "7", "--kind", "both"], "");
     assert_eq!(c, 1, "{err}");
     assert!(b.of("room_card_use").is_empty() && b.of("room_list").is_empty());
+}
+
+#[test]
+fn 認不出夥伴編號_不連後台_結束碼_3() {
+    let b = card_backend(|_| Resp::ok(json!({"remaining": 1})));
+    let f = fx(&b.url(), Some("T-視窗甲"));
+    let (c, out, err) = go(&f.env, &["room", "card-use", "--room", "g1", "--seq", "7", "--kind", "ask"], "");
+    assert_eq!(c, 3, "{err}");
+    assert!(err.contains("認不出你是哪一位夥伴") && !out.contains("已扣"), "{err}");
+    assert!(b.of("room_card_use").is_empty() && b.of("room_list").is_empty());
+}
+
+#[test]
+fn 沒有卡片制度_結束碼_12_同一則重扣印已扣過() {
+    let b = card_backend(|_| Resp::json(409, json!({"error": "no_cards"})));
+    let f = known(&b.url());
+    let (c, _, err) = go(&f.env, &["room", "card-use", "--room", "g1", "--seq", "7", "--kind", "exec"], "");
+    assert_eq!(c, 12, "{err}");
+    assert!(err.contains("這位沒有執行卡，不用扣"), "{err}");
+    let b = card_backend(|_| Resp::ok(json!({"remaining": 2, "repeat": true})));
+    let f = known(&b.url());
+    let (c, out, err) = go(&f.env, &["room", "card-use", "--room", "g1", "--seq", "7", "--kind", "ask"], "");
+    assert_eq!(c, 0, "{err}");
+    assert!(out.contains("這一則已經扣過了，詢問卡剩 2 張") && !out.contains("已扣 1 張"), "{out}");
 }
