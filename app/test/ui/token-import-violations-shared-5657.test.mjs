@@ -8,7 +8,7 @@ import { boundNames, lexJs, makeImportViolations } from '../helpers/js-import-gu
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
 
-test('#5657 makeImportViolations 共用出口：與十五支已遷守門原本地定義等價以上的嚴格判定', () => {
+test('#5657 makeImportViolations 共用出口：與十八支已遷守門原本地定義等價以上的嚴格判定', () => {
   const exact = "import { boundNames, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'"
   const check = makeImportViolations([exact], ['boundNames', 'makeImportViolations'])
   assert.deepEqual(check(exact + '\nconst x = 1\n'), [])
@@ -52,8 +52,8 @@ test('#5657 makeImportViolations 共用出口：與十五支已遷守門原本�
   assert.deepEqual(styleOwn(exact + '\nconst referencesStyleSettings = (page, html) => true\nconst s = `\nconst referencesStyleSettings = (page, html) => x\n`\n'), ['local redefinition: referencesStyleSettings'])
 })
 
-test('#5657 已遷十五支守門走共用 makeImportViolations、本地定義不再存在', () => {
-  for (const guard of ['token-font-chat-media-2105', 'token-font-mobile-css-2105', 'token-font-mobile-page-2105', 'token-font-update-panel-2105', 'token-font-parts-2105', 'token-font-relogin-drawer-2105', 'token-font-shared-look-2105', 'token-font-skin-common-2105', 'token-spacing-aero-2105', 'token-spacing-choice-card-2105', 'token-spacing-mobile-page-2105', 'token-spacing-shared-look-2105', 'token-spacing-voice-screen-2105', 'token-radius-launch-stage-2105', 'token-spacing-style-settings-2105']) {
+test('#5657 已遷十八支守門走共用 makeImportViolations、本地定義不再存在', () => {
+  for (const guard of ['token-font-chat-media-2105', 'token-font-mobile-css-2105', 'token-font-mobile-page-2105', 'token-font-update-panel-2105', 'token-font-parts-2105', 'token-font-relogin-drawer-2105', 'token-font-shared-look-2105', 'token-font-skin-common-2105', 'token-spacing-aero-2105', 'token-spacing-choice-card-2105', 'token-spacing-mobile-page-2105', 'token-spacing-shared-look-2105', 'token-spacing-voice-screen-2105', 'token-radius-launch-stage-2105', 'token-spacing-style-settings-2105', 'token-radius-about-panel-2105', 'token-radius-chat-media-2105', 'token-radius-style-base-2105']) {
     const source = fs.readFileSync(path.join(here, guard + '.test.mjs'), 'utf8')
     const lines = splitLines(source)
     const importLine = lines.find(line => /^import \{[^}]*\bmakeImportViolations(?!\s+as\b)[^}]*\} from '\.\.\/helpers\/js-import-guard-2105\.mjs'$/.test(line))
@@ -64,7 +64,7 @@ test('#5657 已遷十五支守門走共用 makeImportViolations、本地定義�
     assert.ok(bannedLine && bannedLine.includes("'makeImportViolations'"), guard + ' 的 BANNED_NAMES 那行要釘住 makeImportViolations')
     const rest = lines.filter(line => line !== importLine).join('\n')
     assert.ok(!boundNames(lexJs(rest).tokens).has('makeImportViolations'), guard + ' 不得在匯入行之外綁定 makeImportViolations')
-    const factoryLine = new Set(['token-spacing-voice-screen-2105', 'token-spacing-style-settings-2105']).has(guard)
+    const factoryLine = ['token-spacing-voice-screen-2105', 'token-spacing-style-settings-2105', 'token-radius-about-panel-2105', 'token-radius-chat-media-2105', 'token-radius-style-base-2105'].includes(guard)
       ? 'const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES, OWN_DEFS)'
       : 'const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)'
     assert.equal(lines.filter(line => line === factoryLine).length, 1, guard + ' 工廠定義恰為逐字釘住的那一行、不准多帶參數偷豁免')

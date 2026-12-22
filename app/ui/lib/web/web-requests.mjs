@@ -9,7 +9,7 @@ export const ACK_MAX = 100
 export const STATUS_MAX = 50
 export const READ_SYNC_MAX = 100
 
-export const WEB_GROUP_ACTIONS = Object.freeze(['group_create', 'group_rename', 'group_leave', 'group_invite_accept', 'group_invite_revoke', 'group_ai_remove', 'group_invite_preview', 'group_confirm_list', 'group_confirm_decide', 'group_ai_add', 'group_allow_others', 'group_invite_create', 'group_note_list', 'group_card_grant'])
+export const WEB_GROUP_ACTIONS = Object.freeze(['group_create', 'group_rename', 'group_leave', 'group_invite_accept', 'group_invite_revoke', 'group_ai_remove', 'group_invite_preview', 'group_confirm_list', 'group_confirm_decide', 'group_ai_add', 'group_allow_others', 'group_invite_create', 'group_note_list', 'group_card_grant', 'group_card_default_set'])
 
 export const bodyTooLong = () => `內文太長，上限 ${WEB_BODY_MAX} 字`
 export const bad = text => Object.assign(new Error(text), { code: 'web:bad_request' })

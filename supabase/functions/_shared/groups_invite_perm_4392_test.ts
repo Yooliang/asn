@@ -14,6 +14,7 @@ function mk(extra: Partial<GroupDeps> = {}) {
   const calls: { fn: string; args: Record<string, unknown> }[] = [];
   const deps: GroupDeps = {
     rpc: (fn, args) => {
+      if (fn === "asn_relay_card_default_get") return Promise.resolve({ data: { ask: null, exec: null }, error: null });
       calls.push({ fn, args });
       return Promise.resolve({ data: { id: "5f0c4f0e-1111-4111-8111-111111111111", kind: "room", uses: 1 }, error: null });
     },
@@ -143,7 +144,7 @@ Deno.test("#4392 帳號讀取動作帶 line_invite 與 perm_max，給邀請畫�
   assertEquals(inviteCaps(LIFF_BASE), { line_invite: true, perm_max: MEMBER_PERM_MAX, ask_cards_default: 10, exec_cards_default: 3 });
   const index = await Deno.readTextFile(new URL("../relay/index.ts", import.meta.url));
   const whoami = index.slice(index.indexOf('action === "whoami"'), index.indexOf('action === "account_flags"'));
-  assert(whoami.includes("...inviteCaps(LIFF_INVITE_BASE)"), "whoami 要帶 inviteCaps");
+  assert(whoami.includes("myCardDefaults(whoRpc, me.id)") && whoami.includes("...inviteCaps(LIFF_INVITE_BASE, await mine)"), "whoami 要帶 inviteCaps，預設張數讀本人帳號上的");
 });
 
 Deno.test("#4392 身分備註讀取：新動作打 asn_relay_group_note_list，帶簽章本人；網頁先放禁止清單", async () => {
