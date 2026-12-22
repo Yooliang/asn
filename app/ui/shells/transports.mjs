@@ -3,6 +3,7 @@ import { mobileRemoteInputApi, mobileRemoteViewApi } from '../lib/mobile/mobile-
 import { androidBridge } from './android-bridge.mjs'
 import { webUnsupportedError } from '../lib/web/web-errors.mjs'
 import { createPhonePhotoApi } from '../pages/list/phone-photo.mjs'
+import { knownPeers, makeDeskPeerVerify } from '../lib/mobile/mobile-known-peers.mjs'
 
 export const TRANSPORT_METHODS = Object.freeze({
   relay: ['list', 'inbox', 'ack', 'send', 'history', 'sentStatus', 'readSync', 'avatar', 'partnerAvatar', 'setAvatar', 'sendAttachment'],
@@ -15,6 +16,7 @@ export const TRANSPORT_METHODS = Object.freeze({
   rooms: ['rooms', 'read', 'post', 'attach'],
   accountAuth: ['supported', 'nodeState', 'nodeKey', 'pairClear', 'deviceRequest', 'deviceFetch', 'deviceCancel', 'remoteStatus', 'remoteRequest', 'secretPending', 'secretReply'],
   photo: ['fetch', 'save', 'reveal', 'savedState'],
+  peerVerify: ['challenge', 'pick'],
 })
 
 export const DESKTOP_ONLY_METHODS = Object.freeze({
@@ -37,11 +39,12 @@ const unsupportedSet = Object.freeze({
   models: unsupportedGroup(TRANSPORT_METHODS.models),
   accountAuth: Object.freeze({ ...unsupportedGroup(TRANSPORT_METHODS.accountAuth), supported: () => false }),
   photo: Object.freeze({ ...unsupportedGroup(TRANSPORT_METHODS.photo), fetch: photoApi.fetch, save: photoApi.save }),
+  peerVerify: unsupportedGroup(TRANSPORT_METHODS.peerVerify),
 })
 
 export const DEFAULT_IMPLS = Object.freeze({
-  desktop: Object.freeze({ relay: desktopRelay, remoteView: remoteViewApi, remoteInput: remoteInputApi, partnerOps: desktopRelay, launch: desktopRelay, models: desktopRelay, site: siteApi, rooms: roomApi, accountAuth: desktopAccountAuthApi, photo: photoApi, desktopOnly:Object.freeze({ launchSetup: desktopRelay, localTerm: desktopRelay, partnerNotice: desktopRelay, piLocal: desktopRelay, deskAsk: desktopRelay, taskManager: desktopRelay, accountSwitch: desktopRelay, chatBar: desktopRelay }) }),
-  phone: Object.freeze({ relay: relayApi, remoteView: mobileRemoteViewApi, remoteInput: mobileRemoteInputApi, partnerOps: mobileOpsApi, launch: mobileLaunchApi, models: mobileModelsApi, site: siteApi, rooms: mobileRoomApi, accountAuth: mobileAccountAuthApi, photo: createPhonePhotoApi({ phone: mobilePhotoApi, bridge: androidBridge(globalThis), log: m => console.info('[ASN]', m) }) }),
+  desktop: Object.freeze({ relay: desktopRelay, remoteView: remoteViewApi, remoteInput: remoteInputApi, partnerOps: desktopRelay, launch: desktopRelay, models: desktopRelay, site: siteApi, rooms: roomApi, accountAuth: desktopAccountAuthApi, photo: photoApi, peerVerify: makeDeskPeerVerify(), desktopOnly:Object.freeze({ launchSetup: desktopRelay, localTerm: desktopRelay, partnerNotice: desktopRelay, piLocal: desktopRelay, deskAsk: desktopRelay, taskManager: desktopRelay, accountSwitch: desktopRelay, chatBar: desktopRelay }) }),
+  phone: Object.freeze({ relay: relayApi, remoteView: mobileRemoteViewApi, remoteInput: mobileRemoteInputApi, partnerOps: mobileOpsApi, launch: mobileLaunchApi, models: mobileModelsApi, site: siteApi, rooms: mobileRoomApi, accountAuth: mobileAccountAuthApi, photo: createPhonePhotoApi({ phone: mobilePhotoApi, bridge: androidBridge(globalThis), log: m => console.info('[ASN]', m) }), peerVerify: knownPeers }),
   web: Object.freeze({ relay: relayApi, site: siteApi, rooms: roomApi, ...unsupportedSet }),
 })
 
@@ -66,7 +69,7 @@ export function transportsFor(caps, impls = DEFAULT_IMPLS) {
   const miss = missingMethods(set)
   if (kind === 'desktop') miss.push(...missingDesktopOnly(set))
   if (miss.length) throw new Error(`${kind} 傳輸缺少方法：${miss.join('、')}`)
-  return { kind, relay: set.relay, remoteView: set.remoteView, remoteInput: set.remoteInput, partnerOps: set.partnerOps, launch: set.launch, models: set.models, site: set.site, rooms: set.rooms, accountAuth: set.accountAuth, photo: set.photo, desktopOnly: kind === 'desktop' ? set.desktopOnly : null }
+  return { kind, relay: set.relay, remoteView: set.remoteView, remoteInput: set.remoteInput, partnerOps: set.partnerOps, launch: set.launch, models: set.models, site: set.site, rooms: set.rooms, accountAuth: set.accountAuth, photo: set.photo, peerVerify: set.peerVerify, desktopOnly: kind === 'desktop' ? set.desktopOnly : null }
 }
 
 export function missingDesktopOnly(set) {
