@@ -2,7 +2,6 @@
 import { shownPhotos } from '../photo/photo.mjs'
 import { createWindowHub as makeWindowHub } from './event-hub.mjs'
 import { host, makeHost, isInjected } from './host.mjs'
-import { scaleKeyDelta } from '../settings/ui-scale.mjs'
 // 主機：本模組載入當下建一份（和以前載入時讀主機物件的時機一樣）；有人用 setHost 換過就走換進來的，每次呼叫才讀
 const loadedHost = makeHost()
 const H = () => (isInjected() ? host : loadedHost)
@@ -511,6 +510,13 @@ export const uiScaleApi = {
   apply: () => invoke('ui_scale_apply'),
   set: pct => invoke('ui_scale_set', { pct }),
   step: delta => invoke('ui_scale_step', { delta }),
+}
+export function scaleKeyDelta(e) {
+  if (!e || !(e.ctrlKey || e.metaKey) || e.altKey) return null
+  if (e.key === '+' || e.key === '=' || e.code === 'NumpadAdd') return 1
+  if (e.key === '-' || e.key === '_' || e.code === 'NumpadSubtract') return -1
+  if (e.key === '0' || e.code === 'Numpad0') return 0
+  return null
 }
 export function installScaleKeys(target = globalThis, step = uiScaleApi.step) {
   target.addEventListener?.('keydown', e => {

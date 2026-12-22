@@ -39,7 +39,7 @@ test('掛載外觀頁：主題、名單、視窗、頭像四個區標題照設�
   try {
     assert.deepEqual(m.findAll('.asn-look-sec-h').map(h => h.textContent.trim()), ['主題', '名單', '視窗', '對話框設定'])
     const inSec = m.findAll('.asn-look-sec:not(.is-theme)').map(sec => [...sec.querySelectorAll('.asn-segmented')].map(x => x.getAttribute('aria-label')))
-    assert.deepEqual(inSec, [['分頁依', '分組依', '排序依'], ['視窗外框', '視窗模式'], ['頭像模式', '工具列位置', '文字底色']])
+    assert.deepEqual(inSec, [['分頁依', '分組依', '排序依'], ['視窗外框', '介面大小', '視窗模式'], ['頭像模式', '工具列位置', '文字底色']])
   } finally { m.unmount() }
 })
 
@@ -67,7 +67,7 @@ test('外觀頁每一項旁都有「？」，點了才出那一行，再點收�
   const m = mountDesktop('aero')
   try {
     const rows = m.findAll('.asn-look-opt').filter(r => r.querySelector('.asn-segmented'))
-    assert.equal(rows.length, 8)
+    assert.equal(rows.length, 9)
     assert.equal(m.findAll('.asn-look-opt').length, 9, '多一列組的先後（#3301）')
     for (const row of rows) {
       const name = row.querySelector('.asn-segmented').getAttribute('aria-label')

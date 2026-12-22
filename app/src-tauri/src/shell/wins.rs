@@ -753,6 +753,9 @@ fn which_scrot() -> Option<String> {
     })
 }
 
+#[path = "wins/ui_scale_cmds.rs"]
+pub mod ui_scale_cmds;
+
 #[path = "wins/tests.rs"]
 #[cfg(test)]
 mod tests;

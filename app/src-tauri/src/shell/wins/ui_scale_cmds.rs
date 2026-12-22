@@ -1,33 +1,31 @@
-use crate::settings::ui_scale::{normalize, scaled_min, stepped, UI_SCALE_DEFAULT};
+use crate::settings::ui_scale::{normalize, scaled_min, stepped};
 use std::sync::atomic::{AtomicU32, Ordering};
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, State, WebviewWindow};
 
 pub struct UiScale(pub AtomicU32);
 
-impl Default for UiScale {
-    fn default() -> Self {
-        UiScale(AtomicU32::new(UI_SCALE_DEFAULT))
-    }
-}
-
 pub fn init_ui_scale(app: &AppHandle, pct: u32) {
-    app.state::<UiScale>().0.store(normalize(pct), Ordering::Relaxed);
+    app.manage(UiScale(AtomicU32::new(normalize(pct))));
 }
 
 fn factor(pct: u32) -> f64 {
     f64::from(pct) / 100.0
 }
 
-fn fit(w: &WebviewWindow, pct: u32) {
-    if let Err(e) = w.set_zoom(factor(pct)) {
-        eprintln!("[ASN] 介面大小套不上 {}：{e}", w.label());
+fn logged<T, E: std::fmt::Display>(what: &str, label: &str, r: Result<T, E>) {
+    if let Err(e) = r {
+        elog!("[ASN] 介面大小：{what}失敗（{label}）：{e}");
     }
+}
+
+fn fit(w: &WebviewWindow, pct: u32) {
+    logged("套縮放", w.label(), w.set_zoom(factor(pct)));
     let Some((min_w, min_h)) = scaled_min(w.label(), pct) else { return };
-    let _ = w.set_min_size(Some(LogicalSize::new(min_w, min_h)));
+    logged("設最小尺寸", w.label(), w.set_min_size(Some(LogicalSize::new(min_w, min_h))));
     if let (Ok(size), Ok(sf)) = (w.inner_size(), w.scale_factor()) {
         let now: LogicalSize<f64> = size.to_logical(sf);
         if now.width < min_w || now.height < min_h {
-            let _ = w.set_size(LogicalSize::new(now.width.max(min_w), now.height.max(min_h)));
+            logged("補到最小尺寸", w.label(), w.set_size(LogicalSize::new(now.width.max(min_w), now.height.max(min_h))));
         }
     }
 }
@@ -36,7 +34,7 @@ fn apply_all(app: &AppHandle, pct: u32) {
     for w in app.webview_windows().values() {
         fit(w, pct);
     }
-    let _ = app.emit("asn:ui-scale", pct);
+    logged("通知各視窗", "全部", app.emit("asn:ui-scale", pct));
 }
 
 #[tauri::command]
