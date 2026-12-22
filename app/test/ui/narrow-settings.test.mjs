@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { mountComponent } from '../helpers/render.mjs'
 import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
-import { NOW_PLAYING_KEY, notifyItems } from '../../ui/parts/notify-panel.mjs'
+import { notifyItems } from '../../ui/parts/notify-panel.mjs'
 import { NOW_PLAYING_TEXT } from '../../ui/lib/roster/now-playing.mjs'
 import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
@@ -165,45 +165,20 @@ test('借第 4 格：沒說是不是手機就是電腦；第 4 格的字用同�
 const notifyPage = (props, st = {}) => mountComponent(SettingsPanel, { st: { ...ST, ...st }, catKey: 'notify', ...props })
 const npBox = m => m.find(`[role="switch"][aria-label="${NOW_PLAYING_TEXT.label}"]`)
 
-test('正在聽的歌：寬版與窄版的「提醒與聲音」頁都放，連同說明；個人頁沒有', async () => {
-  for (const props of [{}, { layout: 'split' }, { layout: 'stack' }]) {
+test('正在聽的歌：「提醒與聲音」頁寬窄都沒有，清單也沒有；開關在個人頁', () => {
+  for (const props of [{}, { layout: 'split' }, { layout: 'stack' }, { layout: 'stack', phone: true }]) {
     const m = notifyPage(props)
     try {
-      assert.ok(npBox(m), '提醒與聲音頁要有這個開關')
-      await m.trigger(m.find(`.asn-help[aria-label="${NOW_PLAYING_TEXT.label}說明"]`), 'click')
-      assert.ok(m.container.textContent.includes(NOW_PLAYING_TEXT.note), '連說明一起（收在「？」裡）')
-      assert.equal(npBox(m).getAttribute('aria-checked'), 'false')
+      assert.ok(npBox(m) === null, '提醒與聲音頁沒有這個開關')
+      assert.ok(!m.container.textContent.includes(NOW_PLAYING_TEXT.note))
     } finally { m.unmount() }
   }
-  assert.ok(!read('../../ui/parts/profile-panel.mjs').includes('NOW_PLAYING'), '個人頁沒有這個開關')
+  for (const caps of [capsAndroid, capsDesktop]) assert.ok(!notifyItems(caps).some(i => i.token === 'now-playing'), '清單沒有')
+  assert.ok(read('../../ui/parts/profile-panel.mjs').includes('NOW_PLAYING_TEXT.note'), '個人頁用同一份字')
 })
 
-test('正在聽的歌：由「是不是手機」決定出不出現——phone=true 時提醒與聲音頁沒有這個開關', () => {
-  const m = notifyPage({ layout: 'stack', phone: true })
-  try { assert.ok(npBox(m) === null, '手機沒有這個開關'); assert.ok(!m.container.textContent.includes(NOW_PLAYING_TEXT.note)) } finally { m.unmount() }
-  assert.ok(!notifyItems(capsAndroid).some(i => i.token === 'now-playing'), '手機的清單沒有')
-  assert.ok(!notifyItems(capsDesktop).some(i => i.token === 'now-playing'), '不帶選項的清單也沒有')
-  assert.ok(notifyItems(capsDesktop, { nowPlaying: true }).some(i => i.token === 'now-playing' && i.key === NOW_PLAYING_KEY))
-})
-
-test('正在聽的歌：現值跟著設定快照，按開關送 now-playing（不是 notify）', async () => {
-  const off = notifyPage({ layout: 'stack' }, { nowPlaying: { on: false } })
-  try { assert.equal(npBox(off).getAttribute('aria-checked'), 'false') } finally { off.unmount() }
-  const on = notifyPage({ layout: 'stack' }, { nowPlaying: { on: true } })
-  try {
-    assert.equal(npBox(on).getAttribute('aria-checked'), 'true')
-    on.clearEmitted()
-    await on.trigger(npBox(on), 'click')
-    assert.deepEqual(on.emitted('act'), [['now-playing', false]])
-    on.clearEmitted()
-    await on.trigger(on.findAll('[role="switch"]')[0], 'click')
-    assert.equal(on.emitted('act').length, 1)
-    assert.equal(on.emitted('act')[0][0], 'notify')
-  } finally { on.unmount() }
-})
-
-test('正在聽的歌：說明字只有一份，提醒與聲音頁用它', () => {
-  assert.match(read('../../ui/parts/notify-panel.mjs'), /NOW_PLAYING_TEXT\.note/)
-  assert.ok(!/開啟後，好友會在你的狀態看到/.test(read('../../ui/parts/notify-panel.mjs')))
+test('正在聽的歌：說明字只有一份，個人頁用它', () => {
+  assert.ok(!/開啟後，好友會在你的狀態看到/.test(read('../../ui/parts/profile-panel.mjs')))
+  assert.ok(!read('../../ui/parts/notify-panel.mjs').includes('NOW_PLAYING'))
   assert.equal((read('../../ui/lib/roster/now-playing.mjs').match(/開啟後，好友會在你的狀態看到/g) || []).length, 1)
 })

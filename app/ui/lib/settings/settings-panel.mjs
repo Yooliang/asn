@@ -26,7 +26,7 @@ import { AVATAR_STYLE_PAGE } from '../avatar/avatar-styles.mjs'
 import { USAGE_NOTE } from '../account/usage.mjs'
 import { ABOUT_LOG_VIEWER, aboutView } from '../update/about-info.mjs'
 import { AsnAboutPanel } from '../../parts/about-panel.mjs'
-import { AsnNotifyPanel, NOW_PLAYING_KEY, notifyItems } from '../../parts/notify-panel.mjs'
+import { AsnNotifyPanel, notifyItems } from '../../parts/notify-panel.mjs'
 import { AsnVoicePanel, voiceItems } from '../../parts/voice-panel.mjs'
 import { AsnLookPanel, lookItems } from '../../parts/look-panel.mjs'
 import { AsnSelect, AsnSettingRow, AsnSettingSection, AsnText, AsnToggle } from '../../parts/setting-parts.mjs'
@@ -76,7 +76,7 @@ import { TERM_SERVER_MISSING_NOTE, termServerWhyLine, keyProtectionNote, termFet
 
 export const SETTING_OPS = [
   'quota-refresh','quota-mm-add', 'quota-mm-remove', 'quota-share', 'quota-unshare', 'quota-copy', 'quota-close', 'quota-cancel',
-  'notify', 'push', 'browser-notify', 'now-playing', 'me-status','me-psm', 'avatar-style', 'skin', 'frame','mode', 'dpMode', 'toolbar', 'bubble', 'tabDim', 'groupDim', 'groupOrder', 'sortBy',
+  'notify', 'push', 'browser-notify', 'now-playing', 'me-status','me-psm', 'avatar-style', 'skin', 'frame', 'uiScale', 'mode', 'dpMode', 'toolbar', 'bubble', 'tabDim', 'groupDim', 'groupOrder', 'sortBy',
   'voice-save', 'voice-install', 'voice-preview', 'voice-mic-settings', 'acct-allow-switch', 'relogin-ask', 'relogin-yes', 'relogin-no', 'relogin-close', 'install-yes', 'install-no', 'install-close', 'install-cancel', 'install-terminal', 'row-switch', 'device-move', 'device-reorder', 'device-show', 'device-remove', 'device-restore', 'roster-refresh',
   'closeTo', 'autostart', 'guard', 'guard-resume', 'open-link', 'open-guide', 'open-update', 'open-setting', 'launch-remote-control', 'bridge-launch', 'bridge-auto-resume', 'bridge-compact', 'bridge-compact-n', 'bridge-compact-quota', 'tm-handover', 'known-forget', 'known-restore', 'known-refresh', 'device-rename', 'device-rename-clear', 'replace-pick', 'replace-do', 'replace-keep', 'known-login-ok', 'bridge-term-server', 'bridge-term-fetch-retry', 'bridge-screen-watch', 'bridge-perm-phone', 'bridge-mobile-view', 'bridge-unaddressed', 'bridge-takeover', 'bridge-takeover-yes', 'bridge-takeover-no', 'autoCheck', 'check-update', 'open-play', 'releases-retry', 'usage-refresh', 'launch-max', 'launch-cwd-add', 'launch-cwd-remove', 'launch-cwd-suggest', 'launch-recheck', 'launch-install-ask', 'launch-install-yes', 'launch-install-no', 'pi-setup-ask', 'pi-setup-install', 'pi-setup-cancel', 'pi-setup-remove', 'avatar-remove', 'pi-login', 'open-ui-log', 'tm-open', 'tm-close', 'tm-ask', 'tm-cancel', 'tm-confirm', 'tm-wake', 'tm-adopt', 'tm-view', 'tm-restart-ask', 'tm-restart-cancel', 'tm-restart-confirm',
 ]
@@ -228,9 +228,9 @@ export const SettingsPanel = {
     const caps = props.caps ?? (props.phone ? capsAndroid : capsDesktop)
     const usageTab = computed(() => !props.phone && Boolean(curDev.value?.self) && caps.claudeLocalLogs === true)
     const updateList = caps.storeUpdate ? PLAY_ITEMS : updateItems(caps), updateLayout = panelLayout, updateReload = reloadOnly(caps)
-    const notifyList = computed(() => (props.phone ? notifyItems({ push: caps.push, vibrate: caps.vibrate }) : notifyItems(caps, { nowPlaying: true, locked: props.webLock }))), notifyLayout = panelLayout
-    const notifyValues = computed(() => ({ ...props.st.notify, [NOW_PLAYING_KEY]: props.st.nowPlaying?.on === true }))
-    const notifyToggle = p => (p?.key === NOW_PLAYING_KEY ? act('now-playing', p.on === true) : act('notify', p))
+    const notifyList = computed(() => (props.phone ? notifyItems({ push: caps.push, vibrate: caps.vibrate }) : notifyItems(caps))), notifyLayout = panelLayout
+    const notifyValues = computed(() => ({ ...props.st.notify }))
+    const notifyToggle = p => act('notify', p)
     const voiceList = voiceItems(caps), voiceLayout = panelLayout
     const lookList = lookItems(caps, props.phone ? LOOK_CUSTOM.mobile : LOOK_CUSTOM.desktop), lookLayout = panelLayout
     const aboutLayout = panelLayout, aboutLogViewer = props.phone ? ABOUT_LOG_VIEWER.mobile : ABOUT_LOG_VIEWER.desktop
@@ -343,7 +343,7 @@ export const SettingsPanel = {
       <div class="panel-hbar" v-else-if="title && acctViewBar"><h2 class="panel-h panel-h-tabbed">{{ title }}</h2><asn-account-view-toggle :value="acctView.value" @pick="pickAcctView"></asn-account-view-toggle></div>
       <!-- 頭像風格（#2826）：「個人」底下的一頁，畫面在共用元件 AsnAvatarStylePage -->
       <asn-avatar-style-page v-if="catKey === AVATAR_STYLE_PAGE" :layout="profileLayout" :self="st.avSelf" :mates="st.avMates" @pick="id => act('avatar-style', id)" @back="act('open-setting', 'me')"></asn-avatar-style-page>
-      <narrow-profile v-if="catKey === 'me' && profileApi" :api="profileApi" :st="st" :me-av="meAv" :autostart="caps.autostart" :locked="webLock" @pick-avatar="pickFile" @remove-avatar="act('avatar-remove')" @open-avatar-style="act('open-setting', AVATAR_STYLE_PAGE)" @status="v => act('me-status', v)" @psm="v => act('me-psm', v)"></narrow-profile>
+      <narrow-profile v-if="catKey === 'me' && profileApi" :api="profileApi" :st="st" :me-av="meAv" :autostart="caps.autostart" :locked="webLock" :now-playing-row="!phone" :now-playing="st.nowPlaying?.on === true" @now-playing="on => act('now-playing', on)" @pick-avatar="pickFile" @remove-avatar="act('avatar-remove')" @open-avatar-style="act('open-setting', AVATAR_STYLE_PAGE)" @status="v => act('me-status', v)" @psm="v => act('me-psm', v)"></narrow-profile>
       <asn-notify-panel v-if="cat === 'notify'" :items="notifyList" :values="notifyValues" :layout="notifyLayout" :push="st.push" :browser="st.browserNotify ?? undefined" @toggle="notifyToggle" @push="on => act('push', on)" @browser="on => act('browser-notify', on)"></asn-notify-panel>
       <asn-voice-panel v-if="cat === 'notify' && st.voice" :items="voiceList" :cfg="st.voice.cfg" :voices="st.voice.voices" :voices-failed="st.voice.voicesFailed === true" :enabled="st.voice.enabled === true" :note="st.voice.note" :stt-help="st.voice.sttHelp || ''" :install-busy="st.voice.installBusy" :stt-ready="st.voice.sttReady" :preview="typeof st.voice.preview === 'boolean' ? st.voice.preview : null" :preview-off="st.voice.previewOff === true" :mic-state="st.voice.micState || ''" :mic-settings="st.voice.micSettings === true" :layout="voiceLayout" @save="patch => act('voice-save', patch)" @install="act('voice-install')" @preview="act('voice-preview')" @mic-settings="act('voice-mic-settings')"></asn-voice-panel>
       <notice-prefs-panel v-if="cat === 'notices'" :layout="panelLayout" :locked="webLock"></notice-prefs-panel>
