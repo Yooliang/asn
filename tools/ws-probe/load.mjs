@@ -1,6 +1,6 @@
 import WebSocket from '../../app/node_modules/ws/wrapper.mjs'
 import { isMainScript } from '../../build/lib/root.mjs'
-import { parseArgs, stageTargets, stopReason, summarize } from './plan.mjs'
+import { attemptCap, parseArgs, stageTargets, stopReason, summarize } from './plan.mjs'
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 
@@ -57,7 +57,12 @@ export async function runProbe(opts, { Socket = WebSocket, log = line => console
     rtts = []
     closed = 0
     const batch = Math.max(1, Math.round(opts.rate / 10))
+    let capped = false
     while (conns.filter(c => !c.dead).length < target) {
+      if (opened + failed >= attemptCap(target)) {
+        capped = true
+        break
+      }
       const need = Math.min(batch, target - conns.filter(c => !c.dead).length)
       const made = await Promise.all(Array.from({ length: need }, () => openOne(opts.url, opts['connect-timeout-ms'], Socket)))
       for (const r of made) {
@@ -80,7 +85,7 @@ export async function runProbe(opts, { Socket = WebSocket, log = line => console
     }, opts['ping-ms'])
     await wait(opts['hold-ms'])
     clearInterval(heartbeatTimer)
-    const stage = { target, alive: conns.filter(c => !c.dead).length, opened, failed, closedDuringStage: closed, failures: { ...failures }, connectMs: summarize(connectMs), rtt: summarize(rtts), at: new Date().toISOString() }
+    const stage = { target, alive: conns.filter(c => !c.dead).length, opened, failed, closedDuringStage: closed, capped, failures: { ...failures }, connectMs: summarize(connectMs), rtt: summarize(rtts), at: new Date().toISOString() }
     results.push(stage)
     log(stage)
     const reason = stopReason(stage, opts)

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { WebSocketServer } from 'ws'
-import { parseArgs, percentile, stageTargets, stopReason, summarize } from '../../../tools/ws-probe/plan.mjs'
+import { attemptCap, parseArgs, percentile, stageTargets, stopReason, summarize } from '../../../tools/ws-probe/plan.mjs'
 import { runProbe } from '../../../tools/ws-probe/load.mjs'
 
 const listen = onConn => new Promise(resolve => {
@@ -99,4 +99,19 @@ test('#6201 探測：連不上時記下失敗原因並在該階段後停下，�
   assert.equal(stages[0].alive, 0)
   assert.ok(Object.keys(stages[0].failures).length > 0)
   assert.ok(lines.some(line => typeof line.stopped === 'string'))
+})
+
+test('#6201 探測：連上後立刻被對方關閉也有嘗試上限，不會無限開新連線', async () => {
+  let accepted = 0
+  const { server, url } = await listen(ws => {
+    accepted += 1
+    ws.close()
+  })
+  const lines = []
+  const stages = await runProbe({ ...quick(url), start: 5, max: 20, 'hold-ms': 100 }, { log: line => lines.push(line) })
+  await closeAll(server)
+  assert.equal(stages.length, 1)
+  assert.equal(stages[0].capped, true)
+  assert.ok(accepted <= attemptCap(5) + 200)
+  assert.ok(lines.some(line => /嘗試次數/.test(line.stopped ?? '')))
 })

@@ -48,7 +48,10 @@ export const parseArgs = argv => {
   return opts
 }
 
+export const attemptCap = target => target * 2 + 20
+
 export const stopReason = (stage, opts) => {
+  if (stage.capped) return '連上後被對方關閉，嘗試次數超過上限，停止加壓'
   const attempted = stage.opened + stage.failed
   if (attempted > 0 && stage.failed / attempted > opts['stop-fail-rate']) return '連線失敗率 ' + (stage.failed / attempted).toFixed(3) + ' 超過 ' + opts['stop-fail-rate']
   if (stage.rtt.p95 !== null && stage.rtt.p95 > opts['stop-p95-ms']) return '往返延遲 p95 ' + stage.rtt.p95 + ' 毫秒超過 ' + opts['stop-p95-ms']
