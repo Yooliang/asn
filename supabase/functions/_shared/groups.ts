@@ -363,7 +363,7 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
     case "group_card_grant": {
       const r = room(b.room);
       const n = b.count;
-      if (!r || typeof b.member !== "string" || !b.member.startsWith("~u:") || !UUID.test(b.member.slice(3)) || (b.kind !== "ask" && b.kind !== "exec")) return groupFail("bad_request");
+      if (!r || typeof b.member !== "string" || !/^(~u|x):/.test(b.member) || !UUID.test(b.member.slice(b.member.indexOf(":") + 1)) || (b.kind !== "ask" && b.kind !== "exec")) return groupFail("bad_request");
       if (typeof b.ai !== "string" || !PARTNER_ID_RE.test(b.ai)) return groupFail("bad_request");
       const set = b.set === true;
       if (typeof n !== "number" || !Number.isInteger(n) || n < (set ? 0 : 1) || n > CARDS_MAX) return groupFail("bad_request");

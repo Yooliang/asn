@@ -46,12 +46,12 @@ export function emptyText(kinds) {
   return k.length === 1 ? `${KIND_TEXT[k[0]]}用完了` : ''
 }
 
-export function emptyRowView(r, now = Date.now()) {
+export function emptyRowView(r, now = Date.now(), i = 0) {
   const name = typeof r?.name === 'string' && r.name ? r.name : '朋友'
   const ai = typeof r?.ai_name === 'string' && r.ai_name ? r.ai_name : 'AI'
   const ago = r?.empty_at ? agoText(r.empty_at, now) : ''
   return {
-    key: `${r?.member ?? ''}|${r?.partner_id ?? ''}`,
+    key: `${r?.member || `n${i}`}|${r?.partner_id ?? ''}`,
     name, ai,
     initial: [...name][0] ?? '?',
     line: `${name} · 問「${ai}」`,
@@ -85,7 +85,7 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
     state.listError = ''
     try {
       const r = await api.act('group_card_empty_list', {})
-      state.rows = (Array.isArray(r?.rows) ? r.rows : []).map(x => emptyRowView(x, now()))
+      state.rows = (Array.isArray(r?.rows) ? r.rows : []).map((x, i) => emptyRowView(x, now(), i))
       const d = r?.defaults ?? {}
       const ask = count(d.ask), exec = count(d.exec)
       const keep = dirty()
@@ -136,12 +136,12 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
     const name = typeof h.name === 'string' && h.name ? h.name : '朋友'
     const ai = typeof c?.ai_name === 'string' && c.ai_name ? c.ai_name : 'AI'
     return {
-      key: `${h.member}|${c.partner_id}`,
+      key: `${c.member}|${c.partner_id}`,
       name, ai,
       initial: [...name][0],
       line: `${name} · 問「${ai}」`,
       state: `${COLLAB_TEXT.ask} ${c.ask ?? '-'} 張、${COLLAB_TEXT.exec} ${c.exec ?? '-'} 張`,
-      member: h.member, partner: c.partner_id, room: c.room ?? null,
+      member: c.member ?? '', partner: c.partner_id, room: c.room ?? null,
       kind: c.exec === 0 && c.ask !== 0 ? 'exec' : 'ask',
     }
   }))

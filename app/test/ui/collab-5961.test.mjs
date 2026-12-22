@@ -5,18 +5,18 @@ import { AsnCollabPanel } from '../../ui/parts/collab-panel.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 
 const NOW = Date.parse('2026-12-22T12:00:00Z')
-const U1 = '~u:00000000-0000-4000-8000-000000000001'
-const U2 = '~u:00000000-0000-4000-8000-000000000002'
+const U1 = 'x:00000000-0000-4000-8000-000000000001'
+const U2 = 'x:00000000-0000-4000-8000-000000000002'
 const P1 = 'p_00000000000000000001'
 const P2 = 'p_00000000000000000002'
 const LIST = {
   defaults: { ask: 10, exec: 3 },
   rows: [
     { member: U1, name: '王小姐', ai_name: '財務', partner_id: P1, ask: 2, exec: 0, empty: ['exec'], empty_at: '2026-12-22T11:50:00Z', room: 'g1' },
-    { member: U2, name: '林經理', ai_name: '網站夥伴', partner_id: P2, ask: 0, exec: 0, empty: ['ask', 'exec'], empty_at: '2026-12-21T11:00:00Z', room: null },
+    { member: null, name: '林經理', ai_name: '網站夥伴', partner_id: P2, ask: 0, exec: 0, empty: ['ask', 'exec'], empty_at: '2026-12-21T11:00:00Z', room: null },
   ],
 }
-const FOUND = { people: [{ member: U2, name: '林經理', cards: [{ ai_name: '網站夥伴', partner_id: P2, ask: 4, exec: 1, room: 'g2' }] }] }
+const FOUND = { people: [{ name: '林經理', cards: [{ ai_name: '網站夥伴', partner_id: P2, ask: 4, exec: 1, room: 'g2', member: U2 }] }] }
 
 function fakeApi({ list = LIST, fail = {} } = {}) {
   const calls = []
@@ -63,6 +63,9 @@ test('清單一列：名字與 AI、用完多久了；執行卡先用完的列�
   assert.equal(both.state, '詢問卡、執行卡都用完了 · 1 天前')
   assert.equal(both.kind, 'ask')
   assert.equal(both.room, null)
+  assert.equal(both.member, '', '沒有能補卡的群組時後台不給成員鍵')
+  const keys = [LIST.rows[1], { ...LIST.rows[1], name: '張先生' }].map((r, i) => emptyRowView(r, NOW, i).key)
+  assert.equal(new Set(keys).size, 2, '兩個都沒有成員鍵、同一個 AI 的人，列的鍵不撞')
   const blank = emptyRowView({}, NOW)
   assert.equal(blank.line, '朋友 · 問「AI」')
   assert.equal(blank.state, '')
@@ -151,7 +154,10 @@ test('找人補卡：空字不查；太長不查、講白話；查到的人一�
   await flow.find(' 林 ')
   assert.deepEqual(calls, [['group_card_find', { q: '林' }]])
   assert.equal(state.findError, '')
-  assert.deepEqual(state.found.map(r => [r.line, r.state, r.room]), [['林經理 · 問「網站夥伴」', '詢問卡 4 張、執行卡 1 張', 'g2']])
+  assert.deepEqual(state.found.map(r => [r.line, r.state, r.room, r.member, r.key]), [['林經理 · 問「網站夥伴」', '詢問卡 4 張、執行卡 1 張', 'g2', U2, `${U2}|${P2}`]])
+  flow.openGrant(state.found[0])
+  assert.equal(await flow.submitGrant(), true)
+  assert.deepEqual(calls.find(c => c[0] === 'group_card_grant'), ['group_card_grant', { room: 'g2', member: U2, ai: P2, kind: 'ask', count: 1 }], '找到的那張卡用它自己那列的成員鍵補')
 })
 
 test('補卡：沒有同在的群組補不了；張數不對講白話；補好送出正確欄位並重讀清單；超過上限講白話', async () => {
@@ -174,7 +180,7 @@ test('補卡：沒有同在的群組補不了；張數不對講白話；補好�
   assert.deepEqual(calls[before], ['group_card_grant', { room: 'g1', member: U1, ai: P1, kind: 'exec', count: 2 }])
   assert.deepEqual(calls[before + 1], ['group_card_empty_list', {}])
   assert.equal(state.grant, null)
-  assert.deepEqual(state.rows.map(r => r.member), [U2], '補好的人從清單拿掉')
+  assert.deepEqual(state.rows.map(r => r.name), ['林經理'], '補好的人從清單拿掉')
   const over = make({ fail: { group_card_grant: new Error('cards_over_max') } })
   await over.flow.load()
   over.flow.openGrant(over.state.rows[0])
@@ -277,7 +283,7 @@ test('找人補卡：慢回來的舊搜尋不蓋掉新搜尋；搜尋失敗或�
   const cur = flow.find('林')
   waits[1].r(FOUND)
   await cur
-  waits[0].r({ people: [{ member: U1, name: '王小姐', cards: [{ ai_name: '財務', partner_id: P1, ask: 1, exec: 1, room: 'g1' }] }] })
+  waits[0].r({ people: [{ name: '王小姐', cards: [{ ai_name: '財務', partner_id: P1, ask: 1, exec: 1, room: 'g1', member: U1 }] }] })
   await old
   assert.deepEqual(state.found.map(r => r.name), ['林經理'])
   assert.equal(state.finding, false)

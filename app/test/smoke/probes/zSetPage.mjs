@@ -73,8 +73,8 @@ const collabTable = now => ({
   group_card_empty_list: {
     defaults: { ask: 10, exec: 3 },
     rows: [
-      { member: '~u:00000000-0000-4000-8000-000000000001', name: '王小姐', ai_name: '財務', partner_id: 'p_00000000000000000001', ask: 2, exec: 0, empty: ['exec'], empty_at: new Date(now - 600000).toISOString(), room: 'g1' },
-      { member: '~u:00000000-0000-4000-8000-000000000002', name: '林經理', ai_name: '網站夥伴', partner_id: 'p_00000000000000000002', ask: 0, exec: 1, empty: ['ask'], empty_at: new Date(now - 86400000).toISOString(), room: 'g1' },
+      { member: 'x:00000000-0000-4000-8000-000000000001', name: '王小姐', ai_name: '財務', partner_id: 'p_00000000000000000001', ask: 2, exec: 0, empty: ['exec'], empty_at: new Date(now - 600000).toISOString(), room: 'g1' },
+      { member: 'x:00000000-0000-4000-8000-000000000002', name: '林經理', ai_name: '網站夥伴', partner_id: 'p_00000000000000000002', ask: 0, exec: 1, empty: ['ask'], empty_at: new Date(now - 86400000).toISOString(), room: 'g1' },
     ],
   },
   group_card_find: { people: [] },
