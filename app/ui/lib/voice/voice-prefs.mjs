@@ -21,10 +21,10 @@ export function normalizeCfg(c) {
   }
 }
 
-/** 收到一則通知要不要自動念：只有「對方的新訊息」、設定開著、自己不是忙碌中才念；震動、登入提示不念 */
+export const keepsVoiceCfg = caps => caps?.readAloud === true && caps?.shellVoice !== true
+
 export const shouldAutoSpeak = (notify, cfg, myStatus) => notify?.kind === 'msg' && cfg?.tts_auto === true && myStatus !== 'busy' && !!String(notify.line ?? '').trim()
 
-/** 設定頁語音辨識那一行的說明 */
 export function sttStatusText(st) {
   if (!st) return ''
   if (st.installing) return '正在下載…'

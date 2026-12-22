@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { maskCommentsAndStrings } from './token-spacing-relogin-drawer-scan-2105.mjs'
 import { scanFont } from './token-font-scan-2105.mjs'
+import { cssUnescape } from './js-import-guard-2105.mjs'
 
 const NAMED_HTML_REFS = Object.freeze({ sol: '/', period: '.', colon: ':', percnt: '%', Tab: '\t', NewLine: '\n', amp: '&', AMP: '&', lt: '<', LT: '<', gt: '>', GT: '>', quot: '"', QUOT: '"', apos: "'" })
 export const decodeHtmlRefs = text => text.replace(/&#(?:x|X)([0-9a-fA-F]+);?|&#(\d+);?|&([a-zA-Z][a-zA-Z0-9]+);/g, (m, hex, dec, name) => name ? (NAMED_HTML_REFS[name] ?? m) : ((n => n > 0 && n <= 0x10FFFF ? String.fromCodePoint(n) : '\uFFFD')(parseInt(hex ?? dec, hex ? 16 : 10))))
@@ -152,7 +153,7 @@ export const kitScopeDefs = css => {
   return { root: pick(scopes[':root'], /(?:^|;)[ \t\n\r\f]*(--fs-[1-4])[ \t\n\r\f]*:([^;}]+)/g), mBody: pick(scopes['.m-body'], /(?:^|;)[ \t\n\r\f]*(--fs-[1-4])[ \t\n\r\f]*:([^;}]+)/g), spRoot: pick(scopes[':root'], /(?:^|;)[ \t\n\r\f]*(--sp-[1-5])[ \t\n\r\f]*:([^;}]+)/g) }
 }
 export const fontVarRefs = css => scanFont(css).font.flatMap(d => {
-  const value = d.value.replace(/\\([0-9a-fA-F]{1,6}[ \t\n\r\f]?|.)/g, (_, esc) => /^[0-9a-fA-F]/.test(esc) ? String.fromCodePoint(parseInt(esc, 16)) : esc)
+  const value = cssUnescape(d.value)
   return [...value.matchAll(/(?<![^ \t\n\r\f(:,*)/])[Vv][Aa][Rr]\([ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)/g)].map(m => m[1])
 })
 export const fontValueOk = d => {

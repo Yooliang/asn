@@ -5,12 +5,12 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadsKitCss } from '../helpers/kit-css-load.mjs'
 import { sheetLive } from '../helpers/sheet-live-2105.mjs'
-import { RADIUS_TOKENS, radiusDefinitions, resolveLoose, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'
+import { RADIUS_TOKENS, kitScopeDefs, radiusDefinitions, resolveLoose, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'
 import { boundNames, cssUnescape, lexJs } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, propertyInitialValues, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { VENDOR_FILES } from '../../../build/lib/vendor-files.mjs'
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
-const SCANNER_IMPORT = "import { RADIUS_TOKENS, radiusDefinitions, resolveLoose, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'"
+const SCANNER_IMPORT = "import { RADIUS_TOKENS, kitScopeDefs, radiusDefinitions, resolveLoose, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
 const GUARD_IMPORT = "import { boundNames, cssUnescape, lexJs } from '../helpers/js-import-guard-2105.mjs'"
@@ -25,7 +25,7 @@ const importViolations = source => {
   maskedLines.forEach((line, idx) => { if (EXACT_IMPORTS.some(exact => skeleton(exact) === line && sourceLines[idx] === exact)) exactLines.add(idx) })
   const violations = EXACT_IMPORTS.filter(exact => !maskedLines.some((line, idx) => skeleton(exact) === line && sourceLines[idx] === exact)).map(exact => 'missing exact import: ' + exact)
   const bound = boundNames(tokens.filter(token => !exactLines.has(token.line)))
-  const ownDefs = { hasImport: ['const hasImport = css =>', 1], sheetLoaded: ['const sheetLoaded = (pg, html, want) =>', 1], radiusVarRefs: ['const radiusVarRefs = css =>', 1], kitScopeDefs: ['const kitScopeDefs = css =>', 1], styleImportHrefs: ['const styleImportHrefs = html =>', 1], decodePct: ['const decodePct = text =>', 1], importViolations: ['const importViolations = source =>', 1], assert: ["import assert from 'node:assert/strict'", 0], test: ["import { test } from 'node:test'", 0], fs: ["import fs from 'node:fs'", 0], read: ['const root = path.join', 0], root: ['const root = path.join', 1], decodeNamedEntities: ['const decodeNamedEntities = text =>', 1], NAMED_ENTITIES_2105: ['const NAMED_ENTITIES_2105 = {', 1], path: ["import path from 'node:path'", 0], fileURLToPath: ["import { fileURLToPath } from 'node:url'", 0], EXACT_IMPORTS: ['const EXACT_IMPORTS = Object.freeze', 1], BANNED_NAMES: ['const BANNED_NAMES = Object.freeze', 1], SCANNER_IMPORT: ['const SCANNER_IMPORT =', 1], KIT_IMPORT: ['const KIT_IMPORT =', 1], SHEET_IMPORT: ['const SHEET_IMPORT =', 1], GUARD_IMPORT: ['const GUARD_IMPORT =', 1], SPACING_IMPORT: ['const SPACING_IMPORT =', 1], VENDOR_IMPORT: ['const VENDOR_IMPORT =', 1], isVendorPrep: ['const isVendorPrep =', 1] }
+  const ownDefs = { hasImport: ['const hasImport = css =>', 1], sheetLoaded: ['const sheetLoaded = (pg, html, want) =>', 1], radiusVarRefs: ['const radiusVarRefs = css =>', 1], styleImportHrefs: ['const styleImportHrefs = html =>', 1], decodePct: ['const decodePct = text =>', 1], importViolations: ['const importViolations = source =>', 1], assert: ["import assert from 'node:assert/strict'", 0], test: ["import { test } from 'node:test'", 0], fs: ["import fs from 'node:fs'", 0], read: ['const root = path.join', 0], root: ['const root = path.join', 1], decodeNamedEntities: ['const decodeNamedEntities = text =>', 1], NAMED_ENTITIES_2105: ['const NAMED_ENTITIES_2105 = {', 1], path: ["import path from 'node:path'", 0], fileURLToPath: ["import { fileURLToPath } from 'node:url'", 0], EXACT_IMPORTS: ['const EXACT_IMPORTS = Object.freeze', 1], BANNED_NAMES: ['const BANNED_NAMES = Object.freeze', 1], SCANNER_IMPORT: ['const SCANNER_IMPORT =', 1], KIT_IMPORT: ['const KIT_IMPORT =', 1], SHEET_IMPORT: ['const SHEET_IMPORT =', 1], GUARD_IMPORT: ['const GUARD_IMPORT =', 1], SPACING_IMPORT: ['const SPACING_IMPORT =', 1], VENDOR_IMPORT: ['const VENDOR_IMPORT =', 1], isVendorPrep: ['const isVendorPrep =', 1] }
   for (const banned of BANNED_NAMES) {
     if (!bound.has(banned)) continue
     const own = ownDefs[banned]
@@ -33,15 +33,6 @@ const importViolations = source => {
     violations.push('local redefinition: ' + banned)
   }
   return violations
-}
-const kitScopeDefs = css => {
-  const bare = maskCommentsAndStrings(css), scopes = {}
-  let depth = 0, start = 0, selector = ''
-  for (let i = 0; i < bare.length; i++) {
-    if (bare[i] === '{') { if (depth === 0) { selector = bare.slice(start, i).trim(); start = i + 1 } depth++ }
-    else if (bare[i] === '}') { depth--; if (depth === 0) { scopes[selector] = (scopes[selector] ?? '') + bare.slice(start, i); start = i + 1 } } }
-  const pick = body => Object.fromEntries([...(body ?? '').replace(/\{[^{}]*\}/g, '').matchAll(/(?:^|;)[ \t\n\r\f]*(--radius-1|--sp-[1-5])[ \t\n\r\f]*:([^;}]+)/g)].map(m => [m[1], m[2].trim()]))
-  return { root: pick(scopes[':root']), mBody: pick(scopes['.m-body']) }
 }
 const radiusVarRefs = css => scanRadius(css).radius.flatMap(d => [...cssUnescape(d.value).matchAll(/(?<![^ \t\n\r\f(:,*/+-])[Vv][Aa][Rr]\([ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)/g)].map(m => m[1]))
 const hasImport = css => /@[\x00-\x1f]*import(?![\w-])/i.test(cssUnescape(maskCommentsAndStrings(css)))
@@ -58,6 +49,7 @@ test('#2105 token 前提：kit.css 的 --radius-1 恰定義一處、在 :root �
   assert.notDeepEqual(kitScopeDefs('.never{--radius-1:4px}'), { root: kitRoot, mBody: {} })
   assert.notDeepEqual(kitScopeDefs('.m-body{--radius-1:4px}'), { root: kitRoot, mBody: {} })
   assert.notDeepEqual(kitScopeDefs('@media print{:root{--radius-1:4px}}'), { root: kitRoot, mBody: {} }); assert.notDeepEqual(kitScopeDefs(':root{--x:1;.never{--radius-1:4px;--sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:24px}}'), { root: kitRoot, mBody: {} }, '巢在 :root 裡的 .never 定義不算 :root 定義')
+  assert.notDeepEqual(kitScopeDefs(':root{--sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:24px;.never{--x:1;--radius-1:4px}}'), { root: kitRoot, mBody: {} }, '巢在 :root 裡分號後的 --radius-1 不算 :root 定義')
   assert.notDeepEqual(kitScopeDefs('@property --radius-1{initial-value:4px}'), { root: kitRoot, mBody: {} })
   assert.notDeepEqual(kitScopeDefs(':root{--radius-1:4px}.never{--sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:24px}'), { root: kitRoot, mBody: {} })
   const cssFiles = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => /\.css$/i.test(f) && f !== 'themes/base/kit.css' && !isVendorPrep(f))

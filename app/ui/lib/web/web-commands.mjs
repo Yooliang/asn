@@ -1,7 +1,7 @@
 import { isPartnerId } from '../partner-id.mjs'
 import { bad, nodeOf, idList, object, sendBody, historyBody, readSyncBody, roomReadQuery, roomPostBody, ACK_MAX, STATUS_MAX } from './web-requests.mjs'
 
-export const WEB_LOCAL_COMMANDS = Object.freeze(['open_link', 'store_load', 'store_save', 'settings_patch', 'startup_info', 'auth_status', 'auth_login', 'auth_logout'])
+export const WEB_LOCAL_COMMANDS = Object.freeze(['open_link', 'store_load', 'store_save', 'settings_patch', 'startup_info', 'auth_status', 'auth_login', 'auth_logout', 'voice_cfg_get', 'voice_cfg_set'])
 export const WEB_CUSTOM_COMMANDS = Object.freeze(['relay_group', 'relay_send_attachment', 'relay_attachment_fetch', 'relay_attachment_save', 'tts_speak', 'site_releases'])
 
 export const WEB_BACKEND_COMMANDS = Object.freeze({
@@ -65,5 +65,5 @@ export const WEB_UNSUPPORTED_COMMANDS = Object.freeze([
   'term_view_history', 'term_view_input', 'term_view_open', 'term_view_pane', 'term_view_remote_available', 'term_view_remote_granted', 'term_view_remote_input',
   'term_view_remote_revoke', 'term_view_remote_set', 'term_view_remote_start', 'term_view_remote_stop', 'term_view_set', 'term_view_state', 'term_viewed_stop',
   'toast_click', 'toast_painted', 'tray_available', 'ui_log', 'update_check', 'update_install', 'update_remote_request', 'update_remote_status',
-  'usage_get', 'usage_recalc', 'usage_summary', 'vibrate', 'voice_cfg_get', 'voice_cfg_set', 'win_ctl',
+  'usage_get', 'usage_recalc', 'usage_summary', 'vibrate', 'win_ctl',
 ])
