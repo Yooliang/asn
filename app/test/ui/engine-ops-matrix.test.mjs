@@ -116,7 +116,7 @@ test('ACP 背景工作者能「關閉」（停止本次執行）與「切換模�
   for (const [a, e] of [['Gemini', 'gemini'], ['Agy', 'agy'], ['Grok', 'grok']]) {
     const w = P(a, e, { kind: undefined })
     assert.equal(ok(w, 'close').ok, true, e)
-    assert.equal(ok(w, 'close').label, '關閉')
+    assert.equal(ok(w, 'close').label, '關閉視窗', '跟一般視窗同一個名字（#5890）')
     assert.equal(ok(w, 'model').ok, true, e)
     assert.equal(opFormError(w, 'model', { model: 'grok-4.6' }, ok(w, 'model')), '')
     for (const bad of ['', '-x', 'a/b', 'a[b]', 'a b']) assert.notEqual(opFormError(w, 'model', { model: bad }, ok(w, 'model')), '', bad)

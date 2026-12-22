@@ -37,7 +37,7 @@
   <div class="pane panel-pane panel-win">
     <guide-doc v-if="kind === 'guide' && guide" :guide="guide"></guide-doc>
     <template v-else-if="kind === 'setting' && st && itemTitle">
-      <settings-panel :caps="caps" :title="title" :st="st" :cat-key="key" :me-av="meAv" device-stack :dev="device.dev" @dev="device.dev = $event" :device-update="device.pane.devUpdate" :avatar-of="avatarOf" @device-update="device.pane.pressDevUpdate" @buddy="device.pane.openBuddy" :cloud-claim="cloudClaim" :screen="pageScreen" @act="act" @avatar-file="pickFile"></settings-panel>
+      <settings-panel :caps="caps" :title="title" :st="st" :cat-key="key" :me-av="meAv" :profile-api="authApi" device-stack :dev="device.dev" @dev="device.dev = $event" :device-update="device.pane.devUpdate" :avatar-of="avatarOf" @device-update="device.pane.pressDevUpdate" @buddy="device.pane.openBuddy" :cloud-claim="cloudClaim" :screen="pageScreen" @act="act" @avatar-file="pickFile"></settings-panel>
     </template>
     <section class="fps" v-else-if="kind === 'fpshow'" aria-live="polite">
       <h2 class="fps-h">{{ FPS.pcHeading }}</h2>

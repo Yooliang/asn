@@ -5,17 +5,17 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadsKitCss } from '../helpers/kit-css-load.mjs'
 import { sheetLive } from '../helpers/sheet-live-2105.mjs'
-import { RADIUS_TOKENS, kitScopeDefs, radiusDefinitions, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'
+import { RADIUS_TOKENS, decodeLooseEntities, kitScopeDefs, radiusDefinitions, radiusVarRefs, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'
 import { boundNames, cssUnescape, lexJs } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, propertyInitialValues, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
-const SCANNER_IMPORT = "import { RADIUS_TOKENS, kitScopeDefs, radiusDefinitions, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'"
+const SCANNER_IMPORT = "import { RADIUS_TOKENS, decodeLooseEntities, kitScopeDefs, radiusDefinitions, radiusVarRefs, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
 const GUARD_IMPORT = "import { boundNames, cssUnescape, lexJs } from '../helpers/js-import-guard-2105.mjs'"
 const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, maskCommentsAndStrings, propertyInitialValues, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
 const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT])
-const BANNED_NAMES = Object.freeze(['RADIUS_TOKENS', 'scanRadius', 'radiusDefinitions', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'cssUnescape', 'lexJs', 'scan', 'declsOf', 'radiusDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'RADIUS_NAME', 'TOKEN_NAME', 'RADIUS_VAR', 'SP_NAME', 'kitScopeDefs'])
+const BANNED_NAMES = Object.freeze(['RADIUS_TOKENS', 'scanRadius', 'radiusDefinitions', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'cssUnescape', 'lexJs', 'scan', 'declsOf', 'radiusDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'RADIUS_NAME', 'TOKEN_NAME', 'RADIUS_VAR', 'SP_NAME', 'kitScopeDefs', 'radiusVarRefs', 'decodeLooseEntities', 'LOOSE_ENTITIES'])
 const importViolations = source => {
   const { masked, tokens } = lexJs(source), maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
   const skeleton = line => line.replace(/'[^']*'/, m => "'" + ' '.repeat(m.length - 2) + "'"), exactLines = new Set()
@@ -25,9 +25,6 @@ const importViolations = source => {
   for (const banned of BANNED_NAMES) if (bound.has(banned)) violations.push('local redefinition: ' + banned)
   return violations
 }
-const radiusVarRefs = css => scanRadius(css).radius.flatMap(d => [...cssUnescape(d.value).matchAll(/(?<![^ \t\n\r\f(:,*)/])[Vv][Aa][Rr]\([ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)/g)].map(m => m[1]))
-const LOOSE_ENTITIES = { sol: '/', bsol: '\\', period: '.', colon: ':', percnt: '%', Tab: '\t', NewLine: '\n', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
-const decodeLooseEntities = text => text.replace(/&(?:#x([0-9a-fA-F]+);?|#(\d+);?|(sol|bsol|period|colon|percnt|Tab|NewLine|amp|lt|gt|quot|apos);)/g, (_, hex, dec, named) => named ? LOOSE_ENTITIES[named] : String.fromCodePoint(parseInt(hex ?? dec, hex ? 16 : 10)))
 const looseBlankForeign = html => {
   const stack = [], out = [], blank = text => text.replace(/[^\n\r]/g, ' '), foreign = () => stack.length > 0 && stack[stack.length - 1].kind !== 'html'
   let i = 0
@@ -234,6 +231,7 @@ test('#2105 載入 mobile.css 的頁面都有以啟用中的 link 載入定義 t
   assert.equal(sheetLive('pages/chat/chat.html', '<link rel="stylesheet" media="(min-width:0px)" href="../../themes/base/kit.css">', 'themes/base/kit.css'), false, 'kit 啟用判定維持嚴格：media 條件式不算啟用中的 kit')
   assert.equal(sheetLive('pages/chat/chat.html', '<style>@import "../../themes/base/kit.css";</style>', 'themes/base/kit.css'), false, 'kit 啟用判定維持嚴格：<style> @import 不算啟用中的 kit link')
   assert.equal(sheetLoaded('pages/chat/chat.html', '<link rel="stylesheet" href="../../themes/base/mobile&#38;period;css">', 'themes/base/mobile.css'), false, '實體只解一趟：&#38;period; 是字面 &period;，不算 mobile.css')
+  assert.equal(decodeLooseEntities('mobile&hyphen;css &#X2e;css'), 'mobile-css .css', '共用 decodeLooseEntities 比原本地弱版多解 &hyphen; 與大寫 &#X…; 兩形')
   assert.equal(sheetLive('pages/chat/chat.html', '<link rel="stylesheet" href="../../themes/base/kit.css" integrity="sha384-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==">', 'themes/base/kit.css'), false, 'kit 連結帶 integrity 雜湊對不上會被瀏覽器擋下，不算啟用中的 kit')
   for (const fake of ['<link rel="x\u00A0stylesheet" href="../../themes/base/kit.css">', '<link rel="stylesheet\u00A0" href="../../themes/base/kit.css">', '<select><link rel="stylesheet" href="../../themes/base/kit.css"></select>', '<frameset><link rel="stylesheet" href="../../themes/base/kit.css"></frameset>']) assert.equal(sheetLive('pages/chat/chat.html', fake, 'themes/base/kit.css'), false, '共用 sheetLive 判定：NBSP 黏 rel、藏進 select／frameset 的假 kit 連結不算載入：' + fake)
   assert.equal(sheetLive('pages/chat/chat.html', '<link rel="stylesheet" media="only screen" href="../../themes/base/kit.css">', 'themes/base/kit.css'), true, '共用 sheetLive 判定：media=only screen 的真 kit 連結算啟用中')
@@ -288,7 +286,7 @@ test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整
     n => 'const g = ({' + n + '}) => ' + n, n => 'try {} catch (' + n + ') {}', n => 'try {} catch ({' + n + '}) {}', n => 'const x = 1, ' + n + ' = evil',
     n => 'const o = { m(' + n + ') {} }', n => 'const ' + n.replace('a', '\\u0061') + ' = evil', n => 'const \\u{' + n.codePointAt(0).toString(16) + '}' + n.slice(1) + ' = evil', n => 'import {x as ' + n + "} from './evil.mjs'",
   ]
-  for (const banned of ['scanRadius', 'loadsKitCss']) {
+  for (const banned of ['scanRadius', 'loadsKitCss', 'decodeLooseEntities']) {
     for (const make of bypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(banned)), [], banned + ' 繞法要被抓到：' + make(banned))
     }
@@ -316,7 +314,7 @@ test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整
     n => 'using other = evil, ' + n + ' = evil2', n => 'for (using ' + n + ' of evil) {}',
     n => '{ using ' + n + ' = evil; }', n => 'async function f() { await using ' + n + ' = evil; }',
   ]
-  for (const banned of ['scanRadius', 'loadsKitCss']) {
+  for (const banned of ['scanRadius', 'loadsKitCss', 'decodeLooseEntities']) {
     for (const make of [...regexBypasses, ...computedBypasses, ...usingBypasses]) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(banned)), [], banned + ' 繞法要被抓到：' + make(banned))
     }
@@ -348,7 +346,7 @@ test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整
     n => 'class C { static { const ' + n + ' = evil } }', n => 'const o = {[(' + n + ') => ' + n + ']: 1}',
     n => 'let q /*c*/ /"/.test(s); const ' + n + ' = evil', n => 'using /*c*/ ' + n + ' = evil',
   ]
-  for (const banned of ['scanRadius', 'loadsKitCss']) {
+  for (const banned of ['scanRadius', 'loadsKitCss', 'decodeLooseEntities']) {
     for (const make of moreBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(banned)), [], banned + ' 繞法要被抓到：' + make(banned))
     }
@@ -380,7 +378,7 @@ test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整
     n => "class C { static {} ['m'](" + n + ') {} }', n => 'class C { static {} *m(' + n + ') {} }',
     n => 'class C { a() {} [`m${x}`](' + n + ') {} }', n => "class C { a() {} static ['m'](" + n + ') {} }',
   ]
-  for (const banned of ['scanRadius', 'loadsKitCss']) {
+  for (const banned of ['scanRadius', 'loadsKitCss', 'decodeLooseEntities']) {
     for (const make of asiBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(banned)), [], banned + ' 繞法要被抓到：' + make(banned))
     }
@@ -394,7 +392,7 @@ test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整
       n => 'class C { x = 1 //c' + lt + ' m(' + n + ') {} }', n => '// const ' + n + ' = evil' + lt + 'const ' + n + ' = evil',
       n => 'const ' + n + lt + '= evil', n => 'class C { x = 1 /*c' + lt + 'c*/ *m(' + n + ') {} }',
     ]
-    for (const banned of ['scanRadius', 'loadsKitCss']) for (const make of ltBypasses) {
+    for (const banned of ['scanRadius', 'loadsKitCss', 'decodeLooseEntities']) for (const make of ltBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(banned)), [], banned + ' 換行字元繞法要被抓到：' + JSON.stringify(make(banned)))
     }
     assert.deepEqual(importViolations(EXACT_IMPORTS.join(lt) + lt + 'const x = 1'), [], '換行字元分隔的完整匯入行要通過')
@@ -472,7 +470,7 @@ test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整
   for (const code of innocent) {
     assert.deepEqual(importViolations(exactImports + '\n' + code), [], '正常寫法不誤殺：' + code)
   }
-  for (const banned of ['scanRadius', 'loadsKitCss']) for (const value of ['{}', 'function() {}', 'class {}', '() => {}']) for (const sep of ['\n', ' ', '\r', '\u2028']) for (const cont of ["['m'](", '*m(', '`t`(']) {
+  for (const banned of ['scanRadius', 'loadsKitCss', 'decodeLooseEntities']) for (const value of ['{}', 'function() {}', 'class {}', '() => {}']) for (const sep of ['\n', ' ', '\r', '\u2028']) for (const cont of ["['m'](", '*m(', '`t`(']) {
     const code = 'class C { x = ' + value + sep + cont + banned + ') }'
     assert.deepEqual(importViolations(exactImports + '\n' + code), [], '欄位值延續呼叫不誤殺：' + JSON.stringify(code))
   }

@@ -5,17 +5,17 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadsKitCss } from '../helpers/kit-css-load.mjs'
 import { sheetLive } from '../helpers/sheet-live-2105.mjs'
-import { RADIUS_TOKENS, kitScopeDefs, radiusDefinitions, resolveLoose, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'
+import { RADIUS_TOKENS, kitScopeDefs, radiusDefinitions, radiusVarRefs, resolveLoose, scanRadius, styleImportHrefs, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'
 import { boundNames, cssUnescape, lexJs } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, propertyInitialValues, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
-const SCANNER_IMPORT = "import { RADIUS_TOKENS, kitScopeDefs, radiusDefinitions, resolveLoose, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'"
+const SCANNER_IMPORT = "import { RADIUS_TOKENS, kitScopeDefs, radiusDefinitions, radiusVarRefs, resolveLoose, scanRadius, styleImportHrefs, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
 const GUARD_IMPORT = "import { boundNames, cssUnescape, lexJs } from '../helpers/js-import-guard-2105.mjs'"
 const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, maskCommentsAndStrings, propertyInitialValues, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
 const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT])
-const BANNED_NAMES = Object.freeze(['RADIUS_TOKENS', 'scanRadius', 'radiusDefinitions', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'resolveLoose', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'blankForeign', 'boundNames', 'lexJs', 'scan', 'declsOf', 'radiusDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'RADIUS_NAME', 'TOKEN_NAME', 'RADIUS_VAR', 'SP_NAME', 'cssUnescape', 'kitScopeDefs'])
+const BANNED_NAMES = Object.freeze(['RADIUS_TOKENS', 'styleImportHrefs', 'scanRadius', 'radiusDefinitions', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'resolveLoose', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'blankForeign', 'boundNames', 'lexJs', 'scan', 'declsOf', 'radiusDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'RADIUS_NAME', 'TOKEN_NAME', 'RADIUS_VAR', 'SP_NAME', 'cssUnescape', 'kitScopeDefs', 'radiusVarRefs'])
 const importViolations = source => {
   const { masked, tokens } = lexJs(source), maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
   const skeleton = line => line.replace(/'[^']*'/, m => "'" + ' '.repeat(m.length - 2) + "'"), exactLines = new Set()
@@ -25,9 +25,7 @@ const importViolations = source => {
   for (const banned of BANNED_NAMES) if (bound.has(banned)) violations.push('local redefinition: ' + banned)
   return violations
 }
-const radiusVarRefs = css => scanRadius(css).radius.flatMap(d => [...cssUnescape(d.value).matchAll(/(?<![^ \t\n\r\f(:,*)/])[Vv][Aa][Rr]\([ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)/g)].map(m => m[1]))
 const stripRaw = html => html.replace(/<plaintext(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>[\s\S]*$/i, '').replace(/<!--[\s\S]*?(?:--!?>|$)/g, '').replace(/<(script|textarea|title|template|noscript|xmp|iframe|noembed|noframes|select|frameset)(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>(?:[\s\S]*?<\/\1(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>|[\s\S]*$)/gi, '')
-const styleImportHrefs = html => [...stripRaw(html).replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (m, inner) => /<style(?=[\s/>])/i.test(inner) ? '' : inner).matchAll(/<style(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>([\s\S]*?)(?:<\/style(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>|$)/gi)].flatMap(m => [...cssUnescape(m[1].replace(/\/\*[\s\S]*?(?:\*\/|$)/g, '').replace(/<!--|-->/g, '')).matchAll(/(?:^|[;}])\s*@import\s*(?:url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)|"([^"]*)"|'([^']*)')/gi)].map(i => (i[1] ?? i[2] ?? i[3] ?? i[4] ?? i[5] ?? '').trim()))
 const decodeEntLoose = value => value.replace(/&(period|bsol|percnt|sol|colon|Tab|NewLine);/g, (_, n) => ({ period: '.', bsol: '\\', percnt: '%', sol: '/', colon: ':', Tab: '\t', NewLine: '\n' })[n]).replace(/&#(?:x([0-9a-fA-F]+)|(\d+));?/g, (_, hex, dec) => String.fromCodePoint(parseInt(hex ?? dec, hex ? 16 : 10)))
 const decodeHrefLoose = value => decodeEntLoose(value).replace(/%([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
 const looseLinkHtml = html => html.replace(/<(link|base)(?=[\s/>])((?:[^>"']|"[^"]*"|'[^']*')*)>/gi, (_, tagName, inner) => { const attrs = {}; for (const a of inner.matchAll(/([^\s/>=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)) { const key = a[1].toLowerCase(); if (!(key in attrs)) attrs[key] = a[2] ?? a[3] ?? a[4] ?? '' } const esc = v => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;'); const rel = decodeEntLoose(attrs.rel ?? '').split(/[\t\n\f\r ]+/).filter(t => t && t.toLowerCase() !== 'alternate').join(' '); return '<' + tagName.toLowerCase() + (rel ? ' rel="' + esc(rel) + '"' : '') + ('href' in attrs ? ' href="' + esc(decodeHrefLoose(attrs.href)) + '"' : '') + '>' })
@@ -86,18 +84,18 @@ test('#2105 token 前提：kit.css 的 --radius-1 恰定義一處、在 :root �
   assert.deepEqual(propertyInitialValues('@propert\\79 --x{initial-value:4px}'), [{ name: '--x', value: '4px' }])
 })
 
-test('#2105 shared-look 圓角：宣告數恰釘（圓角 0 條、間距 0 條）、圓角值恰為空、寫死 px 恰零處、等值 4px 寫死零處、非 px 白名單恰空、間距寫死恰零處，新增寫死／非 px／間接引用都要更新守門', () => {
+test('#2105 shared-look 圓角：宣告數恰釘（圓角 1 條、間距 0 條）、圓角值恰為捲軸滑塊那一條 var(--radius-1)、寫死 px 恰零處、等值 4px 寫死零處、非 px 白名單只有那一條 token、間距寫死恰零處，新增寫死／非 px／間接引用都要更新守門', () => {
   const css = read('ui/themes/base/shared-look.css')
   const found = scanRadius(css)
-  assert.equal(found.decls.length, 0, `shared-look.css 圓角／間距宣告應恰為實測 0 條，掃到 ${found.decls.length} 條，新增宣告（非 px 圓角、scroll 間距都算）要在同一張 PR 更新這支守門`)
-  assert.equal(found.radius.length, 0, `shared-look.css border-radius 宣告應恰為實測 0 條，掃到 ${found.radius.length} 條，新增非 px 圓角宣告（rem／%／關鍵字／calc 縮放）也要在同一張 PR 更新這支守門`)
+  assert.equal(found.decls.length, 1, `shared-look.css 圓角／間距宣告應恰為實測 1 條（#5871 捲軸滑塊），掃到 ${found.decls.length} 條，新增宣告（非 px 圓角、scroll 間距都算）要在同一張 PR 更新這支守門`)
+  assert.equal(found.radius.length, 1, `shared-look.css border-radius 宣告應恰為實測 1 條（#5871 捲軸滑塊），掃到 ${found.radius.length} 條，新增非 px 圓角宣告（rem／%／關鍵字／calc 縮放）也要在同一張 PR 更新這支守門`)
   assert.equal(found.spacing.length, 0, `shared-look.css 間距宣告應恰為實測 0 條，掃到 ${found.spacing.length} 條，新增 scroll 間距等宣告也要在同一張 PR 更新這支守門`)
-  assert.deepEqual(found.radius.map(d => d.prop), [], 'shared-look.css 圓角宣告屬性應恰為實測零處，新增 border-radius、四角分寫或廠商前綴要在同一張 PR 更新這支守門')
-  assert.deepEqual(found.radius.map(d => d.value), [], 'shared-look.css 圓角宣告值應恰為實測空集合，沒有等值 4px 可改 var(--radius-1)，新增圓角要在同一張 PR 更新這支守門')
+  assert.deepEqual(found.radius.map(d => d.prop), ['border-radius'], 'shared-look.css 圓角宣告屬性應恰為實測一處（#5871 捲軸滑塊），新增 border-radius、四角分寫或廠商前綴要在同一張 PR 更新這支守門')
+  assert.deepEqual(found.radius.map(d => d.value), ['var(--radius-1)'], 'shared-look.css 圓角宣告值應恰為捲軸滑塊那一條 var(--radius-1)，新增圓角要在同一張 PR 更新這支守門')
   assert.deepEqual(found.px.map(d => d.px), [], 'shared-look.css 寫死圓角 px 應恰為實測零處，新增都要在同一張 PR 更新這支守門')
   assert.deepEqual(found.exact, [], '等於 --radius-1 的寫死 4px 應恰為零處，新增的要改 var(--radius-1)')
-  assert.equal(found.tokenUses, 0, `圓角 token 用處應恰為實測 0 處，掃到 ${found.tokenUses} 處，遷移時要在同一張 PR 更新這支守門`)
-  assert.deepEqual(found.radius.map(d => d.value).filter(v => !/px/i.test(v)), [], 'shared-look.css 非 px 圓角白名單應恰為實測空集合，新增 rem／%／關鍵字圓角要在同一張 PR 更新這支守門')
+  assert.equal(found.tokenUses, 1, `圓角 token 用處應恰為實測 1 處（#5871 捲軸滑塊），掃到 ${found.tokenUses} 處，遷移時要在同一張 PR 更新這支守門`)
+  assert.deepEqual(found.radius.map(d => d.value).filter(v => !/px/i.test(v)), ['var(--radius-1)'], 'shared-look.css 非 px 圓角白名單應恰為那一條 token，新增 rem／%／關鍵字圓角要在同一張 PR 更新這支守門')
   assert.deepEqual(found.spacingPx.map(d => d.px), [], 'shared-look.css 間距寫死 px 應恰為實測零處，換值、換成非 px 單位或新增都要在同一張 PR 更新這支守門')
   assert.deepEqual(found.spacing.map(d => `${d.prop}:${d.value}`), [], 'shared-look.css 間距宣告屬性與值應恰為實測零處，換成非 px 值、calc 縮放、引用其他變數或換屬性（clip-path／scroll 間距）都要在同一張 PR 更新這支守門')
   assert.doesNotMatch(maskCommentsAndStrings(css), /@import(?![\w-])/i, 'shared-look.css 不應以 @import 帶入未掃的樣式')
@@ -272,7 +270,7 @@ test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整
     n => 'const g = ({' + n + '}) => ' + n, n => 'try {} catch (' + n + ') {}', n => 'try {} catch ({' + n + '}) {}', n => 'const x = 1, ' + n + ' = evil',
     n => 'const o = { m(' + n + ') {} }', n => 'const ' + n.replace('a', '\\u0061') + ' = evil', n => 'const \\u{' + n.codePointAt(0).toString(16) + '}' + n.slice(1) + ' = evil', n => 'import {x as ' + n + "} from './evil.mjs'",
   ]
-  for (const banned of ['scanRadius', 'loadsKitCss']) {
+  for (const banned of ['scanRadius', 'loadsKitCss', 'styleImportHrefs']) {
     for (const make of bypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(banned)), [], banned + ' 繞法要被抓到：' + make(banned))
     }
@@ -300,7 +298,7 @@ test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整
     n => 'using other = evil, ' + n + ' = evil2', n => 'for (using ' + n + ' of evil) {}',
     n => '{ using ' + n + ' = evil; }', n => 'async function f() { await using ' + n + ' = evil; }',
   ]
-  for (const banned of ['scanRadius', 'loadsKitCss']) {
+  for (const banned of ['scanRadius', 'loadsKitCss', 'styleImportHrefs']) {
     for (const make of [...regexBypasses, ...computedBypasses, ...usingBypasses]) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(banned)), [], banned + ' 繞法要被抓到：' + make(banned))
     }
@@ -332,7 +330,7 @@ test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整
     n => 'class C { static { const ' + n + ' = evil } }', n => 'const o = {[(' + n + ') => ' + n + ']: 1}',
     n => 'let q /*c*/ /"/.test(s); const ' + n + ' = evil', n => 'using /*c*/ ' + n + ' = evil',
   ]
-  for (const banned of ['scanRadius', 'loadsKitCss']) {
+  for (const banned of ['scanRadius', 'loadsKitCss', 'styleImportHrefs']) {
     for (const make of moreBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(banned)), [], banned + ' 繞法要被抓到：' + make(banned))
     }
@@ -364,7 +362,7 @@ test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整
     n => "class C { static {} ['m'](" + n + ') {} }', n => 'class C { static {} *m(' + n + ') {} }',
     n => 'class C { a() {} [`m${x}`](' + n + ') {} }', n => "class C { a() {} static ['m'](" + n + ') {} }',
   ]
-  for (const banned of ['scanRadius', 'loadsKitCss']) {
+  for (const banned of ['scanRadius', 'loadsKitCss', 'styleImportHrefs']) {
     for (const make of asiBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(banned)), [], banned + ' 繞法要被抓到：' + make(banned))
     }
@@ -378,7 +376,7 @@ test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整
       n => 'class C { x = 1 //c' + lt + ' m(' + n + ') {} }', n => '// const ' + n + ' = evil' + lt + 'const ' + n + ' = evil',
       n => 'const ' + n + lt + '= evil', n => 'class C { x = 1 /*c' + lt + 'c*/ *m(' + n + ') {} }',
     ]
-    for (const banned of ['scanRadius', 'loadsKitCss']) for (const make of ltBypasses) {
+    for (const banned of ['scanRadius', 'loadsKitCss', 'styleImportHrefs']) for (const make of ltBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(banned)), [], banned + ' 換行字元繞法要被抓到：' + JSON.stringify(make(banned)))
     }
     assert.deepEqual(importViolations(EXACT_IMPORTS.join(lt) + lt + 'const x = 1'), [], '換行字元分隔的完整匯入行要通過')
@@ -456,7 +454,7 @@ test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整
   for (const code of innocent) {
     assert.deepEqual(importViolations(exactImports + '\n' + code), [], '正常寫法不誤殺：' + code)
   }
-  for (const banned of ['scanRadius', 'loadsKitCss']) for (const value of ['{}', 'function() {}', 'class {}', '() => {}']) for (const sep of ['\n', ' ', '\r', '\u2028']) for (const cont of ["['m'](", '*m(', '`t`(']) {
+  for (const banned of ['scanRadius', 'loadsKitCss', 'styleImportHrefs']) for (const value of ['{}', 'function() {}', 'class {}', '() => {}']) for (const sep of ['\n', ' ', '\r', '\u2028']) for (const cont of ["['m'](", '*m(', '`t`(']) {
     const code = 'class C { x = ' + value + sep + cont + banned + ') }'
     assert.deepEqual(importViolations(exactImports + '\n' + code), [], '欄位值延續呼叫不誤殺：' + JSON.stringify(code))
   }

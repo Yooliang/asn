@@ -1,6 +1,7 @@
 import { AVATAR_STYLES } from '../../app/ui/lib/avatar/avatar-styles.mjs'
 
 export const RELAY_URL_FILE = 'relay-url.mjs'
+export const LIFF_VENDOR_FILE = 'liff.mjs'
 
 export const VENDOR_FILES = Object.freeze([
   'vue.global.prod.js',
@@ -9,4 +10,5 @@ export const VENDOR_FILES = Object.freeze([
   ...AVATAR_STYLES.filter(s => !s.main).map(s => `dicebear-${s.id}.mjs`),
   'xterm.js',
   'xterm.css',
+  LIFF_VENDOR_FILE,
 ])

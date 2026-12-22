@@ -312,6 +312,7 @@ pub struct AcpEngine {
     ctx: EngineCtx,
     approvals: Arc<Approvals>,
     make_driver: MakeDriver,
+    archived_hold: Mutex<archived_hold::ArchivedHold>,
     workers: Arc<Mutex<Vec<Slot>>>,
     store: Arc<Mutex<Option<Arc<Store>>>>,
     queue_env: Arc<Mutex<Arc<dyn super::partner_queue::QueueEnv>>>,
@@ -339,6 +340,7 @@ impl AcpEngine {
             ctx,
             approvals: Approvals::new(),
             make_driver: make_driver.unwrap_or_else(default_make_driver),
+            archived_hold: Mutex::new(archived_hold::ArchivedHold::default()),
             workers: Arc::new(Mutex::new(vec![])),
             store: Arc::new(Mutex::new(None)),
             queue_env: Arc::new(Mutex::new(env)),
@@ -582,37 +584,18 @@ impl Engine for AcpEngine {
         if conf.workers.is_empty() {
             self.ctx.log(format!("acp: 沒有任何工作者（{}）。範本：ASN 原始碼的 shared/agents.example.json", self.ctx.agents_file.display()));
         }
-        // #2479：缺固定編號鍵的不載入（三個來源都一樣，載入時檔案一個字都不改）；主畫面的提示由 keyless() 給
         let keyed: Vec<WorkerCfg> = conf.workers.into_iter().filter(|c| !c.worker_id.is_empty()).collect();
         let base_grok = keyed.iter().find(|c| c.roster_engine == "grok" && c.protocol == "acp").cloned();
-        for cfg in keyed {
-            if let Err(e) = std::fs::create_dir_all(&cfg.cwd) {
-                self.ctx.log(format!("acp: {} 的工作資料夾建不起來（{}）：{e}", cfg.name, cfg.cwd.display()));
-                continue;
-            }
-            let p = &cfg.permissions;
-            // 不記工作資料夾（#2832）：每次 ASN 啟動、每位夥伴都會寫這一行，完整路徑含使用者的家目錄名
-            let line = format!(
-                "acp: 工作者 {} 啟動（protocol={} 權限 read={} write={} execute={} network={}）",
-                cfg.name,
-                cfg.protocol,
-                p.rule("read").name(),
-                p.rule("write").name(),
-                p.rule("execute").name(),
-                p.rule("network").name()
-            );
-            let w = self.make_worker(Arc::new(cfg), store.clone());
-            self.workers.lock().unwrap().extend(Slot::of(w.clone()));
-            w.start();
-            self.ctx.log(line);
+        for cfg in self.hold_archived_config(keyed) {
+            self.start_config_worker(cfg, &store);
         }
+        self.keep_base_grok(base_grok.clone());
         if let Some(rows) = partners {
-            self.restore_partners(rows);
+            self.restore_partners(self.hold_archived(rows, archived_hold::Held::Partners));
         }
         if let Some(rows) = adopted {
-            self.restore_adopted(&store, rows, base_grok);
+            self.restore_adopted(&store, self.hold_archived(rows, archived_hold::Held::Adopted), base_grok);
         }
-        // 固定編號鍵撞值（#2479；多半是手抄設定）：哪一份都不改寫，只記一行
         let (mut seen, mut shared) = (std::collections::HashSet::new(), std::collections::HashSet::new());
         for s in self.workers.lock().unwrap().iter() {
             if !seen.insert(s.key.clone()) {
@@ -631,7 +614,10 @@ impl Engine for AcpEngine {
 
     fn poll(&self) {
         self.retry_rosters();
-        self.consume_queue();
+        self.release_unarchived();
+        if !self.waiting_archive_check() {
+            self.consume_queue();
+        }
     }
 
     fn keyless(&self) -> KeylessList {
@@ -763,3 +749,5 @@ mod roster_session_tests {
         }
     }
 }
+
+mod archived_hold;
