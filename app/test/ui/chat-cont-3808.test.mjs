@@ -31,19 +31,23 @@ test('#3808 群組裡不同人接著講不接成一串', () => {
 })
 
 for (const skin of ['', 'modern']) {
-  test(`#3808 ${skin || 'Aero'} 外觀：接續的那幾則沒有名字、時間那一行，第一則照舊；點一下那一則才出現`, async () => {
+  test(`#3808 ${skin || 'Aero'} 外觀：接續的那幾則名字、時間那一行改成浮動且平常藏著，第一則照舊；點一下那一則才浮出來（#6011）`, async () => {
     const m = await mountPane(backend(), [], { log: ownerLog(), extra: () => ({ skin }) })
     try {
       const msgs = m.findAll('.msgs .msg')
       assert.equal(msgs.length, 6)
       const cont = msgs.map(x => x.classList.contains('l-cont'))
       assert.deepEqual(cont, [false, true, true, false, true, false])
-      const who = msgs.map(x => Boolean(x.querySelector('.who')))
-      assert.deepEqual(who, [true, false, false, true, false, true], '接續的那幾則不顯示名字、時間、已讀勾勾、播放鈕')
+      assert.deepEqual(msgs.map(x => Boolean(x.querySelector('.who'))), [true, true, true, true, true, true], '每一則都有名字列，接續的那幾則不靠點選才插進來')
+      const floating = msgs.map(x => Boolean(x.querySelector('.who.who-float')))
+      assert.deepEqual(floating, [false, true, true, false, true, false], '接續的那幾則名字列浮動、平常藏著，第一則與換人的那一則照舊')
       assert.deepEqual(msgs.map(x => x.querySelector('.m-body')?.textContent.trim()), ownerLog().map(x => x.text), '本文每一則都在')
+      assert.equal(msgs[1].classList.contains('act-on'), false)
       await m.trigger(msgs[1], 'click')
       await settle(m)
-      assert.ok(m.findAll('.msgs .msg')[1].querySelector('.who time'), '點那一則，名字與時間跟回覆、複製一起出現')
+      const tapped = m.findAll('.msgs .msg')[1]
+      assert.ok(tapped.classList.contains('act-on'), '點那一則，名字與時間跟回覆、複製一起浮出來')
+      assert.ok(tapped.querySelector('.who.who-float time'))
     } finally { m.unmount() }
   })
 }
