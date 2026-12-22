@@ -7,6 +7,11 @@
 .panel-hbar .panel-h{margin:0 auto 0 0;min-width:0}
 .m-head .m-dv-seg{flex:none;margin:0;margin-left:auto}
 .m-head .m-dv-segbtn{min-height:40px;padding:0 var(--sp-3)}
+.m-head .asn-icon-seg{gap:0;margin:0;overflow:hidden;border:1px solid var(--line);border-radius:var(--sp-2);background:var(--panel-soft)}
+.m-head .asn-icon-seg .asn-iseg{height:40px;min-height:40px;border:0;border-radius:0;background:transparent}
+.m-head .asn-icon-seg .asn-iseg + .asn-iseg{border-left:1px solid var(--line)}
+.m-head .asn-icon-seg .asn-iseg:focus-visible{outline-offset:-2px}
+.m-head .asn-icon-seg .asn-iseg.is-on{background:var(--accent);color:var(--panel)}
 .asn-qwall{display:flex;flex-direction:column;gap:var(--sp-3);min-width:0}
 .asn-qwall.is-stack{--qwall-cols:3;--qwall-ring:60px}
 .asn-qwall.is-split{--qwall-cols:3;--qwall-ring:76px}

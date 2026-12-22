@@ -1,0 +1,21 @@
+{
+  "reason": "#5857 窄版帳號頁頂列：清單／方格移到左邊、設備／帳號移到右邊，清單／方格兩顆鈕併成一組（相連、共用外框）。只有頂列右側變，頁面其餘部分不動。",
+  "scenarios": [
+    "list-390-account-aero",
+    "list-390-account-modern",
+    "list-390-account-line",
+    "list-drelogin-drawer-390",
+    "list-drelogin-pending-390",
+    "list-merged-280",
+    "list-merged-360",
+    "list-roster-gemini-360",
+    "list-set-narrow-accounts-aero",
+    "list-set-narrow-accounts-modern",
+    "list-set-narrow-accounts-line",
+    "m-set-accounts-aero",
+    "m-set-accounts-modern",
+    "m-set-accounts-line",
+    "m-set-accounts-empty",
+    "m-set-accounts-error"
+  ]
+}
