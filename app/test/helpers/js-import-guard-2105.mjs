@@ -448,6 +448,9 @@ export const boundNames = tokens => {
   }
   return bound
 }
+export const stripLineComments = text => text.replace(/(https?|ftp|file|blob|data):\/\//gi, '$1:\u0001\u0001').replace(/(^|[^\/:])\/\/[^\n\r\u2028\u2029]*/g, '$1')
+
+export const boundText = (source, pattern, exact) => { const at = lexJs(source).masked.search(pattern); return at >= 0 && source.slice(at).startsWith(exact) }
 
 export const makeImportViolations = (exactImports, bannedNames, ownDefs = {}) => source => {
   const { masked, tokens } = lexJs(source)
