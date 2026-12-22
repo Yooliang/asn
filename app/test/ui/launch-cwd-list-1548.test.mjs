@@ -21,7 +21,7 @@ const state = launch => ({
   accounts: { list: [], current: null, remote: { devices: [], list: [] } },
   devices: [],
 })
-const mount = launch => mountComponent(SettingsPanel, { st: state(launch), catKey: 'launch' })
+const mount = launch => mountComponent(SettingsPanel, { st: state(launch), catKey: 'security' })
 const names = m => m.findAll('.launch-cwd-list:not(.suggest) .launch-cwd-path').map(e => e.textContent.trim())
 
 test('清單：一列一個資料夾、每列一顆「移除」，沒有文字框', () => {

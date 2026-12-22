@@ -13,9 +13,9 @@ const base = () => ({
   accounts: { list: [], current: null, codexLine: '', busy: false, confirmDel: '', msg: '', trustOwn: false, remote: { node: '', devices: [], list: [], loading: false, busy: false, msg: '' } },
 })
 const bridge = (o = {}) => ({ enabled: false, running: false, legacy: false, takeoverAllowed: false, remoteLaunch: false, error: '', busy: false, confirm: false, ...o })
-const render = async st => {
+const render = async (st, catKey = 'window') => {
   globalThis.Vue = Vue
-  return renderToString(Vue.createSSRApp({ render: () => Vue.h(SettingsPanel, { st, catKey: 'window' }) }))
+  return renderToString(Vue.createSSRApp({ render: () => Vue.h(SettingsPanel, { st, catKey }) }))
 }
 
 test('沒有收發室狀態（舊後端）：整塊不顯示', async () => {
@@ -45,10 +45,10 @@ test('舊版收發室橋在跑：顯示由舊版負責；開關放行才出現�
   assert.ok(ask.includes('要停掉舊版收發信小程式，改由 ASN 負責嗎？') && ask.includes('確定') && ask.includes('取消'))
 })
 
-test('允許其他設備替這台開新夥伴：預設關，打開後開關亮起；按下去送出 bridge-launch', async () => {
-  const off = await render({ ...base(), bridge: bridge() })
+test('允許其他設備替這台開新夥伴（#5998 在安全性頁）：預設關，打開後開關亮起；按下去送出 bridge-launch', async () => {
+  const off = await render({ ...base(), bridge: bridge() }, 'security')
   assert.match(off, /role="switch"[^>]*aria-checked="false"[^>]*aria-label="允許我的其他設備替這台開新夥伴"/)
-  const on = await render({ ...base(), bridge: bridge({ enabled: true, running: true, remoteLaunch: true }) })
+  const on = await render({ ...base(), bridge: bridge({ enabled: true, running: true, remoteLaunch: true }) }, 'security')
   assert.match(on, /role="switch"[^>]*aria-checked="true"[^>]*aria-label="允許我的其他設備替這台開新夥伴"/)
   assert.ok(SettingsPanel.template.includes("act('bridge-launch', v)"))
 })
