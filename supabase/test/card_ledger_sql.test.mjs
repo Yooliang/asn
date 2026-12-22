@@ -89,7 +89,7 @@ async function world(sql = mig) {
     return r ? [r.ask_cards, r.exec_cards] : null
   }
   const setCards = (ask, exec, partner = PID) => db.query(`insert into relay.ai_cards (ai_partner, user_id, ai_node, ask_cards, exec_cards) values ($1, $2, $3, $4, $5)
-    on conflict (ai_partner, user_id) do update set ask_cards = excluded.ask_cards, exec_cards = excluded.exec_cards`, [partner, U2, partner === PID3 ? R3 : W1, ask, exec])
+    on conflict (ai_partner, user_id) do update set ask_cards = excluded.ask_cards, exec_cards = excluded.exec_cards`, [partner, U2, ({ [PID3]: R3 })[partner] ?? W1, ask, exec])
   const log = async (seq = null) => (await db.query(`select card, action, amount, remaining, ai_partner, member from relay.room_card_log
     where $1::bigint is null or seq = $1 order by id`, [seq])).rows
   const read = async (node, agent, signed = null) => (await rpc('asn_relay_group_read', {
