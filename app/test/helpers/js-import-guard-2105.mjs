@@ -451,15 +451,26 @@ export const boundNames = tokens => {
 export const stripLineComments = text => text.replace(/(https?|ftp|file|blob|data):\/\//gi, '$1:\u0001\u0001').replace(/(^|[^\/:])\/\/[^\n\r\u2028\u2029]*/g, '$1')
 
 export const boundText = (source, pattern, exact) => { const at = lexJs(source).masked.search(pattern); return at >= 0 && source.slice(at).startsWith(exact) }
-export const bannedNamesOf = source => {
+const BANNED_USES = [/(?:^|\n)const BANNED_NAMES$/, /\bfor \(const [A-Za-z_$][\w$]* of BANNED_NAMES$/, /\bmakeImportViolations\(EXACT_IMPORTS, BANNED_NAMES$/, /[{,] BANNED_NAMES$/]
+const BANNED_AFTER = [/^ = /, /^\)/, /^(?:\)|, OWN_DEFS\))/, /^: /]
+export const bannedLineOf = source => {
   const lines = source.split(/\r\n|[\n\r\u2028\u2029]/), masked = lexJs(source).masked
-  const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/)
-  if (/(?<![\w$.])BANNED_NAMES\s*(?:\.|\?\.|\[)/.test(masked)) return null
-  const at = maskedLines.flatMap((line, k) => /(?<![\w$.])(?:const|let|var)\s+BANNED_NAMES(?![\w$])/.test(line) ? [k] : [])
-  if (at.length !== 1) return null
+  const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), flat = maskedLines.join('\n')
+  for (const m of flat.matchAll(/(?<![\w$])BANNED_NAMES(?![\w$])/g)) {
+    const before = flat.slice(0, m.index + m[0].length), after = flat.slice(m.index + m[0].length)
+    if (!BANNED_USES.some((re, k) => re.test(before) && BANNED_AFTER[k].test(after))) return -1
+  }
+  const at = maskedLines.flatMap((line, k) => line.startsWith('const BANNED_NAMES = ') ? [k] : [])
+  if (at.length !== 1) return -1
   const m = /^const BANNED_NAMES = (?:Object\.freeze\()?\[((?:'[A-Za-z_$][\w$]*'(?:, '[A-Za-z_$][\w$]*')*)?)\]\)?;?$/.exec(lines[at[0]])
-  if (!m || maskedLines[at[0]] !== lines[at[0]].replace(/'[^']*'/g, q => "'" + ' '.repeat(q.length - 2) + "'")) return null
-  return m[1] ? m[1].split(', ').map(q => q.slice(1, -1)) : []
+  if (!m || maskedLines[at[0]] !== lines[at[0]].replace(/'[^']*'/g, q => "'" + ' '.repeat(q.length - 2) + "'")) return -1
+  return at[0]
+}
+export const bannedNamesOf = source => {
+  const at = bannedLineOf(source)
+  if (at < 0) return null
+  const list = /\[(.*)\]/.exec(source.split(/\r\n|[\n\r\u2028\u2029]/)[at])[1]
+  return list ? list.split(', ').map(q => q.slice(1, -1)) : []
 }
 
 export const makeImportViolations = (exactImports, bannedNames, ownDefs = {}) => source => {
