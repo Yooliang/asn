@@ -36,6 +36,7 @@ const ERROR_TEXT: Record<string, string> = {
   unauthorized: "請先登入，才能使用群組",
   forbidden: "這個動作只有使用者本人能做",
   not_member: "你不在這個群組裡",
+  view_only: "你在這個群組只能觀看，不能發言",
   not_found: "找不到（可能已被移除）",
   bad_request: "資料格式不對",
   bad_member: "這位夥伴不在你的名單裡，帶不進來",
@@ -64,7 +65,7 @@ const ERROR_TEXT: Record<string, string> = {
 };
 export const groupErrorText = (code: string) => ERROR_TEXT[code] ?? "操作失敗";
 const STATUS: Record<string, number> = {
-  unauthorized: 401, forbidden: 403, not_member: 403, not_found: 404, invalid_invite: 404,
+  unauthorized: 401, forbidden: 403, not_member: 403, view_only: 403, not_found: 404, invalid_invite: 404,
   invite_used: 410, invite_expired: 410, invite_revoked: 410, expired: 410,
   id_taken: 409, room_limit: 409, member_limit: 409, already_member: 409, no_account: 409, host_must_transfer: 409,
   already_decided: 409, no_host: 409, not_host: 403, rate_limited: 429, internal: 500,
@@ -219,7 +220,8 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
         p_invitee: invitee, p_perm: isPerm(b.perm) ? b.perm : null, p_ai_note: note, p_consent_version: consent ? CONSENT_VERSION : null,
       });
       if (r.status !== 200) return r;
-      return { status: 200, body: { ...r.body, code, link: invitee === "line" && liff ? liff + code : inviteLink(code) } };
+      const lineLink = liff ? liff + code : null;
+      return { status: 200, body: { ...r.body, code, link: invitee === "line" && lineLink ? lineLink : inviteLink(code), ...(lineLink ? { line_link: lineLink } : {}) } };
     }
     case "group_invite_revoke": {
       if (typeof b.id !== "string" || !UUID.test(b.id)) return groupFail("bad_request");

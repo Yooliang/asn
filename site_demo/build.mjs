@@ -49,12 +49,17 @@ const writeState = ({ parts, ui, out, screen, state, scenario = false }) => {
 }
 
 const SCENARIO_ENTRY = 'scenario.mjs'
-const SCENARIO_ENTRY_SOURCE = `import { host, setHost } from './lib/core/host.mjs'
+const SCENARIO_ENTRY_SOURCE = `import { REFUSED_KEY } from '../scenarios.js'
+import { host, setHost } from './lib/core/host.mjs'
 import { WEB_SUPPORTED_COMMANDS } from './lib/web/web-commands.mjs'
 import { webUnsupported } from './lib/web/web-errors.mjs'
-import { scenarioHost } from './scenario-host.mjs'
+import { clearRefusals, recordRefusal, scenarioHost } from './scenario-host.mjs'
 
-if (window.__demoScenario === 'web') setHost(scenarioHost(host, WEB_SUPPORTED_COMMANDS, webUnsupported))
+if (window.__demoScenario === 'web') {
+  const store = window.__demoRealStorage
+  if (store) clearRefusals(store, REFUSED_KEY)
+  setHost(scenarioHost(host, WEB_SUPPORTED_COMMANDS, webUnsupported, store ? (cmd, args) => recordRefusal(store, REFUSED_KEY, cmd, args) : null))
+}
 `
 
 const writeDemo = ({ parts, ui, out }) => {

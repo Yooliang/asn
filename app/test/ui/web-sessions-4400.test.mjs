@@ -126,20 +126,20 @@ test('#4400 畫面：每一台列出來、這個瀏覽器沒有登出鈕、按�
   const m = mountComponent(AsnWebSessions, { api: f.api })
   try {
     await settle(m)
-    assert.deepEqual(m.findAll('.ws-row .ws-name').map(e => e.textContent.trim()), [`Chrome（Windows）${WEB_SESSIONS_TEXT.current}`, 'Safari（iPhone）', WEB_SESSIONS_TEXT.unknownBrowser])
-    assert.equal(m.findAll('.ws-row .ws-out').length, 2)
-    assertNoEl(m.findAll('.ws-row')[0], '.ws-out')
+    assert.deepEqual(m.findAll('.ws-list .dv-row .dv-name').map(e => e.textContent.trim()), [`Chrome（Windows）${WEB_SESSIONS_TEXT.current}`, 'Safari（iPhone）', WEB_SESSIONS_TEXT.unknownBrowser])
+    assert.equal(m.findAll('.ws-list .dv-row .ws-out').length, 2)
+    assertNoEl(m.findAll('.ws-list .dv-row')[0], '.ws-out')
     assertNoEl(m, '.asn-confirm', '還沒按登出就不該有確認')
-    await m.trigger(m.findAll('.ws-row .ws-out')[0], 'click')
+    await m.trigger(m.findAll('.ws-list .ws-out')[0], 'click')
     assert.match(m.find('.asn-confirm').textContent, /要登出「Safari（iPhone）」嗎？/)
     assert.deepEqual(f.calls, [['list']])
     await m.trigger(m.findByText('取消', '.asn-confirm button'), 'click')
     assertNoEl(m, '.asn-confirm')
-    await m.trigger(m.findAll('.ws-row .ws-out')[0], 'click')
+    await m.trigger(m.findAll('.ws-list .ws-out')[0], 'click')
     await m.trigger(m.findByText(WEB_SESSIONS_TEXT.logout, '.asn-confirm button'), 'click')
     await settle(m)
     assert.deepEqual(f.calls, [['list'], ['logout', OTHER], ['list']])
-    assert.deepEqual(m.findAll('.ws-row .ws-name').length, 2)
+    assert.deepEqual(m.findAll('.ws-list .dv-row .dv-name').length, 2)
     assert.equal(m.find('p.asn-status.k-ok').textContent.trim(), WEB_SESSIONS_TEXT.doneOne('Safari（iPhone）'))
     await m.trigger(m.find('.ws-all'), 'click')
     assert.equal(m.find('.asn-confirm').textContent.includes(WEB_SESSIONS_TEXT.askAll), true)
@@ -147,7 +147,25 @@ test('#4400 畫面：每一台列出來、這個瀏覽器沒有登出鈕、按�
     await settle(m)
     assert.equal(f.calls.filter(c => c[0] === 'logoutAll').length, 1)
     assert.equal(m.find('p.asn-status.k-empty').textContent.trim(), WEB_SESSIONS_TEXT.empty)
-    assertNoEl(m, '.ws-all')
+    assert.equal(m.find('.ws-actions .ws-all').disabled, true)
+  } finally { m.unmount() }
+})
+
+test('#5856 窄版畫面：網頁登入每一列是設備列表的窄版列，名稱、最後使用、右側登出；沒有拖曳把手；按鈕組在清單上方', async () => {
+  const f = fakeApi()
+  const m = mountComponent(AsnWebSessions, { api: f.api, layout: 'stack' })
+  try {
+    await settle(m)
+    assert.deepEqual(m.findAll('.m-dv-list.ws-list .m-dv-row .m-dv-rn b').map(e => e.textContent.trim()), [`Chrome（Windows）${WEB_SESSIONS_TEXT.current}`, 'Safari（iPhone）', WEB_SESSIONS_TEXT.unknownBrowser])
+    assert.deepEqual(m.findAll('.ws-list .m-dv-row .m-dv-rs').map(e => e.textContent.startsWith('最後使用：')), [true, true, false])
+    assert.equal(m.findAll('.ws-list .m-dv-row > .ws-out').length, 2)
+    assertNoEl(m, '.ws-list .m-dv-grip')
+    assertNoEl(m, '.ws-list .m-dv-detail')
+    assert.equal(m.findAll('.ws-list .m-dv-row')[0].querySelectorAll('button').length, 0, '這個瀏覽器那列沒有任何按鈕')
+    assert.deepEqual(m.findAll('.ws-actions > button').map(b => b.textContent.trim()), [WEB_SESSIONS_TEXT.refresh, WEB_SESSIONS_TEXT.logoutAll])
+    await m.trigger(m.findAll('.ws-list .ws-out')[0], 'click')
+    assert.match(m.find('.ws-list > li.ws-ask .asn-confirm').textContent, /要登出「Safari（iPhone）」嗎？/)
+    assertNoEl(m, '.ws-list .m-dv-detail')
   } finally { m.unmount() }
 })
 
@@ -217,7 +235,7 @@ test('#4400 設備頁：有後端可以呼叫的畫面（電腦、手機、網�
     const m = mountComponent(SettingsPanel, { st: { devices: devs }, meAv: '', catKey: 'devices' })
     try {
       await settle(m)
-      assert.equal(m.findAll('.ws-box .ws-row').length, 3)
+      assert.equal(m.findAll('.ws-box .ws-list .dv-row').length, 3)
       await m.trigger(m.findAll('.ws-box .ws-out')[0], 'click')
       await m.trigger(m.findByText(WEB_SESSIONS_TEXT.logout, '.ws-box .asn-confirm button'), 'click')
       await settle(m)
@@ -296,9 +314,9 @@ test('#4400 網頁版設備頁：沒有節點（空字串）的自己那一台�
     const m = mountComponent(SettingsPanel, { st: { devices: devs }, meAv: '', catKey: 'devices', dev: '' })
     try {
       await settle(m)
-      assert.equal(m.findAll('.ws-box .ws-row').length, 3)
+      assert.equal(m.findAll('.ws-box .ws-list .dv-row').length, 3)
       assertNoEl(m, '.dv-tabs')
-      assert.equal(m.findAll('.dv-list .dv-row').length, 1)
+      assert.equal(m.findAll('.dv-list:not(.ws-list) .dv-row').length, 1)
     } finally { m.unmount() }
   } finally { setHost(before) }
 })
