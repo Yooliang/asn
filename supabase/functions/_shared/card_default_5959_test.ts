@@ -64,10 +64,10 @@ Deno.test("#5959 whoami 帶本人的預設：設過回本人的（0 也算），
   assertEquals(inviteCaps(null), inviteCaps(null, null), "舊的呼叫方式照舊");
 });
 
-Deno.test("#5959 whoami 讀本人預設：讀到就回；後台還沒有這支或出錯、丟例外，都寫 log 回空（whoami 照常回 10／3）", async () => {
+Deno.test("#5959 whoami 讀本人預設：讀到就回；後台還沒有這支、出錯、丟例外或形狀不對，都寫 log 回空（whoami 照常回 10／3）", async () => {
   const lines: unknown[] = [];
-  const orig = console.error;
-  console.error = (...a: unknown[]) => lines.push(a[0]);
+  const orig = console.warn;
+  console.warn = (...a: unknown[]) => lines.push(a[0]);
   try {
     const calls: unknown[] = [];
     assertEquals(await myCardDefaults((fn, args) => { calls.push([fn, args]); return Promise.resolve({ data: { ask: 4, exec: 0 }, error: null }); }, "R3"), { ask: 4, exec: 0 });
@@ -76,7 +76,7 @@ Deno.test("#5959 whoami 讀本人預設：讀到就回；後台還沒有這支�
     assertEquals(await myCardDefaults(() => Promise.reject(new Error("斷線")), "R3"), null);
     assertEquals(await myCardDefaults(() => Promise.resolve({ data: "x", error: null }), "R3"), null);
   } finally {
-    console.error = orig;
+    console.warn = orig;
   }
-  assertEquals(lines, ["asn_relay_card_default_get", "asn_relay_card_default_get"]);
+  assertEquals(lines, ["asn_relay_card_default_get", "asn_relay_card_default_get", "asn_relay_card_default_get"], "形狀不對也寫 log，不靜默");
 });

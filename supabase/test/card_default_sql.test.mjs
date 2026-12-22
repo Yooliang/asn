@@ -144,8 +144,11 @@ test('#5959 還原驗證：沒套這張，設與讀都不在', { skip }, async (
   await assert.rejects(w.get(R3), /asn_relay_card_default_get/)
 })
 
-test('#5959 回復檔：套上再跑回復檔，兩支都不在，帳號上的欄位還在', { skip }, async () => {
-  const w = await world(mig + '\n' + down)
+test('#5959 回復檔：先設了預設再跑回復檔，兩支都不在，帳號上已設的張數還在', { skip }, async () => {
+  const w = await world(mig)
+  assert.deepEqual(await w.set(U3, R3, 4, 0), { ask: 4, exec: 0 })
+  await w.db.exec(down)
   await assert.rejects(w.set(U3, R3, 1, 1), /asn_relay_group_card_default_set/)
-  assert.deepEqual(await w.tenant(T3), [null, null])
+  await assert.rejects(w.get(R3), /asn_relay_card_default_get/)
+  assert.deepEqual(await w.tenant(T3), [4, 0])
 })

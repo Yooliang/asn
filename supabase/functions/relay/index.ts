@@ -377,7 +377,8 @@ async function handle(req: Request): Promise<Response> {
 
   if (action === "whoami" && req.method === "GET") {
     const whoRpc = async (fn: string, args: Record<string, unknown>) => await db.rpc(fn, args);
-    return json(200, { ...await handleWhoami({ rpc: whoRpc }, me), ...inviteCaps(LIFF_INVITE_BASE, await myCardDefaults(whoRpc, me.id)) });
+    const [who, mine] = await Promise.all([handleWhoami({ rpc: whoRpc }, me), myCardDefaults(whoRpc, me.id)]);
+    return json(200, { ...who, ...inviteCaps(LIFF_INVITE_BASE, mine) });
   }
   if (action === "account_flags" && req.method === "GET") {
     const r = await handleAccountFlags({ rpc: async (fn, args) => await db.rpc(fn, args) }, me.id);

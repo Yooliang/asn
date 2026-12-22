@@ -17,7 +17,8 @@ begin
   if p_max is null or p_max < 1 or p_ask is null or p_ask < 0 or p_ask > p_max or p_exec is null or p_exec < 0 or p_exec > p_max then
     return jsonb_build_object('error', 'bad_request');
   end if;
-  update relay.tenants t set card_ask_default = p_ask, card_exec_default = p_exec where t.owner_user = p_user;
+  update relay.tenants t set card_ask_default = p_ask, card_exec_default = p_exec
+    from relay.nodes n where n.id = p_node and t.id = n.tenant_id and t.owner_user = p_user;
   if not found then return jsonb_build_object('error', 'not_found'); end if;
   return jsonb_build_object('ask', p_ask, 'exec', p_exec);
 end;

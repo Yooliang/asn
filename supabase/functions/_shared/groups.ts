@@ -180,12 +180,16 @@ export async function myCardDefaults(rpc: (fn: string, args: Record<string, unkn
   try {
     const { data, error } = await rpc("asn_relay_card_default_get", { p_node: node });
     if (error) {
-      console.error("asn_relay_card_default_get", error);
+      console.warn("asn_relay_card_default_get", error);
       return null;
     }
-    return isObj(data) ? { ask: data.ask, exec: data.exec } : null;
+    if (!isObj(data)) {
+      console.warn("asn_relay_card_default_get", "bad_shape", data);
+      return null;
+    }
+    return { ask: data.ask, exec: data.exec };
   } catch (e) {
-    console.error("asn_relay_card_default_get", e);
+    console.warn("asn_relay_card_default_get", e);
     return null;
   }
 }
