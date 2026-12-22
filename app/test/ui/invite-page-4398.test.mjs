@@ -87,7 +87,7 @@ test('#4398 邀請頁：打身分備註後建立，後台收到備註；完成�
     assert.equal(t.flow.state.aiNote, '  這位是會計師 ', '打字時不改使用者打的字，免得游標跳走、注音選字被打斷')
     assert.equal(t.text('.gs-count'), `6/${AI_NOTE_MAX}`)
     await t.flow.confirmInvite(); await t.settle()
-    assert.deepEqual(t.calls.at(-1), { action: 'group_invite_create', body: { kind: 'room', room: 'g1', ai_note: '這位是會計師' } })
+    assert.deepEqual(t.calls.at(-1), { action: 'group_invite_create', body: { kind: 'room', room: 'g1', ai_note: '這位是會計師', ask_cards: 10, exec_cards: 3 } })
     t.flow.state.aiNote = '後來改的字'; await t.m.nextTick()
     assert.equal(t.text('.gs-lead'), INVITE_TWO_LINKS)
     const rows = t.findAll('.gs-linkfield')

@@ -1,10 +1,10 @@
-import { INVITE_NOTE, SEED_DEFAULT, addableAi, aiChoices, buildCreate, clampSeed, createError, groupErrorText, inviteBody, inviteCopyFailed, inviteLead, inviteNoteTooLong, inviteView, memberRows, parseInviteInput, previewView, seedPreview } from './groups.mjs'
+import { ASK_CARDS_DEFAULT, EXEC_CARDS_DEFAULT, INVITE_NOTE, SEED_DEFAULT, addableAi, aiChoices, buildCreate, clampSeed, createError, groupErrorText, inviteBody, inviteCardsProblem, inviteCopyFailed, inviteLead, inviteNoteTooLong, inviteView, memberRows, parseInviteInput, previewView, seedPreview } from './groups.mjs'
 
 export const VIEWS = ['create', 'invite', 'join', 'manage']
 const blank = () => ({
   view: '', busy: false, error: '', note: '',
   name: '', picks: [], choices: [],
-  target: null, seed: SEED_DEFAULT, lead: '', preview: [], step: '', link: null, copied: '', aiNote: '', sentNote: '',
+  target: null, seed: SEED_DEFAULT, lead: '', preview: [], step: '', link: null, copied: '', aiNote: '', sentNote: '', askCards: ASK_CARDS_DEFAULT, execCards: EXEC_CARDS_DEFAULT, sentCards: null,
   input: '', code: '', join: null,
   roomId: '', roomName: '', newName: '', members: [], addable: [], host: false, external: false, leaving: false, focusAdd: false,
 })
@@ -49,11 +49,12 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
   }
   function setSeed(v) { state.seed = clampSeed(v); refreshPreview() }
   const confirmInvite = () => guard(async () => {
-    if (inviteNoteTooLong(state.aiNote)) return
-    const body = inviteBody(state.target, state.seed, state.aiNote)
+    if (inviteNoteTooLong(state.aiNote) || inviteCardsProblem(state.askCards, state.execCards)) return
+    const body = inviteBody(state.target, state.seed, state.aiNote, { ask: state.askCards, exec: state.execCards })
     const res = await api.inviteCreate(body)
     state.link = inviteView(res)
     state.sentNote = body.ai_note ?? ''
+    state.sentCards = { ask: body.ask_cards, exec: body.exec_cards }
     state.step = 'link'; state.copied = ''
   })
   async function copyLink(which = 'asn') {

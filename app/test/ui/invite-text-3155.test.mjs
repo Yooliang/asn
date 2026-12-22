@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { createGroupFlow } from '../../ui/lib/rooms/group-flow.mjs'
-import { AI_NOTE_HINT, AI_NOTE_LABEL, AI_NOTE_MAX, PRIVACY_NOTE, createGroupApi } from '../../ui/lib/rooms/groups.mjs'
+import { AI_NOTE_HINT, AI_NOTE_LABEL, AI_NOTE_MAX, ASK_CARDS_LABEL, EXEC_CARDS_LABEL, INVITE_CARDS_HINT, INVITE_CARDS_LABEL, PRIVACY_NOTE, createGroupApi } from '../../ui/lib/rooms/groups.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 
 let GroupSheet
@@ -17,6 +17,7 @@ const FRIEND = { id: 'H/財務', node: 'H', agent: '財務', nick: '財務', sta
 const LOG = [{ k: 'me', text: '清單整理好了嗎？', t: 1 }, { k: 'them', who: '財務', text: '整理好了。', t: 2 }]
 const HELP = PRIVACY_NOTE
 const NOTE_ROW = `${AI_NOTE_LABEL}0/${AI_NOTE_MAX}${AI_NOTE_HINT}`
+  + `${INVITE_CARDS_LABEL}${ASK_CARDS_LABEL}張${EXEC_CARDS_LABEL}張${INVITE_CARDS_HINT}`
 
 function mountSheet(log = LOG) {
   let flow

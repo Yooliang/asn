@@ -17,6 +17,24 @@ export const AI_NOTE_LABEL = '身分備註'
 export const AI_NOTE_PLACEHOLDER = '例如：這位是案主'
 export const AI_NOTE_HINT = '只給你自己的 AI 讀，讓它知道對方是誰。這不是保密，請不要寫密碼或私事。'
 export const AI_NOTE_TOO_LONG = `身分備註最多 ${AI_NOTE_MAX} 個字，請刪短一點。`
+export const CARDS_MAX = 99
+export const ASK_CARDS_DEFAULT = 10
+export const EXEC_CARDS_DEFAULT = 3
+export const INVITE_CARDS_LABEL = '給對方的卡片'
+export const ASK_CARDS_LABEL = '詢問卡'
+export const EXEC_CARDS_LABEL = '執行卡'
+export const INVITE_CARDS_HINT = '有詢問卡就能問你的 AI，有執行卡就能請它動手；填 0 就是不能。對方已經有張數的話，這次的會加上去。'
+export function readCardCount(v, label) {
+  if (typeof v === 'number' && Number.isInteger(v)) return v < 0 ? { why: `${label}張數不能是負的。` } : v > CARDS_MAX ? { why: `${label}最多 ${CARDS_MAX} 張。` } : { n: v }
+  const raw = String(v ?? '').trim()
+  if (!raw) return { why: `請填${label}張數。` }
+  if (/^-/.test(raw)) return { why: `${label}張數不能是負的。` }
+  if (!/^[0-9]+$/.test(raw)) return { why: `${label}張數要填整數。` }
+  const n = Number(raw)
+  return n > CARDS_MAX ? { why: `${label}最多 ${CARDS_MAX} 張。` } : { n }
+}
+export const inviteCardsProblem = (ask, exec) => readCardCount(ask, ASK_CARDS_LABEL).why || readCardCount(exec, EXEC_CARDS_LABEL).why || ''
+export const inviteCardsText = c => `卡片：詢問 ${c.ask} 張、執行 ${c.exec} 張`
 export const INVITE_TWO_LINKS = '對方用哪一種，就傳哪一條。兩條是同一份邀請，只能有一個人用。'
 export const INVITE_FOR_ASN = '對方用 ASN'
 export const INVITE_FOR_LINE = '對方用 LINE'
@@ -151,9 +169,9 @@ const NOTE_STRIP = /[\p{Cc}\p{Zl}\p{Zp}]/gu
 export const cleanInviteNote = v => String(v ?? '').replace(NOTE_STRIP, '').trim()
 export const inviteNoteLength = v => [...cleanInviteNote(v)].length
 export const inviteNoteTooLong = v => inviteNoteLength(v) > AI_NOTE_MAX
-export function inviteBody(target, seed, note = '') {
+export function inviteBody(target, seed, note = '', cards = null) {
   const n = cleanInviteNote(note)
-  const extra = n ? { ai_note: n } : {}
+  const extra = { ...(n ? { ai_note: n } : {}), ...(cards ? { ask_cards: readCardCount(cards.ask, ASK_CARDS_LABEL).n, exec_cards: readCardCount(cards.exec, EXEC_CARDS_LABEL).n } : {}) }
   if (target?.type === 'room') return { kind: 'room', room: target.roomId, ...extra }
   const f = target?.friend
   return { kind: 'conversation', node: f?.node, agent: f?.agent, seed: clampSeed(seed), ...extra }
