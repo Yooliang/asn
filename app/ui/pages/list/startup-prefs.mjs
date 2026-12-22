@@ -7,9 +7,10 @@ import { normalizeClose, normalizeFrame, notifyFromSaved } from '../../lib/setti
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { createBrowserNotify } from '../../lib/notice/browser-notify.mjs'
 import {
-  authApi, autostartApi, bridgeApi, emit, settingsApi, updateApi, shellApi, store
+  authApi, autostartApi, bridgeApi, emit, onUiScale, settingsApi, updateApi, shellApi, store
 } from '../../lib/core/tauri.mjs'
 import { caps, initShellFrame as initFrame, isWeb } from '../../shells/current-shell.mjs'
+import { normalizeUiScale } from '../../lib/settings/ui-scale.mjs'
 import { clampCompactN, clampCompactQuota } from '../../lib/settings/compact-handoff.mjs'
 import { ONBOARD_STORE, planOnboarding } from '../../lib/onboard/onboard.mjs'
 import { isPinned as chatIsPinned, normalizePins, togglePin } from '../../lib/chat/chat-pins.mjs'
@@ -98,6 +99,8 @@ export const browserNotify = createBrowserNotify({ reactive })
 export const skin = ref(applySkin(savedMe.skin))
 watch(skin, v => { applySkin(v); void emit('asn:skin', normalizeSkin(v)) })
 export const frame = ref(normalizeFrame(savedMe.frame))
+export const uiScale = ref(normalizeUiScale(savedMe.uiScale))
+onUiScale(v => { uiScale.value = normalizeUiScale(v) })
 await initFrame()
 export const closeTo = ref(normalizeClose(savedMe.closeTo))
 export const trayOk = ref(true)

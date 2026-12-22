@@ -72,3 +72,20 @@ async fn _3681_經_asn_封存的夥伴_重開機後不會自己跑回來() {
     h.core.refresh_roster(T0 + 4_000).await;
     assert_eq!(picked(h.work.path(), T0 + 5_000), ["T-丙"], "視窗還開著、每輪名單都看得到，也不會被記回來");
 }
+
+#[tokio::test]
+async fn _5890_封存的內建通道工作者_存檔記下它的固定編號_取消封存就拿掉() {
+    let (mut h, _ops) = running().await;
+    let sealed = crate::bridge::known::test_id("封存的內建通道工作者");
+    let acp = crate::bridge::roster::Window { engine: "acp".into(), worker_id: Some("k-acp".into()), partner_id: Some(sealed.clone()), ..crate::bridge::roster::Window::claude("小格", Some("idle".into()), "", 0, 0, None) };
+    let other = crate::bridge::roster::Window { engine: "acp".into(), worker_id: Some("k-open".into()), partner_id: Some(crate::bridge::known::test_id("沒封存的工作者")), ..acp.clone() };
+    h.core.roster.extend([acp, other]);
+    h.core.cfg.archive_sync = true;
+    h.fr.st.lock().unwrap().list_resp = Some(json!({"members": [{"id": h.core.cfg.node.clone(), "archived_keys": [sealed.to_string()]}]}));
+    h.core.archive_tick(T0 + 2_000).await;
+    let workers = || crate::bridge::known::archived_workers_in(h.work.path()).unwrap();
+    assert_eq!(workers(), [crate::bridge::engines::acp_config::WorkerKey::new("k-acp").unwrap()].into(), "只記封存的那一位");
+    h.fr.st.lock().unwrap().list_resp = Some(json!({"members": [{"id": h.core.cfg.node.clone(), "archived_keys": []}]}));
+    h.core.archive_tick(T0 + 2_000 + 600_000).await;
+    assert!(workers().is_empty(), "取消封存後拿掉，下次開 ASN 就建回");
+}
