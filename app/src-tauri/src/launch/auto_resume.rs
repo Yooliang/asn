@@ -153,10 +153,6 @@ pub trait Deps {
     fn archived_now(&self, _entry: &KnownEntry) -> bool { false }
 }
 
-/// 要不要接、接哪些。`boot`＝現在這次開機的時間（讀不到不接）；`saved_boot`＝存檔記的（舊檔沒有，不接：不知道是不是換了開機）
-///
-/// `archived`＝存檔記的「已封存」夥伴代號：封存的視窗不接回。本人關掉的視窗在關的時候就已經從存檔拿掉，所以不會在 entries 裡。
-/// 開機當下還沒連上後台，封存名單只有存檔裡上次記下的；之後才封存的（別台操作、還沒同步到）追不到，這時以存檔為準
 pub fn pick(entries: Vec<KnownEntry>, saved_boot: Option<u64>, boot: Option<u64>, enabled: bool, user_quit: bool, archived: &std::collections::HashSet<PartnerId>) -> Vec<KnownEntry> {
     let (Some(saved), Some(boot)) = (saved_boot, boot) else { return Vec::new() };
     if !enabled || user_quit || same_boot(saved, boot) {
