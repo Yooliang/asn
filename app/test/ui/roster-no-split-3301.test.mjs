@@ -116,7 +116,7 @@ test('#3301 不分組時組的先後排未讀、全部夥伴、已封存，不�
 })
 
 test('#3301 設定摘要寫得出不分與不分組', () => {
-  assert.match(catSummary('look', { ...VALUES, tabDim: 'none', groupDim: 'none', groupPicked: true }), /分頁依不分、分組依不分組/)
+  assert.match(catSummary('look', { ...VALUES, tabDim: 'none', groupDim: 'none', groupPicked: true }), /分頁依不分組、分組依不分組/)
   assert.match(catSummary('look', { ...VALUES, groupDim: 'engine', groupPicked: true }, { narrow: true }), /分組依廠商/)
 })
 
