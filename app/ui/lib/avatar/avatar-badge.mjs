@@ -38,5 +38,5 @@ export const AsnAvatar = {
     badge() { return withUniqueIds(avatarBadgeHtml({ friend: this.friend, vendor: this.vendor }), this.uid) },
     hueStyle() { return Number.isFinite(this.hue) ? { '--h': this.hue } : null },
   },
-  template: `<span class="avb" :class="[sizeClass, { off: isOff, pinned }]"><span class="dp" :class="[sizeClass, 'st-' + status]" :style="hueStyle"><span v-if="src"><img :src="src" alt=""></span><span v-else-if="glyph" class="term-glyph" aria-hidden="true">{{ glyph }}</span><span v-else></span></span><span class="avb-v" aria-hidden="true" v-if="badge" v-html="badge"></span><pin-dot v-if="pinned" :status="status"></pin-dot></span>`,
+  template: `<span class="avb" :class="[sizeClass, { off: isOff, pinned }]"><span class="dp" :class="[sizeClass, 'st-' + status]" :style="hueStyle"><span v-if="src"><img :src="src" alt="" draggable="false"></span><span v-else-if="glyph" class="term-glyph" aria-hidden="true">{{ glyph }}</span><span v-else></span></span><span class="avb-v" aria-hidden="true" v-if="badge" v-html="badge"></span><pin-dot v-if="pinned" :status="status"></pin-dot></span>`,
 }
