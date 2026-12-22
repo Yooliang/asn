@@ -268,7 +268,7 @@ export function statusOfError(e: string): number {
     case "rate_limited": return 429;
     case "forbidden": case "not_member": case "unknown_agent": case "view_only": return 403;
     case "not_found": return 404;
-    case "id_taken": case "version_conflict": case "no_host": case "card_empty": return 409;
+    case "id_taken": case "version_conflict": case "no_host": case "card_empty": case "no_cards": return 409;
     default: return 400;
   }
 }

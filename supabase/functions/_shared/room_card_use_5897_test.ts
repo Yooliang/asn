@@ -36,7 +36,7 @@ Deno.test("#5897 扣卡：成功回剩幾張並敲門鈴；網址參數的序號
 });
 
 Deno.test("#5897 扣卡：用完回 409 card_empty；不是邀請人回 403 forbidden；找不到那則回 404", async () => {
-  for (const [code, status] of [["card_empty", 409], ["forbidden", 403], ["not_member", 403], ["not_found", 404]] as const) {
+  for (const [code, status] of [["card_empty", 409], ["no_cards", 409], ["forbidden", 403], ["not_member", 403], ["not_found", 404]] as const) {
     const r = await use(deps([], { error: code }), { seq: 3, kind: "ask" });
     assertEquals([r.status, r.body.error], [status, code], code);
   }

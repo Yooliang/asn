@@ -33,6 +33,7 @@ const T1 = 'aaaaaaaa-0000-0000-0000-000000000001', T2 = 'aaaaaaaa-0000-0000-0000
 const P1 = 'phn7a1', W1 = 'wrk9b2', WEB = 'webu2a', R3 = 'thr5d6'
 const hash = s => createHash('sha256').update(s).digest('hex')
 const INVITEE = `~u:${U2}`
+const AI = `${W1}~網站夥伴`, AI2 = `${W1}~另一位`
 const PID = 'p_' + '1'.repeat(20), PID2 = 'p_' + '2'.repeat(20), PID3 = 'p_' + '3'.repeat(20)
 
 async function world(sql = mig) {
@@ -56,17 +57,17 @@ async function world(sql = mig) {
     const keys = Object.keys(args)
     return (await db.query(`select public.${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(', ')}) r`, keys.map(k => args[k]))).rows[0].r
   }
-  const g = await rpc('asn_relay_group_create', { p_user: U1, p_node: P1, p_name: '網站改版', p_ai: [`${W1}~網站夥伴`] })
+  const g = await rpc('asn_relay_group_create', { p_user: U1, p_node: P1, p_name: '網站改版', p_ai: [`${W1}~網站夥伴`, `${W1}~另一位`] })
   assert.ok(g.id, JSON.stringify(g))
   await rpc('asn_relay_group_invite_create', {
     p_user: U1, p_node: P1, p_kind: 'room', p_room: g.id, p_src_node: null, p_src_agent: null, p_seed: null, p_code_hash: hash('c1'),
     p_invitee: 'line', p_perm: 'ask', p_ai_note: null, p_consent_version: '2993-v9', p_ask_cards: 2, p_exec_cards: 1,
   })
   assert.equal((await rpc('asn_relay_group_invite_accept', { p_user: U2, p_node: WEB, p_code_hash: hash('c1') })).room_id, g.id)
-  const say = async (who, body) => (await db.query(`select relay.room_append($1, $2, 'member', $3, '{}'::text[], 'human', false, $4) s`, [g.id, who, body, who.startsWith('~u:') ? who.slice(3) : null])).rows[0].s
+  const say = async (who, body, mentions = [AI]) => (await db.query(`select relay.room_append($1, $2, 'member', $3, $5::text[], 'human', false, $4) s`, [g.id, who, body, who.startsWith('~u:') ? who.slice(3) : null, mentions])).rows[0].s
   const use = (seq, kind, node = W1, partner = PID) => rpc('asn_relay_room_card_use', { p_node: node, p_partner_id: partner, p_room: g.id, p_seq: seq, p_kind: kind })
   const cards = async () => (await db.query('select ask_cards, exec_cards from relay.room_members where room_id = $1 and member = $2', [g.id, INVITEE])).rows[0]
-  const log = async () => (await db.query('select card, action, amount, remaining, seq::int as seq, actor from relay.room_card_log order by id')).rows
+  const log = async () => (await db.query('select card, action, amount, remaining, seq::int as seq, actor, actor_partner from relay.room_card_log order by id')).rows
   const lastLine = async () => (await db.query("select body, from_kind from relay.room_messages where room_id = $1 order by seq desc limit 1", [g.id])).rows[0]
   return { db, g, say, use, cards, log, lastLine }
 }
@@ -78,7 +79,7 @@ const scenarios = {
     assert.equal(r.remaining, 1, JSON.stringify(r))
     assert.ok(Array.isArray(r.bell_topics))
     assert.deepEqual(await w.cards(), { ask_cards: 1, exec_cards: 1 })
-    assert.deepEqual(await w.log(), [{ card: 'ask', action: 'use', amount: 1, remaining: 1, seq: Number(s), actor: `${W1}~網站夥伴` }])
+    assert.deepEqual(await w.log(), [{ card: 'ask', action: 'use', amount: 1, remaining: 1, seq: Number(s), actor: AI, actor_partner: PID }])
     const line = await w.lastLine()
     assert.equal(line.from_kind, 'system')
     assert.match(line.body, /^網站夥伴 用了 .+ 1 張詢問卡。$/)
@@ -115,17 +116,43 @@ const scenarios = {
   '不在群組的 AI、編號不是這台電腦的：not_member': async w => {
     const s = await w.say(INVITEE, '問一下')
     assert.deepEqual(await w.use(s, 'ask', R3, PID3), { error: 'not_member' })
-    assert.deepEqual(await w.use(s, 'ask', W1, PID2), { error: 'not_member' })
+    assert.deepEqual(await w.use(s, 'ask', W1, 'p_' + '9'.repeat(20)), { error: 'not_member' })
     assert.deepEqual(await w.use(s, 'ask', R3, PID), { error: 'not_member' }, '別台電腦拿別人的編號也認不到')
     assert.deepEqual(await w.use(s, 'ask', W1, null), { error: 'bad_request' })
   },
   '扣誰由那則訊息決定：主人自己或 AI 發的話不能扣': async w => {
     const own = await w.say(`~u:${U1}`, '我是主人')
     assert.deepEqual(await w.use(own, 'ask'), { error: 'forbidden' })
-    const ai = await w.say(`${W1}~網站夥伴`, '我是 AI')
+    const ai = await w.say(AI, '我是 AI')
     assert.deepEqual(await w.use(ai, 'ask'), { error: 'not_found' })
     assert.deepEqual(await w.use(9999, 'ask'), { error: 'not_found' })
     assert.deepEqual(await w.cards(), { ask_cards: 2, exec_cards: 1 })
+  },
+  '沒點名這個 AI 的那則不能扣': async w => {
+    const s = await w.say(INVITEE, '大家好', [])
+    assert.deepEqual(await w.use(s, 'ask'), { error: 'not_found' })
+    const other = await w.say(INVITEE, '問另一位', [AI2])
+    assert.deepEqual(await w.use(other, 'ask'), { error: 'not_found' })
+    assert.equal((await w.use(other, 'ask', W1, PID2)).remaining, 1)
+  },
+  '一則點名兩個 AI：各扣各的，同一個 AI 重扣仍只算一次': async w => {
+    const s = await w.say(INVITEE, '兩位都看一下', [AI, AI2])
+    assert.equal((await w.use(s, 'ask')).remaining, 1)
+    assert.equal((await w.use(s, 'ask', W1, PID2)).remaining, 0)
+    assert.deepEqual(await w.use(s, 'ask'), { remaining: 1, repeat: true })
+    assert.deepEqual(await w.cards(), { ask_cards: 0, exec_cards: 1 })
+  },
+  '沒有卡片制度的人：no_cards': async w => {
+    const s = await w.say(INVITEE, '問一下')
+    await w.db.query('update relay.room_members set ask_cards = null where room_id = $1 and member = $2', [w.g.id, INVITEE])
+    assert.deepEqual(await w.use(s, 'ask'), { error: 'no_cards' })
+    assert.equal((await w.use(s, 'exec')).remaining, 0)
+  },
+  '扣過之後受邀者離開，AI 重試回上次的結果': async w => {
+    const s = await w.say(INVITEE, '問一下')
+    assert.equal((await w.use(s, 'ask')).remaining, 1)
+    await w.db.query('update relay.room_members set left_at = now() where room_id = $1 and member = $2', [w.g.id, INVITEE])
+    assert.deepEqual(await w.use(s, 'ask'), { remaining: 1, repeat: true })
   },
   '已離開的人不能再扣': async w => {
     const s = await w.say(INVITEE, '問一下')
@@ -154,16 +181,16 @@ test('#5897 實跑：邀請人的 AI 扣卡、用完不扣、同一則只扣一�
   await run(mig)
 })
 
-test('#5897 還原驗證：拿掉「只有邀請人」的檢查，不是邀請人那條會紅，其餘仍綠', { skip }, async () => {
+test('#5897 還原驗證：拿掉「只有邀請人」的檢查，不是邀請人與主人自己那兩條會紅，其餘仍綠', { skip }, async () => {
   const cut = mig.replace(' and rm.invited_by = v_ru', '')
   assert.notEqual(cut, mig)
-  await run(cut, new Set(['不是邀請人的 AI：forbidden，一張都不扣']))
+  await run(cut, new Set(['不是邀請人的 AI：forbidden，一張都不扣', '扣誰由那則訊息決定：主人自己或 AI 發的話不能扣']))
 })
 
-test('#5897 還原驗證：拿掉「同一則只扣一次」的查帳，重扣那條會紅（唯一鍵讓第二次整筆失敗）', { skip }, async () => {
+test('#5897 還原驗證：拿掉「同一則只扣一次」的查帳，重扣的三條會紅（唯一鍵讓第二次整筆失敗）', { skip }, async () => {
   const cut = mig.replace("  if found then return jsonb_build_object('remaining', v_done, 'repeat', true); end if;\n", '')
   assert.notEqual(cut, mig)
-  await run(cut, new Set(['同一則重扣只扣一次，回上次的結果']))
+  await run(cut, new Set(['同一則重扣只扣一次，回上次的結果', '一則點名兩個 AI：各扣各的，同一個 AI 重扣仍只算一次', '扣過之後受邀者離開，AI 重試回上次的結果']))
 })
 
 test('#5897 還原驗證：拿掉「剩 0 不扣」，用完那條會紅', { skip }, async () => {
