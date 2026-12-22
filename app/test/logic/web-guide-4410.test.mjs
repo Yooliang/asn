@@ -11,7 +11,7 @@ const doc = () => fs.readFileSync(path.join(root, 'docs/網頁版使用說明.md
 const levels = () => {
   const src = fs.readFileSync(path.join(root, 'supabase/functions/_shared/web_session.ts'), 'utf8')
   const pick = key => [...(src.match(new RegExp(`\\n  ${key}: \\[([^\\]]*)\\]`))?.[1] ?? '').matchAll(/"([a-z_]+)"/g)].map(m => m[1])
-  return { D: pick('D'), 待定: pick('待定') }
+  return { A: pick('A'), D: pick('D'), 待定: pick('待定') }
 }
 const section = (start, end) => doc().split(start)[1]?.split(end)[0] ?? ''
 const cannot = () => section('下面這幾類網頁不能做', '下面這幾類網頁還在做')
@@ -52,9 +52,8 @@ test('#5721 網頁版使用說明：網頁不能做的不只 8 碼核准，每�
   const rows = [
     { says: /8 碼核准/, action: 'device_code_approve', level: 'D' },
     { says: /新增雲端代理/, action: 'cloud_node_create', level: 'D' },
-    { says: /改設備、帳號、視窗的名字/, action: 'device_rename', level: '待定' },
-    { says: /改設備、帳號、視窗的名字/, action: 'account_name', level: '待定' },
-    { says: /改設備、帳號、視窗的名字/, action: 'window_rename', level: '待定' },
+    { says: /改設備、視窗的名字/, action: 'device_rename', level: '待定' },
+    { says: /改設備、視窗的名字/, action: 'window_rename', level: '待定' },
     { says: /改頭像/, action: 'set_avatar', level: '待定' },
     { says: /回覆 AI 要權限的請求/, action: 'perm_req_decide', level: 'D' },
     { says: /改通知設定/, action: 'account_notice_prefs', level: 'D' },
@@ -65,6 +64,9 @@ test('#5721 網頁版使用說明：網頁不能做的不只 8 碼核准，每�
     assert.ok(lv[r.level].includes(r.action), `${r.action} 不在後台 ${r.level} 級，說明寫網頁不能做就對不上`)
   }
   assert.ok(!/群組/.test(list), '群組改名網頁可以做，不能做的清單不該寫到群組')
+  assert.match(list, /帳號的名字網頁可以改/)
+  assert.ok(lv.A.includes('account_name'), '說明寫帳號名字網頁可以改，後台 account_name 要在 A 級')
+  assert.ok(!/改設備、帳號/.test(list))
   assert.ok(WEB_GROUP_ACTIONS.includes('group_rename'))
 })
 
