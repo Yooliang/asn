@@ -13,7 +13,7 @@ import { liffOrigins } from "./liff_login.ts";
 export const GROUP_ACTIONS = new Set([
   "group_create", "group_invite_create", "group_invite_revoke", "group_invite_preview", "group_invite_accept",
   "group_upgrade", "group_leave", "group_ai_add", "group_ai_remove", "group_allow_others",
-  "group_confirm_decide", "group_confirm_list", "group_rename", "group_note_list",
+  "group_confirm_decide", "group_confirm_list", "group_rename", "group_note_list", "group_card_grant",
 ]);
 
 export type Reply = { status: number; body: Json };
@@ -61,6 +61,8 @@ const ERROR_TEXT: Record<string, string> = {
   perm_over_max: "這個權限還沒開放，目前只能給「只看」",
   perm_web_denied: "在網頁上邀請，最高只能給「能問」",
   consent_required: "給「只看」以上的權限，要先勾選同意",
+  no_cards: "這位沒有卡片，不用補",
+  cards_over_max: "補完會超過卡片上限，請少補一點",
   internal: "伺服器發生錯誤",
 };
 export const groupErrorText = (code: string) => ERROR_TEXT[code] ?? "操作失敗";
@@ -69,7 +71,7 @@ const STATUS: Record<string, number> = {
   invite_used: 410, invite_expired: 410, invite_revoked: 410, expired: 410,
   id_taken: 409, room_limit: 409, member_limit: 409, already_member: 409, no_account: 409, host_must_transfer: 409,
   already_decided: 409, no_host: 409, not_host: 403, rate_limited: 429, internal: 500,
-  line_invite_off: 409, perm_over_max: 403, perm_web_denied: 403, consent_required: 400,
+  line_invite_off: 409, perm_over_max: 403, perm_web_denied: 403, consent_required: 400, no_cards: 409, cards_over_max: 409,
 };
 export const groupFail = (code: string): Reply => ({ status: STATUS[code] ?? 400, body: { error: code, detail: groupErrorText(code) } });
 
@@ -304,6 +306,13 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
       const r = room(b.room);
       if (!r) return groupFail("bad_request");
       return await run("asn_relay_group_note_list", { ...base, p_room: r });
+    }
+    case "group_card_grant": {
+      const r = room(b.room);
+      const n = b.count;
+      if (!r || typeof b.member !== "string" || !b.member.startsWith("~u:") || !UUID.test(b.member.slice(3)) || (b.kind !== "ask" && b.kind !== "exec")) return groupFail("bad_request");
+      if (typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > CARDS_MAX) return groupFail("bad_request");
+      return await run("asn_relay_group_card_grant", { ...base, p_room: r, p_member: b.member, p_kind: b.kind, p_count: n, p_max: CARDS_MAX });
     }
   }
   return groupFail("not_found");
