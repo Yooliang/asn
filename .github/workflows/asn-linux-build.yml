@@ -88,9 +88,9 @@ jobs:
     if: ${{ needs.scope.outputs.sql == 'true' }}
     runs-on: ubuntu-24.04
     strategy:
-      fail-fast: false # 一份失敗不要把另一份取消，兩份的失敗都看得到
+      fail-fast: false # 一份失敗不要把另一份取消，四份的失敗都看得到
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
@@ -112,7 +112,7 @@ jobs:
 
       - name: 根目錄 SQL 測試（pglite 實跑，有略過就失敗）＋登入網域清單的一致性測試
         timeout-minutes: 10 # 最後一道防線（#1379）：#1383 分 2 份＋每份 4 支並行後 CI 實測這一步 1 分 30 秒～2 分（原本一支一支跑約 10～17 分）；留足 CI 機器忙時的餘裕
-        run: node ci/run-root-tests.mjs _sql login_domains --timeout=180 --require-pglite --shard=${{ matrix.shard }}/2
+        run: node ci/run-root-tests.mjs _sql login_domains --timeout=180 --require-pglite --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
 
   bridge-check:
