@@ -162,3 +162,4 @@ export const fontValueOk = d => {
   if (/^(?:10px|11px|12px|13px|14px|16px|\.92em)$/.test(v)) return true
   return /^[Vv][Aa][Rr]\([ \t]*--fs-[1-4][ \t]*(?:,[ \t]*(?:(?:11|12|14|16|18)px|[Vv][Aa][Rr]\([ \t]*--fs-[1-4][ \t]*(?:,[ \t]*(?:11|12|14|16|18)px[ \t]*)?\))[ \t]*)?\)$/.test(v)
 }
+export const inUiScan = f => !f.startsWith('vendor/')
