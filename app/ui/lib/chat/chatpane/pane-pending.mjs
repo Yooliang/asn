@@ -1,9 +1,27 @@
 import { attachmentFromFile } from '../../photo/photo-canvas.mjs'
 import { pendFailText, pendKind, makePreviewUrl, releasePreviewUrl, SENT_HOLD_MS, SENT_POLL_MS } from '../../photo/pending-attach.mjs'
 
-const { ref, computed, nextTick, onBeforeUnmount } = Vue
+const { ref, computed, nextTick } = Vue
 
 let seq = 0
+const byApp = new WeakMap()
+
+function storeForApp() {
+  const app = Vue.getCurrentInstance()?.appContext.app
+  let store = app && byApp.get(app)
+  if (!store) {
+    store = { list: ref([]), held: new Map() }
+    if (app) byApp.set(app, store)
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('pagehide', () => {
+        for (const e of store.list.value) releasePreviewUrl(e.preview)
+        store.held.clear()
+        store.list.value = []
+      })
+    }
+  }
+  return store
+}
 
 export const mineAttachIds = log => {
   const ids = new Set()
@@ -15,8 +33,7 @@ export const mineAttachIds = log => {
 }
 
 export function usePanePending({ props, fid, attachAndWait, scrollDown, followTail, tell, untell, busy }) {
-  const list = ref([])
-  const held = new Map()
+  const { list, held } = storeForApp()
   const here = computed(() => list.value.filter(e => e.owner === fid()))
 
   const patch = (id, changes) => {
@@ -104,12 +121,6 @@ export function usePanePending({ props, fid, attachAndWait, scrollDown, followTa
     const e = list.value.find(x => x.id === id)
     if (e && !(e.width > 0) && size.width > 0 && size.height > 0) patch(id, size)
   }
-
-  onBeforeUnmount(() => {
-    for (const e of list.value) releasePreviewUrl(e.preview)
-    held.clear()
-    list.value = []
-  })
 
   return { pendingHere: here, pendAdd: add, pendDeliver: deliver, pendDrop: drop, onPendAct: onAct, onPendNoPrev: onNoPrev, onPendSize: onSize }
 }
