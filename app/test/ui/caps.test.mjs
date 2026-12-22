@@ -77,8 +77,8 @@ test('手機的設定類別由 caps-android 算出來，等於 10 類（F1 之�
   assert.deepEqual(catsFor(capsAndroid, catKeys), MOBILE_SETTING_KEYS)
 })
 
-test('電腦的設定類別由 caps-desktop 算出來，等於電腦的 13 類（快照）', () => {
-  assert.deepEqual(catsFor(capsDesktop, catKeys), ['me', 'devices', 'accounts', 'advanced', 'security', 'look', 'notify', 'notices', 'window', 'launch', 'usage', 'update', 'about'])
+test('電腦的設定類別由 caps-desktop 算出來，等於電腦的 12 類（快照；#5998 拿掉啟動設定）', () => {
+  assert.deepEqual(catsFor(capsDesktop, catKeys), ['me', 'devices', 'accounts', 'advanced', 'security', 'look', 'notify', 'notices', 'window', 'usage', 'update', 'about'])
   assert.deepEqual(catsFor(capsDesktop, catKeys), catKeys)
   assert.deepEqual(catsFor(capsWeb, catKeys).filter(k => settingNeeds(`cat.${k}`).length), [], '網頁沒有任何能力，需要能力的類別都不該出現')
 })

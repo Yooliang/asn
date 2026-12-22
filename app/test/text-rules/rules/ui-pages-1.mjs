@@ -197,7 +197,7 @@ export default {
     { op: 'match', pat: /import \{[^}]*launchInstallOn[^}]*\} from '\.\.\/\.\.\/lib\/core\/flags\.mjs'/, why: '#1548 ⑤ 接線：命令名、動作登記、不動 AGENT_INSTALL_UI、窄版按鈕靠右', from: 'tool-install.test.mjs:113', msg: 'list.js 的開關來自 flags.mjs', lf: true },
     { op: 'match', pat: /case 'launch-install-yes': await toolInstall\.confirm\(\)/, why: '#1548 ⑤ 接線：命令名、動作登記、不動 AGENT_INSTALL_UI、窄版按鈕靠右', from: 'tool-install.test.mjs:115', lf: true },
     { op: 'match', pat: /case 'launch-recheck': toolInstall\.clear\(\); await Promise\.all\(\[refreshCliTools\(\), refreshCliStatus\(true\)\]\)/, why: '#1548 畫面與接線：重新檢查鈕（動作說法、靠右）、打開啟動設定才查、重新檢查略過快取', from: 'tool-status.test.mjs:57', lf: true },
-    { op: 'match', pat: /if \(normalizeCatKey\(k\) === 'launch'\) void refreshCliStatus\(false\)/, why: '#1548 畫面與接線：重新檢查鈕（動作說法、靠右）、打開啟動設定才查、重新檢查略過快取', from: 'tool-status.test.mjs:58', lf: true },
+    { op: 'match', pat: /if \(advancedVendorOf\(k\)\) void refreshCliStatus\(false\)/, why: '#1548 畫面與接線：重新檢查鈕（動作說法、靠右）、打開進階設定任一家才查（#5998 原在啟動設定）、重新檢查略過快取', from: 'tool-status.test.mjs:58', lf: true },
     { op: 'match', pat: /uiLogMsg: uiLogMsg\.value/, why: '按下去：送出 open-ui-log，樞紐接得住並交給 openUiLog', from: 'view-log.test.mjs:51', msg: '說明放進設定快照，分離模式的設定視窗也看得到', lf: true },
   ],
   'app/ui/pages/login/login.html': [

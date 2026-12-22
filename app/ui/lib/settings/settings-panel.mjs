@@ -19,7 +19,7 @@ import { deviceIdentity } from '../device/device-identity.mjs'
 import { modStatusLine } from './mod-line.mjs'
 import { accountLine, INCOMPLETE_LABEL, INCOMPLETE_REASON, loginIncomplete, usableAtText } from '../account/claude-accounts.mjs'
 import { catByKey, normalizeCatKey } from './settings-cats.mjs'
-import { ADVANCED_KEY, ADVANCED_TEXT, advancedKey, advancedVendorOf } from './advanced.mjs'
+import { ADVANCED_KEY, ADVANCED_TEXT, advancedKey, advancedTools, advancedVendorOf } from './advanced.mjs'
 import { SECURITY_KEY, SECURITY_TEXT, securityScope, trustedPhones } from './security.mjs'
 import { AsnAdvancedSettings } from '../../parts/advanced-settings.mjs'
 import { AsnAvatarStylePage } from '../../parts/avatar-style-page.mjs'
@@ -336,7 +336,7 @@ export const SettingsPanel = {
       AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
       lookList, lookLayout, caps, WEB_LOCK_TEXT, hostReady: () => host.available,
       closeOptions, windowLay,
-      ADVANCED_KEY, ADVANCED_TEXT, advancedKey, advVendor, isAdvanced, advancedLayout, AVATAR_STYLE_PAGE,
+      ADVANCED_KEY, ADVANCED_TEXT, advancedKey, advancedTools, advVendor, isAdvanced, advancedLayout, AVATAR_STYLE_PAGE,
       SECURITY_KEY, SECURITY_TEXT, securityScope, phones,
     }
   },
@@ -392,6 +392,34 @@ export const SettingsPanel = {
         </div>
       </template>
       <asn-advanced-settings v-if="isAdvanced" :layout="advancedLayout" :vendor="advVendor" @open="v => act('open-setting', advancedKey(v))" @back="act('open-setting', ADVANCED_KEY)">
+        <template #tools="{ vendor }">
+          <template v-if="caps.hostAgents">
+            <div class="launch-set" v-for="t in advancedTools(st.launch?.tools, vendor)" :key="t.id">
+              <div class="sec-head">
+                <h3 class="sec-h">{{ ADVANCED_TEXT.toolHead }}</h3>
+                <asn-button :disabled="st.launch.checking" @click="act('launch-recheck')">{{ st.launch.checking ? '正在檢查…' : '重新檢查' }}</asn-button>
+              </div>
+              <ul class="launch-tools">
+                <li :class="{ off: !t.installed }">
+                  <span class="launch-name">{{ t.label }}</span>
+                  <template v-if="t.installed">
+                    <span class="launch-ver">{{ t.version || '已安裝' }}</span>
+                    <span class="launch-latest" :class="'k-' + t.view.latest.kind">{{ t.view.latest.text }}</span>
+                    <span class="launch-login" :class="'k-' + t.view.login.kind">{{ t.view.login.text }}</span>
+                  </template>
+                  <asn-note class="launch-state" v-else>{{ t.installHint }}</asn-note>
+                  <template v-if="t.install">
+                    <asn-button level="primary" class="launch-act" v-if="t.install.showButton" @click="act('launch-install-ask', t.install.liveKind)">{{ t.install.label }}</asn-button>
+                    <asn-confirm class="launch-install-box" v-if="t.install.confirm" :text="t.install.confirm.text" :yes="t.install.confirm.yes" :no="t.install.confirm.no" @yes="act('launch-install-yes')" @no="act('launch-install-no')"></asn-confirm>
+                    <asn-status class="launch-install-box" v-if="t.install.running" kind="busy" :text="t.install.running"></asn-status>
+                    <asn-status class="launch-install-box" v-if="t.install.result" :kind="t.install.result.ok ? 'ok' : 'fail'" :text="t.install.result.text"></asn-status>
+                  </template>
+                </li>
+              </ul>
+            </div>
+            <asn-status v-if="!advancedTools(st.launch?.tools, vendor).length" kind="unreadable" :text="ADVANCED_TEXT.unread"></asn-status>
+          </template>
+        </template>
         <template #claude>
           <other-account-auto-panel :layout="advancedLayout"></other-account-auto-panel>
           <template v-if="caps.bridge">
@@ -646,32 +674,6 @@ export const SettingsPanel = {
       <template v-if="catKey === 'update'">
         <asn-update-panel :items="updateList" :layout="updateLayout" :auto-check="st.autoCheck" :checking="st.upd.checking" :busy="st.upd.installing" :status="st.upd.status" @toggle="on => act('autoCheck', on)" @check="act('check-update')" :reload="updateReload" :play="st.play" @open-play="act('open-play')"></asn-update-panel>
         <asn-release-log :log="st.log || []" :note="st.logNote" :retry="!!st.logRetry" :layout="updateLayout" @retry="act('releases-retry')"></asn-release-log>
-      </template>
-      <template v-if="catKey === 'launch'">
-        <div class="launch-set">
-          <div class="sec-head">
-            <h3 class="sec-h">已安裝的工具</h3>
-            <asn-button :disabled="st.launch.checking" @click="act('launch-recheck')">{{ st.launch.checking ? '正在檢查…' : '重新檢查' }}</asn-button>
-          </div>
-          <ul class="launch-tools">
-            <li v-for="t in st.launch.tools" :key="t.id" :class="{ off: !t.installed }">
-              <span class="launch-name">{{ t.label }}</span>
-              <template v-if="t.installed">
-                <span class="launch-ver">{{ t.version || '已安裝' }}</span>
-                <span class="launch-latest" :class="'k-' + t.view.latest.kind">{{ t.view.latest.text }}</span>
-                <span class="launch-login" :class="'k-' + t.view.login.kind">{{ t.view.login.text }}</span>
-              </template>
-              <asn-note class="launch-state" v-else>{{ t.installHint }}</asn-note>
-              <template v-if="t.install">
-                <asn-button level="primary" class="launch-act" v-if="t.install.showButton" @click="act('launch-install-ask', t.install.liveKind)">{{ t.install.label }}</asn-button>
-                <!-- 共用元件（#2105）：原位確認（取消在左、同意在右）與狀態行（進行中／成功／失敗） -->
-                <asn-confirm class="launch-install-box" v-if="t.install.confirm" :text="t.install.confirm.text" :yes="t.install.confirm.yes" :no="t.install.confirm.no" @yes="act('launch-install-yes')" @no="act('launch-install-no')"></asn-confirm>
-                <asn-status class="launch-install-box" v-if="t.install.running" kind="busy" :text="t.install.running"></asn-status>
-                <asn-status class="launch-install-box" v-if="t.install.result" :kind="t.install.result.ok ? 'ok' : 'fail'" :text="t.install.result.text"></asn-status>
-              </template>
-            </li>
-          </ul>
-        </div>
       </template>
       <template v-if="catKey === 'usage'">
         <div class="usage-set">

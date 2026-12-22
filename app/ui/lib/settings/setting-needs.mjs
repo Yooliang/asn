@@ -14,7 +14,6 @@ export const CAT_NEEDS = Object.freeze({
   'cat.notify': [],
   'cat.notices': [],
   'cat.window': ['tray', 'desktopWindow'],
-  'cat.launch': ['hostAgents'],
   'cat.usage': ['claudeLocalLogs'],
   'cat.update': [],
   'cat.about': [],

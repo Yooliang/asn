@@ -75,9 +75,9 @@ test('真的設定頁標題掛到第四格：每個都有圖示、字，按鈕�
   }
 })
 
-test('電腦才有的設定分類借用第四格時也有圖示（#3182：視窗與系統匣、啟動設定、用量）', () => {
+test('電腦才有的設定分類借用第四格時也有圖示（#3182：視窗與系統匣、用量；#5998 拿掉啟動設定）', () => {
   const keys = narrowOnlySettingKeys()
-  assert.ok(['window', 'launch', 'usage'].every(k => keys.includes(k)), keys.join('、'))
+  assert.deepEqual(keys, ['window', 'usage'])
   for (const cat of keys) assert.ok(hasIcon(narrowPhoneIcon(PAGE_TAB, { kind: 'setting', cat }, 'devices')), `${cat} 借用第四格沒有圖示`)
 })
 
