@@ -6,6 +6,14 @@ import { CHAT_LINK_KEY, CHAT_NOT_FOUND, CHAT_OPEN_FAILED, chatLinkOf, cleanedCha
 const read = rel => fs.readFileSync(new URL(rel, import.meta.url), 'utf8')
 const PID = 'p_0123456789abcdef0123'
 const GID = 'g0123456789ab'
+const ARCHIVED_PID = 'p_1111111111aaaaaaaaaa'
+const ASN_PID = 'p_2222222222bbbbbbbbbb'
+const FRIENDS = [
+  { id: 'N1/p_aaaaaaaaaaaaaaaaaaaa', name: '小明', engine: 'claude', archived: false },
+  { id: `N2/${PID}`, name: '雯雯', engine: 'claude', archived: false },
+  { id: `N2/${ARCHIVED_PID}`, name: '舊助理', engine: 'gemini', archived: true },
+  { id: `N2/${ASN_PID}`, name: 'ASN', engine: 'asn', archived: false },
+]
 const memStore = () => {
   const m = new Map()
   return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k), m }
@@ -47,7 +55,7 @@ test('#6033 還沒登入：登入回來的那一次網址沒有 ?chat=，暫存�
 })
 
 test('#6033 夥伴用夥伴代號、群組用群組代號找到同一個對話；找不到回空字串', () => {
-  const ids = { friendIds: ['N1/p_aaaaaaaaaaaaaaaaaaaa', `N2/${PID}`], roomIds: [`room:${GID}`] }
+  const ids = { friends: FRIENDS, roomIds: [`room:${GID}`] }
   assert.equal(resolveChatLink(PID, ids), `N2/${PID}`)
   assert.equal(resolveChatLink(GID, ids), `room:${GID}`)
   assert.equal(resolveChatLink('gffffffffffff', ids), '')
@@ -56,13 +64,19 @@ test('#6033 夥伴用夥伴代號、群組用群組代號找到同一個對話�
   assert.equal(resolveChatLink('', ids), '')
 })
 
+test('#6033 已封存的夥伴、名單不列的 ASN 視窗：網址帶它的代號也找不到', () => {
+  const ids = { friends: FRIENDS, roomIds: [] }
+  assert.equal(resolveChatLink(ARCHIVED_PID, ids), '')
+  assert.equal(resolveChatLink(ASN_PID, ids), '')
+})
+
 function harness(link, { friends = false, rooms = false, open = null } = {}) {
   const storage = memStore()
   if (link !== null) storage.setItem(CHAT_LINK_KEY, link)
   const st = { friends, rooms, opened: [], failed: [], logs: [], listeners: [] }
   openChatLinkWhenReady({
     storage, friendsReady: () => st.friends, roomsReady: () => st.rooms, open: open ?? (id => st.opened.push(id)), fail: t => st.failed.push(t),
-    ids: () => ({ friendIds: [`N2/${PID}`], roomIds: st.rooms ? [`room:${GID}`] : [] }),
+    ids: () => ({ friends: FRIENDS, roomIds: st.rooms ? [`room:${GID}`] : [] }),
     on: fn => st.listeners.push(fn), log: (...a) => st.logs.push(a.join(' ')),
   })
   const fire = () => { for (const fn of st.listeners) fn() }
@@ -101,7 +115,7 @@ test('#6033 夥伴連結只等名單，不被群組卡住', async () => {
 })
 
 test('#6033 找不到那個對話、或網址的代號格式不對：白話說找不到，原文寫進記錄，不開任何對話', async () => {
-  for (const link of ['p_ffffffffffffffffffff', '<script>', '']) {
+  for (const link of ['p_ffffffffffffffffffff', ARCHIVED_PID, ASN_PID, '<script>', '']) {
     const h = harness(link, { friends: true, rooms: true })
     await h.settle()
     assert.deepEqual(h.st.opened, [], link)
@@ -142,5 +156,6 @@ test('#6033 接線：網頁一啟動就收參數，清單頁只在網頁版、�
   const list = read('../../ui/pages/list/list.js')
   assert.match(list, /if \(isWeb && !info\.shot\) openChatLinkWhenReady\(\{\n  storage: sessionStore\(\), open: openChat,/)
   assert.match(list, /friendsReady: \(\) => core\.rosterLoaded === true, roomsReady: \(\) => hub\.st\.loaded === true && !hub\.st\.err,/)
+  assert.match(list, /ids: \(\) => \(\{ friends: \[\.\.\.core\.friends\.values\(\)\], roomIds: roomFriends\.value\.map\(r => r\.id\) \}\),/)
   assert.match(list, /on: fn => \{ core\.on\('state', fn\); watch\(\(\) => \[hub\.st\.loaded, hub\.st\.err\], fn\) \}/)
 })

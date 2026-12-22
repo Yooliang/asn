@@ -1,5 +1,6 @@
 import { isPartnerId } from '../partner-id.mjs'
 import { roomChatId } from '../mobile/mobile-rooms.mjs'
+import { activeFriends } from '../partner/archive.mjs'
 
 export const CHAT_PARAM = 'chat'
 export const CHAT_LINK_KEY = 'asnWebChatLink'
@@ -39,9 +40,9 @@ export function pendingChatLink(storage, log = console.info) {
 
 export const isPartnerLink = link => isPartnerId(link)
 
-export function resolveChatLink(link, { friendIds = [], roomIds = [] } = {}) {
+export function resolveChatLink(link, { friends = [], roomIds = [] } = {}) {
   if (!link || !LINK_RE.test(link)) return ''
-  if (isPartnerId(link)) return [...friendIds].find(id => String(id).endsWith(`/${link}`)) ?? ''
+  if (isPartnerId(link)) return activeFriends([...friends]).map(f => f.id).find(id => String(id).endsWith(`/${link}`)) ?? ''
   const room = roomChatId(link)
   return [...roomIds].includes(room) ? room : ''
 }

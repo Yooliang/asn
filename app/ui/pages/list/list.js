@@ -664,7 +664,7 @@ sync()
 if (isWeb && !info.shot) openChatLinkWhenReady({
   storage: sessionStore(), open: openChat, fail: text => pageResult(text, 'fail'),
   friendsReady: () => core.rosterLoaded === true, roomsReady: () => hub.st.loaded === true && !hub.st.err,
-  ids: () => ({ friendIds: [...core.friends.keys()], roomIds: roomFriends.value.map(r => r.id) }),
+  ids: () => ({ friends: [...core.friends.values()], roomIds: roomFriends.value.map(r => r.id) }),
   on: fn => { core.on('state', fn); watch(() => [hub.st.loaded, hub.st.err], fn) },
 })
 
