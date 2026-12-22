@@ -225,6 +225,7 @@
 .nt-row{padding-left:10px;align-items:center}
 .nt-row .b-nick{flex:1}
 .nt-row.nt-unread .b-nick{font-weight:700}
+.nt-row:disabled{opacity:.55;cursor:default}
 .nt-time{flex:none;font-size:11px}
 .nt-ic{width:20px;height:20px}
 .nt-dot{flex:none;width:8px;height:8px;border-radius:50%}
