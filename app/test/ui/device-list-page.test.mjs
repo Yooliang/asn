@@ -298,7 +298,7 @@ test('手機被隱藏設備：細部頁兩個動作；永久移除走獨立的�
   const detailStack = read('ui/parts/device-detail.mjs'); const stackPart = detailStack.slice(detailStack.indexOf('<section class="m-dv-node"'))
   assert.match(stackPart, /v-if="curCanShowBack" @click="\$emit\('show-back'\)">\{\{ DEVICE_TEXT\.showBack \}\}[\s\S]*?:disabled="!curCanRemove" @click="\$emit\('remove-ask'\)">\{\{ DEVICE_TEXT\.remove \}\}/)
   const listStack = AsnDeviceList.template.slice(AsnDeviceList.template.indexOf('<template v-else>'))
-  assert.match(listStack, /v-if="removed\.count"[\s\S]*?DEVICE_TEXT\.removedTitle\(removed\.count\)[\s\S]*?\$emit\('restore', r\)[\s\S]*?\$emit\('forget', r\)/)
+  assert.match(listStack, /v-if="removed\.count \|\| readError"[\s\S]*?DEVICE_TEXT\.removedTitle\(removed\.count\)[\s\S]*?\$emit\('restore', r\)[\s\S]*?\$emit\('forget', r\)/)
 })
 
 test('細部頁：離線但沒被自動隱藏的設備（還有夥伴或未讀）也有「永久移除」，沒有「顯示回名單」；在線的設備沒有', async () => {

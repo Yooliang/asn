@@ -67,7 +67,7 @@ test('設定「設備」的詳情頁：「重新認這台」只在被擋下時�
   const read2 = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   const dl = fs.readFileSync(new URL('../../ui/parts/device-list.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')   // 「已移除的設備」搬進 AsnDeviceList（#1763 C7a）
   assert.match(dl, /<summary>\{\{ DEVICE_TEXT\.removedTitle\(removed\.count\) \}\}<\/summary>/)
-  assert.match(dl, /<details class="dv-removed" v-if="removed\.count">/)
+  assert.match(dl, /<details class="dv-removed" v-if="removed\.count \|\| readError"/)
   const blk = dl.slice(dl.indexOf('<details class="dv-removed"'), dl.indexOf('</details>', dl.indexOf('<details class="dv-removed"')))
   assert.match(blk, /\$emit\('forget', r\)/); assert.match(panel, /@forget="r => forget\.ask\(r\.peer\)"/); assert.doesNotMatch(blk, /fingerprint|groupFp|pair-fp/, '指紋只在連線安全卡')
   assert.match(read2('../../ui/parts/device-detail.mjs'), /<asn-status kind="fail" v-if="error" :text="error"><\/asn-status>/)

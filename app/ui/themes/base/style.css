@@ -488,9 +488,13 @@ html.askpass-page,html.askpass-page body{background:var(--panel)}
 .dv-replace{border-color:var(--line);background:var(--panel)}
 .dv-replace-fine{color:var(--muted,var(--fg))}
 .list.settings .dv-replace-opt input[type=radio]{accent-color:var(--link)}
-.dv-removed summary{color:var(--link)}
-.dv-removed-list{border-color:var(--line);background:var(--panel)}
+.dv-removed{border-color:var(--line);background:var(--panel)}
+.dv-removed summary{color:var(--fg)}
+.dv-removed summary::after,.m-dv-removed summary::after{border-color:var(--muted)}
+.dv-removed-list{border-top-color:var(--line);background:var(--panel-soft)}
 .dv-removed-row{border-bottom-color:var(--line);color:var(--fg)}
+.dv-sectitle{color:var(--fg)}
+.dv-fine{color:var(--muted)}
 .rtab.dev:focus-visible{outline-color:var(--accent)}
 .dv-vh{background:var(--panel-soft);border-bottom-color:var(--line)}
 .dv-vicon{color:var(--fg)}
