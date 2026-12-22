@@ -26,6 +26,14 @@ export function createPointerSort({ drag, canStart, canDrop = () => true, commit
     if (e.key === 'Escape') abort()
   }
 
+  function onEnd(e) {
+    if (armed && e.pointerId === armed.id) release()
+  }
+
+  function onLost(e) {
+    if (armed && !armed.dead && e.pointerId === armed.id) cancel()
+  }
+
   function abort() {
     if (!armed) return
     try { armed.el.releasePointerCapture?.(armed.id) } catch (e) { console.info('[ASN] 排序放開指標', e?.message ?? e) }
@@ -35,7 +43,12 @@ export function createPointerSort({ drag, canStart, canDrop = () => true, commit
   }
 
   function release() {
-    armed?.root?.removeEventListener('keydown', onKey, true)
+    if (armed) {
+      armed.root?.removeEventListener('keydown', onKey, true)
+      armed.root?.removeEventListener('pointerup', onEnd)
+      armed.root?.removeEventListener('pointercancel', onEnd)
+      armed.el.removeEventListener?.('lostpointercapture', onLost)
+    }
     armed = null
     Object.assign(drag, idle)
   }
@@ -50,6 +63,7 @@ export function createPointerSort({ drag, canStart, canDrop = () => true, commit
     armed.started = true
     Object.assign(drag, { key: armed.key, over: '', after: false })
     armed.el.setPointerCapture?.(armed.id)
+    armed.el.addEventListener?.('lostpointercapture', onLost)
     armed.root?.addEventListener('keydown', onKey, true)
   }
 
@@ -59,6 +73,8 @@ export function createPointerSort({ drag, canStart, canDrop = () => true, commit
       if (e.button > 0 || !pointerTypes.includes(e.pointerType ?? 'mouse') || !canStart(key)) return
       if (armed) cancel()
       armed = { key, id: e.pointerId, x: e.clientX, y: e.clientY, el: e.currentTarget, root: e.currentTarget?.ownerDocument, started: false }
+      armed.root?.addEventListener('pointerup', onEnd)
+      armed.root?.addEventListener('pointercancel', onEnd)
       if (threshold <= 0) begin()
     },
     move(e) {

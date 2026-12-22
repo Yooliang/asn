@@ -126,6 +126,8 @@ export function dropSlot(rows, y) {
   if (!list.length) return { target: '', after: false }
   const hit = list.find(r => y >= r.top && y <= r.top + r.height)
   if (hit) return { target: hit.key, after: dropAfter(y, hit.top, hit.height) }
+  const above = list.filter(r => r.top + r.height < y).at(-1)
+  if (above && y < list.at(-1).top) return { target: above.key, after: true }
   return y < list[0].top ? { target: list[0].key, after: false } : { target: list.at(-1).key, after: true }
 }
 

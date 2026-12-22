@@ -110,6 +110,14 @@ test('dropAfter／dropSlot：游標在列的上半＝前、下半＝後；落在
   assert.deepEqual(dropSlot(rows, 999), { target: 'B', after: true })
   assert.deepEqual(dropSlot([], 5), { target: '', after: false })
 })
+test('dropSlot：落在兩列中間的縫裡，算成「前一列的後面」，不會被排到最後（#6152）', () => {
+  const rows = [{ key: 'H', top: 0, height: 40 }, { key: 'W', top: 44, height: 40 }, { key: 'P', top: 88, height: 40 }, { key: 'G', top: 132, height: 40 }]
+  assert.deepEqual(dropSlot(rows, 42), { target: 'H', after: true })
+  assert.deepEqual(dropSlot(rows, 86), { target: 'W', after: true })
+  assert.deepEqual(dropSlot(rows, 130), { target: 'P', after: true })
+  assert.deepEqual(dropSlot(rows, 999), { target: 'G', after: true })
+  assert.deepEqual(dropSlot(rows, -5), { target: 'H', after: false })
+})
 test('拖曳→存檔順序：拖 B 到 A 前面；拖到本機上＝排第一；本機不能拖；被移除的設備位置不被打亂', () => {
   assert.deepEqual(reorderDevice([A, B], B, A, false, { selfNode: S }), [B, A])
   assert.deepEqual(reorderDevice([A, B], B, S, false, { selfNode: S }), [B, A])

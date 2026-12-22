@@ -142,7 +142,8 @@ function nativeRows(m, kind) {
   const sort = createPointerSort(options)
   const clicks = []
   const box = document.createElement('div')
-  const pos = i => (chat ? { left: i * 100, width: 100, top: 0, height: 30, right: i * 100 + 100, bottom: 30 } : { top: i * 100, height: 100, left: 0, width: 30, right: 30, bottom: i * 100 + 100 })
+  const gap = chat ? 2 : 4
+  const pos = i => (chat ? { left: i * (100 + gap), width: 100, top: 0, height: 30, right: i * (100 + gap) + 100, bottom: 30 } : { top: i * (100 + gap), height: 100, left: 0, width: 30, right: 30, bottom: i * (100 + gap) + 100 })
   const els = keys.map((k, i) => {
     const el = document.createElement('div')
     el.className = chat ? 'ctab' : 'rtab dev'
@@ -157,7 +158,7 @@ function nativeRows(m, kind) {
     box.appendChild(el)
     return el
   })
-  box.getBoundingClientRect = () => (chat ? { left: 0, right: 400, top: 0, bottom: 30, width: 400, height: 30 } : { top: 0, bottom: 400, left: 0, right: 30, width: 30, height: 400 })
+  box.getBoundingClientRect = () => (chat ? { left: 0, right: 4 * (100 + gap), top: 0, bottom: 30, width: 4 * (100 + gap), height: 30 } : { top: 0, bottom: 4 * (100 + gap), left: 0, right: 30, width: 30, height: 4 * (100 + gap) })
   document.body.appendChild(box)
   const fire = (el, type, init = {}) => {
     const ev = new m.window.MouseEvent(type, { bubbles: true, cancelable: true, ...init })
@@ -215,6 +216,88 @@ for (const kind of ['chat', 'rail']) {
       fire(target, 'pointercancel')
       assert.equal(drag.key, '')
       assert.equal(fire(target, 'click').defaultPrevented, false)
+      assert.equal(clicks.length, 1)
+    } finally { m.unmount() }
+  })
+
+  test(`${name}排序：按下後還沒過門檻就在元素外放開，之後沒按鍵滑過去不會開始拖、也不會排序`, () => {
+    const m = mountComponent({ template: '<i></i>' })
+    try {
+      const { els, drag, ui, sets, fire, at } = nativeRows(m, kind)
+      const target = els[1]
+      fire(target, 'pointerdown', at(150))
+      fire(m.document.body, 'pointerup', at(150))
+      fire(els[2], 'pointermove', at(290))
+      assert.equal(drag.key, '', '元素外放開後，沒按鍵滑過其他項不會進入拖曳')
+      fire(els[2], 'pointerup', at(290))
+      assert.deepEqual(ui.tabs, kind === 'chat' ? ['a', 'b', 'c', 'd'] : ['H', 'W', 'P', 'G'], '順序沒變')
+      assert.deepEqual(sets, [], '沒有送出新順序')
+    } finally { m.unmount() }
+  })
+
+  test(`${name}排序：拖曳中指標被系統收回（lostpointercapture）就放棄，不會卡在拖曳狀態`, () => {
+    const m = mountComponent({ template: '<i></i>' })
+    try {
+      const { els, drag, fire, at } = nativeRows(m, kind)
+      const target = els[1]
+      fire(target, 'pointerdown', at(150))
+      fire(target, 'pointermove', at(380))
+      assert.notEqual(drag.key, '')
+      target.dispatchEvent(new m.window.Event('lostpointercapture'))
+      assert.equal(drag.key, '', '指標被收回就清掉拖曳狀態')
+    } finally { m.unmount() }
+  })
+
+  test(`${name}排序：在兩項中間的縫裡放開，插在這兩項之間，不會被排到最後`, () => {
+    const m = mountComponent({ template: '<i></i>' })
+    try {
+      const { els, ui, sets, fire, at } = nativeRows(m, kind)
+      const target = els[2]
+      const gapAt = kind === 'chat' ? 101 : 102
+      fire(target, 'pointerdown', at(kind === 'chat' ? 250 : 260))
+      fire(target, 'pointermove', at(gapAt))
+      fire(target, 'pointerup', at(gapAt))
+      if (kind === 'chat') assert.deepEqual(ui.tabs, ['a', 'c', 'b', 'd'], '縫在 a 與 b 之間，c 插在中間')
+      else assert.deepEqual(sets, [['P', 'W', 'G']], '縫在本機與 W 之間，P 插在 W 前面（本機永遠排最前、不在清單裡），不是被排到最後的 W,G,P')
+    } finally { m.unmount() }
+  })
+
+  test(`${name}排序：結束拖曳後不留下任何事件監聽（放開、系統取消、Esc 再放開、重新按下四種結尾）`, () => {
+    const m = mountComponent({ template: '<i></i>' })
+    try {
+      const live = new Set()
+      const track = (target, label) => {
+        const add = target.addEventListener.bind(target), remove = target.removeEventListener.bind(target)
+        const key = (type, fn, opt) => `${label}|${type}|${typeof opt === 'boolean' ? opt : !!opt?.capture}|${fn.toString()}`
+        target.addEventListener = (type, fn, opt) => { live.add(key(type, fn, opt)); return add(type, fn, opt) }
+        target.removeEventListener = (type, fn, opt) => { live.delete(key(type, fn, opt)); return remove(type, fn, opt) }
+      }
+      track(m.document, 'document')
+      const { els, fire, esc, at } = nativeRows(m, kind)
+      els.forEach((el, i) => track(el, 'el' + i))
+      const drag = () => { fire(els[1], 'pointerdown', at(150)); fire(els[1], 'pointermove', at(380)) }
+      const left = () => [...live].filter(k => /^document\|(keydown|pointerup|pointercancel)\||\|lostpointercapture\|/.test(k))
+      drag(); fire(els[1], 'pointerup', at(380))
+      assert.deepEqual(left(), [], '放開後清乾淨')
+      drag(); fire(els[1], 'pointercancel')
+      assert.deepEqual(left(), [], '系統取消後清乾淨')
+      drag(); esc(); fire(els[1], 'pointerup', at(380))
+      assert.deepEqual(left(), [], 'Esc 後放開也清乾淨')
+      drag(); fire(els[1], 'pointerdown', at(150)); fire(els[1], 'pointerup', at(150))
+      assert.deepEqual(left(), [], '拖到一半又按下，舊的清掉、新的放開後也清乾淨')
+    } finally { m.unmount() }
+  })
+
+  test(`${name}排序：拖完吞 click 的旗標，沒有 click 跟著來時下一個事件循環就失效`, async () => {
+    const m = mountComponent({ template: '<i></i>' })
+    try {
+      const { els, clicks, fire, at } = nativeRows(m, kind)
+      const target = els[1]
+      fire(target, 'pointerdown', at(150))
+      fire(target, 'pointermove', at(380))
+      fire(target, 'pointerup', at(380))
+      await new Promise(r => setTimeout(r, 5))
+      assert.equal(fire(target, 'click').defaultPrevented, false, '沒有 click 跟著放開來，之後的點擊（例如鍵盤）照常')
       assert.equal(clicks.length, 1)
     } finally { m.unmount() }
   })

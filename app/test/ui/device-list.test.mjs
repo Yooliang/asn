@@ -42,7 +42,7 @@ const phoneHost = ({ drag, removed, devs = DEVICES().filter(d => !d.removed) } =
         removed: removed ?? { count: 0, items: [] }, rowLine: d => `${d.kind} · ${d.online ? '在線' : '離線中'}`,
         deskRowFp: d => (d.phone ? { kind: 'confirmed', label: '指紋已確認' } : null), deskRowBlocked: d => d.key === 'W',
         KNOWN: { blockedTag: '已擋下' }, st: { known: { busy: false } },
-        openInfo: rec('open'), dragStart: rec('dragstart'), dragOver: rec('dragover'), drop: rec('drop'), clearDrag: rec('dragend'),
+        openInfo: rec('open'),
         gripDown: rec('down'), gripMove: rec('move'), gripUp: rec('up'), gripCancel: rec('cancel'), gripKey: rec('key'),
         act: rec('act'), forget: { ask: rec('forget') },
       }
