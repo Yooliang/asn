@@ -1,7 +1,7 @@
 import { isPartnerId } from '../partner-id.mjs'
 import { bad, nodeOf, idList, object, sendBody, historyBody, readSyncBody, roomReadQuery, roomPostBody, ACK_MAX, STATUS_MAX } from './web-requests.mjs'
 
-export const WEB_LOCAL_COMMANDS = Object.freeze(['open_link', 'store_load', 'store_save', 'settings_patch', 'startup_info', 'auth_status', 'auth_login', 'auth_logout', 'voice_cfg_get', 'voice_cfg_set'])
+export const WEB_LOCAL_COMMANDS = Object.freeze(['open_link', 'store_load', 'store_save', 'settings_patch', 'startup_info', 'auth_status', 'auth_login', 'auth_logout', 'voice_cfg_get', 'voice_cfg_set', 'update_feed'])
 export const WEB_CUSTOM_COMMANDS = Object.freeze(['relay_group', 'relay_send_attachment', 'relay_attachment_fetch', 'relay_attachment_save', 'tts_speak', 'site_releases'])
 
 export const WEB_BACKEND_COMMANDS = Object.freeze({

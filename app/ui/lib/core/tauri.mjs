@@ -607,12 +607,11 @@ export const makeMobileModelsApi = () => ({
   agentModels: async () => ({ models: null }),
 })
 export const mobileModelsApi = makeMobileModelsApi()
-// 官網的版本紀錄（關於頁；電腦與手機同一份，經 transportsFor 的 site 組取）：→ [{ version, date, lines }]；讀不到丟「暫時讀不到版本紀錄」（#462）
 export const makeSiteApi = (call = invoke) => ({
   siteReleases: force => call('site_releases', { force: force === true }),
+  updateFeed: () => call('update_feed'),
 })
 export const siteApi = makeSiteApi()
-// 推播權杖：註冊與取消（權杖只在 Rust 與後台之間流動）
 export const makeMobilePushApi = (call = invoke) => ({
   register: token => call('android_push_register', { token }),
   unregister: () => call('android_push_unregister'),
