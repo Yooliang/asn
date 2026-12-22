@@ -5,24 +5,23 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadsKitCss } from '../helpers/kit-css-load.mjs'
 import { sheetLive } from '../helpers/sheet-live-2105.mjs'
-import { RADIUS_TOKENS, hasImport, kitScopeDefs, radiusDefinitions, radiusVarRefs, resolveLoose, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'
+import { RADIUS_TOKENS, hasImport, kitScopeDefs, radiusDefinitions, radiusVarRefs, resolveLoose, scanRadius, styleImportHrefs, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'
 import { boundNames, cssUnescape, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 
-const SCANNER_IMPORT = "import { RADIUS_TOKENS, hasImport, kitScopeDefs, radiusDefinitions, radiusVarRefs, resolveLoose, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'"
+const SCANNER_IMPORT = "import { RADIUS_TOKENS, hasImport, kitScopeDefs, radiusDefinitions, radiusVarRefs, resolveLoose, scanRadius, styleImportHrefs, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
 const GUARD_IMPORT = "import { boundNames, cssUnescape, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'"
 const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
 const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT])
-const BANNED_NAMES = Object.freeze(['RADIUS_TOKENS', 'radiusDefinitions', 'scanRadius', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'parseTags', 'boundNames', 'lexJs', 'SP_TOKENS', 'maskCommentsAndStrings', 'spDefinitions', 'scan', 'radiusDecls', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'TOKENS', 'EXACT', 'RADIUS_NAME', 'TOKEN_NAME', 'RADIUS_VAR', 'SP_NAME', 'resolveLoose', 'cssUnescape', 'kitScopeDefs', 'hasImport', 'radiusVarRefs', 'makeImportViolations'])
+const BANNED_NAMES = Object.freeze(['RADIUS_TOKENS', 'styleImportHrefs', 'radiusDefinitions', 'scanRadius', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'parseTags', 'boundNames', 'lexJs', 'SP_TOKENS', 'maskCommentsAndStrings', 'spDefinitions', 'scan', 'radiusDecls', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'TOKENS', 'EXACT', 'RADIUS_NAME', 'TOKEN_NAME', 'RADIUS_VAR', 'SP_NAME', 'resolveLoose', 'cssUnescape', 'kitScopeDefs', 'hasImport', 'radiusVarRefs', 'makeImportViolations'])
 const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)
 const kitRootDefs = css => { const root = kitScopeDefs(css.replace(/(--radius-1[ \t\n\r\f]*:)([;}])/g, '$1 $2')).root; return '--radius-1' in root ? { '--radius-1': root['--radius-1'] } : {} }
 const stripRaw = html => html.replace(/<plaintext(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>[\s\S]*$/i, '').replace(/<!-->|<!--->|<!--[\s\S]*?(?:--!?>|$)/g, '').replace(/<(script|textarea|title|template|noscript|xmp|iframe|noembed|noframes|select|frameset)(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>(?:[\s\S]*?<\/\1(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>|[\s\S]*$)/gi, '')
-const styleImportHrefs = html => [...stripRaw(html).replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (m, inner) => /<style(?=[\s/>])/i.test(inner) ? '' : inner).matchAll(/<style(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>([\s\S]*?)(?:<\/style(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>|$)/gi)].flatMap(m => [...cssUnescape(m[1].replace(/\/\*[\s\S]*?(?:\*\/|$)/g, '').replace(/<!--|-->/g, '')).matchAll(/(?:^|[;}])\s*@import\s*(?:url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)|"([^"]*)"|'([^']*)')/gi)].map(i => (i[1] ?? i[2] ?? i[3] ?? i[4] ?? i[5] ?? '').trim()))
 const decodeEntLoose = value => value.replace(/&(period|bsol|percnt|sol|colon|Tab|NewLine);/g, (_, n) => ({ period: '.', bsol: '\\', percnt: '%', sol: '/', colon: ':', Tab: '\t', NewLine: '\n' })[n]).replace(/&#(?:[xX]([0-9a-fA-F]+)|(\d+));?/g, (_, hex, dec) => String.fromCodePoint(parseInt(hex ?? dec, hex ? 16 : 10)))
 const decodeHrefLoose = value => decodeEntLoose(value).replace(/%([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
 const looseLinkHtml = html => html.replace(/<(link|base)(?=[\s/>])((?:[^>"']|"[^"]*"|'[^']*')*)>/gi, (_, tagName, inner) => { const attrs = {}; for (const a of inner.matchAll(/([^\s/>=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)) { const key = a[1].toLowerCase(); if (!(key in attrs)) attrs[key] = a[2] ?? a[3] ?? a[4] ?? '' } const esc = v => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;'); const rel = decodeEntLoose(attrs.rel ?? '').split(/[\t\n\f\r ]+/).filter(t => t && t.toLowerCase() !== 'alternate').join(' '); return '<' + tagName.toLowerCase() + (rel ? ' rel="' + esc(rel) + '"' : '') + ('href' in attrs ? ' href="' + esc(decodeHrefLoose(attrs.href)) + '"' : '') + '>' })
@@ -279,7 +278,7 @@ test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整
     n => 'const o = { m(' + n + ') {} }', n => 'import {x as ' + n + "} from './evil.mjs'", n => 'export const ' + n + ' = evil',
   ]
   for (const banned of ['sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities']) assert.notDeepEqual(importViolations(exactImports + '\nconst ' + banned + ' = evil'), [], banned + ' 本地遮蔽共用 sheetLive 出口要被抓到')
-  for (const name of ['scanRadius', 'loadsKitCss', 'sheetLive', 'hasImport', 'radiusVarRefs']) {
+  for (const name of ['scanRadius', 'loadsKitCss', 'sheetLive', 'hasImport', 'radiusVarRefs', 'styleImportHrefs']) {
     for (const make of bypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
     }
