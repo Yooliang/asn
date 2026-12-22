@@ -145,6 +145,7 @@ begin
          consent_at = i.consent_at, consent_by = i.consent_by, consent_version = i.consent_version,
          ask_cards = i.ask_cards, exec_cards = i.exec_cards
    where room_id = v_room and member = '~u:' || p_user::text;
+  delete from relay.room_cards where room_id = v_room and member = '~u:' || p_user::text;
   perform relay.group_system_msg(v_room, '~u:' || p_user::text, relay.room_display_name(v_room, '~u:' || p_user::text) || ' 加入了群組。');
   update relay.person_invites set used_at = now(), used_by_user = p_user, result_room = v_room where id = i.id;
   select name into v_name from relay.rooms where id = v_room;
