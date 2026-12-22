@@ -262,13 +262,18 @@ export const SECRET_PATTERNS = [
   [/\bBearer\s+[A-Za-z0-9._-]{16,}/i, 'Bearer token'],
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, '私鑰'],
   [/\b(?:password|passwd|secret|api[_-]?key|access[_-]?token|refresh[_-]?token)"?\s*[:=]\s*"[^"]{6,}/i, '密碼／金鑰欄位帶值'],
-  [/[A-Za-z0-9._%+-]+@(?!example\.(?:com|org|net)(?![A-Za-z-]|\.[A-Za-z]|\d+(?:[A-Za-z-]|\.[A-Za-z])))[A-Za-z0-9.-]+\.[A-Za-z]{2,}/, '非 example.* 的電子郵件（真實帳號）'],
   [/\b[A-Za-z0-9+/]{40,}={0,2}(?![A-Za-z0-9+/])/, '40 字以上的連續金鑰樣字串'],
 ]
-export const findSecrets = text => SECRET_PATTERNS.flatMap(([re, why]) => { const m = String(text).match(re); return m ? [`${why}：${m[0].slice(0, 24)}…`] : [] })
+const EMAIL_RE = /[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+)/g
+const FAKE_DOMAIN = /^example\.(?:com|org|net)(?:\d+(?:\.\d+)?)?\.?$/
+const realEmail = text => { for (const m of String(text).matchAll(EMAIL_RE)) if (/\.[A-Za-z]{2,}/.test(m[1]) && !FAKE_DOMAIN.test(m[1])) return m[0]; return null }
+export const findSecrets = text => {
+  const out = SECRET_PATTERNS.flatMap(([re, why]) => { const m = String(text).match(re); return m ? [`${why}：${m[0].slice(0, 24)}…`] : [] })
+  const mail = realEmail(text)
+  if (mail) out.push(`非 example.* 的電子郵件（真實帳號）：${mail.slice(0, 24)}…`)
+  return out
+}
 
-// ---------- 紀錄的格式 ----------
-// via＝先按了哪個控制項才出現的第二層控制項（例如先按「詳情」才看得到的按鈕）
 export const entryId = e => `${e.platform}|${e.cat}|${e.via ? e.via + '>' : ''}${e.kind}|${e.label}#${e.nth}`
 export const sortEntries = list => [...list].sort((a, b) => { const x = entryId(a), y = entryId(b); return x < y ? -1 : x > y ? 1 : 0 })
 

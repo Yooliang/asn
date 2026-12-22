@@ -59,7 +59,7 @@ test('golden 檔：沒有金鑰、token、真實帳號（假資料也只用 exam
   assert.deepEqual(findSecrets('{"email":"someone@gmail.com"}').length > 0, true, '掃描器自己要抓得到真實信箱')
   assert.deepEqual(findSecrets('{"token":"sk-abcdefghijklmnop1234"}').length > 0, true, '掃描器自己要抓得到金鑰')
   for (const ok of ['額度牆 me@example.com40%', 'work@example.com50', 'me@example.com。', 'me@example.com40%', 'me@example.com40.5']) assert.deepEqual(findSecrets(ok), [], `${ok}：假帳號後面緊接數字或標點，不是真實帳號（#6016）`)
-  for (const bad of ['x@example.community', 'x@example.com.tw', 'x@example.com-evil.io', 'x@example.com40.evil.com', 'x@example.com40-evil.io', 'x@example.net9.evil.io', 'x@example.com40x.io']) assert.equal(findSecrets(bad).length > 0, true, `${bad}：看起來像 example 其實是真網域，要抓得到`)
+  for (const bad of ['x@example.community', 'x@example.com.tw', 'x@example.com-evil.io', 'x@example.com40.evil.com', 'x@example.com40-evil.io', 'x@example.net9.evil.io', 'x@example.com40x.io', 'x@example.com.40evil.com', 'x@example.com40.5evil.com', 'x@example.org.9evil.io', 'x@gmail.com']) assert.equal(findSecrets(bad).length > 0, true, `${bad}：看起來像 example 其實是真網域，要抓得到`)
 })
 
 test('golden 檔：沒有會變的值（時間已遮成 <現在>，不應有現在±30 天的毫秒數）', () => {
