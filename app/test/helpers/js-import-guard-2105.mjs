@@ -460,3 +460,4 @@ export const makeImportViolations = (exactImports, bannedNames) => source => {
   for (const name of bannedNames) if (bound.has(name)) violations.push('local redefinition: ' + name)
   return violations
 }
+export const makeIsVendorPrep = vendorFiles => f => f.startsWith('vendor/') && vendorFiles.includes(f.slice(7))
