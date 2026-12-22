@@ -18,14 +18,12 @@ export const SETTING_CATS = [
   { key: 'notify', title: '提醒與聲音', icon: 'M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7zM10 19a2 2 0 0 0 4 0' },
   { key: 'notices', title: '通知設定', icon: 'M4 5h16v11H9l-5 4zM12 8v3M12 13.5v.4' },
   { key: 'window', title: '視窗與系統匣', icon: 'M3 5h18v14H3zM3 9h18' },
-  { key: 'launch', title: '啟動設定', icon: 'M6 4l14 8-14 8z' },
   { key: 'update', title: '更新', icon: 'M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5' },
   { key: 'about', title: '關於', icon: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v6M12 7.5v.5' },
 ]
 export const SETTING_KEYS = SETTING_CATS.map(c => c.key)
 export const UPDATE_RELOAD_SUMMARY = '重新整理就是最新版'
-const LAUNCH_SUMMARY = '各家 AI 工具的安裝與登入狀態'
-const CAT_ALIAS = { voice: 'notify', usage: 'devices' }
+const CAT_ALIAS = { voice: 'notify', usage: 'devices', launch: ADVANCED_KEY }
 export const normalizeCatKey = key => CAT_ALIAS[key] ?? key
 export const catByKey = key => {
   const k = normalizeCatKey(key)
@@ -86,8 +84,6 @@ export function catSummary(key, s = {}, opts) {
     }
     case SECURITY_KEY:
       return SECURITY_TEXT.summary
-    case 'launch':
-      return LAUNCH_SUMMARY
     case 'update':
       if (mobile) return s.updateText || '這個版本不提供自動檢查'
       if (s.reloadOnly === true) return UPDATE_RELOAD_SUMMARY
