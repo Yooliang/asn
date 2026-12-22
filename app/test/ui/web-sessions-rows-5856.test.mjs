@@ -50,7 +50,7 @@ test('#5856 一筆網頁登入變成一列：名稱、最後使用在第二行�
 })
 
 test('#5856 設備頁把清單的版面交給網頁登入，窄版就畫窄版的列', () => {
-  assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /<asn-web-sessions v-if="hostReady\(\)" :layout="deviceListLayout"><\/asn-web-sessions>/)
+  assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /<asn-web-sessions v-if="hostReady\(\)" :layout="deviceListLayout"><template #idle><asn-web-idle :layout="deviceListLayout"><\/asn-web-idle><\/template><\/asn-web-sessions>/)
 })
 
 test('#5856 窄版設備列的詳情鈕不再用固定寬，照字的寬度', () => {
