@@ -32,9 +32,10 @@ const disabled = el => el.hasAttribute('disabled') || el.getAttribute('aria-disa
 
 const switchOf = (m, label) => m.findAll('[role="switch"]').find(b => b.getAttribute('aria-label') === label)
 
-test('#4401 「提醒與聲音」的正在聽的歌：鎖住時開關灰掉、說明改寫白話', async () => {
-  const m = mountComponent(SettingsPanel, { st: ST, catKey: 'notify', webLock: true }, DOC)
+test('#4401 「個人」頁的正在聽的歌：鎖住時開關灰掉、說明改寫白話', async () => {
+  const m = mountComponent(SettingsPanel, { st: ST, catKey: 'me', meAv: 'data:x', webLock: true, profileApi: authApi }, DOC)
   try {
+    await waitFor(() => switchOf(m, NOW_PLAYING_TEXT.label), { what: '個人頁載入完' })
     assert.ok(disabled(switchOf(m, NOW_PLAYING_TEXT.label)))
     await m.trigger(m.find(`.asn-help[aria-label="${NOW_PLAYING_TEXT.label}說明"]`), 'click')
     assert.ok(m.container.textContent.includes(WEB_LOCK_TEXT.nowPlaying))
@@ -42,9 +43,10 @@ test('#4401 「提醒與聲音」的正在聽的歌：鎖住時開關灰掉、�
   } finally { m.unmount() }
 })
 
-test('#4401 「提醒與聲音」的正在聽的歌：沒鎖時照舊可按、說明照舊', async () => {
-  const m = mountComponent(SettingsPanel, { st: ST, catKey: 'notify' }, DOC)
+test('#4401 「個人」頁的正在聽的歌：沒鎖時照舊可按、說明照舊', async () => {
+  const m = mountComponent(SettingsPanel, { st: ST, catKey: 'me', meAv: 'data:x', profileApi: authApi }, DOC)
   try {
+    await waitFor(() => switchOf(m, NOW_PLAYING_TEXT.label), { what: '個人頁載入完' })
     assert.equal(disabled(switchOf(m, NOW_PLAYING_TEXT.label)), false)
     await m.trigger(m.find(`.asn-help[aria-label="${NOW_PLAYING_TEXT.label}說明"]`), 'click')
     assert.ok(m.container.textContent.includes(NOW_PLAYING_TEXT.note))
@@ -124,11 +126,11 @@ test('#4401 設定頁「通知設定」：網頁鎖住就不讀通知種類、�
   } finally { open.unmount() }
 })
 
-test('#4401 設定頁接線：鎖住的旗標預設看是不是網頁，並交給個人頁、登入區塊、提醒與聲音、通知設定四處', () => {
+test('#4401 設定頁接線：鎖住的旗標預設看是不是網頁，並交給個人頁（含正在聽的歌）、登入區塊、通知設定', () => {
   const panel = jsSource('ui/lib/settings/settings-panel.mjs')
   assert.match(panel, /webLock: \{ type: Boolean, default: isWeb \}/)
   assert.match(panel, /<narrow-profile v-if="catKey === 'me' && profileApi"[^>]* :locked="webLock"/)
-  assert.match(panel, /notifyItems\(caps, \{ nowPlaying: true, locked: props\.webLock \}\)/)
+  assert.match(panel, /<narrow-profile v-if="catKey === 'me' && profileApi"[^>]* :now-playing-row="!phone"/)
   assert.match(jsSource('ui/lib/roster/narrow-profile.mjs'), /<login-panel v-if="loaded && !acct\.signed_in && !loadErr" :locked="locked"/)
   assert.match(jsSource('ui/lib/roster/narrow-profile.mjs'), /locked: \{ type: Boolean, default: isWeb \}/)
   assert.match(panel, /<notice-prefs-panel v-if="cat === 'notices'" :layout="panelLayout" :locked="webLock">/)

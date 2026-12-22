@@ -142,7 +142,7 @@ test('版面接線：電腦殼真的掛載，「提醒與聲音」畫成 split�
   const { SettingsPanel } = await import('../../ui/lib/settings/settings-panel.mjs')
   const m = mountComponent(SettingsPanel, { st: { notify: { toast: true, msg: true, nudge: true, file: true } }, catKey: 'notify' })
   try {
-    assert.equal(m.findAll('[role="switch"].asn-notify-item.is-split').length, 5, '電腦的提醒（四項加正在聽的歌）都要帶 is-split')
+    assert.equal(m.findAll('[role="switch"].asn-notify-item.is-split').length, 4, '電腦的提醒四項都要帶 is-split')
     assertNoEl(m, '.is-stack')
     assert.equal(m.findAll('.m-check').length, 0)
   } finally { m.unmount() }

@@ -26,11 +26,11 @@ test('自己名單頭那一行：沒在聽不顯示，控制字元與方向字�
   assert.equal(NOW_PLAYING_PREFIX, '♪ 正在聽：')
 })
 
-test('設定頁：「提醒與聲音」有「顯示正在聽的歌」開關，個人頁沒有；指令在清單裡', () => {
+test('設定頁：「個人」頁有「顯示正在聽的歌」自成一列，「提醒與聲音」沒有；指令在清單裡', () => {
   assert.ok(SETTING_OPS.includes('now-playing'))
   assert.equal(NOW_PLAYING_TEXT.label, '顯示正在聽的歌')
-  assert.ok(!AsnProfilePanel.template.includes('now-playing'), '個人頁沒有這個開關')
-  assert.ok(notifyItems(capsDesktop, { nowPlaying: true }).some(i => i.token === 'now-playing' && i.label === NOW_PLAYING_TEXT.label))
+  assert.ok(AsnProfilePanel.template.includes("$emit('now-playing'"), '個人頁有這個開關')
+  assert.ok(!notifyItems(capsDesktop).some(i => i.token === 'now-playing'), '提醒與聲音沒有')
   assert.match(SettingsPanel.template, /@toggle="notifyToggle"/)
   assert.equal(catSummary('me', { hasUpload: false }), '自動產生的大頭貼')
   assert.equal(catSummary('me', { hasUpload: false, nowPlayingOn: true }), '自動產生的大頭貼、顯示正在聽的歌')
