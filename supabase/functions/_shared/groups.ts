@@ -9,7 +9,7 @@ type Json = any;
 import { hasControl } from "./control_chars.ts";
 import { NODE_ID_RE as NODE_ID, ROOM_ID_RE as ROOM_ID, UUID_RE as UUID } from "./id_format.ts";
 import { liffOrigins } from "./liff_login.ts";
-import { ASK_CARDS_DEFAULT, CARDS_MAX, EXEC_CARDS_DEFAULT } from "./card_quota.ts";
+import { ASK_CARDS_DEFAULT, CARDS_MAX, EXEC_CARDS_DEFAULT, withCardDefaults } from "./card_quota.ts";
 
 export const GROUP_ACTIONS = new Set([
   "group_create", "group_invite_create", "group_invite_revoke", "group_invite_preview", "group_invite_accept",
@@ -302,7 +302,10 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
     case "group_note_list": {
       const r = room(b.room);
       if (!r) return groupFail("bad_request");
-      return await run("asn_relay_group_note_list", { ...base, p_room: r });
+      return await run("asn_relay_group_note_list", { ...base, p_room: r }, (d) => ({
+        ...d,
+        ...(Array.isArray(d.notes) ? { notes: d.notes.map((n: Json) => Array.isArray(n?.cards) ? { ...n, cards: n.cards.map((c: Json) => withCardDefaults(c, "ask", "exec")) } : n) } : {}),
+      }));
     }
   }
   return groupFail("not_found");
