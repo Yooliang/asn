@@ -8,7 +8,7 @@ import { boundNames, lexJs, makeImportViolations } from '../helpers/js-import-gu
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
 
-test('#5657 makeImportViolations 共用出口：與已遷十三支守門（font 八支、radius 四支、spacing voice-screen）原本地定義等價以上、ownDefs 嚴格判定不弱化', () => {
+test('#5657 makeImportViolations 共用出口：與已遷十七支守門（font 八支、radius 四支、spacing 五支）原本地定義等價以上、ownDefs 嚴格判定不弱化', () => {
   const exact = "import { boundNames, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'"
   const check = makeImportViolations([exact], ['boundNames', 'makeImportViolations'])
   assert.deepEqual(check(exact + '\nconst x = 1\n'), [])
@@ -43,8 +43,8 @@ test('#5657 makeImportViolations 共用出口：與已遷十三支守門（font 
   assert.deepEqual(voiceOwn(exact + '\nconst referencesVoiceScreen = (page, html) => true\nconst s = `\nconst referencesVoiceScreen = (page, html) => x\n`\n'), ['local redefinition: referencesVoiceScreen'])
 })
 
-test('#5657 已遷十三支守門走共用 makeImportViolations、本地定義不再存在', () => {
-  for (const guard of ['token-font-chat-media-2105', 'token-font-mobile-css-2105', 'token-font-mobile-page-2105', 'token-font-update-panel-2105', 'token-font-parts-2105', 'token-font-relogin-drawer-2105', 'token-font-shared-look-2105', 'token-font-skin-common-2105', 'token-radius-choice-card-2105', 'token-radius-group-2105', 'token-radius-launch-stage-2105', 'token-radius-shared-look-2105', 'token-spacing-voice-screen-2105']) {
+test('#5657 已遷十七支守門走共用 makeImportViolations、本地定義不再存在', () => {
+  for (const guard of ['token-font-chat-media-2105', 'token-font-mobile-css-2105', 'token-font-mobile-page-2105', 'token-font-update-panel-2105', 'token-font-parts-2105', 'token-font-relogin-drawer-2105', 'token-font-shared-look-2105', 'token-font-skin-common-2105', 'token-radius-choice-card-2105', 'token-radius-group-2105', 'token-radius-launch-stage-2105', 'token-radius-shared-look-2105', 'token-spacing-aero-2105', 'token-spacing-choice-card-2105', 'token-spacing-mobile-page-2105', 'token-spacing-shared-look-2105', 'token-spacing-voice-screen-2105']) {
     const source = fs.readFileSync(path.join(here, guard + '.test.mjs'), 'utf8')
     const lines = splitLines(source)
     const importLine = lines.find(line => /^import \{[^}]*\bmakeImportViolations(?!\s+as\b)[^}]*\} from '\.\.\/helpers\/js-import-guard-2105\.mjs'$/.test(line))
