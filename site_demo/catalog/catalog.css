@@ -35,3 +35,5 @@ h3 { margin: 0; padding: 0 8px 2px; font-size: 12px; color: var(--dim); font-wei
   .scene { margin-bottom: 8px; }
   .stage { height: 80vh; padding: 12px; }
 }
+.scenario { padding: 24px; max-width: 640px; }
+.scenario .hint, .scenario .note { margin: 0 0 16px; line-height: 1.6; }
