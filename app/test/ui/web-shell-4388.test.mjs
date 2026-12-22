@@ -37,7 +37,7 @@ test('#4388 網頁能力表：只有念出、提示音與瀏覽器通知是 true
   assert.equal(transportKindOf(capsWeb), 'web')
   assert.deepEqual(Object.keys(capsWeb), Object.keys(capsDesktop))
   assert.deepEqual(Object.keys(capsWeb), Object.keys(capsAndroid))
-  assert.deepEqual(Object.keys(capsDesktop).slice(-2), ['notifySound', 'browserNotify'])
+  assert.deepEqual(Object.keys(capsDesktop).slice(-4), ['notifySound', 'browserNotify', 'knownPeers', 'accountRoster'])
 })
 
 test('#4388 提示音拆成獨立能力：電腦與手機的來信提示行為不變，網頁有聲音沒系統通知，缺這個能力就整則不提醒', () => {
