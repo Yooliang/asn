@@ -28,8 +28,11 @@ test('#5897 靜態：版本號沒撞；紀錄表收回權限、開 RLS；函式�
   const roomLock = body.indexOf('perform 1 from relay.rooms r where r.id = p_room for update;')
   const cardLock = body.indexOf('perform 1 from relay.ai_cards c where c.ai_partner = p_partner_id and c.user_id = v_user for update;')
   const ledger = body.indexOf('select l.remaining into v_done from relay.room_card_log l')
+  const stillIn = body.indexOf('rm.member = v_from and rm.left_at is null')
+  const create = body.indexOf('insert into relay.ai_cards')
   assert.ok(roomLock > 0 && cardLock > roomLock, '先鎖群組列再鎖張數那一列，跟發言、退群、接受邀請同方向，避免死結')
-  assert.ok(ledger > cardLock, '鎖住張數那一列之後才查帳，同時兩次才不會都扣')
+  assert.ok(ledger > roomLock, '鎖住群組列之後才查帳：同一群組的扣卡排隊，同一則不會扣兩次')
+  assert.ok(stillIn > ledger && create > stillIn && cardLock > create, '先查帳、再查人還在、才建張數列並鎖它：離開的人不會先被建一份預設')
   for (const sql of [mig, down]) { assert.match(sql, /^begin;$/m); assert.match(sql, /^commit;$/m); assert.doesNotMatch(sql, /--/) }
 })
 
@@ -193,6 +196,13 @@ const scenarios = {
     assert.deepEqual(await w.use(t, 'ask'), { error: 'forbidden' })
     assert.deepEqual(await w.cards(), [1, 1])
   },
+  '離開的人第一次被扣：回 forbidden，不建張數、不記帳': async w => {
+    const s = await w.say(INVITEE, '路人幫我看一下', [AI3])
+    await w.db.query('update relay.room_members set left_at = now() where room_id = $1 and member = $2', [w.g.id, INVITEE])
+    assert.deepEqual(await w.use(s, 'ask', R3, PID3), { error: 'forbidden' })
+    assert.equal(await w.cards(PID3), null)
+    assert.equal((await w.log()).length, 0)
+  },
   '卡別、序號、預設張數不合法：bad_request': async w => {
     const s = await w.say(INVITEE, '問一下')
     assert.deepEqual(await w.use(s, 'other'), { error: 'bad_request' })
@@ -244,5 +254,13 @@ test('#5897 還原驗證：拿掉「剩 0 不扣」，用完那兩條會紅', { 
 test('#5897 還原驗證：拿掉「問的人還在群組」，離開的人那條會紅', { skip }, async () => {
   const cut = mig.replace(" and rm.member = v_from and rm.left_at is null) then", " and rm.member = v_from) then")
   assert.notEqual(cut, mig)
-  await run(cut, new Set(['扣過之後問的人離開，AI 重試回上次的結果；離開的人新的問題不能扣']))
+  await run(cut, new Set(['扣過之後問的人離開，AI 重試回上次的結果；離開的人新的問題不能扣', '離開的人第一次被扣：回 forbidden，不建張數、不記帳']))
+})
+
+test('#5897 還原驗證：先建張數列才查人還在，離開的人第一次那條會紅', { skip }, async () => {
+  const check = "  if not exists (select 1 from relay.room_members rm where rm.room_id = p_room and rm.member = v_from and rm.left_at is null) then\n    return jsonb_build_object('error', 'forbidden');\n  end if;\n"
+  const lock = '  perform 1 from relay.ai_cards c where c.ai_partner = p_partner_id and c.user_id = v_user for update;\n'
+  assert.equal(mig.split(check).length, 2)
+  const cut = mig.replace(check, '').replace(lock, lock + check)
+  await run(cut, new Set(['離開的人第一次被扣：回 forbidden，不建張數、不記帳']))
 })

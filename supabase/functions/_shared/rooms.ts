@@ -7,7 +7,7 @@ import { noteHeld, type RankInput, type RoomRank } from "./wake_rank.ts";
 import { isReservedSender } from "./reserved_sender.ts";
 import { PARTNER_ID_RE, PARTNER_NAME_MAX } from "./partner_name.ts";
 import { ROOM_ID_RE, UUID_RE } from "./id_format.ts";
-import { ASK_CARDS_DEFAULT, EXEC_CARDS_DEFAULT } from "./card_quota.ts";
+import { ASK_CARDS_DEFAULT, EXEC_CARDS_DEFAULT, withCardDefaults } from "./card_quota.ts";
 
 export const OWNER_KEY = "~owner";
 export const WINDOW_SEP = "~";
@@ -334,14 +334,6 @@ async function silentAiWake(
   } catch {
     return none;
   }
-}
-
-// 節點（AI）呼叫的群組動作。me 是金鑰決定的節點；params 是查詢參數與 JSON body 合併後的物件。
-// 建群組、改置頂、加人、移人一律 403（只有帳號擁有者本人（登入身分）能做，連舊租戶角色節點的金鑰也一樣）
-export function withCardDefaults<T extends object>(row: T, ask: string, exec: string): T {
-  const r = row as Record<string, unknown>;
-  if (!(ask in r) && !(exec in r)) return row;
-  return { ...row, [ask]: r[ask] ?? ASK_CARDS_DEFAULT, [exec]: r[exec] ?? EXEC_CARDS_DEFAULT };
 }
 
 export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, action: string, params: Json): Promise<Reply> {

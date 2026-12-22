@@ -52,17 +52,17 @@ begin
   if v_owner is null then return jsonb_build_object('error', 'forbidden'); end if;
   if v_owner = v_user then return jsonb_build_object('free', true); end if;
   perform 1 from relay.rooms r where r.id = p_room for update;
-  insert into relay.ai_cards (ai_partner, user_id, ai_node, ask_cards, exec_cards)
-    select p_partner_id, v_user, p_node, coalesce(t.card_ask_default, p_ask_default), coalesce(t.card_exec_default, p_exec_default)
-      from relay.nodes n join relay.tenants t on t.id = n.tenant_id where n.id = p_node
-    on conflict (ai_partner, user_id) do nothing;
-  perform 1 from relay.ai_cards c where c.ai_partner = p_partner_id and c.user_id = v_user for update;
   select l.remaining into v_done from relay.room_card_log l
    where l.room_id = p_room and l.seq = p_seq and l.card = p_kind and l.action = 'use' and l.ai_partner = p_partner_id;
   if found then return jsonb_build_object('remaining', v_done, 'repeat', true); end if;
   if not exists (select 1 from relay.room_members rm where rm.room_id = p_room and rm.member = v_from and rm.left_at is null) then
     return jsonb_build_object('error', 'forbidden');
   end if;
+  insert into relay.ai_cards (ai_partner, user_id, ai_node, ask_cards, exec_cards)
+    select p_partner_id, v_user, p_node, coalesce(t.card_ask_default, p_ask_default), coalesce(t.card_exec_default, p_exec_default)
+      from relay.nodes n join relay.tenants t on t.id = n.tenant_id where n.id = p_node
+    on conflict (ai_partner, user_id) do nothing;
+  perform 1 from relay.ai_cards c where c.ai_partner = p_partner_id and c.user_id = v_user for update;
   update relay.ai_cards c
      set ask_cards = case when p_kind = 'ask' then c.ask_cards - 1 else c.ask_cards end,
          exec_cards = case when p_kind = 'exec' then c.exec_cards - 1 else c.exec_cards end,
