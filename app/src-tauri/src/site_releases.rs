@@ -102,5 +102,7 @@ pub async fn site_releases(force: Option<bool>) -> Result<Vec<Value>, String> {
     }
 }
 
+pub mod update_feed;
+
 #[cfg(test)]
 mod tests;

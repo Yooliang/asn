@@ -136,16 +136,17 @@ test('models：電腦把 vendor／force 送給 agent_models；手機沒有本機
   assert.deepEqual(both.phone, [], '手機不送任何指令')
 })
 
-test('site：兩邊都取得到、方法齊全，且都送 site_releases（force 只認 true）', async () => {
+test('site：兩邊都取得到、方法齊全，且都送 site_releases（force 只認 true）與 update_feed（#5870）', async () => {
   for (const caps of [capsDesktop, capsAndroid]) assert.equal(typeof transportsFor(caps).site.siteReleases, 'function', transportKindOf(caps))
-  assert.deepEqual(TRANSPORT_METHODS.site, ['siteReleases'])
+  assert.deepEqual(TRANSPORT_METHODS.site, ['siteReleases', 'updateFeed'])
   assert.equal(transportsFor(capsDesktop).site, DEFAULT_IMPLS.desktop.site)
   assert.equal(transportsFor(capsAndroid).site, DEFAULT_IMPLS.phone.site)
-  const both = await sendBoth(phoneImpls(), async t => { await t.site.siteReleases(true); await t.site.siteReleases(); await t.site.siteReleases('x') })
-  const want = [['site_releases', { force: true }], ['site_releases', { force: false }], ['site_releases', { force: false }]]
+  const both = await sendBoth(phoneImpls(), async t => { await t.site.siteReleases(true); await t.site.siteReleases(); await t.site.siteReleases('x'); await t.site.updateFeed() })
+  const want = [['site_releases', { force: true }], ['site_releases', { force: false }], ['site_releases', { force: false }], ['update_feed', null]]
   assert.deepEqual(both.desktop, want)
   assert.deepEqual(both.phone, want)
   assert.ok(missingMethods({ ...DEFAULT_IMPLS.desktop, site: {} }).includes('site.siteReleases'))
+  assert.ok(missingMethods({ ...DEFAULT_IMPLS.desktop, site: { siteReleases: () => [] } }).includes('site.updateFeed'))
 })
 
 test('desktopOnly 啟動設定：電腦拿現有那份傳輸、指令與參數不變；手機是 null；缺方法丟錯', async () => {
