@@ -2,6 +2,7 @@ import { AsnButton, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { TEXT as KNOWN } from '../lib/device/known-peers.mjs'
 import { AsnToggle } from './setting-parts.mjs'
 import { FP_MARK_TEXT } from '../lib/device/fp-mark.mjs'
+import { SECURITY_TEXT, loginOkShown } from '../lib/settings/security.mjs'
 
 export const AsnDeviceDesk = {
   name: 'AsnDeviceDesk',
@@ -26,7 +27,7 @@ export const AsnDeviceDesk = {
     const mmEmail = computed({ get: () => props.mmEmailModel, set: v => emit('update:mmEmailModel', v) })
     const mmKey = computed({ get: () => props.mmKeyModel, set: v => emit('update:mmKeyModel', v) })
     const QUOTA_TEXT = computed(() => props.quotaText)
-    return { act, mmOpen, mmEmail, mmKey, QUOTA_TEXT, KNOWN, FP_MARK_TEXT }
+    return { act, mmOpen, mmEmail, mmKey, QUOTA_TEXT, KNOWN, FP_MARK_TEXT, SECURITY_TEXT, loginOkShown }
   },
   template: `<div class="set-card dv-qread" v-if="dev.self && quota" :aria-label="QUOTA_TEXT.title">
       <h3 class="set-h">{{ QUOTA_TEXT.title }}</h3>
@@ -97,16 +98,14 @@ export const AsnDeviceDesk = {
         <template v-if="known && known.firstSeen"><dt>第一次連線</dt><dd>{{ known.firstSeen }}</dd></template>
       </dl>
       <template v-if="dev.self && accounts">
-        <asn-toggle :model-value="accounts.allowSwitch" label="允許別台設備替這台切換帳號" @change="v => act('acct-allow-switch', v)"></asn-toggle>
-        <small>開了之後，手機或別台設備可以替這台切換 Claude 帳號。</small>
+        <asn-toggle :model-value="accounts.allowSwitch" :label="SECURITY_TEXT.allowSwitch" @change="v => act('acct-allow-switch', v)"></asn-toggle>
+        <small>{{ SECURITY_TEXT.allowSwitchNote }}</small>
         <asn-status v-if="accounts.msg" :kind="accounts.msgKind" :text="accounts.msg"></asn-status>
       </template>
     </div>
-    <div class="set-card" v-if="known && (dev.phone || known.loginOk)">
+    <div class="set-card" v-if="loginOkShown(dev, known)">
       <h3 class="set-h">信任</h3>
-      <template v-if="dev.phone || known.loginOk">
-        <asn-toggle :model-value="known.loginOk" :disabled="knownSt.busy" :label="KNOWN.loginOk" @change="v => act('known-login-ok', { node: known.id, on: v })"></asn-toggle>
-        <asn-status v-if="known.loginOk" kind="warn" :text="KNOWN.loginOkWarn"></asn-status>
-      </template>
+      <asn-toggle :model-value="known.loginOk" :disabled="knownSt.busy" :label="KNOWN.loginOk" @change="v => act('known-login-ok', { node: known.id, on: v })"></asn-toggle>
+      <asn-status v-if="known.loginOk" kind="warn" :text="KNOWN.loginOkWarn"></asn-status>
     </div>`,
 }

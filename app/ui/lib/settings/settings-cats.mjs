@@ -6,13 +6,14 @@ import { deviceSummary } from '../device/device-tree.mjs'
 import { AUTO_LABEL } from '../voice/voice-prefs.mjs'
 import { ADVANCED_KEY, ADVANCED_TEXT, advancedVendor, advancedVendorOf } from './advanced.mjs'
 import { AVATAR_STYLE_PAGE, AVATAR_STYLE_TEXT } from '../avatar/avatar-styles.mjs'
+import { SECURITY_KEY, SECURITY_TEXT } from './security.mjs'
 
-// 每類的圖示：24x24 的線條路徑（畫面用 svg 的 path 顯示，不用 v-html）
 export const SETTING_CATS = [
   { key: 'me', title: '個人', icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4.4 3.6-7 8-7s8 2.6 8 7' },
   { key: 'devices', title: '設備', icon: 'M3 5h13v9H3zM1 18h17M19 8h3v11h-3z' },
   { key: 'accounts', title: '帳號', icon: 'M12 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM5 20c0-3.5 3.1-5.5 7-5.5s7 2 7 5.5' },
   { key: ADVANCED_KEY, title: ADVANCED_TEXT.title, icon: 'M4 6h9M17 6h3M15 4v4M4 12h3M11 12h9M9 10v4M4 18h11M19 18h1M17 16v4' },
+  { key: SECURITY_KEY, title: SECURITY_TEXT.title, icon: 'M12 3l7.5 2.8v5.7c0 4.6-3.2 8.3-7.5 9.5-4.3-1.2-7.5-4.9-7.5-9.5V5.8zM9 12l2.2 2.2L15.5 10' },
   { key: 'look', title: '外觀', icon: 'M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.5-2s0-2 1.5-2h2a3 3 0 0 0 3-3c0-5-4-11-8-11z' },
   { key: 'notify', title: '提醒與聲音', icon: 'M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7zM10 19a2 2 0 0 0 4 0' },
   { key: 'notices', title: '通知設定', icon: 'M4 5h16v11H9l-5 4zM12 8v3M12 13.5v.4' },
@@ -24,6 +25,7 @@ export const SETTING_CATS = [
 ]
 export const SETTING_KEYS = SETTING_CATS.map(c => c.key)
 export const UPDATE_RELOAD_SUMMARY = '重新整理就是最新版'
+const LAUNCH_SUMMARY = '各家 AI 工具的安裝與登入狀態'
 const CAT_ALIAS = { voice: 'notify' }
 export const normalizeCatKey = key => CAT_ALIAS[key] ?? key
 export const catByKey = key => {
@@ -83,10 +85,10 @@ export function catSummary(key, s = {}, opts) {
       const closeTo = s.trayOk === false ? '結束程式' : (CLOSE_LABEL[s.closeTo] ?? CLOSE_LABEL.tray)
       return s.autostartSupported ? `關閉時${closeTo}、開機啟動：${onOff(s.autostartOn)}` : `關閉時${closeTo}`
     }
-    case 'launch': {
-      const cwd = Number.isInteger(s.cwdCount) ? s.cwdCount : 0
-      return `每小時上限 ${Number.isInteger(s.maxPerHour) ? s.maxPerHour : '-'} 個、白名單 ${cwd} 個資料夾`
-    }
+    case SECURITY_KEY:
+      return SECURITY_TEXT.summary
+    case 'launch':
+      return LAUNCH_SUMMARY
     case 'usage':
       return s.usageLine || '本機 Claude 用量估算'
     case 'update':

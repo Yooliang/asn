@@ -86,7 +86,8 @@ export const launchSetProbeSource = ({ err = false, mod = 'installed', status = 
   ${NO_LAUNCH_BOX_GUARD_JS}
   // 0. 分區：兩個標題照順序出現，最下面不再有「進階」（#3821）
   const heads = [...box.querySelectorAll('.sec-h, summary')].filter(vis).map(e => e.textContent.trim());
-  if (heads.join('｜') !== '已安裝的工具｜安全限制') return { ok: false, why: '啟動設定的分區標題不對：' + heads.join('｜') };
+  if (heads.join('｜') !== '已安裝的工具') return { ok: false, why: '啟動設定的分區標題不對（#5998 安全限制搬到安全性頁）：' + heads.join('｜') };
+  if (box.querySelector('.launch-cwds, input[type="number"]')) return { ok: false, why: '資料夾與每小時上限已搬到安全性頁，啟動設定不該再有' };
   if (box.querySelector('section[aria-label="Claude 外掛"], section[aria-label="pi 與 ASN 互通"]')) return { ok: false, why: '外掛與互通已搬到進階設定，啟動設定不該再有' };
   // 1. 版本
   const rows = await waitFor(() => { const r = [...box.querySelectorAll('.launch-tools li')]; return r.length === 5 && r[0].textContent.includes('2.0.31') && r[0].querySelector('.launch-login') && r[0].querySelector('.launch-login').textContent.trim() !== '檢查中…' ? r : null });
@@ -124,14 +125,17 @@ export const launchSetProbeSource = ({ err = false, mod = 'installed', status = 
   await real({ click: at(rebtn) });
   if (!(await waitFor(() => st().length > s0 && st()[st().length - 1][1].force === true, 30))) return { ok: false, why: '按「重新檢查」沒有用略過快取（force:true）再查一次：' + JSON.stringify(st()) };
   }
+  if (!(await goCat('安全性'))) return { ok: false, why: '設定清單裡沒有「安全性」' };
+  const sec = await waitFor(() => [...document.querySelectorAll('.launch-set')].find(e => vis(e) && e.querySelector('.launch-cwds')));
+  if (!sec) return { ok: false, why: '安全性頁找不到資料夾與每小時上限' };
   // 3. 上限：顯示後端給的實際值、有說明
-  const input = [...box.querySelectorAll('input.set-input[type="number"]')].find(vis);
+  const input = [...sec.querySelectorAll('input.set-input[type="number"]')].find(vis);
   if (!input || input.value !== '3') return { ok: false, why: '上限要顯示後端給的生效值 3（不是舊存檔的 6）：' + (input && input.value) };
-  const note = box.querySelector('#set-note-launch-max');
-  if (!vis(note) || !note.textContent.includes('自己在這台電腦上開不受限制') || !box.textContent.includes('別的設備一小時最多替這台開')) return { ok: false, why: '上限的欄位文字或底下說明不對' };
-  if (box.querySelector('textarea')) return { ok: false, why: '工作資料夾不該再有可以自由打字的文字框' };
+  const note = sec.querySelector('#set-note-launch-max');
+  if (!vis(note) || !note.textContent.includes('自己在這台電腦上開不受限制') || !sec.textContent.includes('別的設備一小時最多替這台開')) return { ok: false, why: '上限的欄位文字或底下說明不對' };
+  if (sec.querySelector('textarea')) return { ok: false, why: '工作資料夾不該再有可以自由打字的文字框' };
   // 6a. 清單：兩列已加入的、一列建議；每列右邊有按鈕且靠右；加入鈕寬版靠左、窄版靠右
-  const cwdBox = box.querySelector('.launch-cwds');
+  const cwdBox = sec.querySelector('.launch-cwds');
   const cwdRows = () => [...cwdBox.querySelectorAll('.launch-cwd-list:not(.suggest) li')].filter(vis);
   const sugRows = () => [...cwdBox.querySelectorAll('.launch-cwd-list.suggest li')].filter(vis);
   const rows0 = cwdRows().map(l => l.querySelector('.launch-cwd-path').textContent.trim());
@@ -148,7 +152,7 @@ export const launchSetProbeSource = ({ err = false, mod = 'installed', status = 
   await real({ dblclick: at(input) });
   if (input !== document.activeElement) return { ok: false, why: '雙擊上限的輸入框沒有拿到焦點' };
   await real({ text: '50' });
-  await real({ click: at([...box.querySelectorAll('.sec-h')][1]) });   // 點「安全限制」標題讓輸入框失去焦點，送出 change
+  await real({ click: at(sec.closest('.asn-sec').querySelector('.asn-sec-title')) });
   if (want.err) {
     if (!(await waitFor(() => refused() > r0, 30))) return { ok: false, why: '改上限之後沒有嘗試存檔' };
   } else {
@@ -160,7 +164,7 @@ export const launchSetProbeSource = ({ err = false, mod = 'installed', status = 
     if ('maxPerHour' in p || 'maxPerHourEffective' in p) return { ok: false, why: '存檔不該再寫舊的 maxPerHour 或顯示用的生效值：' + JSON.stringify(Object.keys(p)) };
   }
   await sleep(300);
-  const errEl = [...box.querySelectorAll('.asn-status.k-fail')].find(e => vis(e) && e.textContent.includes('啟動設定沒有存成功'));
+  const errEl = [...sec.querySelectorAll('.asn-status.k-fail')].find(e => vis(e) && e.textContent.includes('啟動設定沒有存成功'));
   if (want.err && !errEl) return { ok: false, why: '存檔被拒絕時畫面上沒有說明' };
   if (!want.err && errEl) return { ok: false, why: '存檔成功卻顯示失敗：' + errEl.textContent };
   // 6b. 加入／移除（真的點）

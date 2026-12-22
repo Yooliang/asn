@@ -1,0 +1,28 @@
+{
+  "reason": "#5998 設定新增「安全性」：視窗與系統匣少了「允許我的其他設備替這台開新夥伴」「允許移動設備查看終端」兩列；啟動設定的「安全限制」（資料夾清單與每小時上限）整區搬到安全性頁，啟動設定只剩工具清單；啟動設定的探測改到安全性頁驗資料夾與上限，截圖停在安全性頁。設定分類清單多一列「安全性」，有顯示分類清單的情境也會跟著變。",
+  "scenarios": [
+    "list-launch-set",
+    "list-launch-set-modern",
+    "list-launch-set-line",
+    "list-launch-set-err",
+    "list-launch-set-nomod",
+    "list-launch-set-modfail",
+    "list-launch-set-narrow",
+    "list-launch-set-out",
+    "list-launch-set-statusfail",
+    "list-launch-set-modern-narrow",
+    "list-launch-set-line-narrow",
+    "list-set-window-aero",
+    "list-set-window-modern",
+    "list-set-window-line",
+    "list-set-launch-aero",
+    "list-set-launch-modern",
+    "list-set-launch-line",
+    "list-set-narrow-window-aero",
+    "list-set-narrow-window-modern",
+    "list-set-narrow-window-line",
+    "list-set-narrow-launch-aero",
+    "list-set-narrow-launch-modern",
+    "list-set-narrow-launch-line"
+  ]
+}
