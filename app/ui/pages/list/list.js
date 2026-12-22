@@ -496,7 +496,7 @@ const app = createApp({
     }
     const settingShown = k => {
       if (normalizeCatKey(k) !== 'devices') taskMgr.close()
-      if (normalizeCatKey(k) === 'launch') void refreshCliStatus(false)
+      if (advancedVendorOf(k)) void refreshCliStatus(false)
       if (advancedVendorOf(k) === 'pi') void loadPiSetup()
       if (k) void accounts.refreshQuota()
       if (['devices', 'accounts'].includes(normalizeCatKey(k))) void accounts.refreshRoster()
