@@ -32,9 +32,10 @@ const disabled = el => el.hasAttribute('disabled') || el.getAttribute('aria-disa
 
 const switchOf = (m, label) => m.findAll('[role="switch"]').find(b => b.getAttribute('aria-label') === label)
 
-test('#4401 「提醒與聲音」的正在聽的歌：鎖住時開關灰掉、說明改寫白話', async () => {
-  const m = mountComponent(SettingsPanel, { st: ST, catKey: 'notify', webLock: true }, DOC)
+test('#4401 「個人」頁的正在聽的歌：鎖住時開關灰掉、說明改寫白話', async () => {
+  const m = mountComponent(SettingsPanel, { st: ST, catKey: 'me', meAv: 'data:x', webLock: true, profileApi: authApi }, DOC)
   try {
+    await waitFor(() => switchOf(m, NOW_PLAYING_TEXT.label), { what: '個人頁載入完' })
     assert.ok(disabled(switchOf(m, NOW_PLAYING_TEXT.label)))
     await m.trigger(m.find(`.asn-help[aria-label="${NOW_PLAYING_TEXT.label}說明"]`), 'click')
     assert.ok(m.container.textContent.includes(WEB_LOCK_TEXT.nowPlaying))
@@ -42,9 +43,20 @@ test('#4401 「提醒與聲音」的正在聽的歌：鎖住時開關灰掉、�
   } finally { m.unmount() }
 })
 
-test('#4401 「提醒與聲音」的正在聽的歌：沒鎖時照舊可按、說明照舊', async () => {
-  const m = mountComponent(SettingsPanel, { st: ST, catKey: 'notify' }, DOC)
+test('#5855 「個人」頁按正在聽的歌的開關：設定頁送出 now-playing 指令與新值，不是 notify', async () => {
+  const m = mountComponent(SettingsPanel, { st: ST, catKey: 'me', meAv: 'data:x', profileApi: authApi }, DOC)
   try {
+    await waitFor(() => switchOf(m, NOW_PLAYING_TEXT.label), { what: '個人頁載入完' })
+    m.clearEmitted()
+    await m.trigger(switchOf(m, NOW_PLAYING_TEXT.label), 'click')
+    assert.deepEqual(m.emitted('act'), [['now-playing', false]])
+  } finally { m.unmount() }
+})
+
+test('#4401 「個人」頁的正在聽的歌：沒鎖時照舊可按、說明照舊', async () => {
+  const m = mountComponent(SettingsPanel, { st: ST, catKey: 'me', meAv: 'data:x', profileApi: authApi }, DOC)
+  try {
+    await waitFor(() => switchOf(m, NOW_PLAYING_TEXT.label), { what: '個人頁載入完' })
     assert.equal(disabled(switchOf(m, NOW_PLAYING_TEXT.label)), false)
     await m.trigger(m.find(`.asn-help[aria-label="${NOW_PLAYING_TEXT.label}說明"]`), 'click')
     assert.ok(m.container.textContent.includes(NOW_PLAYING_TEXT.note))
@@ -52,15 +64,15 @@ test('#4401 「提醒與聲音」的正在聽的歌：沒鎖時照舊可按、�
   } finally { m.unmount() }
 })
 
-test('#4401 個人頁鎖住時：換大頭貼、名字、個人訊息都灰掉，狀態照樣能選', () => {
+test('#4401 個人頁（手機版面）鎖住時：換大頭貼、個人訊息灰掉，名字與狀態照樣能改', () => {
   const m = mountComponent(AsnProfilePanel, { ...STACK, locked: true }, DOC)
   try {
     assert.ok(disabled(m.find('.m-av-big')))
     assert.ok(disabled(m.find('.m-link')))
-    assert.ok(disabled(m.find('input[maxlength="40"]')))
+    assert.equal(disabled(m.find('input[maxlength="40"]')), false, '名字網頁可以改')
     assert.ok(disabled(m.find('input[maxlength="60"]')))
     assert.equal(disabled(m.find('.m-form select')), false)
-    for (const t of [WEB_LOCK_TEXT.avatar, WEB_LOCK_TEXT.name, WEB_LOCK_TEXT.psm]) assert.ok(m.container.textContent.includes(t), t)
+    for (const t of [WEB_LOCK_TEXT.avatar, WEB_LOCK_TEXT.psm]) assert.ok(m.container.textContent.includes(t), t)
   } finally { m.unmount() }
   const open = mountComponent(AsnProfilePanel, STACK, DOC)
   try {
@@ -69,14 +81,13 @@ test('#4401 個人頁鎖住時：換大頭貼、名字、個人訊息都灰掉�
   } finally { open.unmount() }
 })
 
-test('#4401 設定頁「個人」：網頁鎖住就不讀帳號資料、不顯示改名字的欄，寫白話；沒鎖照舊讀', async () => {
+test('#4401 設定頁「個人」：網頁鎖住時名字照樣能讀能改（#5711），頭像與正在聽的歌灰掉；沒鎖照舊讀', async () => {
   calls.length = 0
   const m = mountComponent(SettingsPanel, { st: ST, catKey: 'me', meAv: 'data:x', webLock: true, profileApi: authApi }, DOC)
   try {
-    await waitFor(() => m.container.textContent.includes(WEB_LOCK_TEXT.name), { what: '改名字的白話說明' })
-    assert.equal(calls.includes('auth_account_info'), false)
+    await waitFor(() => calls.includes('auth_account_info') && m.find('input[maxlength="40"]'), { what: '讀名字與名字欄' })
+    assert.equal(disabled(m.find('input[maxlength="40"]')), false)
     assert.ok(disabled(m.find('.m-av-big')))
-    assert.ok(disabled(m.find('input[maxlength="40"]')))
   } finally { m.unmount() }
   calls.length = 0
   const open = mountComponent(SettingsPanel, { st: ST, catKey: 'me', meAv: 'data:x', profileApi: authApi }, DOC)
@@ -86,15 +97,14 @@ test('#4401 設定頁「個人」：網頁鎖住就不讀帳號資料、不顯�
   } finally { open.unmount() }
 })
 
-test('#4401 設定頁「個人」窄版（stack 加 profileApi）：網頁鎖住就不讀帳號資料、名字與個人訊息灰掉、換大頭貼灰掉；沒鎖照舊', async () => {
+test('#4401 設定頁「個人」窄版（stack 加 profileApi）：網頁鎖住時名字照樣能讀能改（#5711）、個人訊息與換大頭貼灰掉；沒鎖照舊', async () => {
   calls.length = 0
   const m = mountComponent(SettingsPanel, { st: ST, catKey: 'me', meAv: 'data:x', layout: 'stack', webLock: true, profileApi: authApi }, DOC)
   try {
-    await waitFor(() => m.container.textContent.includes(WEB_LOCK_TEXT.name), { what: '改名字的白話說明' })
-    await waitFor(() => calls.includes('auth_status'), { what: '讀到登入狀態' })
+    await waitFor(() => calls.includes('auth_account_info'), { what: '讀到帳號名字' })
+    assert.equal(disabled(m.find('input[maxlength="40"]')), false)
     await new Promise(r => setTimeout(r, 20))
-    assert.equal(calls.includes('auth_account_info'), false)
-    assert.ok(disabled(m.find('input[maxlength="40"]')))
+    assert.ok(!m.container.textContent.includes('這台電腦已連到你的帳號'), '網頁只讀得到名字，不顯示電腦連線那一句')
     assert.ok(disabled(m.find('input[maxlength="60"]')))
     assert.ok(disabled(m.find('.m-av-big')))
   } finally { m.unmount() }
@@ -124,11 +134,11 @@ test('#4401 設定頁「通知設定」：網頁鎖住就不讀通知種類、�
   } finally { open.unmount() }
 })
 
-test('#4401 設定頁接線：鎖住的旗標預設看是不是網頁，並交給個人頁、登入區塊、提醒與聲音、通知設定四處', () => {
+test('#4401 設定頁接線：鎖住的旗標預設看是不是網頁，並交給個人頁（含正在聽的歌）、登入區塊、通知設定', () => {
   const panel = jsSource('ui/lib/settings/settings-panel.mjs')
   assert.match(panel, /webLock: \{ type: Boolean, default: isWeb \}/)
   assert.match(panel, /<narrow-profile v-if="catKey === 'me' && profileApi"[^>]* :locked="webLock"/)
-  assert.match(panel, /notifyItems\(caps, \{ nowPlaying: true, locked: props\.webLock \}\)/)
+  assert.match(panel, /<narrow-profile v-if="catKey === 'me' && profileApi"[^>]* :now-playing-row="!phone"/)
   assert.match(jsSource('ui/lib/roster/narrow-profile.mjs'), /<login-panel v-if="loaded && !acct\.signed_in && !loadErr" :locked="locked"/)
   assert.match(jsSource('ui/lib/roster/narrow-profile.mjs'), /locked: \{ type: Boolean, default: isWeb \}/)
   assert.match(panel, /<notice-prefs-panel v-if="cat === 'notices'" :layout="panelLayout" :locked="webLock">/)

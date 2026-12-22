@@ -245,6 +245,10 @@ export default {
   'app/ui/lib/settings/profile-fields.mjs': [
     { op: 'match', pat: /api\.setAccountName/, why: '名字（帳號層）走後台 account_name，所有設備共用', from: 'ai-wake-limit.test.mjs:28', lf: true },
   ],
+  'app/ui/lib/settings/security.mjs': [
+    { op: 'match', pat: /框的內容和選項[^'<]*經過 ASN 的伺服器/, why: '設定：獨立開關，預設開；說明要講內容會經後台（#5998 字搬到安全性頁與進階設定共用的常數）', from: 'perm-ask.test.mjs:108', lf: true },
+    { op: 'match', pat: /export const loginOkShown = \(dev, known\) => Boolean\(dev && known\) && \(dev\.phone === true \|\| known\.loginOk === true\)/, why: '「允許替這台登入」：是手機、或已經開過（不論是不是手機）都要顯示，開過的一定取消得掉（#5998 設備頁與安全性頁共用這個判斷）', from: 'device-known.test.mjs:33' },
+  ],
   'app/ui/lib/settings/settings-cats.mjs': [
     { op: 'match', pat: /key: 'window', title: '視窗與系統匣'/, why: '結束原因的白話：告訴對方去哪裡打開，名稱要跟設定頁實際放勾選的那一區一致', from: 'remote-input-switch.test.mjs:42', lf: true },
   ],
@@ -308,7 +312,6 @@ export default {
     { op: 'notMatch', pat: /claudeModAuto|自動安裝或更新 Claude 外掛/, why: '設定頁：Claude 外掛區塊沒有打勾框、打勾框的指令與設定都拿掉了', from: 'mod-line.test.mjs:52' },
     { op: 'has', pat: 'label="允許我的其他設備替這台開新夥伴"', why: '手機的說明用設定裡真正的字', from: 'new-computer-guide.test.mjs:126' },
     { op: 'match', pat: /notifyLayout = panelLayout/, why: '版面接線：電腦殼真的掛載，「提醒與聲音」畫成 split（is-split）', from: 'notify-panel.test.mjs:136', lf: true },
-    { op: 'match', pat: /notifyItems\(caps, \{ nowPlaying: true, locked: props\.webLock \}\)/, why: '版面接線：電腦殼真的掛載，「提醒與聲音」畫成 split（is-split）', from: 'notify-panel.test.mjs:137', lf: true },
     { op: 'match', pat: /<asn-notify-panel [^>]*:layout="notifyLayout"/, why: '版面接線：電腦殼真的掛載，「提醒與聲音」畫成 split（is-split）', from: 'notify-panel.test.mjs:138', lf: true },
     { op: 'match', pat: /const peerBlockedLayout = 'split'/, why: '前提：電腦的重新接受走確認框，所以電腦殼（含窄版）一律 split；手機 stack 是就地確認，只有手機殼傳 stack', from: 'peer-blocks.test.mjs:57', lf: true },
     { op: 'match', pat: /<asn-peer-blocked v-if="curBlocked && curKnown" :layout="peerBlockedLayout"/, why: '前提：兩個殼都用這幾個元件，版面取自 platform-attrs（電腦 split、手機 stack），沒有再自己刻', from: 'peer-blocks.test.mjs:60', lf: true },
@@ -316,7 +319,6 @@ export default {
     { op: 'match', pat: /<asn-peer-fingerprint v-if="phoneKnown"/, why: '電腦沒有確認鈕：指紋確認列只在 phoneKnown 有值時畫；窄版電腦看別台時指紋只是一行字（m-dv-fprow）（#4291 第 3 項）', from: 'peer-blocks.test.mjs:204', lf: true },
     { op: 'match', pat: /const phoneKnown = computed\(\(\) => \(props\.peerVerify && /, why: '電腦沒有確認鈕：phoneKnown 只在清單頁手機傳了 peerVerify 時才有值（#4291 第 3 項）', from: 'peer-blocks.test.mjs:204', lf: true },
     { op: 'match', pat: /@change="v => act\('bridge-perm-phone', v\)"/, why: '設定：獨立開關，預設開；說明要講內容會經後台', from: 'perm-ask.test.mjs:103', lf: true },
-    { op: 'match', pat: /框的內容和選項[^<]*經過 ASN 的伺服器/, why: '設定：獨立開關，預設開；說明要講內容會經後台', from: 'perm-ask.test.mjs:108', lf: true },
     { op: 'hasNot', pat: '畫面內容不會離開這台電腦', why: '設定：獨立開關，預設開；說明要講內容會經後台', from: 'perm-ask.test.mjs:109', msg: '舊說法已經不對', lf: true },
     { op: 'match', pat: /@pick-avatar="pickFile"/, why: '守門：名單頁點大頭貼走上傳流程、設定頁兩處共用同一個檔案輸入與流程', from: 'prefs.test.mjs:125' },
     { op: 'match', pat: /emit\('avatar-file', f\)/, why: '守門：名單頁點大頭貼走上傳流程、設定頁兩處共用同一個檔案輸入與流程', from: 'prefs.test.mjs:126' },

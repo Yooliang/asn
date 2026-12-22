@@ -113,8 +113,8 @@ test('#2105 group 字級：宣告數恰釘（字級 38 條、間距 85 條）、
     assert.equal(fontValueOk({ prop: 'font-size', value: bad }), false, bad + ' 不在字級尺度內')
   }
   for (const good of ['10px', '13px', '16px', '.92em', 'var(--fs-1)', 'var(--fs-2,12px)', 'var(--fs-3,var(--fs-2,12px))', 'inherit']) assert.equal(fontValueOk({ prop: 'font-size', value: good }), true, good)
-  assert.equal(ruleBindings(css).length, 128, 'group.css 規則恰 128 條')
-  assert.equal(ruleBindingsDigest(css), '70532d868aa3b6f69919238194e97157ee85912a5c6bf57e376f57f147aeed56', 'group.css 宣告連選擇器與 at-rule 上下文綁定恰釘（sha256 of JSON.stringify(ruleBindings(css))），改選擇器、宣告搬家或整段包 @media／@layer 都要更新守門')
+  assert.equal(ruleBindings(css).length, 130, 'group.css 規則恰 130 條')
+  assert.equal(ruleBindingsDigest(css), 'd721b5561303dd615d17af1c79c89ac5b5288ae1c3d16a2bd79693b2400192de', 'group.css 宣告連選擇器與 at-rule 上下文綁定恰釘（sha256 of JSON.stringify(ruleBindings(css))），改選擇器、宣告搬家或整段包 @media／@layer 都要更新守門')
   assert.notDeepEqual(ruleBindings('.a{font-size:13px}'), ruleBindings('@media print{.a{font-size:13px}}'), '整段包 @media 算上下文改變')
   assert.notDeepEqual(ruleBindings('.a{font-size:13px}'), ruleBindings('@layer x{.a{font-size:13px}}'), '整段包 @layer 算上下文改變')
   assert.deepEqual(ruleBindings('/* .x{} */ .a[title="{}"]{font-size:13px}'), ['.a[title="{}"]{font-size:13px}'], '註釋與字串裡的大括號不算規則')
@@ -287,7 +287,7 @@ test('#2105 kit.css 載入判定與字級掃描器只有一份：匯入行完整
   assert.deepEqual(importViolations(text), [], 'group 守門要完整匯入共用掃描器、loadsKitCss 與 sheetLive 且不准本地遮蔽')
   for (const own of ['importViolations']) assert.equal([...text.matchAll(new RegExp('const ' + own + ' =', 'g'))].length, 1, own + ' 在本檔恰定義一次，不准第二份遮蔽')
   const pageHelper = read('test/helpers/token-font-page-2105.mjs')
-  for (const own of ['decodeHtmlRefs', 'decodeCssEscapes', 'htmlScanText', 'normalizeJsConcat', 'referencesSheet', 'redefinesToken', 'pageFontOverride', 'pageInventory', 'ruleBindings', 'ruleBindingsDigest', 'kitScopeDefs', 'fontVarRefs', 'fontValueOk']) assert.equal([...pageHelper.matchAll(new RegExp('export const ' + own + ' =', 'g'))].length, 1, own + ' 在共用 helper 恰定義一次'); assert.ok(pageHelper.includes("import { cssUnescape } from './js-import-guard-2105.mjs'"), 'token-font-page helper 要走共用 cssUnescape 出口'); assert.ok(pageHelper.includes('cssUnescape(d.value)'), 'fontVarRefs 要呼叫共用 cssUnescape'); assert.ok(!pageHelper.includes('d.value.replace'), 'fontVarRefs 不准自帶 inline cssUnescape 副本')
+  for (const own of ['decodeHtmlRefs', 'decodeCssEscapes', 'htmlScanText', 'normalizeJsConcat', 'referencesSheet', 'redefinesToken', 'pageFontOverride', 'pageInventory', 'ruleBindings', 'ruleBindingsDigest', 'kitScopeDefs', 'fontVarRefs', 'fontValueOk']) assert.equal([...pageHelper.matchAll(new RegExp('export const ' + own + ' =', 'g'))].length, 1, own + ' 在共用 helper 恰定義一次'); assert.ok(pageHelper.includes("import { cssEscapeDecode, cssUnescape } from './js-import-guard-2105.mjs'"), 'token-font-page helper 要走共用 cssUnescape 出口'); assert.ok(pageHelper.includes('cssUnescape(d.value)'), 'fontVarRefs 要呼叫共用 cssUnescape'); assert.ok(!pageHelper.includes('d.value.replace'), 'fontVarRefs 不准自帶 inline cssUnescape 副本')
   assert.deepEqual(importViolations(exactImports), [], '正常完整匯入行要通過')
   for (const exact of EXACT_IMPORTS) {
     const others = EXACT_IMPORTS.filter(e => e !== exact).join('\n')

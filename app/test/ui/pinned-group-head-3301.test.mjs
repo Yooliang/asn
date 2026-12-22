@@ -110,7 +110,7 @@ test('#3301 釘選自成一組：組內照現在選的排序依，標題只寫�
 
 test('#3301 釘選自成一組：清單頁真的接上，在排完先後之後才放到最上面', () => {
   const prefs = read('pages/list/use-tabs-prefs.mjs')
-  assert.match(prefs, /const placedGroups = \(\) => withPinnedGroup\(placeGroups\(withUnreadGroup\(withRoomsGroup\(shown\.value, narrowRooms\.value\), chatAll\.value, normalizeSearchQuery\(query\.value\), lastOf\), dims\.groupOrder\), chatPins\.value, rosterOrder\(chatPins\.value, dims\.sortBy\)\)/)
+  assert.match(prefs, /const placedGroups = \(\) => withPinnedGroup\(placeGroups\(withUnreadGroup\(withRoomsGroup\(shown\.value, narrowRooms\.value\), chatAll\.value, normalizeSearchQuery\(query\.value\), lastOf, shownDim\.value\), dims\.groupOrder\), chatPins\.value, rosterOrder\(chatPins\.value, dims\.sortBy\)\)/)
   assert.match(read('lib/roster/tabs.mjs'), /g\?\.kind === 'pinned'/)
 })
 

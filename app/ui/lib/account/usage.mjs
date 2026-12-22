@@ -1,6 +1,3 @@
-// 設定頁「用量」：本機 Claude Code 對話記錄的 token 與成本估算。
-// 記錄檔的掃描與加總全在 Rust（usage.rs，只讀這台電腦、不上傳）；這裡只呼叫指令並整理成要顯示的文字。
-// 成本是用內建價目表算的估算值，不是帳單，也不是訂閱方案的剩餘額度。
 import { makeUsageApi } from '../core/tauri.mjs'
 import { usageErrorText } from '../notice/plain-errors.mjs'
 import { formatTokenCount } from '../usage/usage-format.mjs'

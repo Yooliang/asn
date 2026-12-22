@@ -81,7 +81,7 @@ test('窄版個人頁：讀不到帳號資料要講出來，不是無聲', async
   })
 })
 
-test('窄版個人頁：沒有「正在聽的歌」（歌開關在「提醒與聲音」頁）', async () => {
+test('窄版個人頁：預設不畫「正在聽的歌」（只有電腦與網頁的設定頁開那一列）', async () => {
   await withPage(async m => {
     assert.ok(!m.container.textContent.includes('正在聽的歌'))
     assert.ok(!m.container.textContent.includes('顯示正在聽的歌'))

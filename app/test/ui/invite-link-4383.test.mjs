@@ -47,7 +47,7 @@ test('#4383 前端不自己組連結：只用後台回的 link，解析回來要
   assert.match(sheet, /:placeholder="INVITE_INPUT_HINT"/)
   assert.match(sheet, /:value="s\.link\.share"/)
   assert.match(sheet, /<template v-if="s\.link\.link">也可以直接傳邀請碼/)
-  assert.match(read('app', 'ui', 'lib', 'rooms', 'group-flow.mjs'), /copy\(state\.link\.share\)/)
+  assert.match(read('app', 'ui', 'lib', 'rooms', 'group-flow.mjs'), /const text = line \? state\.link\?\.lineLink : state\.link\?\.share\n/)
 })
 
 test('#4383 官網 /i/ 頁：解析模組的前綴與碼格式等於共用案例；每筆 https 案例換成網址路徑，結果和案例一樣', () => {

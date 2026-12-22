@@ -25,7 +25,7 @@ html.toast-page,html.toast-page body{background:transparent}
 .ttab > .red{position:absolute;top:3px;right:6px}
 .ttab > .rtab-count{top:1px;right:2px}
 .guide-back{align-self:flex-start;margin:6px var(--sp-2)}
-.rtab{position:relative;width:30px;height:30px;padding:0;display:grid;place-items:center;cursor:pointer;border-width:1px;border-style:solid;border-radius:var(--radius-1)}
+.rtab{position:relative;flex:none;width:30px;height:30px;padding:0;display:grid;place-items:center;cursor:pointer;border-width:1px;border-style:solid;border-radius:var(--radius-1)}
 .rtab > svg,.rtab > img{width:24px;height:24px}
 .rtab > .red{position:absolute;top:-2px;right:-2px}
 .rtab.empty{opacity:.45}
@@ -42,6 +42,7 @@ html.toast-page,html.toast-page body{background:transparent}
 .g-head .box{display:inline-grid;place-items:center;width:11px;height:11px;border-width:1px;border-style:solid;border-radius:2px;font-size:10px;line-height:1;flex:none;margin-right:2px}
 .list > div + .g-plain{margin-top:var(--sp-2);padding-top:var(--sp-2);border-top-width:1px;border-top-style:solid}
 .buddy{padding-left:22px}
+:root[data-skin] .chat-list .buddy{padding-left:11px}
 .b-line{display:flex;align-items:baseline;gap:5px;min-width:0}
 .b-line .b-nick{min-width:0}
 .b-st{flex:none;font-size:12px}
@@ -204,7 +205,7 @@ html.toast-page,html.toast-page body{background:transparent}
 .rz-nw{top:0;left:0;cursor:nwse-resize}.rz-se{bottom:0;right:0;cursor:nwse-resize}
 
 html.frame-native .titlebar,html.frame-native .rz{display:none}
-.login-pane{position:relative;flex:1;display:flex;align-items:flex-start;justify-content:center;padding:28px var(--sp-4) var(--sp-4);overflow:auto}
+.login-pane{position:relative;flex:1;display:flex;flex-direction:row;align-items:flex-start;justify-content:center;padding:28px var(--sp-4) var(--sp-4);overflow:auto}
 .login-pane.login-phone{align-items:center}
 .login-sky{display:none;position:absolute;left:0;right:0;top:0;height:300px;pointer-events:none;
   -webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent)}
