@@ -1,16 +1,3 @@
-// 冒煙探測「啟動設定現況修正檢查」（probe.launchSet，#1548 第 1 張）。test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-// 1. 各家 CLI 清單顯示偵測到的版本（以前後端沒給版本，永遠只寫「已安裝」）
-// 2. Claude 外掛只有一行狀態（#1548 第 2 張；#2923 起在「進階設定 → Claude」）：installed／no_claude／failed 各一個情境，畫面字照白話對照、
-//    沒有打勾框、失敗原因不外露。探測先走過去看完，再回到「啟動設定」做其餘檢查（截圖停在啟動設定）
-// 3. 每小時上限：顯示後端給的生效值（不是舊存檔的 maxPerHour）、底下有白話說明；用真的滑鼠與鍵盤打進超過 20 的值，存的是 maxPerHourSet:20（夾在 1～20）、
-//    不寫舊的 maxPerHour 與顯示用的生效值，而且白名單是空的時候
-//    不會把文字框裡的「建議資料夾」當成白名單存下去
-// 4. err 情境：存檔被拒絕時畫面上看得到原因
-// 6. 工作資料夾清單（#1548 ③）：一列一個資料夾＋「移除」、「＋ 加入資料夾…」、建議列「加入」；用真的滑鼠點，量得到按鈕靠右（窄版加入鈕也靠右）；
-//    加入／移除失敗時在清單下面用白話顯示；不再有文字框
-// 7. 工具狀態（#1548 ④）：每家一列「版本／最新版狀態／登入狀態」——已是最新版、有新版、暫時查不到；已登入、沒登入、登入狀態查不到各一個；
-//    status=fail 情境（後端查不到）全部寫「暫時查不到」、不出現「過期」；按「重新檢查」會用略過快取（force:true）再查一次
-// 5. 三區標題與順序（已安裝的工具／安全限制／進階）、CLI 清單每列名稱與版本分欄（量得到不重疊）
 import { AT_JS, CALLS_JS, LAUNCH_SET_BOX_JS, NO_LAUNCH_BOX_GUARD_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
 import { SINGLE_PANE_BELOW } from '../../../ui/lib/roster/merge.mjs'
 import { settingMe, storeWithMe } from '../smoke-me.mjs'
@@ -68,9 +55,17 @@ export const launchSetProbeSource = ({ err = false, mod = 'installed', status = 
   ${pollJs('waitFor', 60)}
   const sets = () => (globalThis.__smokeCalls || []).filter(c => c[0] === 'launch_prefs_set');
   const refused = () => (globalThis.__smokeMissing || []).filter(c => c === 'launch_prefs_set').length;   // err 情境：存檔被拒絕的次數
-  // 2. 外掛狀態（在「進階設定 → Claude」）：從設定清單走過去看，再回到「啟動設定」
   const catRow = catTitle => [...document.querySelectorAll('#app.win .cat-list button.guide-item, #app.win .nf-home .m-set-list .m-row-btn')].find(b => { const r = b.getBoundingClientRect(); return r.width > 0 && r.left >= -1 && r.right <= window.innerWidth + 1 && (b.querySelector('.b-nick, .m-row-tx b')?.textContent ?? '').trim() === catTitle });
-  const goCat = async catTitle => { document.querySelector('#app.win .ttab-settings, #app.win .m-tabs button[data-tab="me"]')?.click(); const row = await waitFor(() => catRow(catTitle)); row?.click(); return !!row };
+  const pagerSettled = () => [...document.querySelectorAll('#app.win .nsw-pager')].every(p => !p.getAnimations().length && (getComputedStyle(p).willChange === 'auto' || p.classList.contains('dragging')));
+  const goCat = async catTitle => {
+    document.querySelector('#app.win .ttab-settings, #app.win .m-tabs button[data-tab="me"]')?.click();
+    const row = await waitFor(() => catRow(catTitle));
+    if (!row) return false;
+    row.click();
+    await waitFor(() => document.querySelector('#app.win .nf-host') || !document.querySelector('#app.win .shell.narrow-frame'), 20);
+    await waitFor(pagerSettled, 30);
+    return true;
+  };
   if (!(await waitFor(() => document.querySelector('.launch-set')))) return { ok: false, why: '找不到啟動設定頁' };
   if (!(await goCat('進階設定'))) return { ok: false, why: '設定清單裡沒有「進階設定」' };
   const openClaude = await waitFor(() => document.querySelector('#app.win :is(.panel-pane, .nf-host) li[data-adv="claude"] button'));
@@ -86,7 +81,8 @@ export const launchSetProbeSource = ({ err = false, mod = 'installed', status = 
   ${NO_LAUNCH_BOX_GUARD_JS}
   // 0. 分區：兩個標題照順序出現，最下面不再有「進階」（#3821）
   const heads = [...box.querySelectorAll('.sec-h, summary')].filter(vis).map(e => e.textContent.trim());
-  if (heads.join('｜') !== '已安裝的工具｜安全限制') return { ok: false, why: '啟動設定的分區標題不對：' + heads.join('｜') };
+  if (heads.join('｜') !== '已安裝的工具') return { ok: false, why: '啟動設定的分區標題不對（#5998 安全限制搬到安全性頁）：' + heads.join('｜') };
+  if (box.querySelector('.launch-cwds, input[type="number"]')) return { ok: false, why: '資料夾與每小時上限已搬到安全性頁，啟動設定不該再有' };
   if (box.querySelector('section[aria-label="Claude 外掛"], section[aria-label="pi 與 ASN 互通"]')) return { ok: false, why: '外掛與互通已搬到進階設定，啟動設定不該再有' };
   // 1. 版本
   const rows = await waitFor(() => { const r = [...box.querySelectorAll('.launch-tools li')]; return r.length === 5 && r[0].textContent.includes('2.0.31') && r[0].querySelector('.launch-login') && r[0].querySelector('.launch-login').textContent.trim() !== '檢查中…' ? r : null });
@@ -124,14 +120,17 @@ export const launchSetProbeSource = ({ err = false, mod = 'installed', status = 
   await real({ click: at(rebtn) });
   if (!(await waitFor(() => st().length > s0 && st()[st().length - 1][1].force === true, 30))) return { ok: false, why: '按「重新檢查」沒有用略過快取（force:true）再查一次：' + JSON.stringify(st()) };
   }
+  if (!(await goCat('安全性'))) return { ok: false, why: '設定清單裡沒有「安全性」' };
+  const sec = await waitFor(() => [...document.querySelectorAll('.launch-set')].find(e => vis(e) && e.querySelector('.launch-cwds')));
+  if (!sec) return { ok: false, why: '安全性頁找不到資料夾與每小時上限' };
   // 3. 上限：顯示後端給的實際值、有說明
-  const input = [...box.querySelectorAll('input.set-input[type="number"]')].find(vis);
+  const input = [...sec.querySelectorAll('input.set-input[type="number"]')].find(vis);
   if (!input || input.value !== '3') return { ok: false, why: '上限要顯示後端給的生效值 3（不是舊存檔的 6）：' + (input && input.value) };
-  const note = box.querySelector('#set-note-launch-max');
-  if (!vis(note) || !note.textContent.includes('自己在這台電腦上開不受限制') || !box.textContent.includes('別的設備一小時最多替這台開')) return { ok: false, why: '上限的欄位文字或底下說明不對' };
-  if (box.querySelector('textarea')) return { ok: false, why: '工作資料夾不該再有可以自由打字的文字框' };
+  const note = sec.querySelector('#set-note-launch-max');
+  if (!vis(note) || !note.textContent.includes('自己在這台電腦上開不受限制') || !sec.textContent.includes('別的設備一小時最多替這台開')) return { ok: false, why: '上限的欄位文字或底下說明不對' };
+  if (sec.querySelector('textarea')) return { ok: false, why: '工作資料夾不該再有可以自由打字的文字框' };
   // 6a. 清單：兩列已加入的、一列建議；每列右邊有按鈕且靠右；加入鈕寬版靠左、窄版靠右
-  const cwdBox = box.querySelector('.launch-cwds');
+  const cwdBox = sec.querySelector('.launch-cwds');
   const cwdRows = () => [...cwdBox.querySelectorAll('.launch-cwd-list:not(.suggest) li')].filter(vis);
   const sugRows = () => [...cwdBox.querySelectorAll('.launch-cwd-list.suggest li')].filter(vis);
   const rows0 = cwdRows().map(l => l.querySelector('.launch-cwd-path').textContent.trim());
@@ -148,7 +147,7 @@ export const launchSetProbeSource = ({ err = false, mod = 'installed', status = 
   await real({ dblclick: at(input) });
   if (input !== document.activeElement) return { ok: false, why: '雙擊上限的輸入框沒有拿到焦點' };
   await real({ text: '50' });
-  await real({ click: at([...box.querySelectorAll('.sec-h')][1]) });   // 點「安全限制」標題讓輸入框失去焦點，送出 change
+  await real({ click: at(sec.closest('.asn-sec').querySelector('.asn-sec-title')) });
   if (want.err) {
     if (!(await waitFor(() => refused() > r0, 30))) return { ok: false, why: '改上限之後沒有嘗試存檔' };
   } else {
@@ -160,7 +159,7 @@ export const launchSetProbeSource = ({ err = false, mod = 'installed', status = 
     if ('maxPerHour' in p || 'maxPerHourEffective' in p) return { ok: false, why: '存檔不該再寫舊的 maxPerHour 或顯示用的生效值：' + JSON.stringify(Object.keys(p)) };
   }
   await sleep(300);
-  const errEl = [...box.querySelectorAll('.asn-status.k-fail')].find(e => vis(e) && e.textContent.includes('啟動設定沒有存成功'));
+  const errEl = [...sec.querySelectorAll('.asn-status.k-fail')].find(e => vis(e) && e.textContent.includes('啟動設定沒有存成功'));
   if (want.err && !errEl) return { ok: false, why: '存檔被拒絕時畫面上沒有說明' };
   if (!want.err && errEl) return { ok: false, why: '存檔成功卻顯示失敗：' + errEl.textContent };
   // 6b. 加入／移除（真的點）
