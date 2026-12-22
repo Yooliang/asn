@@ -25,20 +25,20 @@ export const FIXED_TABS = [
   { key: 'guide', label: '使用指引' },
   { key: 'settings', label: '設定' },
 ]
-// 舊版的頁籤鍵：「群組」併進「對話」（建立／加入群組在對話分頁最上面）
 const LEGACY_TABS = { groups: 'chats' }
-// 名單頁籤的鍵：舊存檔／設定若寫著已拿掉的頁籤（例如舊版的通知紀錄頁籤）或任何不認得的值，一律當沒有，退回名單第一頁；舊的「群組」換成「對話」
 export const normalizeTab = (key, validKeys = []) => (LEGACY_TABS[key] ?? (FIXED_TABS.some(t => t.key === key) || validKeys.includes(key) ? key : ''))
-// 目前的畫面屬於哪一個大分頁：使用指引在設定底下；其餘不是固定畫面的都是夥伴（某個設備頁籤）
 export const topOf = tab => (tab === 'guide' ? 'settings' : FIXED_TABS.some(t => t.key === tab) ? tab : 'partners')
-export const DEVICE_TAB_MAX = 6   // 設備頁籤超過 6 個時，第 6 個起收進「更多」
+export const DEVICE_TAB_MAX = 6
+export const RAIL_MIN_SLOTS = 2
+export const railSlots = ({ height, padding = 0, tabHeight, gap = 0 } = {}) => {
+  const h = Number(height), t = Number(tabHeight)
+  if (!(h > 0) || !(t > 0)) return DEVICE_TAB_MAX
+  return Math.max(RAIL_MIN_SLOTS, Math.floor((h - (Number(padding) || 0) + (Number(gap) || 0)) / (t + (Number(gap) || 0))))
+}
 export const MORE_KEY = 'more'
 
-// 名字後面的灰字狀態：線上不加
-// 狀態字來自 partner-status.mjs 的唯一對照表（要重新登入、額度用完、狀態不明也在這裡顯示）
 export const statusNote = status => (Object.prototype.hasOwnProperty.call(STATUS_NOTE, status) ? `(${STATUS_NOTE[status]})` : '')
 
-// 組標題（夥伴層級，不是設備層級：這裡數的是一位位夥伴，沒帶 status 的舊資料照舊當成線上，所以刻意保留「非離線」寫法，不用設備層級的在線白名單）：依狀態分的組只寫人數「線上 (3)」；其他組寫「名稱 (線上數/總數)」，線上＝非離線
 export function groupHeading(g) {
   const items = g?.items ?? []
   if (g?.kind === 'notice') return g.label
