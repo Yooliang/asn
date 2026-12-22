@@ -28,6 +28,19 @@ function specificity(sel) {
   const c = (s.match(/(^|[\s>+~])([a-z][\w-]*|E)/gi) ?? []).length
   return [0, b, c]
 }
+function block(css, head) {
+  const at = css.indexOf(head + '{')
+  if (at < 0) return null
+  let depth = 0
+  let i = at + head.length
+  for (; i < css.length; i++) {
+    if (css[i] === '{') depth++
+    else if (css[i] === '}' && --depth === 0) break
+  }
+  return { whole: css.slice(at, i + 1), body: css.slice(at + head.length + 1, i) }
+}
+const MEDIA = '@media (pointer:fine)'
+const SUPPORTS = '@supports (color:color-mix(in srgb,red 50%,transparent))'
 const gt = (x, y) => x[1] !== y[1] ? x[1] > y[1] : x[2] > y[2]
 
 const ALLOWED_HIDDEN = [
@@ -55,19 +68,23 @@ test('#5871 腳本與頁面也不另寫捲軸樣式（含 :style 的駝峰寫法
   assert.deepEqual(hits, [])
 })
 
-test('#5871 捲軸照設計稿：只在滑鼠這類精準指標套（手機不套）；沒有上下箭頭、軌道透明、寬 8px 圓角細滑塊；顏色取各外觀的 --muted，平常 35%、滑過 55%、拖動 75%，不支援 color-mix 時退回 --muted', () => {
+test('#5871 捲軸照設計稿：只在滑鼠這類精準指標套（手機不套）；沒有上下箭頭、軌道透明、寬 8px 圓角細滑塊；顏色取各外觀的 --muted，支援 color-mix 時平常 35%、滑過 55%、拖動 75%，不支援時整條用 --muted、不會變透明', () => {
   const css = stripCssComments(read(path.join(UI, SHEET)))
-  const media = css.match(/@media \(pointer:fine\)\{((?:[^{}]*\{[^{}]*\})*)\}/)
+  const media = block(css, MEDIA)
   assert.ok(media, '共用捲軸規則要包在 @media (pointer:fine) 裡')
-  const rules = scrollbarRules(media[1])
-  const bodyOf = part => rules.find(r => parts(r.sel).includes(part))?.body ?? ''
-  assert.equal(bodyOf('::-webkit-scrollbar'), 'width:8px;height:8px;background:transparent')
-  for (const p of ['::-webkit-scrollbar-track', '::-webkit-scrollbar-corner']) assert.equal(bodyOf(p), 'background:transparent', p)
-  assert.equal(bodyOf('::-webkit-scrollbar-button'), 'display:none')
-  const thumb = (p, n) => assert.match(bodyOf(p), new RegExp(`^background:var\\(--muted\\);background:color-mix\\(in srgb,var\\(--muted\\) ${n}%,transparent\\)`), p)
+  const mix = block(media.body, SUPPORTS)
+  assert.ok(mix, 'color-mix 的顏色要包在 @supports 裡，不支援的引擎才會留在 --muted')
+  const base = scrollbarRules(media.body.replace(mix.whole, ''))
+  const bodyOf = (rules, part) => rules.find(r => parts(r.sel).includes(part))?.body ?? ''
+  assert.equal(bodyOf(base, '::-webkit-scrollbar'), 'width:8px;height:8px;background:transparent')
+  for (const p of ['::-webkit-scrollbar-track', '::-webkit-scrollbar-corner']) assert.equal(bodyOf(base, p), 'background:transparent', p)
+  assert.equal(bodyOf(base, '::-webkit-scrollbar-button'), 'display:none')
+  assert.equal(bodyOf(base, '::-webkit-scrollbar-thumb'), 'background:var(--muted);border-radius:var(--radius-1)')
+  assert.doesNotMatch(media.body.replace(mix.whole, ''), /color-mix\(in srgb,var/, '@supports 外面不放 color-mix：含 var() 的宣告一律當合法，會蓋掉 --muted')
+  const tinted = scrollbarRules(mix.body)
+  const thumb = (p, n) => assert.equal(bodyOf(tinted, p), `background:color-mix(in srgb,var(--muted) ${n}%,transparent)`, p)
   thumb('::-webkit-scrollbar-thumb', 35); thumb('::-webkit-scrollbar-thumb:hover', 55); thumb('::-webkit-scrollbar-thumb:active', 75)
-  assert.match(bodyOf('::-webkit-scrollbar-thumb'), /border-radius:var\(--radius-1\)$/)
-  assert.equal(scrollbarRules(css.replace(media[0], '')).filter(r => isGlobal(r.sel)).length, 0, '共用規則都在 media 裡')
+  assert.equal(scrollbarRules(css.replace(media.whole, '')).filter(r => isGlobal(r.sel)).length, 0, '共用規則都在 media 裡')
 })
 
 test('#5871 不用標準的 scrollbar-color：Chromium 121 起有它就改用標準屬性，滑過、拖動變深就做不出來', () => {
@@ -76,8 +93,7 @@ test('#5871 不用標準的 scrollbar-color：Chromium 121 起有它就改用標
 
 test('#5871 原本藏捲軸的地方都蓋得過共用規則（含滑過、拖動）：同一個偽元素，每個狀態的優先度都要嚴格比共用的高，不靠寫在前後', () => {
   const css = stripCssComments(read(path.join(UI, SHEET)))
-  const media = css.match(/@media \(pointer:fine\)\{((?:[^{}]*\{[^{}]*\})*)\}/)
-  const globals = scrollbarRules(media[1]).flatMap(r => parts(r.sel))
+  const globals = scrollbarRules(block(css, MEDIA).body).flatMap(r => parts(r.sel))
   const hidden = cssFiles().flatMap(f => scrollbarRules(read(f))).filter(r => !isGlobal(r.sel)).flatMap(r => parts(r.sel))
   for (const g of globals) {
     const [pseudo, state = ''] = g.split(/(?=:hover|:active)/)
