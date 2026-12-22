@@ -212,9 +212,9 @@ test('#1763 R4c 夥伴操作框：改名的主要鈕與取消是共用按鈕，�
   noOldClasses(m)
 }))
 
-test('#1763 R4c 夥伴操作框：移除是危險鈕、不是主要鈕', using(PartnerOpDialog, { friend, op: 'remove', api: {} }, async m => {
+test('#1763 R4c 夥伴操作框：接手是危險鈕、不是主要鈕', using(PartnerOpDialog, { friend: { ...friend, entryKind: 'process', engine: 'pi', agent: 'pi #303（前景）', nick: 'pi #303（前景）' }, op: 'handover', api: {} }, async m => {
   const ok = buttons(m)[1]
-  assert.equal(ok.textContent.trim(), '移除')
+  assert.equal(ok.textContent.trim(), '接手')
   assert.ok(ok.classList.contains('st-danger'))
   assert.ok(!ok.classList.contains('lv-primary'))
   assert.ok(box(m).querySelector('p.asn-lead')?.textContent.trim(), '操作框的開頭那句是主句')
