@@ -5,18 +5,18 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadsKitCss } from '../helpers/kit-css-load.mjs'
 import { sheetLive } from '../helpers/sheet-live-2105.mjs'
-import { RADIUS_TOKENS, decodeLooseEntities, hasImport, kitScopeDefs, radiusDefinitions, radiusVarRefs, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'
+import { RADIUS_TOKENS, decodeLooseEntities, hasImport, kitScopeDefs, makeIndirectDefs, radiusDefinitions, radiusVarRefs, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'
 import { boundNames, cssUnescape, lexJs, stripCodeComments } from '../helpers/js-import-guard-2105.mjs'
-import { TOKENS as SP_TOKENS, makeIndirectDefs, maskCommentsAndStrings, stripCssComments, propertyInitialValues, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
+import { TOKENS as SP_TOKENS, maskCommentsAndStrings, stripCssComments, propertyInitialValues, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { decodePct } from '../helpers/const-fold-2105.mjs'
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
-const SCANNER_IMPORT = "import { RADIUS_TOKENS, decodeLooseEntities, hasImport, kitScopeDefs, radiusDefinitions, radiusVarRefs, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'"
+const SCANNER_IMPORT = "import { RADIUS_TOKENS, decodeLooseEntities, hasImport, kitScopeDefs, makeIndirectDefs, radiusDefinitions, radiusVarRefs, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
 const GUARD_IMPORT = "import { boundNames, cssUnescape, lexJs, stripCodeComments } from '../helpers/js-import-guard-2105.mjs'"
-const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, makeIndirectDefs, maskCommentsAndStrings, stripCssComments, propertyInitialValues, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"; const FOLD_IMPORT = "import { decodePct } from '../helpers/const-fold-2105.mjs'"
+const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, maskCommentsAndStrings, stripCssComments, propertyInitialValues, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"; const FOLD_IMPORT = "import { decodePct } from '../helpers/const-fold-2105.mjs'"
 const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT, FOLD_IMPORT])
-const BANNED_NAMES = Object.freeze(['RADIUS_TOKENS', 'scanRadius', 'radiusDefinitions', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'lexJs', 'stripJsComments', 'stripCodeComments', 'stripLineComments', 'stripHtmlComments', 'cssUnescape', 'scan', 'declsOf', 'radiusDecls', 'maskCommentsAndStrings', 'makeIndirectDefs', 'stripCssComments', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'RADIUS_NAME', 'TOKEN_NAME', 'RADIUS_VAR', 'SP_NAME', 'kitScopeDefs', 'decodePct', 'radiusVarRefs', 'hasImport', 'decodeLooseEntities', 'LOOSE_ENTITIES'])
+const BANNED_NAMES = Object.freeze(['RADIUS_TOKENS', 'scanRadius', 'radiusDefinitions', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'lexJs', 'stripJsComments', 'stripCodeComments', 'stripLineComments', 'stripHtmlComments', 'cssUnescape', 'scan', 'declsOf', 'radiusDecls', 'maskCommentsAndStrings', 'stripCssComments', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'RADIUS_NAME', 'TOKEN_NAME', 'RADIUS_VAR', 'SP_NAME', 'kitScopeDefs', 'decodePct', 'radiusVarRefs', 'hasImport', 'decodeLooseEntities', 'LOOSE_ENTITIES', 'makeIndirectDefs'])
 const importViolations = source => {
   const { masked, tokens } = lexJs(source), maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
   const skeleton = line => line.replace(/'[^']*'/, m => "'" + ' '.repeat(m.length - 2) + "'"), exactLines = new Set()

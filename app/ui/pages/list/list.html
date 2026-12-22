@@ -82,8 +82,8 @@
       </button>
     </nav>
     <div class="body" :class="{ 'nf-on': fourthViewing }">
-      <nav class="rail" role="tablist" aria-label="設備頁籤" v-if="paneOnly === '' && isDevice && skin !== 'line' && dimTab !== 'none'">
-        <button v-for="d in dev.visible" :key="d.key" class="rtab dev" :class="{ on: tab === d.key, empty: d.empty, 'dev-dragging': deviceDrag === d.key, 'dev-drop-before': deviceDrop.over === d.key && !deviceDrop.after, 'dev-drop-after': deviceDrop.over === d.key && deviceDrop.after }" role="tab" :aria-selected="tab === d.key" :title="dimTab === 'device' && d.key !== selfNode ? d.label + '（可拖曳排序，或按 Alt+上／下）' : d.label" :aria-label="d.label" :data-dev="dimTab === 'device' ? d.key : null" :draggable="dimTab === 'device' && d.key !== selfNode" @click="tab = d.key" @dragstart="onDeviceDragStart(d.key, $event)" @dragover="dimTab === 'device' && onDeviceDragOver(d.key, $event)" @drop="dimTab === 'device' && onDeviceDrop(d.key, $event)" @dragend="clearDeviceDrag" @keydown="onDeviceTabKey(d.key, $event)">
+      <nav class="rail" ref="rail" role="tablist" aria-label="設備頁籤" v-if="paneOnly === '' && isDevice && skin !== 'line' && dimTab !== 'none'">
+        <button v-for="d in dev.visible" :key="d.key" class="rtab dev" :class="{ on: tab === d.key, empty: d.empty, 'dev-dragging': deviceDrag === d.key, 'dev-drop-before': deviceDrop.over === d.key && !deviceDrop.after, 'dev-drop-after': deviceDrop.over === d.key && deviceDrop.after }" role="tab" :aria-selected="tab === d.key" :title="dimTab === 'device' && d.key !== selfNode ? d.label + '（可拖曳排序，或按 Alt+上／下）' : d.label" :aria-label="d.label" :data-dev="dimTab === 'device' ? d.key : null" @click="tab = d.key" @click.capture="deviceSort.swallowClick($event)" @pointerdown="deviceSort.down(d.key, $event)" @pointermove="deviceSort.move($event)" @pointerup="deviceSort.up($event)" @pointercancel="deviceSort.cancel()" @keydown="onDeviceTabKey(d.key, $event)">
           <img v-if="dimTab === 'device' && d.key === selfNode" src="../../img/logo.svg" alt="">
           <img v-else-if="dimTab === 'engine' && d.vendorKey === 'asn'" src="../../img/logo.svg" alt="">
           <span v-else-if="dimTab === 'engine' && d.vendorKey" class="rtab-vendor" v-html="vendorIcon(d.vendorKey)"></span>
@@ -225,7 +225,7 @@
         </section>
         <asn-notice-feed-list v-if="tab === 'notice' && paneOnly === ''" v-model:cat="noticeView.cat" :cats="NOTICE_CATS" :rows="noticeShown" :unread-count="noticeUnreadN" :sel-key="ui.mode === 'merged' && ui.active === NOTICE_TAB ? noticeView.sel : ''" @open="openNoticeRow" @mark-all="markAllNotices">
             <template v-if="noticeView.cat === 'all'"><asn-notice-list :rows="localNotices" :confirm="localConfirm" @action="actLocalNotice" @dismiss="dismissLocalNotice" @yes="confirmLocalNotice" @no="cancelLocalNotice"></asn-notice-list></template>
-            <div class="empty-list" v-if="!noticeShown.length && !(noticeView.cat === 'all' && localNotices.length)">{{ noticeAll.length || localNotices.length ? '這一類目前沒有通知。' : '目前沒有通知。' }}</div>
+            <div class="empty-list" v-if="!noticeShown.length && !(noticeView.cat === 'all' && localNotices.length)">{{ noticeListAll.length || localNotices.length ? '這一類目前沒有通知。' : '目前沒有通知。' }}</div>
         </asn-notice-feed-list>
         </section>
       </div>
@@ -249,7 +249,7 @@
     <div class="tabbar" role="tablist" v-if="!narrow.friend && paneOnly !== 'list'" aria-label="開著的對話">
       <button class="pane-back" type="button" v-if="paneOnly === 'chat'" :aria-label="ui.active === NOTICE_TAB ? '返回通知' : '返回名單'" :title="ui.active === NOTICE_TAB ? '返回通知' : '返回名單'" @click="backToList"><span aria-hidden="true">‹</span> {{ ui.active === NOTICE_TAB ? '通知' : '名單' }}</button>
       <div class="ctab home" v-if="!tabItems.length" :class="{ on: view === 'home' }" role="tab" :aria-selected="view === 'home'"><img src="../../img/logo.svg" alt="" width="14" height="14"><span class="ctab-name">開始</span></div>
-      <div v-for="t in tabItems" :key="t.id" class="ctab" draggable="true" :class="[{ on: view === 'chat' && t.id === ui.active, pinned: isChatTabPinned(t.id), 'panel-tab': t.panel }, tabDragClass(t.id)]" role="tab" :aria-selected="view === 'chat' && t.id === ui.active" :title="plain(t.nick)" :aria-label="plain(t.nick)" @click="activateTab(t.id)" v-bind="chatTabPressOf(t.id)" @auxclick.middle.prevent="!isChatTabPinned(t.id) && closeChatTab(t.id)" @dragstart="onTabDragStart(t.id, $event)" @dragend="onTabDragEnd" @dragover="onTabDragOver(t.id, $event)" @drop="onTabDrop(t.id, $event)">
+      <div v-for="t in tabItems" :key="t.id" class="ctab" :data-tab="t.id" :class="[{ on: view === 'chat' && t.id === ui.active, pinned: isChatTabPinned(t.id), 'panel-tab': t.panel }, tabDragClass(t.id)]" role="tab" :aria-selected="view === 'chat' && t.id === ui.active" :title="plain(t.nick)" :aria-label="plain(t.nick)" @click="activateTab(t.id)" v-bind="chatTabPressOf(t.id)" @auxclick.middle.prevent="!isChatTabPinned(t.id) && closeChatTab(t.id)" @click.capture="tabSort.swallowClick($event)" @pointerdown="tabSort.down(t.id, $event)" @pointermove="tabSort.move($event)" @pointerup="tabSort.up($event)" @pointercancel="tabSort.cancel()">
         <template v-if="isChatTabPinned(t.id)">
           <asn-avatar class="pin-av" :src="avOf(t)" :friend="!t.panel &amp;&amp; !t.room ? t : null" :status="t.status"></asn-avatar>
         </template>
@@ -314,7 +314,7 @@
           </template>
         </div>
       </template>
-      <asn-notice-detail v-if="view === 'chat' && ui.active === NOTICE_TAB" :row="noticeSelRow" :empty-text="noticeAll.length ? '從左邊選一則通知。' : '目前沒有通知。'" @go="goNotice"></asn-notice-detail>
+      <asn-notice-detail v-if="view === 'chat' && ui.active === NOTICE_TAB" :row="noticeSelRow" :empty-text="noticeListAll.length ? '從左邊選一則通知。' : '目前沒有通知。'" @go="goNotice"></asn-notice-detail>
       <div class="pane home-pane" v-if="view === 'home' && ads.length">
         <div class="hero" role="region" aria-label="宣傳" aria-roledescription="輪播">
           <section v-for="(a, i) in ads" :key="a.key" v-show="i === adI" class="hero-slide" :style="{ '--h': a.hue }" :aria-label="a.title + '：' + a.sub">

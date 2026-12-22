@@ -1,5 +1,6 @@
-import { NOTICE_CATS, NOTICE_CAT_ALL, NOTICE_LABEL, isNoticeFriend } from '../lib/notice/notice.mjs'
+import { NOTICE_CATS, NOTICE_CAT_ALL, NOTICE_LABEL, isNoticeFriend, noticeFriend } from '../lib/notice/notice.mjs'
 import { createFirstSeen, filterNoticeFeed, noticeFeed } from '../lib/notice/notice-feed.mjs'
+import { contextMessages } from '../lib/notice/notice-context.mjs'
 import { AsnNoticeFeedList } from './notice-feed-list.mjs'
 import { claudeLoginLostEither, claudeQuotaOutFromRoster } from '../lib/account/account-roster.mjs'
 import { chatStateIn } from '../lib/notice/ask-box.mjs'
@@ -44,14 +45,15 @@ export const AsnNoticePage = {
   <div class="m-scroll" v-else><div class="empty-list">還沒有通知。</div></div>`,
 }
 
-export function useNarrowNotice({ paneOnly, tab, fourthViewing, friends, log, locals = null, devices, roster, unread, markAllRead, refreshRoster, caps, screen = null, replaceState = null, refreshReplace = null }) {
+export function useNarrowNotice({ paneOnly, tab, fourthViewing, friends, log, locals = null, context = null, devices, roster, unread, markAllRead, refreshRoster, caps, screen = null, replaceState = null, refreshReplace = null }) {
   if (typeof caps?.touchKeyboard !== 'boolean') throw new Error('useNarrowNotice 需要 caps.touchKeyboard（能力表沒傳到，通知頁對話的 Enter 行為不能用猜的）')
   const { computed, watch } = globalThis.Vue
   const shown = computed(() => paneOnly.value === 'list' && !fourthViewing.value && tab.value === 'notice')
-  const chat = computed(() => friends.value.find(isNoticeFriend) ?? null)
+  const chat = computed(() => friends.value.find(isNoticeFriend) ?? (contextMessages(context?.value ?? []).length ? noticeFriend() : null))
   const firstSeen = createFirstSeen()
   const feed = computed(() => noticeFeed(log.value, {
     locals: locals?.value ?? [], firstSeen, now: Date.now(),
+    context: context?.value ?? [],
     goOpts: {
       loginLost: node => claudeLoginLostEither(devices.value, roster.value, node),
       quotaOut: (node, since) => claudeQuotaOutFromRoster(roster.value, node, { since }),
