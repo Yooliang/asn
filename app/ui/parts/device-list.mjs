@@ -9,11 +9,11 @@ export const AsnDeviceRow = {
   name: 'AsnDeviceRow',
   components: { AsnButton, FpMark },
   props: {
-    d: { type: Object, required: true },                                       // 一台設備（device-state 算出來的一列：key、label、self、online、hidden、reportTag、phone）
-    layout: { type: String, default: 'split' },                                // split＝電腦、stack＝手機（填別的值一律當 split）
-    drag: { type: Object, default: () => ({ key: '', over: '', after: false }) }, // 拖曳中的狀態（殼算：key＝被拖的、over＝停在哪一列上、after＝放在它後面）
-    line: { type: String, default: '' },                                       // 第二行（殼傳 deviceRowLine(d)）
-    fp: { type: Object, default: null },                                       // 指紋小圖示 { kind, label }；沒有就不畫
+    d: { type: Object, required: true },
+    layout: { type: String, default: 'split' },
+    drag: { type: Object, default: () => ({ key: '', over: '', after: false }) },
+    line: { type: String, default: '' },
+    fp: { type: Object, default: null },
     blocked: { type: Boolean, default: false },
     blockedText: { type: String, default: '' },
   },
@@ -50,13 +50,13 @@ export const AsnDeviceList = {
   name: 'AsnDeviceList',
   components: { AsnButton, AsnDeviceRow },
   props: {
-    devs: { type: Array, default: () => [] },                                  // 要列出的設備（殼算：visibleRows，含已隱藏、不含永久移除）
+    devs: { type: Array, default: () => [] },
     layout: { type: String, default: 'split' },
     drag: { type: Object, default: () => ({ key: '', over: '', after: false }) },
-    removed: { type: Object, default: () => ({ count: 0, items: [] }) },       // 已永久移除的設備（殼算：removedDevices）：items 每筆 { key, label, firstSeen, kind: 'restore'｜其他, peer }
-    rowLine: { type: Function, default: () => '' },                            // d → 第二行字
-    fpOf: { type: Function, default: () => null },                             // d → { kind, label }｜null
-    blockedOf: { type: Function, default: () => false },                       // d → 是否被擋下
+    removed: { type: Object, default: () => ({ count: 0, items: [] }) },
+    rowLine: { type: Function, default: () => '' },
+    fpOf: { type: Function, default: () => null },
+    blockedOf: { type: Function, default: () => false },
     blockedText: { type: String, default: '' },
     forgetBusy: { type: Boolean, default: false },
     forgetNote: { type: String, default: null },
