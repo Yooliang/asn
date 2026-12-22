@@ -225,7 +225,7 @@
         </section>
         <asn-notice-feed-list v-if="tab === 'notice' && paneOnly === ''" v-model:cat="noticeView.cat" :cats="NOTICE_CATS" :rows="noticeShown" :unread-count="noticeUnreadN" :sel-key="ui.mode === 'merged' && ui.active === NOTICE_TAB ? noticeView.sel : ''" @open="openNoticeRow" @mark-all="markAllNotices">
             <template v-if="noticeView.cat === 'all'"><asn-notice-list :rows="localNotices" :confirm="localConfirm" @action="actLocalNotice" @dismiss="dismissLocalNotice" @yes="confirmLocalNotice" @no="cancelLocalNotice"></asn-notice-list></template>
-            <div class="empty-list" v-if="!noticeShown.length && !(noticeView.cat === 'all' && localNotices.length)">{{ noticeAll.length || localNotices.length ? '這一類目前沒有通知。' : '目前沒有通知。' }}</div>
+            <div class="empty-list" v-if="!noticeShown.length && !(noticeView.cat === 'all' && localNotices.length)">{{ noticeListAll.length || localNotices.length ? '這一類目前沒有通知。' : '目前沒有通知。' }}</div>
         </asn-notice-feed-list>
         </section>
       </div>
@@ -314,7 +314,7 @@
           </template>
         </div>
       </template>
-      <asn-notice-detail v-if="view === 'chat' && ui.active === NOTICE_TAB" :row="noticeSelRow" :empty-text="noticeAll.length ? '從左邊選一則通知。' : '目前沒有通知。'" @go="goNotice"></asn-notice-detail>
+      <asn-notice-detail v-if="view === 'chat' && ui.active === NOTICE_TAB" :row="noticeSelRow" :empty-text="noticeListAll.length ? '從左邊選一則通知。' : '目前沒有通知。'" @go="goNotice"></asn-notice-detail>
       <div class="pane home-pane" v-if="view === 'home' && ads.length">
         <div class="hero" role="region" aria-label="宣傳" aria-roledescription="輪播">
           <section v-for="(a, i) in ads" :key="a.key" v-show="i === adI" class="hero-slide" :style="{ '--h': a.hue }" :aria-label="a.title + '：' + a.sub">
