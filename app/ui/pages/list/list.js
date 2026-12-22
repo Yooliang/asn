@@ -48,7 +48,7 @@ import { CLOSE_CHOICES, CLOSE_LABEL, FRAMES, FRAME_LABEL, notifyWith } from '../
 import { entryLabel } from '../../lib/term/term-chat.mjs'
 import { usageAccountOf } from '../../lib/usage/usage-account.mjs'
 import {
-  RESIZE_DIRS, authApi, cliLoginApi, mobileAskApi, mobileSetupApi, cloudApi, ctl, emit, invoke, linkApi, resizeFrom, shellApi,
+  RESIZE_DIRS, authApi, cliLoginApi, mobileAskApi, cloudApi, ctl, emit, invoke, linkApi, resizeFrom, shellApi,
   shotApi, store, termViewApi, usageApi
 } from '../../lib/core/tauri.mjs'
 import { useNarrowSettings } from '../../lib/roster/narrow-settings-view.mjs'
@@ -57,7 +57,6 @@ import { AsnCloudClaim } from '../../parts/cloud-claim.mjs'
 import { AsnLeaveAsk } from '../../parts/leave-ask.mjs'
 import { AsnNarrowAsks } from '../../parts/narrow-asks.mjs'
 import { AsnPeerVerify } from '../../parts/known-peers.mjs'
-import { knownPeers, makeDeskPeerVerify } from '../../lib/mobile/mobile-known-peers.mjs'
 import { createCloudClaim } from '../../lib/account/cloud-claim.mjs'
 import { AsnAcctTabs, AsnSettingHome } from '../../parts/setting-home.mjs'
 import { AsnPageHead } from '../../parts/page-head.mjs'
@@ -106,13 +105,15 @@ import { createApp, reactive, ref, computed, watch, nextTick } from './boot.mjs'
 import {
   CONN_LABEL, autoAddClaude, autoCheck, autostart, bridge, browserNotify, checkUpdate, closeTo,
   devPrefs, frame, guard, info, installUpdate, isChatPinned, me,
-  notifyPrefs, nowPlaying, releases, reloadReleases, savedMe, showNowPlaying, skin, trayOk, upd, updateFeed
+  notifyPrefs, nowPlaying, releases, reloadReleases, savedMe, showNowPlaying, skin, trayOk, uiScale, upd, updateFeed
 } from './startup-prefs.mjs'
 import { createPhonePush } from './phone-push.mjs'
 import { createPhoneVibrate } from './phone-vibrate.mjs'
 import { createPhonePlay } from './phone-play.mjs'
 import { accountAuthApi, phoneUsageApi, photoApi } from './ops-transport.mjs'
 import { chatBarApi, opDialogApi, phoneBarApi, piLocalApi } from './ops-transport.mjs'
+import { narrowPeerVerifyApi, peerVerifyApi } from './ops-transport.mjs'
+import { remoteSetupApi } from './ops-transport.mjs'
 import {
   asnBadge, asnMap, avOf, avatars, behindLatest, beingViewed, cloudOnline, conn,connWhy, core, dims, dismissNotSaved, dismissReloginBar,
   askLocalNotice, cancelLocalNotice, confirmLocalNotice, dismissLocalNotice, friends, goLogin, hub, loadOlder, localConfirm, localNotices, logs, wideLogs, lookNow, meAv, mineViewApi, nodeNames, openedRooms,
@@ -219,7 +220,7 @@ const app = createApp({
     const {
       tab, moreOpen, stepAd, jumpAd, query, collapsed, dev, isDevice, top, moreWrap, goTop, chatQuery,
       chatRows, chatRowsPinned, chatsUnreadN, partnersUnread, moreOn, moreUnreadN, onlyView, onlyOptions, shown, partnerGroups, emptyText, openAd,
-      avBusy, avMsg, avFile, selfHasUpload, say, avMenu, pickAvatar, uploadPicked, removeAvatar, setFrame, setCloseTo,
+      avBusy, avMsg, avFile, selfHasUpload, say, avMenu, pickAvatar, uploadPicked, removeAvatar, setFrame, setUiScale, setCloseTo,
       setGuard, resumeGuard, setAutostart, setBridgeRemoteLaunch, setBridgeAutoResume, setBridgeCompact,
       setBridgeTermServer, retryBridgeTermFetch, setBridgePermPhone, setBridgeMobileView,
       setBridgeScreenWatch, setBridgeUnaddressed, takeoverBridge, panelGuide
@@ -299,13 +300,13 @@ const app = createApp({
     const { dev: wideDev, shown: wideDeviceShown } = useWideDevice({ ui, paneOnly, view, deviceTree: computed(() => withCloudKeys(deviceTree.value, cloudClaim)), tabId: panelTabId('setting'), catOf: () => normalizeCatKey(ui.panel.setting) })
     setWideDevicePick(node => { if (paneOnly.value === '') wideDev.value = node })
     const narrowAsks = reactive(useNarrowAsks({
-      reactive, enabled: () => isPhone, drawerEnabled: () => accountAuthApi?.supported?.() === true, askApi: mobileAskApi, accountAuth: accountAuthApi, verifyApi: isPhone ? knownPeers : makeDeskPeerVerify(),
+      reactive, enabled: () => isPhone, drawerEnabled: () => accountAuthApi?.supported?.() === true, askApi: mobileAskApi, accountAuth: accountAuthApi, verifyApi: peerVerifyApi,
       openLink: linkApi.openLink, notify: pageResult, readClipboard: () => navigator.clipboard.readText(), signedIn: () => reloginBar.signedIn, visible: () => listScreen.visible(),
       deviceName: node => deviceNameOf(node, { nodeNames: nodeNames.value, friends: friends.value }), bellTaps, onAuthorized: ({ node, account, healthy }) => { if (!healthy) authPending.start(node, account); void accounts.refreshRoster(); void accounts.loadReports([node]) },
       sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate }, onVisible: fn => listScreen.onVisibility(fn),
     }))
     const narrowAccountAuth = Object.freeze({ ...accountAuthApi, authorize: pick => narrowAsks.openRelogin(pick) })
-    const narrowRemoteCli = isPhone ? createRemoteCli({ api: mobileSetupApi, reactive, openLink: linkApi.openLink, screen: listScreen }) : null
+    const narrowRemoteCli = remoteSetupApi ? createRemoteCli({ api: remoteSetupApi, reactive, openLink: linkApi.openLink, screen: listScreen }) : null
     const narrow = reactive(useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox: deskAsk.askBox, paneOf: deskAsk.paneOf, opsCtx: buddyOpsCtx, refreshOpsCtx, runOp: openPartnerOpFor, openGroup: openGroupMenu, voice: readAloud, caps, isPhone, sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate }, extraPhoneCss: () => paneOnly.value !== '', deviceCss: () => isPhone || wideDeviceShown.value,dict: phoneDict, call: phoneCall, barApi: phoneBarApi, open: openChat, selfNode: () => info.node }))
     core.on('notify', n => { if (n.shake) narrow.shakeFor(n.friend.id) })
     core.on('notify', narrow.onNotice)
@@ -344,7 +345,7 @@ const app = createApp({
       nowPlaying: { on: showNowPlaying.value, current: nowPlaying.value },
       status: me.status, psm: me.psm, hasUpload: selfHasUpload.value, avBusy: avBusy.value, avMsg: avMsg.value,
       avSelf: selfSeed(info.node, info.window_name), avMates: sampleSeeds(friends.value),
-      notify: phoneVibrate ? { ...notifyPrefs.value, ...phoneVibrate.values() } : notifyPrefs.value, skin: skin.value, frame: frame.value, mode: ui.mode, dpMode: ui.dpMode, toolbar: ui.toolbar, bubble: ui.bubble,
+      notify: phoneVibrate ? { ...notifyPrefs.value, ...phoneVibrate.values() } : notifyPrefs.value, skin: skin.value, frame: frame.value, uiScale: uiScale.value, mode: ui.mode, dpMode: ui.dpMode, toolbar: ui.toolbar, bubble: ui.bubble,
       tabDim: dims.tabDim, groupDim: dims.groupDim, groupPicked: dims.groupPicked === true, groupOrder: dims.groupOrder ?? [], sortBy: normalizeSortBy(dims.sortBy),
       voice: caps.shellVoice ? phoneVoice.view() : { cfg: { tts_voice: voiceCfg.tts_voice, tts_auto: voiceCfg.tts_auto, stt_lang: voiceCfg.stt_lang, stt_model: voiceCfg.stt_model }, enabled: ttsVoices.value.enabled, voices: ttsVoices.value.voices, sttReady: Boolean(sttSt.value?.ready), installBusy: voice.state.install.busy, note: voice.state.install.text || voiceMsg.value, sttHelp: sttText.value },
       taskMgr: taskMgr.view(),
@@ -381,6 +382,7 @@ const app = createApp({
         case 'me-status': if (Object.hasOwn(MY_STATUS_OPTIONS, value)) me.status = value; break
         case 'me-psm': me.psm = typeof value === 'string' ? value.slice(0, 60) : me.psm; break
         case 'frame': await setFrame(value); break
+        case 'uiScale': await setUiScale(value); break
         case 'mode': await setMode(value); break
         case 'dpMode': ui.dpMode = normalizeDpMode(value); break
         case 'toolbar': ui.toolbar = TOOLBARS.includes(value) ? value : ui.toolbar; break
@@ -508,7 +510,7 @@ const app = createApp({
     }))
     watch(() => caps.shellVoice && (narrowSet.panel?.catKey === 'notify' || normalizeCatKey(ui.panel.setting) === 'notify'), on => { if (on) void phoneVoice.load() }, { immediate: true })
     document.addEventListener('visibilitychange', () => { if (caps.shellVoice && document.visibilityState === 'visible') phoneVoice.refreshMic() })
-    const peerVerify = useNarrowPeerVerify({ isPhone, reactive, watch, panel: () => peerVerifyPanel({ paneOnly: paneOnly.value, view: view.value, active: ui.active, tabId: panelTabId('setting'), cat: normalizeCatKey(ui.panel.setting), dev: wideDev.value, narrowPanel: narrowSet.panel }), sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate } })
+    const peerVerify = useNarrowPeerVerify({ api: narrowPeerVerifyApi, reactive, watch, panel: () => peerVerifyPanel({ paneOnly: paneOnly.value, view: view.value, active: ui.active, tabId: panelTabId('setting'), cat: normalizeCatKey(ui.panel.setting), dev: wideDev.value, narrowPanel: narrowSet.panel }), sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate } })
     const narrowDevice = useDevicePane({ panel: computed(() => narrowSet.panel), viewing: fourthViewing, deviceTree, openChat, rel: releases, feed: updateFeed, loadRel: reloadReleases, playView: phonePlay.view, openPlay: phonePlay.open })
     const wideDevice = useDevicePane({ panel: computed(() => ({ catKey: 'devices', dev: wideDev.value })), viewing: wideDeviceShown, deviceTree, openChat, rel: releases, feed: updateFeed, loadRel: reloadReleases, playView: phonePlay.view, openPlay: phonePlay.open })
     watch(() => narrowSet.panel?.catKey, k => { if (k) settingShown(k) })

@@ -1,9 +1,4 @@
-// #1853 設定值清單（docs/設定值清單.md）的守門測試。
-// 清單要列出「電腦設定頁會送出的每個指令」「手機偏好的每個鍵」「設定頁的每個分類」；
-// 這裡的標準答案一律從程式來源直接取得（import 或讀原始碼），不在測試裡手抄一份鍵名：
-// 新增設定沒登記就變紅；清單裡寫了程式已經沒有的也變紅；預設值欄跟程式對不上也變紅；
-// 「誰會讀它」的錨點（檔案＋一段程式內容）在檔案裡找不到也變紅；平台欄空白或「無」沒寫原因也變紅。
-// 檢查核心在 settings-list-check.mjs（純函式）；本檔下半段是「還原驗證」：把清單故意改壞，確認每一種都會報錯。
+import { UI_SCALE_LABEL, normalizeUiScale } from '../../ui/lib/settings/ui-scale.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'; import { jsSource } from '../helpers/js-module.mjs'
@@ -66,6 +61,7 @@ const defaults = () => {
     { token: 'skin', includes: [SKIN_LABEL[DEFAULT_SKIN]] },
     { token: 'avatar-style',startsWith: avatarStyleOf(undefined).name },
     { token: 'frame', includes: [FRAME_LABEL[normalizeFrame(undefined)]] },
+    { token: 'uiScale', includes: [UI_SCALE_LABEL[normalizeUiScale(undefined)]] },
     { token: 'closeTo', includes: [CLOSE_LABEL[normalizeClose(undefined)]] },
     { token: 'mode', includes: [MODE_LABEL[normalizeMode(undefined)]] },
     { token: 'dpMode', includes: [DP_LABEL[DEFAULT_LOOK.dpMode]] },
