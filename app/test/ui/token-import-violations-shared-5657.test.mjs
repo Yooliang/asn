@@ -8,7 +8,7 @@ import { boundNames, lexJs, makeImportViolations } from '../helpers/js-import-gu
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
 
-test('#5657 makeImportViolations 共用出口：與兩支守門原本地定義等價的判定', () => {
+test('#5657 makeImportViolations 共用出口：與四支 font 及 radius launch-stage／spacing style-settings 原本地定義等價、嚴格變體 ownDefs 判定不弱化', () => {
   const exact = "import { boundNames, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'"
   const check = makeImportViolations([exact], ['boundNames', 'makeImportViolations'])
   assert.deepEqual(check(exact + '\nconst x = 1\n'), [])
@@ -23,12 +23,14 @@ test('#5657 makeImportViolations 共用出口：與兩支守門原本地定義�
   assert.deepEqual(own(exact + '\nconst referencesStyleSettings = evil\n'), ['local redefinition: referencesStyleSettings'])
 })
 
-test('#5657 已遷兩支守門走共用 makeImportViolations、本地定義不再存在', () => {
-  for (const name of ['token-radius-launch-stage-2105', 'token-spacing-style-settings-2105']) {
+test('#5657 已遷四支 font 與 radius launch-stage／spacing style-settings 守門走共用 makeImportViolations、本地定義不再存在', () => {
+  for (const name of ['token-font-chat-media-2105', 'token-font-mobile-css-2105', 'token-font-mobile-page-2105', 'token-font-update-panel-2105', 'token-radius-launch-stage-2105', 'token-spacing-style-settings-2105']) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = splitLines(source)
     const importLine = lines.find(line => /^import \{[^}]*\bmakeImportViolations(?!\s+as\b)[^}]*\} from '\.\.\/helpers\/js-import-guard-2105\.mjs'$/.test(line))
     assert.ok(importLine, name + ' 要有一行真匯入從 js-import-guard helper 匯入 makeImportViolations')
+    const names = importLine.slice(importLine.indexOf('{') + 1, importLine.indexOf('}')).split(',').map(part => part.trim())
+    assert.ok(names.includes('makeImportViolations'), name + ' 匯入清單要有裸名 makeImportViolations、不准別名頂替')
     const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
     assert.ok(bannedLine && bannedLine.includes("'makeImportViolations'"), name + ' 的 BANNED_NAMES 那行要釘住 makeImportViolations')
     const rest = lines.filter(line => line !== importLine).join('\n')
@@ -38,5 +40,6 @@ test('#5657 已遷兩支守門走共用 makeImportViolations、本地定義不�
     assert.equal(lines.filter(line => line === factoryLine).length, 1, name + ' 工廠定義恰一行')
     const restWithoutFactory = lines.filter(line => line !== importLine && line !== factoryLine).join('\n')
     assert.ok(!boundNames(lexJs(restWithoutFactory).tokens).has('importViolations'), name + ' 不得在工廠行之外綁定 importViolations')
+    assert.ok(!lines.some(line => /^const importViolations = (?!makeImportViolations\(EXACT_IMPORTS, BANNED_NAMES(?:,|\)))/.test(line)), name + ' 不得有本地 importViolations 本體')
   }
 })
