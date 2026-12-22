@@ -64,7 +64,7 @@ const ERROR_TEXT: Record<string, string> = {
   perm_web_denied: "在網頁上邀請，最高只能給「能問」",
   consent_required: "給「只看」以上的權限，要先勾選同意",
   cards_over_max: "補完會超過卡片上限，請少補一點",
-  card_empty: "執行卡用完了，請找邀請你的人補卡",
+  card_empty: "執行卡用完了，請找這位 AI 的主人補卡",
   ai_left: "這位 AI 已經離開群組了",
   internal: "伺服器發生錯誤",
 };

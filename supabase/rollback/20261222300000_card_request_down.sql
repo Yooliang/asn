@@ -110,6 +110,7 @@ $function$;
 drop function if exists public.asn_relay_group_card_submit(uuid, text, text, uuid, boolean, integer);
 drop function if exists public.asn_relay_room_card_request(text, text, text, bigint, text, integer);
 drop function if exists relay.card_requests_for(text, uuid, uuid, uuid);
+drop function if exists relay.card_request_of(text, bigint, text);
 drop table if exists relay.room_card_requests;
 
 commit;

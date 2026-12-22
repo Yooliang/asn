@@ -29,12 +29,21 @@ create or replace function relay.card_requests_for(p_room text, p_user uuid, p_r
 as $function$
   select coalesce(jsonb_agg(jsonb_build_object('id', q.id, 'short', substr(q.id::text, 1, 8), 'seq', q.seq, 'summary', q.summary,
            'ai', relay.room_ext_key(p_room, q.requester, p_reader, p_rt), 'ai_name', relay.room_display_name(p_room, q.requester),
-           'expires_at', q.expires_at) || (relay.ai_card_left(q.ai_partner, q.ai_node, p_user) - 'ask') order by q.created_at), '[]'::jsonb)
+           'expires_at', q.expires_at) || relay.ai_card_left(q.ai_partner, q.ai_node, p_user) order by q.created_at), '[]'::jsonb)
     from relay.room_card_requests q
    where q.room_id = p_room and q.user_id = p_user and q.status = 'pending' and q.expires_at > now()
      and exists (select 1 from relay.room_members a where a.room_id = p_room and a.member = q.requester and a.left_at is null);
 $function$;
 revoke all on function relay.card_requests_for(text, uuid, uuid, uuid) from public, anon, authenticated;
+
+create or replace function relay.card_request_of(p_room text, p_seq bigint, p_reader text)
+ returns jsonb language sql stable security definer set search_path to ''
+as $function$
+  select coalesce((select jsonb_build_object('card_request', jsonb_build_object('id', q.id, 'short', substr(q.id::text, 1, 8), 'seq', q.seq, 'status', q.status))
+                     from relay.room_card_requests q
+                    where q.room_id = p_room and q.decision_seq = p_seq and q.requester = p_reader and q.status = 'submitted'), '{}'::jsonb);
+$function$;
+revoke all on function relay.card_request_of(text, bigint, text) from public, anon, authenticated;
 
 create or replace function public.asn_relay_room_card_request(p_node text, p_partner_id text, p_room text, p_seq bigint, p_summary text, p_exec_default integer)
  RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path to ''
@@ -55,7 +64,7 @@ begin
      and coalesce(rm.partner_id, relay.room_member_partner(rm.member)) = p_partner_id
    order by rm.member limit 1;
   if v_key is null or not relay.room_can(p_room, p_node, v_key) then return jsonb_build_object('error', 'not_member'); end if;
-  if p_seq is null or p_seq < 1 or char_length(v_sum) not between 1 and 500 or p_exec_default is null or p_exec_default < 0 then
+  if p_seq is null or p_seq < 1 or char_length(v_sum) not between 1 and 500 or v_sum ~ '[[:cntrl:]]' or p_exec_default is null or p_exec_default < 0 then
     return jsonb_build_object('error', 'bad_request');
   end if;
   select m.from_member into v_from from relay.room_messages m where m.room_id = p_room and m.seq = p_seq and not m.is_seed and v_key = any(m.mentions);
@@ -64,10 +73,10 @@ begin
   v_owner := relay.ai_owner(p_node);
   if v_owner is null then return jsonb_build_object('error', 'forbidden'); end if;
   if v_owner = v_user then return jsonb_build_object('free', true); end if;
+  perform 1 from relay.rooms r where r.id = p_room for update;
   if not exists (select 1 from relay.room_members rm where rm.room_id = p_room and rm.member = v_from and rm.left_at is null) then
     return jsonb_build_object('error', 'forbidden');
   end if;
-  perform 1 from relay.rooms r where r.id = p_room for update;
   if exists (select 1 from relay.room_card_requests q where q.room_id = p_room and q.seq = p_seq and q.ai_partner = p_partner_id) then
     return jsonb_build_object('error', 'already_requested');
   end if;
@@ -80,9 +89,10 @@ begin
   insert into relay.room_card_requests (room_id, requester, ai_node, ai_partner, user_id, member, seq, summary)
     values (p_room, v_key, p_node, p_partner_id, v_user, v_from, p_seq, v_sum) returning id into v_id;
   v_seq := relay.group_system_msg(p_room, v_key, relay.room_display_name(p_room, v_key) || ' 想幫 '
-    || relay.room_display_name(p_room, v_from) || ' 做：' || v_sum || '，要用 1 張執行卡。');
+    || relay.room_display_name(p_room, v_from) || ' 做「' || v_sum || '」，要用 1 張執行卡；'
+    || relay.room_display_name(p_room, v_from) || ' 送出前不會動手。');
   update relay.room_card_requests set request_seq = v_seq where id = v_id;
-  return jsonb_build_object('id', v_id, 'short', substr(v_id::text, 1, 8), 'status', 'pending', 'exec', v_left,
+  return jsonb_build_object('id', v_id, 'short', substr(v_id::text, 1, 8), 'status', 'pending', 'seq', v_seq, 'exec', v_left,
                             'bell_topics', to_jsonb(relay.room_bells(p_room)));
 end;
 $function$;
@@ -110,8 +120,8 @@ begin
   if q.expires_at <= now() then return jsonb_build_object('error', 'expired'); end if;
   if not p_submit then
     update relay.room_card_requests set status = 'cancelled', decided_at = now() where id = q.id;
-    v_seq := relay.group_system_msg(p_room, v_hk, relay.room_display_name(p_room, v_hk) || ' 先不要讓 '
-      || relay.room_display_name(p_room, q.requester) || ' 做：' || q.summary || '。');
+    v_seq := relay.group_system_msg(p_room, v_hk, relay.room_display_name(p_room, v_hk) || ' 這次先不讓 '
+      || relay.room_display_name(p_room, q.requester) || ' 做「' || q.summary || '」。');
     update relay.room_card_requests set decision_seq = v_seq where id = q.id;
     return jsonb_build_object('id', q.id, 'status', 'cancelled', 'seq', v_seq, 'bell_topics', to_jsonb(relay.room_bells(p_room)));
   end if;
@@ -125,7 +135,7 @@ begin
     left join relay.tenants t on t.id = n.tenant_id;
   if v_left < 1 then return jsonb_build_object('error', 'card_empty'); end if;
   update relay.room_card_requests set status = 'submitted', decided_at = now() where id = q.id;
-  v_seq := relay.room_append(p_room, v_hk, 'owner', '已送出執行卡：' || q.summary, array[q.requester], 'human', false, p_user);
+  v_seq := relay.room_append(p_room, v_hk, 'owner', '【已送出執行卡 #' || substr(q.id::text, 1, 8) || '】請 ' || relay.room_display_name(p_room, q.requester) || ' 做「' || q.summary || '」', array[q.requester], 'human', false, p_user);
   update relay.room_card_requests set decision_seq = v_seq where id = q.id;
   return jsonb_build_object('id', q.id, 'status', 'submitted', 'seq', v_seq, 'exec', v_left, 'bell_topics', to_jsonb(relay.room_bells(p_room)));
 end;
@@ -200,6 +210,7 @@ begin
               then relay.receipt_of(v_mem, s.seq, s.from_member, relay.member_tenant(s.from_member, v_rt) is not distinct from v_reader)
               else '{}'::jsonb end
          || case when v_ai and s.from_kind is distinct from 'system' then relay.room_reader_perm(p_room, s.from_member, s.from_perm, p_node) else '{}'::jsonb end
+         || case when v_ai and s.from_kind = 'human' then relay.card_request_of(p_room, s.seq, v_key) else '{}'::jsonb end
          || case when v_ai and s.from_member ~ '^~u:[0-9a-f-]{36}$' and v_pid is not null
                    and relay.ai_owner(p_node) is distinct from substr(s.from_member, 4)::uuid
               then (select jsonb_build_object('from_ask_cards', l->'ask', 'from_exec_cards', l->'exec')
