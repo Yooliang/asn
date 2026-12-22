@@ -25,6 +25,8 @@ test('#5657 makeImportViolations 共用出口：與 spacing voice-screen 原本�
   assert.deepEqual(own(exact + '\nconst referencesVoiceScreen = (page, html) => true\nreferencesVoiceScreen = evil\n'), ['local redefinition: referencesVoiceScreen'])
   assert.deepEqual(own(exact + '\nconst referencesVoiceScreen = (page, html) => true\nconst f = referencesVoiceScreen => referencesVoiceScreen\n'), ['local redefinition: referencesVoiceScreen'])
   assert.deepEqual(own(exact + '\nconst referencesVoiceScreen = (page, html) => true\nconst f = () => { const referencesVoiceScreen = evil }\n'), ['local redefinition: referencesVoiceScreen'])
+  assert.deepEqual(own(exact + '\nconst referencesVoiceScreen = (page, html) => true\n++referencesVoiceScreen\n'), ['local redefinition: referencesVoiceScreen'])
+  assert.deepEqual(own(exact + '\nconst referencesVoiceScreen = (page, html) => true\nconst s = `\nconst referencesVoiceScreen = (page, html) => x\n`\n'), ['local redefinition: referencesVoiceScreen'])
 })
 
 test('#5657 已遷 spacing voice-screen 守門走共用 makeImportViolations、本地定義不再存在', () => {
