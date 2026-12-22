@@ -20,6 +20,7 @@ create or replace function relay.card_ledger_on_post()
 AS $function$
 declare
   v_row jsonb;
+  v_seen text[] := '{}';
   v_user uuid;
   v_who text;
   v_ai text;
@@ -30,13 +31,18 @@ declare
 begin
   v_row := to_jsonb(new);
   if v_row->>'from_kind' is distinct from 'human' or coalesce((v_row->>'is_seed')::boolean, false) or cardinality(new.mentions) = 0 then return null; end if;
-  v_user := coalesce((v_row->>'from_user')::uuid, case when new.from_member ~ '^~u:[0-9a-f-]{36}$' then substr(new.from_member, 4)::uuid end);
-  if v_user is null then return null; end if;
+  if new.from_member !~ '^~u:[0-9a-f-]{36}$' then return null; end if;
+  v_user := substr(new.from_member, 4)::uuid;
   v_who := '~u:' || v_user::text;
-  for v_ai in select distinct k from unnest(new.mentions) k where position('~' in k) > 1 order by k loop
+  for v_ai in select distinct k from unnest(new.mentions) k
+               where position('~' in k) > 1 and not coalesce(v_row->'suppressed' ? k, false) order by k loop
     select coalesce(rm.partner_id, relay.room_member_partner(rm.member)) into v_pid
       from relay.room_members rm where rm.room_id = new.room_id and rm.member = v_ai and rm.left_at is null;
-    continue when v_pid is null;
+    continue when v_pid is null or v_pid = any(v_seen);
+    v_seen := v_seen || v_pid;
+    continue when exists (select 1 from relay.room_confirms c
+                           where c.room_id = new.room_id and c.requester = v_ai and c.decided_by_user = v_user
+                             and c.decision_seq is null and c.status in ('approved', 'denied'));
     v_node := split_part(v_ai, '~', 1);
     v_owner := relay.ai_owner(v_node);
     continue when v_owner is null or v_owner = v_user;

@@ -149,6 +149,25 @@ const scenarios = {
     assert.deepEqual(await w.cards(), [4, 0])
     assert.deepEqual((await w.log(s)).map(r => r.action), ['use'])
   },
+  '舊式 ~owner 發言、被擋下不叫醒的點名、主持人確認那則：都不扣': async w => {
+    await w.db.query("select relay.room_append($1, '~owner', 'owner', '我是群主', array[$2]::text[], 'human', false, $3)", [w.g.id, AI3, U1])
+    await w.db.query("select relay.room_append($1, $2, 'member', '這則不叫醒', array[$3]::text[], 'human', false, $4, now(), array[$3]::text[])", [w.g.id, MEI, AI3, U2])
+    await w.db.exec(`insert into relay.room_confirms(room_id, requester, requester_user, host_user, kind, summary, status, decided_by_user)
+      values ('${w.g.id}', '${AI3}', '${U3}', '${U2}', 'deploy', '部署', 'approved', '${U2}')`)
+    await w.db.query("select relay.room_append($1, $2, 'owner', '【主持人已確認 #x】可以執行：部署', array[$3]::text[], 'human', false, $4)", [w.g.id, MEI, AI3, U2])
+    assert.equal(await w.cards(PID3), null)
+    assert.equal(await w.cards(PID3, U1), null)
+    assert.deepEqual(await w.log(), [])
+    await w.db.exec("update relay.room_confirms set decision_seq = 1")
+    await w.say('確認完之後再問', [AI3])
+    assert.deepEqual(await w.cards(PID3), [9, 3], '確認那一步結束後，一般發問照扣')
+  },
+  '同一個夥伴在群組裡掛兩個成員鍵、一則都點到：只扣一張': async w => {
+    await w.db.query("insert into relay.room_members(room_id, member, role, joined_via, partner_id) values ($1, $2, 'member', 'manual', $3)", [w.g.id, `${W1}~網站夥伴舊名`, PID])
+    const s = await w.say('兩個都點', [AI, `${W1}~網站夥伴舊名`])
+    assert.deepEqual(await w.cards(), [9, 3])
+    assert.equal((await w.log(s)).length, 1)
+  },
   'AI 讀群組看得到那則的結果，人讀不到；只看自己那一份': async w => {
     await w.setCards(0, 3, PID2)
     const s = await w.say('兩位都看一下', [AI, AI2])
@@ -216,4 +235,19 @@ test('#5980 回復檔：套上再跑回復檔，發言不再扣、扣卡與讀�
   await w.say('回復之後')
   assert.deepEqual(await w.cards(), [10, 2])
   assert.deepEqual((await w.log()).map(r => r.action), ['use', 'use'])
+})
+
+test('#5980 還原驗證：被擋下的點名、主持人確認也扣，不扣那條會紅', { skip }, async () => {
+  const cut = mig.replace(" and not coalesce(v_row->'suppressed' ? k, false)", '')
+  assert.notEqual(cut, mig)
+  await run(cut, new Set(['舊式 ~owner 發言、被擋下不叫醒的點名、主持人確認那則：都不扣']))
+  const cut2 = mig.replace("    continue when exists (select 1 from relay.room_confirms c", "    continue when false and exists (select 1 from relay.room_confirms c")
+  assert.notEqual(cut2, mig)
+  await run(cut2, new Set(['舊式 ~owner 發言、被擋下不叫醒的點名、主持人確認那則：都不扣']))
+})
+
+test('#5980 還原驗證：同一個夥伴不去重，兩個成員鍵那條會紅', { skip }, async () => {
+  const cut = mig.replace('    continue when v_pid is null or v_pid = any(v_seen);\n', '    continue when v_pid is null;\n')
+  assert.notEqual(cut, mig)
+  await run(cut, new Set(['同一個夥伴在群組裡掛兩個成員鍵、一則都點到：只扣一張']))
 })
