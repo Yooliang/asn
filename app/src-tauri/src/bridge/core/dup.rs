@@ -37,11 +37,12 @@ impl Core {
         self.socket_address(w.pid, w.session_id.as_deref())
     }
 
-    pub(super) fn deliver_known(&mut self, id: &str, at: &PartnerId, named: &[PartnerId], by_code: bool, target: &str, text: &str) -> Result<(), String> {
+    pub(super) fn deliver_known(&mut self, id: &str, at: &PartnerId, named: &[PartnerId], by_code: bool, text: &str) -> Result<(), String> {
+        let shown = self.shown_of(at);
         let Some(address) = self.claude_same_address(at, named, by_code) else {
-            return self.deliver_at(id, Some(at), target, text);
+            return self.deliver_at(id, Some(at), &shown, text);
         };
-        self.log.line(&format!("id={id} to={target}: another window has a name Claude treats as the same, sent to this window's messaging address"));
+        self.log.line(&format!("id={id} to={shown}: another window has a name Claude treats as the same, sent to this window's messaging address"));
         self.deliver_at(id, Some(at), &address, text)
     }
 

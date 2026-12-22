@@ -295,7 +295,7 @@ impl Core {
         let text = self.with_path_line(format!("{head}{rest}"), to.as_ref());
         let named = self.partners_at(None, &target);
         let sent = match to.as_ref() {
-            Some(at) => self.deliver_known(&id, at, &named, false, &target, &text),
+            Some(at) => self.deliver_known(&id, at, &named, false, &text),
             None => self.deliver(&id, &target, &text),
         };
         match sent {
