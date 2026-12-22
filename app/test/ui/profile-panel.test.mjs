@@ -101,14 +101,14 @@ test('手機的輸入框仍是 v-model：元素上不會多出 HTML 的 value／
   } finally { m.unmount() }
 })
 
-test('版面接線（電腦殼）：真的掛載設定頁的「個人」頁，畫的是同一份卡片版面；沒有舊的電腦版區塊，也沒有自己的正在聽的歌開關', async () => {
+test('版面接線（電腦殼）：真的掛載設定頁的「個人」頁，畫的是同一份卡片版面；沒有舊的電腦版區塊，正在聽的歌是同一份版面裡自成一列的開關', async () => {
   calls.length = 0
   const st = { status: 'online', avBusy: false, hasUpload: true, avMsg: '', nowPlaying: { on: true } }
   const m = mountComponent(SettingsPanel, { st, catKey: 'me', meAv: 'data:x', profileApi: authApi }, DOC)
   try {
     await waitFor(() => m.find('.m-card-av') && m.find('.m-logout button'), { what: '個人頁載入完' })
     for (const sel of ['.av-set', '.np-set']) assertNoEl(m, sel)
-    assertNoEl(m, '[role="switch"]', '個人頁沒有開關，正在聽的歌在「提醒與聲音」')
+    assert.equal(m.findAll('[role="switch"]').length, 1, '個人頁只有正在聽的歌這一個開關')
     await m.trigger(m.find('.m-link'), 'click')
     assert.deepEqual(m.emitted('act').at(-1), ['avatar-remove', undefined])
     await m.trigger(m.find('input[type="file"]'), 'change')
@@ -129,4 +129,26 @@ test('每一個掛設定面板的頁面（名單頁寬版、名單頁窄版、�
   assert.equal(tags.length, 3)
   for (const t of tags) assert.ok(t.includes(':profile-api="authApi"'), t.slice(0, 80))
   assert.match(read('../../ui/pages/panel/panel.js'), /st, meAv, caps, ctl, authApi, RESIZE_DIRS,/)
+})
+
+test('正在聽的歌（個人頁自成一列）：只在電腦與網頁畫、說明收在「？」裡、按開關送 now-playing', async () => {
+  const label = '顯示正在聽的歌'
+  const off = mountComponent(AsnProfilePanel, { ...STACK_PROPS }, DOC)
+  try { assert.equal(off.findAll('[role="switch"]').length, 0, '手機不給這一列') } finally { off.unmount() }
+  const m = mountComponent(AsnProfilePanel, { ...STACK_PROPS, nowPlayingRow: true, nowPlaying: false }, DOC)
+  try {
+    const box = m.find(`[role="switch"][aria-label="${label}"]`)
+    assert.ok(box)
+    assert.equal(box.getAttribute('aria-checked'), 'false')
+    await m.trigger(m.find(`.asn-help[aria-label="${label}說明"]`), 'click')
+    assert.ok(m.container.textContent.includes('好友會在你的狀態看到'))
+    await m.trigger(box, 'click')
+    assert.deepEqual(m.emitted('now-playing'), [[true]])
+  } finally { m.unmount() }
+  const locked = mountComponent(AsnProfilePanel, { ...STACK_PROPS, nowPlayingRow: true, locked: true }, DOC)
+  try {
+    assert.ok(locked.find(`[role="switch"][aria-label="${label}"]`).classList.contains('is-disabled'))
+    await locked.trigger(locked.find(`.asn-help[aria-label="${label}說明"]`), 'click')
+    assert.ok(locked.container.textContent.includes('網頁讀不到正在播放的歌'))
+  } finally { locked.unmount() }
 })

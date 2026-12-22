@@ -168,7 +168,7 @@ test('設定表單：照目前的值顯示（選中項、勾選、數字、文�
 test('設定表單：通知四個開關照目前的值顯示', async () => {
   const st = fullState(); st.notify = { toast: false, msg: true, nudge: false, file: true }
   await withCat('notify', st, (m) => {
-    assert.deepEqual(checks(m), [['右下角通知', false], ['通知聲音', true], ['震動聲音', false], ['收到檔案聲音', true], ['顯示正在聽的歌', false], ['收到新訊息自動念', false]])
+    assert.deepEqual(checks(m), [['右下角通知', false], ['通知聲音', true], ['震動聲音', false], ['收到檔案聲音', true], ['收到新訊息自動念', false]])
     assert.ok(!seen(m).includes('音效'))
   })
 })
