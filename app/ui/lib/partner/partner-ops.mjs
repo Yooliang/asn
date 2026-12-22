@@ -1,6 +1,3 @@
-// 手機版與電腦版「管理夥伴視窗」（手機對話頁右上角「⋯」選單、電腦版名單右鍵：詳情、改名、切換模型、關閉視窗、換班接手、喚醒）的純邏輯。
-// 視窗在那台電腦上，手機只下指令（後台 relay 的 partner_op／partner_ops，要本人簽章；設計見 docs/design/PARTNER-OPS.md）。
-// node 與瀏覽器都能跑，不碰 DOM、不碰 Tauri。給人看的文字純繁體中文，不顯示節點代號與夥伴 ID。
 import { NAME_RE, NAME_RULE_ERR } from '../mobile/mobile-launch.mjs'
 import { isProcessEntry, isRelayRoom } from '../roster/roster.mjs'
 import { closedReasonOf, modernPageNames } from './partner-launch-ui.mjs'
@@ -255,7 +252,6 @@ function gateReason(key, friend, ctx) {
 
 export const isInboxMachine = machine => typeof machine?.launch_closed_reason === 'string' && machine.launch_closed_reason.trim() === CLOSED_REASONS.inboxMode
 
-/** 那台沒開放遠端管理時的說明：認得的原因句照用；別的文字加前綴；沒帶（舊電腦）就是泛用說法 */
 export function closedWhy(machine) {
   const r = typeof machine?.launch_closed_reason === 'string' ? modernPageNames(machine.launch_closed_reason.trim()) : ''
   if (!r) return REASON.closed
