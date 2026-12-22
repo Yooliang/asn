@@ -166,10 +166,12 @@ const scenarios = {
     assert.equal((await w.use(AI, W1, PID, 'ask')).remaining, 0)
     const out = [await w.list(), await w.find('小美'), await w.find('AMY', U3, R3)]
     for (const o of out) for (const bad of ['~u:', U1, U2, U3, U4]) assert.ok(!JSON.stringify(o).includes(bad), `${bad} 不該出現在 ${JSON.stringify(o)}`)
-    const shown = (await w.db.query("select relay.room_members_view($1, $2) v", [w.g.id, T1])).rows[0].v.find(m => m.name === '小美').key
+    const people = (await w.db.query("select relay.room_members_view($1, $2) v", [w.g.id, T1])).rows[0].v.filter(m => m.member_kind === 'human' && !m.mine)
+    assert.equal(people.length, 1, JSON.stringify(people))
+    const shown = people[0].key
     const [row] = out[0].rows
     assert.match(row.member, /^x:/)
-    assert.equal(row.member, shown, '跟成員清單上小美那把鍵相同')
+    assert.equal(row.member, shown, '跟成員清單上小美（群組裡唯一不是我的真人）那把鍵相同')
     assert.deepEqual([...new Set(out[1].people[0].cards.map(c => c.member))], [shown])
     assert.equal((await w.grant(PID, 'ask', 2, row.room, row.member)).remaining, 2, '用清單回的鍵補卡')
     const card = out[1].people[0].cards.find(c => c.partner_id === PID2)
