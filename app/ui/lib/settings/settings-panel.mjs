@@ -11,6 +11,7 @@ import { LoginPanel, LogoutPanel, OtherAccountAutoPanel } from '../account/login
 import { startCloudPoll } from '../account/cloud-invite.mjs'
 import { NoticePrefsPanel } from './notice-panel.mjs'
 import { isWeb } from '../../shells/current-shell.mjs'
+import { WEB_LOCK_TEXT } from './web-lock.mjs'
 import { ADD_TEXT } from '../account/add-device.mjs'
 import { DEVICE_ROW_TEXT } from '../account/account-roster.mjs'
 import { AsnAddDevice } from '../../parts/add-device.mjs'
@@ -333,7 +334,7 @@ export const SettingsPanel = {
       act, profileLayout, updateList, updateLayout, updateReload, notifyList, notifyLayout, notifyValues, notifyToggle, voiceList, voiceLayout, about, aboutLayout, aboutLogViewer, modLine: modStatusLine, pickFile, USAGE_NOTE, accountLine, termServerHelp, termServerStateLine, termFetchLine, TERM_SERVER_MISSING_NOTE, TERM_FIXED_NOTE, termFixedProblem, termServerWhyLine, keyProtectionNote,
       rp, REPLACE_TEXT, cat, catIcon, ROSTER_TEXT, usedOnText, DESK_RELOGIN_TEXT, switchTargets, devs, curDev, askRemove, backToList, removeNow, dragKey, overKey, overAfter, clearDrag, dragStart, dragOver, drop, gripDown, gripMove, gripUp, gripCancel, DEVICE_TEXT, canRemoveRow, NO_QUOTA_TEXT, isIncomplete: loginIncomplete, INCOMPLETE_LABEL, INCOMPLETE_REASON, usableAt: a => usableAtText(a),
       AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
-      lookList, lookLayout, caps, hostReady: () => host.available,
+      lookList, lookLayout, caps, WEB_LOCK_TEXT, hostReady: () => host.available,
       closeOptions, windowLay,
       ADVANCED_KEY, ADVANCED_TEXT, advancedKey, advVendor, isAdvanced, advancedLayout, AVATAR_STYLE_PAGE,
     }
@@ -390,7 +391,7 @@ export const SettingsPanel = {
             <asn-add-pick-drawer :add-pick="addPick" :vendors="st.myAccounts.vendors" @add="addCloud" @add-pc="addPc"></asn-add-pick-drawer>
           </asn-account-list>
           <asn-quota-wall v-else-if="st.myAccounts" :cells="wallCells" :layout="accountLayout" :partners-of="wallPartners" :drawer="quotaWall" @partner="id => $emit('buddy', id)"></asn-quota-wall>
-          <small class="dv-none" v-else>{{ ROSTER_TEXT.noList }}</small>
+          <small class="dv-none" v-else>{{ caps.accountRoster ? ROSTER_TEXT.noList : WEB_LOCK_TEXT.accounts }}</small>
         </div>
       </template>
       <asn-advanced-settings v-if="isAdvanced" :layout="advancedLayout" :vendor="advVendor" @open="v => act('open-setting', advancedKey(v))" @back="act('open-setting', ADVANCED_KEY)">
