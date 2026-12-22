@@ -119,8 +119,8 @@ export const NAME_OF_JS = `const nameOf = li => txt(li.querySelector('.b-nick'))
 export const CTABS_JS = `const tabs = () => [...document.querySelectorAll('.ctab')];`
 export const GO_VENDOR_JS = [
   `const catRow = catTitle => [...document.querySelectorAll('#app.win .cat-list button.guide-item, #app.win .nf-home .m-set-list .m-row-btn')].find(b => { const r = b.getBoundingClientRect(); return r.width > 0 && r.left >= -1 && r.right <= window.innerWidth + 1 && (b.querySelector('.b-nick, .m-row-tx b')?.textContent ?? '').trim() === catTitle });`,
-  `const upBtn = () => [...document.querySelectorAll('#app.win .nf-host .m-head button[aria-label="返回"]')].find(vis);`,
-  `const goCat = async catTitle => { for (let i = 0; i < 4 && upBtn(); i++) { upBtn().click(); await sleep(500) } document.querySelector('#app.win .ttab-settings, #app.win .m-tabs button[data-tab="me"]')?.click(); const row = await waitFor(() => catRow(catTitle)); row?.click(); return !!row };`,
+  `const pagerSettled = () => [...document.querySelectorAll('#app.win .nsw-pager')].every(p => !p.getAnimations().length && (getComputedStyle(p).willChange === 'auto' || p.classList.contains('dragging')));`,
+  `const goCat = async catTitle => { document.querySelector('#app.win .ttab-settings, #app.win .m-tabs button[data-tab="me"]')?.click(); const row = await waitFor(() => catRow(catTitle)); if (!row) return false; row.click(); await waitFor(() => document.querySelector('#app.win .nf-host') || !document.querySelector('#app.win .shell.narrow-frame'), 20); await waitFor(pagerSettled, 30); return true };`,
   `const toolBox = () => [...document.querySelectorAll('.launch-set')].find(e => vis(e) && getComputedStyle(e).visibility !== 'hidden' && e.querySelector('.launch-tools'));`,
   `const goVendor = async key => { if (!(await goCat('進階設定'))) return null; const b = await waitFor(() => [...document.querySelectorAll('#app.win :is(.panel-pane, .nf-host) li[data-adv="' + key + '"] button')].find(vis)); if (!b) return null; b.click(); return waitFor(toolBox); };`,
 ].join('\n  ')
