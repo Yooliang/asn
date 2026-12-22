@@ -41,8 +41,8 @@ const problems = raw => {
   const steps = stepsOf(j)
   if (steps.length !== 2 || steps.some(s => s.uses !== undefined)) bad.push(`${JOB} 只准兩個 run 步驟（組文字、留言），不用 action`)
   if (!String(steps[0]?.run ?? '').includes(LINE)) bad.push(`${JOB} 的通知文字要有固定句：${LINE}`)
-  const mine = steps.find(s => s.name === COMMENT_STEP)
-  const theirs = stepsOf(notify).find(s => s.name === COMMENT_STEP)
+  const mine = steps.find(({ name: stepName }) => stepName === COMMENT_STEP)
+  const theirs = stepsOf(notify).find(({ name: stepName }) => stepName === COMMENT_STEP)
   if (!mine || !theirs || JSON.stringify(mine) !== JSON.stringify(theirs)) bad.push(`${JOB} 的「${COMMENT_STEP}」要和 notify 的一模一樣`)
   return bad
 }
@@ -78,7 +78,7 @@ test('#5919 notify-site-record：權限只有 contents: read、issues: write；�
 
 test('#5919 留言步驟和 notify 的同一份；文字是固定句加 run 連結，外部值只從 env 進來', () => {
   const [build, comment] = stepsOf(jobOf())
-  const notifyComment = stepsOf(loadWorkflow(release, RELEASE).wf.jobs.notify).find(s => s.name === COMMENT_STEP)
+  const notifyComment = stepsOf(loadWorkflow(release, RELEASE).wf.jobs.notify).find(({ name: stepName }) => stepName === COMMENT_STEP)
   assert.deepEqual(comment, notifyComment)
   assert.ok(build.run.includes(LINE))
   assert.doesNotMatch(build.run, /\$\{\{/)
