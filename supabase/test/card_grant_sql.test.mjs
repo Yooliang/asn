@@ -144,6 +144,15 @@ const scenarios = {
     assert.deepEqual(await w.grant(INVITEE, 'ask', 5, { ai: null }), { error: 'bad_request' })
     assert.equal(await w.cards(PID2), null)
   },
+  '群組成員還記著已刪掉的夥伴編號：not_found，不建張數、不記帳、不留一行': async w => {
+    assert.equal((await w.db.query('select count(*)::int n from relay.room_members where room_id = $1 and partner_id = $2', [w.g.id, PID])).rows[0].n, 1)
+    await w.db.query('delete from relay.partners where partner_id = $1', [PID])
+    const before = await w.lastLine()
+    assert.deepEqual(await w.grant(INVITEE, 'ask', 5), { error: 'not_found' })
+    assert.equal(await w.cards(), null)
+    assert.deepEqual(await w.log(), [])
+    assert.deepEqual(await w.lastLine(), before)
+  },
   '補的人已離開群組：not_member；用別人的節點：forbidden': async w => {
     assert.deepEqual(await w.grant(INVITEE, 'ask', 5, { node: WEB }), { error: 'forbidden' })
     await w.db.query('update relay.room_members set left_at = now() where room_id = $1 and member = $2', [w.g.id, `~u:${U1}`])
@@ -192,4 +201,10 @@ test('#5907 還原驗證：「改成」當成「加上」，改成 0 那條會�
   const cut = mig.replaceAll(' when p_set then p_count else ', ' when false then p_count else ')
   assert.notEqual(cut, mig)
   await run(cut, new Set(['直接改成某個張數，可以改成 0（只能看）']))
+})
+
+test('#5907 還原驗證：拿掉「夥伴還在夥伴表」，成員記著已刪的夥伴編號時變成資料庫錯誤，那條會紅', { skip }, async () => {
+  const cut = mig.replace(' or not exists (select 1 from relay.partners p where p.partner_id = p_ai_partner)', '')
+  assert.notEqual(cut, mig)
+  await run(cut, new Set(['群組成員還記著已刪掉的夥伴編號：not_found，不建張數、不記帳、不留一行']))
 })
