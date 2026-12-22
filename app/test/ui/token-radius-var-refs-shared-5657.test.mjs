@@ -23,8 +23,8 @@ test('#5657 radius radiusVarRefs 共用出口：像 var 的識別字與非圓角
   assert.deepEqual(radiusVarRefs('.a{border-radius:4px}'), [])
 })
 
-test('#5657 radius radiusVarRefs 已遷三支守門走共用出口、本地定義不再存在', () => {
-  for (const name of ['token-radius-launch-stage-2105', 'token-radius-mobile-css-2105', 'token-radius-voice-screen-2105']) {
+test('#5657 radius radiusVarRefs 已遷六支守門走共用出口、本地定義不再存在', () => {
+  for (const name of ['token-radius-launch-stage-2105', 'token-radius-mobile-css-2105', 'token-radius-voice-screen-2105', 'token-radius-line-2105', 'token-radius-mobile-page-2105', 'token-radius-parts-2105']) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = source.split('\n')
     const importLine = lines.find(line => /^import \{[^}]*\bradiusVarRefs\b[^}]*\} from '\.\.\/helpers\/token-radius-scan-2105\.mjs'$/.test(line))
