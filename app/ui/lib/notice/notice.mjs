@@ -8,6 +8,8 @@ export const NOTICE_SENDER = 'ASN 通知'          // 後台與橋寄系統通�
 export const NOTICE_LABEL = '通知'               // 名單與對話標題上顯示的名字
 export const NOTICE_KIND_PREFIX = 'notice:'      // 信件類別 kind 的前綴
 export const LEGACY_NOTICE_SUFFIX = '收發室'      // 舊版寄件名結尾（「○○收發室」「<節點>-收發室」）
+export const CONTEXT_NOTICE_KEY = 'context_near_full'
+export const CONTEXT_NOTICE_KIND = 'local:context'
 
 // 舊寄件名的相容截止時間（毫秒，或可被 Date.parse 的 ISO 字串）。
 // 之後會設成 PR-C（後台改用新寄件人與 kind）上線的日期：created_at 在這個時間以後、又沒有 notice 類別的信，
@@ -151,6 +153,7 @@ export function noticeChatBody(m) {
   return { title: noticeLines(m.text).title, rest: screen ? '' : noticeRest(m.text), screen }
 }
 export function noticeCategory(kind) {
+  if (kind === CONTEXT_NOTICE_KIND) return 'handoff'
   if (!isNoticeKind(kind)) return 'other'
   const topic = kind.slice(NOTICE_KIND_PREFIX.length)
   return Object.prototype.hasOwnProperty.call(TOPIC_CAT, topic) ? TOPIC_CAT[topic] : 'other'
