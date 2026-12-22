@@ -7,20 +7,19 @@ import { loadsKitCss } from '../helpers/kit-css-load.mjs'
 import { sheetLive } from '../helpers/sheet-live-2105.mjs'
 import { TOKENS, customProps, decodeRefs, maskCommentsAndStrings, scan, spDefinitions, spacingTokenClasses, usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { scanRadius } from '../helpers/token-radius-scan-2105.mjs'
-import { boundNames, lexJs, stripCodeComments, stripHtmlComments } from '../helpers/js-import-guard-2105.mjs'
+import { boundNames, boundText, lexJs, stripCodeComments, stripHtmlComments } from '../helpers/js-import-guard-2105.mjs'
 import { decodePct } from '../helpers/const-fold-2105.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
-const boundText = (source, pattern, exact) => { const at = lexJs(source).masked.search(pattern); return at >= 0 && source.slice(at).startsWith(exact) }
 const referencesAero = (page, html) => [html, stripHtmlComments(html, s => s), html.replace(/\/\*[\s\S]*?\*\//g, ' ')].some(h => /aero\.css/i.test(decodeRefs(h).replace(/\\/g, '/').replace(/['"`+$\s{}]/g, ''))) || sheetLive(page, decodePct(html).replace(/\smedia\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/\sdisabled(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*))?(?=[\s/>])/gi, ''), 'themes/aero/aero.css')
 
 const SCANNER_IMPORT = "import { TOKENS, customProps, decodeRefs, maskCommentsAndStrings, scan, spDefinitions, spacingTokenClasses, usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"; const RADIUS_IMPORT = "import { scanRadius } from '../helpers/token-radius-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
-const GUARD_IMPORT = "import { boundNames, lexJs, stripCodeComments, stripHtmlComments } from '../helpers/js-import-guard-2105.mjs'"; const FOLD_IMPORT = "import { decodePct } from \'../helpers/const-fold-2105.mjs\'"
+const GUARD_IMPORT = "import { boundNames, boundText, lexJs, stripCodeComments, stripHtmlComments } from '../helpers/js-import-guard-2105.mjs'"; const FOLD_IMPORT = "import { decodePct } from \'../helpers/const-fold-2105.mjs\'"
 const EXACT_IMPORTS = [SCANNER_IMPORT, RADIUS_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, FOLD_IMPORT]
-const BANNED_NAMES = ['TOKENS', 'scan', 'spDefinitions', 'spacingTokenClasses', 'usesClass', 'scanRadius', 'radiusDecls', 'RADIUS_TOKENS', 'radiusDefinitions', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'stripComments', 'maskCommentsAndStrings', 'customProps', 'spacingDecls', 'varSpans', 'hardcodedPx', 'cssTrim', 'boundNames', 'lexJs', 'stripCodeComments', 'stripHtmlComments', 'decodePct', 'decodeRefs']
+const BANNED_NAMES = ['TOKENS', 'scan', 'spDefinitions', 'spacingTokenClasses', 'usesClass', 'scanRadius', 'radiusDecls', 'RADIUS_TOKENS', 'radiusDefinitions', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'stripComments', 'maskCommentsAndStrings', 'customProps', 'spacingDecls', 'varSpans', 'hardcodedPx', 'cssTrim', 'boundNames', 'lexJs', 'stripCodeComments', 'stripHtmlComments', 'decodePct', 'decodeRefs', 'boundText']
 const importViolations = source => {
   const { masked, tokens } = lexJs(source)
   const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
