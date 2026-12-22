@@ -4,6 +4,7 @@ import { pendFailText, pendKind, makePreviewUrl, releasePreviewUrl, SENT_HOLD_MS
 const { ref, computed, nextTick, onBeforeUnmount, watch } = Vue
 
 let seq = 0
+const PEND_KEEP_MAX = 30
 const byApp = new WeakMap()
 
 function storeForApp() {
@@ -71,6 +72,12 @@ export function usePanePending({ props, fid, attachAndWait, scrollDown, followTa
       preview: makePreviewUrl(source, kind), noPrev: false, state: 'wait', error: '',
     }
     list.value = [...list.value, entry]
+    while (list.value.length > PEND_KEEP_MAX) {
+      const old = list.value.find(e => e.state === 'fail' && e.id !== id)
+      if (!old) break
+      console.info('[ASN] 暫存附件保留已滿，移掉最舊的失敗那則並釋放預覽網址：', old.name)
+      drop(old.id)
+    }
     void nextTick(() => scrollDown())
     return id
   }

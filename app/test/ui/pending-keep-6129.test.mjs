@@ -123,3 +123,52 @@ test('#6129 排隊中的附件退出窗格不被丟掉：前一個在外面失�
   await settle(w.m)
   assert.deepEqual(w.states(), ['fail', 'fail'], '回來後兩則失敗的暫存那則都在')
 })
+
+test('#6129 傳送中退出、成功前先回來：成功後暫存那則馬上換成正式那則，不並存', async t => {
+  const w = await open(t)
+  await w.pick([fileOf('a.txt')])
+  await w.leave()
+  await w.enter(1)
+  assert.deepEqual(w.states(), ['busy'])
+  w.S().log = [{ k: 'me', text: '', t: Date.now(), photos: [{ id: 'att-3', kind: 'file', name: 'a.txt', mime: 'text/plain', bytes: 3 }] }]
+  w.calls[0].done({ ok: true })
+  await settle(w.m)
+  await waitFor(() => w.pend().length === 0, { timeout: 500, what: '成功後暫存那則馬上移掉' })
+})
+
+test('#6129 同一個窗格切到別的對話再切回來：排隊中的下一個接著送', async t => {
+  const w = await open(t)
+  await w.pick([fileOf('a.txt'), fileOf('b.txt')])
+  assert.deepEqual(w.states(), ['busy', 'wait'])
+  await w.enter(2)
+  w.calls[0].done({ ok: false, error: '傳不出去' })
+  await settle(w.m)
+  assert.equal(w.calls.length, 1, '在別的對話時一號排隊的不硬送')
+  await w.enter(1)
+  await waitFor(() => w.calls.length === 2, { what: '切回來後第二個接著送' })
+})
+
+test('#6129 暫存保留有上限：超過三十則擠掉最舊的失敗那則並釋放預覽網址', async t => {
+  const w = await open(t)
+  globalThis.createImageBitmap = async () => { throw new Error('壞掉') }
+  await w.pick([fileOf('f0.png', 'image/png')])
+  assert.deepEqual(w.states(), ['fail'])
+  let sent = 0
+  for (const batch of [10, 10, 10]) {
+    const files = Array.from({ length: batch }, (_, i) => fileOf(`f${sent + i + 1}.txt`))
+    const input = w.m.find('input[type="file"][multiple]')
+    Object.defineProperty(input, 'files', { value: files, configurable: true })
+    await w.m.trigger(input, 'change')
+    for (let i = 0; i < batch; i++) {
+      await waitFor(() => w.calls.length === sent + 1, { what: '這一批逐個送出' })
+      w.calls[sent].done({ ok: false, error: '傳不出去' })
+      sent++
+      await settle(w.m)
+    }
+    await settle(w.m)
+  }
+  assert.equal(w.pend().length, 30, '保留上限三十則')
+  assert.ok(!w.pend().some(el => el.textContent.includes('f0.png')), '最舊的失敗那則被擠掉')
+  assert.ok(w.pend().some(el => el.textContent.includes('f30.txt')), '最新那則還在')
+  assert.ok(w.urls.revoked.includes(w.urls.made[0]), '被擠掉那則的預覽網址已釋放')
+})
