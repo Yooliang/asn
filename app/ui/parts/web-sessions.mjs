@@ -18,13 +18,15 @@ export const AsnWebSessions = {
     return { T: WEB_SESSIONS_TEXT, NO: CONFIRM_NO_DEFAULT, ALL_KEY, state, flow, rows, loading, stack }
   },
   template: `<section class="ws-box dv-installbox">
-    <strong class="ws-title">{{ T.title }}</strong>
-    <p class="ws-intro">{{ T.intro }}</p>
-    <asn-actions class="ws-actions">
-      <asn-button class="ws-refresh" :disabled="Boolean(state.busy)" @click="flow.load()">{{ T.refresh }}</asn-button>
-      <asn-button class="ws-all" state="danger" :disabled="Boolean(state.busy) || !rows.length || state.ask === ALL_KEY" @click="flow.ask(ALL_KEY)">{{ T.logoutAll }}</asn-button>
-    </asn-actions>
+    <div class="dv-sechead">
+      <strong class="ws-title dv-sectitle">{{ T.title }}</strong>
+      <asn-actions class="ws-actions">
+        <asn-button class="ws-refresh" :disabled="Boolean(state.busy)" @click="flow.load()">{{ T.refresh }}</asn-button>
+        <asn-button class="ws-all" state="danger" :disabled="Boolean(state.busy) || !rows.length || state.ask === ALL_KEY" @click="flow.ask(ALL_KEY)">{{ T.logoutAll }}</asn-button>
+      </asn-actions>
+    </div>
     <asn-confirm v-if="state.ask === ALL_KEY" danger :text="T.askAll" :yes="T.logoutAll" :no="NO" :busy="state.busy === ALL_KEY" @yes="flow.logoutAll()" @no="flow.cancel()"></asn-confirm>
+    <slot name="idle"></slot>
     <asn-status v-if="loading && !state.raw" kind="busy"></asn-status>
     <asn-status v-if="state.error" kind="fail" :text="state.error"></asn-status>
     <asn-status v-else-if="state.note" kind="ok" :text="state.note"></asn-status>
