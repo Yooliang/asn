@@ -44,24 +44,24 @@ test('#5657 makeImportViolations 共用出口：與四支 font、radius 三支�
 })
 
 test('#5657 已遷 font 四支、radius aero／mobile-css／site-official-sub 三支及 spacing voice-screen 守門走共用 makeImportViolations、本地定義不再存在', () => {
-  for (const name of ['token-font-chat-media-2105', 'token-font-mobile-css-2105', 'token-font-mobile-page-2105', 'token-font-update-panel-2105', 'token-radius-aero-2105', 'token-radius-mobile-css-2105', 'token-radius-site-official-sub-2105', 'token-spacing-voice-screen-2105']) {
-    const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
+  for (const guard of ['token-font-chat-media-2105', 'token-font-mobile-css-2105', 'token-font-mobile-page-2105', 'token-font-update-panel-2105', 'token-radius-aero-2105', 'token-radius-mobile-css-2105', 'token-radius-site-official-sub-2105', 'token-spacing-voice-screen-2105']) {
+    const source = fs.readFileSync(path.join(here, guard + '.test.mjs'), 'utf8')
     const lines = splitLines(source)
     const importLine = lines.find(line => /^import \{[^}]*\bmakeImportViolations(?!\s+as\b)[^}]*\} from '\.\.\/helpers\/js-import-guard-2105\.mjs'$/.test(line))
-    assert.ok(importLine, name + ' 要有一行真匯入從 js-import-guard helper 匯入 makeImportViolations')
+    assert.ok(importLine, guard + ' 要有一行真匯入從 js-import-guard helper 匯入 makeImportViolations')
     const names = importLine.slice(importLine.indexOf('{') + 1, importLine.indexOf('}')).split(',').map(part => part.trim())
-    assert.ok(names.includes('makeImportViolations'), name + ' 匯入清單要有裸名 makeImportViolations、不准別名頂替')
+    assert.ok(names.includes('makeImportViolations'), guard + ' 匯入清單要有裸名 makeImportViolations、不准別名頂替')
     const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
-    assert.ok(bannedLine && bannedLine.includes("'makeImportViolations'"), name + ' 的 BANNED_NAMES 那行要釘住 makeImportViolations')
+    assert.ok(bannedLine && bannedLine.includes("'makeImportViolations'"), guard + ' 的 BANNED_NAMES 那行要釘住 makeImportViolations')
     const rest = lines.filter(line => line !== importLine).join('\n')
-    assert.ok(!boundNames(lexJs(rest).tokens).has('makeImportViolations'), name + ' 不得在匯入行之外綁定 makeImportViolations')
-    const factoryLine = name === 'token-spacing-voice-screen-2105'
+    assert.ok(!boundNames(lexJs(rest).tokens).has('makeImportViolations'), guard + ' 不得在匯入行之外綁定 makeImportViolations')
+    const factoryLine = guard === 'token-spacing-voice-screen-2105'
       ? 'const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES, OWN_DEFS)'
       : 'const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)'
-    assert.equal(lines.filter(line => line === factoryLine).length, 1, name + ' 工廠定義恰為逐字釘住的那一行、不准多帶參數偷豁免')
+    assert.equal(lines.filter(line => line === factoryLine).length, 1, guard + ' 工廠定義恰為逐字釘住的那一行、不准多帶參數偷豁免')
     const restWithoutFactory = lines.filter(line => line !== importLine && line !== factoryLine).join('\n')
-    assert.ok(!boundNames(lexJs(restWithoutFactory).tokens).has('importViolations'), name + ' 不得在工廠行之外綁定 importViolations（含內層遮蔽）')
-    assert.ok(!lines.some(line => line.startsWith('const importViolations =') && line !== factoryLine), name + ' 不得有本地 importViolations 本體或改過參數的工廠行')
+    assert.ok(!boundNames(lexJs(restWithoutFactory).tokens).has('importViolations'), guard + ' 不得在工廠行之外綁定 importViolations（含內層遮蔽）')
+    assert.ok(!lines.some(line => line.startsWith('const importViolations =') && line !== factoryLine), guard + ' 不得有本地 importViolations 本體或改過參數的工廠行')
   }
   const alias = "import { makeImportViolations as renamed } from '../helpers/js-import-guard-2105.mjs'"
   assert.ok(!/^import \{[^}]*\bmakeImportViolations(?!\s+as\b)[^}]*\} from '\.\.\/helpers\/js-import-guard-2105\.mjs'$/.test(alias), '別名匯入不算真匯入 makeImportViolations')
