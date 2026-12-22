@@ -133,7 +133,9 @@ export const SCENARIO_JS = `(() => {
   const scenarioOf = ${scenarioOf.toString()};
   const pick = (search, stored) => scenarioOf(search, stored, ${JSON.stringify(SCENARIOS.map(s => s.id))}, ${JSON.stringify(DEFAULT_SCENARIO)});
   const KEY = ${JSON.stringify(SCENARIO_KEY)};
-  const stored = (() => { try { return localStorage.getItem(KEY) } catch { return null } })();
+  const real = (() => { try { return localStorage } catch { return null } })();
+  Object.defineProperty(window, '__demoRealStorage', { value: real });
+  const stored = (() => { try { return real.getItem(KEY) } catch { return null } })();
   window.__demoScenario = pick(location.search, stored);
   addEventListener('storage', e => { if (e.key === KEY && pick(location.search, e.newValue) !== window.__demoScenario) location.reload() });
 })();`
