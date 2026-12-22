@@ -155,7 +155,8 @@ test('#4291 第 4 項 窄版「安裝並登入」：照安裝入口旗標；開�
 test('#4291 第 4 項 窄版接線：手機才建、兩處設定面板都傳進去', () => {
   const js = fs.readFileSync(new URL('../../ui/pages/list/list.js', import.meta.url), 'utf8')
   const html = fs.readFileSync(new URL('../../ui/pages/list/list.html', import.meta.url), 'utf8')
-  assert.match(js, /const narrowRemoteCli = isPhone \? createRemoteCli\(\{ api: mobileSetupApi,/)
+  assert.match(js, /const narrowRemoteCli = remoteSetupApi \? createRemoteCli\(\{ api: remoteSetupApi,/)
+  assert.doesNotMatch(js, /mobileSetupApi/)
   assert.match(js, /narrowRemoteCli,/)
   assert.equal(html.match(/<settings-panel [^>]*:remote-cli="narrowRemoteCli"/g)?.length, 2)
 })

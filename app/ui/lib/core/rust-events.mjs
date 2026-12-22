@@ -1,24 +1,14 @@
-// Rust 端送到畫面的事件表（#2038）：事件名的唯一來源。
-// 新增 Rust 事件時要先在這裡登記，test/ui/rust-events-contract.test.mjs 會雙向比對 src-tauri/src 的 emit。
-//   scope：'all'＝廣播（所有視窗都收到）；'window'＝只送給發起的那一個視窗（emit_to）
-//   platform：'desktop'｜'mobile'｜'both'，只當文件與測試資料，執行期不擋
-//   shape：payload 的形狀（文件用；本版不正規化，原樣交給訂閱者）
-//   listeners：前端目前有幾種接收處；0＝Rust 送了前端沒人接（契約測試的白名單，不刪 Rust）
 export const RUST_EVENTS = Object.freeze({
-  // 安裝進度
   'agent-setup': { scope: 'all', platform: 'desktop', shape: '安裝進度 JSON（phase 等）' },
   'agent-setup-remote': { scope: 'all', platform: 'desktop', shape: '{phase,text,cancellable}' },
-  // 視窗外框、右下角提示
   'asn:frame': { scope: 'all', platform: 'desktop', shape: 'bool（是否原生外框）' },
+  'asn:ui-scale': { scope: 'all', platform: 'desktop', shape: '整數（介面大小百分比：100／110／125／150）' },
   'asn:open': { scope: 'all', platform: 'desktop', shape: '{cid}' },
   'asn:fpshow': { scope: 'window', platform: 'desktop', shape: '{id,until}（指紋 QR 視窗換請求）' },
-  // 邀請、正在播放
   'asn:invite': { scope: 'all', platform: 'both', shape: '邀請碼字串' },
   'asn:now-playing': { scope: 'all', platform: 'desktop', shape: '字串' },
-  // 下載進度
   'asn:stt-progress': { scope: 'all', platform: 'desktop', shape: '{stage,done,total}' },
   'update-progress': { scope: 'all', platform: 'desktop', shape: '{done,total}' },
-  // 帳號與登入
   'claude-mod-status': { scope: 'all', platform: 'desktop', shape: '安裝回報物件' },
   'claude-account-auto': { scope: 'all', platform: 'desktop', shape: '物件' },
   'grok-account-auto': { scope: 'all', platform: 'desktop', shape: '物件' },
@@ -62,4 +52,4 @@ export const rustEventNames = () => Object.keys(RUST_EVENTS).filter(k => !isJsEv
 export const jsEventNames = () => Object.keys(RUST_EVENTS).filter(isJsEvent)
 export const shellEventNames = () => Object.keys(RUST_EVENTS).filter(isShellEvent)
 
-export const HUB_MIGRATED = Object.freeze(['agent-setup', 'agent-setup-remote', 'asn:frame', 'asn:open', 'update-progress','asn:stt-progress', 'claude-mod-status', 'claude-account-auto', 'grok-account-auto', 'acct-incoming', 'auth-signed-out', 'attach-cache-cleared', 'asn:invite', 'asn:now-playing', 'term-being-viewed', 'relay-bell', 'relay-presence', 'window-spool', 'term-view-frame', 'term-view-closed', 'term-view-input-error', 'term-view-remote-frame', 'term-view-remote-end', 'asn:fpshow', 'asn:state', 'asn:log', 'asn:room', 'asn:avatars', 'asn:avatar-style','asn:older', 'asn:attach-done', 'asn:panel', 'asn:settings', 'asn:call', 'asn:cmd', 'asn:set', 'asn:web-signed-out'])
+export const HUB_MIGRATED = Object.freeze(['agent-setup', 'agent-setup-remote', 'asn:frame', 'asn:ui-scale', 'asn:open', 'update-progress','asn:stt-progress', 'claude-mod-status', 'claude-account-auto', 'grok-account-auto', 'acct-incoming', 'auth-signed-out', 'attach-cache-cleared', 'asn:invite', 'asn:now-playing', 'term-being-viewed', 'relay-bell', 'relay-presence', 'window-spool', 'term-view-frame', 'term-view-closed', 'term-view-input-error', 'term-view-remote-frame', 'term-view-remote-end', 'asn:fpshow', 'asn:state', 'asn:log', 'asn:room', 'asn:avatars', 'asn:avatar-style','asn:older', 'asn:attach-done', 'asn:panel', 'asn:settings', 'asn:call', 'asn:cmd', 'asn:set', 'asn:web-signed-out'])

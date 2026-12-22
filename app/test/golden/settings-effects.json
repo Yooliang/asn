@@ -11,7 +11,6 @@
   "list-set-notices-aero",
   "list-set-window-aero",
   "list-set-launch-aero",
-  "list-set-usage-aero",
   "list-set-update-aero",
   "list-set-about-aero",
   "m-set-me-aero",
@@ -199,6 +198,11 @@
       "force": true
      },
      "err": "command site_releases not found"
+    },
+    {
+     "cmd": "update_feed",
+     "args": null,
+     "err": "command update_feed not found"
     }
    ],
    "prefs": [],
@@ -322,6 +326,61 @@
    "platform": "desk",
    "cat": "accounts",
    "kind": "button",
+   "label": "列表",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [
+    {
+     "key": "asnAccountView",
+     "from": null,
+     "to": "list"
+    }
+   ],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "accounts",
+   "kind": "button",
+   "label": "額度牆",
+   "nth": 1,
+   "input": "按一下",
+   "reveals": [
+    "button|me@example.com40%#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [
+    {
+     "key": "asnAccountView",
+     "from": null,
+     "to": "wall"
+    }
+   ],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "accounts",
+   "via": "button|額度牆#1",
+   "kind": "button",
+   "label": "me@example.com40%",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": "使用這個帳號的夥伴me@example.com剩餘 40%目前沒有夥伴在用這個帳號關閉",
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "accounts",
+   "kind": "button",
    "label": "＋一般設備",
    "nth": 1,
    "input": "按一下",
@@ -372,6 +431,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -415,6 +476,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -458,6 +521,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -490,7 +555,7 @@
    "acts": [
     "open-setting"
    ],
-   "platformOnly": null
+   "platformOnly": "desk"
   },
   {
    "platform": "desk",
@@ -512,7 +577,7 @@
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": null
+   "platformOnly": "desk"
   },
   {
    "platform": "desk",
@@ -526,7 +591,7 @@
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": null
+   "platformOnly": "desk"
   },
   {
    "platform": "desk",
@@ -582,6 +647,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -625,6 +692,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -668,6 +737,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -700,7 +771,7 @@
    "acts": [
     "open-setting"
    ],
-   "platformOnly": null
+   "platformOnly": "desk"
   },
   {
    "platform": "desk",
@@ -722,7 +793,7 @@
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": null
+   "platformOnly": "desk"
   },
   {
    "platform": "desk",
@@ -736,7 +807,7 @@
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": null
+   "platformOnly": "desk"
   },
   {
    "platform": "desk",
@@ -792,6 +863,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -835,6 +908,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -878,6 +953,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -910,7 +987,7 @@
    "acts": [
     "open-setting"
    ],
-   "platformOnly": null
+   "platformOnly": "desk"
   },
   {
    "platform": "desk",
@@ -932,7 +1009,7 @@
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": null
+   "platformOnly": "desk"
   },
   {
    "platform": "desk",
@@ -946,7 +1023,7 @@
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": null
+   "platformOnly": "desk"
   },
   {
    "platform": "desk",
@@ -1002,6 +1079,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -1045,6 +1124,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -1088,6 +1169,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -1120,7 +1203,7 @@
    "acts": [
     "open-setting"
    ],
-   "platformOnly": null
+   "platformOnly": "desk"
   },
   {
    "platform": "desk",
@@ -1142,7 +1225,7 @@
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": null
+   "platformOnly": "desk"
   },
   {
    "platform": "desk",
@@ -1156,7 +1239,7 @@
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": null
+   "platformOnly": "desk"
   },
   {
    "platform": "desk",
@@ -1213,6 +1296,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -1282,6 +1367,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -1416,6 +1503,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -1485,6 +1574,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -1619,6 +1710,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -1688,6 +1781,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -1822,6 +1917,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -1891,6 +1988,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -2025,6 +2124,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -2094,6 +2195,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -2289,7 +2392,6 @@
       "prefs": {
        "claudeRemoteControl": true,
        "cwdAllow": [],
-       "launchDisplay": "foreground",
        "recentCwd": [],
        "showAdvanced": false
       }
@@ -2675,6 +2777,7 @@
     "button|‹#1",
     "button|工作管理員#1",
     "button|授權#1",
+    "button|用量#1",
     "switch|允許別台設備替這台切換帳號#1",
     "button|改名#1"
    ],
@@ -2707,9 +2810,21 @@
     "button|拖曳調整「虛擬機」的順序，或按鍵盤的上下鍵#1",
     "button|詳情#6",
     "button|拖曳調整「新代理」的順序，或按鍵盤的上下鍵#1",
-    "button|詳情#7"
+    "button|詳情#7",
+    "select|網頁沒在使用多久就自動登出#1",
+    "button|重新整理#1"
    ],
-   "calls": [],
+   "calls": [
+    {
+     "cmd": "auth_web_idle_get",
+     "args": null
+    },
+    {
+     "cmd": "relay_device_web_sessions",
+     "args": null,
+     "err": "command relay_device_web_sessions not found"
+    }
+   ],
    "prefs": [],
    "storage": [],
    "dialog": null,
@@ -2782,6 +2897,33 @@
     "device-rename-clear"
    ],
    "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "devices",
+   "via": "button|詳情#1",
+   "kind": "button",
+   "label": "用量",
+   "nth": 1,
+   "input": "按一下",
+   "reveals": [
+    "button|重新整理#1"
+   ],
+   "calls": [
+    {
+     "cmd": "usage_summary",
+     "args": {
+      "tzOffsetMin": -480
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "usage-refresh"
+   ],
+   "platformOnly": "desk"
   },
   {
    "platform": "desk",
@@ -2936,9 +3078,21 @@
     "button|拖曳調整「虛擬機」的順序，或按鍵盤的上下鍵#1",
     "button|詳情#6",
     "button|拖曳調整「新代理」的順序，或按鍵盤的上下鍵#1",
-    "button|詳情#7"
+    "button|詳情#7",
+    "select|網頁沒在使用多久就自動登出#1",
+    "button|重新整理#1"
    ],
-   "calls": [],
+   "calls": [
+    {
+     "cmd": "auth_web_idle_get",
+     "args": null
+    },
+    {
+     "cmd": "relay_device_web_sessions",
+     "args": null,
+     "err": "command relay_device_web_sessions not found"
+    }
+   ],
    "prefs": [],
    "storage": [],
    "dialog": null,
@@ -3037,9 +3191,21 @@
     "button|拖曳調整「虛擬機」的順序，或按鍵盤的上下鍵#1",
     "button|詳情#6",
     "button|拖曳調整「新代理」的順序，或按鍵盤的上下鍵#1",
-    "button|詳情#7"
+    "button|詳情#7",
+    "select|網頁沒在使用多久就自動登出#1",
+    "button|重新整理#1"
    ],
-   "calls": [],
+   "calls": [
+    {
+     "cmd": "auth_web_idle_get",
+     "args": null
+    },
+    {
+     "cmd": "relay_device_web_sessions",
+     "args": null,
+     "err": "command relay_device_web_sessions not found"
+    }
+   ],
    "prefs": [],
    "storage": [],
    "dialog": null,
@@ -3149,9 +3315,21 @@
     "button|拖曳調整「虛擬機」的順序，或按鍵盤的上下鍵#1",
     "button|詳情#6",
     "button|拖曳調整「新代理」的順序，或按鍵盤的上下鍵#1",
-    "button|詳情#7"
+    "button|詳情#7",
+    "select|網頁沒在使用多久就自動登出#1",
+    "button|重新整理#1"
    ],
-   "calls": [],
+   "calls": [
+    {
+     "cmd": "auth_web_idle_get",
+     "args": null
+    },
+    {
+     "cmd": "relay_device_web_sessions",
+     "args": null,
+     "err": "command relay_device_web_sessions not found"
+    }
+   ],
    "prefs": [],
    "storage": [],
    "dialog": null,
@@ -3235,9 +3413,21 @@
     "button|拖曳調整「虛擬機」的順序，或按鍵盤的上下鍵#1",
     "button|詳情#6",
     "button|拖曳調整「新代理」的順序，或按鍵盤的上下鍵#1",
-    "button|詳情#7"
+    "button|詳情#7",
+    "select|網頁沒在使用多久就自動登出#1",
+    "button|重新整理#1"
    ],
-   "calls": [],
+   "calls": [
+    {
+     "cmd": "auth_web_idle_get",
+     "args": null
+    },
+    {
+     "cmd": "relay_device_web_sessions",
+     "args": null,
+     "err": "command relay_device_web_sessions not found"
+    }
+   ],
    "prefs": [],
    "storage": [],
    "dialog": null,
@@ -3324,9 +3514,21 @@
     "button|拖曳調整「虛擬機」的順序，或按鍵盤的上下鍵#1",
     "button|詳情#6",
     "button|拖曳調整「新代理」的順序，或按鍵盤的上下鍵#1",
-    "button|詳情#7"
+    "button|詳情#7",
+    "select|網頁沒在使用多久就自動登出#1",
+    "button|重新整理#1"
    ],
-   "calls": [],
+   "calls": [
+    {
+     "cmd": "auth_web_idle_get",
+     "args": null
+    },
+    {
+     "cmd": "relay_device_web_sessions",
+     "args": null,
+     "err": "command relay_device_web_sessions not found"
+    }
+   ],
    "prefs": [],
    "storage": [],
    "dialog": null,
@@ -3413,9 +3615,21 @@
     "button|拖曳調整「虛擬機」的順序，或按鍵盤的上下鍵#1",
     "button|詳情#6",
     "button|拖曳調整「新代理」的順序，或按鍵盤的上下鍵#1",
-    "button|詳情#7"
+    "button|詳情#7",
+    "select|網頁沒在使用多久就自動登出#1",
+    "button|重新整理#1"
    ],
-   "calls": [],
+   "calls": [
+    {
+     "cmd": "auth_web_idle_get",
+     "args": null
+    },
+    {
+     "cmd": "relay_device_web_sessions",
+     "args": null,
+     "err": "command relay_device_web_sessions not found"
+    }
+   ],
    "prefs": [],
    "storage": [],
    "dialog": null,
@@ -3464,6 +3678,25 @@
    "platform": "desk",
    "cat": "devices",
    "kind": "button",
+   "label": "重新整理",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [
+    {
+     "cmd": "relay_device_web_sessions",
+     "args": null,
+     "err": "command relay_device_web_sessions not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "devices",
+   "kind": "button",
    "label": "＋一般設備",
    "nth": 1,
    "input": "按一下",
@@ -3504,9 +3737,21 @@
     "button|拖曳調整「虛擬機」的順序，或按鍵盤的上下鍵#1",
     "button|詳情#6",
     "button|拖曳調整「新代理」的順序，或按鍵盤的上下鍵#1",
-    "button|詳情#7"
+    "button|詳情#7",
+    "select|網頁沒在使用多久就自動登出#1",
+    "button|重新整理#1"
    ],
-   "calls": [],
+   "calls": [
+    {
+     "cmd": "auth_web_idle_get",
+     "args": null
+    },
+    {
+     "cmd": "relay_device_web_sessions",
+     "args": null,
+     "err": "command relay_device_web_sessions not found"
+    }
+   ],
    "prefs": [],
    "storage": [],
    "dialog": null,
@@ -3536,9 +3781,21 @@
     "button|拖曳調整「虛擬機」的順序，或按鍵盤的上下鍵#1",
     "button|詳情#6",
     "button|拖曳調整「新代理」的順序，或按鍵盤的上下鍵#1",
-    "button|詳情#7"
+    "button|詳情#7",
+    "select|網頁沒在使用多久就自動登出#1",
+    "button|重新整理#1"
    ],
-   "calls": [],
+   "calls": [
+    {
+     "cmd": "auth_web_idle_get",
+     "args": null
+    },
+    {
+     "cmd": "relay_device_web_sessions",
+     "args": null,
+     "err": "command relay_device_web_sessions not found"
+    }
+   ],
    "prefs": [],
    "storage": [],
    "dialog": null,
@@ -3568,9 +3825,21 @@
     "button|拖曳調整「虛擬機」的順序，或按鍵盤的上下鍵#1",
     "button|詳情#6",
     "button|拖曳調整「新代理」的順序，或按鍵盤的上下鍵#1",
-    "button|詳情#7"
+    "button|詳情#7",
+    "select|網頁沒在使用多久就自動登出#1",
+    "button|重新整理#1"
    ],
-   "calls": [],
+   "calls": [
+    {
+     "cmd": "auth_web_idle_get",
+     "args": null
+    },
+    {
+     "cmd": "relay_device_web_sessions",
+     "args": null,
+     "err": "command relay_device_web_sessions not found"
+    }
+   ],
    "prefs": [],
    "storage": [],
    "dialog": null,
@@ -3657,9 +3926,21 @@
     "button|拖曳調整「虛擬機」的順序，或按鍵盤的上下鍵#1",
     "button|詳情#6",
     "button|拖曳調整「新代理」的順序，或按鍵盤的上下鍵#1",
-    "button|詳情#7"
+    "button|詳情#7",
+    "select|網頁沒在使用多久就自動登出#1",
+    "button|重新整理#1"
    ],
-   "calls": [],
+   "calls": [
+    {
+     "cmd": "auth_web_idle_get",
+     "args": null
+    },
+    {
+     "cmd": "relay_device_web_sessions",
+     "args": null,
+     "err": "command relay_device_web_sessions not found"
+    }
+   ],
    "prefs": [],
    "storage": [],
    "dialog": null,
@@ -3715,9 +3996,21 @@
     "button|拖曳調整「虛擬機」的順序，或按鍵盤的上下鍵#1",
     "button|詳情#6",
     "button|拖曳調整「新代理」的順序，或按鍵盤的上下鍵#1",
-    "button|詳情#7"
+    "button|詳情#7",
+    "select|網頁沒在使用多久就自動登出#1",
+    "button|重新整理#1"
    ],
-   "calls": [],
+   "calls": [
+    {
+     "cmd": "auth_web_idle_get",
+     "args": null
+    },
+    {
+     "cmd": "relay_device_web_sessions",
+     "args": null,
+     "err": "command relay_device_web_sessions not found"
+    }
+   ],
    "prefs": [],
    "storage": [],
    "dialog": null,
@@ -3811,9 +4104,21 @@
     "button|拖曳調整「虛擬機」的順序，或按鍵盤的上下鍵#1",
     "button|詳情#6",
     "button|拖曳調整「新代理」的順序，或按鍵盤的上下鍵#1",
-    "button|詳情#7"
+    "button|詳情#7",
+    "select|網頁沒在使用多久就自動登出#1",
+    "button|重新整理#1"
    ],
-   "calls": [],
+   "calls": [
+    {
+     "cmd": "auth_web_idle_get",
+     "args": null
+    },
+    {
+     "cmd": "relay_device_web_sessions",
+     "args": null,
+     "err": "command relay_device_web_sessions not found"
+    }
+   ],
    "prefs": [],
    "storage": [],
    "dialog": null,
@@ -3869,9 +4174,21 @@
     "button|拖曳調整「虛擬機」的順序，或按鍵盤的上下鍵#1",
     "button|詳情#6",
     "button|拖曳調整「新代理」的順序，或按鍵盤的上下鍵#1",
-    "button|詳情#7"
+    "button|詳情#7",
+    "select|網頁沒在使用多久就自動登出#1",
+    "button|重新整理#1"
    ],
-   "calls": [],
+   "calls": [
+    {
+     "cmd": "auth_web_idle_get",
+     "args": null
+    },
+    {
+     "cmd": "relay_device_web_sessions",
+     "args": null,
+     "err": "command relay_device_web_sessions not found"
+    }
+   ],
    "prefs": [],
    "storage": [],
    "dialog": null,
@@ -3886,6 +4203,27 @@
    "nth": 1,
    "input": "按一下",
    "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "devices",
+   "kind": "select",
+   "label": "網頁沒在使用多久就自動登出",
+   "nth": 1,
+   "input": "選「12 小時」",
+   "calls": [
+    {
+     "cmd": "auth_web_idle_set",
+     "args": {
+      "minutes": 720
+     },
+     "err": "command auth_web_idle_set not found"
+    }
+   ],
    "prefs": [],
    "storage": [],
    "dialog": null,
@@ -3956,7 +4294,6 @@
       "prefs": {
        "claudeRemoteControl": false,
        "cwdAllow": [],
-       "launchDisplay": "foreground",
        "maxPerHourSet": 7,
        "recentCwd": [],
        "showAdvanced": false
@@ -3980,6 +4317,9 @@
    "label": "↑",
    "nth": 1,
    "input": "按一下",
+   "reveals": [
+    "button|還原預設#1"
+   ],
    "calls": [],
    "prefs": [
     {
@@ -3998,6 +4338,26 @@
    "storage": [],
    "dialog": null,
    "acts": [
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "via": "button|↑#1",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
     "groupOrder"
    ],
    "platformOnly": null
@@ -4009,6 +4369,9 @@
    "label": "↑",
    "nth": 2,
    "input": "按一下",
+   "reveals": [
+    "button|還原預設#1"
+   ],
    "calls": [],
    "prefs": [
     {
@@ -4027,6 +4390,26 @@
    "storage": [],
    "dialog": null,
    "acts": [
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "via": "button|↑#2",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
     "groupOrder"
    ],
    "platformOnly": null
@@ -4038,6 +4421,9 @@
    "label": "↑",
    "nth": 3,
    "input": "按一下",
+   "reveals": [
+    "button|還原預設#1"
+   ],
    "calls": [],
    "prefs": [
     {
@@ -4056,6 +4442,26 @@
    "storage": [],
    "dialog": null,
    "acts": [
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "via": "button|↑#3",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
     "groupOrder"
    ],
    "platformOnly": null
@@ -4067,6 +4473,9 @@
    "label": "↑",
    "nth": 4,
    "input": "按一下",
+   "reveals": [
+    "button|還原預設#1"
+   ],
    "calls": [],
    "prefs": [
     {
@@ -4092,10 +4501,33 @@
   {
    "platform": "desk",
    "cat": "look",
+   "via": "button|↑#4",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
    "kind": "button",
    "label": "↑",
    "nth": 5,
    "input": "按一下",
+   "reveals": [
+    "button|還原預設#1"
+   ],
    "calls": [],
    "prefs": [
     {
@@ -4114,6 +4546,26 @@
    "storage": [],
    "dialog": null,
    "acts": [
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "via": "button|↑#5",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
     "groupOrder"
    ],
    "platformOnly": null
@@ -4125,6 +4577,9 @@
    "label": "↓",
    "nth": 1,
    "input": "按一下",
+   "reveals": [
+    "button|還原預設#1"
+   ],
    "calls": [],
    "prefs": [
     {
@@ -4143,6 +4598,26 @@
    "storage": [],
    "dialog": null,
    "acts": [
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "via": "button|↓#1",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
     "groupOrder"
    ],
    "platformOnly": null
@@ -4154,6 +4629,9 @@
    "label": "↓",
    "nth": 2,
    "input": "按一下",
+   "reveals": [
+    "button|還原預設#1"
+   ],
    "calls": [],
    "prefs": [
     {
@@ -4172,6 +4650,26 @@
    "storage": [],
    "dialog": null,
    "acts": [
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "via": "button|↓#2",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
     "groupOrder"
    ],
    "platformOnly": null
@@ -4183,6 +4681,9 @@
    "label": "↓",
    "nth": 3,
    "input": "按一下",
+   "reveals": [
+    "button|還原預設#1"
+   ],
    "calls": [],
    "prefs": [
     {
@@ -4201,6 +4702,26 @@
    "storage": [],
    "dialog": null,
    "acts": [
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "via": "button|↓#3",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
     "groupOrder"
    ],
    "platformOnly": null
@@ -4212,6 +4733,9 @@
    "label": "↓",
    "nth": 4,
    "input": "按一下",
+   "reveals": [
+    "button|還原預設#1"
+   ],
    "calls": [],
    "prefs": [
     {
@@ -4237,10 +4761,33 @@
   {
    "platform": "desk",
    "cat": "look",
+   "via": "button|↓#4",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
    "kind": "button",
    "label": "↓",
    "nth": 5,
    "input": "按一下",
+   "reveals": [
+    "button|還原預設#1"
+   ],
    "calls": [],
    "prefs": [
     {
@@ -4266,6 +4813,7 @@
   {
    "platform": "desk",
    "cat": "look",
+   "via": "button|↓#5",
    "kind": "button",
    "label": "還原預設",
    "nth": 1,
@@ -4288,6 +4836,19 @@
    "kind": "button",
    "label": "？",
    "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "kind": "button",
+   "label": "？",
+   "nth": 10,
    "input": "按一下",
    "calls": [],
    "prefs": [],
@@ -4403,6 +4964,120 @@
    "platform": "desk",
    "cat": "look",
    "kind": "radio",
+   "label": "100%",
+   "nth": 1,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "ui_scale_set",
+     "args": {
+      "pct": 100
+     },
+     "err": "command ui_scale_set not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "uiScale"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "kind": "radio",
+   "label": "110%",
+   "nth": 1,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "ui_scale_set",
+     "args": {
+      "pct": 110
+     },
+     "err": "command ui_scale_set not found"
+    }
+   ],
+   "prefs": [
+    {
+     "from": null,
+     "path": "uiScale",
+     "to": 110
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "uiScale"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "kind": "radio",
+   "label": "125%",
+   "nth": 1,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "ui_scale_set",
+     "args": {
+      "pct": 125
+     },
+     "err": "command ui_scale_set not found"
+    }
+   ],
+   "prefs": [
+    {
+     "from": null,
+     "path": "uiScale",
+     "to": 125
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "uiScale"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "kind": "radio",
+   "label": "150%",
+   "nth": 1,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "ui_scale_set",
+     "args": {
+      "pct": 150
+     },
+     "err": "command ui_scale_set not found"
+    }
+   ],
+   "prefs": [
+    {
+     "from": null,
+     "path": "uiScale",
+     "to": 150
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "uiScale"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "kind": "radio",
    "label": "Windows 原生",
    "nth": 1,
    "input": "點選",
@@ -4437,7 +5112,8 @@
    "nth": 1,
    "input": "點選",
    "reveals": [
-    "radio|設備#2"
+    "radio|設備#2",
+    "button|還原預設#1"
    ],
    "calls": [],
    "prefs": [
@@ -4452,7 +5128,27 @@
    "acts": [
     "tabDim"
    ],
-   "platformOnly": "desk"
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "via": "radio|不分#1",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
+    "groupOrder"
+   ],
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -4498,7 +5194,8 @@
    "nth": 1,
    "input": "點選",
    "reveals": [
-    "radio|狀態#3"
+    "radio|狀態#3",
+    "button|還原預設#1"
    ],
    "calls": [],
    "prefs": [
@@ -4517,6 +5214,34 @@
    "dialog": null,
    "acts": [
     "groupDim"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "via": "radio|不分組#1",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "reveals": [
+    "button|↓#3",
+    "button|↑#3",
+    "button|↓#4",
+    "button|↑#4",
+    "button|↓#5",
+    "button|↑#5"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
+    "groupOrder"
    ],
    "platformOnly": null
   },
@@ -4638,6 +5363,9 @@
    "label": "名字",
    "nth": 1,
    "input": "點選",
+   "reveals": [
+    "button|還原預設#1"
+   ],
    "calls": [],
    "prefs": [
     {
@@ -4650,6 +5378,26 @@
    "dialog": null,
    "acts": [
     "sortBy"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "via": "radio|名字#1",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
+    "groupOrder"
    ],
    "platformOnly": null
   },
@@ -4677,7 +5425,8 @@
    "nth": 1,
    "input": "點選",
    "reveals": [
-    "radio|設備#2"
+    "radio|設備#2",
+    "button|還原預設#1"
    ],
    "calls": [],
    "prefs": [
@@ -4691,6 +5440,29 @@
    "dialog": null,
    "acts": [
     "tabDim"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "via": "radio|廠商#1",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "reveals": [
+    "radio|廠商#2"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
+    "groupOrder"
    ],
    "platformOnly": null
   },
@@ -4746,7 +5518,8 @@
     "button|↓#8",
     "button|↑#8",
     "button|↓#9",
-    "button|↑#9"
+    "button|↑#9",
+    "button|還原預設#1"
    ],
    "calls": [],
    "prefs": [
@@ -5124,6 +5897,26 @@
    "platform": "desk",
    "cat": "look",
    "via": "radio|廠商#2",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "via": "radio|廠商#2",
    "kind": "radio",
    "label": "狀態",
    "nth": 3,
@@ -5164,7 +5957,7 @@
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -5250,7 +6043,7 @@
    "acts": [
     "skin"
    ],
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -5266,12 +6059,12 @@
     "radio|不分#1",
     "radio|狀態#2",
     "radio|廠商#2",
-    "button|？#7",
+    "button|？#8",
     "radio|左#1",
     "radio|右#1",
     "radio|整合#2",
-    "button|？#8",
     "button|？#9",
+    "button|？#10",
     "radio|透明#1",
     "radio|色彩#1",
     "radio|自動#1"
@@ -5289,7 +6082,7 @@
    "acts": [
     "skin"
    ],
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -5303,7 +6096,7 @@
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -5321,7 +6114,8 @@
     "button|↓#8",
     "button|↑#8",
     "button|↓#9",
-    "button|↑#9"
+    "button|↑#9",
+    "button|還原預設#1"
    ],
    "calls": [],
    "prefs": [
@@ -5699,6 +6493,29 @@
    "platform": "desk",
    "cat": "look",
    "via": "radio|狀態#1",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "reveals": [
+    "radio|狀態#2"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "via": "radio|狀態#1",
    "kind": "radio",
    "label": "設備",
    "nth": 2,
@@ -5735,6 +6552,9 @@
    "label": "狀態",
    "nth": 2,
    "input": "點選",
+   "reveals": [
+    "button|還原預設#1"
+   ],
    "calls": [],
    "prefs": [
     {
@@ -5747,6 +6567,26 @@
    "dialog": null,
    "acts": [
     "groupDim"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "via": "radio|狀態#2",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
+    "groupOrder"
    ],
    "platformOnly": null
   },
@@ -5780,7 +6620,7 @@
    "acts": [
     "skin"
    ],
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -5795,7 +6635,7 @@
     "radio|現代 Flat米白與青綠#1",
     "radio|輸入框上方#1",
     "radio|輸入框下方#1",
-    "button|？#9"
+    "button|？#10"
    ],
    "calls": [],
    "prefs": [],
@@ -5810,7 +6650,7 @@
    "acts": [
     "skin"
    ],
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -5824,7 +6664,7 @@
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -5968,353 +6808,13 @@
    "platform": "desk",
    "cat": "me",
    "kind": "button",
-   "label": "儲存",
+   "label": "換大頭貼",
    "nth": 1,
    "input": "按一下",
    "calls": [],
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": "desk"
-  },
-  {
-   "platform": "desk",
-   "cat": "me",
-   "kind": "button",
-   "label": "更換",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|‹ 個人#1",
-    "button|？#1",
-    "radio|✓機器人臉預設免署名#1",
-    "radio|幾何圖形CC0#1",
-    "radio|機器人免署名#1",
-    "radio|拇指小人CC0#1",
-    "radio|線條人像CC0#1",
-    "radio|手繪人像CC0#1",
-    "radio|手繪人物CC0#1",
-    "radio|像素人物CC0#1",
-    "radio|大耳卡通臉CC BY 需署名#1"
-   ],
-   "calls": [
-    {
-     "cmd": "show_main",
-     "args": null
-    },
-    {
-     "cmd": "claude_quota_state",
-     "args": null,
-     "err": "command claude_quota_state not found"
-    }
-   ],
-   "prefs": [
-    {
-     "from": "me",
-     "path": "session.panel.setting",
-     "to": "me:avatar-style"
-    }
-   ],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": "desk"
-  },
-  {
-   "platform": "desk",
-   "cat": "me",
-   "via": "button|更換#1",
-   "kind": "button",
-   "label": "‹ 個人",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "text|我的名字 儲存帳號的名字，所有設備共用。#1",
-    "button|儲存#1",
-    "button|選擇圖片…#1",
-    "button|更換#1",
-    "switch|顯示正在聽的歌#1",
-    "button|登出#1"
-   ],
-   "calls": [
-    {
-     "cmd": "show_main",
-     "args": null
-    },
-    {
-     "cmd": "claude_quota_state",
-     "args": null,
-     "err": "command claude_quota_state not found"
-    },
-    {
-     "cmd": "auth_status",
-     "args": null
-    },
-    {
-     "cmd": "auth_status",
-     "args": null
-    },
-    {
-     "cmd": "autostart_get",
-     "args": null
-    },
-    {
-     "cmd": "auth_account_info",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": "desk"
-  },
-  {
-   "platform": "desk",
-   "cat": "me",
-   "via": "button|更換#1",
-   "kind": "button",
-   "label": "？",
-   "nth": 1,
-   "input": "按一下",
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "desk",
-   "cat": "me",
-   "via": "button|更換#1",
-   "kind": "radio",
-   "label": "✓機器人臉預設免署名",
-   "nth": 1,
-   "input": "點選（原本就選著）",
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "desk",
-   "cat": "me",
-   "via": "button|更換#1",
-   "kind": "radio",
-   "label": "像素人物CC0",
-   "nth": 1,
-   "input": "點選",
-   "reveals": [
-    "radio|機器人臉預設免署名#1",
-    "radio|✓像素人物CC0#1"
-   ],
-   "calls": [],
-   "prefs": [],
-   "storage": [
-    {
-     "key": "asnAvatarStyle",
-     "from": null,
-     "to": "pixel-art"
-    }
-   ],
-   "dialog": null,
-   "acts": [
-    "avatar-style"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "desk",
-   "cat": "me",
-   "via": "button|更換#1",
-   "kind": "radio",
-   "label": "大耳卡通臉CC BY 需署名",
-   "nth": 1,
-   "input": "點選",
-   "reveals": [
-    "radio|機器人臉預設免署名#1",
-    "radio|✓大耳卡通臉CC BY 需署名#1"
-   ],
-   "calls": [],
-   "prefs": [],
-   "storage": [
-    {
-     "key": "asnAvatarStyle",
-     "from": null,
-     "to": "big-ears-neutral"
-    }
-   ],
-   "dialog": null,
-   "acts": [
-    "avatar-style"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "desk",
-   "cat": "me",
-   "via": "button|更換#1",
-   "kind": "radio",
-   "label": "幾何圖形CC0",
-   "nth": 1,
-   "input": "點選",
-   "reveals": [
-    "radio|機器人臉預設免署名#1",
-    "radio|✓幾何圖形CC0#1"
-   ],
-   "calls": [],
-   "prefs": [],
-   "storage": [
-    {
-     "key": "asnAvatarStyle",
-     "from": null,
-     "to": "shapes"
-    }
-   ],
-   "dialog": null,
-   "acts": [
-    "avatar-style"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "desk",
-   "cat": "me",
-   "via": "button|更換#1",
-   "kind": "radio",
-   "label": "手繪人像CC0",
-   "nth": 1,
-   "input": "點選",
-   "reveals": [
-    "radio|機器人臉預設免署名#1",
-    "radio|✓手繪人像CC0#1"
-   ],
-   "calls": [],
-   "prefs": [],
-   "storage": [
-    {
-     "key": "asnAvatarStyle",
-     "from": null,
-     "to": "notionists"
-    }
-   ],
-   "dialog": null,
-   "acts": [
-    "avatar-style"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "desk",
-   "cat": "me",
-   "via": "button|更換#1",
-   "kind": "radio",
-   "label": "手繪人物CC0",
-   "nth": 1,
-   "input": "點選",
-   "reveals": [
-    "radio|機器人臉預設免署名#1",
-    "radio|✓手繪人物CC0#1"
-   ],
-   "calls": [],
-   "prefs": [],
-   "storage": [
-    {
-     "key": "asnAvatarStyle",
-     "from": null,
-     "to": "open-peeps"
-    }
-   ],
-   "dialog": null,
-   "acts": [
-    "avatar-style"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "desk",
-   "cat": "me",
-   "via": "button|更換#1",
-   "kind": "radio",
-   "label": "拇指小人CC0",
-   "nth": 1,
-   "input": "點選",
-   "reveals": [
-    "radio|機器人臉預設免署名#1",
-    "radio|✓拇指小人CC0#1"
-   ],
-   "calls": [],
-   "prefs": [],
-   "storage": [
-    {
-     "key": "asnAvatarStyle",
-     "from": null,
-     "to": "thumbs"
-    }
-   ],
-   "dialog": null,
-   "acts": [
-    "avatar-style"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "desk",
-   "cat": "me",
-   "via": "button|更換#1",
-   "kind": "radio",
-   "label": "機器人免署名",
-   "nth": 1,
-   "input": "點選",
-   "reveals": [
-    "radio|機器人臉預設免署名#1",
-    "radio|✓機器人免署名#1"
-   ],
-   "calls": [],
-   "prefs": [],
-   "storage": [
-    {
-     "key": "asnAvatarStyle",
-     "from": null,
-     "to": "bottts"
-    }
-   ],
-   "dialog": null,
-   "acts": [
-    "avatar-style"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "desk",
-   "cat": "me",
-   "via": "button|更換#1",
-   "kind": "radio",
-   "label": "線條人像CC0",
-   "nth": 1,
-   "input": "點選",
-   "reveals": [
-    "radio|機器人臉預設免署名#1",
-    "radio|✓線條人像CC0#1"
-   ],
-   "calls": [],
-   "prefs": [],
-   "storage": [
-    {
-     "key": "asnAvatarStyle",
-     "from": null,
-     "to": "lorelei"
-    }
-   ],
-   "dialog": null,
-   "acts": [
-    "avatar-style"
-   ],
    "platformOnly": null
   },
   {
@@ -6374,6 +6874,14 @@
     {
      "cmd": "auth_status",
      "args": null
+    },
+    {
+     "cmd": "auth_status",
+     "args": null
+    },
+    {
+     "cmd": "auth_account_info",
+     "args": null
     }
    ],
    "prefs": [],
@@ -6403,6 +6911,14 @@
     {
      "cmd": "auth_status",
      "args": null
+    },
+    {
+     "cmd": "auth_status",
+     "args": null
+    },
+    {
+     "cmd": "auth_account_info",
+     "args": null
     }
    ],
    "prefs": [],
@@ -6414,14 +6930,370 @@
    "platform": "desk",
    "cat": "me",
    "kind": "button",
-   "label": "選擇圖片…",
+   "label": "頭像風格機器人臉",
+   "nth": 1,
+   "input": "按一下",
+   "reveals": [
+    "button|‹ 個人#1",
+    "radio|✓機器人臉預設免署名#1",
+    "radio|幾何圖形CC0#1",
+    "radio|機器人免署名#1",
+    "radio|拇指小人CC0#1",
+    "radio|線條人像CC0#1",
+    "radio|手繪人像CC0#1",
+    "radio|手繪人物CC0#1",
+    "radio|像素人物CC0#1",
+    "radio|大耳卡通臉CC BY 需署名#1"
+   ],
+   "calls": [
+    {
+     "cmd": "show_main",
+     "args": null
+    },
+    {
+     "cmd": "claude_quota_state",
+     "args": null,
+     "err": "command claude_quota_state not found"
+    }
+   ],
+   "prefs": [
+    {
+     "from": "me",
+     "path": "session.panel.setting",
+     "to": "me:avatar-style"
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "open-setting"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "me",
+   "via": "button|頭像風格機器人臉#1",
+   "kind": "button",
+   "label": "‹ 個人",
+   "nth": 1,
+   "input": "按一下",
+   "reveals": [
+    "button|換大頭貼#1",
+    "button|頭像風格機器人臉#1",
+    "text|我的名字帳號的名字，所有設備共用，改了每台設備都會跟著變。#1",
+    "select|狀態#1",
+    "text|個人訊息#1",
+    "switch|顯示正在聽的歌#1",
+    "button|登出#1"
+   ],
+   "calls": [
+    {
+     "cmd": "show_main",
+     "args": null
+    },
+    {
+     "cmd": "claude_quota_state",
+     "args": null,
+     "err": "command claude_quota_state not found"
+    },
+    {
+     "cmd": "auth_status",
+     "args": null
+    },
+    {
+     "cmd": "autostart_get",
+     "args": null
+    },
+    {
+     "cmd": "auth_status",
+     "args": null
+    },
+    {
+     "cmd": "auth_account_info",
+     "args": null
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "open-setting"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "me",
+   "via": "button|頭像風格機器人臉#1",
+   "kind": "radio",
+   "label": "✓機器人臉預設免署名",
+   "nth": 1,
+   "input": "點選（原本就選著）",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "me",
+   "via": "button|頭像風格機器人臉#1",
+   "kind": "radio",
+   "label": "像素人物CC0",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "radio|機器人臉預設免署名#1",
+    "radio|✓像素人物CC0#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [
+    {
+     "key": "asnAvatarStyle",
+     "from": null,
+     "to": "pixel-art"
+    }
+   ],
+   "dialog": null,
+   "acts": [
+    "avatar-style"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "me",
+   "via": "button|頭像風格機器人臉#1",
+   "kind": "radio",
+   "label": "大耳卡通臉CC BY 需署名",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "radio|機器人臉預設免署名#1",
+    "radio|✓大耳卡通臉CC BY 需署名#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [
+    {
+     "key": "asnAvatarStyle",
+     "from": null,
+     "to": "big-ears-neutral"
+    }
+   ],
+   "dialog": null,
+   "acts": [
+    "avatar-style"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "me",
+   "via": "button|頭像風格機器人臉#1",
+   "kind": "radio",
+   "label": "幾何圖形CC0",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "radio|機器人臉預設免署名#1",
+    "radio|✓幾何圖形CC0#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [
+    {
+     "key": "asnAvatarStyle",
+     "from": null,
+     "to": "shapes"
+    }
+   ],
+   "dialog": null,
+   "acts": [
+    "avatar-style"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "me",
+   "via": "button|頭像風格機器人臉#1",
+   "kind": "radio",
+   "label": "手繪人像CC0",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "radio|機器人臉預設免署名#1",
+    "radio|✓手繪人像CC0#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [
+    {
+     "key": "asnAvatarStyle",
+     "from": null,
+     "to": "notionists"
+    }
+   ],
+   "dialog": null,
+   "acts": [
+    "avatar-style"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "me",
+   "via": "button|頭像風格機器人臉#1",
+   "kind": "radio",
+   "label": "手繪人物CC0",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "radio|機器人臉預設免署名#1",
+    "radio|✓手繪人物CC0#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [
+    {
+     "key": "asnAvatarStyle",
+     "from": null,
+     "to": "open-peeps"
+    }
+   ],
+   "dialog": null,
+   "acts": [
+    "avatar-style"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "me",
+   "via": "button|頭像風格機器人臉#1",
+   "kind": "radio",
+   "label": "拇指小人CC0",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "radio|機器人臉預設免署名#1",
+    "radio|✓拇指小人CC0#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [
+    {
+     "key": "asnAvatarStyle",
+     "from": null,
+     "to": "thumbs"
+    }
+   ],
+   "dialog": null,
+   "acts": [
+    "avatar-style"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "me",
+   "via": "button|頭像風格機器人臉#1",
+   "kind": "radio",
+   "label": "機器人免署名",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "radio|機器人臉預設免署名#1",
+    "radio|✓機器人免署名#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [
+    {
+     "key": "asnAvatarStyle",
+     "from": null,
+     "to": "bottts"
+    }
+   ],
+   "dialog": null,
+   "acts": [
+    "avatar-style"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "me",
+   "via": "button|頭像風格機器人臉#1",
+   "kind": "radio",
+   "label": "線條人像CC0",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "radio|機器人臉預設免署名#1",
+    "radio|✓線條人像CC0#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [
+    {
+     "key": "asnAvatarStyle",
+     "from": null,
+     "to": "lorelei"
+    }
+   ],
+   "dialog": null,
+   "acts": [
+    "avatar-style"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "me",
+   "kind": "button",
+   "label": "？",
    "nth": 1,
    "input": "按一下",
    "calls": [],
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": "desk"
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "me",
+   "kind": "select",
+   "label": "狀態",
+   "nth": 1,
+   "input": "選「忙碌」",
+   "calls": [
+    {
+     "cmd": "set_presence",
+     "args": {
+      "psm": "",
+      "status": "busy"
+     }
+    }
+   ],
+   "prefs": [
+    {
+     "from": null,
+     "path": "me.status",
+     "to": "busy"
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "me-status"
+   ],
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -6457,23 +7329,39 @@
    "platform": "desk",
    "cat": "me",
    "kind": "text",
-   "label": "我的名字 儲存帳號的名字，所有設備共用。",
+   "label": "個人訊息",
    "nth": 1,
    "input": "輸入「測試值」",
-   "calls": [],
-   "prefs": [],
+   "calls": [
+    {
+     "cmd": "set_presence",
+     "args": {
+      "psm": "測試值",
+      "status": "online"
+     }
+    }
+   ],
+   "prefs": [
+    {
+     "from": null,
+     "path": "me.psm",
+     "to": "測試值"
+    }
+   ],
    "storage": [],
    "dialog": null,
-   "platformOnly": "desk"
+   "acts": [
+    "me-psm"
+   ],
+   "platformOnly": null
   },
   {
    "platform": "desk",
    "cat": "me",
-   "via": "text|我的名字 儲存帳號的名字，所有設備共用。#1",
-   "kind": "button",
-   "label": "儲存",
+   "kind": "text",
+   "label": "我的名字帳號的名字，所有設備共用，改了每台設備都會跟著變。",
    "nth": 1,
-   "input": "按一下",
+   "input": "輸入「測試值」",
    "calls": [
     {
      "cmd": "auth_account_name_set",
@@ -6486,7 +7374,7 @@
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -7416,6 +8304,11 @@
       "force": true
      },
      "err": "command site_releases not found"
+    },
+    {
+     "cmd": "update_feed",
+     "args": null,
+     "err": "command update_feed not found"
     }
    ],
    "prefs": [],
@@ -7445,29 +8338,6 @@
    "dialog": null,
    "acts": [
     "autoCheck"
-   ],
-   "platformOnly": "desk"
-  },
-  {
-   "platform": "desk",
-   "cat": "usage",
-   "kind": "button",
-   "label": "重新整理",
-   "nth": 1,
-   "input": "按一下",
-   "calls": [
-    {
-     "cmd": "usage_summary",
-     "args": {
-      "tzOffsetMin": -480
-     }
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "usage-refresh"
    ],
    "platformOnly": "desk"
   },
@@ -7652,6 +8522,11 @@
       "force": true
      },
      "err": "command site_releases not found"
+    },
+    {
+     "cmd": "update_feed",
+     "args": null,
+     "err": "command update_feed not found"
     }
    ],
    "prefs": [],
@@ -7728,6 +8603,25 @@
    "platform": "phone",
    "cat": "accounts",
    "kind": "button",
+   "label": "列表",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [
+    {
+     "key": "asnAccountView",
+     "from": null,
+     "to": "list"
+    }
+   ],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "accounts",
+   "kind": "button",
    "label": "帳號",
    "nth": 1,
    "input": "按一下",
@@ -7745,12 +8639,15 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|＋一般設備#1",
     "button|＋雲端設備#1",
     "button|詳情#1",
     "button|拖曳調整「辦公室」的順序，或按鍵盤的上下鍵#1",
     "button|詳情#2",
     "button|拖曳調整「書房電腦」的順序，或按鍵盤的上下鍵#1",
-    "button|詳情#3"
+    "button|詳情#3",
+    "select|網頁沒在使用多久就自動登出#1",
+    "button|重新整理#1"
    ],
    "calls": [
     {
@@ -7764,6 +8661,15 @@
     {
      "cmd": "auth_status",
      "args": null
+    },
+    {
+     "cmd": "auth_web_idle_get",
+     "args": null
+    },
+    {
+     "cmd": "relay_device_web_sessions",
+     "args": null,
+     "err": "command relay_device_web_sessions not found"
     },
     {
      "cmd": "cloud_agent_list",
@@ -7876,6 +8782,47 @@
    "cat": "accounts",
    "via": "button|設備#1",
    "kind": "button",
+   "label": "重新整理",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [
+    {
+     "cmd": "relay_device_web_sessions",
+     "args": null,
+     "err": "command relay_device_web_sessions not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": "phone"
+  },
+  {
+   "platform": "phone",
+   "cat": "accounts",
+   "via": "button|設備#1",
+   "kind": "button",
+   "label": "＋一般設備",
+   "nth": 1,
+   "input": "按一下",
+   "reveals": [
+    "button|← 設備#1",
+    "text|下載網址#1",
+    "button|取消#1",
+    "button|開啟下載頁#1",
+    "button|完成#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "accounts",
+   "via": "button|設備#1",
+   "kind": "button",
    "label": "＋雲端設備",
    "nth": 1,
    "input": "按一下",
@@ -7886,6 +8833,28 @@
     "button|下一步#1"
    ],
    "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": "phone"
+  },
+  {
+   "platform": "phone",
+   "cat": "accounts",
+   "via": "button|設備#1",
+   "kind": "select",
+   "label": "網頁沒在使用多久就自動登出",
+   "nth": 1,
+   "input": "選「12 小時」",
+   "calls": [
+    {
+     "cmd": "auth_web_idle_set",
+     "args": {
+      "minutes": 720
+     },
+     "err": "command auth_web_idle_set not found"
+    }
+   ],
    "prefs": [],
    "storage": [],
    "dialog": null,
@@ -7908,725 +8877,104 @@
    "platform": "phone",
    "cat": "accounts",
    "kind": "button",
-   "label": "＋一般設備",
+   "label": "額度牆",
    "nth": 1,
    "input": "按一下",
    "reveals": [
-    "button|← 帳號#1",
-    "text|下載網址#1",
-    "button|取消#1",
-    "button|開啟下載頁#1",
-    "button|完成#1"
+    "button|me@example.com40%#1",
+    "button|work@example.com50%#1"
    ],
-   "calls": [
+   "calls": [],
+   "prefs": [],
+   "storage": [
     {
-     "cmd": "android_known_list",
-     "args": null
-    },
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    },
-    {
-     "cmd": "auth_status",
-     "args": null
-    },
-    {
-     "cmd": "cloud_agent_list",
-     "args": null
+     "key": "asnAccountView",
+     "from": null,
+     "to": "wall"
     }
    ],
-   "prefs": [],
-   "storage": [],
    "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
    "platformOnly": null
   },
   {
    "platform": "phone",
    "cat": "accounts",
-   "via": "button|＋一般設備#1",
+   "via": "button|額度牆#1",
    "kind": "button",
-   "label": "← 帳號",
+   "label": "me@example.com40%",
    "nth": 1,
    "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋一般設備#1",
-   "kind": "button",
-   "label": "取消",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋一般設備#1",
-   "kind": "button",
-   "label": "完成",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋一般設備#1",
-   "kind": "button",
-   "label": "開啟下載頁",
-   "nth": 1,
-   "input": "按一下",
-   "calls": [
-    {
-     "cmd": "open_link",
-     "args": {
-      "url": "https://www.myasn.app"
-     },
-     "err": "command open_link not found"
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋一般設備#1",
-   "kind": "text",
-   "label": "下載網址",
-   "nth": 1,
-   "input": "輸入「測試值」",
    "calls": [],
    "prefs": [],
    "storage": [],
-   "dialog": null,
+   "dialog": "使用這個帳號的夥伴me@example.com剩餘 40%目前沒有夥伴在用這個帳號關閉",
    "platformOnly": null
   },
   {
    "platform": "phone",
    "cat": "accounts",
+   "via": "button|額度牆#1",
    "kind": "button",
-   "label": "＋一般設備",
+   "label": "work@example.com50%",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": "使用這個帳號的夥伴work@example.com剩餘 50%demo在「辦公室」關閉",
+   "platformOnly": "phone"
+  },
+  {
+   "platform": "phone",
+   "cat": "accounts",
+   "kind": "button",
+   "label": "＋",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": "新增到Claude一般設備在另一台電腦或手機安裝 ASN，用同一個帳號登入雲端代理讓雲端上的 A",
+   "platformOnly": "phone"
+  },
+  {
+   "platform": "phone",
+   "cat": "accounts",
+   "kind": "button",
+   "label": "＋",
    "nth": 2,
    "input": "按一下",
-   "reveals": [
-    "button|← 帳號#1",
-    "text|下載網址#1",
-    "button|取消#1",
-    "button|開啟下載頁#1",
-    "button|完成#1"
-   ],
-   "calls": [
-    {
-     "cmd": "android_known_list",
-     "args": null
-    },
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    },
-    {
-     "cmd": "auth_status",
-     "args": null
-    },
-    {
-     "cmd": "cloud_agent_list",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋一般設備#2",
-   "kind": "button",
-   "label": "← 帳號",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋一般設備#2",
-   "kind": "button",
-   "label": "取消",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋一般設備#2",
-   "kind": "button",
-   "label": "完成",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋一般設備#2",
-   "kind": "button",
-   "label": "開啟下載頁",
-   "nth": 1,
-   "input": "按一下",
-   "calls": [
-    {
-     "cmd": "open_link",
-     "args": {
-      "url": "https://www.myasn.app"
-     },
-     "err": "command open_link not found"
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋一般設備#2",
-   "kind": "text",
-   "label": "下載網址",
-   "nth": 1,
-   "input": "輸入「測試值」",
    "calls": [],
    "prefs": [],
    "storage": [],
-   "dialog": null,
-   "platformOnly": null
+   "dialog": "新增到OpenAI（Codex）一般設備在另一台電腦或手機安裝 ASN，用同一個帳號登入雲端代理",
+   "platformOnly": "phone"
   },
   {
    "platform": "phone",
    "cat": "accounts",
    "kind": "button",
-   "label": "＋一般設備",
+   "label": "＋",
    "nth": 3,
    "input": "按一下",
-   "reveals": [
-    "button|← 帳號#1",
-    "text|下載網址#1",
-    "button|取消#1",
-    "button|開啟下載頁#1",
-    "button|完成#1"
-   ],
-   "calls": [
-    {
-     "cmd": "android_known_list",
-     "args": null
-    },
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    },
-    {
-     "cmd": "auth_status",
-     "args": null
-    },
-    {
-     "cmd": "cloud_agent_list",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋一般設備#3",
-   "kind": "button",
-   "label": "← 帳號",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋一般設備#3",
-   "kind": "button",
-   "label": "取消",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋一般設備#3",
-   "kind": "button",
-   "label": "完成",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋一般設備#3",
-   "kind": "button",
-   "label": "開啟下載頁",
-   "nth": 1,
-   "input": "按一下",
-   "calls": [
-    {
-     "cmd": "open_link",
-     "args": {
-      "url": "https://www.myasn.app"
-     },
-     "err": "command open_link not found"
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋一般設備#3",
-   "kind": "text",
-   "label": "下載網址",
-   "nth": 1,
-   "input": "輸入「測試值」",
    "calls": [],
    "prefs": [],
    "storage": [],
-   "dialog": null,
-   "platformOnly": null
+   "dialog": "新增到Grok一般設備在另一台電腦或手機安裝 ASN，用同一個帳號登入雲端代理讓雲端上的 AI ",
+   "platformOnly": "phone"
   },
   {
    "platform": "phone",
    "cat": "accounts",
    "kind": "button",
-   "label": "＋一般設備",
+   "label": "＋",
    "nth": 4,
    "input": "按一下",
-   "reveals": [
-    "button|← 帳號#1",
-    "text|下載網址#1",
-    "button|取消#1",
-    "button|開啟下載頁#1",
-    "button|完成#1"
-   ],
-   "calls": [
-    {
-     "cmd": "android_known_list",
-     "args": null
-    },
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    },
-    {
-     "cmd": "auth_status",
-     "args": null
-    },
-    {
-     "cmd": "cloud_agent_list",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋一般設備#4",
-   "kind": "button",
-   "label": "← 帳號",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋一般設備#4",
-   "kind": "button",
-   "label": "取消",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋一般設備#4",
-   "kind": "button",
-   "label": "完成",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋一般設備#4",
-   "kind": "button",
-   "label": "開啟下載頁",
-   "nth": 1,
-   "input": "按一下",
-   "calls": [
-    {
-     "cmd": "open_link",
-     "args": {
-      "url": "https://www.myasn.app"
-     },
-     "err": "command open_link not found"
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋一般設備#4",
-   "kind": "text",
-   "label": "下載網址",
-   "nth": 1,
-   "input": "輸入「測試值」",
    "calls": [],
    "prefs": [],
    "storage": [],
-   "dialog": null,
-   "platformOnly": null
+   "dialog": "新增到Muse一般設備在另一台電腦或手機安裝 ASN，用同一個帳號登入雲端代理讓雲端上的 AI ",
+   "platformOnly": "phone"
   },
   {
    "platform": "phone",
@@ -8678,17 +9026,15 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
-    "button|＋一般設備#1",
+    "button|列表#1",
+    "button|額度牆#1",
+    "button|＋#1",
     "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
     "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
+    "button|＋雲端代理#2",
+    "button|＋#2",
+    "button|＋#3",
+    "button|＋#4"
    ],
    "calls": [
     {
@@ -8739,17 +9085,15 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
-    "button|＋一般設備#1",
+    "button|列表#1",
+    "button|額度牆#1",
+    "button|＋#1",
     "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
     "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
+    "button|＋雲端代理#2",
+    "button|＋#2",
+    "button|＋#3",
+    "button|＋#4"
    ],
    "calls": [
     {
@@ -8860,17 +9204,15 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
-    "button|＋一般設備#1",
+    "button|列表#1",
+    "button|額度牆#1",
+    "button|＋#1",
     "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
     "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
+    "button|＋雲端代理#2",
+    "button|＋#2",
+    "button|＋#3",
+    "button|＋#4"
    ],
    "calls": [
     {
@@ -8921,17 +9263,15 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
-    "button|＋一般設備#1",
+    "button|列表#1",
+    "button|額度牆#1",
+    "button|＋#1",
     "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
     "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
+    "button|＋雲端代理#2",
+    "button|＋#2",
+    "button|＋#3",
+    "button|＋#4"
    ],
    "calls": [
     {
@@ -8982,734 +9322,6 @@
    "platform": "phone",
    "cat": "accounts",
    "via": "button|＋雲端代理#2",
-   "kind": "button",
-   "label": "設備碼",
-   "nth": 1,
-   "input": "按一下",
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "kind": "button",
-   "label": "＋雲端代理",
-   "nth": 3,
-   "input": "按一下",
-   "reveals": [
-    "button|← 帳號#1",
-    "button|設備碼#1",
-    "button|手動密碼#1",
-    "button|複製說明#1",
-    "button|取消#1",
-    "button|下一步#1"
-   ],
-   "calls": [
-    {
-     "cmd": "android_known_list",
-     "args": null
-    },
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    },
-    {
-     "cmd": "auth_status",
-     "args": null
-    },
-    {
-     "cmd": "cloud_agent_list",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#3",
-   "kind": "button",
-   "label": "← 帳號",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#3",
-   "kind": "button",
-   "label": "下一步",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "text|設備碼第 1 碼#1",
-    "text|設備碼第 2 碼#1",
-    "text|設備碼第 3 碼#1",
-    "text|設備碼第 4 碼#1",
-    "text|設備碼第 5 碼#1",
-    "text|設備碼第 6 碼#1",
-    "text|設備碼第 7 碼#1",
-    "text|設備碼第 8 碼#1",
-    "button|上一步#1",
-    "button|貼上#1"
-   ],
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#3",
-   "kind": "button",
-   "label": "取消",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#3",
-   "kind": "button",
-   "label": "手動密碼",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|建立密碼#1"
-   ],
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#3",
-   "kind": "button",
-   "label": "複製說明",
-   "nth": 1,
-   "input": "按一下",
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#3",
-   "kind": "button",
-   "label": "設備碼",
-   "nth": 1,
-   "input": "按一下",
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "kind": "button",
-   "label": "＋雲端代理",
-   "nth": 4,
-   "input": "按一下",
-   "reveals": [
-    "button|← 帳號#1",
-    "button|設備碼#1",
-    "button|手動密碼#1",
-    "button|複製說明#1",
-    "button|取消#1",
-    "button|下一步#1"
-   ],
-   "calls": [
-    {
-     "cmd": "android_known_list",
-     "args": null
-    },
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    },
-    {
-     "cmd": "auth_status",
-     "args": null
-    },
-    {
-     "cmd": "cloud_agent_list",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#4",
-   "kind": "button",
-   "label": "← 帳號",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#4",
-   "kind": "button",
-   "label": "下一步",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "text|設備碼第 1 碼#1",
-    "text|設備碼第 2 碼#1",
-    "text|設備碼第 3 碼#1",
-    "text|設備碼第 4 碼#1",
-    "text|設備碼第 5 碼#1",
-    "text|設備碼第 6 碼#1",
-    "text|設備碼第 7 碼#1",
-    "text|設備碼第 8 碼#1",
-    "button|上一步#1",
-    "button|貼上#1"
-   ],
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#4",
-   "kind": "button",
-   "label": "取消",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#4",
-   "kind": "button",
-   "label": "手動密碼",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|建立密碼#1"
-   ],
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#4",
-   "kind": "button",
-   "label": "複製說明",
-   "nth": 1,
-   "input": "按一下",
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#4",
-   "kind": "button",
-   "label": "設備碼",
-   "nth": 1,
-   "input": "按一下",
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "kind": "button",
-   "label": "＋雲端代理",
-   "nth": 5,
-   "input": "按一下",
-   "reveals": [
-    "button|← 帳號#1",
-    "button|設備碼#1",
-    "button|手動密碼#1",
-    "button|複製說明#1",
-    "button|取消#1",
-    "button|下一步#1"
-   ],
-   "calls": [
-    {
-     "cmd": "android_known_list",
-     "args": null
-    },
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    },
-    {
-     "cmd": "auth_status",
-     "args": null
-    },
-    {
-     "cmd": "cloud_agent_list",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#5",
-   "kind": "button",
-   "label": "← 帳號",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#5",
-   "kind": "button",
-   "label": "下一步",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "text|設備碼第 1 碼#1",
-    "text|設備碼第 2 碼#1",
-    "text|設備碼第 3 碼#1",
-    "text|設備碼第 4 碼#1",
-    "text|設備碼第 5 碼#1",
-    "text|設備碼第 6 碼#1",
-    "text|設備碼第 7 碼#1",
-    "text|設備碼第 8 碼#1",
-    "button|上一步#1",
-    "button|貼上#1"
-   ],
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#5",
-   "kind": "button",
-   "label": "取消",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#5",
-   "kind": "button",
-   "label": "手動密碼",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|建立密碼#1"
-   ],
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#5",
-   "kind": "button",
-   "label": "複製說明",
-   "nth": 1,
-   "input": "按一下",
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#5",
-   "kind": "button",
-   "label": "設備碼",
-   "nth": 1,
-   "input": "按一下",
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "kind": "button",
-   "label": "＋雲端代理",
-   "nth": 6,
-   "input": "按一下",
-   "reveals": [
-    "button|← 帳號#1",
-    "button|設備碼#1",
-    "button|手動密碼#1",
-    "button|複製說明#1",
-    "button|取消#1",
-    "button|下一步#1"
-   ],
-   "calls": [
-    {
-     "cmd": "android_known_list",
-     "args": null
-    },
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    },
-    {
-     "cmd": "auth_status",
-     "args": null
-    },
-    {
-     "cmd": "cloud_agent_list",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#6",
-   "kind": "button",
-   "label": "← 帳號",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#6",
-   "kind": "button",
-   "label": "下一步",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "text|設備碼第 1 碼#1",
-    "text|設備碼第 2 碼#1",
-    "text|設備碼第 3 碼#1",
-    "text|設備碼第 4 碼#1",
-    "text|設備碼第 5 碼#1",
-    "text|設備碼第 6 碼#1",
-    "text|設備碼第 7 碼#1",
-    "text|設備碼第 8 碼#1",
-    "button|上一步#1",
-    "button|貼上#1"
-   ],
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#6",
-   "kind": "button",
-   "label": "取消",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#6",
-   "kind": "button",
-   "label": "手動密碼",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|建立密碼#1"
-   ],
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#6",
-   "kind": "button",
-   "label": "複製說明",
-   "nth": 1,
-   "input": "按一下",
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#6",
    "kind": "button",
    "label": "設備碼",
    "nth": 1,
@@ -9855,15 +9467,14 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
-    "button|＋雲端代理#2",
+    "button|列表#1",
+    "button|額度牆#1",
+    "button|＋#1",
     "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
+    "button|＋雲端代理#2",
+    "button|＋#2",
+    "button|＋#3",
+    "button|＋#4"
    ],
    "calls": [
     {
@@ -9907,123 +9518,100 @@
    "cat": "devices",
    "via": "button|帳號#1",
    "kind": "button",
-   "label": "＋一般設備",
+   "label": "列表",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [
+    {
+     "key": "asnAccountView",
+     "from": null,
+     "to": "list"
+    }
+   ],
+   "dialog": null,
+   "platformOnly": "phone"
+  },
+  {
+   "platform": "phone",
+   "cat": "devices",
+   "via": "button|帳號#1",
+   "kind": "button",
+   "label": "額度牆",
+   "nth": 1,
+   "input": "按一下",
+   "reveals": [
+    "button|me@example.com40%#1",
+    "button|work@example.com50%#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [
+    {
+     "key": "asnAccountView",
+     "from": null,
+     "to": "wall"
+    }
+   ],
+   "dialog": null,
+   "platformOnly": "phone"
+  },
+  {
+   "platform": "phone",
+   "cat": "devices",
+   "via": "button|帳號#1",
+   "kind": "button",
+   "label": "＋",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": "新增到Claude一般設備在另一台電腦或手機安裝 ASN，用同一個帳號登入雲端代理讓雲端上的 A",
+   "platformOnly": "phone"
+  },
+  {
+   "platform": "phone",
+   "cat": "devices",
+   "via": "button|帳號#1",
+   "kind": "button",
+   "label": "＋",
    "nth": 2,
    "input": "按一下",
-   "reveals": [
-    "button|← 帳號#1",
-    "text|下載網址#1",
-    "button|取消#1",
-    "button|開啟下載頁#1",
-    "button|完成#1"
-   ],
-   "calls": [
-    {
-     "cmd": "android_known_list",
-     "args": null
-    },
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    },
-    {
-     "cmd": "auth_status",
-     "args": null
-    },
-    {
-     "cmd": "cloud_agent_list",
-     "args": null
-    }
-   ],
+   "calls": [],
    "prefs": [],
    "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
+   "dialog": "新增到OpenAI（Codex）一般設備在另一台電腦或手機安裝 ASN，用同一個帳號登入雲端代理",
+   "platformOnly": "phone"
   },
   {
    "platform": "phone",
    "cat": "devices",
    "via": "button|帳號#1",
    "kind": "button",
-   "label": "＋一般設備",
+   "label": "＋",
    "nth": 3,
    "input": "按一下",
-   "reveals": [
-    "button|← 帳號#1",
-    "text|下載網址#1",
-    "button|取消#1",
-    "button|開啟下載頁#1",
-    "button|完成#1"
-   ],
-   "calls": [
-    {
-     "cmd": "android_known_list",
-     "args": null
-    },
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    },
-    {
-     "cmd": "auth_status",
-     "args": null
-    },
-    {
-     "cmd": "cloud_agent_list",
-     "args": null
-    }
-   ],
+   "calls": [],
    "prefs": [],
    "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
+   "dialog": "新增到Grok一般設備在另一台電腦或手機安裝 ASN，用同一個帳號登入雲端代理讓雲端上的 AI ",
+   "platformOnly": "phone"
   },
   {
    "platform": "phone",
    "cat": "devices",
    "via": "button|帳號#1",
    "kind": "button",
-   "label": "＋一般設備",
+   "label": "＋",
    "nth": 4,
    "input": "按一下",
-   "reveals": [
-    "button|← 帳號#1",
-    "text|下載網址#1",
-    "button|取消#1",
-    "button|開啟下載頁#1",
-    "button|完成#1"
-   ],
-   "calls": [
-    {
-     "cmd": "android_known_list",
-     "args": null
-    },
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    },
-    {
-     "cmd": "auth_status",
-     "args": null
-    },
-    {
-     "cmd": "cloud_agent_list",
-     "args": null
-    }
-   ],
+   "calls": [],
    "prefs": [],
    "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
+   "dialog": "新增到Muse一般設備在另一台電腦或手機安裝 ASN，用同一個帳號登入雲端代理讓雲端上的 AI ",
+   "platformOnly": "phone"
   },
   {
    "platform": "phone",
@@ -10032,174 +9620,6 @@
    "kind": "button",
    "label": "＋雲端代理",
    "nth": 2,
-   "input": "按一下",
-   "reveals": [
-    "button|← 帳號#1",
-    "button|設備碼#1",
-    "button|手動密碼#1",
-    "button|複製說明#1",
-    "button|取消#1",
-    "button|下一步#1"
-   ],
-   "calls": [
-    {
-     "cmd": "android_known_list",
-     "args": null
-    },
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    },
-    {
-     "cmd": "auth_status",
-     "args": null
-    },
-    {
-     "cmd": "cloud_agent_list",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "devices",
-   "via": "button|帳號#1",
-   "kind": "button",
-   "label": "＋雲端代理",
-   "nth": 3,
-   "input": "按一下",
-   "reveals": [
-    "button|← 帳號#1",
-    "button|設備碼#1",
-    "button|手動密碼#1",
-    "button|複製說明#1",
-    "button|取消#1",
-    "button|下一步#1"
-   ],
-   "calls": [
-    {
-     "cmd": "android_known_list",
-     "args": null
-    },
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    },
-    {
-     "cmd": "auth_status",
-     "args": null
-    },
-    {
-     "cmd": "cloud_agent_list",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "devices",
-   "via": "button|帳號#1",
-   "kind": "button",
-   "label": "＋雲端代理",
-   "nth": 4,
-   "input": "按一下",
-   "reveals": [
-    "button|← 帳號#1",
-    "button|設備碼#1",
-    "button|手動密碼#1",
-    "button|複製說明#1",
-    "button|取消#1",
-    "button|下一步#1"
-   ],
-   "calls": [
-    {
-     "cmd": "android_known_list",
-     "args": null
-    },
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    },
-    {
-     "cmd": "auth_status",
-     "args": null
-    },
-    {
-     "cmd": "cloud_agent_list",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "devices",
-   "via": "button|帳號#1",
-   "kind": "button",
-   "label": "＋雲端代理",
-   "nth": 5,
-   "input": "按一下",
-   "reveals": [
-    "button|← 帳號#1",
-    "button|設備碼#1",
-    "button|手動密碼#1",
-    "button|複製說明#1",
-    "button|取消#1",
-    "button|下一步#1"
-   ],
-   "calls": [
-    {
-     "cmd": "android_known_list",
-     "args": null
-    },
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    },
-    {
-     "cmd": "auth_status",
-     "args": null
-    },
-    {
-     "cmd": "cloud_agent_list",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "devices",
-   "via": "button|帳號#1",
-   "kind": "button",
-   "label": "＋雲端代理",
-   "nth": 6,
    "input": "按一下",
    "reveals": [
     "button|← 帳號#1",
@@ -10399,16 +9819,6 @@
    "prefs": [
     {
      "from": null,
-     "path": "groupOrder",
-     "to": []
-    },
-    {
-     "from": null,
-     "path": "groupPicked",
-     "to": false
-    },
-    {
-     "from": null,
      "path": "lastChat",
      "to": "Q/p_2ed862fa313e0f1e2a7e"
     },
@@ -10535,16 +9945,6 @@
     }
    ],
    "prefs": [
-    {
-     "from": null,
-     "path": "groupOrder",
-     "to": []
-    },
-    {
-     "from": null,
-     "path": "groupPicked",
-     "to": false
-    },
     {
      "from": null,
      "path": "lastChat",
@@ -10832,6 +10232,25 @@
    "platform": "phone",
    "cat": "devices",
    "kind": "button",
+   "label": "重新整理",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [
+    {
+     "cmd": "relay_device_web_sessions",
+     "args": null,
+     "err": "command relay_device_web_sessions not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "devices",
+   "kind": "button",
    "label": "＋一般設備",
    "nth": 1,
    "input": "按一下",
@@ -10870,9 +10289,21 @@
     "button|拖曳調整「虛擬機」的順序，或按鍵盤的上下鍵#1",
     "button|詳情#5",
     "button|拖曳調整「新代理」的順序，或按鍵盤的上下鍵#1",
-    "button|詳情#6"
+    "button|詳情#6",
+    "select|網頁沒在使用多久就自動登出#1",
+    "button|重新整理#1"
    ],
-   "calls": [],
+   "calls": [
+    {
+     "cmd": "auth_web_idle_get",
+     "args": null
+    },
+    {
+     "cmd": "relay_device_web_sessions",
+     "args": null,
+     "err": "command relay_device_web_sessions not found"
+    }
+   ],
    "prefs": [],
    "storage": [],
    "dialog": null,
@@ -10900,9 +10331,21 @@
     "button|拖曳調整「虛擬機」的順序，或按鍵盤的上下鍵#1",
     "button|詳情#5",
     "button|拖曳調整「新代理」的順序，或按鍵盤的上下鍵#1",
-    "button|詳情#6"
+    "button|詳情#6",
+    "select|網頁沒在使用多久就自動登出#1",
+    "button|重新整理#1"
    ],
-   "calls": [],
+   "calls": [
+    {
+     "cmd": "auth_web_idle_get",
+     "args": null
+    },
+    {
+     "cmd": "relay_device_web_sessions",
+     "args": null,
+     "err": "command relay_device_web_sessions not found"
+    }
+   ],
    "prefs": [],
    "storage": [],
    "dialog": null,
@@ -10930,9 +10373,21 @@
     "button|拖曳調整「虛擬機」的順序，或按鍵盤的上下鍵#1",
     "button|詳情#5",
     "button|拖曳調整「新代理」的順序，或按鍵盤的上下鍵#1",
-    "button|詳情#6"
+    "button|詳情#6",
+    "select|網頁沒在使用多久就自動登出#1",
+    "button|重新整理#1"
    ],
-   "calls": [],
+   "calls": [
+    {
+     "cmd": "auth_web_idle_get",
+     "args": null
+    },
+    {
+     "cmd": "relay_device_web_sessions",
+     "args": null,
+     "err": "command relay_device_web_sessions not found"
+    }
+   ],
    "prefs": [],
    "storage": [],
    "dialog": null,
@@ -11017,9 +10472,21 @@
     "button|拖曳調整「虛擬機」的順序，或按鍵盤的上下鍵#1",
     "button|詳情#5",
     "button|拖曳調整「新代理」的順序，或按鍵盤的上下鍵#1",
-    "button|詳情#6"
+    "button|詳情#6",
+    "select|網頁沒在使用多久就自動登出#1",
+    "button|重新整理#1"
    ],
-   "calls": [],
+   "calls": [
+    {
+     "cmd": "auth_web_idle_get",
+     "args": null
+    },
+    {
+     "cmd": "relay_device_web_sessions",
+     "args": null,
+     "err": "command relay_device_web_sessions not found"
+    }
+   ],
    "prefs": [],
    "storage": [],
    "dialog": null,
@@ -11073,9 +10540,21 @@
     "button|拖曳調整「虛擬機」的順序，或按鍵盤的上下鍵#1",
     "button|詳情#5",
     "button|拖曳調整「新代理」的順序，或按鍵盤的上下鍵#1",
-    "button|詳情#6"
+    "button|詳情#6",
+    "select|網頁沒在使用多久就自動登出#1",
+    "button|重新整理#1"
    ],
-   "calls": [],
+   "calls": [
+    {
+     "cmd": "auth_web_idle_get",
+     "args": null
+    },
+    {
+     "cmd": "relay_device_web_sessions",
+     "args": null,
+     "err": "command relay_device_web_sessions not found"
+    }
+   ],
    "prefs": [],
    "storage": [],
    "dialog": null,
@@ -11167,9 +10646,21 @@
     "button|拖曳調整「虛擬機」的順序，或按鍵盤的上下鍵#1",
     "button|詳情#5",
     "button|拖曳調整「新代理」的順序，或按鍵盤的上下鍵#1",
-    "button|詳情#6"
+    "button|詳情#6",
+    "select|網頁沒在使用多久就自動登出#1",
+    "button|重新整理#1"
    ],
-   "calls": [],
+   "calls": [
+    {
+     "cmd": "auth_web_idle_get",
+     "args": null
+    },
+    {
+     "cmd": "relay_device_web_sessions",
+     "args": null,
+     "err": "command relay_device_web_sessions not found"
+    }
+   ],
    "prefs": [],
    "storage": [],
    "dialog": null,
@@ -11223,9 +10714,21 @@
     "button|拖曳調整「虛擬機」的順序，或按鍵盤的上下鍵#1",
     "button|詳情#5",
     "button|拖曳調整「新代理」的順序，或按鍵盤的上下鍵#1",
-    "button|詳情#6"
+    "button|詳情#6",
+    "select|網頁沒在使用多久就自動登出#1",
+    "button|重新整理#1"
    ],
-   "calls": [],
+   "calls": [
+    {
+     "cmd": "auth_web_idle_get",
+     "args": null
+    },
+    {
+     "cmd": "relay_device_web_sessions",
+     "args": null,
+     "err": "command relay_device_web_sessions not found"
+    }
+   ],
    "prefs": [],
    "storage": [],
    "dialog": null,
@@ -11247,11 +10750,35 @@
   },
   {
    "platform": "phone",
+   "cat": "devices",
+   "kind": "select",
+   "label": "網頁沒在使用多久就自動登出",
+   "nth": 1,
+   "input": "選「12 小時」",
+   "calls": [
+    {
+     "cmd": "auth_web_idle_set",
+     "args": {
+      "minutes": 720
+     },
+     "err": "command auth_web_idle_set not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
    "cat": "look",
    "kind": "button",
    "label": "↑",
    "nth": 1,
    "input": "按一下",
+   "reveals": [
+    "button|還原預設#1"
+   ],
    "calls": [],
    "prefs": [
     {
@@ -11263,16 +10790,31 @@
       "device:*",
       "__archived"
      ]
-    },
-    {
-     "from": null,
-     "path": "groupPicked",
-     "to": false
     }
    ],
    "storage": [],
    "dialog": null,
    "acts": [
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "button|↑#1",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
     "groupOrder"
    ],
    "platformOnly": null
@@ -11284,6 +10826,9 @@
    "label": "↑",
    "nth": 2,
    "input": "按一下",
+   "reveals": [
+    "button|還原預設#1"
+   ],
    "calls": [],
    "prefs": [
     {
@@ -11295,16 +10840,31 @@
       "rooms",
       "__archived"
      ]
-    },
-    {
-     "from": null,
-     "path": "groupPicked",
-     "to": false
     }
    ],
    "storage": [],
    "dialog": null,
    "acts": [
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "button|↑#2",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
     "groupOrder"
    ],
    "platformOnly": null
@@ -11316,6 +10876,9 @@
    "label": "↑",
    "nth": 3,
    "input": "按一下",
+   "reveals": [
+    "button|還原預設#1"
+   ],
    "calls": [],
    "prefs": [
     {
@@ -11327,16 +10890,31 @@
       "__archived",
       "device:*"
      ]
-    },
-    {
-     "from": null,
-     "path": "groupPicked",
-     "to": false
     }
    ],
    "storage": [],
    "dialog": null,
    "acts": [
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "button|↑#3",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
     "groupOrder"
    ],
    "platformOnly": null
@@ -11348,6 +10926,9 @@
    "label": "↓",
    "nth": 1,
    "input": "按一下",
+   "reveals": [
+    "button|還原預設#1"
+   ],
    "calls": [],
    "prefs": [
     {
@@ -11359,16 +10940,31 @@
       "device:*",
       "__archived"
      ]
-    },
-    {
-     "from": null,
-     "path": "groupPicked",
-     "to": false
     }
    ],
    "storage": [],
    "dialog": null,
    "acts": [
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "button|↓#1",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
     "groupOrder"
    ],
    "platformOnly": null
@@ -11380,6 +10976,9 @@
    "label": "↓",
    "nth": 2,
    "input": "按一下",
+   "reveals": [
+    "button|還原預設#1"
+   ],
    "calls": [],
    "prefs": [
     {
@@ -11391,11 +10990,6 @@
       "rooms",
       "__archived"
      ]
-    },
-    {
-     "from": null,
-     "path": "groupPicked",
-     "to": false
     }
    ],
    "storage": [],
@@ -11408,10 +11002,33 @@
   {
    "platform": "phone",
    "cat": "look",
+   "via": "button|↓#2",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
    "kind": "button",
    "label": "↓",
    "nth": 3,
    "input": "按一下",
+   "reveals": [
+    "button|還原預設#1"
+   ],
    "calls": [],
    "prefs": [
     {
@@ -11423,16 +11040,31 @@
       "__archived",
       "device:*"
      ]
-    },
-    {
-     "from": null,
-     "path": "groupPicked",
-     "to": false
     }
    ],
    "storage": [],
    "dialog": null,
    "acts": [
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "button|↓#3",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
     "groupOrder"
    ],
    "platformOnly": null
@@ -11454,35 +11086,6 @@
    "platform": "phone",
    "cat": "look",
    "kind": "button",
-   "label": "還原預設",
-   "nth": 1,
-   "input": "按一下",
-   "calls": [],
-   "prefs": [
-    {
-     "from": null,
-     "path": "groupOrder",
-     "to": []
-    },
-    {
-     "from": null,
-     "path": "groupPicked",
-     "to": false
-    }
-   ],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "groupDim",
-    "sortBy",
-    "groupOrder"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "look",
-   "kind": "button",
    "label": "？",
    "nth": 1,
    "input": "按一下",
@@ -11521,15 +11124,60 @@
   {
    "platform": "phone",
    "cat": "look",
-   "kind": "radio",
-   "label": "✓ 復古 Aero",
-   "nth": 1,
-   "input": "點選（原本就選著）",
+   "kind": "button",
+   "label": "？",
+   "nth": 4,
+   "input": "按一下",
    "calls": [],
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": "phone"
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "kind": "radio",
+   "label": "不分",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "button|還原預設#1"
+   ],
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "tabDim",
+     "to": "none"
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "radio|不分#1",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
+    "groupOrder"
+   ],
+   "platformOnly": null
   },
   {
    "platform": "phone",
@@ -11538,6 +11186,9 @@
    "label": "不分組",
    "nth": 1,
    "input": "點選",
+   "reveals": [
+    "button|還原預設#1"
+   ],
    "calls": [],
    "prefs": [
     {
@@ -11547,8 +11198,8 @@
     },
     {
      "from": null,
-     "path": "groupOrder",
-     "to": []
+     "path": "groupPicked",
+     "to": true
     }
    ],
    "storage": [],
@@ -11561,22 +11212,35 @@
   {
    "platform": "phone",
    "cat": "look",
+   "via": "radio|不分組#1",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
    "kind": "radio",
    "label": "名字",
    "nth": 1,
    "input": "點選",
+   "reveals": [
+    "button|還原預設#1"
+   ],
    "calls": [],
    "prefs": [
-    {
-     "from": null,
-     "path": "groupOrder",
-     "to": []
-    },
-    {
-     "from": null,
-     "path": "groupPicked",
-     "to": false
-    },
     {
      "from": null,
      "path": "sortBy",
@@ -11593,9 +11257,74 @@
   {
    "platform": "phone",
    "cat": "look",
+   "via": "radio|名字#1",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
    "kind": "radio",
    "label": "廠商",
    "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "button|還原預設#1"
+   ],
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "tabDim",
+     "to": "engine"
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "radio|廠商#1",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "kind": "radio",
+   "label": "廠商",
+   "nth": 2,
    "input": "點選",
    "reveals": [
     "button|↓#4",
@@ -11611,7 +11340,8 @@
     "button|↓#9",
     "button|↑#9",
     "button|↓#10",
-    "button|↑#10"
+    "button|↑#10",
+    "button|還原預設#1"
    ],
    "calls": [],
    "prefs": [
@@ -11622,8 +11352,8 @@
     },
     {
      "from": null,
-     "path": "groupOrder",
-     "to": []
+     "path": "groupPicked",
+     "to": true
     }
    ],
    "storage": [],
@@ -11636,7 +11366,7 @@
   {
    "platform": "phone",
    "cat": "look",
-   "via": "radio|廠商#1",
+   "via": "radio|廠商#2",
    "kind": "button",
    "label": "↑",
    "nth": 10,
@@ -11664,6 +11394,11 @@
       "__archived",
       "engine:other"
      ]
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": true
     }
    ],
    "storage": [],
@@ -11676,7 +11411,7 @@
   {
    "platform": "phone",
    "cat": "look",
-   "via": "radio|廠商#1",
+   "via": "radio|廠商#2",
    "kind": "button",
    "label": "↑",
    "nth": 4,
@@ -11704,6 +11439,11 @@
       "engine:other",
       "__archived"
      ]
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": true
     }
    ],
    "storage": [],
@@ -11716,7 +11456,7 @@
   {
    "platform": "phone",
    "cat": "look",
-   "via": "radio|廠商#1",
+   "via": "radio|廠商#2",
    "kind": "button",
    "label": "↑",
    "nth": 5,
@@ -11744,6 +11484,11 @@
       "engine:other",
       "__archived"
      ]
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": true
     }
    ],
    "storage": [],
@@ -11756,7 +11501,7 @@
   {
    "platform": "phone",
    "cat": "look",
-   "via": "radio|廠商#1",
+   "via": "radio|廠商#2",
    "kind": "button",
    "label": "↑",
    "nth": 6,
@@ -11784,6 +11529,11 @@
       "engine:other",
       "__archived"
      ]
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": true
     }
    ],
    "storage": [],
@@ -11796,7 +11546,7 @@
   {
    "platform": "phone",
    "cat": "look",
-   "via": "radio|廠商#1",
+   "via": "radio|廠商#2",
    "kind": "button",
    "label": "↑",
    "nth": 7,
@@ -11824,6 +11574,11 @@
       "engine:other",
       "__archived"
      ]
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": true
     }
    ],
    "storage": [],
@@ -11836,7 +11591,7 @@
   {
    "platform": "phone",
    "cat": "look",
-   "via": "radio|廠商#1",
+   "via": "radio|廠商#2",
    "kind": "button",
    "label": "↑",
    "nth": 8,
@@ -11864,6 +11619,11 @@
       "engine:other",
       "__archived"
      ]
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": true
     }
    ],
    "storage": [],
@@ -11876,7 +11636,7 @@
   {
    "platform": "phone",
    "cat": "look",
-   "via": "radio|廠商#1",
+   "via": "radio|廠商#2",
    "kind": "button",
    "label": "↑",
    "nth": 9,
@@ -11904,6 +11664,11 @@
       "engine:muse",
       "__archived"
      ]
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": true
     }
    ],
    "storage": [],
@@ -11916,7 +11681,7 @@
   {
    "platform": "phone",
    "cat": "look",
-   "via": "radio|廠商#1",
+   "via": "radio|廠商#2",
    "kind": "button",
    "label": "↓",
    "nth": 10,
@@ -11944,6 +11709,11 @@
       "__archived",
       "engine:other"
      ]
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": true
     }
    ],
    "storage": [],
@@ -11956,7 +11726,7 @@
   {
    "platform": "phone",
    "cat": "look",
-   "via": "radio|廠商#1",
+   "via": "radio|廠商#2",
    "kind": "button",
    "label": "↓",
    "nth": 4,
@@ -11984,6 +11754,11 @@
       "engine:other",
       "__archived"
      ]
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": true
     }
    ],
    "storage": [],
@@ -11996,7 +11771,7 @@
   {
    "platform": "phone",
    "cat": "look",
-   "via": "radio|廠商#1",
+   "via": "radio|廠商#2",
    "kind": "button",
    "label": "↓",
    "nth": 5,
@@ -12024,6 +11799,11 @@
       "engine:other",
       "__archived"
      ]
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": true
     }
    ],
    "storage": [],
@@ -12036,7 +11816,7 @@
   {
    "platform": "phone",
    "cat": "look",
-   "via": "radio|廠商#1",
+   "via": "radio|廠商#2",
    "kind": "button",
    "label": "↓",
    "nth": 6,
@@ -12064,6 +11844,11 @@
       "engine:other",
       "__archived"
      ]
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": true
     }
    ],
    "storage": [],
@@ -12076,7 +11861,7 @@
   {
    "platform": "phone",
    "cat": "look",
-   "via": "radio|廠商#1",
+   "via": "radio|廠商#2",
    "kind": "button",
    "label": "↓",
    "nth": 7,
@@ -12104,6 +11889,11 @@
       "engine:other",
       "__archived"
      ]
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": true
     }
    ],
    "storage": [],
@@ -12116,7 +11906,7 @@
   {
    "platform": "phone",
    "cat": "look",
-   "via": "radio|廠商#1",
+   "via": "radio|廠商#2",
    "kind": "button",
    "label": "↓",
    "nth": 8,
@@ -12144,6 +11934,11 @@
       "engine:other",
       "__archived"
      ]
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": true
     }
    ],
    "storage": [],
@@ -12156,7 +11951,7 @@
   {
    "platform": "phone",
    "cat": "look",
-   "via": "radio|廠商#1",
+   "via": "radio|廠商#2",
    "kind": "button",
    "label": "↓",
    "nth": 9,
@@ -12184,6 +11979,11 @@
       "engine:muse",
       "__archived"
      ]
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": true
     }
    ],
    "storage": [],
@@ -12191,6 +11991,39 @@
    "acts": [
     "groupOrder"
    ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "radio|廠商#2",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "kind": "radio",
+   "label": "復古 Aero玻璃與漸層✓",
+   "nth": 1,
+   "input": "點選（原本就選著）",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
    "platformOnly": null
   },
   {
@@ -12201,18 +12034,7 @@
    "nth": 1,
    "input": "點選",
    "calls": [],
-   "prefs": [
-    {
-     "from": null,
-     "path": "groupOrder",
-     "to": []
-    },
-    {
-     "from": null,
-     "path": "groupPicked",
-     "to": false
-    }
-   ],
+   "prefs": [],
    "storage": [],
    "dialog": null,
    "acts": [
@@ -12224,25 +12046,15 @@
    "platform": "phone",
    "cat": "look",
    "kind": "radio",
-   "label": "清新 Bubble",
+   "label": "清新 Bubble圓潤氣泡",
    "nth": 1,
    "input": "點選",
    "reveals": [
-    "radio|復古 Aero#1",
-    "radio|✓ 清新 Bubble#1"
+    "radio|復古 Aero玻璃與漸層#1",
+    "radio|清新 Bubble圓潤氣泡✓#1"
    ],
    "calls": [],
    "prefs": [
-    {
-     "from": null,
-     "path": "groupOrder",
-     "to": []
-    },
-    {
-     "from": null,
-     "path": "groupPicked",
-     "to": false
-    },
     {
      "from": null,
      "path": "skin",
@@ -12260,47 +12072,27 @@
    "acts": [
     "skin"
    ],
-   "platformOnly": "phone"
+   "platformOnly": null
   },
   {
    "platform": "phone",
    "cat": "look",
-   "via": "radio|清新 Bubble#1",
+   "via": "radio|清新 Bubble圓潤氣泡#1",
    "kind": "radio",
-   "label": "✓ 清新 Bubble",
-   "nth": 1,
-   "input": "點選（原本就選著）",
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": "phone"
-  },
-  {
-   "platform": "phone",
-   "cat": "look",
-   "via": "radio|清新 Bubble#1",
-   "kind": "radio",
-   "label": "復古 Aero",
+   "label": "復古 Aero玻璃與漸層",
    "nth": 1,
    "input": "點選",
    "reveals": [
-    "radio|✓ 復古 Aero#1",
-    "radio|清新 Bubble#1"
+    "radio|復古 Aero玻璃與漸層✓#1",
+    "radio|清新 Bubble圓潤氣泡#1",
+    "radio|不分#1",
+    "radio|廠商#2",
+    "radio|設備#2",
+    "radio|狀態#3",
+    "button|？#4"
    ],
    "calls": [],
-   "prefs": [
-    {
-     "from": null,
-     "path": "groupOrder",
-     "to": []
-    },
-    {
-     "from": null,
-     "path": "groupPicked",
-     "to": false
-    }
-   ],
+   "prefs": [],
    "storage": [
     {
      "key": "asnSkin",
@@ -12312,7 +12104,21 @@
    "acts": [
     "skin"
    ],
-   "platformOnly": "phone"
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "radio|清新 Bubble圓潤氣泡#1",
+   "kind": "radio",
+   "label": "清新 Bubble圓潤氣泡✓",
+   "nth": 1,
+   "input": "點選（原本就選著）",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
   },
   {
    "platform": "phone",
@@ -12322,19 +12128,70 @@
    "nth": 1,
    "input": "點選",
    "reveals": [
-    "button|↓#4",
-    "button|↑#4",
-    "button|↓#5",
-    "button|↑#5",
-    "button|↓#6",
-    "button|↑#6"
+    "button|還原預設#1"
    ],
    "calls": [],
    "prefs": [
     {
      "from": null,
-     "path": "groupOrder",
-     "to": []
+     "path": "groupDim",
+     "to": "engine"
+    },
+    {
+     "from": null,
+     "path": "tabDim",
+     "to": "status"
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "radio|狀態#1",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "kind": "radio",
+   "label": "狀態",
+   "nth": 2,
+   "input": "點選",
+   "reveals": [
+    "button|↓#4",
+    "button|↑#4",
+    "button|↓#5",
+    "button|↑#5",
+    "button|↓#6",
+    "button|↑#6",
+    "button|還原預設#1"
+   ],
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": true
     }
    ],
    "storage": [],
@@ -12347,7 +12204,7 @@
   {
    "platform": "phone",
    "cat": "look",
-   "via": "radio|狀態#1",
+   "via": "radio|狀態#2",
    "kind": "button",
    "label": "↑",
    "nth": 4,
@@ -12366,6 +12223,11 @@
       "status:offline",
       "__archived"
      ]
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": true
     }
    ],
    "storage": [],
@@ -12378,7 +12240,7 @@
   {
    "platform": "phone",
    "cat": "look",
-   "via": "radio|狀態#1",
+   "via": "radio|狀態#2",
    "kind": "button",
    "label": "↑",
    "nth": 5,
@@ -12397,6 +12259,11 @@
       "status:idle",
       "__archived"
      ]
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": true
     }
    ],
    "storage": [],
@@ -12409,7 +12276,7 @@
   {
    "platform": "phone",
    "cat": "look",
-   "via": "radio|狀態#1",
+   "via": "radio|狀態#2",
    "kind": "button",
    "label": "↑",
    "nth": 6,
@@ -12428,6 +12295,11 @@
       "__archived",
       "status:offline"
      ]
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": true
     }
    ],
    "storage": [],
@@ -12440,7 +12312,7 @@
   {
    "platform": "phone",
    "cat": "look",
-   "via": "radio|狀態#1",
+   "via": "radio|狀態#2",
    "kind": "button",
    "label": "↓",
    "nth": 4,
@@ -12459,6 +12331,11 @@
       "status:offline",
       "__archived"
      ]
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": true
     }
    ],
    "storage": [],
@@ -12471,7 +12348,7 @@
   {
    "platform": "phone",
    "cat": "look",
-   "via": "radio|狀態#1",
+   "via": "radio|狀態#2",
    "kind": "button",
    "label": "↓",
    "nth": 5,
@@ -12490,6 +12367,11 @@
       "status:idle",
       "__archived"
      ]
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": true
     }
    ],
    "storage": [],
@@ -12502,7 +12384,7 @@
   {
    "platform": "phone",
    "cat": "look",
-   "via": "radio|狀態#1",
+   "via": "radio|狀態#2",
    "kind": "button",
    "label": "↓",
    "nth": 6,
@@ -12521,11 +12403,39 @@
       "__archived",
       "status:offline"
      ]
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": true
     }
    ],
    "storage": [],
    "dialog": null,
    "acts": [
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "radio|狀態#2",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "reveals": [
+    "radio|狀態#3"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
     "groupOrder"
    ],
    "platformOnly": null
@@ -12535,20 +12445,13 @@
    "cat": "look",
    "kind": "radio",
    "label": "狀態",
-   "nth": 2,
+   "nth": 3,
    "input": "點選",
+   "reveals": [
+    "button|還原預設#1"
+   ],
    "calls": [],
    "prefs": [
-    {
-     "from": null,
-     "path": "groupOrder",
-     "to": []
-    },
-    {
-     "from": null,
-     "path": "groupPicked",
-     "to": false
-    },
     {
      "from": null,
      "path": "sortBy",
@@ -12565,26 +12468,36 @@
   {
    "platform": "phone",
    "cat": "look",
+   "via": "radio|狀態#3",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
    "kind": "radio",
-   "label": "現代 Flat",
+   "label": "現代 Flat米白與青綠",
    "nth": 1,
    "input": "點選",
    "reveals": [
-    "radio|復古 Aero#1",
-    "radio|✓ 現代 Flat#1"
+    "radio|復古 Aero玻璃與漸層#1",
+    "radio|現代 Flat米白與青綠✓#1"
    ],
    "calls": [],
    "prefs": [
-    {
-     "from": null,
-     "path": "groupOrder",
-     "to": []
-    },
-    {
-     "from": null,
-     "path": "groupPicked",
-     "to": false
-    },
     {
      "from": null,
      "path": "skin",
@@ -12602,47 +12515,22 @@
    "acts": [
     "skin"
    ],
-   "platformOnly": "phone"
+   "platformOnly": null
   },
   {
    "platform": "phone",
    "cat": "look",
-   "via": "radio|現代 Flat#1",
+   "via": "radio|現代 Flat米白與青綠#1",
    "kind": "radio",
-   "label": "✓ 現代 Flat",
-   "nth": 1,
-   "input": "點選（原本就選著）",
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": "phone"
-  },
-  {
-   "platform": "phone",
-   "cat": "look",
-   "via": "radio|現代 Flat#1",
-   "kind": "radio",
-   "label": "復古 Aero",
+   "label": "復古 Aero玻璃與漸層",
    "nth": 1,
    "input": "點選",
    "reveals": [
-    "radio|✓ 復古 Aero#1",
-    "radio|現代 Flat#1"
+    "radio|復古 Aero玻璃與漸層✓#1",
+    "radio|現代 Flat米白與青綠#1"
    ],
    "calls": [],
-   "prefs": [
-    {
-     "from": null,
-     "path": "groupOrder",
-     "to": []
-    },
-    {
-     "from": null,
-     "path": "groupPicked",
-     "to": false
-    }
-   ],
+   "prefs": [],
    "storage": [
     {
      "key": "asnSkin",
@@ -12654,7 +12542,21 @@
    "acts": [
     "skin"
    ],
-   "platformOnly": "phone"
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "radio|現代 Flat米白與青綠#1",
+   "kind": "radio",
+   "label": "現代 Flat米白與青綠✓",
+   "nth": 1,
+   "input": "點選（原本就選著）",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
   },
   {
    "platform": "phone",
@@ -12664,6 +12566,25 @@
    "nth": 1,
    "input": "點選",
    "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "kind": "radio",
+   "label": "設備",
+   "nth": 2,
+   "input": "點選",
+   "reveals": [
+    "button|還原預設#1"
+   ],
+   "calls": [],
    "prefs": [
     {
      "from": null,
@@ -12672,14 +12593,34 @@
     },
     {
      "from": null,
-     "path": "groupOrder",
-     "to": []
+     "path": "groupPicked",
+     "to": true
     }
    ],
    "storage": [],
    "dialog": null,
    "acts": [
     "groupDim"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "radio|設備#2",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
+    "groupOrder"
    ],
    "platformOnly": null
   },
@@ -12713,7 +12654,7 @@
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": "phone"
+   "platformOnly": null
   },
   {
    "platform": "phone",
@@ -12784,7 +12725,7 @@
    "acts": [
     "open-setting"
    ],
-   "platformOnly": "phone"
+   "platformOnly": null
   },
   {
    "platform": "phone",
@@ -13049,16 +12990,6 @@
    "prefs": [
     {
      "from": null,
-     "path": "groupOrder",
-     "to": []
-    },
-    {
-     "from": null,
-     "path": "groupPicked",
-     "to": false
-    },
-    {
-     "from": null,
      "path": "me.status",
      "to": "busy"
     }
@@ -13068,7 +12999,7 @@
    "acts": [
     "me-status"
    ],
-   "platformOnly": "phone"
+   "platformOnly": null
   },
   {
    "platform": "phone",
@@ -13089,16 +13020,6 @@
    "prefs": [
     {
      "from": null,
-     "path": "groupOrder",
-     "to": []
-    },
-    {
-     "from": null,
-     "path": "groupPicked",
-     "to": false
-    },
-    {
-     "from": null,
      "path": "me.psm",
      "to": "測試值"
     }
@@ -13108,7 +13029,7 @@
    "acts": [
     "me-psm"
    ],
-   "platformOnly": "phone"
+   "platformOnly": null
   },
   {
    "platform": "phone",
@@ -13129,7 +13050,7 @@
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": "phone"
+   "platformOnly": null
   },
   {
    "platform": "phone",
@@ -13959,6 +13880,11 @@
       "force": true
      },
      "err": "command site_releases not found"
+    },
+    {
+     "cmd": "update_feed",
+     "args": null,
+     "err": "command update_feed not found"
     }
    ],
    "prefs": [],

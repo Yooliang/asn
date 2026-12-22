@@ -78,6 +78,7 @@ enum Disk {
 #[derive(Default, Debug)]
 pub struct Known {
     modes: crate::key_tables::SessionIdTable<modes::Mode>,
+    archived_workers: archived_workers::ArchivedWorkers,
     disk: Disk,
     rows: HashMap<PartnerId, Row>,
     dirty: bool,
@@ -137,6 +138,7 @@ impl Known {
             .flatten()
             .filter_map(|code| code.as_str()?.parse::<PartnerId>().ok())
             .collect();
+        k.load_archived_workers(&v);
         k.clear_duplicate_aliases();
         k
     }
@@ -160,6 +162,7 @@ impl Known {
                 self.archived.insert(id);
             }
         }
+        self.absorb_archived_workers(old.archived_workers);
         for (id, row) in old.rows {
             if self.archived.contains(&id) {
                 continue;
@@ -228,6 +231,7 @@ impl Known {
             }
             self.dirty = true;
         }
+        self.rekey_archived_workers(from, to);
         if self.archived.remove(from) {
             self.archived.insert(to.clone());
             self.forget(to);
@@ -257,6 +261,7 @@ impl Known {
             self.archived = now_archived;
             self.dirty = true;
         }
+        self.prune_archived_workers();
         for id in self.archived_ids() {
             self.forget(&id);
         }
@@ -360,6 +365,7 @@ impl Known {
             codes.sort();
             body["archived"] = json!(codes);
         }
+        self.write_archived_workers(&mut body);
         crate::settings::atomic::write(file, body.to_string().as_bytes(), crate::settings::atomic::STATE).map_err(|e| format!("{}：{e}", file.display()))?;
         self.dirty = false;
         self.saved_at = now;
@@ -432,7 +438,10 @@ pub(crate) fn test_id(tag: &str) -> PartnerId {
 }
 
 mod alias;
+mod archive_checked;
+mod archived_workers;
 mod modes;
+pub use {archive_checked::{archive_checked, note_archive_checked}, archived_workers::archived_workers_in};
 #[cfg(test)]
 mod alias_tests;
 #[cfg(test)]

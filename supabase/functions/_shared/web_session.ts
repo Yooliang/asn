@@ -75,7 +75,7 @@ export const WEB_DENIED_ACTIONS: ReadonlySet<string> = new Set([
   "report", "report_get",
   "attach_sweep",
   "group_upgrade", "group_note_list",
-  "room_create", "room_add", "room_remove", "room_pin_set", "room_confirm_request", "room_confirm_status",
+  "room_create", "room_add", "room_remove", "room_pin_set", "room_confirm_request", "room_confirm_status", "room_card_use",
 ]);
 
 export type WebActionLevel = "A" | "B" | "C" | "D" | "待定";
@@ -119,6 +119,7 @@ export const WEB_ACTION_LEVELS: Readonly<Record<WebActionLevel, readonly string[
     "roster", "bridge_notice", "system_alert", "misroute_notice", "waiting_notice", "node_mismatch_notice", "mux_blind_notice", "mux_down_notice", "mux_resume_notice",
     "compact_notice", "outbox_bad_notice", "no_plugin_notice", "app_crash_notice", "chat_note", "set_partner_avatar", "jev_pair", "presence_token", "report", "report_get",
     "attach_sweep", "group_upgrade", "room_create", "room_add", "room_remove", "room_pin_set", "room_confirm_request", "room_confirm_status",
+    "room_card_use",
   ],
   待定: ["set_name", "window_rename", "set_avatar", "device_rename", "account_name"],
 };
