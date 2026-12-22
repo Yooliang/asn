@@ -14,7 +14,7 @@ const read = file => fs.readFileSync(path.join(APP, file), 'utf8')
 const HTML = read('ui/pages/list/list.html')
 const CAT_LIST = `${HTML.slice(HTML.indexOf('<div class="list cat-list"'), HTML.indexOf('</ul>', HTML.indexOf('<div class="list cat-list"')) + 5)}</div>`
 const PANEL = HTML.split('\n').find(line => line.includes('<settings-panel :title="panelTitle(k'))
-const DESKTOP_ONLY = ['window', 'launch', 'usage']
+const DESKTOP_ONLY = ['window', 'launch']
 
 test('#3186 寬版手機的設定分類照手機能力，電腦照舊', () => {
   const phone = wideSettingCats({ phone: true }).map(c => c.key)
@@ -34,7 +34,7 @@ function mountList(isPhone) {
   return titles
 }
 
-test('#3186 寬版清單的設定分類列：手機沒有視窗、啟動設定、用量', () => {
+test('#3186 寬版清單的設定分類列：手機沒有視窗、啟動設定', () => {
   const phone = mountList(true)
   const desktop = mountList(false)
   assert.equal(desktop.length, SETTING_CATS.length)

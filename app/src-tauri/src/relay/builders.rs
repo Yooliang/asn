@@ -506,6 +506,11 @@ pub fn build_group_body(action: &str, raw: &Value) -> Result<Value, String> {
                 _ => return Err("邀請的種類不對".into()),
             }
             group_seed(o, &mut b)?;
+            match o.get("ai_note") {
+                None | Some(Value::Null) => {}
+                Some(Value::String(n)) => b["ai_note"] = json!(n),
+                Some(_) => return Err("身分備註格式不對".into()),
+            }
         }
         "group_invite_revoke" => b["id"] = json!(uuid("id")?),
         "group_invite_preview" | "group_invite_accept" => {
