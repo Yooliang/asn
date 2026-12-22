@@ -113,6 +113,9 @@
 .pv-body .doc-paper{background:#fff;color:#1b2a3a}
 .filecard{border-color:#9bb8d6;background:#f4f8fc}
 .filecard:hover:not(:disabled){border-color:var(--accent);background:#eaf3fc}
+.pend-att .pend-file:hover{border-color:#9bb8d6;background:#f4f8fc}
+.pend-att[data-state="fail"] .pend-file{border-color:#c9774f}
+.pend-att[data-state="fail"] .pend-file .fc-sub{color:#b4570f}
 .spk:hover,.spk.on{border-color:#8fb6de;background:linear-gradient(#fbfdff,#d6e8fa);color:var(--title-fg)}
 .tool.mic.rec{border-color:#d9302b;background:linear-gradient(#fff3f2,#f6c9c6);color:#c0211c}
 .voice-install{border-top-color:var(--line)}
