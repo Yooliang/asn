@@ -32,7 +32,7 @@ export const AsnWebSessions = {
     <ul :class="[stack ? 'm-dv-list' : 'dv-list', 'ws-list']" :aria-label="T.title" v-if="rows.length">
       <template v-for="r in rows" :key="r.d.key">
         <asn-device-row :layout="layout" :d="r.d" :line="r.line">
-          <template #action><asn-button v-if="!r.current && state.ask !== r.d.key" fixed class="ws-out" :disabled="Boolean(state.busy)" @click="flow.ask(r.d.key)">{{ T.logout }}</asn-button></template>
+          <template #action><asn-button v-if="!r.current && state.ask !== r.d.key" fixed class="ws-out" :disabled="Boolean(state.busy)" @click="flow.ask(r.d.key)">{{ T.logout }}</asn-button><span v-else class="ws-no-out"></span></template>
         </asn-device-row>
         <li v-if="state.ask === r.d.key" class="ws-ask"><asn-confirm danger :text="T.askOne(r.label)" :yes="T.logout" :no="NO" :busy="state.busy === r.d.key" @yes="flow.logout(r.d.key)" @no="flow.cancel()"></asn-confirm></li>
       </template>

@@ -21,6 +21,7 @@ test('#5856 設備列右側按鈕是 action 插槽：兩種版面預設都還是
   assert.equal(slots.length, 2)
   for (const inner of slots) assert.match(inner, /\$emit\('open', d\.key\)">\{\{ DEVICE_TEXT\.detail \}\}<\/asn-button>/)
   assert.match(AsnWebSessions.template, /<template #action><asn-button v-if="!r\.current && state\.ask !== r\.d\.key" fixed class="ws-out"/)
+  assert.match(AsnWebSessions.template, /<\/asn-button><span v-else class="ws-no-out"><\/span><\/template>/, '沒有登出鈕的列（這個瀏覽器、正在問的那列）插槽也要有東西，不然會掉回預設的詳情鈕')
 })
 
 test('#5856 重新整理與全部登出收成一組，一直在清單上方同一個位置，沒有清單時全部登出變灰不消失', () => {

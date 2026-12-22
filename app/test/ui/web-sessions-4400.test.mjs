@@ -161,9 +161,11 @@ test('#5856 窄版畫面：網頁登入每一列是設備列表的窄版列，�
     assert.equal(m.findAll('.ws-list .m-dv-row > .ws-out').length, 2)
     assertNoEl(m, '.ws-list .m-dv-grip')
     assertNoEl(m, '.ws-list .m-dv-detail')
+    assert.equal(m.findAll('.ws-list .m-dv-row')[0].querySelectorAll('button').length, 0, '這個瀏覽器那列沒有任何按鈕')
     assert.deepEqual(m.findAll('.ws-actions > button').map(b => b.textContent.trim()), [WEB_SESSIONS_TEXT.refresh, WEB_SESSIONS_TEXT.logoutAll])
     await m.trigger(m.findAll('.ws-list .ws-out')[0], 'click')
     assert.match(m.find('.ws-list > li.ws-ask .asn-confirm').textContent, /要登出「Safari（iPhone）」嗎？/)
+    assertNoEl(m, '.ws-list .m-dv-detail')
   } finally { m.unmount() }
 })
 
