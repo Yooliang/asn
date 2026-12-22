@@ -63,7 +63,7 @@
 .av-menu button{border-color:transparent;background:none}
 .av-menu button:hover:not(:disabled){background:#e6f1fc;border-color:#b8d6f2}
 .av-menu button.off:hover,.ab-menu button.off:hover{background:none;border-color:transparent}
-.login-pane{background:url(../../img/login-bg-desktop.webp) center bottom/cover no-repeat,linear-gradient(180deg,#cfe8f7 0,#dcf0fa 22%,#e9f5fc 40%,#fff 62%,#fff 100%)}
+.pane.login-pane{background:url(../../img/login-bg-desktop.webp) center bottom/cover no-repeat,linear-gradient(180deg,#cfe8f7 0,#dcf0fa 22%,#e9f5fc 40%,#fff 62%,#fff 100%)}
 .login-pane.login-phone{background:url(../../img/login-bg-mobile.webp) center bottom/cover no-repeat,linear-gradient(180deg,var(--glass-top),var(--glass-bottom))}
 .login-sky{background:radial-gradient(120% 70% at 20% 0,rgba(255,255,255,.85),rgba(255,255,255,0) 60%),radial-gradient(90% 60% at 100% 35%,rgba(160,212,242,.55),rgba(160,212,242,0) 65%)}
 .login-card{background:rgba(255,255,255,.62);box-shadow:0 2px 14px rgba(20,70,130,.18),inset 0 0 0 1px rgba(255,255,255,.8)}
@@ -163,7 +163,7 @@
 .opt-row--stacked .opt-row-btn.on{outline-color:var(--accent)}
 .term-view-screen{background:#000}
 .term-view-screen::-webkit-scrollbar{background:#000}
-.term-view-screen::-webkit-scrollbar-thumb{background:#555}
+.term-view-screen::-webkit-scrollbar-thumb,.term-view-screen::-webkit-scrollbar-thumb:hover,.term-view-screen::-webkit-scrollbar-thumb:active{background:#555}
 .term-view-screen::-webkit-scrollbar-corner{background:#000}
 .term-remote-state{background:#000;color:#d8d8d8}
 .term-remote-state-h{color:#aaa}
@@ -215,3 +215,4 @@
 .avs-lic.avs-by{background:#fff1d6;color:#7a4b00}
 .avs-others img{border-color:var(--line);background:var(--panel-soft)}
 .avs-ck{background:var(--accent);color:#fff}
+@media (pointer:fine){::-webkit-scrollbar{width:8px;height:8px;background:transparent}::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}::-webkit-scrollbar-button{display:none}::-webkit-scrollbar-thumb{background:var(--muted);border-radius:var(--radius-1)}@supports (color:color-mix(in srgb,red 50%,transparent)){::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--muted) 35%,transparent)}::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--muted) 55%,transparent)}::-webkit-scrollbar-thumb:active{background:color-mix(in srgb,var(--muted) 75%,transparent)}}}

@@ -454,6 +454,7 @@ test('外殼接線：手機殼與電腦殼都在兩個插槽放同一個入口�
   assert.equal(listHtml.split(':account-auth="narrowAccountAuth"').length - 1, 2)
   assert.doesNotMatch(listHtml, /:account-auth="accountAuthApi"/)
   assert.match(ui('pages/list/list.js'), /drawerEnabled: \(\) => accountAuthApi\?\.supported\?\.\(\) === true/)
-  assert.match(ui('pages/list/list.js'), /verifyApi: isPhone \? knownPeers : makeDeskPeerVerify\(\)/)
+  assert.match(ui('pages/list/list.js'), /verifyApi: peerVerifyApi,/)
+  assert.doesNotMatch(ui('pages/list/list.js'), /makeDeskPeerVerify|knownPeers/)
   assert.match(ui('pages/list/ops-transport.mjs'), /accountAuth: accountAuthApi/)
 })

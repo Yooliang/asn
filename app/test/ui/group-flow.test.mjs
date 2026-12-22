@@ -58,7 +58,7 @@ test('邀請（一對一）：先預覽「對方會看到這些內容」並確�
   await t.flow.confirmInvite()
   assert.deepEqual(t.calls[0], ['relay_group', { action: 'group_invite_create', body: { kind: 'conversation', node: 'T', agent: '財務', seed: 10 } }])
   assert.equal(s.step, 'link'); assert.equal(s.link.link, `https://asnmessenger.web.app/i/${CODE}`); assert.match(s.link.note, /一次性.*24 小時/)
-  await t.flow.copyLink(); assert.deepEqual(t.copied, [s.link.link]); assert.equal(s.copied, true)
+  await t.flow.copyLink(); assert.deepEqual(t.copied, [s.link.link]); assert.equal(s.copied, 'asn')
   await t.flow.revokeInvite()
   assert.deepEqual(t.calls.at(-1), ['relay_group', { action: 'group_invite_revoke', body: { id: 'inv1' } }]); assert.equal(s.step, 'revoked'); assert.equal(s.link, null)
 })
@@ -82,7 +82,7 @@ test('邀請：複製失敗給提示；產生失敗顯示中文', async () => {
   t2.flow.openInvite({ type: 'room', roomId: 'g1' }); await t2.flow.confirmInvite()
   const f2 = createGroupFlow({ api: createGroupApi(async () => ({ id: 'i', code: CODE })), copy: async () => { throw new Error('x') }, openRoom() {}, refreshRooms: async () => {}, getFriends: () => [], getRoom: () => null, logOf: () => [] })
   f2.openInvite({ type: 'room', roomId: 'g' }); await f2.confirmInvite(); await f2.copyLink()
-  assert.match(f2.state.note, /複製失敗/); assert.equal(f2.state.copied, false)
+  assert.match(f2.state.note, /複製失敗/); assert.equal(f2.state.copied, '')
 })
 
 test('加入群組：貼連結或碼 → 看預覽（群組名、邀請人）→ 加入後開啟該群組；壞碼不打後台', async () => {

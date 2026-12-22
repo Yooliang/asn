@@ -49,3 +49,58 @@ fn 版本欄位不是數字_不讀也不覆寫_跟目錄檔一致() {
         assert!(k.contains(&test_id("甲")), "記憶體裡照常用");
     }
 }
+
+fn key(k: &str) -> crate::bridge::engines::acp_config::WorkerKey {
+    crate::bridge::engines::acp_config::WorkerKey::new(k).unwrap()
+}
+
+#[test]
+fn _5890_封存的工作者固定編號_存檔讀回來還在_換號跟著換_取消封存不算封存中() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join(KNOWN_FILE);
+    let (sealed, open) = (test_id("封存的"), test_id("沒封存的"));
+    let mut k = Known::default();
+    k.set_archived([sealed.clone()].into());
+    k.note_acp_workers([(key("k-sealed"), sealed.clone()), (key("k-open"), open)], 1000);
+    k.save_if_dirty(&f, 1000).unwrap();
+    assert_eq!(archived_workers_in(d.path()).unwrap(), [key("k-sealed")].into());
+    let moved = test_id("換號後");
+    let mut back = Known::load(&f, 2000);
+    back.rekey(&sealed, &moved);
+    back.save_if_dirty(&f, 2000).unwrap();
+    assert_eq!(archived_workers_in(d.path()).unwrap(), [key("k-sealed")].into(), "換號後跟著換，還算封存");
+    let mut again = Known::load(&f, 3000);
+    again.set_archived(HashSet::new());
+    again.save_if_dirty(&f, 3000).unwrap();
+    assert!(archived_workers_in(d.path()).unwrap().is_empty(), "取消封存就拿掉");
+    let mut live = Known::default();
+    live.set_archived([moved.clone()].into());
+    live.note_acp_workers([(key("k-sealed"), moved.clone())], 4000);
+    live.set_archived(HashSet::new());
+    live.save_if_dirty(&f, 4000).unwrap();
+    assert!(archived_workers_in(d.path()).unwrap().is_empty(), "取消封存：不算封存中");
+    let raw: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+    assert_eq!(raw["archived_workers"]["k-sealed"], json!(moved.to_string()), "固定編號還記著，電腦關著時再封存也對得到（#5983）：{raw}");
+}
+
+#[test]
+fn _5890_暫時讀不到的存檔讀成時_封存工作者接回來() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join(KNOWN_FILE);
+    let sealed = test_id("封存的");
+    let mut old = Known::default();
+    old.set_archived([sealed.clone()].into());
+    old.note_acp_workers([(key("k-sealed"), sealed)], 1000);
+    old.save_if_dirty(&f, 1000).unwrap();
+    let mut fresh = Known { disk: Disk::Unread, ..Default::default() };
+    fresh.touch(&test_id("別位"), "甲", "claude", 1500);
+    fresh.save_if_dirty(&f, 2000).unwrap();
+    assert_eq!(archived_workers_in(d.path()).unwrap(), [key("k-sealed")].into());
+}
+
+#[test]
+fn _5890_存檔暫時讀不到時_說不出哪些工作者已封存() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::create_dir(d.path().join(KNOWN_FILE)).unwrap();
+    assert!(archived_workers_in(d.path()).is_err(), "讀不到不能當成沒有人封存");
+}

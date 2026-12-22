@@ -33,7 +33,7 @@ test('「有新版」標記只看版本：比官網最新版舊就標，不看�
   assert.equal(behindSiteLatest(undefined, rel(['0.3.9', '官網'])), false)
   assert.match(src('pages/list/list.html'), /class="asn-new" v-if="behindLatest\(g\.node\)" title="這台的 ASN 不是最新版">有新版</)
   const roster = src('pages/list/core-roster.mjs')
-  assert.match(roster, /behindLatest = node => behindSiteLatest\(asnBadge\(node\)\?\.version, siteLog\(\), platformOf\(node\)\)/)
+  assert.match(roster, /behindLatest = node => behindSiteLatest\(asnBadge\(node\)\?\.version, siteLog\(\), platformOf\(node\), updateFeed\.value\)/)
   assert.match(roster, /siteLog = \(\) => \(info\.shot \? \{ entries: \[\{ version: info\.version, platforms: \[SITE_PLATFORM, LINUX_PLATFORM\] \}\] \} : releases\)/, '示範截圖仍看得到標記，Linux 設備也是')
 })
 

@@ -3,12 +3,12 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { mountComponent } from '../helpers/render.mjs'
 import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
-import { NOW_PLAYING_KEY, notifyItems } from '../../ui/parts/notify-panel.mjs'
+import { notifyItems } from '../../ui/parts/notify-panel.mjs'
 import { NOW_PLAYING_TEXT } from '../../ui/lib/roster/now-playing.mjs'
 import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 import {
-  NARROW_PANEL_LAYOUT, narrowNormalizePage, narrowNowPlayingInNotify, narrowOnlySettingKeys, narrowPageLayers, narrowPageTabName, narrowPageTitle, narrowPanelProps, narrowSettingKeys,
+  NARROW_PANEL_LAYOUT, narrowNormalizePage, narrowOnlySettingKeys, narrowPageLayers, narrowPageTabName, narrowPageTitle, narrowPanelProps, narrowSettingKeys,
 } from '../../ui/lib/roster/narrow-settings.mjs'
 import { NARROW_PAGE, createNarrowFourth, narrowFourthLabel, narrowFourthState } from '../../ui/lib/roster/narrow-fourth.mjs'
 import { MOBILE_SETTING_KEYS } from '../../ui/lib/mobile/mobile-settings.mjs'
@@ -17,7 +17,7 @@ import { guidePage, normalizePage, pageLayers } from '../../ui/lib/mobile/mobile
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const DESKTOP = { phone: false }
 const PHONE = { phone: true }
-const NARROW_ONLY = ['window', 'launch', 'usage']
+const NARROW_ONLY = ['window', 'launch']
 
 const ST = {
   version: '9.9.9', skin: 'aero', frame: 'win', mode: 'merged', dpMode: 'right', toolbar: 'top', bubble: 'classic', tabDim: 'device', groupDim: 'none',
@@ -62,7 +62,7 @@ test('設定面板的版面值不認得就當 split，不會畫出半套', () =>
   }
 })
 
-test('窄版設定分類：電腦比手機多視窗與系統匣、啟動設定、用量三類（語音 #2304 起兩邊都有）；手機的清單與手機現有的一模一樣', () => {
+test('窄版設定分類：電腦比手機多視窗與系統匣、啟動設定兩類（語音 #2304 起兩邊都有）；手機的清單與手機現有的一模一樣', () => {
   assert.deepEqual(narrowSettingKeys(PHONE), MOBILE_SETTING_KEYS)
   assert.deepEqual(narrowOnlySettingKeys(DESKTOP), NARROW_ONLY)
   assert.deepEqual(narrowOnlySettingKeys(PHONE), [])
@@ -70,7 +70,7 @@ test('窄版設定分類：電腦比手機多視窗與系統匣、啟動設定�
   assert.deepEqual(narrowSettingKeys(), narrowSettingKeys(DESKTOP), '沒說是不是手機就是電腦')
 })
 
-test('內頁描述：電腦收電腦限定的三類，手機（phone=true）一律不收；手機本來有的兩邊都收', () => {
+test('內頁描述：電腦收電腦限定的兩類，手機（phone=true）一律不收；手機本來有的兩邊都收', () => {
   for (const cat of NARROW_ONLY) {
     assert.deepEqual(narrowNormalizePage({ kind: 'setting', cat }, DESKTOP), { kind: 'setting', cat })
     assert.equal(narrowNormalizePage({ kind: 'setting', cat }, PHONE), null, `${cat} 手機不收`)
@@ -92,7 +92,7 @@ test('內頁描述：設備與帳號走自己的 acct 內頁，不當成設定�
 })
 
 test('層數、標題、第 4 格分頁字：電腦限定的類各一層、標題用設定分類的名稱；手機現有的頁和手機算的一樣', () => {
-  const titles = { window: '視窗與系統匣', launch: '啟動設定', usage: '用量' }
+  const titles = { window: '視窗與系統匣', launch: '啟動設定' }
   for (const cat of NARROW_ONLY) {
     const page = { kind: 'setting', cat }
     assert.deepEqual(narrowPageLayers(page, DESKTOP), [page])
@@ -138,7 +138,7 @@ const makeFourth = phone => {
   return { st, history, ctl }
 }
 
-test('借第 4 格：電腦打得開視窗等三類，推一筆記錄；手機（phone=true）打不開，不推記錄、第 4 格不變', () => {
+test('借第 4 格：電腦打得開視窗等兩類，推一筆記錄；手機（phone=true）打不開，不推記錄、第 4 格不變', () => {
   for (const cat of NARROW_ONLY) {
     const desk = makeFourth(false)
     assert.equal(desk.ctl.open({ kind: 'setting', cat }), true, `${cat} 電腦要能開`)
@@ -156,8 +156,8 @@ test('借第 4 格：電腦打得開視窗等三類，推一筆記錄；手機�
 test('借第 4 格：沒說是不是手機就是電腦；第 4 格的字用同一套規則（手機收不到的頁沒有字）', () => {
   const st = narrowFourthState()
   const ctl = createNarrowFourth({ history: fakeHistory(), st, isNarrow: () => true, column: () => 'list', showList: () => {} })
-  assert.equal(ctl.open({ kind: 'setting', cat: 'usage' }), true)
-  assert.equal(narrowFourthLabel(st.fourth), '用量')
+  assert.equal(ctl.open({ kind: 'setting', cat: 'window' }), true)
+  assert.equal(narrowFourthLabel(st.fourth), '視窗與系統匣')
   assert.equal(narrowFourthLabel(st.fourth, PHONE), '')
   assert.equal(narrowFourthLabel({ page: { kind: 'setting', cat: 'notify' } }, PHONE), '提醒與聲音')
 })
@@ -165,54 +165,20 @@ test('借第 4 格：沒說是不是手機就是電腦；第 4 格的字用同�
 const notifyPage = (props, st = {}) => mountComponent(SettingsPanel, { st: { ...ST, ...st }, catKey: 'notify', ...props })
 const npBox = m => m.find(`[role="switch"][aria-label="${NOW_PLAYING_TEXT.label}"]`)
 
-test('正在聽的歌：窄版（stack）放在「提醒與聲音」頁，連同說明；寬版（split）不放，仍在個人頁', async () => {
-  const narrow = notifyPage({ layout: 'stack' })
-  try {
-    assert.ok(npBox(narrow), '窄版的提醒與聲音頁要有這個開關')
-    await narrow.trigger(narrow.find(`.asn-help[aria-label="${NOW_PLAYING_TEXT.label}說明"]`), 'click')
-    assert.ok(narrow.container.textContent.includes(NOW_PLAYING_TEXT.note), '連說明一起（收在「？」裡）')
-    assert.equal(npBox(narrow).getAttribute('aria-checked'), 'false')
-  } finally { narrow.unmount() }
-  for (const props of [{}, { layout: 'split' }]) {
-    const wide = notifyPage(props)
-    try { assert.ok(npBox(wide) === null, '寬版的提醒與聲音頁不放歌開關') } finally { wide.unmount() }
+test('正在聽的歌：「提醒與聲音」頁寬窄都沒有，清單也沒有；開關在個人頁', () => {
+  for (const props of [{}, { layout: 'split' }, { layout: 'stack' }, { layout: 'stack', phone: true }]) {
+    const m = notifyPage(props)
+    try {
+      assert.ok(npBox(m) === null, '提醒與聲音頁沒有這個開關')
+      assert.ok(!m.container.textContent.includes(NOW_PLAYING_TEXT.note))
+    } finally { m.unmount() }
   }
-  const personal = mountComponent(SettingsPanel, { st: ST, catKey: 'me', meAv: '' })
-  try {
-    assert.ok(personal.container.textContent.includes(NOW_PLAYING_TEXT.title) && personal.container.textContent.includes(NOW_PLAYING_TEXT.note), '寬版個人頁照舊')
-  } finally { personal.unmount() }
+  for (const caps of [capsAndroid, capsDesktop]) assert.ok(!notifyItems(caps).some(i => i.token === 'now-playing'), '清單沒有')
+  assert.ok(read('../../ui/parts/profile-panel.mjs').includes('NOW_PLAYING_TEXT.note'), '個人頁用同一份字')
 })
 
-test('正在聽的歌：由「是不是手機」決定出不出現——phone=true 時窄版的提醒與聲音頁沒有這個開關', () => {
-  assert.equal(narrowNowPlayingInNotify('stack', DESKTOP), true)
-  assert.equal(narrowNowPlayingInNotify('stack'), true)
-  assert.equal(narrowNowPlayingInNotify('stack', PHONE), false)
-  assert.equal(narrowNowPlayingInNotify('split', DESKTOP), false)
-  const m = notifyPage({ layout: 'stack', phone: true })
-  try { assert.ok(npBox(m) === null, '手機沒有這個開關'); assert.ok(!m.container.textContent.includes(NOW_PLAYING_TEXT.note)) } finally { m.unmount() }
-  assert.ok(!notifyItems(capsAndroid).some(i => i.token === 'now-playing'), '手機的清單沒有')
-  assert.ok(!notifyItems(capsDesktop).some(i => i.token === 'now-playing'), '不帶選項的清單也沒有')
-  assert.ok(notifyItems(capsDesktop, { nowPlaying: true }).some(i => i.token === 'now-playing' && i.key === NOW_PLAYING_KEY))
-})
-
-test('正在聽的歌：現值跟著設定快照，按開關送 now-playing（不是 notify）', async () => {
-  const off = notifyPage({ layout: 'stack' }, { nowPlaying: { on: false } })
-  try { assert.equal(npBox(off).getAttribute('aria-checked'), 'false') } finally { off.unmount() }
-  const on = notifyPage({ layout: 'stack' }, { nowPlaying: { on: true } })
-  try {
-    assert.equal(npBox(on).getAttribute('aria-checked'), 'true')
-    on.clearEmitted()
-    await on.trigger(npBox(on), 'click')
-    assert.deepEqual(on.emitted('act'), [['now-playing', false]])
-    on.clearEmitted()
-    await on.trigger(on.findAll('[role="switch"]')[0], 'click')
-    assert.equal(on.emitted('act').length, 1)
-    assert.equal(on.emitted('act')[0][0], 'notify')
-  } finally { on.unmount() }
-})
-
-test('正在聽的歌：說明字只有一份——個人頁（寬版）與提醒與聲音頁（窄版）用同一組字', () => {
-  assert.match(read('../../ui/parts/profile-panel.mjs'), /NOW_PLAYING_TEXT\.note/)
-  assert.ok(!/開啟後，好友會在你的狀態看到/.test(read('../../ui/parts/profile-panel.mjs')), '個人頁不再自己寫一份')
+test('正在聽的歌：說明字只有一份，個人頁用它', () => {
+  assert.ok(!/開啟後，好友會在你的狀態看到/.test(read('../../ui/parts/profile-panel.mjs')))
+  assert.ok(!read('../../ui/parts/notify-panel.mjs').includes('NOW_PLAYING'))
   assert.equal((read('../../ui/lib/roster/now-playing.mjs').match(/開啟後，好友會在你的狀態看到/g) || []).length, 1)
 })
