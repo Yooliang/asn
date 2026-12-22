@@ -131,13 +131,13 @@ fn titled<'a>(rooms: &[&'a Value], same: impl Fn(&str) -> bool) -> Vec<&'a Value
     rooms.iter().copied().filter(|r| r.get("name").and_then(Value::as_str).is_some_and(|n| same(n))).collect()
 }
 
-pub(super) async fn my_room_id(rl: &crate::relay::Relay, my_key: &str, my_name: &str, want: &str) -> R<String> {
+pub(super) async fn my_room_id(rl: &crate::relay::Relay, my_key: &str, me: &super::caller::Caller, want: &str) -> R<String> {
     let list = rl.api("room_list", None).await.map_err(backend)?;
     let rooms = list.get("rooms").and_then(Value::as_array).cloned().unwrap_or_default();
     let mine = |r: &Value| r.get("mine").and_then(Value::as_array).map(|m| m.iter().any(|x| x.get("member").and_then(Value::as_str) == Some(my_key))).unwrap_or(false);
     let joined: Vec<&Value> = rooms.iter().filter(|r| mine(r)).collect();
     let Some(room) = pick_room(&joined, want)? else {
-        return Err(Fail::new(3, format!("找不到「{want}」或你（{my_name}）不在這個群組；用 asn room --rooms 看你在的群組")));
+        return Err(Fail::new(3, format!("找不到「{want}」或你（{}）不在這個群組；用 asn room --rooms 看你在的群組", me.name)));
     };
     Ok(room.get("id").and_then(Value::as_str).unwrap_or("").to_string())
 }

@@ -139,7 +139,7 @@ pub async fn main(sub: &str, argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i
     }
 
     let want = a.room.clone().unwrap_or_default();
-    let rid = super::room::my_room_id(&rl, &my_key, &me.name, want.trim()).await?;
+    let rid = super::room::my_room_id(&rl, &my_key, &me, want.trim()).await?;
     let kind = a.kind.clone().unwrap_or_default();
     let summary = a.summary.clone().unwrap_or_default();
     let body = json!({ "room": rid, "as_agent": me.name, "kind": kind, "summary": summary.trim() });

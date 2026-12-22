@@ -92,7 +92,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     let my_key = format!("{}~{}", id.node, me.name);
     let rl = relay(&id, &me.name);
     let want = a.room.clone().unwrap_or_default();
-    let rid = super::room::my_room_id(&rl, &my_key, &me.name, want.trim()).await?;
+    let rid = super::room::my_room_id(&rl, &my_key, &me, want.trim()).await?;
     let kind = a.kind.clone().unwrap_or_default();
     let body = json!({ "room": rid, "as_agent": me.name, "seq": a.seq.unwrap_or_default(), "kind": kind });
     let res = rl.api(&format!("room_card_use&room={}", encode_component(&rid)), Some(body)).await.map_err(|e| failure(&kind, &e))?;
