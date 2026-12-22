@@ -129,6 +129,97 @@ test('分頁排序：按 Esc 或系統取消（pointercancel）就放棄，不�
   } finally { m.unmount() }
 })
 
+function nativeRows(m, kind) {
+  const { document } = m
+  const drag = { key: '', over: '', after: false }
+  const sets = []
+  const chat = kind === 'chat'
+  const keys = chat ? ['a', 'b', 'c', 'd'] : ['H', 'W', 'P', 'G']
+  const ui = { tabs: [...keys], pinnedChat: [] }
+  const options = chat
+    ? chatTabSortOptions({ drag, ui })
+    : deviceTabSortOptions({ drag, selfNode: () => 'H', byDevice: () => true, keys: () => keys, setOrder: o => sets.push(o) })
+  const sort = createPointerSort(options)
+  const clicks = []
+  const box = document.createElement('div')
+  const pos = i => (chat ? { left: i * 100, width: 100, top: 0, height: 30, right: i * 100 + 100, bottom: 30 } : { top: i * 100, height: 100, left: 0, width: 30, right: 30, bottom: i * 100 + 100 })
+  const els = keys.map((k, i) => {
+    const el = document.createElement('div')
+    el.className = chat ? 'ctab' : 'rtab dev'
+    el.dataset[chat ? 'tab' : 'dev'] = k
+    el.getBoundingClientRect = () => pos(i)
+    el.addEventListener('click', e => sort.swallowClick(e), true)
+    el.addEventListener('click', () => clicks.push(k))
+    el.addEventListener('pointerdown', e => sort.down(k, e))
+    el.addEventListener('pointermove', e => sort.move(e))
+    el.addEventListener('pointerup', e => sort.up(e))
+    el.addEventListener('pointercancel', () => sort.cancel())
+    box.appendChild(el)
+    return el
+  })
+  box.getBoundingClientRect = () => (chat ? { left: 0, right: 400, top: 0, bottom: 30, width: 400, height: 30 } : { top: 0, bottom: 400, left: 0, right: 30, width: 30, height: 400 })
+  document.body.appendChild(box)
+  const fire = (el, type, init = {}) => {
+    const ev = new m.window.MouseEvent(type, { bubbles: true, cancelable: true, ...init })
+    el.dispatchEvent(ev)
+    return ev
+  }
+  const esc = () => document.dispatchEvent(new m.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  const at = chat ? (x => ({ clientX: x, clientY: 10 })) : (y => ({ clientX: 10, clientY: y }))
+  return { els, drag, ui, sets, sort, clicks, fire, esc, at }
+}
+
+for (const kind of ['chat', 'rail']) {
+  const name = kind === 'chat' ? '分頁' : '設備頁籤'
+
+  test(`${name}排序：按 Esc 取消拖曳後放開，那一下的 click 被吞掉、不排序，下一次點擊照常`, () => {
+    const m = mountComponent({ template: '<i></i>' })
+    try {
+      const { els, drag, ui, sets, clicks, fire, esc, at } = nativeRows(m, kind)
+      const target = els[1]
+      fire(target, 'pointerdown', at(150))
+      fire(target, 'pointermove', at(380))
+      assert.equal(drag.key, target.dataset.tab ?? target.dataset.dev, '拖曳中')
+      esc()
+      assert.equal(drag.key, '', 'Esc 清掉拖曳狀態')
+      fire(target, 'pointerup', at(380))
+      assert.deepEqual(ui.tabs, kind === 'chat' ? ['a', 'b', 'c', 'd'] : ['H', 'W', 'P', 'G'], 'Esc 後放開不排序')
+      assert.deepEqual(sets, [], 'Esc 後放開不送出新順序')
+      assert.equal(fire(target, 'click').defaultPrevented, true, 'Esc 取消後放開那一下的 click 被吞掉')
+      assert.deepEqual(clicks, [], '沒有切換')
+      assert.equal(fire(target, 'click').defaultPrevented, false, '只吞那一下，之後的點擊照常')
+      assert.equal(clicks.length, 1)
+    } finally { m.unmount() }
+  })
+
+  test(`${name}排序：按 Esc 後游標沒有放開在原本那個元素上（沒有 pointerup），不留下吞 click 的狀態`, () => {
+    const m = mountComponent({ template: '<i></i>' })
+    try {
+      const { els, clicks, fire, esc, at } = nativeRows(m, kind)
+      const target = els[1]
+      fire(target, 'pointerdown', at(150))
+      fire(target, 'pointermove', at(380))
+      esc()
+      assert.equal(fire(target, 'click').defaultPrevented, false, '沒有放開事件就沒有跟著來的 click，這一下是鍵盤或別的來源，照常送出')
+      assert.equal(clicks.length, 1)
+    } finally { m.unmount() }
+  })
+
+  test(`${name}排序：系統取消（pointercancel）不留下吞 click 的狀態`, () => {
+    const m = mountComponent({ template: '<i></i>' })
+    try {
+      const { els, drag, clicks, fire, at } = nativeRows(m, kind)
+      const target = els[1]
+      fire(target, 'pointerdown', at(150))
+      fire(target, 'pointermove', at(380))
+      fire(target, 'pointercancel')
+      assert.equal(drag.key, '')
+      assert.equal(fire(target, 'click').defaultPrevented, false)
+      assert.equal(clicks.length, 1)
+    } finally { m.unmount() }
+  })
+}
+
 test('分頁排序：游標離分頁列太遠就沒有落點；觸控不啟動（觸控另有長按選單）；滑鼠右鍵不啟動', async () => {
   const m = mountComponent(TabsHost)
   try {

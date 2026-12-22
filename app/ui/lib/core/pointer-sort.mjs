@@ -23,7 +23,15 @@ export function createPointerSort({ drag, canStart, canDrop = () => true, commit
   let swallow = false
 
   function onKey(e) {
-    if (e.key === 'Escape') cancel()
+    if (e.key === 'Escape') abort()
+  }
+
+  function abort() {
+    if (!armed) return
+    try { armed.el.releasePointerCapture?.(armed.id) } catch (e) { console.info('[ASN] 排序放開指標', e?.message ?? e) }
+    armed.root?.removeEventListener('keydown', onKey, true)
+    armed.dead = true
+    Object.assign(drag, idle)
   }
 
   function release() {
@@ -54,7 +62,7 @@ export function createPointerSort({ drag, canStart, canDrop = () => true, commit
       if (threshold <= 0) begin()
     },
     move(e) {
-      if (!armed || e.pointerId !== armed.id) return
+      if (!armed || armed.dead || e.pointerId !== armed.id) return
       if (!armed.started) {
         if (Math.hypot(e.clientX - armed.x, e.clientY - armed.y) < threshold) return
         begin()
@@ -70,7 +78,7 @@ export function createPointerSort({ drag, canStart, canDrop = () => true, commit
     up(e) {
       if (!armed || e?.pointerId !== armed.id) return
       const moved = armed.started
-      if (moved && drag.over) commit(drag.key, drag.over, drag.after)
+      if (moved && !armed.dead && drag.over) commit(drag.key, drag.over, drag.after)
       swallow = moved
       release()
       if (moved) globalThis.setTimeout(() => { swallow = false }, 0)
