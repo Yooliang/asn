@@ -1,0 +1,18 @@
+{
+  "reason": "#6011 同一人連續發話、被合併的那幾則，點選才冒出的名字與時間那一行改成浮動：接續列的 m-main 要當它的定位基準，所以多一個 position=relative（沒有像素差異，0.000%）。名字列本身平常用 visibility 藏著，不進結構快照；只有點選才浮出來。",
+  "scenarios": [
+    "list-notice-narrow",
+    "list-msg-menu-touch-line",
+    "list-msg-menu-touch-aero",
+    "list-msg-menu-touch-modern",
+    "list-narrow-chat-mount-500-line",
+    "list-narrow-chat-mount-390-line",
+    "list-390-notice-aero",
+    "list-390-notice-modern",
+    "list-390-notice-line",
+    "list-line-nav-notice-narrow",
+    "list-line-desk-narrow",
+    "list-narrow-chat-tab-empty",
+    "list-narrow-notice-device"
+  ]
+}
