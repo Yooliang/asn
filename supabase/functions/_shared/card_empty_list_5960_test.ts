@@ -21,7 +21,7 @@ function mk(data: unknown, signed: string | null = U) {
 const act = (deps: GroupDeps, action: string, body: unknown) => handleGroupAction(deps, { id: "P1" }, action, body);
 
 Deno.test("#5960 用完清單：本人簽章打後台，原樣回清單", async () => {
-  const rows = [{ member: "~u:x", name: "小美", ai_name: "網站夥伴", partner_id: "p1", ask: 0, exec: 1, empty: ["ask"], empty_at: "2026-12-22T05:00:00Z", room: "g1" }];
+  const rows = [{ member: "x:0b9c4a52-6d3e-4f8a-9b1c-2e7d5f6a8c90", name: "小美", ai_name: "網站夥伴", partner_id: "p1", ask: 0, exec: 1, empty: ["ask"], empty_at: "2026-12-22T05:00:00Z", room: "g1" }];
   const t = mk({ rows });
   const r = await act(t.deps, "group_card_empty_list", {});
   assertEquals([r.status, r.body], [200, { rows }]);
@@ -30,8 +30,8 @@ Deno.test("#5960 用完清單：本人簽章打後台，原樣回清單", async 
 
 Deno.test("#5960 找人：去掉前後空白再打後台；還沒建立的（後台回空）補上預設，有值的不動", async () => {
   const t = mk({ people: [
-    { member: "~u:x", name: "小美", cards: [{ ai_name: "另一位", partner_id: "p2", ask: null, exec: null, room: "g1" }, { ai_name: "網站夥伴", partner_id: "p1", ask: 0, exec: 1, room: "g1" }] },
-    { member: "~u:y", name: "小美的朋友", cards: [] },
+    { name: "小美", cards: [{ ai_name: "另一位", partner_id: "p2", ask: null, exec: null, room: "g1", member: "x:0b9c4a52-6d3e-4f8a-9b1c-2e7d5f6a8c90" }, { ai_name: "網站夥伴", partner_id: "p1", ask: 0, exec: 1, room: "g1", member: "x:0b9c4a52-6d3e-4f8a-9b1c-2e7d5f6a8c90" }] },
+    { name: "小美的朋友", cards: [] },
   ] });
   const r = await act(t.deps, "group_card_find", { q: "  小美 " });
   assertEquals(r.status, 200);

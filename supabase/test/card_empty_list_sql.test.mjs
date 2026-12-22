@@ -7,27 +7,28 @@ closeAtEnd()
 const F = '20261222160000_card_empty_list.sql'
 const mig = readMigration(F)
 const down = readMigration(`../rollback/${F.replace('.sql', '_down.sql')}`)
+const grantKey = readMigration('20261222510000_card_grant_key.sql')
 const files = migrationFiles()
 const LIST = 'public.asn_relay_group_card_empty_list(uuid, text)'
 const FIND = 'public.asn_relay_group_card_find(uuid, text, text)'
 
-test('#5960 靜態：清單與找人只給 service_role，內部小函式不開給外部；先認本人；回復檔四支都拿掉', () => {
+test('#5960 靜態：清單與找人只給 service_role，內部小函式不開給外部；先認本人；回復檔五支都拿掉', () => {
   assert.equal(files.filter(f => f.startsWith(F.slice(0, 14))).length, 1)
   for (const sig of [LIST, FIND]) {
     assert.ok(mig.includes(`revoke all on function ${sig} from public, anon, authenticated;`), sig)
     assert.ok(mig.includes(`grant execute on function ${sig} to service_role;`), sig)
   }
-  for (const sig of ['relay.card_grant_room(uuid, uuid, text)', 'relay.person_name(uuid)']) {
+  for (const sig of ['relay.card_grant_room(uuid, uuid, text)', 'relay.person_name(uuid)', 'relay.card_member_key(text, text, uuid)']) {
     assert.ok(mig.includes(`revoke all on function ${sig} from public, anon, authenticated;`), sig)
     assert.ok(!mig.includes(`grant execute on function ${sig}`), sig)
   }
-  for (const sig of [LIST, FIND, 'relay.card_grant_room(uuid, uuid, text)', 'relay.person_name(uuid)']) assert.ok(down.includes(`drop function if exists ${sig};`), sig)
+  for (const sig of [LIST, FIND, 'relay.card_grant_room(uuid, uuid, text)', 'relay.person_name(uuid)', 'relay.card_member_key(text, text, uuid)']) assert.ok(down.includes(`drop function if exists ${sig};`), sig)
   for (const [fn, key] of [['asn_relay_group_card_empty_list(', "'rows'"], ['asn_relay_group_card_find(', "'people'"]]) {
     const body = mig.slice(mig.indexOf(fn), mig.indexOf('$function$;', mig.indexOf(fn)))
     const own = body.indexOf('asn_user_owns_node(p_user, p_node)')
     assert.ok(own > 0 && own < body.indexOf(key), fn + ' 先認本人才讀')
   }
-  assert.equal((mig.match(/SECURITY DEFINER SET search_path to ''/g) ?? []).length, 4)
+  assert.equal((mig.match(/SECURITY DEFINER SET search_path to ''/g) ?? []).length, 5)
   for (const sql of [mig, down]) { assert.match(sql, /^begin;$/m); assert.match(sql, /^commit;$/m); assert.doesNotMatch(sql, /--/) }
 })
 
@@ -55,6 +56,7 @@ const baseDump = () => base ??= (async () => {
 async function world(sql = mig) {
   const db = track(new PGlite({ loadDataDir: await baseDump() }))
   if (sql) await db.exec(sql)
+  await db.exec(grantKey)
   await db.exec(`
     insert into auth.users(id, email) values ('${U1}', 'a@x.y'), ('${U2}', 'b@x.y'), ('${U3}', 'c@x.y'), ('${U4}', 'd@x.y');
     insert into relay.tenants(id, owner_user, owner_name) values ('${T1}', '${U1}', '小明'), ('${T2}', '${U2}', '小美'), ('${T3}', '${U3}', '阿凱'), ('${T4}', '${U4}', '小美的朋友 Amy');
@@ -86,11 +88,12 @@ async function world(sql = mig) {
   }
   const list = (user = U1, node = P1) => rpc('asn_relay_group_card_empty_list', { p_user: user, p_node: node })
   const find = (q, user = U1, node = P1) => rpc('asn_relay_group_card_find', { p_user: user, p_node: node, p_q: q })
-  const grant = (pid, kind, count, room = g.id) => rpc('asn_relay_group_card_grant', {
-    p_user: U1, p_node: P1, p_room: room, p_member: MEI, p_ai_partner: pid, p_kind: kind, p_count: count, p_max: 99, p_set: false, p_ask_default: 10, p_exec_default: 3,
+  const grant = (pid, kind, count, room = g.id, member = MEI) => rpc('asn_relay_group_card_grant', {
+    p_user: U1, p_node: P1, p_room: room, p_member: member, p_ai_partner: pid, p_kind: kind, p_count: count, p_max: 99, p_set: false, p_ask_default: 10, p_exec_default: 3,
   })
   const brief = rows => rows.map(r => [r.member, r.name, r.ai_name, r.partner_id, r.ask, r.exec, r.empty, r.room])
-  return { db, g, g2, g3, rpc, use, list, find, grant, brief }
+  const key = async (room, member) => (await db.query("select 'x:' || member_ref::text k from relay.room_members where room_id = $1 and member = $2", [room, member])).rows[0].k
+  return { db, g, g2, g3, rpc, use, list, find, grant, brief, key }
 }
 
 const scenarios = {
@@ -99,13 +102,14 @@ const scenarios = {
     assert.equal((await w.use(AI3, R3, PID3, 'ask')).remaining, 0)
     assert.equal((await w.use(AI2, W1, PID2, 'exec')).remaining, 0)
     const rows = (await w.list()).rows
+    const mk = await w.key(w.g.id, MEI)
     assert.deepEqual(w.brief(rows), [
-      [MEI, '小美', '另一位', PID2, 1, 0, ['exec'], w.g.id],
-      [MEI, '小美', '網站夥伴', PID, 0, 1, ['ask'], w.g.id],
+      [mk, '小美', '另一位', PID2, 1, 0, ['exec'], w.g.id],
+      [mk, '小美', '網站夥伴', PID, 0, 1, ['ask'], w.g.id],
     ])
     assert.ok(rows.every(r => typeof r.empty_at === 'string'), JSON.stringify(rows))
-    assert.deepEqual(w.brief((await w.list(U3, R3)).rows), [[MEI, '小美', '路人AI', PID3, 0, 1, ['ask'], null]], '別人的 AI 由別人看；阿凱本人不在這個群組，沒有能補卡的群組')
-    assert.equal((await w.grant(PID, 'ask', 3, rows[1].room)).remaining, 3, '用清單回的群組補卡，補卡那支會接受')
+    assert.deepEqual(w.brief((await w.list(U3, R3)).rows), [[null, '小美', '路人AI', PID3, 0, 1, ['ask'], null]], '別人的 AI 由別人看；阿凱本人不在這個群組，沒有能補卡的群組，也就沒有成員鍵')
+    assert.equal((await w.grant(PID, 'ask', 3, rows[1].room, rows[1].member)).remaining, 3, '用清單回的群組和成員鍵補卡，補卡那支會接受')
     assert.deepEqual((await w.list()).rows.map(r => r.partner_id), [PID2])
   },
   '用完時間是那一種卡變成 0 的時間，另一種卡之後的使用不算': async w => {
@@ -119,8 +123,9 @@ const scenarios = {
   },
   '找人比對帳號名與群組裡的暱稱，大小寫不分': async w => {
     await w.db.query("update relay.room_members set display_name = '美美' where room_id = $1 and member = $2", [w.g.id, MEI])
-    assert.deepEqual((await w.find('美美')).people.map(h => [h.member, h.name]), [[MEI, '小美']])
-    assert.deepEqual((await w.find('AMY', U3, R3)).people.map(h => h.member), [FRIEND])
+    const keys = h => [...new Set(h.cards.map(c => c.member))]
+    assert.deepEqual((await w.find('美美')).people.map(h => [h.name, keys(h)]), [['小美', [await w.key(w.g.id, MEI)]]])
+    assert.deepEqual((await w.find('AMY', U3, R3)).people.map(h => [h.name, keys(h)]), [['小美的朋友 Amy', [await w.key(w.g2.id, FRIEND)]]])
   },
   '還有卡的不列；沒人用完時是空清單': async w => {
     assert.deepEqual(await w.list(), { rows: [] })
@@ -130,7 +135,7 @@ const scenarios = {
   '對方離開群組後，補卡要用的群組回空': async w => {
     assert.equal((await w.use(AI, W1, PID, 'ask')).remaining, 0)
     await w.db.query('update relay.room_members set left_at = now() where room_id = $1 and member = $2', [w.g.id, MEI])
-    assert.deepEqual(w.brief((await w.list()).rows), [[MEI, '小美', '網站夥伴', PID, 0, 1, ['ask'], null]])
+    assert.deepEqual(w.brief((await w.list()).rows), [[null, '小美', '網站夥伴', PID, 0, 1, ['ask'], null]])
   },
   '拿別人的設備、找人字太長或空白：forbidden 或 bad_request': async w => {
     assert.deepEqual(await w.list(U1, R3), { error: 'forbidden' })
@@ -140,21 +145,35 @@ const scenarios = {
   '用名字找同群組的人：回他對我每個 AI 剩幾張，還沒建立的照主人帳號上的預設（沒設回空）': async w => {
     assert.equal((await w.use(AI, W1, PID, 'ask')).remaining, 0)
     const p = (await w.find('小美')).people
-    assert.deepEqual(p.map(h => [h.member, h.name]), [[MEI, '小美']])
-    assert.deepEqual(p[0].cards.map(c => [c.ai_name, c.partner_id, c.ask, c.exec, c.room]), [
-      ['另一位', PID2, null, null, w.g.id],
-      ['網站夥伴', PID, 0, 1, w.g.id],
+    const mk = await w.key(w.g.id, MEI)
+    assert.deepEqual(p.map(h => h.name), ['小美'])
+    assert.deepEqual(p[0].cards.map(c => [c.ai_name, c.partner_id, c.ask, c.exec, c.room, c.member]), [
+      ['另一位', PID2, null, null, w.g.id, mk],
+      ['網站夥伴', PID, 0, 1, w.g.id, mk],
     ])
     await w.db.exec(`update relay.tenants set card_ask_default = 4, card_exec_default = 0 where id = '${T1}'`)
     assert.deepEqual((await w.find('小美')).people[0].cards.map(c => [c.ask, c.exec]), [[4, 0], [0, 1]])
     assert.deepEqual((await w.find('沒有這個人')).people, [])
   },
   '找人只找跟自己同群組的人，自己不算': async w => {
-    assert.deepEqual((await w.find('小美')).people.map(h => h.member), [MEI])
+    assert.deepEqual((await w.find('小美')).people.map(h => h.name), ['小美'])
     assert.deepEqual((await w.find('小明')).people, [], '自己不算')
     const kai = (await w.find('小美', U3, R3)).people
-    assert.deepEqual(kai.map(h => [h.member, h.name]), [[FRIEND, '小美的朋友 Amy']], '阿凱只有在 g2 跟小美的朋友同群；在 g 他只有 AI 在，人不在')
-    assert.deepEqual(kai[0].cards.map(c => [c.partner_id, c.room]), [[PID3, w.g2.id]])
+    assert.deepEqual(kai.map(h => h.name), ['小美的朋友 Amy'], '阿凱只有在 g2 跟小美的朋友同群；在 g 他只有 AI 在，人不在')
+    assert.deepEqual(kai[0].cards.map(c => [c.partner_id, c.room, c.member]), [[PID3, w.g2.id, await w.key(w.g2.id, FRIEND)]])
+  },
+  '清單與找人回成員清單上那把鍵，回應裡沒有帳號編號；用回的鍵補卡成功': async w => {
+    assert.equal((await w.use(AI, W1, PID, 'ask')).remaining, 0)
+    const out = [await w.list(), await w.find('小美'), await w.find('AMY', U3, R3)]
+    for (const o of out) for (const bad of ['~u:', U1, U2, U3, U4]) assert.ok(!JSON.stringify(o).includes(bad), `${bad} 不該出現在 ${JSON.stringify(o)}`)
+    const shown = (await w.db.query("select relay.room_members_view($1, $2) v", [w.g.id, T1])).rows[0].v.find(m => m.name === '小美').key
+    const [row] = out[0].rows
+    assert.match(row.member, /^x:/)
+    assert.equal(row.member, shown, '跟成員清單上小美那把鍵相同')
+    assert.deepEqual([...new Set(out[1].people[0].cards.map(c => c.member))], [shown])
+    assert.equal((await w.grant(PID, 'ask', 2, row.room, row.member)).remaining, 2, '用清單回的鍵補卡')
+    const card = out[1].people[0].cards.find(c => c.partner_id === PID2)
+    assert.equal((await w.grant(PID2, 'exec', 1, card.room, card.member)).remaining, 4, '用找人回的鍵補卡：還沒建立的照預設 3 張再加 1')
   },
 }
 
@@ -197,27 +216,33 @@ test('#5960 還原驗證：沒套這張，兩支都不在', { skip }, async () =
   await assert.rejects(w.find('小美'), /asn_relay_group_card_find/)
 })
 
-test('#5960 回復檔：套上再跑回復檔，四支都不在', { skip }, async () => {
+test('#5960 回復檔：套上再跑回復檔，五支都不在', { skip }, async () => {
   const w = await world(mig + '\n' + down)
   await assert.rejects(w.list(), /asn_relay_group_card_empty_list/)
-  const left = (await w.db.query("select count(*)::int n from pg_proc where proname in ('card_grant_room', 'person_name', 'asn_relay_group_card_empty_list', 'asn_relay_group_card_find')")).rows[0].n
+  const left = (await w.db.query("select count(*)::int n from pg_proc where proname in ('card_grant_room', 'person_name', 'card_member_key', 'asn_relay_group_card_empty_list', 'asn_relay_group_card_find')")).rows[0].n
   assert.equal(left, 0)
 })
 
 test('#5960 還原驗證：補卡要用的群組不看 AI 在不在，拿較新的「只有人的群」去補會失敗', { skip }, async () => {
   const cut = mig.replace("    join relay.room_members a on a.room_id = me.room_id and a.left_at is null and position('~' in a.member) > 1\n     and coalesce(a.partner_id, relay.room_member_partner(a.member)) = p_pid\n", '')
   assert.notEqual(cut, mig)
-  await run(cut.replace('greatest(me.joined_at, t.joined_at, a.joined_at)', 'greatest(me.joined_at, t.joined_at)'), new Set(['只列本人名下 AI、剩 0 的列，最近用完排前面；補完就不在清單上', '用名字找同群組的人：回他對我每個 AI 剩幾張，還沒建立的照主人帳號上的預設（沒設回空）', '對方離開群組後，補卡要用的群組回空']))
+  await run(cut.replace('greatest(me.joined_at, t.joined_at, a.joined_at)', 'greatest(me.joined_at, t.joined_at)'), new Set(['只列本人名下 AI、剩 0 的列，最近用完排前面；補完就不在清單上', '用名字找同群組的人：回他對我每個 AI 剩幾張，還沒建立的照主人帳號上的預設（沒設回空）', '對方離開群組後，補卡要用的群組回空', '找人比對帳號名與群組裡的暱稱，大小寫不分', '清單與找人回成員清單上那把鍵，回應裡沒有帳號編號；用回的鍵補卡成功']))
 })
 
 test('#5960 還原驗證：找人不濾「有能補卡的群組」，沒進群的 AI 也被列出', { skip }, async () => {
   const cut = mig.replace('                where g.room is not null), ', '                ), ')
   assert.notEqual(cut, mig)
-  await run(cut, new Set(['用名字找同群組的人：回他對我每個 AI 剩幾張，還沒建立的照主人帳號上的預設（沒設回空）']))
+  await run(cut, new Set(['用名字找同群組的人：回他對我每個 AI 剩幾張，還沒建立的照主人帳號上的預設（沒設回空）', '找人比對帳號名與群組裡的暱稱，大小寫不分', '清單與找人回成員清單上那把鍵，回應裡沒有帳號編號；用回的鍵補卡成功']))
 })
 
 test('#5960 還原驗證：用完時間不分卡別，另一種卡之後的使用會蓋過', { skip }, async () => {
   const cut = mig.replace("\n                   and ((l.card = 'ask' and c.ask_cards = 0) or (l.card = 'exec' and c.exec_cards = 0))", '')
   assert.notEqual(cut, mig)
   await run(cut, new Set(['用完時間是那一種卡變成 0 的時間，另一種卡之後的使用不算']))
+})
+
+test('#5960 還原驗證：成員鍵直接回帳號（~u:），五條會紅', { skip }, async () => {
+  const cut = mig.replace("  select relay.room_ext_key(r.id, '~u:' || p_who::text, relay.node_tenant(p_node), r.tenant_id)\n    from relay.rooms r where r.id = p_room;", "  select '~u:' || p_who::text from relay.rooms r where r.id = p_room;")
+  assert.notEqual(cut, mig)
+  await run(cut, new Set(['只列本人名下 AI、剩 0 的列，最近用完排前面；補完就不在清單上', '找人只找跟自己同群組的人，自己不算', '找人比對帳號名與群組裡的暱稱，大小寫不分', '清單與找人回成員清單上那把鍵，回應裡沒有帳號編號；用回的鍵補卡成功', '用名字找同群組的人：回他對我每個 AI 剩幾張，還沒建立的照主人帳號上的預設（沒設回空）']))
 })

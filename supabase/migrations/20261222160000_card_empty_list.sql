@@ -19,6 +19,13 @@ AS $function$
   select coalesce((select nullif(btrim(t.owner_name), '') from relay.tenants t where t.owner_user = p_user), '帳號擁有者');
 $function$;
 
+create or replace function relay.card_member_key(p_node text, p_room text, p_who uuid)
+ RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path to ''
+AS $function$
+  select relay.room_ext_key(r.id, '~u:' || p_who::text, relay.node_tenant(p_node), r.tenant_id)
+    from relay.rooms r where r.id = p_room;
+$function$;
+
 create index if not exists room_card_log_partner_member_idx on relay.room_card_log (ai_partner, member, at);
 
 create or replace function public.asn_relay_group_card_empty_list(p_user uuid, p_node text)
@@ -28,12 +35,11 @@ begin
   if not public.asn_user_owns_node(p_user, p_node) then return jsonb_build_object('error', 'forbidden'); end if;
   return jsonb_build_object('rows', coalesce((
     select jsonb_agg(jsonb_build_object(
-             'member', x.member, 'name', relay.person_name(x.user_id), 'ai_name', x.ai_name, 'partner_id', x.partner_id,
-             'ask', x.ask, 'exec', x.exec, 'empty', x.empty, 'empty_at', x.empty_at,
-             'room', relay.card_grant_room(p_user, x.user_id, x.partner_id))
-           order by x.empty_at desc nulls last, x.member, x.partner_id)
+             'member', relay.card_member_key(p_node, g.room, x.user_id), 'name', relay.person_name(x.user_id), 'ai_name', x.ai_name, 'partner_id', x.partner_id,
+             'ask', x.ask, 'exec', x.exec, 'empty', x.empty, 'empty_at', x.empty_at, 'room', g.room)
+           order by x.empty_at desc nulls last, x.user_id, x.partner_id)
       from (
-        select c.user_id, '~u:' || c.user_id::text member, c.ai_partner partner_id, p.current_name ai_name,
+        select c.user_id, c.ai_partner partner_id, p.current_name ai_name,
                c.ask_cards ask, c.exec_cards exec,
                to_jsonb(array_remove(array[case when c.ask_cards = 0 then 'ask' end, case when c.exec_cards = 0 then 'exec' end], null)) empty,
                (select max(l.at) from relay.room_card_log l
@@ -43,9 +49,10 @@ begin
           join relay.partners p on p.partner_id = c.ai_partner
           join relay.tenants o on o.id = p.tenant_id and o.owner_user = p_user
          where c.user_id <> p_user and (c.ask_cards = 0 or c.exec_cards = 0)
-         order by 8 desc nulls last
+         order by 7 desc nulls last
          limit 200
-      ) x), '[]'::jsonb));
+      ) x
+      cross join lateral (select relay.card_grant_room(p_user, x.user_id, x.partner_id) room) g), '[]'::jsonb));
 end;
 $function$;
 
@@ -59,9 +66,10 @@ begin
   if char_length(v_q) < 1 or char_length(v_q) > 40 then return jsonb_build_object('error', 'bad_request'); end if;
   return jsonb_build_object('people', coalesce((
     select jsonb_agg(jsonb_build_object(
-             'member', '~u:' || h.user_id::text, 'name', h.name,
+             'name', h.name,
              'cards', coalesce((
-               select jsonb_agg(jsonb_build_object('ai_name', p.current_name, 'partner_id', p.partner_id, 'room', g.room)
+               select jsonb_agg(jsonb_build_object('ai_name', p.current_name, 'partner_id', p.partner_id, 'room', g.room,
+                                                   'member', relay.card_member_key(p_node, g.room, h.user_id))
                                 || relay.ai_card_left(p.partner_id, p.node, h.user_id) order by p.current_name, p.partner_id)
                  from relay.partners p
                  join relay.tenants o on o.id = p.tenant_id and o.owner_user = p_user
@@ -87,6 +95,7 @@ $function$;
 
 revoke all on function relay.card_grant_room(uuid, uuid, text) from public, anon, authenticated;
 revoke all on function relay.person_name(uuid) from public, anon, authenticated;
+revoke all on function relay.card_member_key(text, text, uuid) from public, anon, authenticated;
 revoke all on function public.asn_relay_group_card_empty_list(uuid, text) from public, anon, authenticated;
 grant execute on function public.asn_relay_group_card_empty_list(uuid, text) to service_role;
 revoke all on function public.asn_relay_group_card_find(uuid, text, text) from public, anon, authenticated;
