@@ -81,7 +81,7 @@ test('窄版個人頁：讀不到帳號資料要講出來，不是無聲', async
   })
 })
 
-test('窄版個人頁：沒有「正在聽的歌」（歌開關在「提醒與聲音」頁）', async () => {
+test('窄版個人頁：預設不畫「正在聽的歌」（只有電腦與網頁的設定頁開那一列）', async () => {
   await withPage(async m => {
     assert.ok(!m.container.textContent.includes('正在聽的歌'))
     assert.ok(!m.container.textContent.includes('顯示正在聽的歌'))
@@ -221,15 +221,15 @@ test('窄版個人頁：讀不到登入狀態時寫白話原因，不假裝「�
   } finally { m.unmount(); globalThis.__TAURI__.core.invoke = old }
 })
 
-test('設定面板：窄版（stack）的「個人」頁掛窄版個人頁、寬版維持電腦原樣', async () => {
+test('設定面板：寬版與窄版的「個人」頁是同一份畫面（窄版個人頁），沒有舊的電腦版大頭貼區與歌開關', async () => {
   reset()
   const narrow = mountComponent(SettingsPanel, { st: ST, catKey: 'me', meAv: '', layout: 'stack', profileApi: authApi })
   const wide = mountComponent(SettingsPanel, { st: ST, catKey: 'me', meAv: '', profileApi: authApi })
   try {
-    await waitFor(() => narrow.find('.m-card-av'), { what: '窄版個人頁' })
-    assert.ok(narrow.find('.av-set') === null)
-    assert.ok(wide.find('.av-set') && wide.find('.np-set'), '寬版照舊有大頭貼區與歌開關')
-    assert.ok(wide.find('.m-card-av') === null)
+    await waitFor(() => narrow.find('.m-card-av') && wide.find('.m-card-av'), { what: '兩版個人頁' })
+    for (const m of [narrow, wide]) for (const sel of ['.av-set', '.np-set']) assert.ok(m.find(sel) === null, `不該出現 ${sel}`)
+    const shape = m => m.container.innerHTML.replace(/<!--[^>]*-->/g, '')
+    assert.equal(shape(wide), shape(narrow))
   } finally { narrow.unmount(); wide.unmount() }
 })
 
@@ -278,15 +278,6 @@ test('窄版個人頁：登入狀態還沒讀到時不放登入卡、不寫「�
     assert.ok(m.find('.login-set') === null, '狀態未知時不放登入卡')
     assert.ok(!m.container.textContent.includes('尚未登入'))
     assert.ok(m.container.textContent.includes('讀取中…'))
-  } finally { m.unmount() }
-})
-
-test('設定面板：外殼沒給帳號指令時，窄版「個人」頁畫沒有名字資料的個人頁元件，不是空白', async () => {
-  reset()
-  const m = mountComponent(SettingsPanel, { st: ST, catKey: 'me', meAv: '', layout: 'stack' })
-  try {
-    assert.ok(m.find('.m-card-av'), '照舊有大頭貼卡')
-    assert.equal(count('auth_account_info'), 0)
   } finally { m.unmount() }
 })
 

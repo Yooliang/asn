@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { buildPreview } from '../../../site_demo/build.mjs'
 import { GENERIC_FORBIDDEN } from '../../../build/lib/scan-names.mjs'
 import { SCENARIO_JS } from '../../../site_demo/lib/page-shim.mjs'
@@ -112,7 +113,7 @@ test('#5853 首頁載入時讀情境：網址優先、其次這個瀏覽器存�
 test('#5853 建置：只有首頁的頁面副本帶情境腳本與換殼模組，固定情境、目錄頁不帶；情境頁用同一份情境表', async t => {
   const dist = await built(t)
   const read = rel => fs.readFileSync(path.join(dist, rel), 'utf8')
-  const { DEMO, SCREENS } = await import(`${path.join(dist, 'screens.js')}?t=${Date.now()}`)
+  const { DEMO, SCREENS } = await import(`${pathToFileURL(path.join(dist, 'screens.js')).href}?t=${Date.now()}`)
   const homePage = read(DEMO.url)
   assert.match(homePage, /<script type="module" src="[^"]*scenario\.mjs"><\/script>/)
   const fake = read(`app/fake/demo-home.js`)

@@ -39,6 +39,8 @@ impl Core {
                 self.archive_warned = false;
                 if let Some(set) = known::archived_among(&v, &self.cfg.node, &ids) {
                     self.known.set_archived(set);
+                    let workers: Vec<_> = self.roster.iter().filter(|w| w.engine == "acp").filter_map(|w| Some((crate::bridge::engines::acp_config::WorkerKey::new(w.worker_id.as_deref()?)?, w.partner_id.clone()?))).collect();
+                    self.known.note_archived_workers(workers);
                     self.save_known_now(now);
                 }
             }

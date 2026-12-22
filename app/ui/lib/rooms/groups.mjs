@@ -12,6 +12,23 @@ export const SEED_MAX = 50
 export const GROUP_NAME_MAX = 60
 export const INVITE_NOTE = '一次性、24 小時內有效。'
 export const PRIVACY_NOTE = '群組內的人與他們的 AI 都看得到你在群組說的話。'
+export const AI_NOTE_MAX = 50
+export const AI_NOTE_LABEL = '身分備註'
+export const AI_NOTE_PLACEHOLDER = '例如：這位是案主'
+export const AI_NOTE_HINT = '只給你自己的 AI 讀，讓它知道對方是誰。這不是保密，請不要寫密碼或私事。'
+export const AI_NOTE_TOO_LONG = `身分備註最多 ${AI_NOTE_MAX} 個字，請刪短一點。`
+export const INVITE_TWO_LINKS = '對方用哪一種，就傳哪一條。兩條是同一份邀請，只能有一個人用。'
+export const INVITE_FOR_ASN = '對方用 ASN'
+export const INVITE_FOR_LINE = '對方用 LINE'
+export const INVITE_LINE_UNAVAILABLE = '還不能邀請 LINE 用戶'
+export const INVITE_USED_UP = '用掉就失效。'
+export const INVITE_COPY = '複製'
+export const INVITE_COPIED = '已複製'
+export const INVITE_DONE = '完成'
+export const inviteCopyFailed = what => `複製失敗，請長按${what}自己複製。`
+export const LIFF_INVITE_ORIGIN = 'https://liff.line.me/'
+export const LIFF_INVITE_PATH = '/i/'
+export const LIFF_ID_RE = /^[0-9]{6,12}-[A-Za-z0-9]{6,12}$/
 export const INVITE_CODE_RE = /^[A-Za-z0-9_-]{16,64}$/
 export const INVITE_HOSTS = ['myasn.app', 'www.myasn.app', 'asnmessenger.web.app']
 export const INVITE_PREFIXES = ['asn://invite/', ...INVITE_HOSTS.map(h => `https://${h}/i/`)]
@@ -129,16 +146,31 @@ export function seedPreview(log, friendName, n) {
 export function inviteLead(target) {
   return target?.type === 'room' ? '對方只看得到加入後的訊息。' : ''
 }
-export function inviteBody(target, seed) {
-  if (target?.type === 'room') return { kind: 'room', room: target.roomId }
+const NOTE_STRIP = /[\p{Cc}\p{Zl}\p{Zp}]/gu
+export const cleanInviteNote = v => String(v ?? '').replace(NOTE_STRIP, '').trim()
+export const inviteNoteLength = v => [...cleanInviteNote(v)].length
+export const inviteNoteTooLong = v => inviteNoteLength(v) > AI_NOTE_MAX
+export function inviteBody(target, seed, note = '') {
+  const n = cleanInviteNote(note)
+  const extra = n ? { ai_note: n } : {}
+  if (target?.type === 'room') return { kind: 'room', room: target.roomId, ...extra }
   const f = target?.friend
-  return { kind: 'conversation', node: f?.node, agent: f?.agent, seed: clampSeed(seed) }
+  return { kind: 'conversation', node: f?.node, agent: f?.agent, seed: clampSeed(seed), ...extra }
 }
+export function lineInviteLink(given, code) {
+  const t = trimInvite(given)
+  if (!code || !t.startsWith(LIFF_INVITE_ORIGIN)) return ''
+  const rest = t.slice(LIFF_INVITE_ORIGIN.length)
+  const cut = rest.indexOf(LIFF_INVITE_PATH)
+  if (cut < 0) return ''
+  return LIFF_ID_RE.test(rest.slice(0, cut)) && rest.slice(cut + LIFF_INVITE_PATH.length) === code ? t : ''
+}
+export const inviteLinkLead = link => (link?.lineLink ? INVITE_TWO_LINKS : `把這個${link?.shareWhat ?? '連結'}傳給要邀請的人：`)
 export function inviteView(res) {
   const code = String(res?.code ?? '')
   const given = trimInvite(res?.link)
   const link = code && /^https:\/\//i.test(given) && parseInviteInput(given) === code ? given : ''
-  return { id: String(res?.id ?? ''), code, link, share: link || code, shareWhat: link ? '連結' : '邀請碼', note: INVITE_NOTE, expiresAt: Date.parse(res?.expires_at) || 0 }
+  return { id: String(res?.id ?? ''), code, link, lineLink: lineInviteLink(res?.line_link, code), share: link || code, shareWhat: link ? '連結' : '邀請碼', note: INVITE_NOTE, expiresAt: Date.parse(res?.expires_at) || 0 }
 }
 export function previewView(p) {
   const room = p?.kind === 'room'
