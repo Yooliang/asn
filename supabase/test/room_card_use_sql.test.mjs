@@ -168,6 +168,14 @@ const scenarios = {
     assert.deepEqual(await w.use(s, 'ask', R3, PID), { error: 'not_member' }, '別台電腦拿別人的編號也認不到')
     assert.deepEqual(await w.use(s, 'ask', W1, null), { error: 'bad_request' })
   },
+  '群組成員還記著已刪掉的夥伴編號：回 not_member，不建張數、不記帳': async w => {
+    assert.equal((await w.db.query('select count(*)::int n from relay.room_members where room_id = $1 and partner_id = $2', [w.g.id, PID])).rows[0].n, 1)
+    const s = await w.say(INVITEE, '問一下')
+    await w.db.query('delete from relay.partners where partner_id = $1', [PID])
+    assert.deepEqual(await w.use(s, 'ask'), { error: 'not_member' })
+    assert.equal(await w.cards(), null)
+    assert.equal((await w.log()).length, 0)
+  },
   '扣誰由那則訊息決定：AI 發的、沒點名這個 AI 的、找不到的都不能扣': async w => {
     const ai = await w.say(AI, '我是 AI')
     assert.deepEqual(await w.use(ai, 'ask'), { error: 'not_found' })
@@ -260,4 +268,10 @@ test('#5897 還原驗證：先建張數列才查人還在，離開的人第一�
   assert.equal(mig.split(check).length, 2)
   const cut = mig.replace(check, '').replace(lock, lock + check)
   await run(cut, new Set(['離開的人第一次被扣：回 forbidden，不建張數、不記帳']))
+})
+
+test('#5897 還原驗證：拿掉「夥伴還在夥伴表」，成員記著已刪的夥伴編號時變成資料庫錯誤，那條會紅', { skip }, async () => {
+  const cut = mig.replace("  if not exists (select 1 from relay.partners p where p.partner_id = p_partner_id) then return jsonb_build_object('error', 'not_member'); end if;\n", '')
+  assert.equal(cut.split('\n').length, mig.split('\n').length - 1)
+  await run(cut, new Set(['群組成員還記著已刪掉的夥伴編號：回 not_member，不建張數、不記帳']))
 })
