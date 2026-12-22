@@ -20,6 +20,7 @@ const { TEXT: KNOWN } = await import('../../ui/lib/device/known-peers.mjs')
 const { capsDesktop } = await import('../../ui/shells/caps-desktop.mjs')
 const { capsAndroid } = await import('../../ui/shells/caps-android.mjs')
 const { capsWeb } = await import('../../ui/shells/caps-web.mjs')
+const { SECTION_TEXT, SETTINGS_CAT } = await import('../../../build/linux-desktop-check.mjs')
 
 const settle = async m => { for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
 const textOf = m => m.container.textContent
@@ -85,6 +86,16 @@ test('#5998 允許開新夥伴、查看終端不在「視窗與系統匣」；�
     assert.ok(!textOf(l).includes('安全限制'))
     assert.ok(textOf(l).includes('已安裝的工具'), '啟動設定頁還有工具清單，頁面保留')
   } finally { l.unmount() }
+})
+
+test('#5998 Linux 桌面檢查打開的那一類設定頁，看得到它等的那一句（搬走的項目不能再拿來等）', async () => {
+  const m = mount(SETTINGS_CAT)
+  try {
+    await settle(m)
+    const leaf = [...m.container.querySelectorAll('*')].find(e => e.children.length === 0 && e.textContent.trim() === SECTION_TEXT)
+    assert.ok(leaf, `「${SETTINGS_CAT}」頁找不到「${SECTION_TEXT}」`)
+    assert.ok(!SEVEN.includes(SECTION_TEXT), '不能等已搬到安全性頁的項目')
+  } finally { m.unmount() }
 })
 
 test('#5998 遠端控制與權限框：進階設定 Claude 與安全性頁兩處都在、值相同、按了送同一個指令', async () => {
