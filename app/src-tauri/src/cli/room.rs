@@ -26,7 +26,7 @@ const USAGE: &str = "用法：
   asn room card-request --room <群組> --seq <訊息序號> --summary \"…\"   要動手前請對方送出執行卡（見 asn room card-request --help）
     --last N     最近 N 則（預設 20，最多 {MAX_LAST}）
     --since SEQ  第 SEQ 則之後的（最多 {MAX_LAST} 則）
-    --json       每則一行 JSON（seq/from/from_name/trust/at/mentions/body；後台有給標示時多 from_label：自己帳號的夥伴「夥伴名（設備名）」）
+    --json       每則一行 JSON（seq/from/from_name/trust/at/mentions/body；後台有給標示時多 from_label：自己帳號的夥伴「夥伴名（設備名）」；對方真的送出執行卡的那則多 card_request：short／seq／status）
 只讀、不改已讀；身分（節點~視窗名）自動判定，不能自填。";
 
 fn usage() -> String {
@@ -245,6 +245,14 @@ pub fn format_message(m: &Value, cmd: Option<&str>) -> String {
     format!("#{} {at} {}（{}）：\n    {body}", m.get("seq").and_then(Value::as_i64).unwrap_or(0), from_text(m), m.get("trust").and_then(Value::as_str).unwrap_or(""))
 }
 
+pub(crate) fn card_request_of(m: &Value) -> Option<Value> {
+    let c = m.get("card_request")?.as_object()?;
+    let short = c.get("short").and_then(Value::as_str).filter(|s| !s.is_empty() && s.chars().all(|ch| ch.is_ascii_hexdigit()))?;
+    let status = c.get("status").and_then(Value::as_str).filter(|s| s.chars().all(|ch| ch.is_ascii_lowercase()))?;
+    let seq = c.get("seq").and_then(Value::as_u64)?;
+    Some(json!({"short": short, "seq": seq, "status": status}))
+}
+
 fn json_line(m: &Value, cmd: Option<&str>) -> String {
     let atts = normalize(m.get("attachments"));
     let s = |k: &str| serde_json::to_string(m.get(k).and_then(Value::as_str).map(Value::from).as_ref().unwrap_or(&Value::Null)).unwrap_or_default();
@@ -263,6 +271,9 @@ fn json_line(m: &Value, cmd: Option<&str>) -> String {
     }
     if !atts.is_empty() {
         o.push_str(&format!(",\"attachments\":[{}]", atts.iter().map(super::recv::attachment_json).collect::<Vec<_>>().join(",")));
+    }
+    if let Some(cr) = card_request_of(m) {
+        o.push_str(&format!(",\"card_request\":{cr}"));
     }
     o.push('}');
     o

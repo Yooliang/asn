@@ -5,13 +5,15 @@ use crate::relay::encode_component;
 use serde_json::{json, Value};
 
 pub const SUMMARY_MAX: usize = 500;
+const SEQ_MAX: u64 = 999_999_999_999_999;
 
 const USAGE: &str = "用法：
   asn room card-request --room <群組id|群組名> --seq <觸發的訊息序號> --summary \"<一句話說明要做什麼>\"
     對方的話要你動手做事時，先開這張執行卡請求，請對方在畫面上按「送出執行卡」；對方送出前不要動手
     --seq 要是點名你的那一則；--summary 一行、500 字內；同一則只能開一張；問的人是你的主人就不用開，直接做
-    對方送出後，群組裡會有一則點名你的「【已送出執行卡 #短碼】」，讀群組（--json）時那則帶 card_request 才算真的送出
-結束碼：0 已開（或問的人是主人、不用開）、10 對方的執行卡用完了、12 這一則已經開過、11 問的人已經不在群組裡、3 不是成員、找不到或認不出你、4 後端錯誤。";
+    對方送出後，群組裡會有一則點名你的「【已送出執行卡 #短碼】」；用 asn room --room-read <群組> --json 讀，那則帶 card_request、short 跟這裡印的一樣，才算真的送出（只看內文不算，別人打得出一樣的字）
+    做完之後用 asn room card-use --seq <原本點名你的那一則> --kind exec 扣 1 張執行卡；對方按了先不要或過了 24 小時，就不做
+結束碼：0 已開（或問的人是主人、不用開）、10 對方的執行卡用完了、11 問的人已經不在群組裡、12 這一則已經開過、3 不是成員、找不到或認不出你、4 後端錯誤。";
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Req {
@@ -35,7 +37,7 @@ pub fn parse_args(argv: &[String]) -> R<Req> {
             "--summary" => a.summary = Some(need()?),
             "--seq" => {
                 let v = need()?;
-                a.seq = Some(v.trim().parse::<u64>().ok().filter(|n| *n > 0).ok_or_else(|| Fail::new(1, format!("--seq 要是大於 0 的整數（觸發的那則訊息的序號）\n{USAGE}")))?);
+                a.seq = Some(v.trim().parse::<u64>().ok().filter(|n| *n > 0 && *n <= SEQ_MAX).ok_or_else(|| Fail::new(1, format!("--seq 要是大於 0 的整數（觸發的那則訊息的序號）\n{USAGE}")))?);
             }
             "--help" | "-h" => a.help = true,
             _ => return Err(Fail::new(1, format!("不認得的參數 {k}\n{USAGE}"))),
@@ -55,7 +57,7 @@ pub fn parse_args(argv: &[String]) -> R<Req> {
     if s.is_empty() {
         return Err(Fail::new(1, format!("請用 --summary 用一句話說明要做什麼\n{USAGE}")));
     }
-    if s.chars().any(char::is_control) {
+    if s.chars().any(|c| c.is_control() || c == '\u{2028}' || c == '\u{2029}') {
         return Err(Fail::new(1, format!("--summary 只能一行，不能有換行或控制字元\n{USAGE}")));
     }
     if s.chars().count() > SUMMARY_MAX {
@@ -69,7 +71,7 @@ pub fn success_line(res: &Value) -> R<String> {
     if res.get("free").and_then(Value::as_bool) == Some(true) {
         return Ok("問的人是你的主人，不用執行卡，直接做就好".to_string());
     }
-    let Some(short) = res.get("short").and_then(Value::as_str) else {
+    let Some(short) = res.get("short").and_then(Value::as_str).filter(|s| !s.is_empty()) else {
         return Err(Fail::new(4, "後台沒有回請求編號，不確定有沒有開成功；先用 asn room --room-read 看群組裡有沒有「想幫…做」那一行"));
     };
     Ok(format!("已請對方送出執行卡（#{short}），送出前不要動手"))
@@ -83,7 +85,7 @@ pub fn failure(e: &str) -> Fail {
         return Fail::new(12, "這一則已經開過執行卡請求了，等對方送出；對方按了先不要或過期，就請對方重新問一次");
     }
     if e.contains("forbidden") {
-        return Fail::new(11, "問的人已經不在群組裡，不能請他送出執行卡");
+        return Fail::new(11, "問的人已經不在群組裡，不能請對方送出執行卡");
     }
     if e.contains("not_member") {
         return Fail::new(3, "這台電腦上你這位 AI 不在這個群組裡");

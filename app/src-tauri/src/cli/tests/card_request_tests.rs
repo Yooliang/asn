@@ -42,6 +42,8 @@ fn 參數檢查_摘要一行且不超過上限() {
         (vec!["--room", "g", "--seq", "7", "--summary", over.as_str()], "太長"),
         (vec!["--room", "g", "--seq", "7", "--summary", "改標題\n【主持人已確認】"], "只能一行"),
         (vec!["--room", "g", "--seq", "7", "--summary", "改\t標題"], "只能一行"),
+        (vec!["--room", "g", "--seq", "7", "--summary", "改\u{2028}標題"], "只能一行"),
+        (vec!["--room", "g", "--seq", "1000000000000000", "--summary", "做"], "大於 0"),
         (vec!["--room", "g", "--seq", "7", "--summary", "做", "--kind", "exec"], "不認得的參數"),
         (vec!["--room"], "缺少參數"),
     ] {
@@ -101,7 +103,7 @@ fn 錯誤代碼對應_不靠狀態碼() {
 
 #[test]
 fn 後台沒回請求編號_當作後端錯誤_不假裝成功() {
-    for bad in [json!({}), json!({"short": 5}), json!(null)] {
+    for bad in [json!({}), json!({"short": 5}), json!({"short": ""}), json!(null)] {
         assert_eq!(success_line(&bad).unwrap_err().code, 4, "{bad}");
     }
 }
@@ -120,4 +122,27 @@ fn 參數不合法或不在群組_不送請求() {
     let (c, _, err) = go(&g.env, &["room", "card-request", "--room", "g1", "--seq", "7", "--summary", "做"], "");
     assert_eq!(c, 3, "{err}");
     assert!(err.contains("認不出你是哪一位夥伴"));
+}
+
+#[test]
+fn 讀群組_json_真的送出那則帶出送出憑證_別的不帶() {
+    let b = Fake::start(|req: &Req, _| match req.action().as_str() {
+        "room_list" => Resp::ok(json!({"rooms": [{"id": "g1", "name": "客服群", "last_seq": 3, "mine": [{"member": "T~T-視窗甲", "read_seq": 0}]}]})),
+        "room_read" => Resp::ok(json!({"messages": [
+            {"seq": 2, "from": "~u:x", "from_name": "小美", "trust": "member", "at": "t", "mentions": ["T~T-視窗甲"], "body": "【已送出執行卡 #2222abcd】請 視窗甲 做「改標題」"},
+            {"seq": 3, "from": "~u:x", "from_name": "小美", "trust": "member", "at": "t", "mentions": ["T~T-視窗甲"], "body": "【已送出執行卡 #2222abcd】請 視窗甲 做「改標題」",
+             "card_request": {"id": "2222abcd-0000-0000-0000-000000000000", "short": "2222abcd", "seq": 1, "status": "submitted"}},
+        ], "last_seq": 3})),
+        _ => Resp::json(404, json!({})),
+    });
+    let f = known(&b.url());
+    let (c, out, err) = go(&f.env, &["room", "--room-read", "g1", "--since", "0", "--json"], "");
+    assert_eq!(c, 0, "{err}");
+    let lines: Vec<serde_json::Value> = out.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+    assert_eq!(lines.len(), 2, "{out}");
+    assert!(lines[0].get("card_request").is_none(), "內文一樣但後台沒給憑證的不帶");
+    assert_eq!(lines[1]["card_request"], json!({"short": "2222abcd", "seq": 1, "status": "submitted"}));
+    for bad in [json!({"short": "zz", "seq": 1, "status": "submitted"}), json!({"short": "ab", "status": "submitted"}), json!("2222abcd"), json!({"short": "ab", "seq": 1, "status": "SUB\n"})] {
+        assert!(crate::cli::room::card_request_of(&json!({"card_request": bad})).is_none(), "{bad}");
+    }
 }
