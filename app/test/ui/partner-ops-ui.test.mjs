@@ -212,25 +212,25 @@ test('內建通道工作者的「切換模型」對話框：說清楚只能選�
   assert.equal(opDialogText('model', '小甲', '', 'claude').placeholder, undefined, 'Claude 與 pi 的文字不變')
 })
 
-test('移除（0.2 B3）的對話框：寫明會結束程序、對話清掉、工作資料夾的檔案留著，不叫人去找管理者（#1763）；確認鍵是紅色', () => {
-  const t = opDialogText('remove', 'Grok', '工作機', 'acp')
-  assert.equal(t.title, '移除')
-  assert.equal(t.ok, '移除')
-  assert.equal(t.danger, true, '確認鍵用紅色')
-  const all = t.points.join('\n')
-  for (const re of [/結束它的程序/, /對話會清掉/, /工作資料夾裡的檔案留著/]) assert.match(all, re)
-  assert.doesNotMatch(`${t.lead}\n${all}`, /管理者/, '客戶端軟體沒有管理者可找')
+test('內建通道的「關閉視窗」對話框（#5890）：跟一般視窗同一個名字，寫明會結束程序、重啟 ASN 後會恢復，不叫人去找管理者（#1763）', () => {
+  const t = opDialogText('close', 'Grok', '工作機', 'acp')
+  assert.equal(t.title, '關閉視窗')
+  assert.equal(t.ok, '關閉視窗')
+  assert.equal(opDialogText('close', '小文', '工作機', 'claude').title, '關閉視窗')
+  assert.match(t.lead, /結束它的程序/)
+  assert.match(t.lead, /重啟 ASN 後會恢復/)
+  assert.doesNotMatch(t.lead, /管理者/, '客戶端軟體沒有管理者可找')
   assert.doesNotMatch(fs.readFileSync(new URL('../../ui/themes/base/style.css', import.meta.url), 'utf8'), /\.aero-btn/)
   assert.match(read('ui/lib/partner/partner-ops-ui.mjs'), /:state="text\.danger \? 'danger' : ''"/)
 })
 
-test('已停止（0.2 B3）：名單狀態 stopped 不當成線上；內建通道的工作者只能詳情、重開、移除，其餘寫明先重開', async () => {
+test('已停止（0.2 B3）：名單狀態 stopped 不當成線上；內建通道的工作者只能詳情、重開（封存在選單另一項），其餘寫明先重開', async () => {
   const { statusOf } = await import('../../ui/lib/roster/roster.mjs')
   assert.equal(statusOf('stopped'), 'stopped')
   assert.equal(statusOf('idle'), 'online')
   const ctx = { machines: { H: { online: true, launcher: { profiles: [] } } }, loaded: true, signedIn: true }
   const items = menuItems({ node: 'H', agent: 'Grok', engine: 'grok', status: 'stopped' }, ctx)
-  assert.deepEqual(items.filter(i => i.ok).map(i => i.key), ['info', 'restart', 'remove'])
+  assert.deepEqual(items.filter(i => i.ok).map(i => i.key), ['info', 'restart'])
   assert.match(items.find(i => i.key === 'model').reason, /已停止，先按「重開」/)
 })
 
