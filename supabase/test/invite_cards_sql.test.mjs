@@ -156,6 +156,20 @@ const scenarios = {
     assert.equal((await w.db.query("select has_table_privilege('authenticated', 'relay.ai_cards', 'select') r")).rows[0].r, false)
     assert.equal((await w.db.query('select relay.ai_owner($1) u', [W1])).rows[0].u, U1)
   },
+  '夥伴或受邀者的帳號刪掉時，那一份額度跟著刪；不存在的夥伴或帳號建不了': async w => {
+    const U4 = '44444444-4444-4444-4444-444444444444'
+    await w.db.query("insert into auth.users(id, email) values ($1, 'd@x.y')", [U4])
+    const ins = (pid, user) => w.db.query('insert into relay.ai_cards (ai_partner, user_id, ai_node, ask_cards, exec_cards) values ($1, $2, $3, 1, 1)', [pid, user, W1])
+    await ins(PID, U4)
+    await ins(PID2, U4)
+    await assert.rejects(ins('p_' + '9'.repeat(20), U4))
+    await assert.rejects(ins(PID, '55555555-5555-5555-5555-555555555555'))
+    const left = async () => (await w.db.query('select ai_partner from relay.ai_cards where user_id = $1 order by ai_partner', [U4])).rows.map(r => r.ai_partner)
+    await w.db.query('delete from relay.partners where partner_id = $1', [PID])
+    assert.deepEqual(await left(), [PID2])
+    await w.db.query('delete from auth.users where id = $1', [U4])
+    assert.deepEqual(await left(), [])
+  },
 }
 
 const run = async (sql, red) => {
@@ -178,6 +192,12 @@ test('#5896 還原驗證：已有額度時改成蓋掉，「加上去」那條�
           exec_cards = excluded.exec_cards,`)
   assert.notEqual(cut, mig)
   await run(cut, new Set(['已經有額度的人：新邀請的張數加上去，不蓋掉']))
+})
+
+test('#5896 還原驗證：拿掉兩個外鍵，刪夥伴與刪帳號那條會紅', { skip }, async () => {
+  const cut = mig.replace(/\n  constraint ai_cards_(partner|user)_fkey [^\n]*/g, '')
+  assert.equal(cut.split('\n').length, mig.split('\n').length - 2)
+  await run(cut, new Set(['夥伴或受邀者的帳號刪掉時，那一份額度跟著刪；不存在的夥伴或帳號建不了']))
 })
 
 test('#5896 還原驗證：拿掉「只算邀請人的 AI」，別人的 AI 也被建額度，第一條會紅', { skip }, async () => {

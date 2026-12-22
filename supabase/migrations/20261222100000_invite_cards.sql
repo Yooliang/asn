@@ -20,6 +20,8 @@ create table if not exists relay.ai_cards (
   exec_cards integer not null,
   updated_at timestamptz not null default now(),
   primary key (ai_partner, user_id),
+  constraint ai_cards_partner_fkey foreign key (ai_partner) references relay.partners(partner_id) on delete cascade,
+  constraint ai_cards_user_fkey foreign key (user_id) references auth.users(id) on delete cascade,
   constraint ai_cards_count_check check (ask_cards >= 0 and exec_cards >= 0)
 );
 alter table relay.ai_cards enable row level security;
