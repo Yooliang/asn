@@ -52,7 +52,7 @@ test('#4400 登入回來：換到權杖就登入、存起來、網址上的參�
   assert.equal(r.session.token(), 'AT')
   assert.equal(r.state.cleaned, 1)
   assert.equal(r.store.load().refresh, 'RT')
-  assert.deepEqual(login.status(), { signed_in: true, reason: '', failure: '' })
+  assert.deepEqual(login.status(), { signed_in: true, email: '', reason: '', failure: '' })
   const again = createWebSession({ storage: r.local })
   const login2 = createWebLogin({ session: again, store: createCredentialStore({ storage: r.local, now: r.k.now }), base: BASE, anon: 'anon', fetchFn: tokenOk(), page: { ...r.page, search: () => '' }, locks: mutex(), now: r.k.now, timers: noTimers, log: () => {} })
   await login2.boot()
@@ -86,7 +86,7 @@ test('#4400 任何請求回 401：清掉本機登入與憑證、狀態說明「�
   assert.equal(r.session.signedIn(), false)
   assert.equal(r.store.load(), null)
   assert.equal(r.local.has('asnBrowserCredential'), false)
-  assert.deepEqual(r.login.status(), { signed_in: false, reason: SIGNED_OUT_NOTICE, failure: '' })
+  assert.deepEqual(r.login.status(), { signed_in: false, email: '', reason: SIGNED_OUT_NOTICE, failure: '' })
 })
 
 test('#4400 被別的分頁登出或放超過期限：下一個請求前就發現，清掉並說明，不打後台', async () => {
