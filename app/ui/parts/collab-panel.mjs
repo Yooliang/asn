@@ -14,7 +14,7 @@ export const AsnCollabPanel = {
     const kinds = [{ value: 'ask', label: COLLAB_TEXT.ask }, { value: 'exec', label: COLLAB_TEXT.exec }]
     return { T: COLLAB_TEXT, MAX: CARD_MAX, FIND_MAX: CARD_FIND_MAX, state, flow, list, kinds }
   },
-  template: `<div class="launch-set collab-set">
+  template: `<div class="launch-set collab-set m-form">
     <asn-status v-if="!state.loaded" kind="busy"></asn-status>
     <asn-status v-else-if="state.error" kind="fail" :text="state.error"></asn-status>
     <template v-else>
