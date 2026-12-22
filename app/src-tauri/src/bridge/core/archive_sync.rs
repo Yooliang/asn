@@ -14,6 +14,7 @@ impl Core {
     pub async fn archive_tick(&mut self, now: u64) {
         self.forget_closed(now);
         if !self.cfg.archive_sync {
+            known::note_archive_checked();
             return;
         }
         let forced = known::take_archive_refresh();
@@ -32,6 +33,7 @@ impl Core {
         );
         ids.extend(self.known.archived_ids());
         if ids.is_empty() {
+            known::note_archive_checked();
             return;
         }
         match self.relay.list().await {
@@ -43,8 +45,10 @@ impl Core {
                     self.known.note_archived_workers(workers);
                     self.save_known_now(now);
                 }
+                known::note_archive_checked();
             }
             Err(e) => {
+                known::note_archive_checked();
                 if !self.archive_warned {
                     self.log.line(&format!(
                         "archive list failed: {e} (will keep trying quietly)"
