@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createLiffLogin, LIFF_LOGIN_ACTION, LIFF_TEXT } from '../../ui/lib/liff/liff-login.mjs'
 import { createLiffHost, LIFF_COMMANDS, LIFF_GROUP_ACTIONS, LIFF_UNUSABLE_EVENT } from '../../ui/lib/liff/liff-host.mjs'
 import { WEB_DEVICE_HEADER, signedOutError } from '../../ui/lib/web/web-backend.mjs'
-import { WEB_SUPPORTED_COMMANDS, WEB_UNSUPPORTED_COMMANDS } from '../../ui/lib/web/web-commands.mjs'
+import { WEB_BACKEND_COMMANDS, WEB_SUPPORTED_COMMANDS, WEB_UNSUPPORTED_COMMANDS } from '../../ui/lib/web/web-commands.mjs'
 import { WEB_UNSUPPORTED_CODE } from '../../ui/lib/web/web-errors.mjs'
 
 const BASE = 'https://relay.example/functions/v1/relay'
@@ -15,12 +15,13 @@ const fakeSession = () => {
   return { deviceId: () => DEVICE, token: () => token, signedIn: () => token !== '', setToken: v => { token = v }, clearToken: () => { token = '' } }
 }
 
-const fakeSdk = ({ loggedIn = true, idToken = ID_TOKEN, exp = Infinity, initFails = false } = {}) => {
+const fakeSdk = ({ loggedIn = true, idToken = ID_TOKEN, exp = Infinity, initFails = false, inClient = false } = {}) => {
   const calls = []
   return {
     calls,
     init: async opts => { calls.push(['init', opts]); if (initFails) throw new Error('boom') },
     isLoggedIn: () => loggedIn,
+    isInClient: () => inClient,
     login: () => { calls.push(['login']) },
     getIDToken: () => { calls.push(['getIDToken']); return idToken },
     getDecodedIDToken: () => ({ exp }),
@@ -103,11 +104,32 @@ test('#4409 LINE 登入：重新換證同時只跑一次；ID token 過期就交
   assert.equal(session.token(), 'b')
   const old = fakeSdk({ exp: 1 })
   const g = fakeFetch([{ status: 200, body: { access_token: 'a' } }])
-  const late = createLiffLogin({ sdk: old, liffId: 'x', base: BASE, session: fakeSession(), fetchFn: g.fn, now: () => 5000, log: quiet })
+  let clock = 0
+  const late = createLiffLogin({ sdk: old, liffId: 'x', base: BASE, session: fakeSession(), fetchFn: g.fn, now: () => clock, log: quiet })
   await late.boot()
+  clock = 5000
   assert.deepEqual(await late.renew(), { ok: false, reason: 'redirecting' })
   assert.equal(g.seen.length, 1)
   assert.ok(old.calls.some(c => c[0] === 'login'))
+})
+
+test('#4409 LINE 登入：在 LINE 裡 ID token 過期時重新載入頁面拿新的，不呼叫 SDK 登入（LINE 裡不能用）；開機就過期不重載', async () => {
+  const sdk = fakeSdk({ exp: 1, inClient: true })
+  const f = fakeFetch([])
+  let reloads = 0
+  const login = createLiffLogin({ sdk, liffId: 'x', base: BASE, session: fakeSession(), fetchFn: f.fn, now: () => 5000, reload: () => { reloads++ }, log: quiet })
+  assert.deepEqual(await login.boot(), { ok: false, reason: 'noToken' })
+  assert.deepEqual(await login.renew(), { ok: false, reason: 'redirecting' })
+  assert.equal(reloads, 1)
+  assert.equal(f.seen.length, 0)
+  assert.ok(!sdk.calls.some(c => c[0] === 'login'))
+  const outside = fakeSdk({ exp: 1 })
+  const g = fakeFetch([])
+  const browser = createLiffLogin({ sdk: outside, liffId: 'x', base: BASE, session: fakeSession(), fetchFn: g.fn, now: () => 5000, reload: () => { reloads++ }, log: quiet })
+  assert.deepEqual(await browser.boot(), { ok: false, reason: 'redirecting' })
+  assert.equal(g.seen.length, 0, '外部瀏覽器開機時拿到過期的 ID token 就重新登入，不拿去換')
+  assert.ok(outside.calls.some(c => c[0] === 'login'))
+  assert.equal(reloads, 1)
 })
 
 const fakeBackend = script => {
@@ -150,6 +172,7 @@ test('#4409 LIFF 主機：會員動作照網頁的指令表打到同一個後台
   assert.deepEqual(backend.seen[1].options.query.room, 'r1')
   assert.deepEqual(backend.seen[2].options.body, { room: 'r1', body: '你好' })
   assert.deepEqual(backend.seen[3].options.body, { code: 'ABCDEFGH' })
+  for (const cmd of LIFF_COMMANDS.filter(c => c !== 'relay_group')) assert.deepEqual(Object.keys(WEB_BACKEND_COMMANDS[cmd]).filter(k => !['action', 'query', 'body'].includes(k)), [], `${cmd} 在網頁版多了回應改寫或錯誤對照，LINE 這邊也要接上`)
 })
 
 test('#4409 LIFF 主機：憑證過期先重新換證再試一次；換不到才宣告無法使用，不無限重試', async () => {
