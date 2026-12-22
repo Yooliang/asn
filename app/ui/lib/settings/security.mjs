@@ -1,0 +1,39 @@
+export const SECURITY_KEY = 'security'
+
+export const SECURITY_SCOPE_TEXT = Object.freeze({ local: '僅限這台電腦' })
+
+export const SECURITY_TEXT = Object.freeze({
+  title: '安全性',
+  summary: '別的設備能對這台做什麼',
+  lead: '這頁決定你的其他設備能對這台電腦做什麼、能看到什麼。每一項改之前都請先看清楚說明。',
+  phoneNote: '這頁的項目存在各台電腦上，請到那台電腦的設定裡改。',
+  launchHead: '開新夥伴',
+  viewHead: '遠端查看與操作',
+  switchHead: '切換帳號',
+  loginHead: '手機替這台登入',
+  noPhones: '還沒有連過這台的手機；手機連過之後會出現在這裡。',
+  remoteControl: '遠端控制（Remote Control，/rc）',
+  remoteControlNote: '只管這台之後新開或重開的 Claude 夥伴：打開後，它們會出現在 claude.ai/code 的最近項目，可以在 claude.ai 遠端接手；換過 Claude 帳號後同一位夥伴可能重複出現；已開著的視窗不受影響。',
+  permPhone: '權限框傳到其他設備',
+  permPhoneNote: '夥伴停著等你選的時候，你的手機和其他電腦開著 ASN 會跳出同一個框，可以直接在那裡回答。框的內容和選項會經過 ASN 的伺服器、只傳給你登入的設備，回答或過期後就清掉；裡面可能有指令、路徑、帳號信箱或計畫內容。關掉就只在這台電腦上問你。',
+  allowSwitch: '允許別台設備替這台切換帳號',
+  allowSwitchNote: '開了之後，手機或別台設備可以替這台切換 Claude 帳號。',
+})
+
+export const SECURITY_ITEMS = Object.freeze([
+  { key: 'remoteLaunch', ops: ['bridge-launch'], scope: 'local' },
+  { key: 'mobileView', ops: ['bridge-mobile-view'], scope: 'local' },
+  { key: 'remoteControl', ops: ['launch-remote-control'], scope: 'local' },
+  { key: 'permPhone', ops: ['bridge-perm-phone'], scope: 'local' },
+  { key: 'allowSwitch', ops: ['acct-allow-switch'], scope: 'local' },
+  { key: 'loginOk', ops: ['known-login-ok'], scope: 'local' },
+  { key: 'launchLimits', ops: ['launch-cwd-add', 'launch-cwd-remove', 'launch-cwd-suggest', 'launch-max'], scope: 'local' },
+].map(i => Object.freeze({ ...i, ops: Object.freeze([...i.ops]) })))
+
+export const securityScope = op => SECURITY_SCOPE_TEXT[SECURITY_ITEMS.find(i => i.ops.includes(op))?.scope] ?? ''
+
+export const loginOkShown = (dev, known) => Boolean(dev && known) && (dev.phone === true || known.loginOk === true)
+
+export const trustedPhones = (devs, byNode) => (Array.isArray(devs) ? devs : [])
+  .filter(d => d && !d.self && loginOkShown(d, byNode?.[d.key]))
+  .map(d => ({ dev: d, known: byNode[d.key] }))
