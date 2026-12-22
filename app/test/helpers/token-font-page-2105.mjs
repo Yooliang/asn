@@ -156,6 +156,10 @@ export const fontVarRefs = css => scanFont(css).font.flatMap(d => {
   const value = cssUnescape(d.value)
   return [...value.matchAll(/(?<![^ \t\n\r\f(:,*)/])[Vv][Aa][Rr]\([ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)/g)].map(m => m[1])
 })
+export const spacingVarRefs = css => scanFont(css).spacing.flatMap(d => {
+  const value = cssUnescape(d.value)
+  return [...value.matchAll(/(?<![^ \t\n\r\f(:,*)/])[Vv][Aa][Rr]\([ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)/g)].map(m => m[1])
+})
 export const fontValueOk = d => {
   const v = d.value.trim().replace(/\s+/g, ' ')
   if (/^inherit$/i.test(v)) return true

@@ -19,10 +19,10 @@ test('#5657 cssUnescaped 共用出口：遮註解與字串並解 CSS 跳脫，�
 })
 
 test('#5657 cssUnescaped 已遷兩支 font 守門走共用出口、本地定義不再存在', () => {
-  for (const name of ['token-font-account-card-2105', 'token-font-launch-stage-2105']) {
+  for (const [name, exactImport] of [['token-font-account-card-2105', "import { cssUnescaped, decodeHtmlRefs, fontVarRefs } from '../helpers/token-font-page-2105.mjs'"], ['token-font-launch-stage-2105', "import { cssUnescaped, decodeHtmlRefs, fontVarRefs, spacingVarRefs } from '../helpers/token-font-page-2105.mjs'"]]) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = splitLines(source)
-    const importLine = lines.find(line => line === "import { cssUnescaped, decodeHtmlRefs, fontVarRefs } from '../helpers/token-font-page-2105.mjs'")
+    const importLine = lines.find(line => line === exactImport)
     assert.ok(importLine, name + ' 要有一行真匯入從 token-font-page 匯入 cssUnescaped')
     const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
     assert.ok(bannedLine && bannedLine.includes("'cssUnescaped'"), name + ' 的 BANNED_NAMES 那行要釘住 cssUnescaped')
