@@ -2,7 +2,7 @@ import { asnBlocks, replyBody, type AsnBlock } from './lib.ts'
 
 export type Mail = { from: string; id: string }
 export type Target = { to?: string; replyTo?: string }
-export type Item = Mail & { replied: boolean; reminded: boolean; covered?: boolean }
+export type Item = Mail & { replied: boolean; reminded: boolean }
 export type Entry = { probe: string; mail?: Mail; replied: boolean; toolAfter: boolean; arrived: boolean }
 export type Closed = { here: Item[]; mixed: boolean }
 export type Outcome = { auto?: Item; notices: Mail[]; remind: Mail[] }
@@ -180,8 +180,10 @@ export function createTurns() {
       }
       if (!main) return
       const known = [...items, ...owed]
-      const senders = new Set([to, known.find(i => i.id === rid)?.from])
-      for (const item of known) if (!item.replied && senders.has(item.from)) item.covered = true
+      const sender = known.find(i => i.id === rid)?.from ?? queued?.mail?.from ?? to
+      if (!sender) return
+      for (const item of known) if (item.from === sender) item.replied = true
+      for (const e of waiting) if (e.toolAfter && e.mail?.from === sender) e.replied = true
     },
 
     close(id: string): Closed | undefined {
@@ -212,14 +214,13 @@ export function createTurns() {
         for (const i of remind) i.reminded = true
       }
       owed = owed.filter(i => !notices.includes(i))
-      const unanswered = reason === 'answer' ? notices.filter(i => !i.covered) : notices
-      return { ...(auto ? { auto } : {}), notices: oncePerSender(unanswered), remind }
+      return { ...(auto ? { auto } : {}), notices: oncePerSender(notices), remind }
     },
 
     giveUp(mails: readonly Mail[]): Mail[] {
       const gone = owed.filter(i => mails.some(m => m.id === i.id))
       owed = owed.filter(i => !gone.includes(i))
-      return oncePerSender(gone.filter(i => !i.covered))
+      return oncePerSender(gone.filter(i => !i.replied))
     },
   }
 }

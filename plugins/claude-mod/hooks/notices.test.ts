@@ -21,78 +21,67 @@ const sixMerged = (turns: Turns) => {
   for (const n of SIX) merge(turns, PEER, n)
 }
 
-const reminded = (turns: Turns) => {
-  sixMerged(turns)
-  const out = finish(turns, 't1')
-  turns.start('t2', '〔ASN 回信提醒〕下面的信還沒回覆', undefined)
-  return out
+const remindTurn = (turns: Turns) => turns.start('t2', '〔ASN 回信提醒〕下面的信還沒回覆', undefined)
+
+const nothingLeft = (turns: Turns) => {
+  turns.start('t9', '〔ASN 回信提醒〕下面的信還沒回覆', undefined)
+  expect(turns.close('t9')).toBeUndefined()
 }
 
-test('#6136 併進六封、提醒後只回其中一封：不寄任何通知，也不留到下一輪', () => {
+test('#6136 回過一次，在那之前的信全部清掉：不提醒、不通知', () => {
   const turns = createTurns()
-  expect(reminded(turns).remind.length).toBe(6)
+  sixMerged(turns)
   turns.replied({ to: PEER, replyTo: id(6) })
-  expect(finish(turns, 't2').notices).toEqual([])
-  turns.start('t3', '〔ASN 回信提醒〕下面的信還沒回覆', undefined)
-  expect(turns.close('t3')).toBeUndefined()
+  const out = finish(turns, 't1')
+  expect([out.remind, out.notices]).toEqual([[], []])
+  nothingLeft(turns)
 })
 
-test('#6136 提醒後沒回：同一位寄件人只寄一則、帶最新那一封', () => {
+test('#6136 提醒後回其中一封：其餘一起清掉', () => {
   const turns = createTurns()
-  reminded(turns)
-  expect(finish(turns, 't2').notices.map(m => m.id)).toEqual([id(6)])
-  turns.start('t3', '〔ASN 回信提醒〕下面的信還沒回覆', undefined)
-  expect(turns.close('t3')).toBeUndefined()
+  sixMerged(turns)
+  expect(finish(turns, 't1').remind.length).toBe(6)
+  remindTurn(turns)
+  turns.replied({ to: PEER, replyTo: id(2) })
+  expect(finish(turns, 't2').notices).toEqual([])
+  nothingLeft(turns)
 })
 
-test('#6136 只帶收件人回信也算回過這位；回甲不蓋掉乙', () => {
+test('#6136 回甲不清乙；乙一直沒回只寄一則、帶最新那一封', () => {
   const turns = createTurns()
   turns.start('t1', '正在做的事', undefined)
   merge(turns, PEER, 1)
-  merge(turns, PEER, 2)
+  merge(turns, OTHER, 2)
   merge(turns, OTHER, 3)
-  merge(turns, OTHER, 4)
-  finish(turns, 't1')
-  turns.start('t2', '〔ASN 回信提醒〕下面的信還沒回覆', undefined)
   turns.replied({ to: PEER })
-  expect(finish(turns, 't2').notices.map(m => [m.from, m.id])).toEqual([[OTHER, id(4)]])
+  expect(finish(turns, 't1').remind.map(m => m.id)).toEqual([id(2), id(3)])
+  remindTurn(turns)
+  expect(finish(turns, 't2').notices.map(m => [m.from, m.id])).toEqual([[OTHER, id(3)]])
+  nothingLeft(turns)
 })
 
-test('#6136 回信在那封信併進來之前、或是子代理寄的：照樣通知', () => {
+test('#6136 回信之後才併進來的信照追；子代理寄的只清它指到的那封', () => {
   const early = createTurns()
   early.start('t1', '正在做的事', undefined)
   early.replied({ to: PEER })
   merge(early, PEER, 1)
-  finish(early, 't1')
-  early.start('t2', '〔ASN 回信提醒〕下面的信還沒回覆', undefined)
-  expect(finish(early, 't2').notices.map(m => m.id)).toEqual([id(1)])
+  expect(finish(early, 't1').remind.map(m => m.id)).toEqual([id(1)])
 
   const sub = createTurns()
-  reminded(sub)
-  sub.replied({ to: PEER }, false)
-  sub.replied({ to: PEER }, false)
-  const out = finish(sub, 't2')
-  expect(out.notices.length).toBe(1)
+  sixMerged(sub)
+  sub.replied({ to: PEER, replyTo: id(1) }, false)
+  expect(finish(sub, 't1').remind.length).toBe(5)
 })
 
-test('#6136 中斷的輪次：回過也通知，每位寄件人一則', () => {
-  const turns = createTurns()
-  sixMerged(turns)
-  turns.replied({ to: PEER, replyTo: id(1) })
-  expect(finish(turns, 't1', 'aborted').notices.map(m => m.id)).toEqual([id(6)])
-})
+test('#6136 中斷的輪次與提醒送不出去：每位寄件人一則', () => {
+  const stopped = createTurns()
+  sixMerged(stopped)
+  expect(finish(stopped, 't1', 'aborted').notices.map(m => m.id)).toEqual([id(6)])
+  nothingLeft(stopped)
 
-test('#6136 提醒送不出去：每位寄件人一則，回過的不寄，欠帳清光', () => {
-  const turns = createTurns()
-  sixMerged(turns)
-  const out = finish(turns, 't1')
-  expect(turns.giveUp(out.remind).map(m => m.id)).toEqual([id(6)])
-  expect(turns.giveUp(out.remind)).toEqual([])
-
-  const covered = createTurns()
-  sixMerged(covered)
-  covered.replied({ to: PEER, replyTo: id(1) })
-  const rest = finish(covered, 't1')
-  expect(rest.remind.length).toBe(5)
-  expect(covered.giveUp(rest.remind)).toEqual([])
+  const dropped = createTurns()
+  sixMerged(dropped)
+  const out = finish(dropped, 't1')
+  expect(dropped.giveUp(out.remind).map(m => m.id)).toEqual([id(6)])
+  nothingLeft(dropped)
 })
