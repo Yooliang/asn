@@ -61,7 +61,7 @@ export const AsnListRow = {
   setup(props) {
     return { stack: useStack(props) }
   },
-  template: `<li v-if="!stack" class="dv-row dv-plain"><span class="dv-row-go"><slot></slot></span><slot name="action"></slot></li>
+  template: `<li v-if="!stack" class="dv-row dv-plain"><span class="dv-row-go"><span class="dv-name"><slot></slot></span></span><slot name="action"></slot></li>
     <li v-else class="m-dv-row m-dv-plain"><span class="m-row-tx"><slot></slot></span><slot name="action"></slot></li>`,
 }
 
