@@ -1,5 +1,5 @@
 {
-  "reason": "#6011 同一人連續發話、被合併的那幾則，點選才冒出的名字與時間那一行改成浮動：接續列的 m-main 要當它的定位基準，所以多一個 position=relative（沒有像素差異，0.000%）。名字列本身平常用 visibility 藏著，不進結構快照；只有點選才浮出來。",
+  "reason": "#6011 同一人連續發話、被合併的那幾則，點選才冒出的名字與時間那一行改成浮動：接續列的 m-main 要當它的定位基準，所以多一個 position=relative；非 LINE 外觀的接續列 m-main 另外撐成整列寬（flex:1 1 auto，浮動名字列的寬度上限以它為準，氣泡本身仍靠邊、寬度不變），結構快照裡那一格的寬度會變（沒有像素差異，0.000%）。名字列本身平常用 visibility 藏著，不進結構快照；只有點選才浮出來。",
   "scenarios": [
     "list-notice-narrow",
     "list-msg-menu-touch-line",

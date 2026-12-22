@@ -72,6 +72,14 @@ test('#6011 浮動名字列的樣式：不佔位、平常用 visibility 藏（�
   assert.match(rule('.msg.l-cont.al-right .who-float'), /right:/, '靠右的那邊浮在右側')
 })
 
+test('#6011 長名字、長設備名不撐出對話串：浮動名字列有寬度上限並截成省略號，上限以整列為準而不是氣泡', () => {
+  const hidden = rule('.msg.l-cont .who-float')
+  assert.match(hidden, /max-width:calc\(100% - var\(--sp-3\)\)/, '寬度上限不能拿掉：藏著的元素也算進捲動範圍，窄版會多出左右捲軸')
+  assert.match(hidden, /overflow:hidden/)
+  assert.match(hidden, /text-overflow:ellipsis/)
+  assert.match(rule('.msg.l-cont .m-main:has(>.who-float)'), /flex:1 1 auto/, '上限的 100% 是這一則的 m-main：短氣泡的 m-main 會縮到氣泡寬，要撐成整列寬，上限才不會把短氣泡上的名字列截掉')
+})
+
 test('#6011 範本不再用 v-if 把合併列的名字列插進文件流', () => {
   const tpl = fs.readFileSync(new URL('../../ui/lib/chat/chatpane/template.mjs', import.meta.url), 'utf8')
   assert.doesNotMatch(tpl, /class="who"[^>]*v-if="[^"]*actAt/, '名字列的 v-if 不看 actAt')
