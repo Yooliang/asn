@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { maskCommentsAndStrings } from './token-spacing-relogin-drawer-scan-2105.mjs'
 import { scanFont } from './token-font-scan-2105.mjs'
-import { cssUnescape } from './js-import-guard-2105.mjs'
+import { cssEscapeDecode, cssUnescape } from './js-import-guard-2105.mjs'
 
 const NAMED_HTML_REFS = Object.freeze({ AMP: '&', amp: '&', 'AMP;': '&', 'amp;': '&', 'apos;': "'", 'ast;': '*', 'bsol;': '\\', 'colon;': ':', 'comma;': ',', 'commat;': '@', 'DiacriticalGrave;': '`', 'dollar;': '$', 'equals;': '=', 'excl;': '!', 'fjlig;': 'fj', 'grave;': '`', GT: '>', gt: '>', 'GT;': '>', 'gt;': '>', 'Hat;': '^', 'hyphen;': '-', 'lbrace;': '{', 'lbrack;': '[', 'lcub;': '{', 'lowbar;': '_', 'lpar;': '(', 'lsqb;': '[', LT: '<', lt: '<', 'LT;': '<', 'lt;': '<', 'midast;': '*', 'NewLine;': '\n', 'num;': '#', 'percnt;': '%', 'period;': '.', 'plus;': '+', 'quest;': '?', QUOT: '"', quot: '"', 'QUOT;': '"', 'quot;': '"', 'rbrace;': '}', 'rbrack;': ']', 'rcub;': '}', 'rpar;': ')', 'rsqb;': ']', 'semi;': ';', 'sol;': '/', 'Tab;': '\t', 'UnderBar;': '_', 'verbar;': '|', 'vert;': '|', 'VerticalLine;': '|' })
 export const decodeHtmlRefs = text => text.replace(new RegExp('&(?:#[xX]([0-9a-fA-F]+);?|#(\\d+);?|(' + Object.keys(NAMED_HTML_REFS).sort((a, b) => b.length - a.length).join('|') + '))', 'g'), (_, hex, dec, named) => named ? NAMED_HTML_REFS[named] : ((n => n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : '\uFFFD')(parseInt(hex ?? dec, hex ? 16 : 10)))).replace(/%([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
@@ -156,10 +156,15 @@ export const fontVarRefs = css => scanFont(css).font.flatMap(d => {
   const value = cssUnescape(d.value)
   return [...value.matchAll(/(?<![^ \t\n\r\f(:,*)/])[Vv][Aa][Rr]\([ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)/g)].map(m => m[1])
 })
+export const spacingVarRefs = css => scanFont(css).spacing.flatMap(d => {
+  const value = cssUnescape(d.value)
+  return [...value.matchAll(/(?<![^ \t\n\r\f(:,*)/])[Vv][Aa][Rr]\([ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)/g)].map(m => m[1])
+})
 export const fontValueOk = d => {
   const v = d.value.trim().replace(/\s+/g, ' ')
   if (/^inherit$/i.test(v)) return true
   if (/^(?:10px|11px|12px|13px|14px|16px|\.92em)$/.test(v)) return true
   return /^[Vv][Aa][Rr]\([ \t]*--fs-[1-4][ \t]*(?:,[ \t]*(?:(?:11|12|14|16|18)px|[Vv][Aa][Rr]\([ \t]*--fs-[1-4][ \t]*(?:,[ \t]*(?:11|12|14|16|18)px[ \t]*)?\))[ \t]*)?\)$/.test(v)
 }
+export const cssUnescaped = css => cssEscapeDecode(maskCommentsAndStrings(css))
 export const inUiScan = f => !f.startsWith('vendor/')
