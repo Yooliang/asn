@@ -18,7 +18,7 @@ import { COLS, colOf, parsePlatform, parseList } from '../settings-list-check.mj
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const DOC = read('../../../docs/設定值清單.md')
 const PLATFORMS = [['desktop', capsDesktop, ATTRS_DESKTOP, LOOK_CUSTOM.desktop], ['android', capsAndroid, ATTRS_ANDROID, LOOK_CUSTOM.mobile], ['web', capsWeb, ATTRS_WEB, false]]
-const LABEL = { skin: '外觀', frame: '視窗外框', mode: '視窗模式', dpMode: '頭像模式', toolbar: '工具列位置', bubble: '文字底色', tabDim: '分頁依', groupDim: '分組依', sortBy: '排序依' }
+const LABEL = { skin: '外觀', frame: '視窗外框', uiScale: '介面大小', mode: '視窗模式', dpMode: '頭像模式', toolbar: '工具列位置', bubble: '文字底色', tabDim: '分頁依', groupDim: '分組依', sortBy: '排序依' }
 const ST = { skin: 'aero', frame: 'custom', mode: 'merged', dpMode: 'right', toolbar: 'bottom', bubble: 'color', tabDim: 'engine', groupDim: 'device' }
 const props = (caps, attrs, custom, skin) => ({ items: lookItems(caps, custom), skin, values: { ...ST, skin }, layout: attrs.layout })
 
@@ -59,8 +59,8 @@ test('AsnSkinPicker 單獨渲染：圖卡的結構、字與勾選', () => {
   try { assert.deepEqual(none.findAll('input').map(i => i.checked), [true, false, false], '沒有值當 aero') } finally { none.unmount() }
 })
 
-test('電腦九項（外觀加八個選單）、手機有外觀與名單三項（分頁依、分組依、排序依）；選項與順序', () => {
-  assert.deepEqual(lookItems(capsDesktop, LOOK_CUSTOM.desktop).map(i => i.label), ['外觀', '視窗外框', '視窗模式', '頭像模式', '工具列位置', '文字底色', '分頁依', '分組依', '排序依'])
+test('電腦十項（外觀加九個選單）、手機有外觀與名單三項（分頁依、分組依、排序依）；選項與順序', () => {
+  assert.deepEqual(lookItems(capsDesktop, LOOK_CUSTOM.desktop).map(i => i.label), ['外觀', '視窗外框', '介面大小', '視窗模式', '頭像模式', '工具列位置', '文字底色', '分頁依', '分組依', '排序依'])
   assert.deepEqual(lookItems(capsDesktop, true).map(i => i.key), LOOK_OPTIONS, '順序跟 settings-cats 的 LOOK_OPTIONS 一致')
   assert.deepEqual(lookItems(capsAndroid, LOOK_CUSTOM.mobile).map(i => i.label), ['外觀', '分頁依', '分組依', '排序依'])
   assert.deepEqual(lookItems(capsDesktop, undefined).map(i => i.key), ['skin', 'tabDim', 'groupDim', 'sortBy'], 'custom 沒明確給 true 就只有每個平台都有的外觀與名單三項')
@@ -69,7 +69,7 @@ test('電腦九項（外觀加八個選單）、手機有外觀與名單三項�
   try {
     const opts = label => [...m.find(`.asn-segmented[aria-label="${label}"]`).querySelectorAll('.asn-seg')].map(o => o.textContent)
     assert.deepEqual(opts('視窗外框'), ['自訂（Aero 風）', 'Windows 原生'])
-    assert.deepEqual(opts('分頁依'), ['狀態', '廠商', '設備', '不分'])
+    assert.deepEqual(opts('分頁依'), ['狀態', '廠商', '設備', '不分頁'])
     assert.deepEqual(opts('分組依'), ['狀態', '廠商', '設備', '不分組'])
     assert.equal(m.find('.asn-segmented[aria-label="分組依"] .asn-seg[data-value="engine"]').disabled, true, '分頁依已用的那個（engine）不能按')
     assert.equal(m.find('.asn-segmented[aria-label="視窗外框"] .asn-seg[aria-checked="true"]').dataset.value, 'custom')
@@ -161,7 +161,7 @@ test('依外觀藏起來：LINE 藏「頭像模式」「文字底色」「分頁
     const m = mountComponent(AsnLookPanel, props(capsDesktop, ATTRS_DESKTOP, true, skin))
     try { return { labels: m.findAll('.asn-segmented').map(s => s.getAttribute('aria-label')), disabled: m.findAll('.asn-seg[disabled]').length - m.findAll('.asn-segmented[aria-label="分組依"] .asn-seg[disabled]').length } } finally { m.unmount() }
   }
-  const all = ['分頁依', '分組依', '排序依', '視窗外框', '視窗模式', '頭像模式', '工具列位置', '文字底色']
+  const all = ['分頁依', '分組依', '排序依', '視窗外框', '介面大小', '視窗模式', '頭像模式', '工具列位置', '文字底色']
   assert.deepEqual([...all].sort(), LOOK_OPTIONS.slice(1).map(k => LABEL[k]).sort())
   const line = hidden('line'), modern = hidden('modern'), aero = hidden('aero')
   assert.deepEqual(aero.labels, all)
@@ -194,7 +194,7 @@ test('版面接線：電腦殼真的掛載，「外觀」畫成 split（is-split
     assert.ok(m.find('fieldset.asn-look-skin.is-split'), '電腦的外觀要帶 is-split')
     assertNoEl(m, '.is-stack')
     assert.equal(m.findAll('.m-card').length, 0)
-    assert.equal(m.findAll('.asn-segmented').length, 8)
+    assert.equal(m.findAll('.asn-segmented').length, 9)
     await m.trigger(m.find('input[value="line"]'), 'change', { checked: true })
     await m.trigger(m.find('.asn-segmented[aria-label="視窗模式"] .asn-seg[data-value="split"]'), 'click')
     assert.deepEqual(m.emitted('act'), [['skin', 'line'], ['mode', 'split']])

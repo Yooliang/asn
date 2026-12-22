@@ -81,6 +81,7 @@ async function refreshPhoneKnown() {
 }
 export async function refreshKnown() {
   if (isPhone) return refreshPhoneKnown()
+  if (!caps.knownPeers) return
   void loadOwnFp()
   try {
     const view = knownView(await knownDeviceApi.list())

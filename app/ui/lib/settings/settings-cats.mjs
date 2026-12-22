@@ -18,13 +18,12 @@ export const SETTING_CATS = [
   { key: 'notices', title: '通知設定', icon: 'M4 5h16v11H9l-5 4zM12 8v3M12 13.5v.4' },
   { key: 'window', title: '視窗與系統匣', icon: 'M3 5h18v14H3zM3 9h18' },
   { key: 'launch', title: '啟動設定', icon: 'M6 4l14 8-14 8z' },
-  { key: 'usage', title: '用量', icon: 'M4 20V10M10 20V4M16 20v-7M22 20H2' },
   { key: 'update', title: '更新', icon: 'M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5' },
   { key: 'about', title: '關於', icon: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v6M12 7.5v.5' },
 ]
 export const SETTING_KEYS = SETTING_CATS.map(c => c.key)
 export const UPDATE_RELOAD_SUMMARY = '重新整理就是最新版'
-const CAT_ALIAS = { voice: 'notify' }
+const CAT_ALIAS = { voice: 'notify', usage: 'devices' }
 export const normalizeCatKey = key => CAT_ALIAS[key] ?? key
 export const catByKey = key => {
   const k = normalizeCatKey(key)
@@ -34,7 +33,7 @@ export const catByKey = key => {
   return SETTING_CATS.find(c => c.key === k) ?? null
 }
 
-export const LOOK_OPTIONS = ['skin', 'frame', 'mode', 'dpMode', 'toolbar', 'bubble', 'tabDim', 'groupDim', 'sortBy']
+export const LOOK_OPTIONS = ['skin', 'frame', 'uiScale', 'mode', 'dpMode', 'toolbar', 'bubble', 'tabDim', 'groupDim', 'sortBy']
 export const LOOK_HIDDEN_BY_SKIN = Object.freeze({ modern: ['toolbar'], line: ['dpMode', 'bubble', 'tabDim'] })
 export const lookShows = (skin, key) => !(LOOK_HIDDEN_BY_SKIN[skin] ?? []).includes(key)
 export const lookOptions = skin => LOOK_OPTIONS.filter(k => lookShows(skin, k))
@@ -87,8 +86,6 @@ export function catSummary(key, s = {}, opts) {
       const cwd = Number.isInteger(s.cwdCount) ? s.cwdCount : 0
       return `每小時上限 ${Number.isInteger(s.maxPerHour) ? s.maxPerHour : '-'} 個、白名單 ${cwd} 個資料夾`
     }
-    case 'usage':
-      return s.usageLine || '本機 Claude 用量估算'
     case 'update':
       if (mobile) return s.updateText || '這個版本不提供自動檢查'
       if (s.reloadOnly === true) return UPDATE_RELOAD_SUMMARY

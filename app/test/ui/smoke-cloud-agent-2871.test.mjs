@@ -41,7 +41,7 @@ test('雲端代理的假名單是線上真實形狀，轉成夥伴就帶 cloudNo
 test('雲端代理的期望：電腦版選單反灰且說明是「雲端代理」；對照組自己電腦的選單可按', () => {
   for (const p of [BAR_PROBES.cloud, BAR_PROBES.cloudOffline]) {
     assert.equal(p.manageMenu.note, '雲端代理，沒有視窗可管')
-    assert.deepEqual(p.manageMenu.off, ['詳情', '改名', '關閉視窗', '換班接手', '重開', '移除'])
+    assert.deepEqual(p.manageMenu.off, ['詳情', '改名', '關閉視窗', '換班接手'], '重開、移除只給內建通道，雲端代理不列（#5890）')
     assert.equal(p.bar.find(x => x[0] === 'window')[1], '終端', '第 2 格不是「喚醒」')
     assert.equal(p.wake, undefined, '雲端代理沒有喚醒可點')
     assert.match(barProbeSource(p), /menu-note/, '探測真的會打開「管理」選單看說明')

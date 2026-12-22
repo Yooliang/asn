@@ -5,7 +5,6 @@ import { MY_STATUS_OPTIONS } from '../partner/partner-status.mjs'
 import { profileAccountText, profileFieldsState } from '../settings/profile-fields.mjs'
 import { accountView } from '../account/login.mjs'
 import { LoginPanel, LogoutPanel } from '../account/login-panel.mjs'
-import { NARROW_PANEL_LAYOUT } from './narrow-settings.mjs'
 import { isWeb } from '../../shells/current-shell.mjs'
 
 export const NarrowProfile = {
@@ -17,8 +16,10 @@ export const NarrowProfile = {
     meAv: { type: String, default: '' },
     autostart: { type: Boolean, default: true },
     locked: { type: Boolean, default: isWeb },
+    nowPlayingRow: { type: Boolean, default: false },
+    nowPlaying: { type: Boolean, default: false },
   },
-  emits: ['pick-avatar', 'remove-avatar', 'open-avatar-style', 'status', 'psm'],
+  emits: ['pick-avatar', 'remove-avatar', 'open-avatar-style', 'status', 'psm', 'now-playing'],
   setup(props) {
     const { ref, computed, watch, onMounted } = globalThis.Vue
     const acct = ref({ signed_in: false, email: '' })
@@ -45,19 +46,18 @@ export const NarrowProfile = {
         return
       }
       if (!acct.value.signed_in) { ownerName.value = ''; info.value = null; infoErr.value = ''; loginNote.value = ''; return }
-      if (props.locked) return
       void props.api.accountInfo().then(i => {
         if (!acct.value.signed_in) return
-        info.value = i
+        info.value = props.locked ? null : i
         infoErr.value = ''
         if (typeof i?.owner_name === 'string') ownerName.value = i.owner_name
       }).catch(e => { infoErr.value = plainMessage(e); console.info('[ASN] 讀不到帳號資料', String(e?.message ?? e)) })
     }
     const onLogin = note => { loginNote.value = note || ''; return refresh() }
     onMounted(refresh)
-    return { acct, loadErr, loaded, accountNotes, infoErr, onLogin, myName, accountText, nameDraft, nameErr, commitName, refresh, STATUS_OPTIONS: MY_STATUS_OPTIONS, LAYOUT: NARROW_PANEL_LAYOUT }
+    return { acct, loadErr, loaded, accountNotes, infoErr, onLogin, myName, accountText, nameDraft, nameErr, commitName, refresh, STATUS_OPTIONS: MY_STATUS_OPTIONS }
   },
-  template: `<asn-profile-panel :layout="LAYOUT" :av-self="st.avSelf" :me-av="meAv" :status="st.status" :locked="locked" :av-busy="st.avBusy" :has-upload="st.hasUpload" :av-msg="st.avMsg" :name="myName" v-model:name-draft="nameDraft" :name-err="nameErr" :account-text="accountText" :account-notes="accountNotes" :account-error="infoErr":status-value="st.status" :status-options="STATUS_OPTIONS" :psm="st.psm ?? ''" @update:status-value="v => $emit('status', v)" @update:psm="v => $emit('psm', v)" @pick-avatar="e => $emit('pick-avatar', e)" @remove-avatar="$emit('remove-avatar')" @open-avatar-style="$emit('open-avatar-style')" @commit-name="commitName">
+  template: `<asn-profile-panel :av-self="st.avSelf" :me-av="meAv" :status="st.status" :locked="locked" :now-playing-row="nowPlayingRow" :now-playing="nowPlaying" @now-playing="v => $emit('now-playing', v)" :av-busy="st.avBusy" :has-upload="st.hasUpload" :av-msg="st.avMsg" :name="myName" v-model:name-draft="nameDraft" :name-err="nameErr" :account-text="accountText" :account-notes="accountNotes" :account-error="infoErr":status-value="st.status" :status-options="STATUS_OPTIONS" :psm="st.psm ?? ''" @update:status-value="v => $emit('status', v)" @update:psm="v => $emit('psm', v)" @pick-avatar="e => $emit('pick-avatar', e)" @remove-avatar="$emit('remove-avatar')" @open-avatar-style="$emit('open-avatar-style')" @commit-name="commitName">
     <template #login><login-panel v-if="loaded && !acct.signed_in && !loadErr" :locked="locked" @changed="onLogin"></login-panel></template>
     <template #logout><div class="m-logout"><logout-panel :autostart="autostart" :before-logout="st.releasePush" @changed="refresh"></logout-panel></div></template>
   </asn-profile-panel>`,
