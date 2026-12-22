@@ -37,6 +37,14 @@ impl Core {
         self.socket_address(w.pid, w.session_id.as_deref())
     }
 
+    pub(super) fn deliver_known(&mut self, id: &str, at: &PartnerId, named: &[PartnerId], by_code: bool, target: &str, text: &str) -> Result<(), String> {
+        let Some(address) = self.claude_same_address(at, named, by_code) else {
+            return self.deliver_at(id, Some(at), target, text);
+        };
+        self.log.line(&format!("id={id} to={target}: another window has a name Claude treats as the same, sent to this window's messaging address"));
+        self.deliver_at(id, Some(at), &address, text)
+    }
+
     pub(super) async fn dup_gate(&mut self, m: &Mail, at: (&PartnerId, &[PartnerId]), o: &Origin, by_code: bool, direct: bool) -> Option<Option<String>> {
         let po = self.partner_ops.clone()?;
         let (first, matched) = at;
