@@ -165,6 +165,12 @@ const scenarios = {
     await w.db.query('update relay.room_members set left_at = now() where room_id = $1 and member = $2', [w.g.id, INVITEE])
     assert.deepEqual(await w.use(s, 'ask'), { remaining: 1, repeat: true })
   },
+  '電腦沒登記主人的 AI 不能扣（跟讀張數、補卡同一個判斷）': async w => {
+    const s = await w.say(INVITEE, '問一下')
+    await w.db.query('update relay.nodes set owner_user = null where id = $1', [W1])
+    assert.deepEqual(await w.use(s, 'ask'), { error: 'forbidden' })
+    assert.equal(await w.cards(), null)
+  },
   '已離開的人不能再扣': async w => {
     const s = await w.say(INVITEE, '問一下')
     await w.db.query('update relay.room_members set left_at = now() where room_id = $1 and member = $2', [w.g.id, INVITEE])
@@ -192,10 +198,10 @@ test('#5897 實跑：邀請人的 AI 扣卡、用完不扣、同一則只扣一�
   await run(mig)
 })
 
-test('#5897 還原驗證：拿掉「只有邀請人」的檢查，不是邀請人與主人自己那兩條會紅，其餘仍綠', { skip }, async () => {
-  const cut = mig.replace(' and rm.invited_by = v_ru', '')
+test('#5897 還原驗證：拿掉「只有邀請人」的檢查，不是邀請人、主人自己、電腦沒登記主人那三條會紅，其餘仍綠', { skip }, async () => {
+  const cut = mig.replace(' and public.asn_user_owns_node(rm.invited_by, p_node)', '')
   assert.notEqual(cut, mig)
-  await run(cut, new Set(['不是邀請人的 AI：forbidden，一張都不扣', '扣誰由那則訊息決定：主人自己或 AI 發的話不能扣']))
+  await run(cut, new Set(['不是邀請人的 AI：forbidden，一張都不扣', '扣誰由那則訊息決定：主人自己或 AI 發的話不能扣', '電腦沒登記主人的 AI 不能扣（跟讀張數、補卡同一個判斷）']))
 })
 
 test('#5897 還原驗證：拿掉「同一則只扣一次」的查帳，重扣的三條會紅（唯一鍵讓第二次整筆失敗）', { skip }, async () => {

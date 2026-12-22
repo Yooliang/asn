@@ -133,6 +133,13 @@ const scenarios = {
     assert.equal(m.from_exec_cards, undefined)
     assert.deepEqual(Object.keys(byName((await w.read(WEB, null, U2)).my_cards)).sort(), ['另一位', '網站夥伴'])
   },
+  '沒有夥伴編號的 AI 不列出（它扣不了也補不了）': async w => {
+    await w.db.query('delete from relay.partners where partner_id = $1', [PID2])
+    await w.db.query('update relay.room_members set partner_id = null where room_id = $1 and member = $2', [w.g.id, `${W1}~另一位`])
+    assert.deepEqual(Object.keys(byName((await w.read(WEB, null, U2)).my_cards)), ['網站夥伴'])
+    assert.deepEqual(byName((await w.notes(U1)).notes.find(n => n.member === INVITEE).cards), { 網站夥伴: [10, 3] })
+    assert.equal(lastFromInvitee(await w.read(W1, '另一位', null)).from_ask_cards, undefined)
+  },
   '離開群組的 AI 不再列出': async w => {
     await w.db.query('update relay.room_members set left_at = now() where room_id = $1 and member = $2', [w.g.id, `${W1}~另一位`])
     assert.deepEqual(Object.keys(byName((await w.read(WEB, null, U2)).my_cards)), ['網站夥伴'])
@@ -175,5 +182,11 @@ test('#5898 還原驗證：受邀者那份拿掉「只讀自己那一列」，�
 test('#5898 還原驗證：沒套本 migration 時，讀得到張數的情境會紅', { skip }, async () => {
   await run('', new Set(['受邀者讀自己對每個 AI 各剩幾張；沒用過的是起始張數', '某個 AI 扣過以後只有它那一列變，另一個 AI 還是自己的張數',
     '邀請人讀得到他邀的人對每個 AI 的張數與 AI 的夥伴代號，群組裡別的成員讀不到', '邀請人的 AI 在那則信上看得到自己那一份，而且是讀取當下的值',
-    '不是邀請人的設備讀不到張數，受邀者的清單也不列它', '離開群組的 AI 不再列出']))
+    '不是邀請人的設備讀不到張數，受邀者的清單也不列它', '離開群組的 AI 不再列出', '沒有夥伴編號的 AI 不列出（它扣不了也補不了）']))
+})
+
+test('#5898 還原驗證：拿掉「要有夥伴編號」，沒編號的 AI 那條會紅', { skip }, async () => {
+  const cut = mig.replace("\n     and coalesce(a.partner_id, relay.room_member_partner(a.member)) is not null", '')
+  assert.notEqual(cut, mig)
+  await run(cut, new Set(['沒有夥伴編號的 AI 不列出（它扣不了也補不了）']))
 })
