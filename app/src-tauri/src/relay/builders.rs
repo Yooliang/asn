@@ -410,14 +410,12 @@ pub fn system_alert_body(room: &str, code: &str, signal: Option<&str>, program: 
     json!({ "room": room, "code": code, "signal": signal, "program": program, "detail": detail })
 }
 
-/// 真人群組動作的名稱（與後台 _shared/groups.ts 的 GROUP_ACTIONS 同一組）
 pub const GROUP_ACTIONS: [&str; 15] = [
     "group_create", "group_invite_create", "group_invite_revoke", "group_invite_preview", "group_invite_accept",
     "group_upgrade", "group_leave", "group_ai_add", "group_ai_remove", "group_allow_others", "group_confirm_decide", "group_confirm_list",
     "group_rename", "group_note_list", "group_card_grant",
 ];
 
-/// 邀請碼：英數、底線、連字號，16～64 字
 pub fn valid_invite_code(s: &str) -> bool {
     (16..=64).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
