@@ -55,12 +55,12 @@ export default {
     { op: 'match', pat: /v-for="t in head\.tags"/, why: '#1707 同一份資料，手機和電腦的種類標籤都是「雲端」（同一個判斷函式，手機詳情頁頭也讀它）', from: 'device-cloud-1707.test.mjs:50', msg: '頁頭元件畫的是 acctHeadView 的標籤，手機與電腦窄版共用（#3494）' },
   ],
   'app/ui/parts/device-desk.mjs': [
-    { op: 'match', pat: /<template v-if="dev\.phone \|\| known\.loginOk">\s*<asn-toggle :model-value="known\.loginOk"/, why: '「允許替這台登入」：是手機、或已經開過（不論是不是手機）都要顯示，開過的一定取消得掉', from: 'device-known.test.mjs:33' },
+    { op: 'match', pat: /<div class="set-card" v-if="loginOkShown\(dev, known\)">\s*<h3 class="set-h">信任<\/h3>\s*<asn-toggle :model-value="known\.loginOk"/, why: '「允許替這台登入」：是手機、或已經開過（不論是不是手機）都要顯示，開過的一定取消得掉（判斷在 loginOkShown，#5998）', from: 'device-known.test.mjs:33' },
     { op: 'match', pat: /@change="v => act\('known-login-ok', \{ node: known\.id, on: v \}\)"/, why: '詳情的開關：受控元件停在目前的值（按「先不要」不殘留開啟，#1367）', from: 'device-known.test.mjs:74' },
     { op: 'notMatch', pat: /known-input-no-ask|inputNoAsk/, why: '詳情的開關：受控元件停在目前的值（按「先不要」不殘留開啟，#1367）', from: 'device-known.test.mjs:75', msg: '打字不再問本人（#1745），那顆勾選框已經拿掉' },
     { op: 'notMatch', pat: /type="checkbox"[^>]*known\.loginOk/, why: '詳情的開關：受控元件停在目前的值（按「先不要」不殘留開啟，#1367）', from: 'device-known.test.mjs:76', msg: '允許登入改用開關元件，不留勾選框' },
     { op: 'match', pat: /act\('known-login-ok', \{ node: known\.id, on: v \}\)/, why: '設定頁：開關在手機的詳情頁，送 known-login-ok（手機才能開；已經開過的不論哪一台都看得到、取消得掉）', from: 'device-login-ok.test.mjs:31' },
-    { op: 'match', pat: /<template v-if="dev\.phone \|\| known\.loginOk">\s*<asn-toggle :model-value="known\.loginOk"/, why: '設定頁：開關在手機的詳情頁，送 known-login-ok（手機才能開；已經開過的不論哪一台都看得到、取消得掉）', from: 'device-login-ok.test.mjs:32' },
+    { op: 'match', pat: /<div class="set-card" v-if="loginOkShown\(dev, known\)">\s*<h3 class="set-h">信任<\/h3>\s*<asn-toggle :model-value="known\.loginOk"/, why: '設定頁：開關在手機的詳情頁，送 known-login-ok（手機才能開；已經開過的不論哪一台都看得到、取消得掉）', from: 'device-login-ok.test.mjs:32' },
     { op: 'match', pat: /:model-value="known\.loginOk" :disabled="knownSt\.busy" :label="KNOWN\.loginOk"/, why: '設定頁：開關受控停在目前存的狀態，確認框按「先不要」後不會留著開啟（要按允許、重讀後才開啟）', from: 'device-login-ok.test.mjs:37' },
   ],
   'app/ui/parts/device-list.mjs': [
