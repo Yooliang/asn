@@ -456,7 +456,7 @@ const BANNED_AFTER = [/^ = /, /^\)/, /^(?:\)|, OWN_DEFS\))/, /^: /]
 export const bannedLineOf = source => {
   const lines = source.split(/\r\n|[\n\r\u2028\u2029]/), masked = lexJs(source).masked
   const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), flat = maskedLines.join('\n')
-  if (flat.includes('\\')) return -1
+  if (flat.includes('\\') || /(?<![\w$.])Object(?![\w$])(?!\.(?:freeze|keys|entries|fromEntries|isFrozen)\()/.test(flat)) return -1
   for (const m of flat.matchAll(/(?<![\w$])BANNED_NAMES(?![\w$])/g)) {
     const before = flat.slice(0, m.index + m[0].length), after = flat.slice(m.index + m[0].length)
     if (!BANNED_USES.some((re, k) => re.test(before) && BANNED_AFTER[k].test(after))) return -1
@@ -465,7 +465,7 @@ export const bannedLineOf = source => {
   if (at.length !== 1) return -1
   const start = maskedLines.slice(0, at[0]).reduce((n, line) => n + line.length + 1, 0), opened = flat.slice(0, start)
   if ((opened.match(/[([{]/g) ?? []).length !== (opened.match(/[)\]}]/g) ?? []).length) return -1
-  if (!maskedLines[at[0]].endsWith(';') && /^\s*[.([`+\-*/%?:,=<>&|^!~]/.test(flat.slice(start + maskedLines[at[0]].length))) return -1
+  if (!maskedLines[at[0]].endsWith(';') && /^\s*(?:[.([`+\-*/%?:,=<>&|^!~]|in(?:stanceof)?(?![\w$]))/.test(flat.slice(start + maskedLines[at[0]].length))) return -1
   const m = /^const BANNED_NAMES = (?:Object\.freeze\()?\[((?:'[A-Za-z_$][\w$]*'(?:, '[A-Za-z_$][\w$]*')*)?)\]\)?;?$/.exec(lines[at[0]])
   if (!m || maskedLines[at[0]] !== lines[at[0]].replace(/'[^']*'/g, q => "'" + ' '.repeat(q.length - 2) + "'")) return -1
   return at[0]
