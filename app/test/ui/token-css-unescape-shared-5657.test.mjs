@@ -34,7 +34,7 @@ test('#5657 已遷二十支 font 守門不再自帶 unescapeCss 副本（十七�
 })
 test('#5657 token-font-page helper fontVarRefs 走共用 cssUnescape、不再自帶 inline 副本', () => {
   const source = read('test/helpers/token-font-page-2105.mjs')
-  assert.ok(source.includes("import { cssUnescape } from './js-import-guard-2105.mjs'"))
+  assert.ok(source.includes("import { cssEscapeDecode, cssUnescape } from './js-import-guard-2105.mjs'"))
   assert.ok(source.includes('cssUnescape(d.value)'))
   assert.ok(!source.includes('const cssUnescape ='))
   assert.ok(!source.includes(String.raw`d.value.replace(/\\([0-9a-fA-F]{1,6}`))
