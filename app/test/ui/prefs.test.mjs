@@ -1,4 +1,3 @@
-import { NOW_PLAYING_TEXT } from '../../ui/lib/roster/now-playing.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -100,8 +99,8 @@ test('守門：設定頁的通知是四個開關、視窗外框是分段鈕，�
   const m = mountComponent(SettingsPanel, { st: { notify: { toast: true, msg: false, nudge: true, file: false } }, catKey: 'notify' })
   try {
     const boxes = m.findAll('[role="switch"]')
-    assert.deepEqual(boxes.map(b => b.getAttribute('aria-label')), [...NOTIFY_ITEMS.map(i => i.label), NOW_PLAYING_TEXT.label], '四個提醒開關加正在聽的歌，字照 NOTIFY_ITEMS')
-    assert.deepEqual(boxes.map(b => b.getAttribute('aria-checked')), ['true', 'false', 'true', 'false', 'false'], '開關狀態照目前的值')
+    assert.deepEqual(boxes.map(b => b.getAttribute('aria-label')), NOTIFY_ITEMS.map(i => i.label), '四個提醒開關，字照 NOTIFY_ITEMS')
+    assert.deepEqual(boxes.map(b => b.getAttribute('aria-checked')), ['true', 'false', 'true', 'false'], '開關狀態照目前的值')
     assert.equal(m.findAll('input[type="checkbox"]').length, 0, '不再用勾選框')
     assert.equal(m.findAll('button:not(.asn-help)').length, boxes.length, '通知頁除了「？」說明鈕，按鈕全是開關')
     await m.trigger(boxes[1], 'click')
