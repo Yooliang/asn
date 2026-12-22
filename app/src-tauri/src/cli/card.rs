@@ -9,8 +9,8 @@ pub const KINDS: [&str; 2] = ["ask", "exec"];
 const USAGE: &str = "用法：
   asn room card-use --room <群組id|群組名> --seq <觸發的訊息序號> --kind ask|exec
     ask＝詢問卡（只是問答，你直接回就好）、exec＝執行卡（對方要你動手）
-    --seq 要是點名你的那一則；扣的是那則訊息發言者的卡；只有邀請這位的人的 AI 能扣；同一則訊息同一種卡只扣一次
-結束碼：0 已扣（或這一則早就扣過）、10 對方的卡用完了、11 不是邀請人的 AI、12 這位沒有卡片制度不用扣、3 不是成員、找不到或認不出你、4 後端錯誤。";
+    --seq 要是點名你的那一則；扣的是那則訊息發言者對你的卡；同一則訊息同一種卡只扣一次；問的人是你的主人就不用扣
+結束碼：0 已扣（或這一則早就扣過、或問的人是主人免扣）、10 對方的卡用完了、11 問的人已經不在群組裡、3 不是成員、找不到或認不出你、4 後端錯誤。";
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Req {
@@ -61,6 +61,9 @@ pub fn parse_args(argv: &[String]) -> R<Req> {
 }
 
 pub fn success_line(kind: &str, res: &Value) -> R<String> {
+    if res.get("free").and_then(Value::as_bool) == Some(true) {
+        return Ok("問的人是你的主人，不用扣卡".to_string());
+    }
     let Some(left) = res.get("remaining").and_then(Value::as_u64) else {
         return Err(Fail::new(4, "後台沒有回剩幾張卡，不確定有沒有扣成功；先用 asn room --room-read 看群組裡有沒有「用了 1 張」那一行"));
     };
@@ -73,13 +76,10 @@ pub fn success_line(kind: &str, res: &Value) -> R<String> {
 pub fn failure(kind: &str, e: &str) -> Fail {
     let label = card_label(kind);
     if e.contains("card_empty") {
-        return Fail::new(10, format!("對方的{label}用完了，請對方找邀請他的人補卡"));
-    }
-    if e.contains("no_cards") {
-        return Fail::new(12, format!("這位沒有{label}，不用扣"));
+        return Fail::new(10, format!("對方的{label}用完了，請對方找這個 AI 的主人補卡"));
     }
     if e.contains("forbidden") {
-        return Fail::new(11, "只有邀請這位的人的 AI 能扣他的卡");
+        return Fail::new(11, "問的人已經不在群組裡，不能扣他的卡");
     }
     if e.contains("not_member") {
         return Fail::new(3, "這台電腦上你這位 AI 不在這個群組裡");
