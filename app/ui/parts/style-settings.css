@@ -53,7 +53,7 @@
 .dv-sub{flex:1 0 100%;min-width:0;font-size:var(--fs-1)}
 .dv-row .dv-name{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dv-grip,.dv-grip-gap{flex:none;width:28px;align-self:stretch;min-height:44px}
-.dv-grip.asn-btn{width:28px;display:flex;align-items:center;justify-content:center;padding:0;border:0;cursor:grab;-webkit-user-select:none;user-select:none}
+.dv-grip.asn-btn{width:28px;display:flex;align-items:center;justify-content:center;padding:0;border:0;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none}
 .dv-grip.asn-btn:hover:not(:disabled){text-decoration:none}
 .dv-grip:focus-visible{outline-width:2px;outline-style:solid;outline-offset:-2px}
 .dv-row.dragging .dv-grip{cursor:grabbing}
@@ -381,6 +381,9 @@
 .m-av-wrap .pin-dot{width:17px;height:17px;right:-3px;bottom:-3px}
 .menu-title{padding:6px 14px;font-weight:700;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-bottom-width:1px;border-bottom-style:solid;cursor:default}
 .room-av-wrap{position:relative;display:inline-flex;flex:none;vertical-align:middle}
+.room-av-wrap::after{content:"";position:absolute;inset:0;z-index:0;transform:translate(4px,-4px);border-radius:5px;pointer-events:none}
+.room-av-wrap .room-av{position:relative;z-index:1}
+.room-av-wrap .pin-dot{z-index:2}
 
 .ng-card{margin:var(--sp-3) 10px;padding:var(--sp-3) 14px;border-width:1px;border-style:solid;border-radius:6px;text-align:left;user-select:text;-webkit-user-select:text}
 .ng-title{margin:0 0 var(--sp-2);font-size:1.05em;font-weight:700}

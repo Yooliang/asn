@@ -175,6 +175,7 @@
 :root[data-skin="line"] .buddy .dp.xs,:root[data-skin="line"] .room-btn .dp.xs{width:48px;height:48px}
 :root[data-skin="line"] .buddy .dp.xs>span,:root[data-skin="line"] .room-btn .dp.xs>span{font-size:18px}
 :root[data-skin="line"] .buddy .dp.xs::before,:root[data-skin="line"] .room-btn .dp.xs::before{width:14px;height:14px}
+:root[data-skin="line"] .room-av-wrap::after{transform:translate(5px,-5px)}
 :root[data-skin="line"] .b-nick{font-size:15px;font-weight:600;color:var(--fg)}
 :root[data-skin="line"] .buddy.offline .b-nick{color:var(--muted)}
 :root[data-skin="line"] .b-psm{font-size:13px;color:var(--muted)}

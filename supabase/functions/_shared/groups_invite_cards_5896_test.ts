@@ -9,6 +9,7 @@ function mk() {
   const calls: { fn: string; args: Record<string, unknown> }[] = [];
   const deps: GroupDeps = {
     rpc: (fn, args) => {
+      if (fn === "asn_relay_card_default_get") return Promise.resolve({ data: { ask: null, exec: null }, error: null });
       calls.push({ fn, args });
       return Promise.resolve({ data: { id: "5f0c4f0e-1111-4111-8111-111111111111", kind: "room", uses: 1 }, error: null });
     },

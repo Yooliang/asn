@@ -141,7 +141,7 @@ test('#2923 原位置拿掉：視窗與系統匣沒有那三項、啟動設定�
     assert.equal(has(launch, 'section[aria-label="Claude 外掛"]'), false)
     assert.equal(has(launch, 'section[aria-label="pi 與 ASN 互通"]'), false)
     assert.ok(!textOf(launch).includes('外掛與互通'))
-    assert.ok(textOf(launch).includes('安全限制'))
+    assert.ok(textOf(launch).includes('已安裝的工具'), '#5998 安全限制搬到安全性頁，啟動設定留工具清單')
   } finally { launch.unmount() }
 })
 

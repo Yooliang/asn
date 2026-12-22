@@ -20,6 +20,7 @@ import { modStatusLine } from './mod-line.mjs'
 import { accountLine, INCOMPLETE_LABEL, INCOMPLETE_REASON, loginIncomplete, usableAtText } from '../account/claude-accounts.mjs'
 import { catByKey, normalizeCatKey } from './settings-cats.mjs'
 import { ADVANCED_KEY, ADVANCED_TEXT, advancedKey, advancedVendorOf } from './advanced.mjs'
+import { SECURITY_KEY, SECURITY_TEXT, securityScope, trustedPhones } from './security.mjs'
 import { AsnAdvancedSettings } from '../../parts/advanced-settings.mjs'
 import { AsnAvatarStylePage } from '../../parts/avatar-style-page.mjs'
 import { AVATAR_STYLE_PAGE } from '../avatar/avatar-styles.mjs'
@@ -56,7 +57,7 @@ import { capsAndroid } from '../../shells/caps-android.mjs'
 import { ATTRS_DESKTOP } from '../../shells/platform-attrs.mjs'
 import { NO_QUOTA_TEXT } from '../account/account-quota.mjs'
 import { REPLACE_TEXT } from '../device/device-replace.mjs'
-import { DEVICE_TEXT, canRemoveRow, canShowBackRow, deviceRowLine, dropAfter, visibleRows } from '../device/device-order.mjs'
+import { DEVICE_TEXT, canRemoveRow, canShowBackRow, deviceRowLine, visibleRows } from '../device/device-order.mjs'
 import { createGripDrag } from '../device/device-grip.mjs'
 import { switchRowKey, switchResultOf } from '../account/switch-result.mjs'
 import { ROSTER_TEXT, accountCloudSlot, accountDeviceRows, accountLoginLost, loginLostNotices, usedOnText } from '../account/account-roster.mjs'
@@ -173,36 +174,13 @@ export const SettingsPanel = {
     watch(picked, key => emit('dev', key))
     const drag = reactive({ key: '', over: '', after: false })
     const { key: dragKey, over: overKey, after: overAfter } = toRefs(drag)
-    const clearDrag = () => { dragKey.value = ''; overKey.value = ''; overAfter.value = false }
     const { down: gripDown, move: gripMove, up: gripUp, cancel: gripCancel } = createGripDrag({
       drag,
       canStart: key => !devs.value.find(d => d.key === key)?.self,
       reorder: (from, target, after) => act('device-reorder', { drag: from, target, after }),
     })
-    const dragStart = (key, ev) => {
-      if (devs.value.find(d => d.key === key)?.self) { ev.preventDefault(); return }
-      dragKey.value = key
-      if (ev.dataTransfer) {
-        ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', key)
-        const row = ev.currentTarget?.closest?.('li')
-        if (row && ev.dataTransfer.setDragImage) ev.dataTransfer.setDragImage(row, 12, 12)
-      }
-    }
     const gripKey = (key, ev) => { if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') { ev.preventDefault(); act('device-move', { node: key, dir: ev.key === 'ArrowUp' ? -1 : 1 }) } }
     const rowLine = d => (d.waiting ? ADD_TEXT.waitingRow : deviceRowLine(d))
-    const dragOver = (key, ev) => {
-      if (!dragKey.value || dragKey.value === key) return
-      ev.preventDefault()
-      if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move'
-      const r = ev.currentTarget.getBoundingClientRect()
-      overKey.value = key; overAfter.value = dropAfter(ev.clientY, r.top, r.height)
-    }
-    const drop = (key, ev) => {
-      ev.preventDefault()
-      if (dragKey.value) act('device-reorder', { drag: dragKey.value, target: key, after: overKey.value === key && overAfter.value })
-      clearDrag()
-    }
-    // 帳號頁：這個帳號可以切到哪幾台（本機的 Claude／Grok 帳號庫，或別台設備回報裡有這個帳號、對方 ASN 在線、可切換、而且它還沒在用的）
     const switchTargets = (vendor, a) => {
       if (vendor !== 'claude' && vendor !== 'grok') return []
       const mail = String(a?.account ?? '').trim().toLowerCase()
@@ -307,6 +285,7 @@ export const SettingsPanel = {
     const blockedKey = key => isBlockedPeer(joined.value.byNode[key])
     const deskRowFp = d => (d.phone && !d.self ? deskFpMark(joined.value.byNode[d.key], joined.value.byNode[d.key] && shortFp(joined.value.byNode[d.key].fingerprint)) : !d.self && props.peerVerify ? phoneFpMark(props.peerVerify.knownOf(d.key)) : null)
     const deskRowBlocked = d => blockedKey(d.key)
+    const phones = computed(() => trustedPhones(allDevs.value, joined.value.byNode))
     const deviceFp = computed(() => (curDev.value?.self && props.st.known && props.st.known.ownFp ? groupFp(props.st.known.ownFp) : curKnown.value ? groupFp(curKnown.value.fingerprint) : ''))
     const detailLayout = computed(() => (panelLayout.value === 'stack' || props.deviceStack ? 'stack' : 'split'))
     const deviceHead = computed(() => (curDev.value && detailLayout.value === 'stack' && panelLayout.value !== 'stack' ? acctHeadView('devices', curDev.value, DEVICE_TEXT.hiddenTag) : null))
@@ -331,11 +310,12 @@ export const SettingsPanel = {
     return { remoteGuide, installPanel, renameFailOf, ADD_TEXT, add, addSt, askRevoke, revocable, revokeNow, startAdd, pairCloud, addCloud, addPc, addCancel, openVendors, keepOpen, panelLayout, detailLayout, deviceHead, peerBlockedLayout, renameTexts, PHONE_KNOWN_TEXT, LAUNCH_MAX_NOTE, TM, openTasks, KNOWN, deskFpMark, groupFp, shortFp, NAME_MAX, deviceNameError, view, setView, curBlocked, curForgotten, blockedKey, knownReadError, retryKnown, forgetFailLine, deskRowFp, deskRowBlocked, deviceListLayout, deviceDetailLayout, deviceFp, deskFp, openInfo, renaming, renameText, renameErr, renameStart, renameCancel, renameSave, joined, removed, curKnown, phoneKnown, forgetBox, forget, gripKey, rowLine,
       accountLayout, acctView, acctViewBar, pickAcctView: pickAccountView, wallCells, wallPartners, QUOTA_TEXT, shareKey, mmEmail, mmKey, mmOpen, addMinimax, devRows, cloudSlotOf, rowResult, pickMenu, pressShareYes, accountMenuItems, shareConfirmOf, loginLostOf, loginNotices, reloginHere, reloginAttrs, askLocalRelogin, localReloginRowOf, busyNow, pressDev,
       act, usageTab, profileLayout, updateList, updateLayout, updateReload, notifyList, notifyLayout, notifyValues, notifyToggle, voiceList, voiceLayout, about, aboutLayout, aboutLogViewer, modLine: modStatusLine, pickFile, USAGE_NOTE, accountLine, termServerHelp, termServerStateLine, termFetchLine, TERM_SERVER_MISSING_NOTE, TERM_FIXED_NOTE, termFixedProblem, termServerWhyLine, keyProtectionNote,
-      rp, REPLACE_TEXT, cat, catIcon, ROSTER_TEXT, usedOnText, DESK_RELOGIN_TEXT, switchTargets, devs, curDev, askRemove, backToList, removeNow, dragKey, overKey, overAfter, clearDrag, dragStart, dragOver, drop, gripDown, gripMove, gripUp, gripCancel, DEVICE_TEXT, canRemoveRow, NO_QUOTA_TEXT, isIncomplete: loginIncomplete, INCOMPLETE_LABEL, INCOMPLETE_REASON, usableAt: a => usableAtText(a),
+      rp, REPLACE_TEXT, cat, catIcon, ROSTER_TEXT, usedOnText, DESK_RELOGIN_TEXT, switchTargets, devs, curDev, askRemove, backToList, removeNow, dragKey, overKey, overAfter, gripDown, gripMove, gripUp, gripCancel, DEVICE_TEXT, canRemoveRow, NO_QUOTA_TEXT, isIncomplete: loginIncomplete, INCOMPLETE_LABEL, INCOMPLETE_REASON, usableAt: a => usableAtText(a),
       AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
       lookList, lookLayout, caps, WEB_LOCK_TEXT, hostReady: () => host.available,
       closeOptions, windowLay,
       ADVANCED_KEY, ADVANCED_TEXT, advancedKey, advVendor, isAdvanced, advancedLayout, AVATAR_STYLE_PAGE,
+      SECURITY_KEY, SECURITY_TEXT, securityScope, phones,
     }
   },
   template: `<div class="list settings panel-set">
@@ -400,14 +380,14 @@ export const SettingsPanel = {
             <small>用量到 80% 時，如果這個 Claude 視窗已經壓縮過「數字減 1」次、5 小時與每週總額度又還沒用到上面填的百分比，就趕在下一次壓縮之前自動交給新視窗。例如填 2：壓縮過 1 次之後，用量再到 80% 就交接。額度用超過填的百分比、或讀不到額度，就只寄信提醒。關掉也只寄信提醒，不會自動交接。</small>
             <asn-toggle :model-value="!!st.bridge.screenWatch" :disabled="st.bridge.busy" label="夥伴卡住時跳提示" @change="v => act('bridge-screen-watch', v)"></asn-toggle>
             <small>ASN 會定時看夥伴視窗的畫面，停在要你回答的地方時，在這台電腦跳提示；權限詢問可以直接按允許或拒絕。沒傳到其他設備的提示，那邊只看得到「等你回答：權限」這類固定字。只對由 ASN 開的 Claude 夥伴有作用。上面的「換帳號後自動選繼續」開著時，這裡關掉了仍會看畫面，只找換帳號那一種。</small>
-            <asn-toggle :model-value="!!st.bridge.permPhone" :disabled="st.bridge.busy" label="權限框傳到其他設備" @change="v => act('bridge-perm-phone', v)"></asn-toggle>
-            <small>夥伴停著等你選的時候，你的手機和其他電腦開著 ASN 會跳出同一個框，可以直接在那裡回答。框的內容和選項會經過 ASN 的伺服器、只傳給你登入的設備，回答或過期後就清掉；裡面可能有指令、路徑、帳號信箱或計畫內容。關掉就只在這台電腦上問你。</small>
+            <asn-toggle :model-value="!!st.bridge.permPhone" :disabled="st.bridge.busy" :label="SECURITY_TEXT.permPhone" @change="v => act('bridge-perm-phone', v)"></asn-toggle>
+            <small>{{ SECURITY_TEXT.permPhoneNote }}</small>
             <small v-if="st.bridge.error">{{ st.bridge.error }}</small>
           </section>
           <asn-status v-else kind="unreadable" :text="ADVANCED_TEXT.unread"></asn-status>
           <section class="set-card" aria-label="遠端控制">
-            <asn-toggle :model-value="st.launch?.claudeRemoteControl === true" label="遠端控制（Remote Control，/rc）" @change="v => act('launch-remote-control', v)"></asn-toggle>
-            <small id="set-note-launch-remote-control">只管這台之後新開或重開的 Claude 夥伴：打開後，它們會出現在 claude.ai/code 的最近項目，可以在 claude.ai 遠端接手；換過 Claude 帳號後同一位夥伴可能重複出現；已開著的視窗不受影響。</small>
+            <asn-toggle :model-value="st.launch?.claudeRemoteControl === true" :label="SECURITY_TEXT.remoteControl" @change="v => act('launch-remote-control', v)"></asn-toggle>
+            <small id="set-note-launch-remote-control">{{ SECURITY_TEXT.remoteControlNote }}</small>
           </section>
           <section class="set-card" aria-label="Claude 外掛" v-if="modLine(st.accounts && st.accounts.mod)">
             <b>Claude 外掛</b>
@@ -460,7 +440,7 @@ export const SettingsPanel = {
             <asn-device-replace :layout="deviceDetailLayout" :cards="rp.cards" :state="rp" @pick="(id, old) => act('replace-pick', { node: id, old })" @keep="id => act('replace-keep', id)" @replace="(id, sel) => act('replace-do', { node: id, old: sel })"></asn-device-replace>
             <!-- 畫面在共用元件 AsnDeviceList／AsnDeviceRow（#1763 C7a）；排序、恢復、忘記的行為仍在這個檔 -->
             <asn-device-list :layout="deviceListLayout":devs="devs" :drag="{ key: dragKey, over: overKey, after: overAfter }" :removed="removed" :row-line="rowLine" :fp-of="deskRowFp" :blocked-of="deskRowBlocked" :blocked-text="KNOWN.blockedTag" :forget-busy="Boolean(st.known && st.known.busy)" :forget-note="phone ? PHONE_KNOWN_TEXT.forgetNote : null" :read-error="knownReadError"
-              @open="openInfo" @drag-start="dragStart" @drag-over="dragOver" @drag-drop="drop" @drag-end="clearDrag" @grip-down="gripDown" @grip-move="gripMove" @grip-up="gripUp" @grip-cancel="gripCancel" @grip-key="gripKey" @restore="r => act('device-restore', r.key)" @forget="r => forget.ask(r.peer)" @retry="retryKnown"></asn-device-list>
+              @open="openInfo" @grip-down="gripDown" @grip-move="gripMove" @grip-up="gripUp" @grip-cancel="gripCancel" @grip-key="gripKey" @restore="r => act('device-restore', r.key)" @forget="r => forget.ask(r.peer)" @retry="retryKnown"></asn-device-list>
             <asn-status v-if="st.rosterUnread" kind="unreadable" :text="DEVICE_TEXT.othersUnreadable" retry @retry="act('roster-refresh')"></asn-status>
             <asn-status v-if="forgetFailLine" kind="fail" :text="forgetFailLine"></asn-status>
             <asn-web-sessions v-if="hostReady()" :layout="deviceListLayout"><template #idle><asn-web-idle :layout="deviceListLayout"></asn-web-idle></template></asn-web-sessions>
@@ -539,6 +519,70 @@ export const SettingsPanel = {
       <template v-if="catKey === 'look'">
         <asn-look-panel :items="lookList" :skin="st.skin" :values="st" :layout="lookLayout" @skin="k => act('skin', k)" @pick="p => act(p.key, p.value)" :usage-bar="usageBar" @usage-bar="on => $emit('usage-bar', on)"></asn-look-panel>
       </template>
+      <div v-if="cat === SECURITY_KEY" class="asn-window-set" :class="windowLay">
+        <asn-setting-section><asn-note>{{ SECURITY_TEXT.lead }}</asn-note></asn-setting-section>
+        <template v-if="caps.hostAgents">
+          <asn-setting-section :title="SECURITY_TEXT.launchHead">
+            <asn-setting-row v-if="st.bridge" label="允許我的其他設備替這台開新夥伴" help="新裝的電腦預設打開：你自己的其他設備（手機、別台電腦）可以替這台開新夥伴。">
+              <asn-toggle :model-value="!!st.bridge.remoteLaunch" :disabled="st.bridge.busy" aria-label="允許我的其他設備替這台開新夥伴" @change="v => act('bridge-launch', v)"></asn-toggle>
+              <template #under><small>{{ securityScope('bridge-launch') }}</small></template>
+            </asn-setting-row>
+            <asn-status v-else kind="unreadable" :text="ADVANCED_TEXT.unread"></asn-status>
+            <div class="launch-set" v-if="st.launch">
+              <section class="launch-cwds" aria-label="可以開新夥伴的資料夾">
+                <b class="launch-cwds-h">可以開新夥伴的資料夾</b>
+                <ul class="launch-cwd-list" v-if="st.launch.cwdList.length">
+                  <li v-for="p in st.launch.cwdList" :key="p"><span class="launch-cwd-path">{{ p }}</span><asn-button :aria-label="'移除 ' + p" @click="act('launch-cwd-remove', p)">移除</asn-button></li>
+                </ul>
+                <asn-status v-else kind="empty" text="還沒有加入資料夾，按「加入資料夾…」選一個。"></asn-status>
+                <div class="launch-cwd-add"><asn-button @click="act('launch-cwd-add')">＋ 加入資料夾…</asn-button></div>
+                <ul class="launch-cwd-list suggest" v-if="st.launch.cwdSuggest.length">
+                  <li v-for="p in st.launch.cwdSuggest" :key="p"><span class="launch-cwd-path">建議：{{ p }}</span><asn-button :aria-label="'加入 ' + p" @click="act('launch-cwd-suggest', p)">加入</asn-button></li>
+                </ul>
+                <asn-status v-if="st.launch.cwdMsg" kind="fail" :text="st.launch.cwdMsg"></asn-status>
+              </section>
+              <asn-status v-if="st.launch.msg" kind="fail" :text="st.launch.msg"></asn-status>
+              <label class="launch-max">別的設備一小時最多替這台開
+                <input class="set-input" type="number" min="1" max="20" :value="st.launch.maxPerHour" @change="act('launch-max', Number($event.target.value))">
+                個新夥伴
+              </label>
+              <asn-note id="set-note-launch-max">{{ LAUNCH_MAX_NOTE }}</asn-note>
+              <small>{{ securityScope('launch-max') }}</small>
+            </div>
+          </asn-setting-section>
+          <asn-setting-section :title="SECURITY_TEXT.viewHead">
+            <template v-if="st.bridge">
+              <asn-setting-row label="允許移動設備查看終端" help="關掉後，手機就不能看這台電腦上夥伴的終端。">
+                <asn-toggle :model-value="!!st.bridge.mobileView" :disabled="st.bridge.busy" aria-label="允許移動設備查看終端" @change="v => act('bridge-mobile-view', v)"></asn-toggle>
+                <template #under><small>{{ securityScope('bridge-mobile-view') }}</small></template>
+              </asn-setting-row>
+              <asn-setting-row :label="SECURITY_TEXT.permPhone" :help="SECURITY_TEXT.permPhoneNote">
+                <asn-toggle :model-value="!!st.bridge.permPhone" :disabled="st.bridge.busy" :aria-label="SECURITY_TEXT.permPhone" @change="v => act('bridge-perm-phone', v)"></asn-toggle>
+                <template #under><small>{{ securityScope('bridge-perm-phone') }}</small></template>
+              </asn-setting-row>
+            </template>
+            <asn-status v-else kind="unreadable" :text="ADVANCED_TEXT.unread"></asn-status>
+            <asn-setting-row :label="SECURITY_TEXT.remoteControl" :help="SECURITY_TEXT.remoteControlNote">
+              <asn-toggle :model-value="st.launch?.claudeRemoteControl === true" :aria-label="SECURITY_TEXT.remoteControl" @change="v => act('launch-remote-control', v)"></asn-toggle>
+              <template #under><small>{{ securityScope('launch-remote-control') }}</small></template>
+            </asn-setting-row>
+          </asn-setting-section>
+          <asn-setting-section v-if="st.accounts" :title="SECURITY_TEXT.switchHead">
+            <asn-setting-row :label="SECURITY_TEXT.allowSwitch" :help="SECURITY_TEXT.allowSwitchNote">
+              <asn-toggle :model-value="st.accounts.allowSwitch" :aria-label="SECURITY_TEXT.allowSwitch" @change="v => act('acct-allow-switch', v)"></asn-toggle>
+              <template #under><small>{{ securityScope('acct-allow-switch') }}</small><asn-status v-if="st.accounts.msg" :kind="st.accounts.msgKind" :text="st.accounts.msg"></asn-status></template>
+            </asn-setting-row>
+          </asn-setting-section>
+          <asn-setting-section :title="SECURITY_TEXT.loginHead">
+            <asn-setting-row v-for="p in phones" :key="p.dev.key" :label="p.dev.label" :help="KNOWN.loginOkWarn">
+              <asn-toggle :model-value="p.known.loginOk" :disabled="Boolean(st.known && st.known.busy)" :aria-label="KNOWN.loginOk + '：' + p.dev.label" @change="v => act('known-login-ok', { node: p.known.id, on: v })"></asn-toggle>
+              <template #under><small>{{ securityScope('known-login-ok') }}</small><asn-status v-if="p.known.loginOk" kind="warn" :text="KNOWN.loginOkWarn"></asn-status></template>
+            </asn-setting-row>
+            <asn-status v-if="!phones.length" kind="empty" :text="SECURITY_TEXT.noPhones"></asn-status>
+          </asn-setting-section>
+        </template>
+        <asn-setting-section v-else><asn-note>{{ SECURITY_TEXT.phoneNote }}</asn-note></asn-setting-section>
+      </div>
       <div v-if="catKey === 'window'" class="asn-window-set" :class="windowLay">
         <asn-setting-section title="關閉與啟動">
           <asn-setting-row label="關閉視窗時">
@@ -558,9 +602,6 @@ export const SettingsPanel = {
           </asn-setting-row>
         </asn-setting-section>
         <asn-setting-section v-if="st.bridge" title="夥伴">
-          <asn-setting-row label="允許我的其他設備替這台開新夥伴" help="新裝的電腦預設打開：你自己的其他設備（手機、別台電腦）可以替這台開新夥伴。">
-            <asn-toggle :model-value="!!st.bridge.remoteLaunch" :disabled="st.bridge.busy" aria-label="允許我的其他設備替這台開新夥伴" @change="v => act('bridge-launch', v)"></asn-toggle>
-          </asn-setting-row>
           <asn-setting-row label="電腦重開後自動接回夥伴" help="重開前還開著、由 ASN 開的夥伴，登入 Windows 後會接回原本的對話。權限和原本相同，收到信就會繼續工作，也會用到額度。關掉就要自己按「喚醒」。">
             <asn-toggle :model-value="!!st.bridge.autoResume" :disabled="st.bridge.busy" aria-label="電腦重開後自動接回夥伴" @change="v => act('bridge-auto-resume', v)"></asn-toggle>
           </asn-setting-row>
@@ -587,9 +628,6 @@ export const SettingsPanel = {
           </asn-setting-row>
           <div class="asn-sec-line" v-else-if="st.bridge.termServerMissing"><small>{{ TERM_SERVER_MISSING_NOTE }}</small></div>
           <asn-note v-if="keyProtectionNote(st.bridge.keyProtection)">{{ keyProtectionNote(st.bridge.keyProtection) }}</asn-note>
-          <asn-setting-row label="允許移動設備查看終端" help="關掉後，手機就不能看這台電腦上夥伴的終端。">
-            <asn-toggle :model-value="!!st.bridge.mobileView" :disabled="st.bridge.busy" aria-label="允許移動設備查看終端" @change="v => act('bridge-mobile-view', v)"></asn-toggle>
-          </asn-setting-row>
         </asn-setting-section>
         <asn-setting-section v-if="st.bridge" title="收發信" :aside="st.bridge.running ? '這台的收發信由 ASN 負責' : ''" aria-label="收發信功能">
           <asn-setting-row label="沒指定收件人的信交給" help="寄來的信沒有指定收件視窗時，預設交給你本人，在對話裡標示「沒有指定收件人」。指定的視窗不在線時也會交給你本人。">
@@ -633,25 +671,6 @@ export const SettingsPanel = {
               </template>
             </li>
           </ul>
-          <h3 class="sec-h">安全限制</h3>
-          <section class="launch-cwds" aria-label="可以開新夥伴的資料夾">
-            <b class="launch-cwds-h">可以開新夥伴的資料夾</b>
-            <ul class="launch-cwd-list" v-if="st.launch.cwdList.length">
-              <li v-for="p in st.launch.cwdList" :key="p"><span class="launch-cwd-path">{{ p }}</span><asn-button :aria-label="'移除 ' + p" @click="act('launch-cwd-remove', p)">移除</asn-button></li>
-            </ul>
-            <asn-status v-else kind="empty" text="還沒有加入資料夾，按「加入資料夾…」選一個。"></asn-status>
-            <div class="launch-cwd-add"><asn-button @click="act('launch-cwd-add')">＋ 加入資料夾…</asn-button></div>
-            <ul class="launch-cwd-list suggest" v-if="st.launch.cwdSuggest.length">
-              <li v-for="p in st.launch.cwdSuggest" :key="p"><span class="launch-cwd-path">建議：{{ p }}</span><asn-button :aria-label="'加入 ' + p" @click="act('launch-cwd-suggest', p)">加入</asn-button></li>
-            </ul>
-            <asn-status v-if="st.launch.cwdMsg" kind="fail" :text="st.launch.cwdMsg"></asn-status>
-          </section>
-          <asn-status v-if="st.launch.msg" kind="fail" :text="st.launch.msg"></asn-status>
-          <label class="launch-max">別的設備一小時最多替這台開
-            <input class="set-input" type="number" min="1" max="20" :value="st.launch.maxPerHour" @change="act('launch-max', Number($event.target.value))">
-            個新夥伴
-          </label>
-          <asn-note id="set-note-launch-max">{{ LAUNCH_MAX_NOTE }}</asn-note>
         </div>
       </template>
       <template v-if="catKey === 'about'">
