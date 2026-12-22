@@ -91,6 +91,8 @@ test('#4401 設定頁「個人」窄版（stack 加 profileApi）：網頁鎖住
   try {
     await waitFor(() => calls.includes('auth_account_info'), { what: '讀到帳號名字' })
     assert.equal(disabled(m.find('input[maxlength="40"]')), false)
+    await new Promise(r => setTimeout(r, 20))
+    assert.ok(!m.container.textContent.includes('這台電腦已連到你的帳號'), '網頁只讀得到名字，不顯示電腦連線那一句')
     assert.ok(disabled(m.find('input[maxlength="60"]')))
     assert.ok(disabled(m.find('.m-av-big')))
   } finally { m.unmount() }

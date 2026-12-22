@@ -90,3 +90,11 @@ test('#5711 接線：網頁版啟動時只在網頁問帳號名稱（不帶設�
   assert.equal(ONBOARD_STORE, 'onboard')
   assert.match(src, /if \(isWeb && plan\.unknown && \(await authApi\.status\(\)\.catch\(e => \{[^}]*\}\)\)\?\.signed_in !== true\) \{\s+await mountWebLogin\(\)/, '讀名字時被後台踢出登入：回到登入畫面，不是進清單')
 })
+
+test('#5711 取名畫面掛上時：填好與跳過都走同一個收尾（記完成旗標、拆掉畫面、把清單畫面還回來）', () => {
+  const src = read('ui/pages/list/web-name-mount.mjs')
+  assert.match(src, /const props = \{ api: webNameApi\(auth\), onDone: close, onSkip: close \}/)
+  assert.match(src, /await finish\(\)/)
+  assert.match(src, /host\.remove\(\)/)
+  assert.match(src, /root\.style\.display = ''/)
+})
