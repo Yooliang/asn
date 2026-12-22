@@ -9,9 +9,7 @@ import { releasesNote, releasesStale } from './releases.mjs'
 
 const button = (label, busy = false) => ({ label, disabled: busy, state: busy ? 'busy' : '' })
 
-// cur＝詳情看的那一台（設備列）、onScreen＝詳情這一頁正在畫面上、rel／loadRel＝版本紀錄、api＝updateApi 的遠端兩支、
-// playView／openPlay＝這支手機在 Play 上的版本狀態與開商店（電腦不傳）。timers＝測試換掉時鐘與計時器
-export function useDeviceUpdate({ cur, onScreen, rel, loadRel, api, errorText, playView, openPlay, visibility = { hidden: () => false, watch: () => {} }, timers = {} }) {
+export function useDeviceUpdate({ cur, onScreen, rel, feed = null, loadRel, api, errorText, playView, openPlay, visibility = { hidden: () => false, watch: () => {} }, timers = {} }) {
   const { computed, reactive, ref, watch } = globalThis.Vue
   const mine = ref({}), errs = reactive({}), statusUnread = ref(false)
   const shown = computed(() => (onScreen.value && cur.value ? cur.value : null))
@@ -37,12 +35,11 @@ export function useDeviceUpdate({ cur, onScreen, rel, loadRel, api, errorText, p
   watch(() => shown.value?.key ?? '', onOpen, { immediate: true })
   visibility.watch(visible => (visible ? onOpen() : flow.schedule()))
 
-  const latest = (platform = '') => latestFor(rel, platform)
-  // 不用更新時的那一句：版本紀錄讀不到就照說，比得出來才寫「已是最新」
-  const noteOrLatest = (version, platform = '') => releasesNote(rel) || (version && latest(platform) && !behindSiteLatest(version, rel, platform) ? TEXT.latest : '')
+  const latest = (platform = '') => latestFor(rel, platform, feed?.value)
+  const behind = (version, platform = '') => behindSiteLatest(version, rel, platform, feed?.value)
+  const noteOrLatest = (version, platform = '') => releasesNote(rel) || (version && latest(platform) && !behind(version, platform) ? TEXT.latest : '')
   const noPlayNews = p => (p.kind === 'latest' ? TEXT.latest : releasesNote(rel))
 
-  // 這支手機自己：要不要更新看 Play 上的版本，不是官網的電腦版版號
   const selfView = () => {
     const p = playView?.value
     if (!p) return null
@@ -58,14 +55,12 @@ export function useDeviceUpdate({ cur, onScreen, rel, loadRel, api, errorText, p
 
   const computerView = d => {
     const version = d.asnVersion
-    // 進行中與失敗先看：版本紀錄讀不到、或那台暫時沒有版本（更新中重開、裝完沒起來）都照樣顯示。
-    // 只有確定它已經是最新，舊的要求紀錄才不算數
-    const current = Boolean(version && latest(d.platform)) && !behindSiteLatest(version, rel, d.platform)
+    const current = Boolean(version && latest(d.platform)) && !behind(version, d.platform)
     const job = current ? null : remoteUpdateView(mine.value, d.key, true, errs[d.key])
     if (job?.busy) return { line: mine.value[d.key]?.state === 'taken' ? TEXT.installing : TEXT.sent, busy: true, hint: statusUnread.value ? TEXT.statusUnread : '', button: button(TEXT.updating, true) }
     if (job?.tone === 'err') return { line: TEXT.failed, err: true, help: job.title, helpLabel: TEXT.failedLabel, button: button(TEXT.retry) }
     if (!version) return null
-    if (!behindSiteLatest(version, rel, d.platform)) return { line: noteOrLatest(version, d.platform) }
+    if (!behind(version, d.platform)) return { line: noteOrLatest(version, d.platform) }
     const line = TEXT.newer(latest(d.platform))
     return job ? { line, button: button(TEXT.update) } : { line, hint: statusUnread.value ? TEXT.statusUnread : '' }
   }
@@ -74,7 +69,7 @@ export function useDeviceUpdate({ cur, onScreen, rel, loadRel, api, errorText, p
     if (!d.asnVersion) return null
     if (d.updateState === 'available' && latest(d.platform)) return { line: TEXT.newer(latest(d.platform)) }
     if (d.updateState === 'current') return { line: TEXT.latest }
-    return behindSiteLatest(d.asnVersion, rel, d.platform) ? { line: TEXT.newer(latest(d.platform)) } : { line: noteOrLatest(d.asnVersion, d.platform) }
+    return behind(d.asnVersion, d.platform) ? { line: TEXT.newer(latest(d.platform)) } : { line: noteOrLatest(d.asnVersion, d.platform) }
   }
 
   const devUpdate = computed(() => {

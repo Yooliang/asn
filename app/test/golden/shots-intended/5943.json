@@ -1,0 +1,8 @@
+{
+  "reason": "#5943 窄視窗的外觀頁（復古 Aero、現代 Flat、清新 Bubble 三種外觀都一樣）多一列「介面大小」（100%、110%、125%、150% 四個選項），視窗那一組變高；其他情境不變",
+  "scenarios": [
+    "list-set-narrow-look-aero",
+    "list-set-narrow-look-modern",
+    "list-set-narrow-look-line"
+  ]
+}

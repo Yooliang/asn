@@ -4,14 +4,14 @@ import { setNarrowPhoneCss } from '../../lib/settings/phone-css.mjs'
 import { normalizeCatKey } from '../../lib/settings/settings-cats.mjs'
 import { deviceListed } from '../../lib/settings/wide-device.mjs'
 
-export function usePanelDevice({ kind, key, devices, openChat, rel, loadRel, api, visibility, doc = globalThis.document }) {
+export function usePanelDevice({ kind, key, devices, openChat, rel, feed, loadRel, api, visibility, doc = globalThis.document }) {
   const { ref, computed, watch, reactive } = globalThis.Vue
   const dev = ref('')
   const listed = computed(() => kind === 'setting' && deviceListed({ cat: normalizeCatKey(key.value), dev: dev.value, devices: devices.value }))
   const shown = computed(() => dev.value !== '' && listed.value)
   watch(() => dev.value !== '' && !listed.value, stale => { if (stale) dev.value = '' }, { flush: 'sync' })
   watch(shown, on => setNarrowPhoneCss(false, doc, on), { immediate: true, flush: 'sync' })
-  const pane = useDevicePane({ panel: computed(() => ({ catKey: 'devices', dev: dev.value })), viewing: shown, deviceTree: devices, openChat, rel, loadRel, api, visibility })
+  const pane = useDevicePane({ panel: computed(() => ({ catKey: 'devices', dev: dev.value })), viewing: shown, deviceTree: devices, openChat, rel, feed, loadRel, api, visibility })
   const wanted = ref('')
   const reachable = computed(() => wanted.value !== '' && kind === 'setting' && deviceListed({ cat: normalizeCatKey(key.value), dev: wanted.value, devices: devices.value }))
   watch(reachable, ok => {

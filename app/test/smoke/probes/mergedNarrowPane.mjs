@@ -37,11 +37,11 @@ const paneSource = () => `(async () => {
     if (sub.getBoundingClientRect().width < em * 5 - ${SLACK_PX}) return { ok: false, why: '說明文字被擠成窄條：' + sub.textContent.trim() + '（寬 ' + Math.round(sub.getBoundingClientRect().width) + 'px）' };
     if (!inside(row.querySelector(':scope > .asn-btn'))) return { ok: false, why: '「詳情」超出右欄' };
   }
-  if (!await open('個人') || !await until(() => all('.av-set .av-btns .asn-btn').length > 0)) return { ok: false, why: '「個人」沒有開出大頭貼按鈕' };
-  const cut = all('.av-set .av-btns .asn-btn').find(b => !inside(b));
-  if (cut) return { ok: false, why: '大頭貼按鈕超出右欄：' + cut.textContent.trim() };
-  const label = all('.av-set .avs-tx b')[0];
-  const box = label && label.parentElement.getBoundingClientRect();
+  if (!await open('個人') || !await until(() => all('.m-card-av .m-av-big').length > 0)) return { ok: false, why: '「個人」沒有開出大頭貼按鈕' };
+  const cut = all('.m-card-av .m-av-big, .avs-rows .avs-row').find(b => !inside(b));
+  if (cut) return { ok: false, why: '大頭貼或頭像風格那一列超出右欄：' + cut.textContent.trim() };
+  const label = all('.avs-rows .avs-tx b')[0];
+  const box = label && label.closest('.avs-row').getBoundingClientRect();
   if (!label || label.getBoundingClientRect().right > box.right + ${SLACK_PX}) return { ok: false, why: '「頭像風格」那一列的字被按鈕蓋掉' };
   ${OK_CATCH_END_JS}`
 
