@@ -1,0 +1,35 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { styleImportHrefs } from '../helpers/token-radius-scan-2105.mjs'
+import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+
+test('#5657 styleImportHrefs 共用出口：挑 style 內 @import 的 url 與字串形，與原本地版等價', () => {
+  assert.deepEqual(styleImportHrefs('<style>@import url("a.css");@import \'b.css\';</style>'), ['a.css', 'b.css'])
+  assert.deepEqual(styleImportHrefs('<style>@import url( c.css )</style>'), ['c.css'])
+  assert.deepEqual(styleImportHrefs(String.raw`<style>@\69 mport 'e.css';</style>`), ['e.css'])
+  assert.deepEqual(styleImportHrefs('<style>.a{color:red}@import "late.css"</style>'), ['late.css'])
+})
+
+test('#5657 styleImportHrefs 共用出口：註解、script 與 CSS 註解內的假 @import 不挑', () => {
+  assert.deepEqual(styleImportHrefs('<!--<style>@import "x.css"</style>--><style>@import url(d.css)</style>'), ['d.css'])
+  assert.deepEqual(styleImportHrefs('<script><style>@import "x.css"</style></script><style>/*@import "y.css"*/@import "f.css"</style>'), ['f.css'])
+  assert.deepEqual(styleImportHrefs('<p>@import "no.css"</p>'), [])
+})
+
+test('#5657 styleImportHrefs 已遷五支守門走共用出口、本地定義不再存在', () => {
+  for (const name of ['token-radius-about-panel-2105', 'token-radius-account-card-2105', 'token-radius-chat-media-2105', 'token-radius-mobile-page-2105', 'token-radius-update-panel-2105']) {
+    const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
+    const lines = source.split('\n')
+    const importLine = lines.find(line => /^import \{[^}]*\bstyleImportHrefs\b[^}]*\} from '\.\.\/helpers\/token-radius-scan-2105\.mjs'$/.test(line))
+    assert.ok(importLine, name + ' 要有一行真匯入從 token-radius-scan 匯入 styleImportHrefs')
+    const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
+    assert.ok(bannedLine && bannedLine.includes("'styleImportHrefs'"), name + ' 的 BANNED_NAMES 那行要釘住 styleImportHrefs')
+    const rest = lines.filter(line => line !== importLine).join('\n')
+    assert.ok(!boundNames(lexJs(rest).tokens).has('styleImportHrefs'), name + ' 不得在匯入行之外綁定 styleImportHrefs')
+  }
+})
