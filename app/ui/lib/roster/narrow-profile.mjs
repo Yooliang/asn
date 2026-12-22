@@ -5,6 +5,7 @@ import { MY_STATUS_OPTIONS } from '../partner/partner-status.mjs'
 import { profileAccountText, profileFieldsState } from '../settings/profile-fields.mjs'
 import { accountView } from '../account/login.mjs'
 import { LoginPanel, LogoutPanel } from '../account/login-panel.mjs'
+import { isWeb } from '../../shells/current-shell.mjs'
 
 export const NarrowProfile = {
   name: 'NarrowProfile',
@@ -14,7 +15,7 @@ export const NarrowProfile = {
     st: { type: Object, required: true },
     meAv: { type: String, default: '' },
     autostart: { type: Boolean, default: true },
-    locked: { type: Boolean, default: false },
+    locked: { type: Boolean, default: isWeb },
   },
   emits: ['pick-avatar', 'remove-avatar', 'open-avatar-style', 'status', 'psm'],
   setup(props) {
