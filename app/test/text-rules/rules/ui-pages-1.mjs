@@ -89,7 +89,7 @@ export default {
     { op: 'has', pat: '@switch="deviceAcctSubmit"', why: '接線：右鍵項目打開專屬對話框，不再打開設定頁；切換走原本的 remoteSwitch', from: 'device-acct-dialog.test.mjs:53' },
     { op: 'notMatch', pat: /v-model="nickText"|nick-input"[^>]*@change/, why: '#1803 守門：電腦版左上角的設備名只顯示不能改（list.html 沒有輸入欄、list.js 沒有 commitNick）；手機個人頁不寫死「這支手機」', from: 'device-name-one.test.mjs:180', msg: '電腦左上角不能再是輸入欄', lf: true },
     { op: 'match', pat: /nick-ro/, why: '#1803 守門：電腦版左上角的設備名只顯示不能改（list.html 沒有輸入欄、list.js 沒有 commitNick）；手機個人頁不寫死「這支手機」', from: 'device-name-one.test.mjs:181', msg: '左上角改成只顯示', lf: true },
-    { op: 'match', pat: /@dragstart="onDeviceDragStart/, why: '接線：左邊頁籤可拖曳並支援 Alt+上下', from: 'device-order.test.mjs:164' },
+    { op: 'match', pat: /@pointerdown="deviceSort\.down\(d\.key, \$event\)"/, why: '接線：左邊頁籤可拖曳（指標事件）並支援 Alt+上下', from: 'device-order.test.mjs:164' },
     { op: 'match', pat: /@keydown="onDeviceTabKey/, why: '接線：左邊頁籤可拖曳並支援 Alt+上下', from: 'device-order.test.mjs:165' },
     { op: 'match', pat: /@open="openChat\(x\.room\.chatId\)"/, why: '入口：手機群組分組永遠顯示並有建立／加入；電腦「對話」分頁的群組可點進對話；對話標頭有邀請', from: 'groups-template.test.mjs:74', msg: '群組在「對話」分頁裡，點了進那個群組', lf: true },
     { op: 'match', pat: /groupFlow\.openCreate\(\)/, why: '入口：手機群組分組永遠顯示並有建立／加入；電腦「對話」分頁的群組可點進對話；對話標頭有邀請', from: 'groups-template.test.mjs:74', lf: true },
