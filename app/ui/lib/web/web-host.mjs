@@ -88,7 +88,7 @@ export function createWebHost({ storage = undefined, openTab = openInNewTab, bac
     store_load: ({ name }) => { const all = readStore(storage); return hasOwn(all, name) ? all[name] : null },
     store_save: ({ name, text }) => { writeStore(storage, { ...readStore(storage), [name]: String(text) }) },
     startup_info: async () => { if (auth) await auth.boot(); return webStartupInfo({ signedIn: auth ? auth.status().signed_in : false, version }) },
-    auth_status: async () => { if (auth) await auth.boot(); const st = auth ? auth.status() : { signed_in: false, reason: '', failure: '' }; return { signed_in: st.signed_in, email: null, login_not_saved: false, notice: st.reason, failure: st.failure } },
+    auth_status: async () => { if (auth) await auth.boot(); const st = auth ? auth.status() : { signed_in: false, reason: '', failure: '' }; return { signed_in: st.signed_in, email: st.email || null, login_not_saved: false, notice: st.reason, failure: st.failure } },
     auth_login: ({ provider }) => { if (!auth) throw webUnsupported(); return auth.login(provider) },
     auth_logout: () => { if (!auth) throw webUnsupported(); return auth.logout() },
     voice_cfg_get: () => { const all = readStore(storage); return normalizeCfg(hasOwn(all, WEB_VOICE_STORE) ? all[WEB_VOICE_STORE] : null) },
