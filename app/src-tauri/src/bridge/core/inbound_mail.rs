@@ -122,7 +122,8 @@ impl Core {
             self.ack_ids(&[m.id.clone()]).await;
             return None;
         };
-        if let Some(r) = self.dup_gate(&m, (&to, &matched), &Origin::of(&p), by_id.is_some()).await {
+        let direct = self.claude_same_address(&to, &matched, by_id.is_some());
+        if let Some(r) = self.dup_gate(&m, (&to, &matched), &Origin::of(&p), by_id.is_some(), direct.is_some()).await {
             return r;
         }
         let mut no_mod_notice = false;
@@ -210,7 +211,10 @@ impl Core {
                 if !why.is_empty() {
                     self.log.line(&format!("id={} owner mail not typed: {why}", m.id));
                 }
-                self.deliver_at(&m.id, Some(&to), &target, &text)
+                if direct.is_some() {
+                    self.log.line(&format!("id={} to={target}: another window has a name Claude treats as the same, sent to this window's messaging address", m.id));
+                }
+                self.deliver_at(&m.id, Some(&to), direct.as_deref().unwrap_or(&target), &text)
             }
             Typed::Unsure(why) => {
                 self.log.line(&format!("id={} typed mail unconfirmed in {target}: {why}", m.id));
