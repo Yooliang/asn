@@ -94,7 +94,6 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
     wins::ui_scale_cmds::init_ui_scale(&handle, settings::ui_scale::saved(&frame_data_dir));
     tray::init(&handle, me_flags.close_to_tray);
     tray::build(&handle);
-    // 存進代收區等畫面下次收信時交給它；匣圖示提示框顯示未讀數，並通知畫面（開著時立刻補收）。--shot 截圖模式不動
     if handle.state::<App>().shot.is_none() {
         let h = handle.clone();
         let every = std::time::Duration::from_millis(env_ms("ASN_WINDOW_FALLBACK_MS", 30_000));

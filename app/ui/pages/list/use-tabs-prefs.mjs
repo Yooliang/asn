@@ -127,7 +127,6 @@ export function useTabsPrefs() {
       frame.value = normalizeFrame(v)
       try { await settingsApi.setFrame(frame.value === 'native') } catch (e) { say(plainMessage(e)) }
     }
-    // 設定頁改「關閉視窗時」「登入時自動啟動」：立刻通知 Rust 端
     const setUiScale = async v => {
       uiScale.value = normalizeUiScale(Number(v))
       try { await uiScaleApi.set(uiScale.value) } catch (e) { say(plainMessage(e)) }

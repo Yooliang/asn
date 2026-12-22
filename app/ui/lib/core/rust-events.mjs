@@ -2,8 +2,6 @@
 // 新增 Rust 事件時要先在這裡登記，test/ui/rust-events-contract.test.mjs 會雙向比對 src-tauri/src 的 emit。
 //   scope：'all'＝廣播（所有視窗都收到）；'window'＝只送給發起的那一個視窗（emit_to）
 //   platform：'desktop'｜'mobile'｜'both'，只當文件與測試資料，執行期不擋
-//   shape：payload 的形狀（文件用；本版不正規化，原樣交給訂閱者）
-//   listeners：前端目前有幾種接收處；0＝Rust 送了前端沒人接（契約測試的白名單，不刪 Rust）
 export const RUST_EVENTS = Object.freeze({
   'agent-setup': { scope: 'all', platform: 'desktop', shape: '安裝進度 JSON（phase 等）' },
   'agent-setup-remote': { scope: 'all', platform: 'desktop', shape: '{phase,text,cancellable}' },
@@ -15,7 +13,6 @@ export const RUST_EVENTS = Object.freeze({
   'asn:now-playing': { scope: 'all', platform: 'desktop', shape: '字串' },
   'asn:stt-progress': { scope: 'all', platform: 'desktop', shape: '{stage,done,total}' },
   'update-progress': { scope: 'all', platform: 'desktop', shape: '{done,total}' },
-  // 帳號與登入
   'claude-mod-status': { scope: 'all', platform: 'desktop', shape: '安裝回報物件' },
   'claude-account-auto': { scope: 'all', platform: 'desktop', shape: '物件' },
   'grok-account-auto': { scope: 'all', platform: 'desktop', shape: '物件' },
