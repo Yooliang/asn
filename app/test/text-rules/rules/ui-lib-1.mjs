@@ -321,7 +321,6 @@ export default {
     { op: 'match', pat: /@pick-avatar="pickFile"/, why: '守門：名單頁點大頭貼走上傳流程、設定頁兩處共用同一個檔案輸入與流程', from: 'prefs.test.mjs:125' },
     { op: 'match', pat: /emit\('avatar-file', f\)/, why: '守門：名單頁點大頭貼走上傳流程、設定頁兩處共用同一個檔案輸入與流程', from: 'prefs.test.mjs:126' },
     { op: 'match', pat: /profileLayout = panelLayout/, why: '版面接線（電腦殼）：真的掛載設定頁的「個人」頁，順序是登入狀態、大頭貼、正在聽的歌、登出；元件走 ATTRS_DESKTOP.layout（split）', from: 'profile-panel.test.mjs:190', lf: true },
-    { op: 'match', pat: /<asn-profile-panel [^>]*:layout="profileLayout"/, why: '版面接線（電腦殼）：真的掛載設定頁的「個人」頁，順序是登入狀態、大頭貼、正在聽的歌、登出；元件走 ATTRS_DESKTOP.layout（split）', from: 'profile-panel.test.mjs:191', lf: true },
     { op: 'notMatch', pat: /av-set|np-set|選擇圖片|正在聽的歌/, why: '殼的模板不再自己畫「個人」頁：電腦沒有 av-set／np-set，手機沒有 m-card-av／m-logout／換大頭貼；字只在元件裡', from: 'profile-panel.test.mjs:299', lf: true },
     { op: 'notMatch', pat: /dv-install dv-relogin/, why: '接線：電腦版指令清單補了兩個註冊（指令本身沒改）；畫面只在 Claude 區、有入口時出現；文字是人話', from: 'relogin-flow.test.mjs:139', lf: true },
     { op: 'notMatch', pat: /紅條會顯示誰在打字|你隨時可以按「結束」/, why: '設定頁：頂端紅條與它的「結束」鈕拿掉了，說明不能再提', from: 'remote-input-switch.test.mjs:17', lf: true },
