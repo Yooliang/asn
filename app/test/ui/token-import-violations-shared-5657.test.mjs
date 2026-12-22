@@ -8,7 +8,7 @@ import { boundNames, lexJs, makeImportViolations } from '../helpers/js-import-gu
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
 
-test('#5657 makeImportViolations 共用出口：與已遷九支守門（font 四支、radius 四支、spacing voice-screen）原本地定義等價以上、ownDefs 嚴格判定不弱化', () => {
+test('#5657 makeImportViolations 共用出口：與已遷十三支守門（font 八支、radius 四支、spacing voice-screen）原本地定義等價以上、ownDefs 嚴格判定不弱化', () => {
   const exact = "import { boundNames, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'"
   const check = makeImportViolations([exact], ['boundNames', 'makeImportViolations'])
   assert.deepEqual(check(exact + '\nconst x = 1\n'), [])
@@ -26,6 +26,12 @@ test('#5657 makeImportViolations 共用出口：與已遷九支守門（font 四
   assert.deepEqual(own(exact + '\nconst sheetLoaded = (pg, html, want) => true\nconst f = sheetLoaded => sheetLoaded\n'), ['local redefinition: sheetLoaded'])
   assert.deepEqual(own(exact + '\nconst sheetLoaded = (pg, html, want) => true\nconst f = () => { const sheetLoaded = evil }\n'), ['local redefinition: sheetLoaded'])
   assert.deepEqual(own(exact + '\nconst sheetLoaded = (pg, html, want) => { const sheetLoaded = evil }\n'), ['local redefinition: sheetLoaded'])
+  const readOwn = makeImportViolations([exact], ['read'], { read: "const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), read = rel =>" })
+  const rootLine = "const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), read = rel => rel\n"
+  assert.deepEqual(readOwn(exact + '\n' + rootLine), [])
+  assert.deepEqual(readOwn(exact + '\n' + rootLine + 'read = evil\n'), ['local redefinition: read'])
+  assert.deepEqual(own(exact + '\nconst sheetLoaded = (pg, html, want) => true\n++sheetLoaded\n'), ['local redefinition: sheetLoaded'])
+  assert.deepEqual(own(exact + '\nconst sheetLoaded = (pg, html, want) => true\nconst s = `\nconst sheetLoaded = (pg, html, want) => x\n`\n'), ['local redefinition: sheetLoaded'])
   const voiceOwn = makeImportViolations([exact], ['referencesVoiceScreen'], { referencesVoiceScreen: 'const referencesVoiceScreen = (page, html) =>' })
   assert.deepEqual(voiceOwn(exact + '\nconst referencesVoiceScreen = (page, html) => true\n'), [])
   assert.deepEqual(voiceOwn(exact + '\nconst referencesVoiceScreen = (page, html) => true\nconst referencesVoiceScreen = evil\n'), ['local redefinition: referencesVoiceScreen'])
@@ -35,16 +41,10 @@ test('#5657 makeImportViolations 共用出口：與已遷九支守門（font 四
   assert.deepEqual(voiceOwn(exact + '\nconst referencesVoiceScreen = (page, html) => true\nconst f = () => { const referencesVoiceScreen = evil }\n'), ['local redefinition: referencesVoiceScreen'])
   assert.deepEqual(voiceOwn(exact + '\nconst referencesVoiceScreen = (page, html) => true\n++referencesVoiceScreen\n'), ['local redefinition: referencesVoiceScreen'])
   assert.deepEqual(voiceOwn(exact + '\nconst referencesVoiceScreen = (page, html) => true\nconst s = `\nconst referencesVoiceScreen = (page, html) => x\n`\n'), ['local redefinition: referencesVoiceScreen'])
-  const readOwn = makeImportViolations([exact], ['read'], { read: "const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), read = rel =>" })
-  const rootLine = "const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), read = rel => rel\n"
-  assert.deepEqual(readOwn(exact + '\n' + rootLine), [])
-  assert.deepEqual(readOwn(exact + '\n' + rootLine + 'read = evil\n'), ['local redefinition: read'])
-  assert.deepEqual(own(exact + '\nconst sheetLoaded = (pg, html, want) => true\n++sheetLoaded\n'), ['local redefinition: sheetLoaded'])
-  assert.deepEqual(own(exact + '\nconst sheetLoaded = (pg, html, want) => true\nconst s = `\nconst sheetLoaded = (pg, html, want) => x\n`\n'), ['local redefinition: sheetLoaded'])
 })
 
-test('#5657 已遷九支守門走共用 makeImportViolations、本地定義不再存在', () => {
-  for (const guard of ['token-font-chat-media-2105', 'token-font-mobile-css-2105', 'token-font-mobile-page-2105', 'token-font-update-panel-2105', 'token-radius-choice-card-2105', 'token-radius-group-2105', 'token-radius-launch-stage-2105', 'token-radius-shared-look-2105', 'token-spacing-voice-screen-2105']) {
+test('#5657 已遷十三支守門走共用 makeImportViolations、本地定義不再存在', () => {
+  for (const guard of ['token-font-chat-media-2105', 'token-font-mobile-css-2105', 'token-font-mobile-page-2105', 'token-font-update-panel-2105', 'token-font-parts-2105', 'token-font-relogin-drawer-2105', 'token-font-shared-look-2105', 'token-font-skin-common-2105', 'token-radius-choice-card-2105', 'token-radius-group-2105', 'token-radius-launch-stage-2105', 'token-radius-shared-look-2105', 'token-spacing-voice-screen-2105']) {
     const source = fs.readFileSync(path.join(here, guard + '.test.mjs'), 'utf8')
     const lines = splitLines(source)
     const importLine = lines.find(line => /^import \{[^}]*\bmakeImportViolations(?!\s+as\b)[^}]*\} from '\.\.\/helpers\/js-import-guard-2105\.mjs'$/.test(line))
