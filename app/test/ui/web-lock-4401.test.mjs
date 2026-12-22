@@ -43,6 +43,16 @@ test('#4401 「個人」頁的正在聽的歌：鎖住時開關灰掉、說明�
   } finally { m.unmount() }
 })
 
+test('#5855 「個人」頁按正在聽的歌的開關：設定頁送出 now-playing 指令與新值，不是 notify', async () => {
+  const m = mountComponent(SettingsPanel, { st: ST, catKey: 'me', meAv: 'data:x', profileApi: authApi }, DOC)
+  try {
+    await waitFor(() => switchOf(m, NOW_PLAYING_TEXT.label), { what: '個人頁載入完' })
+    m.clearEmitted()
+    await m.trigger(switchOf(m, NOW_PLAYING_TEXT.label), 'click')
+    assert.deepEqual(m.emitted('act'), [['now-playing', false]])
+  } finally { m.unmount() }
+})
+
 test('#4401 「個人」頁的正在聽的歌：沒鎖時照舊可按、說明照舊', async () => {
   const m = mountComponent(SettingsPanel, { st: ST, catKey: 'me', meAv: 'data:x', profileApi: authApi }, DOC)
   try {
