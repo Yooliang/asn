@@ -21,15 +21,15 @@ const stateNames = STATE_CATS.flatMap(c => STATES.filter(st => !(`${c}:${st}` in
 const NARROW_W = 360
 const narrowNames = SETTING_CATS.flatMap(c => SKINS.map(k => `list-set-narrow-${c.key}-${k}`))
 
-test('分類來源：電腦 12 類、清單頁手機版 10 類、手機的類都在電腦那份裡（來源改了這支要跟著看）', () => {
-  assert.equal(SETTING_CATS.length, 12)
+test('分類來源：電腦 11 類、清單頁手機版 10 類、手機的類都在電腦那份裡（來源改了這支要跟著看）', () => {
+  assert.equal(SETTING_CATS.length, 11)
   assert.equal(PHONE_KEYS.length, 10)
   for (const k of PHONE_KEYS) assert.ok(deskHas(k), `手機的 ${k} 電腦那份沒有`)
   for (const k of [...PHONE_360, ...STATE_CATS]) assert.ok(PHONE_KEYS.includes(k), `${k} 不是手機的設定類`)
 })
 
-test('覆蓋清單：每一類 × 三套外觀（電腦 900、手機 412）、手機五類再加 360（#5998 起電腦 12 類、手機 10 類），都在 SCENARIOS 裡；手機的跑清單頁窄版、用手機模擬', () => {
-  assert.equal(deskNames.length, 36)
+test('覆蓋清單：每一類 × 三套外觀（電腦 900、手機 412）、手機五類再加 360（#5998 起電腦 11 類、手機 10 類），都在 SCENARIOS 裡；手機的跑清單頁窄版、用手機模擬', () => {
+  assert.equal(deskNames.length, 33)
   assert.equal(phoneNames.length, 30)
   assert.equal(phone360.length, 5)
   const missing = [...deskNames, ...phoneNames, ...phone360].filter(n => !byName.has(n))
@@ -39,8 +39,8 @@ test('覆蓋清單：每一類 × 三套外觀（電腦 900、手機 412）、�
   for (const n of phone360) { const s = byName.get(n); assert.equal(s.page, 'pages/list/list.html', n); assert.equal(s.width, 360, n); assert.equal(s.phone, true, n); assert.equal(s.state.skin ?? 'aero', 'aero', n) }
 })
 
-test('電腦窄版：每一類 × 三套外觀共 36 個，360 寬、整合模式、帶窄版探測；外觀取自名稱最後一段；不跟 900 寬的情境混用名稱', () => {
-  assert.equal(narrowNames.length, 36)
+test('電腦窄版：每一類 × 三套外觀共 33 個，360 寬、整合模式、帶窄版探測；外觀取自名稱最後一段；不跟 900 寬的情境混用名稱', () => {
+  assert.equal(narrowNames.length, 33)
   const missing = narrowNames.filter(n => !byName.has(n))
   assert.deepEqual(missing, [], `少了這些電腦窄版設定情境：${missing.join('、')}`)
   for (const n of narrowNames) {
