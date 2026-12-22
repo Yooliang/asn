@@ -181,8 +181,6 @@ html.toast-page,html.toast-page body{background:transparent}
 :root[data-input="touch"]:not([data-skin="line"]) .shell.narrow-frame .nsw-pg[data-page="partners"] .buddy .dp.xs{width:38px;height:38px}
 :root[data-input="touch"]:not([data-skin="line"]) .shell.narrow-frame .nsw-pg[data-page="partners"] .buddy .dp.xs>span{font-size:var(--fs-4)}
 :root[data-input="touch"][data-skin="modern"] .shell.narrow-frame .nsw-pg[data-page="partners"] .buddy .dp.xs{width:44px;height:44px}
-.av-set{display:flex;flex-direction:column;gap:6px}
-.av-row{display:flex;gap:var(--sp-3);align-items:center}
 .av-btns{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
 
 .me-av{position:relative;flex:none}

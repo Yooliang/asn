@@ -308,7 +308,7 @@ export default {
     { op: 'notMatch', pat: /claudeModAuto|自動安裝或更新 Claude 外掛/, why: '設定頁：Claude 外掛區塊沒有打勾框、打勾框的指令與設定都拿掉了', from: 'mod-line.test.mjs:52' },
     { op: 'has', pat: 'label="允許我的其他設備替這台開新夥伴"', why: '手機的說明用設定裡真正的字', from: 'new-computer-guide.test.mjs:126' },
     { op: 'match', pat: /notifyLayout = panelLayout/, why: '版面接線：電腦殼真的掛載，「提醒與聲音」畫成 split（is-split）', from: 'notify-panel.test.mjs:136', lf: true },
-    { op: 'match', pat: /notifyItems\(caps, \{ nowPlaying: narrowNowPlayingInNotify\(panelLayout\.value, \{ phone: props\.phone \}\) \}\)/, why: '版面接線：電腦殼真的掛載，「提醒與聲音」畫成 split（is-split）', from: 'notify-panel.test.mjs:137', lf: true },
+    { op: 'match', pat: /notifyItems\(caps, \{ nowPlaying: true, locked: props\.webLock \}\)/, why: '版面接線：電腦殼真的掛載，「提醒與聲音」畫成 split（is-split）', from: 'notify-panel.test.mjs:137', lf: true },
     { op: 'match', pat: /<asn-notify-panel [^>]*:layout="notifyLayout"/, why: '版面接線：電腦殼真的掛載，「提醒與聲音」畫成 split（is-split）', from: 'notify-panel.test.mjs:138', lf: true },
     { op: 'match', pat: /const peerBlockedLayout = 'split'/, why: '前提：電腦的重新接受走確認框，所以電腦殼（含窄版）一律 split；手機 stack 是就地確認，只有手機殼傳 stack', from: 'peer-blocks.test.mjs:57', lf: true },
     { op: 'match', pat: /<asn-peer-blocked v-if="curBlocked && curKnown" :layout="peerBlockedLayout"/, why: '前提：兩個殼都用這幾個元件，版面取自 platform-attrs（電腦 split、手機 stack），沒有再自己刻', from: 'peer-blocks.test.mjs:60', lf: true },

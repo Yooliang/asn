@@ -1,14 +1,8 @@
-// 「個人」頁共用元件 AsnProfilePanel（#1763 C5，U7）：電腦（split）與手機（stack）用同一個元件，畫面只搬不改。
-// 守門：三張能力表（平台屬性）× 三套外觀都渲染得出來；兩種版面的字與順序照搬家前；事件送對（大頭貼、名字、登出、正在聽的歌）；
-// 兩個殼真的掛載確認版面（電腦 is-split 那一版：登入、大頭貼、正在聽的歌、登出的順序；手機 stack）；
-// 名字錯誤訊息、登出二次確認的接線照舊；AI 互相叫醒上限已拿掉（#3539），兩種版面都沒有那一欄（點了要呼叫原本的函式）；舊的畫面已從殼的模板拿掉。
-// tauri.mjs 在載入時就把 __TAURI__ 抓起來，所以要先放假的、再動態載入設定頁；node --test 每支測試檔各自一個行程。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { waitFor } from '../helpers/wait-for.mjs'
-import { ATTRS_DESKTOP, ATTRS_ANDROID, ATTRS_WEB } from '../../ui/shells/platform-attrs.mjs'
 
 const calls = []
 globalThis.__TAURI__ = {
@@ -23,64 +17,29 @@ globalThis.__TAURI__ = {
     },
   },
 }
-const { checkName } = await import('../../ui/lib/onboard/onboard.mjs')
-const { LOGOUT_CANCEL_LABEL, LOGOUT_ONLY_LABEL, LOGOUT_STOP_LABEL } = await import('../../ui/lib/account/login.mjs')
 const { AsnProfilePanel } = await import('../../ui/parts/profile-panel.mjs')
 const { SettingsPanel } = await import('../../ui/lib/settings/settings-panel.mjs')
+const { authApi } = await import('../../ui/lib/core/tauri.mjs')
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const PLATFORMS = [['desktop', ATTRS_DESKTOP], ['android', ATTRS_ANDROID], ['web', ATTRS_WEB]]
+const PLATFORMS = [['desktop'], ['android'], ['web']]
 const SKINS = ['aero', 'modern', 'line']
-// 輸入框的 v-model 在更新時會問「根節點是不是 Document」；測試環境的全域沒有 Document（共用的掛載工具沒放），不補的話 Vue 在更新輸入框時丟 ReferenceError 被吞掉、只留一堆 stderr
 const DOC = { globals: { Document: class FakeDocument {} } }
-const STACK_PROPS ={ layout: 'stack', meAv: 'data:x', status: 'online', name: '小明', nameDraft: '小明', accountText: '已登入：a@example.com', statusValue: 'online', statusOptions: { online: '線上', busy: '忙碌' }, psm: '' }
+const STACK_PROPS = { meAv: 'data:x', status: 'online', name: '小明', nameDraft: '小明', accountText: '已登入：a@example.com', statusValue: 'online', statusOptions: { online: '線上', busy: '忙碌' }, psm: '' }
 
-// ---- 渲染：三份平台屬性 × 三套外觀 ----
-for (const [pname, attrs] of PLATFORMS) {
+for (const [pname] of PLATFORMS) {
   for (const skin of SKINS) {
-    test(`AsnProfilePanel 在 ${pname} × ${skin} 都能渲染；版面跟著殼的 layout`, () => {
-      const m = mountComponent(AsnProfilePanel, { ...STACK_PROPS, layout: attrs.layout })
+    test(`AsnProfilePanel 在 ${pname} × ${skin} 都能渲染，三個平台同一份卡片版面`, () => {
+      const m = mountComponent(AsnProfilePanel, { ...STACK_PROPS })
       try {
         m.document.documentElement.setAttribute('data-skin', skin)
         assert.ok(m.container.textContent.length > 0)
-        if (attrs.layout === 'stack') {
-          assert.ok(m.find('.m-card.m-card-av') && m.find('.m-card.m-form') && m.find('.m-logout'))
-          assertNoEl(m, '.av-set')
-        } else {
-          assert.ok(m.find('.av-set') && m.find('.np-set'))
-          assertNoEl(m, '.m-card')
-        }
+        assert.ok(m.find('.m-card.m-card-av') && m.find('.m-card.m-form') && m.find('.m-logout'))
+        assertNoEl(m, '.av-set')
       } finally { m.unmount() }
     })
   }
 }
-
-test('電腦版面（split）：大頭貼 → 正在聽的歌，登入與登出由殼放進插槽；字與按鈕照搬家前', async () => {
-  const Host = { components: { AsnProfilePanel }, template: `<asn-profile-panel layout="split" me-av="data:x" status="busy" :has-upload="true" av-msg=""><template #login><i id="L"></i></template><template #logout><i id="O"></i></template></asn-profile-panel>` }
-  const m = mountComponent(Host)
-  try {
-    const kids = [...m.container.firstElementChild.parentElement.children].map(e => e.id || e.className)
-    assert.deepEqual(kids.filter(Boolean), ['L', 'av-set', 'np-set', 'O'], '順序：登入、大頭貼、正在聽的歌、登出')
-    assert.equal(m.find('.av-set > b').textContent, '大頭貼')
-    assert.ok(m.find('.dp.st-busy'), '外框顏色跟狀態')
-    assert.equal(m.find('.dp img').getAttribute('alt'), '我的大頭貼')
-    assert.deepEqual(m.findAll('.av-btns button').map(b => b.textContent.trim()), ['選擇圖片…', '移除，改回自動產生'])
-    assert.equal(m.find('.av-set > small').textContent, '目前用的是這台設備上傳的大頭貼。')
-    assert.equal(m.find('.np-set > b').textContent, '正在聽的歌')
-    assert.equal(m.find('.np-set [role="switch"]').textContent, '顯示正在聽的歌')
-    assert.equal(m.find('.np-set [role="switch"]').getAttribute('aria-label'), '顯示正在聽的歌')
-  } finally { m.unmount() }
-  const m2 = mountComponent(AsnProfilePanel, { layout: 'split' })
-  try {
-    assert.equal(m2.find('.av-set > small').textContent, '目前用的是自動產生的大頭貼。')
-    assert.equal(m2.findAll('.av-btns button')[1].disabled, true, '沒有上傳過就不能移除')
-  } finally { m2.unmount() }
-  const m3 = mountComponent(AsnProfilePanel, { layout: 'split', avBusy: true, hasUpload: true, avMsg: '上傳好了' })
-  try {
-    assert.equal(m3.find('.av-set > small').textContent, '上傳好了')
-    assert.ok(m3.findAll('.av-btns button').every(b => b.disabled), '上傳中兩顆都變灰')
-  } finally { m3.unmount() }
-})
 
 test('手機版面（stack）：大頭貼卡 → 名字與帳號卡 → 狀態與個人訊息卡 → 登出；字照搬家前，沒有叫醒上限（#3539）', () => {
   const m = mountComponent(AsnProfilePanel, { ...STACK_PROPS, hasUpload: true, avMsg: '好了', nameErr: '名字不能是空的' })
@@ -112,19 +71,7 @@ test('手機版面（stack）：大頭貼卡 → 名字與帳號卡 → 狀態�
   } finally { n.unmount() }
 })
 
-test('事件送對：大頭貼選檔原封送出、移除、正在聽的歌開關帶切換值、名字改完送 commit、登出', async () => {
-  const d = mountComponent(AsnProfilePanel, { layout: 'split', hasUpload: true, nowPlaying: false })
-  try {
-    assert.equal(d.findAll('.np-set input[type="checkbox"]').length, 0, '不再用勾選框（#2718）')
-    assert.equal(d.find('.np-set [role="switch"]').getAttribute('aria-checked'), 'false')
-    await d.trigger(d.find('.np-set [role="switch"]'), 'click')
-    assert.deepEqual(d.emitted('now-playing'), [[true]])
-    await d.trigger(d.findByText('移除，改回自動產生'), 'click')
-    assert.equal(d.emitted('remove-avatar').length, 1)
-    await d.trigger(d.find('input[type="file"]'), 'change')
-    assert.equal(d.emitted('pick-avatar').length, 1)
-    assert.equal(d.emitted('pick-avatar')[0][0].type, 'change', '把 change 事件原封送出，裁切與上傳流程留在殼')
-  } finally { d.unmount() }
+test('事件送對：大頭貼選檔原封送出、移除、名字改完送 commit、登出', async () => {
   const s = mountComponent(AsnProfilePanel, { ...STACK_PROPS, hasUpload: true }, DOC)
   try {
     await s.trigger(s.find('.m-link'), 'click')
@@ -154,64 +101,25 @@ test('手機的輸入框仍是 v-model：元素上不會多出 HTML 的 value／
   } finally { m.unmount() }
 })
 
-// ---- 殼的接線：電腦 ----
-test('版面接線（電腦殼）：真的掛載設定頁的「個人」頁，順序是登入狀態、大頭貼、正在聽的歌、登出；元件走 ATTRS_DESKTOP.layout（split）', async () => {
+test('版面接線（電腦殼）：真的掛載設定頁的「個人」頁，畫的是同一份卡片版面；沒有舊的電腦版區塊，也沒有自己的正在聽的歌開關', async () => {
   calls.length = 0
-  const st = { status: 'online', avBusy: false, hasUpload: false, avMsg: '', nowPlaying: { on: true } }
-  const m = mountComponent(SettingsPanel, { st, catKey: 'me', meAv: 'data:x' }, DOC)
+  const st = { status: 'online', avBusy: false, hasUpload: true, avMsg: '', nowPlaying: { on: true } }
+  const m = mountComponent(SettingsPanel, { st, catKey: 'me', meAv: 'data:x', profileApi: authApi }, DOC)
   try {
-    await waitFor(() => m.find('.logout-set button') && m.find('.login-name'), { what: '登入與登出區塊都載入完' })
-    const kids = [...m.find('.settings').children].map(e => e.className)
-    assert.deepEqual(kids.filter(c => /login-set|av-set|np-set|logout-set/.test(c)), ['set-card login-set', 'av-set', 'np-set', 'logout-set'])
-    assertNoEl(m, '.m-card')
-    assert.equal(m.find('.np-set [role="switch"]').getAttribute('aria-checked'), 'true')
-    await m.trigger(m.find('.np-set [role="switch"]'), 'click')
-    assert.deepEqual(m.emitted('act').at(-1), ['now-playing', false])
-    await m.trigger(m.findByText('移除，改回自動產生'), 'click')
-    assert.equal(m.emitted('act').some(a => a[0] === 'avatar-remove'), false)
-  } finally { m.unmount() }
-  const m2 = mountComponent(SettingsPanel, { st: { ...st, hasUpload: true }, catKey: 'me', meAv: 'data:x' }, DOC)
-  try {
-    await waitFor(() => m2.find('.logout-set button') && m2.find('.login-name'), { what: '登入與登出區塊都載入完' })
-    await m2.trigger(m2.findByText('移除，改回自動產生'), 'click')
-    assert.deepEqual(m2.emitted('act').at(-1), ['avatar-remove', undefined])
-    await m2.trigger(m2.find('input[type="file"]'), 'change')   // 沒選檔：不送 avatar-file
-    assert.equal(m2.emitted('avatar-file').length, 0)
-  } finally { m2.unmount() }
-})
-
-test('名字錯誤訊息、登出二次確認、沒有叫醒上限：電腦殼的接線照舊（呼叫原本的函式與指令）', async () => {
-  calls.length = 0
-  const m = mountComponent(SettingsPanel, { st: { status: 'online' }, catKey: 'me', meAv: 'data:x' }, DOC)
-  try {
-    const nameInput = await waitFor(() => m.find('input[aria-label="帳號名稱"]'), { what: '登入後出現名字框' })
-    // 名字：空白被 checkName 擋下，錯誤訊息一字不差、不呼叫後端
-    await m.trigger(nameInput, 'input', { value: '   ' })
-    await m.trigger(m.findAll('.login-name-row button')[0], 'click')
-    assert.ok(m.findAll('small[role="status"]').some(s => s.textContent === checkName('   ').error))
-    assert.equal(calls.some(([c]) => c === 'auth_account_name_set'), false)
-    await m.trigger(nameInput, 'input', { value: ' 新名字 ' })
-    await m.trigger(m.findAll('.login-name-row button')[0], 'click')
-    await waitFor(() => calls.some(([c, a]) => c === 'auth_account_name_set' && a.name === '新名字'), { what: '存好名字（去掉前後空白）' })
-    assertNoEl(m, 'input[aria-label="AI 之間互相叫醒的上限"]', '叫醒上限已拿掉（#3539）')
-    assert.equal(m.findAll('.login-name-row button').length, 1, '登入區只剩名字的儲存鈕')
-    assert.equal(calls.some(([c]) => c.startsWith('auth_ai_wake_limit')), false, '不再讀寫叫醒上限')
-    // 登出：先出確認框，取消不呼叫後端，選「只登出」送 stop=false
-    const out = await waitFor(() => m.findAll('.logout-set button').find(b => b.textContent.trim() === '登出'), { what: '登出鈕' })
-    await m.trigger(out, 'click')
-    const ask = m.find('[role=alertdialog][aria-label="確認登出"]')
-    assert.ok(ask, '先出二次確認')
-    assert.deepEqual(m.findAll('button', ask).map(b => b.textContent.trim()), [LOGOUT_CANCEL_LABEL, LOGOUT_ONLY_LABEL, LOGOUT_STOP_LABEL])
-    await m.trigger(m.findByText(LOGOUT_CANCEL_LABEL, 'button', ask), 'click')
-    assert.equal(calls.some(([c]) => c === 'auth_logout'), false, '取消不登出')
-    await m.trigger(await waitFor(() => m.findAll('.logout-set button').find(b => b.textContent.trim() === '登出')), 'click')
-    await m.trigger(m.findByText(LOGOUT_ONLY_LABEL, 'button', m.find('[role=alertdialog]')), 'click')
-    assert.ok(calls.some(([c, a]) => c === 'auth_logout' && a.stop === false))
+    await waitFor(() => m.find('.m-card-av') && m.find('.m-logout button'), { what: '個人頁載入完' })
+    for (const sel of ['.av-set', '.np-set']) assertNoEl(m, sel)
+    assertNoEl(m, '[role="switch"]', '個人頁沒有開關，正在聽的歌在「提醒與聲音」')
+    await m.trigger(m.find('.m-link'), 'click')
+    assert.deepEqual(m.emitted('act').at(-1), ['avatar-remove', undefined])
+    await m.trigger(m.find('input[type="file"]'), 'change')
+    assert.equal(m.emitted('avatar-file').length, 0)
   } finally { m.unmount() }
 })
 
-test('殼的模板不再自己畫「個人」頁：電腦沒有 av-set／np-set，手機沒有 m-card-av／m-logout／換大頭貼；字只在元件裡', () => {
+test('殼的模板不再自己畫「個人」頁：沒有 asn-profile-panel 的第二份，元件裡也沒有電腦版的區塊；字只在元件裡', () => {
   const panel = read('../../ui/lib/settings/settings-panel.mjs')
   const comp = read('../../ui/parts/profile-panel.mjs')
-  for (const s of ['av-set', 'np-set', 'm-card-av', 'm-logout', '點一下換大頭貼', '個人訊息']) assert.ok(comp.includes(s), `元件缺 ${s}`)
+  assert.ok(!panel.includes('<asn-profile-panel'))
+  for (const s of ['av-set', 'np-set', '選擇圖片', 'v-if="!stack"']) assert.ok(!comp.includes(s), `元件還留著 ${s}`)
+  for (const s of ['m-card-av', 'm-logout', '點一下換大頭貼', '個人訊息']) assert.ok(comp.includes(s), `元件缺 ${s}`)
 })

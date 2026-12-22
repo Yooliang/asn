@@ -27,7 +27,7 @@ const mountedUpdateButtons = () => {
 
 // 「個人」頁搬進共用元件（#1763 C5）：m.html 裡原本的 1 顆按鈕（登出）現在在 parts/profile-panel.mjs 的手機版面；
 // 大頭貼那兩顆（換大頭貼、改回自動產生）本來就是原生 <button>（m-av-big、m-link），不是共用按鈕，不算。
-const mountedProfileButtons = () => { const m = mountComponent(AsnProfilePanel, { layout: 'stack', hasUpload: true }); try { return m.findAll('button.asn-btn').length } finally { m.unmount() } }
+const mountedProfileButtons = () => { const m = mountComponent(AsnProfilePanel, { hasUpload: true }); try { return m.findAll('button.asn-btn').length } finally { m.unmount() } }
 
 test('#2105 手機設定頁：切得到那一段，沒有 m-btn、沒有裸 <button class="m-btn">', () => {
   assert.ok(SET.includes('panel-set') && SET.length > 3000, '有取到設定頁那一段')
@@ -40,16 +40,16 @@ test('#2105 手機設定頁：切得到那一段，沒有 m-btn、沒有裸 <but
 
 test('#2105 手機設定頁：登出與撤銷是危險鈕，其他不是；文字沒被改', () => {
   // 登出鈕搬進 AsnProfilePanel（#1763 C5）：改成真的掛載看畫出來的鈕是危險鈕、文字是「登出」、按了送 logout、登出中變灰；殼把 doLogout 接給 logout
-  const mp = mountComponent(AsnProfilePanel, { layout: 'stack' })
+  const mp = mountComponent(AsnProfilePanel, {})
   try {
     const out = mp.findAll('button.asn-btn')[0]
     assert.ok(out.className.includes('st-danger'), '登出是危險鈕')
     assert.equal(out.textContent.trim(), '登出')
     assert.equal(out.disabled, false)
   } finally { mp.unmount() }
-  const ml = mountComponent(AsnProfilePanel, { layout: 'stack', loggingOut: true })
+  const ml = mountComponent(AsnProfilePanel, { loggingOut: true })
   try { assert.equal(ml.findAll('button.asn-btn')[0].disabled, true, '登出中變灰') } finally { ml.unmount() }
-  assert.match(NARROW_PROFILE, /<asn-profile-panel :layout="LAYOUT"/)
+  assert.match(NARROW_PROFILE, /<asn-profile-panel :av-self=/)
   assert.match(NARROW_PROFILE, /<template #logout><div class="m-logout"><logout-panel [^>]*><\/logout-panel><\/div><\/template>/)
 })
 
