@@ -38,11 +38,11 @@ pub const NO_REMOTE_PROFILE: &str = "沒有可以從遠端開啟的設定（目�
 
 pub const NO_CWD: &str = "工作資料夾白名單是空的";
 
-pub const CLOSED_NO_CONSENT: &str = "到那台的 設定 → 視窗與系統匣，勾「允許我的其他設備替這台開新夥伴」";
+pub const CLOSED_NO_CONSENT: &str = "到那台的 設定 → 安全性，勾「允許我的其他設備替這台開新夥伴」";
 
 pub const CLOSED_NO_PROFILE: &str = "那台還找不到 Claude，裝好後約一分鐘會自動更新";
 
-pub const CLOSED_NO_CWD: &str = "到那台的 設定 → 啟動設定，在「可以開新夥伴的資料夾」加上資料夾";
+pub const CLOSED_NO_CWD: &str = "到那台的 設定 → 安全性，在「可以開新夥伴的資料夾」加上資料夾";
 
 /// 沒有視窗版（asn-bridge）沒有設定頁：同一個原因換成在那台能做的事（#2863 3c）。前端 CLOSED_REASONS 要逐字相同
 pub const HEADLESS_CLOSED_NO_CONSENT: &str = "到那台執行 asn-bridge remote on";

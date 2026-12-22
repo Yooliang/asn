@@ -3,7 +3,7 @@
 // node 與瀏覽器都能跑，不碰 DOM、不碰 Tauri。給人看的文字純繁體中文，不顯示節點代號與夥伴 ID。
 import { NAME_RE, NAME_RULE_ERR } from '../mobile/mobile-launch.mjs'
 import { isProcessEntry, isRelayRoom } from '../roster/roster.mjs'
-import { closedReasonOf } from './partner-launch-ui.mjs'
+import { closedReasonOf, modernPageNames } from './partner-launch-ui.mjs'
 import { TERM_STATE_TEXT } from '../term/term-entry.mjs'
 import { DETAIL_TEXT } from './partner-status.mjs'
 import { sameAsCurrentName } from '../partner-id.mjs'
@@ -31,9 +31,9 @@ export const QUEUE_GIVE_UP_MS = 15 * 60 * 1000
 export const HANDOVER_GIVE_UP_MS = 3 * 60 * 60 * 1000 + 10 * 60 * 1000
 
 export const CLOSED_REASONS = Object.freeze({
-  noConsent: '到那台的 設定 → 視窗與系統匣，勾「允許我的其他設備替這台開新夥伴」',
+  noConsent: '到那台的 設定 → 安全性，勾「允許我的其他設備替這台開新夥伴」',
   noProfile: '那台還找不到 Claude，裝好後約一分鐘會自動更新',
-  noCwd: '到那台的 設定 → 啟動設定，在「可以開新夥伴的資料夾」加上資料夾',
+  noCwd: '到那台的 設定 → 安全性，在「可以開新夥伴的資料夾」加上資料夾',
   headlessNoConsent: '到那台執行 asn-bridge remote on',
   headlessNoCwd: '到那台進要用的資料夾執行一次 claude 並按信任，約一分鐘後會自動更新',
   inboxMode: '收件匣模式不提供遠端管理，請改用 asn-bridge run',
@@ -44,7 +44,7 @@ export const REASON = {
   unknown: '還沒查到這台電腦的設定，請稍後再試',
   checking: '查詢中，請稍候…',
   offline: '這台電腦或這個視窗不在線',
-  closed: '這台電腦沒有開放遠端管理（要到電腦的 設定 → 視窗與系統匣，勾「允許我的其他設備替這台開新夥伴」）',
+  closed: '這台電腦沒有開放遠端管理（要到電腦的 設定 → 安全性，勾「允許我的其他設備替這台開新夥伴」）',
   deviceOffline: '電腦現在不在線，叫不醒（要讓電腦的 ASN 開著）',
   notClaude: '這位夥伴用的引擎還不能喚醒',
   unsupported: '電腦端或 ASN 服務還不支援，請先更新',
@@ -257,7 +257,7 @@ export const isInboxMachine = machine => typeof machine?.launch_closed_reason ==
 
 /** 那台沒開放遠端管理時的說明：認得的原因句照用；別的文字加前綴；沒帶（舊電腦）就是泛用說法 */
 export function closedWhy(machine) {
-  const r = typeof machine?.launch_closed_reason === 'string' ? machine.launch_closed_reason.trim() : ''
+  const r = typeof machine?.launch_closed_reason === 'string' ? modernPageNames(machine.launch_closed_reason.trim()) : ''
   if (!r) return REASON.closed
   if (Object.values(CLOSED_REASONS).includes(r)) return r
   return closedReasonOf(machine, REASON.closed)

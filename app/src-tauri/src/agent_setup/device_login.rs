@@ -318,7 +318,7 @@ impl DeviceEngine for Grok {
 }
 
 /// agy 沒有登入子命令，只能在那台電腦前操作畫面登入（不自動送鍵）
-pub const AGY_LOGIN_HINT: &str = "Gemini 要在那台電腦前登入：打開 ASN →設定→啟動設定→登入 Gemini。";
+pub const AGY_LOGIN_HINT: &str = "Gemini 要在那台電腦前登入，這裡無法代登入；登入後到 ASN →設定→進階設定→Gemini 看登入狀態。";
 
 #[cfg(test)]
 mod tests {
