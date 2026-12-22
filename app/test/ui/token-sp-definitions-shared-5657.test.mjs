@@ -12,11 +12,13 @@ const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
 test('#5657 spDefinitions 共用出口：--sp-1 到 --sp-5 定義逐一列出、值去空白，範圍外不列', () => {
   assert.deepEqual(spDefinitions(':root{--sp-1:4px;--sp-2: 8px ;--sp-6:99px;--xsp-1:1px;--sp-12:1px} .a{--sp-3:12px}'), [{ token: '--sp-1', value: '4px' }, { token: '--sp-2', value: '8px' }, { token: '--sp-3', value: '12px' }])
   assert.deepEqual(spDefinitions('.a{--SP-1:4px}'), [])
+  assert.deepEqual(spDefinitions('.a--sp-1:hover{color:red}'), [])
   assert.deepEqual(spDefinitions(''), [])
 })
 
 test('#5657 spDefinitions 共用出口：註解與字串裡的假定義不算，@property 註冊算、跳脫名還原', () => {
   assert.deepEqual(spDefinitions('/* --sp-1:99px; */ .a{content:"--sp-2:99px";--sp-4:16px}'), [{ token: '--sp-4', value: '16px' }])
+  assert.deepEqual(spDefinitions('/*}--sp-1:9px*/.a{content:"}--sp-2:9px"}'), [])
   assert.deepEqual(spDefinitions('@property --sp-2 { syntax: "<length>"; inherits: false; initial-value: 8px; } @property --fs-1 { initial-value: 12px; }'), [{ token: '--sp-2', value: '8px' }])
   assert.deepEqual(spDefinitions('@property --sp-1 { syntax: "<length>"; } :root{--sp-3:12px}'), [{ token: '--sp-3', value: '12px' }, { token: '--sp-1', value: '' }])
   assert.deepEqual(spDefinitions('@property --sp\\-2{syntax:"*";inherits:false}'), [{ token: '--sp-2', value: '' }])
