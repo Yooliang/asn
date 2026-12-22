@@ -22,6 +22,7 @@ const USAGE: &str = "用法：
   asn room --room-read <群組id|群組名> [--last N | --since SEQ] [--json]
   asn room confirm-request --room <群組> --kind <類別> --summary \"…\"   危險操作前請主持人確認（見 asn room confirm-request --help）
   asn room confirm-status <id> [--peek]                  查主持人有沒有放行
+  asn room card-use --room <群組> --seq <訊息序號> --kind ask|exec   AI 扣受邀者的卡（見 asn room card-use --help）
     --last N     最近 N 則（預設 20，最多 {MAX_LAST}）
     --since SEQ  第 SEQ 則之後的（最多 {MAX_LAST} 則）
     --json       每則一行 JSON（seq/from/from_name/trust/at/mentions/body；後台有給標示時多 from_label：自己帳號的夥伴「夥伴名（設備名）」）
@@ -128,6 +129,17 @@ fn one_line(s: &str, n: usize) -> String {
 
 fn titled<'a>(rooms: &[&'a Value], same: impl Fn(&str) -> bool) -> Vec<&'a Value> {
     rooms.iter().copied().filter(|r| r.get("name").and_then(Value::as_str).is_some_and(|n| same(n))).collect()
+}
+
+pub(super) async fn my_room_id(rl: &crate::relay::Relay, my_key: &str, my_name: &str, want: &str) -> R<String> {
+    let list = rl.api("room_list", None).await.map_err(backend)?;
+    let rooms = list.get("rooms").and_then(Value::as_array).cloned().unwrap_or_default();
+    let mine = |r: &Value| r.get("mine").and_then(Value::as_array).map(|m| m.iter().any(|x| x.get("member").and_then(Value::as_str) == Some(my_key))).unwrap_or(false);
+    let joined: Vec<&Value> = rooms.iter().filter(|r| mine(r)).collect();
+    let Some(room) = pick_room(&joined, want)? else {
+        return Err(Fail::new(3, format!("找不到「{want}」或你（{my_name}）不在這個群組；用 asn room --rooms 看你在的群組")));
+    };
+    Ok(room.get("id").and_then(Value::as_str).unwrap_or("").to_string())
 }
 
 pub(crate) fn pick_room<'a>(rooms: &[&'a Value], want: &str) -> Result<Option<&'a Value>, Fail> {
@@ -259,6 +271,9 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     // 群組裡被別人點名的 AI 做危險操作前，請主持人確認、查放行（見 confirm.rs）
     if let Some(sub) = argv.first().map(String::as_str).filter(|s| matches!(*s, "confirm-request" | "confirm-status")) {
         return super::confirm::main(sub, &argv[1..], env, io).await;
+    }
+    if argv.first().map(String::as_str) == Some("card-use") {
+        return super::card::main(&argv[1..], env, io).await;
     }
     let a = parse_args(argv)?;
     if a.help {
