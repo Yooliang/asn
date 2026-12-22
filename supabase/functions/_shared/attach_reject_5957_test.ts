@@ -57,6 +57,7 @@ Deno.test("#5957 內容不是 webp 被退回：一樣作廢那一筆", async () 
   await logged(async () => { r = await commit(f.deps); });
   assertEquals([r?.status, r?.body.error], [400, "unsupported_type"]);
   assertEquals(rejects(f.calls), [{ p_node: "N", p_id: ID }]);
+  assertEquals(f.order.slice(-2), ["remove", "asn_relay_attach_reject"]);
 });
 
 Deno.test("#5957 乾淨的照片、大小不符：不呼叫作廢（大小不符由後台自己作廢）", async () => {

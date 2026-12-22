@@ -11,7 +11,7 @@ const files = migrationFiles()
 
 test('#5957 靜態：新增一支只給 service_role 的作廢函式，不動既有函式；回復檔整支拿掉', () => {
   assert.equal(files.filter(f => f.startsWith(F.slice(0, 14))).length, 1)
-  assert.equal(files.at(-1) >= F, true)
+  assert.ok(files.includes(F))
   assert.equal(files.filter(f => f < F && /asn_relay_attach_reject/.test(readMigration(f))).length, 0)
   assert.deepEqual([...mig.matchAll(/create or replace function\s+([\w.]+)\s*\(/g)].map(m => m[1]), ['public.asn_relay_attach_reject'])
   assert.match(mig, /security definer\s+set search_path to ''/)
@@ -44,19 +44,22 @@ async function world(apply = true) {
     const keys = Object.keys(args)
     return (await db.query(`select public.${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(', ')}) r`, keys.map(k => args[k]))).rows[0].r
   }
-  const init = (node = N1) => rpc('asn_relay_attach_init', { p_node: node, p_kind: 'image', p_mime: 'image/webp', p_name: 'a.webp', p_bytes: 100, p_width: null, p_height: null, p_thumb: null, p_sha256: null, p_quota_bytes: 1000, p_quota_count: 2 })
+  const init = (node = N1, thumb = null) => rpc('asn_relay_attach_init', { p_node: node, p_kind: 'image', p_mime: 'image/webp', p_name: 'a.webp', p_bytes: 100, p_width: null, p_height: null, p_thumb: thumb, p_sha256: null, p_quota_bytes: 1000, p_quota_count: 2 })
   const reject = (id, node = N1) => rpc('asn_relay_attach_reject', { p_node: node, p_id: id })
   const commit = (id, node = N1) => rpc('asn_relay_attach_commit', { p_node: node, p_id: id, p_bytes: 100, p_mime: 'image/webp' })
   const statusOf = async id => (await db.query('select status from relay.attachments where id = $1', [id])).rows[0].status
-  return { db, rpc, init, reject, commit, statusOf }
+  const thumbOf = async id => (await db.query('select thumb from relay.attachments where id = $1', [id])).rows[0].thumb
+  return { db, rpc, init, reject, commit, statusOf, thumbOf }
 }
 
 const scenarios = {
   async '被退回的那一筆作廢後不再佔額度，下一張照樣能申請'(w) {
-    const a = await w.init(), b = await w.init()
+    const a = await w.init(N1, 'UklGRg=='), b = await w.init()
+    assert.equal(await w.thumbOf(a.id), 'UklGRg==')
     assert.equal((await w.init()).error, 'quota_exceeded')
     assert.deepEqual(await w.reject(a.id), { ok: true })
     assert.equal(await w.statusOf(a.id), 'expired')
+    assert.equal(await w.thumbOf(a.id), null)
     assert.ok((await w.init()).id)
     assert.equal(await w.statusOf(b.id), 'pending')
   },
@@ -68,7 +71,7 @@ const scenarios = {
     assert.deepEqual(await w.reject(b.id), { error: 'not_found' })
     assert.equal(await w.statusOf(b.id), 'ready')
   },
-  async '作廢的那一筆交給清理排程收掉'(w) {
+  async '作廢的那一筆交給清理（attach_sweep）收掉'(w) {
     const a = await w.init()
     await w.reject(a.id)
     const swept = await w.rpc('asn_relay_attach_sweep', { p_limit: 10 })
@@ -80,9 +83,10 @@ for (const [name, run] of Object.entries(scenarios)) {
   test(`#5957 ${name}`, { skip }, async () => run(await world()))
 }
 
-test('#5957 還原驗證：沒有這份 migration 時，被退回的那一筆繼續佔額度，也沒有作廢的函式', { skip }, async () => {
+test('#5957 還原驗證：沒有這份 migration 時，找不到作廢函式，退回的那一筆照舊佔額度', { skip }, async () => {
   const w = await world(false)
-  await w.init(); await w.init()
+  const a = await w.init(); await w.init()
+  assert.equal(await w.statusOf(a.id), 'pending')
   assert.equal((await w.init()).error, 'quota_exceeded')
   await assert.rejects(w.reject('00000000-0000-0000-0000-000000000000'), /asn_relay_attach_reject/)
 })
