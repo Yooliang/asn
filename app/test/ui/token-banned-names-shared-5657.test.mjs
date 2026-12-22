@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { bannedLineOf, bannedNamesOf } from '../helpers/js-import-guard-2105.mjs'
+import { bannedLineOf, bannedNamesOf } from '../helpers/banned-names-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const SELF = 'token-banned-names-shared-5657.test.mjs'
