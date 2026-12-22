@@ -46,6 +46,7 @@ begin
   if p_kind is null or p_kind not in ('ask', 'exec') or p_seq is null or p_seq < 1 then return jsonb_build_object('error', 'bad_request'); end if;
   select m.from_member into v_from from relay.room_messages m where m.room_id = p_room and m.seq = p_seq and not m.is_seed and v_key = any(m.mentions);
   if v_from is null or v_from not like '~u:%' then return jsonb_build_object('error', 'not_found'); end if;
+  perform 1 from relay.rooms r where r.id = p_room for update;
   perform 1 from relay.room_members rm where rm.room_id = p_room and rm.member = v_from for update;
   select l.remaining into v_done from relay.room_card_log l
    where l.room_id = p_room and l.seq = p_seq and l.card = p_kind and l.action = 'use' and l.ai_partner = p_partner_id;

@@ -23,6 +23,12 @@ test('#5897 靜態：版本號沒撞；新表收回權限、開 RLS；函式只�
   assert.ok(down.includes(`drop function if exists ${SIG};`))
   assert.ok(down.includes('drop table if exists relay.room_card_log;'))
   assert.doesNotMatch(code(mig), /p_agent|room_caller_key/, '用夥伴編號認 AI，不用視窗名（#2479）')
+  const body = code(mig)
+  const roomLock = body.indexOf('perform 1 from relay.rooms r where r.id = p_room for update;')
+  const memberLock = body.indexOf('perform 1 from relay.room_members rm where rm.room_id = p_room and rm.member = v_from for update;')
+  const ledger = body.indexOf('select l.remaining into v_done from relay.room_card_log l')
+  assert.ok(roomLock > 0 && memberLock > roomLock, '先鎖群組列再鎖受邀者那一列，跟發言、退群同方向，避免死結')
+  assert.ok(ledger > memberLock, '鎖住受邀者那一列之後才查帳，同時兩次才不會都扣')
   for (const sql of [mig, down]) { assert.match(sql, /^begin;$/m); assert.match(sql, /^commit;$/m); assert.doesNotMatch(sql, /--/) }
 })
 
@@ -30,11 +36,11 @@ const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 const U1 = '11111111-1111-1111-1111-111111111111', U2 = '22222222-2222-2222-2222-222222222222', U3 = '33333333-3333-3333-3333-333333333333'
 const T1 = 'aaaaaaaa-0000-0000-0000-000000000001', T2 = 'aaaaaaaa-0000-0000-0000-000000000002', T3 = 'aaaaaaaa-0000-0000-0000-000000000003'
-const P1 = 'phn7a1', W1 = 'wrk9b2', WEB = 'webu2a', R3 = 'thr5d6'
+const P1 = 'phn7a1', W1 = 'wrk9b2', WEB = 'webu2a', R3 = 'thr5d6', M2 = 'mei4e5'
 const hash = s => createHash('sha256').update(s).digest('hex')
 const INVITEE = `~u:${U2}`
 const AI = `${W1}~網站夥伴`, AI2 = `${W1}~另一位`
-const PID = 'p_' + '1'.repeat(20), PID2 = 'p_' + '2'.repeat(20), PID3 = 'p_' + '3'.repeat(20)
+const PID = 'p_' + '1'.repeat(20), PID2 = 'p_' + '2'.repeat(20), PID3 = 'p_' + '3'.repeat(20), PID4 = 'p_' + '4'.repeat(20)
 
 async function world(sql = mig) {
   const db = track(new PGlite())
@@ -47,12 +53,13 @@ async function world(sql = mig) {
     insert into relay.nodes(id, name, key_hash, bell_topic, role, tenant_id, owner_user, status, machine) values
       ('${P1}', '手機', 'k1', 'bell-p1', 'member', '${T1}', '${U1}', 'active', '手機'),
       ('${W1}', '工作機', 'k2', 'bell-w1', 'member', '${T1}', '${U1}', 'active', '工作機'),
-      ('${R3}', '阿凱的電腦', 'k4', 'bell-r3', 'member', '${T3}', '${U3}', 'active', '電腦');
+      ('${R3}', '阿凱的電腦', 'k4', 'bell-r3', 'member', '${T3}', '${U3}', 'active', '電腦'),
+      ('${M2}', '小美的電腦', 'k5', 'bell-m2', 'member', '${T2}', '${U2}', 'active', '電腦');
     insert into relay.nodes(id, name, key_hash, bell_topic, kind, role, machine, status, tenant_id, owner_user, platform, created_via)
       values ('${WEB}', 'LINE', 'web:x', 'bell-web', 'web', 'member', 'LINE', 'active', '${T2}', '${U2}', 'web', 'web-login');
-    insert into relay.roster(node, name, engine) values ('${W1}', '網站夥伴', 'claude'), ('${W1}', '另一位', 'claude'), ('${R3}', '路人AI', 'claude');
+    insert into relay.roster(node, name, engine) values ('${W1}', '網站夥伴', 'claude'), ('${W1}', '另一位', 'claude'), ('${R3}', '路人AI', 'claude'), ('${M2}', '小美的AI', 'claude');
     insert into relay.partners(partner_id, tenant_id, node, current_name) values
-      ('${PID}', '${T1}', '${W1}', '網站夥伴'), ('${PID2}', '${T1}', '${W1}', '另一位'), ('${PID3}', '${T3}', '${R3}', '路人AI');`)
+      ('${PID}', '${T1}', '${W1}', '網站夥伴'), ('${PID2}', '${T1}', '${W1}', '另一位'), ('${PID3}', '${T3}', '${R3}', '路人AI'), ('${PID4}', '${T2}', '${M2}', '小美的AI');`)
   const rpc = async (fn, args) => {
     const keys = Object.keys(args)
     return (await db.query(`select public.${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(', ')}) r`, keys.map(k => args[k]))).rows[0].r
@@ -171,6 +178,12 @@ const scenarios = {
     assert.deepEqual(await w.use(s, 'ask'), { error: 'forbidden' })
     assert.equal(await w.cards(), null)
   },
+  '受邀者自己的 AI 不能扣受邀者的卡': async w => {
+    await w.db.query("insert into relay.room_members(room_id, member, role, joined_via) values ($1, $2, 'member', 'manual')", [w.g.id, `${M2}~小美的AI`])
+    const s = await w.say(INVITEE, '幫我看一下', [`${M2}~小美的AI`])
+    assert.deepEqual(await w.use(s, 'ask', M2, PID4), { error: 'forbidden' })
+    assert.equal((await w.db.query('select count(*)::int n from relay.room_cards')).rows[0].n, 0)
+  },
   '已離開的人不能再扣': async w => {
     const s = await w.say(INVITEE, '問一下')
     await w.db.query('update relay.room_members set left_at = now() where room_id = $1 and member = $2', [w.g.id, INVITEE])
@@ -198,10 +211,10 @@ test('#5897 實跑：邀請人的 AI 扣卡、用完不扣、同一則只扣一�
   await run(mig)
 })
 
-test('#5897 還原驗證：拿掉「只有邀請人」的檢查，不是邀請人、主人自己、電腦沒登記主人那三條會紅，其餘仍綠', { skip }, async () => {
+test('#5897 還原驗證：拿掉「只有邀請人」的檢查，不是邀請人、主人自己、電腦沒登記主人、受邀者自己的 AI 那四條會紅，其餘仍綠', { skip }, async () => {
   const cut = mig.replace(' and public.asn_user_owns_node(rm.invited_by, p_node)', '')
   assert.notEqual(cut, mig)
-  await run(cut, new Set(['不是邀請人的 AI：forbidden，一張都不扣', '扣誰由那則訊息決定：主人自己或 AI 發的話不能扣', '電腦沒登記主人的 AI 不能扣（跟讀張數、補卡同一個判斷）']))
+  await run(cut, new Set(['不是邀請人的 AI：forbidden，一張都不扣', '扣誰由那則訊息決定：主人自己或 AI 發的話不能扣', '電腦沒登記主人的 AI 不能扣（跟讀張數、補卡同一個判斷）', '受邀者自己的 AI 不能扣受邀者的卡']))
 })
 
 test('#5897 還原驗證：拿掉「同一則只扣一次」的查帳，重扣的三條會紅（唯一鍵讓第二次整筆失敗）', { skip }, async () => {
