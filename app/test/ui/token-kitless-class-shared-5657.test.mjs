@@ -12,8 +12,8 @@ test('#5657 kitlessClassViolations 共用出口：與各守門原本地定義逐
   assert.deepEqual(kitlessClassViolations('<link rel="stylesheet" href="../../themes/base/kit.css">', probe, ['asn-x']), [])
   assert.deepEqual(kitlessClassViolations('', [{ file: 'ui/y.js', text: 'other' }], ['asn-x']), [])
 })
-test('#5657 已遷三支 spacing 守門走共用 kitlessClassViolations、不再自帶副本', () => {
-  for (const rel of ['test/ui/token-spacing-about-panel-2105.test.mjs', 'test/ui/token-spacing-account-card-2105.test.mjs', 'test/ui/token-spacing-ask-box-2105.test.mjs']) {
+test('#5657 已遷六支 spacing 守門走共用 kitlessClassViolations、不再自帶副本', () => {
+  for (const rel of ['test/ui/token-spacing-about-panel-2105.test.mjs', 'test/ui/token-spacing-account-card-2105.test.mjs', 'test/ui/token-spacing-ask-box-2105.test.mjs', 'test/ui/token-spacing-relogin-drawer-2105.test.mjs', 'test/ui/token-spacing-skin-common-2105.test.mjs', 'test/ui/token-spacing-style-base-2105.test.mjs']) {
     const source = read(rel)
     assert.ok(source.includes('kitlessClassViolations') && source.includes("from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"), rel)
     assert.ok(!source.includes('const kitlessClassViolations ='), rel)
