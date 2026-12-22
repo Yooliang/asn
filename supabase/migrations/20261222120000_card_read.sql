@@ -7,6 +7,7 @@ as $function$
     join relay.room_members a on a.room_id = m.room_id and a.left_at is null and position('~' in a.member) > 1
    where m.room_id = p_room and m.member = p_member and m.member like '~u:%'
      and public.asn_user_owns_node(m.invited_by, split_part(a.member, '~', 1))
+     and coalesce(a.partner_id, relay.room_member_partner(a.member)) is not null
    order by a.joined_at, a.member;
 $function$;
 revoke all on function relay.room_card_ais(text, text) from public, anon, authenticated;
