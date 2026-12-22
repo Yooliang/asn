@@ -7,7 +7,7 @@ import { styleCss } from '../helpers/ui-css.mjs'
 
 const rd = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const panel = rd('ui/lib/settings/settings-panel.mjs')
-const launch = panel.slice(panel.indexOf(`<template v-if="catKey === 'launch'">`), panel.indexOf(`<template v-if="catKey === 'usage'">`))
+const launch = panel.slice(panel.indexOf(`<template v-if="catKey === 'launch'">`), panel.indexOf(`<template v-if="catKey === 'about'">`))
 const pos = s => { const i = launch.indexOf(s); assert.ok(i > 0, `啟動設定頁找不到：${s}`); return i }
 
 test('#1548 啟動設定頁分成兩區，順序是已安裝的工具、安全限制（#3821 拿掉最下面的進階）', () => {

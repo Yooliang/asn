@@ -589,6 +589,7 @@ impl Engine for AcpEngine {
         for cfg in self.hold_archived_config(keyed) {
             self.start_config_worker(cfg, &store);
         }
+        self.keep_base_grok(base_grok.clone());
         if let Some(rows) = partners {
             self.restore_partners(self.hold_archived(rows, archived_hold::Held::Partners));
         }
@@ -614,7 +615,9 @@ impl Engine for AcpEngine {
     fn poll(&self) {
         self.retry_rosters();
         self.release_unarchived();
-        self.consume_queue();
+        if !self.waiting_archive_check() {
+            self.consume_queue();
+        }
     }
 
     fn keyless(&self) -> KeylessList {

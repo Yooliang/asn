@@ -8,7 +8,7 @@ import { boundNames, lexJs, makeImportViolations } from '../helpers/js-import-gu
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
 
-test('#5657 makeImportViolations 共用出口：與兩支 spacing 守門原本地定義等價的判定', () => {
+test('#5657 makeImportViolations 共用出口：與四支 font 及兩支 spacing 守門原本地定義等價以上的嚴格判定', () => {
   const exact = "import { boundNames, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'"
   const check = makeImportViolations([exact], ['boundNames', 'makeImportViolations'])
   assert.deepEqual(check(exact + '\nconst x = 1\n'), [])
@@ -18,25 +18,39 @@ test('#5657 makeImportViolations 共用出口：與兩支 spacing 守門原本�
   assert.deepEqual(check('// ' + exact + '\n'), ['missing exact import: ' + exact])
   assert.deepEqual(check(exact + '\nconst f = makeImportViolations => makeImportViolations\n'), ['local redefinition: makeImportViolations'])
   assert.deepEqual(check(exact + '\nconst f = () => { const makeImportViolations = evil }\n'), ['local redefinition: makeImportViolations'])
-  const own = makeImportViolations([exact], ['referencesLine'], { referencesLine: 'const referencesLine = (page, html) =>' })
-  assert.deepEqual(own(exact + '\nconst referencesLine = (page, html) => true\n'), [])
-  assert.deepEqual(own(exact + '\nconst referencesLine = (page, html) => true\nconst referencesLine = evil\n'), ['local redefinition: referencesLine'])
-  assert.deepEqual(own(exact + '\nconst referencesLine = evil\n'), ['local redefinition: referencesLine'])
+  const own = makeImportViolations([exact], ['sheetLoaded'], { sheetLoaded: 'const sheetLoaded = (pg, html, want) =>' })
+  assert.deepEqual(own(exact + '\nconst sheetLoaded = (pg, html, want) => true\n'), [])
+  assert.deepEqual(own(exact + '\nconst sheetLoaded = (pg, html, want) => true\nconst sheetLoaded = evil\n'), ['local redefinition: sheetLoaded'])
+  assert.deepEqual(own(exact + '\nconst sheetLoaded = evil\n'), ['local redefinition: sheetLoaded'])
+  assert.deepEqual(own(exact + '\nconst sheetLoaded = (pg, html, want) => true\nsheetLoaded = evil\n'), ['local redefinition: sheetLoaded'])
+  assert.deepEqual(own(exact + '\nconst sheetLoaded = (pg, html, want) => true\nconst f = sheetLoaded => sheetLoaded\n'), ['local redefinition: sheetLoaded'])
+  assert.deepEqual(own(exact + '\nconst sheetLoaded = (pg, html, want) => true\nconst f = () => { const sheetLoaded = evil }\n'), ['local redefinition: sheetLoaded'])
+  assert.deepEqual(own(exact + '\nconst sheetLoaded = (pg, html, want) => { const sheetLoaded = evil }\n'), ['local redefinition: sheetLoaded'])
+  const readOwn = makeImportViolations([exact], ['read'], { read: "const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), read = rel =>" })
+  const rootLine = "const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), read = rel => rel\n"
+  assert.deepEqual(readOwn(exact + '\n' + rootLine), [])
+  assert.deepEqual(readOwn(exact + '\n' + rootLine + 'read = evil\n'), ['local redefinition: read'])
+  assert.deepEqual(own(exact + '\nconst sheetLoaded = (pg, html, want) => true\n++sheetLoaded\n'), ['local redefinition: sheetLoaded'])
+  assert.deepEqual(own(exact + '\nconst sheetLoaded = (pg, html, want) => true\nconst s = `\nconst sheetLoaded = (pg, html, want) => x\n`\n'), ['local redefinition: sheetLoaded'])
 })
 
-test('#5657 已遷兩支 spacing 守門走共用 makeImportViolations、本地定義不再存在', () => {
-  for (const name of ['token-spacing-open-wait-2105', 'token-spacing-skin-common-2105']) {
+test('#5657 已遷四支 font 與兩支 spacing 守門走共用 makeImportViolations、本地定義不再存在', () => {
+  const factoryPlain = 'const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)'
+  const factoryOwn = 'const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES, OWN_DEFS)'
+  const migrated = [['token-font-chat-media-2105', factoryPlain], ['token-font-mobile-css-2105', factoryPlain], ['token-font-mobile-page-2105', factoryPlain], ['token-font-update-panel-2105', factoryPlain], ['token-spacing-open-wait-2105', factoryOwn], ['token-spacing-skin-common-2105', factoryOwn]]
+  for (const [name, factoryLine] of migrated) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = splitLines(source)
     const importLine = lines.find(line => /^import \{[^}]*\bmakeImportViolations(?!\s+as\b)[^}]*\} from '\.\.\/helpers\/js-import-guard-2105\.mjs'$/.test(line))
     assert.ok(importLine, name + ' 要有一行真匯入從 js-import-guard helper 匯入 makeImportViolations')
+    const names = importLine.slice(importLine.indexOf('{') + 1, importLine.indexOf('}')).split(',').map(part => part.trim())
+    assert.ok(names.includes('makeImportViolations'), name + ' 匯入清單要有裸名 makeImportViolations、不准別名頂替')
     const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
     assert.ok(bannedLine && bannedLine.includes("'makeImportViolations'"), name + ' 的 BANNED_NAMES 那行要釘住 makeImportViolations')
     const rest = lines.filter(line => line !== importLine).join('\n')
     assert.ok(!boundNames(lexJs(rest).tokens).has('makeImportViolations'), name + ' 不得在匯入行之外綁定 makeImportViolations')
-    const factoryLine = lines.find(line => line.startsWith('const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES'))
-    assert.ok(factoryLine, name + ' 要有一行工廠定義')
-    assert.equal(lines.filter(line => line === factoryLine).length, 1, name + ' 工廠定義恰一行')
+    assert.equal(lines.filter(line => line === factoryLine).length, 1, name + ' 要恰有一行工廠定義：' + factoryLine)
+    assert.ok(!lines.some(line => /^const importViolations = /.test(line) && line !== factoryLine), name + ' 不得有本地 importViolations 本體')
     const restWithoutFactory = lines.filter(line => line !== importLine && line !== factoryLine).join('\n')
     assert.ok(!boundNames(lexJs(restWithoutFactory).tokens).has('importViolations'), name + ' 不得在工廠行之外綁定 importViolations')
   }
