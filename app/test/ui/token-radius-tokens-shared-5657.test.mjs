@@ -8,6 +8,14 @@ import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
+const BANNED_DECL = /^const BANNED_NAMES = (?:Object\.freeze\()?\[[^\]]*\]\)?;?$/
+
+test('#5657 BANNED_NAMES 宣告形狀：同行第二宣告與巢狀陣列不算釘住', () => {
+  assert.ok(BANNED_DECL.test("const BANNED_NAMES = ['          ', '             ']"))
+  assert.ok(BANNED_DECL.test("const BANNED_NAMES = Object.freeze(['             ']);"))
+  assert.ok(!BANNED_DECL.test("const BANNED_NAMES = ['     ']; const Y = ['             ']"))
+  assert.ok(!BANNED_DECL.test("const BANNED_NAMES = ['     ', ['             ']]"))
+})
 
 test('#5657 RADIUS_TOKENS 共用出口：只有 --radius-1 一個 token、值 4px', () => {
   assert.deepEqual(RADIUS_TOKENS, { '--radius-1': '4px' })
@@ -49,7 +57,7 @@ test('#5657 已用二十二支 radius 守門走共用 RADIUS_TOKENS、本地定�
     const bannedLines = maskedLines.map((line, i) => [line, i]).filter(([line]) => line.startsWith('const BANNED_NAMES ='))
     assert.equal(bannedLines.length, 1, name + ' BANNED_NAMES 真宣告恰一處、shadow 宣告不算')
     const bannedAt = bannedLines[0][1]
-    assert.ok(/^const BANNED_NAMES = (?:Object\.freeze\()?\[.*\]\)?;?$/.test(maskedLines[bannedAt]), name + ' BANNED_NAMES 要是陣列宣告、字串或同行第二宣告不算釘住')
+    assert.ok(BANNED_DECL.test(maskedLines[bannedAt]), name + ' BANNED_NAMES 要是陣列宣告、字串或同行第二宣告不算釘住')
     const bannedLine = lines[bannedAt]
     const rawNames = [...bannedLine.matchAll(/'([^']*)'/g)].map(m => m[1])
     const maskedNames = [...maskedLines[bannedAt].matchAll(/'([^']*)'/g)].map(m => m[1])
