@@ -9,7 +9,9 @@ import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
 
-test('#5657 cssUnescaped 共用出口：先遮註解與字串、再解 CSS 跳脫，與原本地版等價', () => {
+test('#5657 cssUnescaped 共用出口：遮註解與字串並解 CSS 跳脫，與原本地版等價，工廠行逐字釘住', () => {
+  const helper = fs.readFileSync(path.join(here, '../helpers/token-font-page-2105.mjs'), 'utf8')
+  assert.ok(splitLines(helper).includes('export const cssUnescaped = css => cssEscapeDecode(maskCommentsAndStrings(css))'), 'cssUnescaped 工廠行要逐字釘住')
   assert.equal(cssUnescaped(String.raw`.a{\7a oom:2}`), '.a{zoom:2}')
   assert.equal(cssUnescaped(String.raw`@\69mport 'x.css';`), "@import '     ';")
   assert.equal(cssUnescaped('.a{content:"zoom:2"}'), '.a{content:"      "}')
