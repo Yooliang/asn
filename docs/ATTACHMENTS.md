@@ -53,7 +53,7 @@ bucket `attachments`：**私有**、單檔上限 25 MB、`allowed_mime_types` �
 | 動作 | 說明 |
 |---|---|
 | `POST attach_init` | 要上傳網址。body：`kind`（image）、`mime`、`name`、`bytes`、`width`、`height`、`thumb`、`sha256`（可空）。檢查白名單、大小、縮圖格式、**每台設備總量**（未過期的附件合計 ≤ 500 MB 且 ≤ 50000 個）、每分鐘 30 次；另可帶標頭 `x-asn-user` 表示本人（見上，額度依寄件人分開算）。回 `{id, upload_url, expires_in, expires_at}`；`upload_url` 是 Storage 的一次性簽名網址，用 `PUT` 傳檔案位元組（`content-type: image/webp`）。 |
-| `POST attach_commit` | body：`id`。後端向 Storage 查實際大小與型別，一致才把 `pending` 改 `ready`；不一致刪檔並回 400。照片（webp）另外讀回整個檔，檔頭不是 webp 就刪檔並回 400 `unsupported_type`，帶 `EXIF` 或 `XMP ` 區塊（拍攝資訊，可能含拍攝位置）就刪檔並回 400 `has_metadata`；這兩種只刪檔，那一筆留在 `pending`，由清理收掉；讀不到檔回 500 `storage_unavailable`、不放行（#4399）。 |
+| `POST attach_commit` | body：`id`。後端向 Storage 查實際大小與型別，一致才把 `pending` 改 `ready`；不一致刪檔並回 400。照片（webp）另外讀回整個檔，檔頭不是 webp 就刪檔並回 400 `unsupported_type`，帶 `EXIF` 或 `XMP ` 區塊（拍攝資訊，可能含拍攝位置）就刪檔並回 400 `has_metadata`；這兩種刪檔後也把那一筆作廢成 `expired`（`asn_relay_attach_reject`），不再佔額度，之後由清理收掉（#5957）；讀不到檔回 500 `storage_unavailable`、不放行（#4399）。 |
 | `GET attach_url&id=<編號>` | 換下載網址。回 `{url, expires_in, name, mime, bytes}`；不是寄件人、收件人（群組＝成員）一律 404（不分「不存在」與「沒權限」），過期回 410。 |
 | `POST attach_sweep` | 只有 `owner` 角色節點能呼叫：把過期與放棄的上傳真的從 Storage 刪除。`attach_init` 也會順手清最多 20 筆。 |
 | `POST send`（既有） | 新增選填 `attachment_ids`（uuid 陣列，最多 4）。寄出前驗：每個都是自己上傳、`ready`、尚未綁定、未過期；寄出後綁定到這封信。 |
