@@ -29,6 +29,7 @@ test('#5657 makeImportViolations 共用出口：與四支 font 及 radius launch
 })
 
 test('#5657 已遷四支 font 與 radius launch-stage／spacing style-settings 守門走共用 makeImportViolations、本地定義不再存在', () => {
+  const ownDefsGuards = new Set(['token-spacing-style-settings-2105'])
   for (const name of ['token-font-chat-media-2105', 'token-font-mobile-css-2105', 'token-font-mobile-page-2105', 'token-font-update-panel-2105', 'token-radius-launch-stage-2105', 'token-spacing-style-settings-2105']) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = splitLines(source)
@@ -40,7 +41,7 @@ test('#5657 已遷四支 font 與 radius launch-stage／spacing style-settings �
     assert.ok(bannedLine && bannedLine.includes("'makeImportViolations'"), name + ' 的 BANNED_NAMES 那行要釘住 makeImportViolations')
     const rest = lines.filter(line => line !== importLine).join('\n')
     assert.ok(!boundNames(lexJs(rest).tokens).has('makeImportViolations'), name + ' 不得在匯入行之外綁定 makeImportViolations')
-    const factoryLine = name === 'token-spacing-style-settings-2105'
+    const factoryLine = ownDefsGuards.has(name)
       ? 'const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES, OWN_DEFS)'
       : 'const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)'
     assert.equal(lines.filter(line => line === factoryLine).length, 1, name + ' 工廠定義恰為逐字釘住的那一行、不准多帶參數偷豁免')
