@@ -16,6 +16,7 @@ import { NOTICE_API } from '../../lib/settings/notice-prefs.mjs'
 import { TAKEOVER_API } from '../../lib/partner/takeover.mjs'
 import { takeoverApi } from './takeover-api.mjs'
 import { createReleasesLoader } from '../../lib/update/releases.mjs'
+import { createUpdateFeed } from '../../lib/update/update-feed.mjs'
 import { usePanelDevice } from './use-panel-device.mjs'
 import { withCloudKeys } from '../../lib/settings/wide-device.mjs'
 import { AsnCloudClaim } from '../../parts/cloud-claim.mjs'
@@ -71,13 +72,13 @@ const app = createApp({
     const key = ref(''), snap = ref(null), settings = ref(null), avatars = ref({}), localMsg = ref('')
     const item = computed(() => panelItem(kind, key.value))
     const title = computed(() => panelTitle(kind, key.value))
-    // 頭像上傳時選到壞圖的訊息在這裡產生（裁圖在這扇視窗），其餘訊息由樞紐的快照帶來
     const st = computed(() => (settings.value ? { ...settings.value, avMsg: localMsg.value || settings.value.avMsg } : null))
     const meAv = computed(() => selfAvatarSrc({ selfNode: snap.value?.selfNode ?? '', windowName: snap.value?.windowName ?? '', avatars: avatars.value }))
     const { releases, reload: reloadReleases } = createReleasesLoader(f => siteApi.siteReleases(f))
+    const updateFeed = createUpdateFeed(() => siteApi.updateFeed(), releases)
     const devices = computed(() => (Array.isArray(settings.value?.devices) ? settings.value.devices : []))
     const cloudClaim = createCloudClaim({ api: cloudApi, reactive })
-    const device = usePanelDevice({ kind, key, devices: computed(() => withCloudKeys(devices.value, cloudClaim)), openChat: id => emit('asn:cmd', { op: 'open-chat', id }), rel: releases, loadRel: reloadReleases })
+    const device = usePanelDevice({ kind, key, devices: computed(() => withCloudKeys(devices.value, cloudClaim)), openChat: id => emit('asn:cmd', { op: 'open-chat', id }), rel: releases, feed: updateFeed, loadRel: reloadReleases })
     const avatarOf = f => avatarSrc(f, { avatars: avatars.value })
     eventHub.subscribe('asn:panel', p => { if (p.kind !== kind) return; key.value = p.key; document.title = panelTitle(kind, p.key); if (p.node) device.aim(p.node) })
     eventHub.subscribe('asn:settings', s => { settings.value = s; localMsg.value = '' })
@@ -105,7 +106,7 @@ const app = createApp({
     return {
       ...fpShow, FPS: FP_SHOW_TEXT, QR_TEXT,
       kind, key, title: computed(() => (kind === 'fpshow' ? FP_SHOW_TEXT.pcTitle : title.value)), itemTitle: computed(() => item.value?.title ?? ''), guide: computed(() => (kind === 'guide' ? item.value : null)),
-      st, meAv, caps, ctl, RESIZE_DIRS, resizeFrom, pickFile, device, avatarOf, pageScreen, cloudClaim,
+      st, meAv, caps, ctl, authApi, RESIZE_DIRS, resizeFrom, pickFile, device, avatarOf, pageScreen, cloudClaim,
       act: (op, value) => emit('asn:set', { op, value }),
     }
   },

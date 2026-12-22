@@ -57,7 +57,7 @@ export function remoteStatusText(st, email = '', waitedMs = 0) {
 }
 export const isFinalStatus = s => s === 'ok' || s === 'failed' || s === 'denied'
 
-export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switchVendors = null, transport = null,reactive, devices = () => [], nodeLabel = n => n, sleep = ms => new Promise(r => setTimeout(r, ms)), pollMs = 3000, pollMax = 80, now = () => Date.now(), retryMs = REPORT_RETRY_MS, log = (...a) => console.info(...a), local = true, remoteRun = null }) {
+export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switchVendors = null, transport = null,reactive, devices = () => [], nodeLabel = n => n, sleep = ms => new Promise(r => setTimeout(r, ms)), pollMs = 3000, pollMax = 80, now = () => Date.now(), retryMs = REPORT_RETRY_MS, log = (...a) => console.info(...a), local = true, rosterOn = true, remoteRun = null }) {
   const remoteErr = e => {
     log('[帳號切換] 錯誤原文：', errText(e))
     return acctErrorText(e)
@@ -80,6 +80,7 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
   })
   const say = (text, kind) => { s.msg = text; s.msgKind = text ? kind : '' }
   const refreshRoster = async () => {
+    if (!rosterOn) return
     let live = false
     const next = await fetchRoster(async () => { const v = await api.roster(); live = rosterOk(v); return v }, undefined, s.roster)
     if (live) { saveRosterCache(next); s.rosterLive = true }

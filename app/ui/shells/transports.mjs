@@ -11,7 +11,7 @@ export const TRANSPORT_METHODS = Object.freeze({
   partnerOps: ['partnerOp', 'partnerOps', 'partnerArchive', 'partnerUsageSince'],
   launch: ['launch', 'launchers', 'launchCancel'],
   models: ['agentModels'],
-  site: ['siteReleases'],
+  site: ['siteReleases', 'updateFeed'],
   rooms: ['rooms', 'read', 'post', 'attach'],
   accountAuth: ['supported', 'nodeState', 'nodeKey', 'pairClear', 'deviceRequest', 'deviceFetch', 'deviceCancel', 'remoteStatus', 'remoteRequest', 'secretPending', 'secretReply'],
   photo: ['fetch', 'save', 'reveal', 'savedState'],

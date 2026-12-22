@@ -157,3 +157,18 @@ test('#4392 實跑：回復檔——新函式與欄位都拿掉，接受邀請�
   await rpc(db, 'asn_relay_group_invite_create', { p_user: U1, p_node: PHN, p_kind: 'room', p_room: g.id, p_src_node: null, p_src_agent: null, p_seed: null, p_code_hash: hash('back') })
   assert.ok((await accept(db, U2, Q2, 'back')).room_id)
 })
+
+test('#5911 實跑：一份邀請只有一個碼，兩條連結共用；一個人用掉後同一個碼第二個人回已用過，撤銷一次就都失效', { skip }, async () => {
+  const db = await boot()
+  const g = await rpc(db, 'asn_relay_group_create', { p_user: U1, p_node: PHN, p_name: '專案群' })
+  const one = await roomInvite(db, g.id, 'two-links', { p_invitee: 'asn' })
+  assert.ok((await accept(db, U2, Q2, 'two-links')).room_id)
+  assert.equal((await accept(db, U3, Q3, 'two-links')).error, 'invite_used')
+  assert.equal((await rpc(db, 'asn_relay_group_invite_revoke', { p_user: U1, p_node: PHN, p_id: one.id })).error, 'not_found', '已用掉的不能再撤銷')
+  const two = await roomInvite(db, g.id, 'two-links-b', { p_invitee: 'asn' })
+  assert.deepEqual(await rpc(db, 'asn_relay_group_invite_revoke', { p_user: U1, p_node: PHN, p_id: two.id }), { ok: true })
+  assert.equal((await accept(db, U3, Q3, 'two-links-b')).error, 'invite_revoked')
+  const legacy = await roomInvite(db, g.id, 'legacy-line', { p_invitee: 'line' })
+  assert.ok(legacy.id)
+  assert.ok((await accept(db, U3, Q3, 'legacy-line')).room_id, '舊版送 line 的邀請，用同一個接受動作照樣加得進去')
+})
