@@ -529,6 +529,7 @@ test('實跑：回復腳本可執行——新函式與新表全拿掉，舊群�
   const db = await boot()
   await db.exec(`insert into relay.rooms(id, name, created_by, tenant_id) values ('old1', '舊群', '~owner', '${T1}');
     insert into relay.room_members(room_id, member, role) values ('old1', '~owner', 'owner'), ('old1', '${W1}~財務', 'member');`)
+  await db.exec(fs.readFileSync(new URL('../rollback/20261222600000_card_wake_limit_down.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n'))
   await db.exec(fs.readFileSync(new URL('../rollback/20261023170000_groups_p1a_down.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n'))
   assert.deepEqual(await q(db, `select proname from pg_proc where proname like 'asn\\_relay\\_group\\_%' or proname in ('member_tenant', 'room_append')`), [])
   assert.deepEqual(await q(db, `select to_regclass('relay.person_invites') t, to_regclass('relay.room_confirms') c`), [{ t: null, c: null }])

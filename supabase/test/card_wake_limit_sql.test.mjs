@@ -141,7 +141,6 @@ const scenarios = {
       p_node: W1, p_partner_id: PID, p_room: w.g.id, p_seq: first.seq, p_kind: 'ask', p_ask_default: 10, p_exec_default: 3,
     })
     assert.equal(used.remaining, 1, JSON.stringify(used))
-    await w.db.query("update relay.room_card_log set at = at - interval '1 second'")
     assert.deepEqual((await w.post([AI], '扣卡後再問')).suppressed, [])
     assert.deepEqual((await w.post([AI], '再問就停')).suppressed, [AI])
   },
@@ -259,7 +258,7 @@ test('#5926 還原驗證：卡片叫醒也算進每小時額度，不佔別人�
 })
 
 test('#5926 還原驗證：沒套本 migration 時，帶預設張數的發言都叫不動', { skip }, async () => {
-  await run('', new Set(Object.keys(scenarios)))
+  await run('', new Set(Object.keys(scenarios).filter(n => n !== '舊 Edge 沒傳預設張數：照每小時上限，不放寬')))
 })
 
 test('#5926 回復檔實跑：套上這張再套回復檔，有卡也照每小時上限', { skip }, async () => {
