@@ -139,8 +139,8 @@ Deno.test("#4392 LIFF 連結前綴：要 LINE Login channel、LIFF 來源、LIFF
 });
 
 Deno.test("#4392 帳號讀取動作帶 line_invite 與 perm_max，給邀請畫面變灰用", async () => {
-  assertEquals(inviteCaps(null), { line_invite: false, perm_max: MEMBER_PERM_MAX });
-  assertEquals(inviteCaps(LIFF_BASE), { line_invite: true, perm_max: MEMBER_PERM_MAX });
+  assertEquals(inviteCaps(null), { line_invite: false, perm_max: MEMBER_PERM_MAX, ask_cards_default: 10, exec_cards_default: 3 });
+  assertEquals(inviteCaps(LIFF_BASE), { line_invite: true, perm_max: MEMBER_PERM_MAX, ask_cards_default: 10, exec_cards_default: 3 });
   const index = await Deno.readTextFile(new URL("../relay/index.ts", import.meta.url));
   const whoami = index.slice(index.indexOf('action === "whoami"'), index.indexOf('action === "account_flags"'));
   assert(whoami.includes("...inviteCaps(LIFF_INVITE_BASE)"), "whoami 要帶 inviteCaps");
