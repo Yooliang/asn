@@ -90,7 +90,7 @@ const dimOrderRows = groupDim => (groupDim === 'status' ? STATUS_GROUP_LEVELS.fi
     : groupDim === 'device' ? [{ key: DEVICES_GROUP_KEY, label: '各設備' }]
       : groupDim === NO_DIM ? [{ key: NO_DIM, label: '全部夥伴' }] : [])
 export const groupOrderRows = (groupDim, groupOrder, { rooms = false } = {}) => placeGroups([
-  { key: UNREAD_GROUP_KEY, label: UNREAD_GROUP_LABEL },
+  ...(groupDim === 'status' ? [{ key: UNREAD_GROUP_KEY, label: UNREAD_GROUP_LABEL }] : []),
   ...(rooms ? [{ key: ROOM_GROUP_KEY, label: ROOM_GROUP_LABEL }] : []),
   ...applyGroupOrder(dimOrderRows(groupDim), groupOrder),
   { key: ARCHIVE_GROUP_KEY, label: ARCHIVE_GROUP_LABEL },

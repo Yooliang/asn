@@ -15,9 +15,9 @@ import { NOTICE_API } from '../../ui/lib/settings/notice-prefs.mjs'
 
 const read = f => fs.readFileSync(new URL(`../../ui/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
-test('分類：十一類（設備與帳號拆成設備、帳號；進階設定排在帳號後；雲端代理併進設備頁；語音併進提醒與聲音；通知設定排在它後面；用量搬進設備詳情頁）、順序與鍵固定、標題與圖示都有、鍵不重複', () => {
-  assert.deepEqual(SETTING_KEYS, ['me', 'devices', 'accounts', 'advanced', 'look', 'notify', 'notices', 'window', 'launch', 'update', 'about'])
-  assert.deepEqual(SETTING_CATS.map(c => c.title), ['個人', '設備', '帳號', '進階設定', '外觀', '提醒與聲音', '通知設定', '視窗與系統匣', '啟動設定', '更新', '關於'])
+test('分類：十二類（設備與帳號拆成設備、帳號；進階設定排在帳號後、安全性排在進階設定後（#5998）；雲端代理併進設備頁；語音併進提醒與聲音；通知設定排在它後面；用量搬進設備詳情頁）、順序與鍵固定、標題與圖示都有、鍵不重複', () => {
+  assert.deepEqual(SETTING_KEYS, ['me', 'devices', 'accounts', 'advanced', 'security', 'look', 'notify', 'notices', 'window', 'launch', 'update', 'about'])
+  assert.deepEqual(SETTING_CATS.map(c => c.title), ['個人', '設備', '帳號', '進階設定', '安全性', '外觀', '提醒與聲音', '通知設定', '視窗與系統匣', '啟動設定', '更新', '關於'])
   assert.equal(catByKey('usage').key, 'devices', '舊的「用量」入口指到設備頁')
   assert.equal(normalizeCatKey('usage'), 'devices')
   assert.equal(new Set(SETTING_KEYS).size, SETTING_CATS.length)
@@ -51,7 +51,8 @@ test('摘要：照目前的值顯示', () => {
   assert.equal(catSummary('voice', { voiceEnabled: false, notify: { toast: true } }), '右下角通知、念出訊息尚未啟用')
   assert.equal(catSummary('window', { closeTo: 'tray', trayOk: true, autostartSupported: true, autostartOn: true }), '關閉時縮到系統匣、開機啟動：開')
   assert.equal(catSummary('window', { closeTo: 'tray', trayOk: false, autostartSupported: false }), '關閉時結束程式', '建不起系統匣＝一律結束')
-  assert.equal(catSummary('launch', { maxPerHour: 6, cwdCount: 3 }), '每小時上限 6 個、白名單 3 個資料夾')
+  assert.equal(catSummary('launch', { maxPerHour: 6, cwdCount: 3 }), '各家 AI 工具的安裝與登入狀態', '#5998 上限與白名單搬到安全性頁')
+  assert.equal(catSummary('security'), '別的設備能對這台做什麼')
   assert.equal(catSummary('update', { autoCheck: true }), '自動檢查：開')
   assert.equal(catSummary('about', { version: '0.1.9' }), '版本 0.1.9')
 })
@@ -110,11 +111,12 @@ test('設定表單：每一類都轉得出來，各類原本的項目都在', as
     devices: ['家用機', '工作機', '手機一號', '在線'],
     accounts: ['現在讀不到帳號列表'],
     advanced: ['換帳號、交接、提示、外掛', '與 ASN 互通'],
+    security: ['這頁決定你的其他設備能對這台電腦做什麼', '別的設備一小時最多替這台開', '可以開新夥伴的資料夾'],
     look: ['視窗外框', '視窗模式', '頭像模式', '工具列位置', '文字底色', '分頁依', '分組依'],
     notify: ['右下角通知', '通知聲音', '震動聲音', '收到檔案聲音', '念出訊息的聲音', '收到新訊息自動念', '語音輸入的語言', '語音辨識模型', '下載語音辨識', '曉曉', '尚未安裝'],
     notices: ['終端服務中斷與接回', '換班接手等太久', '不能調整'],
     window: ['關閉視窗時', '登入時自動啟動 ASN'],
-    launch: ['別的設備一小時最多替這台開', '可以開新夥伴的資料夾', 'Claude Code', '先安裝 Gemini CLI'],
+    launch: ['已安裝的工具', 'Claude Code', '先安裝 Gemini CLI'],
     update: ['自動檢查更新', '立即檢查', '已是最新版', '目前版本 9.9.9', '最後檢查：今天 14:03', '版本更新記錄'],
     about: ['版本 9.9.9'],
   }
@@ -138,7 +140,7 @@ test('設定表單：照目前的值顯示（選中項、勾選、數字、文�
     assert.equal(m.find('.asn-segmented[aria-label="頭像模式"] .asn-seg[aria-checked="true"]').getAttribute('data-value'), 'right')
   })
   await withCat('window', st, (m) => assert.ok(m.findAll('button.asn-toggle[role=switch]').some((el) => el.getAttribute('aria-label') === '登入時自動啟動 ASN' && el.getAttribute('aria-checked') === 'true'), '登入時自動啟動開著（#2718）'))
-  await withCat('launch', st, (m) => {
+  await withCat('security', st, (m) => {
     assert.equal(m.find('input[type=number]').value, '9')
     const text = m.container.textContent
     const rows = m.findAll('span').map((el) => el.textContent)
