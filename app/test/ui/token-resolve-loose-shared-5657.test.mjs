@@ -1,6 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { resolveLoose } from '../helpers/token-radius-scan-2105.mjs'
+import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
 
 test('#5657 resolveLoose 共用出口：相對／根相對／上層／編碼段解析與原本地版等價', () => {
   assert.equal(resolveLoose('ui/pages/a.html', 'kit.css'), 'ui/pages/kit.css')
@@ -15,4 +21,17 @@ test('#5657 resolveLoose 共用出口：外部 scheme 與 protocol-relative 不�
   assert.equal(resolveLoose('ui/a.html', 'https://example.com/kit.css'), '\0https://example.com/kit.css')
   assert.equal(resolveLoose('ui/a.html', '//example.com/kit.css'), '\0//example.com/kit.css')
   assert.equal(resolveLoose('ui/a.html', '  javascript:x()'), '\0javascript:x()')
+})
+
+test('#5657 resolveLoose 已遷十支 radius 守門走共用出口、本地定義不再存在', () => {
+  for (const name of ['token-radius-about-panel-2105', 'token-radius-account-card-2105', 'token-radius-chat-media-2105', 'token-radius-group-2105', 'token-radius-mobile-page-2105', 'token-radius-parts-2105', 'token-radius-shared-look-2105', 'token-radius-skin-common-2105', 'token-radius-style-base-2105', 'token-radius-update-panel-2105']) {
+    const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
+    const lines = source.split('\n')
+    const importLine = lines.find(line => /^import \{[^}]*\bresolveLoose\b[^}]*\} from '\.\.\/helpers\/token-radius-scan-2105\.mjs'$/.test(line))
+    assert.ok(importLine, name + ' 要有一行真匯入從 token-radius-scan 匯入 resolveLoose')
+    const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
+    assert.ok(bannedLine && bannedLine.includes("'resolveLoose'"), name + ' 的 BANNED_NAMES 那行要釘住 resolveLoose')
+    const rest = lines.filter(line => line !== importLine).join('\n')
+    assert.ok(!boundNames(lexJs(rest).tokens).has('resolveLoose'), name + ' 不得在匯入行之外綁定 resolveLoose')
+  }
 })

@@ -1,4 +1,4 @@
-const byApp = new WeakMap(), stores = new Set()
+const byApp = new WeakMap()
 
 export const draftKeyOf = friend => friend?.partnerId || friend?.id || ''
 
@@ -13,17 +13,11 @@ function makeStore() {
   }
 }
 
-export function dropDraft(friend) {
-  const key = draftKeyOf(friend)
-  for (const store of stores) store.write(key, '')
-}
-
 export function usePerChatDraft(friendOf) {
   const app = Vue.getCurrentInstance()?.appContext.app
   let drafts = app && byApp.get(app)
   if (!drafts) {
     drafts = makeStore()
-    stores.add(drafts)
     if (app) byApp.set(app, drafts)
   }
   const draftKey = Vue.computed(() => draftKeyOf(friendOf()))

@@ -4,6 +4,7 @@ import { FRAMES, FRAME_LABEL, isNativeFrame } from '../lib/settings/prefs.mjs'
 import { GROUP_DIMS, TAB_DIMS, groupOptions, groupOrderRows, moveGroupOrder, normalizeSortBy, rosterAtDefault, rosterResetPicks, shownGroupDim, sortByChoices, sortByUsedBy } from '../lib/roster/dims.mjs'
 import { lookShows } from '../lib/settings/settings-cats.mjs'
 import { settingNeeds } from '../lib/settings/setting-needs.mjs'
+import { UI_SCALES, UI_SCALE_LABEL, normalizeUiScale } from '../lib/settings/ui-scale.mjs'
 import { useStack } from './layout.mjs'
 import { AsnToggle } from './setting-parts.mjs'
 import { AsnButton, AsnHelp, AsnNote, AsnSegmented } from '../lib/core/ui-kit.mjs'
@@ -13,6 +14,7 @@ export const LOOK_LAYOUTS = Object.freeze(['split', 'stack'])
 const LOOK_ALL = [
   { key: 'skin', label: '外觀' },
   { key: 'frame', label: '視窗外框' },
+  { key: 'uiScale', label: '介面大小' },
   { key: 'mode', label: '視窗模式' },
   { key: 'dpMode', label: '頭像模式' },
   { key: 'toolbar', label: '工具列位置' },
@@ -43,6 +45,7 @@ const dimLabel = d => LOOK_SHORT.dim[d.key] ?? d.label
 
 const OPTIONS = {
   frame: () => FRAMES.map(v => ({ value: v, label: FRAME_LABEL[v] })),
+  uiScale: () => UI_SCALES.map(v => ({ value: String(v), label: UI_SCALE_LABEL[v] })),
   mode: () => MODES.map(v => ({ value: v, label: LOOK_SHORT.mode[v] })),
   dpMode: () => DP_MODES.map(v => ({ value: v, label: LOOK_SHORT.dpMode[v] })),
   toolbar: () => TOOLBARS.map(v => ({ value: v, label: TOOLBAR_LABEL[v] })),
@@ -75,6 +78,7 @@ export const AsnSkinPicker = {
 }
 
 export const LOOK_HELP = Object.freeze({
+  uiScale: '按 Ctrl＋加號放大、Ctrl＋減號縮小、Ctrl＋0 回到 100%。',
   frame: '自訂＝ASN 自己畫的 Aero 風標題列與邊框（預設）；Windows 原生＝用作業系統的外框。改了所有視窗立刻換。',
   mode: '分離＝每位好友各一扇對話視窗；整合＝一個視窗，左邊名單、右邊上方一排對話分頁。切換時已開的對話會自動接上（視窗變分頁、分頁變視窗）。',
   dpMode: '頭像放哪裡。左／右＝對話區旁邊另有一欄大頭貼（對方在上、自己在下，欄旁箭頭可收合），訊息本身沒有頭像；整合＝頭像跟著每則訊息，對方靠左帶頭像、自己靠右，沒有側欄。預設：左。',
@@ -161,7 +165,7 @@ export const AsnLookPanel = {
     const shown = computed(() => props.items.filter(i => i.key !== 'skin' && lookShows(props.skin, i.key)))
     const narrow = computed(() => props.layout === 'stack')
     const groupDim = computed(() => shownGroupDim({ ...props.values, narrow: narrow.value, skin: props.skin }))
-    const valueOf = key => (key === 'groupDim' ? groupDim.value : key === 'sortBy' ? normalizeSortBy(props.values.sortBy) : props.values[key])
+    const valueOf = key => (key === 'groupDim' ? groupDim.value : key === 'sortBy' ? normalizeSortBy(props.values.sortBy) : key === 'uiScale' ? String(normalizeUiScale(props.values.uiScale)) : props.values[key])
     const groupChoices = () => {
       const free = (narrow.value ? GROUP_DIMS : groupOptions(props.values.tabDim, props.skin)).map(d => d.key)
       return GROUP_DIMS.map(d => ({ value: d.key, label: dimLabel(d), disabled: !free.includes(d.key), title: free.includes(d.key) ? '' : LOOK_USED_BY_TAB }))
@@ -169,7 +173,7 @@ export const AsnLookPanel = {
     const tabLimits = () => !narrow.value && lookShows(props.skin, 'tabDim')
     const sortChoices = () => sortByChoices(sortByUsedBy({ tabDim: tabLimits() ? props.values.tabDim : '', groupDim: groupDim.value }))
     const optionsOf = key => (key === 'groupDim' ? groupChoices() : key === 'sortBy' ? sortChoices() : OPTIONS[key]())
-    const SECTIONS = [['名單', ['tabDim', 'groupDim', 'sortBy']], ['視窗', ['frame', 'mode'], 'win'], ['對話框設定', ['dpMode', 'toolbar', 'bubble'], 'chat']]
+    const SECTIONS = [['名單', ['tabDim', 'groupDim', 'sortBy']], ['視窗', ['frame', 'uiScale', 'mode'], 'win'], ['對話框設定', ['dpMode', 'toolbar', 'bubble'], 'chat']]
     const previewOf = (kind, items) => (kind && items.some(i => PREVIEW_OF[kind].includes(i.key)) ? kind : '')
     const sections = computed(() => SECTIONS.map(([title, keys, kind]) => {
       const items = shown.value.filter(i => keys.includes(i.key))
