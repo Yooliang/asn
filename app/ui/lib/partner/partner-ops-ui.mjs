@@ -13,7 +13,6 @@ import { MODEL_NOTE, clearRun, moveRun, opLineNote, runBanner, runFor, setRun } 
 import { switchModelsFor } from '../launch/model-catalog.mjs'
 import { createModelSwitcher } from '../launch/model-switch.mjs'
 import { createModelLoader } from '../launch/local-models.mjs'
-import { dropDraft } from '../chat/draft-store.mjs'
 import { TakeoverElsewhere, showTakeoverElsewhere } from './takeover.mjs'
 
 const errText = e => String(e?.message ?? e ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) || '原因不明'
@@ -138,7 +137,6 @@ export function createOpRunner({ api, state, onDone = () => {}, onRecord = () =>
     const ms = runBanner({ view: v }).hideMs
     if (live && ms > 0 && current === id) arm(id, ms)
     if (v.phase === 'done') {
-      if (op === 'remove') dropDraft(friend)
       onDone({ op, view: v, friend, input })
     }
     return v
@@ -227,7 +225,7 @@ export function acpSwitchChoices(friend, { list = [] } = {}) {
 
 export function opDialogText(op, name, device = '', engine = 'claude', { hasList = false } = {}) {
   const where = device ? `在「${device}」上的` : ''
-  const title = { info: `${name} 的詳情`, rename: '改名', close: '關閉視窗', handover: '換班接手', resume: '喚醒', restart: '重開', remove: '移除' }[op] ?? OP_LABEL[op] ?? ''
+  const title = { info: `${name} 的詳情`, rename: '改名', close: '關閉視窗', handover: '換班接手', resume: '喚醒', restart: '重開' }[op] ?? OP_LABEL[op] ?? ''
   switch (op) {
     case 'model': if (engine === 'acp') return {
       title, lead: hasList ? `要把「${name}」${where}內建通道的工作者換成哪個模型？` : `要把「${name}」${where}內建通道的工作者換成哪個模型？請輸入模型代號，例如 grok-4.6 或 gemini-3.8-flash-high。`, ok: '切換', auto: false, placeholder: '例如 grok-4.6',
@@ -243,12 +241,8 @@ export function opDialogText(op, name, device = '', engine = 'claude', { hasList
       points: engine === 'pi' ? ['視窗不會關，對話保留；pi 重開、接回同一段對話後名字還在', 'pi 正在工作時會先排隊，做完這一輪就改', '要新版的 pi ASN 擴充；舊的會請你先更新']
         : engine === 'acp' ? ['對話保留，工作者會短暫重開（幾秒）', '寄給舊名字的信，7 天內會轉給新名字', '正在處理信件時不能改，等它做完再試'] : [],
     }
-    case 'close': if (engine === 'acp') return { title: '關閉', lead: `要關閉「${name}」${where}內建通道的工作者嗎？會結束它的程序，這次不再收信，名單上暫時看不到；重啟 ASN 後會恢復。`, points: [], ok: '關閉', auto: false }
+    case 'close': if (engine === 'acp') return { title, lead: `要關閉「${name}」${where}內建通道的工作者嗎？會結束它的程序，這次不再收信，名單上暫時看不到；重啟 ASN 後會恢復。`, points: [], ok: '關閉視窗', auto: false }
       return { title, lead: `關掉「${name}」${where}視窗？對話記錄會留著。`, points: [], ok: '關閉視窗', auto: false }
-    case 'remove': return {
-      title, lead: `要移除「${name}」${where}內建通道的工作者嗎？`, ok: '移除', auto: false, danger: true,
-      points: ['會結束它的程序，並從名單移掉，重開 ASN 也不會回來', '它的對話會清掉，記下的模型也一起刪掉', '工作資料夾裡的檔案留著，不會刪'],
-    }
     case 'restart': return { title, lead: `要重開「${name}」${where}內建通道的工作者嗎？會先結束它的程序，再由 ASN 重新啟動，對話會保留。`, points: [], ok: '重開', auto: false }
     case 'handover': if (engine === 'self_pull') return {
       title: SELF_PULL_LABEL, lead: `要把${where}「${name}」這個 Gemini 視窗接進收發室嗎？請給它一個名字。`, ok: SELF_PULL_LABEL, auto: false,

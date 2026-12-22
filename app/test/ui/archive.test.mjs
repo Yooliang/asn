@@ -10,8 +10,7 @@ import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '
 import { PID, fid } from '../fake-relay.mjs'
 
 const read = p => fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const FIXED = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'remove', 'archive']   // 選單固定項目與順序
-// 好友的對話鍵＝節點/夥伴代號（#2479）；名單上的好友一定有代號，封存只認代號
+const FIXED = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'archive']
 const F = (node, agent, o = {}) => ({ id: fid(node, agent), partnerId: PID(node, agent), node, agent, nick: agent, device: '家用機', status: 'online', engine: 'claude', ...o })
 const P = (agent, o = {}) => ({ name: agent, partner_id: PID('H', agent), ...o })   // 後台名單的一位成員（帶代號）
 
@@ -150,9 +149,9 @@ test('選單項目固定：每種 AI 夥伴都是同一套同一個順序，只�
   assert.deepEqual(keys(F('G', 'Grok', { engine: 'cloud', archived: true })), UNARCH)
   assert.deepEqual(okKeys(F('G', 'Grok', { engine: 'claude', kind: 'cloud-agent' })), ['archive'])
   assert.deepEqual(keys(F('H', 'Gemini', { engine: 'gemini' })), FIXED)
-  assert.deepEqual(okKeys(F('H', 'Gemini', { engine: 'gemini' })), ['info', 'rename', 'model', 'close', 'handover', 'restart', 'remove', 'archive'])
-  assert.deepEqual(okKeys(F('H', 'Gemini', { engine: 'agy' })), ['info', 'rename', 'model', 'close', 'handover', 'restart', 'remove', 'archive'])
-  assert.deepEqual(okKeys(F('H', 'Gemini', { engine: 'gemini', status: 'stopped' })), ['info', 'restart', 'remove', 'archive'], '已停止的工作者：詳情、重開、移除（0.2 B3）')
+  assert.deepEqual(okKeys(F('H', 'Gemini', { engine: 'gemini' })), ['info', 'rename', 'model', 'close', 'handover', 'restart', 'archive'])
+  assert.deepEqual(okKeys(F('H', 'Gemini', { engine: 'agy' })), ['info', 'rename', 'model', 'close', 'handover', 'restart', 'archive'])
+  assert.deepEqual(okKeys(F('H', 'Gemini', { engine: 'gemini', status: 'stopped' })), ['info', 'restart', 'archive'], '已停止的工作者：詳情、重開、封存（#5890 移除拆成關閉視窗與封存）')
   assert.deepEqual(okKeys(F('H', 'Gemini', { engine: 'gemini', status: 'offline' })), ['archive'], '離線的 ACP 工作者只能封存')
   assert.deepEqual(okKeys(F('H', '小碼', { engine: 'codex' })), ['archive'])
   assert.deepEqual(keys(F('H', '小文')), FIXED)

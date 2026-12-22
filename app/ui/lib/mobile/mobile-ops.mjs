@@ -81,7 +81,7 @@ export const viewUpdater = (st, token, currentToken) => v => { if (token === cur
 
 export const PHONE_LEAD_OPS = ['resume', 'model']
 export const PHONE_HIDDEN_OPS = ['console']
-export const ACP_ONLY_OPS = ['restart', 'remove']
+export const ACP_ONLY_OPS = ['restart']
 export function phoneOpApplies(key, friend) {
   if (PHONE_HIDDEN_OPS.includes(key)) return false
   if (!friend) return true
