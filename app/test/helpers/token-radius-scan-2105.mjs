@@ -1,11 +1,13 @@
 import { cssUnescape } from './js-import-guard-2105.mjs'
+import { sheetLive } from './sheet-live-2105.mjs'
+import { decodePct } from './const-fold-2105.mjs'
 import { cssTrim, customProps, hardcodedPx, maskCommentsAndStrings, propertyInitialValues, pxByProp } from './token-spacing-relogin-drawer-scan-2105.mjs'
 
 export const RADIUS_TOKENS = Object.freeze({ '--radius-1': '4px' })
 const EXACT = new Set(Object.values(RADIUS_TOKENS).map(v => parseFloat(v)))
 const RADIUS_NAME = /^--radius-1$/
 const SP_NAME = /^--sp-[1-5]$/
-const RADIUS_VAR = String.raw`(?<![^ \t\n\r\f(:,*)/])[Vv][Aa][Rr]\([ \t\n\r\f]*--radius-1[ \t\n\r\f]*(?:,|\))`
+const RADIUS_VAR = String.raw`(?<![^ \t\n\r\f(:,*)/+-])[Vv][Aa][Rr]\([ \t\n\r\f]*--radius-1[ \t\n\r\f]*(?:,|\))`
 
 function radiusDecls(css) {
   return [...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*((?:-(?:[a-z0-9_\u0080-\uFFFF]+-)+)?(?:border|outline)(?:-[a-z0-9_\u0080-\uFFFF]+)*-radius(?:-[a-z0-9_\u0080-\uFFFF]+)*|(?:-(?:[a-z0-9_\u0080-\uFFFF]+-)+)?(?:clip-path|shape-outside)(?:-[a-z0-9_\u0080-\uFFFF]+)*|(?:-(?:[a-z0-9_\u0080-\uFFFF]+-)+)?(?:scroll-)?(?:padding|margin)(?:-[a-z0-9_\u0080-\uFFFF]+)*|(?:-(?:[a-z0-9_\u0080-\uFFFF]+-)+)?(?:grid-)?(?:row-|column-)?gap(?:-[a-z0-9_\u0080-\uFFFF]+)*|(?:-(?:[a-z0-9_\u0080-\uFFFF]+-)+)?(?:border(?:-(?:vertical|horizontal))?-spacing|shape-margin)(?:-[a-z0-9_\u0080-\uFFFF]+)*)[ \t\n\r\f]*:([^;}]+)/gi)]
@@ -53,7 +55,7 @@ export function scanRadius(css) {
   }
 }
 
-export const radiusVarRefs = css => scanRadius(css).radius.flatMap(d => [...cssUnescape(d.value).matchAll(/(?<![^ \t\n\r\f(:,*)/])[Vv][Aa][Rr]\([ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)/g)].map(m => m[1]))
+export const radiusVarRefs = css => scanRadius(css).radius.flatMap(d => [...cssUnescape(d.value).matchAll(/(?<![^ \t\n\r\f(:,*)/+-])[Vv][Aa][Rr]\([ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)/g)].map(m => m[1]))
 
 export const resolveLoose = (pg, href) => { const clean = href.replace(/[\t\n\r]/g, '').replace(/^[\x00-\x20]+|[\x00-\x20]+$/g, '').replace(/\\/g, '/').split(/[?#]/)[0]; if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(clean) || clean.startsWith('//')) return '\0' + clean; const parts = clean.startsWith('/') ? [] : pg.split('/').slice(0, -1); for (const seg of clean.split('/').flatMap(raw => raw.replace(/%([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\/g, '/').split('/'))) { if (seg === '..') parts.pop(); else if (seg && seg !== '.') parts.push(seg) } return parts.join('/') }
 
@@ -70,6 +72,10 @@ export const kitScopeDefs = css => {
   return { root: pick(scopes[':root']), mBody: pick(scopes['.m-body']) }
 }
 
-export const styleImportHrefs = html => [...html.replace(/<!--[\s\S]*?(?:--!?>|$)/g, '').replace(/<(script|textarea|title|template|noscript|xmp|iframe|noembed|noframes)\b(?:[^>"']|"[^"]*"|'[^']*')*>[\s\S]*?<\/\1\s*>/gi, '').matchAll(/<style\b(?:[^>"']|"[^"]*"|'[^']*')*>([\s\S]*?)(?:<\/style\s*>|$)/gi)].flatMap(m => [...cssUnescape(m[1].replace(/\/\*[\s\S]*?(?:\*\/|$)/g, '').replace(/<!--|-->/g, '')).matchAll(/(?:^|[;}])[\s\x00-\x1f]*@[\x00-\x1f]*import[\s\x00-\x1f]*(?:url\([\s\x00-\x1f]*(?:"([^"]*)"|'([^']*)'|([^)]*?))[\s\x00-\x1f]*\)|"([^"]*)"|'([^']*)')/gi)].map(i => (i[1] ?? i[2] ?? i[3] ?? i[4] ?? i[5] ?? '').trim()))
+export const styleImportHrefs = html => [...html.replace(/<plaintext(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>[\s\S]*$/i, '').replace(/<!-->|<!--->|<!--[\s\S]*?(?:--!?>|$)/g, '').replace(/<(script|textarea|title|template|noscript|xmp|iframe|noembed|noframes|select|frameset)(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>(?:[\s\S]*?<\/\1(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>|[\s\S]*$)/gi, '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (m, inner) => /<style(?=[\s/>])/i.test(inner) ? '' : inner).matchAll(/<style(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>([\s\S]*?)(?:<\/style(?=[\s/>])(?:[^>"\']|"[^"]*"|\'[^\']*\')*>|$)/gi)].flatMap(m => [...cssUnescape(m[1].replace(/\/\*[\s\S]*?(?:\*\/|$)/g, '').replace(/<!--|-->/g, '')).matchAll(/(?:^|[;}])[\s\x00-\x1f]*@import[\s\x00-\x1f]*(?:url\([\s\x00-\x1f]*(?:"([^"]*)"|'([^']*)'|([^)]*?))[\s\x00-\x1f]*\)|"([^"]*)"|'([^']*)')/gi)].map(i => (i[1] ?? i[2] ?? i[3] ?? i[4] ?? i[5] ?? '').trim()))
 
 export const hasImport = css => /@[\x00-\x1f]*import(?![\w-])/i.test(cssUnescape(maskCommentsAndStrings(css)))
+
+export const sheetLoaded = (pg, html, want) => sheetLive(pg, decodePct(html).replace(/\smedia\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, ''), want) || styleImportHrefs(html).some(href => resolveLoose(pg, href) === want)
+
+export const allCornerShapeProps = css => [...cssUnescape(maskCommentsAndStrings(css)).matchAll(/(?:^|[;{}])[ \t\n\r\f]*(all|(?:-[a-z]+-)?corner(?:-[a-z]+)*-shape)[ \t\n\r\f]*:/gi)].map(m => m[1].toLowerCase())

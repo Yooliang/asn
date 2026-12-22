@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { radiusVarRefs } from '../helpers/token-radius-scan-2105.mjs'
+import { radiusVarRefs, scanRadius } from '../helpers/token-radius-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -16,6 +16,11 @@ test('#5657 radius radiusVarRefs 共用出口：圓角宣告引用的變數逐�
   assert.deepEqual(radiusVarRefs('.a{border-radius:var(--radius\\-1)}'), ['--radius-1'])
   assert.deepEqual(radiusVarRefs('.a{border-radius:VAR( --brand-radius , 4px)}'), ['--brand-radius'])
   assert.deepEqual(radiusVarRefs('.a{border-radius:var(--a) var(--b)}'), ['--a', '--b'])
+  assert.deepEqual(radiusVarRefs('.a{border-radius:var(--a)var(--b)}'), ['--a', '--b'])
+  assert.deepEqual(radiusVarRefs('.a{border-radius:calc(1px+var(--a))}'), ['--a'])
+  assert.deepEqual(radiusVarRefs('.a{border-radius:calc(1px-var(--a))}'), ['--a'])
+  assert.equal(scanRadius('.a{border-radius:calc(1px)var(--radius-1)}').tokenUses, 1)
+  assert.equal(scanRadius('.a{border-radius:calc(1px+var(--radius-1))}').tokenUses, 1)
 })
 
 test('#5657 radius radiusVarRefs 共用出口：像 var 的識別字與非圓角宣告不算引用', () => {
@@ -24,8 +29,8 @@ test('#5657 radius radiusVarRefs 共用出口：像 var 的識別字與非圓角
   assert.deepEqual(radiusVarRefs('.a{border-radius:4px}'), [])
 })
 
-test('#5657 radius radiusVarRefs 已遷五支守門走共用出口、本地定義不再存在', () => {
-  for (const name of ['token-radius-launch-stage-2105', 'token-radius-mobile-css-2105', 'token-radius-voice-screen-2105', 'token-radius-style-settings-2105', 'token-radius-style-shell-2105']) {
+test('#5657 radius radiusVarRefs 已遷九支守門走共用出口、本地定義不再存在', () => {
+  for (const name of ['token-radius-launch-stage-2105', 'token-radius-mobile-css-2105', 'token-radius-voice-screen-2105', 'token-radius-style-settings-2105', 'token-radius-style-shell-2105', 'token-radius-group-2105', 'token-radius-kit-2105', 'token-radius-modern-2105', 'token-radius-shared-look-2105']) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = splitLines(source)
     const importLine = lines.find(line => /^import \{[^}]*\bradiusVarRefs\b[^}]*\} from '\.\.\/helpers\/token-radius-scan-2105\.mjs'$/.test(line))

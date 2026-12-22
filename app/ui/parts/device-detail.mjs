@@ -30,6 +30,7 @@ export const AsnDeviceDetail = {
     avatarOf: { type: Function, default: null },
     pane: { type: String, default: '' },
     extraTabs: { type: Boolean, default: false },
+    usageTab: { type: Boolean, default: false },
     head: { type: Object, default: null },
     askRemove: { type: Boolean, default: false },
     renaming: { type: Boolean, default: false },
@@ -69,7 +70,11 @@ export const AsnDeviceDetail = {
     const allShown = ref(false)
     const picked = ref('info')
     const authShown = computed(() => showsAuth(props.dev))
-    const current = computed(() => props.pane || (picked.value === 'auth' && authShown.value ? 'auth' : 'info'))
+    const current = computed(() => {
+      const want = props.pane || picked.value
+      if (want === 'usage') return props.usageTab ? 'usage' : 'info'
+      return props.pane || (want === 'auth' && authShown.value ? 'auth' : 'info')
+    })
     const pick = v => { picked.value = v; emit('pane', v) }
     watch(() => props.dev.key, () => { allShown.value = false; picked.value = 'info' })
     const want = authWant()
@@ -86,8 +91,9 @@ export const AsnDeviceDetail = {
         <span class="dv-tag off" v-if="dev.hidden">{{ DEVICE_TEXT.hiddenTag }}</span>
       </div>
       <slot name="before"></slot>
-      <asn-device-tabs :pane="current" :auth="authShown" @pick="pick"><slot name="tabs"></slot></asn-device-tabs>
+      <asn-device-tabs :pane="current" :auth="authShown" :usage="usageTab" @pick="pick"><slot name="tabs"></slot></asn-device-tabs>
       <slot name="tasks"></slot>
+      <slot name="usage" v-if="current === 'usage'"></slot>
       <asn-device-auth v-if="current === 'auth'" :dev="dev"><template #auth-row="p"><slot name="auth-row" v-bind="p"></slot></template><template #auth-new="p"><slot name="auth-new" v-bind="p"></slot></template></asn-device-auth>
       <div class="dv-cards" v-else-if="current === 'info'">
         <div class="set-card">
@@ -126,8 +132,9 @@ export const AsnDeviceDetail = {
         <asn-page-head :head="head"></asn-page-head>
       </div>
       <slot name="block"><slot name="before"></slot></slot>
-      <asn-device-tabs v-if="authShown || extraTabs" :pane="current" :auth="authShown" @pick="pick"><slot name="tabs"></slot></asn-device-tabs>
+      <asn-device-tabs v-if="authShown || extraTabs || usageTab" :pane="current" :auth="authShown" :usage="usageTab" @pick="pick"><slot name="tabs"></slot></asn-device-tabs>
       <slot name="tasks"></slot>
+      <slot name="usage" v-if="current === 'usage'"></slot>
       <asn-device-auth v-if="current === 'auth'" :dev="dev"><template #auth-row="p"><slot name="auth-row" v-bind="p"></slot></template><template #auth-new="p"><slot name="auth-new" v-bind="p"></slot></template></asn-device-auth>
       <div class="m-dv-info" v-else-if="current === 'info'">
         <asn-status kind="fail" v-if="renameFail" :text="renameFail"></asn-status>
