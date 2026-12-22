@@ -77,3 +77,5 @@ export const styleImportHrefs = html => [...html.replace(/<!--[\s\S]*?(?:--!?>|$
 export const hasImport = css => /@[\x00-\x1f]*import(?![\w-])/i.test(cssUnescape(maskCommentsAndStrings(css)))
 
 export const sheetLoaded = (pg, html, want) => sheetLive(pg, decodePct(html).replace(/\smedia\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, ''), want) || styleImportHrefs(html).some(href => resolveLoose(pg, href) === want)
+
+export const allCornerShapeProps = css => [...cssUnescape(maskCommentsAndStrings(css)).matchAll(/(?:^|[;{}])[ \t\n\r\f]*(all|(?:-[a-z]+-)?corner(?:-[a-z]+)*-shape)[ \t\n\r\f]*:/gi)].map(m => m[1].toLowerCase())
