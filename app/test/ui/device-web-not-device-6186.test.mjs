@@ -4,6 +4,10 @@ import { buildDeviceTree, deviceSummary } from '../../ui/lib/device/device-tree.
 import { isWebNode, nodeKindsOf } from '../../ui/lib/device/device-known.mjs'
 import { acctDeviceTree } from '../../ui/lib/mobile/mobile-acct.mjs'
 import { sessionsView } from '../../ui/lib/device/web-sessions.mjs'
+import { readFileSync } from 'node:fs'
+import { AsnCore } from '../../ui/lib/core/core.mjs'
+import { startFakeRelay } from '../fake-relay.mjs'
+import { httpTransport, memStore } from '../helpers.mjs'
 
 const SELF = 'aaaaaaaa-0000-4000-8000-000000000001'
 const W = 'bbbbbbbb-0000-4000-8000-000000000002'
@@ -74,4 +78,31 @@ test('#6186 瀏覽器仍在「網頁登入」列出', () => {
     { node: WEB2, browser: 'Chrome（Windows）', current: false, last_seen_at: '2026-12-22T11:00:00Z' },
   ] }, NOW)
   assert.deepEqual(rows.map(r => r.node), [WEB1, WEB2])
+})
+
+test('#6186 真路徑：AsnCore 讀含 kind web 的名單，經 snapshot 到設備樹，瀏覽器不在設備列', async () => {
+  const roster = [
+    { id: SELF, name: '家用機', kind: 'machine', agents: [{ name: '家用機-ASN', status: 'idle' }] },
+    { id: W, name: '工作機', kind: 'machine', agents: [{ name: '工作機-甲', status: 'idle' }] },
+    { id: P, name: '擁有者的手機', kind: 'phone', agents: [{ name: '手機-ASN', status: 'idle' }] },
+    { id: WEB1, name: 'Chrome（Windows）', kind: 'web', agents: [] },
+    { id: WEB2, name: 'Chrome（Windows）', kind: 'web', agents: [] },
+    { id: CLOUD, name: '雲端代理', kind: 'cloud', agents: [{ name: '雲端-丙', status: 'idle' }] },
+  ]
+  const relay = await startFakeRelay({ node: SELF, members: roster })
+  const core = new AsnCore({ transport: httpTransport(relay.url, '家用機-ASN'), store: memStore(), selfNode: SELF, windowName: '家用機-ASN', pollMs: 60_000, rosterMs: 60_000 })
+  try {
+    await core.refreshRoster()
+    const s = core.snapshot()
+    assert.deepEqual(s.nodeKinds, { [SELF]: 'machine', [W]: 'machine', [P]: 'phone', [WEB1]: 'web', [WEB2]: 'web', [CLOUD]: 'cloud' })
+    const t = buildDeviceTree({ friends: s.friends, nodeOrder: s.nodeOrder, nodeNames: s.nodeNames, nodeFacts: s.nodeFacts, nodeKinds: s.nodeKinds, selfNode: s.selfNode, asn: s.asn, asnLast: s.asnLast, cloudOnline: s.cloudOnline, cloudState: s.cloudState, now: NOW })
+    assert.deepEqual(t.map(d => d.key).sort(), [SELF, W, P, CLOUD].sort())
+    assert.equal(t.some(d => d.label === 'Chrome（Windows）'), false)
+  } finally { await core.stop(); await relay.close() }
+})
+
+test('#6186 接線：sync 把 snapshot 的 nodeKinds 接住，設備頁把 nodeKinds 傳給 buildDeviceTree', () => {
+  const read = f => readFileSync(new URL(`../../ui/pages/list/${f}`, import.meta.url), 'utf8')
+  assert.match(read('core-roster.mjs'), /nodeKinds\.value = s\.nodeKinds \?\? \{\}/)
+  assert.match(read('use-devices-voice.mjs'), /buildDeviceTree\(\{[\s\S]*?nodeKinds: nodeKinds\.value/)
 })
