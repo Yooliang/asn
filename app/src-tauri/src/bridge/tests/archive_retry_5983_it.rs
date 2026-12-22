@@ -34,8 +34,6 @@ async fn _5983_開機第一次查封存名單失敗_十秒後再查_不等十分
     h.core.archive_tick(T0 + 1_000).await;
     assert_eq!(picked(h.work.path(), T0 + 1_500), ["T-丙", "T-乙"], "前提：第一次查不到，兩位都還會被接回");
     h.fr.st.lock().unwrap().list_resp = Some(archived_list(&h, "T-乙"));
-    h.core.archive_tick(T0 + 5_000).await;
-    assert_eq!(picked(h.work.path(), T0 + 5_500).len(), 2, "還沒到再查的時間");
     h.core.archive_tick(T0 + 11_000).await;
     assert_eq!(picked(h.work.path(), T0 + 11_500), ["T-丙"], "十秒後再查一次，電腦關著時封存的乙不接回");
 }
@@ -54,9 +52,22 @@ async fn _5983_查到過一次之後_失敗照舊十分鐘才再查() {
     assert_eq!(picked(h.work.path(), T0 + 1_000 + 1_201_000), ["T-丙"]);
 }
 
+#[tokio::test]
+async fn _5983_一直查不到後台_快速重查只在啟動後一分鐘內_之後回到十分鐘() {
+    let mut h = booted().await;
+    for t in (1_000..=61_000).step_by(10_000) {
+        h.core.archive_tick(T0 + t).await;
+    }
+    h.fr.st.lock().unwrap().list_resp = Some(archived_list(&h, "T-乙"));
+    h.core.archive_tick(T0 + 71_000).await;
+    assert_eq!(picked(h.work.path(), T0 + 71_500).len(), 2, "啟動一分鐘後查不到，不再每十秒打後台");
+    h.core.archive_tick(T0 + 61_000 + 600_000).await;
+    assert_eq!(picked(h.work.path(), T0 + 662_000), ["T-丙"]);
+}
+
 #[test]
 fn _5983_守門_查完封存名單才告訴開機接回可以開() {
-    let src = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("bridge/core/archive_sync.rs")).replace("\r\n", "\n");
+    let src = crate::settings::src_scan::prod_source_of("bridge/core/archive_sync.rs", crate::settings::src_scan::module_source("bridge/core/archive_sync.rs")).replace("\r\n", "\n");
     let done = src.split("fn archive_done(").nth(1).unwrap().split("\n    }\n").next().unwrap().to_string();
     assert!(done.contains("known::note_archive_checked()"), "{done}");
     let tick = src.split("pub async fn archive_tick(").nth(1).unwrap().split("\n    }\n").next().unwrap().to_string();

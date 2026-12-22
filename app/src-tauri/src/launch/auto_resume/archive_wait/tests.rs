@@ -6,15 +6,16 @@ use std::cell::{Cell, RefCell};
 
 struct Boot {
     now: Cell<u64>,
-    began: u64,
+    began: Option<u64>,
     checked_at: Option<u64>,
     archived_after_check: HashSet<PartnerId>,
     launched: RefCell<Vec<String>>,
+    logs: RefCell<Vec<String>>,
 }
 
 impl Boot {
     fn new(checked_at: Option<u64>, archived: &[&str]) -> Boot {
-        Boot { now: Cell::new(1_000_000), began: 1_000_000, checked_at, archived_after_check: archived.iter().map(|n| test_id(n)).collect(), launched: RefCell::new(vec![]) }
+        Boot { now: Cell::new(1_000_000), began: Some(1_000_000), checked_at, archived_after_check: archived.iter().map(|n| test_id(n)).collect(), launched: RefCell::new(vec![]), logs: RefCell::new(vec![]) }
     }
     fn checked(&self) -> bool {
         self.checked_at.is_some_and(|t| self.now.get() >= t)
@@ -49,10 +50,10 @@ impl Deps for Boot {
     }
     fn report(&self, _s: &Status) {}
     fn began_at(&self) -> Option<u64> {
-        Some(self.began)
+        self.began
     }
     fn archived_now(&self, e: &KnownEntry) -> bool {
-        archived_now(self, e, &|| self.checked(), &|| if self.checked() { self.archived_after_check.clone() } else { HashSet::new() })
+        archived_now(self, e, &|| self.checked(), &|| if self.checked() { self.archived_after_check.clone() } else { HashSet::new() }, &|l| self.logs.borrow_mut().push(l.to_string()))
     }
 }
 
@@ -67,12 +68,22 @@ fn _5983_電腦關著時在手機封存_開機先等收發室查完封存名單_
 }
 
 #[test]
-fn _5983_收發室查不到後台_最多等四十五秒就照現在的做法接回() {
+fn _5983_收發室查不到後台_最多等四十五秒就照現在的做法接回_只等一次也記一行() {
     let b = Boot::new(None, &[]);
     let st = run(vec![entry("甲"), entry("乙")], &b);
     assert_eq!(st.resumed, ["甲", "乙"]);
-    let first_wait = b.now.get() - 1_000_000;
-    assert!(first_wait >= ARCHIVE_WAIT_MS && first_wait < ARCHIVE_WAIT_MS + 60_000, "等的時間有上限：{first_wait}");
+    assert_eq!(b.now.get() - 1_000_000, ARCHIVE_WAIT_MS + GAP_MS, "從這次接回開始算一次上限，第二位不再等");
+    assert_eq!(*b.logs.borrow(), [ARCHIVE_TIMED_OUT], "等到上限沒查到，記一行，不靜默");
+}
+
+#[test]
+fn _5983_終端服務中斷的接回不等封存名單_照存檔() {
+    let mut b = Boot::new(None, &["乙"]);
+    b.began = None;
+    let st = run(vec![entry("甲"), entry("乙")], &b);
+    assert_eq!(st.resumed, ["甲", "乙"], "收發室沒查過時，照存檔（這裡存檔沒有封存）");
+    assert_eq!(b.now.get() - 1_000_000, GAP_MS, "一位都不等");
+    assert!(b.logs.borrow().is_empty());
 }
 
 #[test]
@@ -88,7 +99,7 @@ fn _5983_沒有夥伴代號的舊紀錄_不等也不擋() {
     let b = Boot::new(None, &["甲"]);
     let mut old = entry("甲");
     old.id = None;
-    assert!(!archived_now(&b, &old, &|| false, &|| [test_id("甲")].into_iter().collect()));
+    assert!(!archived_now(&b, &old, &|| false, &|| [test_id("甲")].into_iter().collect(), &|_| ()));
     assert_eq!(b.now.get(), 1_000_000);
 }
 
@@ -105,10 +116,11 @@ fn _5983_封存名單從存檔讀_收發室寫進去的開機接回讀得到() {
 
 #[test]
 fn _5983_守門_正式接回每一位開窗前都問收發室查過沒有_封存名單讀存檔() {
-    let src = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("launch/auto_resume.rs")).replace("\r\n", "\n");
-    let real = src.split("impl Deps for RealDeps").nth(1).unwrap().split("\n    fn now(").next().unwrap().to_string();
-    assert!(real.contains("crate::bridge::known::archive_checked") && real.contains("archived_in(&self.work_dir"), "{real}");
+    let src = crate::settings::src_scan::prod_source_of("launch/auto_resume.rs", crate::settings::src_scan::module_source("launch/auto_resume.rs")).replace("\r\n", "\n");
+    let real = src.split("impl Deps for RealDeps").nth(1).unwrap().split("fn archived_now(").nth(1).unwrap().split("\n    fn ").next().unwrap().to_string();
+    assert!(real.contains("crate::bridge::known::archive_checked") && real.contains("archived_in(&self.work_dir") && real.contains("b.log"), "{real}");
     let body = src.split("pub fn run(entries").nth(1).unwrap().split("\n}\n").next().unwrap().to_string();
     let ask = body.find("deps.archived_now(e)").expect("run 要問封存");
+    assert!(body.find("deps.live(e)").unwrap() < ask, "已經開著的先跳過，不白等封存名單");
     assert!(ask < body.find("deps.launch(e)").unwrap(), "要在開窗之前問");
 }

@@ -229,7 +229,7 @@ pub fn run(entries: Vec<KnownEntry>, deps: &dyn Deps) -> Status {
             continue;
         }
         push(&st, "running");
-        let skip = if deps.archived_now(e) { Some(SKIP_ARCHIVED) } else if deps.live(e) { Some(SKIP_OPEN) } else { None };
+        let skip = if deps.live(e) { Some(SKIP_OPEN) } else if deps.archived_now(e) { Some(SKIP_ARCHIVED) } else { None };
         if let Some(why) = skip {
             st.total -= 1;
             st.skipped.push(Skipped { name: e.name.clone(), reason: why.to_string() });
@@ -624,7 +624,7 @@ pub(crate) fn release_for(e: &KnownEntry) {
 
 #[cfg(term_host)]
 impl Deps for RealDeps {
-    fn archived_now(&self, e: &KnownEntry) -> bool { archive_wait::archived_now(self, e, &crate::bridge::known::archive_checked, &|| archive_wait::archived_in(&self.work_dir, self.now())) }
+    fn archived_now(&self, e: &KnownEntry) -> bool { archive_wait::archived_now(self, e, &crate::bridge::known::archive_checked, &|| archive_wait::archived_in(&self.work_dir, self.now()), &|line| if let Some(b) = &self.boot { (b.log)(line) }) }
     fn now(&self) -> u64 {
         crate::heartbeat::now_ms()
     }
@@ -767,6 +767,7 @@ pub fn start(work_dir: &Path, data_dir: &Path, log: super::mux_watch::LogFn) {
     }
 }
 
+#[cfg(any(term_host, test))]
 mod archive_wait;
 #[cfg(test)]
 mod tests;

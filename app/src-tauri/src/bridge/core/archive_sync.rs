@@ -8,6 +8,7 @@ use crate::bridge::known;
 
 const REFRESH_MS: u64 = 600_000;
 const FIRST_RETRY_MS: u64 = 10_000;
+const FIRST_RETRY_WINDOW_MS: u64 = 60_000;
 
 impl Core {
     pub async fn archive_tick(&mut self, now: u64) {
@@ -47,7 +48,7 @@ impl Core {
                 self.archive_done();
             }
             Err(e) => {
-                if !self.archive_seen {
+                if !self.archive_seen && now.saturating_sub(self.started_at) < FIRST_RETRY_WINDOW_MS {
                     self.archive_next_at = now + FIRST_RETRY_MS;
                 }
                 if !self.archive_warned {
