@@ -72,7 +72,7 @@ test('#5998 電腦的安全性頁：上方一句說明，七項都在，每項�
   } finally { m.unmount() }
 })
 
-test('#5998 允許開新夥伴、查看終端不在「視窗與系統匣」；資料夾與上限不在「啟動設定」，啟動設定還留著工具清單', async () => {
+test('#5998 允許開新夥伴、查看終端不在「視窗與系統匣」；資料夾與上限不在舊的啟動設定鍵打開的頁', async () => {
   const w = mount('window')
   try {
     assert.ok(!switchOf(w, '允許我的其他設備替這台開新夥伴'), '允許開新夥伴已搬走')
@@ -84,7 +84,6 @@ test('#5998 允許開新夥伴、查看終端不在「視窗與系統匣」；�
     assertNoEl(l.container, 'section[aria-label="可以開新夥伴的資料夾"]', '資料夾清單已搬走')
     assertNoEl(l.container, 'input[type="number"]', '每小時上限已搬走')
     assert.ok(!textOf(l).includes('安全限制'))
-    assert.ok(textOf(l).includes('已安裝的工具'), '啟動設定頁還有工具清單，頁面保留')
   } finally { l.unmount() }
 })
 
