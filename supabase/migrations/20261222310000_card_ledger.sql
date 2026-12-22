@@ -49,6 +49,7 @@ begin
     v_node := split_part(v_ai, '~', 1);
     v_owner := relay.ai_owner(v_node);
     continue when v_owner is null or v_owner = v_user;
+    continue when not exists (select 1 from relay.partners p where p.partner_id = v_pid);
     insert into relay.ai_cards (ai_partner, user_id, ai_node, ask_cards, exec_cards)
       select v_pid, v_user, v_node, coalesce(t.card_ask_default, relay.card_system_default('ask')), coalesce(t.card_exec_default, relay.card_system_default('exec'))
         from relay.nodes n join relay.tenants t on t.id = n.tenant_id where n.id = v_node
@@ -125,6 +126,7 @@ begin
   if not exists (select 1 from relay.room_members rm where rm.room_id = p_room and rm.member = v_from and rm.left_at is null) then
     return jsonb_build_object('error', 'forbidden');
   end if;
+  if not exists (select 1 from relay.partners p where p.partner_id = p_partner_id) then return jsonb_build_object('error', 'not_member'); end if;
   insert into relay.ai_cards (ai_partner, user_id, ai_node, ask_cards, exec_cards)
     select p_partner_id, v_user, p_node, coalesce(t.card_ask_default, p_ask_default), coalesce(t.card_exec_default, p_exec_default)
       from relay.nodes n join relay.tenants t on t.id = n.tenant_id where n.id = p_node

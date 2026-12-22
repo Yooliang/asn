@@ -182,6 +182,15 @@ const scenarios = {
     assert.deepEqual(await w.use(Number(read.card_request.seq), 'exec'), { remaining: 2, refunded: true })
     assert.deepEqual(await w.cards(), [10, 2])
   },
+  '群組成員還記著已刪掉的夥伴編號：發言照常、不扣不記；AI 拿舊編號叫扣回 not_member': async w => {
+    assert.equal((await w.db.query('select count(*)::int n from relay.room_members where room_id = $1 and partner_id = $2', [w.g.id, PID])).rows[0].n, 1)
+    await w.db.query('delete from relay.partners where partner_id = $1', [PID])
+    const s = await w.say('首頁主視覺是哪一張？', [AI, AI2])
+    assert.equal(await w.cards(), null)
+    assert.deepEqual((await w.log(s)).map(r => r.ai_partner), [PID2])
+    assert.deepEqual(await w.use(s, 'exec'), { error: 'not_member' })
+    assert.equal(await w.cards(), null)
+  },
   'AI 讀群組看得到那則的結果，人讀不到；只看自己那一份': async w => {
     await w.setCards(0, 3, PID2)
     const s = await w.say('兩位都看一下', [AI, AI2])
@@ -270,4 +279,10 @@ test('#5980 還原驗證：送出執行卡那則也扣詢問卡，整件事那�
   const cut = mig.replace("    continue when exists (select 1 from relay.room_card_requests q", "    continue when false and exists (select 1 from relay.room_card_requests q")
   assert.notEqual(cut, mig)
   await run(cut, new Set(['從提問、開執行卡請求、受邀者送出到 AI 執行：整件事只用掉 1 張執行卡']))
+})
+
+test('#5980 還原驗證：發言扣卡不看夥伴還在不在，成員記著已刪的夥伴編號時整則發言失敗，那條會紅', { skip }, async () => {
+  const cut = mig.replace('    continue when not exists (select 1 from relay.partners p where p.partner_id = v_pid);\n', '')
+  assert.equal(cut.split('\n').length, mig.split('\n').length - 1)
+  await run(cut, new Set(['群組成員還記著已刪掉的夥伴編號：發言照常、不扣不記；AI 拿舊編號叫扣回 not_member']))
 })
