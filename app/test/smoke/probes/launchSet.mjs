@@ -57,7 +57,7 @@ export const launchSetProbeSource = ({ err = false, mod = 'installed', status = 
   const sets = () => (globalThis.__smokeCalls || []).filter(c => c[0] === 'launch_prefs_set');
   const refused = () => (globalThis.__smokeMissing || []).filter(c => c === 'launch_prefs_set').length;
   ${GO_VENDOR_JS}
-  if (!(await waitFor(toolBox))) return { ok: false, why: '打開存著的進階設定 Claude 頁，找不到工具狀態' };
+  if (!(await waitFor(() => document.querySelector('.launch-set .launch-tools')))) return { ok: false, why: '打開存著的進階設定 Claude 頁，找不到工具狀態' };
   const modSections = () => [...document.querySelectorAll('#app.win :is(.panel-pane, .nf-host) section[aria-label="Claude 外掛"]')];
   const modEl = await waitFor(() => modSections().map(s => s.querySelector('small[role="status"]')).find(e => e && vis(e) && e.textContent.trim() === want.mod));
   if (!modEl) return { ok: false, why: '看不到 Claude 外掛的狀態文字「' + want.mod + '」：' + modSections().map(e => e.textContent.trim()).join('｜') };
@@ -73,7 +73,7 @@ export const launchSetProbeSource = ({ err = false, mod = 'installed', status = 
     const heads = [...box.querySelectorAll('.sec-h, summary')].filter(vis).map(e => e.textContent.trim());
     if (heads.join('｜') !== '安裝與登入狀態') return { ok: false, why: title + ' 那一頁工具狀態的標題不對：' + heads.join('｜') };
     if (box.querySelector('.launch-cwds, input[type="number"], section[aria-label="Claude 外掛"], section[aria-label="pi 與 ASN 互通"]')) return { ok: false, why: title + ' 的工具狀態裡混進了別區的項目' };
-    const rows = await waitFor(() => { const r = [...box.querySelectorAll('.launch-tools li')]; const l = r[0] && r[0].querySelector('.launch-login'); return r.length === 1 && r[0].querySelector('.launch-title').textContent.trim() === title && (!ver || (l && l.textContent.trim() !== '檢查中…')) ? r : null });
+    const rows = await waitFor(() => { const r = [...box.querySelectorAll('.launch-tools li')]; const l = r[0] && r[0].querySelector('.launch-login'); return r.length === 1 && r[0].querySelector('.launch-name').textContent.trim() === title && (!ver || (l && l.textContent.trim() !== '檢查中…')) ? r : null });
     if (!rows) return { ok: false, why: title + ' 那一頁要剛好一列、是 ' + title + '：' + [...box.querySelectorAll('.launch-tools li')].map(l => l.textContent.trim()).join('｜') };
     const li = rows[0];
     const cells = [...li.children].map(c => c.getBoundingClientRect());
@@ -179,7 +179,7 @@ export const launchSetProbeSource = ({ err = false, mod = 'installed', status = 
   if (rm.length !== 1 || rm[0][1].cwd !== want.a) return { ok: false, why: '「移除」呼叫的參數不對：' + JSON.stringify(rm) };
   ${OK_CATCH_END_JS}`
 
-const scene = (name, skin, err = false, mod = 'installed', width = 900, status = 'ok') => ({ name, page: 'pages/list/list.html', width, height: 760, state: { signedIn: true, launchSet: err ? 'err' : 'ok', launchMod: mod, launchStatus: status, ...(skin ? { skin } : {}) }, ready: '#app.win .launch-set', probe: { launchSet: { err, mod, status } }, shot: `${name}.png` })
+const scene = (name, skin, err = false, mod = 'installed', width = 900, status = 'ok') => ({ name, page: 'pages/list/list.html', width, height: 760, state: { signedIn: true, launchSet: err ? 'err' : 'ok', launchMod: mod, launchStatus: status, ...(skin ? { skin } : {}) }, ready: '#app.win .panel-set', probe: { launchSet: { err, mod, status } }, shot: `${name}.png` })
 
 export default {
   key: 'launchSet',

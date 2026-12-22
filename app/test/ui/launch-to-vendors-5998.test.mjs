@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { mountComponent } from '../helpers/render.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 
 globalThis.__TAURI__ = {
   core: {
@@ -75,7 +75,7 @@ test('#5998 電腦：重新檢查、進行安裝在各家頁送原本的指令',
   } finally { m.unmount() }
   const codex = desk(advancedKey('codex'), { launch: { ...stOf().launch, tools: [CLAUDE_INSTALL, ...TOOLS.slice(1)], checking: true } })
   try {
-    assert.equal(codex.find('.launch-act'), null, '進行安裝只在 Claude 那一頁')
+    assertNoEl(codex, '.launch-act', '進行安裝只在 Claude 那一頁')
     assert.equal(codex.findByText('正在檢查…').disabled, true)
   } finally { codex.unmount() }
 })
@@ -83,7 +83,7 @@ test('#5998 電腦：重新檢查、進行安裝在各家頁送原本的指令',
 test('#5998 電腦：讀不到工具狀態時各家頁寫讀不到，不是空白', () => {
   const m = desk(advancedKey('grok'), { launch: undefined })
   try {
-    assert.equal(m.find('.launch-tools'), null)
+    assertNoEl(m, '.launch-tools')
     assert.ok(textOf(m).includes(ADVANCED_TEXT.unread))
   } finally { m.unmount() }
 })
@@ -93,7 +93,7 @@ test('#5998 手機：各家頁沒有工具狀態；Codex、Gemini、Grok 寫去�
     const m = mountComponent(SettingsPanel, { st: stOf(), meAv: '', ...narrowPanelProps({ kind: 'setting', cat: advancedKey(v.key) }, { phone: true }) })
     try {
       await settle(m)
-      assert.equal(m.find('.launch-tools'), null, v.key)
+      assertNoEl(m, '.launch-tools', v.key)
       assert.equal(textOf(m).includes(ADVANCED_TEXT.phoneTools), !['claude', 'pi'].includes(v.key), v.key)
     } finally { m.unmount() }
   }
@@ -116,7 +116,7 @@ test('#5998 舊分類鍵 launch 導到進階設定清單：分類、標題、摘
   const m = desk('launch')
   try {
     assert.deepEqual(m.findAll('li.dv-row[data-adv]').map(li => li.getAttribute('data-adv')), ADVANCED_VENDORS.map(v => v.key))
-    assert.equal(m.find('.launch-tools'), null)
+    assertNoEl(m, '.launch-tools')
   } finally { m.unmount() }
   const opened = []
   const go = createNarrowGoto({ column: () => 'list', back: () => {}, settled: async () => {}, fourth: { whenIdle: f => f(), open: p => opened.push(p) }, st: {}, setSt: () => {}, openWide: () => {}, showNoticeTab: () => {}, shown: async () => {} })

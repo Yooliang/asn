@@ -20,7 +20,7 @@ export const launchInstallProbeSource = ({ mode = 'install', end = 'idle' } = {}
   ${pollJs('waitFor', 60)}
   ${CALLS_JS}
   ${GO_VENDOR_JS}
-  if (!(await waitFor(toolBox))) return { ok: false, why: '打開存著的進階設定 Claude 頁，找不到工具狀態' };
+  if (!(await waitFor(() => document.querySelector('.launch-set .launch-tools')))) return { ok: false, why: '打開存著的進階設定 Claude 頁，找不到工具狀態' };
   for (const key of ['codex', 'gemini', 'grok', 'pi']) {
     const other = await goVendor(key);
     if (!other) return { ok: false, why: '進階設定「' + key + '」那一頁找不到工具狀態' };
@@ -84,7 +84,7 @@ export const launchInstallProbeSource = ({ mode = 'install', end = 'idle' } = {}
   } else if (!btnOf(claude) || btnOf(claude).textContent.trim() !== want.label) return { ok: false, why: '失敗後鈕應還在、可以再按：' + claude.textContent.trim() };
   ${OK_CATCH_END_JS}`
 
-const scene = (name, mode, end, width = 900, skin = '') => ({ name, page: 'pages/list/list.html', width, height: 760, state: { signedIn: true, launchInstall: { mode, end }, ...(skin ? { skin } : {}) }, ready: '#app.win .launch-set', probe: { launchInstall: { mode, end } }, shot: `${name}.png` })
+const scene = (name, mode, end, width = 900, skin = '') => ({ name, page: 'pages/list/list.html', width, height: 760, state: { signedIn: true, launchInstall: { mode, end }, ...(skin ? { skin } : {}) }, ready: '#app.win .panel-set', probe: { launchInstall: { mode, end } }, shot: `${name}.png` })
 
 export default {
   key: 'launchInstall',

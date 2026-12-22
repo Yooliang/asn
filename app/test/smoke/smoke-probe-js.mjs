@@ -119,8 +119,9 @@ export const NAME_OF_JS = `const nameOf = li => txt(li.querySelector('.b-nick'))
 export const CTABS_JS = `const tabs = () => [...document.querySelectorAll('.ctab')];`
 export const GO_VENDOR_JS = [
   `const catRow = catTitle => [...document.querySelectorAll('#app.win .cat-list button.guide-item, #app.win .nf-home .m-set-list .m-row-btn')].find(b => { const r = b.getBoundingClientRect(); return r.width > 0 && r.left >= -1 && r.right <= window.innerWidth + 1 && (b.querySelector('.b-nick, .m-row-tx b')?.textContent ?? '').trim() === catTitle });`,
-  `const goCat = async catTitle => { document.querySelector('#app.win .ttab-settings, #app.win .m-tabs button[data-tab="me"]')?.click(); const row = await waitFor(() => catRow(catTitle)); row?.click(); return !!row };`,
-  `const toolBox = () => [...document.querySelectorAll('.launch-set')].find(e => vis(e) && e.querySelector('.launch-tools'));`,
+  `const upBtn = () => [...document.querySelectorAll('#app.win .nf-host .m-head button[aria-label="返回"]')].find(vis);`,
+  `const goCat = async catTitle => { for (let i = 0; i < 4 && upBtn(); i++) { upBtn().click(); await sleep(500) } document.querySelector('#app.win .ttab-settings, #app.win .m-tabs button[data-tab="me"]')?.click(); const row = await waitFor(() => catRow(catTitle)); row?.click(); return !!row };`,
+  `const toolBox = () => [...document.querySelectorAll('.launch-set')].find(e => vis(e) && getComputedStyle(e).visibility !== 'hidden' && e.querySelector('.launch-tools'));`,
   `const goVendor = async key => { if (!(await goCat('進階設定'))) return null; const b = await waitFor(() => [...document.querySelectorAll('#app.win :is(.panel-pane, .nf-host) li[data-adv="' + key + '"] button')].find(vis)); if (!b) return null; b.click(); return waitFor(toolBox); };`,
 ].join('\n  ')
 export const CHAT_LIST_EL_JS = `const chats = document.querySelector('.chat-list');`
