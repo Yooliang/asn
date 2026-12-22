@@ -119,9 +119,10 @@ begin
 end;
 $function$;
 
-drop table if exists relay.room_cards;
-alter table relay.room_members drop constraint if exists room_members_cards_check;
-alter table relay.room_members drop column if exists ask_cards, drop column if exists exec_cards;
+drop function if exists relay.ai_owner(text);
+drop table if exists relay.ai_cards;
+alter table relay.tenants drop constraint if exists tenants_card_default_check;
+alter table relay.tenants drop column if exists card_ask_default, drop column if exists card_exec_default;
 alter table relay.person_invites drop constraint if exists person_invites_cards_check;
 alter table relay.person_invites drop column if exists ask_cards, drop column if exists exec_cards;
 

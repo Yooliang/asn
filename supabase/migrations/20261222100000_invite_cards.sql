@@ -6,26 +6,31 @@ alter table relay.person_invites
 alter table relay.person_invites add constraint person_invites_cards_check
   check ((ask_cards is null or ask_cards >= 0) and (exec_cards is null or exec_cards >= 0));
 
-alter table relay.room_members
-  add column if not exists ask_cards integer,
-  add column if not exists exec_cards integer;
-alter table relay.room_members add constraint room_members_cards_check
-  check ((ask_cards is null or ask_cards >= 0) and (exec_cards is null or exec_cards >= 0));
+alter table relay.tenants
+  add column if not exists card_ask_default integer,
+  add column if not exists card_exec_default integer;
+alter table relay.tenants add constraint tenants_card_default_check
+  check ((card_ask_default is null or card_ask_default >= 0) and (card_exec_default is null or card_exec_default >= 0));
 
-create table if not exists relay.room_cards (
-  room_id text not null references relay.rooms (id) on delete cascade,
-  member text not null,
-  ai_node text not null,
+create table if not exists relay.ai_cards (
   ai_partner text not null,
+  user_id uuid not null,
+  ai_node text not null,
   ask_cards integer not null,
   exec_cards integer not null,
   updated_at timestamptz not null default now(),
-  primary key (room_id, member, ai_node, ai_partner),
-  constraint room_cards_member_check check (member like '~u:%'),
-  constraint room_cards_count_check check (ask_cards >= 0 and exec_cards >= 0)
+  primary key (ai_partner, user_id),
+  constraint ai_cards_count_check check (ask_cards >= 0 and exec_cards >= 0)
 );
-alter table relay.room_cards enable row level security;
-revoke all on relay.room_cards from public, anon, authenticated;
+alter table relay.ai_cards enable row level security;
+revoke all on relay.ai_cards from public, anon, authenticated;
+
+create or replace function relay.ai_owner(p_node text)
+ returns uuid language sql stable security definer set search_path to ''
+as $function$
+  select t.owner_user from relay.nodes n join relay.tenants t on t.id = n.tenant_id where n.id = p_node;
+$function$;
+revoke all on function relay.ai_owner(text) from public, anon, authenticated;
 
 drop function if exists public.asn_relay_group_invite_create(uuid, text, text, text, text, text, integer, text, text, text, text, text);
 create or replace function public.asn_relay_group_invite_create(p_user uuid, p_node text, p_kind text, p_room text, p_src_node text, p_src_agent text, p_seed integer, p_code_hash text,
@@ -142,10 +147,21 @@ begin
   end if;
   update relay.room_members
      set invited_by = i.created_by_user, perm = i.perm, ai_note = i.ai_note,
-         consent_at = i.consent_at, consent_by = i.consent_by, consent_version = i.consent_version,
-         ask_cards = i.ask_cards, exec_cards = i.exec_cards
+         consent_at = i.consent_at, consent_by = i.consent_by, consent_version = i.consent_version
    where room_id = v_room and member = '~u:' || p_user::text;
-  delete from relay.room_cards where room_id = v_room and member = '~u:' || p_user::text;
+  if i.ask_cards is not null or i.exec_cards is not null then
+    insert into relay.ai_cards (ai_partner, user_id, ai_node, ask_cards, exec_cards)
+    select distinct on (a.pid) a.pid, p_user, a.node, coalesce(i.ask_cards, 0), coalesce(i.exec_cards, 0)
+      from (select coalesce(m.partner_id, relay.room_member_partner(m.member)) pid, split_part(m.member, '~', 1) node
+              from relay.room_members m
+             where m.room_id = v_room and m.left_at is null and position('~' in m.member) > 1) a
+     where a.pid is not null and relay.ai_owner(a.node) = i.created_by_user
+     order by a.pid
+    on conflict (ai_partner, user_id) do update
+      set ask_cards = relay.ai_cards.ask_cards + excluded.ask_cards,
+          exec_cards = relay.ai_cards.exec_cards + excluded.exec_cards,
+          updated_at = now();
+  end if;
   perform relay.group_system_msg(v_room, '~u:' || p_user::text, relay.room_display_name(v_room, '~u:' || p_user::text) || ' 加入了群組。');
   update relay.person_invites set used_at = now(), used_by_user = p_user, result_room = v_room where id = i.id;
   select name into v_name from relay.rooms where id = v_room;
