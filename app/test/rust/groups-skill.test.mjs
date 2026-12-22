@@ -31,7 +31,7 @@ test('扣卡指令：技能文件的卡別與結束碼，跟 asn-cli 的 card-us
   const row = skill.split('\n').find(l => l.includes('asn-cli room card-use')) ?? ''
   assert.ok(row.includes('--kind ask\\|exec') && row.includes('--seq') && row.includes('--room'), '技能文件要寫完整的用法')
   for (const code of ['10', '11']) assert.ok(row.includes(`結束碼 ${code}＝`) || row.includes(`${code}＝`), `技能文件少了結束碼 ${code}`)
-  assert.match(src, /結束碼：0 已扣、1 用法、3 不是成員／找不到、4 後端錯誤、10 卡用完、11 不是邀請人/)
+  assert.match(src, /結束碼：0 已扣、10 對方的卡用完了、11 不是邀請人的 AI、3 不是成員或找不到、4 後端錯誤/)
   assert.match(read('app/src-tauri/src/cli', 'room.rs'), /argv\.first\(\)\.map\(String::as_str\) == Some\("card-use"\)/)
   assert.match(read('app/src-tauri/src/cli', 'mod.rs'), /asn room\s+card-use/)
 })

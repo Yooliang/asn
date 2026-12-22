@@ -1,10 +1,3 @@
-//! `asn room card-use`：群組裡的 AI 判斷受邀者這一則該扣卡時，自己叫後台扣一張（系統不自動扣）。
-//!   asn room card-use --room <群組id|群組名> --seq <觸發的訊息序號> --kind ask|exec
-//!     ask＝詢問卡（只是問答、AI 直接回）、exec＝執行卡（受邀者要 AI 動手）
-//!     扣誰由後台從那則訊息的發言者取，這裡不能指定；只有邀請這位受邀者的人名下的設備能扣
-//!     同一個群組、同一則訊息、同一種卡只扣一次，重送回上次的結果
-//! 身分跟 asn send／room 同一套（視窗名自動判定）。
-//! 結束碼：0 已扣、1 用法、3 不是成員／找不到、4 後端錯誤、10 卡用完、11 不是邀請人。
 use super::caller::{backend, find_caller, http_status, identity, relay};
 use super::env::Env;
 use super::{Fail, Io, R};
@@ -67,7 +60,6 @@ pub fn parse_args(argv: &[String]) -> R<Req> {
     Ok(a)
 }
 
-/// 後台回的結果 → 給人看的一行；沒回剩幾張就當作後端錯誤，不猜
 pub fn success_line(kind: &str, res: &Value) -> R<String> {
     let Some(left) = res.get("remaining").and_then(Value::as_u64) else {
         return Err(Fail::new(4, "後台沒有回剩幾張卡，不確定有沒有扣成功；先用 asn room --room-read 看群組裡有沒有「用了 1 張」那一行"));
@@ -75,7 +67,6 @@ pub fn success_line(kind: &str, res: &Value) -> R<String> {
     Ok(format!("已扣 1 張{}，剩 {left} 張", card_label(kind)))
 }
 
-/// 後台的錯誤字串 → 結束碼與白話；認錯誤代碼文字，不看 HTTP 狀態碼
 pub fn failure(kind: &str, e: &str) -> Fail {
     let label = card_label(kind);
     if e.contains("card_empty") {

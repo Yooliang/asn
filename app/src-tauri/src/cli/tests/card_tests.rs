@@ -1,4 +1,3 @@
-//! asn room card-use：AI 扣受邀者的詢問卡或執行卡（假後端，不碰真實後端）
 use super::*;
 use crate::cli::card::{card_label, failure, parse_args, success_line};
 
