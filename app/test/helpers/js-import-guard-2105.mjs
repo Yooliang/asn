@@ -449,14 +449,26 @@ export const boundNames = tokens => {
   return bound
 }
 
-export const makeImportViolations = (exactImports, bannedNames) => source => {
+export const makeImportViolations = (exactImports, bannedNames, ownDefs = {}) => source => {
   const { masked, tokens } = lexJs(source)
   const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
   const skeleton = line => line.replace(/'[^']*'/, m => "'" + ' '.repeat(m.length - 2) + "'")
   const exactLines = new Set()
   maskedLines.forEach((line, idx) => { if (exactImports.some(exact => skeleton(exact) === line && sourceLines[idx] === exact)) exactLines.add(idx) })
   const violations = exactImports.filter(exact => !maskedLines.some((line, idx) => skeleton(exact) === line && sourceLines[idx] === exact)).map(exact => 'missing exact import: ' + exact)
-  const bound = boundNames(tokens.filter(token => !exactLines.has(token.line)))
-  for (const name of bannedNames) if (bound.has(name)) violations.push('local redefinition: ' + name)
+  const filteredTokens = tokens.filter(token => !exactLines.has(token.line))
+  const bound = boundNames(filteredTokens)
+  const ownLineOf = k => sourceLines.findIndex(line => line.startsWith(ownDefs[k]))
+  const ownTokenIdx = new Set(Object.keys(ownDefs).map(k => filteredTokens.findIndex(token => token.line === ownLineOf(k) && token.kind === 'name' && token.value === k)).filter(idx => idx >= 0))
+  const secondBound = boundNames(filteredTokens.filter((_, idx) => !ownTokenIdx.has(idx)))
+  let maskedNoOwn = masked
+  for (const k of Object.keys(ownDefs)) maskedNoOwn = maskedNoOwn.replace(lexJs(ownDefs[k]).masked, '')
+  const reassigned = k => new RegExp('(?<![\\w$.])' + k + '\\s*(?:\\+\\+|--|(?:\\*\\*|&&|\\|\\||\\?\\?|[+\\-*/%&|^])?=(?![=>]))|(?<![\\w$.])(?:\\+\\+|--)\\s*' + k + '(?![\\w$])').test(maskedNoOwn)
+  for (const name of bannedNames) {
+    if (!bound.has(name)) continue
+    const own = ownDefs[name]
+    if (own && sourceLines.filter(line => line.startsWith(own)).length === 1 && !secondBound.has(name) && !reassigned(name)) continue
+    violations.push('local redefinition: ' + name)
+  }
   return violations
 }

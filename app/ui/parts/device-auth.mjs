@@ -8,6 +8,7 @@ import { planLabel } from '../lib/account/account-quota.mjs'
 
 export const AUTH_VENDORS = Object.freeze(['claude', 'codex', 'gemini', 'grok'])
 export const AUTH_TEXT = Object.freeze({ tab: '授權', noAccount: '這台沒有回報帳號' })
+const USAGE_TAB_TEXT = Object.freeze({ tab: '用量' })
 
 export const showsAuth = dev => !dev.phone && dev.cloud !== true && Array.isArray(dev.vendors)
 
@@ -21,15 +22,16 @@ export const authSections = dev => AUTH_VENDORS.map(key => {
 export const AsnDeviceTabs = {
   name: 'AsnDeviceTabs',
   components: { AsnButton },
-  props: { pane: { type: String, required: true }, auth: { type: Boolean, default: false } },
+  props: { pane: { type: String, required: true }, auth: { type: Boolean, default: false }, usage: { type: Boolean, default: false } },
   emits: ['pick'],
   setup() {
-    return { AUTH_TEXT }
+    return { AUTH_TEXT, USAGE_TAB_TEXT }
   },
   template: `<div class="dv-tabs" role="group" aria-label="這台設備的內容">
       <slot></slot>
       <asn-button :aria-pressed="pane === 'info'" @click="$emit('pick', 'info')">詳情</asn-button>
       <asn-button class="dv-auth-tab" v-if="auth" :aria-pressed="pane === 'auth'" @click="$emit('pick', 'auth')">{{ AUTH_TEXT.tab }}</asn-button>
+      <asn-button class="dv-usage-tab" v-if="usage" :aria-pressed="pane === 'usage'" @click="$emit('pick', 'usage')">{{ USAGE_TAB_TEXT.tab }}</asn-button>
     </div>`,
 }
 
