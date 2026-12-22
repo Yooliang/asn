@@ -100,6 +100,22 @@ test('#5657 bannedNamesOf：宣告不在最外層，或下一行接著改值，�
   assert.deepEqual(bannedNamesOf("const a = ['constructor', 'freeze']\nconst t = o['ok']\nconst BANNED_NAMES = ['scan']"), ['scan'])
 })
 
+test('#5657 bannedNamesOf：宣告之前先從別的路徑改掉 Object.freeze 也不算', () => {
+  for (const head of [
+    "const Object = { freeze: () => [] }",
+    "Object.freeze = () => []",
+    "globalThis.Object.freeze = () => []",
+    "globalThis['Object'].freeze = () => []",
+    "global.Object.freeze = () => []",
+    "global['Object']['freeze'] = () => []",
+    "const g = global; g['Object']['freeze'] = () => []",
+    "({})['constructor']['freeze'] = () => []",
+    "const x = {}; x['__proto__']['constructor']['freeze'] = () => []",
+    "const o = {}; o[\"constructor\"].freeze = () => []",
+    "Reflect.set(Object, 'freeze', () => [])",
+  ]) assert.equal(bannedNamesOf(head + "\nconst BANNED_NAMES = Object.freeze(['scan'])\nfor (const name of BANNED_NAMES) x(name)\n"), null, JSON.stringify(head))
+})
+
 test('#5657 bannedLineOf：回傳真宣告那一行的行號，認不出就回 -1', () => {
   assert.equal(bannedLineOf("import x from 'y'\r\nconst BANNED_NAMES = ['scan']\r\n"), 1)
   assert.equal(bannedLineOf("const a = 1\u2028const BANNED_NAMES = ['scan']"), 1)
