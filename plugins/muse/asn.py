@@ -337,6 +337,20 @@ def upload_url_allowed(url, config):
             and relay.hostname in OFFICIAL_RELAY_HOSTS)
 
 
+COMMIT_REFUSED_TEXT = {
+    "has_metadata": "照片帶著拍攝資訊（可能含拍攝位置），ASN 不收，先去掉再傳",
+    "unsupported_type": "照片內容不是 webp，ASN 不收，換一張再傳",
+}
+
+
+def commit_refused(name, status, out):
+    code = out.get("error") if isinstance(out, dict) else None
+    code = code if isinstance(code, str) and re.fullmatch(r"[a-z_]{1,40}", code) else ""
+    print(f"attach_commit {name}: HTTP {status} {code}".rstrip(), file=sys.stderr)
+    text = COMMIT_REFUSED_TEXT.get(code)
+    return ValueError(f"attach_commit_failed:{name}" + (f":{code}" if code else "") + (f"：{text}" if text else ""))
+
+
 def upload_attachments(paths, config):
     if len(paths) > 4:
         raise ValueError("too_many_attachments")
@@ -364,9 +378,9 @@ def upload_attachments(paths, config):
                     raise RuntimeError(response.status)
         except Exception:
             raise ValueError(f"attach_upload_failed:{name}")
-        status, _ = api("attach_commit", method="POST", config=config, body={"id": att_id})
+        status, out = api("attach_commit", method="POST", config=config, body={"id": att_id})
         if status >= 400:
-            raise ValueError(f"attach_commit_failed:{name}")
+            raise commit_refused(name, status, out)
         ids.append(att_id)
         labels.append(f"〔照片〕{name}")
     return ids, labels
