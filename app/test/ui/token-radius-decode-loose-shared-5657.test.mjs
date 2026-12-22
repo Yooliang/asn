@@ -25,8 +25,8 @@ test('#5657 decodeLooseEntities 共用出口：未知具名與缺分號具名不
   assert.equal(decodeLooseEntities('plain'), 'plain')
 })
 
-test('#5657 decodeLooseEntities 已遷三支守門走共用出口、本地定義不再存在', () => {
-  for (const name of ['token-radius-aero-2105', 'token-radius-choice-card-2105', 'token-radius-line-2105']) {
+test('#5657 decodeLooseEntities 已遷六支守門走共用出口、本地定義不再存在', () => {
+  for (const name of ['token-radius-aero-2105', 'token-radius-choice-card-2105', 'token-radius-line-2105', 'token-radius-about-panel-2105', 'token-radius-launch-stage-2105', 'token-radius-voice-screen-2105']) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = source.split('\n')
     const importLine = lines.find(line => /^import \{[^}]*\bdecodeLooseEntities\b[^}]*\} from '\.\.\/helpers\/token-radius-scan-2105\.mjs'$/.test(line))

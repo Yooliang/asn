@@ -24,9 +24,9 @@ test('#5657 hasImport 共用出口：註解與字串內的假 @import、@importa
   assert.equal(hasImport('.a{color:red}'), false)
 })
 
-test('#5657 radius hasImport 已遷六支守門走共用出口、本地定義不再存在', () => {
-  const migrated = ['token-radius-about-panel-2105', 'token-radius-account-card-2105', 'token-radius-chat-media-2105', 'token-radius-line-2105', 'token-radius-mobile-page-2105', 'token-radius-parts-2105']
-  assert.equal(migrated.length, 6)
+test('#5657 radius hasImport 已遷九支守門走共用出口、本地定義不再存在', () => {
+  const migrated = ['token-radius-about-panel-2105', 'token-radius-account-card-2105', 'token-radius-chat-media-2105', 'token-radius-line-2105', 'token-radius-mobile-page-2105', 'token-radius-parts-2105', 'token-radius-group-2105', 'token-radius-style-base-2105', 'token-radius-update-panel-2105']
+  assert.equal(migrated.length, 9)
   assert.equal(new Set(migrated).size, migrated.length)
   for (const name of migrated) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
