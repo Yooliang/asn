@@ -244,7 +244,7 @@ auth.users（人）  1 ──< N  relay.nodes（設備／代理）   以 nodes.o
 | 待定 | 第一版不放行 | 改視窗名、頭像、裝置名（`set_name`、`window_rename`、`set_avatar`、`device_rename`），等 #4373 第 7.2 節第 9 項 |
 
 - 母單沒點名、依預設歸 D 的動作：`account_bootstrap`、`account_notice_prefs`（通知偏好，讀寫同一個動作）、`account_flags`、`set_partner_avatar`（電腦用節點金鑰改夥伴頭像）、`acct_roster`、`cloud_node_list`、`cloud_channel_list`、`usage_list`、`usage_report`、`chat_note`、`invite`、`leave`、`jev_pair`、`presence_token`、`report`、`report_get`、`roster`、`attach_sweep`（清理過期附件的運維動作）、`group_upgrade`、`room_create`、`room_add`、`room_remove`、`room_pin_set`、`room_confirm_request`、`room_confirm_status`。之後要開放其中一個，先改級別。
-- `account_settings` 一個動作讀寫都做，讀取算 A，寫入待定（第 9 項）。#4384 的做法：動作列 A 級放行，網頁路線帶 `ai_wake_limit` 或 `other_account_auto` 任一寫入欄位，就在進帳號處理之前回 403 `web_forbidden`（欄位清單是 `_shared/web_session.ts` 的 `WEB_READ_ONLY_FIELDS`）；第 9 項決定開寫入時，刪掉那一關。`account_chat_pins`、`account_device_prefs` 寫入的只是自己的釘選與排序，別人看不到，所以整個動作照第 9 項建議定 A；改名字和頭像別人看得到，才待定。
+- `account_settings` 一個動作讀寫都做，讀取算 A，寫入待定（第 9 項）。#4384 的做法：動作列 A 級放行，網頁路線帶 `ai_wake_limit` 或 `other_account_auto` 任一寫入欄位，就在進帳號處理之前回 403 `web_forbidden`（欄位清單是 `_shared/web_session.ts` 的 `WEB_READ_ONLY_FIELDS`）；第 9 項決定開寫入時，刪掉那一關。`account_chat_pins`、`account_device_prefs` 寫入的只是自己的釘選與排序，別人看不到，所以整個動作照第 9 項建議定 A；改頭像、視窗名、設備名別人看得到，才待定（帳號名稱 `account_name` 已於 #5711 放行為 A 級）。
 - 丁版沒有手機允許。被偷的網頁登入靠閒置自動登出（本人選）、總時長 14 天上限、手機與電腦的設備頁看得到並一鍵登出來收（#4391、#5665、#4396）。B、C 級仍分開標，方便之後要對哪一類加限制時找得到。
 - 守門（`supabase/functions/_shared/web_session_test.ts`）：
   - 分派的動作從 `relay/index.ts`、`_shared/rooms.ts`、`_shared/web_session.ts` 自動收集，認得三種寫法：`大寫集合.has(action)`、`action === 常數`（或 `!==`）、`action === "字面"`（或 `!==`）；`rooms.ts` 是靠 `room_` 前綴分派，裡面所有 `"room_…"` 字面都算。

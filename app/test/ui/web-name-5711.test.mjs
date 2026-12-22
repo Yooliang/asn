@@ -5,8 +5,8 @@ import { mountComponent } from '../helpers/render.mjs'
 import { waitFor } from '../helpers/wait-for.mjs'
 import { ONBOARD_STORE, onboardSteps, planOnboarding, TEXT } from '../../ui/lib/onboard/onboard.mjs'
 import { AsnWebNameGate } from '../../ui/parts/web-name-gate.mjs'
-import { webNameApi } from '../../ui/pages/list/web-name-mount.mjs'
-import { WEB_BACKEND_COMMANDS, WEB_UNSUPPORTED_COMMANDS } from '../../ui/lib/web/web-commands.mjs'
+import { mountWebName, webNameApi } from '../../ui/pages/list/web-name-mount.mjs'
+import { WEB_BACKEND_COMMANDS, WEB_NAME_TEXT, WEB_UNSUPPORTED_COMMANDS } from '../../ui/lib/web/web-commands.mjs'
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const memFlag = init => { let v = init; return { load: async () => v, save: async d => { v = d }, patch: async f => { v = { ...(v ?? {}), ...f }; return v }, get: () => v } }
@@ -85,7 +85,7 @@ test('#5711 網頁指令表：讀名字、改名字走後台 account_name，不�
 test('#5711 接線：網頁版啟動時只在網頁問帳號名稱（不帶設備名稱），問完或跳過都記完成；電腦與手機照舊走引導頁', () => {
   const src = read('ui/pages/list/startup-prefs.mjs')
   assert.match(src, /planOnboarding\(\{[^}]*device: !isWeb \}\)/)
-  assert.match(src, /if \(plan\.steps\.length && isWeb\) await mountWebName\(\{ auth: authApi, finish: \(\) => markOnboarded\(store\(ONBOARD_STORE\)\) \}\)/)
+  assert.match(src, /if \(plan\.steps\.length && isWeb\) \{\s+const signedIn = await mountWebName\(\{ auth: authApi, finish: \(\) => markOnboarded\(store\(ONBOARD_STORE\)\) \}\)/)
   assert.match(src, /location\.replace\('\.\.\/onboard\/onboard\.html'\)/)
   assert.equal(ONBOARD_STORE, 'onboard')
   assert.match(src, /if \(isWeb && plan\.unknown && \(await authApi\.status\(\)\.catch\(e => \{[^}]*\}\)\)\?\.signed_in !== true\) \{\s+await mountWebLogin\(\)/, '讀名字時被後台踢出登入：回到登入畫面，不是進清單')
@@ -97,4 +97,52 @@ test('#5711 取名畫面掛上時：填好與跳過都走同一個收尾（記�
   assert.match(src, /await finish\(\)/)
   assert.match(src, /host\.remove\(\)/)
   assert.match(src, /root\.style\.display = ''/)
+})
+
+test('#5711 後台失敗不把動作名與狀態碼露給人：400、404、500、回應格式不對都換成白話；登入失效、不准、太頻繁、連不上的白話照放行', () => {
+  for (const cmd of ['auth_account_info', 'auth_account_name_set']) {
+    const text = cmd === 'auth_account_info' ? WEB_NAME_TEXT.readFailed : WEB_NAME_TEXT.saveFailed
+    const spec = WEB_BACKEND_COMMANDS[cmd]
+    for (const raw of [
+      Object.assign(new Error('account_name HTTP 400 bad_request'), { status: 400, backendCode: 'bad_request' }),
+      Object.assign(new Error('account_name HTTP 404 not_found'), { status: 404, backendCode: 'not_found' }),
+      Object.assign(new Error('account_name HTTP 500 internal'), { status: 500, backendCode: 'internal' }),
+      new Error('account_name 的回應格式不對'),
+    ]) {
+      assert.throws(() => spec.onError(raw), e => e.message === text && e.cause === raw, raw.message)
+    }
+    for (const keep of [
+      Object.assign(new Error('尚未登入，請先登入'), { code: 'auth:signed_out' }),
+      Object.assign(new Error('網頁版不能做這件事'), { code: 'web:forbidden' }),
+      Object.assign(new Error('操作太頻繁，請稍後再試'), { status: 429, backendCode: 'rate_limited' }),
+      new Error('連線失敗：目前離線'),
+    ]) assert.equal(spec.onError(keep), null, keep.message)
+  }
+  assert.ok(!/HTTP|\d{3}|_/.test(WEB_NAME_TEXT.readFailed + WEB_NAME_TEXT.saveFailed))
+})
+
+test('#5711 取名畫面收尾：登入已失效就不記完成旗標、回報沒登入；連點只收尾一次', () => {
+  const src = read('ui/pages/list/web-name-mount.mjs')
+  assert.match(src, /if \(closed\) return\s+closed = true/)
+  assert.match(src, /const signedIn = status\?\.signed_in === true\s+if \(signedIn\) \{\s+try \{ await finish\(\) \}/)
+  assert.match(src, /resolve\(signedIn\)/)
+  const start = read('ui/pages/list/startup-prefs.mjs')
+  assert.match(start, /const signedIn = await mountWebName\([^\n]*\)\s+if \(!signedIn\) \{\s+await mountWebLogin\(\)\s+await new Promise\(\(\) => \{\}\)/)
+})
+
+test('#5711 取名畫面真的掛上再收尾：登入還在就記完成旗標；登入已失效就不記、回報沒登入；連點跳過只收尾一次', async () => {
+  const dummy = mountComponent({ template: '<div id="app"></div>' }, {})
+  try {
+    for (const [signed, marked] of [[true, 1], [false, 0]]) {
+      let finished = 0
+      const auth = { status: async () => ({ signed_in: signed }), setAccountName: async n => n }
+      const pending = mountWebName({ auth, finish: async () => { finished++ }, vue: dummy.Vue })
+      const skip = [...dummy.document.querySelectorAll('#web-name button')].find(b => b.textContent.includes(TEXT.skip))
+      assert.ok(skip, '畫面上有先跳過')
+      skip.click(); skip.click()
+      assert.equal(await pending, signed)
+      assert.equal(finished, marked)
+      assert.equal(dummy.document.getElementById('web-name'), null, '畫面拆掉')
+    }
+  } finally { dummy.unmount() }
 })

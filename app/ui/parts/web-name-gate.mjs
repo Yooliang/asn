@@ -1,11 +1,11 @@
-import { AsnButton, AsnNote } from '../lib/core/ui-kit.mjs'
+import { AsnButton } from '../lib/core/ui-kit.mjs'
 import { OnboardCard } from '../lib/onboard/onboard-card.mjs'
 import { STEP_ACCOUNT, TEXT } from '../lib/onboard/onboard.mjs'
 import { AsnLoginShell } from './login-shell.mjs'
 
 export const AsnWebNameGate = {
   name: 'AsnWebNameGate',
-  components: { AsnLoginShell, AsnButton, AsnNote, OnboardCard },
+  components: { AsnLoginShell, AsnButton, OnboardCard },
   props: {
     api: { type: Object, required: true },
   },
