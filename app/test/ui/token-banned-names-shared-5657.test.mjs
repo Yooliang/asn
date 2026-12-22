@@ -53,6 +53,8 @@ test('#5657 bannedNamesOf：重複宣告、遮蔽、改動、取別名或拿去�
     "BANNED_NAMES?.pop()",
     ";(BANNED_NAMES).length = 0",
     ";( BANNED_NAMES ).splice(0)",
+    "\\u0042ANNED_NAMES.length = 0",
+    "BANNED_NAME\\u0053.splice(0)",
     "Object.assign(BANNED_NAMES, ['a'])",
     "Array.prototype.splice.call(BANNED_NAMES, 0)",
     "const al = BANNED_NAMES; al.length = 0",
