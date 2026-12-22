@@ -15,10 +15,8 @@ export const MAX_MENTIONS = 8;
 export const BODY_MAX = 20000;
 export { ROOM_ID_RE };
 
-// 節點（AI）不准做的動作：建群組、改置頂、加人、移人。只有帳號擁有者本人（登入身分）能做
 export const OWNER_ONLY_ACTIONS = new Set(["room_create", "room_add", "room_remove", "room_pin_set"]);
 
-// 危險操作類別（規格 2.5.1）：被別人點名的 AI 做這些之前，必須先請主持人在群組確認
 export const CONFIRM_KINDS = ["data_change", "deploy", "spend", "external_send", "account_config", "install_software", "other"] as const;
 
 export type RoomMember = { key: string; name: string; role?: string; kind?: string; node_role?: string; label?: string; display_label?: string; member_kind?: string; online?: boolean;
@@ -27,7 +25,6 @@ export type RoomMessage = {
   seq: number; from: string; from_name?: string; trust: string; body: string; mentions: string[]; at: string;
   from_kind?: string; relation?: string; from_label?: string; from_display_label?: string; from_owner_name?: string | null; is_seed?: boolean; wake_ok?: boolean; from_perm?: string;
   read_count?: number; read_total?: number; read_by?: string[]; unread_by?: string[];
-  // #231：第一次算出的叫醒結果（讀者看得到的成員，依順序；略過者 hold）。舊後台沒有
   wake_info?: { key: string; label: string; rank: number; hold: boolean; fb?: boolean; limited?: boolean }[] | null;
 };
 
@@ -104,10 +101,6 @@ export function shouldRespond(
   return msg.trust === "owner";
 }
 
-// 同一封信同時叫醒多個 AI 時的順位（#230）：橋依順位延遲（第一順位不延遲），延遲後重看群組再決定回不回，避免搶答。
-// 被叫醒的集合＝這個讀者看得到的成員裡 shouldRespond 為真的 AI（真人不占順位；wake_ok 只有讀者自己的那份知道，別人的當成可叫醒）。
-// 排序用顯示標示（label，沒有就 name、key），不用成員 key：跨租戶時 key 是讀者視角的相對身分，不同讀者會排出不同順序。
-// 同一封信、同一份成員名單算出的結果固定；沒被叫醒回 null
 export type Wake = { rank: number; total: number; before: string[]; score?: number; hold?: true; fb?: true };
 const isAiMember = (m: RoomMember) => !m.key.startsWith("~") && m.kind !== "owner" && m.kind !== "human" && m.member_kind !== "human";
 const isOnline = (m: RoomMember) => m.online !== false;
@@ -153,7 +146,6 @@ export function wokenOffline(msg: WakeMsg, members: RoomMember[], selfKey: strin
   return [...new Map(off.map((m) => [m.key, m])).values()].sort(labelCmp);
 }
 export type WakeScores = { scores: Record<string, number>; min: number; exemptMentioned?: boolean };
-/** 被叫醒的人依分數分成「通過」（高分在前，同分用固定規則）與「略過」（低於門檻、非明確點名） */
 function splitWoken(uniq: RoomMember[], msg: WakeMsg, rank?: WakeScores, members: RoomMember[] = []): { passers: RoomMember[]; held: RoomMember[]; sc: (m: RoomMember) => number | undefined; fb: RoomMember | null } {
   if (!rank) return { passers: uniq, held: [], sc: () => undefined, fb: null };
   const sc = (m: RoomMember) => rank.scores[wakeSortKey(m)];
