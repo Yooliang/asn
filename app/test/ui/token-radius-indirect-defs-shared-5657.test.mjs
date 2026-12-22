@@ -1,0 +1,37 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { makeIndirectDefs } from '../helpers/token-radius-scan-2105.mjs'
+import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
+
+test('#5657 radius indirectDefs 共用工廠：名稱與邊界照傳入，不放寬', () => {
+  const defs = makeIndirectDefs(['--att-r', '--usage-rb', '--usage-pop-r'])
+  assert.deepEqual(defs(':root{--att-r:14px;--usage-rb:999px}'), ['--att-r:14px', '--usage-rb:999px'])
+  assert.deepEqual(defs('@property --att-r{initial-value:4px}'), ['--att-r:4px'])
+  assert.deepEqual(defs('/* --att-r:1px */ .x{content:"--usage-rb:2px"}'), [])
+  assert.deepEqual(defs(':root{--att-rx:1px;--usage-r:2px}'), [])
+  assert.deepEqual(defs('.x>--att-r:1px'), [])
+  const btn = makeIndirectDefs(['--btn-radius'], ';{}>')
+  assert.deepEqual(btn('.x>--btn-radius:10px'), ['--btn-radius:10px'])
+  assert.deepEqual(btn('@property --btn-radius{initial-value:4px}'), ['--btn-radius:4px'])
+  assert.deepEqual(btn(':root{--att-r:1px}'), [])
+})
+
+test('#5657 已遷三支 radius 守門走共用 makeIndirectDefs、本地定義不再存在', () => {
+  for (const name of ['token-radius-line-2105', 'token-radius-modern-2105', 'token-radius-skin-common-2105']) {
+    const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
+    const lines = splitLines(source)
+    const importLine = lines.find(line => /^import \{[^}]*\bmakeIndirectDefs\b[^}]*\} from '\.\.\/helpers\/token-radius-scan-2105\.mjs'$/.test(line))
+    assert.ok(importLine, name + ' 要有一行真匯入從 radius scan helper 匯入 makeIndirectDefs')
+    const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
+    assert.ok(bannedLine && bannedLine.includes("'makeIndirectDefs'"), name + ' 的 BANNED_NAMES 那行要釘住 makeIndirectDefs')
+    assert.equal(lines.filter(line => line.startsWith('const indirectDefs = makeIndirectDefs(')).length, 1, name + ' 的 indirectDefs 只能由共用工廠建立一次')
+    const rest = lines.filter(line => line !== importLine).join('\n')
+    assert.ok(!boundNames(lexJs(rest).tokens).has('makeIndirectDefs'), name + ' 不得在匯入行之外綁定 makeIndirectDefs')
+  }
+})

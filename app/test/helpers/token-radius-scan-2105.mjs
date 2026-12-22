@@ -75,3 +75,4 @@ export const styleImportHrefs = html => [...html.replace(/<plaintext(?=[\s/>])(?
 export const hasImport = css => /@[\x00-\x1f]*import(?![\w-])/i.test(cssUnescape(maskCommentsAndStrings(css)))
 
 export const allCornerShapeProps = css => [...cssUnescape(maskCommentsAndStrings(css)).matchAll(/(?:^|[;{}])[ \t\n\r\f]*(all|(?:-[a-z]+-)?corner(?:-[a-z]+)*-shape)[ \t\n\r\f]*:/gi)].map(m => m[1].toLowerCase())
+export const makeIndirectDefs = (names, boundary = ';{}') => css => [...[...maskCommentsAndStrings(css).matchAll(new RegExp('(?:^|[' + boundary + '])[ \\t\\n\\r\\f]*(' + names.join('|') + ')[ \\t\\n\\r\\f]*:([^;}]+)', 'g'))].map(m => m[1] + ':' + m[2].trim()), ...propertyInitialValues(css).filter(d => names.includes(d.name)).map(d => d.name + ':' + d.value)]
