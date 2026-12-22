@@ -83,8 +83,6 @@ const collabTable = now => ({
 })
 const failing = cmds => ({ __fail: Object.fromEntries(cmds.map(c => [c, FAIL_TEXT])) })
 
-// 設定頁假後台：依 setPage.fx（data｜empty｜error｜busy）換掉設備、帳號、雲端代理三類的資料；其他類不動
-// error＝讓那幾個指令回錯誤（表裡的 __fail：呼叫被拒絕、帶一句錯誤文字，畫面走「後台沒回應」那條路）；busy＝讓指令永遠不回（表裡的 __hang）
 export const setPageTable = ({ mode, cat, fx }, t, now = Date.now()) => {
   const me = mode === 'desk'
     ? settingMe(cat)
