@@ -22,6 +22,7 @@ export const GroupSheet = {
       if (view === 'manage' && focusAdd) nextTick(() => addHead.value?.scrollIntoView({ block: 'start' }))
     })
     const humans = computed(() => s.members.filter(x => x.kind === 'human'))
+    watch(() => (s.view === 'manage' ? `${s.roomId}|${s.members.map(m => m.ref).join(',')}` : ''), k => { if (k) props.flow.loadCards() }, { immediate: true })
     const anyCards = computed(() => humans.value.some(m => s.cards[m.ref]))
     const grantWhy = computed(() => grantProblem(s.grant))
     return { s, title, fmtTime, onSeed, noteLen, noteLong, addHead, humans, anyCards, grantWhy, cardRowText, grantTitle, CARD_GRANT, CARD_GRANT_NOTE, CARD_KIND_TEXT, CARD_MAX, CARD_MODE_TEXT, CARDS_FOR_YOUR_AI, aiRowInfo, inviteLinkLead, AI_NOTE_HINT, AI_NOTE_LABEL, AI_NOTE_MAX, AI_NOTE_PLACEHOLDER, AI_NOTE_TOO_LONG, INVITE_COPIED, INVITE_COPY, INVITE_DONE, INVITE_FOR_ASN, INVITE_FOR_LINE, INVITE_INPUT_HINT, INVITE_LINE_UNAVAILABLE, INVITE_NOTE, INVITE_USED_UP, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX }
@@ -116,7 +117,7 @@ export const GroupSheet = {
           <template v-for="m in humans" :key="m.ref">
             <li><span class="gs-av human" aria-hidden="true">{{ m.label.slice(0, 1) }}</span><span class="gs-name">{{ m.label }}</span><small class="gs-badge" v-if="m.host">主持人</small><small class="gs-badge" v-if="m.mine">你</small></li>
             <template v-if="s.cards[m.ref]">
-              <li class="gs-cardrow gs-empty">{{ CARDS_FOR_YOUR_AI }}</li>
+              <li class="gs-cardrow"><small class="gs-sub">{{ CARDS_FOR_YOUR_AI }}</small></li>
               <li class="gs-cardrow" v-for="c in s.cards[m.ref]" :key="c.partnerId">
                 <span class="gs-name">{{ cardRowText(c) }}</span>
                 <asn-button :disabled="s.busy" :aria-label="grantTitle({ who: m.label, aiName: c.name })" @click="flow.openGrant(m, c)">{{ CARD_GRANT }}</asn-button>
@@ -135,7 +136,7 @@ export const GroupSheet = {
           <small class="asn-why" v-if="grantWhy">{{ grantWhy }}</small>
           <asn-actions>
             <asn-button :disabled="s.busy" @click="flow.cancelGrant()">先不要</asn-button>
-            <asn-button level="primary" :disabled="s.busy || !!grantWhy" :title="grantWhy || null" @click="flow.submitGrant()">{{ s.busy ? '補卡中…' : CARD_GRANT }}</asn-button>
+            <asn-button level="primary" :disabled="s.busy || !!grantWhy" @click="flow.submitGrant()">{{ s.busy ? '補卡中…' : CARD_GRANT }}</asn-button>
           </asn-actions>
         </fieldset>
         <asn-note v-if="anyCards">{{ CARD_GRANT_NOTE }}</asn-note>

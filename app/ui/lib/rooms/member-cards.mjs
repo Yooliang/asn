@@ -1,3 +1,5 @@
+import { isPartnerId } from '../partner-id.mjs'
+
 export const CARD_MAX = 99
 export const CARDS_FOR_YOUR_AI = '對你的 AI 還有幾張'
 export const CARD_GRANT_NOTE = '卡片不會自動補，用完要你補；想讓這位只能看，就把張數補成 0。'
@@ -7,7 +9,6 @@ export const CARD_KIND_TEXT = Object.freeze({ ask: '詢問卡', exec: '執行卡
 export const CARD_MODE_TEXT = Object.freeze({ add: '加上', set: '直接改成' })
 
 const KEY_RE = /^x:[0-9a-f-]{36}$/
-const PARTNER_RE = /^p_[0-9a-f]{20}$/
 const count = v => (Number.isInteger(v) && v >= 0 ? v : null)
 const shown = v => (v === null ? '?' : String(v))
 
@@ -16,7 +17,7 @@ export function memberCards(notes) {
   for (const n of Array.isArray(notes) ? notes : []) {
     if (!n || typeof n.key !== 'string' || !KEY_RE.test(n.key) || !Array.isArray(n.cards)) continue
     const rows = n.cards
-      .filter(c => c && typeof c.partner_id === 'string' && PARTNER_RE.test(c.partner_id))
+      .filter(c => c && isPartnerId(c.partner_id))
       .map(c => ({ partnerId: c.partner_id, name: String(c.name ?? '').trim() || 'AI', ask: count(c.ask), exec: count(c.exec) }))
     if (rows.length) out[n.key] = rows
   }

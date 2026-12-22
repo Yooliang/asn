@@ -17,7 +17,7 @@ function setup({ host = true, respond = {}, reactive } = {}) {
   const calls = []
   const ref = { room: { id: 'g1', name: '財務小組', is_host: host, members: [ME] } }
   const invoke = async (cmd, args) => {
-    calls.push([cmd, args])
+    if (args.action !== 'group_note_list') calls.push([cmd, args])
     const r = respond[args.action]
     if (r instanceof Error) throw r
     return typeof r === 'function' ? r(args.body, ref) : r ?? {}

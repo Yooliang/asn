@@ -1,3 +1,4 @@
+import { latestCall } from '../core/latest-call.mjs'
 import { grantBody, grantDoneText, grantProblem, memberCards, CARDS_LOAD_FAILED } from './member-cards.mjs'
 import { INVITE_NOTE, SEED_DEFAULT, addableAi, aiChoices, buildCreate, clampSeed, createError, groupErrorText, inviteBody, inviteCopyFailed, inviteLead, inviteNoteTooLong, inviteView, memberRows, parseInviteInput, previewView, seedPreview } from './groups.mjs'
 
@@ -108,25 +109,27 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     state.addable = addableAi(getFriends(), r.members)
     state.host = r.is_host === true; state.external = r.external === true
   }
-  async function loadCards() {
-    const id = state.roomId
-    if (!api.noteList) return
-    try {
-      const r = await api.noteList(id)
+  const loadCards = latestCall({
+    fetch: async () => {
+      const id = state.roomId
+      if (!api.noteList || !id) return { id, notes: null }
+      return { id, notes: (await api.noteList(id))?.notes }
+    },
+    apply: ({ id, notes }) => {
       if (state.view !== 'manage' || state.roomId !== id) return
-      state.cards = memberCards(r?.notes); state.cardsNote = ''
-    } catch (e) {
+      state.cards = memberCards(notes); state.cardsNote = ''
+    },
+    fail: e => {
       console.info('[ASN] 讀成員卡片張數失敗', String(e?.message ?? e))
-      if (state.view === 'manage' && state.roomId === id) { state.cards = {}; state.cardsNote = CARDS_LOAD_FAILED }
-    }
-  }
+      if (state.view === 'manage') { state.cards = {}; state.cardsNote = CARDS_LOAD_FAILED }
+    },
+  })
   function openManage(roomId, { focusAdd = false } = {}) {
     reset({ view: 'manage', roomId, focusAdd })
     loadManage()
     state.newName = state.roomName
-    return loadCards()
   }
-  const afterChange = async () => { await refreshRooms(); loadManage(); await loadCards() }
+  const afterChange = async () => { await refreshRooms(); loadManage() }
   function openGrant(member, card) {
     state.grant = { ref: member.ref, who: member.label, partnerId: card.partnerId, aiName: card.name, ask: card.ask, exec: card.exec, kind: 'ask', mode: 'add', count: '' }
     state.error = ''; state.note = ''
@@ -174,5 +177,5 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     close()
   })
 
-  return { state, close, openCreate, togglePick, createProblem, submitCreate, openInvite, setSeed, confirmInvite, copyLink, revokeInvite, openJoin, lookup, acceptInvite, openManage, canRename, rename, addAi, removeAi, setAllow, askLeave, cancelLeave, leave, openGrant, cancelGrant, submitGrant, INVITE_NOTE }
+  return { state, close, openCreate, togglePick, createProblem, submitCreate, openInvite, setSeed, confirmInvite, copyLink, revokeInvite, openJoin, lookup, acceptInvite, openManage, canRename, rename, addAi, removeAi, setAllow, askLeave, cancelLeave, leave, loadCards, openGrant, cancelGrant, submitGrant, INVITE_NOTE }
 }

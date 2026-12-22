@@ -84,7 +84,7 @@ test('#5904 補卡張數：加上至少 1 張且補完不超過上限；直接�
 test('#5904 成員與設定：自己邀的人那一列下面列出對你每個 AI 剩幾張，各有補卡；別人邀的沒有', async () => {
   const s = mountSheet()
   try {
-    await s.flow.openManage('g1')
+    s.flow.openManage('g1')
     await s.settle()
     assert.deepEqual(s.calls.filter(c => c.action === 'group_note_list').map(c => c.body), [{ room: 'g1' }])
     const rows = s.findAll('.gs-members li.gs-cardrow')
@@ -99,7 +99,7 @@ test('#5904 成員與設定：自己邀的人那一列下面列出對你每個 A
 test('#5904 補卡：用成員清單那把鍵與夥伴編號送出，成功後說現在有幾張並重讀', async () => {
   const s = mountSheet()
   try {
-    await s.flow.openManage('g1')
+    s.flow.openManage('g1')
     await s.settle()
     await s.click(s.findAll('.gs-cardrow button')[1])
     assert.equal(s.text(s.find('.gs-fs legend')), '幫王小姐補報表的卡')
@@ -109,7 +109,7 @@ test('#5904 補卡：用成員清單那把鍵與夥伴編號送出，成功後�
     assert.equal(submit.disabled, false)
     await s.click(submit)
     assert.deepEqual(s.calls.find(c => c.action === 'group_card_grant')?.body, { room: 'g1', member: KEY, ai: PID2, kind: 'exec', count: 2, set: false })
-    assert.equal(s.find('.gs-fs'), null)
+    assert.ok(!s.find('.gs-fs'), '送出後補卡框收起來')
     assert.ok(s.findAll('.asn-note').some(n => s.text(n) === '王小姐對報表的執行卡現在有7張。'))
     assert.equal(s.calls.filter(c => c.action === 'group_note_list').length, 2, '補完重讀張數')
   } finally { s.m.unmount() }
@@ -118,7 +118,7 @@ test('#5904 補卡：用成員清單那把鍵與夥伴編號送出，成功後�
 test('#5904 補卡：改成 0 張也能送；張數不對時按鈕變灰並說原因', async () => {
   const s = mountSheet()
   try {
-    await s.flow.openManage('g1')
+    s.flow.openManage('g1')
     await s.settle()
     await s.click(s.findAll('.gs-cardrow button')[0])
     const submit = () => s.findAll('.gs-fs button').at(-1)
@@ -128,7 +128,7 @@ test('#5904 補卡：改成 0 張也能送；張數不對時按鈕變灰並說�
     assert.equal(submit().disabled, true)
     await s.click(s.findAll('.gs-fs input[type=radio]')[3])
     assert.equal(submit().disabled, false)
-    assert.equal(s.find('.gs-fs .asn-why'), null)
+    assert.ok(!s.find('.gs-fs .asn-why'))
     await s.click(submit())
     assert.deepEqual(s.calls.find(c => c.action === 'group_card_grant')?.body, { room: 'g1', member: KEY, ai: PID, kind: 'ask', count: 0, set: true })
   } finally { s.m.unmount() }
@@ -137,7 +137,7 @@ test('#5904 補卡：改成 0 張也能送；張數不對時按鈕變灰並說�
 test('#5904 補卡失敗：對話框底部講白話，輸入的留著可以再送', async () => {
   const s = mountSheet({ grant: () => { throw new Error('HTTP 409 cards_over_max') } })
   try {
-    await s.flow.openManage('g1')
+    s.flow.openManage('g1')
     await s.settle()
     await s.click(s.findAll('.gs-cardrow button')[0])
     await s.set('.gs-fs .gs-num', '5')
@@ -153,9 +153,9 @@ test('#5904 讀不到張數：說讀不到，原因寫進記錄，不靜默', as
   console.info = (...a) => logs.push(a.join(' '))
   const s = mountSheet({ notes: () => { throw new Error('HTTP 500 internal') } })
   try {
-    await s.flow.openManage('g1')
+    s.flow.openManage('g1')
     await s.settle()
-    assert.deepEqual(s.findAll('.gs-cardrow'), [])
+    assert.equal(s.findAll('.gs-cardrow').length, 0)
     assert.ok(s.findAll('.asn-note').some(n => s.text(n) === CARDS_LOAD_FAILED.replace(/\s+/g, '')))
     assert.ok(logs.some(l => l.includes('讀成員卡片張數失敗') && l.includes('HTTP 500 internal')))
   } finally { console.info = info; s.m.unmount() }
