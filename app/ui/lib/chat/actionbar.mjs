@@ -14,7 +14,7 @@ import { usePaneTell } from './chatpane/pane-bar.mjs'
 import { briefWhy, buildPartnerMenu } from '../partner/partner-menu.mjs'
 import { AsnAvatar } from '../avatar/avatar-badge.mjs'
 import { PartnerOpDialog, PartnerOpStrip, createOpRunner, loadOpsContext } from '../partner/partner-ops-ui.mjs'
-import { canInviteFrom } from '../rooms/groups.mjs'
+import { INVITE_MENU_LABEL, INVITE_MENU_NOTE, canInviteFrom } from '../rooms/groups.mjs'
 import { offlineView, roomHeadList } from '../rooms/group-offline.mjs'
 import { placeMenu } from '../roster/menu-place.mjs'
 import { winSize } from '../core/win-size.mjs'
@@ -137,26 +137,22 @@ export function barSlots(friend, ctx = {}) {
     slot('manage', BAR_LABEL.manage, (ctx.manageCount ?? 0) > 0 ? '' : '沒有可管理的項目'),
   ]
 }
-/** 切換模型要不要走夥伴管理的對話框（ACP 手動輸入代號、pi 向 pi 查清單）；否則是 Claude 視窗的型號選單。 */
 export const modelViaPartnerOp = friend => ['acp', 'pi'].includes(partnerEngine(friend))
 
-/** 群組對話「群組」大按鈕的選單項目（#539 之二）：邀請別人加入、加我的另一個 AI、成員與設定。
- * 「輸入邀請碼加入」#539 收尾拿掉：在群組裡才看得到這顆，用不到；加入別的群組走名單「＋ → 加入群組」。 */
+const inviteItem = () => ({ key: 'invite', label: INVITE_MENU_LABEL, note: INVITE_MENU_NOTE })
 export function groupMenuItems(friend) {
   if (friend?.room !== true) return []
   return [
-    { key: 'invite', label: '邀請別人加入' },
+    inviteItem(),
     { key: 'addai', label: '加我的另一個 AI' },
     { key: 'manage', label: '成員與設定' },
   ]
 }
-/** 一對一「管理」選單分隔線後的項目：只有能邀請的夥伴才有「邀請別人加入」。群組的都搬到「群組」按鈕（groupMenuItems），這裡回空。 */
 export function opsMenuItems(friend) {
   if (!friend || friend.room === true) return []
-  return canInviteFrom(friend) ? [{ key: 'invite', label: '邀請別人加入' }] : []
+  return canInviteFrom(friend) ? [inviteItem()] : []
 }
 
-/** 一對一多出的「邀請別人加入」、群組多出的三項：手機「⋯」與電腦「更多」共用同一份（手機 m.js 與電腦 actionbar 都呼叫它，順序不各寫一套）。 */
 export function chatGroupItems(friend) {
   if (!friend) return []
   return friend.room === true ? groupMenuItems(friend) : opsMenuItems(friend)
@@ -206,7 +202,7 @@ export function managePanelItems(friend, ctx = {}, extra = []) {
   return [...partner, ...rest]
 }
 
-const MANAGE_TIP = '詳情、改名、邀請別人加入等管理動作'
+const MANAGE_TIP = '詳情、改名、邀請成員等管理動作'
 
 function usePopover({ emit, anchorOf, blocked = () => false, canPick = it => it.ok !== false, focusBack = false }) {
   const { ref, reactive, nextTick, onMounted, onBeforeUnmount } = globalThis.Vue
