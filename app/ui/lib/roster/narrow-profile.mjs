@@ -45,10 +45,9 @@ export const NarrowProfile = {
         return
       }
       if (!acct.value.signed_in) { ownerName.value = ''; info.value = null; infoErr.value = ''; loginNote.value = ''; return }
-      if (props.locked) return
       void props.api.accountInfo().then(i => {
         if (!acct.value.signed_in) return
-        info.value = i
+        info.value = props.locked ? null : i
         infoErr.value = ''
         if (typeof i?.owner_name === 'string') ownerName.value = i.owner_name
       }).catch(e => { infoErr.value = plainMessage(e); console.info('[ASN] 讀不到帳號資料', String(e?.message ?? e)) })

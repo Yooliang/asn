@@ -50,15 +50,15 @@ test('#4401 個人頁（電腦版面）沒鎖時照舊：按鈕可按、說明�
   } finally { m.unmount() }
 })
 
-test('#4401 個人頁（手機版面）鎖住時：換大頭貼、名字、個人訊息都灰掉，狀態照樣能選', () => {
+test('#4401 個人頁（手機版面）鎖住時：換大頭貼、個人訊息灰掉，名字與狀態照樣能改', () => {
   const m = mountComponent(AsnProfilePanel, { ...STACK, locked: true }, DOC)
   try {
     assert.ok(disabled(m.find('.m-av-big')))
     assert.ok(disabled(m.find('.m-link')))
-    assert.ok(disabled(m.find('input[maxlength="40"]')))
+    assert.equal(disabled(m.find('input[maxlength="40"]')), false, '名字網頁可以改')
     assert.ok(disabled(m.find('input[maxlength="60"]')))
     assert.equal(disabled(m.find('.m-form select')), false)
-    for (const t of [WEB_LOCK_TEXT.avatar, WEB_LOCK_TEXT.name, WEB_LOCK_TEXT.psm]) assert.ok(m.container.textContent.includes(t), t)
+    for (const t of [WEB_LOCK_TEXT.avatar, WEB_LOCK_TEXT.psm]) assert.ok(m.container.textContent.includes(t), t)
   } finally { m.unmount() }
   const open = mountComponent(AsnProfilePanel, STACK, DOC)
   try {
@@ -67,13 +67,12 @@ test('#4401 個人頁（手機版面）鎖住時：換大頭貼、名字、個�
   } finally { open.unmount() }
 })
 
-test('#4401 設定頁「個人」：網頁鎖住就不讀帳號資料、不顯示改名字的欄，寫白話；沒鎖照舊讀', async () => {
+test('#4401 設定頁「個人」：網頁鎖住時名字照樣能讀能改（#5711），頭像與正在聽的歌灰掉；沒鎖照舊讀', async () => {
   calls.length = 0
   const m = mountComponent(SettingsPanel, { st: ST, catKey: 'me', meAv: 'data:x', webLock: true }, DOC)
   try {
-    await waitFor(() => m.container.textContent.includes(WEB_LOCK_TEXT.name), { what: '改名字的白話說明' })
-    assert.equal(calls.includes('auth_account_info'), false)
-    assertNoEl(m, '.login-name')
+    await waitFor(() => m.find('.login-name') && calls.includes('auth_account_info'), { what: '改名字的欄與讀名字' })
+    assert.equal(disabled(m.find('.login-name input')), false)
     for (const b of m.findAll('.av-set .av-btns button')) assert.ok(disabled(b))
     assert.ok(disabled(m.find('.np-set [role="switch"]')))
   } finally { m.unmount() }
@@ -86,15 +85,12 @@ test('#4401 設定頁「個人」：網頁鎖住就不讀帳號資料、不顯�
   } finally { open.unmount() }
 })
 
-test('#4401 設定頁「個人」窄版（stack 加 profileApi）：網頁鎖住就不讀帳號資料、名字與個人訊息灰掉、換大頭貼灰掉；沒鎖照舊', async () => {
+test('#4401 設定頁「個人」窄版（stack 加 profileApi）：網頁鎖住時名字照樣能讀能改（#5711）、個人訊息與換大頭貼灰掉；沒鎖照舊', async () => {
   calls.length = 0
   const m = mountComponent(SettingsPanel, { st: ST, catKey: 'me', meAv: 'data:x', layout: 'stack', webLock: true, profileApi: authApi }, DOC)
   try {
-    await waitFor(() => m.container.textContent.includes(WEB_LOCK_TEXT.name), { what: '改名字的白話說明' })
-    await waitFor(() => calls.includes('auth_status'), { what: '讀到登入狀態' })
-    await new Promise(r => setTimeout(r, 20))
-    assert.equal(calls.includes('auth_account_info'), false)
-    assert.ok(disabled(m.find('input[maxlength="40"]')))
+    await waitFor(() => calls.includes('auth_account_info'), { what: '讀到帳號名字' })
+    assert.equal(disabled(m.find('input[maxlength="40"]')), false)
     assert.ok(disabled(m.find('input[maxlength="60"]')))
     assert.ok(disabled(m.find('.m-av-big')))
   } finally { m.unmount() }

@@ -102,7 +102,7 @@ export const AsnProfilePanel = {
       </button>
     </div>
     <div class="m-card m-form">
-      <label>我的名字<input class="set-input" v-model="nameModel" maxlength="40" :disabled="locked" enterkeyhint="done" @change="$emit('commit-name')" @keydown.enter="$event.target.blur()"><small class="m-fine">{{ locked ? WEB_LOCK_TEXT.name : '帳號的名字，所有設備共用，改了每台設備都會跟著變。' }}</small></label>
+      <label>我的名字<input class="set-input" v-model="nameModel" maxlength="40" enterkeyhint="done" @change="$emit('commit-name')" @keydown.enter="$event.target.blur()"><small class="m-fine">帳號的名字，所有設備共用，改了每台設備都會跟著變。</small></label>
       <p class="m-err" v-if="nameErr" role="alert">{{ nameErr }}</p>
       <p class="m-acct">{{ accountText }}</p>
       <asn-note v-for="n in accountNotes" :key="n">{{ n }}</asn-note>

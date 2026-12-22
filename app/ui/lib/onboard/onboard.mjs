@@ -19,6 +19,7 @@ export const TEXT = {
   done: '完成',
   saving: '儲存中…',
   settingsNote: '之後可以在設定裡修改。',
+  skip: '先跳過，之後在設定裡取名字',
 }
 
 /** 帳號是不是已經有名字：有字、而且不是建租戶時的預設稱呼 */
@@ -32,11 +33,11 @@ export function hasAccountName(name) {
  *   done：本機旗標已設；accountName：後台的帳號名稱；deviceCustom：這台設備名稱是使用者自己取過的（不是預設名）
  * 帳號已有名字（可能在別台設過）就跳過第一步；舊用戶已有帳號名稱、設備也取過名字，視為已完成。
  */
-export function onboardSteps({ done, accountName, deviceCustom }) {
+export function onboardSteps({ done, accountName, deviceCustom, device = true }) {
   if (done === true) return []
   const steps = []
   if (!hasAccountName(accountName)) steps.push(STEP_ACCOUNT)
-  if (deviceCustom !== true) steps.push(STEP_DEVICE)
+  if (device !== false && deviceCustom !== true) steps.push(STEP_DEVICE)
   return steps
 }
 
@@ -58,7 +59,7 @@ export const stepLabel = (steps, step) => (steps.length > 1 ? `第 ${steps.index
  * 回傳要走的步驟（空＝不用引導）。沒登入（暫時不登入）不引導；「不用引導」時會寫入旗標。
  * 取不到帳號資料（離線、後台錯誤）時不擋人：回空陣列、不設旗標，下次啟動再試。
  */
-export async function planOnboarding({ store, status, accountInfo, startup }) {
+export async function planOnboarding({ store, status, accountInfo, startup, device = true }) {
   const st = await status().catch(() => null)
   if (st?.signed_in !== true) return { steps: [], accountName: '' }
   const saved = (await store.load().catch(() => null)) ?? {}
@@ -66,7 +67,7 @@ export async function planOnboarding({ store, status, accountInfo, startup }) {
   let info = null
   try { info = await accountInfo() } catch { return { steps: [], accountName: '', unknown: true } }
   const accountName = typeof info?.owner_name === 'string' ? info.owner_name : ''
-  const steps = onboardSteps({ done: false, accountName, deviceCustom: startup.window_name_custom === true })
+  const steps = onboardSteps({ done: false, accountName, deviceCustom: startup.window_name_custom === true, device })
   if (steps.length === 0) await patchWithFallback(store, { done: true }, { ...saved, done: true }).catch(() => {})
   return { steps, accountName }
 }

@@ -10,7 +10,7 @@ import {
 } from '../../lib/core/tauri.mjs'
 import { caps, initShellFrame as initFrame, isWeb } from '../../shells/current-shell.mjs'
 import { clampCompactN, clampCompactQuota } from '../../lib/settings/compact-handoff.mjs'
-import { ONBOARD_STORE, planOnboarding } from '../../lib/onboard/onboard.mjs'
+import { ONBOARD_STORE, markOnboarded, planOnboarding } from '../../lib/onboard/onboard.mjs'
 import { isPinned as chatIsPinned, normalizePins, togglePin } from '../../lib/chat/chat-pins.mjs'
 import { createPinsSync } from '../../lib/chat/pins-sync.mjs'
 import { loadMovedMe } from '../../lib/mobile/legacy-phone-prefs.mjs'
@@ -22,6 +22,7 @@ import {
 } from '../../lib/update/update.mjs'
 import { siteApi } from './ops-transport.mjs'
 import { mountWebLogin } from './web-login-mount.mjs'
+import { mountWebName } from './web-name-mount.mjs'
 import { listScreen, listVisible } from './list-screen.mjs'
 import { reactive, ref, watch } from './boot.mjs'
 
@@ -65,8 +66,9 @@ if (info.needs_login) {
   await new Promise(() => {})
 }
 if (!info.needs_login && !info.error && !info.shot) {
-  const plan = await planOnboarding({ store: store(ONBOARD_STORE), status: authApi.status, accountInfo: authApi.accountInfo, startup: info })
-  if (plan.steps.length) {
+  const plan = await planOnboarding({ store: store(ONBOARD_STORE), status: authApi.status, accountInfo: authApi.accountInfo, startup: info, device: !isWeb })
+  if (plan.steps.length && isWeb) await mountWebName({ auth: authApi, finish: () => markOnboarded(store(ONBOARD_STORE)) })
+  else if (plan.steps.length) {
     location.replace('../onboard/onboard.html')
     await new Promise(() => {})
   }
