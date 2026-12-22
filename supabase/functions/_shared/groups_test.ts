@@ -11,7 +11,11 @@ function mk(opts: { signed?: string | null; reply?: Record<string, unknown> } = 
   const calls: { fn: string; args: Record<string, unknown> }[] = [];
   const rung: string[] = [];
   const deps: GroupDeps = {
-    rpc: (fn, args) => { calls.push({ fn, args }); return Promise.resolve({ data: opts.reply ?? { ok: true }, error: null }); },
+    rpc: (fn, args) => {
+      if (fn === "asn_relay_card_default_get") return Promise.resolve({ data: { ask: null, exec: null }, error: null });
+      calls.push({ fn, args });
+      return Promise.resolve({ data: opts.reply ?? { ok: true }, error: null });
+    },
     ring: (t) => { rung.push(t); return Promise.resolve(); },
     signedUser: () => Promise.resolve(opts.signed === undefined ? U : opts.signed),
     sha256Hex: async (s) => {
