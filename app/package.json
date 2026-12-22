@@ -1,6 +1,6 @@
 {
   "name": "asn",
-  "version": "0.4.4",
+  "version": "0.4.5",
   "private": true,
   "license": "UNLICENSED",
   "type": "module",
@@ -30,11 +30,16 @@
     "@dicebear/pixel-art": "9.4.2",
     "@dicebear/shapes": "9.4.2",
     "@dicebear/thumbs": "9.4.2",
+    "@line/liff": "2.32.0",
     "@xterm/xterm": "5.5.0",
     "vue": "3.5.44"
   },
   "overrides": {
-    "ws": "8.22.1"
+    "ws": "8.22.1",
+    "form-data": "4.0.6",
+    "@line/bot-sdk": {
+      "@types/node": "24.19.4"
+    }
   },
   "devDependencies": {
     "@tauri-apps/cli": "2.12.3",
