@@ -75,6 +75,7 @@ async function world(apply = true) {
 }
 
 const names = async w => (await w.list()).left_rooms.map(x => x.name)
+const stored = async (w, room) => (await w.db.query(`select left_name from relay.room_members where room_id = $1 and member = '~u:${U2}'`, [room])).rows[0].left_name
 
 const scenarios = {
   '離開後主持人改名：已離開清單照舊是離開時的名字': async w => {
@@ -87,9 +88,11 @@ const scenarios = {
     const a = await w.join('網站改版')
     await w.leave(a)
     await w.invite(a, '再邀一次')
+    assert.equal(await stored(w, a), null)
     await w.rename(a, '2027 官網')
     await w.leave(a)
     await w.rename(a, '2028 官網')
+    await w.db.query(`update relay.room_members set left_at = left_at + interval '1 hour' where room_id = $1 and member = '~u:${U2}'`, [a])
     assert.deepEqual(await names(w), ['2027 官網'])
   },
   '還在群組裡的人照舊看到新名字': async w => {
@@ -112,6 +115,27 @@ test('#5910 套用前就離開的：補成套用當下的名字，之後改名�
   await w.db.exec(mig)
   await w.rename(a, '2027 官網')
   assert.deepEqual(await names(w), ['改版二期'])
+})
+
+test('#5910 還原驗證：只拿掉觸發器時前兩條會紅', { skip }, async () => {
+  for (const [i, [name, fn]] of Object.entries(scenarios).entries()) {
+    const w = await world()
+    await w.db.exec('drop trigger room_members_left_name on relay.room_members')
+    assert.equal(await fn(w).then(() => 'green', () => 'red'), i < 2 ? 'red' : 'green', name)
+  }
+})
+
+test('#5910 回復檔實跑：欄位與觸發器拿掉，清單照常、再離開不出錯', { skip }, async () => {
+  const w = await world()
+  const a = await w.join('網站改版')
+  await w.db.exec(down)
+  const cols = await w.db.query("select 1 from information_schema.columns where table_schema = 'relay' and table_name = 'room_members' and column_name = 'left_name'")
+  assert.equal(cols.rows.length, 0)
+  const trg = await w.db.query("select tgname from pg_trigger where tgrelid = 'relay.room_members'::regclass and not tgisinternal order by tgname")
+  assert.deepEqual(trg.rows.map(r => r.tgname), ['room_members_fill_partner'])
+  await w.leave(a)
+  await w.rename(a, '2027 官網')
+  assert.deepEqual(await names(w), ['2027 官網'])
 })
 
 test('#5910 還原驗證：沒套本 migration 時前兩條會紅', { skip }, async () => {
