@@ -120,7 +120,7 @@ test('「聲音」的設定項：通知聲音、震動聲音、收到檔案聲�
   const sounds = notifyItems(capsDesktop).filter(i => i.label.includes('聲音'))
   assert.equal(sounds.length, 3)
   assert.ok(sounds.every(i => i.token === 'notify'))
-  assert.equal(Object.keys(capsDesktop).length, 23, '比原本 17 個多出的是 #4381 的語音交給外殼、商店更新、觸控鍵盤，#4954 的量時間，和 #4388 的提示音、瀏覽器通知')
+  assert.equal(Object.keys(capsDesktop).length, 25, '比原本 17 個多出的是 #4381 的語音交給外殼、商店更新、觸控鍵盤，#4954 的量時間，#4388 的提示音、瀏覽器通知，和 #4401 的認得的電腦、帳號清單')
   assert.deepEqual(Object.keys(capsDesktop).filter(k => /sound|聲音/i.test(k)), ['notifySound'], '提示音只有一個獨立能力（母單 2.6）')
 })
 

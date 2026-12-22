@@ -52,7 +52,7 @@ test('#4401 兩個新能力：電腦與手機有、網頁沒有', () => {
 })
 
 test('#4401 接線：認得的電腦清單看 knownPeers、帳號清單看 accountRoster', () => {
-  assert.match(jsSource('ui/pages/list/launch-state.mjs'), /export async function refreshKnown\(\) \{\n  if \(!caps\.knownPeers\) return\n/)
+  assert.match(jsSource('ui/pages/list/launch-state.mjs'), /export async function refreshKnown\(\) \{\n  if \(isPhone\) return refreshPhoneKnown\(\)\n  if \(!caps\.knownPeers\) return\n/)
   assert.match(jsSource('ui/pages/list/use-devices-voice.mjs'), /local: caps\.hostAgents,\n\s+rosterOn: caps\.accountRoster,/)
   assert.match(jsSource('ui/lib/settings/settings-panel.mjs'), /caps\.accountRoster \? ROSTER_TEXT\.noList : WEB_LOCK_TEXT\.accounts/)
 })
