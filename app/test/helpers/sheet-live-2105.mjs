@@ -115,7 +115,7 @@ export const sheetLive = (pg, html, want) => {
   })
 }
 
-export const makeReferencesSheet = (decodeRefs, stripHtmlComments, decodePct, sheetName, want) => {
+export const makeReferencesSheet = (decodeRefs, stripHtmlComments, decodePct, sheetName, want, extraVariants = []) => {
   const pattern = new RegExp(sheetName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
-  return (page, html) => [html, stripHtmlComments(html, s => s)].some(h => pattern.test(decodeRefs(h).replace(/\\/g, '/').replace(/['"`+$\s{}]/g, ''))) || sheetLive(page, decodePct(html).replace(/\smedia\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/\sdisabled(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*))?(?=[\s/>])/gi, ''), want)
+  return (page, html) => [html, stripHtmlComments(html, s => s), ...extraVariants.map(v => v(html))].some(h => pattern.test(decodeRefs(h).replace(/\\/g, '/').replace(/['"`+$\s{}]/g, ''))) || sheetLive(page, decodePct(html).replace(/\smedia\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/\sdisabled(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*))?(?=[\s/>])/gi, ''), want)
 }
