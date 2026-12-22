@@ -17,6 +17,7 @@ const BASE = [
   "room_list", "room_read", "room_post", "room_pin_get", "group_confirm_list", "group_invite_preview",
   "group_create", "group_rename", "group_leave", "group_invite_revoke", "group_invite_accept", "group_ai_remove",
 ];
+const LATER_A = ["group_card_submit"];
 const indexSrc = Deno.readTextFileSync(new URL("../relay/index.ts", import.meta.url)).replace(/\r\n/g, "\n");
 
 function presenceRig(result: { data?: unknown; error?: unknown } = { data: { ok: true }, error: null }) {
@@ -28,8 +29,8 @@ function presenceRig(result: { data?: unknown; error?: unknown } = { data: { ok:
   return { deps: { rpc }, calls };
 }
 
-Deno.test("#4384 放行清單：原本 24 個加這張的 13 個，再加 #4397 丁版的 B、C 級，不多不少；attach_sweep、account_flags 照舊禁止", () => {
-  assertEquals([...WEB_ALLOWED_ACTIONS].sort(), [...BASE, ...ADDED, ...WEB_ACTION_LEVELS.B, ...WEB_ACTION_LEVELS.C].sort());
+Deno.test("#4384 放行清單：原本 24 個加這張的 13 個，再加 #4397 丁版的 B、C 級與 #5905 受邀者送出執行卡，不多不少；attach_sweep、account_flags 照舊禁止", () => {
+  assertEquals([...WEB_ALLOWED_ACTIONS].sort(), [...BASE, ...ADDED, ...LATER_A, ...WEB_ACTION_LEVELS.B, ...WEB_ACTION_LEVELS.C].sort());
   for (const a of ["attach_sweep", "account_flags"]) {
     assert(WEB_DENIED_ACTIONS.has(a) && !WEB_ALLOWED_ACTIONS.has(a), a);
     assert(WEB_ACTION_LEVELS.D.includes(a), a + " 是 D 級");
