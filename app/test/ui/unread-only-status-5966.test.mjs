@@ -52,3 +52,16 @@ test('#5966 接線：名單依實際顯示的分組依判斷要不要加「未�
   assert.match(read('../../ui/pages/list/use-tabs-prefs.mjs'), /normalizeSearchQuery\(query\.value\), lastOf, shownDim\.value\)/)
   assert.match(read('../../ui/pages/list/list.html'), /:unread="groupUnread\(g\)"/)
 })
+
+test('#5966 預覽站「有夥伴傳來未讀訊息」：寬版等「未讀」組標題，窄版改等組標題上的未讀數', async () => {
+  const { SCREENS } = await import('../../../site_demo/lib/screens.mjs')
+  const list = SCREENS.filter(s => s.id === 'd-list')[0]
+  const unread = list.states.filter(s => s.id === 'unread')[0]
+  const waits = unread.steps.filter(s => s.wait && s.wait.includes('.g-head'))
+  const labelWait = waits.filter(s => s.text === '未讀')
+  assert.equal(labelWait.length, 1)
+  assert.ok(labelWait[0].from > 0 && labelWait[0].below === undefined, '等「未讀」字的步驟只能在寬版')
+  const countWait = waits.filter(s => s.wait.includes('.unread'))
+  assert.equal(countWait.length, 1)
+  assert.ok(countWait[0].below > 0 && countWait[0].from === undefined, '等未讀數的步驟只能在窄版')
+})
