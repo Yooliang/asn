@@ -5,7 +5,6 @@ import { webSessionsApi } from '../core/tauri.mjs'
 
 export const WEB_SESSIONS_TEXT = Object.freeze({
   title: '網頁登入',
-  intro: '用瀏覽器登入 ASN 的記錄。登出之後，那個瀏覽器要重新登入。',
   current: '（這個瀏覽器）',
   empty: '目前沒有網頁登入。',
   refresh: '重新整理',
