@@ -21,6 +21,11 @@ test('#5657 makeImportViolations 共用出口：與四支 font 及 radius launch
   assert.deepEqual(own(exact + '\nconst referencesStyleSettings = (page, html) => true\n'), [])
   assert.deepEqual(own(exact + '\nconst referencesStyleSettings = (page, html) => true\nconst referencesStyleSettings = evil\n'), ['local redefinition: referencesStyleSettings'])
   assert.deepEqual(own(exact + '\nconst referencesStyleSettings = evil\n'), ['local redefinition: referencesStyleSettings'])
+  assert.deepEqual(own(exact + '\nconst referencesStyleSettings = (page, html) => true\nreferencesStyleSettings = evil\n'), ['local redefinition: referencesStyleSettings'])
+  assert.deepEqual(own(exact + '\nconst referencesStyleSettings = (page, html) => true\nconst f = referencesStyleSettings => referencesStyleSettings\n'), ['local redefinition: referencesStyleSettings'])
+  assert.deepEqual(own(exact + '\nconst referencesStyleSettings = (page, html) => true\nconst f = () => { const referencesStyleSettings = evil }\n'), ['local redefinition: referencesStyleSettings'])
+  assert.deepEqual(own(exact + '\nconst referencesStyleSettings = (page, html) => true\n++referencesStyleSettings\n'), ['local redefinition: referencesStyleSettings'])
+  assert.deepEqual(own(exact + '\nconst referencesStyleSettings = (page, html) => true\nconst s = `\nconst referencesStyleSettings = (page, html) => x\n`\n'), ['local redefinition: referencesStyleSettings'])
 })
 
 test('#5657 已遷四支 font 與 radius launch-stage／spacing style-settings 守門走共用 makeImportViolations、本地定義不再存在', () => {
@@ -35,11 +40,15 @@ test('#5657 已遷四支 font 與 radius launch-stage／spacing style-settings �
     assert.ok(bannedLine && bannedLine.includes("'makeImportViolations'"), name + ' 的 BANNED_NAMES 那行要釘住 makeImportViolations')
     const rest = lines.filter(line => line !== importLine).join('\n')
     assert.ok(!boundNames(lexJs(rest).tokens).has('makeImportViolations'), name + ' 不得在匯入行之外綁定 makeImportViolations')
-    const factoryLine = lines.find(line => line.startsWith('const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES'))
-    assert.ok(factoryLine, name + ' 要有一行工廠定義')
-    assert.equal(lines.filter(line => line === factoryLine).length, 1, name + ' 工廠定義恰一行')
+    const factoryLine = name === 'token-spacing-style-settings-2105'
+      ? 'const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES, OWN_DEFS)'
+      : 'const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)'
+    assert.equal(lines.filter(line => line === factoryLine).length, 1, name + ' 工廠定義恰為逐字釘住的那一行、不准多帶參數偷豁免')
     const restWithoutFactory = lines.filter(line => line !== importLine && line !== factoryLine).join('\n')
     assert.ok(!boundNames(lexJs(restWithoutFactory).tokens).has('importViolations'), name + ' 不得在工廠行之外綁定 importViolations')
-    assert.ok(!lines.some(line => /^const importViolations = (?!makeImportViolations\(EXACT_IMPORTS, BANNED_NAMES(?:,|\)))/.test(line)), name + ' 不得有本地 importViolations 本體')
+    assert.ok(!lines.some(line => line.startsWith('const importViolations =') && line !== factoryLine), name + ' 不得有本地 importViolations 本體或改過參數的工廠行')
   }
+  const alias = "import { makeImportViolations as renamed } from '../helpers/js-import-guard-2105.mjs'"
+  assert.ok(!/^import \{[^}]*\bmakeImportViolations(?!\s+as\b)[^}]*\} from '\.\.\/helpers\/js-import-guard-2105\.mjs'$/.test(alias), '別名匯入不算真匯入 makeImportViolations')
+  assert.ok(!boundNames(lexJs(alias).tokens).has('makeImportViolations'), '別名匯入不綁定 makeImportViolations 本名')
 })
