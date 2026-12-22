@@ -60,6 +60,8 @@ const ROWS = [
   ['tts_voices', {}, 'tts_voices', 'GET'],
   ['relay_device_web_sessions', {}, 'web_sessions_list', 'GET'],
   ['auth_web_idle_get', {}, 'account_settings', 'POST'],
+  ['auth_account_info', {}, 'account_name', 'POST'],
+  ['auth_account_name_set', { name: '小明' }, 'account_name', 'POST'],
   ['relay_device_web_logout', { node: NODE }, 'web_logout_node', 'POST'],
   ['relay_device_web_logout_all', {}, 'web_logout_all', 'POST'],
   ['relay_group', { action: 'group_create', body: { name: 'x', ai: [] } }, 'group_create', 'POST'],
