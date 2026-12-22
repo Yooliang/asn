@@ -15,7 +15,7 @@ test('AI 夥伴：外框照狀態、右下角有廠商小圖；離線整顆灰�
   const cls = (h, i) => [...h.matchAll(/class="([^"]+)"/g)][i][1].split(' ').sort().join(' ')
   assert.equal(cls(on, 0), 'avb sm')
   assert.equal(cls(on, 1), 'dp sm st-online')
-  assert.match(on, /<img src="a\.png" alt=""><\/span><\/span><span class="avb-v" aria-hidden="true"><svg/, '小圖在頭像後面（右下角由 .avb-v 定位）')
+  assert.match(on, /<img src="a\.png" alt="" draggable="false"><\/span><\/span><span class="avb-v" aria-hidden="true"><svg/, '小圖在頭像後面（右下角由 .avb-v 定位），圖片本身不能被原生拖走（置頂分頁從頭像按住拖時才不會被瀏覽器接手，#6152）')
   const off = await render({ src: 'a.png', friend: { engine: 'claude' }, status: 'offline' })
   assert.equal(cls(off, 0), 'avb off xs')
   assert.equal(cls(off, 1), 'dp st-offline xs')
