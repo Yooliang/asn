@@ -39,7 +39,7 @@ test('#3003 群組頭像只有一份：未讀組與「對話」分頁用同一�
   assert.equal(html.match(/<asn-room-avatar /g)?.length, 2)
   assert.equal(/class="[^"]*room-av[ "-]/.test(html.replaceAll('asn-room-avatar', '')), false, '頁面不再自己刻群組頭像')
   assert.match(read('pages', 'list', 'list.js'), /app\.component\('asn-room-avatar', AsnRoomAvatar\)/)
-  assert.match(AsnRoomAvatar.template, /class="room-av-wrap"><span class="dp xs room-av st-online"/, '和個人名單同一個 dp xs 尺寸')
+  assert.match(AsnRoomAvatar.template, /class="room-av-wrap" :style="\{ '--h': hue \}"><span class="dp xs room-av st-online"/, '和個人名單同一個 dp xs 尺寸')
   assert.match(AsnRoomAvatar.template, /<pin-dot v-if="pinned">/, '群組頭像也有釘選徽章')
   assert.equal(AsnRoomAvatar.computed.initial.call({ name: '園遊會' }), '園')
   assert.equal(AsnRoomAvatar.computed.hue.call({ name: '園遊會' }), roomHue('園遊會'))
