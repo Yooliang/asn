@@ -9,6 +9,7 @@ export const CAT_NEEDS = Object.freeze({
   'cat.devices': [],
   'cat.accounts': [],
   'cat.advanced': [],
+  'cat.collab': [],
   'cat.look': [],
   'cat.notify': [],
   'cat.notices': [],

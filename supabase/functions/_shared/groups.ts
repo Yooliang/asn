@@ -336,8 +336,11 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
         ...(Array.isArray(d.notes) ? { notes: d.notes.map((n: Json) => Array.isArray(n?.cards) ? { ...n, cards: n.cards.map((c: Json) => withCardDefaults(c, "ask", "exec")) } : n) } : {}),
       }));
     }
-    case "group_card_empty_list":
-      return await run("asn_relay_group_card_empty_list", base);
+    case "group_card_empty_list": {
+      const mine = await myCardDefaults(deps.rpc, me.id);
+      const defaults = { ask: cardCountOr(mine?.ask, ASK_CARDS_DEFAULT), exec: cardCountOr(mine?.exec, EXEC_CARDS_DEFAULT) };
+      return await run("asn_relay_group_card_empty_list", base, (d) => ({ ...d, defaults }));
+    }
     case "group_card_find": {
       const q = typeof b.q === "string" ? b.q.trim() : "";
       if (q.length < 1 || [...q].length > CARD_FIND_MAX || hasControl(q)) return groupFail("bad_request");

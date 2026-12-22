@@ -1,0 +1,69 @@
+import { UI_KIT } from '../lib/core/ui-kit.mjs'
+import { AsnDialog } from '../lib/core/dialog.mjs'
+import { CARD_FIND_MAX, CARD_MAX, COLLAB_TEXT, createCollab, newCollabState } from '../lib/rooms/collab.mjs'
+
+export const AsnCollabPanel = {
+  name: 'AsnCollabPanel',
+  components: { ...UI_KIT, AsnDialog },
+  props: { api: { type: Object, default: null }, layout: { type: String, default: 'split' } },
+  setup(props) {
+    const { reactive, onMounted, computed } = globalThis.Vue
+    const state = reactive(newCollabState())
+    const flow = createCollab({ state, ...(props.api ? { api: props.api } : {}) })
+    onMounted(() => { void flow.load() })
+    const list = computed(() => (state.q.trim() && state.found !== null ? state.found : state.rows))
+    const kinds = [{ value: 'ask', label: COLLAB_TEXT.ask }, { value: 'exec', label: COLLAB_TEXT.exec }]
+    return { T: COLLAB_TEXT, MAX: CARD_MAX, FIND_MAX: CARD_FIND_MAX, state, flow, list, kinds }
+  },
+  template: `<div class="collab-set">
+    <asn-status v-if="!state.loaded" kind="busy"></asn-status>
+    <asn-status v-else-if="state.error" kind="fail" :text="state.error"></asn-status>
+    <template v-else>
+      <section class="set-card collab-defaults" :aria-label="T.defaultsTitle">
+        <header class="vendor-h"><b>{{ T.defaultsTitle }}</b></header>
+        <small>{{ T.defaultsNote }}</small>
+        <label class="launch-max" v-for="k in kinds" :key="k.value">{{ k.label }}
+          <input class="set-input" type="number" min="0" :max="MAX" :value="state[k.value]" :disabled="state.saving" @change="flow.setDefault(k.value, $event.target.value)">
+          張
+        </label>
+        <asn-note>{{ T.defaultsAfter }}</asn-note>
+        <div class="upd-row">
+          <asn-button level="primary" :disabled="state.saving || !flow.dirty()" @click="flow.saveDefaults()">{{ T.save }}</asn-button>
+          <asn-status v-if="state.saving" kind="busy"></asn-status>
+          <asn-status v-else-if="state.saveError" kind="fail" :text="state.saveError"></asn-status>
+          <asn-status v-else-if="state.saveMsg" kind="ok" :text="state.saveMsg"></asn-status>
+        </div>
+      </section>
+      <section class="set-card collab-empty" :aria-label="T.emptyTitle">
+        <header class="vendor-h"><b>{{ T.emptyTitle }}</b></header>
+        <label class="launch-max">{{ T.findLabel }}
+          <input class="set-input" type="search" :maxlength="FIND_MAX" :placeholder="T.findPlaceholder" :value="state.q" @change="flow.find($event.target.value)">
+        </label>
+        <asn-status v-if="state.finding" kind="busy"></asn-status>
+        <asn-status v-else-if="state.findError" kind="fail" :text="state.findError"></asn-status>
+        <ul class="launch-cwd-list" v-if="list.length">
+          <li v-for="r in list" :key="r.key">
+            <span class="launch-cwd-path"><b>{{ r.line }}</b> <small>{{ r.state }}</small></span>
+            <asn-button :aria-label="T.grant + '：' + r.line" :disabled="!r.room" :title="r.room ? null : T.noRoom" @click="flow.openGrant(r)">{{ T.grant }}</asn-button>
+          </li>
+        </ul>
+        <asn-status v-else-if="state.q.trim() && state.found !== null" kind="empty" :text="T.findNone"></asn-status>
+        <asn-status v-else kind="empty" :text="T.noneEmpty"></asn-status>
+        <asn-note v-if="list.some(r => !r.room)">{{ T.noRoom }}</asn-note>
+      </section>
+    </template>
+    <asn-dialog v-if="state.grant" :title="T.grantTitle(state.grant.row.name)" :layout="layout" :busy="state.grant.busy" @close="flow.closeGrant()">
+      <p>{{ T.grantAi(state.grant.row.ai) }}</p>
+      <asn-segmented :options="kinds" :value="state.grant.kind" :label="T.grantCount" @pick="v => flow.setGrant('kind', v)"></asn-segmented>
+      <label class="launch-max">{{ T.grantCount }}
+        <input class="set-input" type="number" min="1" :max="MAX" :value="state.grant.count" :disabled="state.grant.busy" @change="flow.setGrant('count', $event.target.value)">
+        張
+      </label>
+      <asn-status v-if="state.grant.error" kind="fail" :text="state.grant.error"></asn-status>
+      <asn-actions>
+        <asn-button :disabled="state.grant.busy" @click="flow.closeGrant()">{{ T.grantCancel }}</asn-button>
+        <asn-button level="primary" :disabled="state.grant.busy" @click="flow.submitGrant()">{{ T.grantSubmit }}</asn-button>
+      </asn-actions>
+    </asn-dialog>
+  </div>`,
+}
