@@ -92,7 +92,8 @@ impl Core {
                 self.known.touch(id, n, e, now);
             }
         }
-        // 接回來了（同一位，或同一個收件位址換一位接上）：先留著的信下一輪拉信就會照順序送
+        let workers: Vec<_> = self.roster.iter().filter(|w| w.engine == "acp").filter_map(|w| Some((crate::bridge::engines::acp_config::WorkerKey::new(w.worker_id.as_deref()?)?, w.partner_id.clone()?))).collect();
+        self.known.note_acp_workers(workers, now);
         let back: Vec<PartnerId> = self.awaiting.keys().filter(|id| self.address_back(id, &here)).cloned().collect();
         for id in back {
             self.awaiting.remove(&id);
