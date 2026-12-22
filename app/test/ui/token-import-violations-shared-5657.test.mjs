@@ -28,7 +28,7 @@ test('#5657 makeImportViolations 共用出口：ownDefs 嚴格判定（二次綁
 })
 
 test('#5657 已遷四支 font 與 radius skin-common 守門走共用 makeImportViolations、本地定義不再存在', () => {
-  for (const name of ['token-font-chat-media-2105', 'token-font-mobile-css-2105', 'token-font-mobile-page-2105', 'token-font-update-panel-2105', 'token-radius-skin-common-2105']) {
+  for (const [name, factoryLine] of [['token-font-chat-media-2105', 'const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)'], ['token-font-mobile-css-2105', 'const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)'], ['token-font-mobile-page-2105', 'const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)'], ['token-font-update-panel-2105', 'const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)'], ['token-radius-skin-common-2105', 'const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES, OWN_DEFS)']]) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = splitLines(source)
     const importLine = lines.find(line => /^import \{[^}]*\bmakeImportViolations(?!\s+as\b)[^}]*\} from '\.\.\/helpers\/js-import-guard-2105\.mjs'$/.test(line))
@@ -39,11 +39,9 @@ test('#5657 已遷四支 font 與 radius skin-common 守門走共用 makeImportV
     assert.ok(bannedLine && bannedLine.includes("'makeImportViolations'"), name + ' 的 BANNED_NAMES 那行要釘住 makeImportViolations')
     const rest = lines.filter(line => line !== importLine).join('\n')
     assert.ok(!boundNames(lexJs(rest).tokens).has('makeImportViolations'), name + ' 不得在匯入行之外綁定 makeImportViolations')
-    const factoryLine = lines.find(line => line.startsWith('const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES'))
-    assert.ok(factoryLine, name + ' 要有一行工廠定義')
-    assert.equal(lines.filter(line => line === factoryLine).length, 1, name + ' 工廠定義恰一行')
+    assert.equal(lines.filter(line => line === factoryLine).length, 1, name + ' 要恰有一行工廠定義：' + factoryLine)
     const restWithoutFactory = lines.filter(line => line !== importLine && line !== factoryLine).join('\n')
     assert.ok(!boundNames(lexJs(restWithoutFactory).tokens).has('importViolations'), name + ' 不得在工廠行之外綁定 importViolations')
-    assert.ok(!lines.some(line => /^const importViolations = (?!makeImportViolations\(EXACT_IMPORTS, BANNED_NAMES(?:,|\)))/.test(line)), name + ' 不得有本地 importViolations 本體')
+    assert.ok(!lines.some(line => /^const importViolations = (?!makeImportViolations\(EXACT_IMPORTS, BANNED_NAMES(?:\)$|, OWN_DEFS\)$))/.test(line)), name + ' 不得有本地 importViolations 本體')
   }
 })
