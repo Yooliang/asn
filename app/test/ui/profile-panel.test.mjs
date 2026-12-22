@@ -123,3 +123,10 @@ test('殼的模板不再自己畫「個人」頁：沒有 asn-profile-panel 的�
   for (const s of ['av-set', 'np-set', '選擇圖片', 'v-if="!stack"']) assert.ok(!comp.includes(s), `元件還留著 ${s}`)
   for (const s of ['m-card-av', 'm-logout', '點一下換大頭貼', '個人訊息']) assert.ok(comp.includes(s), `元件缺 ${s}`)
 })
+
+test('名單頁掛的每一個設定面板（寬版與窄版）都交進帳號指令，「個人」頁才畫得出來', () => {
+  const html = read('../../ui/pages/list/list.html')
+  const tags = html.match(/<settings-panel [^>]*>/g) ?? []
+  assert.equal(tags.length, 2)
+  for (const t of tags) assert.ok(t.includes(':profile-api="authApi"'), t.slice(0, 80))
+})
