@@ -9,11 +9,13 @@ use crate::bridge::known;
 /// 向後台查封存名單的間隔（手機、別台電腦封存要等到下一輪才同步過來）。
 /// 名單回報（roster）與夥伴對照（partner_sync）的回應都不帶封存資料，只有 list 有，所以另外查；不改後台的前提下拉長到 10 分鐘，本機封存另會立即重查
 const REFRESH_MS: u64 = 600_000;
+const FIRST_RETRY_MS: u64 = 10_000;
 
 impl Core {
     pub async fn archive_tick(&mut self, now: u64) {
         self.forget_closed(now);
         if !self.cfg.archive_sync {
+            known::note_archive_checked();
             return;
         }
         let forced = known::take_archive_refresh();
@@ -32,6 +34,7 @@ impl Core {
         );
         ids.extend(self.known.archived_ids());
         if ids.is_empty() {
+            self.archive_done();
             return;
         }
         match self.relay.list().await {
@@ -43,8 +46,12 @@ impl Core {
                     self.known.note_archived_workers(workers);
                     self.save_known_now(now);
                 }
+                self.archive_done();
             }
             Err(e) => {
+                if !self.archive_seen {
+                    self.archive_next_at = now + FIRST_RETRY_MS;
+                }
                 if !self.archive_warned {
                     self.log.line(&format!(
                         "archive list failed: {e} (will keep trying quietly)"
@@ -77,6 +84,11 @@ impl Core {
             }
         }
         self.save_known_now(now);
+    }
+
+    fn archive_done(&mut self) {
+        self.archive_seen = true;
+        known::note_archive_checked();
     }
 
     fn save_known_now(&mut self, now: u64) {
