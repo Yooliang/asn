@@ -88,4 +88,5 @@ test('#5711 接線：網頁版啟動時只在網頁問帳號名稱（不帶設�
   assert.match(src, /if \(plan\.steps\.length && isWeb\) await mountWebName\(\{ auth: authApi, finish: \(\) => markOnboarded\(store\(ONBOARD_STORE\)\) \}\)/)
   assert.match(src, /location\.replace\('\.\.\/onboard\/onboard\.html'\)/)
   assert.equal(ONBOARD_STORE, 'onboard')
+  assert.match(src, /if \(isWeb && plan\.unknown && \(await authApi\.status\(\)\.catch\(\(\) => null\)\)\?\.signed_in !== true\) \{\s+await mountWebLogin\(\)/, '讀名字時被後台踢出登入：回到登入畫面，不是進清單')
 })

@@ -67,6 +67,10 @@ if (info.needs_login) {
 }
 if (!info.needs_login && !info.error && !info.shot) {
   const plan = await planOnboarding({ store: store(ONBOARD_STORE), status: authApi.status, accountInfo: authApi.accountInfo, startup: info, device: !isWeb })
+  if (isWeb && plan.unknown && (await authApi.status().catch(() => null))?.signed_in !== true) {
+    await mountWebLogin()
+    await new Promise(() => {})
+  }
   if (plan.steps.length && isWeb) await mountWebName({ auth: authApi, finish: () => markOnboarded(store(ONBOARD_STORE)) })
   else if (plan.steps.length) {
     location.replace('../onboard/onboard.html')
