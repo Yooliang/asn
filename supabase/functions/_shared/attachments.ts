@@ -299,16 +299,6 @@ export async function bindAttachments(
   return typeof data?.bound === "number" ? data.bound : 0;
 }
 
-export async function rejectAttachment(deps: { rpc: Rpc }, nodeId: string, id: string): Promise<boolean> {
-  const { data, error } = await deps.rpc("asn_relay_attach_reject", { p_node: nodeId, p_id: id });
-  if (error) {
-    console.error("attach_reject", rpcMissing(error) ? "rpc_missing" : error);
-    return false;
-  }
-  if (data?.error) console.error("attach_reject", data.error);
-  return !data?.error;
-}
-
 /**
  * 寄信後的「補綁＋核對」（#1205）：第一次寄與重複送來的請求都走這裡。
  * 先把這次請求帶的附件裡還沒綁的綁到那封信（bind 只動還沒綁、沒過期的），再查哪些「實際上」沒綁在那封信上。
@@ -358,4 +348,19 @@ export async function withRoomAttachments(deps: { rpc: Rpc }, room: string, mess
   const by = new Map<number, AttachmentInfo[]>();
   for (const a of data) if (typeof a?.room_seq === "number") by.set(a.room_seq, [...(by.get(a.room_seq) ?? []), publicInfo(a)]);
   return messages.map((m) => (by.has(m?.seq) ? { ...m, attachments: by.get(m.seq) } : m));
+}
+
+export async function rejectAttachment(deps: { rpc: Rpc }, nodeId: string, id: string): Promise<boolean> {
+  try {
+    const { data, error } = await deps.rpc("asn_relay_attach_reject", { p_node: nodeId, p_id: id });
+    if (error) {
+      console.error("attach_reject", rpcMissing(error) ? "rpc_missing" : error);
+      return false;
+    }
+    if (data?.error) console.error("attach_reject", data.error);
+    return !data?.error;
+  } catch (e) {
+    console.error("attach_reject", e);
+    return false;
+  }
 }

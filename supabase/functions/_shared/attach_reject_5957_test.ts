@@ -82,3 +82,13 @@ Deno.test("#5957 後台還沒有作廢函式或作廢失敗：照樣回退回原
   });
   assertEquals(lines2, ["attach_reject not_found"]);
 });
+
+Deno.test("#5957 作廢時連線斷了：照樣回退回原因，並寫進 log", async () => {
+  const f = fake(bytesOf(EXIF_GPS));
+  const rpc = f.deps.rpc;
+  f.deps.rpc = (fn, args) => fn === "asn_relay_attach_reject" ? Promise.reject(new Error("connection reset")) : rpc(fn, args);
+  let r: { status: number; body: Record<string, unknown> } | undefined;
+  const lines = await logged(async () => { r = await commit(f.deps); });
+  assertEquals([r?.status, r?.body.error], [400, "has_metadata"]);
+  assertEquals(lines.some((l) => l.startsWith("attach_reject")), true);
+});
