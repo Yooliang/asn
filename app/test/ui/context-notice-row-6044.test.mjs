@@ -172,7 +172,7 @@ test('#6044 電腦清單的列：跟其他通知同一種列，沒有未讀點�
   assert.deepEqual(btns.map(b => b.disabled), [false, false, true, false, false])
   assert.equal(btns[0].querySelector('.b-psm').textContent, '共 2 次')
   assert.equal(btns[2].querySelector('.b-psm').textContent, `共 2 次，${GONE_NOTE}`)
-  assert.ok(btns[4].querySelector('.b-psm') === null, '沒有副標就不畫')
+  assertNoEl(btns[4], '.b-psm', '沒有副標就不畫')
   await m.trigger(btns[0], 'click')
   assert.deepEqual(m.emitted('open'), [[rows[0].key]])
   m.unmount()
