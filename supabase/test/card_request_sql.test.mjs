@@ -41,6 +41,10 @@ test('#5905 靜態：讀群組以最後一版為底，只在給本人那份多�
   }
   assert.ok(down.includes('drop table if exists relay.room_card_requests;'))
   assert.doesNotMatch(code(mig), /update relay\.ai_cards|insert into relay\.ai_cards/, '開請求、送出都不動張數')
+  const submit = fnOf(mig, 'public.asn_relay_group_card_submit')
+  const at = s => { const i = submit.indexOf(s); assert.ok(i >= 0, s); return i }
+  assert.ok(at("set status = 'submitted', decided_at = now()") < at("relay.room_append(p_room, v_hk, 'owner'") && at("relay.room_append(p_room, v_hk, 'owner'") < at('set decision_seq = v_seq where id = q.id;\n  return jsonb_build_object(\'id\', q.id, \'status\', \'submitted\''),
+    '送出時先改 submitted、再寫訊息、最後記 decision_seq：#5995 靠這個順序認出送出那則不扣詢問卡')
   for (const sql of [mig, down]) { assert.match(sql, /^begin;$/m); assert.match(sql, /^commit;$/m); assert.doesNotMatch(sql, /--/) }
 })
 
