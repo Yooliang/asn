@@ -22,10 +22,31 @@ impl Core {
         matched.iter().filter(|&id| self.engine_of(Some(id)) == "claude").count()
     }
 
-    pub(super) async fn dup_gate(&mut self, m: &Mail, at: (&PartnerId, &[PartnerId]), o: &Origin, by_code: bool) -> Option<Option<String>> {
+    pub(super) fn claude_same_address(&self, first: &PartnerId, asn_matched: &[PartnerId], by_code: bool) -> Option<String> {
+        if self.engine_of(Some(first)) != "claude" || self.is_respond(Some(first)) {
+            return None;
+        }
+        let one_window = self.roster.iter().filter(|w| w.partner_id.as_ref() == Some(first)).count() == 1;
+        if !one_window || (!by_code && self.claude_count(asn_matched) != 1) {
+            return None;
+        }
+        if self.claude_count(&self.claude_same_group(first, asn_matched)) < 2 {
+            return None;
+        }
+        let w = self.window(Some(first))?;
+        self.socket_address(w.pid, w.session_id.as_deref())
+    }
+
+    pub(super) async fn dup_gate(&mut self, m: &Mail, at: (&PartnerId, &[PartnerId]), o: &Origin, by_code: bool, direct: bool) -> Option<Option<String>> {
         let po = self.partner_ops.clone()?;
         let (first, matched) = at;
         if self.engine_of(Some(first)) != "claude" || self.is_respond(Some(first)) {
+            return None;
+        }
+        if direct && slash::parse(m).filter(|c| c.command == dup_session::CLOSE_CMD).is_none() {
+            if self.dup_held.remove(&m.id).is_some() {
+                self.log.line(&format!("id={} to={}: the window's messaging address is readable now, delivering held mail", m.id, self.shown_of(first)));
+            }
             return None;
         }
         let group = self.claude_same_group(first, matched);
@@ -40,6 +61,9 @@ impl Core {
                 self.log.line(&format!("id={} to={target}: only one window now, delivering held mail", m.id));
             }
             return None;
+        }
+        if !self.dup_held.contains_key(&m.id) {
+            self.log.line(&format!("id={} to={target}: windows Claude treats as the same name, and this one's messaging address is unreadable or the name matches more than one window, holding", m.id));
         }
         match dup_session::hold_state(self.dup_held.get(&m.id).copied(), self.now) {
             Hold::Waiting => Some(Some(target.to_string())),
