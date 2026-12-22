@@ -1,4 +1,3 @@
-// Rust 端送到畫面的事件表（#2038）：事件名的唯一來源。
 export const RUST_EVENTS = Object.freeze({
   'agent-setup': { scope: 'all', platform: 'desktop', shape: '安裝進度 JSON（phase 等）' },
   'agent-setup-remote': { scope: 'all', platform: 'desktop', shape: '{phase,text,cancellable}' },
