@@ -45,3 +45,10 @@ Deno.test("#5720 不是能問的訊息、或成員還沒有 room_perm 欄（舊�
   const legacy = [HUMAN, { ...OLD, room_perm: undefined }, NEW];
   assertEquals(wokenAis(ask([OLD.key, NEW.key]), legacy, NEW.key)?.length, 2);
 });
+
+Deno.test("#5720 能問的訊息：離線的新版橋 AI 列進叫醒結果的離線列（hold、rank 0）", () => {
+  const members = [HUMAN, { ...NEW, key: "w04~離線新版", name: "離線新版", label: "離線新版", online: false }, NEW];
+  const msg = ask(["w04~離線新版", NEW.key]);
+  assertEquals(wokenOffline(msg, members, NEW.key).map((m) => m.key), ["w04~離線新版"]);
+  assertEquals(wakeInfoOf(msg, members, NEW.key)?.map((e) => [e.key, e.rank, e.hold]), [[NEW.key, 1, false], ["w04~離線新版", 0, true]]);
+});

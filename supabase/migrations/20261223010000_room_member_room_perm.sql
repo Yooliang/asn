@@ -19,7 +19,7 @@ as $function$
                     else relay.room_display_name(p_room, x.member) || '（' || coalesce(relay.room_owner_name(x.member, x.rt), '?') || '）' end,
       'display_label', relay.room_display_label(p_room, x.member, p_reader, x.rt, not (x.member = '~owner' or x.member like '~u:%')),
       'allow_others', case when x.member = '~owner' or x.member like '~u:%' then null else x.allow_others end,
-      'mine', true) || relay.room_member_presence(x.member) || jsonb_strip_nulls(jsonb_build_object('partner_id', x.pid)) || jsonb_strip_nulls(jsonb_build_object('room_perm', case when x.member = '~owner' or x.member like '~u:%' then null else relay.node_cap_fresh(split_part(x.member, '~', 1), 'room_perm') end))
+      'mine', true) || relay.room_member_presence(x.member) || jsonb_strip_nulls(jsonb_build_object('partner_id', x.pid)) || jsonb_strip_nulls(jsonb_build_object('room_perm', case when x.member = '~owner' or x.member like '~u:%' then null else coalesce((select case when exists (select 1 from relay.asn_presence p where p.node = n.id and p.updated_at > now() - relay.online_window()) then relay.node_cap_fresh(n.id, 'room_perm') else (n.caps ->> 'room_perm') ~ '^([1-9]|[1-9][0-9])$' end from relay.nodes n where n.id = split_part(x.member, '~', 1) and n.status = 'active'), false) end))
     else jsonb_build_object(
       'key', 'x:' || x.member_ref::text,
       'name', relay.room_display_name(p_room, x.member),
@@ -31,7 +31,7 @@ as $function$
                     else relay.room_display_name(p_room, x.member) || '（' || coalesce(relay.room_owner_name(x.member, x.rt), '?') || '）' end,
       'display_label', relay.room_display_label(p_room, x.member, p_reader, x.rt, not (x.member = '~owner' or x.member like '~u:%')),
       'allow_others', case when x.member = '~owner' or x.member like '~u:%' then null else x.allow_others end,
-      'mine', false) || relay.room_member_presence(x.member) || jsonb_strip_nulls(jsonb_build_object('room_perm', case when x.member = '~owner' or x.member like '~u:%' then null else relay.node_cap_fresh(split_part(x.member, '~', 1), 'room_perm') end))
+      'mine', false) || relay.room_member_presence(x.member) || jsonb_strip_nulls(jsonb_build_object('room_perm', case when x.member = '~owner' or x.member like '~u:%' then null else coalesce((select case when exists (select 1 from relay.asn_presence p where p.node = n.id and p.updated_at > now() - relay.online_window()) then relay.node_cap_fresh(n.id, 'room_perm') else (n.caps ->> 'room_perm') ~ '^([1-9]|[1-9][0-9])$' end from relay.nodes n where n.id = split_part(x.member, '~', 1) and n.status = 'active'), false) end))
     end order by x.joined_at, x.member), '[]'::jsonb)
   from (
     select m.member, m.member_ref, m.role, m.joined_at, m.joined_via, r.tenant_id as rt,
