@@ -106,7 +106,7 @@ import { createApp, reactive, ref, computed, watch, nextTick } from './boot.mjs'
 import {
   CONN_LABEL, autoAddClaude, autoCheck, autostart, bridge, browserNotify, checkUpdate, closeTo,
   devPrefs, frame, guard, info, installUpdate, isChatPinned, me,
-  notifyPrefs, nowPlaying, releases, reloadReleases, savedMe, showNowPlaying, skin, trayOk, upd
+  notifyPrefs, nowPlaying, releases, reloadReleases, savedMe, showNowPlaying, skin, trayOk, uiScale, upd
 } from './startup-prefs.mjs'
 import { createPhonePush } from './phone-push.mjs'
 import { createPhoneVibrate } from './phone-vibrate.mjs'
@@ -219,7 +219,7 @@ const app = createApp({
     const {
       tab, moreOpen, stepAd, jumpAd, query, collapsed, dev, isDevice, top, moreWrap, goTop, chatQuery,
       chatRows, chatRowsPinned, chatsUnreadN, partnersUnread, moreOn, moreUnreadN, onlyView, onlyOptions, shown, partnerGroups, emptyText, openAd,
-      avBusy, avMsg, avFile, selfHasUpload, say, avMenu, pickAvatar, uploadPicked, removeAvatar, setFrame, setCloseTo,
+      avBusy, avMsg, avFile, selfHasUpload, say, avMenu, pickAvatar, uploadPicked, removeAvatar, setFrame, setUiScale, setCloseTo,
       setGuard, resumeGuard, setAutostart, setBridgeRemoteLaunch, setBridgeAutoResume, setBridgeCompact,
       setBridgeTermServer, retryBridgeTermFetch, setBridgePermPhone, setBridgeMobileView,
       setBridgeScreenWatch, setBridgeUnaddressed, takeoverBridge, panelGuide
@@ -344,7 +344,7 @@ const app = createApp({
       nowPlaying: { on: showNowPlaying.value, current: nowPlaying.value },
       status: me.status, psm: me.psm, hasUpload: selfHasUpload.value, avBusy: avBusy.value, avMsg: avMsg.value,
       avSelf: selfSeed(info.node, info.window_name), avMates: sampleSeeds(friends.value),
-      notify: phoneVibrate ? { ...notifyPrefs.value, ...phoneVibrate.values() } : notifyPrefs.value, skin: skin.value, frame: frame.value, mode: ui.mode, dpMode: ui.dpMode, toolbar: ui.toolbar, bubble: ui.bubble,
+      notify: phoneVibrate ? { ...notifyPrefs.value, ...phoneVibrate.values() } : notifyPrefs.value, skin: skin.value, frame: frame.value, uiScale: uiScale.value, mode: ui.mode, dpMode: ui.dpMode, toolbar: ui.toolbar, bubble: ui.bubble,
       tabDim: dims.tabDim, groupDim: dims.groupDim, groupPicked: dims.groupPicked === true, groupOrder: dims.groupOrder ?? [], sortBy: normalizeSortBy(dims.sortBy),
       voice: caps.shellVoice ? phoneVoice.view() : { cfg: { tts_voice: voiceCfg.tts_voice, tts_auto: voiceCfg.tts_auto, stt_lang: voiceCfg.stt_lang, stt_model: voiceCfg.stt_model }, enabled: ttsVoices.value.enabled, voices: ttsVoices.value.voices, sttReady: Boolean(sttSt.value?.ready), installBusy: voice.state.install.busy, note: voice.state.install.text || voiceMsg.value, sttHelp: sttText.value },
       taskMgr: taskMgr.view(),
@@ -381,6 +381,7 @@ const app = createApp({
         case 'me-status': if (Object.hasOwn(MY_STATUS_OPTIONS, value)) me.status = value; break
         case 'me-psm': me.psm = typeof value === 'string' ? value.slice(0, 60) : me.psm; break
         case 'frame': await setFrame(value); break
+        case 'uiScale': await setUiScale(value); break
         case 'mode': await setMode(value); break
         case 'dpMode': ui.dpMode = normalizeDpMode(value); break
         case 'toolbar': ui.toolbar = TOOLBARS.includes(value) ? value : ui.toolbar; break

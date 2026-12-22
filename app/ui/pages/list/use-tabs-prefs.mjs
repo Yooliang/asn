@@ -12,7 +12,8 @@ import { isAvatarDataUrl, removeAvatarUpload } from '../../lib/avatar/avatar.mjs
 import { useAvatarPick } from '../../lib/avatar/avatar-pick.mjs'
 import { normalizeClose, normalizeFrame } from '../../lib/settings/prefs.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
-import { authApi, autostartApi, bridgeApi, linkApi, settingsApi } from '../../lib/core/tauri.mjs'
+import { authApi, autostartApi, bridgeApi, linkApi, settingsApi, uiScaleApi } from '../../lib/core/tauri.mjs'
+import { normalizeUiScale } from '../../lib/settings/ui-scale.mjs'
 import { ROSTER_CONNECTING_TEXT, ROSTER_LOAD_FAIL_TEXT } from '../../lib/account/relogin-bar.mjs'
 import { injectPendingGroups } from '../../lib/partner/partner.mjs'
 import { clampCompactN, clampCompactQuota } from '../../lib/settings/compact-handoff.mjs'
@@ -22,7 +23,7 @@ import { pinnedTargets, sortPinned } from '../../lib/chat/chat-pins.mjs'
 import { reactive, ref, computed, watch } from './boot.mjs'
 import {
   applyBridgeStatus, applyGuard, autostart, bridge, chatPins, closeTo, devPrefs, frame, guard, info,
-  savedMe, skin
+  savedMe, skin, uiScale
 } from './startup-prefs.mjs'
 import {
   activityTick, avatars, conn, core, dims, friendsAct, hub, nodeNames, refreshRooms, roomRows, roomsPace,
@@ -127,6 +128,10 @@ export function useTabsPrefs() {
       try { await settingsApi.setFrame(frame.value === 'native') } catch (e) { say(plainMessage(e)) }
     }
     // 設定頁改「關閉視窗時」「登入時自動啟動」：立刻通知 Rust 端
+    const setUiScale = async v => {
+      uiScale.value = normalizeUiScale(Number(v))
+      try { await uiScaleApi.set(uiScale.value) } catch (e) { say(plainMessage(e)) }
+    }
     const setCloseTo = async v => {
       closeTo.value = normalizeClose(v)
       try { await settingsApi.setCloseToTray(closeTo.value === 'tray') } catch (e) { say(plainMessage(e)) }
@@ -160,5 +165,5 @@ export function useTabsPrefs() {
     const setBridgeUnaddressed = name => runBridge(() => bridgeApi.setUnaddressedTo(String(name ?? '')))
     const takeoverBridge = () => runBridge(() => bridgeApi.takeover())
     const panelGuide = computed(() => panelItem('guide', ui.panel.guide))
-  return { tab, moreOpen, stepAd, jumpAd, query, collapsed, dev, isDevice, top, moreWrap, goTop, chatQuery, chatRows, chatRowsPinned, chatsUnreadN, partnersUnread, moreOn, moreUnreadN, onlyView, onlyOptions, shown, partnerGroups, emptyText, openAd, avBusy, avMsg, avFile, selfHasUpload, say, avMenu, pickAvatar, uploadPicked, removeAvatar, setFrame, setCloseTo, setGuard, resumeGuard, setAutostart, setBridgeRemoteLaunch, setBridgeAutoResume, setBridgeCompact, setBridgeTermServer, retryBridgeTermFetch, setBridgePermPhone, setBridgeMobileView, setBridgeScreenWatch, setBridgeUnaddressed, takeoverBridge, panelGuide }
+  return { tab, moreOpen, stepAd, jumpAd, query, collapsed, dev, isDevice, top, moreWrap, goTop, chatQuery, chatRows, chatRowsPinned, chatsUnreadN, partnersUnread, moreOn, moreUnreadN, onlyView, onlyOptions, shown, partnerGroups, emptyText, openAd, avBusy, avMsg, avFile, selfHasUpload, say, avMenu, pickAvatar, uploadPicked, removeAvatar, setFrame, setUiScale, setCloseTo, setGuard, resumeGuard, setAutostart, setBridgeRemoteLaunch, setBridgeAutoResume, setBridgeCompact, setBridgeTermServer, retryBridgeTermFetch, setBridgePermPhone, setBridgeMobileView, setBridgeScreenWatch, setBridgeUnaddressed, takeoverBridge, panelGuide }
 }

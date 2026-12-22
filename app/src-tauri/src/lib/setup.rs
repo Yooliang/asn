@@ -93,6 +93,7 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
     // 兩個欄位一次唯讀讀完（不搬檔、不寫檔）
     let me_flags = settings::me_flags(&frame_data_dir);
     wins::init_frame(&handle, me_flags.native_frame);
+    ui_scale_cmds::init_ui_scale(&handle, settings::ui_scale::saved(&frame_data_dir));
     // 關閉行為同樣讀 asn-me.json 的 closeTo；系統匣圖示永遠建立（左鍵叫回、右鍵開啟／結束）
     tray::init(&handle, me_flags.close_to_tray);
     tray::build(&handle);

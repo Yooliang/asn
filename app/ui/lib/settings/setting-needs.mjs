@@ -70,6 +70,7 @@ export const ITEM_NEEDS = build(
   // 五、外觀
   group([], 'skin', 'prefs.skin', 'file.me.skin', 'file.local.asnSkin'),
   group(['desktopWindow'], 'frame', 'file.me.frame'),
+  group(['desktopWindow'], 'uiScale', 'file.me.uiScale'),
   group(['desktopWindow'], 'mode', 'file.me.winMode'),
   group([], 'dpMode', 'file.me.dpMode'),
   group([], 'toolbar', 'file.me.toolbar'),

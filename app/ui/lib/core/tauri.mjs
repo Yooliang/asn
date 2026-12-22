@@ -2,6 +2,7 @@
 import { shownPhotos } from '../photo/photo.mjs'
 import { createWindowHub as makeWindowHub } from './event-hub.mjs'
 import { host, makeHost, isInjected } from './host.mjs'
+import { scaleKeyDelta } from '../settings/ui-scale.mjs'
 // 主機：本模組載入當下建一份（和以前載入時讀主機物件的時機一樣）；有人用 setHost 換過就走換進來的，每次呼叫才讀
 const loadedHost = makeHost()
 const H = () => (isInjected() ? host : loadedHost)
@@ -497,9 +498,27 @@ export const cliLoginApi = {
 export const applyFrame = native => document.documentElement.classList.toggle('frame-native', native === true)
 // 每扇視窗載入時問一次現在是哪種，之後設定頁一改就會收到 asn:frame
 export async function initFrame(hub = createWindowHub()) {
-  try { applyFrame(await invoke('frame_native')) } catch { /* 問不到就維持自訂 */ }
+  try { applyFrame(await invoke('frame_native')) } catch (e) { console.info('[ASN] 問不到外框設定，維持自訂', String(e?.message ?? e)) }
   hub.on('asn:frame', native => applyFrame(native))
+  hub.on('asn:ui-scale', pct => uiScaleListeners.forEach(fn => fn(pct)))
+  try { await uiScaleApi.apply() } catch (e) { console.info('[ASN] 介面大小套不上', String(e?.message ?? e)) }
+  installScaleKeys()
   await hub.ready()
+}
+const uiScaleListeners = new Set()
+export const onUiScale = fn => { uiScaleListeners.add(fn); return () => uiScaleListeners.delete(fn) }
+export const uiScaleApi = {
+  apply: () => invoke('ui_scale_apply'),
+  set: pct => invoke('ui_scale_set', { pct }),
+  step: delta => invoke('ui_scale_step', { delta }),
+}
+export function installScaleKeys(target = globalThis, step = uiScaleApi.step) {
+  target.addEventListener?.('keydown', e => {
+    const delta = scaleKeyDelta(e)
+    if (delta === null) return
+    e.preventDefault()
+    void Promise.resolve(step(delta)).catch(err => console.info('[ASN] 介面大小改不了', String(err?.message ?? err)))
+  }, true)
 }
 // 自訂外框的八個拖邊緣調整大小的把手
 export const RESIZE_DIRS = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
