@@ -4,7 +4,7 @@ import { placeGroups } from '../../lib/roster/dims.mjs'
 import { withPinnedGroup } from '../../lib/roster/pinned-group.mjs'
 import { lastWords } from '../../lib/mobile/mobile.mjs'
 import { isMergedAway } from '../../lib/notice/notice.mjs'
-import { AD_MS, FIXED_TABS, topOf, goAd, moreUnread, nextAd, normalizeTab, openAdWith, prevAd } from '../../lib/roster/tabs.mjs'
+import { AD_MS, FIXED_TABS, topOf, goAd, moreUnread, nextAd, normalizeTab, openAdWith, prevAd, railSlots } from '../../lib/roster/tabs.mjs'
 import { panelItem } from '../../lib/settings/panels.mjs'
 import { friendMatchesQuery, normalizeSearchQuery, rosterOrder, rosterShownGroups } from '../../lib/chat/search.mjs'
 import { plain } from '../../lib/chat/text.mjs'
@@ -33,7 +33,7 @@ import { isNarrow } from '../../lib/roster/merge.mjs'
 import { withRoomsGroup } from '../../lib/roster/narrow-chat-tab.mjs'
 import { keepOnlyView, narrowRosterPlan, onlyEmptyText, onlyViewOptions, searchEmptyText } from '../../lib/roster/narrow-phone-frame.mjs'
 import { launchPending } from './launch-state.mjs'
-import { adI, ads, pages, selfDeviceName, shotTab } from './ads-terms.mjs'
+import { adI, ads, pages, railMax, selfDeviceName, shotTab } from './ads-terms.mjs'
 
 export function useTabsPrefs() {
     const tab = shotTab, moreOpen = ref(false)
@@ -52,8 +52,22 @@ export function useTabsPrefs() {
     const top = computed(() => topOf(tab.value))
     let lastDevTab = isDevice.value ? tab.value : ''
     watch(tab, t => { if (topOf(t) === 'partners' && t) lastDevTab = t })
-    // 「⋯」小清單（設備多於 6 台時收進去的那些）：點外面、按 Esc、切到別的分頁、視窗失去焦點都收起（擁有者 11-12：「按出後，不會消失（按其它處）」）
     const moreWrap = ref(null)
+    const rail = ref(null)
+    let railWatch = null
+    const measureRail = () => {
+      const el = rail.value
+      if (!el) return
+      const css = getComputedStyle(el), first = el.querySelector('.rtab')
+      railMax.value = railSlots({ height: el.clientHeight, padding: (parseFloat(css.paddingTop) || 0) + (parseFloat(css.paddingBottom) || 0), tabHeight: first?.offsetHeight, gap: parseFloat(css.rowGap) || 0 })
+    }
+    watch(rail, el => {
+      railWatch?.disconnect()
+      railWatch = null
+      if (!el) return
+      measureRail()
+      if (typeof ResizeObserver === 'function') { railWatch = new ResizeObserver(measureRail); railWatch.observe(el) }
+    }, { flush: 'post' })
     watch(tab, () => { moreOpen.value = false })
     document.addEventListener('mousedown', e => { if (moreOpen.value && !moreWrap.value?.contains(e.target)) moreOpen.value = false }, true)
     window.addEventListener('keydown', e => { if (e.key === 'Escape' && moreOpen.value) moreOpen.value = false })
@@ -164,5 +178,5 @@ export function useTabsPrefs() {
     const setBridgeUnaddressed = name => runBridge(() => bridgeApi.setUnaddressedTo(String(name ?? '')))
     const takeoverBridge = () => runBridge(() => bridgeApi.takeover())
     const panelGuide = computed(() => panelItem('guide', ui.panel.guide))
-  return { tab, moreOpen, stepAd, jumpAd, query, collapsed, dev, isDevice, top, moreWrap, goTop, chatQuery, chatRows, chatRowsPinned, chatsUnreadN, partnersUnread, moreOn, moreUnreadN, onlyView, onlyOptions, shown, partnerGroups, emptyText, openAd, avBusy, avMsg, avFile, selfHasUpload, say, avMenu, pickAvatar, uploadPicked, removeAvatar, setFrame, setUiScale, setCloseTo, setGuard, resumeGuard, setAutostart, setBridgeRemoteLaunch, setBridgeAutoResume, setBridgeCompact, setBridgeTermServer, retryBridgeTermFetch, setBridgePermPhone, setBridgeMobileView, setBridgeScreenWatch, setBridgeUnaddressed, takeoverBridge, panelGuide }
+  return { tab, moreOpen, stepAd, jumpAd, query, collapsed, dev, isDevice, top, moreWrap, rail, goTop, chatQuery, chatRows, chatRowsPinned, chatsUnreadN, partnersUnread, moreOn, moreUnreadN, onlyView, onlyOptions, shown, partnerGroups, emptyText, openAd, avBusy, avMsg, avFile, selfHasUpload, say, avMenu, pickAvatar, uploadPicked, removeAvatar, setFrame, setUiScale, setCloseTo, setGuard, resumeGuard, setAutostart, setBridgeRemoteLaunch, setBridgeAutoResume, setBridgeCompact, setBridgeTermServer, retryBridgeTermFetch, setBridgePermPhone, setBridgeMobileView, setBridgeScreenWatch, setBridgeUnaddressed, takeoverBridge, panelGuide }
 }
