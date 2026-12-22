@@ -99,6 +99,16 @@ Deno.test("account_name：沒帶 name ＝讀（p_name 為 null）；預設值取
   assertEquals(t.calls[0].args.p_default, "owner");
 });
 
+Deno.test("account_name：讀的時候帶 fill_default=false，不帶預設值，後台不會順手把 email 前段寫成名字（網頁第一次問名字用）", async () => {
+  const t = fakeDeps({ name: "擁有者", email: "a@example.com" }, { name: "朋友" });
+  const r = await handleAccountAction(t.deps, "account_name", `Bearer ${JWT}`, null, { fill_default: false });
+  assertEquals([r.status, r.body], [200, { name: "朋友" }]);
+  assertEquals([t.calls[0].fn, t.calls[0].args.p_default], ["asn_account_name", null]);
+  const d = fakeDeps({ name: "擁有者", email: "a@example.com" });
+  await handleAccountAction(d.deps, "account_name", `Bearer ${JWT}`, null, { fill_default: true });
+  assertEquals(d.calls[0].args.p_default, "擁有者", "只有明確帶 false 才不帶預設值");
+});
+
 Deno.test("account_name：帶 name ＝改（清理過）；空字串或不是字串回 400；後台回 not_found 轉成 404", async () => {
   const t = fakeDeps({ name: "x", email: null });
   const r = await handleAccountAction(t.deps, "account_name", `Bearer ${JWT}`, null, { name: " 擁\n有者 " });
