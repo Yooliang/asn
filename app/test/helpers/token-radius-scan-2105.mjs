@@ -75,3 +75,4 @@ export const styleImportHrefs = html => [...html.replace(/<!--[\s\S]*?(?:--!?>|$
 export const hasImport = css => /@[\x00-\x1f]*import(?![\w-])/i.test(cssUnescape(maskCommentsAndStrings(css)))
 
 export const topLevelOnly = css => { let out = '', depth = 0, atRule = false; for (let i = 0; i < css.length; i++) { const ch = css[i]; if (depth === 0 && ch === '@') atRule = true; if (ch === '{') { if (!atRule) out += ch; depth++ } else if (ch === '}') { depth--; if (depth === 0) { if (!atRule) out += ch; atRule = false } else if (!atRule) out += ch } else if (!atRule) out += ch } return out }
+export const allCornerShapeProps = css => [...cssUnescape(maskCommentsAndStrings(css)).matchAll(/(?:^|[;{}])[ \t\n\r\f]*(all|(?:-[a-z]+-)?corner(?:-[a-z]+)*-shape)[ \t\n\r\f]*:/gi)].map(m => m[1].toLowerCase())
