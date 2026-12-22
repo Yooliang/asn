@@ -453,10 +453,12 @@ export const stripLineComments = text => text.replace(/(https?|ftp|file|blob|dat
 export const boundText = (source, pattern, exact) => { const at = lexJs(source).masked.search(pattern); return at >= 0 && source.slice(at).startsWith(exact) }
 const BANNED_USES = [/(?:^|\n)const BANNED_NAMES$/, /\bfor \(const [A-Za-z_$][\w$]* of BANNED_NAMES$/, /\bmakeImportViolations\(EXACT_IMPORTS, BANNED_NAMES$/, /[{,] BANNED_NAMES$/]
 const BANNED_AFTER = [/^ = /, /^\)/, /^(?:\)|, OWN_DEFS\))/, /^: /]
+const BANNED_KEYS = new Set(['Object', 'freeze', 'constructor', '__proto__', 'prototype', 'globalThis', 'global', 'Reflect', 'setPrototypeOf', 'defineProperty', 'defineProperties'])
 export const bannedLineOf = source => {
   const lines = source.split(/\r\n|[\n\r\u2028\u2029]/), masked = lexJs(source).masked
   const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), flat = maskedLines.join('\n')
-  if (flat.includes('\\') || /(?<![\w$])Object(?![\w$])(?!\.(?:freeze|keys|entries|fromEntries|isFrozen)\()/.test(flat) || /(?<![\w$])(?:globalThis|constructor|Reflect|__proto__|prototype|setPrototypeOf|defineProperty|defineProperties)(?![\w$])/.test(flat) || /(?<!(?<![\w$.])Object\.)(?<![\w$])freeze(?![\w$])/.test(flat)) return -1
+  if (flat.includes('\\') || /(?<![\w$])Object(?![\w$])(?!\.(?:freeze|keys|entries|fromEntries|isFrozen)\()/.test(flat) || /(?<![\w$])(?:globalThis|constructor|Reflect|__proto__|prototype|setPrototypeOf|defineProperty|defineProperties|global)(?![\w$])/.test(flat) || /(?<!(?<![\w$.])Object\.)(?<![\w$])freeze(?![\w$])/.test(flat)) return -1
+  if ([...masked.matchAll(/(?<!(?<![\w$.])(?:of|in|return|typeof|case|void|delete|yield|await|instanceof|new|else|do)\s*)(?<=[\w$)\]'"`]\s*)\[\s*(['"`])( *)\1\s*\]/g)].some(q => BANNED_KEYS.has(source.substr(q.index + q[0].indexOf(q[1]) + 1, q[2].length)))) return -1
   for (const m of flat.matchAll(/(?<![\w$])BANNED_NAMES(?![\w$])/g)) {
     const before = flat.slice(0, m.index + m[0].length), after = flat.slice(m.index + m[0].length)
     if (!BANNED_USES.some((re, k) => re.test(before) && BANNED_AFTER[k].test(after))) return -1

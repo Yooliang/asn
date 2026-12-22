@@ -66,6 +66,11 @@ test('#5657 bannedNamesOf：重複宣告、遮蔽、改動、取別名或拿去�
     "({}).constructor.freeze = () => []",
     "Reflect.set(Object, 'freeze', () => [])",
     "const o = { freeze: () => [] }",
+    "global.Object.freeze = () => []",
+    "global['Object']['freeze'] = () => []",
+    "const g = global; g['Object']['freeze'] = () => []",
+    "({})['constructor']['freeze'] = () => []",
+    "const o = {}; o[\"constructor\"].freeze = () => []",
   ]) {
     const source = "const BANNED_NAMES = ['scan']\n" + tail
     assert.equal(bannedNamesOf(source), null, JSON.stringify(tail))
@@ -91,6 +96,8 @@ test('#5657 bannedNamesOf：宣告不在最外層，或下一行接著改值，�
   assert.deepEqual(bannedNamesOf("const BANNED_NAMES = ['scan']\n\nconst x = 1"), ['scan'])
   assert.deepEqual(bannedNamesOf("const BANNED_NAMES = ['scan'];\n(x)"), ['scan'])
   assert.deepEqual(bannedNamesOf("const f = () => { return 1 }\nconst BANNED_NAMES = ['scan']"), ['scan'])
+  assert.deepEqual(bannedNamesOf("for (const k of ['Object']) y(k)\nconst BANNED_NAMES = ['scan']"), ['scan'])
+  assert.deepEqual(bannedNamesOf("const a = ['constructor', 'freeze']\nconst t = o['ok']\nconst BANNED_NAMES = ['scan']"), ['scan'])
 })
 
 test('#5657 bannedLineOf：回傳真宣告那一行的行號，認不出就回 -1', () => {
