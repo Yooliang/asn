@@ -1,4 +1,5 @@
 import WebSocket from '../../app/node_modules/ws/wrapper.mjs'
+import { isMainScript } from '../../build/lib/root.mjs'
 import { parseArgs, stageTargets, stopReason, summarize } from './plan.mjs'
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
@@ -92,7 +93,7 @@ export async function runProbe(opts, { Socket = WebSocket, log = line => console
   return results
 }
 
-if (import.meta.url === new URL(process.argv[1], 'file://').href) {
+if (isMainScript(import.meta.url)) {
   runProbe(parseArgs(process.argv.slice(2))).catch(err => {
     console.error('探測失敗：' + String(err?.message ?? err))
     process.exit(1)
