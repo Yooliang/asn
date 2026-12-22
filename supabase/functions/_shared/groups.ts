@@ -61,7 +61,7 @@ const ERROR_TEXT: Record<string, string> = {
   perm_over_max: "這個權限還沒開放，目前只能給「只看」",
   perm_web_denied: "在網頁上邀請，最高只能給「能問」",
   consent_required: "給「只看」以上的權限，要先勾選同意",
-  no_cards: "這位沒有卡片，不用補",
+  no_cards: "這位只能看，沒有卡片可補",
   cards_over_max: "補完會超過卡片上限，請少補一點",
   internal: "伺服器發生錯誤",
 };

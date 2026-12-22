@@ -78,9 +78,11 @@ const scenarios = {
     assert.equal((await w.grant(INVITEE, 'exec', 1)).error, 'cards_over_max')
     assert.deepEqual(await w.cards(), { ask_cards: 0, exec_cards: 99 })
   },
-  '別人不能補：受邀者自己、別的成員': async w => {
+  '別人不能補：受邀者自己、別的成員與主持人': async w => {
     assert.deepEqual(await w.grant(INVITEE, 'ask', 5, U2, WEB), { error: 'forbidden' })
     assert.deepEqual(await w.grant(INVITEE, 'ask', 5, U3, WEB3), { error: 'forbidden' })
+    await w.db.query("update relay.room_members set role = 'admin' where room_id = $1 and member = $2", [w.g.id, VIEWER])
+    assert.deepEqual(await w.grant(INVITEE, 'ask', 5, U3, WEB3), { error: 'forbidden' }, '別的主持人也不能補')
     assert.deepEqual(await w.cards(), { ask_cards: 0, exec_cards: 3 })
   },
   '只能補真人受邀者；AI、沒有卡片制度的人不行': async w => {
@@ -116,7 +118,7 @@ test('#5907 實跑：邀請人補卡、上限、別人不能補、AI 與只看�
 test('#5907 還原驗證：拿掉「只有邀請人」的檢查，別人不能補與 AI 那兩條會紅', { skip }, async () => {
   const cut = mig.replace(' and rm.invited_by = p_user', '')
   assert.notEqual(cut, mig)
-  await run(cut, new Set(['別人不能補：受邀者自己、別的成員', '只能補真人受邀者；AI、沒有卡片制度的人不行']))
+  await run(cut, new Set(['別人不能補：受邀者自己、別的成員與主持人', '只能補真人受邀者；AI、沒有卡片制度的人不行']))
 })
 
 test('#5907 還原驗證：拿掉上限檢查，超過上限那條會紅', { skip }, async () => {
