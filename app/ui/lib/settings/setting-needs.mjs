@@ -67,7 +67,6 @@ export const ITEM_NEEDS = build(
   group([], 'app.other-account-auto'),
   // 四、雲端代理
   group([], 'app.cloud-agent'),
-  // 五、外觀
   group([], 'skin', 'prefs.skin', 'file.me.skin', 'file.local.asnSkin'),
   group(['desktopWindow'], 'frame', 'file.me.frame'),
   group(['desktopWindow'], 'uiScale', 'file.me.uiScale'),

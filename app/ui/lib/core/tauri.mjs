@@ -495,7 +495,6 @@ export const cliLoginApi = {
 // ---------- 視窗外框（自訂／Windows 原生） ----------
 // 原生外框：html 加 frame-native，樣式把自畫的標題列、邊框與拖邊緣的把手藏起來
 export const applyFrame = native => document.documentElement.classList.toggle('frame-native', native === true)
-// 每扇視窗載入時問一次現在是哪種，之後設定頁一改就會收到 asn:frame
 export async function initFrame(hub = createWindowHub()) {
   try { applyFrame(await invoke('frame_native')) } catch (e) { console.info('[ASN] 問不到外框設定，維持自訂', String(e?.message ?? e)) }
   hub.on('asn:frame', native => applyFrame(native))
@@ -526,7 +525,6 @@ export function installScaleKeys(target = globalThis, step = uiScaleApi.step) {
     void Promise.resolve(step(delta)).catch(err => console.info('[ASN] 介面大小改不了', String(err?.message ?? err)))
   }, true)
 }
-// 自訂外框的八個拖邊緣調整大小的把手
 export const RESIZE_DIRS = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
 const RESIZE_NAME = { n: 'North', s: 'South', e: 'East', w: 'West', ne: 'NorthEast', nw: 'NorthWest', se: 'SouthEast', sw: 'SouthWest' }
 export const resizeFrom = dir => { try { return H().window.startResizeDragging(RESIZE_NAME[dir]) } catch { return undefined } }

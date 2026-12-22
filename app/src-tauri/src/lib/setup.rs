@@ -90,11 +90,9 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
     #[cfg(desktop)]
     {
     // 視窗外框設定存在前端的 asn-me.json；沒有或壞掉就是自訂外框
-    // 兩個欄位一次唯讀讀完（不搬檔、不寫檔）
     let me_flags = settings::me_flags(&frame_data_dir);
     wins::init_frame(&handle, me_flags.native_frame);
     wins::ui_scale_cmds::init_ui_scale(&handle, settings::ui_scale::saved(&frame_data_dir));
-    // 關閉行為同樣讀 asn-me.json 的 closeTo；系統匣圖示永遠建立（左鍵叫回、右鍵開啟／結束）
     tray::init(&handle, me_flags.close_to_tray);
     tray::build(&handle);
     // 畫面端（名單視窗）超過 5 分鐘沒收信（開機自啟縮在系統匣、畫面沒在跑）：Rust 代收寄給本機 ASN 視窗的信並 ack，

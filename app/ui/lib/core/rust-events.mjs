@@ -8,12 +8,10 @@ export const RUST_EVENTS = Object.freeze({
   // 安裝進度
   'agent-setup': { scope: 'all', platform: 'desktop', shape: '安裝進度 JSON（phase 等）' },
   'agent-setup-remote': { scope: 'all', platform: 'desktop', shape: '{phase,text,cancellable}' },
-  // 視窗外框、右下角提示
   'asn:frame': { scope: 'all', platform: 'desktop', shape: 'bool（是否原生外框）' },
   'asn:ui-scale': { scope: 'all', platform: 'desktop', shape: '整數（介面大小百分比：100／110／125／150）' },
   'asn:open': { scope: 'all', platform: 'desktop', shape: '{cid}' },
   'asn:fpshow': { scope: 'window', platform: 'desktop', shape: '{id,until}（指紋 QR 視窗換請求）' },
-  // 邀請、正在播放
   'asn:invite': { scope: 'all', platform: 'both', shape: '邀請碼字串' },
   'asn:now-playing': { scope: 'all', platform: 'desktop', shape: '字串' },
   // 下載進度
