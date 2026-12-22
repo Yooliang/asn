@@ -8,7 +8,10 @@ export async function mountWebLogin({ vue = globalThis.Vue, auth = authApi } = {
   host.id = 'web-login'
   globalThis.document.body.appendChild(host)
   const root = globalThis.document.getElementById('app')
-  if (root) root.style.display = 'none'
+  if (root) {
+    root.style.display = 'none'
+    root.removeAttribute('v-cloak')
+  }
   const props = { notice: status?.notice ?? '', failure: status?.failure ?? '', start: key => auth.login(key) }
   const app = vue.createApp({ render: () => vue.h(AsnWebLoginGate, props) })
   app.mount(host)
