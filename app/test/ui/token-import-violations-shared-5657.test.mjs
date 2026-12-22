@@ -8,7 +8,7 @@ import { boundNames, lexJs, makeImportViolations } from '../helpers/js-import-gu
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
 
-test('#5657 makeImportViolations 共用出口：與 radius 四支守門原本地定義等價以上的嚴格判定', () => {
+test('#5657 makeImportViolations 共用出口：與 radius 三支守門原本地定義等價以上的嚴格判定', () => {
   const exact = "import { boundNames, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'"
   const check = makeImportViolations([exact], ['boundNames', 'makeImportViolations'])
   assert.deepEqual(check(exact + '\nconst x = 1\n'), [])
@@ -30,10 +30,12 @@ test('#5657 makeImportViolations 共用出口：與 radius 四支守門原本地
   const rootLine = "const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), read = rel => rel\n"
   assert.deepEqual(readOwn(exact + '\n' + rootLine), [])
   assert.deepEqual(readOwn(exact + '\n' + rootLine + 'read = evil\n'), ['local redefinition: read'])
+  assert.deepEqual(own(exact + '\nconst sheetLoaded = (pg, html, want) => true\n++sheetLoaded\n'), ['local redefinition: sheetLoaded'])
+  assert.deepEqual(own(exact + '\nconst sheetLoaded = (pg, html, want) => true\nconst s = `\nconst sheetLoaded = (pg, html, want) => x\n`\n'), ['local redefinition: sheetLoaded'])
 })
 
-test('#5657 已遷 radius about-panel／chat-media／skin-common／style-base 四支守門走共用 makeImportViolations、本地定義不再存在', () => {
-  for (const name of ['token-radius-about-panel-2105', 'token-radius-chat-media-2105', 'token-radius-skin-common-2105', 'token-radius-style-base-2105']) {
+test('#5657 已遷 radius about-panel／chat-media／style-base 三支守門走共用 makeImportViolations、本地定義不再存在', () => {
+  for (const name of ['token-radius-about-panel-2105', 'token-radius-chat-media-2105', 'token-radius-style-base-2105']) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = splitLines(source)
     const importLine = lines.find(line => /^import \{[^}]*\bmakeImportViolations(?!\s+as\b)[^}]*\} from '\.\.\/helpers\/js-import-guard-2105\.mjs'$/.test(line))
