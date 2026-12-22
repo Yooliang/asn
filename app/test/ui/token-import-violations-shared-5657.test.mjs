@@ -1,0 +1,32 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { boundNames, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
+
+test('#5657 makeImportViolations 共用出口：與四支守門原本地定義逐字等價的判定', () => {
+  const exact = "import { boundNames, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'"
+  const check = makeImportViolations([exact], ['boundNames', 'makeImportViolations'])
+  assert.deepEqual(check(exact + '\nconst x = 1\n'), [])
+  assert.deepEqual(check('const x = 1\n'), ['missing exact import: ' + exact])
+  assert.deepEqual(check(exact + '\nconst boundNames = () => {}\n'), ['local redefinition: boundNames'])
+  assert.deepEqual(check(exact + '\r\nconst makeImportViolations = () => {}\r\n'), ['local redefinition: makeImportViolations'])
+  assert.deepEqual(check("// " + exact + '\n'), ['missing exact import: ' + exact])
+})
+
+test('#5657 已遷四支 font 守門走共用 makeImportViolations、本地定義不再存在', () => {
+  for (const name of ['token-font-about-panel-2105', 'token-font-ask-box-2105', 'token-font-choice-card-2105', 'token-font-kit-2105']) {
+    const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
+    const lines = splitLines(source)
+    const importLine = lines.find(line => /^import \{[^}]*\bmakeImportViolations\b[^}]*\} from '\.\.\/helpers\/js-import-guard-2105\.mjs'$/.test(line))
+    assert.ok(importLine, name + ' 要有一行真匯入從 js-import-guard helper 匯入 makeImportViolations')
+    const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
+    assert.ok(bannedLine && bannedLine.includes("'makeImportViolations'"), name + ' 的 BANNED_NAMES 那行要釘住 makeImportViolations')
+    const rest = lines.filter(line => line !== importLine).join('\n')
+    assert.ok(!boundNames(lexJs(rest).tokens).has('makeImportViolations'), name + ' 不得在匯入行之外綁定 makeImportViolations')
+  }
+})
