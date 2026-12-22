@@ -14,8 +14,8 @@ test('#5657 kitlessClassViolations 共用出口：與各守門原本地定義等
   assert.deepEqual(kitlessClassViolations('', [{ file: 'ui/y.js', text: 'other' }], ['asn-x']), [])
   assert.deepEqual(kitlessClassViolations('', [{ file: 'ui/a.js', text: 'asn-x asn-y' }, { file: 'ui/b.js', text: 'asn-y' }], ['asn-x', 'asn-y']), ['ui/a.js 用到 asn-x', 'ui/a.js 用到 asn-y', 'ui/b.js 用到 asn-y'])
 })
-test('#5657 已遷七支 spacing 守門走共用 kitlessClassViolations、不再自帶副本', () => {
-  for (const rel of ['test/ui/token-spacing-about-panel-2105.test.mjs', 'test/ui/token-spacing-account-card-2105.test.mjs', 'test/ui/token-spacing-ask-box-2105.test.mjs', 'test/ui/token-spacing-parts-2105.test.mjs', 'test/ui/token-spacing-relogin-drawer-2105.test.mjs', 'test/ui/token-spacing-skin-common-2105.test.mjs', 'test/ui/token-spacing-style-base-2105.test.mjs']) {
+test('#5657 已遷十四支 spacing 守門走共用 kitlessClassViolations、不再自帶副本', () => {
+  for (const rel of ['test/ui/token-spacing-about-panel-2105.test.mjs', 'test/ui/token-spacing-account-card-2105.test.mjs', 'test/ui/token-spacing-ask-box-2105.test.mjs', 'test/ui/token-spacing-chat-media-2105.test.mjs', 'test/ui/token-spacing-launch-stage-2105.test.mjs', 'test/ui/token-spacing-line-2105.test.mjs', 'test/ui/token-spacing-parts-2105.test.mjs', 'test/ui/token-spacing-relogin-drawer-2105.test.mjs', 'test/ui/token-spacing-skin-common-2105.test.mjs', 'test/ui/token-spacing-style-base-2105.test.mjs', 'test/ui/token-spacing-style-settings-2105.test.mjs', 'test/ui/token-spacing-style-shell-2105.test.mjs', 'test/ui/token-spacing-update-panel-2105.test.mjs', 'test/ui/token-spacing-voice-screen-2105.test.mjs']) {
     const lines = read(rel).split(/\r?\n/)
     const importLine = lines.find(line => /^import \{[^}]*\bkitlessClassViolations\b[^}]*\} from '\.\.\/helpers\/token-spacing-relogin-drawer-scan-2105\.mjs'$/.test(line))
     assert.ok(importLine, rel + ' 要有一行真匯入從 spacing scan helper 匯入 kitlessClassViolations')
