@@ -1,18 +1,5 @@
 begin;
 
-create or replace function relay.room_reader_perm(p_room text, p_from text, p_perm text, p_reader_node text)
- returns jsonb language sql stable security definer set search_path to ''
-as $function$
-  select case when p_perm is null then '{}'::jsonb else jsonb_build_object('from_perm',
-           case when m.perm is not null and array_position(array['view', 'ask', 'do'], m.perm) < array_position(array['view', 'ask', 'do'], p_perm)
-                then m.perm else p_perm end) end
-      || case when m.ai_note is not null and public.asn_user_owns_node(m.invited_by, p_reader_node)
-              then jsonb_build_object('from_note', m.ai_note) else '{}'::jsonb end
-  from (select 1) one
-  left join relay.room_members m on m.room_id = p_room and m.member = p_from;
-$function$;
-revoke all on function relay.room_reader_perm(text, text, text, text) from public, anon, authenticated;
-
 create or replace function public.asn_relay_group_read(p_node text, p_agent text, p_room text, p_since bigint, p_limit integer, p_owner boolean, p_tail boolean, p_mark boolean, p_signed_user uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -121,5 +108,8 @@ begin
      where m.room_id = p_room and m.invited_by = p_user and m.left_at is null), '[]'::jsonb));
 end;
 $function$;
+
+drop function if exists relay.room_card_left(text, text, text);
+drop function if exists relay.room_card_ais(text, text);
 
 commit;
