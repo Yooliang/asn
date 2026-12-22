@@ -9,15 +9,15 @@ export const AsnDeviceRow = {
   name: 'AsnDeviceRow',
   components: { AsnButton, FpMark },
   props: {
-    d: { type: Object, required: true },                                       // 一台設備（device-state 算出來的一列：key、label、self、online、hidden、reportTag、phone）
-    layout: { type: String, default: 'split' },                                // split＝電腦、stack＝手機（填別的值一律當 split）
-    drag: { type: Object, default: () => ({ key: '', over: '', after: false }) }, // 拖曳中的狀態（殼算：key＝被拖的、over＝停在哪一列上、after＝放在它後面）
-    line: { type: String, default: '' },                                       // 第二行（殼傳 deviceRowLine(d)）
-    fp: { type: Object, default: null },                                       // 指紋小圖示 { kind, label }；沒有就不畫
-    blocked: { type: Boolean, default: false },                                // 這台被擋下了
-    blockedText: { type: String, default: '' },                                // 「已擋下」的字
+    d: { type: Object, required: true },
+    layout: { type: String, default: 'split' },
+    drag: { type: Object, default: () => ({ key: '', over: '', after: false }) },
+    line: { type: String, default: '' },
+    fp: { type: Object, default: null },
+    blocked: { type: Boolean, default: false },
+    blockedText: { type: String, default: '' },
   },
-  emits: ['open', 'drag-start', 'drag-over', 'drag-drop', 'drag-end', 'grip-down', 'grip-move', 'grip-up', 'grip-cancel', 'grip-key'],
+  emits: ['open', 'grip-down', 'grip-move', 'grip-up', 'grip-cancel', 'grip-key'],
   setup(props) {
     const { computed } = globalThis.Vue
     const stack = useStack(props)
@@ -25,8 +25,8 @@ export const AsnDeviceRow = {
     const hasDetail = computed(() => Boolean(props.d.key))
     return { stack, cls, hasDetail, DEVICE_TEXT }
   },
-  template: `<li v-if="!stack" :data-dev="d.key" :class="['dv-row', cls]" @dragover="$emit('drag-over', d.key, $event)" @drop="$emit('drag-drop', d.key, $event)">
-      <asn-button level="text" class="dv-grip" v-if="!d.self" draggable="true" :aria-label="DEVICE_TEXT.gripLabel(d.label)" @dragstart="$emit('drag-start', d.key, $event)" @dragend="$emit('drag-end')" @keydown="$emit('grip-key', d.key, $event)"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 6h.01M16 6h.01M8 12h.01M16 12h.01M8 18h.01M16 18h.01" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></svg></asn-button>
+  template: `<li v-if="!stack" :data-dev="d.key" :class="['dv-row', cls]">
+      <asn-button level="text" class="dv-grip" v-if="!d.self" :aria-label="DEVICE_TEXT.gripLabel(d.label)" @pointerdown="$emit('grip-down', d.key, $event)" @pointermove="$emit('grip-move', $event)" @pointerup="$emit('grip-up', $event)" @pointercancel="$emit('grip-cancel', $event)" @keydown="$emit('grip-key', d.key, $event)"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 6h.01M16 6h.01M8 12h.01M16 12h.01M8 18h.01M16 18h.01" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></svg></asn-button>
       <span class="dv-grip-gap" v-else aria-hidden="true"></span>
       <span class="dv-row-go"><span class="dv-name">{{ d.label }}</span><span class="dv-tag hid" v-if="d.hidden">{{ DEVICE_TEXT.hiddenTag }}</span><span class="dv-tag warn noreport" v-if="d.reportTag">{{ d.reportTag }}</span><span class="dv-tag warn blocked" v-if="blocked">{{ blockedText }}</span><fp-mark v-if="fp" :kind="fp.kind" :label="fp.label"></fp-mark><small class="dv-sub">{{ line }}</small></span>
       <slot name="action"><asn-button v-if="hasDetail" fixed :aria-label="DEVICE_TEXT.detailLabel(d.label)" @click.stop="$emit('open', d.key)">{{ DEVICE_TEXT.detail }}</asn-button></slot>
@@ -72,7 +72,7 @@ export const AsnDeviceList = {
     forgetNote: { type: String, default: null },
     readError: { type: String, default: '' },
   },
-  emits: ['open', 'drag-start', 'drag-over', 'drag-drop', 'drag-end', 'grip-down', 'grip-move', 'grip-up', 'grip-cancel', 'grip-key', 'restore', 'forget', 'retry'],
+  emits: ['open', 'grip-down', 'grip-move', 'grip-up', 'grip-cancel', 'grip-key', 'restore', 'forget', 'retry'],
   setup(props) {
     return { stack: useStack(props), DEVICE_TEXT }
   },
@@ -80,7 +80,7 @@ export const AsnDeviceList = {
       <small v-if="!devs.length">{{ DEVICE_TEXT.empty }}</small>
       <ul class="dv-list" aria-label="設備" v-else>
         <asn-device-row v-for="d in devs" :key="d.key" layout="split" :d="d" :drag="drag" :line="rowLine(d)" :fp="fpOf(d)" :blocked="blockedOf(d)" :blocked-text="blockedText"
-          @open="k => $emit('open', k)" @drag-start="(k, e) => $emit('drag-start', k, e)" @drag-over="(k, e) => $emit('drag-over', k, e)" @drag-drop="(k, e) => $emit('drag-drop', k, e)" @drag-end="$emit('drag-end')" @grip-key="(k, e) => $emit('grip-key', k, e)"></asn-device-row>
+          @open="k => $emit('open', k)" @grip-down="(k, e) => $emit('grip-down', k, e)" @grip-move="e => $emit('grip-move', e)" @grip-up="e => $emit('grip-up', e)" @grip-cancel="e => $emit('grip-cancel', e)" @grip-key="(k, e) => $emit('grip-key', k, e)"></asn-device-row>
       </ul>
       <details class="dv-removed" v-if="removed.count || readError" :open="readError ? true : null">
         <summary>{{ DEVICE_TEXT.removedTitle(removed.count) }}</summary>
