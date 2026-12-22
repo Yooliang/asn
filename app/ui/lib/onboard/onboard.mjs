@@ -45,7 +45,6 @@ export function checkName(raw) {
   return { ok: true, name, error: '' }
 }
 
-/** 進度小字：只有一步時不顯示 */
 export const stepLabel = (steps, step) => (steps.length > 1 ? `第 ${steps.indexOf(step) + 1} 步，共 ${steps.length} 步` : '')
 
 export async function planOnboarding({ store, status, accountInfo, startup, device = true }) {
