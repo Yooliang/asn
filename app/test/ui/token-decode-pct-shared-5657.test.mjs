@@ -15,8 +15,8 @@ test('#5657 decodePct 共用出口：與各守門原本地定義逐字等價的�
   assert.equal(decodePct('%zz'), '%zz')
   assert.equal(decodePct('kit.css'), 'kit.css')
 })
-test('#5657 已遷六支 spacing 守門走共用 decodePct、不再自帶副本', () => {
-  for (const rel of ['test/ui/token-spacing-aero-2105.test.mjs', 'test/ui/token-spacing-ask-box-2105.test.mjs', 'test/ui/token-spacing-chat-media-2105.test.mjs', 'test/ui/token-spacing-choice-card-2105.test.mjs', 'test/ui/token-spacing-launch-stage-2105.test.mjs', 'test/ui/token-spacing-voice-screen-2105.test.mjs']) {
+test('#5657 已遷九支 spacing 守門走共用 decodePct、不再自帶副本', () => {
+  for (const rel of ['test/ui/token-spacing-about-panel-2105.test.mjs', 'test/ui/token-spacing-account-card-2105.test.mjs', 'test/ui/token-spacing-aero-2105.test.mjs', 'test/ui/token-spacing-ask-box-2105.test.mjs', 'test/ui/token-spacing-chat-media-2105.test.mjs', 'test/ui/token-spacing-choice-card-2105.test.mjs', 'test/ui/token-spacing-launch-stage-2105.test.mjs', 'test/ui/token-spacing-mobile-page-2105.test.mjs', 'test/ui/token-spacing-voice-screen-2105.test.mjs']) {
     const source = read(rel)
     assert.ok(source.includes("import { decodePct } from '../helpers/const-fold-2105.mjs'"), rel)
     assert.ok(!source.includes('const decodePct ='), rel)
