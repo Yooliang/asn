@@ -8,7 +8,7 @@ import { isReservedSender } from "./reserved_sender.ts";
 import { PARTNER_ID_RE, PARTNER_NAME_MAX } from "./partner_name.ts";
 import { ROOM_ID_RE, UUID_RE } from "./id_format.ts";
 
-export const OWNER_KEY = "~owner"; // 帳號擁有者本人的成員 key（節點代號不可能含 ~）；顯示名取租戶的帳號名稱
+export const OWNER_KEY = "~owner";
 export const WINDOW_SEP = "~";
 export const MAX_MENTIONS = 8;
 export const BODY_MAX = 20000;
