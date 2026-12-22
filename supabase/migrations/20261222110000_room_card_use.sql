@@ -4,13 +4,14 @@ create table if not exists relay.room_card_log (
   id bigint generated always as identity primary key,
   room_id text not null references relay.rooms (id) on delete cascade,
   member text not null,
+  ai_node text not null,
+  ai_partner text not null,
   card text not null,
   action text not null,
   amount integer not null,
   remaining integer not null,
   seq bigint,
   actor text not null,
-  actor_partner text,
   actor_user uuid,
   at timestamptz not null default now(),
   constraint room_card_log_card_check check (card in ('ask', 'exec')),
@@ -18,7 +19,7 @@ create table if not exists relay.room_card_log (
   constraint room_card_log_amount_check check (amount > 0 and remaining >= 0),
   constraint room_card_log_seq_check check ((action = 'use') = (seq is not null))
 );
-create unique index if not exists room_card_log_use_once on relay.room_card_log (room_id, seq, card, actor_partner) where action = 'use';
+create unique index if not exists room_card_log_use_once on relay.room_card_log (room_id, seq, card, ai_partner) where action = 'use';
 create index if not exists room_card_log_member_idx on relay.room_card_log (room_id, member, at);
 alter table relay.room_card_log enable row level security;
 revoke all on relay.room_card_log from public, anon, authenticated;
@@ -33,6 +34,8 @@ declare
   v_from text;
   v_left int;
   v_done int;
+  v_ask int;
+  v_exec int;
 begin
   if p_partner_id is null then return jsonb_build_object('error', 'bad_request'); end if;
   select rm.member into v_key from relay.room_members rm
@@ -45,7 +48,7 @@ begin
   if v_from is null or v_from not like '~u:%' then return jsonb_build_object('error', 'not_found'); end if;
   perform 1 from relay.room_members rm where rm.room_id = p_room and rm.member = v_from for update;
   select l.remaining into v_done from relay.room_card_log l
-   where l.room_id = p_room and l.seq = p_seq and l.card = p_kind and l.action = 'use' and l.actor_partner = p_partner_id;
+   where l.room_id = p_room and l.seq = p_seq and l.card = p_kind and l.action = 'use' and l.ai_partner = p_partner_id;
   if found then return jsonb_build_object('remaining', v_done, 'repeat', true); end if;
   select tenant_id into v_rt from relay.rooms where id = p_room;
   v_ru := (select t.owner_user from relay.tenants t where t.id = relay.member_tenant(v_key, v_rt));
@@ -55,19 +58,23 @@ begin
   ) then
     return jsonb_build_object('error', 'forbidden');
   end if;
-  if (select case when p_kind = 'ask' then rm.ask_cards else rm.exec_cards end from relay.room_members rm
-      where rm.room_id = p_room and rm.member = v_from) is null then
+  select rm.ask_cards, rm.exec_cards into v_ask, v_exec from relay.room_members rm where rm.room_id = p_room and rm.member = v_from;
+  if (case when p_kind = 'ask' then v_ask else v_exec end) is null then
     return jsonb_build_object('error', 'no_cards');
   end if;
-  update relay.room_members rm
-     set ask_cards = case when p_kind = 'ask' then rm.ask_cards - 1 else rm.ask_cards end,
-         exec_cards = case when p_kind = 'exec' then rm.exec_cards - 1 else rm.exec_cards end
-   where rm.room_id = p_room and rm.member = v_from
-     and (case when p_kind = 'ask' then rm.ask_cards else rm.exec_cards end) > 0
-  returning case when p_kind = 'ask' then rm.ask_cards else rm.exec_cards end into v_left;
+  insert into relay.room_cards (room_id, member, ai_node, ai_partner, ask_cards, exec_cards)
+    values (p_room, v_from, p_node, p_partner_id, coalesce(v_ask, 0), coalesce(v_exec, 0))
+    on conflict (room_id, member, ai_node, ai_partner) do nothing;
+  update relay.room_cards c
+     set ask_cards = case when p_kind = 'ask' then c.ask_cards - 1 else c.ask_cards end,
+         exec_cards = case when p_kind = 'exec' then c.exec_cards - 1 else c.exec_cards end,
+         updated_at = now()
+   where c.room_id = p_room and c.member = v_from and c.ai_node = p_node and c.ai_partner = p_partner_id
+     and (case when p_kind = 'ask' then c.ask_cards else c.exec_cards end) > 0
+  returning case when p_kind = 'ask' then c.ask_cards else c.exec_cards end into v_left;
   if not found then return jsonb_build_object('error', 'card_empty'); end if;
-  insert into relay.room_card_log (room_id, member, card, action, amount, remaining, seq, actor, actor_partner, actor_user)
-    values (p_room, v_from, p_kind, 'use', 1, v_left, p_seq, v_key, p_partner_id, v_ru);
+  insert into relay.room_card_log (room_id, member, ai_node, ai_partner, card, action, amount, remaining, seq, actor, actor_user)
+    values (p_room, v_from, p_node, p_partner_id, p_kind, 'use', 1, v_left, p_seq, v_key, v_ru);
   perform relay.group_system_msg(p_room, v_key, relay.room_display_name(p_room, v_key) || ' 用了 '
     || relay.room_display_name(p_room, v_from) || ' 1 張' || case when p_kind = 'ask' then '詢問卡' else '執行卡' end || '。');
   return jsonb_build_object('remaining', v_left, 'bell_topics', to_jsonb(relay.room_bells(p_room)));
