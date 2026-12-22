@@ -238,7 +238,7 @@ auth.users（人）  1 ──< N  relay.nodes（設備／代理）   以 nodes.o
 | 級 | 意思 | 動作 |
 |---|---|---|
 | A 可放行 | 登入就能做，等對應子單搬進放行清單 | 讀：`list`、`whoami`、`inbox`、`inbox_peek`、`chat_history`、`read_sync`、`avatar`、`partner_avatar`、`quota_read`、`room_list`、`room_read`、`room_pin_get`、`group_confirm_list`、`group_invite_preview`、`device_code_peek`。寫自己的：`ack`、`send`、`sent_status`、`attach_init`、`attach_commit`、`attach_url`、`room_post`、`asn_presence`、`tts`、`tts_voices`、`group_create`、`group_rename`、`group_leave`、`group_invite_accept`、`group_invite_revoke`、`group_ai_remove`、`account_chat_pins`、`account_device_prefs`、`account_name`（自己的名字，讀改同一個動作；擁有者 2026-12-22 定網頁第一次沒名字問一次、之後隨時可改，#5711）。網頁自己的：`web_sessions_list`、`web_logout`、`web_logout_node`、`web_logout_all` |
-| B 控制或授予信任 | 丁版：網頁登入就能做（原本要每次手機允許） | 終端送字或代答（`term_req_list`、`term_req_decide`）；看畫面與遠端打字（`term_view_start`）；遠端開夥伴（`launch`、`launchers`、`launch_cancel`）；管理夥伴（`partner_op`、`partner_ops`、`partner_archive`、`partner_usage_since`）；遠端換 Claude 帳號（`acct_list`、`acct_switch`、`acct_switch_status`、`acct_switch_cancel`）；主持人確認（`group_confirm_decide`）；群組授予信任（`group_ai_add`、`group_allow_others`、`group_card_grant`） |
+| B 控制或授予信任 | 丁版：網頁登入就能做（原本要每次手機允許） | 終端送字或代答（`term_req_list`、`term_req_decide`）；看畫面與遠端打字（`term_view_start`）；遠端開夥伴（`launch`、`launchers`、`launch_cancel`）；管理夥伴（`partner_op`、`partner_ops`、`partner_archive`、`partner_usage_since`）；遠端換 Claude 帳號（`acct_list`、`acct_switch`、`acct_switch_status`、`acct_switch_cancel`）；主持人確認（`group_confirm_decide`）；群組授予信任（`group_ai_add`、`group_allow_others`、`group_card_grant`、`group_card_default_set`） |
 | C 看畫面與帶歷史給外人 | 丁版：網頁登入就能做（原本每次登入要手機允許一次） | 看畫面時回報狀態（`term_view_report`，看畫面的人那端）；建立邀請並帶最近 N 則給外人（`group_invite_create`；邀請權限高於「能問」時算 B，由 #4392 在網頁路線擋，「能做」的 B 級接線在 #3397） |
 | D 網頁不提供 | 只能在手機或電腦本機做 | 節點金鑰類（`register`、`reissue`、`node_*`）、雲端代理（`cloud_node_*`、`cloud_channel*`）、設備汰換與記住設備（`device_replace*`、`device_key_*`）、遠端密碼代填（`secret_*`）、權限請求代答（`perm_req_*`）、遠端安裝與更新（`asn_setup_*`、`asn_update_result`）、額度分享（`acct_share_*`）、推播註冊（`push_*`）、官網寫入（`site_*`）、請電腦顯示指紋（`fp_show_*`）、電腦端的取件與回報、各種 `*_notice`；設備頁管理網頁登入（`device_web_sessions`、`device_web_logout`、`device_web_logout_all`，只走節點金鑰加本人簽章）。母單沒點名、照「沒列到就算 D」定的，見下一段 |
 | 待定 | 第一版不放行 | 改視窗名、頭像、裝置名（`set_name`、`window_rename`、`set_avatar`、`device_rename`），等 #4373 第 7.2 節第 9 項 |
@@ -277,6 +277,7 @@ auth.users（人）  1 ──< N  relay.nodes（設備／代理）   以 nodes.o
 | `term_view_report` | C | 同上 |
 | `group_invite_create` | C | #4397 丁版直接放行；邀請權限上限（能問／能做）照 #4392 在網頁路線另外擋 |
 | `group_card_grant`（AI 主人幫別人補自己 AI 的詢問卡、執行卡，或改成某個張數，#5907） | B | #5907 丁版直接放行：補卡是授予別人使用自己 AI 的次數，算授予信任 |
+| `group_card_default_set`（AI 主人設自己的預設可用額度：別人第一次問自己的 AI 時從幾張詢問卡、執行卡開始，#5959） | B | #5959 跟補卡同級：預設張數是授予別人使用自己 AI 的次數，算授予信任 |
 | `group_member_remove`、`group_member_update`（#4403 新增的動作） | 待定 | 第一版網頁不提供，明列進禁止清單 |
 | 訪客動作（換證、`guest_*`，#4386、#4399 新增） | D | 訪客走自己的路線，網頁路線永不提供 |
 | 待定與 D 級全部 | 待定、D | 不放行 |
@@ -290,4 +291,4 @@ auth.users（人）  1 ──< N  relay.nodes（設備／代理）   以 nodes.o
 | `group_invite_create` | C | 第 7 項 |
 | `account_chat_pins`、`account_device_prefs` | A | 第 9 項 |
 | `set_name`、`window_rename`、`set_avatar`、`device_rename` | 待定 | 第 9 項 |
-| 群組動作（`group_ai_add`、`group_allow_others`、`group_card_grant` 為 B，其餘 A） | B、A | 第 26 項 |
+| 群組動作（`group_ai_add`、`group_allow_others`、`group_card_grant`、`group_card_default_set` 為 B，其餘 A） | B、A | 第 26 項 |

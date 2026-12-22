@@ -7,6 +7,7 @@ const OPENED = [
 ];
 const OPENED_TRUST: Record<string, string> = {
   group_ai_add: "B", group_allow_others: "B", group_confirm_decide: "B", group_invite_create: "C", group_card_grant: "B",
+  group_card_default_set: "B",
 };
 const STILL_DENIED: Record<string, string> = {
   group_upgrade: "D", room_create: "D", room_add: "D", room_remove: "D", room_pin_set: "D", room_confirm_request: "D", room_confirm_status: "D",

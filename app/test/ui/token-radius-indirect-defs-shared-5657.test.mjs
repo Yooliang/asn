@@ -33,10 +33,13 @@ test('#5657 已遷三支 radius 守門走共用 makeIndirectDefs、本地定義�
     const lines = splitLines(source)
     const importLine = lines.find(line => /^import \{[^}]*\bmakeIndirectDefs\b[^}]*\} from '\.\.\/helpers\/token-radius-scan-2105\.mjs'$/.test(line))
     assert.ok(importLine, name + ' 要有一行真匯入從 radius scan helper 匯入 makeIndirectDefs')
+    assert.ok(importLine.match(/\{([^}]+)\}/)[1].split(',').map(s => s.trim()).includes('makeIndirectDefs'), name + ' 匯入清單要有裸名 makeIndirectDefs、不准別名頂替')
     const banned = bannedNamesOf(lines.join('\n')) ?? []
     assert.ok(banned.includes('makeIndirectDefs'), name + ' 的 BANNED_NAMES 那行要釘住 makeIndirectDefs')
     assert.deepEqual(lines.filter(line => line.startsWith('const indirectDefs =')), [factoryLines[name]], name + ' 的 indirectDefs 工廠行要逐字釘住名稱與邊界參數')
-    const rest = lines.filter(line => line !== importLine).join('\n')
+    assert.ok(splitLines(lexJs(source).masked).includes(factoryLines[name].replace(/'[^']*'/g, m => "'" + ' '.repeat(m.length - 2) + "'")), name + ' 工廠行遮罩後仍是程式碼、不准藏註解或字串')
+    const rest = lines.filter(line => line !== importLine && line !== factoryLines[name]).join('\n')
     assert.ok(!boundNames(lexJs(rest).tokens).has('makeIndirectDefs'), name + ' 不得在匯入行之外綁定 makeIndirectDefs')
+    assert.ok(!boundNames(lexJs(rest).tokens).has('indirectDefs'), name + ' 不得在工廠行之外綁定 indirectDefs')
   }
 })
