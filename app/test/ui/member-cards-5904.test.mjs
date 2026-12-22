@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { createGroupFlow } from '../../ui/lib/rooms/group-flow.mjs'
 import { createGroupApi, groupErrorText } from '../../ui/lib/rooms/groups.mjs'
-import { CARD_GRANT_NOTE, CARD_MAX, CARDS_FOR_YOUR_AI, CARDS_LOAD_FAILED, grantProblem, memberCards } from '../../ui/lib/rooms/member-cards.mjs'
+import { CARD_GRANT_NOTE, CARD_MAX, CARDS_FOR_YOUR_AI, CARDS_LOAD_FAILED, CARDS_WEB_UNAVAILABLE, grantProblem, memberCards, withAiLabels } from '../../ui/lib/rooms/member-cards.mjs'
+import { FORBIDDEN_CODE, FORBIDDEN_TEXT } from '../../ui/lib/web/web-backend.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 
 let GroupSheet
@@ -30,19 +31,19 @@ const NOTES = { notes: [{ key: KEY, name: '王小姐', perm: null, ai_note: '這
   { ai: 'H~報表', name: '報表', partner_id: PID2, ask: 10, exec: 3 },
 ] }] }
 
-function mountSheet({ notes = () => NOTES, grant = () => ({ remaining: 7 }) } = {}) {
+function mountSheet({ notes = () => NOTES, grant = () => ({ remaining: 7 }), rooms = { g1: ROOM } } = {}) {
   let flow
   const calls = []
   const invoke = async (cmd, args) => {
     calls.push(args)
-    if (args.action === 'group_note_list') return notes()
+    if (args.action === 'group_note_list') return notes(args.body)
     if (args.action === 'group_card_grant') return grant(args.body)
     return {}
   }
   const m = mountComponent(GroupSheet, Vue => {
     flow = createGroupFlow({
       api: createGroupApi(invoke), copy: async () => {}, openRoom() {}, refreshRooms: async () => {},
-      getFriends: () => [], getRoom: () => ROOM, logOf: () => [], reactive: Vue.reactive,
+      getFriends: () => [], getRoom: id => rooms[id], logOf: () => [], reactive: Vue.reactive,
     })
     return { flow }
   })
@@ -60,11 +61,11 @@ test('#5904 卡片上限跟後台 card_quota.ts 同一個數', () => {
 })
 
 test('#5904 讀回的身分備註照成員清單那把鍵整理成每個 AI 一列；鍵或夥伴編號不對的不收', () => {
-  assert.deepEqual(memberCards(NOTES.notes), { [KEY]: [{ partnerId: PID, name: '財務', ask: 2, exec: 0 }, { partnerId: PID2, name: '報表', ask: 10, exec: 3 }] })
+  assert.deepEqual(memberCards(NOTES.notes), { [KEY]: [{ partnerId: PID, ai: 'H~財務', name: '財務', ask: 2, exec: 0 }, { partnerId: PID2, ai: 'H~報表', name: '報表', ask: 10, exec: 3 }] })
   assert.deepEqual(memberCards([{ member: '~u:22222222-2222-2222-2222-222222222222', cards: NOTES.notes[0].cards }]), {}, '舊版回的原始鍵對不上成員清單，不顯示')
   assert.deepEqual(memberCards([{ key: KEY, cards: [{ partner_id: 'p_123', ask: 1, exec: 1 }] }]), {})
   assert.deepEqual(memberCards([{ key: KEY, cards: [] }]), {}, '你沒帶 AI 進群就沒有可補的')
-  assert.deepEqual(memberCards([{ key: KEY, cards: [{ partner_id: PID, name: '', ask: -1, exec: '3' }] }]), { [KEY]: [{ partnerId: PID, name: 'AI', ask: null, exec: null }] })
+  assert.deepEqual(memberCards([{ key: KEY, cards: [{ partner_id: PID, name: '', ask: -1, exec: '3' }] }]), { [KEY]: [{ partnerId: PID, ai: '', name: 'AI', ask: null, exec: null }] })
   assert.deepEqual(memberCards(undefined), {})
 })
 
@@ -73,6 +74,7 @@ test('#5904 補卡張數：加上至少 1 張且補完不超過上限；直接�
   assert.equal(grantProblem(g({})), '')
   assert.equal(grantProblem(g({ count: '' })), '請填張數。')
   assert.equal(grantProblem(g({ count: '1.5' })), '張數要填整數。')
+  assert.equal(grantProblem(g({ count: -2 })), '張數不能是負的。')
   assert.match(grantProblem(g({ count: '0' })), /至少補 1 張/)
   assert.equal(grantProblem(g({ count: '3' })), `補完會超過 ${CARD_MAX} 張，最多再補 2 張。`)
   assert.equal(grantProblem(g({ kind: 'exec', count: '3' })), '')
@@ -158,5 +160,75 @@ test('#5904 讀不到張數：說讀不到，原因寫進記錄，不靜默', as
     assert.equal(s.findAll('.gs-cardrow').length, 0)
     assert.ok(s.findAll('.asn-note').some(n => s.text(n) === CARDS_LOAD_FAILED.replace(/\s+/g, '')))
     assert.ok(logs.some(l => l.includes('讀成員卡片張數失敗') && l.includes('HTTP 500 internal')))
+  } finally { console.info = info; s.m.unmount() }
+})
+
+test('#5904 卡片列的 AI 名字跟成員清單同一份（同名的照清單加編號）', () => {
+  const cards = memberCards(NOTES.notes)
+  const named = withAiLabels(cards, [{ ref: 'H~財務', label: '財務（2）', kind: 'ai' }, { ref: KEY, label: '王小姐', kind: 'human' }])
+  assert.deepEqual(named[KEY].map(c => c.name), ['財務（2）', '報表'])
+})
+
+test('#5904 同一群組再開一次成員與設定，卡片列照樣出來', async () => {
+  const s = mountSheet()
+  try {
+    s.flow.openManage('g1')
+    await s.settle()
+    s.flow.openManage('g1')
+    await s.settle()
+    assert.equal(s.findAll('.gs-cardrow').length, 3)
+  } finally { s.m.unmount() }
+})
+
+test('#5904 讀張數的回應晚到：已換群組或關掉就不寫進畫面', async () => {
+  const gate = []
+  const ROOM2 = { ...ROOM, name: '另一組', members: ROOM.members.slice(0, 1) }
+  const s = mountSheet({ rooms: { g1: ROOM, g2: ROOM2 }, notes: b => new Promise(r => gate.push({ room: b.room, done: r })) })
+  try {
+    s.flow.openManage('g1')
+    s.flow.openManage('g2')
+    await s.settle()
+    gate.find(x => x.room === 'g2').done({ notes: [] })
+    gate.find(x => x.room === 'g1').done(NOTES)
+    await s.settle()
+    assert.deepEqual(s.flow.state.cards, {}, 'g1 晚到的不能蓋掉 g2')
+    s.flow.close()
+    s.flow.openManage('g1')
+    s.flow.close()
+    gate.at(-1).done(NOTES)
+    await s.settle()
+    assert.deepEqual(s.flow.state.cards, {}, '關掉後晚到的不寫')
+  } finally { s.m.unmount() }
+})
+
+test('#5904 補卡送出中換了群組：結果不寫進別的群組', async () => {
+  let finish
+  const ROOM2 = { ...ROOM, name: '另一組', members: ROOM.members.slice(0, 1) }
+  const s = mountSheet({ rooms: { g1: ROOM, g2: ROOM2 }, grant: () => new Promise(r => { finish = r }) })
+  try {
+    s.flow.openManage('g1')
+    await s.settle()
+    await s.click(s.findAll('.gs-cardrow button')[0])
+    await s.set('.gs-fs .gs-num', '2')
+    s.findAll('.gs-fs button').at(-1).click()
+    await s.settle()
+    s.flow.openManage('g2')
+    await s.settle()
+    finish({ remaining: 4 })
+    await s.settle()
+    assert.equal(s.flow.state.roomId, 'g2')
+    assert.equal(s.flow.state.note, '')
+  } finally { s.m.unmount() }
+})
+
+test('#5904 網頁版不能讀張數：照實說請在電腦或手機打開，不叫人晚點再試', async () => {
+  const s = mountSheet({ notes: () => { throw Object.assign(new Error(FORBIDDEN_TEXT), { code: FORBIDDEN_CODE }) } })
+  const info = console.info
+  console.info = () => {}
+  try {
+    s.flow.openManage('g1')
+    await s.settle()
+    assert.equal(s.findAll('.gs-cardrow').length, 0)
+    assert.ok(s.findAll('.asn-note').some(n => s.text(n) === CARDS_WEB_UNAVAILABLE.replace(/\s+/g, '')))
   } finally { console.info = info; s.m.unmount() }
 })

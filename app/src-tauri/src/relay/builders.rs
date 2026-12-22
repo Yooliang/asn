@@ -410,6 +410,8 @@ pub fn system_alert_body(room: &str, code: &str, signal: Option<&str>, program: 
     json!({ "room": room, "code": code, "signal": signal, "program": program, "detail": detail })
 }
 
+pub const GROUP_CARDS_MAX: u64 = 99;
+
 pub const GROUP_ACTIONS: [&str; 15] = [
     "group_create", "group_invite_create", "group_invite_revoke", "group_invite_preview", "group_invite_accept",
     "group_upgrade", "group_leave", "group_ai_add", "group_ai_remove", "group_allow_others", "group_confirm_decide", "group_confirm_list",
@@ -531,7 +533,7 @@ pub fn build_group_body(action: &str, raw: &Value) -> Result<Value, String> {
                 None | Some(Value::Null) => false,
                 Some(v) => v.as_bool().ok_or("補卡方式不對")?,
             };
-            let n = o.get("count").and_then(Value::as_u64).filter(|n| *n >= u64::from(!set)).ok_or("張數不對")?;
+            let n = o.get("count").and_then(Value::as_u64).filter(|n| *n >= u64::from(!set) && *n <= GROUP_CARDS_MAX).ok_or("張數不對")?;
             b["count"] = json!(n);
             b["set"] = json!(set);
         }

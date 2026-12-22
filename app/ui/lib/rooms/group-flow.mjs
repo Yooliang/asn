@@ -1,5 +1,5 @@
 import { latestCall } from '../core/latest-call.mjs'
-import { grantBody, grantDoneText, grantProblem, memberCards, CARDS_LOAD_FAILED } from './member-cards.mjs'
+import { cardsLoadFailedText, grantBody, grantDoneText, grantProblem, memberCards, withAiLabels } from './member-cards.mjs'
 import { INVITE_NOTE, SEED_DEFAULT, addableAi, aiChoices, buildCreate, clampSeed, createError, groupErrorText, inviteBody, inviteCopyFailed, inviteLead, inviteNoteTooLong, inviteView, memberRows, parseInviteInput, previewView, seedPreview } from './groups.mjs'
 
 export const VIEWS = ['create', 'invite', 'join', 'manage']
@@ -109,25 +109,27 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     state.addable = addableAi(getFriends(), r.members)
     state.host = r.is_host === true; state.external = r.external === true
   }
-  const loadCards = latestCall({
+  const onManage = id => state.view === 'manage' && state.roomId === id
+  const fetchCards = latestCall({
     fetch: async () => {
       const id = state.roomId
-      if (!api.noteList || !id) return { id, notes: null }
-      return { id, notes: (await api.noteList(id))?.notes }
+      try { return { id, notes: (await api.noteList(id))?.notes } } catch (e) { throw Object.assign(e instanceof Error ? e : new Error(String(e)), { roomId: id }) }
     },
     apply: ({ id, notes }) => {
-      if (state.view !== 'manage' || state.roomId !== id) return
-      state.cards = memberCards(notes); state.cardsNote = ''
+      if (!onManage(id)) return
+      state.cards = withAiLabels(memberCards(notes), state.members); state.cardsNote = ''
     },
     fail: e => {
       console.info('[ASN] 讀成員卡片張數失敗', String(e?.message ?? e))
-      if (state.view === 'manage') { state.cards = {}; state.cardsNote = CARDS_LOAD_FAILED }
+      if (onManage(e?.roomId)) state.cardsNote = cardsLoadFailedText(e)
     },
   })
+  const loadCards = () => (state.view === 'manage' && state.roomId ? fetchCards() : Promise.resolve())
   function openManage(roomId, { focusAdd = false } = {}) {
     reset({ view: 'manage', roomId, focusAdd })
     loadManage()
     state.newName = state.roomName
+    return loadCards()
   }
   const afterChange = async () => { await refreshRooms(); loadManage() }
   function openGrant(member, card) {
@@ -137,8 +139,10 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
   function cancelGrant() { state.grant = null }
   const submitGrant = () => guard(async () => {
     const g = state.grant
+    const id = state.roomId
     if (!g || grantProblem(g)) return
-    const res = await api.cardGrant(grantBody(state.roomId, g))
+    const res = await api.cardGrant(grantBody(id, g))
+    if (!onManage(id) || state.grant !== g) { console.info('[ASN] 補卡完成時畫面已換掉', id); return }
     state.grant = null
     state.note = grantDoneText(g, res)
     await loadCards()
