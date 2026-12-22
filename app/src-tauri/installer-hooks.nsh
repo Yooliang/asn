@@ -87,10 +87,38 @@
   ${EndIf}
 !macroend
 
+!macro ASN_RMDIR_RETRY ID DIR
+  Push $R9
+  StrCpy $R9 0
+  asn_rmdir_${ID}:
+    RMDir /r "${DIR}"
+    IfFileExists "${DIR}\*.*" 0 asn_rmdir_done_${ID}
+    IntOp $R9 $R9 + 1
+    ${If} $R9 < 5
+      Sleep 500
+      Goto asn_rmdir_${ID}
+    ${EndIf}
+    RMDir /r /REBOOTOK "${DIR}"
+  asn_rmdir_done_${ID}:
+  Pop $R9
+!macroend
+
 !macro NSIS_HOOK_POSTUNINSTALL
-  ; 裝完留下的「剛裝過」記號：新版沒開過就解除安裝時，不刪的話安裝資料夾會因為多一個檔案而清不乾淨
   Delete "$INSTDIR\asn-installed"
   Delete "$INSTDIR\asn-cli.old"
   Delete "$INSTDIR\asn-askpass.old"
   Delete "$INSTDIR\wezterm\*.old*"
+  ${If} $UpdateMode <> 1
+    Delete "$INSTDIR\asn-installing"
+  ${EndIf}
+  ${If} $DeleteAppDataCheckboxState = 1
+  ${AndIf} $UpdateMode <> 1
+    SetShellVarContext current
+    !insertmacro ASN_RMDIR_RETRY 61541 "$LOCALAPPDATA\ASN\m"
+    RMDir "$INSTDIR\wezterm"
+    RMDir "$LOCALAPPDATA\ASN"
+    RMDir "$INSTDIR"
+    !insertmacro ASN_RMDIR_RETRY 61542 "$APPDATA\${BUNDLEID}"
+    !insertmacro ASN_RMDIR_RETRY 61543 "$LOCALAPPDATA\${BUNDLEID}"
+  ${EndIf}
 !macroend
