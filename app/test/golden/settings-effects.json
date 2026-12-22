@@ -4399,6 +4399,19 @@
    "cat": "look",
    "kind": "button",
    "label": "？",
+   "nth": 10,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "kind": "button",
+   "label": "？",
    "nth": 2,
    "input": "按一下",
    "calls": [],
@@ -4497,6 +4510,120 @@
    "storage": [],
    "dialog": null,
    "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "kind": "radio",
+   "label": "100%",
+   "nth": 1,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "ui_scale_set",
+     "args": {
+      "pct": 100
+     },
+     "err": "command ui_scale_set not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "uiScale"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "kind": "radio",
+   "label": "110%",
+   "nth": 1,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "ui_scale_set",
+     "args": {
+      "pct": 110
+     },
+     "err": "command ui_scale_set not found"
+    }
+   ],
+   "prefs": [
+    {
+     "from": null,
+     "path": "uiScale",
+     "to": 110
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "uiScale"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "kind": "radio",
+   "label": "125%",
+   "nth": 1,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "ui_scale_set",
+     "args": {
+      "pct": 125
+     },
+     "err": "command ui_scale_set not found"
+    }
+   ],
+   "prefs": [
+    {
+     "from": null,
+     "path": "uiScale",
+     "to": 125
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "uiScale"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "kind": "radio",
+   "label": "150%",
+   "nth": 1,
+   "input": "點選",
+   "calls": [
+    {
+     "cmd": "ui_scale_set",
+     "args": {
+      "pct": 150
+     },
+     "err": "command ui_scale_set not found"
+    }
+   ],
+   "prefs": [
+    {
+     "from": null,
+     "path": "uiScale",
+     "to": 150
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "uiScale"
+   ],
+   "platformOnly": "desk"
   },
   {
    "platform": "desk",
