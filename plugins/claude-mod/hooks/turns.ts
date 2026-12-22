@@ -2,7 +2,7 @@ import { asnBlocks, replyBody, type AsnBlock } from './lib.ts'
 
 export type Mail = { from: string; id: string }
 export type Target = { to?: string; replyTo?: string }
-export type Item = Mail & { replied: boolean; reminded: boolean }
+export type Item = Mail & { replied: boolean; reminded: boolean; covered?: boolean }
 export type Entry = { probe: string; mail?: Mail; replied: boolean; toolAfter: boolean; arrived: boolean }
 export type Closed = { here: Item[]; mixed: boolean }
 export type Outcome = { auto?: Item; notices: Mail[]; remind: Mail[] }
@@ -18,6 +18,8 @@ const squash = (text: string): string => text.replace(/<\/?pasted_content[^>]*>/
 const list = (mails: readonly Mail[]): string => mails.map(m => `- to=${m.from} reply_to=${m.id}`).join('\n')
 
 export const isOwner = (from: string): boolean => from.startsWith('u:')
+
+const oncePerSender = (mails: readonly Item[]): Item[] => [...new Map(mails.map(m => [m.from, m])).values()]
 
 export const ownerNote = (mail?: Mail): string =>
   `〔ASN〕這句是擁有者從 ASN（手機）傳來的，他看不到終端。要給他的回覆用 \`\`\`asn${mail ? ` ${mail.id}` : ''} 區段包起來，包住的部分才會寄到他手機；沒包的不寄。`
@@ -161,7 +163,7 @@ export function createTurns() {
       return [...items, ...merged].filter(m => isOwner(m.from)).pop()
     },
 
-    replied(target: Target) {
+    replied(target: Target, main = true) {
       const to = (target.to ?? '').trim()
       const rid = (target.replyTo ?? '').trim().toLowerCase()
       const queued = waiting.find(e => e.mail && e.mail.id === rid)
@@ -176,6 +178,10 @@ export function createTurns() {
           if (hit) hit.replied = true
         }
       }
+      if (!main) return
+      const known = [...items, ...owed]
+      const senders = new Set([to, known.find(i => i.id === rid)?.from])
+      for (const item of known) if (!item.replied && senders.has(item.from)) item.covered = true
     },
 
     close(id: string): Closed | undefined {
@@ -206,13 +212,14 @@ export function createTurns() {
         for (const i of remind) i.reminded = true
       }
       owed = owed.filter(i => !notices.includes(i))
-      return { ...(auto ? { auto } : {}), notices, remind }
+      const unanswered = reason === 'answer' ? notices.filter(i => !i.covered) : notices
+      return { ...(auto ? { auto } : {}), notices: oncePerSender(unanswered), remind }
     },
 
     giveUp(mails: readonly Mail[]): Mail[] {
       const gone = owed.filter(i => mails.some(m => m.id === i.id))
       owed = owed.filter(i => !gone.includes(i))
-      return gone
+      return oncePerSender(gone.filter(i => !i.covered))
     },
   }
 }
