@@ -94,7 +94,14 @@ export async function runProbe(opts, { Socket = WebSocket, log = line => console
 }
 
 if (isMainScript(import.meta.url)) {
-  runProbe(parseArgs(process.argv.slice(2))).catch(err => {
+  let opts
+  try {
+    opts = parseArgs(process.argv.slice(2))
+  } catch (err) {
+    console.error('參數錯誤：' + String(err?.message ?? err))
+    process.exit(2)
+  }
+  runProbe(opts).catch(err => {
     console.error('探測失敗：' + String(err?.message ?? err))
     process.exit(1)
   })
