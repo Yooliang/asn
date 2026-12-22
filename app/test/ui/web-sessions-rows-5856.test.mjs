@@ -52,11 +52,12 @@ test('#5856 設備頁把清單的版面交給網頁登入，窄版就畫窄版�
   assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /<asn-web-sessions v-if="hostReady\(\)" :layout="deviceListLayout"><\/asn-web-sessions>/)
 })
 
-test('#5856 窄版設備列的詳情鈕不再用固定 100 寬，照字的寬度', () => {
+test('#5856 窄版設備列的詳情鈕不再用固定寬，照字的寬度', () => {
   const rule = read('../../ui/themes/base/mobile.css').match(/^([^{\n]*\.m-dv-detail[^{\n]*)\{width:auto\}$/m)
   assert.ok(rule, '窄版詳情鈕要有 width:auto')
-  const fixed = read('../../ui/themes/base/kit.css').match(/^(\.m-body \.asn-btn\.fixed)\{width:100px\}$/m)
-  assert.ok(fixed, '前提：窄版固定寬在 kit.css')
-  assert.ok(classCount(rule[1]) > classCount(fixed[1]), '詳情鈕的規則要比固定寬那條更具體，才蓋得過')
-  assert.match(rule[1], /\.m-body/)
+  const kit = read('../../ui/themes/base/kit.css')
+  const fixed = [/^(\.asn-btn\.fixed)\{width:92px\}$/m, /^(\.m-body \.asn-btn\.fixed)\{width:100px\}$/m].map(re => kit.match(re)?.[1])
+  assert.ok(fixed.every(Boolean), '前提：固定寬的兩條都在 kit.css')
+  for (const f of fixed) assert.ok(classCount(rule[1]) > classCount(f), `詳情鈕的規則要比「${f}」更具體，才蓋得過`)
+  assert.ok(!/\.m-body/.test(rule[1]), '清單頁窄版的設定不在 .m-body 底下，規則不能靠它')
 })

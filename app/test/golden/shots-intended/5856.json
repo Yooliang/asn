@@ -1,0 +1,13 @@
+{
+  "reason": "#5856 設定「設備」頁：網頁登入的「重新整理」「全部登出」由各佔滿寬改成收成一組靠右；窄版設備列右側「詳情」鈕由固定寬改成照字寬。",
+  "scenarios": [
+    "list-set-narrow-devices-aero",
+    "list-set-narrow-devices-line",
+    "list-set-narrow-devices-modern",
+    "m-set-devices-aero",
+    "m-set-devices-empty",
+    "m-set-devices-error",
+    "m-set-devices-line",
+    "m-set-devices-modern"
+  ]
+}

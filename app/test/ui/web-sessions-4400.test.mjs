@@ -157,7 +157,7 @@ test('#5856 窄版畫面：網頁登入每一列是設備列表的窄版列，�
   try {
     await settle(m)
     assert.deepEqual(m.findAll('.m-dv-list.ws-list .m-dv-row .m-dv-rn b').map(e => e.textContent.trim()), [`Chrome（Windows）${WEB_SESSIONS_TEXT.current}`, 'Safari（iPhone）', WEB_SESSIONS_TEXT.unknownBrowser])
-    assert.ok(m.findAll('.ws-list .m-dv-row .m-dv-rs').every(e => e.textContent.startsWith('最後使用：')))
+    assert.deepEqual(m.findAll('.ws-list .m-dv-row .m-dv-rs').map(e => e.textContent.startsWith('最後使用：')), [true, true, false])
     assert.equal(m.findAll('.ws-list .m-dv-row > .ws-out').length, 2)
     assertNoEl(m, '.ws-list .m-dv-grip')
     assertNoEl(m, '.ws-list .m-dv-detail')
