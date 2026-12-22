@@ -1,0 +1,21 @@
+{
+  "reason": "#6099 設定「設備」頁下半整理：「已移除的設備」做成設備列表同款的摺疊列，讀不到時錯誤與重試放進那一列；「網頁自動登出」收成一個框內一列（左標題、右下拉，網頁版不能改時右邊只寫目前時間），說明小灰字放在列下，並搬進「網頁登入」區、排在標題與按鈕那一行的下面、瀏覽器列表的上面；「網頁登入」標題與「重新整理」「全部登出」同一行，拿掉標題下的說明；區段間距統一、標題樣式只有一種。",
+  "scenarios": [
+    "devname-d-devices",
+    "devname-d-devices-line",
+    "devname-d-devices-modern",
+    "list-set-devices-aero",
+    "list-set-devices-empty",
+    "list-set-devices-error",
+    "list-set-devices-line",
+    "list-set-devices-modern",
+    "list-set-narrow-devices-aero",
+    "list-set-narrow-devices-line",
+    "list-set-narrow-devices-modern",
+    "m-set-devices-aero",
+    "m-set-devices-empty",
+    "m-set-devices-error",
+    "m-set-devices-line",
+    "m-set-devices-modern"
+  ]
+}
