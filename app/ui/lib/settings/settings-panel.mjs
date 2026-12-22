@@ -56,7 +56,7 @@ import { capsAndroid } from '../../shells/caps-android.mjs'
 import { ATTRS_DESKTOP } from '../../shells/platform-attrs.mjs'
 import { NO_QUOTA_TEXT } from '../account/account-quota.mjs'
 import { REPLACE_TEXT } from '../device/device-replace.mjs'
-import { DEVICE_TEXT, canRemoveRow, canShowBackRow, deviceRowLine, dropAfter, visibleRows } from '../device/device-order.mjs'
+import { DEVICE_TEXT, canRemoveRow, canShowBackRow, deviceRowLine, visibleRows } from '../device/device-order.mjs'
 import { createGripDrag } from '../device/device-grip.mjs'
 import { switchRowKey, switchResultOf } from '../account/switch-result.mjs'
 import { ROSTER_TEXT, accountCloudSlot, accountDeviceRows, accountLoginLost, loginLostNotices, usedOnText } from '../account/account-roster.mjs'
@@ -173,36 +173,13 @@ export const SettingsPanel = {
     watch(picked, key => emit('dev', key))
     const drag = reactive({ key: '', over: '', after: false })
     const { key: dragKey, over: overKey, after: overAfter } = toRefs(drag)
-    const clearDrag = () => { dragKey.value = ''; overKey.value = ''; overAfter.value = false }
     const { down: gripDown, move: gripMove, up: gripUp, cancel: gripCancel } = createGripDrag({
       drag,
       canStart: key => !devs.value.find(d => d.key === key)?.self,
       reorder: (from, target, after) => act('device-reorder', { drag: from, target, after }),
     })
-    const dragStart = (key, ev) => {
-      if (devs.value.find(d => d.key === key)?.self) { ev.preventDefault(); return }
-      dragKey.value = key
-      if (ev.dataTransfer) {
-        ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', key)
-        const row = ev.currentTarget?.closest?.('li')
-        if (row && ev.dataTransfer.setDragImage) ev.dataTransfer.setDragImage(row, 12, 12)
-      }
-    }
     const gripKey = (key, ev) => { if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') { ev.preventDefault(); act('device-move', { node: key, dir: ev.key === 'ArrowUp' ? -1 : 1 }) } }
     const rowLine = d => (d.waiting ? ADD_TEXT.waitingRow : deviceRowLine(d))
-    const dragOver = (key, ev) => {
-      if (!dragKey.value || dragKey.value === key) return
-      ev.preventDefault()
-      if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move'
-      const r = ev.currentTarget.getBoundingClientRect()
-      overKey.value = key; overAfter.value = dropAfter(ev.clientY, r.top, r.height)
-    }
-    const drop = (key, ev) => {
-      ev.preventDefault()
-      if (dragKey.value) act('device-reorder', { drag: dragKey.value, target: key, after: overKey.value === key && overAfter.value })
-      clearDrag()
-    }
-    // 帳號頁：這個帳號可以切到哪幾台（本機的 Claude／Grok 帳號庫，或別台設備回報裡有這個帳號、對方 ASN 在線、可切換、而且它還沒在用的）
     const switchTargets = (vendor, a) => {
       if (vendor !== 'claude' && vendor !== 'grok') return []
       const mail = String(a?.account ?? '').trim().toLowerCase()
@@ -331,7 +308,7 @@ export const SettingsPanel = {
     return { remoteGuide, installPanel, renameFailOf, ADD_TEXT, add, addSt, askRevoke, revocable, revokeNow, startAdd, pairCloud, addCloud, addPc, addCancel, openVendors, keepOpen, panelLayout, detailLayout, deviceHead, peerBlockedLayout, renameTexts, PHONE_KNOWN_TEXT, LAUNCH_MAX_NOTE, TM, openTasks, KNOWN, deskFpMark, groupFp, shortFp, NAME_MAX, deviceNameError, view, setView, curBlocked, curForgotten, blockedKey, knownReadError, retryKnown, forgetFailLine, deskRowFp, deskRowBlocked, deviceListLayout, deviceDetailLayout, deviceFp, deskFp, openInfo, renaming, renameText, renameErr, renameStart, renameCancel, renameSave, joined, removed, curKnown, phoneKnown, forgetBox, forget, gripKey, rowLine,
       accountLayout, acctView, acctViewBar, pickAcctView: pickAccountView, wallCells, wallPartners, QUOTA_TEXT, shareKey, mmEmail, mmKey, mmOpen, addMinimax, devRows, cloudSlotOf, rowResult, pickMenu, pressShareYes, accountMenuItems, shareConfirmOf, loginLostOf, loginNotices, reloginHere, reloginAttrs, askLocalRelogin, localReloginRowOf, busyNow, pressDev,
       act, usageTab, profileLayout, updateList, updateLayout, updateReload, notifyList, notifyLayout, notifyValues, notifyToggle, voiceList, voiceLayout, about, aboutLayout, aboutLogViewer, modLine: modStatusLine, pickFile, USAGE_NOTE, accountLine, termServerHelp, termServerStateLine, termFetchLine, TERM_SERVER_MISSING_NOTE, TERM_FIXED_NOTE, termFixedProblem, termServerWhyLine, keyProtectionNote,
-      rp, REPLACE_TEXT, cat, catIcon, ROSTER_TEXT, usedOnText, DESK_RELOGIN_TEXT, switchTargets, devs, curDev, askRemove, backToList, removeNow, dragKey, overKey, overAfter, clearDrag, dragStart, dragOver, drop, gripDown, gripMove, gripUp, gripCancel, DEVICE_TEXT, canRemoveRow, NO_QUOTA_TEXT, isIncomplete: loginIncomplete, INCOMPLETE_LABEL, INCOMPLETE_REASON, usableAt: a => usableAtText(a),
+      rp, REPLACE_TEXT, cat, catIcon, ROSTER_TEXT, usedOnText, DESK_RELOGIN_TEXT, switchTargets, devs, curDev, askRemove, backToList, removeNow, dragKey, overKey, overAfter, gripDown, gripMove, gripUp, gripCancel, DEVICE_TEXT, canRemoveRow, NO_QUOTA_TEXT, isIncomplete: loginIncomplete, INCOMPLETE_LABEL, INCOMPLETE_REASON, usableAt: a => usableAtText(a),
       AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
       lookList, lookLayout, caps, WEB_LOCK_TEXT, hostReady: () => host.available,
       closeOptions, windowLay,
@@ -460,7 +437,7 @@ export const SettingsPanel = {
             <asn-device-replace :layout="deviceDetailLayout" :cards="rp.cards" :state="rp" @pick="(id, old) => act('replace-pick', { node: id, old })" @keep="id => act('replace-keep', id)" @replace="(id, sel) => act('replace-do', { node: id, old: sel })"></asn-device-replace>
             <!-- 畫面在共用元件 AsnDeviceList／AsnDeviceRow（#1763 C7a）；排序、恢復、忘記的行為仍在這個檔 -->
             <asn-device-list :layout="deviceListLayout":devs="devs" :drag="{ key: dragKey, over: overKey, after: overAfter }" :removed="removed" :row-line="rowLine" :fp-of="deskRowFp" :blocked-of="deskRowBlocked" :blocked-text="KNOWN.blockedTag" :forget-busy="Boolean(st.known && st.known.busy)" :forget-note="phone ? PHONE_KNOWN_TEXT.forgetNote : null" :read-error="knownReadError"
-              @open="openInfo" @drag-start="dragStart" @drag-over="dragOver" @drag-drop="drop" @drag-end="clearDrag" @grip-down="gripDown" @grip-move="gripMove" @grip-up="gripUp" @grip-cancel="gripCancel" @grip-key="gripKey" @restore="r => act('device-restore', r.key)" @forget="r => forget.ask(r.peer)" @retry="retryKnown"></asn-device-list>
+              @open="openInfo" @grip-down="gripDown" @grip-move="gripMove" @grip-up="gripUp" @grip-cancel="gripCancel" @grip-key="gripKey" @restore="r => act('device-restore', r.key)" @forget="r => forget.ask(r.peer)" @retry="retryKnown"></asn-device-list>
             <asn-status v-if="st.rosterUnread" kind="unreadable" :text="DEVICE_TEXT.othersUnreadable" retry @retry="act('roster-refresh')"></asn-status>
             <asn-status v-if="forgetFailLine" kind="fail" :text="forgetFailLine"></asn-status>
             <asn-web-sessions v-if="hostReady()" :layout="deviceListLayout"><template #idle><asn-web-idle :layout="deviceListLayout"></asn-web-idle></template></asn-web-sessions>
