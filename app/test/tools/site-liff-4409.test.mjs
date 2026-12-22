@@ -75,10 +75,10 @@ test('#4409 LINE 入口輸出：只有入口模組找得到的檔、LINE SDK 與
   assert.match(fs.readFileSync(path.join(out, 'vendor', 'web-config.mjs'), 'utf8'), new RegExp(`RELAY_URL = "${RELAY_URL.replace(/[.]/g, '\\.')}"`))
 })
 
-test('#4409 LINE SDK 打包：只引入初始化、登入、登入狀態、取 ID token 幾個模組，版號寫死，第三方清單有列', () => {
+test('#4409 LINE SDK 打包：只引入初始化、是否在 LINE 裡、登入、登入狀態、取 ID token 幾個模組，版號寫死，第三方清單有列', () => {
   assert.ok(VENDOR_FILES.includes(LIFF_VENDOR_FILE))
   const entry = read('build/liff-entry.mjs')
-  assert.deepEqual([...entry.matchAll(/from '([^']+)'/g)].map(m => m[1]), ['@line/liff/core', '@line/liff/is-logged-in', '@line/liff/login', '@line/liff/get-id-token', '@line/liff/get-decoded-id-token'])
+  assert.deepEqual([...entry.matchAll(/from '([^']+)'/g)].map(m => m[1]), ['@line/liff/core', '@line/liff/is-in-client', '@line/liff/is-logged-in', '@line/liff/login', '@line/liff/get-id-token', '@line/liff/get-decoded-id-token'])
   assert.equal(JSON.parse(read('app/package.json')).dependencies['@line/liff'], '2.32.0')
   assert.match(read('release/prep.mjs'), /bundle\(path\.join\(root, '\.\.\/build', 'liff-entry\.mjs'\), LIFF_VENDOR_FILE\)/)
   assert.match(read('THIRD_PARTY_NOTICES.md'), /@line\/liff` 2\.32\.0/)

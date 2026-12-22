@@ -14,7 +14,7 @@ node site_liff/build.mjs --with <分支>    # 目前分支的最新提交＋那�
 輸出在 `site_liff/dist/`（不進版控）：
 
 - 入口模組（`lib/liff/` 三支）沿著相對路徑引入找到的檔，原樣複製，其他畫面程式一律不收。
-- `vendor/liff.mjs`：只打包初始化、登入、看登入狀態、取 ID token 幾個模組（`build/liff-entry.mjs`）。
+- `vendor/liff.mjs`：只打包初始化、看是不是在 LINE 裡、登入、看登入狀態、取 ID token 幾個模組（`build/liff-entry.mjs`）。
 - `vendor/web-config.mjs`：後端網址、公開金鑰與版號，和網頁版同一份產法。
 
 ## LINE SDK
