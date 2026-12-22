@@ -37,26 +37,42 @@ const copyUi = (ui, to) => {
   for (const file of listFiles(ui).filter(f => path.extname(f) !== '.html')) writeFileDeep(path.join(to, path.relative(ui, file)), fs.readFileSync(file))
 }
 
-// 寫一個狀態的假後台與頁面副本；回目錄頁要的資料
-const writeState = ({ parts, ui, out, screen, state }) => {
+const writeState = ({ parts, ui, out, screen, state, scenario = false }) => {
   const name = `${screen.id}-${state.id}`
   const backend = backendSource(parts, name, state)
-  writeFileDeep(path.join(out, 'app', 'fake', `${name}.js`), pageShimSource({ backend, steps: state.steps, skins: parts.SKINS }))
+  writeFileDeep(path.join(out, 'app', 'fake', `${name}.js`), pageShimSource({ backend, steps: state.steps, skins: parts.SKINS, scenario }))
   const pageDir = path.posix.dirname(state.page)
   const page = `${pageDir}/p-${name}.html`
   const fakeSrc = path.posix.relative(pageDir, `fake/${name}.js`)
-  writeFileDeep(path.join(out, 'app', page), previewPage(fs.readFileSync(path.join(ui, state.page), 'utf8'), fakeSrc))
+  writeFileDeep(path.join(out, 'app', page), previewPage(fs.readFileSync(path.join(ui, state.page), 'utf8'), fakeSrc, scenario ? path.posix.relative(pageDir, SCENARIO_ENTRY) : ''))
   return { id: state.id, title: state.title, sketch: state.sketch, url: `app/${page}`, width: state.width, height: state.height }
 }
 
+const SCENARIO_ENTRY = 'scenario.mjs'
+const SCENARIO_ENTRY_SOURCE = `import { REFUSED_KEY } from '../scenarios.js'
+import { host, setHost } from './lib/core/host.mjs'
+import { WEB_SUPPORTED_COMMANDS } from './lib/web/web-commands.mjs'
+import { webUnsupported } from './lib/web/web-errors.mjs'
+import { clearRefusals, recordRefusal, scenarioHost } from './scenario-host.mjs'
+
+if (window.__demoScenario === 'web') {
+  const store = window.__demoRealStorage
+  if (store) clearRefusals(store, REFUSED_KEY)
+  setHost(scenarioHost(host, WEB_SUPPORTED_COMMANDS, webUnsupported, store ? (cmd, args) => recordRefusal(store, REFUSED_KEY, cmd, args) : null))
+}
+`
+
 const writeDemo = ({ parts, ui, out }) => {
-  const { url } = writeState({ parts, ui, out, screen: { id: 'demo' }, state: DEMO })
+  const { url } = writeState({ parts, ui, out, screen: { id: 'demo' }, state: DEMO, scenario: true })
+  writeFileDeep(path.join(out, 'app', SCENARIO_ENTRY), SCENARIO_ENTRY_SOURCE)
+  fs.copyFileSync(path.join(webDir, 'lib', 'scenario-host.mjs'), path.join(out, 'app', 'scenario-host.mjs'))
   return { url }
 }
 
 const writeCatalog = ({ parts, out, screens, demo }) => {
   for (const f of fs.readdirSync(path.join(webDir, 'catalog'))) fs.copyFileSync(path.join(webDir, 'catalog', f), path.join(out, f))
   const skins = parts.SKINS.map(key => ({ key, label: parts.SKIN_LABEL[key] }))
+  fs.copyFileSync(path.join(webDir, 'lib', 'scenarios.mjs'), path.join(out, 'scenarios.js'))
   writeFileDeep(path.join(out, 'screens.js'), `export const SKINS = ${JSON.stringify(skins)}\nexport const VIEWS = ${JSON.stringify(VIEWS)}\nexport const SCREENS = ${JSON.stringify(screens, null, 1)}\nexport const DEMO = ${JSON.stringify(demo)}\n`)
 }
 

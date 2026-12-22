@@ -37,6 +37,13 @@ export function sessionsView(raw, now = Date.now()) {
     }))
 }
 
+export const sessionRowOf = r => ({
+  d: { key: r.node, label: r.current ? `${r.label}${WEB_SESSIONS_TEXT.current}` : r.label, self: true, online: true, hidden: false, reportTag: '' },
+  line: r.lastText,
+  label: r.label,
+  current: r.current,
+})
+
 export const plainError = (e, fallback) => {
   const plain = plainChineseError(stripCode(msgOf(e)), fallback)
   return INTERNAL_DETAIL.test(plain) ? fallback : plain

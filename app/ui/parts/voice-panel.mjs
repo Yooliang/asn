@@ -36,8 +36,8 @@ export const VOICE_PANEL_TEXT = Object.freeze({
 export function voiceItems(caps) {
   if (caps?.readAloud !== true) return []
   const out = [
-    { kind: 'voice', key: 'tts_voice', label: VOICE_PANEL_TEXT.voice, token: caps.localSpeech === true ? 'voice-save' : 'prefs.voice' },
-    { kind: 'auto', key: 'tts_auto', label: VOICE_PANEL_TEXT.auto, token: caps.localSpeech === true ? 'voice-save' : 'prefs.voice' },
+    { kind: 'voice', key: 'tts_voice', label: VOICE_PANEL_TEXT.voice, token: caps.shellVoice === true ? 'prefs.voice' : 'voice-save' },
+    { kind: 'auto', key: 'tts_auto', label: VOICE_PANEL_TEXT.auto, token: caps.shellVoice === true ? 'prefs.voice' : 'voice-save' },
   ]
   if (caps.localSpeech === true) {
     out.push({ kind: 'sttLang', key: 'stt_lang', label: VOICE_PANEL_TEXT.sttLang, token: 'voice-save' })
