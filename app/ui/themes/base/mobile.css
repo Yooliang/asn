@@ -74,6 +74,7 @@
 .m-dv-row > .fpm{margin:0 0 0 var(--sp-2)}
 .m-dv-rowinfo > .m-dv-vi{margin-left:var(--sp-3)}
 .m-dv-row > .asn-btn{flex:none;margin:0 var(--sp-3) 0 var(--sp-2)}
+.m-body .m-dv-row > .asn-btn.m-dv-detail{width:auto}
 .m-dv-replace{display:flex;flex-direction:column;gap:var(--sp-2);padding:var(--sp-3);margin-bottom:var(--sp-3);border:1px solid var(--line);border-radius:8px;background:var(--panel)}
 .m-dv-replace-h{margin:0;font-size:1em}
 .m-dv-replace-p,.m-dv-replace-fine{margin:0}
