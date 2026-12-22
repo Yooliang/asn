@@ -175,7 +175,7 @@ export const DEVICE_TEXT = {
   forget: '忘記',
   gripLabel: name => `拖曳調整「${name}」的順序，或按鍵盤的上下鍵`,
   detailLabel: name => `查看「${name}」的詳情`,
-  removedTitle: n => `已移除的設備（${n}）`,
+  removedTitle: n => (n > 0 ? `已移除的設備（${n}）` : '已移除的設備'),
   firstConnected: t => `第一次連線 ${t}`,
   confirmRemove: name => `確定永久移除「${name || '這台設備'}」嗎？它的對話與帳號資料不會被刪除，只是不再顯示。`,
   othersUnreadable: '暫時讀不到其他電腦，請重試。',

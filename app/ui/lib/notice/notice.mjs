@@ -150,7 +150,10 @@ export function noticeChatBody(m) {
   const screen = noticeScreen(m.text)?.screen ?? ''
   return { title: noticeLines(m.text).title, rest: screen ? '' : noticeRest(m.text), screen }
 }
+export const CONTEXT_NOTICE_KEY = 'context_near_full'
+export const CONTEXT_NOTICE_KIND = 'local:context'
 export function noticeCategory(kind) {
+  if (kind === CONTEXT_NOTICE_KIND) return 'handoff'
   if (!isNoticeKind(kind)) return 'other'
   const topic = kind.slice(NOTICE_KIND_PREFIX.length)
   return Object.prototype.hasOwnProperty.call(TOPIC_CAT, topic) ? TOPIC_CAT[topic] : 'other'
