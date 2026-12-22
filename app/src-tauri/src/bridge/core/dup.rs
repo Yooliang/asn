@@ -62,9 +62,6 @@ impl Core {
             }
             return None;
         }
-        if !self.dup_held.contains_key(&m.id) {
-            self.log.line(&format!("id={} to={target}: windows Claude treats as the same name, and this one's messaging address is unreadable or the name matches more than one window, holding", m.id));
-        }
         match dup_session::hold_state(self.dup_held.get(&m.id).copied(), self.now) {
             Hold::Waiting => Some(Some(target.to_string())),
             Hold::Expired => {
@@ -80,11 +77,11 @@ impl Core {
                 let same_name = matched.to_vec();
                 let wins = tokio::task::spawn_blocking(move || po.dup_windows(&same_name)).await.unwrap_or_default();
                 if wins.len() < 2 {
-                    return None; // 名單慢了一步，其實已經剩一個
+                    return None;
                 }
                 self.dup_held.insert(m.id.clone().into(), self.now);
                 let pids: Vec<String> = wins.iter().map(|w| w.pid.to_string()).collect();
-                self.log.line(&format!("id={} to={target}: {} live windows share this name (pids {}), mail held until one is closed", m.id, wins.len(), pids.join(",")));
+                self.log.line(&format!("id={} to={target}: {} live windows share this name (pids {}), and this one's messaging address is unreadable or the name matches more than one window, mail held until one is closed", m.id, wins.len(), pids.join(",")));
                 if !Self::is_system_notice(&o.from_agent) {
                     let text = dup_session::notice_text_for(&DisplayName::new(target), &wins, self.now, mail::is_person_mail(m), by_code.then(|| self.window(Some(first)).map(|w| w.pid)).flatten());
                     self.send_back(o, &text, Some(first), None).await;

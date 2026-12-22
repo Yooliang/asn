@@ -60,7 +60,17 @@ async fn _5903_收件那扇讀不到訊息位址_照舊扣住並說明() {
     assert!(forwards(&h).is_empty(), "{:?}", forwards(&h));
     assert_eq!(held_notes(&h, 7).len(), 1);
     assert!(h.fr.acked().is_empty(), "信留在信箱");
-    assert!(h.core.log.has("messaging address is unreadable or the name matches more than one window, holding"), "扣住的原因進 log");
+    assert!(h.core.log.has("messaging address is unreadable or the name matches more than one window, mail held"), "扣住的原因進 log");
+}
+
+#[tokio::test]
+async fn _5903_名單慢了一步_其實只剩一扇_照名字送出_log_不寫扣住() {
+    let mut h = two([Some(S0), None]).await;
+    std::fs::remove_file(h.sessions.path().join("5020.json")).unwrap();
+    h.fr.put(owner(7, "幫我看一下", "my-partner"));
+    h.core.pull("test", T0).await;
+    assert!(held_notes(&h, 7).is_empty(), "{:?}", held_notes(&h, 7));
+    assert!(!h.core.log.has("mail held"), "沒扣住就不寫扣住");
 }
 
 #[tokio::test]
