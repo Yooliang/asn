@@ -12,11 +12,13 @@ const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
 test('#5657 fsDefinitions 共用出口：--fs-1 到 --fs-4 定義逐一列出、值去空白，範圍外不列', () => {
   assert.deepEqual(fsDefinitions(':root{--fs-1:12px;--fs-2: 14px ;--fs-5:99px;--xfs-1:1px} .a{--fs-3:16px}'), [{ token: '--fs-1', value: '12px' }, { token: '--fs-2', value: '14px' }, { token: '--fs-3', value: '16px' }])
   assert.deepEqual(fsDefinitions('.a{--FS-1:12px}'), [])
+  assert.deepEqual(fsDefinitions('.a--fs-1:hover{color:red}'), [])
   assert.deepEqual(fsDefinitions(''), [])
 })
 
 test('#5657 fsDefinitions 共用出口：註解與字串裡的假定義不算，@property 初始值算', () => {
   assert.deepEqual(fsDefinitions('/* --fs-1:99px; */ .a{content:"--fs-2:99px";--fs-4:18px}'), [{ token: '--fs-4', value: '18px' }])
+  assert.deepEqual(fsDefinitions('/*}--fs-1:9px*/.a{content:"}--fs-2:9px"}'), [])
   assert.deepEqual(fsDefinitions('@property --fs-2 { syntax: "<length>"; inherits: false; initial-value: 14px; } @property --sp-1 { initial-value: 4px; }'), [{ token: '--fs-2', value: '14px' }])
   assert.deepEqual(fsDefinitions('@property --fs-1 { syntax: "<length>"; } :root{--fs-3:16px}'), [{ token: '--fs-3', value: '16px' }, { token: '--fs-1', value: '' }])
 })
