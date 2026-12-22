@@ -7,18 +7,19 @@ import { styleCss } from '../helpers/ui-css.mjs'
 
 const rd = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const panel = rd('ui/lib/settings/settings-panel.mjs')
-const launch = panel.slice(panel.indexOf(`<template v-if="catKey === 'launch'">`), panel.indexOf(`<template v-if="catKey === 'about'">`))
-const pos = s => { const i = launch.indexOf(s); assert.ok(i > 0, `啟動設定頁找不到：${s}`); return i }
+const launch = panel.slice(panel.indexOf('<template #tools="{ vendor }">'), panel.indexOf('<template #claude>'))
+const pos = s => { const i = launch.indexOf(s); assert.ok(i > 0, `進階設定各家的工具那一段找不到：${s}`); return i }
 const security = panel.slice(panel.indexOf('<div v-if="cat === SECURITY_KEY"'), panel.indexOf(`<div v-if="catKey === 'window'"`))
 const secPos = s => { const i = security.indexOf(s); assert.ok(i > 0, `安全性頁找不到：${s}`); return i }
 
-test('#1548 啟動設定頁只剩已安裝的工具；安全限制（#5998）整區搬到安全性頁的「開新夥伴」（#3821 拿掉最下面的進階）', () => {
-  pos('<h3 class="sec-h">已安裝的工具</h3>')
-  assert.equal(launch.includes('安全限制'), false, '啟動設定不再有安全限制那一區')
+test('#1548 工具清單在進階設定各家（#5998 第三片）；安全限制（#5998）整區搬到安全性頁的「開新夥伴」（#3821 拿掉最下面的進階）', () => {
+  pos('<h3 class="sec-h">{{ ADVANCED_TEXT.toolHead }}</h3>')
+  assert.equal(panel.includes("catKey === 'launch'"), false, '啟動設定整類拿掉')
+  assert.equal(launch.includes('安全限制'), false, '工具那一段沒有安全限制')
   assert.ok(secPos(':title="SECURITY_TEXT.launchHead"') < secPos('可以開新夥伴的資料夾'), '資料夾清單在安全性頁的開新夥伴那一段')
 })
 
-test('#1548 各欄位歸對區：CLI 清單在工具、白名單與上限在安全性頁（#5998）、最下面不再有「進階」（#3821）；Claude 外掛與 pi 互通在「進階設定」那一家', () => {
+test('#1548 各欄位歸對區：CLI 清單在進階設定各家、白名單與上限在安全性頁（#5998）、最下面不再有「進階」（#3821）；Claude 外掛與 pi 互通在「進階設定」那一家', () => {
   pos('class="launch-tools"')
   for (const gone of ['aria-label="Claude 外掛"', 'aria-label="pi 與 ASN 互通"', '外掛與互通', '可以開新夥伴的資料夾', 'id="set-note-launch-max"']) assert.equal(launch.includes(gone), false, gone)
   const slot = name => { const from = panel.indexOf(`<template #${name}>`); return panel.slice(from, panel.indexOf('</template>', from)) }
