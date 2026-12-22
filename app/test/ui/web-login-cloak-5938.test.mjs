@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { Window } from 'happy-dom'
 import { mountWebLogin } from '../../ui/pages/list/web-login-mount.mjs'
+import { assertNoEl } from '../helpers/render.mjs'
 
 const css = fs.readFileSync(new URL('../../ui/themes/base/style.css', import.meta.url), 'utf8')
 const rule = css.match(/(#app\[v-cloak\]~\.boot-fail)\{[^}]*animation:boot-fail-show/)
@@ -40,7 +41,7 @@ test('#5938 網頁版沒登入：#app 不再帶 v-cloak，「畫面載入失敗�
   assert.ok(before.querySelector(HINT_SELECTOR), '還沒進登入時，樣式規則選得到提示（沒掛上主畫面就該出提示）')
   const { doc } = await openLoginPage()
   assert.equal(doc.getElementById('app').hasAttribute('v-cloak'), false)
-  assert.equal(doc.querySelector(HINT_SELECTOR), null, '登入卡片已掛上：15 秒後不能再蓋上載入失敗')
+  assertNoEl(doc, HINT_SELECTOR, '登入卡片已掛上：15 秒後不能再蓋上載入失敗')
 })
 
 test('#5938 登入卡片已經掛上時再呼叫一次：不重複掛', async () => {
