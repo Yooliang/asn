@@ -25,7 +25,7 @@ html.toast-page,html.toast-page body{background:transparent}
 .ttab > .red{position:absolute;top:3px;right:6px}
 .ttab > .rtab-count{top:1px;right:2px}
 .guide-back{align-self:flex-start;margin:6px var(--sp-2)}
-.rtab{position:relative;width:30px;height:30px;padding:0;display:grid;place-items:center;cursor:pointer;border-width:1px;border-style:solid;border-radius:var(--radius-1)}
+.rtab{position:relative;flex:none;width:30px;height:30px;padding:0;display:grid;place-items:center;cursor:pointer;border-width:1px;border-style:solid;border-radius:var(--radius-1)}
 .rtab > svg,.rtab > img{width:24px;height:24px}
 .rtab > .red{position:absolute;top:-2px;right:-2px}
 .rtab.empty{opacity:.45}
