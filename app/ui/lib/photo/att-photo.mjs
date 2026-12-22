@@ -9,10 +9,10 @@ export const AttPhoto = {
   name: 'AttPhoto',
   props: {
     p: { type: Object, required: true },
-    state: { type: String, default: 'wait' },      // expired｜ready｜failed｜big｜loading｜wait（photo-inline.mjs 的 inlineState）
-    src: { type: String, default: '' },            // 大圖（ready）或縮圖；沒有就是灰框
-    box: { type: Object, required: true },          // { w, h, known }：單張的框大小
-    cell: { type: Number, default: 0 },             // >0＝方格裡的一格，邊長就是它
+    state: { type: String, default: 'wait' },
+    src: { type: String, default: '' },
+    box: { type: Object, required: true },
+    cell: { type: Number, default: 0 },
     title: { type: String, default: '' },
     bigText: { type: String, default: TEXT.bigBtn },
     canOpen: { type: Boolean, default: true },
