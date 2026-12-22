@@ -47,7 +47,7 @@ import { startCallPoll } from '../../lib/call/call-poll.mjs'
 import { isCallActive } from '../../lib/call/call-session.mjs'
 import { deviceFieldsToSave } from '../../lib/device/device-order.mjs'
 import { dimsToSave } from '../../lib/roster/dims.mjs'
-import { normalizeCfg, shouldAutoSpeak } from '../../lib/voice/voice-prefs.mjs'
+import { keepsVoiceCfg, normalizeCfg, shouldAutoSpeak } from '../../lib/voice/voice-prefs.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
 import {
   SOUNDS, autoAddClaude, autoCheck, browserNotify, chatPins, closeTo, devPrefs, frame, info, me, meStore, notifyPrefs,
@@ -92,7 +92,7 @@ export const callBeats = createCallBeats({ isLocalCall: () => isCallActive() || 
 core.hub.on('asn:call', p => { callBeats.onBeat(p); callTick.value++ })
 if (isWeb) core.hub.on('asn:web-signed-out', () => { void mountWebLogin() })
 startCallPoll({ anyCall: () => callBeats.anyCall(), pull: why => core.pull(why) })
-export const voiceCfg = reactive(normalizeCfg(caps.localSpeech ? await voiceApi.cfgGet().catch(() => null) : null))
+export const voiceCfg = reactive(normalizeCfg(keepsVoiceCfg(caps) ? await voiceApi.cfgGet().catch(() => null) : null))
 core.on('notify', n => {
   const plan = notifyPlan(n, { caps, notifyPrefs: notifyPrefs.value, status: me.status, browserOn: browserNotify.isOn(), tabHidden: pageAway(document) })
   if (plan.sound) SOUNDS[plan.sound]?.()
