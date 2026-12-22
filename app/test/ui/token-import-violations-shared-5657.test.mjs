@@ -8,7 +8,7 @@ import { boundNames, lexJs, makeImportViolations } from '../helpers/js-import-gu
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
 
-test('#5657 makeImportViolations 共用出口：與四支守門原本地定義逐字等價的判定', () => {
+test('#5657 makeImportViolations 共用出口：與三支守門原本地定義逐字等價的判定', () => {
   const exact = "import { boundNames, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'"
   const check = makeImportViolations([exact], ['boundNames', 'makeImportViolations'])
   assert.deepEqual(check(exact + '\nconst x = 1\n'), [])
@@ -33,5 +33,7 @@ test('#5657 已遷三支 radius 守門走共用 makeImportViolations、本地定
     const factoryLine = 'const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)'
     assert.equal(lines.filter(line => line === factoryLine).length, 1, name + ' 要恰有一行工廠定義：' + factoryLine)
     assert.ok(!lines.some(line => /^const importViolations = (?!makeImportViolations\(EXACT_IMPORTS, BANNED_NAMES\)$)/.test(line)), name + ' 不得有本地 importViolations 本體')
+    const restNoFactory = lines.filter(line => line !== importLine && line !== factoryLine).join('\n')
+    assert.ok(!boundNames(lexJs(restNoFactory).tokens).has('importViolations'), name + ' 不得在工廠行之外綁定 importViolations（含內層遮蔽）')
   }
 })
