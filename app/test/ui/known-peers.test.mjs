@@ -65,7 +65,7 @@ test('設定「設備」的詳情頁：「重新認這台」只在被擋下時�
   assert.match(peerPart, /<asn-button state="danger" class="dv-reaccept"[^>]*\$emit\('ask'\)">\{\{ reaccept \}\}/)
   assert.doesNotMatch(panel, /forget\.ask\(curKnown\)/, '詳情沒有常駐的「忘記這台」')
   const read2 = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-  const dl = fs.readFileSync(new URL('../../ui/parts/device-list.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')   // 「已移除的設備」搬進 AsnDeviceList（#1763 C7a）
+  const dl = fs.readFileSync(new URL('../../ui/parts/device-list.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   assert.match(dl, /<summary>\{\{ DEVICE_TEXT\.removedTitle\(removed\.count\) \}\}<\/summary>/)
   assert.match(dl, /<details class="dv-removed" v-if="removed\.count \|\| readError"/)
   const blk = dl.slice(dl.indexOf('<details class="dv-removed"'), dl.indexOf('</details>', dl.indexOf('<details class="dv-removed"')))
