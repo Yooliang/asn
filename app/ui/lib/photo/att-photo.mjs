@@ -15,7 +15,7 @@ export const AttPhoto = {
     cell: { type: Number, default: 0 },             // >0＝方格裡的一格，邊長就是它
     title: { type: String, default: '' },
     bigText: { type: String, default: TEXT.bigBtn },
-    canOpen: { type: Boolean, default: true },      // 沒有 photoApi 就不能點開
+    canOpen: { type: Boolean, default: true },
     texts: { type: Object, default: null },
     retryable: { type: Boolean, default: true },
     sharp: { type: Boolean, default: false },

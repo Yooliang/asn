@@ -35,9 +35,6 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
     })
     const pending = usePanePending({ props, fid, attachAndWait, scrollDown, followTail, tell, untell, busy: photoBusy })
     const { pendingHere, pendAdd, pendDeliver, onPendAct, onPendNoPrev, onPendSize } = pending
-    // 一次選多張（#1497）：依序一張一張處理、送出，顯示「傳送中 2／5…」；一張失敗不影響其他張，送完說明哪幾張沒傳出。
-    // 輸入框裡的字當說明，掛在第一張「送成功」的上面（前面幾張被擋下就往後順延）；一張都沒送成就還給輸入框。
-    // 每一張的大小、格式檢查照原本的規則（attachmentFromFile、Rust 端）
     async function sendFiles(files) {
       const list = [...(files ?? [])].filter(Boolean)
       if (!list.length || photoBusy.value) return
