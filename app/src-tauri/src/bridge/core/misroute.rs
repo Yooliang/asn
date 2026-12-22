@@ -66,8 +66,12 @@ impl Core {
         }
     }
 
-    /// 寄件人收到固定文字的通知（不帶信件內文）。群組訊息、收發室寄來的不通知
     async fn misroute_notify_sender(&mut self, id: &str, expected: &str) {
+        let shown = match self.idx(id) {
+            Some(i) => self.pending[i].target.clone(),
+            None => self.partner_for_target(expected).map(|p| self.shown_of(&p)).unwrap_or_else(|| expected.to_string()),
+        };
+        let shown = if shown.starts_with(super::reply_notices::SOCKET_ADDRESS_PREFIX) { "收件的視窗".to_string() } else { shown };
         let origin = match self.idx(id) {
             Some(i) if self.pending[i].room.is_some() => None,
             Some(i) => Some(Origin::of(&self.pending[i])),
@@ -77,21 +81,29 @@ impl Core {
         if Self::is_system_notice(&o.from_agent) {
             return;
         }
-        // 只寫寄件人自己指定的收件人；實際收到的視窗名可能是這台電腦上別人的，不寫進通知
-        let text = format!("你寄給 {expected} 的信（編號 {id}）曾被誤送到同一台電腦的另一個視窗，可能已被讀取，收發室正在重新轉交給 {expected}。");
+        let text = format!("你寄給 {shown} 的信（編號 {id}）曾被誤送到同一台電腦的另一個視窗，可能已被讀取，收發室正在重新轉交給 {shown}。");
         self.send_back(&o, &text, None, Some(false)).await;
     }
 
-    /// 拿錯信的視窗收到一封固定文字的更正（這封有自己的編號，hook 才放行）
     fn misroute_correct_receiver(&mut self, id: &str, expected: &str, actual: &str) {
-        let wrong = self.partner_at(actual);
-        if wrong.is_none() || wrong == self.partner_at(expected) {
+        let wrong = self.partner_for_target(actual);
+        if wrong.is_none() || wrong == self.partner_for_target(expected) {
             return;
         }
-        self.tell_window(wrong.as_ref(), &format!("（收發室更正）剛才編號 {id} 那封信不是寄給你的，請不要照做，也不要回覆寄件人。"));
+        let text = format!("（收發室更正）剛才編號 {id} 那封信不是寄給你的，請不要照做，也不要回覆寄件人。");
+        match self.window(wrong.as_ref()).map(|w| w.pid) {
+            Some(pid) => self.tell_window_pid(pid, &text),
+            None => self.tell_window(wrong.as_ref(), &text),
+        }
     }
 
-    /// 這個編號是額度扣住中的群組訊息（已從 pending 移除、排在清單裡）：它的轉交結果可能還在路上，編號要留到它真的放行或放棄
+    fn partner_for_target(&self, to: &str) -> Option<PartnerId> {
+        if !to.starts_with(super::reply_notices::SOCKET_ADDRESS_PREFIX) {
+            return self.partner_at(to);
+        }
+        self.roster.iter().filter(|w| w.engine == "claude").find(|w| self.socket_address(w.pid, w.session_id.as_deref()).as_deref() == Some(to)).and_then(|w| w.partner_id.clone())
+    }
+
     fn held_room_id(&self, id: &str) -> bool {
         self.held.items().iter().any(|h| h.held_at > 0 && rooms::room_uuid(&h.room_id, h.seq, &h.member) == id)
     }
