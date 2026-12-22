@@ -28,5 +28,8 @@ test('#5657 已遷四支 font 守門走共用 makeImportViolations、本地定�
     assert.ok(bannedLine && bannedLine.includes("'makeImportViolations'"), name + ' 的 BANNED_NAMES 那行要釘住 makeImportViolations')
     const rest = lines.filter(line => line !== importLine).join('\n')
     assert.ok(!boundNames(lexJs(rest).tokens).has('makeImportViolations'), name + ' 不得在匯入行之外綁定 makeImportViolations')
+    const factoryLine = 'const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)'
+    assert.equal(lines.filter(line => line === factoryLine).length, 1, name + ' 要恰有一行工廠定義：' + factoryLine)
+    assert.ok(!lines.some(line => /^const importViolations = (?!makeImportViolations\(EXACT_IMPORTS, BANNED_NAMES\)$)/.test(line)), name + ' 不得有本地 importViolations 本體')
   }
 })
