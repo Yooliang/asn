@@ -13,7 +13,6 @@ export const modernPageNames = text => OLD_PAGE_NAMES.reduce((s, [oldText, newTe
 export const closedByDevice = reason => `這台設備不開放開新夥伴：${reason}`
 export const CLOUD_CLOSED = '雲端代理不能從這裡開夥伴'
 export const CLOUD_OFFLINE = '雲端代理目前離線'
-/** 沒開放的原因：那台寫的原因 → Linux 的設定方法 → 呼叫端給的一般說法（舊的機器橋沒回報平台就是這個） */
 export function closedReasonOf(machine, fallback) {
   const r = typeof machine?.launch_closed_reason === 'string' ? machine.launch_closed_reason.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').trim().slice(0, 120) : ''
   if (r) return closedByDevice(modernPageNames(r))

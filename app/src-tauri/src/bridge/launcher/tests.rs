@@ -69,13 +69,11 @@ fn 不開放原因_四種分類() {
     let r = build_remote_config(&d.path().join("x.json"), Some(bootstrap(vec![])), vec![], true);
     assert_eq!(r.as_ref().err().map(String::as_str), Some(crate::launch::config::ERR_CWD_ALLOW_EMPTY));
     assert_eq!(closed_reason_of(&r), Some("到那台的 設定 → 安全性，在「可以開新夥伴的資料夾」加上資料夾"));
-    // 白名單空：loader 過了（launcher.json 寫的資料夾不存在），launcher.rs 濾掉後才空
     let gone = d.path().join("gone");
     let f = write_launcher(d.path(), &[&gone], 3);
     let r = build_remote_config(&f, None, vec![], false);
     assert_eq!(r.as_ref().err().map(String::as_str), Some(NO_CWD));
     assert_eq!(closed_reason_of(&r), Some("到那台的 設定 → 安全性，在「可以開新夥伴的資料夾」加上資料夾"));
-    // launcher.json 壞掉：原因不明
     let bad = d.path().join("bad.json");
     std::fs::write(&bad, "{ 壞掉").unwrap();
     let r = build_remote_config(&bad, None, vec![], false);
