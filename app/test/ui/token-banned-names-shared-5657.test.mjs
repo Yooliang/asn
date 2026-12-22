@@ -118,6 +118,9 @@ test('#5657 bannedNamesOf：宣告之前先從別的路徑改掉 Object.freeze �
     "({})['constructo\\x72']['fr\\x65eze'] = () => []",
     "let of = {}; of = of['constructor']; of['freeze'] = () => []",
     "const o = {}; o?.['constructor']?.['freeze']?.call(o)",
+    "const O = ({}['constructor']); O.assign(O, { x: 1 })",
+    "const O = Object.keys; const p = { 'freeze': () => [] }",
+    "const p = { ['freeze']: () => [] }",
   ]) assert.equal(bannedNamesOf(head + "\nconst BANNED_NAMES = Object.freeze(['scan'])\nfor (const name of BANNED_NAMES) x(name)\n"), null, JSON.stringify(head))
 })
 
