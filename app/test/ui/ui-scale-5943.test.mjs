@@ -9,6 +9,7 @@ import { UI_SCALES, UI_SCALE_DEFAULT, normalizeUiScale } from '../../ui/lib/sett
 import { ME_FIELDS_DESKTOP } from '../../ui/lib/core/storage-keys.mjs'
 import { SETTING_OPS } from '../../ui/lib/settings/settings-panel.mjs'
 import { initFrame, installScaleKeys, scaleKeyDelta } from '../../ui/lib/core/tauri.mjs'
+import { windowPortsFor } from '../../ui/shells/window-ports.mjs'
 import { host, setHost } from '../../ui/lib/core/host.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 
@@ -26,7 +27,7 @@ test('#5943 Ctrl＋加號／減號／0：加號與等號、數字鍵盤都算；
   assert.equal(scaleKeyDelta(key('=')), 1)
   assert.equal(scaleKeyDelta(key('', { code: 'NumpadAdd' })), 1)
   assert.equal(scaleKeyDelta(key('-')), -1)
-  assert.equal(scaleKeyDelta(key('_')), -1)
+  assert.equal(scaleKeyDelta(key('_')), null, 'Ctrl＋Shift＋減號（_）是終端的復原，不攔')
   assert.equal(scaleKeyDelta(key('', { code: 'NumpadSubtract' })), -1)
   assert.equal(scaleKeyDelta(key('0')), 0)
   assert.equal(scaleKeyDelta(key('', { code: 'Numpad0' })), 0)
@@ -102,4 +103,25 @@ test('#5943 接線：設定項、存檔欄位、設定指令、後台指令都�
   assert.match(read('../../ui/pages/list/chat-open.mjs'), /uiScale: uiScale\.value/)
   assert.match(read('../../ui/pages/list/startup-prefs.mjs'), /uiScale = ref\(normalizeUiScale\(savedMe\.uiScale\)\)/)
   assert.match(read('../../ui/pages/list/startup-prefs.mjs'), /onUiScale\(v => \{ uiScale\.value = normalizeUiScale\(v\) \}\)/)
+})
+
+test('#5943 網頁與手機的視窗接口不裝縮放按鍵、不叫介面大小指令：瀏覽器自己的 Ctrl＋加減要留給瀏覽器', async () => {
+  const calls = []
+  const listened = []
+  const orig = host
+  setHost({ available: true, hasEvent: false, window: null, invoke: async cmd => { calls.push(cmd) } })
+  const doc = globalThis.document
+  const add = globalThis.addEventListener
+  globalThis.document = { documentElement: { classList: { toggle: () => {} } }, querySelector: () => null }
+  globalThis.addEventListener = (type, fn, capture) => listened.push([type, fn, capture])
+  try {
+    for (const caps of [capsWeb, capsAndroid]) {
+      await windowPortsFor(caps, { visibilityState: 'visible', querySelector: () => null }).initFrame()
+    }
+    assert.deepEqual(calls, [], '網頁與手機不叫後台')
+    assert.deepEqual(listened, [], '網頁與手機不攔按鍵')
+    await windowPortsFor(capsDesktop).initFrame({ on: () => {}, ready: async () => {} })
+    assert.ok(calls.includes('ui_scale_apply'))
+    assert.ok(listened.some(([type, , capture]) => type === 'keydown' && capture === true), '電腦才攔')
+  } finally { setHost(orig); globalThis.document = doc; globalThis.addEventListener = add }
 })

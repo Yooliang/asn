@@ -3,6 +3,7 @@
 use crate::hex_lower::hex_of;
 use crate::nowin::NoWindow;
 use crate::{App, BROWSER_ARGS};
+use crate::settings::ui_scale::{CHAT_MIN, FP_SHOW_MIN, PANEL_MIN};
 use serde::Deserialize;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -210,7 +211,7 @@ pub async fn open_chat(app: AppHandle, frame: State<'_, Frame>, id: String, titl
     let mut b = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App(format!("pages/chat/chat.html?id={}", q(&id)).into()))
         .title(title)
         .inner_size(720.0, 600.0)
-        .min_inner_size(520.0, 440.0)
+        .min_inner_size(CHAT_MIN.0, CHAT_MIN.1)
         .decorations(frame.0.load(Ordering::Relaxed))
         .disable_drag_drop_handler()   // 讓 WebView2 的 HTML5 拖放（分頁排序）能觸發
         .additional_browser_args(BROWSER_ARGS);
@@ -263,7 +264,7 @@ pub fn open_fp_show(app: &AppHandle, id: &str, until_ms: u64) -> Result<String, 
     WebviewWindowBuilder::new(app, &label, WebviewUrl::App(format!("pages/panel/panel.html?kind=fpshow&id={}&until={until_ms}", q(id)).into()))
         .title("核對這台電腦")
         .inner_size(480.0, 540.0)
-        .min_inner_size(360.0, 460.0)
+        .min_inner_size(FP_SHOW_MIN.0, FP_SHOW_MIN.1)
         .decorations(native)
         .always_on_top(true)
         .focused(true)
@@ -307,7 +308,7 @@ pub async fn open_panel(app: AppHandle, frame: State<'_, Frame>, kind: String, t
     let mut b = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App(format!("pages/panel/panel.html?kind={kind}").into()))
         .title(title)
         .inner_size(w, h)
-        .min_inner_size(360.0, 320.0)
+        .min_inner_size(PANEL_MIN.0, PANEL_MIN.1)
         .decorations(frame.0.load(Ordering::Relaxed))
         .disable_drag_drop_handler()
         .additional_browser_args(BROWSER_ARGS);

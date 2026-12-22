@@ -17,12 +17,17 @@ pub fn stepped(cur: u32, delta: i32) -> u32 {
     UI_SCALE_STEPS[(i + delta.signum()).clamp(0, UI_SCALE_STEPS.len() as i32 - 1) as usize]
 }
 
+pub const LIST_MIN: (f64, f64) = (280.0, 420.0);
+pub const CHAT_MIN: (f64, f64) = (520.0, 440.0);
+pub const FP_SHOW_MIN: (f64, f64) = (360.0, 460.0);
+pub const PANEL_MIN: (f64, f64) = (360.0, 320.0);
+
 pub fn design_min(label: &str) -> Option<(f64, f64)> {
     match label {
-        "list" => Some((280.0, 420.0)),
-        l if l.starts_with("chat-") => Some((520.0, 440.0)),
-        l if l.starts_with("panel-fpshow") => Some((360.0, 460.0)),
-        l if l.starts_with("panel-") => Some((360.0, 320.0)),
+        "list" => Some(LIST_MIN),
+        l if l.starts_with("chat-") => Some(CHAT_MIN),
+        l if l.starts_with("panel-fpshow") => Some(FP_SHOW_MIN),
+        l if l.starts_with("panel-") => Some(PANEL_MIN),
         _ => None,
     }
 }
@@ -72,6 +77,13 @@ mod tests {
         assert_eq!(scaled_min("panel-settings", 150), Some((540.0, 480.0)));
         assert_eq!(scaled_min("toast", 150), None);
         assert_eq!(scaled_min("list", 133), Some((280.0, 420.0)), "壞值當 100");
+    }
+
+    #[test]
+    fn 名單視窗的設計下限跟_tauri_conf_一致() {
+        let conf: Value = serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();
+        let list = conf.pointer("/app/windows").and_then(Value::as_array).and_then(|w| w.iter().find(|x| x["label"] == "list")).expect("tauri.conf.json 要有 list 視窗");
+        assert_eq!((list["minWidth"].as_f64(), list["minHeight"].as_f64()), (Some(LIST_MIN.0), Some(LIST_MIN.1)));
     }
 
     #[test]
