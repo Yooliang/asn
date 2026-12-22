@@ -463,7 +463,7 @@ export const makeImportViolations = (exactImports, bannedNames, ownDefs = {}) =>
   const ownTokenIdx = new Set(Object.keys(ownDefs).map(k => filteredTokens.findIndex(token => token.line === ownLineOf(k) && token.kind === 'name' && token.value === k)).filter(idx => idx >= 0))
   const secondBound = boundNames(filteredTokens.filter((_, idx) => !ownTokenIdx.has(idx)))
   let maskedNoOwn = masked
-  for (const k of Object.keys(ownDefs)) maskedNoOwn = maskedNoOwn.replace(ownDefs[k], '')
+  for (const k of Object.keys(ownDefs)) maskedNoOwn = maskedNoOwn.replace(lexJs(ownDefs[k]).masked, '')
   const reassigned = k => new RegExp('(?<![\\w$.])' + k + '\\s*(?:\\+\\+|--|(?:\\*\\*|&&|\\|\\||\\?\\?|[+\\-*/%&|^])?=(?![=>]))|(?<![\\w$.])(?:\\+\\+|--)\\s*' + k + '(?![\\w$])').test(maskedNoOwn)
   for (const name of bannedNames) {
     if (!bound.has(name)) continue

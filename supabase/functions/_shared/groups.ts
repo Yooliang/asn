@@ -9,12 +9,13 @@ type Json = any;
 import { hasControl } from "./control_chars.ts";
 import { NODE_ID_RE as NODE_ID, ROOM_ID_RE as ROOM_ID, UUID_RE as UUID } from "./id_format.ts";
 import { liffOrigins } from "./liff_login.ts";
+import { PARTNER_ID_RE } from "./partner_name.ts";
 import { ASK_CARDS_DEFAULT, CARDS_MAX, EXEC_CARDS_DEFAULT, withCardDefaults } from "./card_quota.ts";
 
 export const GROUP_ACTIONS = new Set([
   "group_create", "group_invite_create", "group_invite_revoke", "group_invite_preview", "group_invite_accept",
   "group_upgrade", "group_leave", "group_ai_add", "group_ai_remove", "group_allow_others",
-  "group_confirm_decide", "group_confirm_list", "group_rename", "group_note_list",
+  "group_confirm_decide", "group_confirm_list", "group_rename", "group_note_list", "group_card_grant",
 ]);
 
 export type Reply = { status: number; body: Json };
@@ -62,6 +63,7 @@ const ERROR_TEXT: Record<string, string> = {
   perm_over_max: "這個權限還沒開放，目前只能給「只看」",
   perm_web_denied: "在網頁上邀請，最高只能給「能問」",
   consent_required: "給「只看」以上的權限，要先勾選同意",
+  cards_over_max: "補完會超過卡片上限，請少補一點",
   internal: "伺服器發生錯誤",
 };
 export const groupErrorText = (code: string) => ERROR_TEXT[code] ?? "操作失敗";
@@ -70,7 +72,7 @@ const STATUS: Record<string, number> = {
   invite_used: 410, invite_expired: 410, invite_revoked: 410, expired: 410,
   id_taken: 409, room_limit: 409, member_limit: 409, already_member: 409, no_account: 409, host_must_transfer: 409,
   already_decided: 409, no_host: 409, not_host: 403, rate_limited: 429, internal: 500,
-  line_invite_off: 409, perm_over_max: 403, perm_web_denied: 403, consent_required: 400,
+  line_invite_off: 409, perm_over_max: 403, perm_web_denied: 403, consent_required: 400, cards_over_max: 409,
 };
 export const groupFail = (code: string): Reply => ({ status: STATUS[code] ?? 400, body: { error: code, detail: groupErrorText(code) } });
 
@@ -187,6 +189,10 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
   const run = async (fn: string, args: Record<string, unknown>, shape?: (d: Json) => Json): Promise<Reply> => {
     const { data, error } = await deps.rpc(fn, args);
     if (error) { console.error(fn, error); return groupFail("internal"); }
+    if (data?.error === "cards_over_max") {
+      const f = groupFail("cards_over_max");
+      return { ...f, body: { ...f.body as Record<string, unknown>, max: data.max, remaining: data.remaining } };
+    }
     if (data?.error) return data.error === "bad_member" ? badMember(data.member) : groupFail(String(data.error));
     for (const t of (data?.bell_topics ?? []) as string[]) await deps.ring(t);
     const out = { ...data };
@@ -306,6 +312,18 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
         ...d,
         ...(Array.isArray(d.notes) ? { notes: d.notes.map((n: Json) => Array.isArray(n?.cards) ? { ...n, cards: n.cards.map((c: Json) => withCardDefaults(c, "ask", "exec")) } : n) } : {}),
       }));
+    }
+    case "group_card_grant": {
+      const r = room(b.room);
+      const n = b.count;
+      if (!r || typeof b.member !== "string" || !b.member.startsWith("~u:") || !UUID.test(b.member.slice(3)) || (b.kind !== "ask" && b.kind !== "exec")) return groupFail("bad_request");
+      if (typeof b.ai !== "string" || !PARTNER_ID_RE.test(b.ai)) return groupFail("bad_request");
+      const set = b.set === true;
+      if (typeof n !== "number" || !Number.isInteger(n) || n < (set ? 0 : 1) || n > CARDS_MAX) return groupFail("bad_request");
+      return await run("asn_relay_group_card_grant", {
+        ...base, p_room: r, p_member: b.member, p_ai_partner: b.ai, p_kind: b.kind, p_count: n, p_max: CARDS_MAX, p_set: set,
+        p_ask_default: ASK_CARDS_DEFAULT, p_exec_default: EXEC_CARDS_DEFAULT,
+      });
     }
   }
   return groupFail("not_found");
