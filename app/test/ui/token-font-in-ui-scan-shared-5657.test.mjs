@@ -13,9 +13,9 @@ test('#5657 inUiScan 共用出口：只略過 vendor/ 前綴，與原本地版�
   assert.deepEqual(['vendor/xterm.js', 'vendor/xterm.css', 'vendor/evil.js', 'vendor/sub/evil.js', 'vendorx/evil.js', 'pages/vendor/evil.js', 'Vendor/evil.js', 'vendor//evil.js', 'vendor.js', 'pages/aero.css'].filter(inUiScan), ['vendorx/evil.js', 'pages/vendor/evil.js', 'Vendor/evil.js', 'vendor.js', 'pages/aero.css'])
 })
 
-test('#5657 已遷二支 font 守門走共用 inUiScan、本地定義不再存在', () => {
-  const names = ['token-font-aero-2105', 'token-font-voice-screen-2105']
-  assert.equal(names.length, 2)
+test('#5657 已遷四支 font 守門走共用 inUiScan、本地定義不再存在', () => {
+  const names = ['token-font-aero-2105', 'token-font-voice-screen-2105', 'token-font-relogin-drawer-2105', 'token-font-skin-common-2105']
+  assert.equal(names.length, 4)
   assert.equal(new Set(names).size, names.length)
   for (const name of names) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
