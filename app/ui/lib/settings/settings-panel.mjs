@@ -180,7 +180,6 @@ export const SettingsPanel = {
     })
     const gripKey = (key, ev) => { if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') { ev.preventDefault(); act('device-move', { node: key, dir: ev.key === 'ArrowUp' ? -1 : 1 }) } }
     const rowLine = d => (d.waiting ? ADD_TEXT.waitingRow : deviceRowLine(d))
-    // 帳號頁：這個帳號可以切到哪幾台（本機的 Claude／Grok 帳號庫，或別台設備回報裡有這個帳號、對方 ASN 在線、可切換、而且它還沒在用的）
     const switchTargets = (vendor, a) => {
       if (vendor !== 'claude' && vendor !== 'grok') return []
       const mail = String(a?.account ?? '').trim().toLowerCase()

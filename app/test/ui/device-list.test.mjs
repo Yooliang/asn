@@ -98,7 +98,6 @@ test('殼的接線字面：電腦取 ATTRS_DESKTOP.layout（split）、手機取
   assert.equal((desk.match(/class="dv-row|dv-removed-row|class="dv-list"/g) || []).length, 0, 'settings-panel 不再有自己刻的設備列樣板')
 })
 
-// ---- 排序（輸入方式的差異：電腦拖放事件、手機指標事件）；行為函式沒動，這裡守「事件有送到、帶對的參數」 ----
 const placeDeskRows = m => m.findAll('li.dv-row[data-dev]').forEach((el, i) => { el.getBoundingClientRect = () => ({ top: i * 100, height: 100 }) })
 test('排序（電腦）：把手聚焦後上下鍵送 device-move（本機不能動）；指標事件 pointerdown → pointermove → pointerup 送 device-reorder', async () => {
   const m = mountDesk()

@@ -1,11 +1,3 @@
-// 「設備列表」共用元件 AsnDeviceList／AsnDeviceRow（#1763 C7a，規格 U9 前半）：電腦設定（lib/settings/settings-panel.mjs 的 devices 頁）與手機設定（m.html 的設備與帳號頁）都用這一組。
-// 只負責畫與發事件：不碰 Tauri、不存任何東西。排序、隱藏、永久移除、忘記、恢復的邏輯一行都沒動，仍在各殼：
-//   電腦＝lib/settings/settings-panel.mjs 的 gripDown／gripMove／gripUp／gripKey／act('device-reorder'｜'device-move'｜'device-restore')、forget.ask；
-//   手機＝m.js 的 gripDown／gripMove／gripUp／gripKey、acctMove、acctRestore、forgetKnown。
-//   排序兩邊都是「把手拖曳（指標事件）＋鍵盤上下鍵」，版面照殼的 data-layout（shells/platform-attrs.mjs）：split＝電腦、stack＝手機。
-//   元件把每個原生事件原封往外送（連同 $event），殼接著呼叫原本的處理函式，所以兩邊的排序效果與搬家前相同。
-// 這一張只搬列表與列（含「已移除的設備」摺疊區）；設備詳情、認得的電腦、改名、QR、忘記的確認屬於 C7b，仍在殼裡。「換新電腦」的取代卡片（dv-replace）也不在這裡。
-// 兩種版面的標籤、順序、字都跟搬家前逐字相同；沿用原本的 class（dv-*、m-dv-*），沒有新增或刪除 CSS。根元素不加任何新 class，也不多包一層（多根），所以版面不受影響。
 import { AsnButton } from '../lib/core/ui-kit.mjs'
 import { FpMark } from '../lib/device/fp-mark.mjs'
 import { DEVICE_TEXT } from '../lib/device/device-order.mjs'
@@ -22,8 +14,8 @@ export const AsnDeviceRow = {
     drag: { type: Object, default: () => ({ key: '', over: '', after: false }) }, // 拖曳中的狀態（殼算：key＝被拖的、over＝停在哪一列上、after＝放在它後面）
     line: { type: String, default: '' },                                       // 第二行（殼傳 deviceRowLine(d)）
     fp: { type: Object, default: null },                                       // 指紋小圖示 { kind, label }；沒有就不畫
-    blocked: { type: Boolean, default: false },                                // 這台被擋下了
-    blockedText: { type: String, default: '' },                                // 「已擋下」的字
+    blocked: { type: Boolean, default: false },
+    blockedText: { type: String, default: '' },
   },
   emits: ['open', 'grip-down', 'grip-move', 'grip-up', 'grip-cancel', 'grip-key'],
   setup(props) {
@@ -66,8 +58,8 @@ export const AsnDeviceList = {
     fpOf: { type: Function, default: () => null },                             // d → { kind, label }｜null
     blockedOf: { type: Function, default: () => false },                       // d → 是否被擋下
     blockedText: { type: String, default: '' },
-    forgetBusy: { type: Boolean, default: false },                             // 「忘記」處理中（殼的 known.busy）
-    forgetNote: { type: String, default: null },                               // 手機版面：有「忘記」那種列時，摺疊區底下的說明（電腦版面沒有這一句）
+    forgetBusy: { type: Boolean, default: false },
+    forgetNote: { type: String, default: null },
   },
   emits: ['open', 'grip-down', 'grip-move', 'grip-up', 'grip-cancel', 'grip-key', 'restore', 'forget'],
   setup(props) {
