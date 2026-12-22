@@ -182,7 +182,7 @@ test('⋯ 選單：打開時重查電腦狀況；選管理項目走名單頁同�
   assert.equal(r.api.opsOpen.value, false)
   r.api.openOps()
   const g = r.api.ops.value.groups[0]
-  assert.ok(g, '情境裡要有群組項目（邀請別人加入）')
+  assert.ok(g, '情境裡要有群組項目（邀請成員）')
   r.api.pickOps({ kind: 'group', key: g.key })
   assert.deepEqual(r.calls.openGroup, [[r.friend.id, g.key]])
   assert.equal(r.api.opsOpen.value, false)

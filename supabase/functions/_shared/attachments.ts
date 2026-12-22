@@ -230,12 +230,14 @@ export async function handleAttachAction(
         if (!isWebpBytes(bytes)) {
           console.error(action, "not_webp");
           await deps.storage.remove([path]);
+          await rejectAttachment(deps, me.id, params.id);
           return err(400, "unsupported_type");
         }
         const meta = webpMetaChunks(bytes);
         if (meta.length) {
           console.error(action, "webp_metadata", meta.join(","));
           await deps.storage.remove([path]);
+          await rejectAttachment(deps, me.id, params.id);
           return err(400, "has_metadata");
         }
       }
@@ -346,4 +348,19 @@ export async function withRoomAttachments(deps: { rpc: Rpc }, room: string, mess
   const by = new Map<number, AttachmentInfo[]>();
   for (const a of data) if (typeof a?.room_seq === "number") by.set(a.room_seq, [...(by.get(a.room_seq) ?? []), publicInfo(a)]);
   return messages.map((m) => (by.has(m?.seq) ? { ...m, attachments: by.get(m.seq) } : m));
+}
+
+export async function rejectAttachment(deps: { rpc: Rpc }, nodeId: string, id: string): Promise<boolean> {
+  try {
+    const { data, error } = await deps.rpc("asn_relay_attach_reject", { p_node: nodeId, p_id: id });
+    if (error) {
+      console.error("attach_reject", rpcMissing(error) ? "rpc_missing" : error);
+      return false;
+    }
+    if (data?.error) console.error("attach_reject", data.error);
+    return !data?.error;
+  } catch (e) {
+    console.error("attach_reject", e);
+    return false;
+  }
 }

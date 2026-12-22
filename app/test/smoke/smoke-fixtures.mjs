@@ -137,13 +137,12 @@ export const CHAT_MSGS_SAMPLE = [
   { id: '00000000-0000-4000-8000-000000000004', dir: 'them', body: '推了，新頭 0531。', created_at: '2026-11-13T01:03:00Z' },
 ]
 
-export const GROUP_ITEMS = ['邀請別人加入', '加我的另一個 AI', '成員與設定']
+export const GROUP_ITEMS = ['邀請成員', '加我的另一個 AI', '成員與設定']
 export const GROUP_ROOM = { id: 'g1', name: '測試群', members: [{ member: 'P~測試機', name: '測試機' }], mine: [{ member: 'P~測試機', unread: 0 }], last_seq: 0, created_at: '2026-10-29T00:00:00Z' }
 export const GROUP_ME = deskMe({ tabs: ['room:g1'] })
-// 群組頂端「N 人離線」（#1460）：現代外觀才有。want＝{ count, names }：按鈕出現、人數、點開列名單、Esc 關閉、點外面關閉；want.none＝不該出現（全員在線，或復古外觀被藏起來）
 export const GROUP_OFFLINE_ROOM = { ...GROUP_ROOM, members: [
   { key: '~u:me', name: '我', member_kind: 'human', kind: 'owner', mine: true },
-  { key: 'P~財務', name: '財務', member_kind: 'ai', kind: 'window', mine: true, engine: 'claude', online: true, partner_id: PID('P', '財務') },   // 自己名下的視窗成員：後台（room_members_view）帶夥伴代號；別人名下的 AI（x:）與真人不帶
+  { key: 'P~財務', name: '財務', member_kind: 'ai', kind: 'window', mine: true, engine: 'claude', online: true, partner_id: PID('P', '財務') },
   { key: 'P~審稿', name: '審稿', member_kind: 'ai', kind: 'window', mine: true, engine: 'gemini', online: false, partner_id: PID('P', '審稿') },
   { key: 'x:r2bbbbbb', name: '報表', member_kind: 'ai', kind: 'ai', mine: false, engine: 'gpt', online: false },
 ] }

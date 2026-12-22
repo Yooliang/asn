@@ -115,10 +115,10 @@ export function aiRowInfo(c) {
   const offline = c?.status === 'offline'
   return { device: String(c?.device ?? ''), offline, offlineText: offline ? STATUS_NOTE.offline : '' }
 }
-// 這位夥伴的一對一對話能不能「邀請別人加入」（要有節點與視窗名，不是群組、不是 ASN 程式本身）
+export const INVITE_MENU_LABEL = '邀請成員'
+export const INVITE_MENU_NOTE = 'ASN 使用者或 LINE 用戶都從這裡邀'
 export const canInviteFrom = f => Boolean(f && !f.room && windowKeyOf(f) && !isAsnWindow(f) && !String(f.id ?? '').startsWith('pending:'))
 
-// ---------- 建群組 ----------
 export function createError(name, picks) {
   const n = String(name ?? '').trim()
   if (!n) return '請先幫群組取個名字。'
