@@ -1,4 +1,3 @@
-// 視窗外框、通知、點自己的大頭貼換照片的純邏輯，以及對應的版面守門（整合分頁無縫、全部視窗都有外框切換）。
 import { NOW_PLAYING_TEXT } from '../../ui/lib/roster/now-playing.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

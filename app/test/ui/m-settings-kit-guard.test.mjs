@@ -25,8 +25,6 @@ const mountedUpdateButtons = () => {
     + count(AsnReleaseLog, { log: [], note: 'x', retry: true, layout: 'stack' })
 }
 
-// 「個人」頁搬進共用元件（#1763 C5）：m.html 裡原本的 1 顆按鈕（登出）現在在 parts/profile-panel.mjs 的手機版面；
-// 大頭貼那兩顆（換大頭貼、改回自動產生）本來就是原生 <button>（m-av-big、m-link），不是共用按鈕，不算。
 const mountedProfileButtons = () => { const m = mountComponent(AsnProfilePanel, { hasUpload: true }); try { return m.findAll('button.asn-btn').length } finally { m.unmount() } }
 
 test('#2105 手機設定頁：切得到那一段，沒有 m-btn、沒有裸 <button class="m-btn">', () => {
@@ -39,7 +37,6 @@ test('#2105 手機設定頁：切得到那一段，沒有 m-btn、沒有裸 <but
 })
 
 test('#2105 手機設定頁：登出與撤銷是危險鈕，其他不是；文字沒被改', () => {
-  // 登出鈕搬進 AsnProfilePanel（#1763 C5）：改成真的掛載看畫出來的鈕是危險鈕、文字是「登出」、按了送 logout、登出中變灰；殼把 doLogout 接給 logout
   const mp = mountComponent(AsnProfilePanel, {})
   try {
     const out = mp.findAll('button.asn-btn')[0]
