@@ -26,9 +26,9 @@ test('#5657 allCornerShapeProps 共用出口：註解與字串內的假宣告、
   assert.deepEqual(allCornerShapeProps(''), [])
 })
 
-test('#5657 radius allCornerShapeProps 已遷兩支守門走共用出口、本地定義不再存在', () => {
-  const migrated = ['token-radius-launch-stage-2105', 'token-radius-voice-screen-2105']
-  assert.equal(migrated.length, 2)
+test('#5657 radius allCornerShapeProps 已遷九支守門走共用出口、本地定義不再存在', () => {
+  const migrated = ['token-radius-about-panel-2105', 'token-radius-kit-2105', 'token-radius-launch-stage-2105', 'token-radius-modern-2105', 'token-radius-relogin-drawer-2105', 'token-radius-skin-common-2105', 'token-radius-style-settings-2105', 'token-radius-style-shell-2105', 'token-radius-voice-screen-2105']
+  assert.equal(migrated.length, 9)
   assert.equal(new Set(migrated).size, migrated.length)
   for (const name of migrated) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')

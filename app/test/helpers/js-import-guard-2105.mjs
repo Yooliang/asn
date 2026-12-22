@@ -483,8 +483,8 @@ export const bannedLineOf = source => {
   const start = maskedLines.slice(0, at[0]).reduce((n, line) => n + line.length + 1, 0), opened = flat.slice(0, start)
   if ((opened.match(/[([{]/g) ?? []).length !== (opened.match(/[)\]}]/g) ?? []).length) return -1
   if (!maskedLines[at[0]].endsWith(';') && /^\s*(?:[.([`+\-*/%?:,=<>&|^!~]|in(?:stanceof)?(?![\w$]))/.test(flat.slice(start + maskedLines[at[0]].length))) return -1
-  const m = /^const BANNED_NAMES = (?:Object\.freeze\()?\[((?:'[A-Za-z_$][\w$]*'(?:, '[A-Za-z_$][\w$]*')*)?)\]\)?;?$/.exec(lines[at[0]])
-  if (!m || maskedLines[at[0]] !== lines[at[0]].replace(/'[^']*'/g, q => "'" + ' '.repeat(q.length - 2) + "'")) return -1
+  const m = /^const BANNED_NAMES = (Object\.freeze\()?\[((?:'[A-Za-z_$][\w$]*'(?:, '[A-Za-z_$][\w$]*')*)?)\](\))?;?$/.exec(lines[at[0]])
+  if (!m || !m[1] !== !m[3] || maskedLines[at[0]] !== lines[at[0]].replace(/'[^']*'/g, q => "'" + ' '.repeat(q.length - 2) + "'")) return -1
   return at[0]
 }
 export const bannedNamesOf = source => {
