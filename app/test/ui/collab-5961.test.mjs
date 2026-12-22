@@ -328,3 +328,13 @@ test('張數上限與搜尋字數上限跟後台同一個數字', async () => {
   assert.equal(Number(/export const CARDS_MAX = (\d+);/.exec(edge('card_quota.ts'))?.[1]), CARD_MAX)
   assert.equal(Number(/export const CARD_FIND_MAX = (\d+);/.exec(edge('groups.ts'))?.[1]), CARD_FIND_MAX)
 })
+
+test('協作頁打的每個動作，電腦版與手機的 Rust 那層都放行（不放行時協作頁一打開就讀不到清單）', async () => {
+  const fs = await import('node:fs')
+  const read = rel => fs.readFileSync(new URL(rel, import.meta.url), 'utf8')
+  const used = [...read('../../ui/lib/rooms/collab.mjs').matchAll(/api\.act\('(group_[a-z_]+)'/g)].map(m => m[1])
+  assert.deepEqual([...new Set(used)].sort(), ['group_card_default_set', 'group_card_empty_list', 'group_card_find', 'group_card_grant'])
+  const block = /pub const GROUP_ACTIONS: \[&str; \d+\] = \[([\s\S]*?)\];/.exec(read('../../src-tauri/src/relay/builders.rs'))?.[1] ?? ''
+  const rust = [...block.matchAll(/"([a-z_]+)"/g)].map(m => m[1])
+  for (const a of used) assert.ok(rust.includes(a), `${a} 沒有在 Rust 的 GROUP_ACTIONS`)
+})
