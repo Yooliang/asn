@@ -83,7 +83,7 @@ mod tests {
         body["platforms"].as_object_mut().unwrap().remove(LINUX_KEY);
         assert!(body["platforms"]["windows-x86_64"].is_object());
         assert_eq!(parse_feed(&body), Some(json!({ "version": "0.4.3", "linux": false })));
-        body["platforms"][LINUX_KEY] = json!({ "signature": "s", "url": "https://myasn.app/update/ASN_0.4.3_amd64.AppImage" });
+        body["platforms"][LINUX_KEY] = json!({ "signature": "s", "url": "https://myasn.app/update/app_0.4.3_amd64.AppImage" });
         assert_eq!(parse_feed(&body), Some(json!({ "version": "0.4.3", "linux": true })));
         body["platforms"][LINUX_KEY] = json!("不是物件");
         assert_eq!(parse_feed(&body), Some(json!({ "version": "0.4.3", "linux": false })));
