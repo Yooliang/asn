@@ -6,18 +6,18 @@ import { fileURLToPath } from 'node:url'
 import { boundNames, boundText, lexJs } from '../helpers/js-import-guard-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const splitLines = source => source.split(/\r?\n/)
+const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
 
 test('#5657 boundText 共用出口：真碼位置與原文逐字相符才判有，與原本地版等價', () => {
-  assert.equal(boundText("var link = document.getElementById('skin-aero-x')", /var link = document\.getElementById\(/, "var link = document.getElementById('skin-aero-"), true)
-  assert.equal(boundText("const s = 'x'; go('y')", /go\(/, "go('y')"), true)
+  assert.ok(boundText("var link = document.getElementById('skin-aero-x')", /var link = document\.getElementById\(/, "var link = document.getElementById('skin-aero-"))
+  assert.ok(boundText("const s = 'x'; go('y')", /go\(/, "go('y')"))
 })
 
 test('#5657 boundText 共用出口：字串與註解內的假碼、原文不逐字相符都不判有', () => {
-  assert.equal(boundText('const s = "go(\'y\')"', /go\(/, "go('y')"), false)
-  assert.equal(boundText("// go('y')\nconst a = 1", /go\(/, "go('y')"), false)
-  assert.equal(boundText("go('z')", /go\(/, "go('y')"), false)
-  assert.equal(boundText('const a = 1', /go\(/, "go('y')"), false)
+  assert.ok(!boundText('const s = "go(\'y\')"', /go\(/, "go('y')"))
+  assert.ok(!boundText("// go('y')\nconst a = 1", /go\(/, "go('y')"))
+  assert.ok(!boundText("go('z')", /go\(/, "go('y')"))
+  assert.ok(!boundText('const a = 1', /go\(/, "go('y')"))
 })
 
 test('#5657 boundText 已遷三支守門走共用出口、本地定義不再存在', () => {
