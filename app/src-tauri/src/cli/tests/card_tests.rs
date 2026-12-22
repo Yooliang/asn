@@ -111,6 +111,7 @@ fn 後台沒回剩幾張_當作後端錯誤_不假裝成功() {
     for bad in [json!({}), json!({"remaining": "2"}), json!({"remaining": -1}), json!(null)] {
         let e = success_line("ask", &bad).unwrap_err();
         assert_eq!(e.code, 4, "{bad}");
+        assert!(e.msg.contains("同一個 --seq 再扣一次") && !e.msg.contains("room-read"), "{bad}：{}", e.msg);
     }
     assert_eq!((card_label("ask"), card_label("exec")), ("詢問卡", "執行卡"));
 }

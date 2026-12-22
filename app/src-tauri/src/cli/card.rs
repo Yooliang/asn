@@ -65,7 +65,7 @@ pub fn success_line(kind: &str, res: &Value) -> R<String> {
         return Ok("問的人是你的主人，不用扣卡".to_string());
     }
     let Some(left) = res.get("remaining").and_then(Value::as_u64) else {
-        return Err(Fail::new(4, "後台沒有回剩幾張卡，不確定有沒有扣成功；先用 asn room --room-read 看群組裡有沒有「用了 1 張」那一行"));
+        return Err(Fail::new(4, "後台沒有回剩幾張卡，不確定有沒有扣成功；請稍後用同一個 --seq 再扣一次（同一則同一種卡只會扣一次，重送沒有害處）"));
     };
     if res.get("repeat").and_then(Value::as_bool) == Some(true) {
         return Ok(format!("這一則已經扣過了，{}剩 {left} 張", card_label(kind)));
