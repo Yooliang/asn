@@ -31,14 +31,19 @@ test('#6085 手機的叫醒順序那一行：平常用 visibility 藏著、照�
   assert.doesNotMatch(touch, /\.msg\.act-on \.m-act\{[^}]*display:/, '點選時不再改 display')
 })
 
-test('#6085 手機跟電腦同一個高度：電腦那邊這一行一直是 18px 的 flex，手機只改看不看得到', () => {
-  const desk = css.slice(css.indexOf('.m-act{'), css.indexOf('}', css.indexOf('.m-act{')))
+test('#6085 手機跟電腦同一個高度：電腦那邊這一行一直是 18px 的 flex，手機那段碰到這一行的規則只准改看不看得到、點不點得到', () => {
+  const desk = css.slice(css.indexOf('\n.m-act{') + 1, css.indexOf('}', css.indexOf('\n.m-act{')))
   assert.match(desk, /display:flex/)
   assert.match(desk, /height:18px/)
-  assert.doesNotMatch(touch, /\.m-act\{[^}]*height:/)
+  const rules = [...touch.matchAll(/([^{}]*\.m-act[^{}]*)\{([^}]*)\}/g)]
+  assert.equal(rules.length, 2, '手機那段碰到這一行的規則是平常與點選兩條')
+  for (const [, sel, body] of rules) {
+    const props = body.split(';').filter(Boolean).map(d => d.slice(0, d.indexOf(':')).trim())
+    for (const p of props) assert.ok(['visibility', 'opacity', 'pointer-events'].includes(p), `${sel.trim()} 改了 ${p}：會改到高度或位置，點選時就會推動對話串`)
+  }
 })
 
-test('#6085 點有叫醒對象的那一則：對話串節點數與叫醒那一行的數量不變，再點一次收起', async t => {
+test('#6085 叫醒那一行跟著有沒有叫醒對象長出來，點選只切換 act-on、不另外插進節點，再點一次收起', async t => {
   const m = mountComponent(ChatPane, { friend, log: LOG, skin: 'aero', noBar: true })
   t.after(() => m.unmount())
   const count = () => ({ kids: m.find('.msgs').children.length, acts: m.findAll('.msgs .m-act').length })
