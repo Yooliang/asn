@@ -54,7 +54,7 @@ begin
   v_ru := (select t.owner_user from relay.tenants t where t.id = relay.member_tenant(v_key, v_rt));
   if v_ru is null or not exists (
     select 1 from relay.room_members rm
-    where rm.room_id = p_room and rm.member = v_from and rm.left_at is null and rm.invited_by = v_ru
+    where rm.room_id = p_room and rm.member = v_from and rm.left_at is null and public.asn_user_owns_node(rm.invited_by, p_node)
   ) then
     return jsonb_build_object('error', 'forbidden');
   end if;
