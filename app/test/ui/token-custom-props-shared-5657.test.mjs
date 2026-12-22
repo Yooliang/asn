@@ -22,6 +22,8 @@ test('#5657 customProps 共用出口：@property initial-value 也算定義、�
 })
 
 test('#5657 customProps 共用出口：註解與字串裡的假定義不列、跳脫變數名認得出', () => {
+  assert.deepEqual([...customProps('.a--pad:hover{color:red}').entries()], [])
+  assert.deepEqual([...customProps('/*}--pad:9px*/.a{content:"}--gap:9px"}').entries()], [])
   assert.deepEqual([...customProps('/* .a{--pad:8px} */ .b{content:"--gap:9px";--real:2px}').entries()], [['--real', ['2px']]])
   assert.deepEqual([...customProps(String.raw`.a{--p\61 d:8px;--Pad:4px}`).entries()], [['--pad', ['8px']], ['--Pad', ['4px']]])
 })
