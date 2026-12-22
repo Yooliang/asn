@@ -1343,15 +1343,6 @@
    "test": "test/ui/dialog-shell.test.mjs"
   },
   {
-   "key": "title|ui/pages/list/list.html|<span class=\"asn-new\" title=\"這台的 ASN 不是最新版\">",
-   "kind": "title",
-   "file": "ui/pages/list/list.html",
-   "anchor": "<span class=\"asn-new\" title=\"這台的 ASN 不是最新版\">",
-   "status": "待補",
-   "note": "可見標籤的補充說明只在 title，觸控看不到（#3184）",
-   "test": "test/ui/touch-inventory-3184.test.mjs"
-  },
-  {
    "key": "title|ui/pages/list/list.html|<span class=\"asn-upd\" title=\"remoteBtn(g.node).title\">",
    "kind": "title",
    "file": "ui/pages/list/list.html",

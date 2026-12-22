@@ -118,7 +118,7 @@
             <button class="rooms-retry" type="button" v-if="paneOnly !== '' && hub.st.err" @click="refreshRooms()">重試</button>
             <div v-for="g in partnerGroups" :key="g.key" :class="{ 'g-plain': g.kind === 'none' }">
               <asn-group-head v-if="g.kind !== 'none'" :heading="groupHeading(g)" :collapsed="!!collapsed[g.key]" @toggle="collapsed[g.key] = !collapsed[g.key]" v-bind="groupHeadPressOf(g)">
-                <template v-if="g.kind === 'device' && asnBadge(g.node)"><span class="dot asn-dot" :class="'st-' + asnBadge(g.node).status" :aria-label="asnBadge(g.node).tip"></span><span class="asn-new" v-if="behindLatest(g.node)" title="這台的 ASN 不是最新版">有新版</span><span class="asn-upd" :class="'tone-' + remoteBtn(g.node).tone" role="button" tabindex="0" v-if="remoteBtn(g.node)" :aria-disabled="remoteBtn(g.node).busy" :title="remoteBtn(g.node).title" @click.stop="requestRemoteUpdate(g.node)" @keydown.enter.stop.prevent="requestRemoteUpdate(g.node)" @keydown.space.stop.prevent="requestRemoteUpdate(g.node)">{{ remoteBtn(g.node).label }}</span></template>
+                <template v-if="g.kind === 'device' && remoteBtn(g.node)"><span class="asn-upd" :class="'tone-' + remoteBtn(g.node).tone" role="button" tabindex="0":aria-disabled="remoteBtn(g.node).busy" :title="remoteBtn(g.node).title" @click.stop="requestRemoteUpdate(g.node)" @keydown.enter.stop.prevent="requestRemoteUpdate(g.node)" @keydown.space.stop.prevent="requestRemoteUpdate(g.node)">{{ remoteBtn(g.node).label }}</span></template>
               </asn-group-head>
               <ul v-show="!collapsed[g.key]">
                 <li v-for="c in g.items" :key="c.id" v-bind="listRowPressOf(c.roomRow ? { room: c.roomRow } : { friend: c })">
