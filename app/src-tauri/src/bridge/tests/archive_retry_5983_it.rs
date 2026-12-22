@@ -41,3 +41,18 @@ fn _5983_守門_查到或查不到都告訴開機接回不用再等_查到的先
     let err = tick.split("Err(e) =>").nth(1).unwrap().to_string();
     assert!(err.contains("known::note_archive_checked()"), "查不到（離線、後台出錯）：開機接回不等，照存檔接回：{err}");
 }
+
+#[tokio::test]
+async fn _5983_電腦關機超過七天_認得的列過期了_工作者的固定編號還拿去問後台封存() {
+    let mut h = harness(&[("T-丙", "idle")]).await;
+    let key = crate::bridge::engines::acp_config::WorkerKey::new("k-acp").unwrap();
+    let sealed = crate::bridge::known::test_id("關機前的內建通道工作者");
+    let mut k = Known::default();
+    k.note_acp_workers([(key.clone(), sealed.clone())], T0 - 8 * 24 * 3_600_000);
+    k.save_if_dirty(&h.work.path().join(KNOWN_FILE), T0 - 8 * 24 * 3_600_000).unwrap();
+    h.core = new_core(&h.fr, h.work.path(), h.sessions.path(), h.sink.clone(), T0);
+    h.core.cfg.archive_sync = true;
+    h.fr.st.lock().unwrap().list_resp = Some(json!({"members": [{"id": h.core.cfg.node.clone(), "archived_keys": [sealed.to_string()]}]}));
+    h.core.archive_tick(T0 + 1_000).await;
+    assert_eq!(crate::bridge::known::archived_workers_in(h.work.path()).unwrap(), [key].into(), "手機封存的這位，開 ASN 時不建回");
+}

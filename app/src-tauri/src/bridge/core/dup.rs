@@ -22,10 +22,31 @@ impl Core {
         matched.iter().filter(|&id| self.engine_of(Some(id)) == "claude").count()
     }
 
-    pub(super) async fn dup_gate(&mut self, m: &Mail, at: (&PartnerId, &[PartnerId]), o: &Origin, by_code: bool) -> Option<Option<String>> {
+    pub(super) fn claude_same_address(&self, first: &PartnerId, asn_matched: &[PartnerId], by_code: bool) -> Option<String> {
+        if self.engine_of(Some(first)) != "claude" || self.is_respond(Some(first)) {
+            return None;
+        }
+        let one_window = self.roster.iter().filter(|w| w.partner_id.as_ref() == Some(first)).count() == 1;
+        if !one_window || (!by_code && self.claude_count(asn_matched) != 1) {
+            return None;
+        }
+        if self.claude_count(&self.claude_same_group(first, asn_matched)) < 2 {
+            return None;
+        }
+        let w = self.window(Some(first))?;
+        self.socket_address(w.pid, w.session_id.as_deref())
+    }
+
+    pub(super) async fn dup_gate(&mut self, m: &Mail, at: (&PartnerId, &[PartnerId]), o: &Origin, by_code: bool, direct: bool) -> Option<Option<String>> {
         let po = self.partner_ops.clone()?;
         let (first, matched) = at;
         if self.engine_of(Some(first)) != "claude" || self.is_respond(Some(first)) {
+            return None;
+        }
+        if direct && slash::parse(m).filter(|c| c.command == dup_session::CLOSE_CMD).is_none() {
+            if self.dup_held.remove(&m.id).is_some() {
+                self.log.line(&format!("id={} to={}: the window's messaging address is readable now, delivering held mail", m.id, self.shown_of(first)));
+            }
             return None;
         }
         let group = self.claude_same_group(first, matched);
@@ -56,11 +77,11 @@ impl Core {
                 let same_name = matched.to_vec();
                 let wins = tokio::task::spawn_blocking(move || po.dup_windows(&same_name)).await.unwrap_or_default();
                 if wins.len() < 2 {
-                    return None; // 名單慢了一步，其實已經剩一個
+                    return None;
                 }
                 self.dup_held.insert(m.id.clone().into(), self.now);
                 let pids: Vec<String> = wins.iter().map(|w| w.pid.to_string()).collect();
-                self.log.line(&format!("id={} to={target}: {} live windows share this name (pids {}), mail held until one is closed", m.id, wins.len(), pids.join(",")));
+                self.log.line(&format!("id={} to={target}: {} live windows share this name (pids {}), and this one's messaging address is unreadable or the name matches more than one window, mail held until one is closed", m.id, wins.len(), pids.join(",")));
                 if !Self::is_system_notice(&o.from_agent) {
                     let text = dup_session::notice_text_for(&DisplayName::new(target), &wins, self.now, mail::is_person_mail(m), by_code.then(|| self.window(Some(first)).map(|w| w.pid)).flatten());
                     self.send_back(o, &text, Some(first), None).await;
