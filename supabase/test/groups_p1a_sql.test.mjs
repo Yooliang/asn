@@ -545,7 +545,7 @@ test('還原驗證：拿掉 trust 重算 → 跨租戶的 trust 測試要變紅'
     const a = `case when s.trust = 'owner' and relay.member_tenant(s.from_member, v_rt) is not distinct from v_reader then 'owner' else 'member' end`
     assert.ok(s.includes(a), '找不到 trust 重算運算式'); return s.replace(a, 's.trust')
   }
-  const db = await boot({ mutate: { [M_ROOMS]: cut, '20261024140000_reply_quote.sql': cut, '20261024150000_wake_info.sql': cut, '20261024160000_member_device_label.sql': cut, '20261024190000_group_read_receipts.sql': cut, '20261024210000_group_read_wakes.sql': cut, '20261221930000_room_member_perm_read.sql': cut } })
+  const db = await boot({ mutate: { [M_ROOMS]: cut, '20261024140000_reply_quote.sql': cut, '20261024150000_wake_info.sql': cut, '20261024160000_member_device_label.sql': cut, '20261024190000_group_read_receipts.sql': cut, '20261024210000_group_read_wakes.sql': cut, '20261221930000_room_member_perm_read.sql': cut, '20261222120000_card_read.sql': cut } })
   const room = await twoTenantRoom(db)
   await post(db, { node: Q2, room, signed: U2, body: '財務員的話' })
   const m = (await readAs(db, { node: W1, agent: '財務', room })).messages.find(x => x.body === '財務員的話')
@@ -568,7 +568,7 @@ test('還原驗證：拿掉一次性 → 同一個邀請能被第二個人接受
     const a = `if i.used_at is not null then return jsonb_build_object('error', 'invite_used'); end if;\n  if i.expires_at <= now() then return jsonb_build_object('error', 'invite_expired'); end if;\n  if i.created_by_user = p_user`
     assert.ok(s.includes(a)); return s.replace(a, `if i.expires_at <= now() then return jsonb_build_object('error', 'invite_expired'); end if;\n  if i.created_by_user = p_user`)
   }
-  const db = await boot({ mutate: { [M_ACTIONS]: cut, '20261208235500_group_cap_all_paths.sql': cut, '20261221920000_invite_perm.sql': cut, '20261221940000_invite_rejoin.sql': cut } })
+  const db = await boot({ mutate: { [M_ACTIONS]: cut, '20261208235500_group_cap_all_paths.sql': cut, '20261221920000_invite_perm.sql': cut, '20261221940000_invite_rejoin.sql': cut, '20261222100000_invite_cards.sql': cut } })
   await seedConversation(db, 4)
   const inv = await invite(db, {})
   assert.ok((await accept(db, inv.h)).room_id)

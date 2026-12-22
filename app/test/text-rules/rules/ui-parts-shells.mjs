@@ -65,7 +65,8 @@ export default {
   ],
   'app/ui/parts/device-list.mjs': [
     { op: 'notMatch', pat: /asn-device-(list|row)["' ]*class|class="asn-device/, why: '元件只畫與發事件：沒有 invoke、儲存、剪貼簿、v-html、行內樣式 px；沒有寫死的 CSS；不新增 class', from: 'device-list.test.mjs:255', msg: '根元素不加新 class（沒有 CSS 要配）', lf: true },
-    { op: 'match', pat: /v-if="removed\.count"/, why: 'm.html：設備列只有一顆「詳情」（沒有上移、下移、帳號）；有認得紀錄的電腦標指紋圖示', from: 'mobile-known-peers.test.mjs:252', lf: true },
+    { op: 'match', pat: /<details class="dv-removed" v-if="removed\.count \|\| readError"/, why: 'm.html：設備列只有一顆「詳情」（沒有上移、下移、帳號）；有認得紀錄的電腦標指紋圖示', from: 'mobile-known-peers.test.mjs:252', lf: true },
+    { op: 'match', pat: /<details class="m-dv-removed" v-if="removed\.count \|\| readError"/, why: 'm.html：設備列只有一顆「詳情」（沒有上移、下移、帳號）；有認得紀錄的電腦標指紋圖示', from: 'mobile-known-peers.test.mjs:252', lf: true },
   ],
   'app/ui/parts/known-peers.mjs': [
     { op: 'match', pat: /<asn-button state="danger" class="dv-reaccept"[^>]*@click="\$emit\('ask'\)">\{\{ reaccept \}\}/, why: '電腦：按「重新認這台」先問，確認句寫明會發生什麼；確認才送 known-forget（行為同原本的忘記），取消不送', from: 'device-detail-1860c.test.mjs:131', msg: '危險鈕', lf: true },

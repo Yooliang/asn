@@ -130,7 +130,7 @@ test('#3186 h3：四選一開著時按返回鍵只收浮層，人還在原本那
   const t = rig()
   try {
     const h = fakeApi()
-    const pv = useNarrowPeerVerify({ isPhone: true, reactive, watch: globalThis.Vue.watch, panel: () => null, sheetNav: t.sheetNav, api: h.api })
+    const pv = useNarrowPeerVerify({ reactive, watch: globalThis.Vue.watch, panel: () => null, sheetNav: t.sheetNav, api: h.api })
     t.back.enter()
     const base = t.depth()
     pv.onRemoteStarted({ node: 'W', confirmed: false, machine: '工作機' })
@@ -146,9 +146,11 @@ test('#3186 h3：四選一開著時按返回鍵只收浮層，人還在原本那
 test('#4291 第 3 項：清單頁只在手機建這份流程，並把浮層、提示條、設備詳情與終端開始／結束都接上', async () => {
   const watched = []
   const watch = (src, fn) => watched.push([src, fn])
-  assert.equal(useNarrowPeerVerify({ isPhone: false, reactive: x => x, watch, panel: () => null }), null)
+  assert.equal(useNarrowPeerVerify({ reactive: x => x, watch, panel: () => null }), null)
+  assert.equal(useNarrowPeerVerify({ api: null, reactive: x => x, watch, panel: () => null }), null)
+  assert.equal(watched.length, 0)
   const h = fakeApi()
-  const pv = useNarrowPeerVerify({ isPhone: true, reactive: x => x, watch, panel: () => ({ catKey: 'devices', dev: 'W' }), api: h.api })
+  const pv = useNarrowPeerVerify({ reactive: x => x, watch, panel: () => ({ catKey: 'devices', dev: 'W' }), api: h.api })
   await settle()
   assert.deepEqual(h.names(), ['list'])
   assert.equal(watched.length, 2)
@@ -160,7 +162,7 @@ test('#4291 第 3 項：清單頁只在手機建這份流程，並把浮層、�
   assert.match(html, /<asn-status v-if="peerVerify && peerVerify\.chatNote\(\)" kind="fail" :text="peerVerify\.chatNote\(\)"><\/asn-status>/)
   assert.match(html, /<chat-pane v-for="t in mergedTabs"[^>]*@remote-started="r => peerVerify && peerVerify\.onRemoteStarted\(r\)" @remote-ended="peerVerify && peerVerify\.onRemoteEnded\(\)"/)
   const js = read('ui/pages/list/list.js')
-  assert.match(js, /const peerVerify = useNarrowPeerVerify\(\{ isPhone, reactive, watch, panel: \(\) => peerVerifyPanel\(\{[^}]*narrowPanel: narrowSet\.panel \}\), sheetNav: \{ nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate \} \}\)/)
+  assert.match(js, /const peerVerify = useNarrowPeerVerify\(\{ api: narrowPeerVerifyApi, reactive, watch, panel: \(\) => peerVerifyPanel\(\{[^}]*narrowPanel: narrowSet\.panel \}\), sheetNav: \{ nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate \} \}\)/)
   assert.match(js, /app\.component\('AsnPeerVerify', AsnPeerVerify\)/)
   assert.ok(pv)
 })

@@ -7,7 +7,7 @@ import { styleCss } from '../helpers/ui-css.mjs'
 
 const rd = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const panel = rd('ui/lib/settings/settings-panel.mjs')
-const launch = panel.slice(panel.indexOf(`<template v-if="catKey === 'launch'">`), panel.indexOf(`<template v-if="catKey === 'usage'">`))
+const launch = panel.slice(panel.indexOf(`<template v-if="catKey === 'launch'">`), panel.indexOf(`<template v-if="catKey === 'about'">`))
 const pos = s => { const i = launch.indexOf(s); assert.ok(i > 0, `啟動設定頁找不到：${s}`); return i }
 const security = panel.slice(panel.indexOf('<div v-if="cat === SECURITY_KEY"'), panel.indexOf(`<div v-if="catKey === 'window'"`))
 const secPos = s => { const i = security.indexOf(s); assert.ok(i > 0, `安全性頁找不到：${s}`); return i }

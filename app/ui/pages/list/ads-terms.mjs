@@ -1,4 +1,4 @@
-import { ADS, normalizeTab, pickAds } from '../../lib/roster/tabs.mjs'
+import { ADS, DEVICE_TAB_MAX, normalizeTab, pickAds } from '../../lib/roster/tabs.mjs'
 import { pageTabs, rosterPick } from '../../lib/roster/dims.mjs'
 import { closeChatTab, openChatTab } from '../../lib/roster/ctabs.mjs'
 import {
@@ -179,7 +179,8 @@ export function partnerAct(a) {
 
 export const setTabDim = v => Object.assign(dims, rosterPick(dims, 'tabDim', v, { skin: skin.value }))
 export const selfDeviceName = computed(() => deviceNameOf(info.node, { nodeNames: nodeNames.value, friends: friends.value, fallback: info.window_name }) || info.window_name)
-export const pages = computed(() => pageTabs(friendsAct.value, dims.tabDim, { selfNode: info.node, selfName: selfDeviceName.value, nodeNames: nodeNames.value, nodeOrder: nodeOrder.value, deviceOrder: devPrefs.deviceOrder, shown: devPrefs.deviceShown, removed: devPrefs.deviceRemoved, cloudOnline: cloudOnline.value, hideEmptySelf: hidesOwnTab() }))
+export const railMax = ref(DEVICE_TAB_MAX)
+export const pages = computed(() => pageTabs(friendsAct.value, dims.tabDim, { selfNode: info.node, selfName: selfDeviceName.value, nodeNames: nodeNames.value, nodeOrder: nodeOrder.value, deviceOrder: devPrefs.deviceOrder, shown: devPrefs.deviceShown, removed: devPrefs.deviceRemoved, cloudOnline: cloudOnline.value, max: railMax.value, hideEmptySelf: hidesOwnTab() }))
 
 const startTab = info.shot ? normalizeTab(savedMe.shotTab) : ''
 export const shotTab = ref(startTab || (dims.tabDim === 'device' ? info.node : ''))

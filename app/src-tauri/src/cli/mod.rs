@@ -16,6 +16,8 @@ mod gemini_quota_cmd;
 pub(crate) mod env;
 mod forward_gate_cmd;
 mod recv;
+mod card;
+mod card_request;
 mod confirm;
 mod room;
 mod secret;
@@ -81,6 +83,8 @@ const TOP_USAGE: &str = "用法：
   asn room   --rooms | --room-read <群組id|群組名> [--last N | --since SEQ] [--json]
   asn room   confirm-request --room <群組id|群組名> --kind <類別> --summary \"<一句話>\"   （危險操作前請主持人確認）
   asn room   confirm-status <id> [--peek]
+  asn room   card-use --room <群組id|群組名> --seq <訊息序號> --kind ask|exec   （AI 扣邀請你的人帶來的受邀者的詢問卡或執行卡）
+  asn room   card-request --room <群組id|群組名> --seq <訊息序號> --summary \"<一句話>\"   （要動手前請對方送出執行卡）
   asn attach --id <附件編號> [--out <路徑>]
   asn avatar set --file <圖> / clear   （夥伴換自己的頭像：png／jpg／webp 會在本機裁成正方形、縮成 96×96；只能改呼叫者自己，每小時 5 次）
   asn inbox   [--all | --json | --done <信件id> ...]   （收件匣模式：讀 asn-bridge run --inbox 存下的信、標記已處理）

@@ -15,7 +15,6 @@ export const CAT_NEEDS = Object.freeze({
   'cat.notices': [],
   'cat.window': ['tray', 'desktopWindow'],
   'cat.launch': ['hostAgents'],
-  'cat.usage': ['claudeLocalLogs'],
   'cat.update': [],
   'cat.about': [],
 })
@@ -63,14 +62,12 @@ export const ITEM_NEEDS = build(
   group(['quotaReader'], 'quota-refresh', 'file.quota-readers.extra_claude_refresh'),
   group(['quotaReader'], 'quota-mm-add', 'quota-mm-remove', 'file.quota-readers.minimax'),
   group(['quotaReader'], 'quota-share', 'quota-unshare', 'quota-copy', 'quota-close', 'quota-cancel'),
-  // 三之一、進階設定（這一節的橋設定與 pi 互通，需求列在下面各自原本的組）
   group([], 'open-setting'),
   group([], 'app.other-account-auto'),
-  // 四、雲端代理
   group([], 'app.cloud-agent'),
-  // 五、外觀
   group([], 'skin', 'prefs.skin', 'file.me.skin', 'file.local.asnSkin'),
   group(['desktopWindow'], 'frame', 'file.me.frame'),
+  group(['desktopWindow'], 'uiScale', 'file.me.uiScale'),
   group(['desktopWindow'], 'mode', 'file.me.winMode'),
   group([], 'dpMode', 'file.me.dpMode'),
   group([], 'toolbar', 'file.me.toolbar'),

@@ -7,11 +7,12 @@ import { normalizeClose, normalizeFrame, notifyFromSaved } from '../../lib/setti
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { createBrowserNotify } from '../../lib/notice/browser-notify.mjs'
 import {
-  authApi, autostartApi, bridgeApi, emit, settingsApi, updateApi, shellApi, store
+  authApi, autostartApi, bridgeApi, emit, onUiScale, settingsApi, updateApi, shellApi, store
 } from '../../lib/core/tauri.mjs'
 import { caps, initShellFrame as initFrame, isWeb } from '../../shells/current-shell.mjs'
+import { normalizeUiScale } from '../../lib/settings/ui-scale.mjs'
 import { clampCompactN, clampCompactQuota } from '../../lib/settings/compact-handoff.mjs'
-import { ONBOARD_STORE, planOnboarding } from '../../lib/onboard/onboard.mjs'
+import { ONBOARD_STORE, markOnboarded, planOnboarding } from '../../lib/onboard/onboard.mjs'
 import { isPinned as chatIsPinned, normalizePins, togglePin } from '../../lib/chat/chat-pins.mjs'
 import { createPinsSync } from '../../lib/chat/pins-sync.mjs'
 import { loadMovedMe } from '../../lib/mobile/legacy-phone-prefs.mjs'
@@ -23,6 +24,7 @@ import {
 } from '../../lib/update/update.mjs'
 import { siteApi } from './ops-transport.mjs'
 import { mountWebLogin } from './web-login-mount.mjs'
+import { mountWebName } from './web-name-mount.mjs'
 import { listScreen, listVisible } from './list-screen.mjs'
 import { reactive, ref, watch } from './boot.mjs'
 
@@ -66,8 +68,18 @@ if (info.needs_login) {
   await new Promise(() => {})
 }
 if (!info.needs_login && !info.error && !info.shot) {
-  const plan = await planOnboarding({ store: store(ONBOARD_STORE), status: authApi.status, accountInfo: authApi.accountInfo, startup: info })
-  if (plan.steps.length) {
+  const plan = await planOnboarding({ store: store(ONBOARD_STORE), status: authApi.status, accountInfo: authApi.accountInfo, startup: info, device: !isWeb })
+  if (isWeb && plan.unknown && (await authApi.status().catch(e => { console.info('[ASN] 網頁啟動讀名字後確認登入狀態失敗', String(e?.message ?? e)); return null }))?.signed_in !== true) {
+    await mountWebLogin()
+    await new Promise(() => {})
+  }
+  if (plan.steps.length && isWeb) {
+    const signedIn = await mountWebName({ auth: authApi, finish: () => markOnboarded(store(ONBOARD_STORE)) })
+    if (!signedIn) {
+      await mountWebLogin()
+      await new Promise(() => {})
+    }
+  } else if (plan.steps.length) {
     location.replace('../onboard/onboard.html')
     await new Promise(() => {})
   }
@@ -98,6 +110,8 @@ export const browserNotify = createBrowserNotify({ reactive })
 export const skin = ref(applySkin(savedMe.skin))
 watch(skin, v => { applySkin(v); void emit('asn:skin', normalizeSkin(v)) })
 export const frame = ref(normalizeFrame(savedMe.frame))
+export const uiScale = ref(normalizeUiScale(savedMe.uiScale))
+onUiScale(v => { uiScale.value = normalizeUiScale(v) })
 await initFrame()
 export const closeTo = ref(normalizeClose(savedMe.closeTo))
 export const trayOk = ref(true)

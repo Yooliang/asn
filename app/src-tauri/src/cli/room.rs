@@ -22,9 +22,11 @@ const USAGE: &str = "用法：
   asn room --room-read <群組id|群組名> [--last N | --since SEQ] [--json]
   asn room confirm-request --room <群組> --kind <類別> --summary \"…\"   危險操作前請主持人確認（見 asn room confirm-request --help）
   asn room confirm-status <id> [--peek]                  查主持人有沒有放行
+  asn room card-use --room <群組> --seq <訊息序號> --kind ask|exec   AI 扣受邀者的卡（見 asn room card-use --help）
+  asn room card-request --room <群組> --seq <訊息序號> --summary \"…\"   要動手前請對方送出執行卡（見 asn room card-request --help）
     --last N     最近 N 則（預設 20，最多 {MAX_LAST}）
     --since SEQ  第 SEQ 則之後的（最多 {MAX_LAST} 則）
-    --json       每則一行 JSON（seq/from/from_name/trust/at/mentions/body；後台有給標示時多 from_label：自己帳號的夥伴「夥伴名（設備名）」）
+    --json       每則一行 JSON（seq/from/from_name/trust/at/mentions/body；後台有給標示時多 from_label：自己帳號的夥伴「夥伴名（設備名）」；對方真的送出執行卡的那則多 card_request：short／seq／status）
 只讀、不改已讀；身分（節點~視窗名）自動判定，不能自填。";
 
 fn usage() -> String {
@@ -130,6 +132,17 @@ fn titled<'a>(rooms: &[&'a Value], same: impl Fn(&str) -> bool) -> Vec<&'a Value
     rooms.iter().copied().filter(|r| r.get("name").and_then(Value::as_str).is_some_and(|n| same(n))).collect()
 }
 
+pub(super) async fn my_room_id(rl: &crate::relay::Relay, my_key: &str, me: &super::caller::Caller, want: &str) -> R<String> {
+    let list = rl.api("room_list", None).await.map_err(backend)?;
+    let rooms = list.get("rooms").and_then(Value::as_array).cloned().unwrap_or_default();
+    let mine = |r: &Value| r.get("mine").and_then(Value::as_array).map(|m| m.iter().any(|x| x.get("member").and_then(Value::as_str) == Some(my_key))).unwrap_or(false);
+    let joined: Vec<&Value> = rooms.iter().filter(|r| mine(r)).collect();
+    let Some(room) = pick_room(&joined, want)? else {
+        return Err(Fail::new(3, format!("找不到「{want}」或你（{}）不在這個群組；用 asn room --rooms 看你在的群組", me.name)));
+    };
+    Ok(room.get("id").and_then(Value::as_str).unwrap_or("").to_string())
+}
+
 pub(crate) fn pick_room<'a>(rooms: &[&'a Value], want: &str) -> Result<Option<&'a Value>, Fail> {
     if let Some(r) = rooms.iter().copied().find(|r| r.get("id").and_then(Value::as_str) == Some(want)) {
         return Ok(Some(r));
@@ -232,6 +245,14 @@ pub fn format_message(m: &Value, cmd: Option<&str>) -> String {
     format!("#{} {at} {}（{}）：\n    {body}", m.get("seq").and_then(Value::as_i64).unwrap_or(0), from_text(m), m.get("trust").and_then(Value::as_str).unwrap_or(""))
 }
 
+pub(crate) fn card_request_of(m: &Value) -> Option<Value> {
+    let c = m.get("card_request")?.as_object()?;
+    let short = c.get("short").and_then(Value::as_str).filter(|s| !s.is_empty() && s.chars().all(|ch| ch.is_ascii_hexdigit()))?;
+    let status = c.get("status").and_then(Value::as_str).filter(|s| s.chars().all(|ch| ch.is_ascii_lowercase()))?;
+    let seq = c.get("seq").and_then(Value::as_u64)?;
+    Some(json!({"short": short, "seq": seq, "status": status}))
+}
+
 fn json_line(m: &Value, cmd: Option<&str>) -> String {
     let atts = normalize(m.get("attachments"));
     let s = |k: &str| serde_json::to_string(m.get(k).and_then(Value::as_str).map(Value::from).as_ref().unwrap_or(&Value::Null)).unwrap_or_default();
@@ -251,6 +272,9 @@ fn json_line(m: &Value, cmd: Option<&str>) -> String {
     if !atts.is_empty() {
         o.push_str(&format!(",\"attachments\":[{}]", atts.iter().map(super::recv::attachment_json).collect::<Vec<_>>().join(",")));
     }
+    if let Some(cr) = card_request_of(m) {
+        o.push_str(&format!(",\"card_request\":{cr}"));
+    }
     o.push('}');
     o
 }
@@ -259,6 +283,12 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     // 群組裡被別人點名的 AI 做危險操作前，請主持人確認、查放行（見 confirm.rs）
     if let Some(sub) = argv.first().map(String::as_str).filter(|s| matches!(*s, "confirm-request" | "confirm-status")) {
         return super::confirm::main(sub, &argv[1..], env, io).await;
+    }
+    if argv.first().map(String::as_str) == Some("card-use") {
+        return super::card::main(&argv[1..], env, io).await;
+    }
+    if argv.first().map(String::as_str) == Some("card-request") {
+        return super::card_request::main(&argv[1..], env, io).await;
     }
     let a = parse_args(argv)?;
     if a.help {

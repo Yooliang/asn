@@ -337,19 +337,25 @@ def upload_url_allowed(url, config):
             and relay.hostname in OFFICIAL_RELAY_HOSTS)
 
 
-COMMIT_REFUSED_TEXT = {
+ATTACH_REFUSED_TEXT = {
     "has_metadata": "照片帶著拍攝資訊（可能含拍攝位置），ASN 不收；請先去掉再傳（例如用 cwebp 重新轉一次）",
     "unsupported_type": "照片內容不是 webp，ASN 不收，換一張再傳",
     "storage_unavailable": "ASN 暫時讀不到這個附件，請再試一次",
+    "size_mismatch": "傳上去的大小跟申報的不一樣，那一筆已作廢，請重新傳一次",
+    "not_uploaded": "檔案還沒傳完，請再試一次",
+    "expired": "這次上傳已經過期，請重新傳一次",
+    "quota_exceeded": "這台設備的附件空間滿了（保存 30 天後自動清掉），晚點再寄",
+    "rate_limited": "傳得太頻繁了，請稍後再試",
+    "file_too_large": "檔案太大了（照片上限 5 MB）",
 }
 
 
-def commit_refused(name, status, out):
+def attach_refused(action, name, status, out):
     raw = out.get("error") if isinstance(out, dict) else out
     code = raw if isinstance(raw, str) and re.fullmatch(r"[a-z_]{1,40}", raw) else ""
-    print(f"attach_commit {name!r}: HTTP {status} {code or repr(raw)[:60]}", file=sys.stderr)
-    text = COMMIT_REFUSED_TEXT.get(code)
-    return ValueError(f"attach_commit_failed:{name}" + (f":{code}" if code else "") + (f"：{text}" if text else ""))
+    print(f"{action} {name!r}: HTTP {status} {code or repr(raw)[:60]}", file=sys.stderr)
+    text = ATTACH_REFUSED_TEXT.get(code)
+    return ValueError(f"{action}_failed:{name}" + (f":{code}" if code else "") + (f"：{text}" if text else ""))
 
 
 def upload_attachments(paths, config):
@@ -368,8 +374,12 @@ def upload_attachments(paths, config):
                            body={"kind": "image", "mime": "image/webp", "name": name, "bytes": len(raw)})
         att_id = init.get("id") if isinstance(init, dict) else None
         url = init.get("upload_url") if isinstance(init, dict) else None
-        if status >= 400 or not att_id or not upload_url_allowed(url, config):
-            raise ValueError(f"attach_init_failed:{name}")
+        if status >= 400:
+            raise attach_refused("attach_init", name, status, init)
+        if not att_id or not upload_url_allowed(url, config):
+            why = "ASN 沒有給附件編號" if not att_id else "上傳網址不在 ASN 的主機上，已取消"
+            print(f"attach_init {name!r}: HTTP {status} {why}", file=sys.stderr)
+            raise ValueError(f"attach_init_failed:{name}：{why}")
         put = urllib.request.Request(url, data=raw, method="PUT")
         put.add_header("User-Agent", USER_AGENT)
         put.add_header("content-type", "image/webp")
@@ -381,7 +391,7 @@ def upload_attachments(paths, config):
             raise ValueError(f"attach_upload_failed:{name}")
         status, out = api("attach_commit", method="POST", config=config, body={"id": att_id})
         if status >= 400:
-            raise commit_refused(name, status, out)
+            raise attach_refused("attach_commit", name, status, out)
         ids.append(att_id)
         labels.append(f"〔照片〕{name}")
     return ids, labels

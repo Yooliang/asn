@@ -15,7 +15,7 @@ export default {
     { op: 'notMatch', pat: /updater:/, why: '設定：公鑰在設定檔、來源固定 https、產 .sig；私鑰不在 repo、前端沒有外掛權限', from: 'update.test.mjs:143', msg: '前端不直接用外掛指令，只走自訂命令' },
   ],
   'app/src-tauri/installer-hooks.nsh': [
-    { op: 'notMatch', pat: /tw\.(irori|yooliang)|BUNDLEID|CurrentVersion\\Run|Software\\irori/, why: '安裝程式掛勾不綁識別名（登錄機碼、資料夾都不寫死）', from: 'identifier-migration.test.mjs:61', lf: true },
+    { op: 'notMatch', pat: /tw\.(irori|yooliang)|CurrentVersion\\Run|Software\\irori/, why: '安裝程式掛勾不寫死識別名（登錄機碼、資料夾都不寫死；數據資料夾走範本的 ${BUNDLEID} 變數，#6154）', from: 'identifier-migration.test.mjs:61', lf: true },
     { op: 'notMatch', pat: /(taskkill|nsExec|KillProcess)/i, why: '安裝掛鉤：WEZTERM_FILES 每個檔更新前都改名（清單一致）；.old 刪不掉就輪替到 .old1～.old9；裝完與解除安裝清 .old*', from: 'wezterm-bundle.test.mjs:156', msg: '掛鉤不殺任何程序', lf: true },
   ],
   'app/src-tauri/src/accounts/account.rs': [
