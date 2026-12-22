@@ -55,13 +55,13 @@ fn key(k: &str) -> crate::bridge::engines::acp_config::WorkerKey {
 }
 
 #[test]
-fn _5890_封存的工作者固定編號_存檔讀回來還在_只記封存中的() {
+fn _5890_封存的工作者固定編號_存檔讀回來還在_換號跟著換_取消封存不算封存中() {
     let d = tempfile::tempdir().unwrap();
     let f = d.path().join(KNOWN_FILE);
     let (sealed, open) = (test_id("封存的"), test_id("沒封存的"));
     let mut k = Known::default();
     k.set_archived([sealed.clone()].into());
-    k.note_acp_workers([(key("k-sealed"), sealed.clone()), (key("k-open"), open)]);
+    k.note_acp_workers([(key("k-sealed"), sealed.clone()), (key("k-open"), open)], 1000);
     k.save_if_dirty(&f, 1000).unwrap();
     assert_eq!(archived_workers_in(d.path()).unwrap(), [key("k-sealed")].into());
     let moved = test_id("換號後");
@@ -75,11 +75,12 @@ fn _5890_封存的工作者固定編號_存檔讀回來還在_只記封存中的
     assert!(archived_workers_in(d.path()).unwrap().is_empty(), "取消封存就拿掉");
     let mut live = Known::default();
     live.set_archived([moved.clone()].into());
-    live.note_acp_workers([(key("k-sealed"), moved)]);
+    live.note_acp_workers([(key("k-sealed"), moved.clone())], 4000);
     live.set_archived(HashSet::new());
     live.save_if_dirty(&f, 4000).unwrap();
+    assert!(archived_workers_in(d.path()).unwrap().is_empty(), "取消封存：不算封存中");
     let raw: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
-    assert!(raw.get("archived_workers").is_none(), "記憶體裡的也拿掉，不寫進存檔：{raw}");
+    assert_eq!(raw["archived_workers"]["k-sealed"], json!(moved.to_string()), "固定編號還記著，電腦關著時再封存也對得到（#5983）：{raw}");
 }
 
 #[test]
@@ -89,7 +90,7 @@ fn _5890_暫時讀不到的存檔讀成時_封存工作者接回來() {
     let sealed = test_id("封存的");
     let mut old = Known::default();
     old.set_archived([sealed.clone()].into());
-    old.note_acp_workers([(key("k-sealed"), sealed)]);
+    old.note_acp_workers([(key("k-sealed"), sealed)], 1000);
     old.save_if_dirty(&f, 1000).unwrap();
     let mut fresh = Known { disk: Disk::Unread, ..Default::default() };
     fresh.touch(&test_id("別位"), "甲", "claude", 1500);

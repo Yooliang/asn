@@ -32,6 +32,7 @@ impl Core {
                 .filter_map(|w| w.partner_id.clone()),
         );
         ids.extend(self.known.archived_ids());
+        ids.extend(self.known.acp_worker_ids());
         if ids.is_empty() {
             known::note_archive_checked();
             return;
@@ -42,7 +43,7 @@ impl Core {
                 if let Some(set) = known::archived_among(&v, &self.cfg.node, &ids) {
                     self.known.set_archived(set);
                     let workers: Vec<_> = self.roster.iter().filter(|w| w.engine == "acp").filter_map(|w| Some((crate::bridge::engines::acp_config::WorkerKey::new(w.worker_id.as_deref()?)?, w.partner_id.clone()?))).collect();
-                    self.known.note_acp_workers(workers);
+                    self.known.note_acp_workers(workers, now);
                     self.save_known_now(now);
                 }
                 known::note_archive_checked();

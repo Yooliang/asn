@@ -1,9 +1,8 @@
-use super::{names_clash, now_ms, AcpEngine, EngineEvent, RosterRow, WorkerKey};
+use super::{names_clash, now_ms, AcpEngine, EngineEvent, RosterRow, WorkerCfg, WorkerKey};
 use crate::bridge::known;
 use std::collections::HashSet;
 
 const RECHECK_MS: u64 = 30_000;
-const CHECK_WAIT_MS: u64 = 25_000;
 
 #[derive(Default)]
 pub(super) struct ArchivedHold {
@@ -14,6 +13,7 @@ pub(super) struct ArchivedHold {
     checking: HashSet<WorkerKey>,
     check_until: u64,
     checked: Option<bool>,
+    base_grok: Option<WorkerCfg>,
 }
 
 #[derive(Clone, Copy)]
@@ -32,6 +32,14 @@ impl AcpEngine {
         self.archived_hold.lock().unwrap().checked = Some(checked);
     }
 
+    pub(super) fn keep_base_grok(&self, base: Option<WorkerCfg>) {
+        self.archived_hold.lock().unwrap().base_grok = base;
+    }
+
+    pub(crate) fn waiting_archive_check(&self) -> bool {
+        self.archived_hold.lock().unwrap().check_until != 0
+    }
+
     fn archive_checked(&self) -> bool {
         self.archived_hold.lock().unwrap().checked.unwrap_or_else(known::archive_checked)
     }
@@ -44,7 +52,7 @@ impl AcpEngine {
         self.hold_archived_at(rows, kind, now_ms(), self.archive_checked())
     }
 
-    pub(crate) fn hold_archived_at(&self, rows: Vec<RosterRow>, kind: Held, now: u64, checked: bool) -> Vec<RosterRow> {
+    fn hold_archived_at(&self, rows: Vec<RosterRow>, kind: Held, now: u64, checked: bool) -> Vec<RosterRow> {
         if !checked {
             let (wait, keep): (Vec<RosterRow>, Vec<RosterRow>) = rows.into_iter().partition(|r| key_of(r).is_some());
             if wait.is_empty() {
@@ -52,7 +60,7 @@ impl AcpEngine {
             }
             let mut hold = self.archived_hold.lock().unwrap();
             if hold.check_until == 0 {
-                hold.check_until = now.saturating_add(CHECK_WAIT_MS);
+                hold.check_until = now.saturating_add(known::ARCHIVE_WAIT_MS);
             }
             hold.next_check = 0;
             let keys: Vec<WorkerKey> = wait.iter().filter_map(key_of).collect();
@@ -90,7 +98,7 @@ impl AcpEngine {
     }
 
     pub(crate) fn release_unarchived_at(&self, now: u64, checked: bool) {
-        let (partners, adopted, checking) = {
+        let (partners, adopted, checking, base_grok) = {
             let mut hold = self.archived_hold.lock().unwrap();
             if hold.check_until != 0 {
                 if !checked && now < hold.check_until {
@@ -108,7 +116,14 @@ impl AcpEngine {
             }
             hold.next_check = now.saturating_add(RECHECK_MS);
             let archived = match self.archived_keys() {
-                Ok(set) => set,
+                Ok(set) => {
+                    hold.unreadable_logged = false;
+                    set
+                }
+                Err(note) if !hold.checking.is_empty() => {
+                    self.ctx.log(format!("acp: 看不出哪些工作者已封存，開 ASN 時等著的照常建回（{note}）"));
+                    hold.partners.iter().chain(&hold.adopted).filter(|k| !hold.checking.contains(*k)).cloned().collect()
+                }
                 Err(note) => {
                     if !hold.unreadable_logged {
                         hold.unreadable_logged = true;
@@ -117,7 +132,6 @@ impl AcpEngine {
                     return;
                 }
             };
-            hold.unreadable_logged = false;
             for k in hold.checking.iter().filter(|k| archived.contains(*k)) {
                 self.ctx.log(format!("acp: 工作者（固定編號 {}）已封存，這次不建回；取消封存後會自動建回", k.as_str()));
             }
@@ -127,7 +141,7 @@ impl AcpEngine {
                 set.retain(|k| archived.contains(k));
                 back
             };
-            (free(&mut hold.partners), free(&mut hold.adopted), checking)
+            (free(&mut hold.partners), free(&mut hold.adopted), checking, hold.base_grok.clone())
         };
         if partners.is_empty() && adopted.is_empty() {
             return;
@@ -136,6 +150,7 @@ impl AcpEngine {
             let mut hold = self.archived_hold.lock().unwrap();
             hold.partners.extend(partners);
             hold.adopted.extend(adopted);
+            hold.checking.extend(checking);
             return;
         };
         let (partner_rows, adopted_rows) = match self.read_rosters() {
@@ -146,6 +161,7 @@ impl AcpEngine {
                 let mut hold = self.archived_hold.lock().unwrap();
                 hold.partners.extend(partners);
                 hold.adopted.extend(adopted);
+                hold.checking.extend(checking);
                 hold.next_check = 0;
                 return;
             }
@@ -170,7 +186,7 @@ impl AcpEngine {
             self.restore_partners(partners);
         }
         if !adopted.is_empty() {
-            self.restore_adopted(&store, adopted, None);
+            self.restore_adopted(&store, adopted, base_grok);
         }
         if self.ctx.events.send(EngineEvent::RosterChanged("acp")).is_err() {
             self.ctx.log("acp: 取消封存建回後，名單更新送不出去（收發室已停）".to_string());

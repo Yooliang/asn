@@ -15,7 +15,7 @@ fn seal(work: &Path, workers: &[&str]) {
     let mut k = Known::load(&f, 1000);
     let ids: Vec<(WorkerKey, crate::partner::id::PartnerId)> = workers.iter().map(|w| (WorkerKey::new(w).unwrap(), test_id(w))).collect();
     k.set_archived(ids.iter().map(|(_, id)| id.clone()).collect::<HashSet<_>>());
-    k.note_acp_workers(ids);
+    k.note_acp_workers(ids, 1000);
     k.save_if_dirty(&f, 1000).unwrap();
 }
 
@@ -127,3 +127,5 @@ async fn _5890_取消封存時名字已被另一位用著_不建回也不換掉�
     assert_eq!(logs.lock().unwrap().iter().filter(|l| l.contains("小格") && l.contains("已被另一位用著")).count(), 1, "{:?}", logs.lock().unwrap());
     eng.stop();
 }
+
+mod check_5983;
