@@ -48,7 +48,7 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
           const res = await pendDeliver(ids[i], caption)
           if (res?.ok !== false) caption = ''
           return res
-        },(i, n) => { tell('photo_step', { text: queueStepText(i, n) }, { friendId: owner }) })
+        }, (i, n) => { tell('photo_step', { text: queueStepText(i, n) }, { friendId: owner }) })
         const summary = queueSummary(r)
         if (summary) tell(r.failed.length ? 'photo_failed' : 'photo_done', { text: summary }, { friendId: owner })
         else withdrawFor(owner, 'photo')
