@@ -162,3 +162,36 @@ Deno.test("#4392 身分備註讀取：新動作打 asn_relay_group_note_list，�
   assert(!WEB_ALLOWED_ACTIONS.has("group_note_list"));
   assert(WEB_ACTION_LEVELS.A.includes("group_note_list"));
 });
+
+Deno.test("#5911 建立邀請同時回 ASN 與 LINE 兩條連結：同一個碼、同一次資料庫呼叫，新畫面不送 invitee", async () => {
+  const on = mk({ liffInviteBase: LIFF_BASE });
+  const r = await create(on.deps, {});
+  assertEquals(r.status, 200);
+  assertEquals(on.calls.length, 1);
+  assertEquals(on.calls[0].args.p_invitee, "asn");
+  assertEquals(r.body.link, inviteLink(CODE));
+  assertEquals(r.body.line_link, LIFF_BASE + CODE);
+  assertEquals(String(r.body.link).slice(-CODE.length), String(r.body.line_link).slice(-CODE.length));
+  assertEquals(r.body.code, CODE);
+});
+
+Deno.test("#5911 LINE 邀請關著：邀請照樣建得起來，只是沒有 line_link；舊版送 invitee=line 仍回 line_invite_off", async () => {
+  const off = mk();
+  const r = await create(off.deps, {});
+  assertEquals(r.status, 200);
+  assertEquals(off.calls.length, 1);
+  assertEquals(r.body.link, inviteLink(CODE));
+  assertEquals("line_link" in r.body, false);
+  const legacy = mk();
+  assertEquals((await create(legacy.deps, { invitee: "line" })).status, 409);
+  assertEquals(legacy.calls.length, 0);
+});
+
+Deno.test("#5911 舊版送 invitee=line 且 LINE 開著：link 照舊是 LIFF 連結，另外帶 line_link，不壞", async () => {
+  const on = mk({ liffInviteBase: LIFF_BASE });
+  const r = await create(on.deps, { invitee: "line" });
+  assertEquals(r.status, 200);
+  assertEquals(on.calls[0].args.p_invitee, "line");
+  assertEquals(r.body.link, LIFF_BASE + CODE);
+  assertEquals(r.body.line_link, LIFF_BASE + CODE);
+});

@@ -138,17 +138,8 @@ pub async fn main(sub: &str, argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i
         return Ok(code);
     }
 
-    // confirm-request：先用 room_list 認出群組（id 或名字，只限我在的群組）
     let want = a.room.clone().unwrap_or_default();
-    let want = want.trim();
-    let list = rl.api("room_list", None).await.map_err(backend)?;
-    let rooms = list.get("rooms").and_then(Value::as_array).cloned().unwrap_or_default();
-    let mine = |r: &Value| r.get("mine").and_then(Value::as_array).map(|m| m.iter().any(|x| x.get("member").and_then(Value::as_str) == Some(my_key.as_str()))).unwrap_or(false);
-    let joined: Vec<&Value> = rooms.iter().filter(|r| mine(r)).collect();
-    let Some(room) = super::room::pick_room(&joined, want)? else {
-        return Err(Fail::new(3, format!("找不到「{want}」或你（{}）不在這個群組；用 asn room --rooms 看你在的群組", me.name)));
-    };
-    let rid = room.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+    let rid = super::room::my_room_id(&rl, &my_key, &me, want.trim()).await?;
     let kind = a.kind.clone().unwrap_or_default();
     let summary = a.summary.clone().unwrap_or_default();
     let body = json!({ "room": rid, "as_agent": me.name, "kind": kind, "summary": summary.trim() });

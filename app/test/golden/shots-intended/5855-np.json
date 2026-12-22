@@ -1,0 +1,21 @@
+{
+  "reason": "#5855 「顯示正在聽的歌」從「提醒與聲音」頁搬到「個人」頁自成一列（擁有者選甲）：個人頁多一列（說明在左、開關在右），提醒與聲音頁少一列。 窄版內頁情境（list-narrow-fourth、list-390-inner）開的就是「個人」頁，同樣多一列。",
+  "scenarios": [
+    "list-390-inner-aero",
+    "list-390-inner-line",
+    "list-390-inner-modern",
+    "list-narrow-fourth",
+    "list-set-me-aero",
+    "list-set-me-line",
+    "list-set-me-modern",
+    "list-set-narrow-me-aero",
+    "list-set-narrow-me-line",
+    "list-set-narrow-me-modern",
+    "list-set-narrow-notify-aero",
+    "list-set-narrow-notify-line",
+    "list-set-narrow-notify-modern",
+    "list-set-notify-aero",
+    "list-set-notify-line",
+    "list-set-notify-modern"
+  ]
+}

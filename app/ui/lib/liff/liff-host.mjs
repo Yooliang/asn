@@ -1,0 +1,67 @@
+import { WEB_BACKEND_COMMANDS } from '../web/web-commands.mjs'
+import { SIGNED_OUT_CODE } from '../web/web-backend.mjs'
+import { webUnsupported } from '../web/web-errors.mjs'
+import { groupRequest } from '../web/web-requests.mjs'
+import { LIFF_TEXT } from './liff-login.mjs'
+
+export const LIFF_GROUP_ACTIONS = Object.freeze(['group_invite_preview', 'group_invite_accept'])
+export const LIFF_BACKEND_COMMANDS = Object.freeze(['relay_rooms', 'relay_room_read', 'relay_room_post'])
+export const LIFF_COMMANDS = Object.freeze([...LIFF_BACKEND_COMMANDS, 'relay_group'])
+export const LIFF_UNUSABLE_EVENT = 'asn:liff-unusable'
+
+export const liffUnusableError = reason => Object.assign(new Error(LIFF_TEXT[reason] ?? LIFF_TEXT.unusable), { code: reason === 'redirecting' ? 'liff:redirecting' : 'liff:unusable', reason })
+
+const groupCall = args => {
+  if (!LIFF_GROUP_ACTIONS.includes(args?.action)) throw webUnsupported()
+  const { action, body } = groupRequest(args)
+  return { action, options: { body } }
+}
+
+const backendCall = (cmd, args) => {
+  if (cmd === 'relay_group') return groupCall(args)
+  const spec = WEB_BACKEND_COMMANDS[cmd]
+  return { action: spec.action, options: { query: spec.query?.(args), body: spec.body ? spec.body(args) : undefined } }
+}
+
+export function createLiffHost({ backend, login }) {
+  const listeners = new Map()
+  const on = (evt, fn) => {
+    if (!listeners.has(evt)) listeners.set(evt, new Set())
+    listeners.get(evt).add(fn)
+    return Promise.resolve(() => listeners.get(evt)?.delete(fn))
+  }
+  const emit = async (evt, payload) => { for (const fn of [...(listeners.get(evt) ?? [])]) fn(payload) }
+  const giveUp = reason => {
+    void emit(LIFF_UNUSABLE_EVENT, { reason })
+    return liffUnusableError(reason)
+  }
+  async function call(cmd, args) {
+    const { action, options } = backendCall(cmd, args)
+    try {
+      return await backend.call(action, options)
+    } catch (e) {
+      if (e?.code !== SIGNED_OUT_CODE) throw e
+      const again = await login.renew()
+      if (again.reason === 'redirecting') throw liffUnusableError('redirecting')
+      if (!again.ok) throw giveUp(again.reason)
+      try { return await backend.call(action, options) } catch (e2) {
+        if (e2?.code === SIGNED_OUT_CODE) throw giveUp('unusable')
+        throw e2
+      }
+    }
+  }
+  return {
+    kind: 'liff',
+    available: true,
+    hasEvent: true,
+    invoke: async (cmd, args) => {
+      if (!LIFF_COMMANDS.includes(cmd)) throw webUnsupported()
+      return call(cmd, args ?? {})
+    },
+    listen: on,
+    listenOwn: on,
+    emit,
+    emitTo: (_target, evt, payload) => emit(evt, payload),
+    window: null,
+  }
+}
