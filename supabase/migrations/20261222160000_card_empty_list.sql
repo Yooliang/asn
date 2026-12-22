@@ -8,7 +8,7 @@ AS $function$
     join relay.room_members t on t.room_id = me.room_id and t.member = '~u:' || p_who::text and t.left_at is null
     join relay.room_members a on a.room_id = me.room_id and a.left_at is null and position('~' in a.member) > 1
      and coalesce(a.partner_id, relay.room_member_partner(a.member)) = p_pid
-   where me.left_at is null and me.member = relay.room_human_member(me.room_id, p_user)
+   where me.left_at is null and me.member in ('~u:' || p_user::text, '~owner') and me.member = relay.room_human_member(me.room_id, p_user)
    order by greatest(me.joined_at, t.joined_at, a.joined_at) desc, me.room_id
    limit 1;
 $function$;
@@ -16,8 +16,10 @@ $function$;
 create or replace function relay.person_name(p_user uuid)
  RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path to ''
 AS $function$
-  select coalesce((select nullif(btrim(t.owner_name), '') from relay.tenants t where t.owner_user = p_user), '朋友');
+  select coalesce((select nullif(btrim(t.owner_name), '') from relay.tenants t where t.owner_user = p_user), '帳號擁有者');
 $function$;
+
+create index if not exists room_card_log_partner_member_idx on relay.room_card_log (ai_partner, member, at);
 
 create or replace function public.asn_relay_group_card_empty_list(p_user uuid, p_node text)
  RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path to ''
@@ -35,7 +37,7 @@ begin
                c.ask_cards ask, c.exec_cards exec,
                to_jsonb(array_remove(array[case when c.ask_cards = 0 then 'ask' end, case when c.exec_cards = 0 then 'exec' end], null)) empty,
                (select max(l.at) from relay.room_card_log l
-                 where l.ai_partner = c.ai_partner and l.member = '~u:' || c.user_id::text and l.remaining = 0
+                 where l.ai_partner = c.ai_partner and l.member = '~u:' || c.user_id::text
                    and ((l.card = 'ask' and c.ask_cards = 0) or (l.card = 'exec' and c.exec_cards = 0))) empty_at
           from relay.ai_cards c
           join relay.partners p on p.partner_id = c.ai_partner
@@ -67,14 +69,17 @@ begin
                 where g.room is not null), '[]'::jsonb))
            order by h.name, h.user_id)
       from (
-        select distinct on (u.user_id) u.user_id, relay.person_name(u.user_id) name
+        select m.user_id, relay.person_name(m.user_id) name
           from (select substr(t.member, 4)::uuid user_id
                   from relay.room_members me
                   join relay.room_members t on t.room_id = me.room_id and t.left_at is null and t.member like '~u:%'
-                 where me.left_at is null and me.member = relay.room_human_member(me.room_id, p_user)
-                   and t.member <> '~u:' || p_user::text) u
-         where position(v_q in lower(relay.person_name(u.user_id))) > 0
-         order by u.user_id
+                 where me.left_at is null and me.member in ('~u:' || p_user::text, '~owner')
+                   and me.member = relay.room_human_member(me.room_id, p_user)
+                   and t.member <> '~u:' || p_user::text
+                   and (position(v_q in lower(coalesce((select u.owner_name from relay.tenants u where u.owner_user = substr(t.member, 4)::uuid), ''))) > 0
+                        or position(v_q in lower(coalesce(t.display_name, ''))) > 0)
+                 group by 1) m
+         order by 2, 1
          limit 20
       ) h), '[]'::jsonb));
 end;
