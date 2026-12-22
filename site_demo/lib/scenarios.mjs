@@ -1,4 +1,5 @@
 export const SCENARIO_KEY = 'asnDemoScenario'
+export const REFUSED_KEY = 'asnDemoRefused'
 export const DEFAULT_SCENARIO = 'desktop'
 
 export const SCENARIOS = Object.freeze([

@@ -1,5 +1,6 @@
 import { AsnHelp, AsnNote, AsnSegmented, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { NOTICE_GROUPS, NOTICE_TEXT, noticeFixedHelp, noticeFixedLabel, noticeOptions } from '../lib/settings/notice-prefs.mjs'
+import { WEB_LOCK_TEXT } from '../lib/settings/web-lock.mjs'
 import { useStack } from './layout.mjs'
 import { AsnSettingRow } from './setting-parts.mjs'
 
@@ -9,6 +10,7 @@ export const AsnNoticeSettings = {
   props: {
     layout: { type: String, default: 'split' },
     signedIn: { type: Boolean, default: null },
+    locked: { type: Boolean, default: false },
     levels: { type: Object, default: null },
     busy: { type: String, default: '' },
     failed: { type: String, default: '' },
@@ -18,10 +20,11 @@ export const AsnNoticeSettings = {
   setup(props) {
     const optionsOf = row => noticeOptions(row, props.busy !== '')
     const valueOf = row => (row.pending ? '' : props.levels?.[row.topic] ?? '')
-    return { stack: useStack(props), NOTICE_GROUPS, NOTICE_TEXT, noticeFixedHelp, noticeFixedLabel, optionsOf, valueOf }
+    return { stack: useStack(props), NOTICE_GROUPS, NOTICE_TEXT, WEB_LOCK_TEXT, noticeFixedHelp, noticeFixedLabel, optionsOf, valueOf }
   },
   template: `<div :class="stack ? 'is-stack' : 'is-split'">
-    <asn-note v-if="signedIn === false">{{ NOTICE_TEXT.signedOut }}</asn-note>
+    <asn-note v-if="locked">{{ WEB_LOCK_TEXT.notice }}</asn-note>
+    <asn-note v-else-if="signedIn === false">{{ NOTICE_TEXT.signedOut }}</asn-note>
     <asn-status v-else-if="!levels && msg" kind="unreadable" :text="msg" retry @retry="$emit('retry')"></asn-status>
     <asn-status v-else-if="!levels" kind="busy"></asn-status>
     <template v-else>

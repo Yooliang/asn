@@ -7,7 +7,7 @@ import { eachFlag, printVerdict, takeDriverFlag } from '../build/lib/cli-flags.m
 import { writeFileDeep } from '../build/lib/file-out.mjs'
 import { DIST } from './build.mjs'
 import { linkGuardProblems } from './lib/link-guard-check.mjs'
-import { SCENARIOS, SCENARIO_KEY } from './lib/scenarios.mjs'
+import { REFUSED_KEY, SCENARIOS, SCENARIO_KEY } from './lib/scenarios.mjs'
 import { makePreviewServer } from './serve.mjs'
 
 const WAIT_MS = 30_000
@@ -166,14 +166,20 @@ const pickScenario = async (S, { base, id }, timeoutMs) => {
 const checkScenarios = (cdp, base, demo, { skin }, timeoutMs) => withPage(cdp, { base, ...DEMO_SIZES[0], mobile: false }, async S => {
   try {
     await expectShell(S, { base, path: `?scenario=web&skin=${skin}`, demo, skin, want: 'web' }, timeoutMs)
+    const refusal = await evalValue(S, `import('/app/lib/core/host.mjs').then(m => m.host.invoke('term_list')).then(() => '沒有被拒絕', e => String(e.message))`, true)
+    if (!refusal.includes('網頁版還沒有這個功能')) throw new Error(`網頁情境下不支援的指令沒有被拒絕：${refusal}`)
     await pickScenario(S, { base, id: 'web' }, timeoutMs)
+    const listed = await until(S, `document.querySelector('.refused')?.innerText.includes('term_list')`, timeoutMs)
+    if (!listed) throw new Error('情境頁沒有列出剛被拒絕的指令')
+    await evalValue(S, `document.querySelector('.refused-clear').click()`)
+    if (await evalValue(S, `document.querySelectorAll('.refused li').length + (document.querySelector('.refused-empty').hidden ? 1 : 0)`)) throw new Error('按清除之後情境頁還列著被拒絕的指令')
     await expectShell(S, { base, path: `?skin=${skin}`, demo, skin, want: 'web' }, timeoutMs)
     await pickScenario(S, { base, id: 'desktop' }, timeoutMs)
     await expectShell(S, { base, path: `?skin=${skin}`, demo, skin, want: 'desktop' }, timeoutMs)
   } finally {
     await S('Page.navigate', { url: `${base}/scenario.html` })
     await until(S, `document.querySelectorAll('.scenarios button').length`, timeoutMs)
-    await evalValue(S, `localStorage.removeItem(${JSON.stringify(SCENARIO_KEY)})`)
+    await evalValue(S, `localStorage.removeItem(${JSON.stringify(SCENARIO_KEY)}); localStorage.removeItem(${JSON.stringify(REFUSED_KEY)})`)
   }
 })
 
