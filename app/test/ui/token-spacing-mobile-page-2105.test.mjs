@@ -5,23 +5,22 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadsKitCss } from '../helpers/kit-css-load.mjs'
 import { sheetLive } from '../helpers/sheet-live-2105.mjs'
-import { TOKENS, maskCommentsAndStrings, scan, spDefinitions, spacingTokenClasses, usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
+import { TOKENS, decodeRefs, maskCommentsAndStrings, scan, spDefinitions, spacingTokenClasses, usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { boundNames, lexJs, stripHtmlComments, stripJsComments } from '../helpers/js-import-guard-2105.mjs'
 import { decodePct } from '../helpers/const-fold-2105.mjs'
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
-const decodeRefs = text => decodePct(text).replace(/&#x([0-9a-fA-F]+);?/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/&#(\d+);?/g, (_, dec) => String.fromCharCode(Number(dec))).replace(/&hyphen;/gi, '-').replace(/&period;/gi, '.').replace(/&Tab;/g, '\t').replace(/&NewLine;/g, '\n').replace(/\\u\{([0-9a-fA-F]+)\}/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\x([0-9a-fA-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\([0-9a-fA-F]{1,6})[ \t\n\r\f]?/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\(.)/g, '$1').replace(/[\t\n\r]/g, '')
 const boundText = (source, pattern, exact) => { const at = lexJs(source).masked.search(pattern); return at >= 0 && source.slice(at).startsWith(exact) }
 const topLevelOnly = css => { let out = '', depth = 0, atRule = false; for (let i = 0; i < css.length; i++) { const ch = css[i]; if (depth === 0 && ch === '@') atRule = true; if (ch === '{') { if (!atRule) out += ch; depth++ } else if (ch === '}') { depth--; if (depth === 0) { if (!atRule) out += ch; atRule = false } else if (!atRule) out += ch } else if (!atRule) out += ch } return out }
 const referencesMobilePage = (page, html) => /mobile-page\.css/i.test(decodeRefs(html).replace(/\\/g, '/').replace(/['"`+$\s{}]/g, '')) || sheetLive(page, decodePct(html).replace(/\smedia\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/\sdisabled(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*))?(?=[\s/>])/gi, ''), 'themes/base/mobile-page.css')
 
-const SCANNER_IMPORT = "import { TOKENS, maskCommentsAndStrings, scan, spDefinitions, spacingTokenClasses, usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
+const SCANNER_IMPORT = "import { TOKENS, decodeRefs, maskCommentsAndStrings, scan, spDefinitions, spacingTokenClasses, usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
 const GUARD_IMPORT = "import { boundNames, lexJs, stripHtmlComments, stripJsComments } from '../helpers/js-import-guard-2105.mjs'"
 const FOLD_IMPORT = "import { decodePct } from '../helpers/const-fold-2105.mjs'"
 const EXACT_IMPORTS = [SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, FOLD_IMPORT]
-const BANNED_NAMES = ['TOKENS', 'scan', 'spDefinitions', 'spacingTokenClasses', 'usesClass', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'stripComments', 'maskCommentsAndStrings', 'spacingDecls', 'varSpans', 'hardcodedPx', 'cssTrim', 'boundNames', 'lexJs', 'stripHtmlComments', 'stripJsComments', 'decodePct']
+const BANNED_NAMES = ['TOKENS', 'scan', 'spDefinitions', 'spacingTokenClasses', 'usesClass', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'stripComments', 'maskCommentsAndStrings', 'spacingDecls', 'varSpans', 'hardcodedPx', 'cssTrim', 'boundNames', 'lexJs', 'stripHtmlComments', 'stripJsComments', 'decodePct', 'decodeRefs']
 const importViolations = source => {
   const { masked, tokens } = lexJs(source)
   const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -252,6 +251,7 @@ test('#2105 載入 mobile-page 的頁面都有載入定義 token 的 kit.css（m
   assert.equal(referencesMobilePage('pages/list/list.html', '<link rel="alternate stylesheet" href="../../themes/base/mobile&#x2d;page.css">'), true, 'alternate 加 entity 編碼引用要被抓進清單')
   assert.equal(referencesMobilePage('pages/list/list.html', '<style>@import "../../themes/base/mobile\\2dpage.css"</style>'), true, 'CSS escape 的 @import 引用要被抓進清單')
   for (const fake of ['mobile\\u002dpage.css', 'mobile\\x2dpage.css', 'mobile\\u{2d}page.css', 'mobile\\-page.css', 'mobile-page\\.css', 'mobile&hyphen;page.css', 'mobile-page&period;css', 'mobile-&Tab;page.css', 'mobile-pag\te.css', "${'mobile-page'}.css"]) assert.equal(referencesMobilePage('pages/list/list.html', '<noscript><link rel="stylesheet" href="../../themes/base/' + fake + '"></noscript>'), true, '編碼引用要被抓進清單：' + fake)
+  assert.equal(referencesMobilePage('pages/list/list.html', "<script>l.href=atob('Li4vLi4vdGhlbWVzL2Jhc2UvbW9iaWxlLXBhZ2UuY3Nz')</script>"), true, 'atob 編碼的 mobile-page.css 引用要被抓進清單，共用 decodeRefs 比原本地弱版多解這一形')
   assert.equal(referencesMobilePage('pages/list/list.html', '<link rel="stylesheet" href="../../themes/base/mobile.css">'), false, '只引用 mobile.css 不算引用 mobile-page.css')
   assert.doesNotMatch(stripHtmlComments('<!-- <link id="narrow-phone-page-css" rel="stylesheet" href="../../themes/base/mobile-page.css" media="not all"> -->', maskCommentsAndStrings), /<link id="narrow-phone-page-css"/, 'HTML 註釋裡的假 link 不算命中'); assert.match(stripHtmlComments('<div title="<!--"><link id="narrow-phone-page-css" rel="stylesheet" href="../../themes/base/mobile-page.css" media="not all"><!-- -->', maskCommentsAndStrings), /<link id="narrow-phone-page-css"/, '屬性值裡的 <!-- 不是 HTML 註解，不准把後面的真 link 吞掉'); assert.match(stripHtmlComments('<script>const s = \'<!--\'</script><link id="narrow-phone-page-css" rel="stylesheet" href="../../themes/base/mobile-page.css" media="not all">', maskCommentsAndStrings), /<link id="narrow-phone-page-css"/, 'script 字串裡的 <!-- 不是 HTML 註解，不准把後面的真 link 吞掉'); assert.match(stripHtmlComments(read('ui/pages/list/list.html'), maskCommentsAndStrings), /<link id="narrow-phone-page-css" rel="stylesheet" href="\.\.\/\.\.\/themes\/base\/mobile-page\.css" media="not all">/, 'mobile-page 在 list.html 應以 media=not all 掛著等 phone-css 啟用，改成直接啟用要在同一張 PR 更新這支守門')
   const activators = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => /\.(?:mjs|js)$/i.test(f) && read(`ui/${f}`).includes('narrow-phone-page-css')).sort()
@@ -296,7 +296,7 @@ test('#2105 kit.css 載入判定與間距掃描器只有一份：匯入行完整
     n => 'const g = ({' + n + '}) => ' + n, n => 'try {} catch (' + n + ') {}', n => 'try {} catch ({' + n + '}) {}', n => 'const x = 1, ' + n + ' = evil',
     n => 'const o = { m(' + n + ') {} }', n => 'const ' + n.replace('a', '\\u0061') + ' = evil', n => 'const \\u{' + n.codePointAt(0).toString(16) + '}' + n.slice(1) + ' = evil', n => 'import {x as ' + n + "} from './evil.mjs'",
   ]
-  for (const name of ['scan', 'loadsKitCss', 'sheetLive', 'maskCommentsAndStrings', 'stripHtmlComments', 'stripJsComments']) {
+  for (const name of ['scan', 'loadsKitCss', 'sheetLive', 'maskCommentsAndStrings', 'stripHtmlComments', 'stripJsComments', 'decodeRefs']) {
     for (const make of bypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
     }
@@ -324,7 +324,7 @@ test('#2105 kit.css 載入判定與間距掃描器只有一份：匯入行完整
     n => 'using other = evil, ' + n + ' = evil2', n => 'for (using ' + n + ' of evil) {}',
     n => '{ using ' + n + ' = evil; }', n => 'async function f() { await using ' + n + ' = evil; }',
   ]
-  for (const name of ['scan', 'loadsKitCss', 'sheetLive', 'maskCommentsAndStrings', 'stripHtmlComments', 'stripJsComments']) {
+  for (const name of ['scan', 'loadsKitCss', 'sheetLive', 'maskCommentsAndStrings', 'stripHtmlComments', 'stripJsComments', 'decodeRefs']) {
     for (const make of [...regexBypasses, ...computedBypasses, ...usingBypasses]) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
     }
@@ -356,7 +356,7 @@ test('#2105 kit.css 載入判定與間距掃描器只有一份：匯入行完整
     n => 'class C { static { const ' + n + ' = evil } }', n => 'const o = {[(' + n + ') => ' + n + ']: 1}',
     n => 'let q /*c*/ /"/.test(s); const ' + n + ' = evil', n => 'using /*c*/ ' + n + ' = evil',
   ]
-  for (const name of ['scan', 'loadsKitCss', 'sheetLive', 'maskCommentsAndStrings', 'stripHtmlComments', 'stripJsComments']) {
+  for (const name of ['scan', 'loadsKitCss', 'sheetLive', 'maskCommentsAndStrings', 'stripHtmlComments', 'stripJsComments', 'decodeRefs']) {
     for (const make of moreBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
     }
@@ -388,7 +388,7 @@ test('#2105 kit.css 載入判定與間距掃描器只有一份：匯入行完整
     n => "class C { static {} ['m'](" + n + ') {} }', n => 'class C { static {} *m(' + n + ') {} }',
     n => 'class C { a() {} [`m${x}`](' + n + ') {} }', n => "class C { a() {} static ['m'](" + n + ') {} }',
   ]
-  for (const name of ['scan', 'loadsKitCss', 'sheetLive', 'maskCommentsAndStrings', 'stripHtmlComments', 'stripJsComments']) {
+  for (const name of ['scan', 'loadsKitCss', 'sheetLive', 'maskCommentsAndStrings', 'stripHtmlComments', 'stripJsComments', 'decodeRefs']) {
     for (const make of asiBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
     }
@@ -402,7 +402,7 @@ test('#2105 kit.css 載入判定與間距掃描器只有一份：匯入行完整
       n => 'class C { x = 1 //c' + lt + ' m(' + n + ') {} }', n => '// const ' + n + ' = evil' + lt + 'const ' + n + ' = evil',
       n => 'const ' + n + lt + '= evil', n => 'class C { x = 1 /*c' + lt + 'c*/ *m(' + n + ') {} }',
     ]
-    for (const name of ['scan', 'loadsKitCss', 'sheetLive', 'maskCommentsAndStrings', 'stripHtmlComments', 'stripJsComments']) for (const make of ltBypasses) {
+    for (const name of ['scan', 'loadsKitCss', 'sheetLive', 'maskCommentsAndStrings', 'stripHtmlComments', 'stripJsComments', 'decodeRefs']) for (const make of ltBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 換行字元繞法要被抓到：' + JSON.stringify(make(name)))
     }
     assert.deepEqual(importViolations(EXACT_IMPORTS.join(lt) + lt + 'const x = 1'), [], '換行字元分隔的完整匯入行要通過')
@@ -480,7 +480,7 @@ test('#2105 kit.css 載入判定與間距掃描器只有一份：匯入行完整
   for (const code of innocent) {
     assert.deepEqual(importViolations(exactImports + '\n' + code), [], '正常寫法不誤殺：' + code)
   }
-  for (const name of ['scan', 'loadsKitCss', 'sheetLive', 'maskCommentsAndStrings', 'stripHtmlComments', 'stripJsComments']) for (const value of ['{}', 'function() {}', 'class {}', '() => {}']) for (const sep of ['\n', ' ', '\r', '\u2028']) for (const cont of ["['m'](", '*m(', '`t`(']) {
+  for (const name of ['scan', 'loadsKitCss', 'sheetLive', 'maskCommentsAndStrings', 'stripHtmlComments', 'stripJsComments', 'decodeRefs']) for (const value of ['{}', 'function() {}', 'class {}', '() => {}']) for (const sep of ['\n', ' ', '\r', '\u2028']) for (const cont of ["['m'](", '*m(', '`t`(']) {
     const code = 'class C { x = ' + value + sep + cont + name + ') }'
     assert.deepEqual(importViolations(exactImports + '\n' + code), [], '欄位值延續呼叫不誤殺：' + JSON.stringify(code))
   }
