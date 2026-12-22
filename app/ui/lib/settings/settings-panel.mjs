@@ -151,7 +151,6 @@ export const SettingsPanel = {
       if (view.value === 'tasks') act('tm-close')
       if (renaming.value) act('device-rename-clear')
     }
-    // 設備頁上方那排按鈕：工作管理員、詳情；按下才展開對應的內容
     const setView = v => {
       if (v === view.value) return
       leaveView()
@@ -159,6 +158,7 @@ export const SettingsPanel = {
       view.value = v
       renaming.value = false
       if (v === 'tasks') act('tm-open')
+      if (v === 'usage') act('usage-refresh')
     }
     onBeforeUnmount(() => leaveView())
     watch(() => view.value === 'tasks' && !curDev.value?.self, gone => { if (gone) backToList() })
@@ -227,6 +227,7 @@ export const SettingsPanel = {
     const deviceDetailLayout = panelLayout
     const profileLayout = panelLayout
     const caps = props.caps ?? (props.phone ? capsAndroid : capsDesktop)
+    const usageTab = computed(() => !props.phone && Boolean(curDev.value?.self) && caps.claudeLocalLogs === true)
     const updateList = caps.storeUpdate ? PLAY_ITEMS : updateItems(caps), updateLayout = panelLayout, updateReload = reloadOnly(caps)
     const notifyList = computed(() => (props.phone ? notifyItems({ push: caps.push, vibrate: caps.vibrate }) : notifyItems(caps))), notifyLayout = panelLayout
     const notifyValues = computed(() => ({ ...props.st.notify }))
@@ -330,7 +331,7 @@ export const SettingsPanel = {
     const remoteGuide = useRemoteGuide({ dev: () => curDev.value, flow: () => props.remoteCli, installUi: () => props.installUi, unread: () => Boolean(props.st.rosterUnread), act, launch: v => emit('launch', v) })
     return { remoteGuide, installPanel, renameFailOf, ADD_TEXT, add, addSt, askRevoke, revocable, revokeNow, startAdd, pairCloud, addCloud, addPc, addCancel, openVendors, keepOpen, panelLayout, detailLayout, deviceHead, peerBlockedLayout, renameTexts, PHONE_KNOWN_TEXT, LAUNCH_MAX_NOTE, TM, openTasks, KNOWN, deskFpMark, groupFp, shortFp, NAME_MAX, deviceNameError, view, setView, curBlocked, curForgotten, blockedKey, knownReadError, retryKnown, forgetFailLine, deskRowFp, deskRowBlocked, deviceListLayout, deviceDetailLayout, deviceFp, deskFp, openInfo, renaming, renameText, renameErr, renameStart, renameCancel, renameSave, joined, removed, curKnown, phoneKnown, forgetBox, forget, gripKey, rowLine,
       accountLayout, acctView, acctViewBar, pickAcctView: pickAccountView, wallCells, wallPartners, QUOTA_TEXT, shareKey, mmEmail, mmKey, mmOpen, addMinimax, devRows, cloudSlotOf, rowResult, pickMenu, pressShareYes, accountMenuItems, shareConfirmOf, loginLostOf, loginNotices, reloginHere, reloginAttrs, askLocalRelogin, localReloginRowOf, busyNow, pressDev,
-      act, profileLayout, updateList, updateLayout, updateReload, notifyList, notifyLayout, notifyValues, notifyToggle, voiceList, voiceLayout, about, aboutLayout, aboutLogViewer, modLine: modStatusLine, pickFile, USAGE_NOTE, accountLine, termServerHelp, termServerStateLine, termFetchLine, TERM_SERVER_MISSING_NOTE, TERM_FIXED_NOTE, termFixedProblem, termServerWhyLine, keyProtectionNote,
+      act, usageTab, profileLayout, updateList, updateLayout, updateReload, notifyList, notifyLayout, notifyValues, notifyToggle, voiceList, voiceLayout, about, aboutLayout, aboutLogViewer, modLine: modStatusLine, pickFile, USAGE_NOTE, accountLine, termServerHelp, termServerStateLine, termFetchLine, TERM_SERVER_MISSING_NOTE, TERM_FIXED_NOTE, termFixedProblem, termServerWhyLine, keyProtectionNote,
       rp, REPLACE_TEXT, cat, catIcon, ROSTER_TEXT, usedOnText, DESK_RELOGIN_TEXT, switchTargets, devs, curDev, askRemove, backToList, removeNow, dragKey, overKey, overAfter, clearDrag, dragStart, dragOver, drop, gripDown, gripMove, gripUp, gripCancel, DEVICE_TEXT, canRemoveRow, NO_QUOTA_TEXT, isIncomplete: loginIncomplete, INCOMPLETE_LABEL, INCOMPLETE_REASON, usableAt: a => usableAtText(a),
       AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
       lookList, lookLayout, caps, WEB_LOCK_TEXT, hostReady: () => host.available,
@@ -468,7 +469,7 @@ export const SettingsPanel = {
             <asn-web-sessions v-if="hostReady()" :layout="deviceListLayout"></asn-web-sessions>
           </template>
           <asn-device-detail v-else :layout="detailLayout" :head="deviceHead" :dev="curDev" :guided="remoteGuide.on" :known="phoneKnown || curKnown" :known-error="peerVerify ? peerVerify.kp.listError : ''" :note="peerVerify ? peerVerify.ownNote() : ''" :device-fp="deskFp" :asn-update="deviceUpdate" :avatar-of="avatarOf" @asn-update="$emit('device-update')" @buddy="$emit('buddy', $event)" :known-st="phone ? null : st.known" :quota="st.quotaReaders" :quota-text="QUOTA_TEXT" :accounts="st.accounts" :pane="view === 'tasks' && !st.taskMgr ? 'info' : view" @pane="setView" :ask-remove="askRemove" :revocable="revocable" :ask-revoke="askRevoke" :revoke-busy="Boolean(addSt && addSt.busy)" :revoke-note="(addSt && addSt.listMsg) || ''" :revoke-kind="(addSt && addSt.listKind) || 'fail'" @revoke-ask="askRevoke = true" @revoke-no="askRevoke = false" @revoke-yes="revokeNow"
-            :renaming="renaming" v-model:name-model="renameText" :name-hint="renameErr" :rename-texts="renameTexts" :name-busy="Boolean(st.known && st.known.busy)" :extra-tabs="!phone && curDev.self && Boolean(st.taskMgr)" :rename-fail="renameFailOf(curDev)" :error="(st.known && st.known.error) || ''" v-model:mm-open-model="mmOpen" v-model:mm-email-model="mmEmail" v-model:mm-key-model="mmKey"
+            :renaming="renaming" v-model:name-model="renameText" :name-hint="renameErr" :rename-texts="renameTexts" :name-busy="Boolean(st.known && st.known.busy)" :extra-tabs="!phone && curDev.self && Boolean(st.taskMgr)" :usage-tab="usageTab" :rename-fail="renameFailOf(curDev)" :error="(st.known && st.known.error) || ''" v-model:mm-open-model="mmOpen" v-model:mm-email-model="mmEmail" v-model:mm-key-model="mmKey"
             @back="backToList" @act="act" @rename-start="renameStart" @rename-save="renameSave" @rename-cancel="renameCancel" @show-back="act('device-show', curDev.key)" @remove-ask="askRemove = true" @remove-yes="removeNow" @remove-no="askRemove = false" @mm-add="addMinimax">
             <template #before>
             <asn-peer-blocked v-if="curBlocked && curKnown" :layout="peerBlockedLayout" :notice="KNOWN.reacceptNotice(curDev.identity.title)" :reaccept="KNOWN.reaccept" :busy="st.known.busy" @ask="forget.askReaccept(curKnown)"></asn-peer-blocked>
@@ -507,6 +508,30 @@ export const SettingsPanel = {
                 </asn-actions>
               </asn-dialog>
             </div>
+            </template>
+            <template #usage>
+        <div class="usage-set">
+          <div class="upd-row">
+            <asn-button @click="act('usage-refresh')" :disabled="st.usage.loading">重新整理</asn-button>
+            <small role="status">{{ st.usage.loading ? '正在讀取本機記錄…' : (st.usage.updated ? '更新於 ' + st.usage.updated : '') }}</small>
+          </div>
+          <small>{{ USAGE_NOTE }}</small>
+          <asn-status v-if="st.usage.error" kind="fail" :text="st.usage.error"></asn-status>
+          <template v-if="st.usage.data">
+            <small v-if="st.usage.data.empty">{{ st.usage.data.empty }}</small>
+            <section class="set-card usage-card" v-for="p in st.usage.data.periods" :key="p.key" :aria-label="p.label">
+              <header class="vendor-h"><b>{{ p.label }}</b><span class="usage-cost">約 {{ p.cost }}</span></header>
+              <small>{{ p.tokens }} 個 token、{{ p.messages }} 則回覆</small>
+              <small>{{ p.detail }}</small>
+              <table class="usage-tbl" v-if="p.models.length">
+                <thead><tr><th>模型</th><th>token</th><th>估算成本</th></tr></thead>
+                <tbody><tr v-for="m in p.models" :key="m.model"><td>{{ m.model }}</td><td>{{ m.tokens }}</td><td>{{ m.cost }}</td></tr></tbody>
+              </table>
+            </section>
+            <small v-if="st.usage.data.unpriced">{{ st.usage.data.unpriced }}</small>
+            <small>{{ st.usage.data.priceLine }}</small>
+          </template>
+        </div>
             </template>
             <template #auth-new="{ dev }"><asn-auth-entry kind="new" :dev="dev" :api="accountAuth"></asn-auth-entry></template>
             <template #auth-row="{ dev, account }"><asn-auth-entry kind="row" :dev="dev" :account="account" :api="accountAuth" @authorize="askLocalRelogin"></asn-auth-entry><asn-account-action v-if="reloginHere(dev.key) && localReloginRowOf(dev, account)" v-bind="reloginAttrs(dev.label)" @yes="act('relogin-yes')" @no="act('relogin-no')" @close="act('relogin-close')"></asn-account-action></template>
@@ -634,30 +659,6 @@ export const SettingsPanel = {
       </template>
       <template v-if="catKey === 'collab'">
         <asn-collab-panel v-if="hostReady()"></asn-collab-panel>
-      </template>
-      <template v-if="catKey === 'usage'">
-        <div class="usage-set">
-          <div class="upd-row">
-            <asn-button @click="act('usage-refresh')" :disabled="st.usage.loading">重新整理</asn-button>
-            <small role="status">{{ st.usage.loading ? '正在讀取本機記錄…' : (st.usage.updated ? '更新於 ' + st.usage.updated : '') }}</small>
-          </div>
-          <small>{{ USAGE_NOTE }}</small>
-          <asn-status v-if="st.usage.error" kind="fail" :text="st.usage.error"></asn-status>
-          <template v-if="st.usage.data">
-            <small v-if="st.usage.data.empty">{{ st.usage.data.empty }}</small>
-            <section class="set-card usage-card" v-for="p in st.usage.data.periods" :key="p.key" :aria-label="p.label">
-              <header class="vendor-h"><b>{{ p.label }}</b><span class="usage-cost">約 {{ p.cost }}</span></header>
-              <small>{{ p.tokens }} 個 token、{{ p.messages }} 則回覆</small>
-              <small>{{ p.detail }}</small>
-              <table class="usage-tbl" v-if="p.models.length">
-                <thead><tr><th>模型</th><th>token</th><th>估算成本</th></tr></thead>
-                <tbody><tr v-for="m in p.models" :key="m.model"><td>{{ m.model }}</td><td>{{ m.tokens }}</td><td>{{ m.cost }}</td></tr></tbody>
-              </table>
-            </section>
-            <small v-if="st.usage.data.unpriced">{{ st.usage.data.unpriced }}</small>
-            <small>{{ st.usage.data.priceLine }}</small>
-          </template>
-        </div>
       </template>
       <template v-if="catKey === 'about'">
         <asn-about-panel :about="about" :version="st.version" :layout="aboutLayout" :show-log-viewer="aboutLogViewer" :log-msg="st.uiLogMsg" @open-link="url => act('open-link', url)" @open-update="act('open-update')" @open-guide="act('open-guide')" @open-log="act('open-ui-log')"></asn-about-panel>

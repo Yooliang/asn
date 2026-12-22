@@ -9,7 +9,7 @@ const USER = "11111111-1111-4111-8111-111111111111";
 const CHROME_LINUX = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36";
 const ADDED = [
   "asn_presence", "send", "sent_status", "attach_init", "attach_commit", "attach_url", "inbox_peek", "quota_read",
-  "account_settings", "account_device_prefs", "account_chat_pins", "tts", "tts_voices",
+  "account_settings", "account_device_prefs", "account_chat_pins", "account_name", "tts", "tts_voices",
 ];
 const CARD_READS = ["group_card_empty_list", "group_card_find"];
 const BASE = [
@@ -29,7 +29,7 @@ function presenceRig(result: { data?: unknown; error?: unknown } = { data: { ok:
   return { deps: { rpc }, calls };
 }
 
-Deno.test("#4384 放行清單：原本 24 個加這張的 13 個、#5960 主人讀卡片清單的 2 個，再加 #4397 丁版的 B、C 級，不多不少；attach_sweep、account_flags 照舊禁止", () => {
+Deno.test("#4384 放行清單：原本 24 個加這張的 14 個、#5960 主人讀卡片清單的 2 個，再加 #4397 丁版的 B、C 級，不多不少；attach_sweep、account_flags 照舊禁止", () => {
   assertEquals([...WEB_ALLOWED_ACTIONS].sort(), [...BASE, ...ADDED, ...CARD_READS, ...WEB_ACTION_LEVELS.B, ...WEB_ACTION_LEVELS.C].sort());
   for (const a of ["attach_sweep", "account_flags"]) {
     assert(WEB_DENIED_ACTIONS.has(a) && !WEB_ALLOWED_ACTIONS.has(a), a);

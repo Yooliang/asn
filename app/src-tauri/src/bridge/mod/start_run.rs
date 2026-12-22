@@ -284,6 +284,8 @@ pub async fn run_loop(mut core: Core, mut lines: mpsc::UnboundedReceiver<WorkerL
     watch.tick().await;
     if let Some(e) = core.engines.clone() {
         e.start();
+        core.archive_tick(now()).await;
+        e.poll();
         let _ = tokio::time::timeout(std::time::Duration::from_secs(8), e.refresh_all()).await;
     }
     core.refresh_roster(now()).await;

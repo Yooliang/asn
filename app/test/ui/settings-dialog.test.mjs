@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { waitFor } from '../helpers/wait-for.mjs'
-import { SETTING_CATS, SETTING_KEYS, catByKey, catSummary } from '../../ui/lib/settings/settings-cats.mjs'
+import { SETTING_CATS, SETTING_KEYS, catByKey, catSummary, normalizeCatKey } from '../../ui/lib/settings/settings-cats.mjs'
 import { SETTING_OPS, SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { closesDialog } from '../../ui/lib/core/dialog.mjs'
 import { withIdentity } from '../helpers/with-identity.mjs'
@@ -20,9 +20,11 @@ const COLLAB_LIST = { defaults: { ask: 10, exec: 3 }, rows: [{ member: '~u:00000
 
 const read = f => fs.readFileSync(new URL(`../../ui/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
-test('分類：十三類（設備與帳號拆成設備、帳號；進階設定排在帳號後；雲端代理併進設備頁；語音併進提醒與聲音；通知設定排在它後面；協作排在進階設定後）、順序與鍵固定、標題與圖示都有、鍵不重複', () => {
-  assert.deepEqual(SETTING_KEYS, ['me', 'devices', 'accounts', 'advanced', 'collab', 'look', 'notify', 'notices', 'window', 'launch', 'usage', 'update', 'about'])
-  assert.deepEqual(SETTING_CATS.map(c => c.title), ['個人', '設備', '帳號', '進階設定', '協作', '外觀', '提醒與聲音', '通知設定', '視窗與系統匣', '啟動設定', '用量', '更新', '關於'])
+test('分類：十二類（設備與帳號拆成設備、帳號；進階設定排在帳號後；雲端代理併進設備頁；語音併進提醒與聲音；通知設定排在它後面；用量搬進設備詳情頁；協作排在進階設定後）、順序與鍵固定、標題與圖示都有、鍵不重複', () => {
+  assert.deepEqual(SETTING_KEYS, ['me', 'devices', 'accounts', 'advanced', 'collab', 'look', 'notify', 'notices', 'window', 'launch', 'update', 'about'])
+  assert.deepEqual(SETTING_CATS.map(c => c.title), ['個人', '設備', '帳號', '進階設定', '協作', '外觀', '提醒與聲音', '通知設定', '視窗與系統匣', '啟動設定', '更新', '關於'])
+  assert.equal(catByKey('usage').key, 'devices', '舊的「用量」入口指到設備頁')
+  assert.equal(normalizeCatKey('usage'), 'devices')
   assert.equal(new Set(SETTING_KEYS).size, SETTING_CATS.length)
   for (const c of SETTING_CATS) assert.ok(/^M[0-9A-Za-z .,-]+$/.test(c.icon), `${c.key} 圖示`)
   assert.equal(catByKey('voice').title, '提醒與聲音', '舊的「語音」入口指到提醒與聲音')
@@ -119,7 +121,6 @@ test('設定表單：每一類都轉得出來，各類原本的項目都在', as
     notices: ['終端服務中斷與接回', '換班接手等太久', '不能調整'],
     window: ['關閉視窗時', '登入時自動啟動 ASN'],
     launch: ['別的設備一小時最多替這台開', '可以開新夥伴的資料夾', 'Claude Code', '先安裝 Gemini CLI'],
-    usage: ['重新整理', '不是帳單', '更新於 14:05', '今天', '約 $1.20', 'claude-opus-4-5', '價目依 Anthropic 官方公開定價'],
     update: ['自動檢查更新', '立即檢查', '已是最新版', '目前版本 9.9.9', '最後檢查：今天 14:03', '版本更新記錄'],
     about: ['版本 9.9.9'],
   }
