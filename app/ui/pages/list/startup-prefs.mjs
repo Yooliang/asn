@@ -1,5 +1,6 @@
 import { applySkin, normalizeSkin } from '../../lib/settings/skin.mjs'
 import { createReleasesLoader, rereadReleases } from '../../lib/update/releases.mjs'
+import { createUpdateFeed } from '../../lib/update/update-feed.mjs'
 import { notify } from '../../lib/notice/notify.mjs'
 import { normalizeNowPlaying } from '../../lib/roster/now-playing.mjs'
 import { normalizeClose, normalizeFrame, notifyFromSaved } from '../../lib/settings/prefs.mjs'
@@ -127,6 +128,7 @@ try { if (caps.bridge) applyBridgeStatus(await bridgeApi.status()) } catch (e) {
 export const autoCheck = ref(autoCheckFromSaved(savedMe.autoUpdate))
 export const upd = reactive({ ...initialUpdateState(), checking: false, manual: '', lastCheck: 0, checkErr: '' })
 export const { releases, reload: reloadReleases } = createReleasesLoader(f => siteApi.siteReleases(f), () => info.shot)
+export const updateFeed = createUpdateFeed(() => siteApi.updateFeed(), releases, () => info.shot)
 export const setUpd = next => Object.assign(upd, next)
 export const checkUpdate = async (manual = false) => {
   if (!caps.shellSelfUpdate) return

@@ -1,10 +1,6 @@
-// 夥伴選單收成一份（#1559）：電腦名單右鍵、對話頁 Aero「管理」、現代／LINE「更多」、手機「⋯」的管理段都從 buildPartnerMenu 組。
-// 能不能按、為什麼變灰照舊由 partner-ops.mjs（menuItems）與 archive.mjs（封存）判斷；這裡只決定「這個入口放哪幾項、什麼順序、
-// 用不到的藏起來還是變灰、說明寫長句還是 20 字內」。各入口只負責畫出來。
-// 「把這台電腦上開著的終端納入管理」不是夥伴自己的操作，不在任何夥伴選單裡（#1557 搬到工作管理員，task-manager.mjs）。
 import { REASON, CLOSED_REASONS, isNotPairedYetText } from './partner-ops.mjs'
 import { manageItems } from './archive.mjs'
-import { phoneOpApplies, phoneOpsRows } from '../mobile/mobile-ops.mjs'
+import { ACP_ONLY_OPS, phoneOpApplies, phoneOpsRows } from '../mobile/mobile-ops.mjs'
 import { DISMISS_PENDING_KEY, DISMISS_PENDING_LABEL } from './partner.mjs'
 
 export const WHY_MAX = 20
@@ -20,7 +16,6 @@ const BRIEF = new Map([
   [REASON.cloud, '雲端代理，沒有視窗可管'],
   [REASON.otherEngine, '這個引擎暫不開放管理'],
   [REASON.restartOnlyAcp, '只用在內建通道的工作者'],
-  [REASON.removeOnlyAcp, '只用在內建通道的工作者'],
 ])
 const BRIEF_RE = [
   [/^這個 pi 視窗已離線/, 'pi 視窗已離線'],
@@ -38,13 +33,11 @@ export function briefWhy(reason) {
   return hit ?? `${s.slice(0, WHY_MAX - 1)}…`
 }
 
-/** 入口：context＝電腦名單右鍵、panel＝對話頁 Aero「管理」、more＝現代／LINE「更多」、phone＝手機「⋯」 */
 export const MENU_SURFACES = Object.freeze(['context', 'panel', 'more', 'phone'])
 
-// 電腦版右鍵與「管理」：名稱後面加「…」（按了會跳對話框）；這幾項按了直接做，不加
 const NO_DOTS = ['close', 'archive', 'unarchive', 'resume']
+const DESK_FITTED_OPS = ['resume', ...ACP_ONLY_OPS]
 
-/** 「更多」裡「管理」那段的一列：key 加 p: 前綴（接回「管理」選單原本的 handler）；切換模型、喚醒的能不能按看電腦大按鈕那一格。 */
 function moreRow(item, slots) {
   const key = `p:${item.key}`
   if (item.key === 'model' && slots.model) return { key, label: item.label, ok: slots.model.ok, reason: slots.model.ok ? '' : briefWhy(slots.model.reason) }
@@ -58,7 +51,7 @@ function moreRow(item, slots) {
 
 function deskRows(friend, ctx, surface) {
   const rows = manageItems(friend, ctx)
-    .filter(i => i.key !== 'model' && (i.key !== 'resume' || phoneOpApplies('resume', friend)))
+    .filter(i => i.key !== 'model' && (!DESK_FITTED_OPS.includes(i.key) || phoneOpApplies(i.key, friend)))
     .map(i => ({ key: `p:${i.key}`, label: `${i.label}${NO_DOTS.includes(i.key) ? '' : '…'}`, ok: i.ok, reason: i.ok ? '' : briefWhy(i.reason) }))
   if (surface === 'context' && friend?.pending === true) rows.push({ key: `p:${DISMISS_PENDING_KEY}`, label: DISMISS_PENDING_LABEL, ok: true, reason: '' })
   return rows
