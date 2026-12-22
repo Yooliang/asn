@@ -94,10 +94,10 @@ impl AcpEngine {
         }
         self.ctx.log("acp: 名冊讀得到了，補建回裡面的工作者".to_string());
         if let (true, Ok(rows)) = (do_partners, partners) {
-            self.restore_partners(rows);
+            self.restore_partners(self.hold_archived(rows, super::archived_hold::Held::Partners));
         }
         if let (true, Ok(rows)) = (do_adopted, adopted) {
-            self.restore_adopted(&store, rows, None);
+            self.restore_adopted(&store, self.hold_archived(rows, super::archived_hold::Held::Adopted), None);
         }
         let _ = self.ctx.events.send(EngineEvent::RosterChanged("acp"));
     }
