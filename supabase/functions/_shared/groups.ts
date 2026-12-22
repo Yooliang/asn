@@ -16,6 +16,7 @@ export const GROUP_ACTIONS = new Set([
   "group_create", "group_invite_create", "group_invite_revoke", "group_invite_preview", "group_invite_accept",
   "group_upgrade", "group_leave", "group_ai_add", "group_ai_remove", "group_allow_others",
   "group_confirm_decide", "group_confirm_list", "group_rename", "group_note_list", "group_card_grant",
+  "group_card_default_set",
 ]);
 
 export type Reply = { status: number; body: Json };
@@ -168,9 +169,26 @@ export function liffInviteBase(env: (k: string) => string | undefined): string |
   return liffOrigins(env).length > 0 && LIFF_ID_RE.test(id) ? LIFF_INVITE_ORIGIN + id + LIFF_INVITE_PATH : null;
 }
 
-export const inviteCaps = (liffBase: string | null) => ({
-  line_invite: liffBase !== null, perm_max: MEMBER_PERM_MAX, ask_cards_default: ASK_CARDS_DEFAULT, exec_cards_default: EXEC_CARDS_DEFAULT,
+const cardCountOr = (v: unknown, fallback: number) => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= CARDS_MAX ? v : fallback;
+
+export const inviteCaps = (liffBase: string | null, mine: { ask?: unknown; exec?: unknown } | null = null) => ({
+  line_invite: liffBase !== null, perm_max: MEMBER_PERM_MAX,
+  ask_cards_default: cardCountOr(mine?.ask, ASK_CARDS_DEFAULT), exec_cards_default: cardCountOr(mine?.exec, EXEC_CARDS_DEFAULT),
 });
+
+export async function myCardDefaults(rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: Json; error: Json }>, node: string): Promise<{ ask: unknown; exec: unknown } | null> {
+  try {
+    const { data, error } = await rpc("asn_relay_card_default_get", { p_node: node });
+    if (error) {
+      console.error("asn_relay_card_default_get", error);
+      return null;
+    }
+    return isObj(data) ? { ask: data.ask, exec: data.exec } : null;
+  } catch (e) {
+    console.error("asn_relay_card_default_get", e);
+    return null;
+  }
+}
 
 export function clampSeed(v: unknown): number | null {
   if (v === undefined || v === null) return SEED_DEFAULT;
@@ -311,6 +329,11 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
         ...d,
         ...(Array.isArray(d.notes) ? { notes: d.notes.map((n: Json) => Array.isArray(n?.cards) ? { ...n, cards: n.cards.map((c: Json) => withCardDefaults(c, "ask", "exec")) } : n) } : {}),
       }));
+    }
+    case "group_card_default_set": {
+      const ok = (v: unknown) => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= CARDS_MAX;
+      if (!ok(b.ask) || !ok(b.exec)) return groupFail("bad_request");
+      return await run("asn_relay_group_card_default_set", { ...base, p_ask: b.ask, p_exec: b.exec, p_max: CARDS_MAX });
     }
     case "group_card_grant": {
       const r = room(b.room);

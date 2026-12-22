@@ -2,7 +2,7 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { handleNodeRoomAction, type RoomDeps, syncNodeAuto } from "../_shared/rooms.ts";
 import { rankFromEnv } from "../_shared/wake_rank.ts";
-import { GROUP_ACTIONS, handleGroupAction, inviteCaps, liffInviteBase, signedRpc } from "../_shared/groups.ts";
+import { GROUP_ACTIONS, handleGroupAction, inviteCaps, liffInviteBase, myCardDefaults, signedRpc } from "../_shared/groups.ts";
 import { handleAgentInbox } from "../_shared/agent_inbox.ts";
 import { readNodeInbox } from "../_shared/inbox_exclude.ts";
 import { handleLiffLogin, type LiffDeps, liffOrigins } from "../_shared/liff_login.ts";
@@ -376,7 +376,8 @@ async function handle(req: Request): Promise<Response> {
   }
 
   if (action === "whoami" && req.method === "GET") {
-    return json(200, { ...await handleWhoami({ rpc: async (fn, args) => await db.rpc(fn, args) }, me), ...inviteCaps(LIFF_INVITE_BASE) });
+    const whoRpc = async (fn: string, args: Record<string, unknown>) => await db.rpc(fn, args);
+    return json(200, { ...await handleWhoami({ rpc: whoRpc }, me), ...inviteCaps(LIFF_INVITE_BASE, await myCardDefaults(whoRpc, me.id)) });
   }
   if (action === "account_flags" && req.method === "GET") {
     const r = await handleAccountFlags({ rpc: async (fn, args) => await db.rpc(fn, args) }, me.id);
