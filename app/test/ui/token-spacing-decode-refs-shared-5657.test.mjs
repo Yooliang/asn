@@ -21,8 +21,8 @@ test('#5657 spacing decodeRefs 共用出口：與三支守門原本地定義逐�
   assert.equal(decodeRefs('100%'), '100%')
 })
 
-test('#5657 已遷三支 spacing 守門走共用 decodeRefs、本地定義不再存在', () => {
-  for (const name of ['token-spacing-chat-media-2105', 'token-spacing-line-2105', 'token-spacing-open-wait-2105']) {
+test('#5657 已遷六支 spacing 守門走共用 decodeRefs、本地定義不再存在', () => {
+  for (const name of ['token-spacing-chat-media-2105', 'token-spacing-line-2105', 'token-spacing-open-wait-2105', 'token-spacing-relogin-drawer-2105', 'token-spacing-skin-common-2105', 'token-spacing-style-base-2105']) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = source.split('\n')
     const importLine = lines.find(line => /^import \{[^}]*\bdecodeRefs\b[^}]*\} from '\.\.\/helpers\/token-spacing-relogin-drawer-scan-2105\.mjs'$/.test(line))
