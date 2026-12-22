@@ -17,9 +17,9 @@ const fnOf = (sql, head) => {
   return code(sql.slice(i, sql.indexOf('$function$;', open + 10) + '$function$;'.length))
 }
 const lastDefiner = head => files.filter(f => f < F && readMigration(f).includes(`create or replace function ${head}(`)).at(-1)
-const FNS = ['relay.room_reader_perm', 'public.asn_relay_group_read', 'public.asn_relay_group_note_list']
+const FNS = ['public.asn_relay_group_read', 'public.asn_relay_group_note_list']
 
-test('#5898 靜態：三支都以最後一版為底、只多帶張數；回復檔換回原樣', () => {
+test('#5898 靜態：兩支以最後一版為底、只多帶張數；新的兩個小函式不開給外部；回復檔換回原樣並拿掉小函式', () => {
   assert.equal(files.filter(f => f.startsWith(F.slice(0, 14))).length, 1)
   assert.ok(F > '20261222110000_room_card_use.sql')
   for (const head of FNS) {
@@ -29,7 +29,12 @@ test('#5898 靜態：三支都以最後一版為底、只多帶張數；回復�
     assert.notEqual(now, prev, head)
     const removed = prev.split('\n').filter(l => !now.split('\n').includes(l))
     assert.ok(removed.length <= 1, `${head} 只改一行：${removed.join(' / ')}`)
-    assert.match(now, /ask_cards/, head)
+    assert.match(now, /room_card_left/, head)
+  }
+  assert.doesNotMatch(mig, /function relay\.room_reader_perm\(/, '張數不再塞進權限那支')
+  for (const sig of ['relay.room_card_ais(text, text)', 'relay.room_card_left(text, text, text)']) {
+    assert.ok(mig.includes(`revoke all on function ${sig} from public, anon, authenticated;`), sig)
+    assert.ok(down.includes(`drop function if exists ${sig};`), sig)
   }
   for (const sql of [mig, down]) { assert.match(sql, /^begin;$/m); assert.match(sql, /^commit;$/m); assert.doesNotMatch(sql, /--/) }
 })
@@ -41,6 +46,7 @@ const T1 = 'aaaaaaaa-0000-0000-0000-000000000001', T2 = 'aaaaaaaa-0000-0000-0000
 const P1 = 'phn7a1', W1 = 'wrk9b2', WEB = 'webu2a', WEB3 = 'webu3c', R3 = 'thr5d6'
 const hash = s => createHash('sha256').update(s).digest('hex')
 const INVITEE = `~u:${U2}`
+const PID = 'p_' + '1'.repeat(20), PID2 = 'p_' + '2'.repeat(20), PID3 = 'p_' + '3'.repeat(20)
 
 async function world(sql = mig) {
   const db = track(new PGlite())
@@ -57,12 +63,14 @@ async function world(sql = mig) {
     insert into relay.nodes(id, name, key_hash, bell_topic, kind, role, machine, status, tenant_id, owner_user, platform, created_via) values
       ('${WEB}', 'LINE', 'web:x', 'bell-web', 'web', 'member', 'LINE', 'active', '${T2}', '${U2}', 'web', 'web-login'),
       ('${WEB3}', 'LINE', 'web:y', 'bell-web3', 'web', 'member', 'LINE', 'active', '${T3}', '${U3}', 'web', 'web-login');
-    insert into relay.roster(node, name, engine) values ('${W1}', '網站夥伴', 'claude'), ('${R3}', '路人AI', 'claude');`)
+    insert into relay.roster(node, name, engine) values ('${W1}', '網站夥伴', 'claude'), ('${W1}', '另一位', 'claude'), ('${R3}', '路人AI', 'claude');
+    insert into relay.partners(partner_id, tenant_id, node, current_name) values
+      ('${PID}', '${T1}', '${W1}', '網站夥伴'), ('${PID2}', '${T1}', '${W1}', '另一位'), ('${PID3}', '${T3}', '${R3}', '路人AI');`)
   const rpc = async (fn, args) => {
     const keys = Object.keys(args)
     return (await db.query(`select public.${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(', ')}) r`, keys.map(k => args[k]))).rows[0].r
   }
-  const g = await rpc('asn_relay_group_create', { p_user: U1, p_node: P1, p_name: '網站改版', p_ai: [`${W1}~網站夥伴`] })
+  const g = await rpc('asn_relay_group_create', { p_user: U1, p_node: P1, p_name: '網站改版', p_ai: [`${W1}~網站夥伴`, `${W1}~另一位`] })
   const invite = (c, perm) => rpc('asn_relay_group_invite_create', {
     p_user: U1, p_node: P1, p_kind: 'room', p_room: g.id, p_src_node: null, p_src_agent: null, p_seed: null, p_code_hash: hash(c),
     p_invitee: 'line', p_perm: perm, p_ai_note: null, p_consent_version: perm === 'view' ? null : '2993-v9', p_ask_cards: perm === 'view' ? null : 10, p_exec_cards: perm === 'view' ? null : 3,
@@ -71,44 +79,63 @@ async function world(sql = mig) {
   assert.equal((await rpc('asn_relay_group_invite_accept', { p_user: U2, p_node: WEB, p_code_hash: hash('c1') })).room_id, g.id)
   await invite('c3', 'view')
   assert.equal((await rpc('asn_relay_group_invite_accept', { p_user: U3, p_node: WEB3, p_code_hash: hash('c3') })).room_id, g.id)
-  await db.query("select relay.room_append($1, $2, 'member', '問一下', array[$3]::text[], 'human', false, $4)", [g.id, INVITEE, `${W1}~網站夥伴`, U2])
+  await db.query("select relay.room_append($1, $2, 'member', '問一下', array[$3, $5]::text[], 'human', false, $4)", [g.id, INVITEE, `${W1}~網站夥伴`, U2, `${W1}~另一位`])
   const read = (node, agent, signed) => rpc('asn_relay_group_read', {
     p_node: node, p_agent: agent, p_room: g.id, p_since: 0, p_limit: 50, p_owner: false, p_tail: false, p_mark: false, p_signed_user: signed,
   })
   const notes = user => rpc('asn_relay_group_note_list', { p_user: user, p_node: user === U1 ? P1 : WEB3, p_room: g.id })
-  const setCards = (ask, exec) => db.query('update relay.room_members set ask_cards = $1, exec_cards = $2 where room_id = $3 and member = $4', [ask, exec, g.id, INVITEE])
+  const setCards = (ask, exec, partner = PID) => db.query(`insert into relay.room_cards (room_id, member, ai_node, ai_partner, ask_cards, exec_cards) values ($1, $2, $3, $4, $5, $6)
+    on conflict (room_id, member, ai_node, ai_partner) do update set ask_cards = excluded.ask_cards, exec_cards = excluded.exec_cards`, [g.id, INVITEE, W1, partner, ask, exec])
   return { db, g, read, notes, setCards }
 }
 
 const lastFromInvitee = r => r.messages.filter(m => m.from_kind === 'human' && m.body === '問一下').at(-1)
+const byName = list => Object.fromEntries((list ?? []).map(c => [c.name, [c.ask, c.exec]]))
+const pair = m => [m.from_ask_cards, m.from_exec_cards]
 
 const scenarios = {
-  '受邀者讀自己的張數': async w => {
-    assert.deepEqual((await w.read(WEB, null, U2)).my_cards, { ask: 10, exec: 3 })
+  '受邀者讀自己對每個 AI 各剩幾張；沒用過的是起始張數': async w => {
+    const mc = (await w.read(WEB, null, U2)).my_cards
+    assert.equal(mc.length, 2)
+    assert.ok(mc.every(c => typeof c.ai === 'string' && c.ai.length > 0), JSON.stringify(mc))
+    assert.deepEqual(byName(mc), { 網站夥伴: [10, 3], 另一位: [10, 3] })
+  },
+  '某個 AI 扣過以後只有它那一列變，另一個 AI 還是自己的張數': async w => {
+    await w.setCards(7, 0)
+    assert.deepEqual(byName((await w.read(WEB, null, U2)).my_cards), { 網站夥伴: [7, 0], 另一位: [10, 3] })
+    assert.deepEqual(byName((await w.notes(U1)).notes.find(n => n.member === INVITEE).cards), { 網站夥伴: [7, 0], 另一位: [10, 3] })
+    assert.deepEqual(pair(lastFromInvitee(await w.read(W1, '網站夥伴', null))), [7, 0])
+    assert.deepEqual(pair(lastFromInvitee(await w.read(W1, '另一位', null))), [10, 3])
   },
   '只看的受邀者沒有張數；主人與 AI 讀不到 my_cards': async w => {
     assert.equal((await w.read(WEB3, null, U3)).my_cards, undefined)
     assert.equal((await w.read(P1, null, U1)).my_cards, undefined)
     assert.equal((await w.read(W1, '網站夥伴', null)).my_cards, undefined)
   },
-  '邀請人讀得到他邀的人的張數，群組裡別的成員讀不到': async w => {
+  '邀請人讀得到他邀的人對每個 AI 的張數與 AI 的夥伴代號，群組裡別的成員讀不到': async w => {
     const mine = (await w.notes(U1)).notes.find(n => n.member === INVITEE)
-    assert.deepEqual([mine.ask_cards, mine.exec_cards], [10, 3])
+    assert.deepEqual([mine.ask_cards, mine.exec_cards], [10, 3], '起始張數')
+    assert.deepEqual(mine.cards.map(c => [c.ai, c.name, c.partner_id, c.ask, c.exec]).sort((a, b) => a[2].localeCompare(b[2])),
+      [[`${W1}~網站夥伴`, '網站夥伴', PID, 10, 3], [`${W1}~另一位`, '另一位', PID2, 10, 3]])
+    assert.equal((await w.notes(U1)).notes.find(n => n.member === `~u:${U3}`).cards, null, '只看的人沒有卡片')
     assert.deepEqual((await w.notes(U3)).notes, [])
   },
-  '邀請人的 AI 在那則信上看得到張數，而且是讀取當下的值': async w => {
-    let m = lastFromInvitee(await w.read(W1, '網站夥伴', null))
-    assert.deepEqual([m.from_ask_cards, m.from_exec_cards], [10, 3])
-    await w.setCards(7, 0)
-    m = lastFromInvitee(await w.read(W1, '網站夥伴', null))
-    assert.deepEqual([m.from_ask_cards, m.from_exec_cards], [7, 0])
+  '邀請人的 AI 在那則信上看得到自己那一份，而且是讀取當下的值': async w => {
+    assert.deepEqual(pair(lastFromInvitee(await w.read(W1, '網站夥伴', null))), [10, 3])
+    await w.setCards(4, 1)
+    assert.deepEqual(pair(lastFromInvitee(await w.read(W1, '網站夥伴', null))), [4, 1])
   },
-  '不是邀請人的設備讀不到張數': async w => {
+  '不是邀請人的設備讀不到張數，受邀者的清單也不列它': async w => {
     await w.db.query("insert into relay.room_members(room_id, member, role, joined_via) values ($1, $2, 'member', 'manual')", [w.g.id, `${R3}~路人AI`])
     const m = lastFromInvitee(await w.read(R3, '路人AI', null))
     assert.ok(m, '別人的 AI 也讀得到這則')
     assert.equal(m.from_ask_cards, undefined)
     assert.equal(m.from_exec_cards, undefined)
+    assert.deepEqual(Object.keys(byName((await w.read(WEB, null, U2)).my_cards)).sort(), ['另一位', '網站夥伴'])
+  },
+  '離開群組的 AI 不再列出': async w => {
+    await w.db.query('update relay.room_members set left_at = now() where room_id = $1 and member = $2', [w.g.id, `${W1}~另一位`])
+    assert.deepEqual(Object.keys(byName((await w.read(WEB, null, U2)).my_cards)), ['網站夥伴'])
   },
 }
 
@@ -127,10 +154,16 @@ test('#5898 實跑：受邀者、邀請人、邀請人的 AI 各讀得到張數�
   await run(mig)
 })
 
-test('#5898 還原驗證：AI 那份拿掉「只有邀請人的設備」的判斷，別人讀不到那條會紅', { skip }, async () => {
-  const cut = mig.replace("(m.ask_cards is not null or m.exec_cards is not null) and public.asn_user_owns_node(m.invited_by, p_reader_node)", '(m.ask_cards is not null or m.exec_cards is not null)')
+test('#5898 還原驗證：拿掉「只算邀請人的 AI」，別人的設備那條會紅', { skip }, async () => {
+  const cut = mig.replace("\n     and public.asn_user_owns_node(m.invited_by, split_part(a.member, '~', 1))", '')
   assert.notEqual(cut, mig)
-  await run(cut, new Set(['不是邀請人的設備讀不到張數']))
+  await run(cut, new Set(['不是邀請人的設備讀不到張數，受邀者的清單也不列它']))
+})
+
+test('#5898 還原驗證：餘額不分 AI（同一台電腦的列互相套用），只有一個 AI 扣過那條會紅', { skip }, async () => {
+  const cut = mig.replace(' and c.ai_partner = coalesce(a.partner_id, relay.room_member_partner(a.member))', '')
+  assert.notEqual(cut, mig)
+  await run(cut, new Set(['某個 AI 扣過以後只有它那一列變，另一個 AI 還是自己的張數']))
 })
 
 test('#5898 還原驗證：受邀者那份拿掉「只讀自己那一列」，只看的受邀者那條會紅', { skip }, async () => {
@@ -139,6 +172,8 @@ test('#5898 還原驗證：受邀者那份拿掉「只讀自己那一列」，�
   await run(cut, new Set(['只看的受邀者沒有張數；主人與 AI 讀不到 my_cards']))
 })
 
-test('#5898 還原驗證：沒套本 migration 時，三個讀得到張數的情境會紅', { skip }, async () => {
-  await run('', new Set(['受邀者讀自己的張數', '邀請人讀得到他邀的人的張數，群組裡別的成員讀不到', '邀請人的 AI 在那則信上看得到張數，而且是讀取當下的值']))
+test('#5898 還原驗證：沒套本 migration 時，讀得到張數的情境會紅', { skip }, async () => {
+  await run('', new Set(['受邀者讀自己對每個 AI 各剩幾張；沒用過的是起始張數', '某個 AI 扣過以後只有它那一列變，另一個 AI 還是自己的張數',
+    '邀請人讀得到他邀的人對每個 AI 的張數與 AI 的夥伴代號，群組裡別的成員讀不到', '邀請人的 AI 在那則信上看得到自己那一份，而且是讀取當下的值',
+    '不是邀請人的設備讀不到張數，受邀者的清單也不列它', '離開群組的 AI 不再列出']))
 })

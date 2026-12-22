@@ -77,6 +77,6 @@
   { "file": "supabase/migrations/20261222100000_invite_cards.sql", "fn": "public.asn_relay_group_invite_create", "count": 4, "reason": "重定義：先拿掉 12 參數舊簽名，同名建回多兩個非名字參數（詢問卡、執行卡張數，皆有預設值，舊呼叫照常；#5896）；p_src_agent 是來源視窗名，四處沿用前一版（20261221920000），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261221930000_room_member_perm_read.sql", "fn": "public.asn_relay_room_post", "count": 5, "reason": "重定義：只看的成員發言由後台擋（#4399）；認發言者與成員檢查沿用前一版（20261213010000），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261221930000_room_member_perm_read.sql", "fn": "public.asn_relay_group_read", "count": 2, "reason": "重定義：AI 讀者的訊息多帶級別與身分備註（#4399）；認讀者沿用前一版（20261024210000），處數不增加", "task": "E2" },
-  { "file": "supabase/migrations/20261222120000_card_read.sql", "fn": "public.asn_relay_group_read", "count": 2, "reason": "重定義：受邀者本人讀群組時多帶自己的卡片張數（#5898）；認讀者沿用前一版（20261221930000），處數不增加", "task": "E2" }
+  { "file": "supabase/migrations/20261222120000_card_read.sql", "fn": "public.asn_relay_group_read", "count": 2, "reason": "重定義：受邀者本人讀群組時多帶自己對每個 AI 的卡片張數（#5898）；認讀者沿用前一版（20261221930000），處數不增加", "task": "E2" }
  ]
 }
