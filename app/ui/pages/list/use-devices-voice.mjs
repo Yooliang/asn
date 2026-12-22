@@ -329,10 +329,8 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     void accounts.refresh().finally(() => { acctReady.value = true })
     const usage = createUsageUi({ invoke, reactive })
     void accounts.loadTrust()
-    // 設備細部頁「安裝並登入 Claude Code」：確認窗、進度（agent-setup 事件，手機要求的那一輪也會來）、取消、結果
     const agentInstall = createAgentInstall({ invoke, reactive, signedIn: async () => (await authApi.status().catch(() => null))?.signed_in === true })
     if (caps.hostAgents) void agentInstall.load()
-    // 設備細部頁「重新登入 Claude」（#1645）：別台走和手機同一套請求，本機開官方登入終端；本機登入好了才停（每幾秒讀一次帳號）
     const reloginFlow = createReloginFlow({
       invoke, reactive,
       checkLoggedIn: async () => { await accounts.refresh(); const cur = accounts.state.list.find(a => a.current === true); return !!cur && accounts.state.loginFailed !== true },
