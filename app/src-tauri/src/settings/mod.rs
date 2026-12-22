@@ -6,6 +6,8 @@ pub mod atomic;
 mod docs;
 pub mod migrate;
 mod raw;
+#[cfg(desktop)]
+pub mod ui_scale;
 
 pub use docs::NamesDoc;
 #[cfg(desktop)]
