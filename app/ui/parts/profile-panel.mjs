@@ -1,42 +1,24 @@
-// 「個人」頁共用元件 AsnProfilePanel（#1763 C5，規格 U7）：電腦設定（lib/settings/settings-panel.mjs 的 me 頁）與手機設定（m.html 的 settingCat === 'me'）都用這一個。
-// 這個元件只負責畫與發事件：不碰 Tauri、不存任何東西、不自己驗證。驗證與存檔全留在殼裡（沒有動）：
-//   名字：手機 m.js 的 commitName（onboard.checkName）；電腦在 lib/account/login-panel.mjs 的 LoginPanel（同一個 checkName）。
-//   登出：手機 m.js 的 doLogout；電腦在 LogoutPanel（二次確認照舊）。
-//   大頭貼：選檔後的裁切與上傳流程兩邊各留各的（電腦 panel.js、手機 m.js 的 pickAvatar）；元件只把 change 事件原封送出（pick-avatar）。
-// 版面照殼的 data-layout（shells/platform-attrs.mjs）：
-//   split＝電腦：登入狀態＋名字（LoginPanel，由殼用 login 插槽放進來）→ 大頭貼 → 正在聽的歌（電腦限定）→ 登出（LogoutPanel，logout 插槽）。
-//   stack＝手機：大頭貼卡（名字、換大頭貼）→ 名字與帳號卡 → 狀態與個人訊息卡 → 登出。
-// LoginPanel／LogoutPanel 自己呼叫 Rust 指令（lib/core/tauri.mjs），parts/ 不能 import 它，所以用插槽由電腦殼放進來，沒有重寫。
-// 這一張只搬不改：兩種版面的標籤、順序、字都跟搬家前逐字相同；沿用原本的 class（av-set、m-card-av 等），沒有搬動樣式，所以沒有 CSS 要搬。
-// 手機的輸入框原本是 v-model：這裡用 computed 的 get／set 包住（讀 props、寫就送 update 事件），仍是 v-model，不會多寫 HTML 屬性。
 import { AsnButton, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { autoAvatarDataUrl } from '../lib/avatar/avatar.mjs'
 import { currentAvatarStyle } from '../lib/avatar/avatar-style.mjs'
 import { AVATAR_STYLE_TEXT, avatarStyleOf } from '../lib/avatar/avatar-styles.mjs'
 import { NOW_PLAYING_TEXT } from '../lib/roster/now-playing.mjs'
 import { WEB_LOCK_TEXT } from '../lib/settings/web-lock.mjs'
-import { useStack } from './layout.mjs'
-import { AsnToggle } from './setting-parts.mjs'
+import { AsnSettingRow, AsnSettingSection, AsnToggle } from './setting-parts.mjs'
 
-export const PROFILE_LAYOUTS = Object.freeze(['split', 'stack'])
-
-// 「頭像風格」入口列（#2826）：小圖畫自己在目前風格下的樣子（有上傳大頭貼也一樣）、旁邊寫目前的風格。
-// 進下一頁的按法照各版面的慣例：電腦在右側放共用按鈕，手機整列可點。
 const STYLE_ROW_INFO = `<span class="avs-pv"><img :src="styleThumb" alt=""></span>
         <span class="avs-tx"><b>{{ AVATAR_STYLE_TEXT.title }}</b><span>{{ styleName }}</span></span>`
 
 export const AsnProfilePanel = {
   name: 'AsnProfilePanel',
-  components: { AsnButton, AsnNote, AsnStatus, AsnToggle },
+  components: { AsnButton, AsnNote, AsnStatus, AsnSettingRow, AsnSettingSection, AsnToggle },
   props: {
-    layout: { type: String, default: 'split' },
     meAv: { type: String, default: '' },
     avSelf: { type: String, default: '' },
     status: { type: String, default: '' },
     avBusy: { type: Boolean, default: false },
     hasUpload: { type: Boolean, default: false },
     avMsg: { type: String, default: '' },
-    nowPlaying: { type: Boolean, default: false },
     name: { type: String, default: '' },
     nameDraft: { type: String, default: '' },
     nameErr: { type: String, default: '' },
@@ -48,45 +30,19 @@ export const AsnProfilePanel = {
     psm: { type: String, default: '' },
     loggingOut: { type: Boolean, default: false },
     locked: { type: Boolean, default: false },
+    nowPlayingRow: { type: Boolean, default: false },
+    nowPlaying: { type: Boolean, default: false },
   },
-  emits: ['pick-avatar', 'remove-avatar', 'open-avatar-style', 'now-playing','commit-name', 'logout','update:nameDraft', 'update:statusValue', 'update:psm'],
+  emits: ['pick-avatar', 'remove-avatar', 'open-avatar-style', 'commit-name', 'logout','update:nameDraft', 'update:statusValue', 'update:psm', 'now-playing'],
   setup(props, { emit }) {
     const { computed, ref } = globalThis.Vue
-    const stack = useStack(props)
     const fileEl = ref(null)
     const model = key => computed({ get: () => props[key], set: v => emit(`update:${key}`, v) })
     const styleThumb = computed(() => autoAvatarDataUrl(props.avSelf))
     const styleName = computed(() => avatarStyleOf(currentAvatarStyle()).name)
-    return { stack, fileEl, nameModel: model('nameDraft'), statusModel: model('statusValue'), psmModel: model('psm'), AVATAR_STYLE_TEXT, NOW_PLAYING_TEXT, WEB_LOCK_TEXT, styleThumb, styleName }
+    return { fileEl, nameModel: model('nameDraft'), statusModel: model('statusValue'), psmModel: model('psm'), AVATAR_STYLE_TEXT, NOW_PLAYING_TEXT, WEB_LOCK_TEXT, styleThumb, styleName }
   },
-  template: `<template v-if="!stack">
-    <slot name="login"></slot>
-    <div class="av-set">
-      <b>大頭貼</b>
-      <input ref="fileEl" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" hidden @change="$emit('pick-avatar', $event)">
-      <div class="av-row">
-        <div class="dp" :class="'st-' + status"><span><img :src="meAv" alt="我的大頭貼"></span></div>
-        <div class="av-btns">
-          <asn-button @click="fileEl.click()" :disabled="avBusy || locked">選擇圖片…</asn-button>
-          <asn-button @click="$emit('remove-avatar')" :disabled="avBusy || !hasUpload || locked">移除，改回自動產生</asn-button>
-        </div>
-      </div>
-      <small v-if="locked">{{ WEB_LOCK_TEXT.avatar }}</small>
-      <small v-else role="status">{{ avMsg || (hasUpload ? '目前用的是這台設備上傳的大頭貼。' : '目前用的是自動產生的大頭貼。') }}</small>
-      <div class="avs-row">
-        ${STYLE_ROW_INFO}
-        <asn-button :aria-label="AVATAR_STYLE_TEXT.change + AVATAR_STYLE_TEXT.title" @click="$emit('open-avatar-style')">{{ AVATAR_STYLE_TEXT.change }}</asn-button>
-      </div>
-    </div>
-    <div class="np-set">
-      <b>{{ NOW_PLAYING_TEXT.title }}</b>
-      <asn-toggle :model-value="nowPlaying" :label="NOW_PLAYING_TEXT.label" :disabled="locked" @change="v => $emit('now-playing', v)"></asn-toggle>
-      <small>{{ locked ? WEB_LOCK_TEXT.nowPlaying : NOW_PLAYING_TEXT.note }}</small>
-    </div>
-    <slot name="logout"></slot>
-  </template>
-  <template v-else>
-    <slot name="login"></slot>
+  template: `    <slot name="login"></slot>
     <input ref="fileEl" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" hidden @change="$emit('pick-avatar', $event)">
     <div class="m-card m-card-av">
       <button class="m-av-big" type="button" :disabled="avBusy || locked" aria-label="換大頭貼" @click="fileEl.click()"><img class="m-pic m-pic-lg" :class="'st-' + status" :src="meAv" alt="" width="112" height="112"></button>
@@ -112,9 +68,15 @@ export const AsnProfilePanel = {
       <label>狀態<select class="set-sel" v-model="statusModel"><option v-for="(label, key) in statusOptions" :key="key" :value="key">{{ label }}</option></select></label>
       <label>個人訊息<input class="set-input" v-model="psmModel" maxlength="60" :disabled="locked" placeholder="輸入個人訊息" enterkeyhint="done" @keydown.enter="$event.target.blur()"><small v-if="locked" class="m-fine">{{ WEB_LOCK_TEXT.psm }}</small></label>
     </div>
-    <!-- 登出在「個人」內頁最下面（#1093：不放在設定列表）。狀態、個人訊息、登出三處同名的 foot 錨點，結果提示當成一組（上緣取最高的）放在它們上方 -->
+    <div v-if="nowPlayingRow" class="asn-notify-card is-stack">
+      <asn-setting-section>
+        <asn-setting-row :label="NOW_PLAYING_TEXT.label" :help="locked ? WEB_LOCK_TEXT.nowPlaying : NOW_PLAYING_TEXT.note">
+          <asn-toggle :model-value="nowPlaying" :label="NOW_PLAYING_TEXT.label" :disabled="locked" @change="v => $emit('now-playing', v)"></asn-toggle>
+        </asn-setting-row>
+      </asn-setting-section>
+    </div>
     <slot name="logout"><div class="m-logout">
       <asn-button state="danger" :disabled="loggingOut" @click="$emit('logout')">登出</asn-button>
     </div></slot>
-  </template>`,
+`,
 }

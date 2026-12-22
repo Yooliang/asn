@@ -1,0 +1,35 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { decodeRefs } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
+import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+
+test('#5657 spacing decodeRefs 共用出口：與三支守門原本地定義逐字等價的解碼行為', () => {
+  assert.equal(decodeRefs("atob('a2l0LmNzcw==')"), 'kit.css')
+  assert.equal(decodeRefs('String.fromCharCode(107,105,116)'), 'kit')
+  assert.equal(decodeRefs("['ki','t'].join('.')"), 'ki.t')
+  assert.equal(decodeRefs("'ssc.tik'.split('').reverse().join('')"), 'kit.css')
+  assert.equal(decodeRefs('&#107;&#x69;t&percnt;2e'), 'kit.')
+  assert.equal(decodeRefs('\\u006b\\x69t'), 'kit')
+  assert.equal(decodeRefs('%252e%252e'), '..')
+  assert.equal(decodeRefs("ki' + 't.css"), 'kit.css')
+  assert.equal(decodeRefs('kit.css'), 'kit.css')
+  assert.equal(decodeRefs('100%'), '100%')
+})
+
+test('#5657 已遷三支 spacing 守門走共用 decodeRefs、本地定義不再存在', () => {
+  for (const name of ['token-spacing-chat-media-2105', 'token-spacing-line-2105', 'token-spacing-open-wait-2105']) {
+    const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
+    const lines = source.split('\n')
+    const importLine = lines.find(line => /^import \{[^}]*\bdecodeRefs\b[^}]*\} from '\.\.\/helpers\/token-spacing-relogin-drawer-scan-2105\.mjs'$/.test(line))
+    assert.ok(importLine, name + ' 要有一行真匯入從 spacing scan helper 匯入 decodeRefs')
+    const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
+    assert.ok(bannedLine && bannedLine.includes("'decodeRefs'"), name + ' 的 BANNED_NAMES 那行要釘住 decodeRefs')
+    const rest = lines.filter(line => line !== importLine).join('\n')
+    assert.ok(!boundNames(lexJs(rest).tokens).has('decodeRefs'), name + ' 不得在匯入行之外綁定 decodeRefs')
+  }
+})
