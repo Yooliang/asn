@@ -19,6 +19,7 @@ test('#5657 已遷四支 spacing 守門走共用 kitlessClassViolations、不再
     const lines = read(rel).split(/\r?\n/)
     const importLine = lines.find(line => /^import \{[^}]*\bkitlessClassViolations\b[^}]*\} from '\.\.\/helpers\/token-spacing-relogin-drawer-scan-2105\.mjs'$/.test(line))
     assert.ok(importLine, rel + ' 要有一行真匯入從 spacing scan helper 匯入 kitlessClassViolations')
+    assert.ok(importLine.match(/\{([^}]+)\}/)[1].split(',').map(s => s.trim()).includes('kitlessClassViolations'), rel + ' 匯入清單要有裸名 kitlessClassViolations、不准別名頂替')
     const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
     assert.ok(bannedLine && bannedLine.includes("'kitlessClassViolations'"), rel + ' 的 BANNED_NAMES 那行要釘住 kitlessClassViolations')
     const rest = lines.filter(line => line !== importLine).join('\n')

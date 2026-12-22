@@ -8,7 +8,7 @@ import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
-test('#5657 spacing decodeRefs 共用出口：與三支守門原本地定義逐字等價的解碼行為', () => {
+test('#5657 spacing decodeRefs 共用出口：與已遷七支守門原本地定義逐字等價的解碼行為', () => {
   assert.equal(decodeRefs("atob('a2l0LmNzcw==')"), 'kit.css')
   assert.equal(decodeRefs('String.fromCharCode(107,105,116)'), 'kit')
   assert.equal(decodeRefs("['ki','t'].join('.')"), 'ki.t')
@@ -27,6 +27,7 @@ test('#5657 已遷七支 spacing 守門走共用 decodeRefs、本地定義不再
     const lines = source.split(/\r?\n/)
     const importLine = lines.find(line => /^import \{[^}]*\bdecodeRefs\b[^}]*\} from '\.\.\/helpers\/token-spacing-relogin-drawer-scan-2105\.mjs'$/.test(line))
     assert.ok(importLine, name + ' 要有一行真匯入從 spacing scan helper 匯入 decodeRefs')
+    assert.ok(importLine.match(/\{([^}]+)\}/)[1].split(',').map(s => s.trim()).includes('decodeRefs'), name + ' 匯入清單要有裸名 decodeRefs、不准別名頂替')
     const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
     assert.ok(bannedLine && bannedLine.includes("'decodeRefs'"), name + ' 的 BANNED_NAMES 那行要釘住 decodeRefs')
     const rest = lines.filter(line => line !== importLine).join('\n')
