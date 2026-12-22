@@ -157,6 +157,7 @@ begin
               from relay.room_members m
              where m.room_id = v_room and m.left_at is null and position('~' in m.member) > 1) a
      where a.pid is not null and relay.ai_owner(a.node) = i.created_by_user
+       and exists (select 1 from relay.partners p where p.partner_id = a.pid)
      order by a.pid
     on conflict (ai_partner, user_id) do update
       set ask_cards = relay.ai_cards.ask_cards + excluded.ask_cards,
