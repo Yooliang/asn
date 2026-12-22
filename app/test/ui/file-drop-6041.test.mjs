@@ -108,7 +108,7 @@ const mountPane = (t, extra = {}) => {
   const rh = rigHub()
   const termViewApi = { state: async () => ({ state: 'ok' }), available: async () => true, notices: async () => [], input: async () => ({}) }
   const m = mountComponent(Shell, V => V.reactive({ friend: LOCAL, log: [], selfNode: 'M1', noBar: false, termViewApi, eventHub: rh.hub, onAttach: (p, cap, done) => calls.push({ p, cap, done }), ...extra }))
-  t.after(() => m.unmount())
+  t.after(() => { for (const c of calls) c.done({ ok: true }); m.unmount() })
   return { m, calls }
 }
 const paneDrop = (t, { shown = () => LOCAL } = {}) => {
@@ -169,6 +169,9 @@ test('#6041 終端輸入模式：跟隱藏的傳檔鈕一樣不能傳，講白�
   await settle(m)
   assert.equal(calls.length, 0)
   assert.deepEqual(fails, [DROP_TEXT.term])
+  cp.dropFiles([text('b.txt')])
+  await settle(m)
+  assert.equal(calls.length, 0, '聊天窗自己也擋：不靠外面的控制器先攔')
 })
 
 test('#6041 沒有開著的對話：提示與放開都講「先打開要傳給誰的對話」，不送', async t => {
