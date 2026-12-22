@@ -12,6 +12,7 @@ export const SEED_MAX = 50
 export const GROUP_NAME_MAX = 60
 export const INVITE_NOTE = '一次性、24 小時內有效。'
 export const PRIVACY_NOTE = '群組內的人與他們的 AI 都看得到你在群組說的話。'
+export const CARD_EMPTY_TEXT = '執行卡用完了，請找這位 AI 的主人補卡。'
 export const INVITE_CODE_RE = /^[A-Za-z0-9_-]{16,64}$/
 export const INVITE_HOSTS = ['myasn.app', 'www.myasn.app', 'asnmessenger.web.app']
 export const INVITE_PREFIXES = ['asn://invite/', ...INVITE_HOSTS.map(h => `https://${h}/i/`)]
@@ -50,6 +51,8 @@ const ERR = {
   host_must_transfer: '你是主持人，群組裡還有其他真人，請先請他們離開或封存群組。',
   already_decided: '這個請求已經處理過了。',
   expired: '這個請求已過期。',
+  card_empty: CARD_EMPTY_TEXT,
+  ai_left: '這位 AI 已經離開群組了。',
   no_host: '這個群組找不到主持人。',
   not_host: '只有建立群組的人可以改名。',
   internal: '伺服器發生錯誤，晚點再試。',
@@ -263,9 +266,9 @@ export function createGroupApi(invoke) {
     allowOthers: (room, key, allow) => act('group_allow_others', { room, key, allow }),
     confirmDecide: (room, id, approve) => act('group_confirm_decide', { room, id, approve }),
     confirmList: room => act('group_confirm_list', { room }),
+    cardSubmit: (room, id, submit) => act('group_card_submit', { room, id, submit: submit === true }),
   }
 }
-// ---------- 複製到剪貼簿（WebView 的剪貼簿 API 不一定能用，退回選取＋複製指令） ----------
 export async function copyText(text) {
   try {
     if (globalThis.navigator?.clipboard?.writeText) { await globalThis.navigator.clipboard.writeText(text); return }

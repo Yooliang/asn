@@ -137,6 +137,14 @@ export async function decideCard(chatId, cardId, approve) {
   await hub.decide(roomIdOf(chatId), cardId, approve)
   pushLog(chatId)
 }
+export async function submitCard(chatId, reqId, submit) {
+  await hub.cardSubmit(roomIdOf(chatId), reqId, submit === true)
+  pushLog(chatId)
+}
+export function skipCard(chatId, reqId) {
+  hub.skipCard(roomIdOf(chatId), reqId)
+  pushLog(chatId)
+}
 export const groupFlow = createGroupFlow({
   api: groupApi, copy: copyText, reactive,
   openRoom: rid => afterSheetRecord(narrowSheetNav, 'group', () => void openChat(`room:${rid}`)),
@@ -324,6 +332,8 @@ core.hub.on('asn:cmd', async c => {
   }
   else if (c.op === 'group-menu') await openGroupMenu(c.id, c.what)
   else if (c.op === 'group-decide') await decideCard(c.id, c.cardId, c.approve === true)
+  else if (c.op === 'group-card-submit') await submitCard(c.id, c.reqId, c.submit === true)
+  else if (c.op === 'group-card-skip') skipCard(c.id, c.reqId)
   else if (c.op === 'nudge') { if (!isRoomChat(c.id)) await core.nudge(c.id) }
   else if (c.op === 'bar-record') addBarRecord({ friendId: c.id, text: c.text, rid: c.rid, look: c.look })
   else if (c.op === 'forget') core.forgetFriend({ id: c.id })

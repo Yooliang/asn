@@ -410,14 +410,12 @@ pub fn system_alert_body(room: &str, code: &str, signal: Option<&str>, program: 
     json!({ "room": room, "code": code, "signal": signal, "program": program, "detail": detail })
 }
 
-/// 真人群組動作的名稱（與後台 _shared/groups.ts 的 GROUP_ACTIONS 同一組）
-pub const GROUP_ACTIONS: [&str; 13] = [
+pub const GROUP_ACTIONS: [&str; 14] = [
     "group_create", "group_invite_create", "group_invite_revoke", "group_invite_preview", "group_invite_accept",
     "group_upgrade", "group_leave", "group_ai_add", "group_ai_remove", "group_allow_others", "group_confirm_decide", "group_confirm_list",
-    "group_rename",
+    "group_rename", "group_card_submit",
 ];
 
-/// 邀請碼：英數、底線、連字號，16～64 字
 pub fn valid_invite_code(s: &str) -> bool {
     (16..=64).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
@@ -541,6 +539,11 @@ pub fn build_group_body(action: &str, raw: &Value) -> Result<Value, String> {
             b["room"] = json!(group_room(o)?);
             b["id"] = json!(uuid("id")?);
             b["approve"] = json!(o.get("approve").and_then(Value::as_bool).ok_or("缺少同意或拒絕")?);
+        }
+        "group_card_submit" => {
+            b["room"] = json!(group_room(o)?);
+            b["id"] = json!(uuid("id")?);
+            b["submit"] = json!(o.get("submit").and_then(Value::as_bool).ok_or("缺少送出或先不要")?);
         }
         _ => return Err("不認得的群組動作".into()),
     }

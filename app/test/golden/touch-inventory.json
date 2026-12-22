@@ -1460,6 +1460,15 @@
    "test": "test/ui/dialog-shell.test.mjs"
   },
   {
+   "key": "title|ui/parts/card-submit.mjs|<asn-dialog class=\"m-card-submit\" title=\"view.title\">",
+   "kind": "title",
+   "file": "ui/parts/card-submit.mjs",
+   "anchor": "<asn-dialog class=\"m-card-submit\" title=\"view.title\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/dialog-shell.test.mjs"
+  },
+  {
    "key": "title|ui/parts/cloud-claim.mjs|<asn-dialog class=\"cc-modal\" title=\"T.title\">",
    "kind": "title",
    "file": "ui/parts/cloud-claim.mjs",
