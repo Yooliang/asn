@@ -25,7 +25,10 @@ test('#5657 spacing decodeRefs 共用出口：與已遷守門原本地定義逐�
 })
 
 test('#5657 已遷十三支 spacing 守門走共用 decodeRefs、本地定義不再存在', () => {
-  for (const name of ['token-spacing-account-card-2105', 'token-spacing-aero-2105', 'token-spacing-chat-media-2105', 'token-spacing-choice-card-2105', 'token-spacing-line-2105', 'token-spacing-mobile-page-2105', 'token-spacing-open-wait-2105', 'token-spacing-relogin-drawer-2105', 'token-spacing-shared-look-2105', 'token-spacing-skin-common-2105', 'token-spacing-style-base-2105', 'token-spacing-style-settings-2105', 'token-spacing-style-shell-2105']) {
+  const migrated = ['token-spacing-account-card-2105', 'token-spacing-aero-2105', 'token-spacing-chat-media-2105', 'token-spacing-choice-card-2105', 'token-spacing-line-2105', 'token-spacing-mobile-page-2105', 'token-spacing-open-wait-2105', 'token-spacing-relogin-drawer-2105', 'token-spacing-shared-look-2105', 'token-spacing-skin-common-2105', 'token-spacing-style-base-2105', 'token-spacing-style-settings-2105', 'token-spacing-style-shell-2105']
+  assert.equal(migrated.length, 13)
+  assert.equal(new Set(migrated).size, migrated.length)
+  for (const name of migrated) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = splitLines(source)
     const importLine = lines.find(line => /^import \{[^}]*\bdecodeRefs\b[^}]*\} from '\.\.\/helpers\/token-spacing-relogin-drawer-scan-2105\.mjs'$/.test(line))

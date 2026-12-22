@@ -97,7 +97,7 @@ test('#5713 選擇守門：不在名單的值、處理中、還沒讀到值，�
   assert.deepEqual(none.calls.filter(c => c[0] === 'set'), [])
 })
 
-test('#5713 網頁版只能看：不送修改；畫面選項是灰的並寫請在手機或電腦改', async () => {
+test('#5713 網頁版只能看：不送修改；不畫選單，右邊只寫目前的時間，說明前面寫請在手機或電腦改', async () => {
   const t = flowOf({ value: 240 }, false)
   await t.flow.load()
   assert.equal(await t.flow.choose(60), false)
@@ -106,12 +106,10 @@ test('#5713 網頁版只能看：不送修改；畫面選項是灰的並寫請�
   const m = mountComponent(AsnWebIdle, { api: f.api, editable: false })
   try {
     await settle(m)
-    assert.equal(m.find('select').disabled, true)
-    assert.equal(picked(m), '720')
+    assertNoEl(m, 'select')
+    assert.equal(m.find('.wi-value').textContent.trim(), WEB_IDLE_TEXT.options[720])
     assert.equal(m.find('.wi-web').textContent.trim(), WEB_IDLE_TEXT.webOnly)
-    m.find('select').value = '60'
-    await m.trigger(m.find('select'), 'change')
-    await settle(m)
+    assert.equal(m.find('.wi-note').textContent.trim(), WEB_IDLE_TEXT.webOnly + WEB_IDLE_TEXT.note)
     assert.deepEqual(f.calls, [['get']])
   } finally { m.unmount() }
 })
@@ -202,8 +200,9 @@ test('#5713 設備頁：有後端可以呼叫的畫面在網頁登入清單上�
     try {
       await settle(m)
       assert.equal(picked({ find: s => m.find(`.wi-box ${s}`) }), '240')
-      const order = [...m.container.querySelectorAll('.wi-box, .ws-box')].map(e => e.className.split(' ')[0])
-      assert.deepEqual(order, ['wi-box', 'ws-box'])
+      assert.equal(m.container.querySelectorAll('.wi-box').length, 1)
+      const kids = [...m.find('.ws-box').children].map(e => e.className.split(' ')[0])
+      assert.deepEqual(kids.slice(0, 2), ['dv-sechead', 'wi-box'], '自動登出收在網頁登入區裡，排在標題那一行下面、瀏覽器列表上面')
     } finally { m.unmount() }
   } finally { setHost(before) }
 })
