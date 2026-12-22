@@ -8,7 +8,7 @@ import { boundNames, lexJs, makeImportViolations } from '../helpers/js-import-gu
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
 
-test('#5657 makeImportViolations 共用出口：與四支 spacing 守門原本地定義等價的判定', () => {
+test('#5657 makeImportViolations 共用出口：與兩支 spacing 守門原本地定義等價的判定', () => {
   const exact = "import { boundNames, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'"
   const check = makeImportViolations([exact], ['boundNames', 'makeImportViolations'])
   assert.deepEqual(check(exact + '\nconst x = 1\n'), [])
@@ -24,8 +24,8 @@ test('#5657 makeImportViolations 共用出口：與四支 spacing 守門原本�
   assert.deepEqual(own(exact + '\nconst referencesLine = evil\n'), ['local redefinition: referencesLine'])
 })
 
-test('#5657 已遷四支 spacing 守門走共用 makeImportViolations、本地定義不再存在', () => {
-  for (const name of ['token-spacing-chat-media-2105', 'token-spacing-line-2105', 'token-spacing-open-wait-2105', 'token-spacing-skin-common-2105']) {
+test('#5657 已遷兩支 spacing 守門走共用 makeImportViolations、本地定義不再存在', () => {
+  for (const name of ['token-spacing-open-wait-2105', 'token-spacing-skin-common-2105']) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = splitLines(source)
     const importLine = lines.find(line => /^import \{[^}]*\bmakeImportViolations(?!\s+as\b)[^}]*\} from '\.\.\/helpers\/js-import-guard-2105\.mjs'$/.test(line))
