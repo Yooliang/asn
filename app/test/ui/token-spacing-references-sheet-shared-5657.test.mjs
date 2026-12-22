@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { makeReferencesSheet } from '../helpers/sheet-live-2105.mjs'
-import { stripHtmlComments, boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { bannedNamesOf, boundNames, lexJs, stripHtmlComments } from '../helpers/js-import-guard-2105.mjs'
 import { decodePct } from '../helpers/const-fold-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -42,8 +42,8 @@ test('#5657 已遷一支 spacing 守門走共用工廠建立 referencesVoiceScre
     const importLine = lines.find(line => /^import \{[^}]*\bmakeReferencesSheet\b[^}]*\} from '\.\.\/helpers\/sheet-live-2105\.mjs'$/.test(line))
     assert.ok(importLine, name + ' 要有一行真匯入從 sheet-live-2105 匯入 makeReferencesSheet')
     assert.ok(importLine.match(/\{([^}]+)\}/)[1].split(',').map(s => s.trim()).includes('makeReferencesSheet'), name + ' 匯入清單要有裸名 makeReferencesSheet、不准別名頂替')
-    const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
-    assert.ok(bannedLine && bannedLine.includes("'makeReferencesSheet'"), name + ' 的 BANNED_NAMES 那行要釘住 makeReferencesSheet')
+    const banned = bannedNamesOf(lines.join('\n')) ?? []
+    assert.ok(banned.includes('makeReferencesSheet'), name + ' 的 BANNED_NAMES 那行要釘住 makeReferencesSheet')
     const creations = lines.filter(line => line === "const referencesVoiceScreen = makeReferencesSheet(decodeRefs, stripHtmlComments, decodePct, 'voice-screen.css', 'parts/voice-screen.css')")
     assert.equal(creations.length, 1, name + ' 的 referencesVoiceScreen 只能由共用工廠建立一次、傳入自家 decodeRefs／stripHtmlComments／decodePct 與 sheet 名／路徑')
     const rest = lines.filter(line => line !== importLine && line !== creations[0]).join('\n')
