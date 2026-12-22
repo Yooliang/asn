@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
+import { waitFor } from '../helpers/wait-for.mjs'
 import { SETTING_CATS, SETTING_KEYS, catByKey, catSummary } from '../../ui/lib/settings/settings-cats.mjs'
 import { SETTING_OPS, SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { closesDialog } from '../../ui/lib/core/dialog.mjs'
@@ -88,7 +89,8 @@ const fullState = () => ({
 })
 const AV = 'data:image/png;base64,AAAA'
 const noticeApi = { status: async () => ({ signed_in: true }), getNoticePrefs: async () => [], setNoticePref: async () => [] }
-const mountCat = (catKey, st = fullState(), extra = {}) => mountComponent(SettingsPanel, { st, catKey, meAv: AV, ...extra }, { provide: [[NOTICE_API, noticeApi]] })
+const profileApi = { status: async () => ({ signed_in: false, email: '' }), accountInfo: async () => null }
+const mountCat = (catKey, st = fullState(), extra = {}) => mountComponent(SettingsPanel, { st, catKey, meAv: AV, profileApi, ...extra }, { provide: [[NOTICE_API, noticeApi]] })
 const withCat = async (catKey, st, fn, extra) => {
   const m = mountCat(catKey, st ?? fullState(), extra)
   try { await m.nextTick(); return await fn(m) } finally { m.unmount() }
@@ -102,7 +104,7 @@ const checks = (m) => m.findAll('[role="switch"]').map((el) => [el.getAttribute(
 
 test('設定表單：每一類都轉得出來，各類原本的項目都在', async () => {
   const want = {
-    me: ['登入狀態', '尚未登入', '用 Google 登入', '用 GitHub 登入', '大頭貼', '選擇圖片', '移除，改回自動產生', '目前用的是自動產生的大頭貼。'],
+    me: ['登入狀態', '尚未登入', '用 Google 登入', '用 GitHub 登入', '我的名字', '個人訊息', '點一下換大頭貼'],
     devices: ['家用機', '工作機', '手機一號', '在線'],
     accounts: ['現在讀不到帳號列表'],
     advanced: ['換帳號、交接、提示、外掛', '與 ASN 互通'],
@@ -119,6 +121,7 @@ test('設定表單：每一類都轉得出來，各類原本的項目都在', as
   for (const [key, words] of Object.entries(want)) {
     await withCat(key, undefined, async (m) => {
       if (key === 'notices') { await new Promise(r => setTimeout(r, 0)); await m.nextTick() }
+      if (key === 'me') await waitFor(() => m.container.textContent.includes('尚未登入'), { what: '登入狀態' })
       const html = seen(m)
       for (const w of words) assert.ok(html.includes(w), `${key} 少了「${w}」`)
       for (const [other, ow] of Object.entries(want)) if (other !== key && other !== 'about') assert.ok(!html.includes(ow.at(-1)), `${key} 混進了 ${other} 的「${ow.at(-1)}」`)
@@ -140,7 +143,7 @@ test('設定表單：照目前的值顯示（選中項、勾選、數字、文�
     const rows = m.findAll('span').map((el) => el.textContent)
     assert.ok(rows.includes('D:/a') && rows.includes('D:/b') && text.includes('建議：D:/c'), '清單一列一個資料夾、建議列照顯示')
   })
-  await withCat('me', st, (m) => assert.ok(seen(m).includes('目前用的是這台設備上傳的大頭貼。')))
+  await withCat('me', st, (m) => assert.ok(seen(m).includes('改回自動產生')))
   const off = fullState(); off.trayOk = false; off.autostart.supported = false; off.voice.enabled = false
   await withCat('window', off, (m) => {
     assert.ok(seen(m).includes('建不起系統匣圖示'))
@@ -165,7 +168,7 @@ test('設定表單：照目前的值顯示（選中項、勾選、數字、文�
 test('設定表單：通知四個開關照目前的值顯示', async () => {
   const st = fullState(); st.notify = { toast: false, msg: true, nudge: false, file: true }
   await withCat('notify', st, (m) => {
-    assert.deepEqual(checks(m), [['右下角通知', false], ['通知聲音', true], ['震動聲音', false], ['收到檔案聲音', true], ['收到新訊息自動念', false]])
+    assert.deepEqual(checks(m), [['右下角通知', false], ['通知聲音', true], ['震動聲音', false], ['收到檔案聲音', true], ['顯示正在聽的歌', false], ['收到新訊息自動念', false]])
     assert.ok(!seen(m).includes('音效'))
   })
 })
@@ -239,18 +242,14 @@ test('開網址不用 explorer.exe（長網址會被當成路徑開成檔案總�
   assert.ok(lib.includes('ShellExecuteW('))
 })
 
-test('電腦設定第一頁（真的渲染）——登入帳號資訊與我的名字同處、登出鈕獨立在最下面；設備與帳號分類不再放登入狀態', async () => {
-  const after = (a, b) => Boolean(a.compareDocumentPosition(b) & 4)   // b 在 a 之後（文件順序）
+test('電腦設定第一頁（真的渲染）——登入狀態在最前面、登出鈕獨立在最下面；設備與帳號分類不再放登入狀態', async () => {
   await withCat('me', undefined, async (m) => {
-    const login = m.find('.login-set'), av = m.find('.av-set'), np = m.find('.np-set')
-    assert.ok(login && av && np, '第一頁有登入狀態、大頭貼、正在聽的歌')
-    assert.ok(after(login, av), '登入狀態（含我的名字）在第一頁最前面')
+    const login = await waitFor(() => m.find('.login-set'), { what: '登入狀態' })
+    assert.ok(m.find('.m-card-av'), '第一頁有大頭貼卡')
     assert.ok(m.find('.settings').firstElementChild === login, '登入狀態是第一頁第一個項目')
-    // 登出區塊（登入後或有訊息時才出現）：一出現就必須是最後一個項目，也在所有項目之後
-    for (let i = 0; i < 5 && !m.find('.logout-set'); i++) await new Promise((r) => setTimeout(r, 10))
-    const out = m.find('.logout-set')
-    assert.ok(out, '登出區塊有渲染（沒登入時顯示錯誤訊息的那一塊）')
-    assert.ok(after(np, out), '登出鈕在第一頁所有項目之後')
+    assertNoEl(m, '.np-set')
+    const out = m.find('.m-logout')
+    assert.ok(out, '登出區塊有渲染')
     assert.ok(m.find('.settings').lastElementChild === out, '登出區塊自成一塊、在最下面')
   })
   await withCat('devices', undefined, (m) => {
@@ -293,10 +292,10 @@ test('守門：手機設定頁——分類列表在上、使用指引在列表�
   assert.ok(!list.includes('doLogout') && !list.includes('m-logout') && !list.includes('登出'), '#1093：設定列表不再有登出鈕')
   const profile = read('lib/roster/narrow-profile.mjs')
   const panelSrc = read('lib/settings/settings-panel.mjs')
-  assert.ok(profile.includes('<asn-profile-panel :layout="LAYOUT"') && profile.includes('<template #logout><div class="m-logout"'), '窄版個人頁把登出放進個人元件的登出插槽')
-  assert.ok(panelSrc.includes(`<narrow-profile v-if="catKey === 'me' && profileLayout === 'stack' && profileApi"`), '窄版設定的個人頁用窄版個人元件')
+  assert.ok(profile.includes('<asn-profile-panel :av-self=') && profile.includes('<template #logout><div class="m-logout"'), '窄版個人頁把登出放進個人元件的登出插槽')
+  assert.ok(panelSrc.includes(`<narrow-profile v-if="catKey === 'me' && profileApi"`), '窄版設定的個人頁用窄版個人元件')
   const comp = fs.readFileSync(new URL('../../ui/parts/profile-panel.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-  const stackPart = comp.slice(comp.indexOf('<template v-else>'))
+  const stackPart = comp.slice(comp.indexOf('template: `'))
   const outAt = stackPart.indexOf(`@click="$emit('logout')">登出</asn-button>`)
   assert.ok(outAt > stackPart.indexOf('個人訊息<input') && stackPart.slice(stackPart.lastIndexOf('</div>', outAt), outAt).includes('class="m-logout"'), '登出在個人內頁的最後、自成一塊')
   assert.equal((profile.match(/<logout-panel/g) || []).length, 1, '窄版個人頁只有一處接登出（沒有直接放登出鈕）')
