@@ -6,7 +6,7 @@ import { SUPABASE_STUBS, migrationFiles, readMigration, runnable } from '../tool
 
 closeAtEnd()
 const F = '20261222500000_group_note_list_key.sql'
-const PREV = '20261221920000_invite_perm.sql'
+const PREV = '20261222120000_card_read.sql'
 const FN = 'public.asn_relay_group_note_list'
 const mig = readMigration(F)
 const down = readMigration(`../rollback/${F.replace('.sql', '_down.sql')}`)
@@ -24,6 +24,7 @@ test('#5992 靜態：以上一版為底，回的鍵改走 room_ext_key、不回�
   assert.equal(files.filter(f => f < F && new RegExp(`create or replace function\\s+${FN.replace('.', '\\.')}\\s*\\(`, 'i').test(readMigration(f))).at(-1), PREV)
   assert.equal(fnOf(down), fnOf(readMigration(PREV)))
   assert.match(fnOf(mig), /'key', relay\.room_ext_key\(p_room, m\.member, v_reader, v_rt\)/)
+  assert.match(fnOf(mig), /'cards', coalesce\(/)
   assert.doesNotMatch(fnOf(mig), /'member'/)
   for (const sql of [mig, down]) {
     assert.match(sql, /^begin;$/m)
@@ -37,7 +38,7 @@ const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 const U1 = '11111111-1111-1111-1111-111111111111', U2 = '22222222-2222-2222-2222-222222222222', U3 = '33333333-3333-3333-3333-333333333333'
 const T1 = 'aaaaaaaa-0000-0000-0000-000000000001', T2 = 'aaaaaaaa-0000-0000-0000-000000000002', T3 = 'aaaaaaaa-0000-0000-0000-000000000003'
-const PHN = 'phn7a1', W1 = 'wrk9b2', Q2 = 'oth3c4', Q3 = 'thr5d6'
+const PHN = 'phn7a1', W1 = 'wrk9b2', Q2 = 'oth3c4', Q3 = 'thr5d6', PID = 'p_' + '1'.repeat(20)
 const hash = s => createHash('sha256').update(s).digest('hex')
 
 async function boot({ apply = true } = {}) {
@@ -53,7 +54,8 @@ async function boot({ apply = true } = {}) {
       ('${W1}', '家用機', 'k2', 'bell-w1', 'member', '${T1}', '${U1}', 'active', '工作機'),
       ('${Q2}', '案主的手機', 'k3', 'bell-q2', 'member', '${T2}', '${U2}', 'active', '手機'),
       ('${Q3}', '同事的電腦', 'k4', 'bell-q3', 'member', '${T3}', '${U3}', 'active', '電腦');
-    insert into relay.roster(node, name, engine, seen_at) values ('${W1}', 'p01', 'claude', now());`)
+    insert into relay.roster(node, name, engine, seen_at) values ('${W1}', 'p01', 'claude', now());
+    insert into relay.partners(partner_id, tenant_id, node, current_name) values ('${PID}', '${T1}', '${W1}', 'p01');`)
   return db
 }
 const rpc = async (db, fn, args) => {
@@ -85,6 +87,7 @@ test('#5992 實跑：邀請人讀到的鍵就是成員清單上那一位的鍵�
   assert.deepEqual(mine.notes.map(n => [n.key, n.name, n.ai_note]), [[byName['案主'], '案主', '客戶'], [byName['同事'], '同事', null]])
   assert.match(mine.notes[0].key, /^x:[0-9a-f-]{36}$/)
   assert.doesNotMatch(JSON.stringify(mine), new RegExp(`${U2}|${U3}|~u:`))
+  assert.deepEqual(mine.notes.map(n => n.cards.map(c => [c.ai, c.partner_id])), [[[`${W1}~p01`, PID]], [[`${W1}~p01`, PID]]], '#5898 讀張數那一版回的 cards 要留著')
   assert.deepEqual(await w.notes(U2, Q2), { notes: [] })
   assert.deepEqual(await w.notes(U3, Q3), { notes: [] })
   assert.deepEqual(await w.notes(U1, Q2), { error: 'forbidden' })
