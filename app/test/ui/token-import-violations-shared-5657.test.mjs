@@ -8,7 +8,7 @@ import { boundNames, lexJs, makeImportViolations } from '../helpers/js-import-gu
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
 
-test('#5657 makeImportViolations 共用出口：與四支守門原本地定義逐字等價的判定', () => {
+test('#5657 makeImportViolations 共用出口：與守門原本地定義逐字等價的判定', () => {
   const exact = "import { boundNames, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'"
   const check = makeImportViolations([exact], ['boundNames', 'makeImportViolations'])
   assert.deepEqual(check(exact + '\nconst x = 1\n'), [])
@@ -18,8 +18,8 @@ test('#5657 makeImportViolations 共用出口：與四支守門原本地定義�
   assert.deepEqual(check('// ' + exact + '\n'), ['missing exact import: ' + exact])
 })
 
-test('#5657 已遷四支 font 守門走共用 makeImportViolations、本地定義不再存在', () => {
-  for (const name of ['token-font-account-card-2105', 'token-font-group-2105', 'token-font-launch-stage-2105', 'token-font-line-2105']) {
+test('#5657 已遷八支 font 守門走共用 makeImportViolations、本地定義不再存在', () => {
+  for (const name of ['token-font-account-card-2105', 'token-font-chat-media-2105', 'token-font-group-2105', 'token-font-launch-stage-2105', 'token-font-line-2105', 'token-font-mobile-css-2105', 'token-font-mobile-page-2105', 'token-font-update-panel-2105']) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = splitLines(source)
     const importLine = lines.find(line => /^import \{[^}]*\bmakeImportViolations\b[^}]*\} from '\.\.\/helpers\/js-import-guard-2105\.mjs'$/.test(line))
