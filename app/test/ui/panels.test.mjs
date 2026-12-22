@@ -137,8 +137,7 @@ test('守門（獨立視窗）：panel.html／panel.js 有自訂外框、標題�
 test('守門（Rust）：open_panel／close_panels 有註冊、只認兩種視窗、外框設定與截圖涵蓋', () => {
   const lib = srcModule('lib.rs'), wins = read('src-tauri/src/shell/wins.rs')
   assert.ok(lib.includes('wins::open_panel') && lib.includes('wins::close_panels'))
-  // #1863：panel.html 多一種「手機核對指紋時自動跳出的 QR Code」視窗，但只有指引、設定能變分頁、能由畫面叫開
-  assert.ok(wins.includes('pages/panel/panel.html?kind={kind}') && wins.includes('.min_inner_size(360.0, 320.0)'))
+  assert.ok(wins.includes('pages/panel/panel.html?kind={kind}') && wins.includes('.min_inner_size(PANEL_MIN.0, PANEL_MIN.1)') && read('src-tauri/src/settings/ui_scale.rs').includes('PANEL_MIN: (f64, f64) = (360.0, 320.0)'))
   const caps = JSON.parse(read('src-tauri/capabilities/default.json'))
   assert.deepEqual(caps.windows, ['*'], '新視窗自動有事件與拖曳權限')
 })
