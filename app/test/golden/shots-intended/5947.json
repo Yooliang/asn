@@ -1,0 +1,10 @@
+{
+  "reason": "#5947 外觀頁「分頁依」最後一個選項字由「不分」改成「不分頁」，字變長；手機與窄視窗的外觀頁該列有差異，其他情境不變",
+  "scenarios": [
+    "m-set-look-360",
+    "m-set-look-aero",
+    "m-set-look-modern",
+    "list-set-narrow-look-aero",
+    "list-set-narrow-look-modern"
+  ]
+}
