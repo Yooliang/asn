@@ -492,8 +492,6 @@ export const cliLoginApi = {
   login: toolId => invoke('ai_cli_login', { toolId }),
 }
 
-// ---------- 視窗外框（自訂／Windows 原生） ----------
-// 原生外框：html 加 frame-native，樣式把自畫的標題列、邊框與拖邊緣的把手藏起來
 export const applyFrame = native => document.documentElement.classList.toggle('frame-native', native === true)
 export async function initFrame(hub = createWindowHub()) {
   try { applyFrame(await invoke('frame_native')) } catch (e) { console.info('[ASN] 問不到外框設定，維持自訂', String(e?.message ?? e)) }

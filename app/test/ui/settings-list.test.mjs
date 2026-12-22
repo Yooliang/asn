@@ -1,6 +1,3 @@
-// #1853 設定值清單（docs/設定值清單.md）的守門測試。
-// 清單要列出「電腦設定頁會送出的每個指令」「手機偏好的每個鍵」「設定頁的每個分類」；
-// 這裡的標準答案一律從程式來源直接取得（import 或讀原始碼），不在測試裡手抄一份鍵名：
 import { UI_SCALE_LABEL, normalizeUiScale } from '../../ui/lib/settings/ui-scale.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

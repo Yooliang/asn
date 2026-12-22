@@ -65,7 +65,6 @@ export const ITEM_NEEDS = build(
   // 三之一、進階設定（這一節的橋設定與 pi 互通，需求列在下面各自原本的組）
   group([], 'open-setting'),
   group([], 'app.other-account-auto'),
-  // 四、雲端代理
   group([], 'app.cloud-agent'),
   group([], 'skin', 'prefs.skin', 'file.me.skin', 'file.local.asnSkin'),
   group(['desktopWindow'], 'frame', 'file.me.frame'),

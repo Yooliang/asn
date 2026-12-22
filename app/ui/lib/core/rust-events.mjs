@@ -5,7 +5,6 @@
 //   shape：payload 的形狀（文件用；本版不正規化，原樣交給訂閱者）
 //   listeners：前端目前有幾種接收處；0＝Rust 送了前端沒人接（契約測試的白名單，不刪 Rust）
 export const RUST_EVENTS = Object.freeze({
-  // 安裝進度
   'agent-setup': { scope: 'all', platform: 'desktop', shape: '安裝進度 JSON（phase 等）' },
   'agent-setup-remote': { scope: 'all', platform: 'desktop', shape: '{phase,text,cancellable}' },
   'asn:frame': { scope: 'all', platform: 'desktop', shape: 'bool（是否原生外框）' },
@@ -14,7 +13,6 @@ export const RUST_EVENTS = Object.freeze({
   'asn:fpshow': { scope: 'window', platform: 'desktop', shape: '{id,until}（指紋 QR 視窗換請求）' },
   'asn:invite': { scope: 'all', platform: 'both', shape: '邀請碼字串' },
   'asn:now-playing': { scope: 'all', platform: 'desktop', shape: '字串' },
-  // 下載進度
   'asn:stt-progress': { scope: 'all', platform: 'desktop', shape: '{stage,done,total}' },
   'update-progress': { scope: 'all', platform: 'desktop', shape: '{done,total}' },
   // 帳號與登入
