@@ -1,14 +1,16 @@
 import { applySkin, normalizeSkin } from '../../lib/settings/skin.mjs'
 import { createReleasesLoader, rereadReleases } from '../../lib/update/releases.mjs'
+import { createUpdateFeed } from '../../lib/update/update-feed.mjs'
 import { notify } from '../../lib/notice/notify.mjs'
 import { normalizeNowPlaying } from '../../lib/roster/now-playing.mjs'
 import { normalizeClose, normalizeFrame, notifyFromSaved } from '../../lib/settings/prefs.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { createBrowserNotify } from '../../lib/notice/browser-notify.mjs'
 import {
-  authApi, autostartApi, bridgeApi, emit, settingsApi, updateApi, shellApi, store
+  authApi, autostartApi, bridgeApi, emit, onUiScale, settingsApi, updateApi, shellApi, store
 } from '../../lib/core/tauri.mjs'
 import { caps, initShellFrame as initFrame, isWeb } from '../../shells/current-shell.mjs'
+import { normalizeUiScale } from '../../lib/settings/ui-scale.mjs'
 import { clampCompactN, clampCompactQuota } from '../../lib/settings/compact-handoff.mjs'
 import { ONBOARD_STORE, planOnboarding } from '../../lib/onboard/onboard.mjs'
 import { isPinned as chatIsPinned, normalizePins, togglePin } from '../../lib/chat/chat-pins.mjs'
@@ -97,6 +99,8 @@ export const browserNotify = createBrowserNotify({ reactive })
 export const skin = ref(applySkin(savedMe.skin))
 watch(skin, v => { applySkin(v); void emit('asn:skin', normalizeSkin(v)) })
 export const frame = ref(normalizeFrame(savedMe.frame))
+export const uiScale = ref(normalizeUiScale(savedMe.uiScale))
+onUiScale(v => { uiScale.value = normalizeUiScale(v) })
 await initFrame()
 export const closeTo = ref(normalizeClose(savedMe.closeTo))
 export const trayOk = ref(true)
@@ -127,6 +131,7 @@ try { if (caps.bridge) applyBridgeStatus(await bridgeApi.status()) } catch (e) {
 export const autoCheck = ref(autoCheckFromSaved(savedMe.autoUpdate))
 export const upd = reactive({ ...initialUpdateState(), checking: false, manual: '', lastCheck: 0, checkErr: '' })
 export const { releases, reload: reloadReleases } = createReleasesLoader(f => siteApi.siteReleases(f), () => info.shot)
+export const updateFeed = createUpdateFeed(() => siteApi.updateFeed(), releases, () => info.shot)
 export const setUpd = next => Object.assign(upd, next)
 export const checkUpdate = async (manual = false) => {
   if (!caps.shellSelfUpdate) return

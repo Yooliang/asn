@@ -96,6 +96,7 @@ export function createWebHost({ storage = undefined, openTab = openInNewTab, bac
       if (!cfg || typeof cfg !== 'object' || typeof cfg.tts_voice !== 'string' || typeof cfg.tts_auto !== 'boolean') throw new Error(VOICE_BAD)
       writeStore(storage, { ...readStore(storage), [WEB_VOICE_STORE]: normalizeCfg(cfg) })
     },
+    update_feed: () => null,
     settings_patch: ({ name, patch }) => { const all = readStore(storage); writeStore(storage, { ...all, [name]: mergePatch(hasOwn(all, name) ? all[name] : undefined, patch) }) },
   }
   const toBackend = async (cmd, args) => {

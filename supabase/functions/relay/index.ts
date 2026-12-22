@@ -149,6 +149,11 @@ const storageFor = (entryHost: string | null): StorageDeps => ({
     if (error) console.error("storage remove", error);
     return !error;
   },
+  read: async (path) => {
+    const { data, error } = await db.storage.from(ATTACH_BUCKET).download(path);
+    if (error || !data) { console.error("storage read", error); return null; }
+    return new Uint8Array(await data.arrayBuffer());
+  },
 });
 const rpc = async (fn: string, args: Record<string, unknown>) => await db.rpc(fn, args);
 const pushNotice = (nodeId: string, kind: "waiting" | "owner_mail" = "waiting", messageId: string | null = null) =>
