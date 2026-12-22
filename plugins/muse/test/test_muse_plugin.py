@@ -404,19 +404,24 @@ class AttachmentTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "attach_init_failed"):
                     self.upload(url)
 
-
     def test_5927_commit_refused_says_why_in_plain_words_and_logs_the_code(self):
         url = "https://relay.myasn.app/upload/x"
-        for code, words in (("has_metadata", "拍攝位置"), ("unsupported_type", "不是 webp")):
+        for status, code, words in ((400, "has_metadata", "拍攝位置"), (400, "unsupported_type", "不是 webp"),
+                                    (500, "storage_unavailable", "再試一次")):
             with self.subTest(code=code):
                 err = io.StringIO()
                 with contextlib.redirect_stderr(err), \
-                        self.assertRaisesRegex(ValueError, f"attach_commit_failed:photo.webp:{code}：.*{words}"):
-                    self.upload(url, commit=(400, {"error": code}))
-                self.assertIn(f"HTTP 400 {code}", err.getvalue())
+                        self.assertRaisesRegex(ValueError, rf"attach_commit_failed:photo\.webp:{code}：.*{words}"):
+                    self.upload(url, commit=(status, {"error": code}))
+                self.assertIn(f"HTTP {status} {code}", err.getvalue())
         with contextlib.redirect_stderr(io.StringIO()), \
+                self.assertRaisesRegex(ValueError, r"^attach_commit_failed:photo\.webp:size_mismatch$"):
+            self.upload(url, commit=(400, {"error": "size_mismatch"}))
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), \
                 self.assertRaisesRegex(ValueError, r"^attach_commit_failed:photo\.webp$"):
             self.upload(url, commit=(500, {"error": "bad code!<x>"}))
+        self.assertIn("HTTP 500 'bad code!<x>'", err.getvalue())
 
 
 class BellTest(unittest.TestCase):

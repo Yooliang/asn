@@ -338,15 +338,16 @@ def upload_url_allowed(url, config):
 
 
 COMMIT_REFUSED_TEXT = {
-    "has_metadata": "照片帶著拍攝資訊（可能含拍攝位置），ASN 不收，先去掉再傳",
+    "has_metadata": "照片帶著拍攝資訊（可能含拍攝位置），ASN 不收；請先去掉再傳（例如用 cwebp 重新轉一次）",
     "unsupported_type": "照片內容不是 webp，ASN 不收，換一張再傳",
+    "storage_unavailable": "ASN 暫時讀不到這個附件，請再試一次",
 }
 
 
 def commit_refused(name, status, out):
-    code = out.get("error") if isinstance(out, dict) else None
-    code = code if isinstance(code, str) and re.fullmatch(r"[a-z_]{1,40}", code) else ""
-    print(f"attach_commit {name}: HTTP {status} {code}".rstrip(), file=sys.stderr)
+    raw = out.get("error") if isinstance(out, dict) else out
+    code = raw if isinstance(raw, str) and re.fullmatch(r"[a-z_]{1,40}", raw) else ""
+    print(f"attach_commit {name!r}: HTTP {status} {code or repr(raw)[:60]}", file=sys.stderr)
     text = COMMIT_REFUSED_TEXT.get(code)
     return ValueError(f"attach_commit_failed:{name}" + (f":{code}" if code else "") + (f"：{text}" if text else ""))
 
