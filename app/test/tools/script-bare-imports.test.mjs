@@ -12,7 +12,7 @@ import { importSpecs } from '../helpers/import-specs.mjs'
 // createRequire(app/package.json) 明指從 app 找；交給 esbuild 打包的入口檔列在 BUNDLED（打包時用 nodePaths 指向 app）。
 const repo = fileURLToPath(new URL('../../../', import.meta.url))
 const DIRS = ['release', 'build', 'ci']
-const BUNDLED = new Set(['build/dicebear-entry.mjs'])
+const BUNDLED = new Set(['build/dicebear-entry.mjs', 'build/liff-entry.mjs'])
 
 const bareSpecs = (src) => importSpecs(src).filter((s) => !s.startsWith('.') && !s.startsWith('/') && !s.startsWith('node:') && !builtinModules.includes(s))
 
