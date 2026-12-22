@@ -151,8 +151,10 @@ test('#1975 冒煙分片守門：matrix 4 片、fail-fast: false、每片上傳�
   const src = linuxBuildWf()
   const has = (s, re) => smokeJobProblems(s).some(p => re.test(p))
   const mut = (a, b) => { assert.ok(src.includes(a), `找不到要改的文字：${a}`); return src.replace(a, b) }
-  assert.ok(has(mut('shard: [1, 2, 3, 4]', 'shard: [1, 2, 3]'), /不是 4 片|不一致/))
-  assert.ok(has(mut('fail-fast: false\n      matrix:', 'fail-fast: true\n      matrix:'), /fail-fast/))
+  const smokeJob = jobText(src, 'smoke-ui')
+  const mutSmoke = (a, b) => { assert.ok(smokeJob.includes(a), `smoke-ui 裡找不到要改的文字：${a}`); return src.replace(smokeJob, smokeJob.replace(a, b)) }
+  assert.ok(has(mutSmoke('shard: [1, 2, 3, 4]', 'shard: [1, 2, 3]'), /不是 4 片|不一致/))
+  assert.ok(has(mutSmoke('fail-fast: false\n      matrix:', 'fail-fast: true\n      matrix:'), /fail-fast/))
   assert.ok(has(mut('        if: always()\n        uses: actions/upload-artifact', '        uses: actions/upload-artifact'), /上傳本片/))
   assert.ok(has(src.replace(/^  smoke-ui-gate:\n[\s\S]*?(?=^  build:)/m, ''), /沒有 smoke-ui-gate/))
   assert.ok(has(mut("    if: ${{ always() && needs.scope.outputs.smoke == 'true' }}", "    if: ${{ needs.scope.outputs.smoke == 'true' }}"), /if: always/))
