@@ -95,3 +95,9 @@ test('#5967 還原驗證：沒套這張時，只看的人發言回 view_only、�
   assert.deepEqual(await w.post('我想說話'), { error: 'view_only' })
   assert.equal(await w.count(), 0)
 })
+
+test('#5967 回復檔實跑：套上這張再套回復檔，只看的人發言又回 view_only', { skip }, async () => {
+  const w = await world(mig + '\n' + down)
+  assert.deepEqual(await w.post('我想說話'), { error: 'view_only' })
+  assert.equal(await w.count(), 0)
+})
