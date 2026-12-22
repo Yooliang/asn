@@ -14,12 +14,17 @@ test('#5657 looseLink 共用出口：命名與數字實體（含大寫 &#X）、
   assert.equal(decodeEntLoose('&#x2e;&#X2F;&#58;'), './:')
   assert.equal(decodeHrefLoose('parts&sol;group&period;css%3Fx%3D1'), 'parts/group.css?x=1')
   assert.equal(decodeHrefLoose('%2e%2e%2fkit.css'), '../kit.css')
+  assert.equal(decodeEntLoose('a&hyphen;b&amp;c&lt;d&gt;&quot;e&apos;'), 'a-b&c<d>"e\'')
+  const helper = fs.readFileSync(path.join(here, '../helpers/token-radius-scan-2105.mjs'), 'utf8')
+  assert.ok(splitLines(helper).includes('export const decodeEntLoose = value => decodeLooseEntities(value)'), 'decodeEntLoose 必須逐字走既有 decodeLooseEntities 出口、不另寫實體表')
 })
 
 test('#5657 looseLink 共用出口：link／base 只留 rel 與 href，alternate 拿掉、實體 href 解開重跳脫', () => {
   assert.equal(looseLinkHtml('<link rel="alternate stylesheet" href="parts/group.css" media="print">'), '<link rel="stylesheet" href="parts/group.css">')
   assert.equal(looseLinkHtml('<link rel="stylesheet" href="parts&sol;group&period;css">'), '<link rel="stylesheet" href="parts/group.css">')
   assert.equal(looseLinkHtml('<base href="../">'), '<base href="../">')
+  assert.equal(looseLinkHtml('<BASE HREF="&period;&period;&sol;">'), '<base href="../">')
+  assert.equal(looseLinkHtml('<base href="a&amp;b/">'), '<base href="a&amp;b/">')
   assert.equal(looseLinkHtml('<link rel="icon">'), '<link rel="icon">')
   assert.equal(looseLinkHtml('<p>不是 link</p>'), '<p>不是 link</p>')
 })
