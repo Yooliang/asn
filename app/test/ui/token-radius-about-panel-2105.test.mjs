@@ -5,12 +5,12 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadsKitCss } from '../helpers/kit-css-load.mjs'
 import { sheetLive } from '../helpers/sheet-live-2105.mjs'
-import { RADIUS_TOKENS, allCornerShapeProps, decodeLooseEntities, hasImport, kitScopeDefs, radiusDefinitions, radiusVarRefs, resolveLoose, scanRadius, sheetLoaded, styleImportHrefs, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'
+import { RADIUS_TOKENS, allCornerShapeProps, decodeLooseEntities, hasImport, kitScopeDefs, radiusDefinitions, radiusVarRefs, resolveLoose, scanRadius, sheetLoaded, styleImportHrefs, tokenPropertyRegistrations, decodeNamedEntities } from '../helpers/token-radius-scan-2105.mjs'
 import { boundNames, cssUnescape, lexJs, stripCodeComments } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, stripCssComments, propertyInitialValues, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { decodePct } from '../helpers/const-fold-2105.mjs'
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
-const SCANNER_IMPORT = "import { RADIUS_TOKENS, allCornerShapeProps, decodeLooseEntities, hasImport, kitScopeDefs, radiusDefinitions, radiusVarRefs, resolveLoose, scanRadius, sheetLoaded, styleImportHrefs, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'"
+const SCANNER_IMPORT = "import { RADIUS_TOKENS, allCornerShapeProps, decodeLooseEntities, hasImport, kitScopeDefs, radiusDefinitions, radiusVarRefs, resolveLoose, scanRadius, sheetLoaded, styleImportHrefs, tokenPropertyRegistrations, decodeNamedEntities } from '../helpers/token-radius-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
 const GUARD_IMPORT = "import { boundNames, cssUnescape, lexJs, stripCodeComments } from '../helpers/js-import-guard-2105.mjs'"
@@ -23,7 +23,7 @@ const importViolations = source => {
   maskedLines.forEach((line, idx) => { if (EXACT_IMPORTS.some(exact => skeleton(exact) === line && sourceLines[idx] === exact)) exactLines.add(idx) })
   const violations = EXACT_IMPORTS.filter(exact => !maskedLines.some((line, idx) => skeleton(exact) === line && sourceLines[idx] === exact)).map(exact => 'missing exact import: ' + exact)
   const bound = boundNames(tokens.filter(token => !exactLines.has(token.line)))
-  const ownDefs = { importViolations: 'const importViolations = source =>', decodeRefs: 'const decodeRefs = text =>', referencesSheet: 'const referencesSheet = (page, html) =>', redefinesToken: 'const redefinesToken = text =>', decodeNamedEntities: 'const decodeNamedEntities = text =>', NAMED_ENTITIES_2105: 'const NAMED_ENTITIES_2105 = {', assert: "import assert from 'node:assert/strict'", test: "import { test } from 'node:test'", fs: "import fs from 'node:fs'", read: 'const root = path.join', root: 'const root = path.join' }
+  const ownDefs = { importViolations: 'const importViolations = source =>', decodeRefs: 'const decodeRefs = text =>', referencesSheet: 'const referencesSheet = (page, html) =>', redefinesToken: 'const redefinesToken = text =>', assert: "import assert from 'node:assert/strict'", test: "import { test } from 'node:test'", fs: "import fs from 'node:fs'", read: 'const root = path.join', root: 'const root = path.join' }
   for (const banned of BANNED_NAMES) {
     if (!bound.has(banned)) continue
     const own = ownDefs[banned]
@@ -32,8 +32,6 @@ const importViolations = source => {
   }
   return violations
 }
-const NAMED_ENTITIES_2105 = { colon: ':', Tab: '\t', NewLine: '\n', hyphen: '-', sol: '/', semi: ';', equals: '=', lpar: '(', rpar: ')', amp: '&', quot: '"', apos: "'", lt: '<', gt: '>' }
-const decodeNamedEntities = text => text.replace(/&([A-Za-z]+);/g, (m, name) => NAMED_ENTITIES_2105[name] ?? m)
 const decodeRefs = text => { const vars = {}; for (const m of text.matchAll(/(?:^|[;\n{>,(])\s*(?:let|const|var)?\s*([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)?)\s*(\+?=)\s*(['"`])((?:\\.|(?!\3)[^\\])*)\3/g)) (vars[m[1]] ??= []).push(m[2] === '+=' ? (vars[m[1]].at(-1) ?? '') + m[4] : m[4]); let joined = text.replace(/\\(?:\r\n|[\n\r\u2028\u2029])/g, ''); for (const [name, values] of Object.entries(vars)) for (const value of values) joined += ';' + text.replace(new RegExp('(?<![\\w$])' + name.replace(/[.$]/g, '\\$&') + '(?![\\w$])', 'g'), "'" + value.replace(/'/g, '') + "'"); return decodePct(decodePct(decodeLooseEntities(joined).replace(/['"`]\s*\+\s*['"`]/g, '').replace(/\batob\(\s*['"`]\s*([A-Za-z0-9+/=_-]+(?:\s+[A-Za-z0-9+/=_-]+)*)\s*['"`]\s*\)/g, (_, b64) => { try { const clean = b64.replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/'); return Buffer.from(clean + '='.repeat((4 - clean.length % 4) % 4), 'base64').toString('latin1') } catch { return _ } }).replace(/(?:String\.)?fromCharCode\(\s*((?:0[xX][0-9a-fA-F]+|[0-9]+)(?:\s*,\s*(?:0[xX][0-9a-fA-F]+|[0-9]+))*)\)/g, (_, nums) => nums.split(',').map(n => String.fromCharCode(Number(n.trim()))).join('')).replace(/(?:String\.)?fromCodePoint\(\s*((?:0[xX][0-9a-fA-F]+|[0-9]+)(?:\s*,\s*(?:0[xX][0-9a-fA-F]+|[0-9]+))*)\)/g, (_, nums) => nums.split(',').map(n => String.fromCodePoint(Number(n.trim()))).join('')).replace(/\[\s*((?:['\"`][^'\"`]*['\"`]\s*,\s*)*['\"`][^'\"`]*['\"`])\s*\]\s*\.join\(\s*(['\"`])([^'\"`]*)\2\s*\)/g, (_, items, _q, sep) => [...items.matchAll(/['\"`]([^'\"`]*)['\"`]/g)].map(m => m[1]).join(sep)).replace(/['"`]([^'"`]+)['"`]\s*\.\s*split\(\s*(['"`])\2\s*\)\s*\.\s*reverse\(\)\s*\.\s*join\(\s*(['"`])\3\s*\)/g, (_, str) => [...str].reverse().join(''))).replace(/&#x([0-9a-fA-F]+);?/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/&#(\d+);?/g, (_, dec) => String.fromCharCode(Number(dec))).replace(/&hyphen;/gi, '-').replace(/&colon;/gi, ':').replace(/&percnt;/gi, '%').replace(/&period;/gi, '.').replace(/&Tab;/g, '\t').replace(/&NewLine;/g, '\n').replace(/\\u\{([0-9a-fA-F]+)\}/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\x([0-9a-fA-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\([0-9a-fA-F]{1,6})[ \t\n\r\f]?/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\(.)/g, '$1').replace(/[\t\n\r]/g, '')) }
 const referencesSheet = (page, html) => /about-panel\.css/i.test(decodeRefs(stripCodeComments(html, stripCssComments)).replace(/\\/g, '/').replace(/['"`+$\s{}]/g, '')) || sheetLive(page, decodePct(html).replace(/\smedia\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/\sdisabled(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*))?(?=[\s/>])/gi, ''), 'parts/about-panel.css')
 const redefinesToken = text => { const bare = decodeRefs(stripCodeComments(text.replace(/(?<!\\)\\[tnrfv]/g, ' '), maskCommentsAndStrings)); const flat = bare.replace(/\$\{/g, '').replace(/['\"`+\s{}]/g, ''); return /(?:(?<![\w$\u0080-\uFFFF-])setProperty\]?\)*\??\.?\(\(*|(?<![\w$\u0080-\uFFFF-])registerProperty\]?\)*\??\.?\(.{0,500}?(?:(?<![\w$\u0080-\uFFFF-])\[?name\]?:\(*|(?:(?<![\w$\u0080-\uFFFF-])name|(?<![\w$\u0080-\uFFFF-])get(?:name|\[name\]))\(\)return\(*))--(?:radius-1|sp-[1-5])(?![\w\u0080-\uFFFF-])/.test(flat) || /(?<![\w\u0080-\uFFFF-])--(?:radius-1|sp-[1-5])(?![\w\u0080-\uFFFF-])(?:\s|\/\*[\s\S]*?\*\/)*:|@property(?:\s|\/\*[\s\S]*?\*\/)*--(?:radius-1|sp-[1-5])(?![\w\u0080-\uFFFF-])/i.test(bare) || (/(?<![\w$\u0080-\uFFFF-])setProperty(?![\w$\u0080-\uFFFF])/.test(bare) && /(?<!var\(\s*)--(?:radius-1|sp-[1-5])(?![\w\u0080-\uFFFF-])/i.test(bare)) || (/(?<![\w$\u0080-\uFFFF-])registerProperty(?![\w$\u0080-\uFFFF])/.test(bare) && /(?<!var\(\s*)--(?:radius-1|sp-[1-5])(?![\w\u0080-\uFFFF-])/i.test(bare.replace(/(?:rename|\$name|éname)['\"`]?\s*:\s*['\"`]--(?:radius-1|sp-[1-5])['\"`]/g, '').replace(/(?:\$getname|égetname|'-getname'|\$get\['name'\])\s*\(\)\s*\{\s*return\s*['\"`]--(?:radius-1|sp-[1-5])['\"`]\s*\}/g, ''))) || /['\"`]--(?:radius-1|sp-[1-5])['\"`]\s*\]\s*=(?!=)/.test(bare) }
@@ -289,7 +287,7 @@ test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整
     n => 'const g = ({' + n + '}) => ' + n, n => 'try {} catch (' + n + ') {}', n => 'try {} catch ({' + n + '}) {}', n => 'const x = 1, ' + n + ' = evil',
     n => 'const o = { m(' + n + ') {} }', n => 'const ' + n.replace('a', '\\u0061') + ' = evil', n => 'const \\u{' + n.codePointAt(0).toString(16) + '}' + n.slice(1) + ' = evil', n => 'import {x as ' + n + "} from './evil.mjs'",
   ]
-  for (const banned of ['scanRadius', 'loadsKitCss', 'hasImport', 'sheetLoaded', 'radiusVarRefs', 'importViolations', 'decodeRefs', 'stripLineComments', 'referencesSheet', 'redefinesToken', 'allCornerShapeProps', 'decodeLooseEntities', 'LOOSE_ENTITIES', 'assert']) {
+  for (const banned of ['scanRadius', 'loadsKitCss', 'hasImport', 'sheetLoaded', 'radiusVarRefs', 'importViolations', 'decodeRefs', 'stripLineComments', 'referencesSheet', 'redefinesToken', 'allCornerShapeProps', 'decodeLooseEntities', 'LOOSE_ENTITIES', 'assert', 'decodeNamedEntities']) {
     for (const make of bypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(banned)), [], banned + ' 繞法要被抓到：' + make(banned))
     }
@@ -317,7 +315,7 @@ test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整
     n => 'using other = evil, ' + n + ' = evil2', n => 'for (using ' + n + ' of evil) {}',
     n => '{ using ' + n + ' = evil; }', n => 'async function f() { await using ' + n + ' = evil; }',
   ]
-  for (const banned of ['scanRadius', 'loadsKitCss', 'hasImport', 'sheetLoaded', 'radiusVarRefs', 'importViolations', 'decodeRefs', 'stripLineComments', 'referencesSheet', 'redefinesToken', 'allCornerShapeProps', 'decodeLooseEntities', 'LOOSE_ENTITIES', 'assert']) {
+  for (const banned of ['scanRadius', 'loadsKitCss', 'hasImport', 'sheetLoaded', 'radiusVarRefs', 'importViolations', 'decodeRefs', 'stripLineComments', 'referencesSheet', 'redefinesToken', 'allCornerShapeProps', 'decodeLooseEntities', 'LOOSE_ENTITIES', 'assert', 'decodeNamedEntities']) {
     for (const make of [...regexBypasses, ...computedBypasses, ...usingBypasses]) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(banned)), [], banned + ' 繞法要被抓到：' + make(banned))
     }
@@ -349,7 +347,7 @@ test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整
     n => 'class C { static { const ' + n + ' = evil } }', n => 'const o = {[(' + n + ') => ' + n + ']: 1}',
     n => 'let q /*c*/ /"/.test(s); const ' + n + ' = evil', n => 'using /*c*/ ' + n + ' = evil',
   ]
-  for (const banned of ['scanRadius', 'loadsKitCss', 'hasImport', 'sheetLoaded', 'radiusVarRefs', 'importViolations', 'decodeRefs', 'stripLineComments', 'referencesSheet', 'redefinesToken', 'allCornerShapeProps', 'decodeLooseEntities', 'LOOSE_ENTITIES', 'assert']) {
+  for (const banned of ['scanRadius', 'loadsKitCss', 'hasImport', 'sheetLoaded', 'radiusVarRefs', 'importViolations', 'decodeRefs', 'stripLineComments', 'referencesSheet', 'redefinesToken', 'allCornerShapeProps', 'decodeLooseEntities', 'LOOSE_ENTITIES', 'assert', 'decodeNamedEntities']) {
     for (const make of moreBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(banned)), [], banned + ' 繞法要被抓到：' + make(banned))
     }
@@ -381,7 +379,7 @@ test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整
     n => "class C { static {} ['m'](" + n + ') {} }', n => 'class C { static {} *m(' + n + ') {} }',
     n => 'class C { a() {} [`m${x}`](' + n + ') {} }', n => "class C { a() {} static ['m'](" + n + ') {} }',
   ]
-  for (const banned of ['scanRadius', 'loadsKitCss', 'hasImport', 'sheetLoaded', 'radiusVarRefs', 'importViolations', 'decodeRefs', 'stripLineComments', 'referencesSheet', 'redefinesToken', 'allCornerShapeProps', 'decodeLooseEntities', 'LOOSE_ENTITIES', 'assert']) {
+  for (const banned of ['scanRadius', 'loadsKitCss', 'hasImport', 'sheetLoaded', 'radiusVarRefs', 'importViolations', 'decodeRefs', 'stripLineComments', 'referencesSheet', 'redefinesToken', 'allCornerShapeProps', 'decodeLooseEntities', 'LOOSE_ENTITIES', 'assert', 'decodeNamedEntities']) {
     for (const make of asiBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(banned)), [], banned + ' 繞法要被抓到：' + make(banned))
     }
@@ -395,7 +393,7 @@ test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整
       n => 'class C { x = 1 //c' + lt + ' m(' + n + ') {} }', n => '// const ' + n + ' = evil' + lt + 'const ' + n + ' = evil',
       n => 'const ' + n + lt + '= evil', n => 'class C { x = 1 /*c' + lt + 'c*/ *m(' + n + ') {} }',
     ]
-    for (const banned of ['scanRadius', 'loadsKitCss', 'hasImport', 'sheetLoaded', 'radiusVarRefs', 'importViolations', 'decodeRefs', 'stripLineComments', 'referencesSheet', 'redefinesToken', 'allCornerShapeProps', 'decodeLooseEntities', 'LOOSE_ENTITIES', 'assert']) for (const make of ltBypasses) {
+    for (const banned of ['scanRadius', 'loadsKitCss', 'hasImport', 'sheetLoaded', 'radiusVarRefs', 'importViolations', 'decodeRefs', 'stripLineComments', 'referencesSheet', 'redefinesToken', 'allCornerShapeProps', 'decodeLooseEntities', 'LOOSE_ENTITIES', 'assert', 'decodeNamedEntities']) for (const make of ltBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(banned)), [], banned + ' 換行字元繞法要被抓到：' + JSON.stringify(make(banned)))
     }
     assert.deepEqual(importViolations(EXACT_IMPORTS.join(lt) + lt + 'const x = 1'), [], '換行字元分隔的完整匯入行要通過')
@@ -473,7 +471,7 @@ test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整
   for (const code of innocent) {
     assert.deepEqual(importViolations(exactImports + '\n' + code), [], '正常寫法不誤殺：' + code)
   }
-  for (const banned of ['scanRadius', 'loadsKitCss', 'hasImport', 'sheetLoaded', 'radiusVarRefs', 'importViolations', 'decodeRefs', 'stripLineComments', 'referencesSheet', 'redefinesToken', 'allCornerShapeProps', 'decodeLooseEntities', 'LOOSE_ENTITIES', 'assert']) for (const value of ['{}', 'function() {}', 'class {}', '() => {}']) for (const sep of ['\n', ' ', '\r', '\u2028']) for (const cont of ["['m'](", '*m(', '`t`(']) {
+  for (const banned of ['scanRadius', 'loadsKitCss', 'hasImport', 'sheetLoaded', 'radiusVarRefs', 'importViolations', 'decodeRefs', 'stripLineComments', 'referencesSheet', 'redefinesToken', 'allCornerShapeProps', 'decodeLooseEntities', 'LOOSE_ENTITIES', 'assert', 'decodeNamedEntities']) for (const value of ['{}', 'function() {}', 'class {}', '() => {}']) for (const sep of ['\n', ' ', '\r', '\u2028']) for (const cont of ["['m'](", '*m(', '`t`(']) {
     const code = 'class C { x = ' + value + sep + cont + banned + ') }'
     assert.deepEqual(importViolations(exactImports + '\n' + code), [], '欄位值延續呼叫不誤殺：' + JSON.stringify(code))
   }
