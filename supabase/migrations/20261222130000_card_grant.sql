@@ -35,7 +35,7 @@ begin
    where a.room_id = p_room and a.left_at is null and position('~' in a.member) > 1
      and coalesce(a.partner_id, relay.room_member_partner(a.member)) = p_ai_partner
    order by a.member limit 1;
-  if v_ai is null then return jsonb_build_object('error', 'not_found'); end if;
+  if v_ai is null or not exists (select 1 from relay.partners p where p.partner_id = p_ai_partner) then return jsonb_build_object('error', 'not_found'); end if;
   if relay.ai_owner(split_part(v_ai, '~', 1)) is distinct from p_user then return jsonb_build_object('error', 'forbidden'); end if;
   insert into relay.ai_cards (ai_partner, user_id, ai_node, ask_cards, exec_cards)
     select p_ai_partner, v_target, split_part(v_ai, '~', 1), coalesce(t.card_ask_default, p_ask_default), coalesce(t.card_exec_default, p_exec_default)
