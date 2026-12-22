@@ -119,6 +119,7 @@ begin
 end;
 $function$;
 
+drop table if exists relay.room_cards;
 alter table relay.room_members drop constraint if exists room_members_cards_check;
 alter table relay.room_members drop column if exists ask_cards, drop column if exists exec_cards;
 alter table relay.person_invites drop constraint if exists person_invites_cards_check;

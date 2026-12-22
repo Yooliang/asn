@@ -12,6 +12,21 @@ alter table relay.room_members
 alter table relay.room_members add constraint room_members_cards_check
   check ((ask_cards is null or ask_cards >= 0) and (exec_cards is null or exec_cards >= 0));
 
+create table if not exists relay.room_cards (
+  room_id text not null references relay.rooms (id) on delete cascade,
+  member text not null,
+  ai_node text not null,
+  ai_partner text not null,
+  ask_cards integer not null,
+  exec_cards integer not null,
+  updated_at timestamptz not null default now(),
+  primary key (room_id, member, ai_node, ai_partner),
+  constraint room_cards_member_check check (member like '~u:%'),
+  constraint room_cards_count_check check (ask_cards >= 0 and exec_cards >= 0)
+);
+alter table relay.room_cards enable row level security;
+revoke all on relay.room_cards from public, anon, authenticated;
+
 drop function if exists public.asn_relay_group_invite_create(uuid, text, text, text, text, text, integer, text, text, text, text, text);
 create or replace function public.asn_relay_group_invite_create(p_user uuid, p_node text, p_kind text, p_room text, p_src_node text, p_src_agent text, p_seed integer, p_code_hash text,
   p_invitee text default null, p_perm text default null, p_ai_note text default null, p_consent_version text default null,

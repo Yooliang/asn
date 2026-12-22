@@ -36,6 +36,7 @@ test('#5896 靜態：以最後一版為底；接受邀請只多帶兩個張數�
   assert.ok(down.includes(`grant execute on function ${SIG12} to service_role;`))
   const cardLines = code(mig).split('\n').filter(l => /cards/i.test(l)).join('\n')
   assert.doesNotMatch(cardLines, /\b(10|3|99)\b|cards_max|cards_default/i, '張數預設與上限只在 Edge 的 groups.ts')
+  assert.match(down, /^drop table if exists relay\.room_cards;$/m)
   for (const sql of [mig, down]) { assert.match(sql, /^begin;$/m); assert.match(sql, /^commit;$/m); assert.doesNotMatch(sql, /--/) }
 })
 
@@ -119,6 +120,19 @@ const scenarios = {
     const v = await w.db.query("select public.asn_relay_group_invite_create($1, $2, 'conversation', null, $2, 'p01', 0, $3, 'line', 'view', null, null, 4, 1) r", [U1, PHN, hash('c8')])
     assert.ok(v.rows[0].r.id)
     assert.deepEqual(await w.inv('c8'), { ask_cards: null, exec_cards: null })
+  },
+  '每個 AI 一列的餘額表：同一人對不同 AI 各一列；負數、非受邀者、重複列都被擋；網頁角色讀不到': async w => {
+    const ins = (member, node, partner, ask, exec) => w.db.query('insert into relay.room_cards (room_id, member, ai_node, ai_partner, ask_cards, exec_cards) values ($1, $2, $3, $4, $5, $6)', [w.g.id, member, node, partner, ask, exec])
+    const PA = 'p_aaaaaaaaaaaaaaaaaaaa', PB = 'p_bbbbbbbbbbbbbbbbbbbb'
+    await ins(`~u:${U2}`, PHN, PA, 10, 3)
+    await ins(`~u:${U2}`, PHN, PB, 4, 0)
+    assert.deepEqual((await w.db.query('select ai_partner, ask_cards, exec_cards from relay.room_cards order by ai_partner')).rows,
+      [{ ai_partner: PA, ask_cards: 10, exec_cards: 3 }, { ai_partner: PB, ask_cards: 4, exec_cards: 0 }])
+    await assert.rejects(ins(`~u:${U2}`, PHN, PA, 1, 1))
+    await assert.rejects(ins(`~u:${U2}`, PHN, 'p_cccccccccccccccccccc', -1, 0))
+    await assert.rejects(ins(`${PHN}~p01`, PHN, 'p_cccccccccccccccccccc', 1, 1))
+    assert.equal((await w.db.query("select relrowsecurity r from pg_class where oid = 'relay.room_cards'::regclass")).rows[0].r, true)
+    assert.equal((await w.db.query("select has_table_privilege('authenticated', 'relay.room_cards', 'select') r")).rows[0].r, false)
   },
   '直接寫入負數被資料表擋下': async w => {
     await w.invite('c1', 'ask', 10, 3); await w.accept('c1')
