@@ -63,8 +63,6 @@ export function narrowPageTabName(raw, ctx = {}) {
   return page && !isNarrowOnly(page, ctx) ? pageTabName(page) : ''
 }
 
-export const narrowNowPlayingInNotify = (layout, { phone = false } = {}) => layout === NARROW_PANEL_LAYOUT && phone !== true
-
 export const DESKTOP_KEPT_PAGES = Object.freeze(['update', 'about'])
 
 const panelLayoutFor = (catKey, phone) => (!phone && DESKTOP_KEPT_PAGES.includes(catKey) ? 'split' : NARROW_PANEL_LAYOUT)

@@ -1,4 +1,3 @@
-// 視窗外框、通知、點自己的大頭貼換照片的純邏輯，以及對應的版面守門（整合分頁無縫、全部視窗都有外框切換）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -88,9 +87,8 @@ test('改回自動產生：送 null', async () => {
 test('守門：名單頁點大頭貼走上傳流程、設定頁兩處共用同一個檔案輸入與流程', () => {
   const html = read('ui/pages/list/list.html'), js = jsSource('ui/pages/list/list.js'), panel = read('ui/lib/settings/settings-panel.mjs')
   assert.equal(html.match(/ref="avFile"/g).length, 1, '只有一個檔案輸入')
-  // 設定聊天窗的大頭貼區保留（它有自己的檔案輸入，把選到的檔案交給樞紐）；畫面搬進共用元件 AsnProfilePanel（#1763 C5），選檔後仍由設定頁的 pickFile 交出 avatar-file
-  assert.match(read('ui/parts/profile-panel.mjs'), /選擇圖片…/)
-  assert.match(read('ui/lib/avatar/avatar-pick.mjs'), /uploadAvatarFile\(file, avApi\)/)   // 選檔後裁切上傳，電腦與手機共用（lib/avatar/avatar-pick.mjs）
+  assert.match(read('ui/parts/profile-panel.mjs'), /點一下換大頭貼/)
+  assert.match(read('ui/lib/avatar/avatar-pick.mjs'), /uploadAvatarFile\(file, avApi\)/)
   assert.match(js, /useAvatarPick\(ref, /)
   assert.match(js, /removeAvatarUpload\(avApi\)/)
 })
@@ -101,7 +99,7 @@ test('守門：設定頁的通知是四個開關、視窗外框是分段鈕，�
   const m = mountComponent(SettingsPanel, { st: { notify: { toast: true, msg: false, nudge: true, file: false } }, catKey: 'notify' })
   try {
     const boxes = m.findAll('[role="switch"]')
-    assert.deepEqual(boxes.map(b => b.getAttribute('aria-label')), NOTIFY_ITEMS.map(i => i.label), '四個都是開關，字照 NOTIFY_ITEMS')
+    assert.deepEqual(boxes.map(b => b.getAttribute('aria-label')), NOTIFY_ITEMS.map(i => i.label), '四個提醒開關，字照 NOTIFY_ITEMS')
     assert.deepEqual(boxes.map(b => b.getAttribute('aria-checked')), ['true', 'false', 'true', 'false'], '開關狀態照目前的值')
     assert.equal(m.findAll('input[type="checkbox"]').length, 0, '不再用勾選框')
     assert.equal(m.findAll('button:not(.asn-help)').length, boxes.length, '通知頁除了「？」說明鈕，按鈕全是開關')

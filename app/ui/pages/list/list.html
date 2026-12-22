@@ -82,7 +82,7 @@
       </button>
     </nav>
     <div class="body" :class="{ 'nf-on': fourthViewing }">
-      <nav class="rail" role="tablist" aria-label="設備頁籤" v-if="paneOnly === '' && isDevice && skin !== 'line' && dimTab !== 'none'">
+      <nav class="rail" ref="rail" role="tablist" aria-label="設備頁籤" v-if="paneOnly === '' && isDevice && skin !== 'line' && dimTab !== 'none'">
         <button v-for="d in dev.visible" :key="d.key" class="rtab dev" :class="{ on: tab === d.key, empty: d.empty, 'dev-dragging': deviceDrag === d.key, 'dev-drop-before': deviceDrop.over === d.key && !deviceDrop.after, 'dev-drop-after': deviceDrop.over === d.key && deviceDrop.after }" role="tab" :aria-selected="tab === d.key" :title="dimTab === 'device' && d.key !== selfNode ? d.label + '（可拖曳排序，或按 Alt+上／下）' : d.label" :aria-label="d.label" :data-dev="dimTab === 'device' ? d.key : null" :draggable="dimTab === 'device' && d.key !== selfNode" @click="tab = d.key" @dragstart="onDeviceDragStart(d.key, $event)" @dragover="dimTab === 'device' && onDeviceDragOver(d.key, $event)" @drop="dimTab === 'device' && onDeviceDrop(d.key, $event)" @dragend="clearDeviceDrag" @keydown="onDeviceTabKey(d.key, $event)">
           <img v-if="dimTab === 'device' && d.key === selfNode" src="../../img/logo.svg" alt="">
           <img v-else-if="dimTab === 'engine' && d.vendorKey === 'asn'" src="../../img/logo.svg" alt="">
@@ -225,7 +225,7 @@
         </section>
         <asn-notice-feed-list v-if="tab === 'notice' && paneOnly === ''" v-model:cat="noticeView.cat" :cats="NOTICE_CATS" :rows="noticeShown" :unread-count="noticeUnreadN" :sel-key="ui.mode === 'merged' && ui.active === NOTICE_TAB ? noticeView.sel : ''" @open="openNoticeRow" @mark-all="markAllNotices">
             <template v-if="noticeView.cat === 'all'"><asn-notice-list :rows="localNotices" :confirm="localConfirm" @action="actLocalNotice" @dismiss="dismissLocalNotice" @yes="confirmLocalNotice" @no="cancelLocalNotice"></asn-notice-list></template>
-            <div class="empty-list" v-if="!noticeShown.length && !(noticeView.cat === 'all' && localNotices.length)">{{ noticeAll.length || localNotices.length ? '這一類目前沒有通知。' : '目前沒有通知。' }}</div>
+            <div class="empty-list" v-if="!noticeShown.length && !(noticeView.cat === 'all' && localNotices.length)">{{ noticeListAll.length || localNotices.length ? '這一類目前沒有通知。' : '目前沒有通知。' }}</div>
         </asn-notice-feed-list>
         </section>
       </div>
@@ -310,11 +310,11 @@
         <div class="pane panel-pane" v-if="view === 'chat' && ui.active === panelTabId(k) && ui.panel[k]">
           <guide-doc v-if="k === 'guide'" :guide="panelGuide"></guide-doc>
           <template v-else>
-            <settings-panel :title="panelTitle(k, ui.panel[k])" :st="settingsState" :cat-key="ui.panel[k]" :me-av="meAv" device-stack :dev="wideDev" @dev="wideDev = $event" :device-update="wideDevice.devUpdate" :avatar-of="avOf" @device-update="wideDevice.pressDevUpdate" @buddy="wideDevice.openBuddy" @act="applySetting" @avatar-file="pickAvatarFile" :usage-bar="paneOnly !== '' ? narrow.usageBar : null" :account-auth="narrowAccountAuth" :remote-cli="narrowRemoteCli" :cloud-claim="cloudClaim" :cloud-key="wideCloudKey" :keep-key="keepKey" :screen="listScreen" v-bind="widePanel" @launch="openPartnerDlgOn" @usage-bar="narrow.setUsageBar"></settings-panel>
+            <settings-panel :title="panelTitle(k, ui.panel[k])" :st="settingsState" :cat-key="ui.panel[k]" :me-av="meAv" :profile-api="authApi" device-stack :dev="wideDev" @dev="wideDev = $event" :device-update="wideDevice.devUpdate" :avatar-of="avOf" @device-update="wideDevice.pressDevUpdate" @buddy="wideDevice.openBuddy" @act="applySetting" @avatar-file="pickAvatarFile" :usage-bar="paneOnly !== '' ? narrow.usageBar : null" :account-auth="narrowAccountAuth" :remote-cli="narrowRemoteCli" :cloud-claim="cloudClaim" :cloud-key="wideCloudKey" :keep-key="keepKey" :screen="listScreen" v-bind="widePanel" @launch="openPartnerDlgOn" @usage-bar="narrow.setUsageBar"></settings-panel>
           </template>
         </div>
       </template>
-      <asn-notice-detail v-if="view === 'chat' && ui.active === NOTICE_TAB" :row="noticeSelRow" :empty-text="noticeAll.length ? '從左邊選一則通知。' : '目前沒有通知。'" @go="goNotice"></asn-notice-detail>
+      <asn-notice-detail v-if="view === 'chat' && ui.active === NOTICE_TAB" :row="noticeSelRow" :empty-text="noticeListAll.length ? '從左邊選一則通知。' : '目前沒有通知。'" @go="goNotice"></asn-notice-detail>
       <div class="pane home-pane" v-if="view === 'home' && ads.length">
         <div class="hero" role="region" aria-label="宣傳" aria-roledescription="輪播">
           <section v-for="(a, i) in ads" :key="a.key" v-show="i === adI" class="hero-slide" :style="{ '--h': a.hue }" :aria-label="a.title + '：' + a.sub">

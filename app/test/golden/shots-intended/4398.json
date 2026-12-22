@@ -1,0 +1,9 @@
+{
+  "reason": "#4398 選單一片：選單裡的「邀請別人加入」改成「邀請成員」，下面多一行灰字「ASN 使用者或 LINE 用戶都從這裡邀」。手機「⋯」選單那一列變兩行、整張選單跟著變高；電腦現代外觀「更多」選單那一項變兩行。其他畫面沒有差異。",
+  "scenarios": [
+    "list-390-chat-ops-aero",
+    "list-390-chat-ops-line",
+    "list-390-chat-ops-modern",
+    "list-modern-more"
+  ]
+}

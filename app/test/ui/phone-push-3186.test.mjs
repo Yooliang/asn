@@ -191,7 +191,6 @@ test('#3186 前景回報：第二次綁定記一行', () => {
 
 test('#3186 兩個登出入口都帶著解除登記；舊手機頁和清單頁共用前景回報', () => {
   const read = p => fs.readFileSync(new URL(`../../ui/${p}`, import.meta.url), 'utf8')
-  assert.match(read('lib/settings/settings-panel.mjs'), /<logout-panel [^>]*:before-logout="st\.releasePush"/)
   assert.match(read('lib/roster/narrow-profile.mjs'), /<logout-panel [^>]*:before-logout="st\.releasePush"/)
   assert.match(read('pages/list/list.js'), /releasePush: phonePush\?\.release/)
   assert.match(read('pages/list/phone-push.mjs'), /startForegroundReport\(tell, env\)/)

@@ -4,7 +4,7 @@ import { placeGroups } from '../../lib/roster/dims.mjs'
 import { withPinnedGroup } from '../../lib/roster/pinned-group.mjs'
 import { lastWords } from '../../lib/mobile/mobile.mjs'
 import { isMergedAway } from '../../lib/notice/notice.mjs'
-import { AD_MS, FIXED_TABS, topOf, goAd, moreUnread, nextAd, normalizeTab, openAdWith, prevAd } from '../../lib/roster/tabs.mjs'
+import { AD_MS, FIXED_TABS, topOf, goAd, moreUnread, nextAd, normalizeTab, openAdWith, prevAd, railSlots } from '../../lib/roster/tabs.mjs'
 import { panelItem } from '../../lib/settings/panels.mjs'
 import { friendMatchesQuery, normalizeSearchQuery, rosterOrder, rosterShownGroups } from '../../lib/chat/search.mjs'
 import { plain } from '../../lib/chat/text.mjs'
@@ -12,7 +12,8 @@ import { isAvatarDataUrl, removeAvatarUpload } from '../../lib/avatar/avatar.mjs
 import { useAvatarPick } from '../../lib/avatar/avatar-pick.mjs'
 import { normalizeClose, normalizeFrame } from '../../lib/settings/prefs.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
-import { authApi, autostartApi, bridgeApi, linkApi, settingsApi } from '../../lib/core/tauri.mjs'
+import { authApi, autostartApi, bridgeApi, linkApi, settingsApi, uiScaleApi } from '../../lib/core/tauri.mjs'
+import { normalizeUiScale } from '../../lib/settings/ui-scale.mjs'
 import { ROSTER_CONNECTING_TEXT, ROSTER_LOAD_FAIL_TEXT } from '../../lib/account/relogin-bar.mjs'
 import { injectPendingGroups } from '../../lib/partner/partner.mjs'
 import { clampCompactN, clampCompactQuota } from '../../lib/settings/compact-handoff.mjs'
@@ -22,7 +23,7 @@ import { pinnedTargets, sortPinned } from '../../lib/chat/chat-pins.mjs'
 import { reactive, ref, computed, watch } from './boot.mjs'
 import {
   applyBridgeStatus, applyGuard, autostart, bridge, chatPins, closeTo, devPrefs, frame, guard, info,
-  savedMe, skin
+  savedMe, skin, uiScale
 } from './startup-prefs.mjs'
 import {
   activityTick, avatars, conn, core, dims, friendsAct, hub, nodeNames, refreshRooms, roomRows, roomsPace,
@@ -32,7 +33,7 @@ import { isNarrow } from '../../lib/roster/merge.mjs'
 import { withRoomsGroup } from '../../lib/roster/narrow-chat-tab.mjs'
 import { keepOnlyView, narrowRosterPlan, onlyEmptyText, onlyViewOptions, searchEmptyText } from '../../lib/roster/narrow-phone-frame.mjs'
 import { launchPending } from './launch-state.mjs'
-import { adI, ads, pages, selfDeviceName, shotTab } from './ads-terms.mjs'
+import { adI, ads, pages, railMax, selfDeviceName, shotTab } from './ads-terms.mjs'
 
 export function useTabsPrefs() {
     const tab = shotTab, moreOpen = ref(false)
@@ -51,8 +52,22 @@ export function useTabsPrefs() {
     const top = computed(() => topOf(tab.value))
     let lastDevTab = isDevice.value ? tab.value : ''
     watch(tab, t => { if (topOf(t) === 'partners' && t) lastDevTab = t })
-    // 「⋯」小清單（設備多於 6 台時收進去的那些）：點外面、按 Esc、切到別的分頁、視窗失去焦點都收起（擁有者 11-12：「按出後，不會消失（按其它處）」）
     const moreWrap = ref(null)
+    const rail = ref(null)
+    let railWatch = null
+    const measureRail = () => {
+      const el = rail.value
+      if (!el) return
+      const css = getComputedStyle(el), first = el.querySelector('.rtab')
+      railMax.value = railSlots({ height: el.clientHeight, padding: (parseFloat(css.paddingTop) || 0) + (parseFloat(css.paddingBottom) || 0), tabHeight: first?.offsetHeight, gap: parseFloat(css.rowGap) || 0 })
+    }
+    watch(rail, el => {
+      railWatch?.disconnect()
+      railWatch = null
+      if (!el) return
+      measureRail()
+      if (typeof ResizeObserver === 'function') { railWatch = new ResizeObserver(measureRail); railWatch.observe(el) }
+    }, { flush: 'post' })
     watch(tab, () => { moreOpen.value = false })
     document.addEventListener('mousedown', e => { if (moreOpen.value && !moreWrap.value?.contains(e.target)) moreOpen.value = false }, true)
     window.addEventListener('keydown', e => { if (e.key === 'Escape' && moreOpen.value) moreOpen.value = false })
@@ -126,7 +141,10 @@ export function useTabsPrefs() {
       frame.value = normalizeFrame(v)
       try { await settingsApi.setFrame(frame.value === 'native') } catch (e) { say(plainMessage(e)) }
     }
-    // 設定頁改「關閉視窗時」「登入時自動啟動」：立刻通知 Rust 端
+    const setUiScale = async v => {
+      uiScale.value = normalizeUiScale(Number(v))
+      try { await uiScaleApi.set(uiScale.value) } catch (e) { say(plainMessage(e)) }
+    }
     const setCloseTo = async v => {
       closeTo.value = normalizeClose(v)
       try { await settingsApi.setCloseToTray(closeTo.value === 'tray') } catch (e) { say(plainMessage(e)) }
@@ -160,5 +178,5 @@ export function useTabsPrefs() {
     const setBridgeUnaddressed = name => runBridge(() => bridgeApi.setUnaddressedTo(String(name ?? '')))
     const takeoverBridge = () => runBridge(() => bridgeApi.takeover())
     const panelGuide = computed(() => panelItem('guide', ui.panel.guide))
-  return { tab, moreOpen, stepAd, jumpAd, query, collapsed, dev, isDevice, top, moreWrap, goTop, chatQuery, chatRows, chatRowsPinned, chatsUnreadN, partnersUnread, moreOn, moreUnreadN, onlyView, onlyOptions, shown, partnerGroups, emptyText, openAd, avBusy, avMsg, avFile, selfHasUpload, say, avMenu, pickAvatar, uploadPicked, removeAvatar, setFrame, setCloseTo, setGuard, resumeGuard, setAutostart, setBridgeRemoteLaunch, setBridgeAutoResume, setBridgeCompact, setBridgeTermServer, retryBridgeTermFetch, setBridgePermPhone, setBridgeMobileView, setBridgeScreenWatch, setBridgeUnaddressed, takeoverBridge, panelGuide }
+  return { tab, moreOpen, stepAd, jumpAd, query, collapsed, dev, isDevice, top, moreWrap, rail, goTop, chatQuery, chatRows, chatRowsPinned, chatsUnreadN, partnersUnread, moreOn, moreUnreadN, onlyView, onlyOptions, shown, partnerGroups, emptyText, openAd, avBusy, avMsg, avFile, selfHasUpload, say, avMenu, pickAvatar, uploadPicked, removeAvatar, setFrame, setUiScale, setCloseTo, setGuard, resumeGuard, setAutostart, setBridgeRemoteLaunch, setBridgeAutoResume, setBridgeCompact, setBridgeTermServer, retryBridgeTermFetch, setBridgePermPhone, setBridgeMobileView, setBridgeScreenWatch, setBridgeUnaddressed, takeoverBridge, panelGuide }
 }

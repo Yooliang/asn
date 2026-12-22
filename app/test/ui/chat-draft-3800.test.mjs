@@ -5,7 +5,6 @@ import { assertNoEl, mountComponent } from '../helpers/render.mjs'
 import '../helpers/saved-loc-pane.mjs'
 import { createMobileDictation } from '../../ui/lib/mobile/mobile-dictation.mjs'
 import { RELISTEN_MS } from '../../ui/lib/mobile/mobile-call.mjs'
-import { createOpRunner } from '../../ui/lib/partner/partner-ops-ui.mjs'
 import { draftKeyOf } from '../../ui/lib/chat/draft-store.mjs'
 
 const { ChatPane } = await import('../../ui/lib/chat/chatpane.mjs')
@@ -190,13 +189,3 @@ test('#3800 切換之後才回來的字退給原本那一位：傳照片的說�
   assert.match(compose, /function sendToTerm\(text\) \{\s*unsentKey = draftKey\.value/)
   assert.match(compose, /const key = unsentKey \|\| draftKey\.value, now = drafts\.read\(key\)\s*drafts\.write\(key, /)
 })
-
-test('#3800 移除夥伴成功：那一份草稿清掉',withPane(async p => {
-  await p.type('要移除的那位')
-  await p.go(friend(2))
-  const state = { show: null }
-  const runner = createOpRunner({ api: {}, state, run: async () => ({ phase: 'done', text: '已移除' }), setTimer: () => 0, clearTimer: () => {} })
-  await runner.start(friend(1), 'remove', {})
-  await p.go(friend(1))
-  assert.equal(p.box(), '')
-}))

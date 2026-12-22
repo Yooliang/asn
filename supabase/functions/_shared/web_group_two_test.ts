@@ -6,7 +6,7 @@ const OPENED = [
   "group_create", "group_rename", "group_leave", "group_invite_revoke", "group_invite_accept", "group_ai_remove",
 ];
 const OPENED_TRUST: Record<string, string> = {
-  group_ai_add: "B", group_allow_others: "B", group_confirm_decide: "B", group_invite_create: "C",
+  group_ai_add: "B", group_allow_others: "B", group_confirm_decide: "B", group_invite_create: "C", group_card_grant: "B",
 };
 const STILL_DENIED: Record<string, string> = {
   group_upgrade: "D", room_create: "D", room_add: "D", room_remove: "D", room_pin_set: "D", room_confirm_request: "D", room_confirm_status: "D",
@@ -33,7 +33,7 @@ Deno.test("#4390 網頁仍不放行的群組動作：D 級七個照樣在禁止�
   }
 });
 
-Deno.test("#4390、#4397 群組動作逐一對照：放行的只有這十六個，其餘 group_ 與 room_ 開頭的動作一個都不放行", () => {
+Deno.test("#4390、#4397 群組動作逐一對照：放行的只有這十七個，其餘 group_ 與 room_ 開頭的動作一個都不放行", () => {
   const groupish = [...WEB_ALLOWED_ACTIONS].filter((a) => a.startsWith("group_") || a.startsWith("room_")).sort();
   assertEquals(groupish, [...OPENED, ...Object.keys(OPENED_TRUST)].sort());
 });
