@@ -53,7 +53,7 @@
 .dv-sub{flex:1 0 100%;min-width:0;font-size:var(--fs-1)}
 .dv-row .dv-name{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dv-grip,.dv-grip-gap{flex:none;width:28px;align-self:stretch;min-height:44px}
-.dv-grip.asn-btn{width:28px;display:flex;align-items:center;justify-content:center;padding:0;border:0;cursor:grab;-webkit-user-select:none;user-select:none}
+.dv-grip.asn-btn{width:28px;display:flex;align-items:center;justify-content:center;padding:0;border:0;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none}
 .dv-grip.asn-btn:hover:not(:disabled){text-decoration:none}
 .dv-grip:focus-visible{outline-width:2px;outline-style:solid;outline-offset:-2px}
 .dv-row.dragging .dv-grip{cursor:grabbing}

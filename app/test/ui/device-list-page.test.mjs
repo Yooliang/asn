@@ -159,8 +159,8 @@ test('列表裡被隱藏的設備：淡色（hid）、標「已隱藏」；本�
   const rows = [...html.matchAll(/<li[^>]*class="dv-row[^"]*"[\s\S]*?<\/li>/g)].map(m => m[0])
   assert.match(rows[2], /class="dv-row[^"]*\bhid\b/); assert.match(rows[2], /dv-tag hid[^>]*>已隱藏/)
   assert.doesNotMatch(rows[1], /\bhid\b/)
-  assert.ok(!/dv-grip"/.test(rows[0]) && !/draggable="true"/.test(rows[0]), '本機沒有把手')
-  assert.match(rows[1], /<button[^>]*class="asn-btn[^"]*dv-grip"[^>]*draggable="true"/); assert.match(rows[1], /aria-label="拖曳調整「工作機」的順序/)
+  assert.ok(!/dv-grip"/.test(rows[0]) && !/draggable/.test(rows[0]), '本機沒有把手')
+  assert.match(rows[1], /<button[^>]*class="asn-btn[^"]*dv-grip"/); assert.doesNotMatch(rows[1], /draggable/); assert.match(rows[1], /aria-label="拖曳調整「工作機」的順序/)
 })
 
 test('沒有上移／下移：順序只用把手拖曳；把手聚焦後上下鍵移動一格（送 device-move）', async () => {
@@ -174,14 +174,15 @@ test('沒有上移／下移：順序只用把手拖曳；把手聚焦後上下�
   assert.match(read('ui/lib/settings/settings-panel.mjs'), /act\('device-move', \{ node: key, dir: ev\.key === 'ArrowUp' \? -1 : 1 \}\)/)
 })
 
-test('滑鼠拖放與整列點擊：整列 @click 進細部頁（按鈕區不觸發）、dragstart／dragover／drop 送 device-reorder', () => {
+test('滑鼠拖曳與整列點擊：整列 @click 進細部頁（按鈕區不觸發）、把手的 pointerdown／move／up 送 device-reorder', () => {
   const t = SettingsPanel.template
   const rowT = AsnDeviceRow.template
   assert.ok(!t.includes('onRow') && !/<li[^>]*dv-row[^>]*@click=/.test(t) && !/<li[^>]*dv-row[^>]*@click=/.test(rowT), '整列不再能點，只有按鈕動作')
-  // 畫面搬進 AsnDeviceRow（#1763 C7a）：元件把原生的 dragstart／drop 原封送出，殼接到原本的 dragStart／drop
-  assert.match(rowT, /@dragstart="\$emit\('drag-start', d\.key, \$event\)"/); assert.match(rowT, /@drop="\$emit\('drag-drop', d\.key, \$event\)"/); assert.match(rowT, /@dragover="\$emit\('drag-over', d\.key, \$event\)"/)
-  assert.match(t, /@drag-start="dragStart"/); assert.match(t, /@drag-drop="drop"/); assert.match(t, /@drag-over="dragOver"/); assert.match(t, /@drag-end="clearDrag"/)
-  assert.match(read('ui/lib/settings/settings-panel.mjs'), /act\('device-reorder', \{ drag: dragKey\.value, target: key, after: overKey\.value === key && overAfter\.value \}\)/)
+  const splitRow = /<li v-if="!stack"[\s\S]*?<\/li>/.exec(rowT)?.[0] ?? ''
+  assert.match(splitRow, /class="dv-grip"[^>]*@pointerdown="\$emit\('grip-down', d\.key, \$event\)" @pointermove="\$emit\('grip-move', \$event\)" @pointerup="\$emit\('grip-up', \$event\)" @pointercancel="\$emit\('grip-cancel', \$event\)"/)
+  assert.doesNotMatch(rowT, /draggable|@dragstart|@dragover|@dragend|@drop/)
+  assert.match(t, /@grip-down="gripDown"/); assert.match(t, /@grip-move="gripMove"/); assert.match(t, /@grip-up="gripUp"/); assert.match(t, /@grip-cancel="gripCancel"/)
+  assert.match(read('ui/lib/settings/settings-panel.mjs'), /reorder: \(from, target, after\) => act\('device-reorder', \{ drag: from, target, after \}\)/)
   assert.ok(SETTING_OPS.includes('device-reorder') && jsSource('ui/pages/list/list.js').includes("case 'device-reorder'"))
 })
 

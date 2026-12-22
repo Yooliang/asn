@@ -1,9 +1,8 @@
 // 「設備列表」共用元件 AsnDeviceList／AsnDeviceRow（#1763 C7a，規格 U9 前半）：電腦設定（lib/settings/settings-panel.mjs 的 devices 頁）與手機設定（m.html 的設備與帳號頁）都用這一組。
 // 只負責畫與發事件：不碰 Tauri、不存任何東西。排序、隱藏、永久移除、忘記、恢復的邏輯一行都沒動，仍在各殼：
-//   電腦＝lib/settings/settings-panel.mjs 的 dragStart／dragOver／drop／gripKey／act('device-reorder'｜'device-move'｜'device-restore')、forget.ask；
+//   電腦＝lib/settings/settings-panel.mjs 的 gripDown／gripMove／gripUp／gripKey／act('device-reorder'｜'device-move'｜'device-restore')、forget.ask；
 //   手機＝m.js 的 gripDown／gripMove／gripUp／gripKey、acctMove、acctRestore、forgetKnown。
-// 排序方式（不新增能力名稱）：兩邊其實都是「把手拖曳＋鍵盤上下鍵」，差別只在輸入事件——電腦用 HTML5 拖放（dragstart／dragover／drop），手機用指標事件（pointerdown／move／up）。
-//   這是輸入方式的差異，不放進 caps；版面照殼的 data-layout（shells/platform-attrs.mjs）：split＝電腦（滑鼠，HTML5 拖放）、stack＝手機（觸控，指標事件）。
+//   排序兩邊都是「把手拖曳（指標事件）＋鍵盤上下鍵」，版面照殼的 data-layout（shells/platform-attrs.mjs）：split＝電腦、stack＝手機。
 //   元件把每個原生事件原封往外送（連同 $event），殼接著呼叫原本的處理函式，所以兩邊的排序效果與搬家前相同。
 // 這一張只搬列表與列（含「已移除的設備」摺疊區）；設備詳情、認得的電腦、改名、QR、忘記的確認屬於 C7b，仍在殼裡。「換新電腦」的取代卡片（dv-replace）也不在這裡。
 // 兩種版面的標籤、順序、字都跟搬家前逐字相同；沿用原本的 class（dv-*、m-dv-*），沒有新增或刪除 CSS。根元素不加任何新 class，也不多包一層（多根），所以版面不受影響。
@@ -26,7 +25,7 @@ export const AsnDeviceRow = {
     blocked: { type: Boolean, default: false },                                // 這台被擋下了
     blockedText: { type: String, default: '' },                                // 「已擋下」的字
   },
-  emits: ['open', 'drag-start', 'drag-over', 'drag-drop', 'drag-end', 'grip-down', 'grip-move', 'grip-up', 'grip-cancel', 'grip-key'],
+  emits: ['open', 'grip-down', 'grip-move', 'grip-up', 'grip-cancel', 'grip-key'],
   setup(props) {
     const { computed } = globalThis.Vue
     const stack = useStack(props)
@@ -34,8 +33,8 @@ export const AsnDeviceRow = {
     const hasDetail = computed(() => Boolean(props.d.key))
     return { stack, cls, hasDetail, DEVICE_TEXT }
   },
-  template: `<li v-if="!stack" :data-dev="d.key" :class="['dv-row', cls]" @dragover="$emit('drag-over', d.key, $event)" @drop="$emit('drag-drop', d.key, $event)">
-      <asn-button level="text" class="dv-grip" v-if="!d.self" draggable="true" :aria-label="DEVICE_TEXT.gripLabel(d.label)" @dragstart="$emit('drag-start', d.key, $event)" @dragend="$emit('drag-end')" @keydown="$emit('grip-key', d.key, $event)"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 6h.01M16 6h.01M8 12h.01M16 12h.01M8 18h.01M16 18h.01" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></svg></asn-button>
+  template: `<li v-if="!stack" :data-dev="d.key" :class="['dv-row', cls]">
+      <asn-button level="text" class="dv-grip" v-if="!d.self" :aria-label="DEVICE_TEXT.gripLabel(d.label)" @pointerdown="$emit('grip-down', d.key, $event)" @pointermove="$emit('grip-move', $event)" @pointerup="$emit('grip-up', $event)" @pointercancel="$emit('grip-cancel', $event)" @keydown="$emit('grip-key', d.key, $event)"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 6h.01M16 6h.01M8 12h.01M16 12h.01M8 18h.01M16 18h.01" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></svg></asn-button>
       <span class="dv-grip-gap" v-else aria-hidden="true"></span>
       <span class="dv-row-go"><span class="dv-name">{{ d.label }}</span><span class="dv-tag hid" v-if="d.hidden">{{ DEVICE_TEXT.hiddenTag }}</span><span class="dv-tag warn noreport" v-if="d.reportTag">{{ d.reportTag }}</span><span class="dv-tag warn blocked" v-if="blocked">{{ blockedText }}</span><fp-mark v-if="fp" :kind="fp.kind" :label="fp.label"></fp-mark><small class="dv-sub">{{ line }}</small></span>
       <slot name="action"><asn-button v-if="hasDetail" fixed :aria-label="DEVICE_TEXT.detailLabel(d.label)" @click.stop="$emit('open', d.key)">{{ DEVICE_TEXT.detail }}</asn-button></slot>
@@ -70,7 +69,7 @@ export const AsnDeviceList = {
     forgetBusy: { type: Boolean, default: false },                             // 「忘記」處理中（殼的 known.busy）
     forgetNote: { type: String, default: null },                               // 手機版面：有「忘記」那種列時，摺疊區底下的說明（電腦版面沒有這一句）
   },
-  emits: ['open', 'drag-start', 'drag-over', 'drag-drop', 'drag-end', 'grip-down', 'grip-move', 'grip-up', 'grip-cancel', 'grip-key', 'restore', 'forget'],
+  emits: ['open', 'grip-down', 'grip-move', 'grip-up', 'grip-cancel', 'grip-key', 'restore', 'forget'],
   setup(props) {
     return { stack: useStack(props), DEVICE_TEXT }
   },
@@ -78,7 +77,7 @@ export const AsnDeviceList = {
       <small v-if="!devs.length">{{ DEVICE_TEXT.empty }}</small>
       <ul class="dv-list" aria-label="設備" v-else>
         <asn-device-row v-for="d in devs" :key="d.key" layout="split" :d="d" :drag="drag" :line="rowLine(d)" :fp="fpOf(d)" :blocked="blockedOf(d)" :blocked-text="blockedText"
-          @open="k => $emit('open', k)" @drag-start="(k, e) => $emit('drag-start', k, e)" @drag-over="(k, e) => $emit('drag-over', k, e)" @drag-drop="(k, e) => $emit('drag-drop', k, e)" @drag-end="$emit('drag-end')" @grip-key="(k, e) => $emit('grip-key', k, e)"></asn-device-row>
+          @open="k => $emit('open', k)" @grip-down="(k, e) => $emit('grip-down', k, e)" @grip-move="e => $emit('grip-move', e)" @grip-up="e => $emit('grip-up', e)" @grip-cancel="e => $emit('grip-cancel', e)" @grip-key="(k, e) => $emit('grip-key', k, e)"></asn-device-row>
       </ul>
       <details class="dv-removed" v-if="removed.count">
         <summary>{{ DEVICE_TEXT.removedTitle(removed.count) }}</summary>

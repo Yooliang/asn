@@ -1,0 +1,189 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { mountComponent } from '../helpers/render.mjs'
+import { createPointerSort, SORT_START_PX } from '../../ui/lib/core/pointer-sort.mjs'
+import { chatTabSortOptions, deviceTabSortOptions } from '../../ui/lib/roster/tab-sort.mjs'
+
+const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+
+const TabsHost = {
+  props: { pinned: { type: Array, default: () => [] } },
+  setup(props) {
+    const { reactive } = globalThis.Vue
+    const ui = reactive({ tabs: ['a', 'b', 'c', 'd'], pinnedChat: [...props.pinned] })
+    const drag = reactive({ key: '', over: '', after: false })
+    const sort = createPointerSort(chatTabSortOptions({ drag, ui }))
+    const clicked = reactive([])
+    return { ui, drag, sort, clicked }
+  },
+  template: `<div class="host"><i class="clicked">{{ clicked.join(',') }}</i><div class="ctabs"><div v-for="t in ui.tabs" :key="t" class="ctab" :data-tab="t" :class="{ dragging: drag.key === t, before: drag.over === t && !drag.after, after: drag.over === t && drag.after }"
+    @click.capture="sort.swallowClick($event)" @click="clicked.push(t)" @pointerdown="sort.down(t, $event)" @pointermove="sort.move($event)" @pointerup="sort.up($event)" @pointercancel="sort.cancel()">{{ t }}</div></div></div>`,
+}
+
+const RailHost = {
+  props: { byDevice: { type: Boolean, default: true } },
+  setup(props) {
+    const { reactive } = globalThis.Vue
+    const order = reactive({ list: [] })
+    const drag = reactive({ key: '', over: '', after: false })
+    const keys = ['H', 'W', 'P', 'G']
+    const sort = createPointerSort(deviceTabSortOptions({ drag, selfNode: () => 'H', byDevice: () => props.byDevice, keys: () => keys, setOrder: o => { order.list = o } }))
+    return { order, drag, sort, keys }
+  },
+  template: `<div class="host"><i class="order">{{ order.list.join(',') }}</i><nav class="rail"><button v-for="k in keys" :key="k" class="rtab dev" :data-dev="k" :class="{ dragging: drag.key === k, before: drag.over === k && !drag.after, after: drag.over === k && drag.after }"
+    @click.capture="sort.swallowClick($event)" @pointerdown="sort.down(k, $event)" @pointermove="sort.move($event)" @pointerup="sort.up($event)" @pointercancel="sort.cancel()">{{ k }}</button></nav></div>`,
+}
+
+const place = (m, sel, axis) => {
+  const els = m.findAll(sel)
+  els.forEach((el, i) => { el.getBoundingClientRect = () => (axis === 'x' ? { left: i * 100, width: 100, top: 0, height: 30, right: i * 100 + 100, bottom: 30 } : { top: i * 100, height: 100, left: 0, width: 30, right: 30, bottom: i * 100 + 100 }) })
+  const box = els[0].parentElement
+  box.getBoundingClientRect = () => (axis === 'x' ? { left: 0, right: els.length * 100, top: 0, bottom: 30, width: els.length * 100, height: 30 } : { top: 0, bottom: els.length * 100, left: 0, right: 30, width: 30, height: els.length * 100 })
+  return els
+}
+const order = m => m.findAll('.ctab').map(e => e.textContent.trim())
+const clickedText = m => m.find('.clicked').textContent.trim()
+const fire = (m, el, type, init = {}, extra = {}) => {
+  const ev = new m.window.MouseEvent(type, { bubbles: true, cancelable: true, ...init })
+  for (const [k, v] of Object.entries(extra)) Object.defineProperty(ev, k, { value: v })
+  el.dispatchEvent(ev)
+  return m.nextTick()
+}
+
+test('分頁排序：按一下不算拖（沒超過門檻），不排序、點擊照常送出', async () => {
+  const m = mountComponent(TabsHost)
+  try {
+    const [, b] = place(m, '.ctab', 'x')
+    await m.trigger(b, 'pointerdown', { clientX: 150, clientY: 10 })
+    await m.trigger(b, 'pointermove', { clientX: 150 + SORT_START_PX - 2, clientY: 10 })
+    assert.ok(!b.classList.contains('dragging'), '沒超過門檻不進拖曳狀態')
+    await m.trigger(b, 'pointerup', { clientX: 150, clientY: 10 })
+    await m.trigger(b, 'click')
+    assert.deepEqual(order(m), ['a', 'b', 'c', 'd'])
+    assert.equal(clickedText(m), 'b', '按一下的點擊照常送出')
+  } finally { m.unmount() }
+})
+
+test('分頁排序：按住分頁拖過另一個分頁的後半放開，順序改變；放開那一下的 click 不會切換分頁', async () => {
+  const m = mountComponent(TabsHost)
+  try {
+    const [, b, , d] = place(m, '.ctab', 'x')
+    await m.trigger(b, 'pointerdown', { clientX: 150, clientY: 10 })
+    await m.trigger(b, 'pointermove', { clientX: 200, clientY: 10 })
+    assert.ok(b.classList.contains('dragging'), '拖過門檻後標拖曳中')
+    await m.trigger(b, 'pointermove', { clientX: 380, clientY: 10 })
+    assert.ok(d.classList.contains('after'), '停在最後一個的後半標落點在它後面')
+    await m.trigger(b, 'pointerup', { clientX: 380, clientY: 10 })
+    await m.trigger(b, 'click')
+    assert.deepEqual(order(m), ['a', 'c', 'd', 'b'])
+    assert.ok(!m.find('.ctab.dragging') && !m.find('.ctab.before') && !m.find('.ctab.after'), '放開後清掉拖曳狀態')
+    assert.equal(clickedText(m), '', '拖完那一下的 click 被吞掉，不會切換分頁')
+  } finally { m.unmount() }
+})
+
+test('分頁排序：拖完吞掉的只有那一下 click，下一次正常點擊照常切換', async () => {
+  const m = mountComponent(TabsHost)
+  try {
+    const [, b] = place(m, '.ctab', 'x')
+    await m.trigger(b, 'pointerdown', { clientX: 150, clientY: 10 })
+    await m.trigger(b, 'pointermove', { clientX: 250, clientY: 10 })
+    await m.trigger(b, 'pointerup', { clientX: 250, clientY: 10 })
+    await m.trigger(b, 'click')
+    assert.equal(clickedText(m), '')
+    await new Promise(r => setTimeout(r, 5))
+    await m.trigger(m.findAll('.ctab').find(e => e.textContent.trim() === 'b'), 'click')
+    assert.equal(clickedText(m), 'b', '之後的點擊正常')
+  } finally { m.unmount() }
+})
+
+test('分頁排序：置頂區與一般區不能互換（拖過去沒有落點、放開也不動）', async () => {
+  const m = mountComponent(TabsHost, { pinned: ['a'] })
+  try {
+    const [a, b] = place(m, '.ctab', 'x')
+    await m.trigger(b, 'pointerdown', { clientX: 150, clientY: 10 })
+    await m.trigger(b, 'pointermove', { clientX: 220, clientY: 10 })
+    await m.trigger(b, 'pointermove', { clientX: 20, clientY: 10 })
+    assert.ok(!a.classList.contains('before') && !a.classList.contains('after'), '跨區沒有落點')
+    await m.trigger(b, 'pointerup', { clientX: 20, clientY: 10 })
+    assert.deepEqual(order(m), ['a', 'b', 'c', 'd'])
+  } finally { m.unmount() }
+})
+
+test('分頁排序：按 Esc 或系統取消（pointercancel）就放棄，不排序', async () => {
+  const m = mountComponent(TabsHost)
+  try {
+    const [, b] = place(m, '.ctab', 'x')
+    await m.trigger(b, 'pointerdown', { clientX: 150, clientY: 10 })
+    await m.trigger(b, 'pointermove', { clientX: 380, clientY: 10 })
+    m.document.dispatchEvent(new m.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await m.nextTick()
+    assert.ok(!m.find('.ctab.dragging'), 'Esc 清掉拖曳狀態')
+    await m.trigger(b, 'pointerup', { clientX: 380, clientY: 10 })
+    assert.deepEqual(order(m), ['a', 'b', 'c', 'd'], 'Esc 後放開不排序')
+    await m.trigger(b, 'pointerdown', { clientX: 150, clientY: 10 })
+    await m.trigger(b, 'pointermove', { clientX: 380, clientY: 10 })
+    await m.trigger(b, 'pointercancel')
+    assert.ok(!m.find('.ctab.dragging'))
+    assert.deepEqual(order(m), ['a', 'b', 'c', 'd'])
+  } finally { m.unmount() }
+})
+
+test('分頁排序：游標離分頁列太遠就沒有落點；觸控不啟動（觸控另有長按選單）；滑鼠右鍵不啟動', async () => {
+  const m = mountComponent(TabsHost)
+  try {
+    const [, b] = place(m, '.ctab', 'x')
+    await m.trigger(b, 'pointerdown', { clientX: 150, clientY: 10 })
+    await m.trigger(b, 'pointermove', { clientX: 380, clientY: 300 })
+    assert.ok(!m.find('.ctab.before') && !m.find('.ctab.after'), '離分頁列很遠沒有落點')
+    await m.trigger(b, 'pointerup', { clientX: 380, clientY: 300 })
+    assert.deepEqual(order(m), ['a', 'b', 'c', 'd'])
+    await fire(m, b, 'pointerdown', { clientX: 150, clientY: 10 }, { pointerType: 'touch' })
+    await m.trigger(b, 'pointermove', { clientX: 300, clientY: 10 })
+    assert.ok(!m.find('.ctab.dragging'), '觸控不拖')
+    await m.trigger(b, 'pointerup', {})
+    await m.trigger(b, 'pointerdown', { clientX: 150, clientY: 10, button: 2 })
+    await m.trigger(b, 'pointermove', { clientX: 300, clientY: 10 })
+    assert.ok(!m.find('.ctab.dragging'), '右鍵不拖')
+  } finally { m.unmount() }
+})
+
+test('設備頁籤排序：本機那顆不能拖；拖別台放到另一台的前半，送出 reorderDevice 算出的新順序（本機仍排最前）', async () => {
+  const m = mountComponent(RailHost)
+  try {
+    const [h, w, p] = place(m, '.rtab.dev', 'y')
+    await m.trigger(h, 'pointerdown', { clientX: 10, clientY: 50 })
+    await m.trigger(h, 'pointermove', { clientX: 10, clientY: 250 })
+    assert.ok(!m.find('.rtab.dragging'), '本機不能拖')
+    await m.trigger(h, 'pointerup', {})
+    await m.trigger(p, 'pointerdown', { clientX: 10, clientY: 250 })
+    await m.trigger(p, 'pointermove', { clientX: 10, clientY: 160 })
+    assert.ok(w.classList.contains('after'), '落在工作機的下半')
+    await m.trigger(p, 'pointermove', { clientX: 10, clientY: 110 })
+    assert.ok(w.classList.contains('before'), '落在工作機的上半')
+    await m.trigger(p, 'pointerup', {})
+    assert.equal(m.find('.order').textContent.trim(), 'P,W,G', '新順序由 reorderDevice 算：P 插到 W 前面，本機不在清單裡（永遠排最前）')
+  } finally { m.unmount() }
+})
+
+test('設備頁籤排序：不是「依設備」分頁時不能拖', async () => {
+  const m = mountComponent(RailHost, { byDevice: false })
+  try {
+    const [, w] = place(m, '.rtab.dev', 'y')
+    await m.trigger(w, 'pointerdown', { clientX: 10, clientY: 150 })
+    await m.trigger(w, 'pointermove', { clientX: 10, clientY: 250 })
+    assert.ok(!m.find('.rtab.dragging'))
+  } finally { m.unmount() }
+})
+
+test('接線：list.html 的對話分頁與設備頁籤沒有任何 HTML5 拖放，改接指標事件與吞點擊', () => {
+  const html = read('../../ui/pages/list/list.html')
+  assert.doesNotMatch(html, /@dragstart|@dragover|@dragend|@drop=|draggable="true"|:draggable=/)
+  assert.match(html, /class="ctab" :data-tab="t\.id"/)
+  assert.match(html, /@click\.capture="tabSort\.swallowClick\(\$event\)" @pointerdown="tabSort\.down\(t\.id, \$event\)" @pointermove="tabSort\.move\(\$event\)" @pointerup="tabSort\.up\(\$event\)" @pointercancel="tabSort\.cancel\(\)"/)
+  assert.match(html, /@click\.capture="deviceSort\.swallowClick\(\$event\)" @pointerdown="deviceSort\.down\(d\.key, \$event\)" @pointermove="deviceSort\.move\(\$event\)" @pointerup="deviceSort\.up\(\$event\)" @pointercancel="deviceSort\.cancel\(\)"/)
+  const voice = read('../../ui/pages/list/use-devices-voice.mjs')
+  assert.match(voice, /createPointerSort\(chatTabSortOptions\(\{ drag: tabDrop, ui \}\)\)/)
+  assert.match(voice, /createPointerSort\(deviceTabSortOptions\(/)
+  assert.doesNotMatch(voice, /dataTransfer/)
+})
