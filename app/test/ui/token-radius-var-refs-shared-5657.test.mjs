@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { radiusVarRefs } from '../helpers/token-radius-scan-2105.mjs'
+import { radiusVarRefs, scanRadius } from '../helpers/token-radius-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -15,6 +15,11 @@ test('#5657 radius radiusVarRefs 共用出口：圓角宣告引用的變數逐�
   assert.deepEqual(radiusVarRefs('.a{border-radius:var(--radius\\-1)}'), ['--radius-1'])
   assert.deepEqual(radiusVarRefs('.a{border-radius:VAR( --brand-radius , 4px)}'), ['--brand-radius'])
   assert.deepEqual(radiusVarRefs('.a{border-radius:var(--a) var(--b)}'), ['--a', '--b'])
+  assert.deepEqual(radiusVarRefs('.a{border-radius:var(--a)var(--b)}'), ['--a', '--b'])
+  assert.deepEqual(radiusVarRefs('.a{border-radius:calc(1px+var(--a))}'), ['--a'])
+  assert.deepEqual(radiusVarRefs('.a{border-radius:calc(1px-var(--a))}'), ['--a'])
+  assert.equal(scanRadius('.a{border-radius:calc(1px)var(--radius-1)}').tokenUses, 1)
+  assert.equal(scanRadius('.a{border-radius:calc(1px+var(--radius-1))}').tokenUses, 1)
 })
 
 test('#5657 radius radiusVarRefs 共用出口：像 var 的識別字與非圓角宣告不算引用', () => {
