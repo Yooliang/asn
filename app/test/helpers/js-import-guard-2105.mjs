@@ -454,12 +454,12 @@ export const boundText = (source, pattern, exact) => { const at = lexJs(source).
 export const bannedNamesOf = source => {
   const lines = source.split(/\r\n|[\n\r\u2028\u2029]/), masked = lexJs(source).masked
   const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/)
-  if (/(?<![\w$.])BANNED_NAMES\s*(?:\.|\?\.|\[)/.test(masked)) return null
+  if (/(?<![\w$.])BANNED_NAMES[\s)]*(?:\.|\?\.|\[)/.test(masked)) return null
   const at = maskedLines.flatMap((line, k) => /(?<![\w$.])(?:const|let|var)\s+BANNED_NAMES(?![\w$])/.test(line) ? [k] : [])
   if (at.length !== 1) return null
-  const m = /^const BANNED_NAMES = (?:Object\.freeze\()?\[((?:'[A-Za-z_$][\w$]*'(?:, '[A-Za-z_$][\w$]*')*)?)\]\)?;?$/.exec(lines[at[0]])
-  if (!m || maskedLines[at[0]] !== lines[at[0]].replace(/'[^']*'/g, q => "'" + ' '.repeat(q.length - 2) + "'")) return null
-  return m[1] ? m[1].split(', ').map(q => q.slice(1, -1)) : []
+  const m = /^const BANNED_NAMES = (Object\.freeze\()?\[((?:'[A-Za-z_$][\w$]*'(?:, '[A-Za-z_$][\w$]*')*)?)\](\))?;?$/.exec(lines[at[0]])
+  if (!m || !m[1] !== !m[3] || maskedLines[at[0]] !== lines[at[0]].replace(/'[^']*'/g, q => "'" + ' '.repeat(q.length - 2) + "'")) return null
+  return m[2] ? m[2].split(', ').map(q => q.slice(1, -1)) : []
 }
 
 export const makeImportViolations = (exactImports, bannedNames, ownDefs = {}) => source => {

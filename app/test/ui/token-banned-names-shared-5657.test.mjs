@@ -42,6 +42,10 @@ test('#5657 bannedNamesOf：重複宣告、內層遮蔽、直接對 BANNED_NAMES
     "const BANNED_NAMES = ['scan']\nBANNED_NAMES.splice(0)",
     "const BANNED_NAMES = ['scan']\nBANNED_NAMES[0] = 'a'",
     "const BANNED_NAMES = ['scan']\nBANNED_NAMES?.pop()",
+    "const BANNED_NAMES = ['scan']\n;(BANNED_NAMES).length = 0",
+    "const BANNED_NAMES = ['scan']\n;( BANNED_NAMES ).splice(0)",
+    "const BANNED_NAMES = ['scan']);",
+    "const BANNED_NAMES = Object.freeze(['scan'];",
   ]) assert.equal(bannedNamesOf(source), null, JSON.stringify(source))
 })
 
