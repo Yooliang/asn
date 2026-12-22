@@ -68,7 +68,7 @@ test('外觀頁每一項旁都有「？」，點了才出那一行，再點收�
   try {
     const rows = m.findAll('.asn-look-opt').filter(r => r.querySelector('.asn-segmented'))
     assert.equal(rows.length, 9)
-    assert.equal(m.findAll('.asn-look-opt').length, 9, '多一列組的先後（#3301）')
+    assert.equal(m.findAll('.asn-look-opt').length, 10, '多一列組的先後（#3301）')
     for (const row of rows) {
       const name = row.querySelector('.asn-segmented').getAttribute('aria-label')
       assert.equal(row.querySelector('.asn-help')?.getAttribute('aria-label'), `${name}說明`)
