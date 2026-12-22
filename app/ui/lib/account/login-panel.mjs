@@ -1,5 +1,7 @@
 import { LOGOUT_CANCEL_LABEL, LOGOUT_DONE_TEXT, LOGOUT_NOTE, LOGOUT_ONLY_LABEL, LOGOUT_PHONE_NOTE, LOGOUT_STOP_AUTOSTART_NOTE, LOGOUT_STOP_DONE_TEXT, LOGOUT_STOP_LABEL, LOGOUT_STOP_NOTE, PROVIDERS, accountView, errorText } from './login.mjs'
 import { authApi, autostartApi } from '../core/tauri.mjs'
+import { isWeb } from '../../shells/current-shell.mjs'
+import { WEB_LOCK_TEXT } from '../settings/web-lock.mjs'
 import { clearRosterCache } from './roster-cache.mjs'
 import { checkName } from '../onboard/onboard.mjs'
 import { accountDisplayName } from '../mobile/mobile.mjs'
@@ -9,18 +11,18 @@ import { AsnOtherAccountAuto } from '../../parts/other-account-auto.mjs'
 
 export const LoginPanel = {
   components: { ...UI_KIT },
+  props: { locked: { type: Boolean, default: isWeb } },
   emits: ['changed'],
-  setup(_props, { emit }) {
+  setup(props, { emit }) {
     const { ref, computed, onMounted } = globalThis.Vue
     const status = ref(null), info = ref(null), busy = ref(false), msg = ref(''), waiting = ref(false)
-    // 帳號名稱（我的名字，所有設備共用）：登入後才有；改了走後台 account_name
     const nameText = ref(''), nameBusy = ref(false), nameMsg = ref('')
     const view = computed(() => accountView(status.value, info.value))
     const refresh = async () => {
       try {
         status.value = await authApi.status()
         info.value = null
-        if (status.value?.signed_in) { info.value = await authApi.accountInfo(); nameText.value = accountDisplayName(info.value?.owner_name, '') === '我' ? '' : accountDisplayName(info.value?.owner_name, '') }
+        if (status.value?.signed_in && !props.locked) { info.value = await authApi.accountInfo(); nameText.value = accountDisplayName(info.value?.owner_name, '') === '我' ? '' : accountDisplayName(info.value?.owner_name, '') }
       } catch (e) { msg.value = errorText(e) }
     }
     const run = async (fn, ok = '') => {
@@ -39,7 +41,7 @@ export const LoginPanel = {
       try { nameText.value = await authApi.setAccountName(c.name); nameMsg.value = '已儲存。' } catch (e) { nameMsg.value = errorText(e) } finally { nameBusy.value = false }
     }
     onMounted(refresh)
-    return { nameText, nameBusy, nameMsg, saveName, PROVIDERS, view, busy, msg, waiting, login, cancel: () => authApi.cancel() }
+    return { WEB_LOCK_TEXT, locked: props.locked, nameText, nameBusy, nameMsg, saveName, PROVIDERS, view, busy, msg, waiting, login, cancel: () => authApi.cancel() }
   },
   template: `<section class="set-card login-set" aria-label="登入狀態">
       <header class="vendor-h"><b>登入狀態</b><small>Google／GitHub</small></header>
@@ -49,7 +51,8 @@ export const LoginPanel = {
         <asn-button v-for="p in PROVIDERS" :key="p.key" :disabled="busy" @click="login(p.key)">{{ p.label }}</asn-button>
         <asn-button v-if="waiting" @click="cancel">取消</asn-button>
       </div>
-      <label class="login-name" v-if="view.signedIn">我的名字
+      <small v-if="view.signedIn && locked">{{ WEB_LOCK_TEXT.name }}</small>
+      <label class="login-name" v-else-if="view.signedIn">我的名字
         <span class="login-name-row"><input class="set-input" type="text" maxlength="40" v-model="nameText" :disabled="nameBusy" placeholder="例如：擁有者" aria-label="帳號名稱" @keydown.enter.prevent="saveName"><asn-button :disabled="nameBusy" @click="saveName">儲存</asn-button></span>
         <small>帳號的名字，所有設備共用。</small>
       </label>
