@@ -441,7 +441,7 @@ mod alias;
 mod archive_checked;
 mod archived_workers;
 mod modes;
-pub use {archive_checked::{archive_checked, note_archive_checked}, archived_workers::archived_workers_in};
+pub use {archive_checked::{archive_checked, note_archive_checked, ARCHIVE_WAIT_MS}, archived_workers::archived_workers_in};
 #[cfg(test)]
 mod alias_tests;
 #[cfg(test)]

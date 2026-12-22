@@ -23,19 +23,23 @@ test('#5657 makeImportViolations 共用出口：ownDefs 嚴格判定（二次綁
   assert.deepEqual(check('// ' + exact + '\n'), ['missing exact import: ' + exact])
 })
 
-test('#5657 已遷守門走共用 makeImportViolations、本地定義不再存在', () => {
-  for (const name of ['token-radius-skin-common-2105']) {
+test('#5657 已遷四支 font 與 radius skin-common 守門走共用 makeImportViolations、本地定義不再存在', () => {
+  for (const name of ['token-font-chat-media-2105', 'token-font-mobile-css-2105', 'token-font-mobile-page-2105', 'token-font-update-panel-2105', 'token-radius-skin-common-2105']) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = splitLines(source)
     const importLine = lines.find(line => /^import \{[^}]*\bmakeImportViolations(?!\s+as\b)[^}]*\} from '\.\.\/helpers\/js-import-guard-2105\.mjs'$/.test(line))
     assert.ok(importLine, name + ' 要有一行真匯入從 js-import-guard helper 匯入 makeImportViolations')
+    const names = importLine.slice(importLine.indexOf('{') + 1, importLine.indexOf('}')).split(',').map(part => part.trim())
+    assert.ok(names.includes('makeImportViolations'), name + ' 匯入清單要有裸名 makeImportViolations、不准別名頂替')
     const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
     assert.ok(bannedLine && bannedLine.includes("'makeImportViolations'"), name + ' 的 BANNED_NAMES 那行要釘住 makeImportViolations')
     const rest = lines.filter(line => line !== importLine).join('\n')
     assert.ok(!boundNames(lexJs(rest).tokens).has('makeImportViolations'), name + ' 不得在匯入行之外綁定 makeImportViolations')
-    const factoryLine = 'const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES, OWN_DEFS)'
-    assert.equal(lines.filter(line => line === factoryLine).length, 1, name + ' 要恰有一行工廠定義：' + factoryLine)
+    const factoryLine = lines.find(line => line.startsWith('const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES'))
+    assert.ok(factoryLine, name + ' 要有一行工廠定義')
+    assert.equal(lines.filter(line => line === factoryLine).length, 1, name + ' 工廠定義恰一行')
     const restWithoutFactory = lines.filter(line => line !== importLine && line !== factoryLine).join('\n')
     assert.ok(!boundNames(lexJs(restWithoutFactory).tokens).has('importViolations'), name + ' 不得在工廠行之外綁定 importViolations')
+    assert.ok(!lines.some(line => /^const importViolations = (?!makeImportViolations\(EXACT_IMPORTS, BANNED_NAMES(?:,|\)))/.test(line)), name + ' 不得有本地 importViolations 本體')
   }
 })
