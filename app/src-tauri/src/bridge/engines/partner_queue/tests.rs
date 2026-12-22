@@ -8,6 +8,7 @@ use std::sync::{atomic::{AtomicBool, Ordering}, Arc, Mutex};
 mod roster_read;
 mod fill_keyless;
 mod write_roots;
+mod archived_hold;
 struct FakeEnv {
     allow: PathBuf,
     bin_ok: AtomicBool,
