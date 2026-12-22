@@ -111,6 +111,7 @@ pub fn explain_upload_error(msg: &str) -> String {
         .or_else(|| pick("unsupported_type", "ASN 不收這種檔案"))
         .or_else(|| pick("rate_limited", "傳得太頻繁了，請稍後再試"))
         .or_else(|| pick("not_uploaded", "檔案還沒傳完，請再試一次"))
+        .or_else(|| pick("has_metadata", "照片帶著拍攝資訊（可能含拍攝位置），ASN 不收；請先去掉再寄（或用 ASN 電腦版寄，會自動去掉）"))
         .or_else(|| (msg.starts_with("attach_") && msg.contains("HTTP 404")).then(|| "這個 ASN 服務還不支援傳附件".to_string()))
         .unwrap_or_else(|| msg.to_string())
 }

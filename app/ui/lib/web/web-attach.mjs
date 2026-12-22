@@ -50,13 +50,14 @@ export const ATTACH_TEXT = Object.freeze({
   unsupported_type: 'ASN 不收這種檔案',
   rate_limited: '傳得太頻繁了，請稍後再試',
   not_uploaded: '照片還沒傳完，請再試一次',
+  has_metadata: '照片帶著拍攝資訊（可能含拍攝位置），ASN 不收；請重新選圖，ASN 會自動去掉',
   missing: '找不到這個附件，或你沒有權限下載',
   expired: '這個附件已超過保存期限，檔案已刪除',
 })
 
 export const explain = e => {
   const m = String(e?.message ?? e)
-  const hit = ['quota_exceeded:agent', 'quota_exceeded', 'file_too_large', 'unsupported_type', 'rate_limited', 'not_uploaded'].find(c => m.includes(c))
+  const hit = ['quota_exceeded:agent', 'quota_exceeded', 'file_too_large', 'unsupported_type', 'rate_limited', 'not_uploaded', 'has_metadata'].find(c => m.includes(c))
   return hit ? ATTACH_TEXT[hit.replace(':', '_')] : m
 }
 
