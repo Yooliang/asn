@@ -52,7 +52,7 @@ test('#3186 手機上的窄版設定首頁只列手機做得到的類別', () =>
   const t = view(true)
   try {
     assert.deepEqual(t.v.rows.value.map(r => r.key), PHONE_CATS)
-    for (const key of ['window', 'launch', 'usage']) assert.ok(!t.v.rows.value.some(r => r.key === key), key)
+    for (const key of ['window', 'launch']) assert.ok(!t.v.rows.value.some(r => r.key === key), key)
     assert.ok(t.v.rows.value.some(r => r.key === 'notify'), '#2304 手機的語音設定併在提醒與聲音')
   } finally { t.env.unmount() }
 })
@@ -171,6 +171,7 @@ test('#3186 手機的進階 pi 頁沒有安裝按鈕', async () => {
 test('#3186 手機看自己那台沒有工作管理員、額度讀取與替這台切換帳號', async () => {
   await both('devices', (m, text, phone) => {
     assert.equal(!!m.find('.dv-tasks'), !phone, '工作管理員')
+    assert.equal(!!m.find('.dv-usage-tab'), !phone, '用量')
     assert.equal(!!m.find('.dv-qread'), !phone, '額度讀取')
     assert.equal(text.includes('允許別台設備替這台切換帳號'), !phone)
   }, 'H')

@@ -89,10 +89,8 @@ test('#2105 設定頁：舊按鈕（aero-btn）與裸 <button> 都不得再出�
   const actionBtns = (accountActionSplit.match(/<asn-button[\s>]/g) ?? []).length
   assert.equal(actionBtns, 3, '帳號動作電腦版面共 3 顆共用按鈕（先不要、確認、關閉；搬家前後同數）')
   const tabBtns = (deviceAuth.match(/<asn-button[\s>]/g) ?? []).length
-  assert.equal(tabBtns, 2, '設備詳情的分頁列共 2 顆共用按鈕（詳情、授權；電腦與手機同一份）')
+  assert.equal(tabBtns, 3, '設備詳情的分頁列共 3 顆共用按鈕（詳情、授權、用量；電腦與手機同一份）')
   const inPanel = (panel.match(/<asn-button[\s>]/g) ?? []).length + updBtns + profBtns + devBtns + moved + peerBtns + cardBtns + actionBtns + tabBtns
-  // 下限 57（#2455 二審收緊）：搬完 52＋5＝57 顆；下限留 55 的話從設定頁拿掉 2 顆還是綠。二審建議 56，但 56 只擋得住拿掉 2 顆，
-  // 要做到「拿掉 1 顆就紅」得是 57（目前實際顆數）。之後真的有意減按鈕要連這個數字一起改。
   assert.ok(inPanel + aboutBtns >= 58,`原本約 75 顆按鈕都換成共用按鈕（#1860 拿掉設備詳情的帳號區之後剩約 59 顆）；現在 settings-panel ${inPanel} 顆＋「關於」元件 ${aboutBtns} 顆`)
 })
 
