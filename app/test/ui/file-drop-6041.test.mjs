@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { mountComponent } from '../helpers/render.mjs'
+import { assertNoEl, mountComponent } from '../helpers/render.mjs'
 import { rigHub } from '../helpers/rig-hub.mjs'
 import { waitFor } from '../helpers/wait-for.mjs'
 
@@ -231,7 +231,7 @@ test('#6041 放開提示元件：拖著時才出現，不能傳時換成禁止�
   const st = VueLib.reactive({ over: false, ok: true, text: '放開，把檔案傳給「demo」' })
   const m = mountComponent(AsnDropHint, { st })
   t.after(() => m.unmount())
-  assert.equal(m.find('.drop-hint'), null)
+  assertNoEl(m, '.drop-hint', '沒在拖的時候')
   st.over = true
   await m.nextTick()
   assert.equal(m.find('.drop-hint .drop-text').textContent.trim(), '放開，把檔案傳給「demo」')
