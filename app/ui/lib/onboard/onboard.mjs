@@ -22,17 +22,11 @@ export const TEXT = {
   skip: '先跳過，之後在設定裡取名字',
 }
 
-/** 帳號是不是已經有名字：有字、而且不是建租戶時的預設稱呼 */
 export function hasAccountName(name) {
   const n = String(name ?? '').trim()
   return n !== '' && !PLACEHOLDER_NAMES.includes(n)
 }
 
-/**
- * 要走哪幾步（依序）。空陣列＝不用引導（呼叫端把旗標設成完成）。
- *   done：本機旗標已設；accountName：後台的帳號名稱；deviceCustom：這台設備名稱是使用者自己取過的（不是預設名）
- * 帳號已有名字（可能在別台設過）就跳過第一步；舊用戶已有帳號名稱、設備也取過名字，視為已完成。
- */
 export function onboardSteps({ done, accountName, deviceCustom, device = true }) {
   if (done === true) return []
   const steps = []
@@ -54,11 +48,6 @@ export function checkName(raw) {
 /** 進度小字：只有一步時不顯示 */
 export const stepLabel = (steps, step) => (steps.length > 1 ? `第 ${steps.indexOf(step) + 1} 步，共 ${steps.length} 步` : '')
 
-/**
- * 登入後決定要不要引導。deps：{ store, status, accountInfo, startup }。
- * 回傳要走的步驟（空＝不用引導）。沒登入（暫時不登入）不引導；「不用引導」時會寫入旗標。
- * 取不到帳號資料（離線、後台錯誤）時不擋人：回空陣列、不設旗標，下次啟動再試。
- */
 export async function planOnboarding({ store, status, accountInfo, startup, device = true }) {
   const st = await status().catch(() => null)
   if (st?.signed_in !== true) return { steps: [], accountName: '' }
