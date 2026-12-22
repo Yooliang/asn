@@ -122,13 +122,11 @@ const scenarios = {
     assert.equal((await w.accept('c1')).joined, true)
     assert.deepEqual(await w.quota(), { [PID]: [10, 3], [PID2]: [10, 3] })
   },
-  '只看或沒給權限：給了張數也存空，加入時不建額度': async w => {
-    await w.invite('c1', 'view', 5, 5)
-    assert.deepEqual(await w.inv('c1'), { ask_cards: null, exec_cards: null })
-    await w.invite('c2', null, 5, 5)
-    assert.deepEqual(await w.inv('c2'), { ask_cards: null, exec_cards: null })
+  '卡片不看權限：只看的邀請也存張數、加入時建額度；填 0 就是 0': async w => {
+    await w.invite('c1', 'view', 0, 0)
+    assert.deepEqual(await w.inv('c1'), { ask_cards: 0, exec_cards: 0 })
     await w.accept('c1')
-    assert.deepEqual(await w.quota(), {})
+    assert.deepEqual(await w.quota(), { [PID]: [0, 0], [PID2]: [0, 0] })
   },
   '負數一律回 bad_request': async w => {
     assert.deepEqual(await w.invite('c1', 'ask', -1, 3), { error: 'bad_request' })
@@ -171,7 +169,7 @@ const run = async (sql, red) => {
   }
 }
 
-test('#5896 實跑：邀請存張數，加入時加到邀請人每個 AI 的額度；只看存空；負數被拒；再點只加一次；舊呼叫照常', { skip }, async () => {
+test('#5896 實跑：邀請存張數，加入時加到邀請人每個 AI 的額度；不看權限；負數被拒；再點只加一次；舊呼叫照常', { skip }, async () => {
   await run(mig)
 })
 
@@ -185,11 +183,5 @@ test('#5896 還原驗證：已有額度時改成蓋掉，「加上去」那條�
 test('#5896 還原驗證：拿掉「只算邀請人的 AI」，別人的 AI 也被建額度，第一條會紅', { skip }, async () => {
   const cut = mig.replace(' and relay.ai_owner(a.node) = i.created_by_user', '')
   assert.notEqual(cut, mig)
-  await run(cut, new Set(['能問的邀請：張數存在邀請上，加入時給邀請人在群組裡的每個 AI 各建一份，別人的 AI 不建', '主人改過的張數照存照建', '已經有額度的人：新邀請的張數加上去，不蓋掉', '同一份邀請再點一次：只加一次']))
-})
-
-test('#5896 還原驗證：建立邀請拿掉「只看存空」的判斷，只看那條會紅', { skip }, async () => {
-  const cut = mig.replaceAll('case when v_cards then p_ask_cards end', 'p_ask_cards').replaceAll('case when v_cards then p_exec_cards end', 'p_exec_cards')
-  assert.notEqual(cut, mig)
-  await run(cut, new Set(['只看或沒給權限：給了張數也存空，加入時不建額度']))
+  await run(cut, new Set(['能問的邀請：張數存在邀請上，加入時給邀請人在群組裡的每個 AI 各建一份，別人的 AI 不建', '主人改過的張數照存照建', '已經有額度的人：新邀請的張數加上去，不蓋掉', '同一份邀請再點一次：只加一次', '卡片不看權限：只看的邀請也存張數、加入時建額度；填 0 就是 0']))
 })
