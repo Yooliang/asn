@@ -22,31 +22,33 @@ globalThis.__TAURI__ = {
 const { AsnProfilePanel } = await import('../../ui/parts/profile-panel.mjs')
 const { SettingsPanel } = await import('../../ui/lib/settings/settings-panel.mjs')
 const { WEB_LOCK_TEXT } = await import('../../ui/lib/settings/web-lock.mjs')
+const { NOW_PLAYING_TEXT } = await import('../../ui/lib/roster/now-playing.mjs')
 const { authApi } = await import('../../ui/lib/core/tauri.mjs')
 const { NOTICE_API } = await import('../../ui/lib/settings/notice-prefs.mjs')
 const DOC = { globals: { Document: class FakeDocument {} }, provide: [[NOTICE_API, authApi]] }
 const ST = { status: 'online', avBusy: false, hasUpload: true, avMsg: '', nowPlaying: { on: true } }
-const STACK = { layout: 'stack', meAv: 'data:x', status: 'online', name: '小明', nameDraft: '小明', accountText: '已登入', statusValue: 'online', statusOptions: { online: '線上' }, psm: '', hasUpload: true }
+const STACK = { meAv: 'data:x', status: 'online', name: '小明', nameDraft: '小明', accountText: '已登入', statusValue: 'online', statusOptions: { online: '線上' }, psm: '', hasUpload: true }
 const disabled = el => el.hasAttribute('disabled') || el.getAttribute('aria-disabled') === 'true' || el.classList.contains('is-disabled')
 
-test('#4401 個人頁（電腦版面）鎖住時：換與移除大頭貼、正在聽的歌都灰掉，各寫一句白話', () => {
-  const m = mountComponent(AsnProfilePanel, { layout: 'split', hasUpload: true, locked: true })
+const switchOf = (m, label) => m.findAll('[role="switch"]').find(b => b.getAttribute('aria-label') === label)
+
+test('#4401 「提醒與聲音」的正在聽的歌：鎖住時開關灰掉、說明改寫白話', async () => {
+  const m = mountComponent(SettingsPanel, { st: ST, catKey: 'notify', webLock: true }, DOC)
   try {
-    for (const b of m.findAll('.av-set .av-btns button')) assert.ok(disabled(b), b.textContent)
-    assert.ok(disabled(m.find('.np-set [role="switch"]')))
-    assert.ok(m.container.textContent.includes(WEB_LOCK_TEXT.avatar))
+    assert.ok(disabled(switchOf(m, NOW_PLAYING_TEXT.label)))
+    await m.trigger(m.find(`.asn-help[aria-label="${NOW_PLAYING_TEXT.label}說明"]`), 'click')
     assert.ok(m.container.textContent.includes(WEB_LOCK_TEXT.nowPlaying))
-    assert.ok(!m.container.textContent.includes('目前用的是'))
+    assert.ok(!m.container.textContent.includes(NOW_PLAYING_TEXT.note))
   } finally { m.unmount() }
 })
 
-test('#4401 個人頁（電腦版面）沒鎖時照舊：按鈕可按、說明照舊', () => {
-  const m = mountComponent(AsnProfilePanel, { layout: 'split', hasUpload: true })
+test('#4401 「提醒與聲音」的正在聽的歌：沒鎖時照舊可按、說明照舊', async () => {
+  const m = mountComponent(SettingsPanel, { st: ST, catKey: 'notify' }, DOC)
   try {
-    assert.equal(disabled(m.findByText('選擇圖片…')), false)
-    assert.equal(disabled(m.findByText('移除，改回自動產生')), false)
-    assert.equal(disabled(m.find('.np-set [role="switch"]')), false)
-    assert.ok(!m.container.textContent.includes('網頁'))
+    assert.equal(disabled(switchOf(m, NOW_PLAYING_TEXT.label)), false)
+    await m.trigger(m.find(`.asn-help[aria-label="${NOW_PLAYING_TEXT.label}說明"]`), 'click')
+    assert.ok(m.container.textContent.includes(NOW_PLAYING_TEXT.note))
+    assert.ok(!m.container.textContent.includes(WEB_LOCK_TEXT.nowPlaying))
   } finally { m.unmount() }
 })
 
@@ -69,19 +71,17 @@ test('#4401 個人頁（手機版面）鎖住時：換大頭貼、個人訊息�
 
 test('#4401 設定頁「個人」：網頁鎖住時名字照樣能讀能改（#5711），頭像與正在聽的歌灰掉；沒鎖照舊讀', async () => {
   calls.length = 0
-  const m = mountComponent(SettingsPanel, { st: ST, catKey: 'me', meAv: 'data:x', webLock: true }, DOC)
+  const m = mountComponent(SettingsPanel, { st: ST, catKey: 'me', meAv: 'data:x', webLock: true, profileApi: authApi }, DOC)
   try {
-    await waitFor(() => m.find('.login-name') && calls.includes('auth_account_info'), { what: '改名字的欄與讀名字' })
-    assert.equal(disabled(m.find('.login-name input')), false)
-    for (const b of m.findAll('.av-set .av-btns button')) assert.ok(disabled(b))
-    assert.ok(disabled(m.find('.np-set [role="switch"]')))
+    await waitFor(() => calls.includes('auth_account_info') && m.find('input[maxlength="40"]'), { what: '讀名字與名字欄' })
+    assert.equal(disabled(m.find('input[maxlength="40"]')), false)
+    assert.ok(disabled(m.find('.m-av-big')))
   } finally { m.unmount() }
   calls.length = 0
-  const open = mountComponent(SettingsPanel, { st: ST, catKey: 'me', meAv: 'data:x' }, DOC)
+  const open = mountComponent(SettingsPanel, { st: ST, catKey: 'me', meAv: 'data:x', profileApi: authApi }, DOC)
   try {
-    await waitFor(() => open.find('.login-name'), { what: '改名字的欄' })
-    assert.ok(calls.includes('auth_account_info'))
-    assert.equal(disabled(open.findByText('選擇圖片…')), false)
+    await waitFor(() => calls.includes('auth_account_info'), { what: '照舊讀帳號資料' })
+    assert.equal(disabled(await waitFor(() => open.find('.m-av-big'), { what: '換大頭貼鈕' })), false)
   } finally { open.unmount() }
 })
 
@@ -122,13 +122,13 @@ test('#4401 設定頁「通知設定」：網頁鎖住就不讀通知種類、�
   } finally { open.unmount() }
 })
 
-test('#4401 設定頁接線：鎖住的旗標預設看是不是網頁，並交給個人頁、登入區塊、通知設定三處', () => {
+test('#4401 設定頁接線：鎖住的旗標預設看是不是網頁，並交給個人頁、登入區塊、提醒與聲音、通知設定四處', () => {
   const panel = jsSource('ui/lib/settings/settings-panel.mjs')
   assert.match(panel, /webLock: \{ type: Boolean, default: isWeb \}/)
-  assert.match(panel, /:now-playing="st\.nowPlaying\?\.on === true" :locked="webLock"/)
-  assert.match(panel, /<narrow-profile v-if="catKey === 'me'[^>]* :locked="webLock"/)
+  assert.match(panel, /<narrow-profile v-if="catKey === 'me' && profileApi"[^>]* :locked="webLock"/)
+  assert.match(panel, /notifyItems\(caps, \{ nowPlaying: true, locked: props\.webLock \}\)/)
+  assert.match(jsSource('ui/lib/roster/narrow-profile.mjs'), /<login-panel v-if="loaded && !acct\.signed_in && !loadErr" :locked="locked"/)
   assert.match(jsSource('ui/lib/roster/narrow-profile.mjs'), /locked: \{ type: Boolean, default: isWeb \}/)
-  assert.match(panel, /<login-panel :locked="webLock"><\/login-panel>/)
   assert.match(panel, /<notice-prefs-panel v-if="cat === 'notices'" :layout="panelLayout" :locked="webLock">/)
   assert.match(jsSource('ui/lib/account/login-panel.mjs'), /locked: \{ type: Boolean, default: isWeb \}/)
   assert.match(jsSource('ui/lib/settings/notice-panel.mjs'), /locked: \{ type: Boolean, default: isWeb \}/)
