@@ -21,6 +21,8 @@ test('#5657 bannedNamesOf：同一行第二個宣告、巢狀陣列、尾註、�
     "const BANNED_NAMES = Object.freeze(['a']), scanPin = Object.freeze(['scan'])",
     "const BANNED_NAMES = ['a']; const scanPin = ['scan']",
     "const BANNED_NAMES = ['a', ['scan']]",
+    "const BANNED_NAMES = ['a', ]",
+    "const BANNED_NAMES = ['a','scan']",
     "const BANNED_NAMES = [...OTHER, 'scan']",
     "const BANNED_NAMES = ['a'] // 'scan'",
     "const BANNED_NAMES = ['a'] /* 'scan' */",
@@ -32,7 +34,7 @@ test('#5657 bannedNamesOf：同一行第二個宣告、巢狀陣列、尾註、�
   ]) assert.equal(bannedNamesOf(source), null, JSON.stringify(source))
 })
 
-test('#5657 bannedNamesOf：重複宣告、內層遮蔽、事後改動陣列都不算', () => {
+test('#5657 bannedNamesOf：重複宣告、內層遮蔽、直接對 BANNED_NAMES 取屬性或下標改動都不算', () => {
   for (const source of [
     "const BANNED_NAMES = ['a']\nconst BANNED_NAMES = ['scan']",
     "const BANNED_NAMES = ['scan']\nconst f = () => { const BANNED_NAMES = ['a'] }",
