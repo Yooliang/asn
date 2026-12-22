@@ -13,7 +13,7 @@
 
 ## 一、結論先講
 
-1. **一開始就建常駐層，Supabase 只當資料庫。** 理由是容量：目標 10 萬個使用者、每人 2～4 條連線（本文統一用這個範圍；費用估算取中間值 3 條），同時在線最多 20～40 萬條。Supabase Realtime 的 Pro 方案同時連線上限是 1 萬條（官方限制頁，原文表見 5.1），官方說付費方案可請客服調高、沒寫能調到多少；超出額度的連線費，官方計價頁寫每 1,000 條另收 10 美元（待核，見 5.1），20～40 萬條光連線費約每月 2,000～4,000 美元，而且不保證放行。Cloudflare Durable Objects 的官方限制頁沒有列「每帳號同時連線總數」，不等於沒有上限，要實測；照每個帳號一個物件的分法，月費估算在 10～30 美元量級（估算與假設見第五節，上線前要實測）。
+1. **一開始就建常駐層，Supabase 只當資料庫。** 理由是容量：目標 10 萬個使用者、每人 2～4 條連線（本文統一用這個範圍；費用估算取中間值 3 條），同時在線最多 20～40 萬條。Supabase Realtime 的 Pro 方案同時連線上限是 1 萬條（官方限制頁，原文表見 5.1），官方說付費方案可請客服調高、沒寫能調到多少；超出額度的連線費，官方計價頁寫每 1,000 條另收 10 美元（見 5.1），20～40 萬條光連線費約每月 2,000～4,000 美元，而且不保證放行。Cloudflare Durable Objects 的官方限制頁沒有列「每帳號同時連線總數」，不等於沒有上限，要實測；照每個帳號一個物件的分法，月費估算在 10～30 美元量級（估算與假設見第五節，上線前要實測）。
 2. **連線層寫一份共用的，各端只換「收下來怎麼處理」。** 現在門鈴的 Phoenix 協定有三份各自寫的用戶端（Rust、網頁、雲端代理腳本），訊息格式、重連、補漏的規則要改三次。改成雙向時先把這層抽成一份純邏輯（格式、確認、順序、重連、備援），各端用工廠換掉兩塊：怎麼連（傳輸）與收到後怎麼處理（落地）。
 3. **後台資料庫是唯一的真相，WebSocket 是加速管道。** 信、群組訊息、指令照現在寫進資料庫；常駐層負責「連線、推送、上行轉呼叫」。斷線、漏推、版本不合，一律退回現在的 HTTPS 路徑，所以每一步都能單獨回退。HTTPS 永遠留著，是備援也是舊版用戶端的路。
 4. **下行直接帶內文**（擁有者決定）：端收到就能顯示，不必再拉一次。因為內文會經過常駐層，這層不存內文、不記內文，細節在私下附件。
@@ -190,33 +190,33 @@
 
 #### 5.1 外部上限與費用的查證紀錄（2026-12-23）
 
-狀態欄的意思：「已讀原頁」是我直接讀官方頁面、數字與頁面一致；「摘要轉述」是用網頁摘要工具讀的，工具回的是轉述不是逐字原文，數字要在 #6201 逐頁核對原文後才能當事實；「查不到」就是查不到，不補。
+狀態欄的意思：「已讀原頁」是我直接下載官方頁面、讀頁面原文，數字與引文和頁面一致（2026-12-23 讀；第一版標「摘要轉述」的項目已在 #6201 逐頁核對完）；「查不到」就是原頁沒寫，不補，要靠實測。Cloudflare 頁面會改版，引文以讀取當日為準。
 
 | 項目 | 數字 | 出處 | 狀態 |
 |---|---|---|---|
 | Supabase Realtime 同時連線（Free／Pro／Team／Enterprise） | 200／10,000／10,000／10,000＋ | https://supabase.com/docs/guides/realtime/limits | 已讀原頁 |
 | Supabase Realtime 每秒訊息、每秒加入頻道（Free／Pro） | 100／2,500 與 100／2,500 | 同上 | 已讀原頁 |
 | Supabase 付費方案可調高上限 | 頁面寫「All limits are configurable per project. On any paid plan, including Pro, contact support to increase them.」；沒寫能調到多少 | 同上 | 已讀原頁 |
-| Supabase 超出額度的連線與訊息費 | 每 1,000 條峰值連線 10 美元、Pro 含 500 條；每百萬則訊息 2.5 美元、Pro 含 500 萬則 | https://supabase.com/docs/guides/realtime/pricing | 摘要轉述，待核 |
+| Supabase 超出額度的連線與訊息費 | 每 1,000 條峰值連線 10 美元（Pro 含 500 條）；每百萬則訊息 2.5 美元（Pro 含 500 萬則）；頁面標示更新日 2025-03-18 | https://supabase.com/docs/guides/realtime/pricing | 已讀原頁 |
 | Supabase 超過 10 萬條要用什麼 | 查不到 | 上列兩頁 | 查不到 |
-| Durable Objects 物件總數 | 不限（「Unlimited (within an account or of a given class)」） | https://developers.cloudflare.com/durable-objects/platform/limits/ | 摘要轉述，待核 |
-| Durable Objects 單物件每秒請求 | 軟上限 1,000；沒說明含不含 WebSocket 訊息 | 同上 | 摘要轉述，待核 |
-| Durable Objects 單物件同時 WebSocket 條數 | 查不到數字；最佳實務頁只寫一個物件可連「數千」個用戶端 | https://developers.cloudflare.com/durable-objects/best-practices/websockets/ | 查不到，要實測 |
-| Durable Objects 每帳號同時 WebSocket 總數、單物件記憶體上限 | 限制頁沒有這兩項 | 同上 | 查不到，要實測 |
-| Durable Objects 請求費與時長費 | 含 100 萬次請求、每百萬加 0.15 美元；含 40 萬 GB 秒、每百萬 GB 秒加 12.5 美元；時長以 128 MB 計 | https://developers.cloudflare.com/durable-objects/platform/pricing/ | 摘要轉述，待核 |
-| Durable Objects WebSocket 計費 | 進來的 WebSocket 訊息以 20 比 1 折算請求；建立連線算一次請求；外送訊息不收費 | 同上 | 摘要轉述，待核 |
-| Hibernation 與自動回應 | 閒置可休眠的物件不計時長；自動回應的心跳不增加時長；必須用 Hibernation 介面，否則 `accept()` 會整段計時長 | 同上與 WebSocket 最佳實務頁 | 摘要轉述，待核 |
-| 自動回應的心跳算不算一次請求 | 文件沒說清楚 | 同上 | 查不到，要實測（最大費用風險） |
-| Workers 轉送 WebSocket | 升級那一次算一次請求，經過 Worker 的 WebSocket 訊息不算請求；連線時長沒有硬上限；付費方案含 1,000 萬次請求、每百萬加 0.30 美元 | https://developers.cloudflare.com/workers/platform/pricing/ 與 https://developers.cloudflare.com/workers/platform/limits/ | 摘要轉述，待核 |
-| Workers 客戶端同時連線總數 | 限制頁只列「每次呼叫最多 6 條同時等回應標頭的外送連線」，沒有客戶端連線總數 | 同上 | 查不到，要實測 |
+| Durable Objects 物件總數 | 不限（原文「Unlimited (within an account or of a given class)」） | https://developers.cloudflare.com/durable-objects/platform/limits/ | 已讀原頁 |
+| Durable Objects 單物件每秒請求 | 原文「An individual Object has a soft limit of 1,000 requests per second.」、「Each individual Object is inherently single-threaded.」；沒說明含不含 WebSocket 訊息 | https://developers.cloudflare.com/durable-objects/platform/limits/ | 已讀原頁 |
+| Durable Objects 單物件同時 WebSocket 條數 | 沒有數字；最佳實務頁只寫「Durable Objects can act as WebSocket servers that connect thousands of clients per instance.」 | https://developers.cloudflare.com/durable-objects/best-practices/websockets/ | 已讀原頁，查不到數字，要實測 |
+| Durable Objects 每帳號同時 WebSocket 總數、單物件記憶體上限 | 限制頁沒有這兩項；計價頁只寫時長以 128 MB 計：「Duration billing charges for the 128 MB of memory your Durable Object is allocated, regardless of actual usage.」，且同類別多個物件可能共用同一個 isolate 的 128 MB | https://developers.cloudflare.com/durable-objects/platform/limits/ 與 https://developers.cloudflare.com/durable-objects/platform/pricing/ | 已讀原頁，查不到，要實測 |
+| Durable Objects 請求費與時長費 | 請求：付費方案每月含 100 萬次，每百萬加 0.15 美元；時長：每月含 400,000 GB 秒（每日 13,000 GB 秒），每百萬 GB 秒加 12.5 美元；超出部分進位到計費單位 | https://developers.cloudflare.com/durable-objects/platform/pricing/ | 已讀原頁 |
+| Durable Objects WebSocket 計費 | 原文：「A request is needed to create a WebSocket connection. There is no charge for outgoing WebSocket messages, nor for incoming WebSocket protocol pings.」「a 20:1 ratio is applied to incoming WebSocket messages … 100 WebSocket incoming messages would be charged as 5 requests」 | https://developers.cloudflare.com/durable-objects/platform/pricing/ | 已讀原頁 |
+| Hibernation 與自動回應 | 原文：「Durable Objects that are idle and eligible for hibernation are not billed for duration, even before the runtime has hibernated them.」「Application level auto-response messages handled by state.setWebSocketAutoResponse() will not incur additional wall-clock time, and so they will not be charged.」「Calling accept() on a WebSocket in an Object will incur duration charges for the entire time the WebSocket is connected.」 | https://developers.cloudflare.com/durable-objects/platform/pricing/ | 已讀原頁 |
+| 心跳算不算一次請求 | 兩種心跳要分開看：(1) WebSocket 協定層的 ping：原文明講「no charge for … incoming WebSocket protocol pings」，不收費；(2) 應用層的自動回應訊息：原文只說不增加 wall-clock 時間所以不收費（指時長），沒有明說請求數算不算。結論：心跳改用協定層 ping 可以避開這個費用風險；若要用應用層自動回應，要實測請求數 | https://developers.cloudflare.com/durable-objects/platform/pricing/ | 已讀原頁；應用層部分原文沒明講，要實測 |
+| Workers 轉送 WebSocket | 原文：「WebSocket connections made to a Worker are charged as a request」「WebSocket messages routed through a Worker do not count as requests.」；付費方案每月含 1,000 萬次請求、每百萬加 0.30 美元 | https://developers.cloudflare.com/workers/platform/pricing/ | 已讀原頁 |
+| Workers 客戶端同時連線總數 | 限制頁只列「Each Worker invocation can have up to six connections simultaneously waiting for response headers.」，且說明收到回應標頭後不再占用這六條；沒有客戶端連線總數的上限 | https://developers.cloudflare.com/workers/platform/limits/ | 已讀原頁，查不到總數上限，要實測 |
 
-由這張表得到的判斷（其中標「待核」或「查不到」的，只是估算前提，不是事實）：
-- Supabase Realtime 的 Pro 方案在 20～40 萬條連線下，連線費約每月 2,000～4,000 美元（算式：(連線數－500)÷1,000×10 美元；費率待核），而且官方沒說能調高到哪裡，因此不採用。
-- 常駐層方案成不成立，取決於「待核」與「查不到」的幾項，這就是 #6201 的內容；結論是「很可能可行、尚未證實」，不是「已證實可行」。
+由這張表得到的判斷（標「查不到」的項目只是估算前提，不是事實）：
+- Supabase Realtime 的 Pro 方案在 20～40 萬條連線下，連線費約每月 2,000～4,000 美元（算式：(連線數－500)÷1,000×10 美元；費率已核對原頁），而且官方沒說能調高到哪裡，因此不採用。
+- 官方原文核對完後，費率與計費規則都已確認；常駐層方案成不成立，取決於仍「查不到」的幾項（單物件連線條數、每帳號連線總數、單執行緒延遲、跨物件與區域），要靠 #6201 的實測；結論是「很可能可行、尚未證實」，不是「已證實可行」。
 
-必須實測的事（#6201 的內容）：單物件實際能掛幾條連線；每帳號或每區域同時連線總數有沒有隱性上限；自動回應的心跳算不算一次請求（若算，30 萬條連線每 30 秒一次，一個月約 259 億次，算式：30 萬×每天 2,880 次×30 天；請求費會爆炸，這是最大的費用風險）；單物件單執行緒在高訊息量帳號（大群組）時的延遲；跨物件呼叫（寄給別的帳號）的延遲與費用；Worker 與物件之間的區域放置；以及上表所有「摘要轉述」的數字逐頁核對原文。
+必須實測的事（#6201 的實測部分）：單物件實際能掛幾條連線；每帳號或每區域同時連線總數有沒有隱性上限；應用層自動回應的心跳算不算請求（協定層 ping 原文已明講不收費，優先用它，這項風險已降低；若用應用層自動回應而且算請求，30 萬條連線每 30 秒一次，一個月約 259 億次，算式：30 萬×每天 2,880 次×30 天；請求費會爆炸）；單物件單執行緒在高訊息量帳號（大群組）時的延遲；跨物件呼叫（寄給別的帳號）的延遲與費用；Worker 與物件之間的區域放置。
 
-**費用估算（假設都標明，數字只是量級；單價用的是 5.1 表中標「摘要轉述，待核」的數字，核對後可能變動）：** 假設 10 萬個物件、每物件 3 條連線共 30 萬條，每條每天 4 則上行訊息、重連 1 次，每人每天收 5 封信，每次喚醒活躍 100 毫秒、以 128 MB 計。請求合計約 2,580 萬次，扣掉含的額度約 2,480 萬次，每百萬 0.15 美元約 3.7 美元；時長約 75 萬 GB 秒，扣掉含的額度後約 4.4 美元；前置 Worker 約 2,400 萬次請求，扣掉含的額度後約 4.2 美元；加每月 5 美元基本費，合計每月約 17 美元，合理範圍 10～30 美元。敏感的假設：每次喚醒活躍時間抓 1 秒，時長費約 50 美元；行動網路頻繁重連會拉高連線請求；心跳若算請求如上所述。
+**費用估算（假設都標明，數字只是量級；單價已對 5.1 表的原文核對）：** 假設 10 萬個物件、每物件 3 條連線共 30 萬條，每條每天 4 則上行訊息、重連 1 次，每人每天收 5 封信，每次喚醒活躍 100 毫秒、以 128 MB 計。請求合計約 2,580 萬次，扣掉含的額度約 2,480 萬次，每百萬 0.15 美元約 3.7 美元；時長約 75 萬 GB 秒，扣掉含的額度後約 4.4 美元；前置 Worker 約 2,400 萬次請求，扣掉含的額度後約 4.2 美元；加每月 5 美元基本費，合計每月約 17 美元，合理範圍 10～30 美元。敏感的假設：每次喚醒活躍時間抓 1 秒，時長費約 50 美元；行動網路頻繁重連會拉高連線請求；心跳若算請求如上所述。
 
 超過承載怎麼辦，由輕到重：
 1. 網頁每個瀏覽器只留一條（上面已算進去）。
