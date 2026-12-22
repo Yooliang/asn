@@ -60,6 +60,9 @@ export const resolveLoose = (pg, href) => { const clean = href.replace(/[\t\n\r]
 const LOOSE_ENTITIES = { sol: '/', bsol: '\\', period: '.', colon: ':', percnt: '%', hyphen: '-', Tab: '\t', NewLine: '\n', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
 export const decodeLooseEntities = text => text.replace(/&(?:#[xX]([0-9a-fA-F]+);?|#(\d+);?|(sol|bsol|period|colon|percnt|hyphen|Tab|NewLine|amp|lt|gt|quot|apos);)/g, (_, hex, dec, named) => named ? LOOSE_ENTITIES[named] : String.fromCodePoint(parseInt(hex ?? dec, hex ? 16 : 10)))
 
+const NAMED_ENTITIES_2105 = { colon: ':', Tab: '\t', NewLine: '\n', hyphen: '-', sol: '/', semi: ';', equals: '=', lpar: '(', rpar: ')', amp: '&', quot: '"', apos: "'", lt: '<', gt: '>', bsol: '\\', percnt: '%', period: '.', num: '#', quest: '?', AMP: '&', LT: '<', GT: '>', QUOT: '"' }
+export const decodeNamedEntities = text => text.replace(/&([A-Za-z]+);/g, (m, name) => Object.hasOwn(NAMED_ENTITIES_2105, name) ? NAMED_ENTITIES_2105[name] : m)
+
 export const kitScopeDefs = css => {
   const bare = maskCommentsAndStrings(css), scopes = {}
   let depth = 0, start = 0, selector = ''
