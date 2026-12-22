@@ -150,8 +150,8 @@ const cardCount = (v: unknown, dflt: number): number | false => {
   return typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= CARDS_MAX ? v : false;
 };
 
-export function inviteCards(ask: unknown, exec: unknown): { ask: number; exec: number } | false {
-  const a = cardCount(ask, ASK_CARDS_DEFAULT), e = cardCount(exec, EXEC_CARDS_DEFAULT);
+export function inviteCards(ask: unknown, exec: unknown, dflt = { ask: ASK_CARDS_DEFAULT, exec: EXEC_CARDS_DEFAULT }): { ask: number; exec: number } | false {
+  const a = cardCount(ask, dflt.ask), e = cardCount(exec, dflt.exec);
   return a === false || e === false ? false : { ask: a, exec: e };
 }
 
@@ -254,8 +254,13 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
       if (note === false) return groupFail("bad_request");
       const permErr = memberPermCheck(b.perm, { web: deps.web === true, consent });
       if (permErr) return groupFail(permErr);
-      const cards = inviteCards(b.ask_cards, b.exec_cards);
+      let cards = inviteCards(b.ask_cards, b.exec_cards);
       if (cards === false) return groupFail("bad_request");
+      if (b.ask_cards === undefined || b.ask_cards === null || b.exec_cards === undefined || b.exec_cards === null) {
+        const mine = await myCardDefaults(deps.rpc, me.id);
+        cards = inviteCards(b.ask_cards, b.exec_cards, { ask: cardCountOr(mine?.ask, ASK_CARDS_DEFAULT), exec: cardCountOr(mine?.exec, EXEC_CARDS_DEFAULT) });
+        if (cards === false) return groupFail("bad_request");
+      }
       const liff = deps.liffInviteBase ?? null;
       if (invitee === "line" && !liff) return groupFail("line_invite_off");
       const code = deps.newCode();
