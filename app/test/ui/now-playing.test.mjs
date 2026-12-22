@@ -6,6 +6,8 @@ import { NOW_PLAYING_PREFIX, NOW_PLAYING_TEXT, normalizeNowPlaying, nowPlayingLi
 import { SETTING_OPS, SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { AsnProfilePanel } from '../../ui/parts/profile-panel.mjs'
 import { catSummary } from '../../ui/lib/settings/settings-cats.mjs'
+import { notifyItems } from '../../ui/parts/notify-panel.mjs'
+import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8')
@@ -24,14 +26,12 @@ test('自己名單頭那一行：沒在聽不顯示，控制字元與方向字�
   assert.equal(NOW_PLAYING_PREFIX, '♪ 正在聽：')
 })
 
-test('設定頁：個人分類有「顯示正在聽的歌」開關，預設未勾；指令在清單裡', () => {
+test('設定頁：「提醒與聲音」有「顯示正在聽的歌」開關，個人頁沒有；指令在清單裡', () => {
   assert.ok(SETTING_OPS.includes('now-playing'))
-  const t = AsnProfilePanel.template
-  assert.match(t, /NOW_PLAYING_TEXT\.label/)
   assert.equal(NOW_PLAYING_TEXT.label, '顯示正在聽的歌')
-  assert.match(t, /<asn-toggle :model-value="nowPlaying"[^>]*@change="v => \$emit\('now-playing', v\)">/)
-  assert.doesNotMatch(t, /type="checkbox"[^>]*nowPlaying/, '不再用勾選框（#2718）')
-  assert.match(SettingsPanel.template, /:now-playing="st\.nowPlaying\?\.on === true"[^>]*@now-playing="on => act\('now-playing', on\)"/, '沒有狀態時視為未開；切換值原樣交給 act')
+  assert.ok(!AsnProfilePanel.template.includes('now-playing'), '個人頁沒有這個開關')
+  assert.ok(notifyItems(capsDesktop, { nowPlaying: true }).some(i => i.token === 'now-playing' && i.label === NOW_PLAYING_TEXT.label))
+  assert.match(SettingsPanel.template, /@toggle="notifyToggle"/)
   assert.equal(catSummary('me', { hasUpload: false }), '自動產生的大頭貼')
   assert.equal(catSummary('me', { hasUpload: false, nowPlayingOn: true }), '自動產生的大頭貼、顯示正在聽的歌')
 })
