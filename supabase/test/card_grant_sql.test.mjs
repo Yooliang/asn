@@ -83,8 +83,10 @@ const scenarios = {
   },
   '用過的 AI 從剩下的張數往上加': async w => {
     await w.db.query('insert into relay.room_cards (room_id, member, ai_node, ai_partner, ask_cards, exec_cards) values ($1, $2, $3, $4, 0, 1)', [w.g.id, INVITEE, W1, PID2])
+    await w.db.query('insert into relay.room_cards (room_id, member, ai_node, ai_partner, ask_cards, exec_cards) values ($1, $2, $3, $4, 6, 1)', [w.g.id, INVITEE, W1, PID])
     assert.equal((await w.grant(INVITEE, 'exec', 2, U1, P1, 99, PID2)).remaining, 3)
     assert.deepEqual(await w.cards(PID2), { ask_cards: 0, exec_cards: 3 })
+    assert.deepEqual(await w.cards(), { ask_cards: 6, exec_cards: 1 }, '另一個 AI 已有的那一列不變')
   },
   '補完超過上限：cards_over_max，不改張數': async w => {
     assert.equal((await w.grant(INVITEE, 'exec', 96)).remaining, 99)
@@ -154,4 +156,10 @@ test('#5907 還原驗證：拿掉「只補邀請人自己的 AI」，別人的 A
   const cut = mig.replace("\n     and public.asn_user_owns_node(p_user, split_part(a.member, '~', 1))", '')
   assert.notEqual(cut, mig)
   await run(cut, new Set(['只能補給邀請人自己、還在群組裡的 AI']))
+})
+
+test('#5907 還原驗證：補卡不分 AI（同一台電腦的列一起加），用過的 AI 與上限各算那兩條會紅', { skip }, async () => {
+  const cut = mig.replace("   where c.room_id = p_room and c.member = p_member and c.ai_node = split_part(v_ai, '~', 1) and c.ai_partner = p_ai_partner\n  returning", "   where c.room_id = p_room and c.member = p_member and c.ai_node = split_part(v_ai, '~', 1)\n  returning")
+  assert.notEqual(cut, mig)
+  await run(cut, new Set(['用過的 AI 從剩下的張數往上加', '補完超過上限：cards_over_max，不改張數']))
 })
