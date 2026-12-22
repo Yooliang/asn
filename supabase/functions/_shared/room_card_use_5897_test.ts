@@ -1,5 +1,6 @@
 import { assertEquals } from "jsr:@std/assert@1";
 import { handleNodeRoomAction, type RoomDeps } from "./rooms.ts";
+import { ASK_CARDS_DEFAULT, EXEC_CARDS_DEFAULT } from "./card_quota.ts";
 import { WEB_ACTION_LEVELS, WEB_ALLOWED_ACTIONS, WEB_DENIED_ACTIONS } from "./web_session.ts";
 
 const me = { id: "H" };
@@ -24,19 +25,28 @@ Deno.test("#5897 扣卡：要帶夥伴編號（不用視窗名）、卡別只能
   assertEquals(calls.length, 0);
 });
 
-Deno.test("#5897 扣卡：成功回剩幾張並敲門鈴；網址參數的序號字串也收", async () => {
+Deno.test("#5897 扣卡：帶預設張數給資料庫建新的一份；成功回剩幾張並敲門鈴；網址參數的序號字串也收", async () => {
   const calls: Call[] = [];
   const rung: string[] = [];
   const r = await use(deps(calls, { remaining: 9, bell_topics: ["b1", "b2"] }, rung), { seq: "12", kind: "ask" });
   assertEquals([r.status, r.body], [200, { remaining: 9 }]);
-  assertEquals(calls[0], { fn: "asn_relay_room_card_use", args: { p_node: "H", p_partner_id: PID, p_room: "g1", p_seq: 12, p_kind: "ask" } });
+  assertEquals(calls[0], { fn: "asn_relay_room_card_use", args: {
+    p_node: "H", p_partner_id: PID, p_room: "g1", p_seq: 12, p_kind: "ask", p_ask_default: ASK_CARDS_DEFAULT, p_exec_default: EXEC_CARDS_DEFAULT,
+  } });
+  assertEquals([ASK_CARDS_DEFAULT, EXEC_CARDS_DEFAULT], [10, 3]);
   assertEquals(rung, ["b1", "b2"]);
   const again = await use(deps([], { remaining: 9, repeat: true }), { seq: 12, kind: "exec" });
-  assertEquals([again.status, again.body], [200, { remaining: 9 }]);
+  assertEquals([again.status, again.body], [200, { remaining: 9, repeat: true }]);
 });
 
-Deno.test("#5897 扣卡：用完回 409 card_empty；不是邀請人回 403 forbidden；找不到那則回 404", async () => {
-  for (const [code, status] of [["card_empty", 409], ["no_cards", 409], ["forbidden", 403], ["not_member", 403], ["not_found", 404]] as const) {
+Deno.test("#5897 扣卡：問的人是 AI 的主人，回免扣、不敲門鈴", async () => {
+  const rung: string[] = [];
+  const r = await use(deps([], { free: true, bell_topics: ["b1"] }, rung), { seq: 3, kind: "ask" });
+  assertEquals([r.status, r.body, rung], [200, { free: true }, []]);
+});
+
+Deno.test("#5897 扣卡：用完回 409 card_empty；問的人已離開回 403 forbidden；找不到那則回 404", async () => {
+  for (const [code, status] of [["card_empty", 409], ["forbidden", 403], ["not_member", 403], ["not_found", 404]] as const) {
     const r = await use(deps([], { error: code }), { seq: 3, kind: "ask" });
     assertEquals([r.status, r.body.error], [status, code], code);
   }

@@ -7,6 +7,7 @@ import { noteHeld, type RankInput, type RoomRank } from "./wake_rank.ts";
 import { isReservedSender } from "./reserved_sender.ts";
 import { PARTNER_ID_RE, PARTNER_NAME_MAX } from "./partner_name.ts";
 import { ROOM_ID_RE, UUID_RE } from "./id_format.ts";
+import { ASK_CARDS_DEFAULT, EXEC_CARDS_DEFAULT } from "./card_quota.ts";
 
 export const OWNER_KEY = "~owner";
 export const WINDOW_SEP = "~";
@@ -268,7 +269,7 @@ export function statusOfError(e: string): number {
     case "rate_limited": return 429;
     case "forbidden": case "not_member": case "unknown_agent": case "view_only": return 403;
     case "not_found": return 404;
-    case "id_taken": case "version_conflict": case "no_host": case "card_empty": case "no_cards": return 409;
+    case "id_taken": case "version_conflict": case "no_host": case "card_empty": return 409;
     default: return 400;
   }
 }
@@ -337,6 +338,12 @@ async function silentAiWake(
 
 // 節點（AI）呼叫的群組動作。me 是金鑰決定的節點；params 是查詢參數與 JSON body 合併後的物件。
 // 建群組、改置頂、加人、移人一律 403（只有帳號擁有者本人（登入身分）能做，連舊租戶角色節點的金鑰也一樣）
+export function withCardDefaults<T extends object>(row: T, ask: string, exec: string): T {
+  const r = row as Record<string, unknown>;
+  if (!(ask in r) && !(exec in r)) return row;
+  return { ...row, [ask]: r[ask] ?? ASK_CARDS_DEFAULT, [exec]: r[exec] ?? EXEC_CARDS_DEFAULT };
+}
+
 export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, action: string, params: Json): Promise<Reply> {
   if (OWNER_ONLY_ACTIONS.has(action)) {
     return err(403, "forbidden", { detail: "建群組、改置頂、加人與移人只有使用者本人能在介面上做" });
@@ -365,10 +372,13 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
     const kind = params.kind;
     const seq = typeof params.seq === "string" && /^[0-9]{1,15}$/.test(params.seq) ? Number(params.seq) : params.seq;
     if ((kind !== "ask" && kind !== "exec") || typeof seq !== "number" || !Number.isSafeInteger(seq) || seq < 1) return err(400, "bad_request");
-    const r = await call(deps, "asn_relay_room_card_use", { p_node: me.id, p_partner_id: partner, p_room: room, p_seq: seq, p_kind: kind });
+    const r = await call(deps, "asn_relay_room_card_use", {
+      p_node: me.id, p_partner_id: partner, p_room: room, p_seq: seq, p_kind: kind, p_ask_default: ASK_CARDS_DEFAULT, p_exec_default: EXEC_CARDS_DEFAULT,
+    });
     if (isReply(r)) return r;
+    if (r.data.free === true) return { status: 200, body: { free: true } };
     await Promise.all((r.data.bell_topics ?? []).map((t: string) => deps.ring(t)));
-    return { status: 200, body: { remaining: r.data.remaining } };
+    return { status: 200, body: { remaining: r.data.remaining, ...(r.data.repeat === true ? { repeat: true } : {}) } };
   }
   if (action === "room_confirm_status") {
     if (!agent) return err(400, "bad_agent");
@@ -446,11 +456,12 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
       }
     }
     if (r.data.room_perm === false) messages = messages.map((m: RoomMessage & { for_me: boolean; wake?: Wake }) => askWithoutPermCap(m));
+    messages = messages.map((m: RoomMessage & { for_me: boolean; wake?: Wake }) => withCardDefaults(m, "from_ask_cards", "from_exec_cards"));
     return { status: 200, body: {
       messages, last_seq: r.data.last_seq,
       ...(Array.isArray(r.data.reads) ? { reads: r.data.reads } : {}),
       ...(Array.isArray(r.data.wakes) ? { wakes: r.data.wakes } : {}),
-      ...(Array.isArray(r.data.my_cards) ? { my_cards: r.data.my_cards } : {}),
+      ...(Array.isArray(r.data.my_cards) ? { my_cards: r.data.my_cards.map((c: Record<string, unknown>) => withCardDefaults(c, "ask", "exec")) } : {}),
     } };
   }
   if (action === "room_post") {

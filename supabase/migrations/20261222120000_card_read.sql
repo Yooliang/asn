@@ -1,30 +1,27 @@
 begin;
 
-create or replace function relay.room_card_ais(p_room text, p_member text)
- returns setof text language sql stable security definer set search_path to ''
+create or replace function relay.room_card_ais(p_room text, p_user uuid)
+ returns table (member text, pid text) language sql stable security definer set search_path to ''
 as $function$
-  select a.member from relay.room_members m
-    join relay.room_members a on a.room_id = m.room_id and a.left_at is null and position('~' in a.member) > 1
-   where m.room_id = p_room and m.member = p_member and m.member like '~u:%'
-     and public.asn_user_owns_node(m.invited_by, split_part(a.member, '~', 1))
+  select a.member, coalesce(a.partner_id, relay.room_member_partner(a.member))
+    from relay.room_members a
+   where a.room_id = p_room and a.left_at is null and position('~' in a.member) > 1
      and coalesce(a.partner_id, relay.room_member_partner(a.member)) is not null
+     and relay.ai_owner(split_part(a.member, '~', 1)) is distinct from p_user
    order by a.joined_at, a.member;
 $function$;
-revoke all on function relay.room_card_ais(text, text) from public, anon, authenticated;
+revoke all on function relay.room_card_ais(text, uuid) from public, anon, authenticated;
 
-create or replace function relay.room_card_left(p_room text, p_member text, p_ai text)
+create or replace function relay.ai_card_left(p_pid text, p_node text, p_user uuid)
  returns jsonb language sql stable security definer set search_path to ''
 as $function$
-  select jsonb_build_object(
-           'ask', case when m.ask_cards is not null then coalesce(c.ask_cards, m.ask_cards) end,
-           'exec', case when m.exec_cards is not null then coalesce(c.exec_cards, m.exec_cards) end)
-    from relay.room_members m
-    join relay.room_members a on a.room_id = m.room_id and a.member = p_ai
-    left join relay.room_cards c on c.room_id = m.room_id and c.member = m.member
-         and c.ai_node = split_part(a.member, '~', 1) and c.ai_partner = coalesce(a.partner_id, relay.room_member_partner(a.member))
-   where m.room_id = p_room and m.member = p_member and (m.ask_cards is not null or m.exec_cards is not null);
+  select jsonb_build_object('ask', coalesce(c.ask_cards, t.card_ask_default), 'exec', coalesce(c.exec_cards, t.card_exec_default))
+    from (select 1) one
+    left join relay.ai_cards c on c.ai_partner = p_pid and c.user_id = p_user
+    left join relay.nodes n on n.id = p_node
+    left join relay.tenants t on t.id = n.tenant_id;
 $function$;
-revoke all on function relay.room_card_left(text, text, text) from public, anon, authenticated;
+revoke all on function relay.ai_card_left(text, text, uuid) from public, anon, authenticated;
 
 create or replace function public.asn_relay_group_read(p_node text, p_agent text, p_room text, p_since bigint, p_limit integer, p_owner boolean, p_tail boolean, p_mark boolean, p_signed_user uuid)
  RETURNS jsonb
@@ -47,6 +44,7 @@ declare
   v_reads jsonb;
   v_wakes jsonb;
   v_ai boolean;
+  v_pid text;
 begin
   if v_key is null then
     return jsonb_build_object('error', 'forbidden');
@@ -59,6 +57,9 @@ begin
   select read_seq, visible_from_seq into v_read, v_vis from relay.room_members where room_id = p_room and member = v_key;
   v_mem := relay.receipt_members(p_room, v_reader, v_rt);
   v_ai := not coalesce(p_owner, false) and v_key <> '~owner' and v_key not like '~u:%';
+  if v_ai then
+    select coalesce(m.partner_id, relay.room_member_partner(m.member)) into v_pid from relay.room_members m where m.room_id = p_room and m.member = v_key;
+  end if;
   v_since := coalesce(p_since, case when p_tail then null else v_read end);
   select coalesce(jsonb_agg(jsonb_build_object(
       'seq', s.seq,
@@ -88,9 +89,10 @@ begin
               then relay.receipt_of(v_mem, s.seq, s.from_member, relay.member_tenant(s.from_member, v_rt) is not distinct from v_reader)
               else '{}'::jsonb end
          || case when v_ai and s.from_kind is distinct from 'system' then relay.room_reader_perm(p_room, s.from_member, s.from_perm, p_node) else '{}'::jsonb end
-         || case when v_ai and s.from_member like '~u:%' and v_key in (select relay.room_card_ais(p_room, s.from_member))
-              then coalesce((select jsonb_build_object('from_ask_cards', l->'ask', 'from_exec_cards', l->'exec')
-                               from relay.room_card_left(p_room, s.from_member, v_key) l where l is not null), '{}'::jsonb)
+         || case when v_ai and s.from_member ~ '^~u:[0-9a-f-]{36}$' and v_pid is not null
+                   and relay.ai_owner(p_node) is distinct from substr(s.from_member, 4)::uuid
+              then (select jsonb_build_object('from_ask_cards', l->'ask', 'from_exec_cards', l->'exec')
+                      from relay.ai_card_left(v_pid, p_node, substr(s.from_member, 4)::uuid) l)
               else '{}'::jsonb end
       order by s.seq), '[]'::jsonb), max(s.seq)
   into v_msgs, v_max
@@ -119,12 +121,11 @@ begin
     and m.wake_info is not null and jsonb_typeof(m.wake_info) = 'array';
   return jsonb_build_object('messages', v_msgs, 'last_seq', v_last, 'key', v_key, 'reads', v_reads, 'wakes', v_wakes)
     || case when v_ai then jsonb_build_object('room_perm', relay.node_cap_fresh(p_node, 'room_perm')) else '{}'::jsonb end
-    || case when v_key like '~u:%' and exists (select 1 from relay.room_members m
-                where m.room_id = p_room and m.member = v_key and (m.ask_cards is not null or m.exec_cards is not null))
+    || case when v_key ~ '^~u:[0-9a-f-]{36}$'
        then jsonb_build_object('my_cards', coalesce((
-              select jsonb_agg(jsonb_build_object('ai', relay.room_ext_key(p_room, a.x, v_reader, v_rt), 'name', relay.room_display_name(p_room, a.x))
-                               || relay.room_card_left(p_room, v_key, a.x) order by a.n)
-                from relay.room_card_ais(p_room, v_key) with ordinality as a(x, n)), '[]'::jsonb))
+              select jsonb_agg(jsonb_build_object('ai', relay.room_ext_key(p_room, a.member, v_reader, v_rt), 'name', relay.room_display_name(p_room, a.member))
+                               || relay.ai_card_left(a.pid, split_part(a.member, '~', 1), substr(v_key, 4)::uuid) order by a.n)
+                from relay.room_card_ais(p_room, substr(v_key, 4)::uuid) with ordinality as a(member, pid, n)), '[]'::jsonb))
        else '{}'::jsonb end;
 end;
 $function$;
@@ -140,12 +141,15 @@ begin
     return jsonb_build_object('error', 'not_member');
   end if;
   return jsonb_build_object('notes', coalesce((
-    select jsonb_agg(jsonb_build_object('member', m.member, 'name', m.display_name, 'perm', m.perm, 'ai_note', m.ai_note, 'ask_cards', m.ask_cards, 'exec_cards', m.exec_cards,
-             'cards', case when m.ask_cards is not null or m.exec_cards is not null then coalesce((
-               select jsonb_agg(jsonb_build_object('ai', a.x, 'name', relay.room_display_name(p_room, a.x),
-                                  'partner_id', (select coalesce(ai.partner_id, relay.room_member_partner(ai.member)) from relay.room_members ai where ai.room_id = p_room and ai.member = a.x))
-                                || relay.room_card_left(p_room, m.member, a.x) order by a.n)
-                 from relay.room_card_ais(p_room, m.member) with ordinality as a(x, n)), '[]'::jsonb) end) order by m.joined_at, m.member)
+    select jsonb_agg(jsonb_build_object('member', m.member, 'name', m.display_name, 'perm', m.perm, 'ai_note', m.ai_note,
+             'cards', coalesce((
+               select jsonb_agg(jsonb_build_object('ai', a.member, 'name', relay.room_display_name(p_room, a.member), 'partner_id', a.pid)
+                                || relay.ai_card_left(a.pid, split_part(a.member, '~', 1), substr(m.member, 4)::uuid) order by a.joined_at, a.member)
+                 from (select x.member, coalesce(x.partner_id, relay.room_member_partner(x.member)) pid, x.joined_at
+                         from relay.room_members x
+                        where x.room_id = p_room and x.left_at is null and position('~' in x.member) > 1
+                          and relay.ai_owner(split_part(x.member, '~', 1)) = p_user) a
+                where a.pid is not null), '[]'::jsonb)) order by m.joined_at, m.member)
       from relay.room_members m
      where m.room_id = p_room and m.invited_by = p_user and m.left_at is null), '[]'::jsonb));
 end;

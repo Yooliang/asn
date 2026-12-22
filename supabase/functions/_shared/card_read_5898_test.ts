@@ -1,5 +1,6 @@
 import { assertEquals } from "jsr:@std/assert@1";
 import { handleNodeRoomAction, type RoomDeps } from "./rooms.ts";
+import { ASK_CARDS_DEFAULT, EXEC_CARDS_DEFAULT } from "./card_quota.ts";
 
 const deps = (reply: unknown): RoomDeps => ({
   rpc: () => Promise.resolve({ data: reply, error: null }),
@@ -19,4 +20,16 @@ Deno.test("#5898 讀群組：沒有張數時回應裡沒有 my_cards", async () 
     const r = await read({ messages: [], last_seq: 3, key: "~u:x", my_cards });
     assertEquals("my_cards" in r.body, false, String(my_cards));
   }
+});
+
+Deno.test("#5898 讀群組：還沒建立、主人也沒設預設的（後台回空），補上預設張數；有值的不動", async () => {
+  const r = await read({ messages: [
+    { seq: 1, body: "a", from_ask_cards: null, from_exec_cards: null },
+    { seq: 2, body: "b", from_ask_cards: 4, from_exec_cards: 0 },
+    { seq: 3, body: "c" },
+  ], last_seq: 3, key: "W~網站夥伴", my_cards: [{ ai: "x", name: "設計師", ask: null, exec: 2 }] });
+  const ms = r.body.messages as Record<string, unknown>[];
+  assertEquals(ms.map((m) => [m.from_ask_cards, m.from_exec_cards]), [[ASK_CARDS_DEFAULT, EXEC_CARDS_DEFAULT], [4, 0], [undefined, undefined]]);
+  assertEquals("from_ask_cards" in ms[2], false, "沒有張數的訊息不多帶欄位");
+  assertEquals(r.body.my_cards, [{ ai: "x", name: "設計師", ask: ASK_CARDS_DEFAULT, exec: 2 }]);
 });
