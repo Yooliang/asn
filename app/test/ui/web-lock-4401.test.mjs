@@ -86,6 +86,27 @@ test('#4401 設定頁「個人」：網頁鎖住就不讀帳號資料、不顯�
   } finally { open.unmount() }
 })
 
+test('#4401 設定頁「個人」窄版（stack 加 profileApi）：網頁鎖住就不讀帳號資料、名字與個人訊息灰掉、換大頭貼灰掉；沒鎖照舊', async () => {
+  calls.length = 0
+  const m = mountComponent(SettingsPanel, { st: ST, catKey: 'me', meAv: 'data:x', layout: 'stack', webLock: true, profileApi: authApi }, DOC)
+  try {
+    await waitFor(() => m.container.textContent.includes(WEB_LOCK_TEXT.name), { what: '改名字的白話說明' })
+    await waitFor(() => calls.includes('auth_status'), { what: '讀到登入狀態' })
+    await new Promise(r => setTimeout(r, 20))
+    assert.equal(calls.includes('auth_account_info'), false)
+    assert.ok(disabled(m.find('input[maxlength="40"]')))
+    assert.ok(disabled(m.find('input[maxlength="60"]')))
+    assert.ok(disabled(m.find('.m-av-big')))
+  } finally { m.unmount() }
+  calls.length = 0
+  const open = mountComponent(SettingsPanel, { st: ST, catKey: 'me', meAv: 'data:x', layout: 'stack', webLock: false, profileApi: authApi }, DOC)
+  try {
+    await waitFor(() => calls.includes('auth_account_info'), { what: '照舊讀帳號資料' })
+    assert.equal(disabled(open.find('input[maxlength="40"]')), false)
+    assert.equal(disabled(open.find('.m-av-big')), false)
+  } finally { open.unmount() }
+})
+
 test('#4401 設定頁「通知設定」：網頁鎖住就不讀通知種類、只寫一句白話；沒鎖照舊讀', async () => {
   calls.length = 0
   const m = mountComponent(SettingsPanel, { st: ST, catKey: 'notices', webLock: true }, DOC)
@@ -107,6 +128,8 @@ test('#4401 設定頁接線：鎖住的旗標預設看是不是網頁，並交�
   const panel = jsSource('ui/lib/settings/settings-panel.mjs')
   assert.match(panel, /webLock: \{ type: Boolean, default: isWeb \}/)
   assert.match(panel, /:now-playing="st\.nowPlaying\?\.on === true" :locked="webLock"/)
+  assert.match(panel, /<narrow-profile v-if="catKey === 'me'[^>]* :locked="webLock"/)
+  assert.match(jsSource('ui/lib/roster/narrow-profile.mjs'), /locked: \{ type: Boolean, default: isWeb \}/)
   assert.match(panel, /<login-panel :locked="webLock"><\/login-panel>/)
   assert.match(panel, /<notice-prefs-panel v-if="cat === 'notices'" :layout="panelLayout" :locked="webLock">/)
   assert.match(jsSource('ui/lib/account/login-panel.mjs'), /locked: \{ type: Boolean, default: isWeb \}/)
