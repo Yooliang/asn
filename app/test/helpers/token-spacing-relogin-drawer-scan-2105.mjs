@@ -1,5 +1,4 @@
 import { loadsKitCss } from './kit-css-load.mjs'
-
 export const TOKENS = Object.freeze({ '--sp-1': '4px', '--sp-2': '8px', '--sp-3': '12px', '--sp-4': '16px', '--sp-5': '24px' })
 const EXACT = new Set(Object.values(TOKENS).map(v => parseFloat(v)))
 const SP_NAME = /^--sp-[1-5]$/
@@ -497,6 +496,4 @@ export function scan(css) {
     tokenUses: decls.reduce((n, d) => n + (d.value.match(new RegExp(SP_VAR, 'g')) ?? []).length, 0),
   }
 }
-
-
 export const kitlessClassViolations = (html, files, classes) => loadsKitCss(html) ? [] : files.flatMap(({ file, text }) => classes.filter(cls => usesClass(text, cls)).map(cls => `${file} 用到 ${cls}`))
