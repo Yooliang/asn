@@ -16,8 +16,8 @@ import { normalizeLastChat } from '../../lib/mobile/mobile-ops.mjs'
 import { patchWithFallback } from '../../lib/settings/settings-save.mjs'
 import { FOURTH_SLOT, PAGER_SETTLE_MS, isNewNotice, normalizePrefs, noticeLastAt } from '../../lib/mobile/mobile.mjs'
 import {
-  chatTabSameZone, closeAllChatTabs, closeIdleChatTabs, idleTabIds, withCallState, dropInsertBefore,
-  closeChatTab, closeOtherChatTabs, closeRightChatTabs, isPinned, moveChatTab, toggleChatPin
+  closeAllChatTabs, closeIdleChatTabs, idleTabIds, withCallState,
+  closeChatTab, closeOtherChatTabs, closeRightChatTabs, isPinned, toggleChatPin
 } from '../../lib/roster/ctabs.mjs'
 import { termIdOf } from '../../lib/term/term-chat.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
@@ -44,7 +44,7 @@ import { buildDeviceTree } from '../../lib/device/device-tree.mjs'
 import {
   GUIDE_VENDORS, guideReshowVisible, guideRows, guideVisible, localVendorStates, useGuideHidden
 } from '../../lib/device/new-computer-guide.mjs'
-import { DEVICE_TEXT, moveDevice, reorderDevice, visibleRows } from '../../lib/device/device-order.mjs'
+import { DEVICE_TEXT, moveDevice, visibleRows } from '../../lib/device/device-order.mjs'
 import { narrowPageHead, narrowPageTitle } from '../../lib/roster/narrow-settings.mjs'
 import { createUsageUi } from '../../lib/account/usage.mjs'
 import { keepsVoiceCfg, normalizeCfg, sttStatusText } from '../../lib/voice/voice-prefs.mjs'
@@ -53,7 +53,7 @@ import {
   autoCheck, autostart, chatPins, closeTo, devPrefs, frame, info, meStore, notifyPrefs, savedMe, showNowPlaying, skin, trayOk
 } from './startup-prefs.mjs'
 import {
-  asnLastMap, asnMap, cloudOnline, cloudStateMap, conn, core, dims, friends,friendsAct, hub, launchUnseen, narrowBack, narrowFourth, narrowFourthSt, narrowSetSt, narrowSheetGate, nodeFacts, nodeNames, nodeOrder, pane, rosterReady,
+  asnLastMap, asnMap, cloudOnline, cloudStateMap, conn, core, dims, friends,friendsAct, hub, launchUnseen, narrowBack, narrowFourth, narrowFourthSt, narrowSetSt, narrowSheetGate, nodeFacts, nodeKinds, nodeNames, nodeOrder, pane, rosterReady,
   tabFriend, ui, win
 } from './core-roster.mjs'
 import {
@@ -66,13 +66,12 @@ import {
 } from './partner-dialog.mjs'
 import { buddyMenu, buddyModel, closeBuddyMenu, closeRoomMenu, roomMenu } from './buddy-menu.mjs'
 import { createRowPress, rowPressBind } from '../../lib/roster/row-press.mjs'
+import { createPointerSort } from '../../lib/core/pointer-sort.mjs'
+import { chatTabSortOptions, deviceTabSortOptions } from '../../lib/roster/tab-sort.mjs'
 import { applyChatTabClose, callBeats, callTick, enterShownChat, mergedCalls, narrowGoto, openChat, phonePrefs, phoneShell, phoneVoice, setDeviceShown, voiceCfg } from './chat-open.mjs'
 import { adI, ads, isTermTab, pageFail, termTabItem, terms } from './ads-terms.mjs'
 
-const dragState = () => {
-  const drag = ref(''), drop = reactive({ over: '', after: false })
-  return { drag, drop, clear: () => { drag.value = ''; drop.over = ''; drop.after = false } }
-}
+const sortState = () => reactive({ key: '', over: '', after: false })
 
 export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPinned, shown, selfHasUpload, avMenu, playView }) {
     const catSub = key => catSummary(key, {
@@ -240,64 +239,26 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const menuTogglePin = () => runTabMenu(id => { if (id === NOTICE_TAB) return; const r = toggleChatPin(ui, id, ui.pinnedChat); ui.pinnedChat = r.pinned; ui.tabs = r.tabs })
     const chatTabMenuPanel = computed(() => isPanelTab(chatTabMenu.value) || chatTabMenu.value === NOTICE_TAB)
     const isChatTabPinned = id => isPinned(id, ui.pinnedChat)
-    const { drag: deviceDrag, drop: deviceDrop, clear: clearDeviceDrag } = dragState()
+    const deviceDrop = sortState()
+    const deviceDrag = computed(() => deviceDrop.key)
     const applyDeviceMove = (key, dir) => { devPrefs.deviceOrder = moveDevice(deviceTree.value.map(d => d.key), key, dir, { selfNode: info.node, visible: dims.tabDim === 'device' ? dev.value.all.map(d => d.key) : null }) }
-    const onDeviceDragStart = (key, e) => { if (key === info.node) { e.preventDefault(); return } deviceDrag.value = key; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', key) }
-    const onDeviceDragOver = (key, e) => {
-      if (!deviceDrag.value || deviceDrag.value === key) return
-      e.preventDefault()
-      e.dataTransfer.dropEffect = 'move'
-      const r = e.currentTarget.getBoundingClientRect()
-      deviceDrop.over = key
-      deviceDrop.after = e.clientY > r.top + r.height / 2
-    }
-    const onDeviceDrop = (key, e) => {
-      e.preventDefault()
-      const drag = deviceDrag.value
-      if (drag) devPrefs.deviceOrder = reorderDevice(deviceTree.value.map(d => d.key), drag, key, deviceDrop.over === key && deviceDrop.after, { selfNode: info.node })
-      clearDeviceDrag()
-    }
+    const deviceSort = createPointerSort(deviceTabSortOptions({
+      drag: deviceDrop,
+      selfNode: () => info.node,
+      byDevice: () => dims.tabDim === 'device',
+      keys: () => deviceTree.value.map(d => d.key),
+      setOrder: order => { devPrefs.deviceOrder = order },
+    }))
     const onDeviceTabKey = (key, e) => {
       if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || key === info.node || dims.tabDim !== 'device') return
       e.preventDefault()
       applyDeviceMove(key, e.key === 'ArrowUp' ? -1 : 1)
       setTimeout(() => document.querySelector(`[data-dev="${CSS.escape(key)}"]`)?.focus(), 0)
     }
-    const { drag: tabDragId, drop: tabDrop, clear: clearTabDrag } = dragState()
-    const onTabDragStart = (id, e) => {
-      tabDragId.value = id
-      tabDrop.over = ''
-      e.dataTransfer.effectAllowed = 'move'
-      e.dataTransfer.setData('text/plain', id)
-    }
-    const onTabDragEnd = () => clearTabDrag()
-    const onTabDragOver = (beforeId, e) => {
-      const dragId = tabDragId.value
-      if (!dragId || dragId === beforeId) return
-      if (!chatTabSameZone(dragId, beforeId, ui.pinnedChat)) {
-        e.dataTransfer.dropEffect = 'none'
-        return
-      }
-      e.preventDefault()
-      e.dataTransfer.dropEffect = 'move'
-      const r = e.currentTarget.getBoundingClientRect()
-      tabDrop.over = beforeId
-      tabDrop.after = e.clientX > r.left + r.width / 2
-    }
-    const onTabDrop = (beforeId, e) => {
-      e.preventDefault()
-      const dragId = tabDragId.value || e.dataTransfer.getData('text/plain')
-      if (!dragId || dragId === beforeId || !chatTabSameZone(dragId, beforeId, ui.pinnedChat)) {
-        clearTabDrag()
-        return
-      }
-      const r = moveChatTab(ui.tabs, ui.pinnedChat, dragId, dropInsertBefore(ui.tabs, ui.pinnedChat, beforeId, tabDrop.over === beforeId && tabDrop.after))
-      ui.pinnedChat = r.pinned
-      ui.tabs = r.tabs
-      clearTabDrag()
-    }
+    const tabDrop = sortState()
+    const tabSort = createPointerSort(chatTabSortOptions({ drag: tabDrop, ui }))
     const tabDragClass = id => ({
-      'tab-dragging': tabDragId.value === id,
+      'tab-dragging': tabDrop.key === id,
       'tab-drop-before': tabDrop.over === id && !tabDrop.after,
       'tab-drop-after': tabDrop.over === id && tabDrop.after,
     })
@@ -429,7 +390,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     watch(() => accounts.state.reports, () => authPending.settle(), { deep: true })
     const deviceTree = computed(() => withDeviceBuddies(buildDeviceTree({
       cloudNodes: cloudMem.value,
-      friends: friends.value, nodeNames: nodeNames.value, nodeFacts: nodeFacts.value, version: info.version ?? '', nodeOrder: nodeOrder.value, deviceOrder: devPrefs.deviceOrder, shown: devPrefs.deviceShown, removed: devPrefs.deviceRemoved, selfNode: info.node, asn: asnMap.value, asnLast: asnLastMap.value, cloudOnline: cloudOnline.value, cloudState: cloudStateMap.value, launchers: {
+      friends: friends.value, nodeNames: nodeNames.value, nodeFacts: nodeFacts.value, nodeKinds: nodeKinds.value, version: info.version ?? '', nodeOrder: nodeOrder.value, deviceOrder: devPrefs.deviceOrder, shown: devPrefs.deviceShown, removed: devPrefs.deviceRemoved, selfNode: info.node, asn: asnMap.value, asnLast: asnLastMap.value, cloudOnline: cloudOnline.value, cloudState: cloudStateMap.value, launchers: {
         ...remoteLaunchers.value,
         [info.node]: { profiles: partnerModels.value.filter(m => m.installed).map(m => ({ id: m.profileId ?? m.id })), detected: Object.keys(cliTools.value).length > 0 },
       }, machines: remoteMachines.value,
@@ -457,5 +418,5 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       const missing = otherDeviceNodes().filter(k => !accounts.state.reports[k])
       if (missing.length) void accounts.loadReports(missing)
     }, { immediate: true })
-  return { authPending, catSub, view, paneOnly, sideFolded, sideLocked, toggleDp, backToList, pickTop, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, pagerStyle, pagerMoved, pageStyle, chatPeek, chatPeekStyle, swipeTargetKey, pageSrc, pageDone, pageBroken, tabItems, mergedTabs, chatTabMenu, closeChatTabMenu, chatTabMenuPos, openChatTabMenu, tabPinLabel, menuCloseTab, menuCloseOther, menuCloseRight, menuCloseAll, hasIdleTabs, menuCloseIdle, menuTogglePin, chatTabMenuPanel, isChatTabPinned, deviceDrag, deviceDrop, clearDeviceDrag, onDeviceDragStart, onDeviceDragOver, onDeviceDrop, onDeviceTabKey, onTabDragStart, onTabDragEnd, onTabDragOver, onTabDrop, tabDragClass, ttsVoices, sttSt, voiceMsg, sttText, refreshVoice, saveVoice, accounts, usage, agentInstall, reloginFlow, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, guideRechecking, guideRecheck, setGuideHidden, guideAct, guideSite, devicesOpen, deviceMenu, deviceMenuPos, deviceAcct, openDeviceMenu, closeDeviceMenu, groupHeadPressOf, chatTabPressOf, avPressOf, openDeviceAcct, deviceMenuSwitch, deviceTree, otherDeviceNodes, fourthViewing, fourthLabel, fourthHead, fourthTitle, topShown, fourthPage, fourthBack }
+  return { authPending, catSub, view, paneOnly, sideFolded, sideLocked, toggleDp, backToList, pickTop, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, pagerStyle, pagerMoved, pageStyle, chatPeek, chatPeekStyle, swipeTargetKey, pageSrc, pageDone, pageBroken, tabItems, mergedTabs, chatTabMenu, closeChatTabMenu, chatTabMenuPos, openChatTabMenu, tabPinLabel, menuCloseTab, menuCloseOther, menuCloseRight, menuCloseAll, hasIdleTabs, menuCloseIdle, menuTogglePin, chatTabMenuPanel, isChatTabPinned, deviceDrag, deviceDrop, deviceSort, onDeviceTabKey, tabSort, tabDragClass, ttsVoices, sttSt, voiceMsg, sttText, refreshVoice, saveVoice, accounts, usage, agentInstall, reloginFlow, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, guideRechecking, guideRecheck, setGuideHidden, guideAct, guideSite, devicesOpen, deviceMenu, deviceMenuPos, deviceAcct, openDeviceMenu, closeDeviceMenu, groupHeadPressOf, chatTabPressOf, avPressOf, openDeviceAcct, deviceMenuSwitch, deviceTree, otherDeviceNodes, fourthViewing, fourthLabel, fourthHead, fourthTitle, topShown, fourthPage, fourthBack }
 }
