@@ -448,6 +448,7 @@ export const boundNames = tokens => {
   }
   return bound
 }
+export const boundText = (source, pattern, exact) => { const at = lexJs(source).masked.search(pattern); return at >= 0 && source.slice(at).startsWith(exact) }
 
 export const makeImportViolations = (exactImports, bannedNames) => source => {
   const { masked, tokens } = lexJs(source)
