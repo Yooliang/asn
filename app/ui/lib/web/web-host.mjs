@@ -5,8 +5,11 @@ import { groupRequest } from './web-requests.mjs'
 import { bytesBase64, downloadAttachment, fetchAttachment, sendAttachment, triggerDownload } from './web-attach.mjs'
 import { sendBody } from './web-requests.mjs'
 import { WEB_WINDOW_NAME } from './web-presence.mjs'
+import { normalizeCfg } from '../voice/voice-prefs.mjs'
 
 export const WEB_STORE_KEY = 'asnWebStore'
+export const WEB_VOICE_STORE = 'voice'
+const VOICE_BAD = '念出設定的格式不對，沒有存'
 
 
 export const LINK_MAX_LENGTH = 2000
@@ -88,6 +91,11 @@ export function createWebHost({ storage = undefined, openTab = openInNewTab, bac
     auth_status: async () => { if (auth) await auth.boot(); const st = auth ? auth.status() : { signed_in: false, reason: '', failure: '' }; return { signed_in: st.signed_in, email: null, login_not_saved: false, notice: st.reason, failure: st.failure } },
     auth_login: ({ provider }) => { if (!auth) throw webUnsupported(); return auth.login(provider) },
     auth_logout: () => { if (!auth) throw webUnsupported(); return auth.logout() },
+    voice_cfg_get: () => { const all = readStore(storage); return normalizeCfg(hasOwn(all, WEB_VOICE_STORE) ? all[WEB_VOICE_STORE] : null) },
+    voice_cfg_set: ({ cfg }) => {
+      if (!cfg || typeof cfg !== 'object' || typeof cfg.tts_voice !== 'string' || typeof cfg.tts_auto !== 'boolean') throw new Error(VOICE_BAD)
+      writeStore(storage, { ...readStore(storage), [WEB_VOICE_STORE]: normalizeCfg(cfg) })
+    },
     settings_patch: ({ name, patch }) => { const all = readStore(storage); writeStore(storage, { ...all, [name]: mergePatch(hasOwn(all, name) ? all[name] : undefined, patch) }) },
   }
   const toBackend = async (cmd, args) => {
@@ -109,7 +117,7 @@ export function createWebHost({ storage = undefined, openTab = openInNewTab, bac
     if (cmd === 'relay_send_attachment') return sendAttachment(deps, args.payload, { sendBody })
     if (cmd === 'relay_attachment_fetch') return fetchAttachment(deps, args.id)
     if (cmd === 'relay_attachment_save') return downloadAttachment(deps, args.id, { download })
-    const { mime, data } = await backend.bytes('tts', { body: ttsBody(args) })
+    const { mime, data } = await backend.bytes('tts', { body: ttsBody({ voice: handlers.voice_cfg_get().tts_voice, ...args }) })
     return { mime: mime.startsWith('audio/') ? mime : 'audio/mpeg', audio: bytesBase64(data) }
   }
   if (auth) auth.onChange(() => { if (!auth.status().signed_in) void emit(WEB_SIGNED_OUT_EVENT, {}) })

@@ -345,6 +345,10 @@ export const stripHtmlComments = (text, maskCss = s => s) => {
 }
 export const stripCodeComments = (text, maskCss) => /^\s*</.test(text) ? stripHtmlComments(text, maskCss) : stripJsComments(text)
 export const cssUnescape = text => text.replace(/\\([0-9a-fA-F]{1,6}[ \t\n\r\f]?|.)/g, (_, esc) => /^[0-9a-fA-F]/.test(esc) ? String.fromCodePoint(parseInt(esc, 16)) : esc)
+export const cssEscapeDecode = text => text.replace(/\\([0-9a-fA-F]{1,6})(?:\r\n|[ \t\n\r\f])?/g, (_, h) => String.fromCodePoint(Math.min(parseInt(h, 16), 0x10ffff))).replace(/\\([\s\S])/g, '$1')
+export const cssUnescapeStrict = text => text.replace(/\\(?:(\r\n|[\r\n\f])|([0-9a-fA-F]{1,6})(?:\r\n|[ \t\n\r\f])?|([\s\S]))/g, (_, continuation, hex, escaped) => {
+  const codePoint = hex ? parseInt(hex, 16) : 0
+  return continuation ? '' : !hex ? escaped : codePoint === 0 || codePoint > 0x10ffff || (codePoint >= 0xd800 && codePoint <= 0xdfff) ? '\uFFFD' : String.fromCodePoint(codePoint) })
 export const boundNames = tokens => {
   const bound = new Set(), value = i => tokens[i]?.value, kind = i => tokens[i]?.kind
   const matching = start => {
