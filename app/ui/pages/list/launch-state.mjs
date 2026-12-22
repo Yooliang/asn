@@ -80,6 +80,7 @@ async function refreshPhoneKnown() {
   } catch (e) { console.info('[ASN] 認得的電腦讀不到', String(e?.message ?? e)); known.error = known.listError = phoneKnownError(e); known.shown = true }
 }
 export async function refreshKnown() {
+  if (!caps.knownPeers) return
   if (isPhone) return refreshPhoneKnown()
   void loadOwnFp()
   try {
