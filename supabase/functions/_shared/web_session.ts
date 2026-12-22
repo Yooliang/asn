@@ -35,7 +35,7 @@ export const WEB_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   "term_req_list", "term_req_decide", "launch", "launchers", "launch_cancel", "partner_op",
   "partner_ops", "partner_archive", "partner_usage_since", "acct_list", "acct_switch", "acct_switch_status",
   "acct_switch_cancel", "group_confirm_decide", "group_ai_add", "group_allow_others", "term_view_start", "term_view_report",
-  "group_invite_create",
+  "group_invite_create", "group_card_grant", "group_card_default_set",
 ]);
 
 export const WEB_READ_ONLY_FIELDS: Readonly<Record<string, readonly string[]>> = {
@@ -94,7 +94,8 @@ export const WEB_ACTION_LEVELS: Readonly<Record<WebActionLevel, readonly string[
     "launch", "launchers", "launch_cancel",
     "partner_op", "partner_ops", "partner_archive", "partner_usage_since",
     "acct_list", "acct_switch", "acct_switch_status", "acct_switch_cancel",
-    "group_confirm_decide", "group_ai_add", "group_allow_others", "term_view_start",
+    "group_confirm_decide", "group_ai_add", "group_allow_others", "term_view_start", "group_card_grant",
+    "group_card_default_set",
   ],
   C: ["term_view_report", "group_invite_create"],
   D: [
