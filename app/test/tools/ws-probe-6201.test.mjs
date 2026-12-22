@@ -39,12 +39,21 @@ test('#6201 探測：參數有預設值，不認得的旗標、缺網址、壞�
   assert.equal(opts.start, 100)
   assert.equal(opts.max, 10000)
   assert.equal(opts.mode, 'app')
-  assert.equal(parseArgs(['--url', 'x', '--max', '50'] ).max, 50)
+  assert.equal(parseArgs(['--url', 'x', '--start', '10', '--max', '50']).max, 50)
   assert.throws(() => parseArgs([]), /缺少參數/)
   assert.throws(() => parseArgs(['--url', 'x', '--nope', '1']), /不認得/)
   assert.throws(() => parseArgs(['--url', 'x', '--mode', 'tcp']), /mode/)
   assert.throws(() => parseArgs(['--url', 'x', '--max', 'abc']), /數字/)
   assert.throws(() => parseArgs(['--url']), /沒有值/)
+})
+
+test('#6201 探測：參數超出範圍或上限小於起點直接報錯，不等到跑起來才壞', () => {
+  assert.throws(() => parseArgs(['--url', 'x', '--start', '0']), /超出範圍/)
+  assert.throws(() => parseArgs(['--url', 'x', '--rate', '-5']), /超出範圍/)
+  assert.throws(() => parseArgs(['--url', 'x', '--stop-fail-rate', '1.5']), /超出範圍/)
+  assert.throws(() => parseArgs(['--url', 'x', '--ping-ms', '1']), /超出範圍/)
+  assert.throws(() => parseArgs(['--url', 'x', '--start', '500', '--max', '100']), /不能小於/)
+  assert.equal(parseArgs(['--url', 'x', '--start', '1', '--max', '1', '--sample', '0']).sample, 0)
 })
 
 test('#6201 探測：失敗率或延遲超標就停，沒超標回空值', () => {

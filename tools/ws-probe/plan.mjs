@@ -1,15 +1,15 @@
 export const FLAGS = Object.freeze({
   url: { type: 'string', required: true },
   mode: { type: 'string', default: 'app' },
-  start: { type: 'number', default: 100 },
-  max: { type: 'number', default: 10000 },
-  'hold-ms': { type: 'number', default: 300000 },
-  rate: { type: 'number', default: 200 },
-  sample: { type: 'number', default: 200 },
-  'ping-ms': { type: 'number', default: 5000 },
-  'stop-fail-rate': { type: 'number', default: 0.05 },
-  'stop-p95-ms': { type: 'number', default: 1000 },
-  'connect-timeout-ms': { type: 'number', default: 15000 },
+  start: { type: 'number', default: 100, min: 1 },
+  max: { type: 'number', default: 10000, min: 1 },
+  'hold-ms': { type: 'number', default: 300000, min: 100 },
+  rate: { type: 'number', default: 200, min: 1 },
+  sample: { type: 'number', default: 200, min: 0 },
+  'ping-ms': { type: 'number', default: 5000, min: 10 },
+  'stop-fail-rate': { type: 'number', default: 0.05, min: 0, max: 1 },
+  'stop-p95-ms': { type: 'number', default: 1000, min: 1 },
+  'connect-timeout-ms': { type: 'number', default: 15000, min: 100 },
 })
 
 export const MODES = Object.freeze(['app', 'auto', 'proto'])
@@ -40,9 +40,11 @@ export const parseArgs = argv => {
     if (raw === undefined) throw new Error('參數沒有值：' + argv[i])
     opts[name] = spec.type === 'number' ? Number(raw) : raw
     if (spec.type === 'number' && !Number.isFinite(opts[name])) throw new Error('參數要是數字：' + argv[i])
+    if (spec.type === 'number' && (opts[name] < spec.min || opts[name] > (spec.max ?? Infinity))) throw new Error('參數超出範圍：' + argv[i] + ' 要在 ' + spec.min + ' 到 ' + (spec.max ?? '不限') + ' 之間')
   }
   for (const [name, spec] of Object.entries(FLAGS)) if (spec.required && opts[name] === undefined) throw new Error('缺少參數：--' + name)
   if (!MODES.includes(opts.mode)) throw new Error('mode 只能是 ' + MODES.join('、'))
+  if (opts.max < opts.start) throw new Error('--max 不能小於 --start')
   return opts
 }
 
