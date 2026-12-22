@@ -12,6 +12,7 @@ const migrated = (name, helper) => {
   const lines = splitLines(fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8'))
   const importLine = lines.find(line => new RegExp(`^import \\{[^}]*\\b${helper}\\b[^}]*\\} from '\\.\\./helpers/token-font-scan-2105\\.mjs'$`).test(line))
   assert.ok(importLine, name + ' 要有一行真匯入從 token-font-scan 匯入 ' + helper)
+  assert.ok(importLine.match(/\{([^}]+)\}/)[1].split(',').map(s => s.trim()).includes(helper), name + ' 匯入清單要有裸名 ' + helper + '、不准別名頂替')
   const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
   assert.ok(bannedLine && bannedLine.includes(`'${helper}'`), name + ' 的 BANNED_NAMES 那行要釘住 ' + helper)
   const rest = lines.filter(line => line !== importLine).join('\n')
