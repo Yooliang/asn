@@ -1,4 +1,5 @@
 import { NOTICE_CAT_ALL, NOTICE_CAT_LABEL, NOTICE_KIND_PREFIX, noticeCategory, noticeGoRows, rowKey } from './notice.mjs'
+import { contextMessages } from './notice-context.mjs'
 
 export const LOCAL_MSG = 'local'
 const NEW_DEVICE_KIND = `${NOTICE_KIND_PREFIX}new_device`
@@ -19,7 +20,13 @@ export const filterNoticeFeed = (feed, cat = NOTICE_CAT_ALL) => (cat === NOTICE_
 
 const timeOf = (row, at) => (Number.isFinite(row.t) && row.t > 0 ? row.t : at(row.key))
 
-export function noticeFeed(log, { locals = [], firstSeen = null, now = Date.now(), goOpts = {} } = {}) {
+const insertByTime = (out, item) => {
+  const at = out.findIndex(m => m && m.k !== LOCAL_MSG && Number.isFinite(Number(m.t)) && Number(m.t) > item.t)
+  if (at < 0) out.push(item)
+  else out.splice(at, 0, item)
+}
+
+export function noticeFeed(log, { locals = [], context = [], firstSeen = null, now = Date.now(), goOpts = {} } = {}) {
   const list = Array.isArray(log) ? log : []
   const goOf = new Map(noticeGoRows(list, { ...goOpts, now, max: Infinity }).map(r => [r.key, r.go]))
   const gone = goOpts.newDevicePending
@@ -35,10 +42,7 @@ export function noticeFeed(log, { locals = [], firstSeen = null, now = Date.now(
   const at = (firstSeen ?? createFirstSeen()).stamp(locals.map(r => r.key), now)
   const items = locals.map(row => ({ k: LOCAL_MSG, id: row.key, t: timeOf(row, at), text: row.title, row })).sort((a, b) => a.t - b.t)
   const out = back.slice()
-  for (const item of items) {
-    const at2 = out.findIndex(m => m && m.k !== LOCAL_MSG && Number.isFinite(Number(m.t)) && Number(m.t) > item.t)
-    if (at2 < 0) out.push(item)
-    else out.splice(at2, 0, item)
-  }
+  for (const item of items) insertByTime(out, item)
+  for (const item of contextMessages(context, { chatState: goOpts.chatState })) insertByTime(out, item)
   return out
 }
