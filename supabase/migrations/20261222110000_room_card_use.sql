@@ -73,9 +73,7 @@ begin
   if not found then return jsonb_build_object('error', 'card_empty'); end if;
   insert into relay.room_card_log (room_id, member, ai_node, ai_partner, card, action, amount, remaining, seq, actor, actor_user)
     values (p_room, v_from, p_node, p_partner_id, p_kind, 'use', 1, v_left, p_seq, v_key, v_owner);
-  perform relay.group_system_msg(p_room, v_key, relay.room_display_name(p_room, v_key) || ' 用了 '
-    || relay.room_display_name(p_room, v_from) || ' 1 張' || case when p_kind = 'ask' then '詢問卡' else '執行卡' end || '。');
-  return jsonb_build_object('remaining', v_left, 'bell_topics', to_jsonb(relay.room_bells(p_room)));
+  return jsonb_build_object('remaining', v_left);
 end;
 $function$;
 
