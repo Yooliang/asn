@@ -142,7 +142,7 @@ test('#5711 取名畫面真的掛上再收尾：登入還在就記完成旗標�
       skip.click(); skip.click()
       assert.equal(await pending, signed)
       assert.equal(finished, marked)
-      assert.equal(dummy.document.getElementById('web-name'), null, '畫面拆掉')
+      assert.ok(!dummy.document.getElementById('web-name'), '畫面拆掉')
     }
   } finally { dummy.unmount() }
 })
