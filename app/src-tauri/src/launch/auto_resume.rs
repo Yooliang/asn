@@ -150,12 +150,9 @@ pub trait Deps {
         None
     }
     fn finished(&self, _entry: &KnownEntry) {}
+    fn archived_now(&self, _entry: &KnownEntry) -> bool { false }
 }
 
-/// 要不要接、接哪些。`boot`＝現在這次開機的時間（讀不到不接）；`saved_boot`＝存檔記的（舊檔沒有，不接：不知道是不是換了開機）
-///
-/// `archived`＝存檔記的「已封存」夥伴代號：封存的視窗不接回。本人關掉的視窗在關的時候就已經從存檔拿掉，所以不會在 entries 裡。
-/// 開機當下還沒連上後台，封存名單只有存檔裡上次記下的；之後才封存的（別台操作、還沒同步到）追不到，這時以存檔為準
 pub fn pick(entries: Vec<KnownEntry>, saved_boot: Option<u64>, boot: Option<u64>, enabled: bool, user_quit: bool, archived: &std::collections::HashSet<PartnerId>) -> Vec<KnownEntry> {
     let (Some(saved), Some(boot)) = (saved_boot, boot) else { return Vec::new() };
     if !enabled || user_quit || same_boot(saved, boot) {
@@ -232,10 +229,10 @@ pub fn run(entries: Vec<KnownEntry>, deps: &dyn Deps) -> Status {
             continue;
         }
         push(&st, "running");
-        // 已經開著（本人先按了接回、或別的路徑開的）：不重開，也不算自動接回
-        if deps.live(e) {
+        let skip = if deps.live(e) { Some(SKIP_OPEN) } else if deps.archived_now(e) { Some(SKIP_ARCHIVED) } else { None };
+        if let Some(why) = skip {
             st.total -= 1;
-            st.skipped.push(Skipped { name: e.name.clone(), reason: SKIP_OPEN.to_string() });
+            st.skipped.push(Skipped { name: e.name.clone(), reason: why.to_string() });
             continue;
         }
         if let Err(why) = deps.launch(e) {
@@ -627,6 +624,7 @@ pub(crate) fn release_for(e: &KnownEntry) {
 
 #[cfg(term_host)]
 impl Deps for RealDeps {
+    fn archived_now(&self, e: &KnownEntry) -> bool { archive_wait::archived_now(self, e, &crate::bridge::known::archive_checked, &|| archive_wait::archived_in(&self.work_dir, self.now()), &|line| if let Some(b) = &self.boot { (b.log)(line) }) }
     fn now(&self) -> u64 {
         crate::heartbeat::now_ms()
     }
@@ -769,6 +767,8 @@ pub fn start(work_dir: &Path, data_dir: &Path, log: super::mux_watch::LogFn) {
     }
 }
 
+#[cfg(any(term_host, test))]
+mod archive_wait;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

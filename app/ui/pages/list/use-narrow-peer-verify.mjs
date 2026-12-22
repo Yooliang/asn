@@ -1,9 +1,8 @@
 import { createPeerVerify } from '../../lib/device/peer-verify.mjs'
-import { knownPeers } from '../../lib/mobile/mobile-known-peers.mjs'
 import { bindNarrowBoxBack } from './narrow-claim-back.mjs'
 
-export function useNarrowPeerVerify({ isPhone, reactive, watch, panel, sheetNav = null, api = knownPeers }) {
-  if (!isPhone) return null
+export function useNarrowPeerVerify({ reactive, watch, panel, sheetNav = null, api = null }) {
+  if (!api) return null
   const pv = createPeerVerify({ api, reactive, log: (...a) => console.info(...a) })
   void pv.loadKnown()
   watch(() => panel()?.catKey === 'devices', on => { if (on) void pv.loadKnown() })
