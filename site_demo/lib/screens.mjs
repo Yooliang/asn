@@ -89,11 +89,10 @@ const D_SET = cat => ({ setPage: { mode: 'desk', cat, fx: 'data' } })
 const D_DEV_ROW = '.dv-set .dv-list .dv-row, .m-dv-row'
 const D_DEV_BTN = '.dv-set .dv-list .dv-row button, .m-dv-row button'
 const D_ACCT = '.dv-my .asn-acct, .m-dv-my .asn-acct'
-// 設備詳情要看到辦公室的帳號回報（沒有的話詳情會一直轉圈「正在讀取這台的帳號資料」）：疊上冒煙 drelogin 的「別台登入正常」那份
 const D_DEVICES = { ...D_SET('devices'), drelogin: 'healthy' }
-const MEMBERS_WITH_ASN = SET_MEMBERS.map(m => (m.id === 'Q' ? { ...m, asn: [{ window_name: 'asn', version: '0.3.17', status: 'online' }] } : m))
+export const VERSION_TOKEN = '@asn-version@'
+const MEMBERS_WITH_ASN = SET_MEMBERS.map(m => (m.id === 'Q' ? { ...m, asn: [{ window_name: 'asn', version: VERSION_TOKEN, status: 'online' }] } : m))
 const D_DEVICES_PATCH = { relay_list: { members: MEMBERS_WITH_ASN } }
-// 重新登入：辦公室回報 Claude 登入失效，帳號頁那一列出現黃色「重新登入」（冒煙 drelogin 的 remote 情境）
 const D_BTN = '.dv-my .dv-devbtn.st-relogin, .m-dv-my .dv-devbtn.st-relogin'
 const D_ASK = '.dv-my .dv-devconfirm[role="alertdialog"], .m-dv-my [role="alertdialog"]'
 const D_ASK_BTN = '.dv-my .dv-devconfirm[role="alertdialog"] button, .m-dv-my [role="alertdialog"] button'
