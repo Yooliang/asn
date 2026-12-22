@@ -22,7 +22,7 @@ const shownFor = (saved, { narrow, skin = 'aero', tab = 'H', extra = {} }) => {
 }
 const nicks = groups => groups.flatMap(g => g.items.map(f => f.nick)).sort()
 
-test('#3301 分頁依不分：存檔讀得回來，寬版走窄版同一條單欄路、列出全部設備', () => {
+test('#3301 分頁依不分頁：存檔讀得回來，寬版走窄版同一條單欄路、列出全部設備', () => {
   assert.equal(loadDims({ tabDim: 'none', groupDim: 'status' }).tabDim, 'none')
   const { plan, groups } = shownFor({ tabDim: 'none', groupDim: 'status' }, { narrow: false })
   assert.equal(plan.flat, true)
@@ -31,7 +31,7 @@ test('#3301 分頁依不分：存檔讀得回來，寬版走窄版同一條單�
   assert.equal(shownFor({ tabDim: 'device', groupDim: 'status' }, { narrow: false }).plan.flat, false)
 })
 
-test('#3301 分頁依不分：夥伴分頁只有一格，未讀合計，紅點照亮', () => {
+test('#3301 分頁依不分頁：夥伴分頁只有一格，未讀合計，紅點照亮', () => {
   const tabs = pageTabs(FRIENDS, 'none', { selfNode: 'H' })
   assert.deepEqual(tabs.all.map(t => [t.key, t.unread, t.total, t.empty]), [['all', 3, 4, false]])
 })
@@ -51,7 +51,7 @@ test('#3301 不分組時啟動中的列併進同一份清單，不另起一個�
   assert.equal(out[0].items[0].id, 'p')
 })
 
-test('#3301 沒存過與舊存檔的窄版：分頁依不分、分組依設備，和原本一樣', () => {
+test('#3301 沒存過與舊存檔的窄版：分頁依不分頁、分組依設備，和原本一樣', () => {
   for (const saved of [{}, { tabDim: 'device', groupDim: 'status' }, { tabDim: 'engine', groupDim: 'device' }, { tabDim: 'status', groupDim: 'engine', skin: 'line' }, { groupMode: 'engine' }]) {
     const { plan, groups } = shownFor(saved, { narrow: true })
     assert.deepEqual(plan, { flat: true, tabKey: null, groupDim: 'device' }, JSON.stringify(saved))
@@ -115,12 +115,12 @@ test('#3301 不分組時組的先後排未讀、全部夥伴、已封存，不�
   } finally { m.unmount() }
 })
 
-test('#3301 設定摘要寫得出不分與不分組', () => {
-  assert.match(catSummary('look', { ...VALUES, tabDim: 'none', groupDim: 'none', groupPicked: true }), /分頁依不分組、分組依不分組/)
+test('#3301 設定摘要寫得出不分頁與不分組', () => {
+  assert.match(catSummary('look', { ...VALUES, tabDim: 'none', groupDim: 'none', groupPicked: true }), /分頁依不分頁、分組依不分組/)
   assert.match(catSummary('look', { ...VALUES, groupDim: 'engine', groupPicked: true }, { narrow: true }), /分組依廠商/)
 })
 
-test('#3301 畫面接線：不分時沒有左欄、不分組時沒有標頭、選過的值寫回存檔與快照', () => {
+test('#3301 畫面接線：不分頁時沒有左欄、不分組時沒有標頭、選過的值寫回存檔與快照', () => {
   const html = read('pages/list/list.html')
   assert.match(html, /<nav class="rail"[^>]*v-if="[^"]*dimTab !== 'none'">/)
   assert.match(html, /<asn-group-head v-if="g\.kind !== 'none'"/)
