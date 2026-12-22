@@ -7,7 +7,7 @@ import { stripCssComments } from '../helpers/token-spacing-relogin-drawer-scan-2
 import { bannedLineOf, bannedNamesOf, boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const splitLines = source => source.split(/\r?\n/)
+const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
 
 test('#5657 stripCssComments 共用出口：註解換成等長空白、字串內的假註解不動', () => {
   assert.equal(stripCssComments('.a{/*x*/color:red}'), '.a{     color:red}')

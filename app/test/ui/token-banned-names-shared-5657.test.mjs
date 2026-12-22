@@ -56,11 +56,29 @@ test('#5657 bannedNamesOf：重複宣告、遮蔽、改動、取別名或拿去�
     "const v = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES.slice(1))",
     "const v = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES, OWN_DEFS, BANNED_NAMES)",
     "x = `${BANNED_NAMES.pop()}`",
+    "BANNED\\u005FNAMES.length = 0",
   ]) {
     const source = "const BANNED_NAMES = ['scan']\n" + tail
     assert.equal(bannedNamesOf(source), null, JSON.stringify(tail))
     assert.equal(bannedLineOf(source), -1, JSON.stringify(tail))
   }
+})
+
+test('#5657 bannedNamesOf：宣告不在最外層，或下一行接著改值，都不算', () => {
+  for (const source of [
+    "if (false) {\nconst BANNED_NAMES = ['scan']\nfor (const name of BANNED_NAMES) x(name)\n}",
+    "const f = () => {\nconst BANNED_NAMES = ['scan']\n}",
+    "const o = [\nconst BANNED_NAMES = ['scan']\n]",
+    "const BANNED_NAMES = ['scan']\n  .slice(1)",
+    "const BANNED_NAMES = ['scan']\n  .filter(() => false)",
+    "const BANNED_NAMES = ['scan']\n(x)",
+    "const BANNED_NAMES = ['scan']\n[0]",
+    "const BANNED_NAMES = ['scan']\n|| []",
+    "const BANNED_NAMES = ['scan']\n\n  ? [] : []",
+  ]) assert.equal(bannedNamesOf(source), null, JSON.stringify(source))
+  assert.deepEqual(bannedNamesOf("const BANNED_NAMES = ['scan']\n\nconst x = 1"), ['scan'])
+  assert.deepEqual(bannedNamesOf("const BANNED_NAMES = ['scan'];\n(x)"), ['scan'])
+  assert.deepEqual(bannedNamesOf("const f = () => { return 1 }\nconst BANNED_NAMES = ['scan']"), ['scan'])
 })
 
 test('#5657 bannedLineOf：回傳真宣告那一行的行號，認不出就回 -1', () => {
@@ -78,12 +96,21 @@ test('#5657 每一支守門的 BANNED_NAMES 都讀得出來（共用出口認得
   }
 })
 
-test('#5657 共用探針不自己找 BANNED_NAMES 那一行，一律走 bannedNamesOf／bannedLineOf', () => {
-  const probes = fs.readdirSync(here).filter(file => file.endsWith('-shared-5657.test.mjs') && file !== SELF)
-  assert.ok(probes.length > 0)
-  const finders = [/\b(?:startsWith|indexOf|lastIndexOf|includes|search|match|matchAll|split)\(\s*(['"`])const BANNED_NAMES/, /\/\^?const BANNED_NAMES\b/, /\bBANNED_DECL\b/, /lastIndexOf\(\s*['"`]\]/]
-  for (const file of probes) {
+test('#5657 探針不自己找 BANNED_NAMES 那一行，一律走 bannedNamesOf／bannedLineOf', () => {
+  const files = fs.readdirSync(here).filter(file => file.endsWith('.test.mjs') && file !== SELF)
+  assert.ok(files.length > 0)
+  const finders = [
+    /\b(?:startsWith|indexOf|lastIndexOf|includes|search|match|matchAll|split|test|exec)\(\s*(['"`])\^?const\s?BANNED_NAMES/,
+    /[=!]==?\s*(['"`])const BANNED_NAMES/,
+    /\bRegExp\([^)]*BANNED_NAMES/,
+    /\/\^?const(?: |\\s[+*]?)BANNED_NAMES\b/,
+    /\bBANNED_DECL\b/,
+    /lastIndexOf\(\s*['"`]\]/,
+    /\bbannedLine\s*(?:&&\s*bannedLine)?\.includes\(/,
+  ]
+  for (const file of files) {
     const raw = fs.readFileSync(path.join(here, file), 'utf8')
     for (const re of finders) assert.ok(!re.test(raw), file + ' 自己找 BANNED_NAMES 那一行（' + re + '），要改走共用 bannedNamesOf／bannedLineOf')
   }
+  for (const sample of ["l.startsWith('const BANNED_NAMES =')", "new RegExp('^const BANNED_NAMES')", "/^const\\s+BANNED_NAMES/.test(l)", "l.slice(0, 18) === 'const BANNED_NAMES'", "bannedLine && bannedLine.includes(\"'x'\")"]) assert.ok(finders.some(re => re.test(sample)), sample)
 })

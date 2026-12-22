@@ -7,7 +7,7 @@ import { decodeLooseEntities } from '../helpers/token-radius-scan-2105.mjs'
 import { bannedLineOf, bannedNamesOf, boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const splitLines = source => source.split(/\r?\n/)
+const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
 
 test('#5657 decodeLooseEntities 共用出口：具名實體與原本地版逐字等價', () => {
   assert.equal(decodeLooseEntities('&sol;&bsol;&period;&colon;&percnt;&hyphen;&Tab;&NewLine;&amp;&lt;&gt;&quot;&apos;'), '/\\.:%-\t\n&<>"\'')
