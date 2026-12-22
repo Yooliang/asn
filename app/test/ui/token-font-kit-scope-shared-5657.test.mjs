@@ -7,8 +7,9 @@ import { aliasScopeDefs, kitScopeDefs } from '../helpers/token-font-scan-2105.mj
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
+const splitLines = source => source.split(/\r?\n/)
 const migrated = (name, helper) => {
-  const lines = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8').split('\n')
+  const lines = splitLines(fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8'))
   const importLine = lines.find(line => new RegExp(`^import \\{[^}]*\\b${helper}\\b[^}]*\\} from '\\.\\./helpers/token-font-scan-2105\\.mjs'$`).test(line))
   assert.ok(importLine, name + ' 要有一行真匯入從 token-font-scan 匯入 ' + helper)
   const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
@@ -41,4 +42,9 @@ test('#5657 font kitScopeDefs 已遷二十支守門走共用出口、本地定�
 
 test('#5657 font aliasScopeDefs 已遷一支守門走共用出口、本地定義不再存在', () => {
   migrated('token-font-parts-2105', 'aliasScopeDefs')
+})
+
+test('#5657 CRLF：守門檔是 Windows CRLF 時切行不留 \\r，匯入行仍比得到', () => {
+  assert.deepEqual(splitLines("import { x } from '../helpers/y.mjs'\r\nconst BANNED_NAMES = ['x']\r\n"), ["import { x } from '../helpers/y.mjs'", "const BANNED_NAMES = ['x']", ''])
+  assert.deepEqual(splitLines('a\nb'), ['a', 'b'])
 })
