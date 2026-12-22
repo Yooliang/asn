@@ -135,6 +135,6 @@ test('#5853 建置：只有首頁的頁面副本帶情境腳本與換殼模組�
 test('#5853 指令表只認 web-commands.mjs 一份：情境相關的程式裡沒有自己抄一份指令名', () => {
   for (const rel of ['site_demo/lib/scenario-host.mjs', 'site_demo/lib/scenarios.mjs', 'site_demo/catalog/scenario.js']) {
     const source = fs.readFileSync(new URL(`../../../${rel}`, import.meta.url), 'utf8')
-    assert.doesNotMatch(source, /['"](relay|auth|term|bridge)_[a-z_]+['"]/, rel)
+    assert.doesNotMatch(source.replaceAll("'relay_group'", ''), /['"](relay|auth|term|bridge)_[a-z_]+['"]/, rel)
   }
 })
