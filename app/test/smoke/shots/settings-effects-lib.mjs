@@ -11,10 +11,9 @@ export const SETTLE_STABLE_MS = 700
 export const MOUNT_QUIET_MS = 250
 export const MOUNT_QUIET_MAX_MS = 800
 
-// ---------- 頁面內：假 Tauri 的指令紀錄（在 injectSource 之後、頁面程式之前執行）----------
 export const recorderSource = () => `(() => {
   // 每一頁都從預設頭像風格開始（#2826）：入口列與格子的名字帶著目前風格，同一個瀏覽器上一頁換過的值留著，下一步就找不到控制項
-  try { localStorage.removeItem('asnAvatarStyle'); } catch (e) {}
+  try { ['asnAvatarStyle', 'asnAccountView'].forEach(k => localStorage.removeItem(k)); } catch (e) {}
   try { sessionStorage.clear(); } catch (e) {}
   const T = globalThis.__TAURI__;
   if (!T || !T.core) return;
@@ -263,13 +262,18 @@ export const SECRET_PATTERNS = [
   [/\bBearer\s+[A-Za-z0-9._-]{16,}/i, 'Bearer token'],
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, '私鑰'],
   [/\b(?:password|passwd|secret|api[_-]?key|access[_-]?token|refresh[_-]?token)"?\s*[:=]\s*"[^"]{6,}/i, '密碼／金鑰欄位帶值'],
-  [/[A-Za-z0-9._%+-]+@(?!example\.(?:com|org|net)\b)[A-Za-z0-9.-]+\.[A-Za-z]{2,}/, '非 example.* 的電子郵件（真實帳號）'],
   [/\b[A-Za-z0-9+/]{40,}={0,2}(?![A-Za-z0-9+/])/, '40 字以上的連續金鑰樣字串'],
 ]
-export const findSecrets = text => SECRET_PATTERNS.flatMap(([re, why]) => { const m = String(text).match(re); return m ? [`${why}：${m[0].slice(0, 24)}…`] : [] })
+const EMAIL_RE = /[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+)/g
+const FAKE_DOMAIN = /^example\.(?:com|org|net)(?:\d+(?:\.\d+)?)?\.?$/
+const realEmail = text => { for (const m of String(text).matchAll(EMAIL_RE)) if (/\.[A-Za-z]{2,}/.test(m[1]) && !FAKE_DOMAIN.test(m[1])) return m[0]; return null }
+export const findSecrets = text => {
+  const out = SECRET_PATTERNS.flatMap(([re, why]) => { const m = String(text).match(re); return m ? [`${why}：${m[0].slice(0, 24)}…`] : [] })
+  const mail = realEmail(text)
+  if (mail) out.push(`非 example.* 的電子郵件（真實帳號）：${mail.slice(0, 24)}…`)
+  return out
+}
 
-// ---------- 紀錄的格式 ----------
-// via＝先按了哪個控制項才出現的第二層控制項（例如先按「詳情」才看得到的按鈕）
 export const entryId = e => `${e.platform}|${e.cat}|${e.via ? e.via + '>' : ''}${e.kind}|${e.label}#${e.nth}`
 export const sortEntries = list => [...list].sort((a, b) => { const x = entryId(a), y = entryId(b); return x < y ? -1 : x > y ? 1 : 0 })
 
