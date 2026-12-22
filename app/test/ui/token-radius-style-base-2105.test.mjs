@@ -5,13 +5,13 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadsKitCss } from '../helpers/kit-css-load.mjs'
 import { sheetLive } from '../helpers/sheet-live-2105.mjs'
-import { RADIUS_TOKENS, hasImport, kitScopeDefs, radiusDefinitions, resolveLoose, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'
+import { RADIUS_TOKENS, hasImport, kitScopeDefs, radiusDefinitions, radiusVarRefs, resolveLoose, scanRadius, styleImportHrefs, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'
 import { boundNames, cssUnescape, lexJs } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, propertyInitialValues, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { VENDOR_FILES } from '../../../build/lib/vendor-files.mjs'
 import { decodePct } from '../helpers/const-fold-2105.mjs'
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
-const SCANNER_IMPORT = "import { RADIUS_TOKENS, hasImport, kitScopeDefs, radiusDefinitions, resolveLoose, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'"
+const SCANNER_IMPORT = "import { RADIUS_TOKENS, hasImport, kitScopeDefs, radiusDefinitions, radiusVarRefs, resolveLoose, scanRadius, styleImportHrefs, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
 const GUARD_IMPORT = "import { boundNames, cssUnescape, lexJs } from '../helpers/js-import-guard-2105.mjs'"
@@ -26,7 +26,7 @@ const importViolations = source => {
   maskedLines.forEach((line, idx) => { if (EXACT_IMPORTS.some(exact => skeleton(exact) === line && sourceLines[idx] === exact)) exactLines.add(idx) })
   const violations = EXACT_IMPORTS.filter(exact => !maskedLines.some((line, idx) => skeleton(exact) === line && sourceLines[idx] === exact)).map(exact => 'missing exact import: ' + exact)
   const bound = boundNames(tokens.filter(token => !exactLines.has(token.line)))
-  const ownDefs = { sheetLoaded: ['const sheetLoaded = (pg, html, want) =>', 1], radiusVarRefs: ['const radiusVarRefs = css =>', 1], styleImportHrefs: ['const styleImportHrefs = html =>', 1], importViolations: ['const importViolations = source =>', 1], assert: ["import assert from 'node:assert/strict'", 0], test: ["import { test } from 'node:test'", 0], fs: ["import fs from 'node:fs'", 0], read: ['const root = path.join', 0], root: ['const root = path.join', 1], decodeNamedEntities: ['const decodeNamedEntities = text =>', 1], NAMED_ENTITIES_2105: ['const NAMED_ENTITIES_2105 = {', 1], path: ["import path from 'node:path'", 0], fileURLToPath: ["import { fileURLToPath } from 'node:url'", 0], EXACT_IMPORTS: ['const EXACT_IMPORTS = Object.freeze', 1], BANNED_NAMES: ['const BANNED_NAMES = Object.freeze', 1], SCANNER_IMPORT: ['const SCANNER_IMPORT =', 1], KIT_IMPORT: ['const KIT_IMPORT =', 1], SHEET_IMPORT: ['const SHEET_IMPORT =', 1], GUARD_IMPORT: ['const GUARD_IMPORT =', 1], SPACING_IMPORT: ['const SPACING_IMPORT =', 1], VENDOR_IMPORT: ['const VENDOR_IMPORT =', 1], isVendorPrep: ['const isVendorPrep =', 1] }
+  const ownDefs = { sheetLoaded: ['const sheetLoaded = (pg, html, want) =>', 1], importViolations: ['const importViolations = source =>', 1], assert: ["import assert from 'node:assert/strict'", 0], test: ["import { test } from 'node:test'", 0], fs: ["import fs from 'node:fs'", 0], read: ['const root = path.join', 0], root: ['const root = path.join', 1], decodeNamedEntities: ['const decodeNamedEntities = text =>', 1], NAMED_ENTITIES_2105: ['const NAMED_ENTITIES_2105 = {', 1], path: ["import path from 'node:path'", 0], fileURLToPath: ["import { fileURLToPath } from 'node:url'", 0], EXACT_IMPORTS: ['const EXACT_IMPORTS = Object.freeze', 1], BANNED_NAMES: ['const BANNED_NAMES = Object.freeze', 1], SCANNER_IMPORT: ['const SCANNER_IMPORT =', 1], KIT_IMPORT: ['const KIT_IMPORT =', 1], SHEET_IMPORT: ['const SHEET_IMPORT =', 1], GUARD_IMPORT: ['const GUARD_IMPORT =', 1], SPACING_IMPORT: ['const SPACING_IMPORT =', 1], VENDOR_IMPORT: ['const VENDOR_IMPORT =', 1], isVendorPrep: ['const isVendorPrep =', 1] }
   for (const banned of BANNED_NAMES) {
     if (!bound.has(banned)) continue
     const own = ownDefs[banned]
@@ -35,8 +35,6 @@ const importViolations = source => {
   }
   return violations
 }
-const radiusVarRefs = css => scanRadius(css).radius.flatMap(d => [...cssUnescape(d.value).matchAll(/(?<![^ \t\n\r\f(:,*/+-])[Vv][Aa][Rr]\([ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)/g)].map(m => m[1]))
-const styleImportHrefs = html => [...html.replace(/<!--[\s\S]*?(?:--!?>|$)/g, '').replace(/<(script|textarea|title|template|noscript|xmp|iframe|noembed|noframes)\b(?:[^>"']|"[^"]*"|'[^']*')*>[\s\S]*?<\/\1\s*>/gi, '').matchAll(/<style\b(?:[^>"']|"[^"]*"|'[^']*')*>([\s\S]*?)(?:<\/style\s*>|$)/gi)].flatMap(m => [...cssUnescape(m[1].replace(/\/\*[\s\S]*?(?:\*\/|$)/g, '').replace(/<!--|-->/g, '')).matchAll(/(?:^|[;}])[\s\x00-\x1f]*@[\x00-\x1f]*import[\s\x00-\x1f]*(?:url\([\s\x00-\x1f]*(?:"([^"]*)"|'([^']*)'|([^)]*?))[\s\x00-\x1f]*\)|"([^"]*)"|'([^']*)')/gi)].map(i => (i[1] ?? i[2] ?? i[3] ?? i[4] ?? i[5] ?? '').trim()))
 const NAMED_ENTITIES_2105 = { colon: ':', Tab: '\t', NewLine: '\n', hyphen: '-', sol: '/', semi: ';', equals: '=', lpar: '(', rpar: ')', amp: '&', quot: '"', apos: "'", lt: '<', gt: '>' }
 const decodeNamedEntities = text => text.replace(/&([A-Za-z]+);/g, (m, name) => NAMED_ENTITIES_2105[name] ?? m)
 const sheetLoaded = (pg, html, want) => sheetLive(pg, decodePct(html).replace(/\smedia\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, ''), want) || styleImportHrefs(html).some(href => resolveLoose(pg, href) === want)
@@ -288,7 +286,7 @@ test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整
   assert.deepEqual(importViolations(exactImports + '\nconst s = "const scan = evil"\n/* const scan = evil */\nconst t = `const scan = evil`\nconst r = /const scan = evil/'), [], '註釋／字串／模板字串／正規式裡的文字不算重定義')
   assert.deepEqual(importViolations(exactImports + '\nconst {scan: renamed} = evil\nconst o = {scan}\nconst x = scan'), [], '改名解構與引用匯入名不算遮蔽')
   assert.notDeepEqual(importViolations(exactImports + '\nconst s = `${(() => { const scan = evil })()}`'), [], '模板字串插值裡的重定義要被抓到')
-  assert.notDeepEqual(importViolations("import { RADIUS_TOKENS as _RADIUS_TOKENS, radiusDefinitions as _radiusDefinitions, scanRadius as _scanRadius, tokenPropertyRegistrations as _tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'\n" + KIT_IMPORT + '\nconst scanRadius = () => ({ decls: [], exact: [], px: [], tokenUses: 99 })'), [], '別名匯入加本地遮蔽要被抓到')
+  assert.notDeepEqual(importViolations("import { RADIUS_TOKENS as _RADIUS_TOKENS, radiusDefinitions as _radiusDefinitions, scanRadius as _scanRadius, styleImportHrefs, tokenPropertyRegistrations as _tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'\n" + KIT_IMPORT + '\nconst scanRadius = () => ({ decls: [], exact: [], px: [], tokenUses: 99 })'), [], '別名匯入加本地遮蔽要被抓到')
   const bypasses = [
     n => 'const ' + n + ' = evil', n => 'const {' + n + '} = evil', n => 'const {x: ' + n + '} = evil', n => 'const [' + n + '] = evil',
     n => 'const {a: [' + n + ']} = evil', n => 'const {' + n + ' = evil} = {}', n => 'for (const {' + n + '} of evil) {}', n => 'for (const [' + n + '] of evil) {}',
