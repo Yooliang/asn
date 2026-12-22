@@ -1,0 +1,162 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { createGroupFlow } from '../../ui/lib/rooms/group-flow.mjs'
+import { createGroupApi, groupErrorText } from '../../ui/lib/rooms/groups.mjs'
+import { CARD_GRANT_NOTE, CARD_MAX, CARDS_FOR_YOUR_AI, CARDS_LOAD_FAILED, grantProblem, memberCards } from '../../ui/lib/rooms/member-cards.mjs'
+import { mountComponent } from '../helpers/render.mjs'
+
+let GroupSheet
+{
+  const warm = mountComponent({ render: () => null })
+  try { ({ GroupSheet } = await import('../../ui/lib/rooms/group-sheet.mjs')) } finally { warm.unmount() }
+}
+
+const read = rel => fs.readFileSync(new URL(rel, import.meta.url), 'utf8')
+const KEY = 'x:22222222-2222-2222-2222-222222222222'
+const OTHER = 'x:33333333-3333-3333-3333-333333333333'
+const PID = 'p_0123456789abcdef0123', PID2 = 'p_abcdefabcdefabcdef01'
+const ROOM = {
+  name: '財務小組', is_host: true,
+  members: [
+    { key: '~u:11111111-1111-1111-1111-111111111111', display_label: '侑良', member_kind: 'human', mine: true, role: 'owner' },
+    { key: KEY, display_label: '王小姐', member_kind: 'human' },
+    { key: OTHER, display_label: '林經理', member_kind: 'human' },
+    { key: 'H~財務', display_label: '財務', member_kind: 'ai', kind: 'window', mine: true },
+  ],
+}
+const NOTES = { notes: [{ key: KEY, name: '王小姐', perm: null, ai_note: '這位是會計師', cards: [
+  { ai: 'H~財務', name: '財務', partner_id: PID, ask: 2, exec: 0 },
+  { ai: 'H~報表', name: '報表', partner_id: PID2, ask: 10, exec: 3 },
+] }] }
+
+function mountSheet({ notes = () => NOTES, grant = () => ({ remaining: 7 }) } = {}) {
+  let flow
+  const calls = []
+  const invoke = async (cmd, args) => {
+    calls.push(args)
+    if (args.action === 'group_note_list') return notes()
+    if (args.action === 'group_card_grant') return grant(args.body)
+    return {}
+  }
+  const m = mountComponent(GroupSheet, Vue => {
+    flow = createGroupFlow({
+      api: createGroupApi(invoke), copy: async () => {}, openRoom() {}, refreshRooms: async () => {},
+      getFriends: () => [], getRoom: () => ROOM, logOf: () => [], reactive: Vue.reactive,
+    })
+    return { flow }
+  })
+  const find = sel => m.find(sel, m.document.body)
+  const findAll = sel => m.findAll(sel, m.document.body)
+  const text = el => (el?.textContent ?? '').replace(/\s+/g, '')
+  const settle = async () => { for (let i = 0; i < 4; i++) await m.nextTick() }
+  const click = async el => { el.click(); await settle() }
+  const set = async (sel, v) => { const el = find(sel); el.value = v; el.dispatchEvent(new m.window.Event('input')); await settle() }
+  return { m, flow, calls, find, findAll, text, settle, click, set }
+}
+
+test('#5904 卡片上限跟後台 card_quota.ts 同一個數', () => {
+  assert.equal(Number(/export const CARDS_MAX = (\d+);/.exec(read('../../../supabase/functions/_shared/card_quota.ts'))?.[1]), CARD_MAX)
+})
+
+test('#5904 讀回的身分備註照成員清單那把鍵整理成每個 AI 一列；鍵或夥伴編號不對的不收', () => {
+  assert.deepEqual(memberCards(NOTES.notes), { [KEY]: [{ partnerId: PID, name: '財務', ask: 2, exec: 0 }, { partnerId: PID2, name: '報表', ask: 10, exec: 3 }] })
+  assert.deepEqual(memberCards([{ member: '~u:22222222-2222-2222-2222-222222222222', cards: NOTES.notes[0].cards }]), {}, '舊版回的原始鍵對不上成員清單，不顯示')
+  assert.deepEqual(memberCards([{ key: KEY, cards: [{ partner_id: 'p_123', ask: 1, exec: 1 }] }]), {})
+  assert.deepEqual(memberCards([{ key: KEY, cards: [] }]), {}, '你沒帶 AI 進群就沒有可補的')
+  assert.deepEqual(memberCards([{ key: KEY, cards: [{ partner_id: PID, name: '', ask: -1, exec: '3' }] }]), { [KEY]: [{ partnerId: PID, name: 'AI', ask: null, exec: null }] })
+  assert.deepEqual(memberCards(undefined), {})
+})
+
+test('#5904 補卡張數：加上至少 1 張且補完不超過上限；直接改成可以是 0', () => {
+  const g = o => ({ kind: 'ask', mode: 'add', ask: 97, exec: 0, count: '1', ...o })
+  assert.equal(grantProblem(g({})), '')
+  assert.equal(grantProblem(g({ count: '' })), '請填張數。')
+  assert.equal(grantProblem(g({ count: '1.5' })), '張數要填整數。')
+  assert.match(grantProblem(g({ count: '0' })), /至少補 1 張/)
+  assert.equal(grantProblem(g({ count: '3' })), `補完會超過 ${CARD_MAX} 張，最多再補 2 張。`)
+  assert.equal(grantProblem(g({ kind: 'exec', count: '3' })), '')
+  assert.equal(grantProblem(g({ mode: 'set', count: 0 })), '')
+  assert.equal(grantProblem(g({ mode: 'set', count: String(CARD_MAX + 1) })), `最多只能改成 ${CARD_MAX} 張。`)
+  assert.equal(grantProblem(null), '')
+})
+
+test('#5904 成員與設定：自己邀的人那一列下面列出對你每個 AI 剩幾張，各有補卡；別人邀的沒有', async () => {
+  const s = mountSheet()
+  try {
+    await s.flow.openManage('g1')
+    await s.settle()
+    assert.deepEqual(s.calls.filter(c => c.action === 'group_note_list').map(c => c.body), [{ room: 'g1' }])
+    const rows = s.findAll('.gs-members li.gs-cardrow')
+    assert.deepEqual(rows.map(s.text), [CARDS_FOR_YOUR_AI.replace(/\s+/g, ''), '財務：詢問2張、執行0張補卡', '報表：詢問10張、執行3張補卡'])
+    const items = s.findAll('.gs-members li').map(s.text)
+    assert.equal(items.indexOf(CARDS_FOR_YOUR_AI.replace(/\s+/g, '')), items.findIndex(t => t.startsWith('王')) + 1, '卡片列接在王小姐那一列下面')
+    assert.ok(items.findIndex(t => t.startsWith('林')) > items.indexOf('報表：詢問10張、執行3張補卡'), '林經理不是你邀的，沒有卡片列')
+    assert.ok(s.findAll('.asn-note').some(n => s.text(n) === CARD_GRANT_NOTE.replace(/\s+/g, '')))
+  } finally { s.m.unmount() }
+})
+
+test('#5904 補卡：用成員清單那把鍵與夥伴編號送出，成功後說現在有幾張並重讀', async () => {
+  const s = mountSheet()
+  try {
+    await s.flow.openManage('g1')
+    await s.settle()
+    await s.click(s.findAll('.gs-cardrow button')[1])
+    assert.equal(s.text(s.find('.gs-fs legend')), '幫王小姐補報表的卡')
+    await s.click(s.findAll('.gs-fs input[type=radio]')[1])
+    await s.set('.gs-fs .gs-num', '2')
+    const submit = s.findAll('.gs-fs button').at(-1)
+    assert.equal(submit.disabled, false)
+    await s.click(submit)
+    assert.deepEqual(s.calls.find(c => c.action === 'group_card_grant')?.body, { room: 'g1', member: KEY, ai: PID2, kind: 'exec', count: 2, set: false })
+    assert.equal(s.find('.gs-fs'), null)
+    assert.ok(s.findAll('.asn-note').some(n => s.text(n) === '王小姐對報表的執行卡現在有7張。'))
+    assert.equal(s.calls.filter(c => c.action === 'group_note_list').length, 2, '補完重讀張數')
+  } finally { s.m.unmount() }
+})
+
+test('#5904 補卡：改成 0 張也能送；張數不對時按鈕變灰並說原因', async () => {
+  const s = mountSheet()
+  try {
+    await s.flow.openManage('g1')
+    await s.settle()
+    await s.click(s.findAll('.gs-cardrow button')[0])
+    const submit = () => s.findAll('.gs-fs button').at(-1)
+    assert.equal(submit().disabled, true)
+    assert.equal(s.text(s.find('.gs-fs .asn-why')), '請填張數。')
+    await s.set('.gs-fs .gs-num', '0')
+    assert.equal(submit().disabled, true)
+    await s.click(s.findAll('.gs-fs input[type=radio]')[3])
+    assert.equal(submit().disabled, false)
+    assert.equal(s.find('.gs-fs .asn-why'), null)
+    await s.click(submit())
+    assert.deepEqual(s.calls.find(c => c.action === 'group_card_grant')?.body, { room: 'g1', member: KEY, ai: PID, kind: 'ask', count: 0, set: true })
+  } finally { s.m.unmount() }
+})
+
+test('#5904 補卡失敗：對話框底部講白話，輸入的留著可以再送', async () => {
+  const s = mountSheet({ grant: () => { throw new Error('HTTP 409 cards_over_max') } })
+  try {
+    await s.flow.openManage('g1')
+    await s.settle()
+    await s.click(s.findAll('.gs-cardrow button')[0])
+    await s.set('.gs-fs .gs-num', '5')
+    await s.click(s.findAll('.gs-fs button').at(-1))
+    assert.equal(s.text(s.find('.gs-status')), groupErrorText('cards_over_max').replace(/\s+/g, ''))
+    assert.equal(s.find('.gs-fs .gs-num').value, '5')
+  } finally { s.m.unmount() }
+})
+
+test('#5904 讀不到張數：說讀不到，原因寫進記錄，不靜默', async () => {
+  const logs = []
+  const info = console.info
+  console.info = (...a) => logs.push(a.join(' '))
+  const s = mountSheet({ notes: () => { throw new Error('HTTP 500 internal') } })
+  try {
+    await s.flow.openManage('g1')
+    await s.settle()
+    assert.deepEqual(s.findAll('.gs-cardrow'), [])
+    assert.ok(s.findAll('.asn-note').some(n => s.text(n) === CARDS_LOAD_FAILED.replace(/\s+/g, '')))
+    assert.ok(logs.some(l => l.includes('讀成員卡片張數失敗') && l.includes('HTTP 500 internal')))
+  } finally { console.info = info; s.m.unmount() }
+})

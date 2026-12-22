@@ -411,10 +411,10 @@ pub fn system_alert_body(room: &str, code: &str, signal: Option<&str>, program: 
 }
 
 /// 真人群組動作的名稱（與後台 _shared/groups.ts 的 GROUP_ACTIONS 同一組）
-pub const GROUP_ACTIONS: [&str; 13] = [
+pub const GROUP_ACTIONS: [&str; 15] = [
     "group_create", "group_invite_create", "group_invite_revoke", "group_invite_preview", "group_invite_accept",
     "group_upgrade", "group_leave", "group_ai_add", "group_ai_remove", "group_allow_others", "group_confirm_decide", "group_confirm_list",
-    "group_rename",
+    "group_rename", "group_note_list", "group_card_grant",
 ];
 
 /// 邀請碼：英數、底線、連字號，16～64 字
@@ -520,7 +520,23 @@ pub fn build_group_body(action: &str, raw: &Value) -> Result<Value, String> {
                 b["name"] = json!(group_name(n).ok_or("群組名稱要 1 到 60 字")?);
             }
         }
-        "group_leave" | "group_confirm_list" => b["room"] = json!(group_room(o)?),
+        "group_leave" | "group_confirm_list" | "group_note_list" => b["room"] = json!(group_room(o)?),
+        "group_card_grant" => {
+            b["room"] = json!(group_room(o)?);
+            let m = o.get("member").and_then(Value::as_str)
+                .filter(|m| m.strip_prefix("~u:").or_else(|| m.strip_prefix("x:")).is_some_and(is_uuid_str))
+                .ok_or("成員格式不對")?;
+            b["member"] = json!(m);
+            b["ai"] = json!(o.get("ai").and_then(Value::as_str).filter(|a| valid_partner_id(a)).ok_or("夥伴格式不對")?);
+            b["kind"] = json!(o.get("kind").and_then(Value::as_str).filter(|k| matches!(*k, "ask" | "exec")).ok_or("卡片種類不對")?);
+            let set = match o.get("set") {
+                None | Some(Value::Null) => false,
+                Some(v) => v.as_bool().ok_or("補卡方式不對")?,
+            };
+            let n = o.get("count").and_then(Value::as_u64).filter(|n| *n >= u64::from(!set)).ok_or("張數不對")?;
+            b["count"] = json!(n);
+            b["set"] = json!(set);
+        }
         "group_rename" => {
             b["room"] = json!(group_room(o)?);
             b["name"] = json!(o.get("name").and_then(group_name).ok_or("群組名稱要 1 到 60 字")?);

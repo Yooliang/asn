@@ -138,6 +138,8 @@ mod offline_3201_tests;
 #[cfg(test)]
 mod group_rename_tests;
 #[cfg(test)]
+mod group_cards_5904_tests;
+#[cfg(test)]
 mod closed_port_3031_tests;
 #[cfg(test)]
 pub(crate) mod entry_tests;

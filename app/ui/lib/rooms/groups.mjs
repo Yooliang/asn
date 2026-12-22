@@ -57,6 +57,7 @@ const ERR = {
   room_limit: '你建立或參加的群組已達上限。',
   member_limit: '群組人數已達上限。',
   rate_limited: '操作太頻繁，稍後再試。',
+  cards_over_max: '補完會超過卡片上限，請少補一點。',
   invalid_invite: '邀請碼不正確。',
   invite_used: '這個邀請已經被使用過了。',
   invite_expired: '這個邀請已過期（只有 24 小時），請邀請人再產生一個。',
@@ -295,9 +296,10 @@ export function createGroupApi(invoke) {
     allowOthers: (room, key, allow) => act('group_allow_others', { room, key, allow }),
     confirmDecide: (room, id, approve) => act('group_confirm_decide', { room, id, approve }),
     confirmList: room => act('group_confirm_list', { room }),
+    noteList: room => act('group_note_list', { room }),
+    cardGrant: body => act('group_card_grant', body),
   }
 }
-// ---------- 複製到剪貼簿（WebView 的剪貼簿 API 不一定能用，退回選取＋複製指令） ----------
 export async function copyText(text) {
   try {
     if (globalThis.navigator?.clipboard?.writeText) { await globalThis.navigator.clipboard.writeText(text); return }
