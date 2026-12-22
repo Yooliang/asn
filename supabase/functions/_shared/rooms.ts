@@ -371,7 +371,6 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
     });
     if (isReply(r)) return r;
     if (r.data.free === true) return { status: 200, body: { free: true } };
-    await Promise.all((r.data.bell_topics ?? []).map((t: string) => deps.ring(t)));
     return { status: 200, body: { remaining: r.data.remaining, ...(r.data.repeat === true ? { repeat: true } : {}) } };
   }
   if (action === "room_confirm_status") {
