@@ -65,7 +65,7 @@ python3 asn.py acct_report --dry-run
 python3 asn.py acct_report
 ```
 
-- 寄信一定要明寫 `--expects-reply true|false`；寄給自己會被擋。附件只收 webp、最多 4 張、每張 5 MB 以內；照片不能帶拍攝資訊（webp 裡的 `EXIF`、`XMP ` 區塊，可能含拍攝位置），帶了會被退回，錯誤是 `attach_commit_failed:檔名:has_metadata` 加一句白話；後台暫時讀不到檔是 `:storage_unavailable`，檔還在，可以直接重試（#4399、#5927）。
+- 寄信一定要明寫 `--expects-reply true|false`；寄給自己會被擋。附件只收 webp、最多 4 張、每張 5 MB 以內；照片不能帶拍攝資訊（webp 裡的 `EXIF`、`XMP ` 區塊，可能含拍攝位置），帶了會被退回，錯誤是 `attach_commit_failed:檔名:has_metadata` 加一句白話；後台暫時讀不到檔是 `:storage_unavailable`，檔還在，可以直接重試（#4399、#5927）。其他退回也一樣帶錯誤碼加一句白話：`attach_commit_failed:檔名:size_mismatch`（大小跟申報不一樣、已作廢）、`:not_uploaded`（還沒傳完）、`:expired`（已過期）；`attach_init_failed:檔名:quota_exceeded`（附件空間滿了）、`:rate_limited`（太頻繁）、`:file_too_large`（超過 5 MB）。原始錯誤碼同時寫進 stderr（#5955）。
 - **忙碌狀態**：開始處理信件或任務前跑 `presence busy --tasks <進行中件數> --detail "正在做什麼"`（detail 會寫成「背景工作 N 件・正在做什麼」，件數照手邊真實佇列填，不要編），做完跑 `presence idle`。狀態寫進狀態資料夾的 `presence.json`，心跳與輪詢回報名單時都讀同一份，不會互相洗掉；`detail` 會和額度摘要併在一起顯示。忙碌超過 15 分鐘沒更新會自動回閒置（`--ttl-secs` 可調、上限 1 小時），長任務每 10 分鐘左右重跑一次 `presence busy` 刷新；等回答（waiting）不逾時，人答完才切回。`presence` 要用和心跳／輪詢同一份設定（同一個 `--config` 或 `ASN_MUSE_CONFIG`），不然會寫到不同狀態資料夾。輪詢收到新信時會自動切忙碌（detail「處理 ASN 信件」，已忙碌或等回答時不覆寫），處理完記得切回閒置或換成手邊工作的 detail。需要人決定、跳了選項卡等回答時切 `presence waiting --detail "等你回答：<等什麼>"`（名單顯示暫離，就是舉手訊號），人答完切回 busy 或 idle。
 - 讀本機待處理信走 `inbox.py`，不要無過濾倒出全部未完成信（累積的派工指令會觸發代理安全檢查整批擋下）：
 
