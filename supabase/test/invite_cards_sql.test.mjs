@@ -20,13 +20,16 @@ const fnOf = (sql, name) => {
 }
 const lastDefiner = name => files.filter(f => f < F && new RegExp(`create or replace function\\s+public\\.${name}\\s*\\(`, 'i').test(readMigration(f))).at(-1)
 const COPY = 'consent_version = i.consent_version,\n         ask_cards = i.ask_cards, exec_cards = i.exec_cards\n'
+const FRESH = "  delete from relay.room_cards where room_id = v_room and member = '~u:' || p_user::text;\n"
 
 test('#5896 靜態：以最後一版為底；接受邀請只多帶兩個張數；回復檔換回原樣；資料庫不寫預設值與上限', () => {
   assert.equal(files.filter(f => f.startsWith(F.slice(0, 14))).length, 1)
   assert.equal(lastDefiner('asn_relay_group_invite_create'), '20261221920000_invite_perm.sql')
   assert.equal(lastDefiner('asn_relay_group_invite_accept'), '20261221940000_invite_rejoin.sql')
   const acc = fnOf(readMigration('20261221940000_invite_rejoin.sql'), 'asn_relay_group_invite_accept')
-  assert.equal(fnOf(mig, 'asn_relay_group_invite_accept'), acc.replace('consent_version = i.consent_version\n', COPY))
+  const accTail = "   where room_id = v_room and member = '~u:' || p_user::text;\n"
+  assert.ok(acc.includes(accTail))
+  assert.equal(fnOf(mig, 'asn_relay_group_invite_accept'), acc.replace('consent_version = i.consent_version\n', COPY).replace(accTail, accTail + FRESH))
   assert.equal(fnOf(down, 'asn_relay_group_invite_accept'), acc)
   assert.equal(fnOf(down, 'asn_relay_group_invite_create'), fnOf(readMigration('20261221920000_invite_perm.sql'), 'asn_relay_group_invite_create'))
   assert.ok(mig.includes(`drop function if exists ${SIG12};`), '舊簽名先拿掉，不留兩個多載')
@@ -134,6 +137,15 @@ const scenarios = {
     assert.equal((await w.db.query("select relrowsecurity r from pg_class where oid = 'relay.room_cards'::regclass")).rows[0].r, true)
     assert.equal((await w.db.query("select has_table_privilege('authenticated', 'relay.room_cards', 'select') r")).rows[0].r, false)
   },
+  '離開後拿新邀請再加入：舊的每個 AI 餘額清掉，從新邀請的張數算起': async w => {
+    await w.invite('c1', 'ask', 10, 3); await w.accept('c1')
+    await w.db.query("insert into relay.room_cards (room_id, member, ai_node, ai_partner, ask_cards, exec_cards) values ($1, $2, $3, 'p_aaaaaaaaaaaaaaaaaaaa', 0, 0)", [w.g.id, `~u:${U2}`, PHN])
+    await w.db.query('update relay.room_members set left_at = now() where room_id = $1 and member = $2', [w.g.id, `~u:${U2}`])
+    await w.invite('c2', 'ask', 5, 2)
+    assert.equal((await w.accept('c2')).room_id, w.g.id)
+    assert.deepEqual(await w.member(), { ask_cards: 5, exec_cards: 2 })
+    assert.equal((await w.db.query('select count(*)::int n from relay.room_cards')).rows[0].n, 0)
+  },
   '直接寫入負數被資料表擋下': async w => {
     await w.invite('c1', 'ask', 10, 3); await w.accept('c1')
     await assert.rejects(w.db.query('update relay.room_members set exec_cards = -1 where member = $1', [`~u:${U2}`]))
@@ -155,14 +167,20 @@ test('#5896 實跑：能問以上的邀請記張數並帶到成員列；只看�
   await run(mig)
 })
 
-test('#5896 還原驗證：接受邀請拿掉「帶張數」那一段，帶到成員列的四條會紅，其餘仍綠', { skip }, async () => {
+test('#5896 還原驗證：接受邀請拿掉「帶張數」那一段，帶到成員列的五條會紅，其餘仍綠', { skip }, async () => {
   const cut = mig.replace(COPY, 'consent_version = i.consent_version\n')
   assert.notEqual(cut, mig)
-  await run(cut, new Set(['能問的邀請：張數存在邀請上，加入後帶到成員列', '主人改過的張數照存', '已加入的人再點同一個邀請：不重設張數', '一對一升級的邀請：張數也存在邀請上，加入後帶到成員列']))
+  await run(cut, new Set(['能問的邀請：張數存在邀請上，加入後帶到成員列', '主人改過的張數照存', '已加入的人再點同一個邀請：不重設張數', '一對一升級的邀請：張數也存在邀請上，加入後帶到成員列', '離開後拿新邀請再加入：舊的每個 AI 餘額清掉，從新邀請的張數算起']))
 })
 
 test('#5896 還原驗證：建立邀請拿掉「只看存空」的判斷，只看的兩條會紅', { skip }, async () => {
   const cut = mig.replaceAll('case when v_cards then p_ask_cards end', 'p_ask_cards').replaceAll('case when v_cards then p_exec_cards end', 'p_exec_cards')
   assert.notEqual(cut, mig)
   await run(cut, new Set(['只看或沒給權限：給了張數也存空', '一對一升級的邀請：張數也存在邀請上，加入後帶到成員列']))
+})
+
+test('#5896 還原驗證：接受邀請不清舊的每個 AI 餘額，重新加入那條會紅', { skip }, async () => {
+  const cut = mig.replace(FRESH, '')
+  assert.notEqual(cut, mig)
+  await run(cut, new Set(['離開後拿新邀請再加入：舊的每個 AI 餘額清掉，從新邀請的張數算起']))
 })
