@@ -1,9 +1,9 @@
-import { INVITE_INPUT_HINT, INVITE_NOTE, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX, aiRowInfo } from './groups.mjs'
+import { INVITE_INPUT_HINT, INVITE_MENU_LABEL, INVITE_NOTE, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX, aiRowInfo } from './groups.mjs'
 import { AsnActions, AsnButton, AsnHelp, AsnNote, AsnStatus } from '../core/ui-kit.mjs'
 import { AsnDialog } from '../core/dialog.mjs'
 
 const { computed, ref, watch, nextTick } = Vue
-const TITLE = { create: '建立群組', invite: '邀請別人加入', join: '加入群組', manage: '成員與設定' }
+const TITLE = { create: '建立群組', invite: INVITE_MENU_LABEL, join: '加入群組', manage: '成員與設定' }
 
 export const GroupSheet = {
   name: 'GroupSheet',
