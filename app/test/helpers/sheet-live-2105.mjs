@@ -114,3 +114,8 @@ export const sheetLive = (pg, html, want) => {
     return !from.startsWith('\0') && resolveHref(from, a.href ?? '') === want && /(?:^|[ \t\n\f\r])stylesheet(?:[ \t\n\f\r]|$)/i.test(a.rel ?? '') && !/(?:^|[ \t\n\f\r])alternate(?:[ \t\n\f\r]|$)/i.test(a.rel ?? '') && !('disabled' in a) && !('integrity' in a) && (a.type === undefined || /^[ \t\n\f\r]*(?:text\/css)?[ \t\n\f\r]*$/i.test(a.type)) && (a.media === undefined || /^[ \t\n\f\r]*$/.test(a.media) || a.media.split(',').some(rawQ => { const q = rawQ.replace(/^[ \t\n\f\r]+|[ \t\n\f\r]+$/g, '').toLowerCase(); const t = /^(only|not)?[ \t\n\f\r]*([a-z-]+)$/.exec(q); return t ? (t[1] === 'not' ? t[2] !== 'screen' && t[2] !== 'all' : t[2] === 'all' || t[2] === 'screen') : false }))
   })
 }
+
+export const makeReferencesSheet = (decodeRefs, stripHtmlComments, decodePct, sheetName, want) => {
+  const pattern = new RegExp(sheetName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
+  return (page, html) => [html, stripHtmlComments(html, s => s)].some(h => pattern.test(decodeRefs(h).replace(/\\/g, '/').replace(/['"`+$\s{}]/g, ''))) || sheetLive(page, decodePct(html).replace(/\smedia\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/\sdisabled(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*))?(?=[\s/>])/gi, ''), want)
+}
