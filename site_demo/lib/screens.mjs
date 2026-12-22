@@ -108,9 +108,8 @@ export const DEMO = Object.freeze(shot({ ...DESK, me: { ...DESK.me, session: nul
 
 export const SCREENS = Object.freeze([
   { id: 'd-list', title: '清單', states: [
-    // 每一格只表達一件事：沒有夥伴的四格（引導卡）與有夥伴的三格不混在一起。有夥伴的都給這台電腦自己的夥伴，才不會跑出引導卡
     shot(DESK, 'partners', SAY.partners, { partnerTab: true, chatMsgs: true }, [...CHAT, ...narrow({ click: '.m-back' }, { wait: '.buddy' })]),
-    shot(DESK, 'unread', SAY.unread, { munread: true }, [{ click: '.ttab-partners, .m-tabs [data-tab="list"]' }, { wait: '.list .g-head', text: '未讀' }], WITH_PARTNERS),
+    shot(DESK, 'unread', SAY.unread, { munread: true }, [{ click: '.ttab-partners, .m-tabs [data-tab="list"]' }, ...wide({ wait: '.list .g-head', text: '未讀' }), ...narrow({ wait: '.list .g-head .unread' })], WITH_PARTNERS),
     shot(DESK, 'none-blank', SAY.noneBlank, { guideKind: 'blank' }, [{ wait: '.ng-card' }], NO_PARTNERS),
     shot(DESK, 'none-partial', SAY.nonePartial, { guideKind: 'partial' }, [{ wait: '.ng-card' }], NO_PARTNERS),
     shot(DESK, 'none-ready', SAY.noneReady, { guideKind: 'ready' }, [{ wait: '.ng-card' }], NO_PARTNERS),
