@@ -3,7 +3,7 @@ use crate::bridge::known::KnownEntry;
 use crate::partner::id::PartnerId;
 use std::collections::HashSet;
 
-pub(super) const ARCHIVE_WAIT_MS: u64 = 45_000;
+pub(super) const ARCHIVE_WAIT_MS: u64 = 25_000;
 const ARCHIVE_POLL_MS: u64 = 1_000;
 
 pub(super) const ARCHIVE_TIMED_OUT: &str = "auto-resume 封存名單在時限內沒查到，照存檔接回";

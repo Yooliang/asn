@@ -6,9 +6,9 @@
 use super::*;
 use crate::bridge::known;
 
+/// 向後台查封存名單的間隔（手機、別台電腦封存要等到下一輪才同步過來）。
+/// 名單回報（roster）與夥伴對照（partner_sync）的回應都不帶封存資料，只有 list 有，所以另外查；不改後台的前提下拉長到 10 分鐘，本機封存另會立即重查
 const REFRESH_MS: u64 = 600_000;
-const FIRST_RETRY_MS: u64 = 10_000;
-const FIRST_RETRY_WINDOW_MS: u64 = 60_000;
 
 impl Core {
     pub async fn archive_tick(&mut self, now: u64) {
@@ -33,7 +33,7 @@ impl Core {
         );
         ids.extend(self.known.archived_ids());
         if ids.is_empty() {
-            self.archive_done();
+            known::note_archive_checked();
             return;
         }
         match self.relay.list().await {
@@ -45,12 +45,10 @@ impl Core {
                     self.known.note_archived_workers(workers);
                     self.save_known_now(now);
                 }
-                self.archive_done();
+                known::note_archive_checked();
             }
             Err(e) => {
-                if !self.archive_seen && now.saturating_sub(self.started_at) < FIRST_RETRY_WINDOW_MS {
-                    self.archive_next_at = now + FIRST_RETRY_MS;
-                }
+                known::note_archive_checked();
                 if !self.archive_warned {
                     self.log.line(&format!(
                         "archive list failed: {e} (will keep trying quietly)"
@@ -83,11 +81,6 @@ impl Core {
             }
         }
         self.save_known_now(now);
-    }
-
-    fn archive_done(&mut self) {
-        self.archive_seen = true;
-        known::note_archive_checked();
     }
 
     fn save_known_now(&mut self, now: u64) {

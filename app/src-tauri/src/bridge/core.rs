@@ -552,7 +552,6 @@ pub struct Core {
     mux_pending_at: u64,
     archive_next_at: u64,
     archive_warned: bool,
-    archive_seen: bool,
     just_closed: super::known::JustClosed,
     wait_fields_warned: bool,
     known: super::known::Known,
