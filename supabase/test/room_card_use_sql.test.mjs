@@ -97,24 +97,21 @@ async function world(sql = mig) {
 }
 
 const scenarios = {
-  '邀請人的 AI 從邀請給的張數扣：少一張、回剩幾張、記一筆、群組留一行小字': async w => {
+  '邀請人的 AI 從邀請給的張數扣：少一張、回剩幾張、記一筆；群組不留小字、不敲門鈴': async w => {
     const s = await w.say(INVITEE, '首頁主視覺是哪一張？')
+    const before = await w.lastLine()
     const r = await w.use(s, 'ask')
-    assert.equal(r.remaining, 1, JSON.stringify(r))
-    assert.ok(Array.isArray(r.bell_topics))
+    assert.deepEqual(r, { remaining: 1 })
     assert.deepEqual(await w.cards(), [1, 1])
     assert.deepEqual(await w.cards(PID2), [2, 1], '別的 AI 不受影響')
     assert.deepEqual(await w.log(), [{ room_id: w.g.id, card: 'ask', action: 'use', amount: 1, remaining: 1, seq: Number(s), actor: AI, ai_node: W1, ai_partner: PID, actor_user: U1 }])
-    const line = await w.lastLine()
-    assert.equal(line.from_kind, 'system')
-    assert.match(line.body, /^網站夥伴 用了 .+ 1 張詢問卡。$/)
-    assert.doesNotMatch(line.body, /剩/)
+    assert.deepEqual(await w.lastLine(), before, '扣卡紀錄只給 AI 看，群組畫面上不多一行')
   },
   '執行卡分開算': async w => {
     const s = await w.say(INVITEE, '首頁主視覺換成春天那張吧。')
     assert.equal((await w.use(s, 'exec')).remaining, 0)
     assert.deepEqual(await w.cards(), [2, 0])
-    assert.match((await w.lastLine()).body, /1 張執行卡。$/)
+    assert.equal((await w.log())[0].card, 'exec')
   },
   '用完回 card_empty，不變成負數、不記帳、不留小字；另一個 AI 還有自己的': async w => {
     const a = await w.say(INVITEE, '一'), b = await w.say(INVITEE, '二')
