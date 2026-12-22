@@ -30,12 +30,13 @@ test('#5657 makeReferencesSheet 共用工廠：別的樣式表與 sheet 名的�
   assert.equal(referencesVoiceScreen('pages/list/list.html', '<link rel="stylesheet" media="not all" disabled href="../../parts/other%2ecss">'), false)
 })
 
-test('#5657 已遷一支 spacing 守門走共用工廠建立 referencesVoiceScreen、本地定義不再存在', () => {
-  const migrated = ['token-spacing-voice-screen-2105']
-  assert.equal(migrated.length, 1)
+test('#5657 已遷三支 spacing 守門走共用工廠建立 references 判定、本地定義不再存在', () => {
+  const migrated = ['token-spacing-about-panel-2105', 'token-spacing-ask-box-2105', 'token-spacing-voice-screen-2105']
+  const creationsByName = { 'token-spacing-about-panel-2105': "const referencesAboutPanel = makeReferencesSheet(decodeRefs, stripHtmlComments, decodePct, 'about-panel.css', 'parts/about-panel.css')", 'token-spacing-ask-box-2105': "const referencesAskBox = makeReferencesSheet(decodeRefs, stripHtmlComments, decodePct, 'ask-box.css', 'parts/ask-box.css')", 'token-spacing-voice-screen-2105': "const referencesVoiceScreen = makeReferencesSheet(decodeRefs, stripHtmlComments, decodePct, 'voice-screen.css', 'parts/voice-screen.css')" }
+  assert.equal(migrated.length, 3)
   assert.equal(new Set(migrated).size, migrated.length)
   const users = fs.readdirSync(here).filter(name => /^token-spacing-.*-2105\.test\.mjs$/.test(name) && fs.readFileSync(path.join(here, name), 'utf8').includes('makeReferencesSheet')).map(name => name.replace(/\.test\.mjs$/, '')).sort()
-  assert.deepEqual(users, [...migrated].sort(), '用共用工廠的 spacing 守門恰為登記一支，新增遷移要同步登記')
+  assert.deepEqual(users, [...migrated].sort(), '用共用工廠的 spacing 守門恰為登記三支，新增遷移要同步登記')
   for (const name of migrated) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = splitLines(source)
@@ -44,11 +45,12 @@ test('#5657 已遷一支 spacing 守門走共用工廠建立 referencesVoiceScre
     assert.ok(importLine.match(/\{([^}]+)\}/)[1].split(',').map(s => s.trim()).includes('makeReferencesSheet'), name + ' 匯入清單要有裸名 makeReferencesSheet、不准別名頂替')
     const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
     assert.ok(bannedLine && bannedLine.includes("'makeReferencesSheet'"), name + ' 的 BANNED_NAMES 那行要釘住 makeReferencesSheet')
-    const creations = lines.filter(line => line === "const referencesVoiceScreen = makeReferencesSheet(decodeRefs, stripHtmlComments, decodePct, 'voice-screen.css', 'parts/voice-screen.css')")
-    assert.equal(creations.length, 1, name + ' 的 referencesVoiceScreen 只能由共用工廠建立一次、傳入自家 decodeRefs／stripHtmlComments／decodePct 與 sheet 名／路徑')
+    const creations = lines.filter(line => line === creationsByName[name])
+    assert.equal(creations.length, 1, name + ' 的 references 判定只能由共用工廠建立一次、傳入自家 decodeRefs／stripHtmlComments／decodePct 與 sheet 名／路徑')
     const rest = lines.filter(line => line !== importLine && line !== creations[0]).join('\n')
     assert.ok(!boundNames(lexJs(rest).tokens).has('makeReferencesSheet'), name + ' 不得在匯入行與建立行之外綁定 makeReferencesSheet')
-    assert.ok(!boundNames(lexJs(rest).tokens).has('referencesVoiceScreen'), name + ' 不得在建立行之外綁定 referencesVoiceScreen')
+    const refName = creationsByName[name].match(/^const (\w+) =/)[1]
+    assert.ok(!boundNames(lexJs(rest).tokens).has(refName), name + ' 不得在建立行之外綁定 ' + refName)
   }
 })
 
