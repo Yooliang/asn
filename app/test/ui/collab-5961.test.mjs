@@ -34,6 +34,7 @@ function fakeApi({ list = LIST, fail = {} } = {}) {
   }
   return { api, calls }
 }
+const settle = async m => { for (let i = 0; i < 4; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
 const make = opts => {
   const { api, calls } = fakeApi(opts)
   const logs = []
@@ -92,17 +93,19 @@ test('讀清單：列出用完的人、預設張數；讀不到時畫面講白�
   assert.ok(bad.logs.some(a => String(a.join(' ')).includes('relay down: 502')), '原文寫進 log')
 })
 
-test('改預設張數：夾在 0 到上限之間，不是數字就不動；有改才能存；存的時候送詢問卡、執行卡兩個數字', async () => {
+test('改預設張數：超出範圍、空字、小數、不是數字都不套用並講白話；有改才能存；存的時候送詢問卡、執行卡兩個數字', async () => {
   const { state, flow, calls } = make()
   await flow.load()
-  flow.setDefault('ask', 150)
-  assert.equal(state.ask, CARD_MAX)
-  flow.setDefault('exec', -3)
-  assert.equal(state.exec, 0)
-  flow.setDefault('exec', 'x')
-  assert.equal(state.exec, 0)
-  flow.setDefault('nope', 5)
+  for (const bad of [150, -3, '', '  ', 'x', 2.5]) {
+    assert.equal(flow.setDefault('exec', bad), false, String(bad))
+    assert.equal(state.exec, 3, `${bad} 不套用`)
+    assert.equal(state.defaultError, COLLAB_TEXT.badDefault)
+  }
+  assert.equal(flow.setDefault('nope', 5), false)
   assert.equal(state.nope, undefined)
+  assert.equal(flow.setDefault('ask', CARD_MAX), true)
+  assert.equal(flow.setDefault('exec', '0'), true)
+  assert.equal(state.defaultError, '')
   assert.equal(flow.dirty(), true)
   assert.equal(await flow.saveDefaults(), true)
   assert.deepEqual(calls.at(-1), ['group_card_default_set', { ask: CARD_MAX, exec: 0 }])
@@ -115,6 +118,27 @@ test('改預設張數：夾在 0 到上限之間，不是數字就不動；有�
   assert.ok(bad.state.saveError)
   assert.equal(bad.state.saving, false)
   assert.equal(bad.flow.dirty(), true, '沒存成就還算有改')
+  bad.flow.setDefault('ask', 8)
+  assert.equal(bad.state.saveError, '', '再改就清掉上次存檔失敗的字')
+})
+
+test('讀不到主人預設（舊後台沒帶 defaults）：不給改、講白話，不是一顆說不出原因的灰鈕', async () => {
+  const { state, flow } = make({ list: { rows: LIST.rows } })
+  await flow.load()
+  assert.equal(state.saved, null)
+  const { api } = fakeApi({ list: { rows: [] } })
+  const m = mountComponent(AsnCollabPanel, { api })
+  try {
+    await settle(m)
+    assert.ok(m.container.textContent.includes(COLLAB_TEXT.noDefaults))
+    assert.equal(m.findAll('input[type=number]').length, 0)
+  } finally { m.unmount() }
+})
+
+test('讀清單失敗、後台只回一般錯誤時，畫面說讀不到協作的資料', async () => {
+  const { state, flow } = make({ fail: { group_card_empty_list: new Error('boom') } })
+  await flow.load()
+  assert.equal(state.error, COLLAB_TEXT.readFailed)
 })
 
 test('找人補卡：空字不查；太長不查、講白話；查到的人一張卡一列，帶著目前張數', async () => {
@@ -159,7 +183,6 @@ test('補卡：沒有同在的群組補不了；張數不對講白話；補好�
   assert.equal(over.state.grant.busy, false)
 })
 
-const settle = async m => { for (let i = 0; i < 4; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
 
 test('協作頁畫面：預設張數、用完的人；沒人用完時講一句；沒有同在群組的列，補卡鈕變灰並說明', async () => {
   const { api } = fakeApi()
@@ -203,4 +226,99 @@ test('協作頁畫面：按補卡在清單下方展開補卡欄，展開時別�
     assert.ok(!page().includes('幫 王小姐 補卡'))
     assert.ok(!page().includes('王小姐 · 問「財務」'))
   } finally { m.unmount() }
+})
+
+test('補卡張數：主人預設是 0 時先帶 1；換卡種跟著換成那一種的預設；張數錯誤的字說 1 到上限', async () => {
+  const { state, flow } = make({ list: { ...LIST, defaults: { ask: 5, exec: 0 } } })
+  await flow.load()
+  flow.openGrant(state.rows[0])
+  assert.equal(state.grant.kind, 'exec')
+  assert.equal(state.grant.count, 1)
+  flow.setGrant('kind', 'ask')
+  assert.equal(state.grant.count, 5)
+  flow.setGrant('count', '')
+  assert.equal(await flow.submitGrant(), false)
+  assert.equal(state.grant.error, COLLAB_TEXT.badCount)
+  assert.ok(COLLAB_TEXT.badCount.includes(`1 到 ${CARD_MAX}`))
+})
+
+test('補卡成功：講補了誰幾張；重讀清單失敗不蓋掉整頁，另講一句；沒存的預設改動不被重讀蓋掉', async () => {
+  const { api, calls } = fakeApi()
+  const act = api.act
+  let failList = false
+  api.act = async (a, b) => { if (failList && a === 'group_card_empty_list') { calls.push([a, b]); throw new Error('boom') } return act(a, b) }
+  const logs = []
+  const state = newCollabState()
+  const flow = createCollab({ state, api, now: () => NOW, log: (...a) => logs.push(a) })
+  await flow.load()
+  flow.setDefault('ask', 20)
+  flow.openGrant(state.rows[0])
+  flow.setGrant('count', 2)
+  assert.equal(await flow.submitGrant(), true)
+  assert.equal(state.grantMsg, '幫 王小姐 對「財務」補了執行卡 2 張。')
+  assert.equal(state.ask, 20, '沒存的改動還在')
+  assert.equal(flow.dirty(), true)
+  failList = true
+  flow.openGrant(state.rows[0])
+  assert.equal(state.grantMsg, '')
+  state.rows[0].room = 'g1'
+  assert.equal(await flow.submitGrant(), true)
+  assert.equal(state.error, '', '補卡成功後重讀失敗，不把整頁換成讀取錯誤')
+  assert.equal(state.listError, COLLAB_TEXT.refreshFailed)
+  assert.ok(state.grantMsg)
+})
+
+test('找人補卡：慢回來的舊搜尋不蓋掉新搜尋；搜尋失敗或字太長清掉舊結果', async () => {
+  const state = newCollabState()
+  const waits = []
+  const api = { act: (a, b) => new Promise(r => waits.push({ q: b.q, r })) }
+  const flow = createCollab({ state, api, log: () => {} })
+  const old = flow.find('王')
+  const cur = flow.find('林')
+  waits[1].r(FOUND)
+  await cur
+  waits[0].r({ people: [{ member: U1, name: '王小姐', cards: [{ ai_name: '財務', partner_id: P1, ask: 1, exec: 1, room: 'g1' }] }] })
+  await old
+  assert.deepEqual(state.found.map(r => r.name), ['林經理'])
+  assert.equal(state.finding, false)
+  await flow.find('字'.repeat(CARD_FIND_MAX + 1))
+  assert.equal(state.found, null)
+  const bad = make({ fail: { group_card_find: new Error('forbidden') } })
+  await bad.flow.find('林')
+  assert.equal(bad.state.found, null)
+  assert.ok(bad.state.findError)
+})
+
+test('協作頁畫面：清單空的時候搜尋失敗，只講搜尋失敗，不同時說「沒有人用完」', async () => {
+  const { api } = fakeApi({ list: { defaults: { ask: 10, exec: 3 }, rows: [] }, fail: { group_card_find: new Error('forbidden') } })
+  const m = mountComponent(AsnCollabPanel, { api })
+  try {
+    await settle(m)
+    await m.trigger(m.find('input[type=search]'), 'change', { value: '林' })
+    await settle(m)
+    assert.ok(!m.container.textContent.includes(COLLAB_TEXT.noneEmpty))
+  } finally { m.unmount() }
+})
+
+test('協作頁畫面：預設張數打錯字，框裡改回原本的值並講白話', async () => {
+  const { api } = fakeApi()
+  const m = mountComponent(AsnCollabPanel, { api })
+  try {
+    await settle(m)
+    const exec = m.findAll('input[type=number]')[1]
+    await m.trigger(exec, 'change', { value: '150' })
+    await settle(m)
+    assert.equal(exec.value, '3')
+    assert.ok(m.container.textContent.includes(COLLAB_TEXT.badDefault))
+    await m.trigger(exec, 'change', { value: '-1' })
+    await settle(m)
+    assert.equal(exec.value, '3', '連續打錯第二次，框裡也改回原本的值')
+  } finally { m.unmount() }
+})
+
+test('張數上限與搜尋字數上限跟後台同一個數字', async () => {
+  const fs = await import('node:fs')
+  const edge = f => fs.readFileSync(new URL(`../../../supabase/functions/_shared/${f}`, import.meta.url), 'utf8')
+  assert.equal(Number(/export const CARDS_MAX = (\d+);/.exec(edge('card_quota.ts'))?.[1]), CARD_MAX)
+  assert.equal(Number(/export const CARD_FIND_MAX = (\d+);/.exec(edge('groups.ts'))?.[1]), CARD_FIND_MAX)
 })

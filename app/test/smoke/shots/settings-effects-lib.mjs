@@ -350,7 +350,7 @@ export const describeChange = c => {
 }
 
 export const EFFECT_SHARD_CATS = [
-  ['accounts', 'launch', 'window', 'usage'],
+  ['accounts', 'launch', 'window', 'usage', 'collab'],
   ['me', 'advanced', 'look', 'notices'],
   ['devices', 'about', 'notify', 'update'],
 ]

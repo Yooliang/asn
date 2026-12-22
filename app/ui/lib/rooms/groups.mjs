@@ -65,6 +65,7 @@ function badMemberText(key, choices) {
   const twin = hit?.device && choices.some(c => c?.key !== key && c?.label === hit.label)
   return `「${name}」${twin ? `（${oneLine(hit.device, GROUP_NAME_MAX)}）` : ''}不在你的名單裡，帶不進來。`
 }
+export const GROUP_FAIL_TEXT = '群組操作失敗，晚點再試。'
 export function groupErrorText(raw, choices = []) {
   const s = msgOf(raw)
   const bad = BAD_MEMBER_AT.exec(s)
@@ -74,12 +75,10 @@ export function groupErrorText(raw, choices = []) {
   if (isOffline(s)) return `${OFFLINE_TEXT}。`
   const h = /HTTP (\d{3})/.exec(s)
   if (h && HTTP_STATUS[h[1]]) return ERR[HTTP_STATUS[h[1]]]
-  // Rust 端自己整理的中文格式錯誤（沒有代碼、沒有 HTTP）可以直接給人看
   if (hasCjk(s) && !/HTTP|_/.test(s) && s.length <= 60) return s
-  return '群組操作失敗，晚點再試。'
+  return GROUP_FAIL_TEXT
 }
 
-// ---------- 可帶進群組的夥伴（只限自己名下的 AI 視窗） ----------
 const SEP = '~'
 export const windowKeyOf = f => (f && typeof f.node === 'string' && f.node && typeof f.agent === 'string' && f.agent && !f.node.includes(SEP) && !f.agent.includes(SEP) ? `${f.node}${SEP}${f.agent}` : '')
 export function aiChoices(friends) {

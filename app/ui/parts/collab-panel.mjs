@@ -21,17 +21,21 @@ export const AsnCollabPanel = {
       <section class="set-card collab-defaults" :aria-label="T.defaultsTitle">
         <header class="vendor-h"><b>{{ T.defaultsTitle }}</b></header>
         <small>{{ T.defaultsNote }}</small>
-        <label class="launch-max" v-for="k in kinds" :key="k.value">{{ k.label }}
-          <input class="set-input" type="number" min="0" :max="MAX" :value="state[k.value]" :disabled="state.saving" @change="flow.setDefault(k.value, $event.target.value)">
-          張
-        </label>
-        <asn-note>{{ T.defaultsAfter }}</asn-note>
-        <div class="upd-row">
-          <asn-button level="primary" :disabled="state.saving || !flow.dirty()" @click="flow.saveDefaults()">{{ T.save }}</asn-button>
-          <asn-status v-if="state.saving" kind="busy"></asn-status>
-          <asn-status v-else-if="state.saveError" kind="fail" :text="state.saveError"></asn-status>
-          <asn-status v-else-if="state.saveMsg" kind="ok" :text="state.saveMsg"></asn-status>
-        </div>
+        <asn-note v-if="state.saved === null">{{ T.noDefaults }}</asn-note>
+        <template v-else>
+          <label class="launch-max" v-for="k in kinds" :key="k.value">{{ k.label }}
+            <input class="set-input" type="number" min="0" :max="MAX" :value="state[k.value]" :disabled="state.saving" @change="flow.setDefault(k.value, $event.target.value) || ($event.target.value = state[k.value])">
+            張
+          </label>
+          <asn-status v-if="state.defaultError" kind="fail" :text="state.defaultError"></asn-status>
+          <asn-note>{{ T.defaultsAfter }}</asn-note>
+          <div class="upd-row">
+            <asn-button level="primary" :disabled="state.saving || !flow.dirty()" @click="flow.saveDefaults()">{{ T.save }}</asn-button>
+            <asn-status v-if="state.saving" kind="busy"></asn-status>
+            <asn-status v-else-if="state.saveError" kind="fail" :text="state.saveError"></asn-status>
+            <asn-status v-else-if="state.saveMsg" kind="ok" :text="state.saveMsg"></asn-status>
+          </div>
+        </template>
       </section>
       <section class="set-card collab-need" :aria-label="T.emptyTitle">
         <header class="vendor-h"><b>{{ T.emptyTitle }}</b></header>
@@ -47,8 +51,10 @@ export const AsnCollabPanel = {
           </li>
         </ul>
         <asn-status v-else-if="state.q.trim() && state.found !== null" kind="empty" :text="T.findNone"></asn-status>
-        <asn-status v-else kind="empty" :text="T.noneEmpty"></asn-status>
+        <asn-status v-else-if="!state.findError" kind="empty" :text="T.noneEmpty"></asn-status>
         <asn-note v-if="list.some(r => !r.room)">{{ T.noRoom }}</asn-note>
+        <asn-status v-if="state.grantMsg" kind="ok" :text="state.grantMsg"></asn-status>
+        <asn-status v-if="state.listError" kind="fail" :text="state.listError"></asn-status>
       </section>
       <section v-if="state.grant" class="set-card collab-grant" :aria-label="T.grantTitle(state.grant.row.name)">
         <header class="vendor-h"><b>{{ T.grantTitle(state.grant.row.name) }}</b> <small>{{ T.grantAi(state.grant.row.ai) }}</small></header>

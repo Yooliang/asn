@@ -1,7 +1,7 @@
 import { msgOf } from '../notice/plain-errors.mjs'
 import { makeGroupActApi } from '../core/tauri.mjs'
 import { agoText } from '../account/cloud-invite.mjs'
-import { groupErrorText } from './groups.mjs'
+import { GROUP_FAIL_TEXT, groupErrorText } from './groups.mjs'
 
 export const CARD_MAX = 99
 export const CARD_FIND_MAX = 40
@@ -24,15 +24,19 @@ export const COLLAB_TEXT = Object.freeze({
   grantAi: ai => `對「${ai}」`,
   grantKind: '補哪一種卡',
   grantCount: '張數',
-  grantOk: '補好了。',
+  grantOk: (name, ai, kind, n) => `幫 ${name} 對「${ai}」補了${KIND_LABEL[kind] ?? ''} ${n} 張。`,
   grantCancel: '取消',
   grantSubmit: '補卡',
   noRoom: '你們現在沒有同在一個有這個 AI 的群組，補不了。',
   readFailed: '讀不到協作的資料，請稍後再試。',
+  refreshFailed: '補好了，但清單沒能重新整理，晚點再回來看。',
+  noDefaults: '目前讀不到你的預設額度，晚點再試；別人第一次問你的 AI 時，先用詢問卡 10 張、執行卡 3 張。',
   overMax: `補完會超過上限 ${CARD_MAX} 張，請少補一點。`,
-  badCount: `張數要是 0 到 ${CARD_MAX} 的整數。`,
+  badDefault: `預設張數要是 0 到 ${CARD_MAX} 的整數，這次的改動沒有套用。`,
+  badCount: `補卡張數要是 1 到 ${CARD_MAX} 的整數。`,
 })
 
+const KIND_LABEL = { ask: '詢問卡', exec: '執行卡' }
 const KIND_TEXT = { ask: COLLAB_TEXT.ask, exec: COLLAB_TEXT.exec }
 const count = v => (Number.isInteger(v) && v >= 0 && v <= CARD_MAX ? v : null)
 
@@ -64,25 +68,34 @@ export function grantErrorText(raw) {
 }
 
 export const newCollabState = () => ({
-  loaded: false, error: '',
-  ask: null, exec: null, saved: null, saving: false, saveMsg: '', saveError: '',
+  loaded: false, error: '', listError: '',
+  ask: null, exec: null, saved: null, saving: false, saveMsg: '', saveError: '', defaultError: '',
   rows: [],
   q: '', found: null, finding: false, findError: '',
-  grant: null,
+  grant: null, grantMsg: '',
 })
 
+const grantDefault = (state, kind) => Math.max(1, count(state.saved?.[kind]) ?? 1)
+
 export function createCollab({ state, api = makeGroupActApi(), now = () => Date.now(), log = console.info }) {
-  async function load() {
-    state.error = ''
+  let findSeq = 0
+
+  async function load({ refresh = false } = {}) {
+    if (!refresh) state.error = ''
+    state.listError = ''
     try {
       const r = await api.act('group_card_empty_list', {})
       state.rows = (Array.isArray(r?.rows) ? r.rows : []).map(x => emptyRowView(x, now()))
       const d = r?.defaults ?? {}
-      state.ask = count(d.ask); state.exec = count(d.exec)
-      state.saved = state.ask === null || state.exec === null ? null : { ask: state.ask, exec: state.exec }
+      const ask = count(d.ask), exec = count(d.exec)
+      const keep = dirty()
+      state.saved = ask === null || exec === null ? null : { ask, exec }
+      if (!keep) { state.ask = ask; state.exec = exec }
     } catch (e) {
       log('[ASN] 讀不到協作清單', msgOf(e))
-      state.error = groupErrorText(e) || COLLAB_TEXT.readFailed
+      const t = groupErrorText(e)
+      if (refresh && state.loaded) state.listError = COLLAB_TEXT.refreshFailed
+      else state.error = t === GROUP_FAIL_TEXT ? COLLAB_TEXT.readFailed : t
     }
     state.loaded = true
   }
@@ -90,10 +103,15 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
   const dirty = () => state.saved !== null && (state.ask !== state.saved.ask || state.exec !== state.saved.exec)
 
   function setDefault(kind, raw) {
-    const n = Math.min(CARD_MAX, Math.max(0, Math.trunc(Number(raw))))
-    if (!Number.isFinite(n) || (kind !== 'ask' && kind !== 'exec')) return
-    state[kind] = n
+    if (kind !== 'ask' && kind !== 'exec') return false
+    const text = String(raw ?? '').trim()
+    const n = Number(text)
     state.saveMsg = ''
+    state.saveError = ''
+    if (!text || count(n) === null) { state.defaultError = COLLAB_TEXT.badDefault; return false }
+    state.defaultError = ''
+    state[kind] = n
+    return true
   }
 
   async function saveDefaults() {
@@ -102,6 +120,7 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
     try {
       const r = await api.act('group_card_default_set', { ask: state.ask, exec: state.exec })
       state.saved = { ask: count(r?.ask) ?? state.ask, exec: count(r?.exec) ?? state.exec }
+      state.ask = state.saved.ask; state.exec = state.saved.exec
       state.saveMsg = COLLAB_TEXT.saved
       return true
     } catch (e) {
@@ -113,41 +132,52 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
     }
   }
 
+  const foundRows = people => people.flatMap(h => (Array.isArray(h?.cards) ? h.cards : []).map(c => {
+    const name = typeof h.name === 'string' && h.name ? h.name : '朋友'
+    const ai = typeof c?.ai_name === 'string' && c.ai_name ? c.ai_name : 'AI'
+    return {
+      key: `${h.member}|${c.partner_id}`,
+      name, ai,
+      initial: [...name][0],
+      line: `${name} · 問「${ai}」`,
+      state: `${COLLAB_TEXT.ask} ${c.ask ?? '-'} 張、${COLLAB_TEXT.exec} ${c.exec ?? '-'} 張`,
+      member: h.member, partner: c.partner_id, room: c.room ?? null,
+      kind: c.exec === 0 && c.ask !== 0 ? 'exec' : 'ask',
+    }
+  }))
+
   async function find(raw) {
     const q = String(raw ?? '').trim()
+    const seq = ++findSeq
     state.q = String(raw ?? '')
     state.findError = ''
-    if (!q) { state.found = null; return }
-    if ([...q].length > CARD_FIND_MAX) { state.findError = groupErrorText('bad_request'); return }
+    state.found = null
+    if (!q) { state.finding = false; return }
+    if ([...q].length > CARD_FIND_MAX) { state.finding = false; state.findError = groupErrorText('bad_request'); return }
     state.finding = true
     try {
       const r = await api.act('group_card_find', { q })
-      state.found = (Array.isArray(r?.people) ? r.people : []).flatMap(h => (Array.isArray(h?.cards) ? h.cards : []).map(c => ({
-        key: `${h.member}|${c.partner_id}`,
-        name: h.name || '朋友', ai: c.ai_name || 'AI',
-        initial: [...(h.name || '朋友')][0],
-        line: `${h.name || '朋友'} · 問「${c.ai_name || 'AI'}」`,
-        state: `${COLLAB_TEXT.ask} ${c.ask ?? '-'} 張、${COLLAB_TEXT.exec} ${c.exec ?? '-'} 張`,
-        member: h.member, partner: c.partner_id, room: c.room ?? null, kind: c.ask === 0 ? 'ask' : (c.exec === 0 ? 'exec' : 'ask'),
-      })))
+      if (seq !== findSeq) return
+      state.found = foundRows(Array.isArray(r?.people) ? r.people : [])
     } catch (e) {
+      if (seq !== findSeq) return
       log('[ASN] 找人補卡失敗', msgOf(e))
       state.findError = groupErrorText(e)
-      state.found = null
     } finally {
-      state.finding = false
+      if (seq === findSeq) state.finding = false
     }
   }
 
   function openGrant(row) {
     if (!row) return
     const kind = row.kind === 'exec' ? 'exec' : 'ask'
-    state.grant = { row, kind, count: count(state[kind]) ?? 1, busy: false, error: '', done: '' }
+    state.grantMsg = ''
+    state.grant = { row, kind, count: grantDefault(state, kind), busy: false, error: '' }
   }
   function setGrant(field, v) {
     if (!state.grant || state.grant.busy) return
-    if (field === 'kind' && (v === 'ask' || v === 'exec')) state.grant.kind = v
-    if (field === 'count') state.grant.count = Number(v)
+    if (field === 'kind' && (v === 'ask' || v === 'exec') && v !== state.grant.kind) { state.grant.kind = v; state.grant.count = grantDefault(state, v) }
+    if (field === 'count') state.grant.count = Number(String(v ?? '').trim() || NaN)
     state.grant.error = ''
   }
   const closeGrant = () => { state.grant = null }
@@ -156,13 +186,14 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
     const g = state.grant
     if (!g || g.busy) return false
     if (!g.row.room) { g.error = COLLAB_TEXT.noRoom; return false }
-    const n = Number(g.count)
+    const n = g.count
     if (!Number.isInteger(n) || n < 1 || n > CARD_MAX) { g.error = COLLAB_TEXT.badCount; return false }
     g.busy = true; g.error = ''
     try {
       await api.act('group_card_grant', { room: g.row.room, member: g.row.member, ai: g.row.partner, kind: g.kind, count: n })
       state.grant = null
-      await load()
+      state.grantMsg = COLLAB_TEXT.grantOk(g.row.name, g.row.ai, g.kind, n)
+      await load({ refresh: true })
       if (state.q.trim()) await find(state.q)
       return true
     } catch (e) {
@@ -170,7 +201,7 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
       g.error = grantErrorText(e)
       return false
     } finally {
-      if (state.grant) state.grant.busy = false
+      g.busy = false
     }
   }
 
