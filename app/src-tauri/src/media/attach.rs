@@ -319,7 +319,8 @@ pub fn explain(e: &str) -> String {
         .or_else(|| pick("rate_limited", "傳得太頻繁了，請稍後再試"))
         .or_else(|| if e.contains("HTTP 404") && (e.starts_with("attach_") ) { Some("這個 ASN 服務還不支援傳照片".to_string()) } else { None })
         .or_else(|| pick("not_uploaded", "照片還沒傳完，請再試一次"))
-        .or_else(|| pick("has_metadata", "照片帶著拍攝資訊（可能含拍攝位置），ASN 不收；請重新選圖，ASN 會自動去掉"))
+        .or_else(|| pick("has_metadata", "這張照片帶著拍攝資訊（可能含拍攝位置），沒有寄出；請換一張照片再傳"))
+        .or_else(|| pick("storage_unavailable", "ASN 暫時讀不到這個附件，請再試一次"))
         .unwrap_or_else(|| e.to_string())
 }
 

@@ -6,6 +6,10 @@ const EXIF_GPS =
   "UklGRugAAABXRUJQVlA4WAoAAAAIAAAADwAADwAAVlA4ICwAAADwAQCdASoQABAAAoBCJaACdLoB+AAF9AAA/ccf+QXq3zbdv/iGej1LgAAAAEVYSUaWAAAATU0AKgAAAAgAAgEPAAIAAAAJAAAAJoglAAQAAAABAAAAMAAAAABBU04tdGVzdAAAAAQAAQACAAAAAk4AAAAAAgAFAAAAAwAAAGYAAwACAAAAAkUAAAAABAAFAAAAAwAAAH4AAAAAAAAAGQAAAAEAAAACAAAAAQAAAAAAAAABAAAAeQAAAAEAAAAhAAAAAQAAAAAAAAAB";
 const XMP_GPS =
   "UklGRkQBAABXRUJQVlA4WAoAAAAEAAAADwAADwAAVlA4ICwAAADwAQCdASoQABAAAoBCJaACdLoB+AAF9AAA/ccf+QXq3zbdv/iGej1LgAAAAFhNUCDxAAAAPHg6eG1wbWV0YSB4bWxuczp4PSJhZG9iZTpuczptZXRhLyI+PHJkZjpSREYgeG1sbnM6cmRmPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5LzAyLzIyLXJkZi1zeW50YXgtbnMjIj48cmRmOkRlc2NyaXB0aW9uIHhtbG5zOmV4aWY9Imh0dHA6Ly9ucy5hZG9iZS5jb20vZXhpZi8xLjAvIiBleGlmOkdQU0xhdGl0dWRlPSIyNSwyLjBOIiBleGlmOkdQU0xvbmdpdHVkZT0iMTIxLDMzLjBFIi8+PC9yZGY6UkRGPjwveDp4bXBtZXRhPgA=";
+const JPEG_GPS =
+  "/9j/4AAQSkZJRgABAQAAAQABAAD/4QCIRXhpZgAATU0AKgAAAAgAAYglAAQAAAABAAAAGgAAAAAABAABAAIAAAACTgAAAAACAAUAAAADAAAAUAADAAIAAAACRQAAAAAEAAUAAAADAAAAaAAAAAAAAAAZAAAAAQAAAAIAAAABAAAAAAAAAAEAAAB5AAAAAQAAACEAAAABAAAAAAAAAAH/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAAQABADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwCSiiivBPbP/9k=";
+const ODD_BEFORE_EXIF =
+  "UklGRt4AAABXRUJQVlA4WAoAAAAIAAAADwAADwAAVlA4ICwAAADwAQCdASoQABAAAoBCJaACdLoB+AAF9AAA/ccf+QXq3zbdv/iGej1LgAAAAEFCQ0QDAAAAeHl6AEVYSUaAAAAATU0AKgAAAAgAAYglAAQAAAABAAAAGgAAAAAABAABAAIAAAACTgAAAAACAAUAAAADAAAAUAADAAIAAAACRQAAAAAEAAUAAAADAAAAaAAAAAAAAAAZAAAAAQAAAAIAAAABAAAAAAAAAAEAAAB5AAAAAQAAACEAAAABAAAAAAAAAAE=";
 const REPO_WEBP = ["app/ui/img/bg-app.webp", "app/ui/img/bg-chat.webp", "site_official/public/img/shot-group.webp"];
 
 const bytesOf = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
@@ -45,6 +49,7 @@ Deno.test("#4399 webpMetaChunks：真的編碼器輸出，有 EXIF 或 XMP 就�
   lower.set([0x65, 0x78, 0x69, 0x66], at);
   assertEquals(webpMetaChunks(lower), ["EXIF"]);
   assertEquals(webpMetaChunks(bytesOf(PLAIN).subarray(0, 20)), []);
+  assertEquals(webpMetaChunks(bytesOf(ODD_BEFORE_EXIF)), ["EXIF"]);
 });
 
 Deno.test("#4399 attach_commit：存下的照片帶拍攝資訊就刪檔、回 has_metadata，不改成 ready", async () => {
@@ -56,6 +61,14 @@ Deno.test("#4399 attach_commit：存下的照片帶拍攝資訊就刪檔、回 h
     assertEquals(f.reads, ["n/p.webp"]);
     assertEquals(f.rpcs.filter((a) => a.p_bytes !== null).length, 0);
   }
+});
+
+Deno.test("#4399 attach_commit：申報成 webp、內容其實是帶位置的 JPEG，刪檔並回 unsupported_type", async () => {
+  const f = fake(bytesOf(JPEG_GPS));
+  const r = await commit(f.deps);
+  assertEquals([r.status, r.body.error], [400, "unsupported_type"]);
+  assertEquals(f.removed, [["n/p.webp"]]);
+  assertEquals(f.rpcs.filter((a) => a.p_bytes !== null).length, 0);
 });
 
 Deno.test("#4399 attach_commit：乾淨的照片照常 ready；讀不到檔不放行；檔案與超大檔不讀", async () => {
@@ -80,7 +93,8 @@ Deno.test("#4399 attach_commit：乾淨的照片照常 ready；讀不到檔不�
 
 Deno.test("#4399 縮圖：帶 EXIF 或 XMP 的縮圖在 attach_init 就擋下", async () => {
   assertEquals(checkThumb(`data:image/webp;base64,${PLAIN}`).ok, true);
-  for (const b64 of [EXIF_GPS, XMP_GPS]) {
+  assertEquals(checkThumb(`data:image/webp;base64,${JPEG_GPS}`), { ok: false });
+  for (const b64 of [EXIF_GPS, XMP_GPS, ODD_BEFORE_EXIF]) {
     assertEquals(checkThumb(`data:image/webp;base64,${b64}`), { ok: false });
     const init = checkAttachInit({ kind: "image", mime: "image/webp", name: "a.webp", bytes: 10, thumb: `data:image/webp;base64,${b64}` });
     assert(!init.ok && init.error === "bad_thumb");

@@ -23,7 +23,7 @@ function fakeDeps(opts: {
     info: () => Promise.resolve(opts.info === undefined ? { size: 1000, mime: "image/webp" } : opts.info),
     signDownload: (p, secs, name) => Promise.resolve(opts.signOk === false ? null : `https://s.example/dl/${p}?t=${secs}&n=${encodeURIComponent(name)}`),
     remove: (paths) => { removed.push(paths); return Promise.resolve(opts.removeOk !== false); },
-    read: () => Promise.resolve(new Uint8Array()),
+    read: () => Promise.resolve(Uint8Array.from(atob("UklGRjgAAABXRUJQVlA4ICwAAADwAQCdASoQABAAAoBCJaACdLoB+AAF9AAA/ccf+QXq3zbdv/iGej1LgAAAAA=="), (c) => c.charCodeAt(0))),
   };
   const deps: AttachDeps = {
     storage,

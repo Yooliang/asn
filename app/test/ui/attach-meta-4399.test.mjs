@@ -7,4 +7,5 @@ test('#4399 照片帶拍攝資訊被後台退回：網頁版講白話，不露�
   assert.equal(said, ATTACH_TEXT.has_metadata)
   assert.match(said, /拍攝位置/)
   assert.doesNotMatch(said, /has_metadata/)
+  assert.equal(explain(new Error('attach_commit HTTP 500 storage_unavailable')), ATTACH_TEXT.storage_unavailable)
 })

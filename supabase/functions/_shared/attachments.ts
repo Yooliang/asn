@@ -77,7 +77,10 @@ export function isUuid(v: unknown): v is string {
   return typeof v === "string" && UUID.test(v);
 }
 
-export const WEBP_META_CHUNKS = Object.freeze(["EXIF", "XMP "]);
+const WEBP_META_CHUNKS = ["EXIF", "XMP "];
+
+export const isWebpBytes = (b: Uint8Array) =>
+  b.length >= 12 && String.fromCharCode(...b.subarray(0, 4)) === "RIFF" && String.fromCharCode(...b.subarray(8, 12)) === "WEBP";
 
 export function webpMetaChunks(b: Uint8Array): string[] {
   const found: string[] = [];
@@ -102,8 +105,7 @@ export function checkThumb(v: unknown): { ok: true; thumb: string | null } | { o
   if (!B64.test(b64) || b64.length % 4 === 1) return { ok: false };
   let bytes: Uint8Array;
   try { bytes = b64Bytes(b64); } catch { return { ok: false }; }
-  const head = String.fromCharCode(...bytes.subarray(0, 12));
-  const ok = head.slice(0, 4) === "RIFF" && head.slice(8, 12) === "WEBP" && webpMetaChunks(bytes).length === 0;
+  const ok = isWebpBytes(bytes) && webpMetaChunks(bytes).length === 0;
   return ok ? { ok: true, thumb: v } : { ok: false };
 }
 
@@ -225,6 +227,11 @@ export async function handleAttachAction(
       if (mimeBase(info.mime) === "image/webp" && info.size <= ATTACH_KINDS.image.maxBytes) {
         const bytes = await deps.storage.read(path);
         if (!bytes) return err(500, "storage_unavailable");
+        if (!isWebpBytes(bytes)) {
+          console.error(action, "not_webp");
+          await deps.storage.remove([path]);
+          return err(400, "unsupported_type");
+        }
         const meta = webpMetaChunks(bytes);
         if (meta.length) {
           console.error(action, "webp_metadata", meta.join(","));
