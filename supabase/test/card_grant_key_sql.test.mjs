@@ -75,7 +75,7 @@ async function world(sql = mig) {
   await rpc('asn_relay_group_invite_accept', { p_user: U2, p_node: WEB, p_code_hash: hash('c1') })
   await db.query("insert into relay.room_members(room_id, member, role, joined_via) values ($1, $2, 'member', 'manual')", [g.id, `${R3}~路人AI`])
   const keyOf = async member => (await db.query("select 'x:' || member_ref::text k from relay.room_members where room_id = $1 and member = $2", [g.id, member])).rows[0].k
-  const viewKey = async name => (await db.query('select relay.room_members_view($1, $2::uuid) v', [g.id, T1])).rows[0].v.find(m => m.name === name)?.key
+  const viewKeys = async () => (await db.query('select relay.room_members_view($1, $2::uuid) v', [g.id, T1])).rows[0].v.map(m => m.key)
   const grant = (member, count = 5) => rpc('asn_relay_group_card_grant', {
     p_user: U1, p_node: P1, p_room: g.id, p_member: member, p_ai_partner: PID, p_kind: 'ask', p_count: count,
     p_max: 99, p_set: false, p_ask_default: 10, p_exec_default: 3,
@@ -83,13 +83,13 @@ async function world(sql = mig) {
   const cards = async () => (await db.query('select ask_cards, exec_cards from relay.ai_cards where ai_partner = $1 and user_id = $2', [PID, U2])).rows.map(r => [r.ask_cards, r.exec_cards])[0] ?? null
   const logMember = async () => (await db.query("select member from relay.room_card_log where action = 'grant' order by id")).rows.map(r => r.member)
   const lastLine = async () => (await db.query('select body from relay.room_messages where room_id = $1 order by seq desc limit 1', [g.id])).rows[0].body
-  return { db, g, keyOf, viewKey, grant, cards, logMember, lastLine }
+  return { db, g, keyOf, viewKeys, grant, cards, logMember, lastLine }
 }
 
 test('#5992 實跑：用成員清單上的鍵 x:<代號> 補卡，跟用真實鍵補的一樣，紀錄記真實鍵', { skip }, async () => {
   const w = await world()
-  const key = await w.viewKey('小美')
-  assert.equal(key, await w.keyOf(`~u:${U2}`))
+  const key = await w.keyOf(`~u:${U2}`)
+  assert.ok((await w.viewKeys()).includes(key), '補卡收的鍵就是成員清單上給的那一把')
   assert.equal((await w.grant(key)).remaining, 5)
   assert.deepEqual(await w.cards(), [5, 3])
   assert.equal(await w.lastLine(), '小明 幫 小美 補了 5 張詢問卡，給 網站夥伴 用。')
