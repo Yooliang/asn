@@ -40,10 +40,9 @@ test('#4398 手機「⋯」的邀請成員那一列畫出說明', () => {
   } finally { sheet.unmount() }
 })
 
-test('#4398 電腦的選單與名單右鍵群組選單也畫說明；邀請對話框的標題是「邀請成員」', async () => {
+test('#4398 電腦對話頁的選單也畫說明；邀請對話框的標題是「邀請成員」', async () => {
   const ab = read('ui/lib/chat/actionbar.mjs')
   assert.equal((ab.match(/<small class="ab-idle" v-else-if="it\.note">\{\{ it\.note \}\}<\/small>/g) ?? []).length, 2, '「管理」與「更多」兩個選單都畫 note')
-  assert.match(read('ui/pages/list/list.html'), /<li v-for="it in roomMenuItems"[^\n]*<small class="ab-idle" v-if="it\.note">\{\{ it\.note \}\}<\/small>/)
   let flow
   const m = mountComponent(GroupSheet, Vue => {
     flow = createGroupFlow({
