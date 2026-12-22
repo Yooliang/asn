@@ -1,7 +1,7 @@
 use super::super::tests::entry;
 use super::super::*;
 use super::*;
-use crate::bridge::known::test_id;
+use crate::bridge::known::{test_id, Known, KNOWN_FILE};
 use std::cell::{Cell, RefCell};
 
 struct Boot {
