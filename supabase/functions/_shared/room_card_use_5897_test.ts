@@ -25,7 +25,7 @@ Deno.test("#5897 扣卡：要帶夥伴編號（不用視窗名）、卡別只能
   assertEquals(calls.length, 0);
 });
 
-Deno.test("#5897 扣卡：帶預設張數給資料庫建新的一份；成功回剩幾張並敲門鈴；網址參數的序號字串也收", async () => {
+Deno.test("#5897 扣卡：帶預設張數給資料庫建新的一份；成功回剩幾張、不敲門鈴（紀錄只給 AI 看）；網址參數的序號字串也收", async () => {
   const calls: Call[] = [];
   const rung: string[] = [];
   const r = await use(deps(calls, { remaining: 9, bell_topics: ["b1", "b2"] }, rung), { seq: "12", kind: "ask" });
@@ -34,7 +34,7 @@ Deno.test("#5897 扣卡：帶預設張數給資料庫建新的一份；成功回
     p_node: "H", p_partner_id: PID, p_room: "g1", p_seq: 12, p_kind: "ask", p_ask_default: ASK_CARDS_DEFAULT, p_exec_default: EXEC_CARDS_DEFAULT,
   } });
   assertEquals([ASK_CARDS_DEFAULT, EXEC_CARDS_DEFAULT], [10, 3]);
-  assertEquals(rung, ["b1", "b2"]);
+  assertEquals(rung, []);
   const again = await use(deps([], { remaining: 9, repeat: true }), { seq: 12, kind: "exec" });
   assertEquals([again.status, again.body], [200, { remaining: 9, repeat: true }]);
 });
