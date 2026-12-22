@@ -6,7 +6,7 @@ import { AsnButton, AsnConfirm } from '../core/ui-kit.mjs'
 import { getLocal, setLocal } from '../settings/local-prefs.mjs'
 import { LAUNCH_ACTION_TEXT } from '../launch/launch-stage.mjs'
 import { hasCjk } from './plain-errors.mjs'
-import { noticeTime } from './notice.mjs'
+import { CONTEXT_NOTICE_KEY, noticeTime } from './notice.mjs'
 import { plain } from '../chat/text.mjs'
 import { resolveTyped } from '../partner-id.mjs'
 
@@ -66,7 +66,7 @@ export const NOTIFY_ENDED = '已結束'
 export const notifyCount = n => (n > 1 ? `，共 ${n} 次` : '')
 
 export function notifiedRows(list, now = Date.now()) {
-  return (Array.isArray(list) ? list : []).filter(e => e && typeof e.text === 'string' && Number.isFinite(e.at)).sort((a, b) => b.at - a.at).map(e => ({
+  return (Array.isArray(list) ? list : []).filter(e => e && e.key !== CONTEXT_NOTICE_KEY && typeof e.text === 'string' && Number.isFinite(e.at)).sort((a, b) => b.at - a.at).map(e => ({
     key: `local:${NOTIFY_KIND}:${e.dkey}`, kind: NOTIFY_KIND, level: e.level, batch: e.dkey, title: e.text, lines: [], text: e.text,
     note: `${noticeTime(e.at, now)}${notifyCount(e.count)}${e.ended ? `（${NOTIFY_ENDED}）` : ''}`, actions: [], dismissible: false, t: e.at, ended: e.ended === true,
   }))
