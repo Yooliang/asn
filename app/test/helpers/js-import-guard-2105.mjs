@@ -448,3 +448,15 @@ export const boundNames = tokens => {
   }
   return bound
 }
+
+export const makeImportViolations = (exactImports, bannedNames) => source => {
+  const { masked, tokens } = lexJs(source)
+  const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
+  const skeleton = line => line.replace(/'[^']*'/, m => "'" + ' '.repeat(m.length - 2) + "'")
+  const exactLines = new Set()
+  maskedLines.forEach((line, idx) => { if (exactImports.some(exact => skeleton(exact) === line && sourceLines[idx] === exact)) exactLines.add(idx) })
+  const violations = exactImports.filter(exact => !maskedLines.some((line, idx) => skeleton(exact) === line && sourceLines[idx] === exact)).map(exact => 'missing exact import: ' + exact)
+  const bound = boundNames(tokens.filter(token => !exactLines.has(token.line)))
+  for (const name of bannedNames) if (bound.has(name)) violations.push('local redefinition: ' + name)
+  return violations
+}

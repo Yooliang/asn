@@ -25,15 +25,16 @@ test('#5657 hasImport 共用出口：註解與字串內的假 @import、@importa
   assert.equal(hasImport('.a{color:red}'), false)
 })
 
-test('#5657 radius hasImport 已遷六支守門走共用出口、本地定義不再存在', () => {
-  const migrated = ['token-radius-about-panel-2105', 'token-radius-account-card-2105', 'token-radius-chat-media-2105', 'token-radius-line-2105', 'token-radius-mobile-page-2105', 'token-radius-parts-2105']
-  assert.equal(migrated.length, 6)
+test('#5657 radius hasImport 已遷十五支守門走共用出口、本地定義不再存在', () => {
+  const migrated = ['token-radius-about-panel-2105', 'token-radius-account-card-2105', 'token-radius-chat-media-2105', 'token-radius-line-2105', 'token-radius-mobile-page-2105', 'token-radius-parts-2105', 'token-radius-group-2105', 'token-radius-style-base-2105', 'token-radius-update-panel-2105', 'token-radius-aero-2105', 'token-radius-choice-card-2105', 'token-radius-kit-2105', 'token-radius-modern-2105', 'token-radius-relogin-drawer-2105', 'token-radius-style-shell-2105']
+  assert.equal(migrated.length, 15)
   assert.equal(new Set(migrated).size, migrated.length)
   for (const name of migrated) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = splitLines(source)
     const importLine = lines.find(line => /^import \{[^}]*\bhasImport\b[^}]*\} from '\.\.\/helpers\/token-radius-scan-2105\.mjs'$/.test(line))
     assert.ok(importLine, name + ' 要有一行真匯入從 token-radius-scan 匯入 hasImport')
+    assert.ok(importLine.match(/\{([^}]+)\}/)[1].split(',').map(s => s.trim()).includes('hasImport'), name + ' 匯入清單要有裸名 hasImport、不准別名頂替')
     const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
     assert.ok(bannedLine && bannedLine.includes("'hasImport'"), name + ' 的 BANNED_NAMES 那行要釘住 hasImport')
     const rest = lines.filter(line => line !== importLine).join('\n')

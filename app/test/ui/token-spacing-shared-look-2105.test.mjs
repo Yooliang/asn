@@ -5,19 +5,18 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadsKitCss } from '../helpers/kit-css-load.mjs'
 import { sheetLive } from '../helpers/sheet-live-2105.mjs'
-import { TOKENS, customProps, maskCommentsAndStrings, scan, spDefinitions, spacingTokenClasses, usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
+import { TOKENS, customProps, decodeRefs, maskCommentsAndStrings, scan, spDefinitions, spacingTokenClasses, usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { scanRadius } from '../helpers/token-radius-scan-2105.mjs'
 import { boundNames, lexJs, stripCodeComments, stripHtmlComments } from '../helpers/js-import-guard-2105.mjs'
 import { decodePct } from '../helpers/const-fold-2105.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
-const decodeRefs = text => decodePct(text.replace(/['"`]\s*\+\s*['"`]/g, '').replace(/\batob\(\s*['"`]([A-Za-z0-9+/=]+)['"`]\s*\)/g, (_, b64) => { try { return Buffer.from(b64, 'base64').toString('latin1') } catch { return _ } }).replace(/(?:String\.)?fromCharCode\(\s*([0-9,\s]+)\)/g, (_, nums) => nums.split(',').map(n => String.fromCharCode(Number(n.trim()))).join('')).replace(/['"`]([^'"`]+)['"`]\s*\.\s*split\(\s*(['"`])\2\s*\)\s*\.\s*reverse\(\)\s*\.\s*join\(\s*(['"`])\3\s*\)/g, (_, str) => [...str].reverse().join(''))).replace(/&#x([0-9a-fA-F]+);?/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/&#(\d+);?/g, (_, dec) => String.fromCharCode(Number(dec))).replace(/&hyphen;/gi, '-').replace(/&period;/gi, '.').replace(/&Tab;/g, '\t').replace(/&NewLine;/g, '\n').replace(/\\u\{([0-9a-fA-F]+)\}/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\x([0-9a-fA-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\([0-9a-fA-F]{1,6})[ \t\n\r\f]?/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\(.)/g, '$1').replace(/[\t\n\r]/g, '')
 const referencesSharedLook = (page, html) => [html, stripHtmlComments(html, s => s), html.replace(/\/\*[\s\S]*?\*\//g, ' ')].some(h => /shared-look\.css/i.test(decodeRefs(h).replace(/\\/g, '/').replace(/['"`+$\s{}]/g, ''))) || sheetLive(page, decodePct(html).replace(/\smedia\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/\sdisabled(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*))?(?=[\s/>])/gi, ''), 'themes/base/shared-look.css')
 
-const SCANNER_IMPORT = "import { TOKENS, customProps, maskCommentsAndStrings, scan, spDefinitions, spacingTokenClasses, usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"; const RADIUS_IMPORT = "import { scanRadius } from '../helpers/token-radius-scan-2105.mjs'"
+const SCANNER_IMPORT = "import { TOKENS, customProps, decodeRefs, maskCommentsAndStrings, scan, spDefinitions, spacingTokenClasses, usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"; const RADIUS_IMPORT = "import { scanRadius } from '../helpers/token-radius-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"; const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"; const GUARD_IMPORT = "import { boundNames, lexJs, stripCodeComments, stripHtmlComments } from '../helpers/js-import-guard-2105.mjs'"; const FOLD_IMPORT = "import { decodePct } from '../helpers/const-fold-2105.mjs'"; const EXACT_IMPORTS = [SCANNER_IMPORT, RADIUS_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, FOLD_IMPORT]
-const BANNED_NAMES = ['TOKENS', 'scan', 'spDefinitions', 'spacingTokenClasses', 'usesClass', 'scanRadius', 'radiusDecls', 'RADIUS_TOKENS', 'radiusDefinitions', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'stripComments', 'maskCommentsAndStrings', 'customProps', 'spacingDecls', 'varSpans', 'hardcodedPx', 'cssTrim', 'boundNames', 'lexJs', 'stripCodeComments', 'stripHtmlComments', 'stripJsComments', 'decodePct']
+const BANNED_NAMES = ['TOKENS', 'scan', 'spDefinitions', 'spacingTokenClasses', 'usesClass', 'scanRadius', 'radiusDecls', 'RADIUS_TOKENS', 'radiusDefinitions', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'stripComments', 'maskCommentsAndStrings', 'customProps', 'spacingDecls', 'varSpans', 'hardcodedPx', 'cssTrim', 'boundNames', 'lexJs', 'stripCodeComments', 'stripHtmlComments', 'stripJsComments', 'decodePct', 'decodeRefs']
 const importViolations = source => {
   const { masked, tokens } = lexJs(source)
   const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -251,6 +250,7 @@ test('#2105 載入 shared-look 的頁面都有載入定義 token 的 kit.css（s
   assert.equal(referencesSharedLook('pages/chat/chat.html', "<script>l.href=atob('Li4vLi4vdGhlbWVzL2Jhc2Uvc2hhcmVkLWxvb2suY3Nz')</script>"), true, 'atob base64 載入的引用要被抓進清單')
   assert.equal(referencesSharedLook('pages/chat/chat.html', "<script>l.href='../../themes/base/shared-look'+String.fromCharCode(46)+'css'</script>"), true, 'fromCharCode 拼檔名的引用要被抓進清單')
   assert.equal(referencesSharedLook('pages/chat/chat.html', "<script>l.href='../../themes/base/'+'ssc.kool-derahs'.split('').reverse().join('')</script>"), true, 'reverse 拼檔名的引用要被抓進清單')
+  assert.equal(referencesSharedLook('pages/chat/chat.html', '<script>l.href=String.fromCodePoint(46,46,47,46,46,47,116,104,101,109,101,115,47,98,97,115,101,47,115,104,97,114,101,100,45,108,111,111,107,46,99,115,115)</script>'), true, 'fromCodePoint 編碼的 shared-look.css 引用要被抓進清單，共用 decodeRefs 比原本地中版多解這一形')
   assert.equal(referencesSharedLook('pages/chat/chat.html', '<link rel="stylesheet" href="../../themes/modern/modern.css">'), false, '只引用 modern.css 不算引用 shared-look.css')
   assert.equal(referencesSharedLook('pages/chat/chat.html', '<link rel="stylesheet" href="../../themes/line/line.css" id="shared-look-css">'), false, '只有 shared-look-css id、href 不是 shared-look.css 不算引用 shared-look.css')
   const sharedLookLinkScan = html => stripHtmlComments(html, maskCommentsAndStrings)
@@ -309,7 +309,7 @@ test('#2105 kit.css 載入判定、間距掃描器與共用圓角掃描器只有
     n => 'const g = ({' + n + '}) => ' + n, n => 'try {} catch (' + n + ') {}', n => 'try {} catch ({' + n + '}) {}', n => 'const x = 1, ' + n + ' = evil',
     n => 'const o = { m(' + n + ') {} }', n => 'const ' + n.replace('a', '\\u0061') + ' = evil', n => 'const \\u{' + n.codePointAt(0).toString(16) + '}' + n.slice(1) + ' = evil', n => 'import {x as ' + n + "} from './evil.mjs'",
   ]
-  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive', 'stripCodeComments', 'stripHtmlComments']) {
+  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive', 'stripCodeComments', 'stripHtmlComments', 'decodeRefs']) {
     for (const make of bypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
     }
@@ -337,7 +337,7 @@ test('#2105 kit.css 載入判定、間距掃描器與共用圓角掃描器只有
     n => 'using other = evil, ' + n + ' = evil2', n => 'for (using ' + n + ' of evil) {}',
     n => '{ using ' + n + ' = evil; }', n => 'async function f() { await using ' + n + ' = evil; }',
   ]
-  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive', 'stripCodeComments', 'stripHtmlComments']) {
+  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive', 'stripCodeComments', 'stripHtmlComments', 'decodeRefs']) {
     for (const make of [...regexBypasses, ...computedBypasses, ...usingBypasses]) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
     }
@@ -369,7 +369,7 @@ test('#2105 kit.css 載入判定、間距掃描器與共用圓角掃描器只有
     n => 'class C { static { const ' + n + ' = evil } }', n => 'const o = {[(' + n + ') => ' + n + ']: 1}',
     n => 'let q /*c*/ /"/.test(s); const ' + n + ' = evil', n => 'using /*c*/ ' + n + ' = evil',
   ]
-  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive', 'stripCodeComments', 'stripHtmlComments']) {
+  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive', 'stripCodeComments', 'stripHtmlComments', 'decodeRefs']) {
     for (const make of moreBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
     }
@@ -401,7 +401,7 @@ test('#2105 kit.css 載入判定、間距掃描器與共用圓角掃描器只有
     n => "class C { static {} ['m'](" + n + ') {} }', n => 'class C { static {} *m(' + n + ') {} }',
     n => 'class C { a() {} [`m${x}`](' + n + ') {} }', n => "class C { a() {} static ['m'](" + n + ') {} }',
   ]
-  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive', 'stripCodeComments', 'stripHtmlComments']) {
+  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive', 'stripCodeComments', 'stripHtmlComments', 'decodeRefs']) {
     for (const make of asiBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
     }
@@ -415,7 +415,7 @@ test('#2105 kit.css 載入判定、間距掃描器與共用圓角掃描器只有
       n => 'class C { x = 1 //c' + lt + ' m(' + n + ') {} }', n => '// const ' + n + ' = evil' + lt + 'const ' + n + ' = evil',
       n => 'const ' + n + lt + '= evil', n => 'class C { x = 1 /*c' + lt + 'c*/ *m(' + n + ') {} }',
     ]
-    for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive', 'stripCodeComments', 'stripHtmlComments']) for (const make of ltBypasses) {
+    for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive', 'stripCodeComments', 'stripHtmlComments', 'decodeRefs']) for (const make of ltBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 換行字元繞法要被抓到：' + JSON.stringify(make(name)))
     }
     assert.deepEqual(importViolations(EXACT_IMPORTS.join(lt) + lt + 'const x = 1'), [], '換行字元分隔的完整匯入行要通過')
@@ -493,7 +493,7 @@ test('#2105 kit.css 載入判定、間距掃描器與共用圓角掃描器只有
   for (const code of innocent) {
     assert.deepEqual(importViolations(exactImports + '\n' + code), [], '正常寫法不誤殺：' + code)
   }
-  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive', 'stripCodeComments', 'stripHtmlComments']) for (const value of ['{}', 'function() {}', 'class {}', '() => {}']) for (const sep of ['\n', ' ', '\r', '\u2028']) for (const cont of ["['m'](", '*m(', '`t`(']) {
+  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive', 'stripCodeComments', 'stripHtmlComments', 'decodeRefs']) for (const value of ['{}', 'function() {}', 'class {}', '() => {}']) for (const sep of ['\n', ' ', '\r', '\u2028']) for (const cont of ["['m'](", '*m(', '`t`(']) {
     const code = 'class C { x = ' + value + sep + cont + name + ') }'
     assert.deepEqual(importViolations(exactImports + '\n' + code), [], '欄位值延續呼叫不誤殺：' + JSON.stringify(code))
   }
