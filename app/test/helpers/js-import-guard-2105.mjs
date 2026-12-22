@@ -456,7 +456,7 @@ const BANNED_AFTER = [/^ = /, /^\)/, /^(?:\)|, OWN_DEFS\))/, /^: /]
 const BANNED_KEYS = new Set(['Object', 'freeze', 'constructor', '__proto__', 'prototype', 'globalThis', 'global', 'Reflect', 'setPrototypeOf', 'defineProperty', 'defineProperties'])
 const unescapeJs = text => text.replace(/\\(?:x([0-9a-fA-F]{2})|u\{([0-9a-fA-F]+)\}|u([0-9a-fA-F]{4})|(\r\n|[\s\S]))/g, (_, x, u1, u2, c) => x || u1 || u2 ? String.fromCodePoint(parseInt(x || u1 || u2, 16)) : /[\r\n\u2028\u2029]/.test(c) ? '' : c)
 const subscriptsTouch = (source, masked) => {
-  for (const key of masked.matchAll(/(['"`])([ \r\n\u2028\u2029]*)\1(?=[\s)]*\]?\s*:)/g)) { const text = source.substr(key.index + 1, key[2].length); if (BANNED_KEYS.has(unescapeJs(text))) return true }
+  for (const key of masked.matchAll(/(['"`])([ \r\n\u2028\u2029]*)\1(?=[\s)\]]*:)/g)) { const text = source.substr(key.index + 1, key[2].length); if (BANNED_KEYS.has(unescapeJs(text))) return true }
   for (const open of masked.matchAll(/(?<=[\w$)\]}'"`]\s*|\?\.\s*)\[/g)) {
     const head = masked.slice(0, open.index)
     if (/(?<![\w$.])(?:in|return|typeof|case|void|delete|yield|await|instanceof|new|else|do)\s*$/.test(head) || /\bfor\s*\(\s*(?:const|let|var)\s+(?:[\w$]+|\[[\w$\s,]*\]|\{[\w$\s,:]*\})\s+of\s*$/.test(head)) continue
