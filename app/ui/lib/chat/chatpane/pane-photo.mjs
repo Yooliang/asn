@@ -99,12 +99,15 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
     }
     async function annotDone({ blob, caption }) {
       const a = annot.value; if (!a || a.busy) return
-      if (photoBusy.value) { a.msg = '還在傳前面選的照片，傳完再按傳送。'; return }   // 不插隊（#1497）
+      if (photoBusy.value) { a.msg = '還在傳前面選的照片，傳完再按傳送。'; return }
       a.busy = true; a.msg = ''
       try {
         const photo = await imageFromBlob(blob, a.name)
         const sentCaption = caption || draft.value.trim()
-        void pendDeliver(pendAdd(blob, photo), sentCaption)
+        const key = draftKey.value
+        void pendDeliver(pendAdd(blob, photo), sentCaption).then(res => {
+          if (res?.ok === false && sentCaption && !drafts.read(key)) drafts.write(key, sentCaption)
+        })
         draft.value = ''; annot.value = null
         focusCompose(composeEl)
       } catch (e) { a.msg = plainMessage(e); a.busy = false }

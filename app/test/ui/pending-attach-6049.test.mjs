@@ -192,9 +192,32 @@ test('#6049 貼上或截圖標註完按傳送：同樣先放暫存那則，失�
   assert.equal(w.pend()[0].querySelector('img').getAttribute('src'), w.urls.made[0])
   await w.answer(0, { ok: false, error: '傳不出去' })
   await waitFor(() => w.states()[0] === 'fail', { what: '那則換成失敗' })
+  await waitFor(() => vm.draft === '這張給你', { what: '失敗後說明還給輸入框' })
   await w.press('retry')
   await waitFor(() => w.calls.length === 2, { what: '重送再發一次' })
   assert.equal(w.calls[1].photo, w.calls[0].photo)
+})
+
+test('#6049 標註完按傳送失敗：輸入框已經有新打的字就不蓋掉；成功就不還字', async t => {
+  const w = await open(t)
+  t.after(stubCanvas(w.m))
+  const vm = w.m.container._vnode.component.subTree.component.proxy
+  const blob = new Blob(['x'], { type: 'image/png' })
+  vm.annot = { blob, name: 'shot.png', busy: false, msg: '' }
+  await vm.annotDone({ blob, caption: '這張給你' })
+  await waitFor(() => w.calls.length === 1, { what: '標註完的圖發出去' })
+  vm.draft = '接著打的新字'
+  await settle(w.m)
+  await w.answer(0, { ok: false, error: '傳不出去' })
+  await waitFor(() => w.states()[0] === 'fail', { what: '那則換成失敗' })
+  assert.equal(vm.draft, '接著打的新字', '輸入框有新字就不蓋掉')
+  vm.annot = { blob, name: 'shot2.png', busy: false, msg: '' }
+  vm.draft = ''
+  await vm.annotDone({ blob, caption: '第二張' })
+  await waitFor(() => w.calls.length === 2, { what: '第二張發出去' })
+  await w.answer(1, { ok: true })
+  await settle(w.m)
+  assert.equal(vm.draft, '', '成功就不把說明還回輸入框')
 })
 
 test('#6049 傳到一半換到別的對話：別人的對話看不到這則，換回來還在', async t => {
