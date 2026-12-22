@@ -16,6 +16,7 @@ test('#5657 aliasDefs／aliasProperty 共用出口：與原本地定義逐字等
   assert.deepEqual(aliasDefs('.a{--asn-fs-x:9px}', '--asn-fs'), [])
   assert.deepEqual(aliasDefs('/* --asn-fs:9px */ .a{color:red}', '--asn-fs'), [])
   assert.deepEqual(aliasDefs('.a{content:"--asn-fs:9px"}', '--asn-fs'), [])
+  assert.deepEqual(aliasDefs('/*}--asn-fs:9px*/.a{content:"}--asn-fs:9px"}', '--asn-fs'), [])
   assert.equal(aliasProperty('@property --asn-fs{syntax:"<length>";inherits:false}'), true)
   assert.equal(aliasProperty('@property --asn-fs-s{syntax:"<length>";inherits:false}'), true)
   assert.equal(aliasProperty('@property --asn-fsx{syntax:"<length>"}'), false)
