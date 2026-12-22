@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { AsnLookPanel, AsnSkinPicker, lookItems } from '../../ui/parts/look-panel.mjs'
+import { AsnLookPanel, AsnSkinPicker, LOOK_HELP, lookItems } from '../../ui/parts/look-panel.mjs'
+import { NO_DIM, TAB_DIMS } from '../../ui/lib/roster/dims.mjs'
 import { LOOK_CUSTOM, MOBILE_FIXED_LOOK } from '../../ui/lib/settings/look-info.mjs'
 import { LOOK_HIDDEN_BY_SKIN, LOOK_OPTIONS } from '../../ui/lib/settings/settings-cats.mjs'
 import { SKINS, SKIN_LABEL } from '../../ui/lib/settings/skin.mjs'
@@ -242,4 +243,9 @@ test('手機「對話底部顯示用量列」整列可點：點文字與圖示�
     await m.trigger(m.find('.asn-look-usage-ic'), 'click')
     assert.deepEqual(m.emitted('usage-bar'), [[false], [false]], '點圖示也要切換一次，不雙重送')
   } finally { m.unmount() }
+})
+
+test('#5947 分頁依的說明字引用的選項名，要和選單上真的那一顆同名', () => {
+  const noTab = TAB_DIMS.find(d => d.key === NO_DIM).label
+  assert.ok(LOOK_HELP.tabDim.includes('選「' + noTab + '」'), '說明字要寫「' + noTab + '」')
 })
