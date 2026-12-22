@@ -38,7 +38,7 @@ export const AsnDeviceRow = {
       <asn-button level="text" class="dv-grip" v-if="!d.self" draggable="true" :aria-label="DEVICE_TEXT.gripLabel(d.label)" @dragstart="$emit('drag-start', d.key, $event)" @dragend="$emit('drag-end')" @keydown="$emit('grip-key', d.key, $event)"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 6h.01M16 6h.01M8 12h.01M16 12h.01M8 18h.01M16 18h.01" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></svg></asn-button>
       <span class="dv-grip-gap" v-else aria-hidden="true"></span>
       <span class="dv-row-go"><span class="dv-name">{{ d.label }}</span><span class="dv-tag hid" v-if="d.hidden">{{ DEVICE_TEXT.hiddenTag }}</span><span class="dv-tag warn noreport" v-if="d.reportTag">{{ d.reportTag }}</span><span class="dv-tag warn blocked" v-if="blocked">{{ blockedText }}</span><fp-mark v-if="fp" :kind="fp.kind" :label="fp.label"></fp-mark><small class="dv-sub">{{ line }}</small></span>
-      <asn-button v-if="hasDetail" fixed :aria-label="DEVICE_TEXT.detailLabel(d.label)" @click.stop="$emit('open', d.key)">{{ DEVICE_TEXT.detail }}</asn-button>
+      <slot name="action"><asn-button v-if="hasDetail" fixed :aria-label="DEVICE_TEXT.detailLabel(d.label)" @click.stop="$emit('open', d.key)">{{ DEVICE_TEXT.detail }}</asn-button></slot>
     </li>
     <li v-else :data-dev="d.key" class="m-dv-row" :class="cls">
       <button type="button" class="m-dv-grip" v-if="!d.self" :aria-label="DEVICE_TEXT.gripLabel(d.label)" @pointerdown="$emit('grip-down', d.key, $event)" @pointermove="$emit('grip-move', $event)" @pointerup="$emit('grip-up', $event)" @pointercancel="$emit('grip-cancel', $event)" @keydown="$emit('grip-key', d.key, $event)"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M8 6h.01M16 6h.01M8 12h.01M16 12h.01M8 18h.01M16 18h.01" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></svg></button>
@@ -51,7 +51,7 @@ export const AsnDeviceRow = {
         <span class="m-dv-tag warn blocked" v-if="blocked">{{ blockedText }}</span>
       </span>
       <fp-mark v-if="fp" :kind="fp.kind" :label="fp.label"></fp-mark>
-      <asn-button v-if="hasDetail" fixed class="m-dv-detail" :aria-label="DEVICE_TEXT.detailLabel(d.label)" @click="$emit('open', d.key)">{{ DEVICE_TEXT.detail }}</asn-button>
+      <slot name="action"><asn-button v-if="hasDetail" fixed class="m-dv-detail" :aria-label="DEVICE_TEXT.detailLabel(d.label)" @click="$emit('open', d.key)">{{ DEVICE_TEXT.detail }}</asn-button></slot>
     </li>`,
 }
 

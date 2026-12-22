@@ -152,7 +152,7 @@ Deno.test("#2988 名稱長度照字數算：60 個表情收、61 個退（建立
 
 Deno.test("錯誤碼對應狀態與中文；門鈴敲完且不外露在回應裡", async () => {
   const cases: [string, number][] = [
-    ["forbidden", 403], ["not_member", 403], ["invalid_invite", 404], ["invite_used", 410], ["invite_expired", 410], ["invite_revoked", 410],
+    ["forbidden", 403], ["not_member", 403], ["view_only", 403], ["invalid_invite", 404], ["invite_used", 410], ["invite_expired", 410], ["invite_revoked", 410],
     ["rate_limited", 429], ["room_limit", 409], ["host_must_transfer", 409], ["already_decided", 409], ["expired", 410], ["not_host", 403],
   ];
   for (const [code, status] of cases) {

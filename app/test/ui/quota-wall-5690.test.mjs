@@ -363,9 +363,9 @@ test('#5690 帳號頁額度牆：名單還沒讀到時不畫額度牆，顯示�
   } finally { m.unmount(); pickAccountView('list') }
 })
 
-test('#5690 窄版標題列：設備／帳號切換搬進標題列，額度牆與列表兩顆鈕在最右，只在帳號分頁出現', () => {
+test('#5690 窄版標題列：設備／帳號切換搬進標題列，額度牆與列表兩顆鈕只在帳號分頁出現', () => {
   const html = read('ui/pages/list/list.html')
-  assert.match(html, /<asn-phone-head v-else-if="narrowSet\.seg" chat back :title="fourthTitle" @back="fourthBack"><template #right><asn-acct-tabs :tab="narrowSet\.acctTab" @pick="narrowSet\.setAcctTab"><\/asn-acct-tabs><asn-account-view-toggle v-if="narrowSet\.acctTab === 'accounts'" :value="acctView\.value" @pick="pickAcctView"><\/asn-account-view-toggle><\/template><\/asn-phone-head>/)
+  assert.match(html, /<asn-phone-head v-else-if="narrowSet\.seg" chat back :title="fourthTitle" @back="fourthBack"><template #right><asn-account-view-toggle v-if="narrowSet\.acctTab === 'accounts'" :value="acctView\.value" @pick="pickAcctView"><\/asn-account-view-toggle><asn-acct-tabs :tab="narrowSet\.acctTab" @pick="narrowSet\.setAcctTab"><\/asn-acct-tabs><\/template><\/asn-phone-head>/)
   const body = html.slice(html.indexOf('<div class="nf-body'), html.indexOf('</section>', html.indexOf('<div class="nf-body')))
   assert.ok(!body.includes('<asn-acct-tabs'), '切換不再放在內容區')
   assert.match(body, /<settings-panel v-if="narrowSet\.panel"[^>]*:quota-wall="quotaWall"/)
