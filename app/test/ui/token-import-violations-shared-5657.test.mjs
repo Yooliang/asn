@@ -18,6 +18,8 @@ test('#5657 makeImportViolations 共用出口：ownDefs 嚴格判定（二次綁
   assert.deepEqual(check(exact + '\nconst ownThing = () => 1\nconst f = ownThing => ownThing\n'), ['local redefinition: ownThing'])
   assert.deepEqual(check(exact + '\nconst ownThing = () => 1\nownThing = evil\n'), ['local redefinition: ownThing'])
   assert.deepEqual(check(exact + '\nconst ownThing = () => 1\nconst g = () => { const ownThing = evil }\n'), ['local redefinition: ownThing'])
+  assert.deepEqual(check(exact + '\nconst ownThing = () => 1\n++ownThing\n'), ['local redefinition: ownThing'])
+  assert.deepEqual(check(exact + '\nconst ownThing = () => 1\nconst s = `\nconst ownThing = () => x\n`\n'), ['local redefinition: ownThing'])
   assert.deepEqual(check('// ' + exact + '\n'), ['missing exact import: ' + exact])
 })
 
