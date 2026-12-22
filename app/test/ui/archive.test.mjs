@@ -12,7 +12,7 @@ import { PID, fid } from '../fake-relay.mjs'
 const read = p => fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const FIXED = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'archive']
 const F = (node, agent, o = {}) => ({ id: fid(node, agent), partnerId: PID(node, agent), node, agent, nick: agent, device: '家用機', status: 'online', engine: 'claude', ...o })
-const P = (agent, o = {}) => ({ name: agent, partner_id: PID('H', agent), ...o })   // 後台名單的一位成員（帶代號）
+const P = (agent, o = {}) => ({ name: agent, partner_id: PID('H', agent), ...o })
 
 test('名單轉換：後台的 archived 旗標變成 friend.archived；沒帶（舊後台）＝沒封存；離線成員也一樣；沒有代號的不列', () => {
   const members = [{ id: 'H', name: '家用機', agents: [P('小文', { archived: true }), P('小武'), { name: '沒代號', archived: true }], offline_agents: [P('小離', { archived: true }), P('小舊', { archived: false }), { name: '沒代號離線', archived: true }] }]
