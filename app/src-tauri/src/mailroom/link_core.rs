@@ -23,8 +23,8 @@ impl Default for LinkConfig {
 impl LinkConfig {
     pub(crate) fn from_json(value: &Value) -> LinkConfig {
         let mut cfg = LinkConfig::default();
-        let pick = |name: &str, slot: &mut i64| {
-            if let Some(n) = value.get(name).and_then(Value::as_i64) {
+        let pick = |key: &str, slot: &mut i64| {
+            if let Some(n) = value.get(key).and_then(Value::as_i64) {
                 *slot = n;
             }
         };
@@ -55,6 +55,7 @@ pub(crate) struct LinkCore {
     fails: i64,
     misses: i64,
     ping_outstanding: bool,
+    resyncing: bool,
     next_ping_at: Option<i64>,
     reconnect_at: Option<i64>,
     pending: BTreeMap<String, Pending>,
@@ -62,7 +63,7 @@ pub(crate) struct LinkCore {
 
 impl LinkCore {
     pub(crate) fn new(cfg: LinkConfig) -> LinkCore {
-        LinkCore { cfg, phase: "stopped", fallback: false, cursor: cfg.cursor, fails: 0, misses: 0, ping_outstanding: false, next_ping_at: None, reconnect_at: None, pending: BTreeMap::new() }
+        LinkCore { cfg, phase: "stopped", fallback: false, cursor: cfg.cursor, fails: 0, misses: 0, ping_outstanding: false, resyncing: false, next_ping_at: None, reconnect_at: None, pending: BTreeMap::new() }
     }
 
     pub(crate) fn state(&self) -> &'static str {
@@ -90,6 +91,7 @@ impl LinkCore {
         json!({
             "state": self.state(),
             "cursor": self.cursor,
+            "resyncing": self.resyncing,
             "pending": self.pending.keys().collect::<Vec<_>>(),
             "fails": self.fails,
             "misses": self.misses,
@@ -118,6 +120,7 @@ impl LinkCore {
         self.reconnect_at = Some(now + delay);
         self.next_ping_at = None;
         self.ping_outstanding = false;
+        self.resyncing = false;
         let mut out = Vec::new();
         if reason != "connect" || self.fails >= self.cfg.connect_fails {
             self.fallback = true;
@@ -173,9 +176,17 @@ impl LinkCore {
                     Some(seq) if seq >= 1 && seq <= self.cursor => Vec::new(),
                     Some(seq) if seq == self.cursor + 1 => {
                         self.cursor = seq;
+                        self.resyncing = false;
                         vec![json!({"t": "deliver", "seq": seq, "frame": frame})]
                     }
-                    Some(seq) if seq > self.cursor + 1 => vec![json!({"t": "resync", "cursor": self.cursor})],
+                    Some(seq) if seq > self.cursor + 1 => {
+                        if self.resyncing {
+                            Vec::new()
+                        } else {
+                            self.resyncing = true;
+                            vec![json!({"t": "send", "frame": {"v": LINK_VERSION, "t": "resume", "cursor": self.cursor}}), json!({"t": "resync", "cursor": self.cursor})]
+                        }
+                    }
                     _ => vec![json!({"t": "bell"})],
                 }
             }
@@ -250,6 +261,7 @@ impl LinkCore {
                 self.reconnect_at = None;
                 self.next_ping_at = None;
                 self.ping_outstanding = false;
+                self.resyncing = false;
                 let mut out = vec![json!({"t": "close"})];
                 out.extend(self.drain_pending("stopped"));
                 out
@@ -263,6 +275,7 @@ impl LinkCore {
                 self.fails = 0;
                 self.misses = 0;
                 self.ping_outstanding = false;
+                self.resyncing = false;
                 self.next_ping_at = Some(now + self.cfg.ping_ms);
                 vec![json!({"t": "send", "frame": {"v": LINK_VERSION, "t": "resume", "cursor": self.cursor}})]
             }
@@ -287,6 +300,26 @@ impl LinkCore {
                 }
                 self.pending.insert(id.clone(), Pending { action: action.clone(), body: body.clone(), retry: event.get("retry").and_then(Value::as_bool) == Some(true), retried: false, deadline: now + self.cfg.timeout_ms });
                 vec![json!({"t": "send", "frame": {"v": LINK_VERSION, "t": "req", "id": id, "a": action, "b": body}})]
+            }
+            Some("resynced") => {
+                if let Some(at) = event.get("cursor").and_then(Value::as_i64) {
+                    if at > self.cursor {
+                        self.cursor = at;
+                    }
+                }
+                self.resyncing = false;
+                Vec::new()
+            }
+            Some("deliver-failed") => {
+                if self.cursor >= 1 && event.get("seq").and_then(Value::as_i64) == Some(self.cursor) {
+                    self.cursor -= 1;
+                }
+                if self.resyncing {
+                    Vec::new()
+                } else {
+                    self.resyncing = true;
+                    vec![json!({"t": "send", "frame": {"v": LINK_VERSION, "t": "resume", "cursor": self.cursor}}), json!({"t": "resync", "cursor": self.cursor})]
+                }
             }
             Some("frame") => self.on_frame(now, event.get("frame").unwrap_or(&Value::Null)),
             Some("tick") => self.on_tick(now),

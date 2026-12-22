@@ -9,6 +9,7 @@ export function createLinkCore(config = {}) {
   let fails = 0
   let misses = 0
   let pingOutstanding = false
+  let resyncing = false
   let nextPingAt = null
   let reconnectAt = null
   const pending = new Map()
@@ -31,6 +32,7 @@ export function createLinkCore(config = {}) {
     reconnectAt = now + backoff()
     nextPingAt = null
     pingOutstanding = false
+    resyncing = false
     const out = []
     if (reason !== 'connect' || fails >= cfg.connectFails) {
       fallback = true
@@ -59,8 +61,13 @@ export function createLinkCore(config = {}) {
     if (frame.t === 'msg' || frame.t === 'cmd') {
       if (!Number.isInteger(frame.seq) || frame.seq < 1) return [{ t: 'bell' }]
       if (frame.seq <= cursor) return []
-      if (frame.seq > cursor + 1) return [{ t: 'resync', cursor }]
+      if (frame.seq > cursor + 1) {
+        if (resyncing) return []
+        resyncing = true
+        return [{ t: 'send', frame: { v: LINK_VERSION, t: 'resume', cursor } }, { t: 'resync', cursor }]
+      }
       cursor = frame.seq
+      resyncing = false
       return [{ t: 'deliver', seq: frame.seq, frame }]
     }
     return [{ t: 'bell' }]
@@ -112,6 +119,7 @@ export function createLinkCore(config = {}) {
       reconnectAt = null
       nextPingAt = null
       pingOutstanding = false
+      resyncing = false
       return [{ t: 'close' }, ...drainPending('stopped')]
     }
     if (event.t === 'opened') {
@@ -121,6 +129,7 @@ export function createLinkCore(config = {}) {
       fails = 0
       misses = 0
       pingOutstanding = false
+      resyncing = false
       nextPingAt = now + cfg.pingMs
       return [{ t: 'send', frame: { v: LINK_VERSION, t: 'resume', cursor } }]
     }
@@ -135,6 +144,17 @@ export function createLinkCore(config = {}) {
       pending.set(event.id, { action: event.action, body: event.body ?? null, retry: event.retry === true, retried: false, deadline: now + cfg.timeoutMs })
       return [{ t: 'send', frame: { v: LINK_VERSION, t: 'req', id: event.id, a: event.action, b: event.body ?? null } }]
     }
+    if (event.t === 'resynced') {
+      if (Number.isInteger(event.cursor) && event.cursor > cursor) cursor = event.cursor
+      resyncing = false
+      return []
+    }
+    if (event.t === 'deliver-failed') {
+      if (event.seq === cursor && event.seq >= 1) cursor = event.seq - 1
+      if (resyncing) return []
+      resyncing = true
+      return [{ t: 'send', frame: { v: LINK_VERSION, t: 'resume', cursor } }, { t: 'resync', cursor }]
+    }
     if (event.t === 'frame') return onFrame(now, event.frame)
     if (event.t === 'tick') return onTick(now)
     return []
@@ -145,7 +165,7 @@ export function createLinkCore(config = {}) {
     if (phase === 'waiting' && reconnectAt !== null) wakes.push(reconnectAt)
     if (phase === 'connected' && nextPingAt !== null) wakes.push(nextPingAt)
     for (const p of pending.values()) wakes.push(p.deadline)
-    return { state: state(), cursor, pending: [...pending.keys()].sort(), fails, misses, wakeAt: wakes.length ? Math.min(...wakes) : null }
+    return { state: state(), cursor, resyncing, pending: [...pending.keys()].sort(), fails, misses, wakeAt: wakes.length ? Math.min(...wakes) : null }
   }
 
   return { handle, snapshot, state }
@@ -173,11 +193,12 @@ export function makeLink({ transport, sink, store, clock, fallback }) {
   }
 
   function run(actions) {
+    const failed = []
     for (const action of actions) {
       if (action.t === 'connect') transport.open()
       else if (action.t === 'close') transport.close()
       else if (action.t === 'send') transport.send(action.frame)
-      else if (action.t === 'deliver') { store.save(action.seq); sink(action.frame) }
+      else if (action.t === 'deliver') { try { sink(action.frame); store.save(action.seq) } catch (err) { failed.push({ seq: action.seq, err }) } }
       else if (action.t === 'bell') sink({ t: 'bell' })
       else if (action.t === 'resync') sink({ t: 'resync', cursor: action.cursor })
       else if (action.t === 'resolve') settle(action.id, (e) => action.ok ? e.resolve(action.b ?? null) : e.reject(Object.assign(new Error(String(action.err ?? 'link request failed')), { code: action.err })))
@@ -189,11 +210,17 @@ export function makeLink({ transport, sink, store, clock, fallback }) {
           (err) => settle(action.id, (e) => e.reject(err)))
       }
     }
+    return failed
   }
 
   function dispatch(event) {
-    run(core.handle(event))
-    arm()
+    try {
+      const failed = run(core.handle(event))
+      for (const f of failed) run(core.handle({ t: 'deliver-failed', now: clock.now(), seq: f.seq }))
+      if (failed.length) throw failed[0].err
+    } finally {
+      arm()
+    }
   }
 
   transport.onopen = () => dispatch({ t: 'opened', now: clock.now() })
@@ -204,6 +231,7 @@ export function makeLink({ transport, sink, store, clock, fallback }) {
     start: () => dispatch({ t: 'start', now: clock.now() }),
     stop: () => dispatch({ t: 'stop', now: clock.now() }),
     state: () => core.state(),
+    resynced: (cursor) => { if (Number.isInteger(cursor) && cursor > core.snapshot().cursor) store.save(cursor); dispatch({ t: 'resynced', now: clock.now(), cursor }) },
     request(action, body = null, opts = {}) {
       const id = opts.id ?? `r${++seq}`
       if (waiting.has(id)) return Promise.reject(Object.assign(new Error('duplicate'), { code: 'duplicate' }))
