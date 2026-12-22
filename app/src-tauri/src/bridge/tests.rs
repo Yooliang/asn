@@ -3251,10 +3251,8 @@ async fn 名單回報_外掛狀態只在第一次與變化時附_沒有狀態或
     assert!(posts.iter().all(|p| p["agents"][0]["name"] == "T-甲"), "名單內容照舊");
 }
 
-    mod dup; mod by_id;
+    mod dup; mod by_id; mod same_address_5903;
 }
-
-// ---- 名單即時回報（外掛狀態檔一變就報）------------------------------------------------------------
 
 fn put_mod_state(work: &std::path::Path, sid: &str, state: &str, at: u64) {
     let d = work.join("mod-status");
