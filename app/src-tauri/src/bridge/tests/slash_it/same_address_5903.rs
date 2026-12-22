@@ -166,12 +166,13 @@ fn room_mention(h: &H, asked: &str) {
 
 #[tokio::test]
 async fn _5997_群組點名近同名的其中一扇_兩扇都有訊息位址_送進點名那一扇() {
-    for (asked, sock) in [("my-partner", S1), ("my partner", S0)] {
+    for (asked, sock, other) in [("my-partner", S1, S0), ("my partner", S0, S1)] {
         let mut h = two([Some(S0), Some(S1)]).await;
         room_mention(&h, asked);
         h.core.pull("test", T0).await;
         let f = forwards(&h);
         assert!(f.iter().any(|t| t.contains("群組內文-2") && t.contains(&format!("to=uds:{sock}]"))), "{asked}：送進 {sock}：{f:?}");
+        assert!(!f.iter().any(|t| t.contains("群組內文-2") && t.contains(&format!("to=uds:{other}]"))), "{asked}：另一扇不收：{f:?}");
         assert!(!f.iter().any(|t| t.contains("to=my partner]") || t.contains("to=my-partner]")), "不用名字送：{f:?}");
         assert!(h.core.log.has("sent to this window's messaging address"), "原因進 log：{:?}", h.core.log.recent());
     }
@@ -196,4 +197,5 @@ async fn _5997_群組點名_只有一扇沒有近同名_照名字送() {
     h.core.pull("test", T0).await;
     let f = forwards(&h);
     assert!(f.iter().any(|t| t.contains("群組內文-2") && t.contains("to=my-partner]")), "{f:?}");
+    assert!(!h.core.log.has("sent to this window's messaging address"));
 }
