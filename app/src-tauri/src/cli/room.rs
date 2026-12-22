@@ -23,6 +23,7 @@ const USAGE: &str = "用法：
   asn room confirm-request --room <群組> --kind <類別> --summary \"…\"   危險操作前請主持人確認（見 asn room confirm-request --help）
   asn room confirm-status <id> [--peek]                  查主持人有沒有放行
   asn room card-use --room <群組> --seq <訊息序號> --kind ask|exec   AI 扣受邀者的卡（見 asn room card-use --help）
+  asn room card-request --room <群組> --seq <訊息序號> --summary \"…\"   要動手前請對方送出執行卡（見 asn room card-request --help）
     --last N     最近 N 則（預設 20，最多 {MAX_LAST}）
     --since SEQ  第 SEQ 則之後的（最多 {MAX_LAST} 則）
     --json       每則一行 JSON（seq/from/from_name/trust/at/mentions/body；後台有給標示時多 from_label：自己帳號的夥伴「夥伴名（設備名）」）
@@ -274,6 +275,9 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     }
     if argv.first().map(String::as_str) == Some("card-use") {
         return super::card::main(&argv[1..], env, io).await;
+    }
+    if argv.first().map(String::as_str) == Some("card-request") {
+        return super::card_request::main(&argv[1..], env, io).await;
     }
     let a = parse_args(argv)?;
     if a.help {
