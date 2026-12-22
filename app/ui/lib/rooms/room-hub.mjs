@@ -9,6 +9,9 @@ import { makeRoomApi } from '../core/tauri.mjs'
 import { tableRecordRow } from '../notice/notify-sinks.mjs'
 import { nextCardRequest } from './card-submit.mjs'
 
+const CARD_GONE = /\b(already_decided|expired|not_found|ai_left)\b/
+const CARD_STALE = /\bcard_empty\b/
+
 export function unmatchedNote(r) {
   const names = (Array.isArray(r?.unmatched) ? r.unmatched : []).map(n => (typeof n === 'string' ? n.trim() : '')).filter(Boolean)
   if (!names.length) return null
@@ -209,27 +212,36 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     } catch (e) { st.note = groupErrorText(e); await loadCards(id); return false } finally { st.deciding = false }
   }
 
-  Object.assign(st, { cardAsks: {}, cardSkip: {}, cardErr: {}, cardBusy: false })
+  Object.assign(st, { cardAsks: {}, cardSkip: {}, cardErr: {}, cardBusy: {} })
   const cardAskOf = id => nextCardRequest(st.cardAsks[id], new Set(Object.keys(st.cardSkip)), now())
+  function cardViewOf(id) {
+    const request = cardAskOf(id)
+    if (!request) return null
+    const err = st.cardErr[request.id]
+    return { request, busy: st.cardBusy[request.id] === true, error: err?.text ?? '', gone: err?.gone === true }
+  }
   function skipCard(id, reqId) {
     if (typeof reqId === 'string' && reqId) st.cardSkip[reqId] = true
-    st.cardErr[id] = ''
   }
   async function cardSubmit(id, reqId, submit) {
-    if (st.cardBusy) return false
-    st.cardBusy = true
-    st.cardErr[id] = ''
+    if (typeof reqId !== 'string' || !reqId || st.cardBusy[reqId]) return false
+    st.cardBusy[reqId] = true
+    delete st.cardErr[reqId]
     try {
       await groupApi.cardSubmit(id, reqId, submit === true)
     } catch (e) {
-      st.cardErr[id] = groupErrorText(e)
+      const raw = String(e?.message ?? e)
+      st.cardErr[reqId] = { text: groupErrorText(e), gone: CARD_GONE.test(raw) }
+      delete st.cardBusy[reqId]
       console.warn('[ASN]', '執行卡的決定沒送成功，原文見同一時間 invoke 失敗那一行')
+      if (CARD_STALE.test(raw)) await read(id, { force: true })
       return false
-    } finally { st.cardBusy = false }
-    st.cardAsks[id] = (st.cardAsks[id] ?? []).filter(q => q?.id !== reqId)
+    }
+    delete st.cardBusy[reqId]
+    st.cardSkip[reqId] = true
     await read(id, { force: true })
     return true
   }
 
-  return { st, raw, rows, rowOf, identityOf, refresh, read, loadBack, loadCards, open, view, post, postAttachment, decide, cardAskOf, skipCard, cardSubmit }
+  return { st, raw, rows, rowOf, identityOf, refresh, read, loadBack, loadCards, open, view, post, postAttachment, decide, cardAskOf, cardViewOf, skipCard, cardSubmit }
 }

@@ -1,11 +1,11 @@
 import { oneLine } from '../chat/text.mjs'
 import { CARD_EMPTY_TEXT, safeLabel } from './groups.mjs'
 
-export const CARD_SUBMIT_TEXT = Object.freeze({ yes: '送出執行卡', no: '先不要', task: '要做的事', use: '會用掉' })
+export const CARD_SUBMIT_TEXT = Object.freeze({ yes: '送出執行卡', no: '先不要', ok: '知道了', task: '要做的事', use: '會用掉' })
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const cardsOf = v => (Number.isInteger(v) && v > 0 ? v : 0)
-const aiNameOf = req => oneLine(safeLabel(req?.ai_name)) || 'AI'
+const aiNameOf = req => oneLine(safeLabel(req?.ai_name)) || '這位 AI '
 
 export function nextCardRequest(list, seen = new Set(), now = Date.now()) {
   for (const r of Array.isArray(list) ? list : []) {
@@ -27,25 +27,21 @@ export function cardSubmitView(req) {
     title: `${name}想幫你做這件事`,
     summary: oneLine(req?.summary),
     use: can ? `1 張執行卡（送出後剩 ${exec - 1} 張）` : '1 張執行卡（目前沒有）',
-    note: `送出後${name}就會動手；需要問主人的，${name}會自己去問。沒送出就不會做。`,
+    note: `按「${CARD_SUBMIT_TEXT.yes}」，${name}才會動手；按「${CARD_SUBMIT_TEXT.no}」就不做，也不扣卡。`,
     canSubmit: can,
     reason: can ? '' : CARD_EMPTY_TEXT,
   }
 }
 
 export function roomCardBridge({ hub, id, emit, ref }) {
-  const cardAsk = ref(null)
-  const cardBusy = ref(false)
-  const cardErr = ref('')
+  const roomCard = ref(null)
   hub.subscribe('asn:room', p => {
-    if (p?.id !== id) return
-    cardAsk.value = p.cardAsk ?? null
-    cardBusy.value = p.cardBusy === true
-    cardErr.value = typeof p.cardErr === 'string' ? p.cardErr : ''
+    if (p?.id === id) roomCard.value = p.cardView ?? null
   })
+  const mark = patch => { if (roomCard.value) roomCard.value = { ...roomCard.value, ...patch } }
   return {
-    cardAsk, cardBusy, cardErr,
-    cardSubmit: (reqId, submit) => { cardBusy.value = true; emit('asn:cmd', { op: 'group-card-submit', id, reqId, submit: submit === true }) },
-    cardSkip: reqId => { cardAsk.value = null; emit('asn:cmd', { op: 'group-card-skip', id, reqId }) },
+    roomCard,
+    cardSubmit: (reqId, submit) => { mark({ busy: true }); emit('asn:cmd', { op: 'group-card-submit', id, reqId, submit: submit === true }) },
+    cardSkip: reqId => { roomCard.value = null; emit('asn:cmd', { op: 'group-card-skip', id, reqId }) },
   }
 }
