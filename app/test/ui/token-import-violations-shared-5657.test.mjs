@@ -21,6 +21,10 @@ test('#5657 makeImportViolations 共用出口：ownDefs 嚴格判定（二次綁
   assert.deepEqual(check(exact + '\nconst ownThing = () => 1\n++ownThing\n'), ['local redefinition: ownThing'])
   assert.deepEqual(check(exact + '\nconst ownThing = () => 1\nconst s = `\nconst ownThing = () => x\n`\n'), ['local redefinition: ownThing'])
   assert.deepEqual(check('// ' + exact + '\n'), ['missing exact import: ' + exact])
+  const readOwn = makeImportViolations([exact], ['read'], { read: "const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), read = rel =>" })
+  const rootLine = "const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), read = rel => rel\n"
+  assert.deepEqual(readOwn(exact + '\n' + rootLine), [])
+  assert.deepEqual(readOwn(exact + '\n' + rootLine + 'read = evil\n'), ['local redefinition: read'])
 })
 
 test('#5657 已遷四支 font 與 radius skin-common 守門走共用 makeImportViolations、本地定義不再存在', () => {
