@@ -25,16 +25,16 @@ const SCREEN_VIA = 'screen'
 export const STATE_SOURCES = Object.freeze({
   'claude-plugin': Object.freeze({ engine: 'claude', via: ENGINE_VIA, tells: Object.freeze(['busy', 'waiting']) }),
   'claude-session': Object.freeze({ engine: 'claude', via: ENGINE_VIA, tells: Object.freeze(['busy', 'waiting']) }),
-  'claude-screen': Object.freeze({ engine: 'claude', via: SCREEN_VIA, tells: Object.freeze(['waiting']) }),
-  'codex-app-server': Object.freeze({ engine: 'codex', via: ENGINE_VIA, tells: Object.freeze(['busy']) }),
+  'claude-screen': Object.freeze({ engine: 'claude', via: SCREEN_VIA, tells: Object.freeze(['waiting', 'held']) }),
+  'codex-app-server': Object.freeze({ engine: 'codex', via: ENGINE_VIA, tells: Object.freeze(['busy', 'held']) }),
   'grok-screen': Object.freeze({ engine: 'grok', via: SCREEN_VIA, tells: Object.freeze(['busy', 'waiting']) }),
   'pi-registry': Object.freeze({ engine: 'pi', via: ENGINE_VIA, tells: Object.freeze(['busy']) }),
   'pi-screen': Object.freeze({ engine: 'pi', via: SCREEN_VIA, tells: Object.freeze(['waiting']) }),
-  'acp-worker': Object.freeze({ engine: 'acp', via: ENGINE_VIA, tells: Object.freeze(['busy', 'waiting']) }),
+  'acp-worker': Object.freeze({ engine: 'acp', via: ENGINE_VIA, tells: Object.freeze(['busy', 'waiting', 'held']) }),
   'muse-heartbeat': Object.freeze({ engine: 'muse', via: ENGINE_VIA, tells: Object.freeze([]) }),
 })
 
-const SIGNAL_NEEDED = Object.freeze({ idle: 'busy', busy: 'busy', waiting_user: 'waiting' })
+const SIGNAL_NEEDED = Object.freeze({ idle: 'busy', busy: 'busy', waiting_user: 'waiting', held: 'held' })
 
 export const STATE_RECORD_KEYS = Object.freeze(['partnerId', 'state', 'source', 'engine', 'via', 'lastProgressAt', 'heldBy'])
 
