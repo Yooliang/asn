@@ -338,6 +338,12 @@ async function silentAiWake(
 
 // 節點（AI）呼叫的群組動作。me 是金鑰決定的節點；params 是查詢參數與 JSON body 合併後的物件。
 // 建群組、改置頂、加人、移人一律 403（只有帳號擁有者本人（登入身分）能做，連舊租戶角色節點的金鑰也一樣）
+export function withCardDefaults<T extends object>(row: T, ask: string, exec: string): T {
+  const r = row as Record<string, unknown>;
+  if (!(ask in r) && !(exec in r)) return row;
+  return { ...row, [ask]: r[ask] ?? ASK_CARDS_DEFAULT, [exec]: r[exec] ?? EXEC_CARDS_DEFAULT };
+}
+
 export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, action: string, params: Json): Promise<Reply> {
   if (OWNER_ONLY_ACTIONS.has(action)) {
     return err(403, "forbidden", { detail: "建群組、改置頂、加人與移人只有使用者本人能在介面上做" });
@@ -450,11 +456,12 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
       }
     }
     if (r.data.room_perm === false) messages = messages.map((m: RoomMessage & { for_me: boolean; wake?: Wake }) => askWithoutPermCap(m));
+    messages = messages.map((m: RoomMessage & { for_me: boolean; wake?: Wake }) => withCardDefaults(m, "from_ask_cards", "from_exec_cards"));
     return { status: 200, body: {
       messages, last_seq: r.data.last_seq,
       ...(Array.isArray(r.data.reads) ? { reads: r.data.reads } : {}),
       ...(Array.isArray(r.data.wakes) ? { wakes: r.data.wakes } : {}),
-      ...(Array.isArray(r.data.my_cards) ? { my_cards: r.data.my_cards } : {}),
+      ...(Array.isArray(r.data.my_cards) ? { my_cards: r.data.my_cards.map((c: Record<string, unknown>) => withCardDefaults(c, "ask", "exec")) } : {}),
     } };
   }
   if (action === "room_post") {
