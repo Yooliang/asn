@@ -454,11 +454,24 @@ export const boundText = (source, pattern, exact) => { const at = lexJs(source).
 const BANNED_USES = [/(?:^|\n)const BANNED_NAMES$/, /\bfor \(const [A-Za-z_$][\w$]* of BANNED_NAMES$/, /\bmakeImportViolations\(EXACT_IMPORTS, BANNED_NAMES$/, /[{,] BANNED_NAMES$/]
 const BANNED_AFTER = [/^ = /, /^\)/, /^(?:\)|, OWN_DEFS\))/, /^: /]
 const BANNED_KEYS = new Set(['Object', 'freeze', 'constructor', '__proto__', 'prototype', 'globalThis', 'global', 'Reflect', 'setPrototypeOf', 'defineProperty', 'defineProperties'])
+const subscriptsTouch = (source, masked) => {
+  for (const open of masked.matchAll(/(?<=[\w$)\]'"`]\s*|\?\.\s*)\[/g)) {
+    const head = masked.slice(0, open.index)
+    if (/(?<![\w$.])(?:in|return|typeof|case|void|delete|yield|await|instanceof|new|else|do)\s*$/.test(head) || /\bfor\s*\(\s*(?:const|let|var)\s+(?:[\w$]+|\[[\w$\s,]*\]|\{[\w$\s,:]*\})\s+of\s*$/.test(head)) continue
+    let depth = 0, end = open.index
+    for (; end < masked.length; end++) { if (masked[end] === '[') depth++; else if (masked[end] === ']' && --depth === 0) break }
+    for (const q of masked.slice(open.index, end).matchAll(/(['"`])( *)\1/g)) {
+      const text = source.substr(open.index + q.index + 1, q[2].length)
+      if (text.includes('\\') || BANNED_KEYS.has(text)) return true
+    }
+  }
+  return false
+}
 export const bannedLineOf = source => {
   const lines = source.split(/\r\n|[\n\r\u2028\u2029]/), masked = lexJs(source).masked
   const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), flat = maskedLines.join('\n')
   if (flat.includes('\\') || /(?<![\w$])Object(?![\w$])(?!\.(?:freeze|keys|entries|fromEntries|isFrozen)\()/.test(flat) || /(?<![\w$])(?:globalThis|constructor|Reflect|__proto__|prototype|setPrototypeOf|defineProperty|defineProperties|global)(?![\w$])/.test(flat) || /(?<!(?<![\w$.])Object\.)(?<![\w$])freeze(?![\w$])/.test(flat)) return -1
-  if ([...masked.matchAll(/(?<!(?<![\w$.])(?:of|in|return|typeof|case|void|delete|yield|await|instanceof|new|else|do)\s*)(?<=[\w$)\]'"`]\s*)\[\s*(['"`])( *)\1\s*\]/g)].some(q => BANNED_KEYS.has(source.substr(q.index + q[0].indexOf(q[1]) + 1, q[2].length)))) return -1
+  if (subscriptsTouch(source, masked)) return -1
   for (const m of flat.matchAll(/(?<![\w$])BANNED_NAMES(?![\w$])/g)) {
     const before = flat.slice(0, m.index + m[0].length), after = flat.slice(m.index + m[0].length)
     if (!BANNED_USES.some((re, k) => re.test(before) && BANNED_AFTER[k].test(after))) return -1
