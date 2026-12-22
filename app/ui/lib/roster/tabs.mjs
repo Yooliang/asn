@@ -156,3 +156,5 @@ export function groupInDevice(items, mode = 'status', cmp = null) {
   return STATUS_GROUPS.map(([k, label]) => ({ key: `status:${k}`, kind: 'status', label, items: items.filter(f => statusGroupOf(f) === k).sort(cmp ?? ((a, b) => String(a.nick ?? '').localeCompare(String(b.nick ?? ''), 'zh-Hant'))) }))
     .filter(g => g.items.length)
 }
+
+export const groupUnread = g => (g?.kind === 'archived' || g?.kind === 'unread' || g?.kind === 'notice' ? 0 : (g?.items ?? []).reduce((n, f) => n + (Number.isInteger(f?.unread) && f.unread > 0 ? f.unread : 0), 0))
