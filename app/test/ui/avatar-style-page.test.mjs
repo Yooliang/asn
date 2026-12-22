@@ -3,6 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
+import { waitFor } from '../helpers/wait-for.mjs'
 import { jsSource } from '../helpers/js-module.mjs'
 import { withCodes } from '../fake-relay.mjs'
 import { styleCss } from '../helpers/ui-css.mjs'
@@ -18,6 +19,7 @@ globalThis.__TAURI__ = { core: { invoke: async () => null } }
 const { AsnAvatarStylePage } = await import('../../ui/parts/avatar-style-page.mjs')
 const { AsnProfilePanel } = await import('../../ui/parts/profile-panel.mjs')
 const { SettingsPanel } = await import('../../ui/lib/settings/settings-panel.mjs')
+const { authApi } = await import('../../ui/lib/core/tauri.mjs')
 
 const DOC = { globals: { Document: class FakeDocument {} } }
 const SELF = 'H/H-ASN'
@@ -31,27 +33,24 @@ test('小圖的代號：名單上前三位夥伴；不在名單上的寄件人�
   assert.deepEqual(sampleSeeds(undefined), [])
 })
 
-for (const layout of ['split', 'stack']) {
-  test(`「個人」頁（${layout}）：有一列「頭像風格」，寫著目前的風格、小圖畫自己；有上傳大頭貼也一樣，按了送 open-avatar-style`, async () => {
-    setAvatarStyle(DEFAULT_AVATAR_STYLE)
-    const m = mountComponent(AsnProfilePanel, { layout, avSelf: SELF, meAv: 'data:upload', hasUpload: true }, DOC)
-    try {
-      const row = m.find('.avs-row')
-      assert.ok(row)
-      assert.equal(row.querySelector('.avs-tx b').textContent, '頭像風格')
-      assert.equal(row.querySelector('.avs-tx span').textContent, '機器人臉')
-      assert.equal(row.querySelector('img').getAttribute('src'), autoAvatarDataUrl(SELF))
-      // 電腦照設定頁的慣例在右側放共用按鈕；手機整列可點
-      const go = layout === 'split' ? row.querySelector('button.asn-btn') : row
-      assert.equal(go.textContent.includes('更換'), layout === 'split')
-      await m.trigger(go, 'click')
-      assert.equal(m.emitted('open-avatar-style').length, 1)
-      setAvatarStyle('shapes')
-      await m.nextTick()
-      assert.equal(m.find('.avs-tx span').textContent, '幾何圖形')
-    } finally { m.unmount(); setAvatarStyle(DEFAULT_AVATAR_STYLE) }
-  })
+test('「個人」頁：有一列「頭像風格」，寫著目前的風格、小圖畫自己；有上傳大頭貼也一樣，按了送 open-avatar-style', async () => {
+  setAvatarStyle(DEFAULT_AVATAR_STYLE)
+  const m = mountComponent(AsnProfilePanel, { avSelf: SELF, meAv: 'data:upload', hasUpload: true }, DOC)
+  try {
+    const row = m.find('.avs-row')
+    assert.ok(row)
+    assert.equal(row.querySelector('.avs-tx b').textContent, '頭像風格')
+    assert.equal(row.querySelector('.avs-tx span').textContent, '機器人臉')
+    assert.equal(row.querySelector('img').getAttribute('src'), autoAvatarDataUrl(SELF))
+    await m.trigger(row, 'click')
+    assert.equal(m.emitted('open-avatar-style').length, 1)
+    setAvatarStyle('shapes')
+    await m.nextTick()
+    assert.equal(m.find('.avs-tx span').textContent, '幾何圖形')
+  } finally { m.unmount(); setAvatarStyle(DEFAULT_AVATAR_STYLE) }
+})
 
+for (const layout of ['split', 'stack']) {
   test(`選單頁（${layout}）：九格、目前那格打勾、預設有標、點了送 pick；署名永遠在最下面`, async () => {
     setAvatarStyle(DEFAULT_AVATAR_STYLE)
     const m = mountComponent(AsnAvatarStylePage, { layout, self: SELF, mates: sampleSeeds(friends) }, DOC)
@@ -100,9 +99,9 @@ test('樣式不撞全站規則：格子與入口列的內層類名都帶 avs-（
 
 test('電腦設定接線：個人頁按那一列開子頁；子頁點一格送 avatar-style、返回回個人', async () => {
   const st = { status: 'online', avSelf: SELF, avMates: sampleSeeds(friends), nowPlaying: { on: false } }
-  const me = mountComponent(SettingsPanel, { st, catKey: 'me', meAv: 'data:x' }, DOC)
+  const me = mountComponent(SettingsPanel, { st, catKey: 'me', meAv: 'data:x', profileApi: authApi }, DOC)
   try {
-    await me.trigger(me.find('.av-set .avs-row button'), 'click')
+    await me.trigger(await waitFor(() => me.find('.avs-rows .avs-row'), { what: '頭像風格那一列' }), 'click')
     assert.deepEqual(me.emitted('act').at(-1), ['open-setting', AVATAR_STYLE_PAGE])
   } finally { me.unmount() }
   const m = mountComponent(SettingsPanel, { st, catKey: AVATAR_STYLE_PAGE }, DOC)

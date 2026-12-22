@@ -101,11 +101,9 @@ test('手機「⋯」實際項目：永遠用不到的不列，暫時不能用�
   assert.match(off[1].reason, /離線/)
   assert.equal(off.some(i => ACP_ONLY_OPS.includes(i.key)), false)
   assert.ok(off.filter(i => i.key !== 'resume' && i.key !== 'archive' && i.key !== 'info').every(i => !i.ok && i.reason))
-  // 內建通道（ACP）：有重開、移除，沒有喚醒（在線、離線都一樣）
   const acp = F({ engine: 'gemini' }), acpOff = F({ engine: 'gemini', status: 'offline' })
-  assert.deepEqual(keys(phoneOpsRows(manageItems(acp, OPS), acp)), ['model', 'info', 'rename', 'close', 'handover', 'restart', 'remove', 'archive'])
+  assert.deepEqual(keys(phoneOpsRows(manageItems(acp, OPS), acp)), ['model', 'info', 'rename', 'close', 'handover', 'restart', 'archive'])
   assert.equal(phoneOpsRows(manageItems(acpOff, OPS), acpOff).some(i => i.key === 'resume'), false)
-  // pi：離線才有喚醒；沒有重開、移除；還沒開放的（詳情、換班接手）照舊反灰
   const pi = F({ engine: 'pi' }), piOff = F({ engine: 'pi', status: 'offline' })
   const piRows = phoneOpsRows(manageItems(pi, OPS), pi)
   assert.deepEqual(keys(piRows), ['model', 'info', 'rename', 'close', 'handover', 'archive'])

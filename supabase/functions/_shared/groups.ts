@@ -237,7 +237,8 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
         p_ask_cards: cards.ask, p_exec_cards: cards.exec,
       });
       if (r.status !== 200) return r;
-      return { status: 200, body: { ...r.body, code, link: invitee === "line" && liff ? liff + code : inviteLink(code) } };
+      const lineLink = liff ? liff + code : null;
+      return { status: 200, body: { ...r.body, code, link: invitee === "line" && lineLink ? lineLink : inviteLink(code), ...(lineLink ? { line_link: lineLink } : {}) } };
     }
     case "group_invite_revoke": {
       if (typeof b.id !== "string" || !UUID.test(b.id)) return groupFail("bad_request");

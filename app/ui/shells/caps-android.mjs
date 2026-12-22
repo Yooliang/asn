@@ -22,4 +22,6 @@ export const capsAndroid = Object.freeze({
   perfTrace: true,
   notifySound: false,
   browserNotify: false,
+  knownPeers: true,
+  accountRoster: true,
 })

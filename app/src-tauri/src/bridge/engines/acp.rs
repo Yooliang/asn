@@ -312,6 +312,7 @@ pub struct AcpEngine {
     ctx: EngineCtx,
     approvals: Arc<Approvals>,
     make_driver: MakeDriver,
+    archived_hold: Mutex<archived_hold::ArchivedHold>,
     workers: Arc<Mutex<Vec<Slot>>>,
     store: Arc<Mutex<Option<Arc<Store>>>>,
     queue_env: Arc<Mutex<Arc<dyn super::partner_queue::QueueEnv>>>,
@@ -339,6 +340,7 @@ impl AcpEngine {
             ctx,
             approvals: Approvals::new(),
             make_driver: make_driver.unwrap_or_else(default_make_driver),
+            archived_hold: Mutex::new(archived_hold::ArchivedHold::default()),
             workers: Arc::new(Mutex::new(vec![])),
             store: Arc::new(Mutex::new(None)),
             queue_env: Arc::new(Mutex::new(env)),
@@ -607,12 +609,11 @@ impl Engine for AcpEngine {
             self.ctx.log(line);
         }
         if let Some(rows) = partners {
-            self.restore_partners(rows);
+            self.restore_partners(self.hold_archived(rows, archived_hold::Held::Partners));
         }
         if let Some(rows) = adopted {
-            self.restore_adopted(&store, rows, base_grok);
+            self.restore_adopted(&store, self.hold_archived(rows, archived_hold::Held::Adopted), base_grok);
         }
-        // 固定編號鍵撞值（#2479；多半是手抄設定）：哪一份都不改寫，只記一行
         let (mut seen, mut shared) = (std::collections::HashSet::new(), std::collections::HashSet::new());
         for s in self.workers.lock().unwrap().iter() {
             if !seen.insert(s.key.clone()) {
@@ -631,6 +632,7 @@ impl Engine for AcpEngine {
 
     fn poll(&self) {
         self.retry_rosters();
+        self.release_unarchived();
         self.consume_queue();
     }
 
@@ -763,3 +765,5 @@ mod roster_session_tests {
         }
     }
 }
+
+mod archived_hold;

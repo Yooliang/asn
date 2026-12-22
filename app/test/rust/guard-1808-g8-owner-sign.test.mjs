@@ -70,6 +70,7 @@ const ALLOW = {
     ['bridge/core/room_msgs.rs:api:format:room_read', 3],
     ['bridge/core/upstream_retry.rs:api:var:action', 1],
     ['cli/attach_cmd.rs:api:format:attach_url', 1],
+    ['cli/card.rs:api:format:room_card_use', 1],
     ['cli/confirm.rs:api:format:room_confirm_request', 1],
     ['cli/recv.rs:api:format:inbox_peek', 1],
     ['cli/recv.rs:api:format:inbox', 1],

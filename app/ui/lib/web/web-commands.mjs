@@ -1,7 +1,7 @@
 import { isPartnerId } from '../partner-id.mjs'
 import { bad, nodeOf, idList, object, sendBody, historyBody, readSyncBody, roomReadQuery, roomPostBody, ACK_MAX, STATUS_MAX } from './web-requests.mjs'
 
-export const WEB_LOCAL_COMMANDS = Object.freeze(['open_link', 'store_load', 'store_save', 'settings_patch', 'startup_info', 'auth_status', 'auth_login', 'auth_logout', 'voice_cfg_get', 'voice_cfg_set'])
+export const WEB_LOCAL_COMMANDS = Object.freeze(['open_link', 'store_load', 'store_save', 'settings_patch', 'startup_info', 'auth_status', 'auth_login', 'auth_logout', 'voice_cfg_get', 'voice_cfg_set', 'update_feed'])
 export const WEB_CUSTOM_COMMANDS = Object.freeze(['relay_group', 'relay_send_attachment', 'relay_attachment_fetch', 'relay_attachment_save', 'tts_speak', 'site_releases'])
 
 export const WEB_BACKEND_COMMANDS = Object.freeze({
@@ -59,7 +59,7 @@ export const WEB_UNSUPPORTED_COMMANDS = Object.freeze([
   'set_presence', 'set_tray_unread', 'setup_device_cancel', 'setup_device_fetch', 'setup_device_request', 'setup_node_key_fetch', 'setup_node_pair_clear',
   'setup_node_state', 'setup_progress_snapshot', 'setup_remote_request', 'setup_remote_status', 'shake', 'shareFile', 'shot_begin', 'shot_cancel', 'shot_focus',
   'shot_frontend_log', 'shot_image', 'shot_pick', 'shot_ready', 'shot_supported', 'show_main', 'show_toast', 'stt_cancel',
-  'stt_install', 'stt_status', 'stt_transcribe', 'subagents_query', 'take_shot', 'task_manager_list', 'task_manager_restart_asn', 'task_manager_restart_mux',
+  'stt_install', 'stt_status', 'stt_transcribe', 'ui_scale_apply', 'ui_scale_set', 'ui_scale_step', 'subagents_query', 'take_shot', 'task_manager_list', 'task_manager_restart_asn', 'task_manager_restart_mux',
   'tasks_query', 'term_adopt', 'term_adopt_candidates', 'term_adopt_unlock', 'term_answer', 'term_env_notice', 'term_list', 'term_read', 'term_remote_offer_answer',
   'term_remote_offer_send', 'term_remote_pending', 'term_remote_withdraw', 'term_send', 'term_status', 'term_stop', 'term_view_available', 'term_view_close',
   'term_view_history', 'term_view_input', 'term_view_open', 'term_view_pane', 'term_view_remote_available', 'term_view_remote_granted', 'term_view_remote_input',

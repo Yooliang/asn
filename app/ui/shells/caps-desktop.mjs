@@ -22,4 +22,6 @@ export const capsDesktop = Object.freeze({
   perfTrace: false,
   notifySound: true,
   browserNotify: false,
+  knownPeers: true,
+  accountRoster: true,
 })
