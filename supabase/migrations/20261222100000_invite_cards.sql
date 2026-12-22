@@ -47,7 +47,6 @@ declare
   v_invitee text := coalesce(p_invitee, 'asn');
   v_consent_at timestamptz := case when p_consent_version is not null then now() end;
   v_consent_by uuid := case when p_consent_version is not null then p_user end;
-  v_cards boolean := p_perm is not null and p_perm <> 'view';
 begin
   if not public.asn_user_owns_node(p_user, p_node) then return jsonb_build_object('error', 'forbidden'); end if;
   v_t := relay.user_tenant(p_user);
@@ -76,7 +75,7 @@ begin
     end if;
     insert into relay.person_invites (code_hash, kind, room_id, created_by_user, invitee, perm, ai_note, consent_at, consent_by, consent_version, ask_cards, exec_cards)
       values (p_code_hash, 'room', p_room, p_user, v_invitee, p_perm, p_ai_note, v_consent_at, v_consent_by, p_consent_version,
-        case when v_cards then p_ask_cards end, case when v_cards then p_exec_cards end)
+        p_ask_cards, p_exec_cards)
       returning id, expires_at into v_id, v_exp;
     return jsonb_build_object('id', v_id, 'kind', 'room', 'expires_at', v_exp, 'uses', 1);
   end if;
@@ -87,7 +86,7 @@ begin
   end if;
   insert into relay.person_invites (code_hash, kind, source_node, source_agent, seed_count, created_by_user, invitee, perm, ai_note, consent_at, consent_by, consent_version, ask_cards, exec_cards)
     values (p_code_hash, 'conversation', p_src_node, nullif(p_src_agent, ''), v_seed, p_user, v_invitee, p_perm, p_ai_note, v_consent_at, v_consent_by, p_consent_version,
-      case when v_cards then p_ask_cards end, case when v_cards then p_exec_cards end)
+      p_ask_cards, p_exec_cards)
     returning id, expires_at into v_id, v_exp;
   return jsonb_build_object('id', v_id, 'kind', 'conversation', 'expires_at', v_exp, 'seed_count', v_seed, 'uses', 1);
 end;

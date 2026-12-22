@@ -142,13 +142,12 @@ export function memberPermCheck(perm: unknown, opts: { web: boolean; consent: bo
   return null;
 }
 
-const cardCount = (v: unknown, dflt: number): number | null | false => {
+const cardCount = (v: unknown, dflt: number): number | false => {
   if (v === undefined || v === null) return dflt;
   return typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= CARDS_MAX ? v : false;
 };
 
-export function inviteCards(perm: unknown, ask: unknown, exec: unknown): { ask: number | null; exec: number | null } | false {
-  if (!isPerm(perm) || perm === "view") return { ask: null, exec: null };
+export function inviteCards(ask: unknown, exec: unknown): { ask: number; exec: number } | false {
   const a = cardCount(ask, ASK_CARDS_DEFAULT), e = cardCount(exec, EXEC_CARDS_DEFAULT);
   return a === false || e === false ? false : { ask: a, exec: e };
 }
@@ -227,7 +226,7 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
       if (note === false) return groupFail("bad_request");
       const permErr = memberPermCheck(b.perm, { web: deps.web === true, consent });
       if (permErr) return groupFail(permErr);
-      const cards = inviteCards(b.perm, b.ask_cards, b.exec_cards);
+      const cards = inviteCards(b.ask_cards, b.exec_cards);
       if (cards === false) return groupFail("bad_request");
       const liff = deps.liffInviteBase ?? null;
       if (invitee === "line" && !liff) return groupFail("line_invite_off");
