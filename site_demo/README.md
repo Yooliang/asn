@@ -6,7 +6,7 @@
 
 - 只部署預覽站：Firebase 站台 `asnmessenger-app`，正式網址：https://demo.myasn.app/（Firebase 預設網址 https://asnmessenger-app.web.app 並存） 。官網（`site_official/`）是另一份設定，這裡的指令不會動到它。不開預覽頻道、不留第二個網址。
 - 首頁（`index.html`）打開就是主程式本身：整頁換成清單頁副本，佔滿整個瀏覽器視窗、跟著視窗大小變化，不畫自畫的標題列，打開停在主清單（都和網頁版一樣），整個畫面可以自己點。網址帶 `?skin=` 指定外觀。固定情境的目錄在 `catalog.html`（首頁不放連結）。要改首頁的假資料改 `site_demo/lib/screens.mjs` 的 `DEMO`。
-- 畫面裡全部是假資料，不連任何後台、不收集任何資料（沒有統計追蹤，也不送出任何表單）。
+- 畫面裡除了版本號與更新記錄，全部是假資料，不連任何後台、不收集任何資料（沒有統計追蹤，也不送出任何表單）。
 - 外部連結一律擋：預覽頁裡點站外連結不會導覽也不會開新分頁，`window.open` 什麼都不做；站內連結照舊。
 - 不給搜尋引擎收錄：每個頁面都有 noindex，託管標頭也帶 `X-Robots-Tag`。
 
@@ -19,7 +19,7 @@ node site_demo/build.mjs                     # 目前分支的畫面（只收 gi
 node site_demo/build.mjs --with <分支>       # 目前分支的最新提交＋那支分支（不動工作樹，尚未提交的修改不算）
 ```
 
-輸出在 `site_demo/dist/`（不進版控）。要加畫面或狀態改 `site_demo/lib/screens.mjs`；假資料名稱用通用示範名。
+輸出在 `site_demo/dist/`（不進版控）。要加畫面或狀態改 `site_demo/lib/screens.mjs`；假資料名稱用通用示範名。版本號（關於頁、設備詳情）與設定「更新」頁的記錄建置時讀 `app/package.json` 與 `app/CHANGELOG.md`（最新 20 筆），跟著主線走，不用手動改；記錄裡的站外網址會被換成 `https://example.com`。
 
 建置會把畫面程式與冒煙假資料原樣放進輸出，所以先做公開前的檢查：
 

@@ -9,27 +9,25 @@ import { buildSite, readWithRef } from '../build/lib/site-build.mjs'
 import { loadNameRules } from './lib/local-names.mjs'
 import { pageShimSource } from './lib/page-shim.mjs'
 import { previewPage } from './lib/pages.mjs'
+import { readRealRelease, withRealRelease } from './lib/real-release.mjs'
 import { DEFAULT_TABLE, DEMO, SCREENS, VIEWS } from './lib/screens.mjs'
 
 const webDir = path.dirname(fileURLToPath(import.meta.url))
 export const DIST = path.join(webDir, 'dist')
 
-// 冒煙零件從暫存的來源樹載入：假資料跟著要建的那一版畫面走
 const loadParts = async staging => {
   const load = rel => import(pathToFileURL(path.join(staging, 'app', rel)).href)
-  const [page, lib, shots, codes, saved, skin] = await Promise.all([
+  const [page, lib, shots, codes, saved, skin, changelog] = await Promise.all([
     load('test/smoke/lib/scenario-page.mjs'), load('test/smoke/smoke-lib.mjs'), load('test/smoke/shots/ui-shots-lib.mjs'),
-    load('test/smoke/smoke-codes.mjs'), load('test/smoke/smoke-me.mjs'), load('ui/lib/settings/skin.mjs'),
+    load('test/smoke/smoke-codes.mjs'), load('test/smoke/smoke-me.mjs'), load('ui/lib/settings/skin.mjs'), load('ui/lib/update/changelog.mjs'),
   ])
-  return { ...page, ...lib, ...shots, ...codes, ...saved, ...skin }
+  return { ...page, ...lib, ...shots, ...codes, ...saved, ...skin, ...changelog }
 }
 
-// 和冒煙的 scenarioSource 同一組合（假時鐘＋假後台），中間多一步：墊上預設回應、套這個狀態的替換
 const tableFor = (parts, name, state) => {
   const base = { ...DEFAULT_TABLE, ...parts.tableAt({ name, state: state.state, page: state.page }), ...state.patch }
-  // me：在假資料的本機存檔上再蓋幾個欄位（其他照情境原樣）
   const saved = state.me && parts.storeWithMe(base, { ...JSON.parse(base.store_load?.values?.me ?? '{}'), ...state.me })
-  return parts.withTableCodes(saved ? { ...base, store_load: saved } : base)
+  return withRealRelease(parts.withTableCodes(saved ? { ...base, store_load: saved } : base), parts.real)
 }
 const backendSource = (parts, name, state) => [parts.clockSource(parts.SMOKE_NOW), parts.injectSource(tableFor(parts, name, state))].join('\n')
 
@@ -66,6 +64,7 @@ export const buildPreview = async ({ repo = repoRoot, out = DIST, ref = '', prep
   loadRules: async () => names ?? await loadNameRules({ log }),
   write: async ({ staging, built }) => {
     const parts = await loadParts(staging)
+    parts.real = readRealRelease({ staging, parseChangelog: parts.parseChangelog })
     const ui = path.join(staging, 'app', 'ui')
     copyUi(ui, path.join(built, 'app'))
     clearAdsIn(path.join(built, 'app'))
