@@ -30,6 +30,11 @@ test('#5657 makeFontValueOk 已遷十六支 font 守門走共用工廠、本地�
     assert.ok(bannedLine && bannedLine.includes("'makeFontValueOk'"), name + ' 的 BANNED_NAMES 那行要釘住 makeFontValueOk')
     const rest = lines.filter(line => line !== importLine).join('\n')
     assert.ok(!boundNames(lexJs(rest).tokens).has('makeFontValueOk'), name + ' 不得在匯入行之外綁定 makeFontValueOk')
-    assert.ok(!source.includes('const fontValueOk = d =>'), name + ' 本地 fontValueOk 判定要拿掉')
+    const factoryLines = lines.filter(line => /^const fontValueOk = makeFontValueOk\((?:\[.*\])?\)$/.test(line))
+    assert.equal(factoryLines.length, 1, name + ' 要恰有一行工廠定義 const fontValueOk = makeFontValueOk(...)')
+    const maskedLines = splitLines(lexJs(source).masked)
+    assert.ok(maskedLines.some(line => /^const fontValueOk = makeFontValueOk\((?:\[.*\])?\)$/.test(line)), name + ' 工廠行在遮罩後仍要是程式碼、不准藏在字串或註解裡')
+    const restWithoutFactory = lines.filter(line => line !== importLine && line !== factoryLines[0]).join('\n')
+    assert.ok(!boundNames(lexJs(restWithoutFactory).tokens).has('fontValueOk'), name + ' 不得在工廠行之外綁定 fontValueOk')
   }
 })
