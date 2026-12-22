@@ -54,8 +54,8 @@ async function world(apply = true) {
 
 const scenarios = {
   async '被退回的那一筆作廢後不再佔額度，下一張照樣能申請'(w) {
-    const a = await w.init(N1, 'UklGRg=='), b = await w.init()
-    assert.equal(await w.thumbOf(a.id), 'UklGRg==')
+    const a = await w.init(N1, 'data:image/webp;base64,UklGRg=='), b = await w.init()
+    assert.equal(await w.thumbOf(a.id), 'data:image/webp;base64,UklGRg==')
     assert.equal((await w.init()).error, 'quota_exceeded')
     assert.deepEqual(await w.reject(a.id), { ok: true })
     assert.equal(await w.statusOf(a.id), 'expired')
