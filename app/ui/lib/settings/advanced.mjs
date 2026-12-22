@@ -5,16 +5,19 @@ export const ADVANCED_KEY = 'advanced'
 
 export const ADVANCED_VENDORS = Object.freeze([
   { key: 'claude', title: 'Claude', sub: '換帳號、交接、提示、外掛' },
-  { key: 'codex', title: 'Codex', sub: '無專屬設定' },
-  { key: 'gemini', title: 'Gemini', sub: '無專屬設定' },
-  { key: 'grok', title: 'Grok', sub: '無專屬設定' },
+  { key: 'codex', title: 'Codex', sub: '安裝與登入狀態' },
+  { key: 'gemini', title: 'Gemini', sub: '安裝與登入狀態' },
+  { key: 'grok', title: 'Grok', sub: '安裝與登入狀態' },
   { key: 'pi', title: 'pi', sub: '與 ASN 互通' },
 ].map(v => Object.freeze(v)))
 
+export const advancedTools = (tools, vendor) => (Array.isArray(tools) ? tools : []).filter(t => t?.id === vendor)
+
 export const ADVANCED_TEXT = Object.freeze({
   title: '進階設定',
-  summary: '各家 AI 的專屬設定',
-  empty: '尚無相關設定',
+  summary: '各家 AI 的安裝、登入與專屬設定',
+  toolHead: '安裝與登入狀態',
+  phoneTools: '安裝與登入狀態請到各台電腦的這一頁看。',
   thisComputer: '這台電腦',
   unread: '暫時讀不到這台電腦的設定。',
   piUnread: '暫時讀不到 pi 的狀態。',
