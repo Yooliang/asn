@@ -5081,6 +5081,98 @@
    "platform": "desk",
    "cat": "look",
    "kind": "radio",
+   "label": "不分組",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "radio|狀態#3",
+    "button|還原預設#1"
+   ],
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupDim",
+     "to": "none"
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": true
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "groupDim"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "via": "radio|不分組#1",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "reveals": [
+    "button|↓#3",
+    "button|↑#3",
+    "button|↓#4",
+    "button|↑#4",
+    "button|↓#5",
+    "button|↑#5"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "via": "radio|不分組#1",
+   "kind": "radio",
+   "label": "狀態",
+   "nth": 3,
+   "input": "點選",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupDim",
+     "to": "none"
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": true
+    },
+    {
+     "from": null,
+     "path": "sortBy",
+     "to": "status"
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "sortBy"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "kind": "radio",
    "label": "不分頁",
    "nth": 1,
    "input": "點選",
@@ -5156,98 +5248,6 @@
    "dialog": null,
    "acts": [
     "groupDim"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "desk",
-   "cat": "look",
-   "kind": "radio",
-   "label": "不分頁",
-   "nth": 2,
-   "input": "點選",
-   "reveals": [
-    "radio|狀態#3",
-    "button|還原預設#1"
-   ],
-   "calls": [],
-   "prefs": [
-    {
-     "from": null,
-     "path": "groupDim",
-     "to": "none"
-    },
-    {
-     "from": null,
-     "path": "groupPicked",
-     "to": true
-    }
-   ],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "groupDim"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "desk",
-   "cat": "look",
-   "via": "radio|不分頁#2",
-   "kind": "button",
-   "label": "還原預設",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|↓#3",
-    "button|↑#3",
-    "button|↓#4",
-    "button|↑#4",
-    "button|↓#5",
-    "button|↑#5"
-   ],
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "tabDim",
-    "groupDim",
-    "sortBy",
-    "groupOrder"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "desk",
-   "cat": "look",
-   "via": "radio|不分頁#2",
-   "kind": "radio",
-   "label": "狀態",
-   "nth": 3,
-   "input": "點選",
-   "calls": [],
-   "prefs": [
-    {
-     "from": null,
-     "path": "groupDim",
-     "to": "none"
-    },
-    {
-     "from": null,
-     "path": "groupPicked",
-     "to": true
-    },
-    {
-     "from": null,
-     "path": "sortBy",
-     "to": "status"
-    }
-   ],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "sortBy"
    ],
    "platformOnly": null
   },
@@ -6029,9 +6029,9 @@
    "reveals": [
     "radio|復古 Aero玻璃與漸層✓#1",
     "radio|清新 Bubble圓潤氣泡#1",
+    "radio|不分頁#1",
     "radio|狀態#2",
     "radio|廠商#2",
-    "radio|不分頁#2",
     "button|？#8",
     "radio|左#1",
     "radio|右#1",
@@ -11134,53 +11134,8 @@
    "platform": "phone",
    "cat": "look",
    "kind": "radio",
-   "label": "不分頁",
+   "label": "不分組",
    "nth": 1,
-   "input": "點選",
-   "reveals": [
-    "button|還原預設#1"
-   ],
-   "calls": [],
-   "prefs": [
-    {
-     "from": null,
-     "path": "tabDim",
-     "to": "none"
-    }
-   ],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "tabDim"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "look",
-   "via": "radio|不分頁#1",
-   "kind": "button",
-   "label": "還原預設",
-   "nth": 1,
-   "input": "按一下",
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "tabDim",
-    "groupDim",
-    "sortBy",
-    "groupOrder"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "look",
-   "kind": "radio",
-   "label": "不分頁",
-   "nth": 2,
    "input": "點選",
    "reveals": [
     "button|還原預設#1"
@@ -11208,7 +11163,52 @@
   {
    "platform": "phone",
    "cat": "look",
-   "via": "radio|不分頁#2",
+   "via": "radio|不分組#1",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "kind": "radio",
+   "label": "不分頁",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "button|還原預設#1"
+   ],
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "tabDim",
+     "to": "none"
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "radio|不分頁#1",
    "kind": "button",
    "label": "還原預設",
    "nth": 1,
@@ -12081,9 +12081,9 @@
    "reveals": [
     "radio|復古 Aero玻璃與漸層✓#1",
     "radio|清新 Bubble圓潤氣泡#1",
+    "radio|不分頁#1",
     "radio|廠商#2",
     "radio|設備#2",
-    "radio|不分頁#2",
     "radio|狀態#3",
     "button|？#4"
    ],
