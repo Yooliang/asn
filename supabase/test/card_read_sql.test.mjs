@@ -91,7 +91,7 @@ const scenarios = {
     assert.equal((await w.read(P1, null, U1)).my_cards, undefined)
     assert.equal((await w.read(W1, '網站夥伴', null)).my_cards, undefined)
   },
-  '邀請人讀得到他邀的人的張數，別人讀不到': async w => {
+  '邀請人讀得到他邀的人的張數，群組裡別的成員讀不到': async w => {
     const mine = (await w.notes(U1)).notes.find(n => n.member === INVITEE)
     assert.deepEqual([mine.ask_cards, mine.exec_cards], [10, 3])
     assert.deepEqual((await w.notes(U3)).notes, [])
@@ -133,6 +133,12 @@ test('#5898 還原驗證：AI 那份拿掉「只有邀請人的設備」的判�
   await run(cut, new Set(['不是邀請人的設備讀不到張數']))
 })
 
+test('#5898 還原驗證：受邀者那份拿掉「只讀自己那一列」，只看的受邀者那條會紅', { skip }, async () => {
+  const cut = mig.replace(' and m.member = v_key and ', ' and ')
+  assert.notEqual(cut, mig)
+  await run(cut, new Set(['只看的受邀者沒有張數；主人與 AI 讀不到 my_cards']))
+})
+
 test('#5898 還原驗證：沒套本 migration 時，三個讀得到張數的情境會紅', { skip }, async () => {
-  await run('', new Set(['受邀者讀自己的張數', '邀請人讀得到他邀的人的張數，別人讀不到', '邀請人的 AI 在那則信上看得到張數，而且是讀取當下的值']))
+  await run('', new Set(['受邀者讀自己的張數', '邀請人讀得到他邀的人的張數，群組裡別的成員讀不到', '邀請人的 AI 在那則信上看得到張數，而且是讀取當下的值']))
 })
