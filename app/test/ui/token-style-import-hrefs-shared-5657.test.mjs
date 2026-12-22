@@ -28,8 +28,8 @@ test('#5657 styleImportHrefs 共用出口：註解、script 與 CSS 註解內的
   assert.deepEqual(styleImportHrefs('<select><style>@import "x.css"</style></select><style>@import "d.css"</style>'), ['d.css'], 'select 內的 style 是假的，不挑')
 })
 
-test('#5657 styleImportHrefs 已遷八支守門走共用出口、本地定義不再存在', () => {
-  for (const name of ['token-radius-about-panel-2105', 'token-radius-account-card-2105', 'token-radius-chat-media-2105', 'token-radius-mobile-page-2105', 'token-radius-update-panel-2105', 'token-radius-style-base-2105', 'token-radius-group-2105', 'token-radius-shared-look-2105']) {
+test('#5657 styleImportHrefs 已遷十支守門走共用出口、本地定義不再存在', () => {
+  for (const name of ['token-radius-about-panel-2105', 'token-radius-account-card-2105', 'token-radius-chat-media-2105', 'token-radius-mobile-page-2105', 'token-radius-update-panel-2105', 'token-radius-style-base-2105', 'token-radius-group-2105', 'token-radius-shared-look-2105', 'token-radius-parts-2105', 'token-radius-skin-common-2105']) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = splitLines(source)
     const importLine = lines.find(line => /^import \{[^}]*\bstyleImportHrefs\b[^}]*\} from '\.\.\/helpers\/token-radius-scan-2105\.mjs'$/.test(line))
