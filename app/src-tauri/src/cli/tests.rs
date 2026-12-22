@@ -12,6 +12,7 @@ mod acp_caller_tests;
 mod attach_tests;
 mod avatar_tests;
 mod confirm_tests;
+mod has_metadata_4399_tests;
 mod image_hint_tests;
 mod inbox_tests;
 mod recv_tests;
