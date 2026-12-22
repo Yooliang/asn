@@ -3,9 +3,10 @@
 import { plainMessage } from '../../notice/plain-errors.mjs'
 import { fmtDate, plain } from '../text.mjs'
 import {
-  expiryMs, formatBytes, photoExpired, photoTitle, queueStepText, queueSummary, sendInOrder, shownPhotos
+  expiryMs, formatBytes, photoExpired, photoTitle, PICK_MULTI_MAX, queueStepText, queueSummary, sendInOrder, shownPhotos
 } from '../../photo/photo.mjs'
-import { attachmentFromFile, imageFromBlob } from '../../photo/photo-canvas.mjs'
+import { imageFromBlob } from '../../photo/photo-canvas.mjs'
+import { usePanePending } from './pane-pending.mjs'
 import { createZoom, zoomStyle } from '../../photo/photo-zoom.mjs'
 import {
   SAVED_OK_TEXT, TEXT, actionItems, actsMode, autoFetchOk, bigButtonText, createFetchQueue, fileCardHint, fileCardMode, gridCell, inlineBox, inlineState,
@@ -21,7 +22,7 @@ import { clearAndFocus, focusCompose } from './focus.mjs'
 const { ref, onMounted, onBeforeUnmount, nextTick, reactive, computed, onUpdated, watch } = Vue
 const recentShown = shownPhotos
 
-export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen, msgsEl, composeEl, tell, untell, fid }) {
+export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen, msgsEl, composeEl, tell, untell, fid, scrollDown, followTail }) {
     const fileEl = ref(null), photoBusy = ref(false)
     const failBar = (key, e, owner) => tell(key === 'save' ? 'save_failed' : 'photo_failed', { text: plainMessage(e) }, { friendId: owner })
     const withdrawFor = (owner, key) => { if (fid() === owner) untell(key === 'save' ? 'save_done' : 'photo_step') }
@@ -32,6 +33,8 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
       const t = setTimeout(() => done({ ok: false, error: '等太久沒有結果，請看對話裡有沒有出現' }), ATTACH_WAIT_MS)
       emit('attach', photo, caption, done)
     })
+    const pending = usePanePending({ props, fid, attachAndWait, scrollDown, followTail, tell, untell, busy: photoBusy })
+    const { pendingHere, pendAdd, pendDeliver, onPendAct, onPendNoPrev, onPendSize } = pending
     // 一次選多張（#1497）：依序一張一張處理、送出，顯示「傳送中 2／5…」；一張失敗不影響其他張，送完說明哪幾張沒傳出。
     // 輸入框裡的字當說明，掛在第一張「送成功」的上面（前面幾張被擋下就往後順延）；一張都沒送成就還給輸入框。
     // 每一張的大小、格式檢查照原本的規則（attachmentFromFile、Rust 端）
@@ -42,12 +45,13 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
       const owner = fid(), key = draftKey.value
       let caption = draft.value.trim()
       draft.value = ''; pickerOpen.value = false
+      const ids = list.slice(0, PICK_MULTI_MAX).map(file => pendAdd(file, null))
       try {
-        const r = await sendInOrder(list, async file => {
-          const res = await attachAndWait(await attachmentFromFile(file), caption)
+        const r = await sendInOrder(list, async (file, i) => {
+          const res = await pendDeliver(ids[i], caption)
           if (res?.ok !== false) caption = ''
           return res
-        }, (i, n) => { tell('photo_step', { text: queueStepText(i, n) }, { friendId: owner }) })
+        },(i, n) => { tell('photo_step', { text: queueStepText(i, n) }, { friendId: owner }) })
         const summary = queueSummary(r)
         if (summary) tell(r.failed.length ? 'photo_failed' : 'photo_done', { text: summary }, { friendId: owner })
         else withdrawFor(owner, 'photo')
@@ -102,7 +106,8 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
       a.busy = true; a.msg = ''
       try {
         const photo = await imageFromBlob(blob, a.name)
-        emit('attach', photo, caption || draft.value.trim())
+        const sentCaption = caption || draft.value.trim()
+        void pendDeliver(pendAdd(blob, photo), sentCaption)
         draft.value = ''; annot.value = null
         focusCompose(composeEl)
       } catch (e) { a.msg = plainMessage(e); a.busy = false }
@@ -346,6 +351,7 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
       fileEl, photoBusy, pickPhoto, camEl, openCamera, pickCamera, cameraMissed, cameraCancelled, onPaste, shotOk,
       annot, startShot, annotDone, annotCancel, viewer, viewerHere, viewerOpen, zoom, zoomer, pvStyle, pvTall, onPvLoad, expired, revealSaved, openSaved,
       wantInline, imgsOf, filesOf, picState, picSrc, picBox, picActs, picNote, picBig, gridCellPx, attItems, fileItems, fileHint,
-      actPhoto, openPhoto, stepViewer, swipeDown, swipeUp, swipeCancel, saveViewer, closeViewer
+      actPhoto, openPhoto, stepViewer, swipeDown, swipeUp, swipeCancel, saveViewer, closeViewer,
+      pendingHere, onPendAct, onPendNoPrev, onPendSize
     }
 }

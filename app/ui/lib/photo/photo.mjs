@@ -10,7 +10,8 @@ export const THUMB_EDGE = 256
 export const THUMB_MAX_CHARS = 12000
 export const PHOTO_KEEP_DAYS = 30
 export const VIEWER_RECENT_MAX = 5           // 看大圖：同一次開著 App 時記住最近幾張（#1493；本機副本在 Rust 的附件快取）
-export const PICK_MULTI_MAX = 10              // 一次最多選幾張（#1497）；多的不送並說明
+export const SEND_FAILED_TEXT = '沒有傳出去'
+export const PICK_MULTI_MAX = 10             // 一次最多選幾張（#1497）；多的不送並說明
 export const PHOTO_LABEL = '〔照片〕'
 export const FILE_LABEL = '〔檔案〕'
 export const MAX_PHOTOS = 4
@@ -227,7 +228,7 @@ export async function sendInOrder(items, sendOne, onStep = () => {}, max = PICK_
     onStep(i, todo.length)
     try {
       const r = await sendOne(todo[i], i)
-      if (r && r.ok === false) throw new Error(r.error || '沒有傳出去')
+      if (r && r.ok === false) throw new Error(r.error || SEND_FAILED_TEXT)
       sent++
     } catch (e) {
       failed.push({ name: String(todo[i]?.name ?? `第 ${i + 1} 張`), error: friendlyPhotoError(e?.message ?? e) })
