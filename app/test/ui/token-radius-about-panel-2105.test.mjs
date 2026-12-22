@@ -23,7 +23,7 @@ const importViolations = source => {
   maskedLines.forEach((line, idx) => { if (EXACT_IMPORTS.some(exact => skeleton(exact) === line && sourceLines[idx] === exact)) exactLines.add(idx) })
   const violations = EXACT_IMPORTS.filter(exact => !maskedLines.some((line, idx) => skeleton(exact) === line && sourceLines[idx] === exact)).map(exact => 'missing exact import: ' + exact)
   const bound = boundNames(tokens.filter(token => !exactLines.has(token.line)))
-  const ownDefs = { importViolations: 'const importViolations = source =>', decodeRefs: 'const decodeRefs = text =>', referencesSheet: 'const referencesSheet = (page, html) =>', redefinesToken: 'const redefinesToken = text =>', allCornerShapeProps: 'const allCornerShapeProps = css =>', decodeNamedEntities: 'const decodeNamedEntities = text =>', NAMED_ENTITIES_2105: 'const NAMED_ENTITIES_2105 = {', assert: "import assert from 'node:assert/strict'", test: "import { test } from 'node:test'", fs: "import fs from 'node:fs'", read: 'const root = path.join', root: 'const root = path.join' }
+  const ownDefs = { importViolations: 'const importViolations = source =>', decodeRefs: 'const decodeRefs = text =>', referencesSheet: 'const referencesSheet = (page, html) =>', redefinesToken: 'const redefinesToken = text =>', decodeNamedEntities: 'const decodeNamedEntities = text =>', NAMED_ENTITIES_2105: 'const NAMED_ENTITIES_2105 = {', assert: "import assert from 'node:assert/strict'", test: "import { test } from 'node:test'", fs: "import fs from 'node:fs'", read: 'const root = path.join', root: 'const root = path.join' }
   for (const banned of BANNED_NAMES) {
     if (!bound.has(banned)) continue
     const own = ownDefs[banned]
