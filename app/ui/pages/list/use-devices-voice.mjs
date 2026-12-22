@@ -325,9 +325,8 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       ...(isPhone ? { api: makeAccountsApi(invoke, PHONE_ACCOUNT_CMDS), switchVendors: ['claude'] } : {}),
     })
     watch(() => accounts.state.mod, m => stateLog.claudeMod(m), { deep: true })
-    const acctReady = ref(false)   // 帳號讀過一輪了（新手引導卡判斷已登入／沒登入要等它）
+    const acctReady = ref(false)
     void accounts.refresh().finally(() => { acctReady.value = true })
-    // 設定頁「用量」：打開那一頁才讀本機記錄（Rust 端有快取，不會每次重掃）
     const usage = createUsageUi({ invoke, reactive })
     void accounts.loadTrust()
     // 設備細部頁「安裝並登入 Claude Code」：確認窗、進度（agent-setup 事件，手機要求的那一輪也會來）、取消、結果
