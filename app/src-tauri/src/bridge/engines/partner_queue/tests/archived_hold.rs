@@ -128,4 +128,71 @@ async fn _5890_取消封存時名字已被另一位用著_不建回也不換掉�
     eng.stop();
 }
 
+fn agents_json(rows: &[(&str, &str)]) -> String {
+    let list: Vec<Value> = rows.iter().map(|(n, k)| json!({ "name": n, "engine": "acp", "command": "x", "protocol": "acp", "roster_engine": "grok", "worker_id": k })).collect();
+    json!({ "workers": list }).to_string()
+}
+
+#[tokio::test]
+async fn _5958_設定檔手寫的工作者封存後開_asn_不啟動_取消封存後啟動() {
+    let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let env = env_for(cwd.path());
+    let file = work.path().join("agents.json");
+    let agents = agents_json(&[("小格", "cfg-sealed"), ("小雙", "cfg-open")]);
+    std::fs::write(&file, &agents).unwrap();
+    seal(work.path(), &["cfg-sealed"]);
+    let (eng, seen, logs) = id_engine(work.path(), &env);
+    wait_for(|| !seen.lock().unwrap().is_empty()).await;
+    assert_eq!(listed(&eng).await, ["cfg-open"], "封存的那位不啟動：{:?}", logs.lock().unwrap());
+    assert!(!seen.lock().unwrap().iter().any(|(_, k)| k == "cfg-sealed"), "連驅動都沒開");
+    assert_eq!(logs.lock().unwrap().iter().filter(|l| l.contains("小格") && l.contains("已封存")).count(), 1);
+    eng.release_unarchived_at(u64::MAX, true);
+    assert_eq!(listed(&eng).await, ["cfg-open"], "還在封存：不啟動");
+    seal(work.path(), &[]);
+    eng.release_unarchived_at(u64::MAX, true);
+    wait_for(|| seen.lock().unwrap().iter().any(|(_, k)| k == "cfg-sealed")).await;
+    assert_eq!(listed(&eng).await, ["cfg-open", "cfg-sealed"]);
+    eng.release_unarchived_at(u64::MAX, true);
+    assert_eq!(listed(&eng).await, ["cfg-open", "cfg-sealed"], "不會啟動第二次");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), agents, "設定檔一個字都沒改");
+    eng.stop();
+}
+
+#[tokio::test]
+async fn _5958_封存存檔讀不到時_設定檔裡封存中的工作者不放出來() {
+    let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let env = env_for(cwd.path());
+    std::fs::write(work.path().join("agents.json"), agents_json(&[("小格", "cfg-sealed"), ("小雙", "cfg-open")])).unwrap();
+    seal(work.path(), &["cfg-sealed"]);
+    let (eng, seen, _logs) = id_engine(work.path(), &env);
+    wait_for(|| !seen.lock().unwrap().is_empty()).await;
+    let known = work.path().join(KNOWN_FILE);
+    std::fs::remove_file(&known).unwrap();
+    std::fs::create_dir(&known).unwrap();
+    eng.release_unarchived_at(u64::MAX, true);
+    assert_eq!(listed(&eng).await, ["cfg-open"], "讀不到不能當成取消封存");
+    std::fs::remove_dir(&known).unwrap();
+    seal(work.path(), &[]);
+    eng.release_unarchived_at(u64::MAX, true);
+    wait_for(|| seen.lock().unwrap().iter().any(|(_, k)| k == "cfg-sealed")).await;
+    eng.stop();
+}
+
+#[tokio::test]
+async fn _5958_設定檔的工作者取消封存時名字已被另一位用著_不啟動也不換掉那一位() {
+    let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let env = env_for(cwd.path());
+    std::fs::write(work.path().join("agents.json"), agents_json(&[("小格", "cfg-sealed")])).unwrap();
+    std::fs::write(work.path().join(PARTNERS_FILE), partners_json(cwd.path(), &[("小格", "k-open")])).unwrap();
+    seal(work.path(), &["cfg-sealed"]);
+    let (eng, seen, logs) = id_engine(work.path(), &env);
+    wait_for(|| !seen.lock().unwrap().is_empty()).await;
+    assert_eq!(listed(&eng).await, ["k-open"]);
+    seal(work.path(), &[]);
+    eng.release_unarchived_at(u64::MAX, true);
+    assert_eq!(listed(&eng).await, ["k-open"]);
+    assert_eq!(logs.lock().unwrap().iter().filter(|l| l.contains("小格") && l.contains("已被另一位用著")).count(), 1, "{:?}", logs.lock().unwrap());
+    eng.stop();
+}
+
 mod check_5983;

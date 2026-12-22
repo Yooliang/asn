@@ -136,3 +136,23 @@ fn _5983_存檔記著每位內建通道工作者的固定編號_九十天沒看�
     k.note_acp_workers([], 1000 + 91 * 24 * 3_600_000);
     assert_eq!(k.acp_worker_ids(), [test_id("k-a")].into(), "九十天沒看到又沒封存的丟掉，封存中的留著");
 }
+
+#[tokio::test]
+async fn _5983_設定檔手寫的工作者_也等封存名單查完才啟動_查到封存的不啟動() {
+    let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let env = env_for(cwd.path());
+    std::fs::write(work.path().join("agents.json"), super::agents_json(&[("小格", "cfg-sealed"), ("小雙", "cfg-open")])).unwrap();
+    remember(work.path(), &["cfg-sealed", "cfg-open"], &[]);
+    let (eng, seen, logs) = waiting_engine(work.path(), &env);
+    eng.poll();
+    assert!(listed(&eng).await.is_empty(), "還沒查完：設定檔裡有固定編號的也先不啟動");
+    assert!(seen.lock().unwrap().is_empty());
+    remember(work.path(), &["cfg-sealed", "cfg-open"], &["cfg-sealed"]);
+    eng.release_unarchived_at(0, true);
+    wait_for(|| seen.lock().unwrap().iter().any(|(_, k)| k == "cfg-open")).await;
+    assert_eq!(listed(&eng).await, ["cfg-open"]);
+    let logs = logs.lock().unwrap();
+    assert!(!logs.iter().any(|l| l.contains("小雙") && l.contains("取消封存")), "等查完才啟動的不算取消封存：{logs:?}");
+    drop(logs);
+    eng.stop();
+}

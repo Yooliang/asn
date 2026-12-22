@@ -175,7 +175,7 @@ test('#5703 確認指紋返回鍵：接了 peer-verify 記錄，返回鍵只收�
   for (const how of ['返回鍵', '下拉', '點遮罩']) {
     const t = rig()
     const api = { list: async () => ({ list: [], error: '' }), challenge: async () => ({ state: 'ok', id: 'CH1', options: ['aaaa', 'bbbb'], localName: null }), pick: async () => 'done' }
-    const pv = useNarrowPeerVerify({ isPhone: true, reactive, watch: globalThis.Vue.watch, panel: () => null, sheetNav: t.sheetNav, api })
+    const pv = useNarrowPeerVerify({ reactive, watch: globalThis.Vue.watch, panel: () => null, sheetNav: t.sheetNav, api })
     const m = mountComponent({
       components: { AsnPeerVerify },
       setup: () => ({ pv }),
