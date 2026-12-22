@@ -450,6 +450,7 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
       messages, last_seq: r.data.last_seq,
       ...(Array.isArray(r.data.reads) ? { reads: r.data.reads } : {}),
       ...(Array.isArray(r.data.wakes) ? { wakes: r.data.wakes } : {}),
+      ...(r.data.my_cards && typeof r.data.my_cards === "object" ? { my_cards: r.data.my_cards } : {}),
     } };
   }
   if (action === "room_post") {
