@@ -322,6 +322,61 @@
    "platform": "desk",
    "cat": "accounts",
    "kind": "button",
+   "label": "列表",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [
+    {
+     "key": "asnAccountView",
+     "from": null,
+     "to": "list"
+    }
+   ],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "accounts",
+   "kind": "button",
+   "label": "額度牆",
+   "nth": 1,
+   "input": "按一下",
+   "reveals": [
+    "button|me@example.com40%#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [
+    {
+     "key": "asnAccountView",
+     "from": null,
+     "to": "wall"
+    }
+   ],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "accounts",
+   "via": "button|額度牆#1",
+   "kind": "button",
+   "label": "me@example.com40%",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": "使用這個帳號的夥伴me@example.com剩餘 40%目前沒有夥伴在用這個帳號關閉",
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "accounts",
+   "kind": "button",
    "label": "＋一般設備",
    "nth": 1,
    "input": "按一下",
@@ -372,6 +427,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -415,6 +472,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -458,6 +517,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -490,7 +551,7 @@
    "acts": [
     "open-setting"
    ],
-   "platformOnly": null
+   "platformOnly": "desk"
   },
   {
    "platform": "desk",
@@ -512,7 +573,7 @@
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": null
+   "platformOnly": "desk"
   },
   {
    "platform": "desk",
@@ -526,7 +587,7 @@
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": null
+   "platformOnly": "desk"
   },
   {
    "platform": "desk",
@@ -582,6 +643,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -625,6 +688,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -668,6 +733,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -700,7 +767,7 @@
    "acts": [
     "open-setting"
    ],
-   "platformOnly": null
+   "platformOnly": "desk"
   },
   {
    "platform": "desk",
@@ -722,7 +789,7 @@
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": null
+   "platformOnly": "desk"
   },
   {
    "platform": "desk",
@@ -736,7 +803,7 @@
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": null
+   "platformOnly": "desk"
   },
   {
    "platform": "desk",
@@ -792,6 +859,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -835,6 +904,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -878,6 +949,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -910,7 +983,7 @@
    "acts": [
     "open-setting"
    ],
-   "platformOnly": null
+   "platformOnly": "desk"
   },
   {
    "platform": "desk",
@@ -932,7 +1005,7 @@
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": null
+   "platformOnly": "desk"
   },
   {
    "platform": "desk",
@@ -946,7 +1019,7 @@
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": null
+   "platformOnly": "desk"
   },
   {
    "platform": "desk",
@@ -1002,6 +1075,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -1045,6 +1120,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -1088,6 +1165,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -1120,7 +1199,7 @@
    "acts": [
     "open-setting"
    ],
-   "platformOnly": null
+   "platformOnly": "desk"
   },
   {
    "platform": "desk",
@@ -1142,7 +1221,7 @@
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": null
+   "platformOnly": "desk"
   },
   {
    "platform": "desk",
@@ -1156,7 +1235,7 @@
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": null
+   "platformOnly": "desk"
   },
   {
    "platform": "desk",
@@ -1213,6 +1292,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -1282,6 +1363,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -1416,6 +1499,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -1485,6 +1570,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -1619,6 +1706,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -1688,6 +1777,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -1822,6 +1913,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -1891,6 +1984,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -2025,6 +2120,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -2094,6 +2191,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|列表#1",
+    "button|額度牆#1",
     "button|＋一般設備#1",
     "button|＋雲端代理#1",
     "button|⋯#1",
@@ -7728,6 +7827,25 @@
    "platform": "phone",
    "cat": "accounts",
    "kind": "button",
+   "label": "列表",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [
+    {
+     "key": "asnAccountView",
+     "from": null,
+     "to": "list"
+    }
+   ],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "accounts",
+   "kind": "button",
    "label": "帳號",
    "nth": 1,
    "input": "按一下",
@@ -7745,12 +7863,15 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|＋一般設備#1",
     "button|＋雲端設備#1",
     "button|詳情#1",
     "button|拖曳調整「辦公室」的順序，或按鍵盤的上下鍵#1",
     "button|詳情#2",
     "button|拖曳調整「書房電腦」的順序，或按鍵盤的上下鍵#1",
-    "button|詳情#3"
+    "button|詳情#3",
+    "select|網頁沒在使用多久就自動登出#1",
+    "button|重新整理#1"
    ],
    "calls": [
     {
@@ -7764,6 +7885,15 @@
     {
      "cmd": "auth_status",
      "args": null
+    },
+    {
+     "cmd": "auth_web_idle_get",
+     "args": null
+    },
+    {
+     "cmd": "relay_device_web_sessions",
+     "args": null,
+     "err": "command relay_device_web_sessions not found"
     },
     {
      "cmd": "cloud_agent_list",
@@ -7876,6 +8006,47 @@
    "cat": "accounts",
    "via": "button|設備#1",
    "kind": "button",
+   "label": "重新整理",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [
+    {
+     "cmd": "relay_device_web_sessions",
+     "args": null,
+     "err": "command relay_device_web_sessions not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": "phone"
+  },
+  {
+   "platform": "phone",
+   "cat": "accounts",
+   "via": "button|設備#1",
+   "kind": "button",
+   "label": "＋一般設備",
+   "nth": 1,
+   "input": "按一下",
+   "reveals": [
+    "button|← 設備#1",
+    "text|下載網址#1",
+    "button|取消#1",
+    "button|開啟下載頁#1",
+    "button|完成#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "accounts",
+   "via": "button|設備#1",
+   "kind": "button",
    "label": "＋雲端設備",
    "nth": 1,
    "input": "按一下",
@@ -7886,6 +8057,28 @@
     "button|下一步#1"
    ],
    "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": "phone"
+  },
+  {
+   "platform": "phone",
+   "cat": "accounts",
+   "via": "button|設備#1",
+   "kind": "select",
+   "label": "網頁沒在使用多久就自動登出",
+   "nth": 1,
+   "input": "選「12 小時」",
+   "calls": [
+    {
+     "cmd": "auth_web_idle_set",
+     "args": {
+      "minutes": 720
+     },
+     "err": "command auth_web_idle_set not found"
+    }
+   ],
    "prefs": [],
    "storage": [],
    "dialog": null,
@@ -7908,725 +8101,104 @@
    "platform": "phone",
    "cat": "accounts",
    "kind": "button",
-   "label": "＋一般設備",
+   "label": "額度牆",
    "nth": 1,
    "input": "按一下",
    "reveals": [
-    "button|← 帳號#1",
-    "text|下載網址#1",
-    "button|取消#1",
-    "button|開啟下載頁#1",
-    "button|完成#1"
+    "button|me@example.com40%#1",
+    "button|work@example.com50%#1"
    ],
-   "calls": [
+   "calls": [],
+   "prefs": [],
+   "storage": [
     {
-     "cmd": "android_known_list",
-     "args": null
-    },
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    },
-    {
-     "cmd": "auth_status",
-     "args": null
-    },
-    {
-     "cmd": "cloud_agent_list",
-     "args": null
+     "key": "asnAccountView",
+     "from": null,
+     "to": "wall"
     }
    ],
-   "prefs": [],
-   "storage": [],
    "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
    "platformOnly": null
   },
   {
    "platform": "phone",
    "cat": "accounts",
-   "via": "button|＋一般設備#1",
+   "via": "button|額度牆#1",
    "kind": "button",
-   "label": "← 帳號",
+   "label": "me@example.com40%",
    "nth": 1,
    "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋一般設備#1",
-   "kind": "button",
-   "label": "取消",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋一般設備#1",
-   "kind": "button",
-   "label": "完成",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋一般設備#1",
-   "kind": "button",
-   "label": "開啟下載頁",
-   "nth": 1,
-   "input": "按一下",
-   "calls": [
-    {
-     "cmd": "open_link",
-     "args": {
-      "url": "https://www.myasn.app"
-     },
-     "err": "command open_link not found"
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋一般設備#1",
-   "kind": "text",
-   "label": "下載網址",
-   "nth": 1,
-   "input": "輸入「測試值」",
    "calls": [],
    "prefs": [],
    "storage": [],
-   "dialog": null,
+   "dialog": "使用這個帳號的夥伴me@example.com剩餘 40%目前沒有夥伴在用這個帳號關閉",
    "platformOnly": null
   },
   {
    "platform": "phone",
    "cat": "accounts",
+   "via": "button|額度牆#1",
    "kind": "button",
-   "label": "＋一般設備",
+   "label": "work@example.com50%",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": "使用這個帳號的夥伴work@example.com剩餘 50%demo在「辦公室」關閉",
+   "platformOnly": "phone"
+  },
+  {
+   "platform": "phone",
+   "cat": "accounts",
+   "kind": "button",
+   "label": "＋",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": "新增到Claude一般設備在另一台電腦或手機安裝 ASN，用同一個帳號登入雲端代理讓雲端上的 A",
+   "platformOnly": "phone"
+  },
+  {
+   "platform": "phone",
+   "cat": "accounts",
+   "kind": "button",
+   "label": "＋",
    "nth": 2,
    "input": "按一下",
-   "reveals": [
-    "button|← 帳號#1",
-    "text|下載網址#1",
-    "button|取消#1",
-    "button|開啟下載頁#1",
-    "button|完成#1"
-   ],
-   "calls": [
-    {
-     "cmd": "android_known_list",
-     "args": null
-    },
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    },
-    {
-     "cmd": "auth_status",
-     "args": null
-    },
-    {
-     "cmd": "cloud_agent_list",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋一般設備#2",
-   "kind": "button",
-   "label": "← 帳號",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋一般設備#2",
-   "kind": "button",
-   "label": "取消",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋一般設備#2",
-   "kind": "button",
-   "label": "完成",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋一般設備#2",
-   "kind": "button",
-   "label": "開啟下載頁",
-   "nth": 1,
-   "input": "按一下",
-   "calls": [
-    {
-     "cmd": "open_link",
-     "args": {
-      "url": "https://www.myasn.app"
-     },
-     "err": "command open_link not found"
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋一般設備#2",
-   "kind": "text",
-   "label": "下載網址",
-   "nth": 1,
-   "input": "輸入「測試值」",
    "calls": [],
    "prefs": [],
    "storage": [],
-   "dialog": null,
-   "platformOnly": null
+   "dialog": "新增到OpenAI（Codex）一般設備在另一台電腦或手機安裝 ASN，用同一個帳號登入雲端代理",
+   "platformOnly": "phone"
   },
   {
    "platform": "phone",
    "cat": "accounts",
    "kind": "button",
-   "label": "＋一般設備",
+   "label": "＋",
    "nth": 3,
    "input": "按一下",
-   "reveals": [
-    "button|← 帳號#1",
-    "text|下載網址#1",
-    "button|取消#1",
-    "button|開啟下載頁#1",
-    "button|完成#1"
-   ],
-   "calls": [
-    {
-     "cmd": "android_known_list",
-     "args": null
-    },
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    },
-    {
-     "cmd": "auth_status",
-     "args": null
-    },
-    {
-     "cmd": "cloud_agent_list",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋一般設備#3",
-   "kind": "button",
-   "label": "← 帳號",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋一般設備#3",
-   "kind": "button",
-   "label": "取消",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋一般設備#3",
-   "kind": "button",
-   "label": "完成",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋一般設備#3",
-   "kind": "button",
-   "label": "開啟下載頁",
-   "nth": 1,
-   "input": "按一下",
-   "calls": [
-    {
-     "cmd": "open_link",
-     "args": {
-      "url": "https://www.myasn.app"
-     },
-     "err": "command open_link not found"
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋一般設備#3",
-   "kind": "text",
-   "label": "下載網址",
-   "nth": 1,
-   "input": "輸入「測試值」",
    "calls": [],
    "prefs": [],
    "storage": [],
-   "dialog": null,
-   "platformOnly": null
+   "dialog": "新增到Grok一般設備在另一台電腦或手機安裝 ASN，用同一個帳號登入雲端代理讓雲端上的 AI ",
+   "platformOnly": "phone"
   },
   {
    "platform": "phone",
    "cat": "accounts",
    "kind": "button",
-   "label": "＋一般設備",
+   "label": "＋",
    "nth": 4,
    "input": "按一下",
-   "reveals": [
-    "button|← 帳號#1",
-    "text|下載網址#1",
-    "button|取消#1",
-    "button|開啟下載頁#1",
-    "button|完成#1"
-   ],
-   "calls": [
-    {
-     "cmd": "android_known_list",
-     "args": null
-    },
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    },
-    {
-     "cmd": "auth_status",
-     "args": null
-    },
-    {
-     "cmd": "cloud_agent_list",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋一般設備#4",
-   "kind": "button",
-   "label": "← 帳號",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋一般設備#4",
-   "kind": "button",
-   "label": "取消",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋一般設備#4",
-   "kind": "button",
-   "label": "完成",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋一般設備#4",
-   "kind": "button",
-   "label": "開啟下載頁",
-   "nth": 1,
-   "input": "按一下",
-   "calls": [
-    {
-     "cmd": "open_link",
-     "args": {
-      "url": "https://www.myasn.app"
-     },
-     "err": "command open_link not found"
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋一般設備#4",
-   "kind": "text",
-   "label": "下載網址",
-   "nth": 1,
-   "input": "輸入「測試值」",
    "calls": [],
    "prefs": [],
    "storage": [],
-   "dialog": null,
-   "platformOnly": null
+   "dialog": "新增到Muse一般設備在另一台電腦或手機安裝 ASN，用同一個帳號登入雲端代理讓雲端上的 AI ",
+   "platformOnly": "phone"
   },
   {
    "platform": "phone",
@@ -8678,17 +8250,15 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
-    "button|＋一般設備#1",
+    "button|列表#1",
+    "button|額度牆#1",
+    "button|＋#1",
     "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
     "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
+    "button|＋雲端代理#2",
+    "button|＋#2",
+    "button|＋#3",
+    "button|＋#4"
    ],
    "calls": [
     {
@@ -8739,17 +8309,15 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
-    "button|＋一般設備#1",
+    "button|列表#1",
+    "button|額度牆#1",
+    "button|＋#1",
     "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
     "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
+    "button|＋雲端代理#2",
+    "button|＋#2",
+    "button|＋#3",
+    "button|＋#4"
    ],
    "calls": [
     {
@@ -8860,17 +8428,15 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
-    "button|＋一般設備#1",
+    "button|列表#1",
+    "button|額度牆#1",
+    "button|＋#1",
     "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
     "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
+    "button|＋雲端代理#2",
+    "button|＋#2",
+    "button|＋#3",
+    "button|＋#4"
    ],
    "calls": [
     {
@@ -8921,17 +8487,15 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
-    "button|＋一般設備#1",
+    "button|列表#1",
+    "button|額度牆#1",
+    "button|＋#1",
     "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
     "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
+    "button|＋雲端代理#2",
+    "button|＋#2",
+    "button|＋#3",
+    "button|＋#4"
    ],
    "calls": [
     {
@@ -8982,734 +8546,6 @@
    "platform": "phone",
    "cat": "accounts",
    "via": "button|＋雲端代理#2",
-   "kind": "button",
-   "label": "設備碼",
-   "nth": 1,
-   "input": "按一下",
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "kind": "button",
-   "label": "＋雲端代理",
-   "nth": 3,
-   "input": "按一下",
-   "reveals": [
-    "button|← 帳號#1",
-    "button|設備碼#1",
-    "button|手動密碼#1",
-    "button|複製說明#1",
-    "button|取消#1",
-    "button|下一步#1"
-   ],
-   "calls": [
-    {
-     "cmd": "android_known_list",
-     "args": null
-    },
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    },
-    {
-     "cmd": "auth_status",
-     "args": null
-    },
-    {
-     "cmd": "cloud_agent_list",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#3",
-   "kind": "button",
-   "label": "← 帳號",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#3",
-   "kind": "button",
-   "label": "下一步",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "text|設備碼第 1 碼#1",
-    "text|設備碼第 2 碼#1",
-    "text|設備碼第 3 碼#1",
-    "text|設備碼第 4 碼#1",
-    "text|設備碼第 5 碼#1",
-    "text|設備碼第 6 碼#1",
-    "text|設備碼第 7 碼#1",
-    "text|設備碼第 8 碼#1",
-    "button|上一步#1",
-    "button|貼上#1"
-   ],
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#3",
-   "kind": "button",
-   "label": "取消",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#3",
-   "kind": "button",
-   "label": "手動密碼",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|建立密碼#1"
-   ],
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#3",
-   "kind": "button",
-   "label": "複製說明",
-   "nth": 1,
-   "input": "按一下",
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#3",
-   "kind": "button",
-   "label": "設備碼",
-   "nth": 1,
-   "input": "按一下",
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "kind": "button",
-   "label": "＋雲端代理",
-   "nth": 4,
-   "input": "按一下",
-   "reveals": [
-    "button|← 帳號#1",
-    "button|設備碼#1",
-    "button|手動密碼#1",
-    "button|複製說明#1",
-    "button|取消#1",
-    "button|下一步#1"
-   ],
-   "calls": [
-    {
-     "cmd": "android_known_list",
-     "args": null
-    },
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    },
-    {
-     "cmd": "auth_status",
-     "args": null
-    },
-    {
-     "cmd": "cloud_agent_list",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#4",
-   "kind": "button",
-   "label": "← 帳號",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#4",
-   "kind": "button",
-   "label": "下一步",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "text|設備碼第 1 碼#1",
-    "text|設備碼第 2 碼#1",
-    "text|設備碼第 3 碼#1",
-    "text|設備碼第 4 碼#1",
-    "text|設備碼第 5 碼#1",
-    "text|設備碼第 6 碼#1",
-    "text|設備碼第 7 碼#1",
-    "text|設備碼第 8 碼#1",
-    "button|上一步#1",
-    "button|貼上#1"
-   ],
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#4",
-   "kind": "button",
-   "label": "取消",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#4",
-   "kind": "button",
-   "label": "手動密碼",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|建立密碼#1"
-   ],
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#4",
-   "kind": "button",
-   "label": "複製說明",
-   "nth": 1,
-   "input": "按一下",
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#4",
-   "kind": "button",
-   "label": "設備碼",
-   "nth": 1,
-   "input": "按一下",
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "kind": "button",
-   "label": "＋雲端代理",
-   "nth": 5,
-   "input": "按一下",
-   "reveals": [
-    "button|← 帳號#1",
-    "button|設備碼#1",
-    "button|手動密碼#1",
-    "button|複製說明#1",
-    "button|取消#1",
-    "button|下一步#1"
-   ],
-   "calls": [
-    {
-     "cmd": "android_known_list",
-     "args": null
-    },
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    },
-    {
-     "cmd": "auth_status",
-     "args": null
-    },
-    {
-     "cmd": "cloud_agent_list",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#5",
-   "kind": "button",
-   "label": "← 帳號",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#5",
-   "kind": "button",
-   "label": "下一步",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "text|設備碼第 1 碼#1",
-    "text|設備碼第 2 碼#1",
-    "text|設備碼第 3 碼#1",
-    "text|設備碼第 4 碼#1",
-    "text|設備碼第 5 碼#1",
-    "text|設備碼第 6 碼#1",
-    "text|設備碼第 7 碼#1",
-    "text|設備碼第 8 碼#1",
-    "button|上一步#1",
-    "button|貼上#1"
-   ],
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#5",
-   "kind": "button",
-   "label": "取消",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#5",
-   "kind": "button",
-   "label": "手動密碼",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|建立密碼#1"
-   ],
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#5",
-   "kind": "button",
-   "label": "複製說明",
-   "nth": 1,
-   "input": "按一下",
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#5",
-   "kind": "button",
-   "label": "設備碼",
-   "nth": 1,
-   "input": "按一下",
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "kind": "button",
-   "label": "＋雲端代理",
-   "nth": 6,
-   "input": "按一下",
-   "reveals": [
-    "button|← 帳號#1",
-    "button|設備碼#1",
-    "button|手動密碼#1",
-    "button|複製說明#1",
-    "button|取消#1",
-    "button|下一步#1"
-   ],
-   "calls": [
-    {
-     "cmd": "android_known_list",
-     "args": null
-    },
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    },
-    {
-     "cmd": "auth_status",
-     "args": null
-    },
-    {
-     "cmd": "cloud_agent_list",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#6",
-   "kind": "button",
-   "label": "← 帳號",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#6",
-   "kind": "button",
-   "label": "下一步",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "text|設備碼第 1 碼#1",
-    "text|設備碼第 2 碼#1",
-    "text|設備碼第 3 碼#1",
-    "text|設備碼第 4 碼#1",
-    "text|設備碼第 5 碼#1",
-    "text|設備碼第 6 碼#1",
-    "text|設備碼第 7 碼#1",
-    "text|設備碼第 8 碼#1",
-    "button|上一步#1",
-    "button|貼上#1"
-   ],
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#6",
-   "kind": "button",
-   "label": "取消",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|＋一般設備#1",
-    "button|＋雲端代理#1",
-    "button|＋雲端代理#2",
-    "button|切換#1",
-    "button|＋雲端代理#3",
-    "button|＋一般設備#2",
-    "button|＋雲端代理#4",
-    "button|＋一般設備#3",
-    "button|＋雲端代理#5",
-    "button|＋一般設備#4",
-    "button|＋雲端代理#6"
-   ],
-   "calls": [
-    {
-     "cmd": "android_acct_roster",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "open-setting"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#6",
-   "kind": "button",
-   "label": "手動密碼",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|建立密碼#1"
-   ],
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#6",
-   "kind": "button",
-   "label": "複製說明",
-   "nth": 1,
-   "input": "按一下",
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "accounts",
-   "via": "button|＋雲端代理#6",
    "kind": "button",
    "label": "設備碼",
    "nth": 1,

@@ -58,6 +58,8 @@ test('golden 檔：沒有金鑰、token、真實帳號（假資料也只用 exam
   assert.deepEqual(findSecrets(JSON.stringify(golden)), [])
   assert.deepEqual(findSecrets('{"email":"someone@gmail.com"}').length > 0, true, '掃描器自己要抓得到真實信箱')
   assert.deepEqual(findSecrets('{"token":"sk-abcdefghijklmnop1234"}').length > 0, true, '掃描器自己要抓得到金鑰')
+  for (const ok of ['額度牆 me@example.com40%', 'work@example.com50', 'me@example.com。']) assert.deepEqual(findSecrets(ok), [], `${ok}：假帳號後面緊接數字或標點，不是真實帳號（#6016）`)
+  for (const bad of ['x@example.community', 'x@example.com.tw', 'x@example.com-evil.io']) assert.equal(findSecrets(bad).length > 0, true, `${bad}：看起來像 example 其實是真網域，要抓得到`)
 })
 
 test('golden 檔：沒有會變的值（時間已遮成 <現在>，不應有現在±30 天的毫秒數）', () => {
@@ -157,8 +159,8 @@ test('預設值跟著寫：同一平台多個控制項的存檔裡值都一樣�
   assert.deepEqual(out.map(r => r.prefs.map(q => `${q.path}=${q.to}`)), [[], [], ['skin=line'], ['x=2']])
 })
 
-test('錄製器每一頁都從預設頭像風格開始，別的本機偏好不動（#2826：入口列的名字帶目前風格，留著上一頁的值會找不到控制項）', () => {
-  const store = new Set(['asnAvatarStyle', 'asnSkin'])
+test('錄製器每一頁都從預設頭像風格與預設帳號檢視開始，別的本機偏好不動（#2826、#6016：上一步按過「額度牆」，重載後帳號頁整頁換成額度牆，找不到代表字）', () => {
+  const store = new Set(['asnAvatarStyle', 'asnAccountView', 'asnSkin'])
   new Function('globalThis', 'localStorage', recorderSource())({}, { removeItem: k => store.delete(k) })
   assert.deepEqual([...store], ['asnSkin'])
 })
