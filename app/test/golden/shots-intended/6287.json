@@ -9,6 +9,17 @@
     "list-set-narrow-security-line",
     "m-set-security-aero",
     "m-set-security-modern",
-    "m-set-security-line"
+    "m-set-security-line",
+    "list-launch-set",
+    "list-launch-set-line",
+    "list-launch-set-modern",
+    "list-launch-set-narrow",
+    "list-launch-set-line-narrow",
+    "list-launch-set-modern-narrow",
+    "list-launch-set-err",
+    "list-launch-set-modfail",
+    "list-launch-set-nomod",
+    "list-launch-set-out",
+    "list-launch-set-statusfail"
   ]
 }
