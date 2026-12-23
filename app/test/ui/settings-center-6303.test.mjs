@@ -13,7 +13,7 @@ const sides = margin => {
   return { left: p[3] ?? p[1] ?? p[0], right: p[1] ?? p[0] }
 }
 
-test('#6303 設定頁有寬度上限的區塊左右自動留白置中，上限不變', () => {
+test('#6303 設定頁有寬度上限的區塊撐滿到上限、左右自動留白置中，上限不變', () => {
   const cases = [
     ['parts/parts.css', '.asn-sec', 'calc(var(--sp-5) * 33)'],
     ['parts/style-settings.css', '.asn-look-sec', 'calc(var(--sp-5)*33)'],
@@ -23,6 +23,7 @@ test('#6303 設定頁有寬度上限的區塊左右自動留白置中，上限�
   for (const [file, selector, max] of cases) {
     const d = rule(read(file), selector)
     assert.equal(d['max-width'], max, `${selector} 的最寬不變`)
+    assert.equal(d.width, '100%', `${selector} 要撐滿到上限，左右 auto 才不會在彈性排版裡縮成內容寬`)
     assert.ok(d.margin, `${selector} 要有 margin`)
     assert.deepEqual(sides(d.margin), { left: 'auto', right: 'auto' }, `${selector} 左右要 auto 置中`)
   }
