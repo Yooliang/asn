@@ -10,7 +10,7 @@ import { createTaskManager } from '../../ui/lib/tasks/task-manager.mjs'
 
 const PID = 'p_0123456789abcdef0123'
 const LOOK = { external: true, ok: true, reason: '', pid: 220, sessionId: 'sid-220' }
-const LONG_WHY = '工作資料夾（/home/u/工作）不在這台電腦允許的清單內，原本的視窗沒有關閉。請到這台的 設定 → 啟動設定，在「可以開新夥伴的資料夾」加上它，再按一次接手'
+const LONG_WHY = '工作資料夾（/home/u/工作）不在這台電腦允許的清單內，原本的視窗沒有關閉。請到這台的 設定 → 安全性，在「可以開新夥伴的資料夾」加上它，再按一次接手'
 const MANUAL = "cd '/home/u/工作' && claude --resume sid-220"
 const friend = (o = {}) => ({ id: `M1/${PID}`, node: 'M1', agent: '小牧', nick: '小牧', partnerId: PID, engine: 'claude', status: 'online', ...o })
 const ops = { machines: { M1: { node: 'M1', online: true, launcher: { profiles: [{ id: 'claude' }] } } }, loaded: true, signedIn: true }
