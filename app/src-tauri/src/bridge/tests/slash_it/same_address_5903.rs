@@ -1,4 +1,5 @@
 use super::*;
+use super::super::rooms_launch::{rmsg, room, set_rooms};
 
 fn win(h: &H, pid: u32, sid: &str, title: &str, socket: Option<&str>) {
     let mut v = json!({"pid": pid, "sessionId": sid, "name": title, "cwd": "D:\\x", "status": "idle", "kind": "interactive", "entrypoint": "cli", "updatedAt": 300});
@@ -157,4 +158,44 @@ async fn _5903_用位址送錯_寄件人通知寫寄件人寫的名字_不露出
     let said = h.said();
     assert!(said.iter().any(|t| t.contains("（收發室更正）") && t.contains(&format!("to=uds:{S0}]"))), "更正送進拿錯那扇的位址：{said:?}");
     assert!(!said.iter().any(|t| t.contains("（收發室更正）") && t.contains(&format!("to=uds:{S1}]"))), "正確那扇不收更正：{said:?}");
+}
+
+fn room_mention(h: &H, asked: &str) {
+    set_rooms(h, vec![room(vec![rmsg(2, json!({"forMe": {asked: true}}))], json!([{"member": format!("T~{asked}"), "read_seq": 1}]))]);
+}
+
+#[tokio::test]
+async fn _5997_群組點名近同名的其中一扇_兩扇都有訊息位址_送進點名那一扇() {
+    for (asked, sock, other) in [("my-partner", S1, S0), ("my partner", S0, S1)] {
+        let mut h = two([Some(S0), Some(S1)]).await;
+        room_mention(&h, asked);
+        h.core.pull("test", T0).await;
+        let f = forwards(&h);
+        assert!(f.iter().any(|t| t.contains("群組內文-2") && t.contains(&format!("to=uds:{sock}]"))), "{asked}：送進 {sock}：{f:?}");
+        assert!(!f.iter().any(|t| t.contains("群組內文-2") && t.contains(&format!("to=uds:{other}]"))), "{asked}：另一扇不收：{f:?}");
+        assert!(!f.iter().any(|t| t.contains("to=my partner]") || t.contains("to=my-partner]")), "不用名字送：{f:?}");
+        assert!(h.core.log.has("sent to this window's messaging address"), "原因進 log：{:?}", h.core.log.recent());
+    }
+}
+
+#[tokio::test]
+async fn _5997_群組點名_收件那扇讀不到訊息位址_照舊用名字送() {
+    let mut h = two([Some(S0), None]).await;
+    room_mention(&h, "my-partner");
+    h.core.pull("test", T0).await;
+    let f = forwards(&h);
+    assert!(f.iter().any(|t| t.contains("群組內文-2") && t.contains("to=my-partner]")), "{f:?}");
+    assert!(!h.core.log.has("sent to this window's messaging address"));
+}
+
+#[tokio::test]
+async fn _5997_群組點名_只有一扇沒有近同名_照名字送() {
+    let mut h = rig(10_000).await;
+    win(&h, 5020, "sid-x", "my-partner", Some(S0));
+    h.core.refresh_roster(T0).await;
+    room_mention(&h, "my-partner");
+    h.core.pull("test", T0).await;
+    let f = forwards(&h);
+    assert!(f.iter().any(|t| t.contains("群組內文-2") && t.contains("to=my-partner]")), "{f:?}");
+    assert!(!h.core.log.has("sent to this window's messaging address"));
 }
