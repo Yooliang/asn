@@ -42,7 +42,6 @@
       <button class="tb close" @click="ctl('close')" aria-label="關閉並結束" title="關閉"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.6 2.6l6.8 6.8M9.4 2.6l-6.8 6.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     </span>
   </header>
-  <!-- 窄版左右滑動切換四個大分頁（#3248 S2）：只接觸控事件（滑鼠不會產生），規則在 lib/roster/narrow-swipe.mjs；四頁並排平移、拖動時看得到隔壁頁（#3498 第 3 步） -->
   <div class="shell" :class="[{ merged: ui.mode === 'merged', 'narrow-frame': paneOnly !== '' }, paneOnly ? 'only-' + paneOnly : '', { 'nsw-drag': swipe.dragging, 'nsw-moving': swipe.moving, 'nsw-chat-peek': chatPeek }]" :data-line-chat="skin === 'line' && paneOnly === 'chat' && narrow.on ? '' : null" ref="shellEl" :style="shellStyle" @touchstart.passive="swipeStart" @touchmove="swipeMove" @touchend="swipeEnd" @touchcancel="swipeEnd">
   <div class="pane list-pane">
     <asn-phone-tabs v-if="paneOnly !== ''" :tabs="phoneTabs" :cur="phoneCur" :indicator="phoneIndicator" :dragging="swipe.dragging" :label-of="phoneTabLabel" :icon-of="phoneTabIcon" :dot-of="phoneTabDot" @pick="pickPhoneTab"></asn-phone-tabs>
