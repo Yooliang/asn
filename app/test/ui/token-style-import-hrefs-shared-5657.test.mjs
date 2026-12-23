@@ -41,6 +41,14 @@ test('#5657 styleImportHrefs 共用出口：註解、script 與 CSS 註解內的
   assert.deepEqual(styleImportHrefs('<div / title="<style>@import \'x.css\'</style>">'), [], '屬性間游離 / 後的屬性值裡假 style 不挑')
   assert.deepEqual(styleImportHrefs('<div a/b="<style>@import \'x.css\'</style>">'), [], '屬性名後游離 / 後的屬性值裡假 style 不挑')
   assert.deepEqual(styleImportHrefs('<div =title="<style>@import \'x.css\'</style>">'), [], '= 開頭屬性名的屬性值裡假 style 不挑')
+  assert.deepEqual(styleImportHrefs('<style a=x">@import "d.css";</style>'), ['d.css'], 'style 未加引號屬性值裡的引號不吞 style 內容')
+  assert.deepEqual(styleImportHrefs("<style a=x'>@import 'd.css';</style>"), ['d.css'], 'style 未加引號屬性值裡的單引號不吞 style 內容')
+  assert.deepEqual(styleImportHrefs('<style>@import "d.css"</style a=x"><style>@import "e.css"</style>'), ['d.css', 'e.css'], 'style 結束標籤未加引號屬性值裡的引號不吞後面的真 style')
+  assert.deepEqual(styleImportHrefs('<script a=x"><style>@import "x.css"</style></script>'), [], 'script 未加引號屬性值裡的引號不讓假 style 漏出來')
+  assert.deepEqual(styleImportHrefs('<textarea a=x"><style>@import "x.css"</style></textarea>'), [], 'textarea 未加引號屬性值裡的引號不讓假 style 漏出來')
+  assert.deepEqual(styleImportHrefs('<title a=x"><style>@import "x.css"</style></title>'), [], 'title 未加引號屬性值裡的引號不讓假 style 漏出來')
+  assert.deepEqual(styleImportHrefs('<template a=x"><style>@import "x.css"</style></template>'), [], 'template 未加引號屬性值裡的引號不讓假 style 漏出來')
+  assert.deepEqual(styleImportHrefs('<plaintext a=x"><style>@import "x.css"</style>'), [], 'plaintext 未加引號屬性值裡的引號不讓假 style 漏出來')
 })
 
 test('#5657 styleImportHrefs 已遷十二支守門走共用出口、本地定義不再存在', () => {
