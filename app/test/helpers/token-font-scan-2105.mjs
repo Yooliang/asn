@@ -67,3 +67,9 @@ export const makeFontValueOk = (extra = []) => d => {
   if (extra.some(pattern => pattern.test(v))) return true
   return /^[Vv][Aa][Rr]\([ \t]*--fs-[1-4][ \t]*(?:,[ \t]*(?:(?:11|12|14|16|18)px|[Vv][Aa][Rr]\([ \t]*--fs-[1-4][ \t]*(?:,[ \t]*(?:11|12|14|16|18)px[ \t]*)?\))[ \t]*)?\)$/.test(v)
 }
+
+export const makeFontValueOkAnyPxFallback = (extra = []) => d => {
+  const v = d.value.trim().replace(/\s+/g, ' ')
+  if (extra.some(pattern => pattern.test(v))) return true
+  return /^[Vv][Aa][Rr]\([ \t]*--fs-[1-4][ \t]*(?:,[ \t]*(?:[0-9]*\.?[0-9]+px|[Vv][Aa][Rr]\([ \t]*--fs-[1-4][ \t]*(?:,[ \t]*[0-9]*\.?[0-9]+px[ \t]*)?\))[ \t]*)?\)$/.test(v)
+}

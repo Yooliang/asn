@@ -168,3 +168,5 @@ export const fontValueOk = d => {
 }
 export const cssUnescaped = css => cssEscapeDecode(maskCommentsAndStrings(css))
 export const inUiScan = f => !f.startsWith('vendor/')
+export const aliasDefs = (css, name) => [...cssUnescape(maskCommentsAndStrings(css)).matchAll(new RegExp('(?:^|[;{}])[ \\t\\n\\r\\f]*(' + name + '(?![\\w-]))[ \\t\\n\\r\\f]*:([^;}]+)', 'g'))].map(m => m[2].trim())
+export const aliasProperty = css => /@property(?:[ \t\n\r\f]|\/\*[\s\S]*?\*\/)+--asn-fs(?:-s)?(?![\w-])/i.test(cssUnescape(maskCommentsAndStrings(css)))
