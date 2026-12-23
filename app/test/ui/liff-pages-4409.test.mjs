@@ -55,12 +55,12 @@ test('#4409 路由：根是清單、/i/〈邀請碼〉是邀請、/c/〈群組�
 
 test('#4409 加入頁：預覽成功停在加入頁；按加入才送，加入後換成群組網址、不留加入頁在上一頁', async () => {
   const w = world({
-    group_invite_preview: { body: { kind: 'room', room_name: '案子', inviter_name: '小良', expires_at: '2026-12-24T00:00:00Z' } },
+    group_invite_preview: { body: { kind: 'room', room_name: '案子', inviter_name: '阿明', expires_at: '2026-12-24T00:00:00Z' } },
     group_invite_accept: { body: { room_id: 'r1' } },
     room_list: ROOMS,
   })
   assert.equal(await w.app.open(liffRoute(`/i/${CODE}`)), 'invite')
-  assert.match(w.app.flow.state.join.lead, /小良 邀請你加入群組「案子」/)
+  assert.match(w.app.flow.state.join.lead, /阿明 邀請你加入群組「案子」/)
   assert.deepEqual(w.seen.map(s => s.action), ['group_invite_preview'])
   await w.app.join()
   await new Promise(r => setTimeout(r, 0))
@@ -87,7 +87,7 @@ test('#4409 邀請失效、用過、撤銷、找不到：顯示無法使用頁�
     assert.equal(w.app.state.text, LIFF_TEXT.unusable)
   }
   let n = 0
-  const w = world({ group_invite_preview: () => (n++ === 0 ? { status: 503, body: { error: 'unavailable' } } : { body: { kind: 'room', room_name: '案子', inviter_name: '小良' } }) })
+  const w = world({ group_invite_preview: () => (n++ === 0 ? { status: 503, body: { error: 'unavailable' } } : { body: { kind: 'room', room_name: '案子', inviter_name: '阿明' } }) })
   assert.equal(await w.app.open(liffRoute(`/i/${CODE}`)), 'invite')
   assert.equal(w.app.flow.state.join, null)
   assert.ok(w.app.flow.state.error)
@@ -200,11 +200,11 @@ const render = async app => {
 }
 
 test('#4409 畫出來：加入頁有標題、邀請說明、隱私說明與加入鈕；無法使用頁置中一句、沒有標題列；清單列出群組或說明沒有', async () => {
-  const w = world({ group_invite_preview: { body: { kind: 'room', room_name: '案子<b>', inviter_name: '小良' } }, room_list: ROOMS })
+  const w = world({ group_invite_preview: { body: { kind: 'room', room_name: '案子<b>', inviter_name: '阿明' } }, room_list: ROOMS })
   await w.app.open(liffRoute(`/i/${CODE}`))
   let html = await render(w.app)
   assert.match(html, /<h1 class="liff-title">加入群組<\/h1>/)
-  assert.match(html, /小良 邀請你加入群組「案子&lt;b&gt;」/)
+  assert.match(html, /阿明 邀請你加入群組「案子&lt;b&gt;」/)
   assert.match(html, /群組內的人與他們的 AI 都看得到你在群組說的話/)
   assert.match(html, /<footer class="liff-foot"><button type="button" class="asn-btn lv-primary">(<!--\[-->)?加入群組/)
   assert.doesNotMatch(html, /type="checkbox"/)
