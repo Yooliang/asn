@@ -79,7 +79,7 @@ test('#2105 choice-card 字級：宣告數恰釘（字級 2 條、間距 5 條�
   assert.deepEqual(found.px.map(d => d.px), ['12px', '11px'], '字級寫死 px 恰兩處，新增寫死要改 var(--fs-1)～var(--fs-4)（畫面規範第五節）')
   assert.deepEqual(found.exact.map(d => d.px), ['12px'], '等於字級 token 值的寫死恰 12px 一處')
   assert.equal(found.tokenUses, 0, `字級 token 用處恰 0，掃到 ${found.tokenUses} 處`)
-  assert.deepEqual(found.spacingPx.map(d => d.px), ['6px', '6px', '6px', '6px'], '間距寫死 px 恰四處（gap 兩處、padding 一處、padding-left 一處）')
+  assert.deepEqual(found.spacingPx.map(d => d.px), ['6px', '10px', '6px', '6px'], '間距寫死 px 恰四處（gap 兩處 6px、padding 一處 10px、padding-left 一處 6px）')
   assert.deepEqual(fontVarRefs(css), [], 'choice-card 字級宣告目前不引用任何變數，新增引用只准 var(--fs-1)～var(--fs-4) 並更新守門')
   assert.deepEqual(fontVarRefs('.a{font-size:var(--brand-size)}'), ['--brand-size'])
   assert.deepEqual(fontVarRefs('.a{font-size:var(--fs-5)}'), ['--fs-5'])
