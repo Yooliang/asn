@@ -233,7 +233,7 @@ test('#2105 載入 group 的頁面都有以啟用中的 link 載入定義 token 
   const pages = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).filter(f => /\.html$/i.test(String(f))).map(f => String(f).split(path.sep).join('/'))
   assert.ok(pages.length >= 5, `只掃到 ${pages.length} 支 ui 頁面，引用清單可能是空的`)
   const referencing = pages.filter(f => referencesGroup(f, read(`ui/${f}`))).sort()
-  assert.deepEqual(referencing, ['pages/chat/chat.html', 'pages/list/list.html'], '引用 group.css 的頁面清單變了（編碼、反斜線、base 相對路徑都算引用），新增頁面要確認有載入 kit.css 並更新這支守門')
+  assert.deepEqual(referencing, ['pages/chat/chat.html', 'pages/liff/liff.html', 'pages/list/list.html'], '引用 group.css 的頁面清單變了（編碼、反斜線、base 相對路徑都算引用），新增頁面要確認有載入 kit.css 並更新這支守門')
   for (const f of referencing) { assert.ok(loadsKitCss(read(`ui/${f}`)) && sheetLive(f, read(`ui/${f}`), 'themes/base/kit.css'), `${f} 引用 group.css 卻沒以啟用中的 link 載入定義 token 的 kit.css，group 新增間距 token 前要先載入`); assert.ok(sheetLive(f, read(`ui/${f}`), 'themes/base/group.css'), `${f} 的 group.css link 應是啟用中的真 link，藏進 template／noscript／script 字串或改成 media=not all 都要在同一張 PR 更新這支守門`) }
   assert.equal(referencesGroup('pages/list/list.html', '<link rel="stylesheet" media="not all" href="%2e%2e/%2e%2e/themes/base/group.css">'), true, '編碼 href 的新頁面引用要被抓進清單')
   assert.equal(referencesGroup('pages/list/list.html', '<base href="../../themes/base/"><link rel="stylesheet" disabled href="group.css">'), true, 'base 相對路徑加 disabled 的引用要被抓進清單')
