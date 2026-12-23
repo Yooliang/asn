@@ -5,7 +5,7 @@ import { caps, isPhone } from '../../shells/current-shell.mjs'
 export { caps } from '../../shells/current-shell.mjs'
 import { listTimeText } from '../../lib/chat/line-chat.mjs'
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
-import { installListPaneDrag } from '../../lib/roster/list-pane-drag.mjs'
+import { createListPaneDrag } from '../../lib/roster/list-pane-drag.mjs'
 import { normalizeSkin } from '../../lib/settings/skin.mjs'
 import { GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB } from '../../lib/mobile/mobile-guides.mjs'
 import { FIXED_TABS, TOP_TABS, TOP_TABS_LINE, groupHeading, groupUnread, adImageSrc, statusNote } from '../../lib/roster/tabs.mjs'
@@ -244,6 +244,14 @@ const app = createApp({
     setOnSignedIn(() => { void accounts.retryReports(otherDeviceNodes(), { force: true }); void core.syncReads(true) })
     setLaunchGoRoster(() => pickTop('partners'))
     const closeDeviceAcct = () => { deviceAcct.node = '' }
+    const listPaneDrag = createListPaneDrag({ phone: isPhone, state: reactive({}) })
+    const shellEl = ref(null)
+    const shellStyle = computed(() => ({ ...swipeStyle, ...listPaneDrag.style() }))
+    watch(shellEl, el => {
+      if (!el || isPhone) return
+      listPaneDrag.resize(el.clientWidth)
+      new ResizeObserver(() => listPaneDrag.resize(el.clientWidth)).observe(el)
+    })
     const rosterNodeLabel = computed(() => nodeLabelOf(friends.value, { selfNode: info.node, nodeNames: nodeNames.value }))
     const deviceAcctView = computed(() => deviceAcctViewOf(accounts.state.remote, deviceAcct.selected, Date.now(), {
       quotaOf: email => rosterQuotaFor(accounts.state.roster, accounts.state.remote.vendor, email, { nodeLabel: rosterNodeLabel.value }),
@@ -550,7 +558,7 @@ const app = createApp({
       narrowPtr,
       narrowNotice,
       termOpSlotEl,
-      version: info.version, skin, lookNow, paneOnly, sideFolded, sideLocked, backToList, pickTop, NOTICE_TAB, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, pagerStyle, pagerMoved, pageStyle, chatPeek, chatPeekStyle, swipeTargetKey, NOTICE_CATS, NOTICE_CAT_ICON, noticeView, noticeShown, noticeAll, noticeListAll, noticeUnreadN, noticeSelRow, goNotice,markAllNotices, openNoticeRow, accounts, accountLine, deviceMenu, deviceMenuPos, openDeviceMenu, closeDeviceMenu, groupHeadPressOf, chatTabPressOf, avPressOf, deviceMenuSwitch, deviceAcct, deviceAcctView, deviceAcctTitleText, closeDeviceAcct, deviceAcctSubmit, voice, voiceCfg, ttsVoices, sttSt, sttText, voiceMsg, saveVoice, installFromSettings, AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
+      version: info.version, skin, lookNow, paneOnly, sideFolded, sideLocked, backToList, pickTop, NOTICE_TAB, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, shellEl, shellStyle, listPaneDrag, pagerStyle, pagerMoved, pageStyle, chatPeek, chatPeekStyle, swipeTargetKey, NOTICE_CATS, NOTICE_CAT_ICON, noticeView, noticeShown, noticeAll, noticeListAll, noticeUnreadN, noticeSelRow, goNotice,markAllNotices, openNoticeRow, accounts, accountLine, deviceMenu, deviceMenuPos, openDeviceMenu, closeDeviceMenu, groupHeadPressOf, chatTabPressOf, avPressOf, deviceMenuSwitch, deviceAcct, deviceAcctView, deviceAcctTitleText, closeDeviceAcct, deviceAcctSubmit, voice, voiceCfg, ttsVoices, sttSt, sttText, voiceMsg, saveVoice, installFromSettings, AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
       upd, autoCheck, checkUpdate, installUpdate,
       reloginBar, localNotices, localConfirm, dismissLocalNotice, actLocalNotice, askLocalNotice, cancelLocalNotice, confirmLocalNotice, roomsNote, refreshRooms,
       frame, FRAMES, FRAME_LABEL, setFrame, closeTo, CLOSE_CHOICES, CLOSE_LABEL, setCloseTo, trayOk, autostart, setAutostart, RESIZE_DIRS, resizeFrom, avMenu,
@@ -764,4 +772,3 @@ if (info.shot) {
   await shellApi.quitApp()
 }
 blockContextMenu(document)
-installListPaneDrag(document)
