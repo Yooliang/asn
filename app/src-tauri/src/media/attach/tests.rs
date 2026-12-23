@@ -171,8 +171,7 @@ async fn 寄檔案_內文是檔案替代文字_上傳帶原型別_信帶編號()
     *port_cell.lock().unwrap() = port;
     let pdf = b"%PDF-1.7\nhello".to_vec();
     let r = send_attachment(&relay_at(port), &reqwest::Client::new(), &file_payload("報告 (1).pdf", &pdf, json!({ "caption": "請看" }))).await.unwrap();
-    assert_eq!(r["attachment_id"], ID);
-    assert_eq!(r["expires_at"], "2027-03-23T00:00:00Z", "到期時間照後台給的交給畫面");
+    assert_eq!((&r["attachment_id"], &r["expires_at"]), (&json!(ID), &json!("2027-03-23T00:00:00Z")), "到期時間照後台給的交給畫面");
     let g = log.lock().unwrap();
     assert_eq!(g[1].ctype.as_deref(), Some("application/pdf"));
     assert_eq!(g[1].body, pdf, "原檔位元組不動");

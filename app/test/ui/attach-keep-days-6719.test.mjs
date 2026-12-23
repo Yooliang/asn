@@ -4,9 +4,12 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { mountComponent } from '../helpers/render.mjs'
+import { fid, startFakeRelay, U } from '../fake-relay.mjs'
+import { httpTransport, memStore } from '../helpers.mjs'
 
 const { AttPhoto } = await import('../../ui/lib/photo/att-photo.mjs')
 const { ATTACH_TEXT } = await import('../../ui/lib/web/web-attach.mjs')
+const { AsnCore } = await import('../../ui/lib/core/core.mjs')
 const { friendlyPhotoError } = await import('../../ui/lib/photo/photo.mjs')
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../..')
@@ -39,4 +42,21 @@ test('#6719 給人看的字裡沒有寫死附件保存幾天：畫面、桌面�
   const files = ['app/ui', 'app/src-tauri/src', 'plugins'].flatMap(walk)
   for (const f of ['app/ui/lib/photo/photo.mjs', 'app/ui/lib/photo/photo-inline.mjs', 'app/ui/lib/web/web-attach.mjs', 'app/src-tauri/src/media/attach.rs', 'app/src-tauri/src/cli/upload.rs', 'plugins/muse/asn.py', 'plugins/cloud-agent/node/attach.mjs']) assert.ok(files.includes(f), f)
   assert.deepEqual(files.filter(f => HARD_CODED.test(fs.readFileSync(path.join(root, f), 'utf8'))), [])
+})
+
+test('#6719 剛寄出的附件：到期時間用後台回的那一個，不自己算；沒回就當作不知道，不寫死天數', async () => {
+  const at = '2027-03-23T00:00:00Z'
+  const replies = [{ expires_at: at }, {}]
+  const relay = await startFakeRelay({ node: 'T', members: [{ id: 'W', name: 'W', online: true, agents: [{ name: 'W-政策' }] }] })
+  const sendAttachment = async () => ({ id: U(950 - replies.length), attachment_id: U(77), name: 'cat.webp', bytes: 1234, ...replies.shift() })
+  const core = new AsnCore({ transport: { ...httpTransport(relay.url, '通訊錄'), sendAttachment }, store: memStore(), selfNode: 'T', windowName: '通訊錄', isChatVisible: async () => false, pollMs: 60_000, rosterMs: 60_000 })
+  const friend = fid('W', 'W-政策')
+  await core.start()
+  const seen = []
+  for (let i = 0; i < 2; i++) {
+    await core.sendAttachment(friend, { name: 'cat.webp', data: 'UklG' }, '')
+    seen.push(core.logOf(friend).at(-1).photos?.[0]?.expires_at)
+  }
+  await core.stop(); await relay.close()
+  assert.deepEqual(seen, [at, null])
 })
