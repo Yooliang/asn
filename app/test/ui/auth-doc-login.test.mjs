@@ -13,7 +13,7 @@ const section = title => {
   const to = doc.indexOf('\n## ', from + 1)
   return doc.slice(from, to < 0 ? undefined : to)
 }
-const SECTIONS = ['手機版登入現況']
+const SECTIONS = ['手機版登入現況', '用 LINE 登入怎麼接到 LIFF 的帳號']
 const citesOf = text => [...text.matchAll(/`([\w./-]+\.\w+):(\d+)`（`([^`]+)`）/g)].map(m => ({ file: m[1], line: Number(m[2]), name: m[3] }))
 
 for (const title of SECTIONS) {

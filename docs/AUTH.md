@@ -352,3 +352,73 @@ auth.users（人）  1 ──< N  relay.nodes（設備／代理）   以 nodes.o
 - **信箱會顯示成內部代號**（推測）。LINE 建的帳號在 Supabase 裡是一個不收信的假信箱，憑證更新一次之後，`app/src-tauri/src/accounts/auth.rs:302`（`status`）就會把它交給畫面，`app/ui/lib/account/login.mjs:45`（`accountView`）照原樣顯示「已登入：…」。畫面要另外處理。
 - **LINE App 會不會中途接手：沒在手機上試過**。LINE 的說明寫登入時會自動打開 LINE App（[LINE Login 網頁整合](https://developers.line.biz/en/docs/line-login/integrate-line-login/)），之後能不能回到原來的瀏覽器、再連回本機，要真機確認。
 - **iPhone 沒有這條路**（讀程式）。倉庫裡只有安卓的外殼專案，完成頁帶回 App 的按鈕也只有安卓的寫法（`app/src-tauri/src/accounts/auth/pkce_loopback.rs:181`（`page_ok`））。
+
+## 用 LINE 登入怎麼接到 LIFF 的帳號（#6366）
+
+2026-12-23 讀主線 fe30d28 與官方文件寫的，只整理現況與可行的接法，沒有選定做法。標法與行號的規則同上一節；「官方文件」是查文件得到的，沒有在 ASN 的 Supabase 專案或 LINE 後台試過。
+
+### LIFF 現在怎麼做
+
+採用的是母單的**乙**：後台自己驗 LINE 身分，再用 Supabase 管理端代發一般的登入憑證（#4386 領隊核可，#5645 合併）。以下都是讀程式確認的：
+
+1. **取得身分**：LIFF 頁面用 LINE SDK 拿到身分憑證（ID token），送到後台的 `liff_login`（`app/ui/lib/liff/liff-login.mjs:32`（`exchange`））。
+2. **驗身分**：後台把它送到 LINE 的驗證端點，核對 channel、發行者、到期，取出 LINE 使用者代號（`supabase/functions/_shared/liff_login.ts:55`（`verifyLineIdToken`））。只取代號和名字，不取信箱。
+3. **對帳號**：用 LINE 使用者代號查 `relay.line_identities`（`supabase/migrations/20261221610000_line_identities.sql:3`（`line_identities`））。一個 LINE 帳號只對一個 ASN 帳號，反過來也一樣。
+4. **沒有就建**：用隨機的假信箱建一個 Supabase 帳號，再把對照寫進表裡（`supabase/functions/_shared/liff_login.ts:118`（`LIFF_EMAIL_DOMAIN`）、`supabase/functions/_shared/liff_login.ts:121`（`asn_relay_line_identity_bind`））。
+5. **發憑證**：後台替表裡記的那個信箱產生一次性登入連結，自己換成存取憑證與更新憑證回給頁面（`supabase/functions/relay/index.ts:203`（`generateTokenHash`）、`supabase/functions/relay/index.ts:208`（`exchange`））。
+6. **登記成網頁登入**：這筆登入記進網頁登入清單，之後只能走網頁路線（`supabase/functions/relay/index.ts:233`（`registerWebLogin`））。
+
+### 三個入口各缺什麼
+
+步驟 2 到 5 三個入口都能沿用，查的是同一張表，所以會進 LIFF 建的同一個帳號。條件是用同一個 LINE Login channel：LINE 使用者代號在同一個 provider 底下才相同（[官方文件](https://developers.line.biz/en/docs/messaging-api/getting-user-ids/)），而且後台只收設定的那一個 channel（`supabase/functions/_shared/liff_login.ts:70`（`channelId`））。缺的是前面「怎麼拿到 LINE 身分」和後面「憑證怎麼交回去」：
+
+| 入口 | 現在怎麼登入 | 可以沿用 | 還缺 |
+|---|---|---|---|
+| 電腦版（手機同一份） | `app/src-tauri/src/accounts/auth.rs:496`（`login`）開瀏覽器到 Supabase，連回本機 | 本機小伺服器、state 核對、存檔、綁定這台 | 接 LINE 回呼的地方；把憑證安全交回本機的一次性換證；一個不登記成網頁登入的後台動作 |
+| 網頁版 | `app/ui/lib/account/browser-login.mjs:52`（`startBrowserLogin`）整頁轉到 Supabase 再回來 | 憑證的存放與續期（`app/ui/lib/account/browser-credential.mjs:26`（`createCredentialStore`））；登記成網頁登入正好合用 | 取得 LINE 身分的一段；後台要收網頁版的網域 |
+| 官網核准頁 | `site_official/public/link/logic.mjs:178`（`buildAuthorizeUrl`）整頁轉到 Supabase 再回來 | state 核對、回來後保留設備碼 | 同網頁版；另外憑證不能登記成網頁登入，不然核准設備會被擋（`supabase/functions/relay/index.ts:260`（`WEB_FORBIDDEN`）） |
+
+`handleLiffLogin` 把「登記成網頁登入」留給呼叫端傳入（`supabase/functions/_shared/liff_login.ts:78`（`register`）），所以電腦版與官網核准頁要的「不登記」不用重寫驗身分與發憑證那幾步。
+
+### 在 LIFF 以外取得 LINE 身分的兩種接法
+
+**接法一：頁面用 LINE SDK**
+
+- SDK 可以在一般瀏覽器登入並取得 ID token（[官方文件](https://developers.line.biz/en/reference/liff/)）；程式已有 `app/ui/lib/liff/liff-login.mjs:14`（`createLiffLogin`），打包也有了（`build/liff-entry.mjs:1`（`@line/liff`））。
+- 登入後回來的網址必須在 LIFF app 登記的網址底下，所以網頁版與官網要在同一個 channel 裡各加一個 LIFF app。
+- 頁面的安全政策要放行 LINE 的主機；現在只有 LIFF 站台放行（`site_liff/firebase.json:11`（`liffsdk`））。
+- 後台的來源清單要另外放行；現在網頁版的網域不能打 `liff_login`（`supabase/functions/_shared/liff_login.ts:82`（`origins`））。
+- 電腦版與手機版沒有自己的網頁網域，要先開一個 ASN 的網頁登入，再把結果交回本機。
+
+**接法二：LINE 的網頁登入，由後台收回呼**
+
+- 瀏覽器到 LINE 的授權頁，LINE 帶授權碼回到後台，後台換到 ID token 後接上面的步驟 2。三個入口可以共用一套。
+- 後台要多一個收回呼的動作，並多存一個 channel 密鑰，因為換 ID token 要用（[官方文件](https://developers.line.biz/en/reference/line-login/)）。
+- 後台要記住這次登入是誰發起的，再用一次性的代碼把憑證交回發起的那一端。憑證本身不放進網址。
+- 現在的驗證方式不用改：後台是把 ID token 交給 LINE 驗，不是自己驗簽章（讀程式）。
+
+### 能不能改由 Supabase 直接接 LINE
+
+Supabase 現在可以加自訂的登入方式（[官方文件](https://supabase.com/docs/guides/auth/custom-oauth-providers)），也就是母單的甲。查到兩個問題：
+
+- **簽章對不上**。Supabase 用對方公布的公鑰驗 ID token，LINE 的網頁登入給的是用 channel 密鑰簽的 HS256，沒有公鑰可驗（[LINE 官方文件](https://developers.line.biz/en/docs/line-login/verify-id-token/)）。所以用 OIDC 設定應該會失敗（推測）。改用 OAuth2 設定、由 LINE 的使用者資料端點取得代號，會不會通：待查。
+- **進不了 LIFF 建的帳號**（推測）。LIFF 建的帳號在 Supabase 裡沒有 LINE 這個身分，對照只在 `relay.line_identities`。直接走 Supabase 會另建一個帳號，要先把既有的對照補進 Supabase。
+
+### 互綁能不能用 Supabase 內建的身分綁定
+
+**Google 與 GitHub 可以，LINE 不行。** 內建的綁定是把 Supabase 認得的登入方式掛到同一個帳號（[官方文件](https://supabase.com/docs/guides/auth/auth-identity-linking)），現在的 LINE 登入不經過它。
+
+| 要做的事 | 內建能不能用 | 依據 |
+|---|---|---|
+| 在 LINE 建的帳號上加綁 Google 或 GitHub | 能，要先在主控台打開手動綁定 | 官方文件。這個專案有沒有打開：待查；ASN 的程式還沒有呼叫它的地方（讀程式） |
+| 在 Google 或 GitHub 帳號上加綁 LINE | 不能，要寫進 `relay.line_identities` | 可以用現成的 `supabase/migrations/20261221610000_line_identities.sql:75`（`asn_relay_line_identity_bind`）。`auth_email` 要填那個帳號在 Supabase 的信箱，因為發憑證是照它找帳號（讀程式） |
+| 這個 LINE 已經對到另一個帳號 | 不能 | 綁定函式會回原本的帳號，不會改掛（`supabase/migrations/20261221610000_line_identities.sql:89`（`on conflict`））。怎麼合併等 #6367 |
+| 解除 Google 或 GitHub | 能，但帳號至少要有兩種身分 | 官方文件。Supabase 不知道 LINE 的存在，「是不是最後一種」要 ASN 自己連同 LINE 一起算；規則等 #6368 |
+| 解除 LINE | 不能，要刪 `relay.line_identities` 那一筆 | 現成的 `supabase/migrations/20261221610000_line_identities.sql:97`（`asn_relay_line_identity_unbind`），目前沒有呼叫端（讀程式） |
+| 同信箱自動連結 | Google 與 GitHub 照舊 | 擁有者 2026-12-23 定案（#6370）：LINE 不看信箱，一律手動綁定 |
+
+### 還要查清楚的
+
+- 帳號的信箱改了以後，`relay.line_identities` 的 `auth_email` 沒有跟著改，用 LINE 登入會怎樣：待查。加綁 Google 或 GitHub 會不會改掉 LINE 帳號的假信箱：待查。
+- LINE 帳號沒有真的信箱，三個入口顯示「已登入：…」的地方都要改成別的字，否則會看到內部代號（推測，見上一節）。
+- 綁定與解除要不要手機允許、要不要通知，等 #6369。
