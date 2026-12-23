@@ -43,6 +43,10 @@ test('#5657 makeFontValueOkAnyPxFallback 寬版工廠：備援任意 px、其餘
   const wide = makeFontValueOkAnyPxFallback()
   for (const good of ['var(--fs-1)', 'var(--fs-2,13px)', 'var(--fs-2,.5px)', 'var(--fs-3, var(--fs-2, 99px))']) assert.equal(wide({ value: good }), true, good)
   for (const bad of ['14px', 'inherit', 'var(--fs-5)', 'var(--fs-2,1rem)', 'var(--fs-2,-12px)', 'var(--fs-2,var(--fs-5))', 'calc(var(--fs-2) * 2)']) assert.equal(wide({ value: bad }), false, bad)
+  const expectedFactory = {
+    'token-font-about-panel-2105': String.raw`const fontValueOk = makeFontValueOkAnyPxFallback([/^(?:inherit|initial|unset|revert|revert-layer)$/i])`,
+    'token-font-choice-card-2105': String.raw`const fontValueOk = makeFontValueOkAnyPxFallback([/^(?:inherit|initial|unset|revert|revert-layer)$/i, /^(?:12px|11px)$/])`,
+  }
   for (const name of ['token-font-about-panel-2105', 'token-font-choice-card-2105']) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = splitLines(source)
@@ -54,6 +58,13 @@ test('#5657 makeFontValueOkAnyPxFallback 寬版工廠：備援任意 px、其餘
     assert.ok(bannedLine && bannedLine.includes("'makeFontValueOkAnyPxFallback'"), name + ' 的 BANNED_NAMES 那行要釘住 makeFontValueOkAnyPxFallback')
     const rest = lines.filter(line => line !== importLine).join('\n')
     assert.ok(!boundNames(lexJs(rest).tokens).has('makeFontValueOkAnyPxFallback'), name + ' 不得在匯入行之外綁定 makeFontValueOkAnyPxFallback')
+    const factoryLines = lines.filter(line => /^const fontValueOk = makeFontValueOkAnyPxFallback\((?:\[.*\])?\)$/.test(line))
+    assert.equal(factoryLines.length, 1, name + ' 要恰有一行工廠定義 const fontValueOk = makeFontValueOkAnyPxFallback(...)')
+    assert.equal(factoryLines[0], expectedFactory[name], name + ' 工廠行與 extra 參數要逐字釘住、不准改寬')
+    const maskedLines = splitLines(lexJs(source).masked)
+    assert.ok(maskedLines.some(line => /^const fontValueOk = makeFontValueOkAnyPxFallback\((?:\[.*\])?\)$/.test(line)), name + ' 工廠行在遮罩後仍要是程式碼、不准藏在字串或註解裡')
+    const restWithoutFactory = lines.filter(line => line !== importLine && line !== factoryLines[0]).join('\n')
+    assert.ok(!boundNames(lexJs(restWithoutFactory).tokens).has('fontValueOk'), name + ' 不得在工廠行之外綁定 fontValueOk')
     assert.ok(!source.includes('const fontValueOk = d =>'), name + ' 本地 fontValueOk 判定要拿掉')
   }
 })
