@@ -46,3 +46,18 @@ test('#6419 條款表的廠商跟用量盤點的廠商清單一致，每列有�
     if (row[2] === '條文沒寫清楚') assert.match(row[3], /看不出來的.*「/, `${row[0]} 要指出是哪一句看不出來`)
   }
 })
+
+test('#6423 手機商店五個問題在兩家商店都有答案與官方連結', () => {
+  const text = section('二、手機商店的抽成與規定')
+  const stores = tableOf(text, '問題')
+  assert.deepEqual(stores.head, ['問題', 'Google Play', 'App Store'])
+  for (const word of ['內購', '抽成', '引導', '不提供購買入口', '台灣']) {
+    assert.ok(stores.rows.some(row => row[0].includes(word)), `缺「${word}」這一題`)
+  }
+  assertFilled(stores)
+  for (const row of stores.rows) {
+    assert.match(row[1], /\]\(https:\/\/support\.google\.com\//, `「${row[0]}」的 Google Play 要有官方連結`)
+    assert.match(row[2], /\]\(https:\/\/developer\.apple\.com\//, `「${row[0]}」的 App Store 要有官方連結`)
+  }
+  assert.match(text, /查的日期都是 20\d\d-\d\d-\d\d/)
+})

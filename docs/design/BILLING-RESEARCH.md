@@ -31,3 +31,22 @@
 - 主人自己的夥伴回答別人的問題：沒有一家明文寫可以，也沒有一家明文點名這種做法不行。不清楚的都是同一件事，「把帳號給別人用」沒有定義到這種情況。
 - 想得到確定答案，只能問廠商。Claude 的說明頁寫明「permitted authentication methods for your use case」請聯絡業務；其他各家的詢問窗口未確認。
 - 對方案二（ASN 統一提供 AI 用量，見 #6448）的影響：Claude 的說明頁寫把 Claude Code 裝進自己產品時，不准替終端使用者付費、轉賣或居中代理 Claude 用量，每位終端使用者要用自己的帳號或金鑰。改用 API 自己做產品適用的是商業條款，這次沒有查。
+
+## 二、手機商店的抽成與規定（#6423）
+
+目前的決定是第一版只在電腦與網頁收款、手機 App 不顯示購買相關內容（#6457）。iPhone 原生 App 定在 0.8 做並公開上架（#6390），所以兩家商店都查。查的日期都是 2026-12-23。
+
+| 問題 | Google Play | App Store |
+|---|---|---|
+| App 內賣數位訂閱，一定要走商店內購嗎 | 要。說明頁寫數位商品與服務在 App 內購買要用 Google Play 的帳單系統，例外是實體商品與另外列出的幾類。[付款政策說明](https://support.google.com/googleplay/android-developer/answer/10281818?hl=en) | 要。審查規定 3.1.1 寫解鎖功能「you must use in-app purchase」，不准用序號、QR Code 等自己的方式解鎖。[審查規定](https://developer.apple.com/app-store/review/guidelines/)（2026-10-16 更新） |
+| 抽成與小型開發者優惠 | 現在：自動續訂的訂閱 15%；其他項目每年前 100 萬美元 15%、超過的部分 30%。[現行費率](https://support.google.com/paymentscenter/answer/112622?hl=en-uk)（副本 2026-12-10）。新制：訂閱 10%，另加帳單費，已上線的市場帳單費是 5%，其他地區的帳單費還沒公布。[新費率說明](https://support.google.com/googleplay/android-developer/answer/16954621?hl=en) | 訂閱第一年開發者拿 70%（抽 30%），同一訂戶滿一年後拿 85%（抽 15%）。[訂閱說明](https://developer.apple.com/app-store/subscriptions/)。加入小型開發者計畫一律抽 15%，條件是前一年與當年所得都不超過 100 萬美元，新開發者也可以，要自己申請加入。[小型開發者計畫](https://developer.apple.com/app-store/small-business-program/) |
+| 能不能在 App 內引導使用者到網頁付款 | 一般不行：「developers may not lead users to a payment method other than Google Play's billing system」。加入開放付款方式計畫的地區可以連到自己的網站，但仍要付服務費、仍要同時提供商店內購。[付款方式計畫](https://support.google.com/googleplay/android-developer/answer/17161464)。只供使用不賣東西的 App 可以說明有哪些購買方式，但不能放直接連結 | 美國商店可以放按鈕與連結。其他地區在 App 內不能鼓勵用別的方式付款，要另外申請連結權限，而且只有特定地區有；App 以外（例如寄信）可以通知使用者。依據是審查規定 3.1.1(a) 與 3.1.3。[審查規定](https://developer.apple.com/app-store/review/guidelines/) |
+| 只在網頁賣、App 內不提供購買入口，可以嗎 | 可以：「Google Play allows any app to be consumption-only, even if it is part of a paid service」。在別處買的方案可以在 App 內登入使用。[付款政策說明](https://support.google.com/googleplay/android-developer/answer/10281818?hl=en) | 有條件，ASN 符不符合沒寫清楚。3.1.3(b) 准許使用者在 App 裡用網站上買的訂閱，但接著寫「provided those items are also available as in-app purchases within the app」。3.1.3(f) 准許付費網頁工具的免費搭配 App 不提供內購，但只點名網路電話、雲端儲存、電子郵件、網站代管四類，沒有通訊協作這一類。[審查規定](https://developer.apple.com/app-store/review/guidelines/) |
+| 台灣有沒有不同 | 說明頁沒有點名台灣。付款方式計畫列出的地區沒有台灣；新費率的時程表把沒點名的地區放在「Rest of World」，2027-09-30 起適用，在那之前是現行費率。把台灣算進「Rest of World」是照這張表推的，不是官方點名。[新費率說明](https://support.google.com/googleplay/android-developer/answer/16954621?hl=en) | 審查規定全文沒有提到台灣，所以適用一般規定，美國商店那幾項放寬用不到。可申請連結權限的地區清單，官方文件讀不到內文，台灣在不在裡面未確認。[外部購買文件](https://developer.apple.com/documentation/storekit/external_purchase) |
+
+### 整理
+
+- 「手機 App 不顯示購買相關內容」在 Google Play 這邊有明文准許。
+- 在 App Store 這邊，如果 iPhone App 裡看得到、用得到在網頁買的付費方案，3.1.3(b) 會要求 App 內也能買。方案改用上限分級（設備數、容量、保存天數）之後，付費帳號在 iPhone 上登入就會用到較高的上限，算不算「在別處買的功能」，條文沒有針對這種情況的說明。0.8 還沒有付費方案，碰不到；0.9 開始收費前要在 #6457 再看一次。
+- 3.1.3(c) 對只直接賣給公司行號的 App 另有放寬，但同一條寫明個人、單人使用要走內購，個人付費方案不適用。
+- 遠端操作電腦的審查條件在 4.2.7，由 #6392 調查，這裡不寫。
