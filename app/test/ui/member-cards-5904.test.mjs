@@ -26,7 +26,7 @@ const ROOM = {
     { key: 'H~財務', display_label: '財務', member_kind: 'ai', kind: 'window', mine: true },
   ],
 }
-const NOTES = { notes: [{ key: KEY, name: '王小姐', perm: null, ai_note: '這位是會計師', cards: [
+const NOTES = { notes: [{ key: KEY, name: '王小姐', perm: null, ai_note: '這位是會計師', invited_by_me: true, cards: [
   { ai: 'H~財務', name: '財務', partner_id: PID, ask: 2, exec: 0 },
   { ai: 'H~報表', name: '報表', partner_id: PID2, ask: 10, exec: 3 },
 ] }] }
@@ -84,7 +84,7 @@ test('#5904 補卡張數：加上至少 1 張；直接改成可以是 0；超過
   assert.equal(grantProblem(null), '')
 })
 
-test('#5904 成員與設定：自己邀的人那一列下面列出對你每個 AI 剩幾張，各有補卡；別人邀的沒有', async () => {
+test('#5904 成員與設定：後台回了張數的人那一列下面列出對你每個 AI 剩幾張，各有補卡；後台沒回的人沒有', async () => {
   const s = mountSheet()
   try {
     s.flow.openManage('g1')
@@ -94,8 +94,25 @@ test('#5904 成員與設定：自己邀的人那一列下面列出對你每個 A
     assert.deepEqual(rows.map(s.text), [CARDS_FOR_YOUR_AI.replace(/\s+/g, ''), '財務：詢問2張、執行0張補卡', '報表：詢問10張、執行3張補卡'])
     const items = s.findAll('.gs-members li').map(s.text)
     assert.equal(items.indexOf(CARDS_FOR_YOUR_AI.replace(/\s+/g, '')), items.findIndex(t => t.startsWith('王')) + 1, '卡片列接在王小姐那一列下面')
-    assert.ok(items.findIndex(t => t.startsWith('林')) > items.indexOf('報表：詢問10張、執行3張補卡'), '林經理不是你邀的，沒有卡片列')
+    assert.ok(items.findIndex(t => t.startsWith('林')) > items.indexOf('報表：詢問10張、執行3張補卡'), '後台沒回林經理，沒有卡片列')
     assert.ok(s.findAll('.asn-note').some(n => s.text(n) === CARD_GRANT_NOTE.replace(/\s+/g, '')))
+  } finally { s.m.unmount() }
+})
+
+test('#5904 別人邀進群的人（#6060 後台多回 invited_by_me: false、身分備註是空的）一樣列出張數、能補卡', async () => {
+  const notes = () => ({ notes: [...NOTES.notes, { key: OTHER, name: '林經理', perm: null, ai_note: '', invited_by_me: false, cards: [{ ai: 'H~財務', name: '財務', partner_id: PID, ask: 0, exec: 1 }] }] })
+  const s = mountSheet({ notes })
+  try {
+    s.flow.openManage('g1')
+    await s.settle()
+    const items = s.findAll('.gs-members li').map(s.text)
+    const lin = items.findIndex(t => t.startsWith('林'))
+    assert.deepEqual(items.slice(lin + 1, lin + 3), [CARDS_FOR_YOUR_AI.replace(/\s+/g, ''), '財務：詢問0張、執行1張補卡'], '林經理那一列下面也有卡片列')
+    await s.click(s.findAll('.gs-cardrow button')[2])
+    assert.equal(s.text(s.find('.gs-fs legend')), '幫林經理補財務的卡')
+    await s.set('.gs-fs .gs-num', '5')
+    await s.click(s.findAll('.gs-fs button').at(-1))
+    assert.deepEqual(s.calls.find(c => c.action === 'group_card_grant')?.body, { room: 'g1', member: OTHER, ai: PID, kind: 'ask', count: 5, set: false })
   } finally { s.m.unmount() }
 })
 
