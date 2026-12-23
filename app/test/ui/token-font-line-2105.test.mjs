@@ -112,7 +112,7 @@ test('#2105 line 字級：宣告數恰釘（字級 26 條、間距 84 條）、�
   assert.deepEqual([...unescapeCss(maskCommentsAndStrings(css)).matchAll(/line-height[ \t\n\r\f]*:([^;}]+)/gi)].map(m => m[1].trim()), ['22px', '0', '1.5', '16px', '20px', '1.3', '1.25', '1.5'], 'line-height 恰釘實測八值，改值或新增都要更新守門')
   assert.deepEqual([...unescapeCss(maskCommentsAndStrings(css)).matchAll(/letter-spacing[ \t\n\r\f]*:([^;}]+)/gi)].map(m => m[1].trim()), ['.04em'], 'letter-spacing 恰釘實測一值，改值或新增都要更新守門')
   assert.doesNotMatch(unescapeCss(maskCommentsAndStrings(css)), /(?:^|[;{}])[ \t\n\r\f]*text-indent[ \t\n\r\f]*:/i, 'line.css 目前無 text-indent，新增要在同一張 PR 更新守門')
-  assert.deepEqual([...unescapeCss(maskCommentsAndStrings(css)).matchAll(/(?:^|[;{}])[ \t\n\r\f]*(?:-webkit-)?(?:transform|scale)[ \t\n\r\f]*:([^;}]+)/gi)].map(m => m[1].trim()), ['none'], 'transform 恰釘 none 且無 scale，縮放文字的新增寫法要在同一張 PR 更新守門')
+  assert.deepEqual([...unescapeCss(maskCommentsAndStrings(css)).matchAll(/(?:^|[;{}])[ \t\n\r\f]*(?:-webkit-)?(?:transform|scale)[ \t\n\r\f]*:([^;}]+)/gi)].map(m => m[1].trim()), ['none', 'translate(5px,-5px)'], 'transform 恰釘 none 與群組疊放位移且無 scale，縮放文字的新增寫法要在同一張 PR 更新守門')
   assert.deepEqual(found.font.filter(d => !fontValueOk(d)), [], 'line 字級宣告形狀只准實測值、var(--fs-1)～var(--fs-4)（備援只准 token 值或同白名單 var）或 inherit／0，calc 放大與 rem／%／pt 等尺度外單位都算寫死')
   for (const bad of ['calc(var(--fs-3)*2)', '2rem', '150%', '12pt', '19px', '10px', '12.6px', 'large', 'attr(data-size)', 'var(--fs-3,calc(99px))', 'min(var(--fs-3),99px)', 'var(--brand-size)', 'var(--fs-3,999px)', 'var(--fs-3,var(--fs-2,999px))', 'initial', 'unset', 'revert-layer', '600 10px/16px var(--brand)', '700 10px/16px var(--font-ui)']) {
     assert.equal(fontValueOk({ prop: 'font-size', value: bad }), false, bad + ' 不在字級尺度內')

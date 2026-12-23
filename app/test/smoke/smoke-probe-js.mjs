@@ -117,7 +117,13 @@ export const PARTNER_DLG_JS = `const dlg = () => [...document.querySelectorAll('
 export const TERM_ENTRY_JS = `const entry = await wait(() => vis('.chatpane .actionbar button').find(b => b.getAttribute('aria-disabled') !== 'true' && (b.getAttribute('aria-label') || b.textContent || '').includes('終端')));`
 export const NAME_OF_JS = `const nameOf = li => txt(li.querySelector('.b-nick'));`
 export const CTABS_JS = `const tabs = () => [...document.querySelectorAll('.ctab')];`
-export const LAUNCH_SET_BOX_JS = `const box = await waitFor(() => [...document.querySelectorAll('.launch-set')].find(vis));`
+export const GO_VENDOR_JS = [
+  `const catRow = catTitle => [...document.querySelectorAll('#app.win .cat-list button.guide-item, #app.win .nf-home .m-set-list .m-row-btn')].find(b => { const r = b.getBoundingClientRect(); return r.width > 0 && r.left >= -1 && r.right <= window.innerWidth + 1 && (b.querySelector('.b-nick, .m-row-tx b')?.textContent ?? '').trim() === catTitle });`,
+  `const pagerSettled = () => [...document.querySelectorAll('#app.win .nsw-pager')].every(p => !p.getAnimations().length && (getComputedStyle(p).willChange === 'auto' || p.classList.contains('dragging')));`,
+  `const goCat = async catTitle => { document.querySelector('#app.win .ttab-settings, #app.win .m-tabs button[data-tab="me"]')?.click(); const row = await waitFor(() => catRow(catTitle)); if (!row) return false; row.click(); await waitFor(() => document.querySelector('#app.win .nf-host') || !document.querySelector('#app.win .shell.narrow-frame'), 20); await waitFor(pagerSettled, 30); return true };`,
+  `const toolBox = () => [...document.querySelectorAll('.launch-set')].find(e => vis(e) && getComputedStyle(e).visibility !== 'hidden' && e.querySelector('.launch-tools'));`,
+  `const goVendor = async key => { if (!(await goCat('進階設定'))) return null; const b = await waitFor(() => [...document.querySelectorAll('#app.win :is(.panel-pane, .nf-host) li[data-adv="' + key + '"] button')].find(vis)); if (!b) return null; b.click(); return waitFor(toolBox); };`,
+].join('\n  ')
 export const CHAT_LIST_EL_JS = `const chats = document.querySelector('.chat-list');`
 export const DV_TASKS_ENTRY_JS = `const entry = await waitFor(() => [...document.querySelectorAll('.dv-tabs .dv-tasks')].find(vis));`
 export const FIND_BY_TEXT_JS = `const find = async (sel, text, n = 60) => { for (let i = 0; i < n; i++) { const el = [...document.querySelectorAll(sel)].find(e => vis(e) && (!text || e.textContent.includes(text))); if (el) return el; await sleep(100) } return null };`
@@ -145,7 +151,7 @@ export const NOTE_ON_FAIL_GUARD_JS = `if (!(await waitFor(note, 60))) return fai
 export const ARGON_HIGH_GUARD_JS = `if (!o.includes('Gemini 4 Argon (High)')) return fail('清單裡沒有 Gemini 4 Argon (High)');`
 export const MODEL_LIST_GUARD_JS = `if (!(await waitFor(() => opts().length > 1, 60))) return fail('型號下拉沒有出現清單：' + opts().join('、') + '／' + txt(hint()));`
 export const ARIA_OFFLINE_GUARD_JS = `if (!/離線/.test(btn.getAttribute('aria-label') || '')) return { ok: false, why: '按鈕沒有 aria-label' };`
-export const NO_LAUNCH_BOX_GUARD_JS = `if (!box) return { ok: false, why: '找不到啟動設定頁' };`
+export const NO_LAUNCH_BOX_GUARD_JS = `if (!box) return { ok: false, why: '找不到進階設定裡的工具狀態' };`
 export const NO_TM_ENTRY_GUARD_JS = `if (!entry) return { ok: false, why: '這台電腦的詳情頁沒有「工作管理員」入口' };`
 export const NO_NORMAL_WIN_GUARD_JS = `if (!normal) return { ok: false, why: '名單上找不到 normal-win' };`
 export const NO_SCROLL_GUARD_JS = `if (!noScroll()) return { ok: false, why: '寬 ' + W + ' 出現橫向捲動：' + document.documentElement.scrollWidth };`
