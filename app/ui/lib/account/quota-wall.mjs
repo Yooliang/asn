@@ -34,17 +34,33 @@ export function quotaWallCells(vendors, { loginLostOf = () => false } = {}) {
 const engineOf = f => String(f?.engine ?? '').trim().toLowerCase() || 'claude'
 const reachable = d => Boolean(d) && (d.self === true || d.online !== false)
 
+const mailOf = v => String(v ?? '').trim().toLowerCase()
+
+function reportedAccounts(d, vendor) {
+  const list = (d.vendors ?? []).find(x => x.key === vendor)?.accounts ?? []
+  const mails = [...new Set(list.map(a => mailOf(a?.email)).filter(Boolean))]
+  const current = [...new Set(list.filter(a => a?.current === true).map(a => mailOf(a?.email)).filter(Boolean))]
+  return current.length ? current : mails.length === 1 ? mails : []
+}
+
 export function accountPartners(vendors, cell, devices) {
   const group = (Array.isArray(vendors) ? vendors : []).find(v => v.key === cell?.vendor)
   const mine = group?.accounts?.find(a => a.account === cell.account)
   if (!mine) return []
-  const byEngineOnly = NO_NODE_VENDORS.includes(cell.vendor) && !(mine.currentNodes ?? []).length && group.accounts.length === 1
+  const noNode = NO_NODE_VENDORS.includes(cell.vendor)
   const out = []
   const seen = new Set()
   for (const d of Array.isArray(devices) ? devices : []) {
     if (!reachable(d) || !Array.isArray(d.buddies)) continue
-    if (!byEngineOnly && !(mine.currentNodes ?? []).includes(d.key)) continue
-    if (!byEngineOnly && group.accounts.filter(a => (a.currentNodes ?? []).includes(d.key)).length !== 1) continue
+    if (!noNode) {
+      if (!(mine.currentNodes ?? []).includes(d.key)) continue
+      if (group.accounts.filter(a => (a.currentNodes ?? []).includes(d.key)).length !== 1) continue
+    } else {
+      const reported = reportedAccounts(d, cell.vendor)
+      const claimed = group.accounts.filter(a => (a.currentNodes ?? []).includes(d.key)).map(a => mailOf(a.account))
+      const evidence = reported.length ? reported : claimed.length ? claimed : group.accounts.length === 1 ? [mailOf(mine.account)] : []
+      if (evidence.length !== 1 || evidence[0] !== mailOf(mine.account)) continue
+    }
     for (const f of d.buddies) {
       if (!f?.id || seen.has(f.id) || engineOf(f) !== cell.vendor) continue
       seen.add(f.id)

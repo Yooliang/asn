@@ -132,6 +132,25 @@ test('#6338 Muse 帳號沒有節點回報也列得出夥伴：只有一個 Muse 
   assert.deepEqual(accountPartners(two, { vendor: 'muse', account: 'a@muse.ai' }, devices), [])
 })
 
+test('#6338 多個 Muse 帳號各自對到用它的夥伴：設備回報的帳號定歸屬，證據衝突不雙列、沒證據不猜', () => {
+  const museOn = accounts => [{ key: 'muse', accounts }]
+  const devices = [
+    dev('W', '侑良的雲端', [friend('m1', '布丁', 'muse'), friend('p1', 'asn西川', 'claude')], { cloud: true, vendors: museOn([{ email: 'A@muse.ai', current: true }]) }),
+    dev('C', '啟良的雲端', [friend('m2', '湯圓', 'muse')], { cloud: true, vendors: museOn([{ email: 'b@muse.ai' }]) }),
+    dev('D', '安琪的雲端', [friend('m3', '芋圓', 'muse')], { cloud: true, vendors: museOn([{ email: 'a@muse.ai' }, { email: 'b@muse.ai', current: true }]) }),
+    dev('E', '玲兒的雲端', [friend('m4', '皮皮', 'muse')], { cloud: true, vendors: museOn([{ email: 'a@muse.ai', current: true }, { email: 'b@muse.ai', current: true }]) }),
+    dev('F', '資訊的雲端', [friend('m5', '麻糬', 'muse')], { cloud: true, vendors: museOn([{ email: 'b@muse.ai', current: true }]) }),
+    dev('G', '八二的雲端', [friend('m6', '米血', 'muse')], { cloud: true }),
+  ]
+  const vendors = rosterView({ now: iso(NOW), accounts: [
+    entry('muse', 'a@muse.ai', [win('weekly', 50)], [node('F', true)]),
+    entry('muse', 'b@muse.ai', [win('weekly', 60)], []),
+  ] }, { now: NOW }).vendors
+  const names = account => accountPartners(vendors, { vendor: 'muse', account }, devices).map(p => `${p.name}@${p.device}`)
+  assert.deepEqual(names('a@muse.ai'), ['布丁@侑良的雲端'])
+  assert.deepEqual(names('b@muse.ai'), ['湯圓@啟良的雲端', '芋圓@安琪的雲端', '麻糬@資訊的雲端'])
+})
+
 test('#6338 抽屜每筆單行「名字（機器）」：機器名小字跟在名字後面，窄版不換成兩列', () => {
   const css = read('ui/parts/quota-wall.css')
   const row = css.match(/\.asn-qd-partner\{([^}]*)\}/)?.[1] ?? ''
