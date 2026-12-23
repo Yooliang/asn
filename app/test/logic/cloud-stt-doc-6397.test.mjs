@@ -22,8 +22,8 @@ const rowsUnder = heading => {
 }
 const walk = (dir, ok, out = []) => {
   for (const e of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
-    if (e.name === 'vendor' || e.name === 'node_modules') continue
     const rel = `${dir}/${e.name}`
+    if (/\/(?:vendor|node_modules)$/.test(rel)) continue
     if (e.isDirectory()) walk(rel, ok, out)
     else if (ok(rel)) out.push(rel)
   }
