@@ -1,7 +1,5 @@
 begin;
 
--- 回復 #6714：四支函式換回現行本體（每 IP 限流回到 10／10／10／600 與 30）。
-
 CREATE OR REPLACE FUNCTION public.asn_relay_register(p_ip_hash text, p_code_hash text, p_id text, p_name text, p_kind text, p_machine text, p_note text, p_key_hash text, p_bell_topic text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -37,7 +35,6 @@ begin
      or p_machine is null or char_length(p_machine) not between 1 and 40 then
     return jsonb_build_object('error', 'bad_request');
   end if;
-  -- 「t<數字>-」開頭的代號是留給其他租戶的（沒有前綴限制的邀請，也就是租戶 1 的，不能佔用）
   if p_id ~ '^t[0-9]+-' and v_inv.prefix is null then
     return jsonb_build_object('error', 'id_taken');
   end if;

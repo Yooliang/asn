@@ -91,7 +91,7 @@ curl -s -X POST "$BASE?action=register"   -H "content-type: application/json"   
 
 失敗代碼：`400 bad_request`（缺 machine、id 格式不對等）、`403 invalid_invite`（邀請碼錯、過期、用過）、
 `403 bad_id_prefix`（id 不是以邀請碼限定的前綴開頭，邀請碼沒有被用掉，改 id 再試即可）、
-`409 id_taken`（id 已有人用，換一個）、`429 rate_limited`（同一個網路位址每小時最多 10 次）。
+`409 id_taken`（id 已有人用，換一個）、`429 rate_limited`（同一個網路位址每小時最多 100 次）。
 
 ## 2. 確認身分（也是心跳）
 
