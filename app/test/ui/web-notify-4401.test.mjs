@@ -197,7 +197,7 @@ test('#4401 接線：沒有系統匣的殼把未讀數寫在分頁標題，有�
   const list = read('pages/list/list.js')
   assert.ok(list.includes('browserNotify: caps.browserNotify ? browserNotify.view() : null'))
   assert.ok(list.includes("case 'browser-notify': await browserNotify.set(value === true); break"))
-  assert.ok(read('lib/settings/settings-panel.mjs').includes('notifyItems(caps, { nowPlaying:'), '電腦與網頁的提醒項目看注入的能力表，不寫死電腦表')
+  assert.ok(read('lib/settings/settings-panel.mjs').includes('notifyItems(caps)'), '電腦與網頁的提醒項目看注入的能力表，不寫死電腦表')
 })
 
 test('#4401 唯一出口：前端只有 browser-notify.mjs 碰瀏覽器的 Notification', () => {

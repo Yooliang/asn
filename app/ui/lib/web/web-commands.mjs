@@ -1,7 +1,15 @@
 import { isPartnerId } from '../partner-id.mjs'
+import { CONNECT_FAILED } from '../notice/plain-errors.mjs'
 import { bad, nodeOf, idList, object, sendBody, historyBody, readSyncBody, roomReadQuery, roomPostBody, ACK_MAX, STATUS_MAX } from './web-requests.mjs'
 
-export const WEB_LOCAL_COMMANDS = Object.freeze(['open_link', 'store_load', 'store_save', 'settings_patch', 'startup_info', 'auth_status', 'auth_login', 'auth_logout', 'voice_cfg_get', 'voice_cfg_set'])
+export const WEB_NAME_TEXT = Object.freeze({ readFailed: '讀不到帳號名稱，請稍後再試。', saveFailed: '名字沒有存成功，請稍後再試。' })
+
+const plainNameError = text => e => {
+  if (e?.code || e?.status === 429 || String(e?.message ?? '').startsWith(CONNECT_FAILED)) return null
+  throw Object.assign(new Error(text), { cause: e })
+}
+
+export const WEB_LOCAL_COMMANDS = Object.freeze(['open_link', 'store_load', 'store_save', 'settings_patch', 'startup_info', 'auth_status', 'auth_login', 'auth_logout', 'voice_cfg_get', 'voice_cfg_set', 'update_feed'])
 export const WEB_CUSTOM_COMMANDS = Object.freeze(['relay_group', 'relay_send_attachment', 'relay_attachment_fetch', 'relay_attachment_save', 'tts_speak', 'site_releases'])
 
 export const WEB_BACKEND_COMMANDS = Object.freeze({
@@ -24,6 +32,8 @@ export const WEB_BACKEND_COMMANDS = Object.freeze({
   relay_device_web_sessions: { action: 'web_sessions_list' },
   relay_device_web_logout: { action: 'web_logout_node', body: ({ node }) => ({ node: nodeOf(node) }) },
   relay_device_web_logout_all: { action: 'web_logout_all', body: () => ({}) },
+  auth_account_info: { action: 'account_name', body: () => ({ fill_default: false }), reshape: v => ({ owner_name: typeof v?.name === 'string' ? v.name : '' }), onError: plainNameError(WEB_NAME_TEXT.readFailed) },
+  auth_account_name_set: { action: 'account_name', body: ({ name }) => { if (typeof name !== 'string') throw bad('帳號名稱格式不對'); return { name } }, reshape: v => v?.name ?? '', onError: plainNameError(WEB_NAME_TEXT.saveFailed) },
   auth_web_idle_get: { action: 'account_settings', body: () => ({}), reshape: v => v?.web_idle_minutes ?? null },
   tts_voices: { action: 'tts_voices' },
 })
@@ -36,7 +46,7 @@ export const WEB_UNSUPPORTED_COMMANDS = Object.freeze([
   'ai_cli_login', 'ai_cli_status', 'android_acct_cancel', 'android_acct_list', 'android_acct_roster', 'android_acct_status', 'android_acct_switch', 'android_known_answer',
   'android_known_challenge', 'android_known_confirm', 'android_known_forget', 'android_known_list', 'android_known_restore', 'android_known_token', 'android_launch',
   'android_launch_cancel', 'android_launchers', 'android_partner_archive', 'android_partner_op', 'android_partner_ops', 'android_partner_usage_since', 'android_push_register',
-  'android_push_unregister', 'android_term_req_decide', 'android_term_req_list', 'askpass_answer', 'askpass_info', 'auth_account_info', 'auth_account_name_set',
+  'android_push_unregister', 'android_term_req_decide', 'android_term_req_list', 'askpass_answer', 'askpass_info',
   'auth_bind', 'auth_cancel', 'auth_notice_prefs_get',
   'auth_notice_prefs_set', 'auth_other_account_auto_get', 'auth_other_account_auto_set', 'auth_skip_login', 'auth_web_idle_set', 'auto_resume_status', 'autostart_blocked',
   'autostart_get', 'autostart_note', 'autostart_set', 'autostart_supported', 'bridge_fill_keyless', 'bridge_remove_keyless', 'bridge_retry_partner_sync', 'bridge_retry_roster',
@@ -59,7 +69,7 @@ export const WEB_UNSUPPORTED_COMMANDS = Object.freeze([
   'set_presence', 'set_tray_unread', 'setup_device_cancel', 'setup_device_fetch', 'setup_device_request', 'setup_node_key_fetch', 'setup_node_pair_clear',
   'setup_node_state', 'setup_progress_snapshot', 'setup_remote_request', 'setup_remote_status', 'shake', 'shareFile', 'shot_begin', 'shot_cancel', 'shot_focus',
   'shot_frontend_log', 'shot_image', 'shot_pick', 'shot_ready', 'shot_supported', 'show_main', 'show_toast', 'stt_cancel',
-  'stt_install', 'stt_status', 'stt_transcribe', 'subagents_query', 'take_shot', 'task_manager_list', 'task_manager_restart_asn', 'task_manager_restart_mux',
+  'stt_install', 'stt_status', 'stt_transcribe', 'ui_scale_apply', 'ui_scale_set', 'ui_scale_step', 'subagents_query', 'take_shot', 'task_manager_list', 'task_manager_restart_asn', 'task_manager_restart_mux',
   'tasks_query', 'term_adopt', 'term_adopt_candidates', 'term_adopt_unlock', 'term_answer', 'term_env_notice', 'term_list', 'term_read', 'term_remote_offer_answer',
   'term_remote_offer_send', 'term_remote_pending', 'term_remote_withdraw', 'term_send', 'term_status', 'term_stop', 'term_view_available', 'term_view_close',
   'term_view_history', 'term_view_input', 'term_view_open', 'term_view_pane', 'term_view_remote_available', 'term_view_remote_granted', 'term_view_remote_input',

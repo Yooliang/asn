@@ -25,7 +25,7 @@ test('更多：前段與手機「⋯」同一份（phoneOpsRows 順序），再�
     const phone = phoneOpsRows(manageItems(f, ops), f).map(i => `p:${i.key}`)
     const items = build(f)
     assert.deepEqual(keys(items).slice(0, phone.length), phone, `${f.agent} 前段順序`)
-    assert.equal(keys(items)[phone.length], 'invite', '接著是邀請別人加入（和手機 chatGroupItems 同一份）')
+    assert.equal(keys(items)[phone.length], 'invite', '接著是邀請成員（和手機 chatGroupItems 同一份）')
   }
   assert.equal(keys(build(F('H', '小文')))[0], 'p:model', '在線：切換模型排最前')
 })

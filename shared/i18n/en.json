@@ -1,0 +1,6 @@
+{
+  "accounts.count_one": "{count} account",
+  "accounts.count_other": "{count} accounts",
+  "chat.no_such_message": "Message {n} isn't in this group yet.",
+  "common.cancel": "Cancel"
+}

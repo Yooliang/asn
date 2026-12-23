@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { createGroupFlow } from '../../ui/lib/rooms/group-flow.mjs'
-import { PRIVACY_NOTE, createGroupApi } from '../../ui/lib/rooms/groups.mjs'
+import { AI_NOTE_HINT, AI_NOTE_LABEL, AI_NOTE_MAX, PRIVACY_NOTE, createGroupApi } from '../../ui/lib/rooms/groups.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 
 let GroupSheet
@@ -16,6 +16,7 @@ let GroupSheet
 const FRIEND = { id: 'H/財務', node: 'H', agent: '財務', nick: '財務', status: 'online', device: '家用機' }
 const LOG = [{ k: 'me', text: '清單整理好了嗎？', t: 1 }, { k: 'them', who: '財務', text: '整理好了。', t: 2 }]
 const HELP = PRIVACY_NOTE
+const NOTE_ROW = `${AI_NOTE_LABEL}0/${AI_NOTE_MAX}${AI_NOTE_HINT}`
 
 function mountSheet(log = LOG) {
   let flow
@@ -36,7 +37,7 @@ test('#3155 一對一：一列「讓對方看到最近 N 則」＋預覽，沒�
   const t = mountSheet()
   try {
     t.flow.openInvite({ type: 'friend', friend: FRIEND }); await t.m.nextTick()
-    assert.equal(bodyText(t.m), squash('讓對方看到最近則？我清單整理好了嗎？財務整理好了。'))
+    assert.equal(bodyText(t.m), squash('讓對方看到最近則？我清單整理好了嗎？財務整理好了。' + NOTE_ROW))
     assert.equal(t.m.find('.gs-seed input').value, '40')
     t.m.find('.gs-seedrow .asn-help').click(); await t.m.nextTick()
     assert.equal(t.m.find('.gs-seedrow .asn-note').textContent.trim(), '原本的一對一對話不受影響；' + HELP)
@@ -58,7 +59,7 @@ test('#3155 群組：只有一句與「？」，隱私那句點了才出現', as
   const t = mountSheet()
   try {
     t.flow.openInvite({ type: 'room', roomId: 'g1' }); await t.m.nextTick()
-    assert.equal(bodyText(t.m), squash('對方只看得到加入後的訊息。？'))
+    assert.equal(bodyText(t.m), squash('對方只看得到加入後的訊息。？' + NOTE_ROW))
     t.m.find('.gs-seedrow .asn-help').click(); await t.m.nextTick()
     assert.equal(t.m.find('.gs-seedrow .asn-note').textContent.trim(), HELP)
   } finally { t.m.unmount() }

@@ -59,6 +59,7 @@
 :root[data-skin="modern"] .dp.xs::before,:root[data-skin="line"] .dp.xs::before{width:11px;height:11px}
 :root[data-skin="modern"] .dp.xl::before,:root[data-skin="line"] .dp.xl::before{right:4px;bottom:4px;width:24px;height:24px;border-width:3px}
 :root[data-skin="modern"] .room-av::before,:root[data-skin="line"] .room-av::before{display:none}
+:root[data-skin="modern"] .room-av-wrap::after,:root[data-skin="line"] .room-av-wrap::after{border-radius:50%;background:hsl(var(--h,210) 32% 36%)}
 :root[data-skin="modern"] .avb.xs .avb-v,:root[data-skin="line"] .avb.xs .avb-v{top:-4px}
 :root[data-skin="modern"] .avb.xl .avb-v,:root[data-skin="line"] .avb.xl .avb-v{top:-6px}
 :root[data-skin="modern"] .m-pic,:root[data-skin="line"] .m-pic{border-width:2px;border-radius:50%;box-shadow:none}

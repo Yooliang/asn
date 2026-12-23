@@ -5,32 +5,26 @@
 type Json = any;
 import { noteHeld, type RankInput, type RoomRank } from "./wake_rank.ts";
 import { isReservedSender } from "./reserved_sender.ts";
-import { PARTNER_NAME_MAX } from "./partner_name.ts";
+import { PARTNER_ID_RE, PARTNER_NAME_MAX } from "./partner_name.ts";
 import { ROOM_ID_RE, UUID_RE } from "./id_format.ts";
+import { ASK_CARDS_DEFAULT, EXEC_CARDS_DEFAULT, withCardDefaults } from "./card_quota.ts";
 
-export const OWNER_KEY = "~owner"; // 帳號擁有者本人的成員 key（節點代號不可能含 ~）；顯示名取租戶的帳號名稱
+export const OWNER_KEY = "~owner";
 export const WINDOW_SEP = "~";
 export const MAX_MENTIONS = 8;
 export const BODY_MAX = 20000;
 export { ROOM_ID_RE };
 
-// 節點（AI）不准做的動作：建群組、改置頂、加人、移人。只有帳號擁有者本人（登入身分）能做
 export const OWNER_ONLY_ACTIONS = new Set(["room_create", "room_add", "room_remove", "room_pin_set"]);
 
-// 危險操作類別（規格 2.5.1）：被別人點名的 AI 做這些之前，必須先請主持人在群組確認
 export const CONFIRM_KINDS = ["data_change", "deploy", "spend", "external_send", "account_config", "install_software", "other"] as const;
 
-// online：後台成員清單多帶的在線狀態（AI 視窗＝roster.seen_at 在 5 分鐘內；真人沒有這個欄位）。沒給（舊後台、真人）一律當在線（#1656）
 export type RoomMember = { key: string; name: string; role?: string; kind?: string; node_role?: string; label?: string; display_label?: string; member_kind?: string; online?: boolean;
-  /** 視窗成員的夥伴編號（#2479 B6）：同租戶的讀者才有；真人、沒有夥伴資料的視窗、舊後台都沒有 */
-  partner_id?: string };
+  partner_id?: string; room_perm?: boolean };
 export type RoomMessage = {
   seq: number; from: string; from_name?: string; trust: string; body: string; mentions: string[]; at: string;
-  // 第 1a 期（多租戶群組）新增，舊後台沒有
-  from_kind?: string; relation?: string; from_label?: string; from_display_label?: string; from_owner_name?: string | null; is_seed?: boolean; wake_ok?: boolean;
-  // 已讀人數（#224）：除發言者外、這則可見的成員中讀到這則的人數與總數；讀者這邊發的另有名單。舊後台沒有
+  from_kind?: string; relation?: string; from_label?: string; from_display_label?: string; from_owner_name?: string | null; is_seed?: boolean; wake_ok?: boolean; from_perm?: string;
   read_count?: number; read_total?: number; read_by?: string[]; unread_by?: string[];
-  // #231：第一次算出的叫醒結果（讀者看得到的成員，依順序；略過者 hold）。舊後台沒有
   wake_info?: { key: string; label: string; rank: number; hold: boolean; fb?: boolean; limited?: boolean }[] | null;
 };
 
@@ -107,16 +101,12 @@ export function shouldRespond(
   return msg.trust === "owner";
 }
 
-// 同一封信同時叫醒多個 AI 時的順位（#230）：橋依順位延遲（第一順位不延遲），延遲後重看群組再決定回不回，避免搶答。
-// 被叫醒的集合＝這個讀者看得到的成員裡 shouldRespond 為真的 AI（真人不占順位；wake_ok 只有讀者自己的那份知道，別人的當成可叫醒）。
-// 排序用顯示標示（label，沒有就 name、key），不用成員 key：跨租戶時 key 是讀者視角的相對身分，不同讀者會排出不同順序。
-// 同一封信、同一份成員名單算出的結果固定；沒被叫醒回 null
 export type Wake = { rank: number; total: number; before: string[]; score?: number; hold?: true; fb?: true };
 const isAiMember = (m: RoomMember) => !m.key.startsWith("~") && m.kind !== "owner" && m.kind !== "human" && m.member_kind !== "human";
-// 排順位、決定要叫醒誰時只排在線的（#1656）：離線的人排進去（甚至排第一）只會讓在線的人白等。後台沒給 online（舊後台、真人）＝當在線
 const isOnline = (m: RoomMember) => m.online !== false;
 const wakeSortKey = (m: RoomMember) => m.label || m.name || m.key;
-type WakeMsg = { from: string; trust: string; mentions?: string[]; is_seed?: boolean; from_kind?: string; wake_ok?: boolean };
+type WakeMsg = { from: string; trust: string; mentions?: string[]; is_seed?: boolean; from_kind?: string; wake_ok?: boolean; from_perm?: string };
+const askWakeable = (msg: WakeMsg, m: RoomMember) => msg.from_perm !== "ask" || m.room_perm !== false;
 const labelCmp = (a: RoomMember, b: RoomMember) => {
   const x = wakeSortKey(a), y = wakeSortKey(b);
   return x < y ? -1 : x > y ? 1 : a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
@@ -142,25 +132,20 @@ export function fallbackWake(msg: WakeMsg, members: RoomMember[], selfKey = ""):
 export function wokenAis(msg: WakeMsg, members: RoomMember[], selfKey: string): RoomMember[] | null {
   if (msg.from === selfKey) return null;
   if (fallbackWake(msg, members, selfKey)) {
-    // 被點名的都離線：叫醒在線的 AI（不看 shouldRespond：沒有人被點到）。讀者自己一定算在線
-    const on = [...new Map(members.filter((m) => isAiMember(m) && (isOnline(m) || m.key === selfKey) && m.key !== msg.from).map((m) => [m.key, m])).values()].sort(labelCmp);
+    const on = [...new Map(members.filter((m) => isAiMember(m) && askWakeable(msg, m) && (isOnline(m) || m.key === selfKey) && m.key !== msg.from).map((m) => [m.key, m])).values()].sort(labelCmp);
     return on.some((m) => m.key === selfKey) ? on : null;
   }
   if (!shouldRespond(msg, selfKey)) return null;
-  // 讀者自己一定在集合裡（他正在讀，就是在線）；其他 AI 要在線才排。其他人全離線時集合只剩讀者自己，順位 1、不延遲
-  const woken = members.filter((m) => m.key === selfKey || (isAiMember(m) && isOnline(m) && shouldRespond({ ...msg, wake_ok: true }, m.key)));
+  const woken = members.filter((m) => askWakeable(msg, m) && (m.key === selfKey || (isAiMember(m) && isOnline(m) && shouldRespond({ ...msg, wake_ok: true }, m.key))));
   const uniq = [...new Map(woken.map((m) => [m.key, m])).values()];
   uniq.sort(labelCmp);
   return uniq.some((m) => m.key === selfKey) ? uniq : null;
 }
-/** 被這則訊息叫醒、但目前離線的 AI（不含讀者自己），依固定規則排序；只用來在叫醒結果裡標出來，不排順位（#1656） */
 export function wokenOffline(msg: WakeMsg, members: RoomMember[], selfKey: string): RoomMember[] {
-  const off = members.filter((m) => m.key !== selfKey && isAiMember(m) && !isOnline(m) && shouldRespond({ ...msg, wake_ok: true }, m.key));
+  const off = members.filter((m) => m.key !== selfKey && isAiMember(m) && askWakeable(msg, m) && !isOnline(m) && shouldRespond({ ...msg, wake_ok: true }, m.key));
   return [...new Map(off.map((m) => [m.key, m])).values()].sort(labelCmp);
 }
-/** 排序判斷的分數（以顯示標示為鍵）與門檻；有給就按分數排，沒給＝固定順位 */
 export type WakeScores = { scores: Record<string, number>; min: number; exemptMentioned?: boolean };
-/** 被叫醒的人依分數分成「通過」（高分在前，同分用固定規則）與「略過」（低於門檻、非明確點名） */
 function splitWoken(uniq: RoomMember[], msg: WakeMsg, rank?: WakeScores, members: RoomMember[] = []): { passers: RoomMember[]; held: RoomMember[]; sc: (m: RoomMember) => number | undefined; fb: RoomMember | null } {
   if (!rank) return { passers: uniq, held: [], sc: () => undefined, fb: null };
   const sc = (m: RoomMember) => rank.scores[wakeSortKey(m)];
@@ -268,7 +253,7 @@ export function statusOfError(e: string): number {
     case "rate_limited": return 429;
     case "forbidden": case "not_member": case "unknown_agent": case "view_only": return 403;
     case "not_found": return 404;
-    case "id_taken": case "version_conflict": case "no_host": return 409;
+    case "id_taken": case "version_conflict": case "no_host": case "card_empty": case "already_requested": return 409;
     default: return 400;
   }
 }
@@ -296,10 +281,10 @@ export async function postMessage(
   const mem = await call(deps, "asn_relay_room_members", who3);
   if (isReply(mem)) return mem;
   const mentions = parseMentions(body, mem.data.members ?? []);
-  // 回覆某則訊息（#225）：有有效的序號才走回覆版（它會自動 @ 原作者並記下引用）；沒有就照舊，舊用戶端與還沒套 migration 的後台都不受影響
+  const cardDefaults = { p_ask_default: ASK_CARDS_DEFAULT, p_exec_default: EXEC_CARDS_DEFAULT };
   const res = replyTo
-    ? await call(deps, "asn_relay_room_post_reply", { ...who3, p_body: body, p_mentions: mentions, p_reply_to_seq: replyTo })
-    : await call(deps, "asn_relay_room_post", { ...who3, p_body: body, p_mentions: mentions });
+    ? await call(deps, "asn_relay_room_post_reply", { ...who3, p_body: body, p_mentions: mentions, p_reply_to_seq: replyTo, ...cardDefaults })
+    : await call(deps, "asn_relay_room_post", { ...who3, p_body: body, p_mentions: mentions, ...cardDefaults });
   if (isReply(res)) return res;
   if (deps.beforeRing) await deps.beforeRing(res.data.seq);
   await Promise.all((res.data.bell_topics ?? []).map((t: string) => deps.ring(t, { kind: "room" })));
@@ -335,8 +320,6 @@ async function silentAiWake(
   }
 }
 
-// 節點（AI）呼叫的群組動作。me 是金鑰決定的節點；params 是查詢參數與 JSON body 合併後的物件。
-// 建群組、改置頂、加人、移人一律 403（只有帳號擁有者本人（登入身分）能做，連舊租戶角色節點的金鑰也一樣）
 export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, action: string, params: Json): Promise<Reply> {
   if (OWNER_ONLY_ACTIONS.has(action)) {
     return err(403, "forbidden", { detail: "建群組、改置頂、加人與移人只有使用者本人能在介面上做" });
@@ -358,6 +341,33 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
     if (isReply(r)) return r;
     await Promise.all((r.data.bell_topics ?? []).map((t: string) => deps.ring(t)));
     return { status: 200, body: { id: r.data.id, short: r.data.short, seq: r.data.seq, status: r.data.status } };
+  }
+  if (action === "room_card_use") {
+    const partner = params.partner_id;
+    if (typeof partner !== "string" || !PARTNER_ID_RE.test(partner)) return err(400, "bad_partner_id");
+    const kind = params.kind;
+    const seq = typeof params.seq === "string" && /^[0-9]{1,15}$/.test(params.seq) ? Number(params.seq) : params.seq;
+    if ((kind !== "ask" && kind !== "exec") || typeof seq !== "number" || !Number.isSafeInteger(seq) || seq < 1) return err(400, "bad_request");
+    const r = await call(deps, "asn_relay_room_card_use", {
+      p_node: me.id, p_partner_id: partner, p_room: room, p_seq: seq, p_kind: kind, p_ask_default: ASK_CARDS_DEFAULT, p_exec_default: EXEC_CARDS_DEFAULT,
+    });
+    if (isReply(r)) return r;
+    if (r.data.free === true) return { status: 200, body: { free: true } };
+    return { status: 200, body: { remaining: r.data.remaining, ...(r.data.repeat === true ? { repeat: true } : {}) } };
+  }
+  if (action === "room_card_request") {
+    const partner = params.partner_id;
+    if (typeof partner !== "string" || !PARTNER_ID_RE.test(partner)) return err(400, "bad_partner_id");
+    const summary = typeof params.summary === "string" ? params.summary : "";
+    const seq = typeof params.seq === "string" && /^[0-9]{1,15}$/.test(params.seq) ? Number(params.seq) : params.seq;
+    if (typeof seq !== "number" || !Number.isSafeInteger(seq) || seq < 1 || summary.trim().length < 1 || [...summary.trim()].length > 500 || /\p{Cc}/u.test(summary.trim())) return err(400, "bad_request");
+    const r = await call(deps, "asn_relay_room_card_request", {
+      p_node: me.id, p_partner_id: partner, p_room: room, p_seq: seq, p_summary: summary, p_exec_default: EXEC_CARDS_DEFAULT,
+    });
+    if (isReply(r)) return r;
+    if (r.data.free === true) return { status: 200, body: { free: true } };
+    await Promise.all((r.data.bell_topics ?? []).map((t: string) => deps.ring(t)));
+    return { status: 200, body: { id: r.data.id, short: r.data.short, status: r.data.status, seq: r.data.seq, exec: r.data.exec } };
   }
   if (action === "room_confirm_status") {
     if (!agent) return err(400, "bad_agent");
@@ -435,10 +445,13 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
       }
     }
     if (r.data.room_perm === false) messages = messages.map((m: RoomMessage & { for_me: boolean; wake?: Wake }) => askWithoutPermCap(m));
+    messages = messages.map((m: RoomMessage & { for_me: boolean; wake?: Wake }) => withCardDefaults(m, "from_ask_cards", "from_exec_cards"));
     return { status: 200, body: {
       messages, last_seq: r.data.last_seq,
       ...(Array.isArray(r.data.reads) ? { reads: r.data.reads } : {}),
       ...(Array.isArray(r.data.wakes) ? { wakes: r.data.wakes } : {}),
+      ...(Array.isArray(r.data.my_cards) ? { my_cards: r.data.my_cards.map((c: Record<string, unknown>) => withCardDefaults(c, "ask", "exec")) } : {}),
+      ...(Array.isArray(r.data.my_card_requests) ? { my_card_requests: r.data.my_card_requests.map((q: Record<string, unknown>) => withCardDefaults(q, "ask", "exec")) } : {}),
     } };
   }
   if (action === "room_post") {

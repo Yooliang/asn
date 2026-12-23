@@ -14,6 +14,7 @@ function mk(extra: Partial<GroupDeps> = {}) {
   const calls: { fn: string; args: Record<string, unknown> }[] = [];
   const deps: GroupDeps = {
     rpc: (fn, args) => {
+      if (fn === "asn_relay_card_default_get") return Promise.resolve({ data: { ask: null, exec: null }, error: null });
       calls.push({ fn, args });
       return Promise.resolve({ data: { id: "5f0c4f0e-1111-4111-8111-111111111111", kind: "room", uses: 1 }, error: null });
     },
@@ -139,11 +140,11 @@ Deno.test("#4392 LIFF 連結前綴：要 LINE Login channel、LIFF 來源、LIFF
 });
 
 Deno.test("#4392 帳號讀取動作帶 line_invite 與 perm_max，給邀請畫面變灰用", async () => {
-  assertEquals(inviteCaps(null), { line_invite: false, perm_max: MEMBER_PERM_MAX });
-  assertEquals(inviteCaps(LIFF_BASE), { line_invite: true, perm_max: MEMBER_PERM_MAX });
+  assertEquals(inviteCaps(null), { line_invite: false, perm_max: MEMBER_PERM_MAX, ask_cards_default: 10, exec_cards_default: 3 });
+  assertEquals(inviteCaps(LIFF_BASE), { line_invite: true, perm_max: MEMBER_PERM_MAX, ask_cards_default: 10, exec_cards_default: 3 });
   const index = await Deno.readTextFile(new URL("../relay/index.ts", import.meta.url));
   const whoami = index.slice(index.indexOf('action === "whoami"'), index.indexOf('action === "account_flags"'));
-  assert(whoami.includes("...inviteCaps(LIFF_INVITE_BASE)"), "whoami 要帶 inviteCaps");
+  assert(whoami.includes("myCardDefaults(whoRpc, me.id)") && whoami.includes("...inviteCaps(LIFF_INVITE_BASE, await mine)"), "whoami 要帶 inviteCaps，預設張數讀本人帳號上的");
 });
 
 Deno.test("#4392 身分備註讀取：新動作打 asn_relay_group_note_list，帶簽章本人；網頁先放禁止清單", async () => {
@@ -160,4 +161,37 @@ Deno.test("#4392 身分備註讀取：新動作打 asn_relay_group_note_list，�
   assert(WEB_DENIED_ACTIONS.has("group_note_list"));
   assert(!WEB_ALLOWED_ACTIONS.has("group_note_list"));
   assert(WEB_ACTION_LEVELS.A.includes("group_note_list"));
+});
+
+Deno.test("#5911 建立邀請同時回 ASN 與 LINE 兩條連結：同一個碼、同一次資料庫呼叫，新畫面不送 invitee", async () => {
+  const on = mk({ liffInviteBase: LIFF_BASE });
+  const r = await create(on.deps, {});
+  assertEquals(r.status, 200);
+  assertEquals(on.calls.length, 1);
+  assertEquals(on.calls[0].args.p_invitee, "asn");
+  assertEquals(r.body.link, inviteLink(CODE));
+  assertEquals(r.body.line_link, LIFF_BASE + CODE);
+  assertEquals(String(r.body.link).slice(-CODE.length), String(r.body.line_link).slice(-CODE.length));
+  assertEquals(r.body.code, CODE);
+});
+
+Deno.test("#5911 LINE 邀請關著：邀請照樣建得起來，只是沒有 line_link；舊版送 invitee=line 仍回 line_invite_off", async () => {
+  const off = mk();
+  const r = await create(off.deps, {});
+  assertEquals(r.status, 200);
+  assertEquals(off.calls.length, 1);
+  assertEquals(r.body.link, inviteLink(CODE));
+  assertEquals("line_link" in r.body, false);
+  const legacy = mk();
+  assertEquals((await create(legacy.deps, { invitee: "line" })).status, 409);
+  assertEquals(legacy.calls.length, 0);
+});
+
+Deno.test("#5911 舊版送 invitee=line 且 LINE 開著：link 照舊是 LIFF 連結，另外帶 line_link，不壞", async () => {
+  const on = mk({ liffInviteBase: LIFF_BASE });
+  const r = await create(on.deps, { invitee: "line" });
+  assertEquals(r.status, 200);
+  assertEquals(on.calls[0].args.p_invitee, "line");
+  assertEquals(r.body.link, LIFF_BASE + CODE);
+  assertEquals(r.body.line_link, LIFF_BASE + CODE);
 });
