@@ -410,10 +410,15 @@ pub fn system_alert_body(room: &str, code: &str, signal: Option<&str>, program: 
     json!({ "room": room, "code": code, "signal": signal, "program": program, "detail": detail })
 }
 
-pub const GROUP_ACTIONS: [&str; 14] = [
+pub const GROUP_CARDS_MAX: u64 = 99;
+
+pub const GROUP_CARD_FIND_MAX: usize = 40;
+
+pub const GROUP_ACTIONS: [&str; 20] = [
     "group_create", "group_invite_create", "group_invite_revoke", "group_invite_preview", "group_invite_accept",
     "group_upgrade", "group_leave", "group_ai_add", "group_ai_remove", "group_allow_others", "group_confirm_decide", "group_confirm_list",
-    "group_rename", "group_member_remove",
+    "group_rename", "group_note_list", "group_card_grant", "group_card_default_set", "group_card_empty_list", "group_card_find",
+    "group_member_remove", "group_card_submit",
 ];
 
 pub fn valid_invite_code(s: &str) -> bool {
@@ -523,7 +528,35 @@ pub fn build_group_body(action: &str, raw: &Value) -> Result<Value, String> {
                 b["name"] = json!(group_name(n).ok_or("群組名稱要 1 到 60 字")?);
             }
         }
-        "group_leave" | "group_confirm_list" => b["room"] = json!(group_room(o)?),
+        "group_leave" | "group_confirm_list" | "group_note_list" => b["room"] = json!(group_room(o)?),
+        "group_card_grant" => {
+            b["room"] = json!(group_room(o)?);
+            let m = o.get("member").and_then(Value::as_str)
+                .filter(|m| m.strip_prefix("~u:").or_else(|| m.strip_prefix("x:")).is_some_and(is_uuid_str))
+                .ok_or("成員格式不對")?;
+            b["member"] = json!(m);
+            b["ai"] = json!(o.get("ai").and_then(Value::as_str).filter(|a| valid_partner_id(a)).ok_or("夥伴格式不對")?);
+            b["kind"] = json!(o.get("kind").and_then(Value::as_str).filter(|k| matches!(*k, "ask" | "exec")).ok_or("卡片種類不對")?);
+            let set = match o.get("set") {
+                None | Some(Value::Null) => false,
+                Some(v) => v.as_bool().ok_or("補卡方式不對")?,
+            };
+            let n = o.get("count").and_then(Value::as_u64).filter(|n| *n >= u64::from(!set) && *n <= GROUP_CARDS_MAX).ok_or("張數不對")?;
+            b["count"] = json!(n);
+            b["set"] = json!(set);
+        }
+        "group_card_empty_list" => {}
+        "group_card_default_set" => {
+            for k in ["ask", "exec"] {
+                b[k] = json!(o.get(k).and_then(Value::as_u64).filter(|n| *n <= GROUP_CARDS_MAX).ok_or("預設張數不對")?);
+            }
+        }
+        "group_card_find" => {
+            let q = o.get("q").and_then(Value::as_str).map(str::trim)
+                .filter(|q| !q.is_empty() && q.chars().count() <= GROUP_CARD_FIND_MAX && !q.chars().any(char::is_control))
+                .ok_or("找人的字要 1 到 40 字")?;
+            b["q"] = json!(q);
+        }
         "group_member_remove" => {
             b["room"] = json!(group_room(o)?);
             let m = o.get("member").and_then(Value::as_str).filter(|m| m.strip_prefix("x:").is_some_and(is_uuid_str)).ok_or("成員格式不對")?;
@@ -549,6 +582,11 @@ pub fn build_group_body(action: &str, raw: &Value) -> Result<Value, String> {
             b["room"] = json!(group_room(o)?);
             b["id"] = json!(uuid("id")?);
             b["approve"] = json!(o.get("approve").and_then(Value::as_bool).ok_or("缺少同意或拒絕")?);
+        }
+        "group_card_submit" => {
+            b["room"] = json!(group_room(o)?);
+            b["id"] = json!(uuid("id")?);
+            b["submit"] = json!(o.get("submit").and_then(Value::as_bool).ok_or("缺少送出或先不要")?);
         }
         _ => return Err("不認得的群組動作".into()),
     }

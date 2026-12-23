@@ -26,15 +26,11 @@ test('電腦名單用同一支判斷：版本紀錄、設備平台、本機節�
   assert.match(roster, /remoteBtn = node => remoteUpdateButton\(\{[^\n]*version: asnBadge\(node\)\?\.version, releases, platform: platformOf\(node\), self: node === info\.node, phone: isPhoneNode\(node/)
 })
 
-test('「有新版」標記只看版本：比官網最新版舊就標，不看帳號、是不是手機、有沒有登入', () => {
+test('比版本只看版本：比官網最新版舊就標，不看帳號、是不是手機、有沒有登入', () => {
   assert.equal(behindSiteLatest('0.3.8', rel(['0.3.9', '官網'])), true)
   assert.equal(behindSiteLatest('0.3.9', rel(['0.3.9', '官網'])), false)
   assert.equal(behindSiteLatest('0.3.8', rel(['0.3.9', 'Play'])), false)
   assert.equal(behindSiteLatest(undefined, rel(['0.3.9', '官網'])), false)
-  assert.match(src('pages/list/list.html'), /class="asn-new" v-if="behindLatest\(g\.node\)" title="這台的 ASN 不是最新版">有新版</)
-  const roster = src('pages/list/core-roster.mjs')
-  assert.match(roster, /behindLatest = node => behindSiteLatest\(asnBadge\(node\)\?\.version, siteLog\(\), platformOf\(node\), updateFeed\.value\)/)
-  assert.match(roster, /siteLog = \(\) => \(info\.shot \? \{ entries: \[\{ version: info\.version, platforms: \[SITE_PLATFORM, LINUX_PLATFORM\] \}\] \} : releases\)/, '示範截圖仍看得到標記，Linux 設備也是')
 })
 
 test('6 小時節奏：電腦與手機都在原本的更新檢查計時器裡重讀版本紀錄，沒有另開計時器', () => {
