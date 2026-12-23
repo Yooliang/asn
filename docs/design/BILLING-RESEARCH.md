@@ -181,3 +181,35 @@
 - AI 費用：Warp 與 Omnara 都讓使用者用多少付多少；Omnara 在使用者自備金鑰時不收費，跟草案「不抽 AI 用量」相近。
 
 ASN 草案的團隊版是「多位管理員、交辦與審核紀錄、統一管理設備」，#6445 已寫這批功能這次不先做，團隊版留不留還沒決定，所以上表的 250 元只是照抄草案。
+
+## 五、金流商（#6435）
+
+只比較，不選、不申請。查的日期都是 2026-12-23。單上原本有第四類「不接金流、先人工收款」，擁有者同一天決定不做手動收款（#6454），所以不列。目前的預設是台灣本地金流商（同一則留言），哪一家還沒選。
+
+| 類別 | 金流商 | 台灣公司能不能申請 | 手續費 | 定期扣款與升降級 | 退款 | 電子發票 | 付款結果怎麼通知後台 | 卡號是否完全不經 ASN |
+|---|---|---|---|---|---|---|---|---|
+| 台灣本地 | 綠界 ECPay | 可以，公司行號、法人、團體都能申請。[服務說明](https://support.ecpay.com.tw/26291/) | 一般賣家：國內信用卡 2.75%、每筆最低 5 元，另加每筆 1 元訂單處理費。特約賣家：1.85%～2.75%，設定費 5,000 元、一年 13,000 元，國外卡才收得到（3.5%～3.8%）。未稅。[費率](https://www.ecpay.com.tw/Business/payment_fees) | 支援。每期金額固定，程式只能補授權或停用，停用後不能恢復；連續失敗 6 次自動取消。改金額要在它的後台人工改，只開放特約賣家。所以用程式升降級等於停掉舊的、請使用者重新刷一次。一般賣家能不能用定期定額，未確認。[定期定額](https://developers.ecpay.com.tw/2868/)、[訂單作業](https://developers.ecpay.com.tw/12136/)、[管理說明](https://support.ecpay.com.tw/16214/) | 有程式介面，可部分退；綠界帳戶餘額不夠時退不了，要先留餘額。手續費退不退未確認。[請退款](https://developers.ecpay.com.tw/35642/)（副本 2026-10-21） | 自家有，可用程式開立、作廢、折讓。設定費 3,600 元，每年 2 萬張原價 6,000 元，2026-12-31 前新申請的第一期 0 元。未稅。[發票費用](https://www.ecpay.com.tw/Business/invoice_fee/)、[開立發票](https://developers.ecpay.com.tw/7896/) | 由它的主機呼叫後台網址，帶檢查碼；第一期與之後各期是兩個不同的網址。每期只通知一次，漏接要自己用查詢介面補。[結果通知](https://developers.ecpay.com.tw/5631/)（副本 2026-10-25） | 是，依文件是把使用者導到綠界的付款頁。這是從流程看出來的，沒有明文一句。[定期定額](https://developers.ecpay.com.tw/2868/) |
+| 台灣本地 | 藍新 NewebPay | 可以，依台灣法律登記的公司、商號、法人。[企業申請](https://www.newebpay.com/company/company_procedures/add_company) | 國內信用卡 2.8%、國外卡 3.5%，含稅；頁面沒列年費與設定費。[費率](https://www.newebpay.com/website/Page/content/service_fare) | 有「信用卡定期定額」，頁面寫適用每月固定金額。能不能改金額未確認。[信用卡服務](https://www.newebpay.com/website/Page/content/service_creditcard) | 先從藍新帳戶餘額退，不夠的部分不辦；交易手續費不退。部分退款未確認。[服務條款](https://www.newebpay.com/website/Page/content/new_service_policy) | 另外申請 ezPay 電子發票，有程式介面，可開立、作廢、折讓。設定費 3,000 元，年費 6,000 元起，或 3,000 張 4,500 元，含稅。[ezPay](https://inv.ezpay.com.tw/) | 未確認，技術手冊的下載頁讀不到內容。[手冊下載頁](https://www.newebpay.com/website/Page/content/download_api) | 未確認，同左 |
+| 台灣本地 | TapPay | 未確認，價目頁有台灣版，沒列申請條件。[價目](https://www.tappaysdk.com/taiwan-zhtw/help/pricing) | 國內卡 2.75%、國外卡 3.5%，另加每筆 0.3% 閘道費；開辦費 5,000 元、年費 11,000 元。未稅。[價目](https://www.tappaysdk.com/taiwan-zhtw/help/pricing) | 不代管。它給一組代替卡號的代碼，週期與金額由我們自己排程呼叫，所以升降級最自由，續扣、重試都要自己做。[進階功能](https://docs.tappaysdk.com/tutorial/zh/advanced.html) | 有程式介面，可部分退，分期除外。手續費退不退未確認。[後端文件](https://docs.tappaysdk.com/tutorial/zh/back.html) | 未確認 | 交易完成後呼叫我們給的網址。[進階功能](https://docs.tappaysdk.com/tutorial/zh/advanced.html) | 未確認。卡號在前端由它的程式換成一次性代碼，後台只拿到代碼；但輸入卡號的畫面在我們的頁面裡，那一格由誰提供沒查到明文。[後端文件](https://docs.tappaysdk.com/tutorial/zh/back.html) |
+| 國際訂閱 | PayPal | 可以，有台灣的商家費率頁。[台灣商家費率](https://www.paypal.com/tw/business/paypal-business-fees?locale.x=en_TW)（2026-05-28 更新，副本 2026-10-06） | 收台灣以外的付款 4.4% 加固定費 10 元新台幣；換匯另計 3% 上下。同左連結 | 支援，可在同一產品的方案之間升降級，用 PayPal 帳號付的要使用者重新同意。台灣帳號能不能用訂閱功能未確認。[改方案](https://developer.paypal.com/docs/subscriptions/customize/revise-subscriptions/) | 可退，原本收的手續費不退。[台灣商家費率](https://www.paypal.com/tw/business/paypal-business-fees?locale.x=en_TW) | 未確認 | 有訂閱與退款的事件通知。[事件清單](https://developer.paypal.com/api/rest/webhooks/event-names)（副本 2026-10-26） | 用 PayPal 帳號付款時由使用者登入 PayPal 操作；直接刷卡的做法未確認 |
+| 國際訂閱 | Stripe | 不能直接申請，支援國家清單沒有台灣。[支援地區](https://stripe.com/global) | 未確認，不能申請就沒有往下查 | 未確認，同左 | 未確認，同左 | 未確認，同左 | 未確認，同左 | 未確認，同左 |
+| 代為銷售 | Paddle | 不支援的賣方國家清單沒有台灣，沒有明文寫台灣可以；撥款到台灣的方式未確認。[支援國家](https://www.paddle.com/help/start/intro-to-paddle/which-countries-are-supported-by-paddle) | 每筆 5% 加 0.5 美元，沒有月費；單價低於 10 美元的要另外談。[價目](https://www.paddle.com/pricing) | 支援，由它代管，升降級可按剩餘天數計算差額。[升降級](https://developer.paddle.com/build/subscriptions/replace-products-prices-upgrade-downgrade/) | 可全退或部分退，多數要 Paddle 核准。[退款](https://developer.paddle.com/build/transactions/create-transaction-adjustments/) | 賣方是 Paddle，各地銷售稅由它申報；會不會開台灣統一發票未確認。[價目](https://www.paddle.com/pricing) | 有事件通知，帶簽章可核對。[簽章核對](https://developer.paddle.com/webhooks/about/signature-verification/) | 付款在 Paddle 的結帳畫面；明文未確認 |
+| 代為銷售 | Lemon Squeezy | 不能，已停收新申請，2027-03-31 前全部商店要搬走；它指定的接手服務 Stripe Managed Payments，支援的營業地點沒有台灣。[停止營運說明](https://docs.lemonsqueezy.com/migration/faq)、[接手服務的資格](https://docs.stripe.com/payments/managed-payments/eligibility) | 不適用，已停收 | 不適用，已停收 | 不適用，已停收 | 不適用，已停收 | 不適用，已停收 | 不適用，已停收 |
+
+### 一筆 300 元大約被收多少
+
+用上表費率算的，只算國內信用卡，不含發票費用。
+
+| 金流商 | 每筆 | 每年固定費用 |
+|---|---|---|
+| 綠界一般賣家 | 約 9.7 元（300 × 2.75% × 1.05 ＋ 1） | 0 元 |
+| 藍新 | 8.4 元（300 × 2.8%） | 0 元 |
+| TapPay | 約 9.6 元（300 × 3.05% × 1.05） | 11,000 元，第一年另加 5,000 元，未稅 |
+| Paddle | 15 元加 0.5 美元（匯率沒查） | 0 元 |
+
+### 整理
+
+- 三類裡，台灣公司確定能申請、有定期扣款、也能開電子發票的是綠界與藍新。
+- PayPal 的台灣說明頁寫，它目前只支援付款給「registered outside of Taiwan」的帳號。照這句，台灣的客戶付不了用台灣帳號收款的 ASN。[付款說明](https://www.paypal.com/tw/cshelp/article/how-do-i-send-payments-help293?locale.x=en_TW)
+- 選綠界要先知道的限制，影響到已經開好的單：升降級不能只改金額（#6726）；每期只通知一次，要有補查（#6725）；退款要留餘額（#6728）；發票另外申請（#6727）。
+- 送件前要直接問金流商的三件事：一般賣家能不能用定期定額、退款時手續費退不退、升降級能不能用程式改金額。

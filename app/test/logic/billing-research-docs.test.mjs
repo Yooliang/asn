@@ -127,3 +127,13 @@ test('#6431 市場價格 5 到 8 個產品，每列有官方連結與日期，�
     assert.match(row.at(-1), DATE, `${row[0]} 要有查的日期`)
   }
 })
+
+test('#6435 金流商比較每格都有答案或未確認，三類都有，查得到的附官方連結', () => {
+  const text = section('五、金流商')
+  const providers = tableOf(text, '類別')
+  assertFilled(providers)
+  for (const kind of ['台灣本地', '國際訂閱', '代為銷售']) assert.ok(providers.rows.some(row => row[0] === kind), `缺「${kind}」這一類`)
+  for (const row of providers.rows) assert.match(row.join('|'), LINK, `${row[1]} 要有官方連結`)
+  assert.match(text, /不做手動收款（#6454），所以不列/)
+  assert.match(text, /查的日期都是 20\d\d-\d\d-\d\d/)
+})
