@@ -176,7 +176,7 @@ test('群組分頁情境（#539 之二）：假群組列表＋session 帶 room: 
   const sc = SCENARIOS.find(s => s.name === 'list-group-tab')
   assert.ok(sc, '要有群組分頁情境')
   assert.deepEqual(sc.probe.group, GROUP_ITEMS)
-  assert.deepEqual(GROUP_ITEMS, ['邀請別人加入', '加我的另一個 AI', '成員與設定'], '#539 收尾拿掉「輸入邀請碼加入」')
+  assert.deepEqual(GROUP_ITEMS, ['邀請成員', '加我的另一個 AI', '成員與設定'], '#539 收尾拿掉「輸入邀請碼加入」')
   assert.equal(probeSource(sc.probe), groupProbeSource(sc.probe))
   assert.equal(probeKind(sc.probe), '群組按鈕檢查')
   assert.doesNotThrow(() => new vm.Script(groupProbeSource(sc.probe)))

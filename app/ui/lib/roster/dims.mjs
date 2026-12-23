@@ -13,7 +13,7 @@ export const DIMS = [{ key: 'status', label: '活躍度' }, { key: 'engine', lab
 export const DEFAULT_DIMS = { tabDim: 'device', groupDim: 'status' }
 export const NO_DIM = 'none'
 export const NARROW_GROUP_DIM = 'device'
-export const TAB_DIMS = [...DIMS, { key: NO_DIM, label: '不分' }]
+export const TAB_DIMS = [...DIMS, { key: NO_DIM, label: '不分頁' }]
 export const GROUP_DIMS = [...DIMS, { key: NO_DIM, label: '不分組' }]
 const TAB_KEYS = TAB_DIMS.map(d => d.key)
 const GROUP_KEYS = GROUP_DIMS.map(d => d.key)
@@ -90,7 +90,7 @@ const dimOrderRows = groupDim => (groupDim === 'status' ? STATUS_GROUP_LEVELS.fi
     : groupDim === 'device' ? [{ key: DEVICES_GROUP_KEY, label: '各設備' }]
       : groupDim === NO_DIM ? [{ key: NO_DIM, label: '全部夥伴' }] : [])
 export const groupOrderRows = (groupDim, groupOrder, { rooms = false } = {}) => placeGroups([
-  { key: UNREAD_GROUP_KEY, label: UNREAD_GROUP_LABEL },
+  ...(groupDim === 'status' ? [{ key: UNREAD_GROUP_KEY, label: UNREAD_GROUP_LABEL }] : []),
   ...(rooms ? [{ key: ROOM_GROUP_KEY, label: ROOM_GROUP_LABEL }] : []),
   ...applyGroupOrder(dimOrderRows(groupDim), groupOrder),
   { key: ARCHIVE_GROUP_KEY, label: ARCHIVE_GROUP_LABEL },

@@ -1,4 +1,5 @@
 import { getLocal, setLocal } from '../settings/local-prefs.mjs'
+import { base64Bytes } from './web-attach.mjs'
 
 export const WEB_DEVICE_KEY = 'asnWebDevice'
 export const WEB_DEVICE_PATTERN = /^[A-Za-z0-9_-]{16,64}$/
@@ -6,6 +7,14 @@ export const WEB_DEVICE_LENGTH = 32
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-'
 
 export const newWebDeviceId = (random = globalThis.crypto) => Array.from(random.getRandomValues(new Uint8Array(WEB_DEVICE_LENGTH)), n => ALPHABET[n % ALPHABET.length]).join('')
+
+export function emailOfToken(token) {
+  const parts = typeof token === 'string' ? token.split('.') : []
+  if (parts.length !== 3) return ''
+  const padded = parts[1].replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(parts[1].length / 4) * 4, '=')
+  const claims = JSON.parse(new TextDecoder().decode(base64Bytes(padded)))
+  return typeof claims?.email === 'string' ? claims.email : ''
+}
 
 export function createWebSession({ storage = undefined, random = globalThis.crypto } = {}) {
   let device = null

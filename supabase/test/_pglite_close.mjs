@@ -77,7 +77,10 @@ export async function fastPGlite() {
   const base = { pgliteWasmModule, initdbWasmModule, fsBundle }
   const fast = { ...base, loadDataDir: await seedDump(PGlite, base, dist) }
   fastClass = class FastPGlite extends PGlite {
-    constructor(...args) { super(...(args.length ? args : [fast])) }
+    constructor(...args) {
+      const dumpOnly = args.length === 1 && args[0] && Object.keys(args[0]).join() === 'loadDataDir'
+      super(...(dumpOnly ? [{ ...fast, ...args[0] }] : args.length ? args : [fast]))
+    }
   }
   return fastClass
 }
