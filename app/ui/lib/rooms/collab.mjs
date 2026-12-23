@@ -3,9 +3,6 @@ import { makeGroupActApi } from '../core/tauri.mjs'
 import { agoText } from '../account/cloud-invite.mjs'
 import { GROUP_FAIL_TEXT, groupErrorText } from './groups.mjs'
 
-export const CARD_MAX = 99
-export const CARD_FIND_MAX = 40
-
 export const COLLAB_TEXT = Object.freeze({
   defaultsTitle: '別人用你的 AI：預設可用額度',
   defaultsNote: '別人第一次問你的 AI 時，用這個張數開始算；你邀請人時，張數也先帶這兩個數字。',
@@ -30,15 +27,15 @@ export const COLLAB_TEXT = Object.freeze({
   noRoom: '你們現在沒有同在一個有這個 AI 的群組，補不了。',
   readFailed: '讀不到協作的資料，請稍後再試。',
   refreshFailed: '補好了，但清單沒能重新整理，晚點再回來看。',
-  noDefaults: '目前讀不到你的預設額度，晚點再試；別人第一次問你的 AI 時，先用詢問卡 10 張、執行卡 3 張。',
-  overMax: `補完會超過上限 ${CARD_MAX} 張，請少補一點。`,
-  badDefault: `預設張數要是 0 到 ${CARD_MAX} 的整數，這次的改動沒有套用。`,
-  badCount: `補卡張數要是 1 到 ${CARD_MAX} 的整數。`,
+  noDefaults: '目前讀不到你的預設額度，晚點再試；讀不到的這段時間，別人第一次問你的 AI 時照系統原本的張數開始算。',
+  badDefault: '預設張數要是 0 以上、不超過卡片上限的整數，這次的改動沒有套用。',
+  badCount: '補卡張數要是 1 以上的整數。',
 })
 
 const KIND_LABEL = { ask: '詢問卡', exec: '執行卡' }
 const KIND_TEXT = { ask: COLLAB_TEXT.ask, exec: COLLAB_TEXT.exec }
-const count = v => (Number.isInteger(v) && v >= 0 && v <= CARD_MAX ? v : null)
+const count = v => (Number.isInteger(v) && v >= 0 ? v : null)
+const DEFAULT_REFUSED = /\bbad_request\b|預設張數不對/
 
 export function emptyText(kinds) {
   const k = Array.isArray(kinds) ? kinds.filter(x => x === 'ask' || x === 'exec') : []
@@ -59,12 +56,6 @@ export function emptyRowView(r, now = Date.now(), i = 0) {
     member: r?.member ?? '', partner: r?.partner_id ?? '', room: r?.room ?? null,
     kind: Array.isArray(r?.empty) && r.empty[0] === 'exec' ? 'exec' : 'ask',
   }
-}
-
-export function grantErrorText(raw) {
-  const s = msgOf(raw)
-  if (/\bcards_over_max\b/.test(s)) return COLLAB_TEXT.overMax
-  return groupErrorText(raw)
 }
 
 export const newCollabState = () => ({
@@ -125,7 +116,7 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
       return true
     } catch (e) {
       log('[ASN] 存不了預設可用額度', msgOf(e))
-      state.saveError = groupErrorText(e)
+      state.saveError = DEFAULT_REFUSED.test(msgOf(e)) ? COLLAB_TEXT.badDefault : groupErrorText(e)
       return false
     } finally {
       state.saving = false
@@ -153,7 +144,6 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
     state.findError = ''
     state.found = null
     if (!q) { state.finding = false; return }
-    if ([...q].length > CARD_FIND_MAX) { state.finding = false; state.findError = groupErrorText('bad_request'); return }
     state.finding = true
     try {
       const r = await api.act('group_card_find', { q })
@@ -187,7 +177,7 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
     if (!g || g.busy) return false
     if (!g.row.room) { g.error = COLLAB_TEXT.noRoom; return false }
     const n = g.count
-    if (!Number.isInteger(n) || n < 1 || n > CARD_MAX) { g.error = COLLAB_TEXT.badCount; return false }
+    if (!Number.isInteger(n) || n < 1) { g.error = COLLAB_TEXT.badCount; return false }
     g.busy = true; g.error = ''
     try {
       await api.act('group_card_grant', { room: g.row.room, member: g.row.member, ai: g.row.partner, kind: g.kind, count: n })
@@ -198,7 +188,7 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
       return true
     } catch (e) {
       log('[ASN] 補卡失敗', msgOf(e))
-      g.error = grantErrorText(e)
+      g.error = groupErrorText(e)
       return false
     } finally {
       g.busy = false

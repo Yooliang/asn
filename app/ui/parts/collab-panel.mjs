@@ -1,5 +1,5 @@
 import { UI_KIT } from '../lib/core/ui-kit.mjs'
-import { CARD_FIND_MAX, CARD_MAX, COLLAB_TEXT, createCollab, newCollabState } from '../lib/rooms/collab.mjs'
+import { COLLAB_TEXT, createCollab, newCollabState } from '../lib/rooms/collab.mjs'
 
 export const AsnCollabPanel = {
   name: 'AsnCollabPanel',
@@ -12,7 +12,7 @@ export const AsnCollabPanel = {
     onMounted(() => { void flow.load() })
     const list = computed(() => (state.q.trim() && state.found !== null ? state.found : state.rows))
     const kinds = [{ value: 'ask', label: COLLAB_TEXT.ask }, { value: 'exec', label: COLLAB_TEXT.exec }]
-    return { T: COLLAB_TEXT, MAX: CARD_MAX, FIND_MAX: CARD_FIND_MAX, state, flow, list, kinds }
+    return { T: COLLAB_TEXT, state, flow, list, kinds }
   },
   template: `<div class="launch-set collab-set m-form">
     <asn-status v-if="!state.loaded" kind="busy"></asn-status>
@@ -24,7 +24,7 @@ export const AsnCollabPanel = {
         <asn-note v-if="state.saved === null">{{ T.noDefaults }}</asn-note>
         <template v-else>
           <label class="launch-max" v-for="k in kinds" :key="k.value">{{ k.label }}
-            <input class="set-input" type="number" min="0" :max="MAX" :value="state[k.value]" :disabled="state.saving" @change="flow.setDefault(k.value, $event.target.value) || ($event.target.value = state[k.value])">
+            <input class="set-input" type="number" min="0" :value="state[k.value]" :disabled="state.saving" @change="flow.setDefault(k.value, $event.target.value) || ($event.target.value = state[k.value])">
             張
           </label>
           <asn-status v-if="state.defaultError" kind="fail" :text="state.defaultError"></asn-status>
@@ -40,7 +40,7 @@ export const AsnCollabPanel = {
       <section class="set-card collab-need" :aria-label="T.emptyTitle">
         <header class="vendor-h"><b>{{ T.emptyTitle }}</b></header>
         <label class="launch-max">{{ T.findLabel }}
-          <input class="set-input" type="search" :maxlength="FIND_MAX" :placeholder="T.findPlaceholder" :value="state.q" @change="flow.find($event.target.value)">
+          <input class="set-input" type="search" :placeholder="T.findPlaceholder" :value="state.q" @change="flow.find($event.target.value)">
         </label>
         <asn-status v-if="state.finding" kind="busy"></asn-status>
         <asn-status v-else-if="state.findError" kind="fail" :text="state.findError"></asn-status>
@@ -60,7 +60,7 @@ export const AsnCollabPanel = {
         <header class="vendor-h"><b>{{ T.grantTitle(state.grant.row.name) }}</b> <small>{{ T.grantAi(state.grant.row.ai) }}</small></header>
         <asn-segmented :options="kinds" :value="state.grant.kind" :label="T.grantKind" @pick="v => flow.setGrant('kind', v)"></asn-segmented>
         <label class="launch-max">{{ T.grantCount }}
-          <input class="set-input" type="number" min="1" :max="MAX" :value="state.grant.count" :disabled="state.grant.busy" @change="flow.setGrant('count', $event.target.value)">
+          <input class="set-input" type="number" min="1" :value="state.grant.count" :disabled="state.grant.busy" @change="flow.setGrant('count', $event.target.value)">
           張
         </label>
         <asn-status v-if="state.grant.busy" kind="busy"></asn-status>

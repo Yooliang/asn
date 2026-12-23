@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { CARD_FIND_MAX, CARD_MAX, COLLAB_TEXT, createCollab, emptyRowView, emptyText, grantErrorText, newCollabState } from '../../ui/lib/rooms/collab.mjs'
+import fs from 'node:fs'
+import { COLLAB_TEXT, createCollab, emptyRowView, emptyText, newCollabState } from '../../ui/lib/rooms/collab.mjs'
+import { groupErrorText } from '../../ui/lib/rooms/groups.mjs'
 import { AsnCollabPanel } from '../../ui/parts/collab-panel.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 
@@ -18,6 +20,9 @@ const LIST = {
 }
 const FOUND = { people: [{ name: '林經理', cards: [{ ai_name: '網站夥伴', partner_id: P2, ask: 4, exec: 1, room: 'g2', member: U2 }] }] }
 
+const edge = f => fs.readFileSync(new URL(`../../../supabase/functions/_shared/${f}`, import.meta.url), 'utf8')
+const CARDS_MAX = Number(/export const CARDS_MAX = (\d+);/.exec(edge('card_quota.ts'))[1])
+const CARD_FIND_MAX = Number(/export const CARD_FIND_MAX = (\d+);/.exec(edge('groups.ts'))[1])
 function fakeApi({ list = LIST, fail = {} } = {}) {
   const calls = []
   let cur = structuredClone(list)
@@ -26,9 +31,9 @@ function fakeApi({ list = LIST, fail = {} } = {}) {
       calls.push([action, body])
       if (fail[action]) throw fail[action]
       if (action === 'group_card_empty_list') return cur
-      if (action === 'group_card_default_set') return { ask: body.ask, exec: body.exec }
-      if (action === 'group_card_find') return FOUND
-      if (action === 'group_card_grant') { cur = { ...cur, rows: cur.rows.filter(r => !(r.member === body.member && r.partner_id === body.ai)) }; return { remaining: body.count } }
+      if (action === 'group_card_default_set') { if (body.ask > CARDS_MAX || body.exec > CARDS_MAX) throw new Error('bad_request'); return { ask: body.ask, exec: body.exec } }
+      if (action === 'group_card_find') { if ([...body.q].length > CARD_FIND_MAX) throw new Error('bad_request'); return FOUND }
+      if (action === 'group_card_grant') { if (body.count > CARDS_MAX) throw new Error('cards_over_max'); cur = { ...cur, rows: cur.rows.filter(r => !(r.member === body.member && r.partner_id === body.ai)) }; return { remaining: body.count } }
       throw new Error(`沒想到的動作 ${action}`)
     },
   }
@@ -72,10 +77,15 @@ test('清單一列：名字與 AI、用完多久了；執行卡先用完的列�
   assert.doesNotThrow(() => emptyRowView(null, NOW))
 })
 
-test('補卡超過上限的錯誤講白話，其他錯誤照群組的白話', () => {
-  assert.equal(grantErrorText(new Error('cards_over_max')), COLLAB_TEXT.overMax)
-  assert.ok(COLLAB_TEXT.overMax.includes(String(CARD_MAX)))
-  assert.notEqual(grantErrorText(new Error('forbidden')), COLLAB_TEXT.overMax)
+test('補卡超過上限：前端不擋，交給後台回 cards_over_max，畫面講白話', async () => {
+  const { state, flow, calls } = make()
+  await flow.load()
+  flow.openGrant(state.rows[0])
+  flow.setGrant('count', String(CARDS_MAX + 1))
+  assert.equal(await flow.submitGrant(), false)
+  assert.deepEqual(calls.at(-1), ['group_card_grant', { room: 'g1', member: U1, ai: P1, kind: 'exec', count: CARDS_MAX + 1 }])
+  assert.equal(state.grant.error, '補完會超過卡片上限，請少補一點。')
+  assert.equal(state.grant.error, groupErrorText(new Error('cards_over_max')))
 })
 
 test('讀清單：列出用完的人、預設張數；讀不到時畫面講白話、原文寫進 log', async () => {
@@ -99,19 +109,19 @@ test('讀清單：列出用完的人、預設張數；讀不到時畫面講白�
 test('改預設張數：超出範圍、空字、小數、不是數字都不套用並講白話；有改才能存；存的時候送詢問卡、執行卡兩個數字', async () => {
   const { state, flow, calls } = make()
   await flow.load()
-  for (const bad of [150, -3, '', '  ', 'x', 2.5]) {
+  for (const bad of [-3, '', '  ', 'x', 2.5]) {
     assert.equal(flow.setDefault('exec', bad), false, String(bad))
     assert.equal(state.exec, 3, `${bad} 不套用`)
     assert.equal(state.defaultError, COLLAB_TEXT.badDefault)
   }
   assert.equal(flow.setDefault('nope', 5), false)
   assert.equal(state.nope, undefined)
-  assert.equal(flow.setDefault('ask', CARD_MAX), true)
+  assert.equal(flow.setDefault('ask', CARDS_MAX), true)
   assert.equal(flow.setDefault('exec', '0'), true)
   assert.equal(state.defaultError, '')
   assert.equal(flow.dirty(), true)
   assert.equal(await flow.saveDefaults(), true)
-  assert.deepEqual(calls.at(-1), ['group_card_default_set', { ask: CARD_MAX, exec: 0 }])
+  assert.deepEqual(calls.at(-1), ['group_card_default_set', { ask: CARDS_MAX, exec: 0 }])
   assert.equal(state.saveMsg, COLLAB_TEXT.saved)
   assert.equal(flow.dirty(), false)
   const bad = make({ fail: { group_card_default_set: new Error('forbidden') } })
@@ -144,13 +154,14 @@ test('讀清單失敗、後台只回一般錯誤時，畫面說讀不到協作�
   assert.equal(state.error, COLLAB_TEXT.readFailed)
 })
 
-test('找人補卡：空字不查；太長不查、講白話；查到的人一張卡一列，帶著目前張數', async () => {
+test('找人補卡：空字不查；太長交給後台退、講白話；查到的人一張卡一列，帶著目前張數', async () => {
   const { state, flow, calls } = make()
   await flow.find('   ')
   assert.equal(state.found, null)
+  assert.equal(calls.length, 0, '空字不送出')
   await flow.find('字'.repeat(CARD_FIND_MAX + 1))
-  assert.ok(state.findError)
-  assert.equal(calls.length, 0, '空字與太長的都不送出')
+  assert.equal(state.findError, groupErrorText(new Error('bad_request')))
+  calls.length = 0
   await flow.find(' 林 ')
   assert.deepEqual(calls, [['group_card_find', { q: '林' }]])
   assert.equal(state.findError, '')
@@ -185,7 +196,7 @@ test('補卡：沒有同在的群組補不了；張數不對講白話；補好�
   await over.flow.load()
   over.flow.openGrant(over.state.rows[0])
   assert.equal(await over.flow.submitGrant(), false)
-  assert.equal(over.state.grant.error, COLLAB_TEXT.overMax)
+  assert.equal(over.state.grant.error, groupErrorText(new Error('cards_over_max')))
   assert.equal(over.state.grant.busy, false)
 })
 
@@ -245,7 +256,6 @@ test('補卡張數：主人預設是 0 時先帶 1；換卡種跟著換成那一
   flow.setGrant('count', '')
   assert.equal(await flow.submitGrant(), false)
   assert.equal(state.grant.error, COLLAB_TEXT.badCount)
-  assert.ok(COLLAB_TEXT.badCount.includes(`1 到 ${CARD_MAX}`))
 })
 
 test('補卡成功：講補了誰幾張；重讀清單失敗不蓋掉整頁，另講一句；沒存的預設改動不被重讀蓋掉', async () => {
@@ -287,7 +297,7 @@ test('找人補卡：慢回來的舊搜尋不蓋掉新搜尋；搜尋失敗或�
   await old
   assert.deepEqual(state.found.map(r => r.name), ['林經理'])
   assert.equal(state.finding, false)
-  await flow.find('字'.repeat(CARD_FIND_MAX + 1))
+  await flow.find('')
   assert.equal(state.found, null)
   const bad = make({ fail: { group_card_find: new Error('forbidden') } })
   await bad.flow.find('林')
@@ -312,7 +322,7 @@ test('協作頁畫面：預設張數打錯字，框裡改回原本的值並講�
   try {
     await settle(m)
     const exec = m.findAll('input[type=number]')[1]
-    await m.trigger(exec, 'change', { value: '150' })
+    await m.trigger(exec, 'change', { value: '1.5' })
     await settle(m)
     assert.equal(exec.value, '3')
     assert.ok(m.container.textContent.includes(COLLAB_TEXT.badDefault))
@@ -322,11 +332,24 @@ test('協作頁畫面：預設張數打錯字，框裡改回原本的值並講�
   } finally { m.unmount() }
 })
 
-test('張數上限與搜尋字數上限跟後台同一個數字', async () => {
-  const fs = await import('node:fs')
-  const edge = f => fs.readFileSync(new URL(`../../../supabase/functions/_shared/${f}`, import.meta.url), 'utf8')
-  assert.equal(Number(/export const CARDS_MAX = (\d+);/.exec(edge('card_quota.ts'))?.[1]), CARD_MAX)
-  assert.equal(Number(/export const CARD_FIND_MAX = (\d+);/.exec(edge('groups.ts'))?.[1]), CARD_FIND_MAX)
+test('前端不另存卡片上限、預設張數與找人字數上限：只寫在後台（唯一出口）', () => {
+  for (const rel of ['../../ui/lib/rooms/collab.mjs', '../../ui/parts/collab-panel.mjs']) {
+    const src = fs.readFileSync(new URL(rel, import.meta.url), 'utf8')
+    for (const bad of [/CARDS?_MAX/, /CARD_FIND_MAX/, /:max(length)?=/, new RegExp(`\\b(${CARDS_MAX}|${CARD_FIND_MAX})\\b`), /(詢問卡|執行卡) ?\\d+ ?張/]) assert.doesNotMatch(src, bad, `${rel} 不能有 ${bad}`)
+  }
+})
+
+test('預設張數超過上限：前端不擋，後台退回時講白話、框裡留著沒存的值', async () => {
+  const { state, flow } = make()
+  await flow.load()
+  assert.equal(flow.setDefault('ask', CARDS_MAX + 1), true)
+  assert.equal(await flow.saveDefaults(), false)
+  assert.equal(state.saveError, COLLAB_TEXT.badDefault)
+  const rust = make({ fail: { group_card_default_set: new Error('預設張數不對') } })
+  await rust.flow.load()
+  rust.flow.setDefault('ask', 7)
+  assert.equal(await rust.flow.saveDefaults(), false)
+  assert.equal(rust.state.saveError, COLLAB_TEXT.badDefault, '電腦版由 Rust 那層先擋的字也一樣講白話')
 })
 
 test('協作頁打的每個動作，電腦版與手機的 Rust 那層都放行（不放行時協作頁一打開就讀不到清單）', async () => {

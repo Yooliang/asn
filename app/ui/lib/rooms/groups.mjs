@@ -65,6 +65,7 @@ const ERR = {
   room_limit: '你建立或參加的群組已達上限。',
   member_limit: '群組人數已達上限。',
   rate_limited: '操作太頻繁，稍後再試。',
+  cards_over_max: '補完會超過卡片上限，請少補一點。',
   invalid_invite: '邀請碼不正確。',
   invite_used: '這個邀請已經被使用過了。',
   invite_expired: '這個邀請已過期（只有 24 小時），請邀請人再產生一個。',

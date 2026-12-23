@@ -16,7 +16,7 @@ import { host, setHost, makeHost } from '../../ui/lib/core/host.mjs'
 
 const realHost = host
 
-const COLLAB_LIST = { defaults: { ask: 10, exec: 3 }, rows: [{ member: '~u:00000000-0000-4000-8000-000000000001', name: '王小姐', ai_name: '財務', partner_id: 'p_00000000000000000001', ask: 2, exec: 0, empty: ['exec'], empty_at: '2026-12-22T10:00:00Z', room: 'g1' }] }
+const COLLAB_LIST = { defaults: { ask: 10, exec: 3 }, rows: [{ member: 'x:00000000-0000-4000-8000-000000000001', name: '王小姐', ai_name: '財務', partner_id: 'p_00000000000000000001', ask: 2, exec: 0, empty: ['exec'], empty_at: '2026-12-22T10:00:00Z', room: 'g1' }] }
 
 const read = f => fs.readFileSync(new URL(`../../ui/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
