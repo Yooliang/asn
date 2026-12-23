@@ -14,11 +14,17 @@
 
 ## 一般檔案（kind=file）
 
-- 白名單（副檔名＝型別）：pdf、txt、md、json、csv、zip、docx、xlsx、pptx。單檔 ≤ 25 MB；每台設備未過期附件合計 ≤ 500 MB 且 ≤ 50000 個（照片與檔案共用；靠容量上限管，個數只當保險）。
-- 額度依寄件人分開算（#1723）：每筆附件記「本人」或「AI」（`relay.attachments.sender_kind`；空值＝舊資料，只算設備總量）。本人以登入憑證判定，跟信件 owner_signed 是同一套規則：`attach_init` 帶標頭 `x-asn-user`，資料庫核對該使用者擁有這台設備才記本人，其餘（沒帶、擁有關係不符）記 AI。設備總量不變；另有「AI 上限」（300 MB／50000 個），讓 AI 視窗互寄的截圖擠不掉本人的空間。AI 上限由 Edge 常數 `AI_QUOTA_BYTES`／`AI_QUOTA_COUNT` 決定，2026-11-19 起啟用（本人各設備已換到 ≥0.2.32 帶憑證的版本）；帶本人憑證的上傳不計入 AI 桶。超額回 413 `quota_exceeded`，多帶 `scope`（`device`＝設備總量滿、`agent`＝AI 桶滿）。
+- 白名單（副檔名＝型別）：pdf、txt、md、json、csv、zip、docx、xlsx、pptx。單檔 ≤ 25 MB；每台設備未過期附件合計預設 ≤ 500 MB（可按帳號調整，見下一節）且 ≤ 50000 個（照片與檔案共用；靠容量上限管，個數只當保險）。
+- 額度依寄件人分開算（#1723）：每筆附件記「本人」或「AI」（`relay.attachments.sender_kind`；空值＝舊資料，只算設備總量）。本人以登入憑證判定，跟信件 owner_signed 是同一套規則：`attach_init` 帶標頭 `x-asn-user`，資料庫核對該使用者擁有這台設備才記本人，其餘（沒帶、擁有關係不符）記 AI。設備總量不變；另有「AI 上限」（預設 300 MB，可按帳號調整；50000 個），讓 AI 視窗互寄的截圖擠不掉本人的空間。容量由資料庫的設定決定，個數由 Edge 常數 `QUOTA_COUNT`／`AI_QUOTA_COUNT` 決定，2026-11-19 起啟用（本人各設備已換到 ≥0.2.32 帶憑證的版本）；帶本人憑證的上傳不計入 AI 桶。超額回 413 `quota_exceeded`，多帶 `scope`（`device`＝設備總量滿、`agent`＝AI 桶滿），`quota_bytes` 是該帳號實際的設備總量上限，AI 桶滿時再多帶 `ai_quota_bytes`。
 - 不壓縮、不轉檔，位元組原樣上傳。三道檢查：ASN 的 Rust 端（副檔名、內容檔頭、大小）→ 後端 `attach_init`（副檔名與型別一致、大小）→ 後端 `attach_commit`（Storage 實際大小與型別）；下載端（ASN、`attach.mjs`）存檔前再比對一次內容檔頭（pdf＝`%PDF-`、zip／Office＝`PK`、文字檔不得含 NUL）。
 - 顯示：ASN 對話裡是檔案卡（檔名、大小、點一下下載並另存到 `下載\ASN`；md 檔點一下是在 ASN 裡預覽，見下面「文件預覽」）；Claude 視窗與雲端代理收到 `〔檔案〕檔名（2.5 MB）下載：node "…/attach.mjs" --id <編號>`。
 - 授權、30 天保存、清理與照片完全相同。
+
+## 容量上限按帳號調整（#6718）
+
+- 兩個鍵：`attach_mb_total`（每台設備全部，預設 500）、`attach_mb_ai`（其中 AI 傳的，預設 300），單位 MB，範圍 1 到 102400。放在設備上限用的那兩張表，讀的順序也一樣：`relay.account_limits`（帳號覆寫）→ `relay.site_limits`（全站預設）→ 函式裡的後備值。帳號是上傳那台設備的擁有者（`relay.nodes.owner_user`）；上限仍是一台一台算，不是整個帳號合計。
+- 改值只走 `asn_relay_limit_set(鍵, 值, 帳號)`：不給帳號＝改全站預設，給帳號而值是空的＝拿掉覆寫。改完下一次 `attach_init` 就生效，已經上傳的檔案不動。
+- 部署順序：先套 migration `20261223770000_attach_mb_limits.sql`，再部署函式。中間那一段舊版函式仍會帶自己的容量數字，資料庫不採用；順序顛倒時 `attach_init` 會直接失敗（回 500），不會變成不限容量，`release/backend_deploy.mjs` 部署函式前的對帳也會先擋下。要回退就反過來：先退函式，再跑回復檔。
 
 ## 可重用的送出介面（給之後的截圖標註功能）
 
