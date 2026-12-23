@@ -2,6 +2,7 @@
 import { hueOf, initial } from '../chat/text.mjs'
 import { unnamedLabelOf } from '../device/device-known.mjs'
 import { pctOf } from '../account/context-usage.mjs'
+import { rosterEntryReport } from '../partner/partner-state.mjs'
 import { isLegacyNoticeName, isMergedAway, isNoticeFriend } from '../notice/notice.mjs'
 import { AWAITING_STATUS, awaitingName, isAwaitingEntry } from '../partner/awaiting.mjs'
 import { LIVE_SCREEN_STATUSES, RAW_STATUS, screenStatusOf } from '../partner/partner-status.mjs'
@@ -158,12 +159,13 @@ export function buildFriends(members, { selfNode, selfName } = {}, skipped = [],
         activeAt: activeAtOf(a.last_active_at),   // 後台的最後活動時間（選填；舊後台沒有＝null，活躍度退回只看本機往來）
         deviceMod: modOf(m.claude_mod),   // 這台電腦的外掛狀態（選填；舊後台沒有＝null）
         onRoster: true, engine: a.engine ?? null, ...(typeof a.model === 'string' && a.model.trim() ? { model: a.model.trim() } : {}), ...(a.receivable === false ? { receivable: false } : {}), entryKind: typeof a.kind === 'string' && a.kind ? a.kind : null, kind: typeof m.kind === 'string' && m.kind ? m.kind : null, status: off || a.online === false ? 'offline' : aw ? AWAITING_STATUS : statusOf(a.status, isProcessEntry(a)),
-        ...(isCloudAgentNode(m) ? { cloudNode: true } : {}),   // 雲端代理節點的夥伴（設備的「雲端」標示用，#2867）；一般夥伴沒有這個鍵
+        ...(isCloudAgentNode(m) ? { cloudNode: true } : {}),
         ...(aw ? { awaiting: true, awaitName: aw } : {}),
         needsInput: !isOff && RAW_STATUS[a.status]?.needsInput === true,
-        usage: usageOf(a.usage),   // 用量（選填；離線的夥伴也帶最後一份；舊後台沒有＝null）
-        archived: a.archived === true,   // 封存（記在帳號層；舊後台沒有這個鍵＝沒封存）。每次名單都明寫，才不會被記住的舊值蓋掉
-        ...(pid ? { partnerId: pid } : {}),   // 夥伴代號：好友的鍵、查往來記錄與交接檔資料夾、對電腦版命令認人都靠它，不顯示
+        stateSource: rosterEntryReport(a, !isOff).source ?? null,
+        usage: usageOf(a.usage),
+        archived: a.archived === true,
+        ...(pid ? { partnerId: pid } : {}),
       })
     }
   }

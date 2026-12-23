@@ -751,10 +751,11 @@ mod tests {
     }
 
     #[test]
-    fn 名單來源只有_codex_與_pi_帶_4488_6548() {
+    fn 名單來源只有_codex_pi_acp_帶_4488_6548_6545() {
         assert_eq!(super::super::state_source_of(ENGINE_ID), Some("codex-app-server"));
         assert_eq!(super::super::state_source_of("pi"), Some("pi-registry"));
-        for other in ["claude", "acp", "agy", "asn", ""] {
+        assert_eq!(super::super::state_source_of("acp"), Some("acp-worker"));
+        for other in ["claude", "gemini", "grok", "agy", "asn", ""] {
             assert_eq!(super::super::state_source_of(other), None, "{other}");
         }
     }

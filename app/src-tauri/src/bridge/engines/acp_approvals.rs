@@ -145,7 +145,7 @@ impl Approvals {
         }
     }
 
-    fn pending_for(&self, worker: &WorkerKey) -> Vec<(String, String, Vec<Target>)> {
+    pub(super) fn pending_for(&self, worker: &WorkerKey) -> Vec<(String, String, Vec<Target>)> {
         let mut v: Vec<_> = self.items.lock().unwrap().iter().filter(|(_, i)| i.worker == *worker).map(|(id, i)| (id.clone(), i.summary.clone(), i.targets.clone())).collect();
         v.sort_by(|a, b| a.0.cmp(&b.0));
         v

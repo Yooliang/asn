@@ -37,7 +37,7 @@ impl Driver for Probe {
     }
 }
 
-fn worker(dir: &std::path::Path) -> WorkerHandle {
+pub(super) fn worker(dir: &std::path::Path) -> WorkerHandle {
     let cfg = normalize_worker(&serde_json::json!({"name": "A", "worker_id": "k1", "engine": "acp", "command": "x", "protocol": "acp"}), std::path::Path::new("/wd"), 0).unwrap().0;
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
     Worker::new(WorkerInit {

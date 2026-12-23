@@ -20,7 +20,8 @@ use std::sync::{Arc, Mutex};
 use crate::heartbeat::now_ms;
 use crate::text_clip::clip_chars;
 
-// ---- 標準 ACP 驅動 -------------------------------------------------------------------------------
+pub const ENGINE_ID: &str = "acp";
+pub const STATE_SOURCE: &str = "acp-worker";
 
 struct Shared {
     sid: Mutex<String>,
