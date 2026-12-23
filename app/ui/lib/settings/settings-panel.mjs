@@ -20,7 +20,7 @@ import { modStatusLine } from './mod-line.mjs'
 import { accountLine, INCOMPLETE_LABEL, INCOMPLETE_REASON, loginIncomplete, usableAtText } from '../account/claude-accounts.mjs'
 import { catByKey, normalizeCatKey } from './settings-cats.mjs'
 import { ADVANCED_KEY, ADVANCED_TEXT, advancedKey, advancedTools, advancedVendorOf } from './advanced.mjs'
-import { SECURITY_KEY, SECURITY_TEXT, securityScope, trustedPhones } from './security.mjs'
+import { SECURITY_KEY, SECURITY_TEXT, securityAside, trustedPhones } from './security.mjs'
 import { AsnAdvancedSettings } from '../../parts/advanced-settings.mjs'
 import { AsnAvatarStylePage } from '../../parts/avatar-style-page.mjs'
 import { AVATAR_STYLE_PAGE } from '../avatar/avatar-styles.mjs'
@@ -315,7 +315,7 @@ export const SettingsPanel = {
       lookList, lookLayout, caps, WEB_LOCK_TEXT, hostReady: () => host.available,
       closeOptions, windowLay,
       ADVANCED_KEY, ADVANCED_TEXT, advancedKey, advancedTools, advVendor, isAdvanced, advancedLayout, AVATAR_STYLE_PAGE,
-      SECURITY_KEY, SECURITY_TEXT, securityScope, phones,
+      SECURITY_KEY, SECURITY_TEXT, securityAside, phones,
     }
   },
   template: `<div class="list settings panel-set">
@@ -548,12 +548,10 @@ export const SettingsPanel = {
         <asn-look-panel :items="lookList" :skin="st.skin" :values="st" :layout="lookLayout" @skin="k => act('skin', k)" @pick="p => act(p.key, p.value)" :usage-bar="usageBar" @usage-bar="on => $emit('usage-bar', on)"></asn-look-panel>
       </template>
       <div v-if="cat === SECURITY_KEY" class="asn-window-set" :class="windowLay">
-        <asn-setting-section><asn-note>{{ SECURITY_TEXT.lead }}</asn-note></asn-setting-section>
         <template v-if="caps.hostAgents">
-          <asn-setting-section :title="SECURITY_TEXT.launchHead">
+          <asn-setting-section :title="SECURITY_TEXT.launchHead" :aside="securityAside(['bridge-launch', 'launch-cwd-add', 'launch-max'])">
             <asn-setting-row v-if="st.bridge" label="允許我的其他設備替這台開新夥伴" help="新裝的電腦預設打開：你自己的其他設備（手機、別台電腦）可以替這台開新夥伴。">
               <asn-toggle :model-value="!!st.bridge.remoteLaunch" :disabled="st.bridge.busy" aria-label="允許我的其他設備替這台開新夥伴" @change="v => act('bridge-launch', v)"></asn-toggle>
-              <template #under><small>{{ securityScope('bridge-launch') }}</small></template>
             </asn-setting-row>
             <asn-status v-else kind="unreadable" :text="ADVANCED_TEXT.unread"></asn-status>
             <div class="launch-set" v-if="st.launch">
@@ -575,36 +573,32 @@ export const SettingsPanel = {
                 個新夥伴
               </label>
               <asn-note id="set-note-launch-max">{{ LAUNCH_MAX_NOTE }}</asn-note>
-              <small>{{ securityScope('launch-max') }}</small>
             </div>
           </asn-setting-section>
-          <asn-setting-section :title="SECURITY_TEXT.viewHead">
+          <asn-setting-section :title="SECURITY_TEXT.viewHead" :aside="securityAside(['bridge-mobile-view', 'bridge-perm-phone', 'launch-remote-control'])">
             <template v-if="st.bridge">
               <asn-setting-row label="允許移動設備查看終端" help="關掉後，手機就不能看這台電腦上夥伴的終端。">
                 <asn-toggle :model-value="!!st.bridge.mobileView" :disabled="st.bridge.busy" aria-label="允許移動設備查看終端" @change="v => act('bridge-mobile-view', v)"></asn-toggle>
-                <template #under><small>{{ securityScope('bridge-mobile-view') }}</small></template>
               </asn-setting-row>
               <asn-setting-row :label="SECURITY_TEXT.permPhone" :help="SECURITY_TEXT.permPhoneNote">
                 <asn-toggle :model-value="!!st.bridge.permPhone" :disabled="st.bridge.busy" :aria-label="SECURITY_TEXT.permPhone" @change="v => act('bridge-perm-phone', v)"></asn-toggle>
-                <template #under><small>{{ securityScope('bridge-perm-phone') }}</small></template>
               </asn-setting-row>
             </template>
             <asn-status v-else kind="unreadable" :text="ADVANCED_TEXT.unread"></asn-status>
             <asn-setting-row :label="SECURITY_TEXT.remoteControl" :help="SECURITY_TEXT.remoteControlNote">
               <asn-toggle :model-value="st.launch?.claudeRemoteControl === true" :aria-label="SECURITY_TEXT.remoteControl" @change="v => act('launch-remote-control', v)"></asn-toggle>
-              <template #under><small>{{ securityScope('launch-remote-control') }}</small></template>
             </asn-setting-row>
           </asn-setting-section>
-          <asn-setting-section v-if="st.accounts" :title="SECURITY_TEXT.switchHead">
+          <asn-setting-section v-if="st.accounts" :title="SECURITY_TEXT.switchHead" :aside="securityAside(['acct-allow-switch'])">
             <asn-setting-row :label="SECURITY_TEXT.allowSwitch" :help="SECURITY_TEXT.allowSwitchNote">
               <asn-toggle :model-value="st.accounts.allowSwitch" :aria-label="SECURITY_TEXT.allowSwitch" @change="v => act('acct-allow-switch', v)"></asn-toggle>
-              <template #under><small>{{ securityScope('acct-allow-switch') }}</small><asn-status v-if="st.accounts.msg" :kind="st.accounts.msgKind" :text="st.accounts.msg"></asn-status></template>
+              <template #under><asn-status v-if="st.accounts.msg" :kind="st.accounts.msgKind" :text="st.accounts.msg"></asn-status></template>
             </asn-setting-row>
           </asn-setting-section>
-          <asn-setting-section :title="SECURITY_TEXT.loginHead">
+          <asn-setting-section :title="SECURITY_TEXT.loginHead" :aside="securityAside(['known-login-ok'])">
             <asn-setting-row v-for="p in phones" :key="p.dev.key" :label="p.dev.label" :help="KNOWN.loginOkWarn">
               <asn-toggle :model-value="p.known.loginOk" :disabled="Boolean(st.known && st.known.busy)" :aria-label="KNOWN.loginOk + '：' + p.dev.label" @change="v => act('known-login-ok', { node: p.known.id, on: v })"></asn-toggle>
-              <template #under><small>{{ securityScope('known-login-ok') }}</small><asn-status v-if="p.known.loginOk" kind="warn" :text="KNOWN.loginOkWarn"></asn-status></template>
+              <template #under><asn-status v-if="p.known.loginOk" kind="warn" :text="KNOWN.loginOkWarn"></asn-status></template>
             </asn-setting-row>
             <asn-status v-if="!phones.length" kind="empty" :text="SECURITY_TEXT.noPhones"></asn-status>
           </asn-setting-section>
