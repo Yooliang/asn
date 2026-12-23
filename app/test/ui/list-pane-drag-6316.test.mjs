@@ -13,19 +13,24 @@ const storeOf = init => {
   const m = new Map(Object.entries(init ?? {}))
   return { m, getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) }
 }
-const fakeEl = () => {
+const fakeTarget = () => {
   const ls = new Map()
-  const el = {
+  return {
     ls,
-    captured: null,
-    released: null,
     addEventListener: (t, f) => ls.set(t, [...(ls.get(t) ?? []), f]),
     removeEventListener: (t, f) => ls.set(t, (ls.get(t) ?? []).filter(x => x !== f)),
-    setPointerCapture: id => { el.captured = id },
-    releasePointerCapture: id => { el.released = id },
     fire: (t, e) => { for (const f of [...(ls.get(t) ?? [])]) f(e) },
   }
-  el.ownerDocument = fakeEl()
+}
+const fakeEl = () => {
+  const el = {
+    ...fakeTarget(),
+    captured: null,
+    released: null,
+    setPointerCapture: id => { el.captured = id },
+    releasePointerCapture: id => { el.released = id },
+    ownerDocument: fakeTarget(),
+  }
   return el
 }
 const down = (drag, el, x = 100, id = 1) => drag.down({ button: 0, pointerId: id, clientX: x, currentTarget: el, preventDefault() {} })
