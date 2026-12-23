@@ -362,5 +362,5 @@ test('守門：style.css 寫死的寬度跟 merge.mjs 常數一致（大頭貼�
   const xl = Number(css.match(/\.dp-side\{--dp-xl:(\d+)px;[^}]*width:calc\(var\(--dp-xl\) \+ (\d+)px\)/)?.slice(1).map(Number).reduce((a, b) => a + b))
   assert.equal(xl, SIDE_OPEN_W)
   assert.equal(Number(css.match(/\.dp-collapsed \.dp-side\{width:(\d+)px\}/)?.[1]), SIDE_FOLDED_W)
-  assert.equal(Number(css.match(/\.shell\.merged > \.list-pane\{flex:none;width:(\d+)px\}/)?.[1]), LIST_PANE_W)
+  assert.equal(Number(css.match(/\.shell\.merged > \.list-pane\{flex:none;width:var\(--list-pane-w,(\d+)px\)\}/)?.[1]), LIST_PANE_W)
 })
