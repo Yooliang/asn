@@ -92,7 +92,7 @@ test('窄版看某一台設備時，內頁左上返回鈕旁寫那台的名字�
 
 test('窄版設定首頁的列：電腦的全部分類照順序，有圖示名與摘要；手機只有手機那幾類', () => {
   const rows = narrowSettingRows(key => `${key} 摘要`)
-  assert.deepEqual(rows.map(r => r.key), ['me', 'devices', 'accounts', 'advanced', 'security', 'look', 'notify', 'notices', 'window', 'update', 'about'])
+  assert.deepEqual(rows.map(r => r.key), ['me', 'devices', 'accounts', 'advanced', 'security', 'collab', 'look', 'notify', 'notices', 'window', 'update', 'about'])
   assert.ok(rows.every(r => r.title && r.icon && r.lic && r.summary === `${r.key} 摘要`))
   assert.ok(narrowSettingRows(() => '', { phone: true }).some(r => r.key === 'notify'), '#2304 手機的語音設定併在提醒與聲音')
   for (const k of ['window']) assert.ok(!narrowSettingRows(() => '', { phone: true }).some(r => r.key === k), k)
