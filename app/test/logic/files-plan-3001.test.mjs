@@ -100,3 +100,26 @@ test('#6382 查看一節用到的現成名字都還在程式裡', () => {
     'app/ui/lib/core/core.mjs',
   ])
 })
+
+test('#6384 權限表五種身分、六個動作每格都有現在與規劃', () => {
+  const head = ['身分', '看', '下載', '改', '分享', '撤回', '刪除']
+  const rows = fullRows(section(4), head)
+  assert.deepEqual(rows.map(r => r[0]), ['自己（檔案的主人）', '好友', '客戶／受邀者', '群組成員', 'AI 夥伴'])
+  for (const r of rows) r.slice(1).forEach((cell, i) => assert.match(cell, /^現在：.+<br>規劃：.+/, `「${r[0]}」的「${head[i + 1]}」缺現在或規劃`))
+})
+
+test('#6384 離開群組、撤回、刪除各有一段；受邀者三級照真人好友與群組現有的定義', () => {
+  const titles = subsections(section(4)).map(s => s.title)
+  for (const t of ['人離開或被移出群組之後', '撤回', '刪除']) assert.ok(titles.some(x => x.endsWith(` ${t}`)), `少了「${t}」一段`)
+  assert.deepEqual(fullRows(section(4), ['原本三級', '現在的定義', '對檔案的意思']).map(r => r[0]), ['只看', '能問', '能做'])
+  assert.ok(read('docs/design/HUMANS-AND-GROUPS.md').includes('| 拿掉三段權限 |'), '真人好友與群組不再寫拿掉三段權限，4.2 的對照要跟著改')
+  assert.match(read('supabase/functions/_shared/groups.ts'), /export const MEMBER_PERMS = \["view", "ask", "do"\]/, '程式的三級收掉了，4.2 要改')
+})
+
+test('#6384 權限一節待擁有者決定的三件事各有三個以上方案，沒有替他選', () => {
+  checkDecisions(4, ['好友看得到什麼', '已經下載的檔，撤回後怎麼算', '誰能刪別人寄的檔'])
+})
+
+test('#6384 權限一節用到的現成名字都還在程式裡', () => {
+  checkNames(4, ['supabase/functions/_shared/groups.ts'])
+})
