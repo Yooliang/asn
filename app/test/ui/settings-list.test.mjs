@@ -10,7 +10,7 @@ import { AGENT_INSTALL_UI } from '../../ui/lib/core/flags.mjs'
 import { DEFAULT_DIMS, DEFAULT_SORT_BY, DIMS, SORT_BYS } from '../../ui/lib/roster/dims.mjs'
 import { DEFAULT_SKIN, SKIN_LABEL } from '../../ui/lib/settings/skin.mjs'
 import { FRAME_LABEL, CLOSE_LABEL, NOTIFY_ITEMS, normalizeFrame, normalizeClose, notifyFromSaved } from '../../ui/lib/settings/prefs.mjs'
-import { MODE_LABEL, DP_LABEL, BUBBLE_LABEL, TOOLBAR_LABEL, DEFAULT_LOOK, normalizeMode } from '../../ui/lib/roster/merge.mjs'
+import { MODE_LABEL, DP_LABEL, BUBBLE_LABEL, TOOLBAR_LABEL, DEFAULT_LOOK, LIST_PANE_W, normalizeMode } from '../../ui/lib/roster/merge.mjs'
 import { DEFAULT_CFG, STT_LANG_LABEL, STT_MODEL_LABEL } from '../../ui/lib/voice/voice-prefs.mjs'
 import { normalizeLaunchPrefs } from '../../ui/lib/launch/launch-prefs.mjs'
 import { autoCheckFromSaved } from '../../ui/lib/update/update.mjs'
@@ -64,6 +64,7 @@ const defaults = () => {
     { token: 'uiScale', includes: [UI_SCALE_LABEL[normalizeUiScale(undefined)]] },
     { token: 'closeTo', includes: [CLOSE_LABEL[normalizeClose(undefined)]] },
     { token: 'mode', includes: [MODE_LABEL[normalizeMode(undefined)]] },
+    { token: 'app.list-pane-w', startsWith: String(LIST_PANE_W), code: [['ui/lib/roster/merge.mjs', new RegExp(`export const LIST_PANE_W = ${LIST_PANE_W}`)]] },
     { token: 'dpMode', includes: [DP_LABEL[DEFAULT_LOOK.dpMode]] },
     { token: 'bubble', includes: [BUBBLE_LABEL[DEFAULT_LOOK.bubble]] },
     { token: 'toolbar', includes: [TOOLBAR_LABEL[DEFAULT_LOOK.toolbar]] },

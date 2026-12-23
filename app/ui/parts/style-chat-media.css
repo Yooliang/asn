@@ -66,6 +66,8 @@
 .filecard{display:flex;align-items:center;gap:var(--sp-2);max-width:300px;padding:6px 10px;border-width:1px;border-style:solid;border-radius:var(--radius-1);cursor:pointer;text-align:left}
 .filecard:disabled,.filecard.gone{cursor:default;opacity:.65}
 .filecard svg{flex:none}
+.pend-att .pend-file,.pend-att .att-frame{cursor:default}
+.pend-att[data-state="fail"] .pend-file .fc-sub{font-weight:600}
 .fc-text{display:flex;flex-direction:column;min-width:0}
 .fc-name{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fc-sub{font-size:12px}

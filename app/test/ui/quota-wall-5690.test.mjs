@@ -117,6 +117,52 @@ test('#5690 夥伴用哪個帳號：該設備上這個廠商在用的帳號；�
   assert.deepEqual(names('claude', 'cwen0708'), [])
 })
 
+test('#6338 Muse 帳號沒有節點回報也列得出夥伴：只有一個 Muse 帳號時列引擎相符者，多個帳號不猜', () => {
+  const devices = [
+    dev('W', '工作機', [friend('m1', '布丁', 'muse'), friend('p1', 'asn西川', 'claude')], { self: true }),
+    dev('C', '雲端', [friend('m2', '湯圓', 'muse'), friend('m1', '布丁', 'muse')]),
+    dev('H', '30家用', [friend('m3', '離線的', 'muse')], { online: false }),
+  ]
+  const one = rosterView({ now: iso(NOW), accounts: [entry('muse', 'cwen1982@muse.ai', [win('weekly', 50)], [])] }, { now: NOW }).vendors
+  assert.deepEqual(accountPartners(one, { vendor: 'muse', account: 'cwen1982@muse.ai' }, devices).map(p => `${p.name}@${p.device}`), ['布丁@工作機', '湯圓@雲端'])
+  const claimed = rosterView({ now: iso(NOW), accounts: [entry('muse', 'cwen1982@muse.ai', [win('weekly', 50)], [node('W', true)])] }, { now: NOW }).vendors
+  assert.deepEqual(accountPartners(claimed, { vendor: 'muse', account: 'cwen1982@muse.ai' }, devices).map(p => `${p.name}@${p.device}`), ['布丁@工作機'])
+  const two = rosterView({ now: iso(NOW), accounts: [
+    entry('muse', 'a@muse.ai', [win('weekly', 50)], []),
+    entry('muse', 'b@muse.ai', [win('weekly', 60)], []),
+  ] }, { now: NOW }).vendors
+  assert.deepEqual(accountPartners(two, { vendor: 'muse', account: 'a@muse.ai' }, devices), [])
+})
+
+test('#6338 多個 Muse 帳號各自對到用它的夥伴：設備回報的帳號定歸屬，證據衝突不雙列、沒證據不猜', () => {
+  const museOn = accounts => [{ key: 'muse', accounts }]
+  const devices = [
+    dev('W', '雲端甲', [friend('m1', '布丁', 'muse'), friend('p1', 'asn西川', 'claude')], { cloud: true, vendors: museOn([{ email: 'A@muse.ai', current: true }]) }),
+    dev('C', '雲端乙', [friend('m2', '湯圓', 'muse')], { cloud: true, vendors: museOn([{ email: 'b@muse.ai' }]) }),
+    dev('D', '雲端丙', [friend('m3', '芋圓', 'muse')], { cloud: true, vendors: museOn([{ email: 'a@muse.ai' }, { email: 'b@muse.ai', current: true }]) }),
+    dev('E', '雲端丁', [friend('m4', '皮皮', 'muse')], { cloud: true, vendors: museOn([{ email: 'a@muse.ai', current: true }, { email: 'b@muse.ai', current: true }]) }),
+    dev('F', '雲端戊', [friend('m5', '麻糬', 'muse')], { cloud: true, vendors: museOn([{ email: 'b@muse.ai', current: true }]) }),
+    dev('G', '雲端己', [friend('m6', '米血', 'muse')], { cloud: true }),
+    dev('K', '雲端庚', [friend('m7', '黑輪', 'muse')], { cloud: true }),
+  ]
+  const vendors = rosterView({ now: iso(NOW), accounts: [
+    entry('muse', 'a@muse.ai', [win('weekly', 50)], [node('F', true), node('K', true)]),
+    entry('muse', 'b@muse.ai', [win('weekly', 60)], []),
+  ] }, { now: NOW }).vendors
+  const names = account => accountPartners(vendors, { vendor: 'muse', account }, devices).map(p => `${p.name}@${p.device}`)
+  assert.deepEqual(names('a@muse.ai'), ['布丁@雲端甲', '黑輪@雲端庚'])
+  assert.deepEqual(names('b@muse.ai'), ['湯圓@雲端乙', '芋圓@雲端丙', '麻糬@雲端戊'])
+})
+
+test('#6338 抽屜每筆單行「名字（機器）」：機器名小字跟在名字後面，窄版不換成兩列', () => {
+  const css = read('ui/parts/quota-wall.css')
+  const row = css.match(/\.asn-qd-partner\{([^}]*)\}/)?.[1] ?? ''
+  assert.match(row, /flex-direction:row/)
+  assert.match(row, /flex-wrap:nowrap/)
+  assert.match(css, /\.asn-qd-device\{[^}]*font-size:var\(--fs-2\)/)
+  assert.equal(QUOTA_WALL_TEXT.on('工作機'), '（工作機）')
+})
+
 test('#5690 同一台設備同一廠商有兩個在用帳號時，那台的夥伴不列', () => {
   const roster = { now: iso(NOW), accounts: [
     entry('claude', 'a.one', [win('weekly', 50)], [node('W', true)]),
@@ -191,11 +237,37 @@ test('#5690 額度牆每格只有圖示、帳號名、圓環與中央百分比�
   } finally { m.unmount() }
 })
 
-test('#5690 欄數跟版面旗標：窄版與寬版都是三欄，不寫第二套斷點', () => {
+test('#6182 格線順著排：格寬 150–180px、寬版至多八欄、窄版至少三欄，窄版寬版同一條規則', () => {
   const css = read('ui/parts/quota-wall.css')
-  assert.match(css, /\.asn-qwall\.is-stack\{--qwall-cols:3/)
-  assert.match(css, /\.asn-qwall\.is-split\{--qwall-cols:3/)
-  assert.ok(!/@media|@container/.test(css))
+  assert.ok(!css.includes('--qwall-cols'), '欄數不再寫死')
+  assert.ok(!/@media|@container/.test(css), '不寫第二套斷點')
+  const grid = css.match(/\.asn-qwall-grid\{([^}]*)\}/)?.[1] ?? ''
+  assert.match(grid, /grid-template-columns:repeat\(auto-fill,minmax\(min\(150px,calc\(\(100% - 2\*var\(--sp-2\) - 1px\)\/3\)\),1fr\)\)/)
+  assert.match(grid, /gap:var\(--sp-2\)/)
+  assert.match(grid, /max-width:calc\(9\*150px \+ 8\*var\(--sp-2\) - 1px\)/)
+  assert.match(css, /\.asn-qwall-grid li\{[^}]*max-width:180px/)
+  const gap = Number(read('ui/themes/base/kit.css').match(/--sp-2:(\d+)px/)[1])
+  const layoutOf = w => {
+    const gridW = Math.min(w, 9 * 150 + 8 * gap - 1)
+    const minTrack = Math.min(150, (gridW - 2 * gap - 1) / 3)
+    const cols = Math.max(1, Math.floor((gridW + gap) / (minTrack + gap)))
+    const card = Math.min((gridW - gap * (cols - 1)) / cols, 180)
+    return { cols, card: Math.round(card * 10) / 10 }
+  }
+  assert.deepEqual(layoutOf(320), { cols: 3, card: 101.3 })
+  assert.deepEqual(layoutOf(360), { cols: 3, card: 114.7 })
+  assert.deepEqual(layoutOf(600), { cols: 3, card: 180 })
+  assert.deepEqual(layoutOf(800), { cols: 5, card: 153.6 })
+  assert.deepEqual(layoutOf(1000), { cols: 6, card: 160 })
+  assert.deepEqual(layoutOf(1200), { cols: 7, card: 164.6 })
+  assert.deepEqual(layoutOf(1280), { cols: 8, card: 153 })
+  assert.deepEqual(layoutOf(2400), { cols: 8, card: 169.6 })
+  for (let w = 300; w <= 2400; w += 7) {
+    const { cols, card } = layoutOf(w)
+    assert.ok(cols >= 3 && cols <= 8, `寬 ${w} 欄數 ${cols}`)
+    assert.ok(card <= 180, `寬 ${w} 格寬 ${card}`)
+    if (w >= 466) assert.ok(card >= 150, `寬 ${w} 格寬 ${card}`)
+  }
   for (const [layout, cls] of [['stack', 'is-stack'], ['split', 'is-split']]) {
     const m = mountWall({ layout })
     try { assert.ok(m.find('.asn-qwall').classList.contains(cls)) } finally { m.unmount() }
@@ -212,7 +284,7 @@ test('#5690 按格升起抽屜：標題、帳號名與剩餘百分比、夥伴�
     assert.equal(m.find('.asn-qd-who .asn-qd-account', m.document.body).textContent, 'ne762fec')
     assert.equal(m.find('.asn-qd-remain', m.document.body).textContent, '剩餘 18%')
     const rows = [...m.findAll('.asn-qd-partner', m.document.body)].map(b => `${b.querySelector('.asn-qd-name').textContent}|${b.querySelector('.asn-qd-device').textContent}`)
-    assert.deepEqual(rows, ['asn西川|在「工作機」', 'asn雯|在「工作機」', 'asn悠|在「30家用」'])
+    assert.deepEqual(rows, ['asn西川|（工作機）', 'asn雯|（工作機）', 'asn悠|（30家用）'])
   } finally { m.unmount() }
 })
 

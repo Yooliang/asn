@@ -58,7 +58,7 @@ export const AsnProfilePanel = {
       </button>
     </div>
     <div class="m-card m-form">
-      <label>我的名字<input class="set-input" v-model="nameModel" maxlength="40" :disabled="locked" enterkeyhint="done" @change="$emit('commit-name')" @keydown.enter="$event.target.blur()"><small class="m-fine">{{ locked ? WEB_LOCK_TEXT.name : '帳號的名字，所有設備共用，改了每台設備都會跟著變。' }}</small></label>
+      <label>我的名字<input class="set-input" v-model="nameModel" maxlength="40" enterkeyhint="done" @change="$emit('commit-name')" @keydown.enter="$event.target.blur()"><small class="m-fine">帳號的名字，所有設備共用，改了每台設備都會跟著變。</small></label>
       <p class="m-err" v-if="nameErr" role="alert">{{ nameErr }}</p>
       <p class="m-acct">{{ accountText }}</p>
       <asn-note v-for="n in accountNotes" :key="n">{{ n }}</asn-note>
@@ -71,7 +71,7 @@ export const AsnProfilePanel = {
     <div v-if="nowPlayingRow" class="asn-notify-card is-stack">
       <asn-setting-section>
         <asn-setting-row :label="NOW_PLAYING_TEXT.label" :help="locked ? WEB_LOCK_TEXT.nowPlaying : NOW_PLAYING_TEXT.note">
-          <asn-toggle :model-value="nowPlaying" :label="NOW_PLAYING_TEXT.label" :disabled="locked" @change="v => $emit('now-playing', v)"></asn-toggle>
+          <asn-toggle :model-value="nowPlaying" :aria-label="NOW_PLAYING_TEXT.label" :disabled="locked" @change="v => $emit('now-playing', v)"></asn-toggle>
         </asn-setting-row>
       </asn-setting-section>
     </div>
