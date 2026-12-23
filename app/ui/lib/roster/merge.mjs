@@ -17,6 +17,16 @@ export function normalizeSize(raw, mode) {
 }
 
 export const LIST_PANE_W = 300
+export const LIST_PANE_MIN_W = 260
+export const LIST_PANE_MAX_W = 480
+export const CHAT_MIN_W = 360
+// 合併模式列表寬度（#6316）：夾在 260～480，且右側對話不得窄於 360（shellW 給得出時最大值跟著縮）；壞值回預設 300
+export function clampListPaneW(w, shellW) {
+  if (!Number.isFinite(w)) return LIST_PANE_W
+  const max = Number.isFinite(shellW) && shellW > 0 ? Math.min(LIST_PANE_MAX_W, shellW - CHAT_MIN_W - PANE_GAP) : LIST_PANE_MAX_W
+  return Math.round(Math.min(Math.max(w, LIST_PANE_MIN_W), Math.max(LIST_PANE_MIN_W, max)))
+}
+export const normalizeListPaneW = raw => clampListPaneW(typeof raw === 'string' ? Number(raw) : raw)
 export const PANE_GAP = 6
 export const SIDE_FOLDED_W = 20
 export const SIDE_OPEN_W = 128

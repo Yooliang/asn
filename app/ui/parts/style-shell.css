@@ -107,7 +107,10 @@ html.toast-page,html.toast-page body{background:transparent}
 /* ---------- 整合模式：左邊名單、右邊對話區（上方一排對話分頁，選中的分頁跟對話區連成一片） ---------- */
 .shell{flex:1;min-height:0;display:flex;gap:6px}
 .shell > .list-pane{min-width:0}
-.shell.merged > .list-pane{flex:none;width:300px}
+.shell.merged > .list-pane{flex:none;width:var(--list-pane-w,300px)}
+.list-pane-drag{display:none;flex:none;width:6px;margin:0 -6px;cursor:col-resize;touch-action:none;z-index:3}
+.shell.merged:not(.only-list):not(.only-chat):not(.narrow-frame) > .list-pane-drag{display:block}
+.list-pane-drag:focus-visible{outline-width:2px;outline-style:solid;outline-offset:-2px}
 .shell.only-list > .chat-area,.shell.only-chat > .chat-area{display:flex;position:absolute;left:0;right:0;top:32px;bottom:0}
 .shell.only-list > .chat-area{visibility:hidden}
 .shell.only-chat > .chat-area{visibility:visible}
