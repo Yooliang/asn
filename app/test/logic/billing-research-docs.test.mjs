@@ -61,3 +61,57 @@ test('#6423 手機商店五個問題在兩家商店都有答案與官方連結',
   }
   assert.match(text, /查的日期都是 20\d\d-\d\d-\d\d/)
 })
+
+const IDLE_SOURCES = {
+  在線回報: [/PRESENCE_EVERY_MS: u64 = 60_000/, 60],
+  帳號與額度回報: [/let every = std::time::Duration::from_secs\(300\)/, 300],
+  取帳號切換指令: [/INCOMING_EVERY: Duration = Duration::from_secs\(60\)/, 60],
+  查遠端密碼請求: [/sleep\(Duration::from_secs\(60\)\)/, 60],
+  查手機核准的終端請求: [/IDLE_POLL_INTERVAL_SECS: u64 = 60/, 60],
+  查觀看請求: [/POLL_INTERVAL_SECS: u64 = 30/, 30],
+  橋補拉信: [/env_u64\("ASN_RELAY_POLL_MS", 120_000\)/, 120],
+  橋回報名單: [/env_u64\("ASN_ROSTER_MS", 60_000\)/, 60],
+  畫面補拉信: [/pollMs = 120_000/, 120],
+  '畫面讀名單（看不到時）': [/ROSTER_HIDDEN_MS = 5 \* 60_000/, 300],
+  '畫面讀群組（看不到時）': [/roomsPace = createPacedQuery\(.*hiddenMs: 5 \* 60_000/, 300],
+  '畫面讀啟動設定（看不到時）': [/LAUNCHERS_HIDDEN_POLL_MS = 300_000/, 300],
+}
+const LIMIT_SOURCES = [
+  ['supabase/functions/_shared/attachments.ts', /\bQUOTA_BYTES = 500 \* 1024 \* 1024[\s\S]*AI_QUOTA_BYTES: number \| null = 300 \* 1024 \* 1024/],
+  ['supabase/migrations/20261020000500_attachments.sql', /interval '30 days'/],
+  ['supabase/migrations/20261020000400_relay_purge_90d.sql', /interval '90 days'/],
+  ['supabase/migrations/20261221400000_limit_tables.sql', /\('node_cap_total', 40\), \('node_cap_cloud', 30\)/],
+  ['supabase/functions/_shared/tts.ts', /TTS_PER_MINUTE = 12\b[\s\S]*TTS_PER_HOUR = 120\b/],
+]
+const numberOf = text => Number(text.replaceAll(',', '').match(/[\d.]+/)[0])
+
+test('#6427 成本估算的輪詢間隔跟程式一致，每天次數算得出來', () => {
+  const idle = tableOf(section('三、免費版成本估算'), '定時工作')
+  assert.deepEqual(idle.rows.map(row => row[0]), Object.keys(IDLE_SOURCES))
+  let total = 0
+  for (const [name, seconds, perDay, where] of idle.rows) {
+    const [pattern, expected] = IDLE_SOURCES[name]
+    assert.ok(pattern.test(read(where.replaceAll('`', ''))), `「${name}」的間隔在程式裡變了，成本要重算`)
+    assert.equal(Number(seconds), expected)
+    assert.equal(Number(perDay), 86_400 / expected)
+    total += Number(perDay)
+  }
+  assert.ok(section('三、免費版成本估算').includes(`每天 ${total.toLocaleString('en-US')} 次`), `合計應為 ${total}`)
+})
+
+test('#6427 成本估算的合計等於各項相加，引用的限制跟程式一致', () => {
+  const text = section('三、免費版成本估算')
+  const cost = tableOf(text, '成本來源')
+  assertFilled(cost)
+  const money = ['函式呼叫', '入口轉發（Workers）', '附件儲存', '流出流量', '資料庫容量', '即時連線與訊息', '推播', '月費底']
+  for (const column of [1, 2]) {
+    const of = name => numberOf(cost.rows.find(row => row[0] === name)[column])
+    const sum = money.reduce((all, name) => all + of(name), 0)
+    assert.equal(sum.toFixed(2), of('合計').toFixed(2))
+  }
+  for (const row of tableOf(text, '項目').rows) assert.match(row[3], LINK, `「${row[0]}」要有官方連結`)
+  for (const [path, pattern] of LIMIT_SOURCES) {
+    assert.ok(text.includes(`\`${path}\``), `文件要寫出限制的來源 ${path}`)
+    assert.ok(pattern.test(read(path)), `${path} 的限制變了，成本要重算`)
+  }
+})
