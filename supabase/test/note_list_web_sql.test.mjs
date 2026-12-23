@@ -61,7 +61,8 @@ async function world(sql) {
     p_invitee: null, p_perm: null, p_ai_note: '客戶', p_consent_version: null,
   })
   assert.ok((await rpc('asn_relay_group_invite_accept', { p_user: U2, p_node: Q2, p_code_hash: hash('n1') })).room_id)
-  const join = (member, by, label, note = null, perm = null) => db.query("insert into relay.room_members(room_id, member, role, joined_via, invited_by, display_name, ai_note, perm) values ($1, $2, 'member', 'manual', $3, $4, $5, $6)", [g.id, member, by, label, note, perm])
+  let order = 0
+  const join = (member, by, label, note = null, perm = null) => db.query("insert into relay.room_members(room_id, member, role, joined_via, invited_by, display_name, ai_note, perm, joined_at) values ($1, $2, 'member', 'manual', $3, $4, $5, $6, now() + make_interval(secs => $7))", [g.id, member, by, label, note, perm, ++order])
   await join(`~u:${U3}`, U2, '同事', '老同事', 'view')
   await join(`~u:${U6}`, U2, '沒有帳號空間的人', '私下備註', 'view')
   await join(`~u:${U5}`, U1, '網頁訪客', '網頁上認識')
