@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import { mountComponent } from '../helpers/render.mjs'
 import { createPointerSort, SORT_START_PX } from '../../ui/lib/core/pointer-sort.mjs'
 import { chatTabSortOptions, deviceTabSortOptions } from '../../ui/lib/roster/tab-sort.mjs'
+import { createRowPress } from '../../ui/lib/roster/row-press.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -357,7 +358,44 @@ test('接線：list.html 的對話分頁與設備頁籤沒有任何 HTML5 拖放
   assert.match(html, /@click\.capture="tabSort\.swallowClick\(\$event\)" @pointerdown="tabSort\.down\(t\.id, \$event\)" @pointermove="tabSort\.move\(\$event\)" @pointerup="tabSort\.up\(\$event\)" @pointercancel="tabSort\.cancel\(\)"/)
   assert.match(html, /@click\.capture="deviceSort\.swallowClick\(\$event\)" @pointerdown="deviceSort\.down\(d\.key, \$event\)" @pointermove="deviceSort\.move\(\$event\)" @pointerup="deviceSort\.up\(\$event\)" @pointercancel="deviceSort\.cancel\(\)"/)
   const voice = read('../../ui/pages/list/use-devices-voice.mjs')
-  assert.match(voice, /createPointerSort\(chatTabSortOptions\(\{ drag: tabDrop, ui \}\)\)/)
+  assert.match(voice, /createPointerSort\(chatTabSortOptions\(\{ drag: tabDrop, ui, onStart: \(\) => headTabPress\.up\(\) \}\)\)/)
   assert.match(voice, /createPointerSort\(deviceTabSortOptions\(/)
+  assert.match(voice, /onStart: \(\) => headTabPress\.up\(\),\n {4}\}\)\)/)
   assert.doesNotMatch(voice, /dataTransfer/)
+})
+
+test('#6190 觸控筆拖過排序門檻但沒超過長按取消距離，停住也不跳長按選單', () => {
+  const fakeTimers = () => {
+    let now = 0
+    let pending = null
+    return {
+      now: () => now,
+      setTimer: (f, t) => { pending = { f, at: now + t }; return 1 },
+      clearTimer: () => { pending = null },
+      advance: ms => {
+        now += ms
+        if (pending && now >= pending.at) { const { f } = pending; pending = null; f() }
+      },
+    }
+  }
+  const pen = (clientX, clientY) => ({ button: 0, pointerType: 'pen', pointerId: 1, clientX, clientY, currentTarget: {} })
+  const run = movePx => {
+    const clk = fakeTimers()
+    const hits = []
+    const press = createRowPress({ ...clk, onLong: t => hits.push(t) })
+    const drag = { key: '', over: '', after: false }
+    const ui = { tabs: ['a', 'b'], pinnedChat: [] }
+    const sort = createPointerSort(chatTabSortOptions({ drag, ui, onStart: () => press.up() }))
+    press.down({ tab: 'a' }, pen(100, 10))
+    sort.down('a', pen(100, 10))
+    press.move(pen(100 + movePx, 10))
+    sort.move(pen(100 + movePx, 10))
+    clk.advance(600)
+    return { hits, drag }
+  }
+  const held = run(SORT_START_PX - 2)
+  assert.deepEqual(held.hits, [{ tab: 'a' }], '沒開始拖時長按照常跳選單')
+  const dragged = run(SORT_START_PX + 2)
+  assert.equal(dragged.drag.key, 'a', '已開始拖')
+  assert.deepEqual(dragged.hits, [], '開始拖就取消長按計時，停住超過半秒也不跳選單')
 })
