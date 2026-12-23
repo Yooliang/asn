@@ -61,7 +61,6 @@ const ERROR_TEXT: Record<string, string> = {
   no_host: "這個群組找不到主持人",
   not_host: "只有建立群組的人可以改名",
   not_host_remove: "只有主持人可以把人移出群組",
-  not_host_perm: "只有主持人可以改成員的權限",
   not_inviter: "只有邀請這位的人可以改他的身分備註",
   line_invite_off: "邀請 LINE 用戶還沒開放",
   perm_over_max: "這個權限還沒開放，目前只能給「只看」",
@@ -75,7 +74,7 @@ const STATUS: Record<string, number> = {
   unauthorized: 401, forbidden: 403, not_member: 403, view_only: 403, not_found: 404, invalid_invite: 404,
   invite_used: 410, invite_expired: 410, invite_revoked: 410, expired: 410,
   id_taken: 409, room_limit: 409, member_limit: 409, already_member: 409, no_account: 409, host_must_transfer: 409,
-  already_decided: 409, no_host: 409, not_host: 403, not_host_remove: 403, not_host_perm: 403, not_inviter: 403, rate_limited: 429, internal: 500,
+  already_decided: 409, no_host: 409, not_host: 403, not_host_remove: 403, not_inviter: 403, rate_limited: 429, internal: 500,
   line_invite_off: 409, perm_over_max: 403, perm_web_denied: 403, consent_required: 400, cards_over_max: 409,
 };
 export const groupFail = (code: string): Reply => ({ status: STATUS[code] ?? 400, body: { error: code, detail: groupErrorText(code) } });
@@ -326,20 +325,10 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
     case "group_member_update": {
       const r = room(b.room);
       const m = typeof b.member === "string" ? /^x:(.+)$/.exec(b.member) : null;
-      if (!r || !m || !UUID.test(m[1])) return groupFail("bad_request");
-      const noteSet = b.ai_note !== undefined;
-      const hasPerm = b.perm !== undefined && b.perm !== null;
-      if (!noteSet && !hasPerm) return groupFail("bad_request");
-      if (b.consent !== undefined && typeof b.consent !== "boolean") return groupFail("bad_request");
-      const consent = b.consent === true;
+      if (!r || !m || !UUID.test(m[1]) || b.ai_note === undefined || b.perm !== undefined || b.consent !== undefined) return groupFail("bad_request");
       const note = cleanAiNote(b.ai_note);
       if (note === false) return groupFail("bad_request");
-      const permErr = hasPerm ? memberPermCheck(b.perm, { web: deps.web === true, consent }) : null;
-      if (permErr) return groupFail(permErr);
-      return await run("asn_relay_group_member_update", {
-        ...base, p_room: r, p_ref: m[1], p_perm: hasPerm ? b.perm : null, p_note_set: noteSet, p_ai_note: noteSet ? note : null,
-        p_consent_version: consent ? CONSENT_VERSION : null,
-      });
+      return await run("asn_relay_group_member_update", { ...base, p_room: r, p_ref: m[1], p_ai_note: note });
     }
     case "group_ai_remove": {
       const r = room(b.room);

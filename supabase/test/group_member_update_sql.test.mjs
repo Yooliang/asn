@@ -6,12 +6,12 @@ import { SUPABASE_STUBS, migrationFiles, readMigration, runnable } from '../tool
 
 closeAtEnd()
 const F = '20261223210000_group_member_update.sql'
-const SIG = 'public.asn_relay_group_member_update(uuid, text, text, uuid, text, boolean, text, text)'
+const SIG = 'public.asn_relay_group_member_update(uuid, text, text, uuid, text)'
 const mig = readMigration(F)
 const down = readMigration(`../rollback/${F.replace('.sql', '_down.sql')}`)
 const files = migrationFiles()
 
-test('#4403 靜態：新增調整成員的資料庫函式，只給後台呼叫；回復檔把它拿掉', () => {
+test('#4403 靜態：新增改身分備註的資料庫函式，只給後台呼叫；回復檔把它拿掉；不再改權限', () => {
   assert.equal(files.filter(f => f.startsWith(F.slice(0, 14))).length, 1)
   assert.equal(files.filter(f => f < F && /asn_relay_group_member_update/.test(readMigration(f))).length, 0)
   assert.ok(mig.includes(`revoke all on function ${SIG} from public, anon, authenticated;`))
@@ -19,8 +19,8 @@ test('#4403 靜態：新增調整成員的資料庫函式，只給後台呼叫�
   assert.ok(down.includes(`drop function if exists ${SIG};`))
   for (const sql of [mig, down]) { assert.match(sql, /^begin;$/m); assert.match(sql, /^commit;$/m); assert.doesNotMatch(sql, /--/) }
   const body = mig.slice(mig.indexOf('$function$'))
-  assert.ok(body.indexOf("'not_host_perm'") < body.indexOf('update relay.room_members'), '權限檢查在任何寫入之前')
   assert.ok(body.indexOf("'not_inviter'") < body.indexOf('update relay.room_members'), '備註檢查在任何寫入之前')
+  assert.doesNotMatch(body, /perm|consent/, '改權限與同意那段已拿掉')
 })
 
 const PGlite = await fastPGlite()
@@ -63,7 +63,7 @@ async function world(apply = mig) {
   const ref = async member => (await db.query('select member_ref from relay.room_members where room_id = $1 and member = $2', [room, member])).rows[0].member_ref
   const row = async member => (await db.query('select perm, ai_note, consent_by::text consent_by, consent_version from relay.room_members where room_id = $1 and member = $2', [room, member])).rows[0]
   const update = async (user, node, member, args) => rpc('asn_relay_group_member_update', {
-    p_user: user, p_node: node, p_room: room, p_ref: await ref(member), p_perm: null, p_note_set: false, p_ai_note: null, p_consent_version: null, ...args,
+    p_user: user, p_node: node, p_room: room, p_ref: await ref(member), p_ai_note: null, ...args,
   })
   const post = body => rpc('asn_relay_room_post', { p_node: P2, p_agent: null, p_room: room, p_body: body, p_mentions: [], p_owner: false, p_signed_user: U2 })
   const aiSees = async body => (await rpc('asn_relay_room_read', { p_node: W1, p_agent: 'p01', p_room: room, p_since: 0, p_limit: 50, p_owner: false, p_tail: false, p_mark: false }))
@@ -73,53 +73,46 @@ async function world(apply = mig) {
 
 const C2 = `~u:${U2}`, C3 = `~u:${U3}`
 
-test('#4403 主持人往下調：立刻生效，AI 下一次讀到的級別就是新的', { skip }, async () => {
+test('#4403 邀請人改身分備註：立刻生效，回傳不帶備註，AI 下一次讀到新的', { skip }, async () => {
   const w = await world()
   assert.ok((await w.post('幫我看報價')).seq)
-  assert.equal((await w.aiSees('幫我看報價')).from_perm, 'ask')
-  const r = await w.update(U1, PHN, C2, { p_perm: 'view' })
-  assert.deepEqual(r, { ok: true, perm: 'view', ai_note: '案主' })
-  assert.equal((await w.aiSees('幫我看報價')).from_perm, 'view')
+  assert.deepEqual(await w.update(U1, PHN, C2, { p_ai_note: '案主公司' }), { ok: true })
+  assert.deepEqual(await w.row(C2), { perm: 'ask', ai_note: '案主公司', consent_by: U1, consent_version: '2993-v9' }, '權限與同意紀錄都沒動')
+  assert.equal((await w.aiSees('幫我看報價')).from_note, '案主公司')
+  assert.deepEqual(await w.update(U1, PHN, C2, { p_ai_note: null }), { ok: true })
+  assert.equal((await w.row(C2)).ai_note, null, '邀請人可以清掉備註')
 })
 
-test('#4403 往上調要重新同意：沒同意被拒，同意後記下是誰、哪一版', { skip }, async () => {
+test('#4403 改身分備註只有邀請這位的人：別的成員、不是邀請人的主持人都被拒，回傳不含備註，備註沒動', { skip }, async () => {
   const w = await world()
-  await w.update(U1, PHN, C2, { p_perm: 'view' })
-  assert.deepEqual(await w.update(U1, PHN, C2, { p_perm: 'ask' }), { error: 'consent_required' })
-  assert.equal((await w.row(C2)).perm, 'view')
-  assert.equal((await w.update(U1, PHN, C2, { p_perm: 'do', p_consent_version: '2993-v9' })).perm, 'do')
-  assert.deepEqual(await w.row(C2), { perm: 'do', ai_note: '案主', consent_by: U1, consent_version: '2993-v9' })
-  assert.deepEqual(await w.update(U1, PHN, C3, { p_perm: 'ask' }), { error: 'consent_required' }, '沒有級別的舊成員調到只看以上也要同意')
-  assert.equal((await w.update(U1, PHN, C3, { p_perm: 'view' })).perm, 'view')
-})
-
-test('#4403 改權限只有主持人；改身分備註只有邀請這位的人，主持人也不行；檢查在寫入之前', { skip }, async () => {
-  const w = await world()
-  assert.deepEqual(await w.update(U3, P3, C2, { p_perm: 'view' }), { error: 'not_host_perm' })
-  assert.deepEqual(await w.update(U3, P3, C2, { p_note_set: true, p_ai_note: '別人改的' }), { error: 'not_inviter' })
-  assert.equal((await w.update(U1, PHN, C2, { p_note_set: true, p_ai_note: '案主公司' })).ai_note, '案主公司')
+  assert.deepEqual(await w.update(U3, P3, C2, { p_ai_note: '別人改的' }), { error: 'not_inviter' })
   await w.db.query('update relay.room_members set invited_by = $2 where room_id = $1 and member = $3', [w.room, U3, C2])
-  assert.deepEqual(await w.update(U1, PHN, C2, { p_perm: 'view', p_note_set: true, p_ai_note: '主持人改的' }), { error: 'not_inviter' })
-  assert.deepEqual(await w.row(C2), { perm: 'ask', ai_note: '案主公司', consent_by: U1, consent_version: '2993-v9' }, '被拒時權限也沒動')
-  assert.equal((await w.update(U3, P3, C2, { p_note_set: true, p_ai_note: null })).ai_note, null, '邀請人可以清掉備註')
+  const r = await w.update(U1, PHN, C2, { p_ai_note: '主持人改的' })
+  assert.deepEqual(r, { error: 'not_inviter' })
+  assert.ok(!('ai_note' in r), '主持人不是邀請人時，回傳不含備註')
+  assert.equal((await w.row(C2)).ai_note, '案主')
+  assert.deepEqual(await w.update(U3, P3, C2, { p_ai_note: '同事改的' }), { ok: true })
+  assert.equal((await w.row(C2)).ai_note, '同事改的')
 })
 
-test('#4403 只調真人：自己、AI、已離開的人、格式不對都不動', { skip }, async () => {
+test('#4403 只改真人：自己、AI、已離開的人、格式不對都不動', { skip }, async () => {
   const w = await world()
-  assert.deepEqual(await w.update(U1, PHN, `~u:${U1}`, { p_perm: 'view' }), { error: 'bad_request' })
-  assert.deepEqual(await w.update(U1, PHN, `${W1}~p01`, { p_perm: 'view' }), { error: 'bad_request' })
-  assert.deepEqual(await w.update(U1, PHN, C2, {}), { error: 'bad_request' })
-  assert.deepEqual(await w.update(U1, PHN, C2, { p_perm: 'boss' }), { error: 'bad_request' })
-  assert.deepEqual(await w.update(U1, PHN, C2, { p_note_set: true, p_ai_note: '甲'.repeat(51) }), { error: 'bad_request' })
-  assert.deepEqual(await w.update(U1, PHN, C2, { p_ai_note: '沒說要改' }), { error: 'bad_request' })
-  assert.deepEqual(await w.update(U1, P2, C2, { p_perm: 'view' }), { error: 'forbidden' })
+  assert.deepEqual(await w.update(U1, PHN, `~u:${U1}`, { p_ai_note: '自己' }), { error: 'bad_request' })
+  assert.deepEqual(await w.update(U1, PHN, `${W1}~p01`, { p_ai_note: 'AI' }), { error: 'bad_request' })
+  assert.deepEqual(await w.update(U1, PHN, C2, { p_ai_note: '甲'.repeat(51) }), { error: 'bad_request' })
+  assert.deepEqual(await w.update(U1, PHN, C2, { p_ai_note: '' }), { error: 'bad_request' })
+  assert.deepEqual(await w.update(U1, PHN, C2, { p_ai_note: '換\n行' }), { error: 'bad_request' })
+  assert.deepEqual(await w.update(U1, P2, C2, { p_ai_note: '別人的節點' }), { error: 'forbidden' })
+  await w.db.query('update relay.room_members set invited_by = $2 where room_id = $1 and member = $3', [w.room, U1, C3])
   assert.equal((await w.rpc('asn_relay_group_leave', { p_user: U3, p_node: P3, p_room: w.room })).ok, true)
-  assert.deepEqual(await w.update(U1, PHN, C3, { p_perm: 'view' }), { error: 'not_found' })
+  assert.deepEqual(await w.update(U1, PHN, C3, { p_ai_note: '已離開' }), { error: 'not_found' })
+  assert.equal((await w.row(C2)).ai_note, '案主')
 })
 
-test('#4403 還原驗證：拿掉主持人檢查，別人就能改權限（守門會紅）', { skip }, async () => {
-  const loose = mig.replace("  if p_perm is not null and relay.room_host(p_room) is distinct from p_user then return jsonb_build_object('error', 'not_host_perm'); end if;\n", '')
+test('#4403 還原驗證：拿掉邀請人檢查，別人就能改備註（守門會紅）', { skip }, async () => {
+  const loose = mig.replace("  if m.invited_by is distinct from p_user then return jsonb_build_object('error', 'not_inviter'); end if;\n", '')
   assert.notEqual(loose, mig)
   const w = await world(loose)
-  assert.equal((await w.update(U3, P3, C2, { p_perm: 'view' })).perm, 'view')
+  assert.deepEqual(await w.update(U3, P3, C2, { p_ai_note: '別人改的' }), { ok: true })
+  assert.equal((await w.row(C2)).ai_note, '別人改的')
 })
