@@ -154,3 +154,30 @@
 | 實際使用方式 | 每人平均幾台設備、一天開幾小時。每日入口請求量已有現成檢查（`.github/workflows/asn-relay-usage-daily.yml`），由有權限的人對照，這裡不寫數字 |
 
 目前程式裡的限制：附件每台設備 500 MB、其中 AI 300 MB（`supabase/functions/_shared/attachments.ts`），附件 30 天（`supabase/migrations/20261020000500_attachments.sql`），訊息 90 天（`supabase/migrations/20261020000400_relay_purge_90d.sql`），設備 40 台、其中雲端代理 30（`supabase/migrations/20261221400000_limit_tables.sql`），念出每分鐘 12 次、每小時 120 次（`supabase/functions/_shared/tts.ts`）。
+
+## 四、市場價格（#6431）
+
+只並排，不下「該訂多少」的結論。價格都取自官方價目頁，原幣別照寫、沒有換算。沒寫「年繳」的是月繳價。
+
+| 產品 | 性質 | 免費版給到哪 | 付費級距與每人每月價格 | 依什麼計 | 新台幣定價 | 官方連結 | 查的日期 |
+|---|---|---|---|---|---|---|---|
+| Slack | 團隊通訊 | 訊息保留 90 天、最多 10 個應用程式、只能一對一語音與跨公司對話 | Pro 8.75 美元（年繳 7.25）；Business+ 18 美元（年繳 15）；Enterprise+ 洽業務 | 人數 | 價目頁只有美元 | [價目](https://slack.com/pricing) | 2026-12-23 |
+| Microsoft Teams | 團隊通訊 | 有免費版，內容未確認 | Teams 基本版 130 元；Microsoft 365 商務基本版 225 元（都是年繳、未稅新台幣） | 人數 | 有 | [台灣價目](https://www.microsoft.com/zh-tw/microsoft-teams/compare-microsoft-teams-business-options-b) | 2026-12-23 |
+| LINE WORKS | 團隊通訊 | 30 人、共用空間 5 GB、稽核紀錄 2 週 | スタンダード 540 日圓（年繳 450）；アドバンスト 960 日圓（年繳 800），都未稅。聊天保存最長 10 年是另外加購，360 日圓（年繳 300） | 人數，保存年限另計 | 未確認，查到的是日本價目 | [日本價目](https://line-works.com/line-works/pricing/) | 2026-12-23 |
+| Notion | 文件協作加 AI 助理 | 單檔 5 MB、頁面歷史 7 天、AI 只有試用額度 | Plus 10 美元；Business 20 美元，含每人每月固定的 AI 點數；Enterprise 洽業務 | 人數，AI 點數可加購 | 價目頁只有美元 | [價目](https://www.notion.com/pricing) | 2026-12-23 |
+| Warp | 終端機加 AI 代理 | 10 個座位，AI 用多少付多少 | Build 20 美元；Business 每人 50 美元；Max 200 美元。頁面另列一組較低的 18、45、180 美元，沒標明是年繳 | 個人月費或人數，再加 AI 用量 | 價目頁只有美元 | [價目](https://www.warp.dev/pricing) | 2026-12-23 |
+| Omnara | 代理管理平台 | 平台不收費；自備模型金鑰與機器不收費，也可以自己架 | 用它代付的模型與機器時照用量，另加 5% 服務費；企業支援另計 | 用量 | 首頁沒有 | [官網](https://www.omnara.com/) | 2026-12-23 |
+| Tailscale | 遠端連自己的設備 | 6 人、個人設備數不限 | Standard 8 美元；Premium 18 美元；Enterprise 洽業務 | 人數 | 價目頁只有美元 | [價目](https://tailscale.com/pricing) | 2026-12-23 |
+| RustDesk | 遠端操作設備 | 開源版免費 | Individual 每月 11.88 美元（1 人、20 台設備）；Basic 23.88 美元（10 人、100 台）；加人每人 1.2 美元、加設備每台 0.12 美元。都是年繳 | 整組月費，內含人數與設備數 | 價目頁只有美元 | [價目](https://rustdesk.com/pricing) | 2026-12-23 |
+| ASN 母單草案 | 團隊通訊加代理協作 | 自己的設備與夥伴、加好友聊天、小群組 | 專業版約 300 元；團隊版約 250 元（新台幣） | 專業版依帳號、團隊版依人數 | 草案，擁有者未核可 | [#2995](https://github.com/Yooliang/asn/issues/2995) | 2026-12-23 |
+
+### 跟「用上限分級」有關的寫法
+
+擁有者定的方向是用可調的上限來分（#6445），這幾家的做法可以對照：
+
+- 用訊息保留時間分：Slack 免費版 90 天、付費不限。ASN 現在也是 90 天。LINE WORKS 把長期保存做成另外加購。
+- 用設備數分：RustDesk 直接把設備數寫進級距，並可單獨加購。Tailscale 的免費版不限個人設備數，改用人數分。
+- 用容量分：Notion 用單檔大小與總空間，Microsoft Teams 基本版每人 10 GB，LINE WORKS 免費版 5 GB。
+- AI 費用：Warp 與 Omnara 都讓使用者用多少付多少；Omnara 在使用者自備金鑰時不收費，跟草案「不抽 AI 用量」相近。
+
+ASN 草案的團隊版是「多位管理員、交辦與審核紀錄、統一管理設備」，#6445 已寫這批功能這次不先做，團隊版留不留還沒決定，所以上表的 250 元只是照抄草案。

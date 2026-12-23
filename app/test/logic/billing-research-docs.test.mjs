@@ -115,3 +115,15 @@ test('#6427 成本估算的合計等於各項相加，引用的限制跟程式�
     assert.ok(pattern.test(read(path)), `${path} 的限制變了，成本要重算`)
   }
 })
+
+test('#6431 市場價格 5 到 8 個產品，每列有官方連結與日期，並排母單草案', () => {
+  const prices = tableOf(section('四、市場價格'), '產品')
+  assertFilled(prices)
+  const products = prices.rows.filter(row => !row[0].startsWith('ASN'))
+  assert.ok(products.length >= 5 && products.length <= 8, `現在有 ${products.length} 個產品`)
+  assert.equal(prices.rows.length - products.length, 1)
+  for (const row of prices.rows) {
+    assert.match(row.at(-2), LINK, `${row[0]} 要有官方連結`)
+    assert.match(row.at(-1), DATE, `${row[0]} 要有查的日期`)
+  }
+})
