@@ -12,6 +12,14 @@ export const SEED_MAX = 50
 export const GROUP_NAME_MAX = 60
 export const INVITE_NOTE = '一次性、24 小時內有效。'
 export const PRIVACY_NOTE = '群組內的人與他們的 AI 都看得到你在群組說的話。'
+export const CARD_EMPTY_TEXT = '執行卡用完了，請找這位 AI 的主人補卡。'
+export const MEMBER_REMOVE_TEXT = Object.freeze({
+  button: '移出',
+  confirm: name => `${name}和帶進來的 AI 會一起離開群組，群組裡會留一句「已移出群組」。之後要回來得重新邀請。`,
+  cancel: '先不要',
+  web: '請在手機或電腦上操作',
+  done: name => `已把${name}移出群組。`,
+})
 export const AI_NOTE_MAX = 50
 export const AI_NOTE_LABEL = '身分備註'
 export const AI_NOTE_PLACEHOLDER = '例如：這位是案主'
@@ -28,6 +36,7 @@ export const INVITE_DONE = '完成'
 export const inviteCopyFailed = what => `複製失敗，請長按${what}自己複製。`
 export const LIFF_INVITE_ORIGIN = 'https://liff.line.me/'
 export const LIFF_INVITE_PATH = '/i/'
+export const LIFF_ROOM_PATH = '/c/'
 export const LIFF_ID_RE = /^[0-9]{6,12}-[A-Za-z0-9]{6,12}$/
 export const INVITE_CODE_RE = /^[A-Za-z0-9_-]{16,64}$/
 export const INVITE_HOSTS = ['myasn.app', 'www.myasn.app', 'asnmessenger.web.app']
@@ -65,8 +74,11 @@ const ERR = {
   already_member: '你已經在這個群組裡了。',
   no_account: '請先登入 ASN 並建立帳號。',
   host_must_transfer: '你是主持人，群組裡還有其他真人，請先請他們離開或封存群組。',
+  not_host_remove: '只有主持人可以把人移出群組。',
   already_decided: '這個請求已經處理過了。',
   expired: '這個請求已過期。',
+  card_empty: CARD_EMPTY_TEXT,
+  ai_left: '這位 AI 已經離開群組了。',
   no_host: '這個群組找不到主持人。',
   not_host: '只有建立群組的人可以改名。',
   internal: '伺服器發生錯誤，晚點再試。',
@@ -289,15 +301,16 @@ export function createGroupApi(invoke) {
     invitePreview: code => act('group_invite_preview', { code }),
     inviteAccept: code => act('group_invite_accept', { code }),
     leave: room => act('group_leave', { room }),
+    removeMember: (room, member) => act('group_member_remove', { room, member }),
     rename: (room, name) => act('group_rename', { room, name }),
     aiAdd: (room, keys) => act('group_ai_add', { room, keys }),
     aiRemove: (room, key) => act('group_ai_remove', { room, key }),
     allowOthers: (room, key, allow) => act('group_allow_others', { room, key, allow }),
     confirmDecide: (room, id, approve) => act('group_confirm_decide', { room, id, approve }),
     confirmList: room => act('group_confirm_list', { room }),
+    cardSubmit: (room, id, submit) => act('group_card_submit', { room, id, submit: submit === true }),
   }
 }
-// ---------- 複製到剪貼簿（WebView 的剪貼簿 API 不一定能用，退回選取＋複製指令） ----------
 export async function copyText(text) {
   try {
     if (globalThis.navigator?.clipboard?.writeText) { await globalThis.navigator.clipboard.writeText(text); return }

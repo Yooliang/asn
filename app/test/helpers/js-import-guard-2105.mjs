@@ -448,6 +448,8 @@ export const boundNames = tokens => {
   }
   return bound
 }
+export const stripLineComments = text => text.replace(/(https?|ftp|file|blob|data):\/\//gi, '$1:\u0001\u0001').replace(/(^|[^\/:])\/\/[^\n\r\u2028\u2029]*/g, '$1')
+
 export const boundText = (source, pattern, exact) => { const at = lexJs(source).masked.search(pattern); return at >= 0 && source.slice(at).startsWith(exact) }
 
 export const makeImportViolations = (exactImports, bannedNames, ownDefs = {}) => source => {
@@ -463,7 +465,7 @@ export const makeImportViolations = (exactImports, bannedNames, ownDefs = {}) =>
   const ownTokenIdx = new Set(Object.keys(ownDefs).map(k => filteredTokens.findIndex(token => token.line === ownLineOf(k) && token.kind === 'name' && token.value === k)).filter(idx => idx >= 0))
   const secondBound = boundNames(filteredTokens.filter((_, idx) => !ownTokenIdx.has(idx)))
   let maskedNoOwn = masked
-  for (const k of Object.keys(ownDefs)) maskedNoOwn = maskedNoOwn.replace(ownDefs[k], '')
+  for (const k of Object.keys(ownDefs)) maskedNoOwn = maskedNoOwn.replace(lexJs(ownDefs[k]).masked, '')
   const reassigned = k => new RegExp('(?<![\\w$.])' + k + '\\s*(?:\\+\\+|--|(?:\\*\\*|&&|\\|\\||\\?\\?|[+\\-*/%&|^])?=(?![=>]))|(?<![\\w$.])(?:\\+\\+|--)\\s*' + k + '(?![\\w$])').test(maskedNoOwn)
   for (const name of bannedNames) {
     if (!bound.has(name)) continue
@@ -473,3 +475,4 @@ export const makeImportViolations = (exactImports, bannedNames, ownDefs = {}) =>
   }
   return violations
 }
+export const makeIsVendorPrep = vendorFiles => f => f.startsWith('vendor/') && vendorFiles.includes(f.slice(7))

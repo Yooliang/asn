@@ -254,6 +254,7 @@ export const nodeOrder = ref([])
 export const asnBadge = node => deviceAsn(asnMap.value[node])
 export const nodeFacts = ref({})
 export const nodeNames = ref({})
+export const nodeKinds = ref({})
 export const asnMap = ref({})
 export const asnLastMap = ref({})
 export const cloudStateMap = ref({})
@@ -272,6 +273,7 @@ export const sync = () => {
   asnMap.value = s.asn ?? {}; asnLastMap.value = s.asnLast ?? {}; cloudOnline.value = s.cloudOnline ?? []; cloudStateMap.value = s.cloudState ?? {}
   nodeNames.value = s.nodeNames ?? {}
   nodeFacts.value = s.nodeFacts ?? {}
+  nodeKinds.value = s.nodeKinds ?? {}
   conn.value = s.conn
   rosterReady.value = core.rosterLoaded === true
   rosterUnread.value = core.listFailed === true && core.rosterLoaded !== true
@@ -294,7 +296,7 @@ export const pushLog = id => {
   const wide = room ? hub.view(roomIdOf(id)) : core.viewOf(id)
   const l = room || id === NOTICE_ID ? wide : core.paneViewOf(id)
   logs[id] = l; wideLogs[id] = wide; emit('asn:log', { id, log: wide })
-  if (room) emit('asn:room', { id, cards: hub.st.cards[roomIdOf(id)] ?? [], note: hub.st.note })
+  if (room) emit('asn:room', { id, cards: hub.st.cards[roomIdOf(id)] ?? [], note: hub.st.note, cardView: hub.cardViewOf(roomIdOf(id)) })
 }
 if (!info.shot) startForegroundReread({ screen: pageScreen, relogin: reloginWatch, releases, loadReleases: refreshReleases, syncReads: () => core.syncReads(), readPoll: isPhone })
 const refillViewing = createViewingRefill({

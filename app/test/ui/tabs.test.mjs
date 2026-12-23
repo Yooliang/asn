@@ -3,7 +3,7 @@ import { groupsUnread } from '../../ui/lib/roster/tabs.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { AD_CONTACT_URL, ADS, AD_MS, AD_PAGE_MS, adImageSrc, adPageUrl, pickAds, DEVICE_TAB_MAX, FIXED_TABS, TOP_TABS, topOf, adClickable, goAd, normalizeTab, openAdWith, prevAd, adUrls, deviceItems, deviceTabs, groupHeading, moreUnread, nextAd, shortOf, statusNote } from '../../ui/lib/roster/tabs.mjs'
+import { AD_CONTACT_URL, ADS, railSlots, AD_MS, AD_PAGE_MS, adImageSrc, adPageUrl, pickAds, DEVICE_TAB_MAX, FIXED_TABS, TOP_TABS, topOf, adClickable, goAd, normalizeTab, openAdWith, prevAd, adUrls, deviceItems, deviceTabs, groupHeading, moreUnread, nextAd, shortOf, statusNote } from '../../ui/lib/roster/tabs.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
 import { styleCss } from '../helpers/ui-css.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
@@ -329,4 +329,56 @@ test('電腦版設定的「使用指引」列和手機用同一組字（GUIDE_EN
   assert.doesNotMatch(all, /左邊的「群組」|「群組」頁籤/, '群組頁籤已併進對話分頁')
   assert.match(all, /上方的「對話」分頁，最上面有「建立群組」「加入群組」/)
   assert.doesNotMatch(all, /「設定」頁可調通知/, '設定分類叫「提醒與聲音」')
+})
+
+test('#5966 railSlots：頁籤格數看左邊那列的可用高度，放得下全顯示、再矮也至少兩格（第一個頁籤加「更多」）', () => {
+  const rail = { padding: 12, tabHeight: 30, gap: 4 }
+  assert.equal(railSlots({ ...rail, height: 12 + 30 * 7 + 4 * 6 }), 7)
+  assert.equal(railSlots({ ...rail, height: 12 + 30 * 7 + 4 * 6 - 1 }), 6)
+  assert.equal(railSlots({ ...rail, height: 600 }), 17)
+  assert.equal(railSlots({ ...rail, height: 40 }), 2)
+  assert.equal(railSlots({ ...rail, height: 0 }), DEVICE_TAB_MAX)
+  assert.equal(railSlots({ ...rail, height: 500, tabHeight: 0 }), DEVICE_TAB_MAX)
+  assert.equal(railSlots(), DEVICE_TAB_MAX)
+})
+
+test('#5966 格數用在 deviceTabs：高度夠就 7 個全顯示，拉矮才收進「更多」，本機仍排第一', () => {
+  const nodes = ['n1', 'n2', 'n3', 'n4', 'n5', 'n6', 'n7']
+  const friends = nodes.map(n => F(n, `設備${n}`, `x-${n}`))
+  const rail = { padding: 12, tabHeight: 30, gap: 4 }
+  const tall = deviceTabs(friends, { selfNode: 'n7', nodeOrder: nodes, max: railSlots({ ...rail, height: 300 }) })
+  assert.equal(tall.visible.length, 7)
+  assert.equal(tall.more.length, 0)
+  const short = deviceTabs(friends, { selfNode: 'n7', nodeOrder: nodes, max: railSlots({ ...rail, height: 150 }) })
+  assert.deepEqual(short.visible.map(x => x.key), ['n7', 'n1', 'n2'])
+  assert.deepEqual(short.more.map(x => x.key), ['n3', 'n4', 'n5', 'n6'])
+  const tiny = deviceTabs(friends, { selfNode: 'n7', nodeOrder: nodes, max: railSlots({ ...rail, height: 10 }) })
+  assert.deepEqual(tiny.visible.map(x => x.key), ['n7'])
+  assert.equal(tiny.more.length, 6)
+})
+
+test('#5966 接線：名單用 railMax 當頁籤格數、左邊那列由 ResizeObserver 量高度、量的是 DOM 真值不寫死', () => {
+  const read = f => fs.readFileSync(new URL('../../ui/pages/list/' + f, import.meta.url), 'utf8')
+  assert.match(read('ads-terms.mjs'), /max: railMax\.value, hideEmptySelf: hidesOwnTab\(\) \}/)
+  const prefs = read('use-tabs-prefs.mjs')
+  assert.match(prefs, /new ResizeObserver\(measureRail\)/)
+  assert.match(prefs, /railSlots\(\{ height: el\.clientHeight/)
+  assert.match(prefs, /first\?\.offsetHeight/)
+  assert.match(read('list.html'), /<nav class="rail" ref="rail" /)
+})
+
+test('#5966 左邊頁籤的格子不被擠壓：.rtab 是 flex 項目、必須 flex:none，量到的單格高才是 CSS 規定的 30px，不是拉矮那一刻被擠扁的值', () => {
+  const css = fs.readFileSync(new URL('../../ui/parts/style-shell.css', import.meta.url), 'utf8')
+  const rule = css.match(/(?:^|\n)\.rtab\{([^}]*)\}/)?.[1] ?? ''
+  assert.match(rule, /(?:^|;)flex:none(?:;|$)/)
+  assert.match(rule, /(?:^|;)height:30px(?:;|$)/)
+})
+
+test('#5966 冒煙情境：左邊頁籤放不下時才有「更多」，8 台設備的情境視窗要矮到真的放不下（900×440）', async () => {
+  const { SCENARIOS } = await import('../smoke/smoke-scenarios.mjs')
+  const rail = { padding: 12, tabHeight: 30, gap: 4 }
+  const chrome = 235
+  const picked = SCENARIOS.filter(s => ['list-dev-more', 'list-dev-more-modern'].includes(s.name))
+  assert.equal(picked.length, 2)
+  for (const sc of picked) assert.ok(railSlots({ ...rail, height: sc.height - chrome }) < 8, `${sc.page} 高 ${sc.height} 放得下 8 台就沒有「更多」可測`)
 })
