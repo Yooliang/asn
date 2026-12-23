@@ -12,7 +12,8 @@ import { tmpDir } from '../app/test/helpers/tmp-dir.mjs'
 
 const PARTNER = 'ci-mate'
 const MARKER = 'ASN-CI-FAKE-CLAUDE-READY'
-const SECTION_TEXT = '允許我的其他設備替這台開新夥伴'
+export const SETTINGS_CAT = 'window'
+export const SECTION_TEXT = '電腦重開後自動接回夥伴'
 const DRIVER = 'http://127.0.0.1:4444'
 
 export const fakeClaudeScript = records => `#!/bin/sh
@@ -129,7 +130,7 @@ async function main() {
   fs.writeFileSync(path.join(bin, 'claude'), fakeClaudeScript(records), { mode: 0o755 })
   fs.writeFileSync(path.join(data, 'login_skipped'), '1')
   fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ window_name: 'H-ASN' }))
-  fs.writeFileSync(path.join(data, 'asn-me.json'), JSON.stringify(settingMe('window')))
+  fs.writeFileSync(path.join(data, 'asn-me.json'), JSON.stringify(settingMe(SETTINGS_CAT)))
 
   const relay = await startFakeRelay({ node: 'H', members: [{ id: 'H', name: '檢查用電腦', kind: 'claude', agents: [] }] })
   const env = {

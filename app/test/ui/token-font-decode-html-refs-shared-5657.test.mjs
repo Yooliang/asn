@@ -19,9 +19,9 @@ test('#5657 decodeHtmlRefs 共用出口：與四支守門原本地定義等價�
   assert.equal(decodeHtmlRefs('&#0;'), '\uFFFD')
 })
 
-test('#5657 已遷八支 font 守門走共用 decodeHtmlRefs、本地定義不再存在', () => {
-  const names = ['token-font-aero-2105', 'token-font-chat-media-2105', 'token-font-mobile-css-2105', 'token-font-mobile-page-2105', 'token-font-line-2105', 'token-font-style-base-2105', 'token-font-update-panel-2105', 'token-font-voice-screen-2105']
-  assert.equal(names.length, 8)
+test('#5657 已遷十五支 font 守門走共用 decodeHtmlRefs、本地定義不再存在', () => {
+  const names = ['token-font-aero-2105', 'token-font-chat-media-2105', 'token-font-mobile-css-2105', 'token-font-mobile-page-2105', 'token-font-line-2105', 'token-font-style-base-2105', 'token-font-update-panel-2105', 'token-font-voice-screen-2105', 'token-font-account-card-2105', 'token-font-launch-stage-2105', 'token-font-modern-2105', 'token-font-parts-2105', 'token-font-relogin-drawer-2105', 'token-font-shared-look-2105', 'token-font-skin-common-2105']
+  assert.equal(names.length, 15)
   assert.equal(new Set(names).size, names.length)
   for (const name of names) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
