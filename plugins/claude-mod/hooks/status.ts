@@ -17,6 +17,7 @@ export type StatusDoc = {
   turnId: string
   plugin: string
   model?: string
+  effort?: string
   context?: { used: number; limit: number; percent: number }
   ctxAt?: number
   control?: ControlResult
@@ -183,7 +184,7 @@ export function statusPath(home: string, sessionId: string): string {
 export function buildStatus(
   p: { sessionId: string; state: WinState; detail?: string; turnId?: string; version?: string },
   now: number,
-  extra: { model?: string; context?: ContextUsage; contextAt?: number; control?: ControlResult; segment?: SegmentResult; tasks?: TaskItem[]; prompt?: QuestionPrompt; waitingTool?: string } = {},
+  extra: { model?: string; effort?: string; context?: ContextUsage; contextAt?: number; control?: ControlResult; segment?: SegmentResult; tasks?: TaskItem[]; prompt?: QuestionPrompt; waitingTool?: string } = {},
 ): StatusDoc {
   return {
     sessionId: p.sessionId,
@@ -193,6 +194,7 @@ export function buildStatus(
     turnId: p.turnId ?? '',
     plugin: `asn@${p.version || 'unknown'}`,
     ...(extra.model ? { model: extra.model } : {}),
+    ...(extra.effort ? { effort: extra.effort } : {}),
     ...(extra.context ? { context: extra.context, ctxAt: extra.contextAt ?? now } : {}),
     ...(extra.control ? { control: extra.control } : {}),
     ...(extra.segment ? { segment: extra.segment } : {}),
@@ -293,6 +295,8 @@ export function beatDoc(doc: StatusDoc, at: number, context: ContextUsage | unde
   return { ...kept, at, ...(context ? { context, ctxAt: readAt } : {}) }
 }
 
+export const MAX_EFFORT = 32
+
 export function createStatus(clock: () => number = Date.now) {
   let version: string | undefined
   let chain: Promise<unknown> = Promise.resolve()
@@ -301,6 +305,7 @@ export function createStatus(clock: () => number = Date.now) {
   let ended: string | undefined
   let control: ControlResult | undefined
   let segment: SegmentResult | undefined
+  let effort: string | undefined
   let last: { state: WinState; detail: string; tasks?: TaskItem[]; prompt?: QuestionPrompt; waitingTool?: string } = { state: 'idle', detail: '' }
   let kept: { path: string; doc: StatusDoc } | undefined
 
@@ -320,7 +325,7 @@ export function createStatus(clock: () => number = Date.now) {
         const model = await Promise.resolve().then(() => io.model?.()).then(m => (typeof m === 'string' ? m : ''), () => '')
         const readAt = clock()
         const context = await Promise.resolve().then(() => io.usage?.()).then(contextOf, () => undefined)
-        const doc = buildStatus({ sessionId: sid, state, detail, turnId, version }, clock(), { model, context, contextAt: readAt, control, segment, tasks, prompt, waitingTool })
+        const doc = buildStatus({ sessionId: sid, state, detail, turnId, version }, clock(), { model, effort, context, contextAt: readAt, control, segment, tasks, prompt, waitingTool })
         const path = statusPath(home, sid)
         await io.write(path, JSON.stringify(doc))
         kept = { path, doc }
@@ -386,6 +391,7 @@ export function createStatus(clock: () => number = Date.now) {
       turnId = ''
       stop = undefined
       ended = undefined
+      effort = undefined
       void write(io, 'idle', '')
     },
     turnStart(io: Io, id: string): void {
@@ -394,7 +400,9 @@ export function createStatus(clock: () => number = Date.now) {
       ended = undefined
       void write(io, 'busy', '')
     },
-    stop(io: Io, e: StopInfo): void {
+    stop(io: Io, e: StopInfo & { effort?: unknown }): void {
+      const level = objOf(e.effort)?.level
+      if (typeof level === 'string' && level && level.length <= MAX_EFFORT) effort = level
       stop = { background_tasks: e.background_tasks, session_crons: e.session_crons, agents: e.agents }
       if (ended === 'answer') settle(io)
     },
