@@ -205,3 +205,15 @@ test('#6573 Muse 自己回報的忙閒與等使用者：busy 得 busy、away／w
   assert.equal(muse({ status: 'quota' }).state, 'unknown')
   assert.equal(muse({ status: 'busy' }).lastProgressAt, null)
 })
+
+test('#6556 沒有來源的離線條目算離線：夥伴代號合法、不在線就是 offline，在線或沒說仍是 unknown', () => {
+  for (const source of [undefined, null, '', 'frobnicate', '__proto__']) {
+    const off = partnerStateOf({ partnerId: P1, source, online: false }, NOW)
+    assert.deepEqual(off, { partnerId: P1, state: 'offline', source: null, engine: null, via: null, lastProgressAt: null, heldBy: null }, String(source))
+    assert.equal(partnerStateOf({ partnerId: P1, source, online: true, status: 'idle' }, NOW).state, 'unknown', String(source))
+    assert.equal(partnerStateOf({ partnerId: P1, source, status: 'idle' }, NOW).state, 'unknown', String(source))
+  }
+  assert.equal(partnerStateOf({ partnerId: 'Alice', online: false }, NOW).state, 'unknown')
+  assert.equal(partnerStateOf({ online: false }, NOW).state, 'unknown')
+  assert.deepEqual(STATE_RECORD_KEYS, Object.keys(partnerStateOf({ partnerId: P1, online: false }, NOW)))
+})

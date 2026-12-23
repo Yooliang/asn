@@ -62,6 +62,7 @@ function stateFrom(report, src, progressAt, now) {
 export function partnerStateOf(report, now) {
   const partnerId = isPartnerId(report?.partnerId) ? report.partnerId : null
   const src = own(STATE_SOURCES, report?.source) ? STATE_SOURCES[report.source] : null
+  if (partnerId && !src && report.online === false) return { partnerId, state: 'offline', source: null, engine: null, via: null, lastProgressAt: null, heldBy: null }
   if (!partnerId || !src) return { partnerId, state: 'unknown', source: null, engine: null, via: null, lastProgressAt: null, heldBy: null }
   const lastProgressAt = reliableProgressAt(report.lastProgressAt, now)
   const { state, heldBy } = stateFrom(report, src, lastProgressAt, now)

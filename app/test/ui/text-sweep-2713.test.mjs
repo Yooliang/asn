@@ -12,6 +12,7 @@ import { acctErrorText } from '../../ui/lib/account/acct-error.mjs'
 import { switchFailReason } from '../../ui/lib/account/switch-result.mjs'
 import { TEXT, createTaskManager, initialState } from '../../ui/lib/tasks/task-manager.mjs'
 import { PID } from '../fake-relay.mjs'
+import { SOURCES, readTable } from '../../../ci/gen-i18n-catalog.mjs'
 
 const rootUrl = new URL('../../', import.meta.url)
 const read = f => readFileSync(new URL(f, rootUrl), 'utf8').replace(/\r\n/g, '\n')
@@ -180,6 +181,20 @@ test('_2702_全域守門_使用者可見的白話檔不含內部詞', () => {
     for (const s of literals(line)) if (INTERNAL.test(s) && !(UI_ALLOW[f] ?? []).some(a => s.includes(a))) hits.push(`${f}:${i + 1} ${s}`)
   }
   assert.deepEqual(hits, [])
+})
+
+const ZH_HANT_ALLOW = {}
+export function zhHantInternalHits(table, allow = ZH_HANT_ALLOW) {
+  return Object.entries(table).filter(([key, text]) => INTERNAL.test(text) && !(key in allow)).map(([key, text]) => `${key} ${text}`)
+}
+test('#6707_全域守門_繁中字串表每個值不含內部詞_放行以鍵名登記', () => {
+  const file = SOURCES['zh-Hant']
+  const table = readTable(readFileSync(new URL(`../../../${file}`, import.meta.url), 'utf8'), file)
+  assert.ok(Object.keys(table).length > 0, '繁中字串表讀起來是空的')
+  assert.deepEqual(zhHantInternalHits(table), [])
+  assert.deepEqual(Object.keys(ZH_HANT_ALLOW).filter(key => !(key in table) || !INTERNAL.test(table[key])), [], '放行清單有對不到現行字串表的鍵')
+  assert.deepEqual(zhHantInternalHits({ 'x.y': '請看名冊' }), ['x.y 請看名冊'])
+  assert.deepEqual(zhHantInternalHits({ 'x.y': '請看名冊' }, { 'x.y': '理由' }), [])
 })
 
 const RS_FILES = ['bridge/engines/acp.rs', 'bridge/engines/acp_admin.rs', 'bridge/engines/acp_admin/fill.rs', 'bridge/engines/mod.rs', 'bridge/partner_ops.rs', 'bridge/partner_ops/addressed.rs', 'bridge/partner_ops/resume_ops.rs', 'bridge/engines/partner_queue.rs', 'bridge/engines/pi_adopt.rs', 'bridge/engines/acp_worker.rs', 'bridge/engines/acp_worker/admin.rs', 'bridge/engines/grok_adopt.rs', 'bridge/partner_ops/engine_ops.rs', 'launch/awaiting.rs', 'bridge/launcher/cancel.rs', 'launch/stuck_resume.rs', 'launch/auto_resume.rs', 'bridge/core/identity/withheld.rs', 'launch/switch.rs', 'launch/term_adopt.rs', 'launch/win_term.rs', 'bridge/engines/pi.rs', 'launch/mod.rs', 'accounts/account.rs']
