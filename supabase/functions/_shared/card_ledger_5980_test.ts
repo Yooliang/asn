@@ -17,7 +17,7 @@ Deno.test("#5980 改執行：後台退回詢問卡時，回應帶 refunded；沒
 });
 
 Deno.test("#5980 發言當下扣卡用的系統預設（資料庫裡）跟 card_quota.ts 的 10／3 一樣", async () => {
-  const sql = await Deno.readTextFile(new URL("../../migrations/20261222310000_card_ledger.sql", import.meta.url));
+  const sql = await Deno.readTextFile(new URL("../../migrations/20261223700000_card_ledger.sql", import.meta.url));
   const m = sql.match(/select case p_kind when 'ask' then (\d+) when 'exec' then (\d+) end;/);
   assertEquals(m && [Number(m[1]), Number(m[2])], [ASK_CARDS_DEFAULT, EXEC_CARDS_DEFAULT]);
 });

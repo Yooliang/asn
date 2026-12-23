@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { SUPABASE_STUBS, migrationFiles, readMigration, runnable } from '../tools/schema-lib.mjs'
 
 closeAtEnd()
-const F = '20261222310000_card_ledger.sql'
+const F = '20261223700000_card_ledger.sql'
 const mig = readMigration(F)
 const down = readMigration(`../rollback/${F.replace('.sql', '_down.sql')}`)
 const files = migrationFiles()
@@ -95,10 +95,21 @@ async function world(sql = mig) {
   const read = async (node, agent, signed = null) => (await rpc('asn_relay_group_read', {
     p_node: node, p_agent: agent, p_room: g.id, p_since: 0, p_limit: 50, p_owner: false, p_tail: false, p_mark: false, p_signed_user: signed,
   })).messages
-  return { db, g, rpc, post, say, use, cards, setCards, log, read }
+  const ask = async (body) => (await rpc('asn_relay_room_post', {
+    p_node: M2, p_agent: null, p_room: g.id, p_body: body, p_mentions: [AI], p_owner: false, p_signed_user: U2, p_ask_default: 10, p_exec_default: 3,
+  })).suppressed
+  return { db, g, rpc, post, say, use, cards, setCards, log, read, ask }
 }
 
 const scenarios = {
+  '跟點名叫醒合在一起：發言當下扣過的那一則，叫醒判斷不再算一次；兩張用完的下一則才不叫醒': async w => {
+    await w.setCards(2, 0)
+    assert.deepEqual(await w.ask('第一問'), [])
+    assert.deepEqual(await w.ask('第二問'), [])
+    assert.deepEqual(await w.cards(), [0, 0])
+    assert.deepEqual(await w.ask('第三問'), [AI])
+    assert.deepEqual((await w.log()).map(r => r.action), ['use', 'use'])
+  },
   '受邀者點名別人的 AI：發言當下就扣 1 張詢問卡、記一筆；查不到張數照預設 10／3 建': async w => {
     const s = await w.say('首頁主視覺是哪一張？')
     assert.deepEqual(await w.cards(), [9, 3])
@@ -248,6 +259,7 @@ test('#5980 還原驗證：沒套這張，發言不扣卡', { skip }, async () =
   const w = await world('')
   await w.say('首頁主視覺是哪一張？')
   assert.equal(await w.cards(), null)
+  await assert.rejects(scenarios['跟點名叫醒合在一起：發言當下扣過的那一則，叫醒判斷不再算一次；兩張用完的下一則才不叫醒'](await world('')))
 })
 
 test('#5980 回復檔：套上再跑回復檔，發言不再扣、扣卡與讀群組換回上一版', { skip }, async () => {
@@ -263,7 +275,7 @@ test('#5980 回復檔：套上再跑回復檔，發言不再扣、扣卡與讀�
 test('#5980 還原驗證：被擋下的點名、主持人確認也扣，不扣那條會紅', { skip }, async () => {
   const cut = mig.replace(" and not coalesce(v_row->'suppressed' ? k, false)", '')
   assert.notEqual(cut, mig)
-  await run(cut, new Set(['舊式 ~owner 發言、被擋下不叫醒的點名、主持人確認那則：都不扣']))
+  await run(cut, new Set(['舊式 ~owner 發言、被擋下不叫醒的點名、主持人確認那則：都不扣', '跟點名叫醒合在一起：發言當下扣過的那一則，叫醒判斷不再算一次；兩張用完的下一則才不叫醒']))
   const cut2 = mig.replace("    continue when exists (select 1 from relay.room_confirms c", "    continue when false and exists (select 1 from relay.room_confirms c")
   assert.notEqual(cut2, mig)
   await run(cut2, new Set(['舊式 ~owner 發言、被擋下不叫醒的點名、主持人確認那則：都不扣']))
