@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as groups from '../../ui/lib/rooms/groups.mjs'
 import { createGroupFlow } from '../../ui/lib/rooms/group-flow.mjs'
-import { mountComponent } from '../helpers/render.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import fs from 'node:fs'
 
 let GroupSheet
@@ -109,7 +109,7 @@ test('#4407 畫面：別人那列有危險色「移出」，按了在那一列�
     const [no] = next.querySelectorAll('.asn-confirm button')
     assert.equal(no.textContent.trim(), '先不要')
     await m.trigger(no, 'click')
-    assert.equal(m.document.body.querySelector('.asn-confirm'), null, '按先不要確認框收起')
+    assertNoEl(m.document.body, '.asn-confirm', '按先不要確認框收起')
     assert.equal(t.calls.length, 0, '按先不要不打後台')
     await m.trigger(caseRow.querySelector('button'), 'click')
     next = rows()[rows().indexOf(caseRow) + 1]
