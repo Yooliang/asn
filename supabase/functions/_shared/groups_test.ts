@@ -37,6 +37,7 @@ const sample: Record<string, unknown> = {
   group_card_default_set: { ask: 4, exec: 0 },
   group_card_empty_list: {}, group_card_find: { q: "小美" },
   group_member_remove: { room: "g1", member: "x:22222222-2222-2222-2222-222222222222" },
+  group_member_update: { room: "g1", member: "x:22222222-2222-2222-2222-222222222222", perm: "view" },
 };
 
 Deno.test("沒有本人簽章：每個人的動作都 401，而且完全不碰資料庫（AI 只有節點金鑰）", async () => {
