@@ -283,6 +283,60 @@ iPhone 自動不編，不用動。逐檔行數是 2026-12-23 在 `fe30d28` 用 `
 
 處數一樣，差別在會不會再漏。用哪一種由領隊拆單時定。
 
+## 三、推播接 Apple 通道（#6385）
+
+官方文件查詢日期：2026-12-23。安卓現況的設計看 [PUSH-FCM.md](PUSH-FCM.md)。
+
+### 3.1 兩條路
+
+- **路線一：繼續用 Firebase。** 手機裝 Firebase 的 iPhone 套件，後台照舊呼叫 Firebase，由 Firebase 轉給 Apple 的通道（APNs）。
+- **路線二：後台直接接 APNs。** 手機向 Apple 拿設備權杖，後台自己簽憑證、自己送給 APNs，安卓那一條照舊走 Firebase。
+
+| 路線 | 要改的檔：後台 | 要改的檔：原生與畫面 | 需要擁有者提供的東西 |
+|---|---|---|---|
+| 路線一：Firebase 轉送 | `supabase/functions/_shared/push_fcm.ts` 的 `pushMessage` 加 iPhone 那一段（合併標記、提示音；[跨平台訊息][fcm-cross]）；新增一支 migration 改 `asn_relay_push_register` 與 `asn_relay_push_targets` 的平台條件，附還原檔；測試 `supabase/functions/_shared/push_fcm_test.ts`、`supabase/test/push_tokens_sql.test.mjs`、`supabase/test/push_confirm_sql.test.mjs`；拿到的若是新式識別碼，另改 `supabase/functions/_shared/push_ctl.ts` 的 `TOKEN_RE`（見 3.3） | iPhone 外殼新寫：初始化 Firebase、向 Apple 註冊、把權杖用 `shell:push` 送給網頁、前景不顯示；`app/ui/lib/mobile/mobile-push.mjs` 的 `PUSH_TEXT` 改成 iPhone 的說法；`site_official/public/privacy.html` 補一句經過 Apple | 在 Apple 開發者後台：App ID 打開推播能力（[註冊推播][apns-reg]）、產生 APNs 金鑰（`.p8`）並記下金鑰代號（[APNs 金鑰][apns-key]）。在 Firebase 專案 `asnmessenger`：註冊 iPhone App（[加入 Firebase][fb-ios]）、上傳那把金鑰（[iPhone 開始使用][fcm-ios]）、下載 `GoogleService-Info.plist` 放建置機，不進 repo |
+| 路線二：直接接 APNs | 新增一個 APNs 用戶端檔（簽 ES256、送 HTTP/2）；`supabase/functions/_shared/signal.ts` 現在只有 RS256 的簽法；`supabase/functions/relay/index.ts` 建立用戶端；`supabase/functions/_shared/push_ctl.ts` 的 `PushDeps`、`notifyPush` 依平台挑通道、看懂 APNs 的失效回應；`supabase/functions/_shared/notice_push.ts` 現在沒有 Firebase 就整個不推，要改；新增一支 migration：平台條件、回傳平台、多一欄記測試或正式環境，附還原檔；上面三支測試再加新用戶端的測試 | iPhone 外殼新寫：向 Apple 註冊、把設備權杖用 `shell:push` 送給網頁、前景不顯示，不裝 Firebase；`mobile-push.mjs` 的 `PUSH_TEXT`；`site_official/public/privacy.html` 補一句 iPhone 由 Apple 傳送 | 在 Apple 開發者後台：App ID 打開推播能力（[註冊推播][apns-reg]）、產生 APNs 金鑰（`.p8`）、記下金鑰代號與團隊代號（[APNs 金鑰][apns-key]）；三樣由擁有者本人設進後台秘密，不進 repo |
+
+### 3.2 權杖表要不要多欄位
+
+現在的 `relay.push_tokens` 是一台一列（節點、權杖、更新時間、上次送出時間；`supabase/migrations/20261109100000_push_tokens.sql`），沒有平台欄。平台記在 `relay.nodes.platform`，而且已經收 `ios`，用節點就查得到，所以**兩條路都不必為了分平台加欄位**。要改的是函式：
+
+- `asn_relay_push_register` 只准 `platform = 'android'` 的節點註冊，要加上 `ios`。
+- `asn_relay_push_targets`（最新一版在 `supabase/migrations/20261113200000_push_confirm.sql`）兩段查詢都只挑 `platform = 'android'`，要加上 `ios`；走路線二還要把平台一起回傳，後台才知道該走哪一條。
+- 路線二要多一欄記測試或正式環境：APNs 的測試與正式是兩個不同的主機（[送出推播][apns-send]），權杖和環境對不上會回 `BadDeviceToken`（[APNs 回應][apns-resp]）。路線一上傳金鑰時分開發與正式（[iPhone 開始使用][fcm-ios]），後台不用自己記。
+
+### 3.3 查文件時看到、會影響做法的事
+
+- **Firebase 的權杖正在換成新的識別碼。** 官方把權杖相關的呼叫標成淘汰，改用安裝識別碼（FID）；iPhone 套件 12.16.0 起支援。轉換期間後台的 `token` 欄位兩種都收；App 一登記新識別碼，舊權杖就會回 `UNREGISTERED`。官方要求不要檢查識別碼的長度或格式（[改用 FID][fcm-fid]）。ASN 有五處檢查「32～1024 字、固定字元」：`AsnPush.kt`、`mobile-push.mjs` 的 `isPushToken`、Rust 的 `push_token_ok`（`app/src-tauri/src/relay/bodies.rs`）、`push_ctl.ts`、權杖表與註冊函式的條件。FID 有幾個字，官方沒寫（未確認），走路線一要先在實機看拿到什麼。這件事安卓升級套件時也會遇到。
+- **APNs 的設備權杖是十六進位字串**，現在的字元檢查收得下；官方要求不要假設長度（[送出推播][apns-send]）。每次開 App 都要重拿，不要存在手機（[註冊推播][apns-reg]），和現在「每次啟動重報」一致。
+- **路線二的憑證有更新頻率限制**：20 分鐘內最多換一次、最久 60 分鐘要換（[APNs 金鑰][apns-key]），換太勤會回 `TooManyProviderTokenUpdates`（[APNs 回應][apns-resp]）。後台函式會同時開好幾份，現在的存取權杖只放各自的記憶體；推測路線二要共用一份簽好的憑證。
+- **APNs 一定要 HTTP/2**（[送出推播][apns-send]）。Deno 的 `fetch` 預設允許 HTTP/2（[Deno 文件][deno-fetch]），但 Supabase 的執行環境連 APNs 通不通：未確認，要先試一次。
+- **失效的判斷不同**：Firebase 看 `UNREGISTERED`；APNs 是 410 的 `Unregistered`、`ExpiredToken` 才刪權杖，400 的 `BadDeviceToken` 可能只是環境設錯（[APNs 回應][apns-resp]），要沿用 `notifyPush` 現有的「整輪都失敗就一個都不刪」。
+
+### 3.4 通知文字能不能照用
+
+可以。「ASN 有新訊息」與「ASN 需要你確認」都是一個標題加一段內文，Firebase 的標題與內文各平台通用（[跨平台訊息][fcm-cross]），APNs 也有對應的 `title`、`body`（[推播內容][apns-payload]）。要注意的差別：
+
+- **App 關著或在背景時**，iPhone 顯示的是後台送的字，不像安卓在背景時由 `AsnMessagingService.kt` 用 App 內的常數再畫一次。後台現在送的本來就是固定文字，所以結果一樣。
+- **同一種通知只留最新一則**：安卓用 `tag`，iPhone 用 `apns-collapse-id`，上限 64 位元組（[送出推播][apns-send]）；`asn-new-message`、`asn-confirm` 可以直接拿來用。
+- **「ASN 需要你確認」的內文帶電腦名稱**（使用者自己取的設備名）。Apple 要求通知不放客戶資料或敏感資料（[推播內容][apns-payload]）；照現況只帶設備名、不帶要確認的內容。算不算敏感，官方沒有逐項列，未確認。
+- **推播不能是使用 App 的前提**（審查規定 4.5.4，見「上架審查」一節）；現在關掉推播一樣能用，符合。
+
+### 3.5 現有出口：沿用與要補的
+
+| 出口 | iPhone |
+|---|---|
+| 手機告訴後台 App 在不在前景：`app/ui/lib/mobile/foreground-report.mjs` 的 `startForegroundReport` | 沿用。要補：外殼送 `shell:fg`；Rust 的 `reports_foreground` 現在只有安卓是真（2.3） |
+| 收手機外殼推給網頁的事件：`bindShellEvents` 的 `shell:push` | 沿用。要補：iPhone 外殼送同樣四種事件 |
+| 叫外殼的方法：`androidBridge` 的 `push` | 流程沿用（`createPushSync`）。要補：狀態不能當場回值時的做法（1.1） |
+| 系統通知寄出後要不要推鎖屏：`supabase/functions/_shared/notice_push.ts` 的 `pushNoticeIfDue` | 路線一沿用不動；路線二要改「沒有 Firebase 就不推」那一句 |
+| 註冊與取消：`android_push_register`、`android_push_unregister` | Rust 內容沿用，要讓 iPhone 也編進去（2.2） |
+| 設定頁「App 關著時也通知我」：`pushSettingView` | 沿用；只換被拒絕時的說明文字 |
+
+### 3.6 整理的人建議（還沒決定）
+
+先走路線一：後台只多一段設定、不用自己顧憑證更新，安卓與 iPhone 同一條通道，擁有者要提供的 Apple 金鑰兩條路都一樣要。代價是 App 要多裝 Firebase 的 iPhone 套件，而且要跟著它換到新識別碼。路線二的好處是不經過 Google，代價是後台多一條自己維護的通道。要不要照這個建議由領隊拆單時定。
+
 [wk-reply]: https://developer.apple.com/documentation/webkit/wkscriptmessagehandlerwithreply
 [tauri-mobile]: https://v2.tauri.app/develop/plugins/develop-mobile/
 [tauri-link]: https://v2.tauri.app/plugin/deep-linking/
@@ -307,6 +361,15 @@ iPhone 自動不編，不用動。逐檔行數是 2026-12-23 在 `fe30d28` 用 `
 [keychain]: https://developer.apple.com/documentation/security/ksecattraccessibleafterfirstunlockthisdeviceonly
 [backup]: https://developer.apple.com/documentation/foundation/optimizing-your-app-s-data-for-icloud-backup
 [rust-instant]: https://doc.rust-lang.org/std/time/struct.Instant.html
+[fcm-cross]: https://firebase.google.com/docs/cloud-messaging/customize-messages/cross-platform
+[fcm-ios]: https://firebase.google.com/docs/cloud-messaging/ios/get-started
+[fcm-fid]: https://firebase.google.com/docs/cloud-messaging/migrate/tokens-to-fids
+[fb-ios]: https://firebase.google.com/docs/ios/setup
+[apns-key]: https://developer.apple.com/documentation/usernotifications/establishing-a-token-based-connection-to-apns
+[apns-send]: https://developer.apple.com/documentation/usernotifications/sending-notification-requests-to-apns
+[apns-resp]: https://developer.apple.com/documentation/usernotifications/handling-notification-responses-from-apns
+[apns-payload]: https://developer.apple.com/documentation/usernotifications/generating-a-remote-notification
+[deno-fetch]: https://docs.deno.com/api/deno/fetch/
 [fcm-recv]: https://firebase.google.com/docs/cloud-messaging/ios/receive-messages
 
 ## 之後要拆成實作單的項目
@@ -330,3 +393,9 @@ iPhone 自動不編，不用動。逐檔行數是 2026-12-23 在 `fe30d28` 用 `
 12. 讓 iPhone 編得過：手機指令清單、`android` 模組拆成手機共用與安卓專用、開瀏覽器、`Cargo.toml` 兩段。
 13. 「手機都要」的 24 處照 2.7 選定的做法改；做完用 2.1 的指令再數一次。
 14. 開機後時間換成睡眠時也會走的時鐘。
+
+來自推播調查（第三節）：
+
+15. 定推播走哪一條路，照 3.1 那一列拆後台、原生、官網隱私頁三張。
+16. 權杖檢查放寬到收得下新的識別碼（安卓與 iPhone 一起）；先在實機確認拿到的是什麼。
+17. 後台的註冊與挑選函式加上 `ios`，`relay.device_keys` 的平台也一起。

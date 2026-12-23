@@ -117,6 +117,37 @@ test('#6383 Cargo.toml 依平台分的段落都列在表裡', () => {
   assert.deepEqual(rows.sort(), (cargo.match(/^\[target\..*\]$/gm) ?? []).sort())
 })
 
+function section(head) {
+  const at = doc.indexOf(`\n## ${head}`)
+  assert.ok(at > 0, `${DOC} 找不到「${head}」這一節`)
+  const body = doc.slice(at + 1)
+  const end = body.slice(3).search(/^(## |\[wk-reply\]: )/m)
+  return end < 0 ? body : body.slice(0, end + 3)
+}
+
+test('#6385 推播兩條路的要改的檔與需要擁有者提供的東西都有寫，附查詢日期', () => {
+  const rows = docTable(['路線', '要改的檔：後台', '要改的檔：原生與畫面', '需要擁有者提供的東西'])
+  assert.deepEqual(rows.map(r => r[0]), ['路線一：Firebase 轉送', '路線二：直接接 APNs'])
+  for (const r of rows) assert.match(r[3], /\]\[apns-key\]/, `${r[0]} 要附金鑰的官方連結`)
+  assert.match(section('三、推播接 Apple 通道'), /查詢日期：\d{4}-\d{2}-\d{2}/)
+})
+
+test('#6385 文件寫的推播現況和後台一致：註冊與挑選只認 android、固定文字、合併標記', () => {
+  const text = section('三、推播接 Apple 通道')
+  const dir = path.join(REPO, 'supabase/migrations')
+  const latest = name => fs.readdirSync(dir).sort().filter(f => readRepo(`supabase/migrations/${f}`).includes(`function public.${name}(`)).at(-1)
+  const targets = latest('asn_relay_push_targets')
+  assert.ok(text.includes(targets), `挑選函式的最新一版是 ${targets}，文件要跟著改`)
+  const body = readRepo(`supabase/migrations/${targets}`)
+  assert.equal(body.match(/n\.platform = 'android'/g)?.length, 2, '挑選函式的平台條件變了，3.2 要改')
+  assert.match(readRepo(`supabase/migrations/${latest('asn_relay_push_register')}`), /status = 'active' and platform = 'android'/, '註冊函式的平台條件變了，3.2 要改')
+  const fcm = readRepo('supabase/functions/_shared/push_fcm.ts')
+  for (const k of ['PUSH_BODY', 'CONFIRM_TITLE', 'PUSH_TAG', 'CONFIRM_TAG']) {
+    const value = fcm.match(new RegExp(`export const ${k} = "([^"]+)"`))?.[1]
+    assert.ok(value && text.includes(value), `${k} 的值和文件對不上`)
+  }
+})
+
 test('文件寫的檔案真的存在', () => {
   const refs = [...new Set([...doc.matchAll(/`((?:app|supabase|site_official|docs|build|\.github)\/[^`\s]*\.\w+)`/g)].map(m => m[1]))]
   assert.ok(refs.length >= 20, `只認出 ${refs.length} 個檔`)
