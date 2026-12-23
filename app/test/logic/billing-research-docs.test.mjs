@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 
 const read = path => readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8')
 const doc = read('docs/design/BILLING-RESEARCH.md')
@@ -136,4 +136,31 @@ test('#6435 金流商比較每格都有答案或未確認，三類都有，查�
   for (const row of providers.rows) assert.match(row.join('|'), LINK, `${row[1]} 要有官方連結`)
   assert.match(text, /不做手動收款（#6454），所以不列/)
   assert.match(text, /查的日期都是 20\d\d-\d\d-\d\d/)
+})
+
+const DRAFT_FEATURES = ['自己的設備與夥伴', '加好友聊天', '小群組', '被邀請的客人', '客戶入口', '更多外部成員', '紀錄與檔案長期保存', '每人用量上限與報表', '多位管理員', '交辦與審核紀錄', '統一管理設備']
+
+test('#6438 草案每項功能一列、沒有空白格，寫到的檔案都在', () => {
+  const text = section('六、方案功能對照')
+  const features = tableOf(text, '功能')
+  assert.deepEqual(features.rows.map(row => row[0]), DRAFT_FEATURES)
+  assertFilled(features)
+  assertFilled(tableOf(text, '上限'))
+  const paths = [...new Set([...text.matchAll(/`((?:app|supabase|site_liff)\/[^`\s]+)`/g)].map(match => match[1]))]
+  assert.ok(paths.length > 10)
+  for (const path of paths) assert.ok(existsSync(new URL(`../../../${path}`, import.meta.url)), `找不到 ${path}`)
+})
+
+test('#6438 對照表寫的現況跟程式一致：數字、五項上限的單、後台還沒有方案資料', () => {
+  const facts = [
+    ['supabase/migrations/20261023170000_groups_p1a_schema.sql', /member_cap integer not null default 30/],
+    ['supabase/migrations/20261222100000_invite_cards.sql', /c\.humans >= 10/],
+    ['supabase/functions/_shared/card_quota.ts', /ASK_CARDS_DEFAULT = 10;[\s\S]*EXEC_CARDS_DEFAULT = 3;/],
+    ['supabase/migrations/20261223520000_card_wake_reset.sql', /interval '1 hour'\) >= 10[\s\S]*interval '1 hour'\) >= 30/],
+  ]
+  for (const [path, pattern] of facts) assert.ok(pattern.test(read(path)), `${path} 的數字變了，對照表要更新`)
+  const folder = new URL('../../../supabase/migrations/', import.meta.url)
+  const billing = /create table (?:if not exists )?relay\.\w*(?:plan|subscription|billing|payment|invoice)\w*|alter table relay\.(?:tenants|nodes)\s+add column (?:if not exists )?(?:plan|tier|subscription)\w*/i
+  const found = readdirSync(folder).filter(name => name.endsWith('.sql') && billing.test(readFileSync(new URL(name, folder), 'utf8')))
+  assert.deepEqual(found, [], '後台已經有方案資料，「後台有沒有這個帳號是什麼方案」那一段要更新')
 })

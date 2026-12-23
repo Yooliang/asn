@@ -213,3 +213,46 @@ ASN 草案的團隊版是「多位管理員、交辦與審核紀錄、統一管�
 - PayPal 的台灣說明頁寫，它目前只支援付款給「registered outside of Taiwan」的帳號。照這句，台灣的客戶付不了用台灣帳號收款的 ASN。[付款說明](https://www.paypal.com/tw/cshelp/article/how-do-i-send-payments-help293?locale.x=en_TW)
 - 選綠界要先知道的限制，影響到已經開好的單：升降級不能只改金額（#6726）；每期只通知一次，要有補查（#6725）；退款要留餘額（#6728）；發票另外申請（#6727）。
 - 送件前要直接問金流商的三件事：一般賣家能不能用定期定額、退款時手續費退不退、升降級能不能用程式改金額。
+
+## 六、方案功能對照（#6438）
+
+對照的是母單草案的功能。擁有者 2026-12-23 另外定了方向：方案用可調的上限來分，草案裡還沒有的付費功能這次不先做（#6445）。所以這一節分兩張表：第一張照草案逐項對，第二張對照新方向要用的五項上限。以主線 `fe30d28` 的程式為準；「有」與「沒有」都是讀程式確認的，推測的另外標明。
+
+### 草案功能
+
+| 功能 | 草案放在 | 現在主線有沒有 | 對應開著的單 | 要依方案開關時的判斷點 |
+|---|---|---|---|---|
+| 自己的設備與夥伴 | 免費 | 有。建節點（`supabase/migrations/20261221400000_limit_tables.sql`）、夥伴名冊（`supabase/migrations/20261022000100_partner_id.sql`）、設備頁（`app/ui/lib/device/device-tree.mjs`） | 上限可調：#6721（夥伴） | 不用開關，只看上限；後台在建節點、開夥伴時擋 |
+| 加好友聊天 | 免費 | 部分。可以用邀請連結把人加進對話或群組（`supabase/functions/_shared/groups.ts`），沒有好友名單，也沒有好友一對一 | #213、#6389 | 免費功能，不用開關 |
+| 小群組 | 免費 | 有。每個群組預設最多 30 個成員、真人最多 10 位（`supabase/migrations/20261023170000_groups_p1a_schema.sql`、`supabase/migrations/20261222100000_invite_cards.sql`） | 沒有要改上限的單 | 免費功能，不用開關；多小算「小」就是現在這兩個數字 |
+| 被邀請的客人 | 免費 | 有。用邀請連結加入，權限分只看、能問、能做（`supabase/functions/_shared/groups.ts`）；從 LINE 進來的入口程式在，要設定網域才會打開（`supabase/functions/_shared/liff_login.ts`） | #4403、#4404、#4411 | 永遠免費，只要確定客人不會被算進付費人數 |
+| 客戶入口 | 專業版 | 部分。LINE 裡的入口已有後台登入與網頁（`supabase/functions/_shared/liff_login.ts`、`site_liff/build.mjs`），預設關；沒有 LINE 的客戶沒有另外的入口 | #2993、#4373、#4411、#1751 | 後台動作：建立 LINE 邀請時看邀請人的方案；畫面：邀請選項變灰並說明 |
+| 更多外部成員 | 專業版 | 沒有依帳號調整的做法。群組上限存在 `relay.rooms` 的 `member_cap`，真人 10 位寫死在接受邀請的函式（`supabase/migrations/20261222100000_invite_cards.sql`） | 沒有 | 後台動作：接受邀請與加 AI 時看主持人的方案；畫面：滿了要說明 |
+| 紀錄與檔案長期保存 | 專業版 | 沒有。訊息一律 90 天（`supabase/migrations/20261020000400_relay_purge_90d.sql`）、檔案一律 30 天（`supabase/migrations/20261020000500_attachments.sql`） | #6719、#6720 | 不是開關，是天數：上傳時算到期日，清理工作讀設定 |
+| 每人用量上限與報表 | 專業版 | 上限部分有：外人對每位 AI 有詢問卡 10 張、執行卡 3 張的預設（`supabase/functions/_shared/card_quota.ts`），張數用完就叫不醒；不走卡片的叫醒每位 AI 每群每小時 10 次、跨群 30 次（`supabase/migrations/20261223520000_card_wake_reset.sql`）。報表沒有：現有用量只算自己的夥伴，不分是誰問的（`app/ui/lib/usage/usage-model.mjs`） | 沒有，等 #6448 | 上限不必看方案；報表是新畫面，看方案決定顯示或變灰 |
+| 多位管理員 | 團隊版 | 沒有。群組成員的欄位允許管理員，但沒有指派的動作與畫面（`supabase/migrations/20261023170000_groups_p1a_schema.sql`）；帳號層只有一位擁有者 | #2992（只有群組，掛在「之後」） | 後台動作：指派管理員時看方案 |
+| 交辦與審核紀錄 | 團隊版 | 部分。後台分別留有開夥伴（`supabase/functions/_shared/launch.ts`）、操作夥伴（`supabase/functions/_shared/partner_ops.ts`）、群組確認（`supabase/migrations/20261023170000_groups_p1a_schema.sql`）、帳號動作（`supabase/migrations/20261021030000_account_login.sql`）的紀錄；沒有可以查的整合頁面 | 沒有 | 畫面：紀錄頁看方案顯示或變灰；後台讀取動作也要擋 |
+| 統一管理設備 | 團隊版 | 自己帳號底下的有：設備頁、遠端更新（`app/ui/lib/update/remote-update.mjs`）、遠端開夥伴。跨帳號、一個團隊一起管的沒有 | 沒有 | 要先有「團隊」這個資料，才有地方判斷；目前沒有 |
+
+### 新方向要用的五項上限
+
+| 上限 | 現在的值 | 能不能對單一帳號調 | 開著的單 |
+|---|---|---|---|
+| 設備 | 40 台，其中雲端代理 30 | 可以，先看帳號的覆寫、再看全站預設（`supabase/migrations/20261221400000_limit_tables.sql`） | #6722 |
+| AI 夥伴 | 沒有上限 | 不行，還沒有這一項 | #6721 |
+| 上傳空間 | 每台設備 500 MB，其中 AI 300 MB | 不行，寫死在 `supabase/functions/_shared/attachments.ts` | #6718 |
+| 檔案保存 | 30 天 | 不行，是欄位預設值（`supabase/migrations/20261020000500_attachments.sql`） | #6719 |
+| 訊息保存 | 90 天 | 不行，寫在每日清理工作（`supabase/migrations/20261020000400_relay_purge_90d.sql`）與讀歷史的函式裡 | #6720 |
+
+### 後台有沒有「這個帳號是什麼方案」
+
+沒有。`supabase/migrations/` 沒有任何記錄 ASN 方案、訂閱或付款的資料表或欄位，`supabase/functions/relay/index.ts` 也沒有依方案的判斷。要新做的是 #6716。
+
+容易看錯的一處：`relay.asn_user_accounts` 有一欄 `plan`（`supabase/migrations/20261029100000_acct_roster.sql`），記的是使用者在 AI 廠商那邊的訂閱方案，不是 ASN 的方案，不能拿來用。
+
+### 方案開關能不能沿用現有的能力表
+
+不能。[唯一出口](../唯一出口.md)「判斷這個平台有沒有某項能力」那一列管的是電腦、手機、網頁各做得到什麼：三張固定的表，入口檔載入時就決定，同一個人在不同平台答案不同。方案是跟著帳號走的，付款或到期當下就會變，而且要由後台擋，只在畫面變灰擋不住。
+
+- 新方向的五項上限不用新出口。同一份文件已登記「每個帳號能建幾個節點」那一列，也就是全站預設加帳號覆寫、只走 `asn_relay_limit_set` 改值；#6718 到 #6722 都寫明沿用它。
+- 要是改回草案那種一項一項的功能開關，就要新登記一類出口（帳號的方案有沒有某項功能，由後台回答、三個平台共用同一份）。這是判斷，沒有新增；要做時先列給領隊。
