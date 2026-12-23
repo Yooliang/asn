@@ -52,6 +52,7 @@ export const longWordProbeSource = (sender = '') => `(async () => { try {
   const row = wake && wake.closest('.m-act');
   if (row && typeof Touch === 'function') {
     row.style.pointerEvents = 'auto';
+    row.style.visibility = 'visible';
     const rr = row.getBoundingClientRect();
     const sx = Math.round(innerWidth * 0.8);
     const swipe = async (x0, y) => {
