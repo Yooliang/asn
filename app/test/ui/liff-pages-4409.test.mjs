@@ -246,7 +246,8 @@ test('#4409 畫出來：加入頁有標題、邀請說明、隱私說明與加�
 test('#4409 頁面檔：畫面用到的元件根元素都有樣式檔定義（清單列 .room-btn 在 group.css）', () => {
   const html = ui('pages/liff/liff.html')
   const sheets = [...html.matchAll(/<link rel="stylesheet" href="\.\.\/\.\.\/([^"]+)">/g)].map(m => ui(m[1])).join('\n')
-  for (const root of ['.room-btn', '.asn-status', '.asn-btn', '.asn-note', '#splash', '.liff-bar']) {
-    assert.match(sheets, new RegExp(`(^|[},\\s])${root.replace('.', '\\.')}\\s*[{,]`, 'm'), `${root} 沒有樣式`)
+  for (const root of ['.room-btn', '.asn-status', '.asn-note', '#splash', '.liff-bar']) {
+    assert.match(sheets, new RegExp(`(^|})${root.replace('.', '\\.')}\\{display:`, 'm'), `${root} 沒有版面樣式`)
   }
+  assert.match(sheets, /(^|})\.asn-btn\{/m, '.asn-btn 沒有樣式')
 })
