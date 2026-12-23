@@ -3,6 +3,7 @@ import { msgOf } from '../notice/plain-errors.mjs'
 export const DEFAULT_NAME = '雲端代理'
 export const POLL_MS = 20000
 export const KEY_ENV = 'ASN_RELAY_KEY'
+export const NETWORK_KEY_NOTE = '平台有「網路密鑰」時，存成網路密鑰：主機填 ASN 後端的主機，標頭名填 x-relay-key，由平台代帶，代理讀不到密碼。'
 export const CLOUD_SKILL_URL = 'https://relay.myasn.app/skill/asn-cloud-agent.md'
 
 export function startCloudPoll({ load, screen = null, ms = POLL_MS, every = setInterval, cancel = clearInterval }) {

@@ -2,7 +2,7 @@ import { RELAY_URL } from '../../vendor/relay-url.mjs'
 import { ADD_BUTTON_TEXT, ADD_KIND_TITLE } from './account-roster.mjs'
 import { copyText, readClipboard } from '../rooms/groups.mjs'
 import { authApi, linkApi } from '../core/tauri.mjs'
-import { CLOUD_SKILL_URL, cleanName, cloudErrorText, DEFAULT_NAME, joined, KEY_ENV, rowsFromList } from './cloud-invite.mjs'
+import { CLOUD_SKILL_URL, cleanName, cloudErrorText, DEFAULT_NAME, joined, KEY_ENV, NETWORK_KEY_NOTE, rowsFromList } from './cloud-invite.mjs'
 import { CLAIM_TEXT, backKey, claimCodeOf, claimMismatch, cleanBind, cleanVendor, emptyBoxes, hasClaimCode, putChars, sameAccount } from './cloud-claim.mjs'
 import { NEED_NAME_TEXT, STALE_CODE, UNKNOWN_KIND_TEXT, approveLabel, confirmLine, describeRequest, doneText, readPeekBody, replaceWarning } from './host-approve.mjs'
 
@@ -50,7 +50,7 @@ export const ADD_TEXT = Object.freeze({
   hide: '隱藏',
   copyPassword: '複製密碼',
   copiedPassword: '已複製密碼',
-  onceNote: `只會顯示這一次。貼到平台的「秘密環境變數」，名稱 ${KEY_ENV}，不要貼進聊天。`,
+  onceNote: `只會顯示這一次。貼到平台的「秘密環境變數」，名稱 ${KEY_ENV}，不要貼進聊天。${NETWORK_KEY_NOTE}`,
   clipNote: '複製密碼後 60 秒會嘗試自動清掉剪貼簿（不保證清得掉）：貼完請回到這裡，才清得掉；清掉的是剪貼簿裡當時的內容，中間複製了別的也會被清。',
   clipCleared: '已清掉剪貼簿。',
   clipFail: '沒能清掉剪貼簿，密碼可能還在裡面。請複製別的內容蓋掉。',
