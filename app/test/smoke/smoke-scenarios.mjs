@@ -146,6 +146,7 @@ const BASE_SCENARIOS = [
 export const SCENARIOS = withProbeScenarios(BASE_SCENARIOS, PROBES)
 export const EXCLUDED_PAGES = {
   'pages/shot/shot.html': '截圖框選覆蓋層：由 Rust 端帶截圖資料開啟，沒有獨立的啟動流程，另有 shot 測試',
+  'pages/liff/liff.html': 'LINE 入口頁：只在 LINE 裡打開、靠 LINE SDK 登入，不走注入的假 Tauri；頁面與流程由 liff-pages-4409、site-liff-4409 測試',
 }
 
 export const ABOUT_ME = settingMe('about')

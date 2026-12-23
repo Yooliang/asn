@@ -5,20 +5,20 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadsKitCss } from '../helpers/kit-css-load.mjs'
 import { sheetLive } from '../helpers/sheet-live-2105.mjs'
-import { RADIUS_TOKENS, decodeEntLoose, decodeHrefLoose, looseLinkHtml, hasImport, kitScopeDefs, radiusDefinitions, radiusVarRefs, resolveLoose, scanRadius, styleImportHrefs, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'
+import { RADIUS_TOKENS, decodeEntLoose, decodeHrefLoose, looseLinkHtml, hasImport, kitScopeDefs, radiusDefinitions, radiusVarRefs, resolveLoose, scanRadius, styleImportHrefs, tokenPropertyRegistrations, makeSheetLoadedLoose } from '../helpers/token-radius-scan-2105.mjs'
 import { boundNames, cssUnescape, lexJs } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 
-const SCANNER_IMPORT = "import { RADIUS_TOKENS, decodeEntLoose, decodeHrefLoose, looseLinkHtml, hasImport, kitScopeDefs, radiusDefinitions, radiusVarRefs, resolveLoose, scanRadius, styleImportHrefs, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'"
+const SCANNER_IMPORT = "import { RADIUS_TOKENS, decodeEntLoose, decodeHrefLoose, looseLinkHtml, hasImport, kitScopeDefs, radiusDefinitions, radiusVarRefs, resolveLoose, scanRadius, styleImportHrefs, tokenPropertyRegistrations, makeSheetLoadedLoose } from '../helpers/token-radius-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
 const GUARD_IMPORT = "import { boundNames, cssUnescape, lexJs } from '../helpers/js-import-guard-2105.mjs'"
 const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
 const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT])
-const BANNED_NAMES = Object.freeze(['decodeEntLoose', 'decodeHrefLoose', 'looseLinkHtml', 'RADIUS_TOKENS', 'styleImportHrefs', 'radiusDefinitions', 'scanRadius', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'parseTags', 'boundNames', 'lexJs', 'SP_TOKENS', 'maskCommentsAndStrings', 'spDefinitions', 'scan', 'radiusDecls', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'TOKENS', 'EXACT', 'RADIUS_NAME', 'TOKEN_NAME', 'RADIUS_VAR', 'SP_NAME', 'resolveLoose', 'cssUnescape', 'kitScopeDefs', 'hasImport', 'radiusVarRefs'])
+const BANNED_NAMES = Object.freeze(['decodeEntLoose', 'decodeHrefLoose', 'looseLinkHtml', 'RADIUS_TOKENS', 'styleImportHrefs', 'radiusDefinitions', 'scanRadius', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'parseTags', 'boundNames', 'lexJs', 'SP_TOKENS', 'maskCommentsAndStrings', 'spDefinitions', 'scan', 'radiusDecls', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'TOKENS', 'EXACT', 'RADIUS_NAME', 'TOKEN_NAME', 'RADIUS_VAR', 'SP_NAME', 'resolveLoose', 'cssUnescape', 'kitScopeDefs', 'hasImport', 'radiusVarRefs', 'makeSheetLoadedLoose'])
 const importViolations = source => {
   const { masked, tokens } = lexJs(source)
   const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -32,7 +32,7 @@ const importViolations = source => {
 }
 const kitRootDefs = css => { const root = kitScopeDefs(css.replace(/(--radius-1[ \t\n\r\f]*:)([;}])/g, '$1 $2')).root; return '--radius-1' in root ? { '--radius-1': root['--radius-1'] } : {} }
 const stripRaw = html => html.replace(/<plaintext(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>[\s\S]*$/i, '').replace(/<!-->|<!--->|<!--[\s\S]*?(?:--!?>|$)/g, '').replace(/<(script|textarea|title|template|noscript|xmp|iframe|noembed|noframes|select|frameset)(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>(?:[\s\S]*?<\/\1(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>|[\s\S]*$)/gi, '')
-const sheetLoaded = (pg, html, want) => { const bare = stripRaw(html).replace(/<(svg|math)(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>(?:[\s\S]*?<\/\1(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>|[\s\S]*$)/gi, ''); const baseTag = [...bare.matchAll(/<base(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>/gi)].map(m => m[0]).find(tag => /\bhref\s*=/i.test(tag)) ?? ''; const baseHref = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(baseTag); const base = baseHref ? decodeHrefLoose(baseHref[1] ?? baseHref[2] ?? baseHref[3] ?? '') : ''; const from = !base || /^[?#]/.test(base) ? pg : resolveLoose(pg, base.endsWith('/') ? base + 'index.html' : base); return sheetLive(pg, looseLinkHtml(html), want) || styleImportHrefs(html).some(href => resolveLoose(from, href) === want) }
+const sheetLoaded = makeSheetLoadedLoose(stripRaw)
 const stylesheetHrefs = (pg, html) => { const parseAttrs = inner => { const attrs = {}; for (const a of inner.matchAll(/([^\s/>=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)) { const key = a[1].toLowerCase(); if (!(key in attrs)) attrs[key] = a[2] ?? a[3] ?? a[4] ?? '' } return attrs }; const linkTagsRaw = [...html.matchAll(/<link(?=[\s/>])((?:[^>"']|"[^"]*"|'[^']*')*)>/gi)], baseTagsRaw = [...html.matchAll(/<base(?=[\s/>])((?:[^>"']|"[^"]*"|'[^']*')*)>/gi)]; const unparsed = (html.match(/<link(?=[\s/>])/gi) ?? []).length !== linkTagsRaw.length || (html.match(/<base(?=[\s/>])/gi) ?? []).length !== baseTagsRaw.length; const froms = [...new Set([pg, ...baseTagsRaw.map(m => parseAttrs(m[1])).filter(a => 'href' in a).map(a => decodeHrefLoose(a.href)).filter(base => base && !/^[?#]/.test(base)).map(base => resolveLoose(pg, base.endsWith('/') ? base + 'index.html' : base))])]; const hrefs = linkTagsRaw.map(m => parseAttrs(m[1])).filter(a => /(?:^|[\t\n\f\r ])stylesheet(?:[\t\n\f\r ]|$)/i.test(decodeEntLoose(a.rel ?? '')) && 'href' in a).map(a => decodeHrefLoose(a.href)); return [...(unparsed ? ['\0unparsed-link-or-base'] : []), ...hrefs.flatMap(href => froms.map(from => from.startsWith('\0') ? from : resolveLoose(from, href)))] }
 const decodeInlineEntities = text => text
   .replace(/&#[xX]([0-9a-fA-F]+);?/g, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
@@ -152,7 +152,7 @@ test('#2105 載入 group.css 的頁面都有以 link href 載入定義 token 的
     .filter(f => String(f).toLowerCase().endsWith('.html'))
     .map(f => String(f).split(path.sep).join('/'))
   const loading = pages.filter(f => sheetLoaded(`pages/${f}`, read(`ui/pages/${f}`), 'themes/base/group.css')).sort()
-  assert.deepEqual(loading, ['chat/chat.html', 'list/list.html'])
+  assert.deepEqual(loading, ['chat/chat.html', 'liff/liff.html', 'list/list.html'])
   const cssSet = new Set(fs.readdirSync(path.join(root, 'ui'), { recursive: true })
     .map(x => String(x).split(path.sep).join('/')).filter(x => x.toLowerCase().endsWith('.css')))
   for (const f of pages) {
