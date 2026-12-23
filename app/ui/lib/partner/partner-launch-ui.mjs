@@ -8,6 +8,9 @@ export const LINUX_CLOSED = '這台是 Linux 設備，沒有設定畫面。要�
 const OLD_PAGE_NAMES = Object.freeze([
   ['→ 視窗與系統匣，勾「允許我的其他設備替這台開新夥伴」', '→ 安全性，勾「允許我的其他設備替這台開新夥伴」'],
   ['→ 啟動設定，在「可以開新夥伴的資料夾」', '→ 安全性，在「可以開新夥伴的資料夾」'],
+  ['這台電腦的啟動設定裡沒有可用的 Claude', '這台電腦還沒有可用的 Claude'],
+  ['→ 啟動設定 加上 Claude 再按一次', '→ 進階設定 → Claude 確認安裝與登入狀態，再按一次'],
+  ['→ 啟動設定 確認 Claude 的位置', '→ 進階設定 → Claude 確認安裝狀態'],
 ])
 export const modernPageNames = text => OLD_PAGE_NAMES.reduce((s, [oldText, newText]) => s.replaceAll(oldText, newText), String(text ?? ''))
 export const closedByDevice = reason => `這台設備不開放開新夥伴：${reason}`
