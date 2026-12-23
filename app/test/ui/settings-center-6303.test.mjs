@@ -1,0 +1,34 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+
+const read = rel => fs.readFileSync(new URL(`../../ui/${rel}`, import.meta.url), 'utf8')
+const rule = (css, selector) => {
+  const hits = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(m => m[1].trim() === selector)
+  assert.equal(hits.length, 1, `${selector} 應恰有一條規則`)
+  return Object.fromEntries(hits[0][2].split(';').map(s => s.trim()).filter(Boolean).map(s => [s.slice(0, s.indexOf(':')).trim(), s.slice(s.indexOf(':') + 1).trim()]))
+}
+const sides = margin => {
+  const p = margin.split(/\s+/)
+  return { left: p[3] ?? p[1] ?? p[0], right: p[1] ?? p[0] }
+}
+
+test('#6303 設定頁有寬度上限的區塊左右自動留白置中，上限不變', () => {
+  const cases = [
+    ['parts/parts.css', '.asn-sec', 'calc(var(--sp-5) * 33)'],
+    ['parts/style-settings.css', '.asn-look-sec', 'calc(var(--sp-5)*33)'],
+    ['parts/style-settings.css', '.ad-page', '560px'],
+    ['parts/style-settings.css', '.dv-rename', '420px'],
+  ]
+  for (const [file, selector, max] of cases) {
+    const d = rule(read(file), selector)
+    assert.equal(d['max-width'], max, `${selector} 的最寬不變`)
+    assert.ok(d.margin, `${selector} 要有 margin`)
+    assert.deepEqual(sides(d.margin), { left: 'auto', right: 'auto' }, `${selector} 左右要 auto 置中`)
+  }
+})
+
+test('#6303 區塊之間的上下間距照舊', () => {
+  assert.match(rule(read('parts/parts.css'), '.asn-sec').margin, /^0 auto var\(--sp-4\)$/)
+  assert.match(rule(read('parts/style-settings.css'), '.asn-look-sec').margin, /^0 auto 22px$/)
+})
