@@ -105,8 +105,8 @@ test('#6427 成本估算的合計等於各項相加，引用的限制跟程式�
   assertFilled(cost)
   const money = ['函式呼叫', '入口轉發（Workers）', '附件儲存', '流出流量', '資料庫容量', '即時連線與訊息', '推播', '月費底']
   for (const column of [1, 2]) {
-    const of = name => numberOf(cost.rows.find(row => row[0] === name)[column])
-    const sum = money.reduce((all, name) => all + of(name), 0)
+    const of = item => numberOf(cost.rows.find(row => row[0] === item)[column])
+    const sum = money.reduce((all, item) => all + of(item), 0)
     assert.equal(sum.toFixed(2), of('合計').toFixed(2))
   }
   for (const row of tableOf(text, '項目').rows) assert.match(row[3], LINK, `「${row[0]}」要有官方連結`)
