@@ -18,7 +18,7 @@ test('#6303 設定頁有寬度上限的區塊撐滿到上限、左右自動留�
     ['parts/parts.css', '.asn-sec', 'calc(var(--sp-5) * 33)'],
     ['parts/style-settings.css', '.asn-look-sec', 'calc(var(--sp-5)*33)'],
     ['parts/style-settings.css', '.ad-page', '560px'],
-    ['parts/style-settings.css', '.dv-rename', '560px'],
+    ['themes/base/mobile.css', '.m-known-edit', '560px'],
   ]
   for (const [file, selector, max] of cases) {
     const d = rule(read(file), selector)
@@ -32,4 +32,14 @@ test('#6303 設定頁有寬度上限的區塊撐滿到上限、左右自動留�
 test('#6303 區塊之間的上下間距照舊', () => {
   assert.match(rule(read('parts/parts.css'), '.asn-sec').margin, /^0 auto var\(--sp-4\)$/)
   assert.match(rule(read('parts/style-settings.css'), '.asn-look-sec').margin, /^0 auto 22px$/)
+})
+
+test('#6303 設備改名框：電腦寬版與手機的設定都用 m-known-edit 那個表單，置中的規則要下在它身上', () => {
+  for (const page of ['pages/list/list.html', 'pages/panel/panel.html']) {
+    const wide = [...read(page).matchAll(/<settings-panel\b[^>]*>/g)].map(m => m[0]).filter(tag => /:cat-key=/.test(tag))
+    assert.equal(wide.length, 1, `${page} 有一個寬版設定面板`)
+    assert.match(wide[0], /\sdevice-stack[\s>]/, `${page} 的寬版設定面板帶 device-stack，設備詳情走直排版`)
+  }
+  const detail = read('parts/device-detail.mjs')
+  assert.match(detail, /<form class="m-known-edit" v-if="renaming"/, '直排版的改名表單是 m-known-edit')
 })
