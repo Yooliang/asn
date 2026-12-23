@@ -293,3 +293,62 @@ auth.users（人）  1 ──< N  relay.nodes（設備／代理）   以 nodes.o
 | `account_chat_pins`、`account_device_prefs` | A | 第 9 項 |
 | `set_name`、`window_rename`、`set_avatar`、`device_rename` | 待定 | 第 9 項 |
 | 群組動作（`group_ai_add`、`group_allow_others`、`group_card_grant`、`group_card_default_set` 為 B，其餘 A） | B、A | 第 26 項 |
+
+## 手機版登入現況（#6365）
+
+2026-12-23 讀主線 fe30d28 寫的。「讀程式」是照程式碼確認的，「推測」是由程式推論、沒有在手機上試過。行號是當時的位置，之後會移動，找的時候以括號裡的名字為準；`app/test/ui/auth-doc-login.test.mjs` 會核對檔案與名字還在。
+
+手機版（目前只有安卓）登入 ASN 帳號跟電腦版走同一條路：App 自己不處理帳號密碼，開手機的瀏覽器到 Supabase 登入，瀏覽器再連回 App 開在本機的小伺服器。只有「開瀏覽器」「回到 App」「重新開啟」「存檔」四處是安卓自己的做法。
+
+`app/src-tauri/src/shell/login_phone.rs` 與它的資料夾不是這條路：那是「從手機替沒有視窗的主機授權 Claude」，只編進電腦版（`app/src-tauri/src/lib.rs:156`（`login_phone`）），加 LINE 登入不用動它。
+
+### 從按下登入到拿到登入憑證
+
+| 步驟 | 做什麼 | 在哪裡 | 寫死 Google／GitHub |
+|---|---|---|---|
+| 1 | 還沒登入，名單頁轉到登入頁 | `app/ui/pages/list/startup-prefs.mjs:65`（`needs_login`） | 沒有 |
+| 2 | 登入頁照清單畫按鈕，按下後送出登入方式的代號 | `app/ui/pages/login/login.html:43`（`PROVIDERS`）、`app/ui/pages/login/login.js:45`（`start`）、`app/ui/lib/core/tauri.mjs:175`（`auth_login`） | 有：按鈕來自 `app/ui/lib/account/login.mjs:3`（`PROVIDERS`） |
+| 3 | Rust 檢查登入方式、產生驗證碼與 state、在本機開只收一次回呼的小伺服器 | `app/src-tauri/src/accounts/account.rs:300`（`auth_login`）、`app/src-tauri/src/accounts/auth.rs:496`（`login`）、`app/src-tauri/src/accounts/auth/pkce_loopback.rs:205`（`bind_loopback`） | 有：`app/src-tauri/src/accounts/auth/pkce_loopback.rs:13`（`PROVIDERS`） |
+| 4 | 組 Supabase 的授權網址 | `app/src-tauri/src/accounts/auth/pkce_loopback.rs:67`（`authorize_url`） | 有：先查同一份清單；網址也固定是 Supabase 的授權頁 |
+| 5 | 用系統的瀏覽器開網址（安卓走 Intent） | `app/src-tauri/src/lib/system_cmds.rs:212`（`open_in_browser`）、`app/src-tauri/src/android/android.rs:19`（`open_url`） | 沒有 |
+| 6 | 瀏覽器登入完連回本機，核對 state、收授權碼；最多等 5 分鐘 | `app/src-tauri/src/accounts/auth/pkce_loopback.rs:215`（`wait_for_code`）、`app/src-tauri/src/accounts/auth/pkce_loopback.rs:136`（`classify_request`） | 沒有 |
+| 7 | 完成頁把使用者帶回 App，網址不帶憑證 | `app/src-tauri/src/accounts/auth/pkce_loopback.rs:178`（`PAGE_OK_ANDROID`）、`app/src-tauri/gen/android/app/src/main/AndroidManifest.xml:51`（`login-done`） | 沒有 |
+| 8 | 用授權碼向 Supabase 換存取憑證與更新憑證 | `app/src-tauri/src/accounts/auth.rs:222`（`exchange_code`） | 沒寫登入方式，但固定向 Supabase 換 |
+| 9 | 存取憑證留在記憶體，更新憑證存檔（安卓經金鑰庫加密） | `app/src-tauri/src/accounts/auth.rs:355`（`set_session`）、`app/src-tauri/src/accounts/auth/token_store.rs:212`（`default_store`） | 沒有 |
+| 10 | 記下這次用哪種登入，下次在按鈕標「上次使用」 | `app/src-tauri/src/accounts/lastlogin.rs:60`（`save_login`） | 有：讀與寫都查步驟 3 那份清單 |
+
+拿到憑證之後不分登入方式：`app/src-tauri/src/accounts/account.rs:579`（`bind_this`）建帳號的租戶、替這支手機建節點，再由 `app/ui/lib/mobile/mobile.mjs:105`（`afterBind`）請外殼重新開啟（`app/src-tauri/gen/android/app/src/main/java/tw/yooliang/asn/AsnBridge.kt:324`（`relaunch`））。
+
+以上都是讀程式確認的。
+
+### 加一種登入方式要改哪幾處
+
+| 位置 | 要改什麼 | 哪一端用 |
+|---|---|---|
+| `app/ui/lib/account/login.mjs:3`（`PROVIDERS`） | 加代號、按鈕的字、名字 | 手機、電腦、網頁共用 |
+| `app/ui/lib/account/login-panel.mjs:46`（`Google／GitHub`） | 「登入狀態」標題旁的小字是直接寫的，不讀清單 | 手機、電腦、網頁共用 |
+| `app/src-tauri/src/accounts/auth/pkce_loopback.rs:13`（`PROVIDERS`） | 加代號；`provider_ok` 管步驟 3、4、10 | 手機、電腦 |
+| `app/ui/lib/account/browser-login.mjs:1`（`BROWSER_LOGIN_PROVIDERS`） | 加代號 | 網頁 |
+| `site_official/public/link/logic.mjs:5`（`PROVIDERS`） | 加代號 | 官網核准頁 |
+| `site_official/public/link/index.html:40`（`data-provider`） | 加按鈕，按鈕是直接寫在頁面上的 | 官網核准頁 |
+| `site_official/public/privacy.html:45`（`Google 或 GitHub`） | 隱私權頁寫明登入資料從哪裡來，同一頁提到 Google、GitHub 的段落要一起改 | 官網 |
+
+`app/test/ui/login.test.mjs:19`（`登入方式只有 Google 與 GitHub`）釘住前端與 Rust 兩份清單，加的時候要一起改。
+
+### 加 LINE 要接在哪
+
+如果新的登入方式是 Supabase 認得的，改上表再加主控台的設定就夠。LINE 不是 Supabase 內建的登入方式，現行的 LINE 登入是 ASN 後台自己驗、自己發憑證（見下一節），所以要在兩個地方分開走：
+
+1. **步驟 4 的網址**：選 LINE 時開的不是 Supabase 的授權頁，要由 `login` 依登入方式決定開哪個網址。
+2. **步驟 8 的換憑證**：選 LINE 時拿到的不是 Supabase 的授權碼，要改向 ASN 後台換。後台回的欄位只要有 `access_token`、`refresh_token`、`expires_in`，`app/src-tauri/src/accounts/auth.rs:64`（`session_from_json`）就收得下（讀程式）。
+
+中間的本機小伺服器、state 核對、回到 App、存檔、建節點都可以沿用；前提是最後連回本機的網址照樣帶 `state` 與 `code`，因為 `classify_request` 只認這個形狀（讀程式）。手機與電腦是同一份 Rust，改一次兩邊都有。
+
+### 現在做不到的地方
+
+- **不能直接打 `liff_login`**（讀程式）。它只收 LIFF 網域來的請求（`supabase/functions/_shared/liff_login.ts:82`（`origins`）），發出的憑證也會登記成網頁登入（`supabase/functions/relay/index.ts:233`（`registerWebLogin`））；網頁登入的憑證不能走手機用的一般路線（`supabase/functions/relay/index.ts:260`（`WEB_FORBIDDEN`）），所以拿到了也建不了手機的節點。
+- **不能只靠 App 完成 LINE 登入**。LINE 用授權碼換憑證要帶 channel 密鑰（[LINE Login API](https://developers.line.biz/en/reference/line-login/)），密鑰不能放進 App，這一步要由後台做；後台目前只設了 channel 的代號，沒有放密鑰的設定（`docs/BACKEND.md:82`（`ASN_LINE_LOGIN_CHANNEL_ID`））。
+- **LINE 能不能把 `http://127.0.0.1:<埠>` 登記成回呼網址：待查**，官方文件沒寫。改由後台或 ASN 的網頁接 LINE 的回呼、再導回本機，就不受這點影響。
+- **信箱會顯示成內部代號**（推測）。LINE 建的帳號在 Supabase 裡是一個不收信的假信箱，憑證更新一次之後，`app/src-tauri/src/accounts/auth.rs:302`（`status`）就會把它交給畫面，`app/ui/lib/account/login.mjs:45`（`accountView`）照原樣顯示「已登入：…」。畫面要另外處理。
+- **LINE App 會不會中途接手：沒在手機上試過**。LINE 的說明寫登入時會自動打開 LINE App（[LINE Login 網頁整合](https://developers.line.biz/en/docs/line-login/integrate-line-login/)），之後能不能回到原來的瀏覽器、再連回本機，要真機確認。
+- **iPhone 沒有這條路**（讀程式）。倉庫裡只有安卓的外殼專案，完成頁帶回 App 的按鈕也只有安卓的寫法（`app/src-tauri/src/accounts/auth/pkce_loopback.rs:181`（`page_ok`））。
