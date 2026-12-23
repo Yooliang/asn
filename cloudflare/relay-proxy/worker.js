@@ -132,7 +132,6 @@ async function forwardLink(req, env) {
   const claims = await verifyLinkToken(env[LINK_SECRET_ENV], linkCredential(req), nowSec())
   if (!claims) return new Response(null, { status: 401, headers: { 'cache-control': 'no-store' } })
   const headers = new Headers(req.headers)
-  for (const name of [LINK_H_TENANT, LINK_H_NODE, LINK_H_EXP]) headers.delete(name)
   headers.set(LINK_H_TENANT, claims.tenant)
   headers.set(LINK_H_NODE, claims.node)
   headers.set(LINK_H_EXP, String(claims.exp))
