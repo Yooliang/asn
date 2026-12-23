@@ -191,11 +191,37 @@ test('#5690 額度牆每格只有圖示、帳號名、圓環與中央百分比�
   } finally { m.unmount() }
 })
 
-test('#5690 欄數跟版面旗標：窄版與寬版都是三欄，不寫第二套斷點', () => {
+test('#6182 格線順著排：格寬 150–180px、寬版至多八欄、窄版至少三欄，窄版寬版同一條規則', () => {
   const css = read('ui/parts/quota-wall.css')
-  assert.match(css, /\.asn-qwall\.is-stack\{--qwall-cols:3/)
-  assert.match(css, /\.asn-qwall\.is-split\{--qwall-cols:3/)
-  assert.ok(!/@media|@container/.test(css))
+  assert.ok(!css.includes('--qwall-cols'), '欄數不再寫死')
+  assert.ok(!/@media|@container/.test(css), '不寫第二套斷點')
+  const grid = css.match(/\.asn-qwall-grid\{([^}]*)\}/)?.[1] ?? ''
+  assert.match(grid, /grid-template-columns:repeat\(auto-fill,minmax\(min\(150px,calc\(\(100% - 2\*var\(--sp-2\) - 1px\)\/3\)\),1fr\)\)/)
+  assert.match(grid, /gap:var\(--sp-2\)/)
+  assert.match(grid, /max-width:calc\(9\*150px \+ 8\*var\(--sp-2\) - 1px\)/)
+  assert.match(css, /\.asn-qwall-grid li\{[^}]*max-width:180px/)
+  const gap = Number(read('ui/themes/base/kit.css').match(/--sp-2:(\d+)px/)[1])
+  const layoutOf = w => {
+    const gridW = Math.min(w, 9 * 150 + 8 * gap - 1)
+    const minTrack = Math.min(150, (gridW - 2 * gap - 1) / 3)
+    const cols = Math.max(1, Math.floor((gridW + gap) / (minTrack + gap)))
+    const card = Math.min((gridW - gap * (cols - 1)) / cols, 180)
+    return { cols, card: Math.round(card * 10) / 10 }
+  }
+  assert.deepEqual(layoutOf(320), { cols: 3, card: 101.3 })
+  assert.deepEqual(layoutOf(360), { cols: 3, card: 114.7 })
+  assert.deepEqual(layoutOf(600), { cols: 3, card: 180 })
+  assert.deepEqual(layoutOf(800), { cols: 5, card: 153.6 })
+  assert.deepEqual(layoutOf(1000), { cols: 6, card: 160 })
+  assert.deepEqual(layoutOf(1200), { cols: 7, card: 164.6 })
+  assert.deepEqual(layoutOf(1280), { cols: 8, card: 153 })
+  assert.deepEqual(layoutOf(2400), { cols: 8, card: 169.6 })
+  for (let w = 300; w <= 2400; w += 7) {
+    const { cols, card } = layoutOf(w)
+    assert.ok(cols >= 3 && cols <= 8, `寬 ${w} 欄數 ${cols}`)
+    assert.ok(card <= 180, `寬 ${w} 格寬 ${card}`)
+    if (w >= 466) assert.ok(card >= 150, `寬 ${w} 格寬 ${card}`)
+  }
   for (const [layout, cls] of [['stack', 'is-stack'], ['split', 'is-split']]) {
     const m = mountWall({ layout })
     try { assert.ok(m.find('.asn-qwall').classList.contains(cls)) } finally { m.unmount() }
