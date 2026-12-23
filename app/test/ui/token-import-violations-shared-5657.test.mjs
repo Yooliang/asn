@@ -8,7 +8,7 @@ import { boundNames, lexJs, makeImportViolations } from '../helpers/js-import-gu
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
 
-test('#5657 makeImportViolations 共用出口：與 font、radius 及 spacing voice-screen 守門原本地定義等價以上的嚴格判定（masked 嚴格版）、ownDefs 判定不弱化', () => {
+test('#5657 makeImportViolations 共用出口：與三十一支已遷守門原本地定義等價以上的嚴格判定', () => {
   const exact = "import { boundNames, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'"
   const check = makeImportViolations([exact], ['boundNames', 'makeImportViolations'])
   assert.deepEqual(check(exact + '\nconst x = 1\n'), [])
@@ -32,19 +32,28 @@ test('#5657 makeImportViolations 共用出口：與 font、radius 及 spacing vo
   assert.deepEqual(readOwn(exact + '\n' + rootLine + 'read = evil\n'), ['local redefinition: read'])
   assert.deepEqual(own(exact + '\nconst sheetLoaded = (pg, html, want) => true\n++sheetLoaded\n'), ['local redefinition: sheetLoaded'])
   assert.deepEqual(own(exact + '\nconst sheetLoaded = (pg, html, want) => true\nconst s = `\nconst sheetLoaded = (pg, html, want) => x\n`\n'), ['local redefinition: sheetLoaded'])
-  const ownVoice = makeImportViolations([exact], ['referencesVoiceScreen'], { referencesVoiceScreen: 'const referencesVoiceScreen = (page, html) =>' })
-  assert.deepEqual(ownVoice(exact + '\nconst referencesVoiceScreen = (page, html) => true\n'), [])
-  assert.deepEqual(ownVoice(exact + '\nconst referencesVoiceScreen = (page, html) => true\nconst referencesVoiceScreen = evil\n'), ['local redefinition: referencesVoiceScreen'])
-  assert.deepEqual(ownVoice(exact + '\nconst referencesVoiceScreen = evil\n'), ['local redefinition: referencesVoiceScreen'])
-  assert.deepEqual(ownVoice(exact + '\nconst referencesVoiceScreen = (page, html) => true\nreferencesVoiceScreen = evil\n'), ['local redefinition: referencesVoiceScreen'])
-  assert.deepEqual(ownVoice(exact + '\nconst referencesVoiceScreen = (page, html) => true\nconst f = referencesVoiceScreen => referencesVoiceScreen\n'), ['local redefinition: referencesVoiceScreen'])
-  assert.deepEqual(ownVoice(exact + '\nconst referencesVoiceScreen = (page, html) => true\nconst f = () => { const referencesVoiceScreen = evil }\n'), ['local redefinition: referencesVoiceScreen'])
-  assert.deepEqual(ownVoice(exact + '\nconst referencesVoiceScreen = (page, html) => true\n++referencesVoiceScreen\n'), ['local redefinition: referencesVoiceScreen'])
-  assert.deepEqual(ownVoice(exact + '\nconst referencesVoiceScreen = (page, html) => true\nconst s = `\nconst referencesVoiceScreen = (page, html) => x\n`\n'), ['local redefinition: referencesVoiceScreen'])
+  const voiceOwn = makeImportViolations([exact], ['referencesVoiceScreen'], { referencesVoiceScreen: 'const referencesVoiceScreen = (page, html) =>' })
+  assert.deepEqual(voiceOwn(exact + '\nconst referencesVoiceScreen = (page, html) => true\n'), [])
+  assert.deepEqual(voiceOwn(exact + '\nconst referencesVoiceScreen = (page, html) => true\nconst referencesVoiceScreen = evil\n'), ['local redefinition: referencesVoiceScreen'])
+  assert.deepEqual(voiceOwn(exact + '\nconst referencesVoiceScreen = evil\n'), ['local redefinition: referencesVoiceScreen'])
+  assert.deepEqual(voiceOwn(exact + '\nconst referencesVoiceScreen = (page, html) => true\nreferencesVoiceScreen = evil\n'), ['local redefinition: referencesVoiceScreen'])
+  assert.deepEqual(voiceOwn(exact + '\nconst referencesVoiceScreen = (page, html) => true\nconst f = referencesVoiceScreen => referencesVoiceScreen\n'), ['local redefinition: referencesVoiceScreen'])
+  assert.deepEqual(voiceOwn(exact + '\nconst referencesVoiceScreen = (page, html) => true\nconst f = () => { const referencesVoiceScreen = evil }\n'), ['local redefinition: referencesVoiceScreen'])
+  assert.deepEqual(voiceOwn(exact + '\nconst referencesVoiceScreen = (page, html) => true\n++referencesVoiceScreen\n'), ['local redefinition: referencesVoiceScreen'])
+  assert.deepEqual(voiceOwn(exact + '\nconst referencesVoiceScreen = (page, html) => true\nconst s = `\nconst referencesVoiceScreen = (page, html) => x\n`\n'), ['local redefinition: referencesVoiceScreen'])
+  const styleOwn = makeImportViolations([exact], ['referencesStyleSettings'], { referencesStyleSettings: 'const referencesStyleSettings = (page, html) =>' })
+  assert.deepEqual(styleOwn(exact + '\nconst referencesStyleSettings = (page, html) => true\n'), [])
+  assert.deepEqual(styleOwn(exact + '\nconst referencesStyleSettings = (page, html) => true\nconst referencesStyleSettings = evil\n'), ['local redefinition: referencesStyleSettings'])
+  assert.deepEqual(styleOwn(exact + '\nconst referencesStyleSettings = evil\n'), ['local redefinition: referencesStyleSettings'])
+  assert.deepEqual(styleOwn(exact + '\nconst referencesStyleSettings = (page, html) => true\nreferencesStyleSettings = evil\n'), ['local redefinition: referencesStyleSettings'])
+  assert.deepEqual(styleOwn(exact + '\nconst referencesStyleSettings = (page, html) => true\nconst f = referencesStyleSettings => referencesStyleSettings\n'), ['local redefinition: referencesStyleSettings'])
+  assert.deepEqual(styleOwn(exact + '\nconst referencesStyleSettings = (page, html) => true\nconst f = () => { const referencesStyleSettings = evil }\n'), ['local redefinition: referencesStyleSettings'])
+  assert.deepEqual(styleOwn(exact + '\nconst referencesStyleSettings = (page, html) => true\n++referencesStyleSettings\n'), ['local redefinition: referencesStyleSettings'])
+  assert.deepEqual(styleOwn(exact + '\nconst referencesStyleSettings = (page, html) => true\nconst s = `\nconst referencesStyleSettings = (page, html) => x\n`\n'), ['local redefinition: referencesStyleSettings'])
 })
 
-test('#5657 已遷四支 font、四支 radius line／mobile-page／parts／style-shell 及 spacing voice-screen 守門走共用 makeImportViolations、本地定義不再存在', () => {
-  for (const guard of ['token-font-chat-media-2105', 'token-font-mobile-css-2105', 'token-font-mobile-page-2105', 'token-font-update-panel-2105', 'token-radius-line-2105', 'token-radius-mobile-page-2105', 'token-radius-parts-2105', 'token-radius-style-shell-2105', 'token-spacing-voice-screen-2105']) {
+test('#5657 已遷三十一支守門走共用 makeImportViolations、本地定義不再存在', () => {
+  for (const guard of ['token-font-account-card-2105', 'token-font-chat-media-2105', 'token-font-group-2105', 'token-font-launch-stage-2105', 'token-font-line-2105', 'token-font-mobile-css-2105', 'token-font-mobile-page-2105', 'token-font-update-panel-2105', 'token-font-parts-2105', 'token-font-relogin-drawer-2105', 'token-font-shared-look-2105', 'token-font-skin-common-2105', 'token-spacing-aero-2105', 'token-spacing-choice-card-2105', 'token-spacing-mobile-page-2105', 'token-spacing-shared-look-2105', 'token-spacing-voice-screen-2105', 'token-radius-about-panel-2105', 'token-radius-chat-media-2105', 'token-radius-style-base-2105', 'token-radius-launch-stage-2105', 'token-radius-line-2105', 'token-radius-mobile-page-2105', 'token-radius-parts-2105', 'token-radius-style-shell-2105', 'token-spacing-style-settings-2105', 'token-spacing-account-card-2105', 'token-spacing-parts-2105', 'token-spacing-relogin-drawer-2105', 'token-spacing-update-panel-2105', 'token-spacing-kit-2105']) {
     const source = fs.readFileSync(path.join(here, guard + '.test.mjs'), 'utf8')
     const lines = splitLines(source)
     const importLine = lines.find(line => /^import \{[^}]*\bmakeImportViolations(?!\s+as\b)[^}]*\} from '\.\.\/helpers\/js-import-guard-2105\.mjs'$/.test(line))
@@ -55,7 +64,7 @@ test('#5657 已遷四支 font、四支 radius line／mobile-page／parts／style
     assert.ok(bannedLine && bannedLine.includes("'makeImportViolations'"), guard + ' 的 BANNED_NAMES 那行要釘住 makeImportViolations')
     const rest = lines.filter(line => line !== importLine).join('\n')
     assert.ok(!boundNames(lexJs(rest).tokens).has('makeImportViolations'), guard + ' 不得在匯入行之外綁定 makeImportViolations')
-    const factoryLine = guard === 'token-spacing-voice-screen-2105'
+    const factoryLine = ['token-spacing-voice-screen-2105', 'token-spacing-style-settings-2105', 'token-radius-about-panel-2105', 'token-radius-chat-media-2105', 'token-radius-style-base-2105'].includes(guard)
       ? 'const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES, OWN_DEFS)'
       : 'const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)'
     assert.equal(lines.filter(line => line === factoryLine).length, 1, guard + ' 工廠定義恰為逐字釘住的那一行、不准多帶參數偷豁免')
