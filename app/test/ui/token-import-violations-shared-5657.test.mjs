@@ -8,7 +8,7 @@ import { boundNames, lexJs, makeImportViolations } from '../helpers/js-import-gu
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
 
-test('#5657 makeImportViolations 共用出口：與三十四支已遷守門原本地定義等價以上的嚴格判定（ownDefs 二次綁定／重新指派／內層遮蔽不弱化）', () => {
+test('#5657 makeImportViolations 共用出口：與三十八支已遷守門原本地定義等價以上的嚴格判定（ownDefs 二次綁定／重新指派／內層遮蔽不弱化）', () => {
   const exact = "import { boundNames, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'"
   const check = makeImportViolations([exact], ['boundNames', 'makeImportViolations', 'ownThing'], { ownThing: 'const ownThing = () =>' })
   assert.deepEqual(check(exact + '\nconst ownThing = () => 1\n'), [])
@@ -62,8 +62,8 @@ test('#5657 makeImportViolations 共用出口：與三十四支已遷守門原�
   assert.deepEqual(styleOwn(exact + '\nconst referencesStyleSettings = (page, html) => true\nconst s = `\nconst referencesStyleSettings = (page, html) => x\n`\n'), ['local redefinition: referencesStyleSettings'])
 })
 
-test('#5657 已遷三十四支守門走共用 makeImportViolations、本地定義不再存在', () => {
-  for (const guard of ['token-font-account-card-2105', 'token-font-chat-media-2105', 'token-font-group-2105', 'token-font-launch-stage-2105', 'token-font-line-2105', 'token-font-mobile-css-2105', 'token-font-mobile-page-2105', 'token-font-update-panel-2105', 'token-font-parts-2105', 'token-font-relogin-drawer-2105', 'token-font-shared-look-2105', 'token-font-skin-common-2105', 'token-spacing-aero-2105', 'token-spacing-choice-card-2105', 'token-spacing-mobile-page-2105', 'token-spacing-shared-look-2105', 'token-spacing-voice-screen-2105', 'token-radius-about-panel-2105', 'token-radius-chat-media-2105', 'token-radius-style-base-2105', 'token-radius-launch-stage-2105', 'token-spacing-style-settings-2105', 'token-spacing-account-card-2105', 'token-spacing-parts-2105', 'token-spacing-relogin-drawer-2105', 'token-spacing-update-panel-2105', 'token-spacing-kit-2105', 'token-spacing-chat-media-2105', 'token-spacing-group-2105', 'token-spacing-line-2105', 'token-radius-aero-2105', 'token-radius-mobile-css-2105', 'token-radius-site-official-sub-2105', 'token-radius-skin-common-2105']) {
+test('#5657 已遷三十八支守門走共用 makeImportViolations、本地定義不再存在', () => {
+  for (const guard of ['token-font-account-card-2105', 'token-font-chat-media-2105', 'token-font-group-2105', 'token-font-launch-stage-2105', 'token-font-line-2105', 'token-font-mobile-css-2105', 'token-font-mobile-page-2105', 'token-font-update-panel-2105', 'token-font-parts-2105', 'token-font-relogin-drawer-2105', 'token-font-shared-look-2105', 'token-font-skin-common-2105', 'token-spacing-aero-2105', 'token-spacing-choice-card-2105', 'token-spacing-mobile-page-2105', 'token-spacing-shared-look-2105', 'token-spacing-voice-screen-2105', 'token-radius-about-panel-2105', 'token-radius-chat-media-2105', 'token-radius-style-base-2105', 'token-radius-launch-stage-2105', 'token-radius-line-2105', 'token-radius-mobile-page-2105', 'token-radius-parts-2105', 'token-radius-style-shell-2105', 'token-spacing-style-settings-2105', 'token-spacing-account-card-2105', 'token-spacing-parts-2105', 'token-spacing-relogin-drawer-2105', 'token-spacing-update-panel-2105', 'token-spacing-kit-2105', 'token-spacing-chat-media-2105', 'token-spacing-group-2105', 'token-spacing-line-2105', 'token-radius-aero-2105', 'token-radius-mobile-css-2105', 'token-radius-site-official-sub-2105', 'token-radius-skin-common-2105']) {
     const source = fs.readFileSync(path.join(here, guard + '.test.mjs'), 'utf8')
     const lines = splitLines(source)
     const importLine = lines.find(line => /^import \{[^}]*\bmakeImportViolations(?!\s+as\b)[^}]*\} from '\.\.\/helpers\/js-import-guard-2105\.mjs'$/.test(line))
@@ -79,7 +79,7 @@ test('#5657 已遷三十四支守門走共用 makeImportViolations、本地定�
       : 'const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)'
     assert.equal(lines.filter(line => line === factoryLine).length, 1, guard + ' 工廠定義恰為逐字釘住的那一行、不准多帶參數偷豁免')
     const restWithoutFactory = lines.filter(line => line !== importLine && line !== factoryLine).join('\n')
-    assert.ok(!boundNames(lexJs(restWithoutFactory).tokens).has('importViolations'), guard + ' 不得在工廠行之外綁定 importViolations')
+    assert.ok(!boundNames(lexJs(restWithoutFactory).tokens).has('importViolations'), guard + ' 不得在工廠行之外綁定 importViolations（含內層遮蔽）')
     assert.ok(!lines.some(line => line.startsWith('const importViolations =') && line !== factoryLine), guard + ' 不得有本地 importViolations 本體或改過參數的工廠行')
   }
   const alias = "import { makeImportViolations as renamed } from '../helpers/js-import-guard-2105.mjs'"

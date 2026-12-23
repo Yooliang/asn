@@ -47,7 +47,7 @@ test('#2923 分類排在「帳號」後面、手機也有；各家與副標照�
   assert.equal(keys.indexOf('advanced'), keys.indexOf('accounts') + 1)
   assert.equal(MOBILE_SETTING_KEYS.indexOf('advanced'), MOBILE_SETTING_KEYS.indexOf('accounts') + 1)
   assert.equal(catSummary('advanced'), '各家 AI 的安裝、登入與專屬設定', '#5998 工具清單搬進各家')
-  assert.deepEqual(ADVANCED_VENDORS.map(v => [v.title, v.sub]), [['Claude', '換帳號、交接、提示、外掛'], ['Codex', '安裝與登入狀態'], ['Gemini', '安裝與登入狀態'], ['Grok', '安裝與登入狀態'], ['pi', '與 ASN 互通']])
+  assert.deepEqual(ADVANCED_VENDORS.map(v => [v.title, v.sub]), [['Claude', '換帳號、交接、提示、外掛'], ['Codex', '命令列工具的安裝與登入'], ['Gemini', '命令列工具的安裝與登入'], ['Grok', '命令列工具的安裝與登入'], ['pi', '與 ASN 互通']])
   assert.equal(panelTitle('setting', 'advanced'), '設定：進階設定')
   assert.equal(panelTitle('setting', 'advanced:claude'), '設定：Claude')
   assert.equal(panelItem('setting', 'advanced:nope'), null, '認不得的家不開')
@@ -66,7 +66,7 @@ test('#2923 電腦：沒有專屬設定的三家只有工具那一列（#5998）
   for (const key of ['codex', 'gemini', 'grok']) {
     const m = desk(`advanced:${key}`, { launch: { ...stOf().launch, tools: [{ id: key, label: key, installed: false, installHint: '先安裝' }] } })
     try {
-      assert.equal(m.findAll('.launch-tools li').length, 1, key)
+      assert.equal(m.findAll('.launch-set .asn-row').length, 1, key)
       assert.ok(!textOf(m).includes(ADVANCED_TEXT.phoneTools), key)
       assert.equal(has(m, 'input'), false, `${key} 沒有任何開關`)
       assert.equal(m.find('button.dv-back').textContent.trim(), '‹ 進階設定')
@@ -76,12 +76,13 @@ test('#2923 電腦：沒有專屬設定的三家只有工具那一列（#5998）
   }
 })
 
-test('#2923 電腦 Claude 頁：換帳號開關、這台電腦三項、外掛狀態都在，改了照原本的指令送', async () => {
+test('#2923 電腦 Claude 頁：換帳號開關、自動交接與提示三項、外掛狀態都在，改了照原本的指令送', async () => {
   const m = desk('advanced:claude')
   try {
     await settle(m)
     assert.ok(switchOf(m, OTHER_ACCOUNT_AUTO_LABEL) !== undefined)
-    assert.ok(textOf(m).includes(ADVANCED_TEXT.thisComputer))
+    assert.ok(textOf(m).includes(ADVANCED_TEXT.handoff))
+    assert.ok(textOf(m).includes(ADVANCED_TEXT.scopeLocal))
     assert.equal(switchOf(m, '壓縮').getAttribute('aria-checked'), 'true')
     assert.equal(boxOf(m, '壓縮幾次').value, '4')
     assert.equal(boxOf(m, '總額度用到幾趴以前仍自動交接').value, '98', '#3915 總額度門檻在進階設定 Claude，預設 98')
@@ -89,6 +90,13 @@ test('#2923 電腦 Claude 頁：換帳號開關、這台電腦三項、外掛狀
     assert.equal(switchOf(m, '權限框傳到其他設備').getAttribute('aria-checked'), 'true')
     const off = desk('advanced:claude', { bridge: { ...BRIDGE, permPhone: false } })
     try { assert.equal(switchOf(off, '權限框傳到其他設備').getAttribute('aria-checked'), 'false', '開關值跟著這台的設定') } finally { off.unmount() }
+    assert.ok(!textOf(m).includes('夥伴停著等你選的時候'), '長說明收進說明鈕，列上不直接顯示（#6337）')
+    assert.ok(m.findAll('button.asn-help').length >= 4, '長說明都有說明鈕（#6337）')
+    for (const label of ['權限框傳到其他設備說明', '夥伴卡住時跳提示說明']) {
+      const help = m.findAll('button.asn-help').find(b => b.getAttribute('aria-label') === label)
+      assert.ok(help, label)
+      await m.trigger(help, 'click')
+    }
     assert.ok(textOf(m).includes('夥伴停著等你選的時候，你的手機和其他電腦開著 ASN 會跳出同一個框，可以直接在那裡回答。'), '這個開關管哪些設備能代你回答，不能只講手機（#2439）')
     assert.ok(textOf(m).includes('裡面可能有指令、路徑、帳號信箱或計畫內容。'), '傳出去的東西要講全：換帳號畫面會帶帳號信箱，計畫核准會帶整份計畫（#2439）')
     assert.ok(textOf(m).includes('上面的「換帳號後自動選繼續」開著時'), '說明裡的位置跟著改')
@@ -140,7 +148,7 @@ test('#2923 原位置拿掉：視窗與系統匣沒有那三項；啟動設定�
   const launch = desk('launch')
   try {
     assert.deepEqual(launch.findAll('li.dv-row[data-adv]').map(li => li.getAttribute('data-adv')), ['claude', 'codex', 'gemini', 'grok', 'pi'])
-    assert.equal(has(launch, '.launch-tools'), false)
+    assert.equal(has(launch, '.launch-set'), false)
   } finally { launch.unmount() }
 })
 
@@ -162,7 +170,7 @@ test('#2923 手機清單與各家頁：Claude 只有帳號層那一項，pi 寫�
     assert.equal(claude.findAll('button[role="switch"]').length, 1, '手機只有換帳號那一個開關')
     assert.equal(claude.find('button[role="switch"]').getAttribute('aria-label'), OTHER_ACCOUNT_AUTO_LABEL)
     assert.ok(textOf(claude).includes('其他項目請在各台電腦上設定。'))
-    assert.equal(claude.findAll('button:not([role="switch"])').length, 0, '返回鈕在內頁標頭，內容裡不重複')
+    assert.deepEqual(claude.findAll('button:not([role="switch"])').map(b => b.className), ['asn-help'], '返回鈕在內頁標頭，內容裡只有說明鈕（#6337）')
   } finally { claude.unmount() }
   const pi = await phone('pi')
   try {
@@ -170,7 +178,7 @@ test('#2923 手機清單與各家頁：Claude 只有帳號層那一項，pi 寫�
     assert.ok(textOf(pi).includes('請在各台電腦上設定。'))
   } finally { pi.unmount() }
   const codex = await phone('codex')
-  try { assert.deepEqual(buttonTexts(codex), []); assert.ok(textOf(codex).includes('安裝與登入狀態請到各台電腦的這一頁看。')); assert.equal(has(codex, '.launch-tools'), false) } finally { codex.unmount() }
+  try { assert.deepEqual(buttonTexts(codex), []); assert.ok(textOf(codex).includes('命令列工具的安裝與登入狀態請到各台電腦的這一頁看。')); assert.equal(has(codex, '.launch-set'), false) } finally { codex.unmount() }
 })
 
 test('#2923 手機與窄版：某一家是清單上面多一層，返回鍵回清單、再按才收起內頁', () => {
