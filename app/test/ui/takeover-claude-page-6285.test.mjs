@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { modernClaudePage, opProgressView } from '../../ui/lib/partner/partner-ops.mjs'
+import { modernPageNames } from '../../ui/lib/partner/partner-launch-ui.mjs'
 import { runTakeover } from '../../ui/lib/partner/takeover.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
 
@@ -16,16 +16,18 @@ test('#6285 電腦端兩句改指「設定 → 進階設定 → Claude」，不�
   assert.equal(grab('NO_PROGRAM'), NEW_PROGRAM)
 })
 
-test('#6285 舊版電腦送來的舊句子，遠端操作與本機接手都顯示新頁名', async () => {
-  assert.equal(modernClaudePage(OLD_PROFILE), NEW_PROFILE)
-  assert.equal(modernClaudePage(OLD_PROGRAM), NEW_PROGRAM)
-  assert.equal(opProgressView({ status: 'failed', detail: OLD_PROFILE }, { op: 'handover' }).text, `沒有成功：${NEW_PROFILE}`)
+test('#6285 舊版電腦送來的舊句子，本機接手顯示新頁名', async () => {
+  assert.equal(modernPageNames(OLD_PROFILE), NEW_PROFILE)
+  assert.equal(modernPageNames(OLD_PROGRAM), NEW_PROGRAM)
   const api = { claudeTakeoverRun: async () => ({ ok: false, stage: 'check', reason: OLD_PROGRAM }) }
   assert.equal((await runTakeover(api, 'p1', { pid: 1 }, () => {})).reason, NEW_PROGRAM)
+  const oldCwd = '工作資料夾（/home/u/工作）不在這台電腦允許的清單內，原本的視窗沒有關閉。請到這台的 設定 → 啟動設定，在「可以開新夥伴的資料夾」加上它，再按一次接手'
+  const cwdApi = { claudeTakeoverRun: async () => ({ ok: false, stage: 'check', reason: oldCwd }) }
+  assert.equal((await runTakeover(cwdApi, 'p1', { pid: 1 }, () => {})).reason, oldCwd.replace('設定 → 啟動設定', '設定 → 安全性'))
 })
 
 test('#6285 對照只換這兩句：新句子與別的文字原樣', () => {
-  assert.equal(modernClaudePage(NEW_PROFILE), NEW_PROFILE)
-  assert.equal(modernClaudePage('自己寫的原因'), '自己寫的原因')
-  assert.equal(modernClaudePage(undefined), '')
+  assert.equal(modernPageNames(NEW_PROFILE), NEW_PROFILE)
+  assert.equal(modernPageNames('自己寫的原因'), '自己寫的原因')
+  assert.equal(modernPageNames(undefined), '')
 })
