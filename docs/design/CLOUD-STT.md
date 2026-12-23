@@ -1,6 +1,6 @@
-# 雲端語音辨識要接在哪（#6397，母單 #4026）
+# 雲端語音辨識要接在哪（#6397、#6400，母單 #4026）
 
-這份只盤點現有的語音輸入、寫出雲端辨識可以接的位置，不改程式、不選廠商。內容照 2026-12-23 的主線（0.4.13）讀出來。
+這份盤點現有的語音輸入、寫出雲端辨識可以接的位置，並列出各家官方價目（第七節），不改程式、不選廠商。內容照 2026-12-23 的主線（0.4.13）讀出來。
 句子後面標「推測」的，是還沒有在手機上試過的判斷；沒有標的都是讀程式確認過的。
 
 ## 〇、擁有者已經定的
@@ -200,7 +200,66 @@
 | 設備機密的存法 | `app/src-tauri/src/device/secret_file.rs` 的 `write_sealed`、`read_secret`、`platform_aead` | 安卓用系統金鑰庫加密，Windows 用系統的使用者加密；`platform_aead` 在其他電腦系統回「沒有」，電腦版要做時得另外處理。不放進 `mobilePrefs`、`voice.json`，也不寫進記錄 |
 | 只存不給看的金鑰欄位 | `app/src-tauri/src/quota/quota_readers/settings.rs` 的 `add_minimax`、`remove_minimax` | 電腦版已有的做法（存在 Windows 認證管理員，其他系統不支援）：可以加、可以刪，畫面只看得到「有沒有」 |
 
-## 七、還沒驗證的
+## 七、價格
+
+**查的日期：2026-12-23。** 只看官方的價目頁、說明頁與停用公告，金額都是美元。官方頁沒有的寫「官方沒寫」，不拿第三方的數字補。母單 #4026 在 12-14 的留言列了五項，這裡照那五項各一列。
+
+### 五項對照
+
+| 項目 | 每分鐘 | 關鍵詞提示另計嗎 | 免費額度 | 停用日與接替 | 邊講邊出字 | 中英夾雜 |
+|---|---|---|---|---|---|---|
+| OpenAI gpt-4o-mini-transcribe | 每分鐘價官方沒寫；[型號頁](https://developers.openai.com/api/docs/models/gpt-4o-mini-transcribe)只寫每百萬個詞元：聲音輸入 3、文字輸入 1.25、文字輸出 5 | [可以帶提示詞](https://developers.openai.com/api/docs/guides/speech-to-text)；有沒有另外加價官方沒寫 | 官方沒寫 | [2027-02-26 停用](https://developers.openai.com/api/docs/deprecations.md)（2026-08-26 公告），接替是 gpt-live-transcribe 或 gpt-transcribe | [錄完的檔可以邊轉邊出字](https://developers.openai.com/api/docs/guides/speech-to-text)；邊講邊送，官方指到 gpt-live-transcribe | 官方沒寫 |
+| OpenAI gpt-4o-transcribe | 每分鐘價官方沒寫；[型號頁](https://developers.openai.com/api/docs/models/gpt-4o-transcribe)只寫每百萬個詞元：聲音輸入 6、文字輸入 2.5、文字輸出 10 | [可以帶提示詞](https://developers.openai.com/api/docs/guides/speech-to-text)；有沒有另外加價官方沒寫 | 官方沒寫 | [2027-02-26 停用](https://developers.openai.com/api/docs/deprecations.md)（2026-08-26 公告），接替同上 | [同上](https://developers.openai.com/api/docs/guides/speech-to-text) | 官方沒寫 |
+| ElevenLabs Scribe（即時） | [每小時 0.22](https://elevenlabs.io/pricing/api)，約每分鐘 0.0037；Scribe v3 Live 與 v2 Realtime 同價 | 要，[每小時 0.05](https://elevenlabs.io/pricing/api)；另一頁寫[加 20%](https://elevenlabs.io/docs/help-center/product/core-capabilities/speech-to-text/what-is-speech-to-text)，兩頁對不起來 | [每月 4.5 小時即時](https://elevenlabs.io/pricing/api)（表格第一列，頁面沒有直接標明是免費方案） | v3 Live 與 v2 Realtime 的停用日官方沒寫；官方建議[從 v2 Realtime 換到 v3 Live](https://elevenlabs.io/docs/overview/models) | [可以](https://elevenlabs.io/docs/overview/capabilities/speech-to-text) | v3 Live 可以：[打開多語模式後，句子中間換語言也跟得上](https://elevenlabs.io/docs/overview/models)，[語言清單](https://elevenlabs.io/docs/overview/capabilities/speech-to-text)有中文（普通話）；中英這一組的效果官方沒寫 |
+| Deepgram Nova-3 串流（多語） | [0.0058](https://deepgram.com/pricing)，標明是促銷價，原價 0.0092，促銷到什麼時候官方沒寫 | 要，[每分鐘 0.0013](https://deepgram.com/pricing) | [一次送 200 元額度](https://deepgram.com/pricing)，不會過期 | 停用日官方沒寫（[更新紀錄](https://developers.deepgram.com/changelog)沒有 Nova-3 的停用公告） | [可以](https://developers.deepgram.com/docs/nova-3-language-prompting) | [句子中間換語言可以](https://developers.deepgram.com/docs/nova-3-language-prompting)，清單有英文與中文（普通話、簡體），**沒有台灣繁體**；[台灣繁體只在單一語言那一組](https://developers.deepgram.com/docs/models-languages-overview) |
+| Google Speech-to-Text V2（Chirp） | [0.016](https://cloud.google.com/speech-to-text/pricing)（每月 50 萬分鐘以內） | [可以帶提示詞句](https://docs.cloud.google.com/speech-to-text/docs/models/chirp-3)；有沒有另外加價官方沒寫 | V2 沒有；[每月 60 分鐘免費只給 V1](https://docs.cloud.google.com/free/docs/free-cloud-features) | 停用日官方沒寫（[版本紀錄](https://docs.cloud.google.com/speech-to-text/docs/release-notes)沒有 Chirp 的停用公告） | [可以](https://docs.cloud.google.com/speech-to-text/docs/models/chirp-3) | 官方只寫[自動辨認並轉寫聲音裡最主要的那個語言](https://docs.cloud.google.com/speech-to-text/docs/models/chirp-3)，夾雜的情況官方沒寫；[語言清單有台灣繁體](https://docs.cloud.google.com/speech-to-text/docs/speech-to-text-supported-languages) |
+
+### OpenAI 的兩個接替型號
+
+前兩項都會在 2027-02-26 停用，要選 OpenAI 的話看這兩個：
+
+| 項目 | 每分鐘 | 關鍵詞提示另計嗎 | 免費額度 | 停用日與接替 | 邊講邊出字 | 中英夾雜 |
+|---|---|---|---|---|---|---|
+| OpenAI gpt-transcribe | [0.0045](https://developers.openai.com/api/docs/models/gpt-transcribe) | [可以帶關鍵詞](https://developers.openai.com/api/docs/models/gpt-transcribe)；有沒有另外加價官方沒寫 | 官方沒寫 | 停用日官方沒寫 | [一句錄完送出後才開始出字](https://developers.openai.com/api/docs/guides/realtime-transcription) | [型號頁寫可以給多個語言提示，改善多語與夾雜的聲音](https://developers.openai.com/api/docs/models/gpt-transcribe) |
+| OpenAI gpt-live-transcribe | [0.017](https://developers.openai.com/api/docs/models/gpt-live-transcribe) | [可以帶關鍵詞](https://developers.openai.com/api/docs/models/gpt-live-transcribe)；有沒有另外加價官方沒寫 | 官方沒寫 | 停用日官方沒寫 | [可以](https://developers.openai.com/api/docs/guides/realtime-transcription) | 可以給多個語言提示；夾雜的情況官方沒寫 |
+
+### 每月 15 小時要多少
+
+照母單的估法，一天講 30 分鐘，一個月 900 分鐘。沒算免費額度與稅。
+
+| 項目 | 每分鐘 | 每月 | 加上關鍵詞提示 |
+|---|---|---|---|
+| OpenAI gpt-transcribe | 0.0045 | 4.05 | 官方沒寫另計 |
+| OpenAI gpt-live-transcribe | 0.017 | 15.30 | 官方沒寫另計 |
+| ElevenLabs Scribe v3 Live | 0.0037 | 3.30 | 4.05 |
+| Deepgram Nova-3 多語（促銷價） | 0.0058 | 5.22 | 6.39 |
+| Deepgram Nova-3 多語（原價） | 0.0092 | 8.28 | 9.45 |
+| Google Speech-to-Text V2 | 0.016 | 14.40 | 官方沒寫另計 |
+
+### 跟母單留言不一樣的地方
+
+| 項目 | 留言寫的 | 官方寫的 |
+|---|---|---|
+| OpenAI 兩個 gpt-4o 型號的每分鐘價 | 0.003、0.006 | 現在的型號頁只有每百萬個詞元的價格，沒有每分鐘價，這兩個數字對不到 |
+| OpenAI 停用 | 第三方說 2027-02 | 確認，日期是 2027-02-26；接替有兩個，留言只寫到 gpt-transcribe |
+| ElevenLabs 關鍵詞提示 | 每小時約 0.05～0.08 | 每小時 0.05 |
+| ElevenLabs 型號 | 只寫 Scribe | 現在的即時型號是 Scribe v3 Live，跟 v2 Realtime 同價 |
+| Deepgram 原價 | 約 0.0077 | 0.0077 是單一語言的原價；多語的原價是 0.0092 |
+| Deepgram 關鍵詞提示 | 沒寫 | 要另計，每分鐘 0.0013 |
+| Deepgram 中英切換 | 未確認 | 官方寫句子中間換語言可以，但多語那一組的中文只有簡體 |
+| Google 免費額度 | 每月前 60 分鐘免費 | 只給 V1，V2 沒有 |
+
+### 對接法的影響
+
+- **選 Deepgram 多語的話，中文很可能出簡體**（推測，官方只列簡體、沒寫輸出哪一種字）。現有的簡轉繁是一個字對一個字，第五節的例子可以看到「个」不會轉。
+- **關鍵詞的上限各家不同。** ElevenLabs 即時最多 [100 個、合計 1000 個字元](https://elevenlabs.io/docs/overview/capabilities/speech-to-text)；Deepgram [合計 500 個詞元](https://developers.deepgram.com/docs/keyterm)；Google [1000 個詞句](https://docs.cloud.google.com/speech-to-text/docs/models/chirp-3)；OpenAI 的上限官方沒寫。都放得下現在的 20 個。
+- **#6402 實測的對象**，OpenAI 建議直接測 gpt-transcribe 與 gpt-live-transcribe，兩個 gpt-4o 型號兩個月後就停了。
+
+### 這些頁是什麼時候的內容
+
+Google 價目頁是 2026-12-23 直接讀到的。其他頁是經查詢工具讀的存檔，存檔日期：OpenAI 停用公告 12-23、gpt-transcribe 12-22、gpt-live-transcribe 12-17、gpt-4o-mini-transcribe 12-20、gpt-4o-transcribe 12-17、轉寫說明 12-21、即時轉寫說明 12-19；ElevenLabs 價目 12-22、型號 12-23、語音轉文字說明 12-22；Deepgram 價目 12-22、多語說明 12-22、語言清單 12-22、關鍵詞 12-22、更新紀錄 12-23；Google 免費額度 12-23、Chirp 3 12-21、語言清單 12-23、版本紀錄 12-23。ElevenLabs「加 20%」那一頁沒有標存檔日期。
+
+## 八、還沒驗證的
 
 - 手機的網頁能不能開麥克風（第二節第 1 點）、錄到的聲音夠不夠清楚，要真機試。
 - 自己錄音時藍牙耳機、來電、切到其他程式的表現，要真機試。
