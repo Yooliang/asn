@@ -58,7 +58,7 @@ export const WEB_DENIED_ACTIONS: ReadonlySet<string> = new Set([
   "device_replace_candidates", "device_replace", "device_replace_dismiss",
   "account_bootstrap", "account_notice_prefs",
   "account_flags",
-  "group_member_remove",
+  "group_member_remove", "group_member_update",
   "perm_req_create", "perm_req_take", "perm_req_result", "perm_req_list", "perm_req_decide", "perm_req_reply",
   "term_req_create", "term_req_take", "term_req_result",
   "secret_request", "secret_fetch", "secret_pending", "secret_reply",
@@ -124,7 +124,7 @@ export const WEB_ACTION_LEVELS: Readonly<Record<WebActionLevel, readonly string[
     "attach_sweep", "group_upgrade", "room_create", "room_add", "room_remove", "room_pin_set", "room_confirm_request", "room_confirm_status",
     "room_card_use",
   ],
-  待定: ["set_name", "window_rename", "set_avatar", "device_rename", "group_member_remove"],
+  待定: ["set_name", "window_rename", "set_avatar", "device_rename", "group_member_remove", "group_member_update"],
 };
 
 export function parseOrigins(raw: string | undefined): string[] {
