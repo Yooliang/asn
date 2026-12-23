@@ -21,16 +21,16 @@ test('#2161 沒人用的回報匯流排訂閱已刪除：report-bus.mjs 只匯�
   assert.deepEqual(Object.keys(await import('../../ui/lib/core/report-bus.mjs')), ['docVisible'])
 })
 
-test('invoke 出口：[report:代號] 拆成 err.code、message 只留白話句；log 留原文；沒有代號的不加 code', async () => {
+test('invoke 出口：任何領域的 [領域:名稱] 都拆成 err.code、message 只留白話句；log 留原文；沒有代號的不加 code', async () => {
   const saved = globalThis.__TAURI__
   let msg = ''
   globalThis.__TAURI__ = { core: { invoke: async () => { throw msg } }, event: { listen: async () => () => {}, emit: async () => {} } }
   const logs = []; const w = console.warn; console.warn = (...a) => logs.push(a.join(' '))
   try {
     const m = await import(`../../ui/lib/core/tauri.mjs?t=code-${Date.now()}`)
-    for (const c of ['unknown_kind', 'bad_request', 'rate', 'network', 'server', 'not_ready']) {
-      msg = `[report:${c}] 白話句 ${c}`; const e = await m.transport.list().catch(x => x)
-      assert.equal(e.code, `report:${c}`); assert.equal(e.message, `白話句 ${c}`)
+    for (const c of ['report:unknown_kind', 'launch:name_taken', 'cloud_room:full', 'bridge2:offline', 'quota:rate', 'a:b']) {
+      msg = `[${c}] 白話句 ${c}`; const e = await m.transport.list().catch(x => x)
+      assert.equal(e.code, c); assert.equal(e.message, `白話句 ${c}`)
     }
     msg = '[settings:x_y] 設定句'; const s2 = await m.transport.list().catch(x => x)
     assert.equal(s2.code, 'settings:x_y'); assert.equal(s2.message, '設定句')
