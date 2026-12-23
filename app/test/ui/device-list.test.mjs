@@ -42,7 +42,7 @@ const phoneHost = ({ drag, removed, devs = DEVICES().filter(d => !d.removed) } =
         removed: removed ?? { count: 0, items: [] }, rowLine: d => `${d.kind} · ${d.online ? '在線' : '離線中'}`,
         deskRowFp: d => (d.phone ? { kind: 'confirmed', label: '指紋已確認' } : null), deskRowBlocked: d => d.key === 'W',
         KNOWN: { blockedTag: '已擋下' }, st: { known: { busy: false } },
-        openInfo: rec('open'), dragStart: rec('dragstart'), dragOver: rec('dragover'), drop: rec('drop'), clearDrag: rec('dragend'),
+        openInfo: rec('open'),
         gripDown: rec('down'), gripMove: rec('move'), gripUp: rec('up'), gripCancel: rec('cancel'), gripKey: rec('key'),
         act: rec('act'), forget: { ask: rec('forget') },
       }
@@ -64,7 +64,7 @@ test('版面接線（電腦）：真的掛載 SettingsPanel，畫出 split 版�
     assert.deepEqual(rows.map(r => r.getAttribute('data-dev')), ['H', 'W', 'G', 'P'], '含已隱藏、不含永久移除')
     assert.ok(rows[2].classList.contains('hid') && rows[2].classList.contains('off'), '已隱藏、離線的標 hid、off')
     assert.ok(rows[0].querySelector('.dv-grip-gap') && !rows[0].querySelector('.dv-grip'), '本機沒有把手')
-    assert.ok(rows.slice(1).every(r => r.querySelector('button.dv-grip[draggable="true"]')), '其他每列都有可拖的把手')
+    assert.ok(rows.slice(1).every(r => r.querySelector('button.dv-grip')), '其他每列都有可拖的把手')
     assert.equal(m.findAll('.dv-row button').filter(b => b.textContent.trim() === '詳情').length, 4)
     assert.ok(m.find('details.dv-removed'), '有永久移除的設備，收合區在')
     assert.equal(m.findAll('li.dv-removed-row').length, 1)
@@ -98,40 +98,50 @@ test('殼的接線字面：電腦取 ATTRS_DESKTOP.layout（split）、手機取
   assert.equal((desk.match(/class="dv-row|dv-removed-row|class="dv-list"/g) || []).length, 0, 'settings-panel 不再有自己刻的設備列樣板')
 })
 
-// ---- 排序（輸入方式的差異：電腦拖放事件、手機指標事件）；行為函式沒動，這裡守「事件有送到、帶對的參數」 ----
-test('排序（電腦）：把手聚焦後上下鍵送 device-move（本機不能動）；拖放 dragstart → dragover → drop 送 device-reorder', async () => {
+const placeDeskRows = m => m.findAll('li.dv-row[data-dev]').forEach((el, i) => { el.getBoundingClientRect = () => ({ top: i * 100, height: 100 }) })
+test('排序（電腦）：把手聚焦後上下鍵送 device-move（本機不能動）；指標事件 pointerdown → pointermove → pointerup 送 device-reorder', async () => {
   const m = mountDesk()
   try {
     await settle(m)
+    placeDeskRows(m)
     const grips = m.findAll('button.dv-grip')
     await m.trigger(grips[0], 'keydown', { key: 'ArrowDown' })
     await m.trigger(grips[0], 'keydown', { key: 'ArrowUp' })
     await m.trigger(grips[0], 'keydown', { key: 'a' })
     assert.deepEqual(m.emitted('act'), [['device-move', { node: 'W', dir: 1 }], ['device-move', { node: 'W', dir: -1 }]], '上下鍵各移一格，其他鍵不動')
-    // 拖 W（第 2 列）到 P（第 4 列）上
     const rowP = m.find('li.dv-row[data-dev="P"]')
-    await m.trigger(grips[0], 'dragstart')
+    await m.trigger(grips[0], 'pointerdown')
     assert.ok(m.find('li.dv-row[data-dev="W"]').classList.contains('dragging'), '拖的那一列標 dragging')
-    await m.trigger(rowP, 'dragover')
-    assert.ok(rowP.classList.contains('drop-before') || rowP.classList.contains('drop-after'), '停在上面的那一列標落點')
-    await m.trigger(rowP, 'drop')
-    const re = m.emitted('act').filter(e => e[0] === 'device-reorder')
-    assert.equal(re.length, 1)
-    assert.equal(re[0][1].drag, 'W'); assert.equal(re[0][1].target, 'P'); assert.equal(typeof re[0][1].after, 'boolean')
+    await m.trigger(grips[0], 'pointermove', { clientY: 380 })
+    assert.ok(rowP.classList.contains('drop-after'), '停在上面的那一列標落點')
+    await m.trigger(grips[0], 'pointerup')
+    assert.deepEqual(m.emitted('act').filter(e => e[0] === 'device-reorder').map(e => e[1]), [{ drag: 'W', target: 'P', after: true }])
     assert.ok(!m.find('li.dv-row.dragging') && !m.find('li.dv-row.drop-before') && !m.find('li.dv-row.drop-after'), '放開後清掉拖曳狀態')
   } finally { m.unmount() }
 })
-test('排序（電腦）：拖本機那一列的把手不會開始（本機沒有把手）；拖到自己身上不送 device-reorder；dragend 清掉狀態', async () => {
+test('排序（電腦）：本機那一列沒有把手；拖到自己身上沒有落點、不送 device-reorder；pointercancel 清掉狀態', async () => {
   const m = mountDesk()
   try {
     await settle(m)
+    placeDeskRows(m)
     const grips = m.findAll('button.dv-grip')
-    await m.trigger(grips[0], 'dragstart')
-    await m.trigger(m.find('li.dv-row[data-dev="W"]'), 'dragover')
+    await m.trigger(grips[0], 'pointerdown')
+    await m.trigger(grips[0], 'pointermove', { clientY: 130 })
     assert.ok(!m.find('li.dv-row.drop-before') && !m.find('li.dv-row.drop-after'), '拖到自己身上沒有落點')
-    await m.trigger(grips[0], 'dragend')
-    assert.ok(!m.find('li.dv-row.dragging'), 'dragend 清掉 dragging')
-    assert.ok(!m.emitted('act').some(e => e[0] === 'device-reorder'))
+    await m.trigger(grips[0], 'pointercancel')
+    assert.ok(!m.find('li.dv-row.dragging'), 'pointercancel 清掉 dragging')
+    await m.trigger(grips[0], 'pointerdown')
+    await m.trigger(grips[0], 'pointermove', { clientY: 380 })
+    await m.trigger(grips[0], 'pointercancel')
+    assert.ok(!m.emitted('act').some(e => e[0] === 'device-reorder'), '取消不送排序')
+  } finally { m.unmount() }
+})
+test('排序（電腦）：沒有任何 HTML5 拖放（draggable、dragstart、dragover、drop），開了原生拖放的視窗才不會失靈', async () => {
+  const m = mountDesk()
+  try {
+    await settle(m)
+    assert.ok(!m.find('[draggable]'), '畫面上沒有 draggable')
+    assert.doesNotMatch(AsnDeviceRow.template, /draggable|@dragstart|@dragover|@dragend|@drop/)
   } finally { m.unmount() }
 })
 test('排序（手機）：把手按下、移動、放開、取消、上下鍵都原封送到殼的處理函式（帶列的 key 與事件）；本機沒有把手', async () => {
