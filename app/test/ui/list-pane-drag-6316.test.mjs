@@ -6,6 +6,9 @@ import { fileURLToPath } from 'node:url'
 import { LIST_PANE_W, LIST_PANE_MIN_W, LIST_PANE_MAX_W, CHAT_MIN_W, clampListPaneW, listPaneMaxW, normalizeListPaneW } from '../../ui/lib/roster/merge.mjs'
 import { createListPaneDrag, LIST_PANE_W_KEY } from '../../ui/lib/roster/list-pane-drag.mjs'
 import { LOCAL_KEYS } from '../../ui/lib/settings/local-prefs.mjs'
+import { capsWeb } from '../../ui/shells/caps-web.mjs'
+import { capsAndroid } from '../../ui/shells/caps-android.mjs'
+import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..', 'ui')
 const read = f => fs.readFileSync(path.join(UI, f), 'utf8')
@@ -153,7 +156,7 @@ test('#6316 CSS 與範本：兩外觀共用 --list-pane-w、Vue 綁 style、把�
   assert.match(html, /:style="shellStyle"/)
   assert.match(html, /class="list-pane-drag"[^>]*:aria-valuemax="listPaneDrag\.maxW\(\)"[^>]*:aria-valuenow="listPaneDrag\.displayW\(\)"/)
   const js = read('pages/list/list.js')
-  assert.match(js, /createListPaneDrag\(\{ enabled: caps\.desktopWindow/)
+  assert.match(js, /createListPaneDrag\(\{ enabled: !caps\.touchKeyboard/)
   assert.match(js, /shellStyle = computed\(\(\) => Object\.assign\(\{\}, swipeStyle, listPaneDrag\.style\(\)\)\)/)
   assert.match(js, /new ResizeObserver\(\(\) => listPaneDrag\.resize\(el\.clientWidth\)\)\.observe\(el\)/, 'ResizeObserver 回呼要把 .shell 寬餵回重夾')
   const lib = read('lib/roster/list-pane-drag.mjs')
@@ -199,4 +202,10 @@ test('#6316 lostpointercapture 只認自己的 pointerId，別的指標遺失不
   el.fire('lostpointercapture', { pointerId: 1 })
   assert.equal(drag.displayW(), 300)
   assert.equal(store.m.has(LIST_PANE_W_KEY), false)
+})
+
+test('#6316 能力表：網頁版與桌面裝把手、Android 不裝', () => {
+  assert.equal(createListPaneDrag({ enabled: !capsWeb.touchKeyboard, store: storeOf() }).enabled, true)
+  assert.equal(createListPaneDrag({ enabled: !capsDesktop.touchKeyboard, store: storeOf() }).enabled, true)
+  assert.equal(createListPaneDrag({ enabled: !capsAndroid.touchKeyboard, store: storeOf() }).enabled, false)
 })
