@@ -15,6 +15,7 @@ import { usageAccountFromShare } from '../../lib/usage/usage-account.mjs'
 import { RESIZE_DIRS, createWindowHub, ctl, emit, initFrame, invoke, permAskApi, photoApi, resizeFrom, shotApi, termViewApi, usageApi, windowApi } from '../../lib/core/tauri.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
 import { createDeskAsk } from '../../lib/notice/desk-ask.mjs'
+import { roomCardBridge } from '../../lib/rooms/card-submit.mjs'
 import { installBanner, installNoticeD } from '../../lib/notice/notify-sinks.mjs'
 import { pendingHandover } from '../../lib/launch/open-wait.mjs'
 import { setForgetter } from '../../lib/partner/archive.mjs'
@@ -126,6 +127,7 @@ const app = createApp({
     })
     return {
       ...deskAsk,
+      ...roomCardBridge({ hub: eventHub, id, emit, ref }),
       paneScreen,
       pageNetwork,
       paneEl,
