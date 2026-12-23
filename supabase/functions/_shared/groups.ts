@@ -16,7 +16,7 @@ export const GROUP_ACTIONS = new Set([
   "group_create", "group_invite_create", "group_invite_revoke", "group_invite_preview", "group_invite_accept",
   "group_upgrade", "group_leave", "group_ai_add", "group_ai_remove", "group_allow_others",
   "group_confirm_decide", "group_confirm_list", "group_rename", "group_note_list", "group_card_grant",
-  "group_card_default_set", "group_card_empty_list", "group_card_find",
+  "group_card_default_set", "group_card_empty_list", "group_card_find", "group_member_remove",
 ]);
 
 export type Reply = { status: number; body: Json };
@@ -60,6 +60,7 @@ const ERROR_TEXT: Record<string, string> = {
   expired: "這個請求已過期",
   no_host: "這個群組找不到主持人",
   not_host: "只有建立群組的人可以改名",
+  not_host_remove: "只有主持人可以把人移出群組",
   line_invite_off: "邀請 LINE 用戶還沒開放",
   perm_over_max: "這個權限還沒開放，目前只能給「只看」",
   perm_web_denied: "在網頁上邀請，最高只能給「能問」",
@@ -72,7 +73,7 @@ const STATUS: Record<string, number> = {
   unauthorized: 401, forbidden: 403, not_member: 403, view_only: 403, not_found: 404, invalid_invite: 404,
   invite_used: 410, invite_expired: 410, invite_revoked: 410, expired: 410,
   id_taken: 409, room_limit: 409, member_limit: 409, already_member: 409, no_account: 409, host_must_transfer: 409,
-  already_decided: 409, no_host: 409, not_host: 403, rate_limited: 429, internal: 500,
+  already_decided: 409, no_host: 409, not_host: 403, not_host_remove: 403, rate_limited: 429, internal: 500,
   line_invite_off: 409, perm_over_max: 403, perm_web_denied: 403, consent_required: 400, cards_over_max: 409,
 };
 export const groupFail = (code: string): Reply => ({ status: STATUS[code] ?? 400, body: { error: code, detail: groupErrorText(code) } });
@@ -313,6 +314,12 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
       const keys = keyList(b.keys, 10);
       if (!r || !keys || keys.length < 1) return groupFail("bad_request");
       return await run("asn_relay_group_ai_add", { ...base, p_room: r, p_keys: keys });
+    }
+    case "group_member_remove": {
+      const r = room(b.room);
+      const m = typeof b.member === "string" ? /^x:(.+)$/.exec(b.member) : null;
+      if (!r || !m || !UUID.test(m[1])) return groupFail("bad_request");
+      return await run("asn_relay_group_member_remove", { ...base, p_room: r, p_ref: m[1] });
     }
     case "group_ai_remove": {
       const r = room(b.room);
