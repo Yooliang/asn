@@ -45,7 +45,11 @@ use tokio::sync::mpsc;
 pub type BoxFut<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 pub fn state_source_of(engine: &str) -> Option<&'static str> {
-    (engine == codex::ENGINE_ID).then_some(codex::STATE_SOURCE)
+    match engine {
+        codex::ENGINE_ID => Some(codex::STATE_SOURCE),
+        pi::ENGINE_ID => Some(pi::STATE_SOURCE),
+        _ => None,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
