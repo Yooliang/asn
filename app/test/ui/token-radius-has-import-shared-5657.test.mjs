@@ -25,9 +25,9 @@ test('#5657 hasImport 共用出口：註解與字串內的假 @import、@importa
   assert.equal(hasImport('.a{color:red}'), false)
 })
 
-test('#5657 radius hasImport 已遷十五支守門走共用出口、本地定義不再存在', () => {
-  const migrated = ['token-radius-about-panel-2105', 'token-radius-account-card-2105', 'token-radius-chat-media-2105', 'token-radius-line-2105', 'token-radius-mobile-page-2105', 'token-radius-parts-2105', 'token-radius-group-2105', 'token-radius-style-base-2105', 'token-radius-update-panel-2105', 'token-radius-aero-2105', 'token-radius-choice-card-2105', 'token-radius-kit-2105', 'token-radius-modern-2105', 'token-radius-relogin-drawer-2105', 'token-radius-style-shell-2105']
-  assert.equal(migrated.length, 15)
+test('#5657 radius hasImport 已遷十六支守門走共用出口、本地定義不再存在', () => {
+  const migrated = ['token-radius-about-panel-2105', 'token-radius-account-card-2105', 'token-radius-chat-media-2105', 'token-radius-line-2105', 'token-radius-mobile-page-2105', 'token-radius-parts-2105', 'token-radius-group-2105', 'token-radius-style-base-2105', 'token-radius-update-panel-2105', 'token-radius-aero-2105', 'token-radius-choice-card-2105', 'token-radius-kit-2105', 'token-radius-modern-2105', 'token-radius-relogin-drawer-2105', 'token-radius-style-shell-2105', 'token-radius-skin-common-2105']
+  assert.equal(migrated.length, 16)
   assert.equal(new Set(migrated).size, migrated.length)
   for (const name of migrated) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
