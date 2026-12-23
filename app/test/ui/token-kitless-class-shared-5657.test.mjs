@@ -16,11 +16,12 @@ test('#5657 kitlessClassViolations 共用出口：與各守門原本地定義逐
   assert.deepEqual(kitlessClassViolations('<link href="../../themes/base/kit.css">', probe, ['asn-x']), ['ui/x.js 用到 asn-x'])
   assert.deepEqual(kitlessClassViolations('<link rel="stylesheet" href="../../themes/base/kit.css">', probe, ['asn-x']), [])
   assert.deepEqual(kitlessClassViolations('', [{ file: 'ui/y.js', text: 'other' }], ['asn-x']), [])
+  assert.deepEqual(kitlessClassViolations('', [{ file: 'ui/a.js', text: 'asn-x asn-y' }, { file: 'ui/b.js', text: 'asn-y' }], ['asn-x', 'asn-y']), ['ui/a.js 用到 asn-x', 'ui/a.js 用到 asn-y', 'ui/b.js 用到 asn-y'])
 })
 
-test('#5657 已遷十六支 spacing 守門走共用 kitlessClassViolations、本地定義不再存在', () => {
-  const migrated = ['token-spacing-about-panel-2105', 'token-spacing-account-card-2105', 'token-spacing-ask-box-2105', 'token-spacing-chat-media-2105', 'token-spacing-group-2105', 'token-spacing-launch-stage-2105', 'token-spacing-line-2105', 'token-spacing-mobile-css-2105', 'token-spacing-modern-2105', 'token-spacing-relogin-drawer-2105', 'token-spacing-skin-common-2105', 'token-spacing-style-base-2105', 'token-spacing-style-settings-2105', 'token-spacing-style-shell-2105', 'token-spacing-update-panel-2105', 'token-spacing-voice-screen-2105']
-  assert.equal(migrated.length, 16)
+test('#5657 已遷十七支 spacing 守門走共用 kitlessClassViolations、本地定義不再存在', () => {
+  const migrated = ['token-spacing-about-panel-2105', 'token-spacing-account-card-2105', 'token-spacing-ask-box-2105', 'token-spacing-chat-media-2105', 'token-spacing-group-2105', 'token-spacing-launch-stage-2105', 'token-spacing-line-2105', 'token-spacing-mobile-css-2105', 'token-spacing-modern-2105', 'token-spacing-parts-2105', 'token-spacing-relogin-drawer-2105', 'token-spacing-skin-common-2105', 'token-spacing-style-base-2105', 'token-spacing-style-settings-2105', 'token-spacing-style-shell-2105', 'token-spacing-update-panel-2105', 'token-spacing-voice-screen-2105']
+  assert.equal(migrated.length, 17)
   assert.equal(new Set(migrated).size, migrated.length)
   for (const name of migrated) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
