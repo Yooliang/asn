@@ -24,16 +24,16 @@ export const ROSTER_TEXT = {
   current: '使用中',
   noList: '現在讀不到帳號列表，請稍後再開一次。',
   usedOn: '用在',
-  resetPending: '已重置，待更新',   // 那一窗的重置時間已經過了：記著的百分比不代表現在（#527 審查）
+  resetPending: '已重置，待更新',
 }
 export const FIVE_ONLY_WEEKLY_TEXT = '這個帳號最近只回報每週額度'
-const FIVE_GONE_MS = 60 * 60_000   // 同一台後來讀到每週、5 小時卻停了這麼久：當作這個帳號已經沒有 5 小時窗（#1736）
+const FIVE_GONE_MS = 60 * 60_000
 const staleMsOf = name => (name === 'five_hour' || windowMinutes(name) === 300 ? FIVE_HOUR_STALE_MS : STALE_MS)
-export const ROSTER_POLL_MS = 5 * 60_000   // 開著「設備與帳號」時多久重讀一次（跟額度回報同一個節奏，不另開更密的）
-export const DEVICE_MAX = 8  // 「3 小時前・某台電腦」的設備名最多幾個字
+export const ROSTER_POLL_MS = 5 * 60_000
+export const DEVICE_MAX = 8
 const VENDOR_RANK = { claude: 0, codex: 1, gemini: 2, grok: 3, minimax: 4, muse: 5 }
 const VENDOR_NAME = { claude: 'Claude', codex: 'OpenAI（Codex）', gemini: 'Gemini', grok: 'Grok', minimax: 'MiniMax', muse: 'Muse' }
-// 沒有額度窗時寫什麼：Codex、Gemini 要開過才讀得到；其他寫「額度讀不到」
+export const NO_NODE_VENDORS = Object.freeze(['gemini', 'minimax', 'muse'])
 const NO_WINDOW_TEXT = { codex: 'codexOff', gemini: 'geminiOff' }
 
 const time = v => { const t = Date.parse(typeof v === 'string' ? v : ''); return Number.isFinite(t) ? t : null }
@@ -110,11 +110,9 @@ export function rosterQuota(entry, opts = {}) {
 
 function rosterQuotaInner(entry, { nodeLabel = node => unnamedLabelOf(node), now = Date.now() } = {}) {
   const wins = cleanWindows(entry)
-  // gemini 的 nodes 後台一律回空陣列（20261029130000_acct_roster_gemini：nodes 來自舊表、舊表不收 gemini），
-  // 看不出有沒有設備還在回報，所以不當成「沒有設備在回報」
-  const gone = entry?.vendor !== 'gemini' && entry?.vendor !== 'minimax' && entry?.vendor !== 'muse' && (!Array.isArray(entry?.nodes) || entry.nodes.length === 0)
-  const readNodesOf = list => [...new Set(list.map(w => w.node).filter(Boolean))]   // 這幾窗是哪幾台讀的（設備按鈕上標藍線用）
-  const agoOf = at => agoFrom(at, now)   // 「3 天前」（「我的帳號」卡片帳號後面的括號用，不加「讀的」）
+  const gone = !NO_NODE_VENDORS.includes(entry?.vendor) && (!Array.isArray(entry?.nodes) || entry.nodes.length === 0)
+  const readNodesOf = list => [...new Set(list.map(w => w.node).filter(Boolean))]
+  const agoOf = at => agoFrom(at, now)
   const stamp = (at, node) => {
     const ago = agoOf(at)
     const when = ago && gone ? `${ago}讀的` : ago
