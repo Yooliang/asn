@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import { mountComponent } from '../helpers/render.mjs'
 
 globalThis.__TAURI__ = {
@@ -12,7 +13,7 @@ globalThis.__TAURI__ = {
   },
 }
 const { SettingsPanel } = await import('../../ui/lib/settings/settings-panel.mjs')
-const { ADVANCED_TEXT, advancedCliName, advancedToolHead } = await import('../../ui/lib/settings/advanced.mjs')
+const { advancedCliName, advancedToolHead } = await import('../../ui/lib/settings/advanced.mjs')
 const { OTHER_ACCOUNT_AUTO_LABEL, OTHER_ACCOUNT_AUTO_NOTE } = await import('../../ui/lib/settings/other-account-auto.mjs')
 
 const settle = async m => { for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
@@ -34,11 +35,11 @@ test('#6337 Claude 頁：安裝區段與下方同一套版型、交接區段改�
   const m = mountComponent(SettingsPanel, { st, catKey: 'advanced:claude', meAv: '' })
   try {
     await settle(m)
-    const titles = m.findAll('.asn-sec-title').map(e => e.textContent.trim())
-    assert.ok(titles.some(t => t.includes('Claude Code 命令列工具：安裝與登入') && t.includes(ADVANCED_TEXT.scopeLocal)), titles.join('｜'))
-    assert.ok(titles.some(t => t.includes(ADVANCED_TEXT.handoff) && t.includes(ADVANCED_TEXT.scopeLocal)), titles.join('｜'))
-    assert.ok(titles.some(t => t.includes(ADVANCED_TEXT.accountHead) && t.includes(ADVANCED_TEXT.scopeAccount)), titles.join('｜'))
-    assert.ok(!titles.some(t => t === '這台電腦' || t === '安裝與登入狀態'), titles.join('｜'))
+    const heads = m.findAll('.asn-sec-title').map(e => ({ title: [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim(), aside: e.querySelector('.asn-sec-aside')?.textContent.trim() ?? '' }))
+    assert.ok(heads.some(h => h.title === 'Claude Code 命令列工具：安裝與登入' && h.aside === '僅限這台電腦'), JSON.stringify(heads))
+    assert.ok(heads.some(h => h.title === '自動交接與提示' && h.aside === '僅限這台電腦'), JSON.stringify(heads))
+    assert.ok(heads.some(h => h.title === '換帳號' && h.aside === '跟著帳號'), JSON.stringify(heads))
+    assert.ok(!heads.some(h => h.title === '這台電腦' || h.title === '安裝與登入狀態'), JSON.stringify(heads))
     const toolRow = m.find('.launch-set .asn-row')
     assert.equal(toolRow.querySelector('.asn-row-label').textContent.trim(), '版本與登入')
     for (const text of ['2.0.31', '已是最新版', '已登入', '重新檢查']) assert.ok(toolRow.textContent.includes(text), text)
@@ -55,4 +56,10 @@ test('#6337 Claude 頁：安裝區段與下方同一套版型、交接區段改�
       assert.ok(m.container.textContent.includes(note), label)
     }
   } finally { m.unmount() }
+})
+
+test('#6337 窄版工具區段左右內距跟下方區段一樣，寬版維持原內距', () => {
+  const css = fs.readFileSync(new URL('../../ui/parts/style-settings.css', import.meta.url), 'utf8')
+  assert.match(css, /section\.launch-set\{padding:0 var\(--sp-4\)\}/, '窄版（不在 .dv-set 底下）工具區段要有跟 .is-stack 區段一樣的左右內距')
+  assert.match(css, /\.dv-set>section\.launch-set\{padding:0 var\(--sp-3\)\}/, '寬版工具區段維持跟下方一樣的左右內距')
 })

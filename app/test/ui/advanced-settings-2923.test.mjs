@@ -92,6 +92,14 @@ test('#2923 電腦 Claude 頁：換帳號開關、自動交接與提示三項、
     try { assert.equal(switchOf(off, '權限框傳到其他設備').getAttribute('aria-checked'), 'false', '開關值跟著這台的設定') } finally { off.unmount() }
     assert.ok(!textOf(m).includes('夥伴停著等你選的時候'), '長說明收進說明鈕，列上不直接顯示（#6337）')
     assert.ok(m.findAll('button.asn-help').length >= 4, '長說明都有說明鈕（#6337）')
+    for (const label of ['權限框傳到其他設備說明', '夥伴卡住時跳提示說明']) {
+      const help = m.findAll('button.asn-help').find(b => b.getAttribute('aria-label') === label)
+      assert.ok(help, label)
+      await m.trigger(help, 'click')
+    }
+    assert.ok(textOf(m).includes('夥伴停著等你選的時候，你的手機和其他電腦開著 ASN 會跳出同一個框，可以直接在那裡回答。'), '這個開關管哪些設備能代你回答，不能只講手機（#2439）')
+    assert.ok(textOf(m).includes('裡面可能有指令、路徑、帳號信箱或計畫內容。'), '傳出去的東西要講全：換帳號畫面會帶帳號信箱，計畫核准會帶整份計畫（#2439）')
+    assert.ok(textOf(m).includes('上面的「換帳號後自動選繼續」開著時'), '說明裡的位置跟著改')
     assert.ok(!textOf(m).includes('帳號頁的'))
     assert.equal(m.find('section[aria-label="Claude 外掛"] small').textContent, '已安裝 v1.2.3，ASN 更新時會一起更新')
     await m.trigger(switchOf(m, '壓縮'), 'click')

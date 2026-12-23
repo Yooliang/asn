@@ -1,5 +1,6 @@
 div.launch-set{display:flex;flex-direction:column;gap:10px;min-width:0}
-.dv-set>.launch-set{padding:0 var(--sp-3)}
+section.launch-set{padding:0 var(--sp-4)}
+.dv-set>section.launch-set{padding:0 var(--sp-3)}
 .launch-set .launch-ver{flex:none;min-width:52px;font-size:12.5px;white-space:nowrap}
 .launch-set .launch-latest{flex:1 1 auto;min-width:max-content;white-space:nowrap;font-size:12.5px}
 .launch-set .launch-latest.k-unknown,.launch-set .launch-login.k-unknown{display:inline-block;flex:none;padding:0 var(--sp-2);border-radius:10px;font-size:11.5px;line-height:18px}
