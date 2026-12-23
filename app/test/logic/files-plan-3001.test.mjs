@@ -4,6 +4,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isPathLike, pathsIn, splitRow, ticked } from '../helpers/outlet-map.mjs'
+import { FILE_TYPES } from '../../ui/lib/photo/photo.mjs'
+import { VIEWABLE_TYPES } from '../../ui/lib/web/web-attach.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n')
@@ -43,7 +45,7 @@ const checkDecisions = (n, titles) => {
 }
 const sources = [...new Set(pathsIn(section(1)))].filter(p => fs.statSync(path.join(root, p), { throwIfNoEntry: false })?.isFile())
 const checkNames = (n, extra = []) => {
-  const text = section(n)
+  const text = section(n).replace(/^ *```[\s\S]*?^ *```$/gm, '')
   const gone = pathsIn(text).filter(isPathLike).filter(p => p.includes('/') && !fs.existsSync(path.join(root, p)))
   assert.deepEqual(gone, [], '寫到的檔案不在')
   const code = [...sources, ...extra, ...pathsIn(text).filter(p => p.includes('/'))].map(read).join('\n')
@@ -68,5 +70,33 @@ test('#6380 管理一節用到的現成名字都還在程式裡', () => {
     'supabase/migrations/20261022000100_partner_id.sql',
     'supabase/migrations/20261204110000_room_partner_id.sql',
     'supabase/migrations/20261221400000_limit_tables.sql',
+  ])
+})
+
+test('#6382 白名單每一種型別都寫了現在能不能看、規劃怎麼看、三個平台與代價，現在欄和程式一致', () => {
+  const rows = fullRows(section(3), ['型別', '現在', '規劃怎麼看', '電腦', '手機', '網頁', '代價'])
+  const mimes = { 照片: 'image/webp', ...FILE_TYPES }
+  assert.deepEqual(rows.map(r => r[0]).sort(), Object.keys(mimes).sort())
+  for (const r of rows) assert.equal(r[1], VIEWABLE_TYPES.includes(mimes[r[0]]) ? '能看' : '不能看', `「${r[0]}」的現在欄和程式不同`)
+  assert.equal(Object.values(FILE_TYPES).includes('text/html'), false, '白名單已經收 HTML，3.2 要改成現況')
+})
+
+test('#6382 成品頁隔離：三道檢查、三個平台都有做法，留言每種型別都寫了位置', () => {
+  assert.equal(fullRows(section(3), ['哪一道', '現在', '改成']).length, 3)
+  assert.deepEqual(fullRows(section(3), ['平台', '做法', '限制']).map(r => r[0]), ['電腦', '手機', '網頁'])
+  const covered = fullRows(section(3), ['型別', '位置寫成什麼']).flatMap(r => r[0].split('、'))
+  assert.deepEqual(covered.sort(), ['照片', '成品頁', ...Object.keys(FILE_TYPES)].sort())
+})
+
+test('#6382 查看一節待擁有者決定的三件事各有三個以上方案，沒有替他選', () => {
+  checkDecisions(3, ['哪些型別第一批做', '成品頁能不能跑腳本', '成品頁的留言帶到多細的位置'])
+})
+
+test('#6382 查看一節用到的現成名字都還在程式裡', () => {
+  checkNames(3, [
+    'app/src-tauri/src/lib/relay_ui_cmds.rs',
+    'app/ui/lib/chat/reply-quote.mjs',
+    'app/ui/lib/photo/annotator.mjs',
+    'app/ui/lib/core/core.mjs',
   ])
 })
