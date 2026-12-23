@@ -193,3 +193,15 @@ test('#4485 每一筆都帶同一組欄位：夥伴代號、狀態、訊號來�
   const busy = partnerStateOf(report({ source: 'claude-plugin', lastProgressAt: NOW - 2 * MIN }), NOW)
   assert.deepEqual(busy, { partnerId: P1, state: 'busy', source: 'claude-plugin', engine: 'claude', via: 'engine', lastProgressAt: NOW - 2 * MIN, heldBy: null })
 })
+
+test('#6556 沒有來源的離線條目算離線：夥伴代號合法、不在線就是 offline，在線或沒說仍是 unknown', () => {
+  for (const source of [undefined, null, '', 'frobnicate', '__proto__']) {
+    const off = partnerStateOf({ partnerId: P1, source, online: false }, NOW)
+    assert.deepEqual(off, { partnerId: P1, state: 'offline', source: null, engine: null, via: null, lastProgressAt: null, heldBy: null }, String(source))
+    assert.equal(partnerStateOf({ partnerId: P1, source, online: true, status: 'idle' }, NOW).state, 'unknown', String(source))
+    assert.equal(partnerStateOf({ partnerId: P1, source, status: 'idle' }, NOW).state, 'unknown', String(source))
+  }
+  assert.equal(partnerStateOf({ partnerId: 'Alice', online: false }, NOW).state, 'unknown')
+  assert.equal(partnerStateOf({ online: false }, NOW).state, 'unknown')
+  assert.deepEqual(STATE_RECORD_KEYS, Object.keys(partnerStateOf({ partnerId: P1, online: false }, NOW)))
+})
