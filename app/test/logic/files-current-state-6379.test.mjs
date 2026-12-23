@@ -29,7 +29,7 @@ const rowsUnder = head => lines.flatMap((l, i) => {
   return lines.slice(i + 2, end < 0 ? undefined : end).map(splitRow)
 })
 const rows = rowsUnder(HEAD)
-const row = name => rows.find(r => r[0] === name) ?? assert.fail(`現況表少了「${name}」那一列`)
+const row = title => rows.find(r => r[0] === title) ?? assert.fail(`現況表少了「${title}」那一列`)
 const typesIn = text => [...text.matchAll(/"((?:image|application|text)\/[\w.+-]+)"/g)].map(m => m[1])
 const sorted = list => [...new Set(list)].sort()
 const product = text => text.split('*').reduce((n, x) => n * Number(x), 1)
