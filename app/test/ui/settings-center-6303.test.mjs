@@ -18,7 +18,7 @@ test('#6303 設定頁有寬度上限的區塊撐滿到上限、左右自動留�
     ['parts/parts.css', '.asn-sec', 'calc(var(--sp-5) * 33)'],
     ['parts/style-settings.css', '.asn-look-sec', 'calc(var(--sp-5)*33)'],
     ['parts/style-settings.css', '.ad-page', '560px'],
-    ['parts/style-settings.css', '.dv-rename', '420px'],
+    ['parts/style-settings.css', '.dv-rename', '560px'],
   ]
   for (const [file, selector, max] of cases) {
     const d = rule(read(file), selector)
