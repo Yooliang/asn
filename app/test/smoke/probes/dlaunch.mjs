@@ -97,7 +97,7 @@ export const dlaunchProbeSource = ({ step = 2, termServer = true } = {}) => `(as
     return { ok: true, why: '' };
   ${CATCH_END_JS}`
 
-const scene = (name, cfg, shot = true, skin = '') => listScene({ name, state: { signedIn: true, dlaunch: true, ...(skin ? { skin } : {}) }, probe: { dlaunch: typeof cfg === 'object' ? cfg : { step: cfg } }, shot })
+const scene = (name, cfg, shot = true, skin = '', width = 900) => listScene({ name, width, state: { signedIn: true, dlaunch: true, ...(skin ? { skin } : {}) }, probe: { dlaunch: typeof cfg === 'object' ? cfg : { step: cfg } }, shot })
 
 export default {
   key: 'dlaunch',
@@ -107,6 +107,9 @@ export default {
     scene('list-launch-dlg2', 2),
     scene('list-launch-dlg2-modern', 2, true, 'modern'),
     scene('list-launch-dlg2-line', 2, true, 'line'),
+    scene('list-launch-dlg2-narrow', 2, true, '', 420),
+    scene('list-launch-dlg2-modern-narrow', 2, true, 'modern', 420),
+    scene('list-launch-dlg2-line-narrow', 2, true, 'line', 420),
     scene('list-launch-dlg3', 3),
     scene('list-launch-dlg-submit', { step: 'submit' }, false),
     scene('list-launch-dlg-submit-bg', { step: 'submit', termServer: false }, false),
