@@ -1,0 +1,5 @@
+{
+  "accounts.count_other": "{count} 個帳號",
+  "chat.no_such_message": "群組裡還沒有第 {n} 則。",
+  "common.cancel": "取消"
+}
