@@ -1,6 +1,7 @@
 import { observeLongWork } from './perf-observe.mjs'
 
 export const PERF_SLOW_MS = 50
+export const PERF_SEVERE_MS = 2000
 export const PERF_RING_MAX = 200
 export const PERF_LINES_PER_MIN = 20
 export const PERF_CHILD_MIN_MS = 2
@@ -35,6 +36,7 @@ export function createPerfTrace(given = {}) {
   let broken = false
   let perfLog = null
   let perfLogFailed = false
+  let contextOf = null
   let depth = 0
   let last = { start: -1, end: -1 }
 
@@ -62,7 +64,8 @@ export function createPerfTrace(given = {}) {
     }
   }
 
-  function emit(kind, line) {
+  function emit(kind, line, force = false) {
+    if (force) { say(line); return }
     const at = env.now()
     const gate = gates.get(kind) ?? { from: at, sent: 0, dropped: 0 }
     gates.set(kind, gate)
@@ -81,9 +84,16 @@ export function createPerfTrace(given = {}) {
     if (ring.length > PERF_RING_MAX) ring.splice(0, ring.length - PERF_RING_MAX)
   }
 
+  function contextText() {
+    if (typeof contextOf !== 'function') return ''
+    const text = guard(() => String(contextOf() ?? '').replace(/\s+/g, ' ').trim().slice(0, 40))
+    return text ? `，當時：${text}` : ''
+  }
+
   function record(name, start, ms, extra = '') {
     keep(name, start, ms)
-    if (ms >= PERF_SLOW_MS) emit('slow', `${name} ${round(ms)} 毫秒${extra}`)
+    if (ms >= PERF_SEVERE_MS) emit('severe', `${name} ${round(ms)} 毫秒${extra}（嚴重卡頓${contextText()}）`, true)
+    else if (ms >= PERF_SLOW_MS) emit('slow', `${name} ${round(ms)} 毫秒${extra}`)
   }
 
   function step(name, fn) {
@@ -148,10 +158,11 @@ export function createPerfTrace(given = {}) {
     }
   }
 
-  function install(targets = {}, { perfLog: sink } = {}) {
+  function install(targets = {}, { perfLog: sink, context } = {}) {
     if (on) return false
     on = true
     perfLog = typeof sink === 'function' ? sink : null
+    contextOf = typeof context === 'function' ? context : null
     guard(() => {
       for (const [group, labels] of Object.entries(STEP_LABELS)) if (targets[group]) wrapMethods(targets[group], labels, group)
       say('已啟用（只記時間，不記內容；滑頁、開對話、長任務超過 50 毫秒會寫一行）')
