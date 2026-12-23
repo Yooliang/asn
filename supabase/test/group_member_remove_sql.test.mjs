@@ -82,6 +82,28 @@ test('#4403 主持人移出真人：他和他名下的 AI 一起離開、群組�
   assert.equal((await w.rpc('asn_relay_group_leave', { p_user: U2, p_node: P2, p_room: w.room })).error, 'not_member')
 })
 
+test('#4403 移出之後：被移出的人讀、寫、拿附件都被拒，其他人照常', { skip }, async () => {
+  const w = await world()
+  const att = '99999999-9999-9999-9999-999999999999'
+  await w.db.exec(`insert into relay.attachments(id, tenant_id, owner_node, kind, mime, name, bytes, storage_path, status, room_id, room_seq)
+    values ('${att}', '${T1}', '${W1}', 'file', 'application/pdf', 'a.pdf', 10, 'p/a.pdf', 'ready', '${w.room}', 1)`)
+  const read = (user, node) => w.rpc('asn_relay_group_read', { p_node: node, p_agent: null, p_room: w.room, p_since: 0, p_limit: 50, p_owner: false, p_tail: false, p_mark: false, p_signed_user: user })
+  const post = (user, node, body) => w.rpc('asn_relay_room_post', { p_node: node, p_agent: null, p_room: w.room, p_body: body, p_mentions: [], p_owner: false, p_signed_user: user })
+  const attach = node => w.rpc('asn_relay_attach_access', { p_node: node, p_id: att })
+  assert.ok(Array.isArray((await read(U2, P2)).messages), '移出前讀得到')
+  assert.ok((await post(U2, P2, '移出前的話')).seq, '移出前寫得進去')
+  assert.equal((await attach(P2)).path, 'p/a.pdf', '移出前拿得到附件')
+  assert.equal((await w.remove(U1, PHN, `~u:${U2}`)).ok, true)
+  assert.equal((await read(U2, P2)).error, 'not_member')
+  const denied = await post(U2, P2, '移出後的話')
+  assert.ok(denied.error && !denied.seq, JSON.stringify(denied))
+  assert.equal((await attach(P2)).error, 'not_found')
+  assert.equal((await attach(W2)).error, 'not_found', '他名下的電腦也拿不到')
+  assert.ok(Array.isArray((await read(U3, P3)).messages), '其他人照常讀')
+  assert.ok((await post(U3, P3, '我還在')).seq, '其他人照常寫')
+  assert.equal((await attach(P3)).path, 'p/a.pdf', '其他人照常拿附件')
+})
+
 test('#4403 主持人以外的人不能移出；主持人移出自己要先交接', { skip }, async () => {
   const w = await world()
   const before = await w.active()
