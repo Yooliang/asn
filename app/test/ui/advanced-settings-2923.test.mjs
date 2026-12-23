@@ -160,7 +160,7 @@ test('#2923 手機清單與各家頁：Claude 只有帳號層那一項，pi 寫�
   const claude = await phone('claude')
   try {
     assert.equal(claude.findAll('button[role="switch"]').length, 1, '手機只有換帳號那一個開關')
-    assert.equal(claude.find('button[role="switch"]').textContent.trim(), OTHER_ACCOUNT_AUTO_LABEL)
+    assert.equal(claude.find('button[role="switch"]').getAttribute('aria-label'), OTHER_ACCOUNT_AUTO_LABEL)
     assert.ok(textOf(claude).includes('其他項目請在各台電腦上設定。'))
     assert.equal(claude.findAll('button:not([role="switch"])').length, 0, '返回鈕在內頁標頭，內容裡不重複')
   } finally { claude.unmount() }
