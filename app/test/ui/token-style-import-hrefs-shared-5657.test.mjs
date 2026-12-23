@@ -49,6 +49,10 @@ test('#5657 styleImportHrefs 共用出口：註解、script 與 CSS 註解內的
   assert.deepEqual(styleImportHrefs('<title a=x"><style>@import "x.css"</style></title>'), [], 'title 未加引號屬性值裡的引號不讓假 style 漏出來')
   assert.deepEqual(styleImportHrefs('<template a=x"><style>@import "x.css"</style></template>'), [], 'template 未加引號屬性值裡的引號不讓假 style 漏出來')
   assert.deepEqual(styleImportHrefs('<plaintext a=x"><style>@import "x.css"</style>'), [], 'plaintext 未加引號屬性值裡的引號不讓假 style 漏出來')
+  assert.deepEqual(styleImportHrefs('<style / >@import "d.css"</style>'), ['d.css'], 'style 游離斜線後空白仍是真 style')
+  assert.deepEqual(styleImportHrefs('<style a=x / >@import "d.css"</style>'), ['d.css'], 'style 屬性後游離斜線加空白仍是真 style')
+  assert.deepEqual(styleImportHrefs('<script / ><style>@import "x.css"</style></script>'), [], 'script 游離斜線後空白仍是 script、假 style 不挑')
+  assert.deepEqual(styleImportHrefs('<style>@import "d.css";</style / ><style>@import "e.css";</style>'), ['d.css', 'e.css'], 'style 結束標籤游離斜線後空白不吞下一張真 style')
 })
 
 test('#5657 styleImportHrefs 已遷十二支守門走共用出口、本地定義不再存在', () => {
