@@ -14,5 +14,5 @@ export const AsnRoomAvatar = {
     hue() { return roomHue(this.name) },
     initial() { return roomInitial(this.name) },
   },
-  template: `<span class="room-av-wrap"><span class="dp xs room-av st-online" :style="{ '--h': hue }" aria-hidden="true"><span>{{ initial }}</span></span><pin-dot v-if="pinned"></pin-dot></span>`,
+  template: `<span class="room-av-wrap" :style="{ '--h': hue }"><span class="dp xs room-av st-online" aria-hidden="true"><span>{{ initial }}</span></span><pin-dot v-if="pinned"></pin-dot></span>`,
 }

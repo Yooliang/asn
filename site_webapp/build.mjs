@@ -16,7 +16,7 @@ import { insertWebBoot } from '../app/ui/lib/web/web-boot-tag.mjs'
 const here = path.dirname(fileURLToPath(import.meta.url))
 export const DIST = path.join(here, 'dist')
 
-export const LEFT_OUT_PAGES = Object.freeze(['askpass', 'chat', 'login', 'onboard', 'panel', 'setup-progress', 'shot', 'toast'])
+export const LEFT_OUT_PAGES = Object.freeze(['askpass', 'chat', 'liff', 'login', 'onboard', 'panel', 'setup-progress', 'shot', 'toast'])
 export const LIST_PAGE = 'pages/list/list.html'
 export const LIST_SCRIPT = 'pages/list/list.js'
 export const VUE_FILE = 'vendor/vue.global.prod.js'

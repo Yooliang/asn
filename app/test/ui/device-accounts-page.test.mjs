@@ -10,6 +10,7 @@ const renderToString = async app => (await ssrRender(app)).replace(/<!--\[-->|<!
 import { SETTING_CATS, SETTING_KEYS, catByKey, catSummary, normalizeCatKey } from '../../ui/lib/settings/settings-cats.mjs'
 import { SETTING_OPS, SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { panelTitle } from '../../ui/lib/settings/panels.mjs'
+import { SECURITY_TEXT } from '../../ui/lib/settings/security.mjs'
 import { buildDeviceTree } from '../../ui/lib/device/device-tree.mjs'
 import { VENDOR_ICON_KEYS, vendorIconSvg, vendorBadgeHtml } from '../../ui/lib/roster/vendor-icons.mjs'
 import { rosterAccountCount, rosterView } from '../../ui/lib/account/account-roster.mjs'
@@ -193,6 +194,8 @@ test('muse 夥伴的小徽章是嵌入的 Muse 圖示，不是「其他」的三
 
 test('帳號切換只剩一個勾「允許別台設備替這台切換帳號」，底下只有一行說明，舊的兩個勾與長說明都拿掉（#371；#1860 搬進連線安全）', () => {
   const t = SettingsPanel.template + read('ui/parts/device-detail.mjs') + read('ui/parts/device-desk.mjs')
-  assert.ok(t.includes('label="允許別台設備替這台切換帳號"') && t.includes('<small>開了之後，手機或別台設備可以替這台切換 Claude 帳號。</small>'))
+  assert.ok(t.includes(':label="SECURITY_TEXT.allowSwitch"') && t.includes('<small>{{ SECURITY_TEXT.allowSwitchNote }}</small>'), '#5998 字放在安全性頁共用的常數')
+  assert.equal(SECURITY_TEXT.allowSwitch, '允許別台設備替這台切換帳號')
+  assert.equal(SECURITY_TEXT.allowSwitchNote, '開了之後，手機或別台設備可以替這台切換 Claude 帳號。')
   for (const old of ['信任我自己的設備', '不用再到這台確認', '沒有本人簽章的要求', "act('acct-trust'"]) assert.ok(!t.includes(old), old)
 })

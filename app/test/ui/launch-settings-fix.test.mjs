@@ -23,7 +23,7 @@ test('白名單：存的是使用者改過的 launchPrefs.cwdAllow，不是顯�
   assert.match(fn, /launchPrefsToSave\(launchPrefs\)/)
   assert.deepEqual(launchPrefsToSave(normalizeLaunchPrefs({ cwdAllow: [], recentCwd: ['D:\demo'] })).cwdAllow, [], '白名單空的就存空的，不把建議資料夾放進去')
   assert.doesNotMatch(js, /launchCwdText/, '文字框已經拿掉（#1548 ③）')
-  assert.match(fn, /launchMsg\.value = `啟動設定沒有存成功：/)
+  assert.match(fn, /launchMsg\.value = `安全性沒有存成功：/)
   assert.match(js, /launch: { tools: launchToolRows\.value\.map\(t => \(\{ \.\.\.t, view: toolStatusView\(cliStatus\.value\[t\.toolId \?\? t\.id\], cliStatusBusy\.value\), install: installRowView\(\{[^}]*\}\) \}\)\), checking: cliStatusBusy\.value, maxPerHour: launchPrefs\.maxPerHour, claudeRemoteControl: launchPrefs\.claudeRemoteControl === true, cwdList: launchPrefs\.cwdAllow, cwdSuggest: suggestCwds\(launchPrefs\.cwdAllow, launchPrefs\.recentCwd, 3, platformOf\(info\.node\)\), cwdMsg: launchCwdMsg\.value, msg: launchMsg\.value \}/)
   assert.match(rd('ui/lib/settings/settings-panel.mjs'), /<asn-status v-if="st\.launch\.msg" kind="fail" :text="st\.launch\.msg"><\/asn-status>/)
 })
