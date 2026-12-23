@@ -125,12 +125,13 @@ test('#3437 SQL 測試的動態讀檔只准已登記的形狀（新的動態路�
   for (const lit of found) assert.ok(DYNAMIC_OK.some(re => re.test(lit)), `${lit}：沒登記的動態讀檔形狀，要確認它讀的範圍都在判跑清單裡再登記`)
 })
 
-test('#3437 sql-tests 工作看 scope 輸出、矩陣兩份、清單抓不到與非 PR 一律跑', () => {
+test('#3437 sql-tests 工作看 scope 輸出、矩陣四份、清單抓不到與非 PR 一律跑', () => {
   const job = wf.match(/^  sql-tests:\n([\s\S]*?)(?=^  \S|(?![\s\S]))/m)?.[1] ?? ''
   assert.ok(job, '找不到 sql-tests 工作')
   assert.match(job, /needs: scope\n/)
   assert.match(job, /if: \$\{\{ needs\.scope\.outputs\.sql == 'true' \}\}/)
-  assert.match(job, /shard: \[1, 2\]/)
+  assert.match(job, /shard: \[1, 2, 3, 4\]/)
+  assert.match(job, /--shard=\$\{\{ matrix\.shard \}\}\/\$\{\{ strategy\.job-total \}\}/)
   assert.match(job, /node ci\/run-root-tests\.mjs _sql login_domains/)
   assert.doesNotMatch(job, /continue-on-error|\|\| true/)
   assert.match(wf, /win=true; adr=true; smk=true; sql=true; core=true/, 'sql 預設要跑')

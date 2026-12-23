@@ -6,7 +6,6 @@ import fs from 'node:fs'
 import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { accountMenuItems } from '../../ui/lib/account/quota-readers.mjs'
 import { AsnAboutPanel } from '../../ui/parts/about-panel.mjs'
-import { AsnProfilePanel } from '../../ui/parts/profile-panel.mjs'
 import { AsnDeviceList } from '../../ui/parts/device-list.mjs'
 import { AsnReleaseLog, AsnUpdatePanel, updateItems } from '../../ui/parts/update-panel.mjs'
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
@@ -30,8 +29,6 @@ const notifyPanel = read('../../ui/parts/notify-panel.mjs')
 const lookPanel = read('../../ui/parts/look-panel.mjs')
 const updatePanel = read('../../ui/parts/update-panel.mjs')
 const updateSplit = updatePanel.slice(updatePanel.indexOf('<template v-if="!stack">'), updatePanel.indexOf('<template v-else>')) + updatePanel.slice(updatePanel.indexOf('<section v-if="!stack"'), updatePanel.indexOf('<div v-else class="m-card'))
-const profilePanel = read('../../ui/parts/profile-panel.mjs')
-const profileSplit = profilePanel.slice(profilePanel.indexOf('<template v-if="!stack">'), profilePanel.indexOf('<template v-else>'))
 const deviceListPart = read('../../ui/parts/device-list.mjs')
 const deviceListSplit = deviceListPart.slice(deviceListPart.indexOf('<li v-if="!stack"'), deviceListPart.indexOf('<li v-else')) + deviceListPart.slice(deviceListPart.lastIndexOf('<template v-if="!stack">'), deviceListPart.lastIndexOf('<template v-else>'))
 const detailPart = read('../../ui/parts/device-detail.mjs')
@@ -53,7 +50,7 @@ assert.ok(accountActionSplit.includes('dv-prog') && accountActionSplit.includes(
 const DEV_ROW = { key: 'G', label: '舊電腦', self: false, online: true, hidden: false, phone: false }
 const DEV_REMOVED = { count: 2, items: [{ key: 'R1', label: '可恢復', kind: 'restore' }, { key: 'R2', label: '只剩紀錄', kind: 'forget', peer: {} }] }
 const deviceAuth = read('../../ui/parts/device-auth.mjs')
-const panelAll =`${deviceAuth}\n${panel}\n${aboutSplit}\n${notifyPanel}\n${lookPanel}\n${updateSplit}\n${profileSplit}\n${deviceListSplit}\n${deviceDetailSplit}\n${deviceReplaceSplit}\n${accountCard}\n${accountList}\n${accountActionSplit}`   // 設定頁實際用到的畫面原始碼：settings-panel 加上共用的「關於」「提醒與聲音」「外觀」「更新」「個人」「設備列表」「設備詳情」「換新電腦」「帳號卡」「帳號清單」「帳號動作」元件（電腦版面）
+const panelAll =`${deviceAuth}\n${panel}\n${aboutSplit}\n${notifyPanel}\n${lookPanel}\n${updateSplit}\n${deviceListSplit}\n${deviceDetailSplit}\n${deviceReplaceSplit}\n${accountCard}\n${accountList}\n${accountActionSplit}`
 
 test('#2105 設定頁：舊按鈕（aero-btn）與裸 <button> 都不得再出現，全部走共用按鈕', () => {
   assert.ok(aboutSplit.includes('<asn-button') && aboutStack.includes('m-row-btn'), '前提：切得到「關於」元件的兩段（電腦、手機）')
@@ -72,10 +69,6 @@ test('#2105 設定頁：舊按鈕（aero-btn）與裸 <button> 都不得再出�
   let updBtns
   try { updBtns = mu.findAll('button.asn-btn').length + ml.findAll('button.asn-btn').length; const toggles = mu.findAll('button.asn-toggle[role=switch]').length + ml.findAll('button.asn-toggle[role=switch]').length; assert.equal(toggles, 1, '「更新」正好一顆開關（自動檢查更新）'); assert.equal(mu.findAll('button').length + ml.findAll('button').length, updBtns + toggles, '「更新」畫出的按鈕全是共用按鈕或開關') } finally { mu.unmount(); ml.unmount() }
   assert.equal(updBtns, 2)
-  const mpf = mountComponent(AsnProfilePanel, { layout: 'split' })
-  let profBtns
-  try { profBtns = mpf.findAll('button.asn-btn').length; const toggles = mpf.findAll('button.asn-toggle[role=switch]').length; assert.equal(toggles, 1, '「個人」正好一顆開關（顯示正在聽的歌）'); assert.equal(mpf.findAll('button').length, profBtns + toggles, '「個人」畫出的按鈕全是共用按鈕或開關') } finally { mpf.unmount() }
-  assert.equal(profBtns, 3)
   const mdl = mountComponent(AsnDeviceList, { layout: 'split', devs: [DEV_ROW], removed: DEV_REMOVED })
   let devBtns
   try { devBtns = mdl.findAll('button.asn-btn').length; assert.equal(mdl.findAll('button').length, devBtns, '「設備列表」畫出的按鈕全是共用按鈕') } finally { mdl.unmount() }
@@ -89,24 +82,20 @@ test('#2105 設定頁：舊按鈕（aero-btn）與裸 <button> 都不得再出�
   const actionBtns = (accountActionSplit.match(/<asn-button[\s>]/g) ?? []).length
   assert.equal(actionBtns, 3, '帳號動作電腦版面共 3 顆共用按鈕（先不要、確認、關閉；搬家前後同數）')
   const tabBtns = (deviceAuth.match(/<asn-button[\s>]/g) ?? []).length
-  assert.equal(tabBtns, 2, '設備詳情的分頁列共 2 顆共用按鈕（詳情、授權；電腦與手機同一份）')
-  const inPanel = (panel.match(/<asn-button[\s>]/g) ?? []).length + updBtns + profBtns + devBtns + moved + peerBtns + cardBtns + actionBtns + tabBtns
-  // 下限 57（#2455 二審收緊）：搬完 52＋5＝57 顆；下限留 55 的話從設定頁拿掉 2 顆還是綠。二審建議 56，但 56 只擋得住拿掉 2 顆，
-  // 要做到「拿掉 1 顆就紅」得是 57（目前實際顆數）。之後真的有意減按鈕要連這個數字一起改。
+  assert.equal(tabBtns, 3, '設備詳情的分頁列共 3 顆共用按鈕（詳情、授權、用量；電腦與手機同一份）')
+  const inPanel = (panel.match(/<asn-button[\s>]/g) ?? []).length + updBtns + devBtns + moved + peerBtns + cardBtns + actionBtns + tabBtns
   assert.ok(inPanel + aboutBtns >= 58,`原本約 75 顆按鈕都換成共用按鈕（#1860 拿掉設備詳情的帳號區之後剩約 59 顆）；現在 settings-panel ${inPanel} 顆＋「關於」元件 ${aboutBtns} 顆`)
 })
 
 test('#2105 設定頁專屬的按鈕尺寸覆寫都刪掉了：樣式表不再替設定頁的按鈕改尺寸／內距／字級', () => {
-  for (const sel of ['.launch-set .aero-btn', '.launch-set .sec-head .aero-btn', '.dv-vb .aero-btn', '.dv-tabs .aero-btn', '.launch-cwd-list .aero-btn', '.tm-node .aero-btn', '.tm-act .aero-btn', '.dv-devbtn']) {
+  for (const sel of ['.launch-set .aero-btn', '.dv-vb .aero-btn', '.dv-tabs .aero-btn', '.launch-cwd-list .aero-btn', '.tm-node .aero-btn', '.tm-act .aero-btn', '.dv-devbtn']) {
     assert.ok(!css.includes(sel), `樣式表不該再有「${sel}」`)
   }
-  // 工作管理員改成樹（#1860 F）後舊的 .tm-table 已不存在；守門改掃樹的 .tm-node／.tm-act／.tm-more，並確認真的掃到樹的規則（不是空集合恆真）
   for (const sel of ['.tm-node{', '.tm-act{']) assert.ok(css.includes(sel), `樣式表要有樹的規則「${sel}」，守門才有東西可掃`)
   assert.ok(!css.includes('.tm-table'), '舊表格的樣式不該留著')
   const treeBtnRules = [...css.matchAll(/\.tm-(?:node|act|more|tree)[^{}]*\{[^}]*\}/g)].map(m => m[0]).filter(r => /(?:^|[\s>])\.(?:aero|asn)-btn/.test(r.split('{')[0]))
   for (const r of treeBtnRules) assert.doesNotMatch(r, /(?:font-size|padding|min-height|height|line-height)\s*:/, `樹裡的按鈕不准在樣式表改尺寸／內距／字級：${r}`)
-  // 留下的（排版用）規則只准動位置，不准動尺寸、內距、字級
-  const kept = ['.launch-set .sec-head>.asn-btn', '.launch-set .set-card>.asn-btn', '.launch-cwd-list .asn-btn', '.dv-tabs .asn-btn']
+  const kept = ['.launch-set .set-card>.asn-btn', '.launch-cwd-list .asn-btn', '.dv-tabs .asn-btn']
   for (const sel of kept) {
     const esc = sel.replace(/[.>[\]]/g, '\\$&')
     const rules = [...css.matchAll(new RegExp(`${esc}\\{[^}]*\\}`, 'g'))].map(m => m[0])

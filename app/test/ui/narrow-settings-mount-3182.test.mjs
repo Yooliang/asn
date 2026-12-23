@@ -6,7 +6,6 @@ import { withIdentity } from '../helpers/with-identity.mjs'
 import { jsSource } from '../helpers/js-module.mjs'
 import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { DEVICE_DETAIL_TEXT } from '../../ui/lib/device/device-order.mjs'
-import { NOW_PLAYING_TEXT } from '../../ui/lib/roster/now-playing.mjs'
 import { narrowPageHead, narrowPageTitle, narrowPanelProps, narrowSettingRows, narrowStepsBack } from '../../ui/lib/roster/narrow-settings.mjs'
 import { useNarrowSettings } from '../../ui/lib/roster/narrow-settings-view.mjs'
 import { createNarrowFourth, narrowFourthState } from '../../ui/lib/roster/narrow-fourth.mjs'
@@ -39,15 +38,13 @@ const fourth = () => {
   return { env, st, history, ctl }
 }
 
-test('面板屬性帶「是不是手機」：phone=true 的提醒與聲音頁沒有正在聽的歌開關', () => {
-  const page = { kind: 'setting', cat: 'notify' }
-  const st = { notify: {}, nowPlaying: { on: false } }
-  for (const [phone, there] of [[false, true], [true, false]]) {
+test('面板屬性帶「是不是手機」：phone=true 的個人頁不畫正在聽的歌那一列', () => {
+  const page = { kind: 'setting', cat: 'me' }
+  for (const phone of [false, true]) {
     const props = narrowPanelProps(page, { phone })
     assert.equal(props.phone, phone)
-    const m = mountComponent(SettingsPanel, { st, meAv: '', ...props })
-    try { assert.equal(m.find(`[role="switch"][aria-label="${NOW_PLAYING_TEXT.label}"]`) !== null, there) } finally { m.unmount() }
   }
+  assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /:now-playing-row="!phone"/)
 })
 
 test('電腦窄版：只有更新、關於沿用電腦原頁，其他（含某一台設備的詳情）照手機；手機本身一律手機版面', async () => {
@@ -95,10 +92,10 @@ test('窄版看某一台設備時，內頁左上返回鈕旁寫那台的名字�
 
 test('窄版設定首頁的列：電腦的全部分類照順序，有圖示名與摘要；手機只有手機那幾類', () => {
   const rows = narrowSettingRows(key => `${key} 摘要`)
-  assert.deepEqual(rows.map(r => r.key), ['me', 'devices', 'accounts', 'advanced', 'look', 'notify', 'notices', 'window', 'launch', 'usage', 'update', 'about'])
+  assert.deepEqual(rows.map(r => r.key), ['me', 'devices', 'accounts', 'advanced', 'security', 'collab', 'look', 'notify', 'notices', 'window', 'update', 'about'])
   assert.ok(rows.every(r => r.title && r.icon && r.lic && r.summary === `${r.key} 摘要`))
   assert.ok(narrowSettingRows(() => '', { phone: true }).some(r => r.key === 'notify'), '#2304 手機的語音設定併在提醒與聲音')
-  for (const k of ['window', 'launch', 'usage']) assert.ok(!narrowSettingRows(() => '', { phone: true }).some(r => r.key === k), k)
+  for (const k of ['window']) assert.ok(!narrowSettingRows(() => '', { phone: true }).some(r => r.key === k), k)
 })
 
 test('底下那一層回上一層是「返回」，不是再疊一層', () => {

@@ -38,7 +38,6 @@ const NON_COMPONENT_ALLOWANCE = {
   'ui/parts/notify-panel.mjs: NOTIFY_SECTION_TITLE': '同檔元件在用，匯出目前尚無畫面或測試引用（只有 touch-inventory 盤點提到）',
   'ui/parts/phone-frame.mjs: PHONE_CHAT_HEAD_TEMPLATE': '同檔在用，匯出只給測試對模板（narrow-phone-drift）',
   'ui/parts/phone-frame.mjs: PHONE_OPS_TEMPLATE': '同檔在用，匯出只給測試對模板（narrow-phone-drift）',
-  'ui/parts/profile-panel.mjs: PROFILE_LAYOUTS': '版面宣告 split／stack，目前只有宣告、尚無畫面或測試引用',
   'ui/parts/update-panel.mjs: UPDATE_LAYOUTS': '版面宣告 split／stack，目前只有宣告、尚無畫面或測試引用',
   'ui/parts/urls-drawer.mjs: URLS_DRAWER_TEXT': '同檔在用，匯出只給測試（term-keys）',
   'ui/parts/voice-panel.mjs: VOICE_LAYOUTS': '版面宣告 split／stack，目前只有宣告、尚無畫面或測試引用',
@@ -48,7 +47,7 @@ const NON_COMPONENT_ALLOWANCE = {
   'ui/parts/voice-screen.mjs: voiceBars': '同檔在用，匯出只給測試（voice-screen-3778）',
   'ui/parts/voice-screen.mjs: voiceStatus': '同檔在用，匯出只給測試（voice-screen-3778）',
 }
-const ALLOWANCE_CAP = 39
+const ALLOWANCE_CAP = 38
 
 function realFiles() {
   const files = new Map()

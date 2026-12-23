@@ -258,10 +258,6 @@
       "lib/device/fp-qr.mjs",
       "lib/device/fp-show.mjs"
     ],
-    "邀請別人加入": [
-      "lib/chat/actionbar.mjs",
-      "lib/rooms/group-sheet.mjs"
-    ],
     "開不了登入頁，請再按一次；還是不行請告訴我們。": [
       "lib/mobile/mobile-device-login.mjs",
       "lib/notice/secret-ask.mjs"
@@ -293,5 +289,5 @@
     "[ASN]讀剪貼簿失敗": "log 前綴文字，不是使用者看得到的畫面文字",
     "[ASN]這台的指紋讀不到": "log 前綴文字，不是使用者看得到的畫面文字"
   },
-  "listHtmlCjkLines": 99
+  "listHtmlCjkLines": 98
 }

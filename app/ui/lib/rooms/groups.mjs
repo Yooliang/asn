@@ -12,6 +12,32 @@ export const SEED_MAX = 50
 export const GROUP_NAME_MAX = 60
 export const INVITE_NOTE = '一次性、24 小時內有效。'
 export const PRIVACY_NOTE = '群組內的人與他們的 AI 都看得到你在群組說的話。'
+export const CARD_EMPTY_TEXT = '執行卡用完了，請找這位 AI 的主人補卡。'
+export const MEMBER_REMOVE_TEXT = Object.freeze({
+  button: '移出',
+  confirm: name => `${name}和帶進來的 AI 會一起離開群組，群組裡會留一句「已移出群組」。之後要回來得重新邀請。`,
+  cancel: '先不要',
+  web: '請在手機或電腦上操作',
+  done: name => `已把${name}移出群組。`,
+})
+export const AI_NOTE_MAX = 50
+export const AI_NOTE_LABEL = '身分備註'
+export const AI_NOTE_PLACEHOLDER = '例如：這位是案主'
+export const AI_NOTE_HINT = '只給你自己的 AI 讀，讓它知道對方是誰。這不是保密，請不要寫密碼或私事。'
+export const AI_NOTE_TOO_LONG = `身分備註最多 ${AI_NOTE_MAX} 個字，請刪短一點。`
+export const INVITE_TWO_LINKS = '對方用哪一種，就傳哪一條。兩條是同一份邀請，只能有一個人用。'
+export const INVITE_FOR_ASN = '對方用 ASN'
+export const INVITE_FOR_LINE = '對方用 LINE'
+export const INVITE_LINE_UNAVAILABLE = '還不能邀請 LINE 用戶'
+export const INVITE_USED_UP = '用掉就失效。'
+export const INVITE_COPY = '複製'
+export const INVITE_COPIED = '已複製'
+export const INVITE_DONE = '完成'
+export const inviteCopyFailed = what => `複製失敗，請長按${what}自己複製。`
+export const LIFF_INVITE_ORIGIN = 'https://liff.line.me/'
+export const LIFF_INVITE_PATH = '/i/'
+export const LIFF_ROOM_PATH = '/c/'
+export const LIFF_ID_RE = /^[0-9]{6,12}-[A-Za-z0-9]{6,12}$/
 export const INVITE_CODE_RE = /^[A-Za-z0-9_-]{16,64}$/
 export const INVITE_HOSTS = ['myasn.app', 'www.myasn.app', 'asnmessenger.web.app']
 export const INVITE_PREFIXES = ['asn://invite/', ...INVITE_HOSTS.map(h => `https://${h}/i/`)]
@@ -40,6 +66,7 @@ const ERR = {
   room_limit: '你建立或參加的群組已達上限。',
   member_limit: '群組人數已達上限。',
   rate_limited: '操作太頻繁，稍後再試。',
+  cards_over_max: '補完會超過卡片上限，請少補一點。',
   invalid_invite: '邀請碼不正確。',
   invite_used: '這個邀請已經被使用過了。',
   invite_expired: '這個邀請已過期（只有 24 小時），請邀請人再產生一個。',
@@ -48,8 +75,11 @@ const ERR = {
   already_member: '你已經在這個群組裡了。',
   no_account: '請先登入 ASN 並建立帳號。',
   host_must_transfer: '你是主持人，群組裡還有其他真人，請先請他們離開或封存群組。',
+  not_host_remove: '只有主持人可以把人移出群組。',
   already_decided: '這個請求已經處理過了。',
   expired: '這個請求已過期。',
+  card_empty: CARD_EMPTY_TEXT,
+  ai_left: '這位 AI 已經離開群組了。',
   no_host: '這個群組找不到主持人。',
   not_host: '只有建立群組的人可以改名。',
   internal: '伺服器發生錯誤，晚點再試。',
@@ -65,6 +95,7 @@ function badMemberText(key, choices) {
   const twin = hit?.device && choices.some(c => c?.key !== key && c?.label === hit.label)
   return `「${name}」${twin ? `（${oneLine(hit.device, GROUP_NAME_MAX)}）` : ''}不在你的名單裡，帶不進來。`
 }
+export const GROUP_FAIL_TEXT = '群組操作失敗，晚點再試。'
 export function groupErrorText(raw, choices = []) {
   const s = msgOf(raw)
   const bad = BAD_MEMBER_AT.exec(s)
@@ -74,12 +105,10 @@ export function groupErrorText(raw, choices = []) {
   if (isOffline(s)) return `${OFFLINE_TEXT}。`
   const h = /HTTP (\d{3})/.exec(s)
   if (h && HTTP_STATUS[h[1]]) return ERR[HTTP_STATUS[h[1]]]
-  // Rust 端自己整理的中文格式錯誤（沒有代碼、沒有 HTTP）可以直接給人看
   if (hasCjk(s) && !/HTTP|_/.test(s) && s.length <= 60) return s
-  return '群組操作失敗，晚點再試。'
+  return GROUP_FAIL_TEXT
 }
 
-// ---------- 可帶進群組的夥伴（只限自己名下的 AI 視窗） ----------
 const SEP = '~'
 export const windowKeyOf = f => (f && typeof f.node === 'string' && f.node && typeof f.agent === 'string' && f.agent && !f.node.includes(SEP) && !f.agent.includes(SEP) ? `${f.node}${SEP}${f.agent}` : '')
 export function aiChoices(friends) {
@@ -98,10 +127,10 @@ export function aiRowInfo(c) {
   const offline = c?.status === 'offline'
   return { device: String(c?.device ?? ''), offline, offlineText: offline ? STATUS_NOTE.offline : '' }
 }
-// 這位夥伴的一對一對話能不能「邀請別人加入」（要有節點與視窗名，不是群組、不是 ASN 程式本身）
+export const INVITE_MENU_LABEL = '邀請成員'
+export const INVITE_MENU_NOTE = 'ASN 使用者或 LINE 用戶都從這裡邀'
 export const canInviteFrom = f => Boolean(f && !f.room && windowKeyOf(f) && !isAsnWindow(f) && !String(f.id ?? '').startsWith('pending:'))
 
-// ---------- 建群組 ----------
 export function createError(name, picks) {
   const n = String(name ?? '').trim()
   if (!n) return '請先幫群組取個名字。'
@@ -130,16 +159,31 @@ export function seedPreview(log, friendName, n) {
 export function inviteLead(target) {
   return target?.type === 'room' ? '對方只看得到加入後的訊息。' : ''
 }
-export function inviteBody(target, seed) {
-  if (target?.type === 'room') return { kind: 'room', room: target.roomId }
+const NOTE_STRIP = /[\p{Cc}\p{Zl}\p{Zp}]/gu
+export const cleanInviteNote = v => String(v ?? '').replace(NOTE_STRIP, '').trim()
+export const inviteNoteLength = v => [...cleanInviteNote(v)].length
+export const inviteNoteTooLong = v => inviteNoteLength(v) > AI_NOTE_MAX
+export function inviteBody(target, seed, note = '') {
+  const n = cleanInviteNote(note)
+  const extra = n ? { ai_note: n } : {}
+  if (target?.type === 'room') return { kind: 'room', room: target.roomId, ...extra }
   const f = target?.friend
-  return { kind: 'conversation', node: f?.node, agent: f?.agent, seed: clampSeed(seed) }
+  return { kind: 'conversation', node: f?.node, agent: f?.agent, seed: clampSeed(seed), ...extra }
 }
+export function lineInviteLink(given, code) {
+  const t = trimInvite(given)
+  if (!code || !t.startsWith(LIFF_INVITE_ORIGIN)) return ''
+  const rest = t.slice(LIFF_INVITE_ORIGIN.length)
+  const cut = rest.indexOf(LIFF_INVITE_PATH)
+  if (cut < 0) return ''
+  return LIFF_ID_RE.test(rest.slice(0, cut)) && rest.slice(cut + LIFF_INVITE_PATH.length) === code ? t : ''
+}
+export const inviteLinkLead = link => (link?.lineLink ? INVITE_TWO_LINKS : `把這個${link?.shareWhat ?? '連結'}傳給要邀請的人：`)
 export function inviteView(res) {
   const code = String(res?.code ?? '')
   const given = trimInvite(res?.link)
   const link = code && /^https:\/\//i.test(given) && parseInviteInput(given) === code ? given : ''
-  return { id: String(res?.id ?? ''), code, link, share: link || code, shareWhat: link ? '連結' : '邀請碼', note: INVITE_NOTE, expiresAt: Date.parse(res?.expires_at) || 0 }
+  return { id: String(res?.id ?? ''), code, link, lineLink: lineInviteLink(res?.line_link, code), share: link || code, shareWhat: link ? '連結' : '邀請碼', note: INVITE_NOTE, expiresAt: Date.parse(res?.expires_at) || 0 }
 }
 export function previewView(p) {
   const room = p?.kind === 'room'
@@ -257,15 +301,16 @@ export function createGroupApi(invoke) {
     invitePreview: code => act('group_invite_preview', { code }),
     inviteAccept: code => act('group_invite_accept', { code }),
     leave: room => act('group_leave', { room }),
+    removeMember: (room, member) => act('group_member_remove', { room, member }),
     rename: (room, name) => act('group_rename', { room, name }),
     aiAdd: (room, keys) => act('group_ai_add', { room, keys }),
     aiRemove: (room, key) => act('group_ai_remove', { room, key }),
     allowOthers: (room, key, allow) => act('group_allow_others', { room, key, allow }),
     confirmDecide: (room, id, approve) => act('group_confirm_decide', { room, id, approve }),
     confirmList: room => act('group_confirm_list', { room }),
+    cardSubmit: (room, id, submit) => act('group_card_submit', { room, id, submit: submit === true }),
   }
 }
-// ---------- 複製到剪貼簿（WebView 的剪貼簿 API 不一定能用，退回選取＋複製指令） ----------
 export async function copyText(text) {
   try {
     if (globalThis.navigator?.clipboard?.writeText) { await globalThis.navigator.clipboard.writeText(text); return }

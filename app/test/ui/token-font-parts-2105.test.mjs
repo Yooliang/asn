@@ -5,44 +5,25 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadsKitCss } from '../helpers/kit-css-load.mjs'
 import { sheetLive } from '../helpers/sheet-live-2105.mjs'
-import { FS_ROOT_TOKENS, FS_TOKENS, aliasScopeDefs, fsDefinitions, kitScopeDefs, scanFont } from '../helpers/token-font-scan-2105.mjs'
-import { boundNames, cssUnescape as unescapeCss, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { FS_ROOT_TOKENS, FS_TOKENS, aliasScopeDefs, fsDefinitions, kitScopeDefs, makeFontValueOk, scanFont } from '../helpers/token-font-scan-2105.mjs'
+import { boundNames, cssUnescape as unescapeCss, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
+import { aliasDefs, aliasProperty, decodeHtmlRefs, fontVarRefs } from '../helpers/token-font-page-2105.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 
-const SCANNER_IMPORT = "import { FS_ROOT_TOKENS, FS_TOKENS, aliasScopeDefs, fsDefinitions, kitScopeDefs, scanFont } from '../helpers/token-font-scan-2105.mjs'"
+const SCANNER_IMPORT = "import { FS_ROOT_TOKENS, FS_TOKENS, aliasScopeDefs, fsDefinitions, kitScopeDefs, makeFontValueOk, scanFont } from '../helpers/token-font-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
-const GUARD_IMPORT = "import { boundNames, cssUnescape as unescapeCss, lexJs } from '../helpers/js-import-guard-2105.mjs'"
+const GUARD_IMPORT = "import { boundNames, cssUnescape as unescapeCss, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'"
 const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
-const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT])
-const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'lexJs', 'unescapeCss', 'cssUnescape', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'kitScopeDefs', 'aliasScopeDefs'])
-const importViolations = source => {
-  const { masked, tokens } = lexJs(source)
-  const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
-  const skeleton = line => line.replace(/'[^']*'/, m => "'" + ' '.repeat(m.length - 2) + "'")
-  const exactLines = new Set()
-  maskedLines.forEach((line, idx) => { if (EXACT_IMPORTS.some(exact => skeleton(exact) === line && sourceLines[idx] === exact)) exactLines.add(idx) })
-  const violations = EXACT_IMPORTS.filter(exact => !maskedLines.some((line, idx) => skeleton(exact) === line && sourceLines[idx] === exact)).map(exact => 'missing exact import: ' + exact)
-  const bound = boundNames(tokens.filter(token => !exactLines.has(token.line)))
-  for (const name of BANNED_NAMES) if (bound.has(name)) violations.push('local redefinition: ' + name)
-  return violations
-}
-const fontVarRefs = css => scanFont(css).font.flatMap(d => {
-  const value = unescapeCss(d.value)
-  return [...value.matchAll(/(?<![^ \t\n\r\f(:,*)/])[Vv][Aa][Rr]\([ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)/g)].map(m => m[1])
-})
+const PAGE_IMPORT = "import { aliasDefs, aliasProperty, decodeHtmlRefs, fontVarRefs } from '../helpers/token-font-page-2105.mjs'"
+const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT, PAGE_IMPORT])
+const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'lexJs', 'unescapeCss', 'cssUnescape', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'kitScopeDefs', 'aliasScopeDefs', 'fontVarRefs', 'decodeHtmlRefs', 'ASCII_ENTITIES', 'makeImportViolations', 'makeFontValueOk', 'aliasDefs', 'aliasProperty'])
+const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)
 
-const ASCII_ENTITIES = Object.freeze({ AMP: '&', amp: '&', 'AMP;': '&', 'amp;': '&', 'apos;': "'", 'ast;': '*', 'bsol;': '\\', 'colon;': ':', 'comma;': ',', 'commat;': '@', 'DiacriticalGrave;': '`', 'dollar;': '$', 'equals;': '=', 'excl;': '!', 'fjlig;': 'fj', 'grave;': '`', GT: '>', gt: '>', 'GT;': '>', 'gt;': '>', 'Hat;': '^', 'hyphen;': '-', 'lbrace;': '{', 'lbrack;': '[', 'lcub;': '{', 'lowbar;': '_', 'lpar;': '(', 'lsqb;': '[', LT: '<', lt: '<', 'LT;': '<', 'lt;': '<', 'midast;': '*', 'NewLine;': '\n', 'num;': '#', 'percnt;': '%', 'period;': '.', 'plus;': '+', 'quest;': '?', QUOT: '"', quot: '"', 'QUOT;': '"', 'quot;': '"', 'rbrace;': '}', 'rbrack;': ']', 'rcub;': '}', 'rpar;': ')', 'rsqb;': ']', 'semi;': ';', 'sol;': '/', 'Tab;': '\t', 'UnderBar;': '_', 'verbar;': '|', 'vert;': '|', 'VerticalLine;': '|' }); const decodeHtmlRefs = text => text.replace(new RegExp('&(?:#[xX]([0-9a-fA-F]+);?|#(\\d+);?|(' + Object.keys(ASCII_ENTITIES).sort((a, b) => b.length - a.length).join('|') + '))', 'g'), (_, hex, dec, named) => named ? ASCII_ENTITIES[named] : String.fromCodePoint(Math.min(parseInt(hex ?? dec, hex ? 16 : 10), 0x10ffff))).replace(/%([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))); const aliasDefs = (css, name) => [...unescapeCss(maskCommentsAndStrings(css)).matchAll(new RegExp('(?:^|[;{}])[ \\t\\n\\r\\f]*(' + name + '(?![\\w-]))[ \\t\\n\\r\\f]*:([^;}]+)', 'g'))].map(m => m[2].trim()); const aliasProperty = css => /@property(?:[ \t\n\r\f]|\/\*[\s\S]*?\*\/)+--asn-fs(?:-s)?(?![\w-])/i.test(unescapeCss(maskCommentsAndStrings(css)))
-
-const fontValueOk = d => {
-  const v = d.value.trim().replace(/\s+/g, ' ')
-  if (/^(?:inherit|initial|unset|revert|revert-layer)$/i.test(v)) return true
-  if (/^(?:var\(\-\-asn\-fs\))$/.test(v)) return true
-  return /^[Vv][Aa][Rr]\([ \t]*--fs-[1-4][ \t]*(?:,[ \t]*(?:(?:11|12|14|16|18)px|[Vv][Aa][Rr]\([ \t]*--fs-[1-4][ \t]*(?:,[ \t]*(?:11|12|14|16|18)px[ \t]*)?\))[ \t]*)?\)$/.test(v)
-}
+const fontValueOk = makeFontValueOk([/^(?:inherit|initial|unset|revert|revert-layer)$/i, /^(?:var\(\-\-asn\-fs\))$/])
 
 test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m-body）、間距變數恰定義在頂層 :root 一組、值與畫面規範第五節一致，全樹其他 CSS 不重定義（含無 initial-value 的 @property 註冊）', () => {
   const defs = fsDefinitions(read('ui/themes/base/kit.css'))
@@ -106,7 +87,7 @@ test('#2105 parts 字級：宣告數恰釘（字級 10 條、間距 27 條）、
   assert.equal(found.tokenUses, 1, `字級 token 用處恰 1，掃到 ${found.tokenUses} 處`)
   assert.deepEqual(found.spacingPx.map(d => d.px), ["2px", "2px", "2px", "18px", "28px", "44px", "3px"], '間距寫死 px 恰 7 處')
   assert.deepEqual(found.spacing.map(d => d.prop), ["margin", "margin", "padding-bottom", "gap", "margin-left", "padding", "padding-top", "padding", "gap", "padding-left", "padding-left", "gap", "gap", "margin-left", "padding-left", "margin", "padding-left", "margin", "padding", "margin", "margin", "margin", "padding", "gap", "padding", "padding", "padding"], 'parts 間距屬性恰釘實測 27 條，新增或改屬性都要更新守門')
-  assert.deepEqual(found.spacing.map(d => d.value), ["0 0 var(--sp-4)", "0 0 var(--sp-1)", "var(--sp-1)", "var(--asn-gap-s)", "auto", "0 var(--sp-3)", "var(--sp-3)", "0 var(--sp-4)", "var(--asn-gap-s)", "calc(var(--sp-3) + 2px)", "calc(var(--sp-3) + 2px)", "var(--asn-gap-s)", "var(--asn-gap-s)", "auto", "calc(var(--sp-3) + 2px)", "0 0 var(--sp-1)", "0", "0", "0", "0", "calc((18px - var(--asn-hit)) / 2)", "0", "var(--sp-2) var(--sp-3)", "var(--asn-gap-s)", "0", "var(--asn-switch-pad)", "0 var(--asn-gap-s)"], 'parts 間距值恰釘實測 27 值，改 rem／%／calc 放大或間接變數都要更新守門')
+  assert.deepEqual(found.spacing.map(d => d.value), ["0 auto var(--sp-4)", "0 0 var(--sp-1)", "var(--sp-1)", "var(--asn-gap-s)", "auto", "0 var(--sp-3)", "var(--sp-3)", "0 var(--sp-4)", "var(--asn-gap-s)", "calc(var(--sp-3) + 2px)", "calc(var(--sp-3) + 2px)", "var(--asn-gap-s)", "var(--asn-gap-s)", "auto", "calc(var(--sp-3) + 2px)", "0 0 var(--sp-1)", "0", "0", "0", "0", "calc((18px - var(--asn-hit)) / 2)", "0", "var(--sp-2) var(--sp-3)", "var(--asn-gap-s)", "0", "var(--asn-switch-pad)", "0 var(--asn-gap-s)"], 'parts 間距值恰釘實測 27 值，改 rem／%／calc 放大或間接變數都要更新守門')
   assert.deepEqual([...maskCommentsAndStrings(css).matchAll(/(--[a-zA-Z0-9-]+)[ \t]*:([^;}]+)/g)].map(m => m[1] + ':' + m[2].trim()), ["--asn-bg:var(--panel,#ffffff)", "--asn-bg-soft:var(--panel-soft,#eef5fc)", "--asn-fg:var(--fg,#1d2733)", "--asn-muted:var(--muted,#5b6d80)", "--asn-line:var(--line,#bcd2e8)", "--asn-accent:var(--accent,#1f7ad6)", "--asn-radius:var(--radius-1,4px)", "--asn-gap:var(--sp-3,12px)", "--asn-gap-s:var(--sp-2,8px)", "--asn-fs:var(--fs-2,12px)", "--asn-fs-s:var(--fs-1,11px)", "--asn-check:16px", "--asn-switch-w:44px", "--asn-switch-h:26px", "--asn-switch-knob:20px", "--asn-switch-pad:3px", "--asn-switch-off:#8b929c", "--asn-switch-on:#2f9a1a", "--asn-switch-knob-bg:#ffffff", "--asn-switch-radius:var(--radius-1,4px)", "--asn-switch-knob-radius:3px", "--asn-hit:28px", "--asn-fs:var(--fs-2,12px)", "--asn-fs-s:var(--fs-1,11px)", "--asn-hit:28px", "--asn-hit:44px", "--btn-h:44px", "--btn-h:44px", "--asn-switch-on:#2f8a5c", "--asn-switch-radius:999px", "--asn-switch-knob-radius:999px", "--asn-switch-on:#17803f", "--asn-switch-radius:999px", "--asn-switch-knob-radius:999px"], '檔內自訂變數定義恰釘實測 34 處，新增間接字級變數要紅')
   assert.deepEqual(fontVarRefs(css), ["--asn-fs", "--asn-fs", "--asn-fs", "--asn-fs", "--fs-1", "--asn-fs", "--asn-fs", "--asn-fs"], 'parts 字級宣告引用恰為實測 8 處，新增引用只准 var(--fs-1)～var(--fs-4) 並更新守門')
   assert.deepEqual(fontVarRefs('.a{font-size:var(--brand-size)}'), ['--brand-size'])
@@ -276,9 +257,9 @@ test('#2105 kit.css 載入判定與字級掃描器只有一份：匯入行完整
   assert.deepEqual(SP_TOKENS, { '--sp-1': '4px', '--sp-2': '8px', '--sp-3': '12px', '--sp-4': '16px', '--sp-5': '24px' })
   assert.throws(() => { FS_TOKENS['--fs-3'] = '9px' }, TypeError, '改 FS_TOKENS 的值要丟錯')
   assert.equal(FS_TOKENS['--fs-3'], '16px')
-  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\n' + SPACING_IMPORT
+  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\n' + SPACING_IMPORT + '\n' + PAGE_IMPORT
   assert.deepEqual(importViolations(text), [], 'parts 字級守門要完整匯入共用掃描器、loadsKitCss 與 sheetLive 且不准本地遮蔽')
-  assert.deepEqual(importViolations(exactImports), [], '正常完整匯入行要通過')
+  assert.deepEqual(importViolations(exactImports), [], '正常完整匯入行要通過'); assert.notDeepEqual(importViolations(exactImports + '\nconst decodeHtmlRefs = evil'), [], '本地遮蔽 decodeHtmlRefs 要被抓到')
   for (const exact of EXACT_IMPORTS) {
     const others = EXACT_IMPORTS.filter(e => e !== exact).join('\n')
     for (const fake of ['// ' + exact, '/*\n' + exact + '\n*/', 'const s = `\n' + exact + '\n`', 'const s = "' + exact + '"', exact + ' ', exact + ';', ' ' + exact]) {

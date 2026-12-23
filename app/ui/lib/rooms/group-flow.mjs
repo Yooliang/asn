@@ -1,23 +1,15 @@
-// 群組的各個對話框怎麼走（建立群組、邀請別人、加入群組、成員與設定）：狀態機，不碰 DOM。
-// 電腦版與手機版共用同一份；畫面是 group-sheet.mjs。reactive 由頁面帶進來（Vue 的 reactive），測試用預設的原物件。
-// 後台的呼叫（api）、複製到剪貼簿（copy）、開某個群組（openRoom）、重抓群組列表（refreshRooms）、名單（getFriends）、
-// 某個群組的資料（getRoom）、一對一的本機對話紀錄（logOf）都由頁面帶進來，這裡不 import 任何平台的東西。
-import { INVITE_NOTE, SEED_DEFAULT, addableAi, aiChoices, buildCreate, clampSeed, createError, groupErrorText, inviteBody, inviteLead, inviteView, memberRows, parseInviteInput, previewView, seedPreview } from './groups.mjs'
+import { INVITE_NOTE, MEMBER_REMOVE_TEXT, SEED_DEFAULT, addableAi, aiChoices, buildCreate, clampSeed, createError, groupErrorText, inviteBody, inviteCopyFailed, inviteLead, inviteNoteTooLong, inviteView, memberRows, parseInviteInput, previewView, seedPreview } from './groups.mjs'
 
 export const VIEWS = ['create', 'invite', 'join', 'manage']
 const blank = () => ({
   view: '', busy: false, error: '', note: '',
-  // 建立
   name: '', picks: [], choices: [],
-  // 邀請
-  target: null, seed: SEED_DEFAULT, lead: '', preview: [], step: '', link: null, copied: false,
-  // 加入
+  target: null, seed: SEED_DEFAULT, lead: '', preview: [], step: '', link: null, copied: '', aiNote: '', sentNote: '',
   input: '', code: '', join: null,
-  // 成員與設定
-  roomId: '', roomName: '', newName: '', members: [], addable: [], host: false, external: false, leaving: false, focusAdd: false,
+  roomId: '', roomName: '', newName: '', members: [], addable: [], host: false, external: false, leaving: false, focusAdd: false, removing: '',
 })
 
-export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends, getRoom, logOf, reactive = x => x }) {
+export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends, getRoom, logOf, reactive = x => x, web = false }) {
   const state = reactive(blank())
   const reset = (over = {}) => { Object.assign(state, blank(), over) }
   const fail = e => { state.error = groupErrorText(e, [...state.choices, ...state.addable]); state.busy = false }
@@ -57,13 +49,22 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
   }
   function setSeed(v) { state.seed = clampSeed(v); refreshPreview() }
   const confirmInvite = () => guard(async () => {
-    const res = await api.inviteCreate(inviteBody(state.target, state.seed))
+    if (inviteNoteTooLong(state.aiNote)) return
+    const body = inviteBody(state.target, state.seed, state.aiNote)
+    const res = await api.inviteCreate(body)
     state.link = inviteView(res)
-    state.step = 'link'; state.copied = false
+    state.sentNote = body.ai_note ?? ''
+    state.step = 'link'; state.copied = ''
   })
-  async function copyLink() {
-    if (!state.link) return
-    try { await copy(state.link.share); state.copied = true; state.note = '' } catch { state.note = `複製失敗，請長按${state.link.shareWhat}自己複製。` }
+  async function copyLink(which = 'asn') {
+    const line = which === 'line'
+    const text = line ? state.link?.lineLink : state.link?.share
+    if (!text) return
+    state.copied = ''
+    try { await copy(text); state.copied = line ? 'line' : 'asn'; state.note = '' } catch (e) {
+      console.info('[ASN] 複製邀請連結失敗', line ? 'LINE' : 'ASN', String(e?.message ?? e))
+      state.note = inviteCopyFailed(line ? 'LINE 連結' : state.link.shareWhat)
+    }
   }
   const revokeInvite = () => guard(async () => {
     if (!state.link?.id) return
@@ -140,11 +141,22 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
   })
   function askLeave() { state.leaving = true }
   function cancelLeave() { state.leaving = false }
+  const canRemove = m => state.host && m?.kind === 'human' && !m.mine && !m.host && /^x:/.test(String(m.ref ?? ''))
+  function askRemove(ref) { if (!web) { state.removing = ref; state.error = ''; state.note = '' } }
+  function cancelRemove() { state.removing = '' }
+  const removeMember = ref => guard(async () => {
+    const m = state.members.find(x => x.ref === ref)
+    if (web || !m || !canRemove(m) || state.removing !== ref) return
+    await api.removeMember(state.roomId, ref)
+    state.removing = ''
+    await afterChange()
+    state.note = MEMBER_REMOVE_TEXT.done(m.label)
+  })
   const leave = () => guard(async () => {
     await api.leave(state.roomId)
     await refreshRooms()
     close()
   })
 
-  return { state, close, openCreate, togglePick, createProblem, submitCreate, openInvite, setSeed, confirmInvite, copyLink, revokeInvite, openJoin, lookup, acceptInvite, openManage, canRename, rename, addAi, removeAi, setAllow, askLeave, cancelLeave, leave, INVITE_NOTE }
+  return { state, close, openCreate, togglePick, createProblem, submitCreate, openInvite, setSeed, confirmInvite, copyLink, revokeInvite, openJoin, lookup, acceptInvite, openManage, canRename, rename, addAi, removeAi, setAllow, askLeave, cancelLeave, leave, canRemove, askRemove, cancelRemove, removeMember, web, INVITE_NOTE }
 }

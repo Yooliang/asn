@@ -4,22 +4,31 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
-import { SETTING_CATS, SETTING_KEYS, catByKey, catSummary } from '../../ui/lib/settings/settings-cats.mjs'
+import { waitFor } from '../helpers/wait-for.mjs'
+import { SETTING_CATS, SETTING_KEYS, catByKey, catSummary, normalizeCatKey } from '../../ui/lib/settings/settings-cats.mjs'
 import { SETTING_OPS, SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { closesDialog } from '../../ui/lib/core/dialog.mjs'
 import { withIdentity } from '../helpers/with-identity.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
 import { styleCss } from '../helpers/ui-css.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 import { NOTICE_API } from '../../ui/lib/settings/notice-prefs.mjs'
+import { host, setHost, makeHost } from '../../ui/lib/core/host.mjs'
+
+const realHost = host
+
+const COLLAB_LIST = { defaults: { ask: 10, exec: 3 }, rows: [{ member: 'x:00000000-0000-4000-8000-000000000001', name: '王小姐', ai_name: '財務', partner_id: 'p_00000000000000000001', ask: 2, exec: 0, empty: ['exec'], empty_at: '2026-12-22T10:00:00Z', room: 'g1' }] }
 
 const read = f => fs.readFileSync(new URL(`../../ui/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
-test('分類：十二類（設備與帳號拆成設備、帳號；進階設定排在帳號後；雲端代理併進設備頁；語音併進提醒與聲音；通知設定排在它後面）、順序與鍵固定、標題與圖示都有、鍵不重複', () => {
-  assert.deepEqual(SETTING_KEYS, ['me', 'devices', 'accounts', 'advanced', 'look', 'notify', 'notices', 'window', 'launch', 'usage', 'update', 'about'])
-  assert.deepEqual(SETTING_CATS.map(c => c.title), ['個人', '設備', '帳號', '進階設定', '外觀', '提醒與聲音', '通知設定', '視窗與系統匣', '啟動設定', '用量', '更新', '關於'])
+test('分類：十二類（設備與帳號拆成設備、帳號；進階設定排在帳號後、安全性排在進階設定後、協作排在安全性後、啟動設定拿掉（#5998）；雲端代理併進設備頁；語音併進提醒與聲音；通知設定排在它後面；用量搬進設備詳情頁）、順序與鍵固定、標題與圖示都有、鍵不重複', () => {
+  assert.deepEqual(SETTING_KEYS, ['me', 'devices', 'accounts', 'advanced', 'security', 'collab', 'look', 'notify', 'notices', 'window', 'update', 'about'])
+  assert.deepEqual(SETTING_CATS.map(c => c.title), ['個人', '設備', '帳號', '進階設定', '安全性', '協作', '外觀', '提醒與聲音', '通知設定', '視窗與系統匣', '更新', '關於'])
+  assert.equal(catByKey('usage').key, 'devices', '舊的「用量」入口指到設備頁')
+  assert.equal(normalizeCatKey('usage'), 'devices')
   assert.equal(new Set(SETTING_KEYS).size, SETTING_CATS.length)
   for (const c of SETTING_CATS) assert.ok(/^M[0-9A-Za-z .,-]+$/.test(c.icon), `${c.key} 圖示`)
   assert.equal(catByKey('voice').title, '提醒與聲音', '舊的「語音」入口指到提醒與聲音')
+  assert.equal(catByKey('launch').key, 'advanced', '#5998 舊的「啟動設定」入口指到進階設定')
   assert.equal(catByKey('nope'), null)
 })
 
@@ -48,7 +57,8 @@ test('摘要：照目前的值顯示', () => {
   assert.equal(catSummary('voice', { voiceEnabled: false, notify: { toast: true } }), '右下角通知、念出訊息尚未啟用')
   assert.equal(catSummary('window', { closeTo: 'tray', trayOk: true, autostartSupported: true, autostartOn: true }), '關閉時縮到系統匣、開機啟動：開')
   assert.equal(catSummary('window', { closeTo: 'tray', trayOk: false, autostartSupported: false }), '關閉時結束程式', '建不起系統匣＝一律結束')
-  assert.equal(catSummary('launch', { maxPerHour: 6, cwdCount: 3 }), '每小時上限 6 個、白名單 3 個資料夾')
+  assert.equal(catSummary('launch', { maxPerHour: 6, cwdCount: 3 }), catSummary('advanced'), '#5998 舊鍵照進階設定')
+  assert.equal(catSummary('security'), '別的設備能對這台做什麼')
   assert.equal(catSummary('update', { autoCheck: true }), '自動檢查：開')
   assert.equal(catSummary('about', { version: '0.1.9' }), '版本 0.1.9')
 })
@@ -88,7 +98,8 @@ const fullState = () => ({
 })
 const AV = 'data:image/png;base64,AAAA'
 const noticeApi = { status: async () => ({ signed_in: true }), getNoticePrefs: async () => [], setNoticePref: async () => [] }
-const mountCat = (catKey, st = fullState(), extra = {}) => mountComponent(SettingsPanel, { st, catKey, meAv: AV, ...extra }, { provide: [[NOTICE_API, noticeApi]] })
+const profileApi = { status: async () => ({ signed_in: false, email: '' }), accountInfo: async () => null }
+const mountCat = (catKey, st = fullState(), extra = {}) => mountComponent(SettingsPanel, { st, catKey, meAv: AV, profileApi, ...extra }, { provide: [[NOTICE_API, noticeApi]] })
 const withCat = async (catKey, st, fn, extra) => {
   const m = mountCat(catKey, st ?? fullState(), extra)
   try { await m.nextTick(); return await fn(m) } finally { m.unmount() }
@@ -102,27 +113,29 @@ const checks = (m) => m.findAll('[role="switch"]').map((el) => [el.getAttribute(
 
 test('設定表單：每一類都轉得出來，各類原本的項目都在', async () => {
   const want = {
-    me: ['登入狀態', '尚未登入', '用 Google 登入', '用 GitHub 登入', '大頭貼', '選擇圖片', '移除，改回自動產生', '目前用的是自動產生的大頭貼。'],
+    me: ['登入狀態', '尚未登入', '用 Google 登入', '用 GitHub 登入', '我的名字', '個人訊息', '點一下換大頭貼'],
     devices: ['家用機', '工作機', '手機一號', '在線'],
     accounts: ['現在讀不到帳號列表'],
     advanced: ['換帳號、交接、提示、外掛', '與 ASN 互通'],
+    security: ['僅限這台電腦', '別的設備一小時最多替這台開', '可以開新夥伴的資料夾'],
+    collab: ['別人用你的 AI：預設可用額度', '用完了、需要補', '王小姐 · 問「財務」'],
     look: ['視窗外框', '視窗模式', '頭像模式', '工具列位置', '文字底色', '分頁依', '分組依'],
     notify: ['右下角通知', '通知聲音', '震動聲音', '收到檔案聲音', '念出訊息的聲音', '收到新訊息自動念', '語音輸入的語言', '語音辨識模型', '下載語音辨識', '曉曉', '尚未安裝'],
     notices: ['終端服務中斷與接回', '換班接手等太久', '不能調整'],
     window: ['關閉視窗時', '登入時自動啟動 ASN'],
-    launch: ['別的設備一小時最多替這台開', '可以開新夥伴的資料夾', 'Claude Code', '先安裝 Gemini CLI'],
-    usage: ['重新整理', '不是帳單', '更新於 14:05', '今天', '約 $1.20', 'claude-opus-4-5', '價目依 Anthropic 官方公開定價'],
     update: ['自動檢查更新', '立即檢查', '已是最新版', '目前版本 9.9.9', '最後檢查：今天 14:03', '版本更新記錄'],
     about: ['版本 9.9.9'],
   }
   assert.deepEqual(Object.keys(want), SETTING_KEYS, '每一類都有檢查')
   for (const [key, words] of Object.entries(want)) {
-    await withCat(key, undefined, async (m) => {
-      if (key === 'notices') { await new Promise(r => setTimeout(r, 0)); await m.nextTick() }
+    if (key === 'collab') setHost(makeHost({ core: { invoke: async (cmd, a) => (cmd === 'relay_group' && a.action === 'group_card_empty_list' ? COLLAB_LIST : null) } }))
+    try { await withCat(key, undefined, async (m) => {
+      if (key === 'notices' || key === 'collab') { for (let i = 0; i < 3; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
+      if (key === 'me') await waitFor(() => m.container.textContent.includes('尚未登入'), { what: '登入狀態' })
       const html = seen(m)
       for (const w of words) assert.ok(html.includes(w), `${key} 少了「${w}」`)
       for (const [other, ow] of Object.entries(want)) if (other !== key && other !== 'about') assert.ok(!html.includes(ow.at(-1)), `${key} 混進了 ${other} 的「${ow.at(-1)}」`)
-    })
+    }) } finally { setHost(realHost) }
   }
 })
 
@@ -134,13 +147,13 @@ test('設定表單：照目前的值顯示（選中項、勾選、數字、文�
     assert.equal(m.find('.asn-segmented[aria-label="頭像模式"] .asn-seg[aria-checked="true"]').getAttribute('data-value'), 'right')
   })
   await withCat('window', st, (m) => assert.ok(m.findAll('button.asn-toggle[role=switch]').some((el) => el.getAttribute('aria-label') === '登入時自動啟動 ASN' && el.getAttribute('aria-checked') === 'true'), '登入時自動啟動開著（#2718）'))
-  await withCat('launch', st, (m) => {
+  await withCat('security', st, (m) => {
     assert.equal(m.find('input[type=number]').value, '9')
     const text = m.container.textContent
     const rows = m.findAll('span').map((el) => el.textContent)
     assert.ok(rows.includes('D:/a') && rows.includes('D:/b') && text.includes('建議：D:/c'), '清單一列一個資料夾、建議列照顯示')
   })
-  await withCat('me', st, (m) => assert.ok(seen(m).includes('目前用的是這台設備上傳的大頭貼。')))
+  await withCat('me', st, (m) => assert.ok(seen(m).includes('改回自動產生')))
   const off = fullState(); off.trayOk = false; off.autostart.supported = false; off.voice.enabled = false
   await withCat('window', off, (m) => {
     assert.ok(seen(m).includes('建不起系統匣圖示'))
@@ -155,8 +168,9 @@ test('設定表單：照目前的值顯示（選中項、勾選、數字、文�
     const raw = m.container.innerHTML
     for (const bad of ['寄信指令', '密碼小幫手', 'asn-cli', 'SSH_ASKPASS']) assert.ok(!raw.includes(bad) && !win.includes(bad), `視窗與系統匣不該出現「${bad}」`)
   })
-  await withCat('launch', undefined, (m) => {
-    assertNoEl(m, 'details.set-adv', '#3821：啟動設定最下面不再有「進階」')
+  await withCat('advanced:claude', undefined, (m) => {
+    assert.ok(seen(m).includes('Claude Code'), '#5998 工具那一列在進階設定 Claude')
+    assertNoEl(m, 'details.set-adv', '#3821：工具清單底下不再有「進階」')
     for (const bad of ['密碼小幫手', 'SSH_ASKPASS', 'GIT_ASKPASS', '複製路徑']) assert.ok(!m.container.innerHTML.includes(bad), bad)
   })
   await withCat('notify', off, (m) => assert.ok(seen(m).includes('念出訊息要由維護者在後台啟用')))
@@ -239,18 +253,14 @@ test('開網址不用 explorer.exe（長網址會被當成路徑開成檔案總�
   assert.ok(lib.includes('ShellExecuteW('))
 })
 
-test('電腦設定第一頁（真的渲染）——登入帳號資訊與我的名字同處、登出鈕獨立在最下面；設備與帳號分類不再放登入狀態', async () => {
-  const after = (a, b) => Boolean(a.compareDocumentPosition(b) & 4)   // b 在 a 之後（文件順序）
+test('電腦設定第一頁（真的渲染）——登入狀態在最前面、登出鈕獨立在最下面；設備與帳號分類不再放登入狀態', async () => {
   await withCat('me', undefined, async (m) => {
-    const login = m.find('.login-set'), av = m.find('.av-set'), np = m.find('.np-set')
-    assert.ok(login && av && np, '第一頁有登入狀態、大頭貼、正在聽的歌')
-    assert.ok(after(login, av), '登入狀態（含我的名字）在第一頁最前面')
+    const login = await waitFor(() => m.find('.login-set'), { what: '登入狀態' })
+    assert.ok(m.find('.m-card-av'), '第一頁有大頭貼卡')
     assert.ok(m.find('.settings').firstElementChild === login, '登入狀態是第一頁第一個項目')
-    // 登出區塊（登入後或有訊息時才出現）：一出現就必須是最後一個項目，也在所有項目之後
-    for (let i = 0; i < 5 && !m.find('.logout-set'); i++) await new Promise((r) => setTimeout(r, 10))
-    const out = m.find('.logout-set')
-    assert.ok(out, '登出區塊有渲染（沒登入時顯示錯誤訊息的那一塊）')
-    assert.ok(after(np, out), '登出鈕在第一頁所有項目之後')
+    assertNoEl(m, '.np-set')
+    const out = m.find('.m-logout')
+    assert.ok(out, '登出區塊有渲染')
     assert.ok(m.find('.settings').lastElementChild === out, '登出區塊自成一塊、在最下面')
   })
   await withCat('devices', undefined, (m) => {
@@ -267,7 +277,7 @@ test('電腦設定第一頁（真的渲染）——登入帳號資訊與我的�
   })
   const withIds = fullState(); withIds.devices = withIds.devices.map(withIdentity)
   await withCat('devices', withIds, (m) => {
-    assert.ok(m.findAll('.dv-safety [role="switch"]').some((l) => l.textContent.includes('允許別台設備替這台切換帳號')), '切換帳號的允許選項在這台詳情的連線安全裡（#1860；#2718 換開關）')
+    assert.ok(m.findAll('.dv-safety [role="switch"]').some((l) => l.getAttribute('aria-label') === '允許別台設備替這台切換帳號'), '切換帳號的允許選項在這台詳情的連線安全裡（#1860；#2718 換開關）')
     assertNoEl(m, '.login-set')
     assertNoEl(m, '.logout-set')
   }, { dev: 'H' })
@@ -293,10 +303,10 @@ test('守門：手機設定頁——分類列表在上、使用指引在列表�
   assert.ok(!list.includes('doLogout') && !list.includes('m-logout') && !list.includes('登出'), '#1093：設定列表不再有登出鈕')
   const profile = read('lib/roster/narrow-profile.mjs')
   const panelSrc = read('lib/settings/settings-panel.mjs')
-  assert.ok(profile.includes('<asn-profile-panel :layout="LAYOUT"') && profile.includes('<template #logout><div class="m-logout"'), '窄版個人頁把登出放進個人元件的登出插槽')
-  assert.ok(panelSrc.includes(`<narrow-profile v-if="catKey === 'me' && profileLayout === 'stack' && profileApi"`), '窄版設定的個人頁用窄版個人元件')
+  assert.ok(profile.includes('<asn-profile-panel :av-self=') && profile.includes('<template #logout><div class="m-logout"'), '窄版個人頁把登出放進個人元件的登出插槽')
+  assert.ok(panelSrc.includes(`<narrow-profile v-if="catKey === 'me' && profileApi"`), '窄版設定的個人頁用窄版個人元件')
   const comp = fs.readFileSync(new URL('../../ui/parts/profile-panel.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-  const stackPart = comp.slice(comp.indexOf('<template v-else>'))
+  const stackPart = comp.slice(comp.indexOf('template: `'))
   const outAt = stackPart.indexOf(`@click="$emit('logout')">登出</asn-button>`)
   assert.ok(outAt > stackPart.indexOf('個人訊息<input') && stackPart.slice(stackPart.lastIndexOf('</div>', outAt), outAt).includes('class="m-logout"'), '登出在個人內頁的最後、自成一塊')
   assert.equal((profile.match(/<logout-panel/g) || []).length, 1, '窄版個人頁只有一處接登出（沒有直接放登出鈕）')

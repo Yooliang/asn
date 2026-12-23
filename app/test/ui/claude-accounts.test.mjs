@@ -190,7 +190,9 @@ test('接線守門：設定頁有這一塊、Rust 指令有註冊、前端不碰
     assert.ok(rs.includes(c), `lib.rs 沒註冊 ${c}`)
     assert.ok(ex.includes(`'${c}'`), `前端沒用到 ${c}`)
   }
-  const acctPart = panel.slice(panel.indexOf('dv-set'), panel.indexOf("catKey === 'look'"))
+  const usageFrom = panel.indexOf('<template #usage>'), usageTo = panel.indexOf('<template #auth-new')
+  assert.ok(usageFrom > 0 && usageTo > usageFrom, '用量分頁的內容在設備頁的用量插槽裡')
+  const acctPart = panel.slice(panel.indexOf('dv-set'), panel.indexOf("catKey === 'look'")).replace(panel.slice(usageFrom, usageTo), '')
   assert.doesNotMatch(acctPart, /token|credential/i)
   assert.ok(!/acct-save|acctName|存成帳號|取個名字/.test(panel + js + lib), '不再有取名字的流程')
 })

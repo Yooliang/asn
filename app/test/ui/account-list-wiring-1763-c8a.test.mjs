@@ -35,7 +35,7 @@ test('#1763 C8a 接線：兩個殼各只剩一個 <asn-account-list>（含 card 
   assert.equal((panel.match(/<asn-account-list[\s>]/g) ?? []).length, 1)
   assert.equal((lhtml.match(/<asn-account-list[\s>]/g) ?? []).length, 0, '窄版（list.html）不自己掛帳號清單，走 settings-panel 那一個')
   assert.match(panel, /<asn-account-list v-if="st\.myAccounts && acctView\.value !== 'wall'" :layout="accountLayout"/)
-  assert.match(panel, /<\/asn-account-list>\s*<asn-quota-wall v-else-if="st\.myAccounts"[^\n]*><\/asn-quota-wall>\s*<small class="dv-none" v-else>\{\{ ROSTER_TEXT\.noList \}\}<\/small>/)
+  assert.match(panel, /<\/asn-account-list>\s*<asn-quota-wall v-else-if="st\.myAccounts"[^\n]*><\/asn-quota-wall>\s*<small class="dv-none" v-else>\{\{ caps\.accountRoster \? ROSTER_TEXT\.noList : WEB_LOCK_TEXT\.accounts \}\}<\/small>/)
   assert.match(panel, /:vendors="st\.myAccounts\.vendors"/)
   assert.match(panel, /:notices="loginNotices"/)
   assert.match(panel, /<asn-account-list[\s\S]*?<template #card="\{ vendor: v, acct: a \}">\s*<asn-account-card /)

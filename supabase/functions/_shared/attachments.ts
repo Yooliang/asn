@@ -11,16 +11,12 @@ type Json = any;
 
 export type Rpc = (fn: string, args: Record<string, unknown>) => Promise<{ data: Json; error: unknown }>;
 export type StorageDeps = {
-  /** 一次性上傳網址（PUT 位元組）；失敗回 null */
   signUpload(path: string): Promise<string | null>;
-  /** 物件實際大小與型別；還沒上傳回 null */
   info(path: string): Promise<{ size: number; mime: string } | null>;
-  /** 短效下載網址；失敗回 null */
   signDownload(path: string, seconds: number, filename: string): Promise<string | null>;
-  /** 從 Storage 刪檔；成功（含檔案本來就不在）回 true */
   remove(paths: string[]): Promise<boolean>;
+  read(path: string): Promise<Uint8Array | null>;
 };
-/** 沒有本人憑證的上傳（AI 桶）的上限；null＝不啟用。測試可由 deps.aiQuota 覆蓋 */
 export type AiQuota = { bytes: number | null; count: number | null };
 export type AttachDeps = { rpc: Rpc; storage: StorageDeps; aiQuota?: AiQuota };
 export type Reply = { status: number; body: Json };
@@ -81,7 +77,25 @@ export function isUuid(v: unknown): v is string {
   return typeof v === "string" && UUID.test(v);
 }
 
-// 縮圖：null／沒給＝沒有；有就要是 webp 的 data URL、base64 字元、檔頭是 RIFF....WEBP、全長 ≤ 12000
+const WEBP_META_CHUNKS = ["EXIF", "XMP "];
+
+export const isWebpBytes = (b: Uint8Array) =>
+  b.length >= 12 && String.fromCharCode(...b.subarray(0, 4)) === "RIFF" && String.fromCharCode(...b.subarray(8, 12)) === "WEBP";
+
+export function webpMetaChunks(b: Uint8Array): string[] {
+  const found: string[] = [];
+  let i = 12;
+  while (i + 8 <= b.length) {
+    const id = String.fromCharCode(b[i], b[i + 1], b[i + 2], b[i + 3]).toUpperCase();
+    if (WEBP_META_CHUNKS.includes(id)) found.push(id);
+    const size = b[i + 4] + b[i + 5] * 0x100 + b[i + 6] * 0x10000 + b[i + 7] * 0x1000000;
+    i += 8 + size + (size % 2);
+  }
+  return found;
+}
+
+const b64Bytes = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+
 export function checkThumb(v: unknown): { ok: true; thumb: string | null } | { ok: false } {
   if (v === undefined || v === null) return { ok: true, thumb: null };
   if (typeof v !== "string" || v.length > THUMB_MAX_CHARS) return { ok: false };
@@ -89,9 +103,9 @@ export function checkThumb(v: unknown): { ok: true; thumb: string | null } | { o
   if (!m) return { ok: false };
   const b64 = v.slice(m[0].length);
   if (!B64.test(b64) || b64.length % 4 === 1) return { ok: false };
-  let head = "";
-  try { head = atob(b64.slice(0, 16)); } catch { return { ok: false }; } // 前 12 位元組
-  const ok = head.slice(0, 4) === "RIFF" && head.slice(8, 12) === "WEBP";
+  let bytes: Uint8Array;
+  try { bytes = b64Bytes(b64); } catch { return { ok: false }; }
+  const ok = isWebpBytes(bytes) && webpMetaChunks(bytes).length === 0;
   return ok ? { ok: true, thumb: v } : { ok: false };
 }
 
@@ -210,6 +224,23 @@ export async function handleAttachAction(
       const path = peek.data?.path as string;
       const info = await deps.storage.info(path);
       if (!info) return err(409, "not_uploaded");
+      if (mimeBase(info.mime) === "image/webp" && info.size <= ATTACH_KINDS.image.maxBytes) {
+        const bytes = await deps.storage.read(path);
+        if (!bytes) return err(500, "storage_unavailable");
+        if (!isWebpBytes(bytes)) {
+          console.error(action, "not_webp");
+          await deps.storage.remove([path]);
+          await rejectAttachment(deps, me.id, params.id);
+          return err(400, "unsupported_type");
+        }
+        const meta = webpMetaChunks(bytes);
+        if (meta.length) {
+          console.error(action, "webp_metadata", meta.join(","));
+          await deps.storage.remove([path]);
+          await rejectAttachment(deps, me.id, params.id);
+          return err(400, "has_metadata");
+        }
+      }
       const { data, error } = await deps.rpc("asn_relay_attach_commit", { p_node: me.id, p_id: params.id, p_bytes: info.size, p_mime: mimeBase(info.mime) });
       if (error) { console.error(action, error); return err(500, "internal"); }
       if (data?.error === "size_mismatch") {
@@ -317,4 +348,19 @@ export async function withRoomAttachments(deps: { rpc: Rpc }, room: string, mess
   const by = new Map<number, AttachmentInfo[]>();
   for (const a of data) if (typeof a?.room_seq === "number") by.set(a.room_seq, [...(by.get(a.room_seq) ?? []), publicInfo(a)]);
   return messages.map((m) => (by.has(m?.seq) ? { ...m, attachments: by.get(m.seq) } : m));
+}
+
+export async function rejectAttachment(deps: { rpc: Rpc }, nodeId: string, id: string): Promise<boolean> {
+  try {
+    const { data, error } = await deps.rpc("asn_relay_attach_reject", { p_node: nodeId, p_id: id });
+    if (error) {
+      console.error("attach_reject", rpcMissing(error) ? "rpc_missing" : error);
+      return false;
+    }
+    if (data?.error) console.error("attach_reject", data.error);
+    return !data?.error;
+  } catch (e) {
+    console.error("attach_reject", e);
+    return false;
+  }
 }

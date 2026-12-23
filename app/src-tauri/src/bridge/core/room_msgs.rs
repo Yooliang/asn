@@ -276,7 +276,7 @@ impl Core {
         let prev = self.room_context(&room_id, member, seq).await;
         let pre_engine = if self.is_respond(to.as_ref()) { "respond".to_string() } else { self.engine_of(to.as_ref()) };
         let body = rooms::room_body(msg, self.cfg.attach_cmd.as_deref());
-        let mut head = rooms::room_text_for_window(&room_name, msg, self.cfg.attach_cmd.as_deref(), waited_ms, &pre_engine, self.window_has_plugin(to.as_ref()));
+        let mut head = rooms::room_text_for_window(&room_name, &room_id, msg, self.cfg.attach_cmd.as_deref(), waited_ms, &pre_engine, self.window_has_plugin(to.as_ref()));
         head.truncate(head.len() - body.len());
         let head = match late {
             Some(t) => Self::with_late_line(head, t, self.hold_auth),
@@ -293,11 +293,15 @@ impl Core {
             }
         );
         let text = self.with_path_line(format!("{head}{rest}"), to.as_ref());
-        match self.deliver(&id, &target, &text) {
+        let named = self.partners_at(None, &target);
+        let sent = match to.as_ref() {
+            Some(at) => self.deliver_known(&id, at, &named, false, &text),
+            None => self.deliver(&id, &target, &text),
+        };
+        match sent {
             Ok(_) => {
                 self.log.line(&format!("handed room={room_id} #{seq} member={member} to={target}"));
                 self.note_if_notice(&id, msg.get("body").and_then(Value::as_str).unwrap_or(""), false);
-                // 要在 note_if_notice 之後：收發室通知類的訊息（bounce_notices）不記、不排補送（#1670 一審）
                 self.up_remember(&id, &text, &room_name, msg.get("from").and_then(Value::as_str).unwrap_or(""));
                 if !self.is_respond(to.as_ref()) && self.via_worker(to.as_ref()) {
                     self.fwd_rooms.insert(id.clone().into(), RoomFwd { room_id: room_id.clone(), room_name: room_name.clone(), member: member.to_string(), seq, received_at: late.unwrap_or(self.now) });

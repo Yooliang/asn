@@ -6,7 +6,7 @@ import { normalizePanelSize } from '../../lib/settings/panels.mjs'
 import { loadDims } from '../../lib/roster/dims.mjs'
 import { activityRound, withActivity } from '../../lib/roster/activity.mjs'
 import { deviceAsn } from '../../lib/device/presence.mjs'
-import { behindSiteLatest, LINUX_PLATFORM, remoteUpdateButton, SITE_PLATFORM } from '../../lib/update/remote-update.mjs'
+import { remoteUpdateButton } from '../../lib/update/remote-update.mjs'
 import { createRemoteUpdateFlow } from '../../lib/update/remote-update-flow.mjs'
 import { isPhoneNode, platformOf } from '../../lib/device/node-platform.mjs'
 import { createGroupApi } from '../../lib/rooms/groups.mjs'
@@ -51,7 +51,7 @@ import { watchUpdateProgress } from '../../lib/core/progress-events.mjs'
 import { pruneRemoved } from '../../lib/device/device-order.mjs'
 import { withProgress } from '../../lib/update/update.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
-import { devPrefs, info, me, refreshReleases, releases, savedMe, setUpd, skin, upd } from './startup-prefs.mjs'
+import { devPrefs, info, installUpdate, me, refreshReleases, releases, savedMe, setUpd, skin, upd, updateFeed } from './startup-prefs.mjs'
 
 let onSignedIn = () => {}
 export function setOnSignedIn(f) { onSignedIn = f }
@@ -125,18 +125,11 @@ export const mineViewApi = {
     return Object.hasOwn(remoteMine.value, node) ? remoteViewApi.available(node) : false
   },
 }
-// 示範截圖（--shot）不讀版本紀錄：當作官網最新版就是這支程式的版本，示範資料裡的舊版設備照樣標「有新版」
-const siteLog = () => (info.shot ? { entries: [{ version: info.version, platforms: [SITE_PLATFORM, LINUX_PLATFORM] }] } : releases)
-export const behindLatest = node => behindSiteLatest(asnBadge(node)?.version, siteLog(), platformOf(node))
-export const remoteBtn = node => remoteUpdateButton({ mine: remoteMine.value, node, version: asnBadge(node)?.version, releases, platform: platformOf(node), self: node === info.node, phone: isPhoneNode(node, { friends: friends.value }), localErr: remoteErr[node] })
-export const requestRemoteUpdate = node => remoteFlow.request(node)
-export const dims = reactive(loadDims(savedMe))   // 分頁依（設備／廠商／狀態）與分組依；舊存檔的 groupMode 在這裡轉換
+export const remoteBtn = node => remoteUpdateButton({ mine: remoteMine.value, node, version: asnBadge(node)?.version, releases, platform: platformOf(node), self: node === info.node, phone: isPhoneNode(node, { friends: friends.value }), localErr: remoteErr[node], feed: updateFeed.value, local: upd })
+export const requestRemoteUpdate = node => (node === info.node ? installUpdate() : remoteFlow.request(node))
+export const dims = reactive(loadDims(savedMe))
 
-// 視窗模式：分開（每位好友一扇對話視窗）／整合（一個視窗，右邊是對話分頁）。tabs／active 只在整合模式用，不存檔
-// 視窗模式、頭像模式（左／右／整合）、文字底色（透明／色彩／自動）三個設定彼此獨立，分離與整合視窗都有效
 const pinnedChat = normalizePinned(savedMe.pinnedChat)
-// panel＝指引、設定兩個聊天窗目前顯示哪一篇／哪一類（整合模式是右邊的分頁、分離模式是獨立視窗；不存檔）
-// 窄視窗只顯示一個窗格時（#1192），使用者按了「返回名單」＝true；從名單開對話或設定就回到 false（切到右邊）。不存檔
 export const pane = reactive({ showList: false })
 export const modeHere = v => modeFor(v, caps)
 export const ui = reactive({ mode: modeHere(savedMe.winMode),...normalizeLook(savedMe), tabs: [], active: '', pinnedChat, panel: { guide: '', setting: '' } })
@@ -259,6 +252,7 @@ export const nodeOrder = ref([])
 export const asnBadge = node => deviceAsn(asnMap.value[node])
 export const nodeFacts = ref({})
 export const nodeNames = ref({})
+export const nodeKinds = ref({})
 export const asnMap = ref({})
 export const asnLastMap = ref({})
 export const cloudStateMap = ref({})
@@ -277,6 +271,7 @@ export const sync = () => {
   asnMap.value = s.asn ?? {}; asnLastMap.value = s.asnLast ?? {}; cloudOnline.value = s.cloudOnline ?? []; cloudStateMap.value = s.cloudState ?? {}
   nodeNames.value = s.nodeNames ?? {}
   nodeFacts.value = s.nodeFacts ?? {}
+  nodeKinds.value = s.nodeKinds ?? {}
   conn.value = s.conn
   rosterReady.value = core.rosterLoaded === true
   rosterUnread.value = core.listFailed === true && core.rosterLoaded !== true
@@ -299,7 +294,7 @@ export const pushLog = id => {
   const wide = room ? hub.view(roomIdOf(id)) : core.viewOf(id)
   const l = room || id === NOTICE_ID ? wide : core.paneViewOf(id)
   logs[id] = l; wideLogs[id] = wide; emit('asn:log', { id, log: wide })
-  if (room) emit('asn:room', { id, cards: hub.st.cards[roomIdOf(id)] ?? [], note: hub.st.note })
+  if (room) emit('asn:room', { id, cards: hub.st.cards[roomIdOf(id)] ?? [], note: hub.st.note, cardView: hub.cardViewOf(roomIdOf(id)) })
 }
 if (!info.shot) startForegroundReread({ screen: pageScreen, relogin: reloginWatch, releases, loadReleases: refreshReleases, syncReads: () => core.syncReads(), readPoll: isPhone })
 const refillViewing = createViewingRefill({

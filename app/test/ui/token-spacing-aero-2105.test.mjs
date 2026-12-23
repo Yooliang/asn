@@ -4,35 +4,23 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadsKitCss } from '../helpers/kit-css-load.mjs'
-import { sheetLive } from '../helpers/sheet-live-2105.mjs'
-import { TOKENS, customProps, maskCommentsAndStrings, scan, spDefinitions, spacingTokenClasses, usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
+import { makeReferencesSheet, sheetLive } from '../helpers/sheet-live-2105.mjs'
+import { TOKENS, customProps, decodeRefs, maskCommentsAndStrings, scan, spDefinitions, spacingTokenClasses, usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { scanRadius } from '../helpers/token-radius-scan-2105.mjs'
-import { boundNames, lexJs, stripCodeComments, stripHtmlComments } from '../helpers/js-import-guard-2105.mjs'
+import { boundNames, boundText, lexJs, stripCodeComments, stripHtmlComments, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'
 import { decodePct } from '../helpers/const-fold-2105.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
-const decodeRefs = text => decodePct(text).replace(/&#x([0-9a-fA-F]+);?/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/&#(\d+);?/g, (_, dec) => String.fromCharCode(Number(dec))).replace(/&hyphen;/gi, '-').replace(/&period;/gi, '.').replace(/&Tab;/g, '\t').replace(/&NewLine;/g, '\n').replace(/\\u\{([0-9a-fA-F]+)\}/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\x([0-9a-fA-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\([0-9a-fA-F]{1,6})[ \t\n\r\f]?/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\(.)/g, '$1').replace(/[\t\n\r]/g, '')
-const boundText = (source, pattern, exact) => { const at = lexJs(source).masked.search(pattern); return at >= 0 && source.slice(at).startsWith(exact) }
-const referencesAero = (page, html) => [html, stripHtmlComments(html, s => s), html.replace(/\/\*[\s\S]*?\*\//g, ' ')].some(h => /aero\.css/i.test(decodeRefs(h).replace(/\\/g, '/').replace(/['"`+$\s{}]/g, ''))) || sheetLive(page, decodePct(html).replace(/\smedia\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/\sdisabled(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*))?(?=[\s/>])/gi, ''), 'themes/aero/aero.css')
+const referencesAero = makeReferencesSheet(decodeRefs, stripHtmlComments, decodePct, 'aero.css', 'themes/aero/aero.css', [h => h.replace(/\/\*[\s\S]*?\*\//g, ' ')])
 
-const SCANNER_IMPORT = "import { TOKENS, customProps, maskCommentsAndStrings, scan, spDefinitions, spacingTokenClasses, usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"; const RADIUS_IMPORT = "import { scanRadius } from '../helpers/token-radius-scan-2105.mjs'"
+const SCANNER_IMPORT = "import { TOKENS, customProps, decodeRefs, maskCommentsAndStrings, scan, spDefinitions, spacingTokenClasses, usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"; const RADIUS_IMPORT = "import { scanRadius } from '../helpers/token-radius-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
-const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
-const GUARD_IMPORT = "import { boundNames, lexJs, stripCodeComments, stripHtmlComments } from '../helpers/js-import-guard-2105.mjs'"; const FOLD_IMPORT = "import { decodePct } from \'../helpers/const-fold-2105.mjs\'"
+const SHEET_IMPORT = "import { makeReferencesSheet, sheetLive } from '../helpers/sheet-live-2105.mjs'"
+const GUARD_IMPORT = "import { boundNames, boundText, lexJs, stripCodeComments, stripHtmlComments, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'"; const FOLD_IMPORT = "import { decodePct } from \'../helpers/const-fold-2105.mjs\'"
 const EXACT_IMPORTS = [SCANNER_IMPORT, RADIUS_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, FOLD_IMPORT]
-const BANNED_NAMES = ['TOKENS', 'scan', 'spDefinitions', 'spacingTokenClasses', 'usesClass', 'scanRadius', 'radiusDecls', 'RADIUS_TOKENS', 'radiusDefinitions', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'stripComments', 'maskCommentsAndStrings', 'customProps', 'spacingDecls', 'varSpans', 'hardcodedPx', 'cssTrim', 'boundNames', 'lexJs', 'stripCodeComments', 'stripHtmlComments', 'decodePct']
-const importViolations = source => {
-  const { masked, tokens } = lexJs(source)
-  const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
-  const skeleton = line => line.replace(/'[^']*'/, m => "'" + ' '.repeat(m.length - 2) + "'")
-  const exactLines = new Set()
-  maskedLines.forEach((line, idx) => { if (EXACT_IMPORTS.some(exact => skeleton(exact) === line && sourceLines[idx] === exact)) exactLines.add(idx) })
-  const violations = EXACT_IMPORTS.filter(exact => !maskedLines.some((line, idx) => skeleton(exact) === line && sourceLines[idx] === exact)).map(exact => 'missing exact import: ' + exact)
-  const bound = boundNames(tokens.filter(token => !exactLines.has(token.line)))
-  for (const name of BANNED_NAMES) if (bound.has(name)) violations.push('local redefinition: ' + name)
-  return violations
-}
+const BANNED_NAMES = ['TOKENS', 'scan', 'spDefinitions', 'spacingTokenClasses', 'usesClass', 'scanRadius', 'radiusDecls', 'RADIUS_TOKENS', 'radiusDefinitions', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'stripComments', 'maskCommentsAndStrings', 'customProps', 'spacingDecls', 'varSpans', 'hardcodedPx', 'cssTrim', 'boundNames', 'boundText', 'lexJs', 'stripCodeComments', 'stripHtmlComments', 'decodePct', 'decodeRefs', 'makeReferencesSheet', 'makeImportViolations']
+const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)
 test('#2105 token 前提：kit.css 的間距變數值與畫面規範第五節一致，ui 全樹 CSS、頁面內嵌 style 與 JS setProperty 都不重定義', () => {
   const kit = read('ui/themes/base/kit.css')
   const defs = spDefinitions(kit)
@@ -259,6 +247,7 @@ test('#2105 載入 aero 的頁面都有載入定義 token 的 kit.css（aero lin
   assert.equal(referencesAero('pages/chat/chat.html', '<link rel="alternate stylesheet" href="../../themes/aero/aero&#x2e;css">'), true, 'alternate 加 entity 編碼引用要被抓進清單')
   assert.equal(referencesAero('pages/chat/chat.html', '<style>@import "../../themes/aero/aero\\2e css"</style>'), true, 'CSS escape 的 @import 引用要被抓進清單')
   for (const fake of ['aer\\u006f.css', 'aer\\x6f.css', 'aer\\u{6f}.css', 'aero\\.css', 'aero&period;css', 'aero&Tab;.css', 'aer\to.css', "${'aero'}.css"]) assert.equal(referencesAero('pages/chat/chat.html', '<noscript><link rel="stylesheet" href="../../themes/aero/' + fake + '"></noscript>'), true, '編碼引用要被抓進清單：' + fake)
+  assert.equal(referencesAero('pages/chat/chat.html', "<script>l.href=atob('Li4vLi4vdGhlbWVzL2Flcm8vYWVyby5jc3M=')</script>"), true, 'atob 編碼的 aero.css 引用要被抓進清單，共用 decodeRefs 比原本地弱版多解這一形')
   assert.equal(referencesAero('pages/chat/chat.html', '<link rel="stylesheet" href="../../themes/modern/modern.css">'), false, '只引用 modern.css 不算引用 aero.css')
   assert.equal(referencesAero('pages/chat/chat.html', '<link rel="stylesheet" href="../../themes/line/line.css" id="skin-aero-css">'), false, '只有 skin-aero-css id、href 不是 aero.css 不算引用 aero.css')
   const aeroLinkScan = html => stripHtmlComments(html, maskCommentsAndStrings); for (const f of referencing) assert.match(aeroLinkScan(read(`ui/${f}`)), /<link rel="stylesheet" href="\.\.\/\.\.\/themes\/aero\/aero\.css" id="skin-aero-css">/, `${f} 的 aero link 應帶 skin-aero-css id 等外觀切換，改 id 或路徑要在同一張 PR 更新這支守門`)
@@ -308,7 +297,7 @@ test('#2105 kit.css 載入判定、間距掃描器與共用圓角掃描器只有
     n => 'const g = ({' + n + '}) => ' + n, n => 'try {} catch (' + n + ') {}', n => 'try {} catch ({' + n + '}) {}', n => 'const x = 1, ' + n + ' = evil',
     n => 'const o = { m(' + n + ') {} }', n => 'const ' + n.replace('a', '\\u0061') + ' = evil', n => 'const \\u{' + n.codePointAt(0).toString(16) + '}' + n.slice(1) + ' = evil', n => 'import {x as ' + n + "} from './evil.mjs'",
   ]
-  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive', 'stripCodeComments', 'stripHtmlComments']) {
+  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive', 'stripCodeComments', 'stripHtmlComments', 'decodeRefs']) {
     for (const make of bypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
     }
@@ -336,7 +325,7 @@ test('#2105 kit.css 載入判定、間距掃描器與共用圓角掃描器只有
     n => 'using other = evil, ' + n + ' = evil2', n => 'for (using ' + n + ' of evil) {}',
     n => '{ using ' + n + ' = evil; }', n => 'async function f() { await using ' + n + ' = evil; }',
   ]
-  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive', 'stripCodeComments', 'stripHtmlComments']) {
+  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive', 'stripCodeComments', 'stripHtmlComments', 'decodeRefs']) {
     for (const make of [...regexBypasses, ...computedBypasses, ...usingBypasses]) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
     }
@@ -368,7 +357,7 @@ test('#2105 kit.css 載入判定、間距掃描器與共用圓角掃描器只有
     n => 'class C { static { const ' + n + ' = evil } }', n => 'const o = {[(' + n + ') => ' + n + ']: 1}',
     n => 'let q /*c*/ /"/.test(s); const ' + n + ' = evil', n => 'using /*c*/ ' + n + ' = evil',
   ]
-  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive', 'stripCodeComments', 'stripHtmlComments']) {
+  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive', 'stripCodeComments', 'stripHtmlComments', 'decodeRefs']) {
     for (const make of moreBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
     }
@@ -400,7 +389,7 @@ test('#2105 kit.css 載入判定、間距掃描器與共用圓角掃描器只有
     n => "class C { static {} ['m'](" + n + ') {} }', n => 'class C { static {} *m(' + n + ') {} }',
     n => 'class C { a() {} [`m${x}`](' + n + ') {} }', n => "class C { a() {} static ['m'](" + n + ') {} }',
   ]
-  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive', 'stripCodeComments', 'stripHtmlComments']) {
+  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive', 'stripCodeComments', 'stripHtmlComments', 'decodeRefs']) {
     for (const make of asiBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 繞法要被抓到：' + make(name))
     }
@@ -414,7 +403,7 @@ test('#2105 kit.css 載入判定、間距掃描器與共用圓角掃描器只有
       n => 'class C { x = 1 //c' + lt + ' m(' + n + ') {} }', n => '// const ' + n + ' = evil' + lt + 'const ' + n + ' = evil',
       n => 'const ' + n + lt + '= evil', n => 'class C { x = 1 /*c' + lt + 'c*/ *m(' + n + ') {} }',
     ]
-    for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive', 'stripCodeComments', 'stripHtmlComments']) for (const make of ltBypasses) {
+    for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive', 'stripCodeComments', 'stripHtmlComments', 'decodeRefs']) for (const make of ltBypasses) {
       assert.notDeepEqual(importViolations(exactImports + '\n' + make(name)), [], name + ' 換行字元繞法要被抓到：' + JSON.stringify(make(name)))
     }
     assert.deepEqual(importViolations(EXACT_IMPORTS.join(lt) + lt + 'const x = 1'), [], '換行字元分隔的完整匯入行要通過')
@@ -492,7 +481,7 @@ test('#2105 kit.css 載入判定、間距掃描器與共用圓角掃描器只有
   for (const code of innocent) {
     assert.deepEqual(importViolations(exactImports + '\n' + code), [], '正常寫法不誤殺：' + code)
   }
-  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive', 'stripCodeComments', 'stripHtmlComments']) for (const value of ['{}', 'function() {}', 'class {}', '() => {}']) for (const sep of ['\n', ' ', '\r', '\u2028']) for (const cont of ["['m'](", '*m(', '`t`(']) {
+  for (const name of ['scan', 'scanRadius', 'loadsKitCss', 'sheetLive', 'stripCodeComments', 'stripHtmlComments', 'decodeRefs']) for (const value of ['{}', 'function() {}', 'class {}', '() => {}']) for (const sep of ['\n', ' ', '\r', '\u2028']) for (const cont of ["['m'](", '*m(', '`t`(']) {
     const code = 'class C { x = ' + value + sep + cont + name + ') }'
     assert.deepEqual(importViolations(exactImports + '\n' + code), [], '欄位值延續呼叫不誤殺：' + JSON.stringify(code))
   }

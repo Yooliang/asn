@@ -361,14 +361,14 @@ class AsnPresenceBodyTest(unittest.TestCase):
 
 
 class AttachmentTest(unittest.TestCase):
-    def upload(self, upload_url, relay_url="https://relay.myasn.app"):
+    def upload(self, upload_url, relay_url="https://relay.myasn.app", commit=(200, {"ok": True}), init=None):
         config = asn.load_config(env={"ASN_RELAY_URL": relay_url})
         calls = []
         def fake_api(action, method="GET", body=None, query="", config=None):
             calls.append(action)
             if action == "attach_init":
-                return 200, {"id": "att-1", "upload_url": upload_url}
-            return 200, {"ok": True}
+                return init or (200, {"id": "att-1", "upload_url": upload_url})
+            return commit
         response = mock.MagicMock(status=200)
         opener = mock.MagicMock()
         opener.open.return_value.__enter__.return_value = response
@@ -403,6 +403,28 @@ class AttachmentTest(unittest.TestCase):
             with self.subTest(url=url):
                 with self.assertRaisesRegex(ValueError, "attach_init_failed"):
                     self.upload(url)
+
+    def test_5927_commit_refused_says_why_in_plain_words_and_logs_the_code(self):
+        url = "https://relay.myasn.app/upload/x"
+        cases = (("commit", 400, "has_metadata", "拍攝位置"), ("commit", 400, "unsupported_type", "不是 webp"), ("commit", 500, "storage_unavailable", "再試一次"),
+                 ("commit", 400, "size_mismatch", "已作廢"), ("commit", 409, "not_uploaded", "還沒傳完"), ("commit", 410, "expired", "已經過期"),
+                 ("init", 413, "quota_exceeded", "附件空間滿了"), ("init", 429, "rate_limited", "太頻繁"), ("init", 413, "file_too_large", "上限 5 MB"))
+        for action, status, code, words in cases:
+            with self.subTest(code=code):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err), self.assertRaisesRegex(
+                        ValueError, rf"attach_{action}_failed:photo\.webp:{code}：.*{words}"):
+                    self.upload(url, **{action: (status, {"error": code})})
+                self.assertIn(f"attach_{action} 'photo.webp': HTTP {status} {code}", err.getvalue())
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaisesRegex(ValueError, r"^attach_init_failed:photo\.webp：ASN 沒有給附件編號$"):
+            self.upload(url, init=(200, {"upload_url": url}))
+        self.assertIn("沒有給附件編號", err.getvalue())
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), \
+                self.assertRaisesRegex(ValueError, r"^attach_commit_failed:photo\.webp$"):
+            self.upload(url, commit=(500, {"error": "bad code!<x>"}))
+        self.assertIn("HTTP 500 'bad code!<x>'", err.getvalue())
 
 
 class BellTest(unittest.TestCase):
@@ -461,6 +483,16 @@ class BellTest(unittest.TestCase):
         self.assertEqual(1060, after(1000, 60, failed))
         self.assertEqual(1005, after(1000, 1, ok))
         self.assertEqual(1005, after(1000, 5, skipped))
+
+    def test_4927_fallback_metrics_count_skipped_separately(self):
+        metrics = {"fallback_polls": 10}
+        bell_poll.count_fallback(metrics, {"skipped": True})
+        bell_poll.count_fallback(metrics, {"skipped": False})
+        bell_poll.count_fallback(metrics, {"error": "TimeoutExpired"})
+        self.assertEqual(13, metrics["fallback_polls"])
+        self.assertEqual(1, metrics["fallback_skipped"])
+        self.assertEqual(12, metrics["fallback_polls"]
+                         - metrics["fallback_skipped"])
 
     def test_run_poll_passes_skipped_through(self):
         class Done:
