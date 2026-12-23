@@ -36,6 +36,7 @@ export const WEB_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   "partner_ops", "partner_archive", "partner_usage_since", "acct_list", "acct_switch", "acct_switch_status",
   "acct_switch_cancel", "group_confirm_decide", "group_ai_add", "group_allow_others", "term_view_start", "term_view_report",
   "group_invite_create", "group_card_grant", "group_card_submit", "group_card_default_set", "group_card_empty_list", "group_card_find",
+  "group_note_list",
 ]);
 
 export const WEB_READ_ONLY_FIELDS: Readonly<Record<string, readonly string[]>> = {
@@ -75,7 +76,7 @@ export const WEB_DENIED_ACTIONS: ReadonlySet<string> = new Set([
   "jev_pair", "presence_token",
   "report", "report_get",
   "attach_sweep",
-  "group_upgrade", "group_note_list",
+  "group_upgrade",
   "room_create", "room_add", "room_remove", "room_pin_set", "room_confirm_request", "room_confirm_status", "room_card_use", "room_card_request",
 ]);
 
