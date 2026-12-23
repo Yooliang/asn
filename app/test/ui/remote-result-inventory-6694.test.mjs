@@ -24,7 +24,7 @@ const RENAMED_AT = '20261023040000'
 const LISTED_DIRS = ['bridge/partner_ops', 'shell/login_phone', 'accounts/acct_remote']
 const OUT_HEAD = ['路', '內容', '哪一台組', '送出的程式', '送出的欄位', '後台動作與程式', '後台讀的欄位', '資料庫函式', '函式的參數', '寫進的表', '寫進的欄', '多送代碼欄位']
 const BACK_HEAD = ['路', '查詢動作', '資料庫函式', '每筆回傳的欄位', '顯示那台再挑一次欄位的程式', '組成畫面字的程式', '在哪個畫面']
-const SELF_HEAD = ['路', '資料庫函式', '句子', '什麼時候']
+const SELF_HEAD = ['路', '資料庫函式', '句子', '給的代碼', '什麼時候']
 const COMPARE_HEAD = ['句子', '組句的檔', '判斷的檔', '判斷來做什麼']
 const SENT_HEAD = ['句子（程式裡的寫法）', '在哪裡組', '哪一台組', '路', '在畫面哪裡', '多送代碼欄位', '帶進句子的值']
 const LOCAL_HEAD = ['句子（程式裡的寫法）', '在哪裡組', '去向']
@@ -32,8 +32,8 @@ const BROUGHT_HEAD = ['檔', '函式或常數', '中文句數', '什麼時候']
 const DROPPED = '會丟'
 const KEPT = '不會丟'
 const KEPT_INSIDE = '最外層會丟，`result` 裡不丟'
-const EXTRA = 'extra_field_6694'
-const MARK = 'EXTRA_VALUE_6694'
+const EXTRA = 'code'
+const MARK = 'mark:extra_value_6694'
 const UUID = '11111111-1111-4111-8111-111111111111'
 
 const read = rel => fs.readFileSync(path.join(REPO, rel), 'utf8').replace(/\r\n/g, '\n')
@@ -141,8 +141,8 @@ async function runInline(action, body, calls) {
 const RESULT = { id: UUID, status: 'failed', detail: 'd', [EXTRA]: MARK }
 const SECRET = { pub: 'A'.repeat(43), program: 'p', purpose: 'u', ttl: 120, [EXTRA]: MARK }
 const RUNNERS = {
-  asn_relay_setup_result: { fields: { ok: false, detail: 'd', replaced: 'r', [EXTRA]: MARK }, run: (b, calls) => runInline('asn_setup_result', b, calls) },
-  asn_relay_asn_update_result: { fields: { ok: false, detail: 'd', [EXTRA]: MARK }, run: (b, calls) => runInline('asn_update_result', b, calls) },
+  asn_relay_setup_result: { fields: { ok: false, detail: 'd', replaced: 'r', params: { n: 1 }, replaced_code: 'a:b', [EXTRA]: MARK }, run: (b, calls) => runInline('asn_setup_result', b, calls) },
+  asn_relay_asn_update_result: { fields: { ok: false, detail: 'd', params: { n: 1 }, [EXTRA]: MARK }, run: (b, calls) => runInline('asn_update_result', b, calls) },
   asn_relay_partner_op_result: { fields: { ...RESULT, result: {} }, inside: 'result', run: (b, calls) => handleNodePartnerOpAction(depsOf(calls), { id: 'N1' }, 'partner_op_result', b) },
   asn_relay_acct_switch_result: { fields: RESULT, run: (b, calls) => handleAcctAction(depsOf(calls), { id: 'N1' }, 'acct_switch_result', b) },
   asn_relay_secret_request: { fields: SECRET, run: (b, calls) => handleSecretAction(depsOf(calls), { id: 'N1' }, 'secret_request', b) },
@@ -269,6 +269,9 @@ test('後台自己填的句子、拿中文句判斷的句子，兩邊都還在',
   for (const { cells, at } of tablesOf(SELF_HEAD)) {
     const { file, body } = latestSql(ticks(cells[1])[0])
     if (!body.includes(`'${sentence(cells[2])}'`)) bad.push(`${at}：${file} 的 ${ticks(cells[1])[0]} 沒有這句了`)
+    const codes = sorted([...body.matchAll(/'([a-z][a-z0-9_]*:[a-z][a-z0-9_]*)'/g)].map(m => m[1]))
+    const given = ticks(cells[3])
+    if (given.length ? !codes.includes(given[0]) : codes.length > 0) bad.push(`${at}寫的代碼是「${cells[3]}」，${file} 的 ${ticks(cells[1])[0]} 裡是「${codes.join('、') || '沒有'}」`)
   }
   for (const { cells, at } of tablesOf(COMPARE_HEAD)) {
     for (const file of [...ticks(cells[1]), ...ticks(cells[2])]) {
