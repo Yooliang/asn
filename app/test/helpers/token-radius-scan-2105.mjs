@@ -1,11 +1,13 @@
-import { cssUnescape } from './js-import-guard-2105.mjs'
+import { cssUnescape, stripCodeComments } from './js-import-guard-2105.mjs'
+import { sheetLive } from './sheet-live-2105.mjs'
+import { decodePct } from './const-fold-2105.mjs'
 import { cssTrim, customProps, hardcodedPx, maskCommentsAndStrings, propertyInitialValues, pxByProp } from './token-spacing-relogin-drawer-scan-2105.mjs'
 
 export const RADIUS_TOKENS = Object.freeze({ '--radius-1': '4px' })
 const EXACT = new Set(Object.values(RADIUS_TOKENS).map(v => parseFloat(v)))
 const RADIUS_NAME = /^--radius-1$/
 const SP_NAME = /^--sp-[1-5]$/
-const RADIUS_VAR = String.raw`(?<![^ \t\n\r\f(:,*)/])[Vv][Aa][Rr]\([ \t\n\r\f]*--radius-1[ \t\n\r\f]*(?:,|\))`
+const RADIUS_VAR = String.raw`(?<![^ \t\n\r\f(:,*)/+-])[Vv][Aa][Rr]\([ \t\n\r\f]*--radius-1[ \t\n\r\f]*(?:,|\))`
 
 function radiusDecls(css) {
   return [...maskCommentsAndStrings(css).matchAll(/(?:^|[;{}])[ \t\n\r\f]*((?:-(?:[a-z0-9_\u0080-\uFFFF]+-)+)?(?:border|outline)(?:-[a-z0-9_\u0080-\uFFFF]+)*-radius(?:-[a-z0-9_\u0080-\uFFFF]+)*|(?:-(?:[a-z0-9_\u0080-\uFFFF]+-)+)?(?:clip-path|shape-outside)(?:-[a-z0-9_\u0080-\uFFFF]+)*|(?:-(?:[a-z0-9_\u0080-\uFFFF]+-)+)?(?:scroll-)?(?:padding|margin)(?:-[a-z0-9_\u0080-\uFFFF]+)*|(?:-(?:[a-z0-9_\u0080-\uFFFF]+-)+)?(?:grid-)?(?:row-|column-)?gap(?:-[a-z0-9_\u0080-\uFFFF]+)*|(?:-(?:[a-z0-9_\u0080-\uFFFF]+-)+)?(?:border(?:-(?:vertical|horizontal))?-spacing|shape-margin)(?:-[a-z0-9_\u0080-\uFFFF]+)*)[ \t\n\r\f]*:([^;}]+)/gi)]
@@ -53,12 +55,15 @@ export function scanRadius(css) {
   }
 }
 
-export const radiusVarRefs = css => scanRadius(css).radius.flatMap(d => [...cssUnescape(d.value).matchAll(/(?<![^ \t\n\r\f(:,*)/])[Vv][Aa][Rr]\([ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)/g)].map(m => m[1]))
+export const radiusVarRefs = css => scanRadius(css).radius.flatMap(d => [...cssUnescape(d.value).matchAll(/(?<![^ \t\n\r\f(:,*)/+-])[Vv][Aa][Rr]\([ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)/g)].map(m => m[1]))
 
 export const resolveLoose = (pg, href) => { const clean = href.replace(/[\t\n\r]/g, '').replace(/^[\x00-\x20]+|[\x00-\x20]+$/g, '').replace(/\\/g, '/').split(/[?#]/)[0]; if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(clean) || clean.startsWith('//')) return '\0' + clean; const parts = clean.startsWith('/') ? [] : pg.split('/').slice(0, -1); for (const seg of clean.split('/').flatMap(raw => raw.replace(/%([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\/g, '/').split('/'))) { if (seg === '..') parts.pop(); else if (seg && seg !== '.') parts.push(seg) } return parts.join('/') }
 
 const LOOSE_ENTITIES = { sol: '/', bsol: '\\', period: '.', colon: ':', percnt: '%', hyphen: '-', Tab: '\t', NewLine: '\n', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
 export const decodeLooseEntities = text => text.replace(/&(?:#[xX]([0-9a-fA-F]+);?|#(\d+);?|(sol|bsol|period|colon|percnt|hyphen|Tab|NewLine|amp|lt|gt|quot|apos);)/g, (_, hex, dec, named) => named ? LOOSE_ENTITIES[named] : String.fromCodePoint(parseInt(hex ?? dec, hex ? 16 : 10)))
+
+const NAMED_ENTITIES_2105 = { colon: ':', Tab: '\t', NewLine: '\n', hyphen: '-', sol: '/', semi: ';', equals: '=', lpar: '(', rpar: ')', amp: '&', quot: '"', apos: "'", lt: '<', gt: '>', bsol: '\\', percnt: '%', period: '.', num: '#', quest: '?', AMP: '&', LT: '<', GT: '>', QUOT: '"' }
+export const decodeNamedEntities = text => text.replace(/&([A-Za-z]+);/g, (m, name) => Object.hasOwn(NAMED_ENTITIES_2105, name) ? NAMED_ENTITIES_2105[name] : m)
 
 export const kitScopeDefs = css => {
   const bare = maskCommentsAndStrings(css), scopes = {}
@@ -70,6 +75,27 @@ export const kitScopeDefs = css => {
   return { root: pick(scopes[':root']), mBody: pick(scopes['.m-body']) }
 }
 
-export const styleImportHrefs = html => [...html.replace(/<!--[\s\S]*?(?:--!?>|$)/g, '').replace(/<(script|textarea|title|template|noscript|xmp|iframe|noembed|noframes)\b(?:[^>"']|"[^"]*"|'[^']*')*>[\s\S]*?<\/\1\s*>/gi, '').matchAll(/<style\b(?:[^>"']|"[^"]*"|'[^']*')*>([\s\S]*?)(?:<\/style\s*>|$)/gi)].flatMap(m => [...cssUnescape(m[1].replace(/\/\*[\s\S]*?(?:\*\/|$)/g, '').replace(/<!--|-->/g, '')).matchAll(/(?:^|[;}])[\s\x00-\x1f]*@[\x00-\x1f]*import[\s\x00-\x1f]*(?:url\([\s\x00-\x1f]*(?:"([^"]*)"|'([^']*)'|([^)]*?))[\s\x00-\x1f]*\)|"([^"]*)"|'([^']*)')/gi)].map(i => (i[1] ?? i[2] ?? i[3] ?? i[4] ?? i[5] ?? '').trim()))
+export const styleImportHrefs = html => [...html.replace(/<plaintext(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>[\s\S]*$/i, '').replace(/<!-->|<!--->|<!--[\s\S]*?(?:--!?>|$)/g, '').replace(/<(script|textarea|title|template|noscript|xmp|iframe|noembed|noframes|select|frameset)(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>(?:[\s\S]*?<\/\1(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>|[\s\S]*$)/gi, '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (m, inner) => /<style(?=[\s/>])/i.test(inner) ? '' : inner).matchAll(/<style(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>([\s\S]*?)(?:<\/style(?=[\s/>])(?:[^>"\']|"[^"]*"|\'[^\']*\')*>|$)/gi)].flatMap(m => [...cssUnescape(m[1].replace(/\/\*[\s\S]*?(?:\*\/|$)/g, '').replace(/<!--|-->/g, '')).matchAll(/(?:^|[;}])[\s\x00-\x1f]*@import[\s\x00-\x1f]*(?:url\([\s\x00-\x1f]*(?:"([^"]*)"|'([^']*)'|([^)]*?))[\s\x00-\x1f]*\)|"([^"]*)"|'([^']*)')/gi)].map(i => (i[1] ?? i[2] ?? i[3] ?? i[4] ?? i[5] ?? '').trim()))
 
 export const hasImport = css => /@[\x00-\x1f]*import(?![\w-])/i.test(cssUnescape(maskCommentsAndStrings(css)))
+
+export const topLevelOnly = css => { let out = '', depth = 0, atRule = false; for (let i = 0; i < css.length; i++) { const ch = css[i]; if (depth === 0 && ch === '@') atRule = true; if (ch === '{') { if (!atRule) out += ch; depth++ } else if (ch === '}') { depth--; if (depth === 0) { if (!atRule) out += ch; atRule = false } else if (!atRule) out += ch } else if (!atRule) out += ch } return out }
+
+export const sheetLoaded = (pg, html, want) => sheetLive(pg, decodePct(html).replace(/\smedia\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, ''), want) || styleImportHrefs(html).some(href => resolveLoose(pg, href) === want)
+
+export const allCornerShapeProps = css => [...cssUnescape(maskCommentsAndStrings(css)).matchAll(/(?:^|[;{}])[ \t\n\r\f]*(all|(?:-[a-z]+-)?corner(?:-[a-z]+)*-shape)[ \t\n\r\f]*:/gi)].map(m => m[1].toLowerCase())
+
+export const makeRedefinesToken = decodeRefs => text => { const bare = decodeRefs(stripCodeComments(text.replace(/(?<!\\)\\[tnrfv]/g, ' '), maskCommentsAndStrings)); const flat = bare.replace(/\$\{/g, '').replace(/['\"`+\s{}]/g, ''); return /(?:(?<![\w$\u0080-\uFFFF-])setProperty\]?\)*\??\.?\(\(*|(?<![\w$\u0080-\uFFFF-])registerProperty\]?\)*\??\.?\(.{0,500}?(?:(?<![\w$\u0080-\uFFFF-])\[?name\]?:\(*|(?:(?<![\w$\u0080-\uFFFF-])name|(?<![\w$\u0080-\uFFFF-])get(?:name|\[name\]))\(\)return\(*))--(?:radius-1|sp-[1-5])(?![\w\u0080-\uFFFF-])/.test(flat) || /(?<![\w\u0080-\uFFFF-])--(?:radius-1|sp-[1-5])(?![\w\u0080-\uFFFF-])(?:\s|\/\*[\s\S]*?\*\/)*:|@property(?:\s|\/\*[\s\S]*?\*\/)*--(?:radius-1|sp-[1-5])(?![\w\u0080-\uFFFF-])/i.test(bare) || (/(?<![\w$\u0080-\uFFFF-])setProperty(?![\w$\u0080-\uFFFF])/.test(bare) && /(?<!var\(\s*)--(?:radius-1|sp-[1-5])(?![\w\u0080-\uFFFF-])/i.test(bare)) || (/(?<![\w$\u0080-\uFFFF-])registerProperty(?![\w$\u0080-\uFFFF])/.test(bare) && /(?<!var\(\s*)--(?:radius-1|sp-[1-5])(?![\w\u0080-\uFFFF-])/i.test(bare.replace(/(?:rename|\$name|éname)['\"`]?\s*:\s*['\"`]--(?:radius-1|sp-[1-5])['\"`]/g, '').replace(/(?:\$getname|égetname|'-getname'|\$get\['name'\])\s*\(\)\s*\{\s*return\s*['\"`]--(?:radius-1|sp-[1-5])['\"`]\s*\}/g, ''))) || /['\"`]--(?:radius-1|sp-[1-5])['\"`]\s*\]\s*=(?!=)/.test(bare) }
+
+export const decodeEntLoose = value => decodeLooseEntities(value)
+
+export const decodeHrefLoose = value => decodeEntLoose(value).replace(/%([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
+
+export const looseLinkHtml = html => html.replace(/<(link|base)(?=[\s/>])((?:[^>"']|"[^"]*"|'[^']*')*)>/gi, (_, tagName, inner) => { const attrs = {}; for (const a of inner.matchAll(/([^\s/>=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)) { const key = a[1].toLowerCase(); if (!(key in attrs)) attrs[key] = a[2] ?? a[3] ?? a[4] ?? '' } const esc = v => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;'); const rel = decodeEntLoose(attrs.rel ?? '').split(/[\t\n\f\r ]+/).filter(t => t && t.toLowerCase() !== 'alternate').join(' '); return '<' + tagName.toLowerCase() + (rel ? ' rel="' + esc(rel) + '"' : '') + ('href' in attrs ? ' href="' + esc(decodeHrefLoose(attrs.href)) + '"' : '') + '>' })
+
+export const makeIndirectDefs = (names, boundary = ';{}') => css => [...[...maskCommentsAndStrings(css).matchAll(new RegExp('(?:^|[' + boundary + '])[ \\t\\n\\r\\f]*(' + names.join('|') + ')[ \\t\\n\\r\\f]*:([^;}]+)', 'g'))].map(m => m[1] + ':' + m[2].trim()), ...propertyInitialValues(css).filter(d => names.includes(d.name)).map(d => d.name + ':' + d.value)]
+
+export const makeReferencesReloginDrawer = (decodeRefs, stripLineComments) => (page, html) => /relogin-drawer\.css/i.test(decodeRefs(stripLineComments(html.replace(/\/\*[\s\S]*?\*\//g, ''))).replace(/\\/g, '/').replace(/['"`+$\s{}]/g, '')) || sheetLive(page, decodePct(html).replace(/\smedia\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/\sdisabled(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*))?(?=[\s/>])/gi, ''), 'parts/relogin-drawer.css')
+
+export const decodeRefs = text => decodePct(decodePct(text.replace(/['"`]\s*\+\s*['"`]/g, '').replace(/\batob\(\s*['"`]([A-Za-z0-9+/=]+)['"`]\s*\)/g, (_, b64) => { try { return Buffer.from(b64, 'base64').toString('latin1') } catch { return _ } }).replace(/(?:String\.)?fromCharCode\(\s*([0-9,\s]+)\)/g, (_, nums) => nums.split(',').map(n => String.fromCharCode(Number(n.trim()))).join('')).replace(/(?:String\.)?fromCodePoint\(\s*([0-9,\s]+)\)/g, (_, nums) => nums.split(',').map(n => String.fromCodePoint(Number(n.trim()))).join('')).replace(/\[\s*((?:['\"`][^'\"`]*['\"`]\s*,\s*)*['\"`][^'\"`]*['\"`])\s*\]\s*\.join\(\s*(['\"`])([^'\"`]*)\2\s*\)/g, (_, items, _q, sep) => [...items.matchAll(/['\"`]([^'\"`]*)['\"`]/g)].map(m => m[1]).join(sep)).replace(/['"`]([^'"`]+)['"`]\s*\.\s*split\(\s*(['"`])\2\s*\)\s*\.\s*reverse\(\)\s*\.\s*join\(\s*(['"`])\3\s*\)/g, (_, str) => [...str].reverse().join(''))).replace(/&#x([0-9a-fA-F]+);?/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/&#(\d+);?/g, (_, dec) => String.fromCharCode(Number(dec))).replace(/&hyphen;/gi, '-').replace(/&colon;/gi, ':').replace(/&percnt;/gi, '%').replace(/&period;/gi, '.').replace(/&Tab;/g, '\t').replace(/&NewLine;/g, '\n').replace(/\\u\{([0-9a-fA-F]+)\}/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\x([0-9a-fA-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\([0-9a-fA-F]{1,6})[ \t\n\r\f]?/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\(.)/g, '$1').replace(/[\t\n\r]/g, ''))
+export const decodeRefsPlain = text => decodePct(text).replace(/&#x([0-9a-fA-F]+);?/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/&#(\d+);?/g, (_, dec) => String.fromCharCode(Number(dec))).replace(/&hyphen;/gi, '-').replace(/&period;/gi, '.').replace(/&Tab;/g, '\t').replace(/&NewLine;/g, '\n').replace(/\\u\{([0-9a-fA-F]+)\}/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\x([0-9a-fA-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\([0-9a-fA-F]{1,6})[ \t\n\r\f]?/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\(.)/g, '$1').replace(/[\t\n\r]/g, '')

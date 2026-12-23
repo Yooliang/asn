@@ -1,0 +1,12 @@
+{
+  "reason": "#5966 外觀頁窄版：每一組按鈕撐滿同一個總寬、組內等寬，按鈕位置與寬度跟著變；手機與窄視窗的外觀頁有差異，其他情境不變",
+  "scenarios": [
+    "m-set-look-360",
+    "m-set-look-aero",
+    "m-set-look-modern",
+    "m-set-look-line",
+    "list-set-narrow-look-aero",
+    "list-set-narrow-look-modern",
+    "list-set-narrow-look-line"
+  ]
+}

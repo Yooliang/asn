@@ -6,13 +6,12 @@ import { PENDING_GROUP_KEYS } from './activity.mjs'
 
 export const roomListRow = (room, at) => ({ ...roomPseudoFriend(room), unread: room.unread, psm: room.last ?? '', lastAt: at, roomRow: room })
 
-// rows＝chatListRows 的結果；lastOf(id)＝那位最後一句。群組列帶 roomRow（大頭像、人數與右鍵選單用）
-export function withUnreadGroup(groups, rows, q, lastOf = () => '') {
+export function withUnreadGroup(groups, rows, q, lastOf = () => '', groupDim = 'status') {
   const at = groups.findIndex(g => PENDING_GROUP_KEYS.includes(g.key))
   const pending = at < 0 ? [] : [groups[at]]
   const rest = at < 0 ? groups : groups.filter((_, i) => i !== at)
   const unread = unreadChatRows(rows)
-  if (!showUnreadGroup(unread, q)) return at < 1 ? groups : [...pending, ...rest]
+  if (groupDim !== 'status' || !showUnreadGroup(unread, q)) return at < 1 ? groups : [...pending, ...rest]
   const items = unread.map(x => (x.kind === 'room'
     ? roomListRow(x.room, x.at)
     : { ...x.friend, psm: lastOf(x.id), lastAt: x.at || x.friend.lastAt }))
