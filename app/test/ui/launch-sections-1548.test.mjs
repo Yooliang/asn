@@ -22,7 +22,7 @@ test('#1548 工具清單在進階設定各家（#5998 第三片）；安全限�
 test('#1548 各欄位歸對區：CLI 清單在進階設定各家、白名單與上限在安全性頁（#5998）、最下面不再有「進階」（#3821）；Claude 外掛與 pi 互通在「進階設定」那一家', () => {
   pos('class="launch-tools"')
   for (const gone of ['aria-label="Claude 外掛"', 'aria-label="pi 與 ASN 互通"', '外掛與互通', '可以開新夥伴的資料夾', 'id="set-note-launch-max"']) assert.equal(launch.includes(gone), false, gone)
-  const slot = name => { const from = panel.indexOf(`<template #${name}>`); return panel.slice(from, panel.indexOf('</template>', from)) }
+  const slot = name => { const from = panel.indexOf(`<template #${name}>`); return panel.slice(from, Math.min(...['<template #claude>', '<template #pi>', '</asn-advanced-settings>'].map(t => panel.indexOf(t, from + 1)).filter(i => i > 0))) }
   assert.ok(slot('claude').includes('aria-label="Claude 外掛"'), 'Claude 外掛在 Claude 頁')
   assert.ok(slot('pi').includes('aria-label="pi 與 ASN 互通"'), 'pi 互通在 pi 頁')
   const head = secPos(':title="SECURITY_TEXT.launchHead"')

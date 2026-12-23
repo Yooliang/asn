@@ -2,6 +2,7 @@ import { AsnDialog } from '../core/dialog.mjs'
 import { AsnActions, AsnButton, AsnNote, AsnStatus } from '../core/ui-kit.mjs'
 import { copyManualCommand } from '../launch/model-switch.mjs'
 import { hasCjk } from '../notice/plain-errors.mjs'
+import { modernPageNames } from './partner-launch-ui.mjs'
 import { partnerEngine } from './partner-ops.mjs'
 
 export const TAKEOVER_API = 'asn:takeover-api'
@@ -30,7 +31,7 @@ export const TAKEOVER_TEXT = Object.freeze({
   manual: '把下面這行貼到終端機，可以接回同一段對話：',
 })
 
-const plain = (text, fallback) => (hasCjk(String(text ?? '')) ? String(text) : fallback)
+const plain = (text, fallback) => (hasCjk(String(text ?? '')) ? modernPageNames(text) : fallback)
 
 export async function askTakeover(api, partnerId, log = m => console.info('[ASN]', m)) {
   if (!partnerId || typeof api?.claudeTakeoverQuery !== 'function') return null
