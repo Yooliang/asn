@@ -49,9 +49,9 @@ fn backend_file(rel: &str) -> String {
     std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../supabase/functions/_shared").join(rel)).unwrap()
 }
 
-fn backend_const(file: &str, name: &str) -> String {
+fn backend_const(file: &str, const_ident: &str) -> String {
     let src = backend_file(file);
-    let head = format!("export const {name} = ");
+    let head = format!("export const {const_ident} = ");
     src.lines().find(|l| l.starts_with(&head)).unwrap().trim_start_matches(head.as_str()).trim_end_matches(';').to_string()
 }
 
