@@ -220,7 +220,7 @@
 
 #### 5.2 實測結果（#6201，2026-12-23）
 
-做法：在現有 relay 的 Cloudflare 帳號另開一支測試 Worker（名稱 `asn-ws-probe-` 開頭，只含一個休眠式 WebSocket 的 Durable Object，程式在 `tools/ws-probe/cf/`），由 DGX 上的 `tools/ws-probe/load.mjs`、`fanout.mjs` 加壓；部署、讀用量、刪除由工作機用已登入的後台做，DGX 這邊沒有任何 Cloudflare 憑證。讀數取自 Cloudflare 的 GraphQL 分析（`durableObjectsInvocationsAdaptiveGroups`、`durableObjectsPeriodicGroups`、`workersInvocationsAdaptive`）。花費上限：擁有者定的上限是 20 美元；帳單頁的「支出上限（測試版）」可以分開設 Workers 與 Durable Objects，開跑前由工作機把 Durable Objects 設成 10 美元（2026-12-23 台北 12:53，記在 #6201 的留言；Workers 沒設，因為正式 relay 也算在裡面），測試期間沒有碰到。
+做法：在現有 relay 的 Cloudflare 帳號另開一支測試 Worker（名稱 `asn-ws-probe-` 開頭，只含一個休眠式 WebSocket 的 Durable Object，程式在 `tools/ws-probe/cf/`），由 DGX 上的 `tools/ws-probe/load.mjs`、`fanout.mjs` 加壓；部署、讀用量、刪除由工作機用已登入的後台做，DGX 這邊沒有任何 Cloudflare 憑證。讀數取自 Cloudflare 的 GraphQL 分析（`durableObjectsInvocationsAdaptiveGroups`、`durableObjectsPeriodicGroups`、`workersInvocationsAdaptive`）。花費上限：擁有者定的上限是 20 美元；帳單頁的「支出上限（測試版）」可以分開設 Workers 與 Durable Objects，第一段小量實測（1,000 條、10 分鐘）之後、放大之前，由工作機把 Durable Objects 設成 10 美元（2026-12-23 台北 12:53，記在 #6201 的留言；第一段是在設上限之前跑的；Workers 沒設，因為正式 relay 也算在裡面），後面各段都在這個上限之下，沒有碰到。
 
 | 實驗 | 設定 | 結果（DGX 端量到的） | 結果（Cloudflare 端讀到的） |
 |---|---|---|---|
