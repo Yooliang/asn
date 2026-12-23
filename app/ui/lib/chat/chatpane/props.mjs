@@ -35,6 +35,8 @@ export const CHATPANE_PROPS = {
     hintNames: { type: Array, default: () => [] },
     enterSends: { type: Boolean, default: true },
     roomCards: { type: Array, default: () => [] },
+    roomCard: { type: Object, default: null },
+    roomCardLayout: { type: String, default: 'split' },
     groupMenu: { type: Boolean, default: false },
     skin: { type: String, default: '' },
     showBack: { type: Boolean, default: false },
