@@ -54,7 +54,7 @@ export const effectsWorkflowProblems = raw => {
 }
 
 test('分片：三片涵蓋全部情境，無漏無重，同一類的電腦與手機在同一片', () => {
-  assert.equal(effectScenarios.length, 22)
+  assert.equal(effectScenarios.length, 23)
   const cats = new Set(effectScenarios.map(catOf))
   const flat = EFFECT_SHARD_CATS.flat()
   assert.equal(new Set(flat).size, flat.length, '同一類不能出現在兩片')
@@ -143,7 +143,7 @@ test('先驗分片：齊全才算齊；缺一片、某片有失敗情境、情�
   const count = merge(fewer)
   assert.equal(count.incomplete, true)
   assert.equal(count.cmp, null)
-  assert.match(count.problems.join('\n'), /情境數 21 與全量 22 不符/)
+  assert.match(count.problems.join('\n'), /情境數 22 與全量 23 不符/)
   const dup = merge([...shardsOf(rawEntries()), shardsOf(rawEntries())[0]])
   assert.equal(dup.incomplete, true)
   assert.ok(dup.duplicateScenarios.length > 0 && dup.duplicateShards.length > 0)
