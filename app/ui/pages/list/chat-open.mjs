@@ -145,6 +145,7 @@ export const groupFlow = createGroupFlow({
   getFriends: () => friends.value,
   getRoom: rid => hub.raw(rid),
   logOf: f => core.viewOf(f.id),
+  web: isWeb,
 })
 const inviteHold = createInviteHold({
   reactive, isMain: () => true,
