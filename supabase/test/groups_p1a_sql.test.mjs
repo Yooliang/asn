@@ -529,6 +529,7 @@ test('實跑：回復腳本可執行——新函式與新表全拿掉，舊群�
   const db = await boot()
   await db.exec(`insert into relay.rooms(id, name, created_by, tenant_id) values ('old1', '舊群', '~owner', '${T1}');
     insert into relay.room_members(room_id, member, role) values ('old1', '~owner', 'owner'), ('old1', '${W1}~財務', 'member');`)
+  await db.exec(fs.readFileSync(new URL('../rollback/20261222600000_card_wake_limit_down.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n'))
   await db.exec(fs.readFileSync(new URL('../rollback/20261023170000_groups_p1a_down.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n'))
   assert.deepEqual(await q(db, `select proname from pg_proc where proname like 'asn\\_relay\\_group\\_%' or proname in ('member_tenant', 'room_append')`), [])
   assert.deepEqual(await q(db, `select to_regclass('relay.person_invites') t, to_regclass('relay.room_confirms') c`), [{ t: null, c: null }])
@@ -609,8 +610,8 @@ test('實跑：沒有外部成員的群組恢復附件——本人的其他設�
 })
 
 test('還原驗證：拿掉 allow_others 欄位／下載授權補丁 → 上面兩個測試要變紅', { skip }, async () => {
-  const cutAo = s => s.replace(/^\s*'allow_others'.*$/gm, '').replace(/or exists \(select 1 from relay.room_members rm join relay.rooms r[\s\S]*?is not distinct from v_t\);/, ';')   // room_members_view 的最新定義在 20261204110000_room_partner_id.sql（其前身 20261025000000、20261024160000、20261023180000 也要拿掉）
-  const db = await boot({ mutate: { [M_P1C]: cutAo, '20261024160000_member_device_label.sql': cutAo, '20261025000000_room_member_presence.sql': cutAo, '20261204110000_room_partner_id.sql': cutAo, '20261030010000_room_attach_external.sql': cutAo } })   // 下載授權的最新定義在 20261030
+  const cutAo = s => s.replace(/^\s*'allow_others'.*$/gm, '').replace(/or exists \(select 1 from relay.room_members rm join relay.rooms r[\s\S]*?is not distinct from v_t\);/, ';')
+  const db = await boot({ mutate: { [M_P1C]: cutAo, '20261024160000_member_device_label.sql': cutAo, '20261025000000_room_member_presence.sql': cutAo, '20261204110000_room_partner_id.sql': cutAo, '20261223010000_room_member_room_perm.sql': cutAo, '20261030010000_room_attach_external.sql': cutAo } })
   const room = await twoTenantRoom(db)
   const m = await membersAs(db, { node: P1, room, signed: U1 })
   assert.equal(m.members.find(x => x.member_kind === 'ai').allow_others, undefined, '欄位被拿掉了')
