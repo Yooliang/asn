@@ -4,6 +4,7 @@ import { WEB_ACTION_LEVELS, WEB_ALLOWED_ACTIONS, WEB_DENIED_ACTIONS } from "./we
 const OPENED = [
   "room_list", "room_read", "room_post", "room_pin_get", "group_confirm_list", "group_invite_preview",
   "group_create", "group_rename", "group_leave", "group_invite_revoke", "group_invite_accept", "group_ai_remove",
+  "group_card_empty_list", "group_card_find",
 ];
 const OPENED_TRUST: Record<string, string> = {
   group_ai_add: "B", group_allow_others: "B", group_confirm_decide: "B", group_invite_create: "C", group_card_grant: "B",
