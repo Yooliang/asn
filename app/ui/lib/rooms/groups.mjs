@@ -12,6 +12,13 @@ export const SEED_MAX = 50
 export const GROUP_NAME_MAX = 60
 export const INVITE_NOTE = '一次性、24 小時內有效。'
 export const PRIVACY_NOTE = '群組內的人與他們的 AI 都看得到你在群組說的話。'
+export const MEMBER_REMOVE_TEXT = Object.freeze({
+  button: '移出',
+  confirm: name => `${name}和帶進來的 AI 會一起離開群組，群組裡會留一句「已移出群組」。之後要回來得重新邀請。`,
+  cancel: '先不要',
+  web: '請在手機或電腦上操作',
+  done: name => `已把${name}移出群組。`,
+})
 export const AI_NOTE_MAX = 50
 export const AI_NOTE_LABEL = '身分備註'
 export const AI_NOTE_PLACEHOLDER = '例如：這位是案主'
@@ -65,6 +72,7 @@ const ERR = {
   already_member: '你已經在這個群組裡了。',
   no_account: '請先登入 ASN 並建立帳號。',
   host_must_transfer: '你是主持人，群組裡還有其他真人，請先請他們離開或封存群組。',
+  not_host_remove: '只有主持人可以把人移出群組。',
   already_decided: '這個請求已經處理過了。',
   expired: '這個請求已過期。',
   no_host: '這個群組找不到主持人。',
@@ -289,6 +297,7 @@ export function createGroupApi(invoke) {
     invitePreview: code => act('group_invite_preview', { code }),
     inviteAccept: code => act('group_invite_accept', { code }),
     leave: room => act('group_leave', { room }),
+    removeMember: (room, member) => act('group_member_remove', { room, member }),
     rename: (room, name) => act('group_rename', { room, name }),
     aiAdd: (room, keys) => act('group_ai_add', { room, keys }),
     aiRemove: (room, key) => act('group_ai_remove', { room, key }),
