@@ -30,7 +30,7 @@ const PUBLISH_JOB = 'desktop-publish'
 const SITE_PUBLISH_JOB = 'site-publish'
 const RECORD_JOB = 'site-record'
 const RECORD_SECRET = 'ASN_SITE_RECORD_KEY'
-const JOB_ENVIRONMENT = { [SIGN_JOB]: 'release', [RECORD_JOB]: 'site-record' }
+const JOB_ENVIRONMENT = { [SIGN_JOB]: 'release', [RECORD_JOB]: 'site-record' }, timeoutOf = name => ({ desktop: 120, [RECORD_JOB]: 30 })[name] ?? 20
 const PUBLISH_IF = "if: vars.ASN_CI_PUBLISH == 'true'"
 const SIGN_SECRETS = ['TAURI_SIGNING_PRIVATE_KEY', 'TAURI_SIGNING_PRIVATE_KEY_PASSWORD']
 const TABLE = {
@@ -156,7 +156,7 @@ const checkPerms = (wf, jobs) => {
     else if (sorted(p) !== sorted(want.perms)) bad.push(`job ${name} 的 permissions 要是 {${sorted(want.perms)}}，現在是 {${sorted(p)}}`)
     const tm = String(j['timeout-minutes'] ?? '')
     if (!/^\d+$/.test(tm)) bad.push(`job ${name} 缺 timeout-minutes`)
-    else if (Number(tm) !== (name === 'desktop' ? 120 : 20)) bad.push(`job ${name} 的 timeout-minutes 是 ${tm}，不是規格的值`)
+    else if (Number(tm) !== timeoutOf(name)) bad.push(`job ${name} 的 timeout-minutes 是 ${tm}，不是規格的值`)
   }
   for (const [k, only] of [['id-token', 'attest'], ['attestations', 'attest'], ['issues', 'notify'], ['actions', 'guard']]) {
     for (const [name, j] of Object.entries(jobs)) if (name !== only && !(k === 'actions' && name === SITE_PUBLISH_JOB) && new RegExp(`^${k}:`, 'm').test(T(j))) bad.push(`${k} 只能在 ${only}，但 ${name} 有`)
@@ -470,9 +470,9 @@ test('3 權限白名單：逐 job 比對 3.2 表；頂層只有 contents: read�
   assert.equal(permsOf(jobs.guard).actions, 'read')
 })
 
-test('3 timeout：desktop 120 分鐘，其餘 6 個 job 各 20 分鐘', () => {
+test('3 timeout：desktop 120 分鐘，site-record 30 分鐘（#5893 要等官網 latest.json），其餘各 20 分鐘', () => {
   const jobs = jobsOf(release)
-  for (const j of ALL_JOBS) assert.equal(Number(jobs[j]['timeout-minutes']), j === 'desktop' ? 120 : 20, j)
+  for (const j of ALL_JOBS) assert.equal(Number(jobs[j]['timeout-minutes']), timeoutOf(j), j)
 })
 
 test('4 action 釘 SHA：asn-release.yml 的 uses: 至少 10 個、全是 40 位 commit 或 ./.github/actions/', () => {
