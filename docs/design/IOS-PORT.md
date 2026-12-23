@@ -134,6 +134,155 @@
 - `app/ui/lib/account/add-device.mjs` 的支援平台說明：只列 Windows、Linux、Android。
 - 後台 `relay.nodes.platform` 已經收 `ios`（`supabase/migrations/20261102170000_node_platform_phone.sql`），但 `relay.device_keys.platform` 只收 desktop、android、web（`supabase/migrations/20261119200000_web_sessions.sql`），推播也只認 android，見「推播」一節。
 
+## 二、Rust 條件編譯（#6383）
+
+Tauri 建置會依目標給 `desktop` 或 `mobile`；iPhone 與安卓都是 `mobile`，也就是 `not(desktop)`。無視窗版由 `app/src-tauri/build.rs` 補上 `desktop`。所以寫 `desktop`／`not(desktop)` 的地方，iPhone 會自動走手機那一邊；寫 `target_os = "android"` 的地方，iPhone 會被當成「不是安卓」，多半掉進電腦那一支。
+
+處數（2026-12-23，主線 `fe30d28`，在 `app/src-tauri` 底下數）：
+
+| 查什麼 | 指令 | 數字 |
+|---|---|---|
+| 寫到安卓的處數 | `grep -rno 'target_os = "android"' src` | 72 |
+| 寫到安卓的檔數 | `grep -rl 'target_os = "android"' src` | 24 |
+| 寫到 iPhone 的處數 | `grep -rno 'target_os = "ios"' src` | 6 |
+| 寫 `not(desktop)` 的行數 | `grep -rn 'not(desktop)' src` | 35 |
+| 寫 `mobile` 條件的行數 | `grep -rnE 'cfg(_attr)?!?\((mobile)' src` | 1 |
+
+以下都是讀程式看出來的，還沒有真的編過 iPhone 版；實際卡在哪由 #6388 試建確認。
+
+### 2.1 寫到安卓的 72 處，逐檔分類
+
+- **安卓才有**：做法綁在安卓上，iPhone 要另寫對應。
+- **手機都要**：iPhone 也該走這一支，應該改成手機通用的判斷。
+- **已排除 iPhone**：同一行已經連 iPhone 一起排除，不用動。
+- **只關警告**：`cfg_attr` 加 `allow(dead_code)`，不影響編進去什麼。
+- **測試、註釋**：不進 App。
+
+| 檔案 | 處數 | 安卓才有 | 手機都要 | 已排除 iPhone | 只關警告 | 測試 | 註釋 | 是什麼 |
+|---|---|---|---|---|---|---|---|---|
+| `src/accounts/account.rs` | 3 | 0 | 3 | 0 | 0 | 0 | 0 | 設備預設名、`stop_soon`、`restart_now` |
+| `src/accounts/auth.rs` | 2 | 0 | 0 | 0 | 2 | 0 | 0 | `PlainFile`、`FileStore` 的轉出 |
+| `src/accounts/auth/pkce_loopback.rs` | 1 | 1 | 0 | 0 | 0 | 0 | 0 | `page_ok` 的登入完成頁 |
+| `src/accounts/auth/token_store.rs` | 4 | 2 | 0 | 0 | 2 | 0 | 0 | `default_store` 登入資料怎麼保護 |
+| `src/android/android.rs` | 1 | 0 | 0 | 0 | 0 | 0 | 1 | 檔頭說明 |
+| `src/android/android_keywrap.rs` | 4 | 3 | 0 | 0 | 1 | 0 | 0 | 系統金鑰庫那一層 |
+| `src/device/device_id.rs` | 6 | 2 | 4 | 0 | 0 | 0 | 0 | 設備金鑰怎麼保護；`platform`、`can_be_viewed_here`、忘掉舊確認 |
+| `src/device/device_id/tests.rs` | 2 | 0 | 0 | 0 | 0 | 2 | 0 | 測試 |
+| `src/device/fp_scan.rs` | 2 | 0 | 0 | 2 | 0 | 0 | 0 | 電腦畫 QR code |
+| `src/device/identity.rs` | 2 | 2 | 0 | 0 | 0 | 0 | 0 | `home_dir` |
+| `src/device/node_rotate.rs` | 2 | 0 | 1 | 0 | 1 | 0 | 0 | 手機換節點金鑰 |
+| `src/device/node_rotate/tests.rs` | 1 | 0 | 0 | 0 | 0 | 1 | 0 | 測試 |
+| `src/device/secret_file.rs` | 8 | 3 | 4 | 0 | 1 | 0 | 0 | `platform_aead`；四處是「這支手機／這台電腦」的文字 |
+| `src/device/secret_file/tests.rs` | 6 | 0 | 0 | 0 | 0 | 6 | 0 | 測試 |
+| `src/lib.rs` | 13 | 0 | 8 | 0 | 5 | 0 | 0 | `android`、`boottime`、`known_pick`、`known_ask`、`node_rotate`、`consent` 模組；清暫存檔；開網址外掛 |
+| `src/lib/setup.rs` | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 啟動後換節點金鑰 |
+| `src/lib/system_cmds.rs` | 2 | 2 | 0 | 0 | 0 | 0 | 0 | `open_in_browser` |
+| `src/lib/view_backend.rs` | 2 | 0 | 2 | 0 | 0 | 0 | 0 | `LiveBackend::new`、`LiveSink::new` |
+| `src/main.rs` | 2 | 0 | 0 | 2 | 0 | 0 | 0 | 電腦的自動重開 |
+| `src/paths/appdir.rs` | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 安卓資料夾的算法 |
+| `src/relay/client.rs` | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 要不要回報前景 |
+| `src/relay/tests.rs` | 2 | 0 | 0 | 0 | 0 | 2 | 0 | 測試 |
+| `src/shell/boottime.rs` | 2 | 2 | 0 | 0 | 0 | 0 | 0 | 開機後時間（安卓與 Linux 一組） |
+| `src/vendors/claude/claude_login.rs` | 2 | 0 | 0 | 2 | 0 | 0 | 0 | 盯本機的 Claude 登入檔 |
+| 合計 | 72 | 17 | 24 | 6 | 13 | 11 | 1 | 24 個檔 |
+
+### 2.2 iPhone 會編不過的地方（推測，未試建）
+
+1. `src/lib.rs` 的手機指令清單掛的是 `not(desktop)`，iPhone 會編到，但裡面叫的 `android::…` 指令所在的模組只在安卓編進去。
+2. `src/lib/system_cmds.rs` 的 `open_in_browser`：不是安卓就叫 `spawn_browser`，那個函式只有 Windows 與電腦有。
+3. 把 `android` 模組放給 iPhone 編之後，還會用到 `consent` 模組、`LiveBackend::new`、`LiveSink::new` 與開網址外掛，這四個現在也只給安卓。
+
+### 2.3 編得過但會走錯邊的地方
+
+| 位置 | iPhone 現在會怎樣 | 應該怎樣 |
+|---|---|---|
+| `src/device/identity.rs` 的 `home_dir` | 讀環境變數當使用者資料夾 | 放進 App 自己的資料夾（1.4） |
+| `src/device/device_id.rs` 的 `platform` | 回報成 desktop | 後台要能分辨是手機；現在的後台只收 desktop、android、web |
+| `src/device/device_id.rs`、`src/accounts/auth/token_store.rs`、`src/device/secret_file.rs` 的保護方式 | 走「沒有系統金鑰庫」那一支 | 用鑰匙圈（1.4） |
+| `src/device/secret_file.rs` 的四處文字 | 對手機使用者說「這台電腦」 | 說「這支手機」 |
+| `src/accounts/account.rs` 的 `DEVICE_FALLBACK` | 預設名是「我的電腦」 | 「我的手機」 |
+| `src/accounts/account.rs` 的 `stop_soon` | 登出選一併停止時會自己結束 App | 同安卓，不動 |
+| `src/relay/client.rs` 的 `reports_foreground` | 不回報前景，推播分不出 App 開著沒有 | 同安卓，要回報 |
+| `src/lib.rs` 清暫存檔、`src/lib/setup.rs` 換節點金鑰 | 不做 | 同安卓，要做 |
+| `src/accounts/auth/pkce_loopback.rs` 的 `page_ok` | 出現電腦版的完成頁，沒有回 App 的按鈕 | 改用 App 內登入視窗後不經過這頁（1.4） |
+| `src/shell/boottime.rs` 的 `now_boot` | 用 Rust 的 `Instant`；[官方文件][rust-instant]寫睡眠時走不走不保證 | 要換成睡眠時也會走的時鐘；iPhone 用哪一個未確認 |
+
+### 2.4 寫 `not(desktop)` 的 35 行
+
+iPhone 會自動走這一邊，不用改；唯一要處理的是 2.2 第 1 項（指令清單）。
+
+| 檔案 | 行數 | 是什麼 |
+|---|---|---|
+| `src/accounts/account.rs` | 1 | 手機不自己重開 |
+| `src/bridge/partner_ops.rs` | 3 | 沒有本機終端，回空 |
+| `src/bridge/partner_ops/basic_ops.rs` | 3 | 同上 |
+| `src/cell_macros.rs` | 1 | 電腦執行檔在手機是空的 |
+| `src/device/device_id/tests.rs` | 1 | 測試比對的字 |
+| `src/launch/console.rs` | 1 | 沒有自帶終端，回空 |
+| `src/launch/mod.rs` | 1 | 只關警告 |
+| `src/launch/resume_name.rs` | 1 | 沒有本機視窗，回空 |
+| `src/launch/term/remote_guard_tests.rs` | 1 | 測試比對的字 |
+| `src/lib.rs` | 9 | 手機的狀態與指令清單、登出記錄、只關警告 |
+| `src/lib/app_exit.rs` | 1 | 沒有守護，不記結束原因 |
+| `src/lib/setup.rs` | 3 | 上報設備公鑰、能力、啟動後的工作 |
+| `src/lib/view_backend.rs` | 3 | 看終端的記錄與事件出口 |
+| `src/mailroom/bell.rs` | 1 | 沒有本機要叫醒的 |
+| `src/main.rs` | 1 | 只關警告 |
+| `src/secret_remote/wire.rs` | 3 | 共用電腦那邊的清理函式 |
+| `src/view/ask_show_cap.rs` | 1 | 手機登入後才有的能力 |
+
+另外 `src/lib.rs` 的 `mobile_entry_point` 是唯一一行寫 `mobile` 的，iPhone 需要，不用動。
+
+### 2.5 `Cargo.toml` 依平台分的段落
+
+| 段落 | iPhone 會不會吃到 | 要做什麼 |
+|---|---|---|
+| `[target.'cfg(not(any(target_os = "android", target_os = "linux")))'.dependencies]` | 會：系統匣、更新器、`native-tls` | 註明是「電腦版（Windows／macOS）專屬」，條件要多排除 iPhone。鎖定的 `tauri` 2.12.4 在 iPhone 不會帶進系統匣的套件，`tauri-plugin-updater` 2.14.0 自己標示不支援 iPhone（讀套件的 `Cargo.toml` 確認），編不編得過未確認 |
+| `[target.'cfg(target_os = "linux")'.dependencies]` | 不會 | 不用動 |
+| `[target.'cfg(target_os = "macos")'.dependencies]` | 不會 | 不用動 |
+| `[target.'cfg(target_os = "android")'.dependencies]` | 不會：`rustls`、開網址外掛、`libc`、`jni`、`ndk-context` | 開網址外掛與加密連線要給 iPhone 一份；`jni`、`ndk-context` 留給安卓。`tauri-plugin-opener` 2.7.2 有 iPhone 的實作（讀套件確認） |
+| `[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]` | 不會 | 不用動 |
+| `[target.'cfg(windows)'.dependencies]` | 不會 | 不用動 |
+| `[target.'cfg(windows)'.dependencies.windows]` | 不會 | 不用動 |
+
+### 2.6 電腦才有的（`desktop`）
+
+iPhone 自動不編，不用動。逐檔行數是 2026-12-23 在 `fe30d28` 用 `grep -rnE 'cfg(_attr)?!?\(.*\bdesktop\b' src | grep -v 'not(desktop)'` 數的，共 506 行、87 個檔。這張表的守門只看「哪些檔有」，不看行數，免得每加一個電腦指令都要改這裡。
+
+| 資料夾 | 檔案與行數 |
+|---|---|
+| `src` | `src/elog.rs` 2、`src/lib.rs` 119、`src/main.rs` 1、`src/relay.rs` 4 |
+| `src/accounts` | `src/accounts/account.rs` 6、`src/accounts/auth_notice.rs` 1、`src/accounts/auth/tests.rs` 1 |
+| `src/agent_setup` | `src/agent_setup/remote.rs` 1 |
+| `src/bin` | `src/bin/asn-askpass.rs` 1、`src/bin/asn-cli.rs` 1、`src/bin/asn_bridge.rs` 1 |
+| `src/bridge` | `src/bridge/core.rs` 3、`src/bridge/mod.rs` 1、`src/bridge/partner_ops.rs` 3、`src/bridge/core/quota.rs` 1、`src/bridge/core/roster_upload.rs` 2、`src/bridge/core/tick_ops.rs` 1、`src/bridge/engines/codex.rs` 1、`src/bridge/engines/pi.rs` 3、`src/bridge/partner_ops/basic_ops.rs` 3、`src/bridge/partner_ops/compact.rs` 1、`src/bridge/partner_ops/tests.rs` 5、`src/bridge/partner_ops/tests/names.rs` 2、`src/bridge/tests/identity_it.rs` 2、`src/bridge/tests/quota_it.rs` 7、`src/bridge/usage_totals/pi_tests.rs` 1 |
+| `src/device` | `src/device/known_ask.rs` 1、`src/device/device_id/tests.rs` 2 |
+| `src/launch` | `src/launch/awaiting.rs` 4、`src/launch/cli_gate.rs` 1、`src/launch/console.rs` 1、`src/launch/mod.rs` 17、`src/launch/mux.rs` 1、`src/launch/mux_heartbeat.rs` 1、`src/launch/mux_restart.rs` 1、`src/launch/mux_round.rs` 1、`src/launch/mux_watch.rs` 1、`src/launch/resume_name.rs` 1、`src/launch/stuck_notice.rs` 4、`src/launch/stuck_resume.rs` 4、`src/launch/taskmgr.rs` 4、`src/launch/term.rs` 1、`src/launch/term_adopt.rs` 1、`src/launch/wezterm.rs` 1、`src/launch/wezterm_fetch.rs` 1、`src/launch/taskmgr/tests.rs` 8、`src/launch/term/remote_guard_tests.rs` 1 |
+| `src/lib` | `src/lib/app_exit.rs` 2、`src/lib/partner_cmds.rs` 23、`src/lib/quota_cmds.rs` 21、`src/lib/relay_cmds.rs` 8、`src/lib/relay_ui_cmds.rs` 11、`src/lib/remote_setup.rs` 9、`src/lib/settings_cmds.rs` 24、`src/lib/setup.rs` 34、`src/lib/system_cmds.rs` 11、`src/lib/term_cmds.rs` 19、`src/lib/term_view_cmds.rs` 12、`src/lib/tests.rs` 1、`src/lib/usage_cmds.rs` 2、`src/lib/view_backend.rs` 14、`src/lib/view_poller.rs` 14、`src/lib/window_front.rs` 1 |
+| `src/mailroom` | `src/mailroom/bell.rs` 2、`src/mailroom/heartbeat.rs` 1、`src/mailroom/self_windows.rs` 4 |
+| `src/partner` | `src/partner/directory.rs` 17、`src/partner/mod.rs` 5、`src/partner/tests.rs` 1 |
+| `src/paths` | `src/paths/home.rs` 1 |
+| `src/relay` | `src/relay/client.rs` 4、`src/relay/tests.rs` 3 |
+| `src/secret_remote` | `src/secret_remote/confirm.rs` 4、`src/secret_remote/mod.rs` 1、`src/secret_remote/requester.rs` 1、`src/secret_remote/wire.rs` 2 |
+| `src/settings` | `src/settings/docs.rs` 7、`src/settings/mod.rs` 5、`src/settings/moved_tests.rs` 1、`src/settings/raw.rs` 2、`src/settings/raw_tests.rs` 1 |
+| `src/shell` | `src/shell/updater.rs` 1 |
+| `src/site_releases` | `src/site_releases/update_feed.rs` 1 |
+| `src/vendors` | `src/vendors/claude/claude_login.rs` 1 |
+| `src/view` | `src/view/view_d.rs` 1、`src/view/view_input.rs` 2、`src/view/view_remote.rs` 1 |
+
+### 2.7 兩種收法各要動幾處
+
+要動的都是 2.1 的「安卓才有」17 處加「手機都要」24 處，另外 `Cargo.toml` 兩段。
+
+| 項目 | 做法一：逐處補 iPhone | 做法二：手機通用的收成一個判斷 |
+|---|---|---|
+| 「手機都要」24 處 | 每一處加上 iPhone | 改用現成的 `not(desktop)`，不用再新增判斷 |
+| 「安卓才有」17 處 | 每一處補一支 iPhone 的做法 | 一樣要補，但集中成五件事：私有資料夾 2 處、金鑰保護 10 處、開瀏覽器 2 處、登入完成頁 1 處、開機後時間 2 處 |
+| 合計 | 41 處 | 41 處 |
+| 之後新增手機功能 | 每次都要記得寫兩個平台，漏寫就掉進電腦那一支 | 寫 `not(desktop)` 就兩個平台都有 |
+
+處數一樣，差別在會不會再漏。用哪一種由領隊拆單時定。
+
 [wk-reply]: https://developer.apple.com/documentation/webkit/wkscriptmessagehandlerwithreply
 [tauri-mobile]: https://v2.tauri.app/develop/plugins/develop-mobile/
 [tauri-link]: https://v2.tauri.app/plugin/deep-linking/
@@ -157,6 +306,7 @@
 [ios-fs]: https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/FileSystemProgrammingGuide/FileSystemOverview/FileSystemOverview.html
 [keychain]: https://developer.apple.com/documentation/security/ksecattraccessibleafterfirstunlockthisdeviceonly
 [backup]: https://developer.apple.com/documentation/foundation/optimizing-your-app-s-data-for-icloud-backup
+[rust-instant]: https://doc.rust-lang.org/std/time/struct.Instant.html
 [fcm-recv]: https://firebase.google.com/docs/cloud-messaging/ios/receive-messages
 
 ## 之後要拆成實作單的項目
@@ -174,3 +324,9 @@
 9. 登入改用 App 內的登入視窗，後台加回跳網址；第一次登入後不重開 App 就換上新身分。
 10. 邀請連結：關聯網域與官網三個網域的檔案。
 11. 實機看畫面：安全區、鍵盤、縮放、進背景時通話與念出要停。
+
+來自條件編譯盤點（第二節）：
+
+12. 讓 iPhone 編得過：手機指令清單、`android` 模組拆成手機共用與安卓專用、開瀏覽器、`Cargo.toml` 兩段。
+13. 「手機都要」的 24 處照 2.7 選定的做法改；做完用 2.1 的指令再數一次。
+14. 開機後時間換成睡眠時也會走的時鐘。

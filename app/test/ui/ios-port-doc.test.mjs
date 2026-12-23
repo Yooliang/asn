@@ -12,6 +12,7 @@ const DOC = 'docs/design/IOS-PORT.md'
 const KT_DIR = 'app/src-tauri/gen/android/app/src/main/java/tw/yooliang/asn'
 const MANIFEST = 'app/src-tauri/gen/android/app/src/main/AndroidManifest.xml'
 const doc = readRepo(DOC)
+const CRATE = 'app/src-tauri'
 const LAST = '## 之後要拆成實作單的項目'
 
 const splitRow = line => line.trim().slice(1, -1).split('|').map(c => c.trim())
@@ -65,10 +66,63 @@ test('#6381 AndroidManifest.xml 的每個權限與每個連結網域、網址協
   assert.deepEqual([...new Set(names)].filter(n => !doc.includes(n)), [])
 })
 
+function rustSources() {
+  const base = path.join(REPO, CRATE)
+  return fs.readdirSync(path.join(base, 'src'), { recursive: true })
+    .map(f => `src/${String(f).split(path.sep).join('/')}`)
+    .filter(f => f.endsWith('.rs'))
+    .map(f => ({ file: f, text: fs.readFileSync(path.join(base, f), 'utf8') }))
+}
+
+const hits = (sources, re) => Object.fromEntries(sources.map(s => [s.file, (s.text.match(re) ?? []).length]).filter(([, n]) => n > 0))
+const sum = o => Object.values(o).reduce((a, b) => a + b, 0)
+const ANDROID = /target_os = "android"/g
+const PHONE_SIDE = /^.*not\(desktop\).*$/gm
+const DESKTOP_SIDE = /^(?!.*not\(desktop\)).*cfg(?:_attr)?!?\(.*\bdesktop\b.*$/gm
+
+test('#6383 寫到安卓的地方逐檔處數和程式一致，每列分類加起來等於處數', () => {
+  const src = rustSources()
+  const found = hits(src, ANDROID)
+  assert.ok(sum(found) > 0, '掃描規則要抓得到')
+  const rows = docTable(['檔案', '處數', '安卓才有', '手機都要', '已排除 iPhone', '只關警告', '測試', '註釋', '是什麼'])
+  const files = rows.filter(r => r[0] !== '合計')
+  assert.deepEqual(Object.fromEntries(files.map(r => [tick(r[0]), Number(r[1])])), found)
+  for (const r of rows) assert.equal(r.slice(2, 8).reduce((a, c) => a + Number(c), 0), Number(r[1]), `分類加起來不等於處數：${r[0]}`)
+  const total = rows.find(r => r[0] === '合計')
+  for (let i = 1; i < 8; i++) assert.equal(files.reduce((a, r) => a + Number(r[i]), 0), Number(total[i]), `合計第 ${i} 欄不對`)
+  assert.deepEqual(files.filter(r => Number(r[4]) > 0).map(r => tick(r[0])).sort(), Object.keys(hits(src, /target_os = "ios"/g)).sort(), '已排除 iPhone 的檔')
+})
+
+test('#6383 文件寫的總數和程式一致', () => {
+  const src = rustSources()
+  const android = hits(src, ANDROID)
+  const nums = docTable(['查什麼', '指令', '數字']).map(r => Number(r[2]))
+  assert.deepEqual(nums, [
+    sum(android), Object.keys(android).length, sum(hits(src, /target_os = "ios"/g)),
+    sum(hits(src, PHONE_SIDE)), sum(hits(src, /^.*cfg(?:_attr)?!?\(mobile.*$/gm)),
+  ])
+})
+
+test('#6383 寫 not(desktop) 的檔與行數和程式一致，電腦才有的檔一個不漏', () => {
+  const src = rustSources()
+  const rows = docTable(['檔案', '行數', '是什麼'])
+  assert.deepEqual(Object.fromEntries(rows.map(r => [tick(r[0]), Number(r[1])])), hits(src, PHONE_SIDE))
+  const listed = docTable(['資料夾', '檔案與行數']).flatMap(r => [...r[1].matchAll(/`([^`]+)` \d+/g)].map(m => m[1]))
+  assert.deepEqual(listed.sort(), Object.keys(hits(src, DESKTOP_SIDE)).sort())
+})
+
+test('#6383 Cargo.toml 依平台分的段落都列在表裡', () => {
+  const cargo = readRepo(`${CRATE}/Cargo.toml`)
+  const rows = docTable(['段落', 'iPhone 會不會吃到', '要做什麼']).map(r => tick(r[0]))
+  assert.deepEqual(rows.sort(), (cargo.match(/^\[target\..*\]$/gm) ?? []).sort())
+})
+
 test('文件寫的檔案真的存在', () => {
   const refs = [...new Set([...doc.matchAll(/`((?:app|supabase|site_official|docs|build|\.github)\/[^`\s]*\.\w+)`/g)].map(m => m[1]))]
   assert.ok(refs.length >= 20, `只認出 ${refs.length} 個檔`)
   assert.deepEqual(refs.filter(f => !fs.existsSync(path.join(REPO, f))), [])
+  const crate = [...new Set([...doc.matchAll(/`(src\/[^`\s]*\.rs)`/g)].map(m => m[1]))]
+  assert.deepEqual(crate.filter(f => !fs.existsSync(path.join(REPO, CRATE, f))), [])
   const kt = [...new Set([...doc.matchAll(/`(\w+\.kt)`/g)].map(m => m[1]))]
   assert.ok(kt.length >= 8, `只認出 ${kt.length} 個外殼檔`)
   assert.deepEqual(kt.filter(f => !fs.existsSync(path.join(REPO, KT_DIR, f))), [])
