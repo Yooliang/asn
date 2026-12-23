@@ -17,7 +17,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const BASELINE = path.join(ROOT, 'test', 'file-size-baseline.json')
 const LIMIT = 800
 const TEST_LIMIT = 500
-const DIRS = ['src-tauri/src', 'src-tauri/tests', 'ui', 'scripts', 'test', '../build', '../ci', '../plugins', '../release']   // 4b：原本 scripts/ 的腳本搬到 test/smoke 與倉庫根的 build／ci／plugins／release（舊的 scripts 保留，資料夾沒了就略過）
+const DIRS = ['src-tauri/src', 'src-tauri/tests', 'ui', 'scripts', 'test', '../build', '../ci', '../plugins', '../release']
 const EXTS = new Set(['.rs', '.mjs', '.js', '.css'])
 const SKIP_DIRS = new Set(['node_modules', 'target', 'dist', 'gen', '.git'])
 const GENERATED = new Set([path.posix.relative('app', CATALOG_FILE)])
@@ -99,7 +99,7 @@ test('檔案長度清單：每一筆都真的超過上限（不留空位）', ()
 })
 
 test('#6762 檔案長度：字串表產出檔不受 800 行限制，同資料夾其他檔照擋', () => {
-  const root = tmpDir('asn-i18n-6762-')
+  const root = path.join(tmpDir('asn-i18n-6762-'), 'app')
   const catalog = path.join(root, ...GENERATED.values().next().value.split('/'))
   fs.mkdirSync(path.dirname(catalog), { recursive: true })
   fs.writeFileSync(catalog, 'x\n'.repeat(LIMIT + 100))

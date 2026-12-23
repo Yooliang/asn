@@ -10,7 +10,7 @@ import { stripJsComments } from '../helpers/js-import-guard-2105.mjs'
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 const COMPOSED_PREFIXES = ['err.']
-const known = key => key in CATALOG || `${key}_one` in CATALOG || `${key}_other` in CATALOG
+const known = key => Object.hasOwn(CATALOG, key) || Object.hasOwn(CATALOG, `${key}_one`) || Object.hasOwn(CATALOG, `${key}_other`)
 const lineOf = (source, at) => source.slice(0, at).split('\n').length
 
 function checkKey(file, source, at, key, composed) {
@@ -27,16 +27,19 @@ function readQuoted(source, at) {
 
 function jsViolations(source, file) {
   const clean = stripJsComments(source)
-  const names = []
-  for (const m of clean.matchAll(/import\s*\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]/g)) {
+  const calls = []
+  for (const m of clean.matchAll(/import\s+([^'";]+?)\s+from\s*['"]([^'"]+)['"]/g)) {
     if (!/(^|\/)i18n\/t\.mjs$/.test(m[2]) && !(m[2] === './t.mjs' && file.includes('lib/i18n/'))) continue
-    for (const part of m[1].split(',')) {
+    const namespace = m[1].match(/\*\s+as\s+([A-Za-z_$][\w$]*)/)
+    if (namespace) calls.push(`${namespace[1].replace(/\$/g, '\\$')}\\.t`)
+    const named = m[1].match(/\{([^}]*)\}/)
+    if (named) for (const part of named[1].split(',')) {
       const binding = part.trim().match(/^t(?:\s+as\s+([A-Za-z_$][\w$]*))?$/)
-      if (binding) names.push(binding[1] ?? 't')
+      if (binding) calls.push((binding[1] ?? 't').replace(/\$/g, '\\$'))
     }
   }
   const violations = []
-  for (const name of names) {
+  for (const name of calls) {
     for (const m of clean.matchAll(new RegExp(`(?<![\\w$.])${name}\\s*\\(\\s*`, 'g'))) {
       const at = m.index + m[0].length
       const first = clean[at]
@@ -60,7 +63,18 @@ function jsViolations(source, file) {
 function rustViolations(source, file) {
   if (file.endsWith('util/i18n.rs')) return []
   const calls = [...source.matchAll(/\bi18n::text\s*\(/g)]
-  if (/use\s+[^;]*\bi18n::text\s*;/.test(source)) calls.push(...source.matchAll(/(?<![\w:])text\s*\(/g))
+  const names = new Set()
+  for (const m of source.matchAll(/\buse\s+[^;]*?\bi18n::text(?:\s+as\s+([A-Za-z_]\w*))?\s*;/g)) names.add(m[1] ?? 'text')
+  for (const m of source.matchAll(/\buse\s+[^;]*?\bi18n::\{([^}]*)\}[\s}]*;/g)) {
+    for (const part of m[1].split(',')) {
+      const binding = part.trim().match(/^text(?:\s+as\s+([A-Za-z_]\w*))?$/)
+      if (binding) names.add(binding[1] ?? 'text')
+    }
+  }
+  for (const m of source.matchAll(/\buse\s+[^;]*?\bi18n\s+as\s+([A-Za-z_]\w*)\s*;/g)) {
+    calls.push(...source.matchAll(new RegExp(`(?<![\\w:])${m[1]}::text\\s*\\(`, 'g')))
+  }
+  for (const name of names) calls.push(...source.matchAll(new RegExp(`(?<![\\w:])${name}\\s*\\(`, 'g')))
   const violations = []
   for (const m of calls) {
     let at = m.index + m[0].length
@@ -105,6 +119,11 @@ test('#6762 打錯鍵就紅：畫面呼叫 t 的字面鍵要在字串表裡，�
   assert.deepEqual(jsViolations("t('common.cancle')\n", 'x.mjs'), [], '沒匯入 t 的檔不掃')
   const alias = "import { t as tr } from './lib/i18n/t.mjs'\n"
   assert.equal(jsViolations(alias + "tr('common.cancle')\n", 'x.mjs').length, 1)
+  const namespace = "import * as i18n from '../lib/i18n/t.mjs'\n"
+  assert.deepEqual(jsViolations(namespace + "i18n.t('common.cancel')\n", 'x.mjs'), [])
+  assert.equal(jsViolations(namespace + "i18n.t('common.cancle')\n", 'x.mjs').length, 1)
+  assert.equal(jsViolations(head + "t('toString')\n", 'x.mjs').length, 1)
+  assert.equal(jsViolations(head + "t('constructor')\n", 'x.mjs').length, 1)
 })
 
 test('#6762 打錯鍵就紅：Rust 呼叫 text 的字面鍵要在字串表裡，組出來的鍵只准登記過的開頭', () => {
@@ -113,6 +132,11 @@ test('#6762 打錯鍵就紅：Rust 呼叫 text 的字面鍵要在字串表裡，
   assert.equal(rustViolations('i18n::text(lang, &format!("common.{name}"), &[])\n', 'x.rs').length, 1)
   assert.equal(rustViolations('i18n::text(lang, key, &[])\n', 'x.rs').length, 1)
   assert.equal(rustViolations('use crate::i18n::text;\ntext(lang, "common.cancle", &[])\n', 'x.rs').length, 1)
+  assert.deepEqual(rustViolations('use crate::util::i18n::{text, Lang};\ntext(lang, "common.cancel", &[])\n', 'x.rs'), [])
+  assert.equal(rustViolations('use crate::util::i18n::{text, Lang};\ntext(lang, "common.cancle", &[])\n', 'x.rs').length, 1)
+  assert.equal(rustViolations('use crate::util::i18n::{text as tr, Lang};\ntr(lang, "common.cancle", &[])\n', 'x.rs').length, 1)
+  assert.equal(rustViolations('use crate::util::i18n::text as tr;\ntr(lang, "common.cancle", &[])\n', 'x.rs').length, 1)
+  assert.equal(rustViolations('i18n::text(lang, "toString", &[])\n', 'x.rs').length, 1)
 })
 
 test('#6762 現行畫面與 Rust 程式呼叫 t／text 的鍵都對得上字串表', () => {
