@@ -3,6 +3,7 @@
     "site": "asn-liff",
     "public": "dist",
     "ignore": ["firebase.json", "**/.*"],
+    "rewrites": [{ "source": "**", "destination": "/pages/liff/liff.html" }],
     "headers": [
       {
         "source": "**",
