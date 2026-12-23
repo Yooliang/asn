@@ -50,6 +50,7 @@ export function findStale(items, opts, deps, skip = () => false) {
   for (const item of items) {
     if (skip(item)) continue
     if (supersededBy(item, latest)) { found.push({ item, why: STALE_SUPERSEDED }); continue }
+    if (!isPlatform(item.platform)) continue
     const key = `${tagOfItem(item)} ${item.commit}`
     if (!asked.has(key)) asked.set(key, checkTag(item, deps).reason === TAG_MISMATCH)
     if (asked.get(key)) found.push({ item, why: STALE_TAG_MOVED })
