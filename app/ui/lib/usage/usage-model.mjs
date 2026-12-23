@@ -9,8 +9,9 @@
 // #2731：「重新起算」（起算點存在後台）與「校準數字」（原名「重新計算」，請夥伴所在的電腦重讀對話記錄）是兩顆鈕；起算相關的畫面資料在 usage-since-view.mjs，操作的狀態機在 usage-since.mjs。
 
 import { USAGE_RECALC_TEXT, usageRecalcErrorText } from '../notice/plain-errors.mjs'
-import { CONTEXT_SHOW_PCT, CONTEXT_WARN_PCT, isCompactHot, pctOf } from '../account/context-usage.mjs'   // pctOf：後台給的百分比（0～100 的有限數字才算，其餘當沒有）全專案只有這一份
-import { countOf, formatTokenCount } from './usage-format.mjs'
+import { CONTEXT_SHOW_PCT, CONTEXT_WARN_PCT, isCompactHot, pctOf } from '../account/context-usage.mjs'
+import { countOf } from './usage-format.mjs'
+import { formatCount } from '../i18n/format.mjs'
 import { sinceBar, sincePoint, sinceRows, sinceViewOf } from './usage-since-view.mjs'
 import { trimmed as nameOf } from '../core/value.mjs'
 
@@ -104,7 +105,7 @@ export function usageView(friend, { staleMs = USAGE_STALE_MS, local = null, acco
   const uu = u ?? { has: true, compact: undefined, compactLimit: undefined, tokens: null, device: '', calc: 'idle', calcError: '', ageSec: null }
   const ctx = pct === null ? null : { pct, text: `${pct}%`, tone: ctxTone(pct), title: USAGE_TEXT.ctxTip(pct) }
   const ctxUsed = countOf(friend.contextUsed ?? uu.ctxUsed), ctxLimit = countOf(friend.contextLimit ?? uu.ctxLimit)
-  const ctxDetail = !ctxPresent ? null : { pct, tone: ctxTone(pct), line: pct === null ? USAGE_TEXT.ctxNone : ctxUsed !== null && ctxLimit ? USAGE_TEXT.ctxLine(formatTokenCount(ctxUsed), formatTokenCount(ctxLimit)) : USAGE_TEXT.ctxLinePct(pct), tip: USAGE_TEXT.ctxTipLines }
+  const ctxDetail = !ctxPresent ? null : { pct, tone: ctxTone(pct), line: pct === null ? USAGE_TEXT.ctxNone : ctxUsed !== null && ctxLimit ? USAGE_TEXT.ctxLine(formatCount(ctxUsed), formatCount(ctxLimit)) : USAGE_TEXT.ctxLinePct(pct), tip: USAGE_TEXT.ctxTipLines }
   const engine = String(friend?.engine ?? '').trim().toLowerCase()
   const compactShown = compactPresent && (!engine || engine === 'claude')
   const n = countOf(uu.compact), limit = !compactShown ? null : countOf(uu.compactLimit) ?? countOf(compactLimit)
@@ -118,11 +119,11 @@ export function usageView(friend, { staleMs = USAGE_STALE_MS, local = null, acco
   const ageMs = typeof uu.ageSec === 'number' && Number.isFinite(uu.ageSec) && uu.ageSec >= 0 ? uu.ageSec * 1000 : null
   const device = nameOf(uu.device)
   const stale = calc !== 'running' && ageMs !== null && ageMs > staleMs ? { age: ageText(ageMs), device, title: USAGE_TEXT.stale(ageText(ageMs), device), note: USAGE_TEXT.staleNote(ageText(ageMs), device) } : null
-  const pt = sincePoint(uu)   // 起算點：條上數字（按過＝起算後的量）、明細第一行、重新起算鈕（#2731）
+  const pt = sincePoint(uu)
   const tokens = !t || calc === 'running' ? null : {
     ...sinceBar(pt, t.total), title: USAGE_TEXT.tokensTip,
     rows: sinceRows(t, pt, now, USAGE_TEXT),
-    cache: countOf(t.cacheRead) !== null ? USAGE_TEXT.cache(formatTokenCount(t.cacheRead)) : '',
+    cache: countOf(t.cacheRead) !== null ? USAGE_TEXT.cache(formatCount(t.cacheRead)) : '',
     tipLines: USAGE_TEXT.tokensTipLines(countOf(t.cacheRead) !== null),
     meta: stale ? '' : USAGE_TEXT.metaLine(device, ageMs === null ? '剛剛' : ageMs < 120000 ? '剛剛' : ageText(ageMs)),
   }
