@@ -1,3 +1,42 @@
+const LINK_TEST_ACCOUNT = 'test-account'
+
+function isWebSocketUpgrade(req) {
+  return req.method === 'GET' && (req.headers.get('upgrade') || '').toLowerCase() === 'websocket'
+}
+
+export class AccountLink {
+  constructor(state, env) {
+    this.state = state
+    this.env = env
+  }
+
+  async fetch(req) {
+    if (!isWebSocketUpgrade(req)) {
+      return new Response('Upgrade Required', { status: 426, headers: { upgrade: 'websocket' } })
+    }
+    const pair = new WebSocketPair()
+    const [client, server] = Object.values(pair)
+    this.state.acceptWebSocket(server)
+    return new Response(null, { status: 101, webSocket: client })
+  }
+
+  webSocketMessage() {}
+
+  webSocketClose(ws, code) {
+    ws.close(code === 1000 || (code >= 3000 && code <= 4999) ? code : 1000, 'closed')
+  }
+}
+
+async function forwardLink(req, env) {
+  if (!env || env.ASN_LINK_ENABLED !== '1') return new Response('Not Found', { status: 404 })
+  if (!isWebSocketUpgrade(req)) {
+    return new Response('Upgrade Required', { status: 426, headers: { upgrade: 'websocket' } })
+  }
+  if (!env.ASN_LINK) return new Response('Service Unavailable', { status: 503 })
+  const stub = env.ASN_LINK.get(env.ASN_LINK.idFromName(LINK_TEST_ACCOUNT))
+  return stub.fetch(req)
+}
+
 const SITE = 'https://myasn.app'
 const SITE_PATHS = new Set(['/skill/asn-cloud-agent.md', '/skill/version.json', '/link/config.mjs'])
 const SITE_HEADERS = ['accept', 'accept-encoding', 'if-none-match', 'if-modified-since', 'range', 'user-agent']
@@ -17,6 +56,7 @@ async function forwardSite(req, u) {
 export default {
   async fetch(req, env) {
     const u = new URL(req.url)
+    if (u.pathname === '/link') return forwardLink(req, env)
     if (SITE_PATHS.has(u.pathname)) return forwardSite(req, u)
     const path = u.pathname.startsWith('/v1/') ? u.pathname : '/v1/relay' + (u.pathname === '/' ? '' : u.pathname)
     const sb = 'https://etccgmkrosbzpltudlgt.supabase.co'
