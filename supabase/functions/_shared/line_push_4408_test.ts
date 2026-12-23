@@ -129,11 +129,11 @@ Deno.test("#4408 接線：relay 只在設好時掛 afterPost，背景送出不�
 });
 
 async function* walk(dir: URL): AsyncGenerator<URL> {
-  for await (const e of Deno.readDir(dir)) {
-    if (e.name === "node_modules" || e.name === "vendor" || e.name.startsWith(".")) continue;
-    const u = new URL(e.name + (e.isDirectory ? "/" : ""), dir);
-    if (e.isDirectory) yield* walk(u);
-    else if (/\.(m?js|ts|html|json)$/.test(e.name)) yield u;
+  for await (const { name: file, isDirectory } of Deno.readDir(dir)) {
+    if (["node_modules", "vendor"].includes(file) || file.startsWith(".")) continue;
+    const u = new URL(file + (isDirectory ? "/" : ""), dir);
+    if (isDirectory) yield* walk(u);
+    else if (/\.(m?js|ts|html|json)$/.test(file)) yield u;
   }
 }
 
