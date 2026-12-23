@@ -128,6 +128,8 @@ pub(crate) mod tests;
 #[cfg(test)]
 mod caps_tests;
 #[cfg(test)]
+mod card_submit_tests;
+#[cfg(test)]
 mod partner_op_contract_tests;
 #[cfg(test)]
 mod usage_since_tests;
