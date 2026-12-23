@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { loadsKitCss } from '../helpers/kit-css-load.mjs'
 import { sheetLive } from '../helpers/sheet-live-2105.mjs'
 import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, kitScopeDefs, makeFontValueOk, scanFont } from '../helpers/token-font-scan-2105.mjs'
-import { boundNames, cssUnescape, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'
+import { boundNames, cssUnescape, lexJs, makeImportViolations, makeIsVendorPrep } from '../helpers/js-import-guard-2105.mjs'
 import { cssEscapeDecode } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { VENDOR_FILES } from '../../../build/lib/vendor-files.mjs'
@@ -16,14 +16,14 @@ const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 const SCANNER_IMPORT = "import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, kitScopeDefs, makeFontValueOk, scanFont } from '../helpers/token-font-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
-const GUARD_IMPORT = "import { boundNames, cssUnescape, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'"
+const GUARD_IMPORT = "import { boundNames, cssUnescape, lexJs, makeImportViolations, makeIsVendorPrep } from '../helpers/js-import-guard-2105.mjs'"
 const GUARD_STRONG_IMPORT = "import { cssEscapeDecode } from '../helpers/js-import-guard-2105.mjs'"
 const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
 const VENDOR_IMPORT = "import { VENDOR_FILES } from '../../../build/lib/vendor-files.mjs'"
-const isVendorPrep = f => f.startsWith('vendor/') && VENDOR_FILES.includes(f.slice(7))
+const isVendorPrep = makeIsVendorPrep(VENDOR_FILES)
 const PAGE_IMPORT = "import { cssUnescaped, decodeHtmlRefs, fontVarRefs } from '../helpers/token-font-page-2105.mjs'"
 const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, GUARD_STRONG_IMPORT, SPACING_IMPORT, VENDOR_IMPORT, PAGE_IMPORT])
-const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'cssUnescape', 'cssEscapeDecode', 'lexJs', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'VENDOR_FILES', 'kitScopeDefs', 'makeFontValueOk', 'fontVarRefs', 'decodeHtmlRefs', 'cssUnescaped', 'ASCII_ENTITIES', 'entityDecode', 'makeImportViolations'])
+const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'cssUnescape', 'cssEscapeDecode', 'lexJs', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'VENDOR_FILES', 'kitScopeDefs', 'makeFontValueOk', 'fontVarRefs', 'decodeHtmlRefs', 'cssUnescaped', 'ASCII_ENTITIES', 'entityDecode', 'makeImportViolations', 'makeIsVendorPrep'])
 const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)
 const jsEscapeDecode = text => text.replace(/\\u\{([0-9a-fA-F]+)\}/g, (_, h) => String.fromCodePoint(Math.min(parseInt(h, 16), 0x10ffff))).replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\x([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
 const decoded = text => {

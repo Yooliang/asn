@@ -6,7 +6,7 @@ const read = p => fs.readFileSync(new URL(`../../ui/${p}`, import.meta.url), 'ut
 
 const SITES = [
   ['lib/roster/narrow-swipe.mjs', ["perf.switchSpan('滑動換頁', end, current)"]],
-  ['pages/list/use-devices-voice.mjs', ['if (caps.perfTrace) perf.install({ core, narrowBack }, { perfLog: phoneShell?.perfLog })']],
+  ['pages/list/use-devices-voice.mjs', ['if (caps.perfTrace) perf.install({ core, narrowBack }, { perfLog: phoneShell?.perfLog, context:']],
   ['lib/chat/follow-latest.mjs', ["perf.timed('捲到最新一格'"]],
 ]
 
