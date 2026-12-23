@@ -3,6 +3,7 @@
 .tb svg{filter:drop-shadow(0 1px 0 rgba(255,255,255,.7))}
 .tb.close svg{filter:drop-shadow(0 1px 1px rgba(80,0,0,.45))}
 .dp>span{color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.35);background:linear-gradient(150deg,hsl(var(--h,210) 70% 68%),hsl(var(--h,210) 60% 42%))}
+.room-av-wrap::after{background:hsl(var(--h,210) 55% 34%)}
 .avb-v{background:#fff;box-shadow:0 0 0 1px rgba(40,80,130,.28),0 1px 2px rgba(0,0,0,.2);color:#1d2733}
 .menu-shared{color:var(--muted);border-bottom-color:rgba(0,0,0,.08)}
 .pdevice.on{border-color:var(--accent);background:#e6f1fc}
@@ -112,6 +113,9 @@
 .pv-body .doc-paper{background:#fff;color:#1b2a3a}
 .filecard{border-color:#9bb8d6;background:#f4f8fc}
 .filecard:hover:not(:disabled){border-color:var(--accent);background:#eaf3fc}
+.pend-att .pend-file:hover{border-color:#9bb8d6;background:#f4f8fc}
+.pend-att[data-state="fail"] .pend-file{border-color:#c9774f}
+.pend-att[data-state="fail"] .pend-file .fc-sub{color:#b4570f}
 .spk:hover,.spk.on{border-color:#8fb6de;background:linear-gradient(#fbfdff,#d6e8fa);color:var(--title-fg)}
 .tool.mic.rec{border-color:#d9302b;background:linear-gradient(#fff3f2,#f6c9c6);color:#c0211c}
 .voice-install{border-top-color:var(--line)}
