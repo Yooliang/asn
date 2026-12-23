@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import * as groups from '../../ui/lib/rooms/groups.mjs'
 import { createGroupFlow } from '../../ui/lib/rooms/group-flow.mjs'
 import { mountComponent } from '../helpers/render.mjs'
+import fs from 'node:fs'
 
 let GroupSheet
 {
@@ -10,10 +11,11 @@ let GroupSheet
   try { ({ GroupSheet } = await import('../../ui/lib/rooms/group-sheet.mjs')) } finally { warm.unmount() }
 }
 
+const ME = 'x:11111111-1111-1111-1111-111111111111'
 const REF = 'x:22222222-2222-2222-2222-222222222222'
 const OTHER = 'x:33333333-3333-3333-3333-333333333333'
 const humans = [
-  { key: '~u:me', label: '牧陽', member_kind: 'human', role: 'owner', mine: true },
+  { key: ME, label: '牧陽', member_kind: 'human', role: 'owner', mine: true },
   { key: REF, label: '案主', member_kind: 'human', role: 'member' },
   { key: OTHER, label: '同事', member_kind: 'human', role: 'member' },
 ]
@@ -42,7 +44,9 @@ test('#4407 只有主持人看得到別人那列的「移出」：自己、主�
   const t = setup()
   t.flow.openManage('g1')
   assert.deepEqual(t.flow.state.members.filter(m => t.flow.canRemove(m)).map(m => m.label), ['案主', '同事'])
-  assert.equal(t.flow.canRemove(row(t.flow, '~u:me')), false)
+  assert.equal(t.flow.canRemove(row(t.flow, ME)), false, '自己那列也帶對外代號，照樣沒有移出')
+  assert.equal(t.flow.canRemove({ ...row(t.flow, REF), host: true }), false, '主持人那列沒有移出')
+  assert.equal(t.flow.canRemove({ ...row(t.flow, REF), mine: true }), false, '自己那列沒有移出')
   const guest = setup({ host: false })
   guest.flow.openManage('g1')
   assert.equal(guest.flow.state.members.some(m => guest.flow.canRemove(m)), false)
@@ -99,11 +103,17 @@ test('#4407 畫面：別人那列有危險色「移出」，按了在那一列�
     const caseRow = rows().find(li => li.querySelector('.gs-name')?.textContent === '案主')
     assert.match(caseRow.querySelector('button').className, /danger/)
     await m.trigger(caseRow.querySelector('button'), 'click')
-    const next = rows()[rows().indexOf(caseRow) + 1]
+    let next = rows()[rows().indexOf(caseRow) + 1]
     assert.ok(next.querySelector('.asn-confirm'), '確認出現在那一列正下方')
     assert.equal(next.querySelector('.asn-confirm-text').textContent.trim(), groups.MEMBER_REMOVE_TEXT.confirm('案主'))
-    const [no, yes] = next.querySelectorAll('.asn-confirm button')
+    const [no] = next.querySelectorAll('.asn-confirm button')
     assert.equal(no.textContent.trim(), '先不要')
+    await m.trigger(no, 'click')
+    assert.equal(m.document.body.querySelector('.asn-confirm'), null, '按先不要確認框收起')
+    assert.equal(t.calls.length, 0, '按先不要不打後台')
+    await m.trigger(caseRow.querySelector('button'), 'click')
+    next = rows()[rows().indexOf(caseRow) + 1]
+    const yes = next.querySelectorAll('.asn-confirm button')[1]
     await m.trigger(yes, 'click')
     assert.deepEqual(t.calls.map(([, a]) => a.action), ['group_member_remove'])
   } finally { m.unmount() }
@@ -124,4 +134,11 @@ test('#4407 畫面：網頁上「移出」變灰，底下一行寫「請在手�
       assert.match(why.className, /asn-why/)
     }
   } finally { m.unmount() }
+})
+
+test('#4407 真的頁面建立群組流程時把「是不是網頁」傳進去，網頁上的移出才會變灰', () => {
+  const src = fs.readFileSync(new URL('../../ui/pages/list/chat-open.mjs', import.meta.url), 'utf8')
+  const call = src.slice(src.indexOf('export const groupFlow = createGroupFlow({'), src.indexOf('})', src.indexOf('export const groupFlow = createGroupFlow({')))
+  assert.match(call, /\n  web: isWeb,\n/)
+  assert.match(src, /^import \{[^}]*\bisWeb\b[^}]*\} from '\.\.\/\.\.\/shells\/current-shell\.mjs'$/m)
 })
