@@ -6,6 +6,7 @@
   "list-set-devices-aero",
   "list-set-accounts-aero",
   "list-set-advanced-aero",
+  "list-set-collab-aero",
   "list-set-look-aero",
   "list-set-notify-aero",
   "list-set-notices-aero",
@@ -17,6 +18,7 @@
   "m-set-devices-aero",
   "m-set-accounts-aero",
   "m-set-advanced-aero",
+  "m-set-collab-aero",
   "m-set-look-aero",
   "m-set-notify-aero",
   "m-set-notices-aero",
@@ -2877,6 +2879,267 @@
     "launch-recheck"
    ],
    "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "collab",
+   "kind": "button",
+   "label": "補卡",
+   "nth": 1,
+   "input": "按一下",
+   "reveals": [
+    "radio|詢問卡#1",
+    "radio|執行卡#1",
+    "number|張數 張#1",
+    "button|取消#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "collab",
+   "via": "button|補卡#1",
+   "kind": "button",
+   "label": "取消",
+   "nth": 1,
+   "input": "按一下",
+   "reveals": [
+    "button|補卡#2"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "collab",
+   "via": "button|補卡#1",
+   "kind": "number",
+   "label": "張數 張",
+   "nth": 1,
+   "input": "輸入 4",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "collab",
+   "via": "button|補卡#1",
+   "kind": "radio",
+   "label": "執行卡",
+   "nth": 1,
+   "input": "點選",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "collab",
+   "via": "button|補卡#1",
+   "kind": "radio",
+   "label": "詢問卡",
+   "nth": 1,
+   "input": "點選",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "collab",
+   "kind": "button",
+   "label": "補卡",
+   "nth": 2,
+   "input": "按一下",
+   "reveals": [
+    "radio|詢問卡#1",
+    "radio|執行卡#1",
+    "number|張數 張#1",
+    "button|取消#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "collab",
+   "via": "button|補卡#2",
+   "kind": "button",
+   "label": "取消",
+   "nth": 1,
+   "input": "按一下",
+   "reveals": [
+    "button|補卡#2"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "collab",
+   "via": "button|補卡#2",
+   "kind": "number",
+   "label": "張數 張",
+   "nth": 1,
+   "input": "輸入 11",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "collab",
+   "via": "button|補卡#2",
+   "kind": "radio",
+   "label": "執行卡",
+   "nth": 1,
+   "input": "點選",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "collab",
+   "via": "button|補卡#2",
+   "kind": "radio",
+   "label": "詢問卡",
+   "nth": 1,
+   "input": "點選",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "collab",
+   "kind": "number",
+   "label": "執行卡 張",
+   "nth": 1,
+   "input": "輸入 4",
+   "reveals": [
+    "button|存檔#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "collab",
+   "via": "number|執行卡 張#1",
+   "kind": "button",
+   "label": "存檔",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [
+    {
+     "cmd": "relay_group",
+     "args": {
+      "action": "group_card_default_set",
+      "body": {
+       "ask": 10,
+       "exec": 4
+      }
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "collab",
+   "kind": "number",
+   "label": "詢問卡 張",
+   "nth": 1,
+   "input": "輸入 11",
+   "reveals": [
+    "button|存檔#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "collab",
+   "via": "number|詢問卡 張#1",
+   "kind": "button",
+   "label": "存檔",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [
+    {
+     "cmd": "relay_group",
+     "args": {
+      "action": "group_card_default_set",
+      "body": {
+       "ask": 11,
+       "exec": 3
+      }
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "collab",
+   "kind": "text",
+   "label": "找人補卡（還沒用完的也可以）",
+   "nth": 1,
+   "input": "輸入「測試值」",
+   "calls": [
+    {
+     "cmd": "relay_group",
+     "args": {
+      "action": "group_card_find",
+      "body": {
+       "q": "測試值"
+      }
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -9736,6 +9999,280 @@
    "storage": [],
    "dialog": null,
    "platformOnly": "phone"
+  },
+  {
+   "platform": "phone",
+   "cat": "collab",
+   "kind": "button",
+   "label": "補卡",
+   "nth": 1,
+   "input": "按一下",
+   "reveals": [
+    "radio|詢問卡#1",
+    "radio|執行卡#1",
+    "number|張數 張#1",
+    "button|取消#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "collab",
+   "via": "button|補卡#1",
+   "kind": "button",
+   "label": "取消",
+   "nth": 1,
+   "input": "按一下",
+   "reveals": [
+    "button|補卡#2"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "collab",
+   "via": "button|補卡#1",
+   "kind": "number",
+   "label": "張數 張",
+   "nth": 1,
+   "input": "輸入 4",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "collab",
+   "via": "button|補卡#1",
+   "kind": "radio",
+   "label": "執行卡",
+   "nth": 1,
+   "input": "點選",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "collab",
+   "via": "button|補卡#1",
+   "kind": "radio",
+   "label": "詢問卡",
+   "nth": 1,
+   "input": "點選",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "collab",
+   "kind": "button",
+   "label": "補卡",
+   "nth": 2,
+   "input": "按一下",
+   "reveals": [
+    "radio|詢問卡#1",
+    "radio|執行卡#1",
+    "number|張數 張#1",
+    "button|取消#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "collab",
+   "via": "button|補卡#2",
+   "kind": "button",
+   "label": "取消",
+   "nth": 1,
+   "input": "按一下",
+   "reveals": [
+    "button|補卡#2"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "collab",
+   "via": "button|補卡#2",
+   "kind": "number",
+   "label": "張數 張",
+   "nth": 1,
+   "input": "輸入 11",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "collab",
+   "via": "button|補卡#2",
+   "kind": "radio",
+   "label": "執行卡",
+   "nth": 1,
+   "input": "點選",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "collab",
+   "via": "button|補卡#2",
+   "kind": "radio",
+   "label": "詢問卡",
+   "nth": 1,
+   "input": "點選",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "collab",
+   "kind": "button",
+   "label": "返回",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": "phone"
+  },
+  {
+   "platform": "phone",
+   "cat": "collab",
+   "kind": "number",
+   "label": "執行卡 張",
+   "nth": 1,
+   "input": "輸入 4",
+   "reveals": [
+    "button|存檔#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "collab",
+   "via": "number|執行卡 張#1",
+   "kind": "button",
+   "label": "存檔",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [
+    {
+     "cmd": "relay_group",
+     "args": {
+      "action": "group_card_default_set",
+      "body": {
+       "ask": 10,
+       "exec": 4
+      }
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "collab",
+   "kind": "number",
+   "label": "詢問卡 張",
+   "nth": 1,
+   "input": "輸入 11",
+   "reveals": [
+    "button|存檔#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "collab",
+   "via": "number|詢問卡 張#1",
+   "kind": "button",
+   "label": "存檔",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [
+    {
+     "cmd": "relay_group",
+     "args": {
+      "action": "group_card_default_set",
+      "body": {
+       "ask": 11,
+       "exec": 3
+      }
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "collab",
+   "kind": "text",
+   "label": "找人補卡（還沒用完的也可以）",
+   "nth": 1,
+   "input": "輸入「測試值」",
+   "calls": [
+    {
+     "cmd": "relay_group",
+     "args": {
+      "action": "group_card_find",
+      "body": {
+       "q": "測試值"
+      }
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
   },
   {
    "platform": "phone",

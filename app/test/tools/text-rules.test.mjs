@@ -11,7 +11,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { evaluate } from '../text-rules/engine.mjs'
+import { evaluate, evaluateTable } from '../text-rules/engine.mjs'
+import { SOURCES, readTable } from '../../../ci/gen-i18n-catalog.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const RULES_DIR = path.join(HERE, '../text-rules', 'rules')
@@ -60,3 +61,26 @@ for (const [target, rules] of table) {
     if (failures.length) assert.fail(`${target}：${failures.length}／${rules.length} 條規則不成立\n  ${failures.join('\n  ')}`)
   })
 }
+
+test('#6706_文字規則_不准出現類也掃繁中字串表每個值_zhPrefix只掃指定鍵開頭', () => {
+  const file = SOURCES['zh-Hant']
+  const zhTable = readTable(fs.readFileSync(path.join(ROOT, ...file.split('/')), 'utf8'), file)
+  assert.ok(Object.keys(zhTable).length > 0, '繁中字串表讀起來是空的')
+  const failures = []
+  let negative = 0
+  for (const [target, rules] of table) {
+    for (const r of rules) {
+      if (r.op !== 'notMatch' && r.op !== 'hasNot') continue
+      negative++
+      for (const hit of evaluateTable(r, zhTable)) failures.push(`${target} ${describeRule(r)}\n      → ${file} ${hit.key}：${hit.reason}`)
+    }
+  }
+  assert.ok(negative > 0, '沒有不准出現類的規則可掃字串表')
+  if (failures.length) assert.fail(`繁中字串表：${failures.length} 處被不准出現類的規則擋下\n  ${failures.join('\n  ')}`)
+  assert.deepEqual(evaluateTable({ op: 'hasNot', pat: '畫面內容不會離開這台電腦' }, { 'x.y': '畫面內容不會離開這台電腦' }).map(h => h.key), ['x.y'])
+  assert.deepEqual(evaluateTable({ op: 'notMatch', pat: /不會離開/ }, { 'x.y': '畫面內容不會離開這台電腦' }).map(h => h.key), ['x.y'])
+  assert.deepEqual(evaluateTable({ op: 'hasNot', pat: '不會離開', zhPrefix: 'chat.' }, { 'chat.y': '沒事', 'x.y': '不會離開' }), [])
+  assert.deepEqual(evaluateTable({ op: 'hasNot', pat: '不會離開', zhPrefix: 'chat.' }, { 'chat.y': '不會離開' }).map(h => h.key), ['chat.y'])
+  assert.equal(evaluateTable({ op: 'hasNot', pat: '不會離開', zhPrefix: 'nope.' }, { 'x.y': '沒事' }).length, 1)
+  assert.equal(evaluateTable({ op: 'has', pat: '沒事' }, { 'x.y': '沒事' }).length, 1)
+})
