@@ -7,6 +7,10 @@ import { groupErrorText } from './groups.mjs'
 import { offlineNames } from './group-offline.mjs'
 import { makeRoomApi } from '../core/tauri.mjs'
 import { tableRecordRow } from '../notice/notify-sinks.mjs'
+import { nextCardRequest } from './card-submit.mjs'
+
+const CARD_GONE = /\b(already_decided|expired|not_found|ai_left)\b/
+const CARD_STALE = /\bcard_empty\b/
 
 export function unmatchedNote(r) {
   const names = (Array.isArray(r?.unmatched) ? r.unmatched : []).map(n => (typeof n === 'string' ? n.trim() : '')).filter(Boolean)
@@ -92,7 +96,8 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
       const r = await api.read({ room: id, agent: ident.agent || null, since, limit: first ? ROOM_FIRST_LOAD : 200, mark: seen })
       const mine = (room.mine ?? []).map(m => m?.member)
       st.logs[id] = applyWakes(applyReads(mergeRoomLog(log, roomLog(r?.messages, mine, room.members, { photos })), r?.reads), r?.wakes, offlineKeysOf(room))
-      lastReceiptsAt[id] = now()   // 一般讀取也帶回已讀，背景補查的間隔從這裡重算
+      lastReceiptsAt[id] = now()
+      st.cardAsks[id] = Array.isArray(r?.my_card_requests) ? r.my_card_requests : []
       if (seen) for (const m of room.mine ?? []) if (m.member === ident.key) m.unread = 0
       st.note = ''
       return true
@@ -207,5 +212,36 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     } catch (e) { st.note = groupErrorText(e); await loadCards(id); return false } finally { st.deciding = false }
   }
 
-  return { st, raw, rows, rowOf, identityOf, refresh, read, loadBack, loadCards, open, view, post, postAttachment, decide }
+  Object.assign(st, { cardAsks: {}, cardSkip: {}, cardErr: {}, cardBusy: {} })
+  const cardAskOf = id => nextCardRequest(st.cardAsks[id], new Set(Object.keys(st.cardSkip)), now())
+  function cardViewOf(id) {
+    const request = cardAskOf(id)
+    if (!request) return null
+    const err = st.cardErr[request.id]
+    return { request, busy: st.cardBusy[request.id] === true, error: err?.text ?? '', gone: err?.gone === true }
+  }
+  function skipCard(id, reqId) {
+    if (typeof reqId === 'string' && reqId) st.cardSkip[reqId] = true
+  }
+  async function cardSubmit(id, reqId, submit) {
+    if (typeof reqId !== 'string' || !reqId || st.cardBusy[reqId]) return false
+    st.cardBusy[reqId] = true
+    delete st.cardErr[reqId]
+    try {
+      await groupApi.cardSubmit(id, reqId, submit === true)
+    } catch (e) {
+      const raw = String(e?.message ?? e)
+      st.cardErr[reqId] = { text: groupErrorText(e), gone: CARD_GONE.test(raw) }
+      delete st.cardBusy[reqId]
+      console.warn('[ASN]', '執行卡的決定沒送成功，原文見同一時間 invoke 失敗那一行')
+      if (CARD_STALE.test(raw)) await read(id, { force: true })
+      return false
+    }
+    delete st.cardBusy[reqId]
+    st.cardSkip[reqId] = true
+    await read(id, { force: true })
+    return true
+  }
+
+  return { st, raw, rows, rowOf, identityOf, refresh, read, loadBack, loadCards, open, view, post, postAttachment, decide, cardAskOf, cardViewOf, skipCard, cardSubmit }
 }
