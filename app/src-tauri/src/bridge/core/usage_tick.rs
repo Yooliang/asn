@@ -69,10 +69,35 @@ pub(crate) fn usage_send_due(generation: u64, sent_generation: u64, now: u64, se
     generation != sent_generation || now.saturating_sub(sent_at) >= USAGE_SEND_EVERY_MS
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Patrol {
+    Yes,
+    NoTotalsSource,
+}
+
+struct UsageVendor {
+    engine: &'static str,
+    patrol: Patrol,
+    handoff: bool,
+}
+
+const USAGE_VENDORS: &[UsageVendor] = &[
+    UsageVendor { engine: "claude", patrol: Patrol::Yes, handoff: true },
+    UsageVendor { engine: "codex", patrol: Patrol::Yes, handoff: false },
+    UsageVendor { engine: "pi", patrol: Patrol::Yes, handoff: false },
+    UsageVendor { engine: "acp", patrol: Patrol::NoTotalsSource, handoff: false },
+    UsageVendor { engine: "aegis", patrol: Patrol::NoTotalsSource, handoff: false },
+    UsageVendor { engine: "agy", patrol: Patrol::NoTotalsSource, handoff: false },
+];
+
+fn patrolled_vendor(w: &roster::Window) -> Option<&'static UsageVendor> {
+    USAGE_VENDORS.iter().find(|v| v.engine == w.engine && v.patrol == Patrol::Yes)
+}
+
 pub(crate) fn usage_targets(windows: &[roster::Window]) -> Vec<crate::bridge::usage_totals::Target> {
     windows
         .iter()
-        .filter(|w| matches!(w.engine.as_str(), "claude" | "codex" | "pi"))
+        .filter(|w| patrolled_vendor(w).is_some())
         .filter_map(|w| {
             let sid = w.session_id.clone().filter(|s| roster::valid_sid(s))?;
             Some((w.partner_id.clone()?, sid.clone(), crate::bridge::compact::count_of(&sid)))
@@ -81,7 +106,7 @@ pub(crate) fn usage_targets(windows: &[roster::Window]) -> Vec<crate::bridge::us
 }
 
 fn no_handoff_sids(windows: &[roster::Window]) -> Vec<String> {
-    windows.iter().filter(|w| matches!(w.engine.as_str(), "codex" | "pi")).filter_map(|w| w.session_id.clone()).collect()
+    windows.iter().filter(|w| patrolled_vendor(w).is_some_and(|v| !v.handoff)).filter_map(|w| w.session_id.clone()).collect()
 }
 
 fn split_codex(rows: Vec<serde_json::Value>, codex: &[String]) -> (Vec<serde_json::Value>, Vec<serde_json::Value>) {
@@ -126,6 +151,30 @@ mod tests {
         assert_eq!(out[1], serde_json::json!(7));
         assert_eq!(out[2]["session_id"], serde_json::json!(codex));
         assert!(out[2].get("compact_limit").is_none(), "自動交接只管 Claude，Codex 列不帶次數");
+    }
+
+    #[test]
+    fn _6363_逐列跑廠牌表_要巡的才有目標_沒有自動交接的不帶次數() {
+        for v in USAGE_VENDORS {
+            let mut w = win("甲", Some("sess-row"), Some("p_0123456789abcdef0123"));
+            w.engine = v.engine.into();
+            let targets: Vec<String> = usage_targets(std::slice::from_ref(&w)).into_iter().map(|t| t.1).collect();
+            if v.patrol != Patrol::Yes {
+                assert!(targets.is_empty(), "{} 沒有累積來源，不巡", v.engine);
+                continue;
+            }
+            assert_eq!(targets, vec!["sess-row".to_string()], "{} 要巡", v.engine);
+            let (rows, other) = split_codex(vec![row("sess-row")], &no_handoff_sids(&[w]));
+            let mut out = with_compact_limit(rows, Some(4));
+            out.extend(other);
+            assert_eq!(out.len(), 1, "{} 的用量列照樣送出", v.engine);
+            assert_eq!(out[0].get("compact_limit").is_some(), v.handoff, "{} 帶不帶自動交接次數要照表", v.engine);
+        }
+        for engine in ["acp", "aegis"] {
+            let mut w = win("乙", Some("sess-row"), Some("p_0123456789abcdef0123"));
+            w.engine = engine.into();
+            assert!(usage_targets(&[w]).is_empty(), "{engine} 視窗不巡");
+        }
     }
 
     #[test]
