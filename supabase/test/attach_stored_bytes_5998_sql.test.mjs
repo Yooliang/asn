@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { SUPABASE_STUBS, migrationFiles, readMigration, runnable } from '../tools/schema-lib.mjs'
 
 closeAtEnd()
-const F = '20261222600000_attach_commit_stored_bytes.sql'
+const F = '20261223620000_attach_commit_stored_bytes.sql'
 const mig = readMigration(F)
 const down = readMigration(`../rollback/${F.replace('.sql', '_down.sql')}`)
 const files = migrationFiles()
