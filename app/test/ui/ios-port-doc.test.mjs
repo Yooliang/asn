@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { RUST_EVENTS, shellEventNames } from '../../ui/lib/core/rust-events.mjs'
+import { PROVIDERS } from '../../ui/lib/account/login.mjs'
 import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../..')
@@ -146,6 +147,25 @@ test('#6385 文件寫的推播現況和後台一致：註冊與挑選只認 andr
     const value = fcm.match(new RegExp(`export const ${k} = "([^"]+)"`))?.[1]
     assert.ok(value && text.includes(value), `${k} 的值和文件對不上`)
   }
+})
+
+const REVIEW_TOPICS = ['遠端控制電腦', '帳號刪除', '第三方登入與 Apple 登入', 'App 內賣數位訂閱', '主要內容是網頁畫面', 'App 隱私標示', '使用者之間的內容']
+
+test('#6392 上架審查每個題目各有一段，每段有條文連結、查詢日期、現況、判斷與要補什麼', () => {
+  const text = section('四、上架審查')
+  assert.deepEqual(docTable(['題目', '條文', '現況']).map(r => r[0]), REVIEW_TOPICS)
+  REVIEW_TOPICS.forEach((topic, i) => {
+    const part = text.split(/^### /m).find(p => p.startsWith(`4.${i + 1} ${topic}\n`))
+    assert.ok(part, `沒有「${topic}」這一段`)
+    assert.match(part, /^- \*\*官方條文：\*\* .*\]\[review\]/m, `${topic} 沒有官方條文連結`)
+    assert.match(part, /^- \*\*查詢日期：\*\* \d{4}-\d{2}-\d{2}$/m, `${topic} 沒有查詢日期`)
+    for (const label of ['ASN 現況', '符不符合', '要補什麼']) assert.match(part, new RegExp(`^- \\*\\*${label}：\\*\\* \\S`, 'm'), `${topic} 沒有寫「${label}」`)
+  })
+})
+
+test('#6392 文件寫的登入現況和 PROVIDERS 一致：多了一種登入就要重看 4.8', () => {
+  assert.deepEqual(PROVIDERS.map(p => p.name), ['Google', 'GitHub'])
+  assert.match(section('四、上架審查'), /登入只有 Google 與 GitHub/)
 })
 
 test('文件寫的檔案真的存在', () => {
