@@ -422,9 +422,14 @@ export function isNoRecord(detail) {
   const d = String(detail ?? '').replace(/\s+/g, ' ').trim()
   return d === NO_RECORD_TEXT || d === NO_RECORD_CODE
 }
-// 電腦端回報的原因：只留中文說明；'expired'（後台逾時）與看不懂的英文都換成固定句
+const OLD_CLAUDE_PAGE = Object.freeze([
+  ['這台電腦的啟動設定裡沒有可用的 Claude', '這台電腦還沒有可用的 Claude'],
+  ['→ 啟動設定 加上 Claude 再按一次', '→ 進階設定 → Claude 確認安裝與登入狀態，再按一次'],
+  ['→ 啟動設定 確認 Claude 的位置', '→ 進階設定 → Claude 確認安裝狀態'],
+])
+export const modernClaudePage = text => OLD_CLAUDE_PAGE.reduce((t, [from, to]) => t.replaceAll(from, to), String(text ?? ''))
 function reasonText(detail) {
-  const d = String(detail ?? '').replace(/\s+/g, ' ').trim()
+  const d = modernClaudePage(String(detail ?? '').replace(/\s+/g, ' ').trim())
   if (!d) return '沒有說明原因'
   if (d === 'expired') return STALE_TEXT
   return hasCjk(d) ? d.slice(0, 200) : '電腦端回報失敗'
