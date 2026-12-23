@@ -28,15 +28,16 @@ test('#5657 makeRawReferencesSheet 共用工廠：單變體不拆註解、別的
   assert.equal(referencesMobilePage('pages/list/list.html', '<link rel="stylesheet" media="not all" disabled href="../../themes/base/other%2ecss">'), false)
 })
 
-test('#5657 已遷兩支 spacing 守門走共用工廠建立 references、本地定義不再存在', () => {
+test('#5657 已遷三支 spacing 守門走共用工廠建立 references、本地定義不再存在', () => {
   const migrated = [
     ['token-spacing-mobile-page-2105', "const referencesMobilePage = makeRawReferencesSheet(decodeRefs, decodePct, 'mobile-page.css', 'themes/base/mobile-page.css')", 'referencesMobilePage'],
     ['token-spacing-account-card-2105', "const referencesAccountCard = makeRawReferencesSheet(decodeRefs, decodePct, 'account-card.css', 'parts/account-card.css')", 'referencesAccountCard'],
+    ['token-spacing-line-2105', "const referencesLine = makeRawReferencesSheet(decodeRefs, decodePct, 'line.css', 'themes/line/line.css')", 'referencesLine'],
   ]
-  assert.equal(migrated.length, 2)
+  assert.equal(migrated.length, 3)
   assert.equal(new Set(migrated.map(([name]) => name)).size, migrated.length)
   const users = fs.readdirSync(here).filter(name => /^token-spacing-.*-2105\.test\.mjs$/.test(name) && fs.readFileSync(path.join(here, name), 'utf8').includes('makeRawReferencesSheet')).map(name => name.replace(/\.test\.mjs$/, '')).sort()
-  assert.deepEqual(users, migrated.map(([name]) => name).sort(), '用共用工廠的 spacing 守門恰為登記兩支，新增遷移要同步登記')
+  assert.deepEqual(users, migrated.map(([name]) => name).sort(), '用共用工廠的 spacing 守門恰為登記三支，新增遷移要同步登記')
   for (const [name, creation, fn] of migrated) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = splitLines(source)
