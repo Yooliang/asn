@@ -119,7 +119,11 @@ test('#5998 遠端控制與權限框：進階設定 Claude 與安全性頁兩處
     const pick = m => m.emitted('act').filter(([op]) => op === 'launch-remote-control' || op === 'bridge-perm-phone')
     assert.deepEqual(pick(adv), [['launch-remote-control', false], ['bridge-perm-phone', false]])
     assert.deepEqual(pick(sec), pick(adv))
-    assert.ok(textOf(adv).includes(SECURITY_TEXT.remoteControlNote) && textOf(adv).includes(SECURITY_TEXT.permPhoneNote), '進階設定原位的說明照舊')
+    assert.ok(!textOf(adv).includes(SECURITY_TEXT.remoteControlNote) && !textOf(adv).includes(SECURITY_TEXT.permPhoneNote), '長說明收進說明鈕（#6337）')
+    for (const label of [SECURITY_TEXT.permPhone, SECURITY_TEXT.remoteControl]) {
+      await adv.trigger(adv.findAll('button.asn-help').find(b => b.getAttribute('aria-label') === label + '說明'), 'click')
+    }
+    assert.ok(textOf(adv).includes(SECURITY_TEXT.remoteControlNote) && textOf(adv).includes(SECURITY_TEXT.permPhoneNote), '點說明鈕看得到講全的說明（#2439）')
   } finally { adv.unmount(); sec.unmount() }
 })
 
