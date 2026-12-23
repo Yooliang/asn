@@ -205,10 +205,9 @@ export function defaultCwdAllowFromCli() {
 export const launchMsg = ref('')
 export async function saveLaunchPrefs() {
   if (!launchSetupApi) return
-  const prefs = launchPrefsToSave(launchPrefs)   // 上限只寫設定頁改過的 maxPerHourSet；開新夥伴、記最近的資料夾都不寫上限
-  try { await launchSetupApi.launchPrefsSet(prefs); launchMsg.value = '' } catch (e) { console.info('[ASN] launch prefs', e.message); launchMsg.value = `啟動設定沒有存成功：${plainMessage(e)}` }
+  const prefs = launchPrefsToSave(launchPrefs)
+  try { await launchSetupApi.launchPrefsSet(prefs); launchMsg.value = '' } catch (e) { console.info('[ASN] launch prefs', e.message); launchMsg.value = `安全性沒有存成功：${plainMessage(e)}` }
 }
-// 工作資料夾清單（#1548 ③）：加入、移除都由後端驗證（存在、是資料夾、不重複、不超過上限），這裡只顯示結果；不再提供自由打字
 export const cwdReason = rawMessage
 export async function addLaunchCwd() {
   launchCwdMsg.value = ''

@@ -169,3 +169,5 @@ export const fontValueOk = d => {
 export const cssUnescaped = css => cssEscapeDecode(maskCommentsAndStrings(css))
 export const inUiScan = f => !f.startsWith('vendor/')
 export const fontInjects = text => /setProperty\(\s*['"`](?:--(?:fs|sp)-[1-5]|font-size)['"`]|registerProperty\(\s*\{[^}]*name\s*:\s*['"`]--(?:fs|sp)-[1-5]['"`]|\.style\.fontSize\s*=|insertRule\([^;]*(?:--(?:fs|sp)-[1-5]\s*:|font-size\s*:)|cssText\s*=[^;]*(?:--(?:fs|sp)-[1-5]\s*:|font-size\s*:)/i.test(cssUnescape(decodeHtmlRefs(text.replace(/['"`]\s*\+\s*['"`]/g, ''))))
+export const aliasDefs = (css, name) => [...cssUnescape(maskCommentsAndStrings(css)).matchAll(new RegExp('(?:^|[;{}])[ \\t\\n\\r\\f]*(' + name + '(?![\\w-]))[ \\t\\n\\r\\f]*:([^;}]+)', 'g'))].map(m => m[2].trim())
+export const aliasProperty = css => /@property(?:[ \t\n\r\f]|\/\*[\s\S]*?\*\/)+--asn-fs(?:-s)?(?![\w-])/i.test(cssUnescape(maskCommentsAndStrings(css)))
