@@ -286,3 +286,22 @@ test('_2702_守門掃描範圍_真實檔案掃到的行數不是只有第一個 
     if (firstCut >= 0 && firstCut < all / 2) assert.ok(scanned > firstCut + 20 || scanned >= all * 0.3, `${f}: 掃 ${scanned}／${all} 行，第一個 cfg(test) 在 ${firstCut + 1}（最後一個在 ${lastMod + 1}）`)
   }
 })
+
+export function sweepSourceProblems(files, readOne) {
+  if (!Array.isArray(files) || files.length === 0) return ['掃描清單是空的']
+  const problems = []
+  for (const f of files) {
+    let src
+    try { src = readOne(f) } catch (e) { problems.push(`${f} 讀不到（${e.code || e.message}）`); continue }
+    if (typeof src !== 'string' || src.trim() === '') problems.push(`${f} 是空的或只有空白`)
+  }
+  return problems
+}
+test('#6708_全域守門_UI_FILES與RS_FILES每支都存在且不是空的_清單空了也紅', () => {
+  assert.deepEqual(sweepSourceProblems(UI_FILES, f => read(f)), [])
+  assert.deepEqual(sweepSourceProblems(RS_FILES, f => read(`src-tauri/src/${f}`)), [])
+  assert.deepEqual(Object.keys(UI_ALLOW).filter(f => !UI_FILES.includes(f)), [])
+  assert.deepEqual(Object.keys(RS_ALLOW).filter(f => !RS_FILES.includes(f)), [])
+  assert.deepEqual(sweepSourceProblems([], () => 'x'), ['掃描清單是空的'])
+  assert.deepEqual(sweepSourceProblems(['a.mjs', 'b.mjs', 'c.mjs'], f => { if (f === 'a.mjs') throw Object.assign(new Error('gone'), { code: 'ENOENT' }); return f === 'b.mjs' ? ' \n' : 'const x = 1' }), ['a.mjs 讀不到（ENOENT）', 'b.mjs 是空的或只有空白'])
+})
