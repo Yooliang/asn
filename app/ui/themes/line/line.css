@@ -175,6 +175,7 @@
 :root[data-skin="line"] .buddy .dp.xs,:root[data-skin="line"] .room-btn .dp.xs{width:48px;height:48px}
 :root[data-skin="line"] .buddy .dp.xs>span,:root[data-skin="line"] .room-btn .dp.xs>span{font-size:18px}
 :root[data-skin="line"] .buddy .dp.xs::before,:root[data-skin="line"] .room-btn .dp.xs::before{width:14px;height:14px}
+:root[data-skin="line"] .room-av-wrap::after{transform:translate(5px,-5px)}
 :root[data-skin="line"] .b-nick{font-size:15px;font-weight:600;color:var(--fg)}
 :root[data-skin="line"] .buddy.offline .b-nick{color:var(--muted)}
 :root[data-skin="line"] .b-psm{font-size:13px;color:var(--muted)}
@@ -207,7 +208,7 @@
 :root[data-skin="line"] .set-sel:disabled{opacity:.55;cursor:default}
 
 :root[data-skin="line"] .list-pane{position:relative;box-sizing:border-box;padding-left:60px}
-:root[data-skin="line"] .shell.merged > .list-pane{width:clamp(300px,calc(100vw - 220px),360px)}
+:root[data-skin="line"] .shell.merged > .list-pane{width:var(--list-pane-w,300px)}
 :root[data-skin="line"] .shell.merged.only-list > .list-pane{width:auto}
 :root[data-skin="line"] .top-tabs{position:absolute;z-index:4;left:0;top:0;bottom:0;width:60px;box-sizing:border-box;flex-direction:column;align-items:center;gap:6px;padding:14px 0;border:0;background:#2b2f38}
 :root[data-skin="line"] .ttab{position:relative;flex:none;display:grid;place-items:center;width:44px;height:44px;padding:0;border-radius:12px;background:transparent;color:#9aa3b2}

@@ -19,13 +19,14 @@ globalThis.__TAURI__ = {
 }
 const { ROSTER_TEXT } = await import('../../ui/lib/account/account-roster.mjs')
 const { SettingsPanel } = await import('../../ui/lib/settings/settings-panel.mjs')
+const { authApi } = await import('../../ui/lib/core/tauri.mjs')
 const { AsnProfilePanel } = await import('../../ui/parts/profile-panel.mjs')
 const { AsnOtherAccountAuto } = await import('../../ui/parts/other-account-auto.mjs')
 
 const settle = async m => { for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
 const ACCT = { list: [], current: null, busy: false, msg: '', allowSwitch: true }
-const mountDesk = catKey => mountComponent(SettingsPanel, { st: { devices: [], accounts: ACCT, myAccounts: null, avBusy: false, voice: { cfg: {} } }, catKey, meAv: '' })
-const mountNarrow = catKey => mountComponent(SettingsPanel, { st: { devices: [], accounts: ACCT, myAccounts: null, avBusy: false, voice: { cfg: {} } }, catKey, meAv: '', layout: 'stack' })
+const mountDesk = catKey => mountComponent(SettingsPanel, { st: { devices: [], accounts: ACCT, myAccounts: null, avBusy: false, voice: { cfg: {} } }, catKey, meAv: '', profileApi: authApi })
+const mountNarrow = catKey => mountComponent(SettingsPanel, { st: { devices: [], accounts: ACCT, myAccounts: null, avBusy: false, voice: { cfg: {} } }, catKey, meAv: '', layout: 'stack', profileApi: authApi })
 const reset = (over = {}) => { calls.length = 0; Object.assign(server, { signedIn: true, value: true, statusFail: '' }, over) }
 const boxOf = m => m.find(`button[role="switch"][aria-label="${OTHER_ACCOUNT_AUTO_LABEL}"]`)
 const has = (m, sel) => m.find(sel) !== null
@@ -51,7 +52,7 @@ test('#2915 電腦「個人」頁完全沒有這個開關，也不再去讀它',
   const m = mountDesk('me')
   try {
     await settle(m)
-    assert.equal(has(m, '.login-set'), true, '前提：走到個人頁')
+    assert.equal(has(m, '.m-card-av'), true, '前提：走到個人頁')
     assert.equal(boxOf(m) !== null, false, '個人頁沒有這個開關')
     assert.ok(!m.container.textContent.includes(OTHER_ACCOUNT_AUTO_LABEL))
     assert.ok(!m.container.textContent.includes(OTHER_ACCOUNT_AUTO_NOTE))
@@ -100,7 +101,7 @@ test('#2915 手機：開關照後台、存不成寫原因，按了把新值交�
     const box = m.find('.m-card.m-form button[role="switch"]')
     assert.ok(box !== null)
     assert.equal(box.getAttribute('aria-checked'), 'true')
-    assert.equal(box.textContent.trim(), OTHER_ACCOUNT_AUTO_LABEL)
+    assert.equal(m.find('.m-card.m-form .asn-row-label').textContent.trim(), OTHER_ACCOUNT_AUTO_LABEL)
     assert.equal(m.find('small.m-fine').textContent, OTHER_ACCOUNT_AUTO_NOTE)
     assert.equal(m.find('p.asn-status.k-fail').textContent, '這項設定沒有存成，請稍後再試')
     await m.trigger(box, 'click')

@@ -1,9 +1,6 @@
-// 手機版與電腦版「管理夥伴視窗」（手機對話頁右上角「⋯」選單、電腦版名單右鍵：詳情、改名、切換模型、關閉視窗、換班接手、喚醒）的純邏輯。
-// 視窗在那台電腦上，手機只下指令（後台 relay 的 partner_op／partner_ops，要本人簽章；設計見 docs/design/PARTNER-OPS.md）。
-// node 與瀏覽器都能跑，不碰 DOM、不碰 Tauri。給人看的文字純繁體中文，不顯示節點代號與夥伴 ID。
 import { NAME_RE, NAME_RULE_ERR } from '../mobile/mobile-launch.mjs'
 import { isProcessEntry, isRelayRoom } from '../roster/roster.mjs'
-import { closedReasonOf } from './partner-launch-ui.mjs'
+import { closedReasonOf, modernPageNames } from './partner-launch-ui.mjs'
 import { TERM_STATE_TEXT } from '../term/term-entry.mjs'
 import { DETAIL_TEXT } from './partner-status.mjs'
 import { sameAsCurrentName } from '../partner-id.mjs'
@@ -13,9 +10,9 @@ import { displayDeviceName } from '../device/device-known.mjs'
 
 export const OPS = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'remove']
 export const ONLINE_OPS = ['info', 'rename', 'model', 'close', 'handover']
-export const ACP_OPS = ['info', 'rename', 'model', 'close', 'restart', 'handover', 'remove']
-export const ACP_STOPPED_OPS = ['info', 'restart', 'remove']
-export const OP_LABEL = { info: '詳情', rename: '改名', model: '切換模型', close: '關閉視窗', handover: '換班接手', resume: '喚醒', restart: '重開', remove: '移除' }
+export const ACP_OPS = ['info', 'rename', 'model', 'close', 'restart', 'handover']
+export const ACP_STOPPED_OPS = ['info', 'restart']
+export const OP_LABEL = { info: '詳情', rename: '改名', model: '切換模型', close: '關閉視窗', handover: '換班接手', resume: '喚醒', restart: '重開' }
 export const NOTE_MAX = 1000
 export const OP_PROGRESS_TEXT = Object.freeze({
   retry: '重試',
@@ -31,9 +28,9 @@ export const QUEUE_GIVE_UP_MS = 15 * 60 * 1000
 export const HANDOVER_GIVE_UP_MS = 3 * 60 * 60 * 1000 + 10 * 60 * 1000
 
 export const CLOSED_REASONS = Object.freeze({
-  noConsent: '到那台的 設定 → 視窗與系統匣，勾「允許我的其他設備替這台開新夥伴」',
+  noConsent: '到那台的 設定 → 安全性，勾「允許我的其他設備替這台開新夥伴」',
   noProfile: '那台還找不到 Claude，裝好後約一分鐘會自動更新',
-  noCwd: '到那台的 設定 → 啟動設定，在「可以開新夥伴的資料夾」加上資料夾',
+  noCwd: '到那台的 設定 → 安全性，在「可以開新夥伴的資料夾」加上資料夾',
   headlessNoConsent: '到那台執行 asn-bridge remote on',
   headlessNoCwd: '到那台進要用的資料夾執行一次 claude 並按信任，約一分鐘後會自動更新',
   inboxMode: '收件匣模式不提供遠端管理，請改用 asn-bridge run',
@@ -44,7 +41,7 @@ export const REASON = {
   unknown: '還沒查到這台電腦的設定，請稍後再試',
   checking: '查詢中，請稍候…',
   offline: '這台電腦或這個視窗不在線',
-  closed: '這台電腦沒有開放遠端管理（要到電腦的 設定 → 視窗與系統匣，勾「允許我的其他設備替這台開新夥伴」）',
+  closed: '這台電腦沒有開放遠端管理（要到電腦的 設定 → 安全性，勾「允許我的其他設備替這台開新夥伴」）',
   deviceOffline: '電腦現在不在線，叫不醒（要讓電腦的 ASN 開著）',
   notClaude: '這位夥伴用的引擎還不能喚醒',
   unsupported: '電腦端或 ASN 服務還不支援，請先更新',
@@ -52,9 +49,7 @@ export const REASON = {
   otherEngine: '這位夥伴用的引擎尚未實機驗證，暫不開放從這裡管理視窗',
   alreadyOnline: '這個視窗在線上，不需要喚醒',
   restartOnlyAcp: '「重開」只用在 ASN 內建通道的工作者；一般視窗請用「換班接手」',
-  removeOnlyAcp: '「移除」只用在 ASN 內建通道的工作者；一般視窗請用「關閉視窗」，不用的夥伴可以封存',
 }
-// 背景工作者（ACP）用不到的項目的說明
 const ACP_WHY = {
   resume: '這個夥伴由 ASN 內建通道執行，不需要喚醒；要重新啟動請用「重開」',
 }
@@ -65,9 +60,7 @@ const PI_WHY = {
   info: '這是 pi 視窗，詳情還沒開放',
   handover: '這是 pi 視窗，換班接手還沒開放',
   restart: REASON.restartOnlyAcp,
-  remove: REASON.removeOnlyAcp,
 }
-// pi 的模型代號：`模型` 或 `提供者/模型`。後台的模型欄位只收英數與 . _ [ ] -（1～60 字），所以送出時把「提供者/模型」寫成「提供者[模型]」，電腦端再還原
 const PI_PART_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,49}$/
 export function parsePiModel(input) {
   const parts = String(input ?? '').trim().split('/')
@@ -106,7 +99,6 @@ export function piModelChoices(models, current = '') {
 export const PI_MODEL_PICK_ERR = '請從清單選一個模型'
 export const PI_MODEL_REMOTE_NOTE = '查不到這台的模型清單（要在這台的設定打開「允許我的其他設備替這台開新夥伴」才會有），請照 pi 裡的名稱輸入'
 export const PI_MODEL_HINT = '請輸入模型，例如 claude-sonnet-5 或 anthropic/claude-sonnet-5（只能用英數與 . _ -，合起來最多 60 字）'
-export const ACP_CLOSE_LABEL = '關閉'
 export const ACP_NEWCONV_LABEL = '開新對話'
 export const STALE_TEXT = 'ASN 版本可能太舊，或沒有在跑'
 export const POLL_FAIL_TEXT = '暫時查不到進度'
@@ -197,11 +189,7 @@ export function isManageable(friend, ctx = {}) {
   return e === 'claude' || e === 'acp' || e === 'pi'
 }
 
-// 選單項目 { key, label, ok, reason }：項目固定。任何 AI 夥伴（Claude 視窗、背景工作者、雲端代理、其他引擎、在線或離線）都給同一套、同一個順序（MENU_KEYS）；
-// 用不到的項目不隱藏，一律 ok:false，reason 寫明這一項為什麼不能用（逐案不同，只寫程式真的判斷得出的條件）。不是 AI 夥伴（人、手機、收發室）回空陣列。
-// 可用時的條件與原本完全相同：Claude 視窗在線＝詳情、改名、切換模型、關閉視窗、換班接手；Claude 視窗離線＝喚醒；背景工作者＝詳情、重開、換班接手。
-// ctx：{ machines（節點→設定）, loaded, signedIn, friends, asn, nonWindowNodes, supported（後台有沒有 partner_op；false＝舊後台）, phone（手機的選單才帶 true；剛開不久那句依它取字，#2735） }
-export const MENU_KEYS = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'remove']
+export const MENU_KEYS = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'restart']
 export function menuItems(friend, ctx = {}) {
   if (!isAiPartner(friend, ctx)) return []
   const engine = partnerEngine(friend)
@@ -209,7 +197,7 @@ export function menuItems(friend, ctx = {}) {
   return MENU_KEYS.map(key => {
     const reason = itemReason(key, friend, engine, offline, ctx)
     const adopt = key === 'handover' && isAdoptable(friend)
-    const label = adopt ? (isSelfPullable(friend) ? SELF_PULL_LABEL : ADOPT_LABEL) : key === 'close' && engine === 'acp' ? ACP_CLOSE_LABEL : key === 'handover' && engine === 'acp' ? ACP_NEWCONV_LABEL : OP_LABEL[key]
+    const label = adopt ? (isSelfPullable(friend) ? SELF_PULL_LABEL : ADOPT_LABEL) : key === 'handover' && engine === 'acp' ? ACP_NEWCONV_LABEL : OP_LABEL[key]
     return { key, label, ok: !reason, reason }
   })
 }
@@ -235,7 +223,6 @@ function itemReason(key, friend, engine, offline, ctx) {
   }
   if (key === 'resume') return offline ? resumeReason(friend, ctx) : REASON.alreadyOnline
   if (key === 'restart') return REASON.restartOnlyAcp
-  if (key === 'remove') return REASON.removeOnlyAcp
   if (offline) return `這個視窗已離線，要先喚醒才能「${label}」`
   return gateReason(key, friend, ctx) || unpairedReason(key, friend, ctx)
 }
@@ -265,9 +252,8 @@ function gateReason(key, friend, ctx) {
 
 export const isInboxMachine = machine => typeof machine?.launch_closed_reason === 'string' && machine.launch_closed_reason.trim() === CLOSED_REASONS.inboxMode
 
-/** 那台沒開放遠端管理時的說明：認得的原因句照用；別的文字加前綴；沒帶（舊電腦）就是泛用說法 */
 export function closedWhy(machine) {
-  const r = typeof machine?.launch_closed_reason === 'string' ? machine.launch_closed_reason.trim() : ''
+  const r = typeof machine?.launch_closed_reason === 'string' ? modernPageNames(machine.launch_closed_reason.trim()) : ''
   if (!r) return REASON.closed
   if (Object.values(CLOSED_REASONS).includes(r)) return r
   return closedReasonOf(machine, REASON.closed)
@@ -480,8 +466,6 @@ function progressOf(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {
         return v
       }
       if (op === 'close' && row.result?.kind === 'acp') { v.text = '已關閉，名單上顯示「已停止」，按「重開」可恢復'; v.log = ['關閉內建通道工作者：只結束這次執行的程序，設定檔沒改；按「重開」或重啟 ASN 後會恢復'] }
-      if (op === 'remove') { v.text = '已移除，工作資料夾的檔案留著'; v.log = ['移除內建通道工作者：程序已結束，也從夥伴記錄刪掉；工作資料夾的檔案留著'] }
-      // #3081：這次切成功但電腦沒能記下來（原因它自己寫了 log）；只認明確的 false，舊版與 pi 的回報沒有這個欄位
       if (op === 'model' && row.result?.saved === false) v.text = '已切換模型，但重開 ASN 後會回到原本的模型。'
       if (op === 'handover') { const l = handoverLog(row.result); if (l.length) v.log = l }
       return v

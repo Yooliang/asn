@@ -113,7 +113,8 @@ test('實跑：AI 互相點名到第 8 輪都叫醒，舊的上限設定（設�
 })
 
 test('還原驗證：少了這份 migration（或套回復檔）就回到每小時 20 則、叫醒輪數上限', { skip }, async () => {
-  for (const opts of [{ upTo: MIG }, { extra: fs.readFileSync(DOWN, 'utf8') }]) {
+  const cardDown = fs.readFileSync(new URL('../rollback/20261222600000_card_wake_limit_down.sql', import.meta.url), 'utf8')
+  for (const opts of [{ upTo: MIG }, { extra: cardDown + '\n' + fs.readFileSync(DOWN, 'utf8') }]) {
     const out = await thirtyPosts(await boot(opts))
     assert.equal(out[20].error, 'rate_limited', JSON.stringify(opts))
     const { res, notices } = await relay(await boot(opts))

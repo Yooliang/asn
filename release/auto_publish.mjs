@@ -16,7 +16,7 @@ import { isMainScript } from '../build/lib/root.mjs'
 import { spawnSync } from 'node:child_process'
 import { startViaWmi } from './auto_publish_start.mjs'
 import { releasePrRound } from './release_pr_launch.mjs'
-import { backendRound } from './backend_launch.mjs'
+import { backendRound, sidesOf } from './backend_launch.mjs'
 import { autoReleaseRound } from './release_auto.mjs'
 import { releaseOnce } from './release_round.mjs'
 import { checkTagRefs, spawnAncestorProbe, notOnRefsDetail, baseRefOfTag } from './release_line.mjs'
@@ -26,7 +26,7 @@ export { atomicWrite, parseLock, acquireLock, releaseLock, ALERT_FILE, alertPath
 import { decide, applyResult, seed, acknowledge, compareVersions, validateState } from './auto_publish_core.mjs'
 import { makeAsnCli, asnCliFail, parsePostFailedMarker } from './asn_cli.mjs'
 import { enqueuePending } from './post_pending.mjs'
-import { POST_FAILED_FIXED, PENDING_WRITE_FAILED_FIXED, SEND_TIMEOUT_MS, READ_TIMEOUT_MS } from './post_pending_rules.mjs'
+import { POST_FAILED_FIXED, PENDING_WRITE_FAILED_FIXED, SEND_TIMEOUT_MS, READ_TIMEOUT_MS, BACKEND_KIND, BACKEND_PLATFORM } from './post_pending_rules.mjs'
 import { runPostPending } from './post_pending_cmd.mjs'
 import { sweepAfterIdle, realReadPlatforms, FAILED_CAUSE as PLATFORMS_FAILED } from './auto_publish_platforms.mjs'
 import { SITE_UPDATE } from './github_release.mjs'
@@ -201,6 +201,17 @@ function enqueueOrAlert(opts, deps, alerts, input, ref) {
   alerts.raiseAppend('post-failed', 'post-failed', POST_FAILED_FIXED, null)
   alerts.raise('pending-write-failed', 'pending-write-failed', PENDING_WRITE_FAILED_FIXED, ref)
   return r
+}
+
+export function backendTick(opts, deps, more = {}) {
+  const alerts = makeAlerts(opts, deps)
+  const keep = (commit, labels) => {
+    const version = sidesOf(labels)
+    const ref = version ? `${BACKEND_PLATFORM}@${version}` : null
+    alerts.raiseAppend('post-failed', 'post-failed', POST_FAILED_FIXED, ref)
+    enqueueOrAlert(opts, deps, alerts, { kind: BACKEND_KIND, platform: BACKEND_PLATFORM, version, commit }, ref)
+  }
+  backendRound(opts, deps, makePost(opts, deps, alerts), { ...more, keep })
 }
 
 export function makePost(opts, deps, alerts, getRef = () => null) {
@@ -652,7 +663,7 @@ export async function runDaemon(opts, deps, { proc = process, rounds = Infinity,
   for (let i = 0; i < rounds; i++) {
     if (!opts.once) writeHeartbeat(opts, deps)
     try { await runOnce(opts, deps) } catch (e) { deps.log(`這一輪發生例外：${e.stack || e.message}`) }
-    if (opts.releasePr) backendRound(opts, deps, makePost(opts, deps, makeAlerts(opts, deps)))
+    if (opts.releasePr) backendTick(opts, deps)
     if (opts.releasePr) releasePrRound(opts, deps, makePost(opts, deps, makeAlerts(opts, deps)))
     if (opts.autoRelease) autoReleaseRound(opts, deps, makePost(opts, deps, makeAlerts(opts, deps)), { run: releaseOnce })
     if (opts.once) break
