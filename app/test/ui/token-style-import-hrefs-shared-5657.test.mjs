@@ -37,6 +37,10 @@ test('#5657 styleImportHrefs 共用出口：註解、script 與 CSS 註解內的
   assert.deepEqual(styleImportHrefs('<!x><style>@import "d.css"</style>'), ['d.css'], '已閉合的假註解之後的真 style 要挑得到')
   assert.deepEqual(styleImportHrefs('<div title="<style>"></div><style>@import "d.css"</style>'), ['d.css'], '屬性值裡的假 style 不算，後面的真 style 要挑得到')
   assert.deepEqual(styleImportHrefs('<div a=x"><style>@import "d.css"</style><p title="z">x"<span>'), ['d.css'], '未加引號屬性值裡的引號是普通字元、標籤在 > 結束，後面的真 style 要挑得到')
+  assert.deepEqual(styleImportHrefs('<div/title="<style>@import \'x.css\'</style>">'), [], '標籤名後游離 / 後的屬性值裡假 style 不挑')
+  assert.deepEqual(styleImportHrefs('<div / title="<style>@import \'x.css\'</style>">'), [], '屬性間游離 / 後的屬性值裡假 style 不挑')
+  assert.deepEqual(styleImportHrefs('<div a/b="<style>@import \'x.css\'</style>">'), [], '屬性名後游離 / 後的屬性值裡假 style 不挑')
+  assert.deepEqual(styleImportHrefs('<div =title="<style>@import \'x.css\'</style>">'), [], '= 開頭屬性名的屬性值裡假 style 不挑')
 })
 
 test('#5657 styleImportHrefs 已遷十二支守門走共用出口、本地定義不再存在', () => {
