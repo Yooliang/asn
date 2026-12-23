@@ -18,8 +18,8 @@ test('#5657 makeFontValueOk 共用工廠：核心只准 var(--fs-1..4) 與尺度
   assert.equal(withExtra({ value: 'initial' }), false)
 })
 
-test('#5657 makeFontValueOk 已遷十六支 font 守門走共用工廠、本地判定不再存在', () => {
-  for (const name of ['token-font-aero-2105', 'token-font-mobile-page-2105', 'token-font-launch-stage-2105', 'token-font-modern-2105', 'token-font-account-card-2105', 'token-font-ask-box-2105', 'token-font-chat-media-2105', 'token-font-parts-2105', 'token-font-line-2105', 'token-font-mobile-css-2105', 'token-font-relogin-drawer-2105', 'token-font-shared-look-2105', 'token-font-skin-common-2105', 'token-font-style-base-2105', 'token-font-style-settings-2105', 'token-font-style-shell-2105']) {
+test('#5657 makeFontValueOk 已遷十八支 font 守門走共用工廠、本地判定不再存在', () => {
+  for (const name of ['token-font-aero-2105', 'token-font-mobile-page-2105', 'token-font-launch-stage-2105', 'token-font-modern-2105', 'token-font-account-card-2105', 'token-font-ask-box-2105', 'token-font-chat-media-2105', 'token-font-parts-2105', 'token-font-line-2105', 'token-font-mobile-css-2105', 'token-font-relogin-drawer-2105', 'token-font-shared-look-2105', 'token-font-skin-common-2105', 'token-font-style-base-2105', 'token-font-style-settings-2105', 'token-font-style-shell-2105', 'token-font-update-panel-2105', 'token-font-voice-screen-2105']) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = splitLines(source)
     const importLine = lines.find(line => /^import \{[^}]*\bmakeFontValueOk\b[^}]*\} from '\.\.\/helpers\/token-font-scan-2105\.mjs'$/.test(line))
