@@ -57,7 +57,7 @@ import {
   tabFriend, ui, win
 } from './core-roster.mjs'
 import {
-  cliStatus, cliTools, launchPending, launchPrefs, listSeen, refreshCliTools, remoteLaunchers, remoteMachines,
+  cliStatus, cliTools, launchPending, listSeen, refreshCliTools, remoteLaunchers, remoteMachines,
   stateLog
 } from './launch-state.mjs'
 import {
@@ -80,7 +80,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       skin: skin.value, frame: frame.value, mode: ui.mode, dpMode: ui.dpMode, toolbar: ui.toolbar, bubble: ui.bubble, tabDim: dims.tabDim, groupDim: dims.groupDim, groupPicked: dims.groupPicked === true, sortBy: dims.sortBy,
       notify: notifyPrefs.value, voiceEnabled: caps.shellVoice || ttsVoices.value.enabled, ttsAuto: (caps.shellVoice ? phoneVoice.cfg() : voiceCfg).tts_auto, sttLang: (caps.shellVoice ? phoneVoice.cfg() : voiceCfg).stt_lang,
       closeTo: closeTo.value, trayOk: trayOk.value, autostartSupported: autostart.supported, autostartOn: autostart.on,
-      maxPerHour: launchPrefs.maxPerHour, cwdCount: launchPrefs.cwdAllow.length, autoCheck: autoCheck.value, version: info.version, reloadOnly: reloadOnly(caps),
+      autoCheck: autoCheck.value, version: info.version, reloadOnly: reloadOnly(caps),
       updateText: playUpdateSummary(playView.value), vibrateMsg: normalizePrefs(phonePrefs.value).vibrateMsg, vibrateNudge: normalizePrefs(phonePrefs.value).vibrateNudge,
     }, { narrow: isNarrow({ mode: ui.mode, width: win.width }), mobile: isPhone })
     const view = computed(() => (ui.tabs.length ? 'chat' : 'home'))
@@ -89,7 +89,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const sideLocked = computed(() => sideAutoFolded({ mode: ui.mode, width: win.width, collapsed: ui.collapsed }))
     const toggleDp = () => { if (sideLocked.value) return; ui.collapsed = toggleCollapsed(ui.collapsed) }
     const backToList = () => narrowBack.back()
-    if (caps.perfTrace) perf.install({ core, narrowBack }, { perfLog: phoneShell?.perfLog })
+    if (caps.perfTrace) perf.install({ core, narrowBack }, { perfLog: phoneShell?.perfLog, context: () => paneOnly.value === 'chat' ? '對話頁' : `${paneOnly.value === 'list' ? '名單頁' : '寬版'}（${TOP_TABS.find(t => t.key === topOf(tab.value))?.label ?? '其他'}分頁）` })
     const fourthViewing = computed(() => narrowFourthSt.viewing && paneOnly.value === 'list')
     const fourthLabel = computed(() => (paneOnly.value === '' ? null : narrowFourthLabel(narrowFourthSt.fourth, narrowSetSt)))
     const fourthHead = computed(() => narrowPageHead(narrowFourthSt.fourth?.page, { devices: deviceTree.value, hiddenTag: DEVICE_TEXT.hiddenTag }))
@@ -133,7 +133,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     narrowBack.useTabs({ top: () => topOf(tab.value), goHome: () => goTop('partners'), others: narrowSheetGate })
     watch(() => [paneOnly.value, topOf(tab.value)], narrowBack.syncTab, { immediate: true })
     const fourthTick = setInterval(() => narrowFourth.check(), FOURTH_CHECK_MS)
-    const fourthVisible = () => { if (document.visibilityState === 'visible') narrowFourth.check() }
+    const fourthVisible = () => { if (document.visibilityState === 'visible') { perf.foreground(); narrowFourth.check() } }
     document.addEventListener('visibilitychange', fourthVisible)
     onBeforeUnmount(() => { clearInterval(fourthTick); document.removeEventListener('visibilitychange', fourthVisible) })
     watch(() => noticeLastAt(friends.value), (at, before) => { if (isNewNotice(before, at)) narrowFourth.noticeArrived() })

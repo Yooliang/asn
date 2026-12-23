@@ -553,7 +553,7 @@ jobs:
       - site-draft
     if: vars.ASN_CI_PUBLISH == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     environment: site-record
     permissions:
       contents: read
@@ -573,6 +573,13 @@ jobs:
         with:
           name: asn-site-draft
           path: draft-in
+
+      - name: 等官網 latest.json 換成這一版
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          node release/wait_site_latest.mjs --version "${TAG#v}"
 
       - name: 寫官網版本紀錄（金鑰只在這一步的 env）
         env:

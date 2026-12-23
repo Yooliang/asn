@@ -253,7 +253,7 @@ export function statusOfError(e: string): number {
     case "rate_limited": return 429;
     case "forbidden": case "not_member": case "unknown_agent": case "view_only": return 403;
     case "not_found": return 404;
-    case "id_taken": case "version_conflict": case "no_host": case "card_empty": return 409;
+    case "id_taken": case "version_conflict": case "no_host": case "card_empty": case "already_requested": return 409;
     default: return 400;
   }
 }
@@ -281,10 +281,10 @@ export async function postMessage(
   const mem = await call(deps, "asn_relay_room_members", who3);
   if (isReply(mem)) return mem;
   const mentions = parseMentions(body, mem.data.members ?? []);
-  // 回覆某則訊息（#225）：有有效的序號才走回覆版（它會自動 @ 原作者並記下引用）；沒有就照舊，舊用戶端與還沒套 migration 的後台都不受影響
+  const cardDefaults = { p_ask_default: ASK_CARDS_DEFAULT, p_exec_default: EXEC_CARDS_DEFAULT };
   const res = replyTo
-    ? await call(deps, "asn_relay_room_post_reply", { ...who3, p_body: body, p_mentions: mentions, p_reply_to_seq: replyTo })
-    : await call(deps, "asn_relay_room_post", { ...who3, p_body: body, p_mentions: mentions });
+    ? await call(deps, "asn_relay_room_post_reply", { ...who3, p_body: body, p_mentions: mentions, p_reply_to_seq: replyTo, ...cardDefaults })
+    : await call(deps, "asn_relay_room_post", { ...who3, p_body: body, p_mentions: mentions, ...cardDefaults });
   if (isReply(res)) return res;
   if (deps.beforeRing) await deps.beforeRing(res.data.seq);
   await Promise.all((res.data.bell_topics ?? []).map((t: string) => deps.ring(t, { kind: "room" })));
@@ -354,6 +354,20 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
     if (isReply(r)) return r;
     if (r.data.free === true) return { status: 200, body: { free: true } };
     return { status: 200, body: { remaining: r.data.remaining, ...(r.data.repeat === true ? { repeat: true } : {}) } };
+  }
+  if (action === "room_card_request") {
+    const partner = params.partner_id;
+    if (typeof partner !== "string" || !PARTNER_ID_RE.test(partner)) return err(400, "bad_partner_id");
+    const summary = typeof params.summary === "string" ? params.summary : "";
+    const seq = typeof params.seq === "string" && /^[0-9]{1,15}$/.test(params.seq) ? Number(params.seq) : params.seq;
+    if (typeof seq !== "number" || !Number.isSafeInteger(seq) || seq < 1 || summary.trim().length < 1 || [...summary.trim()].length > 500 || /\p{Cc}/u.test(summary.trim())) return err(400, "bad_request");
+    const r = await call(deps, "asn_relay_room_card_request", {
+      p_node: me.id, p_partner_id: partner, p_room: room, p_seq: seq, p_summary: summary, p_exec_default: EXEC_CARDS_DEFAULT,
+    });
+    if (isReply(r)) return r;
+    if (r.data.free === true) return { status: 200, body: { free: true } };
+    await Promise.all((r.data.bell_topics ?? []).map((t: string) => deps.ring(t)));
+    return { status: 200, body: { id: r.data.id, short: r.data.short, status: r.data.status, seq: r.data.seq, exec: r.data.exec } };
   }
   if (action === "room_confirm_status") {
     if (!agent) return err(400, "bad_agent");
@@ -437,6 +451,7 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
       ...(Array.isArray(r.data.reads) ? { reads: r.data.reads } : {}),
       ...(Array.isArray(r.data.wakes) ? { wakes: r.data.wakes } : {}),
       ...(Array.isArray(r.data.my_cards) ? { my_cards: r.data.my_cards.map((c: Record<string, unknown>) => withCardDefaults(c, "ask", "exec")) } : {}),
+      ...(Array.isArray(r.data.my_card_requests) ? { my_card_requests: r.data.my_card_requests.map((q: Record<string, unknown>) => withCardDefaults(q, "ask", "exec")) } : {}),
     } };
   }
   if (action === "room_post") {
