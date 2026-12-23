@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { AsnLookPanel, AsnSkinPicker, lookItems } from '../../ui/parts/look-panel.mjs'
+import { AsnLookPanel, AsnSkinPicker, LOOK_HELP, lookItems } from '../../ui/parts/look-panel.mjs'
+import { NO_DIM, TAB_DIMS } from '../../ui/lib/roster/dims.mjs'
 import { LOOK_CUSTOM, MOBILE_FIXED_LOOK } from '../../ui/lib/settings/look-info.mjs'
 import { LOOK_HIDDEN_BY_SKIN, LOOK_OPTIONS } from '../../ui/lib/settings/settings-cats.mjs'
 import { SKINS, SKIN_LABEL } from '../../ui/lib/settings/skin.mjs'
@@ -69,7 +70,7 @@ test('電腦十項（外觀加九個選單）、手機有外觀與名單三項�
   try {
     const opts = label => [...m.find(`.asn-segmented[aria-label="${label}"]`).querySelectorAll('.asn-seg')].map(o => o.textContent)
     assert.deepEqual(opts('視窗外框'), ['自訂（Aero 風）', 'Windows 原生'])
-    assert.deepEqual(opts('分頁依'), ['狀態', '廠商', '設備', '不分'])
+    assert.deepEqual(opts('分頁依'), ['狀態', '廠商', '設備', '不分頁'])
     assert.deepEqual(opts('分組依'), ['狀態', '廠商', '設備', '不分組'])
     assert.equal(m.find('.asn-segmented[aria-label="分組依"] .asn-seg[data-value="engine"]').disabled, true, '分頁依已用的那個（engine）不能按')
     assert.equal(m.find('.asn-segmented[aria-label="視窗外框"] .asn-seg[aria-checked="true"]').dataset.value, 'custom')
@@ -242,4 +243,9 @@ test('手機「對話底部顯示用量列」整列可點：點文字與圖示�
     await m.trigger(m.find('.asn-look-usage-ic'), 'click')
     assert.deepEqual(m.emitted('usage-bar'), [[false], [false]], '點圖示也要切換一次，不雙重送')
   } finally { m.unmount() }
+})
+
+test('#5947 分頁依的說明字引用的選項名，要和選單上真的那一顆同名', () => {
+  const noTab = TAB_DIMS.find(d => d.key === NO_DIM).label
+  assert.ok(LOOK_HELP.tabDim.includes('選「' + noTab + '」'), '說明字要寫「' + noTab + '」')
 })

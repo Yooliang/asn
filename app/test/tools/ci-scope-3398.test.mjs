@@ -74,6 +74,7 @@ const PREVIEW_TABLE = [
   ['畫面', ['app/ui/pages/list/list.html'], true],
   ['冒煙零件', ['app/test/smoke/lib/cdp-lib.mjs'], true],
   ['prep 與相依清單', ['release/prep.mjs', 'app/package-lock.json'], true],
+  ['更新記錄：預覽站的更新頁讀它（#5866）', ['app/CHANGELOG.md'], true],
   ['建置共用檔', ['build/lib/vendor-files.mjs'], true],
   ['後端網址設定檔的原始檔：prep 會產進畫面（#4380）', ['shared/backend-config.mjs'], true],
   ['打包入口', ['build/dicebear-entry.mjs'], true],

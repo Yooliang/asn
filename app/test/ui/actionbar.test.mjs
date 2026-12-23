@@ -58,7 +58,7 @@ test('兩種對話視窗都把功能列窄介面與本機節點傳給對話區�
 
 test('管理按鈕：可邀請的一對一一項，群組與其他沒有（群組的搬到「群組」按鈕，#539 之二）；群組不放通話與主控台', () => {
   assert.deepEqual(opsMenuItems({ room: true }), [])
-  assert.deepEqual(groupMenuItems({ room: true }).map(i => [i.key, i.label]), [['invite', '邀請別人加入'], ['addai', '加我的另一個 AI'], ['manage', '成員與設定']], '#539 收尾拿掉「輸入邀請碼加入」')
+  assert.deepEqual(groupMenuItems({ room: true }).map(i => [i.key, i.label]), [['invite', '邀請成員'], ['addai', '加我的另一個 AI'], ['manage', '成員與設定']], '#539 收尾拿掉「輸入邀請碼加入」')
   assert.deepEqual(groupMenuItems({ id: 'H/a', node: 'H', agent: 'a' }), [], '一對一沒有群組按鈕')
   assert.deepEqual(groupMenuItems(null), [])
   assert.equal(opsMenuItems(null).length, 0)

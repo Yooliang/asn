@@ -245,6 +245,10 @@ export default {
   'app/ui/lib/settings/profile-fields.mjs': [
     { op: 'match', pat: /api\.setAccountName/, why: '名字（帳號層）走後台 account_name，所有設備共用', from: 'ai-wake-limit.test.mjs:28', lf: true },
   ],
+  'app/ui/lib/settings/security.mjs': [
+    { op: 'match', pat: /框的內容和選項[^'<]*經過 ASN 的伺服器/, why: '設定：獨立開關，預設開；說明要講內容會經後台（#5998 字搬到安全性頁與進階設定共用的常數）', from: 'perm-ask.test.mjs:108', lf: true },
+    { op: 'match', pat: /export const loginOkShown = \(dev, known\) => Boolean\(dev && known\) && \(dev\.phone === true \|\| known\.loginOk === true\)/, why: '「允許替這台登入」：是手機、或已經開過（不論是不是手機）都要顯示，開過的一定取消得掉（#5998 設備頁與安全性頁共用這個判斷）', from: 'device-known.test.mjs:33' },
+  ],
   'app/ui/lib/settings/settings-cats.mjs': [
     { op: 'match', pat: /key: 'window', title: '視窗與系統匣'/, why: '結束原因的白話：告訴對方去哪裡打開，名稱要跟設定頁實際放勾選的那一區一致', from: 'remote-input-switch.test.mjs:42', lf: true },
   ],
@@ -261,7 +265,7 @@ export default {
     { op: 'match', pat: /接回原本的對話。權限和原本相同，收到信就會繼續工作，也會用到額度。/, why: '設定頁的說明也寫實際行為：收到信才工作，不寫重新開始工作', from: 'auto-resume.test.mjs:17' },
     { op: 'notMatch', pat: /重新開始工作/, why: '設定頁的說明也寫實際行為：收到信才工作，不寫重新開始工作', from: 'auto-resume.test.mjs:18' },
     { op: 'match', pat: /dv-set/, why: '接線守門：設定頁有這一塊、Rust 指令有註冊、前端不碰權杖', from: 'claude-accounts.test.mjs:164' },
-    { op: 'match', pat: /label="壓縮" @change="v => act\('bridge-compact', v\)"><\/asn-toggle><input class="set-input num" type="number" min="2" max="10"/, why: '設定頁：開關與次數放在「電腦重開後自動接回夥伴」之後、「夥伴共用同一個終端服務」之前，文字照設計稿', from: 'compact-handoff.test.mjs:114', lf: true },
+    { op: 'match', pat: /<input class="set-input num" type="number" min="2" max="10"[^\n]*aria-label="壓縮幾次" \/><span>次自動交接<\/span><\/span>\n\s*<asn-toggle [^\n]*aria-label="壓縮" @change="v => act\('bridge-compact', v\)"><\/asn-toggle>/, why: '設定頁：開關與次數同一列，次數在前、開關靠右（#6284 同提醒與聲音的列樣式）', from: 'compact-handoff.test.mjs:114', lf: true },
     { op: 'match', pat: /<span>次自動交接<\/span>/, why: '設定頁：開關與次數放在「電腦重開後自動接回夥伴」之後、「夥伴共用同一個終端服務」之前，文字照設計稿', from: 'compact-handoff.test.mjs:115', lf: true },
     { op: 'match', pat: /用量到 80% 時，如果這個 Claude 視窗已經壓縮過「數字減 1」次、5 小時與每週總額度又還沒用到上面填的百分比，就趕在下一次壓縮之前自動交給新視窗。例如填 2：壓縮過 1 次之後，用量再到 80% 就交接。額度用超過填的百分比、或讀不到額度，就只寄信提醒。關掉也只寄信提醒，不會自動交接。/, why: '設定頁：開關與次數放在「電腦重開後自動接回夥伴」之後、「夥伴共用同一個終端服務」之前，文字照設計稿', from: 'compact-handoff.test.mjs:116', lf: true },
     { op: 'match', pat: /@change="v => act\('bridge-compact', v\)"/, why: '設定頁：開關與次數放在「電腦重開後自動接回夥伴」之後、「夥伴共用同一個終端服務」之前，文字照設計稿', from: 'compact-handoff.test.mjs:118', lf: true },
@@ -315,7 +319,6 @@ export default {
     { op: 'match', pat: /<asn-peer-fingerprint v-if="phoneKnown"/, why: '電腦沒有確認鈕：指紋確認列只在 phoneKnown 有值時畫；窄版電腦看別台時指紋只是一行字（m-dv-fprow）（#4291 第 3 項）', from: 'peer-blocks.test.mjs:204', lf: true },
     { op: 'match', pat: /const phoneKnown = computed\(\(\) => \(props\.peerVerify && /, why: '電腦沒有確認鈕：phoneKnown 只在清單頁手機傳了 peerVerify 時才有值（#4291 第 3 項）', from: 'peer-blocks.test.mjs:204', lf: true },
     { op: 'match', pat: /@change="v => act\('bridge-perm-phone', v\)"/, why: '設定：獨立開關，預設開；說明要講內容會經後台', from: 'perm-ask.test.mjs:103', lf: true },
-    { op: 'match', pat: /框的內容和選項[^<]*經過 ASN 的伺服器/, why: '設定：獨立開關，預設開；說明要講內容會經後台', from: 'perm-ask.test.mjs:108', lf: true },
     { op: 'hasNot', pat: '畫面內容不會離開這台電腦', why: '設定：獨立開關，預設開；說明要講內容會經後台', from: 'perm-ask.test.mjs:109', msg: '舊說法已經不對', lf: true },
     { op: 'match', pat: /@pick-avatar="pickFile"/, why: '守門：名單頁點大頭貼走上傳流程、設定頁兩處共用同一個檔案輸入與流程', from: 'prefs.test.mjs:125' },
     { op: 'match', pat: /emit\('avatar-file', f\)/, why: '守門：名單頁點大頭貼走上傳流程、設定頁兩處共用同一個檔案輸入與流程', from: 'prefs.test.mjs:126' },

@@ -24,13 +24,13 @@ const pending = [pendingFriend({ node: 'H', device: '家用', name: 'Gemini-2', 
 
 const roster = (groupDim, groupOrder, { rooms = true, waiting = pending, unread = true } = {}) => {
   const shown = withArchivedGroup(injectPendingGroups(groupItems(friends, groupDim, { selfNode: 'H', groupOrder }), waiting), archived)
-  return placeGroups(withUnreadGroup(withRoomsGroup(shown, rooms ? [room] : []), unread ? rows : readAll, ''), groupOrder).map(g => g.key)
+  return placeGroups(withUnreadGroup(withRoomsGroup(shown, rooms ? [room] : []), unread ? rows : readAll, '', () => '', groupDim), groupOrder).map(g => g.key)
 }
 
 test('#3301 第三片：沒排過特殊組的舊存檔，名單先後跟現在一模一樣', () => {
   assert.deepEqual(roster('status', []), ['status:pending', 'unread', 'rooms', 'status:active', 'status:idle', 'status:offline', '__archived'])
   assert.deepEqual(roster('status', ['status:idle', 'status:active']), ['status:pending', 'unread', 'rooms', 'status:idle', 'status:active', 'status:offline', '__archived'])
-  assert.deepEqual(roster('device', [], { waiting: [] }), ['unread', 'rooms', 'device:H', 'device:W', '__archived'])
+  assert.deepEqual(roster('device', [], { waiting: [] }), ['rooms', 'device:H', 'device:W', '__archived'])
 })
 
 test('#3301 第三片：未讀、群組對話、已封存照存下的順序排，名單和設定頁的列同一個先後', () => {
@@ -48,28 +48,28 @@ test('#3301 第三片：待處理固定最前，不在組的先後裡，舊存�
 })
 
 test('#3301 第三片：分組依設備時「各設備」一起移，設備之間照原順序；不分組時「全部夥伴」可排', () => {
-  assert.deepEqual(groupOrderRows('device', [], { rooms: true }).map(r => r.label), ['未讀', '群組對話', '各設備', '已封存'])
+  assert.deepEqual(groupOrderRows('device', [], { rooms: true }).map(r => r.label), ['群組對話', '各設備', '已封存'])
   const up = moveGroupOrder('device', moveGroupOrder('device', [], 'device:*', -1, { rooms: true }), 'device:*', -1, { rooms: true })
-  assert.deepEqual(roster('device', up, { waiting: [] }), ['device:H', 'device:W', 'unread', 'rooms', '__archived'])
-  assert.deepEqual(groupOrderRows('none', []).map(r => r.label), ['未讀', '全部夥伴', '已封存'])
-  assert.deepEqual(roster('none', moveGroupOrder('none', [], 'none', -1), { rooms: false }), ['none', 'unread', '__archived'])
+  assert.deepEqual(roster('device', up, { waiting: [] }), ['device:H', 'device:W', 'rooms', '__archived'])
+  assert.deepEqual(groupOrderRows('none', []).map(r => r.label), ['全部夥伴', '已封存'])
+  assert.deepEqual(roster('none', moveGroupOrder('none', [], 'none', -1), { rooms: false }), ['none', '__archived'])
 })
 
 test('#3301 第三片：不在固定清單的廠商組跟在它前一組後面，不會跑到已封存後面', () => {
   const order = moveGroupOrder('engine', [], '__archived', -1)
-  assert.deepEqual(roster('engine', order, { waiting: [], rooms: false }), ['unread', 'engine:claude', 'engine:gemini', 'engine:codex', 'engine:aegis', '__archived'])
+  assert.deepEqual(roster('engine', order, { waiting: [], rooms: false }), ['engine:claude', 'engine:gemini', 'engine:codex', 'engine:aegis', '__archived'])
 })
 
 test('#3301 第三片：外觀頁窄版多一列群組對話，寬版沒有；分組依設備另寫設備之間照設備頁', () => {
   const values = { skin: 'aero', frame: 'custom', mode: 'merged', dpMode: 'right', toolbar: 'bottom', bubble: 'color', tabDim: 'status', groupDim: 'device', groupOrder: [] }
   const wide = mountComponent(AsnLookPanel, { items: lookItems(capsDesktop, true), skin: 'aero', layout: 'split', values })
   try {
-    assert.deepEqual(wide.findAll('.asn-look-order-row').map(r => r.querySelector('span').textContent), ['未讀', '各設備', '已封存'])
+    assert.deepEqual(wide.findAll('.asn-look-order-row').map(r => r.querySelector('span').textContent), ['各設備', '已封存'])
     assert.equal(wide.find('.asn-look-order .asn-note').textContent.trim(), LOOK_GROUP_ORDER_DEVICE)
   } finally { wide.unmount() }
   const narrow = mountComponent(AsnLookPanel, { items: lookItems(capsDesktop, true), skin: 'aero', layout: 'stack', values: { ...values, groupPicked: true } })
   try {
-    assert.deepEqual(narrow.findAll('.asn-look-order-row').map(r => r.querySelector('span').textContent), ['未讀', '群組對話', '各設備', '已封存'])
+    assert.deepEqual(narrow.findAll('.asn-look-order-row').map(r => r.querySelector('span').textContent), ['群組對話', '各設備', '已封存'])
   } finally { narrow.unmount() }
 })
 
@@ -85,18 +85,18 @@ test('#3301 第三片：別的分組依把已封存移到最上面，這頁沒�
   let order = []
   for (let i = 0; i < 9; i++) order = moveGroupOrder('engine', order, '__archived', -1)
   const listed = groupOrderRows('status', order, { rooms: true }).map(r => r.key)
-  assert.deepEqual(listed, ['__archived', 'unread', 'rooms', 'status:busy', 'status:active', 'status:idle', 'status:offline'])
+  assert.deepEqual(listed, ['unread', 'rooms', 'status:busy', 'status:active', 'status:idle', 'status:offline', '__archived'])
   const shown = roster('status', order, { unread: false })
-  assert.deepEqual(shown, ['status:pending', '__archived', 'rooms', 'status:active', 'status:idle', 'status:offline'])
-  assert.deepEqual(roster('device', order, { unread: false, waiting: [] }), ['__archived', 'rooms', 'device:H', 'device:W'])
-  assert.deepEqual(roster('status', order, { unread: false, rooms: false }), ['status:pending', '__archived', 'status:active', 'status:idle', 'status:offline'])
+  assert.deepEqual(shown, ['status:pending', 'rooms', 'status:active', 'status:idle', 'status:offline', '__archived'])
+  assert.deepEqual(roster('device', order, { unread: false, waiting: [] }), ['rooms', 'device:H', 'device:W', '__archived'])
+  assert.deepEqual(roster('status', order, { unread: false, rooms: false }), ['status:pending', 'status:active', 'status:idle', 'status:offline', '__archived'])
 })
 
 test('#3301 第三片：只排過狀態組的舊存檔，在分組依設備移已封存，狀態頁的未讀仍在最上面', () => {
   const old = ['status:pending', 'status:active', 'status:busy', 'status:idle', 'status:offline']
   const before = groupOrderRows('status', old).map(r => r.key)
   const moved = moveGroupOrder('device', old, '__archived', -1)
-  assert.deepEqual(groupOrderRows('device', moved).map(r => r.key), ['unread', '__archived', 'device:*'])
+  assert.deepEqual(groupOrderRows('device', moved).map(r => r.key), ['__archived', 'device:*'])
   assert.deepEqual(groupOrderRows('status', moved).map(r => r.key), before)
   assert.equal(before[0], 'unread')
 })

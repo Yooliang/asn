@@ -1,5 +1,6 @@
 import { startBrowserLogin, finishBrowserLogin } from '../account/browser-login.mjs'
 import { createCredentialStore, renewCredential, RENEW_MARGIN_MS } from '../account/browser-credential.mjs'
+import { emailOfToken } from './web-session.mjs'
 
 export const SIGNED_OUT_NOTICE = '已登出，請重新登入'
 export const NOTICE_KEY = 'asnWebLoginNotice'
@@ -15,6 +16,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
   let reason = ''
   const remember = why => { try { if (why) page.session.setItem(NOTICE_KEY, why); else page.session.removeItem(NOTICE_KEY) } catch (e) { log('[ASN]', `網頁登入說明存不進分頁暫存：${String(e?.message ?? e)}`) } }
   const recall = () => { try { return page.session.getItem(NOTICE_KEY) ?? '' } catch (e) { log('[ASN]', `網頁登入說明讀不到：${String(e?.message ?? e)}`); return '' } }
+  const emailNow = () => { try { return emailOfToken(session.token()) } catch (e) { log('[ASN]', `登入憑證裡讀不到帳號信箱：${String(e?.message ?? e)}`); return '' } }
   let failure = ''
   let timer = null
   const watchers = new Set()
@@ -71,7 +73,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
   }
   return {
     boot: () => (booting ??= bootOnce()),
-    status: () => ({ signed_in: session.signedIn(), reason, failure }),
+    status: () => ({ signed_in: session.signedIn(), email: emailNow(), reason, failure }),
     onChange(fn) { watchers.add(fn); return () => watchers.delete(fn) },
     async login(provider) {
       failure = ''

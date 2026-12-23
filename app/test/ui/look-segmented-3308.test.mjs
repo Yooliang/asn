@@ -165,9 +165,9 @@ test('主題卡有副標、選中的勾是右上角徽章、單選圓點看不�
   assert.match(sheet(), /\.asn-look-skin\.is-split input\{position:absolute;opacity:0/)
 })
 
-test('控制項緊接在固定寬的名稱欄後面，不推到列尾（#3308）', () => {
-  assert.match(sheet(), /\.asn-look-opt \.asn-segmented\{grid-column:2;grid-row:1;justify-self:start\}/)
-  assert.doesNotMatch(sheet(), /\.asn-look-opt \.asn-segmented\{margin-left:auto/)
+test('控制項在名稱欄右邊那一欄、靠列尾（#3308 原本緊接名稱欄，#6305 擁有者改成靠右）', () => {
+  assert.match(sheet(), /\.asn-look-opt \.asn-segmented\{grid-column:2;grid-row:1;justify-self:end\}/)
+  assert.doesNotMatch(sheet(), /\.asn-look-opt \.asn-segmented\{[^}]*justify-self:start/)
 })
 
 test('外觀頁的分段鈕用短字，常數的長字不動（#3308）', () => {
