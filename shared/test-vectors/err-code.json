@@ -1,5 +1,5 @@
 {
-  "_說明": "#6569：錯誤代碼的唯一格式。[領域:名稱] 放在句子最前面，要帶參數時 {json} 緊接在 ] 後面，再接給舊版與記錄看的句子。code 是代碼的規則，領域與名稱都准小寫英文、數字、底線，開頭要是英文；max 是領域加冒號加名稱最多幾個字。params 是 null 代表沒有參數。畫面（app/ui/lib/notice/plain-errors.mjs 的 splitCode，invoke 出口與 stripCode 都走它）照 code、params、text 比。要改格式先改這裡。",
+  "_說明": "#6569：錯誤代碼的唯一格式。[領域:名稱] 放在句子最前面，要帶參數時 {json} 緊接在 ] 後面，再接給舊版與記錄看的句子。code 是代碼的規則，領域與名稱都准小寫英文、數字、底線，開頭要是英文；max 是領域加冒號加名稱最多幾個字。params 是 null 代表沒有參數。畫面（app/ui/lib/notice/plain-errors.mjs 的 splitCode，invoke 出口與 stripCode 都走它）照 code、params、text 比；電腦版 Rust（app/src-tauri/src/util/err_code.rs 的 strip_code）只比 text。要改格式先改這裡。",
   "code": "^[a-z][a-z0-9_]*:[a-z][a-z0-9_]*$",
   "max": 80,
   "cases": [
