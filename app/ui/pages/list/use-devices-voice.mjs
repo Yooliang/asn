@@ -133,7 +133,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     narrowBack.useTabs({ top: () => topOf(tab.value), goHome: () => goTop('partners'), others: narrowSheetGate })
     watch(() => [paneOnly.value, topOf(tab.value)], narrowBack.syncTab, { immediate: true })
     const fourthTick = setInterval(() => narrowFourth.check(), FOURTH_CHECK_MS)
-    const fourthVisible = () => { if (document.visibilityState === 'visible') narrowFourth.check() }
+    const fourthVisible = () => { if (document.visibilityState === 'visible') { perf.foreground(); narrowFourth.check() } }
     document.addEventListener('visibilitychange', fourthVisible)
     onBeforeUnmount(() => { clearInterval(fourthTick); document.removeEventListener('visibilitychange', fourthVisible) })
     watch(() => noticeLastAt(friends.value), (at, before) => { if (isNewNotice(before, at)) narrowFourth.noticeArrived() })

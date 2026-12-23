@@ -128,6 +128,8 @@ pub(crate) mod tests;
 #[cfg(test)]
 mod caps_tests;
 #[cfg(test)]
+mod card_submit_tests;
+#[cfg(test)]
 mod partner_op_contract_tests;
 #[cfg(test)]
 mod usage_since_tests;
@@ -137,6 +139,8 @@ mod signed_calls_1812_tests;
 mod offline_3201_tests;
 #[cfg(test)]
 mod group_rename_tests;
+#[cfg(test)]
+mod group_member_remove_4407_tests;
 #[cfg(test)]
 mod group_invite_note_6062_tests;
 #[cfg(test)]

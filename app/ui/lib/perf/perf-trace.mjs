@@ -37,6 +37,7 @@ export function createPerfTrace(given = {}) {
   let perfLog = null
   let perfLogFailed = false
   let contextOf = null
+  let foregroundGen = 0
   let depth = 0
   let last = { start: -1, end: -1 }
 
@@ -148,6 +149,27 @@ export function createPerfTrace(given = {}) {
     }
   }
 
+  function foreground() {
+    if (!on) return false
+    const gen = ++foregroundGen
+    let t0 = 0
+    const done = () => guard(() => {
+      if (gen !== foregroundGen) return
+      const end = env.now()
+      record('回前景畫出', t0, end - t0, childrenText(t0, end))
+    })
+    const fail = e => {
+      guard(() => { throw e })
+      return false
+    }
+    try {
+      t0 = env.now()
+      if (!env.raf) env.micro(done)
+      else env.raf(() => { try { env.raf(done) } catch (e) { fail(e) } })
+    } catch (e) { return fail(e) }
+    return true
+  }
+
   function wrapMethods(target, labels, group) {
     for (const [method, label] of Object.entries(labels)) {
       const orig = target?.[method]
@@ -176,7 +198,7 @@ export function createPerfTrace(given = {}) {
     return last.start >= 0 && d >= -100 && d <= 3000 ? `（放手後 ${round(d)} 毫秒起）` : ''
   }
 
-  return { install, step, timed, switchSpan, entries: () => ring.map(e => ({ ...e })), isOn: () => on }
+  return { install, step, timed, switchSpan, foreground, entries: () => ring.map(e => ({ ...e })), isOn: () => on }
 }
 
 export const perf = createPerfTrace()
