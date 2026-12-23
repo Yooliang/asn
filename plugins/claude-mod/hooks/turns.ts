@@ -178,12 +178,12 @@ export function createTurns() {
           if (hit) hit.replied = true
         }
       }
-      if (!main) return
+      if (!main || !to) return
       const known = [...items, ...owed]
-      const sender = known.find(i => i.id === rid)?.from ?? queued?.mail?.from ?? to
-      if (!sender) return
-      for (const item of known) if (item.from === sender) item.replied = true
-      for (const e of waiting) if (e.toolAfter && e.mail?.from === sender) e.replied = true
+      const pointed = known.find(i => i.id === rid)?.from ?? queued?.mail?.from
+      if (rid && pointed !== to) return
+      for (const item of known) if (item.from === to) item.replied = true
+      for (const e of waiting) if (e.toolAfter && e.mail?.from === to) e.replied = true
     },
 
     close(id: string): Closed | undefined {

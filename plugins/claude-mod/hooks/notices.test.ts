@@ -73,6 +73,24 @@ test('#6136 回信之後才併進來的信照追；子代理寄的只清它指�
   expect(finish(sub, 't1').remind.length).toBe(5)
 })
 
+test('#6136 寄給乙卻帶甲的 reply_to：只清指到的那封，甲其餘照提醒', () => {
+  const turns = createTurns()
+  turns.start('t1', '正在做的事', undefined)
+  for (const n of [1, 2, 3]) merge(turns, PEER, n)
+  turns.replied({ to: OTHER, replyTo: id(1) })
+  expect(finish(turns, 't1').remind.map(m => m.id)).toEqual([id(2), id(3)])
+})
+
+test('#6136 寄群組（to 為空）帶甲的 reply_to：只清指到的那封，甲其餘照提醒', () => {
+  for (const target of [{ replyTo: id(1) }, { to: '', replyTo: id(1) }, { to: '  ', replyTo: id(1) }]) {
+    const turns = createTurns()
+    turns.start('t1', '正在做的事', undefined)
+    for (const n of [1, 2, 3]) merge(turns, PEER, n)
+    turns.replied(target)
+    expect(finish(turns, 't1').remind.map(m => m.id)).toEqual([id(2), id(3)])
+  }
+})
+
 test('#6136 中斷的輪次與提醒送不出去：每位寄件人一則', () => {
   const stopped = createTurns()
   sixMerged(stopped)
