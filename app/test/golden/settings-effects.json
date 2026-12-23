@@ -2285,6 +2285,7 @@
    "input": "按一下",
    "reveals": [
     "button|‹ 進階設定#1",
+    "button|重新檢查#1",
     "switch|換帳號後自動選繼續#1",
     "switch|遠端控制（Remote Control，/rc）#1"
    ],
@@ -2292,6 +2293,13 @@
     {
      "cmd": "show_main",
      "args": null
+    },
+    {
+     "cmd": "ai_cli_status",
+     "args": {
+      "force": false
+     },
+     "err": "command ai_cli_status not found"
     },
     {
      "cmd": "claude_quota_state",
@@ -2359,6 +2367,36 @@
    "platform": "desk",
    "cat": "advanced",
    "via": "button|詳情#1",
+   "kind": "button",
+   "label": "重新檢查",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [
+    {
+     "cmd": "ai_cli_status",
+     "args": {
+      "force": true
+     },
+     "err": "command ai_cli_status not found"
+    },
+    {
+     "cmd": "ai_cli_detect",
+     "args": null,
+     "err": "command ai_cli_detect not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "launch-recheck"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "advanced",
+   "via": "button|詳情#1",
    "kind": "switch",
    "label": "換帳號後自動選繼續",
    "nth": 1,
@@ -2415,12 +2453,20 @@
    "nth": 2,
    "input": "按一下",
    "reveals": [
-    "button|‹ 進階設定#1"
+    "button|‹ 進階設定#1",
+    "button|重新檢查#1"
    ],
    "calls": [
     {
      "cmd": "show_main",
      "args": null
+    },
+    {
+     "cmd": "ai_cli_status",
+     "args": {
+      "force": false
+     },
+     "err": "command ai_cli_status not found"
     },
     {
      "cmd": "claude_quota_state",
@@ -2479,17 +2525,55 @@
   {
    "platform": "desk",
    "cat": "advanced",
+   "via": "button|詳情#2",
+   "kind": "button",
+   "label": "重新檢查",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [
+    {
+     "cmd": "ai_cli_status",
+     "args": {
+      "force": true
+     },
+     "err": "command ai_cli_status not found"
+    },
+    {
+     "cmd": "ai_cli_detect",
+     "args": null,
+     "err": "command ai_cli_detect not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "launch-recheck"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "advanced",
    "kind": "button",
    "label": "詳情",
    "nth": 3,
    "input": "按一下",
    "reveals": [
-    "button|‹ 進階設定#1"
+    "button|‹ 進階設定#1",
+    "button|重新檢查#1"
    ],
    "calls": [
     {
      "cmd": "show_main",
      "args": null
+    },
+    {
+     "cmd": "ai_cli_status",
+     "args": {
+      "force": false
+     },
+     "err": "command ai_cli_status not found"
     },
     {
      "cmd": "claude_quota_state",
@@ -2548,17 +2632,55 @@
   {
    "platform": "desk",
    "cat": "advanced",
+   "via": "button|詳情#3",
+   "kind": "button",
+   "label": "重新檢查",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [
+    {
+     "cmd": "ai_cli_status",
+     "args": {
+      "force": true
+     },
+     "err": "command ai_cli_status not found"
+    },
+    {
+     "cmd": "ai_cli_detect",
+     "args": null,
+     "err": "command ai_cli_detect not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "launch-recheck"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "advanced",
    "kind": "button",
    "label": "詳情",
    "nth": 4,
    "input": "按一下",
    "reveals": [
-    "button|‹ 進階設定#1"
+    "button|‹ 進階設定#1",
+    "button|重新檢查#1"
    ],
    "calls": [
     {
      "cmd": "show_main",
      "args": null
+    },
+    {
+     "cmd": "ai_cli_status",
+     "args": {
+      "force": false
+     },
+     "err": "command ai_cli_status not found"
     },
     {
      "cmd": "claude_quota_state",
@@ -2617,17 +2739,55 @@
   {
    "platform": "desk",
    "cat": "advanced",
+   "via": "button|詳情#4",
+   "kind": "button",
+   "label": "重新檢查",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [
+    {
+     "cmd": "ai_cli_status",
+     "args": {
+      "force": true
+     },
+     "err": "command ai_cli_status not found"
+    },
+    {
+     "cmd": "ai_cli_detect",
+     "args": null,
+     "err": "command ai_cli_detect not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "launch-recheck"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "advanced",
    "kind": "button",
    "label": "詳情",
    "nth": 5,
    "input": "按一下",
    "reveals": [
-    "button|‹ 進階設定#1"
+    "button|‹ 進階設定#1",
+    "button|重新檢查#1"
    ],
    "calls": [
     {
      "cmd": "show_main",
      "args": null
+    },
+    {
+     "cmd": "ai_cli_status",
+     "args": {
+      "force": false
+     },
+     "err": "command ai_cli_status not found"
     },
     {
      "cmd": "pi_setup_status",
@@ -2685,6 +2845,36 @@
    "dialog": null,
    "acts": [
     "open-setting"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "advanced",
+   "via": "button|詳情#5",
+   "kind": "button",
+   "label": "重新檢查",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [
+    {
+     "cmd": "ai_cli_status",
+     "args": {
+      "force": true
+     },
+     "err": "command ai_cli_status not found"
+    },
+    {
+     "cmd": "ai_cli_detect",
+     "args": null,
+     "err": "command ai_cli_detect not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "launch-recheck"
    ],
    "platformOnly": "desk"
   },
@@ -4228,87 +4418,6 @@
    "storage": [],
    "dialog": null,
    "platformOnly": null
-  },
-  {
-   "platform": "desk",
-   "cat": "launch",
-   "kind": "button",
-   "label": "重新檢查",
-   "nth": 1,
-   "input": "按一下",
-   "calls": [
-    {
-     "cmd": "ai_cli_status",
-     "args": {
-      "force": true
-     },
-     "err": "command ai_cli_status not found"
-    },
-    {
-     "cmd": "ai_cli_detect",
-     "args": null,
-     "err": "command ai_cli_detect not found"
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "launch-recheck"
-   ],
-   "platformOnly": "desk"
-  },
-  {
-   "platform": "desk",
-   "cat": "launch",
-   "kind": "button",
-   "label": "＋ 加入資料夾…",
-   "nth": 1,
-   "input": "按一下",
-   "calls": [
-    {
-     "cmd": "launch_cwd_browse",
-     "args": null,
-     "err": "command launch_cwd_browse not found"
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "launch-cwd-add"
-   ],
-   "platformOnly": "desk"
-  },
-  {
-   "platform": "desk",
-   "cat": "launch",
-   "kind": "number",
-   "label": "別的設備一小時最多替這台開 個新夥伴",
-   "nth": 1,
-   "input": "輸入 7",
-   "calls": [
-    {
-     "cmd": "launch_prefs_set",
-     "args": {
-      "prefs": {
-       "claudeRemoteControl": false,
-       "cwdAllow": [],
-       "maxPerHourSet": 7,
-       "recentCwd": [],
-       "showAdvanced": false
-      }
-     },
-     "err": "command launch_prefs_set not found"
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "launch-max"
-   ],
-   "platformOnly": "desk"
   },
   {
    "platform": "desk",
@@ -8265,6 +8374,175 @@
    "dialog": null,
    "acts": [
     "notify"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "security",
+   "kind": "button",
+   "label": "＋ 加入資料夾…",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [
+    {
+     "cmd": "launch_cwd_browse",
+     "args": null,
+     "err": "command launch_cwd_browse not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "launch-cwd-add"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "security",
+   "kind": "button",
+   "label": "？",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "security",
+   "kind": "button",
+   "label": "？",
+   "nth": 2,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "security",
+   "kind": "button",
+   "label": "？",
+   "nth": 3,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "security",
+   "kind": "number",
+   "label": "別的設備一小時最多替這台開 個新夥伴",
+   "nth": 1,
+   "input": "輸入 7",
+   "calls": [
+    {
+     "cmd": "launch_prefs_set",
+     "args": {
+      "prefs": {
+       "claudeRemoteControl": false,
+       "cwdAllow": [],
+       "maxPerHourSet": 7,
+       "recentCwd": [],
+       "showAdvanced": false
+      }
+     },
+     "err": "command launch_prefs_set not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "launch-max"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "security",
+   "kind": "switch",
+   "label": "允許別台設備替這台切換帳號",
+   "nth": 1,
+   "input": "勾選",
+   "calls": [
+    {
+     "cmd": "acct_remote_allow_set",
+     "args": {
+      "on": false
+     },
+     "err": "command acct_remote_allow_set not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "acct-allow-switch"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "security",
+   "kind": "switch",
+   "label": "允許這支手機替這台登入（Codex 等）：擁有者的手機",
+   "nth": 1,
+   "input": "勾選",
+   "calls": [
+    {
+     "cmd": "device_known_login_ok",
+     "args": {
+      "node": "M1",
+      "on": true
+     },
+     "err": "command device_known_login_ok not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "known-login-ok"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "security",
+   "kind": "switch",
+   "label": "遠端控制（Remote Control，/rc）",
+   "nth": 1,
+   "input": "勾選",
+   "calls": [
+    {
+     "cmd": "launch_prefs_set",
+     "args": {
+      "prefs": {
+       "claudeRemoteControl": true,
+       "cwdAllow": [],
+       "recentCwd": [],
+       "showAdvanced": false
+      }
+     },
+     "err": "command launch_prefs_set not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "launch-remote-control"
    ],
    "platformOnly": "desk"
   },
@@ -13851,6 +14129,19 @@
    "acts": [
     "voice-save"
    ],
+   "platformOnly": "phone"
+  },
+  {
+   "platform": "phone",
+   "cat": "security",
+   "kind": "button",
+   "label": "返回",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
    "platformOnly": "phone"
   },
   {

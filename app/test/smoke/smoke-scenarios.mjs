@@ -59,8 +59,8 @@ const BASE_SCENARIOS = [
   { name: 'askpass', page: 'pages/askpass/askpass.html', state: { signedIn: true }, ready: '#app' },
   { name: 'toast', page: 'pages/toast/toast.html', state: { signedIn: true }, ready: '#app' },
   { name: 'setup-progress', page: 'pages/setup-progress/setup-progress.html', state: { signedIn: true }, ready: '#app .sp' },
-  { name: 'list-dev-more', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, manyDevices: true }, ready: '#app.win .rail .more-wrap', probe: DEVMORE_PROBE, shot: 'list-dev-more.png' },
-  { name: 'list-dev-more-modern', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, manyDevices: true, skin: 'modern' }, ready: '#app.win .rail .more-wrap', probe: DEVMORE_PROBE, shot: 'list-dev-more-modern.png' },
+  { name: 'list-dev-more', page: 'pages/list/list.html', width: 900, height: 440, state: { signedIn: true, manyDevices: true }, ready: '#app.win .rail .more-wrap', probe: DEVMORE_PROBE, shot: 'list-dev-more.png' },
+  { name: 'list-dev-more-modern', page: 'pages/list/list.html', width: 900, height: 440, state: { signedIn: true, manyDevices: true, skin: 'modern' }, ready: '#app.win .rail .more-wrap', probe: DEVMORE_PROBE, shot: 'list-dev-more-modern.png' },
   { name: 'list-upd-dl-0', page: 'pages/list/list.html', width: 420, height: 640, state: { signedIn: true, updDl: true }, ready: '#app.win .asn-note-banner .asn-note-action button', probe: { updDl: 0 }, shot: 'list-upd-dl-0.png' },
   { name: 'list-upd-dl-4', page: 'pages/list/list.html', width: 420, height: 640, state: { signedIn: true, updDl: true }, ready: '#app.win .asn-note-banner .asn-note-action button', probe: { updDl: 4 }, shot: 'list-upd-dl-4.png' },
   { name: 'list-upd-dl-60', page: 'pages/list/list.html', width: 420, height: 640, state: { signedIn: true, updDl: true }, ready: '#app.win .asn-note-banner .asn-note-action button', probe: { updDl: 60 }, shot: 'list-upd-dl-60.png' },
@@ -146,6 +146,7 @@ const BASE_SCENARIOS = [
 export const SCENARIOS = withProbeScenarios(BASE_SCENARIOS, PROBES)
 export const EXCLUDED_PAGES = {
   'pages/shot/shot.html': '截圖框選覆蓋層：由 Rust 端帶截圖資料開啟，沒有獨立的啟動流程，另有 shot 測試',
+  'pages/liff/liff.html': 'LINE 入口頁：只在 LINE 裡打開、靠 LINE SDK 登入，不走注入的假 Tauri；頁面與流程由 liff-pages-4409、site-liff-4409 測試',
 }
 
 export const ABOUT_ME = settingMe('about')

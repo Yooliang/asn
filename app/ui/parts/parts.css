@@ -19,7 +19,7 @@
 :root[data-skin="modern"]{--asn-switch-on:#2f8a5c; --asn-switch-radius:999px; --asn-switch-knob-radius:999px}
 :root[data-skin="line"]{--asn-switch-on:#17803f; --asn-switch-radius:999px; --asn-switch-knob-radius:999px}
 
-.asn-sec{box-sizing:border-box; min-width:0; max-width:calc(var(--sp-5) * 33); margin:0 0 var(--sp-4)}
+.asn-sec{box-sizing:border-box; width:100%; min-width:0; max-width:calc(var(--sp-5) * 33); margin:0 auto var(--sp-4)}
 .asn-sec-title{margin:0 0 var(--sp-1); padding-bottom:var(--sp-1); border-bottom:1px solid var(--asn-line); font-size:var(--asn-fs); font-weight:700; color:var(--title-fg,var(--asn-fg))}
 .asn-sec-title.has-aside{display:flex; flex-wrap:wrap; align-items:baseline; gap:var(--asn-gap-s)}
 .asn-sec-aside{margin-left:auto; font-size:var(--asn-fs); font-weight:400; color:var(--asn-muted)}

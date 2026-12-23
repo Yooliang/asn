@@ -35,7 +35,7 @@ export const WEB_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   "term_req_list", "term_req_decide", "launch", "launchers", "launch_cancel", "partner_op",
   "partner_ops", "partner_archive", "partner_usage_since", "acct_list", "acct_switch", "acct_switch_status",
   "acct_switch_cancel", "group_confirm_decide", "group_ai_add", "group_allow_others", "term_view_start", "term_view_report",
-  "group_invite_create",
+  "group_invite_create", "group_card_grant", "group_card_default_set", "group_card_empty_list", "group_card_find",
 ]);
 
 export const WEB_READ_ONLY_FIELDS: Readonly<Record<string, readonly string[]>> = {
@@ -58,6 +58,7 @@ export const WEB_DENIED_ACTIONS: ReadonlySet<string> = new Set([
   "device_replace_candidates", "device_replace", "device_replace_dismiss",
   "account_bootstrap", "account_notice_prefs",
   "account_flags",
+  "group_member_remove", "group_member_update",
   "perm_req_create", "perm_req_take", "perm_req_result", "perm_req_list", "perm_req_decide", "perm_req_reply",
   "term_req_create", "term_req_take", "term_req_result",
   "secret_request", "secret_fetch", "secret_pending", "secret_reply",
@@ -84,6 +85,7 @@ export const WEB_ACTION_LEVELS: Readonly<Record<WebActionLevel, readonly string[
   A: [
     "list", "whoami", "inbox", "ack", "inbox_peek", "chat_history", "read_sync", "avatar", "partner_avatar", "quota_read",
     "room_list", "room_read", "room_pin_get", "group_confirm_list", "group_invite_preview", "group_note_list",
+    "group_card_empty_list", "group_card_find",
     "account_settings", "account_device_prefs", "account_chat_pins", "account_name",
     "send", "sent_status", "attach_init", "attach_commit", "attach_url", "room_post", "asn_presence", "tts", "tts_voices",
     "group_create", "group_rename", "group_leave", "group_invite_accept", "group_invite_revoke", "group_ai_remove",
@@ -94,7 +96,8 @@ export const WEB_ACTION_LEVELS: Readonly<Record<WebActionLevel, readonly string[
     "launch", "launchers", "launch_cancel",
     "partner_op", "partner_ops", "partner_archive", "partner_usage_since",
     "acct_list", "acct_switch", "acct_switch_status", "acct_switch_cancel",
-    "group_confirm_decide", "group_ai_add", "group_allow_others", "term_view_start",
+    "group_confirm_decide", "group_ai_add", "group_allow_others", "term_view_start", "group_card_grant",
+    "group_card_default_set",
   ],
   C: ["term_view_report", "group_invite_create"],
   D: [
@@ -121,7 +124,7 @@ export const WEB_ACTION_LEVELS: Readonly<Record<WebActionLevel, readonly string[
     "attach_sweep", "group_upgrade", "room_create", "room_add", "room_remove", "room_pin_set", "room_confirm_request", "room_confirm_status",
     "room_card_use",
   ],
-  待定: ["set_name", "window_rename", "set_avatar", "device_rename"],
+  待定: ["set_name", "window_rename", "set_avatar", "device_rename", "group_member_remove", "group_member_update"],
 };
 
 export function parseOrigins(raw: string | undefined): string[] {
