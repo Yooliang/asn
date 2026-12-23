@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { placeGroups } from '../../ui/lib/roster/dims.mjs'
+import { placeGroups, shownGroupDim } from '../../ui/lib/roster/dims.mjs'
 import { withPinnedGroup } from '../../ui/lib/roster/pinned-group.mjs'
 import { EMPTY_PINS } from '../../ui/lib/chat/chat-pins.mjs'
 import { chatListRows } from '../../ui/lib/roster/recent.mjs'
@@ -32,12 +32,12 @@ const between = (from, to) => {
 }
 const region = between('const narrowRooms = computed(', '\n') + '\n' + between('const lastOf = id =>', 'const onlyLabel = computed(')
 
-const groupsAt = (width, { byDevice = false, pinned = [] } = {}) => {
+const groupsAt = (width, { byDevice = false, pinned = [], picked = null } = {}) => {
   const rooms = [room, emptyRoom]
   const env = {
     computed: fn => ({ get value() { return fn() } }),
-    isNarrow, placeGroups, withPinnedGroup, rosterOrder, chatPins: { value: { ...EMPTY_PINS, pins: pinned.map(id => ({ id, at: 1 })) } }, withUnreadGroup, withRoomsGroup, withLastLines, lastWords, normalizeSearchQuery,
-    plain: s => s, hub: { rows: () => rooms }, ui: { mode: 'merged' }, win: { width }, query: { value: '' }, dims: { groupOrder: [], sortBy: 'recent' },
+    isNarrow, placeGroups, shownGroupDim, skin: { value: 'aero' }, withPinnedGroup, rosterOrder, chatPins: { value: { ...EMPTY_PINS, pins: pinned.map(id => ({ id, at: 1 })) } }, withUnreadGroup, withRoomsGroup, withLastLines, lastWords, normalizeSearchQuery,
+    plain: s => s, hub: { rows: () => rooms }, ui: { mode: 'merged' }, win: { width }, query: { value: '' }, dims: { groupOrder: [], sortBy: 'recent', tabDim: 'device', groupDim: picked ?? '', groupPicked: picked !== null },
     isDevice: { value: byDevice }, shown: { value: [DEVICE_GROUP] },
     core: { viewOf: id => LOGS[id] ?? [] },
     chatAll: { value: chatListRows({ friends: [amy, quiet, fresh], logOf: id => LOGS[id] ?? [], rooms, now: NOW }) },
@@ -62,9 +62,15 @@ test('#3186 f 窄版：群組列本來就拿最後一句當副標，不再多一
 })
 
 test('#3186 f 窄版：未讀組本來就只顯示最後一句，不再多一行', () => {
-  const unread = rowIn(groupsAt(380), 'unread', fresh.id)
+  const unread = rowIn(groupsAt(380, { picked: 'status' }), 'unread', fresh.id)
   assert.equal(unread.psm, '有新的一則')
   assert.equal(unread.lastLine, undefined)
+})
+
+test('#5966 窄版沒選分組依狀態時沒有「未讀」組，那位夥伴留在原本的組、列上帶最後一句', () => {
+  const groups = groupsAt(380)
+  assert.equal(groups.some(g => g.key === 'unread'), false)
+  assert.equal(rowIn(groups, 'H', fresh.id).lastLine, '有新的一則')
 })
 
 test('#3186 f 寬版依設備分組照舊，不加最後一句', () => {
