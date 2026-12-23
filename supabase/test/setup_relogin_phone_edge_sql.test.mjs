@@ -140,6 +140,6 @@ test('index.ts 的接法：能力在平台之後、取走請求之前寫入，�
   assert.ok(platform < caps && caps < poll)
   assert.ok(indexSrc.slice(caps - 80, caps).includes('p.caps && p.status !== "offline"'))
   assert.ok(indexSrc.slice(caps, caps + 200).includes('console.warn("set_node_caps"'))
-  assert.ok(indexSrc.includes('if (s.data.mode === "relogin" || s.data.mode === "relogin_phone") setup.setup_mode = s.data.mode;'))
+  assert.ok(indexSrc.includes('if (s.data.mode === "relogin" || s.data.mode === "relogin_phone" || s.data.mode === "login_window") setup.setup_mode = s.data.mode;'))
   assert.ok(MIG.includes('asn_relay_set_node_caps') && MIG.includes('asn_device_key_get'))
 })
