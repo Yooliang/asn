@@ -92,7 +92,7 @@ export const launchSetProbeSource = ({ err = false, mod = 'installed', status = 
   }
   const rebtn = await waitFor(() => [...box.querySelectorAll('button')].find(b => vis(b) && b.textContent.trim() === '重新檢查'));
   if (!rebtn) return { ok: false, why: '找不到「重新檢查」鈕' };
-  const hr = box.getBoundingClientRect(), br = rebtn.getBoundingClientRect();
+  const hr = box.querySelector('.asn-row').getBoundingClientRect(), br = rebtn.getBoundingClientRect();
   if (br.right < hr.right - 6) return { ok: false, why: '「重新檢查」沒有靠右' };
   const st = () => (globalThis.__smokeCalls || []).filter(c => c[0] === 'ai_cli_status');
   const s0 = st().length;
