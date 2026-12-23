@@ -108,7 +108,7 @@ test('表單元件統一：下拉、文字輸入、多行輸入同一套外框',
 
 const before = (a, b) => Boolean(a.compareDocumentPosition(b) & 4)
 
-test('更新頁：一張卡片——開關與文字同一個按鈕、下一行立即檢查＋狀態、最後才是更新記錄', async () => {
+test('更新頁：一張卡片——標題左、開關右的共用列、下一行立即檢查＋狀態、最後才是更新記錄', async () => {
   await withMount('update', state(), (m) => {
     const card = m.find('section.set-card.asn-update-card')
     assert.ok(card, '更新頁是一張 set-card asn-update-card')
@@ -116,8 +116,9 @@ test('更新頁：一張卡片——開關與文字同一個按鈕、下一行�
     assert.ok(label, '開關在卡片裡')
     assert.equal(m.findAll('input[type=checkbox]', card).length, 0, '不再用勾選框（#2718）')
     const track = m.find('.asn-toggle-track', label)
-    assert.ok(track && label.textContent === '自動檢查更新', '軌道在左、文字在右，同一個開關按鈕')
-    assert.ok(before(track, label.lastChild))
+    const setRow = label.closest('.asn-row')
+    assert.ok(track && setRow && setRow.querySelector('.asn-row-label').textContent.trim() === '自動檢查更新' && label.parentElement.classList.contains('asn-row-ctl'), '#6302 標題在列左邊、開關在右側控制區')
+    assert.ok(before(setRow.querySelector('.asn-row-label'), label))
     const row = m.find('.upd-row', card)
     const btn = m.findByText('立即檢查', 'button', row)
     const status = m.find('.upd-result', row)

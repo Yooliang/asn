@@ -1,0 +1,1 @@
+{"reason":"#6302 設定其他頁四處開關改共用列樣式：標題在左、開關靠右、說明是列下面的灰字。更新頁自動檢查開關與個人頁顯示正在聽的歌那列排版跟著變","scenarios":["list-set-update-aero","list-set-update-modern","list-set-update-line","list-set-narrow-update-aero","list-set-narrow-update-modern","list-set-narrow-update-line","list-set-me-aero","list-set-me-modern","list-set-me-line"]}

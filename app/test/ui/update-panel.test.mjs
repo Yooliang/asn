@@ -74,7 +74,7 @@ test('#4401 網頁的「更新」只寫一句重新整理就是最新版，兩�
 test('文字與順序照搬家前：電腦「自動檢查更新」→「立即檢查」→ 狀態', () => {
   const d = mountComponent(AsnUpdatePanel, upProps(capsDesktop, ATTRS_DESKTOP))
   try {
-    assert.equal(d.find('[role="switch"]').textContent, '自動檢查更新')
+    assert.equal(d.find('[role="switch"]').closest('.asn-row').querySelector('.asn-row-label').textContent.trim(), '自動檢查更新', '#6302 標題在列左邊、開關在右側控制區')
     assert.equal(d.find('[role="switch"][aria-label="自動檢查更新"]').getAttribute('aria-checked'), 'true')
     assert.equal(d.findAll('.upd-row > *').length, 2)
     assert.equal(d.find('.upd-row button').textContent.trim(), '立即檢查')

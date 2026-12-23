@@ -70,8 +70,9 @@ export const AsnProfilePanel = {
     </div>
     <div v-if="nowPlayingRow" class="asn-notify-card is-stack">
       <asn-setting-section>
-        <asn-setting-row :label="NOW_PLAYING_TEXT.label" :help="locked ? WEB_LOCK_TEXT.nowPlaying : NOW_PLAYING_TEXT.note">
-          <asn-toggle :model-value="nowPlaying" :label="NOW_PLAYING_TEXT.label" :disabled="locked" @change="v => $emit('now-playing', v)"></asn-toggle>
+        <asn-setting-row :label="NOW_PLAYING_TEXT.label">
+          <asn-toggle :model-value="nowPlaying" :aria-label="NOW_PLAYING_TEXT.label" :disabled="locked" @change="v => $emit('now-playing', v)"></asn-toggle>
+          <template #under><small>{{ locked ? WEB_LOCK_TEXT.nowPlaying : NOW_PLAYING_TEXT.note }}</small></template>
         </asn-setting-row>
       </asn-setting-section>
     </div>
