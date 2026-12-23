@@ -399,30 +399,41 @@ export const SettingsPanel = {
           </template>
         </template>
         <template #claude>
+          <div class="asn-window-set" :class="windowLay">
           <other-account-auto-panel :layout="advancedLayout"></other-account-auto-panel>
           <template v-if="caps.bridge">
-          <h3 class="dv-name">{{ ADVANCED_TEXT.thisComputer }}</h3>
-          <section class="set-card" aria-label="這台電腦的 Claude 設定" v-if="st.bridge">
-            <div class="chk chk-num"><asn-toggle :model-value="!!st.bridge.compactHandoff" :disabled="st.bridge.busy" label="壓縮" @change="v => act('bridge-compact', v)"></asn-toggle><input class="set-input num" type="number" min="2" max="10" :value="st.bridge.compactN" :disabled="st.bridge.busy" @change="act('bridge-compact-n', Number($event.target.value))" aria-label="壓縮幾次" /><span>次自動交接</span></div>
-            <label class="chk chk-num"><span>總額度用到</span><input class="set-input num" type="number" min="50" max="99" :value="st.bridge.compactQuotaPct" :disabled="st.bridge.busy" @change="act('bridge-compact-quota', Number($event.target.value))" aria-label="總額度用到幾趴以前仍自動交接" /><span>% 以前仍自動交接</span></label>
-            <small>用量到 80% 時，如果這個 Claude 視窗已經壓縮過「數字減 1」次、5 小時與每週總額度又還沒用到上面填的百分比，就趕在下一次壓縮之前自動交給新視窗。例如填 2：壓縮過 1 次之後，用量再到 80% 就交接。額度用超過填的百分比、或讀不到額度，就只寄信提醒。關掉也只寄信提醒，不會自動交接。</small>
-            <asn-toggle :model-value="!!st.bridge.screenWatch" :disabled="st.bridge.busy" label="夥伴卡住時跳提示" @change="v => act('bridge-screen-watch', v)"></asn-toggle>
-            <small>ASN 會定時看夥伴視窗的畫面，停在要你回答的地方時，在這台電腦跳提示；權限詢問可以直接按允許或拒絕。沒傳到其他設備的提示，那邊只看得到「等你回答：權限」這類固定字。只對由 ASN 開的 Claude 夥伴有作用。上面的「換帳號後自動選繼續」開著時，這裡關掉了仍會看畫面，只找換帳號那一種。</small>
-            <asn-toggle :model-value="!!st.bridge.permPhone" :disabled="st.bridge.busy" :label="SECURITY_TEXT.permPhone" @change="v => act('bridge-perm-phone', v)"></asn-toggle>
-            <small>{{ SECURITY_TEXT.permPhoneNote }}</small>
+          <asn-setting-section :title="ADVANCED_TEXT.thisComputer" aria-label="這台電腦的 Claude 設定">
+            <template v-if="st.bridge">
+            <asn-setting-row label="壓縮">
+              <span class="chk-num"><input class="set-input num" type="number" min="2" max="10" :value="st.bridge.compactN" :disabled="st.bridge.busy" @change="act('bridge-compact-n', Number($event.target.value))" aria-label="壓縮幾次" /><span>次自動交接</span></span>
+              <asn-toggle :model-value="!!st.bridge.compactHandoff" :disabled="st.bridge.busy" aria-label="壓縮" @change="v => act('bridge-compact', v)"></asn-toggle>
+            </asn-setting-row>
+            <asn-setting-row label="總額度用到">
+              <span class="chk-num"><input class="set-input num" type="number" min="50" max="99" :value="st.bridge.compactQuotaPct" :disabled="st.bridge.busy" @change="act('bridge-compact-quota', Number($event.target.value))" aria-label="總額度用到幾趴以前仍自動交接" /><span>% 以前仍自動交接</span></span>
+              <template #under><small>用量到 80% 時，如果這個 Claude 視窗已經壓縮過「數字減 1」次、5 小時與每週總額度又還沒用到上面填的百分比，就趕在下一次壓縮之前自動交給新視窗。例如填 2：壓縮過 1 次之後，用量再到 80% 就交接。額度用超過填的百分比、或讀不到額度，就只寄信提醒。關掉也只寄信提醒，不會自動交接。</small></template>
+            </asn-setting-row>
+            <asn-setting-row label="夥伴卡住時跳提示">
+              <asn-toggle :model-value="!!st.bridge.screenWatch" :disabled="st.bridge.busy" aria-label="夥伴卡住時跳提示" @change="v => act('bridge-screen-watch', v)"></asn-toggle>
+              <template #under><small>ASN 會定時看夥伴視窗的畫面，停在要你回答的地方時，在這台電腦跳提示；權限詢問可以直接按允許或拒絕。沒傳到其他設備的提示，那邊只看得到「等你回答：權限」這類固定字。只對由 ASN 開的 Claude 夥伴有作用。上面的「換帳號後自動選繼續」開著時，這裡關掉了仍會看畫面，只找換帳號那一種。</small></template>
+            </asn-setting-row>
+            <asn-setting-row :label="SECURITY_TEXT.permPhone">
+              <asn-toggle :model-value="!!st.bridge.permPhone" :disabled="st.bridge.busy" :aria-label="SECURITY_TEXT.permPhone" @change="v => act('bridge-perm-phone', v)"></asn-toggle>
+              <template #under><small>{{ SECURITY_TEXT.permPhoneNote }}</small></template>
+            </asn-setting-row>
             <small v-if="st.bridge.error">{{ st.bridge.error }}</small>
-          </section>
-          <asn-status v-else kind="unreadable" :text="ADVANCED_TEXT.unread"></asn-status>
-          <section class="set-card" aria-label="遠端控制">
-            <asn-toggle :model-value="st.launch?.claudeRemoteControl === true" :label="SECURITY_TEXT.remoteControl" @change="v => act('launch-remote-control', v)"></asn-toggle>
-            <small id="set-note-launch-remote-control">{{ SECURITY_TEXT.remoteControlNote }}</small>
-          </section>
-          <section class="set-card" aria-label="Claude 外掛" v-if="modLine(st.accounts && st.accounts.mod)">
-            <b>Claude 外掛</b>
-            <small role="status">{{ modLine(st.accounts && st.accounts.mod) }}</small>
-          </section>
+            </template>
+            <asn-status v-else kind="unreadable" :text="ADVANCED_TEXT.unread"></asn-status>
+            <asn-setting-row :label="SECURITY_TEXT.remoteControl">
+              <asn-toggle :model-value="st.launch?.claudeRemoteControl === true" :aria-label="SECURITY_TEXT.remoteControl" @change="v => act('launch-remote-control', v)"></asn-toggle>
+              <template #under><small id="set-note-launch-remote-control">{{ SECURITY_TEXT.remoteControlNote }}</small></template>
+            </asn-setting-row>
+          </asn-setting-section>
+          <asn-setting-section title="Claude 外掛" aria-label="Claude 外掛" v-if="modLine(st.accounts && st.accounts.mod)">
+            <small class="asn-sec-line" role="status">{{ modLine(st.accounts && st.accounts.mod) }}</small>
+          </asn-setting-section>
           </template>
           <div class="m-card" v-else><asn-note>{{ ADVANCED_TEXT.phoneOthers }}</asn-note></div>
+          </div>
         </template>
         <template #pi>
           <template v-if="caps.hostAgents">

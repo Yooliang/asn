@@ -32,7 +32,7 @@ const render = (catKey, layout) => {
 }
 
 const SIMPLE_PAGES = ['look', 'notify', 'update', 'about', 'advanced', 'advanced:claude', 'me:avatar-style']
-const STACK_MARK = { notify: '.asn-notify-card.is-stack', update: '.m-card', about: '.m-card', advanced: '.m-dv-list', 'advanced:claude': 'h3.dv-name', 'me:avatar-style': '.avs-page.is-stack' }
+const STACK_MARK = { notify: '.asn-notify-card.is-stack', update: '.m-card', about: '.m-card', advanced: '.m-dv-list', 'advanced:claude': '.asn-window-set.is-stack', 'me:avatar-style': '.avs-page.is-stack' }
 
 const has = (html, selector) => {
   const m = mountComponent({ template: `<div v-html="html"></div>`, props: { html: String } }, { html })
