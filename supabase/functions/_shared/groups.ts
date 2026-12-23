@@ -15,7 +15,7 @@ import { ASK_CARDS_DEFAULT, CARDS_MAX, EXEC_CARDS_DEFAULT, withCardDefaults } fr
 export const GROUP_ACTIONS = new Set([
   "group_create", "group_invite_create", "group_invite_revoke", "group_invite_preview", "group_invite_accept",
   "group_upgrade", "group_leave", "group_ai_add", "group_ai_remove", "group_allow_others",
-  "group_confirm_decide", "group_confirm_list", "group_rename", "group_note_list", "group_card_grant",
+  "group_confirm_decide", "group_confirm_list", "group_rename", "group_note_list", "group_card_grant", "group_card_submit",
   "group_card_default_set", "group_card_empty_list", "group_card_find", "group_member_remove", "group_member_update",
 ]);
 
@@ -67,6 +67,8 @@ const ERROR_TEXT: Record<string, string> = {
   perm_web_denied: "在網頁上邀請，最高只能給「能問」",
   consent_required: "給「只看」以上的權限，要先勾選同意",
   cards_over_max: "補完會超過卡片上限，請少補一點",
+  card_empty: "執行卡用完了，請找這位 AI 的主人補卡",
+  ai_left: "這位 AI 已經離開群組了",
   internal: "伺服器發生錯誤",
 };
 export const groupErrorText = (code: string) => ERROR_TEXT[code] ?? "操作失敗";
@@ -75,7 +77,7 @@ const STATUS: Record<string, number> = {
   invite_used: 410, invite_expired: 410, invite_revoked: 410, expired: 410,
   id_taken: 409, room_limit: 409, member_limit: 409, already_member: 409, no_account: 409, host_must_transfer: 409,
   already_decided: 409, no_host: 409, not_host: 403, not_host_remove: 403, not_inviter: 403, rate_limited: 429, internal: 500,
-  line_invite_off: 409, perm_over_max: 403, perm_web_denied: 403, consent_required: 400, cards_over_max: 409,
+  line_invite_off: 409, perm_over_max: 403, perm_web_denied: 403, consent_required: 400, cards_over_max: 409, card_empty: 409, ai_left: 409,
 };
 export const groupFail = (code: string): Reply => ({ status: STATUS[code] ?? 400, body: { error: code, detail: groupErrorText(code) } });
 
@@ -384,6 +386,11 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
         ...base, p_room: r, p_member: b.member, p_ai_partner: b.ai, p_kind: b.kind, p_count: n, p_max: CARDS_MAX, p_set: set,
         p_ask_default: ASK_CARDS_DEFAULT, p_exec_default: EXEC_CARDS_DEFAULT,
       });
+    }
+    case "group_card_submit": {
+      const r = room(b.room);
+      if (!r || typeof b.id !== "string" || !UUID.test(b.id) || typeof b.submit !== "boolean") return groupFail("bad_request");
+      return await run("asn_relay_group_card_submit", { ...base, p_room: r, p_id: b.id, p_submit: b.submit, p_exec_default: EXEC_CARDS_DEFAULT });
     }
   }
   return groupFail("not_found");
