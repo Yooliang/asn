@@ -160,6 +160,7 @@ export const spacingVarRefs = css => scanFont(css).spacing.flatMap(d => {
   const value = cssUnescape(d.value)
   return [...value.matchAll(/(?<![^ \t\n\r\f(:,*)/])[Vv][Aa][Rr]\([ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)/g)].map(m => m[1])
 })
+export const makeInUiScan = vendorFiles => f => !(f.startsWith('vendor/') && vendorFiles.includes(f.slice(7)))
 export const fontValueOk = d => {
   const v = d.value.trim().replace(/\s+/g, ' ')
   if (/^inherit$/i.test(v)) return true
@@ -168,5 +169,6 @@ export const fontValueOk = d => {
 }
 export const cssUnescaped = css => cssEscapeDecode(maskCommentsAndStrings(css))
 export const inUiScan = f => !f.startsWith('vendor/')
+export const fontInjects = text => /setProperty\(\s*['"`](?:--(?:fs|sp)-[1-5]|font-size)['"`]|registerProperty\(\s*\{[^}]*name\s*:\s*['"`]--(?:fs|sp)-[1-5]['"`]|\.style\.fontSize\s*=|insertRule\([^;]*(?:--(?:fs|sp)-[1-5]\s*:|font-size\s*:)|cssText\s*=[^;]*(?:--(?:fs|sp)-[1-5]\s*:|font-size\s*:)/i.test(cssUnescape(decodeHtmlRefs(text.replace(/['"`]\s*\+\s*['"`]/g, ''))))
 export const aliasDefs = (css, name) => [...cssUnescape(maskCommentsAndStrings(css)).matchAll(new RegExp('(?:^|[;{}])[ \\t\\n\\r\\f]*(' + name + '(?![\\w-]))[ \\t\\n\\r\\f]*:([^;}]+)', 'g'))].map(m => m[2].trim())
 export const aliasProperty = css => /@property(?:[ \t\n\r\f]|\/\*[\s\S]*?\*\/)+--asn-fs(?:-s)?(?![\w-])/i.test(cssUnescape(maskCommentsAndStrings(css)))

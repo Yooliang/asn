@@ -1,6 +1,6 @@
 use super::{classify, is_agent_row, is_footer_line, is_rule, CURSOR, STATUS_LINE_MARKS};
 
-const SPINNER_GLYPHS: [char; 11] = ['·', '✢', '✳', '✶', '✻', '✽', '✣', '✤', '✱', '*', '∗'];
+pub(crate) const SPINNER_GLYPHS: [char; 11] = ['·', '✢', '✳', '✶', '✻', '✽', '✣', '✤', '✱', '*', '∗'];
 const RUNNING_MARKS: [&str; 2] = ["esc to interrupt", "queued messages"];
 const RUNNING_LOOKBACK: usize = 12;
 const BYPASS_HEAD: &str = "⏵⏵ bypass permissions on";
@@ -90,7 +90,7 @@ fn plain(rows: &[Vec<Cell>]) -> Vec<String> {
     rows.iter().map(|r| r.iter().map(|c| c.ch).collect::<String>().trim_end().to_string()).collect()
 }
 
-fn is_spinner_row(line: &str) -> bool {
+pub(crate) fn is_spinner_row(line: &str) -> bool {
     let mut it = line.trim_start().chars();
     it.next().is_some_and(|c| SPINNER_GLYPHS.contains(&c)) && it.next() == Some(' ') && line.contains('…')
 }

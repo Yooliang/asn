@@ -133,7 +133,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     narrowBack.useTabs({ top: () => topOf(tab.value), goHome: () => goTop('partners'), others: narrowSheetGate })
     watch(() => [paneOnly.value, topOf(tab.value)], narrowBack.syncTab, { immediate: true })
     const fourthTick = setInterval(() => narrowFourth.check(), FOURTH_CHECK_MS)
-    const fourthVisible = () => { if (document.visibilityState === 'visible') narrowFourth.check() }
+    const fourthVisible = () => { if (document.visibilityState === 'visible') { perf.foreground(); narrowFourth.check() } }
     document.addEventListener('visibilitychange', fourthVisible)
     onBeforeUnmount(() => { clearInterval(fourthTick); document.removeEventListener('visibilitychange', fourthVisible) })
     watch(() => noticeLastAt(friends.value), (at, before) => { if (isNewNotice(before, at)) narrowFourth.noticeArrived() })
@@ -248,6 +248,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       byDevice: () => dims.tabDim === 'device',
       keys: () => deviceTree.value.map(d => d.key),
       setOrder: order => { devPrefs.deviceOrder = order },
+      onStart: () => headTabPress.up(),
     }))
     const onDeviceTabKey = (key, e) => {
       if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || key === info.node || dims.tabDim !== 'device') return
@@ -256,7 +257,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       setTimeout(() => document.querySelector(`[data-dev="${CSS.escape(key)}"]`)?.focus(), 0)
     }
     const tabDrop = sortState()
-    const tabSort = createPointerSort(chatTabSortOptions({ drag: tabDrop, ui }))
+    const tabSort = createPointerSort(chatTabSortOptions({ drag: tabDrop, ui, onStart: () => headTabPress.up() }))
     const tabDragClass = id => ({
       'tab-dragging': tabDrop.key === id,
       'tab-drop-before': tabDrop.over === id && !tabDrop.after,

@@ -14,7 +14,7 @@ globalThis.__TAURI__ = {
 const { SettingsPanel } = await import('../../ui/lib/settings/settings-panel.mjs')
 const { SETTING_CATS, catSummary } = await import('../../ui/lib/settings/settings-cats.mjs')
 const { CAT_NEEDS, catsFor } = await import('../../ui/lib/settings/setting-needs.mjs')
-const { SECURITY_ITEMS, SECURITY_KEY, SECURITY_SCOPE_TEXT, SECURITY_TEXT, securityScope, trustedPhones, loginOkShown } = await import('../../ui/lib/settings/security.mjs')
+const { SECURITY_ITEMS, SECURITY_KEY, SECURITY_SCOPE_TEXT, SECURITY_TEXT, securityAside, securityScope, trustedPhones, loginOkShown } = await import('../../ui/lib/settings/security.mjs')
 const { AsnDeviceDesk } = await import('../../ui/parts/device-desk.mjs')
 const { TEXT: KNOWN } = await import('../../ui/lib/device/known-peers.mjs')
 const { capsDesktop } = await import('../../ui/shells/caps-desktop.mjs')
@@ -53,21 +53,26 @@ test('#5998 設定有「安全性」一類，電腦、手機、網頁都有；�
   for (const i of SECURITY_ITEMS) for (const op of i.ops) assert.equal(securityScope(op), SECURITY_SCOPE_TEXT.local, op)
   assert.equal(SECURITY_SCOPE_TEXT.local, '僅限這台電腦')
   assert.equal(securityScope('closeTo'), '', '不在安全性頁的項目不標')
+  assert.equal(securityAside(['bridge-launch', 'launch-max']), SECURITY_SCOPE_TEXT.local, '#6287 整段都是僅限這台電腦，標在區段標題右邊')
+  assert.equal(securityAside(['bridge-launch', 'closeTo']), '', '#6287 一段裡範圍不一樣時，區段標題不標')
+  assert.equal(securityAside([]), '')
   assert.equal(catSummary(SECURITY_KEY), SECURITY_TEXT.summary)
   assert.equal(catSummary(SECURITY_KEY, {}, { mobile: true }), SECURITY_TEXT.summary)
 })
 
-test('#5998 電腦的安全性頁：上方一句說明，七項都在，每項旁邊寫「僅限這台電腦」', async () => {
+test('#5998 電腦的安全性頁：七項都在；#6287 頂端不再有說明，「僅限這台電腦」標在每個區段標題右邊，不在項目底下另起一行', async () => {
   const m = mount(SECURITY_KEY)
   try {
     await settle(m)
-    assert.ok(textOf(m).includes(SECURITY_TEXT.lead), '上方有白話說明')
+    assert.ok(!textOf(m).includes('這頁決定你的其他設備能對這台電腦做什麼'), '頂端說明拿掉了')
+    assert.equal(m.findAll('.asn-note').length, 1, '只剩每小時上限底下那句說明')
     for (const label of SEVEN) assert.ok(switchOf(m, label), `少了「${label}」`)
     assert.ok(m.find('section[aria-label="可以開新夥伴的資料夾"]'), '資料夾清單搬進來了')
     assert.ok(m.find('input[type="number"][min="1"][max="20"]'), '每小時上限搬進來了')
     assert.ok(textOf(m).includes('C:\\work'))
-    const scopes = m.findAll('small').filter(e => e.textContent === '僅限這台電腦').length
-    assert.equal(scopes, 7, '六個開關加資料夾與上限，各標一次')
+    const asides = m.findAll('.asn-sec-title').map(h => [h.childNodes[0].textContent.trim(), h.querySelector('.asn-sec-aside')?.textContent ?? ''])
+    assert.deepEqual(asides, [[SECURITY_TEXT.launchHead, '僅限這台電腦'], [SECURITY_TEXT.viewHead, '僅限這台電腦'], [SECURITY_TEXT.switchHead, '僅限這台電腦'], [SECURITY_TEXT.loginHead, '僅限這台電腦']])
+    assert.equal(m.findAll('small').filter(e => e.textContent === '僅限這台電腦' && !e.classList.contains('asn-sec-aside')).length, 0, '項目底下不再另起一行寫範圍')
     assert.ok(!switchOf(m, `${KNOWN.loginOk}：${OLD_PC.label}`), '沒開過的電腦不列（跟設備頁同一條規則）')
   } finally { m.unmount() }
 })
@@ -114,7 +119,11 @@ test('#5998 遠端控制與權限框：進階設定 Claude 與安全性頁兩處
     const pick = m => m.emitted('act').filter(([op]) => op === 'launch-remote-control' || op === 'bridge-perm-phone')
     assert.deepEqual(pick(adv), [['launch-remote-control', false], ['bridge-perm-phone', false]])
     assert.deepEqual(pick(sec), pick(adv))
-    assert.ok(textOf(adv).includes(SECURITY_TEXT.remoteControlNote) && textOf(adv).includes(SECURITY_TEXT.permPhoneNote), '進階設定原位的說明照舊')
+    assert.ok(!textOf(adv).includes(SECURITY_TEXT.remoteControlNote) && !textOf(adv).includes(SECURITY_TEXT.permPhoneNote), '長說明收進說明鈕（#6337）')
+    for (const label of [SECURITY_TEXT.permPhone, SECURITY_TEXT.remoteControl]) {
+      await adv.trigger(adv.findAll('button.asn-help').find(b => b.getAttribute('aria-label') === label + '說明'), 'click')
+    }
+    assert.ok(textOf(adv).includes(SECURITY_TEXT.remoteControlNote) && textOf(adv).includes(SECURITY_TEXT.permPhoneNote), '點說明鈕看得到講全的說明（#2439）')
   } finally { adv.unmount(); sec.unmount() }
 })
 
@@ -158,8 +167,8 @@ test('#5998 手機與網頁的安全性頁：同一份畫面，項目存在各�
     const m = mount(SECURITY_KEY, { bridge: undefined, launch: undefined }, props)
     try {
       await settle(m)
-      assert.ok(textOf(m).includes(SECURITY_TEXT.lead))
       assert.ok(textOf(m).includes(SECURITY_TEXT.phoneNote))
+      assert.ok(!textOf(m).includes('這頁決定你的其他設備能對這台電腦做什麼'), '手機與網頁也不再有頂端說明')
       assert.deepEqual(labels(m), [])
     } finally { m.unmount() }
   }

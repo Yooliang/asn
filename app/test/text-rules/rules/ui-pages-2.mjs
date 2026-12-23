@@ -126,8 +126,6 @@ export default {
   'app/ui/themes/base/shared-look.css': [
     { op: 'match', pat: /\.avb-v\{[^}]*background:#fff/, why: '樣式：操作列平常隱藏，滑過／鍵盤聚焦才出現；手機點訊息（act-on）才出現；深色模式的廠商小圖可讀', from: 'group-msg-actions.test.mjs:58', msg: '白底小方塊，淺色深色都清楚', lf: true },
   ],
-  'app/ui/themes/aero/aero.css': [
-  ],
   'app/ui/pages/toast/toast.js': [
     { op: 'match', pat: /\.mount\('#app'\)[\s\S]*requestAnimationFrame\(\(\) => requestAnimationFrame\(\(\) => \{ toastApi\.painted\(\)/, why: '#1953 toast.js 掛載後等兩個 requestAnimationFrame 才呼叫 toast_painted', from: 'toast-painted.test.mjs:14', lf: true },
   ],
