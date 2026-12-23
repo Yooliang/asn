@@ -20,6 +20,9 @@ pub(super) struct ClaimFake {
 pub(super) fn answer(f: &mut ClaimFake, body: Value) -> (u16, Value) {
     f.posts.push(body.clone());
     let code = f.script.pop_front().unwrap_or(200);
+    if code == 409 {
+        return (code, json!({"error": "partner_cap", "used": 5, "cap": 5, "scope": "5/5"}));
+    }
     if code != 200 {
         return (code, json!({"error": "x"}));
     }
@@ -237,4 +240,31 @@ async fn _2903_要號的回應沒有正確的編號_當失敗_下一輪同一把
     assert_eq!(claims[0]["claim_key"], claims[1]["claim_key"]);
     assert_eq!(id_of(&core), derived(&claims[1]));
     assert_eq!(core.log.count("partner_claim failed"), 1, "只記一次");
+}
+
+#[tokio::test]
+async fn _6721_夥伴已達上限_新視窗不上報_舊夥伴照常同步_後面的照樣去要_有空位自動補上() {
+    let rig = Rig::new();
+    let seeded = json!({ "version": 1, "sessions": { SID: { "partner_id": PID_B, "seen": T0 } } });
+    std::fs::write(rig.work.path().join(crate::partner::store::OLD_SESSIONS_FILE), seeded.to_string()).unwrap();
+    put_session_with_id(rig.sessions.path(), 5002, "T-丙", "sess-0002-bbbb");
+    put_session_with_id(rig.sessions.path(), 5003, "T-丁", "sess-0003-cccc");
+    rig.script(&[409, 409, 409, 409]);
+    let mut core = rig.core(T0);
+    core.refresh_roster(T0).await;
+    let names = |rig: &Rig| -> Vec<String> {
+        let mut all: Vec<String> = rig.posted().iter().filter_map(|w| w["name"].as_str().map(String::from)).collect();
+        all.sort();
+        all
+    };
+    assert_eq!(rig.all_claims(), 2, "第一位被擋，第二位照樣去要");
+    assert_eq!(names(&rig), ["T-乙"], "舊夥伴照常同步，被擋的不上報");
+    core.refresh_roster(T0 + 60_000).await;
+    assert_eq!(names(&rig), ["T-乙"]);
+    for shown in ["T-丙", "T-丁"] {
+        assert_eq!(core.log.count(&format!("[ASN] 「{shown}」還沒加進夥伴名單。AI 夥伴已達上限：目前 5 位、上限 5 位，請先封存用不到的夥伴")), 1, "每個視窗只講一次");
+    }
+    assert_eq!(core.log.count("partner_claim failed"), 0);
+    core.refresh_roster(T0 + 120_000).await;
+    assert_eq!(names(&rig), ["T-丁", "T-丙", "T-乙"], "有空位之後自動補上");
 }

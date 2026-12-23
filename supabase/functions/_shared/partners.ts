@@ -12,6 +12,7 @@ import { PARTNER_ID_RE } from "./partner_name.ts";
 import { isReservedSender } from "./reserved_sender.ts";
 import { parsePartnerUsage, type PartnerUsageRow } from "./partner_usage.ts";
 import { NODE_ID_RE as NODE_RE } from "./id_format.ts";
+import { fail } from "./launch.ts";
 export type RpcFn = (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
 
 export const SESSION_RE = /^[A-Za-z0-9_-]{8,80}$/;
@@ -147,6 +148,7 @@ export async function handlePartnerClaim(
   }
   const d = data as { error?: string; partner_id?: unknown; existing?: unknown } | null;
   if (d?.error === "not_found") return { status: 404, body: { error: "not_found" } };
+  if (d?.error === "partner_cap") return fail("partner_cap", d);
   if (d?.error) return { status: 400, body: { error: d.error } };
   if (typeof d?.partner_id !== "string") { console.error("partner_claim: 回應沒有 partner_id"); return { status: 500, body: { error: "internal" } }; }
   return { status: 200, body: { ok: true, partner_id: d.partner_id, existing: d.existing === true } };

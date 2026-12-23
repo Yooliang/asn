@@ -264,6 +264,9 @@ pub fn launch_error_text(e: &str, signed: bool) -> String {
     }
     let code = e.split("HTTP").nth(1).map(|r| r.trim().splitn(2, ' ').nth(1).unwrap_or("").trim()).unwrap_or("");
     let status = e.split("HTTP").nth(1).map(|r| r.trim().split(' ').next().unwrap_or("")).unwrap_or("");
+    if let Some(text) = partner_cap_text(e) {
+        return text;
+    }
     match code {
         "forbidden" if !signed => "這台還沒登入帳號，請先登入後再試（要替別台開夥伴得先登入）",
         "forbidden" => "這台沒有權限替那台開夥伴，請確認兩台登入同一個帳號",
@@ -278,12 +281,19 @@ pub fn launch_error_text(e: &str, signed: bool) -> String {
         "model_unsupported" => "那台電腦的 ASN 版本還不支援指定型號，請先更新那台電腦的 ASN",
         "name_taken" => "那台電腦已經有同名的夥伴（或剛開過），請換個名字",
         "rate_limited" => "那台電腦這個小時開太多視窗了，請稍後再試",
+        "partner_cap" => "AI 夥伴已達上限，請先封存用不到的夥伴",
         "bad_request" => crate::relay::BAD_REQUEST_TEXT,
         "internal" => "收發室發生錯誤，請稍後再試",
         _ if status == "401" => "登入過期了，請重新登入後再試",
         _ => "開新夥伴沒成功，請稍後再試",
     }
     .into()
+}
+
+pub fn partner_cap_text(e: &str) -> Option<String> {
+    let (used, cap) = e.split("partner_cap:").nth(1)?.split_once('/')?;
+    let (used, cap) = (used.trim().parse::<u32>().ok()?, cap.trim().parse::<u32>().ok()?);
+    Some(format!("AI 夥伴已達上限：目前 {used} 位、上限 {cap} 位，請先封存用不到的夥伴"))
 }
 
 pub async fn relay_launchers(relay: &Relay, ids: Option<Vec<String>>, token: Option<&str>) -> Result<Value, String> {
@@ -341,6 +351,8 @@ mod tests {
             ("launch HTTP 400 model_unsupported", "那台電腦的 ASN 版本還不支援指定型號，請先更新那台電腦的 ASN"),
             ("launch HTTP 409 name_taken","那台電腦已經有同名的夥伴（或剛開過），請換個名字"),
             ("launch HTTP 429 rate_limited", "那台電腦這個小時開太多視窗了，請稍後再試"),
+            ("launch HTTP 409 partner_cap:12/10", "AI 夥伴已達上限：目前 12 位、上限 10 位，請先封存用不到的夥伴"),
+            ("launch HTTP 400 partner_cap", "AI 夥伴已達上限，請先封存用不到的夥伴"),
             ("launch HTTP 400 bad_request", crate::relay::BAD_REQUEST_TEXT),
             ("launch HTTP 500 internal", "收發室發生錯誤，請稍後再試"),
             ("launch HTTP 401", "登入過期了，請重新登入後再試"),
