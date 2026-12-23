@@ -5,20 +5,20 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadsKitCss } from '../helpers/kit-css-load.mjs'
 import { sheetLive } from '../helpers/sheet-live-2105.mjs'
-import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, kitScopeDefs, scanFont } from '../helpers/token-font-scan-2105.mjs'
+import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, kitScopeDefs, makeFontValueOk, scanFont } from '../helpers/token-font-scan-2105.mjs'
 import { boundNames, cssUnescape as unescapeCss, lexJs } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 
-const SCANNER_IMPORT = "import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, kitScopeDefs, scanFont } from '../helpers/token-font-scan-2105.mjs'"
+const SCANNER_IMPORT = "import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, kitScopeDefs, makeFontValueOk, scanFont } from '../helpers/token-font-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
 const GUARD_IMPORT = "import { boundNames, cssUnescape as unescapeCss, lexJs } from '../helpers/js-import-guard-2105.mjs'"
 const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
 const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT])
-const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'lexJs', 'unescapeCss', 'cssUnescape', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'kitScopeDefs'])
+const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'lexJs', 'unescapeCss', 'cssUnescape', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'kitScopeDefs', 'makeFontValueOk'])
 const importViolations = source => {
   const { masked, tokens } = lexJs(source)
   const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -37,12 +37,7 @@ const fontVarRefs = css => scanFont(css).font.flatMap(d => {
 
 const ASCII_ENTITIES = Object.freeze({ AMP: '&', amp: '&', 'AMP;': '&', 'amp;': '&', 'apos;': "'", 'ast;': '*', 'bsol;': '\\', 'colon;': ':', 'comma;': ',', 'commat;': '@', 'DiacriticalGrave;': '`', 'dollar;': '$', 'equals;': '=', 'excl;': '!', 'fjlig;': 'fj', 'grave;': '`', GT: '>', gt: '>', 'GT;': '>', 'gt;': '>', 'Hat;': '^', 'hyphen;': '-', 'lbrace;': '{', 'lbrack;': '[', 'lcub;': '{', 'lowbar;': '_', 'lpar;': '(', 'lsqb;': '[', LT: '<', lt: '<', 'LT;': '<', 'lt;': '<', 'midast;': '*', 'NewLine;': '\n', 'num;': '#', 'percnt;': '%', 'period;': '.', 'plus;': '+', 'quest;': '?', QUOT: '"', quot: '"', 'QUOT;': '"', 'quot;': '"', 'rbrace;': '}', 'rbrack;': ']', 'rcub;': '}', 'rpar;': ')', 'rsqb;': ']', 'semi;': ';', 'sol;': '/', 'Tab;': '\t', 'UnderBar;': '_', 'verbar;': '|', 'vert;': '|', 'VerticalLine;': '|' }); const decodeHtmlRefs = text => text.replace(new RegExp('&(?:#[xX]([0-9a-fA-F]+);?|#(\\d+);?|(' + Object.keys(ASCII_ENTITIES).sort((a, b) => b.length - a.length).join('|') + '))', 'g'), (_, hex, dec, named) => named ? ASCII_ENTITIES[named] : String.fromCodePoint(Math.min(parseInt(hex ?? dec, hex ? 16 : 10), 0x10ffff))).replace(/%([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
 
-const fontValueOk = d => {
-  const v = d.value.trim().replace(/\s+/g, ' ')
-  if (/^(?:inherit|initial|unset|revert|revert-layer)$/i.test(v)) return true
-  if (/^(?:13px|12\.5px|11\.5px|12px|1em|\.92em|9px|12px\/1\.4\ Consolas,monospace|700\ 11px\/1\ Consolas,monospace|10px|11px|15px|14px|1\.05em|\.95em|\.85em|18px|1\.2em)$/.test(v)) return true
-  return /^[Vv][Aa][Rr]\([ \t]*--fs-[1-4][ \t]*(?:,[ \t]*(?:(?:11|12|14|16|18)px|[Vv][Aa][Rr]\([ \t]*--fs-[1-4][ \t]*(?:,[ \t]*(?:11|12|14|16|18)px[ \t]*)?\))[ \t]*)?\)$/.test(v)
-}
+const fontValueOk = makeFontValueOk([/^(?:inherit|initial|unset|revert|revert-layer)$/i, /^(?:13px|12\.5px|11\.5px|12px|1em|\.92em|9px|12px\/1\.4\ Consolas,monospace|700\ 11px\/1\ Consolas,monospace|10px|11px|15px|14px|1\.05em|\.95em|\.85em|18px|1\.2em)$/])
 
 test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m-body）、間距變數恰定義在頂層 :root 一組、值與畫面規範第五節一致，全樹其他 CSS 不重定義（含無 initial-value 的 @property 註冊）', () => {
   const defs = fsDefinitions(read('ui/themes/base/kit.css'))
@@ -119,10 +114,10 @@ test('#2105 style-settings 字級：宣告數恰釘（字級 97 條、間距 353
   assert.doesNotMatch(unescapeCss(maskCommentsAndStrings(read('ui/themes/base/kit.css'))), /@import\b/i, 'kit.css 不准 @import 外部樣式掏空 token 前提')
   for (const bad of ['@import "data:text/css,:root%7B--fs-3:99px%7D";', ':root{zoom:2}', '.a{all:unset}', '@font-face{size-adjust:200%}', '.a{font-size-adjust:2}', '@\\69mport "x.css";', '.a{z\\6fom:2}', '.a{\\61ll:unset}', '.a{font-size-adjus\\74:2}', '.a{word-spacing:99px}', '.a{border-spacing:99px}', '.a{font-stretch:200%}', '.a{font-variation-settings:\"opsz\" 144}', '.a{font-stret\\63h:200%}']) assert.match(unescapeCss(maskCommentsAndStrings(bad)), bannedDecl, bad)
   assert.doesNotMatch(maskCommentsAndStrings('.a{content:"zoom:2;all:unset"}'), bannedDecl, '字串裡的文字不誤殺')
-  assert.deepEqual([...unescapeCss(maskCommentsAndStrings(css)).matchAll(/line-height[ \t\n\r\f]*:([^;}]+)/gi)].map(m => m[1].trim()), ["18px", "18px", "1.3", "1.5", "1.5", "12px", "15px", "18px", "1.6", "1.7", "1.3", "20px", "14px", "1", "1.3", "1.4", "10px", "1.4", "1.6", "1.5", "1.5", "1", "1.3", "18px", "20px", "1.6", "24px", "1.5", "1.6", "1"], 'line-height 恰釘實測 29 值，改值或新增都要更新守門')
+  assert.deepEqual([...unescapeCss(maskCommentsAndStrings(css)).matchAll(/line-height[ \t\n\r\f]*:([^;}]+)/gi)].map(m => m[1].trim()), ["18px", "18px", "1.3", "1.5", "1.5", "12px", "15px", "18px", "1.6", "1.7", "1.3", "20px", "14px", "1", "1.3", "1.4", "10px", "1.4", "1.6", "1.5", "1.5", "1", "1.3", "18px", "20px", "1.6", "24px", "1.5", "1.6", "1"], 'line-height 恰釘實測 30 值，改值或新增都要更新守門')
   assert.deepEqual([...unescapeCss(maskCommentsAndStrings(css)).matchAll(/letter-spacing[ \t\n\r\f]*:([^;}]+)/gi)].map(m => m[1].trim()), [".02em", ".5px", ".04em"], 'letter-spacing 恰釘實測 3 值，新增要在同一張 PR 更新守門')
   assert.doesNotMatch(unescapeCss(maskCommentsAndStrings(css)), /(?:^|[;{}])[ \t\n\r\f]*text-indent[ \t\n\r\f]*:/i, 'style-settings.css 目前無 text-indent，新增要在同一張 PR 更新守門')
-  assert.deepEqual([...unescapeCss(maskCommentsAndStrings(css)).matchAll(/(?:^|[;{}])[ \t\n\r\f]*(?:-webkit-)?(?:transform|scale)[ \t\n\r\f]*:([^;}]+)/gi)].map(m => m[1].trim()), ["translateY(-50%)", "translateY(-2px) rotate(45deg)", "translateY(2px) rotate(-135deg)"], 'transform 恰釘實測 3 值（二值是已移除設備摺疊列的箭頭，只旋轉不縮放文字），縮放文字的新增寫法要在同一張 PR 更新守門')
+  assert.deepEqual([...unescapeCss(maskCommentsAndStrings(css)).matchAll(/(?:^|[;{}])[ \t\n\r\f]*(?:-webkit-)?(?:transform|scale)[ \t\n\r\f]*:([^;}]+)/gi)].map(m => m[1].trim()), ["translateY(-50%)", "translateY(-2px) rotate(45deg)", "translateY(2px) rotate(-135deg)", "translate(4px,-4px)"], 'transform 恰釘實測 4 值（二、三值是已移除設備摺疊列的箭頭，只旋轉不縮放文字；四值是群組頭像疊放層位移），縮放文字的新增寫法要在同一張 PR 更新守門')
   assert.deepEqual(found.font.filter(d => !fontValueOk(d)), [], 'style-settings 字級宣告形狀只准實測值、var(--fs-1)～var(--fs-4)（備援只准 token 值或同白名單 var）或 inherit 等關鍵字，calc 放大與 rem／%／pt 等尺度外單位都算寫死')
   for (const bad of ['calc(var(--fs-3)*2)', '2rem', '150%', '12pt', '17px', '19px', 'large', 'attr(data-size)', 'var(--fs-3,calc(99px))', 'min(var(--fs-3),99px)', 'var(--brand-size)', 'var(--fs-3,99px)']) {
     assert.equal(fontValueOk({ prop: 'font-size', value: bad }), false, bad + ' 不在字級尺度內')
