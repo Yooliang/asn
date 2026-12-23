@@ -244,11 +244,11 @@ const app = createApp({
     setOnSignedIn(() => { void accounts.retryReports(otherDeviceNodes(), { force: true }); void core.syncReads(true) })
     setLaunchGoRoster(() => pickTop('partners'))
     const closeDeviceAcct = () => { deviceAcct.node = '' }
-    const listPaneDrag = createListPaneDrag({ phone: isPhone, state: reactive({}) })
+    const listPaneDrag = createListPaneDrag({ enabled: caps.desktopWindow, state: reactive({}) })
     const shellEl = ref(null)
-    const shellStyle = computed(() => ({ ...swipeStyle, ...listPaneDrag.style() }))
+    const shellStyle = computed(() => Object.assign({}, swipeStyle, listPaneDrag.style()))
     watch(shellEl, el => {
-      if (!el || isPhone) return
+      if (!el || !caps.desktopWindow) return
       listPaneDrag.resize(el.clientWidth)
       new ResizeObserver(() => listPaneDrag.resize(el.clientWidth)).observe(el)
     })

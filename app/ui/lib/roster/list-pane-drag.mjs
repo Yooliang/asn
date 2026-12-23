@@ -3,7 +3,7 @@ import { getLocal, setLocal } from '../settings/local-prefs.mjs'
 
 export const LIST_PANE_W_KEY = 'asnListPaneW'
 
-export function createListPaneDrag({ phone = false, store, state = {} } = {}) {
+export function createListPaneDrag({ enabled = true, store, state = {} } = {}) {
   state.w = normalizeListPaneW(getLocal(LIST_PANE_W_KEY, store))
   state.shellW = 0
   let drag = null
@@ -23,10 +23,10 @@ export function createListPaneDrag({ phone = false, store, state = {} } = {}) {
   }
   const cancel = () => {
     if (!drag) return
-    const { startW, el, id } = drag
+    const { storedW, el, id } = drag
     try { el.releasePointerCapture?.(id) } catch (e) { console.info('[ASN] 列表寬度放開指標', e?.message ?? e) }
     detach()
-    state.w = startW
+    state.w = storedW
   }
   function onKey(e) {
     if (e.key === 'Escape') cancel()
@@ -35,18 +35,17 @@ export function createListPaneDrag({ phone = false, store, state = {} } = {}) {
     if (drag && e.pointerId === drag.id) cancel()
   }
   return {
-    phone,
+    enabled,
     state,
     minW: LIST_PANE_MIN_W,
     displayW,
     maxW,
-    style: () => (phone ? {} : { '--list-pane-w': `${displayW()}px` }),
+    style: () => (enabled ? { '--list-pane-w': `${displayW()}px` } : {}),
     resize(shellW) { if (Number.isFinite(shellW) && shellW > 0) state.shellW = shellW },
     down(e) {
-      if (phone || (e.button !== undefined && e.button !== 0)) return
+      if (!enabled || (e.button !== undefined && e.button !== 0)) return
       if (drag) cancel()
-      drag = { id: e.pointerId, startX: e.clientX, startW: displayW(), el: e.currentTarget, root: e.currentTarget?.ownerDocument }
-      state.w = drag.startW
+      drag = { id: e.pointerId, startX: e.clientX, startW: displayW(), storedW: state.w, moved: false, el: e.currentTarget, root: e.currentTarget?.ownerDocument }
       drag.el?.setPointerCapture?.(drag.id)
       drag.el?.addEventListener?.('lostpointercapture', onLost)
       drag.root?.addEventListener('keydown', onKey, true)
@@ -54,20 +53,23 @@ export function createListPaneDrag({ phone = false, store, state = {} } = {}) {
     },
     move(e) {
       if (!drag || e.pointerId !== drag.id) return
+      if (e.clientX !== drag.startX) drag.moved = true
       apply(drag.startW + e.clientX - drag.startX, false)
     },
     up(e) {
       if (!drag || e.pointerId !== drag.id) return
+      const { moved, storedW } = drag
       detach()
-      apply(state.w, true)
+      if (moved) apply(state.w, true)
+      else state.w = storedW
     },
     cancel(e) {
       if (drag && (e === undefined || e.pointerId === drag.id)) cancel()
     },
     lost: onLost,
-    dblclick() { if (!phone) apply(LIST_PANE_W, true) },
+    dblclick() { if (enabled) apply(LIST_PANE_W, true) },
     key(e) {
-      if (phone) return
+      if (!enabled) return
       const step = e.shiftKey ? 20 : 5
       if (e.key === 'ArrowLeft') { apply(displayW() - step, true); e.preventDefault?.() }
       else if (e.key === 'ArrowRight') { apply(displayW() + step, true); e.preventDefault?.() }
