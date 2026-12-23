@@ -67,3 +67,5 @@ export function partnerStateOf(report, now) {
   const { state, heldBy } = stateFrom(report, src, lastProgressAt, now)
   return { partnerId, state, source: report.source, engine: src.engine, via: src.via, lastProgressAt, heldBy }
 }
+
+export const rosterEntryReport = (entry, online) => ({ partnerId: entry?.partner_id, source: entry?.state_source, online, status: entry?.status })
