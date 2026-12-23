@@ -3,7 +3,7 @@ import { rpcCall } from "./rpc_call.ts";
 import { parseOrigins, WEB_DEVICE } from "./web_session.ts";
 
 export const LINE_VERIFY_URL = "https://api.line.me/oauth2/v2.1/verify";
-export const LIFF_IP_MAX_PER_HOUR = 60;
+export const LIFF_IP_MAX_PER_HOUR = 600;
 export const LIFF_LINE_MAX_PER_HOUR = 10;
 export const LIFF_EMAIL_DOMAIN = "line.invalid";
 
