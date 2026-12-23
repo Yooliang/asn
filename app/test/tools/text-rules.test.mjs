@@ -28,11 +28,14 @@ function findRepoRoot(start) {
 async function loadTable() {
   const table = new Map()
   const files = fs.readdirSync(RULES_DIR).filter(f => f.endsWith('.mjs')).sort()
+  const fileStats = []
   for (const f of files) {
     const mod = await import(pathToFileURL(path.join(RULES_DIR, f)).href)
-    for (const [target, rules] of Object.entries(mod.default)) table.set(target, [...(table.get(target) || []), ...rules])
+    const entries = Object.entries(mod.default ?? {})
+    fileStats.push({ file: f, targets: entries.length, rules: entries.reduce((n, [, rules]) => n + (Array.isArray(rules) ? rules.length : 0), 0), emptyTargets: entries.filter(([, rules]) => !Array.isArray(rules) || rules.length === 0).map(([target]) => target) })
+    for (const [target, rules] of entries) table.set(target, [...(table.get(target) || []), ...(Array.isArray(rules) ? rules : [])])
   }
-  return { table, files }
+  return { table, files, fileStats }
 }
 
 const describeRule = r => {
@@ -41,10 +44,16 @@ const describeRule = r => {
 }
 
 const ROOT = findRepoRoot(HERE)
-const { table, files } = await loadTable()
+const { table, files, fileStats } = await loadTable()
 
 test('文字規則表：有載到規則', () => {
   assert.ok(files.length > 0 && table.size > 0, `規則表是空的（${RULES_DIR}）`)
+})
+
+test('#6708_文字規則_每支規則檔與每個目標至少有一條規則_不准靜默少掃', () => {
+  assert.deepEqual(fileStats.filter(x => x.targets === 0 || x.rules === 0 || x.emptyTargets.length > 0), [])
+  assert.deepEqual([...table].filter(([, rules]) => rules.length === 0).map(([target]) => target), [])
+  assert.ok([...table.values()].flat().some(r => r.op === 'notMatch' || r.op === 'hasNot'), '沒有不准出現類的規則')
 })
 
 for (const [target, rules] of table) {
@@ -53,7 +62,7 @@ for (const [target, rules] of table) {
     try { raw = fs.readFileSync(path.join(ROOT, ...target.split('/')), 'utf8') } catch (e) { assert.fail(`讀不到：${target}（${e.code || e.message}）`) }
     const lf = raw.replace(/\r\n/g, '\n')
     const failures = []
-    if (raw === '' && rules.some(r => r.op === 'notMatch' || r.op === 'hasNot')) failures.push('目標檔是空的：「不該出現」類的規則會空過，視為失敗')
+    if (raw.trim() === '' && rules.some(r => r.op === 'notMatch' || r.op === 'hasNot')) failures.push('目標檔是空的或只有空白：「不該出現」類的規則會空過，視為失敗')
     for (const r of rules) {
       const res = evaluate(r, r.lf ? lf : raw)
       if (!res.ok) failures.push(`${describeRule(r)}\n      → ${res.reason}`)
@@ -83,4 +92,6 @@ test('#6706_文字規則_不准出現類也掃繁中字串表每個值_zhPrefix�
   assert.deepEqual(evaluateTable({ op: 'hasNot', pat: '不會離開', zhPrefix: 'chat.' }, { 'chat.y': '不會離開' }).map(h => h.key), ['chat.y'])
   assert.equal(evaluateTable({ op: 'hasNot', pat: '不會離開', zhPrefix: 'nope.' }, { 'x.y': '沒事' }).length, 1)
   assert.equal(evaluateTable({ op: 'has', pat: '沒事' }, { 'x.y': '沒事' }).length, 1)
+  assert.equal(evaluateTable({ op: 'hasNot', pat: '不會離開' }, { 'x.y': '  ' }).length, 1)
+  assert.equal(evaluateTable({ op: 'hasNot', pat: '不會離開', zhPrefix: 'chat.' }, { 'chat.y': '', 'x.y': '沒事' }).length, 1)
 })
