@@ -30,7 +30,7 @@ export const dlaunchProbeSource = ({ step = 2, termServer = true } = {}) => `(as
     if (shown.includes('運行')) return { ok: false, why: '對話框畫面上還寫著「運行」：' + shown.slice(0, 160) };
     const cardInfo = c => ({ label: txt(c.querySelector('.asn-choice-lb')), tag: txt(c.querySelector('.asn-choice-tag')), disabled: c.disabled === true })
     const got = cards().map(c => { const i = cardInfo(c); return i.label + '/' + i.tag + '/' + (i.disabled ? '灰' : '可') }).join('、');
-    const wantCards = 'Claude//可、Codex/尚未登入/可、Gemini/無終端畫面/可、Grok/尚未安裝/灰、DeepSeek/尚未安裝/灰、MiniMax/尚未安裝/灰';
+    const wantCards = 'Claude/終端畫面/可、Codex/尚未登入/可、Gemini/無終端畫面/可、Grok/尚未安裝/灰、DeepSeek/尚未安裝/灰、MiniMax/尚未安裝/灰';
     if (got !== wantCards) return { ok: false, why: '廠牌卡與標示不對：' + got + '（應為 ' + wantCards + '）' };
     // 標示在卡片右邊、跟名稱同一行
     for (const c of cards()) {

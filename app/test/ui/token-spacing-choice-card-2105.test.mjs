@@ -57,11 +57,11 @@ test('#2105 token 前提：kit.css 的間距變數值與畫面規範第五節一
 test('#2105 choice-card 間距：宣告數恰釘 5 條、等於 token 值的寫死 px 歸零、token 用處恰 1 處、剩餘寫死 px 恰四處 6px，新增或換值要在同一張 PR 更新守門', () => {
   const found = scan(read('ui/parts/choice-card.css'))
   assert.equal(found.decls.length, 5, `choice-card.css 間距宣告應恰為實測 5 條，掃到 ${found.decls.length} 條，新增宣告（scroll 間距、非 px 單位都算）要在同一張 PR 更新這支守門`); assert.deepEqual(found.exact, [], 'padding／margin／gap 裡 4／8／12／16／24px 要改 var(--sp-1)～var(--sp-5)（畫面規範第五節）')
-  assert.deepEqual(found.decls, [{ prop: 'gap', value: '6px' }, { prop: 'padding', value: '6px var(--sp-2)' }, { prop: 'gap', value: '6px' }, { prop: 'margin-left', value: 'auto' }, { prop: 'padding-left', value: '6px' }], 'choice-card.css 間距宣告應恰為實測五條，換值或新增都要在同一張 PR 更新這支守門')
-  assert.match(topLevelOnly(maskCommentsAndStrings(read('ui/parts/choice-card.css'))), /(?:^|[}\n])\.asn-choice\{[^}]*padding:6px var\(--sp-2\);/, 'choice-card.css 的 token 用處應恰在頂層 .asn-choice 規則的 padding 裡')
+  assert.deepEqual(found.decls, [{ prop: 'gap', value: '6px' }, { prop: 'padding', value: 'var(--sp-2) 10px' }, { prop: 'gap', value: '6px' }, { prop: 'margin-left', value: 'auto' }, { prop: 'padding-left', value: '6px' }], 'choice-card.css 間距宣告應恰為實測五條，換值或新增都要在同一張 PR 更新這支守門')
+  assert.match(topLevelOnly(maskCommentsAndStrings(read('ui/parts/choice-card.css'))), /(?:^|[}\n])\.asn-choice\{[^}]*padding:var\(--sp-2\) 10px;/, 'choice-card.css 的 token 用處應恰在頂層 .asn-choice 規則的 padding 裡')
   assert.match(topLevelOnly(maskCommentsAndStrings('.a{content:"/*"}.asn-choice{padding:6px var(--sp-2);}.b{content:"*/"}')), /(?:^|[}\n])\.asn-choice\{[^}]*padding:6px var\(--sp-2\);/, '字串裡的 /* 與 */ 不算註解，不准把中間的頂層規則剝掉')
   assert.doesNotMatch(topLevelOnly('@media print{.x{}.asn-choice{padding:6px var(--sp-2);}}'), /(?:^|[}\n])\.asn-choice\{[^}]*padding:6px var\(--sp-2\);/, '@media 包裹的規則不算頂層選擇器命中'); assert.equal(found.tokenUses, 1, `間距 token 用處應恰為實測 1 處，掃到 ${found.tokenUses} 處，遷移或新增要在同一張 PR 更新這支守門`)
-  assert.deepEqual(found.px.map(d => d.px), ['6px', '6px', '6px', '6px'], 'choice-card.css 間距寫死 px 應恰為實測四處 6px，換值或新增都要在同一張 PR 更新這支守門')
+  assert.deepEqual(found.px.map(d => d.px), ['6px', '10px', '6px', '6px'], 'choice-card.css 間距寫死 px 應恰為實測四處（gap 兩處 6px、padding 一處 10px、padding-left 一處 6px），換值或新增都要在同一張 PR 更新這支守門')
 })
 
 
