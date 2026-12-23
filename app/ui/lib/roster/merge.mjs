@@ -17,6 +17,15 @@ export function normalizeSize(raw, mode) {
 }
 
 export const LIST_PANE_W = 300
+export const LIST_PANE_MIN_W = 260
+export const LIST_PANE_MAX_W = 480
+export const CHAT_MIN_W = 360
+export const listPaneMaxW = shellW => Math.max(LIST_PANE_MIN_W, Number.isFinite(shellW) && shellW > 0 ? Math.min(LIST_PANE_MAX_W, shellW - CHAT_MIN_W - PANE_GAP) : LIST_PANE_MAX_W)
+export function clampListPaneW(w, shellW) {
+  if (!Number.isFinite(w)) return LIST_PANE_W
+  return Math.round(Math.min(Math.max(w, LIST_PANE_MIN_W), listPaneMaxW(shellW)))
+}
+export const normalizeListPaneW = raw => clampListPaneW(typeof raw === 'string' ? (raw.trim() === '' ? NaN : Number(raw)) : raw)
 export const PANE_GAP = 6
 export const SIDE_FOLDED_W = 20
 export const SIDE_OPEN_W = 128
