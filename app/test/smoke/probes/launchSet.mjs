@@ -1,4 +1,4 @@
-import { AT_JS, CALLS_JS, LAUNCH_SET_BOX_JS, NO_LAUNCH_BOX_GUARD_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
+import { AT_JS, CALLS_JS, GO_VENDOR_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
 import { SINGLE_PANE_BELOW } from '../../../ui/lib/roster/merge.mjs'
 import { settingMe, storeWithMe } from '../smoke-me.mjs'
 
@@ -42,80 +42,64 @@ const SUGGEST2 = 'D:\\work\\tmp'
 const CWD_A = 'D:\\work\\main'
 const CWD_B = 'D:\\work\\asn'
 const CWD_NEW = 'D:\\work\\new'
-const ME = settingMe('launch')
+const ME = settingMe('advanced:claude')
+const VENDORS = [['claude', 'Claude', '2.0.31'], ['codex', 'Codex', '0.46.0'], ['gemini', 'Gemini', ''], ['grok', 'Grok', '1.4.2'], ['pi', 'pi', '0.9.1']]
 
 const CLICK_CWD_FIRST_JS = `await real({ click: at(cwdRows()[0].querySelector('button')) });`
 export const launchSetProbeSource = ({ err = false, mod = 'installed', status = 'ok' } = {}) => `(async () => {
   try {
   ${SLEEP_JS}
-  const want = ${JSON.stringify({ err, mod: LAUNCH_SET_MODS[mod].text, suggest: SUGGEST, suggest2: SUGGEST2, a: CWD_A, b: CWD_B, n: CWD_NEW, status: WANT_STATUS[status], statusFail: status === 'fail' })};
+  const want = ${JSON.stringify({ err, vendors: VENDORS, mod: LAUNCH_SET_MODS[mod].text, suggest: SUGGEST, suggest2: SUGGEST2, a: CWD_A, b: CWD_B, n: CWD_NEW, status: WANT_STATUS[status], statusFail: status === 'fail' })};
   ${VIS_JS}
   ${AT_JS}
   ${realJs(300)}
   ${pollJs('waitFor', 60)}
   const sets = () => (globalThis.__smokeCalls || []).filter(c => c[0] === 'launch_prefs_set');
-  const refused = () => (globalThis.__smokeMissing || []).filter(c => c === 'launch_prefs_set').length;   // err 情境：存檔被拒絕的次數
-  const catRow = catTitle => [...document.querySelectorAll('#app.win .cat-list button.guide-item, #app.win .nf-home .m-set-list .m-row-btn')].find(b => { const r = b.getBoundingClientRect(); return r.width > 0 && r.left >= -1 && r.right <= window.innerWidth + 1 && (b.querySelector('.b-nick, .m-row-tx b')?.textContent ?? '').trim() === catTitle });
-  const pagerSettled = () => [...document.querySelectorAll('#app.win .nsw-pager')].every(p => !p.getAnimations().length && (getComputedStyle(p).willChange === 'auto' || p.classList.contains('dragging')));
-  const goCat = async catTitle => {
-    document.querySelector('#app.win .ttab-settings, #app.win .m-tabs button[data-tab="me"]')?.click();
-    const row = await waitFor(() => catRow(catTitle));
-    if (!row) return false;
-    row.click();
-    await waitFor(() => document.querySelector('#app.win .nf-host') || !document.querySelector('#app.win .shell.narrow-frame'), 20);
-    await waitFor(pagerSettled, 30);
-    return true;
-  };
-  if (!(await waitFor(() => document.querySelector('.launch-set')))) return { ok: false, why: '找不到啟動設定頁' };
-  if (!(await goCat('進階設定'))) return { ok: false, why: '設定清單裡沒有「進階設定」' };
-  const openClaude = await waitFor(() => document.querySelector('#app.win :is(.panel-pane, .nf-host) li[data-adv="claude"] button'));
-  if (!openClaude) return { ok: false, why: '進階設定的清單裡沒有 Claude' };
-  openClaude.click();
+  const refused = () => (globalThis.__smokeMissing || []).filter(c => c === 'launch_prefs_set').length;
+  ${GO_VENDOR_JS}
+  if (!(await waitFor(() => document.querySelector('.launch-set .launch-tools')))) return { ok: false, why: '打開存著的進階設定 Claude 頁，找不到工具狀態' };
   const modSections = () => [...document.querySelectorAll('#app.win :is(.panel-pane, .nf-host) section[aria-label="Claude 外掛"]')];
   const modEl = await waitFor(() => modSections().map(s => s.querySelector('small[role="status"]')).find(e => e && vis(e) && e.textContent.trim() === want.mod));
   if (!modEl) return { ok: false, why: '看不到 Claude 外掛的狀態文字「' + want.mod + '」：' + modSections().map(e => e.textContent.trim()).join('｜') };
   if (modSections().some(s => s.querySelector('input[type="checkbox"]'))) return { ok: false, why: 'Claude 外掛不該再有打勾框' };
   if (/ENOENT|secret-detail|undefined/.test(modEl.closest('section').textContent)) return { ok: false, why: '外掛狀態不該露出原因原文或 undefined：' + modEl.textContent };
-  if (!(await goCat('啟動設定'))) return { ok: false, why: '回不到啟動設定' };
-  ${LAUNCH_SET_BOX_JS}
-  ${NO_LAUNCH_BOX_GUARD_JS}
-  // 0. 分區：兩個標題照順序出現，最下面不再有「進階」（#3821）
-  const heads = [...box.querySelectorAll('.sec-h, summary')].filter(vis).map(e => e.textContent.trim());
-  if (heads.join('｜') !== '已安裝的工具') return { ok: false, why: '啟動設定的分區標題不對（#5998 安全限制搬到安全性頁）：' + heads.join('｜') };
-  if (box.querySelector('.launch-cwds, input[type="number"]')) return { ok: false, why: '資料夾與每小時上限已搬到安全性頁，啟動設定不該再有' };
-  if (box.querySelector('section[aria-label="Claude 外掛"], section[aria-label="pi 與 ASN 互通"]')) return { ok: false, why: '外掛與互通已搬到進階設定，啟動設定不該再有' };
-  // 1. 版本
-  const rows = await waitFor(() => { const r = [...box.querySelectorAll('.launch-tools li')]; return r.length === 5 && r[0].textContent.includes('2.0.31') && r[0].querySelector('.launch-login') && r[0].querySelector('.launch-login').textContent.trim() !== '檢查中…' ? r : null });
-  if (!rows) return { ok: false, why: 'Claude 那一列沒有顯示版本 2.0.31：' + [...box.querySelectorAll('.launch-tools li')].map(l => l.textContent.trim()).join('｜') };
-  for (const li of rows) {   // 名稱與後面的字分欄：兩個格子各自有寬度、後者在前者右邊、不重疊
+  document.querySelector('#app.win .ttab-settings, #app.win .m-tabs button[data-tab="me"]')?.click();
+  if (!(await waitFor(() => catRow('進階設定')))) return { ok: false, why: '設定清單裡沒有「進階設定」' };
+  if (catRow('啟動設定')) return { ok: false, why: '設定清單不該再有「啟動設定」（#5998 工具狀態搬到進階設定各家）' };
+  let box = null;
+  for (const [key, title, ver] of want.vendors) {
+    box = await goVendor(key);
+    if (!box) return { ok: false, why: '進階設定「' + title + '」那一頁找不到工具狀態' };
+    const heads = [...box.querySelectorAll('.sec-h, summary')].filter(vis).map(e => e.textContent.trim());
+    if (heads.join('｜') !== '安裝與登入狀態') return { ok: false, why: title + ' 那一頁工具狀態的標題不對：' + heads.join('｜') };
+    if (box.querySelector('.launch-cwds, input[type="number"], section[aria-label="Claude 外掛"], section[aria-label="pi 與 ASN 互通"]')) return { ok: false, why: title + ' 的工具狀態裡混進了別區的項目' };
+    const rows = await waitFor(() => { const r = [...box.querySelectorAll('.launch-tools li')]; const l = r[0] && r[0].querySelector('.launch-login'); return r.length === 1 && r[0].querySelector('.launch-name').textContent.trim() === title && (!ver || (l && l.textContent.trim() !== '檢查中…')) ? r : null });
+    if (!rows) return { ok: false, why: title + ' 那一頁要剛好一列、是 ' + title + '：' + [...box.querySelectorAll('.launch-tools li')].map(l => l.textContent.trim()).join('｜') };
+    const li = rows[0];
     const cells = [...li.children].map(c => c.getBoundingClientRect());
-    if (cells.length < 2 || cells.some(r => r.width < 1) || cells[1].left < cells[0].right + 4) return { ok: false, why: '工具清單名稱和版本擠在一起：' + li.textContent.trim() };
+    if (cells.length < 2 || cells.some(r => r.width < 1) || cells[1].left < cells[0].right + 4) return { ok: false, why: '工具名稱和版本擠在一起：' + li.textContent.trim() };
+    if (ver && !li.textContent.includes(ver)) return { ok: false, why: title + ' 沒有顯示版本 ' + ver + '：' + li.textContent.trim() };
+    const line = want.status.find(x => x[0] === title);
+    if (line) {
+      const a = li.querySelector('.launch-latest'), b = li.querySelector('.launch-login');
+      if (!a || !b || a.textContent.trim() !== line[1] || b.textContent.trim() !== line[2]) return { ok: false, why: title + ' 的最新版／登入狀態不對（要「' + line[1] + '」「' + line[2] + '」）：' + li.textContent.trim() };
+      const lr = a.getBoundingClientRect(), gr = b.getBoundingClientRect(), vr = li.querySelector('.launch-ver').getBoundingClientRect();
+      if (lr.left < vr.right + 2 || (gr.top < lr.bottom - 2 && gr.left < lr.right + 2)) return { ok: false, why: title + ' 的版本、最新版、登入三格擠在一起' };
+      if (gr.right < li.getBoundingClientRect().right - 6) return { ok: false, why: title + ' 的登入狀態沒有靠右' };
+    } else if (li.querySelector('.launch-latest, .launch-login')) return { ok: false, why: '沒裝的 ' + title + ' 不該有最新版與登入狀態' };
+    if (/過期|undefined/.test(li.textContent)) return { ok: false, why: title + ' 不該出現「過期」或 undefined' };
+    if (box.querySelector('.launch-act, .launch-install-box') || /進行安裝|進行更新/.test(box.textContent)) return { ok: false, why: '旗標關著時 ' + title + ' 不該有進行安裝／進行更新鈕' };
   }
-  if (!rows[1].textContent.includes('0.46.0')) return { ok: false, why: 'Codex 那一列沒有顯示版本 0.46.0：' + rows[1].textContent.trim() };
-  // 1b. 工具狀態：每一列的「最新版」「登入」兩格字照對照；沒裝的那列不放這兩格；「過期」兩個字不能出現
-  for (const [name, latest, login] of want.status) {
-    const li = rows.find(r => r.querySelector('.launch-name').textContent.trim() === name);
-    const a = li && li.querySelector('.launch-latest'), b = li && li.querySelector('.launch-login');
-    if (!a || !b || a.textContent.trim() !== latest || b.textContent.trim() !== login) return { ok: false, why: name + ' 的最新版／登入狀態不對（要「' + latest + '」「' + login + '」）：' + (li && li.textContent.trim()) };
-    const lr = a.getBoundingClientRect(), gr = b.getBoundingClientRect(), vr = li.querySelector('.launch-ver').getBoundingClientRect();
-    if (lr.left < vr.right + 2 || (gr.top < lr.bottom - 2 && gr.left < lr.right + 2)) return { ok: false, why: name + ' 的版本、最新版、登入三格擠在一起' };
-    if (gr.right < li.getBoundingClientRect().right - 6) return { ok: false, why: name + ' 的登入狀態沒有靠右' };
-  }
-  if (rows[2].querySelector('.launch-latest, .launch-login')) return { ok: false, why: '沒裝的 Gemini 不該有最新版與登入狀態' };
-  if (/過期|undefined/.test(box.querySelector('.launch-tools').textContent)) return { ok: false, why: '工具清單不該出現「過期」或 undefined' };
-  // 1b'. 旗標關（正式版預設）：五家都沒有「進行安裝／進行更新」鈕——DOM 裡完全找不到（#1548 第 5 張）
-  if (box.querySelector('.launch-act, .launch-install-box') || /進行安裝|進行更新/.test(box.textContent)) return { ok: false, why: '旗標關著時不該有進行安裝／進行更新鈕：' + box.querySelector('.launch-tools').textContent.trim() };
-  // 1c. 重新檢查：按下去用略過快取（force:true）再查一次；按鈕在標題列最右邊
   const rebtn = await waitFor(() => [...box.querySelectorAll('.sec-head button')].find(b => vis(b) && b.textContent.trim() === '重新檢查'));
   if (!rebtn) return { ok: false, why: '找不到「重新檢查」鈕' };
   const hr = rebtn.closest('.sec-head').getBoundingClientRect(), br = rebtn.getBoundingClientRect();
   if (br.right < hr.right - 6) return { ok: false, why: '「重新檢查」沒有靠右' };
   const st = () => (globalThis.__smokeCalls || []).filter(c => c[0] === 'ai_cli_status');
   const s0 = st().length;
-  if (want.statusFail) {   // 後端查不到（指令被拒絕）：有嘗試查過，畫面上兩格照樣有字（上面已驗），不出現「過期」
-    if (!(globalThis.__smokeMissing || []).includes('ai_cli_status')) return { ok: false, why: '打開啟動設定時沒有嘗試查工具狀態' };
+  if (want.statusFail) {
+    if (!(globalThis.__smokeMissing || []).includes('ai_cli_status')) return { ok: false, why: '打開進階設定各家時沒有嘗試查工具狀態' };
   } else {
-  if (!s0 || st()[0][1].force !== false) return { ok: false, why: '打開啟動設定時要查一次工具狀態（force:false）：' + JSON.stringify(st()) };
+  if (!s0 || st()[0][1].force !== false) return { ok: false, why: '打開進階設定各家時要查一次工具狀態（force:false）：' + JSON.stringify(st()) };
   rebtn.scrollIntoView({ block: 'center' }); await sleep(150);
   await real({ click: at(rebtn) });
   if (!(await waitFor(() => st().length > s0 && st()[st().length - 1][1].force === true, 30))) return { ok: false, why: '按「重新檢查」沒有用略過快取（force:true）再查一次：' + JSON.stringify(st()) };
@@ -195,14 +179,13 @@ export const launchSetProbeSource = ({ err = false, mod = 'installed', status = 
   if (rm.length !== 1 || rm[0][1].cwd !== want.a) return { ok: false, why: '「移除」呼叫的參數不對：' + JSON.stringify(rm) };
   ${OK_CATCH_END_JS}`
 
-const scene = (name, skin, err = false, mod = 'installed', width = 900, status = 'ok') => ({ name, page: 'pages/list/list.html', width, height: 760, state: { signedIn: true, launchSet: err ? 'err' : 'ok', launchMod: mod, launchStatus: status, ...(skin ? { skin } : {}) }, ready: '#app.win .launch-set', probe: { launchSet: { err, mod, status } }, shot: `${name}.png` })
+const scene = (name, skin, err = false, mod = 'installed', width = 900, status = 'ok') => ({ name, page: 'pages/list/list.html', width, height: 760, state: { signedIn: true, launchSet: err ? 'err' : 'ok', launchMod: mod, launchStatus: status, ...(skin ? { skin } : {}) }, ready: '#app.win .panel-set', probe: { launchSet: { err, mod, status } }, shot: `${name}.png` })
 
 export default {
   key: 'launchSet',
-  kind: '啟動設定現況修正檢查',
+  kind: '進階設定各家工具狀態與安全性頁資料夾、上限檢查',
   source: probe => launchSetProbeSource(probe.launchSet),
   scenarios: [scene('list-launch-set'), scene('list-launch-set-modern', 'modern'), scene('list-launch-set-line', 'line'), scene('list-launch-set-err', '', true), scene('list-launch-set-nomod', '', false, 'no_claude'), scene('list-launch-set-modfail', '', false, 'failed'), scene('list-launch-set-narrow', '', false, 'installed', 420), scene('list-launch-set-out', '', false, 'installed', 900, 'out'), scene('list-launch-set-statusfail', '', false, 'installed', 900, 'fail'), scene('list-launch-set-modern-narrow', 'modern', false, 'installed', 420), scene('list-launch-set-line-narrow', 'line', false, 'installed', 420)],
-  // 假後台：偵測帶版本、外掛狀態、啟動偏好（後端填好的上限 3、白名單兩個舊資料夾、最近用過兩個不在清單裡的資料夾當建議）；err 情境存檔被拒絕（不放 launch_prefs_set）
   table: (scenario, t) => {
     const k = scenario.state?.launchSet
     if (!k) return undefined

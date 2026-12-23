@@ -16,7 +16,7 @@ export const GROUP_ACTIONS = new Set([
   "group_create", "group_invite_create", "group_invite_revoke", "group_invite_preview", "group_invite_accept",
   "group_upgrade", "group_leave", "group_ai_add", "group_ai_remove", "group_allow_others",
   "group_confirm_decide", "group_confirm_list", "group_rename", "group_note_list", "group_card_grant",
-  "group_card_default_set",
+  "group_card_default_set", "group_card_empty_list", "group_card_find",
 ]);
 
 export type Reply = { status: number; body: Json };
@@ -168,6 +168,8 @@ export function liffInviteBase(env: (k: string) => string | undefined): string |
   const id = (env("ASN_LIFF_ID") ?? "").trim();
   return liffOrigins(env).length > 0 && LIFF_ID_RE.test(id) ? LIFF_INVITE_ORIGIN + id + LIFF_INVITE_PATH : null;
 }
+
+export const CARD_FIND_MAX = 40;
 
 const cardCountOr = (v: unknown, fallback: number) => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= CARDS_MAX ? v : fallback;
 
@@ -338,6 +340,16 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
       return await run("asn_relay_group_note_list", { ...base, p_room: r }, (d) => ({
         ...d,
         ...(Array.isArray(d.notes) ? { notes: d.notes.map((n: Json) => Array.isArray(n?.cards) ? { ...n, cards: n.cards.map((c: Json) => withCardDefaults(c, "ask", "exec")) } : n) } : {}),
+      }));
+    }
+    case "group_card_empty_list":
+      return await run("asn_relay_group_card_empty_list", base);
+    case "group_card_find": {
+      const q = typeof b.q === "string" ? b.q.trim() : "";
+      if (q.length < 1 || [...q].length > CARD_FIND_MAX || hasControl(q)) return groupFail("bad_request");
+      return await run("asn_relay_group_card_find", { ...base, p_q: q }, (d) => ({
+        ...d,
+        ...(Array.isArray(d.people) ? { people: d.people.map((h: Json) => Array.isArray(h?.cards) ? { ...h, cards: h.cards.map((c: Json) => withCardDefaults(c, "ask", "exec")) } : h) } : {}),
       }));
     }
     case "group_card_default_set": {
