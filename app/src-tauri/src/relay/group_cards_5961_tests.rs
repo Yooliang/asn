@@ -45,10 +45,29 @@ fn 找人_去頭尾空白_空字太長控制字元都擋() {
     }
 }
 
+fn backend_file(rel: &str) -> String {
+    std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../supabase/functions/_shared").join(rel)).unwrap()
+}
+
+fn backend_const(file: &str, name: &str) -> String {
+    let src = backend_file(file);
+    let head = format!("export const {name} = ");
+    src.lines().find(|l| l.starts_with(&head)).unwrap().trim_start_matches(head.as_str()).trim_end_matches(';').to_string()
+}
+
 #[test]
-fn 找人字數上限_跟後台同一個數字() {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../supabase/functions/_shared/groups.ts");
-    let groups = std::fs::read_to_string(path).unwrap();
-    let line = groups.lines().find(|l| l.starts_with("export const CARD_FIND_MAX = ")).unwrap();
-    assert_eq!(line.trim_start_matches("export const CARD_FIND_MAX = ").trim_end_matches(';').parse::<usize>().unwrap(), GROUP_CARD_FIND_MAX);
+fn 找人字數上限與卡片上限_跟後台同一個數字() {
+    assert_eq!(backend_const("groups.ts", "CARD_FIND_MAX").parse::<usize>().unwrap(), GROUP_CARD_FIND_MAX);
+    assert_eq!(backend_const("card_quota.ts", "CARDS_MAX").parse::<u64>().unwrap(), GROUP_CARDS_MAX);
+}
+
+#[test]
+fn 放行的群組動作_後台都認得() {
+    let groups = backend_file("groups.ts");
+    let start = groups.find("export const GROUP_ACTIONS = new Set([").unwrap();
+    let end = start + groups[start..].find("]);").unwrap();
+    let backend: Vec<&str> = groups[start..end].split('"').skip(1).step_by(2).collect();
+    for a in GROUP_ACTIONS {
+        assert!(backend.contains(&a), "{a} 後台不認得");
+    }
 }
