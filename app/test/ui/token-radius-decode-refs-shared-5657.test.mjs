@@ -68,13 +68,14 @@ test('#5657 已遷三支 radius 守門走共用 decodeRefs、本地定義不再�
     const importIdx = maskedLines.findIndex((line, idx) => /^import \{[^}]*\} from ' +'$/.test(line) && line.slice(line.indexOf('{') + 1, line.indexOf('}')).split(',').map(part => part.trim()).includes('decodeRefs') && lines[idx].includes("'../helpers/token-radius-scan-2105.mjs'"))
     assert.ok(importIdx >= 0, name + ' 要有一行真匯入以裸名從 token-radius-scan 匯入 decodeRefs')
     const bannedIdx = maskedLines.findIndex(line => line.startsWith('const BANNED_NAMES ='))
-    assert.ok(bannedIdx >= 0 && lines[bannedIdx].includes("'decodeRefs'"), name + ' 的 BANNED_NAMES 那行要釘住 decodeRefs')
+    const banned = bannedIdx >= 0 ? lines[bannedIdx].slice(lines[bannedIdx].indexOf('[') + 1, lines[bannedIdx].indexOf(']')).split(',').map(part => part.trim().replace(/^['"]|['"]$/g, '')) : []
+    assert.ok(banned.includes('decodeRefs'), name + ' 的 BANNED_NAMES 陣列裡要釘住 decodeRefs')
     const rest = lines.filter((_, idx) => idx !== importIdx).join('\n')
     assert.ok(!boundNames(lexJs(rest).tokens).has('decodeRefs'), name + ' 不得在匯入行之外綁定 decodeRefs')
   }
 })
 
-test('#5657 radius 守門目錄掃描：從 token-radius-scan 匯入 decodeRefs 的恰為登記三支', () => {
-  const found = fs.readdirSync(here, { recursive: true }).map(name => String(name).split(path.sep).join('/')).filter(name => /(?:^|\/)token-radius-[^/]*\.test\.mjs$/.test(name) && !name.endsWith('token-radius-decode-refs-shared-5657.test.mjs')).filter(name => importsRadiusDecodeRefs(fs.readFileSync(path.join(here, name), 'utf8'))).map(name => path.basename(name).replace(/\.test\.mjs$/, '')).sort()
+test('#5657 全樹守門目錄掃描：token-.*-2105 裡從 token-radius-scan 匯入 decodeRefs 的恰為登記三支', () => {
+  const found = fs.readdirSync(here, { recursive: true }).map(name => String(name).split(path.sep).join('/')).filter(name => /(?:^|\/)token-[^/]*-2105\.test\.mjs$/.test(name) && !name.endsWith('token-radius-decode-refs-shared-5657.test.mjs')).filter(name => importsRadiusDecodeRefs(fs.readFileSync(path.join(here, name), 'utf8'))).map(name => path.basename(name).replace(/\.test\.mjs$/, '')).sort()
   assert.deepEqual(found, [...migrated].sort())
 })
