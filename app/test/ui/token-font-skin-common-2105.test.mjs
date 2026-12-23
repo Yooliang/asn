@@ -5,7 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadsKitCss } from '../helpers/kit-css-load.mjs'
 import { sheetLive } from '../helpers/sheet-live-2105.mjs'
-import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, kitScopeDefs, scanFont } from '../helpers/token-font-scan-2105.mjs'
+import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, kitScopeDefs, makeFontValueOk, scanFont } from '../helpers/token-font-scan-2105.mjs'
 import { boundNames, cssUnescape as unescapeCss, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { decodeHtmlRefs, fontVarRefs, inUiScan } from '../helpers/token-font-page-2105.mjs'
@@ -13,23 +13,18 @@ import { decodeHtmlRefs, fontVarRefs, inUiScan } from '../helpers/token-font-pag
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 
-const SCANNER_IMPORT = "import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, kitScopeDefs, scanFont } from '../helpers/token-font-scan-2105.mjs'"
+const SCANNER_IMPORT = "import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, kitScopeDefs, makeFontValueOk, scanFont } from '../helpers/token-font-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
 const GUARD_IMPORT = "import { boundNames, cssUnescape as unescapeCss, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'"
 const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
 const PAGE_IMPORT = "import { decodeHtmlRefs, fontVarRefs, inUiScan } from '../helpers/token-font-page-2105.mjs'"
 const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT, PAGE_IMPORT])
-const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'lexJs', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'MOBILE_FS', 'kitScopeDefs', 'unescapeCss', 'fontVarRefs', 'decodeHtmlRefs', 'ASCII_ENTITIES', 'inUiScan', 'makeImportViolations'])
+const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'lexJs', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'MOBILE_FS', 'kitScopeDefs', 'unescapeCss', 'fontVarRefs', 'decodeHtmlRefs', 'ASCII_ENTITIES', 'inUiScan', 'makeImportViolations', 'makeFontValueOk'])
 const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)
 
 
-const fontValueOk = d => {
-  const v = d.value.trim().replace(/\s+/g, ' ')
-  if (/^(?:inherit|initial|unset|revert|revert-layer)$/i.test(v)) return true
-  if (/^(?:22px|14\.5px|10px|13\.5px|12px|13px|12\.5px|15px|14px|11\.5px|18px)$/.test(v)) return true
-  return /^[Vv][Aa][Rr]\([ \t]*--fs-[1-4][ \t]*(?:,[ \t]*(?:(?:11|12|14|16|18)px|[Vv][Aa][Rr]\([ \t]*--fs-[1-4][ \t]*(?:,[ \t]*(?:11|12|14|16|18)px[ \t]*)?\))[ \t]*)?\)$/.test(v)
-}
+const fontValueOk = makeFontValueOk([/^(?:inherit|initial|unset|revert|revert-layer)$/i, /^(?:22px|14\.5px|10px|13\.5px|12px|13px|12\.5px|15px|14px|11\.5px|18px)$/])
 
 test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m-body）、間距變數恰定義在頂層 :root 一組、值與畫面規範第五節一致，全樹其他 CSS 不重定義（含無 initial-value 的 @property 註冊）', () => {
   const defs = fsDefinitions(read('ui/themes/base/kit.css'))
@@ -193,9 +188,9 @@ test('#2105 載入 skin-common 的頁面都有以啟用中的 link 載入定義 
     .filter(f => String(f).endsWith('.html'))
     .map(f => String(f).split(path.sep).join('/'))
   const loading = pages.filter(f => sheetLive(`pages/${f}`, read(`ui/pages/${f}`), 'themes/shared/skin-common.css')).sort()
-  assert.deepEqual(loading, ['askpass/askpass.html', 'chat/chat.html', 'list/list.html', 'login/login.html', 'onboard/onboard.html', 'panel/panel.html', 'setup-progress/setup-progress.html', 'toast/toast.html'], '載入 skin-common.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
+  assert.deepEqual(loading, ['askpass/askpass.html', 'chat/chat.html', 'liff/liff.html', 'list/list.html', 'login/login.html', 'onboard/onboard.html', 'panel/panel.html', 'setup-progress/setup-progress.html', 'toast/toast.html'], '載入 skin-common.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
   const referencing = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => inUiScan(f) && /\.(?:html|css|js|mjs)$/i.test(f) && f !== 'themes/shared/skin-common.css' && /skin-common\.css/i.test(unescapeCss(decodeHtmlRefs(read(`ui/${f}`).replace(/<!--[\s\S]*?-->/g, '').replace(/['\"`]\s*\+\s*['\"`]/g, ''))))).sort()
-  assert.deepEqual(referencing, ['pages/askpass/askpass.html', 'pages/chat/chat.html', 'pages/list/list.html', 'pages/login/login.html', 'pages/onboard/onboard.html', 'pages/panel/panel.html', 'pages/setup-progress/setup-progress.html', 'pages/toast/toast.html', 'parts/account-card.css', 'themes/line/line.css', 'themes/modern/modern.css'], '引用 skin-common.css 的 HTML／CSS／JS／mjs（含 @import／preload／編碼／字串拼接／pages 外）恰為載入八頁加三支 CSS 註釋提及，新增引用要確認 kit.css 並更新守門')
+  assert.deepEqual(referencing, ['pages/askpass/askpass.html', 'pages/chat/chat.html', 'pages/liff/liff.html', 'pages/list/list.html', 'pages/login/login.html', 'pages/onboard/onboard.html', 'pages/panel/panel.html', 'pages/setup-progress/setup-progress.html', 'pages/toast/toast.html', 'parts/account-card.css', 'themes/line/line.css', 'themes/modern/modern.css'], '引用 skin-common.css 的 HTML／CSS／JS／mjs（含 @import／preload／編碼／字串拼接／pages 外）恰為載入八頁加三支 CSS 註釋提及，新增引用要確認 kit.css 並更新守門')
   for (const bad of ['<div style="--fs&#45;3:99px"></div>', '<div style="--fs&bsol;2d 3:99px"></div>', '<div style="--fs-3&#58;99px"></div>', '<div style="--fs&hyphen;3:99px"></div>']) assert.match(unescapeCss(decodeHtmlRefs(bad)), /--(?:fs|sp)-[1-5](?:\s|\/\*[\s\S]*?\*\/)*:/, bad); for (const bad of ['<style>@import "../../themes/shared/skin-commo\\6e.css";</style>', '<link rel="preload" href="../../themes/shared/skin-commo%6e.css">', "load('skin-' + 'common.css')"]) assert.match(unescapeCss(decodeHtmlRefs(bad.replace(/['"`]\s*\+\s*['"`]/g, ''))), /skin-common\.css/i, bad)
   assert.deepEqual(['vendor/xterm.js', 'vendor/xterm.css', 'vendorx/evil.js', 'pages/vendor/evil.js', 'vendor.js'].filter(inUiScan), ['vendorx/evil.js', 'pages/vendor/evil.js', 'vendor.js'], '掃描只略過 ui/vendor/ 這個 prep 產生的第三方資料夾，其他路徑照掃')
   assert.match(read('.gitignore'), /^ui\/vendor\/$/m, 'ui/vendor/ 要維持 git 忽略的 prep 產物，略過掃描才成立')

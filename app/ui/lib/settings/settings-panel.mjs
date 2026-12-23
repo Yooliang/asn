@@ -19,8 +19,8 @@ import { deviceIdentity } from '../device/device-identity.mjs'
 import { modStatusLine } from './mod-line.mjs'
 import { accountLine, INCOMPLETE_LABEL, INCOMPLETE_REASON, loginIncomplete, usableAtText } from '../account/claude-accounts.mjs'
 import { catByKey, normalizeCatKey } from './settings-cats.mjs'
-import { ADVANCED_KEY, ADVANCED_TEXT, advancedKey, advancedVendorOf } from './advanced.mjs'
-import { SECURITY_KEY, SECURITY_TEXT, securityScope, trustedPhones } from './security.mjs'
+import { ADVANCED_KEY, ADVANCED_TEXT, advancedKey, advancedTools, advancedVendorOf } from './advanced.mjs'
+import { SECURITY_KEY, SECURITY_TEXT, securityAside, trustedPhones } from './security.mjs'
 import { AsnAdvancedSettings } from '../../parts/advanced-settings.mjs'
 import { AsnAvatarStylePage } from '../../parts/avatar-style-page.mjs'
 import { AVATAR_STYLE_PAGE } from '../avatar/avatar-styles.mjs'
@@ -314,8 +314,8 @@ export const SettingsPanel = {
       AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
       lookList, lookLayout, caps, WEB_LOCK_TEXT, hostReady: () => host.available,
       closeOptions, windowLay,
-      ADVANCED_KEY, ADVANCED_TEXT, advancedKey, advVendor, isAdvanced, advancedLayout, AVATAR_STYLE_PAGE,
-      SECURITY_KEY, SECURITY_TEXT, securityScope, phones,
+      ADVANCED_KEY, ADVANCED_TEXT, advancedKey, advancedTools, advVendor, isAdvanced, advancedLayout, AVATAR_STYLE_PAGE,
+      SECURITY_KEY, SECURITY_TEXT, securityAside, phones,
     }
   },
   template: `<div class="list settings panel-set">
@@ -370,31 +370,70 @@ export const SettingsPanel = {
         </div>
       </template>
       <asn-advanced-settings v-if="isAdvanced" :layout="advancedLayout" :vendor="advVendor" @open="v => act('open-setting', advancedKey(v))" @back="act('open-setting', ADVANCED_KEY)">
+        <template #tools="{ vendor }">
+          <template v-if="caps.hostAgents">
+            <div class="launch-set" v-for="t in advancedTools(st.launch?.tools, vendor)" :key="t.id">
+              <div class="sec-head">
+                <h3 class="sec-h">{{ ADVANCED_TEXT.toolHead }}</h3>
+                <asn-button :disabled="st.launch.checking" @click="act('launch-recheck')">{{ st.launch.checking ? '正在檢查…' : '重新檢查' }}</asn-button>
+              </div>
+              <ul class="launch-tools">
+                <li :class="{ off: !t.installed }">
+                  <span class="launch-name">{{ t.label }}</span>
+                  <template v-if="t.installed">
+                    <span class="launch-ver">{{ t.version || '已安裝' }}</span>
+                    <span class="launch-latest" :class="'k-' + t.view.latest.kind">{{ t.view.latest.text }}</span>
+                    <span class="launch-login" :class="'k-' + t.view.login.kind">{{ t.view.login.text }}</span>
+                  </template>
+                  <asn-note class="launch-state" v-else>{{ t.installHint }}</asn-note>
+                  <template v-if="t.install">
+                    <asn-button level="primary" class="launch-act" v-if="t.install.showButton" @click="act('launch-install-ask', t.install.liveKind)">{{ t.install.label }}</asn-button>
+                    <asn-confirm class="launch-install-box" v-if="t.install.confirm" :text="t.install.confirm.text" :yes="t.install.confirm.yes" :no="t.install.confirm.no" @yes="act('launch-install-yes')" @no="act('launch-install-no')"></asn-confirm>
+                    <asn-status class="launch-install-box" v-if="t.install.running" kind="busy" :text="t.install.running"></asn-status>
+                    <asn-status class="launch-install-box" v-if="t.install.result" :kind="t.install.result.ok ? 'ok' : 'fail'" :text="t.install.result.text"></asn-status>
+                  </template>
+                </li>
+              </ul>
+            </div>
+            <asn-status v-if="!advancedTools(st.launch?.tools, vendor).length" kind="unreadable" :text="ADVANCED_TEXT.unread"></asn-status>
+          </template>
+        </template>
         <template #claude>
+          <div class="asn-window-set" :class="windowLay">
           <other-account-auto-panel :layout="advancedLayout"></other-account-auto-panel>
           <template v-if="caps.bridge">
-          <h3 class="dv-name">{{ ADVANCED_TEXT.thisComputer }}</h3>
-          <section class="set-card" aria-label="這台電腦的 Claude 設定" v-if="st.bridge">
-            <div class="chk chk-num"><asn-toggle :model-value="!!st.bridge.compactHandoff" :disabled="st.bridge.busy" label="壓縮" @change="v => act('bridge-compact', v)"></asn-toggle><input class="set-input num" type="number" min="2" max="10" :value="st.bridge.compactN" :disabled="st.bridge.busy" @change="act('bridge-compact-n', Number($event.target.value))" aria-label="壓縮幾次" /><span>次自動交接</span></div>
-            <label class="chk chk-num"><span>總額度用到</span><input class="set-input num" type="number" min="50" max="99" :value="st.bridge.compactQuotaPct" :disabled="st.bridge.busy" @change="act('bridge-compact-quota', Number($event.target.value))" aria-label="總額度用到幾趴以前仍自動交接" /><span>% 以前仍自動交接</span></label>
-            <small>用量到 80% 時，如果這個 Claude 視窗已經壓縮過「數字減 1」次、5 小時與每週總額度又還沒用到上面填的百分比，就趕在下一次壓縮之前自動交給新視窗。例如填 2：壓縮過 1 次之後，用量再到 80% 就交接。額度用超過填的百分比、或讀不到額度，就只寄信提醒。關掉也只寄信提醒，不會自動交接。</small>
-            <asn-toggle :model-value="!!st.bridge.screenWatch" :disabled="st.bridge.busy" label="夥伴卡住時跳提示" @change="v => act('bridge-screen-watch', v)"></asn-toggle>
-            <small>ASN 會定時看夥伴視窗的畫面，停在要你回答的地方時，在這台電腦跳提示；權限詢問可以直接按允許或拒絕。沒傳到其他設備的提示，那邊只看得到「等你回答：權限」這類固定字。只對由 ASN 開的 Claude 夥伴有作用。上面的「換帳號後自動選繼續」開著時，這裡關掉了仍會看畫面，只找換帳號那一種。</small>
-            <asn-toggle :model-value="!!st.bridge.permPhone" :disabled="st.bridge.busy" :label="SECURITY_TEXT.permPhone" @change="v => act('bridge-perm-phone', v)"></asn-toggle>
-            <small>{{ SECURITY_TEXT.permPhoneNote }}</small>
+          <asn-setting-section :title="ADVANCED_TEXT.thisComputer" aria-label="這台電腦的 Claude 設定">
+            <template v-if="st.bridge">
+            <asn-setting-row label="壓縮">
+              <span class="chk-num"><input class="set-input num" type="number" min="2" max="10" :value="st.bridge.compactN" :disabled="st.bridge.busy" @change="act('bridge-compact-n', Number($event.target.value))" aria-label="壓縮幾次" /><span>次自動交接</span></span>
+              <asn-toggle :model-value="!!st.bridge.compactHandoff" :disabled="st.bridge.busy" aria-label="壓縮" @change="v => act('bridge-compact', v)"></asn-toggle>
+            </asn-setting-row>
+            <asn-setting-row label="總額度用到">
+              <span class="chk-num"><input class="set-input num" type="number" min="50" max="99" :value="st.bridge.compactQuotaPct" :disabled="st.bridge.busy" @change="act('bridge-compact-quota', Number($event.target.value))" aria-label="總額度用到幾趴以前仍自動交接" /><span>% 以前仍自動交接</span></span>
+              <template #under><small>用量到 80% 時，如果這個 Claude 視窗已經壓縮過「數字減 1」次、5 小時與每週總額度又還沒用到上面填的百分比，就趕在下一次壓縮之前自動交給新視窗。例如填 2：壓縮過 1 次之後，用量再到 80% 就交接。額度用超過填的百分比、或讀不到額度，就只寄信提醒。關掉也只寄信提醒，不會自動交接。</small></template>
+            </asn-setting-row>
+            <asn-setting-row label="夥伴卡住時跳提示">
+              <asn-toggle :model-value="!!st.bridge.screenWatch" :disabled="st.bridge.busy" aria-label="夥伴卡住時跳提示" @change="v => act('bridge-screen-watch', v)"></asn-toggle>
+              <template #under><small>ASN 會定時看夥伴視窗的畫面，停在要你回答的地方時，在這台電腦跳提示；權限詢問可以直接按允許或拒絕。沒傳到其他設備的提示，那邊只看得到「等你回答：權限」這類固定字。只對由 ASN 開的 Claude 夥伴有作用。上面的「換帳號後自動選繼續」開著時，這裡關掉了仍會看畫面，只找換帳號那一種。</small></template>
+            </asn-setting-row>
+            <asn-setting-row :label="SECURITY_TEXT.permPhone">
+              <asn-toggle :model-value="!!st.bridge.permPhone" :disabled="st.bridge.busy" :aria-label="SECURITY_TEXT.permPhone" @change="v => act('bridge-perm-phone', v)"></asn-toggle>
+              <template #under><small>{{ SECURITY_TEXT.permPhoneNote }}</small></template>
+            </asn-setting-row>
             <small v-if="st.bridge.error">{{ st.bridge.error }}</small>
-          </section>
-          <asn-status v-else kind="unreadable" :text="ADVANCED_TEXT.unread"></asn-status>
-          <section class="set-card" aria-label="遠端控制">
-            <asn-toggle :model-value="st.launch?.claudeRemoteControl === true" :label="SECURITY_TEXT.remoteControl" @change="v => act('launch-remote-control', v)"></asn-toggle>
-            <small id="set-note-launch-remote-control">{{ SECURITY_TEXT.remoteControlNote }}</small>
-          </section>
-          <section class="set-card" aria-label="Claude 外掛" v-if="modLine(st.accounts && st.accounts.mod)">
-            <b>Claude 外掛</b>
-            <small role="status">{{ modLine(st.accounts && st.accounts.mod) }}</small>
-          </section>
+            </template>
+            <asn-status v-else kind="unreadable" :text="ADVANCED_TEXT.unread"></asn-status>
+            <asn-setting-row :label="SECURITY_TEXT.remoteControl">
+              <asn-toggle :model-value="st.launch?.claudeRemoteControl === true" :aria-label="SECURITY_TEXT.remoteControl" @change="v => act('launch-remote-control', v)"></asn-toggle>
+              <template #under><small id="set-note-launch-remote-control">{{ SECURITY_TEXT.remoteControlNote }}</small></template>
+            </asn-setting-row>
+          </asn-setting-section>
+          <asn-setting-section title="Claude 外掛" aria-label="Claude 外掛" v-if="modLine(st.accounts && st.accounts.mod)">
+            <small class="asn-sec-line" role="status">{{ modLine(st.accounts && st.accounts.mod) }}</small>
+          </asn-setting-section>
           </template>
           <div class="m-card" v-else><asn-note>{{ ADVANCED_TEXT.phoneOthers }}</asn-note></div>
+          </div>
         </template>
         <template #pi>
           <template v-if="caps.hostAgents">
@@ -520,12 +559,10 @@ export const SettingsPanel = {
         <asn-look-panel :items="lookList" :skin="st.skin" :values="st" :layout="lookLayout" @skin="k => act('skin', k)" @pick="p => act(p.key, p.value)" :usage-bar="usageBar" @usage-bar="on => $emit('usage-bar', on)"></asn-look-panel>
       </template>
       <div v-if="cat === SECURITY_KEY" class="asn-window-set" :class="windowLay">
-        <asn-setting-section><asn-note>{{ SECURITY_TEXT.lead }}</asn-note></asn-setting-section>
         <template v-if="caps.hostAgents">
-          <asn-setting-section :title="SECURITY_TEXT.launchHead">
+          <asn-setting-section :title="SECURITY_TEXT.launchHead" :aside="securityAside(['bridge-launch', 'launch-cwd-add', 'launch-max'])">
             <asn-setting-row v-if="st.bridge" label="允許我的其他設備替這台開新夥伴" help="新裝的電腦預設打開：你自己的其他設備（手機、別台電腦）可以替這台開新夥伴。">
               <asn-toggle :model-value="!!st.bridge.remoteLaunch" :disabled="st.bridge.busy" aria-label="允許我的其他設備替這台開新夥伴" @change="v => act('bridge-launch', v)"></asn-toggle>
-              <template #under><small>{{ securityScope('bridge-launch') }}</small></template>
             </asn-setting-row>
             <asn-status v-else kind="unreadable" :text="ADVANCED_TEXT.unread"></asn-status>
             <div class="launch-set" v-if="st.launch">
@@ -547,36 +584,32 @@ export const SettingsPanel = {
                 個新夥伴
               </label>
               <asn-note id="set-note-launch-max">{{ LAUNCH_MAX_NOTE }}</asn-note>
-              <small>{{ securityScope('launch-max') }}</small>
             </div>
           </asn-setting-section>
-          <asn-setting-section :title="SECURITY_TEXT.viewHead">
+          <asn-setting-section :title="SECURITY_TEXT.viewHead" :aside="securityAside(['bridge-mobile-view', 'bridge-perm-phone', 'launch-remote-control'])">
             <template v-if="st.bridge">
               <asn-setting-row label="允許移動設備查看終端" help="關掉後，手機就不能看這台電腦上夥伴的終端。">
                 <asn-toggle :model-value="!!st.bridge.mobileView" :disabled="st.bridge.busy" aria-label="允許移動設備查看終端" @change="v => act('bridge-mobile-view', v)"></asn-toggle>
-                <template #under><small>{{ securityScope('bridge-mobile-view') }}</small></template>
               </asn-setting-row>
               <asn-setting-row :label="SECURITY_TEXT.permPhone" :help="SECURITY_TEXT.permPhoneNote">
                 <asn-toggle :model-value="!!st.bridge.permPhone" :disabled="st.bridge.busy" :aria-label="SECURITY_TEXT.permPhone" @change="v => act('bridge-perm-phone', v)"></asn-toggle>
-                <template #under><small>{{ securityScope('bridge-perm-phone') }}</small></template>
               </asn-setting-row>
             </template>
             <asn-status v-else kind="unreadable" :text="ADVANCED_TEXT.unread"></asn-status>
             <asn-setting-row :label="SECURITY_TEXT.remoteControl" :help="SECURITY_TEXT.remoteControlNote">
               <asn-toggle :model-value="st.launch?.claudeRemoteControl === true" :aria-label="SECURITY_TEXT.remoteControl" @change="v => act('launch-remote-control', v)"></asn-toggle>
-              <template #under><small>{{ securityScope('launch-remote-control') }}</small></template>
             </asn-setting-row>
           </asn-setting-section>
-          <asn-setting-section v-if="st.accounts" :title="SECURITY_TEXT.switchHead">
+          <asn-setting-section v-if="st.accounts" :title="SECURITY_TEXT.switchHead" :aside="securityAside(['acct-allow-switch'])">
             <asn-setting-row :label="SECURITY_TEXT.allowSwitch" :help="SECURITY_TEXT.allowSwitchNote">
               <asn-toggle :model-value="st.accounts.allowSwitch" :aria-label="SECURITY_TEXT.allowSwitch" @change="v => act('acct-allow-switch', v)"></asn-toggle>
-              <template #under><small>{{ securityScope('acct-allow-switch') }}</small><asn-status v-if="st.accounts.msg" :kind="st.accounts.msgKind" :text="st.accounts.msg"></asn-status></template>
+              <template #under><asn-status v-if="st.accounts.msg" :kind="st.accounts.msgKind" :text="st.accounts.msg"></asn-status></template>
             </asn-setting-row>
           </asn-setting-section>
-          <asn-setting-section :title="SECURITY_TEXT.loginHead">
+          <asn-setting-section :title="SECURITY_TEXT.loginHead" :aside="securityAside(['known-login-ok'])">
             <asn-setting-row v-for="p in phones" :key="p.dev.key" :label="p.dev.label" :help="KNOWN.loginOkWarn">
               <asn-toggle :model-value="p.known.loginOk" :disabled="Boolean(st.known && st.known.busy)" :aria-label="KNOWN.loginOk + '：' + p.dev.label" @change="v => act('known-login-ok', { node: p.known.id, on: v })"></asn-toggle>
-              <template #under><small>{{ securityScope('known-login-ok') }}</small><asn-status v-if="p.known.loginOk" kind="warn" :text="KNOWN.loginOkWarn"></asn-status></template>
+              <template #under><asn-status v-if="p.known.loginOk" kind="warn" :text="KNOWN.loginOkWarn"></asn-status></template>
             </asn-setting-row>
             <asn-status v-if="!phones.length" kind="empty" :text="SECURITY_TEXT.noPhones"></asn-status>
           </asn-setting-section>
@@ -646,32 +679,6 @@ export const SettingsPanel = {
       <template v-if="catKey === 'update'">
         <asn-update-panel :items="updateList" :layout="updateLayout" :auto-check="st.autoCheck" :checking="st.upd.checking" :busy="st.upd.installing" :status="st.upd.status" @toggle="on => act('autoCheck', on)" @check="act('check-update')" :reload="updateReload" :play="st.play" @open-play="act('open-play')"></asn-update-panel>
         <asn-release-log :log="st.log || []" :note="st.logNote" :retry="!!st.logRetry" :layout="updateLayout" @retry="act('releases-retry')"></asn-release-log>
-      </template>
-      <template v-if="catKey === 'launch'">
-        <div class="launch-set">
-          <div class="sec-head">
-            <h3 class="sec-h">已安裝的工具</h3>
-            <asn-button :disabled="st.launch.checking" @click="act('launch-recheck')">{{ st.launch.checking ? '正在檢查…' : '重新檢查' }}</asn-button>
-          </div>
-          <ul class="launch-tools">
-            <li v-for="t in st.launch.tools" :key="t.id" :class="{ off: !t.installed }">
-              <span class="launch-name">{{ t.label }}</span>
-              <template v-if="t.installed">
-                <span class="launch-ver">{{ t.version || '已安裝' }}</span>
-                <span class="launch-latest" :class="'k-' + t.view.latest.kind">{{ t.view.latest.text }}</span>
-                <span class="launch-login" :class="'k-' + t.view.login.kind">{{ t.view.login.text }}</span>
-              </template>
-              <asn-note class="launch-state" v-else>{{ t.installHint }}</asn-note>
-              <template v-if="t.install">
-                <asn-button level="primary" class="launch-act" v-if="t.install.showButton" @click="act('launch-install-ask', t.install.liveKind)">{{ t.install.label }}</asn-button>
-                <!-- 共用元件（#2105）：原位確認（取消在左、同意在右）與狀態行（進行中／成功／失敗） -->
-                <asn-confirm class="launch-install-box" v-if="t.install.confirm" :text="t.install.confirm.text" :yes="t.install.confirm.yes" :no="t.install.confirm.no" @yes="act('launch-install-yes')" @no="act('launch-install-no')"></asn-confirm>
-                <asn-status class="launch-install-box" v-if="t.install.running" kind="busy" :text="t.install.running"></asn-status>
-                <asn-status class="launch-install-box" v-if="t.install.result" :kind="t.install.result.ok ? 'ok' : 'fail'" :text="t.install.result.text"></asn-status>
-              </template>
-            </li>
-          </ul>
-        </div>
       </template>
       <template v-if="catKey === 'about'">
         <asn-about-panel :about="about" :version="st.version" :layout="aboutLayout" :show-log-viewer="aboutLogViewer" :log-msg="st.uiLogMsg" @open-link="url => act('open-link', url)" @open-update="act('open-update')" @open-guide="act('open-guide')" @open-log="act('open-ui-log')"></asn-about-panel>

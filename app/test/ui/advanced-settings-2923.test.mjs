@@ -46,8 +46,8 @@ test('#2923 分類排在「帳號」後面、手機也有；各家與副標照�
   const keys = SETTING_CATS.map(c => c.key)
   assert.equal(keys.indexOf('advanced'), keys.indexOf('accounts') + 1)
   assert.equal(MOBILE_SETTING_KEYS.indexOf('advanced'), MOBILE_SETTING_KEYS.indexOf('accounts') + 1)
-  assert.equal(catSummary('advanced'), '各家 AI 的專屬設定')
-  assert.deepEqual(ADVANCED_VENDORS.map(v => [v.title, v.sub]), [['Claude', '換帳號、交接、提示、外掛'], ['Codex', '無專屬設定'], ['Gemini', '無專屬設定'], ['Grok', '無專屬設定'], ['pi', '與 ASN 互通']])
+  assert.equal(catSummary('advanced'), '各家 AI 的安裝、登入與專屬設定', '#5998 工具清單搬進各家')
+  assert.deepEqual(ADVANCED_VENDORS.map(v => [v.title, v.sub]), [['Claude', '換帳號、交接、提示、外掛'], ['Codex', '安裝與登入狀態'], ['Gemini', '安裝與登入狀態'], ['Grok', '安裝與登入狀態'], ['pi', '與 ASN 互通']])
   assert.equal(panelTitle('setting', 'advanced'), '設定：進階設定')
   assert.equal(panelTitle('setting', 'advanced:claude'), '設定：Claude')
   assert.equal(panelItem('setting', 'advanced:nope'), null, '認不得的家不開')
@@ -62,11 +62,12 @@ test('#2923 電腦清單：五家都有「詳情」，按了請樞紐開那一�
   } finally { m.unmount() }
 })
 
-test('#2923 電腦：沒有專屬設定的三家寫「尚無相關設定」，上方返回清單', async () => {
+test('#2923 電腦：沒有專屬設定的三家只有工具那一列（#5998），沒有開關，上方返回清單', async () => {
   for (const key of ['codex', 'gemini', 'grok']) {
-    const m = desk(`advanced:${key}`)
+    const m = desk(`advanced:${key}`, { launch: { ...stOf().launch, tools: [{ id: key, label: key, installed: false, installHint: '先安裝' }] } })
     try {
-      assert.ok(textOf(m).includes('尚無相關設定'), key)
+      assert.equal(m.findAll('.launch-tools li').length, 1, key)
+      assert.ok(!textOf(m).includes(ADVANCED_TEXT.phoneTools), key)
       assert.equal(has(m, 'input'), false, `${key} 沒有任何開關`)
       assert.equal(m.find('button.dv-back').textContent.trim(), '‹ 進階設定')
       await m.trigger(m.find('button.dv-back'), 'click')
@@ -130,7 +131,7 @@ test('#2923 電腦 pi 頁：原本的互通區塊與按鈕；狀態讀不到要�
   } finally { none.unmount() }
 })
 
-test('#2923 原位置拿掉：視窗與系統匣沒有那三項、啟動設定沒有外掛與互通（其他項目照舊）', () => {
+test('#2923 原位置拿掉：視窗與系統匣沒有那三項；啟動設定整類拿掉（#5998），舊鍵開進階設定清單', () => {
   const win = desk('window')
   try {
     for (const label of CLAUDE_BOXES) assert.equal(boxOf(win, label) !== null || switchOf(win, label) !== undefined, false, label)
@@ -138,10 +139,8 @@ test('#2923 原位置拿掉：視窗與系統匣沒有那三項、啟動設定�
   } finally { win.unmount() }
   const launch = desk('launch')
   try {
-    assert.equal(has(launch, 'section[aria-label="Claude 外掛"]'), false)
-    assert.equal(has(launch, 'section[aria-label="pi 與 ASN 互通"]'), false)
-    assert.ok(!textOf(launch).includes('外掛與互通'))
-    assert.ok(textOf(launch).includes('已安裝的工具'), '#5998 安全限制搬到安全性頁，啟動設定留工具清單')
+    assert.deepEqual(launch.findAll('li.dv-row[data-adv]').map(li => li.getAttribute('data-adv')), ['claude', 'codex', 'gemini', 'grok', 'pi'])
+    assert.equal(has(launch, '.launch-tools'), false)
   } finally { launch.unmount() }
 })
 
@@ -151,7 +150,7 @@ const phone = async vendor => {
   return m
 }
 
-test('#2923 手機清單與各家頁：Claude 只有帳號層那一項，pi 寫去哪裡設定，其餘「尚無相關設定」', async () => {
+test('#2923 手機清單與各家頁：Claude 只有帳號層那一項，pi 寫去哪裡設定，其餘寫工具狀態到各台電腦看（#5998）', async () => {
   const list = await phone('')
   try {
     assert.deepEqual(list.findAll('li.m-dv-row[data-adv]').map(li => li.getAttribute('data-adv')), ['claude', 'codex', 'gemini', 'grok', 'pi'])
@@ -161,7 +160,7 @@ test('#2923 手機清單與各家頁：Claude 只有帳號層那一項，pi 寫�
   const claude = await phone('claude')
   try {
     assert.equal(claude.findAll('button[role="switch"]').length, 1, '手機只有換帳號那一個開關')
-    assert.equal(claude.find('button[role="switch"]').textContent.trim(), OTHER_ACCOUNT_AUTO_LABEL)
+    assert.equal(claude.find('button[role="switch"]').getAttribute('aria-label'), OTHER_ACCOUNT_AUTO_LABEL)
     assert.ok(textOf(claude).includes('其他項目請在各台電腦上設定。'))
     assert.equal(claude.findAll('button:not([role="switch"])').length, 0, '返回鈕在內頁標頭，內容裡不重複')
   } finally { claude.unmount() }
@@ -171,7 +170,7 @@ test('#2923 手機清單與各家頁：Claude 只有帳號層那一項，pi 寫�
     assert.ok(textOf(pi).includes('請在各台電腦上設定。'))
   } finally { pi.unmount() }
   const codex = await phone('codex')
-  try { assert.deepEqual(buttonTexts(codex), []); assert.ok(textOf(codex).includes('尚無相關設定')) } finally { codex.unmount() }
+  try { assert.deepEqual(buttonTexts(codex), []); assert.ok(textOf(codex).includes('安裝與登入狀態請到各台電腦的這一頁看。')); assert.equal(has(codex, '.launch-tools'), false) } finally { codex.unmount() }
 })
 
 test('#2923 手機與窄版：某一家是清單上面多一層，返回鍵回清單、再按才收起內頁', () => {
