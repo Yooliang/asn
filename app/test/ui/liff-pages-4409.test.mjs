@@ -260,6 +260,7 @@ test('#4409 清單：離開或被移出的群組排在後面、標「已移出�
   const empty = world({ room_list: { body: { rooms: [], left_rooms: [{ id: 'r9', name: '舊案子' }] } } })
   await empty.app.open(liffRoute('/'))
   assert.doesNotMatch(await render(empty.app), /還沒有加入任何協作群組/)
+})
 
 test('#4409 頁面檔：畫面用到的元件根元素都有樣式檔定義（清單列 .room-btn 在 group.css）', () => {
   const html = ui('pages/liff/liff.html')
