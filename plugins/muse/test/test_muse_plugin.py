@@ -484,6 +484,16 @@ class BellTest(unittest.TestCase):
         self.assertEqual(1005, after(1000, 1, ok))
         self.assertEqual(1005, after(1000, 5, skipped))
 
+    def test_4927_fallback_metrics_count_skipped_separately(self):
+        metrics = {"fallback_polls": 10}
+        bell_poll.count_fallback(metrics, {"skipped": True})
+        bell_poll.count_fallback(metrics, {"skipped": False})
+        bell_poll.count_fallback(metrics, {"error": "TimeoutExpired"})
+        self.assertEqual(13, metrics["fallback_polls"])
+        self.assertEqual(1, metrics["fallback_skipped"])
+        self.assertEqual(12, metrics["fallback_polls"]
+                         - metrics["fallback_skipped"])
+
     def test_run_poll_passes_skipped_through(self):
         class Done:
             stdout = json.dumps({"status": 200,

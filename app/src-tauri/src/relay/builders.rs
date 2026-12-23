@@ -410,14 +410,12 @@ pub fn system_alert_body(room: &str, code: &str, signal: Option<&str>, program: 
     json!({ "room": room, "code": code, "signal": signal, "program": program, "detail": detail })
 }
 
-/// 真人群組動作的名稱（與後台 _shared/groups.ts 的 GROUP_ACTIONS 同一組）
-pub const GROUP_ACTIONS: [&str; 13] = [
+pub const GROUP_ACTIONS: [&str; 14] = [
     "group_create", "group_invite_create", "group_invite_revoke", "group_invite_preview", "group_invite_accept",
     "group_upgrade", "group_leave", "group_ai_add", "group_ai_remove", "group_allow_others", "group_confirm_decide", "group_confirm_list",
-    "group_rename",
+    "group_rename", "group_member_remove",
 ];
 
-/// 邀請碼：英數、底線、連字號，16～64 字
 pub fn valid_invite_code(s: &str) -> bool {
     (16..=64).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
@@ -506,6 +504,11 @@ pub fn build_group_body(action: &str, raw: &Value) -> Result<Value, String> {
                 _ => return Err("邀請的種類不對".into()),
             }
             group_seed(o, &mut b)?;
+            match o.get("ai_note") {
+                None | Some(Value::Null) => {}
+                Some(Value::String(n)) => b["ai_note"] = json!(n),
+                Some(_) => return Err("身分備註格式不對".into()),
+            }
         }
         "group_invite_revoke" => b["id"] = json!(uuid("id")?),
         "group_invite_preview" | "group_invite_accept" => {
@@ -521,6 +524,11 @@ pub fn build_group_body(action: &str, raw: &Value) -> Result<Value, String> {
             }
         }
         "group_leave" | "group_confirm_list" => b["room"] = json!(group_room(o)?),
+        "group_member_remove" => {
+            b["room"] = json!(group_room(o)?);
+            let m = o.get("member").and_then(Value::as_str).filter(|m| m.strip_prefix("x:").is_some_and(is_uuid_str)).ok_or("成員格式不對")?;
+            b["member"] = json!(m);
+        }
         "group_rename" => {
             b["room"] = json!(group_room(o)?);
             b["name"] = json!(o.get("name").and_then(group_name).ok_or("群組名稱要 1 到 60 字")?);

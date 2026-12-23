@@ -139,7 +139,7 @@ test('設定頁：開關與次數放在「進階設定 → Claude」（#2923）�
   const from = panel.indexOf('<template #claude>'), claude = panel.slice(from, panel.indexOf('</asn-advanced-settings>'))
   const at = ['label="壓縮"', 'aria-label="壓縮幾次"', 'label="夥伴卡住時跳提示"'].map(s => claude.indexOf(s))
   assert.ok(from > 0 && at[0] > 0 && at[1] > at[0] && at[2] > at[1], '開關、次數、卡住提示照順序在 Claude 頁')
-  assert.equal(panel.split('label="壓縮"').length, 2, '整頁只有一個')
+  assert.equal(panel.split('aria-label="壓縮"').length, 2, '整頁只有一個開關')
   for (const op of ['bridge-compact', 'bridge-compact-n', 'bridge-compact-quota', 'tm-handover']) assert.ok(SETTING_OPS.includes(op), op)
 })
 

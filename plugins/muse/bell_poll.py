@@ -287,6 +287,12 @@ def is_room_bell(message):
     return bell_kind(message) == "room"
 
 
+def count_fallback(metrics, result):
+    metrics["fallback_polls"] = metrics.get("fallback_polls", 0) + 1
+    if result.get("skipped"):
+        metrics["fallback_skipped"] = metrics.get("fallback_skipped", 0) + 1
+
+
 def next_poll_after_fallback(now, poll_interval, result):
     if result.get("skipped"):
         return now + min(15, max(5, poll_interval))
@@ -333,6 +339,7 @@ def main(argv=None):
     metrics.setdefault("disconnects", 0)
     metrics.setdefault("bells", 0)
     metrics.setdefault("fallback_polls", 0)
+    metrics.setdefault("fallback_skipped", 0)
     metrics.setdefault("last_bell_latency_ms", None)
     metrics.setdefault("last_error", None)
     deadline = time.monotonic() + max(1, args.seconds)
@@ -358,7 +365,7 @@ def main(argv=None):
     except Exception as exc:
         metrics["last_error"] = type(exc).__name__
         result = run_poll(args.config)
-        metrics["fallback_polls"] += 1
+        count_fallback(metrics, result)
         return finish({**result, "doorbell": "unavailable", "metrics": metrics})
     while time.monotonic() < deadline:
         if bell is None:
@@ -381,7 +388,7 @@ def main(argv=None):
         if now >= next_poll:
             result = run_poll(args.config)
             last_result = result
-            metrics["fallback_polls"] += 1
+            count_fallback(metrics, result)
             next_poll = next_poll_after_fallback(
                 time.monotonic(), args.poll_interval, result)
             if result["new"] or result.get("halted"):
