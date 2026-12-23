@@ -6,7 +6,7 @@ import { SUPABASE_STUBS, migrationFiles, readMigration, runnable } from '../tool
 import { STATE_SOURCES, partnerStateOf, rosterEntryReport } from '../../app/ui/lib/partner/partner-state.mjs'
 
 closeAtEnd()
-const F = '20261223600000_roster_state_source.sql'
+const F = '20261223610000_roster_state_source.sql'
 const mig = readMigration(F)
 const down = readMigration(`../rollback/${F.replace('.sql', '_down.sql')}`)
 const files = migrationFiles()

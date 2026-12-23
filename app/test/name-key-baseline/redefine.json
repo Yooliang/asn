@@ -81,7 +81,7 @@
   { "file": "supabase/migrations/20261222140000_view_can_post.sql", "fn": "public.asn_relay_room_post", "count": 5, "reason": "重定義：拿掉只看的成員不能發言那段（#5967）；認發言者與成員檢查沿用前一版（20261221930000），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261222600000_card_wake_limit.sql", "fn": "public.asn_relay_room_post", "count": 5, "reason": "重定義：先拿掉舊簽名，同名建回多兩個非名字參數（系統預設詢問卡、執行卡張數，皆有預設值，舊呼叫照常；#5926）；認發言者與成員檢查沿用前一版（20261222140000），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261222600000_card_wake_limit.sql", "fn": "public.asn_relay_room_post_reply", "count": 3, "reason": "重定義：先拿掉舊簽名，同名建回多兩個非名字參數（系統預設詢問卡、執行卡張數，皆有預設值，舊呼叫照常；#5926）；認發言者沿用前一版（20261024140000），處數不增加", "task": "E2" },
-  { "file": "supabase/migrations/20261223600000_roster_state_source.sql", "fn": "public.asn_relay_roster", "count": 1, "reason": "重定義：名單條目多存狀態來源，只收契約登記的鍵（#6339）；更新夥伴最後活動時間那一處依名字比對沿用前一版（20261219140000），處數不增加", "task": "E2" },
-  { "file": "supabase/migrations/20261223600000_roster_state_source.sql", "fn": "public.asn_relay_list", "count": 2, "reason": "重定義：名單的在線與離線條目多帶狀態來源（#6339）；current_name = r.name 的兩處沿用前一版（20261221500000），處數不增加", "task": "E2" }
+  { "file": "supabase/migrations/20261223610000_roster_state_source.sql", "fn": "public.asn_relay_roster", "count": 1, "reason": "重定義：名單條目多存狀態來源，只收契約登記的鍵（#6339）；更新夥伴最後活動時間那一處依名字比對沿用前一版（20261219140000），處數不增加", "task": "E2" },
+  { "file": "supabase/migrations/20261223610000_roster_state_source.sql", "fn": "public.asn_relay_list", "count": 2, "reason": "重定義：名單的在線與離線條目多帶狀態來源（#6339）；current_name = r.name 的兩處沿用前一版（20261221500000），處數不增加", "task": "E2" }
  ]
 }
