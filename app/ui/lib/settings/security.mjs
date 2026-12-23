@@ -5,7 +5,6 @@ export const SECURITY_SCOPE_TEXT = Object.freeze({ local: '僅限這台電腦' }
 export const SECURITY_TEXT = Object.freeze({
   title: '安全性',
   summary: '別的設備能對這台做什麼',
-  lead: '這頁決定你的其他設備能對這台電腦做什麼、能看到什麼。每一項改之前都請先看清楚說明。',
   phoneNote: '這頁的項目存在各台電腦上，請到那台電腦的設定裡改。',
   launchHead: '開新夥伴',
   viewHead: '遠端查看與操作',
@@ -31,6 +30,11 @@ export const SECURITY_ITEMS = Object.freeze([
 ].map(i => Object.freeze({ ...i, ops: Object.freeze([...i.ops]) })))
 
 export const securityScope = op => SECURITY_SCOPE_TEXT[SECURITY_ITEMS.find(i => i.ops.includes(op))?.scope] ?? ''
+
+export const securityAside = ops => {
+  const scopes = [...new Set(ops.map(securityScope))]
+  return scopes.length === 1 ? scopes[0] : ''
+}
 
 export const loginOkShown = (dev, known) => Boolean(dev && known) && (dev.phone === true || known.loginOk === true)
 
