@@ -101,7 +101,7 @@ test('#2915 手機：開關照後台、存不成寫原因，按了把新值交�
     const box = m.find('.m-card.m-form button[role="switch"]')
     assert.ok(box !== null)
     assert.equal(box.getAttribute('aria-checked'), 'true')
-    assert.equal(box.textContent.trim(), OTHER_ACCOUNT_AUTO_LABEL)
+    assert.equal(m.find('.m-card.m-form .asn-row-label').textContent.trim(), OTHER_ACCOUNT_AUTO_LABEL)
     assert.equal(m.find('small.m-fine').textContent, OTHER_ACCOUNT_AUTO_NOTE)
     assert.equal(m.find('p.asn-status.k-fail').textContent, '這項設定沒有存成，請稍後再試')
     await m.trigger(box, 'click')
