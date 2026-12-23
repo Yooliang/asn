@@ -5,18 +5,18 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadsKitCss } from '../helpers/kit-css-load.mjs'
 import { sheetLive } from '../helpers/sheet-live-2105.mjs'
-import { RADIUS_TOKENS, decodeLooseEntities, decodeRefsPlain, hasImport, kitScopeDefs, radiusDefinitions, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'
+import { RADIUS_TOKENS, decodeLooseEntities, decodeRefsPlain, hasImport, kitScopeDefs, makeSquashJs, radiusDefinitions, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'
 import { boundNames, boundText, cssUnescape, lexJs } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, customProps, maskCommentsAndStrings, propertyInitialValues, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { decodePct } from '../helpers/const-fold-2105.mjs'
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
-const SCANNER_IMPORT = "import { RADIUS_TOKENS, decodeLooseEntities, decodeRefsPlain, hasImport, kitScopeDefs, radiusDefinitions, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'"
+const SCANNER_IMPORT = "import { RADIUS_TOKENS, decodeLooseEntities, decodeRefsPlain, hasImport, kitScopeDefs, makeSquashJs, radiusDefinitions, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
 const GUARD_IMPORT = "import { boundNames, boundText, cssUnescape, lexJs } from '../helpers/js-import-guard-2105.mjs'"
 const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, customProps, maskCommentsAndStrings, propertyInitialValues, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"; const FOLD_IMPORT = "import { decodePct } from '../helpers/const-fold-2105.mjs'"
 const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT, FOLD_IMPORT])
-const BANNED_NAMES = Object.freeze(['RADIUS_TOKENS', 'scanRadius', 'radiusDefinitions', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'boundText', 'lexJs', 'cssUnescape', 'scan', 'declsOf', 'radiusDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'RADIUS_NAME', 'TOKEN_NAME', 'RADIUS_VAR', 'SP_NAME', 'kitScopeDefs', 'decodePct', 'decodeLooseEntities', 'LOOSE_ENTITIES', 'hasImport', 'decodeRefs', 'decodeRefsPlain'])
+const BANNED_NAMES = Object.freeze(['RADIUS_TOKENS', 'scanRadius', 'radiusDefinitions', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'boundText', 'lexJs', 'cssUnescape', 'scan', 'declsOf', 'radiusDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'RADIUS_NAME', 'TOKEN_NAME', 'RADIUS_VAR', 'SP_NAME', 'kitScopeDefs', 'decodePct', 'decodeLooseEntities', 'LOOSE_ENTITIES', 'hasImport', 'decodeRefs', 'decodeRefsPlain', 'makeSquashJs'])
 const importViolations = source => {
   const { masked, tokens } = lexJs(source), maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
   const skeleton = line => line.replace(/'[^']*'/, m => "'" + ' '.repeat(m.length - 2) + "'"), exactLines = new Set()
@@ -28,7 +28,7 @@ const importViolations = source => {
 }
 const radiusVarRefs = css => scanRadius(css).radius.flatMap(d => [...cssUnescape(d.value).matchAll(/(?:(?<![^ \t\n\r\f(:,*)/])|(?<=[\s(:,+\-*/]-[ \t\n\r\f]*))[Vv][Aa][Rr]\([ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)/g)].map(m => m[1]))
 const referencesAero = (page, html) => /aero\.css/i.test(decodeRefsPlain(html.replace(/\/\*[\s\S]*?\*\//g, '')).replace(/\\/g, '/').replace(/['"`+$\s{}]/g, '')) || sheetLive(page, decodePct(html).replace(/\smedia\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/\sdisabled(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*))?(?=[\s/>])/gi, ''), 'themes/aero/aero.css')
-const squashJs = text => decodeRefsPlain(text.replace(/\/\*[\s\S]*?\*\//g, '')).replace(/['"`+$\s{}]/g, '')
+const squashJs = makeSquashJs()
 const redefinesToken = text => /--(?:radius-1|sp-[1-5])(?![\w-])[:,]/.test(squashJs(text))
 const isCssFile = f => /\.css$/i.test(f)
 const isDynamicLink = text => /createElement(?:NS)?\s*(?:\?\.)?\(\s*(?:['"`](?:link|style)['"`][\s,)]|['"`][^'"`]*['"`]\s*(?:\+|\.)|`[^`]*\$\{|(?![\s'"`]))|createElementNS\s*(?:\?\.)?\(|\[\s*['"`](?:createElement|setAttribute)['"`]\s*\]\s*(?:\?\.)?\(|\.\s*href\s*(?:\+|\|\||&&|\?\?)?=(?![=>])|\[\s*['"`]href['"`]\s*\]\s*(?:\+|\|\||&&|\?\?)?=(?![=>])|\[\s*['"`][^'"`]*['"`]\s*(?:\+|\.)[^\]]*\]\s*=|setAttribute\s*(?:\?\.)?\(\s*(?:['"`]href['"`]|['"`][^'"`]*['"`]\s*(?:\+|\.)|`[^`]*\$\{|(?![\s'"`]))|setAttributeNS\s*(?:\?\.)?\([^;]*?,\s*(?:['"`]href['"`]|['"`][^'"`]*['"`]\s*(?:\+|\.)|`[^`]*\$\{|(?![\s'"`]))|setAttributeNode|createAttribute|insertAdjacentHTML|(?:inner|outer)HTML\s*\+?=|document\.write\s*(?:\?\.)?\(|DOMParser|createContextualFragment|cloneNode|adoptedStyleSheets|replaceSync|insertRule|Reflect\.set\s*\(|Object\.(?:assign|defineProperty)\s*\([^;]*href|\beval\s*\(|\$\{[^}]*\}\.css|\+\s*\(?\s*['"`][^'"`]*\.css['"`]|['"`][^'"`]*\.css['"`]\s*\+|\.cs['"`]\s*\+/i.test(decodeRefsPlain(text.replace(/\/\*[\s\S]*?\*\//g, '')))
