@@ -8,7 +8,7 @@ import { sheetLive } from '../helpers/sheet-live-2105.mjs'
 import { FS_ROOT_TOKENS, FS_TOKENS, aliasScopeDefs, fsDefinitions, kitScopeDefs, makeFontValueOk, scanFont } from '../helpers/token-font-scan-2105.mjs'
 import { boundNames, cssUnescape as unescapeCss, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
-import { decodeHtmlRefs, fontVarRefs } from '../helpers/token-font-page-2105.mjs'
+import { aliasDefs, aliasProperty, decodeHtmlRefs, fontVarRefs } from '../helpers/token-font-page-2105.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
@@ -18,12 +18,10 @@ const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
 const GUARD_IMPORT = "import { boundNames, cssUnescape as unescapeCss, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'"
 const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
-const PAGE_IMPORT = "import { decodeHtmlRefs, fontVarRefs } from '../helpers/token-font-page-2105.mjs'"
+const PAGE_IMPORT = "import { aliasDefs, aliasProperty, decodeHtmlRefs, fontVarRefs } from '../helpers/token-font-page-2105.mjs'"
 const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT, PAGE_IMPORT])
-const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'lexJs', 'unescapeCss', 'cssUnescape', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'kitScopeDefs', 'aliasScopeDefs', 'fontVarRefs', 'decodeHtmlRefs', 'ASCII_ENTITIES', 'makeImportViolations', 'makeFontValueOk'])
+const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'lexJs', 'unescapeCss', 'cssUnescape', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'kitScopeDefs', 'aliasScopeDefs', 'fontVarRefs', 'decodeHtmlRefs', 'ASCII_ENTITIES', 'makeImportViolations', 'makeFontValueOk', 'aliasDefs', 'aliasProperty'])
 const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)
-
-const aliasDefs = (css, name) => [...unescapeCss(maskCommentsAndStrings(css)).matchAll(new RegExp('(?:^|[;{}])[ \\t\\n\\r\\f]*(' + name + '(?![\\w-]))[ \\t\\n\\r\\f]*:([^;}]+)', 'g'))].map(m => m[2].trim()); const aliasProperty = css => /@property(?:[ \t\n\r\f]|\/\*[\s\S]*?\*\/)+--asn-fs(?:-s)?(?![\w-])/i.test(unescapeCss(maskCommentsAndStrings(css)))
 
 const fontValueOk = makeFontValueOk([/^(?:inherit|initial|unset|revert|revert-layer)$/i, /^(?:var\(\-\-asn\-fs\))$/])
 
