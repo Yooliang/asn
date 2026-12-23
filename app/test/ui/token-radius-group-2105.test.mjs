@@ -152,7 +152,7 @@ test('#2105 載入 group.css 的頁面都有以 link href 載入定義 token 的
     .filter(f => String(f).toLowerCase().endsWith('.html'))
     .map(f => String(f).split(path.sep).join('/'))
   const loading = pages.filter(f => sheetLoaded(`pages/${f}`, read(`ui/pages/${f}`), 'themes/base/group.css')).sort()
-  assert.deepEqual(loading, ['chat/chat.html', 'list/list.html'])
+  assert.deepEqual(loading, ['chat/chat.html', 'liff/liff.html', 'list/list.html'])
   const cssSet = new Set(fs.readdirSync(path.join(root, 'ui'), { recursive: true })
     .map(x => String(x).split(path.sep).join('/')).filter(x => x.toLowerCase().endsWith('.css')))
   for (const f of pages) {
