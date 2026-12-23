@@ -1,4 +1,4 @@
-use super::config::{build_spawn_spec, load_launch_config, LaunchConfig, LaunchReq};
+use super::config::{build_spawn_spec, LaunchConfig, LaunchReq};
 use super::pi::ExtState;
 use super::pi_term::PiOpened;
 use crate::agent_setup::remote::{gate, Gate, REFUSE_BAD_REQUEST};
@@ -39,8 +39,9 @@ fn open_with(config: &LaunchConfig, ext: ExtState, asn_home: &Path, open: Open) 
     Ok(out)
 }
 
+#[cfg(all(feature = "gui", desktop))]
 pub(crate) fn open_real() -> Result<Value, String> {
-    open_with(&load_launch_config()?, super::pi::resolve_ext_state(), &crate::identity::relay_home(), &|name, command, args, cwd, env| super::pi_term::open_pi_real(name, command, args, cwd, false, env))
+    open_with(&super::config::load_launch_config()?, super::pi::resolve_ext_state(), &crate::identity::relay_home(), &|name, command, args, cwd, env| super::pi_term::open_pi_real(name, command, args, cwd, false, env))
 }
 
 pub(crate) fn caps(remote_allowed: bool, has_pi: bool) -> Option<Value> {

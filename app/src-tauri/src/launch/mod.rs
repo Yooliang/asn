@@ -26,7 +26,7 @@ pub(crate) mod cwds;
 pub(crate) mod local;
 pub(crate) mod pretrust;
 pub(crate) mod pi;
-#[cfg_attr(not(all(feature = "gui", desktop)), allow(dead_code))]
+#[cfg(any(test, all(feature = "gui", desktop)))]
 pub(crate) mod pi_login;
 pub(crate) mod pi_models;
 pub(crate) mod pi_term;
