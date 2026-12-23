@@ -11,8 +11,8 @@ import { notifySummary } from '../../ui/lib/settings/prefs.mjs'
 const THIS = fileURLToPath(import.meta.url), NAME = 'mobile' + 'CatSummary'
 
 test('分類：只放手機有的設定，鍵、名稱、圖示都沿用電腦版的分類定義', () => {
-  assert.deepEqual(MOBILE_SETTING_KEYS, ['me', 'devices', 'accounts', 'advanced', 'security', 'look', 'notify', 'notices', 'update', 'about'])
-  assert.deepEqual(SETTING_SHEET_KEYS, ['me', 'advanced', 'security', 'look', 'notify', 'notices', 'update', 'about'])
+  assert.deepEqual(MOBILE_SETTING_KEYS, ['me', 'devices', 'accounts', 'advanced', 'security', 'collab', 'look', 'notify', 'notices', 'update', 'about'])
+  assert.deepEqual(SETTING_SHEET_KEYS, ['me', 'advanced', 'security', 'collab', 'look', 'notify', 'notices', 'update', 'about'])
   assert.ok(!MOBILE_SETTING_KEYS.includes('known'), '認得的電腦已併進設備頁')
   const rows = mobileSettingRows({})
   assert.deepEqual(rows.map(r => r.key), MOBILE_SETTING_KEYS)
