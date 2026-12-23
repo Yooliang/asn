@@ -161,7 +161,8 @@ migration → relay 函式 → 發 ASN（電腦版與安卓同一版）。順序
 
 ### 詳情結果（`partner_op_result.result`，≤4 KB）
 
-`{pid, model, engine:"claude", cwd, started_at, status, opened_by:"asn"|"user", shell_chain:[程式名…], mod_installed, context?:{used, limit, percent}}`。
+`{pid, model, engine:"claude", cwd, started_at, status, opened_by:"asn"|"user", shell_chain:[程式名…], mod_installed, effort?, context?:{used, limit, percent}}`。
+`effort`（選填，#6464）是外掛狀態檔裡的思考強度，只收 `low`、`medium`、`high`、`xhigh`、`max`，其餘不帶；沒有外掛、外掛是舊版或還沒做完第一輪時沒有這一欄。
 `shell_chain` 由外往內排（例如 `windowsterminal.exe, powershell.exe, claude.exe`），只有執行檔名稱，不含路徑與命令列參數。關閉的結果是 `{pid, kept_terminal}`。
 
 ### 接到橋的輪詢
