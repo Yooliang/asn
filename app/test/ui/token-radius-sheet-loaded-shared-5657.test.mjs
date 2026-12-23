@@ -22,8 +22,8 @@ test('#5657 sheetLoaded 共用出口：假 link 與註釋裡的 @import 不算�
   assert.equal(sheetLoaded('pages/a.html', '<p>../parts/x.css</p>', 'parts/x.css'), false)
 })
 
-test('#5657 sheetLoaded 已遷四支 radius 守門走共用出口、本地定義不再存在', () => {
-  for (const name of ['token-radius-about-panel-2105', 'token-radius-account-card-2105', 'token-radius-chat-media-2105', 'token-radius-style-base-2105']) {
+test('#5657 sheetLoaded 已遷八支 radius 守門走共用出口、本地定義不再存在', () => {
+  for (const name of ['token-radius-about-panel-2105', 'token-radius-account-card-2105', 'token-radius-chat-media-2105', 'token-radius-style-base-2105', 'token-radius-mobile-page-2105', 'token-radius-update-panel-2105', 'token-radius-parts-2105', 'token-radius-skin-common-2105']) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = splitLines(source)
     const importLine = lines.find(line => /^import \{[^}]*\bsheetLoaded\b[^}]*\} from '\.\.\/helpers\/token-radius-scan-2105\.mjs'$/.test(line))

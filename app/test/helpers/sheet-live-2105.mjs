@@ -114,3 +114,22 @@ export const sheetLive = (pg, html, want) => {
     return !from.startsWith('\0') && resolveHref(from, a.href ?? '') === want && /(?:^|[ \t\n\f\r])stylesheet(?:[ \t\n\f\r]|$)/i.test(a.rel ?? '') && !/(?:^|[ \t\n\f\r])alternate(?:[ \t\n\f\r]|$)/i.test(a.rel ?? '') && !('disabled' in a) && !('integrity' in a) && (a.type === undefined || /^[ \t\n\f\r]*(?:text\/css)?[ \t\n\f\r]*$/i.test(a.type)) && (a.media === undefined || /^[ \t\n\f\r]*$/.test(a.media) || a.media.split(',').some(rawQ => { const q = rawQ.replace(/^[ \t\n\f\r]+|[ \t\n\f\r]+$/g, '').toLowerCase(); const t = /^(only|not)?[ \t\n\f\r]*([a-z-]+)$/.exec(q); return t ? (t[1] === 'not' ? t[2] !== 'screen' && t[2] !== 'all' : t[2] === 'all' || t[2] === 'screen') : false }))
   })
 }
+
+export const makeReferencesSheet = (decodeRefs, stripHtmlComments, decodePct, sheetName, want, extraVariants = []) => {
+  const pattern = new RegExp(sheetName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
+  return (page, html) => [html, stripHtmlComments(html, s => s), ...extraVariants.map(v => v(html))].some(h => pattern.test(decodeRefs(h).replace(/\\/g, '/').replace(/['"`+$\s{}]/g, ''))) || sheetLive(page, decodePct(html).replace(/\smedia\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/\sdisabled(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*))?(?=[\s/>])/gi, ''), want)
+}
+const sheetRefVariants = (stripHtmlComments, stripCssComments, stripJsComments, text, js) => [text, stripHtmlComments(text, stripCssComments), stripCssComments(text), ...(js ? [stripJsComments(text)] : []), text.replace(/&#0*10;?|&#x0*a;?/gi, '\n').replace(/\/\/[^\n\r]*/g, ' '), text.replace(/%0[ad]/gi, '\n').replace(/\/\/[^\n\r]*/g, ' ')]
+const sheetNamePattern = sheetName => new RegExp(sheetName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
+export const makeVariantSheetRef = (decodeRefs, stripHtmlComments, stripCssComments, stripJsComments, decodePct, sheetName, want) => {
+  const pattern = sheetNamePattern(sheetName)
+  return (page, html) => sheetRefVariants(stripHtmlComments, stripCssComments, stripJsComments, html, false).some(h => pattern.test(decodeRefs(h).replace(/\\/g, '/').replace(/['"`+$\s{}]/g, ''))) || sheetLive(page, decodePct(html).replace(/\smedia\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/\sdisabled(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*))?(?=[\s/>])/gi, ''), want)
+}
+export const makeVariantSheetMention = (decodeRefs, stripHtmlComments, stripCssComments, stripJsComments, sheetName) => {
+  const pattern = sheetNamePattern(sheetName)
+  return text => sheetRefVariants(stripHtmlComments, stripCssComments, stripJsComments, text, true).some(t => pattern.test(decodeRefs(t).replace(/['"`+$\s{}]/g, '')))
+}
+export const makeRawReferencesSheet = (decodeRefs, decodePct, sheetName, want) => {
+  const pattern = new RegExp(sheetName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
+  return (page, html) => pattern.test(decodeRefs(html).replace(/\\/g, '/').replace(/['"`+$\s{}]/g, '')) || sheetLive(page, decodePct(html).replace(/\smedia\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/\sdisabled(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*))?(?=[\s/>])/gi, ''), want)
+}
