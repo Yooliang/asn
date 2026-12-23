@@ -281,10 +281,10 @@ export async function postMessage(
   const mem = await call(deps, "asn_relay_room_members", who3);
   if (isReply(mem)) return mem;
   const mentions = parseMentions(body, mem.data.members ?? []);
-  // 回覆某則訊息（#225）：有有效的序號才走回覆版（它會自動 @ 原作者並記下引用）；沒有就照舊，舊用戶端與還沒套 migration 的後台都不受影響
+  const cardDefaults = { p_ask_default: ASK_CARDS_DEFAULT, p_exec_default: EXEC_CARDS_DEFAULT };
   const res = replyTo
-    ? await call(deps, "asn_relay_room_post_reply", { ...who3, p_body: body, p_mentions: mentions, p_reply_to_seq: replyTo })
-    : await call(deps, "asn_relay_room_post", { ...who3, p_body: body, p_mentions: mentions });
+    ? await call(deps, "asn_relay_room_post_reply", { ...who3, p_body: body, p_mentions: mentions, p_reply_to_seq: replyTo, ...cardDefaults })
+    : await call(deps, "asn_relay_room_post", { ...who3, p_body: body, p_mentions: mentions, ...cardDefaults });
   if (isReply(res)) return res;
   if (deps.beforeRing) await deps.beforeRing(res.data.seq);
   await Promise.all((res.data.bell_topics ?? []).map((t: string) => deps.ring(t, { kind: "room" })));
