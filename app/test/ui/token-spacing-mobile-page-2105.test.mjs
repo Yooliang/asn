@@ -4,23 +4,23 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadsKitCss } from '../helpers/kit-css-load.mjs'
-import { sheetLive } from '../helpers/sheet-live-2105.mjs'
+import { makeRawReferencesSheet, sheetLive } from '../helpers/sheet-live-2105.mjs'
 import { TOKENS, decodeRefs, maskCommentsAndStrings, scan, spDefinitions, spacingTokenClasses, usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { topLevelOnly } from '../helpers/token-radius-scan-2105.mjs'
 import { boundNames, boundText, lexJs, stripHtmlComments, stripJsComments, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'
 import { decodePct } from '../helpers/const-fold-2105.mjs'
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
-const referencesMobilePage = (page, html) => /mobile-page\.css/i.test(decodeRefs(html).replace(/\\/g, '/').replace(/['"`+$\s{}]/g, '')) || sheetLive(page, decodePct(html).replace(/\smedia\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/\sdisabled(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*))?(?=[\s/>])/gi, ''), 'themes/base/mobile-page.css')
+const referencesMobilePage = makeRawReferencesSheet(decodeRefs, decodePct, 'mobile-page.css', 'themes/base/mobile-page.css')
 
 const SCANNER_IMPORT = "import { TOKENS, decodeRefs, maskCommentsAndStrings, scan, spDefinitions, spacingTokenClasses, usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
-const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
+const SHEET_IMPORT = "import { makeRawReferencesSheet, sheetLive } from '../helpers/sheet-live-2105.mjs'"
 const GUARD_IMPORT = "import { boundNames, boundText, lexJs, stripHtmlComments, stripJsComments, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'"
 const FOLD_IMPORT = "import { decodePct } from '../helpers/const-fold-2105.mjs'"
 const RADIUS_IMPORT = "import { topLevelOnly } from '../helpers/token-radius-scan-2105.mjs'"
 const EXACT_IMPORTS = [SCANNER_IMPORT, RADIUS_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, FOLD_IMPORT]
-const BANNED_NAMES = ['TOKENS', 'scan', 'spDefinitions', 'spacingTokenClasses', 'usesClass', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'stripComments', 'maskCommentsAndStrings', 'spacingDecls', 'varSpans', 'hardcodedPx', 'cssTrim', 'boundNames', 'boundText', 'lexJs', 'stripHtmlComments', 'stripJsComments', 'decodePct', 'decodeRefs', 'makeImportViolations', 'topLevelOnly']
+const BANNED_NAMES = ['TOKENS', 'scan', 'spDefinitions', 'spacingTokenClasses', 'usesClass', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'stripComments', 'maskCommentsAndStrings', 'spacingDecls', 'varSpans', 'hardcodedPx', 'cssTrim', 'boundNames', 'boundText', 'lexJs', 'stripHtmlComments', 'stripJsComments', 'decodePct', 'decodeRefs', 'makeImportViolations', 'topLevelOnly', 'makeRawReferencesSheet']
 const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)
 test('#2105 token 前提：kit.css 的間距變數值與畫面規範第五節一致，ui 全樹 CSS、頁面內嵌 style 與 JS setProperty 都不重定義', () => {
   const kit = read('ui/themes/base/kit.css')
