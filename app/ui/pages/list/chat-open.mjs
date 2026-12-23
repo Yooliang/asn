@@ -37,6 +37,7 @@ import {
   withoutNoticeTabs
 } from '../../lib/notice/notice.mjs'
 import { chatStateIn } from '../../lib/notice/ask-box.mjs'
+import { contextRows, mergeNoticeRows, noticeRowAction } from '../../lib/notice/notice-context.mjs'
 import { notifyToast } from '../../lib/notice/toast-notify.mjs'
 import { createMic } from '../../lib/voice/mic.mjs'
 import { browserAudio } from '../../lib/voice/tts-player.mjs'
@@ -51,10 +52,10 @@ import { keepsVoiceCfg, normalizeCfg, shouldAutoSpeak } from '../../lib/voice/vo
 import { computed, reactive, ref, watch } from './boot.mjs'
 import {
   SOUNDS, autoAddClaude, autoCheck, browserNotify, chatPins, closeTo, devPrefs, frame, info, me, meStore, notifyPrefs,
-  nowPlaying, savedMe, showNowPlaying, skin, tabTitleBase
+  nowPlaying, savedMe, showNowPlaying, skin, tabTitleBase, uiScale
 } from './startup-prefs.mjs'
 import {
-  avatars, beingViewed, core, currentSession, dims, enterChatPane, friends, groupApi, hub, loadOlder, logs, openedRooms, pane, pendingRows,
+  avatars, beingViewed, core, currentSession, dims, enterChatPane, friends, groupApi, hub, loadOlder, logs, noticeD, openedRooms, pane, pendingRows,
   pushLog, refreshRooms, roomBells, roomFriends, sess, sizes, sync, ui, win, narrowBack, narrowColumn, narrowFourth, narrowFourthSt, narrowSetSt, modeHere, narrowHangUpOnBack, narrowSheetNav, setChatBack,
   heldForKey
 } from './core-roster.mjs'
@@ -160,7 +161,8 @@ let setRailTab = () => {}
 export function setSetRailTab(f) { setRailTab = f }
 const noticeFriendNow = computed(() => friends.value.find(isNoticeFriend) ?? null)
 export const noticeAll = computed(() => noticeRows(logs[NOTICE_ID] ?? [], { unread: noticeFriendNow.value?.unread ?? 0, opened: noticeView.opened, chatState: chatStateIn(friends.value) }))
-export const noticeShown = computed(() => filterNoticeRows(noticeAll.value, noticeView.cat))
+export const noticeListAll = computed(() => mergeNoticeRows(noticeAll.value, contextRows(noticeD.st.list, { chatState: chatStateIn(friends.value) })))
+export const noticeShown = computed(() => filterNoticeRows(noticeListAll.value, noticeView.cat))
 export const noticeUnreadN = computed(() => noticeUnreadCount(noticeAll.value))
 export const noticeSelRow = computed(() => noticeAll.value.find(r => r.key === noticeView.sel) ?? null)
 export function markAllNotices() {
@@ -185,6 +187,9 @@ export const narrowGoto = createNarrowGoto({
 export const goNotice = go => { if (go?.page === 'devices') return narrowGoto.panel('setting', 'devices'); if (go?.page === 'acct') return narrowGoto.panel('setting', 'devices', go.node); if (go?.page === 'chat') return openChat(go.friendId) }
 export async function openNoticeRow(key) {
   if (heldForKey(() => openNoticeRow(key))) return
+  const act = noticeRowAction(noticeListAll.value, key)
+  if (act?.kind === 'chat') return openChat(act.friendId)
+  if (act?.kind === 'none') return
   noticeView.sel = key
   if (ui.mode === 'merged') {
     if (key) markNoticeOne(key)
@@ -417,8 +422,8 @@ window.addEventListener('focus', () => core.refreshRosterSoon())
 core.on('asn:open', c => void openChat(c.cid))
 await core.ready()
 
-watch([me, chatPins, showNowPlaying, notifyPrefs, skin, frame, closeTo, autoAddClaude, autoCheck, dims, devPrefs, () => ui.mode, () => ui.dpMode, () => ui.bubble, () => ui.toolbar, () => ui.collapsed, () => ui.pinnedChat, sizes, () => ui.tabs, () => ui.active, () => ui.panel, () => sess.wins, () => sess.panelWins, () => sess.ready], () => { sync(); saveMe() }, { deep: true })
-export const saveMe = trailingThrottle(() => { const { nick, ...rest } = me; const f = { ...deviceFieldsToSave(devPrefs), chatPins: chatPins.value, me: rest, showNowPlaying: showNowPlaying.value, notify: notifyPrefs.value, skin: skin.value, frame: frame.value, closeTo: closeTo.value, autoAddClaude: autoAddClaude.value, autoUpdate: autoCheck.value, ...dimsToSave(dims), winMode: ui.mode, dpMode: ui.dpMode, bubble: ui.bubble, toolbar: ui.toolbar, dpCollapsed: ui.collapsed, pinnedChat: ui.pinnedChat, splitSize: sizes.split, mergedSize: sizes.merged, guideSize: sizes.guide, settingSize: sizes.setting, session: sess.ready ? currentSession() : sess.saved }; void patchWithFallback(meStore, f, () => ({ ...savedMe, ...f })) }, 600)
+watch([me, chatPins, showNowPlaying, notifyPrefs, skin, frame, uiScale, closeTo, autoAddClaude, autoCheck, dims, devPrefs, () => ui.mode, () => ui.dpMode, () => ui.bubble, () => ui.toolbar, () => ui.collapsed, () => ui.pinnedChat, sizes, () => ui.tabs, () => ui.active, () => ui.panel, () => sess.wins, () => sess.panelWins, () => sess.ready], () => { sync(); saveMe() }, { deep: true })
+export const saveMe = trailingThrottle(() => { const { nick, ...rest } = me; const f = { ...deviceFieldsToSave(devPrefs), chatPins: chatPins.value, me: rest, showNowPlaying: showNowPlaying.value, notify: notifyPrefs.value, skin: skin.value, frame: frame.value, uiScale: uiScale.value, closeTo: closeTo.value, autoAddClaude: autoAddClaude.value, autoUpdate: autoCheck.value, ...dimsToSave(dims), winMode: ui.mode, dpMode: ui.dpMode, bubble: ui.bubble, toolbar: ui.toolbar, dpCollapsed: ui.collapsed, pinnedChat: ui.pinnedChat, splitSize: sizes.split, mergedSize: sizes.merged, guideSize: sizes.guide, settingSize: sizes.setting, session: sess.ready ? currentSession() : sess.saved }; void patchWithFallback(meStore, f, () => ({ ...savedMe, ...f })) }, 600)
 addEventListener('pagehide', () => saveMe.flush())
 watch(() => totalUnread(friends.value), n => { if (caps.tray) void trayApi.setUnread(n).catch(() => {}); else document.title = unreadTitle(tabTitleBase, n) }, { immediate: true })
 watch(() => [me.status, me.psm], () => { void trayApi.setPresence(me.status, me.psm ?? '').catch(() => {}) }, { immediate: true })

@@ -59,7 +59,7 @@ Deno.test("#4399 attach_commit：存下的照片帶拍攝資訊就刪檔、回 h
     assertEquals([r.status, r.body.error], [400, "has_metadata"]);
     assertEquals(f.removed, [["n/p.webp"]]);
     assertEquals(f.reads, ["n/p.webp"]);
-    assertEquals(f.rpcs.filter((a) => a.p_bytes !== null).length, 0);
+    assertEquals(f.rpcs.filter((a) => "p_bytes" in a && a.p_bytes !== null).length, 0);
   }
 });
 
@@ -68,7 +68,7 @@ Deno.test("#4399 attach_commit：申報成 webp、內容其實是帶位置的 JP
   const r = await commit(f.deps);
   assertEquals([r.status, r.body.error], [400, "unsupported_type"]);
   assertEquals(f.removed, [["n/p.webp"]]);
-  assertEquals(f.rpcs.filter((a) => a.p_bytes !== null).length, 0);
+  assertEquals(f.rpcs.filter((a) => "p_bytes" in a && a.p_bytes !== null).length, 0);
 });
 
 Deno.test("#4399 attach_commit：乾淨的照片照常 ready；讀不到檔不放行；檔案與超大檔不讀", async () => {

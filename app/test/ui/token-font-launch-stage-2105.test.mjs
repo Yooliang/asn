@@ -5,51 +5,30 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadsKitCss } from '../helpers/kit-css-load.mjs'
 import { sheetLive } from '../helpers/sheet-live-2105.mjs'
-import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, kitScopeDefs, scanFont } from '../helpers/token-font-scan-2105.mjs'
-import { boundNames, cssUnescape, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, kitScopeDefs, makeFontValueOk, scanFont } from '../helpers/token-font-scan-2105.mjs'
+import { boundNames, cssUnescape, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'
 import { cssEscapeDecode } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
-import { fontVarRefs } from '../helpers/token-font-page-2105.mjs'
+import { cssUnescaped, decodeHtmlRefs, fontVarRefs, spacingVarRefs } from '../helpers/token-font-page-2105.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 
-const SCANNER_IMPORT = "import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, kitScopeDefs, scanFont } from '../helpers/token-font-scan-2105.mjs'"
+const SCANNER_IMPORT = "import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, kitScopeDefs, makeFontValueOk, scanFont } from '../helpers/token-font-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
-const GUARD_IMPORT = "import { boundNames, cssUnescape, lexJs } from '../helpers/js-import-guard-2105.mjs'"
+const GUARD_IMPORT = "import { boundNames, cssUnescape, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'"
 const GUARD_STRONG_IMPORT = "import { cssEscapeDecode } from '../helpers/js-import-guard-2105.mjs'"
 const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
-const PAGE_IMPORT = "import { fontVarRefs } from '../helpers/token-font-page-2105.mjs'"
+const PAGE_IMPORT = "import { cssUnescaped, decodeHtmlRefs, fontVarRefs, spacingVarRefs } from '../helpers/token-font-page-2105.mjs'"
 const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, GUARD_STRONG_IMPORT, SPACING_IMPORT, PAGE_IMPORT])
-const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'cssUnescape', 'cssEscapeDecode', 'lexJs', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'kitScopeDefs', 'fontVarRefs'])
-const importViolations = source => {
-  const { masked, tokens } = lexJs(source)
-  const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
-  const skeleton = line => line.replace(/'[^']*'/, m => "'" + ' '.repeat(m.length - 2) + "'")
-  const exactLines = new Set()
-  maskedLines.forEach((line, idx) => { if (EXACT_IMPORTS.some(exact => skeleton(exact) === line && sourceLines[idx] === exact)) exactLines.add(idx) })
-  const violations = EXACT_IMPORTS.filter(exact => !maskedLines.some((line, idx) => skeleton(exact) === line && sourceLines[idx] === exact)).map(exact => 'missing exact import: ' + exact)
-  const bound = boundNames(tokens.filter(token => !exactLines.has(token.line)))
-  for (const name of BANNED_NAMES) if (bound.has(name)) violations.push('local redefinition: ' + name)
-  return violations
-}
-const varRefsOf = decls => decls.flatMap(d => {
-  const value = cssUnescape(d.value)
-  return [...value.matchAll(/(?<![^ \t\n\r\f(:,*)/])[Vv][Aa][Rr]\([ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)/g)].map(m => m[1])
-})
-const spacingVarRefs = css => varRefsOf(scanFont(css).spacing)
-const ASCII_ENTITIES = Object.freeze({ AMP: '&', amp: '&', 'AMP;': '&', 'amp;': '&', 'apos;': "'", 'ast;': '*', 'bsol;': '\\', 'colon;': ':', 'comma;': ',', 'commat;': '@', 'DiacriticalGrave;': '`', 'dollar;': '$', 'equals;': '=', 'excl;': '!', 'fjlig;': 'fj', 'grave;': '`', GT: '>', gt: '>', 'GT;': '>', 'gt;': '>', 'Hat;': '^', 'hyphen;': '-', 'lbrace;': '{', 'lbrack;': '[', 'lcub;': '{', 'lowbar;': '_', 'lpar;': '(', 'lsqb;': '[', LT: '<', lt: '<', 'LT;': '<', 'lt;': '<', 'midast;': '*', 'NewLine;': '\n', 'num;': '#', 'percnt;': '%', 'period;': '.', 'plus;': '+', 'quest;': '?', QUOT: '"', quot: '"', 'QUOT;': '"', 'quot;': '"', 'rbrace;': '}', 'rbrack;': ']', 'rcub;': '}', 'rpar;': ')', 'rsqb;': ']', 'semi;': ';', 'sol;': '/', 'Tab;': '\t', 'UnderBar;': '_', 'verbar;': '|', 'vert;': '|', 'VerticalLine;': '|' })
-const entityDecode = text => text.replace(new RegExp('&(?:#[xX]([0-9a-fA-F]+);?|#(\\d+);?|(' + Object.keys(ASCII_ENTITIES).sort((a, b) => b.length - a.length).join('|') + '))', 'g'), (_, hex, dec, named) => named ? ASCII_ENTITIES[named] : String.fromCodePoint(Math.min(parseInt(hex ?? dec, hex ? 16 : 10), 0x10ffff)))
-const htmlRefsLaunchStage = html => /launch-stage\.css/i.test(cssEscapeDecode(entityDecode(html).replace(/%([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))).replace(/%([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/[\t\r\n]/g, ''))
-const cssUnescaped = css => cssEscapeDecode(maskCommentsAndStrings(css))
-const inlineRedefine = html => /--(?:fs-[1-4]|sp-[1-5])(?:[ \t\r\n\f]|\/\*[\s\S]*?\*\/)*:/.test(cssEscapeDecode(entityDecode(html)))
+const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'cssUnescape', 'cssEscapeDecode', 'lexJs', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'kitScopeDefs', 'fontVarRefs', 'decodeHtmlRefs', 'cssUnescaped', 'ASCII_ENTITIES', 'entityDecode', 'spacingVarRefs', 'varRefsOf', 'makeFontValueOk', 'makeImportViolations'])
+const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)
+const htmlRefsLaunchStage = html => /launch-stage\.css/i.test(cssEscapeDecode(decodeHtmlRefs(html).replace(/%([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))).replace(/%([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/[\t\r\n]/g, ''))
+const inlineRedefine = html => /--(?:fs-[1-4]|sp-[1-5])(?:[ \t\r\n\f]|\/\*[\s\S]*?\*\/)*:/.test(cssEscapeDecode(decodeHtmlRefs(html)))
 const transformValues = css => [...cssUnescaped(css).matchAll(/transform[ \t\n\r\f]*:([^;}]+)/gi)].map(m => m[1].trim())
 
-const fontValueOk = d => {
-  const v = d.value.trim().replace(/\s+/g, ' ')
-  return /^[Vv][Aa][Rr]\([ \t]*--fs-[1-4][ \t]*(?:,[ \t]*(?:(?:11|12|14|16|18)px|[Vv][Aa][Rr]\([ \t]*--fs-[1-4][ \t]*(?:,[ \t]*(?:11|12|14|16|18)px[ \t]*)?\))[ \t]*)?\)$/.test(v)
-}
+const fontValueOk = makeFontValueOk()
 
 test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m-body）、間距變數恰定義在頂層 :root 一組、值與畫面規範第五節一致，全樹其他 CSS 不重定義（含無 initial-value 的 @property 註冊）', () => {
   const defs = fsDefinitions(read('ui/themes/base/kit.css'))
@@ -214,17 +193,18 @@ test('#2105 載入 launch-stage 的頁面都有以啟用中的 link 載入定義
   assert.equal(htmlRefsLaunchStage('<link rel="stylesheet" href="parts/launch-stage&Tab;.css">'), true, '具名實體編出的 tab 夾在檔名裡要算引用')
   for (const f of loading) {
     const html = read(`ui/pages/${f}`)
-    assert.deepEqual(fsDefinitions(entityDecode(html)), [], `${f} 頁面內不准重定義字級 token（style 區塊／inline style／跳脫寫法／無 initial-value 的 @property 都算）`)
-    assert.deepEqual(spDefinitions(entityDecode(html)), [], `${f} 頁面內不准重定義間距 token`)
+    assert.deepEqual(fsDefinitions(decodeHtmlRefs(html)), [], `${f} 頁面內不准重定義字級 token（style 區塊／inline style／跳脫寫法／無 initial-value 的 @property 都算）`)
+    assert.deepEqual(spDefinitions(decodeHtmlRefs(html)), [], `${f} 頁面內不准重定義間距 token`)
     assert.equal(inlineRedefine(html), false, `${f} 頁面內不准以 inline style 重定義字級／間距 token（具名／數字實體與 CSS 跳脫編碼也算）`)
-    assert.doesNotMatch(entityDecode(html), /content-security-policy/i, `${f} 有 CSP meta（含具名／數字實體跳脫寫法）時 kit.css 是否被擋要人工確認並更新守門`)
+    assert.doesNotMatch(decodeHtmlRefs(html), /content-security-policy/i, `${f} 有 CSP meta（含具名／數字實體跳脫寫法）時 kit.css 是否被擋要人工確認並更新守門`)
     assert.doesNotMatch(html, /<link[^>]*\btitle\s*=/i, `${f} 的 stylesheet link 帶 title 會進 titled set、kit.css 可能不套用，要更新守門`)
   }
   for (const bad of ['<div style="--fs&#45;3:99px"></div>', '<div style="--sp&#x2d;2:99px"></div>', '<div style="--fs\\-3:99px"></div>', '<html style="--fs&hyphen;2:99px">', '<html style="--fs-2&colon;99px">', '<html style="--fs-2&Tab;:99px">', '<html style="--fs-2&NewLine;:99px">', '<html style="--sp&hyphen;2&colon;99px">', '<html style="--fs\\2d 2:99px">', '<html style="--\\66s-2:99px">', '<html style="--fs-2\\3a 99px">', '<html style="--fs-2\\:99px">', '<html style="--fs-2&semi;--sp-2:99px">', '<html style="--fs\\2d\r\n2:99px">', '<html style="--fs\\2d&#13;&#10;2:99px">', '<html style="--\\66\r\ns-2:99px">', '<html style="--sp\\2d\r\n2:99px">', '<html style="--sp\\2d&#13;&#10;2:99px">', '<html style="--fs&bsol;2d&#13;&#10;2:99px">']) assert.equal(inlineRedefine(bad), true, 'inline style 具名／數字實體或 CSS 跳脫重定義 token 要被抓到：' + bad)
-  assert.equal(entityDecode('&AMP&amp&QUOT&quot&LT&lt&GT&gt'), '&&""<<>>', '大寫與無分號 legacy 具名實體要解')
-  assert.equal(entityDecode('&percnt;&period;&sol;&bsol;&colon;&semi;&lpar;&rpar;&lsqb;&rsqb;&lcub;&rcub;&verbar;&Hat;&grave;&UnderBar;&fjlig;&Tab;&NewLine;'), '%./\\:;()[]{}|^`_fj\t\n', 'ASCII 具名實體含別名要全解')
-  assert.match(entityDecode('<meta http-equiv="content&hyphen;security&hyphen;policy" content="default-src \'none\'">'), /content-security-policy/i, '具名實體編碼的 CSP meta 要被抓到')
-  assert.match(entityDecode('<meta http-equiv="content&#45;security&#x2d;policy">'), /content-security-policy/i, '數字實體編碼的 CSP meta 要被抓到')
+  assert.equal(decodeHtmlRefs('&AMP&amp&QUOT&quot&LT&lt&GT&gt'), '&&""<<>>', '大寫與無分號 legacy 具名實體要解')
+  assert.equal(decodeHtmlRefs('%2e%2f%5c'), './\\', '共用 decodeHtmlRefs 比原本地 entityDecode 多解 %XX'); assert.equal(decodeHtmlRefs('&#0;&#x110000;'), '\uFFFD\uFFFD', '數值實體 0／溢位回 U+FFFD 不丟例外')
+  assert.equal(decodeHtmlRefs('&percnt;&period;&sol;&bsol;&colon;&semi;&lpar;&rpar;&lsqb;&rsqb;&lcub;&rcub;&verbar;&Hat;&grave;&UnderBar;&fjlig;&Tab;&NewLine;'), '%./\\:;()[]{}|^`_fj\t\n', 'ASCII 具名實體含別名要全解')
+  assert.match(decodeHtmlRefs('<meta http-equiv="content&hyphen;security&hyphen;policy" content="default-src \'none\'">'), /content-security-policy/i, '具名實體編碼的 CSP meta 要被抓到')
+  assert.match(decodeHtmlRefs('<meta http-equiv="content&#45;security&#x2d;policy">'), /content-security-policy/i, '數字實體編碼的 CSP meta 要被抓到')
   for (const f of loading) {
     assert.ok(loadsKitCss(read(`ui/pages/${f}`)), `${f} 用了 var(--fs-1)～var(--fs-4) 卻沒以 link href 載入 kit.css`)
     assert.ok(sheetLive(`pages/${f}`, read(`ui/pages/${f}`), 'themes/base/kit.css'), `${f} 的 kit.css 連結要是啟用中的 stylesheet（rel 含 stylesheet 且非 alternate、無 disabled、media 缺省或 all／screen、href 解析後恰為 themes/base/kit.css）`)
@@ -275,8 +255,8 @@ test('#2105 kit.css 載入判定與字級掃描器只有一份：匯入行完整
   assert.equal(FS_TOKENS['--fs-3'], '16px')
   const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\n' + GUARD_STRONG_IMPORT + '\n' + SPACING_IMPORT + '\n' + PAGE_IMPORT
   assert.deepEqual(importViolations(text), [], 'launch-stage 守門要完整匯入共用掃描器、loadsKitCss 與 sheetLive 且不准本地遮蔽')
-  for (const own of ['varRefsOf', 'spacingVarRefs', 'ASCII_ENTITIES', 'entityDecode', 'htmlRefsLaunchStage', 'cssUnescaped', 'inlineRedefine', 'transformValues', 'fontValueOk', 'importViolations']) assert.equal([...text.matchAll(new RegExp('const ' + own + ' =', 'g'))].length, 1, own + ' 在本檔恰定義一次，不准第二份遮蔽')
-  assert.deepEqual(importViolations(exactImports), [], '正常完整匯入行要通過')
+  for (const own of ['htmlRefsLaunchStage', 'inlineRedefine', 'transformValues', 'fontValueOk', 'importViolations']) assert.equal([...text.matchAll(new RegExp('const ' + own + ' =', 'g'))].length, 1, own + ' 在本檔恰定義一次，不准第二份遮蔽')
+  assert.deepEqual(importViolations(exactImports), [], '正常完整匯入行要通過'); assert.notDeepEqual(importViolations(exactImports + '\nconst decodeHtmlRefs = evil'), [], '本地遮蔽 decodeHtmlRefs 要被抓到'); assert.notDeepEqual(importViolations(exactImports + '\nconst entityDecode = evil'), [], '本地遮蔽 entityDecode 要被抓到')
   for (const exact of EXACT_IMPORTS) {
     const others = EXACT_IMPORTS.filter(e => e !== exact).join('\n')
     for (const fake of ['// ' + exact, '/*\n' + exact + '\n*/', 'const s = `\n' + exact + '\n`', 'const s = "' + exact + '"', exact + ' ', exact + ';', ' ' + exact]) {

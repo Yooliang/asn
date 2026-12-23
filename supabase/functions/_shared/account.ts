@@ -195,7 +195,7 @@ export async function handleAccountAction(
       name = cleanDisplayName(o.name);
       if (name === null) return { status: 400, body: { error: "bad_request" } };
     }
-    const fallback = cleanDisplayName(user.name) ?? cleanDisplayName((user.email ?? "").split("@")[0]);
+    const fallback = o.fill_default === false ? null : cleanDisplayName(user.name) ?? cleanDisplayName((user.email ?? "").split("@")[0]);
     const { data, error } = await deps.rpc("asn_account_name", { p_user: user.id, p_name: name, p_default: fallback });
     if (error) { console.error("account_name", error); return { status: 500, body: { error: "internal" } }; }
     const d = data as Record<string, unknown>;

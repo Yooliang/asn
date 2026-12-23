@@ -39,7 +39,7 @@ test('掛載外觀頁：主題、名單、視窗、頭像四個區標題照設�
   try {
     assert.deepEqual(m.findAll('.asn-look-sec-h').map(h => h.textContent.trim()), ['主題', '名單', '視窗', '對話框設定'])
     const inSec = m.findAll('.asn-look-sec:not(.is-theme)').map(sec => [...sec.querySelectorAll('.asn-segmented')].map(x => x.getAttribute('aria-label')))
-    assert.deepEqual(inSec, [['分頁依', '分組依', '排序依'], ['視窗外框', '視窗模式'], ['頭像模式', '工具列位置', '文字底色']])
+    assert.deepEqual(inSec, [['分頁依', '分組依', '排序依'], ['視窗外框', '介面大小', '視窗模式'], ['頭像模式', '工具列位置', '文字底色']])
   } finally { m.unmount() }
 })
 
@@ -67,8 +67,8 @@ test('外觀頁每一項旁都有「？」，點了才出那一行，再點收�
   const m = mountDesktop('aero')
   try {
     const rows = m.findAll('.asn-look-opt').filter(r => r.querySelector('.asn-segmented'))
-    assert.equal(rows.length, 8)
-    assert.equal(m.findAll('.asn-look-opt').length, 9, '多一列組的先後（#3301）')
+    assert.equal(rows.length, 9)
+    assert.equal(m.findAll('.asn-look-opt').length, 10, '多一列組的先後（#3301）')
     for (const row of rows) {
       const name = row.querySelector('.asn-segmented').getAttribute('aria-label')
       assert.equal(row.querySelector('.asn-help')?.getAttribute('aria-label'), `${name}說明`)
@@ -165,9 +165,9 @@ test('主題卡有副標、選中的勾是右上角徽章、單選圓點看不�
   assert.match(sheet(), /\.asn-look-skin\.is-split input\{position:absolute;opacity:0/)
 })
 
-test('控制項緊接在固定寬的名稱欄後面，不推到列尾（#3308）', () => {
-  assert.match(sheet(), /\.asn-look-opt \.asn-segmented\{grid-column:2;grid-row:1;justify-self:start\}/)
-  assert.doesNotMatch(sheet(), /\.asn-look-opt \.asn-segmented\{margin-left:auto/)
+test('控制項在名稱欄右邊那一欄、靠列尾（#3308 原本緊接名稱欄，#6305 擁有者改成靠右）', () => {
+  assert.match(sheet(), /\.asn-look-opt \.asn-segmented\{grid-column:2;grid-row:1;justify-self:end\}/)
+  assert.doesNotMatch(sheet(), /\.asn-look-opt \.asn-segmented\{[^}]*justify-self:start/)
 })
 
 test('外觀頁的分段鈕用短字，常數的長字不動（#3308）', () => {
