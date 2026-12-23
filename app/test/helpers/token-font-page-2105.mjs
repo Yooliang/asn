@@ -168,3 +168,4 @@ export const fontValueOk = d => {
 }
 export const cssUnescaped = css => cssEscapeDecode(maskCommentsAndStrings(css))
 export const inUiScan = f => !f.startsWith('vendor/')
+export const fontInjects = text => /setProperty\(\s*['"`](?:--(?:fs|sp)-[1-5]|font-size)['"`]|registerProperty\(\s*\{[^}]*name\s*:\s*['"`]--(?:fs|sp)-[1-5]['"`]|\.style\.fontSize\s*=|insertRule\([^;]*(?:--(?:fs|sp)-[1-5]\s*:|font-size\s*:)|cssText\s*=[^;]*(?:--(?:fs|sp)-[1-5]\s*:|font-size\s*:)/i.test(cssUnescape(decodeHtmlRefs(text.replace(/['"`]\s*\+\s*['"`]/g, ''))))
