@@ -37,12 +37,12 @@ test('#5657 makeReferencesSheet extraVariants：CSS 註解抹除變體才抓得�
   assert.equal(referencesAero('pages/chat/chat.html', '<link rel="stylesheet" href="../../themes/modern/modern.css">'), false)
 })
 
-test('#5657 已遷五支 spacing 守門走共用工廠建立 references 判定、本地定義不再存在', () => {
-  const migrated = ['token-spacing-about-panel-2105', 'token-spacing-aero-2105', 'token-spacing-ask-box-2105', 'token-spacing-shared-look-2105', 'token-spacing-voice-screen-2105']
-  assert.equal(migrated.length, 5)
+test('#5657 已遷六支 spacing 守門走共用工廠建立 references 判定、本地定義不再存在', () => {
+  const migrated = ['token-spacing-about-panel-2105', 'token-spacing-aero-2105', 'token-spacing-ask-box-2105', 'token-spacing-shared-look-2105', 'token-spacing-update-panel-2105', 'token-spacing-voice-screen-2105']
+  assert.equal(migrated.length, 6)
   assert.equal(new Set(migrated).size, migrated.length)
   const users = fs.readdirSync(here).filter(name => /^token-spacing-.*-2105\.test\.mjs$/.test(name) && fs.readFileSync(path.join(here, name), 'utf8').includes('makeReferencesSheet')).map(name => name.replace(/\.test\.mjs$/, '')).sort()
-  assert.deepEqual(users, [...migrated].sort(), '用共用工廠的 spacing 守門恰為登記五支，新增遷移要同步登記')
+  assert.deepEqual(users, [...migrated].sort(), '用共用工廠的 spacing 守門恰為登記六支，新增遷移要同步登記')
   for (const name of migrated) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = splitLines(source)
@@ -56,6 +56,7 @@ test('#5657 已遷五支 spacing 守門走共用工廠建立 references 判定�
       'token-spacing-aero-2105': ["referencesAero", "const referencesAero = makeReferencesSheet(decodeRefs, stripHtmlComments, decodePct, 'aero.css', 'themes/aero/aero.css', [h => h.replace(/\\/\\*[\\s\\S]*?\\*\\//g, ' ')])"],
       'token-spacing-ask-box-2105': ["referencesAskBox", "const referencesAskBox = makeReferencesSheet(decodeRefs, stripHtmlComments, decodePct, 'ask-box.css', 'parts/ask-box.css')"],
       'token-spacing-shared-look-2105': ["referencesSharedLook", "const referencesSharedLook = makeReferencesSheet(decodeRefs, stripHtmlComments, decodePct, 'shared-look.css', 'themes/base/shared-look.css', [h => h.replace(/\\/\\*[\\s\\S]*?\\*\\//g, ' ')])"],
+      'token-spacing-update-panel-2105': ["referencesUpdatePanel", "const referencesUpdatePanel = makeReferencesSheet(decodeRefs, stripHtmlComments, decodePct, 'update-panel.css', 'parts/update-panel.css')"],
       'token-spacing-voice-screen-2105': ["referencesVoiceScreen", "const referencesVoiceScreen = makeReferencesSheet(decodeRefs, stripHtmlComments, decodePct, 'voice-screen.css', 'parts/voice-screen.css')"],
     }[name]
     const creations = lines.filter(line => line === expected[1])
