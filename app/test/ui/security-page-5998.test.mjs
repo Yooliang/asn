@@ -164,6 +164,7 @@ test('#5998 手機與網頁的安全性頁：同一份畫面，項目存在各�
     try {
       await settle(m)
       assert.ok(textOf(m).includes(SECURITY_TEXT.phoneNote))
+      assert.ok(!textOf(m).includes('這頁決定你的其他設備能對這台電腦做什麼'), '手機與網頁也不再有頂端說明')
       assert.deepEqual(labels(m), [])
     } finally { m.unmount() }
   }
