@@ -5,36 +5,26 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadsKitCss } from '../helpers/kit-css-load.mjs'
 import { sheetLive } from '../helpers/sheet-live-2105.mjs'
-import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, kitScopeDefs, scanFont } from '../helpers/token-font-scan-2105.mjs'
-import { boundNames, cssUnescape, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, kitScopeDefs, makeFontValueOk, scanFont } from '../helpers/token-font-scan-2105.mjs'
+import { boundNames, cssUnescape, lexJs, makeImportViolations, makeIsVendorPrep } from '../helpers/js-import-guard-2105.mjs'
 import { cssEscapeDecode } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { VENDOR_FILES } from '../../../build/lib/vendor-files.mjs'
 import { cssUnescaped, decodeHtmlRefs, fontVarRefs } from '../helpers/token-font-page-2105.mjs'
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
-const SCANNER_IMPORT = "import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, kitScopeDefs, scanFont } from '../helpers/token-font-scan-2105.mjs'"
+const SCANNER_IMPORT = "import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, kitScopeDefs, makeFontValueOk, scanFont } from '../helpers/token-font-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
-const GUARD_IMPORT = "import { boundNames, cssUnescape, lexJs } from '../helpers/js-import-guard-2105.mjs'"
+const GUARD_IMPORT = "import { boundNames, cssUnescape, lexJs, makeImportViolations, makeIsVendorPrep } from '../helpers/js-import-guard-2105.mjs'"
 const GUARD_STRONG_IMPORT = "import { cssEscapeDecode } from '../helpers/js-import-guard-2105.mjs'"
 const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
 const VENDOR_IMPORT = "import { VENDOR_FILES } from '../../../build/lib/vendor-files.mjs'"
-const isVendorPrep = f => f.startsWith('vendor/') && VENDOR_FILES.includes(f.slice(7))
+const isVendorPrep = makeIsVendorPrep(VENDOR_FILES)
 const PAGE_IMPORT = "import { cssUnescaped, decodeHtmlRefs, fontVarRefs } from '../helpers/token-font-page-2105.mjs'"
 const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, GUARD_STRONG_IMPORT, SPACING_IMPORT, VENDOR_IMPORT, PAGE_IMPORT])
-const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'cssUnescape', 'cssEscapeDecode', 'lexJs', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'VENDOR_FILES', 'kitScopeDefs', 'fontVarRefs', 'decodeHtmlRefs', 'cssUnescaped', 'ASCII_ENTITIES', 'entityDecode'])
-const importViolations = source => {
-  const { masked, tokens } = lexJs(source)
-  const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
-  const skeleton = line => line.replace(/'[^']*'/, m => "'" + ' '.repeat(m.length - 2) + "'")
-  const exactLines = new Set()
-  maskedLines.forEach((line, idx) => { if (EXACT_IMPORTS.some(exact => skeleton(exact) === line && sourceLines[idx] === exact)) exactLines.add(idx) })
-  const violations = EXACT_IMPORTS.filter(exact => !maskedLines.some((line, idx) => skeleton(exact) === line && sourceLines[idx] === exact)).map(exact => 'missing exact import: ' + exact)
-  const bound = boundNames(tokens.filter(token => !exactLines.has(token.line)))
-  for (const name of BANNED_NAMES) if (bound.has(name)) violations.push('local redefinition: ' + name)
-  return violations
-}
+const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'cssUnescape', 'cssEscapeDecode', 'lexJs', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'VENDOR_FILES', 'kitScopeDefs', 'makeFontValueOk', 'fontVarRefs', 'decodeHtmlRefs', 'cssUnescaped', 'ASCII_ENTITIES', 'entityDecode', 'makeImportViolations', 'makeIsVendorPrep'])
+const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)
 const jsEscapeDecode = text => text.replace(/\\u\{([0-9a-fA-F]+)\}/g, (_, h) => String.fromCodePoint(Math.min(parseInt(h, 16), 0x10ffff))).replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\x([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
 const decoded = text => {
   const C = String.raw`(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n\r\u2028\u2029]*(?:\n|\r\n?|\u2028|\u2029|$))*(?![\s/])`
@@ -69,12 +59,7 @@ const refsAccountCard = text => /account-card\.css/i.test(decoded(text.replace(/
 const inlineRedefine = html => /--(?:fs-[1-4]|sp-[1-5]|acct-ring)(?:[ \t\r\n\f]|\/\*[\s\S]*?\*\/)*:/.test(decoded(html))
 const jsInjects = text => { const d = decoded(text); return /['"`]--(?:fs-[1-4]|sp-[1-5]|acct-ring)['"`]/.test(d) || /['\"`]--(?:fs|sp|acct)-['\"`][ \t\r\n]*\+/.test(d) || /`--(?:fs|sp|acct)-[^`]*\$\{/.test(d) || /`--\$\{\s*['"`](?:fs|sp|acct)['"`]\s*\}-/.test(d) || /setProperty[ \t\r\n]*\([ \t\r\n]*['"`](?:--(?:fs-[1-4]|sp-[1-5]|acct-ring)|font-size)['"`]/i.test(d) || /(?:cssText|setAttribute[ \t\r\n]*\([ \t\r\n]*['"`]style['"`][ \t\r\n]*,|insertRule[ \t\r\n]*\()[^;]*(?:--(?:fs-[1-4]|sp-[1-5]|acct-ring)[ \t\r\n]*:|font-(?:size[ \t\r\n]*:|\$\{[^;]*:))/i.test(d) || /\.style(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n\r\u2028\u2029]*(?:\n|\r\n?|\u2028|\u2029|$))*(?:\.(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n\r\u2028\u2029]*(?:\n|\r\n?|\u2028|\u2029|$))*fontSize|\[(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n\r\u2028\u2029]*(?:\n|\r\n?|\u2028|\u2029|$))*\(*(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n\r\u2028\u2029]*(?:\n|\r\n?|\u2028|\u2029|$))*(?:['\"`]font-?size['\"`]|fontSize)(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n\r\u2028\u2029]*(?:\n|\r\n?|\u2028|\u2029|$))*\)*(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n\r\u2028\u2029]*(?:\n|\r\n?|\u2028|\u2029|$))*\]|\[(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n\r\u2028\u2029]*(?:\n|\r\n?|\u2028|\u2029|$))*`font-?\$\{[^\]]*\])(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n\r\u2028\u2029]*(?:\n|\r\n?|\u2028|\u2029|$))*=/i.test(d) }
 const otherCssViolations = (css, classes) => { const bare = cssUnescaped(css), out = []; if (/--acct-ring[ \t\n\r\f]*:/.test(bare)) out.push('--acct-ring'); if (/(?:^|[;{])[ \t\n\r\f]*(?:-webkit-|-moz-|-ms-)?text-size-adjust[ \t\n\r\f]*:/i.test(bare)) out.push('text-size-adjust'); for (const m of bare.matchAll(/([^{}]+)\{([^{}]*)\}/g)) { if (classes.some(c => new RegExp('(^|[^\\w-])' + c + '(?![\\w-])').test(m[1])) && /(?:^|;)[ \t\n\r\f]*(?:font-size|font|zoom|all|scale|(?:-[a-z]+-)?transform|border-spacing|letter-spacing|word-spacing|font-stretch|font-variation-settings|font-size-adjust|size-adjust)[ \t\n\r\f]*:/i.test(m[2])) out.push(m[1].trim()) } return out }
-const fontValueOk = d => {
-  const v = d.value.trim().replace(/\s+/g, ' ')
-  if (/^calc\(var\(--acct-ring\) \* \.27\)$/.test(v)) return true
-  if (/^\.5em$/.test(v)) return true
-  return /^[Vv][Aa][Rr]\([ \t]*--fs-[1-4][ \t]*(?:,[ \t]*(?:(?:11|12|14|16|18)px|[Vv][Aa][Rr]\([ \t]*--fs-[1-4][ \t]*(?:,[ \t]*(?:11|12|14|16|18)px[ \t]*)?\))[ \t]*)?\)$/.test(v)
-}
+const fontValueOk = makeFontValueOk([/^calc\(var\(--acct-ring\) \* \.27\)$/, /^\.5em$/])
 test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m-body）、間距變數恰定義在頂層 :root 一組、值與畫面規範第五節一致，全樹其他 CSS 不重定義（含無 initial-value 的 @property 註冊）', () => {
   const defs = fsDefinitions(read('ui/themes/base/kit.css'))
   for (const tokenName of Object.keys(FS_TOKENS)) {

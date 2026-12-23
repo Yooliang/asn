@@ -8,8 +8,9 @@ export const LIFF_GROUP_ACTIONS = Object.freeze(['group_invite_preview', 'group_
 export const LIFF_BACKEND_COMMANDS = Object.freeze(['relay_rooms', 'relay_room_read', 'relay_room_post'])
 export const LIFF_COMMANDS = Object.freeze([...LIFF_BACKEND_COMMANDS, 'relay_group'])
 export const LIFF_UNUSABLE_EVENT = 'asn:liff-unusable'
+export const LIFF_UNUSABLE_CODE = 'liff:unusable'
 
-export const liffUnusableError = reason => Object.assign(new Error(LIFF_TEXT[reason] ?? LIFF_TEXT.unusable), { code: reason === 'redirecting' ? 'liff:redirecting' : 'liff:unusable', reason })
+export const liffUnusableError = reason => Object.assign(new Error(LIFF_TEXT[reason] ?? LIFF_TEXT.unusable), { code: reason === 'redirecting' ? 'liff:redirecting' : LIFF_UNUSABLE_CODE, reason })
 
 const groupCall = args => {
   if (!LIFF_GROUP_ACTIONS.includes(args?.action)) throw webUnsupported()
