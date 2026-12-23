@@ -200,7 +200,7 @@ export const LIB_WIRING = {
   'lib/voice/voice-ui.mjs': { 'pages/list/list.js': 'core', 'pages/chat/chat.js': 'win:eventHub' },
   'lib/term/term-view.mjs': { 'pages/list/list.js': 'core', 'pages/chat/chat.js': 'win:eventHub' },
   'lib/term/term-remote.mjs': { 'pages/list/list.js': 'core', 'pages/chat/chat.js': 'win:eventHub' },
-  'lib/term/term-remote-input.mjs': { 'pages/list/list.js': 'core', 'pages/chat/chat.js': 'win:eventHub' }, 'lib/notice/desk-ask.mjs': { 'pages/list/list.js': 'core', 'pages/chat/chat.js': 'win:eventHub' },
+  'lib/term/term-remote-input.mjs': { 'pages/list/list.js': 'core', 'pages/chat/chat.js': 'win:eventHub' }, 'lib/notice/desk-ask.mjs': { 'pages/list/list.js': 'core', 'pages/chat/chat.js': 'win:eventHub' }, 'lib/rooms/card-submit.mjs': { 'pages/list/list.js': 'none:名單視窗只經 room-hub 借 nextCardRequest 這個純函式，不呼叫會訂閱的 roomCardBridge', 'pages/chat/chat.js': 'win:eventHub' },
 }
 const HUB_DUP_ALLOW = {}
 

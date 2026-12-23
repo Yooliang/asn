@@ -79,6 +79,8 @@ const isIso = (v) => {
 
 export const isSemver = (v) => typeof v === 'string' && SEMVER_RE.test(v)
 export const isCommit = (v) => typeof v === 'string' && COMMIT_RE.test(v)
+import { BACKEND_KIND, BACKEND_PLATFORM } from './post_pending_rules.mjs'
+export const isBackendSides = (v) => typeof v === 'string' && /^(db|fn|db\+fn)$/.test(v)
 export const isPlatform = (v) => typeof v === 'string' && PENDING_PLATFORMS.includes(v)
 export const isKind = (v) => typeof v === 'string' && PENDING_KINDS.includes(v)
 export const pendingId = (platform, version, kind) => `${platform}@${version}#${kind}`
@@ -94,9 +96,10 @@ export function checkItem(x, { nowMs = null, allowFutureClaim = false } = {}) {
   if (extra !== undefined) return { ok: false, field: 'extra' }
   const missing = PENDING_FIELDS.find((k) => !(k in x))
   if (missing !== undefined) return { ok: false, field: missing }
-  if (!isKind(x.kind)) return { ok: false, field: 'kind' }
-  if (!isPlatform(x.platform)) return { ok: false, field: 'platform' }
-  if (!isSemver(x.version)) return { ok: false, field: 'version' }
+  const backend = x.kind === BACKEND_KIND
+  if (!backend && !isKind(x.kind)) return { ok: false, field: 'kind' }
+  if (backend ? x.platform !== BACKEND_PLATFORM : !isPlatform(x.platform)) return { ok: false, field: 'platform' }
+  if (backend ? !isBackendSides(x.version) : !isSemver(x.version)) return { ok: false, field: 'version' }
   if (!isCommit(x.commit)) return { ok: false, field: 'commit' }
   if (x.id !== pendingId(x.platform, x.version, x.kind)) return { ok: false, field: 'id' }
   if (!isIso(x.at)) return { ok: false, field: 'at' }
@@ -116,10 +119,9 @@ export function validateItem(x, warn = console.warn, check = {}) {
   return r.item
 }
 
-// 由寫入端給的資料組一筆新項目（id、時間、計數由這裡補）；commit 給完整 SHA，取前 8 碼；格式不合格回 null 並 warn
 export function buildItem({ kind, platform, version, commit }, nowMs, warn = console.warn) {
   const iso = new Date(nowMs).toISOString()
-  const short = typeof commit === 'string' && FULL_SHA_RE.test(commit) ? commit.slice(0, 8) : null
+  const short = typeof commit === 'string' && FULL_SHA_RE.test(commit) ? commit.slice(0, 8) : kind === BACKEND_KIND && isCommit(commit) ? commit : null
   return validateItem({ id: pendingId(platform, version, kind), kind, platform, version, commit: short, at: iso, createdAt: iso, attempts: 0, lastError: null, claimedBy: null, claimedAt: null }, warn, { nowMs })
 }
 

@@ -414,11 +414,11 @@ pub const GROUP_CARDS_MAX: u64 = 99;
 
 pub const GROUP_CARD_FIND_MAX: usize = 40;
 
-pub const GROUP_ACTIONS: [&str; 19] = [
+pub const GROUP_ACTIONS: [&str; 20] = [
     "group_create", "group_invite_create", "group_invite_revoke", "group_invite_preview", "group_invite_accept",
     "group_upgrade", "group_leave", "group_ai_add", "group_ai_remove", "group_allow_others", "group_confirm_decide", "group_confirm_list",
     "group_rename", "group_note_list", "group_card_grant", "group_card_default_set", "group_card_empty_list", "group_card_find",
-    "group_member_remove",
+    "group_member_remove", "group_card_submit",
 ];
 
 pub fn valid_invite_code(s: &str) -> bool {
@@ -582,6 +582,11 @@ pub fn build_group_body(action: &str, raw: &Value) -> Result<Value, String> {
             b["room"] = json!(group_room(o)?);
             b["id"] = json!(uuid("id")?);
             b["approve"] = json!(o.get("approve").and_then(Value::as_bool).ok_or("缺少同意或拒絕")?);
+        }
+        "group_card_submit" => {
+            b["room"] = json!(group_room(o)?);
+            b["id"] = json!(uuid("id")?);
+            b["submit"] = json!(o.get("submit").and_then(Value::as_bool).ok_or("缺少送出或先不要")?);
         }
         _ => return Err("不認得的群組動作".into()),
     }

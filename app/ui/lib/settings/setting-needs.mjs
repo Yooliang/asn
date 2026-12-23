@@ -78,6 +78,7 @@ export const ITEM_NEEDS = build(
   group([], 'sortBy', 'file.me.sortBy'),
   group([], 'app.usage-bar', 'file.local.asnUsageBar'),
   group([], 'avatar-style', 'file.local.asnAvatarStyle'),
+  group([], 'app.list-pane-w', 'file.local.asnListPaneW'),
   group(['notifySound'], 'notify', 'file.me.notify'),
   group(['browserNotify'], 'browser-notify', 'file.local.asnBrowserNotify'),
   group(['vibrate'], 'prefs.vibrateNudge', 'file.me.mobilePrefs'),
