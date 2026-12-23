@@ -117,6 +117,7 @@
 | `relay.room_wakes` | `from_tenant`、`target`、`from_member`（成員鍵）、`partner_id` | 沒有 | 留著 | 不會 | `20261023170000_groups_p1a_schema.sql`、`20261204110000_room_partner_id.sql`、`20261222600000_card_wake_limit.sql` | 讀程式確認 |
 | `relay.room_confirms` | `host_user`、`requester_user`、`decided_by_user`、`requester`（成員鍵）；`summary` | `room_id`→`relay.rooms` 擋下 | 留著 | 不會 | `20261023170000_groups_p1a_schema.sql` | 讀程式確認 |
 | `relay.room_card_log` | `actor_user`、`actor`、`member`（成員鍵）、`ai_node`、`ai_partner` | `room_id`→`relay.rooms` 跟著刪 | 留著 | 不會 | `20261222110000_room_card_use.sql` | 讀程式確認 |
+| `relay.room_card_requests` | `user_id`、`member`（成員鍵）、`requester`（成員鍵）、`ai_node`、`ai_partner` | `room_id`→`relay.rooms` 跟著刪 | 留著 | 不會，24 小時後失效只是不再有效、不刪列 | `20261222300000_card_request.sql` | 讀程式確認 |
 | `relay.ai_cards` | `user_id`（拿到卡片的人）、`ai_partner`、`ai_node` | `ai_partner`→`relay.partners` 跟著刪；`user_id`→`auth.users` 跟著刪 | 跟著刪 | 跟著 `relay.partners` 走 | `20261222100000_invite_cards.sql` | 讀程式確認 |
 | `relay.person_invites` | `created_by_user`、`used_by_user`、`consent_by`、`source_node`；`ai_note` | `room_id`→`relay.rooms` 擋下 | 留著 | 不會，過期、用過、撤銷都留著 | `20261023170000_groups_p1a_schema.sql`、`20261221920000_invite_perm.sql` | 讀程式確認 |
 | `relay.invite_attempts` | `user_id` | 沒有 | 留著 | 不會 | `20261023170000_groups_p1a_schema.sql` | 讀程式確認 |
