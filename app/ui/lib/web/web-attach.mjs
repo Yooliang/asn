@@ -44,8 +44,8 @@ export const sameHost = (url, base) => {
 }
 
 export const ATTACH_TEXT = Object.freeze({
-  quota_exceeded_agent: 'AI 視窗傳的附件已經佔滿它的空間（保存 30 天後自動清掉），先等舊的過期或請它少傳一些',
-  quota_exceeded: '這台設備的照片空間滿了（保存 30 天後自動清掉），晚點再傳',
+  quota_exceeded_agent: 'AI 視窗傳的附件已經佔滿它的空間（過了保存期限會自動清掉），先等舊的過期或請它少傳一些',
+  quota_exceeded: '這台設備的照片空間滿了（過了保存期限會自動清掉），晚點再傳',
   file_too_large: '檔案太大了（照片上限 5 MB、檔案上限 25 MB）',
   unsupported_type: 'ASN 不收這種檔案',
   rate_limited: '傳得太頻繁了，請稍後再試',
@@ -92,7 +92,7 @@ export async function sendAttachment({ backend, base, fetchFn = (...a) => global
   }
   const sent = await backend.call('send', { body: { ...mail, attachment_ids: [init.id] } }).catch(e => { throw new Error(explain(e)) })
   const missing = Array.isArray(sent?.attachments_missing) && sent.attachments_missing.includes(init.id)
-  return { id: sent?.id ?? null, attachment_id: init.id, name: photo.name, bytes: photo.bytes.length, ...(missing ? { missing_note: `信已寄出，但 ${photo.name} 沒附上，請再寄一次這個附件` } : {}) }
+  return { id: sent?.id ?? null, attachment_id: init.id, name: photo.name, bytes: photo.bytes.length, expires_at: init.expires_at ?? null, ...(missing ? { missing_note: `信已寄出，但 ${photo.name} 沒附上，請再寄一次這個附件` } : {}) }
 }
 
 async function loadAttachment({ backend, base, fetchFn = (...a) => globalThis.fetch(...a), log = console.warn }, id) {

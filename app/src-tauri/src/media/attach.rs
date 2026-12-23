@@ -302,18 +302,17 @@ pub async fn send_attachment_signed(relay: &Relay, http: &reqwest::Client, paylo
     }
     let body = if signed { body } else { crate::relay::without_person(body) };
     let sent = relay.signed_optional("send", Some(body), token).await.map_err(|e| explain(&e))?;
-    let mut out = json!({ "id": sent.get("id"), "attachment_id": id, "name": photo.name, "bytes": photo.bytes.len() });
+    let mut out = json!({ "id": sent.get("id"), "attachment_id": id, "name": photo.name, "bytes": photo.bytes.len(), "expires_at": init.get("expires_at") });
     if let Some(msg) = missing_attachments_message(&missing_attachment_names(&[photo.name.clone()], &[id.clone()], &sent)) {
         out["missing_note"] = json!(msg);
     }
     Ok(out)
 }
 
-/// 後端錯誤代碼 → 給人看的白話（relay.api 的錯誤形如「attach_init HTTP 413 quota_exceeded」）
 pub fn explain(e: &str) -> String {
     let pick = |code: &str, msg: &str| if e.contains(code) { Some(msg.to_string()) } else { None };
-    pick("quota_exceeded:agent", "AI 視窗傳的附件已經佔滿它的空間（保存 30 天後自動清掉），先等舊的過期或請它少傳一些")
-        .or_else(|| pick("quota_exceeded", "這台設備的照片空間滿了（保存 30 天後自動清掉），晚點再傳"))
+    pick("quota_exceeded:agent", "AI 視窗傳的附件已經佔滿它的空間（過了保存期限會自動清掉），先等舊的過期或請它少傳一些")
+        .or_else(|| pick("quota_exceeded", "這台設備的照片空間滿了（過了保存期限會自動清掉），晚點再傳"))
         .or_else(|| pick("file_too_large", "檔案太大了（照片上限 5 MB、檔案上限 25 MB）"))
         .or_else(|| pick("unsupported_type", "ASN 不收這種檔案"))
         .or_else(|| pick("rate_limited", "傳得太頻繁了，請稍後再試"))

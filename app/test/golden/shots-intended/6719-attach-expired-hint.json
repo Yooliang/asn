@@ -1,0 +1,4 @@
+{
+  "reason": "#6719 附件保存天數改成可按帳號調整：已過期照片框裡的說明不再寫死 30 天，知道到期日就寫到期日，這三張的資料沒有真的到期日，寫「超過保存期限，已刪除」。",
+  "scenarios": ["list-inline-pics-states-aero", "list-inline-pics-states-line", "list-inline-pics-states-modern"]
+}

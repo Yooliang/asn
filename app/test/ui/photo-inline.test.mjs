@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
-  AUTO_BYTES_DESK, AUTO_BYTES_PHONE, MAX_PARALLEL, MB, OPEN_ITEM, REVEAL_ITEM, actionItems, actsMode, autoFetchOk, bigButtonText, createFetchQueue, daysLeft, fileCardHint, fileCardMode, gridCell, inlineBox, inlineState, remainText, revealOnlyItems, sharePhoto, useGrid,
+  AUTO_BYTES_DESK, AUTO_BYTES_PHONE, MAX_PARALLEL, MB, OPEN_ITEM, REVEAL_ITEM, actionItems, actsMode, autoFetchOk, bigButtonText, createFetchQueue, daysLeft, expiredHint, fileCardHint, fileCardMode, gridCell, inlineBox, inlineState, remainText, revealOnlyItems, sharePhoto, useGrid,
 } from '../../ui/lib/photo/photo-inline.mjs'
 import { formatBytes, recentPhotos } from '../../ui/lib/photo/photo.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
@@ -129,6 +129,13 @@ test('剩 N 天：3 天以內才提醒（不滿一天算 1 天）；過期、沒
   assert.equal(remainText(pic({ expires_at: null }), NOW), '')
   assert.equal(daysLeft(at(10 * D), NOW), 10)
   assert.equal(daysLeft(pic({ expires_at: null }), NOW), null)
+})
+
+test('#6719 已過期的說明照這個附件實際的到期日寫；不知道到期日、或還沒到期就被作廢的只說超過保存期限', () => {
+  const at = new Date(2026, 10, 12, 9, 30).toISOString()
+  assert.equal(expiredHint(pic({ expires_at: at }), NOW), '11/12 到期，已刪除')
+  assert.equal(expiredHint(pic({ expires_at: new Date(2025, 11, 31, 9, 30).toISOString() }), NOW), '2025/12/31 到期，已刪除')
+  for (const p of [pic({ expired: true }), pic({ expired: true, expires_at: null }), pic({ expired: true, expires_at: 'x' })]) assert.equal(expiredHint(p, NOW), '超過保存期限，已刪除')
 })
 
 test('下載排隊：同時最多 2 張、其餘照順序等、做完補上；同一張不重複；排隊中的可取消', async () => {

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
 import {
   FILE_ACCEPT, FILE_MAX_BYTES, FILE_TYPES, fileMimeOf, noticeOf,
-  PHOTO_MAX_BYTES, PHOTO_MAX_EDGE, THUMB_MAX_CHARS, cleanPhotoName, expiresAt, fitSize, formatBytes, friendlyPhotoError, isThumb,
+  PHOTO_MAX_BYTES, PHOTO_MAX_EDGE, THUMB_MAX_CHARS, cleanPhotoName, fitSize, formatBytes, friendlyPhotoError, isThumb,
   fitPhoto, photoPlan, PHOTO_ROUNDS, PHOTO_MAX_PIXELS, PHOTO_HARD_EDGE,
   normalizePhotos, photoExpired, recentPhotos, shownPhotos, expiryMs, photoText, photoTitle, stripPhotoLines, webpName,
 } from '../../ui/lib/photo/photo.mjs'
@@ -193,13 +193,12 @@ test('normalizePhotos：只留白名單欄位；編號不是 uuid 丟掉；縮�
   assert.equal(isThumb('data:image/png;base64,AAAA'), false)
 })
 
-test('過期：後端說過期、或到期時間已過；沒有到期時間的算沒過期。寄出的照片到期＝30 天後', () => {
+test('過期：後端說過期、或到期時間已過；沒有到期時間的算沒過期', () => {
   const now = Date.parse('2026-10-20T00:00:00Z')
   assert.equal(photoExpired({ expired: true }, now), true)
   assert.equal(photoExpired({ expires_at: '2026-10-19T23:59:59Z' }, now), true)
   assert.equal(photoExpired({ expires_at: '2026-10-20T00:00:01Z' }, now), false)
   assert.equal(photoExpired({}, now), false)
-  assert.equal(expiresAt(now), '2026-11-19T00:00:00.000Z')
 })
 
 test('顯示用文字與錯誤白話', () => {
@@ -280,6 +279,20 @@ test('寄照片：交給 Rust 的 payload 欄位正確（收件人、回信對�
   assert.equal(core.snapshot().friends.find(f => f.id === ID).waiting, true)
   assert.equal(relay.sent.length, 0, '照片不走一般的 send（由 Rust 一次做完）')
   await core.stop(); await relay.close()
+})
+
+test('#6719 剛寄出的附件：到期時間用後台回的那一個，不自己算；沒回就當作不知道，不寫死天數', async () => {
+  const at = '2027-03-23T00:00:00Z'
+  const replies = [{ expires_at: at }, {}]
+  const { relay, core } = await setup({ sendAttachment: async () => ({ id: U(950 - replies.length), attachment_id: U(77), name: 'cat.webp', bytes: 1234, ...replies.shift() }) })
+  await core.start()
+  const seen = []
+  for (let i = 0; i < 2; i++) {
+    await core.sendAttachment(ID, { name: 'cat.webp', data: 'UklG', thumb: THUMB }, '')
+    seen.push(core.logOf(ID).at(-1).photos?.[0]?.expires_at)
+  }
+  await core.stop(); await relay.close()
+  assert.deepEqual(seen, [at, null])
 })
 
 test('寄照片失敗：對話出現白話原因、不進「已送出」、沒有假的「我」訊息；沒資料或找不到好友直接拒絕', async () => {

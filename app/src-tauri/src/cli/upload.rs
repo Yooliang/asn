@@ -1,8 +1,3 @@
-//! 寄附件：本機全部檢查完（不碰網路）→ 逐個 attach_init 要一次性上傳網址 →
-//! PUT 位元組 → attach_commit →（呼叫端）send 帶 attachment_ids。任何一個失敗就丟錯，呼叫端不寄信（已上傳的孤兒檔 30 天後由後端清掉）。
-//!
-//! 照片只收已經是 webp 的（檔頭 RIFF….WEBP、≤ 5 MB，位元組原樣上傳，不縮放、不帶縮圖）；png／jpg 等明確拒絕並說明先轉成 webp。
-//! 一般檔案：副檔名在白名單（pdf、txt、md、json、csv、zip、docx、xlsx、pptx）、內容檔頭對得上、≤ 25 MB；可執行檔、腳本一律擋。
 use super::{Fail, R};
 use crate::attach::{content_ok, file_mime, is_uuid, limit_of, same_host};
 use crate::bridge::attach::safe_text;
@@ -103,10 +98,9 @@ pub fn attachment_text(items: &[Item], caption: &str) -> String {
     if cap.is_empty() { head } else { format!("{head}\n{cap}") }
 }
 
-/// 後端錯誤 → 白話（形如「attach_init HTTP 413 quota_exceeded」）
 pub fn explain_upload_error(msg: &str) -> String {
     let pick = |code: &str, text: &str| msg.contains(code).then(|| text.to_string());
-    pick("quota_exceeded", "這台設備的附件空間滿了（保存 30 天後自動清掉），晚點再寄")
+    pick("quota_exceeded", "這台設備的附件空間滿了（過了保存期限會自動清掉），晚點再寄")
         .or_else(|| pick("file_too_large", "檔案太大了（照片上限 5 MB、檔案上限 25 MB）"))
         .or_else(|| pick("unsupported_type", "ASN 不收這種檔案"))
         .or_else(|| pick("rate_limited", "傳得太頻繁了，請稍後再試"))
