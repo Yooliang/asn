@@ -95,8 +95,7 @@
       "FRAME_LABEL"
     ],
     "app/ui/lib/settings/settings-cats.mjs": [
-      "catByKey",
-      "normalizeCatKey"
+      "catByKey"
     ],
     "app/ui/lib/settings/skin.mjs": [
       "normalizeSkin"

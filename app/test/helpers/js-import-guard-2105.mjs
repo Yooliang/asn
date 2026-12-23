@@ -475,3 +475,4 @@ export const makeImportViolations = (exactImports, bannedNames, ownDefs = {}) =>
   }
   return violations
 }
+export const makeIsVendorPrep = vendorFiles => f => f.startsWith('vendor/') && vendorFiles.includes(f.slice(7))

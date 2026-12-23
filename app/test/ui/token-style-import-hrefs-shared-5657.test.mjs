@@ -26,6 +26,10 @@ test('#5657 styleImportHrefs 共用出口：註解、script 與 CSS 註解內的
   assert.deepEqual(styleImportHrefs('<style-x>@import "x.css"</style-x>'), [], 'style-x 不是 style，不挑')
   assert.deepEqual(styleImportHrefs('<style>@\u0001import "x.css";</style>'), [], '@ 與 import 之間夾控制字元不是匯入，不挑')
   assert.deepEqual(styleImportHrefs('<select><style>@import "x.css"</style></select><style>@import "d.css"</style>'), ['d.css'], 'select 內的 style 是假的，不挑')
+  assert.deepEqual(styleImportHrefs('<!x <style>@import "x.css"</style>'), [], '假註解吞掉緊接的 style 標籤，不挑')
+  assert.deepEqual(styleImportHrefs('<?x <style>@import "x.css"</style>'), [], '處理指令形假註解吞掉緊接的 style 標籤，不挑')
+  assert.deepEqual(styleImportHrefs('<![CDATA[<style>@import "x.css"</style>'), [], '未閉合 CDATA 在 HTML 內容是假註解，吞掉緊接的 style 標籤，不挑')
+  assert.deepEqual(styleImportHrefs('<!DOCTYPE html><?php ?><style>@import "d.css"</style>'), ['d.css'], 'doctype 與處理指令之後的真 style 要挑得到')
 })
 
 test('#5657 styleImportHrefs 已遷十二支守門走共用出口、本地定義不再存在', () => {

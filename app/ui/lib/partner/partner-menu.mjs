@@ -1,4 +1,5 @@
 import { REASON, CLOSED_REASONS, isNotPairedYetText } from './partner-ops.mjs'
+import { modernPageNames } from './partner-launch-ui.mjs'
 import { manageItems } from './archive.mjs'
 import { ACP_ONLY_OPS, phoneOpApplies, phoneOpsRows } from '../mobile/mobile-ops.mjs'
 import { DISMISS_PENDING_KEY, DISMISS_PENDING_LABEL } from './partner.mjs'
@@ -25,10 +26,9 @@ const BRIEF_RE = [
   [/^查不到登入狀態/, '查不到登入狀態'],
   [/不需要喚醒；要重新啟動/, '不用喚醒，請用「重開」'],
 ]
-/** 反灰的說明縮成 20 字內（大按鈕提示、管理選單、名單右鍵共用）；已經夠短的原樣，認得的長句換成短說法，其餘截斷。 */
 export function briefWhy(reason) {
-  const s = String(reason ?? '').trim()
-  if (s.length <= WHY_MAX || isNotPairedYetText(s)) return s   // 剛開不久那句（#2727）是使用者唯一的線索，不縮短；手機選單把相同原因合成最上方一行
+  const s = modernPageNames(String(reason ?? '').trim())
+  if (s.length <= WHY_MAX || isNotPairedYetText(s)) return s
   const hit = BRIEF.get(s) ?? BRIEF_RE.find(([re]) => re.test(s))?.[1]
   return hit ?? `${s.slice(0, WHY_MAX - 1)}…`
 }
