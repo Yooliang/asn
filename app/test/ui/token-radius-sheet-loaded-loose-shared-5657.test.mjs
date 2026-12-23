@@ -29,8 +29,8 @@ test('#5657 已遷兩支 radius 守門走共用工廠建立 sheetLoaded、本地
   const migrated = ['token-radius-group-2105', 'token-radius-shared-look-2105']
   assert.equal(migrated.length, 2)
   assert.equal(new Set(migrated).size, migrated.length)
-  const users = fs.readdirSync(here).filter(name => /^token-radius-.*-2105\.test\.mjs$/.test(name) && fs.readFileSync(path.join(here, name), 'utf8').includes('makeSheetLoadedLoose')).map(name => name.replace(/\.test\.mjs$/, '')).sort()
-  assert.deepEqual(users, [...migrated].sort(), '用共用工廠的 radius 守門恰為登記兩支，新增遷移要同步登記')
+  const users = fs.readdirSync(here).filter(name => /^token-.*-2105\.test\.mjs$/.test(name) && fs.readFileSync(path.join(here, name), 'utf8').includes('makeSheetLoadedLoose')).map(name => name.replace(/\.test\.mjs$/, '')).sort()
+  assert.deepEqual(users, [...migrated].sort(), '全樹用共用工廠的守門恰為登記兩支，新增遷移要同步登記')
   for (const name of migrated) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = splitLines(source)
@@ -41,10 +41,22 @@ test('#5657 已遷兩支 radius 守門走共用工廠建立 sheetLoaded、本地
     assert.ok(bannedLine && bannedLine.includes("'makeSheetLoadedLoose'"), name + ' 的 BANNED_NAMES 那行要釘住 makeSheetLoadedLoose')
     const creations = lines.filter(line => line === 'const sheetLoaded = makeSheetLoadedLoose(stripRaw)')
     assert.equal(creations.length, 1, name + ' 的 sheetLoaded 只能由共用工廠建立一次、傳入自家 stripRaw')
+    const maskedLines = splitLines(lexJs(source).masked)
+    assert.ok(maskedLines.some(line => /^import \{[^}]*\bmakeSheetLoadedLoose\b[^}]*\} from /.test(line)), name + ' 匯入行遮罩後仍要是程式碼、不准藏在字串或註解裡')
+    assert.equal(maskedLines.filter(line => line === 'const sheetLoaded = makeSheetLoadedLoose(stripRaw)').length, 1, name + ' 建立行遮罩後仍要是程式碼、不准藏在樣板字串或區塊註解裡')
+    assert.ok(!/\bglobalThis\s*\.\s*sheetLoaded\b/.test(lexJs(source).masked), name + ' 不得用 globalThis.sheetLoaded 綁回本地本體')
     const rest = lines.filter(line => line !== importLine && line !== creations[0]).join('\n')
     assert.ok(!boundNames(lexJs(rest).tokens).has('makeSheetLoadedLoose'), name + ' 不得在匯入行與建立行之外綁定 makeSheetLoadedLoose')
     assert.ok(!boundNames(lexJs(rest).tokens).has('sheetLoaded'), name + ' 不得在建立行之外綁定 sheetLoaded')
   }
+})
+
+test('#5657 遮罩對照：建立行藏進樣板字串或區塊註解時遮罩後不再是程式碼行', () => {
+  const creation = 'const sheetLoaded = makeSheetLoadedLoose(stripRaw)'
+  assert.equal(splitLines(lexJs(creation).masked).filter(line => line === creation).length, 1)
+  assert.equal(splitLines(lexJs('const s = `\n' + creation + '\n`').masked).filter(line => line === creation).length, 0)
+  assert.equal(splitLines(lexJs('/*\n' + creation + '\n*/').masked).filter(line => line === creation).length, 0)
+  assert.ok(/\bglobalThis\s*\.\s*sheetLoaded\b/.test(lexJs('globalThis.sheetLoaded = evil').masked))
 })
 
 test('#5657 CRLF：守門檔是 Windows CRLF 時切行不留 \\r，匯入行仍比得到', () => {
