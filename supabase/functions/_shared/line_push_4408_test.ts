@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { LINE_PUSH_API, LINE_PUSH_DAY_MAX, LINE_PUSH_TEXT, linePushAfterPost, linePushDeps, linePushText } from "./line_push.ts";
+import { LINE_PUSH_API, LINE_PUSH_DAY_MAX, LINE_PUSH_TEXT, LINE_PUSH_TIMEOUT_MS, linePushAfterPost, linePushDeps, linePushText } from "./line_push.ts";
 import { liffRoomUrl } from "./groups.ts";
 import { postMessage, type RoomDeps } from "./rooms.ts";
 
@@ -92,6 +92,18 @@ Deno.test("#4408 網路斷、429 但不是額度：記 failed，一次就停", a
   assertEquals(await linePushAfterPost(w.deps, ROOM, 2), 0);
   assertEquals(w.sent.length, 2);
   assertEquals(w.results(), [{ p_id: 1, p_result: "failed", p_error: "network" }, { p_id: 2, p_result: "failed", p_error: "http_429" }]);
+});
+
+Deno.test("#4408 打 LINE 推播有逾時：帶 AbortSignal，逾時中斷記 failed、後面的人照推", async () => {
+  assert(LINE_PUSH_TIMEOUT_MS > 0);
+  const w = world([{ id: 1, to: LA }, { id: 2, to: LB }], [
+    () => Promise.reject(new DOMException("timed out", "TimeoutError")),
+    ok,
+  ]);
+  assertEquals(await linePushAfterPost(w.deps, ROOM, 4), 1);
+  assertEquals(w.sent.length, 2);
+  for (const s of w.sent) assert(s.init.signal instanceof AbortSignal);
+  assertEquals(w.results(), [{ p_id: 1, p_result: "failed", p_error: "network" }, { p_id: 2, p_result: "sent", p_error: null }]);
 });
 
 Deno.test("#4408 資料庫還沒套這張：記 rpc_missing、不打 LINE、不丟錯", async () => {

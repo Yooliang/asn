@@ -8,6 +8,7 @@ export const LINE_PUSH_API = "https://api.line.me/v2/bot/message/push";
 export const LINE_PUSH_TOKEN_ENV = "ASN_LINE_PUSH_TOKEN";
 export const LINE_PUSH_TEXT = "ASN 有新回覆";
 export const LINE_PUSH_DAY_MAX = 5;
+export const LINE_PUSH_TIMEOUT_MS = 5000;
 
 export type LinePushResult = { result: "sent" | "failed" | "quota"; error: string | null };
 export type LinePushDeps = {
@@ -34,6 +35,7 @@ async function sendOne(deps: LinePushDeps, to: string, url: string): Promise<Lin
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${deps.token}` },
       body: JSON.stringify({ to, messages: [{ type: "text", text: linePushText(url) }] }),
+      signal: AbortSignal.timeout(LINE_PUSH_TIMEOUT_MS),
     });
   } catch {
     return { result: "failed", error: "network" };
