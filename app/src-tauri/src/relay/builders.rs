@@ -412,10 +412,10 @@ pub fn system_alert_body(room: &str, code: &str, signal: Option<&str>, program: 
 
 pub const GROUP_CARDS_MAX: u64 = 99;
 
-pub const GROUP_ACTIONS: [&str; 15] = [
+pub const GROUP_ACTIONS: [&str; 16] = [
     "group_create", "group_invite_create", "group_invite_revoke", "group_invite_preview", "group_invite_accept",
     "group_upgrade", "group_leave", "group_ai_add", "group_ai_remove", "group_allow_others", "group_confirm_decide", "group_confirm_list",
-    "group_rename", "group_note_list", "group_card_grant",
+    "group_rename", "group_member_remove", "group_note_list", "group_card_grant",
 ];
 
 pub fn valid_invite_code(s: &str) -> bool {
@@ -506,6 +506,11 @@ pub fn build_group_body(action: &str, raw: &Value) -> Result<Value, String> {
                 _ => return Err("邀請的種類不對".into()),
             }
             group_seed(o, &mut b)?;
+            match o.get("ai_note") {
+                None | Some(Value::Null) => {}
+                Some(Value::String(n)) => b["ai_note"] = json!(n),
+                Some(_) => return Err("身分備註格式不對".into()),
+            }
         }
         "group_invite_revoke" => b["id"] = json!(uuid("id")?),
         "group_invite_preview" | "group_invite_accept" => {
@@ -536,6 +541,11 @@ pub fn build_group_body(action: &str, raw: &Value) -> Result<Value, String> {
             let n = o.get("count").and_then(Value::as_u64).filter(|n| *n >= u64::from(!set) && *n <= GROUP_CARDS_MAX).ok_or("張數不對")?;
             b["count"] = json!(n);
             b["set"] = json!(set);
+        }
+        "group_member_remove" => {
+            b["room"] = json!(group_room(o)?);
+            let m = o.get("member").and_then(Value::as_str).filter(|m| m.strip_prefix("x:").is_some_and(is_uuid_str)).ok_or("成員格式不對")?;
+            b["member"] = json!(m);
         }
         "group_rename" => {
             b["room"] = json!(group_room(o)?);

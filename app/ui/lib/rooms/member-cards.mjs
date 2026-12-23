@@ -1,7 +1,6 @@
 import { isPartnerId } from '../partner-id.mjs'
 import { FORBIDDEN_CODE } from '../web/web-backend.mjs'
 
-export const CARD_MAX = 99
 export const CARDS_FOR_YOUR_AI = '對你的 AI 還有幾張'
 export const CARD_GRANT_NOTE = '卡片不會自動補，用完要你補；想讓這位暫時不能用你的 AI，就選「直接改成」改成 0 張。'
 export const CARDS_LOAD_FAILED = '讀不到成員還有幾張卡，晚點再打開看看。'
@@ -36,12 +35,8 @@ export function grantProblem(g) {
   if (!raw) return '請填張數。'
   if (/^-/.test(raw)) return '張數不能是負的。'
   if (!/^[0-9]+$/.test(raw)) return '張數要填整數。'
-  const n = Number(raw)
-  if (g.mode === 'set') return n > CARD_MAX ? `最多只能改成 ${CARD_MAX} 張。` : ''
-  if (n < 1) return '至少補 1 張；要改成 0 張，請選「直接改成」。'
-  const now = g.kind === 'exec' ? g.exec : g.ask
-  if (Number.isInteger(now) && now + n > CARD_MAX) return `補完會超過 ${CARD_MAX} 張，最多再補 ${Math.max(CARD_MAX - now, 0)} 張。`
-  return n > CARD_MAX ? `一次最多補 ${CARD_MAX} 張。` : ''
+  if (g.mode !== 'set' && Number(raw) < 1) return '至少補 1 張；要改成 0 張，請選「直接改成」。'
+  return ''
 }
 
 export const grantBody = (room, g) => ({ room, member: g.ref, ai: g.partnerId, kind: g.kind, count: Number(String(g.count).trim()), set: g.mode === 'set' })

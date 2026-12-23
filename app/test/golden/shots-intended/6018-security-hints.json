@@ -1,0 +1,4 @@
+{
+  "reason": "#6018 遠端開新夥伴被擋時的說明句頁名由「視窗與系統匣」改成「安全性」：手機對話選單裡反灰項目的長原因句變短，換行位置與文字寬度跟著變",
+  "scenarios": ["list-390-chat-ops-aero", "list-390-chat-ops-line", "list-390-chat-ops-modern"]
+}

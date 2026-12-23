@@ -33,12 +33,8 @@ export function nodeNamesOf(members) {
   return out
 }
 
-/**
- * 名單成員 → { 節點: { createdMs, seenMs } }：後台記的建立時間與最後在線時間（毫秒，沒有＝0）。
- * 辨認區（device-identity.mjs）讀這份；兩個都沒有的節點不放
- */
 export function nodeFactsOf(members) {
-  const ms = v => { const t = typeof v === 'string' ? Date.parse(v) : typeof v === 'number' ? v : NaN; return Number.isFinite(t) && t > 0 ? t : 0 }   // 後台給 ISO 字串；給毫秒數字也收
+  const ms = v => { const t = typeof v === 'string' ? Date.parse(v) : typeof v === 'number' ? v : NaN; return Number.isFinite(t) && t > 0 ? t : 0 }
   const out = {}
   for (const m of Array.isArray(members) ? members : []) {
     if (!m || typeof m.id !== 'string') continue
@@ -48,11 +44,18 @@ export function nodeFactsOf(members) {
   return out
 }
 
-/**
- * 一台設備要顯示的名字（電腦版、手機版所有地方都只用這一個函式讀）：先看後台記的名字（nodeNames），
- * 沒有再借這台底下夥伴帶的 device（舊後台、名單還沒讀到時的退路），再沒有用 fallback；都不合格回空字串
- * （呼叫端自己決定寫「未命名」或「這支手機」）
- */
+export function nodeKindsOf(members) {
+  const out = {}
+  for (const m of Array.isArray(members) ? members : []) {
+    if (!m || typeof m.id !== 'string' || typeof m.kind !== 'string') continue
+    const k = m.kind.trim().toLowerCase()
+    if (k) out[m.id] = k
+  }
+  return out
+}
+
+export const isWebNode = (node, nodeKinds) => nodeKinds?.[node] === 'web'
+
 export function deviceNameOf(node, { nodeNames = null, friends = [], fallback = '' } = {}) {
   return displayDeviceName(nodeNames?.[node]) || displayDeviceName((friends ?? []).find(f => f?.node === node && f.device)?.device) || displayDeviceName(fallback)
 }

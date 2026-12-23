@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { createGroupFlow } from '../../ui/lib/rooms/group-flow.mjs'
 import { createGroupApi, groupErrorText } from '../../ui/lib/rooms/groups.mjs'
-import { CARD_GRANT_NOTE, CARD_MAX, CARDS_FOR_YOUR_AI, CARDS_LOAD_FAILED, CARDS_WEB_UNAVAILABLE, grantProblem, memberCards, withAiLabels } from '../../ui/lib/rooms/member-cards.mjs'
+import { CARD_GRANT_NOTE, CARDS_FOR_YOUR_AI, CARDS_LOAD_FAILED, CARDS_WEB_UNAVAILABLE, grantProblem, memberCards, withAiLabels } from '../../ui/lib/rooms/member-cards.mjs'
 import { FORBIDDEN_CODE, FORBIDDEN_TEXT } from '../../ui/lib/web/web-backend.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 
@@ -56,8 +56,8 @@ function mountSheet({ notes = () => NOTES, grant = () => ({ remaining: 7 }), roo
   return { m, flow, calls, find, findAll, text, settle, click, set }
 }
 
-test('#5904 卡片上限跟後台 card_quota.ts 同一個數', () => {
-  assert.equal(Number(/export const CARDS_MAX = (\d+);/.exec(read('../../../supabase/functions/_shared/card_quota.ts'))?.[1]), CARD_MAX)
+test('#5904 前端不另存卡片上限：上限只在後台 card_quota.ts，畫面不照抄', () => {
+  for (const rel of ['../../ui/lib/rooms/member-cards.mjs', '../../ui/lib/rooms/group-sheet.mjs', '../../ui/lib/rooms/group-flow.mjs']) assert.ok(!/\b(?:CARD_MAX|CARDS_MAX)\b|\b99\b/.test(read(rel)), rel + ' 不准另存卡片上限')
 })
 
 test('#5904 讀回的身分備註照成員清單那把鍵整理成每個 AI 一列；鍵或夥伴編號不對的不收', () => {
@@ -69,17 +69,18 @@ test('#5904 讀回的身分備註照成員清單那把鍵整理成每個 AI 一�
   assert.deepEqual(memberCards(undefined), {})
 })
 
-test('#5904 補卡張數：加上至少 1 張且補完不超過上限；直接改成可以是 0', () => {
+test('#5904 補卡張數：加上至少 1 張；直接改成可以是 0；超過上限交給後台回 cards_over_max', () => {
   const g = o => ({ kind: 'ask', mode: 'add', ask: 97, exec: 0, count: '1', ...o })
   assert.equal(grantProblem(g({})), '')
   assert.equal(grantProblem(g({ count: '' })), '請填張數。')
   assert.equal(grantProblem(g({ count: '1.5' })), '張數要填整數。')
   assert.equal(grantProblem(g({ count: -2 })), '張數不能是負的。')
   assert.match(grantProblem(g({ count: '0' })), /至少補 1 張/)
-  assert.equal(grantProblem(g({ count: '3' })), `補完會超過 ${CARD_MAX} 張，最多再補 2 張。`)
+  assert.equal(grantProblem(g({ count: '3' })), '')
+  assert.equal(grantProblem(g({ count: '1000' })), '')
   assert.equal(grantProblem(g({ kind: 'exec', count: '3' })), '')
   assert.equal(grantProblem(g({ mode: 'set', count: 0 })), '')
-  assert.equal(grantProblem(g({ mode: 'set', count: String(CARD_MAX + 1) })), `最多只能改成 ${CARD_MAX} 張。`)
+  assert.equal(grantProblem(g({ mode: 'set', count: '1000' })), '')
   assert.equal(grantProblem(null), '')
 })
 

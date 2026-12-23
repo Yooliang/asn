@@ -316,7 +316,7 @@ test('#4400 網頁版設備頁：沒有節點（空字串）的自己那一台�
       await settle(m)
       assert.equal(m.findAll('.ws-box .ws-list .dv-row').length, 3)
       assertNoEl(m, '.dv-tabs')
-      assert.equal(m.findAll('.dv-list:not(.ws-list) .dv-row').length, 1)
+      assert.equal(m.findAll('.dv-list:not(.ws-list) .dv-row:not(.dv-plain)').length, 1)
     } finally { m.unmount() }
   } finally { setHost(before) }
 })
