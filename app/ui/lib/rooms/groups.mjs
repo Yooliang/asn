@@ -28,6 +28,7 @@ export const INVITE_DONE = '完成'
 export const inviteCopyFailed = what => `複製失敗，請長按${what}自己複製。`
 export const LIFF_INVITE_ORIGIN = 'https://liff.line.me/'
 export const LIFF_INVITE_PATH = '/i/'
+export const LIFF_ROOM_PATH = '/c/'
 export const LIFF_ID_RE = /^[0-9]{6,12}-[A-Za-z0-9]{6,12}$/
 export const INVITE_CODE_RE = /^[A-Za-z0-9_-]{16,64}$/
 export const INVITE_HOSTS = ['myasn.app', 'www.myasn.app', 'asnmessenger.web.app']
