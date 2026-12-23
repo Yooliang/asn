@@ -24,6 +24,7 @@ import { viewedBarLine } from '../term/term-viewed.mjs'
 import { headerPsm } from '../tasks/tasks.mjs'
 import { CallView } from '../call/call-view.mjs'
 import { ConfirmCards } from '../rooms/group-sheet.mjs'
+import { AsnCardSubmit } from '../../parts/card-submit.mjs'
 import { readLabel, readTitle } from '../mobile/mobile-rooms.mjs'
 import { CALL_END_NOTE } from '../call/call-end.mjs'
 import { dupCloseLabel } from '../partner/dup-windows.mjs'
@@ -52,9 +53,9 @@ const STATUS = STATUS_LABEL
 
 export const ChatPane = {
   name: 'ChatPane',
-  components: { ...UI_KIT, UsageBar, Annotator, ActionBar, CallView, ConfirmCards, AsnAvatar, AsnAskBox, AsnHandoverCard, TermView, RemoteView, RemoteInput, AttActions, AttPhoto, AttPending, OpenWaitPane, TermKeyArea, VoiceScreen, MsgMenu },
+  components: { ...UI_KIT, UsageBar, Annotator, ActionBar, CallView, ConfirmCards, AsnCardSubmit, AsnAvatar, AsnAskBox, AsnHandoverCard, TermView, RemoteView, RemoteInput, AttActions, AttPhoto, AttPending, OpenWaitPane, TermKeyArea, VoiceScreen, MsgMenu },
   props: { ...CHATPANE_PROPS, ...PANE_MENU_PROPS, askBox: { type: Object, default: null }, askBody: { type: Object, default: null }, handover: { type: Function, default: null }, handoverBusy: { type: Boolean, default: false } },
-  emits: ['send', 'nudge', 'toggle-dp', 'attach', 'call-state', 'group-decide', 'group-menu', 'remote-started', 'remote-ended', 'back', 'op-hold', 'op-release', 'usage-open', 'urls-open', 'bar-record', 'viewed-stop', 'ask-open', 'viewer'],
+  emits: ['send', 'nudge', 'toggle-dp', 'attach', 'call-state', 'group-decide', 'group-card-submit', 'group-card-skip', 'group-menu', 'remote-started', 'remote-ended', 'back', 'op-hold', 'op-release', 'usage-open', 'urls-open', 'bar-record', 'viewed-stop', 'ask-open', 'viewer'],
   setup(props, { emit }) {
     const { bar, say, tell, untell, barMsg, fid } = usePaneBar({ props, emit })
     const {
