@@ -172,7 +172,7 @@ test('#4409 載入畫面：LINE 身分和要去的頁面都確定前不掛畫面
 test('#4409 上一頁：瀏覽器退回時照網址換頁', async () => {
   const Vue = fakeVue()
   const page = fakePage('/c/r1')
-  const invoke = async () => ({ rooms: [] })
+  const invoke = async () => ({ rooms: [{ id: 'r1', name: '案子' }] })
   const m = mountLiff({ Vue, login: { boot: async () => ({ ok: true }) }, hostCall: invoke, page, log: () => {} })
   await m.done
   page.history.pushState(null, '', '/')
@@ -223,4 +223,23 @@ test('#4409 畫出來：加入頁有標題、邀請說明、隱私說明與加�
   const e = world({ room_list: { body: { rooms: [] } } })
   await e.app.open(liffRoute('/'))
   assert.match(await render(e.app), /還沒有加入任何協作群組/)
+})
+
+test('#4409 清單：離開或被移出的群組排在後面、標「已移出」、用離開時的名字；打開它的網址是無法使用頁', async () => {
+  const left = { body: { ...ROOMS.body, left_rooms: [{ id: 'r9', name: '舊案子', left_at: '2026-12-22T00:00:00Z' }, { id: 'r1', name: '重複', left_at: '2026-12-21T00:00:00Z' }, { name: '沒有代號' }] } }
+  const w = world({ room_list: left })
+  await w.app.open(liffRoute('/'))
+  assert.deepEqual(w.app.state.left, [{ id: 'r9', name: '舊案子' }])
+  const html = await render(w.app)
+  assert.match(html, /案子[\s\S]*<button class="room-btn liff-left"[^>]*>[\s\S]*舊案子[\s\S]*已移出/)
+  const gone = world({ room_list: left })
+  assert.equal(await gone.app.open(liffRoute('/c/r9')), 'unusable')
+  assert.equal(gone.app.state.text, LIFF_TEXT.unusable)
+  const unknown = world({ room_list: left })
+  assert.equal(await unknown.app.open(liffRoute('/c/nope')), 'unusable')
+  const ok = world({ room_list: left })
+  assert.equal(await ok.app.open(liffRoute('/c/r1')), 'list')
+  const empty = world({ room_list: { body: { rooms: [], left_rooms: [{ id: 'r9', name: '舊案子' }] } } })
+  await empty.app.open(liffRoute('/'))
+  assert.doesNotMatch(await render(empty.app), /還沒有加入任何協作群組/)
 })
