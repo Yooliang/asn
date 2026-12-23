@@ -1,4 +1,5 @@
 import { plain } from '../chat/text.mjs'
+import { NO_NODE_VENDORS } from './account-roster.mjs'
 import { RING_LOW_BELOW, RING_WARN_BELOW, arcOf, quotaWallView } from './quota-ring.mjs'
 
 export const QUOTA_WALL_TEXT = Object.freeze({
@@ -33,16 +34,11 @@ export function quotaWallCells(vendors, { loginLostOf = () => false } = {}) {
 const engineOf = f => String(f?.engine ?? '').trim().toLowerCase() || 'claude'
 const reachable = d => Boolean(d) && (d.self === true || d.online !== false)
 
-// muse／minimax／gemini 的帳號名單沒有節點回報（account-roster 對這三家免判「沒有設備在回報」），
-// currentNodes 永遠是空的，照節點找夥伴永遠找不到（#6338）。這三家在該廠商只有一個帳號時沒有
-// 歸屬歧義，改列各設備上引擎相符的夥伴；同廠商多個帳號時分不出誰用哪個，維持不列。
-const NO_NODE_VENDORS = new Set(['muse', 'minimax', 'gemini'])
-
 export function accountPartners(vendors, cell, devices) {
   const group = (Array.isArray(vendors) ? vendors : []).find(v => v.key === cell?.vendor)
   const mine = group?.accounts?.find(a => a.account === cell.account)
   if (!mine) return []
-  const byEngineOnly = NO_NODE_VENDORS.has(cell.vendor) && !(mine.currentNodes ?? []).length && group.accounts.length === 1
+  const byEngineOnly = NO_NODE_VENDORS.includes(cell.vendor) && !(mine.currentNodes ?? []).length && group.accounts.length === 1
   const out = []
   const seen = new Set()
   for (const d of Array.isArray(devices) ? devices : []) {
