@@ -95,6 +95,24 @@ test('#4409 邀請失效、用過、撤銷、找不到：顯示無法使用頁�
   assert.ok(w.app.flow.state.join)
 })
 
+test('#4409 邀請在按重試或按加入時才失效：一樣換成無法使用頁，不留在加入頁', async () => {
+  let n = 0
+  const r = world({ group_invite_preview: () => (n++ === 0 ? { status: 503, body: { error: 'unavailable' } } : { status: 409, body: { error: 'invite_used' } }) })
+  assert.equal(await r.app.open(liffRoute(`/i/${CODE}`)), 'invite')
+  await r.app.flow.lookup()
+  assert.deepEqual([r.app.state.page, r.app.state.text], ['unusable', LIFF_TEXT.unusable])
+  const a = world({ group_invite_preview: { body: { kind: 'room', room_name: '案子', inviter_name: '阿明' } }, group_invite_accept: { status: 410, body: { error: 'invite_expired' } } })
+  assert.equal(await a.app.open(liffRoute(`/i/${CODE}`)), 'invite')
+  await a.app.join()
+  assert.deepEqual([a.app.state.page, a.app.state.text], ['unusable', LIFF_TEXT.unusable])
+  assert.deepEqual(a.paths, [])
+  const busy = world({ group_invite_preview: { body: { kind: 'room', room_name: '案子', inviter_name: '阿明' } }, group_invite_accept: { status: 503, body: { error: 'unavailable' } } })
+  await busy.app.open(liffRoute(`/i/${CODE}`))
+  await busy.app.join()
+  assert.equal(busy.app.state.page, 'invite', '連不上不算失效，留在加入頁')
+  assert.ok(busy.app.flow.state.error)
+})
+
 test('#4409 清單：讀到就列、空的說明沒有群組、讀不到給重試；群組網址先落在清單', async () => {
   const w = world({ room_list: ROOMS })
   assert.equal(await w.app.open(liffRoute('/c/r1')), 'list')

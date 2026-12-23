@@ -18,7 +18,6 @@ export const deadInvite = e => e != null && DEAD_TEXT.has(groupErrorText(e))
 
 export function createLiffApp({ hostCall, nav, reactive = x => x, log = console.warn }) {
   const state = reactive({ page: 'loading', text: '', rooms: [], list: 'busy' })
-  let previewErr = null
   const call = async (cmd, args) => {
     try { return await hostCall(cmd, args) } catch (e) {
       if (e?.code === LIFF_UNUSABLE_CODE) unusable(e.reason)
@@ -26,13 +25,13 @@ export function createLiffApp({ hostCall, nav, reactive = x => x, log = console.
     }
   }
   const base = createGroupApi(call)
-  const api = {
-    ...base,
-    invitePreview: async code => {
-      previewErr = null
-      try { return await base.invitePreview(code) } catch (e) { previewErr = e; throw e }
-    },
+  const inviteCall = fn => async code => {
+    try { return await fn(code) } catch (e) {
+      if (deadInvite(e)) unusable()
+      throw e
+    }
   }
+  const api = { ...base, invitePreview: inviteCall(base.invitePreview), inviteAccept: inviteCall(base.inviteAccept) }
   const showUnusable = text => {
     state.page = 'unusable'
     state.text = text || LIFF_TEXT.unusable
@@ -64,9 +63,7 @@ export function createLiffApp({ hostCall, nav, reactive = x => x, log = console.
     if (route?.kind === 'invite') {
       state.page = 'loading'
       await flow.openJoin(route.id)
-      if (state.page !== 'loading') return state.page
-      if (flow.state.error && deadInvite(previewErr)) unusable()
-      else state.page = 'invite'
+      if (state.page === 'loading') state.page = 'invite'
       return state.page
     }
     if (route?.kind === 'list' || route?.kind === 'room') {
