@@ -58,7 +58,7 @@ export function accountPartners(vendors, cell, devices) {
     } else {
       const reported = reportedAccounts(d, cell.vendor)
       const claimed = group.accounts.filter(a => (a.currentNodes ?? []).includes(d.key)).map(a => mailOf(a.account))
-      const evidence = reported.length ? reported : claimed.length ? claimed : group.accounts.length === 1 ? [mailOf(mine.account)] : []
+      const evidence = reported.length ? reported : claimed.length ? claimed : group.accounts.length === 1 && !(mine.currentNodes ?? []).length ? [mailOf(mine.account)] : []
       if (evidence.length !== 1 || evidence[0] !== mailOf(mine.account)) continue
     }
     for (const f of d.buddies) {
