@@ -27,9 +27,9 @@ test('#5657 decodeLooseEntities 共用出口：未知具名與缺分號具名不
   assert.equal(decodeLooseEntities('plain'), 'plain')
 })
 
-test('#5657 decodeLooseEntities 已遷十二支守門走共用出口、本地定義不再存在', () => {
-  const names = ['token-radius-aero-2105', 'token-radius-choice-card-2105', 'token-radius-line-2105', 'token-radius-about-panel-2105', 'token-radius-launch-stage-2105', 'token-radius-voice-screen-2105', 'token-radius-mobile-css-2105', 'token-radius-kit-2105', 'token-radius-modern-2105', 'token-radius-relogin-drawer-2105', 'token-radius-style-settings-2105', 'token-radius-style-shell-2105']
-  assert.equal(names.length, 12)
+test('#5657 decodeLooseEntities 已遷十三支守門走共用出口、本地定義不再存在', () => {
+  const names = ['token-radius-aero-2105', 'token-radius-choice-card-2105', 'token-radius-line-2105', 'token-radius-about-panel-2105', 'token-radius-launch-stage-2105', 'token-radius-voice-screen-2105', 'token-radius-mobile-css-2105', 'token-radius-kit-2105', 'token-radius-modern-2105', 'token-radius-relogin-drawer-2105', 'token-radius-skin-common-2105', 'token-radius-style-settings-2105', 'token-radius-style-shell-2105']
+  assert.equal(names.length, 13)
   assert.equal(new Set(names).size, names.length)
   const importers = fs.readdirSync(here).filter(file => /^token-.*-2105\.test\.mjs$/.test(file)).filter(file => splitLines(fs.readFileSync(path.join(here, file), 'utf8')).some(line => /^import \{[^}]*\bdecodeLooseEntities\b[^}]*\} from '\.\.\/helpers\/token-radius-scan-2105\.mjs'$/.test(line))).map(file => file.replace(/\.test\.mjs$/, '')).sort()
   assert.deepEqual(importers, [...names].sort(), '登記名單要全覆蓋目錄裡真匯入 decodeLooseEntities 的守門、漏登或誤登都紅')

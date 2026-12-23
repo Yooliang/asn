@@ -112,7 +112,7 @@ test('設定表單：每一類都轉得出來，各類原本的項目都在', as
     devices: ['家用機', '工作機', '手機一號', '在線'],
     accounts: ['現在讀不到帳號列表'],
     advanced: ['換帳號、交接、提示、外掛', '與 ASN 互通'],
-    security: ['這頁決定你的其他設備能對這台電腦做什麼', '別的設備一小時最多替這台開', '可以開新夥伴的資料夾'],
+    security: ['僅限這台電腦', '別的設備一小時最多替這台開', '可以開新夥伴的資料夾'],
     look: ['視窗外框', '視窗模式', '頭像模式', '工具列位置', '文字底色', '分頁依', '分組依'],
     notify: ['右下角通知', '通知聲音', '震動聲音', '收到檔案聲音', '念出訊息的聲音', '收到新訊息自動念', '語音輸入的語言', '語音辨識模型', '下載語音辨識', '曉曉', '尚未安裝'],
     notices: ['終端服務中斷與接回', '換班接手等太久', '不能調整'],
@@ -270,7 +270,7 @@ test('電腦設定第一頁（真的渲染）——登入狀態在最前面、�
   })
   const withIds = fullState(); withIds.devices = withIds.devices.map(withIdentity)
   await withCat('devices', withIds, (m) => {
-    assert.ok(m.findAll('.dv-safety [role="switch"]').some((l) => l.textContent.includes('允許別台設備替這台切換帳號')), '切換帳號的允許選項在這台詳情的連線安全裡（#1860；#2718 換開關）')
+    assert.ok(m.findAll('.dv-safety [role="switch"]').some((l) => l.getAttribute('aria-label') === '允許別台設備替這台切換帳號'), '切換帳號的允許選項在這台詳情的連線安全裡（#1860；#2718 換開關）')
     assertNoEl(m, '.login-set')
     assertNoEl(m, '.logout-set')
   }, { dev: 'H' })

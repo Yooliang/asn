@@ -29,6 +29,7 @@ test('#4485 橋送的每一種原始狀態值經 partner-status.mjs 對到契約
     busy: 'busy', running: 'busy', working: 'busy', thinking: 'busy',
     waiting: 'waiting_user', away: 'waiting_user', blocked: 'waiting_user', paused: 'waiting_user',
     stopped: 'held', 'login-required': 'held', quota: 'held', limit: 'held', unavailable: 'held',
+    unknown: 'unknown',
   }
   assert.deepEqual(Object.keys(expected).sort(), Object.keys(RAW_STATUS).sort())
   for (const [raw, state] of Object.entries(expected)) assert.equal(stateOf({ status: raw }), state, raw)
