@@ -158,3 +158,43 @@ fn _6939_電腦與手機都把提示送給畫面_兩支指令接到連線層() {
     assert!(body("fn link_replaced(").contains("link.replaced()"));
     assert!(body("fn link_retry(").contains("link.retry()"));
 }
+
+#[tokio::test]
+async fn _6187_整疊_被取代就關上行並回原節奏_按重新連線換新憑證_問候通了才再送_穩定後再放慢() {
+    use crate::poll_pace::Poll;
+    const BASE: Duration = Duration::from_secs(120);
+    let taken = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let take = taken.clone();
+    let mut s = server(tokens(2), move |nth, heard| match heard {
+        Some(PING) if nth == 1 && take.load(Ordering::SeqCst) => vec![Do::Say(replaced_frame()), Do::Close(REPLACED)],
+        Some(PING) => vec![Do::Say(json!({"v": 1, "t": "pong"}))],
+        Some(text) => match serde_json::from_str::<Value>(text) {
+            Ok(r) if r["t"] == "req" => vec![Do::Say(json!({"v": 1, "t": "res", "id": r["id"], "ok": true, "status": 200, "b": {"via": "link"}}))],
+            _ => vec![],
+        },
+        None => vec![],
+    })
+    .await;
+    let all = Some(json!({"version": 1, "link_enabled": true, "link_uplink": true, "link_slow_poll": true}));
+    let rig = rig(&s.base, all, Pace { core: LinkConfig { ping_ms: 60, ..pace().core }, steady: Duration::from_millis(100), ..pace() });
+    let mut told = notices(&rig);
+    let polls = rig.relay.link.polls.watch();
+    let healthy = async |want: bool| {
+        let t0 = std::time::Instant::now();
+        while polls.is_slow() != want || rig.relay.link.door.is_open() != want {
+            assert!(t0.elapsed() < Duration::from_secs(5), "五秒內要變成 {want}");
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    assert_eq!(offer_of(&mut s).await, "tok-1");
+    healthy(true).await;
+    taken.store(true, Ordering::SeqCst);
+    assert!(next(&mut told).await);
+    healthy(false).await;
+    assert_eq!(polls.every(Poll::Mail, BASE), BASE);
+    rig.relay.link.retry();
+    assert_eq!(offer_of(&mut s).await, "tok-2");
+    assert!(!next(&mut told).await);
+    healthy(true).await;
+    assert_eq!(rig.relay.api("list", None).await.unwrap(), json!({"via": "link"}));
+}

@@ -178,7 +178,7 @@ run('#6214 續期：滿二十五分鐘在同一條連線送新憑證，真的 Wo
   const renew = s.sent.filter(f => f.t === 'renew')
   assert.deepEqual(renew, [{ t: 'renew', token: w.issued[1] }])
   const rings = tab.rings.length
-  await new AccountLink(state, { ASN_LINK_TOKEN_SECRET: SECRET }).webSocketMessage(server, JSON.stringify(renew[0]))
+  await new AccountLink(state, { ASN_LINK_ENABLED: '1', ASN_LINK_TOKEN_SECRET: SECRET }).webSocketMessage(server, JSON.stringify(renew[0]))
   assert.deepEqual(server.closes, [])
   assert.ok(server.att.connExp > att.connExp)
   assert.deepEqual([tab.rings.length, w.sockets.length, tab.services.link.state()], [rings, 1, 'connected'])

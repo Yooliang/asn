@@ -10,8 +10,8 @@ export const OWN_TRAFFIC = ['whoami', 'link_token', 'asn_presence', 'room_list',
 function backendObject(world) {
   const nowSec = Math.floor(Date.now() / 1000)
   const ws = { att: { tenant: ME.tenant_id, node: ME.id, conn: 'c1', tokenExp: nowSec + 90, connExp: nowSec + 1800, origin: 'https://web.example.test', agent: 'test' }, deserializeAttachment() { return this.att }, serializeAttachment(v) { this.att = v }, close() {}, send(text) { this.to.push(JSON.parse(text)) } }
-  const object = new AccountLink({ getWebSockets: () => [ws], storage: { setAlarm: async () => {} } }, { ASN_LINK_TOKEN_SECRET: SECRET, ASN_LINK_UPLINK_ENABLED: '1', [LINK_UPLINK_SECRET_ENV]: UPLINK })
-  const inner = async (_url, init) => serveRelay({ env: k => world.env[k], now: Date.now, rpc: async () => ({ data: [], error: null }) }, new Request('https://backend.example.test/relay', init), async req => {
+  const object = new AccountLink({ getWebSockets: () => [ws], storage: { setAlarm: async () => {} } }, { ASN_LINK_ENABLED: '1', ASN_LINK_TOKEN_SECRET: SECRET, ASN_LINK_UPLINK_ENABLED: '1', [LINK_UPLINK_SECRET_ENV]: UPLINK })
+  const inner = async (_url, init) => serveRelay({ env: k => world.env[k], now: Date.now, rpc: async fn => ({ data: fn === 'asn_relay_link_uplink_once' ? true : [], error: null }) }, new Request('https://backend.example.test/relay', init), async req => {
     world.reached.push(req)
     return world.answer(req.url, { method: req.method, headers: Object.fromEntries(req.headers), ...(req.method === 'POST' ? { body: await req.clone().text() } : {}) }, world.linked)
   })
