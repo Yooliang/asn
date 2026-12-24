@@ -32,7 +32,7 @@ export const WEB_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   "resume",
   "quota_read",
   "account_settings", "account_device_prefs", "account_chat_pins", "account_name",
-  "tts", "tts_voices",
+  "tts", "tts_voices", "explore_count",
   "term_req_list", "term_req_decide", "launch", "launchers", "launch_cancel", "partner_op",
   "partner_ops", "partner_archive", "partner_usage_since", "acct_list", "acct_switch", "acct_switch_status",
   "acct_switch_cancel", "group_confirm_decide", "group_ai_add", "group_allow_others", "term_view_start", "term_view_report",
@@ -54,7 +54,7 @@ export const DEVICE_WEB_ACTIONS: ReadonlySet<string> = new Set(["device_web_sess
 
 export const WEB_DENIED_ACTIONS: ReadonlySet<string> = new Set([
   "device_web_sessions", "device_web_logout", "device_web_logout_all",
-  "register", "reissue", "liff_login", "liff_invite_preview", "console", "invite", "site_record_write", "node_create", "node_claim", "node_rotate_key", "cloud_node_create", "cloud_node_list", "cloud_node_revoke", "cloud_node_rename", "cloud_channel_list", "cloud_channel_invite", "cloud_channels_report",
+  "register", "reissue", "liff_login", "liff_invite_preview", "console", "explore_content", "invite", "site_record_write", "node_create", "node_claim", "node_rotate_key", "cloud_node_create", "cloud_node_list", "cloud_node_revoke", "cloud_node_rename", "cloud_channel_list", "cloud_channel_invite", "cloud_channels_report",
   "node_setup_request", "node_setup_status", "node_setup_code_fetch", "node_device_key", "node_update_request", "node_update_status",
   "device_code_start", "device_code_poll", "device_code_approve", "device_code_peek", "device_key_publish", "device_key_alert", "device_key_bind_start", "device_rename", "leave",
   "device_replace_candidates", "device_replace", "device_replace_dismiss",
@@ -89,7 +89,7 @@ export const WEB_ACTION_LEVELS: Readonly<Record<WebActionLevel, readonly string[
     "room_list", "room_read", "room_pin_get", "group_confirm_list", "group_invite_preview", "group_note_list",
     "group_card_empty_list", "group_card_find",
     "account_settings", "account_device_prefs", "account_chat_pins", "account_name",
-    "send", "sent_status", "attach_init", "attach_commit", "attach_url", "room_post", "asn_presence", "tts", "tts_voices",
+    "send", "sent_status", "attach_init", "attach_commit", "attach_url", "room_post", "asn_presence", "tts", "tts_voices", "explore_count",
     "group_create", "group_rename", "group_leave", "group_invite_accept", "group_invite_revoke", "group_ai_remove",
     "device_code_peek", "web_sessions_list", "web_logout_all", "web_logout", "web_logout_node",
   ],
@@ -104,7 +104,7 @@ export const WEB_ACTION_LEVELS: Readonly<Record<WebActionLevel, readonly string[
   C: ["term_view_report", "group_invite_create"],
   D: [
     "device_web_sessions", "device_web_logout", "device_web_logout_all",
-    "register", "reissue", "liff_login", "liff_invite_preview", "console", "invite", "leave", "node_create", "node_claim", "node_rotate_key", "node_device_key",
+    "register", "reissue", "liff_login", "liff_invite_preview", "console", "explore_content", "invite", "leave", "node_create", "node_claim", "node_rotate_key", "node_device_key",
     "node_setup_request", "node_setup_status", "node_setup_code_fetch", "node_update_request", "node_update_status",
     "cloud_node_create", "cloud_node_list", "cloud_node_revoke", "cloud_node_rename", "cloud_channel_list", "cloud_channel_invite", "cloud_channels_report",
     "device_code_start", "device_code_poll", "device_code_approve", "device_key_publish", "device_key_alert", "device_key_bind_start",

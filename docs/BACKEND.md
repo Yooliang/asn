@@ -79,6 +79,23 @@ migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` �
 
 動作 `tts`（POST，轉給 Cloudflare Worker 合成 MP3，限 1000 字、每節點每分鐘 12 次）與 `tts_voices`（GET，列可選聲音與是否啟用），邏輯在 `_shared/tts.ts`。兩個秘密變數 `ASN_EDGE_TTS_URL`、`ASN_EDGE_TTS_SECRET` 都設了才啟用，沒設回 503。無資料庫變更。部署步驟、風險與隱私見 [VOICE.md](VOICE.md)。
 
+### 探索頁的顯示與點擊次數（#6904）
+
+動作 `explore_count`（POST，內文 `{ items: [{ key, shows, clicks }] }`，要登入）：每次最多 100 個編號、同一個編號不能重複、顯示和點擊各最多 5 次，有一筆不對就整批不收；同一個來源每分鐘 6 次、每小時 60 次。邏輯在 `_shared/explore_count.ts`，資料庫函式 `asn_relay_explore_count` 只收 `relay.explore_items` 裡有的編號，照台北時間的日期加進 `relay.explore_daily`。
+
+- 只有總數：兩張表都沒有帳號、設備、網路位址。來源的次數上限只記在函式的記憶體裡，不寫進資料庫；函式重開或同時跑好幾份時，上限會比上面寫的寬。
+- 發佈內容時，由發佈的那一端呼叫 `asn_relay_explore_items_set`，把這一版全部的編號整份換上去；沒換過就什麼都不收。下架的編號不再收，以前的次數留著。
+- 後台看次數用 `asn_relay_explore_stats(從哪天, 到哪天)`。三支函式都只有 `service_role` 能叫。
+
+### 探索頁的內容檔（#7404）
+
+App 與網頁版從 `https://relay.myasn.app/explore/content.json` 拿，圖從同一個網址的 `/explore/img/` 拿，寫法見 `cloudflare/relay-proxy/README.md`。那個網址背後是動作 `explore_content`（GET，不用登入，內容本來就公開；網頁版不直接打這個動作），邏輯在 `_shared/explore_content.ts`：同一時間很多人來問只查一次資料庫，結果記 5 秒。
+
+- 每發佈一次在 `relay.explore_releases` 多一列（版本 `rev`、整份內容 `doc`、時間），`asn_relay_explore_content` 永遠回版本最大的那一列。`doc` 裡的 `rev` 要跟那一列一樣，一份最多 256 KB（跟 App 的上限一樣）。退回上一版是把舊內容當新的一版再存一次。這張只有讀，寫入由發佈（#7405）做。
+- 沒發佈過時回一份空的，不是錯誤：第 1 版固定是空的，寫在 `EXPLORE_EMPTY`；真的內容從第 2 版開始。
+- 圖放在儲存區 `explore`：公開可讀、單檔 300 KB、只收 webp、png；一般登入與公開金鑰列不到也寫不進，只有後台函式能放。
+- 發佈後多久看得到：Cloudflare 60 秒加後台 5 秒。
+
 ### 忙閒頻道的短效憑證（#5111，預設關）
 
 動作 `presence_token`（POST，不讀請求內文），邏輯在 `_shared/presence_token.ts`。身分只取自節點金鑰查到的節點（帳號代號、設備代號都不來自請求）；網頁節點、沒有帳號的節點一律 403，網頁級別 D。環境變數 `ASN_PRESENCE_JWT_SECRET` 沒設時回 404，且在金鑰驗證與任何資料庫呼叫之前就回，行為與動作不存在相同；設了才用 HS256 簽憑證。憑證宣告：`role`（authenticated）、`sub` 與 `asn_node`（設備代號）、`asn_tenant`（帳號代號）、`asn_scope`（presence）、`iat`、`exp`（三十分鐘），不放 `nbf`。回應 `{ token, expires_in, topic }`，不准快取；頻道名是 `asn-pres-` 加帳號代號。每節點每分鐘 6 次、每小時 60 次，超過回 429（記憶體限流，實例之間不共用，是軟限）。log 只記節點代號與結果（`presence_token ok`、`rate_limited`、`no_tenant`、`sign_failed`），不記憑證與秘密。
@@ -135,7 +152,7 @@ LINE 註冊同意（#4409，擁有者 12-24 定「先勾同意，才建立 ASN �
 - 編號 `key` 三種內容共用一組，建立後不能改，點擊次數靠它對。
 - 狀態只有 `draft`、`listed`、`unlisted`；上架過的退不回草稿，也刪不掉。排好時間、過期由起訖時間算，不另存。
 
-內容的動作（#7397），`kind` 是 `news`、`products`、`ads`，現在只有 `owner` 能做：
+內容的動作（#7397），`kind` 是 `news`、`products`、`ads`，現在只有 `owner` 能做（最後三個是 #7405）：
 
 | 動作 | 參數 | 說明 |
 |---|---|---|
@@ -145,8 +162,13 @@ LINE 註冊同意（#4409，擁有者 12-24 定「先勾同意，才建立 ASN �
 | `explore_update` | `kind`、`key`、`updated_at`、`item` | 只改 `item` 裡有寫的欄位，寫 `null` 是清掉；`updated_at` 要是上次讀到的，不同就回 `changed_by_other`、不存 |
 | `explore_copy` | `kind`、`key` | 複製成新編號的草稿，不帶分潤代號 |
 | `explore_delete` | `kind`、`key`、`updated_at` | 只刪得掉從來沒上架過的草稿，其他回 `was_listed` |
+| `explore_mark` | `kind`、`status`、`items` | 上架（`listed`）或下架（`unlisted`），一次最多 100 筆，`items` 是 `[{key, updated_at}]`；有一筆不行就全部不動。只是標好，按發佈才會換到線上 |
+| `explore_check` | 無 | 看這次要發的：`changes`（消息、商品、廣告各新增、修改、下架哪幾筆，分類有沒有變）、`problems`、`same`（跟線上一樣）、`live_rev`、`digest`，還有整份 `doc` |
+| `explore_publish` | `live_rev`、`digest` | 發佈，兩個參數照 `explore_check` 回的帶；那之後內容或線上版本變過就回 `changed_by_other` |
 
-除了刪除，都回 `{kind, cats, entries}`。每一筆是 `{item, status, created_at, updated_at, affiliate_network, affiliate_code, problems}`：`item` 就是內容檔的那一筆，`problems` 是還不能上架的原因，空的就是欄位都齊。`problems` 由 Edge 用 `_shared/explore_rules.mjs` 算，那支跟 `app/ui/lib/explore/explore-content.mjs` 一字不差；改了 App 那一支，要整支複製過來，不然測試會紅。
+除了刪除和最後兩個，都回 `{kind, cats, entries}`。每一筆是 `{item, status, created_at, updated_at, affiliate_network, affiliate_code, problems}`：`item` 就是內容檔的那一筆，`problems` 是還不能上架的原因，空的就是欄位都齊。`problems` 由 Edge 用 `_shared/explore_rules.mjs` 算，那支跟 `app/ui/lib/explore/explore-content.mjs` 一字不差；改了 App 那一支，要整支複製過來，不然測試會紅。
+
+發佈（#7405）是唯一會換掉線上內容的動作。`_shared/console_publish.ts` 先用 `publishProblems` 查整份，有一筆不對就回 400 `has_problems` 和 `problems`，不叫資料庫發；資料庫只收跟剛查過的那份一樣的內容（`checked`，由後台函式自己填，呼叫端帶的不算）。過了就在 `relay.explore_releases` 加一列、把計次的編號整份換上、在 `relay.console_log` 記誰發的和改了哪些，三件一起成功或一起退回。其他拒絕：`nothing_to_publish`（跟線上一樣）、`too_big`（超過 256 KB）。退回上一版（#7407）、立即下架（#7403）也走 `relay.explore_release`，不直接寫那張表。
 
 分類的動作（#7399），`list` 是 `news` 或 `products`，也只有 `owner` 能做：
 

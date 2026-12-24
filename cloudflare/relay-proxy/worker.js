@@ -197,15 +197,65 @@ async function forwardSite(req, u) {
   return fetch(SITE + u.pathname + u.search, { method: req.method, headers, redirect: 'manual' })
 }
 
+const SUPABASE = 'https://etccgmkrosbzpltudlgt.supabase.co'
+const EXPLORE_CONTENT = '/explore/content.json'
+const EXPLORE_IMAGE = /^\/explore\/img\/([a-z0-9][a-z0-9_-]{0,60}\.(webp|png))$/
+const EXPLORE_IMAGE_TYPES = { webp: 'image/webp', png: 'image/png' }
+const EXPLORE_CORS = { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'etag' }
+const EXPLORE_YEAR = 'public, max-age=31536000, immutable'
+
+async function exploreCached(key, ctx, load) {
+  const hit = await caches.default.match(key)
+  if (hit) return hit
+  const res = await load()
+  if (res && res.status === 200) ctx.waitUntil(caches.default.put(key, res.clone()))
+  return res
+}
+
+async function loadExploreContent() {
+  const res = await fetch(SUPABASE + '/functions/v1/relay?action=explore_content', { headers: { accept: 'application/json' }, redirect: 'manual' })
+  const etag = res.headers.get('etag')
+  if (res.status !== 200 || !etag) return null
+  return new Response(await res.text(), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=60', etag } })
+}
+
+async function loadExploreImage(name, type) {
+  const res = await fetch(SUPABASE + '/storage/v1/object/public/explore/' + name, { redirect: 'manual' })
+  if (res.status !== 200) return null
+  return new Response(res.body, { headers: { 'content-type': type, 'cache-control': EXPLORE_YEAR, etag: `"${name}"` } })
+}
+
+function etagMatches(req, etag) {
+  const sent = (req.headers.get('if-none-match') || '').split(',').map((v) => v.trim().replace(/^W\//, ''))
+  return sent.includes(etag.replace(/^W\//, ''))
+}
+
+async function serveExplore(req, u, ctx, image) {
+  if (req.method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: { ...EXPLORE_CORS, 'access-control-allow-methods': 'GET, HEAD', 'access-control-allow-headers': 'if-none-match', 'access-control-max-age': '86400' } })
+  }
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET, HEAD, OPTIONS' } })
+  }
+  const key = u.origin + u.pathname
+  const res = await exploreCached(key, ctx, () => (image ? loadExploreImage(image[1], EXPLORE_IMAGE_TYPES[image[2]]) : loadExploreContent()))
+  if (!res) return new Response(null, { status: image ? 404 : 503, headers: { ...EXPLORE_CORS, 'cache-control': 'no-store' } })
+  const etag = res.headers.get('etag')
+  const headers = { ...EXPLORE_CORS, 'cache-control': image ? EXPLORE_YEAR : 'no-cache', etag, 'x-content-type-options': 'nosniff' }
+  if (etagMatches(req, etag)) return new Response(null, { status: 304, headers })
+  return new Response(req.method === 'HEAD' ? null : res.body, { headers: { ...headers, 'content-type': res.headers.get('content-type') } })
+}
+
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const u = new URL(req.url)
     if (u.pathname === '/link') return forwardLink(req, env)
     if (SITE_PATHS.has(u.pathname)) return forwardSite(req, u)
+    const image = EXPLORE_IMAGE.exec(u.pathname)
+    if (image || u.pathname === EXPLORE_CONTENT) return serveExplore(req, u, ctx, image)
     const path = u.pathname.startsWith('/v1/') ? u.pathname : '/v1/relay' + (u.pathname === '/' ? '' : u.pathname)
-    const sb = 'https://etccgmkrosbzpltudlgt.supabase.co'
     const direct = /^\/(auth|realtime|storage|rest|graphql)\/v1(\/|$)/.test(u.pathname)
-    const target = direct ? sb + u.pathname + u.search : sb + '/functions' + path + u.search
+    const target = direct ? SUPABASE + u.pathname + u.search : SUPABASE + '/functions' + path + u.search
     const headers = new Headers(req.headers)
     headers.delete('host')
     const cip = req.headers.get('cf-connecting-ip')
