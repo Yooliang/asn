@@ -88,33 +88,73 @@ const rustFiles = () => {
 }
 
 const PIECED = {
+  'app/src-tauri/src/ads.rs': [],
+  'app/src-tauri/src/agent_setup/agy_install.rs': [],
   'app/src-tauri/src/askpass/tests.rs': ['app/ui'],
-  'app/src-tauri/src/bridge/compact/tests_rounds.rs': ['app/ui/lib/account'],
-  'app/src-tauri/src/bridge/tests/sys_alert_it.rs': [''],
+  'app/src-tauri/src/bridge/compact/tests_rounds.rs': [],
+  'app/src-tauri/src/bridge/tests/sys_alert_it.rs': [],
   'app/src-tauri/src/relay/group_cards_5961_tests.rs': ['supabase/functions/_shared'],
 }
 
-test('#3437 Rust 程式碼裡寫到的每個外面的檔案都判為要跑（新增一處 include_str! 沒登記，這條會紅）', () => {
-  const targets = new Map()
-  for (const f of rustFiles()) {
-    for (const [, lit] of read(f).matchAll(/"([^"\\:%\n]+\.[a-z]{2,5})"/g)) {
-      const bare = lit.replace(/^\/+/, '')
-      for (const base of [path.posix.dirname(f), 'app/src-tauri', '', ...PIECED[f] ?? []]) {
-        const target = path.posix.normalize(path.posix.join(base, bare))
-        if (target.startsWith('..') || target.startsWith('app/src-tauri/') || !target.includes('/')) continue
-        if (isFile(target)) targets.set(target, f)
-      }
+const HOME = 'app/src-tauri'
+const outside = target => !target.startsWith('..') && target !== HOME && !target.startsWith(`${HOME}/`)
+const isDir = f => fs.statSync(new URL(f === '.' ? '' : f, repo), { throwIfNoEntry: false })?.isDirectory() ?? false
+
+const outsideReads = (src, file, bases = []) => {
+  const literals = [...src.matchAll(/"([^"\\:%\n]+)"/g)].map(m => m[1])
+  const chains = [...src.matchAll(/(?:Path::new|PathBuf::from)?(?:\(\s*"[^"\n]*"\s*\))?(?:(?:;\s*\w+)?\s*\.(?:join|push)\(\s*"[^"\n]*"\s*\))+/g)].map(m => [...m[0].matchAll(/"([^"\n]*)"/g)].map(p => p[1]).join('/'))
+  const files = new Set(), dirs = new Set()
+  for (const text of [...literals, ...chains]) {
+    const bare = text.replace(/^(\{[^}]*\})?\/*/, '').replace(/\{.*$/, '')
+    if (!bare || /[:%\\{}\s]/.test(bare) || Buffer.byteLength(bare) > 250) continue
+    for (const base of [path.posix.dirname(file), HOME, 'app', '', ...bases]) {
+      const target = path.posix.normalize(path.posix.join(base, bare))
+      if (outside(target) && (target.includes('/') || bare.includes('..')) && isFile(target)) files.add(target)
     }
+    const up = path.posix.normalize(path.posix.join(HOME, bare)).replace(/(?<=.)\/$/, '')
+    if (bare.includes('..') && outside(up) && isDir(up)) dirs.add(up)
+  }
+  const climbs = /CARGO_MANIFEST_DIR[^;]{0,120}\.(parent|ancestors)\(\)/.test(src)
+  return { files: [...files], pieced: climbs || (dirs.size > 0 && /CARGO_MANIFEST_DIR|manifest\w*\(\)/.test(src)) }
+}
+
+test('#3437 掃描認得各種讀外面檔案的寫法：完整路徑、換行接、format! 接、一段一段接、往上一層', () => {
+  const at = 'app/src-tauri/src/bridge/x.rs'
+  const seen = src => outsideReads(src, at)
+  const doc = 'docs/開發紀律.md'
+  for (const src of [
+    `include_str!("../../../../${doc}")`,
+    `Path::new(env!("CARGO_MANIFEST_DIR")).join("../../${doc}")`,
+    `concat!(env!("CARGO_MANIFEST_DIR"), "/../../${doc}")`,
+    `format!("{}/../../${doc}", env!("CARGO_MANIFEST_DIR"))`,
+    `format!("{root}/../../${doc}")`,
+    'Path::new(env!("CARGO_MANIFEST_DIR"))\n        .join("..").join("..")\n        .join("docs")\n        .join("開發紀律.md")',
+    'Path::new("..").join("..").join("docs").join("開發紀律.md")',
+    'repo_root().join("docs").join("開發紀律.md")',
+    'let mut p = root();\n    p.push("docs");\n    p.push("開發紀律.md");',
+    `read_repo("${doc}")`,
+  ]) assert.ok(seen(src).files.includes(doc), src)
+  for (const src of [
+    'let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");\n    let f = root.join(name);',
+    'let up = "..";\n    Path::new(env!("CARGO_MANIFEST_DIR")).join(up).join(up)',
+    'format!("{}/../../docs/{name}", env!("CARGO_MANIFEST_DIR"))',
+    'Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join(name)',
+    'Path::new(env!("CARGO_MANIFEST_DIR"))\n        .ancestors().nth(2)',
+  ]) assert.equal(seen(src).pieced, true, src)
+  for (const src of ['Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join("bridge/core.rs")', 'safe_name("../../etc/passwd")', 'include_str!("../../tauri.conf.json")']) assert.deepEqual(seen(src), { files: [], pieced: false }, src)
+})
+
+test('#3437 Rust 程式碼讀的每個外面的檔案都判為要跑；拼路徑的只准已登記的那幾支（新的要先查它讀到哪）', () => {
+  const targets = new Map(), pieced = []
+  for (const f of rustFiles()) {
+    const got = outsideReads(read(f), f, PIECED[f])
+    for (const target of got.files) targets.set(target, f)
+    if (got.pieced) pieced.push(f)
   }
   assert.ok(targets.size > 40, `掃描失效：只找到 ${targets.size} 個`)
   for (const want of ['shared/i18n/en.json', 'docs/通知種類.md', 'docs/設定值清單.md', 'site_official/public/ads.json', 'app/ui/lib/launch/stuck-screens.mjs', 'app/ui/pages/list/list.js', 'app/ui/pages/askpass/askpass.html', 'app/ui/lib/account/context-usage.mjs', 'supabase/functions/_shared/groups.ts', 'release/auto_publish.mjs']) assert.ok(targets.has(want), `掃描失效：沒找到 ${want}`)
   for (const [target, from] of targets) assert.equal(rustScopeOf([target]).rust, true, `${from} 讀 ${target}，要加進 ci/scope.mjs 的 RUST_READS 與 asn-linux-build.yml 推主線的路徑`)
-})
-
-test('#3437 路徑拆開拼的讀檔只准已登記的那幾支（新的要先查它讀到哪）', () => {
-  const pieced = line => /CARGO_MANIFEST_DIR|manifest\(\)/.test(line) && /"[^"]*\.\.[^"]*"/.test(line) && !/"[^"]+\/[^"/]+\.[a-z]{2,5}"/.test(line)
-  const found = rustFiles().filter(f => read(f).split('\n').some(pieced))
-  assert.deepEqual(found.sort(), Object.keys(PIECED).sort())
+  assert.deepEqual(pieced.sort(), Object.keys(PIECED).sort(), '拼路徑讀外面檔案的 Rust 檔跟登記的不同：先查它讀到哪些檔、加進 RUST_READS，再登記到這支的 PIECED')
 })
 
 test('#3437 Linux 建置的 scope 那段 shell 真的跑：只改畫面或測試不跑 Rust；整包、推主線、判斷不出來都照跑', { skip: BASH ? false : '找不到 bash（Windows 需要 Git Bash）' }, () => {
