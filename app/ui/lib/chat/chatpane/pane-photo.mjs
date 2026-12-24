@@ -18,6 +18,7 @@ import { renderDocument } from '../markdown.mjs'
 import { createSavedStates } from '../../photo/saved-state.mjs'
 import { fetchLogLine, locate, navState, photoSeq, stepIndex, stepLogLine, swipeDir } from '../../photo/photo-nav.mjs'
 import { shotFileName } from '../../photo/shot.mjs'
+import { focusHold } from '../../core/dialog.mjs'
 import { clearAndFocus, focusCompose } from './focus.mjs'
 
 const { ref, onMounted, onBeforeUnmount, nextTick, reactive, computed, onUpdated, watch } = Vue
@@ -339,19 +340,18 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
       v.busy = true
       try {
         const path = await props.photoApi.save(v.id, v.name)
-        if (path) { v.msg = SAVED_OK_TEXT; await afterSaved(v.id, path) } else v.msg = ''   // 看大圖也只寫結果（#2750），位置看旁邊的「開啟資料夾」
+        if (path) { v.msg = SAVED_OK_TEXT; await afterSaved(v.id, path) } else v.msg = ''
       } catch (e) { v.msg = plainMessage(e) } finally { v.busy = false }
     }
+    const holdViewer = focusHold()
     const closeViewer = () => { viewer.value = null; zoomer.reset() }
-    // 看大圖開了／關了告訴外面（手機用來推、退一筆瀏覽記錄，讓系統返回鍵只關掉看圖，#1537）；電腦不接
     watch(() => !!viewer.value, open => emit('viewer', open))
-    // 看圖開著時窗格被拆掉（例如那位夥伴剛好被移除）：watch 不會再跑，補送一次「關」，手機才會把看圖那一筆記錄退掉（#1542 審查）
     onBeforeUnmount(() => { if (viewer.value) emit('viewer', false) })
     return {
       fileEl, photoBusy, pickPhoto, camEl, openCamera, pickCamera, cameraMissed, cameraCancelled, onPaste, shotOk,
       annot, startShot, annotDone, annotCancel, viewer, viewerHere, viewerOpen, zoom, zoomer, pvStyle, pvTall, onPvLoad, expired, revealSaved, openSaved,
       wantInline, imgsOf, filesOf, picState, picSrc, picBox, picActs, picNote, picBig, gridCellPx, attItems, fileItems, fileHint,
-      actPhoto, openPhoto, stepViewer, swipeDown, swipeUp, swipeCancel, saveViewer, closeViewer,
+      actPhoto, openPhoto, stepViewer, swipeDown, swipeUp, swipeCancel, saveViewer, closeViewer, holdViewer,
       pendingHere, onPendAct, onPendNoPrev, onPendSize
     }
 }
