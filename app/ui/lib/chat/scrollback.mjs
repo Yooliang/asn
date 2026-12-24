@@ -8,7 +8,6 @@ export function wantsOlder({ top, state, armed = true, visible = true, hasLog = 
   return Boolean(visible && hasLog && armed && !state && top <= threshold)
 }
 
-// 失敗後是否重新開放：離開頂端夠遠才開
 export const rearmed = (top, distance = REARM_DISTANCE) => top > distance
 
 export const keepScroll = (prevTop, prevHeight, newHeight) => Math.max(0, prevTop + (newHeight - prevHeight))
