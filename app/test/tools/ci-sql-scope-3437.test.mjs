@@ -84,26 +84,60 @@ test('#3437 SQL 測試真的會匯入的檔，全部都判為要跑（匯入推�
   for (const f of seen) assert.equal(sqlOf([f]), true, `${f}：被 SQL 測試匯入，卻判成略過（app/ui/lib 底下的加進 ci/scope.mjs 的 SQL_UI_READS）`)
 })
 
-const ROOT_TOPS = ['app/', 'docs/', 'shared/', 'release/', 'build/', 'ci/', 'site_official/', 'site_console/', 'site_demo/', 'plugins/', '.github/']
-const LITERAL = /['"`]([^'"`\s]+)['"`]/g
+const isDir = f => fs.statSync(new URL(f, repo), { throwIfNoEntry: false })?.isDirectory() ?? false
+const ROOT_TOPS = fs.readdirSync(repo, { withFileTypes: true }).filter(e => e.isDirectory() && !['.git', 'node_modules'].includes(e.name)).map(e => `${e.name}/`)
+const fromTop = text => ROOT_TOPS.some(t => text.startsWith(t))
 
-test('#3437 SQL 測試讀的檔（路徑字面）解析出來，沒有一個落在略過名單', () => {
+const readTargets = (src, file) => {
+  const literals = [...src.matchAll(/['"`]([^'"`\s]+)['"`]/g)].map(m => m[1])
+  const joined = [...src.matchAll(/\b(?:join|resolve)\(([^()\n]*)\)/g)].map(m => [...m[1].matchAll(/['"`]([^'"`\s]+)['"`]/g)].map(x => x[1]).join('/'))
+  const targets = new Set(), pieced = new Set()
+  for (const text of new Set([...literals, ...joined])) {
+    if (/\$\{|\*|:\/\/|[%\\]/.test(text) || text.length > 200) continue
+    const target = text.startsWith('../') || text.startsWith('./') ? path.posix.normalize(path.posix.join(path.posix.dirname(file), text)) : fromTop(text) ? path.posix.normalize(text) : null
+    if (!target || target.startsWith('..')) continue
+    if (isFile(target)) { targets.add(target); continue }
+    if (file.startsWith('app/ui/')) continue
+    if (target.endsWith('/') || isDir(target)) { targets.add(`${target.replace(/\/$/, '')}/x.txt`); continue }
+    const dir = path.posix.dirname(target), head = path.posix.basename(target)
+    if (isDir(dir) && fs.readdirSync(new URL(`${dir}/`, repo)).some(name => name.startsWith(head))) pieced.add(target)
+    else targets.add(target)
+  }
+  return { targets: [...targets], pieced: [...pieced] }
+}
+
+test('#3437 掃描認得各種讀檔寫法：檔案、整個資料夾（有沒有尾斜線都算）、根目錄寫法、join、只寫開頭再接名字', () => {
+  const at = 'supabase/test/x_sql.test.mjs'
+  const cases = [
+    ["read('../../app/ui/lib/mobile/mobile-speak.mjs')", 'app/ui/lib/mobile/mobile-speak.mjs'],
+    ["readdirSync(new URL('../../app/ui/lib/notice', import.meta.url))", 'app/ui/lib/notice/x.txt'],
+    ["readdirSync(new URL('../../app/ui/lib/notice/', import.meta.url))", 'app/ui/lib/notice/x.txt'],
+    ["path.join(root, 'app/ui/lib/notice')", 'app/ui/lib/notice/x.txt'],
+    ["path.join(root, 'app', 'ui', 'lib', 'notice')", 'app/ui/lib/notice/x.txt'],
+    ["read('site_webapp/deploy.mjs')", 'site_webapp/deploy.mjs'],
+    ["read('site_liff/build.mjs')", 'site_liff/build.mjs'],
+  ]
+  for (const [src, want] of cases) {
+    assert.ok(readTargets(src, at).targets.includes(want), src)
+    assert.equal(sqlOf([want]), false, `${want}：這裡要用平常會略過的檔，才證明沒登記會紅`)
+  }
+  assert.deepEqual(readTargets("read('../../app/ui/lib/mobile/mobile-' + name)", at).pieced, ['app/ui/lib/mobile/mobile-'])
+  assert.deepEqual(readTargets("read('app/ui/lib/mobile/mobile-' + name)", at).pieced, ['app/ui/lib/mobile/mobile-'])
+})
+
+const PIECED_OK = []
+
+test('#3437 SQL 測試讀的檔（路徑字面）解析出來，沒有一個落在略過名單；只寫開頭再接名字的要先登記', () => {
   const seen = closure()
-  const targets = new Set()
+  const targets = new Set(), pieced = new Set()
   for (const f of seen) {
-    for (const m of read(f).matchAll(LITERAL)) {
-      const lit = m[1]
-      if (lit.includes('${') || lit.includes('*') || lit.includes('://')) continue
-      let target = null
-      if (lit.startsWith('../') || lit.startsWith('./')) target = path.posix.normalize(path.posix.join(path.posix.dirname(f), lit))
-      else if (ROOT_TOPS.some(t => lit.startsWith(t))) target = lit
-      if (!target || target.startsWith('..')) continue
-      if (target.startsWith('app/ui/') && !target.endsWith('/') && !isFile(target)) continue
-      targets.add(target.endsWith('/') ? `${target}x.txt` : target)
-    }
+    const got = readTargets(read(f), f)
+    got.targets.forEach(t => targets.add(t))
+    got.pieced.forEach(t => pieced.add(`${f} → ${t}`))
   }
   for (const want of ['docs/通知種類.md', 'docs/design/USAGE-VENDORS.md', 'shared/test-vectors/model-id.json', 'app/test/golden/op-note-3163.json', 'ci/retry-external.sh', 'app/src-tauri/src/inbox_mode.rs', 'app/src-tauri/src/agent_setup/claude_login.rs', 'app/src-tauri/src/secret_remote/link.rs']) assert.ok(targets.has(want), `讀檔目標解析失效：沒解析到 ${want}`)
   for (const t of targets) assert.equal(sqlOf([t]), true, `${t}：SQL 測試讀它，卻判成略過（app/ui/lib 底下的加進 ci/scope.mjs 的 SQL_UI_READS）`)
+  assert.deepEqual([...pieced].sort(), PIECED_OK, '只寫開頭再接名字的讀檔：先查它讀到哪些檔、確認都判跑，再登記到 PIECED_OK')
 })
 
 test('#3437 SQL_UI_READS 沒有過期：排好序、不重複、每支都還在', () => {
@@ -140,7 +174,7 @@ test('#3437 SQL 測試的動態讀檔只准已登記的形狀（新的動態路�
     if (!f.startsWith('supabase/test/')) continue
     for (const m of read(f).matchAll(/`([^`]*\$\{[^`]*)`/g)) {
       const lit = m[1]
-      if (/^(\.\.\/|app\/|docs\/|shared\/|release\/|build\/|ci\/|supabase\/)/.test(lit)) found.add(lit)
+      if (lit.startsWith('../') || fromTop(lit)) found.add(lit)
     }
   }
   assert.ok(found.size > 10, `動態路徑掃描失效：只找到 ${found.size} 個`)
