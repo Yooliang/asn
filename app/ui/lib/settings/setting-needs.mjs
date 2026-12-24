@@ -127,7 +127,7 @@ export const ITEM_NEEDS = build(
   group(['hostAgents'], 'file.me.autoAddClaude'),
   group([], 'file.me.session'),
   group([], 'file.me.deviceRev', 'file.me.deviceSynced'),
-  group([], 'file.me.lastChat', 'file.me.navTab'),
+  group([], 'file.me.lang_resolved', 'file.me.lastChat', 'file.me.navTab'),
   group([], 'file.me.pendingDeviceName', 'file.me.pendingDeviceNameBase'),
   group([], 'file.local.asnCloudNodes'),
   group([], 'file.local.asnNoticeDismissedBatch'),

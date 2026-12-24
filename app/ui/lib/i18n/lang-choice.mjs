@@ -18,6 +18,12 @@ export function firstLangChoice(saved, seen, { web = false } = {}) {
 const OWN_NAME = { 'zh-Hant': '繁體中文', en: 'English' }
 export const langOptions = () => LANG_CHOICES.map(value => ({ value, label: OWN_NAME[value] ?? t('settings.lang_system') }))
 
+export function langToSave(saved, choice, system = globalThis.navigator?.language) {
+  const now = { lang: choice, lang_resolved: resolveLang(choice, system) }
+  const changed = Object.entries(now).filter(([k, v]) => saved?.[k] !== v)
+  return changed.length ? Object.fromEntries(changed) : null
+}
+
 export function applyLangChoice(v, { doc = globalThis.document, storage, system = globalThis.navigator?.language } = {}) {
   const choice = normalizeLangChoice(v)
   const lang = resolveLang(choice, system)
