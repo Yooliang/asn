@@ -1,4 +1,4 @@
-import { screenStatusOf } from './partner-status.mjs'
+import { RAW_STATUS, screenStatusOf } from './partner-status.mjs'
 import { isPartnerId } from '../partner-id.mjs'
 import { STUCK_SCREENS } from '../launch/stuck-screens.mjs'
 
@@ -18,6 +18,15 @@ export const SCREEN_TO_STATE = Object.freeze({
   'login-required': 'held',
   quota: 'held',
   unavailable: 'held',
+})
+
+export const STATE_TO_SCREEN = Object.freeze({
+  idle: 'online',
+  busy: 'busy',
+  waiting_user: 'away',
+  maybe_stuck: 'busy',
+  offline: 'offline',
+  unknown: 'unknown',
 })
 
 const ENGINE_VIA = 'engine'
@@ -68,6 +77,14 @@ export function partnerStateOf(report, now) {
   const lastProgressAt = reliableProgressAt(report.lastProgressAt, now)
   const { state, heldBy } = stateFrom(report, src, lastProgressAt, now)
   return { partnerId, state, source: report.source, engine: src.engine, via: src.via, lastProgressAt, heldBy }
+}
+
+export const hasStateSource = entry => own(STATE_SOURCES, entry?.state_source) && isPartnerId(entry.partner_id)
+
+export function liveScreenOf(entry, now) {
+  if (!hasStateSource(entry)) return { status: screenStatusOf(entry?.status), needsInput: RAW_STATUS[entry?.status]?.needsInput === true }
+  const { state, heldBy } = partnerStateOf(rosterEntryReport(entry, true), now)
+  return { status: heldBy ?? STATE_TO_SCREEN[state], needsInput: state === 'waiting_user' }
 }
 
 const CLAUDE_SCREEN = 'claude-screen'

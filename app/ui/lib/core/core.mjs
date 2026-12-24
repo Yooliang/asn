@@ -213,13 +213,13 @@ export class AsnCore {
     const live = buildFriends(members, { selfNode: this.selfNode, selfName: this.windowName }, skipped, skippedOffline)
     this.#noteUnnumbered(skipped)
     this.#noteUnnumberedOffline(skippedOffline)
-    const prev = new Map([...this.friends].map(([id, f]) => [id, f.status]))
-    const known = [...this.friends.values()].filter(f => !isNoticeFriend(f) && !isMergedAway(f) && (this.logs.has(f.id) || f.known || keepsOfflineForWake(f)) && !(f.entryKind === 'process' || isProcessName(f.agent)))   // 程序條目（「pi #pid」這類）不當離線好友記住，有沒有對話記錄都一樣（#447）；對話記錄本身不刪
+    const prev = new Map([...this.friends].map(([id, f]) => [id, f.status === 'offline' ? f.status : f.backendStatus ?? f.status]))
+    const known = [...this.friends.values()].filter(f => !isNoticeFriend(f) && !isMergedAway(f) && (this.logs.has(f.id) || f.known || keepsOfflineForWake(f)) && !(f.entryKind === 'process' || isProcessName(f.agent)))
     const merged = mergeFriends(known, live, archivedKeysOf(members))
     const next = new Map()
     for (const m of merged) {
       const old = this.friends.get(m.id)
-      const f = this.#decorate({ unread: 0, waiting: false, replyTo: null, ...withoutCloudNode(old ?? {}), ...m, backendStatus: m.status, backendNeedsInput: m.needsInput === true, contextPct: m.status === 'offline' ? null : (m.contextPct ?? null), modLoaded: m.modLoaded ?? null, deviceMod: m.deviceMod ?? null, elevated: m.elevated === true })
+      const f = this.#decorate({ unread: 0, waiting: false, replyTo: null, ...withoutCloudNode(old ?? {}), ...m, backendStatus: m.status, backendNeedsInput: m.needsInput === true, stateEntry: m.stateEntry ?? null, contextPct: m.status === 'offline' ? null : (m.contextPct ?? null), modLoaded: m.modLoaded ?? null, deviceMod: m.deviceMod ?? null, elevated: m.elevated === true })
       next.set(m.id, f)
       if (this.rosterLoaded && !isAsnWindow(f) && announcesLogin(prev.get(m.id), f.status)) {
         queueMicrotask(() => this.emit('notify', { kind: 'login', friend: f, line: messageText('login_ok', { peer: peerName(f.nick) }), sound: 'login', toast: true }))

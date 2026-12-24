@@ -4,10 +4,10 @@ import { unnamedLabelOf } from '../device/device-known.mjs'
 import { pctOf } from '../account/context-usage.mjs'
 import { isLegacyNoticeName, isMergedAway, isNoticeFriend } from '../notice/notice.mjs'
 import { AWAITING_STATUS, awaitingName, isAwaitingEntry } from '../partner/awaiting.mjs'
-import { LIVE_SCREEN_STATUSES, RAW_STATUS, screenStatusOf } from '../partner/partner-status.mjs'
+import { LIVE_SCREEN_STATUSES, STATUS_NOTE, screenStatusOf } from '../partner/partner-status.mjs'
+import { hasStateSource, liveScreenOf } from '../partner/partner-state.mjs'
 import { friendId, isPartnerId, procFriendId, procPidOf } from '../partner-id.mjs'
 
-// 後台給的這台電腦的 Claude 外掛狀態（claude_mod：state／version／reason）→ 乾淨的物件；舊後台沒有或格式不對＝null
 const MOD_STATES = new Set(['installed', 'removed', 'no_claude', 'failed', 'update_failed', 'checking'])
 export function modOf(m) {
   if (!m || typeof m !== 'object' || Array.isArray(m) || !MOD_STATES.has(m.state)) return null
@@ -80,13 +80,12 @@ export function statusOf(raw, isProc = false) {
   return screenStatusOf(raw)
 }
 
-// 舊存檔的個人訊息是「節點／資料夾」或單獨節點名；設備已由頁籤表示，只留資料夾
 export const cleanPsm = (psm, node) => { const s = String(psm ?? ''); return s === node ? '' : s.replace(/^[^／]*／/, '') }
 
-// 個人訊息＝資料夾；Claude Code 外掛回報了說明（背景工作中／等你回答…，純中文、最多 80 字）就接在後面。舊後台沒有 detail 欄位＝只有資料夾
-export function psmOf(a) {
+export function psmOf(a, status = '') {
   const cwd = a?.cwd_label ? String(a.cwd_label) : ''
-  const d = typeof a?.detail === 'string' ? a.detail.replace(/\s+/g, ' ').trim().slice(0, 80) : ''
+  const said = typeof a?.detail === 'string' ? a.detail.replace(/\s+/g, ' ').trim().slice(0, 80) : ''
+  const d = said && said === STATUS_NOTE[status] && hasStateSource(a) ? '' : said
   return cwd && d ? `${cwd}・${d}` : cwd || d
 }
 
@@ -98,10 +97,9 @@ export const PROC_PLACE_RE = /（(前景|背景)）\s*$/
 export const isProcessEntry = f => String(f?.entryKind ?? '').trim().toLowerCase() === 'process' || String(f?.kind ?? '').trim().toLowerCase() === 'process'
 export const procDisplayName = name => String(name ?? '').replace(PROC_PLACE_RE, '').trim()
 
-// CLI 視窗的主控台視窗被隱藏（名單帶 hidden:true，橋只在確定時才帶）＝「背景運行」，接在資料夾後面；顯示中或沒有這個欄位不寫字。ACP 內建通道的字樣在啟動設定的 label 裡
 export const HIDDEN_NOTE = '背景運行'
-export function hiddenPsm(a) {
-  const base = [psmOf(a), piModelNote(a)].filter(Boolean).join('・')
+export function hiddenPsm(a, status = '') {
+  const base = [psmOf(a, status), piModelNote(a)].filter(Boolean).join('・')
   if (a?.hidden !== true) return base
   return base ? `${base}・${HIDDEN_NOTE}` : HIDDEN_NOTE
 }
@@ -115,13 +113,8 @@ export function piModelNote(a) {
   return PI_MODEL_RE.test(m) ? `Pi ${m}` : ''
 }
 
-// 一個視窗一列；名字＝視窗名，個人訊息＝資料夾（cwd_label，沒有就空）
-// 好友一律以「節點/夥伴代號」為鍵（lib/partner-id.mjs）；名字只拿來顯示。名單上沒有代號的條目沒辦法對話、也不能做需要代號的動作，
-// 不列成好友：呼叫端傳 skipped（陣列）就把這些條目（在線的）記進去，畫面據此提示「有幾位暫時沒有編號」；離線的另外記進 skippedOffline（只留記錄，畫面不提示）。
-// 本機程式掃描出來的條目（kind＝process，使用者自己在終端機開的）本來就沒有代號，以「節點/proc:程序編號」為鍵，只顯示。
-export function buildFriends(members, { selfNode, selfName } = {}, skipped = [], skippedOffline = []) {
+export function buildFriends(members, { selfNode, selfName, now = Date.now() } = {}, skipped = [], skippedOffline = []) {
   const out = []
-  // 同一個夥伴 ID 只留一筆（改名後後台的離線成員還掛著舊名）：先掃一遍記下「有在線的夥伴 ID」，離線的同夥伴不列
   const livePids = new Set()
   for (const m of Array.isArray(members) ? members : []) for (const a of Array.isArray(m?.agents) ? m.agents : []) if (a && a.online !== false && isPartnerId(a.partner_id)) livePids.add(a.partner_id)
   const pidDone = new Set()
@@ -148,22 +141,24 @@ export function buildFriends(members, { selfNode, selfName } = {}, skipped = [],
       if (pid && (isOff ? livePids.has(pid) : pidDone.has(pid))) continue
       if (pid && !isOff) pidDone.add(pid)
       seen.add(id)
-      // 認出來的夥伴（aw）由狀態字說明，psm 不重複寫 detail
-      const aw = !(isOff || a.online === false) && isAwaitingEntry(a) ? awaitingName(a.name) : ''   // 視窗開著、還沒進到對話的夥伴（#1635）：名單上是「僅顯示」條目，新版畫面認出來另外標示
+      const aw = !(isOff || a.online === false) && isAwaitingEntry(a) ? awaitingName(a.name) : ''
+      const live = isOff ? null : liveScreenOf(a, now)
+      const status = isOff ? 'offline' : aw ? AWAITING_STATUS : isProcessEntry(a) ? statusOf(a.status, true) : live.status
       out.push({
         id, node: m.id, device: typeof m.name === 'string' && m.name.trim() ? m.name.trim() : '', agent: a.name, nick: aw || (isProcessEntry(a) ? procDisplayName(a.name) || a.name : a.name),
-        psm: aw ? '' : hiddenPsm(a), contextPct: isOff || a.online === false ? null : pctOf(a.context_pct), contextUsed: isOff || a.online === false ? null : usageNum(a.context_used), contextLimit: isOff || a.online === false ? null : usageNum(a.context_limit),   // 上下文已用％（選填；離線或舊後台沒有＝null）
-        modLoaded: isOff || a.online === false || typeof a.mod_loaded !== 'boolean' ? null : a.mod_loaded,   // 這個視窗有沒有載入外掛（選填；離線或舊後台沒有＝null）
-        elevated: !(isOff || a.online === false) && a.elevated === true,   // 視窗是系統管理員身分開的、收發室轉不進去（選填；舊後台沒有＝false）
-        activeAt: activeAtOf(a.last_active_at),   // 後台的最後活動時間（選填；舊後台沒有＝null，活躍度退回只看本機往來）
-        deviceMod: modOf(m.claude_mod),   // 這台電腦的外掛狀態（選填；舊後台沒有＝null）
-        onRoster: true, engine: a.engine ?? null, ...(typeof a.model === 'string' && a.model.trim() ? { model: a.model.trim() } : {}), ...(a.receivable === false ? { receivable: false } : {}), entryKind: typeof a.kind === 'string' && a.kind ? a.kind : null, kind: typeof m.kind === 'string' && m.kind ? m.kind : null, status: off || a.online === false ? 'offline' : aw ? AWAITING_STATUS : statusOf(a.status, isProcessEntry(a)),
-        ...(isCloudAgentNode(m) ? { cloudNode: true } : {}),   // 雲端代理節點的夥伴（設備的「雲端」標示用，#2867）；一般夥伴沒有這個鍵
+        psm: aw ? '' : hiddenPsm(a, status), contextPct: isOff || a.online === false ? null : pctOf(a.context_pct), contextUsed: isOff || a.online === false ? null : usageNum(a.context_used), contextLimit: isOff || a.online === false ? null : usageNum(a.context_limit),
+        modLoaded: isOff || a.online === false || typeof a.mod_loaded !== 'boolean' ? null : a.mod_loaded,
+        elevated: !(isOff || a.online === false) && a.elevated === true,
+        activeAt: activeAtOf(a.last_active_at),
+        deviceMod: modOf(m.claude_mod),
+        onRoster: true, engine: a.engine ?? null, ...(typeof a.model === 'string' && a.model.trim() ? { model: a.model.trim() } : {}), ...(a.receivable === false ? { receivable: false } : {}), entryKind: typeof a.kind === 'string' && a.kind ? a.kind : null, kind: typeof m.kind === 'string' && m.kind ? m.kind : null, status,
+        ...(isCloudAgentNode(m) ? { cloudNode: true } : {}),
         ...(aw ? { awaiting: true, awaitName: aw } : {}),
-        needsInput: !isOff && RAW_STATUS[a.status]?.needsInput === true,
-        usage: usageOf(a.usage),   // 用量（選填；離線的夥伴也帶最後一份；舊後台沒有＝null）
-        archived: a.archived === true,   // 封存（記在帳號層；舊後台沒有這個鍵＝沒封存）。每次名單都明寫，才不會被記住的舊值蓋掉
-        ...(pid ? { partnerId: pid } : {}),   // 夥伴代號：好友的鍵、查往來記錄與交接檔資料夾、對電腦版命令認人都靠它，不顯示
+        needsInput: live?.needsInput === true,
+        ...(live && hasStateSource(a) ? { stateEntry: { partner_id: pid, state_source: a.state_source, detail: a.detail ?? null, progress_at: a.progress_at ?? null } } : {}),
+        usage: usageOf(a.usage),
+        archived: a.archived === true,
+        ...(pid ? { partnerId: pid } : {}),
       })
     }
   }
@@ -177,16 +172,12 @@ export function archivedKeysOf(members) {
   for (const m of Array.isArray(members) ? members : []) for (const k of Array.isArray(m?.archived_keys) ? m.archived_keys : []) if (isPartnerId(k)) out.add(k)
   return out
 }
-// 夥伴代號在集合裡就算已封存
 export const isKeyArchived = (keys, f) => Boolean(keys && keys.size && f?.partnerId && keys.has(f.partnerId))
 
-// 把「這次名單」和「記得的好友（有過對話）」合併：名單裡的 → 線上／忙碌；記得但不在名單 → 離線
-// archivedKeys：後台的封存鍵（archivedKeysOf）。封存旗標每次重算：名單自己帶的 archived，或任一種鍵命中；不沿用記住的舊值
-// listed：後台這次的名單有沒有列這一位（不存檔）。「已封存」只列後台有列的，各台的本機存檔不同也算出同一個數字（#2852）
 export function mergeFriends(known, live, archivedKeys = new Set()) {
   const map = new Map()
-  for (const k of known) map.set(k.id, { ...k, status: 'offline', archived: false, listed: false })
-  for (const l of live) map.set(l.id, { ...withoutCloudNode(map.get(l.id) ?? {}), ...l, listed: true })   // 雲端代理節點與否以這次名單為準，舊列的 cloudNode 不留
+  for (const { stateEntry, ...k } of known) map.set(k.id, { ...k, status: 'offline', archived: false, listed: false })
+  for (const l of live) map.set(l.id, { ...withoutCloudNode(map.get(l.id) ?? {}), ...l, listed: true })
   return [...map.values()].map(f => ({ ...f, archived: f.archived === true || isKeyArchived(archivedKeys, f), hue: hueOf(f.id), dp: initial(f.nick) }))
     .sort((a, b) => a.nick.localeCompare(b.nick, 'zh-Hant'))
 }
