@@ -34,6 +34,14 @@ for (const [name, patch, why] of BLOCKED) {
   test(`發佈會擋：${name}`, () => assert.match(publishProblems(doc(patch)).join('\n'), why))
 }
 
+test('整份太大就擋，並說現在多大；中文照位元組算，不是照字數', () => {
+  const many = n => doc({ news: Array.from({ length: n }, (_, i) => news({ key: `n${i}`, summary: '說'.repeat(160), points: Array(5).fill('點'.repeat(160)) })) })
+  assert.deepEqual(publishProblems(many(60)), [])
+  const big = many(120)
+  assert.ok(JSON.stringify(big).length < 256 * 1024, '照字數算還沒超過')
+  assert.match(publishProblems(big).join('\n'), /^整份 \d+ KB，超過 256 KB，要先下架一些$/)
+})
+
 test('不同天、或給不同平台的兩則廣告可以一起排', () => {
   assert.deepEqual(publishProblems(doc({ ads: [ad(), ad({ key: 'a2', start: '2027-01-01', end: '2027-01-05' })] })), [])
   assert.deepEqual(publishProblems(doc({ ads: [ad({ platforms: ['phone'] }), ad({ key: 'a2', platforms: ['web'] })] })), [])

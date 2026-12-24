@@ -1,5 +1,5 @@
 import { getLocal, setLocal } from '../settings/local-prefs.mjs'
-import { EXPLORE_MAX_BYTES, localDay, readExplore } from './explore-content.mjs'
+import { EXPLORE_MAX_BYTES, localDay, readExplore, textBytes } from './explore-content.mjs'
 
 export const EXPLORE_CACHE_KEY = 'asnExplore'
 export const EXPLORE_GAP_MS = 5 * 60_000
@@ -54,7 +54,7 @@ export function createExplore({ st, api, cache = exploreCache(), platform, sampl
       const got = await api.fetch(kept?.etag || null)
       if (got?.same === true && kept) show(kept)
       else {
-        if (typeof got?.text !== 'string' || got.text.length > EXPLORE_MAX_BYTES) throw new Error('回來的不是內容檔')
+        if (typeof got?.text !== 'string' || textBytes(got.text) > EXPLORE_MAX_BYTES) throw new Error('回來的不是內容檔')
         if (!show({ etag: typeof got.etag === 'string' ? got.etag : '', text: got.text })) throw new Error('內容檔的格式不對')
         cache.save(kept)
       }

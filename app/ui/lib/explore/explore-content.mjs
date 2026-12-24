@@ -87,10 +87,17 @@ const headProblems = doc => (!doc || typeof doc !== 'object' || Array.isArray(do
 
 const overlap = (a, b) => startAt(a) < endAt(b) && startAt(b) < endAt(a) && PLATFORMS.some(p => [a, b].every(x => !x.platforms || x.platforms.includes(p)))
 
+export const textBytes = s => new TextEncoder().encode(s).length
+
+function sizeProblems(doc) {
+  const size = textBytes(JSON.stringify(doc, null, 1))
+  return size > EXPLORE_MAX_BYTES ? [`整份 ${Math.ceil(size / 1024)} KB，超過 ${EXPLORE_MAX_BYTES / 1024} KB，要先下架一些`] : []
+}
+
 export function publishProblems(doc) {
   const head = headProblems(doc)
   if (head.length) return head
-  const out = [], cats = allCats(doc)
+  const out = sizeProblems(doc), cats = allCats(doc)
   for (const [field, name] of [['news_categories', 'news'], ['product_categories', 'products']]) {
     if (!Array.isArray(doc[field]) || doc[field].length !== cats[name].length) out.push(`${field} 有一項不對、重複，或超過 ${CATS_MAX} 項`)
   }
