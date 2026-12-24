@@ -10,8 +10,8 @@ import { plainMessage, isSttMissing } from '../notice/plain-errors.mjs'
 import { sttProgressText } from '../core/progress-events.mjs'
 import { subscribeTo } from '../core/subscribers.mjs'
 
-export function createVoiceUi({ invoke, hub = null, createMic, createAudio, reactive = x => x, log = () => {} }) {
-  const api = makeVoiceApi(invoke)   // 後端呼叫一律走 tauri.mjs 的具名出口；invoke 仍可注入（測試用）
+export function createVoiceUi({ invoke, hub = null, createMic, createAudio, reactive = x => x, log = () => {}, listens = true }) {
+  const api = makeVoiceApi(invoke)
   const state = reactive({
     tts: { key: '', phase: 'idle', error: '' },
     mic: { phase: 'idle' },
@@ -54,9 +54,8 @@ export function createVoiceUi({ invoke, hub = null, createMic, createAudio, reac
   return {
     state,
     player,
-    /** 念出（或停止）一則訊息 */
+    listens,
     speak: (key, text) => player.toggle(key, text),
-    /** 自動念（排隊） */
     speakAuto: (key, text) => player.enqueue(key, text),
     stopSpeaking: () => player.stop(),
 
