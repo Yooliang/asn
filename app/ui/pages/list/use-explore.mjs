@@ -3,6 +3,7 @@ import { ui } from './core-roster.mjs'
 import { applyChatTabClose, activateTab } from './chat-open.mjs'
 import { closeChatTab, openChatTab } from '../../lib/roster/ctabs.mjs'
 import { exploreApi, linkApi } from '../../lib/core/tauri.mjs'
+import { afterExplore } from '../../lib/explore/explore-beside.mjs'
 import { EXPLORE_TAB, exploreOn, explorePreview } from '../../lib/explore/explore-flag.mjs'
 import { createExplore, createExploreImages, exploreState } from '../../lib/explore/explore-store.mjs'
 import { EXPLORE_ALL, exploreCats } from '../../lib/explore/explore-view.mjs'
@@ -22,17 +23,20 @@ export function useExplore({ topShown, paneOnly, goTop, backToList, sheetNav }) 
   const showGoods = on => { goods.open = on; failText.value = '' }
   bindNarrowBoxBack('explore-goods', { state: goods, hide: () => showGoods(false) }, sheetNav)
   const beside = computed(() => paneOnly.value === '' && ui.mode === 'merged')
+  let before = ''
   const showBeside = () => {
     if (ui.active === EXPLORE_TAB) return
+    before = ui.active
     if (ui.tabs.includes(EXPLORE_TAB)) { activateTab(EXPLORE_TAB); return }
     applyChatTabClose(openChatTab(ui, EXPLORE_TAB, ui.pinnedChat))
   }
+  const leaveBeside = () => { if (ui.tabs.includes(EXPLORE_TAB)) applyChatTabClose(afterExplore(ui, before)) }
   const pick = key => { cat.value = key; showGoods(false); if (beside.value) showBeside() }
   const open = async url => {
     failText.value = ''
     try { await linkApi.openLink(url) } catch (e) { console.warn('[ASN]', `探索的連結打不開：${String(e?.message ?? e)}`); failText.value = t('explore.open_failed') }
   }
-  watch([() => topShown.value === 'explore', beside], ([shown, side]) => { if (!shown) { if (!side) showGoods(false); return } void store.open(); if (side) showBeside() }, { immediate: true })
+  watch([() => topShown.value === 'explore', beside], ([shown, side]) => { if (!shown) { showGoods(false); if (side) leaveBeside(); return } void store.open(); if (side) showBeside() }, { immediate: true })
   watch([paneOnly, () => ui.tabs.includes(EXPLORE_TAB)], ([only, has]) => {
     if (only === '' || !has) return
     const wasOn = ui.active === EXPLORE_TAB
