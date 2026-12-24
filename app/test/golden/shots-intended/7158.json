@@ -1,5 +1,5 @@
 {
-  "reason": "#7158 協作頁找人那一格加寬；窄版通知設定每一列之間加距離；窄版進階設定 Claude 頁的「換帳號」改成標題靠左、開關靠右，不再置中。",
+  "reason": "#7158 協作頁找人那一格加寬、補卡的卡種鈕縮成內容寬；窄版通知設定每一列之間加距離；窄版進階設定 Claude 頁的「換帳號」改成標題靠左、開關靠右，不再置中。",
   "scenarios": [
     "list-launch-install-fail-narrow",
     "list-launch-install-idle-line-narrow",

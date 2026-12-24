@@ -38,7 +38,7 @@ test('#7158 通知設定折成兩行時，列與列的距離比標題到自己�
 test('#7158 「換帳號」跟其他段同一種版面：窄版也是標題靠左、開關靠右，不包會被置中的卡片', async () => {
   const { AsnOtherAccountAuto } = await import('../../ui/parts/other-account-auto.mjs')
   assert.match(base, /\.m-card:first-child\{align-items:center\}/, '前提：第一張卡會置中')
-  const m = mountComponent(AsnOtherAccountAuto, { value: true })
+  const m = mountComponent(AsnOtherAccountAuto, { value: true, layout: 'stack' })
   try {
     assert.ok(m.find('.m-card') === null)
     assert.ok(m.find('section.asn-sec > h3.asn-sec-title.has-aside'), '標題列與範圍小字')
