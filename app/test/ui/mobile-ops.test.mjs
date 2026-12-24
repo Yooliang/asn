@@ -40,7 +40,6 @@ test('「⋯」選單：項目與可按條件完全來自 partner-ops.menuItems�
   const closed = menuItems(F('C', '小乙'), ctx)
   assert.equal(closed.find(i => i.key === 'info').ok, true, '詳情唯讀，不需開放')
   assert.ok(closed.filter(i => i.key !== 'info').every(i => !i.ok && /[一-鿿]/.test(i.reason)), '不能按的有中文原因')
-  // 每個項目都有下一步，且涵蓋所有動作
   assert.deepEqual(Object.keys(OP_STEP).sort(), [...OPS].sort())
   assert.equal(opStep('rename'), 'form'); assert.equal(opStep('model'), 'pick'); assert.equal(opStep('close'), 'confirm'); assert.equal(opStep('handover'), 'confirm')
   assert.equal(opStep('info'), 'run'); assert.equal(opStep('resume'), 'run'); assert.equal(opStep('x'), '')

@@ -54,7 +54,7 @@ export const buddyMenu = ref('')
 export const buddyMenuPos = reactive({ x: 0, y: 0 })
 export const buddyMenuFriend = ref(null)
 let buddyMenuOrigin = { x: 0, y: 0 }
-export const buddyMenuEl = ref(null)   // 主選單、二級選單都放在 overflow 容器外面（position:fixed），位置由 lib/roster/menu-place.mjs 算（翻轉、夾在視窗內）
+export const buddyMenuEl = ref(null)
 export const buddySubEl = ref(null)
 export const buddyModelBtn = ref(null)
 export const setBuddyModelBtn = el => { buddyModelBtn.value = el }

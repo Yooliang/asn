@@ -89,11 +89,9 @@ test('手機「⋯」選單：phoneOpsRows 只濾掉用不到的，不另外排�
 
 const keys = rows => rows.map(i => i.key)
 test('手機「⋯」實際項目：永遠用不到的不列，暫時不能用的反灰寫原因', () => {
-  // 在線 Claude：沒有喚醒、重開、移除；前兩項是切換模型、詳情
   const on = phoneOpsRows(manageItems(F(), OPS), F())
   assert.deepEqual(keys(on), ['model', 'info', 'rename', 'handover', 'close', 'archive'])
   assert.deepEqual(on.slice(0, 2).map(i => [i.label, i.ok]), [['切換模型', true], ['詳情', true]])
-  // 離線 Claude：喚醒（可按）、切換模型（反灰寫原因）排最前；改名等暫時不能用也反灰
   const offF = F({ status: 'offline' })
   const off = phoneOpsRows(manageItems(offF, OPS), offF)
   assert.deepEqual(off.slice(0, 2).map(i => [i.key, i.label, i.ok]), [['resume', '喚醒', true], ['model', '切換模型', false]])
@@ -108,10 +106,8 @@ test('手機「⋯」實際項目：永遠用不到的不列，暫時不能用�
   assert.deepEqual(keys(piRows), ['model', 'info', 'rename', 'handover', 'close', 'archive'])
   assert.equal(piRows.find(i => i.key === 'info').ok, false)
   assert.equal(keys(phoneOpsRows(manageItems(piOff, OPS), piOff))[0], 'resume')
-  // 雲端代理：沒有視窗可管理，只剩封存
   const cloud = F({ engine: 'grok-cloud', kind: 'grok' })
   assert.deepEqual(keys(phoneOpsRows(manageItems(cloud, OPS), cloud)), ['archive'])
-  // 沒給 friend：只拿掉前台／後台
   assert.equal(phoneOpApplies('restart', null), true); assert.equal(phoneOpApplies('console', null), false)
 })
 
