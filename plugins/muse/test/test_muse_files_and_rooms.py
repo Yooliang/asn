@@ -58,7 +58,7 @@ class Base(unittest.TestCase):
 
 class RoomMentionTest(Base):
     def test_mention_can_be_read_claimed_and_done_whatever_the_partner_is_called(self):
-        for name in ("Muse A", "甲/乙", "..", "家\u200d人", "長" * 60, "a\\b"):
+        for name in ("Muse A", "甲/乙", "..", "家\u200d人", "長" * 60, "😀" * 60, "a\\b"):
             with self.subTest(name=name):
                 self.setUp()
                 rid = f"room:g4bbaa69b0789:9:t1-65902f51~{name}"
