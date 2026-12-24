@@ -61,7 +61,7 @@ pub(crate) async fn hear(mut rings: broadcast::Receiver<Ring>, url: String, topi
 
 #[derive(Clone)]
 pub(crate) struct Sinks {
-    pub(crate) ring: Arc<dyn Fn(Ring) + Send + Sync>,
+    pub(crate) ring: Arc<dyn Fn(Ring, &Value) + Send + Sync>,
     pub(crate) log: Arc<dyn Fn(&str) + Send + Sync>,
 }
 
@@ -190,9 +190,9 @@ where
             if is(&action, "send") {
                 ws.send(Message::text(action["frame"].to_string())).await.map_err(|e| Fall::soon(e.to_string()))?;
             } else if is(&action, "deliver") || is(&action, "bell") {
-                (self.sinks.ring)(Ring::Bell(bell_kind(&json!({ "kind": frame["kind"] }))));
+                (self.sinks.ring)(Ring::Bell(bell_kind(&json!({ "kind": frame["kind"] }))), frame);
             } else if is(&action, "resync") {
-                (self.sinks.ring)(Ring::Joined);
+                (self.sinks.ring)(Ring::Joined, &Value::Null);
                 self.feed(json!({"t": "resynced", "cursor": frame["seq"]}));
             } else if is(&action, "close") {
                 ws.close(None).await.ok();
@@ -207,7 +207,7 @@ where
         if let Err(fall) = self.act(opened, &Value::Null, &mut ws).await {
             return fall;
         }
-        (self.sinks.ring)(Ring::Joined);
+        (self.sinks.ring)(Ring::Joined, &Value::Null);
         let mut renew_at = tokio::time::Instant::now() + renew_delay(self.pace.life, (self.pace.jitter)());
         let mut renew_fails = 0u32;
         let mut fetching: Option<Pin<Box<Fut>>> = None;
@@ -323,12 +323,16 @@ pub(crate) fn start(relay: Arc<crate::relay::Relay>, data_dir: &Path) -> Option<
 }
 
 pub(crate) fn start_with(relay: Arc<crate::relay::Relay>, data_dir: &Path, pace: Pace) -> Option<crate::rt::JoinHandle<()>> {
+    let (ring_to, log_to) = (relay.clone(), relay.clone());
+    let sinks = Sinks { ring: Arc::new(move |r, _| ring_to.link.ring(r)), log: Arc::new(move |l| log_to.log_line(l)) };
+    start_to(relay, data_dir, pace, sinks)
+}
+
+pub(crate) fn start_to(relay: Arc<crate::relay::Relay>, data_dir: &Path, pace: Pace, sinks: Sinks) -> Option<crate::rt::JoinHandle<()>> {
     if !crate::settings::peek_in::<crate::settings::NamesDoc>(data_dir).value.link_enabled {
         return None;
     }
     let url = link_url(relay.base())?;
-    let (ring_to, log_to) = (relay.clone(), relay.clone());
-    let sinks = Sinks { ring: Arc::new(move |r| ring_to.link.ring(r)), log: Arc::new(move |l| log_to.log_line(l)) };
     let fetch = move || {
         let r = relay.clone();
         async move { r.api_with("link_token", Some(json!({})), Duration::from_secs(15)).await }
