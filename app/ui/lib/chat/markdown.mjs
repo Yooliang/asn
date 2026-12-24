@@ -386,7 +386,7 @@ export function handleLinkClick(ev, open) {
   if (!a) return false
   ev.preventDefault?.()
   const url = a.getAttribute('href') || ''
-  if (/^https?:\/\//i.test(url) || /^mailto:/i.test(url)) { try { open(url) } catch {} }
+  if (/^https?:\/\//i.test(url) || /^mailto:/i.test(url)) { try { open(url) } catch { console.warn('[ASN]', 'open link failed') } }
   return true
 }
 
