@@ -225,7 +225,7 @@ auth.users（人）  1 ──< N  relay.nodes（設備／代理）   以 nodes.o
 
 網頁版的後台動作照「預設拒絕、放行清單」一張一張開。每個動作先定級，再決定網頁能不能做。擁有者 2026-12-21 定丁版：網頁像 Claude 的網頁一樣能直接下令，不經手機允許；A、B、C 級登入就能做，D 級與待定不放行（#4391、#4397）。
 
-級別照**動作名**定，一個動作一個級別，不分讀寫、不分是誰打的。完整的對照以程式 `supabase/functions/_shared/web_session.ts` 的 `WEB_ACTION_LEVELS` 為準；下面兩張表是說明，改級別時三處一起改。
+級別照**動作名**定，一個動作一個級別，不分讀寫、不分是誰打的。完整的對照以程式 `supabase/functions/_shared/web_session.ts` 的 `WEB_ACTION_LEVELS` 為準；下面三張表是說明，改級別時程式與表一起改。
 
 分級原則（依據 #1751 附錄 A 與定案 5～8）：
 
@@ -263,7 +263,7 @@ auth.users（人）  1 ──< N  relay.nodes（設備／代理）   以 nodes.o
 
 - A 級：從禁止清單搬到放行清單就好，不用改守門。哪張子單放行哪些，見下表。
 - B、C 級：丁版直接放行，跟 A 級一樣搬進放行清單；新增的 B、C 級動作也要放進放行清單，守門會檢查。
-- 擁有者的答案出來要改級別時，改 `WEB_ACTION_LEVELS`、守門「關鍵動作」那支測試裡的預期值，再改本節兩張表。
+- 擁有者的答案出來要改級別時，改 `WEB_ACTION_LEVELS`、守門「關鍵動作」那支測試裡的預期值，再改本節的表。
 
 | 動作 | 級 | 哪張子單放行 |
 |---|---|---|
@@ -283,16 +283,10 @@ auth.users（人）  1 ──< N  relay.nodes（設備／代理）   以 nodes.o
 | `group_note_list`（成員與設定讀每位真人對自己 AI 還剩幾張，#6060） | A | #6737 只讀自己 AI 的張數；成員鍵是成員清單那把（#5999），不回帳號編號；身分備註與級別只回給邀請人（#6226）。#4392 當時回對方帳號編號才先擋 |
 | `resume`（斷線補漏一次取回：一次 `inbox` 加各群組的 `room_read`，#6215） | A | #6215 跟 `inbox`、`room_read` 同一級：只讀自己節點的信與自己是成員的群組，看得到的範圍與這兩個動作相同 |
 | `group_member_remove`、`group_member_update`（#4403 新增的動作） | 待定 | 第一版網頁不提供，明列進禁止清單 |
-| 訪客動作（換證、`guest_*`，#4386、#4399 新增） | D | 訪客走自己的路線，網頁路線永不提供 |
 | 待定與 D 級全部 | 待定、D | 不放行 |
 
-目前擁有者還沒確認、先照母單建議定的級別：
+目前擁有者還沒確認、先照母單建議定的級別。其餘動作的級別以程式為準、跟上面兩張表一致，A、B、C 照本節開頭擁有者 2026-12-21 定的丁版直接放行；`account_settings` 的寫入欄位與 `group_member_remove`、`group_member_update` 也還待定，見上面。
 
 | 動作 | 目前級別 | 等 #4373 第 7.2 節 |
 |---|---|---|
-| `device_code_approve` | B | 第 5 項 |
-| `term_req_*`、`launch*`、`acct_switch*`、`group_confirm_decide` | B | 第 6 項 |
-| `group_invite_create` | C | 第 7 項 |
-| `account_chat_pins`、`account_device_prefs` | A | 第 9 項 |
 | `set_name`、`window_rename`、`set_avatar`、`device_rename` | 待定 | 第 9 項 |
-| 群組動作（`group_ai_add`、`group_allow_others`、`group_card_grant`、`group_card_default_set`、`group_card_submit` 為 B，其餘 A） | B、A | 第 26 項 |
