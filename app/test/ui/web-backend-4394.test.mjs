@@ -67,6 +67,7 @@ const ROWS = [
   ['relay_group', { action: 'group_create', body: { name: 'x', ai: [] } }, 'group_create', 'POST'],
   ['tts_speak', { text: '你好' }, 'tts', 'POST'],
   ['relay_attachment_fetch', { id: UUID1 }, 'attach_url', 'GET'],
+  ['explore_count', { items: [{ key: 'n1', seen: 1, hit: 0 }] }, 'explore_count', 'POST'],
 ]
 
 test('#4394 指令對照表：每個「對到後台」的指令打對動作名與方法，一律帶登入與瀏覽器代號、不帶節點金鑰', async () => {
