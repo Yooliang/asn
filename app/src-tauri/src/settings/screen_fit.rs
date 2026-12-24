@@ -48,7 +48,7 @@ mod tests {
 
     #[test]
     fn 切換視窗模式與開設定視窗_都經過這一步() {
-        let wins = include_str!("../shell/wins.rs");
+        let wins = include_str!("../shell/wins.rs").replace("\r\n", "\n");
         let layout = wins.split("pub fn main_layout(").nth(1).unwrap().split("\n}\n").next().unwrap();
         assert!(layout.contains("fit_screen::place_on_screen(&win, (w, h), recenter);") && !layout.contains(".center()") && !layout.contains(".set_size("));
         let panel = wins.split("pub async fn open_panel(").nth(1).unwrap().split("\n}\n").next().unwrap();
