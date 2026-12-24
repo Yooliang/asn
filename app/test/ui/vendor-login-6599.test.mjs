@@ -294,4 +294,25 @@ test('#6599 替別台開：Claude 沒登入時寫到那台去登入，沒有會�
   } finally { v.done(); await closeAll() }
 })
 
+test('#6599 開登入視窗還沒回來時再按一次，不會開第二個', async () => {
+  let release
+  const r = rig({ open: tool => { r.log.opened.push(tool); return new Promise(ok => { release = ok }) } })
+  void r.flow.start(CODEX, { node: 'self', local: true, device: '測試機' })
+  await settle()
+  const first = r.flow.openWindow()
+  void r.flow.openWindow()
+  assert.equal(r.log.opened.length, 1)
+  release()
+  await first
+})
+
+test('#6599 經 pi 的廠牌每次檢查都向 pi 重問，不拿一分鐘內的舊答案', async () => {
+  Object.assign(dlg.piInfo, { models: [], providers: {}, at: Date.now(), done: true })
+  calls.length = 0
+  void dlg.vendorLogin.start({ id: 'deepseek', label: 'DeepSeek', viaPiOnly: true }, { node: 'self', local: true })
+  await settle()
+  dlg.vendorLogin.back()
+  assert.ok(calls.some(c => c[0] === 'pi_models'))
+})
+
 test.after(() => stopWatch())

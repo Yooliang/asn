@@ -79,12 +79,12 @@ test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m
   assert.deepEqual(fsDefinitions('.a{content:"@property --fs-3{syntax:*}"}'), [])
 })
 
-test('#2105 choice-card 字級：宣告數恰釘（字級 2 條、間距 5 條）、字級值恰為實測 12px／11px、寫死 px 恰兩處、等值寫死恰 12px 一處、token 用處恰 0、間距寫死恰四處，新增寫死／間接引用都要更新守門', () => {
+test('#2105 choice-card 字級：宣告數恰釘（字級 2 條、間距 6 條）、字級值恰為實測 12px／11px、寫死 px 恰兩處、等值寫死恰 12px 一處、token 用處恰 0、間距寫死恰四處，新增寫死／間接引用都要更新守門', () => {
   const css = read('ui/parts/choice-card.css')
   const found = scanFont(css)
-  assert.equal(found.decls.length, 7, `choice-card.css 字級／間距宣告應恰 7 條，掃到 ${found.decls.length} 條`)
+  assert.equal(found.decls.length, 8, `choice-card.css 字級／間距宣告應恰 8 條，掃到 ${found.decls.length} 條`)
   assert.equal(found.font.length, 2, `choice-card.css 應恰有 2 條 font-size／font 宣告，掃到 ${found.font.length} 條`)
-  assert.equal(found.spacing.length, 5, `choice-card.css 應恰有 5 條間距宣告，掃到 ${found.spacing.length} 條`)
+  assert.equal(found.spacing.length, 6, `choice-card.css 應恰有 6 條間距宣告，掃到 ${found.spacing.length} 條`)
   assert.deepEqual(found.font.map(d => d.value), ['12px', '11px'], 'choice-card 字級值恰釘實測 12px／11px，改值或新增都要更新守門')
   assert.deepEqual(found.px.map(d => d.px), ['12px', '11px'], '字級寫死 px 恰兩處，新增寫死要改 var(--fs-1)～var(--fs-4)（畫面規範第五節）')
   assert.deepEqual(found.exact.map(d => d.px), ['12px'], '等於字級 token 值的寫死恰 12px 一處')

@@ -1,5 +1,5 @@
 {
-  "reason": "#6581、#6599 開新夥伴第 2 頁：尚未登入的廠牌反灰、不能選，那一列最後面多一顆箭頭按鈕；按下去在同一個對話框換成登入引導。冒煙情境裡 Codex 是尚未登入，所以第 2 頁那六張會變；list-launch-login 六張是新增的引導畫面。",
+  "reason": "#6581、#6599 開新夥伴第 2 頁：尚未登入的廠牌反灰、不能選，那一列最後面多一顆箭頭按鈕；按下去在同一個對話框換成登入引導。冒煙情境裡 Codex 是尚未登入，所以第 2 頁那六張會變；list-launch-login 六張是新增的引導畫面。list-launch-models 那些同一頁也看得到這顆箭頭；其中四張要選 Codex，假資料改成已登入，所以那列變成「終端畫面」。",
   "scenarios": [
     "list-launch-dlg2",
     "list-launch-dlg2-modern",
@@ -12,6 +12,25 @@
     "list-launch-login-line",
     "list-launch-login-narrow",
     "list-launch-login-modern-narrow",
-    "list-launch-login-line-narrow"
+    "list-launch-login-line-narrow",
+    "list-launch-models-ready",
+    "list-launch-models-unavailable",
+    "list-launch-models-pending",
+    "list-launch-models-none",
+    "list-launch-models-ready-modern",
+    "list-launch-models-unavailable-modern",
+    "list-launch-models-pending-modern",
+    "list-launch-models-none-modern",
+    "list-launch-models-stale",
+    "list-launch-models-claude",
+    "list-launch-models-codex",
+    "list-launch-models-codex-closed",
+    "list-launch-models-codex-closed-modern",
+    "list-launch-models-codex-closed-line",
+    "list-launch-models-pi",
+    "list-launch-models-ready-closed",
+    "list-launch-models-stale-closed",
+    "list-launch-models-claude-closed",
+    "list-launch-models-pi-closed"
   ]
 }
