@@ -2,6 +2,7 @@ import { isValidModelId } from '../launch/model-id.mjs'
 import { STUCK_SCREENS } from '../launch/stuck-screens.mjs'
 import { plainMessage } from '../notice/plain-errors.mjs'
 import { LAUNCH_GIVE_UP_MS } from '../mobile/mobile-launch.mjs'
+import { sameAsCurrentName } from '../partner-id.mjs'
 
 export const BACKGROUND_LAUNCH_TIMEOUT_MS = 30_000
 export const FIRST_MESSAGE_POLL_MS = 1000
@@ -62,6 +63,20 @@ export async function waitForNewPartner(find, { now = Date.now, sleep = ms => ne
     target = find()
   }
   return target ?? null
+}
+
+export function createFirstMessages({ wait = waitForNewPartner } = {}) {
+  let waiting = []
+  return async ({ name, text, find, deliver }) => {
+    for (const w of waiting) if (sameAsCurrentName({ agent: w.agent }, name)) w.replaced = true
+    waiting = waiting.filter(w => !w.replaced)
+    if (!text) return null
+    const mine = { agent: name, replaced: false }
+    waiting.push(mine)
+    const target = await wait(() => (mine.replaced ? mine : find()))
+    waiting = waiting.filter(w => w !== mine)
+    return mine.replaced ? null : deliver(target)
+  }
 }
 
 export async function sendFirstMessageOrNotice({ target, name, text, send, show }) {

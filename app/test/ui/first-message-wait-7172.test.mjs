@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { FIRST_MESSAGE_POLL_MS, sendFirstMessageOrNotice, waitForNewPartner } from '../../ui/lib/partner/partner-launch-notify.mjs'
+import { FIRST_MESSAGE_POLL_MS, createFirstMessages, sendFirstMessageOrNotice, waitForNewPartner } from '../../ui/lib/partner/partner-launch-notify.mjs'
 import { LAUNCH_GIVE_UP_MS } from '../../ui/lib/mobile/mobile-launch.mjs'
 import { resolveNewTyped } from '../../ui/lib/partner-id.mjs'
 
@@ -37,4 +37,40 @@ test('#7172 一直沒上線：等到開窗放棄的時間才提示一次，不�
 test('#7172 名單上有同名的舊夥伴：等新的那位，不送給舊的', async () => {
   const r = await launch({ onlineAt: 15_000, roster: [OLD] })
   assert.deepEqual(r.sent.map(s => s[0]), [NEW.id])
+})
+
+async function reopen({ again, name = '小幫手', onlineAt = 131_000 }) {
+  let t = 0
+  const sent = [], shown = [], sleepers = []
+  const online = () => (t >= onlineAt ? [NEW, { ...NEW, id: 'W/p_0123456789abcdef0003', partnerId: 'p_0123456789abcdef0003', agent: '第二位', nick: '第二位' }] : [])
+  const wait = find => waitForNewPartner(find, { now: () => t, sleep: ms => new Promise(r => sleepers.push([t + ms, r])) })
+  const sendWhenOnline = createFirstMessages({ wait })
+  const start = (who, text) => sendWhenOnline({
+    name: who, text, find: () => resolveNewTyped(online(), 'W', who, []),
+    deliver: target => sendFirstMessageOrNotice({ target, name: who, text, send: async (id, body) => { sent.push(body); return { ok: true } }, show: n => shown.push(n.body) }),
+  })
+  const until = async end => {
+    for (; t <= end; t += FIRST_MESSAGE_POLL_MS) {
+      for (const [at, wake] of sleepers.splice(0)) { if (at <= t) wake(); else sleepers.push([at, wake]) }
+      await new Promise(r => setImmediate(r))
+    }
+  }
+  const all = [start('小幫手', '甲')]
+  await until(125_000)
+  if (again !== undefined) all.push(start(name, again))
+  await until(125_000 + LAUNCH_GIVE_UP_MS + FIRST_MESSAGE_POLL_MS)
+  await Promise.all(all)
+  return { sent, shown }
+}
+
+test('#7172 還沒上線就用同名再開一次：只送最後一次填的，前一次的作廢；留空就不送', async () => {
+  assert.deepEqual(await reopen({ again: '甲' }), { sent: ['甲'], shown: [] })
+  assert.deepEqual(await reopen({ again: '乙' }), { sent: ['乙'], shown: [] })
+  assert.deepEqual(await reopen({ again: '' }), { sent: [], shown: [] })
+  assert.deepEqual(await reopen({ again: '乙', name: ' 小幫手 ' }), { sent: ['乙'], shown: [] }, '前後有空白也是同一個名字')
+})
+
+test('#7172 開的是另一個名字，或沒有再開：各送各的', async () => {
+  assert.deepEqual(await reopen({}), { sent: ['甲'], shown: [] })
+  assert.deepEqual((await reopen({ again: '乙', name: '第二位' })).sent.sort(), ['乙', '甲'])
 })
