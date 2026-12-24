@@ -150,7 +150,7 @@ impl Core {
 
     async fn answer_told_only(&mut self, from: &str, id: &str, text: &str, expects: Option<bool>) {
         let quiet = self.cfg.respond.as_deref() == Some(from) || self.is_engine_window(from);
-        let Some(o) = self.told_only.get(id).cloned().flatten().filter(|_| !quiet) else {
+        let Some(o) = self.told_only.get(id).and_then(|(_, o)| o.clone()).filter(|_| !quiet) else {
             self.log.line(&format!("reply from {from} id={id} dropped: nobody asked for this answer"));
             return;
         };
@@ -205,7 +205,7 @@ impl Core {
         let cands: Vec<usize> = (0..self.pending.len()).filter(|&i| theirs(&self.pending[i]) && self.pending[i].state != State::Forwarding).collect();
         let active: Vec<usize> = cands.iter().copied().filter(|&i| self.pending[i].state != State::Notified).collect();
         let by_id = mail_id.as_ref().and_then(|m| cands.iter().copied().find(|&i| &self.pending[i].id == m));
-        if let Some(id) = mail_id.as_deref().filter(|id| by_id.is_none() && (self.told_only.contains_key(*id) || self.notice_ids.contains_key(*id))) {
+        if let Some(id) = mail_id.as_deref().filter(|id| by_id.is_none() && (self.told_only.get(*id).is_some_and(|(to, _)| replier.is_none() || *to == replier) || self.notice_ids.contains_key(*id))) {
             self.answer_told_only(from, id, &text, expects).await;
             return;
         }
@@ -243,7 +243,6 @@ impl Core {
                 self.respond_done(&o.id);
                 return;
             }
-            // 節點本身是成員時以節點發言；視窗是成員時以「節點~視窗」發言
             let posted = self.post_room_why(&r, &text).await;
             let ok = posted.is_ok();
             match &posted {

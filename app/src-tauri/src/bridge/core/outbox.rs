@@ -340,8 +340,6 @@ fn attach_gone(e: &str) -> bool {
 }
 
 impl Core {
-    /// 回信的 client_id（#2212）。原信還沒 ack（寄回成功才 ack）的，程序中途被結束會重投、重答：由「原信、回信夥伴、第幾段」導出，
-    /// 重答時後台認得是同一封（以第一次為準）。原信已經 ack 的不會重投，之後的每一則都是新的回信，照舊現產
     fn reply_client_id(&mut self, from: &str, mail: &str) -> String {
         let who = self.partner_seen(from);
         let redo = self.idx(mail).is_some_and(|i| self.pending[i].redo.is_some());

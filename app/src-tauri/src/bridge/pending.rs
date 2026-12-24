@@ -151,11 +151,12 @@ pub struct Loaded {
     pub held_auth: Vec<String>,
     /// ack 失敗、等著補的信
     pub ack_retry: Vec<String>,
+    pub told: Vec<(String, Option<PartnerId>, Option<(String, String)>)>,
 }
 
 /// 讀檔＋清過期
 pub fn load_state(file: &Path, now: u64, keep_ms: u64) -> Loaded {
-    let mut out = Loaded { pending: vec![], last: Default::default(), dropped: 0, error: None, quota_until: 0, quota_auth: false, held_auth: vec![], ack_retry: vec![] };
+    let mut out = Loaded { pending: vec![], last: Default::default(), dropped: 0, error: None, quota_until: 0, quota_auth: false, held_auth: vec![], ack_retry: vec![], told: vec![] };
     let raw = match std::fs::read_to_string(file) {
         Ok(r) => r,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return out,
@@ -178,6 +179,10 @@ pub fn load_state(file: &Path, now: u64, keep_ms: u64) -> Loaded {
     out.quota_until = data.get("quotaUntil").and_then(num).unwrap_or(0);
     out.quota_auth = data.get("quotaAuth").and_then(Value::as_bool).unwrap_or(false);
     out.ack_retry = data.get("ackRetry").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(String::from).take(500).collect()).unwrap_or_default();
+    out.told = data.get("toldOnly").and_then(Value::as_object).map(|o| o.iter().take(200).map(|(id, v)| {
+        let s = |k: &str| v.get(k).and_then(Value::as_str);
+        (id.clone(), s("to").and_then(|t| t.parse().ok()), s("from_node").map(|n| (n.to_string(), s("from_agent").unwrap_or("").to_string())))
+    }).collect()).unwrap_or_default();
     out.held_auth = data.get("heldAuth").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(String::from).take(500).collect()).unwrap_or_default();
     for r in data.get("pending").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]) {
         match from_record(r) {
