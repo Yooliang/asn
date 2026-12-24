@@ -55,7 +55,7 @@
 訊息：
 
 ```json
-{"v":1,"k":"msg","seq":12,"at_ms":1797735845123,"msg":{"at":"…","from":"u:…","from_name":"小良","from_kind":"human","trust":"owner","body":"…","expects_reply":true,"legacy_id":"…","attachments":[{"id":"…","name":"圖.png"}]},"per":{"p:…":{"for_me":true,"wake":{"rank":1,"total":2}}}}
+{"v":1,"k":"msg","seq":12,"at_ms":1797735845123,"msg":{"at":"…","from":"u:…","from_name":"王小明","from_kind":"human","trust":"owner","body":"…","expects_reply":true,"legacy_id":"…","attachments":[{"id":"…","name":"圖.png"}]},"per":{"p:…":{"for_me":true,"wake":{"rank":1,"total":2}}}}
 ```
 
 佔位（後台這幾號沒有訊息，或比最早看得到的那則還早）：
