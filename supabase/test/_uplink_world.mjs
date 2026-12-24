@@ -40,7 +40,7 @@ export async function both(t, action, reqOf, before, reuse = null) {
     const req = reqOf(w)
     const start = await snapshot(w.db)
     const r = linked ? await link.send(conn, action, req) : await w.call(action, req)
-    out.push({ ...seen(w, r), tables: changedTables(start, await snapshot(w.db)).filter((name) => name !== USED) })
+    out.push({ ...seen(w, r), tables: changedTables(start, await snapshot(w.db)).filter((table) => table !== USED) })
   }
   return out
 }

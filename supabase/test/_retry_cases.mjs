@@ -29,7 +29,7 @@ export const EVIDENCE = {
   launchers: { kind: READ, req: () => post(phone), has: b => JSON.stringify(b).includes(PC) },
   report_get: { kind: READ, req: () => post(pc, { kind: 'echo', nodes: [PC] }), has: b => b.reports.length === 1 },
   usage_list: { kind: READ, req: () => post(pc), has: b => JSON.stringify(b).includes('tasks_ok') },
-  acct_roster: { kind: READ, req: () => post(phone), has: b => JSON.stringify(b).includes('a@x.y') },
+  acct_roster: { kind: READ, req: () => post(phone), has: b => JSON.stringify(b).includes('a@x.y'), second: (b, a) => assert.deepEqual(withoutNow(b), withoutNow(a)) },
   acct_switch_status: { kind: WRITE, req: () => post(phone, { ids: [id(4)] }), has: b => b.switches[0].status === 'failed', writes: ['relay.account_switches'] },
   term_req_list: { kind: WRITE, req: () => post(phone), has: b => b.requests.length === 1, writes: ['relay.term_requests'] },
   perm_req_list: { kind: WRITE, req: () => post(phone), has: b => b.requests.length === 1, writes: ['relay.perm_requests'] },
@@ -49,6 +49,7 @@ export const EVIDENCE = {
   room_post: { kind: WRITE, req: w => post(guest, { room: w.room, body: '@p01 只說一次', client_id: id(21) }), has: b => b.mentions.length === 1, writes: ['relay.room_messages', 'relay.room_wakes'] },
   partner_claim: { kind: WRITE, req: () => post(pc, { claim_key: 'ab'.repeat(16) }), has: b => b.existing === false, writes: ['relay.partners', 'relay.partner_claims'], second: (b, a) => assert.deepEqual(b, { ...a, existing: true }) },
 }
+const withoutNow = ({ now, ...b }) => b
 const withoutSeen = b => b.members.map(({ last_seen_at, ...m }) => m)
 const withoutReceipts = ({ wakes, reads, messages, ...b }) => ({ ...b, messages: messages.map(({ wake_info, read_count, ...m }) => m) })
 const withoutClock = b => ({ requests: b.requests.map(({ seconds_left, ...r }) => r) })
