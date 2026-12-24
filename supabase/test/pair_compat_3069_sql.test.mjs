@@ -5,7 +5,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import { destructiveParts } from '../../release/migration_risk.mjs'
 import { SNAPSHOT_SQL, readMigration, runnable } from '../tools/schema-lib.mjs'
-import { bare, compatWorlds, fnOf, lastBody, PC_WIN, PHONE_WIN, rowIds } from './_dm_world.mjs'
+import { bare, compatWorlds, fnOf, lastBody, PC_WIN, PHONE_WIN, rowIds, tick } from './_dm_world.mjs'
 import { one, all, U1, U2, T1, PHN, PC, W1, W2, WEB, CLD, Q2, QW, P1, P2, ME, AI1, AI2 } from './_dm_fixture.mjs'
 
 closeAtEnd()
@@ -16,7 +16,7 @@ const uuid = () => crypto.randomUUID()
 
 const id = r => { assert.equal(r.status, 200, JSON.stringify(r)); return r.body.id }
 const bodies = list => list.map(m => m.body)
-const nap = db => db.exec('select pg_sleep(0.002)')
+const alias = w => one(w.db, `select public.asn_person_alias('${U1}')`)
 const LETTER_KEYS = ['about_partner_id', 'body', 'created_at', 'expects_reply', 'fanout_id', 'from_agent', 'from_node', 'from_owner', 'from_partner_id', 'id', 'kind',
   'reply_to', 'sender_device', 'sender_display', 'sender_engine', 'to_agent', 'to_node', 'to_partner_id', 'trust', 'voice']
 
@@ -88,7 +88,7 @@ test('#3069 夥伴回給本人：手機、電腦、網頁各拿一次、各自�
 
 test('#3069 亂序確認：先確認後面的，前面的照樣還在；同一批夾到別人的信不會被一起確認', { skip }, async () => {
   const w = await world()
-  for (const n of [1, 2, 3, 4, 5]) { id(await w.phone.send(W1, 'p01', `第 ${n} 封`)); await nap(w.db) }
+  for (const n of [1, 2, 3, 4, 5]) id(await w.phone.send(W1, 'p01', `第 ${n} 封`))
   const other = id(await w.phone.send(W2, 'p02', '給別人'))
   const list = await w.ai1.recv()
   assert.deepEqual(bodies(list), ['第 1 封', '第 2 封', '第 3 封', '第 4 封', '第 5 封'])
@@ -140,12 +140,10 @@ test('#3069 切換開關當下：拿了還沒確認的、還沒拿的舊信都�
   const w = await world({ on: false })
   const taken = id(await w.phone.send(W1, 'p01', '關著時已拿'))
   assert.deepEqual(bodies(await w.w1.pull()), ['關著時已拿'])
-  await nap(w.db)
   id(await w.phone.send(W1, 'p01', '關著時還沒拿'))
   const key = uuid()
   const first = id(await w.phone.send(W1, 'p01', '重送的', { client_id: key }))
   await w.turn(true)
-  await nap(w.db)
   assert.deepEqual((await w.phone.send(W1, 'p01', '重送的', { client_id: key })).body, { id: first })
   const key2 = uuid()
   const fresh = id(await w.phone.send(W1, 'p01', '開著時寄', { client_id: key2 }))
@@ -253,7 +251,8 @@ test('#3069 一次最多五十封、舊的先給；處理完再拿下一批，�
   await w.turn(true)
   await w.ai2.send(W1, 'p01', '第 0 封')
   const [{ room_id: target }] = await w.letters()
-  for (let i = 1; i <= 59; i++) await w.db.query(`select relay.pair_put($1, '${AI2}', '${W2}', 'p02', false, $2, null, null, null, null, false, null, false)`, [target, `第 ${i} 封`])
+  await w.tail({ room: target, from: AI2, node: W2, label: 'p02', count: 59 })
+  assert.equal(await one(w.db, 'select count(distinct at)::int from relay.room_messages'), 60, '每封時間都不同，順序才固定')
   const a = await w.w1.pull()
   assert.deepEqual([a.length, a[0].body, a[49].body], [50, '最舊的舊信', '第 48 封'])
   await w.w1.ack(a.map(m => m.id))
@@ -275,7 +274,7 @@ test('#3069 斷線補漏：舊信與對話裡的信同一個游標接著拿，�
   assert.deepEqual([bodies(next.mail), next.rooms, next.has_more], [['舊二', '新一', '新二'], [], false])
   assert.deepEqual([(await resume(next.cursor)).mail, (await w.stored())], [[], 2])
   const target = await one(w.db, `select room_id from relay.room_messages where body = '新一'`)
-  for (let i = 1; i <= 55; i++) await w.db.query(`select relay.pair_put($1, '${AI1}', '${W1}', 'p01', false, $2, null, null, null, null, false, null, false)`, [target, `第 ${i} 封`])
+  await w.tail({ room: target, from: AI1, node: W1, label: 'p01', count: 55 })
   const a = await resume(next.cursor), b = await resume(a.cursor)
   assert.deepEqual([a.mail.length, a.has_more, a.mail[0].body], [50, true, '第 1 封'])
   assert.deepEqual([bodies(b.mail), b.has_more], [['第 51 封', '第 52 封', '第 53 封', '第 54 封', '第 55 封'], false])
@@ -383,7 +382,7 @@ test('#3069 權限：別台設備、別的帳號拿不到、確認不了、查�
 async function legacyDay(w) {
   const { db, rpc, e } = w
   const out = []
-  const put = async (label, p) => { out.push([label, await p, e.takeBells()]); await nap(db) }
+  const put = async (label, p) => { out.push([label, await p, e.takeBells()]); await tick(db) }
   const alias = await one(db, `select public.asn_person_alias('${U1}')`)
   const file = uuid(), lost = uuid(), key = uuid()
   await db.query(`insert into relay.attachments(id, tenant_id, owner_node, kind, mime, name, bytes, storage_path, status) values ($1, '${T1}', '${PHN}', 'file', 'text/plain', '一.txt', 1, 'p/1', 'ready'), ($2, '${T1}', '${PC}', 'file', 'text/plain', '二.txt', 1, 'p/2', 'ready')`, [file, lost])
@@ -426,6 +425,54 @@ test('#3069 開關關著：每個舊動作的回應、門鈴、寫進表裡的�
   assert.deepEqual(b.split('\n'), a.split('\n'))
   assert.doesNotMatch(b, /"room"|sync_topics/)
 })
+
+async function closedWithRooms(w) {
+  await w.turn(true)
+  const fresh = id(await w.phone.send(W1, 'p01', '只在對話裡'))
+  const back = id(await w.ai1.send(PHN, await alias(w), '只在對話裡的回信'))
+  const old = uuid()
+  await w.moved({ rows: [{ id: old, node: W1, agent: 'p01' }], body: '搬過去的舊信' })
+  await w.turn(false)
+  const last = id(await w.phone.send(W1, 'p01', '關回去之後寄的'))
+  return { fresh, back, old, last }
+}
+const CLOSED = {
+  整台收信: async (w, m) => assert.deepEqual((await w.w1.pull()).map(x => [x.id, 'room' in x]), [[m.old, false], [m.last, false]]),
+  指定視窗收信: async (w, m) => assert.deepEqual((await w.ai1.recv()).map(x => [x.id, 'room' in x]), [[m.old, false], [m.last, false]]),
+  指定夥伴編號收信: async (w, m) => assert.deepEqual((await w.ok(w.e.call(W1, null, `inbox&partner_id=${P1}`))).messages.map(x => [x.id, 'room' in x]), [[m.old, false], [m.last, false]]),
+  本人的畫面收信: async w => assert.deepEqual([await w.phone.recv(), await w.pc.recv(), await w.web.recv()], [[], [], []]),
+  只看不收: async (w, m) => { const seen = await w.ai1.peek(); assert.deepEqual([seen.count, seen.messages.map(x => x.id)], [2, [m.old, m.last]]) },
+  往來記錄: async (w, m) => assert.deepEqual((await w.phone.history()).map(x => [x.id, x.ids, x.body]), [[m.old, [m.old], '搬過去的舊信'], [m.last, [m.last], '關回去之後寄的']]),
+  整台確認數: async (w, m) => assert.deepEqual(await w.w1.ack([m.fresh, m.old, m.last]), { acked: 2 }),
+  指定視窗確認數: async (w, m) => assert.deepEqual(await w.ai1.ack([m.fresh, m.old]), { acked: 1 }),
+  送達狀態: async (w, m) => { await w.w1.pull(); assert.deepEqual((await w.phone.status([m.fresh, m.old])).map(s => [s.id, !!s.delivered_at, s.acked_at]), [[m.old, true, null]]) },
+}
+for (const [what, check] of Object.entries(CLOSED)) {
+  test(`#3069 開關關回去、帳號裡已經有兩人對話：${what}照原本的路，只認舊表`, { skip }, async () => {
+    const w = await world({ on: false })
+    await check(w, await closedWithRooms(w))
+  })
+}
+
+for (const [what, file, from, to, reds] of [
+  ['整台收信', HOOKS, 'if relay.dm_rooms_on_node(p_node) then\n    return relay.dm_inbox(p_node, null, null', 'if true then\n    return relay.dm_inbox(p_node, null, null', ['整台收信', '本人的畫面收信']],
+  ['指定視窗收信', HOOKS, 'if relay.dm_rooms_on_node(p_node) then\n    return relay.dm_inbox(p_node, $2', 'if true then\n    return relay.dm_inbox(p_node, $2', ['指定視窗收信', '指定夥伴編號收信', '本人的畫面收信']],
+  ['只看不收', HOOKS, 'if relay.dm_rooms_on_node(p_node) then\n    return relay.dm_peek', 'if true then\n    return relay.dm_peek', ['只看不收']],
+  ['往來記錄', HOOKS, 'v_on boolean := relay.dm_rooms_on_node(p_node);', 'v_on boolean := true;', ['往來記錄']],
+  ['確認數', BASE, 'return case when relay.dm_rooms_on_node(p_node) then v_n else 0 end;', 'return v_n;', ['整台確認數', '指定視窗確認數']],
+  ['送達狀態', HOOKS, 'and not (relay.dm_rooms_on_node(p_node) and exists (select 1 from relay.dm_legacy_ids l where l.legacy_id = m.id));', 'and not exists (select 1 from relay.dm_legacy_ids l where l.legacy_id = m.id);', ['送達狀態']],
+]) {
+  test(`#3069 還原驗證：${what}不看開關 → 上面對應的幾項要紅`, { skip }, async () => {
+    const mutate = { [file]: s => {
+      assert.equal(s.split(from).length, 2, what)
+      return s.replace(from, () => to).replace(/alter table relay\.room_messages add column [^;]+;/, '')
+    } }
+    for (const name of reds) {
+      const w = await world({ on: false, mutate })
+      await assert.rejects(CLOSED[name](w, await closedWithRooms(w)), { code: 'ERR_ASSERTION' }, name)
+    }
+  })
+}
 
 test('#3069 還原驗證：不看開關就走新路 → 上面那項要紅', { skip }, async () => {
   const w = await world({ on: false })
@@ -478,7 +525,6 @@ test('#3069 回復檔：退回後函式、欄位、索引都和套用前相同�
   assert.deepEqual(bodies(await rpc('asn_relay_inbox', { p_node: W2 })), ['一'])
 })
 
-const alias = w => one(w.db, `select public.asn_person_alias('${U1}')`)
 for (const [why, from, to, check] of [
   ['同一台有兩個畫面名稱時只給最近那一個', " and (i.v not like 'u:%' or v_desk = relay.dm_screen(p_node, false))", '',
     async w => {
