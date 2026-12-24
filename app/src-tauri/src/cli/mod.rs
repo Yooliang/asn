@@ -191,12 +191,17 @@ fn attach_parent_console() {
 #[cfg(not(windows))]
 fn attach_parent_console() {}
 
-
 pub fn cli_exe() -> Option<std::path::PathBuf> {
-    let me = std::env::current_exe().ok()?;
-    let name = if cfg!(windows) { "asn-cli.exe" } else { "asn-cli" };
-    let sibling = me.parent()?.join(name);
-    if sibling.is_file() { Some(sibling) } else { cfg!(feature = "gui").then_some(me) }
+    cli_beside(&std::env::current_exe().ok()?)
+}
+
+fn cli_beside(me: &std::path::Path) -> Option<std::path::PathBuf> {
+    let sibling = me.parent()?.join(if cfg!(windows) { "asn-cli.exe" } else { "asn-cli" });
+    if sibling.is_file() {
+        return Some(sibling);
+    }
+    let headless = me.file_stem().is_some_and(|s| s == "asn-bridge");
+    (!headless).then(|| me.to_path_buf())
 }
 
 pub fn command_path(p: &std::path::Path) -> String {

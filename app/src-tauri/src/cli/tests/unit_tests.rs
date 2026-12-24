@@ -37,6 +37,18 @@ fn 指令路徑_反斜線換斜線_有空白才加引號() {
 }
 
 #[test]
+fn 旁邊有_asn_cli_就用它_沒有時主程式用自己_無視窗版當作沒有() {
+    let d = tempfile::tempdir().unwrap();
+    let (asn, bridge) = (d.path().join("asn"), d.path().join("asn-bridge"));
+    assert_eq!(cli_beside(&asn), Some(asn.clone()));
+    assert_eq!(cli_beside(&bridge), None, "asn-bridge 不認得 forward-gate 這些子命令");
+    let cli = d.path().join(if cfg!(windows) { "asn-cli.exe" } else { "asn-cli" });
+    std::fs::write(&cli, "").unwrap();
+    assert_eq!(cli_beside(&asn), Some(cli.clone()));
+    assert_eq!(cli_beside(&bridge), Some(cli));
+}
+
+#[test]
 fn 指令前綴_測試用固定值_其餘用執行檔旁邊的_asn_cli() {
     let b = backend(200);
     let f = fx(&b.url(), Some("T-視窗甲"));
