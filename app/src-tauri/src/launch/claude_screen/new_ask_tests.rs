@@ -1,4 +1,4 @@
-//! Claude Code 2.1.358 的問答框與計畫核准畫面（#7801）：選項和最底下那行說明中間多一行空白、多選題的下一題是「Next」。
+//! Claude Code 2.1.352 到 2.1.358 的問答框與計畫核准畫面（#7801）：選項和最底下那行說明中間多一行空白、多選題的下一題是「Next」。
 use super::*;
 use ClaudeScreenKind as K;
 
@@ -64,6 +64,8 @@ fn 計畫核准的短問句也認得_同意都要按住_要打字那項不給() 
     assert_eq!(p.path, "~/.claude/plans/<plan>.md");
     let t = plan_text(&p, "## 計畫\n1. 先改登入頁\n2. 再補測試\n3. 最後更新說明\n").unwrap();
     assert!(t.text.contains("2. 再補測試") && t.text.ends_with("Would you like to proceed?"), "{}", t.text);
+    let older: String = text.trim_end().trim_end_matches('─').lines().map(|l| format!("  {l}\n")).collect();
+    assert_eq!(classify(&older).unwrap().kind, K::PlanApproval, "2.1.352：多縮排兩格、底下沒有分隔線");
     let on_feedback = text.replace(" ❯ 1.", "   1.").replace("   3. Tell", " ❯ 3. Tell");
     assert_eq!(classify(&on_feedback).unwrap().kind, K::PlanApproval, "游標停在要打字那項，框還在");
 }
