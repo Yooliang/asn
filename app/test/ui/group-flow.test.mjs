@@ -133,7 +133,7 @@ test('成員與設定：帶自己的 AI 進出、接受別人點名開關、退�
   await t.flow.removeAi('x:r2'); assert.equal(t.calls.length, n, '別人的 AI 不能移（不是我的成員，不打後台）')
   await t.flow.removeAi('T~財務'); assert.deepEqual(t.calls.at(-1)[1], { action: 'group_ai_remove', body: { room: 'g1', key: 'T~財務' } })
   t.flow.askLeave(); assert.equal(s.leaving, true)
-  await t.flow.leave(); assert.match(s.error, /轉讓|離開或封存/); assert.equal(s.view, 'manage', '主持人退不出去，對話框不關')
+  await t.flow.leave(); assert.match(s.error, /移出群組，才能退出/); assert.equal(s.view, 'manage', '主持人退不出去，對話框不關')
 })
 
 test('成員與設定：一般成員退出後關閉對話框並重抓列表', async () => {

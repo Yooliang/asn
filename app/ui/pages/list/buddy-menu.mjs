@@ -185,14 +185,14 @@ export function buddyMenuTogglePin() { if (buddyPin.value.ok) onBuddyMenuPick(c 
 export const roomMenu = ref(null)
 export const roomMenuPos = reactive({ x: 0, y: 0 })
 export const roomMenuEl = ref(null)
-export const roomMenuItems = computed(() => groupMenuItems({ room: true }))
+export const roomMenuItems = computed(() => groupMenuItems({ room: true, guest: roomMenu.value?.guest === true }))
 export const roomPin = computed(() => (roomMenu.value ? pinMenuItem(chatPins.value, roomMenu.value.chatId) : { label: '釘選', ok: true, why: '' }))
 export function closeRoomMenu() { roomMenu.value = null }
 export async function openRoomMenu(room, e) {
   closeBuddyMenu(); closeLaunchPicker()
   const origin = { x: e?.clientX ?? 0, y: e?.clientY ?? 0 }
   Object.assign(roomMenuPos, origin)
-  roomMenu.value = { chatId: room.chatId, name: room.name }
+  roomMenu.value = { chatId: room.chatId, name: room.name, guest: room.guest === true }
   await nextTick()
   const r = roomMenuEl.value?.getBoundingClientRect()
   if (r) Object.assign(roomMenuPos, placeMenu(origin, { w: r.width, h: r.height }, winSize()))

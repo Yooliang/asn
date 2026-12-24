@@ -356,7 +356,7 @@
   <ul class="av-menu buddy-menu room-menu" v-if="roomMenu" ref="roomMenuEl" :style="{ left: roomMenuPos.x + 'px', top: roomMenuPos.y + 'px' }" role="menu" @click.stop>
     <li class="menu-title" role="presentation">{{ roomMenu.name }}</li>
     <li><button type="button" role="menuitem" :class="{ off: !roomPin.ok }" :aria-disabled="roomPin.ok ? 'false' : 'true'" :aria-describedby="roomPin.ok ? null : 'room-why-pin'" :title="roomPin.why" @click="roomMenuTogglePin"><span class="mi-t">{{ roomPin.label }}</span><small class="asn-why" id="room-why-pin" v-if="!roomPin.ok">{{ roomPin.why }}</small></button></li>
-    <li v-for="it in roomMenuItems" :key="it.key"><button type="button" role="menuitem" @click="roomMenuPick(it.key)">{{ it.label }}</button></li>
+    <li v-for="it in roomMenuItems" :key="it.key"><button type="button" role="menuitem" :class="{ off: it.ok === false }" :aria-disabled="it.ok === false ? 'true' : 'false'" :aria-describedby="it.ok === false ? 'room-why-' + it.key : null" @click="it.ok === false || roomMenuPick(it.key)"><span class="mi-t">{{ it.label }}</span><small class="asn-why" :id="'room-why-' + it.key" v-if="it.ok === false">{{ it.reason }}</small></button></li>
   </ul>
   <ul class="av-menu buddy-menu buddy-subpop" v-if="buddyMenu && buddyModel.open && buddyModel.items.length" ref="buddySubEl" :style="{ left: buddySubPos.x + 'px', top: buddySubPos.y + 'px', visibility: buddySubPos.ready ? 'visible' : 'hidden' }" role="menu" @click.stop @mouseenter="subEvent('hover')" @mouseleave="subEvent('leave', 180)">
     <li class="menu-note">目前：{{ buddyModel.current }}</li>
