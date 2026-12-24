@@ -112,6 +112,8 @@ App 與網頁版從 `https://relay.myasn.app/explore/content.json` 拿，圖從�
 
 `ASN_LIFF_ORIGINS`、`ASN_LINE_LOGIN_CHANNEL_ID`：LINE 裡的 LIFF 登入（#4386）。前者是 LIFF 網頁的網域（逗號分隔，確切網址），後者是 LINE Login channel 的 ID；任一個沒設，`liff_login` 回 403、LIFF 來源的預檢與請求都不放行（新入口預設關）。兩個都設了，只認清單裡的來源，網頁版的網域不能打 `liff_login`。LIFF 登入後走網頁路線，所以清單裡的來源也算網頁來源。正式環境什麼時候設，見 #4411。
 
+`ASN_CONSOLE_ORIGINS`：管理後台網頁的網域（#7393，逗號分隔，確切網址）。沒設就是空：後台動作一律回「沒有權限」（新入口預設關）。跟 `ASN_WEB_ORIGINS`、`ASN_LIFF_ORIGINS` 分開設；同一個網址同時寫在那兩個裡，後台就不收它。
+
 `ASN_LIFF_ID`：LIFF app 的 ID（#4392）。跟上面兩個都設好，`group_invite_create` 才收「邀請 LINE 用戶」，回 `https://liff.line.me/〈LIFF ID〉/i/〈邀請碼〉`；三個缺一個就回 `line_invite_off`，`whoami` 的 `line_invite` 是 false，畫面把那個選項變灰。#5911 起邀請只有一個入口：建立時不用再送 `invitee`，回應的 `link` 一律是 `https://myasn.app/i/〈邀請碼〉`，LINE 邀請開著時另外帶 `line_link`（LIFF 連結，同一個碼、同一份邀請；哪條先被用掉另一條就失效，撤銷一次兩條都失效），關著時沒有 `line_link`。舊版用戶端送 `invitee=line` 照舊：LINE 開著 `link` 是 LIFF 連結，關著回 `line_invite_off`。
 
 `ASN_LINE_PUSH_TOKEN`：LINE 官方帳號 Messaging API 的 channel access token（#4408），只放 Edge 秘密。這個和 `ASN_LIFF_ID` 那三個都設了，群組有新回覆時才用 LINE 推一則「ASN 有新回覆」加 `https://liff.line.me/〈LIFF ID〉/c/〈群組代號〉` 給有綁 LINE 的成員；任一個沒設就整條不推，連「要推給誰」都不問資料庫。誰會收到、未讀期間只推一則、每人每天上限、失敗不重試，見 `supabase/functions/_shared/line_push.ts` 與 `asn_relay_line_push_claim`。
@@ -127,6 +129,23 @@ LINE 註冊同意（#4409，擁有者 12-24 定「先勾同意，才建立 ASN �
 ### 帳號設定裡的網頁閒置登出
 
 `web_idle_minutes`：網頁登入閒置多久自動登出，存在 `relay.tenants.features`，用 `account_settings` 讀寫。可選 60、240、720、1440、4320、10080（分鐘），沒設或值不在名單就用 240。只能在手機或電腦改，網頁只能讀。不是環境變數，部署不用設。總時長上限 14 天是固定值，不能改。名單在 `_shared/web_idle.ts` 與 `relay.web_idle_options()`，兩邊要一起改。判定與收掉登入的時機見 [AUTH.md](AUTH.md) 的「網頁登入」。
+
+### 管理後台
+
+動作 `console`（POST，#7393），內文 `{do, args}`，登入憑證放 `x-asn-user`。邏輯在 `_shared/console_gate.ts`：先看來源網址、再驗憑證，然後一律呼叫資料庫的 `asn_relay_console`。沒登入、沒角色、角色不夠、動作不存在，都回同一句 403 `no_permission`「沒有權限」。
+
+- 角色記在 `relay.console_roles`（帳號、角色），可以有好幾種，現在用到的名字是 `owner`、`ops`、`support`。這張表沒有後台動作能改，第一個 `owner` 由有資料庫權限的人自己加一列；真的帳號不寫進 repo。
+- 每個動作在 `relay.console_actions` 登記「哪些角色能做、會不會改資料」，沒登記就沒有人能做，每個動作都要包含 `owner`。
+- 紀錄在 `relay.console_log`：誰、什麼時候、哪個動作、哪一筆、改前改後。只能新增，改、刪、清空都會被資料庫擋下。
+- 現在有兩個動作：`me`（自己的角色和做得到的動作）、`log_list`（看紀錄，由新到舊一次 50 筆，帶 `before_id` 往前翻）。
+
+新增一個管理動作：
+
+1. 在新的 migration 寫 `relay.console_do_〈動作〉(p_user uuid, p_args jsonb)`，收回所有人的執行權限，不加 `security definer`。
+2. 會改資料的回 `{target, before, after, result}`，入口替它寫紀錄，少一樣整個動作作廢；要拒絕就回 `{error}`，做到一半的修改會一起退回。
+3. 在 `relay.console_actions` 加一列。`writes` 寫 `false` 的動作跑在只讀交易裡，改不了資料。
+
+漏掉第 1 或第 3 步，或在別處另開後台入口，`supabase/test/console_roles_sql.test.mjs` 會紅。
 
 ## 部署與 migration（負責的 session 自行判斷）
 
