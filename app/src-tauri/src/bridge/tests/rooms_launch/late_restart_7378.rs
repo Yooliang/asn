@@ -26,9 +26,9 @@ async fn sent(p: &mut LH) -> Launched {
     tokio::time::timeout(std::time::Duration::from_secs(10), p.rx.recv()).await.expect("10 秒內沒有交出去").unwrap()
 }
 
-async fn waiting(name: &str) -> LH {
+async fn waiting(window_title: &str) -> LH {
     let mut p = lharness(true).await;
-    launch(&mut p, name, json!({"partner_id": PID, "first_message": WORDS, "model": null, "command": "偷渡"})).await;
+    launch(&mut p, window_title, json!({"partner_id": PID, "first_message": WORDS, "model": null, "command": "偷渡"})).await;
     assert_eq!(kept(&p).len(), 1, "一開始等就存下來");
     p
 }
