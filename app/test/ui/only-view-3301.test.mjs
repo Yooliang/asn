@@ -69,7 +69,7 @@ test('#3301 只看：已封存的夥伴跟著只看篩', () => {
 
 test('#3301 只看：選了一台卻沒有夥伴時，空白頁說那台沒有、怎麼看其他的', () => {
   assert.equal(onlyEmptyText('書房電腦'), '書房電腦目前沒有視窗。要看其他的，把搜尋框左邊的選單選「全部」。')
-  assert.match(read('pages/list/use-tabs-prefs.mjs'), /onlyLabel\.value \? onlyEmptyText\(onlyLabel\.value\) : '這一頁目前沒有視窗。'/)
+  assert.match(read('pages/list/use-tabs-prefs.mjs'), /onlyLabel\.value \? onlyEmptyText\(onlyLabel\.value\) : noComputerYet\([\s\S]*?: ROSTER_EMPTY_TEXT/)
 })
 
 test('#3301 只看：選了一台又搜尋不到時，空白頁說只搜了那台、怎麼改回搜全部；沒選只看時維持原句', () => {
