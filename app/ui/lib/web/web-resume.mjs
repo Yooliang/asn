@@ -78,7 +78,7 @@ export function createResume({ backend, store, deliver }) {
   }
 }
 
-export function createResumeGate({ resume, pass, resynced, onFail }) {
+export function createResumeGate({ resume, pass, resynced, onFail, onReady = () => {} }) {
   let round = 0
   let held = null
   let passing = null
@@ -100,6 +100,7 @@ export function createResumeGate({ resume, pass, resynced, onFail }) {
       if (!alive()) return
       if (Number.isSafeInteger(until)) resynced(until)
       release()
+      if (held === null) onReady()
     },
     receive(frame) {
       if (held !== null && frame?.v === LINK_VERSION && !CONTROL.has(frame.t)) held.push(frame)

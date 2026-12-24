@@ -97,6 +97,8 @@ migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` �
 
 `ASN_LINK_WEB`：網頁連常駐層的旗標（#6214），恰好是 `1` 才開，沒設就是關。見上面的 `link_token`。
 
+網頁連常駐層的帳號旗標（#6216）：後台旗標之外，帳號的 `relay.tenants.features` 裡 `link_push` 要是 `true`（跟 #6213 推內文用同一個），`whoami` 才帶 `web_link`、`link_token` 才發給網頁；由 `asn_relay_link_account` 判斷（`20261224330000_link_account.sql`，回復檔在 `supabase/rollback/`），沒設、查詢出錯都當沒開。把它拿掉，那個帳號新開的網頁就回到只用門鈴；已開著的馬上收不到推送、靠門鈴，連線最長三十分鐘內斷。
+
 `ASN_WEB_ORIGINS`：網頁版的網域（逗號分隔，確切網址，例如 `https://網頁版網域`）。沒設就是空：網頁分支整個停用（帶 `x-asn-web` 一律 403，不寫登入記錄、不建節點、不發通知），也不回任何跨來源許可。站點建好、設了網域才打開。見 [AUTH.md](AUTH.md) 的「網頁登入」。
 
 `ASN_LIFF_ORIGINS`、`ASN_LINE_LOGIN_CHANNEL_ID`：LINE 裡的 LIFF 登入（#4386）。前者是 LIFF 網頁的網域（逗號分隔，確切網址），後者是 LINE Login channel 的 ID；任一個沒設，`liff_login` 回 403、LIFF 來源的預檢與請求都不放行（新入口預設關）。兩個都設了，只認清單裡的來源，網頁版的網域不能打 `liff_login`。LIFF 登入後走網頁路線，所以清單裡的來源也算網頁來源。正式環境什麼時候設，見 #4411。

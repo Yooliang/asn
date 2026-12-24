@@ -1,16 +1,23 @@
 import { notify, withdraw } from '../notice/notify.mjs'
-import { createBell } from './web-bell.mjs'
+import { BELL_MAX_FAILURES, createBell } from './web-bell.mjs'
 import { createWebLink } from './web-link.mjs'
 import { createPresence } from './web-presence.mjs'
 
-const defaultNotice = { show: ctx => notify('web_bell_down', {}, ctx), hide: () => withdraw('web_bell_down') }
+const defaultNotice = { show: (ctx, key) => notify(key, {}, ctx), hide: () => { withdraw('web_bell_down'); withdraw('web_link_down') } }
 
 export function createWebServices({ backend, session, base, anon, version, screen, emit, win = globalThis, bellDeps = {}, linkDeps = {}, notice = defaultNotice }) {
-  const link = createWebLink({ backend, base, emit, screen, ...linkDeps })
+  let linked = 'off'
+  const reconnect = () => { bell.reconnect(); link.retry(); notice.hide() }
+  const tell = () => {
+    const key = linked === 'up' || bell.joined() ? '' : linked === 'down' ? 'web_link_down' : bell.failures() >= BELL_MAX_FAILURES ? 'web_bell_down' : ''
+    notice.hide()
+    if (key) notice.show({ onAction: reconnect }, key)
+  }
+  const link = createWebLink({ backend, base, emit, screen, ...linkDeps, onState: state => { linked = state; tell() } })
   const bell = createBell({
     backend, base, anon, emit, ...bellDeps,
     onWho: who => link.configure(who),
-    onDown: () => notice.show({ onAction: () => { notice.hide(); bell.reconnect() } }),
+    onDown: tell,
     onUp: () => notice.hide(),
   })
   const presence = createPresence({ backend, session, version, screen, win })

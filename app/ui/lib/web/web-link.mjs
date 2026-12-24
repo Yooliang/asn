@@ -13,6 +13,8 @@ export const LINK_OPEN_TIMEOUT_MS = 20_000
 export const LINK_STEADY_MS = 60_000
 export const LINK_MAX_FAILURES = 8
 export const LINK_REST_MS = 5 * 60_000
+export const LINK_LATE_MS = 5 * 60_000
+export const LINK_SPREAD_MS = 10_000
 
 const REFUSED = new Set([401, 403, 404])
 export const linkUrl = base => `${socketOrigin(base)}/link`
@@ -30,8 +32,9 @@ export function createCursorStore({ node, storage }) {
   }
 }
 
-export function createLinkTransport({ url, fetchToken, makeSocket, setTimer, clearTimer, now, onSettled, log }) {
+export function createLinkTransport({ url, fetchToken, makeSocket, setTimer, clearTimer, now, random, onSettled, log }) {
   let round = 0
+  let again = false
   let socket = null
   let timer = null
   let openedAt = null
@@ -76,6 +79,9 @@ export function createLinkTransport({ url, fetchToken, makeSocket, setTimer, cle
     async open() {
       drop()
       const mine = round
+      if (again) await new Promise(res => arm(res, random() * LINK_SPREAD_MS))
+      if (mine !== round) return
+      again = true
       let token
       try { token = await fetchToken() } catch (e) {
         if (mine !== round) return
@@ -104,7 +110,7 @@ export function createWebLink({
   makeChannel = typeof globalThis.BroadcastChannel === 'function' ? name => new globalThis.BroadcastChannel(name) : null,
   makeSocket = (url, protocols) => new globalThis.WebSocket(url, protocols),
   storage = sessionStore(),
-  setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = id => clearTimeout(id), now = () => Date.now(), log = console.warn,
+  setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = id => clearTimeout(id), now = () => Date.now(), random = Math.random, onState = () => {}, log = console.warn,
 }) {
   let node = ''
   let seat = null
@@ -115,7 +121,19 @@ export function createWebLink({
   let hide = null
   let unwatch = null
   let failures = 0
+  let late = null
+  let down = false
 
+  const settle = state => {
+    if (late !== null) clearTimer(late)
+    late = null
+    down = state === 'down'
+    onState(state)
+  }
+  const waiting = () => {
+    if (down || late !== null) return
+    late = setTimer(() => { log('[ASN]', '常駐連線超過五分鐘沒接上，先靠門鈴與定時拉信，背景繼續重連'); settle('down') }, LINK_LATE_MS)
+  }
   const ring = news => { void emit(BELL_EVENT, news) }
   const take = news => { ring(news); if (news.rooms) kept?.advance(news.rooms) }
   const announce = news => { take(news); seat?.tell(news) }
@@ -132,6 +150,7 @@ export function createWebLink({
     gate?.reset()
     gate = null
     old?.stop()
+    if (old) settle('off')
   }
   const settled = ({ steady, refused }) => {
     failures = steady ? 1 : failures + 1
@@ -140,11 +159,12 @@ export function createWebLink({
     failures = 0
     gate.reset()
     link.stop()
+    if (refused) settle('off')
     rest = setTimer(() => { rest = null; link?.start() }, LINK_REST_MS)
   }
   const openLink = () => {
     failures = 0
-    const transport = createLinkTransport({ url: linkUrl(base), fetchToken, makeSocket, setTimer, clearTimer, now, onSettled: settled, log })
+    const transport = createLinkTransport({ url: linkUrl(base), fetchToken, makeSocket, setTimer, clearTimer, now, random, onSettled: settled, log })
     const sink = frame => {
       if (frame.t === 'cmd') { log('[ASN]', '網頁沒有本機指令，略過一則常駐連線的指令'); return }
       if (frame.t === 'resync') { void gate?.start(true); return }
@@ -155,13 +175,15 @@ export function createWebLink({
       store: createCursorStore({ node, storage }),
       clock: { now, after: (ms, fn) => setTimer(fn, ms), cancel: clearTimer },
     })
-    const { onopen, onclose } = transport
+    const { open, onopen, onclose } = transport
     gate = createResumeGate({
       resume: createResume({ backend, store: kept, deliver: announce }),
       pass: transport.onmessage,
       resynced: seq => link?.resynced(seq),
       onFail: e => { log('[ASN]', `常駐連線補漏失敗，改用原本的拉信：${String(e?.message ?? e)}`); announce(newsOf(null)) },
+      onReady: () => settle('up'),
     })
+    transport.open = () => { waiting(); return open() }
     transport.onmessage = gate.receive
     transport.onopen = () => { onopen(); void gate?.start() }
     transport.onclose = code => { gate?.reset(); onclose(code) }
@@ -204,6 +226,7 @@ export function createWebLink({
       }
     },
     stop,
+    retry() { if (link && link.state() !== 'connected') { closeLink(); openLink() } },
     state: () => link?.state() ?? (seat ? 'waiting' : 'off'),
   }
 }

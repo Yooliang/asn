@@ -17,7 +17,7 @@ const SECRET = 'link-test-secret-' + 'k'.repeat(32)
 const ME = { id: 'wrk9b2', tenant_id: '0b6f3c1e-8d2a-4c57-9e41-5a7d2f90c3b8' }
 const envOf = m => k => m[k]
 const OPEN = { take: () => true }
-const deps = (over = {}) => ({ env: envOf({ [LINK_SECRET_ENV]: SECRET }), now: Date.now, limiter: OPEN, ...over })
+const deps = (over = {}) => ({ env: envOf({ [LINK_SECRET_ENV]: SECRET }), now: Date.now, limiter: OPEN, rpc: async () => assert.fail('節點金鑰領憑證不查網頁的帳號旗標'), ...over })
 const claimsOf = token => JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'))
 
 async function withLogs(fn) {
@@ -101,7 +101,7 @@ test('#6787 index：沒設機密的 404 擋在金鑰驗證與資料庫呼叫之�
   const auth = src.indexOf('db.rpc("asn_relay_auth"')
   assert.ok(gate > 0 && auth > 0 && gate < auth)
   assert.match(src, /if \(action === "link_token"\) \{\n\s+if \(req\.method !== "POST"\) return json\(405/)
-  assert.match(src, /handleLinkToken\(\{ env: \(k\) => Deno\.env\.get\(k\), now: Date\.now, limiter: linkLimiter \}/)
+  assert.match(src, /handleLinkToken\(\{ env: \(k\) => Deno\.env\.get\(k\), now: Date\.now, limiter: linkLimiter, rpc: \(fn, args\) => db\.rpc\(fn, args\) \}/)
   assert.match(src, /const linkLimiter = new TtsLimiter\(LINK_PER_MINUTE, LINK_PER_HOUR\)/)
 })
 
