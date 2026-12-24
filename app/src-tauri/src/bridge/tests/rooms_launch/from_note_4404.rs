@@ -35,11 +35,11 @@ fn sent_out(h: &H) -> String {
 fn _4404_有備註才多一行_寫明是主人寫的_其他行逐字不變() {
     for engine in ["claude", "pi", "acp", "respond", "aegis"] {
         for extra in [json!({}), json!({"from_ask_cards": 7, "from_exec_cards": 2}), json!({"wake": wake(2, 3, &["正見"])})] {
-            let bare = room_text_for_window("專案群", "R1", &guest(9, extra.clone()), None, 0, engine, true);
+            let bare = room_text_for_window("專案群", "R1", &guest(9, extra.clone()), None, None, 0, engine, true);
             assert!(!bare.contains("身分備註"), "{bare}");
             let mut with = guest(9, extra);
             with["from_note"] = json!(NOTE);
-            let t = room_text_for_window("專案群", "R1", &with, None, 0, engine, true);
+            let t = room_text_for_window("專案群", "R1", &with, None, None, 0, engine, true);
             let mut lines: Vec<&str> = t.split('\n').collect();
             let line = lines.remove(2);
             assert_eq!(lines.join("\n"), bare, "{engine}：拿掉那一行就和沒有備註時逐字相同");

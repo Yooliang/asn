@@ -2580,9 +2580,9 @@ async fn guard_1486_群組訊息交給通道時_提示它不一定要回_不要�
     room_for(&h, vec![(2, "@@ECHO_PROMPT")]);
     h.core.pull_rooms(now()).await;
     h.wait("交出去了", |h| h.core.log.recent().iter().any(|l| l.contains("handed room=R1 #2"))).await;
-    let text = crate::bridge::rooms::room_text_for_window("專案群", "R1", &json!({"seq": 2, "from": "W~W-政策", "trust": "member", "body": "x"}), None, 0, "acp", true);
+    let text = crate::bridge::rooms::room_text_for_window("專案群", "R1", &json!({"seq": 2, "from": "W~W-政策", "trust": "member", "body": "x"}), None, None, 0, "acp", true);
     assert!(text.contains(crate::bridge::rooms::ACP_ROOM_NOTE), "{text}");
-    let claude = crate::bridge::rooms::room_text_for_window("專案群", "R1", &json!({"seq": 2, "from": "W~W-政策", "trust": "member", "body": "x"}), None, 0, "claude", true);
+    let claude = crate::bridge::rooms::room_text_for_window("專案群", "R1", &json!({"seq": 2, "from": "W~W-政策", "trust": "member", "body": "x"}), None, None, 0, "claude", true);
     assert!(!claude.contains(crate::bridge::rooms::ACP_ROOM_NOTE), "Claude 視窗不加這行");
 }
 
