@@ -18,7 +18,7 @@ const devices = () => [
   dev('P', '擁有者的手機', { phone: true, kind: '手機', kindLabel: '手機' }),
   dev('C', '雲端節點', { cloud: true, kindLabel: '雲端', reportedText: '帳號回報讀取失敗', vendors: [{ key: 'grok', label: 'Grok', accounts: [], account: '', reported: false, extra: '', switchable: false, switchHint: '' }] }),
 ]
-const TASKS = { dupBanner: '', error: '', loaded: true, empty: true, rows: [], known: [], note: '', wakeNote: '', confirm: null, busy: false }
+const TASKS = { dupBanner: '', error: '', loaded: true, empty: true, rows: [], known: [], confirm: null, busy: false }
 const st = (over = {}) => ({ version: '0.2.31', devices: devices(), accounts: { list: [], current: null, msg: '', autoNote: '', busy: false, confirmDel: '' }, known: { ownFp: 'AABBCCDDEEFF00112233', qr: null, busy: false, peers: [], error: '', renameError: '' }, taskMgr: TASKS, ...over })
 const render = async (props, state = st()) => {
   globalThis.Vue = Vue

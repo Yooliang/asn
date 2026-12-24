@@ -12,13 +12,14 @@ const friend = (key, o = {}) => ({ id: fid('P', key), node: 'P', agent: '小牧'
 const OPS = { signedIn: true, loaded: true, machines: { P: { online: true, launcher: { profiles: [] } } } }
 
 function controller(snapshot, friends, runOp) {
-  const ran = []
+  const ran = [], told = []
   const tm = createTaskManager({
+    tell: (...a) => told.push(a),
     api: { taskManagerList: async () => snapshot }, getFriends: () => friends, getSelfNode: () => 'P', getOpsCtx: () => OPS,
     runOp: runOp ?? (async (_, f, op) => { ran.push([f.partnerId, op]); return { phase: 'done', text: '已喚醒，視窗開好了。' } }),
     setTimer: () => 1, clearTimer: () => {}, log: () => {},
   })
-  return { tm, ran }
+  return { tm, ran, told }
 }
 
 async function panel(tm, seen = {}) {
@@ -35,7 +36,7 @@ async function panel(tm, seen = {}) {
 
 test('#7562 認得但沒在跑：按喚醒真的叫得醒那一位，同名的兩位各叫各的', async () => {
   const names = ['第一位', '第二位']
-  const { tm, ran } = controller({ rows: [], known: names.map(n => ({ name: '小牧', engine: 'claude', partner_id: PID('P', n) })) }, names.map(n => friend(n)))
+  const { tm, ran, told } = controller({ rows: [], known: names.map(n => ({ name: '小牧', engine: 'claude', partner_id: PID('P', n) })) }, names.map(n => friend(n)))
   tm.open(); await waitFor(() => tm.view().loaded)
   const m = await panel(tm)
   try {
@@ -43,7 +44,7 @@ test('#7562 認得但沒在跑：按喚醒真的叫得醒那一位，同名的�
     for (const b of buttons) await m.trigger(b, 'click')
     for (const [op, value] of m.emitted('act').filter(a => a[0] === 'tm-wake')) { assert.equal(op, 'tm-wake'); await tm.wake(String(value ?? '')) }
     assert.deepEqual(ran, names.map(n => [PID('P', n), 'resume']))
-    assert.equal(tm.view().wakeNote, '已喚醒，視窗開好了。')
+    assert.deepEqual(told, names.map(() => ['已喚醒，視窗開好了。']))
   } finally { m.unmount(); tm.close() }
 })
 
@@ -55,8 +56,9 @@ test('#7562 同名的兩位，第一位離開清單：留下來的那一列還�
   const m = await panel(tm, seen)
   try {
     const second = (await waitFor(() => { const l = m.findAll('.tm-known li'); return l.length === 2 && l }))[1]
-    seen.st.taskMgr = { ...tm.view(), known: tm.view().known.slice(1) }
+    seen.st.taskMgr = { ...tm.view(), known: tm.view().known.slice(1).map(k => ({ ...k, doing: true })) }
     const left = await waitFor(() => { const l = m.findAll('.tm-known li'); return l.length === 1 && l })
+    assert.equal(left[0].querySelector('button').textContent.trim(), '喚醒中…')
     assert.ok(left[0] === second, '同名時認代號，不會把第一位的那一列拿來給第二位用')
   } finally { m.unmount(); tm.close() }
 })

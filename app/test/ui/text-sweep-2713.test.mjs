@@ -100,11 +100,11 @@ test('_2702_叫醒與曾經開過的舊版視窗_句子不叫人去關掉（視�
   assert.doesNotMatch(TEXT.noCodeWake, /關掉/); assert.match(TEXT.noCode, /關掉/)
   const src = read('ui/lib/tasks/task-manager.mjs')
   assert.equal([...src.matchAll(/TEXT\.noCodeWake/g)].length, 2, '叫醒與曾經開過兩處')
-  const none = createTaskManager({ api: {}, getFriends: () => [], getSelfNode: () => 'H', getOpsCtx: () => ({}), state: { ...initialState(), open: true } })
-  return none.wake('').then(() => assert.equal(none.state.wakeNote, TEXT.noCodeWake))
+  const told = []
+  const none = createTaskManager({ tell: (...a) => { told.push(a) }, api: {}, getFriends: () => [], getSelfNode: () => 'H', getOpsCtx: () => ({}), state: { ...initialState(), open: true } })
+  return none.wake('').then(() => assert.deepEqual(told, [[TEXT.noCodeWake, 'fail']]))
 })
 
-// 還原驗證：拿掉 opProgressView 裡 isNoPartnerTarget 那一行，組合後的畫面會多出「，再按一次就會重試」而紅
 test('_2702_找不到夥伴視窗與找不到對象_走完 opProgressView 加 runBanner 不再接重試句', () => {
   const rs = read('src-tauri/src/bridge/partner_ops.rs')
   for (const [name, head] of [['NO_PARTNER_WINDOW', NO_PARTNER_WINDOW_HEAD], ['NO_PARTNER_ID', NO_PARTNER_ID_HEAD]]) {
