@@ -15,14 +15,11 @@ async fn opens(s: &mut Server, want: usize) {
 async fn _6219_無畫面報自己是無畫面_電腦與手機報自己是視窗版() {
     for (mark, kind) in [(None, "app"), (Some("headless"), "headless")] {
         let mut s = server(vec![token("tok-1")], |_, _| vec![]).await;
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("settings.json"), on().unwrap().to_string()).unwrap();
-        let relay = Arc::new(Relay::new(s.base.clone(), "fake-test-key".into(), "node-a".into(), "視窗".into()));
+        let relay = Relay::new(s.base.clone(), "fake-test-key".into(), "node-a".into(), "視窗".into());
         mark.into_iter().for_each(|m| relay.set_presence_kind(m));
-        let task = start_with(relay, dir.path(), pace()).unwrap();
+        let _rig = rig_of(relay, on(), pace());
         opens(&mut s, 1).await;
         assert_eq!(next(&mut s.seen).await, hello(kind));
-        task.abort();
     }
 }
 
