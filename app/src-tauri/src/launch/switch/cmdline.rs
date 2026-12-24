@@ -237,12 +237,11 @@ pub(crate) const REMOTE_CONTROL_FLAG: &str = "--remote-control";
 
 pub(crate) const REPLACED_VALUE_FLAGS: [&str; 4] = ["--model", "-n", "--name", "--session-id"];
 
+#[cfg(test)]
 pub(crate) fn rewrite_args(args: &[String], session_id: &str, name: &str, model: &str) -> Vec<String> {
     rewrite_args_opts(args, Some(session_id), name, Some(model), None)
 }
 
-/// `rewrite_args` 的通用版（遠端管理夥伴視窗用）：session_id＝None 不接續（開新對話）；model＝None 不指定模型；
-/// prompt＝Some 時，原本 `--` 之後的內容丟掉，換成 `-- <prompt>`（第一句話）。其餘行為與 `rewrite_args` 完全相同。
 pub(crate) fn rewrite_args_opts(args: &[String], session_id: Option<&str>, name: &str, model: Option<&str>, prompt: Option<&str>) -> Vec<String> {
     rewrite_args_named(args, session_id, name, true, model, prompt)
 }

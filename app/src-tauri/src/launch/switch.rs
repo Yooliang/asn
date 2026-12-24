@@ -649,5 +649,7 @@ mod tests;
 mod cmdline;
 #[allow(unused_imports)]
 use self::cmdline::{first_command};
+#[cfg(test)]
+pub(crate) use self::cmdline::rewrite_args;
 #[allow(unused_imports)]
-pub(crate) use self::cmdline::{current_effort, current_model, decoded_ps_command, exe_stem, is_asn_host_cmdline, is_idle, last_flag_value, looks_like_claude, manual_command_for, manual_command_here, normalize_cwd, parse_cmdline, program_len, rewrite_args, REPLACED_VALUE_FLAGS, REMOTE_CONTROL_FLAG, rewrite_args_fresh_session, rewrite_args_named, rewrite_args_opts, valid_effort, valid_model, with_effort, wraps_claude};
+pub(crate) use self::cmdline::{current_effort, current_model, decoded_ps_command, exe_stem, is_asn_host_cmdline, is_idle, last_flag_value, looks_like_claude, manual_command_for, manual_command_here, normalize_cwd, parse_cmdline, program_len, REPLACED_VALUE_FLAGS, REMOTE_CONTROL_FLAG, rewrite_args_fresh_session, rewrite_args_named, rewrite_args_opts, valid_effort, valid_model, with_effort, wraps_claude};
