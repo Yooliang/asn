@@ -19,6 +19,7 @@ mod image_hint_tests;
 mod inbox_tests;
 mod recv_tests;
 mod room_tests;
+mod secret_blip_tests;
 mod secret_tests;
 mod send_name_tests;
 mod send_quota_tests;
