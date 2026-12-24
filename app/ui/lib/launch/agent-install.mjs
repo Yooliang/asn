@@ -71,7 +71,7 @@ export function createAgentInstall({ invoke, reactive, signedIn = async () => fa
   const cancel = async () => {
     if (s.stage !== 'running' || !canCancel(s.view)) return
     s.view = requestCancel(s.view)
-    try { await api.cancel() } catch { /* 略過：取消只是請它在這一步做完後停下；失敗出口已寫進 log */ }
+    try { await api.cancel() } catch { }
   }
   const onEvent = e => {
     if (!e || typeof e !== 'object') return
