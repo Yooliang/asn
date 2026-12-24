@@ -93,6 +93,7 @@ fn broken(why: &str) -> (AccountSecurity, Known) {
     (start(), Known::Unreadable)
 }
 
+#[cfg(test)]
 pub fn current(data_dir: &Path) -> AccountSecurity {
     read(data_dir).0
 }
