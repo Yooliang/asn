@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { AVATAR_MAX_BYTES, AVATAR_MAX_CHARS, autoAvatarDataUrl, autoAvatarSvg, avatarFor, avatarSrc, checkAvatarDataUrl, friendlyAvatarError, selfAvatarFor, selfAvatarSrc, squareCrop, uploadAvatarFile } from '../../ui/lib/avatar/avatar.mjs'
+import { AVATAR_MAX_BYTES, AVATAR_MAX_CHARS, autoAvatarDataUrl, autoAvatarSvg, avatarFor, avatarSrc, checkAvatarDataUrl, friendlyAvatarError, selfAvatarFor, selfAvatarSrc, removeAvatarUpload, squareCrop, uploadAvatarFile } from '../../ui/lib/avatar/avatar.mjs'
 import { useAvatarPick } from '../../ui/lib/avatar/avatar-pick.mjs'
 import { AVATAR_STYLES } from '../../ui/lib/avatar/avatar-styles.mjs'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
@@ -108,10 +108,10 @@ test('上傳失敗訊息轉成白話中文', () => {
   assert.match(friendlyAvatarError('set_avatar HTTP 400 bad_avatar_format'), /格式/)
   assert.match(friendlyAvatarError('set_avatar HTTP 404'), /還不支援/)
   assert.match(friendlyAvatarError('set_avatar 連線失敗：x'), /連不上/)
-  assert.match(friendlyAvatarError('怪怪的'), /上傳沒有成功/)
+  assert.equal(friendlyAvatarError('磁碟滿了'), '上傳沒有成功：磁碟滿了')
+  assert.equal(friendlyAvatarError('set_avatar HTTP 503 upstream_timeout'), '上傳沒有成功：請稍後再試。', '英文代碼不上畫面')
 })
 
-// ---------- 顯示規則 ----------
 const UP_W = demoUploadUrl()
 const UP_H = pngDataUrl(96, 96, (x, y) => [200, y * 2, x * 2])
 
@@ -268,4 +268,14 @@ test('守門：名單、對話區、提示、設定頁都接上大頭貼；上�
   assert.ok(read('lib/core/tauri.mjs').includes("call('relay_set_avatar'") && read('lib/core/tauri.mjs').includes("call('relay_avatar'"))
   assert.ok(jsSource('ui/pages/list/list.js').includes('avatarFor(n.friend'), '提示帶的圖要照顯示規則')
   assert.ok(read('lib/avatar/avatar-canvas.mjs').includes('squareCrop') && read('lib/avatar/avatar-canvas.mjs').includes('checkAvatarDataUrl'))
+})
+
+test('改回自動產生失敗：寫移除沒有成功，不寫成上傳', async () => {
+  const r = await removeAvatarUpload({ setAvatar: async () => ({ ok: false, error: 'set_avatar HTTP 500 db_error' }) })
+  assert.deepEqual(r, { ok: false, message: '移除沒有成功：請稍後再試。' })
+})
+
+test('改回自動產生失敗時，登入頁記著的大頭貼不清掉', () => {
+  const src = fs.readFileSync(new URL('../../ui/pages/list/use-tabs-prefs.mjs', import.meta.url), 'utf8')
+  assert.match(src, /if \(r\.ok\) \{ setLastSyncedAvatar\(''\); void authApi\.setLastAvatar\(null\)/)
 })

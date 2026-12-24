@@ -32,7 +32,7 @@ export const NarrowProfile = {
     const accountNotes = computed(() => (acct.value.signed_in ? [info.value ? accountView(acct.value, info.value).detail : '', loginNote.value].filter(Boolean) : []))
     const myName = computed(() => accountDisplayName(ownerName.value, acct.value.email))
     const { nameDraft, nameErr, commitName } = profileFieldsState(ref, props.api, plainMessage, { accountName: () => myName.value, setAccountName: v => { ownerName.value = v } })
-    watch(myName, v => { nameDraft.value = v }, { immediate: true })
+    watch(myName, (v, was) => { if (was === undefined || nameDraft.value === was) nameDraft.value = v }, { immediate: true })
     const accountText = computed(() => loadErr.value || (loaded.value ? profileAccountText(acct.value) : '讀取中…'))
     const refresh = async () => {
       try {
