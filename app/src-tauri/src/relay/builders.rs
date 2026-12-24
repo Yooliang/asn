@@ -98,11 +98,6 @@ pub fn build_launch_cancel_body(id: &str) -> Result<Value, String> {
 
 pub const PARTNER_OPS: [&str; 8] = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove"];
 
-pub fn valid_model_str(s: &str) -> bool {
-    let n = s.chars().count();
-    (1..=60).contains(&n) && s.chars().all(|c| c.is_ascii_alphanumeric() || "._[]-".contains(c))
-}
-
 fn valid_effort_str(e: &str) -> bool {
     (1..=16).contains(&e.len()) && e.bytes().all(|b| b.is_ascii_lowercase())
 }
@@ -158,7 +153,7 @@ pub fn build_partner_op_body(raw: &Value) -> Result<Value, String> {
             if !effort.is_empty() && !valid_effort_str(effort) {
                 return Err("思考強度不對".into());
             }
-            if !(m.is_empty() && !effort.is_empty()) && !valid_model_str(m) {
+            if !(m.is_empty() && !effort.is_empty()) && !crate::model_id::valid_model_id(m) {
                 return Err("模型名稱不對".into());
             }
             if !m.is_empty() {

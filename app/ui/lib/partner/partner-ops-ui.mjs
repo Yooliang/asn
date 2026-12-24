@@ -6,7 +6,7 @@ import { createPollMemory } from './poll-trouble.mjs'
 import { PARTNER_NAME_MAX } from './partner-name.mjs'
 import { launchersErrorText } from '../launch/launcher-poll.mjs'
 import { isBadRequest } from '../notice/plain-errors.mjs'
-import { NO_RECORD_CODE, isUnknownPartner, isNoPartnerTarget, ACP_NEWCONV_LABEL, ADOPT_ACK, PI_ADOPT_ACK, LOST_TEXT, OP_LABEL,OP_POLL_MS, OP_PROGRESS_TEXT, SELF_PULL_LABEL, buildOpRequest, dialogEngine, infoRows, opErrorText, opFormError, opProgressView, selfPullPid } from './partner-ops.mjs'
+import { NO_RECORD_CODE, isUnknownPartner, isNoPartnerTarget, ACP_NEWCONV_LABEL, ADOPT_ACK, PI_ADOPT_ACK, LOST_TEXT, MODEL_RE, OP_LABEL, OP_POLL_MS, OP_PROGRESS_TEXT, SELF_PULL_LABEL, buildOpRequest, dialogEngine, infoRows, opErrorText, opFormError, opProgressView, parsePiModel, piModelWire, selfPullPid } from './partner-ops.mjs'
 import { runArchive } from './archive.mjs'
 import { clearRun, moveRun, opLineNote, runBanner, runFor, setRun } from '../mobile/mobile-ops.mjs'
 import { effortLabel } from '../launch/model-choices.mjs'
@@ -28,6 +28,12 @@ export async function loadOpsContext(api) {
 }
 
 const EFFORT_TOO_OLD = '那邊的版本還不能換思考強度，更新後再試'
+const MODEL_TOO_NEW = 'ASN 服務還不收這種模型名稱，更新後再試；急著換請到那台電腦的 pi 裡切換'
+const modelRefusal = (op, input, e) => {
+  if (op !== 'model' || !String(e?.message ?? '').includes('bad_model')) return ''
+  if (!input?.model) return input?.effort ? EFFORT_TOO_OLD : ''
+  return parsePiModel(input.model) && !MODEL_RE.test(piModelWire(input.model)) ? MODEL_TOO_NEW : ''
+}
 const effortMoved = (asked, now) => `已切換模型；這個型號沒有「${effortLabel(asked)}」這一檔思考強度，改用「${effortLabel(now)}」。`
 const EFFORT_LEFT = '已切換模型，但思考強度沒換：那台電腦的 ASN 要先更新。'
 
@@ -38,7 +44,7 @@ export async function runPartnerOp(api, friend, op, input, { onUpdate = () => {}
   let id = ''
   try { id = (await api.partnerOp(buildOpRequest(friend, op, input)))?.id ?? '' } catch (e) {
     console.info('[ASN] 夥伴操作送出失敗', op, rawText(e))
-    const v = failView(op === 'model' && input?.effort && !input.model && String(e?.message ?? '').includes('bad_model') ? EFFORT_TOO_OLD : opErrorText(e))
+    const v = failView(modelRefusal(op, input, e) || opErrorText(e))
     if (String(e?.message ?? '').includes(NO_RECORD_CODE) || isUnknownPartner(e?.message) || isNoPartnerTarget(e?.message) || isBadRequest(e?.message)) v.noRetry = true
     onUpdate(v); return v
   }

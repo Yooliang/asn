@@ -257,6 +257,18 @@ mod tests {
     }
 
     #[test]
+    fn issue_6633_畫面收得下的模型_電腦端也收得下() {
+        let v: Value = serde_json::from_str(include_str!("../../../../../shared/test-vectors/pi-model-spec.json")).unwrap();
+        for a in v["accept"].as_array().unwrap() {
+            let provider = Some(a["provider"].as_str().unwrap().to_string()).filter(|p| !p.is_empty());
+            assert_eq!(parse_model_spec(a["spec"].as_str().unwrap()), Some((provider, a["model"].as_str().unwrap().to_string())), "{a}");
+        }
+        for r in v["reject"].as_array().unwrap() {
+            assert_eq!(parse_model_spec(r.as_str().unwrap()), None, "{r}");
+        }
+    }
+
+    #[test]
     fn 控制請求_原子寫入_欄位完整_壞值拒絕() {
         let h = home();
         write_control_request(h.path(), "s1", "r1", Some("anthropic"), "claude-sonnet-5", NOW).unwrap();

@@ -2920,8 +2920,8 @@ fn put_pi_window(r: &Rig, name: &str, pid: u32) {
 
 #[test]
 fn pi_模型代號_後台格式還原() {
-    assert_eq!(pi_model_spec("anthropic[claude-sonnet-5]"), "anthropic/claude-sonnet-5");
-    assert_eq!(pi_model_spec("claude-sonnet-5"), "claude-sonnet-5");
+    let v: serde_json::Value = serde_json::from_str(include_str!("../../../../../shared/test-vectors/pi-model-spec.json")).unwrap();
+    assert!(v["accept"].as_array().unwrap().iter().all(|a| pi_model_spec(a["wire"].as_str().unwrap()) == a["spec"].as_str().unwrap()));
     assert_eq!(pi_model_spec("xai/grok-4"), "xai/grok-4");
     assert_eq!(pi_model_spec("a[b[c]]"), "a[b[c]]");
 }
