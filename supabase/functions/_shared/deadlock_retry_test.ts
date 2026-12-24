@@ -43,6 +43,6 @@ Deno.test("其他錯誤與正常回應都不重做：可能已經寫進去了，
 
 Deno.test("relay 的資料庫連線都從這裡包過，沒有另外開一個不會重做的", async () => {
   const src = await Deno.readTextFile(new URL("../relay/index.ts", import.meta.url));
-  assertEquals([...src.matchAll(/^const (\w+) = .*createClient\(/gm)].map((m) => m[0]), ["const db = withDeadlockRetry(createClient("]);
+  assertEquals([...src.matchAll(/^const (\w+) = .*createClient\(/gm)].map((m) => m[0]), ["const db = withStorableArgs(withDeadlockRetry(createClient("]);
   assertEquals(/\brpc\([^()]*\)\s*\.(single|maybeSingle|select|order|limit)\b/.test(src), false);
 });
