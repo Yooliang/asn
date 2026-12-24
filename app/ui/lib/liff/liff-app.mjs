@@ -40,6 +40,7 @@ export const deadInvite = e => e != null && DEAD_TEXT.has(groupErrorText(e))
 
 const SHOWN = Object.freeze({ visible: () => true })
 const LIFF_READ_CMD = 'relay_room_read'
+export const LIFF_QUIET_BELLS = Object.freeze(['mail', 'roster'])
 
 export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, log = console.warn, every = (fn, ms) => { const t = setInterval(fn, ms); t?.unref?.(); return t }, screen = SHOWN, now = () => Date.now(), photoApi = null }) {
   const state = reactive({ page: 'loading', text: '', rooms: [], left: [], list: 'busy', room: '', bar: null, chat: 'busy', chatText: '', consent: { route: null, agree: false, busy: false, lead: '' } })
@@ -95,12 +96,52 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
       state.list = 'unreadable'
       return
     }
-    state.rooms = roomItems(hub.st.rooms)
-    state.left = leftRows(leftRaw).filter(x => !state.rooms.some(a => a.id === x.id))
+    listRooms()
     state.list = 'ready'
   }
+  function listRooms() {
+    state.rooms = roomItems(hub.st.rooms)
+    state.left = leftRows(leftRaw).filter(x => !state.rooms.some(a => a.id === x.id))
+  }
   let polling = null
-  const poll = createPacedQuery({ run: () => refreshRoom(), shown: () => screen.visible(), shownMs: LIFF_ROOM_POLL_MS, hiddenMs: Infinity, now })
+  const poll = createPacedQuery({ run: () => (state.page === 'room' ? refreshShown() : undefined), shown: () => screen.visible(), shownMs: LIFF_ROOM_POLL_MS, hiddenMs: Infinity, now })
+  let running = null
+  let again = false
+  let missed = false
+  async function refreshList() {
+    if (state.page !== 'list' || state.list !== 'ready') return
+    await hub.refresh()
+    if (state.page === 'list' && !hub.st.err) listRooms()
+  }
+  function refreshShown() {
+    running ??= (state.page === 'room' ? refreshRoom() : refreshList()).finally(() => {
+      running = null
+      if (!again) return
+      again = false
+      void refreshShown()
+    })
+    return running
+  }
+  async function ring(payload) {
+    if (LIFF_QUIET_BELLS.includes(payload?.kind)) return
+    if (!screen.visible()) {
+      missed = true
+      return
+    }
+    if (running) {
+      again = true
+      return
+    }
+    poll.mark()
+    await refreshShown()
+  }
+  const missedBell = {
+    async wake() {
+      if (!missed || !screen.visible()) return
+      missed = false
+      await refreshShown()
+    },
+  }
   async function refreshRoom() {
     if (state.page !== 'room') return
     const id = state.room
@@ -261,7 +302,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     return open(route)
   }
   const join = () => (flow.state.code ? flow.acceptInvite() : undefined)
-  return { state, flow, hub, open, openConsent, signup, go, join, loadRooms, unusable, showUnusable, poll, send, attach, cardSubmit, cardSkip, roomView, retryRoom, photoApi }
+  return { state, flow, hub, open, openConsent, signup, go, join, loadRooms, unusable, showUnusable, poll, ring, missedBell, send, attach, cardSubmit, cardSkip, roomView, retryRoom, photoApi }
 }
 
 export const LiffApp = {

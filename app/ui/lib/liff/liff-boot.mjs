@@ -43,6 +43,6 @@ export function mountLiff({ Vue, login, hostCall, page, parts = {}, screen = nul
     },
   })
   page.addEventListener('popstate', () => { void app.open(liffRoute(page.location.pathname)) })
-  if (screen) wakeOnForeground(screen, [app.poll])
+  if (screen) wakeOnForeground(screen, [app.poll, app.missedBell])
   return { app, done: entry.done.then(() => landed).then(() => mounted) }
 }
