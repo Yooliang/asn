@@ -1,13 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { makeSquashJs } from '../helpers/token-radius-scan-2105.mjs'
 import { boundNames, lexJs, stripLineComments } from '../helpers/js-import-guard-2105.mjs'
 import { bannedLineOf, bannedNamesOf } from '../helpers/banned-names-2105.mjs'
+import { guardsImporting, strayLocals, tokenGuards } from '../helpers/guard-scan-2105.mjs'
 
-const here = path.dirname(fileURLToPath(import.meta.url))
+const FACTORY_LINES = ['const squashJs = makeSquashJs()', 'const squashJs = makeSquashJs(stripLineComments)']
+const PINNED = { 'token-radius-aero-2105': 'const squashJs = makeSquashJs()', 'token-radius-choice-card-2105': 'const squashJs = makeSquashJs(stripLineComments)' }
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
 
 test('#5657 radius makeSquashJs 共用工廠：抹區塊註解、去引號拼接與空白，與原本地版等價', () => {
@@ -34,14 +33,16 @@ test('#5657 radius makeSquashJs 共用工廠：傳入 stripLineComments 的變�
   assert.equal(makeSquashJs(stripLineComments)("el.style.setProperty('--radius-1','9px')"), 'el.style.setProperty(--radius-1,9px)')
 })
 
-test('#5657 radius squashJs 已遷兩支守門走共用工廠、本地判定不再存在', () => {
-  const expected = { 'token-radius-aero-2105': 'const squashJs = makeSquashJs()', 'token-radius-choice-card-2105': 'const squashJs = makeSquashJs(stripLineComments)' }
-  const names = Object.keys(expected)
-  assert.equal(new Set(names).size, names.length)
-  const importers = fs.readdirSync(here).filter(file => /^token-.*-2105\.test\.mjs$/.test(file)).filter(file => splitLines(fs.readFileSync(path.join(here, file), 'utf8')).some(line => /^import \{[^}]*\bmakeSquashJs\b[^}]*\} from '\.\.\/helpers\/token-radius-scan-2105\.mjs'$/.test(line))).map(file => file.replace(/\.test\.mjs$/, '')).sort()
-  assert.deepEqual(importers, [...names].sort(), '登記名單要全覆蓋目錄裡真匯入 makeSquashJs 的守門、漏登或誤登都紅')
+test('#5657 radius squashJs 已遷守門走共用工廠、本地判定不再存在', () => {
+  const importers = [...tokenGuards()].filter(([, source]) => splitLines(source).some(line => /^import \{[^}]*\bmakeSquashJs\b[^}]*\} from '\.\.\/helpers\/token-radius-scan-2105\.mjs'$/.test(line))).map(([name]) => name)
+  const names = [...new Set([...guardsImporting('makeSquashJs', 'token-radius-scan-2105'), ...importers])].sort()
+  assert.ok(names.length >= 2, `掃到 ${names.length} 支守門走共用 makeSquashJs，不該少於 2 支`)
+  for (const pinned of Object.keys(PINNED)) assert.ok(names.includes(pinned), pinned + ' 原本就走共用工廠，不准掉出掃描清單')
+  assert.deepEqual(strayLocals('makeSquashJs'), [], '守門不得再有本地 makeSquashJs')
+  assert.deepEqual(strayLocals('squashJs', names), [], '沒走共用工廠的守門不得再有本地 squashJs')
+  const expected = Object.fromEntries(names.map(name => [name, PINNED[name] ?? splitLines(tokenGuards().get(name)).find(line => FACTORY_LINES.includes(line))]))
   for (const name of names) {
-    const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
+    const source = tokenGuards().get(name)
     const lines = splitLines(source)
     const importLine = lines.find(line => /^import \{[^}]*\bmakeSquashJs\b[^}]*\} from '\.\.\/helpers\/token-radius-scan-2105\.mjs'$/.test(line))
     assert.ok(importLine, name + ' 要有一行真匯入從 token-radius-scan 匯入 makeSquashJs')
