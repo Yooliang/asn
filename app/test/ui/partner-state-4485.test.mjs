@@ -40,6 +40,7 @@ test('#4485 畫面狀態逐一釘住：執行中・僅顯示與狀態不明不�
     online: 'idle', busy: 'busy', away: 'waiting_user', awaiting: 'waiting_user', offline: 'offline',
     running: 'unknown', unknown: 'unknown',
     stopped: 'held', 'login-required': 'held', quota: 'held', unavailable: 'held',
+    maybe_stuck: 'maybe_stuck',
   })
 })
 
