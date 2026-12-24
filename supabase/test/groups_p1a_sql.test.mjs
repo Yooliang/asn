@@ -170,7 +170,6 @@ test('實跑：典型情境——擁有者與工作機 AI「財務」→ 邀財�
   assert.ok(reqMsg.body.includes('沖銷 12 筆') && reqMsg.body.includes('財務（擁有者）'))
   assert.deepEqual(reqMsg.mentions, ['~u:' + U1], '點名主持人')
   assert.equal((await rpc(db, 'asn_relay_group_confirm_status', { p_node: W1, p_agent: '財務', p_id: req.id })).status, 'pending')
-  // 財務人員不是主持人
   assert.equal((await rpc(db, 'asn_relay_group_confirm_decide', { p_user: U2, p_node: Q2, p_room: room, p_id: req.id, p_approve: true })).error, 'forbidden')
   const dec = await rpc(db, 'asn_relay_group_confirm_decide', { p_user: U1, p_node: P1, p_room: room, p_id: req.id, p_approve: true })
   assert.equal(dec.status, 'approved')
