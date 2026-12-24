@@ -3,12 +3,6 @@ use super::ledger_desk::*;
 use super::ledger_kit_tests::*;
 use serde_json::{json, Value};
 
-fn fill_for(member: &str, list: Vec<Value>, since: i64, last: i64) -> Value {
-    let mut b = batch(json!({ member: list }), since, last);
-    b["fill"] = json!(member);
-    b
-}
-
 #[test]
 fn 收下_寫進檔案_推已送達_說要叫醒誰() {
     let d = desk();

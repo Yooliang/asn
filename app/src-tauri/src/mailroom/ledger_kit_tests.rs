@@ -47,6 +47,12 @@ pub(crate) fn batch(views: Value, since: i64, last: i64) -> Value {
     json!({"views": views, "since": since, "seen_from": 0, "last_seq": last, "full": false})
 }
 
+pub(crate) fn fill_for(member: &str, list: Vec<Value>, since: i64, last: i64) -> Value {
+    let mut b = batch(json!({ member: list }), since, last);
+    b["fill"] = json!(member);
+    b
+}
+
 pub(crate) fn members(list: &[(&str, i64)]) -> Value {
     json!({"kind": "group", "members": list.iter().map(|(id, from)| json!({"id": id, "visible_from_seq": from})).collect::<Vec<_>>()})
 }

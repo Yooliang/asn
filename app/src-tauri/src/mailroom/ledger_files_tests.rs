@@ -96,9 +96,7 @@ fn 熱檔中間壞一行_那一號不會被當成沒有_補拉後補回原位() 
     let got = d.claim(A, "w1", T0);
     assert_eq!(got, json!({"error": "need_views", "ranges": [[2, 2]]}));
     assert_eq!(ok(ledger_sync(&w, &book(), &json!({}), T0))["missing"], json!({A: [[2, 2]]}));
-    let mut fill = batch(views(A, 2..=2), 1, 2);
-    fill["fill"] = json!(A);
-    let filled = ok(ledger_accept(&w, &book(), &fill));
+    let filled = ok(ledger_accept(&w, &book(), &fill_for(A, vec![view(2, true)], 1, 2)));
     assert_eq!((seqs(&filled["woken"][A]), &filled["pull"]), (vec![2], &json!(false)));
     assert_eq!(d.text("jsonl"), good);
     assert_eq!(seqs(&ok(d.claim(A, "w1", T0))["claimed"]), vec![1, 2, 3, 4]);

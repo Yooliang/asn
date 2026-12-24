@@ -94,9 +94,7 @@ fn 成員邊界_不是成員與退出的都拿不到_連舊的也不給_再加�
     }
     ok(ledger_accept(&w, &book(), &batch(json!({A: [view(4, true), view(5, true)]}), 3, 5)));
     d.seated(&w, &[(A, 0), (B, 4)]);
-    let mut fill = batch(json!({B: [view(5, true)]}), 4, 5);
-    fill["fill"] = json!(B);
-    ok(ledger_accept(&w, &book(), &fill));
+    ok(ledger_accept(&w, &book(), &fill_for(B, vec![view(5, true)], 4, 5)));
     assert_eq!(seqs(&ok(ledger_read(&d.ledger, &book(), B, &all))["messages"]), vec![5], "再加入照後台新給的起點");
     assert_eq!(d.state()["seats"][B]["read_seq"], 3, "書籤不往回撥");
     let mine = ok(ledger_read(&d.ledger, &book(), A, &all));
