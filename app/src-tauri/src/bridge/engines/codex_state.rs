@@ -86,6 +86,19 @@ pub fn read_policy(rollout: &Path, chunk: usize, max_bytes: u64) -> Option<Polic
     })
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TurnSettings {
+    pub model: String,
+    pub effort: Option<String>,
+}
+
+pub fn read_turn_settings(rollout: &Path, chunk: usize, max_bytes: u64) -> Option<TurnSettings> {
+    scan_tail(rollout, chunk, max_bytes, "\"type\":\"turn_context\"", |j| {
+        let word = |k: &str| j.pointer(k).and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+        Some(TurnSettings { model: word("/payload/model")?, effort: word("/payload/effort") })
+    })
+}
+
 pub fn read_context_usage(rollout: &Path, chunk: usize, max_bytes: u64) -> Option<(u8, u64, u64)> {
     scan_tail(rollout, chunk, max_bytes, "\"type\":\"token_count\"", |j| {
         let info = j.pointer("/payload/info")?;

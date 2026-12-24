@@ -12,7 +12,9 @@ export const EFFORTS = Object.freeze([
 ])
 
 export const PI_EFFORTS = Object.freeze([{ id: 'off', label: '關' }, { id: 'minimal', label: '最低' }, ...EFFORTS])
-export const effortLabel = id => PI_EFFORTS.find(e => e.id === id)?.label ?? id
+const SCALE = ['none', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent']
+const capital = id => id[0].toUpperCase() + id.slice(1)
+export const effortLabel = id => PI_EFFORTS.find(e => e.id === id)?.label ?? (id === 'none' ? PI_EFFORTS[0].label : id ? capital(id) : '')
 
 export const PICK_TEXT = Object.freeze({
   title: '切換模型', model: '模型', version: '版本', effort: '思考強度', now: '目前', latest: '最新',
@@ -27,10 +29,12 @@ const CLAUDE_KEEP = Object.freeze({
   effect: '不會關掉視窗，直接在原本的視窗裡切換，對話會接續。',
   busy: '正在切換…（不會關掉視窗，直接在原本的視窗裡切換）',
 })
+export const REOPEN_EFFECT = '會關掉原本的視窗，再開一個新的。這個視窗裡正在打的字會不見，對話會接續。'
+export const REOPEN_BUSY = '正在切換…（舊視窗關掉、新視窗開好大約要十幾秒）'
 const CLAUDE_REOPEN = Object.freeze({
-  effect: '會關掉原本的視窗，再開一個新的。這個視窗裡正在打的字會不見，對話會接續。',
+  effect: REOPEN_EFFECT,
   own: '這是你自己開的視窗，原本的終端機分頁會留下，可以自己關掉。',
-  busy: '正在切換…（舊視窗關掉、新視窗開好大約要十幾秒）',
+  busy: REOPEN_BUSY,
 })
 
 const CLAUDE_FULL = /^claude-([a-z]+)-(\d{1,2})(?:-(\d{1,2}))?(?:-\d{8})?$/
@@ -68,8 +72,9 @@ export const effortsOf = (c, id, version = '') => versionsOf(c, id).find(v => v.
 export const startPick = c => ({ model: c.now.model, version: c.now.version, effort: c.now.effort })
 
 function levelFor(levels, effort) {
-  const rank = id => PI_EFFORTS.findIndex(e => e.id === id)
-  if (rank(effort) >= 0) return (levels.filter(e => rank(e.id) <= rank(effort)).at(-1) ?? levels[0])?.id ?? ''
+  const rank = id => SCALE.indexOf(id)
+  if (levels.some(e => e.id === effort)) return effort
+  if (rank(effort) >= 0) return (levels.filter(e => rank(e.id) >= 0 && rank(e.id) <= rank(effort)).at(-1) ?? levels[0])?.id ?? ''
   return levels.some(e => e.send) ? (levels.find(e => e.id === 'medium') ?? levels[0]).id : ''
 }
 
@@ -106,11 +111,11 @@ export function pickSections(c, sel) {
   const T = PICK_TEXT
   const versions = versionsOf(c, sel.model)
   const efforts = effortsOf(c, sel.model, sel.version)
-  const lost = efforts.some(e => e.id === c.now.effort) ? null : PI_EFFORTS.find(e => e.id === c.now.effort)
+  const lost = c.now.effort && !efforts.some(e => e.id === c.now.effort) ? effortLabel(c.now.effort) : ''
   const onNow = sel.model !== '' && sel.model === c.now.model
   return [
     { key: 'model', label: c.names?.model ?? T.model, note: c.modelNote ?? '', items: c.models.map(m => ({ id: m.id, label: m.label, on: m.id === sel.model, tag: m.id === c.now.model ? T.now : '' })) },
     { key: 'version', label: c.names?.version ?? T.version, note: c.versionNote ?? '', items: versions.map((v, i) => ({ id: v.label, label: v.label, on: v.label === sel.version, tag: onNow && v.label === c.now.version ? T.now : !c.names && i === 0 && versions.length > 1 ? T.latest : '' })) },
-    { key: 'effort', label: T.effort, note: [lost ? T.effortGone(lost.label) : '', T.effortNote, c.effortNote ?? ''].join(''), items: efforts.map(e => ({ id: e.id, label: e.label, on: e.id === sel.effort, tag: '' })) },
+    { key: 'effort', label: T.effort, note: [lost ? T.effortGone(lost) : '', T.effortNote, c.effortNote ?? ''].join(''), items: efforts.map(e => ({ id: e.id, label: e.label, on: e.id === sel.effort, tag: '' })) },
   ].filter(s => s.items.length)
 }

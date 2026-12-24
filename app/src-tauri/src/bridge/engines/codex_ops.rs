@@ -1,3 +1,4 @@
+use super::codex_state::TurnSettings;
 use crate::launch::switch::{asn_host_of, close_session, in_windows_terminal, is_idle, kill_set_with, manual_command_here, opened_by_asn, parse_cmdline, wait_until, Os, Plan, Proc, Timing};
 use crate::partner::directory::PartnerDirectory;
 use crate::partner::id::PartnerId;
@@ -40,10 +41,30 @@ pub fn current_model(args: &[String]) -> Option<String> {
     crate::launch::switch::last_flag_value(args, &["-m", "--model"], "--model=")
 }
 
-/// 照原命令列重開用的新參數：去掉舊的 -m／--model（含值），在 `resume` 前面插入 `-m <新模型>`；其餘原樣。
-/// 原命令列沒有 `resume` 時改用 `resume <接續目標>` 接在最後（保證接續同一段對話）
-pub fn rewrite_args(args: &[String], resume_to: &str, model: &str) -> Vec<String> {
-    let mut out: Vec<String> = Vec::with_capacity(args.len() + 3);
+const EFFORT_KEY: &str = "model_reasoning_effort";
+
+pub fn valid_codex_effort(e: &str) -> bool {
+    (1..=16).contains(&e.len()) && e.bytes().all(|b| b.is_ascii_lowercase())
+}
+
+fn effort_override(kv: &str) -> Option<&str> {
+    kv.split_once('=').filter(|(k, _)| k.trim() == EFFORT_KEY).map(|(_, v)| v.trim().trim_matches(['"', '\'']))
+}
+
+fn effort_at(args: &[String], i: usize) -> Option<(&str, usize)> {
+    let a = args[i].as_str();
+    if a == "-c" || a == "--config" {
+        return effort_override(args.get(i + 1)?).map(|e| (e, 2));
+    }
+    a.strip_prefix("--config=").or_else(|| a.strip_prefix("-c")).and_then(effort_override).map(|e| (e, 1))
+}
+
+pub fn current_effort(args: &[String]) -> Option<String> {
+    (1..args.len()).filter_map(|i| effort_at(args, i)).last().map(|(e, _)| e.to_string())
+}
+
+pub fn rewrite_args(args: &[String], resume_to: &str, model: &str, effort: Option<&str>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::with_capacity(args.len() + 5);
     let mut i = 0;
     while i < args.len() {
         let a = &args[i];
@@ -55,25 +76,38 @@ pub fn rewrite_args(args: &[String], resume_to: &str, model: &str) -> Vec<String
             i += 1;
             continue;
         }
+        if let Some((_, taken)) = effort_at(args, i).filter(|_| i > 0) {
+            i += taken;
+            continue;
+        }
         out.push(a.clone());
         i += 1;
     }
-    match out.iter().position(|a| a == "resume") {
-        Some(p) => {
-            out.insert(p, model.to_string());
-            out.insert(p, "-m".to_string());
-        }
-        None => {
-            out.push("-m".to_string());
-            out.push(model.to_string());
-            out.push("resume".to_string());
-            out.push(resume_to.to_string());
-        }
+    let mut add = vec!["-m".to_string(), model.to_string()];
+    if let Some(e) = effort {
+        add.extend(["-c".to_string(), format!("{EFFORT_KEY}={e}")]);
     }
+    let at = out.iter().position(|a| a == "resume");
+    if at.is_none() {
+        add.extend(["resume".to_string(), resume_to.to_string()]);
+    }
+    let at = at.unwrap_or(out.len());
+    out.splice(at..at, add);
     out
 }
 
-/// 這一位的視窗現名，也就是 `codex resume <名字>` 命令列上寫的那個字。取自夥伴目錄（送進視窗的那個名字）；目錄不認得這位回空
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Pick<'a> {
+    pub model: &'a str,
+    pub effort: &'a str,
+}
+
+fn both(args: &[String], want: Pick, now: Option<&TurnSettings>) -> Result<(String, Option<String>), String> {
+    let model = if want.model.is_empty() { now.map(|n| n.model.clone()).or_else(|| current_model(args)).ok_or("讀不到目前用的模型，請連模型一起選")? } else { want.model.to_string() };
+    let effort = if want.effort.is_empty() { now.and_then(|n| n.effort.clone()).or_else(|| current_effort(args)) } else { Some(want.effort.to_string()) };
+    Ok((model, effort.filter(|e| valid_codex_effort(e))))
+}
+
 fn wire_text(directory: &PartnerDirectory, id: &PartnerId) -> String {
     directory.wire_name(id).map(|n| n.to_string()).unwrap_or_default()
 }
@@ -149,11 +183,16 @@ pub(crate) fn close(os: &dyn Os, timing: &Timing, directory: &PartnerDirectory, 
     Ok(json!({ "pid": t.pid, "kept_terminal": kept, "detail": if kept { "已結束 Codex；原本的終端機分頁會留下" } else { "已關閉視窗" } }))
 }
 
-/// 切換 Codex 視窗的模型：關閉後照原命令列重開（`-m <新模型>` 插在 `resume` 前），確認出現新的 codex 程序。
-/// `cwd`＝這個視窗的工作資料夾（名單的 cwd）；要真的存在才動手。`launch` 負責真的開新視窗
-pub(crate) fn switch_model(os: &dyn Os, timing: &Timing, directory: &PartnerDirectory, id: &PartnerId, status: Option<&str>, cwd: &str, model: &str, launch: &dyn Fn(&Plan) -> Result<(), String>) -> Result<Value, String> {
-    if !valid_codex_model(model) {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn switch_model(os: &dyn Os, timing: &Timing, directory: &PartnerDirectory, id: &PartnerId, status: Option<&str>, cwd: &str, want: Pick, now: Option<&TurnSettings>, launch: &dyn Fn(&Plan) -> Result<(), String>) -> Result<Value, String> {
+    if want.model.is_empty() && want.effort.is_empty() {
+        return Err("沒有要換的項目".into());
+    }
+    if !want.model.is_empty() && !valid_codex_model(want.model) {
         return Err("模型名稱不合法".into());
+    }
+    if !want.effort.is_empty() && !valid_codex_effort(want.effort) {
+        return Err("思考強度不合法".into());
     }
     if !is_idle(status) {
         return Err("對話進行中，等它閒置再切換".into());
@@ -165,13 +204,13 @@ pub(crate) fn switch_model(os: &dyn Os, timing: &Timing, directory: &PartnerDire
     let table = os.processes();
     let t = resolve(os, &table, directory, id)?;
     let (host, allowed, in_wt) = guard(os, &table, &t)?;
-    let argv = rewrite_args(&t.args, &t.resume_target, model);
+    let (model, effort) = both(&t.args, want, now)?;
+    let argv = rewrite_args(&t.args, &t.resume_target, &model, effort.as_deref());
     let manual = manual_command_here(&dir.to_string_lossy(), &argv, None);
     let old: Vec<u32> = table.iter().map(|p| p.pid).collect();
     close_session(os, timing, t.pid, &allowed, host, host.is_some()).map_err(|e| format!("{e}（手動：{manual}）"))?;
     let plan = Plan { name: wire_text(directory, id), cwd: dir, argv, in_wt };
     launch(&plan).map_err(|e| format!("原視窗已關閉，但重開失敗：{e}（手動：{manual}）"))?;
-    // 確認出現新的 codex 程序：不是舊 pid、活著、接續目標相同、命令列帶著新模型
     let mut found: Option<u32> = None;
     let appeared = wait_until(os, timing.appear_wait_ms, timing.poll_ms, || {
         for p in os.processes() {
@@ -180,7 +219,7 @@ pub(crate) fn switch_model(os: &dyn Os, timing: &Timing, directory: &PartnerDire
             }
             let Some(line) = os.cmdline(p.pid) else { continue };
             let args = parse_cmdline(&line);
-            if is_codex_cmd(&args) && resume_target(&args).as_deref() == Some(t.resume_target.as_str()) && current_model(&args).as_deref() == Some(model) {
+            if is_codex_cmd(&args) && resume_target(&args).as_deref() == Some(t.resume_target.as_str()) && current_model(&args).as_deref() == Some(model.as_str()) && current_effort(&args) == effort {
                 found = Some(p.pid);
                 return true;
             }
@@ -188,7 +227,7 @@ pub(crate) fn switch_model(os: &dyn Os, timing: &Timing, directory: &PartnerDire
         false
     });
     match (appeared, found) {
-        (true, Some(pid)) => Ok(json!({ "pid": pid, "old_pid": t.pid, "model": model, "manual": manual })),
+        (true, Some(pid)) => Ok(json!({ "pid": pid, "old_pid": t.pid, "model": model, "effort": effort, "manual": manual })),
         _ => Err(format!("原視窗已關閉、新視窗已送出，但一直沒看到帶著新模型的 Codex 出現（手動：{manual}）")),
     }
 }
@@ -199,6 +238,7 @@ mod tests {
     use std::cell::RefCell;
     use std::collections::HashMap;
 
+    mod effort_6996;
     mod manual_5013;
 
     struct FakeOs {
@@ -245,6 +285,9 @@ mod tests {
             self.own
         }
         fn sleep(&self, _ms: u64) {}
+    }
+    fn only(model: &str) -> Pick<'_> {
+        Pick { model, effort: "" }
     }
     fn fast() -> Timing {
         Timing { close_grace_ms: 0, gone_wait_ms: 0, appear_wait_ms: 0, poll_ms: 1 }
@@ -309,12 +352,12 @@ mod tests {
     #[test]
     fn 重開參數_去舊模型_resume_前插入新模型_其餘原樣() {
         let a = v(&["codex", "-m", "old", "-s", "workspace-write", "--model=older", "resume", "小乙"]);
-        assert_eq!(rewrite_args(&a, "小乙", "gpt-5.5"), v(&["codex", "-s", "workspace-write", "-m", "gpt-5.5", "resume", "小乙"]));
+        assert_eq!(rewrite_args(&a, "小乙", "gpt-5.5", None), v(&["codex", "-s", "workspace-write", "-m", "gpt-5.5", "resume", "小乙"]));
         let b = v(&["codex", "-s", "x", "resume", "t-1"]);
-        assert_eq!(rewrite_args(&b, "t-1", "m"), v(&["codex", "-s", "x", "-m", "m", "resume", "t-1"]));
+        assert_eq!(rewrite_args(&b, "t-1", "m", None), v(&["codex", "-s", "x", "-m", "m", "resume", "t-1"]));
         let c = v(&["codex", "chat"]);
-        assert_eq!(rewrite_args(&c, "t-9", "m"), v(&["codex", "chat", "-m", "m", "resume", "t-9"]), "沒有 resume 就補上，保證接續同一段對話");
-        assert_eq!(rewrite_args(&v(&["-m"]), "t", "m")[0], "-m", "第一個字（程式本身）不當旗標");
+        assert_eq!(rewrite_args(&c, "t-9", "m", None), v(&["codex", "chat", "-m", "m", "resume", "t-9"]), "沒有 resume 就補上，保證接續同一段對話");
+        assert_eq!(rewrite_args(&v(&["-m"]), "t", "m", None)[0], "-m", "第一個字（程式本身）不當旗標");
     }
 
     #[test]
@@ -416,7 +459,7 @@ mod tests {
             Ok(())
         };
         let b = Book::one("小乙");
-        let r = switch_model(&os, &fast(), &b.dir, b.first(), Some("idle"), &cwd, "gpt-5.5", &launch).unwrap();
+        let r = switch_model(&os, &fast(), &b.dir, b.first(), Some("idle"), &cwd, only("gpt-5.5"), None, &launch).unwrap();
         assert_eq!(r["pid"], 99);
         assert_eq!(r["old_pid"], 10);
         assert_eq!(r["model"], "gpt-5.5");
@@ -435,23 +478,21 @@ mod tests {
         let never = |_: &Plan| -> Result<(), String> { panic!("不該重開") };
         let b = Book::new(&[("小乙", None), ("沒這個", None)]);
         let me = b.first();
-        assert!(switch_model(&os, &fast(), &b.dir, me, Some("idle"), &cwd, "bad model", &never).unwrap_err().contains("不合法"));
-        assert!(switch_model(&os, &fast(), &b.dir, me, Some("busy"), &cwd, "m", &never).unwrap_err().contains("閒置"));
-        assert!(switch_model(&os, &fast(), &b.dir, me, Some("idle"), "", "m", &never).unwrap_err().contains("工作資料夾不存在"));
-        assert!(switch_model(&os, &fast(), &b.dir, me, Some("idle"), "Z:/nope/nope", "m", &never).unwrap_err().contains("工作資料夾不存在"));
-        assert!(switch_model(&os, &fast(), &b.dir, &b.ids[1], Some("idle"), &cwd, "m", &never).unwrap_err().contains("找不到"));
+        assert!(switch_model(&os, &fast(), &b.dir, me, Some("idle"), &cwd, only("bad model"), None, &never).unwrap_err().contains("不合法"));
+        assert!(switch_model(&os, &fast(), &b.dir, me, Some("busy"), &cwd, only("m"), None, &never).unwrap_err().contains("閒置"));
+        assert!(switch_model(&os, &fast(), &b.dir, me, Some("idle"), "", only("m"), None, &never).unwrap_err().contains("工作資料夾不存在"));
+        assert!(switch_model(&os, &fast(), &b.dir, me, Some("idle"), "Z:/nope/nope", only("m"), None, &never).unwrap_err().contains("工作資料夾不存在"));
+        assert!(switch_model(&os, &fast(), &b.dir, &b.ids[1], Some("idle"), &cwd, only("m"), None, &never).unwrap_err().contains("找不到"));
         assert!(os.terminated.borrow().is_empty(), "前面的拒絕都沒動到任何程序");
-        // 重開失敗：原視窗已關，回報並附手動指令
         let fail = |_: &Plan| -> Result<(), String> { Err("沒有 wt".into()) };
-        let e = switch_model(&os, &fast(), &b.dir, me, Some("idle"), &cwd, "m", &fail).unwrap_err();
+        let e = switch_model(&os, &fast(), &b.dir, me, Some("idle"), &cwd, only("m"), None, &fail).unwrap_err();
         assert!(e.contains("原視窗已關閉，但重開失敗") && e.contains("手動："), "{e}");
-        // 重開了但新程序沒出現（或沒帶新模型）
         let os2 = FakeOs::new(1);
         os2.add(10, 4, "codex.exe", r#"C:\x\codex.exe resume 小乙"#);
         let wrong = |plan: &Plan| -> Result<(), String> {
-            os2.add(77, 4, "codex.exe", &format!("{} resume 小乙", plan.argv[0])); // 忘了帶 -m
+            os2.add(77, 4, "codex.exe", &format!("{} resume 小乙", plan.argv[0]));
             Ok(())
         };
-        assert!(switch_model(&os2, &fast(), &b.dir, me, Some("idle"), &cwd, "m", &wrong).unwrap_err().contains("一直沒看到帶著新模型的 Codex"));
+        assert!(switch_model(&os2, &fast(), &b.dir, me, Some("idle"), &cwd, only("m"), None, &wrong).unwrap_err().contains("一直沒看到帶著新模型的 Codex"));
     }
 }

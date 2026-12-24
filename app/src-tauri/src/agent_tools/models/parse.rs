@@ -1,23 +1,15 @@
-//! 各家「列型號」輸出的解析器：全是純函式，輸入文字、輸出 `ModelEntry`；用真實樣本測。
-//! 壞列一律丟掉、不整份拒收；筆數有上限。
 use super::ModelEntry;
 use serde_json::Value;
+use std::collections::BTreeMap;
 
-/// 解析時每家最多留幾筆（讀進來之後的上限；讀取上限在 `run::STDOUT_CAP`，回報上限在下面兩個）
 pub const MAX_MODELS: usize = 300;
-/// **回報上限**（R9）：精簡後要報出去的，每家最多幾筆
 pub const REPORT_MAX_MODELS: usize = 50;
-/// **回報上限**（R9）：所有家合計，**序列化後的 JSON 大小**最多這麼多位元組（與 pi_models 的 24000 同級，另外計算）
 pub const REPORT_MAX_BYTES: usize = 24_000;
-/// 回報時每家的保底額度（位元組）：排在前面的家再多，也要替後面每家留這麼多（pi 排最後，不能被吃光）
 pub const REPORT_FLOOR_BYTES: usize = 3_000;
-/// 顯示名最多幾個字
 const NAME_MAX_CHARS: usize = 80;
 
-// 模型代號的統一格式已搬到 crate::model_id（各平台共用）
 use crate::model_id::valid_model_id;
 
-/// Unicode 的格式字元（類別 Cf）：雙向控制、零寬字元、BOM、軟連字號、語言標籤等，看不見卻會改變顯示
 pub fn is_format_char(c: char) -> bool {
     matches!(c as u32,
         0x00AD | 0x0600..=0x0605 | 0x061C | 0x06DD | 0x070F | 0x0890..=0x0891 | 0x08E2 | 0x180E
@@ -92,7 +84,30 @@ pub fn parse_codex(text: &str) -> Result<Vec<ModelEntry>, String> {
     Ok(out)
 }
 
-/// `grok models` 解析後的結果：預設型號（沒寫＝None）與可用清單
+const EFFORT_MAX_LEVELS: usize = 12;
+
+fn effort_name(v: &Value) -> Option<&str> {
+    v.as_str().filter(|e| (1..=16).contains(&e.len()) && e.bytes().all(|b| b.is_ascii_lowercase()))
+}
+
+pub fn codex_efforts(text: &str, listed: &[ModelEntry]) -> BTreeMap<String, Vec<String>> {
+    let v: Value = serde_json::from_str(text.trim().trim_start_matches('\u{feff}')).unwrap_or(Value::Null);
+    let mut out = BTreeMap::new();
+    for m in v.get("models").and_then(Value::as_array).into_iter().flatten() {
+        let Some(slug) = m.get("slug").and_then(Value::as_str).map(str::trim).filter(|s| listed.iter().any(|l| l.id == *s)) else { continue };
+        let mut levels: Vec<String> = vec![];
+        for e in m.get("supported_reasoning_levels").and_then(Value::as_array).into_iter().flatten().filter_map(|l| effort_name(l.get("effort")?)) {
+            if levels.len() < EFFORT_MAX_LEVELS && !levels.iter().any(|l| l == e) {
+                levels.push(e.to_string());
+            }
+        }
+        if !levels.is_empty() {
+            out.entry(slug.to_string()).or_insert(levels);
+        }
+    }
+    out
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GrokModels {
     #[cfg_attr(not(test), allow(dead_code))]
