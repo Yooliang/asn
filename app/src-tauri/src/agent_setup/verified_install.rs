@@ -438,7 +438,6 @@ pub fn verify_installed(d: &Deps, spec: &Spec, final_exe: &Path, version: &str) 
     Ok(())
 }
 
-/// 這台電腦上現有的執行檔狀況（開始安裝之前先看，已經好好的就不動它）
 #[derive(Debug, PartialEq, Eq)]
 pub enum Existing {
     Missing,
