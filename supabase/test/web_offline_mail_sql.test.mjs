@@ -47,19 +47,26 @@ async function world(extra = '') {
     await q(`select public.asn_relay_asn_presence_set($1, $2, '0.4.15', 'online', null)`, [id, window])
     await db.query(`update relay.asn_presence set updated_at = now() - $2::interval where node = $1`, [id, ago])
   }
+  const login = (id, { ago = '1 hour', first = ago, out = false } = {}) => db.query(
+    `insert into relay.web_sessions(user_id, session_id, device_hash, node_id, first_seen_at, last_seen_at, signed_out_at)
+     values ($1, gen_random_uuid(), repeat('a', 64), $2, now() - $3::interval, now() - $4::interval, case when $5 then now() end)`, [U1, id, first, ago, out])
+  const web = async (id, ago, session = {}) => {
+    await node(id, { kind: 'web', platform: 'web' })
+    if (ago) await seen(id, ago)
+    if (session) await login(id, { ago: ago ?? undefined, ...session })
+  }
   const alias = (await q(`select public.asn_person_alias($1) a`, [U1]))[0].a
   const send = async (body = '內文') => (await q(`select public.asn_relay_send_core('AI', '小幫手', $1, null, $2, null) r`, [alias, body]))[0].r
   const to = async () => (await q(`select to_node from relay.messages order by to_node`)).map(x => x.to_node)
   await node('AI', { owner: null })
   await node('PC', { platform: 'windows' })
-  return { db, q, node, seen, send, to }
+  return { db, q, node, seen, web, send, to }
 }
 
 test('網頁關著：夥伴的回信也留一份，打開就收得到；不敲沒開著的網頁', { skip }, async () => {
   const w = await world()
   await w.seen('PC', '1 minute', '電腦')
-  await w.node('WEB', { kind: 'web', platform: 'web' })
-  await w.seen('WEB', '2 days')
+  await w.web('WEB', '3 hours')
   const r = await w.send('關著時寄的')
   assert.deepEqual(await w.to(), ['PC', 'WEB'])
   assert.deepEqual(r.bell_topics, ['bell-PC'])
@@ -71,8 +78,7 @@ test('網頁關著：夥伴的回信也留一份，打開就收得到；不敲�
 test('電腦也沒開：原本那一份照舊，網頁多一份', { skip }, async () => {
   const w = await world()
   await w.seen('PC', '1 day', '電腦')
-  await w.node('WEB', { kind: 'web', platform: 'web' })
-  await w.seen('WEB', '1 hour')
+  await w.web('WEB', '1 hour')
   const r = await w.send()
   assert.deepEqual(await w.to(), ['PC', 'WEB'])
   assert.deepEqual(r.bell_topics, ['bell-PC'])
@@ -81,29 +87,40 @@ test('電腦也沒開：原本那一份照舊，網頁多一份', { skip }, asyn
 test('網頁開著：照舊收得到也敲得到', { skip }, async () => {
   const w = await world()
   await w.seen('PC', '1 minute', '電腦')
-  await w.node('WEB', { kind: 'web', platform: 'web' })
-  await w.seen('WEB', '1 minute')
+  await w.web('WEB', '1 minute')
   assert.deepEqual((await w.send()).bell_topics, ['bell-PC', 'bell-WEB'])
 })
 
-test('超過 30 天沒開、已登出、從沒開過、積滿 100 封沒收的網頁不留', { skip }, async () => {
+test('登出的不留：自己登出、閒置超過設定、登入滿 14 天、設備撤銷；從沒登入過、積滿 100 封沒收的也不留', { skip }, async () => {
   const w = await world()
   await w.seen('PC', '1 minute', '電腦')
-  for (const [id, o, ago] of [['OLD', {}, '31 days'], ['OUT', { status: 'revoked' }, '1 hour'], ['NEVER', {}, null], ['FULL', {}, '1 day']]) {
-    await w.node(id, { kind: 'web', platform: 'web' })
-    if (ago) await w.seen(id, ago)
-    if (o.status) await w.db.query(`update relay.nodes set status = $2 where id = $1`, [id, o.status])
-  }
+  await w.web('OUT', '1 hour', { out: true })
+  await w.web('IDLE', '5 hours')
+  await w.web('AGE', '1 hour', { first: '15 days' })
+  await w.web('GONE', '1 hour')
+  await w.db.exec(`update relay.nodes set status = 'revoked' where id = 'GONE'`)
+  await w.web('NEVER', '1 hour', null)
+  await w.web('FULL', '1 hour')
   await w.db.exec(`insert into relay.messages(from_node, to_node, to_agent, body, tenant_id) select 'AI', 'FULL', 'web', '舊', '${T1}' from generate_series(1, 100)`)
   await w.db.exec(`update relay.messages set created_at = now() - interval '1 hour'`)
   await w.send('新的')
   assert.deepEqual((await w.q(`select to_node from relay.messages where body = '新的'`)).map(x => x.to_node), ['PC'])
 })
 
+test('閒置時間照擁有者的設定：改成 7 天，關著 5 天的照樣留，8 天的不留', { skip }, async () => {
+  const w = await world()
+  await w.db.exec(`update relay.tenants set features = coalesce(features, '{}'::jsonb) || '{"web_idle_minutes": 10080}' where id = '${T1}'`)
+  await w.seen('PC', '1 minute', '電腦')
+  await w.web('D5', '5 days')
+  await w.web('D8', '8 days')
+  await w.send()
+  assert.deepEqual(await w.to(), ['D5', 'PC'])
+})
+
 test('最多 10 個瀏覽器，開著的先留、再來是最近開過的', { skip }, async () => {
   const w = await world()
   await w.seen('PC', '1 minute', '電腦')
-  for (let i = 1; i <= 12; i++) { const id = `W${String(i).padStart(2, '0')}`; await w.node(id, { kind: 'web', platform: 'web' }); await w.seen(id, i === 12 ? '1 minute' : `${i} hours`) }
+  for (let i = 1; i <= 12; i++) { const id = `W${String(i).padStart(2, '0')}`; await w.web(id, i === 12 ? '1 minute' : `${i * 10} minutes`) }
   await w.send()
   assert.deepEqual((await w.to()).filter(x => x !== 'PC'), ['W01', 'W02', 'W03', 'W04', 'W05', 'W06', 'W07', 'W08', 'W09', 'W12'])
 })
@@ -111,8 +128,7 @@ test('最多 10 個瀏覽器，開著的先留、再來是最近開過的', { sk
 test('退回：關著的網頁又收不到', { skip }, async () => {
   const w = await world(down)
   await w.seen('PC', '1 minute', '電腦')
-  await w.node('WEB', { kind: 'web', platform: 'web' })
-  await w.seen('WEB', '1 hour')
+  await w.web('WEB', '1 hour')
   await w.send()
   assert.deepEqual(await w.to(), ['PC'])
 })

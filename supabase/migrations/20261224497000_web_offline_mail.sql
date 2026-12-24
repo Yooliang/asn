@@ -17,9 +17,13 @@ as $function$
           from relay.asn_presence p where p.node = n.id
       ) s
      where n.tenant_id = p_tenant and n.status = 'active' and n.owner_user = p_owner and n.kind = 'web' and n.id <> p_from
-       and s.at > now() - interval '30 days'
-       and (s.live or (select count(*) from (select 1 from relay.messages m where m.to_node = n.id and m.acked_at is null limit 100) c) < 100)
-     order by s.live desc, s.at desc, n.id limit 10
+       and (s.live or (
+         exists (select 1 from relay.web_sessions w
+                  where w.node_id = n.id and w.signed_out_at is null
+                    and w.last_seen_at >= now() - relay.web_idle_for(p_owner)
+                    and w.first_seen_at >= now() - relay.web_max_age())
+         and (select count(*) from (select 1 from relay.messages m where m.to_node = n.id and m.acked_at is null limit 100) c) < 100))
+     order by s.live desc nulls last, s.at desc nulls last, n.id limit 10
   ) t;
 $function$;
 
