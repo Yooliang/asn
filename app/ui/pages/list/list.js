@@ -536,7 +536,7 @@ const app = createApp({
       emit('asn:avatars', avatars.value)
     })
     core.hub.on('asn:set', c => {
-      if (c.op === 'panel-size') { if (PANEL_KINDS.includes(c.kind)) sizes[c.kind] = normalizePanelSize(winSizeAt(c, uiScale.value)) }
+      if (c.op === 'panel-size') { if (PANEL_KINDS.includes(c.kind)) sizes[c.kind] = normalizePanelSize(winSizeAt(c, uiScale.value), sizes[c.kind]) }
       else void applySetting(c.op, c.value)
     })
     const phoneTabs = computed(() => narrowPhoneTabs(narrowFourthSt.fourth))

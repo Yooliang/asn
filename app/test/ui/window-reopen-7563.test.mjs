@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { DEFAULT_SIZE, normalizeSize } from '../../ui/lib/roster/merge.mjs'
+import { DEFAULT_PANEL_SIZE, normalizePanelSize } from '../../ui/lib/settings/panels.mjs'
 import { winSizeAt } from '../../ui/lib/core/win-size.mjs'
 import { assertNoEl } from '../helpers/render.mjs'
 import { P, backend, mountPane, settle } from '../helpers/saved-loc-pane.mjs'
@@ -26,13 +27,22 @@ test('量到的大小不能用（縮到最小時是 0）就留著上次的，不
   assert.notEqual(normalizeSize(null, 'split'), DEFAULT_SIZE.split)
 })
 
+test('指引、設定視窗量到的大小不能用也留著上次的；從來沒記過才用預設', () => {
+  const last = { w: 640, h: 720 }
+  for (const bad of [{ w: 0, h: 0 }, { w: 'a', h: 600 }, { w: 640, h: 0 }, null]) {
+    for (const pct of [100, 150]) assert.deepEqual(normalizePanelSize(bad && winSizeAt(bad, pct), last), last, `${pct}% ${JSON.stringify(bad)}`)
+  }
+  assert.notEqual(normalizePanelSize(null, last), last)
+  assert.deepEqual(normalizePanelSize({ w: 0, h: 0 }), DEFAULT_PANEL_SIZE)
+})
+
 test('啟動時兩種視窗模式都套上次的大小；兩處記大小都先換算介面大小', () => {
   const open = src('pages/list/chat-open.mjs')
   assert.match(open, /^await windowApi\.mainLayout\(ui\.mode === 'merged', sizes\[ui\.mode\]\.w, sizes\[ui\.mode\]\.h, true\)$/m)
   assert.match(open, /const keepSize = mode => \{ sizes\[mode\] = normalizeSize\(winSizeAt\(winSize\(\), uiScale\.value\), mode, sizes\[mode\]\) \}/)
   assert.equal(open.match(/keepSize\(/g).length, 2)
   assert.match(src('../src-tauri/src/shell/wins.rs'), /let \(mw, mh\) = main_min\(merged, scale\.0\.load\(Ordering::Relaxed\)\)/)
-  assert.match(src('pages/list/list.js'), /c\.op === 'panel-size'.*normalizePanelSize\(winSizeAt\(c, uiScale\.value\)\)/)
+  assert.match(src('pages/list/list.js'), /c\.op === 'panel-size'.*normalizePanelSize\(winSizeAt\(c, uiScale\.value\), sizes\[c\.kind\]\)/)
 })
 
 const onCompose = m => m.document.activeElement?.getAttribute('aria-label') === '輸入訊息'
