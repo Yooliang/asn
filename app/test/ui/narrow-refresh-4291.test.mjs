@@ -105,7 +105,7 @@ test('4291 窄版名單接線：list.html 掛下拉區與觸控、list.js 接重
   assert.match(html, /class="list" :ref="el => \(narrowPtr\.ptr\.el = el\)" @touchstart\.passive="narrowPtr\.start" @touchmove="narrowPtr\.move" @touchend="narrowPtr\.end" @touchcancel="narrowPtr\.cancel"/)
   const js = read('list.js')
   assert.match(js, /createNarrowPtr\(\{[^\n]*core\.refreshRoster\(\)[^\n]*core\.pull\('manual'\)/)
-  assert.match(js, /createBackfill\(\{[\s\S]*?syncHistory: id => core\.syncHistory\(id\)/)
+  assert.match(js, /createBackfill\(\{[\s\S]*?syncHistory: id => core\.syncHistory\(id, \{ background: true \}\)/)
   assert.match(js, /app\.component\('ptr-zone', makePtrZone/)
   assert.match(js, /^\s+narrowPtr,$/m)
 })
