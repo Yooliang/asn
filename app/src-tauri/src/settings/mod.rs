@@ -6,6 +6,7 @@ pub mod atomic;
 mod docs;
 pub mod migrate;
 mod raw;
+pub mod ui_lang;
 #[cfg(desktop)]
 pub mod ui_scale;
 
