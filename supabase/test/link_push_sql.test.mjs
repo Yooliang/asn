@@ -301,6 +301,22 @@ test('#6213 通知信與群組系統訊息：只敲門鈴、沒說是哪一則�
   assert.deepEqual(frames[0].b.messages[0], pulled)
 })
 
+test('#6213 收件人已經收下的信不再推', { skip }, async () => {
+  const w = await world()
+  await w.db.exec(`insert into relay.messages(id, from_node, to_node, body, tenant_id, acked_at) values ('${uuid(3)}', 'pc1', 'web1', '早就收下的信', '${T1}', now())`)
+  await w.ring('bell-web1', { kind: 'mail' }, { mail: uuid(3) })
+  assert.deepEqual(w.pushed, [])
+})
+
+test('#6213 推過的群組系統訊息不會擋住後面新的那一則', { skip }, async () => {
+  const w = await world()
+  for (const body of ['甲加入了群組', '乙加入了群組']) {
+    await w.db.query(`select relay.room_append('${ROOM}', '~u:${U1}', 'member', '${body}', '{}', 'system', false, null, now(), '{}')`)
+    await w.ring('bell-web1')
+  }
+  assert.deepEqual(w.to('web1').map(f => f.b.messages[0].body), ['甲加入了群組', '乙加入了群組'])
+})
+
 test('#6213 inbox 不回的紀錄信（sys: 開頭）也不推', { skip }, async () => {
   const w = await world()
   await w.db.exec(`insert into relay.messages(id, from_node, to_node, body, tenant_id, kind) values ('${uuid(3)}', 'pc1', 'web1', '改名紀錄', '${T1}', 'sys:partner_renamed')`)
