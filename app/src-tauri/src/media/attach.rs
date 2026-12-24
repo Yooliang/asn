@@ -434,7 +434,7 @@ pub async fn save_as(
     let Some(chosen) = pick(&name, filter_ext(&name)) else { return Ok(None) };
     let d = crate::attach_cache::fetch(cache, relay, http, id, None).await?;
     let path = final_path(&chosen, &d.mime)?;
-    write_saved(&path, |p| std::fs::write(p, &d.bytes))?;
+    write_saved(&path, |_| std::fs::write(&path, &d.bytes))?;
     crate::download_mark::mark_after_save(&path, &|m| elog!("{m}"));
     Ok(Some(path))
 }
