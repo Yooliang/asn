@@ -217,7 +217,8 @@ def api(action, method="GET", body=None, query="", config=None):
             payload = {"error": "unreadable"}
         return e.code, payload
     except (OSError, http.client.HTTPException) as exc:
-        print(f"{action}: {type(exc).__name__}", file=sys.stderr)
+        why = str(getattr(exc, "reason", "") or exc)[:200]
+        print(f"{action}: {type(exc).__name__} {why}", file=sys.stderr)
         raise Unreachable(action) from exc
 
 

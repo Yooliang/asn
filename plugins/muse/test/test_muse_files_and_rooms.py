@@ -6,6 +6,7 @@ import os
 import sys
 import tempfile
 import unittest
+import urllib.error
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -117,12 +118,14 @@ class UnreachableTest(Base):
             return self.run_main(asn, *argv)
 
     def test_lost_connection_is_json_in_plain_words(self):
-        for error in (http.client.RemoteDisconnected("x"), TimeoutError(), OSError(111, "refused")):
+        for error in (http.client.RemoteDisconnected("x"), TimeoutError(), OSError(111, "refused"),
+                      urllib.error.URLError("certificate verify failed")):
             code, data, err = self.run_offline("list", error=error)
             self.assertEqual((1, 503), (code, data["status"]))
             self.assertIn("連不到 ASN", data["result"]["error"])
             self.assertNotIn("不確定", data["result"]["error"])
             self.assertIn(type(error).__name__, err)
+        self.assertIn("certificate verify failed", err)
 
     def test_send_and_room_post_say_it_may_have_gone_out(self):
         with mock.patch.object(asn, "own_node_id", return_value="n1"):
