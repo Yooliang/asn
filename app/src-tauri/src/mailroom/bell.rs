@@ -42,6 +42,7 @@ pub enum BellAction {
     WakeView,
     WakeFpShow,
     WakeAcctSwitch,
+    WakeAcctReport,
 }
 
 fn valid_kind(s: &str) -> bool {
@@ -71,6 +72,7 @@ fn command_action(kind: &str) -> Option<BellAction> {
         "fp_show" => BellAction::WakeFpShow,
         "secret_req" => BellAction::WakeSecret,
         "acct_switch" => BellAction::WakeAcctSwitch,
+        "acct_ask" => BellAction::WakeAcctReport,
         "view_req" => BellAction::WakeView,
         _ => return None,
     })
@@ -218,7 +220,15 @@ pub fn wake_perm(ring: &Ring, wake: &tokio::sync::Notify) {
 }
 
 pub fn wake_acct(ring: &Ring, wake: &tokio::sync::Notify) {
-    if ring_actions(ring) == [BellAction::WakeAcctSwitch] {
+    wake_only(ring, wake, BellAction::WakeAcctSwitch);
+}
+
+pub fn wake_acct_report(ring: &Ring, wake: &tokio::sync::Notify) {
+    wake_only(ring, wake, BellAction::WakeAcctReport);
+}
+
+fn wake_only(ring: &Ring, wake: &tokio::sync::Notify, only: BellAction) {
+    if ring_actions(ring) == [only] {
         wake.notify_one();
     }
 }

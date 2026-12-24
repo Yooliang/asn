@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 use std::future::Future;
 use std::path::Path;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use tokio::net::TcpStream;
@@ -31,11 +32,12 @@ pub(crate) struct Rings {
     replaced: watch::Sender<bool>,
     retries: watch::Sender<u64>,
     pub(crate) door: Arc<Door>,
+    on: AtomicBool,
 }
 
 impl Default for Rings {
     fn default() -> Rings {
-        Rings { out: broadcast::channel(RING_BACKLOG).0, turns: watch::channel(0).0, replaced: watch::channel(false).0, retries: watch::channel(0).0, door: Default::default() }
+        Rings { out: broadcast::channel(RING_BACKLOG).0, turns: watch::channel(0).0, replaced: watch::channel(false).0, retries: watch::channel(0).0, door: Default::default(), on: AtomicBool::new(false) }
     }
 }
 
@@ -46,6 +48,10 @@ impl Rings {
 
     pub(crate) fn ring(&self, ring: Ring) {
         self.out.send(ring).ok();
+    }
+
+    pub(crate) fn is_on(&self) -> bool {
+        self.on.load(Ordering::Relaxed)
     }
 
     pub(crate) fn foreground_turned(&self) {
@@ -475,6 +481,7 @@ pub(crate) fn start_with(relay: Arc<Relay>, data_dir: &Path, pace: Pace) -> Opti
         return None;
     }
     let url = link_url(relay.base())?;
+    relay.link.on.store(true, Ordering::Relaxed);
     let front = Front::of(relay.clone());
     let desk = Desk::new(flags.link_uplink.then(|| relay.link.door.clone()));
     let (ring_to, log_to) = (relay.clone(), relay.clone());

@@ -15,9 +15,6 @@ use tokio_tungstenite::tungstenite::http::StatusCode;
 use tokio_tungstenite::tungstenite::protocol::{frame::coding::CloseCode, CloseFrame};
 use tokio_tungstenite::tungstenite::Message;
 
-#[cfg(term_host)]
-#[path = "link_cmd_tests.rs"]
-pub(crate) mod cmd;
 #[path = "link_background_tests.rs"]
 mod background;
 #[path = "link_replaced_tests.rs"]
@@ -26,6 +23,9 @@ mod replaced;
 mod retry;
 #[path = "link_uplink_tests.rs"]
 mod uplink;
+#[cfg(term_host)]
+#[path = "link_cmd_tests.rs"]
+pub(crate) mod cmd;
 
 const NO_BELL: &str = "ws://127.0.0.1:9/";
 const PING: &str = r#"{"v":1,"t":"ping"}"#;
