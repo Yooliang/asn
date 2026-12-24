@@ -7,10 +7,10 @@ export const BUSY_NOTE = '對話進行中，等它閒置再切換'
 
 export function modelRoute(friend, selfNode) {
   const engine = partnerEngine(friend)
-  const worker = engine === 'acp' ? String(friend.engine).toLowerCase() : ''
-  if (worker === 'gemini' || worker === 'grok') return worker
+  const maker = String(friend?.engine).toLowerCase()
+  if (engine === 'acp') return ['gemini', 'grok'].includes(maker) ? maker : 'worker'
   if (engine === 'pi') return 'pi'
-  if (engine !== 'claude') return 'op'
+  if (engine !== 'claude') return ''
   return friend.node === selfNode ? 'local' : 'remote'
 }
 

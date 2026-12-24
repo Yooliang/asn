@@ -18,7 +18,6 @@ import {
   collectLaunchFailures, collectLaunchModelUsed, findInvisibleLaunchTimeouts,
   launchFailedNoticeText, shouldActOnLaunchTimeout, termServiceTrustNoticeText
 } from '../../lib/partner/partner-launch-notify.mjs'
-import { modelRoute } from '../../lib/launch/model-switch.mjs'
 import { modelSwitcherFor } from '../../lib/launch/model-switchers.mjs'
 import {
   barSlots, groupMenuItems, partnerMenuItems
@@ -77,7 +76,7 @@ export function openPartnerOp(it) {
   const f = buddyMenuFriend.value
   if (!f || !it?.ok) return
   closeBuddyMenu()
-  if (it.key === 'model' && modelRoute(f, info.node) !== 'op') { Object.assign(modelPick, { open: true, friend: f, busy: false }); return }
+  if (it.key === 'model') { Object.assign(modelPick, { open: true, friend: f, busy: false }); return }
   if (it.key === DISMISS_PENDING_KEY && f.pending === true) { launchPending.value = dismissPending(launchPending.value, f.id); return }
   if (it.key === 'archive' || it.key === 'unarchive') { void setArchived(f, it.key === 'archive'); return }
   Object.assign(opDlg, { open: true, op: it.key, friend: f, item: it, taken: friends.value.filter(x => x && x.node === f.node && x.agent).map(x => String(x.agent)) })

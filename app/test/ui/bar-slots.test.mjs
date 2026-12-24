@@ -56,7 +56,7 @@ test('ACP 工作者（名單上 engine 是 gemini／grok）：第 2 格「ACP �
     assert.deepEqual([v.window.label, v.window.ok, v.window.reason], ['ACP 模式', false, '內建通道執行，沒有視窗'], engine)
     assert.equal(v.model.ok, true, `${engine}：對話頁和右鍵一樣可以換模型`)
     assert.equal(v.subs.ok, false)
-    assert.equal(modelRoute(f, 'H'), engine === 'agy' ? 'op' : engine, 'Gemini、Grok 開切換模型框；其他手動輸入代號')
+    assert.equal(modelRoute(f, 'H'), engine === 'agy' ? 'worker' : engine, '都開切換模型框，沒有清單的自己輸入代號')
   }
   assert.equal(view(F({ engine: 'gemini', status: 'offline' })).model.reason, '工作者已離線')
   assert.equal(view(F({ engine: 'gemini' }), { ...CTX, ops: { signedIn: false } }).model.ok, false, '沒登入就跟右鍵一樣反灰')

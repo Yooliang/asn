@@ -143,8 +143,6 @@ test('送出前檢查與請求內容：只放該動作的欄位；節點與夥�
   assert.equal(opFormError(f, 'rename', { newName: '長'.repeat(60) }), '', '剛好 60 字通過')
   for (const bad of ['', '-rf', 'a b', 'a;b', 'x'.repeat(61), '長'.repeat(61)]) assert.match(opFormError(f, 'rename', { newName: bad }), /名字/, bad)
   assert.match(opFormError(f, 'rename', { newName: '小文' }), /一樣/)
-  assert.equal(opFormError(f, 'model', { model: 'opus[1m]' }), '')
-  for (const bad of ['', 'a b', 'x;y', 'm'.repeat(61)]) assert.match(opFormError(f, 'model', { model: bad }), /模型/, bad)
   assert.match(opFormError(f, 'handover', { note: 'x'.repeat(1001) }), /1000/)
   assert.equal(opFormError(f, 'handover', { note: 'x'.repeat(1000) }), '')
   assert.match(opFormError(f, 'kill'), /不認得/)

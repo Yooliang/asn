@@ -5,7 +5,6 @@ import fs from 'node:fs'
 import { CLAUDE_ALIAS_MODELS, launchModelChoices } from '../../ui/lib/launch/model-catalog.mjs'
 import { CLAUDE_ALIAS_LABEL } from '../../ui/lib/launch/remote-models.mjs'
 import { CLAUDE_MODELS } from '../../ui/lib/launch/model-choices.mjs'
-import { opDialogText } from '../../ui/lib/partner/partner-ops-ui.mjs'
 import * as mobileOps from '../../ui/lib/mobile/mobile-ops.mjs'
 import { ACP_ONLY_OPS, PHONE_LEAD_OPS, phoneOpApplies, phoneOpsRows } from '../../ui/lib/mobile/mobile-ops.mjs'
 import { manageItems } from '../../ui/lib/partner/archive.mjs'
@@ -24,7 +23,6 @@ test('手機切換模型跟電腦版同一套（#2355 P4）：Claude 四個別�
   for (const k of ['PHONE_CLAUDE_MODELS', 'PHONE_GEMINI_MODELS', 'phoneModels', 'phoneAcpList']) {
     assert.equal(k in mobileOps, false, `mobile-ops 不該再有 ${k}`)
   }
-  assert.match(opDialogText('model', '小格', '', 'acp').lead, /請輸入模型代號/, 'Grok 維持輸入框')
 })
 
 test('開新夥伴選型號：Claude 開成視窗放別名、Gemini 內建通道向本機讀；其他不出現', () => {

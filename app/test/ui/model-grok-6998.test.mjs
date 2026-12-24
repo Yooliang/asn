@@ -62,7 +62,7 @@ test('#6998 對話框：自己輸入的代號格式不對不能送，對了按�
     assert.equal(go().hasAttribute('disabled'), true)
     await type('grok-5')
     assert.match(text(), /換成 grok-5/)
-    assert.match(text(), /不會重開，對話保留/)
+    assert.match(text(), /不會重開。對話會保留/)
     await m.trigger(go(), 'click')
     await settle()
     assert.deepEqual(m.emitted('run'), [[{ op: 'model', input: { model: 'grok-5' } }]])
@@ -71,6 +71,6 @@ test('#6998 對話框：自己輸入的代號格式不對不能送，對了按�
 
 test('#6998 走哪條路：Grok 內建通道走這張的，雲端的 Grok 不是', () => {
   for (const selfNode of ['P', 'Q']) assert.equal(modelRoute(friend, selfNode), 'grok')
-  assert.equal(modelRoute({ ...friend, kind: 'grok' }, 'P'), 'op')
-  assert.equal(modelRoute({ ...friend, engine: 'agy' }, 'P'), 'op')
+  assert.equal(modelRoute({ ...friend, kind: 'grok' }, 'P'), '')
+  assert.equal(modelRoute({ ...friend, engine: 'agy' }, 'P'), 'worker')
 })

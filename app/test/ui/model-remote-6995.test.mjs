@@ -6,6 +6,7 @@ import { AsnModelPicker } from '../../ui/lib/launch/model-picker.mjs'
 import { claudeChoices, nowText, startPick } from '../../ui/lib/launch/model-choices.mjs'
 import { OLD_COMPUTER_NOTE, createRemoteModelSwitcher, remoteState } from '../../ui/lib/launch/model-remote.mjs'
 import { modelRoute } from '../../ui/lib/launch/model-switch.mjs'
+import { modelSwitcherFor } from '../../ui/lib/launch/model-switchers.mjs'
 import { buildOpRequest, opProgressView } from '../../ui/lib/partner/partner-ops.mjs'
 import { runPartnerOp } from '../../ui/lib/partner/partner-ops-ui.mjs'
 
@@ -29,7 +30,8 @@ test('#6995 走哪條路：這台的 Claude 走本機，別台與手機看到的
   assert.equal(modelRoute({ node: 'P', engine: 'claude' }, 'P'), 'local')
   assert.equal(modelRoute({ node: 'Q', engine: 'claude' }, 'P'), 'remote')
   assert.equal(modelRoute({ node: 'Q', engine: 'claude' }, ''), 'remote')
-  assert.equal(modelRoute({ node: 'P', engine: 'codex' }, 'P'), 'op')
+  assert.equal(modelRoute({ node: 'P', engine: 'codex' }, 'P'), '')
+  assert.equal(modelSwitcherFor({ node: 'P', engine: 'codex' }, { selfNode: 'P', api: {} }), null)
 })
 
 test('#6995 目前的模型、版本、思考強度跟電腦上看到的同一份', () => {
