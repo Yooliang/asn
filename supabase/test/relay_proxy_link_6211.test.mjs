@@ -7,7 +7,7 @@ import { accept, deliver, fakeSocket, fakeState, inner, NODE, now, SECRET, sign,
 
 const HEARTBEAT = JSON.parse(fs.readFileSync(new URL('../../shared/test-vectors/link-core.json', import.meta.url), 'utf8')).heartbeat
 const OTHER = 'wrk3c3'
-const env = { ASN_LINK_TOKEN_SECRET: SECRET }
+const env = { ASN_LINK_ENABLED: '1', ASN_LINK_TOKEN_SECRET: SECRET }
 const live = (state) => new AccountLink(state, env).connections().map((c) => c.node).sort()
 
 test('#6211 心跳：用戶端核心真的送出的字串，跟物件登記的自動回應、共用向量三邊一字不差，回應讓核心保持連線', async () => {

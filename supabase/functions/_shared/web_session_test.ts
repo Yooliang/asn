@@ -50,6 +50,15 @@ Deno.test("網頁節點打 list：通過，拿到網頁節點；舊程式沒有�
   assertEquals(calls[0].args.p_label, "Chrome（Windows）");
 });
 
+Deno.test("#6843 資料庫交出的登入期限跟著節點走；舊資料庫沒有、或不是整數就不帶", async () => {
+  const me = async (ends_at: unknown) => {
+    const g = await gateWebRequest(fake({ touch: { node: { ...NODE, ends_at }, created: false } }).deps, req());
+    return g.kind === "web" ? g.me : g.kind;
+  };
+  assertEquals(await me(1_800_000_000), { ...NODE, ends_at: 1_800_000_000 });
+  for (const bad of [undefined, null, "1800000000", 1.5]) assertEquals(await me(bad), NODE, String(bad));
+});
+
 Deno.test("放行清單內的每個動作都能通過", async () => {
   for (const a of WEB_ALLOWED_ACTIONS) {
     const g = await gateWebRequest(fake().deps, req({ action: a }));

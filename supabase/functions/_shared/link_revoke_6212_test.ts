@@ -163,6 +163,7 @@ const ENDED = { tenant: TENANT, nodes: ["web8", "web9"] };
 const EXPIRED: Record<string, [action: string, touch: Record<string, unknown>, status: number]> = {
   "自己這筆到期": ["whoami", { error: "signed_out", ended: { tenant: TENANT, nodes: ["web8"] } }, 401],
   "新登入時收掉同帳號到期的": ["whoami", { ...NODE_OK, created: true, first: false, ended: ENDED }, 200],
+  "帳號剛關掉常駐層": ["whoami", { ...NODE_OK, ended: ENDED }, 200],
   "收掉到期的之後名額還是滿的": ["whoami", { error: "too_many", ended: ENDED }, 429],
   "打不放行的動作時發現到期": ["leave", { error: "signed_out", ended: ENDED }, 401],
 };

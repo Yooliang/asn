@@ -5,7 +5,7 @@ import { AccountLink } from '../../cloudflare/relay-proxy/worker.js'
 import { accept, deliver, fakeState, inner, NODE, now, SECRET, sign } from './_link_object.mjs'
 
 const WORKER = fs.readFileSync(new URL('../../cloudflare/relay-proxy/worker.js', import.meta.url), 'utf8')
-const env = { ASN_LINK_TOKEN_SECRET: SECRET }
+const env = { ASN_LINK_ENABLED: '1', ASN_LINK_TOKEN_SECRET: SECRET }
 const OTHER = 'wrk3c3'
 const KEEPS_AWAKE = [/\bsetInterval\b/, /\.accept\(/, /\baddEventListener\b/, /\bwaitUntil\b/]
 const awakeWords = (src) => KEEPS_AWAKE.filter((re) => re.test(src)).map(String)
