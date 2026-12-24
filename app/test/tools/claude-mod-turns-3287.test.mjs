@@ -90,15 +90,14 @@ test('併入當輪：兩邊都不自動回整段答案，指示逐封回，漏�
   quiet(r.end('t3'))
 })
 
-test('連續插兩封同一位本人的信：逐封認，不帶 reply_to 的回信一次只銷一封', () => {
+test('連續插兩封同一位本人的信：回過一次就全部清掉（#6136）', () => {
   const r = rig()
   r.start('t1', mail(A))
   r.insert(mail(B), 't1')
   const note = r.insert(mail(C), 't1')
   assert.deepEqual([A, B, C].filter(id => note.includes(id)), [A, B, C])
-  r.turns.replied({ to: OWNER })
   r.turns.replied({ to: OWNER, replyTo: C })
-  assert.deepEqual(ids(r.end('t1').remind), [B])
+  quiet(r.end('t1'))
 })
 
 test('逐封都回過：什麼都不再寄', () => {

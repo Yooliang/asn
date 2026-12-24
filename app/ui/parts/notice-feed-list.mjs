@@ -18,8 +18,10 @@ export const AsnNoticeFeedList = {
   },
   template: `<div class="asn-notice-feed" :class="headOnly ? 'is-head' : 'list'">
   <div class="nt-chips" role="group" aria-label="通知分類">
-    <button v-for="c in cats" :key="c.key" class="nt-chip" type="button" :class="{ on: cat === c.key }" :aria-pressed="cat === c.key" @click="$emit('update:cat', c.key)">{{ c.label }}</button>
-    <asn-button class="nt-all" :disabled="!unreadCount" @click="$emit('markAll')">全部標為已讀</asn-button>
+    <div class="nt-pill">
+      <button v-for="c in cats" :key="c.key" class="nt-chip" type="button" :class="{ on: cat === c.key }" :aria-pressed="cat === c.key" @click="$emit('update:cat', c.key)">{{ c.label }}</button>
+    </div>
+    <asn-button v-if="!headOnly" class="nt-all" :disabled="!unreadCount" @click="$emit('markAll')">全部標為已讀</asn-button>
   </div>
   <div class="nt-scroll" v-if="!headOnly">
     <slot></slot>
