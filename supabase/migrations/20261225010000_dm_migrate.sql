@@ -333,14 +333,11 @@ create or replace function relay.dm_adopt(p_user uuid, p_from text, p_to text) r
 as $function$
 declare
   r record;
-  v_others text[] := '{}';
+  v_others text[];
   v_n int;
 begin
-  for r in select g.id, case when g.pair_a = p_from then g.pair_b else g.pair_a end as other
-             from relay.rooms g where g.kind = 'pair' and (g.pair_a = p_from or g.pair_b = p_from) order by g.id loop
-    v_others := v_others || r.other;
-    perform relay.dm_sync_marks(r.id, 0);
-  end loop;
+  select array_agg(case when g.pair_a = p_from then g.pair_b else g.pair_a end) into v_others
+    from relay.rooms g where g.kind = 'pair' and (g.pair_a = p_from or g.pair_b = p_from);
   v_n := relay.pair_reident(p_from, p_to);
   for r in select g.id from relay.rooms g
             where g.kind = 'pair' and ((g.pair_a = p_to and g.pair_b = any(v_others)) or (g.pair_b = p_to and g.pair_a = any(v_others))) order by g.id loop
