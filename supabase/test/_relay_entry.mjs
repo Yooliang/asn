@@ -86,7 +86,7 @@ export async function relayWorld(db) {
     const background = []
     globalThis.__relayWorld = world
     globalThis.EdgeRuntime = { waitUntil: p => { background.push(p) } }
-    globalThis.fetch = async (url, init) => { outbound.push({ to: String(url), body: init?.body ?? null }); return new Response('{}', { status: 200 }) }
+    globalThis.fetch = async (url, init) => { outbound.push({ to: String(url), body: init?.body ?? null }); return (await world.outside?.(url, init)) ?? new Response('{}', { status: 200 }) }
     try {
       const res = await entry(req)
       const text = await res.text()

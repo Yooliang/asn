@@ -15,6 +15,7 @@ const WORKER_ENV = { ASN_LINK_ENABLED: '1', ASN_LINK_UPLINK_ENABLED: '1', ...upl
 const TAG = 'ab'.repeat(16)
 const SECRET_LINE = '這句是內文-7c1e'
 const KEYED = inner({ 'x-asn-link-key': TAG })
+const again = (extra) => ({ ...KEYED, 'x-asn-link-jti': crypto.randomUUID(), ...extra })
 const req = (id, extra = {}) => JSON.stringify({ v: 1, t: 'req', id, a: 'send', b: { body: SECRET_LINE }, ...extra })
 const ok = b => Response.json(b)
 const got = ws => ws.sent.map(x => JSON.parse(x))
@@ -38,7 +39,7 @@ test('#6205 旗標沒開、值不是 1、或沒設機密：上行框照舊當作
   const calls = stubFetch(t, () => ok({}))
   for (const over of [{ ASN_LINK_UPLINK_ENABLED: undefined }, { ASN_LINK_UPLINK_ENABLED: 'true' }, { ASN_LINK_UPLINK_SECRET: '' }]) {
     const { object, ws } = await linked({ ...WORKER_ENV, ...over })
-    assert.deepEqual(Object.keys(ws.attachment).sort(), ['conn', 'connExp', 'node', 'tenant', 'tokenExp'])
+    assert.deepEqual(Object.keys(ws.attachment).sort(), ['conn', 'connExp', 'node', 'tenant', 'tokenExp', 'tokenIat'])
     await object.webSocketMessage(ws, req('r1'))
     assert.deepEqual([ws.sent, ws.closes], [[], []])
     await object.webSocketMessage(ws, req('r2', { b: { body: 'x'.repeat(3000) } }))
@@ -158,7 +159,7 @@ test('#6205 同時在途：每條連線 16 個、整個帳號 64 個，超過就
   const state = fakeState()
   const object = new AccountLink(state, WORKER_ENV)
   const sockets = []
-  for (let i = 0; i < 5; i += 1) sockets.push((await accept(object, { ...KEYED, 'x-asn-link-node': 'n' + i })).server)
+  for (let i = 0; i < 5; i += 1) sockets.push((await accept(object, again({ 'x-asn-link-node': 'n' + i }))).server)
   const jobs = []
   const fill = ws => { for (let i = 0; i < 16; i += 1) jobs.push(object.webSocketMessage(ws, req('r' + i))) }
   const refused = ws => got(ws).map(f => [f.id, f.status, f.err])
@@ -190,12 +191,12 @@ test('#6205 每分鐘上限 240：存在連線附掛資料，休眠醒來、同�
   await new AccountLink(state, WORKER_ENV).webSocketMessage(ws, req('last'))
   await new AccountLink(state, WORKER_ENV).webSocketMessage(ws, req('over'))
   assert.deepEqual([got(ws).at(-2).ok, got(ws).at(-1).err, got(ws).at(-1).status], [true, 'rate_limited', 429])
-  const again = (await accept(object, { ...KEYED, 'x-asn-link-iat': '1800000001', 'x-asn-link-exp': '1800000061' })).server
-  await object.webSocketMessage(again, req('r1'))
-  assert.equal(got(again).at(-1).err, 'rate_limited')
+  const next = (await accept(object, again({ 'x-asn-link-iat': '1800000001', 'x-asn-link-exp': '1800000061' }))).server
+  await object.webSocketMessage(next, req('r1'))
+  assert.equal(got(next).at(-1).err, 'rate_limited')
   t.mock.timers.tick(60_000)
-  await object.webSocketMessage(again, req('r2'))
-  assert.equal(got(again).at(-1).ok, true)
+  await object.webSocketMessage(next, req('r2'))
+  assert.equal(got(next).at(-1).ok, true)
   assert.equal(calls.length, 241)
 })
 
@@ -350,7 +351,7 @@ test('#6205 連線憑證只在上行開著時多帶金鑰標記，同一把金�
   const { handleLinkToken, LINK_SECRET_ENV } = await import('../functions/_shared/link_token.ts')
   const mint = async (on, key_hash) => claimsOf((await (await handleLinkToken({ env: k => ({ [LINK_SECRET_ENV]: SECRET, ...(on ? { [LINK_UPLINK_SECRET_ENV]: UPLINK } : {}) })[k], now: Date.now, limiter: { take: () => true } },
     { id: NODE, tenant_id: TENANT, key_hash }, false)).json()).token)
-  assert.deepEqual(Object.keys(await mint(false, 'h1')).sort(), ['asn_node', 'asn_scope', 'asn_tenant', 'exp', 'iat'])
+  assert.deepEqual(Object.keys(await mint(false, 'h1')).sort(), ['asn_node', 'asn_scope', 'asn_tenant', 'exp', 'iat', 'jti'])
   const [a, b, c] = [await mint(true, 'h1'), await mint(true, 'h1'), await mint(true, 'h2')]
   assert.equal(a.asn_key, await linkKeyTag('h1'))
   assert.equal(a.asn_key, b.asn_key)
