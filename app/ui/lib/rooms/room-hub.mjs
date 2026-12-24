@@ -7,7 +7,7 @@ import { groupErrorText } from './groups.mjs'
 import { offlineNames } from './group-offline.mjs'
 import { makeRoomApi } from '../core/tauri.mjs'
 import { tableRecordRow } from '../notice/notify-sinks.mjs'
-import { nextCardRequest } from './card-submit.mjs'
+import { nextCardRequest, recallCards } from './card-submit.mjs'
 
 const CARD_GONE = /\b(already_decided|expired|not_found|ai_left)\b/
 const CARD_STALE = /\bcard_empty\b/
@@ -93,7 +93,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
       const since = unread && !first ? Math.max(0, readSince(log, row.lastSeq) - 1) : readSince(log, row.lastSeq)
       const r = await api.read({ room: id, agent: ident.agent || null, since, limit: first ? ROOM_FIRST_LOAD : 200, mark: seen })
       const mine = (room.mine ?? []).map(m => m?.member)
-      st.logs[id] = applyWakes(applyReads(mergeRoomLog(log, roomLog(r?.messages, mine, room.members, { photos })), r?.reads), r?.wakes, offlineKeysOf(room))
+      st.logs[id] = applyWakes(applyReads(mergeRoomLog(st.logs[id] ?? [], roomLog(r?.messages, mine, room.members, { photos })), r?.reads), r?.wakes, offlineKeysOf(room))
       lastReceiptsAt[id] = now()
       st.cardAsks[id] = Array.isArray(r?.my_card_requests) ? r.my_card_requests : []
       if (seen) for (const m of room.mine ?? []) if (m.member === ident.key) m.unread = 0
@@ -153,11 +153,11 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
   async function loadCards(id, why = 'other') {
     if (!raw(id)) return
     counter?.hit(`cards:${why}`, id)
-    try { const r = await groupApi.confirmList(id); st.cards[id] = confirmCards(r?.confirms) } catch { /* 舊後台沒有這個動作：不顯示卡片；出口已把失敗寫進 log */ }
+    const r = await groupApi.confirmList(id).catch(() => null)
+    if (r) st.cards[id] = confirmCards(r.confirms)
   }
 
-  // 打開一個群組：讀訊息與確認卡片
-  async function open(id, { mark } = {}) { await refresh(); await Promise.all([read(id, { force: true, mark }), loadCards(id)]) }
+  async function open(id, { mark } = {}) { await refresh(); await Promise.all([read(id, { force: true, mark }), loadCards(id)]); recallCards(st, id) }
 
   async function post(id, text, opts = {}) {
     const ident = identityOf(id)
@@ -215,8 +215,8 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     } catch (e) { st.note = groupErrorText(e); await loadCards(id); return false } finally { st.deciding = false }
   }
 
-  Object.assign(st, { cardAsks: {}, cardSkip: {}, cardErr: {}, cardBusy: {} })
-  const cardAskOf = id => nextCardRequest(st.cardAsks[id], new Set(Object.keys(st.cardSkip)), now())
+  Object.assign(st, { cardAsks: {}, cardSkip: {}, cardLater: {}, cardErr: {}, cardBusy: {} })
+  const cardAskOf = id => nextCardRequest(st.cardAsks[id], new Set([...Object.keys(st.cardSkip), ...Object.keys(st.cardLater)]), now())
   function cardViewOf(id) {
     const request = cardAskOf(id)
     if (!request) return null
@@ -224,7 +224,9 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     return { request, busy: st.cardBusy[request.id] === true, error: err?.text ?? '', gone: err?.gone === true }
   }
   function skipCard(id, reqId) {
-    if (typeof reqId === 'string' && reqId) st.cardSkip[reqId] = true
+    if (typeof reqId !== 'string' || !reqId) return
+    if (st.cardErr[reqId]?.gone) st.cardSkip[reqId] = true
+    else st.cardLater[reqId] = id
   }
   async function cardSubmit(id, reqId, submit) {
     if (typeof reqId !== 'string' || !reqId || st.cardBusy[reqId]) return false
@@ -246,5 +248,15 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     return true
   }
 
-  return { st, raw, rows, rowOf, identityOf, refresh, read, loadBack, loadCards, open, view, noteFail, post, postAttachment, decide, cardAskOf, cardViewOf, skipCard, cardSubmit }
+  async function loadOlder(id) {
+    const oldest = () => st.logs[id]?.[0]?.seq ?? 0
+    const from = oldest(), had = st.logs[id]?.length ?? 0
+    if (from <= 1) return { more: false, added: 0 }
+    const r = await loadBack(id, Math.max(1, from - ROOM_FIRST_LOAD))
+    const added = oldest() < from ? st.logs[id].length - had : 0
+    if (r.error && !added) return { more: true, added: 0, error: true }
+    return { more: added > 0 && oldest() > 1, added }
+  }
+
+  return { st, raw, rows, rowOf, identityOf, refresh, read, loadBack, loadOlder, loadCards, open, view, noteFail, post, postAttachment, decide, cardAskOf, cardViewOf, skipCard, cardSubmit }
 }
