@@ -1,6 +1,9 @@
+import { GONE_TEXT } from '../gone-text.mjs'
+
 export const CHATPANE_PROPS = {
     phone: { type: Boolean, default: false },
     friend: { type: Object, default: null },
+    gone: { type: String, default: GONE_TEXT.partner },
     me: { type: Object, default: () => ({ nick: '我', status: 'online' }) },
     eventHub: { type: Object, default: null },
     friendAv: { type: String, default: '' },
