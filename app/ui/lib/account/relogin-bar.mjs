@@ -6,7 +6,6 @@ export const AUTH_LOST_EVENT = 'auth-signed-out'
 
 export const reloginBarText = device => (device === 'phone' ? RELOGIN_BAR_TEXT.replace('這台電腦', '這支手機') : RELOGIN_BAR_TEXT)
 
-export { ROOMS_NEED_LOGIN_TEXT }
 export const roomsNoteText = ({ err = false, signed = true } = {}) => (err ? ROOM_LOAD_FAIL_TEXT : signed === false ? ROOMS_NEED_LOGIN_TEXT : '')
 export const ROSTER_LOAD_FAIL_TEXT = '連不上 ASN，請檢查網路。'
 export const ROSTER_CONNECTING_TEXT = '正在連上 ASN…'

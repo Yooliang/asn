@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { mountComponent } from '../helpers/render.mjs'
 import { GONE_TEXT, goneText } from '../../ui/lib/chat/gone-text.mjs'
-import { ROOMS_NEED_LOGIN_TEXT } from '../../ui/lib/account/relogin-bar.mjs'
+import { ROOMS_NEED_LOGIN_TEXT } from '../../ui/lib/mobile/mobile-rooms.mjs'
 
 const hadVue = Object.getOwnPropertyDescriptor(globalThis, 'Vue')
 const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })

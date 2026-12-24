@@ -2,11 +2,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { AUTH_LOST_EVENT, ROOMS_NEED_LOGIN_TEXT, createReloginWatch, looksLikeLoginLost, reloginBarText, roomsLoginLost, roomsNoteText } from '../../ui/lib/account/relogin-bar.mjs'
+import { AUTH_LOST_EVENT, createReloginWatch, looksLikeLoginLost, reloginBarText, roomsLoginLost, roomsNoteText } from '../../ui/lib/account/relogin-bar.mjs'
 import { createEventHub } from '../../ui/lib/core/event-hub.mjs'
 import { RELOGIN_BAR_TEXT } from '../../ui/lib/account/login.mjs'
 import { createRoomHub } from '../../ui/lib/rooms/room-hub.mjs'
-import { ROOM_LOAD_FAIL_TEXT } from '../../ui/lib/mobile/mobile-rooms.mjs'
+import { ROOM_LOAD_FAIL_TEXT, ROOMS_NEED_LOGIN_TEXT } from '../../ui/lib/mobile/mobile-rooms.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
