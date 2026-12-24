@@ -96,16 +96,10 @@ pub fn parse_auth(text: &str) -> &'static str {
     }
 }
 
-/// force＝true 略過快取（使用者剛登入或剛設好憑證）。查失敗（沒有 pi、逾時）的空結果不進快取，下次再試
-/// 名單回報附的模型清單（#443／#444）用的快取：名單每輪都會組摘要，pi --list-models 要開外部程序，所以另外留 10 分鐘
 pub const SUMMARY_TTL: Duration = Duration::from_secs(600);
 static SUMMARY_CACHE: Mutex<Option<(Instant, Vec<PiModel>)>> = Mutex::new(None);
-/// 名單回報最多帶這麼多筆（後台也只收 200 筆）
 pub const SUMMARY_MAX: usize = 200;
 
-/// 給啟動設定摘要的 [{ provider, model }]：只有這兩欄、最多 200 筆（不帶憑證、路徑或其他設定）。
-/// 只讀快取、不等（#454）：快取過期或還沒有時，在背景執行緒重查一次（同時只跑一個），這一輪先用舊的，第一次就先不帶。
-/// summary() 是同步函式，名單每輪都會叫它；pi --list-models 要開外部程序，不能卡住呼叫它的執行緒
 pub fn summary_models() -> Vec<serde_json::Value> {
     summary_with(&SUMMARY_CACHE, &SUMMARY_REFRESHING, Instant::now(), || models_real(false), &|job| {
         std::thread::spawn(job);
@@ -142,7 +136,7 @@ pub(crate) fn summary_with(cache: &'static Slot, busy: &'static std::sync::atomi
             }
         }));
     }
-    share_cap(list, SUMMARY_MAX, |m| m.provider.clone()).iter().map(|m| serde_json::json!({ "provider": m.provider, "model": m.model })).collect()
+    share_cap(list, SUMMARY_MAX, |m| m.provider.clone()).iter().map(|m| serde_json::json!({ "provider": m.provider, "model": m.model, "thinking": m.thinking })).collect()
 }
 
 pub fn models_real(force: bool) -> Vec<PiModel> {
@@ -198,7 +192,7 @@ mod tests {
         static RUNS: AtomicUsize = AtomicUsize::new(0);
         let jobs: std::cell::RefCell<Vec<Job>> = std::cell::RefCell::new(vec![]);
         let spawn = |j: Job| jobs.borrow_mut().push(j);
-        let m = |p: &str, id: &str| PiModel { provider: p.into(), model: id.into(), context: String::new(), thinking: false, images: false };
+        let m = |p: &str, id: &str| PiModel { provider: p.into(), model: id.into(), context: String::new(), thinking: true, images: false };
         let fetch = move || {
             RUNS.fetch_add(1, Ordering::SeqCst);
             vec![m("minimax", "MiniMax-M3.1-Flash")]
@@ -211,11 +205,9 @@ mod tests {
         assert_eq!(RUNS.load(Ordering::SeqCst), 0, "呼叫的人不等，也不在自己的執行緒上跑 pi");
         let j = jobs.borrow_mut().pop().unwrap();
         j();
-        // 算好之後：直接讀快取，不再排
         let v = summary_with(&CACHE, &BUSY, Instant::now(), fetch, &spawn);
-        assert_eq!(v, vec![serde_json::json!({ "provider": "minimax", "model": "MiniMax-M3.1-Flash" })]);
+        assert_eq!(v, vec![serde_json::json!({ "provider": "minimax", "model": "MiniMax-M3.1-Flash", "thinking": true })]);
         assert!(jobs.borrow().is_empty());
-        // 過期：先回舊的，背景再重查一次
         let later = Instant::now() + SUMMARY_TTL + Duration::from_secs(1);
         assert_eq!(summary_with(&CACHE, &BUSY, later, fetch, &spawn).len(), 1, "過期時先用舊的");
         assert_eq!(jobs.borrow().len(), 1);
