@@ -16,7 +16,6 @@ import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { closeOpened } from './_pglite_close.mjs'
 
 const DIR = new URL('../migrations/', import.meta.url)
 const MIG = '20261123120000_online_window.sql'
@@ -300,7 +299,7 @@ const SCENARIOS = { scenarioList, scenarioSend, scenarioSendPhone, scenarioSendW
 async function runAll(opts) {
   for (const [name, fn] of Object.entries(SCENARIOS)) {
     for (const [ago, on] of [[IN, true], [OUT, false]]) {
-      try { await fn(await world(opts), ago, on) } catch (e) { e.message = `${name}（${ago}）：${e.message}`; throw e } finally { await closeOpened() }
+      try { await fn(await world(opts), ago, on) } catch (e) { e.message = `${name}（${ago}）：${e.message}`; throw e }
     }
   }
 }
@@ -323,11 +322,12 @@ test('行為：messages_resolve_partner——舊名字在線不轉寄、不在�
 test('還原驗證：online_window() 被改成 0 秒或 1 小時，上面的行為測試每一條都會變紅', { skip }, async () => {
   for (const win of ['0 seconds', '1 hour']) {
     for (const [name, fn] of Object.entries(SCENARIOS)) {
+      // 0 秒：在線的案例變離線；1 小時：離線的案例變在線。各取會被打到的那一邊，必須讓斷言失敗
       const [ago, on] = win === '0 seconds' ? [IN, true] : [OUT, false]
       await assert.rejects(async () => fn(await world({ window: win }), ago, on), e => e instanceof assert.AssertionError, `${name} 在 online_window＝${win} 時要因斷言變紅（不是別的錯誤）`)
-      await closeOpened()
     }
   }
+  // 對照：不改壞時同一批案例是綠的（上面三個行為測試已證明，這裡再跑一次整批確認 runAll 本身可用）
   await runAll()
 })
 
