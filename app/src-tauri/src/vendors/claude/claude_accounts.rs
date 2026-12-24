@@ -18,10 +18,8 @@ use std::path::{Path, PathBuf};
 
 const CRED: &str = ".credentials.json";
 const FRAG: &str = "account.json";
-/// 切走時查不到帳號（逾時、連不上）的權杖先放這裡，跟正式那份同一個資料夾；切換不會拿它來用，切回這個帳號時再查一次
 const QUAR: &str = ".credentials.unverified.json";
 const QUAR_IN_USE: &str = ".credentials.unverified.in-use";
-/// 「上次確認可用」（#1512 C）：切走前核對成功的時間（毫秒，十進位數字），單獨一個小檔。只有時間，不含任何權杖或帳號內容
 const USABLE_AT: &str = "usable-at";
 const KEY: &str = "oauthAccount";
 /// 切換到「存的登入不完整」的帳號時回給使用者的話（本機與遠端切換同一句）
