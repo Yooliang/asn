@@ -356,10 +356,8 @@ pub(crate) fn run_pi(args: &[&str], timeout_secs: u64) -> Result<(i32, String), 
     RealRunner { timeout: std::time::Duration::from_secs(timeout_secs) }.run(&pi, &args)
 }
 
-/// ASN 自己帶的擴充資料夾（有 index.ts 的那層）
 fn real_ext_dir() -> Option<PathBuf> {
-    let exe = std::env::current_exe().ok()?;
-    let found = super::pi::find_pi_extension(exe.parent()?)?;
+    let found = super::pi::own_extension()?;
     let dir = found.parent()?.to_string_lossy().to_string();
     Some(PathBuf::from(super::local::strip_verbatim_prefix(&dir)))
 }
