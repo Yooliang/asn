@@ -12,7 +12,7 @@
 .gs-seedrow{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-2)}
 .gs-seed{display:flex;align-items:center;gap:var(--sp-1);font-size:var(--fs-3)}
 .gs-seedrow .asn-help + .asn-note{justify-content:flex-start}
-.gs-link{font-size:var(--fs-2)}
+.gs-link{font-size:var(--fs-3)}
 .gs-linkrow .gs-link{flex:1;min-width:0;width:auto}
 .gs-fieldhead{display:flex;justify-content:space-between}
 .gs-fs{border:1px solid var(--line);border-radius:6px;padding:var(--sp-1) var(--sp-3);margin:0;display:flex;flex-direction:column;gap:2px}
@@ -115,5 +115,6 @@
 .read-n.all{color:#1f7ad6}
 .rooms-retry{min-height:32px;margin:0 var(--sp-3) var(--sp-2);padding:var(--sp-1) var(--sp-4);border-radius:6px;border:1px solid var(--muted);background:transparent;color:inherit;font-size:var(--fs-2);cursor:pointer}
 .gl-pad{padding:var(--sp-2) var(--sp-3)}
-.m-body .quote,.m-body .reply-bar,.m-body .dup-close,.m-body .mention-more,.m-body .gc-top,.m-body .gc-who,.m-body .gc-wait{font-size:var(--fs-1)}
-.m-body .reply-bar-x,.m-body .mention-menu button,.m-body .gc-sum{font-size:var(--fs-2)}
+.m-body .reply-bar,.m-body .mention-more,.m-body .gc-top,.m-body .gc-who,.m-body .gc-wait{font-size:var(--fs-1)}
+.m-body .mention-menu button,.m-body .gc-sum{font-size:var(--fs-2)}
+.m-body .is-touch .msg-menu-item,.m-body .is-touch .msg-menu-search{font-size:var(--fs-3)}

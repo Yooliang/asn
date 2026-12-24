@@ -80,7 +80,8 @@
 :root[data-skin="modern"] .m-chat .compose-main{min-height:50px;max-width:none;padding:var(--sp-1);border:1px solid #e6e4df;border-radius:25px;background:var(--panel)}
 :root[data-skin="modern"] .compose-main .composer{display:contents}
 :root[data-skin="modern"] .compose-main .composer textarea{flex:1;min-width:0;order:2;align-self:stretch;height:auto;min-height:0;max-height:140px;padding:var(--sp-2);border:0;border-radius:0;background:transparent;font-size:var(--fs-3);line-height:22px;field-sizing:content}
-:root[data-skin="modern"] .m-chat .compose-main .composer textarea{font-size:var(--fs-2);min-height:0;padding:var(--sp-2) var(--sp-1)}
+:root[data-skin="modern"] .m-chat .compose-main .composer textarea{font-size:var(--fs-3);min-height:0;padding:var(--sp-2) var(--sp-1)}
+:root[data-skin="modern"] .m-body .m-chat .compose-main .composer textarea{font-size:var(--fs-2)}
 :root[data-skin="modern"] .shell.merged:not(.narrow-frame) .chatpane-main:not(:has(.term-view-screen)) .compose-row{padding-left:clamp(var(--sp-2),calc((100vw - 600px) / 3),32px);padding-right:clamp(var(--sp-2),calc((100vw - 600px) / 3),32px)}
 :root[data-skin="modern"] .shell.merged:not(.narrow-frame) .compose-main{flex-wrap:wrap}
 :root[data-skin="modern"] .shell.merged:not(.narrow-frame) .compose-main .composer textarea{flex:1 1 72px;min-width:72px}
