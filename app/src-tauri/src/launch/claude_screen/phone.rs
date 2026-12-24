@@ -20,7 +20,6 @@ pub const PHONE_USAGE_STOP: &str = "停下來，等額度恢復";
 
 pub const PHONE_USAGE_WAIT: &str = "在這裡等，額度恢復後自動繼續";
 
-/// 信任資料夾、略過權限警告框裡一定有的開頭句：給本人看原文時從這裡開始
 const TRUST_HEADS: [&str; 2] = ["Accessing workspace:", TRUST_TITLE];
 const BYPASS_HEAD: &str = "WARNING: Claude Code running in Bypass Permissions mode";
 
