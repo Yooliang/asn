@@ -121,6 +121,7 @@ export const injectSource = table => `(() => {
   const T = ${JSON.stringify(table)};
   const missing = (globalThis.__smokeMissing = []);
   try { localStorage.removeItem('asnRosterCache') } catch (e) {}
+  if (T.__agentInstallUi) globalThis.__smokeAgentInstallUi = true;
   if (T.__fastPoll) { const si = globalThis.setInterval.bind(globalThis); globalThis.setInterval = (fn, ms, ...rest) => si(fn, ms === 15000 ? T.__fastPoll : ms, ...rest) }
   if (T.__launchInstallBtn) globalThis.__smokeLaunchInstallBtn = T.__launchInstallBtn;
   if (T.__phoneShell) globalThis.AsnAndroid = Object.assign(globalThis.AsnAndroid || {}, { vibrate() {} });

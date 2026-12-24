@@ -483,15 +483,21 @@ jobs:
     name: 手機畫面比對 ${{ matrix.shard }}/6
     needs: changes
     if: needs.changes.outputs.run == 'true' && github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event.pull_request.head.repo.fork && fromJSON('"ubuntu-24.04"')) || fromJSON(vars.UI_SHOTS_RUNS_ON || '"ubuntu-24.04"') }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4, 5, 6]
     steps:
-      # 這張 PR 合併後的樣子（pull_request 預設拿到的是「PR 合進目標分支」的暫時提交）；深度 2 才拿得到它的第一個父提交
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: 清掉上一次留在機器上的工作目錄與暫存
+        shell: bash
+        run: |
+          set -euo pipefail
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete
+          rm -rf "$RUNNER_TEMP/ui-shots"
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           path: new
           fetch-depth: 2
@@ -500,7 +506,6 @@ jobs:
         with:
           node-version: '22'
 
-      # 基準＝暫時提交的第一個父提交（目標分支當時的頂端），也就是「這張 PR 合併前」。放到另一個資料夾
       - name: 取得基準版（合併前）
         shell: bash
         run: |
@@ -509,7 +514,6 @@ jobs:
           if git rev-parse --verify -q HEAD^2 >/dev/null; then
             base_sha=$(git rev-parse HEAD^1)
           else
-            # 不是合併提交（例如手動觸發）：拿目標分支的提交；都沒有就用上一個提交
             base_sha="${{ github.event.pull_request.base.sha }}"
             [ -n "$base_sha" ] || base_sha=$(git rev-parse HEAD^1)
           fi
@@ -532,8 +536,6 @@ jobs:
             (cd "$GITHUB_WORKSPACE/$d/app" && node ../release/prep.mjs)
           done
 
-      # 中文字型：不確定 runner 映像有沒有 CJK 字型（未查證）。沒有就補裝 Noto CJK；補裝失敗不讓工作紅，
-      # 比對工具自己會做「中文字確實有畫出來」檢查，缺字型時在報告最上面標紅色警告
       - name: 檢查中文字型
         shell: bash
         run: |
