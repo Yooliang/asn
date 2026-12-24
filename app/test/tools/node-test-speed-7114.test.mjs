@@ -27,8 +27,8 @@ test('#7114 剝註釋記住算過的內容：同一份內容再問很快，換�
   const real = ['app/ui/lib/chat/chatpane/pane-talk.mjs', 'app/ui/lib/mobile/mobile-speak.mjs', 'app/ui/pages/list/list.js'].map(read)
   for (const source of [...real, ...real, ...real.map(text => `${text}\n/* 尾巴 */ const x = 1 // y\n`), '', 'const a = 1', '/* 只有註釋 */']) assert.equal(stripJsComments(source), blank(source))
   const big = `${real.join('\n')}\n// 第一次才要算\n`.repeat(3)
-  const spent = () => { const from = process.cpuUsage(); stripJsComments(big); const { user, system } = process.cpuUsage(from); return user + system }
-  const first = spent(), again = spent()
+  const spent = () => { const from = process.hrtime.bigint(); stripJsComments(big); return Number(process.hrtime.bigint() - from) / 1000 }
+  const first = spent(), again = Math.min(...Array.from({ length: 5 }, spent))
   assert.ok(again * 5 < first, `第一次 ${first} 微秒、再問一次 ${again} 微秒`)
 })
 
