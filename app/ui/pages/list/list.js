@@ -65,6 +65,9 @@ import { AsnGuidePage } from '../../parts/guide-page.mjs'
 import { bindBanner } from '../../lib/notice/banner-bind.mjs'
 import { installBanner } from '../../lib/notice/notify-sinks.mjs'
 import { pageResult, setForeground } from '../../lib/notice/notify.mjs'
+import { openChatLinkWhenReady } from '../../lib/web/web-chat-link.mjs'
+import { sessionStore } from '../../lib/settings/local-prefs.mjs'
+import { isWeb } from '../../shells/current-shell.mjs'
 import { ASK_KIND, AsnNoticeList } from '../../lib/notice/notice-local.mjs'
 import { reloginBarText } from '../../lib/account/relogin-bar.mjs'
 import { PI_SETUP_TEXT, piSetupError, piSetupView } from '../../lib/launch/pi-setup.mjs'
@@ -665,6 +668,12 @@ phonePush?.start()
 if (!info.shot) void (async () => { await syncPendingDeviceName(invoke, store(ONBOARD_STORE), { info, core, me }, { node: info.node, phone: isPhone, notify: pageResult }); await alignDeviceName(invoke, { info, core, me }, pageResult) })()
 pushLog(NOTICE_ID)
 sync()
+if (isWeb && !info.shot) openChatLinkWhenReady({
+  storage: sessionStore(), open: openChat, fail: text => pageResult(text, 'fail'),
+  friendsReady: () => core.rosterLoaded === true, roomsReady: () => hub.st.loaded === true && !hub.st.err,
+  ids: () => ({ friends: [...core.friends.values()], roomIds: roomFriends.value.map(r => r.id) }),
+  on: fn => { core.on('state', fn); watch(() => [hub.st.loaded, hub.st.err], fn) },
+})
 
 const restorePlan = () => planRestore(sess.saved, { friends: core.friends, rooms: roomFriends.value, pinned: ui.pinnedChat, rosterLoaded: core.rosterLoaded, roomsLoaded: hub.st.loaded, roomsErr: hub.st.err })
 async function restoreOpenSession(r) {

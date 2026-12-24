@@ -163,7 +163,8 @@ run('#6214 續期：滿二十五分鐘在同一條連線送新憑證，真的 Wo
   const first = JSON.parse(Buffer.from(w.issued[0].split('.')[1], 'base64url'))
   const att = { tenant: ME.tenant_id, node: ME.id, tokenExp: first.exp, connExp: Math.floor(Date.now() / 1000) + 300 }
   const server = { att, closes: [], deserializeAttachment() { return this.att }, serializeAttachment(v) { this.att = v }, close(...a) { this.closes.push(a) }, send(text) { s.push(text) } }
-  const state = { getWebSockets: () => [server], storage: { setAlarm: async () => {} } }
+  const kept = new Map()
+  const state = { getWebSockets: () => [server], storage: { setAlarm: async () => {}, get: async k => kept.get(k), put: async (k, v) => { kept.set(k, v) }, delete: async k => kept.delete(k), list: async () => new Map(kept) } }
   await tab.time.pass(LINK_RENEW_MS - 1)
   assert.equal(w.issued.length, 1)
   w.tokenShift = 20_000

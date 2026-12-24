@@ -572,8 +572,8 @@ async fn 名單回報_格式與_node_橋相同_含_asn_視窗_排除死掉的視
     assert_eq!(
         posts[0],
         json!({"agents": [
-            {"name":"T-乙","status":"busy","cwd_label":"x","engine":"claude","active_at":T0},
-            {"name":"T-甲","status":"idle","cwd_label":"x","engine":"claude"},
+            {"name":"T-乙","status":"busy","cwd_label":"x","engine":"claude","state_source":"claude-session","active_at":T0},
+            {"name":"T-甲","status":"idle","cwd_label":"x","engine":"claude","state_source":"claude-session"},
             {"name":"T-ASN","status":"idle","cwd_label":"","engine":"asn"},
         ], "launcher": null, "platform": crate::relay::platform_name(), "launch_closed_reason": null, "used_legacy_env": [], "inbox_hold_until": null})
     );
@@ -737,9 +737,9 @@ async fn 名單回報_外掛狀態檔有效就蓋過_sessions_的_status_並帶_
     core.refresh_roster(T0).await;
     let posts = fr.st.lock().unwrap().rosters.clone();
     let agents = posts[0]["agents"].as_array().unwrap().clone();
-    assert!(agents.contains(&json!({"name":"T-甲","status":"waiting","cwd_label":"x","engine":"claude","detail":"AskUserQuestion：要刪嗎","mod_loaded":true})), "{agents:?}");
-    assert!(agents.contains(&json!({"name":"T-乙","status":"idle","cwd_label":"x","engine":"claude"})), "{agents:?}");
-    assert!(agents.contains(&json!({"name":"T-丙","status":"idle","cwd_label":"x","engine":"claude"})), "{agents:?}");
+    assert!(agents.contains(&json!({"name":"T-甲","status":"waiting","cwd_label":"x","engine":"claude","detail":"AskUserQuestion：要刪嗎","mod_loaded":true,"state_source":"claude-plugin"})), "{agents:?}");
+    assert!(agents.contains(&json!({"name":"T-乙","status":"idle","cwd_label":"x","engine":"claude","state_source":"claude-session"})), "{agents:?}");
+    assert!(agents.contains(&json!({"name":"T-丙","status":"idle","cwd_label":"x","engine":"claude","state_source":"claude-session"})), "{agents:?}");
 }
 
 #[tokio::test]
