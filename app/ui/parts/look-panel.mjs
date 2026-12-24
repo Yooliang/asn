@@ -7,7 +7,8 @@ import { settingNeeds } from '../lib/settings/setting-needs.mjs'
 import { UI_SCALES, UI_SCALE_LABEL, normalizeUiScale } from '../lib/settings/ui-scale.mjs'
 import { useStack } from './layout.mjs'
 import { AsnToggle } from './setting-parts.mjs'
-import { AsnButton, AsnHelp, AsnNote, AsnSegmented } from '../lib/core/ui-kit.mjs'
+import { AsnActions, AsnButton, AsnHelp, AsnNote, AsnSegmented } from '../lib/core/ui-kit.mjs'
+import { AsnListRow } from './device-list.mjs'
 
 export const LOOK_LAYOUTS = Object.freeze(['split', 'stack'])
 
@@ -150,7 +151,7 @@ export const AsnLookPreview = {
 
 export const AsnLookPanel = {
   name: 'AsnLookPanel',
-  components: { AsnSkinPicker, AsnToggle, AsnButton, AsnSegmented, AsnHelp, AsnNote, AsnLookPreview },
+  components: { AsnSkinPicker, AsnToggle, AsnActions, AsnButton, AsnSegmented, AsnHelp, AsnNote, AsnLookPreview, AsnListRow },
   props: {
     items: { type: Array, default: () => [] },
     skin: { type: String, default: '' },
@@ -186,7 +187,7 @@ export const AsnLookPanel = {
     const orderRows = computed(() => groupOrderRows(groupDim.value, props.values.groupOrder, { rooms: narrow.value }))
     const orderNote = computed(() => (groupDim.value === 'device' ? LOOK_GROUP_ORDER_DEVICE : ''))
     const moveOrder = (key, dir) => emit('pick', { key: 'groupOrder', value: moveGroupOrder(groupDim.value, props.values.groupOrder, key, dir, { rooms: narrow.value }) })
-    return { hasSkin, shown, sections, optionsOf, valueOf, helpOf, resetDone, resetRoster, orderRows, orderNote, moveOrder, LOOK_OWN_DEVICE, LOOK_RESET, LOOK_RESET_DONE, LOOK_GROUP_ORDER, LOOK_GROUP_ORDER_HELP }
+    return { narrow, hasSkin, shown, sections, optionsOf, valueOf, helpOf, resetDone, resetRoster, orderRows, orderNote, moveOrder, LOOK_OWN_DEVICE, LOOK_RESET, LOOK_RESET_DONE, LOOK_GROUP_ORDER, LOOK_GROUP_ORDER_HELP }
   },
   template: `<asn-skin-picker v-if="hasSkin" :skin="skin" @pick="k => $emit('skin', k)"></asn-skin-picker>
   <section v-for="sec in sections" :key="sec.title" class="asn-look-sec is-split">
@@ -201,13 +202,16 @@ export const AsnLookPanel = {
     <div v-if="sec.preview" class="asn-look-prev"><span class="asn-look-opt-lab">預覽</span>
       <asn-look-preview :kind="sec.preview" :values="values"></asn-look-preview>
     </div>
-    <div v-if="sec.roster" class="asn-look-opt is-split" style="--look-chars:4"><span class="asn-look-opt-lab">{{ LOOK_GROUP_ORDER }}</span>
+    <div v-if="sec.roster" class="asn-look-opt is-split is-top" style="--look-chars:4"><span class="asn-look-opt-lab">{{ LOOK_GROUP_ORDER }}</span>
       <asn-help :text="LOOK_GROUP_ORDER_HELP" :label="LOOK_GROUP_ORDER + '說明'"></asn-help>
       <div class="asn-look-order">
-        <div v-for="(r, i) in orderRows" :key="r.key" class="asn-look-order-row"><span>{{ r.label }}</span>
-          <asn-button :disabled="i === 0" :title="i === 0 ? '已經在最上面' : '往上移'" :aria-label="r.label + '往上移'" @click="moveOrder(r.key, -1)">↑</asn-button>
-          <asn-button :disabled="i === orderRows.length - 1" :title="i === orderRows.length - 1 ? '已經在最下面' : '往下移'" :aria-label="r.label + '往下移'" @click="moveOrder(r.key, 1)">↓</asn-button>
-        </div>
+        <ul :class="[narrow ? 'm-dv-list' : 'dv-list', 'asn-look-order-list']" :aria-label="LOOK_GROUP_ORDER">
+          <asn-list-row v-for="(r, i) in orderRows" :key="r.key" :layout="layout" class="asn-look-order-row">{{ r.label }}<template #action><asn-actions>
+              <asn-button :disabled="i === 0" :title="i === 0 ? '已經在最上面' : '往上移'" :aria-label="r.label + '往上移'" @click="moveOrder(r.key, -1)">↑</asn-button>
+              <asn-button :disabled="i === orderRows.length - 1" :title="i === orderRows.length - 1 ? '已經在最下面' : '往下移'" :aria-label="r.label + '往下移'" @click="moveOrder(r.key, 1)">↓</asn-button>
+            </asn-actions></template>
+          </asn-list-row>
+        </ul>
         <asn-note v-if="orderNote">{{ orderNote }}</asn-note>
       </div>
     </div>
