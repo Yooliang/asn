@@ -124,12 +124,14 @@ fn run_install(def: &ToolDef) -> Result<String, String> {
 enum Installer {
     Claude,
     Codex,
+    Agy,
 }
 
 fn installer_of(id: &str) -> Option<Installer> {
     match id {
         "claude" => Some(Installer::Claude),
         "codex" => Some(Installer::Codex),
+        "agy" => Some(Installer::Agy),
         _ => None,
     }
 }
@@ -139,16 +141,20 @@ fn run_verified(def: &ToolDef) -> Result<String, String> {
     if !cfg!(windows) {
         return Err("這一版只在 Windows 上由 ASN 安裝；請到官網照說明安裝，裝好後 ASN 會自動偵測。".into());
     }
+    let found = super::detect::resolve_binary(&def.binary);
     match which {
         Installer::Claude => crate::agent_setup::claude_install::install_here(),
-        Installer::Codex => crate::agent_setup::codex_install::install_here(super::detect::resolve_binary(&def.binary).as_deref()),
+        Installer::Codex => crate::agent_setup::codex_install::install_here(found.as_deref()),
+        Installer::Agy => crate::agent_setup::agy_install::install_here(found.as_deref()),
     }
 }
 
 pub(super) fn updatable_here(def: &ToolDef) -> bool {
+    let ours = |is: fn(&std::path::Path) -> bool| super::detect::resolve_binary(&def.binary).is_some_and(|p| is(&p));
     match installer_of(&def.id) {
         Some(Installer::Claude) => true,
-        Some(Installer::Codex) => super::detect::resolve_binary(&def.binary).is_some_and(|p| crate::agent_setup::codex_install::is_ours(&p)),
+        Some(Installer::Codex) => ours(crate::agent_setup::codex_install::is_ours),
+        Some(Installer::Agy) => ours(crate::agent_setup::agy_install::is_ours),
         None => false,
     }
 }
@@ -267,7 +273,7 @@ mod tests {
 
     #[test]
     fn 請使用者到官網的工具_不安裝也不開登入() {
-        for id in ["agy", "grok", "pi"] {
+        for id in ["grok", "pi"] {
             let r = install_tool(id, true);
             assert!(!r.ok, "{id} 不能由 ASN 安裝");
             assert!(!r.opened_login, "{id} 沒裝成就不開登入終端機");
@@ -282,6 +288,7 @@ mod tests {
         }
         assert_eq!(installer_of("claude"), Some(Installer::Claude));
         assert_eq!(installer_of("codex"), Some(Installer::Codex));
+        assert_eq!(installer_of("agy"), Some(Installer::Agy));
     }
 
     #[test]

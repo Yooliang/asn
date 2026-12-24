@@ -113,6 +113,8 @@ Grok 的規則：實測結果若 `grok.exe` **沒有有效的 Authenticode 簽�
   - **白名單共用**：`Spec` 加路徑前綴，三家同一套檢查（`url_allowed`）。
   - **放哪裡**：`%LOCALAPPDATA%\ASN\tools\agy\agy.exe`，不分版本資料夾；不跑 `agy install`、不動 PATH。已有官方的（`%LOCALAPPDATA%\agy\bin\agy.exe` 或 PATH 上的，簽署者 `Google LLC`）就直接用。
   - **每次啟動前重驗**：agy 會在背景自己更新，所以每次啟動 agy 前都要重驗簽署者，驗不過就不啟動、提示重新安裝（`check_before_launch`、`usable_here()` 每次重驗）。
+  - **信任來源**：靠的是 `Google LLC` 的簽章。manifest 的 sha512 只防傳輸損壞，它跟執行檔的網址來自同一份清單。清單那台主機若被控制，可以給出舊的、Google 簽過的版本，這跟官方安裝腳本同等級，目前接受。
+  - **更新**（#6616）：只更新 ASN 自己裝的那一份，官方裝的會自己更新、ASN 不碰。換之前先問現在那份的版本，已經比較新就不換。
 - 測試同 PR-3，另加：白名單擋別人的 bucket、百分比編碼、`..`、查詢字串；啟動前重驗；官方優先。
 
 ### PR-5 登入：補「裝置碼型」與「只能在電腦前登入」

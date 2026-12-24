@@ -36,12 +36,12 @@
       "binary": "agy",
       "engine": "gemini",
       "install": {
-        "kind": "manual"
+        "kind": "verified"
       },
       "loginCommand": [
         "agy"
       ],
-      "install_blurb": "ASN 還不能替你安裝 agy，請到 Google Antigravity 官網照說明安裝（不是舊版 gemini 指令，也不是 Gmail 工具 gogcli）；裝好後 ASN 會自動偵測。",
+      "install_blurb": "將從 Google 的官方下載位置下載 agy，比對檔案雜湊、驗過數位簽章後才安裝（不是舊版 gemini 指令，也不是 Gmail 工具 gogcli）。",
       "login_blurb": "終端機會啟動 agy，依畫面用 Google 帳號登入。"
     },
     {

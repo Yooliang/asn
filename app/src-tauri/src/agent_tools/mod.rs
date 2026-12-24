@@ -165,9 +165,9 @@ mod tests {
     }
 
     #[test]
-    fn 能安裝的只有_windows_上的_claude_與_codex() {
+    fn 能安裝的只有_windows_上的_claude_codex_agy() {
         for def in tools() {
-            let want = cfg!(windows) && ["claude", "codex"].contains(&def.id.as_str());
+            let want = cfg!(windows) && ["claude", "codex", "agy"].contains(&def.id.as_str());
             assert_eq!(row(def).install_available, want, "{}", def.id);
         }
     }

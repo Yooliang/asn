@@ -97,9 +97,9 @@ mod tests {
     }
 
     #[test]
-    fn 能一鍵安裝的只有_claude_與_codex_其他都是請使用者到官網() {
+    fn 能一鍵安裝的只有_claude_codex_agy_其他都是請使用者到官網() {
         let verified: Vec<_> = tools().iter().filter(|t| t.install == InstallKind::Verified).map(|t| t.id.as_str()).collect();
-        assert_eq!(verified, ["claude", "codex"]);
+        assert_eq!(verified, ["claude", "codex", "agy"]);
     }
 
     #[test]
