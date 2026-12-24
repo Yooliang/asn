@@ -1,0 +1,60 @@
+import { afterEach, test } from 'node:test'
+import assert from 'node:assert/strict'
+import * as Vue from 'vue'
+import { renderToString } from 'vue/server-renderer'
+import { setLang } from '../../ui/lib/i18n/lang.mjs'
+import { hasCjk } from '../../ui/lib/notice/plain-errors.mjs'
+
+const UI = '../../ui/'
+const MOVED = {
+  'lib/account/relogin-drawer.mjs': { DRAWER_TEXT: ['verifyNone', 'meta', 'left', 'notePartCode', 'noteWrongCode'] },
+  'lib/account/relogin-flow.mjs': { DESK_RELOGIN_TEXT: ['button', 'remoteTitle', 'remoteNeed', 'remoteYes'] },
+}
+const SAMPLES = [['Alpha', 'Beta', 'Gamma'], [1, 1, 1], [3, 2, 1]]
+
+afterEach(() => setLang('zh-Hant'))
+
+const said = value => typeof value === 'function' ? SAMPLES.map(args => value(...args)) : [value]
+
+function chineseIn(table, waiting) {
+  setLang('en')
+  const left = Object.keys(table).filter(name => !waiting.includes(name) && said(table[name]).some(hasCjk))
+  setLang('zh-Hant')
+  return left
+}
+
+test('搬進字串表的畫面文字：英文模式沒有中文，換回來是繁中', async () => {
+  for (const [file, tables] of Object.entries(MOVED)) {
+    const mod = await import(UI + file)
+    for (const [name, waiting] of Object.entries(tables)) {
+      assert.deepEqual(chineseIn(mod[name], waiting), [], `${file} ${name}：這幾句英文模式還是中文`)
+      for (const key of waiting) assert.ok(key in mod[name], `${file} ${name}.${key} 已經不在，從等待名單拿掉`)
+      assert.ok(Object.keys(mod[name]).some(key => said(mod[name][key]).some(hasCjk)), `${file} ${name} 換回繁中要看得到中文`)
+    }
+  }
+})
+
+test('寫死的中文會被抓到，還沒搬的要登記才放過', () => {
+  assert.deepEqual(chineseIn({ a: '取消', b: 'Cancel', c: name => `${name} 好了` }, []), ['a', 'c'])
+  assert.deepEqual(chineseIn({ a: '取消' }, ['a']), [])
+})
+
+test('#6572 重新登入的抽屜：英文模式每一步畫出來都沒有中文', async () => {
+  globalThis.Vue = Vue
+  const { AsnReloginDrawer } = await import(UI + 'parts/relogin-drawer.mjs')
+  const state = { active: true, node: 'H', label: 'Home', account: 'a@x.test', req: { linkHost: 'claude.com', fingerprint: 'c156-67ee' }, left: 523, options: ['aaaa bbbb'], code: '', error: '', openErr: '', note: '', pairError: '', reason: 'Expired', canBack: false, healthy: false }
+  const draw = async more => {
+    const ctx = {}
+    const html = await renderToString(Vue.createSSRApp({ render: () => Vue.h(AsnReloginDrawer, { flow: { state: { ...state, ...more } } }) }), ctx)
+    return html + (ctx.teleports?.body ?? '')
+  }
+  setLang('en')
+  for (const step of ['pair', 'pairCode', 'prepare', 'signing', 'ok', 'fail']) {
+    const html = await draw({ step })
+    assert.ok(html.includes('Home'), step)
+    assert.ok(!hasCjk(html), `${step}：${html.replace(/<[^>]+>/g, ' ')}`)
+  }
+  assert.ok((await draw({ step: 'ok', healthy: true })).includes('No need to authorize'))
+  setLang('zh-Hant')
+  assert.ok((await draw({ step: 'ok', healthy: true })).includes('不需要授權'))
+})

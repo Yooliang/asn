@@ -3,6 +3,7 @@
 //   指令與後台把關沒有改；登入網址照 #1599 送到本人的手機（電腦版沒有「要你確認」頁），畫面照實講。
 // 本機：本人就在這台電腦前，直接開官方登入終端（ai_cli_login），不送網址、不經手機；開了以後每幾秒讀一次本機帳號，登入好就停，最多 5 分鐘。
 // 狀態機只在這裡；手機（m.js）沒動。給人看的文字純繁體中文。
+import { t } from '../i18n/t.mjs'
 import { makeReloginApi } from '../core/tauri.mjs'
 import { reloginErrorText } from '../notice/plain-errors.mjs'
 import { POLL_MS as SETUP_POLL_MS, RELOGIN_TEXT, SETUP_TEXT, setupErrorText, setupLeadOf, setupStateOf, setupStep } from '../mobile/mobile-setup.mjs'
@@ -10,21 +11,21 @@ import { POLL_MS as SETUP_POLL_MS, RELOGIN_TEXT, SETUP_TEXT, setupErrorText, set
 export const DESK_RELOGIN_TEXT = Object.freeze({
   button: RELOGIN_TEXT.button,
   remoteTitle: label => RELOGIN_TEXT.confirmTitle(label),
-  remoteBody: '這台電腦回報 Claude 的登入失效了。確認後，那台電腦會把登入網址送到你的手機，請在手機上打開網址、貼回授權碼，電腦版這裡不會顯示網址。如果那台目前登入正常，會告訴你不需要重新登入。',
+  get remoteBody() { return t('relogin.desk.remote_body') },
   remoteNeed: RELOGIN_TEXT.confirmNeed,
   remoteYes: RELOGIN_TEXT.yes,
-  localTitle: '要在這台電腦重新登入 Claude 嗎？',
-  localBody: '會開啟官方的 Claude 登入視窗，請在視窗裡完成登入。不會安裝或更新任何東西，也不會把網址送到手機。',
-  localYes: '開始登入',
-  no: '先不要',
-  close: '關閉',
-  sending: '正在送出要求…',
-  taken: '那台電腦已接手。登入網址會送到你的手機，請在手機上打開網址並貼回授權碼。',
-  expired: '那台電腦沒有接手，要求已過期；請確認它開著 ASN 並登入著同一個 ASN 帳號，再試一次。',
-  localOpened: '已開啟登入視窗，請在裡面完成登入；登入完成後這裡會自動變成已登入。',
-  localDone: '已登入。',
-  localWaitOut: '還沒看到登入完成。如果已經登入了，請稍後再看這一頁；沒有的話可以再按一次重新登入。',
-  localFailed: '沒有開始登入',
+  get localTitle() { return t('relogin.desk.local_title') },
+  get localBody() { return t('relogin.desk.local_body') },
+  get localYes() { return t('relogin.desk.local_yes') },
+  get no() { return t('common.not_now') },
+  get close() { return t('common.close') },
+  get sending() { return t('relogin.desk.sending') },
+  get taken() { return t('relogin.desk.taken') },
+  get expired() { return t('relogin.desk.expired') },
+  get localOpened() { return t('relogin.desk.local_opened') },
+  get localDone() { return t('relogin.desk.local_done') },
+  get localWaitOut() { return t('relogin.desk.local_wait_out') },
+  localFailed: reason => t('relogin.desk.local_failed', { reason }),
 })
 
 /** 本機登入的觀察：每幾秒讀一次本機帳號，最多 5 分鐘 */
@@ -83,7 +84,7 @@ export function createReloginFlow({ invoke, reactive, checkLoggedIn = async () =
     const node = s.node
     if (s.kind === 'local') {
       s.stage = 'sending'; s.text = DESK_RELOGIN_TEXT.sending
-      try { await api.cliLogin('claude') } catch (e) { return finish(`${DESK_RELOGIN_TEXT.localFailed}：${reloginErrorText(e)}`, false) }
+      try { await api.cliLogin('claude') } catch (e) { return finish(DESK_RELOGIN_TEXT.localFailed(reloginErrorText(e)), false) }
       Object.assign(s, { stage: 'waiting', since: now(), text: DESK_RELOGIN_TEXT.localOpened })
       timer = setIntervalFn(() => void pollLocal(), LOCAL_POLL_MS)
       return

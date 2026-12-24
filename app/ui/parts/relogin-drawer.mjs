@@ -1,6 +1,6 @@
 import { AsnButton, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { AsnDialog } from '../lib/core/dialog.mjs'
-import { DRAWER_TEXT, HEALTHY_TEXT, buttonsOf, progressOf, progressTotal } from '../lib/account/relogin-drawer.mjs'
+import { DRAWER_TEXT, buttonsOf, progressOf, progressTotal } from '../lib/account/relogin-drawer.mjs'
 
 export const AsnReloginDrawer = {
   name: 'AsnReloginDrawer',
@@ -12,7 +12,7 @@ export const AsnReloginDrawer = {
     const buttons = computed(() => buttonsOf(st.value))
     const lit = computed(() => progressOf(st.value.step, st.value.needsPair))
     const total = computed(() => progressTotal(st.value.needsPair))
-    return { st, buttons, lit, total, T: DRAWER_TEXT, HEALTHY_TEXT }
+    return { st, buttons, lit, total, T: DRAWER_TEXT }
   },
   template: `<asn-dialog v-if="st.active" layout="stack" class="m-rl" :title="T.title(st.label)" :data-step="st.step" :busy="st.picking" @close="flow.dismiss()">
       <h2 class="m-ops-h">{{ T.title(st.label) }}</h2>
@@ -56,7 +56,7 @@ export const AsnReloginDrawer = {
         <template v-else-if="st.step === 'ok'">
           <span class="m-rl-mark ok" aria-hidden="true">✓</span>
           <p class="m-rl-main big">{{ st.healthy ? T.healthy : T.ok }}</p>
-          <p class="m-rl-sub">{{ st.healthy ? HEALTHY_TEXT : T.okNote }}</p>
+          <p class="m-rl-sub">{{ st.healthy ? T.healthyNote : T.okNote }}</p>
         </template>
         <template v-else-if="st.step === 'fail'">
           <span class="m-rl-mark bad" aria-hidden="true">!</span>
