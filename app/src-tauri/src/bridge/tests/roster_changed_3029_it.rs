@@ -80,7 +80,7 @@ async fn 同名視窗換了一個_下一輪監看就認得新的_不用等定時
     write(5009);
     let gap = h.core.cfg.watch_gap_ms;
     assert!(h.core.watch_local(T0 + 1_000 + gap).await, "換模型會關掉重開，名字和狀態都一樣");
-    let id = h.core.partner_at("T-乙").expect("還是同一位夥伴");
-    assert_eq!(h.core.window(Some(&id)).map(|w| w.pid), Some(5009));
+    let now: Vec<u32> = h.core.roster.iter().filter(|w| w.name == "T-乙").map(|w| w.pid).collect();
+    assert_eq!(now, [5009]);
     assert!(!h.core.watch_local(T0 + 1_000 + gap * 3).await, "沒再換就不再報");
 }
