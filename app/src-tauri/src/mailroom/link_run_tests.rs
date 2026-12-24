@@ -4,7 +4,7 @@ use crate::link_run::*;
 use crate::relay::Relay;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -17,6 +17,8 @@ use tokio_tungstenite::tungstenite::Message;
 
 #[path = "link_background_tests.rs"]
 mod background;
+#[path = "link_replaced_tests.rs"]
+mod replaced;
 #[path = "link_retry_tests.rs"]
 mod retry;
 
@@ -48,6 +50,7 @@ struct Server {
 struct Script {
     tokens: Mutex<VecDeque<(u16, Value)>>,
     opened: Mutex<usize>,
+    used: Mutex<HashSet<String>>,
     say: Say,
     tx: mpsc::UnboundedSender<Seen>,
     gone: mpsc::UnboundedSender<usize>,
@@ -56,6 +59,10 @@ struct Script {
 
 fn token(text: &str) -> (u16, Value) {
     (200, json!({"token": text, "expires_in": 90}))
+}
+
+fn tokens(n: usize) -> Vec<(u16, Value)> {
+    (1..=n).map(|i| token(&format!("tok-{i}"))).collect()
 }
 
 fn msg(seq: i64, kind: &str) -> Value {
@@ -86,7 +93,7 @@ async fn answer_link(sock: TcpStream, script: &Script) {
     #[allow(clippy::result_large_err)]
     let check = |req: &Request, mut res: Response| {
         let offer = req.headers()["sec-websocket-protocol"].to_str().unwrap().to_string();
-        let rejected = offer.contains(REJECTED);
+        let rejected = offer.contains(REJECTED) || !script.used.lock().unwrap().insert(offer.clone());
         tx.send(Seen::Open { path: req.uri().to_string(), offer }).unwrap();
         if rejected {
             let mut no = ErrorResponse::new(None);
@@ -127,7 +134,7 @@ async fn server(tokens: Vec<(u16, Value)>, say: impl Fn(usize, Option<&str>) -> 
     let (tx, seen) = mpsc::unbounded_channel();
     let (gone_tx, gone) = mpsc::unbounded_channel();
     let mail = Arc::new(Mutex::new(json!([])));
-    let script = Arc::new(Script { tokens: Mutex::new(tokens.into()), opened: Mutex::new(0), say: Box::new(say), tx, gone: gone_tx, mail: mail.clone() });
+    let script = Arc::new(Script { tokens: Mutex::new(tokens.into()), opened: Mutex::new(0), used: Mutex::default(), say: Box::new(say), tx, gone: gone_tx, mail: mail.clone() });
     tokio::spawn(async move {
         while let Ok((sock, _)) = listener.accept().await {
             let script = script.clone();
@@ -304,7 +311,7 @@ async fn _6221_後台沒開放_當作沒有這個功能_只問一次只記一行
 }
 
 #[tokio::test]
-async fn _6221_斷線後重連再補拉_還沒到期的憑證沿用() {
+async fn _6221_斷線後重連再補拉_每次連線都換一張新憑證() {
     let mut s = server(vec![token("tok-1"), token("tok-2")], |nth, heard| if nth == 1 && heard.is_some() { vec![Do::Close(1000)] } else { vec![] }).await;
     let rig = rig(&s.base, on(), pace());
     let mut rings = listen(&rig);
@@ -316,7 +323,8 @@ async fn _6221_斷線後重連再補拉_還沒到期的憑證沿用() {
             opens.push(offer);
         }
     }
-    assert_eq!(opens, vec!["asn-link.v1, tok-1"; 2]);
+    assert_eq!(opens, vec!["asn-link.v1, tok-1", "asn-link.v1, tok-2"]);
+    assert_eq!(rig.logs.lock().unwrap().len(), 1, "一張憑證只收一次，重連沒有白等一輪");
 }
 
 #[tokio::test]
@@ -350,7 +358,7 @@ async fn _6221_被取代或被撤銷_隔久一點才再連_不跟另一條搶() 
 #[tokio::test]
 async fn _6221_接上就斷的伺服器_退避逐次拉長_不會每秒狂連() {
     static ASKED: Mutex<Vec<u32>> = Mutex::new(vec![]);
-    let s = server(vec![token("tok-1")], |_, heard| if heard.is_some() { vec![Do::Close(1000)] } else { vec![] }).await;
+    let s = server(tokens(9), |_, heard| if heard.is_some() { vec![Do::Close(1000)] } else { vec![] }).await;
     let _rig = rig(
         &s.base,
         on(),
@@ -398,7 +406,7 @@ async fn _6221_跳號整批補拉一次_之後照新序號繼續() {
 
 #[tokio::test]
 async fn _6221_心跳沒人回_收掉連線再連() {
-    let mut s = server(vec![token("tok-1")], |_, _| vec![]).await;
+    let mut s = server(tokens(3), |_, _| vec![]).await;
     let rig = rig(&s.base, on(), Pace { core: LinkConfig { ping_ms: 40, ..pace().core }, ..pace() });
     let mut opens = 0;
     while opens < 2 {

@@ -1,5 +1,5 @@
 use crate::bell::{bell_kind, Ring};
-use crate::link_core::{LinkConfig, LinkCore};
+use crate::link_core::{LinkConfig, LinkCore, LINK_CLOSE_REPLACED};
 use crate::relay::presence_token::{fail_kind_of_err, parse_token, renew_delay, retry_delay, FailKind};
 use crate::relay::{jittered_ms, Relay};
 use futures_util::{SinkExt, StreamExt};
@@ -21,17 +21,19 @@ const CLOSE_EXPIRED: u16 = 4401;
 const APP_CLOSES: std::ops::RangeInclusive<u16> = 4000..=4999;
 const RING_BACKLOG: usize = 64;
 const OPEN_WAIT: Duration = Duration::from_secs(20);
-const TOKEN_MARGIN: Duration = Duration::from_secs(15);
 const CLOSE_WAIT: Duration = Duration::from_secs(1);
+pub(crate) const REPLACED_EVENT: &str = "link-replaced";
 
 pub(crate) struct Rings {
     out: broadcast::Sender<Ring>,
     turns: watch::Sender<u64>,
+    replaced: watch::Sender<bool>,
+    retries: watch::Sender<u64>,
 }
 
 impl Default for Rings {
     fn default() -> Rings {
-        Rings { out: broadcast::channel(RING_BACKLOG).0, turns: watch::channel(0).0 }
+        Rings { out: broadcast::channel(RING_BACKLOG).0, turns: watch::channel(0).0, replaced: watch::channel(false).0, retries: watch::channel(0).0 }
     }
 }
 
@@ -46,6 +48,28 @@ impl Rings {
 
     pub(crate) fn foreground_turned(&self) {
         self.turns.send_modify(|n| *n += 1);
+    }
+
+    pub(crate) fn replaced(&self) -> bool {
+        *self.replaced.borrow()
+    }
+
+    pub(crate) fn retry(&self) {
+        self.retries.send_modify(|n| *n += 1);
+    }
+
+    fn mark_replaced(&self, on: bool) {
+        self.replaced.send_if_modified(|was| std::mem::replace(was, on) != on);
+    }
+
+    pub(crate) fn tell_replaced(&self, tell: impl Fn(bool) + Send + 'static) -> impl Future<Output = ()> + Send + 'static {
+        let mut replaced = self.replaced.subscribe();
+        async move {
+            while replaced.changed().await.is_ok() {
+                let on = *replaced.borrow_and_update();
+                tell(on);
+            }
+        }
     }
 }
 
@@ -148,11 +172,6 @@ impl Pace {
 
 type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
-struct Pass {
-    token: String,
-    good_until: Instant,
-}
-
 struct Fall {
     kind: FailKind,
     why: String,
@@ -176,6 +195,17 @@ impl Fall {
         let why = code.map_or_else(|| "連線斷了".to_string(), |c| format!("常駐層關閉連線（{c}）"));
         Fall { kind, why, code }
     }
+
+    fn told(actions: &[Value]) -> Fall {
+        if actions.iter().any(|a| is(a, "fallback") && a["reason"] == "replaced") {
+            return Fall { code: Some(LINK_CLOSE_REPLACED as u16), ..Fall::soon("常駐層通知，同一台有另一條連線接手") };
+        }
+        Fall::soon("心跳沒有回應，或常駐層請這台先退回門鈴")
+    }
+
+    fn replaced(&self) -> bool {
+        self.code.map(i64::from) == Some(LINK_CLOSE_REPLACED)
+    }
 }
 
 struct Link<F> {
@@ -185,9 +215,9 @@ struct Link<F> {
     sinks: Sinks,
     core: LinkCore,
     born: Instant,
-    pass: Option<Pass>,
     failures: u32,
     told: Option<FailKind>,
+    pressed: Option<Instant>,
 }
 
 pub(crate) async fn fetched<Fut: Future>(f: &mut Option<Pin<Box<Fut>>>) -> Fut::Output {
@@ -220,49 +250,32 @@ where
         Some(Duration::from_millis((at - self.now()).max(0) as u64))
     }
 
-    fn keep(&mut self, body: Value) -> Result<String, Fall> {
-        let (token, expires_in) = parse_token(&body).map_err(Fall::soon)?;
-        self.pass = Some(Pass { token: token.clone(), good_until: Instant::now() + expires_in.saturating_sub(TOKEN_MARGIN) });
-        Ok(token)
-    }
-
-    async fn token(&mut self) -> Result<String, Fall> {
-        if let Some(p) = self.pass.as_ref().filter(|p| Instant::now() < p.good_until) {
-            return Ok(p.token.clone());
-        }
-        let body = (self.fetch)().await.map_err(Fall::of)?;
-        self.keep(body)
-    }
-
-    async fn open(&mut self) -> Result<Socket, Fall> {
-        let token = self.token().await?;
+    async fn open(&self) -> Result<Socket, Fall> {
+        let token = token_of((self.fetch)().await)?;
         let mut req = self.url.as_str().into_client_request().map_err(|e| Fall::soon(e.to_string()))?;
         let mut offer = HeaderValue::from_str(&format!("{PROTOCOL}, {token}")).map_err(|_| Fall::soon("後台給的憑證放不進標頭"))?;
         offer.set_sensitive(true);
         req.headers_mut().insert(SEC_WEBSOCKET_PROTOCOL, offer);
         match tokio::time::timeout(OPEN_WAIT, connect_async(req)).await {
             Ok(Ok((ws, _))) => Ok(ws),
-            Ok(Err(WsError::Http(res))) => {
-                self.pass = None;
-                Err(Fall::of(format!("link HTTP {}", res.status().as_u16())))
-            }
+            Ok(Err(WsError::Http(res))) => Err(Fall::of(format!("link HTTP {}", res.status().as_u16()))),
             Ok(Err(e)) => Err(Fall::soon(e.to_string())),
             Err(_) => Err(Fall::soon("連線等太久")),
         }
     }
 
     async fn act(&mut self, actions: Vec<Value>, frame: &Value, ws: &mut Socket) -> Result<(), Fall> {
-        for action in actions {
-            if is(&action, "send") {
+        for action in &actions {
+            if is(action, "send") {
                 ws.send(Message::text(action["frame"].to_string())).await.map_err(|e| Fall::soon(e.to_string()))?;
-            } else if is(&action, "deliver") || is(&action, "bell") {
+            } else if is(action, "deliver") || is(action, "bell") {
                 (self.sinks.ring)(Ring::Bell(bell_kind(&json!({ "kind": frame["kind"] }))));
-            } else if is(&action, "resync") {
+            } else if is(action, "resync") {
                 (self.sinks.ring)(Ring::Joined);
                 self.feed(json!({"t": "resynced", "cursor": frame["seq"]}));
-            } else if is(&action, "close") {
+            } else if is(action, "close") {
                 ws.close(None).await.ok();
-                return Err(Fall::soon("心跳沒有回應，或常駐層請這台先退回門鈴"));
+                return Err(Fall::told(&actions));
             }
         }
         Ok(())
@@ -292,7 +305,7 @@ where
                 }
                 got = fetched(&mut fetching) => {
                     fetching = None;
-                    match got.map_err(Fall::of).and_then(|body| self.keep(body)) {
+                    match token_of(got) {
                         Ok(token) => {
                             renew_fails = 0;
                             renew_at = tokio::time::Instant::now() + renew_delay(self.pace.life, (self.pace.jitter)());
@@ -330,9 +343,6 @@ where
             self.failures = 0;
             self.told = None;
         }
-        if fall.code == Some(CLOSE_EXPIRED) {
-            self.pass = None;
-        }
         if !steady || fall.kind == FailKind::Refused {
             self.failures = self.failures.saturating_add(1);
         }
@@ -343,16 +353,28 @@ where
             self.told = Some(fall.kind);
             (self.sinks.log)(&format!("{}，{} 秒後再試，先照舊用門鈴：{}", told_text(fall.kind), wait.as_secs(), fall.why));
         }
-        loop {
+        let offer = fall.replaced() && !self.pressed.take().is_some_and(|at| at.elapsed() < self.pace.steady);
+        let relay = front.relay.clone();
+        let mut retries = relay.link.retries.subscribe();
+        relay.link.mark_replaced(offer);
+        let again = loop {
             tokio::select! {
-                _ = front.gone(), if fall.kind == FailKind::Transient => return false,
+                _ = front.gone(), if fall.kind == FailKind::Transient => break false,
+                _ = retries.changed(), if offer => {
+                    self.pressed = Some(Instant::now());
+                    self.feed(json!({"t": "stop"}));
+                    self.feed(json!({"t": "start"}));
+                    break true;
+                }
                 _ = tokio::time::sleep(wait) => {}
             }
             if self.feed(json!({"t": "tick"})).iter().any(|a| is(a, "connect")) {
-                return true;
+                break true;
             }
             wait = self.until_due().unwrap_or(self.pace.steady).max(Duration::from_millis(1));
-        }
+        };
+        relay.link.mark_replaced(false);
+        again
     }
 
     async fn keep_up(&mut self, front: &mut Front) {
@@ -382,9 +404,12 @@ where
             self.feed(json!({"t": "stop"}));
             self.feed(json!({"t": "start"}));
             self.keep_up(&mut front).await;
-            self.pass = None;
         }
     }
+}
+
+fn token_of(body: Result<Value, String>) -> Result<String, Fall> {
+    parse_token(&body.map_err(Fall::of)?).map(|(token, _)| token).map_err(Fall::soon)
 }
 
 fn told_text(kind: FailKind) -> &'static str {
@@ -399,15 +424,18 @@ where
     F: Fn() -> Fut,
     Fut: Future<Output = Result<Value, String>>,
 {
-    Link { url, fetch, pace, sinks, core: LinkCore::new(pace.core), born: Instant::now(), pass: None, failures: 0, told: None }.run(front).await
+    Link { url, fetch, pace, sinks, core: LinkCore::new(pace.core), born: Instant::now(), failures: 0, told: None, pressed: None }.run(front).await
 }
 
 pub(crate) fn link_url(base: &str) -> Option<String> {
     crate::bell::ws_origin(base).map(|origin| format!("{origin}/link"))
 }
 
-pub(crate) fn start(relay: Arc<Relay>, data_dir: &Path) -> Option<crate::rt::JoinHandle<()>> {
-    start_with(relay, data_dir, Pace::default())
+pub(crate) fn start(relay: Arc<Relay>, data_dir: &Path, tell: impl Fn(bool) + Send + 'static) -> Option<crate::rt::JoinHandle<()>> {
+    let telling = relay.link.tell_replaced(tell);
+    let task = start_with(relay, data_dir, Pace::default())?;
+    crate::rt::spawn(telling);
+    Some(task)
 }
 
 pub(crate) fn start_with(relay: Arc<Relay>, data_dir: &Path, pace: Pace) -> Option<crate::rt::JoinHandle<()>> {
