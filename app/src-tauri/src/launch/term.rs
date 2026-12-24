@@ -537,6 +537,8 @@ mod panel_service_tests;
 #[cfg(test)]
 mod remote_guard_tests;
 #[cfg(test)]
+mod asked_tests;
+#[cfg(test)]
 mod plan_file_tests;
 
 #[cfg(all(test, feature = "gui"))]
@@ -580,6 +582,8 @@ mod peek;
 pub use self::open_wait::OpenPane;
 mod mux_ops;
 mod status;
+mod asked;
+pub use self::asked::{Asked, Question};
 mod screen_actions;
 mod login_send;
 #[cfg(any(term_host, test))]
