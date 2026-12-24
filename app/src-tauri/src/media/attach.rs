@@ -452,6 +452,9 @@ mod view_tests;
 #[path = "attach/tests.rs"]
 #[cfg(test)]
 mod tests;
+#[path = "attach/mismatch_tests.rs"]
+#[cfg(test)]
+mod mismatch_tests;
 #[path = "attach/host_tests.rs"]
 #[cfg(test)]
 mod host_tests;
