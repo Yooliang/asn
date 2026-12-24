@@ -3,7 +3,7 @@ import { notify } from '../../lib/notice/notify.mjs'
 import { opLineNote, runFor } from '../../lib/mobile/mobile-ops.mjs'
 import { closeUnlessBusy } from '../../lib/core/dialog.mjs'
 import { authApi } from '../../lib/core/tauri.mjs'
-import { chatBarApi, launchApi, localTermApi, opsApi, partnerNoticeApi } from './ops-transport.mjs'
+import { chatBarApi, launchApi, localTermApi, opDialogApi, opsApi, partnerNoticeApi } from './ops-transport.mjs'
 import { DISMISS_PENDING_KEY, applyLaunchStuck, dismissPending, resolvePending } from '../../lib/partner/partner.mjs'
 import { loadEnvNotice } from '../../lib/notice/env-notice.mjs'
 import { placeMenu } from '../../lib/roster/menu-place.mjs'
@@ -18,8 +18,8 @@ import {
   collectLaunchFailures, collectLaunchModelUsed, findInvisibleLaunchTimeouts,
   launchFailedNoticeText, shouldActOnLaunchTimeout, termServiceTrustNoticeText
 } from '../../lib/partner/partner-launch-notify.mjs'
-import { createModelSwitcher, modelRoute } from '../../lib/launch/model-switch.mjs'
-import { createRemoteModelSwitcher } from '../../lib/launch/model-remote.mjs'
+import { modelRoute } from '../../lib/launch/model-switch.mjs'
+import { modelSwitcherFor } from '../../lib/launch/model-switchers.mjs'
 import {
   barSlots, groupMenuItems, partnerMenuItems
 } from '../../lib/chat/actionbar.mjs'
@@ -107,9 +107,7 @@ export async function handoverFromCard(friend, e) {
 }
 export function launchNewFromOp(e) { closeOpDlg(); openPartnerDlg(e?.node || '') }
 export const modelPick = reactive({ open: false, friend: null, busy: false })
-const localSwitcher = createModelSwitcher({ transport: chatBarApi, log: m => console.info('[ASN]', m) })
-const remoteSwitcher = createRemoteModelSwitcher({ api: opsApi })
-export const modelSwitcher = computed(() => (modelRoute(modelPick.friend, info.node) === 'remote' ? remoteSwitcher : localSwitcher))
+export const modelSwitcher = computed(() => modelSwitcherFor(modelPick.friend, { selfNode: info.node, api: opDialogApi, local: chatBarApi }))
 export const onModelRun = opRunner.onRun(() => modelPick.friend)
 export function closeModelPick() { closeUnlessBusy(modelPick) }
 export function onModelRecord(e) { if (e.friendId && !isRoomChat(e.friendId)) core.addBarRecord(e.friendId, e.text, undefined, e.look) }

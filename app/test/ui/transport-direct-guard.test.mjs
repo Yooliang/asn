@@ -208,7 +208,7 @@ test('#3185 PR-D2 基準歸零：夥伴操作對話框與右鍵切換模型改�
   assert.match(readUi('pages/list/list.html'), /:api="opDialogApi"/)
   assert.doesNotMatch(readUi('pages/list/list.html'), /:api="transport"/)
   assert.match(readUi('pages/list/ops-transport.mjs'), /export const opDialogApi = chatBarApi \?\? \{ \.\.\.opsApi, \.\.\.launchApi \}/)
-  assert.match(readUi('pages/list/buddy-menu.mjs'), /createModelSwitcher\(\{ transport: chatBarApi,/)
+  assert.match(readUi('pages/list/buddy-menu.mjs'), /modelSwitcherFor\(modelPick\.friend, \{ selfNode: info\.node, api: opDialogApi, local: chatBarApi \}\)/)
   for (const f of ['pages/list/list.js', 'pages/list/buddy-menu.mjs']) assert.doesNotMatch(readUi(f), /import \{[^}]*\btransport\b[^}]*\} from '[^']*core\/tauri\.mjs'/, f)
   assert.match(readUi('lib/partner/partner-ops-ui.mjs'), /typeof props\.api\?\.selfWindowRegister !== 'function'\) \{ st\.error = '這台裝置不能接進收發室/)
   assert.deepEqual(baseline, {})

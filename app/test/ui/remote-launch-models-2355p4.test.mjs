@@ -5,7 +5,6 @@ import fs from 'node:fs'
 import { CODE_TEXT, MODEL_PICK_ERR, NO_MODEL_REPORTED_TEXT, buildLaunchRequest, launchErrorText, launchFormError, launchProgressView, modelUsedOf } from '../../ui/lib/mobile/mobile-launch.mjs'
 import { launchModelView, pickKeptWhenShown, pickedModel, remoteLaunchModelChoice, usedModelLabel } from '../../ui/lib/launch/remote-launch-models.mjs'
 import { createModelLoader } from '../../ui/lib/launch/local-models.mjs'
-import { acpListVendor, acpListWhere } from '../../ui/lib/partner/partner-ops-ui.mjs'
 import { collectLaunchModelUsed } from '../../ui/lib/partner/partner-launch-notify.mjs'
 import { messageParts } from '../../ui/lib/notice/notify.mjs'
 import { launchOkSlots } from '../../ui/lib/notice/toast-notify.mjs'
@@ -295,18 +294,6 @@ test('別台的讀取器：fetch 丟錯誤＝讀不到（有白話、有再查�
   assert.equal(r.last().state, 'unavailable'); assert.equal(r.last().canRetry, true); assert.doesNotMatch(r.last().note, /較舊/)
 })
 
-// ---- 切換模型讀哪裡 ----
-test('acpListWhere：工作者在這台＝本機、在別台＝摘要；Grok、沒有讀的管道、不知道自己是哪台＝輸入框；acpListVendor 的老行為不變', () => {
-  const g = { node: 'W', engine: 'gemini', agent: 'x' }
-  assert.equal(acpListWhere(g, { selfNode: 'H', canReadRemote: true }), 'remote')
-  assert.equal(acpListWhere(g, { selfNode: 'H' }), '', '沒有讀別台的管道')
-  assert.equal(acpListWhere({ ...g, node: 'H' }, { selfNode: 'H', canReadRemote: true }), 'local')
-  assert.equal(acpListWhere({ ...g, node: 'H' }, { selfNode: 'H', canReadLocal: false, canReadRemote: true }), '')
-  assert.equal(acpListWhere({ ...g, engine: 'grok' }, { selfNode: 'H', canReadRemote: true }), '')
-  assert.equal(acpListWhere(g, { selfNode: '', canReadRemote: true }), '')
-  assert.equal(acpListVendor({ ...g, node: 'H' }, { selfNode: 'H' }), 'gemini'); assert.equal(acpListVendor(g, { selfNode: 'H' }), '')
-})
-
 test('接線：手機開新夥伴有型號下拉與「再查一次」、電腦版別台也有；手機切換模型的 Gemini 清單讀摘要', () => {
   const list = jsSource('ui/pages/list/list.js'), lhtml = read('ui/pages/list/list.html')
   const track = read('ui/lib/mobile/launch-track.mjs')
@@ -315,10 +302,9 @@ test('接線：手機開新夥伴有型號下拉與「再查一次」、電腦�
   assert.match(list, /trackLaunch\(t, \{\n\s*api, friends: \(\) => friends\.value, launcherOf: \(\) => remoteLaunchers\.value\[t\.node\],/, '清單是那台回報的')
   assert.match(list, /remoteLaunchModelChoice\(dlgRemoteLauncher\.value, dlgRow\.value, dlgAuto\.value\.run\)/)
   assert.match(list, /model: launchModelPick\.value \}\)/, '電腦版別台送出帶型號')
-  assert.match(read('ui/lib/partner/partner-ops-ui.mjs'), /machinesByNode\(await props\.api\.launchers\(\)\)\[props\.friend\.node\]/, '別台工作者的清單向後台問 launchers')
+  assert.match(read('ui/lib/launch/model-gemini.mjs'), /machinesByNode\(await api\.launchers\(\)\)\[friend\.node\]/, '別台工作者的清單向後台問 launchers')
 })
 
-// ---- 二審：三處「拿掉也全綠」的守門（畫面元件不好單測，照原始碼守門的老作法）----
 test('守門：電腦版送出別台前，選的型號已不在清單裡就擋下（不悄悄改成不指定型號），且擋在組請求之前', () => {
   const list = jsSource('ui/pages/list/list.js')
   const guard = list.indexOf('if (partnerDlg.model && !launchModelPick.value) throw new Error(MODEL_PICK_ERR)')

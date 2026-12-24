@@ -14,6 +14,7 @@ export const EFFORTS = Object.freeze([
 export const PICK_TEXT = Object.freeze({
   title: '切換模型', model: '模型', version: '版本', effort: '思考強度', now: '目前', latest: '最新',
   effortNote: '越高想得越久，也越耗用量。',
+  effortGone: label => `這個模型沒有「${label}」這一檔。`,
   same: '跟目前一樣，不用切換', sameHint: '選別的模型、版本或思考強度再按切換。',
   noModel: '讀不到目前用的模型', noEffort: '讀不到思考強度',
 })
@@ -63,9 +64,15 @@ export const versionsOf = (c, id) => modelOf(c, id)?.versions ?? []
 
 export const startPick = c => ({ model: c.now.model, version: c.now.version, effort: c.now.effort })
 
+function levelFor(levels, effort) {
+  const rank = id => EFFORTS.findIndex(e => e.id === id)
+  if (rank(effort) >= 0) return (levels.filter(e => rank(e.id) <= rank(effort)).at(-1) ?? levels[0])?.id ?? ''
+  return levels.some(e => e.send) ? (levels.find(e => e.id === 'medium') ?? levels[0]).id : ''
+}
+
 export function pickModel(c, sel, id) {
   const version = id === c.now.model ? c.now.version : versionsOf(c, id)[0]?.label ?? ''
-  const effort = effortsOf(c, id).some(e => e.id === sel.effort) ? sel.effort : ''
+  const effort = levelFor(effortsOf(c, id), sel.effort || c.now.effort)
   return { model: id, version, effort }
 }
 
@@ -85,6 +92,8 @@ export function nowText(c) {
 
 export function pickChange(c, sel) {
   const moved = sel.model !== c.now.model || sel.version !== c.now.version
+  const level = effortsOf(c, sel.model).find(e => e.id === sel.effort)
+  if (level?.send) return moved || sel.effort !== c.now.effort ? { model: level.send } : {}
   const send = versionsOf(c, sel.model).find(v => v.label === sel.version)?.send ?? sel.model
   return {
     ...(moved ? { model: send } : {}),
@@ -96,10 +105,11 @@ export function pickSections(c, sel) {
   const T = PICK_TEXT
   const versions = versionsOf(c, sel.model)
   const efforts = effortsOf(c, sel.model)
+  const lost = efforts.some(e => e.id === c.now.effort) ? null : EFFORTS.find(e => e.id === c.now.effort)
   const onNow = sel.model !== '' && sel.model === c.now.model
   return [
     { key: 'model', label: T.model, note: c.modelNote ?? '', items: c.models.map(m => ({ id: m.id, label: m.label, on: m.id === sel.model, tag: m.id === c.now.model ? T.now : '' })) },
     { key: 'version', label: T.version, note: c.versionNote ?? '', items: versions.map((v, i) => ({ id: v.label, label: v.label, on: v.label === sel.version, tag: onNow && v.label === c.now.version ? T.now : i === 0 && versions.length > 1 ? T.latest : '' })) },
-    { key: 'effort', label: T.effort, note: T.effortNote, items: efforts.map(e => ({ id: e.id, label: e.label, on: e.id === sel.effort, tag: '' })) },
+    { key: 'effort', label: T.effort, note: [lost ? T.effortGone(lost.label) : '', T.effortNote].join(''), items: efforts.map(e => ({ id: e.id, label: e.label, on: e.id === sel.effort, tag: '' })) },
   ].filter(s => s.items.length)
 }

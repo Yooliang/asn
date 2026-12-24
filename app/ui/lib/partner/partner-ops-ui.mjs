@@ -11,7 +11,6 @@ import { cleanPiModels } from '../launch/pi-models.mjs'
 import { runArchive } from './archive.mjs'
 import { clearRun, moveRun, opLineNote, runBanner, runFor, setRun } from '../mobile/mobile-ops.mjs'
 import { switchModelsFor } from '../launch/model-catalog.mjs'
-import { createModelLoader } from '../launch/local-models.mjs'
 import { TakeoverElsewhere, showTakeoverElsewhere } from './takeover.mjs'
 
 const errText = e => String(e?.message ?? e ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) || '原因不明'
@@ -192,43 +191,13 @@ export const PartnerOpStrip = {
 </div>`,
 }
 
-// 各動作的對話框文字（給人看；device＝設備名）。confirm＝要先確認；auto＝不用確認直接送出
-/**
- * 哪一家的內建通道工作者，切換模型時要向這台電腦讀清單（#2355）：只有 Gemini（agy）、而且工作者就在這台；Grok 沒有清單（D6）＝手動輸入。
- * 回廠牌代號（給 agent_models）；不用讀回空字串。
- */
-export function acpListVendor(friend, { selfNode = '', canRead = true } = {}) {
-  return acpListWhere(friend, { selfNode, canReadLocal: canRead }) === 'local' ? 'gemini' : ''
-}
-
-/**
- * 清單向哪裡讀（#2355 P4）：工作者就在這台＝'local'（本機命令 agent_models）；在別台＝'remote'（那台回報的摘要，經後台 launchers）；
- * 不是 Gemini 內建通道（Grok 沒有清單）、不知道這台是哪一台、或讀的管道沒有（手機沒有本機命令）＝''（輸入框）。
- */
-export function acpListWhere(friend, { selfNode = '', canReadLocal = true, canReadRemote = false } = {}) {
-  if (dialogEngine(friend) !== 'acp' || String(friend?.engine ?? '').toLowerCase() !== 'gemini' || !selfNode) return ''
-  if (friend?.node === selfNode) return canReadLocal ? 'local' : ''
-  return canReadRemote ? 'remote' : ''
-}
-
-/**
- * 內建通道工作者「切換模型」的清單：list 是向本機讀到的（modelState 的 models，#2355）；沒有（grok、別台、讀不到）＝空陣列＝手動輸入。
- * selected：目前的模型在清單裡就選它，否則第一個。回 { models, selected }
- */
-export function acpSwitchChoices(friend, { list = [] } = {}) {
-  if (dialogEngine(friend) !== 'acp') return { models: [], selected: '' }
-  const models = Array.isArray(list) ? list : []
-  const cur = String(friend?.model ?? '')
-  return { models, selected: models.some(m => m.id === cur) ? cur : (models[0]?.id ?? '') }
-}
-
-export function opDialogText(op, name, device = '', engine = 'claude', { hasList = false } = {}) {
+export function opDialogText(op, name, device = '', engine = 'claude') {
   const where = device ? `在「${device}」上的` : ''
   const title = { info: `${name} 的詳情`, rename: '改名', close: '關閉視窗', handover: '換班接手', resume: '喚醒', restart: '重開' }[op] ?? OP_LABEL[op] ?? ''
   switch (op) {
     case 'model': if (engine === 'acp') return {
-      title, lead: hasList ? `要把「${name}」${where}內建通道的工作者換成哪個模型？` : `要把「${name}」${where}內建通道的工作者換成哪個模型？請輸入模型代號，例如 grok-4.6 或 gemini-3.8-flash-high。`, ok: '切換', auto: false, placeholder: '例如 grok-4.6',
-      points: ['只能選這個工作者列得出來的模型；不在清單裡會被拒絕，並列出可以選的', 'Grok 直接換，不會重開；Gemini 會帶同一段對話短暫重開（幾秒）', '工作者正在處理信件時不能換，等它做完再試', '選好的會記下來，重開 ASN 也照新的模型'],
+      title, lead: `要把「${name}」${where}內建通道的工作者換成哪個模型？請輸入模型代號，例如 grok-4.6。`, ok: '切換', auto: false, placeholder: '例如 grok-4.6',
+      points: ['只能選這個工作者列得出來的模型；不在清單裡會被拒絕，並列出可以選的', 'Grok 直接換，不會重開', '工作者正在處理信件時不能換，等它做完再試', '選好的會記下來，重開 ASN 也照新的模型'],
     }
     return {
       title, lead: `要把「${name}」${where}視窗的模型換成哪一個？可以只寫模型，或寫「提供者/模型」，例如 anthropic/claude-sonnet-5。`, ok: '切換', auto: false,
@@ -285,24 +254,9 @@ export const PartnerOpDialog = {
   setup(props, { emit }) {
     const { ref, reactive, computed, onMounted, onBeforeUnmount } = globalThis.Vue
     const name = props.friend.agent || props.friend.nick
-    // 內建通道（Gemini）的型號清單：工作者在這台就向本機讀；在別台就讀那台回報的摘要（向後台問 launchers）；沒有清單的（Grok）退回輸入框（#2355）
-    const acpWhere = props.op === 'model' ? acpListWhere(props.friend, { selfNode: props.selfNode, canReadLocal: typeof props.api?.agentModels === 'function', canReadRemote: typeof props.api?.launchers === 'function' }) : ''
-    const acpVendor = acpWhere ? 'gemini' : ''
-    const fetchRemoteLauncher = async () => machinesByNode(await props.api.launchers())[props.friend.node]?.launcher ?? null
-    const acpView = reactive({ models: [], note: '', canRetry: false, retryLabel: '' })
-    const acpModels = computed(() => acpView.models)
-    const text = computed(() => opDialogText(props.op, name, props.friend.device, dialogEngine(props.friend), { hasList: acpView.models.length > 0 }))
+    const text = computed(() => opDialogText(props.op, name, props.friend.device, dialogEngine(props.friend)))
     const form = reactive({ newName: name, note: '', ack: false, model: '' })
-    const acpLoader = acpVendor ? createModelLoader({
-      where: acpWhere, fetch: acpWhere === 'remote' ? fetchRemoteLauncher : a => props.api.agentModels(a), vendorLabel: v => (v === 'gemini' ? 'Gemini' : v),
-      onChange: (_v, view) => {
-        Object.assign(acpView, { models: view.models, note: view.note, canRetry: view.canRetry && !view.loading, retryLabel: view.retryLabel || '' })
-        if (view.models.length && !view.models.some(m => m.id === form.model)) form.model = acpSwitchChoices(props.friend, { list: view.models }).selected
-      },
-    }) : null
-    const reloadAcp = () => { if (acpLoader) void acpLoader.load(acpVendor, { force: true }) }
     const st = reactive({ phase: 'form', error: '', busy: false, view: null })
-    // pi 切換模型的下拉選單：查得到清單才用（null＝還在查或查不到，畫輸入框）
     const isPiModel = props.op === 'model' && dialogEngine(props.friend) === 'pi'
     const pi = reactive({ groups: null, loading: isPiModel && Boolean(props.piModels) })
     const piNote = computed(() => (isPiModel && !pi.loading && !pi.groups ? PI_MODEL_REMOTE_NOTE : ''))
@@ -335,10 +289,8 @@ export const PartnerOpDialog = {
       if (st.busy) return
       if (isSelfPull) { await submitSelfPull(); return }
       if (pi.groups && !pi.groups.some(g => g.options.some(o => o.value === form.model))) { st.error = PI_MODEL_PICK_ERR; return }
-      if (acpView.models.length && !acpView.models.some(m => m.id === form.model)) { st.error = '請從清單選一個模型'; return }
       const err = opFormError(props.friend, props.op, form, props.item)
       if (err) { st.error = err; return }
-      // 查詳情要在這裡把結果列出來；其他動作送出就收起對話框，進度由畫面上的提示列就地顯示（#1800）
       if (props.op !== 'info') { st.error = ''; closed = true; emit('run', { op: props.op, input: { newName: form.newName, model: form.model, note: form.note, ack: form.ack } }); emit('close'); return }
       st.error = ''; st.busy = true; st.phase = 'progress'
       st.view = opProgressView(null, { op: props.op })
@@ -356,10 +308,9 @@ export const PartnerOpDialog = {
       }
       if (text.value.auto) void submit()
       if (pi.loading) void loadPiModels()
-      if (acpLoader) void acpLoader.load(acpVendor)
     })
-    onBeforeUnmount(() => { closed = true; acpLoader?.reset() })
-    return { text, form, st, submit, close, opStatusKind, T: OP_PROGRESS_TEXT, launchNew,name, pi, piNote, acpModels, acpView, reloadAcp, isSelfPull, PARTNER_NAME_MAX, showTakeoverElsewhere }
+    onBeforeUnmount(() => { closed = true })
+    return { text, form, st, submit, close, opStatusKind, T: OP_PROGRESS_TEXT, launchNew,name, pi, piNote, isSelfPull, PARTNER_NAME_MAX, showTakeoverElsewhere }
   },
   template: `
 <asn-dialog :title="text.title" @close="close">
@@ -371,12 +322,7 @@ export const PartnerOpDialog = {
     <label class="op-field" v-if="op === 'rename'">新名字
       <input class="set-input" type="text" v-model="form.newName" :maxlength="PARTNER_NAME_MAX" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="新名字" @keydown.enter.prevent="submit">
     </label>
-    <label class="op-field" v-if="op === 'model' && acpView.models.length">模型
-      <select class="set-sel" v-model="form.model" aria-label="模型">
-        <option v-for="m in acpModels" :key="m.id" :value="m.id">{{ m.label }}</option>
-      </select>
-    </label>
-    <label class="op-field" v-else-if="op === 'model' && pi.groups">模型
+    <label class="op-field" v-if="op === 'model' && pi.groups">模型
       <select class="set-sel" v-model="form.model" aria-label="模型">
         <optgroup v-for="g in pi.groups" :key="g.provider" :label="g.provider"><option v-for="o in g.options" :key="o.value" :value="o.value">{{ o.label }}</option></optgroup>
       </select>
@@ -386,7 +332,6 @@ export const PartnerOpDialog = {
       <input class="set-input" type="text" v-model="form.model" maxlength="101" autocomplete="off" autocapitalize="off" spellcheck="false" :placeholder="text.placeholder || '例如 anthropic/claude-sonnet-5'" aria-label="模型" @keydown.enter.prevent="submit">
     </label>
     <asn-note v-if="piNote">{{ piNote }}</asn-note>
-    <asn-note role="status" v-if="op === 'model' && acpView.note" aria-label="型號清單狀況" :action-label="acpView.canRetry ? acpView.retryLabel || '重新讀取' : ''" @action="reloadAcp">{{ acpView.note }}</asn-note>
     <ul class="model-points" v-if="text.points.length"><li v-for="p in text.points" :key="p">{{ p }}</li></ul>
     <label class="op-field" v-if="text.ack"><input type="checkbox" v-model="form.ack" aria-label="確認接手前要先關掉終端機"> {{ text.ack }}</label>
     <label class="op-field" v-if="op === 'handover' && !text.ack && !isSelfPull">補充的話（選填，會附在新夥伴的第一句話後面）

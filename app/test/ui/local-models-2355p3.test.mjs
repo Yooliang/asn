@@ -3,7 +3,6 @@ import { test, mock, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { PENDING_INTERVAL_MS, PENDING_RETRIES, createModelLoader } from '../../ui/lib/launch/local-models.mjs'
-import { acpListVendor } from '../../ui/lib/partner/partner-ops-ui.mjs'
 import { NONE_TEXT_LOCAL, PENDING_TEXT } from '../../ui/lib/launch/remote-models.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const logs = []
@@ -119,19 +118,9 @@ test('ensure：讀過就不再讀（切回第 2 頁不重問）', async () => {
   assert.equal(r.calls.length, 1)
 })
 
-test('acpListVendor：只有這台的 Gemini 內建通道向本機讀；Grok、別台、手機（沒命令）都是輸入框', () => {
-  const g = { node: 'H', engine: 'gemini', agent: 'x' }
-  assert.equal(acpListVendor(g, { selfNode: 'H' }), 'gemini')
-  assert.equal(acpListVendor(g, { selfNode: 'W' }), '', '別台')
-  assert.equal(acpListVendor(g, { selfNode: '' }), '')
-  assert.equal(acpListVendor(g, { selfNode: 'H', canRead: false }), '', '手機沒有本機命令')
-  assert.equal(acpListVendor({ ...g, engine: 'grok' }, { selfNode: 'H' }), '', 'Grok 維持輸入框（D6）')
-  assert.equal(acpListVendor({ node: 'H', engine: 'claude' }, { selfNode: 'H' }), '')
-})
-
 test('接線：第 2 頁用本機清單，切換模型的對話框也讀 agent_models；寫死的清單已拿掉', () => {
   const list = jsSource('ui/pages/list/list.js'), html = read('ui/pages/list/list.html'), cat = read('ui/lib/launch/model-catalog.mjs')
   assert.match(list, /createModelLoader\(\{ fetch: a => modelsApi\.agentModels\(a\)/)
   assert.match(list, /\(launchModelOnThisPc\.value \? modelLoader : remoteModelLoader\)\.load\(c\.vendor, \{ force: true \}\)/, '重新讀取帶 force（本機與別台各用自己的讀取器）')
-  assert.match(read('ui/lib/partner/partner-ops-ui.mjs'), /: a => props\.api\.agentModels\(a\)/)
+  assert.match(read('ui/lib/launch/model-gemini.mjs'), /a => api\.agentModels\(a\)/)
 })

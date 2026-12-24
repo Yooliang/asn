@@ -200,10 +200,6 @@
       "lib/notice/secret-ask.mjs",
       "lib/term/term-ask.mjs"
     ],
-    "請從清單選一個模型": [
-      "lib/partner/partner-ops-ui.mjs",
-      "lib/partner/partner-ops.mjs"
-    ],
     "請選一個圖片檔。": [
       "lib/avatar/avatar-canvas.mjs",
       "lib/photo/photo-canvas.mjs"
