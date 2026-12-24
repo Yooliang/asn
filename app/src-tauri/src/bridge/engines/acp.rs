@@ -20,7 +20,8 @@ use std::sync::{Arc, Mutex};
 use crate::heartbeat::now_ms;
 use crate::text_clip::clip_chars;
 
-// ---- 標準 ACP 驅動 -------------------------------------------------------------------------------
+pub(super) const STOPPED_AT_REFUSAL: &str = "（收發室）這封信沒有做完：它想做的事沒有放行，就停在這裡了。要換個做法，再寫一封告訴它。";
+
 
 struct Shared {
     sid: Mutex<String>,
@@ -286,6 +287,7 @@ impl Driver for AcpDriver {
                     }
                     Err(self.classify(&e, ""))
                 }
+                Some(Ok((text, Some(r)))) if r == "cancelled" && !denied.is_empty() => Ok(TurnResult { text: format!("{}\n\n{STOPPED_AT_REFUSAL}", text.trim()), denied }),
                 Some(Ok((_, Some(r)))) if r == "cancelled" => Err(WorkerError::new("agent", "agent 取消了這一輪")),
                 Some(Ok((text, _))) => Ok(TurnResult { text, denied }),
             }
