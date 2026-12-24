@@ -75,12 +75,17 @@ export const AsnRoomCards = {
     warn: { type: String, default: '' },
   },
   setup(props) {
-    const { ref, computed } = globalThis.Vue
-    const open = ref(false)
+    const { ref, computed, watch, onBeforeUnmount } = globalThis.Vue
+    const open = ref(false), root = ref(null)
     const items = computed(() => props.rows.map(r => ({ ...r, ask: r.unlimited ? '' : ROOM_CARDS_TEXT.left(COLLAB_TEXT.ask, r.ask ?? '?'), exec: r.unlimited ? '' : ROOM_CARDS_TEXT.left(COLLAB_TEXT.exec, r.exec ?? '?') })))
-    return { open, items, T: ROOM_CARDS_TEXT }
+    const onOutside = e => { if (!root.value?.contains(e.target)) open.value = false }
+    const onKey = e => { if (e.key === 'Escape') open.value = false }
+    const unhook = () => { document.removeEventListener('pointerdown', onOutside, true); window.removeEventListener('keydown', onKey) }
+    watch(open, on => { unhook(); if (on) { document.addEventListener('pointerdown', onOutside, true); window.addEventListener('keydown', onKey) } })
+    onBeforeUnmount(unhook)
+    return { open, root, items, T: ROOM_CARDS_TEXT }
   },
-  template: `<div class="room-cards">
+  template: `<div class="room-cards" ref="root">
     <p class="room-cards-warn" role="status" v-if="warn">{{ warn }}</p>
     <asn-button class="room-cards-btn" :aria-expanded="open ? 'true' : 'false'" @click="open = !open">{{ T.button }}</asn-button>
     <ul class="room-cards-list" v-if="open" :aria-label="T.list">
