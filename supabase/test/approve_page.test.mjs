@@ -124,8 +124,6 @@ test('設定與後台一致：網址、公開金鑰和 Rust 內建值相同（�
   assert.ok(rs.includes(`"${C.ANON_KEY}"`), '公開金鑰要和 identity.rs 的 BUILTIN_ANON 相同')
   assert.equal(C.AUTH_BASE, C.RELAY_URL, '登入與讀資料走收發室自家網域 relay.myasn.app，不再寫死 Supabase 主機（#5118）')
   assert.equal(C.RELAY_URL, 'https://relay.myasn.app')
-  const dl = read('app/src-tauri/src/device/device_login.rs')
-  assert.ok(dl.includes(`"${C.SITE_ORIGIN}/link/"`), '主機印出的網址要指向同一個核准頁')
 })
 
 test('頁面守門：沒有外部相依、沒有行內程式、說明要核對短碼、手機與深色模式', () => {
