@@ -29,8 +29,6 @@
 .m-body .m-conn{font-size:var(--fs-1)}
 .m-conn .dot{margin-top:0}
 .m-me{flex:none;width:48px;height:48px;border:0;background:none;padding:2px;cursor:pointer;line-height:0;display:grid;place-items:center}
-/* 標題列的大頭貼：固定 44px 圓形（外框顏色＝狀態），不沿用電腦版的 .dp 相框，免得被撐滿 */
-/* （不能叫 .m-av：那是 ChatPane 訊息旁頭像的類別名） */
 .m-pic{--frame:var(--online);flex:none;display:block;width:44px;height:44px;max-width:44px;max-height:44px;object-fit:cover;border-radius:8px;border:3px solid var(--frame);background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3)}
 .m-pic-lg{width:112px;height:112px;max-width:112px;max-height:112px;border-width:4px;border-radius:16px}
 .m-pic.st-busy{--frame:var(--busy)} .m-pic.st-away{--frame:var(--away)} .m-pic.st-offline,.m-pic.st-stopped{--frame:var(--offline);filter:grayscale(.65)} .m-pic.st-running{--frame:var(--offline)} .m-pic.st-awaiting{--frame:var(--offline)} .m-pic.st-login-required,.m-pic.st-quota,.m-pic.st-unknown,.m-pic.st-unavailable{--frame:var(--away)}
