@@ -1,6 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
+import { soonerAfterFails } from '../../ui/lib/core/paced-query.mjs'
+import { createGroupApi } from '../../ui/lib/rooms/groups.mjs'
+import { createRoomHub } from '../../ui/lib/rooms/room-hub.mjs'
+import { jsSource } from '../helpers/js-module.mjs'
 
 const settle = async () => { for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r)) }
 const ME = 'me'
@@ -50,4 +54,30 @@ test('後台一直不通：越問越慢，最多回到兩分鐘一次；通了�
   h.st.at.length = 0
   await h.pass(3600)
   assert.equal(h.st.at.length, 30)
+})
+
+test('群組：清單或開著的群組讀不到就算失敗，讀到了就不算；自己不在的群組不算', async () => {
+  const st = { list: false, read: false }
+  const invoke = async cmd => {
+    if (cmd === 'relay_rooms') { if (st.list) throw new Error('room_list HTTP 503'); return { rooms: [{ id: 'g1', name: '群', last_seq: 1, members: [], mine: [{ member: '~u:me', unread: 1 }] }] } }
+    if (cmd === 'relay_room_read') { if (st.read) throw new Error('room_read HTTP 503'); return { messages: [] } }
+    return {}
+  }
+  const hub = createRoomHub({ invoke, groupApi: createGroupApi(invoke), selfNode: 'T', windowName: ME })
+  const round = async () => { await hub.refresh(); await hub.read('g1', { force: true }); return Boolean(hub.missed(['g1', '走了的群組'])) }
+  assert.equal(await round(), false)
+  st.read = true
+  assert.equal(await round(), true)
+  assert.equal(Boolean(hub.missed([])), false, '沒開著的群組不管')
+  st.read = false
+  assert.equal(await round(), false)
+  st.list = true
+  assert.equal(await round(), true)
+})
+
+test('間隔：沒失敗照原本，失敗後 10、20、40 秒，不會比原本慢', () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 9].map(n => soonerAfterFails(n, 60_000)), [60_000, 10_000, 20_000, 40_000, 60_000, 60_000])
+  const page = jsSource('ui/pages/list/core-roster.mjs')
+  assert.match(page, /shownMs: \(\) => soonerAfterFails\(roomFails, 60_000\)/)
+  assert.match(page, /roomFails = hub\.missed\(\[\.\.\.openedRooms\]\.map\(roomIdOf\)\) \? roomFails \+ 1 : 0/)
 })

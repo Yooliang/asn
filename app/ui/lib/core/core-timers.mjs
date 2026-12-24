@@ -1,9 +1,8 @@
-import { createPacedQuery, wakeOnForeground } from './paced-query.mjs'
+import { createPacedQuery, soonerAfterFails, wakeOnForeground } from './paced-query.mjs'
 
 export const ROSTER_HIDDEN_MS = 5 * 60_000
 export const OFFLINE_RETRY_MS = 5 * 60_000
 export const FIRST_LIST_RETRY_MS = 10_000
-const sooner = (fails, everyMs) => (fails > 0 ? Math.min(everyMs, FIRST_LIST_RETRY_MS * 2 ** (fails - 1)) : everyMs)
 
 export function createCoreTimers({ refreshList, pullInbox, syncReads, readsDue, failing, firstListFails = () => 0, inboxFails = () => 0, screen = null, network = null, now, rosterMs = 60_000, pollMs = 120_000 }) {
   const clock = now ?? (() => Date.now())
@@ -14,8 +13,8 @@ export function createCoreTimers({ refreshList, pullInbox, syncReads, readsDue, 
     await screen.refresh?.()
     return lastSeen = screen.visible()
   }
-  const list = createPacedQuery({ run: refreshList, shown, shownMs: () => sooner(firstListFails(), rosterMs), hiddenMs: ROSTER_HIDDEN_MS, online, offlineMs: OFFLINE_RETRY_MS, now: clock })
-  const inbox = createPacedQuery({ run: pullInbox, shownMs: () => sooner(inboxFails(), pollMs), online, offlineMs: OFFLINE_RETRY_MS, now: clock })
+  const list = createPacedQuery({ run: refreshList, shown, shownMs: () => soonerAfterFails(firstListFails(), rosterMs, FIRST_LIST_RETRY_MS), hiddenMs: ROSTER_HIDDEN_MS, online, offlineMs: OFFLINE_RETRY_MS, now: clock })
+  const inbox = createPacedQuery({ run: pullInbox, shownMs: () => soonerAfterFails(inboxFails(), pollMs), online, offlineMs: OFFLINE_RETRY_MS, now: clock })
   const whileLive = q => ({ wake: async force => { if (live) await q.wake(force) } })
   const watch = () => {
     if (watching) return
