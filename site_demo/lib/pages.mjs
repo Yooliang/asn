@@ -20,3 +20,10 @@ export const previewPage = (html, fakeSrc, moduleSrc = '') => {
   if (/<iframe/i.test(cleaned)) throw new Error('頁面裡還有 iframe：預覽版不放任何外框，請在 site_demo/lib/pages.mjs 補上要拿掉的區塊')
   return cleaned
 }
+
+const moduleTag = src => `<script type="module" src="${src}"></script>`
+
+export const swapEntry = (html, from, to) => {
+  if (!html.includes(moduleTag(from))) throw new Error(`頁面沒有 ${from} 這個入口，換不成示範入口`)
+  return html.replace(moduleTag(from), () => moduleTag(to))
+}
