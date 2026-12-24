@@ -1,7 +1,7 @@
 import { messageText } from '../notice/notify.mjs'
 import { peerName } from '../notice/toast-notify.mjs'
 
-export function quietTally({ log, notify }) {
+export function quietTally({ log, show }) {
   let n = 0, friend = null
   return {
     started: () => n > 0,
@@ -9,7 +9,7 @@ export function quietTally({ log, notify }) {
     flush() {
       if (!n) return
       log(`spool delivered ${n} message(s) quietly`)
-      notify({ kind: 'msg', friend, line: messageText('digest_msgs', { peer: peerName(friend.nick), n }), count: n, sound: 'msg', toast: true, digest: true })
+      show({ kind: 'msg', friend, line: messageText('digest_msgs', { peer: peerName(friend.nick), n }), count: n, sound: 'msg', toast: true, digest: true })
       n = 0
     },
   }

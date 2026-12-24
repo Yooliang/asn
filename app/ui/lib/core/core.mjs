@@ -368,7 +368,7 @@ export class AsnCore {
   async pull(why = 'poll') {
     if (this.pulling) { this.again = true; return }
     let more = false
-    const done = new Set(), tally = quietTally({ log: s => this.log(s), notify: n => this.emit('notify', n) })
+    const done = new Set(), tally = quietTally({ log: s => this.log(s), show: n => this.emit('notify', n) })
     this.pulling = true; this.paced.inbox.mark()
     try {
       do {
