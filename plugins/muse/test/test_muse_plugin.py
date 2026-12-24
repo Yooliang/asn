@@ -343,12 +343,24 @@ class PresenceTest(unittest.TestCase):
 
 
 class AsnPresenceBodyTest(unittest.TestCase):
+    def test_residency_follows_setting(self):
+        for value, want in ((None, 1), ("1", 1), ("0", 2), ("false", 2)):
+            env = {"ASN_AGENT_NAME": "夥伴甲", **({"ASN_RESIDENT": value} if value else {})}
+            body = asn.build_presence_body(asn.load_config(env=env), "夥伴甲", "idle")
+            self.assertEqual(want, body["caps"]["residency"], value)
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "config.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"resident": False}, f)
+            config = asn.load_config(env={}, config_path=path)
+            self.assertEqual(2, asn.build_presence_body(config, "夥伴甲", "idle")["caps"]["residency"])
+
     def test_status_mapping_and_update_state_only_when_known(self):
         config = asn.load_config(env={"ASN_AGENT_NAME": "夥伴甲", "ASN_PLATFORM": "linux"})
         body = asn.build_presence_body(config, "夥伴甲", "waiting")
         self.assertEqual("away", body["status"])
         self.assertEqual("linux", body["platform"])
-        self.assertEqual({"cloud_presence": 1}, body["caps"])
+        self.assertEqual({"cloud_presence": 1, "residency": 1}, body["caps"])
         self.assertNotIn("update_state", body)
         newer = asn.build_presence_body(config, "夥伴甲", "idle",
                                         latest_version="99.0.0")

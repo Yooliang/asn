@@ -100,7 +100,7 @@ function presence() {
   } catch {}
   return { status: 'idle' }
 }
-const ASN_VERSION = '0.3.52'
+const ASN_VERSION = '0.4.15'
 let latestVersion = null, presenceWarned = false
 const verParts = v => /^\d+\.\d+\.\d+$/.test(v ?? '') ? v.split('.').map(Number) : null
 async function asnPresence() {
@@ -108,7 +108,7 @@ async function asnPresence() {
   const platform = { linux: 'linux', win32: 'windows', darwin: 'macos' }[process.platform]
   const body = { window_name: String(cfg.names[0] ?? 'Agent').slice(0, 40), version: ASN_VERSION,
     ...(platform ? { platform } : {}), status: pres.status === 'busy' ? 'busy' : pres.status === 'waiting' ? 'away' : 'online',
-    kind: 'cloud-agent-node', caps: { cloud_presence: 1 } }
+    kind: 'cloud-agent-node', caps: { cloud_presence: 1, residency: cfg.resident ? 1 : 2 } }
   const latest = verParts(latestVersion), mine = verParts(ASN_VERSION)
   if (latest && mine) body.update_state = latest.some((n, i) => n > mine[i] && latest.slice(0, i).every((m, j) => m === mine[j])) ? 'available' : 'current'
   try { await api('asn_presence', { method: 'POST', body }); presenceWarned = false }

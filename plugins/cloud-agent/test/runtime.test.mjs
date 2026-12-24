@@ -64,7 +64,7 @@ test('參考實作 recv.mjs：信先寫進 inbox.jsonl 才 ack；金鑰被撤銷
     assert.equal(st.presences[0]?.kind, 'cloud-agent-node')
     assert.match(st.presences[0]?.version ?? '', /^\d+\.\d+\.\d+$/)
     assert.equal(st.presences[0]?.status, 'online')
-    assert.deepEqual(st.presences[0]?.caps, { cloud_presence: 1 })
+    assert.deepEqual(st.presences[0]?.caps, { cloud_presence: 1, residency: 1 })
     assert.equal(st.presences[0]?.update_state, undefined, '不知道最新版就不編造 update_state')
     child.kill()
 
@@ -123,6 +123,10 @@ test('參考實作 poll.py：登記被拒不擋收信；群組成員只有節點
     assert.equal(st.presences[0]?.kind, 'cloud-agent-python')
     assert.match(st.presences[0]?.version ?? '', /^\d+\.\d+\.\d+$/)
     assert.equal(st.presences[0]?.window_name, 'Agent')
+    assert.deepEqual(st.presences[0]?.caps, { cloud_presence: 1, residency: 2 }, '排程範本第一次回報就說工作時才在')
+    const always = await runPython([path.join(d, 'poll.py')], { ...env, ASN_CLOUD_RESIDENT: '1' })
+    assert.equal(always.status, 0, always.stderr)
+    assert.equal(st.presences.at(-1)?.caps?.residency, 1, '一直跑著的排程設了就報常駐')
     st.presenceStatus = 404
     const r3 = await runPython([path.join(d, 'poll.py')], env)
     assert.equal(r3.status, 0, 'asn_presence 被舊後台拒絕不能擋收信：' + r3.stderr)

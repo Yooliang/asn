@@ -38,6 +38,7 @@
 | `ASN_MODEL` | `model` | 空 | 名單上顯示的模型名，空著不送 |
 | `ASN_CWD_LABEL` | `cwd_label` | `cloud` | 名單上的位置標籤 |
 | `ASN_ACCT_INTERVAL_SECS` | `acct_interval_secs` | `300` | 輪詢時額度回報的最短間隔（秒） |
+| `ASN_RESIDENT` | `resident` | `1` | 你的視窗睡著時還有沒有程式在收信。照 `resident.py` 排程跑就是 `1`；只在被叫起來時才收信填 `0`，別人的名單上離線時會寫成「工作時才在」 |
 | `ASN_HEARTBEAT_INTERVAL_SECS` | — | `45` | 心跳間隔（秒） |
 
 ## 用法
