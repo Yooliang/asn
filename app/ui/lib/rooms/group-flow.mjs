@@ -1,6 +1,6 @@
 import { latestCall } from '../core/latest-call.mjs'
-import { cardsLoadFailedText, grantBody, grantDoneText, grantProblem, memberCards, withAiLabels } from './member-cards.mjs'
-import { INVITE_NOTE, MEMBER_REMOVE_TEXT, SEED_DEFAULT, addableAi, aiChoices, buildCreate, clampSeed, createError, groupErrorText, inviteBody, inviteCopyFailed, inviteLead, inviteNoteTooLong, inviteView, memberRows, parseInviteInput, previewView, seedPreview } from './groups.mjs'
+import { cardsLoadFailedText, grantBody, grantDoneText, grantProblem, memberCards, memberNotes, withAiLabels } from './member-cards.mjs'
+import { INVITE_NOTE, MEMBER_NOTE_TEXT, MEMBER_REMOVE_TEXT, SEED_DEFAULT, addableAi, aiChoices, buildCreate, clampSeed, cleanInviteNote, createError, groupErrorText, inviteBody, inviteCopyFailed, inviteLead, inviteNoteTooLong, inviteView, memberRows, parseInviteInput, previewView, seedPreview } from './groups.mjs'
 
 export const VIEWS = ['create', 'invite', 'join', 'manage']
 const blank = () => ({
@@ -9,7 +9,7 @@ const blank = () => ({
   target: null, seed: SEED_DEFAULT, lead: '', preview: [], step: '', link: null, copied: '', aiNote: '', sentNote: '',
   input: '', code: '', join: null,
   roomId: '', roomName: '', newName: '', members: [], addable: [], host: false, external: false, leaving: false, focusAdd: false, removing: '',
-  cards: {}, cardsNote: '', grant: null,
+  cards: {}, cardsNote: '', grant: null, notes: {}, editingNote: '', noteDraft: '',
 })
 
 export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends, getRoom, logOf, reactive = x => x, web = false }) {
@@ -117,7 +117,7 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     },
     apply: ({ id, notes }) => {
       if (!onManage(id)) return
-      state.cards = withAiLabels(memberCards(notes), state.members); state.cardsNote = ''
+      state.cards = withAiLabels(memberCards(notes), state.members); state.notes = memberNotes(notes); state.cardsNote = ''
     },
     fail: e => {
       console.info('[ASN] 讀成員卡片張數失敗', String(e?.message ?? e))
@@ -181,10 +181,31 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
   const removeMember = ref => guard(async () => {
     const m = state.members.find(x => x.ref === ref)
     if (web || !m || !canRemove(m) || state.removing !== ref) return
-    await api.removeMember(state.roomId, ref)
+    try { await api.removeMember(state.roomId, ref) } catch (e) {
+      if (groupErrorText(e) === groupErrorText('not_found')) { state.removing = ''; await afterChange() }
+      throw e
+    }
     state.removing = ''
     await afterChange()
     state.note = MEMBER_REMOVE_TEXT.done(m.label)
+  })
+  const isInviter = m => m?.kind === 'human' && !m.mine && /^x:/.test(String(m.ref ?? '')) && state.notes[m.ref]?.invitedByMe === true
+  const canEditNote = m => !web && isInviter(m)
+  const noteOf = m => (isInviter(m) ? state.notes[m.ref].aiNote : '')
+  function openNote(ref) {
+    if (!canEditNote(state.members.find(x => x.ref === ref))) return
+    state.editingNote = ref; state.noteDraft = state.notes[ref]?.aiNote ?? ''; state.error = ''; state.note = ''
+  }
+  function cancelNote() { state.editingNote = ''; state.noteDraft = '' }
+  const saveNote = ref => guard(async () => {
+    const m = state.members.find(x => x.ref === ref)
+    const id = state.roomId
+    if (!canEditNote(m) || state.editingNote !== ref || inviteNoteTooLong(state.noteDraft)) return
+    await api.updateMemberNote(id, ref, cleanInviteNote(state.noteDraft) || null)
+    if (!onManage(id)) return
+    cancelNote()
+    await loadCards()
+    state.note = MEMBER_NOTE_TEXT.done(m.label)
   })
   const leave = () => guard(async () => {
     await api.leave(state.roomId)
@@ -192,5 +213,5 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     close()
   })
 
-  return { state, close, openCreate, togglePick, createProblem, submitCreate, openInvite, setSeed, confirmInvite, copyLink, revokeInvite, openJoin, lookup, acceptInvite, openManage, canRename, rename, addAi, removeAi, setAllow, askLeave, cancelLeave, leave, canRemove, askRemove, cancelRemove, removeMember, loadCards, openGrant, cancelGrant, submitGrant, web, INVITE_NOTE }
+  return { state, close, openCreate, togglePick, createProblem, submitCreate, openInvite, setSeed, confirmInvite, copyLink, revokeInvite, openJoin, lookup, acceptInvite, openManage, canRename, rename, addAi, removeAi, setAllow, askLeave, cancelLeave, leave, canRemove, askRemove, cancelRemove, removeMember, isInviter, canEditNote, noteOf, openNote, cancelNote, saveNote, loadCards, openGrant, cancelGrant, submitGrant, web, INVITE_NOTE }
 }

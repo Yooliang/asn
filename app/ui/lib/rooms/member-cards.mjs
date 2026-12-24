@@ -26,6 +26,15 @@ export function memberCards(notes) {
   return out
 }
 
+export function memberNotes(notes) {
+  const out = {}
+  for (const n of Array.isArray(notes) ? notes : []) {
+    if (!n || typeof n.key !== 'string' || !KEY_RE.test(n.key) || n.invited_by_me !== true) continue
+    out[n.key] = { invitedByMe: true, aiNote: typeof n.ai_note === 'string' ? n.ai_note : '' }
+  }
+  return out
+}
+
 export const cardRowText = c => `${c.name}：詢問 ${shownCount(c.ask)}、執行 ${shownCount(c.exec)}`
 export const grantTitle = g => `幫 ${g.who} 補 ${g.aiName} 的卡`
 
