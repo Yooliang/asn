@@ -169,7 +169,12 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn pi_sleep(&self, ms: u64) {
         std::thread::sleep(std::time::Duration::from_millis(ms));
     }
-    /// pi 的設定資料夾（對話檔在它底下的 sessions）：`PI_CODING_AGENT_DIR` 優先，否則 `~/.pi/agent`（測試換成暫存資料夾）
+    fn codex_switch(&self) -> bool {
+        codex_window::CODEX_SWITCH
+    }
+    fn codex_open(&self, session: &str) -> Option<super::engines::codex_state::OpenCodex> {
+        super::engines::codex_state::codex_opened(session)
+    }
     fn pi_agent_dir(&self) -> PathBuf {
         crate::launch::pi_setup::agent_dir(std::env::var("PI_CODING_AGENT_DIR").ok().as_deref(), &crate::identity::home_dir())
     }
@@ -672,6 +677,7 @@ mod takeover_perm;
 pub(crate) use self::takeover::{takeover, takeover_look, TakeoverLookReq, TakeoverReq};
 mod engine_ops;
 mod dispatch;
+mod codex_window;
 mod mod_ops;
 mod basic_ops;
 mod reopen_retry;

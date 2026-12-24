@@ -1,6 +1,9 @@
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use crate::key_tables::SessionIdTable;
 
 pub fn read_name_index(home: &Path) -> (HashMap<String, String>, HashMap<String, Vec<String>>) {
     read_name_index_checked(home).unwrap_or_default()
@@ -93,10 +96,39 @@ pub struct TurnSettings {
 }
 
 pub fn read_turn_settings(rollout: &Path, chunk: usize, max_bytes: u64) -> Option<TurnSettings> {
-    scan_tail(rollout, chunk, max_bytes, "\"type\":\"turn_context\"", |j| {
-        let word = |k: &str| j.pointer(k).and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
-        Some(TurnSettings { model: word("/payload/model")?, effort: word("/payload/effort") })
+    scan_tail(rollout, chunk, max_bytes, "\"model\":", |j| {
+        let (at, effort) = match (j.get("type")?.as_str()?, j.pointer("/payload/type").and_then(|v| v.as_str())) {
+            ("turn_context", _) => (j.get("payload")?, "effort"),
+            ("event_msg", Some("thread_settings_applied")) => (j.pointer("/payload/thread_settings")?, "reasoning_effort"),
+            _ => return None,
+        };
+        let word = |k: &str| at.get(k).and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+        Some(TurnSettings { model: word("model")?, effort: word(effort) })
     })
+}
+
+pub fn turn_running(rollout: &Path, chunk: usize, max_bytes: u64) -> Option<bool> {
+    scan_tail(rollout, chunk, max_bytes, "\"event_msg\"", |j| match j.pointer("/payload/type")?.as_str()? {
+        "task_started" | "turn_started" => Some(true),
+        "task_complete" | "turn_complete" | "turn_aborted" => Some(false),
+        _ => None,
+    })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OpenCodex {
+    pub cwd: String,
+    pub rollout: PathBuf,
+}
+
+static OPEN: Mutex<Option<SessionIdTable<OpenCodex>>> = Mutex::new(None);
+
+pub fn set_open(list: impl Iterator<Item = (String, OpenCodex)>) {
+    *OPEN.lock().unwrap_or_else(|e| e.into_inner()) = Some(list.collect());
+}
+
+pub fn codex_opened(session: &str) -> Option<OpenCodex> {
+    OPEN.lock().unwrap_or_else(|e| e.into_inner()).as_ref()?.get(session).cloned()
 }
 
 pub fn read_context_usage(rollout: &Path, chunk: usize, max_bytes: u64) -> Option<(u8, u64, u64)> {

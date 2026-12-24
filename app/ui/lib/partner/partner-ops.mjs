@@ -1,3 +1,4 @@
+import { codexSwitchOn } from '../core/flags.mjs'
 import { NAME_RE, NAME_RULE_ERR } from '../mobile/mobile-launch.mjs'
 import { isProcessEntry, isRelayRoom } from '../roster/roster.mjs'
 import { closedReasonOf, modernPageNames } from './partner-launch-ui.mjs'
@@ -164,8 +165,10 @@ export function isAiPartner(friend, ctx = {}) {
 export function isManageable(friend, ctx = {}) {
   if (!isAiPartner(friend, ctx)) return false
   const e = partnerEngine(friend)
-  return e === 'claude' || e === 'acp' || e === 'pi'
+  return e === 'claude' || e === 'acp' || e === 'pi' || codexCanSwitch(friend)
 }
+
+export const codexCanSwitch = friend => String(friend?.engine ?? '').toLowerCase() === 'codex' && codexSwitchOn()
 
 export const MENU_KEYS = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'restart']
 export function menuItems(friend, ctx = {}) {
@@ -180,15 +183,17 @@ export function menuItems(friend, ctx = {}) {
   })
 }
 
-// 這一項為什麼不能用（能用回空字串）。先看夥伴的種類，再看登入與電腦，最後才是這一項自己的條件
 function itemReason(key, friend, engine, offline, ctx) {
-  if (key === 'handover' && isAdoptable(friend)) return gateReason(key, friend, ctx)   // 接手：和其他管理項目同一套登入／電腦條件
-  if (isProcessEntry(friend)) return PROCESS_WHY   //本機程序條目：一律只能顯示，不看引擎種類（絕不說雲端）
+  if (key === 'handover' && isAdoptable(friend)) return gateReason(key, friend, ctx)
+  if (isProcessEntry(friend)) return PROCESS_WHY
   if (engine === 'cloud') return REASON.cloud
-  if (engine === 'other') return REASON.otherEngine
+  if (engine === 'other') {
+    if (key !== 'model' || !codexCanSwitch(friend)) return REASON.otherEngine
+    return offline ? '這個 Codex 視窗已離線，現在不能切換模型' : gateReason(key, friend, ctx) || unpairedReason(key, friend, ctx)
+  }
   const label = OP_LABEL[key]
   if (engine === 'pi') {
-    if (key === 'resume') return offline ? resumeReason(friend, ctx) : REASON.alreadyOnline   // 喚醒（#468）：關掉的 pi 用同一段對話重開
+    if (key === 'resume') return offline ? resumeReason(friend, ctx) : REASON.alreadyOnline
     if (!PI_OPS.includes(key)) return PI_WHY[key]
     if (offline) return `這個 pi 視窗已離線，現在不能「${label}」`
     return gateReason(key, friend, ctx) || unpairedReason(key, friend, ctx)
