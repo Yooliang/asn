@@ -4,7 +4,7 @@ import { mountComponent } from '../helpers/render.mjs'
 import { AsnModelPicker, pickColumns } from '../../ui/lib/launch/model-picker.mjs'
 import { nowText, pickChange, pickModel, pickSections, pickText, pickVersion, startPick } from '../../ui/lib/launch/model-choices.mjs'
 import { cleanPiModels } from '../../ui/lib/launch/pi-models.mjs'
-import { NO_LIST_NOTE, OLD_EXT_NOTE, createPiSwitcher, piChoices } from '../../ui/lib/launch/model-pi.mjs'
+import { NO_LIST_NOTE, NO_THINKING_NOTE, OLD_EXT_NOTE, createPiSwitcher, piChoices } from '../../ui/lib/launch/model-pi.mjs'
 import { OLD_COMPUTER_NOTE } from '../../ui/lib/launch/model-remote.mjs'
 import { modelRoute } from '../../ui/lib/launch/model-switch.mjs'
 import { modelSwitcherFor } from '../../ui/lib/launch/model-switchers.mjs'
@@ -17,6 +17,7 @@ const RAW = [
   { provider: 'weird', model: 'a:b@c', thinking: 'yes' },
 ]
 const LIST = cleanPiModels(RAW)
+const SUMMARY = RAW.slice(2, 4).map(({ provider, model }) => ({ provider, model }))
 const friend = { id: 'P/小丙', node: 'P', agent: '小丙', engine: 'pi', partnerId: 'p_00000000000000000001', model: 'anthropic/claude-sonnet-5' }
 const at = (model, effort = 'medium') => piChoices(LIST, { model, effort, thinking: true })
 const labels = (c, sel, key) => pickSections(c, sel).find(s => s.key === key)?.items.map(i => i.label)
@@ -70,9 +71,14 @@ test('#6999 清單：這台向本機讀，別台與手機讀那台回報的；�
   const st = await createPiSwitcher({ api: here, selfNode: 'P', run: fast }).query({ ...friend, model: 'openai-codex/gpt-6' }, { force: true })
   assert.deepEqual([st.state, st.reason, forced, seen.map(r => r.op)], ['ready', '', [true], ['info']])
   assert.equal(nowText(st.choices), 'anthropic claude-sonnet-5，思考強度：中')
-  const far = { ...answers(info()), piModels: async () => assert.fail('那台的清單不能拿這台的頂替'), launchers: async () => ({ machines: [{ node: 'P', launcher: { profiles: [], pi_models: RAW.slice(2, 4) }, online: true }] }) }
+  const far = { ...answers(info()), piModels: async () => assert.fail('那台的清單不能拿這台的頂替'), launchers: async () => ({ machines: [{ node: 'P', launcher: { profiles: [], pi_models: SUMMARY }, online: true }] }) }
   const phone = await createPiSwitcher({ api: far, selfNode: 'Q', run: fast }).query(friend)
   assert.deepEqual(phone.choices.models.map(m => m.id), ['openai-codex', 'anthropic'])
+  const sections = pickSections(phone.choices, startPick(phone.choices))
+  assert.deepEqual([nowText(phone.choices), sections.map(s => s.key), sections[0].note], ['anthropic claude-sonnet-5', ['model', 'version'], NO_THINKING_NOTE])
+  const never = { ...far, launchers: async () => ({ machines: [{ node: 'P', launcher: { profiles: [] }, online: true }] }) }
+  const typed = await createPiSwitcher({ api: never, selfNode: 'Q', run: fast }).query(friend)
+  assert.deepEqual([typed.reason, typed.choices.modelNote, typeof typed.choices.typed.problem], [NO_LIST_NOTE, '', 'function'])
 })
 
 test('#6999 那台電腦或 pi 擴充太舊：照樣能換模型，不列思考強度並寫明要更新哪一個', async () => {
@@ -84,6 +90,7 @@ test('#6999 那台電腦或 pi 擴充太舊：照樣能換模型，不列思考�
     assert.deepEqual([nowText(choices), s.map(x => x.key), s[0].note], ['anthropic claude-sonnet-5', ['model', 'version'], note], effort)
   }
   assert.match(nowText((await ask(info({ effort: null }))).choices), /讀不到思考強度/)
+  assert.equal((await ask(info())).choices.modelNote, '')
 })
 
 async function open(api, f = friend) {
