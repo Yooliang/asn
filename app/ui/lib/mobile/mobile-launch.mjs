@@ -171,15 +171,16 @@ export const CODE_TEXT = {
   bad_request: BAD_REQUEST_TEXT,
   internal: 'ASN 暫時有問題，稍後再試',
 }
-export function launchErrorText(msg) {
+function codeErrorText(msg, words, fallback) {
   const m = msgOf(msg)
   if (isSignedOut(msg)) return REASON.needLogin
   if (isOffline(m)) return OFFLINE_TEXT
   const code = /HTTP \d+ (\w+)/.exec(m)?.[1]
-  if (code && CODE_TEXT[code]) return CODE_TEXT[code]
-  if (/格式不對|不對|最多|只能用|不支援指定型號/.test(m) && !/HTTP/.test(m)) return m   // Rust 端自己擋下的（已經是中文）
-  return '送出失敗，請稍後再試'
+  if (code && words[code]) return words[code]
+  if (hasCjk(m) && !/HTTP/.test(m)) return m
+  return fallback
 }
+export const launchErrorText = msg => codeErrorText(msg, CODE_TEXT, '送出失敗，請稍後再試')
 
 export const CANCEL_SENDING_TEXT = '正在取消，正在請那台電腦關掉還沒開好的視窗…'
 export const LAUNCH_CANCELLED_TEXT = '已取消這次開窗，那扇還沒開好的視窗已經關掉。可以再試一次。'
@@ -193,15 +194,7 @@ const CANCEL_CODE_TEXT = {
   bad_request: BAD_REQUEST_TEXT,
   internal: 'ASN 暫時有問題，稍後再試',
 }
-export function launchCancelErrorText(msg) {
-  const m = msgOf(msg)
-  if (isSignedOut(msg)) return REASON.needLogin
-  if (isOffline(m)) return OFFLINE_TEXT
-  const code = /HTTP \d+ (\w+)/.exec(m)?.[1]
-  if (code && CANCEL_CODE_TEXT[code]) return CANCEL_CODE_TEXT[code]
-  if (hasCjk(m) && !/HTTP/.test(m)) return m
-  return '取消沒送出，請稍後再試'
-}
+export const launchCancelErrorText = msg => codeErrorText(msg, CANCEL_CODE_TEXT, '取消沒送出，請稍後再試')
 
 export const modelUsedOf = (row, used = '') => {
   for (const v of [row?.model_used, used]) if (typeof v === 'string' && isValidModelId(v.trim())) return v.trim()

@@ -156,6 +156,9 @@ test('#4409 對話頁：AI 要執行時跳出執行卡送出畫面；送出打 g
   await s.app.open(liffRoute('/c/r1'))
   s.app.cardSkip(REQ)
   assert.equal(s.app.roomView().card, null)
+  await s.app.open({ kind: 'list' })
+  await s.app.open(liffRoute('/c/r1'))
+  assert.equal(s.app.roomView().card.request.id, REQ, '關掉後再進來會再問一次')
   assert.ok(!actions(s).includes('group_card_submit'))
 })
 
@@ -220,7 +223,7 @@ test('#4409 對話頁畫面：用共用的對話窗格（手機窄版、Enter �
   assert.match(tpl, /@group-card-submit=/)
   assert.match(tpl, /:op-note="room\.bar"/)
   assert.doesNotMatch(tpl, /show-back|@back=/)
-  assert.match(ui('pages/liff/liff.js'), /parts: \{ 'chat-pane': ChatPane \}/)
+  assert.match(ui('pages/liff/liff.js'), /parts: LIFF_PARTS/)
   const html = ui('pages/liff/liff.html')
   for (const css of ['parts/style-shell.css', 'parts/style-chat-media.css', 'themes/base/mobile.css']) assert.ok(html.includes(`href="../../${css}"`), css)
   assert.match(html, /<link id="narrow-phone-css" rel="stylesheet" href="\.\.\/\.\.\/themes\/base\/mobile\.css" media="not all">/)
