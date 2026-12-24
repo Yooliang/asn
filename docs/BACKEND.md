@@ -178,6 +178,25 @@ LINE 註冊同意（#4409，擁有者 12-24 定「先勾同意，才建立 ASN �
 
 退回只換線上那一份，後台正在編的內容不動，所以退回之後 `explore_check` 會列出兩邊的差別，下一次發佈就會照後台的內容再換一次。要讓發錯的東西不再出去，後台那一筆也要改掉或下架。
 
+### 收入（#7419）
+
+`relay.income_entries` 一列是一張訂單裡的一件商品（`kind` 是 `order`）、入帳後被扣回的一筆（`clawback`，金額是負的，`of_id` 指向原本那筆），或店家直接付的廣告（`ad`，#7421 才會寫進來）。買家的資料沒有欄位可以放，匯入時多帶一欄就整份不收。
+
+金額分四種，不混著加：`estimated` 預估、`completed` 已完成、`approved` 已核定、`paid` 已入帳。「賺了多少」是 `earned`，等於已核定加已入帳。商品照代號 `code` 對 `explore_products.affiliate_code`，對不到也收，`product` 是 `null`。
+
+| `do` | `args` | 做什麼 |
+|---|---|---|
+| `income_preview` | `source`、`reported_at`、`rows` | 只看不存：`new`、`changed`、`clawback`、`same`、`older`、`unmatched` 各幾筆，`problems` 是 `[{row, order_no, problem}]` |
+| `income_import` | 同上 | 存。有一筆不對就回 `bad_rows`，整份不存；一次最多 500 筆 |
+| `income_list` | `from`、`to`、`state`、`product`、`order_no`、`unmatched`、`skip`（都可省） | 一筆一筆看，新的在前，一次 50 筆 |
+| `income_totals` | `from`、`to`（可省） | `totals`、`months`、`products` 三種加總，不同幣別分開；`reported` 是每個來源最後一份報告的時間 |
+
+`rows` 每一筆是 `{order_no, line, code, bought, same_item, order_amount, amount, currency, state, reason, ordered_at, completed_at}`；`line` 分開同一張訂單的幾件商品，`same_item` 是 `false` 表示客人買的是別件，時間要帶時區。同一筆以 `source`、`order_no`、`line` 認，`reported_at` 比較新的才蓋得過去。
+
+- 有 `reason` 就是取消或退貨：金額歸零、列留著，原本的金額放在 `voided`。
+- 已入帳的那一列不會再改。之後的報告金額變少，就另記一筆扣回，算在報告那個月；金額變多會回 `more_than_paid`，要人先查。
+- 月份照台灣時間切。
+
 ## 部署與 migration（負責的 session 自行判斷）
 
 2026-10-22 擁有者授權：部署與套用 migration 由負責的 session 自行判斷執行，不需再徵求同意；部署前先跑完全套測試並確認舊版用戶端不會壞。花錢與不可回復的資料刪除仍要先問。
