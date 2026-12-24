@@ -396,6 +396,13 @@ export const MESSAGES = Object.freeze([
     when: '在群組點名的好幾個人不在群組裡，只留在自己這台的畫面',
   }),
   Object.freeze({
+    key: 'room_out_of_cards',
+    adjustable: false, place: ['B'], also: [], entry: '', background: '', backend: '',
+    level: 'plain', priority: P.other, seconds: 0,
+    text: '{names} 沒有收到這則，你的額度不夠了。請主人補，補好再傳一次。', slots: { names: '白話' },
+    when: '在群組點名別人的 AI，但自己對他的卡用完了，只留在自己這台的畫面',
+  }),
+  Object.freeze({
     key: 'send_failed',
     adjustable: false, place: ['B'], also: [], entry: '', background: '', backend: '',
     level: 'warn', priority: P.failure, seconds: 0,

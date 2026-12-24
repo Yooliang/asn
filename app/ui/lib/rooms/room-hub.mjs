@@ -12,10 +12,17 @@ import { nextCardRequest } from './card-submit.mjs'
 const CARD_GONE = /\b(already_decided|expired|not_found|ai_left)\b/
 const CARD_STALE = /\bcard_empty\b/
 
+const cleanNames = list => (Array.isArray(list) ? list : []).map(n => (typeof n === 'string' ? n.trim() : '')).filter(Boolean)
+
 export function unmatchedNote(r) {
-  const names = (Array.isArray(r?.unmatched) ? r.unmatched : []).map(n => (typeof n === 'string' ? n.trim() : '')).filter(Boolean)
+  const names = cleanNames(r?.unmatched)
   if (!names.length) return null
   return { many: names.length > 1, names: names.join('、') }
+}
+
+export function outOfCardsNote(r) {
+  const names = cleanNames(r?.out_of_cards)
+  return names.length ? { outOfCards: true, names: names.join('、') } : null
 }
 
 export const RECEIPTS_BACKGROUND_MS = 300_000
@@ -170,8 +177,8 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
       const reply = Number.isInteger(opts?.replySeq) && opts.replySeq > 0 ? { reply_to: opts.replySeq } : {}
       const r = await api.post({ room: id, body: text, ...(ident.agent ? { from_agent: ident.agent } : {}), ...reply })
       st.note = ''
-      const warn = unmatchedNote(r)
-      if (warn) st.notices[id] = [...(st.notices[id] ?? []), { seq: Number.isInteger(r?.seq) ? r.seq : null, ...warn, t: now() }].slice(-20)
+      const warns = [unmatchedNote(r), outOfCardsNote(r)].filter(Boolean)
+      if (warns.length) st.notices[id] = [...(st.notices[id] ?? []), ...warns.map(w => ({ seq: Number.isInteger(r?.seq) ? r.seq : null, ...w, t: now() }))].slice(-20)
       await refresh(); await read(id, { force: true })
       return true
     } catch (e) { st.note = roomErrorText(e); return false }
@@ -186,7 +193,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
   function view(id) {
     const log = st.logs[id] ?? [], notes = st.notices[id]
     if (!notes?.length) return log
-    const sys = n => (n.fail ? tableRecordRow(n.fail.key, { text: n.fail.text }, { t: n.t, id: `fail-${n.fail.n}` }) : tableRecordRow(n.many ? 'room_unmatched_many' : 'room_unmatched_one', { names: n.names }, { t: n.t, id: `unmatched-${n.t}` }))
+    const sys = n => (n.fail ? tableRecordRow(n.fail.key, { text: n.fail.text }, { t: n.t, id: `fail-${n.fail.n}` }) : n.outOfCards ? tableRecordRow('room_out_of_cards', { names: n.names }, { t: n.t, id: `cards-${n.t}` }) : tableRecordRow(n.many ? 'room_unmatched_many' : 'room_unmatched_one', { names: n.names }, { t: n.t, id: `unmatched-${n.t}` }))
     const seqs = new Set(log.map(e => e.seq))
     const tail = notes.filter(n => n.seq === null || !seqs.has(n.seq))
     return [...log.flatMap(e => [e, ...notes.filter(n => n.seq === e.seq).map(sys)]), ...tail.map(sys)]

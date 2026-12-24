@@ -3,6 +3,7 @@
 
 // deno-lint-ignore no-explicit-any
 type Json = any;
+import { rpcMissing } from "./account_me.ts";
 import { noteHeld, type RankInput, type RoomRank } from "./wake_rank.ts";
 import { isReservedSender } from "./reserved_sender.ts";
 import { PARTNER_ID_RE, PARTNER_NAME_MAX } from "./partner_name.ts";
@@ -274,7 +275,18 @@ async function call(deps: RoomDeps, fn: string, args: Record<string, unknown>): 
 }
 const isReply = (r: { data: Json } | Reply): r is Reply => "status" in r;
 
-// 發言（節點與帳號擁有者共用）：先查成員名單解析 @點名，再寫入，最後對每個成員節點敲門鈴
+async function outOfCardLabels(deps: RoomDeps, room: string, posted: { from?: unknown; suppressed?: unknown }, members: RoomMember[]): Promise<string[]> {
+  const missed = Array.isArray(posted.suppressed) ? posted.suppressed : [];
+  if (!missed.length || typeof posted.from !== "string" || !posted.from.startsWith("~u:")) return [];
+  const { data, error } = await deps.rpc("asn_relay_room_out_of_cards", { p_room: room, p_members: missed });
+  if (error) {
+    if (!rpcMissing(error)) console.error("out of cards lookup failed", error);
+    return [];
+  }
+  const refs = new Set(Array.isArray(data?.refs) ? data.refs : []);
+  return members.filter((m) => refs.has(m.key)).map((m) => m.display_label || m.label || m.name);
+}
+
 export async function postMessage(
   deps: RoomDeps, who: { node: string; agent?: string | null; owner?: boolean }, room: string, body: string, replyTo: number | null = null,
 ): Promise<Reply> {
@@ -291,10 +303,10 @@ export async function postMessage(
   await Promise.all((res.data.bell_topics ?? []).map((t: string) => deps.ring(t, { kind: "room" })));
   deps.afterPost?.(room, res.data.seq);
   const unmatched = unmatchedMentions(body, mem.data.members ?? []);
-  return { status: 200, body: { seq: res.data.seq, mentions, ...(unmatched.length ? { unmatched } : {}) } };
+  const outOfCards = await outOfCardLabels(deps, room, res.data, mem.data.members ?? []);
+  return { status: 200, body: { seq: res.data.seq, mentions, ...(unmatched.length ? { unmatched } : {}), ...(outOfCards.length ? { out_of_cards: outOfCards } : {}) } };
 }
 
-// 無 @ 的 AI 訊息的叫醒結果。任何一步失敗都回「不叫醒」
 async function silentAiWake(
   deps: RoomDeps, node: string, agent: string | null, room: string, m: RoomMessage, members: RoomMember[], selfKey: string, before: RoomMessage[],
 ): Promise<{ for_me: boolean; wake?: Wake }> {
