@@ -560,7 +560,7 @@ test('#3069 還原驗證：不看開關就走新路 → 上面那項要紅', { s
   assert.match(await legacyDay(w), /"room"/)
 })
 
-const REDEFINED = ['asn_chat_history', ...['ack', 'ack_agent', 'attach_bind', 'attach_for', 'attach_missing', 'chat_note', 'inbox', 'inbox_agent', 'inbox_peek', 'push_recipient_mail',
+const REDEFINED = ['asn_chat_history', ...['ack_agent', 'attach_bind', 'attach_for', 'attach_missing', 'chat_note', 'inbox', 'inbox_agent', 'inbox_peek', 'push_recipient_mail',
   'send', 'send_idem', 'send_lookup', 'send_voice', 'sent_quota', 'sent_status'].map(n => `asn_relay_${n}`)]
 const CHANGED_LINES = [
   "  select jsonb_build_object('id', m.id)", '   limit 1;', '      where a.id = s.x and a.owner_node = p_node and a.message_id = p_message_id', "        'replied_at', (", '        )',

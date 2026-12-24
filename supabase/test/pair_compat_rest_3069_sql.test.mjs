@@ -224,8 +224,8 @@ for (const [what, check] of Object.entries(HELD)) {
 for (const [why, file, from, to, red] of [
   ['額度那一行要看對話裡卡住的信', HOOKS, 'from relay.mail_waiting(p_node) w\n', 'from (select * from relay.messages o where o.to_node = p_node and o.acked_at is null) w\n', '額度那一行'],
   ['額度那一行要認對話裡收過的', HOOKS, "\n                       or relay.pair_last_ack(p_node, w.to_agent) is not null)", ')', '額度那一行'],
-  ['升級時搬過的舊信只複製一次', HOOKS, '\n          and not (v_on and exists (select 1 from relay.dm_legacy_ids l where l.legacy_id = m.id))', '', '升級時搬過的舊信'],
-  ['升級時信任照原訊息', HOOKS, "coalesce(r.trust, case when r.dir = 'me' then 'owner' else 'member' end)", "case when r.dir = 'me' then 'owner' else 'member' end", '升級時搬過的舊信'],
+  ['升級時搬過的舊信只複製一次', BASE, '\n           and not exists (select 1 from relay.dm_legacy_ids l where l.legacy_id = m.id)', '', '升級時搬過的舊信'],
+  ['升級時信任照原訊息', BASE, "coalesce(r.trust, case when r.dir = 'me' then 'owner' else 'member' end)", "case when r.dir = 'me' then 'owner' else 'member' end", '升級時搬過的舊信'],
   ['橋通知不能回系統訊息', BASE, " and m.from_kind is distinct from 'system' and m.at > now()", ' and m.at > now()', '橋通知不回系統訊息'],
   ['舊版記的比較新時照舊版的', BASE, 'greatest(x.ms, (p_marks ->> x.key)::bigint)', 'x.ms', '已讀同步取較新的那個'],
   ['新版讀得比較後面時照新版的', BASE, 'greatest(x.ms, (p_marks ->> x.key)::bigint)', 'coalesce((p_marks ->> x.key)::bigint, x.ms)', '已讀同步取較新的那個'],
@@ -240,7 +240,7 @@ for (const [why, file, from, to, red] of [
   })
 }
 
-const REDEFINED = ['public.asn_relay_inbox_quota_line', 'public.asn_relay_inbox_watch', 'public.asn_relay_read_sync', 'public.asn_relay_send_bridge_notice', 'relay.group_build_upgrade']
+const REDEFINED = ['public.asn_relay_inbox_quota_line', 'public.asn_relay_inbox_watch', 'public.asn_relay_read_sync', 'public.asn_relay_send_bridge_notice']
 test('#3069 靜態與回復檔：既有函式的回復檔換回上一版；退回後函式、欄位和套用前相同，還能再套一次', { skip }, async () => {
   assert.deepEqual([...readMigration(HOOKS).matchAll(/create or replace function ([\w.]+)\(/gi)].map(m => m[1]).sort(), REDEFINED)
   for (const n of REDEFINED) assert.equal(fnOf(downOf(HOOKS), n), lastBody(n, BASE), `${n} 回復檔`)
@@ -270,7 +270,7 @@ for (const [why, file, from, to, check] of [
     }],
   ['只有這台收得到的信才能拿來寄橋通知', BASE, ' and relay.dm_identity_has_node(k.identity, p_node);', ';',
     async w => { const m = id(await w.phone.send(W1, 'p01', 'x')); return (await w.e.call(W2, null, 'bridge_notice', { reply_to: m, body: 'x' })).status === 200 }],
-  ['升級時簽章標在剛寫進去的那一則', HOOKS, 'q.seq = v_last;', 'q.seq = v_copied;',
+  ['升級時簽章標在剛寫進去的那一則', BASE, 'q.seq = v_seq;', 'q.seq = v_copied;',
     async w => JSON.stringify(await upgradeAfterOpening(w)) !== JSON.stringify(SIGNED)],
   ['看過的位置只到標記的時間為止', BASE, '\n       and floor(extract(epoch from m.at) * 1000) > r.ms;', ';',
     async w => {

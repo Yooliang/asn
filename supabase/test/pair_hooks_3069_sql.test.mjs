@@ -9,7 +9,7 @@ import { dmFixture, rpcOf, one, all, U1, U2, T1, PHN, PC, W1, W2, P1, P2 } from 
 closeAtEnd()
 const HOOKS = '20261224020500_pair_hooks.sql'
 const FIRST = '20261224020000_dm_identity.sql'
-const SUCCEED = '20261224476000_pair_succeed.sql'
+const SUCCEED = '20261224476000_pair_succeed.sql', STEPS = '20261226030000_pair_steps.sql'
 const STACK_END = '20261224030000'
 const downOf = f => readMigration(`../rollback/${f.replace('.sql', '_down.sql')}`)
 const mig = readMigration(HOOKS), down = downOf(HOOKS)
@@ -21,10 +21,8 @@ const EDITS = {
     [' || relay.pair_sent_status(p_node, p_ids)', ''],
     ['\n    and not (relay.dm_rooms_on_node(p_node) and exists (select 1 from relay.dm_legacy_ids l where l.legacy_id = m.id))', '']],
   'public.asn_relay_attach_access': [['  if not v_ok and a.message_id is null and a.room_id is not null and a.tenant_id is not distinct from v_t then\n    v_ok := relay.pair_attach_ok(p_node, a.room_id);\n  end if;\n', '']],
-  'public.asn_relay_line_push_claim': [[" and rr.kind = 'group';", ';']],
   'public.asn_relay_asn_presence_set': [[' || relay.dm_state(p_node);', ';']],
   'public.asn_relay_group_list': [["\n    || case when p_owner then '{}'::jsonb else relay.pair_list_part(p_node, v_u) end;", ';']],
-  'public.asn_relay_set_node_caps': [[", 'dm_sync')", ')']],
 }
 const bare = sql => sql.split('\n').filter(l => !/^\s*--/.test(l)).join('\n')
 const fnOf = (sql, name) => {
@@ -40,7 +38,7 @@ function lastBody(name) {
   }
 }
 
-test('#3069 靜態：六支既有函式以最後一版為底，只多兩人對話的分支；回復檔換回上一版', () => {
+test('#3069 靜態：四支既有函式以最後一版為底，只多兩人對話的分支；回復檔換回上一版', () => {
   assert.equal([...mig.matchAll(/create or replace function/gi)].length, Object.keys(EDITS).length)
   for (const [name, cuts] of Object.entries(EDITS)) {
     let now = fnOf(mig, name)
@@ -103,7 +101,7 @@ async function world(db) {
 
 test('#3069 開關關著：寄讀群組、一對一、附件、送達狀態、在線回報、接班、撤銷的結果和套用前逐字相同', { skip }, async () => {
   const old = await open({ upto: FIRST }), now = await open({ upto: STACK_END })
-  await now.db.exec(succeed)
+  for (const sql of [succeed, readMigration(STEPS)]) await now.db.exec(sql)
   const a = await world(old.db), b = await world(now.db)
   assert.ok(a.length > 3000)
   assert.equal(b, a)
@@ -117,10 +115,9 @@ test('#3069 還原驗證：在線回報與群組列表不看開關 → 上面那
   assert.match(await world(db), /"dm_rooms": true/)
 })
 
-test('#3069 開關打開：送達狀態新舊兩邊都查得到、同一則不重複；群組的已讀推播不管兩人對話', { skip }, async () => {
+test('#3069 開關打開：送達狀態新舊兩邊都查得到、同一則不重複', { skip }, async () => {
   const { db, rpc } = await open({ upto: '20261224020600' })
   await rpc('asn_relay_dm_rooms_set', { p_user: U1, p_on: true })
-  await db.exec(`insert into relay.line_identities(line_user_id, user_id, auth_email) values ('U00000000000000000000000000000001', '${U1}', 'a@x.y')`)
   const old = await rpc('asn_relay_send', { p_from_node: W1, p_from_agent: 'p01', p_to_node: W2, p_to_agent: 'p02', p_body: '舊路徑', p_reply_to: null })
   const { room } = await rpc('asn_relay_pair_open', { p_node: W1, p_label: 'p01', p_signed_user: null, p_peer_person: true, p_peer_partner: null, p_peer_node: null, p_peer_label: null })
   const s = await rpc('asn_relay_pair_post', { p_node: W1, p_label: 'p01', p_signed_user: null, p_room: room, p_body: '新路徑' })
@@ -129,8 +126,6 @@ test('#3069 開關打開：送達狀態新舊兩邊都查得到、同一則不�
   await db.query('insert into relay.dm_legacy_ids(legacy_id, room_id, seq) values ($1, $2, 1)', [old.id, room])
   assert.deepEqual(await ids(), [old.id, s.id].sort(), '搬過來的舊信只算一次')
   assert.deepEqual(await rpc('asn_relay_sent_status', { p_node: W2, p_ids: [s.id] }), [], '別台寄的查不到')
-  assert.deepEqual(await rpc('asn_relay_line_push_claim', { p_room: room, p_seq: 1, p_day_max: 5 }), { targets: [] })
-  assert.equal(await one(db, 'select count(*)::int from relay.line_push_state'), 0)
 })
 
 test('#3069 開關打開、全部 migration 套完：群組的已讀推播仍不管兩人對話', { skip }, async () => {
@@ -139,7 +134,7 @@ test('#3069 開關打開、全部 migration 套完：群組的已讀推播仍不
   await db.exec(`insert into relay.line_identities(line_user_id, user_id, auth_email) values ('U00000000000000000000000000000001', '${U1}', 'a@x.y')`)
   const { room } = await rpc('asn_relay_pair_open', { p_node: W1, p_label: 'p01', p_signed_user: null, p_peer_person: true, p_peer_partner: null, p_peer_node: null, p_peer_label: null })
   const s = await rpc('asn_relay_pair_post', { p_node: W1, p_label: 'p01', p_signed_user: null, p_room: room, p_body: '新路徑' })
-  assert.deepEqual(await rpc('asn_relay_line_push_claim', { p_room: room, p_seq: s.seq, p_day_max: 5 }), { targets: [] })
+  for (const p_seq of [s.seq, null]) assert.deepEqual(await rpc('asn_relay_line_push_claim', { p_room: room, p_seq, p_day_max: 5 }), { targets: [] })
   assert.equal(await one(db, 'select count(*)::int from relay.line_push_state'), 0)
 })
 

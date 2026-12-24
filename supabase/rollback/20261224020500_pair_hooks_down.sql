@@ -73,61 +73,6 @@ begin
 end;
 $function$;
 
-create or replace function public.asn_relay_line_push_claim(p_room text, p_seq bigint, p_day_max integer)
- returns jsonb
- language plpgsql
- security definer
- set search_path to ''
-as $function$
-declare
-  v_from text;
-  r record;
-  v_ok boolean;
-  v_id bigint;
-  v_out jsonb := '[]'::jsonb;
-begin
-  if p_room is null or p_seq is null or p_seq < 1 or p_day_max is null or p_day_max < 1 then
-    return jsonb_build_object('error', 'bad_request');
-  end if;
-  select m.from_member into v_from
-    from relay.room_messages m join relay.rooms rr on rr.id = m.room_id
-   where m.room_id = p_room and m.seq = p_seq and not m.is_seed and rr.archived_at is null;
-  if not found then
-    return jsonb_build_object('targets', v_out);
-  end if;
-  for r in
-    select distinct on (u.user_id) u.user_id, li.line_user_id, rm.read_seq
-      from relay.room_members rm
-      join relay.rooms rr on rr.id = rm.room_id
-      cross join lateral (
-        select case when rm.member like '~u:%' then substr(rm.member, 4)::uuid
-                    else (select t.owner_user from relay.tenants t where t.id = rr.tenant_id) end user_id
-      ) u
-      join relay.line_identities li on li.user_id = u.user_id
-     where rm.room_id = p_room and rm.left_at is null and (rm.member like '~u:%' or rm.member = '~owner')
-       and v_from <> '~u:' || u.user_id::text
-       and not (v_from = '~owner' and u.user_id = (select t.owner_user from relay.tenants t where t.id = rr.tenant_id))
-     order by u.user_id, rm.read_seq desc
-  loop
-    if (select count(*) from relay.line_push_log l
-         where l.user_id = r.user_id and l.at > now() - interval '1 day' and l.result in ('pending', 'sent')) >= p_day_max then
-      continue;
-    end if;
-    insert into relay.line_push_state as s (room_id, user_id, pushed_seq) values (p_room, r.user_id, p_seq)
-      on conflict (room_id, user_id) do update set pushed_seq = excluded.pushed_seq, pushed_at = now()
-      where s.pushed_seq <= r.read_seq and s.pushed_seq < excluded.pushed_seq
-      returning true into v_ok;
-    if v_ok is null then
-      continue;
-    end if;
-    v_ok := null;
-    insert into relay.line_push_log (user_id, room_id, seq) values (r.user_id, p_room, p_seq) returning id into v_id;
-    v_out := v_out || jsonb_build_array(jsonb_build_object('id', v_id, 'to', r.line_user_id));
-  end loop;
-  return jsonb_build_object('targets', v_out);
-end;
-$function$;
-
 create or replace function public.asn_relay_asn_presence_set(p_node text, p_window text, p_version text, p_status text, p_psm text, p_foreground boolean default null, p_kind text default null, p_update_state text default null)
  returns jsonb
  language plpgsql
@@ -262,37 +207,6 @@ begin
         order by rm.left_at desc
         limit 20
       ) x)) end;
-end;
-$function$;
-
-create or replace function public.asn_relay_set_node_caps(p_node text, p_caps jsonb)
- returns jsonb
- language plpgsql
- security definer
- set search_path to ''
-as $function$
-declare
-  v_k text;
-  v_n int;
-begin
-  if p_caps is null or jsonb_typeof(p_caps) <> 'object' then
-    return jsonb_build_object('error', 'bad_request');
-  end if;
-  for v_k in select jsonb_object_keys(p_caps) loop
-    if v_k not in ('login_phone', 'ask_serve', 'ask_show', 'cloud_presence', 'room_perm')
-       or jsonb_typeof(p_caps -> v_k) <> 'number'
-       or (p_caps ->> v_k) !~ '^([1-9]|[1-9][0-9])$' then
-      return jsonb_build_object('error', 'bad_request');
-    end if;
-  end loop;
-  update relay.nodes set caps = p_caps, caps_at = now()
-    where id = p_node and status = 'active'
-      and (caps is distinct from p_caps or caps_at is null or caps_at <= now() - relay.online_window() * 3);
-  get diagnostics v_n = row_count;
-  if v_n = 0 and not exists (select 1 from relay.nodes where id = p_node and status = 'active') then
-    return jsonb_build_object('error', 'not_found');
-  end if;
-  return jsonb_build_object('ok', true);
 end;
 $function$;
 
