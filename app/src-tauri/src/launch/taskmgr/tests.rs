@@ -147,10 +147,10 @@ fn 認得但沒在跑的名字放進折疊區_在跑的不重複列() {
     let mut s = src(vec![claude("小東", 10)]);
     s.known = vec![
         KnownEntry { id: None, name: "小東".into(), engine: "claude".into(), facts: WindowFacts::default(), seen: 0 },
-        KnownEntry { id: None, name: "西川".into(), engine: "claude".into(), facts: WindowFacts { cwd: "G:/x".into(), ..Default::default() }, seen: 0 },
+        KnownEntry { id: Some(crate::bridge::known::test_id("西川")), name: "西川".into(), engine: "claude".into(), facts: WindowFacts { cwd: "G:/x".into(), ..Default::default() }, seen: 0 },
     ];
-    let snap = build(&o, &s);
-    assert_eq!(snap.known, vec![KnownRow { name: "西川".into(), engine: "claude".into(), cwd: "G:/x".into() }]);
+    let want = serde_json::json!([{"partner_id": crate::bridge::known::test_id("西川").to_string(), "name": "西川", "engine": "claude", "cwd": "G:/x"}]);
+    assert_eq!(serde_json::to_value(build(&o, &s)).unwrap()["known"], want);
 }
 
 #[test]
