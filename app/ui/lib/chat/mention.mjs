@@ -20,12 +20,12 @@ export function mentionTargets(members) {
   return out.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'human' ? -1 : 1))
 }
 
-// 輸入框游標前面正在打的「@字」：@ 要在開頭或空白之後，後面到游標之間不能有空白；回 { start, query } 或 null
+const NOT_BEFORE = /[A-Za-z0-9._%+\-/@＠]/
 export function mentionQuery(text, caret) {
   const t = String(text ?? '')
   const c = Number.isInteger(caret) ? Math.min(Math.max(caret, 0), t.length) : t.length
-  const at = t.lastIndexOf('@', c - 1)
-  if (at < 0 || (at > 0 && !/\s/.test(t[at - 1]))) return null
+  const at = c > 0 ? Math.max(t.lastIndexOf('@', c - 1), t.lastIndexOf('＠', c - 1)) : -1
+  if (at < 0 || (at > 0 && NOT_BEFORE.test(t[at - 1]))) return null
   const q = t.slice(at + 1, c)
   if (/\s/.test(q) || [...q].length > MENTION_MAX_QUERY) return null
   return { start: at, query: q }
