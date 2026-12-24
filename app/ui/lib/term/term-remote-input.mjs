@@ -20,15 +20,17 @@ export const INPUT_TEXT = {
   waitReply: '正在連到那台電腦',
   refused: reason => (reason ? `沒有開始打字：${reason}` : '沒有開始打字，字已放回輸入框'),
   sendFailed: '這段沒有送出，請再試一次。',
+  ended: '打字已經結束。',
+  endedHint: '要再打字，直接在下面輸入就會重新連上；只想看，請按「只看畫面」。',
+  endedHintNoBox: '要繼續看，請按「只看畫面」；要再打字，再按上面的「打字」。',
 }
 
-/** 可以打字的 xterm 設定：和本機看畫面一樣，只是不關輸入 */
+export const inputEndedView = ({ note, hasBox }) => ({ title: String(note ?? '').trim() || INPUT_TEXT.ended, hint: hasBox ? INPUT_TEXT.endedHint : INPUT_TEXT.endedHintNoBox })
+
 export const inputXtermOptions = size => ({ ...xtermOptions(size), disableStdin: false })
 
-/** 開始打字前本人取消了手機的本人驗證（生物辨識或螢幕鎖）：這次沒有開始，輸入框那句會放回去 */
 export const INPUT_NOT_VERIFIED = '沒有完成本人驗證，這次沒有開始打字'
 
-/** 打字沒開始的話：本人取消驗證另外講；其他照看畫面的說法（Rust 端回的已經是白話，空的用通用的） */
 export function inputStartError(e) {
   return e?.code === 'cancel' ? INPUT_NOT_VERIFIED : startError(e)
 }
@@ -48,14 +50,14 @@ export const RemoteInput = {
     name: { type: String, required: true },
     machine: { type: String, default: '' },
     active: { type: Boolean, default: true },
-    snap: { type: String, default: null },       // 送出後、連上那台前：最後一幅畫面的原文（帶顏色的跳脫序列）直接寫進這個 xterm 當底，上面疊「正在連到那台電腦」（#1647、#1762）；沒給＝不疊
-    barInline: { type: Boolean, default: true },  // 同 RemoteView：false＝狀態文字交給外層的狀態列（status 事件）。沒有「結束打字」「再開一次」的鈕：要結束或重來，用外層的「終端」切換（卸載時會通知那台結束）
+    snap: { type: String, default: null },
+    barInline: { type: Boolean, default: true },
   },
-  emits: ['back', 'status', 'unsent', 'screen', 'phase', 'refused'],   // unsent：輸入框送來的那句沒送出去（多行按了取消、還沒開始就結束），交還給外層；screen：最新一幅的字與欄數（複製畫面文字、找登入網址用）
+  emits: ['back', 'status', 'unsent', 'screen', 'phase', 'refused'],
   setup(props, { emit }) {
-    // 掛上時 active 就是 false：不啟動，停在「已結束」的樣子（有「只看畫面」鈕改回只能看；要再打字用外層的「終端」切換關掉再打開），不會一直顯示等待（#1760）
     const host = ref(null), phase = ref(props.active ? 'starting' : 'ended'), note = ref(''), soon = ref(false), warn = ref(''), askPaste = ref(null)
     const bar = computed(() => remoteBarState({ phase: phase.value, soon: soon.value, note: note.value, warn: warn.value, main: { waiting: INPUT_TEXT.waiting } }))
+    const endedView = computed(() => inputEndedView({ note: note.value, hasBox: !props.barInline }))
     watch(() => (bar.value ? bar.value.level + '|' + bar.value.text + '|' + phase.value : ''), () => { if (!props.barInline) emit('status', bar.value ? { ...bar.value } : null) }, { immediate: true })
     let id = '', term = null, offFrame = null, offEnd = null, warnTimer = 0, alive = true
     let pendingFrame = null
@@ -205,7 +207,7 @@ export const RemoteInput = {
       stop(); finish('')
     })
     onBeforeUnmount(() => { alive = false; stop(); cleanup(); const left = takeLeft(); if (left) emit('unsent', left); if (!props.barInline) emit('status', null) })
-    return { host, hostShown, phase, note, soon, warn, askPaste, again: start, stop, back, sendLine, sendKey, pasteYes, pasteNo, pasteLines, pasteSummary, PASTE_TEXT, TEXT: INPUT_TEXT }
+    return { host, hostShown, phase, note, endedView, soon, warn, askPaste, again: start, stop, back, sendLine, sendKey, pasteYes, pasteNo, pasteLines, pasteSummary, PASTE_TEXT, TEXT: INPUT_TEXT }
   },
   template: `
 <div class="term-view term-remote term-remote-input" :class="{ 'term-desk': !barInline }">
@@ -215,8 +217,6 @@ export const RemoteInput = {
   <asn-confirm v-if="askPaste" :text="pasteSummary(askPaste, name)" :yes="PASTE_TEXT.yes" :no="PASTE_TEXT.no" @yes="pasteYes" @no="pasteNo"></asn-confirm>
   <div class="term-wait-cover" role="status" v-if="snap !== null && (phase === 'starting' || phase === 'waiting')"><p class="term-wait-note">{{ TEXT.waitReply }}</p></div>
   <div class="term-view-screen" ref="host" aria-label="別台電腦上的畫面（可以打字）" v-show="hostShown"></div>
-  <p class="term-view-lost" role="status" v-if="phase === 'ended'">{{ barInline ? note : '' }}
-    <asn-button @click="back">{{ TEXT.back }}</asn-button>
-  </p>
+  <p class="term-view-lost" role="status" v-if="phase === 'ended'">{{ endedView.title }}　{{ endedView.hint }}<asn-button @click="back">{{ TEXT.back }}</asn-button></p>
 </div>`,
 }
