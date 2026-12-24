@@ -181,10 +181,10 @@ const SEP = /^\|?\s*:?-+:?(?:\s*\|\s*:?-+:?)*(?:\s*\|)?$/   // 比對去掉頭�
 const indentOf = l => (/^\s*/.exec(l.replace(/\t/g, '    '))[0].length)
 const isSep = line => SEP.test(line.trim())
 
-// 程式碼區塊開頭 → 記號字串；不是回 null（記號後面不能再有反引號）
+const LANG_INFO = /^[\w+#.:/-]*(?:\s+(?:\{.*\}|[\w-]+=.*))?$/
 function fenceOf(line) {
   const m = FENCE_MARK.exec(line)
-  return m && !line.includes('`', m[0].length) ? m[1] : null
+  return m && !line.includes('`', m[0].length) ? { mark: m[1], info: line.slice(m[0].length).trim() } : null
 }
 
 const trimGapEnd = (s, end) => { while (end > 0 && (s[end - 1] === ' ' || s[end - 1] === '\t')) end--; return end }
@@ -247,14 +247,14 @@ function blocks(lines, depth, tight) {
     const line = lines[i]
     if (!line.trim()) { i++; continue }
     if (depth > MAX_DEPTH) { out.push(para(lines.slice(i).join('\n').trim())); break }
-    // 程式碼區塊：保留原樣縮排、不換表情；沒收尾就吃到最後
-    const mark = fenceOf(line)
-    if (mark) {
-      const body = []
+    const fence = fenceOf(line)
+    if (fence) {
+      const { mark, info } = fence
+      const body = LANG_INFO.test(info) ? [] : [info]
       i++
       while (i < lines.length && !(lines[i].trim().startsWith(mark) && /^[`~]+\s*$/.test(lines[i].trim()))) body.push(lines[i++])
       i++
-      out.push(`<pre class="md-code"><code>${esc(body.join('\n'))}</code></pre>`)
+      out.push(`<pre class="md-code"><code>${esc(body.length ? body.join('\n') : info)}</code></pre>`)
       continue
     }
     if (HR.test(line)) { out.push('<hr>'); i++; continue }

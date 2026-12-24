@@ -58,3 +58,15 @@ test('#7448 www. 開頭的網址也能點，打開用 https', () => {
   assert.equal(md('https://www.example.com'), `<p>${link('https://www.example.com')}</p>`)
   assert.equal(md('`www.example.com`'), '<p><code>www.example.com</code></p>')
 })
+
+test('#7448 ``` 後面同一行就接著寫字：字照樣看得到，寫程式語言的名字照舊不顯示', () => {
+  const pre = t => `<pre class="md-code"><code>${t}</code></pre>`
+  assert.equal(md('```npm install asn'), pre('npm install asn'))
+  assert.equal(md('```請照這段貼上\nnpm i\n```\n好了'), pre('請照這段貼上\nnpm i') + '<p>好了</p>')
+  assert.equal(md('```全部重開'), pre('全部重開'))
+  assert.equal(md('```reboot'), pre('reboot'))
+  assert.equal(md('```js\nlet a\n```'), pre('let a'))
+  assert.equal(md('```js title="a.js"\nlet a\n```'), pre('let a'))
+  assert.equal(md('```c++ {1,3}\nx\n```'), pre('x'))
+  assert.equal(md('```\n```'), pre(''))
+})
