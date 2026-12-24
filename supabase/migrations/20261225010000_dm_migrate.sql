@@ -151,7 +151,7 @@ begin
 end;
 $function$;
 
-create or replace function relay.dm_sync_marks(p_room text) returns void
+create or replace function relay.dm_sync_marks(p_room text, p_from bigint) returns void
  language plpgsql security definer set search_path to ''
 as $function$
 declare
@@ -162,7 +162,7 @@ declare
 begin
   for r in
     select rm.identity, s.node,
-           coalesce((select c.acked_seq from relay.room_cursors c where c.room_id = p_room and c.identity = rm.identity and c.node = s.node), 0) as acked
+           coalesce((select greatest(c.acked_seq, p_from) from relay.room_cursors c where c.room_id = p_room and c.identity = rm.identity and c.node = s.node), 0) as known
       from relay.room_members rm cross join lateral relay.dm_seats(rm.identity) s(node)
      where rm.room_id = p_room and rm.identity is not null
      order by rm.identity, s.node
@@ -181,7 +181,7 @@ begin
           from relay.room_messages t
           join relay.dm_legacy_ids l on l.room_id = t.room_id and l.seq = t.seq
           join relay.messages m on m.id = l.legacy_id
-         where t.room_id = p_room and t.seq > r.acked
+         where t.room_id = p_room and t.seq > r.known
          group by t.room_id, t.seq
       ) x;
     perform relay.dm_put_cursor(p_room, r.identity, r.node, o.done, o.delivered, o.delivered_at, o.acked_at);
@@ -368,8 +368,9 @@ begin
        and (select min(m.at) from relay.room_messages m where m.room_id = r.id and m.seq > r.was)
          < (select max(m.at) from relay.room_messages m where m.room_id = r.id and m.seq <= r.was) then
       perform relay.dm_resequence(r.id);
+      r.was := 0;
     end if;
-    perform relay.dm_sync_marks(r.id);
+    perform relay.dm_sync_marks(r.id, r.was);
   end loop;
   return jsonb_build_object('scanned', coalesce(cardinality(v_ids), 0), 'copied', v_copied, 'known', v_known,
     'after', case when cardinality(v_ids) >= p_limit then v_next end);
@@ -389,7 +390,7 @@ begin
      where g.tenant_id = relay.user_tenant(p_user) and g.kind = 'pair' and g.id > coalesce(p_after ->> 'room', '')
      order by g.id limit p_limit
   loop
-    perform relay.dm_sync_marks(r.id);
+    perform relay.dm_sync_marks(r.id, 0);
     v_n := v_n + 1;
     v_last := r.id;
   end loop;
@@ -449,7 +450,7 @@ begin
     perform relay.dm_resequence(v_dst);
   end if;
   perform relay.dm_fill_replies(v_dst, 0);
-  perform relay.dm_sync_marks(v_dst);
+  perform relay.dm_sync_marks(v_dst, 0);
 end;
 $function$;
 

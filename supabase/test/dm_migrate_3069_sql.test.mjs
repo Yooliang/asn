@@ -318,7 +318,9 @@ test('#3069 關回去：新寫的照舊規則寫回舊表並展開，每台不�
 
   await t.on(false)
   assert.equal((await t.check()).unreturned_letters, 2)
-  const steps = await t.back({ limit: 1 })
+  const steps = await t.back({ limit: 1, each: async r => {
+    if (r.stage === 'return' && r.next.stage === 'return_marks') assert.deepEqual((await all(db, `select to_node from relay.messages where body like '新%' and acked_at is null`)).map(m => m.to_node).sort(), [PC, WEB, W1].sort(), '寫回的當下就標好收過的，中途來拉信也不重收')
+  } })
   assert.equal(sum(steps, 'returned'), 2)
   const after = await picture(db)
   await t.back({ limit: 1 })

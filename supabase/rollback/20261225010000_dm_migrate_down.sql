@@ -16,7 +16,7 @@ drop function if exists relay.dm_copy_batch(uuid, integer, integer, jsonb);
 drop function if exists relay.dm_pair_room(uuid, uuid, text, text);
 drop function if exists relay.dm_resequence(text);
 drop function if exists relay.dm_fill_replies(text, bigint);
-drop function if exists relay.dm_sync_marks(text);
+drop function if exists relay.dm_sync_marks(text, bigint);
 drop function if exists relay.dm_put_cursor(text, text, text, int8multirange, bigint, timestamptz, timestamptz);
 drop function if exists relay.dm_cursor_start(text, text, text);
 drop function if exists relay.dm_watermark(text, text, bigint, int8multirange);
