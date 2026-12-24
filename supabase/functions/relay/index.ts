@@ -928,7 +928,6 @@ async function handle(req: Request): Promise<Response> {
     if (sent?.error === "rate_limited") return json(429, { error: "rate_limited" });
     if (sent?.error === "not_receivable") return json(409, { error: "not_receivable" });
     if (sent?.error) return json(400, { error: sent.error });
-    // 同時送來的重複請求（搶在第一次寫入完成之前）：資料庫回 duplicate，同樣回第一次的 id，附件不綁、不敲門鈴
     if (sent?.duplicate === true) {
       console.info("send duplicate ignored", sent.id);
       const r = sendReply(sent.id, await reconcileAttachments({ rpc }, me.id, att.ids, sent.id));
