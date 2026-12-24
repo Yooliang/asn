@@ -72,6 +72,16 @@ test('文件：配對確認鈕寫「完成」並註明舊版是「加入」，�
   assert.match(body, /console\.log\([^\n]*按「完成」（舊版 ASN 是「加入」）才完成/)
 })
 
+test('#6358 文件：第 6 節寄信規矩寫明 GitHub 的單一律寫全名，群組裡單獨的 #編號 是群組訊息', () => {
+  const rules = doc.slice(doc.indexOf('## 6. 寄信規矩'), doc.indexOf('**寄信與處理一封信的標準流程**'))
+  const line = rules.split('\n').find(l => l.includes('GitHub')) ?? ''
+  assert.match(line, /^8\. /, '接在第 7 點後面，不插在中間')
+  assert.match(line, /一律寫全名「擁有者\/倉庫#編號」/)
+  assert.match(line, /`octo\/demo#12`/)
+  assert.match(line, /群組裡單獨寫 `#12` 是「群組的第 12 則訊息」，不是 GitHub 的單/)
+  assert.match(line, /程式碼區塊、行內程式碼與網址裡的不會被轉成連結/)
+})
+
 test('文件：不再要代理拉 repo、裝套件', () => {
   assert.ok(!/git (clone|pull|fetch)|npm (i|install|ci)\b|pip install|拉(取)? ?repo/i.test(doc.replace('不需要拉任何 repo', '')), '不該有拉 repo、裝套件的步驟')
   assert.ok(doc.includes('不需要拉任何 repo'))
