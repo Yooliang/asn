@@ -275,6 +275,9 @@ async function call(deps: RoomDeps, fn: string, args: Record<string, unknown>): 
 }
 const isReply = (r: { data: Json } | Reply): r is Reply => "status" in r;
 
+const shownNames = (members: RoomMember[], pick: (key: string) => boolean) =>
+  members.filter((m) => pick(m.key)).map((m) => m.display_label || m.label || m.name);
+
 async function outOfCardLabels(deps: RoomDeps, room: string, posted: { from?: unknown; suppressed?: unknown }, members: RoomMember[]): Promise<string[]> {
   const missed = Array.isArray(posted.suppressed) ? posted.suppressed : [];
   if (!missed.length || typeof posted.from !== "string" || !posted.from.startsWith("~u:")) return [];
@@ -284,7 +287,7 @@ async function outOfCardLabels(deps: RoomDeps, room: string, posted: { from?: un
     return [];
   }
   const refs = new Set(Array.isArray(data?.refs) ? data.refs : []);
-  return members.filter((m) => refs.has(m.key)).map((m) => m.display_label || m.label || m.name);
+  return shownNames(members, (key) => refs.has(key));
 }
 
 export async function postMessage(
@@ -293,7 +296,8 @@ export async function postMessage(
   const who3 = { p_node: who.node, p_agent: who.agent ?? null, p_room: room, p_owner: Boolean(who.owner) };
   const mem = await call(deps, "asn_relay_room_members", who3);
   if (isReply(mem)) return mem;
-  const mentions = parseMentions(body, mem.data.members ?? []);
+  const named = parseMentions(body, mem.data.members ?? [], Infinity);
+  const mentions = named.slice(0, MAX_MENTIONS);
   const cardDefaults = { p_ask_default: ASK_CARDS_DEFAULT, p_exec_default: EXEC_CARDS_DEFAULT };
   const res = replyTo
     ? await call(deps, "asn_relay_room_post_reply", { ...who3, p_body: body, p_mentions: mentions, p_reply_to_seq: replyTo, ...cardDefaults })
@@ -303,8 +307,9 @@ export async function postMessage(
   await Promise.all((res.data.bell_topics ?? []).map((t: string) => deps.ring(t, { kind: "room" })));
   deps.afterPost?.(room, res.data.seq);
   const unmatched = unmatchedMentions(body, mem.data.members ?? []);
+  const over = shownNames(mem.data.members ?? [], (key) => named.indexOf(key) >= MAX_MENTIONS);
   const outOfCards = await outOfCardLabels(deps, room, res.data, mem.data.members ?? []);
-  return { status: 200, body: { seq: res.data.seq, mentions, ...(unmatched.length ? { unmatched } : {}), ...(outOfCards.length ? { out_of_cards: outOfCards } : {}) } };
+  return { status: 200, body: { seq: res.data.seq, mentions, ...(unmatched.length ? { unmatched } : {}), ...(over.length ? { over_limit: over } : {}), ...(outOfCards.length ? { out_of_cards: outOfCards } : {}) } };
 }
 
 async function silentAiWake(

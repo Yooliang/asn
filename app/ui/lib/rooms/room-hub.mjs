@@ -25,6 +25,13 @@ export function outOfCardsNote(r) {
   return names.length ? { outOfCards: true, names: names.join('、') } : null
 }
 
+export function overLimitNote(r) {
+  const names = cleanNames(r?.over_limit)
+  return names.length ? { overLimit: true, names: names.join('、') } : null
+}
+
+const noteRow = n => (n.outOfCards ? ['room_out_of_cards', 'cards'] : n.overLimit ? ['room_mention_over', 'over'] : [n.many ? 'room_unmatched_many' : 'room_unmatched_one', 'unmatched'])
+
 export const RECEIPTS_BACKGROUND_MS = 300_000
 
 export function createCardGate({ counter = null } = {}) {
@@ -177,7 +184,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
       const reply = Number.isInteger(opts?.replySeq) && opts.replySeq > 0 ? { reply_to: opts.replySeq } : {}
       const r = await api.post({ room: id, body: text, ...(ident.agent ? { from_agent: ident.agent } : {}), ...reply })
       st.note = ''
-      const warns = [unmatchedNote(r), outOfCardsNote(r)].filter(Boolean)
+      const warns = [unmatchedNote(r), overLimitNote(r), outOfCardsNote(r)].filter(Boolean)
       if (warns.length) st.notices[id] = [...(st.notices[id] ?? []), ...warns.map(w => ({ seq: Number.isInteger(r?.seq) ? r.seq : null, ...w, t: now() }))].slice(-20)
       await refresh(); await read(id, { force: true })
       return true
@@ -193,7 +200,11 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
   function view(id) {
     const log = st.logs[id] ?? [], notes = st.notices[id]
     if (!notes?.length) return log
-    const sys = n => (n.fail ? tableRecordRow(n.fail.key, { text: n.fail.text }, { t: n.t, id: `fail-${n.fail.n}` }) : n.outOfCards ? tableRecordRow('room_out_of_cards', { names: n.names }, { t: n.t, id: `cards-${n.t}` }) : tableRecordRow(n.many ? 'room_unmatched_many' : 'room_unmatched_one', { names: n.names }, { t: n.t, id: `unmatched-${n.t}` }))
+    const sys = n => {
+      if (n.fail) return tableRecordRow(n.fail.key, { text: n.fail.text }, { t: n.t, id: `fail-${n.fail.n}` })
+      const [key, id] = noteRow(n)
+      return tableRecordRow(key, { names: n.names }, { t: n.t, id: `${id}-${n.t}` })
+    }
     const seqs = new Set(log.map(e => e.seq))
     const tail = notes.filter(n => n.seq === null || !seqs.has(n.seq))
     return [...log.flatMap(e => [e, ...notes.filter(n => n.seq === e.seq).map(sys)]), ...tail.map(sys)]
