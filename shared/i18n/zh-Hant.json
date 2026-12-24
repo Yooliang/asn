@@ -223,7 +223,7 @@
   "model.reopen_effect": "會關掉原本的視窗，再開一個新的。這個視窗裡正在打的字會不見，對話會接續。",
   "model.reopen_own_effect": "會關掉原本的視窗，再開一個新的。這個視窗裡正在打的字會不見，對話會接續。這是你自己開的視窗，原本的終端機分頁會留下，可以自己關掉。",
   "model.same": "跟目前一樣，不用切換",
-  "model.same_hint": "選別的模型、版本或思考強度再按切換。",
+  "model.same_hint": "選別的選項再按切換。",
   "model.switch_to": "換成 {pick}",
   "model.title": "切換模型",
   "model.version": "版本",

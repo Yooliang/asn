@@ -225,7 +225,7 @@ export const CATALOG = {
   "model.reopen_effect": { "zh-Hant": "會關掉原本的視窗，再開一個新的。這個視窗裡正在打的字會不見，對話會接續。", "en": "The window will close and a new one will open. Anything half-typed in it is lost. The chat continues." },
   "model.reopen_own_effect": { "zh-Hant": "會關掉原本的視窗，再開一個新的。這個視窗裡正在打的字會不見，對話會接續。這是你自己開的視窗，原本的終端機分頁會留下，可以自己關掉。", "en": "The window will close and a new one will open. Anything half-typed in it is lost. The chat continues. You opened this window yourself, so its terminal tab stays; you can close it." },
   "model.same": { "zh-Hant": "跟目前一樣，不用切換", "en": "Same as now, nothing to switch" },
-  "model.same_hint": { "zh-Hant": "選別的模型、版本或思考強度再按切換。", "en": "Pick another model, version or thinking effort, then press Switch." },
+  "model.same_hint": { "zh-Hant": "選別的選項再按切換。", "en": "Pick a different option, then press Switch." },
   "model.switch_to": { "zh-Hant": "換成 {pick}", "en": "Switch to {pick}" },
   "model.title": { "zh-Hant": "切換模型", "en": "Switch model" },
   "model.version": { "zh-Hant": "版本", "en": "Version" },

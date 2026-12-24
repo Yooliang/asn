@@ -91,6 +91,14 @@ test('#6994 一列放幾個：強度排一列、版本三個、四個模型電�
   assert.equal(pickColumns(section('model', 4, 'anthropic · claude-opus-5-5'), 'split'), 1)
 })
 
+test('#6960 手機一列放幾個：名字連同「目前」放不進三個的，改成兩個一列', () => {
+  const section = (...items) => ({ key: 'model', items: items.map(([label, tag = '']) => ({ label, tag })) })
+  const providers = section(['anthropic', '目前'], ['openai-codex'])
+  assert.deepEqual([pickColumns(providers, 'stack'), pickColumns(providers, 'split')], [2, 3])
+  assert.equal(pickColumns(section(['sonnet5', '目前'], ['x']), 'stack'), 2)
+  assert.equal(pickColumns(section(['5.6', '最新'], ['5.5', '目前'], ['5']), 'stack'), 3)
+})
+
 async function open(query, { run = async () => ({ ok: true }), layout = 'split' } = {}) {
   const sent = []
   const transport = { modelSwitchQuery: async req => { sent.push(['query', req]); return typeof query === 'function' ? query(sent.length) : query }, modelSwitchRun: async req => { sent.push(['run', req]); return run(req) } }
