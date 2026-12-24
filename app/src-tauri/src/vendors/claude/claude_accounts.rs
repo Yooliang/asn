@@ -22,7 +22,6 @@ const QUAR: &str = ".credentials.unverified.json";
 const QUAR_IN_USE: &str = ".credentials.unverified.in-use";
 const USABLE_AT: &str = "usable-at";
 const KEY: &str = "oauthAccount";
-/// 切換到「存的登入不完整」的帳號時回給使用者的話（本機與遠端切換同一句）
 pub const INCOMPLETE_LOGIN_MSG: &str = "這個帳號存的登入不完整，請重新登入一次再加入";
 
 /// 權杖檔裡有沒有非空的 `claudeAiOauth.refreshToken`。只回布林：權杖內容不複製、不回傳、不進 log。
