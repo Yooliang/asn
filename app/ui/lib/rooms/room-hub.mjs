@@ -175,9 +175,9 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
   }
 
   let failSeq = 0
-  function noteFail(id, key, text) {
+  function noteFail(id, key, text, seq = null) {
     failSeq += 1
-    st.notices[id] = [...(st.notices[id] ?? []), { seq: null, fail: { key, text, n: failSeq }, t: now() }].slice(-20)
+    st.notices[id] = [...(st.notices[id] ?? []), { seq, fail: { key, text, n: failSeq }, t: now() }].slice(-20)
   }
 
   function view(id) {
@@ -196,7 +196,8 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     if (err) { st.note = err; return false }
     if (!item?.data) { st.note = '沒有內容'; return false }
     try {
-      await api.attach({ room: id, ...(ident.agent ? { from_agent: ident.agent } : {}), kind: item.kind === 'file' ? 'file' : 'image', caption: String(caption ?? '').trim(), name: item.name, data: item.data, width: item.width, height: item.height, thumb: item.thumb || undefined })
+      const sent = await api.attach({ room: id, ...(ident.agent ? { from_agent: ident.agent } : {}), kind: item.kind === 'file' ? 'file' : 'image', caption: String(caption ?? '').trim(), name: item.name, data: item.data, width: item.width, height: item.height, thumb: item.thumb || undefined })
+      if (typeof sent?.missing_note === 'string' && sent.missing_note) noteFail(id, 'attach_lack', sent.missing_note, Number.isInteger(sent.seq) ? sent.seq : null)
       st.note = ''
       await refresh(); await read(id, { force: true })
       return true

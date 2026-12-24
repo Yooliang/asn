@@ -18,6 +18,7 @@ mod has_metadata_4399_tests;
 mod image_hint_tests;
 mod inbox_tests;
 mod recv_tests;
+mod room_missing_tests;
 mod room_tests;
 mod secret_tests;
 mod send_name_tests;

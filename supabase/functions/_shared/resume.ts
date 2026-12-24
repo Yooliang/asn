@@ -96,7 +96,8 @@ export async function handleResume(deps: ResumeDeps, me: { id: string }, params:
     const since = cursor.rooms[r.id] ?? 0;
     const read = await handleNodeRoomAction(deps.room, me, "room_read", { room: r.id, since, limit: RESUME_ROOM_LIMIT, ...(agent ? { as_agent: agent } : {}) });
     if (read.status !== 200) return read;
-    const messages: Row[] = await withRoomAttachments({ rpc: deps.rpc }, r.id, read.body.messages ?? []);
+    const messages: Row[] | null = await withRoomAttachments({ rpc: deps.rpc }, r.id, read.body.messages ?? []);
+    if (!messages) return { status: 500, body: { error: "internal" } };
     const seqs = messages.map((m) => seqOf(m.seq)).filter((s): s is number => s !== null);
     const full = seqs.length >= RESUME_ROOM_LIMIT;
     const top = Math.max(since, ...seqs);
@@ -105,11 +106,13 @@ export async function handleResume(deps: ResumeDeps, me: { id: string }, params:
     rooms.push({ room: r.id, ...read.body, messages });
   }
 
+  const mailOut = await withAttachments({ rpc: deps.rpc }, mail);
+  if (!mailOut) return { status: 500, body: { error: "internal" } };
   return {
     status: 200,
     body: {
       v: RESUME_CURSOR_VERSION,
-      mail: await withAttachments({ rpc: deps.rpc }, mail),
+      mail: mailOut,
       rooms,
       cursor: { v: RESUME_CURSOR_VERSION, mail: lastMailCursor(mail, cursor.mail), rooms: nextRooms },
       has_more: more,

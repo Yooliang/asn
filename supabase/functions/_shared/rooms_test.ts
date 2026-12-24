@@ -90,6 +90,9 @@ Deno.test("視窗代發：視窗名不在該節點 roster → 403 且不寫入�
   const r1 = await handleNodeRoomAction(bad.deps, ME, "room_post", { room: "r1", body: "hi", from_agent: "不存在的視窗" });
   assertEquals([r1.status, r1.body.error], [403, "unknown_agent"]);
   assertEquals(bad.calls.length, 0);
+  bad.deps.rosterHas = () => Promise.resolve(null);
+  const down = await handleNodeRoomAction(bad.deps, ME, "room_post", { room: "r1", body: "hi", from_agent: "H-主線" });
+  assertEquals([down.status, down.body.error, bad.calls.length], [500, "internal", 0]);
   for (const evil of ["H~H-主線", "x".repeat(61)]) {
     const r = await handleNodeRoomAction(bad.deps, ME, "room_post", { room: "r1", body: "hi", from_agent: evil });
     assertEquals([r.status, r.body.error], [400, "bad_agent"]);

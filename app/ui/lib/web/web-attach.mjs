@@ -62,6 +62,8 @@ export const explain = e => {
   return hit ? ATTACH_TEXT[hit.replace(':', '_')] : m
 }
 
+const lacks = (sent, id) => Array.isArray(sent?.attachments_missing) && sent.attachments_missing.includes(id)
+
 const roomBody = (payload, text, id) => {
   const body = { room: payload.room, body: text, attachment_ids: [id] }
   if (typeof payload.from_agent === 'string' && payload.from_agent) body.from_agent = payload.from_agent
@@ -88,11 +90,10 @@ export async function sendAttachment({ backend, base, fetchFn = (...a) => global
   await backend.call('attach_commit', { body: { id: init.id } }).catch(e => { throw new Error(explain(e)) })
   if (room !== null) {
     const sent = await backend.call('room_post', { body: roomBody({ ...payload, room }, text, init.id) }).catch(e => { throw new Error(explain(e)) })
-    return { seq: sent?.seq ?? null, attachment_id: init.id, name: photo.name, bytes: photo.bytes.length }
+    return { seq: sent?.seq ?? null, attachment_id: init.id, name: photo.name, bytes: photo.bytes.length, ...(lacks(sent, init.id) ? { missing_note: `訊息已送出，但 ${photo.name} 沒附上，請再寄一次這個附件` } : {}) }
   }
   const sent = await backend.call('send', { body: { ...mail, attachment_ids: [init.id] } }).catch(e => { throw new Error(explain(e)) })
-  const missing = Array.isArray(sent?.attachments_missing) && sent.attachments_missing.includes(init.id)
-  return { id: sent?.id ?? null, attachment_id: init.id, name: photo.name, bytes: photo.bytes.length, ...(missing ? { missing_note: `信已寄出，但 ${photo.name} 沒附上，請再寄一次這個附件` } : {}) }
+  return { id: sent?.id ?? null, attachment_id: init.id, name: photo.name, bytes: photo.bytes.length, ...(lacks(sent, init.id) ? { missing_note: `信已寄出，但 ${photo.name} 沒附上，請再寄一次這個附件` } : {}) }
 }
 
 async function loadAttachment({ backend, base, fetchFn = (...a) => globalThis.fetch(...a), log = console.warn }, id) {

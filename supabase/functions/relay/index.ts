@@ -64,7 +64,7 @@ import { handleSecretAction, SECRET_ACTIONS } from "../_shared/secret_remote.ts"
 import { handleUsageAction, USAGE_ACTIONS } from "../_shared/usage.ts";
 import { handleSiteAction, handleSiteRecordWrite, SITE_ACTIONS } from "../_shared/site_write.ts";
 import {
-  ACTIONS as ATTACH_ACTIONS, bindAttachments, handleAttachAction, parseAttachmentIds, prepareAttachments, reconcileAttachments, sendReply, type StorageDeps, withAttachments,
+  ACTIONS as ATTACH_ACTIONS, bindRoomAttachments, handleAttachAction, parseAttachmentIds, prepareAttachments, reconcileAttachments, sendReply, type StorageDeps, withAttachments,
   withRoomAttachments,
 } from "../_shared/attachments.ts";
 import { SIGN_HEADER, signedArgs, sigStateOf, signedUserId } from "../_shared/owner_sign.ts";
@@ -130,7 +130,8 @@ const roomDeps = (): RoomDeps => ({
   ring,
   rosterHas: async (node, agent) => {
     const { data, error } = await db.rpc("asn_relay_roster_has", { p_node: node, p_name: agent });
-    return !error && data === true;
+    if (error) { console.error("roster_has", error); return null; }
+    return data === true;
   },
 });
 
@@ -866,13 +867,12 @@ async function handle(req: Request): Promise<Response> {
     await recordRoleOnly(async (fn, args) => await db.rpc(fn, args), action, me.id); // 只記次數與通過方式（#500）
     return json(200, { code, expires_at: data.expires_at });
   }
-  // 視窗自己收信：帶 agent 或 partner_id 參數時只看／只 ack 寄給該視窗的信（見 _shared/agent_inbox.ts）；兩個都沒帶的走下面原本的節點信箱
   if (action === "inbox" && req.method === "GET" && (url.searchParams.has("agent") || url.searchParams.has("partner_id"))) {
     const r = await handleAgentInbox({ rpc: async (fn, args) => await db.rpc(fn, args) }, me, "inbox", url.searchParams.get("agent"), undefined, url.searchParams.get("partner_id"));
-    if (r.status === 200) (r.body as { messages: unknown }).messages = await withAttachments({ rpc }, (r.body as { messages: unknown }).messages);
-    return json(r.status, r.body);
+    if (r.status !== 200) return json(r.status, r.body);
+    const messages = await withAttachments({ rpc }, (r.body as { messages: unknown }).messages);
+    return messages ? json(200, { ...(r.body as object), messages }) : json(500, { error: "internal" });
   }
-  // 只看不收（asn-cli recv --peek）：唯讀，不 ack、不設 delivered_at
   if (action === "inbox_peek" && req.method === "GET") {
     const r = await handleAgentInbox({ rpc: async (fn, args) => await db.rpc(fn, args) }, me, "inbox_peek", url.searchParams.get("agent"), undefined, url.searchParams.get("partner_id"));
     return json(r.status, r.body);
@@ -885,7 +885,8 @@ async function handle(req: Request): Promise<Response> {
   if (action === "inbox" && req.method === "GET") {
     const { data, error } = await readNodeInbox((fn, args) => db.rpc(fn, args), me.id, url.searchParams.get("exclude"));
     if (error) { console.error(error); return json(500, { error: "internal" }); }
-    return json(200, { messages: await withAttachments({ rpc }, data) });
+    const messages = await withAttachments({ rpc }, data ?? []);
+    return messages ? json(200, { messages }) : json(500, { error: "internal" });
   }
   if (action === "ack" && req.method === "POST") {
     const b = await req.json().catch(() => null);
@@ -1112,21 +1113,21 @@ async function handle(req: Request): Promise<Response> {
         deps.rpc = signedRpc(async (fn, args) => await db.rpc(fn, args), signed);
       }
     }
-    // 群組發言帶附件：寄出前先驗；訊息寫入後、敲門鈴前綁到這則訊息
-    let attIds: string[] = [];
+    let attIds: string[] = [], missing: string[] = [];
     if (action === "room_post") {
       const att = await prepareAttachments({ rpc }, me.id, params.attachment_ids);
       if (!att.ok) return json(att.reply.status, att.reply.body);
       attIds = att.ids;
       const roomId = typeof params.room === "string" ? params.room : "";
-      // 有外部成員的群組也能傳附件：下載授權改依「群組現有成員的設備」（asn_relay_attach_access）
-      if (attIds.length) deps.beforeRing = async (seq) => { await bindAttachments({ rpc }, me.id, attIds, { room: roomId, seq }); };
+      if (attIds.length) deps.beforeRing = async (seq) => { missing = await bindRoomAttachments({ rpc }, me.id, attIds, roomId, seq); };
     }
     const r = await handleNodeRoomAction(deps, me, action, params);
-    if (action === "room_post" && r.status === 200) await touchActive(rpc, me.id, roomPostAgent(params));   // 最後活動時間（#397）：背景寫入，失敗不影響發言
+    if (action === "room_post" && r.status === 200) await touchActive(rpc, me.id, roomPostAgent(params));
     if (action === "room_read" && r.status === 200 && typeof params.room === "string") {
       r.body.messages = await withRoomAttachments({ rpc }, params.room, r.body.messages);
+      if (!r.body.messages) return json(500, { error: "internal" });
     }
+    if (missing.length && r.status === 200) r.body.attachments_missing = missing;
     return json(r.status, r.body);
   }
   if (action === RESUME_ACTION) {

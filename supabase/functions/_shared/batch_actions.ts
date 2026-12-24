@@ -51,7 +51,6 @@ export const BATCH_SITES: readonly BatchSite[] = [
   // ---- 信件與確認框
   { file: "_shared/attachments.ts", expr: "!Array.isArray(v)", times: 1, action: "send", label: "寄信附件編號", rule: "single_request", note: "同一封信的附件，壞編號整封信退回" },
   { file: "_shared/attachments.ts", expr: "!Array.isArray(messages)", times: 2, action: null, label: "整理要回傳的信件", rule: "not_input", note: "內部資料" },
-  { file: "_shared/attachments.ts", expr: "!Array.isArray(data)", times: 2, action: null, label: "解析資料庫回的附件", rule: "not_input", note: "資料庫回應" },
   { file: "_shared/agent_inbox.ts", expr: "!Array.isArray(ids)", times: 1, action: "ack", label: "確認收信編號（單一視窗）", rule: "keep_whole", note: "評估後維持（#2506）：編號是後台自己發的，用戶端只回送領到的編號、每批最多 100；壞一個代表用戶端有錯，整批 400" },
   { file: "relay/index.ts", expr: "!Array.isArray(ids)", times: 2, action: "ack", label: "確認收信編號", rule: "keep_whole", note: "評估後維持（#2506）：同上（節點版）" },
   { file: "_shared/perm_request.ts", expr: "!Array.isArray(options)", times: 1, action: "perm_req_create", label: "權限框選項", rule: "single_request", note: "同一個確認框的選項" },
