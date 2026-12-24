@@ -204,6 +204,7 @@ pub fn goes_to_phone(code: &str) -> bool {
         || code == status_code(ClaudeScreenKind::Attention)
         || code == status_code(ClaudeScreenKind::SwitchModel)
         || (LOGIN_ASKABLE && code == status_code(ClaudeScreenKind::Login))
+        || code == status_code(ClaudeScreenKind::LoginCode)
 }
 
 pub fn goes_to_window_ask(code: &str) -> bool {

@@ -24,11 +24,9 @@ pub(crate) async fn partner_ask_offer(terms: State<'_, Arc<LiveTerms>>, partner_
         return Ok(None);
     }
     let terms = terms.inner().clone();
-    launch::blocking_timeout(move || Ok(launch::term::partner_phone_offer(&terms, &partner_id).ok().map(|o| crate::perm_remote::offer_body(&o)))).await
+    launch::blocking_timeout(move || Ok(launch::term::partner_phone_offer(&terms, &partner_id).ok().filter(|o| !o.is_login_code()).map(|o| crate::perm_remote::offer_body(&o)))).await
 }
 
-/// 本人在對話裡按了框的某個選項。送之前全部重查（框還在、內容沒變、這個選項還在）。
-/// 回 true＝對話小字已經由後台記了（#3163），畫面不另寫本機那行
 #[tauri::command]
 pub(crate) async fn partner_ask_choose(app: State<'_, crate::App>, terms: State<'_, Arc<LiveTerms>>, partner_id: PartnerId, hash: String, n: u32) -> Result<bool, String> {
     let terms = terms.inner().clone();
