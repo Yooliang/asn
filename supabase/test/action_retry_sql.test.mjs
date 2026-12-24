@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { changedTables, snapshot } from './_relay_entry.mjs'
 import { browser, CLD, get, id, PC, pc, person, phone, PID, post, skip, world } from './_retry_world.mjs'
-import { RETRY_KEY_OF, RETRY_SAFE_ACTIONS } from '../functions/_shared/action_retry.ts'
+import { canResend, RETRY_KEY_OF, RETRY_SAFE_ACTIONS } from '../functions/_shared/action_retry.ts'
 
 closeAtEnd()
 
@@ -63,8 +63,13 @@ test('#6205 可重送與帶鍵才可重送的每個動作都有實跑證據；�
   assert.deepEqual(Object.keys(EVIDENCE).filter(a => !listed.includes(a)), [], '有證據卻沒列進清單')
 })
 
-for (const [action, e] of Object.entries(EVIDENCE)) {
-  test(`#6205 連送兩次等於送一次：${action}`, { skip }, async () => {
+const BY_WINDOW = [
+  ['inbox', { ...EVIDENCE.inbox, req: () => get(pc, { agent: 'p01' }), has: b => b.messages.length === 1, form: '（指定視窗）' }],
+  ['ack', { ...EVIDENCE.ack, req: () => ({ ...post(pc, { ids: [id(1)] }), query: { agent: 'p01' } }), form: '（指定視窗）' }],
+]
+
+for (const [action, e] of [...Object.entries(EVIDENCE), ...BY_WINDOW]) {
+  test(`#6205 連送兩次等於送一次：${action}${e.form ?? ''}`, { skip }, async () => {
     const w = await world()
     await e.before?.(w)
     const req = e.req(w)
@@ -92,9 +97,16 @@ test('#6205 對照：帶鍵的動作沒帶鍵，連送兩次就不同，所以�
   const [a, b] = await twice(w, 'send', post(phone, { to_node: PC, to_agent: 'p01', body: '寄兩封' }))
   assert.notEqual(a.body.id, b.body.id)
   assert.equal(await count(), 2)
-  const [read, again] = await twice(w, 'room_read', post(pc, { room: w.room, as_agent: 'p01' }))
+  const unread = { room: w.room, as_agent: 'p01' }
+  const [read, again] = await twice(w, 'room_read', post(pc, unread))
   assert.equal(read.body.messages.length, 2)
   assert.equal(again.body.messages.length, 0, '沒帶 since 會推進已讀，第一次的回應丟了就讀不回來')
+  for (const since of ['abc', ' 0', -1, 1.5]) {
+    await w.ok('room_post', post(phone, { room: w.room, body: `再說一句 ${since}` }))
+    const [some, none] = await twice(w, 'room_read', post(pc, { ...unread, since }))
+    assert.deepEqual([some.body.messages.length > 0, none.body.messages.length], [true, 0], `since=${since} 後台當作沒帶`)
+    assert.equal(canResend('room_read', { ...unread, since }), false, `since=${since} 不能重送`)
+  }
 })
 
 test('#6205 對照：覆蓋式寫入單獨連送兩次相同，中間夾一次新的寫入就會被舊的蓋回去，所以不重送', { skip }, async () => {
