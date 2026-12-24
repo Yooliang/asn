@@ -67,7 +67,7 @@ impl LedgerMail {
     }
 }
 
-pub(super) fn book(room: &str) -> Value {
+fn book(room: &str) -> Value {
     json!({ "room": room })
 }
 

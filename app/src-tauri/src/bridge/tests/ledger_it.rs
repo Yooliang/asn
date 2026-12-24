@@ -1,6 +1,9 @@
 use super::*;
 use crate::key_tables::{RoomIdTable, SeatIdTable};
 
+mod typed;
+mod undone;
+
 const ROOM: &str = "dm-00000000000000000001";
 const HER: &str = "n:T/T-乙";
 const HIM: &str = "n:T/T-甲";
@@ -43,6 +46,8 @@ pub(super) struct DmFake {
     calls: Vec<(String, Value)>,
     fail: Vec<String>,
     refuse: bool,
+    refuse_reason: Option<&'static str>,
+    undone: Option<(u16, Value)>,
     replay: Option<Value>,
 }
 
@@ -55,7 +60,11 @@ impl DmFake {
 
     pub(super) fn answer(&mut self, action: &str, body: &Value, groups: &[Value]) -> Option<(u16, Value)> {
         if self.refuse {
-            return Some((401, json!({ "error": "unauthorized" })));
+            let mut said = json!({ "error": "unauthorized" });
+            if let Some(reason) = self.refuse_reason {
+                said["reason"] = json!(reason);
+            }
+            return Some((401, said));
         }
         if !self.on {
             return None;
@@ -82,6 +91,7 @@ impl DmFake {
             };
         }
         match action {
+            "mail_undone_notice" => Some(self.undone.clone().unwrap_or((200, json!({ "ok": true, "notify": "sent" })))),
             "room_list" => {
                 let pairs: Vec<Value> = self.rooms.iter().flat_map(|(id, r)| r.seats.iter().map(move |(key, s)| json!({ "room": id, "key": key, "last_seq": r.last, "read_seq": s.read, "visible_from_seq": 0, "cursor": r.cursor(s) }))).collect();
                 let rooms: Vec<Value> = groups.iter().map(|g| {
@@ -106,7 +116,7 @@ impl DmFake {
             "room_read" if body["by_node"] == true => {
                 let (r, since, limit) = (self.rooms.get(&room)?, body["since"].as_u64()?, body["limit"].as_u64()? as usize);
                 let page: Vec<&Value> = r.letters.iter().filter(|l| l["seq"].as_u64() > Some(since)).take(limit).collect();
-                let shared: Vec<Value> = page.iter().map(|l| json!({ "seq": l["seq"], "legacy_id": l["id"], "from": "p:sender", "from_kind": "ai", "body": l["body"], "at": l["created_at"], "expects_reply": l["expects_reply"], "voice": l["voice"], "attachments": l["attachments"] })).collect();
+                let shared: Vec<Value> = page.iter().map(|l| json!({ "seq": l["seq"], "legacy_id": l["id"], "from": "p:sender", "from_kind": "ai", "from_name": l["sender_display"], "trust": l["trust"], "body": l["body"], "at": l["created_at"], "expects_reply": l["expects_reply"], "voice": l["voice"], "attachments": l["attachments"] })).collect();
                 let views: Vec<Value> = r.seats.iter().map(|(id, s)| {
                     let own: Vec<Value> = page.iter().map(|l| {
                         let to_me = l["seat"] == json!(id);
