@@ -33,7 +33,7 @@ test('#6527 三個選項的字照目前語言，兩種語言的名字都用自�
   t.after(() => setLang('zh-Hant'))
   assert.deepEqual(langOptions(), [{ value: 'system', label: '跟隨系統' }, { value: 'zh-Hant', label: '繁體中文' }, { value: 'en', label: 'English' }])
   setLang('en')
-  assert.deepEqual(langOptions().map(o => o.label), ['Match system', '繁體中文', 'English'])
+  assert.deepEqual(langOptions().map(o => o.label), ['System default', '繁體中文', 'English'])
   assert.equal(lookItems({}, false).find(i => i.key === 'lang').label, CATALOG['settings.lang_ui'].en)
 })
 
@@ -51,6 +51,6 @@ test('#6527 在設定頁換了語言，這一區的標題、項目名稱、選�
     setLang('en')
     await new Promise(r => setTimeout(r))
     assert.deepEqual(shown(), [false, true])
-    assert.match(m.container.textContent, /Language[^]*Match system/)
+    assert.match(m.container.textContent, /Language[^]*System default/)
   } finally { m.unmount() }
 })
