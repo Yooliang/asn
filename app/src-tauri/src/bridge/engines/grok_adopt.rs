@@ -30,11 +30,10 @@ pub fn proc_pid(entry_label: &str) -> Option<u32> {
     digits.parse::<u32>().ok().filter(|p| *p > 0)
 }
 
-pub(super) fn valid_session_id(s: &str) -> bool {
-    (8..=64).contains(&s.len()) && s.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
+pub(crate) fn valid_session_id(s: &str) -> bool {
+    (8..=64).contains(&s.len()) && !s.starts_with('-') && s.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
 }
 
-/// "2026-10-24T05:41:12.401307800Z" → Unix 毫秒；格式不對回 None
 pub fn parse_utc_ms(s: &str) -> Option<u64> {
     let (date, time) = s.trim().trim_end_matches('Z').split_once('T')?;
     let mut d = date.split('-').map(|x| x.parse::<i64>().ok());
@@ -93,7 +92,20 @@ pub fn resolve(active_json: &str, pid: u32, session_exists: &dyn Fn(&str) -> boo
     Ok(Found { session_id: sid.to_string(), cwd: cwd.to_string() })
 }
 
-/// 家目錄底下的 grok 資料夾
+pub fn live_pids(active_json: &str, session_id: &str) -> Vec<u32> {
+    let Ok(v) = serde_json::from_str::<Value>(active_json.trim_start_matches('\u{feff}')) else { return vec![] };
+    let list = v.as_array().or_else(|| v.get("sessions").and_then(Value::as_array)).cloned().unwrap_or_default();
+    list.iter()
+        .filter(|e| e.get("session_id").and_then(Value::as_str) == Some(session_id))
+        .filter_map(|e| e.get("pid").and_then(Value::as_u64).and_then(|p| u32::try_from(p).ok()))
+        .collect()
+}
+
+pub fn manual_command(found: &Found) -> String {
+    let argv = ["grok", "--resume", &found.session_id].map(String::from);
+    crate::launch::switch::manual_command_here(&crate::launch::local::strip_verbatim_prefix(&found.cwd), &argv, None)
+}
+
 pub fn grok_home_of(home: &Path) -> PathBuf {
     home.join(".grok")
 }
@@ -147,11 +159,6 @@ pub fn adopted_cfg(base: &WorkerCfg, name: &str, cwd: &str) -> WorkerCfg {
     c.permissions.rules.insert("write", Verdict::Allow);
     c.permissions.rules.insert("execute", Verdict::Allow);
     c
-}
-
-/// 接手後第一則提示（接在開場說明後面）
-pub fn adopt_prompt(name: &str) -> String {
-    format!("你是『{name}』：使用者原本在終端機裡用 grok 進行的這一段對話，現在由 ASN 收發室接手。前面的對話內容都還在，請照原本的脈絡繼續。之後的每一則訊息都是經收發室轉來的信，請先確認寄件人要什麼，再接著做。")
 }
 
 #[cfg(test)]

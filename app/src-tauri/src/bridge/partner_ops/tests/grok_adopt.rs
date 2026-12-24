@@ -1,5 +1,26 @@
 use super::*;
 
+type Ready = Box<dyn Fn() -> Result<(), String> + Send>;
+type Open = Box<dyn Fn() -> Result<(), String> + Send>;
+
+#[derive(Default)]
+pub(super) struct FakeTerm {
+    on_ready: Mutex<Option<Ready>>,
+    on_open: Mutex<Option<Open>>,
+    pub(super) opened: Mutex<Vec<(String, String, Vec<String>)>>,
+}
+
+impl FakeTerm {
+    pub(super) fn ready(&self) -> Result<(), String> {
+        self.on_ready.lock().unwrap().as_ref().map_or(Ok(()), |f| f())
+    }
+    pub(super) fn open(&self, cwd: &str, session_id: &str, titles: &[String]) -> Result<String, String> {
+        self.opened.lock().unwrap().push((cwd.into(), session_id.into(), titles.to_vec()));
+        self.on_open.lock().unwrap().as_ref().map_or(Ok(()), |f| f())?;
+        Ok(titles[0].clone())
+    }
+}
+
 const GROK_STARTED: u64 = 1_792_820_460_000;
 pub(super) const GROK_SID: &str = "01a16c6d-6842-71c0-a78d-911586798d88";
 
@@ -10,6 +31,15 @@ pub(super) fn grok_rig(r: &Rig, active: Value, with_dir: bool) {
         std::fs::create_dir_all(home.join("sessions").join("D%3A%5C專案").join(GROK_SID)).unwrap();
     }
     std::fs::write(home.join("active_sessions.json"), active.to_string()).unwrap();
+    let (registry, after, os) = (home.join("active_sessions.json"), active, r.env.os.clone());
+    *r.env.grok_term.on_open.lock().unwrap() = Some(Box::new(move || {
+        let mut rows = after.as_array().cloned().unwrap_or_default();
+        rows.push(json!({ "session_id": GROK_SID, "pid": 7200, "cwd": "", "opened_at": "" }));
+        std::fs::write(&registry, Value::from(rows).to_string()).unwrap();
+        os.table.lock().unwrap().push(p(7200, 100, "grok.exe"));
+        os.alive.lock().unwrap().insert(7200);
+        Ok(())
+    }));
     r.ops.set_grok_home(home);
     let os = r.os();
     os.table.lock().unwrap().extend([p(7000, 100, "pwsh.exe"), p(7001, 7000, "grok.exe"), p(7002, 7001, "node.exe"), p(7101, 7000, "grok.exe")]);
@@ -24,44 +54,92 @@ pub(super) fn adopt_run(r: &Rig, entry: &str) -> OpResult {
     r.run("handover", json!({ "name": entry }))
 }
 
-fn untouched(r: &Rig, a: &FakeAcp, why: &str) {
+fn untouched(r: &Rig, why: &str) {
     assert!(r.terminated().is_empty() && r.os().closed.lock().unwrap().is_empty(), "{why}：原本的程序不能動");
-    assert!(a.calls.lock().unwrap().is_empty(), "{why}：不能開工作者");
+    assert!(r.env.grok_term.opened.lock().unwrap().is_empty(), "{why}：不能開終端");
 }
 
 #[test]
-fn _6512_接手先關掉原本那個_grok_只結束它與子孫_再交給工作者入口() {
+fn _6519_接手先關掉原本那個_grok_只結束它與子孫_再到_asn_終端接回同一段對話() {
     for name in ["grok #7001（前景）", "grok #7001"] {
         let r = rig(Opt::default());
         grok_rig(&r, grok_active(&r), true);
-        let a = with_acp(&r, &["Grok"]);
         let os = r.env.os.clone();
-        *a.on_check.lock().unwrap() = Some(Box::new(move || {
+        *r.env.grok_term.on_ready.lock().unwrap() = Some(Box::new(move || {
             assert!(os.terminated.lock().unwrap().is_empty(), "先查完才關");
             Ok(())
         }));
         let res = adopt_run(&r, name);
         assert_eq!(res.status, "ok", "{name}：{}", res.detail);
         assert_eq!(r.terminated(), vec![7002, 7001], "{name}：外殼 7000 與另一個 grok 7101 不能動");
-        assert_eq!(*a.calls.lock().unwrap(), vec![format!("adopt {GROK_SID} {}", r.work.to_str().unwrap())]);
-        assert!(res.detail.contains("專屬工作者「grok-接手-專案」") && res.detail.contains("原本的 grok 已關閉（終端機留著）") && res.detail.contains("沒有終端畫面"), "{}", res.detail);
+        let work = r.work.to_str().unwrap().to_string();
+        let title = "grok-接手-工作-資料夾".to_string();
+        let opened = r.env.grok_term.opened.lock().unwrap().clone();
+        assert_eq!(opened, vec![(work, GROK_SID.to_string(), vec![title.clone(), format!("{title}-01a1")])], "帶著原對話編號與原資料夾");
+        assert!(res.detail.contains("原本的 grok 已關閉（終端機留著）") && res.detail.contains(&format!("ASN 終端「{title}」")), "{}", res.detail);
         assert!(!res.detail.contains(GROK_SID), "結果不顯示對話編號");
-        assert_eq!(res.result.unwrap(), json!({ "kind": "adopt", "name": "grok-接手-專案", "already": false, "closed": true, "old_pid": 7001, "kept_terminal": true }));
+        assert_eq!(res.result.unwrap(), json!({ "kind": "grok_term", "name": title, "old_pid": 7001 }));
         assert_eq!(*r.env.progress.lock().unwrap(), vec!["stage:closing", "stage:opening"]);
     }
 }
 
 #[test]
-fn _6512_工作者開不起來的條件先查_查不過就不關() {
-    for why in ["沒有可以接手的 Grok 工作者設定", "已經有同名的專屬工作者在用別的對話，沒辦法再開"] {
+fn _6519_終端開不了_或對話已有背景夥伴在用_關之前就擋() {
+    let r = rig(Opt::default());
+    grok_rig(&r, grok_active(&r), true);
+    *r.env.grok_term.on_ready.lock().unwrap() = Some(Box::new(|| Err("終端服務沒有在使用".into())));
+    let res = adopt_run(&r, "grok #7001（前景）");
+    assert!(res.status == "failed" && res.detail.contains("終端服務沒有在使用") && res.detail.contains("原本的 grok 沒有動"), "{}", res.detail);
+    untouched(&r, "終端開不了");
+    let r = rig(Opt::default());
+    grok_rig(&r, grok_active(&r), true);
+    let a = with_acp(&r, &["Grok"]);
+    *a.holds.lock().unwrap() = Some((GROK_SID.into(), "grok-接手-專案".into()));
+    let res = adopt_run(&r, "grok #7001（前景）");
+    assert!(res.status == "failed" && res.detail.contains("背景夥伴「grok-接手-專案」在用") && res.detail.contains("沒有動"), "{}", res.detail);
+    untouched(&r, "背景夥伴在用");
+}
+
+#[test]
+fn _6519_已經開在_asn_終端裡的不用接手() {
+    let r = rig(Opt::default());
+    grok_rig(&r, grok_active(&r), true);
+    r.os().table.lock().unwrap().iter_mut().filter(|x| x.pid == 7000).for_each(|x| x.name = "wezterm-mux-server.exe".into());
+    let res = adopt_run(&r, "grok #7001（前景）");
+    assert!(res.status == "failed" && res.detail.contains("已經開在 ASN 終端裡"), "{}", res.detail);
+    untouched(&r, "已在 ASN 終端");
+}
+
+#[test]
+fn _6519_新終端開不起來_說原本的已關閉並附手動接回的指令() {
+    let r = rig(Opt::default());
+    grok_rig(&r, grok_active(&r), true);
+    *r.env.grok_term.on_open.lock().unwrap() = Some(Box::new(|| Err("開不起來".into())));
+    let res = adopt_run(&r, "grok #7001（前景）");
+    assert_eq!(res.status, "failed");
+    assert!(res.detail.contains("原本的 grok 已關閉") && res.detail.contains("--resume") && res.detail.contains(GROK_SID) && res.detail.contains("開不起來"), "{}", res.detail);
+    assert_eq!(r.terminated(), vec![7002, 7001]);
+}
+
+#[test]
+fn _6519_終端開了但沒看到它接回那段對話_不當成功() {
+    for (what, live) in [("一直沒登記", None), ("登記的程序已經結束", Some(false)), ("登記的不是 grok", Some(true))] {
         let r = rig(Opt::default());
         grok_rig(&r, grok_active(&r), true);
-        let a = with_acp(&r, &["Grok"]);
-        *a.on_check.lock().unwrap() = Some(Box::new(move || Err(why.into())));
+        let (file, os) = (r.tmp.path().join("grokhome").join("active_sessions.json"), r.env.os.clone());
+        *r.env.grok_term.on_open.lock().unwrap() = Some(Box::new(move || {
+            if let Some(alive) = live {
+                std::fs::write(&file, json!([{ "session_id": GROK_SID, "pid": 7300, "cwd": "", "opened_at": "" }]).to_string()).unwrap();
+                os.table.lock().unwrap().push(p(7300, 100, if alive { "node.exe" } else { "grok.exe" }));
+                if alive {
+                    os.alive.lock().unwrap().insert(7300);
+                }
+            }
+            Ok(())
+        }));
         let res = adopt_run(&r, "grok #7001（前景）");
-        assert_eq!(res.status, "failed");
-        assert!(res.detail.contains(why) && res.detail.contains("原本的 grok 沒有動"), "{}", res.detail);
-        untouched(&r, &a, why);
+        assert_eq!(res.status, "unconfirmed", "{what}：{}", res.detail);
+        assert!(res.detail.contains("還沒看到 ASN 終端「grok-接手-工作-資料夾」接回那段對話") && res.detail.contains("--resume"), "{}", res.detail);
     }
 }
 
@@ -69,41 +147,37 @@ fn _6512_工作者開不起來的條件先查_查不過就不關() {
 fn _6512_關不掉就不接手() {
     let r = rig(Opt::default());
     grok_rig(&r, grok_active(&r), true);
-    let a = with_acp(&r, &["Grok"]);
     r.os().immortal.lock().unwrap().insert(7001);
     let res = adopt_run(&r, "grok #7001（前景）");
     assert_eq!(res.status, "failed");
     assert!(res.detail.contains("原本的 grok 沒能關掉，沒有接手"), "{}", res.detail);
-    assert!(a.calls.lock().unwrap().is_empty(), "舊的還活著：不開工作者");
+    assert!(r.env.grok_term.opened.lock().unwrap().is_empty(), "舊的還活著：不開終端");
 }
 
 #[test]
 fn _6512_查的途中程序編號換成別的程式_或查不到啟動時間_都不關() {
     let r = rig(Opt::default());
     grok_rig(&r, grok_active(&r), true);
-    let a = with_acp(&r, &["Grok"]);
     let os = r.env.os.clone();
-    *a.on_check.lock().unwrap() = Some(Box::new(move || {
+    *r.env.grok_term.on_ready.lock().unwrap() = Some(Box::new(move || {
         os.started.lock().unwrap().insert(7001, GROK_STARTED + 5_000);
         Ok(())
     }));
     let res = adopt_run(&r, "grok #7001（前景）");
     assert!(res.status == "failed" && res.detail.contains("剛剛已經結束了"), "{}", res.detail);
-    untouched(&r, &a, "換人");
+    untouched(&r, "換人");
     let r = rig(Opt::default());
     grok_rig(&r, grok_active(&r), true);
-    let a = with_acp(&r, &["Grok"]);
     r.os().started.lock().unwrap().remove(&7001);
     let res = adopt_run(&r, "grok #7001（前景）");
     assert!(res.status == "failed" && res.detail.contains("不允許結束"), "{}", res.detail);
-    untouched(&r, &a, "查不到啟動時間");
+    untouched(&r, "查不到啟動時間");
 }
 
 #[test]
 fn _6512_是_asn_自己的祖先就不關() {
     let r = rig(Opt::default());
     grok_rig(&r, grok_active(&r), true);
-    let a = with_acp(&r, &["Grok"]);
     let own = r.os().own;
     let mut table = r.os().table.lock().unwrap();
     table.retain(|x| x.pid != own);
@@ -111,7 +185,7 @@ fn _6512_是_asn_自己的祖先就不關() {
     drop(table);
     let res = adopt_run(&r, "grok #7001（前景）");
     assert!(res.status == "failed" && res.detail.contains("不允許結束"), "{}", res.detail);
-    untouched(&r, &a, "ASN 的祖先");
+    untouched(&r, "ASN 的祖先");
 }
 
 #[test]
@@ -128,7 +202,6 @@ fn _6515_背景跑的_grok_不能接手_包括_asn_自己的工作者() {
     ] {
         let r = rig(Opt::default());
         grok_rig(&r, grok_active(&r), true);
-        let a = with_acp(&r, &["Grok"]);
         r.os().cmd.lock().unwrap().insert(7001, cmd.into());
         if let Some(t) = tty {
             r.os().on_tty.lock().unwrap().insert(7001, t);
@@ -137,61 +210,45 @@ fn _6515_背景跑的_grok_不能接手_包括_asn_自己的工作者() {
         assert_eq!(res.status == "failed", blocked, "{cmd} {tty:?}：{}", res.detail);
         if blocked {
             assert!(res.detail.contains("在背景跑的") && res.detail.contains("沒有動"), "{}", res.detail);
-            untouched(&r, &a, cmd);
+            untouched(&r, cmd);
         }
     }
 }
 
 #[test]
 fn 接手_做不到就不接手_回中文原因_工作者入口完全沒被呼叫() {
-    let none = |r: &Rig, a: &Arc<FakeAcp>, entry: &str, want: &str| {
+    let none = |r: &Rig, entry: &str, want: &str| {
         let res = adopt_run(r, entry);
         assert_eq!(res.status, "failed", "{entry}");
         assert!(res.detail.contains(want), "{entry}：{}", res.detail);
-        assert!(a.calls.lock().unwrap().is_empty() && r.terminated().is_empty(), "{entry}");
+        untouched(r, entry);
     };
     let r = rig(Opt::default());
     grok_rig(&r, json!([{ "session_id": GROK_SID, "pid": 1, "cwd": "D:\\x", "opened_at": "" }]), true);
-    let a = with_acp(&r, &["Grok"]);
-    none(&r, &a, "grok #7001（前景）", "找不到這個 grok 正在用的對話");
+    none(&r, "grok #7001（前景）", "找不到這個 grok 正在用的對話");
     let r = rig(Opt::default());
     grok_rig(&r, json!([{ "session_id": GROK_SID, "pid": 7001, "cwd": "D:\\x", "opened_at": "" }, { "session_id": "01a16c71-c809-7650-898d-fde24188667f", "pid": 7001, "cwd": "D:\\x", "opened_at": "" }]), true);
-    let a = with_acp(&r, &["Grok"]);
-    none(&r, &a, "grok #7001（前景）", "同時對得上 2 段");
+    none(&r, "grok #7001（前景）", "同時對得上 2 段");
     let r = rig(Opt::default());
     grok_rig(&r, grok_active(&r), false);
-    let a = with_acp(&r, &["Grok"]);
-    none(&r, &a, "grok #7001（前景）", "找不到這段對話的紀錄資料夾");
+    none(&r, "grok #7001（前景）", "找不到這段對話的紀錄資料夾");
     let r = rig(Opt::default());
     grok_rig(&r, grok_active(&r), true);
-    let a = with_acp(&r, &["Grok"]);
-    none(&r, &a, "grok #231（前景）", "已經不在執行");
+    none(&r, "grok #231（前景）", "已經不在執行");
     let r = rig(Opt::default());
     grok_rig(&r, grok_active(&r), true);
     *r.ops.grok_home.lock().unwrap() = None;
-    let a = with_acp(&r, &["Grok"]);
-    none(&r, &a, "grok #7001（前景）", "找不到 grok 的資料夾位置");
-    let r = rig(Opt::default());
-    grok_rig(&r, grok_active(&r), true);
-    assert!(adopt_run(&r, "grok #7001（前景）").detail.contains("沒有載入內建通道功能"));
+    none(&r, "grok #7001（前景）", "找不到 grok 的資料夾位置");
     let r = rig(Opt { allow_first: 0, ..Opt::default() });
     grok_rig(&r, grok_active(&r), true);
-    let a = with_acp(&r, &["Grok"]);
-    none(&r, &a, "grok #7001（前景）", CONSENT_OFF);
+    none(&r, "grok #7001（前景）", CONSENT_OFF);
 }
 
 #[test]
-fn 接手_工作者載入失敗的原因原樣回報_一般名字的換班接手不受影響() {
+fn 名字不是_grok_程序條目的換班接手不受影響() {
     let r = rig(Opt::default());
     grok_rig(&r, grok_active(&r), true);
-    let a = with_acp(&r, &["Grok"]);
-    *a.fail_with.lock().unwrap() = Some("專屬工作者沒能載入那段對話，已撤掉：載入那段對話失敗：session not found".into());
-    let res = adopt_run(&r, "grok #7001（前景）");
-    assert_eq!(res.status, "failed");
-    assert!(res.detail.contains("原本的 grok 已關閉") && res.detail.contains("沒能載入那段對話") && res.detail.contains("輸入 /resume 就能選回來"), "{}", res.detail);
-    assert_eq!(r.terminated(), vec![7002, 7001]);
     let res = adopt_run(&r, "pi #7001（前景）");
-    assert_eq!(res.status, "failed");
-    assert!(!res.detail.contains("grok"), "{}", res.detail);
-    assert_eq!(a.calls.lock().unwrap().len(), 1);
+    assert!(res.status == "failed" && !res.detail.contains("grok"), "{}", res.detail);
+    untouched(&r, "別的名字");
 }

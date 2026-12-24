@@ -571,6 +571,7 @@ mod facade;
 mod helpers;
 mod early_exit;
 mod setup;
+mod grok_resume;
 mod open;
 mod read;
 mod port_impl;
@@ -608,6 +609,8 @@ pub use self::facade::{HELD_ANSWER_REFUSED, HELD_LOCAL_REFUSED, SWITCH_ANSWER_RE
 #[allow(unused_imports)]
 #[cfg(feature = "gui")]
 pub use self::facade::{TermAdoptReq, TermAdoptUnlockReq, TermAnswerReq, TermReadReq, TermRenameReq, TermSendReq, TermStarted, TermStatusReq, TermStopReq, adopt_candidates_live, adopt_live, start_remote};
+#[cfg(feature = "gui")]
+pub(crate) use self::facade::{grok_ready, resume_grok};
 #[allow(unused_imports)]
 #[cfg(term_host)]
 pub use self::facade::{set_global};

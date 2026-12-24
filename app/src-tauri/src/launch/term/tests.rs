@@ -101,7 +101,7 @@ pub(super) struct FakeRunner {
     pub(super) inner: Rc<FakeInner>,
 }
 impl FakeRunner {
-    fn args(&self) -> Vec<Vec<String>> {
+    pub(super) fn args(&self) -> Vec<Vec<String>> {
         self.inner.calls.borrow().iter().map(|(a, _)| a.clone()).collect()
     }
     fn killed(&self) -> Vec<u32> {
@@ -308,7 +308,7 @@ fn assert_cli_uses_socket(r: &FakeRunner) {
     }
 }
 
-fn started_args(r: &FakeRunner) -> Vec<Vec<String>> {
+pub(super) fn started_args(r: &FakeRunner) -> Vec<Vec<String>> {
     r.args().into_iter().filter(|a| a.first().map(|s| s == "start").unwrap_or(false)).collect()
 }
 

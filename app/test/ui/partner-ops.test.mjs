@@ -56,6 +56,15 @@ test('接手：送出前一定要勾「我已了解」（二次確認），沒�
   assert.ok(!('partner_id' in buildOpRequest(f, 'handover', { ack: true })))
 })
 
+test('#6519 接手 Grok 完成：說在哪個 ASN 終端接回、原本的已關閉；失敗帶手動接回的指令', () => {
+  const done = opProgressView({ status: 'ok', result: { kind: 'grok_term', name: 'grok-接手-專案', old_pid: 65324 } }, { op: 'handover' })
+  assert.equal(done.text, '已接手，在 ASN 終端「grok-接手-專案」接回同一段對話，原本的 grok 已關閉')
+  assert.equal(done.done, true)
+  const cmd = "cd '/home/a/專案' && 'grok' '--resume' '01a16c6d-6842-71c0-a78d-911586798d88'"
+  const failed = opProgressView({ status: 'failed', detail: `原本的 grok 已關閉，新的沒開起來。對話還在，可以手動接回：${cmd}（終端服務沒有回應）` }, { op: 'handover' })
+  assert.ok(failed.text.includes(cmd), failed.text)
+})
+
 test('#6512 接手完成：一行字說專屬工作者載入了同一段對話、原本的已關閉；不出現交接檔與「新視窗」', () => {
   const v = opProgressView({ status: 'ok', result: { kind: 'adopt', name: 'grok-接手-專案', already: false, closed: true } }, { op: 'handover' })
   assert.equal(v.phase, 'done')

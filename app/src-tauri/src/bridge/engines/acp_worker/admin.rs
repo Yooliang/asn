@@ -49,14 +49,6 @@ pub fn rename_prompt(before: &DisplayName, after: &DisplayName) -> String {
     format!("使用者把你的名字改成了『{after}』（原本叫『{before}』）。之後請用新名字自稱；前面的對話與手上的工作照舊接著做。")
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub enum LoadState {
-    Loading,
-    Ready,
-    Failed(String),
-}
-
-/// 詳情用的快照
 #[derive(Debug, Clone)]
 pub struct WorkerSnapshot {
     pub name: String,
@@ -101,27 +93,6 @@ impl Worker {
         }
     }
 
-    /// 接手：這個工作者要載入的是別人（使用者在終端機開的 grok）的對話。第一則提示附接手說明；對話編號已由呼叫端存好
-    pub fn mark_adopted(&self) {
-        let mut s = self.st.lock().unwrap();
-        s.need_preamble = true;
-        s.handover = Some(crate::bridge::engines::grok_adopt::adopt_prompt(&self.i.cfg.name));
-    }
-
-    /// 接手載入的進度：Ready＝驅動在跑且已載入指定的對話；Failed＝啟動失敗（附原因）；否則還在載入
-    pub fn load_state(&self, session_id: &str) -> LoadState {
-        let s = self.st.lock().unwrap();
-        if let Some(d) = s.driver.as_ref().filter(|d| d.alive() && d.session_id() == session_id) {
-            let _ = d;
-            return LoadState::Ready;
-        }
-        if !s.start_error.is_empty() && !s.starting {
-            return LoadState::Failed(s.start_error.clone());
-        }
-        LoadState::Loading
-    }
-
-    /// 動手前的共同檢查：正在處理信件、正在啟動或正在關閉時不動（回原因）
     fn admin_busy(s: &super::St) -> Result<(), String> {
         if s.stopping {
             return Err("這個工作者正在關閉".into());

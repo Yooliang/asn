@@ -177,7 +177,12 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn launch_pi_session(&self, config: &LaunchConfig, name: &str, cwd: &str, session_file: &str) -> Result<u32, String> {
         crate::launch::local::start_pi_session(config, name, cwd, session_file)
     }
-    /// 終端對照表裡記著這個對話編號的夥伴視窗列（同編號兩列以上＝空）。喚醒被擋時用它分辨「是不是 ASN 開的、卡住的接回」。預設沒有
+    fn grok_term_ready(&self, _config: &LaunchConfig) -> Result<(), String> {
+        Err(NO_GROK_TERM.into())
+    }
+    fn resume_grok(&self, _config: &LaunchConfig, _cwd: &str, _session_id: &str, _titles: &[String]) -> Result<String, String> {
+        Err(NO_GROK_TERM.into())
+    }
     fn session_partners(&self, _session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> {
         Vec::new()
     }
@@ -189,6 +194,10 @@ pub(crate) trait OpsEnv: Send + Sync {
     /// 夥伴改名成功後，把終端對照表裡的名字（分頁標題）一起改掉（#2471）。沒有終端列就是空動作。預設什麼都不做
     fn relabel_terminal(&self, _old: &str, _new: &str) {}
 }
+
+const NO_GROK_TERM: &str = "這台電腦的 ASN 沒有終端畫面，不能接手 Grok";
+#[cfg(feature = "gui")]
+const TERM_NOT_READY: &str = "終端服務還沒準備好，請稍後再試";
 
 pub(crate) struct SystemOpsEnv {
     pub data_dir: PathBuf,
@@ -259,6 +268,14 @@ impl OpsEnv for SystemOpsEnv {
     fn launch_config(&self) -> Result<LaunchConfig, String> {
         use super::launcher::LaunchEnv;
         super::launcher::SystemEnv::new(self.data_dir.clone()).config(true)
+    }
+    #[cfg(feature = "gui")]
+    fn grok_term_ready(&self, config: &LaunchConfig) -> Result<(), String> {
+        crate::launch::term::grok_ready(&*crate::launch::term::global().ok_or(TERM_NOT_READY)?, config)
+    }
+    #[cfg(feature = "gui")]
+    fn resume_grok(&self, config: &LaunchConfig, cwd: &str, session_id: &str, titles: &[String]) -> Result<String, String> {
+        crate::launch::term::resume_grok(&*crate::launch::term::global().ok_or(TERM_NOT_READY)?, cwd, session_id, titles, config)
     }
     fn session_partners(&self, session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> {
         #[cfg(desktop)]

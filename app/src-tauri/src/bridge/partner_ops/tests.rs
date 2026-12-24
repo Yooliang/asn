@@ -113,30 +113,22 @@ struct FakeEnv {
     terminated_at_tell: Mutex<Option<usize>>,
     told_path: Arc<Mutex<Option<String>>>,
     progress: Mutex<Vec<String>>,
-    /// 模擬前任收到信就把交接寫好
     write_on_tell: AtomicBool,
     tell_fails: AtomicBool,
-    /// pi 視窗的家目錄（登記檔與控制檔）；pi_reply＝假擴充每次被等待時要回的結果（None＝不回，模擬 pi 忙碌）
     pi_home: PathBuf,
     pi_reply: Mutex<Option<Value>>,
-    /// 接手開的 pi：(名字, 資料夾, 對話檔)；pi_launch_fail＝開不起來；pi_launch_registers＝開了之後擴充有沒有登記上名單
     pi_launched: Mutex<Vec<(String, String, String)>>,
+    grok_term: grok_adopt::FakeTerm,
     pi_launch_fail: AtomicBool,
     pi_launch_registers: AtomicBool,
-    /// 「正在開」登記（測試自己一份，不碰全程序共用的）
     opening: Mutex<crate::launch::opening::Opening>,
-    /// 終端對照表裡記著對話編號的夥伴視窗列（喚醒提示用）
     partners: Mutex<Vec<crate::launch::stuck_resume::PartnerRef>>,
-    /// 讀畫面對各位夥伴（照代號）判斷的畫面代號（逾時訊息用）
     screens: Mutex<Vec<(PartnerId, &'static str)>>,
-    /// 等交接的上限與輪詢間隔（毫秒，假時鐘）；預設 50／1
     wait_ms: std::sync::atomic::AtomicU64,
     poll_ms: std::sync::atomic::AtomicU64,
-    /// 通知擁有者的紀錄：(視窗名, 子代理件數, 已等分鐘, 送出時的假時鐘毫秒)；notice_result＝後台的回覆（None＝成功）
     notices: Mutex<Vec<(String, Option<usize>, u64, u64)>>,
     notice_result: Mutex<Option<Result<String, String>>>,
-    /// 夥伴改名後要求同步終端對照表的紀錄 (舊名, 新名)（#2471）
-    relabeled: Mutex<Vec<(String, String)>>, remote_control: AtomicBool, blocked: Mutex<Option<String>>, blocked_after: AtomicUsize, auto_off: AtomicBool,   // #2863 3c：開不了新視窗的原因（None＝開得成）；前 N 次問還回「開得成」（模擬中途才壞掉）
+    relabeled: Mutex<Vec<(String, String)>>, remote_control: AtomicBool, blocked: Mutex<Option<String>>, blocked_after: AtomicUsize, auto_off: AtomicBool,
 }
 
 impl OpsEnv for FakeEnv {
@@ -246,7 +238,13 @@ impl OpsEnv for FakeEnv {
             std::fs::write(d.join("newsid.json"), v.to_string()).unwrap();
             self.os.alive.lock().unwrap().insert(4900);
         }
-        self.launch_err.lock().unwrap().clone().map_or(Ok(4900), |(m, parked)| { self.parked.store(parked, Ordering::SeqCst); Err(m) })   // 逾時暫時接不回（#2846）：同 launch_err 的用法
+        self.launch_err.lock().unwrap().clone().map_or(Ok(4900), |(m, parked)| { self.parked.store(parked, Ordering::SeqCst); Err(m) })
+    }
+    fn grok_term_ready(&self, _config: &LaunchConfig) -> Result<(), String> {
+        self.grok_term.ready()
+    }
+    fn resume_grok(&self, _config: &LaunchConfig, cwd: &str, session_id: &str, titles: &[String]) -> Result<String, String> {
+        self.grok_term.open(cwd, session_id, titles)
     }
     fn pi_sleep(&self, _ms: u64) {
         let Some(reply) = self.pi_reply.lock().unwrap().clone() else { return };
@@ -487,6 +485,7 @@ fn rig(o: Opt) -> Rig {
         pi_home: tmp.path().join("pihome"),
         pi_reply: Mutex::new(None),
         pi_launched: Mutex::new(vec![]),
+        grok_term: Default::default(),
         pi_launch_fail: AtomicBool::new(false),
         pi_launch_registers: AtomicBool::new(true),
         opening: Mutex::new(Default::default()),
@@ -2303,7 +2302,7 @@ struct FakeAcp {
     names: Vec<String>,
     calls: Mutex<Vec<String>>,
     fail_with: Mutex<Option<String>>,
-    on_check: Mutex<Option<Box<dyn Fn() -> Result<(), String> + Send>>>,
+    holds: Mutex<Option<(String, String)>>,
 }
 
 fn worker_id_of(shown: &str) -> String {
@@ -2371,20 +2370,13 @@ impl AcpAdmin for FakeAcp {
         self.calls.lock().unwrap().push(format!("handover {} [{note}]", self.shown(key)));
         Ok(json!({ "kind": "acp", "pid": 4321, "handoff_done": false }))
     }
-    fn adopt_check(&self, _session_id: &str, _cwd: &str) -> Result<(), String> {
-        self.on_check.lock().unwrap().as_ref().map_or(Ok(()), |f| f())
-    }
-    fn adopt(&self, session_id: &str, cwd: &str) -> Result<Value, String> {
-        self.calls.lock().unwrap().push(format!("adopt {session_id} {cwd}"));
-        match self.fail_with.lock().unwrap().clone() {
-            Some(e) => Err(e),
-            None => Ok(json!({ "kind": "adopt", "name": "grok-接手-專案", "already": false })),
-        }
+    fn session_holder(&self, session_id: &str) -> Option<String> {
+        self.holds.lock().unwrap().clone().filter(|h| h.0 == session_id).map(|h| h.1)
     }
 }
 
 fn with_acp(r: &Rig, names: &[&str]) -> Arc<FakeAcp> {
-    let a = Arc::new(FakeAcp { names: names.iter().map(|s| s.to_string()).collect(), calls: Mutex::new(vec![]), fail_with: Mutex::new(None), on_check: Mutex::new(None) });
+    let a = Arc::new(FakeAcp { names: names.iter().map(|s| s.to_string()).collect(), calls: Mutex::new(vec![]), fail_with: Mutex::new(None), holds: Mutex::new(None) });
     r.ops.set_acp(a.clone());
     a
 }

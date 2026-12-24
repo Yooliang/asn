@@ -15,7 +15,9 @@ impl PartnerOps {
         if super::procscan::runs_in_background(&me.name, &args) || os.stdin_on_terminal(pid) == Some(false) {
             return failed("這個 grok 是在背景跑的，沒有人在終端機操作它，不能接手；原本的 grok 沒有動");
         }
-        let Some(acp) = self.acp_admin() else { return failed("這台電腦的 ASN 沒有載入內建通道功能，無法接手") };
+        if switch::opened_by_asn(os, &table, pid) || in_mux_server(&table, pid) {
+            return failed("這個 grok 已經開在 ASN 終端裡了，不用接手");
+        }
         let Some(home) = self.grok_home.lock().unwrap().clone() else { return failed("找不到 grok 的資料夾位置，無法接手") };
         let active = match ga::read_active(&home) {
             Ok(t) => t,
@@ -33,14 +35,16 @@ impl PartnerOps {
         if let Err(why) = crate::launch::config::allowed_cwd(&cfg, &found.cwd) {
             return failed(format!("{why}，所以沒有接手；{}", self.env.allow_folder_hint()));
         }
-        if let Err(why) = acp.adopt_check(&found.session_id, &found.cwd) {
-            return failed(format!("{why}，所以沒有接手；原本的 grok 沒有動"));
+        if let Some(name) = self.acp_admin().and_then(|a| a.session_holder(&found.session_id)) {
+            return failed(format!("這段對話已經有背景夥伴「{name}」在用，要先關閉它才能接手；原本的 grok 沒有動"));
+        }
+        if let Err(why) = self.env.grok_term_ready(&cfg) {
+            return failed(format!("{why}；原本的 grok 沒有動"));
         }
         if (self.protect)(&op.name, pid) || started.is_none() {
             return failed("守門：這個程序不允許結束，所以沒有接手");
         }
-        let host = switch::asn_host_of(os, &table, pid);
-        let allowed = switch::kill_set_with(&table, pid, host, os.own_pid(), &|p| os.started_ms(p));
+        let allowed = switch::kill_set_with(&table, pid, None, os.own_pid(), &|p| os.started_ms(p));
         if !allowed.contains(&pid) {
             return failed("守門：這個程序不允許結束，所以沒有接手");
         }
@@ -48,22 +52,26 @@ impl PartnerOps {
             return failed("這個 grok 剛剛已經結束了，所以沒有接手");
         }
         self.stage(op, "closing");
-        if let Err(e) = switch::close_session(os, &self.env.timing(), pid, &allowed, host, host.is_some()) {
+        if let Err(e) = switch::close_session(os, &self.env.timing(), pid, &allowed, None, false) {
             return failed(format!("原本的 grok 沒能關掉，沒有接手：{e}"));
         }
         self.stage(op, "opening");
-        match acp.adopt(&found.session_id, &found.cwd) {
-            Ok(r) => {
-                let name = r.get("name").and_then(Value::as_str).unwrap_or("").to_string();
-                let already = r.get("already").and_then(Value::as_bool) == Some(true);
-                let who = if already { "這段對話原本就有專屬工作者" } else { "已接手：開了專屬工作者" };
-                let detail = format!("{who}「{name}」，原本的 grok 已關閉{}。它沒有終端畫面，寄信給它就會接著同一段對話", if host.is_none() { "（終端機留著）" } else { "" });
-                ok(detail, Some(json!({ "kind": "adopt", "name": name, "already": already, "closed": true, "old_pid": pid, "kept_terminal": host.is_none() })))
-            }
-            Err(e) => {
-                self.log.line(&format!("adopt grok: pid={pid} closed but the worker did not load the session: {}", clean(&e, 200)));
-                failed(format!("原本的 grok 已關閉，但這次沒接上，對話還在：到原本的資料夾開 grok，輸入 /resume 就能選回來（{e}）"))
-            }
+        let manual = ga::manual_command(&found);
+        let titles = [ga::worker_name(&found.cwd, ""), ga::worker_name(&found.cwd, &found.session_id)];
+        let name = match self.env.resume_grok(&cfg, &found.cwd, &found.session_id, &titles) {
+            Ok(n) => n,
+            Err(e) => return failed(format!("原本的 grok 已關閉，新的沒開起來。對話還在，可以手動接回：{manual}（{e}）")),
+        };
+        let back = |live: u32| live != pid && os.alive(live) && os.processes().iter().any(|p| p.pid == live && switch::exe_stem(&p.name) == "grok");
+        let seen = switch::wait_until(os, self.env.timing().appear_wait_ms, self.env.timing().poll_ms, || {
+            ga::read_active(&home).is_ok_and(|t| ga::live_pids(&t, &found.session_id).into_iter().any(back))
+        });
+        if !seen {
+            return unconfirmed(format!("原本的 grok 已關閉，但還沒看到 ASN 終端「{name}」接回那段對話。沒接上可以手動接回：{manual}"));
         }
+        ok(
+            format!("已接手：原本的 grok 已關閉（終端機留著），同一段對話接在 ASN 終端「{name}」裡"),
+            Some(json!({ "kind": "grok_term", "name": name, "old_pid": pid })),
+        )
     }
 }

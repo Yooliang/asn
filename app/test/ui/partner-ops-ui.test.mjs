@@ -87,7 +87,7 @@ test('對話框文字：換班接手說明流程、全部純中文、不出現�
   }
 })
 
-test('#6512 接手的對話框：講明會先關掉原本的 grok、看不到忙不忙會中斷、接手後沒有終端畫面，並要求勾選確認；一般換班接手沒有這些', () => {
+test('#6512 接手的對話框：講明會先關掉原本的 grok、看不到忙不忙會中斷、改到 ASN 終端接回、收不到信，並要求勾選確認；一般換班接手沒有這些', () => {
   const t = opDialogText('handover', 'grok #65324（前景）', '家用機', 'adopt')
   assert.equal(t.title, '接手')
   assert.equal(t.ok, '接手')
@@ -95,7 +95,8 @@ test('#6512 接手的對話框：講明會先關掉原本的 grok、看不到忙
   assert.match(all, /會先關掉原本的 grok（終端機留著）/)
   assert.match(all, /看不到它忙不忙/)
   assert.match(all, /這一輪會直接中斷/)
-  assert.match(all, /沒有終端畫面，寄信給它/)
+  assert.match(all, /到 ASN 終端重開 grok、接回同一段對話/)
+  assert.match(all, /收不到別人寄的信/)
   assert.doesNotMatch(all, /不會替你關|請先關掉/)
   assert.equal(t.danger, true)
   assert.ok(t.ack && t.ack.length > 5)

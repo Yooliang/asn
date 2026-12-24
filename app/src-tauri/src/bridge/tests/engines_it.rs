@@ -1788,11 +1788,10 @@ async fn acp_移除_名冊裡的工作者_結束程序_刪名冊與記下的模�
     std::fs::write(state.path().join("sess-grok1.json"), r#"{"turns":2}"#).unwrap();
     let st = state.path().display().to_string();
     let mut h = eh(Some(json!([grok_base()])), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1"), ("FAKE_ACP_MODELS", "grok-4.7,grok-4.6")], "acp", &[]).await;
-    let admin = ByShown(h.set.acp_admin().unwrap());
     let cwd = h.work.path().join("專案");
     std::fs::create_dir_all(&cwd).unwrap();
     std::fs::write(cwd.join("筆記.md"), "留著").unwrap();
-    let name = adopt_blocking(&admin, "sess-grok1", &cwd.display().to_string()).await.unwrap()["name"].as_str().unwrap().to_string();
+    let (admin, name) = seed_adopted(&mut h, "sess-grok1", &cwd.display().to_string()).await;
     let pid = wait_pid(&admin, &name, |_| true).await;
     set_model_blocking(&admin, &name, "grok-4.6").await.unwrap();
     let key = adopted_key(&h);
@@ -1813,12 +1812,8 @@ async fn acp_移除_名冊裡的工作者_結束程序_刪名冊與記下的模�
     assert!(recorded_models(&h)["models"].get(&key).is_none(), "記下的模型刪掉了");
     assert_eq!(std::fs::read_to_string(cwd.join("筆記.md")).unwrap(), "留著", "工作資料夾的檔案留著");
     assert!(h.set.windows().iter().any(|w| w.name == "Grok"), "其他工作者不動");
-    // 同名的新夥伴（再接手一次同一個資料夾）用預設模型，不繼承舊的
-    let again = adopt_blocking(&admin, "sess-grok1", &cwd.display().to_string()).await.unwrap();
-    assert_eq!(again["name"].as_str(), Some(name.as_str()));
-    wait_pid(&admin, &name, |_| true).await;
+    let (admin, name) = seed_adopted(&mut h, "sess-grok1", &cwd.display().to_string()).await;
     assert_eq!(admin.info(&name).unwrap()["model"], json!("grok-4.7"), "沒有繼承移除前記下的模型");
-    // 重開 ASN 後，被移除的不會回來（只回來重新接手的那一個）
     remove_blocking(&admin, &name).await.unwrap();
     h.restart().await;
     let admin = ByShown(h.set.acp_admin().unwrap());
@@ -1831,10 +1826,9 @@ async fn acp_移除_處理信件中拒絕_什麼都不動() {
     std::fs::write(state.path().join("sess-grok1.json"), r#"{"turns":2}"#).unwrap();
     let st = state.path().display().to_string();
     let mut h = eh(Some(json!([grok_base()])), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1")], "acp", &[]).await;
-    let admin = ByShown(h.set.acp_admin().unwrap());
     let cwd = h.work.path().join("專案");
     std::fs::create_dir_all(&cwd).unwrap();
-    let name = adopt_blocking(&admin, "sess-grok1", &cwd.display().to_string()).await.unwrap()["name"].as_str().unwrap().to_string();
+    let (admin, name) = seed_adopted(&mut h, "sess-grok1", &cwd.display().to_string()).await;
     wait_pid(&admin, &name, |_| true).await;
     h.set.refresh_all().await;
     h.core.refresh_roster(now()).await;
@@ -1850,31 +1844,33 @@ async fn acp_移除_處理信件中拒絕_什麼都不動() {
     assert_eq!(engines::acp_admin::read_adopted(&h.work.path().join("acp-adopted.json")).len(), 1, "名冊沒動");
 }
 
-// ================================================================================================
-// 接手使用者自己在終端機開的 grok：專屬工作者用 session/load 載入同一段對話（假的 ACP 程式，不啟動真的 grok）
-// ================================================================================================
+
+async fn seed_adopted(h: &mut EH, session: &str, cwd: &str) -> (ByShown, String) {
+    let shown = engines::grok_adopt::worker_name(cwd, "");
+    let row = json!({ "name": shown, "session_id": session, "cwd": cwd, "worker_id": "0123456789abcdef0123" });
+    std::fs::write(h.work.path().join("acp-adopted.json"), json!({ "version": 1, "adopted": [row] }).to_string()).unwrap();
+    h.restart().await;
+    let admin = ByShown(h.set.acp_admin().unwrap());
+    wait_pid(&admin, &shown, |_| true).await;
+    (admin, shown)
+}
 
 fn grok_base() -> Value {
     worker("Grok", "acp", json!({ "roster_engine": "grok", "permissions": { "write": "allow", "execute": "deny" } }))
 }
 
-async fn adopt_blocking(admin: &ByShown, sid: &str, cwd: &str) -> Result<Value, String> {
-    let (a, sid, cwd) = (admin.clone(), sid.to_string(), cwd.to_string());
-    tokio::task::spawn_blocking(move || a.adopt(&sid, &cwd)).await.unwrap()
-}
-
 #[tokio::test]
-async fn acp_接手_專屬工作者載入既有對話_信接在同一段後面_名單有名字_重啟後建回來() {
+async fn acp_以前接手的專屬工作者_載入既有對話_信接在同一段後面_名單有名字_重啟後建回來() {
     let state = tempfile::tempdir().unwrap();
     std::fs::write(state.path().join("sess-grok1.json"), r#"{"turns":2}"#).unwrap();
     let st = state.path().display().to_string();
     let mut h = eh(Some(json!([grok_base()])), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1")], "acp", &[]).await;
-    let admin = ByShown(h.set.acp_admin().expect("有載入 ACP 引擎"));
     let cwd = h.work.path().join("專案");
     std::fs::create_dir_all(&cwd).unwrap();
-    let r = adopt_blocking(&admin, "sess-grok1", &cwd.display().to_string()).await.unwrap();
-    assert_eq!((r["kind"].as_str(), r["name"].as_str(), r["already"].clone()), (Some("adopt"), Some("grok-接手-專案"), json!(false)));
-    // 名單：新工作者以名字出現，引擎標 grok；既有的 Grok 工作者不動
+    let (admin, shown) = seed_adopted(&mut h, "sess-grok1", &cwd.display().to_string()).await;
+    assert_eq!(shown, "grok-接手-專案");
+    assert_eq!(admin.session_holder("sess-grok1"), Some(shown), "接手別的終端的 Grok 前，靠它知道這段對話已經有背景夥伴在用");
+    assert_eq!(admin.session_holder("sess-none"), None);
     h.set.refresh_all().await;
     h.core.refresh_roster(now()).await;
     let agents = h.last_roster()["agents"].as_array().unwrap().clone();
@@ -1887,10 +1883,6 @@ async fn acp_接手_專屬工作者載入既有對話_信接在同一段後面_�
     assert_eq!(h.fr.sent()[0]["from_agent"].as_str(), Some("grok-接手-專案"), "回覆照一般工作者寄回");
     assert_eq!(ledger_row(&h, &adopted_key(&h))["session_id"], "sess-grok1", "帳本記著那一段對話");
     assert!(std::fs::read_to_string(h.work.path().join("acp-adopted.json")).unwrap().contains("grok-接手-專案"));
-    // 再接手同一段：不重複開
-    let again = adopt_blocking(&admin, "sess-grok1", &cwd.display().to_string()).await.unwrap();
-    assert_eq!(again["already"], json!(true));
-    // 橋重啟：專屬工作者自己建回來，繼續同一段（第 4 輪、不再附說明）
     h.restart().await;
     h.put_pull(to_agent(2, "grok-接手-專案", "再來")).await;
     h.wait("回覆2", |h| h.fr.sent().len() == 2).await;
@@ -2002,20 +1994,18 @@ async fn _2479_c2_手寫工作者換新對話_名單帶同一個固定編號_代
     h.set.stop();
 }
 
-/// #2479：固定編號鍵在接手時產生（不沿用底設定的），改名與重啟沿用，帳本記同一個；移除後再接手是新值
 #[tokio::test]
-async fn _2479_c2_接手給新的固定編號_改名與重啟沿用_移除後再接手是新值() {
+async fn _2479_c2_接手的工作者用名冊記的固定編號_改名與重啟沿用() {
     let state = tempfile::tempdir().unwrap();
     std::fs::write(state.path().join("sess-grok1.json"), r#"{"turns":2}"#).unwrap();
     let st = state.path().display().to_string();
     let mut base = grok_base();
     base["worker_id"] = json!("base-key");
     let mut h = eh(Some(json!([base])), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1")], "acp", &[]).await;
-    let admin = ByShown(h.set.acp_admin().unwrap());
     let cwd = h.work.path().join("專案");
     std::fs::create_dir_all(&cwd).unwrap();
     let cwd = cwd.display().to_string();
-    let name = adopt_blocking(&admin, "sess-grok1", &cwd).await.unwrap()["name"].as_str().unwrap().to_string();
+    let (admin, name) = seed_adopted(&mut h, "sess-grok1", &cwd).await;
     wait_pid(&admin, &name, |_| true).await;
     let id_of = adopted_key;
     let first = id_of(&h);
@@ -2035,10 +2025,6 @@ async fn _2479_c2_接手給新的固定編號_改名與重啟沿用_移除後再
     assert_eq!(ledger_row(&h, &first)["session_id"], json!("sess-grok1"), "重啟建回來用名冊裡的鍵接同一段");
     assert_ne!(ledger_row(&h, "base-key")["session_id"], json!("sess-grok1"), "接手的對話沒有記到底設定那把鍵上");
     assert_eq!(partner_of_key(&mut h, &first).await, partner, "重啟後代號不變");
-    remove_blocking(&admin, "小葛").await.unwrap();
-    let again = adopt_blocking(&admin, "sess-grok1", &cwd).await.unwrap();
-    assert_eq!(again["already"], json!(false));
-    assert_ne!(id_of(&h), first, "移除後再接手是新的一位");
     h.set.stop();
 }
 
@@ -2049,10 +2035,9 @@ async fn acp_接手的_grok_舊帳本沒有指紋_重啟後重送開場說明_�
     std::fs::write(state.path().join("sess-grok1.json"), r#"{"turns":2}"#).unwrap();
     let st = state.path().display().to_string();
     let mut h = eh(Some(json!([grok_base()])), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1")], "acp", &[]).await;
-    let admin = ByShown(h.set.acp_admin().unwrap());
     let cwd = h.work.path().join("專案");
     std::fs::create_dir_all(&cwd).unwrap();
-    adopt_blocking(&admin, "sess-grok1", &cwd.display().to_string()).await.unwrap();
+    let (admin, _) = seed_adopted(&mut h, "sess-grok1", &cwd.display().to_string()).await;
     h.set.refresh_all().await;
     h.core.refresh_roster(now()).await;
     h.put_pull(to_agent(1, "grok-接手-專案", "一")).await;
@@ -2086,52 +2071,14 @@ async fn acp_接手的_grok_舊帳本沒有指紋_重啟後重送開場說明_�
 }
 
 #[tokio::test]
-async fn acp_接手_載不進來就失敗_不偷偷開新對話_不留工作者_也不留紀錄() {
-    let state = tempfile::tempdir().unwrap();
-    let st = state.path().display().to_string();
-    // 1. 對話不存在（session/load 失敗）
-    let mut h = eh(Some(json!([grok_base()])), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1")], "acp", &[]).await;
-    let admin = ByShown(h.set.acp_admin().unwrap());
-    let cwd = h.work.path().join("專案");
-    std::fs::create_dir_all(&cwd).unwrap();
-    let e = adopt_blocking(&admin, "sess-none", &cwd.display().to_string()).await.unwrap_err();
-    assert!(e.contains("沒能載入那段對話") && e.contains("session not found"), "{e}");
-    assert!(!admin.has_worker("grok-接手-專案"));
-    h.core.refresh_roster(now()).await;
-    assert!(!h.last_roster()["agents"].to_string().contains("grok-接手"));
-    let saved = std::fs::read_to_string(h.work.path().join(engines::acp_worker::SESSIONS_FILE)).unwrap_or_default();
-    assert!(!saved.contains("sess-none"), "帳本沒留下：{saved}");
-    assert!(!h.work.path().join("acp-adopted.json").exists(), "接手名冊沒寫");
-    assert!(h.fr.sent().is_empty());
-    h.set.stop();
-    // 2. agent 沒宣告 loadSession
-    std::fs::write(state.path().join("sess-grok1.json"), r#"{"turns":2}"#).unwrap();
-    let h = eh(Some(json!([grok_base()])), &[("FAKE_ACP_STATE", &st)], "acp", &[]).await;
-    let admin = ByShown(h.set.acp_admin().unwrap());
-    let e = adopt_blocking(&admin, "sess-grok1", &cwd.display().to_string()).await.unwrap_err();
-    assert!(e.contains("沒有宣告能載入既有的對話"), "{e}");
-    assert!(!admin.has_worker("grok-接手-專案"));
-    // 3. 沒有設定 Grok 工作者：不猜指令
-    let h = eh(Some(json!([worker("Gemini", "acp", json!({}))])), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1")], "acp", &[]).await;
-    let admin = ByShown(h.set.acp_admin().unwrap());
-    let e = adopt_blocking(&admin, "sess-grok1", &cwd.display().to_string()).await.unwrap_err();
-    // 沒有現成的 Grok 工作者：改用開新夥伴的 grok 啟動設定做底（照開新夥伴那條路驗授權與白名單）；這裡的測試環境沒有授權，所以是被擋下，而且說明是哪條路擋的
-    // 擋下的原因看這台機器：有啟動設定＝白名單擋（沒有授權）；完全沒裝 CLI（例如 GitHub 的 Linux 建置）＝沒有可用的啟動設定；裝了別的 CLI 但沒裝 grok＝沒有 grok 這個設定（#762）。三種都不能自己猜指令
-    assert!(e.contains("改用「開新夥伴」的 grok 設定也開不起來"), "{e}");
-    assert!(e.contains("不在允許清單") || e.contains("還沒有可用的啟動設定") || e.contains("沒有這個啟動設定"), "{e}");
-    assert!(!admin.has_worker("grok-接手-專案"));
-}
-
-#[tokio::test]
 async fn acp_接手_寫檔與執行一律放行_工作資料夾白名單換成那段對話的資料夾() {
     let state = tempfile::tempdir().unwrap();
     std::fs::write(state.path().join("sess-grok1.json"), r#"{"turns":0}"#).unwrap();
     let st = state.path().display().to_string();
-    let h = eh(Some(json!([grok_base()])), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1")], "acp", &[]).await;
-    let admin = ByShown(h.set.acp_admin().unwrap());
+    let mut h = eh(Some(json!([grok_base()])), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1")], "acp", &[]).await;
     let cwd = h.work.path().join("專案");
     std::fs::create_dir_all(&cwd).unwrap();
-    adopt_blocking(&admin, "sess-grok1", &cwd.display().to_string()).await.unwrap();
+    let (admin, _) = seed_adopted(&mut h, "sess-grok1", &cwd.display().to_string()).await;
     let info = admin.info("grok-接手-專案").unwrap();
     assert_eq!(info["permissions"]["write"], "allow", "#2351：接手的專屬工作者寫檔放行");
     assert_eq!(info["permissions"]["execute"], "allow", "底下的 Grok 設定是 execute=deny，接手後也放行");
@@ -2193,11 +2140,10 @@ async fn rename_rig(state: &tempfile::TempDir, extra: Vec<Value>) -> (EH, ByShow
     let st = state.path().display().to_string();
     let mut workers = vec![grok_base()];
     workers.extend(extra);
-    let h = eh(Some(json!(workers)), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1"), ("FAKE_ACP_MODELS", "grok-4.7,grok-4.6")], "acp", &[]).await;
-    let admin = ByShown(h.set.acp_admin().unwrap());
+    let mut h = eh(Some(json!(workers)), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1"), ("FAKE_ACP_MODELS", "grok-4.7,grok-4.6")], "acp", &[]).await;
     let cwd = h.work.path().join("專案");
     std::fs::create_dir_all(&cwd).unwrap();
-    let name = adopt_blocking(&admin, "sess-grok1", &cwd.display().to_string()).await.unwrap()["name"].as_str().unwrap().to_string();
+    let (admin, name) = seed_adopted(&mut h, "sess-grok1", &cwd.display().to_string()).await;
     wait_pid(&admin, &name, |_| true).await;
     (h, admin, name)
 }
@@ -2410,21 +2356,6 @@ async fn acp_改名後_有活的同名視窗就照原名送給它_舊名對照�
     assert!(!h.sink.said.lock().unwrap().join("\n").contains("沒有同名視窗了"), "沒有交給已關的視窗");
 }
 
-#[tokio::test]
-async fn acp_改名後再接手同一段對話_回已經接過了_不重複開() {
-    let state = tempfile::tempdir().unwrap();
-    let (h, admin, old) = rename_rig(&state, vec![]).await;
-    rename_blocking(&admin, &old, "小葛").await.unwrap();
-    let cwd = h.work.path().join("專案").display().to_string();
-    let again = adopt_blocking(&admin, "sess-grok1", &cwd).await.unwrap();
-    assert_eq!((again["already"].clone(), again["name"].as_str()), (json!(true), Some("小葛")));
-    assert!(!admin.has_worker(&old), "沒有用原本的名字再開一個");
-    assert_eq!(engines::acp_admin::read_adopted(&h.work.path().join("acp-adopted.json")).len(), 1);
-}
-
-// =============================================================================================
-// 內建通道：重開 ASN 時沒做完的信（#828）
-// =============================================================================================
 
 const RESEND_WORDS: &str = "上一輪可能做到一半";
 

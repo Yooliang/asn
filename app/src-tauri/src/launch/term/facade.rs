@@ -508,7 +508,21 @@ pub fn start_remote(terms: &LiveTerms, tool: &str, name: &str, cwd: &str, config
     Ok(id)
 }
 
-/// 本機啟動設定裡找得到這個終端工具嗎（只看設定與檔案是否存在／PATH，不下載、不執行）。tool＝agy 或 grok
+#[cfg(feature = "gui")]
+pub(crate) fn grok_ready(terms: &LiveTerms, config: &LaunchConfig) -> Result<(), String> {
+    terms.grok_ready(config)?;
+    if !cli_detectable(config, "grok") {
+        return Err("這台電腦找不到 grok 的執行檔".into());
+    }
+    terms.ensure_config()
+}
+
+#[cfg(feature = "gui")]
+pub(crate) fn resume_grok(terms: &LiveTerms, cwd: &str, session_id: &str, titles: &[String], config: &LaunchConfig) -> Result<String, String> {
+    terms.ensure_config()?;
+    terms.resume_grok(cwd, session_id, titles, config)
+}
+
 pub(crate) fn cli_detectable(config: &LaunchConfig, tool: &str) -> bool {
     resolve_command(tool, config).is_ok_and(|c| crate::bridge::engines::partner_queue::binary_exists(&c))
 }

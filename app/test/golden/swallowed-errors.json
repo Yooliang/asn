@@ -39,7 +39,7 @@
     "app/src-tauri/src/bridge/core/upstream_retry.rs": 2,
     "app/src-tauri/src/bridge/engines/acp.rs": 5,
     "app/src-tauri/src/bridge/engines/acp/roster.rs": 1,
-    "app/src-tauri/src/bridge/engines/acp_admin.rs": 3,
+    "app/src-tauri/src/bridge/engines/acp_admin.rs": 2,
     "app/src-tauri/src/bridge/engines/acp_agy.rs": 1,
     "app/src-tauri/src/bridge/engines/acp_approvals.rs": 1,
     "app/src-tauri/src/bridge/engines/acp_worker.rs": 6,
