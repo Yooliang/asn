@@ -1,10 +1,11 @@
+use crate::link_run::{fetched, lock};
 use crate::presence_conn::{self as conn, CertSource, Command, Credential, Event, Pace};
 use crate::presence_pace::{track_payload, Pacer, Pacing, Poll, States};
 use crate::presence_view::{Tracker, Update};
 use crate::relay::presence_token::{fail_kind_of_err, fail_reason, retry_delay, FailKind, PresenceCert, Renewer, Step};
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, watch};
 
@@ -31,10 +32,6 @@ impl CertSource for LeaseSource {
         let renewer = lock(&self.0);
         renewer.current().map(|c| Credential { token: c.token().to_string(), topic: c.topic().to_string() })
     }
-}
-
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(|p| p.into_inner())
 }
 
 fn handle(tracker: &Mutex<Tracker>, sinks: &Sinks, event: Event) {
@@ -159,13 +156,6 @@ impl Supervisor {
             }
         }
         (wait, want_fetch)
-    }
-}
-
-async fn fetched<Fut: Future>(f: &mut Option<Pin<Box<Fut>>>) -> Fut::Output {
-    match f {
-        Some(fut) => fut.as_mut().await,
-        None => std::future::pending().await,
     }
 }
 
