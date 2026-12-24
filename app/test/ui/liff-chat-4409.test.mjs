@@ -6,6 +6,7 @@ import { LIFF_PANE_PROPS, LIFF_ROOM_POLL_MS, createLiffApp } from '../../ui/lib/
 import { mountLiff } from '../../ui/lib/liff/liff-boot.mjs'
 import { createLiffHost } from '../../ui/lib/liff/liff-host.mjs'
 import { LIFF_TEXT } from '../../ui/lib/liff/liff-login.mjs'
+import { autoAvatarDataUrl } from '../../ui/lib/avatar/avatar.mjs'
 import { createBackend, signedOutError } from '../../ui/lib/web/web-backend.mjs'
 import { WEB_UNSUPPORTED_CODE } from '../../ui/lib/web/web-errors.mjs'
 import { ROOM_POLL_MS } from '../../ui/lib/mobile/mobile-rooms.mjs'
@@ -60,6 +61,7 @@ test('#4409 對話頁：群組網址打開那個群組的對話，讀最近的�
   const v = w.app.roomView()
   assert.equal(v.friend.nick, '案子')
   assert.equal(v.friend.room, true)
+  assert.equal(v.meAv, autoAvatarDataUrl(ME), '自己的大頭貼有圖，不是空的圖框')
   assert.deepEqual(v.log.map(m => [m.k, m.who, m.text]), [['me', '', '請幫我看一下'], ['them', '小幫手 · 阿華的 AI', '好，我看看']])
   assert.equal(v.card, null)
   assert.equal(v.bar, null)
@@ -218,7 +220,7 @@ test('#4409 對話頁畫面：用共用的對話窗格（手機窄版、Enter �
   assert.equal(LIFF_PANE_PROPS.enterSends, false)
   assert.equal(LIFF_PANE_PROPS.usageBar, false)
   const tpl = ui('lib/liff/liff-app.mjs')
-  assert.match(tpl, /<chat-pane :friend="room\.friend" :log="room\.log" v-bind="LIFF_PANE_PROPS"/)
+  assert.match(tpl, /<chat-pane :friend="room\.friend" :me-av="room\.meAv" :log="room\.log" v-bind="LIFF_PANE_PROPS"/)
   assert.match(tpl, /:room-card="room\.card"/)
   assert.match(tpl, /@group-card-submit=/)
   assert.match(tpl, /:op-note="room\.bar"/)

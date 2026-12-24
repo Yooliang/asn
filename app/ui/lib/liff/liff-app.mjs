@@ -4,6 +4,7 @@ import { InvitePreview } from '../rooms/invite-preview.mjs'
 import { ROOM_LOAD_FAIL_TEXT, ROOM_POLL_MS, roomChatId, roomErrorText, roomItems, roomPseudoFriend } from '../mobile/mobile-rooms.mjs'
 import { createRoomHub } from '../rooms/room-hub.mjs'
 import { recallCards } from '../rooms/card-submit.mjs'
+import { autoAvatarDataUrl } from '../avatar/avatar.mjs'
 import { createPacedQuery } from '../core/paced-query.mjs'
 import { createSendAttachTo } from '../photo/attach-send.mjs'
 import { messageText } from '../notice/notify.mjs'
@@ -172,7 +173,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     const id = state.room
     const row = hub.rowOf(id)
     if (state.page !== 'room' || !row) return null
-    return { friend: roomPseudoFriend(row), chat: state.chat, note: state.chatText, log: hub.view(id), card: hub.cardViewOf(id), bar: state.bar }
+    return { friend: roomPseudoFriend(row), meAv: autoAvatarDataUrl(hub.raw(id)?.mine?.[0]?.member ?? ''), chat: state.chat, note: state.chatText, log: hub.view(id), card: hub.cardViewOf(id), bar: state.bar }
   }
   const flow = createGroupFlow({
     api,
@@ -318,7 +319,7 @@ export const LiffApp = {
     <section class="liff-body" v-if="room.chat === 'busy'"><asn-status kind="busy"></asn-status></section>
     <div class="liff-g" v-else-if="room.chat === 'unreadable'"><asn-status kind="unreadable" :text="room.note" retry @retry="app.retryRoom()"></asn-status></div>
     <div class="chat-stack m-chat is-room liff-chat" v-else>
-      <chat-pane :friend="room.friend" :log="room.log" v-bind="LIFF_PANE_PROPS" :photo-api="app.photoApi" :load-older="loadOlder" :room-card="room.card" room-card-layout="stack" :op-note="room.bar" @send="(text, opts) => app.send(text, opts)" @attach="(p, cap, done) => app.attach(p, cap, done)" @group-card-submit="(rid, ok) => app.cardSubmit(rid, ok)" @group-card-skip="rid => app.cardSkip(rid)"></chat-pane>
+      <chat-pane :friend="room.friend" :me-av="room.meAv" :log="room.log" v-bind="LIFF_PANE_PROPS" :photo-api="app.photoApi" :load-older="loadOlder" :room-card="room.card" room-card-layout="stack" :op-note="room.bar" @send="(text, opts) => app.send(text, opts)" @attach="(p, cap, done) => app.attach(p, cap, done)" @group-card-submit="(rid, ok) => app.cardSubmit(rid, ok)" @group-card-skip="rid => app.cardSkip(rid)"></chat-pane>
     </div>
   </template>
 </main>`,
