@@ -40,7 +40,7 @@ npm run build        # 出 asn 二進位、bundle/deb/*.deb、bundle/appimage/*.
 
 已知差異：開允許清單內的網址用 `xdg-open`；提示音在 WebKitGTK 上可能要先點過視窗才有聲（不像 WebView2 可背景播放）；右下角置頂提示在 Wayland 上「不搶焦點」行為需實機確認；`--shot` 端到端截圖與 `test/smoke/lib/mem.mjs` 僅 Windows。
 
-關掉好友名單視窗＝結束程式。
+關掉好友名單視窗預設縮到系統匣、繼續收信；設定「視窗與系統匣」的「關閉視窗時」可以改成結束程式。
 
 ## 身分與心跳
 
