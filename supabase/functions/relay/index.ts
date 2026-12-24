@@ -1,5 +1,5 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { handleNodeRoomAction, type RoomDeps, syncNodeAuto } from "../_shared/rooms.ts";
+import { findRoomPost, handleNodeRoomAction, type RoomDeps, syncNodeAuto } from "../_shared/rooms.ts";
 import { linePushAfterPost, linePushDeps } from "../_shared/line_push.ts";
 import { rankFromEnv } from "../_shared/wake_rank.ts";
 import { GROUP_ACTIONS, handleGroupAction, inviteCaps, liffInviteBase, myCardDefaults, signedRpc } from "../_shared/groups.ts";
@@ -1092,18 +1092,28 @@ async function handle(req: Request): Promise<Response> {
         deps.rpc = signedRpc(async (fn, args) => await db.rpc(fn, args), signed);
       }
     }
-    // 群組發言帶附件：寄出前先驗；訊息寫入後、敲門鈴前綁到這則訊息
-    let attIds: string[] = [];
     if (action === "room_post") {
-      const att = await prepareAttachments({ rpc }, me.id, params.attachment_ids);
-      if (!att.ok) return json(att.reply.status, att.reply.body);
-      attIds = att.ids;
       const roomId = typeof params.room === "string" ? params.room : "";
-      // 有外部成員的群組也能傳附件：下載授權改依「群組現有成員的設備」（asn_relay_attach_access）
-      if (attIds.length) deps.beforeRing = async (seq) => { await bindAttachments({ rpc }, me.id, attIds, { room: roomId, seq }); };
+      const cid = parseClientId(params.client_id);
+      if (!cid.ok) return json(400, { error: "bad_client_id" });
+      deps.clientId = cid.id;
+      const bind = async (ids: string[], seq: number) => { await bindAttachments({ rpc }, me.id, ids, { room: roomId, seq }); };
+      const replay = async () => {
+        const dup = await findRoomPost(rpc, me.id, roomId, cid.id);
+        if (dup) await bind(parseAttachmentIds(params.attachment_ids) ?? [], dup.body.seq);
+        return dup;
+      };
+      const seen = await replay();
+      if (seen) return json(seen.status, seen.body);
+      const att = await prepareAttachments({ rpc }, me.id, params.attachment_ids);
+      if (!att.ok) {
+        const late = await replay() ?? att.reply;
+        return json(late.status, late.body);
+      }
+      if (att.ids.length) deps.beforeRing = async (seq) => await bind(att.ids, seq);
     }
     const r = await handleNodeRoomAction(deps, me, action, params);
-    if (action === "room_post" && r.status === 200) await touchActive(rpc, me.id, roomPostAgent(params));   // 最後活動時間（#397）：背景寫入，失敗不影響發言
+    if (action === "room_post" && r.status === 200 && !r.duplicate) await touchActive(rpc, me.id, roomPostAgent(params));
     if (action === "room_read" && r.status === 200 && typeof params.room === "string") {
       r.body.messages = await withRoomAttachments({ rpc }, params.room, r.body.messages);
     }

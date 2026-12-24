@@ -2,7 +2,7 @@ import { closeAtEnd } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { changedTables, snapshot } from './_relay_entry.mjs'
-import { browser, CLD, get, id, PC, pc, person, phone, PID, post, skip, world } from './_retry_world.mjs'
+import { browser, CLD, get, guest, id, PC, pc, person, phone, PID, post, skip, world } from './_retry_world.mjs'
 import { canResend, RETRY_KEY_OF, RETRY_SAFE_ACTIONS } from '../functions/_shared/action_retry.ts'
 
 closeAtEnd()
@@ -51,6 +51,7 @@ const EVIDENCE = {
   attach_url: { kind: READ, req: () => get(phone, { id: id(12) }), has: b => b.url.endsWith('p/ready.bin') },
   attach_commit: { kind: WRITE, req: () => post(phone, { id: id(13) }), has: b => b.ok === true, writes: ['relay.attachments'] },
   send: { kind: WRITE, req: () => post(phone, { to_node: PC, to_agent: 'p01', body: '只寄一封', client_id: id(20) }), has: b => !!b.id, writes: ['relay.messages'], second: (b, a) => assert.equal(b.id, a.id) },
+  room_post: { kind: WRITE, req: w => post(guest, { room: w.room, body: '@p01 只說一次', client_id: id(21) }), has: b => b.mentions.length === 1, writes: ['relay.room_messages', 'relay.room_wakes'] },
   partner_claim: { kind: WRITE, req: () => post(pc, { claim_key: 'ab'.repeat(16) }), has: b => b.existing === false, writes: ['relay.partners', 'relay.partner_claims'], second: (b, a) => assert.deepEqual(b, { ...a, existing: true }) },
 }
 const withoutSeen = b => b.members.map(({ last_seen_at, ...m }) => m)
