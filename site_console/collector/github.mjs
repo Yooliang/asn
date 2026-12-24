@@ -20,25 +20,28 @@ export function run(file, args, { input, timeout = 60_000 } = {}) {
 }
 
 export function createGithub({ exec = run, meter = createMeter(), log } = {}) {
-  async function api(args, options) {
-    meter.count();
-    return exec('gh', ['api', ...args], options);
+  async function api(kind, args, options) {
+    meter.count(kind);
+    const out = await exec('gh', ['api', '-i', ...args], options);
+    const cut = out.search(/\r?\n\r?\n/);
+    const [top, ...lines] = (cut < 0 ? out : out.slice(0, cut)).split(/\r?\n/);
+    const status = Number(top.match(/^HTTP\/\S+ (\d{3})/)?.[1]);
+    const headers = new Map(lines.map((l) => [l.slice(0, l.indexOf(':')).toLowerCase(), l.slice(l.indexOf(':') + 1).trim()]));
+    meter.note(status, (name) => headers.get(name));
+    const text = cut < 0 ? '' : out.slice(cut).trim();
+    return { status, data: text ? JSON.parse(text) : null };
   }
 
   const graphql = async (query, variables = {}) => {
-    const out = JSON.parse(await api(['graphql', '--input', '-'], { input: JSON.stringify({ query, variables }) }));
-    if (out.errors) throw new Error(`GitHub 回報：${out.errors[0].message}`);
-    return out.data;
+    const { data } = await api('graphql', ['graphql', '--input', '-'], { input: JSON.stringify({ query, variables }) });
+    if (data.errors) throw new Error(`GitHub 回報：${data.errors[0].message}`);
+    return data.data;
   };
 
   async function rest(method, route, body) {
-    const args = ['-i', '-X', method, route, ...(body ? ['--input', '-'] : [])];
+    const args = ['-X', method, route, ...(body ? ['--input', '-'] : [])];
     try {
-      const out = await api(args, { input: body && JSON.stringify(body) });
-      const cut = out.search(/\r?\n\r?\n/);
-      const status = Number(out.match(/^HTTP\/\S+ (\d{3})/)?.[1]);
-      const text = cut < 0 ? '' : out.slice(cut).trim();
-      return { status, data: text ? JSON.parse(text) : null };
+      return await api('core', args, { input: body && JSON.stringify(body) });
     } catch (e) {
       const status = Number(e.message.match(/\(HTTP (\d{3})\)/)?.[1]);
       if (!status) throw e;
@@ -46,5 +49,5 @@ export function createGithub({ exec = run, meter = createMeter(), log } = {}) {
     }
   }
 
-  return { graphql, rest, vouch: createPeople({ rest, graphql, now: () => Date.now(), spare: meter.spare, log }), callsLastHour: meter.lastHour };
+  return { graphql, rest, vouch: createPeople({ rest, graphql, now: () => Date.now(), spare: meter.spare, log }) };
 }

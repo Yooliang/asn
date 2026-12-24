@@ -59,12 +59,12 @@ export function launchBody({ body }) {
 export function launchersBody({ ids } = {}) {
   if (absent(ids)) return {}
   if (Array.isArray(ids) && ids.length <= LAUNCHERS_IDS_MAX && ids.every(i => typeof i === 'string' && UUID.test(i))) return { ids }
-  throw bad('查詢的編號格式不對')
+  throw bad('要查的開窗紀錄格式不對')
 }
 
 export function launchCancelBody({ id }) {
   if (typeof id === 'string' && UUID.test(id)) return { id }
-  throw bad('這次開窗的編號格式不對')
+  throw bad('這次開窗的紀錄格式不對')
 }
 
 export const phoneLikeError = action => e => {
