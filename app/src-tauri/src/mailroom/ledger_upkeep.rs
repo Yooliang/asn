@@ -1,9 +1,14 @@
 use super::inbox_ledger::{count, ledger_cut, ledger_letter_phase, ledger_letter_step, ledger_old_days, row_end, seq_of, LEDGER_VERSION};
 use super::ledger_cloud::{each_room, files_by_room, missing_of, remove};
+#[cfg(test)]
+use super::ledger_desk::is_person;
 use super::ledger_files::{failed, file_names, flat, lines_of, number, passed, read_rows, sync_dir, Access, Answer, Ledger, Room, Span, Writer};
 use super::private_fs;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
+use std::io::ErrorKind;
+
+const OWNER: &str = "node.json";
 
 impl Room {
     fn save_for_good(&mut self) -> Answer<()> {
@@ -116,20 +121,41 @@ pub(crate) fn ledger_wipe(w: &Writer) -> Value {
     flat(remove(&w.ledger.root.join("accounts.json")).and_then(|()| wipe_all(&w.ledger)))
 }
 
+pub(crate) fn ledger_adopt(w: &Writer, node: &str) -> Value {
+    flat(adopt(w, node))
+}
+
+fn adopt(w: &Writer, node: &str) -> Answer<Value> {
+    let path = w.ledger.root.join(OWNER);
+    let owner = match std::fs::read(&path) {
+        Err(e) if e.kind() == ErrorKind::NotFound => None,
+        raw => Some(serde_json::from_slice::<Value>(&raw.map_err(|e| failed("cannot read whose ledger this is", e))?).unwrap_or_default()["node"].take()),
+    };
+    if owner.as_ref().is_some_and(|o| o == node) {
+        return Ok(json!({"ok": true, "cleared": false}));
+    }
+    if owner.is_some() {
+        wipe_all(&w.ledger)?;
+    }
+    private_fs::write_private(&path, json!({"v": LEDGER_VERSION, "node": node}).to_string().as_bytes()).map_err(|e| failed("cannot note whose ledger this is", e))?;
+    Ok(json!({"ok": true, "cleared": owner.is_some()}))
+}
+
 #[cfg(test)]
-pub(crate) fn ledger_forget(w: &Writer, member: &str) -> Value {
-    flat(remove(&w.ledger.root.join("accounts.json")).and_then(|()| {
-        each_room(&w.ledger, |_, book| {
-            let mut room = w.ledger.room(book, Access::Make)?;
-            room.seats.remove(member);
+pub(crate) fn ledger_forget(ledger: &Ledger) -> Value {
+    flat(remove(&ledger.root.join("accounts.json")).and_then(|()| {
+        each_room(ledger, |_, book| {
+            let mut room = ledger.room(book, Access::Make)?;
+            room.seats.retain(|member, _| !is_person(member));
             room.save()?;
-            room.drop_events(|ev| ev["m"] == member)?;
+            room.drop_events(|ev| ev["m"].as_str().is_some_and(is_person))?;
             Ok(None)
         })
     }))
 }
 
 fn wipe_all(ledger: &Ledger) -> Answer<Value> {
+    remove(&ledger.root.join("undone.json"))?;
     let mut files = files_by_room(ledger, |name| !name.ends_with(".lock"))?;
     files.sort_by_key(|(_, path)| !path.to_string_lossy().ends_with(".state.json"));
     let mut left = 0;
@@ -140,5 +166,9 @@ fn wipe_all(ledger: &Ledger) -> Answer<Value> {
     for id in file_names(&ledger.root.join("archive"))? {
         left += usize::from(std::fs::remove_dir(ledger.archive_dir(&id)).is_err());
     }
-    if left == 0 { Ok(json!({"ok": true})) } else { Err(json!({"error": "io", "left": left})) }
+    if left > 0 {
+        return Err(json!({"error": "io", "left": left}));
+    }
+    remove(&ledger.root.join(OWNER))?;
+    Ok(json!({"ok": true}))
 }

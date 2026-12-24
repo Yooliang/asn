@@ -490,7 +490,7 @@ impl Relay {
                 Some(s) => format!("{err}:{s}"),
                 None => err.to_string(),
             };
-            return Err(format!("{name} HTTP {} {err}", status.as_u16()).trim().to_string());
+            return Err(format!("{name} HTTP {} {err}{}", status.as_u16(), refusal_note(status.as_u16(), data.as_ref())).trim().to_string());
         }
         Ok(data.unwrap_or(Value::Null))
     }

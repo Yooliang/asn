@@ -20,6 +20,9 @@ impl Core {
             }
         }
         let r = self.pull_once().await;
+        if r.is_ok() {
+            self.ledger_accepted();
+        }
         self.ledger_answered(&r).await;
         if full {
             if let Some(l) = self.launcher.clone() {

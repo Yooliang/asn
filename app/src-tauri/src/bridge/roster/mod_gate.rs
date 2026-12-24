@@ -96,22 +96,48 @@ pub enum FlightView {
     Gone,
 }
 
-pub fn mod_flight_view(dir: &Path, sid: &str, id: &str) -> FlightView {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Torn;
+
+fn status_doc(dir: &Path, sid: &str) -> Result<Option<Value>, Torn> {
     if !valid_sid(sid) {
-        return FlightView::Gone;
+        return Ok(None);
     }
     let path = dir.join(format!("{sid}.json"));
     let text = match std::fs::read_to_string(&path) {
         Ok(t) => t,
-        Err(_) => return if path.exists() { FlightView::Torn } else { FlightView::Gone },
+        Err(_) => return if path.exists() { Err(Torn) } else { Ok(None) },
     };
     if text.len() as u64 > MOD_STATUS_MAX_BYTES {
-        return FlightView::Gone;
+        return Ok(None);
     }
-    let Ok(v) = serde_json::from_str::<Value>(&text) else { return FlightView::Torn };
-    if v.get("sessionId").and_then(Value::as_str) != Some(sid) || v.get("detail").and_then(Value::as_str).map(str::trim) == Some(MOD_ENDED_DETAIL) {
-        return FlightView::Gone;
-    }
+    let v = serde_json::from_str::<Value>(&text).map_err(|_| Torn)?;
+    Ok(Some(v).filter(|v| v.get("sessionId").and_then(Value::as_str) == Some(sid)))
+}
+
+fn has_ended(v: &Value) -> bool {
+    v.get("detail").and_then(Value::as_str).map(str::trim) == Some(MOD_ENDED_DETAIL)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModTurn {
+    pub state: String,
+    pub turn: String,
+    pub at: u64,
+    pub ended: bool,
+}
+
+pub fn mod_turn(dir: &Path, sid: &str) -> Result<Option<ModTurn>, Torn> {
+    let own = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).unwrap_or("").to_string();
+    Ok(status_doc(dir, sid)?.map(|v| ModTurn { state: own(&v, "state"), turn: own(&v, "turnId"), at: v.get("at").and_then(Value::as_u64).unwrap_or(0), ended: has_ended(&v) }))
+}
+
+pub fn mod_flight_view(dir: &Path, sid: &str, id: &str) -> FlightView {
+    let v = match status_doc(dir, sid) {
+        Err(Torn) => return FlightView::Torn,
+        Ok(Some(v)) if !has_ended(&v) => v,
+        Ok(_) => return FlightView::Gone,
+    };
     match v.get("control").filter(|c| c.get("id").and_then(Value::as_str) == Some(id)) {
         Some(c) => FlightView::Answered(c.get("ok").and_then(Value::as_bool).unwrap_or(false), c.get("detail").and_then(Value::as_str).unwrap_or("").to_string()),
         None => FlightView::Waiting(v.get("state").and_then(Value::as_str).unwrap_or("").to_string()),
