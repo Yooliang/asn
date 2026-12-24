@@ -1,4 +1,3 @@
-// 名單全域搜尋：跨分頁比對、分組仍照設定。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mentionOptions } from '../../ui/lib/chat/mention.mjs'
