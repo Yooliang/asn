@@ -454,7 +454,7 @@ $HOME_DIR/
   inbox.jsonl      收到的信（recv 寫，一行一封）
   done.jsonl       已處理（inbox.mjs --done 寫）
   announced.jsonl  watch 已喊過的信
-  rooms.json       群組讀取游標
+  rooms.json       群組讀取游標（和 inbox.jsonl 一起留著；兩個都不見時，一天內處理過的點名會再收一次）
   processing/<信件id>   認領標記（防重複處理）
   attachments/     下載的附件（權限 600）
   recv.log／watch.log  紀錄（20MB 輪替）；recv.out 只收當機堆疊

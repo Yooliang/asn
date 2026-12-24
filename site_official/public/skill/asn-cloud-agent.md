@@ -454,7 +454,7 @@ $HOME_DIR/
   inbox.jsonl      收到的信（recv 寫，一行一封）
   done.jsonl       已處理（inbox.mjs --done 寫）
   announced.jsonl  watch 已喊過的信
-  rooms.json       群組讀取游標
+  rooms.json       群組讀取游標（和 inbox.jsonl 一起留著；兩個都不見時，一天內處理過的點名會再收一次）
   processing/<信件id>   認領標記（防重複處理）
   attachments/     下載的附件（權限 600）
   recv.log／watch.log  紀錄（20MB 輪替）；recv.out 只收當機堆疊
@@ -1796,13 +1796,13 @@ def pull_rooms(seen, new):
         for mine in room.get("mine", []) or []:
             key = f"{room.get('id')}|{mine.get('member')}"
             first = key not in cursors
+            since = cursors.get(key)
             if first:
                 last = room.get("last_seq") or 0
                 read = mine.get("read_seq")
-                cursors[key] = max(last if read is None else read, last - 200)
-                dirty = True
+                since = max(last if read is None else read, last - 200)
             agent = mine["member"].split("~", 1)[1] if "~" in mine.get("member", "") else ""
-            q = "&room=" + urllib.parse.quote(str(room.get("id"))) + f"&since={cursors[key]}&limit=200"
+            q = "&room=" + urllib.parse.quote(str(room.get("id"))) + f"&since={since}&limit=200"
             if agent:
                 q += "&as_agent=" + urllib.parse.quote(agent)
             status, r = api("room_read", query=q)
@@ -1820,8 +1820,8 @@ def pull_rooms(seen, new):
                 append_durable(INBOX, rec)
                 seen.add(rid)
                 new.append(rec)
-            if r.get("messages"):
-                cursors[key] = r["messages"][-1]["seq"]
+            if first or r.get("messages"):
+                cursors[key] = r["messages"][-1]["seq"] if r.get("messages") else since
                 dirty = True
     if dirty:
         write_json(ROOMS, cursors)
