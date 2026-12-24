@@ -3,13 +3,7 @@ import { dropSlot } from '../device/device-order.mjs'
 export const SORT_START_PX = 5
 export const SORT_CROSS_PX = 48
 
-const idle = { key: '', over: '', after: false }
-
-export function sortMarks(drag, key, prefix = '') {
-  const held = Boolean(key) && drag.key === key
-  const over = Boolean(key) && drag.over === key
-  return { [`${prefix}dragging`]: held, [`${prefix}drop-before`]: over && !drag.after, [`${prefix}drop-after`]: over && drag.after }
-}
+export const sortIdle = () => ({ key: null, over: null, after: false })
 
 export function sortRows(container, selector, keyAttr, axis) {
   return [...(container?.querySelectorAll(selector) ?? [])].map(el => {
@@ -45,7 +39,7 @@ export function createPointerSort({ drag, canStart, canDrop = () => true, commit
     try { armed.el.releasePointerCapture?.(armed.id) } catch (e) { console.info('[ASN] 排序放開指標', e?.message ?? e) }
     armed.root?.removeEventListener('keydown', onKey, true)
     armed.dead = true
-    Object.assign(drag, idle)
+    Object.assign(drag, sortIdle())
   }
 
   function release() {
@@ -56,7 +50,7 @@ export function createPointerSort({ drag, canStart, canDrop = () => true, commit
       armed.el.removeEventListener?.('lostpointercapture', onLost)
     }
     armed = null
-    Object.assign(drag, idle)
+    Object.assign(drag, sortIdle())
   }
 
   function cancel() {
@@ -68,7 +62,7 @@ export function createPointerSort({ drag, canStart, canDrop = () => true, commit
   function begin() {
     armed.started = true
     onStart?.()
-    Object.assign(drag, { key: armed.key, over: '', after: false })
+    Object.assign(drag, { key: armed.key, over: null, after: false })
     armed.el.setPointerCapture?.(armed.id)
     armed.el.addEventListener?.('lostpointercapture', onLost)
     armed.root?.addEventListener('keydown', onKey, true)
@@ -96,7 +90,7 @@ export function createPointerSort({ drag, canStart, canDrop = () => true, commit
         : dropSlot(sortRows(container, selector, keyAttr, axis), axis === 'x' ? e.clientX : e.clientY)
       const { target: over, after } = slot
       const ok = over && over !== drag.key && canDrop(drag.key, over)
-      Object.assign(drag, ok ? { over, after } : { over: '', after: false })
+      Object.assign(drag, ok ? { over, after } : { over: null, after: false })
     },
     up(e) {
       if (!armed || e?.pointerId !== armed.id) return

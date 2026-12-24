@@ -177,10 +177,10 @@ test('拖曳中的標記（電腦、手機）：dragging、drop-before、drop-af
 test('網頁版自己那一列的鍵是空字串：沒有在拖時不變淡、不畫落點', async () => {
   for (const [layout, rowSel] of [['split', 'li.dv-row'], ['stack', 'li.m-dv-row']]) {
     const [self, ...rest] = DEVICES().slice(0, 3)
-    const m = mountComponent(AsnDeviceList, { layout, devs: [{ ...self, key: '' }, ...rest], drag: { key: '', over: '', after: false } })
+    const m = mountComponent(AsnDeviceList, { layout, devs: [{ ...self, key: '' }, ...rest] })
     try {
       assert.equal(m.findAll(rowSel).length, 3)
-      for (const c of ['dragging', 'drop-before', 'drop-after']) assert.equal(m.find(`${rowSel}.${c}`), null, `${layout} ${c}`)
+      for (const c of ['dragging', 'drop-before', 'drop-after']) assert.ok(!m.find(`${rowSel}.${c}`), `${layout} ${c}`)
     } finally { m.unmount() }
   }
 })

@@ -1,6 +1,7 @@
 import { TEXT as KNOWN, groupFp, createForgetConfirm, isBlockedPeer, isForgottenDevice } from '../device/known-peers.mjs'
 import { KNOWN_PEER_FAILED_TEXT } from '../notice/plain-errors.mjs'
 import { FpMark, deskFpMark, phoneFpMark } from '../device/fp-mark.mjs'
+import { sortIdle } from '../core/pointer-sort.mjs'
 import { AsnDialog } from '../core/dialog.mjs'
 import { NAME_MAX, deviceNameError, joinKnown, removedDevices, shortFp } from '../device/device-known.mjs'
 import { TEXT as PHONE_KNOWN_TEXT } from '../mobile/mobile-known-peers.mjs'
@@ -173,7 +174,7 @@ export const SettingsPanel = {
     watch(() => curDev.value?.key, () => { askRevoke.value = false })
     watch(() => props.dev, key => { if (key === picked.value) return; if (key) openInfo(key); else backToList() })
     watch(picked, key => emit('dev', key))
-    const drag = reactive({ key: '', over: '', after: false })
+    const drag = reactive(sortIdle())
     const { key: dragKey, over: overKey, after: overAfter } = toRefs(drag)
     const { down: gripDown, move: gripMove, up: gripUp, cancel: gripCancel } = createGripDrag({
       drag,

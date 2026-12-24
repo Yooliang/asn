@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { mountComponent } from '../helpers/render.mjs'
-import { createPointerSort, sortMarks, SORT_START_PX } from '../../ui/lib/core/pointer-sort.mjs'
+import { createPointerSort, sortIdle, SORT_START_PX } from '../../ui/lib/core/pointer-sort.mjs'
 import { chatTabSortOptions, deviceTabSortOptions } from '../../ui/lib/roster/tab-sort.mjs'
 import { createRowPress } from '../../ui/lib/roster/row-press.mjs'
 
@@ -13,7 +13,7 @@ const TabsHost = {
   setup(props) {
     const { reactive } = globalThis.Vue
     const ui = reactive({ tabs: ['a', 'b', 'c', 'd'], pinnedChat: [...props.pinned] })
-    const drag = reactive({ key: '', over: '', after: false })
+    const drag = reactive(sortIdle())
     const sort = createPointerSort(chatTabSortOptions({ drag, ui }))
     const clicked = reactive([])
     return { ui, drag, sort, clicked }
@@ -27,7 +27,7 @@ const RailHost = {
   setup(props) {
     const { reactive } = globalThis.Vue
     const order = reactive({ list: [] })
-    const drag = reactive({ key: '', over: '', after: false })
+    const drag = reactive(sortIdle())
     const keys = ['H', 'W', 'P', 'G']
     const sort = createPointerSort(deviceTabSortOptions({ drag, selfNode: () => 'H', byDevice: () => props.byDevice, keys: () => keys, setOrder: o => { order.list = o } }))
     return { order, drag, sort, keys }
@@ -132,7 +132,7 @@ test('分頁排序：按 Esc 或系統取消（pointercancel）就放棄，不�
 
 function nativeRows(m, kind) {
   const { document } = m
-  const drag = { key: '', over: '', after: false }
+  const drag = sortIdle()
   const sets = []
   const chat = kind === 'chat'
   const keys = chat ? ['a', 'b', 'c', 'd'] : ['H', 'W', 'P', 'G']
@@ -183,7 +183,7 @@ for (const kind of ['chat', 'rail']) {
       fire(target, 'pointermove', at(380))
       assert.equal(drag.key, target.dataset.tab ?? target.dataset.dev, '拖曳中')
       esc()
-      assert.equal(drag.key, '', 'Esc 清掉拖曳狀態')
+      assert.equal(drag.key, null, 'Esc 清掉拖曳狀態')
       fire(target, 'pointerup', at(380))
       assert.deepEqual(ui.tabs, kind === 'chat' ? ['a', 'b', 'c', 'd'] : ['H', 'W', 'P', 'G'], 'Esc 後放開不排序')
       assert.deepEqual(sets, [], 'Esc 後放開不送出新順序')
@@ -215,7 +215,7 @@ for (const kind of ['chat', 'rail']) {
       fire(target, 'pointerdown', at(150))
       fire(target, 'pointermove', at(380))
       fire(target, 'pointercancel')
-      assert.equal(drag.key, '')
+      assert.equal(drag.key, null)
       assert.equal(fire(target, 'click').defaultPrevented, false)
       assert.equal(clicks.length, 1)
     } finally { m.unmount() }
@@ -229,7 +229,7 @@ for (const kind of ['chat', 'rail']) {
       fire(target, 'pointerdown', at(150))
       fire(m.document.body, 'pointerup', at(150))
       fire(els[2], 'pointermove', at(290))
-      assert.equal(drag.key, '', '元素外放開後，沒按鍵滑過其他項不會進入拖曳')
+      assert.equal(drag.key, null, '元素外放開後，沒按鍵滑過其他項不會進入拖曳')
       fire(els[2], 'pointerup', at(290))
       assert.deepEqual(ui.tabs, kind === 'chat' ? ['a', 'b', 'c', 'd'] : ['H', 'W', 'P', 'G'], '順序沒變')
       assert.deepEqual(sets, [], '沒有送出新順序')
@@ -243,9 +243,9 @@ for (const kind of ['chat', 'rail']) {
       const target = els[1]
       fire(target, 'pointerdown', at(150))
       fire(target, 'pointermove', at(380))
-      assert.notEqual(drag.key, '')
+      assert.notEqual(drag.key, null)
       target.dispatchEvent(new m.window.Event('lostpointercapture'))
-      assert.equal(drag.key, '', '指標被收回就清掉拖曳狀態')
+      assert.equal(drag.key, null, '指標被收回就清掉拖曳狀態')
     } finally { m.unmount() }
   })
 
@@ -383,7 +383,7 @@ test('#6190 觸控筆拖過排序門檻但沒超過長按取消距離，停住�
     const clk = fakeTimers()
     const hits = []
     const press = createRowPress({ ...clk, onLong: t => hits.push(t) })
-    const drag = { key: '', over: '', after: false }
+    const drag = sortIdle()
     const ui = { tabs: ['a', 'b'], pinnedChat: [] }
     const sort = createPointerSort(chatTabSortOptions({ drag, ui, onStart: () => press.up() }))
     press.down({ tab: 'a' }, pen(100, 10))
@@ -400,12 +400,18 @@ test('#6190 觸控筆拖過排序門檻但沒超過長按取消距離，停住�
   assert.deepEqual(dragged.hits, [], '開始拖就取消長按計時，停住超過半秒也不跳選單')
 })
 
-test('網頁版自己那一格的鍵是空字串：沒有在拖的時候不標成拖曳中', () => {
-  const idle = { key: '', over: '', after: false }
-  assert.deepEqual(Object.values(sortMarks(idle, '', 'dev-')), [false, false, false])
-  assert.deepEqual(sortMarks({ key: 'W', over: 'P', after: false }, 'W', 'dev-'), { 'dev-dragging': true, 'dev-drop-before': false, 'dev-drop-after': false })
-  assert.deepEqual(sortMarks({ key: 'W', over: 'P', after: false }, 'P', 'tab-'), { 'tab-dragging': false, 'tab-drop-before': true, 'tab-drop-after': false })
-  assert.deepEqual(sortMarks({ key: 'W', over: 'P', after: true }, 'P'), { dragging: false, 'drop-before': false, 'drop-after': true })
-  assert.deepEqual(Object.values(sortMarks({ key: 'W', over: '', after: false }, '')), [false, false, false])
-  assert.match(read('../../ui/pages/list/list.html'), /class="rtab dev" :class="\[\{[^}]*\}, deviceDragClass\(d\.key\)\]"/)
+test('沒在拖的時候不對到任何一項：網頁版自己那一格的鍵是空字串，也不會變淡、不畫落點', async () => {
+  const drag = globalThis.Vue ? globalThis.Vue.reactive(sortIdle()) : sortIdle()
+  const root = new EventTarget()
+  const el = { ownerDocument: root, parentElement: null, addEventListener() {}, removeEventListener() {}, setPointerCapture() {} }
+  const at = (x, type) => ({ pointerId: 1, clientX: x, clientY: 0, button: 0, pointerType: 'mouse', currentTarget: el, type })
+  const free = () => assert.ok(drag.key !== '' && drag.over !== '', JSON.stringify(drag))
+  free()
+  const sort = createPointerSort({ drag, canStart: () => true, commit() {}, selector: '.x', keyAttr: 'dev' })
+  sort.down('W', at(0)); sort.move(at(40))
+  assert.equal(drag.key, 'W')
+  free()
+  sort.up(at(40))
+  free()
+  assert.deepEqual({ ...drag }, sortIdle())
 })
