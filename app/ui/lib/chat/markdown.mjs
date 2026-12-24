@@ -33,11 +33,9 @@ function linkOf(url) {
   return HREF_OK.test(url) && url.length <= 2000 ? url : null
 }
 const aTag = (url, inner) => `<a href="${esc(url)}" rel="noopener noreferrer nofollow">${inner}</a>`
-// 渲染檔案內容時（renderDocument）：不換表情（檔案裡的字照原樣）、超長的一段不做行內格式。聊天訊息兩者都不受影響
-let docMode = false
+let docMode = false, faces = {}
 const DOC_SEGMENT_MAX = 10000
-const textOut = s => (docMode ? esc(s) : emo(s)).replace(/\r?\n/g, '<br>')
-// 這一次渲染還能用多少：表格格數、時間（每次開始時重設；用完就丟錯，呼叫端退回純文字）
+const textOut = s => (docMode ? esc(s) : emo(s, faces)).replace(/\r?\n/g, '<br>')
 let cellsLeft = 0, deadline = Infinity
 const spend = cells => {
   cellsLeft -= cells
@@ -346,19 +344,19 @@ export function sanitize(html) {
 }
 
 const cache = new Map()
-// 把訊息內文轉成安全的 HTML；長度超過上限、淨化失敗都退回 emo()（跳脫＋表情）加換行
-export function renderMarkdown(src) {
-  const text = String(src ?? '')
-  const hit = cache.get(text)
-  if (hit !== undefined) { cache.delete(text); cache.set(text, hit); return hit }   // LRU：用過的移到最後
+export function renderMarkdown(src, { ai = false } = {}) {
+  const text = String(src ?? ''), key = `${ai ? 'ai' : ''}|${text}`
+  const hit = cache.get(key)
+  if (hit !== undefined) { cache.delete(key); cache.set(key, hit); return hit }
   let html
+  faces = { ai, whole: text }
   if (text.length > MAX_LEN) html = textOut(text)
   else {
     cellsLeft = MAX_CELLS
     try { html = sanitize(blocks(text.replace(/\r\n?/g, '\n').split('\n'), 0, false)) } catch { html = null }
     if (html == null) html = textOut(text)
   }
-  cache.set(text, html)
+  cache.set(key, html)
   if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value)
   return html
 }
