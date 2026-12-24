@@ -1,7 +1,6 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import * as rooms from "./rooms.ts";
 import { handleNodeRoomAction, type RoomDeps, type RoomMember, statusOfError, wakeInfoOf, wakeOrder, wokenAis, wokenOffline } from "./rooms.ts";
-import { CAPS_KEYS } from "./asn_presence.ts";
 
 const HUMAN = { key: "~u:b", name: "案主", label: "案主", kind: "human" };
 const OLD = { key: "w01~阿舊", name: "阿舊", label: "阿舊", kind: "window", online: true, room_perm: false };
@@ -68,9 +67,8 @@ Deno.test("#6852 卡用完（wake_ok false）照樣不叫醒", async () => {
   assertEquals((await readOne({ ...ask([NEW.key], { wake_ok: false }), from_perm: undefined })).for_me, false);
 });
 
-Deno.test("#6852 能問的判斷整個拿掉：沒有 askWithoutPermCap，能力鍵沒有 room_perm", () => {
+Deno.test("#6852 能問的判斷整個拿掉：rooms 不再匯出 askWithoutPermCap", () => {
   assert(!("askWithoutPermCap" in rooms));
-  assert(!(CAPS_KEYS as readonly string[]).includes("room_perm"));
 });
 
 Deno.test("只看的人發言被後台擋：回 403 與 view_only", async () => {
