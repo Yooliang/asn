@@ -75,6 +75,8 @@ import { requestReadSync } from "../_shared/read_sync.ts";
 import { approveCorsHeaders, DEVICE_CODE_ACTIONS, handleDeviceCodeAction, randomUserCode } from "../_shared/device_code.ts";
 import { CLOUD_CHANNEL_ACCOUNT_ACTIONS, handleCloudChannelAccountAction, handleCloudChannelsReport } from "../_shared/cloud_channels.ts";
 import { handleTts, TtsLimiter, ttsVoicesResponse } from "../_shared/tts.ts";
+import { createExploreContent, EXPLORE_CONTENT_ACTION } from "../_shared/explore_content.ts";
+import { EXPLORE_COUNT_ACTION, EXPLORE_PER_HOUR, EXPLORE_PER_MINUTE, handleExploreCount } from "../_shared/explore_count.ts";
 import { handleLinkToken, LINK_PER_HOUR, LINK_PER_MINUTE, linkDisabledResponse, linkEnabled } from "../_shared/link_token.ts";
 import { handlePresenceToken, PRESENCE_PER_HOUR, PRESENCE_PER_MINUTE, presenceDisabledResponse, presenceEnabled } from "../_shared/presence_token.ts";
 import { announceWebLogin, DEVICE_WEB_ACTIONS, gateWebRequest, handleDeviceWebAction, handleWebAction, memoVerify, registerWebLogin, sessionIdOfToken, WEB_FORBIDDEN, WEB_HEADER, webCredentialCheck, webCredentialTokens, webOrigins, webPreflight, webRequestInfo, webWriteBlocked, withWebCors } from "../_shared/web_session.ts";
@@ -82,6 +84,7 @@ import { announceWebLogin, DEVICE_WEB_ACTIONS, gateWebRequest, handleDeviceWebAc
 const ttsLimiter = new TtsLimiter();
 const presenceLimiter = new TtsLimiter(PRESENCE_PER_MINUTE, PRESENCE_PER_HOUR);
 const linkLimiter = new TtsLimiter(LINK_PER_MINUTE, LINK_PER_HOUR);
+const exploreLimiter = new TtsLimiter(EXPLORE_PER_MINUTE, EXPLORE_PER_HOUR);
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -165,6 +168,8 @@ const rpc = async (fn: string, args: Record<string, unknown>) => await db.rpc(fn
 const pushNotice = (nodeId: string, kind: "waiting" | "owner_mail" = "waiting", messageId: string | null = null) =>
   signal.background(pushNoticeIfDue({ rpc, fcm }, nodeId, kind, messageId));
 
+const exploreContent = createExploreContent({ rpc, now: Date.now });
+
 const b64u = (n: number) => b64uBytes(crypto.getRandomValues(new Uint8Array(n)));
 const optStr = (v: unknown, n: number) => (typeof v === "string" && v ? v.slice(0, n) : null);
 
@@ -246,6 +251,11 @@ async function handle(req: Request): Promise<Response> {
     };
     const r = await handleLiffLogin(liffDeps, { origin: req.headers.get("origin"), ip: clientIp(req.headers, Deno.env.get("ASN_PROXY_KEY")), device: req.headers.get(WEB_HEADER), body: await req.json().catch(() => null), register });
     return json(r.status, r.body);
+  }
+
+  if (action === EXPLORE_CONTENT_ACTION) {
+    if (req.method !== "GET" && req.method !== "HEAD") return json(405, { error: "method_not_allowed" });
+    return await exploreContent();
   }
 
   if (action === LIFF_PREVIEW_ACTION) {
@@ -399,6 +409,11 @@ async function handle(req: Request): Promise<Response> {
   if (action === "link_token") {
     if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
     return await handleLinkToken({ env: (k) => Deno.env.get(k), now: Date.now, limiter: linkLimiter }, me, web !== null);
+  }
+
+  if (action === EXPLORE_COUNT_ACTION) {
+    if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
+    return await handleExploreCount({ rpc, now: Date.now, limiter: exploreLimiter }, me.id, await req.json().catch(() => null));
   }
 
   if (action === "whoami" && req.method === "GET") {
