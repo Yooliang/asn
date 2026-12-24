@@ -414,11 +414,11 @@ pub const GROUP_CARDS_MAX: u64 = 99;
 
 pub const GROUP_CARD_FIND_MAX: usize = 40;
 
-pub const GROUP_ACTIONS: [&str; 20] = [
+pub const GROUP_ACTIONS: [&str; 21] = [
     "group_create", "group_invite_create", "group_invite_revoke", "group_invite_preview", "group_invite_accept",
     "group_upgrade", "group_leave", "group_ai_add", "group_ai_remove", "group_allow_others", "group_confirm_decide", "group_confirm_list",
     "group_rename", "group_note_list", "group_card_grant", "group_card_default_set", "group_card_empty_list", "group_card_find",
-    "group_member_remove", "group_card_submit",
+    "group_member_remove", "group_card_submit", "group_member_update",
 ];
 
 pub fn valid_invite_code(s: &str) -> bool {
@@ -561,6 +561,16 @@ pub fn build_group_body(action: &str, raw: &Value) -> Result<Value, String> {
             b["room"] = json!(group_room(o)?);
             let m = o.get("member").and_then(Value::as_str).filter(|m| m.strip_prefix("x:").is_some_and(is_uuid_str)).ok_or("成員格式不對")?;
             b["member"] = json!(m);
+        }
+        "group_member_update" => {
+            b["room"] = json!(group_room(o)?);
+            let m = o.get("member").and_then(Value::as_str).filter(|m| m.strip_prefix("x:").is_some_and(is_uuid_str)).ok_or("成員格式不對")?;
+            b["member"] = json!(m);
+            b["ai_note"] = match o.get("ai_note") {
+                Some(Value::Null) => Value::Null,
+                Some(Value::String(n)) if n.chars().count() <= 50 && !n.chars().any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}')) => json!(n),
+                _ => return Err("身分備註要 50 字以內、不能有換行".into()),
+            };
         }
         "group_rename" => {
             b["room"] = json!(group_room(o)?);
