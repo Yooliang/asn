@@ -1,5 +1,6 @@
 // 密碼小幫手（#26）的畫面端：確認窗的純邏輯、設定頁不再放小幫手的設定指令（#3821），以及前後端接線守門。
 // 小幫手與管道本身由 Rust 測試涵蓋（src-tauri/src/askpass/tests.rs、src-tauri/tests/askpass_bin.rs）。
+import { CATALOG } from '../../ui/lib/i18n/catalog.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -76,8 +77,7 @@ test('守門：確認窗頁面的畫面文字是純中文（沒有英文單字�
   const html = read('../../ui/pages/askpass/askpass.html')
   const visible = html.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<[^>]+>/g, ' ').replace(/\{\{[^}]*\}\}/g, ' ').replace(/ASN|AI/g, " ")
   assert.ok(!/[A-Za-z]{2,}/.test(visible), `畫面文字含英文：${visible.match(/[A-Za-z]{2,}/)}`)
-  const model = read('../../ui/lib/notice/askpass-dialog.mjs').replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map(l => l.split(' // ')[0]).filter(l => !l.trim().startsWith('//')).join('\n')
-  const strings = [...model.matchAll(/'([^'\n`]*[\u4e00-\u9fff][^'\n`]*)'/g)].map(m => m[1])
+  const strings = Object.entries(CATALOG).filter(([key]) => key.startsWith('askpass.')).map(([, v]) => v['zh-Hant'].replace(/\{\w+\}/g, ''))
   assert.ok(strings.length >= 8)
   for (const s of strings) assert.ok(!/[A-Za-z]{2,}/.test(s), s)
 })

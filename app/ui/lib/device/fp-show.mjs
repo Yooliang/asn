@@ -1,14 +1,15 @@
+import { t } from '../i18n/t.mjs'
 export const FP_SHOW_WINDOW_MS = 5 * 60_000
 
 export const FP_SHOW_TEXT = {
-  pcTitle: '核對這台電腦',
-  pcHeading: '你的手機正在核對這台電腦',
-  pcBody: '請用手機的相機，掃下面這個 QR Code。',
-  pcFp: fp => `這台電腦的指紋　${fp}`,
-  pcCountdown: ms => { const s = Math.max(0, Math.ceil((Number(ms) || 0) / 1000)); return `核對完成後，這個視窗會自己關起來（還剩 ${Math.floor(s / 60)} 分 ${s % 60} 秒）` },
-  pcCancel: '取消核對',
-  pcQrFailed: '暫時做不出 QR Code，請在手機上改用選的。',
-  pcQrAlt: '這台電腦的指紋 QR Code',
+  get pcTitle() { return t('fp_show.title') },
+  get pcHeading() { return t('fp_show.heading') },
+  get pcBody() { return t('fp_show.body') },
+  pcFp: fp => t('fp_show.fingerprint', { fp }),
+  pcCountdown: ms => { const s = Math.max(0, Math.ceil((Number(ms) || 0) / 1000)); return t('fp_show.countdown', { minutes: Math.floor(s / 60), seconds: s % 60 }) },
+  get pcCancel() { return t('fp_show.cancel') },
+  get pcQrFailed() { return t('fp_show.qr_failed') },
+  get pcQrAlt() { return t('fp_show.qr_alt') },
 }
 
 export const groupFp16 = fp => (/^[0-9a-f]{16}$/.test(String(fp ?? '')) ? String(fp).match(/.{4}/g).join(' ') : '')

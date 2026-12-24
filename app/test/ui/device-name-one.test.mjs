@@ -210,12 +210,12 @@ test('#1803 名字被規則擋下不能靜默：後台已改、本機寄信名�
 })
 
 test('#1803 首次引導連不上或沒簽章時不卡住：名字先存本機、說「連上後會自動套用」，之後補送；名字不合規則照舊擋', async () => {
-  const { setDeviceNameOnboard, syncPendingDeviceName, PENDING_NOTE, PENDING_KEY } = await import('../../ui/lib/device/device-rename.mjs')
+  const { setDeviceNameOnboard, syncPendingDeviceName, pendingNote, PENDING_KEY } = await import('../../ui/lib/device/device-rename.mjs')
   const mkStore = init => { let v = init; return { load: async () => v, save: async x => { v = x }, patch: async f => { const d = { ...(v ?? {}) }; for (const [k, x] of Object.entries(f)) { if (x === null) delete d[k]; else d[k] = x } v = d }, get: () => v } }
   // 離線：存本機、回 deferred
   const st = mkStore({ other: 1 })
   const off = await setDeviceNameOnboard(async () => { throw '改名沒成功，請稍後再試' }, st, { node: 'P', name: ' 測試手機 ' })
-  assert.deepEqual(off, { deferred: true, note: PENDING_NOTE })
+  assert.deepEqual(off, { deferred: true, note: pendingNote() })
   assert.deepEqual(st.get(), { other: 1, [PENDING_KEY]: '測試手機' })
   // 沒登入簽章
   const st2 = mkStore(null)

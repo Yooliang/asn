@@ -1,22 +1,23 @@
 // 設備名稱的改法（電腦版、手機版共用，#1803）：全 repo 只有「設備頁改名」這一條路改設備名稱——
 // 名字存在後台（relay.nodes.name），本機視窗名由 Rust 在改名成功後跟著換，不再有第二個輸入欄、第二個存檔。
 // 這個檔案只放「怎麼叫 Rust」與改名後怎麼就地更新畫面，純函式／注入 invoke，node 與瀏覽器都能跑。
+import { t } from '../i18n/t.mjs'
 import { applyRename } from '../partner/rename.mjs'
 import { displayDeviceName } from './device-known.mjs'
 import { makeDeviceNameApi } from '../core/tauri.mjs'
 import { patchWithFallback } from '../settings/settings-save.mjs'
 
 /** 啟動對齊後要對使用者說的話（本機名字被換成後台那一份時） */
-export const alignNote = name => `這台的名字已統一為設備頁設定的「${name}」，要改請到設備頁。`
+export const alignNote = name => t('device_rename.aligned', { name })
 
 /** 名字在後台已經改好、但這台的寄信名字被規則擋下沒換成：說原因、說結果、說怎麼辦（不能靜默） */
-export const windowRenameFailedNote = (name, reason) => `名字已在設備頁改成「${name}」，但這台寄信時用的名字沒有換成功：${reason}。別台設備看到的是新名字；要讓寄信的名字也一致，請改用別的名字再試一次。`
+export const windowRenameFailedNote = (name, reason) => t('device_rename.window_failed', { name, reason })
 
 /** 啟動對齊時想換成後台的名字、卻被本機規則擋下 */
-export const alignFailedNote = (name, reason) => `設備頁設定的名字是「${name}」，但這台寄信時用的名字沒有換成功：${reason}。請到設備頁改用別的名字。`
+export const alignFailedNote = (name, reason) => t('device_rename.align_failed', { name, reason })
 
 /** 首次引導時連不上後台：名字先存在本機，連上後自動套用 */
-export const PENDING_NOTE = '目前連不上後台，名字先存在這台，連上後會自動套用。'
+export const pendingNote = () => t('device_rename.pending')
 export const PENDING_KEY = 'pendingDeviceName'
 /** 存待送名字當下，這台的本機名字（＝後台當時記的名字）。補送時後台名字和它不同，就是之後有人改過名（#1839） */
 export const PENDING_BASE_KEY = 'pendingDeviceNameBase'
@@ -52,7 +53,7 @@ export async function renameDevice(invoke, { node, name, phone = false }) {
   try {
     return await makeDeviceNameApi(invoke).rename(phone, node, String(name ?? '').trim())
   } catch (e) {
-    const err = new Error(String(e?.message ?? e ?? '') || '改名沒有成功，請稍後再試')
+    const err = new Error(String(e?.message ?? e ?? '') || t('device_rename.failed'))
     if (typeof e?.code === 'string' && e.code) err.code = e.code
     throw err
   }
@@ -91,7 +92,7 @@ export async function alignDeviceName(invoke, ctx, notify = () => {}, log = cons
   if (r?.state === 'adopted' && typeof r.name === 'string' && r.name) { applyRename(ctx, r.name); notify(alignNote(r.name), 'ok') }
   else if (r?.state === 'failed') {
     log('[ASN] 對齊設備名：本機寄信名字沒換成', String(r.reason ?? ''))
-    notify(alignFailedNote(String(r.name ?? ''), String(r.reason ?? '') || '名字不符合規則'), 'fail')
+    notify(alignFailedNote(String(r.name ?? ''), String(r.reason ?? '') || t('device_rename.bad_name')), 'fail')
   }
   return r
 }
@@ -108,8 +109,8 @@ export async function setDeviceNameOnboard(invoke, store, { node, name, phone = 
     if (RENAME_FINAL_CODES.has(e?.code)) throw e
     const saved = (await store.load().catch(() => null)) ?? {}
     const fields = { [PENDING_KEY]: String(name).trim(), ...(base ? { [PENDING_BASE_KEY]: String(base) } : {}) }
-    if (!(await patchWithFallback(store, fields, { ...saved, ...fields }))) throw new Error('設定檔暫時讀不到，名字這次沒有存下來，請稍後再試')
-    return { deferred: true, note: PENDING_NOTE }
+    if (!(await patchWithFallback(store, fields, { ...saved, ...fields }))) throw new Error(t('device_rename.not_saved'))
+    return { deferred: true, note: pendingNote() }
   }
   // 後台改好了、本機寄信名字被規則擋下：不讓引導往下走，說原因請本人換個名字（再送一次就會一起換）
   if (typeof r?.window_rename_failed === 'string' && r.window_rename_failed) throw new Error(windowRenameFailedNote(String(r.name ?? name), r.window_rename_failed))

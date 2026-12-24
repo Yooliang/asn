@@ -1,11 +1,4 @@
 {
-  "CLOSE_LABEL": {
-    "copies": 2,
-    "files": [
-      "ui/lib/onboard/setup-progress.mjs",
-      "ui/lib/settings/prefs.mjs"
-    ]
-  },
   "CODE_TEXT": {
     "copies": 2,
     "files": [

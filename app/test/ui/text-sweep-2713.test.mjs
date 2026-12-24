@@ -177,7 +177,7 @@ const UI_ALLOW_BY = [
   { why: '網頁版叫人重新整理瀏覽器頁面，或手機下拉的動作名稱', files: { 'browser-notify.mjs': ['請重新整理頁面再試一次'], 'settings-cats.mjs': ['=重新整理就是最新版'], 'update-panel.mjs': ['重新整理頁面就是最新版'], 'mobile.mjs': ['=下拉重新整理', '=放開重新整理'] } },
   { why: '按鈕名稱就叫重新整理，說明文字要跟它同字', files: { 'device/web-sessions.mjs': ['=重新整理'] } },
   { why: '說明設備與帳號的關係，或指明要改哪個檔、看哪個檔', files: { 'host-approve.mjs': ['會被登記為你本人的設備', '這台之前登記過另一把金鑰', '一併登記為你本人的設備'], 'guides.mjs': ['看紀錄檔，位置是'] } },
-  { why: '以前沒掃過，句子還沒改成白話（#6848）', files: { 'device-rename.mjs': ['設定檔暫時讀不到，名字這次沒有存下來'], 'onboard.mjs': ['設定檔暫時讀不到，這次沒有存'], 'collab.mjs': ['但清單沒能重新整理'], 'term-ask.mjs': ['內容已經變了，請重新整理後再確認'], 'web-attach.mjs': ['=ASN 沒有給附件編號', '=附件編號格式不對'], 'web-commands.mjs': ['=夥伴編號格式不對：${partner}'] } },
+  { why: '以前沒掃過，句子還沒改成白話（#6848）', files: { 'device-rename.mjs': ['設定暫時讀不到，名字這次沒有存下來'], 'onboard.mjs': ['設定檔暫時讀不到，這次沒有存'], 'collab.mjs': ['但清單沒能重新整理'], 'term-ask.mjs': ['內容已經變了，請重新整理後再確認'], 'web-attach.mjs': ['=ASN 沒有給附件編號', '=附件編號格式不對'], 'web-commands.mjs': ['=夥伴編號格式不對：${partner}'] } },
 ]
 const UI_ALLOW = Object.assign({}, ...UI_ALLOW_BY.map(g => g.files))
 const isLogLine = line => /console\.|\blog\(|\bwarn\(/.test(line)

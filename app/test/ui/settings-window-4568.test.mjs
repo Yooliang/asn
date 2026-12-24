@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
-import { TERM_SERVER_LOCKED_NOTE, TERM_SERVER_OFF_NOTE, TERM_SERVER_ON_NOTE, TERM_SERVER_RESTART_NOTE } from '../../ui/lib/term/term-server-setting.mjs'
+import { TERM_SERVER_NOTE } from '../../ui/lib/term/term-server-setting.mjs'
 
 const bridge = (over = {}) => ({ enabled: true, running: true, legacy: false, takeoverAllowed: false, remoteLaunch: false, autoResume: true, mobileView: true, termServer: true, termServerSupported: true, termServerActive: true, termServerLocked: false, termServerBackground: 0, unaddressedTo: '', error: '', busy: false, confirm: false, ...over })
 const state = (over = {}) => ({ closeTo: 'tray', trayOk: true, autostart: { supported: true, on: false, busy: false, blocked: '', note: '' }, guard: { supported: true, on: false, busy: false, paused: '', blocked: '' }, bridge: bridge(), ...over })
@@ -46,7 +46,7 @@ test('#4568 說明收進「？」，點開才出現', async () => {
   const m = await panel()
   try {
     const text = () => m.container.textContent
-    for (const [name, sentence] of [['意外關閉時自動重新開啟', '只在 ASN 意外關閉時重開'], ['電腦重開後自動接回夥伴', '接回原本的對話'], ['夥伴共用同一個終端服務', TERM_SERVER_ON_NOTE], ['沒指定收件人的信交給', '沒有指定收件人']]) {
+    for (const [name, sentence] of [['意外關閉時自動重新開啟', '只在 ASN 意外關閉時重開'], ['電腦重開後自動接回夥伴', '接回原本的對話'], ['夥伴共用同一個終端服務', TERM_SERVER_NOTE.on], ['沒指定收件人的信交給', '沒有指定收件人']]) {
       assert.ok(!text().includes(sentence), `${name}：預設不展開`)
       await m.trigger(m.find(`.asn-help[aria-label="${name}說明"]`), 'click')
       assert.ok(text().includes(sentence), `${name}：點開看得到`)
@@ -64,7 +64,7 @@ test('#4568 出錯、被擋、需要人處理的話不收進「？」，直接�
   const m = await panel({ st })
   try {
     const text = m.container.textContent
-    for (const s of ['建不起系統匣圖示', '自動啟動被擋住了', '已暫停自動重開', '恢復自動重開', TERM_SERVER_RESTART_NOTE, '由舊版收發信小程式負責', '改由 ASN 負責', '這台電腦還沒有節點金鑰']) assert.ok(text.includes(s), s)
+    for (const s of ['建不起系統匣圖示', '自動啟動被擋住了', '已暫停自動重開', '恢復自動重開', TERM_SERVER_NOTE.restart, '由舊版收發信小程式負責', '改由 ASN 負責', '這台電腦還沒有節點金鑰']) assert.ok(text.includes(s), s)
     assertNoEl(m, '.asn-sec-aside', '收發信不是 ASN 負責時小標右側不寫')
     assert.equal(toggle(m, '登入時自動啟動 ASN').disabled, true)
   } finally { m.unmount() }
@@ -81,8 +81,8 @@ test('#4568 舊版後端沒有這些功能：只剩關閉與啟動一段', async
 test('#4568 終端服務的說明和現況分開：固定關著時現況直接寫出來', async () => {
   const { termServerHelp, termServerStateLine } = await import('../../ui/lib/term/term-server-setting.mjs')
   const locked = bridge({ termServer: false, termServerActive: false, termServerLocked: true, termServerBackground: 2 })
-  assert.equal(termServerHelp(locked), TERM_SERVER_OFF_NOTE)
-  assert.ok(termServerStateLine(locked).startsWith(TERM_SERVER_LOCKED_NOTE) && termServerStateLine(locked).includes('還有 2 位夥伴'))
+  assert.equal(termServerHelp(locked), TERM_SERVER_NOTE.off)
+  assert.ok(termServerStateLine(locked).startsWith(TERM_SERVER_NOTE.locked) && termServerStateLine(locked).includes('還有 2 位夥伴'))
   assert.equal(termServerStateLine(bridge()), '')
   assert.equal(termServerHelp(null), '')
   assert.equal(termServerStateLine(undefined), '')

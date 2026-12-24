@@ -1,3 +1,4 @@
+import { t } from '../i18n/t.mjs'
 // 密碼請求確認窗（#26）的純邏輯：標題、說明文字、倒數秒數。畫面在 askpass.html／askpass.js；Rust 端在 src-tauri/src/askpass/。
 // 同一扇確認窗之後也給 #23 的權限詢問用：kind 為 'permission' 時沒有輸入欄，只有「允許」「拒絕」。
 
@@ -12,23 +13,24 @@ export function viewModel(info) {
     remote: typeof i.origin === 'string' && i.origin.trim() !== '',
     origin: text(i.origin, ''),
     fingerprint: text(i.fingerprint, ''),
-    title: kind === 'permission' ? '有程式要求權限' : (typeof i.origin === 'string' && i.origin.trim() ? '別台電腦在向你要密碼' : '有程式要密碼'),
-    program: text(i.program, '（無法辨識）'),
-    cwd: text(i.cwd, '（沒有提供）'),
-    prompt: text(i.prompt, '（程式沒有提供提示文字）'),
+    title: kind === 'permission' ? t('askpass.permission_title') : (typeof i.origin === 'string' && i.origin.trim() ? t('askpass.remote_title') : t('askpass.title')),
+    program: text(i.program, t('askpass.no_program')),
+    cwd: text(i.cwd, t('askpass.no_folder')),
+    prompt: text(i.prompt, t('askpass.no_prompt')),
     secondsLeft: Number.isFinite(i.seconds_left) ? Math.max(0, Math.floor(i.seconds_left)) : 0,
-    okText: kind === 'permission' ? '允許' : '確定',
-    cancelText: kind === 'permission' ? '拒絕' : '取消',
+    okText: kind === 'permission' ? t('term_dialog.allow') : t('askpass.ok'),
+    cancelText: kind === 'permission' ? t('secret_ask.deny') : t('common.cancel'),
   }
 }
 
 /** 倒數說明，例如「還剩 1 分 05 秒，逾時會自動取消」 */
 export function countdownText(sec) {
   const s = Math.max(0, Math.floor(sec))
-  if (s <= 0) return '時間到，正在取消…'
+  if (s <= 0) return t('askpass.time_up')
   const m = Math.floor(s / 60)
-  const rest = String(s % 60).padStart(2, '0')
-  return `還剩 ${m > 0 ? `${m} 分 ` : ''}${m > 0 ? rest : s} 秒，逾時會自動取消`
+  return m > 0
+    ? t('askpass.left_minutes', { minutes: m, seconds: String(s % 60).padStart(2, '0') })
+    : t('askpass.left_seconds', { seconds: s })
 }
 
 /** 網址參數 id 要是正整數才採用 */

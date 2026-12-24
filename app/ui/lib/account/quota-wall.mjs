@@ -1,18 +1,19 @@
+import { t } from '../i18n/t.mjs'
 import { plain } from '../chat/text.mjs'
 import { NO_NODE_VENDORS } from './account-roster.mjs'
 import { RING_LOW_BELOW, RING_WARN_BELOW, arcOf, quotaWallView } from './quota-ring.mjs'
 
 export const QUOTA_WALL_TEXT = Object.freeze({
-  group: '額度牆',
-  drawerTitle: '使用這個帳號的夥伴',
-  noPartners: '目前沒有夥伴在用這個帳號',
-  close: '關閉',
-  remain: pct => `剩餘 ${pct}%`,
-  on: label => `（${label}）`,
+  get group() { return t('quota_wall.group') },
+  get drawerTitle() { return t('quota_wall.drawer_title') },
+  get noPartners() { return t('quota_wall.no_partners') },
+  get close() { return t('common.close') },
+  remain: pct => t('quota_wall.remain', { pct }),
+  on: label => t('quota_wall.on', { device: label }),
   legend: Object.freeze([
-    Object.freeze({ level: 'ok', name: '充足', range: `${RING_WARN_BELOW}% 以上` }),
-    Object.freeze({ level: 'mid', name: '偏低', range: `${RING_LOW_BELOW}～${RING_WARN_BELOW}%` }),
-    Object.freeze({ level: 'low', name: '快用完', range: `不到 ${RING_LOW_BELOW}%` }),
+    Object.freeze({ level: 'ok', get name() { return t('quota_wall.good') }, get range() { return t('quota_wall.range_over', { from: RING_WARN_BELOW }) } }),
+    Object.freeze({ level: 'mid', get name() { return t('quota_wall.low') }, get range() { return t('quota_wall.range_between', { from: RING_LOW_BELOW, to: RING_WARN_BELOW }) } }),
+    Object.freeze({ level: 'low', get name() { return t('quota_wall.almost_out') }, get range() { return t('quota_wall.range_under', { to: RING_LOW_BELOW }) } }),
   ]),
 })
 

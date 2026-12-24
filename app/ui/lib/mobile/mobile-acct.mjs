@@ -2,6 +2,7 @@
 // 後台動作與電腦版相同（acct_list／acct_switch／acct_switch_status）：手機只下指令，對方電腦預設要使用者按「同意」才會在本機換檔；
 // 權杖只在各自那台電腦搬，不經過手機也不進收發室（清單裡只有 email、方案、是否使用中）。
 // node 與瀏覽器都能跑，不碰 DOM、不碰 Tauri。給人看的文字純繁體中文。
+import { t } from '../i18n/t.mjs'
 import { DEVICE_BLOCK_REASON, nodeLabelOf, rosterView } from '../account/account-roster.mjs'
 import { isFinalStatus, remoteStatusText } from '../account/claude-accounts.mjs'
 import { QUOTA_NOTE } from '../account/account-quota.mjs'
@@ -14,7 +15,7 @@ import { acctErrorText } from '../account/acct-error.mjs'
 import { uniqueStrings } from '../core/value.mjs'
 
 export const ACCT_TEXT = {
-  button: '選項',
+  get button() { return t('acct_page.options') },
   quotaNote: QUOTA_NOTE,
 }
 
@@ -22,7 +23,10 @@ export const ACCT_TEXT = {
 // 手機拿得到的資料比電腦少：沒有「在線的 ASN 視窗」清單（在線只看名單狀態）、沒有本機帳號庫（手機本機頁籤只顯示）；
 // 別台電腦的帳號要逐台向後台讀（android_acct_list），所以只讀選到的那一台。
 // 這一頁的標題跟著分頁變（#650）：設備或帳號，不再寫「設備與帳號」。在看某台設備的細部時一律是「設備」
-export const ACCT_TITLES = Object.freeze({ devices: '設備', accounts: '帳號' })
+export const ACCT_TITLES = Object.freeze({
+  get devices() { return t('device_page.tab_devices') },
+  get accounts() { return t('device_page.tab_accounts') },
+})
 export const acctPageTitle = tab => ACCT_TITLES[tab === 'accounts' ? 'accounts' : 'devices']
 
 // #1864 標題只留一層：看某台設備的細部頁時，標題列直接寫「設備名 ＋ 狀態」，頁內不再有第二個設備名。
@@ -78,7 +82,7 @@ export const acctRosterView = (roster, { friends = [], nodeNames = null, selfNod
 // 每次狀態變化都用 onUpdate 回報 { phase: sending|waiting|done|failed, text, done }；最後也回傳最後一個
 export async function runAcctSwitch(transport, node, email, { onUpdate = () => {}, sleep = ms => new Promise(r => setTimeout(r, ms)), pollMs = 3000, pollMax = 80 } = {}) {
   const emit = v => { onUpdate(v); return v }
-  emit({ phase: 'sending', text: '送出中…', done: false })
+  emit({ phase: 'sending', text: t('common.sending'), done: false })
   let sent
   try { sent = await transport.acctSwitch(node, email) } catch (e) { return emit({ phase: 'failed', text: acctErrorText(e), done: true, fail: { error: e } }) }
   if (!sent?.id) return emit({ phase: 'failed', text: switchFailReason({ code: 'no_id' }), done: true, fail: { code: 'no_id' } })
@@ -113,7 +117,7 @@ export async function runAcctSwitch(transport, node, email, { onUpdate = () => {
     let st
     try { st = ((await transport.acctStatus([sent.id]))?.switches ?? []).find(x => x.id === sent.id) } catch (e) { return emit({ phase: 'failed', text: acctErrorText(e), done: true, fail: { error: e } }) }
     if (stopped) return emit(stopped)
-    if (!st) return emit({ phase: 'failed', text: '查不到這個指令的結果。', done: true, fail: { code: 'missing' } })
+    if (!st) return emit({ phase: 'failed', text: t('acct_page.missing'), done: true, fail: { code: 'missing' } })
     if (st.status === 'failed' && st.detail === SWITCH_CANCELLED_DETAIL) return emit(cancelled)
     const waited = (i + 1) * pollMs
     const text = remoteStatusText(st, email, waited)
@@ -124,11 +128,14 @@ export async function runAcctSwitch(transport, node, email, { onUpdate = () => {
     if (asking) continue
     emit({ ...last, note: cancelNote ? (st.status === 'taken' ? SWITCH_CANCEL_TEXT.taken : cancelNote) : slow })
   }
-  return emit({ phase: 'failed', text: '等太久了，那台電腦沒有回應；稍後再看它的帳號清單。', done: true, fail: { code: 'timeout' } })
+  return emit({ phase: 'failed', text: t('acct_page.timeout'), done: true, fail: { code: 'timeout' } })
 }
 
 // 「設備與帳號」內頁上方的兩個分頁（#650）；預設「設備」
-export const ACCT_TABS = Object.freeze([{ key: 'devices', label: '設備' }, { key: 'accounts', label: '帳號' }])
+export const ACCT_TABS = Object.freeze([
+  { key: 'devices', get label() { return t('device_page.tab_devices') } },
+  { key: 'accounts', get label() { return t('device_page.tab_accounts') } },
+])
 export const acctTabOf = v => (v === 'accounts' ? 'accounts' : 'devices')
 
 /** 帳號分頁「切換到某台」不能按時，按鈕左邊的說明（按鈕已寫「切換到哪台」，這裡不再說「這台」：在手機上看會以為指手機，#930） */

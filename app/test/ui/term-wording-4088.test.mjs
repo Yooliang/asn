@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mountComponent } from '../helpers/render.mjs'
 import { AsnTermPaneAsk, AsnTermPrompt } from '../../ui/parts/term-dialogs.mjs'
 import { composerView } from '../../ui/lib/term/term-chat.mjs'
-import { TERM_SERVER_OFF_NOTE } from '../../ui/lib/term/term-server-setting.mjs'
+import { TERM_SERVER_NOTE } from '../../ui/lib/term/term-server-setting.mjs'
 
 const idle = { selected: 0, busy: false, error: '', note: '' }
 
@@ -31,7 +31,7 @@ test('#4088 接手還沒允許代答講夥伴不講視窗', () => {
 
 test('#4088 代送未解鎖與終端服務關掉的說明講夥伴與終端', () => {
   assert.equal(composerView({ adopted: true, sendUnlocked: false }).reason, '這位夥伴還沒允許 ASN 代送文字')
-  assert.equal(TERM_SERVER_OFF_NOTE, '關掉：新開的夥伴各自開一個終端，ASN 重開時夥伴不會繼續留著。')
+  assert.equal(TERM_SERVER_NOTE.off, '關掉：新開的夥伴各自開一個終端，ASN 重開時夥伴不會繼續留著。')
 })
 
 import { CHAT_NOTE_TEXT } from '../../ui/lib/chat/chat-note.mjs'

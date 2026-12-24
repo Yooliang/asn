@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import * as Vue from 'vue'
 import { renderToString as ssrRender } from 'vue/server-renderer'
 import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
-import { TERM_FIXED_NOTE, TERM_FIXED_OFF_NOTE, TERM_FIXED_MISSING_NOTE, TERM_FETCH_FETCHING_NOTE, TERM_FETCH_FAIL_NOTES, termFixedProblem } from '../../ui/lib/term/term-server-setting.mjs'
+import { TERM_FETCH_FAIL_NOTES, TERM_FIXED_NOTE, TERM_SERVER_NOTE, termFixedProblem } from '../../ui/lib/term/term-server-setting.mjs'
 import { jsSource } from '../helpers/js-module.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
 
@@ -23,11 +23,11 @@ test('#4972 Linux 不顯示開關，只寫夥伴開在哪裡', async () => {
 
 test('#4972 缺元件、下載中、下載失敗、被系統設定關掉，畫面都說得出來', async () => {
   const cases = [
-    [{ termServerMissing: true }, TERM_FIXED_MISSING_NOTE, false],
-    [{ termServerMissing: true, termFetch: 'fetching' }, TERM_FETCH_FETCHING_NOTE, false],
+    [{ termServerMissing: true }, TERM_SERVER_NOTE.fixed_missing, false],
+    [{ termServerMissing: true, termFetch: 'fetching' }, TERM_SERVER_NOTE.fetching, false],
     [{ termServerMissing: true, termFetch: 'failed', termFetchKind: 'network' }, TERM_FETCH_FAIL_NOTES.network, true],
     [{ termServerMissing: true, termFetch: 'failed', termFetchKind: 'unsupported' }, TERM_FETCH_FAIL_NOTES.unsupported, false],
-    [{ termServerActive: false }, TERM_FIXED_OFF_NOTE, false],
+    [{ termServerActive: false }, TERM_SERVER_NOTE.fixed_off, false],
   ]
   for (const [state, text, retry] of cases) {
     const html = await render(fixed(state))
@@ -57,5 +57,5 @@ test('#4972 啟動方式讓終端服務被擋下時講真正的原因，不說�
   const why = '這次的啟動方式會讓夥伴跟著 ASN 一起關閉，所以夥伴開在一般視窗'
   const html = await render(fixed({ termServerActive: false, termServerWhy: why }))
   assert.ok(html.includes('這次的啟動方式會讓夥伴跟著 ASN 一起關閉'))
-  assert.ok(!html.includes(TERM_FIXED_OFF_NOTE))
+  assert.ok(!html.includes(TERM_SERVER_NOTE.fixed_off))
 })

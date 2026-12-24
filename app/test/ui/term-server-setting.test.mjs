@@ -9,7 +9,7 @@ import * as Vue from 'vue'
 import { renderToString as ssrRender } from 'vue/server-renderer'
 const renderToString = async app => (await ssrRender(app)).replace(/<!--\[-->|<!--\]-->/g, '')
 import { SETTING_OPS, SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
-import { termFetchLine, safeLibName, termFetchMissingLibNote, TERM_FETCH_FAIL_NOTES, TERM_FETCH_FETCHING_NOTE, TERM_FETCH_RETRYABLE, termServerHelp, termServerStateLine, TERM_SERVER_LOCKED_NOTE, TERM_SERVER_OFF_NOTE, TERM_SERVER_ON_NOTE, TERM_SERVER_RESTART_NOTE } from '../../ui/lib/term/term-server-setting.mjs'
+import { TERM_FETCH_FAIL_NOTES, TERM_FETCH_RETRYABLE, TERM_SERVER_NOTE, safeLibName, termFetchLine, termFetchMissingLibNote, termServerHelp, termServerStateLine } from '../../ui/lib/term/term-server-setting.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const termServerNote = st => [termServerHelp(st), termServerStateLine(st)].filter(Boolean).join(' ')
@@ -23,30 +23,30 @@ const render = async st => {
   globalThis.Vue = Vue
   return renderToString(Vue.createSSRApp({ render: () => Vue.h(SettingsPanel, { st, catKey: 'window' }) }))
 }
-const ALL_TEXT = [TERM_SERVER_ON_NOTE, TERM_SERVER_OFF_NOTE, TERM_SERVER_RESTART_NOTE, TERM_SERVER_LOCKED_NOTE].join('')
+const ALL_TEXT = [TERM_SERVER_NOTE.on, TERM_SERVER_NOTE.off, TERM_SERVER_NOTE.restart, TERM_SERVER_NOTE.locked].join('')
 
 test('說明文字：不出現技術名詞，講清楚關掉會怎樣', () => {
   for (const bad of ['mux', 'MUX', 'WezTerm', 'wezterm', '環境變數', 'ASN_TERM', 'server', '伺服器']) {
     assert.ok(!ALL_TEXT.includes(bad), `給使用者看的字不要出現「${bad}」`)
   }
-  assert.ok(TERM_SERVER_OFF_NOTE.includes('各自開一個終端') && TERM_SERVER_OFF_NOTE.includes('ASN 重開時夥伴不會繼續留著'), '關掉會怎樣要寫清楚')
-  assert.ok(TERM_SERVER_RESTART_NOTE.includes('重開 ASN 後生效') && TERM_SERVER_RESTART_NOTE.includes('已開著的夥伴不會被搬動'), '什麼時候生效、已開著的夥伴怎麼樣')
+  assert.ok(TERM_SERVER_NOTE.off.includes('各自開一個終端') && TERM_SERVER_NOTE.off.includes('ASN 重開時夥伴不會繼續留著'), '關掉會怎樣要寫清楚')
+  assert.ok(TERM_SERVER_NOTE.restart.includes('重開 ASN 後生效') && TERM_SERVER_NOTE.restart.includes('已開著的夥伴不會被搬動'), '什麼時候生效、已開著的夥伴怎麼樣')
 })
 
 test('說明：一般只講開與關；設定和這次啟動不同才加「重開後生效」', () => {
   const same = termServerNote({ termServer: true, termServerActive: true, termServerLocked: false })
-  assert.ok(same.includes(TERM_SERVER_ON_NOTE) && same.includes(TERM_SERVER_OFF_NOTE) && !same.includes('重開 ASN 後生效'))
+  assert.ok(same.includes(TERM_SERVER_NOTE.on) && same.includes(TERM_SERVER_NOTE.off) && !same.includes('重開 ASN 後生效'))
   const offNow = termServerNote({ termServer: false, termServerActive: true, termServerLocked: false })
-  assert.ok(offNow.includes(TERM_SERVER_RESTART_NOTE), '剛關掉、這次還在用：要重開才生效')
+  assert.ok(offNow.includes(TERM_SERVER_NOTE.restart), '剛關掉、這次還在用：要重開才生效')
   const onNow = termServerNote({ termServer: true, termServerActive: false, termServerLocked: false })
-  assert.ok(onNow.includes(TERM_SERVER_RESTART_NOTE), '剛打開、這次沒在用：也要重開才生效')
+  assert.ok(onNow.includes(TERM_SERVER_NOTE.restart), '剛打開、這次沒在用：也要重開才生效')
   const offSame = termServerNote({ termServer: false, termServerActive: false, termServerLocked: false })
   assert.ok(!offSame.includes('重開 ASN 後生效'), '關著而且這次也沒用：沒有待生效的變更')
 })
 
 test('被系統設定固定：寫「已由系統設定固定」，不講重開（改了也沒用）', () => {
   const s = termServerNote({ termServer: true, termServerActive: false, termServerLocked: true })
-  assert.ok(s.includes(TERM_SERVER_LOCKED_NOTE) && !s.includes('重開 ASN 後生效'))
+  assert.ok(s.includes(TERM_SERVER_NOTE.locked) && !s.includes('重開 ASN 後生效'))
   assert.equal(termServerNote(null), '')
 })
 
@@ -124,7 +124,7 @@ const fetchSt = (o = {}) => ({ termServer: true, termServerActive: false, termSe
 
 test('取得狀態：每種原因各有一句給使用者的話；沒事、開關關著都不顯示', () => {
   assert.deepEqual(termFetchLine(fetchSt()), { text: '', canRetry: false })
-  assert.deepEqual(termFetchLine(fetchSt({ termFetch: 'fetching' })), { text: TERM_FETCH_FETCHING_NOTE, canRetry: false })
+  assert.deepEqual(termFetchLine(fetchSt({ termFetch: 'fetching' })), { text: TERM_SERVER_NOTE.fetching, canRetry: false })
   assert.deepEqual(Object.keys(TERM_FETCH_FAIL_NOTES).sort(), ['disk', 'mismatch', 'network', 'other', 'unrunnable', 'unsupported'], '和後端的原因分類一一對應')
   for (const [kind, text] of Object.entries(TERM_FETCH_FAIL_NOTES)) {
     assert.deepEqual(termFetchLine(fetchSt({ termFetch: 'failed', termFetchKind: kind })), { text, canRetry: TERM_FETCH_RETRYABLE.includes(kind) }, kind)
@@ -141,7 +141,7 @@ test('取得狀態：重試只給重試有機會成功的；不支援、跑不�
 })
 
 test('取得狀態的文字：不出現網址、雜湊、錯誤碼、技術名詞', () => {
-  const all = [TERM_FETCH_FETCHING_NOTE, ...Object.values(TERM_FETCH_FAIL_NOTES)].join('')
+  const all = [TERM_SERVER_NOTE.fetching, ...Object.values(TERM_FETCH_FAIL_NOTES)].join('')
   for (const bad of ['http', 'github', 'sha', 'SHA', '雜湊', 'mux', 'tar', 'xz', 'statvfs', 'HTTP', '錯誤碼', '.tar', '://']) {
     assert.ok(!all.includes(bad), `給使用者看的字不要出現「${bad}」`)
   }
@@ -154,7 +154,7 @@ test('畫面：Linux 找不到 wezterm 但能自動取得時，開關照樣顯�
   assert.ok(failed.includes('終端程式取得失敗：磁碟空間不夠，請清出空間後按重試。'), failed.slice(0, 300))
   assert.ok(/<button[^>]*>重試<\/button>/.test(failed), '有重試鈕')
   const busy = await render({ ...base(), bridge: bridge({ termServerSupported: true, termServer: true, termFetch: 'fetching', busy: true }) })
-  assert.ok(busy.includes(TERM_FETCH_FETCHING_NOTE) && !busy.includes('>重試<'), '取得中不給重試')
+  assert.ok(busy.includes(TERM_SERVER_NOTE.fetching) && !busy.includes('>重試<'), '取得中不給重試')
   const unsupported = await render({ ...base(), bridge: bridge({ termServerSupported: true, termServer: true, termFetch: 'failed', termFetchKind: 'unsupported' }) })
   assert.ok(unsupported.includes(TERM_FETCH_FAIL_NOTES.unsupported) && !unsupported.includes('>重試<'))
   const clean = await render({ ...base(), bridge: bridge({ termServerSupported: true, termServer: true }) })
@@ -221,7 +221,7 @@ test('接線：細節欄位從後端讀進畫面、帶進設定頁快照；後�
 })
 
 test('啟動方式會讓夥伴跟著 ASN 一起關閉時：設定頁用人話說明並教怎麼恢復，不出現技術名詞（含三種原因）', async () => {
-  const { termServerWhyLine, TERM_SERVER_WHY_HINT } = await import('../../ui/lib/term/term-server-setting.mjs')
+  const { termServerWhyLine } = await import('../../ui/lib/term/term-server-setting.mjs')
   // 原因的三種寫法照抄 Rust 的 mux_after_job（測試守著兩邊一致）
   const rs = srcModule('launch/mux.rs')
   const takes = '這次的啟動方式會讓夥伴跟著 ASN 一起關閉，所以夥伴開在一般視窗'
@@ -232,11 +232,11 @@ test('啟動方式會讓夥伴跟著 ASN 一起關閉時：設定頁用人話說
     const line = termServerWhyLine({ termServer: true, termServerWhy: why })
     assert.ok(line.startsWith(why), why)
     assert.ok(!/工作群組|旗標|Job|TakesMuxDown|mux/.test(line), line)
-    assert.equal(line.includes(TERM_SERVER_WHY_HINT), !why.includes('重開'), '原因已經教了重開就不重複')
+    assert.equal(line.includes(TERM_SERVER_NOTE.why_hint), !why.includes('重開'), '原因已經教了重開就不重複')
     const html = await render({ ...base(), bridge: bridge({ termServer: true, termServerWhy: why }) })
     assert.ok(html.includes(line), '畫面照這一行顯示')
   }
-  assert.ok(!TERM_SERVER_WHY_HINT.includes('就會回到'), '不打包票（查不到的情況重開也不一定回得去）')
+  assert.ok(!TERM_SERVER_NOTE.why_hint.includes('就會回到'), '不打包票（查不到的情況重開也不一定回得去）')
   // 開關關著、沒有原因：不顯示
   assert.equal(termServerWhyLine({ termServer: false, termServerWhy: takes }), '')
   assert.equal(termServerWhyLine({ termServer: true, termServerWhy: '' }), '')

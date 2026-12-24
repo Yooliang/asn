@@ -1,70 +1,71 @@
+import { t } from '../i18n/t.mjs'
 import { codedText } from '../notice/plain-errors.mjs'
 export const NOTICE_API = Symbol('noticeApi')
 
 export const NOTICE_LEVELS = Object.freeze([
-  Object.freeze({ value: 'off', label: '關' }),
-  Object.freeze({ value: 'page', label: '只進通知頁' }),
-  Object.freeze({ value: 'push', label: '跳鎖屏' }),
+  Object.freeze({ value: 'off', get label() { return t('notice_prefs.level_off') } }),
+  Object.freeze({ value: 'page', get label() { return t('notice_prefs.level_page') } }),
+  Object.freeze({ value: 'push', get label() { return t('notice_prefs.level_push') } }),
 ])
 
 export const NOTICE_TEXT = Object.freeze({
-  signedOut: '登入帳號後才能調整通知，到「個人」登入。',
-  unreadable: '通知設定暫時讀不到，請稍後再試',
-  fixedTitle: '一定會通知',
-  fixedValue: '不能調整',
+  get signedOut() { return t('notice_prefs.signed_out') },
+  get unreadable() { return t('err.account.notices_unreadable') },
+  get fixedTitle() { return t('notice_prefs.fixed_title') },
+  get fixedValue() { return t('notice_prefs.fixed_value') },
 })
 
-const row = (topic, label, help) => Object.freeze({ topic, label, help })
+const row = (topic, label, help) => Object.freeze({ topic, get label() { return label() }, get help() { return help() } })
 
 export const NOTICE_GROUPS = Object.freeze([
   Object.freeze({
-    title: '卡住',
-    help: '關：不寄。只進通知頁：寄到通知頁，手機不跳鎖屏。跳鎖屏：同時在手機鎖屏跳出。這是帳號的設定，所有設備一起改。',
+    get title() { return t('notice_prefs.group_stuck') },
+    get help() { return t('notice_prefs.levels_help') },
     rows: Object.freeze([
-      row('mux_down', '終端服務中斷與接回', '終端服務中斷，以及自動接回做完後回報接回了哪幾位（整台重開機後也是）。'),
-      row('mux_blind', '看不到終端服務', 'ASN 大約 5 分鐘看不到終端服務的狀態。'),
-      row('app_crash', 'ASN 意外關閉後重開', '電腦上的 ASN 意外關閉後重新開啟，同一台每小時最多 2 則。'),
-      row('misroute', '信轉交錯視窗', '收發室把信轉交錯了視窗。'),
-      row('inbox_watch', '給設備的信沒送到', '設備在線上，寄給它的信卻一直沒送到：卡住、還卡著、恢復了各寄一則。'),
+      row('mux_down', () => t('notice_prefs.mux_down'), () => t('notice_prefs.mux_down_help')),
+      row('mux_blind', () => t('notice_prefs.mux_blind'), () => t('notice_prefs.mux_blind_help')),
+      row('app_crash', () => t('notice_prefs.app_crash'), () => t('notice_prefs.app_crash_help')),
+      row('misroute', () => t('notice_prefs.misroute'), () => t('notice_prefs.misroute_help')),
+      row('inbox_watch', () => t('notice_prefs.inbox_watch'), () => t('notice_prefs.inbox_watch_help')),
     ]),
   }),
   Object.freeze({
-    title: '交接與帳號',
+    get title() { return t('notice_prefs.group_handover') },
     help: '',
     rows: Object.freeze([
-      row('handoff_wait', '換班接手等太久', '換班接手在等前任把手上的工作做完，等太久了。'),
-      row('compact', '對話壓縮太多次', '夥伴的對話壓縮很多次又快滿了：已自動交接，或提醒你請它交接。'),
-      row('account_continued', '已替你按繼續換帳號', '夥伴停在換帳號的畫面，ASN 已經替你按繼續。'),
+      row('handoff_wait', () => t('notice_prefs.handoff_wait'), () => t('notice_prefs.handoff_wait_help')),
+      row('compact', () => t('notice_prefs.compact'), () => t('notice_prefs.compact_help')),
+      row('account_continued', () => t('notice_prefs.account_continued'), () => t('notice_prefs.account_continued_help')),
     ]),
   }),
   Object.freeze({
-    title: '額度與其他',
+    get title() { return t('notice_prefs.group_quota_more') },
     help: '',
     rows: Object.freeze([
-      row('quota', 'Claude 額度用完、信件暫扣', 'Claude 額度用完開始扣住信件，或扣住的信到了上限。'),
-      row('bridge', '收發室回覆給你的話', '收發室有話要回給寄信的人，例如轉交失敗、回信沒送出。'),
+      row('quota', () => t('notice_prefs.quota'), () => t('notice_prefs.quota_help')),
+      row('bridge', () => t('notice_prefs.bridge'), () => t('notice_prefs.bridge_help')),
     ]),
   }),
 ])
 
 export const NOTICE_FIXED = Object.freeze([
-  ['waiting', '夥伴在等你回答或處理'],
-  ['login', 'Claude 登入失效'],
-  ['waiting_login', '夥伴視窗要重新登入'],
-  ['account_stuck', '換帳號卡住要你去選'],
-  ['subscription', 'Claude 訂閱失效'],
-  ['view', '別台開始看或操作夥伴畫面'],
-  ['device_key', '別台設備第一次連線或金鑰變了'],
-  ['node_mismatch', '雲端代理的設定和金鑰對不上'],
-  ['new_device', '新設備連上、可能要取代舊設備'],
-  ['forward_stuck', '信件轉交連續被擋'],
-  ['outbox_bad', '回信寄件匣壞了'],
-  ['no_plugin', '夥伴視窗沒有接上外掛'],
-  ['web_login', '新的瀏覽器第一次登入帳號'],
+  ['waiting', () => t('notice_prefs.fixed_waiting')],
+  ['login', () => t('notice_prefs.fixed_login')],
+  ['waiting_login', () => t('notice_prefs.fixed_waiting_login')],
+  ['account_stuck', () => t('notice_prefs.fixed_account_stuck')],
+  ['subscription', () => t('notice_prefs.fixed_subscription')],
+  ['view', () => t('notice_prefs.fixed_view')],
+  ['device_key', () => t('notice_prefs.fixed_device_key')],
+  ['node_mismatch', () => t('notice_prefs.fixed_node_mismatch')],
+  ['new_device', () => t('notice_prefs.fixed_new_device')],
+  ['forward_stuck', () => t('notice_prefs.fixed_forward_stuck')],
+  ['outbox_bad', () => t('notice_prefs.fixed_outbox_bad')],
+  ['no_plugin', () => t('notice_prefs.fixed_no_plugin')],
+  ['web_login', () => t('notice_prefs.fixed_web_login')],
 ].map(Object.freeze))
 
-export const noticeFixedLabel = () => `要你動手與安全類共 ${NOTICE_FIXED.length} 種`
-export const noticeFixedHelp = () => NOTICE_FIXED.map(([, name]) => name).join('、') + '。'
+export const noticeFixedLabel = () => t('notice_prefs.fixed_label', { count: NOTICE_FIXED.length })
+export const noticeFixedHelp = () => t('notice_prefs.fixed_help', { list: NOTICE_FIXED.map(([, name]) => name()).join(t('common.list_separator')) })
 
 export const noticeOptions = (row, busy) => NOTICE_LEVELS.map(o => ({ ...o, disabled: !!busy, title: '' }))
 

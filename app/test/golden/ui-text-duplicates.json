@@ -73,10 +73,6 @@
       "lib/mobile/mobile-launch.mjs",
       "lib/partner/partner-ops.mjs"
     ],
-    "查不到這個指令的結果。": [
-      "lib/account/claude-accounts.mjs",
-      "lib/mobile/mobile-acct.mjs"
-    ],
     "查詢中，請稍候…": [
       "lib/mobile/mobile-launch.mjs",
       "lib/partner/partner-ops.mjs"
@@ -182,10 +178,6 @@
     "這台設備的名字": [
       "lib/mobile/mobile-known-peers.mjs",
       "pages/list/list.html"
-    ],
-    "這台電腦的指紋QRCode": [
-      "lib/device/fp-qr.mjs",
-      "lib/device/fp-show.mjs"
     ],
     "關閉並結束": [
       "pages/list/list.html",
