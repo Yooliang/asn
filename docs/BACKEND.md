@@ -89,7 +89,7 @@ migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` �
 
 後台要叫常駐層做事只走 `_shared/link_internal.ts`：`pushLink`（把下行推給指定節點，回送達幾條）與 `revokeLink`（撤銷一個節點，不給節點就是整個帳號）。兩個環境變數 `ASN_LINK_INTERNAL_SECRET`、`ASN_LINK_INTERNAL_URL` 任一個沒設就安靜略過，不連線、不多查資料庫。呼叫逾時 3 秒，失敗只記固定詞彙，不擋主動作，也不會讓回應變成失敗。
 
-撤銷的觸發點都在動作成功之後，只呼叫、不改授權：網頁登出一筆（`web_logout`、`web_logout_node`、`device_web_logout`）撤那個網頁節點；全部登出（`web_logout_all`、`device_web_logout_all`）撤整個帳號，電腦與手機會斷一下再自己連回來；金鑰重發兌換（`register` 帶 `reissue`）與設備換金鑰（`node_rotate_key`）撤那台；設備自己離開（`leave`）、移除雲端設備（`cloud_node_revoke`）、新設備取代舊設備（`device_replace`）撤被移除的那台。金鑰重發兌換與移除雲端設備手上沒有帳號代號，用 `asn_relay_node_tenant`（migration `20261224310000_node_tenant.sql`，唯讀、只授權 service_role）查。
+撤銷的觸發點都在動作成功之後，只呼叫、不改授權：網頁登出一筆（`web_logout`、`web_logout_node`、`device_web_logout`）撤那個網頁節點；全部登出（`web_logout_all`、`device_web_logout_all`）撤整個帳號，電腦與手機會斷一下再自己連回來；金鑰重發兌換（`register` 帶 `reissue`）、設備換金鑰（`node_rotate_key`）、同一台重新登入換金鑰（`node_create` 回 `rotated`）撤那台；設備自己離開（`leave`）、移除雲端設備（`cloud_node_revoke`）、新設備取代舊設備（`device_replace`）撤被移除的那台。金鑰重發兌換與移除雲端設備手上沒有帳號代號，用 `asn_relay_node_tenant`（migration `20261224310000_node_tenant.sql`，唯讀、只授權 service_role）查。
 
 部署順序：migration、Worker（`cloudflare/relay-proxy/README.md`）、Edge，最後才設這兩個環境變數。
 

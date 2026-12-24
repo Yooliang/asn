@@ -137,6 +137,20 @@ test('#6212 物件名取自內部憑證的帳號；內文過大回 413、內容�
   assert.equal(server.sent.length, 1)
 })
 
+test('#6212 請求的內文、標頭、網址另外帶了別的帳號，一律不看，只認憑證裡的帳號', async () => {
+  const w = world()
+  const mine = await connect(w)
+  const theirs = await connect(w, { tenant: 'other' })
+  const seen = w.names.length
+  const body = JSON.stringify({ v: 1, op: 'revoke', node: NODE, tenant: 'other', asn_tenant: 'other', tenant_id: 'other' })
+  const req = new Request(`${URL_INTERNAL}?tenant=other&asn_tenant=other`, {
+    method: 'POST', body, headers: { authorization: `Bearer ${credential(body)}`, 'x-asn-link-tenant': 'other' },
+  })
+  assert.deepEqual(await (await worker.fetch(req, w.env)).json(), { ok: true, closed: 1 })
+  assert.deepEqual(w.names.slice(seen), [TENANT])
+  assert.deepEqual([mine.server.closes.length, theirs.server.closes.length], [1, 0])
+})
+
 test('#6212 推送：框原樣只到指定節點、只到這個帳號的連線，回送達數；核心收得下；物件不存、不記內文', async () => {
   const w = world()
   const mine = await connect(w)
