@@ -36,7 +36,8 @@ export function mountLiff({ Vue, login, hostCall, page, parts = {}, screen = nul
         } else if (phase === 'ready') {
           landed = app.open(liffRoute(page.location.pathname)).then(listBelow).then(mount)
         } else if (phase === 'consent') {
-          landed = app.openConsent(liffRoute(page.location.pathname)).then(mount)
+          const to = liffRoute(page.location.pathname)
+          landed = app.openConsent(to).then(shown => listBelow(shown === 'consent' ? to?.kind : shown)).then(mount)
         }
       },
     },
