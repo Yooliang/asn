@@ -15,7 +15,7 @@ const GAVE_UP_AFTER: Duration = Duration::from_millis(1500);
 
 pub(super) fn open(program: &str, args: &[String]) -> Result<(), String> {
     let path = std::env::var_os("PATH").unwrap_or_default();
-    let found = TERMINALS.iter().filter_map(|(name, run)| std::env::split_paths(&path).map(|d| d.join(name)).find(|p| p.is_file()).map(|p| (p, *run)));
+    let found = TERMINALS.iter().filter_map(|(file, run)| std::env::split_paths(&path).map(|d| d.join(file)).find(|p| p.is_file()).map(|p| (p, *run)));
     if open_with(found, program, args) {
         return Ok(());
     }
@@ -23,8 +23,8 @@ pub(super) fn open(program: &str, args: &[String]) -> Result<(), String> {
 }
 
 fn by_hand(program: &str, args: &[String]) -> String {
-    let name = Path::new(program).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| program.to_string());
-    let line = std::iter::once(name).chain(args.iter().cloned()).collect::<Vec<_>>().join(" ");
+    let file = Path::new(program).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| program.to_string());
+    let line = std::iter::once(file).chain(args.iter().cloned()).collect::<Vec<_>>().join(" ");
     format!("ASN 開不了這台電腦的終端機。請自己開一個終端機，輸入「{line}」登入。")
 }
 
