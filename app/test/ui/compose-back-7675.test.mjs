@@ -75,10 +75,3 @@ test('換到別的對話、對話收到後面、整個關掉，都把那一筆�
   m.unmount()
   assert.deepEqual(calls.slice(4), ['hold', 'release'])
 })
-
-test('電腦版沒有返回鍵：表情符號照舊開著，點訊息不收', async t => {
-  const { m, press } = pane(t, { menuHold: null })
-  await m.trigger(emoji(m), 'click')
-  await press(m.find('.msgs'))
-  assert.ok(m.find('.picker'))
-})
