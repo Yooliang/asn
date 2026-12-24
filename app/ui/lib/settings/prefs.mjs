@@ -28,8 +28,8 @@ export function notifyFromSaved(saved) {
   return out
 }
 export const notifyWith = (prefs, key, on) => (NOTIFY_KEYS.includes(key) ? { ...prefs, [key]: on === true } : prefs)
-export const notifySummary = p => {
-  const on = NOTIFY_ITEMS.filter(i => p?.[i.key]).map(i => i.label)
+export const notifySummary = (p, { toast = true, browser = '' } = {}) => {
+  const on = [...NOTIFY_ITEMS.filter(i => p?.[i.key] && (toast || i.key !== 'toast')).map(i => i.label), ...(browser ? [browser] : [])]
   return on.length ? on.join('、') : '全部關閉'
 }
 
