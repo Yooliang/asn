@@ -1,8 +1,3 @@
-// 手機確認終端送字／代答（#285、#439）：桌面建立請求、手機（本人簽章）決定、桌面領取並回報。
-// 資料庫函式見 migrations/20261026400000_term_requests.sql。這支只做參數檢查與轉送：
-//   節點金鑰的動作（桌面）：term_req_create（建立）、term_req_take（領取已確認的）、term_req_result（回報結果）
-//   本人簽章的動作（手機）：term_req_list（列待確認）、term_req_decide（確認或拒絕）；沒簽章一律 forbidden
-// 手機只能「決定」，不能建立也不能改內容；雜湊由桌面算、手機原樣帶回，資料庫比對；預覽只放前 200 字且完成後清空。
 import { rpcCall } from "./rpc_call.ts";
 import { UUID_RE } from "./id_format.ts";
 import { withSecondsLeft } from "./seconds_left.ts";
