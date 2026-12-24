@@ -323,6 +323,9 @@ run('#6215 沒打開的群組中間缺號：重抓清單，未讀數跟後台一
   const db = await seeded()
   const w = await make(db, { page: { opened: [] } })
   const [page] = w.pages
+  w.sockets[0].push(db.mail('對序號'))
+  await until(() => page.texts().length === 1)
+  await settle()
   db.unpushed = true
   await db.say('g1', '沒推到的')
   db.unpushed = false
