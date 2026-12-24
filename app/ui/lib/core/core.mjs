@@ -49,9 +49,7 @@ function withTimeout(p, ms, what) {
 const ACK_CHUNK = 100
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const ITEM_RETRY_MAX = 3
-// 一次收到超過這麼多封「Rust 代收的信」（畫面沒開時存下來的，m.spooled）就不逐封跳提示、只跳一則摘要（#339：曾一次湧進 437 封）
 export const SPOOL_QUIET_OVER = 3
-// 手機積信時等已讀位置最多這麼久：等不到就照常收信，不能讓它卡住收信
 export const BACKLOG_READ_WAIT_MS = 5_000
 export const PHONE_BACKLOG_AFTER_MS = 5 * 60_000
 
