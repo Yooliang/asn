@@ -22,7 +22,7 @@ pub(super) async fn launch_cwd_browse(app: State<'_, App>, handle: AppHandle) ->
     let start = identity::home_dir();
     let browse_handle = handle.clone();
     let picked = tokio::task::spawn_blocking(move || {
-        let mut b = browse_handle.dialog().file().set_title("選擇工作資料夾");
+        let mut b = browse_handle.dialog().file().set_title(crate::i18n::t("native_win.pick_folder", &[]));
         if start.is_dir() {
             b = b.set_directory(&start);
         }

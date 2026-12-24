@@ -101,26 +101,30 @@ pub(super) fn store_load(app: State<'_, App>, name: String) -> Result<Option<Str
 
 #[cfg(feature = "gui")]
 #[tauri::command(async)]
-pub(super) fn store_save(app: State<'_, App>, name: String, text: String) -> Result<(), String> {
+pub(super) fn store_save(app: State<'_, App>, handle: AppHandle, name: String, text: String) -> Result<(), String> {
     let doc = settings::RawName::parse(&name).map_err(|e| e.0)?;
     settings::save_text(&app.data_dir, doc, &text)?;
-    follow_ui_lang(&app, doc);
+    follow_ui_lang(&handle, &app, doc);
     Ok(())
 }
 
 #[cfg(feature = "gui")]
 #[tauri::command(async)]
-pub(super) fn settings_patch(app: State<'_, App>, name: String, patch: serde_json::Map<String, serde_json::Value>) -> Result<(), String> {
+pub(super) fn settings_patch(app: State<'_, App>, handle: AppHandle, name: String, patch: serde_json::Map<String, serde_json::Value>) -> Result<(), String> {
     let doc = settings::RawName::parse(&name).map_err(|e| e.0)?;
     settings::patch_json(&app.data_dir, doc, patch)?;
-    follow_ui_lang(&app, doc);
+    follow_ui_lang(&handle, &app, doc);
     Ok(())
 }
 
 #[cfg(feature = "gui")]
-fn follow_ui_lang(app: &App, doc: settings::RawName) {
+fn follow_ui_lang(handle: &AppHandle, app: &App, doc: settings::RawName) {
     if doc == settings::RawName::Me {
-        settings::ui_lang::sync(&app.data_dir, || elog!("顯示語言換成 {}", settings::ui_lang::current()));
+        settings::ui_lang::sync(&app.data_dir, || {
+            elog!("顯示語言換成 {}", settings::ui_lang::current());
+            #[cfg(desktop)]
+            crate::native_lang::relabel(handle);
+        });
     }
 }
 

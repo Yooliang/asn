@@ -1,7 +1,9 @@
 //! 系統匣：關閉視窗時縮到系統匣（可改成結束程式）、系統匣圖示（左鍵叫回、右鍵「開啟」「結束」、提示文字帶未讀數）、
 //! 登入系統時自動啟動（Windows 寫 HKCU Run、Linux 寫 XDG autostart；其他系統不支援）。
 //! 縮到系統匣時只是把名單視窗藏起來：程序、收信、心跳、門鈴與右下角提示都照常（提示視窗是獨立視窗）。
-use std::sync::atomic::{AtomicBool, Ordering};
+use crate::i18n;
+use crate::settings::ui_lang;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, State};
@@ -23,8 +25,32 @@ impl Default for CloseToTray {
 pub struct TrayFailed(pub AtomicBool);
 
 /// 系統匣圖示的提示文字
-pub fn tooltip(unread: u32) -> String {
-    if unread == 0 { "ASN 即時通".into() } else { format!("ASN 即時通（{unread} 則未讀）") }
+pub fn tooltip(lang: &str, unread: u32) -> String {
+    if unread == 0 { i18n::text(lang, "tray.app", &[]) } else { i18n::text(lang, "tray.unread", &[("count", &unread.to_string())]) }
+}
+
+static UNREAD: AtomicU32 = AtomicU32::new(0);
+
+fn menu_words(lang: &str) -> [String; 2] {
+    [i18n::text(lang, "tray.open", &[]), i18n::text(lang, "tray.quit", &[])]
+}
+
+fn menu_of(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let [open, quit] = menu_words(ui_lang::current());
+    let open = MenuItem::with_id(app, "open", open, true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", quit, true, None::<&str>)?;
+    Menu::with_items(app, &[&open, &quit])
+}
+
+pub fn relabel(app: &AppHandle) {
+    let Some(icon) = app.tray_by_id(TRAY_ID) else { return };
+    match menu_of(app) {
+        Ok(menu) => {
+            let _ = icon.set_menu(Some(menu));
+        }
+        Err(e) => elog!("系統匣選單換語言失敗：{e}"),
+    }
+    let _ = icon.set_tooltip(Some(tooltip(ui_lang::current(), UNREAD.load(Ordering::Relaxed))));
 }
 
 /// 關閉名單視窗時要不要攔下改成隱藏
@@ -45,11 +71,9 @@ pub fn set_close_to_tray(state: State<'_, CloseToTray>, tray: bool) {
 /// 建系統匣圖示；建不起來不影響主程式，只是少了圖示
 pub fn build(app: &AppHandle) {
     let built = (|| -> tauri::Result<()> {
-        let open = MenuItem::with_id(app, "open", "開啟", true, None::<&str>)?;
-        let quit = MenuItem::with_id(app, "quit", "結束", true, None::<&str>)?;
-        let menu = Menu::with_items(app, &[&open, &quit])?;
+        let menu = menu_of(app)?;
         let mut b = TrayIconBuilder::with_id(TRAY_ID)
-            .tooltip(tooltip(0))
+            .tooltip(tooltip(ui_lang::current(), 0))
             .menu(&menu)
             .show_menu_on_left_click(false)
             .on_menu_event(|app, ev| match ev.id().as_ref() {
@@ -77,8 +101,9 @@ pub fn build(app: &AppHandle) {
 /// 前端回報目前總未讀數，更新圖示的提示文字
 #[tauri::command]
 pub fn set_tray_unread(app: AppHandle, n: u32) {
+    UNREAD.store(n, Ordering::Relaxed);
     if let Some(t) = app.tray_by_id(TRAY_ID) {
-        let _ = t.set_tooltip(Some(tooltip(n)));
+        let _ = t.set_tooltip(Some(tooltip(ui_lang::current(), n)));
     }
 }
 
@@ -231,9 +256,9 @@ pub fn reg_query_has_value(out: &str) -> bool {
 
 /// XDG autostart 的 .desktop 內容（Exec 的路徑加引號並跳脫）
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-pub fn desktop_entry(exe: &std::path::Path) -> String {
+pub fn desktop_entry(lang: &str, exe: &std::path::Path) -> String {
     let p = exe.display().to_string().replace('\\', "\\\\").replace('"', "\\\"");
-    format!("[Desktop Entry]\nType=Application\nName=ASN\nComment=ASN 即時通\nExec=\"{p}\" {BACKGROUND_FLAG}\nTerminal=false\nX-GNOME-Autostart-enabled=true\n")
+    format!("[Desktop Entry]\nType=Application\nName=ASN\nComment={}\nExec=\"{p}\" {BACKGROUND_FLAG}\nTerminal=false\nX-GNOME-Autostart-enabled=true\n", i18n::text(lang, "tray.app", &[]))
 }
 
 #[cfg(windows)]
@@ -286,7 +311,7 @@ mod desktop_file {
     pub fn set(config_base: &Path, on: bool, exe: &Path) -> Result<(), String> {
         let f = path(config_base);
         if on {
-            crate::settings::atomic::write(&f, super::desktop_entry(exe).as_bytes(), crate::settings::atomic::SETTINGS).map_err(|e| e.to_string())
+            crate::settings::atomic::write(&f, super::desktop_entry(crate::settings::ui_lang::current(), exe).as_bytes(), crate::settings::atomic::SETTINGS).map_err(|e| e.to_string())
         } else {
             match std::fs::remove_file(&f) {
                 Ok(()) => Ok(()),
@@ -344,8 +369,20 @@ mod tests {
 
     #[test]
     fn 提示文字帶未讀數() {
-        assert_eq!(tooltip(0), "ASN 即時通");
-        assert_eq!(tooltip(3), "ASN 即時通（3 則未讀）");
+        assert_eq!(tooltip("zh-Hant", 0), "ASN 即時通");
+        assert_eq!(tooltip("zh-Hant", 3), "ASN 即時通（3 則未讀）");
+        assert_eq!(tooltip("en", 0), "ASN Messenger");
+        assert_eq!(tooltip("en", 1), "ASN Messenger (1 unread)");
+        assert_eq!(tooltip("en", 3), "ASN Messenger (3 unread)");
+    }
+
+    #[test]
+    fn _6418_系統匣的字兩種語言都從字串表來() {
+        assert_eq!(["zh-Hant", "en"].map(menu_words), [["開啟", "結束"], ["Open", "Quit"]].map(|w| w.map(String::from)));
+        let code = crate::settings::src_scan::prod_source(&include_str!("tray.rs"));
+        for word in ["\"開啟\"", "\"結束\"", "\"ASN 即時通", "Comment=ASN"] {
+            assert!(!code.contains(word), "{word}");
+        }
     }
 
     #[test]
@@ -465,7 +502,7 @@ mod tests {
         assert_eq!(run_target("    OTHER    REG_SZ    x\r\n"), None);
         assert_eq!(run_target("    ASN    REG_SZ    \"\r\n"), Some(None));
         for p in ["/opt/my asn/asn", "/a\"b\\c"] {
-            assert_eq!(desktop_target(&desktop_entry(Path::new(p))), Some(std::path::PathBuf::from(p)), "{p}");
+            assert_eq!(desktop_target(&desktop_entry("zh-Hant", Path::new(p))), Some(std::path::PathBuf::from(p)), "{p}");
         }
         assert_eq!(desktop_target("[Desktop Entry]\n"), None);
     }
@@ -521,8 +558,8 @@ mod tests {
 
     #[test]
     fn desktop_檔內容() {
-        let t = desktop_entry(Path::new("/opt/my asn/asn"));
+        let t = desktop_entry("zh-Hant", Path::new("/opt/my asn/asn"));
         assert!(t.starts_with("[Desktop Entry]\n") && t.contains("Exec=\"/opt/my asn/asn\" --background\n") && t.contains("Terminal=false"));
-        assert!(desktop_entry(Path::new("/a\"b")).contains("Exec=\"/a\\\"b\""));
+        assert!(desktop_entry("en", Path::new("/a\"b")).contains("Exec=\"/a\\\"b\""));
     }
 }

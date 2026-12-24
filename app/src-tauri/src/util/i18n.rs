@@ -20,10 +20,15 @@ fn tables() -> &'static Tables {
     TABLES.get_or_init(|| Tables { zh_hant: parse(ZH_HANT_JSON), en: parse(EN_JSON) })
 }
 
+pub(crate) fn t(key: &str, params: &[(&str, &str)]) -> String {
+    text(crate::settings::ui_lang::current(), key, params)
+}
+
 pub(crate) fn text(lang: &str, key: &str, params: &[(&str, &str)]) -> String {
     text_in(tables(), lang, key, params)
 }
 
+#[cfg(test)]
 pub(crate) fn zh_hant(key: &str, params: &[(&str, &str)]) -> Option<String> {
     sentence(&tables().zh_hant, "zh-Hant", key, params).map(|template| fill(template, params))
 }

@@ -258,7 +258,7 @@ async fn run(app: &AppHandle, st: &ShotState) -> Result<Option<Vec<u8>>, String>
             continue;
         }
         let win = WebviewWindowBuilder::new(app, overlay_label(i), WebviewUrl::App(format!("pages/shot/shot.html?m={i}").into()))
-            .title("ASN 截圖")
+            .title(crate::native_lang::title(&overlay_label(i)))
             .decorations(false)
             .resizable(false)
             .shadow(false)

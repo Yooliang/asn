@@ -78,7 +78,7 @@ pub fn open_setup_progress(app: &AppHandle) -> Result<u64, String> {
         (x, y, sf)
     });
     let mut builder = WebviewWindowBuilder::new(app, PROG_LABEL, WebviewUrl::App("pages/setup-progress/setup-progress.html".into()))
-        .title("ASN 安裝並登入")
+        .title(crate::native_lang::title(PROG_LABEL))
         .inner_size(PROG_W, PROG_H)
         .decorations(false)
         .transparent(true)
@@ -262,7 +262,7 @@ pub fn open_fp_show(app: &AppHandle, id: &str, until_ms: u64) -> Result<String, 
     let label = format!("{FP_SHOW_LABEL}-{}", FP_SHOW_GEN.fetch_add(1, Ordering::Relaxed) + 1);
     let native = app.try_state::<Frame>().map(|f| f.0.load(Ordering::Relaxed)).unwrap_or(false);
     WebviewWindowBuilder::new(app, &label, WebviewUrl::App(format!("pages/panel/panel.html?kind=fpshow&id={}&until={until_ms}", q(id)).into()))
-        .title("核對這台電腦")
+        .title(crate::native_lang::title(&label))
         .inner_size(480.0, 540.0)
         .min_inner_size(FP_SHOW_MIN.0, FP_SHOW_MIN.1)
         .decorations(native)
@@ -506,7 +506,7 @@ pub async fn show_toast(app: AppHandle, slots: State<'_, Slots>, state: State<'_
         (x, y, sf)
     });
     let mut builder = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App(url.into()))
-        .title("ASN 提示")
+        .title(crate::native_lang::title(&label))
         .inner_size(TOAST_W, TOAST_H)
         .decorations(false)
         .transparent(true)

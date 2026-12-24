@@ -1,5 +1,7 @@
 use crate::device_id::{fingerprint, fp_grouped, KnownPeers, Tofu};
 #[cfg(feature = "gui")]
+use crate::i18n;
+#[cfg(feature = "gui")]
 use tauri::AppHandle;
 
 #[cfg(feature = "gui")]
@@ -62,60 +64,79 @@ pub fn bar_label(who: &Who) -> String {
 }
 
 #[cfg(feature = "gui")]
-pub fn login_ok_text(device: &str, node: &str, sign_pub: &str, signed: bool) -> String {
+fn shown_name(lang: &str, device: &str, node: &str, phone: bool) -> String {
     let name = clean(device, NAME_MAX);
-    let name = if name.is_empty() { format!("「{}」", crate::device_id::unnamed_clue(node, true)) } else { format!("「{name}」") };
+    if !name.is_empty() {
+        return name;
+    }
+    let kind = if phone { i18n::text(lang, "device_kind.phone", &[]) } else { i18n::text(lang, "device_kind.computer", &[]) };
+    let tail = crate::device_id::clue_tail(node);
+    if tail.is_empty() { kind } else { i18n::text(lang, "native_ask.unnamed", &[("kind", &kind), ("tail", &tail)]) }
+}
+
+#[cfg(feature = "gui")]
+pub fn login_ok_text(lang: &str, device: &str, node: &str, sign_pub: &str, signed: bool) -> String {
+    let name = shown_name(lang, device, node, true);
+    if signed {
+        return i18n::text(lang, "native_ask.login_own", &[("name", &name)]);
+    }
     let fp8: String = fingerprint(sign_pub).chars().take(8).collect();
-    let (head, check) = if signed { (name, "請確認是你自己的手機。") } else { (format!("{name}（指紋 {fp8}）"), "請先確認指紋和那支手機設定頁顯示的一樣，而且是你自己的手機。") };
-    format!("{head}\n\n勾了以後，這支手機可以讓這台電腦登入 Codex 等帳號：這台會開始登入，登入網址和代碼只會加密送到那支手機。\n\n{check}要允許嗎？")
+    i18n::text(lang, "native_ask.login_fp", &[("name", &name), ("fp", &fp8)])
 }
 
 #[cfg(feature = "gui")]
-/// 「允許」按鈕的字：只有按了這一顆才算允許
-const ALLOW: &str = "允許";
-
-#[cfg(feature = "gui")]
-/// 三顆按鈕：第一顆（預設焦點，按 Enter 就是它）是「不要」，第二顆才是「允許」，第三顆是取消。
-/// Windows 的對話框預設焦點一定在第一顆，所以「允許」不能放第一顆；關掉框、按 Esc 在各平台都回取消或第三顆
-fn buttons(no: &str) -> tauri_plugin_dialog::MessageDialogButtons {
-    tauri_plugin_dialog::MessageDialogButtons::YesNoCancelCustom(no.into(), ALLOW.into(), "取消".into())
+struct Choices {
+    no: String,
+    /// 只有按了這一顆才算允許
+    allow: String,
+    cancel: String,
 }
 
 #[cfg(feature = "gui")]
-/// 對話框的結果算不算允許：只有明確按了「允許」那一顆
-fn allowed(r: &tauri_plugin_dialog::MessageDialogResult) -> bool {
-    matches!(r, tauri_plugin_dialog::MessageDialogResult::Custom(s) if s == ALLOW)
+impl Choices {
+    fn of(lang: &str) -> Self {
+        Self { no: i18n::text(lang, "common.not_now", &[]), allow: i18n::text(lang, "term_dialog.allow", &[]), cancel: i18n::text(lang, "common.cancel", &[]) }
+    }
+
+    /// 三顆按鈕：第一顆（預設焦點，按 Enter 就是它）是「不要」，第二顆才是「允許」，第三顆是取消。
+    /// Windows 的對話框預設焦點一定在第一顆，所以「允許」不能放第一顆；關掉框、按 Esc 在各平台都回取消或第三顆
+    fn buttons(&self) -> tauri_plugin_dialog::MessageDialogButtons {
+        tauri_plugin_dialog::MessageDialogButtons::YesNoCancelCustom(self.no.clone(), self.allow.clone(), self.cancel.clone())
+    }
+
+    /// 對話框的結果算不算允許：只有明確按了「允許」那一顆
+    fn allowed(&self, r: &tauri_plugin_dialog::MessageDialogResult) -> bool {
+        matches!(r, tauri_plugin_dialog::MessageDialogResult::Custom(s) if *s == self.allow)
+    }
 }
 
 #[cfg(feature = "gui")]
-pub fn known_ok_text(device: &str, node: &str, sign_pub: &str) -> String {
-    let name = clean(device, NAME_MAX);
-    let name = if name.is_empty() { format!("「{}」", crate::device_id::unnamed_clue(node, false)) } else { format!("「{name}」") };
-    format!("{name}（指紋 {}）\n\n記住以後，這台電腦可以向它發起授權。\n\n請先確認指紋和那台自己顯示的一樣，而且是你自己的電腦。要允許嗎？", fp_grouped(sign_pub))
+pub fn known_ok_text(lang: &str, device: &str, node: &str, sign_pub: &str) -> String {
+    i18n::text(lang, "native_ask.known", &[("name", &shown_name(lang, device, node, false)), ("fp", &fp_grouped(sign_pub))])
 }
 
 #[cfg(feature = "gui")]
 pub async fn ask_login_ok(app: &AppHandle, device: &str, node: &str, sign_pub: &str, signed: bool) -> bool {
-    ask_allow(app, "ASN：允許手機替這台登入", login_ok_text(device, node, sign_pub, signed)).await
+    ask_allow(app, |lang| i18n::text(lang, "native_ask.login_title", &[]), |lang| login_ok_text(lang, device, node, sign_pub, signed)).await
 }
 
 #[cfg(feature = "gui")]
 pub async fn ask_known_ok(app: &AppHandle, device: &str, node: &str, sign_pub: &str) -> bool {
-    ask_allow(app, "ASN：記住這台電腦", known_ok_text(device, node, sign_pub)).await
+    ask_allow(app, |lang| i18n::text(lang, "native_ask.known_title", &[]), |lang| known_ok_text(lang, device, node, sign_pub)).await
 }
 
 #[cfg(feature = "gui")]
-pub fn disk_root_text(picked: &str) -> String {
-    format!("你選的是整顆磁碟「{}」。\n\n加入後，夥伴可以在這顆磁碟的任何資料夾裡工作。\n\n要允許嗎？", clean(picked, 200))
+pub fn disk_root_text(lang: &str, picked: &str) -> String {
+    i18n::text(lang, "native_ask.disk", &[("path", &clean(picked, 200))])
 }
 
 #[cfg(feature = "gui")]
 pub async fn ask_disk_root_ok(app: &AppHandle, picked: &str) -> bool {
-    ask_allow(app, "ASN：加入整顆磁碟", disk_root_text(picked)).await
+    ask_allow(app, |lang| i18n::text(lang, "native_ask.disk_title", &[]), |lang| disk_root_text(lang, picked)).await
 }
 
 #[cfg(feature = "gui")]
-async fn ask_allow(app: &AppHandle, title: &str, text: String) -> bool {
+async fn ask_allow(app: &AppHandle, title: impl FnOnce(&str) -> String, text: impl FnOnce(&str) -> String) -> bool {
     use std::sync::atomic::{AtomicBool, Ordering};
     use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
     static ASKING: AtomicBool = AtomicBool::new(false);
@@ -129,14 +150,16 @@ async fn ask_allow(app: &AppHandle, title: &str, text: String) -> bool {
         }
     }
     let _done = Done;
+    let lang = crate::settings::ui_lang::current();
+    let choices = Choices::of(lang);
     let (tx, rx) = tokio::sync::oneshot::channel::<bool>();
     app.dialog()
-        .message(text)
-        .title(title)
+        .message(text(lang))
+        .title(title(lang))
         .kind(MessageDialogKind::Warning)
-        .buttons(buttons("先不要"))
+        .buttons(choices.buttons())
         .show_with_result(move |r| {
-            let _ = tx.send(allowed(&r));
+            let _ = tx.send(choices.allowed(&r));
         });
     matches!(tokio::time::timeout(std::time::Duration::from_secs(ASK_SECS), rx).await, Ok(Ok(true)))
 }
@@ -158,17 +181,18 @@ mod tests {
     #[test]
     fn 確認框_第一顆不是允許_只有按允許才算() {
         use tauri_plugin_dialog::{MessageDialogButtons, MessageDialogResult as R};
-        for no in ["先不要", "不允許"] {
-            match buttons(no) {
+        for (lang, no, allow, cancel) in [("zh-Hant", "先不要", "允許", "取消"), ("en", "Not now", "Allow", "Cancel")] {
+            let choices = Choices::of(lang);
+            match choices.buttons() {
                 MessageDialogButtons::YesNoCancelCustom(first, second, third) => {
-                    assert_eq!((first.as_str(), second.as_str(), third.as_str()), (no, ALLOW, "取消"));
+                    assert_eq!((first.as_str(), second.as_str(), third.as_str()), (no, allow, cancel));
                 }
                 _ => panic!("要三顆自訂按鈕"),
             }
-        }
-        assert!(allowed(&R::Custom(ALLOW.into())));
-        for r in [R::Custom("先不要".into()), R::Custom("不允許".into()), R::Custom("取消".into()), R::Cancel, R::Ok, R::Yes, R::No] {
-            assert!(!allowed(&r), "{r:?}");
+            assert!(choices.allowed(&R::Custom(allow.into())), "{lang} 按「{allow}」算允許");
+            for r in [R::Custom(no.into()), R::Custom(cancel.into()), R::Cancel, R::Ok, R::Yes, R::No] {
+                assert!(!choices.allowed(&r), "{lang} {r:?}");
+            }
         }
         let src = include_str!("input_consent.rs");
         let code = &crate::settings::src_scan::prod_source(&src);
@@ -178,12 +202,12 @@ mod tests {
 
     #[test]
     fn 允許替這台登入的確認框_有名字與指紋前八碼_寫清楚能做什麼() {
-        let t = login_ok_text("我的手機", "n-q9z8", PUB, false);
+        let t = login_ok_text("zh-Hant", "我的手機", "n-q9z8", PUB, false);
         let fp8: String = fingerprint(PUB).chars().take(8).collect();
         assert!(t.starts_with(&format!("「我的手機」（指紋 {fp8}）")), "{t}");
         assert!(t.contains("可以讓這台電腦登入 Codex 等帳號"));
-        assert!(login_ok_text("", "n-q9z8", PUB, false).starts_with("「手機（Q9Z8）」（指紋 "));
-        let same_account = login_ok_text("我的手機", "n-q9z8", PUB, true);
+        assert!(login_ok_text("zh-Hant", "", "n-q9z8", PUB, false).starts_with("「手機（Q9Z8）」（指紋 "));
+        let same_account = login_ok_text("zh-Hant", "我的手機", "n-q9z8", PUB, true);
         assert!(same_account.starts_with("「我的手機」\n") && !same_account.contains("指紋"), "{same_account}");
     }
 

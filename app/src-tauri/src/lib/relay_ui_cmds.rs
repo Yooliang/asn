@@ -267,11 +267,11 @@ pub(super) async fn relay_attachment_save(
         d
     });
     let pick = |fname: &str, ext: Option<&'static str>| {
-        let mut b = handle.dialog().file().set_title("另存新檔").set_directory(&start).set_file_name(fname);
+        let mut b = handle.dialog().file().set_title(crate::i18n::t("photo_action.save_as", &[])).set_directory(&start).set_file_name(fname);
         if let Some(e) = ext {
             b = b.add_filter(e.to_uppercase(), &[e]);
         }
-        b = b.add_filter("所有檔案", &["*"]);
+        b = b.add_filter(crate::i18n::t("native_win.all_files", &[]), &["*"]);
         b.blocking_save_file().and_then(|f| f.into_path().ok())
     };
     let cache = attach_cache_of(&handle, &app, &auth);

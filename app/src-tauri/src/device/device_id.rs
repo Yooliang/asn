@@ -210,10 +210,14 @@ pub struct KnownPeer {
 
 pub const OWNER_NAME_MAX: usize = 40;
 
+pub fn clue_tail(node: &str) -> String {
+    let alnum: Vec<char> = node.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+    alnum[alnum.len().saturating_sub(4)..].iter().collect::<String>().to_uppercase()
+}
+
 pub fn unnamed_clue(node: &str, phone: bool) -> String {
     let kind = if phone { "手機" } else { "電腦" };
-    let alnum: Vec<char> = node.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
-    let tail: String = alnum[alnum.len().saturating_sub(4)..].iter().collect::<String>().to_uppercase();
+    let tail = clue_tail(node);
     if tail.is_empty() { kind.to_string() } else { format!("{kind}（{tail}）") }
 }
 

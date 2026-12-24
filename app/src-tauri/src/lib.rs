@@ -35,7 +35,7 @@ mod attach_cache;
 #[cfg(test)] #[path = "util/test_guard.rs"]
 mod test_guard;
 #[path = "device/device_login.rs"] mod device_login;
-#[path = "util/envc.rs"] mod envc; #[cfg(test)] #[path = "util/i18n.rs"] mod i18n;
+#[path = "util/envc.rs"] mod envc; #[cfg(any(test, feature = "gui"))] #[path = "util/i18n.rs"] mod i18n; #[cfg(all(desktop, feature = "gui"))] #[path = "lib/native_lang.rs"] mod native_lang;
 #[path = "util/private_fs.rs"] mod private_fs;
 mod flags;
 #[path = "shell/first_run.rs"] #[cfg(desktop)]
