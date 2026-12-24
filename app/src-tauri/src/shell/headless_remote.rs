@@ -224,13 +224,13 @@ mod tests {
     #[test]
     fn _5998_status_照帳號值_寫明全帳號_不出現欄位名() {
         let d = tempfile::tempdir().unwrap();
-        bridge::update_settings(d.path(), |s| { s.allow_remote_launch = true; s.mobile_view_off = true; s.perm_phone_off = true; }).unwrap();
+        bridge::update_settings(d.path(), |s| { s.allow_remote_launch = false; s.mobile_view_off = true; s.perm_phone_off = true; }).unwrap();
         let t = execute(d.path(), RemoteCmd::Status).unwrap();
-        assert!(t.contains("遠端管理（全帳號）：關") && t.contains("手機可看（全帳號）：開") && t.contains("選項框傳到手機（全帳號）：開"), "沒有帳號值照起始值，不看這台舊的設定：{t}");
-        crate::settings::account_security::put(d.path(), "remote_launch", true).unwrap();
+        assert!(t.contains("遠端管理（全帳號）：開") && t.contains("手機可看（全帳號）：開") && t.contains("選項框傳到手機（全帳號）：開"), "沒有帳號值照起始值，不看這台舊的設定：{t}");
+        crate::settings::account_security::put(d.path(), "remote_launch", false).unwrap();
         crate::settings::account_security::put(d.path(), "mobile_view", false).unwrap();
         let t = execute(d.path(), RemoteCmd::Status).unwrap();
-        assert!(t.contains("遠端管理（全帳號）：開") && t.contains("手機可看（全帳號）：關") && t.contains("設定 → 安全性"), "{t}");
+        assert!(t.contains("遠端管理（全帳號）：關") && t.contains("手機可看（全帳號）：關") && t.contains("設定 → 安全性"), "{t}");
         for field in ["allow_remote_launch", "remote_input_off", "mobile_view_off", "perm_phone_off", "remote_launch"] {
             assert!(!t.contains(field), "{field}");
         }

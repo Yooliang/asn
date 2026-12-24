@@ -85,7 +85,7 @@ const defaults = () => {
     { token: 'file.quota-readers.grok_usage', startsWith: '三個都開', code: [['src-tauri/src/settings/docs.rs', /grok_usage: true,\s*agy_usage: true,\s*minimax: Vec::new\(\),\s*extra_claude_usage: true,/]] },
     { token: 'quota-mm-add', includes: [`最多 ${rustConst(readFile('src-tauri/src/quota/quota_readers.rs'), 'MAX_MINIMAX')} 個`] },
     { token: 'launch-install-ask', includes: [`LAUNCH_INSTALL_BTN = ${LAUNCH_INSTALL_BTN}`] },
-    { token: 'bridge-launch', startsWith: '關', code: [['../supabase/functions/_shared/account_security_start.json', /"remote_launch": false/]] },
+    { token: 'bridge-launch', startsWith: '開', code: [['../supabase/functions/_shared/account_security_start.json', /"remote_launch": true/]] },
     bridgeOn('bridge-auto-resume', 'auto_resume_off'),
     bridgeOn('bridge-screen-watch', 'screen_watch_off'),
     { token: 'bridge-perm-phone', startsWith: '開', code: [['../supabase/functions/_shared/account_security_start.json', /"perm_phone": true/]] },

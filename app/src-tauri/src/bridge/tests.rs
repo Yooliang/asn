@@ -3430,9 +3430,9 @@ static TERM_SERVER_STATE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 #[test]
 fn _5998_允許移動設備查看終端_照帳號值_沒有帳號值照起始值開_這台舊的設定不再讀() {
     let data = tempfile::tempdir().unwrap();
-    std::fs::write(super::settings_path(data.path()), r#"{"allow_remote_launch":true,"mobile_view_off":true,"perm_phone_off":true}"#).unwrap();
+    std::fs::write(super::settings_path(data.path()), r#"{"allow_remote_launch":false,"mobile_view_off":true,"perm_phone_off":true}"#).unwrap();
     let s = super::read_settings(data.path());
-    assert!(!s.allow_remote_launch && !s.mobile_view_off && !s.perm_phone_off, "沒有帳號值照起始值：開新夥伴關、查看終端開、權限框開");
+    assert!(s.allow_remote_launch && !s.mobile_view_off && !s.perm_phone_off, "沒有帳號值照起始值：開新夥伴開、查看終端開、權限框開");
     assert!(super::read_settings_file(data.path()).mobile_view_off, "舊的本機鍵還在檔裡，只是不讀");
     crate::settings::account_security::put(data.path(), "remote_launch", true).unwrap();
     crate::settings::account_security::put(data.path(), "mobile_view", false).unwrap();

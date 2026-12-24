@@ -22,9 +22,9 @@ function account(reply: unknown) {
   return { d, calls };
 }
 
-const START = { keep_photo_location: false, remote_launch: false, mobile_view: true, perm_phone: true, remote_control: false, allow_switch: true };
+const START = { keep_photo_location: false, remote_launch: true, mobile_view: true, perm_phone: true, remote_control: false, allow_switch: true };
 
-Deno.test("#5998 帳號安全性設定的起始值只有一處（account_security_start.json）：傳圖保留位置、開新夥伴、遠端控制關，查看終端、權限框、切換帳號開", () => {
+Deno.test("#5998 帳號安全性設定的起始值只有一處（account_security_start.json）：傳圖保留位置、遠端控制關，開新夥伴、查看終端、權限框、切換帳號開", () => {
   assertEquals(ACCOUNT_SECURITY_START, START);
   assertEquals(accountSecurity({}), START);
   assertEquals(accountSecurity({ keep_photo_location: true, other: true }), { ...START, keep_photo_location: true });

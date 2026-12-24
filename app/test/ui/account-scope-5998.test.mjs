@@ -11,8 +11,8 @@ const read = rel => fs.readFileSync(new URL(rel, import.meta.url), 'utf8').repla
 const START = JSON.parse(read('../../../supabase/functions/_shared/account_security_start.json'))
 const ACCOUNT_OPS = { 'bridge-launch': 'remote_launch', 'bridge-mobile-view': 'mobile_view', 'bridge-perm-phone': 'perm_phone', 'launch-remote-control': 'remote_control', 'acct-allow-switch': 'allow_switch' }
 
-test('#5998 起始值只在後台一份檔：開新夥伴與遠端控制關，查看終端、權限框、切換帳號開，傳圖保留位置關；電腦端編進同一份檔', () => {
-  assert.deepEqual(START, { keep_photo_location: false, remote_launch: false, mobile_view: true, perm_phone: true, remote_control: false, allow_switch: true })
+test('#5998 起始值只在後台一份檔：遠端控制與傳圖保留位置關，開新夥伴、查看終端、權限框、切換帳號開；電腦端編進同一份檔', () => {
+  assert.deepEqual(START, { keep_photo_location: false, remote_launch: true, mobile_view: true, perm_phone: true, remote_control: false, allow_switch: true })
   assert.match(read('../../src-tauri/src/settings/account_security.rs'), /include_str!\("\.\.\/\.\.\/\.\.\/\.\.\/supabase\/functions\/_shared\/account_security_start\.json"\)/)
   assert.match(read('../../../supabase/functions/_shared/account_security.ts'), /import START from "\.\/account_security_start\.json"/)
   for (const f of ['../../src-tauri/src/settings/account_security.rs', '../../../supabase/functions/_shared/account_security.ts', '../../ui/lib/settings/account-security.mjs']) {

@@ -2,16 +2,16 @@ use super::*;
 use serde_json::json;
 
 #[test]
-fn 起始值只讀後台那一份檔_開新夥伴與遠端控制關_查看終端權限框切換帳號開() {
+fn 起始值只讀後台那一份檔_遠端控制關_開新夥伴查看終端權限框切換帳號開() {
     let v: Value = serde_json::from_str(START_JSON).unwrap();
-    assert_eq!(v.get("remote_launch"), Some(&Value::Bool(false)));
-    assert_eq!(start(), AccountSecurity { remote_launch: false, mobile_view: true, perm_phone: true, remote_control: false, allow_switch: true });
+    assert_eq!(v.get("remote_launch"), Some(&Value::Bool(true)));
+    assert_eq!(start(), AccountSecurity { remote_launch: true, mobile_view: true, perm_phone: true, remote_control: false, allow_switch: true });
 }
 
 #[test]
 fn 沒有帳號值時用起始值_不看這台舊的設定檔() {
     let d = tempfile::tempdir().unwrap();
-    std::fs::write(d.path().join("bridge.json"), r#"{"allow_remote_launch":true,"mobile_view_off":true,"perm_phone_off":true}"#).unwrap();
+    std::fs::write(d.path().join("bridge.json"), r#"{"allow_remote_launch":false,"mobile_view_off":true,"perm_phone_off":true}"#).unwrap();
     assert_eq!(current(d.path()), start());
 }
 
