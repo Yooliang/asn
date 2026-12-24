@@ -158,7 +158,6 @@ pub fn parse_photo(payload: &Value) -> Result<Photo, String> {
     }
     let name = clean_name_or(o.get("name").and_then(Value::as_str).unwrap_or(""), if is_file { "file" } else { "photo.webp" });
     let mime = if is_file {
-        // 副檔名在白名單內才收（exe、bat、ps1、sh、js 等一律不收）；內容也要跟型別對得上，不能改個副檔名就混進來
         let m = file_mime(&name).ok_or("這種檔案不能傳（可傳：pdf、txt、md、json、csv、zip、docx、xlsx、pptx）")?;
         if !content_ok(m, &bytes) {
             return Err(mismatch_text(m, &bytes).into());
