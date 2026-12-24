@@ -35,7 +35,6 @@ const unsupportedSet = Object.freeze({
   remoteView: unsupportedGroup(TRANSPORT_METHODS.remoteView),
   remoteInput: unsupportedGroup(TRANSPORT_METHODS.remoteInput),
   partnerOps: unsupportedGroup(TRANSPORT_METHODS.partnerOps),
-  launch: unsupportedGroup(TRANSPORT_METHODS.launch),
   models: unsupportedGroup(TRANSPORT_METHODS.models),
   accountAuth: Object.freeze({ ...unsupportedGroup(TRANSPORT_METHODS.accountAuth), supported: () => false }),
   photo: Object.freeze({ ...unsupportedGroup(TRANSPORT_METHODS.photo), fetch: photoApi.fetch, save: photoApi.save }),
@@ -49,7 +48,7 @@ export const PHONE_ONLY_METHODS = Object.freeze({
 export const DEFAULT_IMPLS = Object.freeze({
   desktop: Object.freeze({ relay: desktopRelay, remoteView: remoteViewApi, remoteInput: remoteInputApi, partnerOps: desktopRelay, launch: desktopRelay, models: desktopRelay, site: siteApi, rooms: roomApi, accountAuth: desktopAccountAuthApi, photo: photoApi, peerVerify: makeDeskPeerVerify(), desktopOnly:Object.freeze({ launchSetup: desktopRelay, localTerm: desktopRelay, partnerNotice: desktopRelay, piLocal: desktopRelay, deskAsk: desktopRelay, taskManager: desktopRelay, accountSwitch: desktopRelay, chatBar: desktopRelay }) }),
   phone: Object.freeze({ relay: relayApi, remoteView: mobileRemoteViewApi, remoteInput: mobileRemoteInputApi, partnerOps: mobileOpsApi, launch: mobileLaunchApi, models: mobileModelsApi, site: siteApi, rooms: mobileRoomApi, accountAuth: mobileAccountAuthApi, photo: createPhonePhotoApi({ phone: mobilePhotoApi, bridge: androidBridge(globalThis), log: m => console.info('[ASN]', m) }), peerVerify: knownPeers, phoneOnly: Object.freeze({ remoteSetup: mobileSetupApi }) }),
-  web: Object.freeze({ relay: relayApi, site: siteApi, rooms: roomApi, ...unsupportedSet }),
+  web: Object.freeze({ relay: relayApi, site: siteApi, rooms: roomApi, ...unsupportedSet, launch: mobileLaunchApi }),
 })
 
 export function transportKindOf(caps) {
