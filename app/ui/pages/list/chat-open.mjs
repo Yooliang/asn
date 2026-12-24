@@ -428,6 +428,7 @@ async function barPaneShown() {
 export const bellTaps = []
 core.on('relay-bell', p => { const j = bellJobs(p); if (j.mail) void core.pull('bell'); if (j.roster) core.refreshRosterSoon(); roomBells.ring(p); if (j.rest) { refreshLaunchersOnBell(); for (const tap of bellTaps) tap() } })
 core.on('relay-presence', p => core.setPresence(p))
+core.on('relay-pace', p => core.paced.setPace(p))
 core.on('window-spool', () => void core.pull('spool'))
 window.addEventListener('focus', () => core.refreshRosterSoon())
 core.on('asn:open', c => void openChat(c.cid))

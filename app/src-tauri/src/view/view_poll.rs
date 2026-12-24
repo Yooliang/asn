@@ -65,9 +65,10 @@ pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, d
         return;
     }
     let rt = tokio::runtime::Handle::current();
+    let mut polls = relay.link.polls.watch();
     loop {
         // 門鈴一響（後台建了看畫面／打字的要求會敲這台的門鈴）就馬上查；門鈴斷了或沒響，每 30 秒照常查（#1762、#2161 3b）
-        let _ = view_wake::wait_next(std::time::Duration::from_secs(view_wake::POLL_INTERVAL_SECS), &wake).await;
+        let _ = view_wake::wait_next(std::time::Duration::from_secs(view_wake::POLL_INTERVAL_SECS), &wake, &mut polls).await;
         let verdict = can_view(&data_dir);
         host.gate_result(&data_dir, &verdict);
         if verdict.is_err() {
@@ -460,6 +461,25 @@ pub(crate) mod tests {
                 rig.task.abort();
             }
         }
+    }
+
+    #[tokio::test]
+    async fn _6208_看畫面請求_連線不健康就立刻補查一次_不等保底() {
+        use crate::poll_pace::Health;
+        let dir = tempfile::tempdir().unwrap();
+        bridge::update_settings(dir.path(), |s| s.allow_remote_launch = true).unwrap();
+        let backend = FakeBackend::start(vec![]);
+        let relay = Arc::new(Relay::new(backend.url.clone(), "k".into(), "t".into(), "w".into()));
+        let task = tokio::spawn(run_view_poller(Arc::new(FakeHost::default()), relay.clone(), dir.path().to_path_buf(), "t".into(), Arc::new(tokio::sync::Notify::new()), |_| Ok(())));
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        relay.link.polls.set(Health::Well, || true);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(backend.count("term_view_pending"), 0);
+        relay.link.polls.set(Health::Lost, || true);
+        until("立刻補查", || backend.count("term_view_pending") == 1).await;
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(backend.count("term_view_pending"), 1, "只補一次");
+        task.abort();
     }
 
     #[tokio::test]

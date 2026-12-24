@@ -5,6 +5,7 @@ export const OFFLINE_RETRY_MS = 5 * 60_000
 
 export function createCoreTimers({ refreshList, pullInbox, syncReads, readsDue, failing, screen = null, network = null, now, rosterMs = 60_000, pollMs = 120_000 }) {
   const clock = now ?? (() => Date.now())
+  let slowMs = 0, slowUntil = 0
   let distrust = false, watching = false, live = false, readsAt = -Infinity, lastSeen = true
   const online = () => !network || distrust || network.online()
   const shown = async () => {
@@ -13,7 +14,7 @@ export function createCoreTimers({ refreshList, pullInbox, syncReads, readsDue, 
     return lastSeen = screen.visible()
   }
   const list = createPacedQuery({ run: refreshList, shown, shownMs: rosterMs, hiddenMs: ROSTER_HIDDEN_MS, online, offlineMs: OFFLINE_RETRY_MS, now: clock })
-  const inbox = createPacedQuery({ run: pullInbox, shownMs: pollMs, online, offlineMs: OFFLINE_RETRY_MS, now: clock })
+  const inbox = createPacedQuery({ run: pullInbox, shownMs: () => clock() < slowUntil ? Math.max(pollMs, slowMs) : pollMs, online, offlineMs: OFFLINE_RETRY_MS, now: clock })
   const whileLive = q => ({ wake: async force => { if (live) await q.wake(force) } })
   const watch = () => {
     if (watching) return
@@ -35,6 +36,13 @@ export function createCoreTimers({ refreshList, pullInbox, syncReads, readsDue, 
         await syncReads()
       }
       return [setInterval(() => void listTick(), Math.max(1, Math.min(10_000, listMs / 6))), setInterval(() => void inbox.tick(), Math.max(1, Math.min(10_000, inboxMs / 6)))]
+    },
+    setPace(p) {
+      const ms = Number(p?.mail_ms), span = Number(p?.for_ms)
+      const slow = ms > 0 && span > 0
+      slowMs = slow ? ms : 0
+      slowUntil = slow ? clock() + span : 0
+      if (!slow && p?.pull === true && live) void inbox.wake(true)
     },
     reached() { if (network && !network.online()) distrust = true },
     stop() { live = false },

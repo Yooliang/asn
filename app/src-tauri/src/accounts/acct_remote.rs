@@ -80,7 +80,7 @@ use self::outbox::{OUTBOX_MAX, OUTBOX_MAX_AGE_MS, RESULT_RETRY_DELAYS_MS, Result
 #[allow(unused_imports)]
 pub use self::outbox::{flush_outbox};
 #[allow(unused_imports)]
-use self::reporting::{REPORT_FAIL_LOG_EVERY, require_token};
+use self::reporting::{REPORT_FAIL_LOG_EVERY, report_loop_paced, require_token};
 #[allow(unused_imports)]
 pub use self::reporting::{ReportLog, decide, dropped_line, remote_list, remote_request, remote_status, report, report_loop, report_loop_with, signin_prompt};
 #[allow(unused_imports)]

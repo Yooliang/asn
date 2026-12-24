@@ -59,7 +59,15 @@ where
 }
 
 /// 同上，多一個「叫醒」：有人叫（例如登入的帳號換了）就立刻回報一次，不等 `every`（#1880）
-pub async fn report_loop_with<F, Fut, T>(wake: &tokio::sync::Notify, first: std::time::Duration, every: std::time::Duration, mut tick: F)
+pub async fn report_loop_with<F, Fut, T>(wake: &tokio::sync::Notify, first: std::time::Duration, every: std::time::Duration, tick: F)
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = Result<T, String>>,
+{
+    report_loop_paced(wake, first, every, crate::poll_pace::PollWatch::still(), tick).await
+}
+
+pub(crate) async fn report_loop_paced<F, Fut, T>(wake: &tokio::sync::Notify, first: std::time::Duration, every: std::time::Duration, mut polls: crate::poll_pace::PollWatch, mut tick: F)
 where
     F: FnMut() -> Fut,
     Fut: std::future::Future<Output = Result<T, String>>,
@@ -68,7 +76,7 @@ where
     loop {
         let _ = tick().await;
         tokio::select! {
-            _ = tokio::time::sleep(every) => {}
+            _ = polls.due(crate::poll_pace::Poll::Command, every, std::time::Instant::now()) => {}
             _ = wake.notified() => {}
         }
     }

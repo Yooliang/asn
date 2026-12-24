@@ -138,7 +138,7 @@ export const ITEM_NEEDS = build(
   group([], 'file.local.asnWebDevice'),
   group([], 'file.local.asnBrowserCredential'),
   group([], 'file.onboard.done'),
-  group([], 'file.settings.old_names', 'file.settings.link_enabled'),
+  group([], 'file.settings.old_names', 'file.settings.link_enabled', 'file.settings.link_slow_poll'),
   group(['quotaReader'], 'file.quota-readers.grok_usage', 'file.quota-readers.agy_usage', 'file.quota-readers.extra_claude_usage'),
   group(['hostAgents'], 'file.agent-setup-prefs.remote_allow_install'),
   group(['hostAgents'], 'file.pi-auto.auto', 'file.pi-auto.done'),

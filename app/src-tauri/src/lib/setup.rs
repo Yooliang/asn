@@ -97,12 +97,12 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
     if handle.state::<App>().shot.is_none() {
         let h = handle.clone();
         let every = std::time::Duration::from_millis(env_ms("ASN_WINDOW_FALLBACK_MS", 30_000));
-        let stale = env_ms("ASN_WINDOW_STALE_MS", relay::UI_STALE_MS);
+        let stale = std::time::Duration::from_millis(env_ms("ASN_WINDOW_STALE_MS", relay::UI_STALE_MS));
         tauri::async_runtime::spawn(async move {
             loop {
                 tokio::time::sleep(every).await;
                 let Some(r) = h.state::<App>().relay.clone() else { return };
-                match r.fallback_tick(heartbeat::now_ms(), stale).await {
+                match r.fallback_tick(heartbeat::now_ms(), r.link.polls.screen_stale(stale).as_millis() as u64).await {
                     Ok(n) if n > 0 => {
                         elog!("window fallback: took {n} mail(s) for ASN window, spool={}", r.spool_len());
                         tray::set_tray_unread(h.clone(), r.spool_len() as u32);
@@ -354,6 +354,12 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
             let rings = r.link.subscribe();
             if handle.state::<App>().shot.is_none() {
                 link_run::start(r.clone(), &handle.state::<App>().data_dir);
+                let h = handle.clone();
+                tauri::async_runtime::spawn(r.link.polls.watch().tell(move |pace| {
+                    if let Err(e) = h.emit("relay-pace", pace) {
+                        elog!("relay-pace emit failed: {e}");
+                    }
+                }));
             }
             tauri::async_runtime::spawn(async move {
                 let topic = bell::await_topic(|| r.api("whoami", None), |_| {}).await;

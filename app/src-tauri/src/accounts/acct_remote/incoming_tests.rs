@@ -343,3 +343,34 @@ async fn _6223_帳號切換_連線叫醒秒級收到_斷線照輪詢_沒確認�
     }
     task.abort();
 }
+
+#[tokio::test]
+async fn _6208_指令迴圈_放慢後照兩倍間隔_恢復立刻補取_另一個不放慢的迴圈不受影響() {
+    use crate::poll_pace::{Health, PollPace};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let pace = PollPace::default();
+    let (slowed, plain) = (std::sync::Arc::new(AtomicUsize::new(0)), std::sync::Arc::new(AtomicUsize::new(0)));
+    let counting = |n: &std::sync::Arc<AtomicUsize>| {
+        let n = n.clone();
+        move || {
+            n.fetch_add(1, Ordering::SeqCst);
+            async { Ok::<(), String>(()) }
+        }
+    };
+    pace.set(Health::Well, || true);
+    let (a, b, polls) = (counting(&slowed), counting(&plain), pace.watch());
+    let every = Duration::from_millis(400);
+    let first = Duration::from_millis(1);
+    let tasks = [
+        tokio::spawn(async move { report_loop_paced(&tokio::sync::Notify::new(), first, every, polls, a).await }),
+        tokio::spawn(async move { report_loop_with(&tokio::sync::Notify::new(), first, every, b).await }),
+    ];
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    assert_eq!((slowed.load(Ordering::SeqCst), plain.load(Ordering::SeqCst)), (1, 2));
+    pace.set(Health::Lost, || true);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!((slowed.load(Ordering::SeqCst), plain.load(Ordering::SeqCst)), (2, 2), "恢復立刻補取");
+    for t in tasks {
+        t.abort();
+    }
+}

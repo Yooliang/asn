@@ -19,6 +19,8 @@ use tokio_tungstenite::tungstenite::Message;
 pub(crate) mod cmd;
 #[path = "link_background_tests.rs"]
 mod background;
+#[path = "link_slow_poll_tests.rs"]
+mod slow_poll;
 
 const NO_BELL: &str = "ws://127.0.0.1:9/";
 const PING: &str = r#"{"v":1,"t":"ping"}"#;
