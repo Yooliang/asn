@@ -68,14 +68,26 @@ test('#6205 兩次幾乎同時到、第一次還沒寫完就查過了：資料�
   const real = w.backend.rpc
   let hide = 0
   w.backend.rpc = (fn, args) => fn === 'asn_relay_room_post_lookup' && hide-- > 0 ? Promise.resolve({ data: null, error: null }) : real(fn, args)
-  const req = post(phone, { room: w.room, body: '同時送', client_id: KEY })
+  const req = post(pc, { room: w.room, as_agent: 'p01', body: '同時送', client_id: KEY })
   const first = await w.call('room_post', req)
   const once = await snapshot(w.db)
   hide = 1
   const again = await w.call('room_post', req)
   assert.ok(again.rpcs.includes('asn_relay_room_post_idem'), '要真的走到資料庫那一關')
+  assert.ok(first.rpcs.includes('asn_relay_line_push_claim'))
+  assert.deepEqual(again.rpcs.filter(f => ['asn_relay_line_push_claim', 'asn_relay_touch_active'].includes(f)), [], '重複的不再走推播與活動時間')
   assert.deepEqual([again.status, again.body, again.sent], [200, first.body, []])
   assert.deepEqual(changedTables(once, await snapshot(w.db)), [])
+})
+
+test('#6205 送出之後視窗關了，重送仍回第一次的結果，不會變成「不認得的視窗」', { skip }, async () => {
+  const w = await world()
+  const req = post(pc, { room: w.room, as_agent: 'p01', body: '說完就關', client_id: KEY })
+  const first = await w.call('room_post', req)
+  await w.db.exec('delete from relay.roster')
+  const again = await w.call('room_post', req)
+  assert.deepEqual([again.status, again.body, again.sent], [200, first.body, []])
+  assert.equal((await w.call('room_post', post(pc, { room: w.room, as_agent: 'p01', body: '新的一則' }))).status, 403)
 })
 
 test('#6205 帶附件：重送回第一次的結果，不會因為附件已經綁過而退 400；第一次沒綁到的由重送補綁', { skip }, async () => {

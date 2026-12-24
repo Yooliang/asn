@@ -311,7 +311,6 @@ export async function postMessage(
   return { status: 200, body: { seq: res.data.seq, ...reply } };
 }
 
-// 無 @ 的 AI 訊息的叫醒結果。任何一步失敗都回「不叫醒」
 async function silentAiWake(
   deps: RoomDeps, node: string, agent: string | null, room: string, m: RoomMessage, members: RoomMember[], selfKey: string, before: RoomMessage[],
 ): Promise<{ for_me: boolean; wake?: Wake }> {
