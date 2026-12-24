@@ -1,3 +1,4 @@
+import { parseUrl } from '../core/parse-url.mjs'
 import { FILE_MAX_BYTES, FILE_TYPES, PHOTO_MAX_BYTES, cleanPhotoName, fileMimeOf, photoText } from '../photo/photo.mjs'
 import { UUID, NODE_ID, WEB_BODY_MAX, bodyTooLong } from './web-requests.mjs'
 
@@ -38,8 +39,8 @@ export function parsePhoto(payload) {
 }
 
 export const sameHost = (url, base) => {
-  if (!URL.canParse(url) || !URL.canParse(base)) return false
-  const [u, b] = [new URL(url), new URL(base)]
+  const [u, b] = [parseUrl(url), parseUrl(base)]
+  if (!u || !b) return false
   return (u.protocol === 'https:' || u.protocol === 'http:') && u.hostname !== '' && u.username === '' && u.password === '' && u.hostname === b.hostname && u.protocol === b.protocol && u.port === b.port
 }
 
