@@ -1,15 +1,13 @@
-// #2726：自動發佈沒事做的那一輪自己補官網版本紀錄的平台。還原驗證：runOnce 拿掉 sweepAfterIdle → 接線那支紅。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { env, opts, seededState, STATE, T0 } from '../helpers/auto-publish-env.mjs'
 import { runOnce, realDeps, ALERT_CAUSES } from '../../../release/auto_publish.mjs'
-import { dueVersion, sweepPlatforms, sweepAfterIdle, WINDOW_MS, GAP_MS, MAX_WRITES, FAILED_CAUSE } from '../../../release/auto_publish_platforms.mjs'
+import { dueVersion, sweepPlatforms, sweepAfterIdle, WINDOW_MS, GAP_MS, GRACE_MS, MAX_WRITES, FAILED_CAUSE } from '../../../release/auto_publish_platforms.mjs'
 import { realReadPlatforms, READ_PLATFORMS_TIMEOUT_MS } from '../../../release/site_record_platforms.mjs'
 
 const published = (ago) => ({ result: 'published', at: new Date(T0 - ago).toISOString(), runId: 1 })
 const ok = (o) => ({ status: 0, stdout: JSON.stringify(o), stderr: '' })
 
-// 假的發版事實：官網一定有；Linux、Play 看開關
 const factsGh = (v, have) => (args) => {
   if (args[0] === 'release') {
     const names = [`ASN_${v}_x64-setup.exe`, ...(have.linux ? [`ASN_${v}_amd64.AppImage`, `ASN_${v}_amd64.deb`] : [])]
@@ -22,7 +20,6 @@ const factsGh = (v, have) => (args) => {
 function rig({ have = { linux: true, play: true }, current = ['官網'], writeStatus = 0 } = {}) {
   const writes = []
   const alerts = { raised: [], resolved: [] }
-  // 中途可以改的現況：寫入結束碼、版本紀錄（null＝還沒寫）
   const site = { writeStatus, record: current }
   const io = {
     gh: factsGh('0.3.9', have),
@@ -45,13 +42,69 @@ function rig({ have = { linux: true, play: true }, current = ['官網'], writeSt
   return { writes, alerts, round, site, marks: () => marks, record: () => site.record }
 }
 
-test('#2726 只看最新發成的那一版，而且要在 24 小時內；舊版不回頭寫', () => {
+function rigMany(versions, { failWrite = [] } = {}) {
+  const writes = []
+  const alerts = { raised: [], resolved: [] }
+  const records = Object.fromEntries(Object.keys(versions).map((v) => [v, ['官網']]))
+  const io = {
+    gh: (args) => {
+      const text = args.join(' ')
+      const v = Object.keys(versions).find((x) => text.includes(`v${x}&`) || text.includes(`v${x} `)) ?? Object.keys(versions)[0]
+      return factsGh(v, versions[v])(args)
+    },
+    readPlatforms: async (v) => records[v] ?? null,
+    asnCli: (args) => {
+      writes.push(args)
+      if (failWrite.includes(args[3])) return { status: 2, stdout: '', stderr: 'boom' }
+      records[args[3]] = args.filter((_, i) => args[i - 1] === '--platform')
+      return { status: 0, stdout: '', stderr: '' }
+    },
+    log: () => {},
+    alerts: { raise: (...a) => alerts.raised.push(a), resolve: (c) => alerts.resolved.push(c) },
+  }
+  const done = Object.fromEntries(Object.keys(versions).map((v, i) => [`desktop@${v}`, published(60_000 * (i + 1))]))
+  let marks = {}
+  const round = async (n = 0) => {
+    const next = await sweepPlatforms({ done, marks, now: T0 + n * 120_000, ...io })
+    if (next) marks = next
+    return next
+  }
+  return { writes, alerts, round, records, marks: () => marks }
+}
+
+test('#6788 24 小時內發成的各版都看、新的先看；齊了與剛看過的跳過；超過時限不回頭寫', () => {
   const done = { 'desktop@0.3.8': published(3_600_000), 'desktop@0.3.10': published(60_000), 'desktop@0.3.9': published(120_000), 'linux@0.3.11': published(0) }
   assert.equal(dueVersion(done, {}, T0), '0.3.10')
-  assert.equal(dueVersion(done, { '0.3.10': { complete: true } }, T0), null, '最新的齊了：不退回去看舊版')
-  assert.equal(dueVersion(done, { '0.3.10': { checkedAt: T0 - GAP_MS + 1 } }, T0), null, '剛看過')
+  assert.equal(dueVersion(done, { '0.3.10': { complete: true } }, T0), '0.3.9', '最新的齊了：接著看前一版')
+  assert.equal(dueVersion(done, { '0.3.10': { complete: true }, '0.3.9': { complete: true } }, T0), '0.3.8')
+  assert.equal(dueVersion(done, { '0.3.10': { complete: true }, '0.3.9': { complete: true }, '0.3.8': { complete: true } }, T0), null)
+  assert.equal(dueVersion(done, { '0.3.10': { checkedAt: T0 - GAP_MS + 1 } }, T0), '0.3.9', '剛看過的那版先放著')
   assert.equal(dueVersion(done, {}, T0 + WINDOW_MS), null, '超過時限')
   assert.equal(dueVersion({ 'desktop@0.3.8': { result: 'seeded', at: 'x' } }, {}, T0), null)
+  assert.equal(dueVersion({ 'desktop@0.3.8': { result: 'dryrun-failed', at: new Date(T0).toISOString() } }, {}, T0), null, '沒真的發成的不寫')
+})
+
+test('#6788 兩版接得近：新的補完再補前一版，兩版的記號都留著、不輪流重查', async () => {
+  const r = rigMany({ '0.3.10': { linux: true, play: true }, '0.3.9': { linux: true, play: true } })
+  await r.round(0)
+  assert.deepEqual(r.records['0.3.10'], ['官網', 'Linux', 'Play'])
+  assert.deepEqual(r.records['0.3.9'], ['官網'])
+  await r.round(1)
+  assert.deepEqual(r.records['0.3.9'], ['官網', 'Linux', 'Play'])
+  assert.deepEqual(Object.keys(r.marks()).sort(), ['0.3.10', '0.3.9'])
+  assert.equal(await r.round(2), null)
+  assert.equal(r.writes.length, 2)
+})
+
+test('#6788 一版沒補成的告警，不會被另一版補成功而清掉', async () => {
+  const r = rigMany({ '0.3.10': { linux: true, play: true }, '0.3.9': { linux: true, play: true } }, { failWrite: ['0.3.10'] })
+  await r.round(0)
+  await r.round(1)
+  assert.equal(r.marks()['0.3.10'].failed, true)
+  assert.equal(r.marks()['0.3.9'].complete, true)
+  assert.equal(r.alerts.raised.length, 1)
+  assert.equal(r.alerts.raised[0][3], 'desktop@0.3.10')
+  assert.deepEqual(r.alerts.resolved, [], '0.3.10 還沒補成，不能因為 0.3.9 好了就清告警')
 })
 
 test('#2726 缺就補、只加不減、齊了只做一次', async () => {
@@ -116,6 +169,24 @@ test('#2726 版本紀錄還沒寫：不寫入、之後寫了才補', async () =>
   assert.equal(r.writes.length, 1)
 })
 
+test('#6788 發成超過 30 分鐘、官網還是沒有這一版的紀錄：要告警，沒到之前先等', async () => {
+  const r = rig({ current: null })
+  await r.round(0)
+  await r.round(1)
+  assert.deepEqual(r.alerts.raised, [], '剛發成，紀錄晚一點寫是正常的')
+  await r.round(2)
+  assert.equal(r.alerts.raised.length, 1)
+  assert.deepEqual(r.alerts.raised[0].slice(0, 2), [FAILED_CAUSE, FAILED_CAUSE])
+  assert.equal(r.alerts.raised[0][3], 'desktop@0.3.9')
+  assert.ok(2 * GAP_MS + 60_000 > GRACE_MS)
+  const resolvedBefore = r.alerts.resolved.length
+  r.site.record = ['官網']
+  await r.round(3)
+  assert.equal(r.alerts.resolved.length, resolvedBefore + 1)
+  assert.equal(r.alerts.resolved.at(-1), FAILED_CAUSE)
+  assert.equal(r.record().includes('Play'), true)
+})
+
 test('#2726 失敗之後補成了：告警清掉', async () => {
   const r = rig({ writeStatus: 2 })
   await r.round(0)
@@ -131,7 +202,7 @@ test('#2726 查詢或存檔出錯都不往外丟', async () => {
   const logs = []
   const raised = []
   const base = {
-    opts: { dryRunOnly: false }, done: { 'desktop@0.3.9': published(60_000) }, marks: {},
+    done: { 'desktop@0.3.9': published(60_000) }, marks: {},
     alerts: { raise: (...a) => raised.push(a), resolve: () => {} },
   }
   const deps = { now: () => T0, gh: factsGh('0.3.9', { linux: true, play: true }), asnCli: () => ({ status: 0 }), log: (m) => logs.push(m) }
@@ -141,15 +212,26 @@ test('#2726 查詢或存檔出錯都不往外丟', async () => {
   assert.ok(logs.some((m) => m.includes('磁碟滿了')), logs.join('\n'))
 })
 
-test('#2726 只試跑模式不寫', async () => {
+test('#6788 帶 --dry-run-only（電腦版由雲端發佈）照樣補，只認 done 裡記為已發佈的版本', async () => {
   const state = seededState({ done: { 'desktop@0.3.9': published(60_000), 'linux@0.3.9': published(30_000) } })
   const e = env({ files: { [STATE]: JSON.stringify(state) } })
+  const runList = e.deps.gh
+  const facts = factsGh('0.3.9', { linux: true, play: true })
+  e.deps.gh = (args) => (args[0] === 'run' ? runList(args) : facts(args))
   const writes = []
-  const reads = []
   e.deps.asnCli = (args) => { writes.push(args); return { status: 0, stdout: '', stderr: '' } }
-  e.deps.readPlatforms = async (v) => { reads.push(v); return ['官網'] }
-  await runOnce({ ...opts, dryRunOnly: true }, e.deps)
-  assert.deepEqual([writes, reads], [[], []])
+  e.deps.readPlatforms = async () => ['官網', 'Linux']
+  assert.equal((await runOnce({ ...opts, dryRunOnly: true }, e.deps)).outcome, 'wait')
+  assert.deepEqual(writes, [['site', 'release', '--version', '0.3.9', '--platform', '官網', '--platform', 'Linux', '--platform', 'Play']])
+
+  const notPublished = seededState({ done: { 'desktop@0.3.9': { result: 'dryrun-failed', at: new Date(T0 - 60_000).toISOString(), runId: 1 } } })
+  const f = env({ files: { [STATE]: JSON.stringify(notPublished) } })
+  const writes2 = []
+  const reads = []
+  f.deps.asnCli = (args) => { writes2.push(args); return { status: 0, stdout: '', stderr: '' } }
+  f.deps.readPlatforms = async (v) => { reads.push(v); return ['官網'] }
+  await runOnce({ ...opts, dryRunOnly: true }, f.deps)
+  assert.deepEqual([writes2, reads], [[], []])
 })
 
 test('#2726 讀版本紀錄有逾時：對方不回應不會一直卡著', async () => {
