@@ -4,7 +4,7 @@ import { deviceNameOf, unnamedLabelOf } from '../device/device-known.mjs'
 import { STATUS_GROUP_LEVELS, activityRank, levelOf, needsYouFirst, statusGroupOf } from './activity.mjs'
 import { applyDeviceOrder, deviceFriends, isDeviceHidden, isDeviceRemoved } from '../device/device-order.mjs'
 import { modelVendorKey } from './vendor-icons.mjs'
-import { STATUS_NOTE } from '../partner/partner-status.mjs'
+import { ON_TASK_TEXT, STATUS_NOTE, isOnTaskAway } from '../partner/partner-status.mjs'
 import { isArchived } from '../partner/archive.mjs'
 import { currentLang } from '../i18n/lang.mjs'
 
@@ -36,7 +36,7 @@ export const railSlots = ({ height, padding = 0, tabHeight, gap = 0 } = {}) => {
 }
 export const MORE_KEY = 'more'
 
-export const statusNote = status => (Object.prototype.hasOwnProperty.call(STATUS_NOTE, status) ? `(${STATUS_NOTE[status]})` : '')
+export const statusNote = (status, onTask = false) => (isOnTaskAway({ status, onTask }) ? `(${ON_TASK_TEXT})` : Object.prototype.hasOwnProperty.call(STATUS_NOTE, status) ? `(${STATUS_NOTE[status]})` : '')
 
 export function groupHeading(g) {
   const items = g?.items ?? []

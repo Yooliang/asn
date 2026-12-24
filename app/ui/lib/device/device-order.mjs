@@ -4,11 +4,10 @@
 import { isAsnWindow, isDeviceLiveStatus } from '../roster/roster.mjs'
 import { isMergedAway, isNoticeFriend } from '../notice/notice.mjs'
 import { deviceNameOf } from './device-known.mjs'
+import { ON_TASK_TEXT } from '../partner/partner-status.mjs'
 
 const MAX_KEYS = 200
-// 不是設備的鍵（#1830）：「通知」對話的節點。舊存檔／後台的順序裡若有，讀與存都忽略
 export const NON_DEVICE_KEYS = Object.freeze(['notice'])
-// 設備列與設備順序的好友來源只有這一個：通知對話、已併進通知的舊列不是設備（#1830）。手機與電腦的設備頁、開新夥伴的設備清單都先過它
 export const deviceFriends = friends => (Array.isArray(friends) ? friends : []).filter(f => f && !isNoticeFriend(f) && !isMergedAway(f))
 export const normalizeKeys = v => {
   if (!Array.isArray(v)) return []
@@ -183,5 +182,5 @@ export const DEVICE_TEXT = {
   othersUnreadable: '暫時讀不到其他電腦，請重試。',
 }
 
-export const deviceRowParts = d => ({ kind: d?.kindLabel || d?.kind || '電腦', version: d?.asnVersion || '', status: d?.self ? '運作中' : d?.online ? '在線' : '離線中' })
+export const deviceRowParts = d => ({ kind: d?.kindLabel || d?.kind || '電腦', version: d?.asnVersion || '', status: d?.self ? '運作中' : d?.online ? '在線' : d?.onTask ? ON_TASK_TEXT : '離線中' })
 export const deviceRowLine = d => { const p = deviceRowParts(d); return [p.kind, ...(p.version ? [p.version] : []), p.status].join(' · ') }

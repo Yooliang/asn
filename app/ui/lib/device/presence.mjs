@@ -44,6 +44,11 @@ export function asnLastByNode(members) {
   return out
 }
 
+export const markOnTask = (friends, members) => {
+  const nodes = new Set((Array.isArray(members) ? members : []).filter(m => isCloudAgentNode(m) && m.resident === false).map(m => m.id))
+  return friends.map(f => ({ ...f, onTask: nodes.has(f.node) }))
+}
+
 export const cloudOnlineNodes = members => (Array.isArray(members) ? members : []).filter(m => typeof m?.id === 'string' && isCloudAgentNode(m) && m.online === true).map(m => m.id)
 
 export const isCloudAgentDevice = (node, friends, cloudOnline = []) => cloudOnline.includes(node) || (friends ?? []).some(f => f.node === node && f.cloudNode === true)

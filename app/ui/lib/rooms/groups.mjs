@@ -1,9 +1,6 @@
-// 真人好友與群組（第 1b 期，介面）的純邏輯：邀請碼與連結、錯誤文字、可帶進群組的夥伴、邀請預覽、發言者標示（同名加「（2）」）、
-// 附件鈕、主持人確認卡片、成員管理清單、後台動作的呼叫包裝。電腦版與手機版共用。
-// node 與瀏覽器都能跑，不碰 DOM、不碰 Tauri。給人看的文字純繁體中文；一律不顯示節點代號、視窗成員鍵與 x: 代號。
 import { isAsnWindow, isRelayRoom } from '../roster/roster.mjs'
 import { makeGroupActApi } from '../core/tauri.mjs'
-import { STATUS_NOTE, STATUS_RANK } from '../partner/partner-status.mjs'
+import { ON_TASK_TEXT, STATUS_NOTE, STATUS_RANK, isOnTaskAway } from '../partner/partner-status.mjs'
 import { friendId, isPartnerId } from '../partner-id.mjs'
 import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 
@@ -122,18 +119,16 @@ export const windowKeyOf = f => (f && typeof f.node === 'string' && f.node && ty
 export function aiChoices(friends) {
   const out = []
   for (const f of Array.isArray(friends) ? friends : []) {
-    if (!f || f.room || f.pending || f.archived === true || String(f.id ?? '').startsWith('pending:') || isAsnWindow(f) || isRelayRoom(f.agent)) continue   // 已封存的不列（#2852）
+    if (!f || f.room || f.pending || f.archived === true || String(f.id ?? '').startsWith('pending:') || isAsnWindow(f) || isRelayRoom(f.agent)) continue
     const key = windowKeyOf(f)
     if (!key) continue
-    out.push({ key, label: String(f.nick || f.agent), device: String(f.device ?? ''), status: f.status || 'offline' })
+    out.push({ key, label: String(f.nick || f.agent), device: String(f.device ?? ''), status: f.status || 'offline', ...(f.onTask === true ? { onTask: true } : {}) })
   }
   return out.sort((a, b) => (STATUS_RANK[a.status] ?? 9) - (STATUS_RANK[b.status] ?? 9) || a.label.localeCompare(b.label, 'zh-Hant'))
 }
-// 挑夥伴的那一列名字後面要顯示的小字：所在設備名，離線的再加「離線」。建立群組的勾選清單與成員與設定的「帶進來」清單共用這一份；
-// 離線字取夥伴狀態表（STATUS_NOTE），不在這裡另寫字面值。c 是 aiChoices 的一列
 export function aiRowInfo(c) {
   const offline = c?.status === 'offline'
-  return { device: String(c?.device ?? ''), offline, offlineText: offline ? STATUS_NOTE.offline : '' }
+  return { device: String(c?.device ?? ''), offline, offlineText: isOnTaskAway(c) ? ON_TASK_TEXT : offline ? STATUS_NOTE.offline : '' }
 }
 export const INVITE_MENU_LABEL = '邀請成員'
 export const INVITE_MENU_NOTE = 'ASN 使用者或 LINE 用戶都從這裡邀'

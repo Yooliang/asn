@@ -90,8 +90,9 @@ export function announcesLogin(prev, next) {
   return (before === 'offline' || before === 'login-required') && has(SCREEN_STATUS, next) && SCREEN_STATUS[next].announces === true
 }
 
-// 「我的狀態」下拉的選項（自己可以設的幾種）：字取自同一份 STATUS_LABEL，不再各檔寫一份
 export const MY_STATUS_OPTIONS = Object.freeze(Object.fromEntries(['online', 'busy', 'running', 'away', 'offline'].map(k => [k, STATUS_LABEL[k]])))
 
-/** 手機對話標題副標：等你按確認的夥伴用專屬字，其餘照對照表的狀態字；表裡沒有的值回空字串 */
-export const friendStatusText = f => (f?.awaiting === true ? STATUS_LABEL.awaiting : has(STATUS_LABEL, f?.status) ? STATUS_LABEL[f.status] : '')
+export const ON_TASK_TEXT = '工作時才在'
+export const isOnTaskAway = f => f?.status === 'offline' && f?.onTask === true
+
+export const friendStatusText = f => (isOnTaskAway(f) ? ON_TASK_TEXT : f?.awaiting === true ? STATUS_LABEL.awaiting : has(STATUS_LABEL, f?.status) ? STATUS_LABEL[f.status] : '')
