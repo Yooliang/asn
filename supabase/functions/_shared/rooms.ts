@@ -234,7 +234,7 @@ export type RoomDeps = {
   ring: (topic: string, payload?: Record<string, unknown>) => Promise<void>;
   rosterHas: (node: string, agent: string) => Promise<boolean>;
   beforeRing?: (seq: number) => Promise<void>;
-  afterPost?: (room: string, seq: number) => void;
+  afterPost?: (room: string, seq: number | null) => void;
   rank?: RoomRank | null;
 };
 export type Reply = { status: number; body: Json };
@@ -342,6 +342,7 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
     const r = await call(deps, "asn_relay_group_confirm_request", { p_node: me.id, p_agent: agent, p_room: room, p_kind: kind, p_summary: summary });
     if (isReply(r)) return r;
     await Promise.all((r.data.bell_topics ?? []).map((t: string) => deps.ring(t)));
+    deps.afterPost?.(room, replySeq(r.data.seq));
     return { status: 200, body: { id: r.data.id, short: r.data.short, seq: r.data.seq, status: r.data.status } };
   }
   if (action === "room_card_use") {
@@ -369,6 +370,7 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
     if (isReply(r)) return r;
     if (r.data.free === true) return { status: 200, body: { free: true } };
     await Promise.all((r.data.bell_topics ?? []).map((t: string) => deps.ring(t)));
+    deps.afterPost?.(room, replySeq(r.data.seq));
     return { status: 200, body: { id: r.data.id, short: r.data.short, status: r.data.status, seq: r.data.seq, exec: r.data.exec } };
   }
   if (action === "room_confirm_status") {
