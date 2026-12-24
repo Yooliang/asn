@@ -177,7 +177,7 @@ fn _4974_資料夾不在允許清單_不關_寫出哪個資料夾和怎麼加_�
     let v = run(&c);
     kept(&c, &v, "不在這台電腦允許的清單內");
     let reason = v["reason"].as_str().unwrap();
-    assert!(reason.contains(&*c.r.work.to_string_lossy()) && reason.contains("設定 → 啟動設定") && reason.contains("可以開新夥伴的資料夾"), "{reason}");
+    assert!(reason.contains(&*c.r.work.to_string_lossy()) && reason.contains("設定 → 安全性") && reason.contains("可以開新夥伴的資料夾"), "{reason}");
     assert!(c.r.env.cfg.lock().unwrap().as_ref().unwrap().cwd_allow.is_empty());
 }
 

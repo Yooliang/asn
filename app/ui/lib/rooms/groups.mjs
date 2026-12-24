@@ -12,6 +12,14 @@ export const SEED_MAX = 50
 export const GROUP_NAME_MAX = 60
 export const INVITE_NOTE = '一次性、24 小時內有效。'
 export const PRIVACY_NOTE = '群組內的人與他們的 AI 都看得到你在群組說的話。'
+export const CARD_EMPTY_TEXT = '執行卡用完了，請找這位 AI 的主人補卡。'
+export const MEMBER_REMOVE_TEXT = Object.freeze({
+  button: '移出',
+  confirm: name => `${name}和帶進來的 AI 會一起離開群組，群組裡會留一句「已移出群組」。之後要回來得重新邀請。`,
+  cancel: '先不要',
+  web: '請在手機或電腦上操作',
+  done: name => `已把${name}移出群組。`,
+})
 export const AI_NOTE_MAX = 50
 export const AI_NOTE_LABEL = '身分備註'
 export const AI_NOTE_PLACEHOLDER = '例如：這位是案主'
@@ -58,6 +66,7 @@ const ERR = {
   room_limit: '你建立或參加的群組已達上限。',
   member_limit: '群組人數已達上限。',
   rate_limited: '操作太頻繁，稍後再試。',
+  cards_over_max: '補完會超過卡片上限，請少補一點。',
   invalid_invite: '邀請碼不正確。',
   invite_used: '這個邀請已經被使用過了。',
   invite_expired: '這個邀請已過期（只有 24 小時），請邀請人再產生一個。',
@@ -66,8 +75,11 @@ const ERR = {
   already_member: '你已經在這個群組裡了。',
   no_account: '請先登入 ASN 並建立帳號。',
   host_must_transfer: '你是主持人，群組裡還有其他真人，請先請他們離開或封存群組。',
+  not_host_remove: '只有主持人可以把人移出群組。',
   already_decided: '這個請求已經處理過了。',
   expired: '這個請求已過期。',
+  card_empty: CARD_EMPTY_TEXT,
+  ai_left: '這位 AI 已經離開群組了。',
   no_host: '這個群組找不到主持人。',
   not_host: '只有建立群組的人可以改名。',
   internal: '伺服器發生錯誤，晚點再試。',
@@ -83,6 +95,7 @@ function badMemberText(key, choices) {
   const twin = hit?.device && choices.some(c => c?.key !== key && c?.label === hit.label)
   return `「${name}」${twin ? `（${oneLine(hit.device, GROUP_NAME_MAX)}）` : ''}不在你的名單裡，帶不進來。`
 }
+export const GROUP_FAIL_TEXT = '群組操作失敗，晚點再試。'
 export function groupErrorText(raw, choices = []) {
   const s = msgOf(raw)
   const bad = BAD_MEMBER_AT.exec(s)
@@ -92,12 +105,10 @@ export function groupErrorText(raw, choices = []) {
   if (isOffline(s)) return `${OFFLINE_TEXT}。`
   const h = /HTTP (\d{3})/.exec(s)
   if (h && HTTP_STATUS[h[1]]) return ERR[HTTP_STATUS[h[1]]]
-  // Rust 端自己整理的中文格式錯誤（沒有代碼、沒有 HTTP）可以直接給人看
   if (hasCjk(s) && !/HTTP|_/.test(s) && s.length <= 60) return s
-  return '群組操作失敗，晚點再試。'
+  return GROUP_FAIL_TEXT
 }
 
-// ---------- 可帶進群組的夥伴（只限自己名下的 AI 視窗） ----------
 const SEP = '~'
 export const windowKeyOf = f => (f && typeof f.node === 'string' && f.node && typeof f.agent === 'string' && f.agent && !f.node.includes(SEP) && !f.agent.includes(SEP) ? `${f.node}${SEP}${f.agent}` : '')
 export function aiChoices(friends) {
@@ -290,15 +301,16 @@ export function createGroupApi(invoke) {
     invitePreview: code => act('group_invite_preview', { code }),
     inviteAccept: code => act('group_invite_accept', { code }),
     leave: room => act('group_leave', { room }),
+    removeMember: (room, member) => act('group_member_remove', { room, member }),
     rename: (room, name) => act('group_rename', { room, name }),
     aiAdd: (room, keys) => act('group_ai_add', { room, keys }),
     aiRemove: (room, key) => act('group_ai_remove', { room, key }),
     allowOthers: (room, key, allow) => act('group_allow_others', { room, key, allow }),
     confirmDecide: (room, id, approve) => act('group_confirm_decide', { room, id, approve }),
     confirmList: room => act('group_confirm_list', { room }),
+    cardSubmit: (room, id, submit) => act('group_card_submit', { room, id, submit: submit === true }),
   }
 }
-// ---------- 複製到剪貼簿（WebView 的剪貼簿 API 不一定能用，退回選取＋複製指令） ----------
 export async function copyText(text) {
   try {
     if (globalThis.navigator?.clipboard?.writeText) { await globalThis.navigator.clipboard.writeText(text); return }

@@ -31,7 +31,7 @@ export const STATE_SOURCES = Object.freeze({
   'pi-registry': Object.freeze({ engine: 'pi', via: ENGINE_VIA, tells: Object.freeze(['busy']) }),
   'pi-screen': Object.freeze({ engine: 'pi', via: SCREEN_VIA, tells: Object.freeze(['waiting']) }),
   'acp-worker': Object.freeze({ engine: 'acp', via: ENGINE_VIA, tells: Object.freeze(['busy', 'waiting', 'held']) }),
-  'muse-heartbeat': Object.freeze({ engine: 'muse', via: ENGINE_VIA, tells: Object.freeze([]) }),
+  'muse-heartbeat': Object.freeze({ engine: 'muse', via: ENGINE_VIA, tells: Object.freeze(['busy', 'waiting']) }),
 })
 
 const SIGNAL_NEEDED = Object.freeze({ idle: 'busy', busy: 'busy', waiting_user: 'waiting', held: 'held' })
@@ -62,8 +62,11 @@ function stateFrom(report, src, progressAt, now) {
 export function partnerStateOf(report, now) {
   const partnerId = isPartnerId(report?.partnerId) ? report.partnerId : null
   const src = own(STATE_SOURCES, report?.source) ? STATE_SOURCES[report.source] : null
+  if (partnerId && !src && report.online === false) return { partnerId, state: 'offline', source: null, engine: null, via: null, lastProgressAt: null, heldBy: null }
   if (!partnerId || !src) return { partnerId, state: 'unknown', source: null, engine: null, via: null, lastProgressAt: null, heldBy: null }
   const lastProgressAt = reliableProgressAt(report.lastProgressAt, now)
   const { state, heldBy } = stateFrom(report, src, lastProgressAt, now)
   return { partnerId, state, source: report.source, engine: src.engine, via: src.via, lastProgressAt, heldBy }
 }
+
+export const rosterEntryReport = (entry, online) => ({ partnerId: entry?.partner_id, source: entry?.state_source, online, status: entry?.status })
