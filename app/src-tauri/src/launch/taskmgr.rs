@@ -370,7 +370,7 @@ pub(crate) fn build(os: &dyn Os, src: &Sources) -> Snapshot {
     let known = src
         .known
         .iter()
-        .filter(|k| !k.name.is_empty() && !running.contains(k.name.as_str()))
+        .filter(|k| !k.name.is_empty() && (k.id.is_some() || !running.contains(k.name.as_str())))
         .map(|k| KnownRow { partner_id: k.id.clone(), name: k.name.clone(), engine: k.engine.clone(), cwd: k.facts.cwd.clone() })
         .take(ROWS_MAX)
         .collect();
@@ -461,7 +461,7 @@ pub(crate) fn collect(work_dir: &std::path::Path, data_dir: &std::path::Path, no
 }
 
 #[cfg(test)]
-mod tests;
+mod tests; #[cfg(test)] mod known_7765_tests;
 #[cfg(test)]
 mod process_tests;
 #[cfg(test)]

@@ -54,7 +54,7 @@ pub(super) fn src(claude: Vec<Window>) -> Sources {
     Sources { claude, claude_ok: true, pi: vec![], procs: vec![], terms: vec![], partners: vec![], all_sessions: Some(vec![]), known: vec![], protected: vec![], own_pid: 0, now_ms: NOW }
 }
 
-fn claude(name: &str, pid: u32) -> Window {
+pub(super) fn claude(name: &str, pid: u32) -> Window {
     Window::claude(name, Some("idle".into()), "G:/work", pid, NOW, Some(format!("sess-{pid}")))
 }
 
