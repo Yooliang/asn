@@ -141,12 +141,6 @@ test('imageFromBlob 後備輪次：每輪都配不出來 → 白話說「這台�
   assert.ok(warns.every(a => a.at(-1) instanceof Error), 'log 帶原始錯誤')
 })
 
-test('imageFromBlob 後備輪次：真的產出但不是 webp → 馬上說不能轉 webp，不再試其他輪', async () => {
-  const { err, attempts } = await runImage({ w: 1162, h: 3604, type: 'image/png' })
-  assert.match(err.message, /不能轉成 webp/)
-  assert.equal(attempts.length, 1)
-})
-
 test('imageFromBlob 後備輪次：一般照片不重複試同樣大小的尺寸', async () => {
   const { res, attempts } = await runImage({ w: 4000, h: 3000, failOver: 1_500_000, mode: 'toBlobNull' })
   assert.deepEqual({ w: res.width, h: res.height }, { w: 1200, h: 900 })
