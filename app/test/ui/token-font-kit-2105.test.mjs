@@ -101,14 +101,14 @@ test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m
   }
 })
 
-test('#2105 kit 字級／間距：宣告恰 60 條（font 20、間距 40），字級 token 用處恰 15、間距 token 用處恰 32，寫死 px 恰為實測五處（字級 --why-fs 間接 12px 一處、間距四處），新增或換值要在同一張 PR 更新守門', () => {
+test('#2105 kit 字級／間距：宣告恰 62 條（font 20、間距 42），字級 token 用處恰 15、間距 token 用處恰 34，寫死 px 恰為實測五處（字級 --why-fs 間接 12px 一處、間距四處），新增或換值要在同一張 PR 更新守門', () => {
   const css = read('ui/themes/base/kit.css')
   const found = scanFont(css)
-  assert.equal(found.decls.length, 60, `kit.css 字級／間距宣告應恰為實測 60 條，掃到 ${found.decls.length} 條，新增宣告（scroll 間距、非 px 單位都算）要在同一張 PR 更新這支守門`)
+  assert.equal(found.decls.length, 62, `kit.css 字級／間距宣告應恰為實測 62 條，掃到 ${found.decls.length} 條，新增宣告（scroll 間距、非 px 單位都算）要在同一張 PR 更新這支守門`)
   assert.equal(found.font.length, 20, `kit.css font-size／font 宣告應恰為實測 20 條，掃到 ${found.font.length} 條`)
-  assert.equal(found.spacing.length, 40, `kit.css 間距宣告應恰為實測 40 條，掃到 ${found.spacing.length} 條`)
+  assert.equal(found.spacing.length, 42, `kit.css 間距宣告應恰為實測 42 條，掃到 ${found.spacing.length} 條`)
   assert.equal(found.tokenUses, 15, `kit.css 字級 token 用處應恰為實測 15 處，掃到 ${found.tokenUses} 處，遷移或新增要在同一張 PR 更新這支守門`)
-  assert.equal(found.spacing.reduce((n, d) => n + (d.value.match(/var\(--sp-[1-5]\)/g) ?? []).length, 0), 32, 'kit.css 間距 token 用處應恰為實測 32 處，換成 rem／% 等尺度外單位或新增要在同一張 PR 更新這支守門')
+  assert.equal(found.spacing.reduce((n, d) => n + (d.value.match(/var\(--sp-[1-5]\)/g) ?? []).length, 0), 34, 'kit.css 間距 token 用處應恰為實測 34 處，換成 rem／% 等尺度外單位或新增要在同一張 PR 更新這支守門')
   assert.deepEqual(found.px, [{ prop: 'font-size', value: 'var(--why-fs)', px: '12px', via: '--why-fs' }], 'kit.css 字級寫死 px 應恰為 --why-fs 間接的 12px 一處（asn-why 固定 12px，見 docs/唯一出口.md），其他寫死要改 var(--fs-1)～var(--fs-4)')
   assert.deepEqual(found.exact, found.px, 'kit.css 等於字級 token 值的寫死 px 應恰為 --why-fs 那一處')
   assert.deepEqual(found.spacingPx, [
