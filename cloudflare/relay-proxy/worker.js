@@ -14,6 +14,12 @@ const LINK_PING = '{"v":1,"t":"ping"}'
 const LINK_PONG = '{"v":1,"t":"pong"}'
 const LINK_REPLACED = '{"v":1,"t":"replaced"}'
 const LINK_CLOSE_REPLACED = 4409
+const LINK_CLOSE_VERSION = 4426
+const LINK_AGREED = '{"v":1,"t":"hello"}'
+const LINK_CONTENT = ['msg', 'cmd']
+const LINK_TAKES = new Map([
+  [1, new Map([['app', ['msg', 'cmd']], ['headless', ['msg', 'cmd']], ['web', ['msg']], ['cloud-agent-node', ['msg']]])],
+])
 const LINK_INTERNAL_PATH = '/link/internal'
 const LINK_INTERNAL_SECRET_ENV = 'ASN_LINK_INTERNAL_SECRET'
 const LINK_INTERNAL_SCOPE = 'link-internal'
@@ -87,6 +93,12 @@ function parseInternal(text) {
   return isRecord(c.frame) && c.frame.v === 1 && typeof c.frame.t === 'string' ? { op: 'push', nodes: c.nodes, frame: c.frame } : null
 }
 
+const versionRefusal = (v) => JSON.stringify({
+  v: 1, t: 'fallback', reason: 'version', why: !Number.isInteger(v) ? 'mismatch' : v > Math.max(...LINK_TAKES.keys()) ? 'too_new' : 'too_old',
+})
+
+const wantsWhole = (takes, t) => !takes || !LINK_CONTENT.includes(t) || takes.includes(t)
+
 function closeQuiet(ws, code, reason) {
   try {
     ws.close(code, reason)
@@ -153,11 +165,12 @@ export class AccountLink {
   }
 
   push(nodes, frame) {
-    const text = JSON.stringify(frame)
+    const whole = JSON.stringify(frame)
+    const bell = JSON.stringify({ v: 1, t: 'bell', kind: frame.kind })
     const wanted = new Set(nodes)
     return this.connections()
       .filter((c) => wanted.has(c.node))
-      .filter((c) => sendQuiet(c.ws, text)).length
+      .filter((c) => sendQuiet(c.ws, wantsWhole(c.takes, frame.t) ? whole : bell)).length
   }
 
   async internal(req) {
@@ -206,6 +219,16 @@ export class AccountLink {
     await this.schedule()
   }
 
+  greet(ws, msg) {
+    const kinds = LINK_TAKES.get(msg.v)
+    if (!kinds) {
+      sendQuiet(ws, versionRefusal(msg.v))
+      return retire(ws, LINK_CLOSE_VERSION, 'version')
+    }
+    ws.serializeAttachment({ ...ws.deserializeAttachment(), takes: kinds.get(msg.kind) ?? [] })
+    sendQuiet(ws, LINK_AGREED)
+  }
+
   async webSocketMessage(ws, message) {
     const att = ws.deserializeAttachment()
     const now = nowSec()
@@ -217,14 +240,16 @@ export class AccountLink {
     } catch {
       return
     }
+    if (isRecord(msg) && msg.t === 'hello' && 'v' in msg) return this.greet(ws, msg)
     if (!msg || msg.t !== 'renew') return
     const claims = await verifyLinkToken(this.env && this.env[LINK_SECRET_ENV], msg.token, now)
-    if (!(ws.deserializeAttachment().connExp > now)) return
+    const current = ws.deserializeAttachment()
+    if (!(current.connExp > now)) return
     if (!claims || claims.tenant !== att.tenant || claims.node !== att.node || claims.exp <= att.tokenExp) {
       return retire(ws, 4401, 'unauthorized')
     }
     const connExp = now + LINK_CONN_SECONDS
-    ws.serializeAttachment({ ...att, tokenExp: claims.exp, connExp })
+    ws.serializeAttachment({ ...current, tokenExp: claims.exp, connExp })
     await this.schedule()
     ws.send(JSON.stringify({ t: 'renewed', exp: connExp }))
   }
