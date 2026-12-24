@@ -31,7 +31,6 @@ pub fn refusal_of(err: &str) -> Option<Refusal> {
     Some(REFUSAL_NOTES.iter().find(|(_, n, _)| *n == note).map_or(Refusal::Unsaid, |(_, _, refusal)| *refusal))
 }
 
-/// 與 JS encodeURIComponent 相同：只留 A-Za-z0-9 -_.!~*'()
 pub fn encode_component(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {

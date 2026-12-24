@@ -394,8 +394,6 @@ async function handle(req: Request): Promise<Response> {
   if (!nodes || nodes.length === 0) return json(401, await refusedKey(async (fn, args) => await db.rpc(fn, args), keyHash));
   const me = nodes[0] as { id: string; bell_topic: string; role: string; tenant_id: string | null };
 
-  // 開發工具問 Jev 兩段函式是不是同一件事（#2780，見 _shared/jev_pair.ts）：預設關、只給白名單節點；沒開或不在白名單一律 404（在 405 之前），
-  // 不要求本人簽章（呼叫端是 AI 視窗跑的工具，拿不到簽章），靠白名單、固定題目與次數上限兜住
   if (action === "jev_pair") {
     if (!pairAllowed(me)) return json(404, { error: "not_found" });
     if (req.method !== "POST") return json(405, { error: "method_not_allowed" });

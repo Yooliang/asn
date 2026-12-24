@@ -55,11 +55,8 @@ pub struct Pending {
     pub notified_at: Option<u64>,
     /// 已提醒過收件視窗（只提醒一次；存檔，重啟不重提醒）
     pub nudged: bool,
-    /// 寄件人說明（給收件視窗提醒用；不存檔，沒有時退回寄件視窗名）
     pub sender_desc: String,
-    /// 群組訊息（沒有就是一般來信）
     pub room: Option<RoomRef>,
-    /// 交給內建通道、這一輪結束才 ack 的信：重開後要重新拉（#828）
     pub channel: bool,
     pub letter: bool,
     pub chased: bool,
@@ -95,7 +92,6 @@ pub fn to_record(p: &Pending) -> Value {
     record
 }
 
-/// 快照：只含 waiting／notified／held（forwarding 重啟後由 inbox 重送；done 不用留）
 pub fn snapshot(pending: &[Pending], last: &HashMap<PartnerId, LastReq>) -> Value {
     let items: Vec<Value> = pending.iter().filter(|p| matches!(p.state, State::Waiting | State::Notified | State::Held)).map(to_record).collect();
     let mut lr = Map::new();
