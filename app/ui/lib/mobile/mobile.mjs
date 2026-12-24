@@ -1,5 +1,6 @@
 import { groupItems } from '../roster/dims.mjs'
 import { friendMatchesQuery, normalizeSearchQuery, pinnedRecentOrder, sortFriends } from '../chat/search.mjs'
+import { withoutQuote } from '../chat/reply-quote.mjs'
 import { withoutAsn } from '../roster/roster.mjs'
 import { NOTICE_LABEL, isNoticeFriend } from '../notice/notice.mjs'
 import { noticeOf } from '../photo/photo.mjs'
@@ -43,7 +44,7 @@ export function lastWords(log) {
   for (let i = (log?.length ?? 0) - 1; i >= 0; i--) {
     const m = log[i]
     if (m?.k !== 'them') continue
-    const t = String(m.text ?? '').replace(/\s+/g, ' ').trim()
+    const t = withoutQuote(m.text).replace(/\s+/g, ' ').trim()
     if (t) return t.length > LAST_WORDS_MAX ? t.slice(0, LAST_WORDS_MAX) : t
     if (Array.isArray(m.photos) && m.photos.length) return noticeOf(m.photos)
   }
