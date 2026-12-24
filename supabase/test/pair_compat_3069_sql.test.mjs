@@ -4,49 +4,16 @@ import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import { destructiveParts } from '../../release/migration_risk.mjs'
-import { SNAPSHOT_SQL, migrationFiles, readMigration, runnable } from '../tools/schema-lib.mjs'
-import { dmFixture, one, all, U1, U2, T1, PHN, PC, W1, W2, WEB, CLD, Q2, QW, P1, P2, ME, AI1, AI2 } from './_dm_fixture.mjs'
-import { relayEntry } from './_relay_entry.mjs'
+import { SNAPSHOT_SQL, readMigration, runnable } from '../tools/schema-lib.mjs'
+import { bare, compatWorlds, fnOf, lastBody, PC_WIN, PHONE_WIN, rowIds } from './_dm_world.mjs'
+import { one, all, U1, U2, T1, PHN, PC, W1, W2, WEB, CLD, Q2, QW, P1, P2, ME, AI1, AI2 } from './_dm_fixture.mjs'
 
 closeAtEnd()
 const BASE = '20261226010000_pair_compat.sql', IDX = '20261226010100_room_messages_reply_legacy_idx.sql', HOOKS = '20261226010200_pair_compat_hooks.sql'
 const downOf = f => readMigration(`../rollback/${f.replace('.sql', '_down.sql')}`)
-const { open, skip } = await dmFixture()
-const PHONE_WIN = '手機畫面', PC_WIN = '桌機的畫面'
+const { open, skip, world } = await compatWorlds()
 const uuid = () => crypto.randomUUID()
 
-async function world({ on = true, ...opts } = {}) {
-  const { db, rpc } = await open(opts)
-  await db.exec(`insert into relay.asn_presence(node, window_name, version, status, kind) values
-    ('${PHN}', '${PHONE_WIN}', '0.4.0', 'online', null), ('${WEB}', 'web', '0.4.0', 'online', null)`)
-  const turn = v => rpc('asn_relay_dm_rooms_set', { p_user: U1, p_on: v })
-  if (on) await turn(true)
-  const e = relayEntry(db, rpc)
-  const ok = async p => { const r = await p; assert.equal(r.status, 200, JSON.stringify(r)); return r.body }
-  const win = name => encodeURIComponent(name)
-  const cli = (node, name) => ({
-    send: (to_node, to_agent, body, x = {}) => e.call(node, null, 'send', { to_node, to_agent, from_agent: name, body, ...x }),
-    recv: async () => (await ok(e.call(node, null, `inbox&agent=${win(name)}`))).messages,
-    peek: () => ok(e.call(node, null, `inbox_peek&agent=${win(name)}`)),
-    ack: ids => ok(e.call(node, null, `ack&agent=${win(name)}`, { ids })),
-    status: ids => ok(e.call(node, null, 'sent_status', { ids })).then(r => r.status),
-  })
-  const bridge = node => ({
-    pull: async (exclude = []) => (await ok(e.call(node, null, exclude.length ? `inbox&exclude=${exclude.map(win).join(',')}` : 'inbox'))).messages,
-    ack: ids => ok(e.call(node, null, 'ack', { ids })),
-  })
-  const screen = (node, name, user = U1) => ({
-    send: (to_node, to_agent, body, x = {}) => e.call(node, user, 'send', { to_node, to_agent, from_agent: name, body, as_person: true, ...x }),
-    recv: async () => (await ok(e.call(node, user, name === null ? 'inbox' : `inbox&agent=${win(name)}`))).messages.filter(m => name === null || m.to_agent === name),
-    ack: ids => ok(e.call(node, user, name === null ? 'ack' : `ack&agent=${win(name)}`, { ids })),
-    status: ids => ok(e.call(node, user, 'sent_status', { ids })).then(r => r.status),
-    history: (x = {}) => ok(e.call(node, user, 'chat_history', { node: W1, agent: 'p01', partner_id: P1, ...x })).then(r => r.messages),
-  })
-  const w = { db, rpc, e, ok, turn, bridge, cli, screen, phone: screen(PHN, PHONE_WIN), pc: screen(PC, PC_WIN), web: screen(WEB, null), ai1: cli(W1, 'p01'), ai2: cli(W2, 'p02'), w1: bridge(W1), w2: bridge(W2) }
-  w.stored = () => one(db, 'select count(*)::int from relay.messages')
-  w.letters = () => all(db, 'select room_id, seq, from_identity, from_node, body, reply_to_seq, reply_to_legacy, legacy_id, client_id, voice, owner_signed, trust, expects_reply, forwarded_from from relay.room_messages order by at, seq')
-  return w
-}
 const id = r => { assert.equal(r.status, 200, JSON.stringify(r)); return r.body.id }
 const bodies = list => list.map(m => m.body)
 const nap = db => db.exec('select pg_sleep(0.002)')
@@ -197,26 +164,10 @@ test('#3069 切換開關當下：拿了還沒確認的、還沒拿的舊信都�
   assert.deepEqual(await w.w1.ack([fresh]), { acked: 0 })
 })
 
-async function moved(w, { rows, body = '搬過來的', from = ME, to = AI1, fromNode = PHN }) {
-  const at = "now() - interval '1 hour'"
-  const alias = await one(w.db, `select public.asn_person_alias('${U1}')`)
-  const { room } = await w.rpc('asn_relay_pair_open', { p_node: PHN, p_label: null, p_signed_user: U1, p_peer_person: false, p_peer_partner: P1, p_peer_node: null, p_peer_label: null })
-  const mine = from === ME
-  for (const r of rows) {
-    await w.db.query(`insert into relay.messages(id, from_node, from_agent, to_node, to_agent, body, tenant_id, created_at, person_user, owner_signed, fanout_id) values ($1, $2, $3, $4, $5, $6, '${T1}', ${at}, '${U1}', $7, $8)`,
-      [r.id, fromNode, mine ? alias : 'p01', r.node, r.agent, body, mine, r.head ?? null])
-  }
-  const seq = await one(w.db, 'update relay.rooms set last_seq = last_seq + 1 where id = $1 returning last_seq::int', [room])
-  await w.db.query(`insert into relay.room_messages(room_id, seq, from_member, trust, body, at, from_kind, from_identity, from_node, owner_signed, legacy_id) values ($1, $2, $3, 'member', $4, ${at}, $5, $6, $7, $8, $9)`,
-    [room, seq, '~' + from, body, mine ? 'human' : 'ai', from, fromNode, mine, rows[0].id])
-  for (const r of rows) await w.db.query('insert into relay.dm_legacy_ids(legacy_id, room_id, seq) values ($1, $2, $3)', [r.id, room, seq])
-  return { room, seq, to }
-}
-
 test('#3069 已搬進對話的舊信：每台設備只給自己那一份、編號不變；舊表與書籤一起記處理完', { skip }, async () => {
   const w = await world()
   const [a, b] = [uuid(), uuid()]
-  const { room, seq } = await moved(w, { from: AI1, to: ME, fromNode: W1, rows: [{ id: a, node: PHN, agent: PHONE_WIN, head: a }, { id: b, node: PC, agent: PC_WIN, head: a }] })
+  const { room, seq } = await w.moved({ from: AI1, to: ME, fromNode: W1, rows: [{ id: a, node: PHN, agent: PHONE_WIN, head: a }, { id: b, node: PC, agent: PC_WIN, head: a }] })
   assert.deepEqual((await w.phone.recv()).map(m => [m.id, m.fanout_id, m.room, m.seq]), [[a, a, room, seq]])
   assert.deepEqual((await w.pc.recv()).map(m => [m.id, m.fanout_id]), [[b, a]])
   assert.deepEqual((await w.phone.history()).map(m => [m.id, m.ids.slice().sort(), m.fanout_id]), [[a, [a, b].sort(), a]])
@@ -231,7 +182,7 @@ test('#3069 已搬進對話的舊信：每台設備只給自己那一份、編�
 test('#3069 夥伴換到另一台：舊機器不再拿到已搬的信，新機器接著收，不重收處理過的', { skip }, async () => {
   const w = await world()
   const old = uuid()
-  await moved(w, { rows: [{ id: old, node: W1, agent: 'p01' }] })
+  await w.moved({ rows: [{ id: old, node: W1, agent: 'p01' }] })
   const done = id(await w.phone.send(W1, 'p01', '處理過的'))
   await w.ai1.recv(); await w.ai1.ack([done])
   await w.db.exec(`update relay.partners set current_name = null where partner_id = '${P2}'; delete from relay.roster where name in ('p01', 'p02');
@@ -443,8 +394,7 @@ async function legacyDay(w) {
   for (let i = 0; i < 25; i++) await w.phone.send(W1, '新名', `量 ${i}`)
   await put('太快', w.phone.send(W1, '新名', '十'))
   out.push(await all(db, 'select * from relay.messages order by created_at, to_node, id'), await all(db, 'select * from relay.attachments order by name'), await all(db, 'select * from relay.partner_archives'))
-  const seen = new Map()
-  return JSON.stringify(out, null, 1).replace(/"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}"/g, m => { if (!seen.has(m)) seen.set(m, `"編號${seen.size}"`); return seen.get(m) }).replace(/"\d{4}-\d\d-\d\dT[^"]+"/g, '"時間"')
+  return rowIds(out)
 }
 
 test('#3069 開關關著：每個舊動作的回應、門鈴、寫進表裡的內容，和套用前逐字相同', { skip }, async () => {
@@ -461,20 +411,6 @@ test('#3069 還原驗證：不看開關就走新路 → 上面那項要紅', { s
   assert.match(await legacyDay(w), /"room"/)
 })
 
-const bare = sql => sql.split('\n').filter(l => !/^\s*--/.test(l)).join('\n')
-const fnOf = (sql, name) => {
-  const text = sql.replace(/as \$\w*\$\n/gi, m => m.slice(0, 3) + '$function$\n').replace(/\n\$\w*\$;/g, () => '\n$function$;')
-  const at = [`create or replace function ${name}(`, `create function ${name}(`].map(h => text.toLowerCase().indexOf(h)).filter(i => i >= 0)
-  return at.length ? text.slice(text.indexOf('function', at[0]), text.indexOf('\n$function$;', at[0])) : null
-}
-const older = migrationFiles().filter(f => f < BASE).reverse()
-function lastBody(name) {
-  for (const f of older) {
-    const text = bare(readMigration(f))
-    const own = fnOf(text, name) ?? (f < '20261023040000' ? fnOf(text, name.replace('asn_relay_', 'irori_relay_')) : null)
-    if (own) return own.replaceAll('irori_relay_', 'asn_relay_')
-  }
-}
 const REDEFINED = ['asn_chat_history', ...['ack', 'ack_agent', 'attach_bind', 'attach_for', 'attach_missing', 'chat_note', 'inbox', 'inbox_agent', 'inbox_peek', 'push_recipient_mail',
   'send', 'send_idem', 'send_lookup', 'send_voice', 'sent_quota', 'sent_status'].map(n => `asn_relay_${n}`)]
 const CHANGED_LINES = [
@@ -485,7 +421,7 @@ test('#3069 靜態：舊動作的函式以最後一版為底只加行，改掉�
   const mig = readMigration(HOOKS), down = downOf(HOOKS), gone = []
   assert.deepEqual([...mig.matchAll(/create or replace function public\.(\w+)\(/gi)].map(m => m[1]).sort(), REDEFINED)
   for (const n of REDEFINED) {
-    const last = lastBody(`public.${n}`), now = fnOf(mig, `public.${n}`).split('\n')
+    const last = lastBody(`public.${n}`, BASE), now = fnOf(mig, `public.${n}`).split('\n')
     assert.equal(fnOf(down, `public.${n}`), last, `${n} 回復檔`)
     let at = 0
     for (const line of last.split('\n')) { const i = now.indexOf(line, at); if (i < 0) gone.push(line); else at = i + 1 }
@@ -535,13 +471,13 @@ for (const [why, from, to, check] of [
     }],
   ['已搬的信新版處理完，舊版不再給', ' and not relay.pair_done(l.room_id, k.identity, p_node, l.seq, t.at)', '',
     async w => {
-      const { room, seq } = await moved(w, { from: AI1, to: ME, fromNode: W1, rows: [{ id: uuid(), node: PHN, agent: PHONE_WIN }] })
+      const { room, seq } = await w.moved({ from: AI1, to: ME, fromNode: W1, rows: [{ id: uuid(), node: PHN, agent: PHONE_WIN }] })
       await w.ok(w.e.call(PHN, U1, 'room_ack', { room, seqs: [seq] }))
       return (await w.phone.recv()).length > 0
     }],
   ['已搬的信不兩邊各給一次', '\n     and not exists (select 1 from relay.dm_legacy_ids l join relay.messages o on o.id = l.legacy_id where l.room_id = m.room_id and l.seq = m.seq and o.to_node = p_node)', '',
     async w => {
-      await moved(w, { from: AI1, to: ME, fromNode: W1, rows: [{ id: uuid(), node: PHN, agent: PHONE_WIN }] })
+      await w.moved({ from: AI1, to: ME, fromNode: W1, rows: [{ id: uuid(), node: PHN, agent: PHONE_WIN }] })
       return (await w.phone.recv()).length > 1
     }],
   ['只能確認這台自己的', ' and relay.dm_identity_has_node(k.identity, p_node)\n       and (coalesce', '\n       and (coalesce',
