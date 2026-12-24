@@ -6,6 +6,7 @@ import { PI_MODEL_HINT, parsePiModel, piModelWire } from '../partner/partner-ops
 import { runPartnerOp } from '../partner/partner-ops-ui.mjs'
 
 export const OLD_EXT_NOTE = '這個 pi 的 ASN 擴充還不能換思考強度，更新擴充後就會出現。'
+export const NO_THINKING_NOTE = '那台電腦還沒回報哪些模型會思考，所以先不列思考強度。模型照樣可以換。'
 export const NO_LIST_NOTE = '讀不到這台 pi 的模型清單，請照 pi 裡的名稱輸入。'
 const EFFECT = '視窗不會關，對話保留，只影響這段對話。pi 正在工作時會先排隊，做完這一輪就換。'
 const NEAREST = '這個型號沒有的檔位，pi 會自動換成它有的。'
@@ -41,13 +42,15 @@ export function createPiSwitcher({ api, selfNode, run = runPartnerOp }) {
   }
   return {
     async query(friend, { signal, force = false } = {}) {
-      const [list, info] = await Promise.all([
-        read(friend, force).then(cleanPiModels).catch(e => { console.info('[ASN] 讀 pi 模型清單失敗', e?.message ?? e); return [] }),
+      const [raw, info] = await Promise.all([
+        read(friend, force).catch(e => { console.info('[ASN] 讀 pi 模型清單失敗', e?.message ?? e); return [] }),
         run(api, friend, 'info', {}, { cancelled: () => signal?.aborted === true }),
       ])
+      const list = cleanPiModels(raw)
       const result = info?.phase === 'done' ? info.result : null
       const thinking = result != null && Object.hasOwn(result, 'effort')
-      const note = thinking ? '' : result ? OLD_EXT_NOTE : OLD_COMPUTER_NOTE
+      const told = !list.length || raw.some(m => m?.thinking != null)
+      const note = thinking ? (told ? '' : NO_THINKING_NOTE) : result ? OLD_EXT_NOTE : OLD_COMPUTER_NOTE
       const choices = piChoices(list, { model: result?.model ?? friend.model, effort: result?.effort, thinking, note })
       return { state: 'ready', reason: choices.typed ? NO_LIST_NOTE : '', choices }
     },
