@@ -217,6 +217,7 @@ test('#4409 對話頁畫面：用共用的對話窗格（手機窄版、Enter �
   assert.match(ui('pages/liff/liff.js'), /parts: \{ 'chat-pane': ChatPane \}/)
   const html = ui('pages/liff/liff.html')
   for (const css of ['parts/style-shell.css', 'parts/style-chat-media.css', 'themes/base/mobile.css']) assert.ok(html.includes(`href="../../${css}"`), css)
+  assert.match(html, /<link id="narrow-phone-css" rel="stylesheet" href="\.\.\/\.\.\/themes\/base\/mobile\.css" media="not all">/)
   assert.match(ui('parts/liff.css'), /\.liff-room\{height:100vh;height:100dvh;min-height:0\}/)
 })
 
@@ -229,12 +230,14 @@ test('#4409 載入：對話窗格這類只在瀏覽器用的元件由入口頁�
   assert.deepEqual(registered, [['chat-pane', 'ChatPane']])
 })
 
-test('#4409 回到前景：頁面重新看得見時馬上看一次有沒有新訊息', async () => {
+test('#4409 回到前景：頁面重新看得見時馬上看一次有沒有新訊息；手機窄版樣式一開始就啟用', async () => {
   const handlers = {}
   const Vue = { reactive: x => x, createApp: () => ({ component() {}, mount() {} }) }
-  const page = { location: { pathname: '/' }, history: { pushState() {}, replaceState() {} }, addEventListener() {}, document: { addEventListener: (k, fn) => { handlers[k] = fn } } }
+  const phoneCss = { media: 'not all' }
+  const page = { location: { pathname: '/' }, history: { pushState() {}, replaceState() {} }, addEventListener() {}, document: { addEventListener: (k, fn) => { handlers[k] = fn }, getElementById: id => (id === 'narrow-phone-css' ? phoneCss : null) } }
   mountLiff({ Vue, login: { boot: async () => ({ ok: true }) }, hostCall: async () => ({ rooms: [] }), page, log: () => {} })
   assert.equal(typeof handlers.visibilitychange, 'function')
+  assert.equal(phoneCss.media, 'all', '手機窄版樣式一開始就啟用')
 })
 
 test('#4409 對話頁畫出來：標題列是群組名，下面是共用對話窗格與兩則訊息', async () => {

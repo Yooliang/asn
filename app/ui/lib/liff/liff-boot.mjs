@@ -1,8 +1,10 @@
 import { startLiff } from './liff-entry.mjs'
 import { createLiffApp, LiffApp } from './liff-app.mjs'
 import { liffRoute } from './liff-route.mjs'
+import { setNarrowPhoneCss } from '../settings/phone-css.mjs'
 
 export function mountLiff({ Vue, login, hostCall, page, parts = {}, el = '#app', log = console.warn }) {
+  setNarrowPhoneCss(true, page.document)
   const nav = (path, { replace = false } = {}) => page.history[replace ? 'replaceState' : 'pushState'](null, '', path)
   const app = createLiffApp({ hostCall, nav, reactive: Vue.reactive, log })
   let mounted = false

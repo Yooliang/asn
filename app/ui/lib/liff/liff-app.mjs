@@ -7,7 +7,7 @@ import { createSendAttachTo } from '../photo/attach-send.mjs'
 import { makePhotoApi } from '../core/tauri.mjs'
 import { tableRecordRow } from '../notice/notify-sinks.mjs'
 import { messageText } from '../notice/notify.mjs'
-import { narrowChatPaneProps } from '../roster/narrow-chat-view.mjs'
+import { NARROW_CHAT_PANE_PROPS } from '../roster/narrow-chat-view.mjs'
 import { AsnButton, AsnStatus } from '../core/ui-kit.mjs'
 import { AsnRosterRow } from '../../parts/roster-row.mjs'
 import { LIFF_TEXT } from './liff-login.mjs'
@@ -20,7 +20,7 @@ export const LIFF_LIST_FAIL = '讀不到協作群組'
 export const LIFF_LEFT_TAG = '已移出'
 export const LIFF_ROOM_POLL_MS = ROOM_POLL_MS
 export const LIFF_FAIL_KEEP = 20
-export const LIFF_PANE_PROPS = Object.freeze({ ...narrowChatPaneProps({ isPhone: true, touchKeyboard: true }), usageBar: false })
+export const LIFF_PANE_PROPS = Object.freeze({ ...NARROW_CHAT_PANE_PROPS, enterSends: false, active: false, usageBar: false })
 export const LIFF_DEAD_INVITE = Object.freeze(['invalid_invite', 'invite_used', 'invite_expired', 'invite_revoked', 'not_found'])
 
 export const leftRows = list => (Array.isArray(list) ? list : []).filter(r => typeof r?.id === 'string' && r.id).map(r => ({ id: r.id, name: String(r.name || '未命名的群組') }))
