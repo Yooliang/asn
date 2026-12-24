@@ -73,7 +73,8 @@ test('靜態：權限照抄上一版、不放寬；不動資料；asn_relay_inbo
     assert.doesNotMatch(code(sql).toLowerCase(), /create or replace function public\.asn_relay_inbox_watch/)
   }
   const defines = files.filter(f => read(f).toLowerCase().includes('create or replace function public.asn_relay_inbox_watch('))
-  assert.equal(defines.at(-1), '20261219160000_inbox_watch_quota_line.sql')
+  assert.equal(defines.at(-1), '20261226020100_pair_compat_rest_hooks.sql')
+  assert.match(body(read(defines.at(-1)), 'public.asn_relay_inbox_watch'), /and n\.last_seen_at > now\(\) - relay\.online_window\(\)/)
   assert.match(code(mig), /comment on function public\.asn_relay_inbox_watch\(boolean\) is '刻意用 last_seen_at 判在線：[^']*名單回報也會刷新 last_seen_at[^']*';/)
   assert.match(code(down), /comment on function public\.asn_relay_inbox_watch\(boolean\) is null;/)
 })
