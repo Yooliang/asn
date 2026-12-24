@@ -482,9 +482,13 @@ fn release(app: &AppHandle, slot: usize) {
     app.state::<Slots>().0.lock().unwrap()[slot] = false;
 }
 
-/// 右下角提示：置頂、不搶焦點、不進工作列、無邊框透明；貼螢幕工作區右下角往上疊，約 5.5 秒後自己關
 #[tauri::command]
 pub async fn show_toast(app: AppHandle, slots: State<'_, Slots>, state: State<'_, App>, toast: Toast) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    if desk_note::in_use() {
+        let icon = app.default_window_icon().map(|i| desk_note::Icon { rgba: i.rgba(), width: i.width(), height: i.height() });
+        return desk_note::show(&toast.cid, &clip(&toast.title, 40), &clip(&toast.line, 60), icon, TOAST_MS as i32);
+    }
     let slot = {
         let mut s = slots.0.lock().unwrap();
         match s.iter().position(|u| !*u) {
@@ -552,10 +556,21 @@ pub async fn show_toast(app: AppHandle, slots: State<'_, Slots>, state: State<'_
     Ok(())
 }
 
-/// 點提示：叫樞紐開對話，並關掉這則提示
+fn ask_open(app: &AppHandle, cid: String) {
+    if let Err(e) = app.emit("asn:open", serde_json::json!({ "cid": cid })) {
+        elog!("從提示打開對話沒有成功：{e}");
+    }
+}
+
+#[cfg(target_os = "linux")]
+pub fn init_notes(app: &AppHandle) {
+    let app = app.clone();
+    desk_note::init(move |cid| ask_open(&app, cid));
+}
+
 #[tauri::command]
 pub fn toast_click(app: AppHandle, window: Window, cid: String) {
-    let _ = app.emit("asn:open", serde_json::json!({ "cid": cid }));
+    ask_open(&app, cid);
     let _ = window.close();
 }
 
@@ -756,6 +771,10 @@ fn which_scrot() -> Option<String> {
 
 #[path = "wins/ui_scale_cmds.rs"]
 pub mod ui_scale_cmds;
+
+#[cfg(target_os = "linux")]
+#[path = "wins/desk_note.rs"]
+mod desk_note;
 
 #[path = "wins/tests.rs"]
 #[cfg(test)]

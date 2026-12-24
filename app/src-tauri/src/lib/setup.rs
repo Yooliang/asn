@@ -92,6 +92,8 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
     let me_flags = settings::me_flags(&frame_data_dir);
     wins::init_frame(&handle, me_flags.native_frame);
     wins::ui_scale_cmds::init_ui_scale(&handle, settings::ui_scale::saved(&frame_data_dir));
+    #[cfg(target_os = "linux")]
+    wins::init_notes(&handle);
     tray::init(&handle, me_flags.close_to_tray);
     tray::build(&handle);
     if handle.state::<App>().shot.is_none() {
