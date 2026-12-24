@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { CHECK_MS, autoCheckFromSaved, compareVersions, firstLine, initialUpdateState, isNewer, manualResultText, progressPct, progressText, updateNoticeText, withAvailable, withFailure, withInstalling, withProgress } from '../../ui/lib/update/update.mjs'
+import { UPDATE_FAIL, updateFailText, CHECK_MS, autoCheckFromSaved, compareVersions, firstLine, initialUpdateState, isNewer, manualResultText, progressPct, progressText, updateNoticeText, withAvailable, withFailure, withInstalling, withProgress } from '../../ui/lib/update/update.mjs'
 import { PLATFORM, patchDownloadLink, buildLatestJson, changelogFirstSection, installerName, installerUrl, parseArgs, pickNotes } from '../../../release/release-lib.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
@@ -149,4 +149,31 @@ test('官網首頁下載按鈕（0.1.111）：連到 latest.json 現在這版的
   assert.ok(html.includes('href="' + PLAY + '"'), '首頁有 Google Play 連結')
   assert.ok(out.includes('href="' + PLAY + '"'), 'patchDownloadLink 之後 Play 連結仍在')
   assert.equal(patchDownloadLink('<a href="#download">x</a>', next), '<a href="#download">x</a>', '沒有安裝檔連結就不動')
+})
+
+test('#7642 檢查更新、下載、安裝失敗：寫白話，不露出英文和網址；本來就是白話的照舊', () => {
+  const raw = [
+    '檢查更新失敗：error sending request for url (https://github.com/Yooliang/asn/releases/latest/download/latest.json)',
+    '檢查更新失敗：operation timed out',
+    '檢查更新失敗：連不上，請檢查網路',
+    '檢查更新失敗：Could not fetch a valid release JSON from the remote',
+    '下載或驗簽失敗：Download request failed with status: 404 Not Found',
+    '下載或驗簽失敗：error decoding response body',
+    '下載或驗簽失敗：The signature verification failed',
+    '安裝失敗：Permission denied (os error 13)',
+    '安裝失敗：存取被拒。 (os error 5)',
+    '安裝失敗：some unexpected thing',
+    '--shot 模式不更新',
+  ]
+  const said = raw.map(updateFailText)
+  for (const [i, t] of said.entries()) assert.ok(/^[一-鿿A-Z，。 ]+$/.test(t) && !/https?|error/.test(t), `${raw[i]} → ${t}`)
+  assert.equal(said[0], UPDATE_FAIL.net)
+  assert.equal(said[1], UPDATE_FAIL.net)
+  assert.equal(said[2], UPDATE_FAIL.net)
+  assert.equal(said[3], UPDATE_FAIL.site)
+  assert.equal(said[4], UPDATE_FAIL.site)
+  assert.equal(said[6], UPDATE_FAIL.broken)
+  assert.equal(said[8], UPDATE_FAIL.denied)
+  assert.equal(updateFailText('正在更新中'), '正在更新中')
+  assert.equal(updateFailText(undefined), '操作沒有成功，請稍後再試。')
 })
