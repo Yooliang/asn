@@ -6,7 +6,7 @@ import { destructiveParts } from '../../release/migration_risk.mjs'
 
 closeAtEnd()
 
-const F = '20261224486000_purge_text_90d.sql'
+const F = '20261224486700_purge_text_90d.sql'
 const JOBS = ['relay-purge-text-90d']
 const GONE = '（超過 90 天，內容已刪除）'
 const PGlite = await fastPGlite()
