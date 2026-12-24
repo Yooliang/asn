@@ -1,10 +1,3 @@
-//! 廣告輪播的線上來源與可點網址的網域允許清單。
-//!
-//! - `ads_fetch`：從官網抓 `ads.json`（只准 https、5 秒逾時、64 KB 上限、不跟轉址），逐則驗證欄位、
-//!   過濾過期與未開始的；任何失敗一律回空陣列，前端就用打包備用的那份。
-//! - `url_allowed`：廣告網址與 `open_url` 共用的檢查——只准 https、沒有帳密、主機名稱（不是 IP）在 `ALLOWED_HOSTS` 內。
-//! - 線上內容只是資料：前端一律當純文字顯示，不進 v-html。
-
 pub use crate::explore::image_uri::{image_data_uri, MAX_IMAGE_BYTES};
 use serde::Serialize;
 use serde_json::Value;
@@ -18,7 +11,6 @@ const TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_ADS: usize = 10;
 const SCHEMA_VERSION: i64 = 1;
 
-/// 網址能不能點開：https、無帳密、主機是網域名稱（IP 位址一律不行）且在允許清單、沒指定奇怪的埠
 pub fn url_allowed(url: &str) -> bool {
     if url.is_empty() || url.len() > 200 || url.chars().any(|c| c.is_control() || c.is_whitespace()) {
         return false;
@@ -188,7 +180,6 @@ async fn download(url: &str, max: usize) -> Result<Vec<u8>, String> {
     Ok(buf)
 }
 
-/// 從官網抓廣告清單；任何失敗都回空陣列（前端改用打包備用）
 #[tauri::command]
 pub async fn ads_fetch() -> Vec<Ad> {
     match download(ADS_URL, MAX_BYTES).await {
