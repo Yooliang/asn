@@ -37,15 +37,15 @@ export const linkEnabled = (env: LinkDeps["env"]) => Boolean(env(LINK_SECRET_ENV
 export const linkWebEnabled = (env: LinkDeps["env"]) => linkEnabled(env) && env(LINK_WEB_ENV) === "1";
 export const webUplinkEnabled = (env: LinkDeps["env"]) => linkUplinkEnabled(env) && env(LINK_WEB_UPLINK_ENV) === "1";
 
-export async function webLinkOn(deps: Pick<LinkDeps, "env" | "rpc">, node: string): Promise<boolean> {
+export async function webLinkOn(deps: Pick<LinkDeps, "env" | "rpc">, me: Pick<LinkMe, "id">): Promise<boolean> {
   if (!linkWebEnabled(deps.env)) return false;
-  const { data, error } = await deps.rpc(LINK_ACCOUNT_FN, { p_node: node });
-  if (error) console.warn("link_token account_flag_failed", node);
+  const { data, error } = await deps.rpc(LINK_ACCOUNT_FN, { p_node: me.id });
+  if (error) console.warn("link_token account_flag_failed", me.id);
   return !error && data === true;
 }
 
 export const webLinkCaps = async (deps: Pick<LinkDeps, "env" | "rpc">, node: string, web: boolean): Promise<{ web_link?: true; web_uplink?: true }> =>
-  web && await webLinkOn(deps, node) ? { web_link: true, ...(webUplinkEnabled(deps.env) ? { web_uplink: true } : {}) } : {};
+  web && await webLinkOn(deps, { id: node }) ? { web_link: true, ...(webUplinkEnabled(deps.env) ? { web_uplink: true } : {}) } : {};
 
 export function linkClaims(me: { id: string; tenant_id: string }, nowMs: number): LinkClaims {
   const iat = Math.floor(nowMs / 1000);
@@ -61,7 +61,7 @@ export function linkDisabledResponse(): Response {
 export async function handleLinkToken(deps: LinkDeps, me: LinkMe, web: boolean): Promise<Response> {
   const secret = deps.env(LINK_SECRET_ENV);
   if (!secret) return linkDisabledResponse();
-  if (web && !(await webLinkOn(deps, me.id))) return json(403, { error: "web_forbidden" });
+  if (web && !(await webLinkOn(deps, me))) return json(403, { error: "web_forbidden" });
   if (!me.tenant_id) {
     console.warn("link_token no_tenant", me.id);
     return json(403, { error: "forbidden" });

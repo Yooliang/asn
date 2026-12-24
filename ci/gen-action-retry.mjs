@@ -2,16 +2,17 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { writeFileDeep } from '../build/lib/file-out.mjs'
 import { isMainScript, repoRoot } from '../build/lib/root.mjs'
+import { WEB_ALLOWED_ACTIONS } from '../supabase/functions/_shared/web_session.ts'
 
 export const SOURCE_FILE = 'supabase/functions/_shared/action_retry.json'
 export const RETRY_FILE = 'app/ui/lib/web/action-retry.mjs'
 
-export const retryText = ({ safe, keyed }) => [
+export const retryText = ({ safe, keyed }, allowed = WEB_ALLOWED_ACTIONS) => [
   'export const RETRY_SAFE_ACTIONS = Object.freeze([',
-  ...safe.map(action => `  ${JSON.stringify(action)},`),
+  ...safe.filter(action => allowed.has(action)).map(action => `  ${JSON.stringify(action)},`),
   '])',
   'export const RETRY_KEY_OF = Object.freeze({',
-  ...Object.entries(keyed).map(([action, key]) => `  ${action}: ${JSON.stringify(key)},`),
+  ...Object.entries(keyed).filter(([action]) => allowed.has(action)).map(([action, key]) => `  ${action}: ${JSON.stringify(key)},`),
   '})',
   '',
 ].join('\n')

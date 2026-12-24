@@ -194,7 +194,6 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     try { const r = await groupApi.confirmList(id); st.cards[id] = confirmCards(r?.confirms) } catch { /* 舊後台沒有這個動作：不顯示卡片；出口已把失敗寫進 log */ }
   }
 
-  // 打開一個群組：讀訊息與確認卡片
   async function open(id, { mark } = {}) { await refresh(); await Promise.all([read(id, { force: true, mark }), loadCards(id)]) }
 
   const unsent = new Map()

@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { RETRY_FILE, retryText, SOURCE_FILE } from '../../../ci/gen-action-retry.mjs'
 import { canResend as backendCanResend } from '../../../supabase/functions/_shared/action_retry.ts'
+import { WEB_ALLOWED_ACTIONS } from '../../../supabase/functions/_shared/web_session.ts'
 import { LINK_REST_MS } from '../../ui/lib/web/web-link.mjs'
+import { WEB_DEVICE_PATTERN } from '../../ui/lib/web/web-session.mjs'
 import { canResend, UPLINK_MAX_BYTES } from '../../ui/lib/web/web-uplink.mjs'
 import { settle } from '../helpers/web-link-rig.mjs'
 import { FLAGS, OWN_TRAFFIC, uplinkWorld } from '../helpers/web-uplink-rig.mjs'
@@ -45,7 +47,7 @@ run('#6205 旗標開而且連線接上：寄信、群組發言、讀取都從連
     seen.length = 0
     const got = []
     for (const [cmd, args] of steps) got.push(await w.tabs[0].host.invoke(cmd, args))
-    results.push({ got, seen: seen.map(({ web, ...s }) => ({ ...s, web: /^[0-9a-z-]{16,}$/i.test(web) })), ways: w.ways() })
+    results.push({ got, seen: seen.map(({ web, ...s }) => ({ ...s, web: WEB_DEVICE_PATTERN.test(web) })), ways: w.ways() })
   }
   const [https, link] = results
   const actions = ['send', 'room_post', 'chat_history', 'room_read', 'account_chat_pins']
@@ -193,11 +195,13 @@ run('#6205 登入憑證與內文只在框裡，不進記錄', async make => {
   for (const l of w.logs) assert.ok(!l.includes('web-login') && !l.includes(SECRET_TEXT), l)
 })
 
-test('#6205 網頁用的重送清單跟後台那份逐字相同，判斷也相同', () => {
+test('#6205 網頁用的重送清單由後台那份產生（只留網頁能用的動作），判斷也相同；網頁不能用的一律不重送', () => {
   const table = JSON.parse(fs.readFileSync(root(SOURCE_FILE), 'utf8'))
   assert.equal(fs.readFileSync(root(RETRY_FILE), 'utf8').replace(/\r\n/g, '\n'), retryText(table), '清單改了要重新產生：在倉庫根執行 node ci/gen-action-retry.mjs，兩個檔一起提交')
   const values = [undefined, null, '', 'x', KEY, 0, 5, -1, 1.5, true, '0', '12', ' 0', 'abc', '1'.repeat(16)]
-  for (const action of [...table.safe, ...Object.keys(table.keyed), 'set_name', 'account_chat_pins', 'toString', 'brand_new_action']) {
+  const listed = [...table.safe, ...Object.keys(table.keyed)]
+  for (const action of listed.filter(a => !WEB_ALLOWED_ACTIONS.has(a))) assert.equal(canResend(action, { claim_key: 'x' }), false, action)
+  for (const action of [...listed.filter(a => WEB_ALLOWED_ACTIONS.has(a)), 'set_name', 'account_chat_pins', 'toString', 'brand_new_action']) {
     for (const v of values) for (const key of ['client_id', 'claim_key', 'since']) assert.equal(canResend(action, { [key]: v }), backendCanResend(action, { [key]: v }), `${action} ${key}=${v}`)
     assert.equal(canResend(action, null), backendCanResend(action, null), action)
   }
