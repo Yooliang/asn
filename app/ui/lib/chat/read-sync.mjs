@@ -36,7 +36,8 @@ export function unreadAfter(log, mark) {
   return n
 }
 
-// 把後台回的已讀位置整理乾淨（外部資料）：只留 鍵→正整數毫秒
+export const savedUnread = f => (Number.isSafeInteger(f?.unread) && f.unread > 0 ? f.unread : 0)
+
 export function cleanMarks(raw) {
   const out = {}
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
