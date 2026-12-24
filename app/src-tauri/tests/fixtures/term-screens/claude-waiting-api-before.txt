@@ -1,0 +1,24 @@
+
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  <型號> · API Usage Billing
+ ▝▝   ▝▝   /tmp/w/cs/ccwork
+
+
+❯ Run this exact shell command and nothing else: echo c1-sample
+
+
+
+
+
+
+
+
+
+
+
+✽ Julienning… (2m 40s · ↓ 1.1k tokens · deep in thought)
+
+────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt

@@ -98,6 +98,21 @@
 |---|---|---|
 | claude-permission-scrolled-more-lines.txt | 擁有者截圖逐字抄：長指令的權限框被捲動，標題捲出畫面；有安全提示（左邊框「│ 」）、虛線分隔、選項只有 Yes／No；選項下方有 `↑ 10 more lines`；頁尾 `Esc to cancel · Tab to amend · ctrl+x ctrl+k twice to stop background agents`；最底實線右邊帶視窗名 | 判成 Permission、不完整（手機只給拒絕）。檔案是 LF，測試用 `.replace("\r\n", "\n")` 讀，LF／CRLF 都能處理 |
 
+## #7006 加的：斷線等重試
+
+連不上服務時，Claude Code 的忙碌列會換成另一句話：回到一半斷掉的是「Waiting for API response」加倒數（沒有「…」，每秒在變），一直沒有回應的是「API error」或「Request timed out」加第幾次重試（約五分鐘跳一次，最多十次）。工作其實都沒往前走。
+
+2026-12-24 在雲端 Linux 用 claude 2.1.358、tmux 窗格 80x24 取樣（`tmux capture-pane -p`），前三張（waiting-api）是同一個視窗、同一段工作，後三張（api-error-retry、api-timeout-retry）是另一個視窗。設定資料夾是新建的暫存資料夾，登入用假的 API 金鑰；`ANTHROPIC_BASE_URL` 指到同一台機器上自己寫的假服務，前三張是它送兩分鐘思考內容之後就不再出聲，後三張是它收了請求完全不回。沒有連到真的服務，也沒有用到任何帳號。路徑裡的 `ccwork` 是取樣用的暫存資料夾名稱，型號遮成 `<型號>`，其餘照原畫面；六張之間只差忙碌列那一行。
+
+| 檔案 | 內容 | 預期 |
+|---|---|---|
+| claude-waiting-api-before.txt | 換字之前的忙碌列「✽ Julienning… (2m 40s · ↓ 1.1k tokens · deep in thought)」 | 執行中 |
+| claude-waiting-api-1.txt | 「✻ Waiting for API response · will retry in 4m 15s · check your network」 | 還在執行中；跟上一張比不算有進度 |
+| claude-waiting-api-2.txt | 三分多鐘後：「will retry in 55s」 | 跟前兩張比都不算有進度 |
+| claude-api-error-retry-1.txt | 「✻ API error · retrying… · attempt 1/10」 | 還在執行中 |
+| claude-api-error-retry-2.txt | 「✻ API error · retrying… · attempt 2/10」 | 跟上一張比不算有進度 |
+| claude-api-timeout-retry.txt | 「Request timed out · retrying in 1s · attempt 3/10」 | 跟前兩張比不算有進度 |
+
 ## #5034 加的、#5058 換成實機
 
 自己打開的選擇清單：卡住提示不該通知的反例。這兩張的取樣方式跟開頭那段不同，以這裡為準：2026-12-18 在雲端 Linux 用 claude 2.1.352、tmux 窗格 80x24 取樣（`tmux capture-pane -p`），設定資料夾是新建的暫存資料夾，登入用假的 API 金鑰（只開選單、不送請求），所以選型號清單看得到價格，訂閱帳號的版面沒有價格那幾行。

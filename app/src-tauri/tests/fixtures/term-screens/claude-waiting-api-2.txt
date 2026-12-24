@@ -1,0 +1,24 @@
+
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  <型號> · API Usage Billing
+ ▝▝   ▝▝   /tmp/w/cs/ccwork
+
+
+❯ Run this exact shell command and nothing else: echo c1-sample
+
+
+
+
+
+
+
+
+
+
+
+✻ Waiting for API response · will retry in 55s · check your network
+
+────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt

@@ -176,6 +176,12 @@ mod tests {
             fx!("claude-lookalike-model-text"),
             fx!("claude-lookalike-tool-output"),
             fx!("claude-1799-echo-numbered-no-input.synthetic"),
+            fx!("claude-api-error-retry-1"),
+            fx!("claude-api-error-retry-2"),
+            fx!("claude-api-timeout-retry"),
+            fx!("claude-waiting-api-1"),
+            fx!("claude-waiting-api-2"),
+            fx!("claude-waiting-api-before"),
         ] {
             assert_eq!(stuck_after(&text, 10 * STUCK_AFTER_MS), None, "{name}");
         }

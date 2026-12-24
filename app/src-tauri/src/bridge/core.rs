@@ -493,6 +493,7 @@ pub struct Core {
     mod_src: Arc<dyn Fn() -> Option<Value> + Send + Sync>,
     mod_sent: Option<(String, u64)>,
     legacy_src: Arc<dyn Fn() -> Vec<String> + Send + Sync>,
+    stalled_src: Arc<dyn Fn() -> crate::key_tables::SessionIdTable<u64> + Send + Sync>,
     roster_fp: Option<String>,
     roster_at: u64,
     remote_flags_sent: Option<(bool, bool)>,

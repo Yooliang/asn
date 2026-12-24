@@ -1,0 +1,24 @@
+
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  <型號> · API Usage Billing
+ ▝▝   ▝▝   /tmp/w/cs/ccwork
+
+
+❯ Run this exact shell command and nothing else: echo c1-sample
+
+
+
+
+
+
+
+
+
+
+
+✻ API error · retrying… · attempt 2/10
+
+────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt
