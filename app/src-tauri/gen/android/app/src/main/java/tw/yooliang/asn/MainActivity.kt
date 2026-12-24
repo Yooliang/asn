@@ -1,5 +1,6 @@
 package tw.yooliang.asn
 
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.view.View
@@ -66,6 +67,8 @@ class MainActivity : TauriActivity() {
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
+    val reopened = savedInstanceState != null || (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
+    if (reopened) intent = Intent(this, MainActivity::class.java)
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
     current = this
