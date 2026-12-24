@@ -591,8 +591,8 @@ fn 畫面代號_只顯示固定字_狀態不變_過期或別的內容不顯示()
 fn 剛開的視窗先寫自動名字再換成指定的_換好之前不列() {
     let d = tempfile::tempdir().unwrap();
     let now = crate::heartbeat::now_ms();
-    let put = |pid: u32, name: &str, source: &str, started: u64| {
-        let v = json!({"pid": pid, "sessionId": format!("s{pid}"), "name": name, "nameSource": source, "startedAt": started, "cwd": "/p", "kind": "interactive", "entrypoint": "cli"});
+    let put = |pid: u32, shown: &str, source: &str, started: u64| {
+        let v = json!({"pid": pid, "sessionId": format!("s{pid}"), "name": shown, "nameSource": source, "startedAt": started, "cwd": "/p", "kind": "interactive", "entrypoint": "cli"});
         std::fs::write(d.path().join(format!("{pid}.json")), v.to_string()).unwrap();
     };
     put(1, "proj-73", "derived", now);
