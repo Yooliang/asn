@@ -76,6 +76,15 @@ test('#7160 版號那張不能搭：包照開、不帶它，記錄寫原因', as
   }
 });
 
+test('#7160 發版帳號貼過標籤、別人拿掉再貼：看最後一次是誰貼的', async () => {
+  const labeledBy = (...who) => ({ nodes: who.map((login) => ({ createdAt: null, label: { name: RIDE_LABEL }, actor: user(login), canWrite: true })) });
+  const stolen = await opened([sync({ timelineItems: labeledBy(BOT, 'MEMBER') }), ...full()]);
+  assert.deepEqual(members(stolen.w), FIVE);
+  assert.ok(stolen.w.logs.some((l) => /跳過 #40：「搭合併包」不是發版帳號貼的$/m.test(l)));
+  const back = await opened([sync({ timelineItems: labeledBy(BOT, 'MEMBER', BOT) }), ...full()]);
+  assert.deepEqual(members(back.w), [40, ...FIVE]);
+});
+
 test('#7160 不是版號合回的分支、或從別的倉庫來的：貼了「搭合併包」也不搭', async () => {
   for (const over of [{ headRefName: 'work/40' }, { headRefName: 'release/0.4.16' }, { isCrossRepository: true }]) {
     const { w } = await opened([sync(over), ...full()]);
