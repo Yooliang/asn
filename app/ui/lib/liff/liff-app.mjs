@@ -77,7 +77,11 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
       unusable()
       return state.page
     }
-    Object.assign(state.consent, { route, agree: false, busy: false, lead: '' })
+    const c = state.consent
+    c.route = route
+    c.agree = false
+    c.busy = false
+    c.lead = ''
     if (route.kind === 'invite') {
       state.page = 'loading'
       const p = await login.invitePreview(route.id)
@@ -156,7 +160,7 @@ export const LiffApp = {
       <p class="gs-lead">{{ c.lead || LIFF_CONSENT_TEXT.lead }}</p>
       <asn-note v-if="c.lead">{{ PRIVACY_NOTE }}</asn-note>
       <asn-toggle v-model="c.agree" :label="LIFF_CONSENT_TEXT.agree" :disabled="c.busy"></asn-toggle>
-      <a class="liff-link" :href="PRIVACY_POLICY_URL" target="_blank" rel="noopener">{{ LIFF_CONSENT_TEXT.policy }}</a>
+      <a class="liff-link" :href="PRIVACY_POLICY_URL">{{ LIFF_CONSENT_TEXT.policy }}</a>
     </section>
     <footer class="liff-foot">
       <asn-button level="primary" :disabled="!c.agree || c.busy" @click="app.signup()">{{ c.busy ? LIFF_CONSENT_TEXT.creating : c.lead ? LIFF_CONSENT_TEXT.join : LIFF_CONSENT_TEXT.create }}</asn-button>

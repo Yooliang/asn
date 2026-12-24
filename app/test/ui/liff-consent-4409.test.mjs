@@ -171,7 +171,7 @@ test('#4409 畫出來：同意頁用開關元件（不是 checkbox），預設�
   assert.match(html, new RegExp(`<h1 class="liff-title">${LIFF_TITLE.invite}</h1>`))
   assert.match(html, /阿明 邀請你加入群組「案子」。/)
   assert.match(html, new RegExp(`role="switch" class="asn-toggle" aria-checked="false" aria-label="${LIFF_CONSENT_TEXT.agree}"`))
-  assert.match(html, new RegExp(`<a class="liff-link" href="${PRIVACY_POLICY_URL}" target="_blank" rel="noopener">${LIFF_CONSENT_TEXT.policy}</a>`))
+  assert.match(html, new RegExp(`<a class="liff-link" href="${PRIVACY_POLICY_URL}">${LIFF_CONSENT_TEXT.policy}</a>`))
   assert.match(html, /<button type="button" class="asn-btn lv-primary" disabled>(<!--\[-->)?加入群組/)
   r.app.state.consent.agree = true
   html = await render(r.app)
