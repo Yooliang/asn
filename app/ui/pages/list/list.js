@@ -446,6 +446,7 @@ const app = createApp({
         case 'device-rename-clear': known.renameError = ''; renameNode.value = ''; break
         case 'replace-pick': if (value?.node && value?.old) replaceFlow.choose(String(value.node), String(value.old)); break
         case 'replace-do': if (value?.node && value?.old) await replaceFlow.replace(String(value.node), String(value.old)); break
+        case 'replace-clear': replaceSt.note = ''; break
         case 'replace-keep': if (value) await replaceFlow.dismiss(String(value)); break
         case 'known-login-ok': if (value?.node) await setKnownLoginOk(value.node, value.on); break
         case 'bridge-auto-resume': await setBridgeAutoResume(value === true); break
