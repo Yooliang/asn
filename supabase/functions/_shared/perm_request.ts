@@ -123,8 +123,10 @@ export async function handlePermReqAction(deps: PermReqDeps, me: { id: string },
     if (isReply(r)) return r;
     const topics = Array.isArray(r.data.bell_topics) ? r.data.bell_topics.filter((t: unknown) => typeof t === "string") : [];
     await Promise.all(topics.map((t: string) => deps.ring(t)));
-    if (typeof r.data.id === "string" && r.data.gated !== true) deps.onCreated?.(r.data.id);
-    return { status: 200, body: { id: r.data.id, expires_at: r.data.expires_at } };
+    // 電腦靜靜重發同一個框（已經推播過六次）：不再推播，並回說照做了，舊後台沒有這個欄位電腦就會停
+    const quiet = params?.quiet === true;
+    if (typeof r.data.id === "string" && r.data.gated !== true && !quiet) deps.onCreated?.(r.data.id);
+    return { status: 200, body: { id: r.data.id, expires_at: r.data.expires_at, ...(quiet ? { quiet: true } : {}) } };
   }
   if (action === "perm_req_take") {
     const r = await call(deps, "asn_relay_perm_req_take", { p_node: me.id });
