@@ -2,6 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { WEB_LOCK_TEXT } from '../../ui/lib/settings/web-lock.mjs'
 import { NOW_PLAYING_PREFIX, NOW_PLAYING_TEXT, normalizeNowPlaying, nowPlayingLine } from '../../ui/lib/roster/now-playing.mjs'
 import { SETTING_OPS, SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { AsnProfilePanel } from '../../ui/parts/profile-panel.mjs'
@@ -29,6 +30,7 @@ test('自己名單頭那一行：沒在聽不顯示，控制字元與方向字�
 test('設定頁：「個人」頁有「顯示正在聽的歌」自成一列，「提醒與聲音」沒有；指令在清單裡', () => {
   assert.ok(SETTING_OPS.includes('now-playing'))
   assert.equal(NOW_PLAYING_TEXT.label, '顯示正在聽的歌')
+  assert.doesNotMatch(NOW_PLAYING_TEXT.note + WEB_LOCK_TEXT.psm, /好友/, '#7631 沒有畫面會給別人看，不寫好友看得到')
   assert.ok(AsnProfilePanel.template.includes("$emit('now-playing'"), '個人頁有這個開關')
   assert.ok(!notifyItems(capsDesktop).some(i => i.token === 'now-playing'), '提醒與聲音沒有')
   assert.match(SettingsPanel.template, /@toggle="notifyToggle"/)
