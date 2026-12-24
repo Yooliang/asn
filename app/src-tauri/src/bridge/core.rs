@@ -74,6 +74,7 @@ mod inbound_mail;
 mod worker_events;
 mod reply_notices;
 mod respond_redo;
+mod respond_pause;
 mod room_msgs;
 mod tick_ops;
 
@@ -527,6 +528,8 @@ pub struct Core {
     fwd_origin: HashMap<MailId, Origin>,
     told_only: HashMap<MailId, (Option<PartnerId>, Option<Origin>)>,
     respond_left: HashSet<MailId>,
+    respond_pause: Option<respond_pause::Pause>,
+    respond_told: HashSet<SenderKey>,
     recent_forwards: Vec<held_notice::Forwarded>,
     held_open: Vec<held_notice::Forwarded>,
     hold_sent: Option<Option<u64>>,

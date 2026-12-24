@@ -132,6 +132,8 @@ fn from_record(r: &Value) -> Option<Pending> {
     })
 }
 
+const REDO_KEEP_MS: u64 = 8 * 86_400_000;
+
 pub struct Loaded {
     pub pending: Vec<Pending>,
     /// 上一位寄件人（鍵是收件夥伴的代號；舊版以名字為鍵的不讀）
@@ -176,7 +178,7 @@ pub fn load_state(file: &Path, now: u64, keep_ms: u64) -> Loaded {
     out.held_auth = data.get("heldAuth").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(String::from).take(500).collect()).unwrap_or_default();
     for r in data.get("pending").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]) {
         match from_record(r) {
-            Some(p) if now.saturating_sub(if p.state == State::Notified { p.notified_at.unwrap_or(0) } else { p.t0 }) <= keep_ms => out.pending.push(p),
+            Some(p) if now.saturating_sub(if p.state == State::Notified { p.notified_at.unwrap_or(0) } else { p.t0 }) <= if p.redo.is_some() { keep_ms.max(REDO_KEEP_MS) } else { keep_ms } => out.pending.push(p),
             _ => out.dropped += 1,
         }
     }

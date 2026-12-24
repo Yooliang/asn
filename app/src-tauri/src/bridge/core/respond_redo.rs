@@ -2,10 +2,10 @@ use super::*;
 
 const NOTE: &str = "（收發室）這則因收發室重開重送，上一輪可能做到一半，先確認現況再動手。";
 
-fn with_note(text: &str) -> String {
+fn with_note(text: &str, note: &str) -> String {
     match text.split_once('\n') {
-        Some((head, rest)) => format!("{head}\n{NOTE}\n{rest}"),
-        None => format!("{text}\n{NOTE}"),
+        Some((head, rest)) => format!("{head}\n{note}\n{rest}"),
+        None => format!("{text}\n{note}"),
     }
 }
 
@@ -32,16 +32,20 @@ impl Core {
     }
 
     pub(super) async fn respond_redo(&mut self) {
+        self.respond_again(NOTE, Some(CHANNEL_GIVE_UP)).await;
+    }
+
+    pub(super) async fn respond_again(&mut self, note: &str, give_up: Option<&str>) {
         let Some(me) = self.cfg.respond.clone() else { return };
         let left = std::mem::take(&mut self.respond_left);
         let open: Vec<(String, String)> = self.pending.iter().filter(|p| left.contains(&p.id) && matches!(p.state, State::Waiting | State::Notified)).filter_map(|p| Some((p.id.clone(), p.redo.clone()?))).collect();
         for (id, text) in open {
-            if channel_turns::resent(&self.cfg.work_dir, &id) {
+            if let Some(why) = give_up.filter(|_| channel_turns::resent(&self.cfg.work_dir, &id)) {
                 self.log.line(&format!("id={id} unfinished after one resend: giving up"));
-                self.on_fail(&id, CHANNEL_GIVE_UP).await;
+                self.on_fail(&id, why).await;
                 continue;
             }
-            if let Err(e) = self.sink.say(forward_text(&self.parser.nonce, &id, &me, &with_note(&text))) {
+            if let Err(e) = self.sink.say(forward_text(&self.parser.nonce, &id, &me, &with_note(&text, note))) {
                 self.log.line(&format!("id={id} not handed again: {e}"));
                 break;
             }
@@ -52,7 +56,7 @@ impl Core {
             if let Some(i) = self.idx(&id) {
                 (self.pending[i].state, self.pending[i].t, self.pending[i].notified_at, self.pending[i].replied) = (State::Waiting, self.now, None, false);
             }
-            self.log.line(&format!("id={id} unfinished before the worker restarted: handed again once"));
+            self.log.line(&format!("id={id} unfinished: handed again"));
         }
         self.persist();
     }

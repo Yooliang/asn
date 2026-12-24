@@ -161,7 +161,12 @@ impl Core {
             // 已達扣住上限的信不收：回傳收件視窗名，下一輪拉信排除它，才拉得到信箱裡其他視窗的信
             return if self.quota_hold_mail(p, &m, raw).await { None } else { Some(target) };
         }
-        // 收發室 worker 一輪只交一封：它這一輪還沒結束就先不收這封（留在信箱，這一輪結束馬上再拉；順序不變）
+        if self.respond_paused(Some(&to)) {
+            if !no_reply {
+                self.respond_tell(&Origin::of(&p)).await;
+            }
+            return Some(target);
+        }
         if self.via_worker(Some(&to)) && !self.is_respond(Some(&to)) && self.fwd_busy(&format!("id={}", m.id)) {
             return Some(target);
         }

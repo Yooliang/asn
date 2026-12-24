@@ -107,7 +107,7 @@ impl Core {
         #[cfg(feature = "gui")]
         crate::login_watch::record_worker_login_error(self.now as i64);
         if self.cfg.respond.is_some() {
-            self.log.line("worker reported an authentication failure (respond mode: not held, normal timeout flow)");
+            self.respond_auth().await;
             return;
         }
         self.log.line("worker reported an authentication failure: holding mail until login is restored");

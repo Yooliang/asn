@@ -65,6 +65,7 @@ pub struct Parsed {
     pub logs: Vec<String>,
     /// 這一輪有輸出文字（重啟退避歸零用）
     pub got_text: bool,
-    /// 收到 worker 一輪的結果（`result` 事件）＝這一輪結束了（自動回信模式的忙碌／閒置判斷用）
     pub turn_done: bool,
+    pub turn_error: bool,
+    pub working: bool,
 }

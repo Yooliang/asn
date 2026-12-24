@@ -22,6 +22,9 @@ impl Core {
             }
             WorkerLine::Line(line) => {
                 let r = self.parser.feed_at(&line, now);
+                if self.cfg.respond.is_some() && r.working {
+                    self.respond_open = true;
+                }
                 for l in &r.logs {
                     self.log.line(l);
                 }
@@ -63,8 +66,7 @@ impl Core {
                         WorkerEvent::Misrouted { id, expected, actual } => self.on_misrouted(&id, &expected, &actual).await,
                         WorkerEvent::Quota { resets_at, kind } => {
                             if self.cfg.respond.is_some() {
-                                // 自動回信模式不參與扣住：worker 自己回答，沒有「轉交中」可扣，照原本的等回覆逾時流程
-                                self.log.line(&format!("worker quota exhausted ({kind}): respond mode does not hold mail, carrying on"));
+                                self.respond_quota(resets_at, &kind).await;
                             } else {
                                 self.on_quota(resets_at, &kind).await
                             }
@@ -72,11 +74,15 @@ impl Core {
                         WorkerEvent::Reply { from, text } => {
                             self.quota_release("worker replied"); // 自動回信模式：worker 真的回答了＝額度恢復，下次用完再通知
                             self.quota_ep = None;
+                            self.respond_recovered();
                             // 自動回信：worker 只扮一個視窗，名字以設定為準（不信模型寫的 from）
                             let from = self.cfg.respond.clone().unwrap_or(from);
                             self.on_reply(&from, &text, None).await
                         }
                     }
+                }
+                if r.turn_error {
+                    self.respond_error();
                 }
                 if r.restart {
                     self.sink.kill();
