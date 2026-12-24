@@ -46,11 +46,13 @@ struct Shared {
     cur: Mutex<Option<Cur>>,
     last_activity: AtomicU64,
     context: Mutex<Option<(String, u64)>>,
+    #[cfg(all(feature = "gui", desktop))]
+    run: u64,
 }
 
 impl Shared {
     fn new(sid: String) -> Shared {
-        Shared { sid: Mutex::new(sid), resume_lost: AtomicBool::new(false), rpc: Mutex::new(None), cur: Mutex::new(None), last_activity: AtomicU64::new(0), context: Mutex::new(None) }
+        Shared { sid: Mutex::new(sid), resume_lost: AtomicBool::new(false), rpc: Mutex::new(None), cur: Mutex::new(None), last_activity: AtomicU64::new(0), context: Mutex::new(None), #[cfg(all(feature = "gui", desktop))] run: now_ms() }
     }
 
     fn context_read(&self) -> ContextRead {
@@ -253,6 +255,8 @@ fn on_result(sh: &Arc<Shared>, r: Value) {
     if let Some(conv) = r.get("conversation_id").and_then(Value::as_str).filter(|c| !c.is_empty()) {
         *sh.sid.lock().unwrap() = conv.to_string();
     }
+    #[cfg(all(feature = "gui", desktop))]
+    crate::bridge::usage_totals::agy::note_result(&sh.sid.lock().unwrap(), sh.run, &r);
     let (violation, mut denied) = {
         let g = sh.cur.lock().unwrap();
         let Some(c) = g.as_ref() else { return };
@@ -410,3 +414,5 @@ pub(crate) fn run_lines_for_test(a: &DriverArgs, lines: Vec<Result<Value, Unpars
 
 #[cfg(test)]
 mod context_tests;
+#[cfg(all(test, feature = "gui", desktop))]
+mod totals_tests;

@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use crate::key_tables::SessionIdTable;
 
+pub mod agy;
 pub mod codex;
 pub mod pi;
 mod custom;
@@ -18,14 +19,12 @@ pub const FILE_NAME: &str = "usage-totals.json";
 pub struct WindowUsage {
     pub partner_id: PartnerId,
     pub session_id: String,
-    /// 主對話檔的用量
     pub main: FileTokens,
-    /// 子代理檔的用量加總
     pub sub: FileTokens,
-    /// 數字有變的時間（毫秒）
     pub updated_at_ms: u64,
-    /// 最後一次確認過（檔案沒變也算）的時間（毫秒）：資料新不新看這個
     pub confirmed_at_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agy: Option<agy::Seen>,
 }
 
 impl WindowUsage {
@@ -84,7 +83,7 @@ pub struct WindowRow {
 impl Book {
     pub fn put(&mut self, who: &PartnerId, sid: &str, main: FileTokens, sub: FileTokens, now_ms: u64) {
         let Some(w) = self.windows.iter_mut().find(|w| w.partner_id == *who && w.session_id == sid) else {
-            self.windows.push(WindowUsage { partner_id: who.clone(), session_id: sid.to_string(), main, sub, updated_at_ms: now_ms, confirmed_at_ms: now_ms });
+            self.windows.push(WindowUsage { partner_id: who.clone(), session_id: sid.to_string(), main, sub, updated_at_ms: now_ms, confirmed_at_ms: now_ms, agy: None });
             return;
         };
         let changed = w.main != main || w.sub != sub;
@@ -217,6 +216,7 @@ enum Src<'a> {
     Claude(&'a Path),
     Codex(&'a Path),
     Pi(Option<FileTokens>),
+    Agy(agy::Reading),
 }
 
 pub fn subagent_files(main: &Path) -> Vec<PathBuf> {
@@ -288,6 +288,10 @@ fn update(dir: &Path, who: &PartnerId, sid: &str, src: Src<'_>, fresh: bool, now
         Src::Codex(p) => codex::read(p, sid, old, true),
         Src::Pi(t) => pi::read(t, sid, old, true),
         Src::Claude(transcript) => read_window(sc, transcript).0,
+        Src::Agy(r) => {
+            let (v, _) = agy::apply(&mut book, who, sid, &r, fresh, now_ms)?;
+            return save(dir, &book).map(|()| v);
+        }
     };
     let (v, changed) = apply(&mut book, who, sid, read, fresh, now_ms)?;
     if changed {
@@ -336,6 +340,10 @@ pub fn recalc_pi(dir: &Path, who: &PartnerId, sid: &str, total: Option<FileToken
     recalc_from(dir, who, sid, Src::Pi(total), now_ms)
 }
 
+pub fn recalc_agy(dir: &Path, who: &PartnerId, sid: &str, reading: agy::Reading, now_ms: u64) -> Result<UsageView, String> {
+    recalc_from(dir, who, sid, Src::Agy(reading), now_ms)
+}
+
 fn recalc_from(dir: &Path, who: &PartnerId, sid: &str, src: Src<'_>, now_ms: u64) -> Result<UsageView, String> {
     let Some(_busy) = RecalcGuard::try_begin(&recalc_key(dir, sid)) else { return Err("正在重新計算，請稍候".to_string()) };
     update(dir, who, sid, src, true, now_ms).map(|v| with_custom(v, sid))
@@ -359,6 +367,14 @@ fn refresh_targets(sc: &mut Scanner, book: &mut Book, roots: &[PathBuf], rollout
     let mut rows = Vec::new();
     let mut changed = false;
     for (who, sid, compact) in targets {
+        if let Some(r) = agy::reading(sid) {
+            told.remove(sid);
+            if let Ok((_, c)) = agy::apply(book, who, sid, &r, false, now_ms) {
+                changed |= c;
+                rows.extend(book.row(who, sid, None, true, now_ms));
+            }
+            continue;
+        }
         let old = book.find(who, sid).map(|w| &w.main);
         let other = match (pis.get(sid), rollouts.get(sid)) {
             (Some(t), _) => Some(pi::read(*t, sid, old, false)),
@@ -513,3 +529,5 @@ mod tests;
 mod codex_tests;
 #[cfg(test)]
 mod pi_tests;
+#[cfg(test)]
+mod agy_tests;

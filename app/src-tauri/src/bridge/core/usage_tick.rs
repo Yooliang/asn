@@ -72,6 +72,7 @@ pub(crate) fn usage_send_due(generation: u64, sent_generation: u64, now: u64, se
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Patrol {
     Yes,
+    WhenReported,
     NoTotalsSource,
 }
 
@@ -85,13 +86,17 @@ const USAGE_VENDORS: &[UsageVendor] = &[
     UsageVendor { engine: "claude", patrol: Patrol::Yes, handoff: true },
     UsageVendor { engine: "codex", patrol: Patrol::Yes, handoff: false },
     UsageVendor { engine: "pi", patrol: Patrol::Yes, handoff: false },
-    UsageVendor { engine: "acp", patrol: Patrol::NoTotalsSource, handoff: false },
+    UsageVendor { engine: "acp", patrol: Patrol::WhenReported, handoff: false },
     UsageVendor { engine: "aegis", patrol: Patrol::NoTotalsSource, handoff: false },
     UsageVendor { engine: "agy", patrol: Patrol::NoTotalsSource, handoff: false },
 ];
 
 fn patrolled_vendor(w: &roster::Window) -> Option<&'static UsageVendor> {
-    USAGE_VENDORS.iter().find(|v| v.engine == w.engine && v.patrol == Patrol::Yes)
+    USAGE_VENDORS.iter().find(|v| v.engine == w.engine).filter(|v| match v.patrol {
+        Patrol::Yes => true,
+        Patrol::WhenReported => w.session_id.as_deref().is_some_and(|s| crate::bridge::usage_totals::agy::reading(s).is_some()),
+        Patrol::NoTotalsSource => false,
+    })
 }
 
 pub(crate) fn usage_targets(windows: &[roster::Window]) -> Vec<crate::bridge::usage_totals::Target> {
@@ -175,6 +180,19 @@ mod tests {
             w.engine = engine.into();
             assert!(usage_targets(&[w]).is_empty(), "{engine} 視窗不巡");
         }
+    }
+
+    #[test]
+    fn _7144_acp_視窗有回報累計的才巡_不帶自動交接次數() {
+        let sid = "71440003-0000-4000-8000-0000000000aa";
+        let mut w = win("甲", Some(sid), Some("p_0123456789abcdef0123"));
+        w.engine = "acp".into();
+        assert!(usage_targets(std::slice::from_ref(&w)).is_empty(), "還沒回報");
+        crate::bridge::usage_totals::agy::note(sid, 1, crate::usage::FileTokens { input: 1, output: 1, cache_creation: 0, cache_read: 0 });
+        assert_eq!(usage_targets(std::slice::from_ref(&w)).len(), 1);
+        assert_eq!(no_handoff_sids(std::slice::from_ref(&w)), vec![sid.to_string()]);
+        w.engine = "aegis".into();
+        assert!(usage_targets(&[w]).is_empty(), "只有 acp 這一列看有沒有回報");
     }
 
     #[test]

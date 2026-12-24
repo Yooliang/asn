@@ -29,14 +29,14 @@ fn args(dir: &std::path::Path) -> DriverArgs {
     }
 }
 
-fn driver(dir: &std::path::Path) -> AgyDriver {
+pub(super) fn driver(dir: &std::path::Path) -> AgyDriver {
     let d = AgyDriver::new(args(dir));
     on_event(&d.sh, &d.a, json!({"event": "init", "conversation_id": "c1"}));
     begin(&d);
     d
 }
 
-fn begin(d: &AgyDriver) {
+pub(super) fn begin(d: &AgyDriver) {
     *d.sh.cur.lock().unwrap() = Some(Cur { tx: None, denied: vec![], seen: HashSet::new(), violation: None, tools: false, wait_until: 0, timers: HashSet::new() });
 }
 
