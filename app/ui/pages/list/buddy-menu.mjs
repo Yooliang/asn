@@ -13,7 +13,7 @@ import { winSize } from '../../lib/core/win-size.mjs'
 import { createOpRunner, loadOpsContext } from '../../lib/partner/partner-ops-ui.mjs'
 import { LAUNCH_TRACK_POLL_MS } from '../../lib/launch/launcher-poll.mjs'
 import { dialogWatching } from '../../lib/launch/launch-stage.mjs'
-import { initialOpsCtx, sharedWhy } from '../../lib/partner/partner-ops.mjs'
+import { initialOpsCtx, opNeverWorks, sharedWhy } from '../../lib/partner/partner-ops.mjs'
 import { archiveResultText, runArchive, setForgetter } from '../../lib/partner/archive.mjs'
 import {
   collectLaunchFailures, collectLaunchModelUsed, findInvisibleLaunchTimeouts,
@@ -113,7 +113,7 @@ export const buddyModel = reactive({ show: false, state: 'none', reason: '', cur
 function resetBuddyModel() { Object.assign(buddyModel, { show: false, state: 'none', reason: '', current: '', items: [], open: false, st: null }) }
 export const buddySlots = computed(() => {
   const c = buddyMenuFriend.value
-  if (!c || !buddyOpItems.value.length) return null
+  if (!c || !buddyOpItems.value.length || opNeverWorks('model', c)) return null
   const s = barSlots(c, { selfNode: info.node, api: true, ops: buddyOpsCtx.value, modelQuery: buddyModel.show ? buddyModel : null })
   return { model: s[2] }
 })

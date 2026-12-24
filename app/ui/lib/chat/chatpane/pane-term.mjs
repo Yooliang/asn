@@ -13,6 +13,7 @@ import {
 import { isAsnWindow, showsWaiting } from '../../roster/roster.mjs'
 import { isBackgroundPartner } from '../../partner/partner-ops.mjs'
 import { usePerChatDraft } from '../draft-store.mjs'
+import { closePickerOutside } from './pane-picker.mjs'
 
 const { ref, watch, onBeforeUnmount, computed, onMounted, nextTick } = Vue
 
@@ -21,6 +22,7 @@ const REMOTE_ROW = Object.freeze({ danger: 'remote_danger', info: 'remote_info',
 export function usePaneTerm({ props, emit, bar, tell, untell }) {
     const { draft, draftKey, drafts } = usePerChatDraft(() => props.friend)
     const pickerOpen = ref(false), nudgeCooling = ref(false)
+    closePickerOutside(pickerOpen, () => composeEl.value)
     const plusOpen = ref(false)
     function onToolbarClick(ev) {
       const b = ev.target && ev.target.closest && ev.target.closest('.tool')
