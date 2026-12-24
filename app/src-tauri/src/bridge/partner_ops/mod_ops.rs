@@ -14,7 +14,7 @@ pub(super) fn model_wait_text(wait_ms: u64) -> String {
 const EFFORT_MIN_WAIT_MS: u64 = 10_000;
 const EFFORT_NO_REPLY: &str = "視窗的外掛沒有回應，思考強度沒換";
 
-fn effort_left_text(model: Option<&str>, why: &str) -> String {
+pub(super) fn effort_left_text(model: Option<&str>, why: &str) -> String {
     model.map_or_else(|| why.to_string(), |m| format!("模型已換成 {m}，但是{why}"))
 }
 

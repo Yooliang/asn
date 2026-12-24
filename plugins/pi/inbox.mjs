@@ -11,7 +11,7 @@ const SID_RE = /^[A-Za-z0-9_-]{1,128}$/
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/
 export const MAX_NAME = 60
 export const MAX_INJECT_CHARS = 60000
-export const EXT_VERSION = 3
+export const EXT_VERSION = 4
 export const ASN_NAME_ENTRY = 'asn-name'
 const RENAME_RE = new RegExp(`^[A-Za-z0-9一-鿿][A-Za-z0-9一-鿿-]{0,${MAX_NAME - 1}}$`)
 export const validRename = s => typeof s === 'string' && RENAME_RE.test(s)
@@ -107,10 +107,11 @@ export function usageTotalsOf(entries, header) {
   return Object.fromEntries(TOKEN_KEYS.map((k, i) => [k, sum[i]]))
 }
 
-export function windowRecord({ sessionId, name, pid, cwd, state, model, provider, context, totals, at }) {
+export function windowRecord({ sessionId, name, pid, cwd, state, model, provider, thinking, context, totals, at }) {
   const rec = { v: 1, engine: 'pi', ext: EXT_VERSION, sessionId, name, pid, cwd: String(cwd ?? ''), state: state === 'busy' ? 'busy' : 'idle' }
   if (model) rec.model = String(model).slice(0, 80)
   if (model && provider) rec.provider = String(provider).slice(0, 40)
+  if (typeof thinking === 'string' && /^[a-z]{1,16}$/.test(thinking)) rec.thinking = thinking
   const used = typeof context?.tokens === 'number' ? Math.round(context.tokens) : NaN
   const limit = typeof context?.contextWindow === 'number' ? Math.round(context.contextWindow) : NaN
   if (Number.isFinite(used) && used > 0 && Number.isFinite(limit) && limit > 0) {
