@@ -1,6 +1,3 @@
-//! 寄附件：本機全部檢查完（不碰網路）→ 逐個 attach_init 要一次性上傳網址 →
-//! PUT 位元組 → attach_commit →（呼叫端）send 帶 attachment_ids。任何一個失敗就丟錯，呼叫端不寄信（已上傳的孤兒檔 30 天後由後端清掉）。
-//!
 use super::{Fail, R};
 use crate::attach::{content_ok, file_mime, is_uuid, limit_of, mismatch_text, same_host};
 use crate::bridge::attach::safe_text;
