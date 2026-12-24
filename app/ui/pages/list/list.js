@@ -21,6 +21,7 @@ import { AsnDialog } from '../../lib/core/dialog.mjs'
 import { toolStatusView } from '../../lib/launch/tool-status.mjs'
 import { installRowView } from '../../lib/launch/tool-install.mjs'
 import { launchInstallOn } from '../../lib/core/flags.mjs'
+import { watchTermFetch } from '../../lib/term/term-fetch-watch.mjs'
 import { normalizeCatKey } from '../../lib/settings/settings-cats.mjs'
 import { peerVerifyPanel, widePhonePanelProps, wideSettingCats } from '../../lib/roster/narrow-settings.mjs'
 import { advancedVendorOf } from '../../lib/settings/advanced.mjs'
@@ -105,7 +106,7 @@ import {
   AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL
 } from '../../lib/voice/voice-prefs.mjs'
 import { MY_STATUS_OPTIONS } from '../../lib/partner/partner-status.mjs'
-import { createApp, reactive, ref, computed, watch, nextTick } from './boot.mjs'
+import { createApp, reactive, ref, computed, watch, nextTick, onBeforeUnmount } from './boot.mjs'
 import {
   CONN_LABEL, autoAddClaude, autoCheck, autostart, bridge, browserNotify, checkUpdate, closeTo,
   devPrefs, frame, guard, info, installUpdate, isChatPinned, me,
@@ -226,7 +227,7 @@ const app = createApp({
       chatRows, chatRowsPinned, chatsUnreadN, partnersUnread, moreOn, moreUnreadN, onlyView, onlyOptions, shown, partnerGroups, emptyText, openAd,
       avBusy, avMsg, avFile, selfHasUpload, say, avMenu, pickAvatar, uploadPicked, removeAvatar, setFrame, setUiScale, setCloseTo,
       setGuard, resumeGuard, setAutostart, setBridgeRemoteLaunch, setBridgeAutoResume, setBridgeCompact,
-      setBridgeTermServer, retryBridgeTermFetch, setBridgePermPhone, setBridgeMobileView,
+      setBridgeTermServer, retryBridgeTermFetch, readBridge, setBridgePermPhone, setBridgeMobileView,
       setBridgeScreenWatch, setBridgeUnaddressed, takeoverBridge, panelGuide
     } = useTabsPrefs()
     const {
@@ -520,6 +521,7 @@ const app = createApp({
     const narrowDevice = useDevicePane({ panel: computed(() => narrowSet.panel), viewing: fourthViewing, deviceTree, openChat, rel: releases, feed: updateFeed, loadRel: reloadReleases, playView: phonePlay.view, openPlay: phonePlay.open })
     const wideDevice = useDevicePane({ panel: computed(() => ({ catKey: 'devices', dev: wideDev.value })), viewing: wideDeviceShown, deviceTree, openChat, rel: releases, feed: updateFeed, loadRel: reloadReleases, playView: phonePlay.view, openPlay: phonePlay.open })
     watch(() => narrowSet.panel?.catKey, k => { if (k) settingShown(k) })
+    watchTermFetch({ watch, onBeforeUnmount, state: bridge, open: () => [ui.panel.setting, narrowSet.panel?.catKey].some(k => normalizeCatKey(k) === 'window'), read: readBridge })
     carryPanelToFourth({ watch, column: () => paneOnly.value, ui, toList: narrowBack.back, openCat: narrowSet.openCat, openGuides: narrowSet.openGuides })
     const pushSettings = () => { if (ui.mode === 'split') emit('asn:settings', settingsState.value) }
     watch(settingsState, pushSettings, { deep: true })
