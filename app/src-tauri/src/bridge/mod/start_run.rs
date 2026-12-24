@@ -171,6 +171,7 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
             let ops3 = ops.clone();
             window_work.push(Arc::new(move || ops3.busy()));
             core.set_partner_ops(ops);
+            l.resume_late();
         }
         rx
     });

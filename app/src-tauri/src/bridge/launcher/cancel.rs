@@ -82,6 +82,7 @@ impl Launcher {
             name
         };
         self.cancel.cancelled.lock().unwrap_or_else(|e| e.into_inner()).insert(id.to_string());
+        self.drop_late(id);
         let Some(name) = name else { return };
         for _ in 0..RELEASE_POLLS {
             if !self.inflight.lock().unwrap_or_else(|e| e.into_inner()).contains(&name) {

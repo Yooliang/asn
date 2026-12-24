@@ -1,11 +1,11 @@
 use super::*;
 
-const PID: &str = "p_a1b2c3d4e5f60718293a";
+pub(super) const PID: &str = "p_a1b2c3d4e5f60718293a";
 
-struct LateEnv {
-    base: Arc<FakeEnv>,
-    late: Mutex<Option<bool>>,
-    asked: Mutex<Vec<String>>,
+pub(super) struct LateEnv {
+    pub(super) base: Arc<FakeEnv>,
+    pub(super) late: Mutex<Option<bool>>,
+    pub(super) asked: Mutex<Vec<String>>,
 }
 
 impl LaunchEnv for LateEnv {
@@ -24,19 +24,23 @@ impl LaunchEnv for LateEnv {
     }
 }
 
-struct LH {
-    h: H,
-    env: Arc<LateEnv>,
-    l: Arc<Launcher>,
-    rx: UnboundedReceiver<Launched>,
-    proj: tempfile::TempDir,
-    hooked: Arc<Mutex<Vec<String>>>,
+pub(super) struct LH {
+    pub(super) h: H,
+    pub(super) env: Arc<LateEnv>,
+    pub(super) l: Arc<Launcher>,
+    pub(super) rx: UnboundedReceiver<Launched>,
+    pub(super) proj: tempfile::TempDir,
+    pub(super) hooked: Arc<Mutex<Vec<String>>>,
 }
 
-async fn lharness(wired: bool) -> LH {
+pub(super) async fn lharness(wired: bool) -> LH {
+    lharness_with(wired, false).await
+}
+
+pub(super) async fn lharness_with(wired: bool, appear: bool) -> LH {
     let mut h = harness(&[("T-甲", "idle")]).await;
     let proj = tempfile::tempdir().unwrap();
-    let base = FakeEnv::with(h.sessions.path(), proj.path(), |e| e.appear = false);
+    let base = FakeEnv::with(h.sessions.path(), proj.path(), |e| e.appear = appear);
     let env = Arc::new(LateEnv { base, late: Mutex::new(None), asked: Mutex::new(vec![]) });
     let relay = Arc::new(Relay::new(h.fr.url.clone(), "fake-test-key".into(), "T".into(), "T-ASN".into()));
     let sessions = h.sessions.path().to_path_buf();
@@ -51,14 +55,14 @@ async fn lharness(wired: bool) -> LH {
     LH { h, env, l, rx, proj, hooked }
 }
 
-async fn launch(p: &mut LH, title: &str, extra: Value) {
+pub(super) async fn launch(p: &mut LH, title: &str, extra: Value) {
     let cwd = p.proj.path().to_path_buf();
     p.h.fr.st.lock().unwrap().launches.push(lreq(1, title, &cwd, extra));
     p.h.core.pull("bell", T0).await;
     tokio::time::sleep(std::time::Duration::from_millis(500)).await;
 }
 
-fn drain(rx: &mut UnboundedReceiver<Launched>) -> Vec<Launched> {
+pub(super) fn drain(rx: &mut UnboundedReceiver<Launched>) -> Vec<Launched> {
     let mut out = vec![];
     while let Ok(x) = rx.try_recv() {
         out.push(x);

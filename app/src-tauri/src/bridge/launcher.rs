@@ -378,6 +378,7 @@ pub struct Launcher {
     warned: Mutex<String>,
     inherit: Mutex<Option<fresh::InheritHook>>,
     cancel: cancel::Cancels,
+    late_file: late_file::LateFile,
     confirm_ms: u64,
     late_ms: u64,
     poll_ms: u64,
@@ -396,7 +397,7 @@ impl Launcher {
     pub fn new_with_grace(relay: Arc<Relay>, log: Arc<BridgeLog>, work_dir: PathBuf, env: Arc<dyn LaunchEnv>, names: Arc<dyn Fn() -> Option<Vec<String>> + Send + Sync>, timing: (u64, u64, u64), bg_model_grace_ms: u64) -> (Arc<Launcher>, mpsc::UnboundedReceiver<Launched>) {
         let (tx, rx) = mpsc::unbounded_channel();
         let l = Launcher {
-            relay, log, work_dir, env, names, tx, seen: Mutex::new(HashSet::new()), inflight: Mutex::new(HashSet::new()), reopen: Default::default(), warned: Mutex::new(String::new()), inherit: Mutex::new(None), cancel: Default::default(),
+            relay, log, work_dir, env, names, tx, seen: Mutex::new(HashSet::new()), inflight: Mutex::new(HashSet::new()), reopen: Default::default(), warned: Mutex::new(String::new()), inherit: Mutex::new(None), cancel: Default::default(), late_file: Default::default(),
             confirm_ms: timing.0, late_ms: timing.1, poll_ms: timing.2, bg_model_grace_ms,
         };
         (Arc::new(l), rx)
@@ -765,6 +766,7 @@ mod tests;
 pub(crate) mod cancel;
 mod fresh;
 mod late;
+mod late_file;
 mod self_verify;
 mod remember;
 mod hints;

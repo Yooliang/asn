@@ -437,3 +437,43 @@ fn _3891_取消不另寫一條直接結束程序或送關閉訊息的路() {
     let body = src.split("pub(crate) fn close_unmatched(").nth(1).unwrap().split("#[cfg(all(term_host").next().unwrap();
     assert!(body.contains("stop_found(") && !body.contains("terminate") && !body.contains("close_window"), "{body}");
 }
+
+fn late_saved(rig: &Rig) -> bool {
+    rig.work.path().join("launch-late.json").exists()
+}
+
+async fn until_saved(rig: &Rig) {
+    for _ in 0..100 {
+        if late_saved(rig) {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    panic!("開窗後沒有存下來");
+}
+
+#[tokio::test]
+async fn _7378_取消的那筆不留著_重開也不再等() {
+    let rig = Rig::new();
+    let mut core = opened(&rig).await;
+    until_saved(&rig).await;
+    rig.queue_cancel(1, "PC1");
+    core.pull("bell", T0 + 1).await;
+    assert_eq!(rig.last()["outcome"], json!("closed"));
+    assert!(!late_saved(&rig));
+}
+
+#[tokio::test]
+async fn _7378_重開之後還取消得掉_存的那筆也刪掉() {
+    let rig = Rig::new();
+    let core = opened(&rig).await;
+    until_saved(&rig).await;
+    drop(core);
+    let mut core = rig.core(T0, None);
+    launcher_of(&rig).resume_late();
+    rig.queue_cancel(1, "PC1");
+    core.pull("bell", T0 + 1).await;
+    assert_eq!(rig.last()["outcome"], json!("closed"));
+    assert_eq!(rig.stopped(), vec!["7".to_string()]);
+    assert!(!late_saved(&rig));
+}
