@@ -40,12 +40,13 @@ function load(src) {
   return { nodes, parents, text: (n) => src.slice(n.start, n.end).replace(/\s+/g, ' ') }
 }
 
-const propOf = (n) => (n.computed ? (n.property.type === 'StringLiteral' ? n.property.value : null) : n.property.name ?? null)
-const keyOf = (p) => (p.computed ? null : p.key?.name ?? p.key?.value ?? null)
+const wordOf = (n) => n?.name
+const propOf = (n) => (n.computed ? (n.property.type === 'StringLiteral' ? n.property.value : null) : wordOf(n.property) ?? null)
+const keyOf = (p) => (p.computed ? null : wordOf(p.key) ?? p.key?.value ?? null)
 
 function namesIn(pattern, path = null) {
   if (!pattern) return []
-  if (pattern.type === 'Identifier') return [{ name: pattern.name, id: pattern, path }]
+  if (pattern.type === 'Identifier') return [{ word: wordOf(pattern), id: pattern, path }]
   if (pattern.type === 'AssignmentPattern') return namesIn(pattern.left, path)
   if (pattern.type === 'TSParameterProperty') return namesIn(pattern.parameter, path)
   if (pattern.type === 'ObjectPattern') return pattern.properties.flatMap((p) => (p.type === 'ObjectProperty' ? namesIn(p.value, path === null ? keyOf(p) ?? '?' : '?') : namesIn(p.argument, '?')))
@@ -58,9 +59,9 @@ function declaredBy(statement) {
   const node = /^Export(Named|Default)Declaration$/.test(statement.type) ? statement.declaration : statement
   if (!node) return []
   if (node.type === 'VariableDeclaration') return node.declarations.flatMap((d) => namesIn(d.id).map((n) => ({ ...n, kind: node.kind, init: d.init })))
-  if (node.type === 'FunctionDeclaration' && node.id) return [{ name: node.id.name, id: node.id, kind: 'function', fn: node, path: null }]
-  if (node.type === 'ClassDeclaration' && node.id) return [{ name: node.id.name, id: node.id, kind: 'class', path: null }]
-  if (node.type === 'ImportDeclaration') return node.specifiers.map((s) => ({ name: s.local.name, id: s.local, kind: 'import', path: null }))
+  if (node.type === 'FunctionDeclaration' && node.id) return [{ word: wordOf(node.id), id: node.id, kind: 'function', fn: node, path: null }]
+  if (node.type === 'ClassDeclaration' && node.id) return [{ word: wordOf(node.id), id: node.id, kind: 'class', path: null }]
+  if (node.type === 'ImportDeclaration') return node.specifiers.map((s) => ({ word: wordOf(s.local), id: s.local, kind: 'import', path: null }))
   return []
 }
 
@@ -85,12 +86,12 @@ function flow({ nodes, parents }) {
   const namesAt = (scope) => { if (!cache.has(scope)) cache.set(scope, scopeNames(scope)); return cache.get(scope) }
   const find = (id) => {
     for (let at = parents.get(id); at; at = parents.get(at)) {
-      const hit = namesAt(at).find((d) => d.name === id.name)
+      const hit = namesAt(at).find((d) => d.word === wordOf(id))
       if (hit) return hit
     }
     return null
   }
-  const uses = (d) => nodes.filter((n) => n !== d.id && n.type === 'Identifier' && n.name === d.name && isReference(n, parents.get(n)) && find(n)?.id === d.id)
+  const uses = (d) => nodes.filter((n) => n !== d.id && n.type === 'Identifier' && wordOf(n) === d.word && isReference(n, parents.get(n)) && find(n)?.id === d.id)
 
   function touched(d) {
     return uses(d).some((n) => {
@@ -100,7 +101,7 @@ function flow({ nodes, parents }) {
       if (up.left === at && /^AssignmentExpression$|^For(Of|In)Statement$/.test(up.type)) return true
       if (/^(UpdateExpression|ArrayPattern|RestElement|AssignmentPattern)$/.test(up.type) || (up.type === 'UnaryExpression' && up.operator === 'delete')) return true
       if (up.type === 'ObjectProperty' && parents.get(up).type === 'ObjectPattern') return true
-      return isCall(up) && up.arguments[0] === n && isMember(up.callee) && up.callee.object.name === 'Object'
+      return isCall(up) && up.arguments[0] === n && isMember(up.callee) && wordOf(up.callee.object) === 'Object'
     })
   }
 
@@ -115,7 +116,7 @@ function flow({ nodes, parents }) {
   function callsOf(fn) {
     const holder = fn.type === 'FunctionDeclaration' ? fn : parents.get(fn)
     if (fn.type !== 'FunctionDeclaration' && holder?.type !== 'VariableDeclarator') return null
-    const d = holder.id && find(holder.id) ? [...namesIn(holder.id)].map((n) => ({ ...n, id: holder.id }))[0] : null
+    const d = holder.id?.type === 'Identifier' ? find(holder.id) : null
     if (!d) return null
     const calls = uses(d).map((n) => (parents.get(n).type === 'CallExpression' && parents.get(n).callee === n ? parents.get(n) : null))
     return calls.includes(null) ? null : calls
@@ -137,7 +138,7 @@ function flow({ nodes, parents }) {
 
   const isReply = (raw) => {
     const n = bare(raw)
-    return n?.type === 'CallExpression' && (isMember(n.callee) ? propOf(n.callee) : n.callee.name) === 'rpc'
+    return n?.type === 'CallExpression' && (isMember(n.callee) ? propOf(n.callee) : wordOf(n.callee)) === 'rpc'
   }
 
   const isData = (d) => d?.kind === 'const' && d.path === 'data' && isReply(d.init) && !touched(d)
@@ -153,8 +154,8 @@ function flow({ nodes, parents }) {
     return d.index === 0 && isCall(call) && call.arguments[0] === d.fn && isMember(call.callee) && propOf(call.callee) === 'map' && isRows(call.callee.object)
   }
 
-  const onlyOne = (name) => {
-    const all = nodes.flatMap(scopeNames).filter((d) => d.name === name)
+  const onlyOne = (word) => {
+    const all = nodes.flatMap(scopeNames).filter((d) => d.word === word)
     return all.length === 1 && all[0].kind === 'const' && !touched(all[0])
   }
 
@@ -174,7 +175,7 @@ function flow({ nodes, parents }) {
     const d = find(n)
     if (!d || touched(d)) return false
     if (d.kind === 'const') return d.path === null ? cleanValue(d.init, next) : FIELDS.has(d.path) && cleanField(d.init, d.path, next)
-    if (d.kind !== 'param' || d.path !== null || !FIELDS.has(n.name)) return false
+    if (d.kind !== 'param' || d.path !== null || !FIELDS.has(wordOf(n))) return false
     return callsOf(d.fn)?.every((call) => cleanValue(call.arguments[d.index], next)) ?? false
   }
 
@@ -184,7 +185,7 @@ function flow({ nodes, parents }) {
     const next = new Set(seen).add(n)
     if (n.type === 'ConditionalExpression') return cleanField(n.consequent, field, next) && cleanField(n.alternate, field, next)
     if (n.type === 'CallExpression') {
-      const called = isMember(n.callee) ? propOf(n.callee) : n.callee.name
+      const called = isMember(n.callee) ? propOf(n.callee) : wordOf(n.callee)
       return called === 'fetch' && field === 'status'
     }
     if (n.type === 'ObjectExpression') {
@@ -223,15 +224,15 @@ export function logLeaks(src, { strict = true, known = '' } = {}) {
   const tree = load(src)
   const { nodes, parents, text } = tree
   const { find, caught, onlyOne, isClean } = flow(tree)
-  const isKnown = (n) => known !== '' && text(n) === known && onlyOne(n.object.name)
+  const isKnown = (n) => known !== '' && text(n) === known && onlyOne(wordOf(n.object))
   const leaks = []
   const stored = []
-  const isEnv = (n) => (n.type === 'Identifier' ? n.name === 'env' : isMember(n) && propOf(n) === 'env' && n.object.name !== 'Deno')
+  const isEnv = (n) => (n.type === 'Identifier' ? wordOf(n) === 'env' : isMember(n) && propOf(n) === 'env' && wordOf(n.object) !== 'Deno')
 
   function consoleUse(n) {
     const member = parents.get(n)
     const call = parents.get(member)
-    const direct = member.type === 'MemberExpression' && member.object === n && !member.computed && METHODS.has(member.property.name) && call?.type === 'CallExpression' && call.callee === member
+    const direct = member.type === 'MemberExpression' && member.object === n && !member.computed && METHODS.has(wordOf(member.property)) && call?.type === 'CallExpression' && call.callee === member
     if (!direct || find(n)) leaks.push('console 不是直接呼叫')
     else for (const arg of call.arguments) if (!isClean(arg) && !isKnown(arg)) leaks.push(`記錄：${text(arg)}`)
   }
@@ -249,9 +250,9 @@ export function logLeaks(src, { strict = true, known = '' } = {}) {
   for (const n of nodes) {
     const parent = parents.get(n)
     if (isReference(n, parent)) {
-      if (n.name === 'console') consoleUse(n)
-      else if (ESCAPES.has(n.name) && !find(n)) leaks.push(`繞過：${n.name}`)
-      else if (n.name === 'Deno' && !(isMember(parent) && parent.object === n && DENO.has(propOf(parent)))) leaks.push(`繞過：${text(parent)}`)
+      if (wordOf(n) === 'console') consoleUse(n)
+      else if (ESCAPES.has(wordOf(n)) && !find(n)) leaks.push(`繞過：${wordOf(n)}`)
+      else if (wordOf(n) === 'Deno' && !(isMember(parent) && parent.object === n && DENO.has(propOf(parent)))) leaks.push(`繞過：${text(parent)}`)
     }
     if (isMember(n) && propOf(n) === 'console') leaks.push('console 不是直接呼叫')
     if (n.type === 'Import' || n.type === 'ImportExpression') leaks.push('繞過：動態載入')
@@ -261,11 +262,11 @@ export function logLeaks(src, { strict = true, known = '' } = {}) {
     if (isMember(n) && propOf(n) === 'storage') storageUse(n)
     if (isMember(n) && n.object.type === 'MemberExpression' && propOf(n.object) === 'state' && propOf(n) === null) leaks.push(`儲存：${text(n)}`)
     if (n.type === 'ObjectPattern' && n.properties.some((p) => ['storage', 'env', 'console'].includes(keyOf(p)))) leaks.push(`整個拿走：${text(n)}`)
-    if (isMember(n) && isEnv(n.object) && parent.callee !== n && !(n.computed ? /_ENV$/.test(n.property.name ?? '') : SETTINGS.has(propOf(n)))) leaks.push(`設定：${text(n)}`)
+    if (isMember(n) && isEnv(n.object) && parent.callee !== n && !(n.computed ? /_ENV$/.test(wordOf(n.property) ?? '') : SETTINGS.has(propOf(n)))) leaks.push(`設定：${text(n)}`)
     if (isMember(n) && isMember(n.object) && isEnv(n.object.object) && !BINDING_CALLS.has(`${propOf(n.object)}.${propOf(n)}`)) leaks.push(`設定：${text(n)}`)
     if (n.type === 'VariableDeclarator' && n.init && isEnv(bare(n.init))) leaks.push(`設定：${text(n)}`)
     if (isMember(n) && propOf(n) === 'writeDataPoint') leaks.push('記錄：writeDataPoint')
-    const parses = n.type === 'CallExpression' && isMember(n.callee) && ((propOf(n.callee) === 'parse' && n.callee.object.name === 'JSON') || (propOf(n.callee) === 'json' && n.callee.object.name !== 'Response'))
+    const parses = n.type === 'CallExpression' && isMember(n.callee) && ((propOf(n.callee) === 'parse' && wordOf(n.callee.object) === 'JSON') || (propOf(n.callee) === 'json' && wordOf(n.callee.object) !== 'Response'))
     if (parses && !caught(n)) leaks.push(`解析失敗會帶出內容：${text(n)}`)
   }
   return leaks
