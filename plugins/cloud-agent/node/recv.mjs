@@ -9,7 +9,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms))
 
 let link = null
 async function openLink() {
-  try { link = (await import('./link.mjs')).startLink({ storeMail, pull, log }) }
+  try { link = (await import('./link.mjs')).startLink({ storeMail, pull, log, version: ASN_VERSION }) }
   catch (e) { log(`link unavailable: ${e.message}（照舊用門鈴與輪詢收信）`) }
 }
 

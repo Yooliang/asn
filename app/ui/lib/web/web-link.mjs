@@ -24,7 +24,7 @@ export function createCursorStore({ node, storage }) {
 }
 
 export function createWebLink({
-  backend, base, emit, screen,
+  backend, base, emit, screen, version,
   locks = globalThis.navigator?.locks,
   makeChannel = typeof globalThis.BroadcastChannel === 'function' ? name => new globalThis.BroadcastChannel(name) : null,
   makeSocket,
@@ -80,7 +80,7 @@ export function createWebLink({
       announce(newsOfFrame(frame))
     }
     link = createLinkLine({
-      base, askToken: () => backend.call(LINK_TOKEN_ACTION, { body: {} }), sink, store: createCursorStore({ node, storage }),
+      base, askToken: () => backend.call(LINK_TOKEN_ACTION, { body: {} }), sink, store: createCursorStore({ node, storage }), hello: { kind: 'web', ver: version },
       pack: outgoing, unpack: incoming, spreadMs: LINK_SPREAD_MS,
       through: pass => {
         gate = createResumeGate({
@@ -95,7 +95,7 @@ export function createWebLink({
       onOpen: () => { quietUntil = 0; void gate?.start() },
       onLost: () => gate?.reset(),
       onRest: refused => { gate?.reset(); if (refused) settle('off') },
-      onFallback: reason => { if (reason === 'replaced') replaced() },
+      onFallback: reason => { if (reason === 'replaced') replaced(); if (reason === 'version') { gate?.reset(); settle('off') } },
       makeSocket, setTimer, clearTimer, now, random, log,
     })
     link.start()

@@ -2,8 +2,9 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
-import worker from '../../../cloudflare/relay-proxy/worker.js'
+import worker, { AccountLink } from '../../../cloudflare/relay-proxy/worker.js'
 import { handleLinkToken, LINK_SECRET_ENV } from '../../../supabase/functions/_shared/link_token.ts'
+import { accept as acceptLink, fakeState, inner } from '../../../supabase/test/_link_object.mjs'
 import { startFakeRelay, FAKE_KEY } from '../../../supabase/test/_skill_fake_relay.mjs'
 import { cleanEnv, install, sleep, tmp } from './_helpers.mjs'
 
@@ -13,6 +14,8 @@ const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
 const OFFLINE_SITE = `
 const realFetch = globalThis.fetch
 globalThis.fetch = (url, opts) => String(url).startsWith('https://') ? Promise.reject(new Error('測試不連外')) : realFetch(url, opts)
+const RealSocket = globalThis.WebSocket
+if (RealSocket) globalThis.WebSocket = class extends RealSocket { constructor(url, protocols) { super(String(url).replace('wss://127.', 'ws://127.'), protocols) } }
 `
 
 function encodeFrame(opcode, payload) {
@@ -40,7 +43,41 @@ function decodeFrames(buffer, onFrame) {
   return rest
 }
 
-function serveLink(st) {
+const shake = (socket, req, extra = '') => {
+  const accept = crypto.createHash('sha1').update(req.headers['sec-websocket-key'] + WS_GUID).digest('base64')
+  socket.write(`HTTP/1.1 101 Switching Protocols\r\nupgrade: websocket\r\nconnection: Upgrade\r\nsec-websocket-accept: ${accept}\r\n${extra}\r\n`)
+}
+
+const onText = (socket, take) => {
+  let rest = Buffer.alloc(0)
+  socket.on('data', chunk => { rest = decodeFrames(Buffer.concat([rest, chunk]), (opcode, body) => { if (opcode === 1) take(JSON.parse(body)) }) })
+}
+
+function serveBell(bells, req, socket) {
+  shake(socket, req)
+  socket.on('end', () => socket.destroy())
+  const say = frame => socket.write(encodeFrame(1, JSON.stringify(frame)))
+  onText(socket, m => {
+    if (m.event !== 'phx_join') return
+    say({ event: 'phx_reply', topic: m.topic, payload: { status: 'ok' } })
+    bells.push(inner => say({ event: 'broadcast', payload: { event: 'bell', payload: inner } }))
+  })
+}
+
+async function joinLayer(layer, conn, socket) {
+  const { server } = await acceptLink(layer, inner({ 'x-asn-link-tenant': NODE.tenant_id, 'x-asn-link-node': NODE.id }))
+  server.send = text => conn.push(JSON.parse(text))
+  server.close = (code, reason) => {
+    if (conn.closedWith) return
+    const body = Buffer.concat([Buffer.alloc(2), Buffer.from(reason)])
+    body.writeUInt16BE(code)
+    conn.closedWith = code
+    if (!socket.destroyed) socket.write(encodeFrame(8, body))
+  }
+  return server
+}
+
+function serveLink(st, { bells, layer, upgrade }) {
   const conns = []
   const workerEnv = {
     ASN_LINK_ENABLED: '1', ASN_LINK_TOKEN_SECRET: SECRET,
@@ -48,19 +85,23 @@ function serveLink(st) {
   }
   st.server.on('upgrade', async (req, socket) => {
     socket.on('error', () => {})
-    if (new URL(req.url, 'http://x').pathname !== '/link') { socket.end('HTTP/1.1 404 Not Found\r\n\r\n'); return }
+    const { pathname } = new URL(req.url, 'http://x')
+    if (bells && pathname === '/realtime/v1/websocket') { serveBell(bells, req, socket); return }
+    if (pathname !== '/link' || !upgrade) { socket.end('HTTP/1.1 404 Not Found\r\n\r\n'); return }
     const protocols = req.headers['sec-websocket-protocol']
     const verdict = await worker.fetch(new Request('https://relay.example.test/link', { headers: { upgrade: 'websocket', 'sec-websocket-protocol': protocols } }), workerEnv)
     if (verdict.status !== 204) { socket.end(`HTTP/1.1 ${verdict.status} Refused\r\n\r\n`); return }
-    const accept = crypto.createHash('sha1').update(req.headers['sec-websocket-key'] + WS_GUID).digest('base64')
-    socket.write(`HTTP/1.1 101 Switching Protocols\r\nupgrade: websocket\r\nconnection: Upgrade\r\nsec-websocket-accept: ${accept}\r\nsec-websocket-protocol: asn-link.v1\r\n\r\n`)
     const conn = {
       url: req.url, token: protocols.split(',').map(p => p.trim()).find(p => p !== 'asn-link.v1'), got: [], open: true,
       push: frame => socket.write(encodeFrame(1, JSON.stringify(frame))),
       drop: () => { conn.open = false; socket.destroy() },
     }
-    let rest = Buffer.alloc(0)
-    socket.on('data', chunk => { rest = decodeFrames(Buffer.concat([rest, chunk]), (opcode, body) => { if (opcode === 1) conn.got.push(JSON.parse(body)) }) })
+    const server = layer && await joinLayer(layer, conn, socket)
+    onText(socket, frame => {
+      conn.got.push(frame)
+      if (server) void layer.webSocketMessage(server, JSON.stringify(frame))
+    })
+    shake(socket, req, 'sec-websocket-protocol: asn-link.v1\r\n')
     socket.on('close', () => { conn.open = false })
     conns.push(conn)
   })
@@ -69,7 +110,7 @@ function serveLink(st) {
 
 export const mailFrame = (seq, mail) => ({ v: 1, t: 'msg', seq, kind: 'mail', fmt: 1, a: 'inbox', b: { messages: [mail] } })
 
-export async function linkWorld({ env = {}, args = [], omit = [], issue = () => handleLinkToken({ env: k => ({ [LINK_SECRET_ENV]: SECRET })[k], now: Date.now, limiter: { take: () => true } }, NODE, false) } = {}) {
+export async function linkWorld({ env = {}, args = [], omit = [], edit = {}, bell = false, layer = false, upgrade = true, issue = () => handleLinkToken({ env: k => ({ [LINK_SECRET_ENV]: SECRET })[k], now: Date.now, limiter: { take: () => true } }, NODE, false) } = {}) {
   const w = { ackedBeforeStored: [], home: tmp(), child: null }
   const file = name => path.join(w.home, name)
   const text = name => { try { return fs.readFileSync(file(name), 'utf8') } catch { return '' } }
@@ -79,7 +120,11 @@ export async function linkWorld({ env = {}, args = [], omit = [], issue = () => 
   w.cursor = () => { const t = text('link.json'); return t ? JSON.parse(t) : null }
   w.st = await startFakeRelay({ node: NODE.id, onAck: ids => { const stored = new Set(w.rows().map(r => r.id)); w.ackedBeforeStored.push(...ids.filter(id => !stored.has(id))) } })
   w.st.linkToken = async () => { const r = await issue(); return { status: r.status, body: await r.json() } }
-  w.conns = serveLink(w.st)
+  w.bells = bell ? [] : null
+  w.ring = payload => { for (const say of w.bells) say(payload) }
+  w.layer = layer ? new AccountLink(fakeState(), { ASN_LINK_ENABLED: '1' }) : null
+  w.push = frame => w.layer.push([NODE.id], frame)
+  w.conns = serveLink(w.st, { bells: w.bells, layer: w.layer, upgrade })
   w.count = action => w.st.reqs.filter(r => r.action === action).length
   w.until = async (cond, what, ms = 8000) => {
     for (const end = Date.now() + ms; Date.now() < end; await sleep(20)) if (cond()) return
@@ -88,9 +133,10 @@ export async function linkWorld({ env = {}, args = [], omit = [], issue = () => 
   w.quiet = async () => { for (let last = -1; last !== w.st.reqs.length; await sleep(250)) last = w.st.reqs.length }
   install(w.home)
   for (const name of omit) fs.rmSync(file(name))
+  for (const [name, change] of Object.entries(edit)) fs.writeFileSync(file(name), change(fs.readFileSync(file(name), 'utf8')))
   fs.writeFileSync(file('offline.mjs'), OFFLINE_SITE)
   w.start = () => {
-    const full = cleanEnv({ ASN_CLOUD_HOME: w.home, ASN_RELAY_URL: w.st.url, ASN_RELAY_ID: NODE.id, ASN_RELAY_KEY: FAKE_KEY, ASN_RECV_POLL_MS: '60000', ...env })
+    const full = cleanEnv({ ASN_CLOUD_HOME: w.home, ASN_RELAY_URL: w.st.url, ASN_RELAY_ID: NODE.id, ASN_RELAY_KEY: FAKE_KEY, ASN_RECV_POLL_MS: '60000', ...(bell ? { ASN_RELAY_ANON_KEY: 'fake-anon' } : {}), ...env })
     w.child = spawn(process.execPath, [...args, '--import', file('offline.mjs'), file('recv.mjs')], { env: full, stdio: 'ignore', windowsHide: true })
   }
   w.stop = async () => { const c = w.child; w.child = null; if (!c || c.exitCode !== null) return; const gone = new Promise(r => c.on('exit', r)); c.kill(); await gone }
