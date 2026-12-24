@@ -73,7 +73,7 @@ supabase/
 
 ### 忙閒狀態頻道的權限規則
 
-migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` 建兩條只放行不拒絕的規則：`asn_presence_receive`（select）與 `asn_presence_send`（insert）。條件是 extension 為 presence、憑證宣告 `asn_scope` 為 presence、`asn_tenant` 非空、頻道名等於 `asn-pres-` 加 `asn_tenant`。門鈴與看畫面頻道是公開頻道，不受這兩條影響。只有我們發的憑證帶這些宣告，一般登入憑證不符。這支只加規則，沒有任何程式會去用；回復檔 `supabase/rollback/20261219130000_presence_channel_policy_down.sql` 只刪這兩條。這種規則 `schema-check` 看不到，套完要自己查 `pg_policies`。
+migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` 建兩條只放行不拒絕的規則：`asn_presence_receive`（select）與 `asn_presence_send`（insert）。條件是 extension 為 presence、憑證宣告 `asn_scope` 為 presence、`asn_tenant` 非空、頻道名等於 `asn-pres-` 加 `asn_tenant`。門鈴與看畫面頻道是公開頻道，不受這兩條影響。只有我們發的憑證帶這些宣告，一般登入憑證不符。這支只加規則，沒有任何程式會去用；回復檔 `supabase/rollback/20261219130000_presence_channel_policy_down.sql` 只刪這兩條。這種規則 `schema-check` 看不到，套完要自己查 `pg_policies`。電腦加入忙閒頻道被 Realtime 拒（讀權不過）後，`20261224170000_presence_receive_broadcast.sql` 把 `asn_presence_receive` 的 extension 改成 broadcast 與 presence 兩種都放行（加入時 Realtime 也會查 broadcast 讀權；這是推論，部署後看電腦能不能加入來驗），送出規則 `asn_presence_send` 仍只放 presence；回復檔 `supabase/rollback/20261224170000_presence_receive_broadcast_down.sql` 換回只放 presence 的原條件。
 
 ### 念出訊息（TTS）
 
@@ -87,7 +87,17 @@ migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` �
 
 秘密變數的值與專案的 JWT 驗證金鑰相同，只能由有權限的人另設（不進 repo、log、文件）；憑證要等 `realtime.messages` 的權限規則（#5250）部署後才有用，部署順序是規則、Edge、用戶端。本張只有後台與用戶端的純邏輯，用戶端尚未接線。
 
+### 常駐層：推下行與撤銷連線（#6212，預設關）
+
+後台要叫常駐層做事只走 `_shared/link_internal.ts`：`pushLink`（把下行推給指定節點，回送達幾條）與 `revokeLink`（撤銷一個節點，不給節點就是整個帳號）。兩個環境變數 `ASN_LINK_INTERNAL_SECRET`、`ASN_LINK_INTERNAL_URL` 任一個沒設就安靜略過，不連線、不多查資料庫。呼叫逾時 3 秒，失敗只記固定詞彙，不擋主動作，也不會讓回應變成失敗。
+
+撤銷的觸發點都在動作成功之後，只呼叫、不改授權：網頁登出一筆（`web_logout`、`web_logout_node`、`device_web_logout`）撤那個網頁節點；全部登出（`web_logout_all`、`device_web_logout_all`）撤整個帳號，電腦與手機會斷一下再自己連回來；金鑰重發兌換（`register` 帶 `reissue`）、設備換金鑰（`node_rotate_key`）、同一台重新登入換金鑰（`node_create` 回 `rotated`）撤那台；設備自己離開（`leave`）、移除雲端設備（`cloud_node_revoke`）、新設備取代舊設備（`device_replace`）撤被移除的那台。金鑰重發兌換與移除雲端設備手上沒有帳號代號，用 `asn_relay_node_tenant`（migration `20261224310000_node_tenant.sql`，唯讀、只授權 service_role）查。
+
+部署順序：migration、Worker（`cloudflare/relay-proxy/README.md`）、Edge，最後才設這兩個環境變數。
+
 ### 選用的環境變數（Edge Function secrets）
+
+`ASN_LINK_INTERNAL_SECRET`、`ASN_LINK_INTERNAL_URL`：叫常駐層推下行與撤銷連線（見上一節）。機密跟 Worker 那邊同名同值，網址是 `https://relay.myasn.app/link/internal`；沒設就是關。
 
 `ASN_EDGE_TTS_URL`、`ASN_EDGE_TTS_SECRET`：念出訊息（見上）。
 
@@ -97,7 +107,7 @@ migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` �
 
 `ASN_LIFF_ID`：LIFF app 的 ID（#4392）。跟上面兩個都設好，`group_invite_create` 才收「邀請 LINE 用戶」，回 `https://liff.line.me/〈LIFF ID〉/i/〈邀請碼〉`；三個缺一個就回 `line_invite_off`，`whoami` 的 `line_invite` 是 false，畫面把那個選項變灰。#5911 起邀請只有一個入口：建立時不用再送 `invitee`，回應的 `link` 一律是 `https://myasn.app/i/〈邀請碼〉`，LINE 邀請開著時另外帶 `line_link`（LIFF 連結，同一個碼、同一份邀請；哪條先被用掉另一條就失效，撤銷一次兩條都失效），關著時沒有 `line_link`。舊版用戶端送 `invitee=line` 照舊：LINE 開著 `link` 是 LIFF 連結，關著回 `line_invite_off`。
 
-`ASN_LINE_PUSH_TOKEN`：LINE 官方帳號 Messaging API 的 channel access token（#4408），只放 Edge 秘密。這個和 `ASN_LIFF_ID` 那三個都設了，群組有新回覆時才用 LINE 推一則「ASN 有新回覆」加 `https://liff.line.me/〈LIFF ID〉/c/〈群組代號〉` 給有綁 LINE 的成員；任一個沒設就整條不推，連「要推給誰」都不問資料庫。誰會收到、未讀期間只推一則、每人每天上限、失敗不重試，見 `supabase/functions/_shared/line_push.ts` 與 `asn_relay_line_push_claim`。
+`ASN_LINE_PUSH_TOKEN`：LINE 官方帳號 Messaging API 的 channel access token（#4408），只放 Edge 秘密。這個和 `ASN_LIFF_ID` 那三個都設了，群組有新回覆時才用 LINE 推一則「ASN 有新回覆」加 `https://liff.line.me/〈LIFF ID〉/c/〈群組代號〉` 給有綁 LINE 的成員；任一個沒設就整條不推，連「要推給誰」都不問資料庫。誰會收到、未讀期間只推一則、每人最近 24 小時（滾動）上限、失敗不重試，見 `supabase/functions/_shared/line_push.ts` 與 `asn_relay_line_push_claim`。推播失敗或本月額度用完時，`asn_relay_line_push_result` 把那個人在那個群組的推送進度退回上一次，下一則還能推；推播紀錄 `relay.line_push_log` 每天 03:57（UTC）由排程 `asn-line-push-log-prune` 刪 35 天前的。
 
 LINE 使用者代號（userId）：同一個 provider 底下才一致，LINE Login channel 與官方帳號要放在同一個 provider，之後不要換，換了所有用 LINE 登入的人都會對不上。0.6 其他入口的 LINE 登入（#5197）也要用同一個 channel 或同一個 provider。代號以原文存在 `relay.line_identities`（只有服務端讀得到），`user_id` 對 `auth.users` 有外鍵、帳號刪除時這一筆跟著刪（有測試）；另外備好 `asn_relay_line_identity_unbind`，日後做「只解除 LINE 綁定、不刪帳號」時呼叫它，目前沒有呼叫端。LINE 官方文件寫明 userId 在每個 provider 裡各自唯一，與上面的做法一致。登入時沒有驗 ID token 的 nonce：這條路線沒有「先發 nonce、再比對」的往返，防重放靠 ID token 本身的有效期限與每個 LINE 使用者、每個來源的限流。LINE 回 5xx 或 429 時登入回 503 `line_unavailable`，回 4xx 才是 401。
 
@@ -199,6 +209,7 @@ node <新版目錄>/release/backend_deploy.mjs fn --record-only
 - 套一支 migration 之後，在對應的 PR 或單上留一行「已套用（時間、驗證結果）」。
 - migration 只新增檔案，已套用的不改；每個 migration 盡量附回復做法（見 `supabase/rollback/` 的寫法）。
 - 名單鈴分流（#5111，`20261219140000_roster_bell_split.sql`）：開關在名單鈴設定表的 `status_skip_ready`，預設關；要關回現況，把它改回 false 即可，不用發版也不用回復檔。回復檔 `supabase/rollback/20261219140000_roster_bell_split_down.sql` 把兩支函式逐字換回 `20261219120000_roster_bell_merge.sql` 的版本並拿掉新欄位；回復後 Edge 的 `asn_relay_set_presence_ready` 會找不到函式，只記 log，不影響在線回報。
+- 兩人對話的表（#3069，`20261224010000_dm_room_schema.sql`）與群組發言冪等鍵（#6825，`20261224120500_room_post_client_id.sql`）共用 `relay.room_messages.client_id`，誰先套都行。回退時先退兩人對話那一整串，再退群組冪等鍵：兩人對話的回復檔看到群組那邊的 `client_node` 還在，就留著共用欄位；群組冪等鍵的回復檔一律刪掉這一欄，兩人對話還在時先退它，會連兩人對話的唯一索引一起刪掉。
 - `supabase/.temp/` 是 CLI 的本機暫存，已列入 `.gitignore`。
 - 後端單元測試：`cd supabase/functions && deno test -A _shared/`。
 - 型別檢查（CI 也跑）：`cd supabase/functions && deno check */index.ts`。

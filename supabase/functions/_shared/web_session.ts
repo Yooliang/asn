@@ -37,7 +37,7 @@ export const WEB_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   "partner_ops", "partner_archive", "partner_usage_since", "acct_list", "acct_switch", "acct_switch_status",
   "acct_switch_cancel", "group_confirm_decide", "group_ai_add", "group_allow_others", "term_view_start", "term_view_report",
   "group_invite_create", "group_card_grant", "group_card_submit", "group_card_default_set", "group_card_empty_list", "group_card_find",
-  "group_note_list",
+  "group_note_list", "pair_open", "room_delivered", "room_ack",
 ]);
 
 export const WEB_READ_ONLY_FIELDS: Readonly<Record<string, readonly string[]>> = {
@@ -87,7 +87,7 @@ export const WEB_ACTION_LEVELS: Readonly<Record<WebActionLevel, readonly string[
   A: [
     "list", "whoami", "inbox", "ack", "inbox_peek", "resume", "chat_history", "read_sync", "avatar", "partner_avatar", "quota_read",
     "room_list", "room_read", "room_pin_get", "group_confirm_list", "group_invite_preview", "group_note_list",
-    "group_card_empty_list", "group_card_find",
+    "group_card_empty_list", "group_card_find", "pair_open", "room_delivered", "room_ack",
     "account_settings", "account_device_prefs", "account_chat_pins", "account_name",
     "send", "sent_status", "attach_init", "attach_commit", "attach_url", "room_post", "asn_presence", "tts", "tts_voices",
     "group_create", "group_rename", "group_leave", "group_invite_accept", "group_invite_revoke", "group_ai_remove",
@@ -420,8 +420,8 @@ const callRpc = (deps: Pick<WebDeps, "rpc">, fn: string, args: Record<string, un
 const topicsOf = (d: Record<string, unknown>): string[] =>
   Array.isArray(d.bell_topics) ? d.bell_topics.filter((t): t is string => typeof t === "string" && t.length > 0) : [];
 
-const logoutReply = (d: Record<string, unknown>): ActionReply =>
-  ({ status: 200, body: { ok: true, count: typeof d.count === "number" ? d.count : 0 }, bellTopics: topicsOf(d) });
+const logoutReply = (d: Record<string, unknown>, dropLink: { node?: string }): ActionReply =>
+  ({ status: 200, body: { ok: true, count: typeof d.count === "number" ? d.count : 0 }, bellTopics: topicsOf(d), dropLink });
 
 const nodeOfBody = (b: unknown): string | null => {
   const n = asRecord(b)?.node;
@@ -443,13 +443,13 @@ export async function handleWebAction(
     const { data, error } = await deps.rpc("asn_relay_web_logout_all", { p_user: who.user.id });
     const d = asRecord(data);
     if (error || !d || d.error) { console.error("web_logout_all", error ?? d?.error); return { status: 500, body: { error: "internal" }, bellTopics: [] }; }
-    return logoutReply(d);
+    return logoutReply(d, {});
   }
   if (action === "web_logout" || action === "web_logout_node") {
     const node = action === "web_logout" ? who.me.id : nodeOfBody(await body());
     if (!node) return failWith("asn_relay_web_logout_one")("bad_request");
     const r = await callRpc(deps, "asn_relay_web_logout_one", { p_user: who.user.id, p_node: node });
-    return "data" in r ? logoutReply(r.data) : r;
+    return "data" in r ? logoutReply(r.data, { node }) : r;
   }
   return null;
 }
@@ -480,5 +480,5 @@ export async function handleDeviceWebAction(
     return failWith(fn)("bad_request");
   }
   const r = await callRpc(deps, fn, { p_user: user, p_actor: me.id, ...args });
-  return "data" in r ? logoutReply(r.data) : r;
+  return "data" in r ? logoutReply(r.data, args.p_node === null ? {} : { node: args.p_node }) : r;
 }

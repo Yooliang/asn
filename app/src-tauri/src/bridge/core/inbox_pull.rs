@@ -13,6 +13,12 @@ impl Core {
     async fn pull_scoped(&mut self, why: &str, now: u64, full: bool) {
         self.now = now;
         self.retry_at = None;
+        let early = if self.ledger_expected() { Some(self.list_rooms().await) } else { None };
+        if let Some(Ok(list)) = &early {
+            if self.ledger_follow(list).await {
+                self.pull_pairs(list).await;
+            }
+        }
         let r = self.pull_once().await;
         if full {
             if let Some(l) = self.launcher.clone() {
@@ -21,9 +27,12 @@ impl Core {
             if let Some(p) = self.partner_ops.clone() {
                 p.pull().await;
             }
-            self.pull_rooms(now).await;
+            match &early {
+                Some(Ok(list)) => self.pull_groups(list).await,
+                _ => self.pull_rooms(now).await,
+            }
         }
-        match r {
+        match r.and(early.map_or(Ok(()), |e| e.map(drop))) {
             Ok(_) => self.fail_step = 0,
             Err(e) => {
                 self.log.line(&format!("pull failed ({why}): {e}"));
@@ -40,24 +49,37 @@ impl Core {
     }
 
     pub(super) async fn pull_once(&mut self) -> Result<(), String> {
-        // 寄給 ASN 自己視窗（含 7 天內舊名）的信橋不收（留給 ASN 畫面收），一律請後台別放進這份信箱，免得它們塞滿一頁、擋住後面寄給別人的信
+        self.pull_pages(None).await
+    }
+
+    pub(super) async fn pull_stock(&mut self, stock: Vec<Value>) {
+        drop(self.pull_pages(Some(stock)).await);
+    }
+
+    async fn pull_pages(&mut self, stock: Option<Vec<Value>>) -> Result<(), String> {
         let mut exclude = self.relay.active_names();
         let mut done: crate::key_tables::MailIdSet = HashSet::new();
         for round in 0..INBOX_ROUNDS {
-            let v = match self.relay.api(&crate::relay::inbox_action(&exclude), None).await {
-                Ok(v) => v,
-                Err(e) if round == 0 => return Err(e),
-                Err(e) => {
-                    self.log.line(&format!("inbox refetch failed: {e}"));
-                    break;
-                }
+            let msgs = match &stock {
+                Some(all) => self.stock_page(all, &exclude),
+                None => match self.relay.api(&crate::relay::inbox_action(&exclude), None).await {
+                    Ok(v) => v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default(),
+                    Err(e) if round == 0 => return Err(e),
+                    Err(e) => {
+                        self.log.line(&format!("inbox refetch failed: {e}"));
+                        break;
+                    }
+                },
             };
-            let msgs: Vec<Value> = v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default();
             let full = msgs.len() >= INBOX_PAGE;
             let (mut dup, mut held) = (vec![], vec![]);
             for raw in msgs {
                 let Some(m) = Mail::from_json(&raw) else { continue };
                 if done.contains(&m.id) {
+                    continue;
+                }
+                if stock.is_none() && self.ledger_has(&raw) {
+                    held.extend(m.to_agent);
                     continue;
                 }
                 if self.seen.contains(&m.id) {

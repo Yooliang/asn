@@ -6,11 +6,11 @@ use serde_json::{json, Value};
 const PREVIEW: usize = 30;
 const WHY: usize = 80;
 
-fn is_person(member: &str) -> bool {
+pub(crate) fn is_person(member: &str) -> bool {
     member.starts_with("u:")
 }
 
-fn shown(row: &Value, member: &str) -> Value {
+pub(crate) fn shown(row: &Value, member: &str) -> Value {
     json!({"seq": row["seq"], "at_ms": row["at_ms"], "msg": row["msg"], "own": row["per"][member]})
 }
 

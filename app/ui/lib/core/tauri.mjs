@@ -71,6 +71,7 @@ export const transport = {
   localWindows: () => invoke('local_windows'),
   partnerRepo: partnerId => invoke('partner_repo', { partnerId }),
   rooms: () => invoke('relay_rooms'),
+  pair: (action, body) => invoke('relay_pair', { action, body }),
   partnerOp: body => invoke('relay_partner_op', { body }),
   selfWindowDefault: taken => invoke('self_window_default', { taken }),
   selfWindowRegister: req => invoke('self_window_register', req),

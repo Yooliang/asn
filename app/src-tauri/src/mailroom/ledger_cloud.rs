@@ -29,7 +29,7 @@ fn join_cursor(cursor: &mut Value, other: &Value) {
     cursor["acked_ahead"] = ranges_json(&clip(&both, acked + 1, MAX_SEQ));
 }
 
-fn settled(cursor: &Value, seq: i64) -> bool {
+pub(crate) fn settled(cursor: &Value, seq: i64) -> bool {
     seq <= number(&cursor["acked_seq"]) || ahead_of(cursor).iter().any(|(lo, hi)| (*lo..=*hi).contains(&seq))
 }
 

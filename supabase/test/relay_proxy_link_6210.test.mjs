@@ -140,6 +140,7 @@ test('#6210 續期失敗一律斷線且不說原因：錯的憑證、別的帳�
     await new AccountLink(fakeState([ws]), { ASN_LINK_TOKEN_SECRET: SECRET }).webSocketMessage(ws, message)
     assert.deepEqual(ws.closes, [[4401, 'unauthorized']], name)
     assert.equal(ws.attachment.tokenExp, exp0, name)
+    assert.equal(ws.attachment.connExp, 0, `${name}：續期失敗的連線要退出登記`)
   }
   const big = fakeSocket({ tenant: TENANT, node: NODE, tokenExp: exp0, connExp: now() + 100 })
   await new AccountLink(fakeState([big]), { ASN_LINK_TOKEN_SECRET: SECRET }).webSocketMessage(big, 'a'.repeat(5000))
