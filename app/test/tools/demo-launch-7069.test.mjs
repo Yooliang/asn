@@ -19,7 +19,8 @@ test('#7069 示範站開新夥伴：辦公室選得到、有模型與工作資�
 })
 
 test('#7069 示範站替辦公室開新夥伴：走到「已經開好了」，新夥伴在名單上、能對話', async () => {
-  const { core, friend, invoke } = await demoCore()
+  const { core, friendIds, newcomer, invoke } = await demoCore()
+  const before = friendIds()
   const { id } = await invoke('relay_launch', { body: { node: 'Q', name: '小幫手', cwd: 'D:/work', first_message: null, profile: 'claude' } })
   const shown = []
   const done = await trackLaunch({ id, node: 'Q', name: '小幫手', model: '' }, {
@@ -28,14 +29,16 @@ test('#7069 示範站替辦公室開新夥伴：走到「已經開好了」，�
   })
   assert.equal(done, true)
   assert.match(shown.at(-1), /「小幫手」已經開好了/)
-  assert.deepEqual(await core.send(friend('Q', '小幫手').id, '你好'), { ok: true })
+  assert.deepEqual(await core.send(newcomer(before).id, '你好'), { ok: true })
 })
 
 test('#7069 示範站在這台開新夥伴：出現在這台底下；名字已經有人用就說明', async () => {
-  const { core, friend, invoke } = await demoCore()
+  const { core, friendIds, newcomer, invoke } = await demoCore()
+  const before = friendIds()
   await invoke('partner_launch_local', { req: { profile: 'codex', name: '測試員', cwd: 'D:/work', first_message: '' } })
   await core.refreshRoster()
-  assert.equal(friend('P', '測試員').engine, 'codex')
+  const opened = newcomer(before)
+  assert.deepEqual([opened.node, opened.nick, opened.engine], ['P', '測試員', 'codex'])
   await assert.rejects(invoke('partner_launch_local', { req: { profile: 'claude', name: '測試員', cwd: 'D:/work' } }).catch(e => { throw new Error(String(e)) }), /這個名字已經有一位夥伴在用了/)
 })
 

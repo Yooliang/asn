@@ -5,7 +5,7 @@ import { pageShimSource } from '../../../site_demo/lib/page-shim.mjs'
 import { DEFAULT_TABLE, DEMO } from '../../../site_demo/lib/screens.mjs'
 import { tableAt } from '../smoke/lib/scenario-page.mjs'
 import { injectSource } from '../smoke/smoke-lib.mjs'
-import { withTableCodes } from '../smoke/smoke-codes.mjs'
+import { fid, withTableCodes } from '../smoke/smoke-codes.mjs'
 
 export const demoInvoke = (scenario = true) => {
   const table = withTableCodes({ ...DEFAULT_TABLE, ...tableAt({ name: 'demo-home', state: DEMO.state, page: DEMO.page }), ...DEMO.patch })
@@ -22,6 +22,8 @@ export const demoCore = async () => {
   const invoke = demoInvoke()
   const core = new AsnCore({ transport: makeRelayApi(invoke), store: { load: async () => null, save: async () => {} }, selfNode: 'P', windowName: '測試機', pollMs: 1e9, rosterMs: 1e9, statusPollMs: 1e9, log: () => {} })
   await core.refreshRoster()
-  const friend = (node, agent) => [...core.friends.values()].find(f => f.node === node && f.agent === agent)
-  return { core, friend, invoke }
+  const friend = (node, name) => core.friends.get(fid(node, name))
+  const friendIds = () => new Set(core.friends.keys())
+  const newcomer = before => [...core.friends.values()].find(f => !before.has(f.id))
+  return { core, friend, friendIds, newcomer, invoke }
 }
