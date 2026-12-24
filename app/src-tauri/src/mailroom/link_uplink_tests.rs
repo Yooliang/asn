@@ -215,15 +215,17 @@ async fn _6205_後台明確拒絕_錯誤字串跟原本一樣_不再送() {
 
 #[tokio::test]
 async fn _6205_送出後連線斷掉_可重送的改走原本的路_不可重送的回報失敗() {
-    let mut s = uplink(|_| vec![Do::Close(1001)]).await;
-    let rig = rig(&s.base, both(), Pace { rest: |_, _| Duration::from_secs(60), ..pace() });
-    ready(&rig).await;
-    let (read, launch) = tokio::join!(rig.relay.api("list", None), rig.relay.api("launch", Some(json!({}))));
-    assert_eq!(read.unwrap(), json!({"via": "https"}));
-    let sent_launch = sent(&mut s).link.iter().any(|r| r["a"] == "launch");
-    assert_eq!(launch.is_err(), sent_launch, "送出去的才算不知道結果");
-    assert!(!rig.relay.link.door.is_open(), "斷了就關");
-    assert_eq!(rig.relay.api("launch", Some(json!({}))).await.unwrap(), json!({"via": "https"}));
+    for (action, resend) in [("list", true), ("launch", false)] {
+        let mut s = uplink(|_| vec![Do::Close(1001)]).await;
+        let rig = rig(&s.base, both(), Pace { rest: |_, _| Duration::from_secs(60), ..pace() });
+        ready(&rig).await;
+        let got = tokio::time::timeout(Duration::from_secs(3), rig.relay.api(action, Some(json!({})))).await.expect("斷線就要有結果，不等逾時");
+        assert_eq!(got, if resend { Ok(json!({"via": "https"})) } else { Err(format!("{action} 連線失敗：逾時")) });
+        let got = sent(&mut s);
+        assert_eq!((got.link.len(), got.https.len()), (1, usize::from(resend)), "{action}");
+        assert!(!rig.relay.link.door.is_open(), "斷了就關");
+        assert_eq!(rig.relay.api("launch", Some(json!({}))).await.unwrap(), json!({"via": "https"}), "連線不在時照舊");
+    }
 }
 
 #[tokio::test]
