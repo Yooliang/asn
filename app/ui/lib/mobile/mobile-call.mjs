@@ -1,13 +1,13 @@
 import { CALL_MARKER, CALL_SPEAK_MAX, ECHO_GUARD_MS, REPLY_TIMEOUT_MS, logKey, makeRefresh } from '../call/call-session.mjs'
 import { namesJsonOf, normalize } from '../voice/stt-text.mjs'
 import { phoneSttLangTag } from '../voice/voice-prefs.mjs'
-import { speakableText } from '../voice/tts-player.mjs'
 import { speechSegments } from '../voice/speech-split.mjs'
 import { engineKey } from '../roster/tabs.mjs'
 import { plainMessage } from '../notice/plain-errors.mjs'
 import { isAsnWindow } from '../roster/roster.mjs'
 import { isDisplayOnly } from '../partner/display-only.mjs'
-import { CALL_END_NOTE, splitCallEnd } from '../call/call-end.mjs'
+import { CALL_END_NOTE } from '../call/call-end.mjs'
+import { callReply } from '../call/call-reply.mjs'
 import { createMicPermission } from '../voice/mic-permission.mjs'
 import { setNote } from '../voice/voice-note.mjs'
 import { DICT_STALL_MS, DICT_VOICE_LEVEL, DICT_VOICE_MIN, DICT_VOICE_STALL_MAX_MS, DICT_VOICE_STALL_MS } from './mobile-dictation.mjs'
@@ -203,13 +203,11 @@ export function createMobileCall({
       const key = logKey(m)
       if (seen.has(key)) continue
       seen.add(key)
-      const cut = splitCallEnd(m.text)
-      const text = cut.text.trim()
-      if (cut.ends && sentCalls > 0) closing = true   // 通話對象回覆通話中的信、最後一行是結束記號：念完掛斷
-      if (!text) continue
+      const { ends, shown, say, note } = callReply(m, CALL_SPEAK_MAX)
+      if (ends && sentCalls > 0) closing = true
+      if (!shown && !note) continue
       fresh = true
-      awaiting = 0; clearTimer(replyTimer); state.reply = text; setNote(state, '')
-      const say = speakableText(text, CALL_SPEAK_MAX)
+      awaiting = 0; clearTimer(replyTimer); state.reply = shown; setNote(state, note)
       if (!say) continue
       const segs = speechSegments(say)
       stopListening()
