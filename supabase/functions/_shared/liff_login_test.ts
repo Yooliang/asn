@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { LIFF_IP_MAX_PER_HOUR, LIFF_LINE_MAX_PER_HOUR, type LiffDeps, handleLiffLogin, liffOrigins, verifyLineIdToken } from "./liff_login.ts";
+import { LIFF_IP_MAX_PER_HOUR, LIFF_LINE_MAX_PER_HOUR, type LiffDeps, handleLiffLogin, liffOrigins, SIGNUP_CONSENT_REQUIRED, SIGNUP_CONSENT_VERSION, verifyLineIdToken } from "./liff_login.ts";
 import { gateWebRequest, registerWebLogin, webCorsHeaders, webOrigins, WEB_ALLOWED_ACTIONS, WEB_DENIED_ACTIONS, webCredentialCheck, type WebDeps } from "./web_session.ts";
 
 const LIFF = "https://liff.example.com";
@@ -68,7 +68,7 @@ function rig(o: RigOpts = {}) {
   return { deps, calls, created, deleted, logs, done };
 }
 const DEVICE = "d".repeat(32);
-const req = (extra: Partial<{ origin: string | null; body: unknown; device: string | null; register: (t: string) => Promise<boolean> }> = {}) => ({ origin: LIFF, ip: "1.2.3.4", device: DEVICE, body: { id_token: TOKEN }, register: () => Promise.resolve(true), ...extra });
+const req = (extra: Partial<{ origin: string | null; body: unknown; device: string | null; register: (t: string) => Promise<boolean> }> = {}) => ({ origin: LIFF, ip: "1.2.3.4", device: DEVICE, body: { id_token: TOKEN, consent: SIGNUP_CONSENT_VERSION }, register: () => Promise.resolve(true), ...extra });
 
 Deno.test("#4386 第一次登入：建帳號與租戶、記下 LINE 身分、換出正式登入憑證；帳號鍵是隨機值、不含 LINE 代號", async () => {
   const r = rig();
@@ -371,4 +371,62 @@ Deno.test("#4386 沒設 ASN_LIFF_ORIGINS：LIFF 來源的預檢和跨來源標�
   r.deps.env = (k) => (k === "ASN_LINE_LOGIN_CHANNEL_ID" ? CHANNEL : undefined);
   assertEquals((await handleLiffLogin(r.deps, req())).status, 403);
   r.done();
+});
+
+const OLD_USER = { [LINE_A]: { user_id: "11111111-1111-4111-8111-111111111111", auth_email: "line-old@line.invalid" } };
+const neverCreated = (r: ReturnType<typeof rig>) =>
+  assertEquals([r.created.length, r.calls.filter((c) => c.fn === "asn_relay_line_identity_bind" || c.fn === "asn_account_bootstrap").length], [0, 0]);
+
+Deno.test("#4409 還沒有帳號、沒帶同意：回 409 signup_consent_required，不建帳號、不記身分、不補租戶、不交憑證", async () => {
+  const r = rig();
+  let registered = 0;
+  const out = await handleLiffLogin(r.deps, req({ body: { id_token: TOKEN }, register: () => { registered++; return Promise.resolve(true); } }));
+  r.done();
+  assertEquals([out.status, out.body], [409, { error: SIGNUP_CONSENT_REQUIRED }]);
+  neverCreated(r);
+  assertEquals(registered, 0);
+});
+
+Deno.test("#4409 還沒有帳號、同意版本不是現行這版（舊版、空字串、亂填）：一樣不建帳號；同意不是字串回 400", async () => {
+  for (const consent of ["4409-v0", "", "yes", SIGNUP_CONSENT_VERSION + " "]) {
+    const r = rig();
+    const out = await handleLiffLogin(r.deps, req({ body: { id_token: TOKEN, consent } }));
+    r.done();
+    assertEquals([out.status, out.body.error], [409, SIGNUP_CONSENT_REQUIRED], JSON.stringify(consent));
+    neverCreated(r);
+  }
+  for (const consent of [true, 1, null, { v: SIGNUP_CONSENT_VERSION }, [SIGNUP_CONSENT_VERSION]]) {
+    const r = rig();
+    const out = await handleLiffLogin(r.deps, req({ body: { id_token: TOKEN, consent } }));
+    r.done();
+    assertEquals([out.status, r.calls.length], [400, 0], JSON.stringify(consent));
+  }
+});
+
+Deno.test("#4409 帶了現行同意版本：建帳號，記身分時一併送同意版本給資料庫記下", async () => {
+  const r = rig();
+  const out = await handleLiffLogin(r.deps, req());
+  r.done();
+  assertEquals([out.status, r.created.length], [200, 1]);
+  const bind = r.calls.find((c) => c.fn === "asn_relay_line_identity_bind");
+  assertEquals(bind?.args.p_consent_version, SIGNUP_CONSENT_VERSION);
+  assert(/^[A-Za-z0-9._-]{1,32}$/.test(SIGNUP_CONSENT_VERSION));
+});
+
+Deno.test("#4409 已經有帳號：沒帶同意照舊登入，不問同意、不重記身分", async () => {
+  const r = rig({ existing: { ...OLD_USER } });
+  const out = await handleLiffLogin(r.deps, req({ body: { id_token: TOKEN } }));
+  r.done();
+  assertEquals([out.status, out.body.user_id, r.created.length], [200, "11111111-1111-4111-8111-111111111111", 0]);
+  assertEquals(r.calls.filter((c) => c.fn === "asn_relay_line_identity_bind").length, 0);
+});
+
+Deno.test("#4409 沒同意也照樣先驗 LINE、照樣算限流：LINE 說無效時回 401 而不是要同意", async () => {
+  const bad = rig({ line: "reject" });
+  assertEquals((await handleLiffLogin(bad.deps, req({ body: { id_token: TOKEN } }))).status, 401);
+  bad.done();
+  const r = rig();
+  await handleLiffLogin(r.deps, req({ body: { id_token: TOKEN } }));
+  r.done();
+  assertEquals(r.calls.filter((c) => c.fn === "asn_relay_line_login_hit").length, 2);
 });

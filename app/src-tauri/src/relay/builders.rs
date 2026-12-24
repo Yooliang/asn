@@ -514,6 +514,12 @@ pub fn build_group_body(action: &str, raw: &Value) -> Result<Value, String> {
                 Some(Value::String(n)) => b["ai_note"] = json!(n),
                 Some(_) => return Err("身分備註格式不對".into()),
             }
+            for k in ["ask_cards", "exec_cards"] {
+                match o.get(k) {
+                    None | Some(Value::Null) => {}
+                    Some(v) => b[k] = json!(v.as_u64().filter(|n| *n <= GROUP_CARDS_MAX).ok_or("卡片張數要是 0 以上、不超過卡片上限的整數，請改小一點再送。")?),
+                }
+            }
         }
         "group_invite_revoke" => b["id"] = json!(uuid("id")?),
         "group_invite_preview" | "group_invite_accept" => {
