@@ -44,8 +44,8 @@ function world(routes, { shown = () => true } = {}) {
   const r = relay(routes)
   const host = createLiffHost({ backend: r.backend, login: { renew: async () => ({ ok: false, reason: 'unusable' }) }, base: BASE })
   const timers = []
-  let clock = 1_000
-  const app = createLiffApp({ hostCall: host.invoke, nav: () => {}, log: () => {}, every: (fn, ms) => { timers.push({ fn, ms }); return timers.length }, shown, now: () => clock })
+  let clock = 1_000_000
+  const app = createLiffApp({ hostCall: host.invoke, nav: () => {}, log: () => {}, every: (fn, ms) => { timers.push({ fn, ms }); return timers.length }, screen: { visible: () => shown() }, now: () => clock })
   return { ...r, app, timers, advance: ms => { clock += ms } }
 }
 
@@ -159,7 +159,7 @@ test('#4409 對話頁：AI 要執行時跳出執行卡送出畫面；送出打 g
   assert.ok(!actions(s).includes('group_card_submit'))
 })
 
-test('#4409 對話頁：停在對話頁時定時看有沒有新訊息；看不見頁面不打後台；被移出就換無法使用頁', async () => {
+test('#4409 對話頁：停在對話頁時照定時查詢的出口每隔一段時間看有沒有新訊息；看不見頁面不打後台；被移出就換無法使用頁', async () => {
   assert.equal(LIFF_ROOM_POLL_MS, ROOM_POLL_MS)
   let rooms = [room()]
   let shown = true
@@ -169,23 +169,29 @@ test('#4409 對話頁：停在對話頁時定時看有沒有新訊息；看不�
   await w.app.open(liffRoute('/c/r1'))
   assert.equal(w.timers.length, 1, '同一個計時器，不重複開')
   const before = w.seen.length
+  await w.timers[0].fn()
+  assert.equal(w.seen.length, before, '剛讀過，時間還沒到不打')
+  w.advance(ROOM_POLL_MS)
   shown = false
-  await w.app.tick()
-  assert.equal(w.seen.length, before)
+  assert.equal(await w.app.poll.tick(), false)
+  assert.equal(w.seen.length, before, '看不見不打')
   shown = true
   rooms = [room({ last_seq: 3 })]
-  await w.app.tick()
+  assert.equal(await w.app.poll.tick(), true)
   assert.deepEqual(actions(w).slice(before), ['room_list', 'room_read'])
+  w.advance(ROOM_POLL_MS)
   rooms = []
-  await w.app.tick()
+  await w.app.poll.tick()
   assert.deepEqual([w.app.state.page, w.app.state.text], ['unusable', LIFF_TEXT.unusable])
   const n = w.seen.length
-  await w.app.tick()
+  w.advance(ROOM_POLL_MS)
+  await w.app.poll.tick()
   assert.equal(w.seen.length, n, '無法使用頁不再打後台')
   const list = world({ room_list: { body: { rooms: [room()] } } })
   await list.app.open(liffRoute('/'))
   const k = list.seen.length
-  await list.app.tick()
+  list.advance(ROOM_POLL_MS)
+  await list.app.poll.tick()
   assert.equal(list.seen.length, k, '在清單頁不輪詢')
 })
 
@@ -230,14 +236,30 @@ test('#4409 載入：對話窗格這類只在瀏覽器用的元件由入口頁�
   assert.deepEqual(registered, [['chat-pane', 'ChatPane']])
 })
 
-test('#4409 回到前景：頁面重新看得見時馬上看一次有沒有新訊息；手機窄版樣式一開始就啟用', async () => {
-  const handlers = {}
+test('#4409 回到前景：頁面重新看得見時馬上看一次有沒有新訊息（照定時查詢的出口，30 秒內不重打）；手機窄版樣式一開始就啟用', async () => {
+  const subs = { vis: [], focus: [] }
+  let visible = true
+  const calls = []
   const Vue = { reactive: x => x, createApp: () => ({ component() {}, mount() {} }) }
-  const phoneCss = { media: 'not all' }
-  const page = { location: { pathname: '/' }, history: { pushState() {}, replaceState() {} }, addEventListener() {}, document: { addEventListener: (k, fn) => { handlers[k] = fn }, getElementById: id => (id === 'narrow-phone-css' ? phoneCss : null) } }
-  mountLiff({ Vue, login: { boot: async () => ({ ok: true }) }, hostCall: async () => ({ rooms: [] }), page, log: () => {} })
-  assert.equal(typeof handlers.visibilitychange, 'function')
-  assert.equal(phoneCss.media, 'all', '手機窄版樣式一開始就啟用')
+  const page = { location: { pathname: '/c/r1' }, history: { pushState() {}, replaceState() {} }, addEventListener() {} }
+  const hostCall = async (cmd, args) => { calls.push([cmd, args?.mark]); return cmd === 'relay_rooms' ? { rooms: [room()] } : { messages: MSGS } }
+  const screen = { visible: () => visible, onVisibility: fn => subs.vis.push(fn), onFocus: fn => subs.focus.push(fn) }
+  const m = mountLiff({ Vue, login: { boot: async () => ({ ok: true }) }, hostCall, page, screen, log: () => {} })
+  await m.done
+  assert.equal(m.app.state.page, 'room')
+  assert.deepEqual(calls, [['relay_rooms', undefined], ['relay_room_read', true]])
+  assert.equal(subs.vis.length, 1)
+  assert.equal(subs.focus.length, 1)
+  visible = false
+  subs.vis[0]()
+  await tick()
+  assert.equal(calls.length, 2, '藏起來不打')
+  visible = true
+  await m.app.poll.wake(true)
+  assert.equal(calls[2][0], 'relay_rooms', '回到前景補看一次')
+  const js = ui('pages/liff/liff.js')
+  assert.match(js, /^setNarrowPhoneCss\(true\)$/m)
+  assert.match(js, /screen: pageScreen/)
 })
 
 test('#4409 對話頁畫出來：標題列是群組名，下面是共用對話窗格與兩則訊息', async () => {

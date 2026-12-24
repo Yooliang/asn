@@ -1,12 +1,11 @@
 import { startLiff } from './liff-entry.mjs'
 import { createLiffApp, LiffApp } from './liff-app.mjs'
 import { liffRoute } from './liff-route.mjs'
-import { setNarrowPhoneCss } from '../settings/phone-css.mjs'
+import { wakeOnForeground } from '../core/paced-query.mjs'
 
-export function mountLiff({ Vue, login, hostCall, page, parts = {}, el = '#app', log = console.warn }) {
-  setNarrowPhoneCss(true, page.document)
+export function mountLiff({ Vue, login, hostCall, page, parts = {}, screen = null, photoApi = null, el = '#app', log = console.warn }) {
   const nav = (path, { replace = false } = {}) => page.history[replace ? 'replaceState' : 'pushState'](null, '', path)
-  const app = createLiffApp({ hostCall, nav, reactive: Vue.reactive, log })
+  const app = createLiffApp({ hostCall, nav, reactive: Vue.reactive, log, photoApi, ...(screen ? { screen } : {}) })
   let mounted = false
   const mount = () => {
     if (mounted) return
@@ -31,6 +30,6 @@ export function mountLiff({ Vue, login, hostCall, page, parts = {}, el = '#app',
     },
   })
   page.addEventListener('popstate', () => { void app.open(liffRoute(page.location.pathname)) })
-  page.document?.addEventListener('visibilitychange', () => { void app.tick() })
+  if (screen) wakeOnForeground(screen, [app.poll])
   return { app, done: entry.done.then(() => landed).then(() => mounted) }
 }

@@ -1,7 +1,7 @@
 import { WEB_BACKEND_COMMANDS } from '../web/web-commands.mjs'
 import { SIGNED_OUT_CODE } from '../web/web-backend.mjs'
 import { webUnsupported } from '../web/web-errors.mjs'
-import { groupRequest, sendBody } from '../web/web-requests.mjs'
+import { groupRequest } from '../web/web-requests.mjs'
 import { downloadAttachment, fetchAttachment, sendAttachment, triggerDownload } from '../web/web-attach.mjs'
 import { LIFF_TEXT } from './liff-login.mjs'
 
@@ -56,7 +56,7 @@ export function createLiffHost({ backend, login, base = '', fetchFn = undefined,
   const attach = {
     relay_send_attachment: args => {
       if (typeof args.payload?.room !== 'string' || !args.payload.room) throw webUnsupported()
-      return sendAttachment(deps, args.payload, { sendBody })
+      return sendAttachment(deps, args.payload, { sendBody: () => { throw webUnsupported() } })
     },
     relay_attachment_fetch: args => fetchAttachment(deps, args.id),
     relay_attachment_save: args => downloadAttachment(deps, args.id, { download }),

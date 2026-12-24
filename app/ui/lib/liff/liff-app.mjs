@@ -3,9 +3,8 @@ import { createGroupFlow } from '../rooms/group-flow.mjs'
 import { InvitePreview } from '../rooms/invite-preview.mjs'
 import { ROOM_POLL_MS, roomChatId, roomItems, roomPseudoFriend } from '../mobile/mobile-rooms.mjs'
 import { createRoomHub } from '../rooms/room-hub.mjs'
+import { createPacedQuery } from '../core/paced-query.mjs'
 import { createSendAttachTo } from '../photo/attach-send.mjs'
-import { makePhotoApi } from '../core/tauri.mjs'
-import { tableRecordRow } from '../notice/notify-sinks.mjs'
 import { messageText } from '../notice/notify.mjs'
 import { NARROW_CHAT_PANE_PROPS } from '../roster/narrow-chat-view.mjs'
 import { AsnButton, AsnStatus } from '../core/ui-kit.mjs'
@@ -19,7 +18,6 @@ export const LIFF_LIST_EMPTY = '還沒有加入任何協作群組'
 export const LIFF_LIST_FAIL = '讀不到協作群組'
 export const LIFF_LEFT_TAG = '已移出'
 export const LIFF_ROOM_POLL_MS = ROOM_POLL_MS
-export const LIFF_FAIL_KEEP = 20
 export const LIFF_PANE_PROPS = Object.freeze({ ...NARROW_CHAT_PANE_PROPS, enterSends: false, active: false, usageBar: false })
 export const LIFF_DEAD_INVITE = Object.freeze(['invalid_invite', 'invite_used', 'invite_expired', 'invite_revoked', 'not_found'])
 
@@ -28,10 +26,10 @@ export const leftRows = list => (Array.isArray(list) ? list : []).filter(r => ty
 const DEAD_TEXT = new Set(LIFF_DEAD_INVITE.map(code => groupErrorText(code)))
 export const deadInvite = e => e != null && DEAD_TEXT.has(groupErrorText(e))
 
-const pageShown = () => globalThis.document?.visibilityState !== 'hidden'
+const SHOWN = Object.freeze({ visible: () => true })
 
-export function createLiffApp({ hostCall, nav, reactive = x => x, log = console.warn, every = (fn, ms) => { const t = setInterval(fn, ms); t?.unref?.(); return t }, shown = pageShown, now = () => Date.now() }) {
-  const state = reactive({ page: 'loading', text: '', rooms: [], left: [], list: 'busy', room: '', fails: {}, bar: null })
+export function createLiffApp({ hostCall, nav, reactive = x => x, log = console.warn, every = (fn, ms) => { const t = setInterval(fn, ms); t?.unref?.(); return t }, screen = SHOWN, now = () => Date.now(), photoApi = null }) {
+  const state = reactive({ page: 'loading', text: '', rooms: [], left: [], list: 'busy', room: '', bar: null })
   const call = async (cmd, args) => {
     try { return await hostCall(cmd, args) } catch (e) {
       if (e?.code === LIFF_UNUSABLE_CODE) unusable(e.reason)
@@ -59,7 +57,7 @@ export function createLiffApp({ hostCall, nav, reactive = x => x, log = console.
     windowName: '',
     photos: true,
     reactive,
-    visible: id => state.page === 'room' && state.room === id && shown(),
+    visible: id => state.page === 'room' && state.room === id && screen.visible(),
     onRooms: r => { leftRaw = r?.left_rooms },
     onFail: e => log('[ASN]', `LINE 入口讀不到群組清單：${String(e?.message ?? e)}`),
   })
@@ -75,8 +73,9 @@ export function createLiffApp({ hostCall, nav, reactive = x => x, log = console.
     state.list = 'ready'
   }
   let polling = null
-  async function tick() {
-    if (state.page !== 'room' || !shown()) return
+  const poll = createPacedQuery({ run: () => refreshRoom(), shown: () => screen.visible(), shownMs: LIFF_ROOM_POLL_MS, hiddenMs: Infinity, now })
+  async function refreshRoom() {
+    if (state.page !== 'room') return
     const id = state.room
     await hub.refresh()
     if (hub.st.err || state.page !== 'room' || state.room !== id) return
@@ -91,12 +90,13 @@ export function createLiffApp({ hostCall, nav, reactive = x => x, log = console.
     state.bar = null
     state.page = 'room'
     await hub.read(id, { force: true })
-    if (polling === null) polling = every(() => void tick(), LIFF_ROOM_POLL_MS)
+    poll.mark()
+    if (polling === null) polling = every(() => void poll.tick(), LIFF_ROOM_POLL_MS)
   }
   let failSeq = 0
   const fail = (id, key, text) => {
     failSeq += 1
-    state.fails[id] = [...(state.fails[id] ?? []), { key, text, t: now(), n: failSeq }].slice(-LIFF_FAIL_KEEP)
+    hub.noteFail(id, key, text)
     state.bar = { phase: 'failed', text: messageText(key, { text }), seq: failSeq }
   }
   async function send(text, opts) {
@@ -116,13 +116,11 @@ export function createLiffApp({ hostCall, nav, reactive = x => x, log = console.
   }
   const cardSubmit = (reqId, submit) => hub.cardSubmit(state.room, reqId, submit === true)
   const cardSkip = reqId => hub.skipCard(state.room, reqId)
-  const photoApi = Object.freeze((({ fetch, save }) => ({ fetch, save }))(makePhotoApi(call)))
   function roomView() {
     const id = state.room
     const row = hub.rowOf(id)
     if (state.page !== 'room' || !row) return null
-    const fails = (state.fails[id] ?? []).map(f => tableRecordRow(f.key, { text: f.text }, { t: f.t, id: `liff-fail-${f.n}` }))
-    return { friend: roomPseudoFriend(row), log: [...hub.view(id), ...fails], card: hub.cardViewOf(id), bar: state.bar }
+    return { friend: roomPseudoFriend(row), log: hub.view(id), card: hub.cardViewOf(id), bar: state.bar }
   }
   const flow = createGroupFlow({
     api,
@@ -163,7 +161,7 @@ export function createLiffApp({ hostCall, nav, reactive = x => x, log = console.
     return open(route)
   }
   const join = () => (flow.state.code ? flow.acceptInvite() : undefined)
-  return { state, flow, hub, open, go, join, loadRooms, unusable, showUnusable, tick, send, attach, cardSubmit, cardSkip, roomView, photoApi }
+  return { state, flow, hub, open, go, join, loadRooms, unusable, showUnusable, poll, send, attach, cardSubmit, cardSkip, roomView, photoApi }
 }
 
 export const LiffApp = {
