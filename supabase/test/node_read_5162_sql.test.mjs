@@ -10,7 +10,7 @@ closeAtEnd()
 const FILE = '20261226470000_node_read.sql'
 const mig = readMigration(FILE), down = readMigration(`../rollback/${FILE.replace('.sql', '_down.sql')}`)
 const { skip, world } = await compatWorlds()
-const LOOSE = `n:${W1}/loose`
+const LOOSE = 'n:wrk9b2/loose'
 const READ = 'public.asn_relay_node_read(text, uuid, text, bigint, integer)'
 
 async function group(opts) {
