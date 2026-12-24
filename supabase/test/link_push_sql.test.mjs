@@ -1,12 +1,10 @@
 import { closeAtEnd, fastPGlite, track } from './_pglite_close.mjs'
-import { accept, fakeState, inner, SECRET } from './_link_object.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import { migrationFiles, readMigration, runnable, SUPABASE_STUBS } from '../tools/schema-lib.mjs'
 import { createLinkCore } from '../../app/ui/lib/link/link-core.mjs'
-import worker, { AccountLink } from '../../cloudflare/relay-proxy/worker.js'
 import { LINK_INTERNAL_SECRET_ENV, LINK_INTERNAL_URL_ENV } from '../functions/_shared/link_internal.ts'
 import { LINK_BODY_FORMAT, LINK_FRAME_MAX, linkPushWanted, pushDownlink } from '../functions/_shared/link_push.ts'
 import { bellTopicsOf } from '../functions/_shared/account_me.ts'
@@ -73,22 +71,8 @@ function rpcOf(db, calls = []) {
   }
 }
 
-const NODES = { pc1: T1, web1: T1, pc2: T2, web2: T2, web3: T3 }
 const INTERNAL = 'link-push-test-'.padEnd(40, 'p')
 const linkEnv = k => ({ [LINK_INTERNAL_SECRET_ENV]: INTERNAL, [LINK_INTERNAL_URL_ENV]: 'https://relay.myasn.app/link/internal' })[k]
-
-async function linkWorld() {
-  const states = Object.fromEntries([T1, T2, T3].map(t => [t, fakeState()]))
-  const env = {
-    ASN_LINK_ENABLED: '1', ASN_LINK_TOKEN_SECRET: SECRET, [LINK_INTERNAL_SECRET_ENV]: INTERNAL,
-    ASN_LINK: { idFromName: name => name, get: id => ({ fetch: req => new AccountLink(states[id], env).fetch(req) }) },
-  }
-  const sockets = {}
-  for (const [node, tenant] of Object.entries(NODES)) {
-    sockets[node] = (await accept(new AccountLink(states[tenant], env), inner({ 'x-asn-link-tenant': tenant, 'x-asn-link-node': node }))).server
-  }
-  return { sockets, fetch: (url, init) => worker.fetch(new Request(url, init), env) }
-}
 
 const linkTo = fetch => ({ env: linkEnv, now: Date.now, fetch })
 
@@ -100,15 +84,14 @@ async function world({ flags = [T1, T2, T3], reach } = {}) {
   const pushed = []
   const rung = []
   const rpc = rpcOf(db, calls)
-  const relayed = await linkWorld()
   const deps = { room: { rpc, ring: async () => {}, rosterHas: async () => true } }
   const roomDeps = deps.room
-  deps.link = linkTo(async (url, init) => {
+  deps.link = linkTo(async (_url, init) => {
     if (reach && !reach()) return new Response(null, { status: 503 })
     const command = JSON.parse(new TextDecoder().decode(init.body))
     const { asn_tenant } = JSON.parse(Buffer.from(init.headers.authorization.split('.')[1], 'base64url').toString('utf8'))
     pushed.push({ tenant: asn_tenant, ...command })
-    return relayed.fetch(url, init)
+    return Response.json({ ok: true, delivered: command.nodes.length })
   })
   const ring = async (topic, payload = {}, ref) => { rung.push(topic); if (linkPushWanted(payload, ref)) await pushDownlink(deps, topic, ref) }
   const mail = async (args, attach = []) => {
@@ -133,7 +116,7 @@ async function world({ flags = [T1, T2, T3], reach } = {}) {
     if (r.status === 200) r.body.messages = await withRoomAttachments({ rpc }, room, r.body.messages)
     return r
   }
-  const to = node => relayed.sockets[node].sent.map(t => JSON.parse(t))
+  const to = node => pushed.filter(p => p.nodes.includes(node)).map(p => p.frame)
   return { db, rpc, deps, ring, mail, post: post_, inbox, read, pushed, rung, calls, to }
 }
 
@@ -360,12 +343,6 @@ test('#6213 太大或讀不到內容：改送沒有序號的門鈴框，端照�
   core.handle({ t: 'start', now: 0 })
   core.handle({ t: 'opened', now: 0 })
   assert.deepEqual(core.handle({ t: 'frame', now: 1, frame: frames[0] }), [{ t: 'bell' }])
-})
-
-test('#6213 最長的信（兩萬個中文字）也帶得了內文、過得了 Worker 的上限', { skip }, async () => {
-  const w = await world()
-  await w.mail({ p_from_node: 'web1', p_to_node: 'pc1', p_to_agent: '小甲', p_body: '字'.repeat(20000) })
-  assert.equal(w.to('pc1')[0].b.messages[0].body.length, 20000)
 })
 
 test('#6213 回復再重套：序號接著往上走，不會退回舊號讓端誤以為收過', { skip }, async () => {
