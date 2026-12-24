@@ -713,6 +713,8 @@ mod phone;
 mod question;
 pub mod input;
 mod held;
+#[cfg(test)]
+mod held_hint_tests;
 mod other_account;
 #[cfg(test)]
 mod footer_case_tests;

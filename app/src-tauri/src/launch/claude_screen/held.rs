@@ -1,14 +1,19 @@
-//! 「訊息被扣住」那一類畫面：標題判斷、可選的處置、整理成給手機看的內容。
 use super::*;
 
-/// 判斷畫面。回 None 代表沒有偵測到提示（包含閒置、執行中，以及認不出來的畫面）
-/// Claude Code 的「Held message from another session」確認框（#1254）：別的 session 塞進來的訊息被擋住，等本人決定要不要放行。
-/// 以畫面最底端的框為準：最後兩個非空行是兩個沒有編號的選項（Deny…、Deliver…），只有一個游標，上面不遠處有標題列。
-/// 對話記錄裡的「● Held peer message」在框收掉後還會留著，不能單獨當依據；對話內容剛好引用標題也不算（那時底端是輸入框）。
 pub const HELD_TITLE: &str = "Held message from another session";
 
+const HELD_HINT_TAIL: &str = "esc to cancel";
+
+fn box_lines(text: &str) -> Vec<&str> {
+    let mut lines: Vec<&str> = text.lines().map(str::trim_end).filter(|l| !l.trim().is_empty()).collect();
+    if lines.last().is_some_and(|l| l.to_ascii_lowercase().ends_with(HELD_HINT_TAIL) && !l.trim_start().starts_with(CURSOR)) {
+        lines.pop();
+    }
+    lines
+}
+
 pub fn is_held_message(text: &str) -> bool {
-    let lines: Vec<&str> = text.lines().map(str::trim_end).filter(|l| !l.trim().is_empty()).collect();
+    let lines = box_lines(text);
     let n = lines.len();
     if n < 3 {
         return false;
@@ -27,9 +32,8 @@ pub fn is_held_message(text: &str) -> bool {
     lines[n.saturating_sub(40)..n - 2].iter().any(|l| l.trim() == HELD_TITLE)
 }
 
-/// 外來訊息確認框底下兩個選項的原文與游標位置（0＝不放行、1＝放行）。只在 `is_held_message` 成立時呼叫
 pub(super) fn held_options(text: &str) -> (Vec<ClaudeOption>, usize) {
-    let lines: Vec<&str> = text.lines().map(str::trim_end).filter(|l| !l.trim().is_empty()).collect();
+    let lines = box_lines(text);
     let n = lines.len();
     let label = |l: &str| {
         let t = l.trim();
@@ -39,10 +43,8 @@ pub(super) fn held_options(text: &str) -> (Vec<ClaudeOption>, usize) {
     (vec![ClaudeOption { n: 1, label: label(lines[n - 2]) }, ClaudeOption { n: 2, label: label(lines[n - 1]) }], cursor)
 }
 
-/// 外來訊息確認框裡要給本人看的部分。框裡的字是外來內容：只拿來顯示，不能決定任何動作
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct HeldView {
-    /// 對方自稱的名字（不一定是真的）
     pub sender: Option<String>,
     /// 訊息前幾行
     pub body: Vec<String>,
@@ -118,9 +120,8 @@ pub fn held_view(text: &str) -> HeldView {
     HeldView { sender, body, more_lines }
 }
 
-/// 雜湊用：最底下那個框從標題到底的整段內文，每行空白正規化、游標拿掉、空行略過（游標位置另外檢查）
 pub fn held_bind(text: &str) -> String {
-    let lines: Vec<&str> = text.lines().collect();
+    let lines = box_lines(text);
     let Some(title) = lines.iter().rposition(|l| l.trim() == HELD_TITLE) else { return String::new() };
     lines[title..]
         .iter()

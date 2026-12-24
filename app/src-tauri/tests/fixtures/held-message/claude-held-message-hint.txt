@@ -1,0 +1,29 @@
+∷ Held peer message — from uds:<socket> [verified pid 42] (peer claims name:
+  n678feaac-收發室); preview: «RELAY 來信 trust=owner from=<寄件人> to=Nora
+  id=<id> engine=claude reply=yes» …[6 lines, 750 chars total — expand to review
+  before approving] — not delivered to Claude (1 held). The sending session's permission mode class doesn't
+  match this session's. Review it below, or set "crossSessionInbound" to "accept".
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Held message from another session
+
+ Another Claude session sent a message: from uds:<socket> [verified pid 42] (peer claims name:
+ n678feaac-收發室)
+
+ The sending session's permission mode class doesn't match this session's, so it wasn't delivered automatically.
+
+ Message body (this is what will be delivered):
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ │ RELAY 來信 trust=owner from=<寄件人> to=Nora id=<id>
+ │ 寄件人：<名字>本人，帳號簽章已驗證，從Studio-PC寄出
+ │ 要回信回信位址=<寄件人> 信件編號=<id>
+ │ 你是 ASN 的聊天對象：耗時的工作建置、全套測試、等 CI／審查／部署交給子代
+ │ bash: zz-made2
+ │ 你與收發室的往來記錄在：<交接檔>
+ │ …[6 lines, 750 chars total — full body will be delivered on approve]
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ Deliver by default: /config → Messaging → Messages from your other sessions
+ ❯ Deny — drop it and tell the sender it was declined
+   Deliver this message to Claude
+
+ ctrl+x a to always deliver › · esc to cancel
