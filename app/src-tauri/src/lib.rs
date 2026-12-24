@@ -406,9 +406,7 @@ struct StartupInfo {
     error: Option<String>,
     platform: Option<&'static str>,
     needs_login: bool,
-    /// 登入畫面可以顯示「暫時不登入」：只有這台已有節點金鑰時
     can_skip_login: bool,
-    /// 上次登入的方式與頭像（沒登入過就是空）
     last_login: Option<lastlogin::LastLoginView>,
     shot: bool,
     poll_ms: u64,
