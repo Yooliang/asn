@@ -31,7 +31,8 @@ const NEW_SIG = `${FN}(text, text[], timestamp with time zone, uuid, integer)`
 test('#6215 靜態：收信函式只多游標與上限、其餘與上一版逐字相同；換掉舊簽章、只開給 service_role；回復檔換回上一版', () => {
   assert.equal(files.filter(f => f.startsWith(F.slice(0, 14))).length, 1)
   assert.equal(files.filter(f => f < F && readMigration(f).includes(`create or replace function ${FN}(`)).at(-1), PREV)
-  assert.equal(files.filter(f => readMigration(f).includes(`create or replace function ${FN}(`)).at(-1), F)
+  const last = files.filter(f => readMigration(f).includes(`create or replace function ${FN}(`)).at(-1)
+  assert.ok(fnOf(readMigration(last), FN).includes(FILTER + NEW_LIMIT), `${last} 改收信函式時把游標弄丟了`)
   const prev = fnOf(readMigration(PREV), FN)
   const want = prev.replace(OLD_HEAD, NEW_HEAD).replace(OLD_LIMIT, FILTER + NEW_LIMIT).replaceAll(OLD_SIG, NEW_SIG)
   assert.notEqual(want, prev)
