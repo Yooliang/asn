@@ -153,8 +153,6 @@ export function pageTabs(friends, dim, { selfNode, selfName = '', nodeNames = nu
 // key 是 null＝不分頁、全部（LINE 外觀電腦版沒有左邊的頁籤欄，名單直接用分組，#1527）
 export function pageItems(friends, dim, key, match = () => true, cmp = null) {
   const of = f => (dim === 'status' ? levelOf(f) : dim === 'engine' ? displayVendorKey(f) : (f.node ?? ''))
-  // 組內排序固定：活躍、閒置、離線，同級照名字；不看忙閒，免得一忙一閒就換位置
-  // cmp（#1729）：給了就照它排（釘選在前、再照最新訊息時間）；沒給才用固定的活躍度順序
   const here = f => key === null || (f.roomRow && dim !== 'status') || of(f) === key
   return friends.filter(f => !isAsnWindow(f) && here(f) && match(f)).sort(cmp ?? ((a, b) => activityRank(levelOf(a)) - activityRank(levelOf(b)) || a.nick.localeCompare(b.nick, 'zh-Hant')))
 }
