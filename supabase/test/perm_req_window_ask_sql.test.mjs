@@ -1,4 +1,4 @@
-import { closeAtEnd, closeOpened } from './_pglite_close.mjs'
+import { closeAtEnd } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -262,7 +262,6 @@ test('還原驗證：每個變種的後台，探測結果都和正版不同', { 
   for (const [label, fn] of Object.entries(MUTANTS)) {
     assert.notEqual(fn(mig), mig, `變種要真的改到：${label}`)
     const bad = await probe({ [F]: fn }).catch(e => ({ crashed: String(e.message) }))
-    await closeOpened()
     assert.notDeepEqual(bad, good, `變種沒被抓到：${label}`)
   }
 })

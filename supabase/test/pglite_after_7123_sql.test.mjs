@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { closeAtEnd, closeOpened, fastPGlite, track } from './_pglite_close.mjs'
+import { closeAtEnd, fastPGlite, track } from './_pglite_close.mjs'
 
 const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
@@ -40,14 +40,6 @@ test('#7123 存的份數有上限，被擠掉的再要會重建', { skip }, asyn
   const first = await born(await open(STEPS))
   for (let i = 0; i < 4; i++) await open([...STEPS, `create table extra${i}(x int)`])
   assert.notEqual(await born(await open(STEPS)), first)
-})
-
-test('#7123 一項測試裡開很多個資料庫時，用完可以先關掉，不用等整項跑完', { skip }, async () => {
-  const a = await open(STEPS)
-  await closeOpened()
-  assert.equal(a.closed, true)
-  const b = await open(STEPS)
-  assert.deepEqual(await notes(b), [], '關掉之後照樣能再開')
 })
 
 test('#7123 新開的資料庫只留測試用得到的東西：沒有範本資料庫、共用記憶體 16MB、日誌檔 1MB；從存好的那份還原也一樣', { skip }, async () => {

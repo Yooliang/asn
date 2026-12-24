@@ -37,8 +37,6 @@ export function keepUntilEnd(db) {
 
 const closeEach = list => Promise.allSettled(list.splice(0).map(db => db.close()))
 
-export const closeOpened = () => closeEach(perTest)
-
 export function closeAtEnd() {
   afterEach(() => closeEach(perTest))
   after(async () => { await closeEach(perTest); await closeEach(shared) })
