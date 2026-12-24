@@ -193,6 +193,7 @@ impl Desk {
                 "resolve" => read_answer(frame, call.resend),
                 _ => {
                     self.late = true;
+                    self.shut();
                     unanswered(call.resend)
                 }
             };
@@ -211,10 +212,14 @@ impl Desk {
         late
     }
 
-    fn close(&mut self) {
+    fn shut(&self) {
         if let Some(door) = &self.door {
             *lock(&door.0) = None;
         }
+    }
+
+    fn close(&mut self) {
+        self.shut();
         if let Some(mut rx) = self.waiting.take() {
             rx.close();
             while let Ok(call) = rx.try_recv() {
