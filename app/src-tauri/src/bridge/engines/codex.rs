@@ -310,7 +310,6 @@ impl Inner {
         }
     }
 
-    // ---- app-server（唯讀）----
     async fn request(&self, method: &str, params: Value) -> Result<Value, String> {
         let rpc = {
             let mut g = self.reader.lock().await;
@@ -540,12 +539,10 @@ impl Inner {
         if is_full_access(&policy) && !self.allow_full_access {
             return self.fail(&id, format!("Codex 視窗「{to}」是「完全存取（沒有沙盒）」模式，ASN 不把外部來信轉進去（要放行請設 ASN_CODEX_ALLOW_FULL_ACCESS=1）"));
         }
-        // --message=<內文>（連在一起）：內文若以 -- 開頭，分開寫會被 codex 的參數解析器當成旗標而失敗
         let args = vec!["queue".to_string(), "--thread".to_string(), w.thread_id.clone(), format!("--message={}", self.wrap(&id, &text))];
         if let Err(e) = run_codex(&self.bin(), &args, &self.cenv, &self.ctx.work_dir, 30_000).await {
             return self.fail(&id, format!("排進 Codex 佇列失敗：{}", e.chars().take(200).collect::<String>()));
         }
-        // 先回 SENT（橋才會把狀態改成等待回覆），再開始看回覆
         let _ = self.ctx.events.send(EngineEvent::Sent(id.clone()));
         self.outstanding.lock().unwrap().insert(id, Out { thread_id: w.thread_id, name: to, t0: now_ms(), warned: false });
         self.start_polling();

@@ -456,11 +456,9 @@ pub fn pi_unregistered_detail(pi_loaded: bool) -> &'static str {
 pub const PI_DISABLED: &str = "這台的設定把 pi 關掉了，收不到信、不能改名";
 pub const PI_NOT_REGISTERED: &str = "這個 pi 沒有接上 ASN：沒裝 ASN 的 pi 擴充，或 pi 版本和擴充不相容";
 
-/// 依設定建引擎集合；沒有任何非 Claude 引擎回 None
 pub fn build(ctx: &EngineCtx, spec: Option<&str>) -> Option<Arc<EngineSet>> {
     let (want_acp, want_codex) = selected(spec, &ctx.agents_file);
     let mut v: Vec<Arc<dyn Engine>> = vec![];
-    // aegis 不自動載入：一定要 ASN_ENGINES 明寫
     if spec.is_some_and(|s| s.split(',').any(|x| x.trim().eq_ignore_ascii_case("aegis"))) {
         v.push(Arc::new(aegis::AegisEngine::new(ctx.clone())));
     }
@@ -569,8 +567,6 @@ mod tests {
         assert_eq!(selected(Some("codex"), &f), (false, true));
     }
 
-    /// 守門：引擎開的每個子程序都先清掉環境（再套用過濾後的），不然呼叫端身上的金鑰會一路傳進 Gemini／Codex。
-    /// 本檔（有測試字串）不掃自己。
     #[test]
     fn 守門_引擎的每個子程序都先清環境_acp_用白名單_codex_用過濾清單() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join("bridge").join("engines");
