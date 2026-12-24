@@ -1,11 +1,14 @@
 import { closeAtEnd, fastPGlite, track } from './_pglite_close.mjs'
+import { accept, fakeState, inner, SECRET } from './_link_object.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import { migrationFiles, readMigration, runnable, SUPABASE_STUBS } from '../tools/schema-lib.mjs'
 import { createLinkCore } from '../../app/ui/lib/link/link-core.mjs'
-import { LINK_BODY_FORMAT, LINK_FRAME_MAX, linkPushWanted, pushLink } from '../functions/_shared/link_push.ts'
+import worker, { AccountLink } from '../../cloudflare/relay-proxy/worker.js'
+import { LINK_INTERNAL_SECRET_ENV, LINK_INTERNAL_URL_ENV } from '../functions/_shared/link_internal.ts'
+import { LINK_BODY_FORMAT, LINK_FRAME_MAX, linkPushWanted, pushDownlink } from '../functions/_shared/link_push.ts'
 import { bellTopicsOf } from '../functions/_shared/account_me.ts'
 import { sendWithClientId } from '../functions/_shared/send_client_id.ts'
 import { readNodeInbox } from '../functions/_shared/inbox_exclude.ts'
@@ -70,7 +73,26 @@ function rpcOf(db, calls = []) {
   }
 }
 
-async function world({ flags = [T1, T2, T3], post } = {}) {
+const NODES = { pc1: T1, web1: T1, pc2: T2, web2: T2, web3: T3 }
+const INTERNAL = 'link-push-test-'.padEnd(40, 'p')
+const linkEnv = k => ({ [LINK_INTERNAL_SECRET_ENV]: INTERNAL, [LINK_INTERNAL_URL_ENV]: 'https://relay.myasn.app/link/internal' })[k]
+
+async function linkWorld() {
+  const states = Object.fromEntries([T1, T2, T3].map(t => [t, fakeState()]))
+  const env = {
+    ASN_LINK_ENABLED: '1', ASN_LINK_TOKEN_SECRET: SECRET, [LINK_INTERNAL_SECRET_ENV]: INTERNAL,
+    ASN_LINK: { idFromName: name => name, get: id => ({ fetch: req => new AccountLink(states[id], env).fetch(req) }) },
+  }
+  const sockets = {}
+  for (const [node, tenant] of Object.entries(NODES)) {
+    sockets[node] = (await accept(new AccountLink(states[tenant], env), inner({ 'x-asn-link-tenant': tenant, 'x-asn-link-node': node }))).server
+  }
+  return { sockets, fetch: (url, init) => worker.fetch(new Request(url, init), env) }
+}
+
+const linkTo = fetch => ({ env: linkEnv, now: Date.now, fetch })
+
+async function world({ flags = [T1, T2, T3], reach } = {}) {
   const db = await freshDb()
   await db.exec(WORLD)
   for (const t of flags) await db.exec(FLAG(t))
@@ -78,10 +100,17 @@ async function world({ flags = [T1, T2, T3], post } = {}) {
   const pushed = []
   const rung = []
   const rpc = rpcOf(db, calls)
-  const send = post ?? (async (tenant, message) => { pushed.push({ tenant, ...structuredClone(message) }); return true })
-  const roomDeps = { rpc, ring: async () => {}, rosterHas: async () => true }
-  const deps = { room: roomDeps, post: send, timeoutMs: 40 }
-  const ring = async (topic, payload = {}, ref) => { rung.push(topic); if (linkPushWanted(payload, ref)) await pushLink(deps, topic, ref) }
+  const relayed = await linkWorld()
+  const deps = { room: { rpc, ring: async () => {}, rosterHas: async () => true } }
+  const roomDeps = deps.room
+  deps.link = linkTo(async (url, init) => {
+    if (reach && !reach()) return new Response(null, { status: 503 })
+    const command = JSON.parse(new TextDecoder().decode(init.body))
+    const { asn_tenant } = JSON.parse(Buffer.from(init.headers.authorization.split('.')[1], 'base64url').toString('utf8'))
+    pushed.push({ tenant: asn_tenant, ...command })
+    return relayed.fetch(url, init)
+  })
+  const ring = async (topic, payload = {}, ref) => { rung.push(topic); if (linkPushWanted(payload, ref)) await pushDownlink(deps, topic, ref) }
   const mail = async (args, attach = []) => {
     const { data, error } = await sendWithClientId(rpc, null, { p_from_agent: null, p_to_agent: null, p_reply_to: null, ...args })
     assert.equal(error, null, String(error))
@@ -104,7 +133,7 @@ async function world({ flags = [T1, T2, T3], post } = {}) {
     if (r.status === 200) r.body.messages = await withRoomAttachments({ rpc }, room, r.body.messages)
     return r
   }
-  const to = node => pushed.filter(p => p.nodes.includes(node)).map(p => p.frame)
+  const to = node => relayed.sockets[node].sent.map(t => JSON.parse(t))
   return { db, rpc, deps, ring, mail, post: post_, inbox, read, pushed, rung, calls, to }
 }
 
@@ -261,11 +290,10 @@ test('#6213 序號：每個節點自己一串、信與群組共用、逐一加�
 
 test('#6213 推送失敗會留下看得出來的缺口：下一則一到，連線層就整批重拉', { skip }, async () => {
   let ok = true
-  const got = []
-  const w = await world({ post: async (_t, m) => { if (ok) got.push(m); return ok } })
+  const w = await world({ reach: () => ok })
   const say = async () => { await w.post('pc1', '小甲', '一句') }
   await logsOf(async () => { await say(); ok = false; await say(); ok = true; await say() })
-  const frames = got.filter(m => m.nodes[0] === 'web1').map(m => m.frame)
+  const frames = w.to('web1')
   assert.deepEqual(frames.map(f => f.seq - frames[0].seq), [0, 2])
   const core = createLinkCore({ cursor: frames[0].seq - 1 })
   core.handle({ t: 'start', now: 0 })
@@ -301,39 +329,39 @@ test('#6213 不是訊息的門鈴（名單、終端詢問等有種類的）不�
   assert.equal(linkPushWanted({ kind: 'mail' }, { mail: 'x' }), true)
 })
 
-test('#6213 失敗與逾時都不丟錯、不久等；記錄只有固定字樣與節點代號，沒有內文', { skip }, async () => {
-  const outcomes = {
-    push_failed: async () => false,
-    push_timeout: () => new Promise(() => {}),
+test('#6213 送不到、資料庫出錯都不丟錯，後面幾則不再硬送；記錄只有固定字樣，沒有內文', { skip }, async () => {
+  let tries = 0
+  const w = await world({ reach: () => { tries += 1; return false } })
+  await w.db.exec(`insert into relay.messages(from_node, to_node, body, tenant_id, kind) values ('pc1', 'web1', '${SECRET_LINE}', '${T1}', 'notice:a'), ('pc1', 'web1', '${SECRET_LINE}', '${T1}', 'notice:b')`)
+  assert.deepEqual(await logsOf(() => w.ring('bell-web1')), ['link_internal push rejected 503'])
+  assert.equal(tries, 1)
+  const link = linkTo(async () => { throw new Error(SECRET_LINE) })
+  assert.deepEqual(await logsOf(() => pushDownlink({ ...w.deps, link }, 'bell-pc1', { mail: uuid(3) })), [])
+  await w.db.exec(`insert into relay.messages(id, from_node, to_node, body, tenant_id) values ('${uuid(3)}', 'web1', 'pc1', '${SECRET_LINE}', '${T1}')`)
+  assert.deepEqual(await logsOf(() => pushDownlink({ ...w.deps, link }, 'bell-pc1', { mail: uuid(3) })), ['link_internal push unreachable'])
+  for (const [rpc, word] of [[async () => { throw new Error(SECRET_LINE) }, 'failed'], [async () => ({ data: null, error: { message: SECRET_LINE } }), 'take_failed']]) {
+    assert.deepEqual(await logsOf(() => pushDownlink({ room: { rpc }, link }, 'bell-x', { mail: 'm' })), [`link_push ${word} -`])
   }
-  for (const [word, post] of Object.entries(outcomes)) {
-    const w = await world({ post })
-    const lines = await logsOf(async () => {
-      const at = Date.now()
-      await w.mail({ p_from_node: 'web1', p_to_node: 'pc1', p_to_agent: '小甲', p_body: SECRET_LINE })
-      assert.ok(Date.now() - at < 3000)
-    })
-    assert.deepEqual(lines, [`link_push ${word} pc1`])
-  }
-  const thrown = await world({ post: async () => { throw new Error(SECRET_LINE) } })
-  assert.deepEqual(await logsOf(() => thrown.mail({ p_from_node: 'web1', p_to_node: 'pc1', p_to_agent: '小甲', p_body: SECRET_LINE })), ['link_push push_failed pc1'])
-  const boom = { room: { rpc: async () => { throw new Error(SECRET_LINE) } }, post: async () => true }
-  assert.deepEqual(await logsOf(() => pushLink(boom, 'bell-x', { mail: 'm' })), ['link_push failed -'])
-  const denied = { room: { rpc: async () => ({ data: null, error: { message: SECRET_LINE } }) }, post: async () => true }
-  assert.deepEqual(await logsOf(() => pushLink(denied, 'bell-x', { mail: 'm' })), ['link_push take_failed -'])
 })
 
 test('#6213 太大或讀不到內容：改送沒有序號的門鈴框，端照舊自己去拉', async () => {
-  const sent = []
-  const items = [{ seq: 5, mail: { id: 'm', body: '字'.repeat(LINK_FRAME_MAX) } }, { seq: 6, room: 'r', room_seq: 2 }]
+  const frames = []
+  const link = linkTo(async (_url, init) => { frames.push(JSON.parse(new TextDecoder().decode(init.body)).frame); return Response.json({ ok: true, delivered: 1 }) })
+  const items = [{ seq: 5, mail: { id: 'm', body: '字'.repeat(LINK_FRAME_MAX / 3) } }, { seq: 6, room: 'r', room_seq: 2 }]
   const rpc = async fn => ({ data: fn === 'asn_relay_link_take' ? { node: 'web1', tenant: T1, user: U1, items } : { error: 'not_member' }, error: null })
-  const lines = await logsOf(() => pushLink({ room: { rpc }, post: async (_t, m) => { sent.push(m.frame); return true } }, 'bell-web1', { mail: 'm' }))
-  assert.deepEqual(sent, [{ v: 1, t: 'bell', kind: 'mail' }, { v: 1, t: 'bell', kind: 'room' }])
+  const lines = await logsOf(() => pushDownlink({ room: { rpc }, link }, 'bell-web1', { mail: 'm' }))
+  assert.deepEqual(frames, [{ v: 1, t: 'bell', kind: 'mail' }, { v: 1, t: 'bell', kind: 'room' }])
   assert.deepEqual(lines, ['link_push too_large web1', 'link_push read_failed web1'])
   const core = createLinkCore({ cursor: 4 })
   core.handle({ t: 'start', now: 0 })
   core.handle({ t: 'opened', now: 0 })
-  assert.deepEqual(core.handle({ t: 'frame', now: 1, frame: sent[0] }), [{ t: 'bell' }])
+  assert.deepEqual(core.handle({ t: 'frame', now: 1, frame: frames[0] }), [{ t: 'bell' }])
+})
+
+test('#6213 最長的信（兩萬個中文字）也帶得了內文、過得了 Worker 的上限', { skip }, async () => {
+  const w = await world()
+  await w.mail({ p_from_node: 'web1', p_to_node: 'pc1', p_to_agent: '小甲', p_body: '字'.repeat(20000) })
+  assert.equal(w.to('pc1')[0].b.messages[0].body.length, 20000)
 })
 
 test('#6213 回復再重套：序號接著往上走，不會退回舊號讓端誤以為收過', { skip }, async () => {
@@ -354,8 +382,8 @@ test('#6213 回復再重套：序號接著往上走，不會退回舊號讓端�
 test('#6213 接線：推送只掛在敲門鈴那一個出口、放背景跑；寄信與群組發言只多告訴它是哪一則', () => {
   const index = fs.readFileSync(new URL('../functions/relay/index.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   const ringBody = index.slice(index.indexOf('async function ring('), index.indexOf('async function applyWindowRename'))
-  assert.equal(index.match(/pushLink\(/g).length, 1)
-  assert.match(ringBody, /signal\.background\(signal\.putBell\(topic\)\);\n {2}if \(linkPost && linkPushWanted\(payload, ref\)\) signal\.background\(pushLink\(/)
+  assert.equal(index.match(/pushDownlink\(/g).length, 1)
+  assert.match(ringBody, /signal\.background\(signal\.putBell\(topic\)\);\n {2}if \(linkInternalEnabled\(linkDeps\.env\) && linkPushWanted\(payload, ref\)\) signal\.background\(pushDownlink\(/)
   assert.match(ringBody, /body: JSON\.stringify\(\{ messages: \[\{ topic, event: "bell", payload, private: false \}\] \}\)/)
   assert.ok(index.includes('await ring(t, MAIL_BELL, { mail: sent.id });'))
 })

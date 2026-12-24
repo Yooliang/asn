@@ -72,7 +72,8 @@ import { requestReadSync } from "../_shared/read_sync.ts";
 import { approveCorsHeaders, DEVICE_CODE_ACTIONS, handleDeviceCodeAction, randomUserCode } from "../_shared/device_code.ts";
 import { CLOUD_CHANNEL_ACCOUNT_ACTIONS, handleCloudChannelAccountAction, handleCloudChannelsReport } from "../_shared/cloud_channels.ts";
 import { handleTts, TtsLimiter, ttsVoicesResponse } from "../_shared/tts.ts";
-import { type LinkPost, linkPushWanted, type LinkRef, pushLink } from "../_shared/link_push.ts";
+import { linkInternalEnabled, type LinkInternalDeps } from "../_shared/link_internal.ts";
+import { linkPushWanted, type LinkRef, pushDownlink } from "../_shared/link_push.ts";
 import { handleLinkToken, LINK_PER_HOUR, LINK_PER_MINUTE, linkDisabledResponse, linkEnabled } from "../_shared/link_token.ts";
 import { handlePresenceToken, PRESENCE_PER_HOUR, PRESENCE_PER_MINUTE, presenceDisabledResponse, presenceEnabled } from "../_shared/presence_token.ts";
 import { announceWebLogin, DEVICE_WEB_ACTIONS, gateWebRequest, handleDeviceWebAction, handleWebAction, memoVerify, registerWebLogin, sessionIdOfToken, WEB_FORBIDDEN, WEB_HEADER, webCredentialCheck, webCredentialTokens, webOrigins, webPreflight, webRequestInfo, webWriteBlocked, withWebCors } from "../_shared/web_session.ts";
@@ -89,7 +90,7 @@ const fcm = createFcm({ get: (k) => Deno.env.get(k) });
 
 const MAIL_BELL = { kind: "mail" };
 const ROSTER_BELL = { kind: "roster" };
-const linkPost: LinkPost | null = null;
+const linkDeps: LinkInternalDeps = { env: (k) => Deno.env.get(k), fetch: async (url, init) => await fetch(url, init), now: Date.now };
 async function ring(topic: string, payload: Record<string, unknown> = {}, ref?: LinkRef) {
   try {
     const r = await fetch(`${SUPABASE_URL}/realtime/v1/api/broadcast`, {
@@ -102,7 +103,7 @@ async function ring(topic: string, payload: Record<string, unknown> = {}, ref?: 
     console.error("bell error", String(e));
   }
   signal.background(signal.putBell(topic));
-  if (linkPost && linkPushWanted(payload, ref)) signal.background(pushLink({ room: roomDeps(), post: linkPost }, topic, ref));
+  if (linkInternalEnabled(linkDeps.env) && linkPushWanted(payload, ref)) signal.background(pushDownlink({ room: roomDeps(), link: linkDeps }, topic, ref));
 }
 
 // deno-lint-ignore no-explicit-any
