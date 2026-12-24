@@ -54,6 +54,17 @@ mod tests {
         assert!(t.elapsed() < Duration::from_secs(1));
     }
 
+    #[tokio::test]
+    async fn _6208_放慢時看畫面的備援間隔是兩倍_不是收信那種十分鐘() {
+        let pace = crate::poll_pace::PollPace::default();
+        let mut polls = pace.watch();
+        pace.set(crate::poll_pace::Health::Well, || true);
+        let t = Instant::now();
+        let woke = tokio::time::timeout(Duration::from_secs(5), wait_next(Duration::from_millis(80), &Notify::new(), &mut polls)).await;
+        assert_eq!(woke, Ok(Woke::Timer));
+        assert!(t.elapsed() >= Duration::from_millis(150), "實際 {:?}", t.elapsed());
+    }
+
     #[test]
     fn 守門_備援間隔鎖在30秒() {
         assert_eq!(POLL_INTERVAL_SECS, 30, "#2161 3b：不要退回 10，也不要放到 60");
