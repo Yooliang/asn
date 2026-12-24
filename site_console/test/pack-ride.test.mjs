@@ -1,22 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { decide, describe } from '../collector/pack-lib.mjs';
-import { RIDE_LABEL } from '../collector/pack-rule.mjs';
-import { SYNC_FILES } from '../collector/pack-rules.mjs';
+import { RIDE_LABEL, rideNote } from '../collector/pack-rule.mjs';
+import { CAN_ALL, SYNC_FILES } from '../collector/pack-rules.mjs';
 import { LABEL, OVERVIEW } from '../collector/queries.mjs';
 import { packFacts } from '../collector/release.mjs';
-import { full, M0, mainCommit, overview, pass, pr, sha, world } from '../test-helpers/pack-world.mjs';
+import { cloudWorld } from '../test-helpers/cloud-world.mjs';
+import { full, M0, mainCommit, overview, pass, pr, say, sha, world } from '../test-helpers/pack-world.mjs';
 
 const N = 'ASN Node 測試';
 const B = 'ASN 後端測試';
 const FIVE = [11, 12, 13, 14, 15];
 const TITLE = 'release: 0.4.16 版號合回主線';
-const sync = (over = {}) => pr(40, { head: sha('a'), headRefName: 'release/sync-0.4.16', title: TITLE, label: RIDE_LABEL, labelBy: 'OWNER', comments: [], files: SYNC_FILES, ...over });
+const BOT = 'OWNER';
+const CAN = { ...CAN_ALL, releaser: BOT };
+const ON = JSON.stringify({ mode: 'on', releaser: BOT });
+const user = (login) => ({ __typename: 'User', login });
+const checked = (head = sha('a'), login = BOT) => [say(rideNote(head), 3, login)];
+const sync = (over = {}) => pr(40, { head: sha('a'), author: user(BOT), headRefName: 'release/sync-0.4.16', title: TITLE, label: RIDE_LABEL, labelBy: BOT, comments: checked(), files: SYNC_FILES, ...over });
 const members = (w) => w.state.pack?.prs.map((p) => p.n);
 const did = (w, method, re) => w.calls.filter((c) => c.method === method && re.test(c.path));
 const landed = (w) => did(w, 'PUT', /merge$/).length;
 async function opened(prs, opt = {}) {
-  const w = world(opt);
+  const w = world({ mode: ON, ...opt });
   const p = w.boot();
   await p.round(overview(prs));
   return { w, p, prs };
@@ -55,8 +61,13 @@ test('#7160 版號那張不能搭：包照開、不帶它，記錄寫原因', as
     [{ mergeable: 'CONFLICTING' }, /跳過 #40：跟主線衝突/],
     [{ labels: both }, /跳過 #40：掛了「停發版」/],
     [{ files: [...SYNC_FILES, 'app/ui/a.mjs'] }, /跳過 #40：改到版本檔與更新說明以外的檔（app\/ui\/a\.mjs）/],
-    [{ labelBy: 'STRANGER' }, /跳過 #40：貼「搭合併包」的人沒有寫入權/],
-    [{ labelBy: null }, /跳過 #40：看不到是誰貼的「搭合併包」/],
+    [{ labelBy: null }, /跳過 #40：「搭合併包」不是發版帳號貼的、看不到是誰貼的「搭合併包」/],
+    [{ labelBy: 'MEMBER' }, /跳過 #40：「搭合併包」不是發版帳號貼的$/m],
+    [{ author: user('MEMBER') }, /跳過 #40：不是發版帳號開的$/m],
+    [{ comments: [] }, /跳過 #40：發版帳號還沒寫下查過這個版本/],
+    [{ comments: checked(sha('b')) }, /跳過 #40：發版帳號還沒寫下查過這個版本/],
+    [{ comments: checked(sha('a'), 'MEMBER') }, /跳過 #40：發版帳號還沒寫下查過這個版本/],
+    [{ headRefOid: sha('b') }, /跳過 #40：發版帳號還沒寫下查過這個版本/],
   ];
   for (const [over, why] of cases) {
     const { w } = await opened([sync(over), ...full()]);
@@ -81,7 +92,7 @@ test('#7160 版號那張併不進去：跳過它，五張照開；同一個版�
   const { w } = await opened([sync(), ...full()], { conflict: [sha('a')] });
   assert.deepEqual(members(w), FIVE);
   assert.deepEqual(w.state.conflicts, [{ n: 40, head: sha('a'), main: M0 }]);
-  const d = decide({ prs: [sync(), ...full()], commits: [mainCommit(M0)] }, { conflicts: w.state.conflicts });
+  const d = decide({ prs: [sync(), ...full()], commits: [mainCommit(M0)] }, { conflicts: w.state.conflicts }, CAN);
   assert.equal(d.ride, undefined);
 });
 
@@ -116,7 +127,7 @@ test('#7160 狀態檔不見、包裡沒有版號：只認五張，不會把主�
 });
 
 test('#7160 記錄寫得出有帶版號；主控台的包內清單不列版號那張', () => {
-  const d = decide({ prs: [sync(), ...full()], commits: [mainCommit(M0)] }, null);
+  const d = decide({ prs: [sync(), ...full()], commits: [mainCommit(M0)] }, null, CAN);
   assert.match(describe(d), /^會開一包 5 張：#11 #12 #13 #14 #15，帶上版號合回 #40/);
   const commit = (n, title) => ({ commit: { message: `Merge pull request #${n}: ${title}`, parents: { nodes: [{ oid: 'x' }, { oid: 'y' }] } } });
   const facts = packFacts({ number: 1, files: { totalCount: 1, nodes: [{ path: 'app/ui/a.mjs' }] }, commits: { nodes: [commit(40, TITLE), commit(11, '甲')] } });
@@ -125,4 +136,38 @@ test('#7160 記錄寫得出有帶版號；主控台的包內清單不列版號�
 
 test('#7160 查詢帶得到搭包的 PR', () => {
   assert.ok(OVERVIEW.includes(`labels:["${RIDE_LABEL}"]`));
+});
+
+test('#7160 版號那張改到的檔看不完整：不帶', () => {
+  const node = sync();
+  const d = decide({ prs: [{ ...node, files: { ...node.files, totalCount: 101 } }, ...full()], commits: [mainCommit(M0)] }, null, CAN);
+  assert.equal(d.ride, undefined);
+  assert.ok(d.skipped.some((x) => x.n === 40 && x.why === '改到的檔看不完整'));
+});
+
+test('#7160 沒有設發版帳號：一律不帶版號那張，五張照開', async () => {
+  for (const mode of ['on', JSON.stringify({ mode: 'on', releaser: '' }), JSON.stringify({ mode: 'on', releaser: 7 })]) {
+    const { w } = await opened([sync(), ...full()], { mode });
+    assert.deepEqual(members(w), FIVE);
+    assert.ok(w.logs.some((l) => /跳過 #40：沒有設發版帳號，不帶版號那張/.test(l)));
+  }
+});
+
+test('#7160 發版帳號沒有寫入權：不帶', async () => {
+  const { w } = await opened([sync(), ...full()], { roles: { [BOT]: 'read' } });
+  assert.ok(!members(w)?.includes(40));
+});
+
+test('#7160 還在確認留言的人是不是自己人：這一輪先不帶', () => {
+  const d = decide({ prs: [{ ...sync(), unsure: true }, ...full()], commits: [mainCommit(M0)] }, null, CAN);
+  assert.equal(d.ride, undefined);
+  assert.ok(d.skipped.some((x) => x.n === 40 && x.why === '還在確認留言和貼標籤的人是不是自己人'));
+});
+
+test('#7160 線上版：發版帳號從資料庫的開關讀，設了才帶版號那張', async () => {
+  for (const [releaser, seen] of [[BOT, /會開一包 5 張：#11 #12 #13 #14 #15，帶上版號合回 #40/], [null, /跳過 #40：沒有設發版帳號/]]) {
+    const c = cloudWorld({ board: 'test', pack: 'on', prs: [sync(), ...full()], tree: { 'collector/control/releaser': releaser } });
+    assert.equal(await c.boot()(), 'done');
+    assert.ok(c.logs.some((l) => seen.test(l)), c.logs.join('\n'));
+  }
 });

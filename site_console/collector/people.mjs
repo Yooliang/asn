@@ -2,8 +2,7 @@ import { createBodies } from './bodies.mjs';
 import { isUser } from './lib.mjs';
 import { RIDE_LABEL } from './pack-rule.mjs';
 import { counts, isSync, labelEvents } from './pack-rules.mjs';
-import { LABEL } from './queries.mjs';
-import { REPO } from './queries.mjs';
+import { LABEL, REPO } from './queries.mjs';
 
 const ASK_PER_ROUND = 10;
 const YES_MS = 10 * 60_000;

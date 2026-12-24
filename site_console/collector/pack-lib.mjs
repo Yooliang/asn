@@ -14,8 +14,8 @@ const MODES = new Set(['off', 'plan', 'on']);
 export function parseMode(text) {
   if (text === null) return { mode: 'off' };
   try {
-    const mode = JSON.parse(text)?.mode;
-    return MODES.has(mode) ? { mode } : { mode: 'off', error: `看不懂的開關：${JSON.stringify(mode)}` };
+    const { mode, releaser } = JSON.parse(text) ?? {};
+    return MODES.has(mode) ? { mode, ...(releaser && typeof releaser === 'string' ? { releaser } : {}) } : { mode: 'off', error: `看不懂的開關：${JSON.stringify(mode)}` };
   } catch (e) {
     return { mode: 'off', error: `開關內容壞掉：${e.message}` };
   }
@@ -54,13 +54,13 @@ function pickRide(prs, conflicts, main, can) {
 
 const isOurs = (node) => isOwnBranch(node.headRefName) && !node.isCrossRepository;
 
-function whatChanged(member, prs) {
+function whatChanged(member, prs, can) {
   const node = prs.find((p) => p.number === member.n);
   if (!node) return `#${member.n} 已經不是開著的`;
   if (node.headRefOid !== member.head) return `#${member.n} 換了新版`;
   if (node.isDraft) return `#${member.n} 改回草稿`;
   if (member.sync) {
-    const why = rideProblems(node);
+    const why = rideProblems(node, can.releaser);
     return why.length ? `#${member.n} ${why.join('、')}` : '';
   }
   if (!hasLabel(node)) return `#${member.n} 的「${LABEL}」拿掉了`;
@@ -71,14 +71,14 @@ function whatChanged(member, prs) {
 
 const RED_WHY = '沒過：';
 
-function judge(pack, node, prs, main) {
+function judge(pack, node, prs, main, can) {
   const is = (act, why = '') => ({ act, pack, why });
   const c = headChecks(tipOf(node));
   const rerunGreen = pack.stopped.startsWith(RED_WHY) && !c.failed.length && !c.cancelled.length && !c.pending;
   if (pack.stopped && !rerunGreen) return is('stop', pack.stopped);
   if (node.headRefOid !== pack.head) return is('stop', '包的分支被推了別的東西');
   if (c.failed.length || (c.cancelled.length && !c.pending)) return is('stop', `${RED_WHY}${[...c.failed, ...c.cancelled.map((x) => `${x}（被取消）`)].join('、')}`);
-  const changed = pack.prs.map((m) => whatChanged(m, prs)).filter(Boolean);
+  const changed = pack.prs.map((m) => whatChanged(m, prs, can)).filter(Boolean);
   if (changed.length) return is('void', changed.join('、'));
   if (main.sha !== pack.base || node.mergeable === 'CONFLICTING') return is('void', '主線動過，這一包合不進去了');
   const ran = EVERY_TIME.every((name) => c.runs.some((r) => r.name === name && r.conclusion === 'SUCCESS'));
@@ -112,7 +112,7 @@ export function decide({ prs, commits }, rawState, can = CAN_ALL) {
   const done = (d) => ({ ...d, main });
   if (own) {
     const node = prs.find((p) => (own.n ? p.number === own.n : isOurs(p) && p.headRefName === own.branch));
-    if (node) return done(judge({ ...own, n: node.number }, node, prs, main));
+    if (node) return done(judge({ ...own, n: node.number }, node, prs, main, can));
     return done({ act: own.n ? 'gone' : 'resume', pack: own });
   }
   const lost = prs.filter(isOurs).sort((a, b) => a.number - b.number)[0];

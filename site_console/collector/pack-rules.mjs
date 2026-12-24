@@ -1,6 +1,6 @@
 import { firstLineOf, isTrusted, isUser, latestChecks, reviewerOf, reviewStatus, rollupChecks, settleAggregates, verdictOf } from './lib.mjs';
 import { jobInfo, workflowInfo } from './names.mjs';
-import { RIDE_LABEL } from './pack-rule.mjs';
+import { RIDE_LABEL, rideNote } from './pack-rule.mjs';
 import { LABEL } from './queries.mjs';
 
 const MAIN = 'main';
@@ -119,22 +119,27 @@ export function whyNot(node, can = CAN_ALL) {
 }
 
 const SYNC_HEAD = /^release\/sync-\d+\.\d+\.\d+$/;
-const STOP_LABEL = '停發版';
+export const STOP_LABEL = '停發版';
 export const SYNC_FILES = ['app/package.json', 'app/src-tauri/tauri.conf.json', 'app/src-tauri/Cargo.toml', 'plugins/claude-mod/.claude-plugin/plugin.json', 'app/src-tauri/Cargo.lock', 'app/CHANGELOG.md'];
 export const isSync = (node) => SYNC_HEAD.test(node.headRefName) && !node.isCrossRepository;
 export const isRiding = (node) => isSync(node) && hasLabel(node, RIDE_LABEL);
 
-export function rideProblems(node) {
+export function rideProblems(node, releaser) {
+  if (!releaser) return ['沒有設發版帳號，不帶版號那張'];
+  const byReleaser = (who) => isUser(who) && who.login === releaser;
   const stray = node.files.nodes.map((f) => f.path).filter((p) => !SYNC_FILES.includes(p));
   return [
     !hasLabel(node, RIDE_LABEL) && `「${RIDE_LABEL}」拿掉了`,
     hasLabel(node, STOP_LABEL) && `掛了「${STOP_LABEL}」`,
     stray.length > 0 && `改到版本檔與更新說明以外的檔（${stray.slice(0, 3).join('、')}）`,
     node.files.nodes.length < node.files.totalCount && '改到的檔看不完整',
+    !byReleaser(node.author) && '不是發版帳號開的',
+    hasLabel(node, RIDE_LABEL) && !byReleaser(labelEvents(node, RIDE_LABEL).at(-1)?.actor) && `「${RIDE_LABEL}」不是發版帳號貼的`,
     !node.unsure && labelProblem(node, RIDE_LABEL),
+    !node.unsure && !node.comments.nodes.some((c) => byReleaser(c.author) && firstLineOf(c.body) === rideNote(node.headRefOid)) && '發版帳號還沒寫下查過這個版本',
   ].filter(Boolean);
 }
-export const whyNoRide = (node, can = CAN_ALL) => [...stateProblems(node, can), ...(node.unsure ? ['還在確認貼標籤的人是不是自己人'] : []), ...rideProblems(node)];
+export const whyNoRide = (node, can = CAN_ALL) => [...stateProblems(node, can), ...(node.unsure ? ['還在確認留言和貼標籤的人是不是自己人'] : []), ...rideProblems(node, can.releaser)];
 
 
 export const EVERY_TIME = ['ASN Node 測試', 'ASN 後端測試'];

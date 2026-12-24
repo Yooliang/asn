@@ -102,7 +102,7 @@ export const OVERVIEW = `query{${IN_REPO}{
     messageHeadline committedDate associatedPullRequests(first:1){nodes{number title}} ${ROLLUP}}}}}}
 }}`;
 
-const FOR_PACK = `fragment ForPack on PullRequest{number title body state isDraft headRefOid headRefName baseRefName isCrossRepository mergeable
+const FOR_PACK = `fragment ForPack on PullRequest{number title body state author${WHO} isDraft headRefOid headRefName baseRefName isCrossRepository mergeable
   labels(first:30){nodes{name}} closingIssuesReferences(first:20){nodes{number repository{nameWithOwner}}}
   timelineItems(last:50,itemTypes:[LABELED_EVENT]){nodes{... on LabeledEvent{createdAt actor${WHO} label{name}}}}
   files(first:100){totalCount nodes{path changeType}}

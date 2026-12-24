@@ -6,9 +6,10 @@ import path from 'node:path'
 import { membersSince } from '../../../release/release_pr.mjs'
 import { isSyncTitle, lineTitleOf } from '../../../release/release_line.mjs'
 import { syncBranchOf, syncTitleOf } from '../../../release/line_merge_back.mjs'
+import { STOP_LABEL as STOP_IN_RELEASE } from '../../../release/release_gate.mjs'
 import { COMMIT_PATHS } from '../../../release/release-tag.mjs'
 import { memberOf } from '../../../site_console/collector/pack-lib.mjs'
-import { isSync, SYNC_FILES } from '../../../site_console/collector/pack-rules.mjs'
+import { isSync, STOP_LABEL, SYNC_FILES } from '../../../site_console/collector/pack-rules.mjs'
 
 function packWithSync({ git, work }, title) {
   git(['checkout', '--quiet', '-B', 'sync', 'origin/main'])
@@ -45,8 +46,9 @@ test('#7160 認版號合回的標題，跟發版程式寫的那一個一致', ()
   for (const t of [lineTitleOf('0.4.16'), `改善：${syncTitleOf('0.4.16')}`, `${syncTitleOf('0.4.16')}了`]) assert.ok(!isSyncTitle(t), t)
 })
 
-test('#7160 合併包認的分支、標題、能動的檔，都跟發版程式寫的一致', () => {
+test('#7160 合併包認的分支、標題、能動的檔、停發版的標籤，都跟發版程式寫的一致', () => {
   assert.ok(isSync({ headRefName: syncBranchOf('0.4.16'), isCrossRepository: false }))
   assert.equal(memberOf({ message: `Merge pull request #1: ${syncTitleOf('0.4.16')}`, parents: [{ sha: 'a' }, { sha: 'b' }] }).sync, true)
   assert.deepEqual([...SYNC_FILES].sort(), [...COMMIT_PATHS].sort())
+  assert.equal(STOP_LABEL, STOP_IN_RELEASE)
 })

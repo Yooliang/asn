@@ -30,6 +30,7 @@ export function createPack({ github, config, store, notify, log, now, sleep, can
   let pausedUntil = 0;
   let said = '';
   let badConfig = '';
+  let releaser;
 
   const say = (msg) => {
     if (msg !== said) log('INFO', `合併包：${msg}`);
@@ -37,14 +38,15 @@ export function createPack({ github, config, store, notify, log, now, sleep, can
   };
 
   async function readMode() {
-    const { mode, error = '' } = parseMode(await config.read());
+    const { mode, error = '', ...rest } = parseMode(await config.read());
+    releaser = rest.releaser;
     if (error && error !== badConfig) log('ERROR', `合併包：${error}，先當關著`);
     badConfig = error;
     return mode;
   }
 
   const load = () => withDefaults(store.load());
-  const think = () => decide(view, load(), can);
+  const think = () => decide(view, load(), { ...can, releaser });
   const update = (patch) => store.save({ ...load(), ...patch });
 
   async function call(method, path, body, okay = [200, 201, 204]) {
@@ -195,7 +197,7 @@ export function createPack({ github, config, store, notify, log, now, sleep, can
   }
 
   async function merge(pack) {
-    const again = decide(await readDetails(github, numbersOf(pack)), load(), can);
+    const again = decide(await readDetails(github, numbersOf(pack)), load(), { ...can, releaser });
     if (again.act !== 'merge') return log('INFO', `合併包：動手前再看一次，先不合：${describe(again)}`);
     if ((await readMode()) !== 'on') return log('INFO', '合併包：動手前再看一次，開關已經關掉，先不合');
     const res = await call('PUT', `pulls/${pack.n}/merge`, { merge_method: 'merge', sha: pack.head }, [200, 403]);
