@@ -58,7 +58,6 @@
 
 :root[data-skin="line"] .buddy,:root[data-skin="line"] .room-btn{border-radius:14px}
 :root[data-skin="line"] .buddy.on,:root[data-skin="line"] .room-btn.on{background:var(--panel);border-color:transparent;box-shadow:0 1px 2px rgba(20,30,25,.05),0 8px 24px rgba(20,30,25,.06)}
-/* 搜尋列旁的「＋」（開新視窗）：36px 圓鈕，和搜尋鈕一樣大；原本在用戶區裡的那顆藏起來 */
 :root[data-skin="line"] .search-plus:hover{background:var(--ls-hover)}
 :root[data-skin="line"] .search .search-ic{width:36px;height:36px;border-radius:50%}
 
@@ -137,7 +136,6 @@
 :root[data-skin="line"] .chatpane-main,:root[data-skin="line"] .conv,:root[data-skin="line"] .conv-main,:root[data-skin="line"] .msgs,
 :root[data-skin="line"] .compose-row,:root[data-skin="line"] .mbar,:root[data-skin="line"] .m-chat,:root[data-skin="line"] .m-chat .msgs,
 :root[data-skin="line"] .m-chat .conv-main{background:var(--line-bg)}
-/* #1517 之 2：輸入區整條白底（手機原本被上面的藍底蓋過） */
 :root[data-skin="line"] .compose-row,:root[data-skin="line"] .m-chat .compose-row,:root[data-skin="line"] .compose-main,:root[data-skin="line"] .m-chat .compose-main{background:#fff}
 :root[data-skin="line"] .msgs{--muted:var(--line-bg-ink);--msg-st-muted:var(--line-bg-ink);--msg-st-read:#14507a}
 :root[data-skin="line"] .older-note{text-align:center;color:var(--line-bg-ink);font-size:var(--fs-2)}
