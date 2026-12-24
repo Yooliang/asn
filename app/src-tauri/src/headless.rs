@@ -514,7 +514,6 @@ fn run_inbox(node: &str, relay_home: &std::path::Path, work_dir: std::path::Path
         let restart = agent.restart.clone();
         let presence = spawn_presence(&relay, agent, &work_dir);
         let main = crate::rt::spawn(crate::inbox_mode::run_loop(relay.clone(), store, cfg, log.clone(), wake, shutdown.clone()));
-        // 回報這台使用中的 Claude 帳號（#2856）：桌面版額度列的帳號信箱靠它
         let acct = crate::rt::spawn(crate::headless_acct::run(relay.clone(), log.clone(), work_dir.clone()));
         let key = crate::key_bind::spawn_publish(&relay, &work_dir);
         let code = wait_for_stop_or_update(&restart).await;
