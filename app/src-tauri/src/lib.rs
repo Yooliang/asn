@@ -199,9 +199,9 @@ mod launch;
 #[path = "media/shot.rs"] #[cfg(feature = "gui")]
 #[cfg(desktop)]
 mod shot;
-#[path = "media/stt.rs"] #[cfg(all(desktop, feature = "gui"))]
+#[path = "media/stt.rs"] #[cfg(feature = "gui")]
+#[cfg(desktop)]
 mod stt;
-#[path = "media/stt/unpack.rs"] #[cfg(all(desktop, not(windows), any(feature = "gui", test)))] mod stt_unpack;
 #[path = "shell/tray.rs"] #[cfg(feature = "gui")]
 #[cfg(desktop)]
 mod tray;

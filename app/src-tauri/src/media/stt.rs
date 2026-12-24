@@ -20,7 +20,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
 #[cfg(not(windows))]
-use crate::stt_unpack::extract_engine;
+use crate::voicecfg::unpack::extract_engine;
 
 pub const ENGINE_TAG: &str = "b5454";
 #[cfg(windows)]
@@ -101,7 +101,7 @@ pub fn engine_ready(data_dir: &Path) -> bool {
     }
     #[cfg(not(windows))]
     {
-        crate::stt_unpack::usable(&d)
+        crate::voicecfg::unpack::usable(&d)
     }
 }
 pub fn model_ready(data_dir: &Path, m: &Model) -> bool {
