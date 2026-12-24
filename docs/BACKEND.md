@@ -135,6 +135,19 @@ LINE 註冊同意（#4409，擁有者 12-24 定「先勾同意，才建立 ASN �
 - 編號 `key` 三種內容共用一組，建立後不能改，點擊次數靠它對。
 - 狀態只有 `draft`、`listed`、`unlisted`；上架過的退不回草稿，也刪不掉。排好時間、過期由起訖時間算，不另存。
 
+內容的動作（#7397），`kind` 是 `news`、`products`、`ads`，現在只有 `owner` 能做：
+
+| 動作 | 參數 | 說明 |
+|---|---|---|
+| `explore_list` | `kind`、`category`、`status`、`q`、`page` | 後三個篩選可省略；新的在前，一頁 50 筆，另回 `total` |
+| `explore_get` | `kind`、`key` | 讀一筆 |
+| `explore_create` | `kind`、`key`、`item` | 建一筆草稿；沒給 `key` 就產一個 |
+| `explore_update` | `kind`、`key`、`updated_at`、`item` | 只改 `item` 裡有寫的欄位，寫 `null` 是清掉；`updated_at` 要是上次讀到的，不同就回 `changed_by_other`、不存 |
+| `explore_copy` | `kind`、`key` | 複製成新編號的草稿，不帶分潤代號 |
+| `explore_delete` | `kind`、`key`、`updated_at` | 只刪得掉從來沒上架過的草稿，其他回 `was_listed` |
+
+除了刪除，都回 `{kind, cats, entries}`。每一筆是 `{item, status, created_at, updated_at, affiliate_network, affiliate_code, problems}`：`item` 就是內容檔的那一筆，`problems` 是還不能上架的原因，空的就是欄位都齊。`problems` 由 Edge 用 `_shared/explore_content.mjs` 算，那支跟 `app/ui/lib/explore/explore-content.mjs` 一字不差；改了 App 那一支，要整支複製過來，不然測試會紅。
+
 ## 部署與 migration（負責的 session 自行判斷）
 
 2026-10-22 擁有者授權：部署與套用 migration 由負責的 session 自行判斷執行，不需再徵求同意；部署前先跑完全套測試並確認舊版用戶端不會壞。花錢與不可回復的資料刪除仍要先問。

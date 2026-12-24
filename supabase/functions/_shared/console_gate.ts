@@ -1,4 +1,5 @@
 import type { AuthUser } from "./account.ts";
+import { withProblems } from "./console_explore.ts";
 import { liffOrigins } from "./liff_login.ts";
 import { signedUserId } from "./owner_sign.ts";
 import { rpcCall } from "./rpc_call.ts";
@@ -46,7 +47,7 @@ async function answer(deps: ConsoleDeps, req: Request): Promise<Reply> {
   if (!user) return refused;
   const body = await readBody(req);
   const r = await call(deps, "asn_relay_console", { p_user: user, p_action: typeof body?.do === "string" ? body.do : "", p_args: body?.args ?? {} });
-  return "status" in r ? r : { status: 200, body: r.data };
+  return "status" in r ? r : { status: 200, body: withProblems(body?.do, r.data) };
 }
 
 export async function handleConsole(deps: ConsoleDeps, req: Request): Promise<Response> {
