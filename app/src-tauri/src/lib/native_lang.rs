@@ -21,7 +21,9 @@ pub fn relabel(app: &AppHandle) {
     crate::tray::relabel(app);
     for (label, win) in app.webview_windows() {
         if let Some(title) = title_in(ui_lang::current(), &label) {
-            let _ = win.set_title(&title);
+            if let Err(e) = win.set_title(&title) {
+                elog!("視窗 {label} 的標題換語言失敗：{e}");
+            }
         }
     }
 }

@@ -28,6 +28,7 @@ const { launchBadge, sortVendorCards, vendorCards } = await import('../../ui/lib
 const { launchVendorCards } = await import('../../ui/lib/mobile/mobile-launch.mjs')
 const { MODEL_CATALOG } = await import('../../ui/lib/launch/model-catalog.mjs')
 const { PI_ONLY_VENDORS } = await import('../../ui/lib/launch/pi-models.mjs')
+;(await import('../../ui/lib/i18n/lang.mjs')).setLang('zh-Hant')
 
 const html = fs.readFileSync(new URL('../../ui/pages/list/list.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const piFixture = fs.readFileSync(new URL('../fixtures/pi-list-models-30home.txt', import.meta.url), 'utf8')

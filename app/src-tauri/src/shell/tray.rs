@@ -44,13 +44,11 @@ fn menu_of(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
 
 pub fn relabel(app: &AppHandle) {
     let Some(icon) = app.tray_by_id(TRAY_ID) else { return };
-    match menu_of(app) {
-        Ok(menu) => {
-            let _ = icon.set_menu(Some(menu));
-        }
-        Err(e) => elog!("系統匣選單換語言失敗：{e}"),
+    let tip = tooltip(ui_lang::current(), UNREAD.load(Ordering::Relaxed));
+    let done = menu_of(app).and_then(|menu| icon.set_menu(Some(menu))).and_then(|()| icon.set_tooltip(Some(tip)));
+    if let Err(e) = done {
+        elog!("系統匣換語言失敗：{e}");
     }
-    let _ = icon.set_tooltip(Some(tooltip(ui_lang::current(), UNREAD.load(Ordering::Relaxed))));
 }
 
 /// 關閉名單視窗時要不要攔下改成隱藏

@@ -28,7 +28,6 @@ pub(crate) fn text(lang: &str, key: &str, params: &[(&str, &str)]) -> String {
     text_in(tables(), lang, key, params)
 }
 
-#[cfg(test)]
 pub(crate) fn zh_hant(key: &str, params: &[(&str, &str)]) -> Option<String> {
     sentence(&tables().zh_hant, "zh-Hant", key, params).map(|template| fill(template, params))
 }
