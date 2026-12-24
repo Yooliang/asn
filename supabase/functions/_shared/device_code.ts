@@ -3,21 +3,6 @@ import { NODE_ID_RE, SIGN_PUB_RE, UUID_RE as UUID } from "./id_format.ts";
 import { cleanEmail } from "./account_switch.ts";
 
 export const DEVICE_CODE_ACTIONS = new Set(["device_code_start", "device_code_approve", "device_code_poll", "device_code_peek"]);
-const WEB_PAGE_ACTIONS = new Set(["device_code_approve", "device_code_peek"]);
-
-export const WEB_APPROVE_ORIGIN = "https://myasn.app";
-export const WEB_APPROVE_ORIGINS = new Set([WEB_APPROVE_ORIGIN, "https://www.myasn.app", "https://asnmessenger.web.app"]);
-
-export function approveCorsHeaders(origin: string | null, action: string | null): Record<string, string> | null {
-  if (origin === null || !WEB_APPROVE_ORIGINS.has(origin) || action === null || !WEB_PAGE_ACTIONS.has(action)) return null;
-  return {
-    "access-control-allow-origin": origin,
-    "access-control-allow-methods": "POST, OPTIONS",
-    "access-control-allow-headers": "authorization, content-type",
-    "access-control-max-age": "600",
-    "vary": "origin",
-  };
-}
 
 export const USER_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 export const USER_CODE_RE = /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/;

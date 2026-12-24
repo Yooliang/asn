@@ -1,6 +1,6 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { approveCorsHeaders, type DeviceCodeDeps, handleDeviceCodeAction, parseBind, parseStartClient } from "./device_code.ts";
-import { WEB_DENIED_ACTIONS } from "./web_session.ts";
+import { DEVICE_CODE_ACTIONS, type DeviceCodeDeps, handleDeviceCodeAction, parseBind, parseStartClient } from "./device_code.ts";
+import { WEB_ACTION_LEVELS, WEB_DENIED_ACTIONS } from "./web_session.ts";
 
 const AUTH = "Bearer good-token-good-token-good";
 const UID = "11111111-1111-1111-1111-111111111111";
@@ -89,14 +89,18 @@ Deno.test("#3521 poll 核准後把認領帳號的名字一起交給代理，讓�
   assertEquals(r.body, { status: "approved", id: "n1", key: "SECRETKEY", bell_topic: "b", owner_name: "良糕" });
 });
 
-Deno.test("#3521 官網核准頁可以跨來源呼叫 peek；start、poll 照舊不開；網頁節點不能 peek", () => {
-  assert(approveCorsHeaders("https://myasn.app", "device_code_peek") !== null);
-  assert(approveCorsHeaders("https://www.myasn.app", "device_code_peek") !== null);
-  assert(approveCorsHeaders("https://asnmessenger.web.app", "device_code_peek") !== null);
-  assertEquals(approveCorsHeaders("https://evil.example", "device_code_peek"), null);
-  assertEquals(approveCorsHeaders("https://asnmessenger.web.app", "device_code_poll"), null);
-  assertEquals(approveCorsHeaders("https://asnmessenger.web.app", null), null);
-  assert(WEB_DENIED_ACTIONS.has("device_code_peek"));
+Deno.test("#4161 8 碼只能在已登入的 ASN 核准：四個動作網頁版都不能做，後台也不替任何網頁來源開許可", async () => {
+  for (const a of DEVICE_CODE_ACTIONS) {
+    assert(WEB_DENIED_ACTIONS.has(a), a);
+    assert(WEB_ACTION_LEVELS.D.includes(a), a);
+  }
+  const mod = await Deno.readTextFile(new URL("./device_code.ts", import.meta.url));
+  assertEquals(/access-control|origin/i.test(mod), false);
+  const src = await Deno.readTextFile(new URL("../relay/index.ts", import.meta.url));
+  const from = src.indexOf("DEVICE_CODE_ACTIONS.has(action)) {");
+  const branch = src.slice(from, src.indexOf("ACCOUNT_ACTIONS.has(action)", from + 40));
+  assert(from > 0 && branch.includes("handleDeviceCodeAction("));
+  assertEquals(/cors|OPTIONS|"origin"/i.test(branch), false);
 });
 
 Deno.test("#3521 從帳號卡的「雲端」格配對：approve 帶帳號就綁定，信箱轉小寫；不帶不送新參數；格式不對 400 不碰資料庫", async () => {
