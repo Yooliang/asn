@@ -49,3 +49,12 @@ test('#7448 表格格子裡的 <br> 換行，別的地方與別的標籤照原�
   assert.equal(md('一<br>二'), '<p>一&lt;br&gt;二</p>')
   assert.ok(renderDocument('| a | b |\n|---|---|\n| 一<br>二 | c |').includes('一<br>二'))
 })
+
+test('#7448 www. 開頭的網址也能點，打開用 https', () => {
+  const www = u => `<a href="https://${u}" rel="noopener noreferrer nofollow">${u}</a>`
+  assert.equal(md('官網www.example.com.tw，請看'), `<p>官網${www('www.example.com.tw')}，請看</p>`)
+  assert.equal(md('看 www.example.com/a?b=1&c=2。'), `<p>看 <a href="https://www.example.com/a?b=1&amp;c=2" rel="noopener noreferrer nofollow">www.example.com/a?b=1&amp;c=2</a>。</p>`)
+  for (const t of ['www', 'www.', 'www.x', 'wwwa.example.com', 'a@www.example.com', 'xwww.example.com']) assert.ok(!md(t).includes('<a '), t)
+  assert.equal(md('https://www.example.com'), `<p>${link('https://www.example.com')}</p>`)
+  assert.equal(md('`www.example.com`'), '<p><code>www.example.com</code></p>')
+})

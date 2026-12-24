@@ -47,6 +47,8 @@ const spend = cells => {
 }
 
 const AT_URL = new RegExp(`^${BARE_URL.source}`, 'i')
+const AT_WWW = new RegExp(`^${BARE_URL.source.replace('https?:\\/\\/', 'www\\.(?=[a-z0-9-]+\\.[a-z]{2})')}`, 'i')
+const NOT_BEFORE_WWW = /[A-Za-z0-9.@/_-]/
 
 function trimUrl(u) {
   // 去掉句尾標點與不成對的右括號（括號只數一次，很多右括號的長訊息才不會變慢）
@@ -127,6 +129,11 @@ function inline(s, depth = 0, inCell = false) {
         const u = trimUrl(m[0])
         if (u.length > 8 && linkOf(u)) { flush(); out += aTag(u, esc(u)); i += u.length; continue }
       }
+    }
+    if ((c === 'w' || c === 'W') && !NOT_BEFORE_WWW.test(s[i - 1] ?? '')) {
+      const m = AT_WWW.exec(s.slice(i, i + 2100))
+      const u = m && trimUrl(m[0])
+      if (u && linkOf(`https://${u}`)) { flush(); out += aTag(`https://${u}`, esc(u)); i += u.length; continue }
     }
     // 粗斜體、刪除線
     if (c === '*' || c === '_' || c === '~') {
