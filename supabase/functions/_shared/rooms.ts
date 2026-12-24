@@ -234,6 +234,7 @@ export type RoomDeps = {
   ring: (topic: string, payload?: Record<string, unknown>) => Promise<void>;
   rosterHas: (node: string, agent: string) => Promise<boolean>;
   beforeRing?: (seq: number) => Promise<void>;
+  afterPost?: (room: string, seq: number) => void;
   rank?: RoomRank | null;
 };
 export type Reply = { status: number; body: Json };
@@ -253,7 +254,7 @@ export function statusOfError(e: string): number {
     case "rate_limited": return 429;
     case "forbidden": case "not_member": case "unknown_agent": case "view_only": return 403;
     case "not_found": return 404;
-    case "id_taken": case "version_conflict": case "no_host": case "card_empty": return 409;
+    case "id_taken": case "version_conflict": case "no_host": case "card_empty": case "already_requested": return 409;
     default: return 400;
   }
 }
@@ -288,6 +289,7 @@ export async function postMessage(
   if (isReply(res)) return res;
   if (deps.beforeRing) await deps.beforeRing(res.data.seq);
   await Promise.all((res.data.bell_topics ?? []).map((t: string) => deps.ring(t, { kind: "room" })));
+  deps.afterPost?.(room, res.data.seq);
   const unmatched = unmatchedMentions(body, mem.data.members ?? []);
   return { status: 200, body: { seq: res.data.seq, mentions, ...(unmatched.length ? { unmatched } : {}) } };
 }
@@ -354,6 +356,20 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
     if (isReply(r)) return r;
     if (r.data.free === true) return { status: 200, body: { free: true } };
     return { status: 200, body: { remaining: r.data.remaining, ...(r.data.repeat === true ? { repeat: true } : {}) } };
+  }
+  if (action === "room_card_request") {
+    const partner = params.partner_id;
+    if (typeof partner !== "string" || !PARTNER_ID_RE.test(partner)) return err(400, "bad_partner_id");
+    const summary = typeof params.summary === "string" ? params.summary : "";
+    const seq = typeof params.seq === "string" && /^[0-9]{1,15}$/.test(params.seq) ? Number(params.seq) : params.seq;
+    if (typeof seq !== "number" || !Number.isSafeInteger(seq) || seq < 1 || summary.trim().length < 1 || [...summary.trim()].length > 500 || /\p{Cc}/u.test(summary.trim())) return err(400, "bad_request");
+    const r = await call(deps, "asn_relay_room_card_request", {
+      p_node: me.id, p_partner_id: partner, p_room: room, p_seq: seq, p_summary: summary, p_exec_default: EXEC_CARDS_DEFAULT,
+    });
+    if (isReply(r)) return r;
+    if (r.data.free === true) return { status: 200, body: { free: true } };
+    await Promise.all((r.data.bell_topics ?? []).map((t: string) => deps.ring(t)));
+    return { status: 200, body: { id: r.data.id, short: r.data.short, status: r.data.status, seq: r.data.seq, exec: r.data.exec } };
   }
   if (action === "room_confirm_status") {
     if (!agent) return err(400, "bad_agent");
@@ -437,6 +453,7 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
       ...(Array.isArray(r.data.reads) ? { reads: r.data.reads } : {}),
       ...(Array.isArray(r.data.wakes) ? { wakes: r.data.wakes } : {}),
       ...(Array.isArray(r.data.my_cards) ? { my_cards: r.data.my_cards.map((c: Record<string, unknown>) => withCardDefaults(c, "ask", "exec")) } : {}),
+      ...(Array.isArray(r.data.my_card_requests) ? { my_card_requests: r.data.my_card_requests.map((q: Record<string, unknown>) => withCardDefaults(q, "ask", "exec")) } : {}),
     } };
   }
   if (action === "room_post") {
