@@ -166,6 +166,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     try {
       const reply = Number.isInteger(opts?.replySeq) && opts.replySeq > 0 ? { reply_to: opts.replySeq } : {}
       const r = await api.post({ room: id, body: text, ...(ident.agent ? { from_agent: ident.agent } : {}), ...reply })
+      opts?.sent?.(r?.seq)
       st.note = ''
       const warn = unmatchedNote(r)
       if (warn) st.notices[id] = [...(st.notices[id] ?? []), { seq: Number.isInteger(r?.seq) ? r.seq : null, ...warn, t: now() }].slice(-20)

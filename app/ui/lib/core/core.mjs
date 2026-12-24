@@ -485,6 +485,7 @@ export class AsnCore {
     let sent
     try { sent = await this.transport.send(payload) } catch (e) { return opts?.keep === true ? { ok: false, error: e.message } : this.#fail(id, e) }
     const mid = typeof sent?.id === 'string' ? sent.id : null
+    opts?.sent?.()
     this.#pushMine(id, { k: 'me', text, t: this.now(), ...(mid ? { id: mid } : {}), ...(voice ? { voice: true } : {}) })
     f.waiting = expectsReplyTo(f)
     f.replyTo = null
