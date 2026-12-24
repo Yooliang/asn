@@ -53,6 +53,11 @@ export async function attachWorld(over = {}) {
   }
 }
 
+export async function inWorld(over, run) {
+  const w = await attachWorld(over)
+  try { await run(w) } finally { await w.close() }
+}
+
 const defaults = {
   attach_init: (_, n, port) => [200, { id: attachId(n), upload_url: `http://127.0.0.1:${port}/upload/${n}?token=${SIGNED}` }],
   PUT: () => [200, {}],
