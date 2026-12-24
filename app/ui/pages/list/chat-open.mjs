@@ -413,7 +413,7 @@ window.addEventListener('resize', () => {
   clearTimeout(sizeTimer)
   sizeTimer = setTimeout(() => { if (!switching) sizes[ui.mode] = normalizeSize(winSize(), ui.mode) }, 400)
 })
-if (ui.mode === 'merged') await windowApi.mainLayout(true, sizes.merged.w, sizes.merged.h, true)
+await windowApi.mainLayout(ui.mode === 'merged', sizes[ui.mode].w, sizes[ui.mode].h, true)
 
 // 這台沒有任何對話窗格看得到底部訊息列（名單首頁、通知頁、設定頁、主視窗最小化、窄視窗停在名單，或分開模式沒開著對話視窗）：連線來的當下把被連的那位夥伴的對話打開，紅字才看得到。
 // 照從名單點進去一樣開（整合模式開分頁、分開模式開那位的視窗）；找不到那位夥伴（沒帶代號、不在名單）就不開，紅字照常在已開的窗格上。

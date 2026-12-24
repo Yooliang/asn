@@ -95,6 +95,12 @@ test('切模式：指引、設定的分頁不是好友——先拆開，好友�
   assert.ok(hub.includes('await windowApi.closeAllPanels()') && hub.includes('closedPanels.map(panelTabId)') && hub.includes('await openPanel(kind, ui.panel[kind])'), '樞紐切模式時也轉指引、設定')
 })
 
+test('分開模式啟動時也套用上次拉過的大小', () => {
+  const src = fs.readFileSync(path.join(UI, 'pages/list/chat-open.mjs'), 'utf8')
+  assert.ok(!src.includes("if (ui.mode === 'merged') await windowApi.mainLayout(true, sizes.merged.w, sizes.merged.h, true)"), '不可只在整合模式還原大小')
+  assert.match(src, /\nawait windowApi\.mainLayout\(ui\.mode === 'merged', sizes\[ui\.mode\]\.w, sizes\[ui\.mode\]\.h, true\)\n/, '啟動時依目前模式套用 sizes[ui.mode]')
+})
+
 test('視窗大小：整合視窗預設 900×640；存檔壞掉／太小／不是數字都退回預設；合理值照用並取整', () => {
   assert.deepEqual(DEFAULT_SIZE.merged, { w: 900, h: 640 })
   assert.deepEqual(normalizeSize(undefined, 'merged'), { w: 900, h: 640 })
