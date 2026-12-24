@@ -11,7 +11,7 @@ export const CHATPANE_TEMPLATE = `
   <term-key-area v-if="keyRowShown" :number-key-list="numberKeyList" :url-row="urlRow" :keys-usable="keysUsable" :copy-note="copyNote" :phone="phone" @press="pressKey" @copy="copyScreen" @url="onUrlRow"></term-key-area>
   <div class="conv" v-show="!paneTermShown">
     <div class="conv-main">
-      <div class="to-line" :class="{ 'is-offline': !isRoom && friend.status === 'offline' }"><asn-avatar class="to-av" v-if="!isRoom" :src="friendAv" :friend="friend" :status="friend.status" :hue="friend.hue"></asn-avatar><span v-html="emo(friend.nick)"></span>
+      <div class="to-line" :class="{ 'is-offline': !isRoom && friend.status === 'offline' }"><asn-avatar class="to-av" v-if="!isRoom" :src="friendAv" :friend="friend" :status="friend.status" :hue="friend.hue"></asn-avatar><span v-html="emo(friend.nick)"></span><template v-if="friend.twinDevice">（{{ friend.twinDevice }}）</template>
         <span class="to-psm" v-if="toPsm" v-html="emo(toPsm)"></span>
         <span class="to-busy to-readonly" v-if="displayOnly">{{ DISPLAY_ONLY_TAG }}</span>
       </div>

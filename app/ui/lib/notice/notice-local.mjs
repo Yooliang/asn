@@ -8,6 +8,7 @@ import { LAUNCH_ACTION_TEXT } from '../launch/launch-stage.mjs'
 import { hasCjk } from './plain-errors.mjs'
 import { CONTEXT_NOTICE_KEY, noticeTime } from './notice.mjs'
 import { plain } from '../chat/text.mjs'
+import { nickWithDevice } from '../roster/twin-device.mjs'
 import { resolveTyped } from '../partner-id.mjs'
 
 export const DISMISSED_KEY = 'asnNoticeDismissedBatch'
@@ -78,7 +79,7 @@ const launchRow = ({ id, name }) => {
 }
 
 const askRow = f => {
-  const title = `${plain(f.nick)} 等待選擇`
+  const title = `${plain(nickWithDevice(f))} 等待選擇`
   return { key: `local:${ASK_KIND}:${f.id}`, kind: ASK_KIND, level: 'A', batch: f.id, title, lines: [], text: title, note: '', actions: [{ id: 'open', label: ASK_ACTION, disabled: false }], dismissible: false, friendId: f.id }
 }
 

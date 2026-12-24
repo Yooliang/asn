@@ -1,5 +1,4 @@
-// 收發室名單（list 動作的 members）→ 好友與狀態。純函式。
-import { hueOf, initial } from '../chat/text.mjs'
+import { hueOf, initial, plain } from '../chat/text.mjs'
 import { unnamedLabelOf } from '../device/device-known.mjs'
 import { pctOf } from '../account/context-usage.mjs'
 import { isLegacyNoticeName, isMergedAway, isNoticeFriend } from '../notice/notice.mjs'
@@ -205,4 +204,13 @@ export function groupByDevice(friends, { selfNode, match = () => true } = {}) {
   const rank = s => (s === 'offline' ? 1 : 0)
   for (const g of groups.values()) g.items.sort((a, b) => rank(a.status) - rank(b.status) || a.nick.localeCompare(b.nick, 'zh-Hant'))
   return [...groups.values()].sort((a, b) => (b.key === selfNode) - (a.key === selfNode) || a.label.localeCompare(b.label, 'zh-Hant'))
+}
+
+export function markTwins(friends, deviceOf) {
+  const rows = friends.filter(f => !isNoticeFriend(f) && !isMergedAway(f) && !isAsnWindow(f) && f.archived !== true)
+  const nameOf = f => plain(f.nick).trim()
+  const nodes = new Map()
+  for (const f of rows) nodes.set(nameOf(f), (nodes.get(nameOf(f)) ?? new Set()).add(f.node))
+  for (const f of friends) delete f.twinDevice
+  for (const f of rows) if (nodes.get(nameOf(f)).size > 1) f.twinDevice = deviceOf(f.node)
 }

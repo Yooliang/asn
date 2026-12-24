@@ -8,6 +8,7 @@ import { waitsChoice } from './ask-box.mjs'
 import { bindBanner } from './banner-bind.mjs'
 import { withoutAsn } from '../roster/roster.mjs'
 import { plain } from '../chat/text.mjs'
+import { nickWithDevice } from '../roster/twin-device.mjs'
 import { bellJobs } from '../rooms/bell-rooms.mjs'
 
 export const LOCAL_ASK_MS = 3_000
@@ -21,7 +22,7 @@ function bindAskEntry({ shownId, friends, session }) {
   }
   const read = () => {
     const f = waiter()
-    return f ? { on: true, slots: { peer: plain(f.nick) } } : { on: false }
+    return f ? { on: true, slots: { peer: plain(nickWithDevice(f)) } } : { on: false }
   }
   bindBanner(watch, 'ask_pending', read)
 }

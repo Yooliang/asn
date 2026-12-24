@@ -7,6 +7,7 @@ import { currentAvatarStyle, loadAvatarStyle, syncAvatarStyle } from '../../lib/
 import { normalizeLook } from '../../lib/roster/merge.mjs'
 import { effectiveLook, initSkin, normalizeSkin } from '../../lib/settings/skin.mjs'
 import { plain } from '../../lib/chat/text.mjs'
+import { nickWithDevice } from '../../lib/roster/twin-device.mjs'
 import { memberFriendId } from '../../lib/rooms/groups.mjs'
 import { createMic } from '../../lib/voice/mic.mjs'
 import { browserAudio } from '../../lib/voice/tts-player.mjs'
@@ -130,8 +131,8 @@ const app = createApp({
       cards, roomUnread, roomRetry: () => emit('asn:cmd', { op: 'room-retry', id }),
       groupMenu: op => emit('asn:cmd', { op: 'group-menu', id, what: op }),
       groupDecide: (cardId, approve) => emit('asn:cmd', { op: 'group-decide', id, cardId, approve }),
-      skin, termViewApi, eventHub, callState, f, roster, me, chatBarApi, selfNode, loadOlder, log, look, friendAv, meAv, voice, photoApi, shotApi, usageApi, usageAccount, compactLimit, beingViewed, plain, ctl, RESIZE_DIRS, resizeFrom,
-      viewedStop: vid => emit('asn:cmd', { op: 'viewed-stop', id: vid }),   // 本人在這個視窗切到「終端」：請名單視窗結束別台的連線
+      skin, termViewApi, eventHub, callState, f, roster, me, chatBarApi, selfNode, loadOlder, log, look, friendAv, meAv, voice, photoApi, shotApi, usageApi, usageAccount, compactLimit, beingViewed, plain, nickWithDevice, ctl, RESIZE_DIRS, resizeFrom,
+      viewedStop: vid => emit('asn:cmd', { op: 'viewed-stop', id: vid }),
       send: (text, opts) => emit('asn:cmd', { op: 'send', id, text, voice: opts?.voice === true, replySeq: opts?.replySeq }),
       nudge: () => emit('asn:cmd', { op: 'nudge', id }),
       barRecord,
