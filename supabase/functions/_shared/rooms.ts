@@ -201,7 +201,6 @@ export function wakeInfoOf(msg: WakeMsg, members: RoomMember[], selfKey: string,
 // 安全規則：判斷失敗／逾時／沒設定、存入失敗，一律誰都不叫醒（不退回固定順位）；不套用全員低分的保底；
 // 結果以第一次存下的 wake_info 為準；#3539 起沒有輪數上限，不再產生 lim 標記。
 type StoredWake = { key: string; label?: string; rank: number; hold: boolean }[];
-/** 這則是不是「AI 發的、沒點名任何人」的訊息（開頭紀錄、系統訊息、真人訊息都不是） */
 export function isSilentAiMsg(msg: { from: string; body?: string; mentions?: string[]; is_seed?: boolean; from_kind?: string }, members: RoomMember[]): boolean {
   if ((msg.mentions ?? []).length || msg.is_seed || msg.from_kind === "system" || msg.from_kind === "human") return false;
   if (typeof msg.body === "string" && unmatchedMentions(withoutQuote(msg.body), members, 1).length) return false;
