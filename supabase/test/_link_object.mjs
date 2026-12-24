@@ -51,9 +51,19 @@ export function fakeState(sockets = []) {
     setWebSocketAutoResponse(pair) {
       this.autoResponse = pair
     },
+    saved: new Map(),
     storage: {
       async setAlarm(ms) {
         state.alarms.push(ms)
+      },
+      async get(key) {
+        return structuredClone(state.saved.get(key))
+      },
+      async put(key, value) {
+        state.saved.set(key, structuredClone(value))
+      },
+      async delete(key) {
+        return state.saved.delete(key)
       },
     },
   }
@@ -105,4 +115,4 @@ export async function accept(link, headers) {
   }
 }
 
-export const inner = (extra = {}) => ({ 'x-asn-link-tenant': TENANT, 'x-asn-link-node': NODE, 'x-asn-link-exp': String(now() + 60), ...extra })
+export const inner = (extra = {}) => ({ 'x-asn-link-tenant': TENANT, 'x-asn-link-node': NODE, 'x-asn-link-iat': String(now()), 'x-asn-link-exp': String(now() + 60), ...extra })
