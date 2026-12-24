@@ -443,7 +443,6 @@ pub struct Core {
     room_redo: HashMap<String, (u64, HashSet<String>)>,
     /// 其中已經有一封回覆寄失敗的（不再寄後面的、也不 ack）
     reply_fail: HashSet<MailId>,
-    /// 後台明確拒絕引擎工作者的回信、已通知過原寄件人的原信編號（同一封原信只通知一次，#1135；只在記憶體，原信已 ack 不會再來）
     reject_notified: HashSet<MailId>,
     room_trig: HashMap<MailId, RoomTrig>,
     up_retry: upstream_retry::Book,
@@ -453,7 +452,6 @@ pub struct Core {
     outbox_bad_retry_at: u64,
     unrouted: HashSet<String>,
     owner_receipts: Vec<(u64, Origin)>,
-    /// 寄件人 → 上次說明「交給本人」的時間（節流用）
     owner_receipt_at: HashMap<SenderKey, u64>,
     last_saved: String,
     persist_failed: bool,

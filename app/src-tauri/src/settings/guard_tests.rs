@@ -49,9 +49,8 @@ const PENDING_JSON: &[(&str, usize)] = &[
     ("launch/pi_setup.rs", 1),            // 讀 pi 的 settings.json（唯讀；pi-auto.json 本身走共用層）
     ("launch/term/watch.rs", 1),          // 讀 Claude 外掛寫的 <sid>.json 狀態檔（唯讀；term.rs 切檔後在 watch.rs）
     ("bridge/roster/mod_gate.rs", 1),
-    ("statusline_restore.rs", 2),         // 讀寫使用者的 ~/.claude/settings.json 還原狀態列（外部程式的設定，帶備份）
-    ("vendors/claude/compact_window/write.rs", 1), // 讀寫使用者的 ~/.claude/settings.json 補 autoCompactWindow（外部程式的設定，格式由 Claude 決定；只在沒明確寫時才補、先備份、寫入走 atomic::write；#2835）
-    // ---- 丙組：狀態、佇列、游標、產生檔（程式自己產生，不是使用者選的設定）----
+    ("statusline_restore.rs", 2),
+    ("vendors/claude/compact_window/write.rs", 1),
     ("bridge/engines/acp_worker/store.rs", 1),
     ("bridge/engines/pi_control.rs", 1),
     ("bridge/forward_selftest.rs", 3),
@@ -70,9 +69,9 @@ const PENDING_JSON: &[(&str, usize)] = &[
     ("vendors/grok/grok_accounts.rs", 2),
     ("paths/home.rs", 1),
     ("accounts/lastlogin.rs", 1),
-    ("launch/auto_resume.rs", 1),         // STATUS_FILE auto-resume.json：自動接回的狀態（狀態）
+    ("launch/auto_resume.rs", 1),
     ("launch/auto_resume/pending.rs", 2),
-    ("launch/mux_round.rs", 1),           // RESUME_NOTICE_FILE mux-resume-notice.json：接回通知（狀態）
+    ("launch/mux_round.rs", 1),
     ("bridge/handover_next.rs", 1),       // FILE handover-next.json：換班接到一半的紀錄（狀態；寫入走 atomic::write(STATE)，讀取是直接讀，#3070）
     ("launch/mux_watch/blind_notice.rs", 2),        // 計到的是 BLIND_FILE（mux-blind.json 盲區紀錄）與 NOTICE_FILE（mux-notice.json 服務停通知）各一處 read_to_string（狀態）；STATE_FILE（mux-watch.json）的路徑由 state_file 函式回傳、以參數傳進讀寫，守門沒計到（已知限制 7）；寫入走 atomic::write，不算
     ("launch/wezterm_fetch/fail_state.rs", 2), // STATE_FILE fetch-state.json（wezterm 下載退避紀錄，狀態）的兩處 read_to_string（read_fail 讀失敗種類與時間、read_fail_lib 讀缺少的函式庫名，各一處）；寫入走 atomic::write，不算；隨包的 wezterm-pins.json 是 include_str! 編進來的，不在讀寫動作內，沒有計到
