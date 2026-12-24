@@ -1,6 +1,7 @@
 import { isValidModelId } from '../launch/model-id.mjs'
 import { isPartnerId } from '../partner-id.mjs'
 import { NOTE_MAX, OPS, OP_TEXT, REASON } from '../partner/partner-ops.mjs'
+import { NO_PARTNER_ID_TEXT } from '../chat/chat-note.mjs'
 import { CODE_TEXT, FIRST_MAX, NAME_RE, NAME_RULE_ERR } from '../mobile/mobile-launch.mjs'
 import { NODE_ID, UUID, bad } from './web-requests.mjs'
 
@@ -82,7 +83,7 @@ function partnerIdField(o) {
   const v = o.partner_id
   if (absent(v) || v === '') return null
   if (isPartnerId(v)) return v
-  throw bad('夥伴編號格式不對')
+  throw bad(NO_PARTNER_ID_TEXT)
 }
 
 function who(pid, name) {
@@ -117,7 +118,7 @@ export function partnerOpBody({ body }) {
 
 export function partnerOpsBody({ ids }) {
   if (Array.isArray(ids) && ids.length >= 1 && ids.length <= OPS_IDS_MAX && ids.every(i => typeof i === 'string' && UUID.test(i))) return { ids }
-  throw bad('查詢的編號格式不對')
+  throw bad('要查的操作紀錄格式不對')
 }
 
 export function partnerArchiveBody({ body }) {
@@ -131,6 +132,6 @@ export function partnerUsageSinceBody({ body }) {
   if (!isRecord(body)) throw bad('重新起算的內容格式不對')
   const node = nodeField(body)
   const pid = partnerIdField(body)
-  if (pid === null) throw bad('夥伴編號格式不對')
+  if (pid === null) throw bad(NO_PARTNER_ID_TEXT)
   return { node, partner_id: pid }
 }
