@@ -1,3 +1,4 @@
+import { followPageLang } from '../../lib/settings/lang-pref.mjs'
 import { LineIcon } from '../../lib/chat/line-icons.mjs'
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
 import { ChatPane } from '../../lib/chat/chatpane.mjs'
@@ -24,6 +25,7 @@ import { pageNetwork, pageScreen, windowScreen } from '../../shells/page-screen.
 import { caps } from '../../shells/current-shell.mjs'
 import { transportsFor } from '../../shells/transports.mjs'
 installUiLog({ source: 'chat' })
+followPageLang()
 
 const { createApp, ref, computed, onMounted, reactive, watch } = Vue
 const { deskAsk: deskAskApi, chatBar: chatBarApi } = transportsFor(caps).desktopOnly ?? {}

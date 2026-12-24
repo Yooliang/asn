@@ -35,11 +35,11 @@ function mkBus() {
   return { mkWin, disposeAll: () => wins.forEach(w => w.hub.dispose()) }
 }
 
-test('事件表：JS 事件每一種都在已搬清單（asn:skin 例外：classic script 不經 hub）', () => {
+test('事件表：JS 事件每一種都在已搬清單（asn:skin、asn:lang 例外：classic script 不經 hub）', () => {
   const js = jsEventNames()
   assert.ok(js.length >= 14, '先有正向：表上至少 14 種 JS 事件，下面的迴圈才不是空集合')
   for (const n of js) {
-    if (n === 'asn:skin') { assert.ok(!HUB_MIGRATED.includes(n), 'asn:skin 沒有 hub 訂閱者'); assert.equal(RUST_EVENTS[n].exception, 'skin-boot'); continue }
+    if (n === 'asn:skin' || n === 'asn:lang') { assert.ok(!HUB_MIGRATED.includes(n), `${n} 沒有 hub 訂閱者`); assert.equal(RUST_EVENTS[n].exception, `${n.slice(4)}-boot`); continue }
     assert.ok(HUB_MIGRATED.includes(n), `${n} 要登記在 HUB_MIGRATED`)
   }
   assert.ok(HUB_MIGRATED.includes('asn:fpshow') && !isJsEvent('asn:fpshow'), 'asn:fpshow 是 Rust 送的，只進已搬清單，不標 JS')

@@ -31,6 +31,7 @@ const { SettingsPanel, SETTING_OPS } = await import('../../ui/lib/settings/setti
 const { narrowPanelProps } = await import('../../ui/lib/roster/narrow-settings.mjs')
 const { KNOWN_PEER_FAILED_TEXT } = await import('../../ui/lib/notice/plain-errors.mjs')
 const { withIdentity } = await import('../helpers/with-identity.mjs')
+;(await import('../../ui/lib/i18n/lang.mjs')).setLang('zh-Hant')
 
 const read = p => fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const settle = async m => { for (let i = 0; i < 6; i++) { await new Promise(r => setImmediate(r)); await m.nextTick() } }

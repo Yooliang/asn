@@ -138,7 +138,7 @@ test('守門：所有 v-html 都只用 emo(...)', () => {
     }
   }
   assert.ok(count >= 4, `v-html 數量異常：${count}`)
-  for (const f of [...pages.map(p => `pages/${p}/${p}.js`), 'themes/skin-boot.js']) assert.ok(!/innerHTML\s*=/.test(fs.readFileSync(path.join(UI, f), 'utf8')), `${f} 不准用 innerHTML`)
+  for (const f of [...pages.map(p => `pages/${p}/${p}.js`), 'themes/skin-boot.js', 'themes/lang-boot.js']) assert.ok(!/innerHTML\s*=/.test(fs.readFileSync(path.join(UI, f), 'utf8')), `${f} 不准用 innerHTML`)
 })
 
 test('groupByDevice：一台設備一組、自己那台排第一、組內離線排後、標題用設備名', () => {

@@ -1,3 +1,4 @@
+import { followPageLang } from '../../lib/settings/lang-pref.mjs'
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
 import { autoAvatarDataUrl, isAvatarDataUrl } from '../../lib/avatar/avatar.mjs'
 import { currentAvatarStyle, loadAvatarStyle } from '../../lib/avatar/avatar-style.mjs'
@@ -5,6 +6,7 @@ import { toastView } from '../../lib/notice/toast-notify.mjs'
 import { toastApi } from '../../lib/core/tauri.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
 installUiLog({ source: 'toast' })
+followPageLang()
 
 const { createApp } = Vue
 await loadAvatarStyle(currentAvatarStyle())

@@ -23,6 +23,7 @@ const deskCats = SETTING_CATS.map(c => c.key)
 const phoneKeys = narrowSettingKeys({ phone: true })
 
 export const UNDRIVEN = {
+  '外觀頁的語言：效果紀錄要用 CI 的瀏覽器重錄，重錄前先列在這裡；接線由 lang-setting-6527.test.mjs 守': ['lang'],
   '帳號頁的額度卡與重新登入流程：假後台沒有額度讀取器與多帳號卡的資料，頁面只畫得出「⋯」一顆按鈕': ['quota-refresh', 'quota-mm-add', 'quota-mm-remove', 'quota-copy', 'quota-close', 'quota-cancel', 'relogin-ask', 'relogin-yes', 'relogin-no', 'relogin-close', 'pi-login','pi-setup-ask', 'pi-setup-install', 'pi-setup-cancel', 'pi-setup-remove'],
   '設備頁的排序與移除：拖放（dragstart／dragover／drop）與鍵盤上下鍵不是單純的點選或輸入，要另寫手勢操作': ['device-move', 'device-reorder', 'device-show', 'device-remove', 'device-restore'],
   '設備詳情更深一層的流程（改名輸入後確認、忘記、替換設備）：效果紀錄只追到第二層': ['device-rename', 'known-forget', 'known-restore', 'replace-pick', 'replace-do', 'replace-keep'],

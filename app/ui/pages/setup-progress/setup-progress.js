@@ -1,4 +1,5 @@
 // 安裝並登入的常駐進度小窗：內容全來自 Rust 端的事件（固定句子）；按「取消」只是請 Rust 端在這一步做完後停下。
+import { followPageLang } from '../../lib/settings/lang-pref.mjs'
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
 import { setupProgressApi, createWindowHub, ctl } from '../../lib/core/tauri.mjs'
 import { applyEvent, canCancel, cancelLabel, closeLabel, initialView, requestCancel, statusLines } from '../../lib/onboard/setup-progress.mjs'
@@ -6,6 +7,7 @@ import { installUiLog } from '../../lib/core/ui-log.mjs'
 import { UI_KIT } from '../../lib/core/ui-kit.mjs'
 // 這個視窗的 [ASN] 記錄也寫進 ui.log（#2106 ⑥），行裡帶視窗名
 installUiLog({ source: 'setup-progress' })
+followPageLang()
 
 const { createApp, reactive, computed } = Vue
 

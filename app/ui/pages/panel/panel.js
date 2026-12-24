@@ -2,6 +2,7 @@
 //   ?kind=guide  ＝ 指引視窗：asn:panel 事件告訴它現在顯示哪一篇
 //   ?kind=setting＝ 設定視窗：asn:panel 告訴它顯示哪一類，asn:settings 送來設定快照，改了什麼用 asn:set 送回樞紐
 // 設定值、金鑰、存檔都不在這扇視窗；唯一在這裡做的事是把選的圖裁成大頭貼（純畫面運算），裁好再交給樞紐上傳。
+import { followPageLang } from '../../lib/settings/lang-pref.mjs'
 import { LineIcon } from '../../lib/chat/line-icons.mjs'
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
 import { GuideDoc } from '../../lib/settings/guide-doc.mjs'
@@ -32,6 +33,7 @@ export const caps = capsDesktop
 import { ATTRS_DESKTOP, applyPlatformAttrs } from '../../shells/platform-attrs.mjs'
 applyPlatformAttrs(document.documentElement, ATTRS_DESKTOP)
 installUiLog({ source: 'panel' })
+followPageLang()
 
 const { createApp, ref, reactive, computed, onMounted } = Vue
 await initFrame()

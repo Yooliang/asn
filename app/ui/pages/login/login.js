@@ -1,3 +1,4 @@
+import { followPageLang } from '../../lib/settings/lang-pref.mjs'
 import { t } from '../../lib/i18n/t.mjs'
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
 import { AsnButton, AsnNote, AsnStatus } from '../../lib/core/ui-kit.mjs'
@@ -12,6 +13,7 @@ import { watchInvite } from '../../lib/notice/notice-events.mjs'
 import { INVITE_HELD_TEXT, createInviteHold } from '../../lib/rooms/invite-hold.mjs'
 import { initShellFrame as initFrame, isPhone } from '../../shells/current-shell.mjs'
 installUiLog({ source: 'login' })
+followPageLang()
 
 const { createApp, ref, computed, reactive } = Vue
 await initFrame()
@@ -22,6 +24,7 @@ const app = createApp({
   setup() {
     const phase = ref('idle'), provider = ref(''), error = ref('')
     const note = computed(() => phaseText(phase.value, provider.value, isPhone ? 'phone' : ''))
+    const deviceNote = () => (isPhone ? t('login_page.note_phone') : t('login_page.note_computer'))
     const canSkip = !isPhone && info.can_skip_login === true
     // 上次登入的方式與頭像（Rust 端讀 last-login.json；沒登入過就是空）：頭像放進大框、那顆按鈕標「上次使用」
     const lastProvider = info.last_login?.provider || ''
@@ -59,7 +62,7 @@ const app = createApp({
       void mobileStateApi.invitePeek().then(inviteHold.receive).catch(e => console.info('[ASN] 邀請碼只讀查詢失敗', String(e?.message ?? e)))
     }
     const inviteHeld = computed(() => inviteHold.st.held)
-    return { INVITE_HELD_TEXT, inviteHeld, isPhone, t, STILL_RUNNING_NOTE,LAST_USED_LABEL, lastProvider, lastAvatar, PROVIDERS, RESIZE_DIRS, resizeFrom, ctl, phase, error, note, canStart, canSkip, SKIP_LABEL, showSkip, start, skip, finish, cancel: () => authApi.cancel(), quit: () => shellApi.quitApp() }
+    return { INVITE_HELD_TEXT, inviteHeld, isPhone, t, deviceNote, STILL_RUNNING_NOTE,LAST_USED_LABEL, lastProvider, lastAvatar, PROVIDERS, RESIZE_DIRS, resizeFrom, ctl, phase, error, note, canStart, canSkip, SKIP_LABEL, showSkip, start, skip, finish, cancel: () => authApi.cancel(), quit: () => shellApi.quitApp() }
   },
 })
 app.component('asn-login-shell', AsnLoginShell)

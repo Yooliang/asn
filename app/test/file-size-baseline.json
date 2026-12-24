@@ -49,7 +49,6 @@
     "test/tools/play-upload.test.mjs": 514,
     "test/tools/release-workflow-guard.test.mjs": 777,
     "test/ui/account-roster.test.mjs": 529,
-    "test/ui/event-gate.test.mjs": 558,
     "test/ui/name-key-guard.test.mjs": 772,
     "test/ui/photo.test.mjs": 524,
     "test/ui/pr-checklist.test.mjs": 783

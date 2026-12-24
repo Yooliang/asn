@@ -253,7 +253,7 @@ test('只改一邊：只動手機的樣式檔、只動 list.html（或電腦的�
 })
 
 test('只改一邊：腳本檔一律不算——只動 list.js、lib/mobile-*.mjs 都不算只改一邊', () => {
-  const scripts = ['pages/list/list.js', 'pages/panel/panel.js', 'pages/chat/chat.js', 'pages/login/login.js', 'pages/onboard/onboard.js', 'themes/skin-boot.js',
+  const scripts = ['pages/list/list.js', 'pages/panel/panel.js', 'pages/chat/chat.js', 'pages/login/login.js', 'pages/onboard/onboard.js', 'themes/skin-boot.js', 'themes/lang-boot.js',
     'lib/mobile/mobile.mjs', 'lib/mobile/mobile-acct.mjs', 'lib/mobile/mobile-fourth.mjs', 'lib/mobile/mobile-push.mjs', 'lib/mobile/mobile-rooms.mjs', 'lib/settings/settings-panel.mjs', 'lib/tasks/task-manager.mjs']
   for (const f of scripts) {
     assert.equal(uiSide(UI + f), '', f)

@@ -16,14 +16,14 @@ const src = f => fs.readFileSync(f, 'utf8')
 
 // 允許清單的唯一來源是 ui/lib/settings/local-prefs.mjs 的 LOCAL_KEYS（#1853 第 2 張：原本這裡與 prefs-keys.test.mjs 各抄一份，合成同一份）。
 // 新增鍵時「會被審到」改由 settings-list.test.mjs 負責：LOCAL_KEYS 多一個鍵，docs/設定值清單.md 沒登記 file.local.<鍵> 就紅。
-const EXCEPTIONS = ['lib/settings/local-prefs.mjs', 'themes/skin-boot.js']
+const EXCEPTIONS = ['lib/settings/local-prefs.mjs', 'themes/skin-boot.js', 'themes/lang-boot.js']
 
 test('local-prefs 的鍵清單：沒有重複、都是 asn 開頭的字串', () => {
   assert.equal(new Set(LOCAL_KEYS).size, LOCAL_KEYS.length)
   assert.ok(LOCAL_KEYS.length >= 4 && LOCAL_KEYS.every(k => /^asn[A-Z]\w+$/.test(k)))
 })
 
-test('ui/ 底下除 local-prefs.mjs 與 skin-boot.js 外，不准出現 localStorage／sessionStorage／indexedDB', () => {
+test('ui/ 底下除 local-prefs.mjs 與 skin-boot.js、lang-boot.js 外，不准出現 localStorage／sessionStorage／indexedDB', () => {
   assert.ok(files.length > 50, '掃得到檔案')
   const bad = files.filter(f => !EXCEPTIONS.includes(rel(f))).filter(f => /localStorage|sessionStorage|indexedDB/.test(src(f))).map(rel)
   assert.deepEqual(bad, [], `這些檔直接用了瀏覽器儲存：${bad.join(', ')}（改走 lib/settings/local-prefs.mjs；要跨裝置或可靠保存的走 store）`)

@@ -71,10 +71,10 @@ function measure(html, js) {
 }
 
 const EXPECTED = {
-  htmlTags: ['<!doctype html>', '<html lang="zh-Hant">', '<head>', '<meta charset="utf-8">', '<meta name="viewport" content="width=device-width,initial-scale=1">', '<title>', '</title>', '<style>', '</style>', '</head>', '<body>', '<canvas id="cv" aria-label="截圖框選區域">', '</canvas>', '<div id="hint" role="status">', '</div>', '<script type="module" src="shot.js">', '</script>', '</body>', '</html>'],
+  htmlTags: ['<!doctype html>', '<html>', '<head>', '<meta charset="utf-8">', '<meta name="viewport" content="width=device-width,initial-scale=1">', '<title>', '</title>', '<style>', '</style>', '<script src="../../themes/lang-boot.js">', '</script>', '</head>', '<body>', '<canvas id="cv" aria-label="截圖框選區域">', '</canvas>', '<div id="hint" role="status">', '</div>', '<script type="module" src="shot.js">', '</script>', '</body>', '</html>'],
   styleBlocks: 1,
   styleOpenTags: ['<style>'],
-  scriptTags: ['<script type="module" src="shot.js">'],
+  scriptTags: ['<script src="../../themes/lang-boot.js">', '<script type="module" src="shot.js">'],
   inlineHandlers: 0,
   hintTags: ['<div id="hint" role="status">'],
   canvasTags: ['<canvas id="cv" aria-label="截圖框選區域">'],
@@ -196,7 +196,7 @@ test('#2105 shot 內嵌樣式掃描規則：加宣告、改值、自訂變數間
   drift(html.replace('<style>', '<!--<style>').replace('</style>', '</style>-->'))
   drift(html.replace('<div id="hint"', '<template><div id="hint"'))
   drift(html.replace('</head>', '<style\u200b>#hint{padding:99px}</style></head>'))
-  drift(html.replace('<html lang="zh-Hant">', '<html lang="zh-Hant" hidden>'))
+  drift(html.replace('<html>', '<html hidden>'))
   assert.deepEqual(measure(html.replace('</style>', '/* #hint{font-size:99px} */</style>'), js), EXPECTED, '註釋裡的假宣告不算')
   assert.deepEqual(measure(html, js + "\n// hint.style.padding = '8px'\n"), EXPECTED, 'JS 註釋裡的假改樣式不算')
 })

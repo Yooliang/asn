@@ -28,3 +28,13 @@ export function applyLang(choice, { doc = globalThis.document, storage, system =
   if (getLocal(LANG_KEY, storage) !== choice) setLocal(LANG_KEY, choice, storage)
   return lang
 }
+
+export function followPageLang({ doc = globalThis.document, Observer = globalThis.MutationObserver } = {}) {
+  const root = doc?.documentElement
+  if (!root) return
+  const read = () => setLang(root.lang)
+  read()
+  if (Observer) new Observer(read).observe(root, { attributes: true, attributeFilter: ['lang'] })
+}
+
+export const onSystemLang = (fn, win = globalThis.window) => win?.addEventListener?.('languagechange', fn)

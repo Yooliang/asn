@@ -1,5 +1,5 @@
 import { applySkin, normalizeSkin } from '../../lib/settings/skin.mjs'
-import { applyLang, langChoiceOf } from '../../lib/settings/lang-pref.mjs'
+import { applyLang, followPageLang, langChoiceOf, onSystemLang } from '../../lib/settings/lang-pref.mjs'
 import { createReleasesLoader, rereadReleases } from '../../lib/update/releases.mjs'
 import { createUpdateFeed } from '../../lib/update/update-feed.mjs'
 import { notify } from '../../lib/notice/notify.mjs'
@@ -55,6 +55,7 @@ export const SOUNDS = {
   nudge: () => { for (let i = 0; i < 7; i++) tone(95 + (i % 2) * 35, i * 0.07, 0.09, 'square', 0.05) },
 }
 
+followPageLang()
 export const info = reactive(await shellApi.startupInfo())
 export const tabTitleBase = `Agent Sync Network Messenger (${info.version})`
 document.title = tabTitleBase
@@ -113,7 +114,7 @@ watch(skin, v => { applySkin(v); void emit('asn:skin', normalizeSkin(v)) })
 export const lang = ref(langChoiceOf(savedMe))
 export const langResolved = ref(applyLang(lang.value))
 watch(lang, v => { langResolved.value = applyLang(v); void emit('asn:lang', v) })
-addEventListener('languagechange', () => { langResolved.value = applyLang(lang.value) })
+onSystemLang(() => { langResolved.value = applyLang(lang.value) })
 export const frame = ref(normalizeFrame(savedMe.frame))
 export const uiScale = ref(normalizeUiScale(savedMe.uiScale))
 onUiScale(v => { uiScale.value = normalizeUiScale(v) })
