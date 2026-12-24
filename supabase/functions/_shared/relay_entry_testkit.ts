@@ -6,6 +6,7 @@ type Json = any;
 export type EntryFake = {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: Json; error: unknown }>;
   ring: (topic: string) => Promise<void>;
+  other?: (path: string, req: Request) => Promise<Response | null>;
 };
 export type EntryWho = { tenant: string; node: string };
 export type EntryResult = { status: number; body: Json; contentType: string | null };
@@ -58,6 +59,8 @@ export async function relayCall(
       for (const m of (await req.json()).messages) await fake.ring(m.topic);
       return new Response(null, { status: 202 });
     }
+    const answered = await fake.other?.(path, req);
+    if (answered) return answered;
     throw new Error(`測試沒有接這個對外連線：${path}`);
   };
   globalThis.fetch = relayFetch;
