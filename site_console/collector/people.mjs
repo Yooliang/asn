@@ -35,7 +35,7 @@ export function createPeople({ rest, graphql, now, spare = () => Infinity, log =
     const waiting = [...logins].sort((a, b) => rank(a) - rank(b) || until(a) - until(b));
     const left = ASK_PER_HOUR - asked.length;
     const writers = waiting.filter((l) => rank(l) === 0).slice(0, Math.min(ASK_PER_ROUND, left));
-    const room = Math.min(left - writers.length, STRANGERS_PER_HOUR - asked.filter((a) => a.stranger).length, spare());
+    const room = Math.min(left - writers.length, STRANGERS_PER_HOUR - asked.filter((a) => a.stranger).length, spare('core'));
     const strangers = waiting.filter((l) => rank(l) !== 0).slice(0, Math.max(0, Math.min(ASK_PER_ROUND - writers.length, room)));
     const chosen = [...writers, ...strangers];
     if (chosen.length < Math.min(ASK_PER_ROUND, waiting.length) && at >= quietUntil) {
