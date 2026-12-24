@@ -26,6 +26,8 @@ const HREF_OK = /^(?:https?:\/\/[^\s<>"'`\\]+|mailto:[^\s<>"'`\\]+)$/i
 
 // ---- 行內 ----
 const PUNCT = '\\`*_{}[]()#+-.!~|>:<"\'&/$%^=,;?@'
+const CELL_BREAK = /^<br ?\/?>/i
+const LATIN = /[A-Za-z0-9]/
 const isWord = c => !!c && /[\p{L}\p{N}]/u.test(c)
 
 function linkOf(url) {
@@ -61,10 +63,10 @@ function trimUrl(u) {
 }
 
 // [文字](網址 "標題")；第二條是沒有網址、只有標題的寫法
-const LINK = /^\[((?:\\.|[^\]\\])*)\]\(\s*(?!\s)(<[^>\s]*>|[^\s)]*)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/
+const LINK = /^\[((?:\\.|[^\]\\])*)\]\(\s*(?!\s)(<[^>\s]*>|(?:[^\s()]|\([^\s()]*\)|\()*)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/
 const TITLE_ONLY_LINK = /^\[((?:\\.|[^\]\\])*)\]\(\s+(?:"[^"]*"|'[^']*')\s*\)/
 
-function inline(s, depth = 0) {
+function inline(s, depth = 0, inCell = false) {
   spend(0)
   if (depth > MAX_DEPTH || (docMode && s.length > DOC_SEGMENT_MAX)) return textOut(s)
   let out = '', buf = '', i = 0, nextClose = -2, nextParen = -2
@@ -89,6 +91,10 @@ function inline(s, depth = 0) {
       }
       buf += run; i = j; continue
     }
+    if (inCell && c === '<') {
+      const br = CELL_BREAK.exec(s.slice(i, i + 7))
+      if (br) { flush(); out += '<br>'; i += br[0].length; continue }
+    }
     if (c === '[') {
       if (nextClose < i && nextClose !== -1) {
         nextClose = -1
@@ -103,8 +109,9 @@ function inline(s, depth = 0) {
       const m = head && (LINK.exec(head) || TITLE_ONLY_LINK.exec(head))
       if (m) {
         const url = linkOf((m[2] ?? '').replace(/^<|>$/g, ''))
+        if (url && s[i - 1] === '!' && s[i - 2] !== '\\') buf = buf.slice(0, -1)
         flush()
-        out += url ? aTag(url, inline(m[1], depth + 1)) : inline(m[1], depth + 1)
+        out += url ? aTag(url, m[1].trim() ? inline(m[1], depth + 1, inCell) : esc(url)) : inline(m[1], depth + 1, inCell)
         i += m[0].length; continue
       }
     }
@@ -141,13 +148,13 @@ function inline(s, depth = 0) {
           tryKind('strong', new RegExp(`^${q}${q}(?=\\S)([\\s\\S]*?\\S)${q}${q}`),
             s.startsWith(c.repeat(2), i) && /\S/.test(s[i + 2] ?? ''))
           tryKind('em', new RegExp(`^${q}(?=[^\\s${q}])([\\s\\S]*?[^\\s${q}])${q}(?!${q})`),
-            !!s[i + 1] && !/\s/.test(s[i + 1]) && s[i + 1] !== c)
+            !!s[i + 1] && !/\s/.test(s[i + 1]) && s[i + 1] !== c && !(LATIN.test(s[i - 1] ?? '') && LATIN.test(s[i + 1])))
           if (m && c === '_' && isWord(s[i + m[0].length])) m = null
         }
       }
       if (m && tag) {
         flush()
-        const inner = inline(m[1], depth + 1)
+        const inner = inline(m[1], depth + 1, inCell)
         out += tag === 'strong+em' ? `<strong><em>${inner}</em></strong>` : `<${tag}>${inner}</${tag}>`
         i += m[0].length; continue
       }
@@ -222,7 +229,7 @@ function looseTable(lines, i) {
 }
 const gfmTableAt = (lines, i) => hasBar(lines[i]) && i + 1 < lines.length && lines[i + 1].includes('-') && isSep(lines[i + 1])
 const tableHtml = (head, rows, al = []) => {
-  const cell = (tag, t, k) => `<${tag}${al[k] ? ` class="${al[k]}"` : ''}>${inline(t)}</${tag}>`
+  const cell = (tag, t, k) => `<${tag}${al[k] ? ` class="${al[k]}"` : ''}>${inline(t, 0, true)}</${tag}>`
   spend(head.length)
   let html = `<div class="md-tablewrap"><table><thead><tr>${head.map((t, k) => cell('th', t, k)).join('')}</tr></thead><tbody>`
   for (const r of rows) { spend(head.length); html += `<tr>${head.map((_, k) => cell('td', r[k] ?? '', k)).join('')}</tr>` }
@@ -305,7 +312,7 @@ function blocks(lines, depth, tight) {
       const strip = rest => { const ind = Math.min(...rest.filter(x => x.trim()).map(indentOf), 1e9); return rest.map(x => x.replace(/\t/g, '    ').slice(Math.min(ind, indentOf(x)))) }
       const li = items.map(it => {
         const inner = it.rest.length ? blocks([it.head, ...strip(it.rest)], depth + 1, true) : inline(it.head)
-        return `<li>${inner}</li>`
+        return `<li>${ordered ? inner : inner.replace(/^\[([ xX])\] /, (all, mark) => (mark === ' ' ? '☐ ' : '☑ '))}</li>`
       }).join('')
       out.push(`<${tagName}>${li}</${tagName}>`)   // 序號起點（start 屬性）不在白名單，不保留
       continue

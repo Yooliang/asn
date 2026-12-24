@@ -1,0 +1,51 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { renderDocument, renderMarkdown as md } from '../../ui/lib/chat/markdown.mjs'
+
+const link = (url, text = url) => `<a href="${url}" rel="noopener noreferrer nofollow">${text}</a>`
+
+test('#7448 算式和檔名裡的星號不會不見', () => {
+  assert.equal(md('2*3*4=24'), '<p>2*3*4=24</p>')
+  assert.equal(md('5*3 和 2*4'), '<p>5*3 和 2*4</p>')
+  assert.equal(md('a*b*c.txt'), '<p>a*b*c.txt</p>')
+  assert.equal(md('這*很*重要'), '<p>這<em>很</em>重要</p>')
+  assert.equal(md('改成*new*版'), '<p>改成<em>new</em>版</p>')
+  assert.equal(md('v2**重點**'), '<p>v2<strong>重點</strong></p>')
+})
+
+test('#7448 網址裡有括號的連結接得完整', () => {
+  const u = 'https://zh.wikipedia.org/wiki/臺灣_(消歧義)'
+  assert.equal(md(`看[臺灣](${u})這頁`), `<p>看${link(u, '臺灣')}這頁</p>`)
+  assert.equal(md(`（[臺灣](${u} "標題")）`), `<p>（${link(u, '臺灣')}）</p>`)
+  assert.equal(md('[a](https://a.example/x) (b)'), `<p>${link('https://a.example/x', 'a')} (b)</p>`)
+  assert.equal(md('[a](https://a.example/(b)'), `<p>${link('https://a.example/(b', 'a')}</p>`)
+  assert.equal(md('[壞的](javascript:alert(1)) 後面'), '<p>壞的 後面</p>')
+  const t = Date.now()
+  md('[a](https://a.example/' + '('.repeat(3900)); md('[a](x' + '(b)'.repeat(1300) + '(')
+  assert.ok(Date.now() - t < 500, '很多括號也不會卡住')
+})
+
+test('#7448 圖片寫法顯示成連結，不多一個驚嘆號；沒寫說明就顯示網址', () => {
+  const u = 'https://d.example/p.png'
+  assert.equal(md(`![圖](${u})`), `<p>${link(u, '圖')}</p>`)
+  assert.equal(md(`![](${u}) 和 [](${u})`), `<p>${link(u)} 和 ${link(u)}</p>`)
+  assert.equal(md(`\\![圖](${u})`), `<p>!${link(u, '圖')}</p>`)
+  assert.ok(!md(`![圖](${u})`).includes('<img'))
+})
+
+test('#7448 待辦清單的 [ ] 與 [x] 顯示成方框', () => {
+  assert.equal(md('- [ ] 還沒做\n- [x] 做好了\n- [X] 也好了\n- [a] 別的'), '<ul><li>☐ 還沒做</li><li>☑ 做好了</li><li>☑ 也好了</li><li>[a] 別的</li></ul>')
+  assert.equal(md('- [ ] 上層\n  - [x] 下層'), '<ul><li>☐ 上層<ul><li>☑ 下層</li></ul></li></ul>')
+  assert.equal(md('- [x](https://a.example/x)'), `<ul><li>${link('https://a.example/x', 'x')}</li></ul>`)
+  assert.equal(md('1. [x] 編號的照舊'), '<ol><li>[x] 編號的照舊</li></ol>')
+})
+
+test('#7448 表格格子裡的 <br> 換行，別的地方與別的標籤照原樣', () => {
+  const cell = t => /<td>([\s\S]*?)<\/td>/.exec(md(`| 項目 | 說明 |\n|---|---|\n| ${t} | b |`))[1]
+  assert.equal(cell('一<br>二<br/>三<BR />四'), '一<br>二<br>三<br>四')
+  assert.equal(cell('**一<br>二**'), '<strong>一<br>二</strong>')
+  assert.equal(cell('`<br>`'), '<code>&lt;br&gt;</code>')
+  assert.equal(cell('<br onload=x><b>'), '&lt;br onload=x&gt;&lt;b&gt;')
+  assert.equal(md('一<br>二'), '<p>一&lt;br&gt;二</p>')
+  assert.ok(renderDocument('| a | b |\n|---|---|\n| 一<br>二 | c |').includes('一<br>二'))
+})
