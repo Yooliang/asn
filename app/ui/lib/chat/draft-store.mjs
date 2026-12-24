@@ -1,14 +1,18 @@
 const byApp = new WeakMap()
+let keeper = null
+
+export const setDraftKeeper = k => { keeper = k }
 
 export const draftKeyOf = friend => friend?.partnerId || friend?.id || ''
 
 function makeStore() {
-  const all = Vue.ref({})
+  const all = Vue.ref(keeper?.load() ?? {})
   return {
     read: key => all.value[key] ?? '',
     write(key, text) {
       const { [key]: old, ...rest } = all.value
       all.value = text ? { ...rest, [key]: text } : rest
+      keeper?.save(all.value)
     },
   }
 }
