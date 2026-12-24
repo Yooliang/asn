@@ -8,7 +8,7 @@ closeAtEnd()
 const F = '20261225012000_console_roles.sql'
 const mig = readMigration(F)
 const down = readMigration(`../rollback/${F.replace('.sql', '_down.sql')}`)
-const files = migrationFiles()
+const files = migrationFiles().filter(f => f <= F)
 const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 
