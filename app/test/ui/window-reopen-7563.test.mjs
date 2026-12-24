@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { DEFAULT_SIZE, normalizeSize } from '../../ui/lib/roster/merge.mjs'
 import { winSizeAt } from '../../ui/lib/core/win-size.mjs'
+import { assertNoEl } from '../helpers/render.mjs'
 import { P, backend, mountPane, settle } from '../helpers/saved-loc-pane.mjs'
 
 const src = f => fs.readFileSync(new URL(`../../ui/${f}`, import.meta.url), 'utf8')
@@ -41,7 +42,7 @@ const withPane = async (extra, run) => {
 }
 
 test('對話視窗先開好、夥伴資料晚一步才到：輸入框一出現游標就在裡面，之後不再搶', () => withPane(() => ({ friend: null }), async m => {
-  assert.equal(m.find('textarea[aria-label="輸入訊息"]'), null, '夥伴還沒到，沒有輸入框')
+  assertNoEl(m, 'textarea[aria-label="輸入訊息"]', '夥伴還沒到')
   const friend = { id: 'M1/p1', node: 'M1', agent: 'a', nick: '甲', engine: 'claude', status: 'idle', partnerId: `p_${'a'.repeat(20)}` }
   P.friend = friend
   await settle(m)
