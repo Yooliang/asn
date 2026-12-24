@@ -1,6 +1,6 @@
 import { REOPEN_BUSY, REOPEN_EFFECT, effortLabel } from './model-choices.mjs'
 import { createListSwitcher } from './model-list.mjs'
-import { NO_CURRENT_NOTE } from './model-remote.mjs'
+import { noInfoReason } from './model-remote.mjs'
 import { BUSY_NOTE } from './model-switch.mjs'
 import { runPartnerOp } from '../partner/partner-ops-ui.mjs'
 
@@ -41,7 +41,7 @@ export function createCodexSwitcher({ run = runPartnerOp, ...o }) {
       ])
       if (!read?.choices) return read
       const now = info?.phase === 'done' ? info.result : null
-      if (!now) return { state: 'none', reason: String(info?.text ?? '').replace(/^沒有成功：/, '') || NO_CURRENT_NOTE, choices: null }
+      if (!now) return { state: 'none', reason: noInfoReason(info), choices: null }
       const idle = now.status === 'idle'
       return { state: idle ? 'ready' : 'busy', reason: idle ? read.reason : BUSY_NOTE, choices: codexChoices(read.choices, now) }
     },
