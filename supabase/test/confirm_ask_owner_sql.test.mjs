@@ -34,7 +34,8 @@ test('#6853 靜態：請求只換「點名誰、記誰能按」與小字，決�
   v_ru := (select t.owner_user from relay.tenants t where t.id = relay.member_tenant(v_key, v_rt));
 `, `  select tenant_id into v_rt from relay.rooms where id = p_room;
   v_ru := (select t.owner_user from relay.tenants t where t.id = relay.member_tenant(v_key, v_rt));
-  v_hk := case when v_ru is null then null else relay.room_human_member(p_room, v_ru) end;
+  if v_ru is null then return jsonb_build_object('error', 'no_owner'); end if;
+  v_hk := relay.room_human_member(p_room, v_ru);
   if v_hk is null then return jsonb_build_object('error', 'owner_not_member'); end if;
 `)
   want = once(want, 'values (p_room, v_key, v_ru, v_host, p_kind, v_sum)', 'values (p_room, v_key, v_ru, v_ru, p_kind, v_sum)')
@@ -139,6 +140,38 @@ const scenarios = {
     assert.equal((await w.db.query('select count(*)::int n from relay.room_confirms')).rows[0].n, 0)
     assert.equal((await w.db.query('select count(*)::int n from relay.room_messages where room_id = $1', [w.g.id])).rows[0].n, before)
   },
+  '查不到主人：回 no_owner（不是 owner_not_member），不記請求也不發訊息': async w => {
+    await w.db.query('update relay.tenants set owner_user = null where id = $1', [T3])
+    const before = (await w.db.query('select count(*)::int n from relay.room_messages where room_id = $1', [w.g.id])).rows[0].n
+    assert.deepEqual(await w.ask(), { error: 'no_owner' })
+    assert.equal((await w.db.query('select count(*)::int n from relay.room_confirms')).rows[0].n, 0)
+    assert.equal((await w.db.query('select count(*)::int n from relay.room_messages where room_id = $1', [w.g.id])).rows[0].n, before)
+  },
+  '撤銷的設備發請求：forbidden，不記請求': async w => {
+    await w.db.query("update relay.nodes set status = 'revoked' where id = $1", [R3])
+    assert.deepEqual(await w.ask(), { error: 'forbidden' })
+    assert.equal((await w.db.query('select count(*)::int n from relay.room_confirms')).rows[0].n, 0)
+  },
+  '主人用撤銷的設備按：forbidden，請求維持 pending': async w => {
+    const r = await w.ask()
+    await w.db.query("update relay.nodes set status = 'revoked' where id = $1", [WEB3])
+    assert.deepEqual(await w.decide(r.id, U3, WEB3), { error: 'forbidden' })
+    assert.deepEqual(await w.decide(r.id, U3, WEB3, false), { error: 'forbidden' })
+    assert.deepEqual(await w.status(r.id), { status: 'pending' })
+  },
+  '送出請求後主人才離開群組：主人按回 not_member，主持人仍按不了，請求維持 pending 到過期': async w => {
+    const r = await w.ask()
+    await w.db.query('update relay.room_members set left_at = now() where room_id = $1 and member = $2', [w.g.id, `~u:${U3}`])
+    assert.deepEqual(await w.decide(r.id, U3, WEB3), { error: 'not_member' })
+    assert.deepEqual(await w.decide(r.id, U3, WEB3, false), { error: 'not_member' })
+    assert.deepEqual(await w.decide(r.id, U1, P1), { error: 'forbidden' })
+    assert.deepEqual((await w.list(U1, P1)).map(c => c.is_host), [false])
+    assert.deepEqual(await w.status(r.id), { status: 'pending' })
+    await w.db.query("update relay.room_confirms set expires_at = now() - interval '1 second' where id = $1", [r.id])
+    assert.deepEqual(await w.status(r.id), { status: 'expired' })
+    assert.deepEqual(await w.decide(r.id, U1, P1), { error: 'forbidden' })
+    assert.equal((await w.db.query('select status from relay.room_confirms where id = $1', [r.id])).rows[0].status, 'pending')
+  },
   '主人就是主持人：照舊點名主持人本人，主持人按得了': async w => {
     const r = await w.ask(W1, '網站夥伴')
     assert.deepEqual((await w.msg(r.seq)).mentions, [`~u:${U1}`])
@@ -170,10 +203,17 @@ const scenarios = {
 for (const [name, run] of Object.entries(scenarios)) test(`#6853 實跑：${name}`, { skip }, async () => run(await world()))
 
 test('#6853 還原：換回舊函式（不套這支 migration），主人不是主持人的情境要紅', { skip }, async () => {
-  for (const name of ['主人不是主持人：點名主人，主人按得了、主持人按不了', '主人不在群組：回 owner_not_member，不記請求也不發訊息', '同意那則是主人說的，不扣詢問卡']) {
+  for (const name of ['主人不是主持人：點名主人，主人按得了、主持人按不了', '主人不在群組：回 owner_not_member，不記請求也不發訊息', '查不到主人：回 no_owner（不是 owner_not_member），不記請求也不發訊息', '同意那則是主人說的，不扣詢問卡']) {
     await assert.rejects(scenarios[name](await world(null)), name)
   }
   await scenarios['主人就是主持人：照舊點名主持人本人，主持人按得了'](await world(null))
+})
+
+test('#6853 還原：查不到主人併回 owner_not_member 時，no_owner 情境要紅', { skip }, async () => {
+  const merged = once(mig, "  if v_ru is null then return jsonb_build_object('error', 'no_owner'); end if;\n  v_hk := relay.room_human_member(p_room, v_ru);\n",
+    '  v_hk := case when v_ru is null then null else relay.room_human_member(p_room, v_ru) end;\n')
+  await assert.rejects(scenarios['查不到主人：回 no_owner（不是 owner_not_member），不記請求也不發訊息'](await world(merged)))
+  await scenarios['主人不在群組：回 owner_not_member，不記請求也不發訊息'](await world(merged))
 })
 
 test('#6853 回復檔套上去就回到舊行為：點名主持人', { skip }, async () => {

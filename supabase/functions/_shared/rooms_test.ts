@@ -118,6 +118,13 @@ Deno.test("#6853 確認請求：提出請求的 AI 的主人不在群組 → 409
   assertEquals(f.rung.length, 0);
 });
 
+Deno.test("#6853 確認請求：查不到提出請求的 AI 的主人 → 409 no_owner（與主人不在群組分開），不敲門鈴", async () => {
+  const f = fake({ asn_relay_group_confirm_request: () => ({ error: "no_owner" }) });
+  const r = await handleNodeRoomAction(f.deps, ME, "room_confirm_request", { room: "r1", as_agent: "H-視窗", kind: "deploy", summary: "上線" });
+  assertEquals([r.status, r.body.error], [409, "no_owner"]);
+  assertEquals(f.rung.length, 0);
+});
+
 Deno.test("限流與非成員：資料庫回 rate_limited → 429（不敲門鈴），not_member → 403", async () => {
   const limited = fake({ asn_relay_room_members: membersOk, asn_relay_room_post: () => ({ error: "rate_limited" }) });
   const r = await handleNodeRoomAction(limited.deps, ME, "room_post", { room: "r1", body: "hi" });

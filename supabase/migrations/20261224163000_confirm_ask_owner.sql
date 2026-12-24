@@ -23,7 +23,8 @@ begin
   end if;
   select tenant_id into v_rt from relay.rooms where id = p_room;
   v_ru := (select t.owner_user from relay.tenants t where t.id = relay.member_tenant(v_key, v_rt));
-  v_hk := case when v_ru is null then null else relay.room_human_member(p_room, v_ru) end;
+  if v_ru is null then return jsonb_build_object('error', 'no_owner'); end if;
+  v_hk := relay.room_human_member(p_room, v_ru);
   if v_hk is null then return jsonb_build_object('error', 'owner_not_member'); end if;
   insert into relay.room_confirms (room_id, requester, requester_user, host_user, kind, summary)
     values (p_room, v_key, v_ru, v_ru, p_kind, v_sum) returning id into v_id;
