@@ -10,7 +10,7 @@ import { LINK_COMMANDS, pushCommand } from '../functions/_shared/link_push.ts'
 import { accept, fakeState, inner, SECRET } from './_link_object.mjs'
 
 closeAtEnd()
-const MIG = '20261224320000_link_cmd.sql'
+const MIG = '20261224350000_link_cmd.sql'
 const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 const INTERNAL = 'link-cmd-test-'.padEnd(40, 'c')
