@@ -147,8 +147,6 @@ export const NO_COMPOSE_GUARD_JS = `if (!ta || !go) return { ok: false, why: '�
 export const WAIT_CHOOSER_JS = `for (let i = 0; i < 60 && globalThis.__smokeChooser === undefined; i++) await sleep(100);`
 export const MODEL_LIST_OPEN_JS = `if (!want.closed && s && s.options.length > 1) s.size = Math.min(s.options.length, 9);`
 export const MODEL_CLOSED_GUARD_JS = `if (want.closed && (!s || s.size > 1 || s.multiple)) throw new Error('收合版的型號應該是下拉，不是展開的清單');`
-export const NOTE_ON_FAIL_GUARD_JS = `if (!(await waitFor(note, 60))) return fail('讀不到時要有說明');`
-export const ARGON_HIGH_GUARD_JS = `if (!o.includes('Gemini 4 Argon (High)')) return fail('清單裡沒有 Gemini 4 Argon (High)');`
 export const MODEL_LIST_GUARD_JS = `if (!(await waitFor(() => opts().length > 1, 60))) return fail('型號下拉沒有出現清單：' + opts().join('、') + '／' + txt(hint()));`
 export const ARIA_OFFLINE_GUARD_JS = `if (!/離線/.test(btn.getAttribute('aria-label') || '')) return { ok: false, why: '按鈕沒有 aria-label' };`
 export const NO_LAUNCH_BOX_GUARD_JS = `if (!box) return { ok: false, why: '找不到進階設定裡的工具狀態' };`
@@ -168,7 +166,6 @@ export const HSCROLL_APPEARED_GUARD_JS = `if (document.documentElement.scrollWid
 export const HSCROLL_WINDOW_GUARD_JS = `if (document.documentElement.scrollWidth > innerWidth + 1) return { ok: false, why: '視窗出現橫向捲動' };`
 export const GROUP_MENU_GUARD_JS = `if (JSON.stringify(got) !== JSON.stringify(want)) return { ok: false, why: '群組選單不符：' + JSON.stringify(got) };`
 export const OFFLINE_NAMES_GUARD_JS = `if (JSON.stringify(rows()) !== JSON.stringify(want.names)) return { ok: false, why: '離線名單不符：' + JSON.stringify(rows()) };`
-export const NOTE_READY_GUARD_JS = `if (note()) return fail('ready 不該有說明：' + txt(note()));`
 export const TOP_TABS_ORDER_GUARD_JS = `if (order !== '夥伴|對話|設定|通知') return { ok: false, why: '上方大分頁的字或順序不對：' + order };`
 export const RETRY_ABSENT_GUARD_JS = `if (retry()) return fail('版本較舊不該有「再查一次」');`
 export const TA_CLEARED_GUARD_JS = `if (ta.value !== '') return { ok: false, why: '送出後輸入框沒有清空' };`

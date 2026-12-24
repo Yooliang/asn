@@ -6,7 +6,9 @@ export const MODEL_QUERY_TIMEOUT_MS = 2500
 export const BUSY_NOTE = '對話進行中，等它閒置再切換'
 
 export function modelRoute(friend, selfNode) {
-  if (partnerEngine(friend) !== 'claude') return 'op'
+  const engine = partnerEngine(friend)
+  if (engine === 'acp' && String(friend.engine).toLowerCase() === 'gemini') return 'gemini'
+  if (engine !== 'claude') return 'op'
   return friend.node === selfNode ? 'local' : 'remote'
 }
 

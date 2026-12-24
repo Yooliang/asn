@@ -1,0 +1,9 @@
+{
+  "reason": "#6997 Gemini 的切換模型從下拉選單改成跟 Claude 同一個對話框：模型一格一格列、思考強度另外一段；讀不到清單時只寫原因和「再查一次」，不再退回輸入框。",
+  "scenarios": [
+    "list-switch-models-agy",
+    "list-switch-models-agy-remote",
+    "list-switch-models-agy-remote-unavailable",
+    "list-switch-models-agy-unavailable"
+  ]
+}
