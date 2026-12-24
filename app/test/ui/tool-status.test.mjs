@@ -7,6 +7,7 @@ import { toolStatusView, TOOL_STATUS_TEXT } from '../../ui/lib/launch/tool-statu
 import { STATE, STATE_TEXT, SHORT_TEXT } from '../../ui/lib/device/device-state.mjs'
 import { SETTING_OPS } from '../../ui/lib/settings/settings-panel.mjs'
 import { styleCss } from '../helpers/ui-css.mjs'
+import { rustProd } from '../helpers/rust-source-scan.mjs'
 
 const rd = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const row = o => ({ id: 'x', installed: true, version: '1.0.0', version_state: 'unknown', latest: '', login: 'unknown', login_count: 0, ...o })
@@ -58,7 +59,6 @@ test('#1548 後端：命令已登記、只在電腦端；最新版只連三個�
   assert.match(lib, /agent_tools::ai_cli_status/)
   assert.match(rd('test/ui/android.test.mjs'), /'ai_cli_status'/, '手機的指令清單與畫面不能用它')
   const st = rd('src-tauri/src/agent_tools/status.rs')
-  assert.doesNotMatch(st.split('#[cfg(test)]')[0], /credentials|auth\.json|\.credentials|read_to_string/, '登入狀態只問 CLI 自己，不讀憑證檔')
-  // 三個網址：Claude／Codex 在安裝流程原本的常數、Gemini 用 manifest；本檔不另寫網址
-  assert.doesNotMatch(st.split('#[cfg(test)]')[0], /https?:\/\//)
+  assert.doesNotMatch(rustProd(st), /credentials|auth\.json|\.credentials|read_to_string/, '登入狀態只問 CLI 自己，不讀憑證檔')
+  assert.doesNotMatch(rustProd(st), /https?:\/\//)
 })

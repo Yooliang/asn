@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { rustProd } from '../helpers/rust-source-scan.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const bodies = (file, names) => {
@@ -16,7 +17,7 @@ const ASK = '../../src-tauri/src/device/known_ask.rs'
 const DESK = '../../src-tauri/src/lib/view_backend.rs'
 
 test('守門：四選一的答案、選項不進日誌、事件；畫面層不讀沒確認電腦的指紋', () => {
-  const kp = read('../../src-tauri/src/device/known_pick.rs').split('\n#[cfg(test)]')[0]
+  const kp = rustProd(read('../../src-tauri/src/device/known_pick.rs'))
   assert.doesNotMatch(kp, /elog!|println!|emit|ui_log|tracing::|log::/)
   const phone = bodies(ANDROID, ['android_known_challenge', 'android_known_answer', 'android_known_confirm'])
   for (const [n, body] of Object.entries({ ...phone, ...bodies(DESK, ['device_known_challenge', 'device_known_answer']) })) assert.doesNotMatch(body, /emit|ui_log|elog!|println!|dbg!|tracing::|log::/, n)

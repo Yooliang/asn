@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { styleCss } from '../helpers/ui-css.mjs'
 import { PID, fid } from '../fake-relay.mjs'
 import { COLUMNS, DASH, PATH, REFRESH_MS, TEXT, confirmView, createTaskManager, dupBanner, dupGroups, formatMemory, formatUptime, initialState, markDuplicates, mergeRows, stopPlan, stopRequest, viewRow } from '../../ui/lib/tasks/task-manager.mjs'
+import { rustProd } from '../helpers/rust-source-scan.mjs'
 
 const NOW = 1_800_000_000_000
 const SELF = 'P'
@@ -280,9 +281,8 @@ test('頁面、設定與 Rust 的接線：入口、指令與只讀清單都在',
   const lib = srcModule('lib.rs')
   const desktopList = lib.slice(lib.indexOf('.invoke_handler('), lib.lastIndexOf('.invoke_handler('))
   assert.match(desktopList, /[\s,]task_manager_list[\s,]/)
-  // Rust 清單模組只讀：不呼叫任何結束程序、關視窗的方法
   const rs = rd('src-tauri/src/launch/taskmgr.rs')
-  const prod = rs.slice(0, rs.indexOf('#[cfg(test)]'))
+  const prod = rustProd(rs)
   assert.ok(!/\.terminate\(|\.close_window\(|taskkill|TerminateProcess/i.test(prod), '清單模組不能結束程序')
   assert.match(rd('src-tauri/Cargo.toml'), /Win32_System_ProcessStatus/)
 })

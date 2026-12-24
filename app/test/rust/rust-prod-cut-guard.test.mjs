@@ -7,30 +7,11 @@ const TESTS = new URL('../', import.meta.url)
 const SRC = new URL('../../src-tauri/src/', import.meta.url)
 const list = (dir, ext) => fs.readdirSync(dir, { recursive: true }).map(f => f.replaceAll('\\', '/')).filter(f => f.endsWith(ext)).sort()
 const CUT = /\.(?:split|indexOf|search)\(\s*['"`/][^)\n]{0,12}cfg\\?\(test/
-const STILL_CUT = [
-  'rust/headless-acct-2856.test.mjs',
-  'rust/headless-presence-2865.test.mjs',
-  'rust/log-no-path-2832.test.mjs',
-  'ui/android.test.mjs',
-  'ui/ask-show-android-3867.test.mjs',
-  'ui/cloud-invite.test.mjs',
-  'ui/known-ask-guard-3166.test.mjs',
-  'ui/launch-cwd.test.mjs',
-  'ui/remote-input-switch.test.mjs',
-  'ui/save-mark-wiring.test.mjs',
-  'ui/subagents.test.mjs',
-  'ui/task-manager.test.mjs',
-  'ui/tasks.test.mjs',
-  'ui/term-entry.test.mjs',
-  'ui/tool-status.test.mjs',
-  'ui/usage-compact-hot-2728.test.mjs',
-]
 const NOT_A_CUT = ['rust/rust-prod-cut-guard.test.mjs', 'tools/crlf-source-assert-3082.test.mjs']
 
-test('掃 Rust 正式程式一律用 rustProd，不准從第一個測試標記切掉後半；還沒換的只准減少', () => {
+test('掃 Rust 正式程式一律用 rustProd，不准從第一個測試標記切掉後半', () => {
   const found = list(TESTS, '.mjs').filter(f => !NOT_A_CUT.includes(f) && CUT.test(fs.readFileSync(new URL(f, TESTS), 'utf8')))
-  assert.deepEqual(found.filter(f => !STILL_CUT.includes(f)), [], '改用 test/helpers/rust-source-scan.mjs 的 rustProd')
-  assert.deepEqual(STILL_CUT.filter(f => !found.includes(f)), [], '已經換掉的請從 STILL_CUT 拿掉')
+  assert.deepEqual(found, [], '改用 test/helpers/rust-source-scan.mjs 的 rustProd')
 })
 
 test('切法的樣子都認得出來', () => {

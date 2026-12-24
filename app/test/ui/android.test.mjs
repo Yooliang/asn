@@ -7,6 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { srcModule } from '../helpers/rs-module.mjs'; import { styleCss } from '../helpers/ui-css.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { rustProd } from '../helpers/rust-source-scan.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8').replace(/\r\n/g, '\n')
@@ -449,7 +450,7 @@ test('掃 QR code（電腦版）：QR 的格子只有電腦版有（cfg(desktop)
   const desk = lib.slice(lib.indexOf('generate_handler!['), lib.indexOf('#[cfg(not(desktop))]\n    let builder = builder.invoke_handler('))
   assert.ok(desk.includes('device_own_fingerprint_qr'))
   assert.ok(!lib.slice(lib.indexOf('#[cfg(not(desktop))]\n    let builder = builder.invoke_handler(')).includes('device_own_fingerprint_qr'))
-  assert.doesNotMatch(read('src-tauri', 'src', 'device/fp_scan.rs').split('\n#[cfg(test)]')[0].replace(/\/\/.*$/gm, ''), /image::|\.render\(/)
+  assert.doesNotMatch(rustProd(read('src-tauri', 'src', 'device/fp_scan.rs')).replace(/\/\/.*$/gm, ''), /image::|\.render\(/)
 })
 
 test('#1944 開新夥伴的選項卡：標題與說明行可縮、英文詞可在任意處換行（Linux 中英混排字寬較大，字放大後會撐出卡片）', () => {
