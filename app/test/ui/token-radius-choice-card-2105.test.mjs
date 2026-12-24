@@ -5,18 +5,18 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadsKitCss } from '../helpers/kit-css-load.mjs'
 import { sheetLive } from '../helpers/sheet-live-2105.mjs'
-import { RADIUS_TOKENS, decodeLooseEntities, hasImport, kitScopeDefs, radiusDefinitions, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'
-import { boundNames, cssUnescape, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { RADIUS_TOKENS, decodeLooseEntities, decodeRefsPlain, hasImport, kitScopeDefs, makeSquashJs, radiusDefinitions, scanRadius, tokenPropertyRegistrations, topLevelOnly } from '../helpers/token-radius-scan-2105.mjs'
+import { boundNames, cssUnescape, lexJs, stripLineComments } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, customProps, maskCommentsAndStrings, propertyInitialValues, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { decodePct } from '../helpers/const-fold-2105.mjs'
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
-const SCANNER_IMPORT = "import { RADIUS_TOKENS, decodeLooseEntities, hasImport, kitScopeDefs, radiusDefinitions, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'"
+const SCANNER_IMPORT = "import { RADIUS_TOKENS, decodeLooseEntities, decodeRefsPlain, hasImport, kitScopeDefs, makeSquashJs, radiusDefinitions, scanRadius, tokenPropertyRegistrations, topLevelOnly } from '../helpers/token-radius-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
-const GUARD_IMPORT = "import { boundNames, cssUnescape, lexJs } from '../helpers/js-import-guard-2105.mjs'"
+const GUARD_IMPORT = "import { boundNames, cssUnescape, lexJs, stripLineComments } from '../helpers/js-import-guard-2105.mjs'"
 const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, customProps, maskCommentsAndStrings, propertyInitialValues, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"; const FOLD_IMPORT = "import { decodePct } from '../helpers/const-fold-2105.mjs'"
 const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT, FOLD_IMPORT])
-const BANNED_NAMES = Object.freeze(['RADIUS_TOKENS', 'scanRadius', 'radiusDefinitions', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'lexJs', 'cssUnescape', 'scan', 'declsOf', 'radiusDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'RADIUS_NAME', 'TOKEN_NAME', 'RADIUS_VAR', 'SP_NAME', 'kitScopeDefs', 'decodePct', 'decodeLooseEntities', 'LOOSE_ENTITIES', 'hasImport'])
+const BANNED_NAMES = Object.freeze(['RADIUS_TOKENS', 'scanRadius', 'radiusDefinitions', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'lexJs', 'cssUnescape', 'scan', 'declsOf', 'radiusDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'RADIUS_NAME', 'TOKEN_NAME', 'RADIUS_VAR', 'SP_NAME', 'kitScopeDefs', 'decodePct', 'decodeLooseEntities', 'LOOSE_ENTITIES', 'hasImport', 'stripLineComments', 'topLevelOnly', 'decodeRefs', 'decodeRefsPlain', 'makeSquashJs'])
 const importViolations = source => {
   const { masked, tokens } = lexJs(source), maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
   const skeleton = line => line.replace(/'[^']*'/, m => "'" + ' '.repeat(m.length - 2) + "'"), exactLines = new Set()
@@ -27,12 +27,9 @@ const importViolations = source => {
   return violations
 }
 const radiusVarRefs = css => scanRadius(css).radius.flatMap(d => [...cssUnescape(d.value).matchAll(/(?:(?<![^ \t\n\r\f(:,*)/])|(?<=[\s(:,+\-*/]-[ \t\n\r\f]*))[Vv][Aa][Rr]\([ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)/g)].map(m => m[1]))
-const decodeRefs = text => decodePct(text).replace(/&#x([0-9a-fA-F]+);?/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/&#(\d+);?/g, (_, dec) => String.fromCharCode(Number(dec))).replace(/&hyphen;/gi, '-').replace(/&period;/gi, '.').replace(/&Tab;/g, '\t').replace(/&NewLine;/g, '\n').replace(/\\u\{([0-9a-fA-F]+)\}/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\x([0-9a-fA-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\([0-9a-fA-F]{1,6})[ \t\n\r\f]?/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\(.)/g, '$1').replace(/[\t\n\r]/g, '')
-const stripLineComments = text => text.replace(/(https?|ftp|file|blob|data):\/\//gi, '$1:\u0001\u0001').replace(/(^|[^\/:])\/\/[^\n\r\u2028\u2029]*/g, '$1')
-const referencesChoiceCard = (page, html) => /choice-card\.css/i.test(decodeRefs(stripLineComments(html.replace(/\/\*[\s\S]*?\*\//g, ''))).replace(/\\/g, '/').replace(/['"`+$\s{}]/g, '')) || sheetLive(page, decodePct(html).replace(/\smedia\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/\sdisabled(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*))?(?=[\s/>])/gi, ''), 'parts/choice-card.css')
-const topLevelOnly = css => { let out = '', depth = 0, atRule = false; for (let i = 0; i < css.length; i++) { const ch = css[i]; if (depth === 0 && ch === '@') atRule = true; if (ch === '{') { if (!atRule) out += ch; depth++ } else if (ch === '}') { depth--; if (depth === 0) { if (!atRule) out += ch; atRule = false } else if (!atRule) out += ch } else if (!atRule) out += ch } return out }
-const squashJs = text => decodeRefs(stripLineComments(text.replace(/\/\*[\s\S]*?\*\//g, ''))).replace(/['"`+$\s{}]/g, '')
-const redefinesToken = text => { const bare = stripLineComments(text.replace(/\/\*[\s\S]*?\*\//g, '')); return /--(?:radius-1|sp-[1-5])(?![\w-])[:,]|@property--(?:radius-1|sp-[1-5])(?![\w-])|(?:name\]?:|getname\(\)return|get\[name\]\(\)return)--(?:radius-1|sp-[1-5])(?![\w-])/.test(squashJs(text)) || /@property--(?:radius-1|sp-[1-5])(?![\w-])|(?:name\]?:|getname\(\)return|get\[name\]\(\)return)--(?:radius-1|sp-[1-5])(?![\w-])/.test(decodeRefs(bare).replace(/['"`+$\s]/g, '')) }
+const referencesChoiceCard = (page, html) => /choice-card\.css/i.test(decodeRefsPlain(stripLineComments(html.replace(/\/\*[\s\S]*?\*\//g, ''))).replace(/\\/g, '/').replace(/['"`+$\s{}]/g, '')) || sheetLive(page, decodePct(html).replace(/\smedia\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/\sdisabled(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*))?(?=[\s/>])/gi, ''), 'parts/choice-card.css')
+const squashJs = makeSquashJs(stripLineComments)
+const redefinesToken = text => { const bare = stripLineComments(text.replace(/\/\*[\s\S]*?\*\//g, '')); return /--(?:radius-1|sp-[1-5])(?![\w-])[:,]|@property--(?:radius-1|sp-[1-5])(?![\w-])|(?:name\]?:|getname\(\)return|get\[name\]\(\)return)--(?:radius-1|sp-[1-5])(?![\w-])/.test(squashJs(text)) || /@property--(?:radius-1|sp-[1-5])(?![\w-])|(?:name\]?:|getname\(\)return|get\[name\]\(\)return)--(?:radius-1|sp-[1-5])(?![\w-])/.test(decodeRefsPlain(bare).replace(/['"`+$\s]/g, '')) }
 
 test('#2105 token 前提：kit.css 的 --radius-1 恰定義一處、在 :root 且為 4px，全樹其他 CSS 不重定義，間距 token 定義恰釘', () => {
   const defs = radiusDefinitions(read('ui/themes/base/kit.css'))
@@ -101,8 +98,8 @@ test('#2105 choice-card 圓角：宣告數恰釘（圓角 1 條、間距 5 條�
   assert.deepEqual(found.exact, [], '等於 --radius-1 的寫死 4px 應恰為零處，新增的要改 var(--radius-1)')
   assert.equal(found.tokenUses, 1, `圓角 token 用處應恰為實測 1 處，掃到 ${found.tokenUses} 處，遷移時要在同一張 PR 更新這支守門`)
   assert.deepEqual(found.radius.map(d => d.value).filter(v => !/px/i.test(v)), ['var(--radius-1)'], 'choice-card.css 非 px 圓角白名單應恰為實測 var(--radius-1) 一處，新增 rem／%／關鍵字圓角要在同一張 PR 更新這支守門')
-  assert.deepEqual(found.spacingPx.map(d => d.px), ['6px', '6px', '6px', '6px'], 'choice-card.css 間距寫死 px 應恰為實測四處 6px，換值、換成非 px 單位或新增都要在同一張 PR 更新這支守門')
-  assert.deepEqual(found.spacing.map(d => `${d.prop}:${d.value}`), ['gap:6px', 'padding:6px var(--sp-2)', 'gap:6px', 'margin-left:auto', 'padding-left:6px'], 'choice-card.css 間距宣告屬性與值應恰為實測五條，換成非 px 值、calc 縮放、引用其他變數或換屬性（clip-path／scroll 間距）都要在同一張 PR 更新這支守門')
+  assert.deepEqual(found.spacingPx.map(d => d.px), ['6px', '10px', '6px', '6px'], 'choice-card.css 間距寫死 px 應恰為實測四處（gap 兩處 6px、padding 一處 10px、padding-left 一處 6px），換值、換成非 px 單位或新增都要在同一張 PR 更新這支守門')
+  assert.deepEqual(found.spacing.map(d => `${d.prop}:${d.value}`), ['gap:6px', 'padding:var(--sp-2) 10px', 'gap:6px', 'margin-left:auto', 'padding-left:6px'], 'choice-card.css 間距宣告屬性與值應恰為實測五條，換成非 px 值、calc 縮放、引用其他變數或換屬性（clip-path／scroll 間距）都要在同一張 PR 更新這支守門')
   assert.equal(hasImport(css), false, 'choice-card.css 不應以 @import（含跳脫寫法）帶入未掃的樣式')
   assert.deepEqual([...customProps(css).entries()], [], 'choice-card.css 自訂變數定義應恰為實測零處（一般定義與 @property initial-value 都算），新增間接圓角變數定義（別檔引用也會繞過尺度）要在同一張 PR 更新這支守門')
   assert.deepEqual([...customProps('.a{--rad:4px}').entries()], [['--rad', ['4px']]], '間接圓角變數一般定義要被恰釘抓到'); assert.deepEqual([...customProps('@property --rad{initial-value:4px}').entries()], [['--rad', ['4px']]], '間接圓角變數以 @property initial-value 定義也要被恰釘抓到'); assert.deepEqual([...customProps('.a{--r\\61 d:4px}').entries()], [['--rad', ['4px']]], '跳脫變數名的間接定義也要被恰釘抓到')
@@ -195,7 +192,7 @@ test('#2105 載入 choice-card 的頁面都有以啟用中的 link 載入定義 
   for (const fake of ['<link rel="alternate stylesheet" href="../../parts/choice-card.css">', '<link rel="stylesheet" disabled href="../../parts/choice-card.css">', '<link rel="stylesheet" media="print" href="../../parts/choice-card.css">', '<link rel="stylesheet" media="not all" href="../../parts/choice-card.css">', '<link rel="stylesheet" href="../../evil.css" href="../../parts/choice-card.css">', '<link rel="preload" href="../../parts/choice-card.css">', '<noscript><link rel="stylesheet" href="../../parts/choice-card.css"></noscript>', '<template><link rel="stylesheet" href="../../parts/choice-card.css"></template>', '<script>const s = "<link rel=stylesheet href=../../parts/choice-card.css>"</script>', '<base href="https://evil.example/"><link rel="stylesheet" href="parts/choice-card.css">']) assert.equal(sheetLive('pages/list/list.html', fake, 'parts/choice-card.css'), false, fake)
   assert.equal(sheetLive('pages/list/list.html', '<noscript><link rel="stylesheet" href="../../themes/base/kit.css"></noscript>', 'themes/base/kit.css'), false, 'noscript 內的 kit.css link 在 JS 開啟時不載入，不算載入')
   const uiFiles = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => /\.(?:css|mjs|js|html)$/i.test(f) && !referencing.includes(f))
-  for (const f of uiFiles) assert.ok(!/choice-card\.css/i.test(decodeRefs(stripLineComments(read(`ui/${f}`))).replace(/['"`+$\s{}]/g, '')), `ui/${f} 提及或以 JS／@import 載入 choice-card.css（編碼與字串拼接都算），要先更新這支守門的載入判定`)
+  for (const f of uiFiles) assert.ok(!/choice-card\.css/i.test(decodeRefsPlain(stripLineComments(read(`ui/${f}`))).replace(/['"`+$\s{}]/g, '')), `ui/${f} 提及或以 JS／@import 載入 choice-card.css（編碼與字串拼接都算），要先更新這支守門的載入判定`)
   assert.equal(scanRadius(read('ui/parts/choice-card.css')).tokenUses, 1, 'choice-card.css 圓角 token 用處應恰為實測 1 處，新增要在同一張 PR 更新這支守門並確認載入頁有 kit.css')
 })
 

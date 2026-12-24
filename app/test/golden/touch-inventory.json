@@ -245,15 +245,6 @@
    "test": "test/ui/list-row-long-press-3184.test.mjs"
   },
   {
-   "key": "drag|ui/pages/list/list.html|:draggable=\"dimTab === 'device' && d.key !== selfNode\"",
-   "kind": "drag",
-   "file": "ui/pages/list/list.html",
-   "anchor": ":draggable=\"dimTab === 'device' && d.key !== selfNode\"",
-   "status": "待補",
-   "note": "設備分頁拖曳排序只有鍵盤 Alt+上下替代，觸控拖不動（#3184）",
-   "test": "test/ui/device-tabs.test.mjs"
-  },
-  {
    "key": "drag|ui/pages/list/list.html|@auxclick.middle.prevent=\"!isChatTabPinned(t.id) && closeChatTab(t.id)\"",
    "kind": "drag",
    "file": "ui/pages/list/list.html",
@@ -261,132 +252,6 @@
    "status": "已有觸控替代",
    "note": "中鍵關分頁，長按選單與分頁關閉鈕同樣可關",
    "test": "test/ui/list-row-long-press-3184.test.mjs"
-  },
-  {
-   "key": "drag|ui/pages/list/list.html|@dragend=\"clearDeviceDrag\"",
-   "kind": "drag",
-   "file": "ui/pages/list/list.html",
-   "anchor": "@dragend=\"clearDeviceDrag\"",
-   "status": "待補",
-   "note": "設備分頁拖曳排序只有鍵盤 Alt+上下替代，觸控拖不動（#3184）",
-   "test": "test/ui/device-tabs.test.mjs"
-  },
-  {
-   "key": "drag|ui/pages/list/list.html|@dragend=\"onTabDragEnd\"",
-   "kind": "drag",
-   "file": "ui/pages/list/list.html",
-   "anchor": "@dragend=\"onTabDragEnd\"",
-   "status": "待補",
-   "note": "對話分頁拖曳排序無觸控替代，長按選單不能排序（#3184）",
-   "test": "test/ui/list-row-long-press-3184.test.mjs"
-  },
-  {
-   "key": "drag|ui/pages/list/list.html|@dragover=\"dimTab === 'device' && onDeviceDragOver(d.key, $event)\"",
-   "kind": "drag",
-   "file": "ui/pages/list/list.html",
-   "anchor": "@dragover=\"dimTab === 'device' && onDeviceDragOver(d.key, $event)\"",
-   "status": "待補",
-   "note": "設備分頁拖曳排序只有鍵盤 Alt+上下替代，觸控拖不動（#3184）",
-   "test": "test/ui/device-tabs.test.mjs"
-  },
-  {
-   "key": "drag|ui/pages/list/list.html|@dragover=\"onTabDragOver(t.id, $event)\"",
-   "kind": "drag",
-   "file": "ui/pages/list/list.html",
-   "anchor": "@dragover=\"onTabDragOver(t.id, $event)\"",
-   "status": "待補",
-   "note": "對話分頁拖曳排序無觸控替代，長按選單不能排序（#3184）",
-   "test": "test/ui/list-row-long-press-3184.test.mjs"
-  },
-  {
-   "key": "drag|ui/pages/list/list.html|@dragstart=\"onDeviceDragStart(d.key, $event)\"",
-   "kind": "drag",
-   "file": "ui/pages/list/list.html",
-   "anchor": "@dragstart=\"onDeviceDragStart(d.key, $event)\"",
-   "status": "待補",
-   "note": "設備分頁拖曳排序只有鍵盤 Alt+上下替代，觸控拖不動（#3184）",
-   "test": "test/ui/device-tabs.test.mjs"
-  },
-  {
-   "key": "drag|ui/pages/list/list.html|@dragstart=\"onTabDragStart(t.id, $event)\"",
-   "kind": "drag",
-   "file": "ui/pages/list/list.html",
-   "anchor": "@dragstart=\"onTabDragStart(t.id, $event)\"",
-   "status": "待補",
-   "note": "對話分頁拖曳排序無觸控替代，長按選單不能排序（#3184）",
-   "test": "test/ui/list-row-long-press-3184.test.mjs"
-  },
-  {
-   "key": "drag|ui/pages/list/list.html|@drop=\"dimTab === 'device' && onDeviceDrop(d.key, $event)\"",
-   "kind": "drag",
-   "file": "ui/pages/list/list.html",
-   "anchor": "@drop=\"dimTab === 'device' && onDeviceDrop(d.key, $event)\"",
-   "status": "待補",
-   "note": "設備分頁拖曳排序只有鍵盤 Alt+上下替代，觸控拖不動（#3184）",
-   "test": "test/ui/device-tabs.test.mjs"
-  },
-  {
-   "key": "drag|ui/pages/list/list.html|@drop=\"onTabDrop(t.id, $event)\"",
-   "kind": "drag",
-   "file": "ui/pages/list/list.html",
-   "anchor": "@drop=\"onTabDrop(t.id, $event)\"",
-   "status": "待補",
-   "note": "對話分頁拖曳排序無觸控替代，長按選單不能排序（#3184）",
-   "test": "test/ui/list-row-long-press-3184.test.mjs"
-  },
-  {
-   "key": "drag|ui/pages/list/list.html|draggable=\"true\" class=\"ctab\"",
-   "kind": "drag",
-   "file": "ui/pages/list/list.html",
-   "anchor": "draggable=\"true\" class=\"ctab\"",
-   "status": "待補",
-   "note": "對話分頁拖曳排序無觸控替代，長按選單不能排序（#3184）",
-   "test": "test/ui/list-row-long-press-3184.test.mjs"
-  },
-  {
-   "key": "drag|ui/parts/device-list.mjs|@dragend=\"$emit('drag-end')\"",
-   "kind": "drag",
-   "file": "ui/parts/device-list.mjs",
-   "anchor": "@dragend=\"$emit('drag-end')\"",
-   "status": "待補",
-   "note": "寬版 split 只有 HTML5 draggable，指標把手只在 stack 版面，寬版觸控拖不動（#3184）",
-   "test": "test/ui/device-list.test.mjs"
-  },
-  {
-   "key": "drag|ui/parts/device-list.mjs|@dragover=\"$emit('drag-over', d.key, $event)\"",
-   "kind": "drag",
-   "file": "ui/parts/device-list.mjs",
-   "anchor": "@dragover=\"$emit('drag-over', d.key, $event)\"",
-   "status": "待補",
-   "note": "寬版 split 只有 HTML5 draggable，指標把手只在 stack 版面，寬版觸控拖不動（#3184）",
-   "test": "test/ui/device-list.test.mjs"
-  },
-  {
-   "key": "drag|ui/parts/device-list.mjs|@dragstart=\"$emit('drag-start', d.key, $event)\"",
-   "kind": "drag",
-   "file": "ui/parts/device-list.mjs",
-   "anchor": "@dragstart=\"$emit('drag-start', d.key, $event)\"",
-   "status": "待補",
-   "note": "寬版 split 只有 HTML5 draggable，指標把手只在 stack 版面，寬版觸控拖不動（#3184）",
-   "test": "test/ui/device-list.test.mjs"
-  },
-  {
-   "key": "drag|ui/parts/device-list.mjs|@drop=\"$emit('drag-drop', d.key, $event)\"",
-   "kind": "drag",
-   "file": "ui/parts/device-list.mjs",
-   "anchor": "@drop=\"$emit('drag-drop', d.key, $event)\"",
-   "status": "待補",
-   "note": "寬版 split 只有 HTML5 draggable，指標把手只在 stack 版面，寬版觸控拖不動（#3184）",
-   "test": "test/ui/device-list.test.mjs"
-  },
-  {
-   "key": "drag|ui/parts/device-list.mjs|draggable=\"true\" class=\"dv-grip\"",
-   "kind": "drag",
-   "file": "ui/parts/device-list.mjs",
-   "anchor": "draggable=\"true\" class=\"dv-grip\"",
-   "status": "待補",
-   "note": "寬版 split 只有 HTML5 draggable，指標把手只在 stack 版面，寬版觸控拖不動（#3184）",
-   "test": "test/ui/device-list.test.mjs"
   },
   {
    "key": "hover|ui/lib/chat/chatpane/template.mjs|@pointerenter=\"opHold\"",
@@ -1010,6 +875,60 @@
    "test": "test/ui/dialog-shell.test.mjs"
   },
   {
+   "key": "title|ui/lib/settings/settings-panel.mjs|<asn-setting-section class=\"launch-set\" title=\"advancedToolHead(vendor)\">",
+   "kind": "title",
+   "file": "ui/lib/settings/settings-panel.mjs",
+   "anchor": "<asn-setting-section class=\"launch-set\" title=\"advancedToolHead(vendor)\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/dialog-shell.test.mjs"
+  },
+  {
+   "key": "title|ui/lib/settings/settings-panel.mjs|<asn-setting-section title=\"ADVANCED_TEXT.handoff\">",
+   "kind": "title",
+   "file": "ui/lib/settings/settings-panel.mjs",
+   "anchor": "<asn-setting-section title=\"ADVANCED_TEXT.handoff\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/dialog-shell.test.mjs"
+  },
+  {
+   "key": "title|ui/lib/settings/settings-panel.mjs|<asn-setting-section title=\"SECURITY_TEXT.launchHead\">",
+   "kind": "title",
+   "file": "ui/lib/settings/settings-panel.mjs",
+   "anchor": "<asn-setting-section title=\"SECURITY_TEXT.launchHead\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/dialog-shell.test.mjs"
+  },
+  {
+   "key": "title|ui/lib/settings/settings-panel.mjs|<asn-setting-section title=\"SECURITY_TEXT.loginHead\">",
+   "kind": "title",
+   "file": "ui/lib/settings/settings-panel.mjs",
+   "anchor": "<asn-setting-section title=\"SECURITY_TEXT.loginHead\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/dialog-shell.test.mjs"
+  },
+  {
+   "key": "title|ui/lib/settings/settings-panel.mjs|<asn-setting-section title=\"SECURITY_TEXT.switchHead\">",
+   "kind": "title",
+   "file": "ui/lib/settings/settings-panel.mjs",
+   "anchor": "<asn-setting-section title=\"SECURITY_TEXT.switchHead\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/dialog-shell.test.mjs"
+  },
+  {
+   "key": "title|ui/lib/settings/settings-panel.mjs|<asn-setting-section title=\"SECURITY_TEXT.viewHead\">",
+   "kind": "title",
+   "file": "ui/lib/settings/settings-panel.mjs",
+   "anchor": "<asn-setting-section title=\"SECURITY_TEXT.viewHead\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/dialog-shell.test.mjs"
+  },
+  {
    "key": "title|ui/lib/settings/settings-panel.mjs|<asn-setting-section title=\"夥伴\">",
    "kind": "title",
    "file": "ui/lib/settings/settings-panel.mjs",
@@ -1343,15 +1262,6 @@
    "test": "test/ui/dialog-shell.test.mjs"
   },
   {
-   "key": "title|ui/pages/list/list.html|<span class=\"asn-new\" title=\"這台的 ASN 不是最新版\">",
-   "kind": "title",
-   "file": "ui/pages/list/list.html",
-   "anchor": "<span class=\"asn-new\" title=\"這台的 ASN 不是最新版\">",
-   "status": "待補",
-   "note": "可見標籤的補充說明只在 title，觸控看不到（#3184）",
-   "test": "test/ui/touch-inventory-3184.test.mjs"
-  },
-  {
    "key": "title|ui/pages/list/list.html|<span class=\"asn-upd\" title=\"remoteBtn(g.node).title\">",
    "kind": "title",
    "file": "ui/pages/list/list.html",
@@ -1460,6 +1370,15 @@
    "test": "test/ui/dialog-shell.test.mjs"
   },
   {
+   "key": "title|ui/parts/card-submit.mjs|<asn-dialog class=\"m-card-submit\" title=\"view.title\">",
+   "kind": "title",
+   "file": "ui/parts/card-submit.mjs",
+   "anchor": "<asn-dialog class=\"m-card-submit\" title=\"view.title\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/dialog-shell.test.mjs"
+  },
+  {
    "key": "title|ui/parts/cloud-claim.mjs|<asn-dialog class=\"cc-modal\" title=\"T.title\">",
    "kind": "title",
    "file": "ui/parts/cloud-claim.mjs",
@@ -1485,6 +1404,15 @@
    "status": "例外",
    "note": "title 重複可見文字，截斷時才補全，不靠它傳新資訊",
    "test": "test/ui/touch-inventory-3184.test.mjs"
+  },
+  {
+   "key": "title|ui/parts/collab-panel.mjs|<asn-button title=\"r.room ? null : T.noRoom\">",
+   "kind": "title",
+   "file": "ui/parts/collab-panel.mjs",
+   "anchor": "<asn-button title=\"r.room ? null : T.noRoom\">",
+   "status": "變灰說明",
+   "note": "沒有同在一個群組補不了時變灰，原因用可見小字寫在清單下方，title 只是重複",
+   "test": "test/ui/collab-5961.test.mjs"
   },
   {
    "key": "title|ui/parts/known-peers.mjs|<asn-dialog title=\"box.title\">",
@@ -1563,6 +1491,15 @@
    "kind": "title",
    "file": "ui/parts/notify-panel.mjs",
    "anchor": "<asn-setting-section title=\"NOTIFY_SECTION_TITLE\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/dialog-shell.test.mjs"
+  },
+  {
+   "key": "title|ui/parts/other-account-auto.mjs|<asn-setting-section title=\"ADVANCED_TEXT.accountHead\">",
+   "kind": "title",
+   "file": "ui/parts/other-account-auto.mjs",
+   "anchor": "<asn-setting-section title=\"ADVANCED_TEXT.accountHead\">",
    "status": "例外",
    "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
    "test": "test/ui/dialog-shell.test.mjs"

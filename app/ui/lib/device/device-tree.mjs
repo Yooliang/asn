@@ -1,4 +1,4 @@
-import { deviceNameOf, unnamedLabelOf } from './device-known.mjs'
+import { deviceNameOf, isWebNode, unnamedLabelOf } from './device-known.mjs'
 import { launchDeviceRows } from '../partner/partner-launch-ui.mjs'
 import { partnerEngine } from '../partner/partner-ops.mjs'
 import { DEVICE_DETAIL_TEXT, deviceFriends, isDeviceHidden, isDeviceOnline, isDeviceRemoved } from './device-order.mjs'
@@ -46,9 +46,9 @@ function accountView(rows, { loggedOut = false } = {}) {
   return { text: accountLine(cur), reported: true, extra: others.length ? `另有 ${others.length} 個帳號：${others.map(accountLine).join('、')}` : '' }
 }
 
-export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], deviceOrder = [], shown = [], removed = [], selfNode = '', asn = {}, launchers = {}, machines = {}, reports = {}, self = {}, roster = null, claudeState = null, selfIsPhone = false, now = Date.now(), cloudNodes = [], nodeNames = null, nodeFacts = null, version = '', cloudOnline = [], asnLast = {}, cloudState = {} } = {}) {
+export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], deviceOrder = [], shown = [], removed = [], selfNode = '', asn = {}, launchers = {}, machines = {}, reports = {}, self = {}, roster = null, claudeState = null, selfIsPhone = false, now = Date.now(), cloudNodes = [], nodeNames = null, nodeFacts = null, nodeKinds = null, version = '', cloudOnline = [], asnLast = {}, cloudState = {} } = {}) {
   const friends = deviceFriends(allFriends)
-  const rows = launchDeviceRows(friends, { selfNode, nodeNames, nodeOrder, deviceOrder, withMembers: true, cloudOnline })
+  const rows = launchDeviceRows(friends, { selfNode, nodeNames, nodeOrder, deviceOrder, withMembers: true, cloudOnline }).filter(d => !isWebNode(d.key, nodeKinds))
   const look = rosterLookup(roster)
   const nodeLabel = nodeLabelOf(friends, { nodeNames })
   const remoteQuota = (k, a) => {

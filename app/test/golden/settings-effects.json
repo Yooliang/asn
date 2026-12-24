@@ -6,6 +6,7 @@
   "list-set-devices-aero",
   "list-set-accounts-aero",
   "list-set-advanced-aero",
+  "list-set-collab-aero",
   "list-set-look-aero",
   "list-set-notify-aero",
   "list-set-notices-aero",
@@ -17,6 +18,7 @@
   "m-set-devices-aero",
   "m-set-accounts-aero",
   "m-set-advanced-aero",
+  "m-set-collab-aero",
   "m-set-look-aero",
   "m-set-notify-aero",
   "m-set-notices-aero",
@@ -2285,6 +2287,7 @@
    "input": "按一下",
    "reveals": [
     "button|‹ 進階設定#1",
+    "button|重新檢查#1",
     "switch|換帳號後自動選繼續#1",
     "switch|遠端控制（Remote Control，/rc）#1"
    ],
@@ -2292,6 +2295,13 @@
     {
      "cmd": "show_main",
      "args": null
+    },
+    {
+     "cmd": "ai_cli_status",
+     "args": {
+      "force": false
+     },
+     "err": "command ai_cli_status not found"
     },
     {
      "cmd": "claude_quota_state",
@@ -2359,6 +2369,36 @@
    "platform": "desk",
    "cat": "advanced",
    "via": "button|詳情#1",
+   "kind": "button",
+   "label": "重新檢查",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [
+    {
+     "cmd": "ai_cli_status",
+     "args": {
+      "force": true
+     },
+     "err": "command ai_cli_status not found"
+    },
+    {
+     "cmd": "ai_cli_detect",
+     "args": null,
+     "err": "command ai_cli_detect not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "launch-recheck"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "advanced",
+   "via": "button|詳情#1",
    "kind": "switch",
    "label": "換帳號後自動選繼續",
    "nth": 1,
@@ -2415,12 +2455,20 @@
    "nth": 2,
    "input": "按一下",
    "reveals": [
-    "button|‹ 進階設定#1"
+    "button|‹ 進階設定#1",
+    "button|重新檢查#1"
    ],
    "calls": [
     {
      "cmd": "show_main",
      "args": null
+    },
+    {
+     "cmd": "ai_cli_status",
+     "args": {
+      "force": false
+     },
+     "err": "command ai_cli_status not found"
     },
     {
      "cmd": "claude_quota_state",
@@ -2479,17 +2527,55 @@
   {
    "platform": "desk",
    "cat": "advanced",
+   "via": "button|詳情#2",
+   "kind": "button",
+   "label": "重新檢查",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [
+    {
+     "cmd": "ai_cli_status",
+     "args": {
+      "force": true
+     },
+     "err": "command ai_cli_status not found"
+    },
+    {
+     "cmd": "ai_cli_detect",
+     "args": null,
+     "err": "command ai_cli_detect not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "launch-recheck"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "advanced",
    "kind": "button",
    "label": "詳情",
    "nth": 3,
    "input": "按一下",
    "reveals": [
-    "button|‹ 進階設定#1"
+    "button|‹ 進階設定#1",
+    "button|重新檢查#1"
    ],
    "calls": [
     {
      "cmd": "show_main",
      "args": null
+    },
+    {
+     "cmd": "ai_cli_status",
+     "args": {
+      "force": false
+     },
+     "err": "command ai_cli_status not found"
     },
     {
      "cmd": "claude_quota_state",
@@ -2548,17 +2634,55 @@
   {
    "platform": "desk",
    "cat": "advanced",
+   "via": "button|詳情#3",
+   "kind": "button",
+   "label": "重新檢查",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [
+    {
+     "cmd": "ai_cli_status",
+     "args": {
+      "force": true
+     },
+     "err": "command ai_cli_status not found"
+    },
+    {
+     "cmd": "ai_cli_detect",
+     "args": null,
+     "err": "command ai_cli_detect not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "launch-recheck"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "advanced",
    "kind": "button",
    "label": "詳情",
    "nth": 4,
    "input": "按一下",
    "reveals": [
-    "button|‹ 進階設定#1"
+    "button|‹ 進階設定#1",
+    "button|重新檢查#1"
    ],
    "calls": [
     {
      "cmd": "show_main",
      "args": null
+    },
+    {
+     "cmd": "ai_cli_status",
+     "args": {
+      "force": false
+     },
+     "err": "command ai_cli_status not found"
     },
     {
      "cmd": "claude_quota_state",
@@ -2617,17 +2741,55 @@
   {
    "platform": "desk",
    "cat": "advanced",
+   "via": "button|詳情#4",
+   "kind": "button",
+   "label": "重新檢查",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [
+    {
+     "cmd": "ai_cli_status",
+     "args": {
+      "force": true
+     },
+     "err": "command ai_cli_status not found"
+    },
+    {
+     "cmd": "ai_cli_detect",
+     "args": null,
+     "err": "command ai_cli_detect not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "launch-recheck"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "advanced",
    "kind": "button",
    "label": "詳情",
    "nth": 5,
    "input": "按一下",
    "reveals": [
-    "button|‹ 進階設定#1"
+    "button|‹ 進階設定#1",
+    "button|重新檢查#1"
    ],
    "calls": [
     {
      "cmd": "show_main",
      "args": null
+    },
+    {
+     "cmd": "ai_cli_status",
+     "args": {
+      "force": false
+     },
+     "err": "command ai_cli_status not found"
     },
     {
      "cmd": "pi_setup_status",
@@ -2687,6 +2849,297 @@
     "open-setting"
    ],
    "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "advanced",
+   "via": "button|詳情#5",
+   "kind": "button",
+   "label": "重新檢查",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [
+    {
+     "cmd": "ai_cli_status",
+     "args": {
+      "force": true
+     },
+     "err": "command ai_cli_status not found"
+    },
+    {
+     "cmd": "ai_cli_detect",
+     "args": null,
+     "err": "command ai_cli_detect not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "launch-recheck"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "collab",
+   "kind": "button",
+   "label": "補卡",
+   "nth": 1,
+   "input": "按一下",
+   "reveals": [
+    "radio|詢問卡#1",
+    "radio|執行卡#1",
+    "number|張數 張#1",
+    "button|取消#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "collab",
+   "via": "button|補卡#1",
+   "kind": "button",
+   "label": "取消",
+   "nth": 1,
+   "input": "按一下",
+   "reveals": [
+    "button|補卡#2"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "collab",
+   "via": "button|補卡#1",
+   "kind": "number",
+   "label": "張數 張",
+   "nth": 1,
+   "input": "輸入 4",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "collab",
+   "via": "button|補卡#1",
+   "kind": "radio",
+   "label": "執行卡",
+   "nth": 1,
+   "input": "點選",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "collab",
+   "via": "button|補卡#1",
+   "kind": "radio",
+   "label": "詢問卡",
+   "nth": 1,
+   "input": "點選",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "collab",
+   "kind": "button",
+   "label": "補卡",
+   "nth": 2,
+   "input": "按一下",
+   "reveals": [
+    "radio|詢問卡#1",
+    "radio|執行卡#1",
+    "number|張數 張#1",
+    "button|取消#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "collab",
+   "via": "button|補卡#2",
+   "kind": "button",
+   "label": "取消",
+   "nth": 1,
+   "input": "按一下",
+   "reveals": [
+    "button|補卡#2"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "collab",
+   "via": "button|補卡#2",
+   "kind": "number",
+   "label": "張數 張",
+   "nth": 1,
+   "input": "輸入 11",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "collab",
+   "via": "button|補卡#2",
+   "kind": "radio",
+   "label": "執行卡",
+   "nth": 1,
+   "input": "點選",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "collab",
+   "via": "button|補卡#2",
+   "kind": "radio",
+   "label": "詢問卡",
+   "nth": 1,
+   "input": "點選",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "collab",
+   "kind": "number",
+   "label": "執行卡 張",
+   "nth": 1,
+   "input": "輸入 4",
+   "reveals": [
+    "button|存檔#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "collab",
+   "via": "number|執行卡 張#1",
+   "kind": "button",
+   "label": "存檔",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [
+    {
+     "cmd": "relay_group",
+     "args": {
+      "action": "group_card_default_set",
+      "body": {
+       "ask": 10,
+       "exec": 4
+      }
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "collab",
+   "kind": "number",
+   "label": "詢問卡 張",
+   "nth": 1,
+   "input": "輸入 11",
+   "reveals": [
+    "button|存檔#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "collab",
+   "via": "number|詢問卡 張#1",
+   "kind": "button",
+   "label": "存檔",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [
+    {
+     "cmd": "relay_group",
+     "args": {
+      "action": "group_card_default_set",
+      "body": {
+       "ask": 11,
+       "exec": 3
+      }
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "collab",
+   "kind": "text",
+   "label": "找人補卡（還沒用完的也可以）",
+   "nth": 1,
+   "input": "輸入「測試值」",
+   "calls": [
+    {
+     "cmd": "relay_group",
+     "args": {
+      "action": "group_card_find",
+      "body": {
+       "q": "測試值"
+      }
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -4231,87 +4684,6 @@
   },
   {
    "platform": "desk",
-   "cat": "launch",
-   "kind": "button",
-   "label": "重新檢查",
-   "nth": 1,
-   "input": "按一下",
-   "calls": [
-    {
-     "cmd": "ai_cli_status",
-     "args": {
-      "force": true
-     },
-     "err": "command ai_cli_status not found"
-    },
-    {
-     "cmd": "ai_cli_detect",
-     "args": null,
-     "err": "command ai_cli_detect not found"
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "launch-recheck"
-   ],
-   "platformOnly": "desk"
-  },
-  {
-   "platform": "desk",
-   "cat": "launch",
-   "kind": "button",
-   "label": "＋ 加入資料夾…",
-   "nth": 1,
-   "input": "按一下",
-   "calls": [
-    {
-     "cmd": "launch_cwd_browse",
-     "args": null,
-     "err": "command launch_cwd_browse not found"
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "launch-cwd-add"
-   ],
-   "platformOnly": "desk"
-  },
-  {
-   "platform": "desk",
-   "cat": "launch",
-   "kind": "number",
-   "label": "別的設備一小時最多替這台開 個新夥伴",
-   "nth": 1,
-   "input": "輸入 7",
-   "calls": [
-    {
-     "cmd": "launch_prefs_set",
-     "args": {
-      "prefs": {
-       "claudeRemoteControl": false,
-       "cwdAllow": [],
-       "maxPerHourSet": 7,
-       "recentCwd": [],
-       "showAdvanced": false
-      }
-     },
-     "err": "command launch_prefs_set not found"
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "launch-max"
-   ],
-   "platformOnly": "desk"
-  },
-  {
-   "platform": "desk",
    "cat": "look",
    "kind": "button",
    "label": "↑",
@@ -5108,88 +5480,6 @@
    "platform": "desk",
    "cat": "look",
    "kind": "radio",
-   "label": "不分",
-   "nth": 1,
-   "input": "點選",
-   "reveals": [
-    "radio|設備#2",
-    "button|還原預設#1"
-   ],
-   "calls": [],
-   "prefs": [
-    {
-     "from": null,
-     "path": "tabDim",
-     "to": "none"
-    }
-   ],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "tabDim"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "desk",
-   "cat": "look",
-   "via": "radio|不分#1",
-   "kind": "button",
-   "label": "還原預設",
-   "nth": 1,
-   "input": "按一下",
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "tabDim",
-    "groupDim",
-    "sortBy",
-    "groupOrder"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "desk",
-   "cat": "look",
-   "via": "radio|不分#1",
-   "kind": "radio",
-   "label": "設備",
-   "nth": 2,
-   "input": "點選",
-   "reveals": [
-    "radio|狀態#3"
-   ],
-   "calls": [],
-   "prefs": [
-    {
-     "from": null,
-     "path": "groupDim",
-     "to": "device"
-    },
-    {
-     "from": null,
-     "path": "groupPicked",
-     "to": true
-    },
-    {
-     "from": null,
-     "path": "tabDim",
-     "to": "none"
-    }
-   ],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "groupDim"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "desk",
-   "cat": "look",
-   "kind": "radio",
    "label": "不分組",
    "nth": 1,
    "input": "點選",
@@ -5275,6 +5565,88 @@
    "dialog": null,
    "acts": [
     "sortBy"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "kind": "radio",
+   "label": "不分頁",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "radio|設備#2",
+    "button|還原預設#1"
+   ],
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "tabDim",
+     "to": "none"
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "via": "radio|不分頁#1",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "via": "radio|不分頁#1",
+   "kind": "radio",
+   "label": "設備",
+   "nth": 2,
+   "input": "點選",
+   "reveals": [
+    "radio|狀態#3"
+   ],
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupDim",
+     "to": "device"
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": true
+    },
+    {
+     "from": null,
+     "path": "tabDim",
+     "to": "none"
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "groupDim"
    ],
    "platformOnly": null
   },
@@ -6056,7 +6428,7 @@
    "reveals": [
     "radio|復古 Aero玻璃與漸層✓#1",
     "radio|清新 Bubble圓潤氣泡#1",
-    "radio|不分#1",
+    "radio|不分頁#1",
     "radio|狀態#2",
     "radio|廠商#2",
     "button|？#8",
@@ -8270,6 +8642,175 @@
   },
   {
    "platform": "desk",
+   "cat": "security",
+   "kind": "button",
+   "label": "＋ 加入資料夾…",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [
+    {
+     "cmd": "launch_cwd_browse",
+     "args": null,
+     "err": "command launch_cwd_browse not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "launch-cwd-add"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "security",
+   "kind": "button",
+   "label": "？",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "security",
+   "kind": "button",
+   "label": "？",
+   "nth": 2,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "security",
+   "kind": "button",
+   "label": "？",
+   "nth": 3,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "security",
+   "kind": "number",
+   "label": "別的設備一小時最多替這台開 個新夥伴",
+   "nth": 1,
+   "input": "輸入 7",
+   "calls": [
+    {
+     "cmd": "launch_prefs_set",
+     "args": {
+      "prefs": {
+       "claudeRemoteControl": false,
+       "cwdAllow": [],
+       "maxPerHourSet": 7,
+       "recentCwd": [],
+       "showAdvanced": false
+      }
+     },
+     "err": "command launch_prefs_set not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "launch-max"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "security",
+   "kind": "switch",
+   "label": "允許別台設備替這台切換帳號",
+   "nth": 1,
+   "input": "勾選",
+   "calls": [
+    {
+     "cmd": "acct_remote_allow_set",
+     "args": {
+      "on": false
+     },
+     "err": "command acct_remote_allow_set not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "acct-allow-switch"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "security",
+   "kind": "switch",
+   "label": "允許這支手機替這台登入（Codex 等）：擁有者的手機",
+   "nth": 1,
+   "input": "勾選",
+   "calls": [
+    {
+     "cmd": "device_known_login_ok",
+     "args": {
+      "node": "M1",
+      "on": true
+     },
+     "err": "command device_known_login_ok not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "known-login-ok"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "security",
+   "kind": "switch",
+   "label": "遠端控制（Remote Control，/rc）",
+   "nth": 1,
+   "input": "勾選",
+   "calls": [
+    {
+     "cmd": "launch_prefs_set",
+     "args": {
+      "prefs": {
+       "claudeRemoteControl": true,
+       "cwdAllow": [],
+       "recentCwd": [],
+       "showAdvanced": false
+      }
+     },
+     "err": "command launch_prefs_set not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "launch-remote-control"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
    "cat": "update",
    "kind": "button",
    "label": "立即檢查",
@@ -9458,6 +9999,280 @@
    "storage": [],
    "dialog": null,
    "platformOnly": "phone"
+  },
+  {
+   "platform": "phone",
+   "cat": "collab",
+   "kind": "button",
+   "label": "補卡",
+   "nth": 1,
+   "input": "按一下",
+   "reveals": [
+    "radio|詢問卡#1",
+    "radio|執行卡#1",
+    "number|張數 張#1",
+    "button|取消#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "collab",
+   "via": "button|補卡#1",
+   "kind": "button",
+   "label": "取消",
+   "nth": 1,
+   "input": "按一下",
+   "reveals": [
+    "button|補卡#2"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "collab",
+   "via": "button|補卡#1",
+   "kind": "number",
+   "label": "張數 張",
+   "nth": 1,
+   "input": "輸入 4",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "collab",
+   "via": "button|補卡#1",
+   "kind": "radio",
+   "label": "執行卡",
+   "nth": 1,
+   "input": "點選",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "collab",
+   "via": "button|補卡#1",
+   "kind": "radio",
+   "label": "詢問卡",
+   "nth": 1,
+   "input": "點選",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "collab",
+   "kind": "button",
+   "label": "補卡",
+   "nth": 2,
+   "input": "按一下",
+   "reveals": [
+    "radio|詢問卡#1",
+    "radio|執行卡#1",
+    "number|張數 張#1",
+    "button|取消#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "collab",
+   "via": "button|補卡#2",
+   "kind": "button",
+   "label": "取消",
+   "nth": 1,
+   "input": "按一下",
+   "reveals": [
+    "button|補卡#2"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "collab",
+   "via": "button|補卡#2",
+   "kind": "number",
+   "label": "張數 張",
+   "nth": 1,
+   "input": "輸入 11",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "collab",
+   "via": "button|補卡#2",
+   "kind": "radio",
+   "label": "執行卡",
+   "nth": 1,
+   "input": "點選",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "collab",
+   "via": "button|補卡#2",
+   "kind": "radio",
+   "label": "詢問卡",
+   "nth": 1,
+   "input": "點選",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "collab",
+   "kind": "button",
+   "label": "返回",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": "phone"
+  },
+  {
+   "platform": "phone",
+   "cat": "collab",
+   "kind": "number",
+   "label": "執行卡 張",
+   "nth": 1,
+   "input": "輸入 4",
+   "reveals": [
+    "button|存檔#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "collab",
+   "via": "number|執行卡 張#1",
+   "kind": "button",
+   "label": "存檔",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [
+    {
+     "cmd": "relay_group",
+     "args": {
+      "action": "group_card_default_set",
+      "body": {
+       "ask": 10,
+       "exec": 4
+      }
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "collab",
+   "kind": "number",
+   "label": "詢問卡 張",
+   "nth": 1,
+   "input": "輸入 11",
+   "reveals": [
+    "button|存檔#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "collab",
+   "via": "number|詢問卡 張#1",
+   "kind": "button",
+   "label": "存檔",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [
+    {
+     "cmd": "relay_group",
+     "args": {
+      "action": "group_card_default_set",
+      "body": {
+       "ask": 11,
+       "exec": 3
+      }
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "collab",
+   "kind": "text",
+   "label": "找人補卡（還沒用完的也可以）",
+   "nth": 1,
+   "input": "輸入「測試值」",
+   "calls": [
+    {
+     "cmd": "relay_group",
+     "args": {
+      "action": "group_card_find",
+      "body": {
+       "q": "測試值"
+      }
+     }
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
   },
   {
    "platform": "phone",
@@ -11138,51 +11953,6 @@
    "platform": "phone",
    "cat": "look",
    "kind": "radio",
-   "label": "不分",
-   "nth": 1,
-   "input": "點選",
-   "reveals": [
-    "button|還原預設#1"
-   ],
-   "calls": [],
-   "prefs": [
-    {
-     "from": null,
-     "path": "tabDim",
-     "to": "none"
-    }
-   ],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "tabDim"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "look",
-   "via": "radio|不分#1",
-   "kind": "button",
-   "label": "還原預設",
-   "nth": 1,
-   "input": "按一下",
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "tabDim",
-    "groupDim",
-    "sortBy",
-    "groupOrder"
-   ],
-   "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "look",
-   "kind": "radio",
    "label": "不分組",
    "nth": 1,
    "input": "點選",
@@ -11213,6 +11983,51 @@
    "platform": "phone",
    "cat": "look",
    "via": "radio|不分組#1",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "kind": "radio",
+   "label": "不分頁",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "button|還原預設#1"
+   ],
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "tabDim",
+     "to": "none"
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "radio|不分頁#1",
    "kind": "button",
    "label": "還原預設",
    "nth": 1,
@@ -12085,7 +12900,7 @@
    "reveals": [
     "radio|復古 Aero玻璃與漸層✓#1",
     "radio|清新 Bubble圓潤氣泡#1",
-    "radio|不分#1",
+    "radio|不分頁#1",
     "radio|廠商#2",
     "radio|設備#2",
     "radio|狀態#3",
@@ -13851,6 +14666,19 @@
    "acts": [
     "voice-save"
    ],
+   "platformOnly": "phone"
+  },
+  {
+   "platform": "phone",
+   "cat": "security",
+   "kind": "button",
+   "label": "返回",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
    "platformOnly": "phone"
   },
   {

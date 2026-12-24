@@ -5,44 +5,27 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadsKitCss } from '../helpers/kit-css-load.mjs'
 import { sheetLive } from '../helpers/sheet-live-2105.mjs'
-import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, kitScopeDefs, scanFont } from '../helpers/token-font-scan-2105.mjs'
-import { boundNames, cssUnescape as unescapeCss, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, kitScopeDefs, makeFontValueOk, scanFont } from '../helpers/token-font-scan-2105.mjs'
+import { boundNames, cssUnescape as unescapeCss, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
+import { fontVarRefs } from '../helpers/token-font-page-2105.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 
-const SCANNER_IMPORT = "import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, kitScopeDefs, scanFont } from '../helpers/token-font-scan-2105.mjs'"
+const SCANNER_IMPORT = "import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, kitScopeDefs, makeFontValueOk, scanFont } from '../helpers/token-font-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
-const GUARD_IMPORT = "import { boundNames, cssUnescape as unescapeCss, lexJs } from '../helpers/js-import-guard-2105.mjs'"
+const GUARD_IMPORT = "import { boundNames, cssUnescape as unescapeCss, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'"
 const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
-const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT])
-const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'lexJs', 'unescapeCss', 'cssUnescape', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'kitScopeDefs'])
-const importViolations = source => {
-  const { masked, tokens } = lexJs(source)
-  const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
-  const skeleton = line => line.replace(/'[^']*'/, m => "'" + ' '.repeat(m.length - 2) + "'")
-  const exactLines = new Set()
-  maskedLines.forEach((line, idx) => { if (EXACT_IMPORTS.some(exact => skeleton(exact) === line && sourceLines[idx] === exact)) exactLines.add(idx) })
-  const violations = EXACT_IMPORTS.filter(exact => !maskedLines.some((line, idx) => skeleton(exact) === line && sourceLines[idx] === exact)).map(exact => 'missing exact import: ' + exact)
-  const bound = boundNames(tokens.filter(token => !exactLines.has(token.line)))
-  for (const name of BANNED_NAMES) if (bound.has(name)) violations.push('local redefinition: ' + name)
-  return violations
-}
-const fontVarRefs = css => scanFont(css).font.flatMap(d => {
-  const value = unescapeCss(d.value)
-  return [...value.matchAll(/(?<![^ \t\n\r\f(:,*)/])[Vv][Aa][Rr]\([ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)/g)].map(m => m[1])
-})
+const PAGE_IMPORT = "import { fontVarRefs } from '../helpers/token-font-page-2105.mjs'"
+const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT, PAGE_IMPORT])
+const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'lexJs', 'unescapeCss', 'cssUnescape', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'kitScopeDefs', 'makeFontValueOk', 'fontVarRefs', 'makeImportViolations'])
+const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)
 
 const ASCII_ENTITIES = Object.freeze({ AMP: '&', amp: '&', 'AMP;': '&', 'amp;': '&', 'apos;': "'", 'ast;': '*', 'bsol;': '\\', 'colon;': ':', 'comma;': ',', 'commat;': '@', 'DiacriticalGrave;': '`', 'dollar;': '$', 'equals;': '=', 'excl;': '!', 'fjlig;': 'fj', 'grave;': '`', GT: '>', gt: '>', 'GT;': '>', 'gt;': '>', 'Hat;': '^', 'hyphen;': '-', 'lbrace;': '{', 'lbrack;': '[', 'lcub;': '{', 'lowbar;': '_', 'lpar;': '(', 'lsqb;': '[', LT: '<', lt: '<', 'LT;': '<', 'lt;': '<', 'midast;': '*', 'NewLine;': '\n', 'num;': '#', 'percnt;': '%', 'period;': '.', 'plus;': '+', 'quest;': '?', QUOT: '"', quot: '"', 'QUOT;': '"', 'quot;': '"', 'rbrace;': '}', 'rbrack;': ']', 'rcub;': '}', 'rpar;': ')', 'rsqb;': ']', 'semi;': ';', 'sol;': '/', 'Tab;': '\t', 'UnderBar;': '_', 'verbar;': '|', 'vert;': '|', 'VerticalLine;': '|' }); const decodeHtmlRefs = text => text.replace(new RegExp('&(?:#[xX]([0-9a-fA-F]+);?|#(\\d+);?|(' + Object.keys(ASCII_ENTITIES).sort((a, b) => b.length - a.length).join('|') + '))', 'g'), (_, hex, dec, named) => named ? ASCII_ENTITIES[named] : String.fromCodePoint(Math.min(parseInt(hex ?? dec, hex ? 16 : 10), 0x10ffff))).replace(/%([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
 
-const fontValueOk = d => {
-  const v = d.value.trim().replace(/\s+/g, ' ')
-  if (/^(?:inherit|initial|unset|revert|revert-layer)$/i.test(v)) return true
-  if (/^(?:12px|13px|17px|10px|14px|11px|800\ 10px\/14px\ var\(\-\-font\-ui\)|15px|16px|20px|40px|18px|800\ 14px\/22px\ var\(\-\-font\-ui\)|26px|12px\/1\.5\ Consolas,"\ ",monospace)$/.test(v)) return true
-  return /^[Vv][Aa][Rr]\([ \t]*--fs-[1-4][ \t]*(?:,[ \t]*(?:(?:11|12|14|16|18)px|[Vv][Aa][Rr]\([ \t]*--fs-[1-4][ \t]*(?:,[ \t]*(?:11|12|14|16|18)px[ \t]*)?\))[ \t]*)?\)$/.test(v)
-}
+const fontValueOk = makeFontValueOk([/^(?:inherit|initial|unset|revert|revert-layer)$/i, /^(?:12px|13px|17px|10px|14px|11px|800\ 10px\/14px\ var\(\-\-font\-ui\)|15px|16px|20px|40px|18px|800\ 14px\/22px\ var\(\-\-font\-ui\)|26px|12px\/1\.5\ Consolas,"\ ",monospace)$/])
 
 test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m-body）、間距變數恰定義在頂層 :root 一組、值與畫面規範第五節一致，全樹其他 CSS 不重定義（含無 initial-value 的 @property 註冊）', () => {
   const defs = fsDefinitions(read('ui/themes/base/kit.css'))
@@ -92,20 +75,20 @@ test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m
   assert.deepEqual(fsDefinitions('.a{content:"@property --fs-3{syntax:*}"}'), [])
 })
 
-test('#2105 style-shell 字級：宣告數恰釘（字級 39 條、間距 112 條）、字級值恰為實測 39 值、寫死 px 恰 34 處、等值寫死恰 18 處、token 用處恰 2、間距寫死恰 75 處，新增寫死／間接引用都要更新守門', () => {
+test('#2105 style-shell 字級：宣告數恰釘（字級 39 條、間距 114 條）、字級值恰為實測 39 值、寫死 px 恰 34 處、等值寫死恰 18 處、token 用處恰 2、間距寫死恰 77 處，新增寫死／間接引用都要更新守門', () => {
   const css = read('ui/parts/style-shell.css')
   const found = scanFont(css)
-  assert.equal(found.decls.length, 151, `style-shell.css 字級／間距宣告應恰 151 條，掃到 ${found.decls.length} 條`)
+  assert.equal(found.decls.length, 153, `style-shell.css 字級／間距宣告應恰 153 條，掃到 ${found.decls.length} 條`)
   assert.equal(found.font.length, 39, `style-shell.css 應恰有 39 條 font-size／font 宣告，掃到 ${found.font.length} 條`)
-  assert.equal(found.spacing.length, 112, `style-shell.css 應恰有 112 條間距宣告，掃到 ${found.spacing.length} 條`)
+  assert.equal(found.spacing.length, 114, `style-shell.css 應恰有 114 條間距宣告，掃到 ${found.spacing.length} 條`)
   assert.deepEqual(found.font.map(d => d.value), ["12px", "12px", "13px", "12px", "inherit", "inherit", "17px", "10px", "12px", "12px", "14px", "11px", "11px", "800 10px/14px var(--font-ui)", "15px", "12px", "16px", "inherit", "10px", "var(--fs-4)", "13px", "var(--fs-4)", "inherit", "12px", "10px", "20px", "13px", "inherit", "12px", "16px", "40px", "18px", "16px", "800 14px/22px var(--font-ui)", "26px", "18px", "13px", "12px", "12px/1.5 Consolas,\"             \",monospace"], 'style-shell 字級值恰釘實測 39 值，改值或新增都要更新守門')
   assert.deepEqual(found.font.map(d => d.prop), ["font-size", "font-size", "font-size", "font-size", "font", "font", "font-size", "font-size", "font-size", "font-size", "font-size", "font-size", "font-size", "font", "font-size", "font-size", "font-size", "font", "font-size", "font-size", "font-size", "font-size", "font", "font-size", "font-size", "font-size", "font-size", "font", "font-size", "font-size", "font-size", "font-size", "font-size", "font", "font-size", "font-size", "font-size", "font-size", "font"], 'style-shell 字級屬性恰釘實測 39 條，改 text-size-adjust／廠商前綴會讓瀏覽器丟棄宣告')
   assert.deepEqual(found.px.map(d => d.px), ["12px", "12px", "13px", "12px", "17px", "10px", "12px", "12px", "14px", "11px", "11px", "10px", "14px", "15px", "12px", "16px", "10px", "13px", "12px", "10px", "20px", "13px", "12px", "16px", "40px", "18px", "16px", "14px", "22px", "26px", "18px", "13px", "12px", "12px"], '字級寫死 px 恰 34 處，新增寫死要改 var(--fs-1)～var(--fs-4)（畫面規範第五節）')
   assert.deepEqual(found.exact.map(d => d.px), ["12px", "12px", "12px", "12px", "12px", "14px", "14px", "12px", "16px", "12px", "12px", "16px", "18px", "16px", "14px", "18px", "12px", "12px"], '等於字級 token 值的寫死恰 18 處')
   assert.equal(found.tokenUses, 2, `字級 token 用處恰 2，掃到 ${found.tokenUses} 處`)
-  assert.deepEqual(found.spacingPx.map(d => d.px), ["5px", "5px", "10px", "10px", "6px", "10px", "6px", "2px", "6px", "1px", "6px", "3px", "6px", "3px", "18px", "2px", "22px", "5px", "7px", "5px", "5px", "3px", "10px", "10px", "3px", "10px", "10px", "62px", "1px", "3px", "3px", "2px", "2px", "6px", "11px", "2px", "6px", "38px", "10px", "7px", "2px", "1px", "2px", "1px", "6px", "9px", "1px", "6px", "3px", "6px", "6px", "3px", "3px", "28px", "14px", "14px", "6px", "5px", "1px", "2px", "6px", "72px", "64px", "14px", "6px", "9px", "28px", "28px", "9px", "6px", "14px", "1px", "6px", "28px", "6px"], '間距寫死 px 恰 76 處')
-  assert.deepEqual(found.spacing.map(d => d.prop), ["padding", "gap", "padding", "gap", "padding", "margin", "margin", "margin-top", "gap", "padding", "gap", "padding", "padding", "margin-bottom", "margin", "padding", "margin", "padding", "margin", "padding", "padding", "margin-right", "margin-top", "padding-top", "padding-left", "gap", "gap", "padding", "margin-top", "gap", "padding", "gap", "margin", "gap", "padding", "gap", "gap", "padding", "margin", "padding", "margin-top", "gap", "padding", "gap", "padding-inline", "margin-inline", "margin-top", "padding", "margin-top", "gap", "padding", "padding", "padding", "padding", "padding-top", "padding-bottom", "padding-left", "padding-right", "padding-left", "padding-left", "padding", "margin-right", "padding", "gap", "margin-bottom", "padding", "gap", "padding", "margin-bottom", "margin-top", "padding", "padding", "margin", "margin", "padding", "padding-block", "gap", "padding", "margin", "padding", "padding", "padding", "gap", "padding", "margin-bottom", "padding", "padding", "padding", "margin", "margin", "margin-top", "padding", "margin", "padding", "padding", "gap", "margin", "margin", "margin-top", "padding", "margin-top", "padding", "gap", "padding", "padding", "margin", "margin", "margin", "gap", "margin-top", "margin", "padding"], 'style-shell 間距屬性恰釘實測 114 條，新增或改屬性都要更新守門')
-  assert.deepEqual(found.spacing.map(d => d.value), ["0 5px 5px", "10px", "10px", "6px", "10px var(--sp-3)", "0", "0", "auto", "var(--sp-1)", "6px 0", "2px", "var(--sp-1) 6px 0", "0 var(--sp-1)", "-1px", "6px var(--sp-2)", "0", "0", "3px 6px", "0", "3px", "var(--sp-1) 18px var(--sp-1) var(--sp-2)", "2px", "var(--sp-2)", "var(--sp-2)", "22px", "5px", "7px", "5px var(--sp-2) 5px var(--sp-3)", "3px", "10px", "10px", "3px", "var(--sp-1) var(--sp-2) var(--sp-2)", "10px", "0 10px 0 62px", "1px", "3px", "var(--sp-2) 0", "0", "0", "3px", "0", "2px", "var(--sp-2)", "var(--sp-2)", "calc(var(--sp-2) * -1)", "2px", "6px 11px", "2px", "6px", "0", "0 var(--sp-2)", "0 var(--sp-3)", "var(--sp-2)", "0", "0", "var(--sp-4)", "var(--sp-4)", "38px", "var(--sp-3)", "0 var(--sp-3) 0 var(--sp-4)", "var(--sp-1)", "0 10px 0 7px", "2px", "-1px", "0 2px 1px 0", "6px", "0 var(--sp-1) 0 9px", "-1px", "0", "0", "0 6px", "0", "0", "3px 6px", "var(--sp-1)", "6px", "3px var(--sp-2)", "0", "3px", "var(--sp-1) var(--sp-2)", "28px var(--sp-4) var(--sp-4)", "var(--sp-3)", "14px 14px var(--sp-4)", "6px", "5px", "var(--sp-3)", "1px var(--sp-2)", "var(--sp-1) 0 0", "0 0 var(--sp-2)", "var(--sp-1)", "2px var(--sp-1)", "var(--sp-1) 0", "6px", "0 72px 0 64px", "14px", "0", "0", "6px", "9px 28px", "-28px", "0", "9px", "0", "6px 0", "0 0 var(--sp-2)", "14px 0 var(--sp-1)", "var(--sp-1) 0", "var(--sp-2)", "1px", "var(--sp-1) 0 6px 28px", "6px var(--sp-2)"], 'style-shell 間距值恰釘實測 114 值，改 rem／%／calc 放大或間接變數都要更新守門')
+  assert.deepEqual(found.spacingPx.map(d => d.px), ["5px", "5px", "10px", "10px", "6px", "10px", "6px", "2px", "6px", "1px", "6px", "3px", "6px", "3px", "18px", "2px", "22px", "11px", "5px", "7px", "5px", "5px", "3px", "10px", "10px", "3px", "10px", "10px", "62px", "1px", "3px", "3px", "2px", "2px", "6px", "11px", "2px", "6px", "3px", "38px", "10px", "7px", "2px", "1px", "2px", "1px", "6px", "9px", "1px", "6px", "3px", "6px", "6px", "3px", "3px", "28px", "14px", "14px", "6px", "5px", "1px", "2px", "6px", "72px", "64px", "14px", "6px", "9px", "28px", "28px", "9px", "6px", "14px", "1px", "6px", "28px", "6px"], '間距寫死 px 恰 77 處')
+  assert.deepEqual(found.spacing.map(d => d.prop), ["padding", "gap", "padding", "gap", "padding", "margin", "margin", "margin-top", "gap", "padding", "gap", "padding", "padding", "margin-bottom", "margin", "padding", "margin", "padding", "margin", "padding", "padding", "margin-right", "margin-top", "padding-top", "padding-left", "padding-left", "gap", "gap", "padding", "margin-top", "gap", "padding", "gap", "margin", "gap", "padding", "gap", "gap", "padding", "margin", "padding", "margin-top", "gap", "padding", "gap", "padding-inline", "margin-inline", "margin-top", "padding", "margin-top", "gap", "margin", "padding", "padding", "padding", "padding", "padding-top", "padding-bottom", "padding-left", "padding-right", "padding-left", "padding-left", "padding", "margin-right", "padding", "gap", "margin-bottom", "padding", "gap", "padding", "margin-bottom", "margin-top", "padding", "padding", "margin", "margin", "padding", "padding-block", "gap", "padding", "margin", "padding", "padding", "padding", "gap", "padding", "margin-bottom", "padding", "padding", "padding", "margin", "margin", "margin-top", "padding", "margin", "padding", "padding", "gap", "margin", "margin", "margin-top", "padding", "margin-top", "padding", "gap", "padding", "padding", "margin", "margin", "margin", "gap", "margin-top", "margin", "padding"], 'style-shell 間距屬性恰釘實測 114 條，新增或改屬性都要更新守門')
+  assert.deepEqual(found.spacing.map(d => d.value), ["0 5px 5px", "10px", "10px", "6px", "10px var(--sp-3)", "0", "0", "auto", "var(--sp-1)", "6px 0", "2px", "var(--sp-1) 6px 0", "0 var(--sp-1)", "-1px", "6px var(--sp-2)", "0", "0", "3px 6px", "0", "3px", "var(--sp-1) 18px var(--sp-1) var(--sp-2)", "2px", "var(--sp-2)", "var(--sp-2)", "22px", "11px", "5px", "7px", "5px var(--sp-2) 5px var(--sp-3)", "3px", "10px", "10px", "3px", "var(--sp-1) var(--sp-2) var(--sp-2)", "10px", "0 10px 0 62px", "1px", "3px", "var(--sp-2) 0", "0", "0", "3px", "0", "2px", "var(--sp-2)", "var(--sp-2)", "calc(var(--sp-2) * -1)", "2px", "6px 11px", "2px", "6px", "0 -3px", "0", "0 var(--sp-2)", "0 var(--sp-3)", "var(--sp-2)", "0", "0", "var(--sp-4)", "var(--sp-4)", "38px", "var(--sp-3)", "0 var(--sp-3) 0 var(--sp-4)", "var(--sp-1)", "0 10px 0 7px", "2px", "-1px", "0 2px 1px 0", "6px", "0 var(--sp-1) 0 9px", "-1px", "0", "0", "0 6px", "0", "0", "3px 6px", "var(--sp-1)", "6px", "3px var(--sp-2)", "0", "3px", "var(--sp-1) var(--sp-2)", "28px var(--sp-4) var(--sp-4)", "var(--sp-3)", "14px 14px var(--sp-4)", "6px", "5px", "var(--sp-3)", "1px var(--sp-2)", "var(--sp-1) 0 0", "0 0 var(--sp-2)", "var(--sp-1)", "2px var(--sp-1)", "var(--sp-1) 0", "6px", "0 72px 0 64px", "14px", "0", "0", "6px", "9px 28px", "-28px", "0", "9px", "0", "6px 0", "0 0 var(--sp-2)", "14px 0 var(--sp-1)", "var(--sp-1) 0", "var(--sp-2)", "1px", "var(--sp-1) 0 6px 28px", "6px var(--sp-2)"], 'style-shell 間距值恰釘實測 114 值，改 rem／%／calc 放大或間接變數都要更新守門')
   assert.deepEqual([...maskCommentsAndStrings(css).matchAll(/(--[a-zA-Z0-9-]+)[ \t]*:([^;}]+)/g)].map(m => m[1] + ':' + m[2].trim()), ["--dp-xl:104px", "--pages:4"], '檔內自訂變數定義恰釘實測 2 處，新增間接字級變數要紅')
   assert.deepEqual(fontVarRefs(css), ["--font-ui", "--fs-4", "--fs-4", "--font-ui"], 'style-shell 字級宣告引用恰為實測 4 處，新增引用只准 var(--fs-1)～var(--fs-4) 並更新守門')
   assert.deepEqual(fontVarRefs('.a{font-size:var(--brand-size)}'), ['--brand-size'])
@@ -275,7 +258,7 @@ test('#2105 kit.css 載入判定與字級掃描器只有一份：匯入行完整
   assert.deepEqual(SP_TOKENS, { '--sp-1': '4px', '--sp-2': '8px', '--sp-3': '12px', '--sp-4': '16px', '--sp-5': '24px' })
   assert.throws(() => { FS_TOKENS['--fs-3'] = '9px' }, TypeError, '改 FS_TOKENS 的值要丟錯')
   assert.equal(FS_TOKENS['--fs-3'], '16px')
-  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\n' + SPACING_IMPORT
+  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\n' + SPACING_IMPORT + '\n' + PAGE_IMPORT
   assert.deepEqual(importViolations(text), [], 'style-shell 字級守門要完整匯入共用掃描器、loadsKitCss 與 sheetLive 且不准本地遮蔽')
   assert.deepEqual(importViolations(exactImports), [], '正常完整匯入行要通過')
   for (const exact of EXACT_IMPORTS) {

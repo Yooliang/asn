@@ -1,11 +1,13 @@
-// Relay broker. Node key goes in the x-relay-key header; the sender node is decided by the key.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { handleNodeRoomAction, type RoomDeps, syncNodeAuto } from "../_shared/rooms.ts";
+import { linePushAfterPost, linePushDeps } from "../_shared/line_push.ts";
 import { rankFromEnv } from "../_shared/wake_rank.ts";
-import { GROUP_ACTIONS, handleGroupAction, inviteCaps, liffInviteBase, signedRpc } from "../_shared/groups.ts";
+import { GROUP_ACTIONS, handleGroupAction, inviteCaps, liffInviteBase, myCardDefaults, signedRpc } from "../_shared/groups.ts";
 import { handleAgentInbox } from "../_shared/agent_inbox.ts";
 import { readNodeInbox } from "../_shared/inbox_exclude.ts";
+import { handleResume, RESUME_ACTION } from "../_shared/resume.ts";
 import { handleLiffLogin, type LiffDeps, liffOrigins } from "../_shared/liff_login.ts";
+import { handleLiffInvitePreview, LIFF_PREVIEW_ACTION } from "../_shared/liff_invite_preview.ts";
 import { ACCOUNT_ACTIONS, type AccountDeps, cleanDisplayName, handleAccountAction } from "../_shared/account.ts";
 import { expectsReplyArgs } from "../_shared/expects_reply.ts";
 import { parseSelfName } from "../_shared/node_name.ts";
@@ -72,11 +74,13 @@ import { requestReadSync } from "../_shared/read_sync.ts";
 import { approveCorsHeaders, DEVICE_CODE_ACTIONS, handleDeviceCodeAction, randomUserCode } from "../_shared/device_code.ts";
 import { CLOUD_CHANNEL_ACCOUNT_ACTIONS, handleCloudChannelAccountAction, handleCloudChannelsReport } from "../_shared/cloud_channels.ts";
 import { handleTts, TtsLimiter, ttsVoicesResponse } from "../_shared/tts.ts";
+import { handleLinkToken, LINK_PER_HOUR, LINK_PER_MINUTE, linkDisabledResponse, linkEnabled } from "../_shared/link_token.ts";
 import { handlePresenceToken, PRESENCE_PER_HOUR, PRESENCE_PER_MINUTE, presenceDisabledResponse, presenceEnabled } from "../_shared/presence_token.ts";
 import { announceWebLogin, DEVICE_WEB_ACTIONS, gateWebRequest, handleDeviceWebAction, handleWebAction, memoVerify, registerWebLogin, sessionIdOfToken, WEB_FORBIDDEN, WEB_HEADER, webCredentialCheck, webCredentialTokens, webOrigins, webPreflight, webRequestInfo, webWriteBlocked, withWebCors } from "../_shared/web_session.ts";
 
 const ttsLimiter = new TtsLimiter();
 const presenceLimiter = new TtsLimiter(PRESENCE_PER_MINUTE, PRESENCE_PER_HOUR);
+const linkLimiter = new TtsLimiter(LINK_PER_MINUTE, LINK_PER_HOUR);
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -115,9 +119,10 @@ async function applyWindowRename(node: string, from: string, to: string): Promis
   }
 }
 
-// 叫醒順位的排序判斷（#230）：JEV_RANK_ENABLED 沒開或缺 JEV_URL／JEV_KEY 時等於固定順位
 const wakeRank = rankFromEnv();
+const LINE_PUSH = linePushDeps((k) => Deno.env.get(k), async (fn, args) => await db.rpc(fn, args));
 const roomDeps = (): RoomDeps => ({
+  afterPost: LINE_PUSH ? (room, seq) => signal.background(linePushAfterPost(LINE_PUSH, room, seq)) : undefined,
   rank: wakeRank,
   rpc: async (fn, args) => await db.rpc(fn, args),
   ring,
@@ -239,6 +244,12 @@ async function handle(req: Request): Promise<Response> {
     return json(r.status, r.body);
   }
 
+  if (action === LIFF_PREVIEW_ACTION) {
+    if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
+    const r = await handleLiffInvitePreview({ env: (k) => Deno.env.get(k), rpc, sha256Hex }, { origin: req.headers.get("origin"), ip: clientIp(req.headers, Deno.env.get("ASN_PROXY_KEY")), body: await req.json().catch(() => null) });
+    return json(r.status, r.body);
+  }
+
   const gate = await gateWebRequest(
     { verifyJwt: accountDeps.verifyJwt, rpc: async (fn, args) => await db.rpc(fn, args), sha256Hex, origins: GATE_ORIGINS },
     webRequestInfo(req, action),
@@ -349,6 +360,7 @@ async function handle(req: Request): Promise<Response> {
   }
 
   if (action === "presence_token" && !presenceEnabled((k) => Deno.env.get(k))) return presenceDisabledResponse();
+  if (action === "link_token" && !linkEnabled((k) => Deno.env.get(k))) return linkDisabledResponse();
 
   const key = web ? null : req.headers.get("x-relay-key");
   if (!web && !key) return json(401, { error: "unauthorized" });
@@ -380,8 +392,16 @@ async function handle(req: Request): Promise<Response> {
     return await handlePresenceToken({ env: (k) => Deno.env.get(k), now: Date.now, limiter: presenceLimiter }, me, web !== null);
   }
 
+  if (action === "link_token") {
+    if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
+    return await handleLinkToken({ env: (k) => Deno.env.get(k), now: Date.now, limiter: linkLimiter }, me, web !== null);
+  }
+
   if (action === "whoami" && req.method === "GET") {
-    return json(200, { ...await handleWhoami({ rpc: async (fn, args) => await db.rpc(fn, args) }, me), ...inviteCaps(LIFF_INVITE_BASE) });
+    const whoRpc = async (fn: string, args: Record<string, unknown>) => await db.rpc(fn, args);
+    const mine = myCardDefaults(whoRpc, me.id);
+    const who = await handleWhoami({ rpc: whoRpc }, me);
+    return json(200, { ...who, ...inviteCaps(LIFF_INVITE_BASE, await mine) });
   }
   if (action === "account_flags" && req.method === "GET") {
     const r = await handleAccountFlags({ rpc: async (fn, args) => await db.rpc(fn, args) }, me.id);
@@ -1087,6 +1107,15 @@ async function handle(req: Request): Promise<Response> {
     if (action === "room_read" && r.status === 200 && typeof params.room === "string") {
       r.body.messages = await withRoomAttachments({ rpc }, params.room, r.body.messages);
     }
+    return json(r.status, r.body);
+  }
+  if (action === RESUME_ACTION) {
+    if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
+    const raw = await req.json().catch(() => null);
+    const room = roomDeps();
+    const signed = await signedUserId(accountDeps.verifyJwt, req.headers.get(SIGN_HEADER));
+    if (signed) room.rpc = signedRpc(async (fn, args) => await db.rpc(fn, args), signed);
+    const r = await handleResume({ rpc, room, signed }, me, raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {});
     return json(r.status, r.body);
   }
   return json(404, { error: "not_found" });

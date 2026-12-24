@@ -1,16 +1,8 @@
-// 冒煙探測「啟動設定：Claude 那一列的進行安裝／進行更新」（probe.launchInstall，#1548 第 5 張）。旗標 LAUNCH_INSTALL_BTN 正式版預設關；
-// 這裡靠假後台的 __launchInstallBtn 把它打開，驗「打開後」的行為（旗標關的情境由 launchSet 探測驗：整頁找不到這顆鈕）。全部用假的安裝，絕不真的執行。
-// mode：install（Claude 沒裝）／update（Claude 有新版 2.1.0）；end：
-//   idle    只驗鈕出現（只有 Claude 那一列、其他四家都沒有），並走一次「按了跳確認 → 先不要 → 沒有呼叫安裝」
-//   ok      同意後呼叫一次 ai_cli_install（toolId=claude）、原位寫進度（不跳框）、成功字樣、自動重查狀態（force:true）、鈕消失
-//   fail    後端丟錯：畫面白話、原文不外露、鈕還在可以重試、一樣重查狀態
-//   off     旗標沒開（正式版預設）：Claude 沒裝或有新版，五家照樣都沒有鈕
-//   running 後端一直不回：原位寫「正在安裝／更新」、沒有鈕
 import { LAUNCH_SET_STATUS, LAUNCH_SET_TOOLS } from './launchSet.mjs'
-import { AT_JS, CALLS_JS, LAUNCH_SET_BOX_JS, NO_LAUNCH_BOX_GUARD_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
+import { AT_JS, CALLS_JS, GO_VENDOR_JS, NO_LAUNCH_BOX_GUARD_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
 import { settingMe, storeWithMe } from '../smoke-me.mjs'
 
-const ME = settingMe('launch')
+const ME = settingMe('advanced:claude')
 const patch = (list, id, o) => list.map(t => (t.id === id ? { ...t, ...o } : t))
 const tools = mode => ({ ...LAUNCH_SET_TOOLS, tools: patch(LAUNCH_SET_TOOLS.tools, 'claude', mode === 'install' ? { binary_found: false, version: '' } : {}) })
 const status = mode => ({ ...LAUNCH_SET_STATUS, tools: patch(LAUNCH_SET_STATUS.tools, 'claude', mode === 'install' ? { installed: false, version: '', version_state: 'unknown' } : { version_state: 'behind', latest: '2.1.0' }) })
@@ -27,26 +19,29 @@ export const launchInstallProbeSource = ({ mode = 'install', end = 'idle' } = {}
   ${realJs(300)}
   ${pollJs('waitFor', 60)}
   ${CALLS_JS}
-  ${LAUNCH_SET_BOX_JS}
+  ${GO_VENDOR_JS}
+  if (!(await waitFor(() => document.querySelector('.launch-set .asn-row')))) return { ok: false, why: '打開存著的進階設定 Claude 頁，找不到工具狀態' };
+  for (const key of ['codex', 'gemini', 'grok', 'pi']) {
+    const other = await goVendor(key);
+    if (!other) return { ok: false, why: '進階設定「' + key + '」那一頁找不到工具狀態' };
+    if (other.querySelector('button.launch-act, .launch-install-box') || /進行安裝|進行更新/.test(other.textContent)) return { ok: false, why: key + ' 不該有進行安裝／進行更新鈕：' + other.textContent.trim() };
+  }
+  const box = await goVendor('claude');
   ${NO_LAUNCH_BOX_GUARD_JS}
-  if (want.end === 'off') {   // 旗標關（正式版預設）：Claude 沒裝／有新版也一樣，五家都沒有這顆鈕，DOM 裡找不到、字也沒有
-    const ready = await waitFor(() => { const r = [...box.querySelectorAll('.launch-tools li')]; return r.length === 5 && !box.querySelector('.launch-tools').textContent.includes('檢查中') && r[0].querySelector(want.mode === 'update' ? '.launch-latest' : '.launch-state') ? r : null });
-    if (!ready) return { ok: false, why: '工具清單沒有載入：' + box.querySelector('.launch-tools').textContent.trim() };
-    if (box.querySelector('.launch-tools button, .launch-act, .launch-install-box') || /進行安裝|進行更新/.test(box.textContent)) return { ok: false, why: '旗標關著時五家都不該有進行安裝／進行更新鈕：' + box.querySelector('.launch-tools').textContent.trim() };
+  if (want.end === 'off') {
+    const ready = await waitFor(() => { const r = [...box.querySelectorAll('.asn-row')]; return r.length === 1 && !box.textContent.includes('檢查中') && r[0].querySelector(want.mode === 'update' ? '.launch-latest' : '.launch-state') ? r : null });
+    if (!ready) return { ok: false, why: '工具狀態沒有載入：' + box.textContent.trim() };
+    if (box.querySelector('.launch-act, .launch-install-box') || /進行安裝|進行更新/.test(box.textContent)) return { ok: false, why: '旗標關著時 Claude 也不該有進行安裝／進行更新鈕：' + box.textContent.trim() };
     return { ok: true, why: '' };
   }
-  const rows = await waitFor(() => { const r = [...box.querySelectorAll('.launch-tools li')]; return r.length === 5 && r[0].querySelector('.launch-act') ? r : null });
-  if (!rows) return { ok: false, why: '工具清單沒有載入：' + [...box.querySelectorAll('.launch-tools li')].map(l => l.textContent.trim()).join('｜') };
-  const rowOf = name => rows.find(r => r.querySelector('.launch-name').textContent.trim() === name);
+  const rows = await waitFor(() => { const r = [...box.querySelectorAll('.asn-row')]; return r.length === 1 && r[0].querySelector('.launch-act') ? r : null });
+  if (!rows) return { ok: false, why: '工具狀態沒有載入：' + [...box.querySelectorAll('.asn-row')].map(l => l.textContent.trim()).join('｜') };
   const btnOf = li => li && [...li.querySelectorAll('button.launch-act')].find(vis);
-  const claude = rowOf('Claude');
-  // 1. 只有 Claude 那一列有鈕；Codex（有新版）、Gemini（沒裝）、Grok、pi 完全沒有（DOM 裡都找不到）
+  const claude = rows[0];
+  if (!box.querySelector('.asn-sec-title').textContent.includes('Claude Code 命令列工具')) return { ok: false, why: 'Claude 那一頁的工具不是 Claude：' + claude.textContent.trim() };
   const b = await waitFor(() => btnOf(claude));
   if (!b || b.textContent.trim() !== want.label) return { ok: false, why: 'Claude 那一列要有「' + want.label + '」：' + claude.textContent.trim() };
-  const others = rows.filter(r => r !== claude);
-  if (others.some(r => r.querySelector('button, .launch-install-box'))) return { ok: false, why: '其他四家不該有任何按鈕：' + others.map(r => r.textContent.trim()).join('｜') };
   if (box.querySelectorAll('button.launch-act').length !== 1) return { ok: false, why: '整頁只該有一顆進行安裝／更新鈕' };
-  // 靠右：鈕的右邊貼著列的右邊（窄版換行後也是）
   const edge = (el, outer, slack) => Math.abs(outer.getBoundingClientRect().right - el.getBoundingClientRect().right) <= slack;
   if (!edge(b, claude, 8)) return { ok: false, why: '進行安裝／更新鈕沒有靠右' };
   b.scrollIntoView({ block: 'center' }); await sleep(150);
@@ -89,11 +84,11 @@ export const launchInstallProbeSource = ({ mode = 'install', end = 'idle' } = {}
   } else if (!btnOf(claude) || btnOf(claude).textContent.trim() !== want.label) return { ok: false, why: '失敗後鈕應還在、可以再按：' + claude.textContent.trim() };
   ${OK_CATCH_END_JS}`
 
-const scene = (name, mode, end, width = 900, skin = '') => ({ name, page: 'pages/list/list.html', width, height: 760, state: { signedIn: true, launchInstall: { mode, end }, ...(skin ? { skin } : {}) }, ready: '#app.win .launch-set', probe: { launchInstall: { mode, end } }, shot: `${name}.png` })
+const scene = (name, mode, end, width = 900, skin = '') => ({ name, page: 'pages/list/list.html', width, height: 760, state: { signedIn: true, launchInstall: { mode, end }, ...(skin ? { skin } : {}) }, ready: '#app.win .panel-set', probe: { launchInstall: { mode, end } }, shot: `${name}.png` })
 
 export default {
   key: 'launchInstall',
-  kind: '啟動設定 Claude 進行安裝／進行更新檢查',
+  kind: '進階設定 Claude 那一列的進行安裝／進行更新檢查',
   source: probe => launchInstallProbeSource(probe.launchInstall),
   scenarios: [
     scene('list-launch-install-idle', 'install', 'idle'), scene('list-launch-update-idle', 'update', 'idle'),

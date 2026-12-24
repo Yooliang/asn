@@ -68,3 +68,17 @@ Deno.test("migration 20261023020000：舊的單參數版拿掉、新版選填、
     .replace(wherePrev + "      and (p_exclude_agents is null or m.to_agent is null or not (m.to_agent = any(p_exclude_agents)))\n", "");
   assertEquals(b, a);
 });
+
+Deno.test("#6215 readNodeInbox 帶分頁：多傳游標與上限；排除清單照帶；出錯不退回不帶游標的讀法（避免補漏時重複）", async () => {
+  const calls: Record<string, unknown>[] = [];
+  const rpc = (_fn: string, args: Record<string, unknown>) => {
+    calls.push(args);
+    return Promise.resolve({ data: null, error: { message: "no function" } });
+  };
+  const after = { at: "2026-12-24T01:00:00.000001+00:00", id: "00000000-0000-4000-8000-000000000001" };
+  const r = await readNodeInbox(rpc, "H", "H-ASN", { after, limit: 50 });
+  assert(r.error);
+  assertEquals(calls, [{ p_node: "H", p_exclude_agents: ["H-ASN"], p_after_at: after.at, p_after_id: after.id, p_limit: 50 }]);
+  await readNodeInbox(rpc, "H", null, { after: null, limit: 20 });
+  assertEquals(calls[1], { p_node: "H", p_after_at: null, p_after_id: null, p_limit: 20 });
+});

@@ -14,7 +14,7 @@ export const SHAKE_MS = 700
 export const NARROW_LIST_PANE_PROPS = Object.freeze({ showBack: false, shotApi: null, voice: null })
 const NO_PROPS = Object.freeze({})
 
-export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, opsCtx, refreshOpsCtx, runOp, openGroup, voice = null, sheetNav = null, dict = null, call = null, caps, barApi = null, isPhone = false, extraPhoneCss = () => false, deviceCss = () => false, selfNode = () => '', open = async () => {}, log = m => console.info('[ASN]', m) }) {
+export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, opsCtx, refreshOpsCtx, runOp, openGroup, voice = null, sheetNav = null, dict = null, call = null, caps, barApi = null, isPhone = false, extraPhoneCss = () => false, deviceCss = () => false, selfNode = () => '', open = async () => {}, cardView = () => null, skipCard = () => {}, log = m => console.info('[ASN]', m) }) {
   if (typeof caps?.touchKeyboard !== 'boolean') throw new Error('useNarrowChat 需要 caps.touchKeyboard（能力表沒傳到，窄版對話的 Enter 行為不能用猜的）')
   const friend = computed(() => (paneOnly.value !== '' ? mergedTabs.value.find(t => t.id === ui.active) ?? null : null))
   const pane = computed(() => (friend.value ? paneOf(friend.value.id) : null))
@@ -73,6 +73,26 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
   const offlineSheet = sheetNav
     ? bindSheetBack({ record: 'offline', nav: sheetNav.nav, push: sheetNav.push, gate: sheetNav.gate, isOpen: () => offlineOpen.value, onBack: () => { offlineOpen.value = false } })
     : null
+  const cardShown = () => (on.value ? cardView(friend.value.id) : null)
+  let cardHeld = false
+  const cardSheet = sheetNav
+    ? bindSheetBack({ record: 'card-submit', nav: sheetNav.nav, push: sheetNav.push, gate: sheetNav.gate, isOpen: () => cardShown() !== null, onBack: () => {
+      if (!cardHeld) return
+      cardHeld = false
+      const c = cardShown()
+      if (c && !c.busy) skipCard(friend.value.id, c.request.id)
+      else if (c) void nextTick(holdCard)
+    } })
+    : null
+  function holdCard() {
+    if (!cardSheet || cardHeld || !cardShown()) return
+    if (sheetNav.gate.busy()) { void sheetNav.gate.whenSettled().then(holdCard); return }
+    cardHeld = cardSheet.open()
+  }
+  if (cardSheet) {
+    watch(() => cardShown()?.request.id ?? '', now => { if (now) holdCard(); else cardHeld = false })
+    watch(() => sheetNav.nav.sheet, s => { if (!s) void nextTick(holdCard) })
+  }
   const viewerOpen = ref(false)
   let viewerId = ''
   const closeViewerPane = () => {

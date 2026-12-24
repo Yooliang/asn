@@ -37,6 +37,7 @@ import {
   withoutNoticeTabs
 } from '../../lib/notice/notice.mjs'
 import { chatStateIn } from '../../lib/notice/ask-box.mjs'
+import { contextRows, mergeNoticeRows, noticeRowAction } from '../../lib/notice/notice-context.mjs'
 import { notifyToast } from '../../lib/notice/toast-notify.mjs'
 import { createMic } from '../../lib/voice/mic.mjs'
 import { browserAudio } from '../../lib/voice/tts-player.mjs'
@@ -54,7 +55,7 @@ import {
   nowPlaying, savedMe, showNowPlaying, skin, tabTitleBase, uiScale
 } from './startup-prefs.mjs'
 import {
-  avatars, beingViewed, core, currentSession, dims, enterChatPane, friends, groupApi, hub, loadOlder, logs, openedRooms, pane, pendingRows,
+  avatars, beingViewed, core, currentSession, dims, enterChatPane, friends, groupApi, hub, loadOlder, logs, noticeD, openedRooms, pane, pendingRows,
   pushLog, refreshRooms, roomBells, roomFriends, sess, sizes, sync, ui, win, narrowBack, narrowColumn, narrowFourth, narrowFourthSt, narrowSetSt, modeHere, narrowHangUpOnBack, narrowSheetNav, setChatBack,
   heldForKey
 } from './core-roster.mjs'
@@ -137,6 +138,14 @@ export async function decideCard(chatId, cardId, approve) {
   await hub.decide(roomIdOf(chatId), cardId, approve)
   pushLog(chatId)
 }
+export async function submitCard(chatId, reqId, submit) {
+  await hub.cardSubmit(roomIdOf(chatId), reqId, submit === true)
+  pushLog(chatId)
+}
+export function skipCard(chatId, reqId) {
+  hub.skipCard(roomIdOf(chatId), reqId)
+  pushLog(chatId)
+}
 export const groupFlow = createGroupFlow({
   api: groupApi, copy: copyText, reactive,
   openRoom: rid => afterSheetRecord(narrowSheetNav, 'group', () => void openChat(`room:${rid}`)),
@@ -144,6 +153,7 @@ export const groupFlow = createGroupFlow({
   getFriends: () => friends.value,
   getRoom: rid => hub.raw(rid),
   logOf: f => core.viewOf(f.id),
+  web: isWeb,
 })
 const inviteHold = createInviteHold({
   reactive, isMain: () => true,
@@ -160,7 +170,8 @@ let setRailTab = () => {}
 export function setSetRailTab(f) { setRailTab = f }
 const noticeFriendNow = computed(() => friends.value.find(isNoticeFriend) ?? null)
 export const noticeAll = computed(() => noticeRows(logs[NOTICE_ID] ?? [], { unread: noticeFriendNow.value?.unread ?? 0, opened: noticeView.opened, chatState: chatStateIn(friends.value) }))
-export const noticeShown = computed(() => filterNoticeRows(noticeAll.value, noticeView.cat))
+export const noticeListAll = computed(() => mergeNoticeRows(noticeAll.value, contextRows(noticeD.st.list, { chatState: chatStateIn(friends.value) })))
+export const noticeShown = computed(() => filterNoticeRows(noticeListAll.value, noticeView.cat))
 export const noticeUnreadN = computed(() => noticeUnreadCount(noticeAll.value))
 export const noticeSelRow = computed(() => noticeAll.value.find(r => r.key === noticeView.sel) ?? null)
 export function markAllNotices() {
@@ -185,6 +196,9 @@ export const narrowGoto = createNarrowGoto({
 export const goNotice = go => { if (go?.page === 'devices') return narrowGoto.panel('setting', 'devices'); if (go?.page === 'acct') return narrowGoto.panel('setting', 'devices', go.node); if (go?.page === 'chat') return openChat(go.friendId) }
 export async function openNoticeRow(key) {
   if (heldForKey(() => openNoticeRow(key))) return
+  const act = noticeRowAction(noticeListAll.value, key)
+  if (act?.kind === 'chat') return openChat(act.friendId)
+  if (act?.kind === 'none') return
   noticeView.sel = key
   if (ui.mode === 'merged') {
     if (key) markNoticeOne(key)
@@ -324,6 +338,8 @@ core.hub.on('asn:cmd', async c => {
   }
   else if (c.op === 'group-menu') await openGroupMenu(c.id, c.what)
   else if (c.op === 'group-decide') await decideCard(c.id, c.cardId, c.approve === true)
+  else if (c.op === 'group-card-submit') await submitCard(c.id, c.reqId, c.submit === true)
+  else if (c.op === 'group-card-skip') skipCard(c.id, c.reqId)
   else if (c.op === 'nudge') { if (!isRoomChat(c.id)) await core.nudge(c.id) }
   else if (c.op === 'bar-record') addBarRecord({ friendId: c.id, text: c.text, rid: c.rid, look: c.look })
   else if (c.op === 'forget') core.forgetFriend({ id: c.id })

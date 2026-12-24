@@ -6,7 +6,7 @@ import { normalizePanelSize } from '../../lib/settings/panels.mjs'
 import { loadDims } from '../../lib/roster/dims.mjs'
 import { activityRound, withActivity } from '../../lib/roster/activity.mjs'
 import { deviceAsn } from '../../lib/device/presence.mjs'
-import { behindSiteLatest, LINUX_PLATFORM, remoteUpdateButton, SITE_PLATFORM } from '../../lib/update/remote-update.mjs'
+import { remoteUpdateButton } from '../../lib/update/remote-update.mjs'
 import { createRemoteUpdateFlow } from '../../lib/update/remote-update-flow.mjs'
 import { isPhoneNode, platformOf } from '../../lib/device/node-platform.mjs'
 import { createGroupApi } from '../../lib/rooms/groups.mjs'
@@ -51,7 +51,7 @@ import { watchUpdateProgress } from '../../lib/core/progress-events.mjs'
 import { pruneRemoved } from '../../lib/device/device-order.mjs'
 import { withProgress } from '../../lib/update/update.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
-import { devPrefs, info, me, refreshReleases, releases, savedMe, setUpd, skin, upd, updateFeed } from './startup-prefs.mjs'
+import { devPrefs, info, installUpdate, me, refreshReleases, releases, savedMe, setUpd, skin, upd, updateFeed } from './startup-prefs.mjs'
 
 let onSignedIn = () => {}
 export function setOnSignedIn(f) { onSignedIn = f }
@@ -125,10 +125,8 @@ export const mineViewApi = {
     return Object.hasOwn(remoteMine.value, node) ? remoteViewApi.available(node) : false
   },
 }
-const siteLog = () => (info.shot ? { entries: [{ version: info.version, platforms: [SITE_PLATFORM, LINUX_PLATFORM] }] } : releases)
-export const behindLatest = node => behindSiteLatest(asnBadge(node)?.version, siteLog(), platformOf(node), updateFeed.value)
-export const remoteBtn = node => remoteUpdateButton({ mine: remoteMine.value, node, version: asnBadge(node)?.version, releases, platform: platformOf(node), self: node === info.node, phone: isPhoneNode(node, { friends: friends.value }), localErr: remoteErr[node], feed: updateFeed.value })
-export const requestRemoteUpdate = node => remoteFlow.request(node)
+export const remoteBtn = node => remoteUpdateButton({ mine: remoteMine.value, node, version: asnBadge(node)?.version, releases, platform: platformOf(node), self: node === info.node, phone: isPhoneNode(node, { friends: friends.value }), localErr: remoteErr[node], feed: updateFeed.value, local: upd })
+export const requestRemoteUpdate = node => (node === info.node ? installUpdate() : remoteFlow.request(node))
 export const dims = reactive(loadDims(savedMe))
 
 const pinnedChat = normalizePinned(savedMe.pinnedChat)
@@ -254,6 +252,7 @@ export const nodeOrder = ref([])
 export const asnBadge = node => deviceAsn(asnMap.value[node])
 export const nodeFacts = ref({})
 export const nodeNames = ref({})
+export const nodeKinds = ref({})
 export const asnMap = ref({})
 export const asnLastMap = ref({})
 export const cloudStateMap = ref({})
@@ -272,6 +271,7 @@ export const sync = () => {
   asnMap.value = s.asn ?? {}; asnLastMap.value = s.asnLast ?? {}; cloudOnline.value = s.cloudOnline ?? []; cloudStateMap.value = s.cloudState ?? {}
   nodeNames.value = s.nodeNames ?? {}
   nodeFacts.value = s.nodeFacts ?? {}
+  nodeKinds.value = s.nodeKinds ?? {}
   conn.value = s.conn
   rosterReady.value = core.rosterLoaded === true
   rosterUnread.value = core.listFailed === true && core.rosterLoaded !== true
@@ -294,7 +294,7 @@ export const pushLog = id => {
   const wide = room ? hub.view(roomIdOf(id)) : core.viewOf(id)
   const l = room || id === NOTICE_ID ? wide : core.paneViewOf(id)
   logs[id] = l; wideLogs[id] = wide; emit('asn:log', { id, log: wide })
-  if (room) emit('asn:room', { id, cards: hub.st.cards[roomIdOf(id)] ?? [], note: hub.st.note })
+  if (room) emit('asn:room', { id, cards: hub.st.cards[roomIdOf(id)] ?? [], note: hub.st.note, cardView: hub.cardViewOf(roomIdOf(id)) })
 }
 if (!info.shot) startForegroundReread({ screen: pageScreen, relogin: reloginWatch, releases, loadReleases: refreshReleases, syncReads: () => core.syncReads(), readPoll: isPhone })
 const refillViewing = createViewingRefill({

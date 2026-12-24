@@ -590,6 +590,7 @@ pub fn roster_body_with_procs(windows: &[Window], asn_window: Option<&str>, laun
             if let Some(id) = &w.partner_id {
                 o["partner_id"] = json!(id);
             }
+            if let Some(source) = super::engines::state_source_of(w) { o["state_source"] = json!(source); }
             o
         })
         .collect();
