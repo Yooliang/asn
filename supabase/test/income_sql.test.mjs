@@ -95,7 +95,7 @@ test('#7419 有一筆不對就整份不存，預覽說得出哪一筆哪一欄�
   await load([row('A')])
   assert.deepEqual((await load([row('A', { currency: 'USD' })], undefined, 'income_preview')).result.problems.map(p => p.problem), ['currency_changed'])
   const ok = { source: 'shopee', reported_at: '2026-12-20T00:00:00Z', rows: [row('B')] }
-  for (const o of [{ source: '蝦皮' }, { source: undefined }, { reported_at: '2026-12-20' }, { reported_at: '2999-01-01T00:00:00Z' }, { rows: [] }, { rows: 'x' }, { rows: Array(501).fill(row('B')) }]) {
+  for (const o of [{ source: '蝦皮' }, { source: 'direct' }, { source: undefined }, { reported_at: '2026-12-20' }, { reported_at: '2999-01-01T00:00:00Z' }, { rows: [] }, { rows: 'x' }, { rows: Array(501).fill(row('B')) }]) {
     for (const a of ['income_preview', 'income_import']) assert.deepEqual(await act(a, { ...ok, ...o }), { error: 'bad_request' }, JSON.stringify(o).slice(0, 80))
   }
 })
