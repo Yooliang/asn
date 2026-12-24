@@ -68,7 +68,7 @@ test('#7188 停在「✕」時按鍵不歸分頁管；帶 Alt、Ctrl、Shift 的
   const x = tab('B').querySelector('.ctab-x')
   x.focus()
   for (const k of ['Enter', 'Delete', 'ArrowRight']) await press(k)
-  assert.equal(m.document.activeElement, x)
+  assert.ok(m.document.activeElement === x)
   tab('B').focus()
   for (const mod of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey']) for (const k of ['ArrowRight', 'Enter', 'Delete']) await press(k, { [mod]: true })
   assert.deepEqual([at(), opened(), shut()], ['B', [], []])
