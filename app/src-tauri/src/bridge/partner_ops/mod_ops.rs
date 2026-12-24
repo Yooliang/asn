@@ -243,9 +243,6 @@ impl PartnerOps {
         StatusRead::Live(ModLive { status: v, fresh })
     }
 
-    /// 寫好控制檔後等外掛回報。視窗忙碌時外掛會排隊到閒置才執行，所以最多等 `mod_wait_ms`（預設 10 分鐘）。
-    /// 等的期間狀態檔變無效（過期、已結束）＝外掛真的沒了（Lost）；到時間還沒回報＝Timeout。
-    /// `on_slow` 在等了一小段時間（約 2 秒）還沒回報時呼叫一次（回報「排隊中」用）。結束後一律刪掉控制檔。
     pub(super) fn await_control(&self, sid: &str, pid: u32, id: &str, probe_at: Option<u64>, stop: &mut dyn FnMut() -> bool) -> Awaited {
         self.await_control_until(self.env.mod_wait_ms(), false, sid, pid, id, probe_at, &mut || {}, stop)
     }
@@ -300,7 +297,6 @@ impl PartnerOps {
             }
             false
         });
-        // 不論結果都收掉控制檔：之後新視窗的外掛不能再執行一次舊指令
         if !(keep_on_timeout && res.is_none()) {
             let _ = std::fs::remove_file(&file);
         }
