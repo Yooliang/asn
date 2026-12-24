@@ -310,8 +310,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       installed: Object.fromEntries(GUIDE_VENDORS.map(v => [v.key, cliInstalled(cliTools.value, v.tool)])),
       accounts: { claude: accounts.state.list, grok: accounts.state.grok, codex: accounts.state.codex ? [{ email: codexLine(accounts.state.codex, accounts.state.codexErr), current: true }] : [] },
     }))
-    const guideRowList = computed(() => guideRows({ states: guideStates.value, installAvail: Object.fromEntries(Object.entries(cliTools.value).map(([id, t]) => [id, t?.install_available === true])) }))
-    // 夥伴頁：這一頁沒有視窗、而且看的是這台電腦那一頁（或不分設備頁）才出現
+    const guideRowList = computed(() => guideRows({ states: guideStates.value, installAvail: { claude: cliTools.value.claude?.install_available === true } }))
     const guideHereTab = computed(() => dims.tabDim !== 'device' || skin.value === 'line' || tab.value === info.node)
     const guideOnPartners = computed(() => !shown.value.length && guideHereTab.value && guideVisible(guideCtx(query.value)))
     const guideOnChats = computed(() => !chatRowsPinned.value.length && guideVisible(guideCtx(chatQuery.value)))

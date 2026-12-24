@@ -39,8 +39,8 @@ fn row(def: &catalog::ToolDef) -> ToolDetectRow {
         label: def.label.clone(),
         binary_found,
         install_available,
+        update_available: install_available && binary_found && install::updatable_here(def),
         login_available,
-        // 這台不能由 ASN 安裝（例如非 Windows 上的 Claude）就不顯示「ASN 會下載、驗證後安裝」那段，改成請使用者到官網
         install_blurb: if install_available || def.install == InstallKind::Manual { def.install_blurb.clone() } else { install::manual_text(def) },
         login_blurb: def.login_blurb.clone(),
         version: String::new(),
@@ -165,9 +165,9 @@ mod tests {
     }
 
     #[test]
-    fn 能安裝的只有_windows_上的_claude() {
+    fn 能安裝的只有_windows_上的_claude_與_codex() {
         for def in tools() {
-            let want = cfg!(windows) && def.id == "claude";
+            let want = cfg!(windows) && ["claude", "codex"].contains(&def.id.as_str());
             assert_eq!(row(def).install_available, want, "{}", def.id);
         }
     }
