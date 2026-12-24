@@ -157,12 +157,10 @@ pub struct Tracker {
 }
 
 impl Tracker {
-    /// offers＝現在畫面上的權限框（視窗名, 雜湊）。回這一輪要做的事
     pub fn plan(&mut self, offers: &[(String, String)], now_ms: u64) -> Vec<Action> {
         let mut out: Vec<Action> = self.withdraw.drain(..).map(|id| Action::Cancel { id }).collect();
         let missing: Vec<String> = self.tracks.keys().filter(|k| !offers.iter().any(|(n, _)| n == *k)).cloned().collect();
         for name in missing {
-            // 撤回寬限：連續 ABSENT_GRACE 輪都沒有框才撤回；寬限期間視同請求還在
             let Some(track) = self.tracks.get_mut(&name) else { continue };
             track.absent += 1;
             track.cand = None;

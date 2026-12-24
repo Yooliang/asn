@@ -1,4 +1,3 @@
-//! 送到手機、還沒有結果的選項框存一份在 `asked-boxes.json`，ASN 重開後接著領手機的回答（#7827）。只存編號與雜湊，不存框裡的字。
 use super::{Track, Tracker};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -14,7 +13,6 @@ struct Row {
     sends: u32,
     quiet: bool,
     until: u64,
-    /// 解回答的鑰匙只在記憶體：重開後只能作廢
     needs_key: bool,
 }
 
