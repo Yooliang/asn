@@ -59,6 +59,7 @@ export const BATCH_SITES: readonly BatchSite[] = [
   { file: "_shared/term_request.ts", expr: "!Array.isArray(b.options)", times: 1, action: "term_req_create", label: "終端代答選項", rule: "single_request", note: "同一個代答請求的選項" },
   { file: "_shared/device_replace.ts", expr: "!Array.isArray(d.cards)", times: 1, action: null, label: "解析資料庫回的換機卡片", rule: "not_input", note: "資料庫回應" },
   { file: "_shared/rooms.ts", expr: "!Array.isArray(res.data?.wake_info)", times: 1, action: null, label: "解析資料庫回的喚醒資訊", rule: "not_input", note: "資料庫回應" },
+  { file: "_shared/rooms.ts", expr: "!Array.isArray(r.data?.rooms)", times: 1, action: null, label: "收發室問群組清單，只回收發室會讀的欄位", rule: "not_input", note: "資料庫回應；不是陣列就照原樣回" },
   // ---- 帳號與群組設定（人在手機或電腦上設的，整份取代）
   { file: "_shared/account.ts", expr: "!Array.isArray(v)", times: 2, action: null, label: "帳號設定清單（排序／顯示／移除、聊天置頂）", rule: "keep_whole", note: "評估後維持（#2506）：整份取代加版本號，只寫一部分會讓版本號相同、各台內容不同而互相覆蓋；用戶端讀寫前已整理過" },
   { file: "_shared/groups.ts", expr: "!Array.isArray(v)", times: 1, action: null, label: "建群組／邀請的視窗鍵清單", rule: "keep_whole", note: "評估後維持（#2506）：人當場勾選、畫面看得到錯誤，悄悄少帶一位更糟" },
