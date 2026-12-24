@@ -113,7 +113,7 @@ export class AsnCore {
     this.historyAt = new Map()
     this.historyOff = false
     this.historyBusy = new Set()
-    this.historyRetry = createHistoryRetry({ run: id => this.syncHistory(id, { force: true }) })
+    this.historyRetry = createHistoryRetry({ run: id => this.syncHistory(id) })
     this.readMarks = {}
     this.readDirty = {}
     this.readOff = false
