@@ -114,7 +114,7 @@ begin
    where q.room_id = gone.room_id and q.requester = gone.old_key and q.status = 'pending';
   update relay.room_members set partner_id = v_p.partner_id where partner_id = v_n.partner_id;
   update relay.ai_cards c
-     set ask_cards = c.ask_cards + o.ask_cards, exec_cards = c.exec_cards + o.exec_cards, updated_at = now()
+     set ask_cards = greatest(c.ask_cards, o.ask_cards), exec_cards = greatest(c.exec_cards, o.exec_cards), updated_at = now()
     from relay.ai_cards o
    where c.ai_partner = v_p.partner_id and o.ai_partner = v_n.partner_id and o.user_id = c.user_id;
   delete from relay.ai_cards o

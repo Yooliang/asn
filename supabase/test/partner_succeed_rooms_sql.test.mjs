@@ -151,14 +151,15 @@ const scenarios = {
 }
 
 const bothScenarios = {
-  '同群組兩個編號都是成員：只剩一列（新電腦那把鍵、留下的編號），張數相加': async w => {
+  '同群組兩個編號都是成員：只剩一列（新電腦那把鍵、留下的編號），張數各取較大': async w => {
     assert.deepEqual((await w.aiRows()).map(r => [r.member, r.partner_id]), [[KEY_NEW, GONE], [KEY_OLD, KEPT]])
     assert.deepEqual([await w.cards(), await w.cards(GONE)], [[2, 1], [2, 1]])
+    await w.db.query('update relay.ai_cards set ask_cards = 1, exec_cards = 3 where ai_partner = $1 and user_id = $2', [GONE, U2])
     await succeeded(w)
     assert.deepEqual(await w.aiRows(), [{ member: KEY_NEW, partner_id: KEPT, active: true, perm: null }])
-    assert.deepEqual([await w.cards(), await w.cards(GONE)], [[4, 2], null], '合併規則：兩邊都有時詢問卡、執行卡各自相加，SQL 不設上限')
+    assert.deepEqual([await w.cards(), await w.cards(GONE)], [[2, 3], null], '合併規則：兩邊都有時詢問卡、執行卡各自取較大，換一次電腦不多拿一份')
     const s = await w.say('問一下')
-    assert.deepEqual(await w.use(s, 'ask'), { remaining: 3 })
+    assert.deepEqual(await w.use(s, 'ask'), { remaining: 1 })
   },
   '合併時舊那列的待處理請求改指留下那把鍵；同一則兩邊都扣過，留下的編號那筆擋重扣': async w => {
     const s = await w.say('兩位都看一下', [KEY_NEW, KEY_OLD])
@@ -168,7 +169,7 @@ const bothScenarios = {
     assert.equal((await w.db.query(`select (public.asn_relay_room_card_use(p_node => $1, p_partner_id => $2, p_room => $3, p_seq => $4, p_kind => 'ask', p_ask_default => 10, p_exec_default => 3))->>'remaining' r`, [OLD, KEPT, w.g.id, s])).rows[0].r, '1')
     await succeeded(w)
     assert.deepEqual(await w.use(s, 'ask'), { remaining: 1, repeat: true })
-    assert.deepEqual(await w.cards(), [2, 2])
+    assert.deepEqual(await w.cards(), [1, 1])
     assert.equal((await w.submit(old.rows[0].r.id)).status, 'submitted', '請求的發起鍵換成留下那列，送出不會回 ai_left')
   },
 }
@@ -196,8 +197,10 @@ test('#6855 還原驗證：拿掉搬移段，每一條都紅（含扣卡與請�
   await run(cut, new Set([...Object.keys(scenarios), ...Object.keys(bothScenarios)]))
 })
 
-test('#6855 還原驗證：張數不相加（被換掉那份直接丟），兩邊都有那條紅', { skip }, async () => {
-  const sum = '     set ask_cards = c.ask_cards + o.ask_cards, exec_cards = c.exec_cards + o.exec_cards, updated_at = now()\n'
-  assert.equal(mig.split(sum).length, 2)
-  await run(mig.replace(sum, '     set updated_at = now()\n'), new Set(['同群組兩個編號都是成員：只剩一列（新電腦那把鍵、留下的編號），張數相加', '合併時舊那列的待處理請求改指留下那把鍵；同一則兩邊都扣過，留下的編號那筆擋重扣']))
+test('#6855 還原驗證：張數改成相加或直接丟掉被換掉那份，兩邊都有張數那條都紅', { skip }, async () => {
+  const max = '     set ask_cards = greatest(c.ask_cards, o.ask_cards), exec_cards = greatest(c.exec_cards, o.exec_cards), updated_at = now()\n'
+  assert.equal(mig.split(max).length, 2)
+  const both = '同群組兩個編號都是成員：只剩一列（新電腦那把鍵、留下的編號），張數各取較大'
+  await run(mig.replace(max, '     set ask_cards = c.ask_cards + o.ask_cards, exec_cards = c.exec_cards + o.exec_cards, updated_at = now()\n'), new Set([both, '合併時舊那列的待處理請求改指留下那把鍵；同一則兩邊都扣過，留下的編號那筆擋重扣']))
+  await run(mig.replace(max, '     set updated_at = now()\n'), new Set([both]))
 })
