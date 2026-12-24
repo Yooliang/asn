@@ -35,7 +35,7 @@ import { followSelfRename, renameDeviceFromPage } from '../../lib/device/device-
 import { reactive, ref, watch } from './boot.mjs'
 import { pageResult } from '../../lib/notice/notify.mjs'
 import { devSync, info, me, notifyPrefs, reloadReleases } from './startup-prefs.mjs'
-import { core, sess } from './core-roster.mjs'
+import { core, sess, setPiModelsNow } from './core-roster.mjs'
 
 bindPanelWins(() => sess.panelWins.length > 0)
 export const listSeen = () => listScreen.visible() || sess.panelWins.length > 0
@@ -49,6 +49,7 @@ export function remotePiModelsFor(node) {
   const pm = remoteLaunchers.value[node]?.pi_models
   return Array.isArray(pm) && pm.length ? async () => pm : null
 }
+setPiModelsNow(() => Object.fromEntries(Object.entries(remoteLaunchers.value).flatMap(([node, l]) => (Array.isArray(l?.pi_models) && l.pi_models.length ? [[node, l.pi_models]] : []))))
 export const remoteMachines = ref({})   // node → { platform, launch_closed_reason }（0.2 H2：沒開放時說明怎麼開，或那台自己寫的原因）
 watch(remoteMachines, m => setNodePlatforms(m, { node: info.node, phone: isPhone }), { immediate: true })   // 手機還是電腦只有 node-platform.mjs 一份判斷（#1829）
 export const launchPending = ref([])     // 啟動中列

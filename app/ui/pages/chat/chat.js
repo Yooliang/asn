@@ -1,6 +1,8 @@
 import { LineIcon } from '../../lib/chat/line-icons.mjs'
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
 import { ChatPane } from '../../lib/chat/chatpane.mjs'
+import { draftsOf } from '../../lib/chat/draft-store.mjs'
+import { carryDraft, mineViewVia } from '../../lib/chat/split-chat.mjs'
 import { avatarSrc, selfAvatarSrc } from '../../lib/avatar/avatar.mjs'
 import { currentAvatarStyle, loadAvatarStyle, syncAvatarStyle } from '../../lib/avatar/avatar-style.mjs'
 import { normalizeLook } from '../../lib/roster/merge.mjs'
@@ -27,6 +29,7 @@ installUiLog({ source: 'chat' })
 
 const { createApp, ref, computed, onMounted, reactive, watch } = Vue
 const { deskAsk: deskAskApi, chatBar: chatBarApi } = transportsFor(caps).desktopOnly ?? {}
+const { remoteView, remoteInput: remoteInputApi } = transportsFor(caps)
 await initFrame()
 const id = new URLSearchParams(location.search).get('id') ?? ''
 setForgetter(f => { void emit('asn:cmd', { op: 'forget', id: f.id }); return true })
@@ -113,6 +116,12 @@ const app = createApp({
     const barRecord = e => emit('asn:cmd', { op: 'bar-record', id: e?.friendId || id, text: e?.text, rid: e?.rid, look: e?.look })   // 底部那一條要留的記錄：請名單視窗寫進這位夥伴對話尾端
     // 對話裡的選項框（asn#2439）：和名單視窗的合併模式同一份
     const paneEl = ref(null)
+    carryDraft({ drafts: draftsOf(app), friend: () => f.value, hub: eventHub, emit, watch })
+    const remoteViewApi = mineViewVia({ api: remoteView, hub: eventHub, emit })
+    const piModelsFor = node => { const list = snap.value?.piModels?.[node]; return list ? async () => list : null }
+    const barEl = computed(() => paneEl.value?.abEl ?? null)
+    const handover = computed(() => (barEl.value?.canHandover ? () => barEl.value.startHandover() : null))
+    const handoverBusy = computed(() => !!barEl.value?.opRun?.handing?.[id])
     const paneScreen = windowScreen(pageScreen, () => windowApi.chatVisible(id))
     const deskAsk = createDeskAsk({
       friend: () => (f.value && !f.value.room ? f.value : null), friends: () => roster.value,
@@ -123,6 +132,7 @@ const app = createApp({
       ...deskAsk,
       ...roomCardBridge({ hub: eventHub, id, emit, ref }),
       paneScreen,
+      remoteViewApi, remoteInputApi, piModelsFor, handover, handoverBusy,
       pageNetwork,
       paneEl,
       openMember,

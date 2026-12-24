@@ -197,6 +197,7 @@ export const LIB_WIRING = {
   'lib/notice/notice-events.mjs': { 'pages/list/list.js': 'core', 'pages/login/login.js': 'win:inviteHub' },
   'lib/core/progress-events.mjs': { 'pages/list/list.js': 'core', 'pages/chat/chat.js': 'none:只經 voice-ui.mjs 借 sttProgressText 這個純函式，不呼叫會訂閱的 watch* 函式' },
   'lib/account/relogin-bar.mjs': { 'pages/list/list.js': 'core' },
+  'lib/chat/split-chat.mjs': { 'pages/chat/chat.js': 'win:eventHub' },
   'lib/voice/voice-ui.mjs': { 'pages/list/list.js': 'core', 'pages/chat/chat.js': 'win:eventHub' },
   'lib/term/term-view.mjs': { 'pages/list/list.js': 'core', 'pages/chat/chat.js': 'win:eventHub', 'pages/liff/liff.js': 'none:LINE 入口的對話窗格不給 eventHub 與終端 API，不開終端畫面、不經 hub 訂閱' },
   'lib/term/term-remote.mjs': { 'pages/list/list.js': 'core', 'pages/chat/chat.js': 'win:eventHub', 'pages/liff/liff.js': 'none:LINE 入口的對話窗格不給 eventHub 與終端 API，不開終端畫面、不經 hub 訂閱' },
