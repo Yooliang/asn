@@ -125,14 +125,11 @@ pub enum Action {
 struct Track {
     hash: String,
     id: Option<String>,
-    /// 會推播的發了幾次；到上限之後改成靜靜重發，框才不會從手機消失
     sends: u32,
     quiet: bool,
-    /// 後台認不得「不推播」：到上限就停
     quiet_refused: bool,
     answered: bool,
     next_try_ms: u64,
-    /// 連續幾輪沒有看到這個框
     absent: u32,
     /// 換題的候選：（新內容的雜湊, 連續看到幾輪）
     cand: Option<(String, u32)>,
@@ -191,7 +188,7 @@ impl Tracker {
                 *track = Track::new(hash);
             }
             if track.id.is_some() && now_ms >= track.next_try_ms {
-                track.id = None; // 到期了，後台那筆已經過期
+                track.id = None;
             }
             let quiet = track.sends >= MAX_SENDS;
             if track.id.is_none() && !track.answered && !(quiet && track.quiet_refused) && now_ms >= track.next_try_ms {
@@ -211,7 +208,6 @@ impl Tracker {
         }
     }
 
-    /// 靜靜重發的那一筆建好了；`accepted`＝後台回說真的沒有推播
     pub fn created_quiet(&mut self, slot: &str, id: &str, now_ms: u64, accepted: bool) {
         self.created(slot, id, now_ms);
         if let Some(t) = self.tracks.get_mut(slot) {
@@ -240,7 +236,6 @@ impl Tracker {
         Some(name.clone())
     }
 
-    /// 手機決定了：拿走這筆（只能拿一次），回（視窗名, 雜湊）。同一個框不再發，換框或框不見才重來
     pub fn take(&mut self, id: &str) -> Option<(String, String)> {
         let (name, t) = self.tracks.iter_mut().find(|(_, t)| t.id.as_deref() == Some(id))?;
         t.id = None;
@@ -248,7 +243,6 @@ impl Tracker {
         Some((name.clone(), t.hash.clone()))
     }
 
-    /// 按了但沒送成：框還在就再給一次，不推播
     pub fn retry(&mut self, slot: &str) {
         if let Some(t) = self.tracks.get_mut(slot) {
             t.answered = false;
