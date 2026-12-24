@@ -72,7 +72,7 @@ mod forward_ops;
 pub mod short_fwd;
 mod inbound_mail;
 mod worker_events;
-mod reply_notices;
+mod reply_notices; mod reply_parts;
 mod room_msgs;
 mod tick_ops;
 

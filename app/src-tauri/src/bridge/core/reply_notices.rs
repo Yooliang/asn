@@ -1,5 +1,5 @@
-//! Core：新信、回信、通知視窗與寄不出去的說明。
 use super::*;
+use super::reply_parts::reply_parts;
 
 pub(super) const SOCKET_ADDRESS_PREFIX: &str = "uds:";
 
@@ -226,8 +226,13 @@ impl Core {
                 self.log.line(&format!("room reply from {from} room={} #{} marked no-reply: not posted", r.id, r.seq));
                 return;
             }
-            // 節點本身是成員時以節點發言；視窗是成員時以「節點~視窗」發言
-            let posted = self.post_room_why(&r, &text).await;
+            let mut posted = Ok(());
+            for part in reply_parts(&text) {
+                posted = self.post_room_why(&r, &part).await;
+                if posted.is_err() {
+                    break;
+                }
+            }
             let ok = posted.is_ok();
             match &posted {
                 Ok(()) => self.corr_note(self.partner_seen(from).as_ref(), Dir::Replied, from, &format!("群組 {}", r.id), &o.id, &text, &[]),
@@ -243,10 +248,16 @@ impl Core {
             self.log.line(&format!("reply from {from} id={} not sent: an earlier part failed (mail stays in inbox)", o.id));
             return;
         }
-        // 回信走寄件匣（#1135）：暫時寄不出去＝已保管（Stored），不算失敗，原信照常 ack；後台明確拒絕或寄件匣寫不進去才算失敗。
-        // 例外：同一封信前段已進寄件匣、後段存不進去時，send_reply 內部把整封信標記放棄並通知，仍回 Stored（不回 Failed）——
-        // 回 Failed 會讓原信留在信箱重新投遞、視窗重答；重答的分段不一定和上次一樣，前段可能重複或後段被當重複
-        let outcome = self.send_reply(from, &o, &body, expects).await;
+        let mut outcome = outbox::ReplyOutcome::Sent;
+        for part in reply_parts(&body) {
+            match self.send_reply(from, &o, &part, expects).await {
+                outbox::ReplyOutcome::Sent => {}
+                other => outcome = other,
+            }
+            if matches!(outcome, outbox::ReplyOutcome::Failed) {
+                break;
+            }
+        }
         let failed = matches!(outcome, outbox::ReplyOutcome::Failed);
         let ok: &str = match outcome { outbox::ReplyOutcome::Sent => "true", outbox::ReplyOutcome::Stored => "queued", outbox::ReplyOutcome::Failed => "false" };
         if deferred && failed {
