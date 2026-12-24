@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { LIFF_HISTORY_MARK, mountLiff } from '../../ui/lib/liff/liff-boot.mjs'
-import { LIFF_CONSENT_REASON } from '../../ui/lib/liff/liff-login.mjs'
+import { LIFF_CONSENT_REASON, LIFF_TEXT } from '../../ui/lib/liff/liff-login.mjs'
+import { liffUnusableError } from '../../ui/lib/liff/liff-host.mjs'
 
 const ORIGIN = 'https://line.example'
 const CODE = 'Abcdefgh12345678_-xy'
@@ -101,7 +102,7 @@ test('#4409 從清單點進群組：不另墊清單，上一頁照樣回清單',
   assert.equal(m.app.state.page, 'list')
 })
 
-test('#4409 重新整理群組頁（這一筆是入口自己推的）不再多墊一筆清單；開到無法使用頁也不墊', async () => {
+test('#4409 重新整理群組頁（這一筆是入口自己推的）不再多墊一筆清單；開到不能用的群組會墊清單（#7196）', async () => {
   const again = browser('/c/r1', { [LIFF_HISTORY_MARK]: true })
   const a = boot(again)
   await a.done
@@ -112,7 +113,10 @@ test('#4409 重新整理群組頁（這一筆是入口自己推的）不再多�
   const g = boot(gone)
   await g.done
   assert.equal(g.app.state.page, 'unusable')
-  assert.deepEqual(gone.paths(), ['/c/r9'], '無法使用頁不留可退的清單，免得退回去仍是同一頁')
+  assert.deepEqual(gone.paths(), ['/', '/c/r9'], '群組不能用時底下墊清單，上一頁回得到清單')
+  gone.back()
+  await settle()
+  assert.deepEqual([gone.location.pathname, g.app.state.page, g.app.state.list], ['/', 'list', 'ready'])
 })
 
 test('#4409 第一次來、從邀請連結進來：先同意再加入，歷程是清單＋群組兩筆，上一頁回清單', async () => {
@@ -140,4 +144,93 @@ test('#4409 第一次來、從推播的群組網址進來：同意後進群組�
   await settle()
   assert.deepEqual([page.location.pathname, m.app.state.page], ['/', 'list'])
   assert.equal(page.back(), false)
+})
+
+const ROOM2 = { ...ROOM, id: 'r2', name: '另一案' }
+const changing = () => {
+  const w = { rooms: [ROOM, ROOM2], left: [{ id: 'r9', name: '舊案' }], calls: [] }
+  w.hostCall = async (cmd, args) => {
+    w.calls.push(cmd)
+    if (w.fail) throw w.fail
+    if (cmd === 'relay_rooms') return { rooms: w.rooms, left_rooms: w.left }
+    return relay()(cmd, args)
+  }
+  return w
+}
+const roomsRead = w => w.calls.filter(c => c === 'relay_rooms').length
+
+test('#7196 清單點「已移出」的群組：看到無法使用，按上一頁回到清單，點別的群組進得去', async () => {
+  const page = browser('/')
+  const w = changing()
+  const m = boot(page, w.hostCall)
+  await m.done
+  assert.deepEqual(m.app.state.left.map(r => r.id), ['r9'])
+  assert.equal(await m.app.go({ kind: 'room', id: 'r9' }), 'unusable')
+  assert.deepEqual([m.app.state.text, page.paths()], [LIFF_TEXT.unusable, ['/', '/c/r9']])
+  assert.equal(page.back(), true)
+  await settle()
+  assert.deepEqual([page.location.pathname, m.app.state.page, m.app.state.list], ['/', 'list', 'ready'])
+  assert.equal(await m.app.go({ kind: 'room', id: 'r2' }), 'room')
+  assert.equal(m.app.state.room, 'r2')
+})
+
+test('#7196 人在群組裡被移出：換成無法使用，按上一頁回到清單，點別的群組進得去', async () => {
+  const page = browser('/')
+  const w = changing()
+  const m = boot(page, w.hostCall)
+  await m.done
+  await m.app.go({ kind: 'room', id: 'r1' })
+  w.rooms = [ROOM2]
+  w.left = [{ id: 'r1', name: ROOM.name }]
+  await m.app.poll.wake(true)
+  assert.equal(m.app.state.page, 'unusable')
+  page.back()
+  await settle()
+  assert.deepEqual([page.location.pathname, m.app.state.page, m.app.state.left.map(r => r.id)], ['/', 'list', ['r1']])
+  assert.equal(await m.app.go({ kind: 'room', id: 'r2' }), 'room')
+})
+
+test('#7196 換不到憑證才停在無法使用：按上一頁仍是無法使用，也不再打後台', async () => {
+  const page = browser('/')
+  const w = changing()
+  const m = boot(page, w.hostCall)
+  await m.done
+  await m.app.go({ kind: 'room', id: 'r1' })
+  w.fail = liffUnusableError('unusable')
+  await m.app.poll.wake(true)
+  assert.equal(m.app.state.page, 'unusable')
+  const before = w.calls.length
+  page.back()
+  await settle()
+  assert.deepEqual([page.location.pathname, m.app.state.page, w.calls.length], ['/', 'unusable', before])
+})
+
+test('#7196 停在清單切出去再回來：離開超過 30 秒就重讀清單，看到新的未讀與最後一句；30 秒內回來不重讀；不加定時查詢', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 })
+  const subs = { vis: [], focus: [] }
+  let visible = true
+  const screen = { visible: () => visible, onVisibility: fn => subs.vis.push(fn), onFocus: fn => subs.focus.push(fn) }
+  const w = changing()
+  const Vue = { reactive: x => x, createApp: () => ({ component() {}, mount() {} }) }
+  const m = mountLiff({ Vue, login: { boot: async () => ({ ok: true }) }, hostCall: w.hostCall, page: browser('/'), screen, log: () => {} })
+  await m.done
+  assert.equal(roomsRead(w), 1)
+  const away = async ms => {
+    visible = false
+    subs.vis[0]()
+    t.mock.timers.tick(ms)
+    visible = true
+    subs.vis[0]()
+    await settle()
+  }
+  await away(10_000)
+  assert.equal(roomsRead(w), 1, '30 秒內回來不重讀')
+  w.rooms = [{ ...ROOM, mine: [{ member: '~u:a', unread: 2 }], last_seq: 3, last_body: '明天開會', last_from_name: '阿華' }, ROOM2]
+  await away(60_000)
+  assert.equal(roomsRead(w), 2, '離開一分鐘回來重讀一次')
+  const row = m.app.state.rooms.find(r => r.id === 'r1')
+  assert.deepEqual([row.unread, row.last, m.app.state.list], [2, '阿華：明天開會', 'ready'])
+  t.mock.timers.tick(10 * 60_000)
+  await settle()
+  assert.equal(roomsRead(w), 2, '停在清單不會自己定時重讀')
 })
