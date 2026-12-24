@@ -39,6 +39,7 @@ export async function compatWorlds() {
   const { open, skip } = await dmFixture()
   const world = async ({ on = true, ...opts } = {}) => {
     const { db, rpc } = await open(opts)
+    await db.exec('update relay.asn_presence set updated_at = now(); update relay.roster set seen_at = now(); update relay.nodes set last_seen_at = now()')
     await db.exec(`insert into relay.asn_presence(node, window_name, version, status, kind) values
       ('${PHN}', '${PHONE_WIN}', '0.4.0', 'online', null), ('${WEB}', 'web', '0.4.0', 'online', null)`)
     const turn = v => rpc('asn_relay_dm_rooms_set', { p_user: U1, p_on: v })

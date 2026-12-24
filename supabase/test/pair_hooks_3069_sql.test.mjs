@@ -133,6 +133,16 @@ test('#3069 開關打開：送達狀態新舊兩邊都查得到、同一則不�
   assert.equal(await one(db, 'select count(*)::int from relay.line_push_state'), 0)
 })
 
+test('#3069 開關打開、全部 migration 套完：群組的已讀推播仍不管兩人對話', { skip }, async () => {
+  const { db, rpc } = await open()
+  await rpc('asn_relay_dm_rooms_set', { p_user: U1, p_on: true })
+  await db.exec(`insert into relay.line_identities(line_user_id, user_id, auth_email) values ('U00000000000000000000000000000001', '${U1}', 'a@x.y')`)
+  const { room } = await rpc('asn_relay_pair_open', { p_node: W1, p_label: 'p01', p_signed_user: null, p_peer_person: true, p_peer_partner: null, p_peer_node: null, p_peer_label: null })
+  const s = await rpc('asn_relay_pair_post', { p_node: W1, p_label: 'p01', p_signed_user: null, p_room: room, p_body: '新路徑' })
+  assert.deepEqual(await rpc('asn_relay_line_push_claim', { p_room: room, p_seq: s.seq, p_day_max: 5 }), { targets: [] })
+  assert.equal(await one(db, 'select count(*)::int from relay.line_push_state'), 0)
+})
+
 test('#3069 回復檔：退回後每一支的內容和套用前相同，而且還能再套一次', { skip }, async () => {
   const snapshot = fs.readFileSync(SNAPSHOT_SQL, 'utf8')
   const { db } = await open({ upto: HOOKS })

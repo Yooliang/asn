@@ -539,7 +539,7 @@ for (const [why, from, to, reds] of [
   ['封存的對話不再給信', 'a.archived_at is null and ', '', ['封存的對話收信']],
   ['封存的對話不能確認', ' and q.archived_at is null', '', ['封存的對話確認與記錄']],
   ['封存的對話不列記錄', "r.kind = 'pair' and r.archived_at is null\n", "r.kind = 'pair'\n", ['封存的對話確認與記錄']],
-  ['自己還有未讀時寄信不能順便標已讀', 'and m.seq > me.read_seq and m.seq < v_seq', 'and false', ['自己還有未讀時寄信']],
+  ['自己還有未讀時寄信不能順便標已讀', 'and m.seq > greatest(me.read_seq, me.visible_from_seq) and m.seq < v_seq', 'and false', ['自己還有未讀時寄信']],
 ]) {
   test(`#3069 還原驗證：拿掉「${why}」→ 上面對應的要紅`, { skip }, async () => {
     const mutate = { [BASE]: s => {
