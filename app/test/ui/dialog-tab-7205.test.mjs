@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import { mountComponent } from '../helpers/render.mjs'
-import { AsnDialog } from '../../ui/lib/core/dialog.mjs'
+import { AsnDialog, focusHold } from '../../ui/lib/core/dialog.mjs'
 
 const mount = (inner, extra = '') => mountComponent({
   components: { AsnDialog },
@@ -71,4 +72,59 @@ test('#7205 底部抽屜沒有 ✕，一樣在抽屜裡轉；裡面什麼都不�
       assert.equal(m.document.activeElement.getAttribute('class'), want)
     } finally { m.unmount() }
   }
+})
+
+test('#7205 蓋滿畫面的浮層：打開時焦點進去、Tab 在裡面轉，關掉回原本的地方；重畫不會再搶一次', async () => {
+  let st
+  const m = mountComponent({
+    components: { AsnDialog },
+    setup() { st = globalThis.Vue.reactive({ on: false, n: 0, dlg: false }); return { st, hold: focusHold() } },
+    template: '<div><button class="photo">照片</button><div v-if="st.on" class="view" :ref="hold" tabindex="-1" :data-n="st.n"><button class="save">另存</button><button class="shut">關閉</button></div><asn-dialog v-if="st.dlg" title="確認"><button class="yes">好</button></asn-dialog></div>',
+  })
+  const at = () => m.document.activeElement.getAttribute('class')
+  const tab = async (over = {}) => { await m.trigger(m.document.activeElement, 'keydown', { key: 'Tab', bubbles: true, cancelable: true, ...over }); return at() }
+  try {
+    m.find('.photo').focus()
+    st.on = true
+    await m.nextTick()
+    assert.equal(at(), 'view')
+    assert.equal(await tab({ shiftKey: true }), 'shut')
+    assert.equal(await tab(), 'save')
+    st.n = 1
+    await m.nextTick()
+    assert.equal(at(), 'save')
+    st.dlg = true
+    await m.nextTick()
+    m.document.body.querySelector('.yes').focus()
+    assert.equal(await tab(), 'dlg-x', '上面還有對話框時由對話框管')
+    m.document.activeElement.blur()
+    assert.equal(await tab(), 'dlg-x')
+    st.dlg = false
+    await m.nextTick()
+    assert.equal(at(), 'save')
+    st.on = false
+    await m.nextTick()
+    assert.equal(at(), 'photo')
+    m.find('.photo').blur()
+    let kept = null
+    m.window.addEventListener('keydown', e => { kept = e.defaultPrevented }, { once: true })
+    await tab()
+    assert.equal(kept, false, '關掉後不再攔 Tab')
+    m.find('.photo').focus()
+    st.on = true
+    await m.nextTick()
+    m.find('.photo').focus()
+    m.find('.photo').blur()
+    st.on = false
+    await m.nextTick()
+    assert.equal(m.document.activeElement.tagName, 'BODY', '焦點已經不在浮層裡就不搬')
+  } finally { m.unmount() }
+})
+
+test('#7205 看大圖與標註圖片都接上', () => {
+  const read = f => fs.readFileSync(new URL(`../../ui/lib/${f}`, import.meta.url), 'utf8')
+  assert.match(read('chat/chatpane/template.mjs'), /<div class="photo-viewer" :ref="holdViewer" tabindex="-1"/)
+  assert.match(read('chat/chatpane/pane-photo.mjs'), /const holdViewer = focusHold\(\)/)
+  assert.match(read('photo/annotator.mjs'), /<div class="annot" :ref="hold" tabindex="-1"/)
+  assert.match(read('photo/annotator.mjs'), /return \{ hold: focusHold\(\),/)
 })
