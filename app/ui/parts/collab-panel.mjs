@@ -1,15 +1,21 @@
 import { UI_KIT } from '../lib/core/ui-kit.mjs'
-import { COLLAB_TEXT, createCollab, newCollabState } from '../lib/rooms/collab.mjs'
+import { startCloudPoll } from '../lib/account/cloud-invite.mjs'
+import { COLLAB_POLL_MS, COLLAB_TEXT, createCollab, newCollabState } from '../lib/rooms/collab.mjs'
 
 export const AsnCollabPanel = {
   name: 'AsnCollabPanel',
   components: { ...UI_KIT },
-  props: { api: { type: Object, default: null } },
+  props: { api: { type: Object, default: null }, screen: { type: Object, default: null } },
   setup(props) {
-    const { reactive, onMounted, computed } = globalThis.Vue
+    const { reactive, onMounted, onBeforeUnmount, computed } = globalThis.Vue
     const state = reactive(newCollabState())
     const flow = createCollab({ state, ...(props.api ? { api: props.api } : {}) })
-    onMounted(() => { void flow.load() })
+    let stopPoll = null
+    onMounted(() => {
+      void flow.load()
+      stopPoll = startCloudPoll({ load: () => flow.load({ quiet: true }), screen: props.screen, ms: COLLAB_POLL_MS })
+    })
+    onBeforeUnmount(() => stopPoll?.())
     const searching = computed(() => Boolean(state.q.trim()))
     const list = computed(() => (searching.value ? state.found ?? [] : state.rows))
     const kinds = [{ value: 'ask', label: COLLAB_TEXT.ask }, { value: 'exec', label: COLLAB_TEXT.exec }]
@@ -17,7 +23,7 @@ export const AsnCollabPanel = {
   },
   template: `<div class="launch-set collab-set m-form">
     <asn-status v-if="!state.loaded" kind="busy"></asn-status>
-    <asn-status v-else-if="state.error" kind="fail" :text="state.error"></asn-status>
+    <asn-status v-else-if="state.error" kind="unreadable" :text="state.error" retry @retry="flow.load()"></asn-status>
     <template v-else>
       <section class="set-card collab-defaults" :aria-label="T.defaultsTitle">
         <header class="vendor-h"><b>{{ T.defaultsTitle }}</b></header>
