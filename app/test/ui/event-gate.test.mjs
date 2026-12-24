@@ -332,7 +332,7 @@ test('G4 視窗之間送出的事件名（emit／broadcast／sendTo）都是表�
 
 // ---------- G5 表裡的事件前端有人接 ----------
 const NO_SUBSCRIBER_ALLOW = {
-  'asn:skin': 'skin-boot.js 是 classic script，用 Tauri 事件直接聽，不經 hub',
+  'asn:skin': 'skin-boot.js 是 classic script，用 Tauri 事件直接聽，不經 hub', 'asn:lang': 'lang-boot.js 是 classic script，用 Tauri 事件直接聽，不經 hub',
 }
 test('G5 事件表裡登記的事件，前端真的有人接（listeners:0 與白名單除外）', () => {
   const got = new Set()

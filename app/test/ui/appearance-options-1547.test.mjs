@@ -11,9 +11,10 @@ import { mountComponent } from '../helpers/render.mjs'; import { jsSource } from
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
-const MARK = { skin: '外觀', frame: '視窗外框', uiScale: '介面大小', mode: '視窗模式', dpMode: '頭像模式', toolbar: '工具列位置', bubble: '文字底色', tabDim: '分頁依', groupDim: '分組依', sortBy: '排序依' }
+const MARK = { skin: '外觀', lang: '顯示語言', frame: '視窗外框', uiScale: '介面大小', mode: '視窗模式', dpMode: '頭像模式', toolbar: '工具列位置', bubble: '文字底色', tabDim: '分頁依', groupDim: '分組依', sortBy: '排序依' }
 const TABLE = {
   skin: { aero: true, modern: true, line: true },
+  lang: { aero: true, modern: true, line: true },
   frame: { aero: true, modern: true, line: true },
   uiScale: { aero: true, modern: true, line: true },
   mode: { aero: true, modern: true, line: true },
@@ -30,7 +31,7 @@ const shownOn = (m, key) => {
   return m.find(sel) !== null
 }
 
-test('#1547 外觀分類顯示的選項：10 個選項 × 3 種外觀逐一對照定案表', () => {
+test('#1547 外觀分類顯示的選項：11 個選項 × 3 種外觀逐一對照定案表', () => {
   for (const skin of ['aero', 'modern', 'line']) {
     const m = mountComponent(SettingsPanel, { st: baseState(skin), catKey: 'look' })
     try {
@@ -43,11 +44,11 @@ test('#1547 外觀分類顯示的選項：10 個選項 × 3 種外觀逐一對�
   }
 })
 
-test('#3308 外觀分類裡選項的順序：外觀、分頁依、分組依、排序依、視窗外框、介面大小、視窗模式、頭像模式、工具列位置、文字底色', () => {
+test('#3308 外觀分類裡選項的順序：外觀、顯示語言、分頁依、分組依、排序依、視窗外框、介面大小、視窗模式、頭像模式、工具列位置、文字底色', () => {
   const m = mountComponent(SettingsPanel, { st: baseState('aero'), catKey: 'look' })
   try {
     const labels = m.findAll('.asn-segmented, input[type="checkbox"], .skin-pick').map(el => (el.getAttribute('aria-label') ?? ''))
-    assert.deepEqual(labels, [MARK.skin, MARK.tabDim, MARK.groupDim, MARK.sortBy, MARK.frame, MARK.uiScale, MARK.mode, MARK.dpMode, MARK.toolbar, MARK.bubble])
+    assert.deepEqual(labels, [MARK.skin, MARK.lang, MARK.tabDim, MARK.groupDim, MARK.sortBy, MARK.frame, MARK.uiScale, MARK.mode, MARK.dpMode, MARK.toolbar, MARK.bubble])
   } finally { m.unmount() }
 })
 

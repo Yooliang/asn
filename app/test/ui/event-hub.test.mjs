@@ -133,7 +133,7 @@ test('事件表：三種來源加起來就是整張表（至少 Rust 25 種、JS
     assert.equal(typeof v.shape, 'string', k)
   }
   const outside = Object.keys(RUST_EVENTS).filter(k => RUST_EVENTS[k].exception)
-  assert.deepEqual(outside, ['asn:skin'], '不經事件中心的例外只有 asn:skin')
+  assert.deepEqual(outside, ['asn:skin', 'asn:lang'], '不經事件中心的例外只有 asn:skin、asn:lang')
   assert.deepEqual([...HUB_MIGRATED].sort(), [...rust, ...js].filter(k => !outside.includes(k)).sort(), 'Rust 與 JS 事件除了例外，都要登記在 HUB_MIGRATED，也不准多')
 })
 

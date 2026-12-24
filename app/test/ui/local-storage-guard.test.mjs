@@ -16,7 +16,7 @@ const src = f => fs.readFileSync(f, 'utf8')
 
 // 允許清單的唯一來源是 ui/lib/settings/local-prefs.mjs 的 LOCAL_KEYS（#1853 第 2 張：原本這裡與 prefs-keys.test.mjs 各抄一份，合成同一份）。
 // 新增鍵時「會被審到」改由 settings-list.test.mjs 負責：LOCAL_KEYS 多一個鍵，docs/設定值清單.md 沒登記 file.local.<鍵> 就紅。
-const EXCEPTIONS = ['lib/settings/local-prefs.mjs', 'themes/skin-boot.js']
+const EXCEPTIONS = ['lib/settings/local-prefs.mjs', 'themes/skin-boot.js', 'themes/lang-boot.js']
 
 test('local-prefs 的鍵清單：沒有重複、都是 asn 開頭的字串', () => {
   assert.equal(new Set(LOCAL_KEYS).size, LOCAL_KEYS.length)

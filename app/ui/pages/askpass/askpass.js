@@ -5,9 +5,10 @@ import { blockContextMenu } from '../../lib/core/nomenu.mjs'
 import { askpassApi } from '../../lib/core/tauri.mjs'
 import { viewModel, countdownText, parseId } from '../../lib/notice/askpass-dialog.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
+import { followLang } from '../../lib/i18n/lang-choice.mjs'
 import { UI_KIT } from '../../lib/core/ui-kit.mjs'
-// 這個視窗的 [ASN] 記錄也寫進 ui.log（#2106 ⑥），行裡帶視窗名
 installUiLog({ source: 'askpass' })
+followLang()
 
 const { createApp, ref, computed, onMounted, onBeforeUnmount, nextTick } = Vue
 const id = parseId(location.search)

@@ -10,8 +10,9 @@ import { transportsFor } from '../../shells/transports.mjs'
 import { onboardErrorText } from '../../lib/notice/plain-errors.mjs'
 import { setDeviceNameOnboard } from '../../lib/device/device-rename.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
-// 這個視窗的 [ASN] 記錄也寫進 ui.log（#2106 ⑥），行裡帶視窗名
+import { followLang } from '../../lib/i18n/lang-choice.mjs'
 installUiLog({ source: 'onboard' })
+followLang()
 
 const { createApp, ref } = Vue
 const { piLocal: piLocalApi } = transportsFor(caps).desktopOnly ?? {}

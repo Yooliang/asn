@@ -14,6 +14,7 @@ import { CALL_BEAT_MS } from '../../lib/call/call-beats.mjs'
 import { usageAccountFromShare } from '../../lib/usage/usage-account.mjs'
 import { RESIZE_DIRS, createWindowHub, ctl, emit, initFrame, invoke, permAskApi, photoApi, resizeFrom, shotApi, termViewApi, usageApi, windowApi } from '../../lib/core/tauri.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
+import { followLang } from '../../lib/i18n/lang-choice.mjs'
 import { createDeskAsk } from '../../lib/notice/desk-ask.mjs'
 import { roomCardBridge } from '../../lib/rooms/card-submit.mjs'
 import { installBanner, installNoticeD } from '../../lib/notice/notify-sinks.mjs'
@@ -24,6 +25,7 @@ import { pageNetwork, pageScreen, windowScreen } from '../../shells/page-screen.
 import { caps } from '../../shells/current-shell.mjs'
 import { transportsFor } from '../../shells/transports.mjs'
 installUiLog({ source: 'chat' })
+followLang()
 
 const { createApp, ref, computed, onMounted, reactive, watch } = Vue
 const { deskAsk: deskAskApi, chatBar: chatBarApi } = transportsFor(caps).desktopOnly ?? {}

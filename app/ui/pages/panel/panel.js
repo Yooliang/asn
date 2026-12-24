@@ -22,6 +22,7 @@ import { withCloudKeys } from '../../lib/settings/wide-device.mjs'
 import { AsnCloudClaim } from '../../parts/cloud-claim.mjs'
 import { createCloudClaim } from '../../lib/account/cloud-claim.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
+import { followLang } from '../../lib/i18n/lang-choice.mjs'
 import { winSize } from '../../lib/core/win-size.mjs'
 import { pageScreen } from '../../shells/page-screen.mjs'
 import { FpQrCanvas, QR_TEXT, normalizeQr } from '../../lib/device/fp-qr.mjs'
@@ -32,6 +33,7 @@ export const caps = capsDesktop
 import { ATTRS_DESKTOP, applyPlatformAttrs } from '../../shells/platform-attrs.mjs'
 applyPlatformAttrs(document.documentElement, ATTRS_DESKTOP)
 installUiLog({ source: 'panel' })
+followLang()
 
 const { createApp, ref, reactive, computed, onMounted } = Vue
 await initFrame()

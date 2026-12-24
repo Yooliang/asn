@@ -1,0 +1,28 @@
+{
+  "_說明": "#6524：介面語言「跟隨系統」的唯一規則。choice 是使用者在設定選的值（見 choices：system＝跟隨系統、zh-Hant＝繁體中文、en＝English），system 是系統語言字串（畫面上是 navigator.language；沒寫這個欄位＝拿不到系統語言，null 也一樣），expect 是實際語言（見 langs）。規則：選了 zh-Hant 或 en 就照選的，不看系統語言；其餘（system、沒選、不認得的值）看系統語言，zh 開頭（不分大小寫，含簡體）是 zh-Hant，其他語言、空字串、沒有值都是 en。還沒選過語言的舊安裝要不要補成繁體中文不在這份規則裡，由呼叫端先決定 choice。畫面（app/ui/lib/i18n/resolve-lang.mjs）讀這一份；別處要做同樣的判斷也讀這一份，每一筆答案要一致。",
+  "choices": ["system", "zh-Hant", "en"],
+  "langs": ["zh-Hant", "en"],
+  "cases": [
+    { "name": "跟隨系統：台灣繁體中文", "choice": "system", "system": "zh-TW", "expect": "zh-Hant" },
+    { "name": "跟隨系統：簡體中文也用繁體中文", "choice": "system", "system": "zh-CN", "expect": "zh-Hant" },
+    { "name": "跟隨系統：只有 zh", "choice": "system", "system": "zh", "expect": "zh-Hant" },
+    { "name": "跟隨系統：香港中文", "choice": "system", "system": "zh-HK", "expect": "zh-Hant" },
+    { "name": "跟隨系統：帶文字代碼的簡體中文", "choice": "system", "system": "zh-Hans-CN", "expect": "zh-Hant" },
+    { "name": "跟隨系統：大寫", "choice": "system", "system": "ZH-TW", "expect": "zh-Hant" },
+    { "name": "跟隨系統：底線寫法", "choice": "system", "system": "zh_TW.UTF-8", "expect": "zh-Hant" },
+    { "name": "跟隨系統：美式英文", "choice": "system", "system": "en-US", "expect": "en" },
+    { "name": "跟隨系統：日文用英文", "choice": "system", "system": "ja-JP", "expect": "en" },
+    { "name": "跟隨系統：zh 不在開頭不算中文", "choice": "system", "system": "en-ZH", "expect": "en" },
+    { "name": "跟隨系統：空字串", "choice": "system", "system": "", "expect": "en" },
+    { "name": "跟隨系統：系統語言是 null", "choice": "system", "system": null, "expect": "en" },
+    { "name": "跟隨系統：沒有系統語言", "choice": "system", "expect": "en" },
+    { "name": "選繁體中文：系統是英文也用繁體中文", "choice": "zh-Hant", "system": "en-US", "expect": "zh-Hant" },
+    { "name": "選繁體中文：沒有系統語言", "choice": "zh-Hant", "expect": "zh-Hant" },
+    { "name": "選 English：系統是中文也用英文", "choice": "en", "system": "zh-TW", "expect": "en" },
+    { "name": "選 English：沒有系統語言", "choice": "en", "expect": "en" },
+    { "name": "沒有選過：看系統語言，中文", "system": "zh-TW", "expect": "zh-Hant" },
+    { "name": "沒有選過：看系統語言，日文", "system": "ja-JP", "expect": "en" },
+    { "name": "不認得的選項：看系統語言，中文", "choice": "fr", "system": "zh-TW", "expect": "zh-Hant" },
+    { "name": "不認得的選項：看系統語言，英文", "choice": "fr", "system": "en-US", "expect": "en" }
+  ]
+}

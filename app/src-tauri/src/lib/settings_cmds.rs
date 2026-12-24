@@ -102,17 +102,28 @@ pub(super) fn store_load(app: State<'_, App>, name: String) -> Result<Option<Str
 #[cfg(feature = "gui")]
 #[tauri::command(async)]
 pub(super) fn store_save(app: State<'_, App>, name: String, text: String) -> Result<(), String> {
-    settings::save_text(&app.data_dir, settings::RawName::parse(&name).map_err(|e| e.0)?, &text)
+    let doc = settings::RawName::parse(&name).map_err(|e| e.0)?;
+    settings::save_text(&app.data_dir, doc, &text)?;
+    follow_ui_lang(&app, doc);
+    Ok(())
 }
 
-/// 欄位級合併：對頂層欄位逐一覆蓋，`null` 刪該欄，其餘保留（前端出口在 #2162 ⑦）
 #[cfg(feature = "gui")]
 #[tauri::command(async)]
 pub(super) fn settings_patch(app: State<'_, App>, name: String, patch: serde_json::Map<String, serde_json::Value>) -> Result<(), String> {
-    settings::patch_json(&app.data_dir, settings::RawName::parse(&name).map_err(|e| e.0)?, patch)
+    let doc = settings::RawName::parse(&name).map_err(|e| e.0)?;
+    settings::patch_json(&app.data_dir, doc, patch)?;
+    follow_ui_lang(&app, doc);
+    Ok(())
 }
 
-/// 語音設定（念出訊息的聲音與自動念、語音輸入的語言與模型）；存在資料夾的 voice.json
+#[cfg(feature = "gui")]
+fn follow_ui_lang(app: &App, doc: settings::RawName) {
+    if doc == settings::RawName::Me {
+        settings::ui_lang::sync(&app.data_dir, || elog!("顯示語言換成 {}", settings::ui_lang::current()));
+    }
+}
+
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]

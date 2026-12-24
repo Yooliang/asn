@@ -9,6 +9,7 @@ import { DEFAULT_PREFS, normalizePrefs } from '../../ui/lib/mobile/mobile.mjs'
 import { AGENT_INSTALL_UI } from '../../ui/lib/core/flags.mjs'
 import { DEFAULT_DIMS, DEFAULT_SORT_BY, DIMS, SORT_BYS } from '../../ui/lib/roster/dims.mjs'
 import { DEFAULT_SKIN, SKIN_LABEL } from '../../ui/lib/settings/skin.mjs'
+import { langOptions, normalizeLangChoice } from '../../ui/lib/i18n/lang-choice.mjs'
 import { FRAME_LABEL, CLOSE_LABEL, NOTIFY_ITEMS, normalizeFrame, normalizeClose, notifyFromSaved } from '../../ui/lib/settings/prefs.mjs'
 import { MODE_LABEL, DP_LABEL, BUBBLE_LABEL, TOOLBAR_LABEL, DEFAULT_LOOK, LIST_PANE_W, normalizeMode } from '../../ui/lib/roster/merge.mjs'
 import { DEFAULT_CFG, STT_LANG_LABEL, STT_MODEL_LABEL } from '../../ui/lib/voice/voice-prefs.mjs'
@@ -59,6 +60,7 @@ const defaults = () => {
     { token: 'file.me.groupOrder', includes: ['空清單'] },
     { token: 'sortBy', startsWith: SORT_BYS.find(s => s.key === DEFAULT_SORT_BY).label },
     { token: 'skin', includes: [SKIN_LABEL[DEFAULT_SKIN]] },
+    { token: 'lang', includes: [langOptions().find(o => o.value === normalizeLangChoice(undefined)).label] },
     { token: 'avatar-style',startsWith: avatarStyleOf(undefined).name },
     { token: 'frame', includes: [FRAME_LABEL[normalizeFrame(undefined)]] },
     { token: 'uiScale', includes: [UI_SCALE_LABEL[normalizeUiScale(undefined)]] },
