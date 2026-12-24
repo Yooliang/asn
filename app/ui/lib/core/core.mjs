@@ -27,7 +27,7 @@ import { clipRecordLine, recordRow, recordSink } from '../notice/notify-sinks.mj
 import { takeChatNote } from '../chat/chat-note.mjs'
 import { noticeOf, expiresAt, fileMimeOf, friendlyPhotoError, normalizePhotos, stripPhotoLines } from '../photo/photo.mjs'
 import { applyStatusRow, chunkIds, collectPollIds } from '../chat/sent-status.mjs'
-import { OLDER_PAGE, hiddenStep, historySince, historyUnsupported, judgeOlder, mergeHistory, mergeMine, olderBeforeIso, olderCursor } from '../chat/history.mjs'
+import { OLDER_PAGE, hiddenStep, historySince, historyUnsupported, judgeOlder, lastTalkAt, mergeHistory, mergeMine, olderBeforeIso, olderCursor } from '../chat/history.mjs'
 import { READ_DEBOUNCE_MS, batchOf, cleanMarks, lastIncomingAt, readKey, readSyncSignedOut, readSyncUnsupported, unreadAfter } from '../chat/read-sync.mjs'
 
 export const MAX_BODY = 20000
@@ -155,12 +155,11 @@ export class AsnCore {
     const { friends: currentFriends, logs: savedLogs, moved, dropped, droppedLogs } = readSavedArchive(saved)
     if (moved > 0) this.log(`save: 把 ${moved} 筆舊格式的好友存檔搬成新格式（鍵改成節點/代號，往來記錄一併改鍵）`)
     if (dropped > 0 || droppedLogs > 0) this.log(`save: 丟掉 ${dropped} 筆沒有夥伴代號（或已併進別處）的舊格式好友存檔、${droppedLogs} 份對不到好友的往來記錄`)
-    // 存檔帶 localArchived 的是舊版「後台沒有這位、只在本機標已封存」的列（#2852 拿掉了那個做法）：不載進名單，往來記錄照載
-    for (const f of currentFriends) if (f.localArchived !== true) this.friends.set(f.id, this.#decorate({ ...restoredFriendOf(f), psm: cleanPsm(f.psm, f.node), status: 'offline', unread: 0, waiting: false, replyTo: null }))
+    for (const f of currentFriends) if (f.localArchived !== true) this.friends.set(f.id, this.#decorate({ historyTo: lastTalkAt(savedLogs.get(f.id)), ...restoredFriendOf(f), psm: cleanPsm(f.psm, f.node), status: 'offline', unread: 0, waiting: false, replyTo: null }))
     for (const [id, l] of savedLogs) this.logs.set(id, l)
-    if (moved > 0) this.#scheduleSave()   // 搬過就把新格式寫回存檔，下次啟動不用再搬
-    { const nf = this.friends.get(NOTICE_ID); if (nf) nf.status = 'none' }   // 通知對話沒有上線狀態（舊列的合併等名單載入、知道哪些節點是同帳號之後才做）
-    this.readDirty = cleanMarks(saved?.readDirty)   // 上次離線時沒送出的已讀位置，連線後補送
+    if (moved > 0) this.#scheduleSave()
+    { const nf = this.friends.get(NOTICE_ID); if (nf) nf.status = 'none' }
+    this.readDirty = cleanMarks(saved?.readDirty)
     this.emit('state')
     await this.refreshRoster()
     await this.pull('startup')
@@ -579,7 +578,7 @@ export class AsnCore {
     this.historyBusy.add(id)
     this.historyAt.set(id, this.now())
     try {
-      const { rows, to } = await historySince((...page) => this.transport.history(f.node, f.agent || '', f.partnerId || null, ...page), f.historyTo ?? this.logOf(id).at(-1)?.t, e => this.log(`history catch up ${id} failed: ${e.message}`))
+      const { rows, to } = await historySince((...page) => this.transport.history(f.node, f.agent || '', f.partnerId || null, ...page), f.historyTo, e => this.log(`history catch up ${id} failed: ${e.message}`))
       if (to !== null && to !== f.historyTo) { f.historyTo = to; this.#scheduleSave() }
       const { log, added } = mergeHistory(this.logOf(id), rows, f.nick, { selfNode: this.selfNode, deviceOf: node => this.#deviceName(node) })
       if (!added) return 0

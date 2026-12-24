@@ -82,12 +82,14 @@ export function mergeMine(log, entry) {
 }
 
 const CATCH_UP_ROWS = 200
-const CATCH_UP_PAGES = 5
+const CATCH_UP_PAGES = 10
 
 function rowSpan(rows) {
   const times = (Array.isArray(rows) ? rows : []).map(cleanRow).filter(Boolean).map(r => r.t)
   return times.length ? { oldest: Math.min(...times), newest: Math.max(...times) } : { oldest: null, newest: null }
 }
+
+export const lastTalkAt = log => (log ?? []).filter(m => m?.k === 'me' || m?.k === 'them').at(-1)?.t
 
 export async function historySince(ask, seen, onFail) {
   let rows = (await ask())?.messages ?? []
@@ -100,7 +102,8 @@ export async function historySince(ask, seen, onFail) {
       onFail(e)
       return { rows, to: null }
     }
-    if (!(rowSpan(more).oldest < oldest)) break
+    const got = rowSpan(more).oldest
+    if (got === null || got >= oldest) break
     rows = [...more, ...rows]
   }
   return { rows, to }
