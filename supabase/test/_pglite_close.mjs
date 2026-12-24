@@ -18,6 +18,17 @@ import path from 'node:path'
 const perTest = []
 const shared = []
 
+const KEEP_BUILT = 4
+const builtAfter = new Map()
+
+async function dumpAfter(steps) {
+  const db = new fastClass()
+  try {
+    for (const sql of steps) await db.exec(sql)
+    return await db.dumpDataDir('none')
+  } finally { await db.close() }
+}
+
 export function track(db) {
   perTest.push(db)
   return db
@@ -36,17 +47,6 @@ const closeEach = list => Promise.allSettled(list.splice(0).map(db => db.close()
 export function closeAtEnd() {
   afterEach(() => closeEach(perTest))
   after(async () => { await closeEach(perTest); await closeEach(shared) })
-}
-
-const KEEP_BUILT = 4
-const builtAfter = new Map()
-
-async function dumpAfter(steps) {
-  const db = new fastClass()
-  try {
-    for (const sql of steps) await db.exec(sql)
-    return await db.dumpDataDir('none')
-  } finally { await db.close() }
 }
 
 let fastClass = null
