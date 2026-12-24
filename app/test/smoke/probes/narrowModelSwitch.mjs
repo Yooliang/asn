@@ -25,7 +25,7 @@ const source = where => `(async () => {
   row().click();
   const choices = () => all('${CHOICES[where]}');
   if (!await until(() => choices().length === 4 && choices().some(b => !b.disabled))) return { ok: false, why: '應該列四個型號，實際：' + choices().map(b => b.textContent.trim()).join('、') };
-  if (all('[aria-label="模型"]').length) return { ok: false, why: 'Claude 視窗不該出現手打型號的欄位' };
+  if (all('input[aria-label="模型"]').length) return { ok: false, why: 'Claude 視窗不該出現手打型號的欄位' };
   choices().find(b => !b.disabled && b.textContent.includes('Sonnet')).click();
   ${AFTER_PICK[where]}
   ${OK_CATCH_END_JS}`
