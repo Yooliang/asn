@@ -22,5 +22,8 @@ test('#4568：外觀頁「？」讓開標籤的距離照標籤字級算，不跟
   const help = css.find(line => line.startsWith('.asn-look-opt .asn-help{')) ?? ''
   const labelFont = /font-size:(var\(--[\w-]+\))/.exec(row)?.[1]
   assert.ok(labelFont, '讀不到外觀頁那一列的字級')
-  assert.ok(help.includes(`calc(var(--look-chars,4)*${labelFont} + var(--sp-1))`), help)
+  const cols = css.find(line => line.startsWith('.asn-look-opt{')) ?? ''
+  assert.ok(cols.includes('grid-template-columns:max-content minmax(calc('), '標籤那一欄跟著標籤的字寬走')
+  assert.ok(cols.includes(`var(--look-chars,4)*${labelFont}`), cols)
+  assert.ok(help.includes('grid-column:2;') && !/\dem\b|font-size/.test(help), help)
 })
