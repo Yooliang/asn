@@ -408,6 +408,25 @@ test('#3069 搬完接著用新動作：開到同一個對話、在搬來的書�
   assert.deepEqual(await bodies(db, ME, AI1), ['舊一', '舊2', '舊3', '舊4', '回舊一'])
 })
 
+test('#3069 新路徑已經寄出、關掉後又從舊路徑重試的同一封：認得是同一則，不多搬一則，也不多寫回一次', { skip }, async () => {
+  const t = await open()
+  const { db } = t
+  const key = randomUUID()
+  await t.say('先有一封', { at: ago(60) })
+  await t.migrate()
+  await t.on(true)
+  const sent = await native(t, ME, AI1, ME, '重試的那封', { node: PHN, client: key })
+  await t.on(false)
+  const retry = await t.say('重試的那封', { client: key })
+  assert.notEqual(retry, sent.id, '前提：舊路徑不知道新路徑寄過')
+  const steps = await t.migrate()
+  assert.deepEqual([sum(steps, 'known'), sum(steps, 'copied')], [1, 0])
+  assert.deepEqual(await bodies(db, ME, AI1), ['先有一封', '重試的那封'])
+  assert.equal(await one(db, 'select seq::int from relay.dm_legacy_ids where legacy_id = $1', [retry]), sent.seq)
+  assert.equal(sum(await t.back(), 'returned'), 0)
+  assert.equal(await one(db, `select count(*)::int from relay.messages where body = '重試的那封'`), 1)
+})
+
 test('#3069 關回去時寄件的夥伴已經被刪掉：信照樣寫回，名字用他以前的信上那個', { skip }, async () => {
   const t = await open()
   const { db } = t
