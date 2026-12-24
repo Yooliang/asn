@@ -68,8 +68,8 @@ test('詳情：完成時附中文詳情列', async () => {
 })
 
 test('設定載入：沒登入、查不到的都當沒查到（反灰說明），不丟錯', async () => {
-  assert.deepEqual(await loadOpsContext({ authStatus: async () => ({ signed_in: true }), launchers: async () => ({ machines: [{ node: 'H', launcher: LAUNCHER, online: true }] }) }), { machines: { H: { node: 'H', launcher: LAUNCHER, online: true } }, loaded: true, signedIn: true, checking: false, authError: '', loadError: '' })
-  assert.deepEqual(await loadOpsContext({ authStatus: async () => { throw new Error('x') }, launchers: async () => { throw new Error('y') } }), { machines: {}, loaded: false, signedIn: null, checking: false, authError: 'x', loadError: '暫時連不上，請稍後再試' }, '查不到的原文只進 console，畫面說使用者能做什麼（#380）')
+  assert.deepEqual(await loadOpsContext({ authStatus: async () => ({ signed_in: true }), launchers: async () => ({ machines: [{ node: 'H', launcher: LAUNCHER, online: true }] }) }), { machines: { H: { node: 'H', launcher: LAUNCHER, online: true } }, loaded: true, signedIn: true, checking: false, authError: '', loadError: '', webShell: false })
+  assert.deepEqual(await loadOpsContext({ authStatus: async () => { throw new Error('x') }, launchers: async () => { throw new Error('y') } }), { machines: {}, loaded: false, signedIn: null, checking: false, authError: 'x', loadError: '暫時連不上，請稍後再試', webShell: false }, '查不到的原文只進 console，畫面說使用者能做什麼（#380）')
 })
 
 test('對話框文字：換班接手說明流程、全部純中文、不出現節點代號與夥伴 ID', () => {
