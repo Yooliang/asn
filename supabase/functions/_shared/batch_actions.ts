@@ -65,4 +65,5 @@ export const BATCH_SITES: readonly BatchSite[] = [
   { file: "_shared/rooms.ts", expr: "!Array.isArray(v)", times: 1, action: null, label: "群組自動收入的開頭字串", rule: "keep_whole", note: "評估後維持（#2506）：目前沒有呼叫端（只有測試）；套用規則時 matchAutoJoins 本來就略過壞的字串" },
   { file: "_shared/site_write.ts", expr: "!Array.isArray(v)", times: 1, action: null, label: "官網內容的文字清單", rule: "single_request", note: "同一筆官網記錄的內容，少一條會公開出缺漏的頁面；回應指出是哪個欄位（#2506）" },
   { file: "_shared/site_write.ts", expr: "!Array.isArray(r)", times: 1, action: null, label: "官網內容的關聯編號", rule: "single_request", note: "同上" },
+  { file: "_shared/explore_count.ts", expr: "!Array.isArray(o.items)", times: 1, action: "explore_count", label: "探索的顯示與點擊次數", rule: "keep_whole", note: "評估後維持（#6904）：次數由自己的畫面照內容檔的編號組出來，格式壞就不是正常畫面送的；這支不用登入就能叫，整包不收才不會被灌次數，少記一次不影響使用者" },
 ];
