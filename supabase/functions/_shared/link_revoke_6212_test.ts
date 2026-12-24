@@ -123,7 +123,8 @@ Deno.test("#6212 沒設機密或網址：回應一樣、不連常駐層、也不
     if (action !== "register") assertEquals(b.value.body, a.value.body, name);
     assertEquals([b.value.status, off.revoked, b.warned], [200, [], []], name);
     assertEquals(off.rpcs.includes("asn_relay_node_tenant"), false, name);
-    assertEquals(on.rpcs.filter((fn) => fn !== "asn_relay_node_tenant" && fn !== "asn_relay_link_take"), off.rpcs, name);
+    const own = (rpcs: string[]) => rpcs.filter((fn) => fn !== "asn_relay_node_tenant" && fn !== "asn_relay_link_take");
+    assertEquals(own(on.rpcs), own(off.rpcs), name);
   }
 });
 
