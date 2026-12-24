@@ -294,7 +294,6 @@ const textsOf = (v: unknown): string[] => (Array.isArray(v) ? v.filter((t): t is
 
 const asRecord = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
 
-/** 網頁節點資料庫回的資料整理成固定形狀；缺欄位或型別不對一律回 null */
 function parseMe(v: unknown): WebMe | null {
   const o = asRecord(v);
   if (!o || typeof o.id !== "string" || typeof o.bell_topic !== "string" || typeof o.role !== "string") return null;
