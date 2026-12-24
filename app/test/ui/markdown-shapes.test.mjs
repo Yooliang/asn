@@ -77,3 +77,13 @@ test('#7448 中文字後面直接接網址，照樣能點；英文字黏著的�
   assert.equal(md('**網址https://a.example/x**'), `<p><strong>網址${link('https://a.example/x')}</strong></p>`)
   assert.ok(!md('xhttps://a.example/x').includes('<a '))
 })
+
+test('#7448 方括號後面接一般說明，兩段字都看得到；>_< 這種臉不是引用', () => {
+  assert.equal(md('[急件](請今天回)'), '<p>[急件](請今天回)</p>')
+  assert.equal(md('[註](見**第三頁**)'), '<p>[註](見<strong>第三頁</strong>)</p>')
+  assert.equal(md('[按我](javascript:alert)'), '<p>按我</p>')
+  assert.equal(md('[台灣](https://a.example/台灣)'), `<p>${link('https://a.example/台灣', '台灣')}</p>`)
+  for (const face of ['>_<', '>.<', '>///<', '> <', '>w<']) assert.equal(md(`${face} 抱歉`), `<p>${face.replace('>', '&gt;').replace('<', '&lt;')} 抱歉</p>`)
+  assert.equal(md('> 引用\n>接著'), '<blockquote><p>引用<br>接著</p></blockquote>')
+  assert.equal(md('> <b>'), '<blockquote><p>&lt;b&gt;</p></blockquote>')
+})

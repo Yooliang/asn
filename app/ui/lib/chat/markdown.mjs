@@ -109,6 +109,7 @@ function inline(s, depth = 0, inCell = false) {
       const m = head && (LINK.exec(head) || TITLE_ONLY_LINK.exec(head))
       if (m) {
         const url = linkOf((m[2] ?? '').replace(/^<|>$/g, ''))
+        if (!url && /[^\x21-\x7e]/.test(m[2] ?? '')) { buf += c; i++; continue }
         if (url && s[i - 1] === '!' && s[i - 2] !== '\\') buf = buf.slice(0, -1)
         flush()
         out += url ? aTag(url, m[1].trim() ? inline(m[1], depth + 1, inCell) : esc(url)) : inline(m[1], depth + 1, inCell)
@@ -174,7 +175,7 @@ const FENCE_MARK = /^ {0,3}(`{3,}|~{3,})/
 const HR = /^ {0,3}([-*_])(?: *\1){2,} *$/
 const HEAD_MARK = /^ {0,3}(#{1,6})[ \t]+/
 const LINE_SEP = /[\p{Zl}\p{Zp}]/u   // Unicode 的行分隔、段分隔字元
-const QUOTE = /^ {0,3}>\s?/
+const QUOTE = /^ {0,3}>(?!\s?[._\-/wo]*<(?![a-z/!]))\s?/i
 const ULI = /^(\s*)[-*+][ \t]+(?![ \t])(.*)$/
 const OLI = /^(\s*)(\d{1,9})[.)][ \t]+(?![ \t])(.*)$/
 const SEP = /^\|?\s*:?-+:?(?:\s*\|\s*:?-+:?)*(?:\s*\|)?$/   // 比對去掉頭尾空白後的行
