@@ -8,6 +8,7 @@ const SETTINGS = new Set(['ASN_LINK', 'ASN_LINK_ENABLED', 'ASN_LINK_UPLINK_ENABL
 const BINDING_CALLS = new Set(['ASN_LINK.get', 'ASN_LINK.idFromName'])
 const STORAGE_READS = new Set(['get', 'delete', 'setAlarm'])
 const STORED = new Set(['LINK_REVOKED_KEY, revoked'])
+const ATTACHED = /^(0|crypto\.randomUUID\(\)|claims\.(exp|iat)|(Number\()?req\.headers\.get\(LINK_H_\w+\)\)?|(now|nowSec\(\)) \+ LINK_CONN_SECONDS|endsAt\((now|nowSec\(\)), (until|claims\.until)\))$/
 const IMPORTS = /^\.\/(link_\w+|signal|presence_token|http_json|attachments|attachment_url|groups|rooms|owner_sign|web_session)\.ts$/
 const ENTRY_IMPORTS = /^(\.\.\/_shared\/\w+\.ts|jsr:@supabase\/supabase-js@2)$/
 const TS_CODE = /^TS(EnumDeclaration|ModuleDeclaration|ImportEqualsDeclaration|ExportAssignment)$/
@@ -121,26 +122,37 @@ function flow({ nodes, parents }, trustImports) {
     return isCall(up) && up.arguments[0] === at && isMember(up.callee) && wordOf(up.callee.object) === 'Object'
   }
 
-  function handedTo(call, at, seen) {
+  function isGiven(raw) {
+    let n = bare(raw)
+    while (isMember(n)) n = bare(n.object)
+    const d = n?.type === 'Identifier' ? find(n) : null
+    if (d?.kind !== 'param' || d.path !== null || uses(d).some((u) => changedAt(climb(u).at, climb(u).up))) return false
+    return callsOf(d.fn)?.every((call) => isGiven(call.arguments[d.index])) ?? false
+  }
+
+  function handedTo(call, at, seen, boxed = false) {
     const callee = bare(call.callee)
     const index = call.arguments.indexOf(at)
-    if (isMember(callee)) return !(ONLY_READS.has(`${wordOf(callee.object)}.${propOf(callee)}`) && !find(callee.object))
+    if (isMember(callee)) return !(ONLY_READS.has(`${wordOf(callee.object)}.${propOf(callee)}`) && !find(callee.object)) && !isGiven(callee.object)
     if (callee.type !== 'Identifier' || call.arguments.slice(0, index).some((a) => a.type === 'SpreadElement')) return true
     const d = find(callee)
     if (d?.kind === 'import') return !trustImports
     const fn = d ? functionOf(callee) : null
     const param = fn?.params[index]
     if (!param) return true
-    if (param.type === 'ObjectPattern') return false
+    if (param.type === 'ObjectPattern') return boxed
     const inside = namesAt(fn).find((p) => p.index === index && p.path === null)
-    return param.type === 'RestElement' || !inside || touched(inside, seen)
+    return param.type === 'RestElement' || !inside || touched(inside, seen) || (boxed && partsTouched(inside))
   }
 
   function handedOver(at, up, seen) {
+    if (up.type === 'TemplateLiteral' && parents.get(up).type === 'TaggedTemplateExpression') return true
     if (LOOKS_ONLY.test(up.type) || (up.type === 'ConditionalExpression' && up.test === at)) return false
     if (/^(LogicalExpression|ConditionalExpression)$/.test(up.type) || WRAPPERS.has(up.type)) return handedOver(up, parents.get(up), seen)
     if (isMember(up)) return up.object === at && changedAt(climb(at).at, climb(at).up)
     if (isCall(up)) return up.callee !== at && handedTo(up, at, seen)
+    const box = up.type === 'ObjectProperty' && up.value === at ? parents.get(up) : null
+    if (box && isCall(parents.get(box)) && parents.get(box).callee !== box) return handedTo(parents.get(box), box, seen, true)
     if (up.type !== 'VariableDeclarator') return up.type !== 'ForInStatement'
     return up.id.type === 'Identifier' ? touched(find(up.id), seen) : up.id.type !== 'ObjectPattern'
   }
@@ -271,7 +283,7 @@ function flow({ nodes, parents }, trustImports) {
       return isMember(n.callee) ? propOf(n.callee) === 'fetch' && isOutside(n.callee.object) : wordOf(n.callee) === 'fetch' && !find(n.callee)
     }
     if (n.type === 'ObjectExpression') {
-      if (n.properties.some((p) => p.type === 'ObjectMethod' || isFunction(bare(p.value) ?? p))) return false
+      if (n.properties.some((p) => p.type === 'ObjectMethod' || keyOf(p) === '__proto__' || isFunction(bare(p.value) ?? p))) return false
       const last = n.properties.findLastIndex((p) => p.type === 'SpreadElement' || p.computed || keyOf(p) === field)
       const p = n.properties[last]
       if (!p) return true
@@ -300,13 +312,18 @@ function flow({ nodes, parents }, trustImports) {
     return false
   }
 
-  return { find, caught, onlyOne, isClean: (n) => cleanValue(n, new Set()) }
+  const constInit = (raw, whole) => {
+    const d = raw?.type === 'Identifier' ? find(raw) : null
+    return d?.kind === 'const' && d.path === null && !(whole && touched(d)) ? bare(d.init) : raw
+  }
+
+  return { constInit, find, caught, onlyOne, isClean: (n) => cleanValue(n, new Set()) }
 }
 
 export function logLeaks(src, { strict = true, known = '' } = {}) {
   const tree = load(src)
   const { nodes, parents, text } = tree
-  const { find, caught, onlyOne, isClean } = flow(tree, !strict)
+  const { constInit, find, caught, onlyOne, isClean } = flow(tree, !strict)
   const isKnown = (n) => known !== '' && text(n) === known && find(n.object) && onlyOne(wordOf(n.object))
   const leaks = []
   const stored = []
@@ -325,6 +342,22 @@ export function logLeaks(src, { strict = true, known = '' } = {}) {
     if (!(isCall(call) && call.callee === n)) leaks.push(`解析函式被拿走：${what}`)
   }
 
+  function attachedUse(n) {
+    const call = parents.get(n)
+    const kept = isCall(call) && call.callee === n && call.arguments.length === 1 ? bare(call.arguments[0]) : null
+    const fine = (p) => {
+      if (p.type === 'SpreadElement') { const from = constInit(bare(p.argument), true); return isCall(from) && isMember(from.callee) && propOf(from.callee) === 'deserializeAttachment' }
+      return p.type === 'ObjectProperty' && !p.computed && ATTACHED.test(text(constInit(bare(p.value), false)))
+    }
+    if (kept?.type !== 'ObjectExpression' || !kept.properties.every(fine)) leaks.push(`儲存：${text(call)}`)
+  }
+
+  function rejectUse(n) {
+    const parent = parents.get(n)
+    const made = parent.type === 'NewExpression' && parent.callee === n && isFunction(parent.arguments[0]) && parent.arguments[0].params.length < 2 && parent.arguments[0].params[0]?.type !== 'RestElement'
+    if (!made && !(isMember(parent) && parent.object === n && propOf(parent) !== null)) leaks.push(`丟例外：${text(parent)}`)
+  }
+
   function storageUse(n) {
     const member = parents.get(n)
     const call = parents.get(member)
@@ -339,6 +372,7 @@ export function logLeaks(src, { strict = true, known = '' } = {}) {
     const parent = parents.get(n)
     if (isReference(n, parent)) {
       if (wordOf(n) === 'console') consoleUse(n)
+      else if (wordOf(n) === 'Promise') rejectUse(n)
       else if (strict && wordOf(n) === 'JSON' && !(isMember(parent) && parent.object === n && ['parse', 'stringify'].includes(propOf(parent)))) leaks.push('解析函式被拿走：JSON')
       else if (ESCAPES.has(wordOf(n)) && !find(n)) leaks.push(`繞過：${wordOf(n)}`)
       else if (wordOf(n) === 'Deno' && !(isMember(parent) && parent.object === n && DENO.has(propOf(parent)))) leaks.push(`繞過：${text(parent)}`)
@@ -349,7 +383,10 @@ export function logLeaks(src, { strict = true, known = '' } = {}) {
     if (n.type === 'ImportDeclaration' && !(strict ? IMPORTS : ENTRY_IMPORTS).test(n.source.value)) leaks.push(`繞過：${n.source.value}`)
     if (n.type === 'Import' || n.type === 'ImportExpression') leaks.push('繞過：動態載入')
     if (n.type === 'ThrowStatement' && (strict || !(isCall(bare(n.argument)) && bare(n.argument).arguments.every((a) => isClean(a))))) leaks.push(strict ? '丟例外會被平台記下來' : `丟例外：${text(n.argument)}`)
+    if (isMember(n) && ['reject', 'withResolvers'].includes(propOf(n))) leaks.push(`丟例外：${text(parent)}`)
+    if (isMember(n) && propOf(n) === 'abort' && !(isCall(parent) && parent.callee === n && parent.arguments.length === 0)) leaks.push(`丟例外：${text(parent)}`)
     if (!strict) continue
+    if (isMember(n) && propOf(n) === 'serializeAttachment') attachedUse(n)
     if (isMember(n) && (propOf(n) === 'json' || (propOf(n) === 'parse' && wordOf(n.object) === 'JSON'))) parserUse(n, text(n))
     if (n.type === 'ObjectPattern' && n.properties.some((p) => keyOf(p) === 'json')) leaks.push(`解析函式被拿走：${text(n)}`)
     if (isMember(n) && propOf(n) === 'storage') storageUse(n)
