@@ -4,6 +4,7 @@ import { assertNoEl, mountComponent } from '../helpers/render.mjs'
 import { EXPLORE_ALL } from '../../ui/lib/explore/explore-view.mjs'
 import { AsnExplorePage } from '../../ui/parts/explore-page.mjs'
 
+const NOW = new Date(2026, 11, 24, 12, 0).getTime()
 const news = (key, o = {}) => ({ key, category: 'ai', title: `標題 ${key}`, summary: '摘要', points: [], source: '甲報', source_date: '2026-12-24', url: `https://news.test.tw/${key}`, image: '', ...o })
 const good = (key, o = {}) => ({ key, category: 'food', title: `商品 ${key}`, shop: '小店', price: 10, currency: 'TWD', affiliate: false, url: `https://shop.test.tw/${key}`, image: '', ...o })
 const FOOD = { key: 'food', label: '食品', sub: '' }, LIFE = { key: 'life', label: '生活', sub: '' }
@@ -13,7 +14,7 @@ function open(data, o = {}) {
   const m = mountComponent({
     components: { AsnExplorePage },
     setup() {
-      box.p = globalThis.Vue.reactive({ st: { data, busy: false, failed: false }, cat: EXPLORE_ALL, wide: true, allGoods: false, srcOf: () => '', ...o })
+      box.p = globalThis.Vue.reactive({ st: { data, busy: false, failed: false }, cat: EXPLORE_ALL, wide: true, allGoods: false, srcOf: () => '', clock: () => box.now ?? NOW, ...o })
       return { p: box.p, goods: on => box.sent.push(on) }
     },
     template: '<asn-explore-page v-bind="p" @goods="goods"></asn-explore-page>',
@@ -86,6 +87,15 @@ test('正在看全部商品時商品全部下架：退回探索；還有商品�
   assert.deepEqual(x.box.sent, [])
   await x.feed(dataOf({ products: [], productCats: [] }))
   assert.deepEqual(x.box.sent, [false])
+  x.m.unmount()
+})
+
+test('隔天換到新內容時，日期也跟著換', async () => {
+  const x = open(dataOf()), meta = () => x.m.find('.is-lead .xp-meta').textContent
+  assert.equal(meta(), 'AI・甲報・今天')
+  x.box.now = NOW + 86400000
+  await x.feed(dataOf())
+  assert.equal(meta(), 'AI・甲報・昨天')
   x.m.unmount()
 })
 
