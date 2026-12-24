@@ -45,7 +45,7 @@ test('#7411 用指令發的那一份搬進後台：順序、分類、每個欄�
   assert.deepEqual(await live(), was, '搬的時候線上不動')
   const c = (await act('explore_check')).result
   assert.deepEqual([c.same, c.doc.news.map(x => x.key), publishProblems(c.doc)], [true, ['n3', 'n1', 'n2'], []])
-  assert.deepEqual((await rows(`select user_id, target from relay.console_log`)), [{ user_id: OWNER, target: 'release/2' }])
+  assert.deepEqual((await rows(`select user_id, target from relay.console_log`)).map(l => [l.user_id, ...l.target.split('/')]), [[OWNER, 'release', '2']])
 })
 
 test('#7411 再搬一次不會變兩份，也不會蓋掉後台已經改過的', { skip }, async () => {
