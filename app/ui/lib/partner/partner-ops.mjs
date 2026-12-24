@@ -237,8 +237,10 @@ function unpairedReason(key, friend, ctx) {
   return ONLINE_OPS.includes(key) && !friend.partnerId ? notPairedYetText(ctx) : ''
 }
 
-// 在線夥伴的共同條件：要登入、後台支援、電腦在線；詳情是唯讀，不需要那台電腦開放遠端管理，其餘要開放（launcher 不為空）
+const isHere = (friend, ctx) => Boolean(ctx.selfNode) && friend.node === ctx.selfNode
+
 function gateReason(key, friend, ctx) {
+  if (isHere(friend, ctx)) return ''
   if (loginBlock(ctx)) return loginBlock(ctx)
   if (ctx.supported === false) return REASON.unsupported
   const machine = ctx.machines?.[friend.node]
@@ -260,8 +262,8 @@ export function closedWhy(machine) {
   return closedReasonOf(machine, REASON.closed)
 }
 
-// 離線 Claude 視窗的「喚醒」：要有登入、電腦在線且開放遠端管理
 function resumeReason(friend, ctx) {
+  if (isHere(friend, ctx)) return ''
   const machine = ctx.machines?.[friend.node]
   if (loginBlock(ctx)) return loginBlock(ctx)
   if (ctx.supported === false) return REASON.unsupported

@@ -382,7 +382,7 @@ export const ActionBar = {
     const tasks = reactive({ open: false, q: null, loading: false })
     const dlg = reactive({ open: false, target: null, busy: false, error: '', manual: '', done: '', copied: false })
     const root = ref(null)
-    const opsCtx = reactive(initialOpsCtx())
+    const opsCtx = reactive({ ...initialOpsCtx(), selfNode: computed(() => props.selfNode) })
     const opDlg = reactive({ open: false, item: null })
     const opRun = reactive({ runs: {} })
     const opRunner = createOpRunner({ api: props.api, state: opRun, onRecord: e => emit('op-record', e), failInBar: () => props.opLine === true && props.active !== false })

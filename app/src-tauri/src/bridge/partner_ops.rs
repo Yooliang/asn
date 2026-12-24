@@ -129,6 +129,9 @@ pub(crate) trait OpsEnv: Send + Sync {
         crate::launch::remote_control::Reopen::Strip
     }
     fn launch_config(&self) -> Result<LaunchConfig, String>;
+    fn wake_refused(&self) -> &'static str {
+        "不能從遠端喚醒"
+    }
     fn launch_config_here(&self) -> Result<LaunchConfig, String> {
         self.launch_config()
     }
@@ -652,6 +655,8 @@ mod handoff_ask;
 mod handoff_wait;
 mod inherit;
 mod launch_inherit;
+mod local_ops;
+pub(crate) use self::local_ops::{local_rows, start_here};
 mod restart_left;
 pub(crate) mod chat_note;
 

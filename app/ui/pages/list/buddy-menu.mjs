@@ -73,7 +73,7 @@ export async function refreshOpsCtx() {
   Object.assign(opsCtx, ctx)
   if (ctx.signedIn === null || !ctx.loaded) opsCtxAt = 0
 }
-export const buddyOpsCtx = computed(() => ({ ...opsCtx, friends: friends.value, asn: asnMap.value }))
+export const buddyOpsCtx = computed(() => ({ ...opsCtx, selfNode: info.node, friends: friends.value, asn: asnMap.value }))
 export const buddyOpItems = computed(() => partnerMenuItems(buddyMenuFriend.value, buddyOpsCtx.value).map(i => ({ ...i, key: i.key.slice(2) })))
 export const opDlg = reactive({ open: false, op: '', friend: null, item: null, taken: [] })
 export function openPartnerOp(it) {

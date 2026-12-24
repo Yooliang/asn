@@ -87,10 +87,10 @@ impl PartnerOps {
         };
         let canon = match canonical_launch_cwd(&cwd) {
             Ok(c) => c,
-            Err(_) => return failed("原本的工作資料夾不在這台電腦允許的清單內，不能從遠端喚醒"),
+            Err(_) => return failed(format!("原本的工作資料夾不在這台電腦允許的清單內，{}", self.env.wake_refused())),
         };
         if !cfg.cwd_allow.iter().any(|a| *a == canon) {
-            return failed(format!("原本的工作資料夾（{}）不在這台電腦允許的清單內，不能從遠端喚醒；{}", clean(&cwd, 120), self.env.allow_folder_hint()));
+            return failed(format!("原本的工作資料夾（{}）不在這台電腦允許的清單內，{}；{}", clean(&cwd, 120), self.env.wake_refused(), self.env.allow_folder_hint()));
         }
         if !canon.is_dir() {
             return failed("原本的工作資料夾已經不存在了");
@@ -233,7 +233,7 @@ impl PartnerOps {
         }
         let mut req = LaunchReq { profile: "pi", name, cwd: found.cwd.clone() };
         if let Err(e) = check_launch(&config, &mut req, &[], self.env.now_ms()) {
-            return failed(format!("{e}，不能從遠端喚醒"));
+            return failed(format!("{e}，{}", self.env.wake_refused()));
         }
         if self.typed_name_in_use(name, NameScope::Windows { awaiting: true }) {
             return failed("這位夥伴已經在線上");

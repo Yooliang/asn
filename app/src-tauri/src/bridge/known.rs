@@ -308,7 +308,10 @@ impl Known {
         out
     }
 
-    /// 有變動才寫檔；寫不進去只回錯誤文字（呼叫端記 log），名單照常用記憶體裡的
+    pub fn entry_of(&self, id: &PartnerId) -> Option<KnownEntry> {
+        self.entries().into_iter().find(|e| e.id.as_ref() == Some(id))
+    }
+
     pub fn save_if_dirty(&mut self, file: &Path, now: u64) -> Result<(), String> {
         if !self.dirty && (self.rows.is_empty() || now.saturating_sub(self.saved_at) < REFRESH_SAVE_MS) {
             return Ok(());

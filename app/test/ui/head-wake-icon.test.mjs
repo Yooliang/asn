@@ -21,7 +21,7 @@ const api = (online = true, sent = []) => ({
   partnerOp: async body => { sent.push(body); return { id: 'op1' } }, partnerOps: async () => ({ ops: [{ id: 'op1', status: 'ok', result: {} }] }),
 })
 const settle = async m => { for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
-const bar = async (f, a = api()) => { const m = mountComponent(ActionBar, { friend: f, selfNode: 'M1', skin: 'line', api: a, callable: true }); await settle(m); return m }
+const bar = async (f, a = api(), selfNode = 'M1') => { const m = mountComponent(ActionBar, { friend: f, selfNode, skin: 'line', api: a, callable: true }); await settle(m); return m }
 
 test('#1866 電腦：離線可喚醒時右上角是紅色喚醒圖示，沒有通話鍵；按下走既有喚醒入口', async () => {
   const sent = []
@@ -49,11 +49,17 @@ test('#1866 電腦：在線照舊是通話鍵、不出現喚醒圖示', async ()
 })
 
 test('#1866 電腦：離線但電腦沒開（asis）：維持原本的通話鍵，不出現喚醒圖示', async () => {
-  const m = await bar(friend(), api(false))
+  const m = await bar(friend(), api(false), 'M2')
   try {
     assertNoEl(m, '.mbar-acts [data-slot="line-wake"]')
     assert.ok(m.find('.mbar-acts [data-slot="line-call"]'))
   } finally { m.unmount() }
+})
+
+test('#7389 電腦：這台的夥伴離線，沒開允許其他設備也看得到喚醒圖示', async () => {
+  const closed = { ...api(), launchers: async () => ({ machines: [{ node: 'M1', launcher: null, online: true }] }) }
+  const m = await bar(friend(), closed)
+  try { assert.ok(m.find('.mbar-acts [data-slot="line-wake"]')) } finally { m.unmount() }
 })
 
 test('#1866 手機與電腦對同一輸入給出同樣的 kind（兩邊都只呼叫 headCallView）', () => {

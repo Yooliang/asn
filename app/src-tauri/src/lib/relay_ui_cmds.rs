@@ -134,7 +134,10 @@ pub(super) async fn relay_partner_succeed(app: State<'_, App>, auth: State<'_, a
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-pub(super) async fn relay_partner_op(app: State<'_, App>, auth: State<'_, auth::AuthState>, body: Value) -> Result<Value, String> {
+pub(super) async fn relay_partner_op(app: State<'_, App>, m: State<'_, bridge::Manager>, auth: State<'_, auth::AuthState>, body: Value) -> Result<Value, String> {
+    if let Some(started) = bridge::partner_ops::start_here(m.partner_ops(), &body)? {
+        return Ok(started);
+    }
     let r = relay_of(&app)?;
     let token = account::signing_token(&auth).await;
     r.partner_op_signed(&body, token.as_deref()).await
@@ -170,6 +173,9 @@ pub(super) async fn relay_partner_usage_since(app: State<'_, App>, auth: State<'
 #[cfg(desktop)]
 #[tauri::command]
 pub(super) async fn relay_partner_ops(app: State<'_, App>, auth: State<'_, auth::AuthState>, ids: Vec<String>) -> Result<Value, String> {
+    if let Some(rows) = bridge::partner_ops::local_rows(&ids) {
+        return Ok(rows);
+    }
     let r = relay_of(&app)?;
     let token = account::signing_token(&auth).await;
     r.partner_ops_signed(&ids, token.as_deref()).await

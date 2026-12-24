@@ -132,7 +132,10 @@ impl OpsEnv for LocalEnv {
         self.0.release_opening(session, who)
     }
     fn launch_config(&self) -> Result<LaunchConfig, String> {
-        self.0.launch_config()
+        self.0.launch_config_here()
+    }
+    fn wake_refused(&self) -> &'static str {
+        "不能喚醒"
     }
     fn known_names(&self) -> Option<crate::bridge::known::Known> {
         self.0.known_names()
@@ -143,8 +146,10 @@ impl OpsEnv for LocalEnv {
     fn tell(&self, to: &str, text: &str) -> Result<(), String> {
         self.0.tell(to, text)
     }
-    fn progress(&self, _op_id: &str, _detail: &str) -> Result<(), String> { Ok(()) }
-    // `handover_record` 不轉（用預設 None）：本機發起沒有待辦，重啟後沒有要回報的
+    fn progress(&self, op_id: &str, detail: &str) -> Result<(), String> {
+        local_ops::stage(op_id, detail);
+        Ok(())
+    }
     fn handover_next_dir(&self) -> Option<PathBuf> {
         self.0.handover_next_dir()
     }
@@ -203,14 +208,13 @@ fn window_environ(pid: u32) -> Option<Vec<u8>> {
 }
 
 impl PartnerOps {
-    /// 本機發起專用的副本（見檔頭）：只有程式內部的壓縮巡檢與工作管理員的「交接」鈕會用，後台佇列碰不到
     pub(crate) fn local_twin(&self) -> Arc<PartnerOps> {
         let mut twin = PartnerOps::new(self.relay.clone(), self.log.clone(), self.handoff_dir.clone(), Arc::new(LocalEnv(self.env.clone())), self.dirs.clone(), self.protect.clone());
-        // 換班登記的「新對話屬於哪一位」要交到原本那份，收發橋只從那裡取（#2898）
         let own = Arc::get_mut(&mut twin).expect("剛建好的副本只有這一份參考");
         own.inherits = self.inherits.clone();
-        // 「換班等前任」的清單也交到原本那份：等交接期間遠端按「關閉」照換班的規則放行（#2990；操作位由 `run_handover` 在原本那份佔）
         own.handing = self.handing.clone();
+        *own.acp.lock().unwrap() = self.acp_admin();
+        *own.grok_home.lock().unwrap() = self.grok_home.lock().unwrap().clone();
         if let Some(directory) = self.directory.lock().unwrap().clone() {
             twin.set_directory(directory);
         }

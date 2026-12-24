@@ -36,32 +36,27 @@ impl PartnerOps {
         }
         let me = self.clone();
         tokio::spawn(async move {
-            // 帶了夥伴代號的操作：換成那位現在的視窗名，認不得就在這裡回失敗
-            let op = match me.addressed_op(&op) {
-                Ok(found) => found,
-                Err(why) => {
-                    me.finish(&op, failed(why), None).await;
-                    return;
-                }
-            };
-            // 同一位夥伴同時只處理一個操作（鍵是夥伴代號，改名、對照表換了都是同一把）。
-            // 換班正在等前任寫交接時，本人按「關閉」放行（卡死的出口，#1908）；其他操作照舊一次一件。
-            // 身分在這裡一次算好：做完（視窗可能已經關了）記關閉名字用的現名也從它來
-            // 找視窗（讀 sessions 檔與程序表）與搶位在同一步、不 await：拿到操作的順序就是搶位的順序
-            let id = me.window_ident(&op.partner_id);
-            let turn = me.take_turn_with(&id, &op.op);
-            if turn == Turn::Busy {
-                let r = failed("這個視窗正在處理上一個操作，請稍後再試");
-                me.finish(&op, r, None).await;
-                return;
-            }
-            let (m2, o2) = (me.clone(), op.clone());
-            let r = tokio::task::spawn_blocking(move || m2.execute(&o2)).await.unwrap_or_else(|e| failed(format!("背景工作失敗：{e}")));
-            if turn == Turn::First {
-                me.release(std::slice::from_ref(&id.key));
-            }
-            me.finish(&op, r, id.raw.as_deref()).await;
+            let (op, r, raw) = me.run_in_turn(me.clone(), op).await;
+            me.finish(&op, r, raw.as_deref()).await;
         });
+    }
+
+    pub(super) async fn run_in_turn(self: &Arc<Self>, doer: Arc<PartnerOps>, op: Op) -> (Op, OpResult, Option<String>) {
+        let op = match self.addressed_op(&op) {
+            Ok(found) => found,
+            Err(why) => return (op, failed(why), None),
+        };
+        let id = self.window_ident(&op.partner_id);
+        let turn = self.take_turn_with(&id, &op.op);
+        if turn == Turn::Busy {
+            return (op, failed("這個視窗正在處理上一個操作，請稍後再試"), None);
+        }
+        let work = op.clone();
+        let r = tokio::task::spawn_blocking(move || doer.execute(&work)).await.unwrap_or_else(|e| failed(format!("背景工作失敗：{e}")));
+        if turn == Turn::First {
+            self.release(std::slice::from_ref(&id.key));
+        }
+        (op, r, id.raw)
     }
 
     pub(crate) fn addressed_op(&self, op: &Op) -> Result<Op, &'static str> {
@@ -69,11 +64,15 @@ impl PartnerOps {
         directory.map_or_else(|| Ok(op.clone()), |d| addressed::addressed(&d, op))
     }
 
-    /// 寫 log、往來記錄，再回報後台
-    pub(super) async fn finish(&self, op: &Op, r: OpResult, raw: Option<&str>) {
+    pub(super) async fn settle(&self, op: &Op, r: OpResult, raw: Option<&str>) -> OpResult {
         let r = self.noted_failure(op, r).await;
         self.record(op, &r);
         self.note_closed(op, &r, raw);
+        r
+    }
+
+    pub(super) async fn finish(&self, op: &Op, r: OpResult, raw: Option<&str>) {
+        let r = self.settle(op, r, raw).await;
         let detail: String = r.detail.chars().take(DETAIL_MAX).collect();
         let mut body = json!({ "id": op.id, "status": r.status, "detail": detail });
         if let Some(res) = &r.result {
