@@ -60,7 +60,6 @@ pub(super) fn quota_of_info(info: &serde_json::Value, now_ms: u64) -> Option<Wor
 #[derive(Debug, Default)]
 pub struct Parsed {
     pub events: Vec<WorkerEvent>,
-    /// worker 沿用了訊息內文裡的假編號：要重啟 worker（fail-closed）
     pub restart: bool,
     pub logs: Vec<String>,
     pub got_text: bool,

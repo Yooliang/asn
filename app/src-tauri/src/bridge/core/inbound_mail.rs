@@ -156,7 +156,6 @@ impl Core {
             self.on_fail(&m.id, ELEVATED_WHY).await;
             return None;
         }
-        // 收發室 worker 額度還沒重置：先扣住（不送 worker、不 ack），重置後依序重送
         if self.quota_active(self.now) && self.via_worker(Some(&to)) && !self.probing && !self.is_respond(Some(&to)) {
             return if self.quota_hold_mail(p, &m, raw).await { None } else { Some(target) };
         }
