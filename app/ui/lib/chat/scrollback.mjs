@@ -11,7 +11,6 @@ export function wantsOlder({ top, state, armed = true, visible = true, hasLog = 
 // 失敗後是否重新開放：離開頂端夠遠才開
 export const rearmed = (top, distance = REARM_DISTANCE) => top > distance
 
-// 前面接上更舊的信後，要把 scrollTop 設成多少，才會停在原本看的那一則（內容變高多少就往下推多少）
 export const keepScroll = (prevTop, prevHeight, newHeight) => Math.max(0, prevTop + (newHeight - prevHeight))
 
 export function olderNote(state, hasLog = true) {
