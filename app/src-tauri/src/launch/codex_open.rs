@@ -221,23 +221,9 @@ fn apply_real_inner(args: &mut Vec<String>, command: &str, name: &str, cwd: &str
     apply_core(args, command, name, candidates, &locked, cwd, model, &mut open, &log)
 }
 
-/// app-server 的執行檔與環境：先認測試／使用者指定的（ASN_CODEX_SCRIPT、ASN_CODEX_BIN）與 npm 安裝，
-/// 再用開窗設定用的同一個偵測（resolve_binary），免得設定找得到、這裡卻找不到
 fn real_launch(env: &[(String, String)], cwd: &str) -> Result<Launch, String> {
-    use crate::bridge::engines::codex::{resolve_codex, CodexBin};
-    let bin = resolve_codex(env);
-    let (command, mut args) = if bin != (CodexBin { command: "codex".into(), pre: vec![] }) {
-        (bin.command, bin.pre)
-    } else {
-        let p = crate::agent_tools::resolve_binary("codex").ok_or_else(|| "找不到 codex 執行檔".to_string())?;
-        let path = p.to_string_lossy().into_owned();
-        let low = path.to_lowercase();
-        if cfg!(windows) && (low.ends_with(".cmd") || low.ends_with(".bat")) {
-            (std::env::var("ComSpec").unwrap_or_else(|_| "cmd.exe".into()), vec!["/c".into(), path])
-        } else {
-            (path, vec![])
-        }
-    };
+    let bin = crate::bridge::engines::codex::codex_here(env).ok_or_else(|| "找不到 codex 執行檔".to_string())?;
+    let (command, mut args) = (bin.command, bin.pre);
     args.push("app-server".into());
     Ok(Launch {
         command,

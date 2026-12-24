@@ -350,11 +350,14 @@ pub fn official_on_path_in(sig: &dyn super::authenticode::SignatureCheck, dirs: 
     None
 }
 
-fn tools_dir() -> Result<PathBuf, String> {
-    std::env::var_os("LOCALAPPDATA").map(PathBuf::from).map(|b| b.join("ASN").join("tools").join("codex")).ok_or_else(|| "找不到 LOCALAPPDATA 資料夾".to_string())
+pub fn tools_in(local_app_data: &Path) -> PathBuf {
+    local_app_data.join("ASN").join("tools").join("codex")
 }
 
-/// 這台可用的 Codex：先看官方裝好的，再看 ASN 裝的
+fn tools_dir() -> Result<PathBuf, String> {
+    std::env::var_os("LOCALAPPDATA").map(|b| tools_in(Path::new(&b))).ok_or_else(|| "找不到 LOCALAPPDATA 資料夾".to_string())
+}
+
 pub fn usable_here() -> Option<PathBuf> {
     let sig = super::authenticode::SystemSignatureCheck;
     let path = std::env::var_os("PATH")?;
