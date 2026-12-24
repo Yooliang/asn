@@ -1,24 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import crypto from 'node:crypto'
 import worker, { AccountLink } from '../../cloudflare/relay-proxy/worker.js'
+import { accept, fakeSocket, fakeState, inner, NODE, now, PROTO, SECRET, sign, TENANT } from './_link_object.mjs'
 
 const ENTRY = 'https://relay.myasn.app'
-const SECRET = 'link-test-secret-'.padEnd(40, 'z')
-const TENANT = 'aaaaaaaa-0000-4000-8000-000000000001'
-const NODE = 'wrk9b2'
-const PROTO = 'asn-link.v1'
-const now = () => Math.floor(Date.now() / 1000)
-const b64u = (v) => Buffer.from(typeof v === 'string' ? v : JSON.stringify(v)).toString('base64url')
-
-function sign(claims = {}, { secret = SECRET, alg = 'HS256' } = {}) {
-  const iat = now()
-  const body = { asn_scope: 'link', asn_tenant: TENANT, asn_node: NODE, iat, exp: iat + 60, ...claims }
-  const head = b64u({ alg, typ: 'JWT' })
-  const payload = b64u(body)
-  const sig = crypto.createHmac('sha256', secret).update(head + '.' + payload).digest('base64url')
-  return `${head}.${payload}.${sig}`
-}
 
 function linkEnv(overrides = {}) {
   const seen = { names: [], requests: [] }
@@ -103,76 +88,6 @@ test('#6210 旗標開但沒設驗證機密時回 503，不轉給物件、不放�
   assert.deepEqual(seen.names, [])
 })
 
-function fakeSocket(attachment) {
-  const ws = {
-    attachment,
-    closes: [],
-    sent: [],
-    serializeAttachment(v) {
-      this.attachment = v
-    },
-    deserializeAttachment() {
-      return this.attachment
-    },
-    close(code, reason) {
-      this.closes.push([code, reason])
-    },
-    send(text) {
-      this.sent.push(text)
-    },
-  }
-  return ws
-}
-
-function fakeState(sockets = []) {
-  const state = {
-    sockets,
-    alarms: [],
-    acceptWebSocket(ws) {
-      this.sockets.push(ws)
-    },
-    getWebSockets() {
-      return this.sockets
-    },
-    storage: {
-      async setAlarm(ms) {
-        state.alarms.push(ms)
-      },
-    },
-  }
-  return state
-}
-
-async function accept(link, headers) {
-  const client = { side: 'client' }
-  const server = fakeSocket()
-  const RealPair = globalThis.WebSocketPair
-  const RealResponse = globalThis.Response
-  globalThis.WebSocketPair = class {
-    constructor() {
-      this[0] = client
-      this[1] = server
-    }
-  }
-  globalThis.Response = class {
-    constructor(body, init = {}) {
-      this.body = body
-      this.status = init.status
-      this.webSocket = init.webSocket
-      this.headers = new Headers(init.headers)
-    }
-  }
-  try {
-    const res = await link.fetch(new Request(ENTRY + '/link', { headers: { upgrade: 'websocket', ...headers } }))
-    return { res, client, server }
-  } finally {
-    globalThis.WebSocketPair = RealPair
-    globalThis.Response = RealResponse
-  }
-}
-
-const inner = (extra = {}) => ({ 'x-asn-link-tenant': TENANT, 'x-asn-link-node': NODE, 'x-asn-link-exp': String(now() + 60), ...extra })
-
 test('#6210 物件接下連線：回 101 並只選協定名、不回憑證，附掛帳號與到期時間並排到期的鬧鐘', async () => {
   const state = fakeState()
   const { res, client, server } = await accept(new AccountLink(state, { ASN_LINK_TOKEN_SECRET: SECRET }), inner())
@@ -225,6 +140,7 @@ test('#6210 續期失敗一律斷線且不說原因：錯的憑證、別的帳�
     await new AccountLink(fakeState([ws]), { ASN_LINK_TOKEN_SECRET: SECRET }).webSocketMessage(ws, message)
     assert.deepEqual(ws.closes, [[4401, 'unauthorized']], name)
     assert.equal(ws.attachment.tokenExp, exp0, name)
+    assert.equal(ws.attachment.connExp, 0, `${name}：續期失敗的連線要退出登記`)
   }
   const big = fakeSocket({ tenant: TENANT, node: NODE, tokenExp: exp0, connExp: now() + 100 })
   await new AccountLink(fakeState([big]), { ASN_LINK_TOKEN_SECRET: SECRET }).webSocketMessage(big, 'a'.repeat(5000))
