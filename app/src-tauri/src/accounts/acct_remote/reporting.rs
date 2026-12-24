@@ -30,8 +30,23 @@ pub async fn report(relay: &Relay, list: &[AccountInfo], codex: Option<&CodexLog
     r
 }
 
-/// 後台回應裡 `dropped`（被丟掉的帳號）有東西時的一行 log：只寫筆數與原因代碼，**不寫** email 或廠牌原文（#2510）。
-/// 原因代碼只收小寫英文字母與底線、最多 24 字，其餘一律記成 `other`（後台是外來資料，不信它）。沒有被丟的回 None。
+#[derive(Default, Debug)]
+pub struct OtherLogins {
+    pub codex: Option<CodexLogin>,
+    pub codex_windows: Vec<Value>,
+    pub grok: Vec<crate::grok_accounts::GrokAccount>,
+}
+
+pub fn other_logins(work_dir: &Path) -> OtherLogins {
+    other_logins_in(&crate::codex_accounts::codex_home(), crate::grok_accounts::report_list(), work_dir, crate::heartbeat::now_ms() as i64)
+}
+
+pub fn other_logins_in(codex_dir: &Path, grok: Vec<crate::grok_accounts::GrokAccount>, work_dir: &Path, now_ms: i64) -> OtherLogins {
+    let codex = crate::codex_accounts::current(codex_dir).ok().flatten();
+    let codex_windows = codex.as_ref().filter(|c| c.mode == "chatgpt").map(|c| crate::codex_quota::windows_for(work_dir, &c.email, now_ms)).unwrap_or_default();
+    OtherLogins { codex, codex_windows, grok }
+}
+
 pub fn dropped_line(resp: &Value) -> Option<String> {
     let n = resp["dropped"].as_array().map_or(0, |a| a.len());
     if n == 0 {
