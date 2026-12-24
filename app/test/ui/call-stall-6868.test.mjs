@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createMobileCall, MAX_SILENT } from '../../ui/lib/mobile/mobile-call.mjs'
+import { createMobileCall, MAX_SILENT, NOISY_END_TEXT, SILENT_END_TEXT } from '../../ui/lib/mobile/mobile-call.mjs'
 import { DICT_STALL_MS, DICT_VOICE_LEVEL, DICT_VOICE_MIN, DICT_VOICE_STALL_MAX_MS, DICT_VOICE_STALL_MS } from '../../ui/lib/mobile/mobile-dictation.mjs'
 import { CALL_MARKER, ECHO_GUARD_MS } from '../../ui/lib/call/call-session.mjs'
 
@@ -84,7 +84,53 @@ test('#6868 辨識一直卡住又沒人說話：每次 60 秒算一次沒聽到�
   assert.equal(h.call.state.active, true)
   h.run(DICT_STALL_MS + 1000)
   assert.equal(h.call.state.active, false)
+  assert.equal(h.call.state.note, SILENT_END_TEXT)
   assert.deepEqual(h.sent, [])
+})
+
+test('#6868 周遭一直有聲音卻辨識不出字：重開也累計，到上限就掛斷，不會一直重開', async () => {
+  const h = make(); await h.call.start()
+  let restarts = 0
+  while (h.call.state.active && restarts < MAX_SILENT * 3) {
+    const before = h.count('stopListen')
+    h.talk(1000)
+    if (h.count('stopListen') > before) restarts++
+  }
+  assert.equal(h.call.state.active, false, '一直吵也要能結束')
+  assert.equal(restarts, MAX_SILENT)
+  assert.equal(h.call.state.note, NOISY_END_TEXT)
+  assert.deepEqual(h.sent, [])
+})
+
+test('#6868 有一句送出就重新累計，吵雜中偶爾聽得出字的通話不會被掛斷', async () => {
+  const h = make(); await h.call.start()
+  while (h.count('stopListen') < MAX_SILENT - 1) h.talk(500)
+  h.run(1000)
+  assert.equal(h.call.state.active, true)
+  h.emit({ t: 'result', text: '還在嗎' })
+  await h.settle()
+  assert.deepEqual(h.sent, [said('還在嗎')])
+  h.call.onLog([{ k: 'them', id: 'r1', text: '在' }])
+  h.emit({ t: 'tts-done', id: 'c1' })
+  h.run(ECHO_GUARD_MS + 10)
+  const before = h.count('stopListen')
+  while (h.count('stopListen') < before + 3) h.talk(500)
+  assert.equal(h.call.state.active, true)
+})
+
+test('#6868 上一句正常送出後，下一次卡住不會把上一句再送一次', async () => {
+  const h = make(); await h.call.start()
+  h.emit({ t: 'partial', text: '查天氣' })
+  h.emit({ t: 'result', text: '查天氣' })
+  assert.equal(h.armed(), 0, '收到結果就收掉計時')
+  await h.settle()
+  h.call.onLog([{ k: 'them', id: 'r1', text: '晴天' }])
+  h.emit({ t: 'tts-done', id: 'c1' })
+  h.run(ECHO_GUARD_MS + 10)
+  assert.equal(h.count('listen'), 2)
+  h.talk(DICT_VOICE_STALL_MS + 200)
+  await h.settle()
+  assert.deepEqual(h.sent, [said('查天氣')])
 })
 
 test('#6868 同一串字重送也算有動靜，60 秒重新起算', async () => {

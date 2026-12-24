@@ -44,6 +44,8 @@ const KIND_NOTE = {
   other: '語音辨識出了問題，通話已結束。',
   busy: '語音辨識服務忙碌中，通話已結束。',
 }
+export const SILENT_END_TEXT = '很久沒聽到聲音，通話已結束。'
+export const NOISY_END_TEXT = '一直有聲音卻聽不出說話的內容，通話已結束。'
 
 export function createMobileCall({
   native, send, lang = () => 'zh', reactive = x => x,
@@ -80,9 +82,9 @@ export function createMobileCall({
     const heard = partial
     stopListening()
     log(`通話辨識${heard ? '聽到一半' : ''}沒有新的字，重新開始聽`)
-    if (normalize(heard)) void handleResult(heard, gen)
-    else if (quiet) { silent++; silentCheck() }
-    else relistenSoon(RELISTEN_MS)
+    if (normalize(heard)) return void handleResult(heard, gen)
+    silent++
+    silentCheck(quiet ? SILENT_END_TEXT : NOISY_END_TEXT)
   }
   const disarm = () => { clearTimer(stallTimer); clearTimer(voiceTimer); stallTimer = voiceTimer = null }
 
@@ -122,8 +124,8 @@ export function createMobileCall({
     sending = false
     refresh(); relistenSoon(RELISTEN_MS)
   }
-  function silentCheck() {
-    if (silent >= MAX_SILENT) { setNote(state, '很久沒聽到聲音，通話已結束。'); void end({ keepNote: true }); return }
+  function silentCheck(note = SILENT_END_TEXT) {
+    if (silent >= MAX_SILENT) { setNote(state, note); void end({ keepNote: true }); return }
     relistenSoon(RELISTEN_MS)
   }
 
