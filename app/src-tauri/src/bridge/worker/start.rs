@@ -17,7 +17,7 @@ impl CannotStart {
         match self {
             CannotStart::Root => "那台的 ASN 是用 root 帳號跑的，Claude Code 不讓它啟動。請換成一般使用者跑 ASN",
             CannotStart::Missing => "那台找不到 claude 程式。請確認裝了 Claude Code，而且跑 ASN 的帳號找得到它",
-            CannotStart::Other => "負責轉交的 Claude 一開就結束，詳細原因記在那台的 bridge.log",
+            CannotStart::Other => "負責轉交的 Claude 一開就結束，詳細原因已記在那台的紀錄裡",
         }
     }
 

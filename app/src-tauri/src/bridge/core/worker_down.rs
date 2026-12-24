@@ -38,12 +38,12 @@ impl Core {
         self.log.line(&format!("worker cannot start ({why:?}): told the sender sent={sent}"));
     }
 
-    pub(super) async fn room_worker_down(&mut self, to: Option<&PartnerId>, room: &RoomRef, target: &str) {
+    pub(super) async fn room_worker_down(&mut self, to: Option<&PartnerId>, room: &RoomRef, shown: &DisplayName) {
         if !self.via_worker(to) {
             return;
         }
-        let Some(why) = self.worker_down.tell_once(SenderKey::new(&room.id, target)) else { return };
-        let name = target.replace('@', "");
+        let Some(why) = self.worker_down.tell_once(SenderKey::new(&room.id, &shown.to_string())) else { return };
+        let name = shown.to_string().replace('@', "");
         let posted = self.post_room(room, &format!("{ROOM_NOTICE_HEAD}{} 還送不進 {name}，先留著，好了會自動補送，不用重新點名。原因：{}。", room.seq, why.why())).await;
         self.log.line(&format!("worker cannot start ({why:?}): told the room posted={posted}"));
     }
