@@ -70,10 +70,10 @@ const friend = { id: 'P/p1', partnerId: 'p1', node: 'P', agent: 'demo', nick: 'd
 const ok = { vendor: 'gemini', status: 'ok', models: SAMPLE }
 const launchers = models => async () => ({ machines: [{ node: 'P', online: true, launcher: { models } }] })
 
-test('#6997 走哪條路：Gemini 內建通道走這張的，Grok 照舊', () => {
+test('#6997 走哪條路：Gemini 內建通道走這張的，別種工作者不是', () => {
   assert.equal(modelRoute(friend, 'P'), 'gemini')
-  assert.equal(modelRoute({ ...friend, engine: 'grok' }, 'P'), 'op')
-  assert.equal(modelSwitcherFor({ ...friend, engine: 'grok' }, { selfNode: 'P' }), null)
+  assert.equal(modelRoute({ ...friend, engine: 'agy' }, 'P'), 'op')
+  assert.equal(modelSwitcherFor({ ...friend, engine: 'agy' }, { selfNode: 'P' }), null)
 })
 
 test('#6997 清單：工作者在這台就向本機讀，在別台或手機上讀那台回報的；讀不到就寫原因', async () => {

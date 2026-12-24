@@ -122,5 +122,5 @@ test('接線：第 2 頁用本機清單，切換模型的對話框也讀 agent_m
   const list = jsSource('ui/pages/list/list.js'), html = read('ui/pages/list/list.html'), cat = read('ui/lib/launch/model-catalog.mjs')
   assert.match(list, /createModelLoader\(\{ fetch: a => modelsApi\.agentModels\(a\)/)
   assert.match(list, /\(launchModelOnThisPc\.value \? modelLoader : remoteModelLoader\)\.load\(c\.vendor, \{ force: true \}\)/, '重新讀取帶 force（本機與別台各用自己的讀取器）')
-  assert.match(read('ui/lib/launch/model-gemini.mjs'), /a => api\.agentModels\(a\)/)
+  assert.match(read('ui/lib/launch/model-list.mjs'), /a => api\.agentModels\(a\)/)
 })
