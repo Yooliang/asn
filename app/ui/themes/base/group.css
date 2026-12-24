@@ -17,6 +17,7 @@
 .gs-fieldhead{display:flex;justify-content:space-between}
 .gs-fs{border:1px solid var(--line);border-radius:6px;padding:6px 10px;margin:0;display:flex;flex-direction:column;gap:2px}
 .gs-fs legend{font-size:12px;color:var(--muted);padding:0 var(--sp-1)}
+.gs-cards{flex-direction:row;flex-wrap:wrap;gap:6px var(--sp-3)}
 .gs-pick{display:flex;align-items:center;gap:var(--sp-2);padding:5px 0;font-size:14px}
 .gs-pick-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gs-sub{color:var(--muted);font-size:11px}.gs-sub.off{color:var(--offline)}
