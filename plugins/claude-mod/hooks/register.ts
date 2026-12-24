@@ -1,6 +1,6 @@
 import type { Register } from 'claude-code'
 import { bashTargets, buildSendArgv, guardBash, isForwarded, planAutoReply, resolveCli, resolveMailbox, startNotice, ownerMailFromText, trackFromText, unwrapDelivery, unwrapForwarded, type SendConfig, type StopLike } from './lib'
-import { createOutbox, createTurns, failedText, isOwner, MISSED_BODY, ownerNote, remindText, type Mail, type OutboxIo, type SegmentOutcome } from './turns'
+import { createOutbox, createTurns, failedText, isOwner, MISSED_BODY, noticeBody, ownerNote, remindText, type Mail, type OutboxIo, type SegmentOutcome } from './turns'
 import { ABANDONED_NOTE, createControl, POLL_MS, SUBMIT_AS_USER, SUBMIT_WAIT } from './control'
 import { agentsWithin, createStatus, questionDetail, questionPrompt } from './status'
 
@@ -246,12 +246,12 @@ export const register: Register = (on, options) => {
           if ('body' in plan) await send(out.auto, plan.body, plan.expects_reply)
         }
         const why = planAutoReply(e.reason, '', undefined, false)
-        for (const m of out.notices) await send(m, e.reason !== 'answer' && 'body' in why ? why.body : MISSED_BODY, false)
+        for (const m of out.notices) await send(m, noticeBody(e.reason !== 'answer' && 'body' in why ? why.body : MISSED_BODY, m.count), false)
         const asks = [...(out.remind.length > 0 ? [remindText(out.remind)] : []), ...(unsent.length > 0 ? [failedText(unsent)] : [])]
         if (asks.length > 0) {
           const missed = async () => {
             $.ui.log('asn 回信提醒送不出去，改寄通知給寄件人')
-            for (const m of turns.giveUp(out.remind)) await send(m, MISSED_BODY, false)
+            for (const m of turns.giveUp(out.remind)) await send(m, noticeBody(MISSED_BODY, m.count), false)
           }
           void Promise.resolve()
             .then(() => $.prompt.submit({ text: asks.join('\n\n') }))
