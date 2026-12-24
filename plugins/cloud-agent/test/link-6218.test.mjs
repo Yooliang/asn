@@ -37,7 +37,7 @@ for (const value of [undefined, '0', 'true']) {
 run('#6218 旗標開：憑證放子協定標頭、真的 Worker 驗過才連；內容直接寫檔再確認，不再拉信；憑證與金鑰不進紀錄與檔案', { env: ON }, async w => {
   const conn = await settled(w)
   assert.equal(conn.url, '/link')
-  assert.deepEqual(conn.got[0], { v: 1, t: 'resume', cursor: 0 })
+  assert.deepEqual(conn.got[1], { v: 1, t: 'resume', cursor: 0 })
   const pulls = w.count('inbox')
   conn.push(mailFrame(SEQ + 1, w.st.mail(2, { body: '直接送到的內文' })))
   await w.until(() => w.st.acks.flat().includes(U(2)), '確認收到')
@@ -162,7 +162,7 @@ run('#6218 重開後從存下的序號接，已收過的不重存', { env: ON },
   await w.stop()
   w.start()
   const conn = await w.linked(2)
-  assert.deepEqual(conn.got[0], { v: 1, t: 'resume', cursor: SEQ })
+  assert.deepEqual(conn.got[1], { v: 1, t: 'resume', cursor: SEQ })
   const pulls = w.count('inbox')
   conn.push(mailFrame(SEQ + 1, w.st.mail(2)))
   await w.until(() => ids(w).length === 2, '接著收')
@@ -176,7 +176,7 @@ run('#6218 換了節點代號：不沿用舊節點存下的游標，從頭補', 
   fs.writeFileSync(w.file('link.json'), JSON.stringify({ node: '換掉前的節點', cursor: SEQ }))
   w.start()
   const conn = await w.linked(2)
-  assert.deepEqual(conn.got[0], { v: 1, t: 'resume', cursor: 0 })
+  assert.deepEqual(conn.got[1], { v: 1, t: 'resume', cursor: 0 })
 })
 
 run('#6218 這個 Node 沒有內建 WebSocket：講清楚、不換憑證，照舊輪詢收信', { env: { ...ON, ASN_RECV_POLL_MS: '700' }, args: ['--no-experimental-websocket'] }, async w => {

@@ -1,4 +1,4 @@
-import { makeLink } from './link-core.mjs'
+import { LINK_VERSION_NOTES, makeLink } from './link-core.mjs'
 
 export const LINK_PROTOCOL = 'asn-link.v1'
 export const LINK_RENEW_MS = 25 * 60_000
@@ -94,7 +94,7 @@ function createLinkTransport({ url, fetchToken, makeSocket, setTimer, clearTimer
 }
 
 export function createLinkLine({
-  base, askToken, sink, store, accept = () => true, through = pass => pass, pack = frame => frame, unpack = frame => frame, spreadMs = 0,
+  base, askToken, sink, store, hello, accept = () => true, through = pass => pass, pack = frame => frame, unpack = frame => frame, spreadMs = 0,
   onDial = () => {}, onOpen = () => {}, onLost = () => {}, onRest = () => {}, onFallback = () => {},
   makeSocket = (url, protocols) => new globalThis.WebSocket(url, protocols),
   setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = id => clearTimeout(id), now = () => Date.now(), random = Math.random, log = console.warn,
@@ -102,6 +102,12 @@ export function createLinkLine({
   let running = false
   let rest = null
   let failures = 0
+  let mismatched = false
+  const note = ({ t, why }) => {
+    if (t === 'agreed' && mismatched) log('[ASN]', '版本對上了，恢復即時連線')
+    if (why && !mismatched) log('[ASN]', LINK_VERSION_NOTES[why])
+    mismatched = t !== 'agreed' && (mismatched || Boolean(why))
+  }
   const onSettled = ({ steady, refused }) => {
     failures = steady ? 1 : failures + 1
     if (!running || (!refused && failures < LINK_MAX_FAILURES)) return
@@ -117,7 +123,7 @@ export function createLinkLine({
     return token
   }
   const transport = createLinkTransport({ url: linkUrl(base), fetchToken, makeSocket, setTimer, clearTimer, now, random, spreadMs, pack, unpack, onDial, onOpen, onLost, onSettled, accept, log })
-  const link = makeLink({ transport, sink, store, onFallback, clock: { now, after: (ms, fn) => setTimer(fn, ms), cancel: clearTimer } })
+  const link = makeLink({ transport, sink, store, hello, note, onFallback, clock: { now, after: (ms, fn) => setTimer(fn, ms), cancel: clearTimer } })
   transport.onmessage = through(transport.onmessage)
   return {
     start() { running = true; link.start() },
