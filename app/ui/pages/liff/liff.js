@@ -5,7 +5,7 @@ import { setHost } from '../../lib/core/host.mjs'
 import { createBackend } from '../../lib/web/web-backend.mjs'
 import { webSession } from '../../lib/web/web-session.mjs'
 import { createLiffLogin } from '../../lib/liff/liff-login.mjs'
-import { createLiffHost } from '../../lib/liff/liff-host.mjs'
+import { createLiffHost, liffTabOpener } from '../../lib/liff/liff-host.mjs'
 import { mountLiff } from '../../lib/liff/liff-boot.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
 import { LIFF_PARTS } from '../../lib/liff/liff-parts.mjs'
@@ -15,7 +15,7 @@ import { pageScreen } from '../../shells/page-screen.mjs'
 
 const backend = createBackend({ base: config.RELAY_URL, session: webSession })
 const login = createLiffLogin({ sdk: liff, liffId: LIFF_ID, base: config.RELAY_URL, session: webSession })
-const host = createLiffHost({ backend, login, base: config.RELAY_URL })
+const host = createLiffHost({ backend, login, base: config.RELAY_URL, openTab: liffTabOpener(liff) })
 setHost(host)
 installUiLog({ source: 'liff' })
 const photo = makePhotoApi(host.invoke)

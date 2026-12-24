@@ -23,10 +23,15 @@ export const linkAllowed = url => {
   return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.hostname !== '' && parsed.username === '' && parsed.password === ''
 }
 
-const openInNewTab = url => {
+export const openInNewTab = url => {
   const tab = globalThis.open?.(url, '_blank')
   if (tab) tab.opener = null
   return tab
+}
+
+export const openWebLink = (url, openTab = openInNewTab) => {
+  if (!linkAllowed(url)) throw new Error(LINK_REFUSED)
+  if (!openTab(url)) throw new Error(POPUP_BLOCKED)
 }
 
 const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k)
@@ -81,10 +86,7 @@ export function createWebHost({ storage = undefined, openTab = openInNewTab, bac
   }
   const emit = async (evt, payload) => { for (const fn of [...(listeners.get(evt) ?? [])]) fn(payload) }
   const handlers = {
-    open_link: ({ url }) => {
-      if (!linkAllowed(url)) throw new Error(LINK_REFUSED)
-      if (!openTab(url)) throw new Error(POPUP_BLOCKED)
-    },
+    open_link: ({ url }) => openWebLink(url, openTab),
     store_load: ({ name }) => { const all = readStore(storage); return hasOwn(all, name) ? all[name] : null },
     store_save: ({ name, text }) => { writeStore(storage, { ...readStore(storage), [name]: String(text) }) },
     startup_info: async () => { if (auth) await auth.boot(); return webStartupInfo({ signedIn: auth ? auth.status().signed_in : false, version }) },

@@ -27,7 +27,7 @@ node site_liff/build.mjs --with <分支>    # 目前分支的最新提交＋那�
 - 入口頁用到的樣式與圖：沿著頁面的 `link`、`img` 與樣式裡的 `url()` 收。
 - `lib/web/web-templates.js`：樣板在建置時預先編譯（和網頁版同一套），`vendor/vue.global.prod.js` 換成不含編譯器的版本，安全政策不用開 `unsafe-eval`。
 - `vendor/liff-config.mjs`：LIFF ID，建置時從環境變數 `ASN_LIFF_ID` 讀；沒設或格式不對就是空的，打開會顯示無法使用頁。
-- `vendor/liff.mjs`：只打包初始化、看是不是在 LINE 裡、登入、看登入狀態、取 ID token 幾個模組（`build/liff-entry.mjs`）。
+- `vendor/liff.mjs`：只打包初始化、看是不是在 LINE 裡、登入、看登入狀態、取 ID token、開外部網址幾個模組（`build/liff-entry.mjs`）。
 - `vendor/web-config.mjs`：後端網址、公開金鑰與版號，和網頁版同一份產法。
 
 ## LINE SDK
