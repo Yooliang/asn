@@ -329,9 +329,7 @@ fn run(o: RunOpts) -> i32 {
         let perm = perm_wake.and_then(|wake| start_perm(&relay, work_dir.clone(), wake));
         let code = wait_for_stop_or_update(&restart).await;
         acct.abort();
-        if let Some(l) = link {
-            l.abort();
-        }
+        link.into_iter().for_each(|l| l.abort());
         say("asn-bridge：收到停止訊號，收尾中");
         presence.abort();
         if let Some(t) = tracking {

@@ -48,7 +48,7 @@ async fn no_more_opens(s: &mut Server, ms: u64) {
 
 #[tokio::test]
 async fn _6939_電腦_被取代後按重新連線_馬上換新憑證連回來_提示收掉() {
-    let mut s = server(tokens(2), |nth, heard| if nth == 1 && heard.is_some() { vec![Do::Say(replaced_frame()), Do::Close(REPLACED)] } else { vec![] }).await;
+    let mut s = server(tokens(2), |nth, heard| if nth == 1 && resumed(heard) { vec![Do::Say(replaced_frame()), Do::Close(REPLACED)] } else { vec![] }).await;
     let rig = rig(&s.base, on(), pace());
     let mut told = notices(&rig);
     let mut rings = listen(&rig);
@@ -65,7 +65,7 @@ async fn _6939_電腦_被取代後按重新連線_馬上換新憑證連回來_�
 
 #[tokio::test]
 async fn _6939_手機_只收到關閉碼也算被取代_按重新連線馬上連回來() {
-    let mut s = server(tokens(2), |nth, heard| if nth == 1 && heard.is_some() { vec![Do::Close(REPLACED)] } else { vec![] }).await;
+    let mut s = server(tokens(2), |nth, heard| if nth == 1 && resumed(heard) { vec![Do::Close(REPLACED)] } else { vec![] }).await;
     let rig = phone(&s.base, on(), Pace { rest: Pace::default().rest, ..pace() });
     let mut told = notices(&rig);
     rig.relay.set_foreground(true);
@@ -108,7 +108,7 @@ async fn _6939_兩端同一個節點_按一次只換手一次_不互踢_馬上�
 
 #[tokio::test]
 async fn _6939_回到原本的等待_時間到照樣自己連回來_之後再被取代又可以按() {
-    let mut s = server(tokens(9), |nth, heard| if nth < 4 && heard.is_some() { vec![Do::Say(replaced_frame())] } else { vec![] }).await;
+    let mut s = server(tokens(9), |nth, heard| if nth < 4 && resumed(heard) { vec![Do::Say(replaced_frame())] } else { vec![] }).await;
     let rig = rig(&s.base, on(), Pace { core: LinkConfig { replaced_ms: 300, ..pace().core }, ..pace() });
     let mut told = notices(&rig);
     offer_of(&mut s).await;
@@ -124,7 +124,7 @@ async fn _6939_回到原本的等待_時間到照樣自己連回來_之後再被
 
 #[tokio::test]
 async fn _6939_沒有被取代時按了沒作用_連線不斷_別的斷線原因不提示() {
-    let mut s = server(tokens(9), |nth, heard| if nth == 1 && heard.is_some() { vec![Do::Close(4403)] } else { vec![] }).await;
+    let mut s = server(tokens(9), |nth, heard| if nth == 1 && resumed(heard) { vec![Do::Close(4403)] } else { vec![] }).await;
     let rig = rig(&s.base, on(), Pace { rest: |_, _| Duration::from_millis(300), ..pace() });
     let mut told = notices(&rig);
     offer_of(&mut s).await;

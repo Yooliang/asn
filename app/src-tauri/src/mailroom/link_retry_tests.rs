@@ -54,7 +54,7 @@ async fn _6221_穩定一分鐘以上才斷的_失敗次數歸零重算() {
 
 #[tokio::test]
 async fn _6221_憑證到期被關不是沒開放_不走長退避() {
-    let mut s = server(vec![token("tok-1"), token("tok-2")], |nth, heard| if nth == 1 && heard.is_some() { vec![Do::Close(4401)] } else { vec![] }).await;
+    let mut s = server(vec![token("tok-1"), token("tok-2")], |nth, heard| if nth == 1 && resumed(heard) { vec![Do::Close(4401)] } else { vec![] }).await;
     let rig = rig(&s.base, on(), Pace { rest: |kind, _| if kind == FailKind::Refused { Duration::from_secs(300) } else { Duration::from_millis(20) }, ..pace() });
     assert_eq!(offers(&mut s, 2).await, ["tok-1", "tok-2"]);
     let logs = rig.logs.lock().unwrap();
