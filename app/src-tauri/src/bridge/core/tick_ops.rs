@@ -30,7 +30,8 @@ impl Core {
         }
         self.pending[i].nudged = true;
         let who = if p.sender_desc.is_empty() { if p.from_agent.is_empty() { "對方".to_string() } else { p.from_agent.clone() } } else { p.sender_desc.clone() };
-        let text = format!("（收發室提醒）你還沒回覆 {who} 的信 {id}，若已處理完請用 asn_send 寄回結果");
+        let to = if crate::relay::is_person_alias(&p.from_agent) { p.from_agent.clone() } else { format!("{}/{}", p.from_node, p.from_agent) };
+        let text = format!("（收發室提醒）你還沒回覆 {who} 的信 {id}，若已處理完請用 asn_send（to={to}、reply_to={id}）或 asn-cli send --to {to} --reply-to {id} --no-reply 寄回結果");
         self.tell_window(p.target_id.as_ref(), &text);
         self.log.line(&format!("nudged window {} for id={id}", p.target));
         self.persist();

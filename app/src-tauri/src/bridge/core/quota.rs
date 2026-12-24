@@ -288,7 +288,11 @@ impl Core {
                 window = self.unaddressed_window().unwrap_or_default();
             }
             let why = if self.hold_auth { "收發室登入失效" } else { "額度用完" };
-            let text = format!("（收發室）{why}期間群組 {} 有 {n} 則沒有轉交，範圍 #{lo}～#{hi}，要看請讀群組", rooms::group_label(&name));
+            let how = match &self.cfg.room_cmd {
+                Some(cmd) => format!("要看請跑 {cmd} --room-read {room_id} --since {}", lo - 1),
+                None => "要看請到 ASN 的群組查看".to_string(),
+            };
+            let text = format!("（收發室）{why}期間群組 {} 有 {n} 則沒有轉交，範圍 #{lo}～#{hi}，{how}", rooms::group_label(&name));
             let to = self.partner_at(&window);
             if window.is_empty() || to.is_none() {
                 self.log.line(&format!("quota room summary room={room_id} not delivered (no window): {n} messages #{lo}-#{hi}"));

@@ -1454,7 +1454,7 @@ async fn 收件視窗提醒_五分鐘閒置沒回_只提醒一次() {
     h.core.tick(T0 + 301_000).await;
     let said = h.said();
     assert_eq!(said.len(), base + 1);
-    assert!(said[base].contains(&format!("\n（收發室提醒）你還沒回覆 W-政策（成員身分） 的信 {}，若已處理完請用 asn_send 寄回結果 id=", uid(1))), "{}", said[base]);
+    assert!(said[base].contains(&format!("\n（收發室提醒）你還沒回覆 W-政策（成員身分） 的信 {0}，若已處理完請用 asn_send（to=W/W-政策、reply_to={0}）或 asn-cli send --to W/W-政策 --reply-to {0} --no-reply 寄回結果 id=", uid(1))), "{}", said[base]);
     h.core.tick(T0 + 350_000).await;
     h.core.tick(T0 + 450_000).await;
     assert_eq!(h.said().len(), base + 1, "只提醒一次");
@@ -2834,7 +2834,7 @@ mod awaiting_it; mod wake_mode_4814;
 mod rename_it; mod bell_pull_4927_it; mod link_ring_6221_it; mod roster_changed_3029_it; mod poll_offset_4927_it;
 mod name_gate_it;
 mod directory_snapshot_it;
-mod close_known_it; mod archive_retry_5983_it; mod acp_admin_lazy_3952_it; mod identity_it; mod claim_it; mod reply_same_name_it; mod pending_unbound_it; mod corrlog_header_it; mod room_notice_absent_it; mod keyless_fill_it; mod launch_partner_id_it; mod launch_cancel_3891_it; mod rekey_followup_it; mod launch_guard_it; mod hold_forwards_it; mod launcher_reply_it; mod owner_replied_mark_it;
+mod close_known_it; mod archive_retry_5983_it; mod acp_admin_lazy_3952_it; mod identity_it; mod claim_it; mod reply_same_name_it; mod pending_unbound_it; mod corrlog_header_it; mod room_notice_absent_it; mod keyless_fill_it; mod launch_partner_id_it; mod launch_cancel_3891_it; mod rekey_followup_it; mod launch_guard_it; mod hold_forwards_it; mod launcher_reply_it; mod owner_replied_mark_it; mod nudge_address_it;
 
 
 

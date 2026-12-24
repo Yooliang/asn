@@ -505,10 +505,10 @@ async fn 群組_扣住超過保留期_不轉交_恢復時改發一則摘要() {
     h.core.tick(late + 1000).await;
     let said = h.said();
     assert_eq!(said.len(), 1, "{said:?}");
-    assert!(said[0].contains("額度用完期間群組 專案群 有 3 則沒有轉交，範圍 #2～#4，要看請讀群組"), "{}", said[0]);
+    assert!(said[0].contains("額度用完期間群組 專案群 有 3 則沒有轉交，範圍 #2～#4，要看請跑 /x/asn-cli room --room-read R1 --since 1"), "{}", said[0]);
     assert!(!said[0].contains("群組內文"));
     assert!(h.core.log.has("quota room summary"));
-    // 清乾淨了，不會再轉交
+
     h.core.tick(late + 60_000).await;
     assert_eq!(h.said().len(), 1);
 }
@@ -758,7 +758,7 @@ async fn 恢復後群組訊息一直轉交失敗_真的放棄時改發摘要_不
     }
     assert!(h.core.log.has("gave up after repeated failures"));
     let said = h.said();
-    assert!(said.iter().any(|t| t.contains("額度用完期間群組 專案群 有 1 則沒有轉交，範圍 #2～#2，要看請讀群組")), "{said:?}");
+    assert!(said.iter().any(|t| t.contains("額度用完期間群組 專案群 有 1 則沒有轉交，範圍 #2～#2，要看請跑 /x/asn-cli room --room-read R1 --since 1")), "{said:?}");
 }
 
 #[tokio::test]
