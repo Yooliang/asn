@@ -2,5 +2,16 @@
   "accounts.count_one": "{count} account",
   "accounts.count_other": "{count} accounts",
   "chat.no_such_message": "Message {n} isn't in this group yet.",
-  "common.cancel": "Cancel"
+  "common.cancel": "Cancel",
+  "notice.device_key.changed": "{device}: The device key of “{peer}” changed\nNew fingerprint {fingerprint}. The connection was denied. If you reinstalled that device, choose Forget under Known computers in Settings on “{device}”, then connect again. If you didn’t, don’t choose Forget, and check your account.",
+  "notice.device_key.first_signed": "{device}: “{peer}” connected to “{device}” for the first time\nIt’s signed in to the same account, so it was remembered automatically. If this isn’t you, check the security of your account.",
+  "notice.device_key.first_unsigned": "{device}: “{peer}” connected to “{device}” for the first time\nIts device key was remembered (fingerprint {fingerprint}). If this isn’t you, choose Forget under Known computers in Settings on “{device}”, and check your account.",
+  "notice.device_key.reissued": "{device}: This device has a new device key\nThis usually means the system or ASN was reinstalled. Up-to-date copies of ASN on the same account accept the new key automatically, so there’s no need to choose Forget. Computers that aren’t updated deny the connection until ASN is updated. If this wasn’t you, check the security of your account.",
+  "notice.new_device.computer": "A new computer connected: {name}.",
+  "notice.new_device.computer_replace": "A new computer connected: {name}. If it replaces an old device, go to Settings → Devices.",
+  "notice.new_device.phone_replace": "A new phone connected: {name}. If it replaces an old device, go to Settings → Devices.",
+  "notice.node_mismatch.other": "{device}: The cloud agent found a wrong setting when it started\nIt’s set up as “{other}”, but its key belongs to “{device}”. The key may have been overwritten when another setup was pasted in. It stopped so that it doesn’t send or receive messages under the wrong name. Change the settings there back to one matching set, then start it again.",
+  "notice.node_mismatch.unknown": "{device}: The cloud agent found a wrong setting when it started\nIt’s set up as a different node, but its key belongs to “{device}”. The key may have been overwritten when another setup was pasted in. It stopped so that it doesn’t send or receive messages under the wrong name. Change the settings there back to one matching set, then start it again.",
+  "notice.view.control": "{device}: “{from}” is controlling the terminal of partner “{name}”\nThey can type anything on “{device}”, including answers to permission requests. If this isn’t you, go to “{device}” now and end the connection from that partner’s Terminal, or turn off remote access in Settings.",
+  "notice.view.watch": "{device}: “{from}” is viewing the screen of partner “{name}”\nIf this isn’t you, go to “{device}” and end the connection from that partner’s Terminal, or turn off remote access in Settings."
 }

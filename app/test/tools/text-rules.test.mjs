@@ -94,4 +94,7 @@ test('#6706_文字規則_不准出現類也掃繁中字串表每個值_zhPrefix�
   assert.equal(evaluateTable({ op: 'has', pat: '沒事' }, { 'x.y': '沒事' }).length, 1)
   assert.equal(evaluateTable({ op: 'hasNot', pat: '不會離開' }, { 'x.y': '  ' }).length, 1)
   assert.equal(evaluateTable({ op: 'hasNot', pat: '不會離開', zhPrefix: 'chat.' }, { 'chat.y': '', 'x.y': '沒事' }).length, 1)
+  assert.deepEqual(evaluateTable({ op: 'hasNot', pat: '不會離開', zhSkip: ['x.y'] }, { 'x.y': '不會離開', 'x.z': '不會離開' }).map(h => h.key), ['x.z'])
+  assert.deepEqual(evaluateTable({ op: 'hasNot', pat: '不會離開', zhSkip: ['x.y'] }, { 'x.y': '沒事', 'x.z': '沒事' }).map(h => h.key), ['x.y'], '用不到的放行要拿掉')
+  assert.deepEqual(evaluateTable({ op: 'hasNot', pat: '不會離開', zhSkip: ['gone.y'] }, { 'x.y': '沒事' }).map(h => h.key), ['gone.y'])
 })

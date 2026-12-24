@@ -99,15 +99,18 @@ test('#4072 帶簽章換公鑰：接受、當下寄一封不含指紋的通知',
 
 test('#4072 換鑰匙通知：最後一份定義 publish_signed 的 migration 講自動接受、不叫人按忘記，其餘照舊', () => {
   const defs = files.filter(f => read(f).includes('create or replace function public.asn_relay_device_key_publish_signed('))
+  const at = defs.indexOf('20261216100000_device_key_notice_auto_accept.sql')
   const last = read(defs.at(-1))
-  const prev = read(defs.at(-2))
+  const mine = read(defs[at])
+  const prev = read(defs[at - 1])
   const fn = s => s.match(/create or replace function public\.asn_relay_device_key_publish_signed\([\s\S]*?\$function\$;/)[0]
   const notice = s => fn(s).match(/'：換了裝置金鑰' \|\| E'\\n'\s*\|\| '([^']*)'/)[1]
   assert.doesNotMatch(notice(last), /認得的電腦」按忘記/)
   assert.match(notice(last), /自動接受新金鑰/)
   assert.match(notice(last), /還沒更新的電腦會先拒絕連線/)
-  assert.equal(fn(last).replace(notice(last), ''), fn(prev).replace(notice(prev), ''))
-  const down = fs.readFileSync(new URL(`../rollback/${defs.at(-1).replace('.sql', '_down.sql')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  assert.equal(notice(mine), notice(last))
+  assert.equal(fn(mine).replace(notice(mine), ''), fn(prev).replace(notice(prev), ''))
+  const down = fs.readFileSync(new URL(`../rollback/${defs[at].replace('.sql', '_down.sql')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   assert.equal(fn(down), fn(prev))
 })
 
