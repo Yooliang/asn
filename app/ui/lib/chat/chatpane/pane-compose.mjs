@@ -235,6 +235,7 @@ export function usePaneCompose({
     const onComposeFocus = () => { composeFocus.value = true; usingTerm = false }
     const onComposeBlur = () => { composeFocus.value = false; if (draft.value === '') lcToolsOpen.value = false }
     onMounted(() => nextTick(fitCompose))
+    watch([draft, () => props.friend?.id], ([text, id], [, before]) => { if (text === '' || id !== before) mention.value = null })
     function onDraftInput() {
       if (!isRoom.value) return
       const q = mentionQuery(draft.value, composeEl.value?.selectionStart)
