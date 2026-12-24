@@ -149,6 +149,7 @@ mod group_member_remove_4407_tests;
 mod group_invite_note_6062_tests;
 #[cfg(test)]
 mod pair_bodies_3069_tests;
+#[cfg(test)]
 mod group_invite_cards_5901_tests;
 #[cfg(test)]
 mod closed_port_3031_tests;
