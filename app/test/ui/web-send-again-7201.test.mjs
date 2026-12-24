@@ -15,25 +15,25 @@ const answer = (status, json) => ({ ok: status < 400, status, headers: { get: ()
 function rig(bad, { action = 'send', timeoutMs } = {}) {
   const letters = new Map(), calls = [], left = [...bad]
   const fetchFn = async (url, init = {}) => {
-    const name = new URL(url).searchParams.get('action')
-    if (!name) return { ok: true, status: 200 }
+    const called = new URL(url).searchParams.get('action')
+    if (!called) return { ok: true, status: 200 }
     const body = init.body ? JSON.parse(init.body) : null
-    calls.push({ name, body })
-    const mode = name === action ? left.shift() : undefined
+    calls.push({ called, body })
+    const mode = called === action ? left.shift() : undefined
     if (mode === 'offline') throw new TypeError('Failed to fetch')
     if (typeof mode === 'number') return answer(mode, { error: 'internal' })
-    if (name === 'send') letters.set(body.client_id, letters.get(body.client_id) ?? { ...body, id: `m${letters.size + 1}` })
+    if (called === 'send') letters.set(body.client_id, letters.get(body.client_id) ?? { ...body, id: `m${letters.size + 1}` })
     if (mode === 'lost') throw new TypeError('network connection lost')
     if (mode === 'cut') return { ...answer(200, {}), text: async () => { throw new TypeError('cut') } }
-    if (name === 'attach_init') return answer(200, { id: FILE_ID, upload_url: `${BASE}/up` })
-    if (name === 'send') return answer(200, { id: letters.get(body.client_id).id })
+    if (called === 'attach_init') return answer(200, { id: FILE_ID, upload_url: `${BASE}/up` })
+    if (called === 'send') return answer(200, { id: letters.get(body.client_id).id })
     return answer(200, { seq: 1 })
   }
   const session = createWebSession({ storage: memory() })
   session.setToken('a.b.c')
   const backend = createBackend({ base: BASE, session, fetchFn, log: () => {}, resendWaitsMs: [0, 0, 0], ...(timeoutMs === undefined ? {} : { timeoutMs }) })
   const host = createWebHost({ storage: memory(), backend, base: BASE, fetchFn, releases: async () => [] })
-  return { host, letters, sent: () => calls.filter(c => c.name === action) }
+  return { host, letters, sent: () => calls.filter(c => c.called === action) }
 }
 const text = r => r.host.invoke('relay_send', { payload: { to_node: NODE, body: '你好', expects_reply: true } })
 const file = r => r.host.invoke('relay_send_attachment', { payload: { to_node: NODE, kind: 'file', name: 'a.txt', data: btoa('abc'), caption: '', expects_reply: true } })
