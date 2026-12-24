@@ -4,6 +4,7 @@
 // 有出現在 nodes 裡＝這台在本人帳號底下；update 有值＝已送出要求（pending 等對方取走、taken 對方更新中、failed 失敗）。
 import { compareVersion } from '../device/presence.mjs'
 import { latestVersionOn } from './releases.mjs'
+import { updateErrorText } from './update.mjs'
 
 // 輪詢節奏（#2161 F1）：有遠端更新進行中才 15 秒一次，平時 5 分鐘；視窗隱藏且沒有進行中的更新就暫停（回到可見時補打一次）
 export const ACTIVE_POLL_MS = 15000
@@ -64,7 +65,7 @@ export function remoteUpdateView(mine, node, outdated, localErr = '') {
   const u = mine[node]
   if (u?.state === 'pending') return { label: '已送出更新要求', busy: true, tone: 'busy', title: '等對方的 ASN 下一次回報時就會開始更新' }
   if (u?.state === 'taken') return { label: '更新中…', busy: true, tone: 'busy', title: '對方正在下載、安裝，完成後會自動重開' }
-  if (u?.state === 'failed') return { label: '更新失敗，重試', busy: false, tone: 'err', title: u.detail || '對方更新失敗' }
+  if (u?.state === 'failed') return { label: '更新失敗，重試', busy: false, tone: 'err', title: updateErrorText(u.detail) || '對方更新失敗' }
   if (localErr) return { label: '更新', busy: false, tone: 'err', title: localErr }
   return { label: '更新', busy: false, tone: 'idle', title: '請這台設備自己下載、驗簽並安裝新版（不經 AI）' }
 }
