@@ -77,6 +77,27 @@ run('#6218 斷線重連：補完才處理新送來的，斷線期間的信在前
   assert.equal(w.count('inbox'), pulls)
 })
 
+run('#6218 拉信途中斷線重連：舊那一輪拉完不算補完，新一輪補完前不直接收新送來的', { env: ON }, async w => {
+  const conn = await settled(w)
+  const gate = () => { let release; w.st.inboxGate = new Promise(r => { release = r }); return release }
+  const before = w.count('inbox')
+  const releaseOld = gate()
+  conn.push({ v: 1, t: 'bell', kind: 'mail' })
+  await w.until(() => w.count('inbox') === before + 1, '舊一輪開始拉')
+  conn.drop()
+  await w.until(() => w.conns.length === 2 && w.log().split('先補拉一次').length > 2, '重連')
+  w.st.mail(2)
+  const releaseNew = gate()
+  releaseOld()
+  await w.until(() => w.count('inbox') === before + 2, '新一輪開始拉')
+  w.conns[1].push(mailFrame(SEQ + 1, w.st.mail(3)))
+  await sleep(300)
+  assert.deepEqual(ids(w), [U(1)])
+  releaseNew()
+  await w.until(() => w.cursor().cursor === SEQ + 1, '游標跟上')
+  assert.deepEqual(ids(w), [U(1), U(2), U(3)])
+})
+
 run('#6218 序號跳號：整批重拉一次補齊，之後照樣直接收', { env: ON }, async w => {
   const conn = await settled(w)
   const pulls = w.count('inbox')
@@ -146,6 +167,16 @@ run('#6218 重開後從存下的序號接，已收過的不重存', { env: ON },
   conn.push(mailFrame(SEQ + 1, w.st.mail(2)))
   await w.until(() => ids(w).length === 2, '接著收')
   assert.equal(w.count('inbox'), pulls)
+})
+
+run('#6218 換了節點代號：不沿用舊節點存下的游標，從頭補', { env: ON }, async w => {
+  await settled(w)
+  await w.stop()
+  assert.equal(w.cursor().node, 'cloudx')
+  fs.writeFileSync(w.file('link.json'), JSON.stringify({ node: '換掉前的節點', cursor: SEQ }))
+  w.start()
+  const conn = await w.linked(2)
+  assert.deepEqual(conn.got[0], { v: 1, t: 'resume', cursor: 0 })
 })
 
 run('#6218 這個 Node 沒有內建 WebSocket：講清楚、不換憑證，照舊輪詢收信', { env: { ...ON, ASN_RECV_POLL_MS: '700' }, args: ['--no-experimental-websocket'] }, async w => {
