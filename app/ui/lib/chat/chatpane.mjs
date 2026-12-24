@@ -40,6 +40,7 @@ import { usePaneTalk } from './chatpane/pane-talk.mjs'
 import { usePaneUsage } from './chatpane/pane-usage.mjs'
 import { useBarLook, useBarSources, usePaneBar } from './chatpane/pane-bar.mjs'
 import { PANE_MENU_PROPS, usePaneMenu } from './chatpane/pane-menu.mjs'
+import { useComposeBack } from './chatpane/pane-compose-back.mjs'
 import { MsgMenu } from './msg-menu.mjs'
 import { UsageBar } from '../usage/usage-bar.mjs'
 import { CHATPANE_PROPS } from './chatpane/props.mjs'
@@ -96,6 +97,7 @@ export const ChatPane = {
       props, emit, draft, draftKey, drafts, pickerOpen, replying, msgsEl, composeEl, isRoom, displayOnly, isNotice, scrollDown,
       getKeep,setKeep, setHoldUntil, shotOk, viewer, stepViewer, closeViewer, tell, untell, fid, send
     })
+    useComposeBack({ props, plusOpen, pickerOpen, composeEl })
     const paneMenu = usePaneMenu({ props, draft, replying, composeEl, isRoom, canReply, startReply, copyMsg, shownBody, bodyHtml, lay, isLine, tell })
     const canJump = m => !!(isRoom.value && props.openMember && m && m.k === 'them' && m.fk)
     const jumpLabel = m => `開啟和 ${plain(m.who || props.friend?.nick || '')} 的對話`

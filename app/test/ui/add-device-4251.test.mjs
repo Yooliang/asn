@@ -400,7 +400,7 @@ test('#4533 從帳號頁進來的新增頁：上面寫「← 帳號」，返回�
   }
 })
 
-test('#4533 窄版返回鍵：帳號頁進來的新增頁退回帳號分頁，其他情況照原本的退', async () => {
+test('#4533 窄版返回鍵：從哪一頁進來的新增頁就退回哪一頁，其他情況照原本的退', async () => {
   const { useNarrowSettings } = await import('../../ui/lib/roster/narrow-settings-view.mjs')
   let stepBack, setSt, st
   const flow = { state: null, left: 0, leave() { this.left++; this.state = { page: '', vendor: '', bind: null } } }
@@ -412,7 +412,10 @@ test('#4533 窄版返回鍵：帳號頁進來的新增頁退回帳號分頁，�
   } })
   try {
     flow.state = { page: 'agent', vendor: '', bind: null }
-    assert.equal(stepBack(), false, '設備頁進來的新增頁照原本退')
+    assert.equal(stepBack(), true, '設備頁進來的新增頁退回設備頁')
+    assert.deepEqual([flow.left, setSt.acctTab], [1, 'devices'])
+    assert.equal(stepBack(), false, '已經在設備頁，照原本退')
+    flow.left = 0
     flow.state = { page: 'pc', vendor: 'claude', bind: null, busy: true }
     assert.equal(stepBack(), true, '忙的時候留在原頁')
     assert.equal(flow.left, 0)

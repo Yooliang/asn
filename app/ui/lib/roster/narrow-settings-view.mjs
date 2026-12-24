@@ -23,10 +23,11 @@ export function useNarrowSettings({ fourth, st, setSt, summary, apply, wakeDevic
 
   fourth.useStepBack?.(() => {
     const flow = addFlow?.state
-    if (page.value?.kind !== 'acct' || page.value.node || setSt.acctTab !== 'devices' || !flow?.page || !(flow.bind || flow.vendor)) return false
+    if (page.value?.kind !== 'acct' || page.value.node || setSt.acctTab !== 'devices' || !flow?.page) return false
     if (flow.busy) return true
+    const fromAccounts = !!(flow.bind || flow.vendor)
     addFlow.leave()
-    setSt.acctTab = 'accounts'
+    if (fromAccounts) setSt.acctTab = 'accounts'
     return true
   })
 
