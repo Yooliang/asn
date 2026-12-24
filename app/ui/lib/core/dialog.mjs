@@ -22,6 +22,42 @@ const confirmShown = el => {
   }
   return true
 }
+const TABBABLE = 'a[href], button, input, select, textarea, summary, [tabindex]'
+const groupOf = el => el.getAttribute('name')
+const skipRadio = (el, all) => {
+  if (el.type !== 'radio' || !groupOf(el) || el.checked) return false
+  const group = all.filter(x => x.type === 'radio' && groupOf(x) === groupOf(el) && x.form === el.form)
+  return group.some(x => x.checked) || group[0] !== el
+}
+const tabStops = box => {
+  const all = [...box.querySelectorAll(TABBABLE)].filter(el => el.tabIndex >= 0 && !el.matches(':disabled') && confirmShown(el))
+  return all.filter(el => !skipRadio(el, all))
+}
+const keepTabIn = (e, box) => {
+  const now = document.activeElement
+  const stops = tabStops(box)
+  const edge = e.shiftKey ? stops[0] : stops.at(-1)
+  if (stops.length && now !== edge && now !== document.body && !(e.shiftKey && now === box)) return
+  e.preventDefault()
+  ;((e.shiftKey ? stops.at(-1) : stops[0]) ?? box).focus()
+}
+const isTab = e => (e.key === 'Tab' || e.code === 'Tab') && !e.defaultPrevented
+export const focusHold = () => {
+  let held = null
+  return box => {
+    if (box && !held) {
+      const trigger = document.activeElement
+      const onKey = e => { if (isTab(e) && !dialogAbove(box)) keepTabIn(e, box) }
+      document.addEventListener('keydown', onKey, true)
+      box.focus({ preventScroll: true })
+      held = { box, trigger, onKey }
+    } else if (!box && held) {
+      document.removeEventListener('keydown', held.onKey, true)
+      if (held.box.contains(document.activeElement) && held.trigger?.isConnected) held.trigger.focus({ preventScroll: true })
+      held = null
+    }
+  }
+}
 const confirmIn = box => [...openConfirms].some(c => confirmShown(c.root.value) && box?.contains(c.root.value))
 export const watchConfirmDismiss = (root, busy, cancel) => {
   const entry = { root, busy }
@@ -83,7 +119,11 @@ export const AsnDialog = {
         timer = setTimeout(done, SETTLE_MS)
       },
     })
-    const onKey = e => { if (onTop(entry) && closesDialog(e) && !confirmIn(box.value)) { e.preventDefault(); requestClose() } }
+    const onKey = e => {
+      if (!onTop(entry)) return
+      if (isTab(e)) keepTabIn(e, box.value)
+      else if (closesDialog(e) && !confirmIn(box.value)) { e.preventDefault(); requestClose() }
+    }
     onMounted(() => {
       for (const e of opened) if (e.closing && !e.box.value?.isConnected) opened.delete(e)
       opened.add(entry)
