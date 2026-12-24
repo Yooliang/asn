@@ -88,12 +88,12 @@ pub fn build_launchers_body(ids: Option<&[String]>) -> Result<Value, String> {
     match ids {
         None => Ok(json!({})),
         Some(l) if l.len() <= 20 && l.iter().all(|i| is_uuid_str(i)) => Ok(json!({ "ids": l })),
-        Some(_) => Err("查詢的編號格式不對".into()),
+        Some(_) => Err("要查的開窗紀錄格式不對".into()),
     }
 }
 
 pub fn build_launch_cancel_body(id: &str) -> Result<Value, String> {
-    if is_uuid_str(id) { Ok(json!({ "id": id })) } else { Err("這次開窗的編號格式不對".into()) }
+    if is_uuid_str(id) { Ok(json!({ "id": id })) } else { Err("這次開窗的紀錄格式不對".into()) }
 }
 
 pub const PARTNER_OPS: [&str; 8] = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove"];
