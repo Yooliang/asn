@@ -90,7 +90,7 @@ test('外殼接線：兩個插槽各自要有自己的授權處理，不能靠�
 
 test('操作文件的配對說明寫了被標為已擋下時怎麼做', () => {
   const doc = fs.readFileSync(new URL('../../../docs/design/LINUX-HEADLESS.md', import.meta.url), 'utf8')
-  assert.ok(doc.includes('那台被標為已擋下時，請到認得的電腦忘記它，再重新配對。'))
+  assert.ok(doc.includes('那台被標為已擋下時，請到設定 → 設備，開那台的「詳情」按「重新認這台」，再重新配對。'))
 })
 
 const want = (extra = {}) => ({ node: 'H', label: '工作機', used: new Set(), ...extra })
