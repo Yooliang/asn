@@ -87,7 +87,9 @@ use self::reporting::{REPORT_FAIL_LOG_EVERY, report_due, report_loop_paced, requ
 #[allow(unused_imports)]
 pub(crate) use self::reporting::report_loop_on;
 #[allow(unused_imports)]
-pub use self::reporting::{OtherLogins, ReportLog, decide, dropped_line, other_logins, other_logins_in, remote_list, remote_request, remote_status, report, report_loop, report_loop_with, signin_prompt};
+pub use self::reporting::{OtherLogins, ReportLog, decide, dropped_line, other_logins, other_logins_in, remote_list, remote_request, remote_status, report, report_loop, signin_prompt};
+#[cfg(test)]
+pub(crate) use self::reporting::report_loop_with;
 #[allow(unused_imports)]
 use self::taken::{AUTO_MAX_PER_HOUR, AUTO_WINDOW_MS, LOG_MAX_BYTES, auto_path, auto_record, auto_times, is_signed, log_event, log_path, row_vendor, set_meta, set_vendor, taken_path, taken_persist, taken_restore, vendor_of, with_taken};
 #[allow(unused_imports)]

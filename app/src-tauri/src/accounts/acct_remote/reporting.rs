@@ -74,7 +74,8 @@ where
     report_loop_on(&crate::claude_login::WAKE, polls, first, every, turned, tick).await
 }
 
-pub async fn report_loop_with<F, Fut, T>(wake: &tokio::sync::Notify, first: std::time::Duration, every: std::time::Duration, tick: F)
+#[cfg(test)]
+pub(crate) async fn report_loop_with<F, Fut, T>(wake: &tokio::sync::Notify, first: std::time::Duration, every: std::time::Duration, tick: F)
 where
     F: FnMut() -> Fut,
     Fut: std::future::Future<Output = Result<T, String>>,
