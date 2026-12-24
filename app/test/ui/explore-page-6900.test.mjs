@@ -90,7 +90,6 @@ test('分類鈕只在手機出現，按了送出代號', async () => {
 test('商品最多 4 個；按品類只剩那一類，再按回全部；點了開那一個', async () => {
   const m = mount({ data: dataOf() })
   assert.equal(count(m, '.xp-good'), 4)
-  keep.unmount()
   await m.trigger(m.findByText('生活', '.xp-gcat'), 'click')
   assert.deepEqual(m.findAll('.xp-good').map(e => e.dataset.key), ['p2'])
   await m.trigger(m.findByText('生活', '.xp-gcat'), 'click')
