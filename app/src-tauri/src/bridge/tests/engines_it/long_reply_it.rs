@@ -39,3 +39,14 @@ async fn 群組裡的長回覆_分兩則貼() {
     let posts: Vec<String> = h.fr.st.lock().unwrap().room_posts.iter().map(|p| p["body"].as_str().unwrap().to_string()).collect();
     check(&posts);
 }
+
+#[tokio::test]
+async fn 群組裡的長回覆_第一則貼不上去_後面不再貼() {
+    let mut h = eh(Some(json!([worker("Gemini", "agy-stream", json!({}))])), &[], "acp", &[]).await;
+    room_for(&h, vec![(2, &format!("@@ECHO_ALL {}", long()))]);
+    h.fr.st.lock().unwrap().room_post_status = 403;
+    h.core.pull_rooms(now()).await;
+    h.wait("貼失敗", |h| h.core.log.recent().iter().any(|l| l.contains("posted=false"))).await;
+    let st = h.fr.st.lock().unwrap();
+    assert_eq!(st.room_posts.iter().filter(|p| p["body"].as_str().unwrap().contains("行的內容")).count(), 1);
+}
