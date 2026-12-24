@@ -145,7 +145,8 @@ test('#7111 一對一：斷網與太長都留下原文和原因，不另外多�
   const relay = await startFakeRelay({ node: 'T', members: [{ id: 'T', agents: [{ name: 'T-ASN', status: 'idle' }] }, { id: 'W', agents: [{ name: 'W-政策', status: 'idle' }] }] })
   const base = httpTransport(relay.url, 'T-ASN')
   let off = '連線失敗'
-  const core = new AsnCore({ transport: { ...base, send: p => (off ? Promise.reject(new Error(`relay_send ${off}`)) : base.send(p)) }, store: memStore(), selfNode: 'T', windowName: 'T-ASN', isChatVisible: async () => false, pollMs: 60_000, rosterMs: 60_000 })
+  const ids = []
+  const core = new AsnCore({ transport: { ...base, send: p => (ids.push(p.client_id), off ? Promise.reject(new Error(`relay_send ${off}`)) : base.send(p)) }, store: memStore(), selfNode: 'T', windowName: 'T-ASN', isChatVisible: async () => false, pollMs: 60_000, rosterMs: 60_000 })
   await core.start()
   const id = fid('W', 'W-政策')
   let p = null
@@ -164,6 +165,11 @@ test('#7111 一對一：斷網與太長都留下原文和原因，不另外多�
     await p.act('retry')
     assert.equal(p.rows().length, 0)
     assert.equal(core.viewOf(id).at(-1).text, '報表好了嗎')
+    assert.match(ids[0], /^[0-9a-f-]{36}$/)
+    assert.deepEqual(ids, [ids[0], ids[0], ids[0]], '同一則重送用同一個編號，其實已經寄到的話對方不會收到兩份')
+    await p.type('報表好了嗎')
+    await p.press()
+    assert.notEqual(ids.at(-1), ids[0], '另外再打一次是新的一則')
     await p.type('長'.repeat(MAX_BODY + 1))
     await p.press()
     assert.match(p.rows()[0].note, /^訊息沒有送到：.*20000 字/)
