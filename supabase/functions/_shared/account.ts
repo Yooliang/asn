@@ -184,11 +184,10 @@ export async function handleAccountAction(
     if (error) { console.error("node_create", error); return { status: 500, body: { error: "internal" } }; }
     const d = data as Record<string, unknown>;
     if (typeof d?.error === "string") return mapError(d.error);
-    return { status: 200, body: { id: d.id, key, bell_topic: d.bell_topic, rotated: d.rotated === true } };
+    const reply = { status: 200, body: { id: d.id, key, bell_topic: d.bell_topic, rotated: d.rotated === true } };
+    return d.rotated === true && typeof d.id === "string" ? { ...reply, dropLink: { node: d.id } } : reply;
   }
 
-  // 帳號層的「我的名字」（所有設備共用，migration 20261022090000_owner_sender_display.sql）：
-  // body 帶 name ＝改；沒帶＝讀。一律要本人的登入憑證（上面已驗過）。預設值取登入資料的 name，沒有就 email @ 前面那段。
   if (action === "account_name") {
     const o = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
     let name: string | null = null;

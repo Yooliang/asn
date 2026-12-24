@@ -31,6 +31,7 @@ const OK: Handlers = {
   asn_relay_leave: null,
   asn_device_replace: { ok: true },
   asn_cloud_node_revoke: { ok: true },
+  asn_node_create: { id: "OLD2", bell_topic: "b", rotated: true },
   asn_relay_node_tenant: TENANT,
   asn_relay_link_take: null,
 };
@@ -85,7 +86,9 @@ const CASES: Record<string, Case> = {
   "設備自己離開": ["leave", APP, {}, "PC1", "asn_relay_leave", undefined],
   "新設備取代舊設備": ["device_replace", APP, { new: "PC1", old: "PC0" }, "PC0", "asn_device_replace", { error: "not_candidate" }],
   "移除雲端設備": ["cloud_node_revoke", APP, { node: "CLOUD1" }, "CLOUD1", "asn_cloud_node_revoke", { error: "not_found" }],
+  "同一台重新登入換金鑰": ["node_create", APP, { name: "家用機", device_id: "a".repeat(64) }, "OLD2", "asn_node_create", { error: "tenant_inactive" }],
 };
+const NEW_KEY_EACH_TIME = ["register", "node_create"];
 
 Deno.test("#6212 登出、金鑰重發、設備移除成功後，各自撤銷對的節點（全部登出撤整個帳號），帳號取自後台不取自請求；撤完才敲門鈴", async () => {
   for (const [name, [action, auth, body, node]] of Object.entries(CASES)) {
@@ -115,12 +118,19 @@ Deno.test("#6212 動作本身沒成功就不撤銷", async () => {
   }
 });
 
+Deno.test("#6212 第一次登入建立的新設備沒有舊連線，不撤銷", async () => {
+  const [action, auth, body] = CASES["同一台重新登入換金鑰"];
+  const f = fake({ ...OK, asn_node_create: { id: "NEW1", bell_topic: "b", rotated: false } });
+  const { value } = await withLink(true, () => relayCall(f.deps, WHO, action, body, auth));
+  assertEquals([value.status, f.revoked], [200, []]);
+});
+
 Deno.test("#6212 沒設機密或網址：回應一樣、不連常駐層、也不多查資料庫", async () => {
   for (const [name, [action, auth, body]] of Object.entries(CASES)) {
     const on = fake(OK), off = fake(OK);
     const a = await withLink(true, () => relayCall(on.deps, WHO, action, body, auth));
     const b = await withLink(false, () => relayCall(off.deps, WHO, action, body, auth));
-    if (action !== "register") assertEquals(b.value.body, a.value.body, name);
+    if (!NEW_KEY_EACH_TIME.includes(action)) assertEquals(b.value.body, a.value.body, name);
     assertEquals([b.value.status, off.revoked, b.warned], [200, [], []], name);
     assertEquals(off.rpcs.includes("asn_relay_node_tenant"), false, name);
     const own = (rpcs: string[]) => rpcs.filter((fn) => fn !== "asn_relay_node_tenant" && fn !== "asn_relay_link_take");
