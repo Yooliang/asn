@@ -102,11 +102,9 @@ const keyList = (v: unknown, max: number): string[] | null => {
   return v.every(validWindowKey) ? [...new Set(v as string[])] : null;
 };
 
-const NOT_ONE_LINE = /[\p{Cc}\p{Zl}\p{Zp}]/u;
+export const NOT_ONE_LINE = /[\p{Cc}\p{Zl}\p{Zp}]/u;
 const badGroupName = (name: string) => name.length === 0 || [...name].length > 60 || NOT_ONE_LINE.test(name);
 
-// 本人簽章過的讀寫：發言照舊帶 p_signed_user；讀、列表、成員清單改呼叫帶簽章的新函式（asn_relay_group_*），
-// 沒簽章時照舊呼叫原函式（簽章不變、行為與以前相同）
 const SIGNED_TARGET: Record<string, string> = {
   asn_relay_room_post: "asn_relay_room_post",
   asn_relay_room_post_reply: "asn_relay_room_post_reply",
