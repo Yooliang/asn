@@ -14,7 +14,7 @@ impl Room {
     fn drop_events(&mut self, over: impl Fn(&Value) -> bool) -> Answer<()> {
         let keep: Vec<Value> = self.events.iter().filter(|ev| !over(ev)).cloned().collect();
         if keep.len() < self.events.len() {
-            private_fs::write_private(&self.ledger().file(&self.id, "ledger.jsonl"), lines_of(&keep).as_bytes()).map_err(|e| failed(&format!("cannot shrink the ledger of {}", self.id), e))?;
+            private_fs::write_private(&self.ledger().events_file(&self.id), lines_of(&keep).as_bytes()).map_err(|e| failed(&format!("cannot shrink the ledger of {}", self.id), e))?;
             self.events = keep;
         }
         self.step("ledger");

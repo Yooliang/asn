@@ -102,6 +102,14 @@ impl Ledger {
         self.root.join("rooms").join(format!("{id}.{kind}"))
     }
 
+    fn state_file(&self, id: &str) -> PathBuf {
+        self.file(id, "state.json")
+    }
+
+    pub(crate) fn events_file(&self, id: &str) -> PathBuf {
+        self.file(id, "ledger.jsonl")
+    }
+
     pub(crate) fn archive_dir(&self, id: &str) -> PathBuf {
         self.root.join("archive").join(id)
     }
@@ -133,7 +141,7 @@ impl Ledger {
         })?;
         if access == Access::Make {
             private_fs::create_dir_all(&self.root.join("rooms")).map_err(|e| failed("cannot create the rooms folder", e))?;
-        } else if !self.file(id, "state.json").exists() {
+        } else if !self.state_file(id).exists() {
             return Err(self.stateless(id));
         }
         let lock = if access == Access::Look { file_lock::shared(&self.file(id, "lock")).map_err(|e| lock_failed(id, e))? } else { self.hold(id)? };
@@ -257,7 +265,7 @@ fn good_seat(seat: &Value) -> bool {
 
 impl Room {
     fn load(ledger: &Ledger, id: &str, lock: File, access: Access) -> Answer<Room> {
-        let raw = read_text(&ledger.file(id, "state.json")).map_err(|e| failed(&format!("cannot read the state of {id}"), e))?;
+        let raw = read_text(&ledger.state_file(id)).map_err(|e| failed(&format!("cannot read the state of {id}"), e))?;
         let saved = match &raw {
             Some(raw) => read_saved(raw, id)?,
             None if access != Access::Make => return Err(ledger.stateless(id)),
@@ -282,7 +290,7 @@ impl Room {
         }
         let hot = whole(rows.clone(), floor + 1, end);
         dirty |= hot != rows;
-        let events = read_events(&ledger.file(id, "ledger.jsonl"))?;
+        let events = read_events(&ledger.events_file(id))?;
         Ok(Room { ledger: ledger.clone(), id: id.into(), _lock: lock, kind: saved.kind, end, cleared_to: saved.cleared_to, archives: saved.archives, seats: saved.seats, hot, events, seats_lost, dirty, saved: raw.unwrap_or_default() })
     }
 
@@ -293,7 +301,7 @@ impl Room {
         let archives: Vec<Value> = self.archives.iter().map(|a| json!({"day": a.day, "from": a.from, "to": a.to})).collect();
         let state = json!({"v": LEDGER_VERSION, "room": self.id, "kind": self.kind, "written_seq": self.end, "cleared_to": self.cleared_to, "archives": archives, "seats": self.seats}).to_string();
         if state != self.saved {
-            private_fs::write_private(&self.ledger.file(&self.id, "state.json"), state.as_bytes()).map_err(|e| failed(&format!("cannot save the state of {}", self.id), e))?;
+            private_fs::write_private(&self.ledger.state_file(&self.id), state.as_bytes()).map_err(|e| failed(&format!("cannot save the state of {}", self.id), e))?;
             self.saved = state;
         }
         self.step("state");
@@ -346,7 +354,7 @@ impl Room {
 
     pub(crate) fn add_events(&mut self, events: Vec<Value>) -> Answer<()> {
         if !events.is_empty() {
-            self.append(&self.ledger.file(&self.id, "ledger.jsonl"), &events)?;
+            self.append(&self.ledger.events_file(&self.id), &events)?;
             self.events.extend(events);
         }
         self.step("ledger");

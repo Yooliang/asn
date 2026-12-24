@@ -42,6 +42,11 @@ pub(crate) fn create_dir_all(d: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(d)
 }
 
+#[cfg(desktop)]
+pub(crate) fn is_leftover(name: &str) -> bool {
+    name.rsplit('.').next() == Some("tmp")
+}
+
 pub(crate) fn write_private_new(path: &Path, text: &[u8]) -> std::io::Result<bool> {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let tmp = PathBuf::from(format!("{}.{}.{}.link", path.display(), std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
