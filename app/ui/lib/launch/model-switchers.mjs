@@ -1,5 +1,5 @@
 import { createGeminiSwitcher } from './model-gemini.mjs'
-import { createGrokSwitcher } from './model-grok.mjs'
+import { createGrokSwitcher, createWorkerSwitcher } from './model-grok.mjs'
 import { createPiSwitcher } from './model-pi.mjs'
 import { createRemoteModelSwitcher } from './model-remote.mjs'
 import { createModelSwitcher, modelRoute } from './model-switch.mjs'
@@ -11,6 +11,7 @@ const MAKERS = {
   remote: ({ api }) => createRemoteModelSwitcher({ api }),
   gemini: ({ api, selfNode }) => createGeminiSwitcher({ api, selfNode }),
   grok: ({ api, selfNode }) => createGrokSwitcher({ api, selfNode }),
+  worker: createWorkerSwitcher,
   pi: ({ api, selfNode }) => createPiSwitcher({ api, selfNode }),
 }
 

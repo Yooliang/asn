@@ -35,7 +35,6 @@ export default {
     { op: 'match', pat: /function toggleSubs\(\) \{ if \(!slot\.value\.subs\.ok\) return;/, why: '大按鈕反灰改 aria-disabled（#1571）：沒有原生 disabled、反灰有原因、點了在 handler 擋掉；樣式跟著改', from: 'actionbar.test.mjs:165' },
     { op: 'match', pat: /function toggle\(\) \{ if \(blocked\(\)\) return;/, why: '大按鈕反灰改 aria-disabled（#1571）：沒有原生 disabled、反灰有原因、點了在 handler 擋掉；樣式跟著改', from: 'actionbar.test.mjs:166' },
     { op: 'match', pat: /anchorOf: BELOW_LEFT, blocked: \(\) => props\.disabled/, why: '大按鈕反灰改 aria-disabled（#1571）：沒有原生 disabled、反灰有原因、點了在 handler 擋掉；樣式跟著改', from: 'actionbar.test.mjs:167' },
-    { op: 'match', pat: /if \(modelRoute\(props\.friend, props\.selfNode\) === 'op'\) \{[^\n]*Object\.assign\(opDlg, \{ open: true, item: \{ key: 'model'/, why: '接線：名單右鍵用 barSlots 的第 2、3 格與 partnerMenuItems；ACP／pi 的切換模型開夥伴管理對話框，Claude 開切換模型框', from: 'bar-slots.test.mjs:120' },
     { op: 'match', pat: /const canRestart = computed\(\(\) => Boolean\(!lite\.value && !isRoom\.value && props\.api && opsAll\.value\.find\(i => i\.key === 'p:restart'\)\?\.ok\)\)/, why: '功能列的重開：只有管理選單那項「重開」能按才算，並且呼叫的就是 p:restart', from: 'chat-notes-2425.test.mjs:51', lf: true },
     { op: 'match', pat: /function restartPartner\(\) \{ if \(canRestart\.value\) void pickOps\('p:restart'\) \}/, why: '功能列的重開：只有管理選單那項「重開」能按才算，並且呼叫的就是 p:restart', from: 'chat-notes-2425.test.mjs:52', lf: true },
     { op: 'match', pat: /return \{ canRestart, restartPartner,/, why: '功能列的重開：只有管理選單那項「重開」能按才算，並且呼叫的就是 p:restart', from: 'chat-notes-2425.test.mjs:53', lf: true },

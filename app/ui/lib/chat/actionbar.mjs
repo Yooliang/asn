@@ -488,7 +488,6 @@ export const ActionBar = {
     function onModel() {
       if (!slot.value.model.ok) return
       subs.open = false; tasks.open = false
-      if (modelRoute(props.friend, props.selfNode) === 'op') { Object.assign(opDlg, { open: true, item: { key: 'model', ok: true, reason: '' } }); return }
       Object.assign(modelPick, { open: true, friend: props.friend, busy: false })
     }
     const closeModelPick = () => closeUnlessBusy(modelPick)

@@ -85,7 +85,7 @@ test('接線：前端 transport、Rust 指令註冊、名單右鍵選單都有',
   assert.match(lib, /async fn model_switch_run/)
   assert.match(lib, /generate_handler!\[[^\]]*model_switch_query, model_switch_run/s)
   const js = jsSource('ui/pages/list/list.js')
-  assert.match(js, /from '\.\.\/\.\.\/lib\/launch\/model-switch\.mjs'/)
+  assert.match(js, /from '\.\.\/\.\.\/lib\/launch\/model-switchers\.mjs'/)
   assert.match(js, /app\.component\('asn-model-picker', AsnModelPicker\)/)
 })
 
