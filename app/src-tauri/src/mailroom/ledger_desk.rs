@@ -192,10 +192,12 @@ fn event_of(kind: &str, seq: i64, member: &str, mark: &Value, now: i64) -> Value
     event
 }
 
+#[cfg(test)]
 pub(crate) fn ledger_mark_read(ledger: &Ledger, book: &Value, member: &str, upto: i64) -> Value {
     flat(mark_read(ledger, book, member, upto))
 }
 
+#[cfg(test)]
 fn mark_read(ledger: &Ledger, book: &Value, member: &str, upto: i64) -> Answer<Value> {
     let mut room = ledger.room(book, Access::Change)?;
     let read = number(&room.seat(member)?["read_seq"]);

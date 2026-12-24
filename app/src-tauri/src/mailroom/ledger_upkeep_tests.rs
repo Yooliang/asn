@@ -118,7 +118,7 @@ fn 清除_鎖檔要是原來那一個_不能刪掉重建() {
     let w = d.writer();
     d.with_letters(&w, 1);
     let held = std::fs::File::open(d.file("lock")).unwrap();
-    ok(ledger_wipe(&w, Wipe::Device));
+    ok(ledger_wipe(&w));
     assert_eq!(std::fs::metadata(d.file("lock")).unwrap().ino(), held.metadata().unwrap().ino());
 }
 
@@ -133,12 +133,12 @@ fn 清除_整台清到只剩鎖檔_只清本人就別人照舊() {
     ok(ledger_mark_read(&d.ledger, &book(), "u:me", 2));
     assert_eq!(ok(ledger_trim(&w, &book(), T0))["files"][0]["to"], 1);
     std::fs::write(d.ledger.root.join("accounts.json"), "{}").unwrap();
-    ok(ledger_wipe(&w, Wipe::Account { member: "u:me" }));
+    ok(ledger_forget(&w, "u:me"));
     assert!(!d.ledger.root.join("accounts.json").exists());
     assert_eq!(ledger_mark_read(&d.ledger, &book(), "u:me", 2), json!({"error": "not_member"}));
     assert_eq!(seqs(&ok(d.claim(A, "w1", T0 + MINUTE))["again"]), vec![2], "夥伴領著的照舊");
     std::fs::write(d.file("jsonl.99.tmp"), "寫到一半的內文").unwrap();
-    ok(ledger_wipe(&w, Wipe::Device));
+    ok(ledger_wipe(&w));
     let names: Vec<_> = std::fs::read_dir(d.ledger.root.join("rooms")).unwrap().map(|e| e.unwrap().file_name()).collect();
     assert_eq!(names, vec![std::ffi::OsString::from("r1.lock")]);
     assert_eq!(std::fs::read_dir(d.ledger.root.join("archive")).unwrap().count(), 0);

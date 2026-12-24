@@ -592,7 +592,6 @@ pub struct Core {
     ledger: ledger_mail::LedgerMail,
 }
 
-/// 自動回信模式：交辦後這段時間內，就算 worker 這一輪的結果已回來，仍視為忙碌（它可能正接著處理排隊中的下一則）
 const RESPOND_BUSY_GRACE_MS: u64 = 120_000;
 
 /// 群組發言失敗的白話原因（#1135）：只放固定分類，不放後台原文

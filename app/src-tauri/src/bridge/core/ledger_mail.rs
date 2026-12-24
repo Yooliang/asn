@@ -3,7 +3,7 @@ use crate::ledger_cloud::{ledger_accept, ledger_boot, ledger_report, ledger_repo
 use crate::ledger_desk::{ledger_mark, ledger_read};
 use crate::ledger_files::{Ledger, Writer};
 use crate::ledger_hand::{ledger_take, ledger_waiting};
-use crate::ledger_upkeep::{ledger_purge, ledger_sweep, ledger_trim, ledger_wipe, Wipe};
+use crate::ledger_upkeep::{ledger_purge, ledger_sweep, ledger_trim, ledger_wipe};
 
 const BY: &str = "bridge";
 const PAGE: u64 = 100;
@@ -42,9 +42,9 @@ pub(super) struct LedgerMail {
     on: bool,
     used: bool,
     told_busy: bool,
-    rooms: HashMap<String, Kind>,
+    rooms: crate::key_tables::RoomIdTable<Kind>,
     slips: HashMap<MailId, Slip>,
-    agents: HashMap<String, String>,
+    windows: crate::key_tables::SeatIdTable<String>,
     sweep_at: u64,
     trim_at: u64,
     refused: Option<(u64, u32)>,
@@ -54,7 +54,7 @@ impl LedgerMail {
     pub(super) fn new(home: &std::path::Path) -> LedgerMail {
         let ledger = Ledger::at(home);
         let used = ledger.root.join("rooms").exists();
-        LedgerMail { ledger, writer: None, on: false, used, told_busy: false, rooms: HashMap::new(), slips: HashMap::new(), agents: HashMap::new(), sweep_at: 0, trim_at: 0, refused: None }
+        LedgerMail { ledger, writer: None, on: false, used, told_busy: false, rooms: HashMap::new(), slips: HashMap::new(), windows: HashMap::new(), sweep_at: 0, trim_at: 0, refused: None }
     }
 
     fn off(&mut self) {
@@ -202,7 +202,7 @@ impl Core {
             return Some(at.split_once('/').map(|(_, w)| w.to_string()).unwrap_or_default());
         }
         let here = member.strip_prefix("p:").and_then(|p| p.parse::<PartnerId>().ok()).and_then(|p| self.window(Some(&p)).map(|w| w.name.clone()));
-        here.or_else(|| self.ledger.agents.get(member).cloned())
+        here.or_else(|| self.ledger.windows.get(member).cloned())
     }
 
     pub(super) async fn pull_pairs(&mut self, list: &Value) {
@@ -435,7 +435,7 @@ impl Core {
         let page = page_of(&got);
         for s in &page.seats {
             if let (Some(id), Some(agent)) = (s["id"].as_str(), s["agent"].as_str()) {
-                self.ledger.agents.insert(id.to_string(), agent.to_string());
+                self.ledger.windows.insert(id.to_string(), agent.to_string());
             }
         }
         Ok(page)
@@ -518,11 +518,11 @@ impl Core {
         let owed = self.ledger_do(move |w| ledger_report(w, &at)).await;
         let mut sent = serde_json::Map::new();
         for (member, owe) in owed["members"].as_object().cloned().unwrap_or_default() {
-            let Some(agent) = self.ledger_agent(&member) else {
+            let Some(window) = self.ledger_agent(&member) else {
                 self.log.line(&format!("ledger: room={room} cannot report for {member}: no window name known yet"));
                 continue;
             };
-            match self.report_member(room, kind, &agent, &owe).await {
+            match self.report_member(kind, json!({ "room": room, "as_agent": Some(window).filter(|w| !w.is_empty()) }), &owe).await {
                 Ok(told) => drop(sent.insert(member, told)),
                 Err(e) => self.log.line(&format!("ledger: report failed room={room} member={member}: {e}")),
             }
@@ -536,12 +536,10 @@ impl Core {
         }
     }
 
-    async fn report_member(&self, room: &str, kind: Kind, agent: &str, owe: &Value) -> Result<Value, String> {
+    async fn report_member(&self, kind: Kind, seat: Value, owe: &Value) -> Result<Value, String> {
         let ask = |more: Value| {
-            let mut b = json!({ "room": room });
-            if !agent.is_empty() {
-                b["as_agent"] = json!(agent);
-            }
+            let mut b = seat.clone();
+            b.as_object_mut().into_iter().for_each(|b| b.retain(|_, v| !v.is_null()));
             for (k, v) in more.as_object().into_iter().flatten() {
                 b[k] = v.clone();
             }
@@ -637,8 +635,8 @@ impl Core {
         }
         let (held, home) = (self.ledger.writer.clone(), self.ledger.ledger.clone());
         let wiped = tokio::task::spawn_blocking(move || match held {
-            Some(w) => ledger_wipe(&w, Wipe::Device),
-            None => home.writer().map_or_else(|e| e, |w| ledger_wipe(&w, Wipe::Device)),
+            Some(w) => ledger_wipe(&w),
+            None => home.writer().map_or_else(|e| e, |w| ledger_wipe(&w)),
         })
         .await
         .unwrap_or_else(|e| json!({ "error": e.to_string() }));

@@ -79,5 +79,8 @@ pub type MuxSocketMap<V> = BTreeMap<String, V>;
 /// 以 Linux 發行版代號為鍵的表（內建 WezTerm 版本資料每個發行版一筆）。
 pub type DistroTable<V> = BTreeMap<String, V>;
 
-/// 以啟動設定檔代號（`claude`、`codex`…）為鍵的表。
 pub type ProfileTable<P> = HashMap<String, P>;
+
+pub type RoomIdTable<V> = HashMap<String, V>;
+
+pub type SeatIdTable<V> = HashMap<String, V>;

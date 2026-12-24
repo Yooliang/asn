@@ -112,28 +112,21 @@ pub(crate) fn ledger_sweep(w: &Writer, now: i64) -> Value {
     }))
 }
 
-pub(crate) enum Wipe<'a> {
-    Device,
-    Account { member: &'a str },
+pub(crate) fn ledger_wipe(w: &Writer) -> Value {
+    flat(remove(&w.ledger.root.join("accounts.json")).and_then(|()| wipe_all(&w.ledger)))
 }
 
-pub(crate) fn ledger_wipe(w: &Writer, scope: Wipe) -> Value {
-    flat(wipe(w, scope))
-}
-
-fn wipe(w: &Writer, scope: Wipe) -> Answer<Value> {
-    remove(&w.ledger.root.join("accounts.json"))?;
-    let member = match scope {
-        Wipe::Account { member } => member,
-        Wipe::Device => return wipe_all(&w.ledger),
-    };
-    each_room(&w.ledger, |_, book| {
-        let mut room = w.ledger.room(book, Access::Make)?;
-        room.seats.remove(member);
-        room.save()?;
-        room.drop_events(|ev| ev["m"] == member)?;
-        Ok(None)
-    })
+#[cfg(test)]
+pub(crate) fn ledger_forget(w: &Writer, member: &str) -> Value {
+    flat(remove(&w.ledger.root.join("accounts.json")).and_then(|()| {
+        each_room(&w.ledger, |_, book| {
+            let mut room = w.ledger.room(book, Access::Make)?;
+            room.seats.remove(member);
+            room.save()?;
+            room.drop_events(|ev| ev["m"] == member)?;
+            Ok(None)
+        })
+    }))
 }
 
 fn wipe_all(ledger: &Ledger) -> Answer<Value> {

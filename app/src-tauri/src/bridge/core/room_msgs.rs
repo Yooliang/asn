@@ -358,7 +358,6 @@ impl Core {
         }
     }
 
-    /// 某則訊息前面最近 n 則（只讀：一定帶 since，不動後端已讀）；失敗回空陣列，不擋轉交
     pub(super) async fn room_context(&self, room_id: &str, member: &str, seq: u64) -> Vec<Value> {
         let n = rooms::CONTEXT_COUNT as u64;
         if let Some(near) = self.ledger_context(room_id, member, seq, n).await {

@@ -1,5 +1,5 @@
 use super::*;
-use std::collections::BTreeMap;
+use crate::key_tables::{RoomIdTable, SeatIdTable};
 
 const ROOM: &str = "dm-00000000000000000001";
 const HER: &str = "n:T/T-乙";
@@ -17,7 +17,7 @@ struct DmSeat {
 struct DmRoom {
     last: u64,
     letters: Vec<Value>,
-    seats: BTreeMap<String, DmSeat>,
+    seats: SeatIdTable<DmSeat>,
 }
 
 impl DmRoom {
@@ -39,7 +39,7 @@ impl DmRoom {
 #[derive(Default)]
 pub(super) struct DmFake {
     on: bool,
-    rooms: BTreeMap<String, DmRoom>,
+    rooms: RoomIdTable<DmRoom>,
     calls: Vec<(String, Value)>,
     fail: Vec<String>,
     refuse: bool,
@@ -66,7 +66,6 @@ impl DmFake {
             return Some((500, json!({ "error": "internal" })));
         }
         let room = body["room"].as_str().unwrap_or_default().to_string();
-        let agent = body["as_agent"].as_str().unwrap_or_default().to_string();
         match action {
             "room_list" => {
                 let pairs: Vec<Value> = self.rooms.iter().flat_map(|(id, r)| r.seats.iter().map(move |(key, s)| json!({ "room": id, "key": key, "last_seq": r.last, "read_seq": s.read, "visible_from_seq": 0, "cursor": r.cursor(s) }))).collect();
@@ -95,7 +94,7 @@ impl DmFake {
                 let shared: Vec<Value> = page.iter().map(|l| json!({ "seq": l["seq"], "legacy_id": l["id"], "from": "p:sender", "from_kind": "ai", "body": l["body"], "at": l["created_at"], "expects_reply": l["expects_reply"], "voice": l["voice"], "attachments": l["attachments"] })).collect();
                 let views: Vec<Value> = r.seats.iter().map(|(id, s)| {
                     let own: Vec<Value> = page.iter().map(|l| {
-                        let to_me = l["to_agent"] == json!(s.label);
+                        let to_me = l["seat"] == json!(id);
                         let mut m = json!({ "seq": l["seq"], "for_me": to_me });
                         if to_me {
                             m["letter"] = LETTER.iter().filter(|k| l.get(**k).is_some()).map(|k| (k.to_string(), l[*k].clone())).collect();
@@ -108,7 +107,7 @@ impl DmFake {
                 Some((200, json!({ "kind": "pair", "room": room, "last_seq": r.last, "full": full, "messages": shared, "views": views })))
             }
             "room_read" | "room_delivered" | "room_ack" => {
-                let seat = self.rooms.get_mut(&room)?.seats.values_mut().find(|s| s.label == agent)?;
+                let seat = self.rooms.get_mut(&room)?.seats.get_mut(&format!("n:T/{}", body["as_agent"].as_str()?))?;
                 match action {
                     "room_read" => seat.read = seat.read.max(body["since"].as_u64()? + 1),
                     "room_delivered" => seat.delivered = seat.delivered.max(body["upto"].as_u64()?),
@@ -138,7 +137,7 @@ impl DmFake {
             return vec![];
         }
         self.rooms.iter().flat_map(|(id, r)| {
-            r.seats.values().flat_map(|s| r.open(s).into_iter().filter(|l| l["to_agent"] == json!(s.label)).collect::<Vec<_>>()).map(move |mut l| {
+            r.seats.iter().flat_map(|(at, s)| r.open(s).into_iter().filter(|l| l["seat"] == json!(at)).collect::<Vec<_>>()).map(move |mut l| {
                 l["room"] = json!(id);
                 l
             })
@@ -162,8 +161,13 @@ impl FakeRelay {
         s.dm.rooms.insert(ROOM.into(), DmRoom { seats, ..Default::default() });
     }
 
-    fn say(&self, seq: u64, mut l: Value) {
+    fn say(&self, seq: u64, l: Value) {
+        self.say_to(HER, seq, l);
+    }
+
+    fn say_to(&self, seat: &str, seq: u64, mut l: Value) {
         l["seq"] = json!(seq);
+        l["seat"] = json!(seat);
         let mut s = self.st.lock().unwrap();
         let r = s.dm.rooms.get_mut(ROOM).unwrap();
         r.last = r.last.max(seq);
@@ -319,7 +323,7 @@ async fn _5162_同一台兩位各寄對方_一次讀回來_各拿各的() {
     h.core.pull("startup", T0 + 1).await;
     let reads = h.fr.calls("room_read").len();
     h.fr.say(1, letter(1, json!({ "to_agent": "T-乙", "from_node": "T", "from_agent": "T-甲" })));
-    h.fr.say(2, letter(2, json!({ "to_agent": "T-甲", "from_node": "T", "from_agent": "T-乙" })));
+    h.fr.say_to(HIM, 2, letter(2, json!({ "to_agent": "T-甲", "from_node": "T", "from_agent": "T-乙" })));
     h.core.pull_mail("bell-mail", T0 + 2).await;
     let asked = h.fr.calls("room_read").into_iter().skip(reads).filter(|b| b["by_node"] == true).count();
     assert_eq!(asked, 1);
@@ -389,9 +393,13 @@ async fn _5162_送不出去的信先不算做完_後台不通時下次再報() {
     h.fr.st.lock().unwrap().dm.fail = vec!["room_ack".into()];
     worker_ok(&mut h.core, &uid(1), T0 + 4).await;
     assert!(h.fr.seat(HER).done.is_empty());
+    std::fs::remove_file(h.work.path().join("pending.json")).unwrap();
+    let mut h = h.reopened(T0 + 5).await;
+    h.core.pull("startup", T0 + 5).await;
+    assert!(h.said().is_empty(), "本機做過的，後台還沒收到回報、信箱裡還看得到，也不再交一次");
     h.fr.st.lock().unwrap().dm.fail.clear();
-    h.core.pull("poll", T0 + 5).await;
-    assert_eq!((h.fr.seat(HER).done, h.said().len()), (vec![1], 1));
+    h.core.pull("poll", T0 + 6).await;
+    assert_eq!((h.fr.seat(HER).done, h.said().len()), (vec![1], 0));
 }
 
 #[tokio::test]
@@ -479,9 +487,11 @@ async fn _5162_群組重開_關回去_再打開_都不重播() {
     h.core.pull("poll", T0 + 60_002).await;
     assert_eq!(h.said().len(), 1);
     h.fr.st.lock().unwrap().dm.on = true;
-    h.core.pull("poll", T0 + 60_003).await;
-    h.core.pull("poll", T0 + 60_004).await;
-    assert_eq!(h.said().len(), 1, "關著的時候處理過的，打開後不再交一次");
+    std::fs::remove_file(h.work.path().join("pending.json")).unwrap();
+    let mut h = h.reopened(T0 + 70_000).await;
+    h.core.pull("startup", T0 + 70_000).await;
+    h.core.pull("poll", T0 + 70_001).await;
+    assert!(h.said().is_empty(), "關著的時候處理過的，打開後不再交一次");
 }
 
 #[tokio::test]
@@ -584,7 +594,7 @@ async fn _5162_領了四次都沒做完_記終局_跟寄件人說一次() {
     }
     let told: Vec<Value> = h.fr.sent().split_off(before);
     assert_eq!(told.len(), 1, "{told:?}");
-    assert!(told[0]["body"].as_str().unwrap().contains("交出去四次都沒有做完") && told[0]["reply_to"] == json!(uid(1)) && told[0]["to_agent"] == "W-政策");
+    assert!(told[0]["body"].as_str().unwrap().contains("交出去四次都沒有做完") && told[0]["reply_to"] == json!(uid(1)) && told[0]["to_node"] == "W");
     assert_eq!(h.events().last().unwrap(), &("failed".to_string(), 1));
     assert_eq!(h.fr.seat(HER).done, [1], "水位越過它，後台不再送來");
 }
