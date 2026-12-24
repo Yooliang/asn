@@ -14,17 +14,17 @@ const read = rel => fs.readFileSync(path.join(ui, rel), 'utf8').replace(/\r\n/g,
 const ORIGIN = 'https://web.example'
 
 const run = () => {
-  const on = {}
+  const on = {}, caught = {}
   const attrs = new Set()
   const app = { cloaked: true, hasAttribute: n => n === 'v-cloak' && app.cloaked }
   const page = { app, reloads: 0 }
-  const listen = (type, fn) => { on[type] = fn }
+  const listen = (type, fn, capture) => { on[type] = fn; caught[type] = capture === true }
   const document = {
     documentElement: { setAttribute: n => attrs.add(n) }, getElementById: id => (id === 'app' ? page.app : null), addEventListener: listen,
     location: { origin: ORIGIN, reload: () => { page.reloads++ } },
   }
   vm.runInNewContext(read(SCRIPT), { document, window: { addEventListener: listen } })
-  return { page, app, on, failed: () => attrs.has('data-boot-failed') }
+  return { page, app, on, caught, failed: () => attrs.has('data-boot-failed') }
 }
 const script = src => ({ target: { tagName: 'SCRIPT', src } })
 
@@ -43,6 +43,7 @@ for (const [name, html] of [['網頁版', () => prepareListPage(read(LIST_PAGE))
 
 test('#7565 自己的程式檔載入失敗：馬上標記；畫面已經出來、別的網站的檔、圖片都不算', () => {
   const a = run()
+  assert.equal(a.caught.error, true, '檔案載入失敗不會往上冒，要在捕捉階段聽')
   a.on.error(script(`${ORIGIN}/lib/liff/liff.js`))
   assert.equal(a.failed(), true)
 
@@ -68,10 +69,10 @@ test('#7565 按「重新整理」重新載入；按別處不動', () => {
   assert.equal(a.page.reloads, 1)
 })
 
-test('#7565 標記後說明馬上出現、其他畫面收起來，不等 15 秒；樣式排在共用樣式之後', () => {
+test('#7565 標記後說明馬上出現，不等 15 秒；蓋在最上面、不佔版面，樣式排在共用樣式之後', () => {
   const css = read(STYLE)
-  assert.match(css, /:root\[data-boot-failed\] body>:not\(\.web-boot-note\)\{display:none!important\}/)
-  assert.match(css, /#app\[v-cloak\]~\.web-boot-note,:root\[data-boot-failed\] \.web-boot-note\{display:flex/)
+  assert.match(css, /^\.web-boot-note\{display:none;position:fixed;inset:0;/, '佔版面會把登入頁、取名頁擠到視窗外')
+  assert.match(css, /#app\[v-cloak\]~\.web-boot-note,:root\[data-boot-failed\] \.web-boot-note\{display:flex\}/)
   assert.match(css, /#app\[v-cloak\]~\.web-boot-note\{animation:boot-fail-show 0s linear 15s both\}/)
   assert.match(css, /:root\[data-boot-failed\] #app~\.web-boot-note\{animation:none\}/)
   const out = preparePage(read(LIFF_PAGE))
