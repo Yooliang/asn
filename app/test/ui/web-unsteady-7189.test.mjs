@@ -58,7 +58,7 @@ for (const [name, fetchFn] of [['沒網路', offline], ['登入伺服器回 503'
 
 test('#7189 換憑證被拒絕：照舊回登入畫面，憑證清掉', async () => {
   for (const code of [400, 401, 403]) {
-    const r = rig({ fetchFn: status(code) })
+    const r = rig({ fetchFn: async () => ({ status: code, json: async () => ({ error_code: 'session_not_found' }) }) })
     await r.login.boot()
     assert.equal(r.login.status().signed_in, false)
     assert.equal(r.store.load(), null)
