@@ -175,12 +175,15 @@ test('#6205 對照：覆蓋式寫入單獨連送兩次相同，中間夾一次�
   assert.equal(await name(), '舊名', '重送舊的那一次把新的蓋掉')
 })
 
-test('#6205 對照：領取類第二次拿不到東西、計次類多算一次，所以不重送', { skip }, async () => {
+test('#6205 對照：領取類第二次拿不到東西、回報類第二次回找不到、計次類多算一次，所以不重送', { skip }, async () => {
   const w = await world()
   await w.db.query("update relay.term_requests set status = 'approved', choice_n = null where id = $1", [id(5)])
   const [took, empty] = await twice(w, 'term_req_take', post(pc))
   assert.equal(took.body.requests.length, 1)
   assert.equal(empty.body.requests.length, 0, '第一次的回應丟了，這筆就領不回來')
+  await w.ok('partner_op_pending', post(pc))
+  const [done, lost] = await twice(w, 'partner_op_result', post(pc, { id: id(3), status: 'ok' }))
+  assert.deepEqual([done.status, lost.status], [200, 404], '回報結果第二次回找不到，用戶端會以為第一次沒成功')
   const before = await snapshot(w.db)
   await w.ok('acct_list', post(phone, { node: PC }))
   const once = await snapshot(w.db)
