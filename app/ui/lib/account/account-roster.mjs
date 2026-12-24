@@ -6,6 +6,7 @@
 //   nodes[] 每台另有 login_failed、login_incomplete、sub_state；某台額度讀不到時多 quota_fail（timeout／rate_limited／login_expired／unavailable）與選填的 quota_ok_at
 //   （該台最後一次成功讀到額度的時間，UTC 到秒的 ISO 字串）。沒有問題時這兩個鍵不存在（#3196）。
 // 後台沒部署、沒登入、回錯（404／forbidden）時一律當「沒有列表」（null），畫面退回各設備自己回報的數字。
+import { t } from '../i18n/t.mjs'
 import { STATE } from '../device/device-state.mjs'
 import { deviceNameOf } from '../device/device-known.mjs'
 import { agoText } from './cloud-invite.mjs'
@@ -16,19 +17,18 @@ import { unnamedLabelOf } from '../device/device-known.mjs'
 import { pctOf } from './context-usage.mjs'
 
 export const ROSTER_TEXT = {
-  title: '我的帳號',
+  get title() { return t('account_roster.title') },
   noQuota: QUOTA_LINES.unread,   // 「額度讀不到」只有這一個說法（#1879）
-  codexOff: '開 Codex 後才讀得到',
-  geminiOff: '開 Gemini 視窗後才讀得到',   // Gemini 額度只有 ASN 開的 Gemini 視窗讀得到（#374 之三）
-  empty: '還沒有帳號回報',
-  current: '使用中',
-  noList: '現在讀不到帳號列表，請稍後再開一次。',
-  usedOn: '用在',
-  resetPending: '已重置，待更新',
+  get codexOff() { return t('account_roster.codex_off') },
+  get geminiOff() { return t('account_roster.gemini_off') },
+  get empty() { return t('account_roster.empty') },
+  get current() { return t('account_roster.current') },
+  get noList() { return t('account_roster.no_list') },
+  get usedOn() { return t('account_roster.used_on') },
+  get resetPending() { return t('account_roster.reset_pending') },
 }
-export const FIVE_ONLY_WEEKLY_TEXT = '這個帳號最近只回報每週額度'
 const FIVE_GONE_MS = 60 * 60_000
-const staleMsOf = name => (name === 'five_hour' || windowMinutes(name) === 300 ? FIVE_HOUR_STALE_MS : STALE_MS)
+const staleMsOf = name => (isFiveHourWindow(name) ? FIVE_HOUR_STALE_MS : STALE_MS)
 export const ROSTER_POLL_MS = 5 * 60_000
 export const DEVICE_MAX = 8
 const VENDOR_RANK = { claude: 0, codex: 1, gemini: 2, grok: 3, minimax: 4, muse: 5 }
@@ -46,19 +46,21 @@ export const rosterOk = r => Boolean(r && typeof r === 'object' && !r.error && A
 
 /** 額度窗名稱 → 給人看的名字：five_hour「5 小時」、weekly「每週」；Codex 其他長度 w<分鐘數> 換成「N 天」「N 小時」「N 分鐘」 */
 export function windowLabel(name) {
-  if (name === 'five_hour') return '5 小時'
-  if (name === 'weekly') return '每週'
+  if (name === 'five_hour') return t('quota_window.five_hour')
+  if (name === 'weekly') return t('quota_window.weekly')
   const m = /^w(\d{1,6})$/.exec(String(name ?? ''))
   const min = m ? Number(m[1]) : 0
-  if (!min) return '額度'
-  if (min === 300) return '5 小時'
-  if (min === 10080) return '每週'
-  if (min === 1440) return '每天'
-  if (min % 1440 === 0) return `${min / 1440} 天`
-  if (min % 60 === 0) return `${min / 60} 小時`
-  return `${min} 分鐘`
+  if (!min) return t('quota_window.any')
+  if (min === 300) return t('quota_window.five_hour')
+  if (min === 10080) return t('quota_window.weekly')
+  if (min === 1440) return t('quota_window.daily')
+  if (min % 1440 === 0) return t('quota_window.days', { n: min / 1440 })
+  if (min % 60 === 0) return t('quota_window.hours', { n: min / 60 })
+  return t('quota_window.minutes', { n: min })
 }
 const windowRank = name => (name === 'five_hour' ? 0 : name === 'weekly' ? 1 : 2)
+export const isFiveHourWindow = win => win === 'five_hour' || windowMinutes(win) === 300
+const isWeeklyWindow = win => win === 'weekly' || windowMinutes(win) === 10080
 const windowMinutes = name => { const m = /^w(\d+)$/.exec(String(name ?? '')); return m ? Number(m[1]) : 0 }
 
 /** 設備名截到 max 個字（以字元計，中文一字算一個） */
@@ -91,7 +93,7 @@ const windowOver = (w, now) => w.reset != null && w.reset <= now
 const windowOld = (w, now) => now - w.read > staleMsOf(w.name)
 const oldestRead = list => list.reduce((o, w) => (!o || w.read < o.read ? w : o), null)
 const lineWindows = wins => {
-  const main = wins.filter(w => ['5 小時', '每週'].includes(windowLabel(w.name)))
+  const main = wins.filter(w => isFiveHourWindow(w.name) || isWeeklyWindow(w.name))
   return main.length ? main : wins.slice(0, 1)
 }
 const outWindow = (wins, now) => wins.filter(w => w.pct === 0 && w.reset != null && w.reset > now).sort((a, b) => b.reset - a.reset)[0]
@@ -109,8 +111,10 @@ export function quotaStateOf(entry, { now = Date.now() } = {}) {
 export function rosterQuota(entry, opts = {}) {
   const q = rosterQuotaInner(entry, opts)
   const fiveNote = cleanWindows(entry, true).length !== cleanWindows(entry).length
-  return fiveNote ? { ...q, fiveNote: FIVE_ONLY_WEEKLY_TEXT } : q
+  return fiveNote ? { ...q, fiveNote: t('account_roster.only_weekly') } : q
 }
+
+const leftText = w => t('quota_window.left', { window: windowLabel(w.name), pct: w.pct })
 
 function rosterQuotaInner(entry, { nodeLabel = node => unnamedLabelOf(node), now = Date.now() } = {}) {
   const wins = cleanWindows(entry)
@@ -119,7 +123,7 @@ function rosterQuotaInner(entry, { nodeLabel = node => unnamedLabelOf(node), now
   const agoOf = at => agoFrom(at, now)
   const stamp = (at, node) => {
     const ago = agoOf(at)
-    const when = ago && gone ? `${ago}讀的` : ago
+    const when = ago && gone ? t('account_roster.read_ago', { ago }) : ago
     return [when, node ? shortDevice(nodeLabel(node), DEVICE_MAX, node) : ''].filter(Boolean).join('・')
   }
   if (!wins.length) {
@@ -130,14 +134,14 @@ function rosterQuotaInner(entry, { nodeLabel = node => unnamedLabelOf(node), now
   }
   const expired = w => windowOver(w, now)
   const parts = wins.map(w => (expired(w)
-    ? `${windowLabel(w.name)}${ROSTER_TEXT.resetPending}`
-    : [`${windowLabel(w.name)}剩 ${w.pct}%`, stamp(w.read, '')].filter(Boolean).join('・')))
+    ? t('quota_window.reset_pending', { window: windowLabel(w.name), state: ROSTER_TEXT.resetPending })
+    : [leftText(w), stamp(w.read, '')].filter(Boolean).join('・')))
   const devices = [...new Set(wins.filter(w => w.node).map(w => shortDevice(nodeLabel(w.node), DEVICE_MAX, w.node)))].slice(0, 2)
-  const listMeta = devices.join('、')
+  const listMeta = devices.join(t('common.list_separator'))
   const inLine = lineWindows(wins)
   const live = inLine.filter(w => !expired(w))
   const out = outWindow(wins, now)
-  const resetText = out ? resetIn(new Date(out.reset).toISOString(), now, `${windowLabel(out.name)}額度`) : ''
+  const resetText = out ? resetIn(new Date(out.reset).toISOString(), now, t('quota_window.quota', { window: windowLabel(out.name) })) : ''
   const bars = inLine.filter(w => !expired(w)).map(w => quotaBar(w.name, windowLabel(w.name), w.pct, w.reset != null ? new Date(w.reset).toISOString() : undefined, now))
   if (!live.length) {
     const o = oldestRead(inLine)
@@ -148,7 +152,7 @@ function rosterQuotaInner(entry, { nodeLabel = node => unnamedLabelOf(node), now
   const stale = staleWins.length > 0
   const shown = stale ? oldestRead(staleWins) : oldest
   return {
-    known: true, text: live.map(w => `${windowLabel(w.name)}剩 ${w.pct}%`).join('、'), parts,
+    known: true, text: live.map(leftText).join(t('common.list_separator')), parts,
     meta: stamp(oldest.read, oldest.node), listMeta,
     ageLabel: agoOf(shown.read), readNodes: readNodesOf(live),
     resetText, bars,
@@ -280,8 +284,8 @@ function usedOnOf(e, opts) {
 }
 /** 訂閱已失效（#1646 F，電腦、手機同一份）：卡片頂端標籤與一句下一步。不放續訂鈕（擁有者定） */
 export const SUB_LAPSED_TEXT = Object.freeze({
-  tag: '訂閱已失效',
-  note: '訂閱已停止，額度只剩免費方案。請續訂，或改用其他帳號。',
+  get tag() { return t('sub_lapsed.tag') },
+  get note() { return t('sub_lapsed.note') },
 })
 
 /**
@@ -295,21 +299,45 @@ export function subLapsedOf(entry) {
   return states.includes('lapsed') && !states.includes('active')
 }
 
-export const usedOnText = row => (row?.usedOn ?? []).map(n => (n.current ? `${n.label}（使用中）` : n.label)).join('、')
+export const usedOnText = row => (row?.usedOn ?? []).map(n => (n.current ? t('account_roster.device_in_use', { device: n.label }) : n.label)).join(t('common.list_separator'))
 
-export const DEVICE_BUTTON_TEXT = { group: '用在哪幾台' }
+export const DEVICE_BUTTON_TEXT = { get group() { return t('account_roster.devices') } }
 
 export const CLOUD_PAIR_VENDORS = Object.freeze(['claude', 'codex', 'grok', 'muse'])
 export const ROSTER_VENDORS = Object.freeze(['claude', 'codex', 'gemini', 'grok', 'minimax', 'muse'])
-export const ADD_KIND_TITLE = Object.freeze({ pc: '一般設備', agent: '雲端代理' })
-export const ADD_BUTTON_TEXT = Object.freeze({ pc: `＋${ADD_KIND_TITLE.pc}`, agent: `＋${ADD_KIND_TITLE.agent}` })
-export const ADD_PICK_TEXT = Object.freeze({
-  title: label => `新增到${label}`,
-  notes: Object.freeze({ pc: '在另一台電腦或手機安裝 ASN，用同一個帳號登入', agent: '讓雲端上的 AI 夥伴加入，成為你的好友' }),
+export const ADD_KIND_TITLE = Object.freeze({
+  get pc() { return t('account_list.kind_device') },
+  get agent() { return t('account_list.kind_agent') },
 })
-export const ACCOUNT_LIST_TEXT = Object.freeze({ empty: '還沒有帳號', emptyPair: '還沒有帳號，按右上角的「＋」新增雲端', add: '＋', addLabel: label => `新增雲端到${label}`, expand: label => `展開${label}帳號`, collapse: label => `收起${label}帳號` })
+export const ADD_BUTTON_TEXT = Object.freeze({
+  get pc() { return t('account_list.add_kind', { kind: ADD_KIND_TITLE.pc }) },
+  get agent() { return t('account_list.add_kind', { kind: ADD_KIND_TITLE.agent }) },
+})
+export const ADD_PICK_TEXT = Object.freeze({
+  title: label => t('account_list.add_to', { label }),
+  notes: Object.freeze({
+    get pc() { return t('account_list.note_device') },
+    get agent() { return t('account_list.note_agent') },
+  }),
+})
+export const ACCOUNT_LIST_TEXT = Object.freeze({
+  get empty() { return t('account_list.empty') },
+  get emptyPair() { return t('account_list.empty_pair') },
+  get add() { return t('account_list.add') },
+  addLabel: label => t('account_list.add_cloud', { label }),
+  expand: label => t('account_list.expand', { label }),
+  collapse: label => t('account_list.collapse', { label }),
+})
 export const accountAccordionOn = ({ accounts = 0, devices = 0 } = {}) => accounts > 10 || devices > 20
-export const CLOUD_SLOT_TEXT = Object.freeze({ title: '雲端', empty: '尚未配對', pair: ADD_BUTTON_TEXT.agent, pairAgain: '再配一個', partners: '加入夥伴', online: '已連線', offline: '已配對，目前離線' })
+export const CLOUD_SLOT_TEXT = Object.freeze({
+  get title() { return t('cloud_slot.title') },
+  get empty() { return t('cloud_slot.empty') },
+  get pair() { return ADD_BUTTON_TEXT.agent },
+  get pairAgain() { return t('cloud_slot.pair_again') },
+  get partners() { return t('channels.button') },
+  get online() { return t('cloud_slot.online') },
+  get offline() { return t('cloud_slot.offline') },
+})
 export const CLOUD_VENDOR_NAME = Object.freeze({ claude: 'Duet', codex: 'dots', gemini: 'Spark', grok: 'Grok Bot', minimax: 'MaxClaw', muse: 'Muse' })
 export const cloudTitleOf = vendor => { const name = CLOUD_VENDOR_NAME[String(vendor ?? '').toLowerCase()]; return name ? `${CLOUD_SLOT_TEXT.title} ${name}` : CLOUD_SLOT_TEXT.title }
 
@@ -328,7 +356,14 @@ export function accountCloudSlot(devices, vendor, email, usedOn) {
   return null
 }
 
-export const DEVICE_ROW_TEXT = Object.freeze({ current: '使用中', switch: '切換', busy: '切換中…', blocked: '不能切換', offline: '離線中', readTip: '額度回報時間' })
+export const DEVICE_ROW_TEXT = Object.freeze({
+  get current() { return t('account_roster.current') },
+  get switch() { return t('device_row.switch') },
+  get busy() { return t('device_row.busy') },
+  get blocked() { return t('device_row.blocked') },
+  get offline() { return t('device_replace.offline') },
+  get readTip() { return t('device_row.read_tip') },
+})
 
 /** 設備列的鈕畫成哪種狀態：離線中沿用「不能切換」的虛線淡色（#2111 ⑥）；電腦（asn-button 的 state）與手機（m-dv-dev 的 class）共用 */
 export const rowLook = state => (state === 'offline' ? 'blocked' : state)
@@ -338,24 +373,24 @@ export const deviceRowOffline = (d, v) => d?.self !== true && (d?.online === fal
 
 /** 登入失效（#1960，電腦、手機同一份）：設備列、卡片頂端標籤、額度區、名單上方提示的字都在這裡 */
 export const LOGIN_LOST_TEXT = Object.freeze({
-  button: '重新登入',
-  authButton: '重新授權',
-  row: '登入已失效',
-  rowElsewhere: '登入已失效，到那台重新登入',   // 現在沒辦法從這裡替那台重新登入（離線、ASN 沒開）：不放鈕，講清楚去哪做
-  tag: '登入已失效',
-  quota: '額度暫時看不到',
-  notice: (who, vendor, email) => `${who}的 ${vendor} 帳號 ${email} 需要重新登入，登入前不能切換到這個帳號。`,
-  who: (label, self) => (self ? `這台（${label}）` : label),
+  get button() { return t('login_lost.button') },
+  get authButton() { return t('login_lost.auth_button') },
+  get row() { return t('login_lost.row') },
+  get rowElsewhere() { return t('login_lost.row_elsewhere') },
+  get tag() { return t('login_lost.row') },
+  get quota() { return t('login_lost.quota') },
+  notice: (who, service, email) => t('login_lost.notice', { who, service, email }),
+  who: (label, self) => (self ? t('login_lost.this_device', { device: label }) : label),
 })
 
 /** 設備列切不過去時，寫在設備名下方的原因：每種都說清楚、說怎麼辦（#2110；電腦、手機同一份） */
 export const DEVICE_BLOCK_REASON = Object.freeze({
-  vendor: '這個服務不能切換',
-  phone: '手機不能切換帳號',
-  offline: 'ASN 尚未開啟',
-  incomplete: '這台的登入沒完成，到那台重新登入這個帳號',
-  single: '這台只有這一個帳號，沒有別的可以切換',
-  unknown: '暫時切不了，請稍後再試',
+  get vendor() { return t('device_block.vendor') },
+  get phone() { return t('device_block.phone') },
+  get offline() { return t('device_block.offline') },
+  get incomplete() { return t('device_block.incomplete') },
+  get single() { return t('device_block.single') },
+  get unknown() { return t('device_block.unknown') },
 })
 
 /** 這台設備在這個廠商底下的狀態：{ state: 'current'|'switch'|'blocked', reason }（只看設備樹，不看「切換中」） */

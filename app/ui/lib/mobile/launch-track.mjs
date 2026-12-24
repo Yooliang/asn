@@ -1,4 +1,4 @@
-import { CANCEL_LOST_TEXT, CANCEL_SENDING_TEXT, LAUNCH_GIVE_UP_MS, LAUNCH_POLL_MS, appearedIn, appearedModel, launchCancelErrorText, launchProgressView, modelUsedOf } from './mobile-launch.mjs'
+import { cancelLostText, cancelSendingText, LAUNCH_GIVE_UP_MS, LAUNCH_POLL_MS, appearedIn, appearedModel, launchCancelErrorText, launchProgressView, modelUsedOf } from './mobile-launch.mjs'
 import { usedModelLabel } from '../launch/remote-launch-models.mjs'
 import { createPollMemory } from '../partner/poll-trouble.mjs'
 import { LOST_TEXT } from '../partner/partner-ops.mjs'
@@ -45,7 +45,7 @@ export async function trackLaunch(t, { api, friends, launcherOf, refreshRoster, 
 }
 
 export async function cancelLaunch(t, { api, friends = () => [], refreshRoster = async () => {}, onUpdate, alive, now = Date.now, sleep = ms => new Promise(r => setTimeout(r, ms)) }) {
-  onUpdate({ vphase: 'cancelling', text: CANCEL_SENDING_TEXT, stuck: t.stuck ?? '', stopped: false, canCancel: false, cancelling: true, cancelState: 'pending' })
+  onUpdate({ vphase: 'cancelling', text: cancelSendingText(), stuck: t.stuck ?? '', stopped: false, canCancel: false, cancelling: true, cancelState: 'pending' })
   let sent
   try {
     sent = await api.launchCancel(t.id)
@@ -80,11 +80,11 @@ export async function cancelLaunch(t, { api, friends = () => [], refreshRoster =
       onUpdate({ vphase: v.phase, text: v.text, stuck: appeared ? '' : v.stuck ?? t.stuck ?? '', stopped: v.phase === 'cancelled' || v.phase === 'failed' || appeared ? false : t.stopped === true, canCancel: false, cancelling: false, cancelState: v.cancelState ?? '' })
       return v.phase === 'cancelled' ? 'cancelled' : 'refused'
     }
-    onUpdate({ vphase: 'cancelling', text: poll.note(CANCEL_SENDING_TEXT), stuck: t.stuck ?? '', stopped: false, canCancel: false, cancelling: true, cancelState: 'pending' })
+    onUpdate({ vphase: 'cancelling', text: poll.note(cancelSendingText()), stuck: t.stuck ?? '', stopped: false, canCancel: false, cancelling: true, cancelState: 'pending' })
     await sleep(LAUNCH_POLL_MS)
   }
   if (!alive()) return false
   if (poll.fails) console.info('[ASN] 取消開窗等不到結果', `最後一次查詢失敗：${poll.why}`)
-  onUpdate({ vphase: 'lost', text: CANCEL_LOST_TEXT, stuck: t.stuck ?? '', stopped: true, canCancel: true, cancelling: false, cancelState: 'pending' })
+  onUpdate({ vphase: 'lost', text: cancelLostText(), stuck: t.stuck ?? '', stopped: true, canCancel: true, cancelling: false, cancelState: 'pending' })
   return 'lost'
 }

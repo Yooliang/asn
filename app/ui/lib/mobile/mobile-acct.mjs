@@ -140,9 +140,9 @@ export const acctTabOf = v => (v === 'accounts' ? 'accounts' : 'devices')
 
 /** 帳號分頁「切換到某台」不能按時，按鈕左邊的說明（按鈕已寫「切換到哪台」，這裡不再說「這台」：在手機上看會以為指手機，#930） */
 export const ACCT_SWITCH_REASON = Object.freeze({
-  incomplete: DEVICE_BLOCK_REASON.incomplete,
-  offline: DEVICE_BLOCK_REASON.offline,
-  unavailable: DEVICE_BLOCK_REASON.unknown,
+  get incomplete() { return DEVICE_BLOCK_REASON.incomplete },
+  get offline() { return DEVICE_BLOCK_REASON.offline },
+  get unavailable() { return DEVICE_BLOCK_REASON.unknown },
 })
 
 /**

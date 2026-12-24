@@ -3,7 +3,7 @@
 // 這裡守的是畫面端（account-roster.mjs）：不能把舊讀數當現值、沒有 5 小時窗的帳號不能被舊 5 小時拖成「資料較舊」。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { rosterQuota, FIVE_ONLY_WEEKLY_TEXT } from '../../ui/lib/account/account-roster.mjs'
+import { rosterQuota } from '../../ui/lib/account/account-roster.mjs'
 
 const NOW = Date.parse('2026-11-18T12:00:00Z')
 const MIN = 60_000, H = 60 * MIN
@@ -19,7 +19,7 @@ test('#1739 守門：Ultra 沒有 5 小時窗時，舊 5 小時不列、不標�
   const r = q([win('five_hour', 91, 4 * H, { resets_at: iso(NOW + H) }), win('weekly', 72, 5 * MIN)])
   assert.deepEqual(r.bars.map(b => b.label), ['每週'])
   assert.equal(r.stale, false)
-  assert.equal(r.fiveNote, FIVE_ONLY_WEEKLY_TEXT)
+  assert.equal(r.fiveNote, '這個帳號最近只回報每週額度')
   // 方案寫 Ultra 時，連看起來不太舊的 5 小時也不列
   const u = q([win('five_hour', 91, 40 * MIN), win('weekly', 72, 5 * MIN)], { plan: 'claude_ultra' })
   assert.deepEqual(u.bars.map(b => b.label), ['每週'])

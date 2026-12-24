@@ -4,10 +4,6 @@
       "lib/term/term-remote-input.mjs",
       "lib/term/term-remote.mjs"
     ],
-    "ASN暫時有問題，稍後再試": [
-      "lib/mobile/mobile-launch.mjs",
-      "lib/partner/partner-ops.mjs"
-    ],
     "內建通道執行，沒有視窗": [
       "lib/chat/actionbar.mjs",
       "lib/launch/model-switch.mjs"
@@ -61,18 +57,6 @@
       "lib/chat/text.mjs",
       "lib/device/device-known.mjs"
     ],
-    "查不到登入狀態：": [
-      "lib/mobile/mobile-launch.mjs",
-      "lib/partner/partner-ops.mjs"
-    ],
-    "查詢中，請稍候…": [
-      "lib/mobile/mobile-launch.mjs",
-      "lib/partner/partner-ops.mjs"
-    ],
-    "正在發送指令…": [
-      "lib/mobile/mobile-launch.mjs",
-      "lib/partner/partner-ops.mjs"
-    ],
     "正在確認設備碼…": [
       "lib/account/add-device.mjs",
       "lib/account/cloud-claim.mjs"
@@ -84,10 +68,6 @@
     "沒有傳出去": [
       "lib/photo/attach-send.mjs",
       "lib/photo/photo.mjs"
-    ],
-    "沒有說明原因": [
-      "lib/mobile/mobile-launch.mjs",
-      "lib/partner/partner-ops.mjs"
     ],
     "沒有選到夥伴": [
       "lib/chat/actionbar.mjs",
@@ -131,7 +111,6 @@
       "lib/partner/partner-ops.mjs"
     ],
     "送出失敗，請稍後再試": [
-      "lib/mobile/mobile-launch.mjs",
       "lib/partner/partner-ops-ui.mjs",
       "lib/partner/partner-ops.mjs"
     ],

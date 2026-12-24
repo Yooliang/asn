@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { MODEL_CATALOG, RUN_OPTION_LABEL, customRunOptions, runOptions } from '../../ui/lib/launch/model-catalog.mjs'
 import { BADGE_TEXT, autoRunFor } from '../../ui/lib/launch/auto-run.mjs'
-import { PI_ONLY_CHANNELS, PI_REMOTE_NO_LIST, PI_REMOTE_NO_PI, PI_REMOTE_VERSION_NOTE } from '../../ui/lib/mobile/mobile-launch.mjs'
+import { PI_ONLY_CHANNELS, piRemoteNoList, piRemoteNoPi, PI_REMOTE_VERSION_NOTE } from '../../ui/lib/mobile/mobile-launch.mjs'
 
 const DEV_WORDS = [/#\d+/, /\d+\.\d+\.\d+/, /真機/, /帳務風險/, /沒實測|還沒有實際用過|刻意不做/]
 
@@ -24,7 +24,7 @@ function screenTexts() {
   for (const t of Object.values(BADGE_TEXT)) out.push(['卡片標示', t])
   for (const mode of ['window', 'background']) for (const o of customRunOptions({ mode }).options) out.push([`自訂 ${mode}.${o.key}`, `${o.label}｜${o.why}`])
   for (const [k, c] of Object.entries(PI_ONLY_CHANNELS)) out.push([`只能經 pi.${k}`, c.why])
-  out.push(['PI_REMOTE_NO_LIST', PI_REMOTE_NO_LIST], ['PI_REMOTE_NO_PI', PI_REMOTE_NO_PI], ['PI_REMOTE_VERSION_NOTE', PI_REMOTE_VERSION_NOTE])
+  out.push(['piRemoteNoList()', piRemoteNoList()], ['piRemoteNoPi()', piRemoteNoPi()], ['PI_REMOTE_VERSION_NOTE', PI_REMOTE_VERSION_NOTE])
   return out
 }
 

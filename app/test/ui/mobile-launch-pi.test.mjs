@@ -1,7 +1,7 @@
 // 手機開新夥伴：自動開法（#2354，原本的運行四選一 D1 #421 拿掉了）與遠端經 pi 帶提供者和模型（D2 #422）
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { PI_ONLY_CHANNELS, PI_REMOTE_NO_LIST, PI_REMOTE_NO_PI, buildLaunchRequest, launchFormError, launchPiChoice, launchVendors, remotePi } from '../../ui/lib/mobile/mobile-launch.mjs'
+import { PI_ONLY_CHANNELS, piRemoteNoList, piRemoteNoPi, buildLaunchRequest, launchFormError, launchPiChoice, launchVendors, remotePi } from '../../ui/lib/mobile/mobile-launch.mjs'
 import { autoRunFor } from '../../ui/lib/launch/auto-run.mjs'
 import { PID } from '../fake-relay.mjs'
 
@@ -33,9 +33,9 @@ test('自動開法：Claude 用終端（那台 pi 有清單也不改經 pi）、
   // 只能經 pi 的廠牌：那台沒有清單、沒有 pi 時不能開，原因寫給使用者
   const noListRow = { id: 'minimax', label: 'MiniMax', viaPiOnly: true, profileId: 'pi', toolId: 'pi', mode: 'window', channels: PI_ONLY_CHANNELS }
   const noList = autoOf(noListRow, NO_LIST)
-  assert.deepEqual([noList.run, noList.ok, noList.why], ['pi', false, PI_REMOTE_NO_LIST])
+  assert.deepEqual([noList.run, noList.ok, noList.why], ['pi', false, piRemoteNoList()])
   const noPi = autoOf(noListRow, NO_PI)
-  assert.deepEqual([noPi.run, noPi.ok, noPi.why], ['pi', false, PI_REMOTE_NO_PI])
+  assert.deepEqual([noPi.run, noPi.ok, noPi.why], ['pi', false, piRemoteNoPi()])
   assert.deepEqual(autoRunFor(null), { run: null, profile: '', ok: false, why: '' })
 })
 

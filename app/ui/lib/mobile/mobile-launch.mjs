@@ -1,5 +1,6 @@
 // 手機版「幫電腦開新夥伴」（遠端開視窗）的純邏輯：哪些電腦能開、為什麼不能、表單檢查、請求內容、進度文字、錯誤翻成中文。
 // 視窗開在那台電腦上，手機只是下指令（後台 relay 的 launch／launchers，要本人簽章）。node 與瀏覽器都能跑，不碰 DOM、不碰 Tauri。
+import { t } from '../i18n/t.mjs'
 import { CLOUD_CLOSED, CLOUD_OFFLINE, closedReasonOf, remoteModelRows, remoteTermProfile } from '../partner/partner-launch-ui.mjs'
 import { isCloudAgentDevice } from '../device/presence.mjs'
 import { deviceFriends, isDeviceOnline, launchDeviceEntries } from '../device/device-order.mjs'
@@ -15,12 +16,12 @@ import { resolveTyped } from '../partner-id.mjs'
 import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 
 export const REASON = {
-  needLogin: '要先登入，才能替電腦開新夥伴',
-  unknown: '還沒查到這台電腦的啟動設定，請稍後再試',
-  offline: '這台電腦不在線',
-  closed: '這台電腦沒有開放遠端開新夥伴，請到電腦的設定打開「允許我的其他設備替這台開新夥伴」',
-  noModel: '這台電腦還沒有可用的模型',
-  noCwd: '這台電腦沒有開放的工作資料夾',
+  get needLogin() { return t('remote_launch.reason_need_login') },
+  get unknown() { return t('remote_launch.reason_unknown') },
+  get offline() { return t('remote_launch.reason_offline') },
+  get closed() { return t('remote_launch.reason_closed') },
+  get noModel() { return t('remote_launch.reason_no_model') },
+  get noCwd() { return t('remote_launch.reason_no_cwd') },
 }
 export const LAUNCH_POLL_MS = 3000
 export const LAUNCH_GIVE_UP_MS = 3 * 60 * 1000   // 後台 2 分鐘內沒被取走就會自己標失敗；這裡多留一分鐘
@@ -31,7 +32,7 @@ export const machinesByNode = body => Object.fromEntries((Array.isArray(body?.ma
 // 這台電腦現在能不能開新夥伴；不能就回中文原因。ctx：{ machines（節點→設定）, loaded（查過了）, signedIn, friends }
 export function launchEligibility(node, { machines = {}, loaded = false, signedIn = true, friends = [], authError = '', cloudOnline = [] } = {}) {
   // null＝登入狀態還沒查到（或查詢失敗）：不能說成「要先登入」
-  if (signedIn === null) return { ok: false, reason: authError ? `查不到登入狀態：${authError}` : '查詢中，請稍候…' }
+  if (signedIn === null) return { ok: false, reason: authError ? t('remote_launch.auth_unknown', { reason: authError }) : t('common.checking_now') }
   if (!signedIn) return { ok: false, reason: REASON.needLogin }
   if (!loaded) return { ok: false, reason: REASON.unknown }
   const m = machines[node]
@@ -66,27 +67,31 @@ export const initialLaunch = () => ({ open: false, phase: 'form', node: '', devi
 
 export const MODEL_PICK_ERR = '請重新選一次型號'
 export function launchPickError(f, elig, { run = 'term', piOk = true, why = '', modelOk = true } = {}) {
-  if (!f.node) return '請先選一台設備'
+  if (!f.node) return t('remote_launch.pick_device')
   if (!elig?.ok) return elig?.reason || REASON.unknown
-  if (!f.profile) return '請選一個模型'
-  if (!run) return why || '這個模型在那台電腦沒有能用的開法'
-  if (run === 'pi' && !piOk) return '請選一個 pi 的模型'
+  if (!f.profile) return t('remote_launch.pick_model')
+  if (!run) return why || t('remote_launch.no_way')
+  if (run === 'pi' && !piOk) return t('remote_launch.pick_pi_model')
   if (!modelOk) return MODEL_PICK_ERR
   return ''
 }
 export function launchFormError(f, elig, opts = {}) {
   const pick = launchPickError(f, elig, opts)
   if (pick) return pick
-  if (!f.cwd) return '請選工作資料夾'
+  if (!f.cwd) return t('remote_launch.pick_folder')
   if (!NAME_RE.test(f.name.trim())) return NAME_RULE_ERR
-  if (f.first.trim().length > FIRST_MAX) return `第一句話最多 ${FIRST_MAX} 字`
+  if (f.first.trim().length > FIRST_MAX) return t('remote_launch.first_too_long', { max: FIRST_MAX })
   return ''
 }
 
-export const PI_REMOTE_NO_LIST = '查不到那台的 pi 模型清單，請到那台電腦的設定打開「允許我的其他設備替這台開新夥伴」'
-export const PI_REMOTE_NO_PI = '那台電腦沒有偵測到 pi'
+export const piRemoteNoList = () => t('remote_launch.pi_no_list')
+export const piRemoteNoPi = () => t('remote_launch.pi_missing')
 export const PI_REMOTE_VERSION_NOTE = '那台的 ASN 版本較舊時，會改用 pi 的預設模型開；開好後會寫出實際用的模型'
-export const PI_ONLY_CHANNELS = { acp: { status: 'no', why: '不支援' }, pi: { status: 'ok', why: '只能用 asn終端（pi shell）開' }, term: { status: 'no', why: '只能用 asn終端（pi shell）開' } }
+export const PI_ONLY_CHANNELS = {
+  acp: { status: 'no', get why() { return t('remote_launch.not_supported') } },
+  pi: { status: 'ok', get why() { return t('remote_launch.pi_only') } },
+  term: { status: 'no', get why() { return t('remote_launch.pi_only') } },
+}
 
 export function remotePi(launcher) {
   const installed = remoteModelRows(launcher).some(r => r.profileId === 'pi')
@@ -97,15 +102,15 @@ export function remotePi(launcher) {
 export function launchVendors(launcher) {
   const pi = remotePi(launcher)
   const own = vendorRows(remoteModelRows(launcher))
-  const piOnly = pi.models.length ? piOnlyVendorRows(pi.models).map(v => ({ ...v, profileId: 'pi', toolId: 'pi', label: v.label, mode: 'window', modeLabel: '用 asn終端（pi shell）開', channels: PI_ONLY_CHANNELS })) : []
+  const piOnly = pi.models.length ? piOnlyVendorRows(pi.models).map(v => ({ ...v, profileId: 'pi', toolId: 'pi', label: v.label, mode: 'window', modeLabel: t('remote_launch.pi_mode'), channels: PI_ONLY_CHANNELS })) : []
   return [...own, ...piOnly]
 }
 
 // 經 pi 的狀態：那台沒有 pi、沒回報清單（沒開放遠端管理）、或這家在那台 pi 沒有模型，都寫原因
 export function launchPiChoice(row, launcher) {
   const pi = remotePi(launcher)
-  if (!pi.installed) return { provider: '', ok: false, why: PI_REMOTE_NO_PI, models: [], defaultModel: '' }
-  if (!pi.models.length) return { provider: '', ok: false, why: PI_REMOTE_NO_LIST, models: [], defaultModel: '' }
+  if (!pi.installed) return { provider: '', ok: false, why: piRemoteNoPi(), models: [], defaultModel: '' }
+  if (!pi.models.length) return { provider: '', ok: false, why: piRemoteNoList(), models: [], defaultModel: '' }
   return piChoiceFor(row?.id, pi.models)
 }
 
@@ -156,20 +161,20 @@ export function buildLaunchRequest(f, { run = '', row = null, launcher = null, m
 // Rust／後台的錯誤字串（例如「launch HTTP 409 name_taken」）→ 給人看的中文
 // bad_model、model_unsupported 兩句跟後台 launch.ts 的 ERROR_TEXT 逐字相同（test/ui/remote-launch-models-2355p4.test.mjs 讀原始碼比對；supabase 的 deno 測試 launch_chain_1752_test.ts 再比一次）
 export const CODE_TEXT = {
-  forbidden: '只有本人能替電腦開新夥伴，請確認已登入同一個帳號',
-  not_found: '找不到這台電腦',
-  no_launcher: REASON.closed,
+  get forbidden() { return t('remote_launch.code_forbidden') },
+  get not_found() { return t('remote_launch.code_not_found') },
+  get no_launcher() { return REASON.closed },
   bad_name: NAME_RULE_ERR,
-  bad_profile: '這台電腦沒有這個模型（可能剛換過設定），請重新選一次',
-  bad_cwd: '工作資料夾不在這台電腦允許的清單裡',
-  bad_first_message: `第一句話最多 ${FIRST_MAX} 字`,
-  bad_pi_model: 'pi 的模型不對，請重新選一次',
-  bad_model: '型號格式不對（或不能和 pi 的提供者、模型一起指定）',
-  model_unsupported: '那台電腦的 ASN 版本還不支援指定型號，請先更新',
-  name_taken: '這台電腦已經有同名的夥伴，換個名字',
-  rate_limited: '這台電腦這個小時開太多夥伴了，稍後再試',
+  get bad_profile() { return t('remote_launch.code_bad_profile') },
+  get bad_cwd() { return t('remote_launch.code_bad_cwd') },
+  get bad_first_message() { return t('remote_launch.first_too_long', { max: FIRST_MAX }) },
+  get bad_pi_model() { return t('remote_launch.code_bad_pi_model') },
+  get bad_model() { return t('remote_launch.code_bad_model') },
+  get model_unsupported() { return t('remote_launch.code_model_unsupported') },
+  get name_taken() { return t('remote_launch.code_name_taken') },
+  get rate_limited() { return t('remote_launch.code_rate_limited') },
   bad_request: BAD_REQUEST_TEXT,
-  internal: 'ASN 暫時有問題，稍後再試',
+  get internal() { return t('remote_launch.code_internal') },
 }
 function codeErrorText(msg, words, fallback) {
   const m = msgOf(msg)
@@ -180,64 +185,63 @@ function codeErrorText(msg, words, fallback) {
   if (hasCjk(m) && !/HTTP/.test(m)) return m
   return fallback
 }
-export const launchErrorText = msg => codeErrorText(msg, CODE_TEXT, '送出失敗，請稍後再試')
+export const launchErrorText = msg => codeErrorText(msg, CODE_TEXT, t('remote_launch.send_failed'))
 
-export const CANCEL_SENDING_TEXT = '正在取消，正在請那台電腦關掉還沒開好的視窗…'
-export const LAUNCH_CANCELLED_TEXT = '已取消這次開窗，那扇還沒開好的視窗已經關掉。可以再試一次。'
-export const CANCEL_GONE_TEXT = '已取消這次開窗，那扇視窗已經不在了。可以再試一次。'
-export const CANCEL_REFUSED_TEXT = '沒能取消，那扇視窗還在。請看畫面處理，或到那台電腦確認。'
-export const CANCEL_LOST_TEXT = '還沒收到取消的結果，請看名單確認那扇視窗還在不在。'
+export const cancelSendingText = () => t('remote_launch.cancelling')
+export const launchCancelledText = () => t('remote_launch.cancelled')
+export const cancelGoneText = () => t('remote_launch.cancel_gone')
+export const cancelRefusedText = () => t('remote_launch.cancel_refused')
+export const cancelLostText = () => t('remote_launch.cancel_lost')
 const CANCEL_CODE_TEXT = {
-  forbidden: '只有本人能取消這次開窗，請確認已登入同一個帳號',
-  not_found: '找不到這次開窗的紀錄，可能已經處理完了，請看名單確認',
-  rate_limited: '這台設備這個小時取消太多次了，請稍後再試',
+  get forbidden() { return t('remote_launch.cancel_forbidden') },
+  get not_found() { return t('remote_launch.cancel_not_found') },
+  get rate_limited() { return t('remote_launch.cancel_rate_limited') },
   bad_request: BAD_REQUEST_TEXT,
-  internal: 'ASN 暫時有問題，稍後再試',
+  get internal() { return t('remote_launch.code_internal') },
 }
-export const launchCancelErrorText = msg => codeErrorText(msg, CANCEL_CODE_TEXT, '取消沒送出，請稍後再試')
+export const launchCancelErrorText = msg => codeErrorText(msg, CANCEL_CODE_TEXT, t('remote_launch.cancel_not_sent'))
 
 export const modelUsedOf = (row, used = '') => {
   for (const v of [row?.model_used, used]) if (typeof v === 'string' && isValidModelId(v.trim())) return v.trim()
   return ''
 }
-export const NO_MODEL_REPORTED_TEXT = '（那台沒有回報實際使用的型號）'
 export const FAIL_PREFIX = '沒有啟動成功：'
 export function launchProgressView(row, appeared, name = '', model = '', opts = {}) {
   const cs = row?.cancel_status
-  if (cs === 'pending' || cs === 'taken') return { phase: 'cancelling', text: CANCEL_SENDING_TEXT, cancelState: 'pending' }
+  if (cs === 'pending' || cs === 'taken') return { phase: 'cancelling', text: cancelSendingText(), cancelState: 'pending' }
   if (cs === 'done' && (row.cancel_outcome === 'closed' || row.cancel_outcome === 'gone')) {
-    return { phase: 'cancelled', text: row.cancel_outcome === 'gone' ? CANCEL_GONE_TEXT : LAUNCH_CANCELLED_TEXT, cancelState: 'done' }
+    return { phase: 'cancelled', text: row.cancel_outcome === 'gone' ? cancelGoneText() : launchCancelledText(), cancelState: 'done' }
   }
   const v = launchProgressBase(row, appeared, name, model, opts)
   if (cs !== 'done') return v
   const detail = String(row.cancel_detail ?? '').trim().slice(0, 200)
   if (appeared === true || v.phase === 'failed' || v.phase === 'done') return { ...v, cancelState: 'done' }
-  return { ...v, text: detail || CANCEL_REFUSED_TEXT, cancelState: 'done' }
+  return { ...v, text: detail || cancelRefusedText(), cancelState: 'done' }
 }
 function launchProgressBase(row, appeared, name = '', model = '', { used = '', picked = '', label = '' } = {}) {
   const m = String(model ?? '').trim()
   const actual = modelUsedOf(row, used)
   const shown = actual ? (String(label ?? '').trim() || actual) : ''
   if (appeared === true) {
-    if (actual) return { phase: 'done', text: `「${name}」已經開好了（型號：${shown}），可以直接對話。` }
-    if (m) return { phase: 'done', text: `「${name}」已經開好了（型號：${m}），可以直接對話。` }
+    if (actual) return { phase: 'done', text: t('remote_launch.ready_model', { name, model: shown }) }
+    if (m) return { phase: 'done', text: t('remote_launch.ready_model', { name, model: m }) }
     // 有選型號、那台卻沒說實際用了哪個：照實講，不寫成已套用
-    if (picked) return { phase: 'done', text: `「${name}」已經開好了，可以直接對話。${NO_MODEL_REPORTED_TEXT}` }
-    return { phase: 'done', text: `「${name}」已經開好了，可以直接對話。` }
+    if (picked) return { phase: 'done', text: t('remote_launch.ready_no_model', { name }) }
+    return { phase: 'done', text: t('remote_launch.ready', { name }) }
   }
   switch (row?.status) {
     case 'failed': return { phase: 'failed', text: `${FAIL_PREFIX}${friendlyDetail(row.detail)}` }
-    case 'ok': return { phase: 'waiting', text: actual ? `啟動好了（型號：${shown}），等新夥伴上線…` : '啟動好了，等新夥伴上線…' }
+    case 'ok': return { phase: 'waiting', text: actual ? t('remote_launch.started_model', { model: shown }) : t('remote_launch.started') }
     case 'unconfirmed': {
       const stuck = stuckFromRow(row)
       if (stuck) return { phase: 'waiting', text: stuckTextOf(stuck, name), stuck: stuck.code || 'unknown' }
-      return { phase: 'waiting', text: '已經送出，還沒收到回報；等一下看看名單。' }
+      return { phase: 'waiting', text: t('remote_launch.no_report') }
     }
-    case 'taken': return { phase: 'opening', text: '那台設備正在啟動…' }
-    default: return { phase: 'sending', text: '正在發送指令…' }
+    case 'taken': return { phase: 'opening', text: t('remote_launch.starting') }
+    default: return { phase: 'sending', text: t('remote_launch.sending') }
   }
 }
-const friendlyDetail = d => String(d ?? '').trim().slice(0, 200) || '沒有說明原因'
+const friendlyDetail = d => String(d ?? '').trim().slice(0, 200) || t('remote_launch.no_reason')
 
 // 新視窗在名單上回報的模型（還沒出現或沒回報＝空字串）
 // 剛開的新夥伴是使用者打的名字：經 partner-id.mjs 換成名單上那一位（打字入口）

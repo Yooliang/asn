@@ -3,7 +3,7 @@
 // 沒有 5 小時資料不畫橫條；圓環要有文字替代。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { FIVE_HOUR_LABEL, RING_LOW_BELOW, RING_TEXT, RING_WARN_BELOW, quotaRingView, ringLevel } from '../../ui/lib/account/quota-ring.mjs'
+import { RING_LOW_BELOW, RING_TEXT, RING_WARN_BELOW, quotaRingView, ringLevel } from '../../ui/lib/account/quota-ring.mjs'
 import { LOGIN_LOST_TEXT, ROSTER_TEXT, SUB_LAPSED_TEXT, rosterQuota, selfClaudeQuota } from '../../ui/lib/account/account-roster.mjs'
 import { QUOTA_LINES } from '../../ui/lib/account/account-quota.mjs'
 
@@ -25,7 +25,7 @@ test('#2698 兩種額度：圓環放每週、5 小時畫成橫條；兩邊各自
   const v = view([win('five_hour', 66, 3), win('weekly', 48, 60)])
   assert.equal(v.kind, 'ring')
   assert.deepEqual([v.ring.label, v.ring.pct, v.ring.level], ['每週', 48, 'ok'])
-  assert.deepEqual([v.bar.label, v.bar.pct, v.bar.level], [FIVE_HOUR_LABEL, 66, 'ok'])
+  assert.deepEqual([v.bar.label, v.bar.pct, v.bar.level], ['5 小時', 66, 'ok'])
   assert.match(v.ring.reset, /重置$/)
   assert.match(v.bar.reset, /重置$/)
   const low = view([win('five_hour', 8, 3), win('weekly', 25, 60)])
@@ -38,7 +38,7 @@ test('#2698 只有一種額度：圓環就放那一種（每週、30 天），�
   const thirty = view([win('w43200', 92, 70)])
   assert.deepEqual([thirty.ring.label, thirty.ring.pct, thirty.bar], ['30 天', 92, null])
   const fiveOnly = view([win('five_hour', 40, 2)])
-  assert.deepEqual([fiveOnly.ring.label, fiveOnly.bar], [FIVE_HOUR_LABEL, null], '只剩 5 小時時圓環放它，不會有圓環加同一條的橫條')
+  assert.deepEqual([fiveOnly.ring.label, fiveOnly.bar], ['5 小時', null], '只剩 5 小時時圓環放它，不會有圓環加同一條的橫條')
 })
 
 test('#2698 圓環有文字替代（剩餘幾 %），橫條也有；紅色那一格照樣寫出數字', () => {

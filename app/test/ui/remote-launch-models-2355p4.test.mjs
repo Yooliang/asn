@@ -2,7 +2,7 @@
 import { test, mock, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { CODE_TEXT, MODEL_PICK_ERR, NO_MODEL_REPORTED_TEXT, buildLaunchRequest, launchErrorText, launchFormError, launchProgressView, modelUsedOf } from '../../ui/lib/mobile/mobile-launch.mjs'
+import { CODE_TEXT, MODEL_PICK_ERR, buildLaunchRequest, launchErrorText, launchFormError, launchProgressView, modelUsedOf } from '../../ui/lib/mobile/mobile-launch.mjs'
 import { launchModelView, pickKeptWhenShown, pickedModel, remoteLaunchModelChoice, usedModelLabel } from '../../ui/lib/launch/remote-launch-models.mjs'
 import { createModelLoader } from '../../ui/lib/launch/local-models.mjs'
 import { acpListVendor, acpListWhere } from '../../ui/lib/partner/partner-ops-ui.mjs'
@@ -211,7 +211,7 @@ test('開好後顯示實際型號：用那台回報的 model_used；沒有回報
   assert.equal(launchProgressView({ status: 'ok' }, true, '小格').text, '「小格」已經開好了，可以直接對話。')
   // 有選型號、那台沒回報 model_used：照實說，不寫成已套用、不把選的值寫上去
   const t = launchProgressView({ status: 'ok' }, true, '小格', '', { picked: 'opus' }).text
-  assert.equal(t, '「小格」已經開好了，可以直接對話。（那台沒有回報實際使用的型號）'); assert.equal(NO_MODEL_REPORTED_TEXT, '（那台沒有回報實際使用的型號）'); assert.ok(!t.includes('opus'))
+  assert.equal(t, '「小格」已經開好了，可以直接對話。（那台沒有回報實際使用的型號）'); assert.ok(!t.includes('opus'))
   // 名單上那個新視窗回報的模型也叫「型號」（畫面上不再有「模型：」）
   assert.equal(launchProgressView(null, true, '小格', 'sonnet').text, '「小格」已經開好了（型號：sonnet），可以直接對話。')
   // 顯示名：呼叫端用那台的清單查到的名字；沒給就用代號

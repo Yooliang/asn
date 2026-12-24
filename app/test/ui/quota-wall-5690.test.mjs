@@ -82,7 +82,7 @@ test('#5690 剩 0% 畫紅色空環；帳號卡的圓環取值方式不變', () =
   const view = quotaWallView({ bars: [{ label: '5 小時', pct: 0 }, { label: '每週', pct: 40 }] })
   assert.equal(view.ring.pct, 0)
   assert.equal(view.ring.level, 'low')
-  const card = quotaRingView({ bars: [{ label: '5 小時', pct: 0 }, { label: '每週', pct: 40 }] })
+  const card = quotaRingView({ bars: [{ key: 'five_hour', label: '5 小時', pct: 0 }, { label: '每週', pct: 40 }] })
   assert.equal(card.ring.pct, 40)
 })
 

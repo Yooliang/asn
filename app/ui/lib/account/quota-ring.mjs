@@ -1,9 +1,9 @@
+import { t } from '../i18n/t.mjs'
 import { QUOTA_LINES } from './account-quota.mjs'
-import { LOGIN_LOST_TEXT, ROSTER_TEXT, SUB_LAPSED_TEXT } from './account-roster.mjs'
+import { LOGIN_LOST_TEXT, ROSTER_TEXT, SUB_LAPSED_TEXT, isFiveHourWindow } from './account-roster.mjs'
 
 export const RING_WARN_BELOW = 30
 export const RING_LOW_BELOW = 10
-export const FIVE_HOUR_LABEL = '5 小時'
 export const RING_TEXT = Object.freeze({ blank: '—' })
 const SHORT_REASON = 8
 
@@ -17,16 +17,16 @@ const clampPct = n => Math.max(0, Math.min(100, Math.round(Number(n))))
 
 const part = b => {
   const pct = clampPct(b.pct)
-  return { label: b.label, pct, level: ringLevel(pct), reset: b.reset ?? '', aria: `${b.label}剩餘 ${pct}%` }
+  return { label: b.label, pct, level: ringLevel(pct), reset: b.reset ?? '', aria: t('quota_ring.aria', { window: b.label, pct }) }
 }
 
-const blank = (title, sub = '', extra = {}) => ({ kind: 'blank', title, sub, aria: [title, sub].filter(Boolean).join('，'), stale: true, note: '', ...extra })
+const blank = (title, sub = '', extra = {}) => ({ kind: 'blank', title, sub, aria: [title, sub].filter(Boolean).join(t('quota_ring.separator')), stale: true, note: '', ...extra })
 
 function blankFor(quota) {
   const text = typeof quota?.text === 'string' && quota.text ? quota.text : QUOTA_LINES.unread
   if (text === ROSTER_TEXT.resetPending) {
-    const [title, ...rest] = text.split('，')
-    return blank(title, rest.join('，'))
+    const [title, ...rest] = text.split(/，|, /)
+    return blank(title, rest.join(t('quota_ring.separator')))
   }
   return Array.from(text).length <= SHORT_REASON ? blank(text) : blank('', text)
 }
@@ -38,7 +38,7 @@ export function quotaRingView(quota, { loginLost = false, subLapsed = false } = 
   if (subLapsed) return blank('', SUB_LAPSED_TEXT.note)
   const bars = liveBars(quota)
   if (!bars.length) return blankFor(quota)
-  const five = bars.find(b => b.label === FIVE_HOUR_LABEL)
+  const five = bars.find(b => isFiveHourWindow(b.key))
   const main = bars.find(b => b !== five) ?? five
   return {
     kind: 'ring', ring: part(main), bar: five && five !== main ? part(five) : null,
