@@ -1,5 +1,7 @@
 import { AsnWebLoginGate } from '../../parts/web-login-gate.mjs'
 import { authApi } from '../../lib/core/tauri.mjs'
+import { loginOutside } from '../../lib/web/in-app-browser.mjs'
+import { browserPage } from '../../shells/web-page.mjs'
 
 export async function mountWebLogin({ vue = globalThis.Vue, auth = authApi } = {}) {
   if (globalThis.document.getElementById('web-login')) return null
@@ -9,7 +11,7 @@ export async function mountWebLogin({ vue = globalThis.Vue, auth = authApi } = {
   globalThis.document.body.appendChild(host)
   const root = globalThis.document.getElementById('app')
   if (root) root.style.display = 'none'
-  const props = { notice: status?.notice ?? '', failure: status?.failure ?? '', start: key => auth.login(key) }
+  const props = { notice: status?.notice ?? '', failure: status?.failure ?? '', start: key => auth.login(key), outside: loginOutside({ ua: globalThis.navigator?.userAgent, page: browserPage() }) }
   const app = vue.createApp({ render: () => vue.h(AsnWebLoginGate, props) })
   app.mount(host)
   if (root && host.firstElementChild) root.removeAttribute('v-cloak')
