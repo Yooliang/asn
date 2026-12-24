@@ -79,6 +79,15 @@ test('#7685 拉寬後內容變短、輸入列又變高：先到的是捲動事�
   })
 })
 
+test('#7685 畫面停在 AI 問的那一題（不在最底）：鍵盤升起來，題目不被捲走', async () => {
+  await withPane(async ({ box, resize, scroll }) => {
+    Object.assign(box, { content: 2300, top: 1500 })
+    scroll()
+    await resize({ h: 370 })
+    assert.equal(box.top, 1500)
+  })
+})
+
 test('#7685 LINE 外觀打好幾行：量輸入框高度時訊息區被推動，不會誤認成往上捲', async () => {
   await withPane(async ({ m, box, clamp, resize, scroll, settle, gap }) => {
     const ta = m.find('textarea')
