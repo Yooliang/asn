@@ -17,9 +17,7 @@ pub(in crate::agent_setup) struct SecretPhone<'a> {
     pub purpose: &'static str,
     pub be: &'a dyn Backend,
     pub token: &'a dyn Fn() -> Option<String>,
-    /// 有人在這台電腦前按了取消？等手機的期間每輪看一次；取消了就不把授權碼交出去
     pub cancelled: fn() -> bool,
-    /// 輪詢間隔
     pub poll: Duration,
 }
 

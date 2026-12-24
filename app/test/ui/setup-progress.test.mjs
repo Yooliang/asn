@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { NOTHING_TO_DO, CANCEL_HINT, FIRST_LINE, applyEvent, canCancel, initialView, requestCancel, statusLines } from '../../ui/lib/onboard/setup-progress.mjs'
+import { NOTHING_TO_DO, UNSURE, CANCEL_HINT, FIRST_LINE, applyEvent, canCancel, initialView, requestCancel, statusLines } from '../../ui/lib/onboard/setup-progress.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -48,6 +48,7 @@ test('標題照實際在做的事寫：在這台按的、手機要求安裝、�
   assert.deepEqual(all('login', 'Codex'), ['正在依你手機的要求登入 Codex', '已替這台電腦登入 Codex', '這次沒有完成登入', '已取消登入'])
   assert.equal(run('relogin', '', { ...ok, healthy: true }), NOTHING_TO_DO)
   assert.equal(run('install', '', { ...ok, already: true }), NOTHING_TO_DO)
+  assert.equal(run('login', 'Grok', { ...ok, unsure: true }), UNSURE, '確認不了的不能說已經登入')
   assert.equal(run('constructor', ''), initialView().title, '不認得的種類照原本的寫')
 })
 
@@ -87,6 +88,7 @@ test('接線守門：小窗頁聽兩種事件、先要快照、取消走既有�
   assert.match(lib, /wins::open_setup_progress\(&handle, wins::Job::Relogin\)/)
   assert.match(lib, /wins::open_setup_progress\(&handle, wins::Job::Login\(name\.to_string\(\)\)\)/)
   assert.match(lib, /wins::open_setup_progress\(&handle, wins::Job::Here\)/)
+  assert.match(lib, /"unsure": matches!\(outcome, agent_setup::device_login::Outcome::Unconfirmed\(_\)\)/)
   assert.match(lib, /wins::close_setup_progress\(&handle, round\)/, '自動關窗要帶自己那一輪的編號')
   const run = lib.slice(lib.indexOf('async fn run_remote_setup'), lib.indexOf('async fn agent_setup_start'))
   assert.match(run, /Err\(e\) => \{[\s\S]{0,200}沒有開始安裝[\s\S]{0,80}return;/)

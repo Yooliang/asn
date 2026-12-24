@@ -34,11 +34,8 @@ pub enum Finish {
     Relogged(String),
     AlreadyReady(String),
     LoginHealthy,
-    /// 剛裝好，但這台電腦本來就已經登入：沿用現有的登入，沒有跑登入
     InstalledKeptLogin(String),
-    /// 這台沒辦法背景登入，請退回開終端機
     NeedTerminal(String),
-    /// 人在這台電腦前按了「取消」（取消在每一步之間生效；正在下載或等手機貼授權碼的那一步會先做完）
     Cancelled,
     Declined,
     TimedOut,
