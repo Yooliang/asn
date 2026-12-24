@@ -65,7 +65,7 @@ test('#7181 表情選單：按 Esc 收起來，不再往外傳；選字中的 Es
       b.focus()
       key(b, 'Escape')
       assert.equal(await shown(), false)
-      assert.equal(win.document.activeElement, m.find('textarea'), '停在表情上按 Esc，焦點回輸入框')
+      assert.ok(win.document.activeElement === m.find('textarea'), '停在表情上按 Esc，焦點回輸入框')
     } finally { win.removeEventListener('keydown', spy) }
   })
 })
