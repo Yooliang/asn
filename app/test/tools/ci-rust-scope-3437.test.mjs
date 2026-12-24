@@ -153,12 +153,18 @@ test('#3437 Rust 程式碼讀的每個外面的檔案都判為要跑；拼路徑
   }
   assert.ok(targets.size > 40, `掃描失效：只找到 ${targets.size} 個`)
   for (const want of ['shared/i18n/en.json', 'docs/通知種類.md', 'docs/設定值清單.md', 'site_official/public/ads.json', 'app/ui/lib/launch/stuck-screens.mjs', 'app/ui/pages/list/list.js', 'app/ui/pages/askpass/askpass.html', 'app/ui/lib/account/context-usage.mjs', 'supabase/functions/_shared/groups.ts', 'release/auto_publish.mjs']) assert.ok(targets.has(want), `掃描失效：沒找到 ${want}`)
-  for (const [target, from] of targets) assert.equal(rustScopeOf([target]).rust, true, `${from} 讀 ${target}，要加進 ci/scope.mjs 的 RUST_READS 與 asn-linux-build.yml 推主線的路徑`)
+  const linux = read('.github/workflows/asn-linux-build.yml')
+  for (const [target, from] of targets) {
+    const todo = `${from} 讀 ${target}，要加進 ci/scope.mjs 的 RUST_READS 與 asn-linux-build.yml 推主線的路徑`
+    assert.equal(rustScopeOf([target]).rust, true, todo)
+    assert.equal(pushScope(linux, [target]).run, true, todo)
+  }
   assert.deepEqual(pieced.sort(), Object.keys(PIECED).sort(), '拼路徑讀外面檔案的 Rust 檔跟登記的不同：先查它讀到哪些檔、加進 RUST_READS，再登記到這支的 PIECED')
 })
 
 test('#3437 Linux 建置的 scope 那段 shell 真的跑：只改畫面或測試不跑 Rust；整包、推主線、判斷不出來都照跑', { skip: BASH ? false : '找不到 bash（Windows 需要 Git Bash）' }, () => {
   const { scope } = loadWorkflow(read('.github/workflows/asn-linux-build.yml'), 'asn-linux-build.yml').wf.jobs
+  assert.equal(scope.steps.filter(x => x.env?.HEAD_REF === '${{ github.head_ref }}').length, 1, '整包的分支名要從 github.head_ref 傳進來，不然整包也會略過 Rust')
   const run = (event, files, { fail = false, checkedOut = true, node = null, ref = 'oyster/x' } = {}) => runScopeStep(scope, event, files, fail, checkedOut, node, { HEAD_REF: ref }).got.rust
   assert.equal(run('pull_request', ['app/test/ui/x.test.mjs']), 'false')
   assert.equal(run('pull_request', ['app/ui/lib/chat/x.mjs', 'docs/a.md', 'supabase/migrations/1.sql']), 'false')
