@@ -1,4 +1,5 @@
-import { desktopAccountAuthApi, mobileAccountAuthApi, mobileLaunchApi, mobileModelsApi, mobileOpsApi, mobilePhotoApi, mobileRoomApi, mobileSetupApi, photoApi, relayApi, remoteInputApi, remoteViewApi, roomApi, siteApi, transport as desktopRelay } from '../lib/core/tauri.mjs'
+import { acctRowRun } from '../lib/mobile/mobile-acct.mjs'
+import { desktopAccountAuthApi, makeAccountsApi, mobileAccountApi, PHONE_ACCOUNT_CMDS, mobileAccountAuthApi,mobileLaunchApi, mobileModelsApi, mobileOpsApi, mobilePhotoApi, mobileRoomApi, mobileSetupApi, photoApi, relayApi, remoteInputApi, remoteViewApi, roomApi, siteApi, transport as desktopRelay } from '../lib/core/tauri.mjs'
 import { mobileRemoteInputApi, mobileRemoteViewApi } from '../lib/mobile/mobile-remote-view.mjs'
 import { androidBridge } from './android-bridge.mjs'
 import { webUnsupportedError } from '../lib/web/web-errors.mjs'
@@ -17,6 +18,7 @@ export const TRANSPORT_METHODS = Object.freeze({
   accountAuth: ['supported', 'nodeState', 'nodeKey', 'pairClear', 'deviceRequest', 'deviceFetch', 'deviceCancel', 'remoteStatus', 'remoteRequest', 'secretPending', 'secretReply'],
   photo: ['fetch', 'save', 'reveal', 'savedState'],
   peerVerify: ['challenge', 'pick'],
+  accounts: ['roster', 'remoteList', 'remoteRequest', 'remoteStatus'],
 })
 
 export const DESKTOP_ONLY_METHODS = Object.freeze({
@@ -40,15 +42,17 @@ const unsupportedSet = Object.freeze({
   accountAuth: Object.freeze({ ...unsupportedGroup(TRANSPORT_METHODS.accountAuth), supported: () => false }),
   photo: Object.freeze({ ...unsupportedGroup(TRANSPORT_METHODS.photo), fetch: photoApi.fetch, save: photoApi.save }),
   peerVerify: unsupportedGroup(TRANSPORT_METHODS.peerVerify),
+  accounts: Object.freeze({ ...makeAccountsApi(), ...unsupportedGroup(TRANSPORT_METHODS.accounts) }),
 })
 
 export const PHONE_ONLY_METHODS = Object.freeze({
   remoteSetup: ['remoteStatus', 'remoteRequest', 'deviceRequest', 'deviceFetch', 'deviceCancel'],
+  accountPhone: ['run', 'switchVendors'],
 })
 
 export const DEFAULT_IMPLS = Object.freeze({
-  desktop: Object.freeze({ relay: desktopRelay, remoteView: remoteViewApi, remoteInput: remoteInputApi, partnerOps: desktopRelay, launch: desktopRelay, models: desktopRelay, site: siteApi, rooms: roomApi, accountAuth: desktopAccountAuthApi, photo: photoApi, peerVerify: makeDeskPeerVerify(), desktopOnly:Object.freeze({ launchSetup: desktopRelay, localTerm: desktopRelay, partnerNotice: desktopRelay, piLocal: desktopRelay, deskAsk: desktopRelay, taskManager: desktopRelay, accountSwitch: desktopRelay, chatBar: desktopRelay }) }),
-  phone: Object.freeze({ relay: relayApi, remoteView: mobileRemoteViewApi, remoteInput: mobileRemoteInputApi, partnerOps: mobileOpsApi, launch: mobileLaunchApi, models: mobileModelsApi, site: siteApi, rooms: mobileRoomApi, accountAuth: mobileAccountAuthApi, photo: createPhonePhotoApi({ phone: mobilePhotoApi, bridge: androidBridge(globalThis), log: m => console.info('[ASN]', m) }), peerVerify: knownPeers, phoneOnly: Object.freeze({ remoteSetup: mobileSetupApi }) }),
+  desktop: Object.freeze({ relay: desktopRelay, remoteView: remoteViewApi, remoteInput: remoteInputApi, partnerOps: desktopRelay, launch: desktopRelay, models: desktopRelay, site: siteApi, rooms: roomApi, accountAuth: desktopAccountAuthApi, photo: photoApi, peerVerify: makeDeskPeerVerify(), accounts: makeAccountsApi(), desktopOnly:Object.freeze({ launchSetup: desktopRelay, localTerm: desktopRelay, partnerNotice: desktopRelay, piLocal: desktopRelay, deskAsk: desktopRelay, taskManager: desktopRelay, accountSwitch: desktopRelay, chatBar: desktopRelay }) }),
+  phone: Object.freeze({ relay: relayApi, remoteView: mobileRemoteViewApi, remoteInput: mobileRemoteInputApi, partnerOps: mobileOpsApi, launch: mobileLaunchApi, models: mobileModelsApi, site: siteApi, rooms: mobileRoomApi, accountAuth: mobileAccountAuthApi, photo: createPhonePhotoApi({ phone: mobilePhotoApi, bridge: androidBridge(globalThis), log: m => console.info('[ASN]', m) }), peerVerify: knownPeers, accounts: makeAccountsApi(undefined, PHONE_ACCOUNT_CMDS), phoneOnly: Object.freeze({ remoteSetup: mobileSetupApi, accountPhone: Object.freeze({ run: acctRowRun(mobileAccountApi), switchVendors: () => ['claude'] }) }) }),
   web: Object.freeze({ relay: relayApi, site: siteApi, rooms: roomApi, ...unsupportedSet }),
 })
 
@@ -74,7 +78,7 @@ export function transportsFor(caps, impls = DEFAULT_IMPLS) {
   if (kind === 'desktop') miss.push(...missingDesktopOnly(set))
   if (kind === 'phone') miss.push(...missingPhoneOnly(set))
   if (miss.length) throw new Error(`${kind} 傳輸缺少方法：${miss.join('、')}`)
-  return { kind, relay: set.relay, remoteView: set.remoteView, remoteInput: set.remoteInput, partnerOps: set.partnerOps, launch: set.launch, models: set.models, site: set.site, rooms: set.rooms, accountAuth: set.accountAuth, photo: set.photo, peerVerify: set.peerVerify, desktopOnly: kind === 'desktop' ? set.desktopOnly : null, phoneOnly: kind === 'phone' ? set.phoneOnly : null }
+  return { kind, relay: set.relay, remoteView: set.remoteView, remoteInput: set.remoteInput, partnerOps: set.partnerOps, launch: set.launch, models: set.models, site: set.site, rooms: set.rooms, accountAuth: set.accountAuth, photo: set.photo, peerVerify: set.peerVerify, accounts: set.accounts, desktopOnly: kind === 'desktop' ? set.desktopOnly : null, phoneOnly: kind === 'phone' ? set.phoneOnly : null }
 }
 
 export function missingDesktopOnly(set) {
