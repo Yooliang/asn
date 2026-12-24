@@ -273,14 +273,17 @@ export const lexJs = source => {
   }
   return { masked: out, tokens, comments }
 }
+const stripped = new Map()
 export const stripJsComments = source => {
+  const known = stripped.get(source)
+  if (known !== undefined) return known
   const { comments } = lexJs(source)
-  if (!comments.length) return source
   const parts = []
   let last = 0
   for (const [start, stop] of comments) { parts.push(source.slice(last, start), source.slice(start, stop).replace(/[^\n\r\u2028\u2029]/g, ' ')); last = stop }
-  parts.push(source.slice(last))
-  return parts.join('')
+  const out = comments.length ? parts.concat(source.slice(last)).join('') : source
+  stripped.set(source, out)
+  return out
 }
 const ATTR_ENTITIES = { quot: '"', QUOT: '"', apos: "'", amp: '&', AMP: '&', lt: '<', LT: '<', gt: '>', GT: '>', grave: '`', DiacriticalGrave: '`', sol: '/', ast: '*', midast: '*', bsol: '\\', NewLine: '\n', Tab: '\t' }
 const decodeAttrEntities = text => text.replace(/&(?:#([0-9]+);?|#[xX]([0-9a-fA-F]+);?|(quot|QUOT|amp|AMP|lt|LT|gt|GT)(?:;|(?![A-Za-z0-9=]))|(apos|grave|DiacriticalGrave|sol|ast|midast|bsol|NewLine|Tab);)/g, (m, dec, hex, legacy, named) => legacy || named ? ATTR_ENTITIES[legacy ?? named] : String.fromCodePoint(Math.min(parseInt(dec ?? hex, dec ? 10 : 16), 0x10ffff)))
