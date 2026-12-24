@@ -18,6 +18,7 @@ use tokio_tungstenite::{connect_async, MaybeTlsStream, WebSocketStream};
 
 const PROTOCOL: &str = "asn-link.v1";
 const CLOSE_EXPIRED: u16 = 4401;
+const FRESH_TOKEN_TRIES: u32 = 3;
 const APP_CLOSES: std::ops::RangeInclusive<u16> = 4000..=4999;
 const RING_BACKLOG: usize = 64;
 const OPEN_WAIT: Duration = Duration::from_secs(20);
@@ -258,6 +259,7 @@ where
         req.headers_mut().insert(SEC_WEBSOCKET_PROTOCOL, offer);
         match tokio::time::timeout(OPEN_WAIT, connect_async(req)).await {
             Ok(Ok((ws, _))) => Ok(ws),
+            Ok(Err(WsError::Http(res))) if res.status().as_u16() == 401 && self.failures < FRESH_TOKEN_TRIES => Err(Fall::soon("link HTTP 401")),
             Ok(Err(WsError::Http(res))) => Err(Fall::of(format!("link HTTP {}", res.status().as_u16()))),
             Ok(Err(e)) => Err(Fall::soon(e.to_string())),
             Err(_) => Err(Fall::soon("連線等太久")),
