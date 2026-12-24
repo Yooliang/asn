@@ -148,6 +148,18 @@ LINE 註冊同意（#4409，擁有者 12-24 定「先勾同意，才建立 ASN �
 
 除了刪除，都回 `{kind, cats, entries}`。每一筆是 `{item, status, created_at, updated_at, affiliate_network, affiliate_code, problems}`：`item` 就是內容檔的那一筆，`problems` 是還不能上架的原因，空的就是欄位都齊。`problems` 由 Edge 用 `_shared/explore_rules.mjs` 算，那支跟 `app/ui/lib/explore/explore-content.mjs` 一字不差；改了 App 那一支，要整支複製過來，不然測試會紅。
 
+分類的動作（#7399），`list` 是 `news` 或 `products`，也只有 `owner` 能做：
+
+| 動作 | 參數 | 說明 |
+|---|---|---|
+| `explore_cats` | `list` | 全部分類，照順序，停用的也列 |
+| `explore_cat_add` | `list`、`key`、`label`、`sub` | 加在最後；`key` 可省略，`label` 最多 12 個字，`sub` 最多 24 個字、可省略 |
+| `explore_cat_edit` | `list`、`key`、`updated_at`、`label`、`sub`、`active` | 改名、改說明、停用或重新啟用，只改有寫的 |
+| `explore_cat_order` | `list`、`keys` | 整份順序；跟現有的分類對不上就回 `changed_by_other` |
+| `explore_cat_delete` | `list`、`key`、`updated_at` | 底下還有東西回 `in_use` |
+
+都回 `{list, entries}`，每個分類的 `used` 是底下有幾件。一組最多 12 個啟用的，多了回 `too_many`。改完要按發佈才生效。
+
 ## 部署與 migration（負責的 session 自行判斷）
 
 2026-10-22 擁有者授權：部署與套用 migration 由負責的 session 自行判斷執行，不需再徵求同意；部署前先跑完全套測試並確認舊版用戶端不會壞。花錢與不可回復的資料刪除仍要先問。
