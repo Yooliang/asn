@@ -68,15 +68,16 @@ export function fakeTime() {
 }
 
 export function linkWorld({ env = { [LINK_SECRET_ENV]: SECRET, [LINK_WEB_ENV]: '1' }, locks = fakeLocks(), inbox = () => [], issue = null, api = null } = {}) {
-  const world = { env, locks, sockets: [], bells: [], calls: [], logs: [], issued: [], tenants: [], tabs: [], tokenShift: 0, pong: true }
+  const world = { env, locks, sockets: [], bells: [], calls: [], logs: [], issued: [], tenants: [], tabs: [], tokenShift: 0, pong: true, account: true, spread: 0 }
   const envOf = k => world.env[k]
+  const accountFlag = async () => ({ data: world.account, error: null })
   const reply = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
   const answer = async (url, init) => {
     const action = new URL(url).searchParams.get('action')
     world.calls.push(action)
-    if (action === 'whoami') return reply(200, { ...await handleWhoami({ rpc: async () => ({ data: '0.4.1', error: null }) }, ME), ...webLinkCaps(envOf, true) })
+    if (action === 'whoami') return reply(200, { ...await handleWhoami({ rpc: async () => ({ data: '0.4.1', error: null }) }, ME), ...await webLinkCaps({ env: envOf, rpc: accountFlag }, ME.id, true) })
     if (action === 'link_token') {
-      const res = issue ? await issue() : await handleLinkToken({ env: envOf, now: () => Date.now() + world.tokenShift, limiter: { take: () => true } }, ME, true)
+      const res = issue ? await issue() : await handleLinkToken({ env: envOf, now: () => Date.now() + world.tokenShift, limiter: { take: () => true }, rpc: accountFlag }, ME, true)
       if (res.ok) world.issued.push((await res.clone().json()).token)
       return res
     }
@@ -96,7 +97,7 @@ export function linkWorld({ env = { [LINK_SECRET_ENV]: SECRET, [LINK_WEB_ENV]: '
   world.tab = ({ visible = true } = {}) => {
     const time = fakeTime()
     const watchers = new Set()
-    const tab = { time, visible, rings: [], storage: memory() }
+    const tab = { time, visible, rings: [], notice: '', storage: memory() }
     const session = createWebSession({ storage: memory() })
     const log = (...a) => world.logs.push(a.join(' '))
     tab.backend = createBackend({ base: BASE, session, fetchFn, log, onSignedOut: () => session.clearToken() })
@@ -124,9 +125,9 @@ export function linkWorld({ env = { [LINK_SECRET_ENV]: SECRET, [LINK_WEB_ENV]: '
       backend: tab.backend, session, base: BASE, anon: 'anon', version: '0.4.1', emit: tab.host.emit,
       screen: { visible: () => tab.visible, onVisibility: fn => { watchers.add(fn); return () => watchers.delete(fn) } },
       win: { addEventListener: () => {}, removeEventListener: () => {} },
-      notice: { show: () => {}, hide: () => {} },
-      bellDeps: { makeSocket: socketOf(world.bells), setTimer: () => 1, clearTimer: () => {}, setBeat: () => 1, clearBeat: () => {}, log },
-      linkDeps: { locks: locks && locks.of(tab), makeSocket: socketOf(world.sockets), storage: tab.storage, setTimer: time.set, clearTimer: time.clear, now: time.now, log },
+      notice: { show: (ctx, late) => { tab.notice = late ? 'web_link_down' : 'web_bell_down'; tab.press = ctx.onAction }, hide: () => { tab.notice = '' } },
+      bellDeps: { makeSocket: socketOf(world.bells), setTimer: fn => { tab.bellRetry = fn; return 1 }, clearTimer: () => {}, setBeat: () => 1, clearBeat: () => {}, log },
+      linkDeps: { locks: locks && locks.of(tab), makeSocket: socketOf(world.sockets), storage: tab.storage, setTimer: time.set, clearTimer: time.clear, now: time.now, random: () => world.spread, log },
     })
     tab.signIn = () => session.setToken('header.payload.web-login')
     tab.signOut = () => session.clearToken()

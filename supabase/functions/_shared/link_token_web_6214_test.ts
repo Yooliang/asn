@@ -9,7 +9,9 @@ const NODE = { id: "w1", bell_topic: "relay-bell-w1", role: "member", tenant_id:
 const ON = { [LINK_SECRET_ENV]: "k".repeat(40), [LINK_WEB_ENV]: "1" };
 const envOf = (m: Record<string, string>) => (k: string) => m[k];
 
-async function ask(o: { env?: Record<string, string>; touch?: unknown; sid?: string | null; verified?: boolean; info?: Partial<WebRequestInfo>; take?: boolean } = {}) {
+const accountRpc = (data: unknown, error: unknown = null) => (_fn: string, _args: Record<string, unknown>) => Promise.resolve({ data, error });
+
+async function ask(o: { env?: Record<string, string>; touch?: unknown; sid?: string | null; verified?: boolean; info?: Partial<WebRequestInfo>; take?: boolean; account?: unknown } = {}) {
   const deps: WebDeps = {
     verifyJwt: () => Promise.resolve(o.verified === false ? null : { id: USER, email: "a@example.test", sessionId: o.sid === undefined ? SID : o.sid } as never),
     rpc: () => Promise.resolve({ data: o.touch ?? { node: NODE }, error: null }),
@@ -18,7 +20,7 @@ async function ask(o: { env?: Record<string, string>; touch?: unknown; sid?: str
   };
   const gate = await gateWebRequest(deps, { action: "link_token", origin: WEB, hasKey: false, device: "d".repeat(32), userHeader: "Bearer a.b.c-token-with-enough-length-0123456789", userAgent: null, ...o.info });
   if (gate.kind !== "web") return { status: gate.kind === "reply" ? gate.status : 0, body: gate.kind === "reply" ? gate.body : {} };
-  const res = await handleLinkToken({ env: envOf(o.env ?? ON), now: () => 1_800_000_000_000, limiter: { take: () => o.take ?? true } }, gate.me, true);
+  const res = await handleLinkToken({ env: envOf(o.env ?? ON), now: () => 1_800_000_000_000, limiter: { take: () => o.take ?? true }, rpc: accountRpc("account" in o ? o.account : true) }, gate.me, true);
   return { status: res.status, body: await res.json() };
 }
 const claims = (token: string) => JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
@@ -62,14 +64,29 @@ Deno.test("#6214 登出、憑證無效、沒有 session、來源不是網頁、�
   }
 });
 
-Deno.test("#6214 whoami 只在旗標開、而且是網頁節點時多帶 web_link；其餘回應一個字都不變", () => {
-  assertEquals(webLinkCaps(envOf(ON), true), { web_link: true });
-  assertEquals(webLinkCaps(envOf(ON), false), {});
-  assertEquals(webLinkCaps(envOf({ [LINK_WEB_ENV]: "1" }), true), {});
-  assertEquals(webLinkCaps(envOf({ [LINK_SECRET_ENV]: "k" }), true), {});
+Deno.test("#6214 whoami 只在旗標開、而且是網頁節點時多帶 web_link；其餘回應一個字都不變", async () => {
+  assertEquals(await webLinkCaps({ env: envOf(ON), rpc: accountRpc(true) }, "w1", true), { web_link: true });
+  assertEquals(await webLinkCaps({ env: envOf(ON), rpc: accountRpc(true) }, "w1", false), {});
+  assertEquals(await webLinkCaps({ env: envOf({ [LINK_WEB_ENV]: "1" }), rpc: accountRpc(true) }, "w1", true), {});
+  assertEquals(await webLinkCaps({ env: envOf({ [LINK_SECRET_ENV]: "k" }), rpc: accountRpc(true) }, "w1", true), {});
   const src = Deno.readTextFileSync(new URL("../relay/index.ts", import.meta.url));
   const who = src.slice(src.indexOf('action === "whoami"'), src.indexOf('action === "account_flags"'));
-  assert(who.includes("...webLinkCaps((k) => Deno.env.get(k), web !== null)"));
+  assert(who.includes("...await webLinkCaps({ env: (k) => Deno.env.get(k), rpc: whoRpc }, me.id, web !== null)"));
+});
+
+Deno.test("#6216 帳號旗標：這個帳號沒開、查不到、查詢出錯都當沒開，whoami 不帶、憑證不發；後台旗標沒開時連查都不查", async () => {
+  for (const off of [false, null, undefined, "true"]) {
+    assertEquals(await webLinkCaps({ env: envOf(ON), rpc: accountRpc(off) }, "w1", true), {}, String(off));
+    assertEquals((await ask({ account: off })).status, 403, String(off));
+  }
+  assertEquals(await webLinkCaps({ env: envOf(ON), rpc: accountRpc(true, { message: "x" }) }, "w1", true), {});
+  const asked: unknown[] = [];
+  const rpc = (fn: string, args: Record<string, unknown>) => { asked.push([fn, args]); return Promise.resolve({ data: true, error: null }); };
+  await webLinkCaps({ env: envOf({}), rpc }, "w1", true);
+  await webLinkCaps({ env: envOf(ON), rpc }, "w1", false);
+  assertEquals(asked, []);
+  await webLinkCaps({ env: envOf(ON), rpc }, "w1", true);
+  assertEquals(asked, [["asn_relay_link_account", { p_node: "w1" }]]);
 });
 
 Deno.test("#6214 只放行 link_token：忙閒憑證、節點金鑰與其他發憑證的動作照舊不放", () => {
