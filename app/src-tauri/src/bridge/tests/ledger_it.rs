@@ -48,6 +48,10 @@ pub(super) struct DmFake {
 const LETTER: [&str; 12] = ["from_node", "from_agent", "to_agent", "to_partner_id", "from_partner_id", "reply_to", "kind", "from_owner", "sender_display", "sender_device", "sender_engine", "trust"];
 
 impl DmFake {
+    pub(super) fn switched_on() -> DmFake {
+        DmFake { on: true, ..Default::default() }
+    }
+
     pub(super) fn answer(&mut self, action: &str, body: &Value, groups: &[Value]) -> Option<(u16, Value)> {
         if self.refuse {
             return Some((401, json!({ "error": "unauthorized" })));

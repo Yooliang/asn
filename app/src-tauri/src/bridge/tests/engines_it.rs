@@ -907,7 +907,7 @@ async fn agy_登入失效_自動重開一次把同一封信再試_成功就不�
 fn room_for(h: &EH, msgs: Vec<(u64, &str)>) {
     let messages: Vec<Value> = msgs
         .iter()
-        .map(|(seq, body)| json!({"seq": seq, "from": "W~W-政策", "from_name": "政策", "trust": "member", "body": body, "mentions": [], "at": "t", "forMe": {"Gemini": true}}))
+        .map(|(seq, body)| json!({"seq": seq, "from": "W~W-政策", "from_name": "政策", "trust": "member", "body": body, "mentions": [], "at": "2026-12-24T00:00:00Z", "forMe": {"Gemini": true}}))
         .collect();
     let last = msgs.last().map(|m| m.0).unwrap_or(0);
     let room = json!({"id": "R1", "name": "專案群", "last_seq": last, "mine": [{"member": "W~Gemini", "read_seq": 1}], "messages": messages});
@@ -935,6 +935,30 @@ async fn 群組點名交給通道_這一輪沒做完就重開_游標退回_重�
     let n = h.core.log.recent().iter().filter(|l| l.contains("handed room=R1 #2")).count();
     assert_eq!(n, 1, "新核心把它再轉交一次");
     assert_eq!(room_cursor(&h), 2);
+}
+
+#[tokio::test]
+async fn _5162_群組走帳本_交給通道沒做完就重開_只補那一則_已經回過的不補() {
+    let mut h = eh(Some(json!([worker("Gemini", "agy-stream", json!({}))])), &[], "acp", &[]).await;
+    h.fr.st.lock().unwrap().dm = super::ledger_it::DmFake::switched_on();
+    let gate = h.work.path().join("gate-room9");
+    room_for(&h, vec![(2, &format!("第二則\n@@GATE {}", gate.display())), (3, "第三則")]);
+    h.core.pull_rooms(now()).await;
+    h.wait("兩則都交出去了", |h| h.core.log.recent().iter().any(|l| l.contains("handed room=R1 #3"))).await;
+    let f = h.work.path().join("pending.json");
+    let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+    for p in v["pending"].as_array_mut().unwrap().iter_mut().filter(|p| p["room"]["seq"] == json!(3)) {
+        p["replied"] = json!(true);
+    }
+    std::fs::write(&f, v.to_string()).unwrap();
+    h.restart().await;
+    std::fs::write(&gate, "go").unwrap();
+    h.core.pull("startup", now()).await;
+    h.core.pull_rooms(now()).await;
+    let log = h.core.log.recent();
+    let handed = |n: u64| log.iter().filter(|l| l.contains(&format!("handed room=R1 #{n} "))).count();
+    assert_eq!((handed(2), handed(3)), (1, 0), "{log:?}");
+    assert_eq!(room_cursor(&h), 3);
 }
 
 #[tokio::test]

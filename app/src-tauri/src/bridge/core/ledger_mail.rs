@@ -332,7 +332,37 @@ impl Core {
         Ok(())
     }
 
+    async fn redo_group(&mut self, id: &str, room: &Value, who: &str, key: &str) -> Result<bool, String> {
+        let ck = Cursors::key(id, key);
+        let Some((high, ids)) = self.room_redo.get(&ck).cloned() else { return Ok(true) };
+        let (at, member) = (book(id), who.to_string());
+        let range = json!({ "from": self.cursors.get(&ck).unwrap_or(0) + 1, "to": high });
+        let got = self.ledger_do(move |w| ledger_read(&w.ledger, &at, &member, &range)).await;
+        if let Some(why) = failed(&got) {
+            return Err(why.to_string());
+        }
+        for msg in got["messages"].as_array().into_iter().flatten().map(room_msg_of) {
+            let mail_id = rooms::room_uuid(id, json_u64(msg.get("seq")), key);
+            if !ids.contains(&mail_id) || !self.room_redo.get(&ck).is_some_and(|(_, left)| left.contains(&mail_id)) {
+                continue;
+            }
+            if !self.handle_room_msg(room, key, &msg).await {
+                return Ok(false);
+            }
+            if let Some((_, left)) = self.room_redo.get_mut(&ck) {
+                left.remove(&mail_id);
+            }
+            self.save_room_redo();
+        }
+        self.room_redo.remove(&ck);
+        self.save_room_redo();
+        Ok(true)
+    }
+
     async fn hand_group(&mut self, id: &str, room: &Value, who: &str, key: &str) -> Result<(), String> {
+        if !self.redo_group(id, room, who, key).await? {
+            return Ok(());
+        }
         let waiting = self.waiting_for(id, who).await?;
         let msgs: Vec<Value> = waiting["letters"].as_array().into_iter().flatten().map(room_msg_of).collect();
         for msg in &msgs {
@@ -356,9 +386,6 @@ impl Core {
         }
         self.settle_handed().await;
         let ck = Cursors::key(id, key);
-        if self.room_redo.remove(&ck).is_some() {
-            self.save_room_redo();
-        }
         let acked = json_u64(self.waiting_for(id, who).await?.get("acked_seq"));
         if self.cursors.get(&ck) != Some(acked) {
             self.save_cursor(&ck, acked);
@@ -366,12 +393,8 @@ impl Core {
         Ok(())
     }
 
-    fn in_channel(&self, id: &str) -> bool {
-        self.idx(id).is_some_and(|i| self.engine_of(self.pending[i].target_id.as_ref()) == "acp")
-    }
-
     async fn settle_handed(&mut self) {
-        let over: Vec<String> = self.ledger.slips.iter().filter(|(id, s)| s.handed && !self.in_channel(id.as_str())).map(|(id, _)| id.to_string()).collect();
+        let over: Vec<String> = self.ledger.slips.iter().filter(|(_, s)| s.handed).map(|(id, _)| id.to_string()).collect();
         for id in over {
             let Some(slip) = self.ledger.slips.get(id.as_str()).cloned() else { continue };
             match self.mark_done(&slip).await {
