@@ -33,7 +33,7 @@ export const keyOf = (node: string, agent?: string | null) => (agent ? `${node}$
 
 const MENTION_END = /[\s\p{P}\p{S}]/u;
 const QUOTE_LINE = /^↩ 回覆 [^：\n]+：[^\n]*(?:\n|$)/u;
-const LINK_BEFORE = /(?:https?:\/\/|www\.)[^\s\u3000-\u303f\uff00-\uffef]*$/;
+const LINK_BEFORE = /(?:https?:\/\/|www\.)[^\s<>")\]\u3000-\u303f\uff00-\uffef]*$/;
 const insideAddress = (s: string, at: number, end: number) =>
   LINK_BEFORE.test(s.slice(Math.max(0, at - 300), at)) || (/[a-z0-9._%+-]/.test(s.slice(Math.max(0, at - 1), at)) && /^\.[a-z]/.test(s.slice(end, end + 2)));
 const charAt = (s: string, i: number) => (i < s.length ? String.fromCodePoint(s.codePointAt(i)!) : "");

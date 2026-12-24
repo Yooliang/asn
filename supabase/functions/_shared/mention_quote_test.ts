@@ -63,3 +63,12 @@ Deno.test("#7575 信箱和網址裡的 @名字不算點名；旁邊真的點到�
   assertEquals(parseMentions("OK@阿寶 麻煩了", m), ["H~阿寶"], "英文字後面直接點名照舊");
   assertEquals(parseMentions("找 @Claude.謝謝", m), ["H~Claude"]);
 });
+
+Deno.test("#7575 網址已經收尾，緊接著的點名照算", () => {
+  const m: RoomMember[] = [{ key: "H~Claude", name: "Claude", kind: "window", member_kind: "ai" }, ...MEMBERS];
+  assertEquals(parseMentions("[這](https://x.tw/a)@阿寶 看", m), ["H~阿寶"]);
+  assertEquals(parseMentions("<https://x.tw/a>@阿寶", m), ["H~阿寶"]);
+  assertEquals(parseMentions("(www.a.com)@Claude 看", m), ["H~Claude"]);
+  assertEquals(parseMentions('"https://x.tw/a"@阿寶 看', m), ["H~阿寶"]);
+  assertEquals(unmatchedMentions("[這](https://x.tw/a)@阿保 看", m), ["阿保"], "對不到人也會提醒");
+});
