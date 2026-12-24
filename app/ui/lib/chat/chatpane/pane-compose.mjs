@@ -210,24 +210,29 @@ export function usePaneCompose({
     watch([() => props.friend?.id, () => props.friend?.partnerId, () => props.friend?.node, () => props.selfNode, () => props.friend?.status === 'offline'], loadRepo, { immediate: true })
     const refCtx = computed(() => (isRoom.value ? { room: true, ...refRange(props.log, props.friend?.lastSeq) } : { room: false, repo: partnerRepo.value }))
     const bodyHtml = text => withCodeCopy(linkRefs(isRoom.value ? markMentions(renderMarkdown(text), props.friend?.mentionable?.map(t => t.label)) : renderMarkdown(text), refCtx.value))
-    // LINE 外觀：輸入框隨字數變高，最多 6 行後內部捲動（算法在 line-chat.mjs 的 composeFieldHeight）；其他外觀不碰 style
+    const cssGrows = () => globalThis.CSS?.supports?.('field-sizing', 'content') === true
     function fitCompose() {
       const el = composeEl.value
       if (!el) return
-      if (!isLine.value) { if (el.style.height || el.style.overflowY) { el.style.height = ''; el.style.overflowY = '' } return }
       const cs = getComputedStyle(el), px = k => parseFloat(cs[k]) || 0
-      el.style.height = '0px'
-      const r = composeFieldHeight(el.scrollHeight, { lineH: px('lineHeight') || 22, extra: px('paddingTop') + px('paddingBottom'), border: px('borderTopWidth') + px('borderBottomWidth') })
-      el.style.height = r.height + 'px'; el.style.overflowY = r.scroll ? 'auto' : 'hidden'
+      const box = msgsEl.value, top = box?.scrollTop
+      if (isLine.value) {
+        el.style.height = '0px'
+        const r = composeFieldHeight(el.scrollHeight, { lineH: px('lineHeight') || 22, extra: px('paddingTop') + px('paddingBottom'), border: px('borderTopWidth') + px('borderBottomWidth') })
+        el.style.height = r.height + 'px'; el.style.overflowY = r.scroll ? 'auto' : 'hidden'
+      } else {
+        if (el.style.height || el.style.overflowY) { el.style.height = ''; el.style.overflowY = '' }
+        if (!cssGrows() && px('maxHeight') > 0) {
+          el.style.height = '0px'
+          el.style.height = el.scrollHeight + px('borderTopWidth') + px('borderBottomWidth') + 'px'
+        }
+      }
+      if (box && box.scrollTop !== top) box.scrollTop = top
     }
     watch([draft, isLine], () => nextTick(fitCompose), { flush: 'post' })
-    // LINE 外觀（#1517 之 3）：打字時左邊的「＋」和圖片鈕收成「＞」，按了再展開；離開輸入框或清空就收回。其他外觀不碰。
-    // 「打字時」：手機（noBar）＝輸入框有焦點（鍵盤叫出來了）或有字；電腦打開對話就自動聚焦輸入框，所以只看有沒有字
     const composeFocus = ref(false), lcToolsOpen = ref(false)
     const lcTyping = computed(() => isLine.value && !lineRow.value && (draft.value !== '' || (props.noBar && composeFocus.value)) && !lcToolsOpen.value)
-    // 送出（或清空）就收回展開狀態：下一句一開始打字又收成「＞」，跟 LINE 一樣（#1524 審查）
     watch(draft, v => { if (v === '') lcToolsOpen.value = false })
-    // 按「＞」展開；用鍵盤按的（click 的 detail 是 0）把焦點交給「＋」，免得焦點停在已經藏起來的「＞」上
     function openLcTools(ev) {
       lcToolsOpen.value = true
       if (ev && ev.detail === 0) { const plus = ev.currentTarget?.parentElement?.querySelector('.mc-plus'); nextTick(() => plus?.focus()) }
