@@ -1,5 +1,3 @@
-//! 計畫核准畫面（#2439 ④）：Claude 寫好計畫、問要不要開始做。畫面只露出計畫開頭，全文在畫面底下寫的那個檔。
-//! 這裡只認畫面、核對檔案內容；讀哪個檔、能不能讀在 `launch/term/plan_file.rs`。
 use super::*;
 
 const QUESTION: &str = "Would you like to proceed?";
