@@ -46,4 +46,15 @@ for (const layout of ['split', 'stack']) {
       assert.deepEqual(seen, [['FORM', 'nearest']])
     } finally { m.unmount() }
   })
+
+  test(`#7771 ${layout}：按永久移除，問要不要移除的那一塊捲到看得見`, async () => {
+    const m = page(layout)
+    const seen = []
+    m.window.HTMLElement.prototype.scrollIntoView = function (o) { seen.push([this.textContent.includes('Lab-PC'), o?.block]) }
+    try {
+      await m.go('R')
+      await m.trigger(button(m, '永久移除'), 'click'); await settle(m)
+      assert.deepEqual(seen, [[true, 'nearest']])
+    } finally { m.unmount() }
+  })
 }
