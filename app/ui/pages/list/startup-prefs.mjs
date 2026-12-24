@@ -1,5 +1,7 @@
 import { applySkin, normalizeSkin } from '../../lib/settings/skin.mjs'
-import { applyLangChoice } from '../../lib/i18n/lang-choice.mjs'
+import { LANG_KEY, applyLangChoice, firstLangChoice } from '../../lib/i18n/lang-choice.mjs'
+import { getLocal } from '../../lib/settings/local-prefs.mjs'
+import { patchWithFallback } from '../../lib/settings/settings-save.mjs'
 import { createReleasesLoader, rereadReleases } from '../../lib/update/releases.mjs'
 import { createUpdateFeed } from '../../lib/update/update-feed.mjs'
 import { notify } from '../../lib/notice/notify.mjs'
@@ -110,7 +112,8 @@ export const notifyPrefs = ref(notifyFromSaved(savedMe))
 export const browserNotify = createBrowserNotify({ reactive })
 export const skin = ref(applySkin(savedMe.skin))
 watch(skin, v => { applySkin(v); void emit('asn:skin', normalizeSkin(v)) })
-export const langChoice = ref(applyLangChoice(savedMe.lang))
+export const langChoice = ref(applyLangChoice(firstLangChoice(savedMe, getLocal(LANG_KEY), { web: isWeb })))
+if (!info.shot && savedMe.lang !== langChoice.value) void patchWithFallback(meStore, { lang: langChoice.value }, () => ({ ...savedMe, lang: langChoice.value })).catch(e => console.warn('顯示語言沒寫回，下次開啟再補', e))
 watch(langChoice, v => applyLangChoice(v))
 export const frame = ref(normalizeFrame(savedMe.frame))
 export const uiScale = ref(normalizeUiScale(savedMe.uiScale))

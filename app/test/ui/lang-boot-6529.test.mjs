@@ -17,6 +17,7 @@ function open({ local = {}, system = 'en-US', broken = false } = {}) {
     get length() { return Object.keys(local).length },
     key: i => Object.keys(local)[i] ?? null,
     getItem: k => local[k] ?? null,
+    setItem: (k, v) => { local[k] = String(v) },
   }
   const ctx = {
     navigator: { language: system },

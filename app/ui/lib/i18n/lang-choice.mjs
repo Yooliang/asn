@@ -5,7 +5,15 @@ import { t } from './t.mjs'
 
 export const LANG_KEY = 'asnLang'
 export const LANG_CHOICES = Object.freeze(['system', 'zh-Hant', 'en'])
-export const normalizeLangChoice = v => (LANG_CHOICES.includes(v) ? v : DEFAULT_LANG)
+const known = v => LANG_CHOICES.includes(v)
+export const normalizeLangChoice = v => (known(v) ? v : DEFAULT_LANG)
+
+export function firstLangChoice(saved, seen, { web = false } = {}) {
+  if (known(saved?.lang)) return saved.lang
+  if (web) return normalizeLangChoice(seen)
+  if (Object.keys(saved ?? {}).some(k => k !== 'version')) return DEFAULT_LANG
+  return known(seen) ? seen : 'system'
+}
 
 const OWN_NAME = { 'zh-Hant': '繁體中文', en: 'English' }
 export const langOptions = () => LANG_CHOICES.map(value => ({ value, label: OWN_NAME[value] ?? t('settings.lang_system') }))

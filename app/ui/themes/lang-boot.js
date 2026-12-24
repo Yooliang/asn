@@ -11,6 +11,7 @@
       var v = localStorage.getItem(KEY)
       if (v !== null) return v
       for (var i = 0; i < localStorage.length; i++) if (/^asn/.test(localStorage.key(i))) return 'zh-Hant'
+      localStorage.setItem(KEY, 'system')
       return 'system'
     } catch (e) { return 'zh-Hant' }
   }
