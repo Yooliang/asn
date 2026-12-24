@@ -11,7 +11,7 @@ import { applyMention, markMentions, mentionOptions, mentionQuery } from '../men
 import { KEYS_TEXT, joinWrapped, findLoginUrls, findNumberedOptions, numberKeys, urlRowView } from '../../term/term-keys.mjs'
 import { loginNote, warnKind } from '../../call/head-tone.mjs'
 import { displayOnlyHint, isDisplayOnly, remoteComposeOn } from '../../partner/display-only.mjs'
-import { keepScroll, olderNote, rearmed, wantsOlder } from '../scrollback.mjs'
+import { TOP_THRESHOLD, keepScroll, olderNote, rearmed, wantsOlder } from '../scrollback.mjs'
 import { composeFieldHeight, lineRows } from '../line-chat.mjs'
 import { linkRefs, parseRepo, refRange } from '../msg-ref.mjs'
 import { withCodeCopy } from '../copy-actions.mjs'
@@ -101,13 +101,14 @@ export function usePaneCompose({
       if (!el || !f || !props.loadOlder || keep || Date.now() < holdUntil) return
       if (!wantsOlder({ top: el.scrollTop, state: older[f.id], armed, visible: el.clientHeight > 0, hasLog: props.log.length > 0 })) return
       const id = f.id
+      const short = el.scrollHeight - el.clientHeight <= TOP_THRESHOLD
       older[id] = 'loading'
-      await nextTick()   // 頂端的小字長出來之後再量高度
+      await nextTick()
       keep = { top: el.scrollTop, h: el.scrollHeight }
       let r
       try { r = await props.loadOlder(id) } catch { r = { more: true, added: 0, error: true } }
       if (r?.error) armed = false
-      if (r?.added > 0) loadedMore = true
+      if (r?.added > 0 && !short) loadedMore = true
       older[id] = r && r.more === false ? 'done' : undefined
       await nextTick()
       applyKeep()

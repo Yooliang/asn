@@ -66,7 +66,7 @@ test('歸零後再往上捲：先把本機已有、被收起來的列分批放�
 
 test('畫面端：捲回最底時才要求歸零，而且只在往上載入過之後', () => {
   const src = read('../../ui/lib/chat/chatpane/pane-compose.mjs')
-  assert.match(src, /if \(r\?\.added > 0\) loadedMore = true/)
+  assert.match(src, /if \(r\?\.added > 0 && !short\) loadedMore = true/)
   assert.match(src, /!loadedMore \|\| !f \|\| !props\.loadOlder \|\| el\.scrollHeight - el\.scrollTop - el\.clientHeight > BOTTOM_SLACK\) return\n\s+loadedMore = false\n\s+void props\.loadOlder\(f\.id, \{ trim: true \}\)/)
   assert.match(src, /follow\.noteScroll\(\)\n\s+trimAtBottom\(el\)/)
 })
