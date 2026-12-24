@@ -226,7 +226,7 @@ export function judgeOwners(rows, issueOf) {
     const t = issueOf(row.issue)
     if (t === null) stale.push({ row, why: `#${row.issue} 不存在` })
     else if (t.isPull) stale.push({ row, why: `#${row.issue} 是 PR，要寫單號` })
-    else if (t.state === 'closed') stale.push({ row, why: `#${row.issue} 已經關了，程式裡的預設還是關` })
+    else if (t.state === 'closed') stale.push({ row, why: `#${row.issue} 已經關了，程式裡的預設還是關`, closed: true })
   }
   return stale
 }
@@ -244,9 +244,10 @@ export function patrol({ rows, api, say }) {
     return cache.get(n)
   }
   const stale = judgeOwners(rows, issueOf)
-  const closed = Map.groupBy(stale.filter(s => issueOf(s.row.issue)?.state === 'closed' && !issueOf(s.row.issue).isPull), s => s.row.issue)
-  for (const [n, list] of say ? closed : []) {
-    const body = noteFor(list.map(s => s.row.name))
+  const closed = new Map()
+  for (const { row, closed: on } of stale) if (on) closed.set(row.issue, [...(closed.get(row.issue) ?? []), row.name])
+  for (const [n, names] of say ? closed : []) {
+    const body = noteFor(names)
     const old = []
     for (let page = 1; ; page++) {
       const batch = api(`repos/${REPO}/issues/${n}/comments?per_page=100&page=${page}`) ?? []
