@@ -312,9 +312,9 @@ pub async fn open_panel(app: AppHandle, frame: State<'_, Frame>, kind: String, t
         .decorations(frame.0.load(Ordering::Relaxed))
         .disable_drag_drop_handler()
         .additional_browser_args(BROWSER_ARGS);
-    // 指引錯開在左、設定在右，同時開著也不會疊在一起
     b = if kind == "guide" { b.position(140.0, 100.0) } else { b.position(200.0, 130.0) };
-    b.build().map_err(|e| e.to_string())?;
+    let win = b.build().map_err(|e| e.to_string())?;
+    fit_screen::place_on_screen(&win, (w, h), false);
     Ok(())
 }
 
@@ -409,13 +409,9 @@ pub fn main_layout(app: AppHandle, merged: bool, w: f64, h: f64, recenter: bool)
     let (mw, mh) = if merged { (360.0, 480.0) } else { (280.0, 420.0) };
     let (w, h) = (w.clamp(mw, 8000.0), h.clamp(mh, 8000.0));
     let _ = win.set_min_size(Some(LogicalSize::new(mw, mh)));
-    let _ = win.set_size(LogicalSize::new(w, h));
-    if recenter {
-        let _ = win.center();
-    }
+    fit_screen::place_on_screen(&win, (w, h), recenter);
 }
 
-/// 震動：把該好友的對話視窗（整合模式＝主視窗）左右上下抖約 0.55 秒，再放回原位
 #[tauri::command]
 pub fn shake(app: AppHandle, id: String, main: Option<bool>) {
     let label = if main == Some(true) { "list".to_string() } else { chat_label(&id) };
@@ -753,6 +749,9 @@ fn which_scrot() -> Option<String> {
         None
     })
 }
+
+#[path = "wins/fit_screen.rs"]
+mod fit_screen;
 
 #[path = "wins/ui_scale_cmds.rs"]
 pub mod ui_scale_cmds;
