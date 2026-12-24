@@ -198,7 +198,7 @@ pub fn cli_exe() -> Option<std::path::PathBuf> {
     let me = std::env::current_exe().ok()?;
     let name = if cfg!(windows) { "asn-cli.exe" } else { "asn-cli" };
     let sibling = me.parent()?.join(name);
-    Some(if sibling.is_file() { sibling } else { me })
+    if sibling.is_file() { Some(sibling) } else { cfg!(feature = "gui").then_some(me) }
 }
 
 /// 路徑寫進指令：反斜線換成斜線（bash 不會吃掉、PowerShell 與 cmd 也能執行）；含空白或 shell 符號才加雙引號

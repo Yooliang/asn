@@ -23,7 +23,7 @@ impl Core {
     }
 
     pub async fn no_plugin_notice_tick(&mut self, now: u64) {
-        if self.cfg.respond.is_some() {
+        if self.cfg.respond.is_some() || !self.cfg.report_asn_window {
             return;
         }
         if !self.window_without_plugin() {
