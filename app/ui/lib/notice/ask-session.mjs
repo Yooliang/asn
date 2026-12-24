@@ -100,7 +100,7 @@ export function createAskSession({ api, chat: pqChat, friends, deviceName: pqDev
   }
   async function decidePermReq(n) {
     const cur = pq.cur
-    if (!cur || pq.busy || !pq.armed) return
+    if (!cur || pq.busy || !pq.armed || permOpts.value.some(o => o.n === n && o.blocked)) return
     const args = pqDecideArgs(cur, n)
     if (!args) return
     pq.busy = true; pq.error = ''; pq.choice = n
@@ -123,7 +123,7 @@ export function createAskSession({ api, chat: pqChat, friends, deviceName: pqDev
   }
   const permVendor = computed(() => { const engine = pqChat()?.engine; return engine ? engineLabel(engine) : '' })
   const permOpts = computed(() => pqOptionsView(pq.cur, permVendor.value))
-  const permRisk = computed(() => pqRiskView(pq.cur))
+  const permRisk = computed(() => pqRiskView(pq.cur, permVendor.value))
   const permTrunc = computed(() => pqTruncNote(pq.cur))
   const permHold = createHold({ onDone: n => { void decidePermReq(n) }, vibrate: ms => { if (navigator.userActivation?.hasBeenActive !== false) vibratePhone(null, ms) }, state: reactive({ key: null }) })
   watch(() => [pq.cur?.id, pq.busy, pq.waiting], () => permHold.cancel())

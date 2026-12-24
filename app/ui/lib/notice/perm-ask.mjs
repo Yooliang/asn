@@ -93,18 +93,20 @@ export function optionsView(cur, vendor = '') {
   })
 }
 
-const blockedIn = (cur, o, vendor) => cur.answerInWindow ? TEXT.answerThere(vendor) : o.needsText ? TEXT.typeThere(vendor) : ''
+const ONCE_ONLY = Object.freeze(['Codex'])
+const lastsIn = (o, vendor) => ONCE_ONLY.includes(vendor) && o.kind !== 'allow_once' && o.kind !== 'deny'
+
+const blockedIn = (cur, o, vendor) => cur.answerInWindow ? TEXT.answerThere(vendor) : o.needsText ? TEXT.typeThere(vendor) : lastsIn(o, vendor) ? TEXT.pickThere(vendor) : ''
 
 export const cardBlocked = (cur, vendor = '') => cur?.answerInWindow ? TEXT.answerThere(vendor) : ''
 
-export function riskView(cur) {
+export function riskView(cur, vendor = '') {
   if (!cur || !cur.full.length) return null
   const lines = cur.risk.codes.map(c => RISK_TEXT[c])
   const notes = []
   if (!cur.complete) notes.push(TEXT.cantSeeAll)
-  else if (cur.risk.uncertain) notes.push(TEXT.uncertain)
+  else if (cur.risk.uncertain) notes.push(ONCE_ONLY.includes(vendor) ? TEXT.unvetted(vendor) : TEXT.uncertain)
   if (!lines.length && !notes.length) return null
-  // 沒有比中的代碼、只有「看不到全部／看不出全貌」：那句話本身當標題，不再多一行「請小心」
   return lines.length ? { title: TEXT.riskTitle, lines, notes } : { title: notes[0], lines, notes: notes.slice(1) }
 }
 
@@ -150,6 +152,8 @@ export const TEXT = {
   optionLabel: '選項',
   answerThere: vendor => `請到${vendor ? ` ${vendor} ` : '它的'}視窗回答`,
   typeThere: vendor => `請到${vendor ? ` ${vendor} ` : '它的'}視窗輸入`,
+  pickThere: vendor => `請到 ${vendor} 視窗選`,
+  unvetted: vendor => `ASN 還判斷不了 ${vendor} 的指令有沒有風險，看清楚再按`,
   waiting: '已送出，等電腦確認…',
   done: '電腦已經送出你的選擇',
   failed: '沒有送出',

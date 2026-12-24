@@ -58,9 +58,9 @@ async function open(t, over = {}, engine = 'codex') {
   return { session, sent, buttons, tryAll, friend, root: m.container }
 }
 
-test('#6449 四個選項一個要打字：三個能按、一個灰掉，下面寫請到 Codex 視窗輸入', async t => {
+test('#6449 要打字的那一項灰掉，下面寫請到 Codex 視窗輸入', async t => {
   const { buttons, root } = await open(t)
-  assert.deepEqual(buttons.map(b => b.disabled), [false, false, false, true])
+  assert.deepEqual(buttons.map(b => b.disabled), [false, true, false, true])
   const why = root.querySelector('#perm-blocked-4')
   assert.equal(why.textContent.trim(), '請到 Codex 視窗輸入')
   assert.equal(buttons[3].getAttribute('aria-describedby'), why.id, '讀屏念得到原因')

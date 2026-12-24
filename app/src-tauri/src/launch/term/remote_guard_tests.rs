@@ -204,6 +204,12 @@ fn _4215_自動送鍵入口盤點_切換模型框開著不會被自動送的_ent
     assert!(other.contains("        let Some(Menu::First { cursor: 0, started, current }) = other_account_menu(&screen) else { return Err(OTHER_ACCOUNT_HALF.into()) };"), "換帳號自動繼續第一層只認逐字畫面且游標在預設位置");
     assert!(other.contains("Some(Menu::Continue { cursor, started: s, current: c }) if second && s == started && c == current => Some((cursor, \"second\".into())),"), "第二層重讀要還是同一組帳號的 Continue 畫面");
     assert!(other.contains("                Some(Menu::Continue { cursor: 1, started: s, current: c }) if s == started && c == current => {"), "第二層只在游標還在預設位置、兩個帳號和第一層相同時才接手");
+    let codex = body("fn codex_answer_with(");
+    for guard in ["if offer.hash != hash {\n            return Err(", "if picked.in_window {\n            return Err("] {
+        assert!(codex.find(guard).unwrap() < codex.find("self.send_choice_digit(").unwrap(), "Codex 核准：內容沒變、這一項能從這裡按才送：{guard}");
+    }
+    assert!(codex.matches("send_").count() == 1 && !codex.contains("Enter"), "Codex 核准只送一次數字，不送 Enter");
+    assert!(body("fn send_choice_digit(").contains("&n.to_string())"), "選項只送一個數字，不帶 Enter");
     let typed = crate::settings::src_scan::prod_source(include_str!("../../bridge/core/typed_mail.rs"));
     let mod_ops = crate::settings::src_scan::prod_source(include_str!("../../bridge/partner_ops/mod_ops.rs"));
     for (rel, text) in [("bridge/core/typed_mail.rs", &typed), ("bridge/partner_ops/mod_ops.rs", &mod_ops)] {

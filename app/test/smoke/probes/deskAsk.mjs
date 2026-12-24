@@ -16,7 +16,7 @@ const BLOCKED_FULL = [
   { n: 3, label: 'No, and tell Codex what to do differently (esc)', kind: 'deny', needs_text: true },
 ]
 const BLOCKED = {
-  window_name: 'demo', complete: true, options: [], options_full: BLOCKED_FULL, risk: { codes: [], uncertain: false }, hash: HASH,
+  window_name: 'demo', complete: true, options: [], options_full: BLOCKED_FULL, risk: { codes: [], uncertain: true }, hash: HASH,
   prompt_text: ['Would you like to run the following command?', '', '$ npm run build', '', ...BLOCKED_FULL.map(o => `  ${o.n}. ${o.label}`)].join('\n'),
 }
 const LOGIN_BOX = `
@@ -72,8 +72,8 @@ const FLOWS = {
   const b = await until(box);
   if (!b) return bad('對話裡沒有出框');
   await sleep(900);
-  if (opts().map(x => x.disabled).join() !== 'false,false,true') return bad('只有要打字的那一項不能按：' + opts().map(x => x.disabled).join());
-  if ( !b.textContent.includes('請到 Codex 視窗輸入') || !inView()) return bad('要寫請到哪裡輸入：' + b.textContent.slice(-60));`,
+  if (opts().map(x => x.disabled).join() !== 'false,true,true') return bad('影響不只一次的、要打字的不能按：' + opts().map(x => x.disabled).join());
+  if (!b.textContent.includes('請到 Codex 視窗選') || !b.textContent.includes('請到 Codex 視窗輸入') || !inView()) return bad('要寫請到哪裡輸入：' + b.textContent.slice(-60));`,
   readonly: `
   const b = await until(box);
   if (!b) return bad('對話裡沒有出框');

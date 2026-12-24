@@ -164,15 +164,27 @@ fn asking_codex(thread: &str, screen: &str) -> (Rig, String) {
     (rig, id)
 }
 
+fn pressed(rig: &Rig) -> Vec<Vec<String>> {
+    rig.runner.args().into_iter().filter(|a| a.iter().any(|x| x == "send-text")).collect()
+}
+
+fn answered(rig: &Rig, screens: &[&str], hash: &str, n: u32) -> Result<(), String> {
+    rig.runner.inner.sleeps.borrow_mut().clear();
+    *rig.runner.inner.screens.borrow_mut() = screens.iter().map(|f| codex_screen(f)).collect();
+    rig.svc.phone_answer_with(&code_of("小乙"), hash, n, Some(SESSION_PID))
+}
+
+const EXEC: &str = "codex-approval-exec.synthetic.txt";
+const RUNNING: &str = "codex-running.synthetic.txt";
+
 #[test]
-fn _6437_codex_停在核准_詢問卡拿得到全文與選項_只能看不能答() {
-    let (rig, _) = asking_codex(THREAD, "codex-approval-exec.synthetic.txt");
+fn _6437_codex_停在核准_詢問卡拿得到全文與選項() {
+    let (rig, _) = asking_codex(THREAD, EXEC);
     let me = code_of("小乙");
     let offer = rig.svc.phone_offer_with(&me, Some(SESSION_PID)).unwrap();
-    assert!(offer.answer_in_window && offer.complete && offer.options.is_empty());
     let body = crate::perm_remote::offer_body(&offer);
-    assert_eq!(body["window_name"], "小乙");
-    assert_eq!(body["answer_in_window"], true);
+    assert_eq!((&body["window_name"], &body["complete"]), (&serde_json::json!("小乙"), &serde_json::json!(true)));
+    assert!(body.get("answer_in_window").is_none());
     let text = body["prompt_text"].as_str().unwrap();
     assert!(text.starts_with("  Would you like to run the following command?") && text.contains("$ echo hello world") && !text.contains('›') && !text.contains("Press enter"), "{text}");
     assert_eq!(
@@ -183,26 +195,108 @@ fn _6437_codex_停在核准_詢問卡拿得到全文與選項_只能看不能答
             {"n": 3, "label": "No, and tell Codex what to do differently (esc)", "kind": "deny", "needs_text": true},
         ])
     );
-    for n in 1..=3 {
-        assert_eq!(rig.svc.phone_answer_with(&me, &offer.hash, n, Some(SESSION_PID)).unwrap_err(), "這個提示要到 Codex 視窗回答");
+}
+
+#[test]
+fn _6446_傳到別台的只有能按的選項_沒有新欄位() {
+    let (rig, _) = asking_codex(THREAD, EXEC);
+    let me = code_of("小乙");
+    let mut offer = rig.svc.phone_offer_with(&me, Some(SESSION_PID)).unwrap();
+    let away = |offer: &PhoneOffer| crate::perm_remote::Entry { origin: crate::perm_remote::Origin::Partner(me.clone()), offer: offer.clone() }.body();
+    let shown = away(&offer);
+    assert_eq!(shown["options_full"], serde_json::json!([{"n": 1, "label": "Yes, proceed (y)", "kind": "allow_once"}]));
+    assert_eq!((&shown["options"], &shown["risk"]["uncertain"]), (&serde_json::json!([]), &serde_json::json!(true)), "舊手機只看 options，危險判斷還沒核對過就不給它同意");
+    assert!(!shown.to_string().contains("needs_text"));
+    offer.answer_in_window = true;
+    let mut keys: Vec<String> = away(&offer).as_object().unwrap().keys().cloned().collect();
+    keys.sort();
+    assert_eq!(keys, ["complete", "hash", "options", "prompt_text", "window_name"]);
+}
+
+#[test]
+fn _6446_按只這一次_送一個數字_沒有_enter_畫面往下走才算成功() {
+    let (rig, _) = asking_codex(THREAD, EXEC);
+    let hash = rig.svc.phone_offer_with(&code_of("小乙"), Some(SESSION_PID)).unwrap().hash;
+    answered(&rig, &[EXEC, EXEC, RUNNING], &hash, 1).unwrap();
+    let [keys] = &pressed(&rig)[..] else { panic!("只能送一次：{:?}", pressed(&rig)) };
+    assert_eq!(keys.last().unwrap(), "1");
+    assert_eq!(rig.runner.inner.sleeps.borrow().len(), 2, "畫面還沒變就再等一次");
+}
+
+#[test]
+fn _6446_換到下一個核准也算這一個答完了() {
+    let (rig, _) = asking_codex(THREAD, EXEC);
+    let hash = rig.svc.phone_offer_with(&code_of("小乙"), Some(SESSION_PID)).unwrap().hash;
+    answered(&rig, &[EXEC, "codex-approval-network.synthetic.txt"], &hash, 1).unwrap();
+    assert_eq!(sent(&rig), ["1"]);
+}
+
+#[test]
+fn _6446_送了畫面沒變_或讀不到_都不說成功() {
+    let (rig, _) = asking_codex(THREAD, EXEC);
+    let hash = rig.svc.phone_offer_with(&code_of("小乙"), Some(SESSION_PID)).unwrap().hash;
+    assert_eq!(answered(&rig, &[], &hash, 1).unwrap_err(), "已經送出，但畫面沒有變，請到 Codex 視窗看一下");
+    assert_eq!(sent(&rig), ["1"], "不會自己再送一次");
+    *rig.runner.inner.get_fail_after.borrow_mut() = Some(1);
+    assert_eq!(answered(&rig, &[], &hash, 1).unwrap_err(), "已經送出，但確認不了結果，請到 Codex 視窗看一下");
+}
+
+#[test]
+fn _6446_提示換了_要打字的_影響不只一次的_沒有的選項_都不送() {
+    let (rig, _) = asking_codex(THREAD, EXEC);
+    let me = code_of("小乙");
+    let hash = rig.svc.phone_offer_with(&me, Some(SESSION_PID)).unwrap().hash;
+    assert_eq!(answered(&rig, &["codex-approval-network.synthetic.txt"], &hash, 1).unwrap_err(), "提示內容變了，沒有送出");
+    assert_eq!(answered(&rig, &[RUNNING], &hash, 1).unwrap_err(), PROMPT_GONE);
+    for n in [2, 3] {
+        assert_eq!(answered(&rig, &[], &hash, n).unwrap_err(), "這一項請到 Codex 視窗選");
     }
+    for n in [0, 4, 10] {
+        assert_eq!(answered(&rig, &[], &hash, n).unwrap_err(), "這個提示沒有這個選項");
+    }
+    assert!(rig.svc.phone_answer_with(&me, &hash, 1, None).is_err(), "找不到 Codex 程序就不送");
+    rig.runner.inner.descendants.borrow_mut().clear();
+    assert!(rig.svc.phone_answer_with(&me, &hash, 1, Some(SESSION_PID)).is_err(), "Codex 不在這扇視窗底下就不送");
     assert_eq!(sent(&rig), Vec::<String>::new());
 }
 
 #[test]
-fn _6437_傳到別台的只有全文_沒有選項也沒有新欄位() {
-    let (rig, _) = asking_codex(THREAD, "codex-approval-exec.synthetic.txt");
-    let me = code_of("小乙");
-    let mut offer = rig.svc.phone_offer_with(&me, Some(SESSION_PID)).unwrap();
-    let away = |offer: &PhoneOffer| crate::perm_remote::Entry { origin: crate::perm_remote::Origin::Partner(me.clone()), offer: offer.clone() }.body();
-    let mut keys: Vec<String> = away(&offer).as_object().unwrap().keys().cloned().collect();
-    keys.sort();
-    assert_eq!(keys, ["complete", "hash", "options", "prompt_text", "window_name"]);
-    assert_eq!(away(&offer)["options"], serde_json::json!([]));
-    offer.answer_in_window = false;
-    let shown = away(&offer);
-    assert_eq!(shown["options_full"].as_array().unwrap().iter().map(|o| o["n"].as_u64().unwrap()).collect::<Vec<_>>(), [1, 2], "別台收不到「要打字」這一欄，那一項不給鈕");
-    assert!(!shown.to_string().contains("needs_text"));
+fn _6446_一項都不能從這裡按_整張標成要到視窗回答() {
+    let (rig, _) = asking_codex(THREAD, "codex-approval-permissions.synthetic.txt");
+    let offer = || rig.svc.phone_offer_with(&code_of("小乙"), Some(SESSION_PID)).unwrap();
+    let shown = offer();
+    assert!(!shown.answer_in_window);
+    assert_eq!(shown.options.iter().map(|o| o.n).collect::<Vec<_>>(), [4], "不用打字的拒絕，舊手機也能按");
+    let typed = codex_screen("codex-approval-permissions.synthetic.txt").replace("No, continue without permissions (d)", "No, and tell Codex what to do differently (esc)");
+    *rig.runner.inner.screen.borrow_mut() = typed;
+    assert!(offer().answer_in_window);
+}
+
+#[test]
+fn _6446_危險的指令在卡片上標出來_沒比中也標還判斷不了() {
+    let (rig, _) = asking_codex(THREAD, EXEC);
+    let risk = || rig.svc.phone_offer_with(&code_of("小乙"), Some(SESSION_PID)).unwrap().risk;
+    assert_eq!((risk().codes.len(), risk().uncertain), (0, true));
+    *rig.runner.inner.screen.borrow_mut() = codex_screen(EXEC).replace("$ echo hello world", "$ rm -rf build");
+    assert_eq!((risk().codes, risk().uncertain), (vec!["delete_recursive"], true));
+}
+
+#[test]
+fn _6446_兩位_codex_同時在等_只送到被回答的那一格() {
+    let (rig, first) = asking_codex(THREAD, EXEC);
+    let other = "00000000-0000-7000-8000-00000000000b";
+    *rig.runner.inner.spawn_out.borrow_mut() = "10\n".into();
+    let (second, _) = rig.svc.start_window(Path::new(&rig.cwd), &codex_spec(other)).unwrap();
+    let panes: Vec<u64> = [&first, &second].iter().map(|id| rig.svc.snapshot_p(id, true).unwrap().pane_id).collect();
+    assert_ne!(panes[0], panes[1]);
+    *rig.runner.inner.list_json.borrow_mut() = format!(r#"[{{"pane_id":{},"tab_id":1,"title":"codex","workspace":"asn-{first}"}},{{"pane_id":{},"tab_id":2,"title":"codex","workspace":"asn-{second}"}}]"#, panes[0], panes[1]);
+    note_by_session(&rig.svc, other, "小丙", false);
+    let hash = rig.svc.phone_offer_with(&code_of("小丙"), Some(SESSION_PID)).unwrap().hash;
+    *rig.runner.inner.screens.borrow_mut() = vec![codex_screen(EXEC), codex_screen(RUNNING)];
+    rig.svc.phone_answer_with(&code_of("小丙"), &hash, 1, Some(SESSION_PID)).unwrap();
+    let [keys] = &pressed(&rig)[..] else { panic!("{:?}", pressed(&rig)) };
+    let at = keys.iter().position(|a| a == "--pane-id").unwrap();
+    assert_eq!(keys[at + 1], panes[1].to_string());
 }
 
 #[test]

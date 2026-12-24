@@ -27,7 +27,7 @@ fn option_body(o: &FullOption) -> Value {
 
 pub(super) fn for_other_devices(o: &PhoneOffer) -> PhoneOffer {
     let mut away = o.clone();
-    away.options_full.retain(|x| !x.needs_text && !o.answer_in_window);
+    away.options_full.retain(|x| !x.needs_text && !x.in_window && !o.answer_in_window);
     if o.answer_in_window {
         away.options.clear();
     }

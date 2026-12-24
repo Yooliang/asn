@@ -138,6 +138,7 @@ pub struct FullOption {
     pub label: String,
     pub kind: OptionKind,
     pub needs_text: bool,
+    pub in_window: bool,
 }
 
 pub(super) const FULL_LABEL_MAX: usize = 200;
@@ -156,7 +157,7 @@ pub fn phone_options_full(screen: &ClaudeScreen) -> Vec<FullOption> {
     };
     choices
         .iter()
-        .filter_map(|o| Some(FullOption { n: o.n, kind: full_kind(screen, o)?, label: option_label(&o.label), needs_text: false }))
+        .filter_map(|o| Some(FullOption { n: o.n, kind: full_kind(screen, o)?, label: option_label(&o.label), needs_text: false, in_window: false }))
         .collect()
 }
 

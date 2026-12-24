@@ -1,4 +1,3 @@
-use super::codex_card::ANSWER_IN_CODEX;
 use super::*;
 use crate::launch::screen_catalog::CODEX_APPROVAL;
 
@@ -190,7 +189,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
 
     pub(super) fn phone_answer_with(&self, partner: &PartnerId, hash: &str, n: u32, session_pid: Option<u32>) -> Result<(), String> {
         if self.codex_row_of(partner).is_some() {
-            return Err(ANSWER_IN_CODEX.into());
+            return self.codex_answer_with(partner, hash, n, session_pid);
         }
         let (snap, screen, p) = self.phone_checked(partner, session_pid)?;
         let want = prompt_hash(&p);
@@ -271,6 +270,10 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             };
             return self.usage_send_with(snap, &offer.hash, screen.cursor, target, &mut recheck, USAGE_STEP_WAIT);
         }
+        self.send_choice_digit(snap, n)
+    }
+
+    pub(super) fn send_choice_digit(&self, snap: &SessionSnap, n: u32) -> Result<(), String> {
         let dir = self.dir()?;
         self.wez(&dir).send_bytes(&snap.window.sock, snap.pane_id, &n.to_string())
     }
