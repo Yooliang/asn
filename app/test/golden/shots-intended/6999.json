@@ -1,0 +1,6 @@
+{
+  "reason": "#6999 新增 pi 切換模型的對話框情境：提供者、模型、思考強度三段。",
+  "scenarios": [
+    "list-switch-models-pi"
+  ]
+}

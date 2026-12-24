@@ -114,7 +114,6 @@ test('#3185 4-5f 終端清單輪詢與環境提示改拿 desktopOnly.localTerm�
 test('#3185 pi 的呼叫走 desktopOnly.piLocal；手機拿到的是空的、不丟錯', () => {
   const read = f => fs.readFileSync(path.join(root, 'ui', 'pages', f), 'utf8')
   for (const f of ['list/list.js', 'list/partner-dialog.mjs', 'onboard/onboard.js']) assert.match(read(f), /piLocalApi\.pi(Setup\w+|Models|Providers)\(/, f)
-  assert.match(read('list/list.html'), /\? piLocalApi\?\.piModels :/)
   assert.match(read('list/ops-transport.mjs'), /piLocal: piLocalApi, deskAsk: deskAskApi, taskManager: taskManagerApi, accountSwitch: accountSwitchApi, chatBar: chatBarApi \} = picked\.desktopOnly \?\? \{\}/)
   assert.match(read('onboard/onboard.js'), /transportsFor\(caps\)\.desktopOnly \?\? \{\}/)
   assert.deepEqual(DESKTOP_ONLY_METHODS.piLocal, ['piSetupStatus', 'piSetupInstall', 'piSetupRemove', 'piModels', 'piProviders'])

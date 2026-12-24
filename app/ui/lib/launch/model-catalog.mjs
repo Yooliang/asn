@@ -88,47 +88,12 @@ export function customRunOptions(row) {
   }
 }
 
-/**
- * Claude 可切換的模型（對話中途換模型用；--model 接受這些別名）。
- * family 用來和啟動參數裡的 --model 比對（別名 opus、完整名稱 claude-opus-4-5、帶 [1m] 後綴都算同一家）。
- */
 const capital = s => s.charAt(0).toUpperCase() + s.slice(1)
-/**
- * Claude 切換模型的選項（#2355 D1）：Claude CLI 沒有列型號的指令，所以只放別名（fable、opus、sonnet），別名永遠指向最新版。
- * family 用來和啟動參數裡的 --model 比對（別名 opus、完整名稱 claude-opus-4-5、帶 [1m] 後綴都算同一家）；
- * 不在別名裡的（例如 haiku）認不得就原樣顯示啟動參數。
- */
 export const CLAUDE_ALIAS_MODELS = Object.freeze(CLAUDE_ALIASES.map(id => Object.freeze({ id, family: id, label: capital(id) })))
 
-/**
- * 「切換模型」共用的型號清單（#539 之四，#1556 第 4 點：兩邊是同一份）。
- * engine：claude／pi／gemini／grok／codex…（ACP 工作者用名單上的 engine，例如 gemini）。
- * 只有 Claude 有固定的別名清單；pi 沒有固定清單：傳入向 pi 查到的清單（pi-models.mjs 的 cleanPiModels 結果），原樣回傳。
- * Gemini（agy）的清單改向本機讀（remote-models.mjs 的 modelState，#2355），這裡回空陣列。
- * 回 [{ id, label }]；回空陣列＝這裡沒有清單，畫面退回手動輸入代號（grok、codex 目前如此）。
- */
-export function switchModelsFor(engine, { piModels = null } = {}) {
-  switch (String(engine ?? '').toLowerCase()) {
-    case 'claude': return CLAUDE_ALIAS_MODELS
-    case 'pi': return Array.isArray(piModels) ? piModels : []
-    default: return []
-  }
-}
-
-/**
- * 開新夥伴第 2 頁「型號」（#539 之四、#2355）：選完廠牌與運行後，這家有清單才出現（預設＝不指定，照原本的開法）。
- * 只有開在這台電腦才能選（別台要改後台開窗表，是 #2355 P4）；呼叫端自己判斷是不是這台，這裡不看。
- * Claude 只在開成視窗時帶 --model，清單是別名；Gemini 只在內建通道時記下型號，清單向本機讀。
- * 跟後端 launch_model_plan（launch/local.rs）同一個判斷：內建通道（背景）照記；開成視窗只認 profile 明寫 engine "claude" 或 "codex"，
- * 沒寫 engine 的自訂 profile 後端會回錯誤，所以不出下拉，改寫一句說明。
- * Codex（#2353 第④階段）：只有本機對話框有下拉（remote 為 true 時回沒有）；型號只在建新對話時套用，接舊對話時後端不套用並在開窗結果說明。engine＝這次要用的 profile 的 engine（partner-launch-ui.mjs 的 localProfileEngine）。
- * 回 { show, kind: 'aliases'|'list'|'', vendor, models, note }；kind 'list' 的清單要向本機讀（vendor 是 agent_models 的廠牌），models 先給空的。
- */
 export const LAUNCH_MODEL_RUN = { claude: 'term', codex: 'term', gemini: 'acp' }
-/** 只有開在這台電腦才能選型號的廠牌（別台的後端還不收這家的型號：#2353 第④階段 Codex 先只開本機對話框） */
 const LOCAL_ONLY_VENDORS = ['codex']
 export const NO_ENGINE_NOTE = '這個啟動設定沒有寫明是哪一家，不能指定型號'
-// 視窗開法只認 profile 明寫 engine 與這一家同名（claude→claude、codex→codex），背景（內建通道）不看
 const engineAccepts = (vendorId, run, engine) => run === 'acp' || engine === vendorId
 export function launchModelChoices(vendorId, run, { engine = '', remote = false } = {}) {
   const none = { show: false, kind: '', vendor: '', models: [], note: '' }

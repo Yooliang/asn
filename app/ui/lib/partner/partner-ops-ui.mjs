@@ -6,11 +6,10 @@ import { createPollMemory } from './poll-trouble.mjs'
 import { PARTNER_NAME_MAX } from './partner-name.mjs'
 import { launchersErrorText } from '../launch/launcher-poll.mjs'
 import { isBadRequest } from '../notice/plain-errors.mjs'
-import { NO_RECORD_CODE, isUnknownPartner, isNoPartnerTarget, ACP_NEWCONV_LABEL, ADOPT_ACK, PI_ADOPT_ACK, LOST_TEXT, OP_LABEL,OP_POLL_MS, OP_PROGRESS_TEXT, PI_MODEL_PICK_ERR, PI_MODEL_REMOTE_NOTE, SELF_PULL_LABEL, buildOpRequest, dialogEngine, infoRows, opErrorText, opFormError, opProgressView, piModelChoices, selfPullPid } from './partner-ops.mjs'
-import { cleanPiModels } from '../launch/pi-models.mjs'
+import { NO_RECORD_CODE, isUnknownPartner, isNoPartnerTarget, ACP_NEWCONV_LABEL, ADOPT_ACK, PI_ADOPT_ACK, LOST_TEXT, OP_LABEL,OP_POLL_MS, OP_PROGRESS_TEXT, SELF_PULL_LABEL, buildOpRequest, dialogEngine, infoRows, opErrorText, opFormError, opProgressView, selfPullPid } from './partner-ops.mjs'
 import { runArchive } from './archive.mjs'
 import { clearRun, moveRun, opLineNote, runBanner, runFor, setRun } from '../mobile/mobile-ops.mjs'
-import { switchModelsFor } from '../launch/model-catalog.mjs'
+import { effortLabel } from '../launch/model-choices.mjs'
 import { TakeoverElsewhere, showTakeoverElsewhere } from './takeover.mjs'
 
 const errText = e => String(e?.message ?? e ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) || '原因不明'
@@ -29,6 +28,7 @@ export async function loadOpsContext(api) {
 }
 
 const EFFORT_TOO_OLD = '那邊的版本還不能換思考強度，更新後再試'
+const effortMoved = (asked, now) => `已切換模型；這個型號沒有「${effortLabel(asked)}」這一檔思考強度，改用「${effortLabel(now)}」。`
 const EFFORT_LEFT = '已切換模型，但思考強度沒換：那台電腦的 ASN 要先更新。'
 
 const failView = text => ({ phase: 'failed', done: true, text: `沒有成功：${text}` })
@@ -55,7 +55,7 @@ export async function runPartnerOp(api, friend, op, input, { onUpdate = () => {}
       if (v.done) v = { phase: 'failed', done: true, text: LOST_TEXT, noRetry: true }
       else v.text = poll.note(v.text)
     }
-    if (op === 'model' && row?.status === 'ok' && input?.effort && row.result?.effort !== input.effort) v.text = EFFORT_LEFT
+    if (op === 'model' && row?.status === 'ok' && input?.effort && row.result?.effort !== input.effort) v.text = row.result?.effort ? effortMoved(input.effort, row.result.effort) : EFFORT_LEFT
     if (op === 'info' && row?.status === 'ok') { v.rows = infoRows(row.result, friend); v.result = row.result }
     if (v.done && v.phase !== 'done') console.info('[ASN] 夥伴操作失敗', op, v.phase, rawText(row?.detail ?? row?.status ?? '等太久沒有結果'), poll.fails ? `最後一次查詢失敗：${poll.why}` : '')
     if (v.done && v.log?.length) console.info('[ASN] 夥伴操作結果', op, v.log.map(rawText).join('；'))
@@ -199,10 +199,7 @@ export function opDialogText(op, name, device = '', engine = 'claude') {
       title, lead: `要把「${name}」${where}內建通道的工作者換成哪個模型？請輸入模型代號，例如 grok-4.6。`, ok: '切換', auto: false, placeholder: '例如 grok-4.6',
       points: ['只能選這個工作者列得出來的模型；不在清單裡會被拒絕，並列出可以選的', 'Grok 直接換，不會重開', '工作者正在處理信件時不能換，等它做完再試', '選好的會記下來，重開 ASN 也照新的模型'],
     }
-    return {
-      title, lead: `要把「${name}」${where}視窗的模型換成哪一個？可以只寫模型，或寫「提供者/模型」，例如 anthropic/claude-sonnet-5。`, ok: '切換', auto: false,
-      points: ['只換這個視窗目前用的模型，視窗不會關，對話保留', 'pi 正在工作時會先排隊，做完這一輪就換'],
-    }
+    return { title, lead: '', points: [], ok: '切換', auto: false }
     case 'rename': return {
       title, lead: `要把「${name}」改成什麼名字？名字只能用英數、連字號、中文，1～${PARTNER_NAME_MAX} 字，不能以連字號開頭。`, ok: '改名', auto: false,
       points: engine === 'pi' ? ['視窗不會關，對話保留；pi 重開、接回同一段對話後名字還在', 'pi 正在工作時會先排隊，做完這一輪就改', '要新版的 pi ASN 擴充；舊的會請你先更新']
@@ -246,7 +243,6 @@ export const PartnerOpDialog = {
     op: { type: String, required: true },
     api: { type: Object, required: true },
     item: { type: Object, default: null },
-    piModels: { type: Function, default: null },
     selfNode: { type: String, default: '' },
     taken: { type: Array, default: () => [] },
   },
@@ -257,16 +253,6 @@ export const PartnerOpDialog = {
     const text = computed(() => opDialogText(props.op, name, props.friend.device, dialogEngine(props.friend)))
     const form = reactive({ newName: name, note: '', ack: false, model: '' })
     const st = reactive({ phase: 'form', error: '', busy: false, view: null })
-    const isPiModel = props.op === 'model' && dialogEngine(props.friend) === 'pi'
-    const pi = reactive({ groups: null, loading: isPiModel && Boolean(props.piModels) })
-    const piNote = computed(() => (isPiModel && !pi.loading && !pi.groups ? PI_MODEL_REMOTE_NOTE : ''))
-    async function loadPiModels() {
-      try {
-        const c = piModelChoices(switchModelsFor('pi', { piModels: cleanPiModels(await props.piModels()) }), props.friend.model)
-        if (c.groups.length) { pi.groups = c.groups; form.model = c.selected }
-      } catch (e) { console.info('[ASN] 查 pi 模型清單失敗，改用輸入框', e?.message ?? e) }
-      pi.loading = false
-    }
     let closed = false
     const isSelfPull =props.op === 'handover' && dialogEngine(props.friend) === 'self_pull'
     async function submitSelfPull() {
@@ -288,7 +274,6 @@ export const PartnerOpDialog = {
     async function submit() {
       if (st.busy) return
       if (isSelfPull) { await submitSelfPull(); return }
-      if (pi.groups && !pi.groups.some(g => g.options.some(o => o.value === form.model))) { st.error = PI_MODEL_PICK_ERR; return }
       const err = opFormError(props.friend, props.op, form, props.item)
       if (err) { st.error = err; return }
       if (props.op !== 'info') { st.error = ''; closed = true; emit('run', { op: props.op, input: { newName: form.newName, model: form.model, note: form.note, ack: form.ack } }); emit('close'); return }
@@ -307,10 +292,9 @@ export const PartnerOpDialog = {
         Promise.resolve(props.api.selfWindowDefault?.(props.taken.map(String))).then(n => { if (typeof n === 'string' && !form.newName) form.newName = n }).catch(e => console.info('[ASN] 查預設名字失敗', e?.message ?? e))
       }
       if (text.value.auto) void submit()
-      if (pi.loading) void loadPiModels()
     })
     onBeforeUnmount(() => { closed = true })
-    return { text, form, st, submit, close, opStatusKind, T: OP_PROGRESS_TEXT, launchNew,name, pi, piNote, isSelfPull, PARTNER_NAME_MAX, showTakeoverElsewhere }
+    return { text, form, st, submit, close, opStatusKind, T: OP_PROGRESS_TEXT, launchNew, name, isSelfPull, PARTNER_NAME_MAX, showTakeoverElsewhere }
   },
   template: `
 <asn-dialog :title="text.title" @close="close">
@@ -322,16 +306,9 @@ export const PartnerOpDialog = {
     <label class="op-field" v-if="op === 'rename'">新名字
       <input class="set-input" type="text" v-model="form.newName" :maxlength="PARTNER_NAME_MAX" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="新名字" @keydown.enter.prevent="submit">
     </label>
-    <label class="op-field" v-if="op === 'model' && pi.groups">模型
-      <select class="set-sel" v-model="form.model" aria-label="模型">
-        <optgroup v-for="g in pi.groups" :key="g.provider" :label="g.provider"><option v-for="o in g.options" :key="o.value" :value="o.value">{{ o.label }}</option></optgroup>
-      </select>
+    <label class="op-field" v-if="op === 'model'">模型
+      <input class="set-input" type="text" v-model="form.model" maxlength="101" autocomplete="off" autocapitalize="off" spellcheck="false" :placeholder="text.placeholder" aria-label="模型" @keydown.enter.prevent="submit">
     </label>
-    <asn-status kind="busy" text="正在查這台 pi 能用的模型…" v-else-if="op === 'model' && pi.loading"></asn-status>
-    <label class="op-field" v-else-if="op === 'model'">模型
-      <input class="set-input" type="text" v-model="form.model" maxlength="101" autocomplete="off" autocapitalize="off" spellcheck="false" :placeholder="text.placeholder || '例如 anthropic/claude-sonnet-5'" aria-label="模型" @keydown.enter.prevent="submit">
-    </label>
-    <asn-note v-if="piNote">{{ piNote }}</asn-note>
     <ul class="model-points" v-if="text.points.length"><li v-for="p in text.points" :key="p">{{ p }}</li></ul>
     <label class="op-field" v-if="text.ack"><input type="checkbox" v-model="form.ack" aria-label="確認接手前要先關掉終端機"> {{ text.ack }}</label>
     <label class="op-field" v-if="op === 'handover' && !text.ack && !isSelfPull">補充的話（選填，會附在新夥伴的第一句話後面）
