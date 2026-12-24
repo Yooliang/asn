@@ -131,7 +131,6 @@ struct Track {
     answered: bool,
     next_try_ms: u64,
     absent: u32,
-    /// 換題的候選：（新內容的雜湊, 連續看到幾輪）
     cand: Option<(String, u32)>,
     fail: Option<String>,
 }
