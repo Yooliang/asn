@@ -158,6 +158,88 @@ test('#3069 開關關著：已讀、橋通知、升級成群組、卡信看門�
   assert.deepEqual(b.split('\n'), a.split('\n'))
 })
 
+const iso = ms => new Date(ms).toISOString().replace(/\.\d+Z$/, 'Z')
+async function quotaStuck(w) {
+  const to = await alias(w)
+  await w.db.query(`insert into relay.asn_accounts(node, accounts) values ('${W1}', $1::jsonb)`, [JSON.stringify([{ vendor: 'claude', email: 'a@x.tw', current: true }])])
+  await w.db.query(`insert into relay.asn_user_accounts(user_id, vendor, account, windows) values ('${U1}', 'claude', 'a@x.tw', $1::jsonb)`,
+    [JSON.stringify([{ name: 'weekly', left_pct: 60, read_at: iso(Date.now() - 60_000), read_node: W1, resets_at: iso(Date.now() + 72_000_000) }])])
+  id(await w.ai1.send(PHN, to, '夥伴先說')); id(await w.phone.send(W1, 'p01', '收過的'))
+  const line = () => w.rpc('asn_relay_inbox_quota_line', { p_node: W1 })
+  const wait = () => w.db.exec(`update relay.room_messages set at = at - interval '20 minutes'`)
+  await wait()
+  const quiet = [await line()]
+  await w.w1.ack((await w.w1.pull()).map(m => m.id))
+  id(await w.phone.send(W1, 'p01', '卡住的'))
+  quiet.push(await line())
+  await wait()
+  return [...quiet, await line()]
+}
+async function upgradeMoved(w) {
+  await w.turn(false)
+  id(await w.phone.send(W1, 'p01', '沒搬的舊信'))
+  await w.db.exec(`update relay.messages set created_at = created_at - interval '2 hours'`)
+  await w.turn(true)
+  await w.moved({ rows: [{ id: uuid(), node: W1, agent: 'p01' }], body: '搬過的舊信' })
+  await w.db.exec('update relay.messages set owner_signed = false where id in (select legacy_id from relay.dm_legacy_ids); update relay.room_messages set owner_signed = false')
+  id(await w.phone.send(W1, 'p01', '新的'))
+  const g = await w.rpc('asn_relay_group_upgrade', { p_user: U1, p_node: PHN, p_src_node: W1, p_src_agent: 'p01', p_seed: 40, p_name: null, p_extra: [`${W2}~p02`] })
+  assert.ok(g.id, JSON.stringify(g))
+  return (await all(w.db, 'select body, from_kind, trust, owner_signed from relay.room_messages where room_id = $1 and is_seed order by seq', [g.id])).map(m => Object.values(m))
+}
+const HELD = {
+  額度那一行: async w => assert.deepEqual(await quotaStuck(w), ['額度：查不到', '額度：查不到', '額度：正常'], '從沒收過、還沒卡滿十五分鐘的不算；在對話裡收過又卡住的才講額度'),
+  升級時搬過的舊信: async w => assert.deepEqual(await upgradeMoved(w), [['沒搬的舊信', 'human', 'owner', true], ['搬過的舊信', 'human', 'member', false], ['新的', 'human', 'owner', true]]),
+  橋通知不回系統訊息: async w => {
+    const note = await w.ok(w.e.call(W1, null, 'chat_note', { partner_id: P1, code: 'handover_ok' }))
+    const notice = reply_to => w.e.call(PC, null, 'bridge_notice', { reply_to, body: '轉交失敗' })
+    const r = await notice(note.id)
+    assert.deepEqual([r.status, r.body.error], [422, 'no_origin'])
+    assert.equal((await notice(id(await w.ai1.send(PHN, await alias(w), '真的信')))).body.notify, 'sent', '同一個對話裡的信照樣寄得出去')
+  },
+  已讀同步取較新的那個: async w => {
+    const room = await roomOf(w), to = await alias(w)
+    const ms = seq => one(w.db, 'select floor(extract(epoch from at) * 1000)::float8 from relay.room_messages where room_id = $1 and seq = $2', [room, seq])
+    id(await w.ai1.send(PHN, to, '一'))
+    await w.db.exec(`update relay.room_messages set at = at - interval '1 hour'`)
+    const later = await ms(1) + 60_000
+    assert.equal((await sync(w, PHN, [{ key: P1, at: later }])).marks[P1], later, '舊版記的比較新，照舊版的')
+    assert.equal(await readSeq(w), 1)
+    id(await w.ai1.send(PHN, to, '二'))
+    await w.ok(w.e.call(PC, U1, 'room_read', { room, mark: true }))
+    assert.equal((await sync(w, PHN, [])).marks[P1], await ms(2), '新版讀得比較後面，照新版的')
+  },
+  已讀同步不把自己的話當未讀: async w => {
+    id(await w.ai1.send(PHN, await alias(w), '夥伴說')); id(await w.phone.send(W1, 'p01', '我回'))
+    await w.db.exec(`update relay.room_messages set at = at - interval '1 hour' where seq = 1`)
+    assert.equal(await readSeq(w), 0)
+    await sync(w, PHN, [{ key: P1, at: Date.now() - 1_800_000 }])
+    assert.equal(await readSeq(w), 2)
+  },
+}
+for (const [what, check] of Object.entries(HELD)) {
+  test(`#3069 ${what}：照規則給，不多不少`, { skip }, async () => check(await world()))
+}
+
+for (const [why, file, from, to, red] of [
+  ['額度那一行要看對話裡卡住的信', HOOKS, 'from relay.mail_waiting(p_node) w\n', 'from (select * from relay.messages o where o.to_node = p_node and o.acked_at is null) w\n', '額度那一行'],
+  ['額度那一行要認對話裡收過的', HOOKS, "\n                       or relay.pair_last_ack(p_node, w.to_agent) is not null)", ')', '額度那一行'],
+  ['升級時搬過的舊信只複製一次', HOOKS, '\n          and not (v_on and exists (select 1 from relay.dm_legacy_ids l where l.legacy_id = m.id))', '', '升級時搬過的舊信'],
+  ['升級時信任照原訊息', HOOKS, "coalesce(r.trust, case when r.dir = 'me' then 'owner' else 'member' end)", "case when r.dir = 'me' then 'owner' else 'member' end", '升級時搬過的舊信'],
+  ['橋通知不能回系統訊息', BASE, " and m.from_kind is distinct from 'system' and m.at > now()", ' and m.at > now()', '橋通知不回系統訊息'],
+  ['舊版記的比較新時照舊版的', BASE, 'greatest(x.ms, (p_marks ->> x.key)::bigint)', 'x.ms', '已讀同步取較新的那個'],
+  ['新版讀得比較後面時照新版的', BASE, 'greatest(x.ms, (p_marks ->> x.key)::bigint)', 'coalesce((p_marks ->> x.key)::bigint, x.ms)', '已讀同步取較新的那個'],
+  ['自己的話不算未讀', BASE, "m.seq > r.read_seq and m.from_identity is distinct from v_me", 'm.seq > r.read_seq', '已讀同步不把自己的話當未讀'],
+]) {
+  test(`#3069 還原驗證：拿掉「${why}」→ 上面對應的要紅`, { skip }, async () => {
+    const w = await world({ mutate: { [file]: s => {
+      assert.equal(s.split(from).length, 2, why)
+      return s.replace(from, () => to).replace(/alter table relay\.messages add column [^;]+;/, '')
+    } } })
+    await assert.rejects(HELD[red](w), { code: 'ERR_ASSERTION' }, red)
+  })
+}
+
 const REDEFINED = ['public.asn_relay_inbox_quota_line', 'public.asn_relay_inbox_watch', 'public.asn_relay_read_sync', 'public.asn_relay_send_bridge_notice', 'relay.group_build_upgrade']
 test('#3069 靜態與回復檔：既有函式的回復檔換回上一版；退回後函式、欄位和套用前相同，還能再套一次', { skip }, async () => {
   assert.deepEqual([...readMigration(HOOKS).matchAll(/create or replace function ([\w.]+)\(/gi)].map(m => m[1]).sort(), REDEFINED)
