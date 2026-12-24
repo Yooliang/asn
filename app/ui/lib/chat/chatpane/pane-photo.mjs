@@ -18,6 +18,7 @@ import { createSavedStates } from '../../photo/saved-state.mjs'
 import { fetchLogLine, locate, navState, photoSeq, stepIndex, stepLogLine, swipeDir } from '../../photo/photo-nav.mjs'
 import { shotFileName } from '../../photo/shot.mjs'
 import { clearAndFocus, focusCompose } from './focus.mjs'
+import { selfNameIn } from '../../mobile/mobile-rooms.mjs'
 
 const { ref, onMounted, onBeforeUnmount, nextTick, reactive, computed, onUpdated, watch } = Vue
 const recentShown = shownPhotos
@@ -300,7 +301,7 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
         if (still()) viewer.value.msg = plainMessage(e)
       }
     }
-    const whoOf = m => (m.k === 'me' ? plain(props.me.nick) : plain(m.who || props.friend.nick))
+    const whoOf = m => (m.k === 'me' ? plain(selfNameIn(props.friend, props.me)) : plain(m.who || props.friend.nick))
     const seqNow = () => photoSeq(photoLogNow(), { who: whoOf, now: Date.now() })
     function syncNav() {
       const v = viewer.value; if (!v) return

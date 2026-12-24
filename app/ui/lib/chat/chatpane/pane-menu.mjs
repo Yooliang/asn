@@ -2,6 +2,7 @@ import { createRowPress } from '../../roster/row-press.mjs'
 import { shellShareText } from '../../../shells/android-bridge.mjs'
 import { replyTarget } from '../reply-quote.mjs'
 import { draftWithMention, msgMenuItems, selectAll } from '../msg-menu.mjs'
+import { selfNameIn } from '../../mobile/mobile-rooms.mjs'
 
 export const PANE_MENU_PROPS = Object.freeze({ menuHold: { type: Function, default: null } })
 
@@ -103,7 +104,7 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
     if (!s) return
     returnFocus = null
     closeMenu()
-    const target = replyTarget(s.m, { friend: props.friend, meName: props.me.nick, index: props.log.indexOf(s.m) })
+    const target = replyTarget(s.m, { friend: props.friend, meName: selfNameIn(props.friend, props.me), index: props.log.indexOf(s.m) })
     if (!target) return
     replying.value = { ...target, seq: undefined, mention: '' }
     draft.value = draftWithMention(draft.value, label)

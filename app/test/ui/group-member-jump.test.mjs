@@ -16,7 +16,7 @@ test('chatpane：只有群組裡別人的訊息、有成員鍵才能點；名字
   assert.equal(MESSAGES.find(r => r.key === 'member_not_friend').record, false, '跳轉類的提示一律不留記錄')
   assert.match(p, /function onSpk\(m, ev\) \{ if \(!canJump\(m\)\) return; ev\?\.stopPropagation\(\); ev\?\.preventDefault\(\); jumpMember\(m\.fk\) \}/, '不讓整則訊息的點擊（回覆選單）接著觸發')
   assert.equal((p.match(/:role="canJump\(m\) \? 'button' : null" :tabindex="canJump\(m\) \? 0 : null" :aria-label="canJump\(m\) \? jumpLabel\(m\) : null" @click="onSpk\(m, \$event\)" @keydown\.enter="onSpk\(m, \$event\)" @keydown\.space="onSpk\(m, \$event\)"/g) ?? []).length, 3)
-  assert.match(p, /<template v-if="m\.k === 'me'">\{\{ plain\(me\.nick\) \}\}<\/template><span class="who-name" v-else/, '自己的名字不包成可點的')
+  assert.match(p, /<template v-if="m\.k === 'me'">\{\{ plain\(meName\) \}\}<\/template><span class="who-name" v-else/, '自己的名字不包成可點的')
   assert.match(p, /@back="\$emit\('back'\)" @member="jumpMember"><\/action-bar>/, '電腦頂部「N 人離線」名單點的人也走同一條')
 })
 
