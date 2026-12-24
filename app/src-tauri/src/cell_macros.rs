@@ -53,6 +53,7 @@ macro_rules! desktop_only_empty_main {
     };
 }
 
+#[cfg(desktop)]
 macro_rules! headless_on_hint {
     () => {
         "到電腦版 ASN 的「設定 → 安全性」打開「允許我的其他設備替這台開新夥伴」"
