@@ -42,13 +42,18 @@ run('#6215 補完才處理新下行：補漏還沒回來時到的新訊息先排
   const db = await seeded()
   const w = await make(db)
   const [page] = w.pages
+  w.sockets[0].push(db.mail('對序號'))
+  await until(() => page.texts().length === 1)
+  await settle()
   w.sockets[0].drop(1006)
+  db.unpushed = true
   db.mail('舊信'); await db.say('g1', '舊話')
+  db.unpushed = false
   page.seen.length = 0
   const go = db.pause()
   await w.tabs[0].time.pass(1500)
   await w.sockets.at(-1).accept()
-  await until(() => db.resumes.length === 2)
+  await until(() => db.resumes.length === 3)
   await spin()
   w.sockets.at(-1).push(db.mail('新信'))
   w.sockets.at(-1).push(await db.say('g1', '新話'))
@@ -57,7 +62,7 @@ run('#6215 補完才處理新下行：補漏還沒回來時到的新訊息先排
   go()
   await until(() => page.seen.length >= 4)
   await settle()
-  assert.deepEqual(page.texts(), ['舊信', '新信'])
+  assert.deepEqual(page.texts(), ['對序號', '舊信', '新信'])
   assert.deepEqual(page.seen.filter(t => t.endsWith('話')), ['舊話', '新話'])
   assert.ok(page.seen.indexOf('舊信') < page.seen.indexOf('新信'))
   assert.deepEqual(page.room('g1'), ['早', '安', '舊話', '新話'])

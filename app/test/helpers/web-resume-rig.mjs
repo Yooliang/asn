@@ -39,19 +39,19 @@ export function relayDb() {
   }
   const room = { rpc, ring: async () => {}, rosterHas: async () => true }
   const db = {
-    read: {}, mails, rooms, hold: null, down: false, resumes: [],
+    read: {}, mails, rooms, hold: null, down: false, unpushed: false, resumes: [],
     mail(body, extra = {}) {
       clock += 1
       const row = { id: uuid(clock), from_node: 'wrk9b2', from_agent: '政策', to_node: ME.id, to_agent: '網頁', body, to_partner_id: null, from_partner_id: 'p_0123456789abcdef0123', about_partner_id: null, reply_to: null, created_at: at(clock), expects_reply: false, fanout_id: null, voice: false, kind: null, from_owner: true, sender_display: null, sender_device: '工作機', sender_engine: 'claude', trust: 'member', ...extra }
       mails.push({ row, acked: false, delivered: false })
-      seq += 1
+      if (!db.unpushed) seq += 1
       return { v: 1, t: 'msg', seq, kind: 'mail', fmt: 1, a: 'inbox', b: { messages: [{ ...row, attachments: [] }] } }
     },
     async say(id, body, extra = {}) {
       clock += 1
       const list = rooms.get(id) ?? rooms.set(id, []).get(id)
       list.push({ seq: list.length + 1, from: 'x:amei', from_name: '小美', from_kind: 'human', relation: 'other', trust: 'member', body, mentions: [], at: at(clock), is_seed: false, wake_info: null, ...extra })
-      seq += 1
+      if (!db.unpushed) seq += 1
       const r = await handleNodeRoomAction(room, { id: ME.id }, 'room_read', { room: id, since: list.length - 1, limit: 1 })
       return { v: 1, t: 'msg', seq, kind: 'room', fmt: 1, a: 'room_read', q: { room: id }, b: r.body }
     },
