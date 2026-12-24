@@ -250,13 +250,13 @@ def pull_rooms(seen, new):
         for mine in room.get("mine", []) or []:
             key = f"{room.get('id')}|{mine.get('member')}"
             first = key not in cursors
+            since = cursors.get(key)
             if first:
                 last = room.get("last_seq") or 0
                 read = mine.get("read_seq")
-                cursors[key] = max(last if read is None else read, last - 200)
-                dirty = True
+                since = max(last if read is None else read, last - 200)
             agent = mine["member"].split("~", 1)[1] if "~" in mine.get("member", "") else ""
-            q = "&room=" + urllib.parse.quote(str(room.get("id"))) + f"&since={cursors[key]}&limit=200"
+            q = "&room=" + urllib.parse.quote(str(room.get("id"))) + f"&since={since}&limit=200"
             if agent:
                 q += "&as_agent=" + urllib.parse.quote(agent)
             status, r = api("room_read", query=q)
@@ -274,8 +274,8 @@ def pull_rooms(seen, new):
                 append_durable(INBOX, rec)
                 seen.add(rid)
                 new.append(rec)
-            if r.get("messages"):
-                cursors[key] = r["messages"][-1]["seq"]
+            if first or r.get("messages"):
+                cursors[key] = r["messages"][-1]["seq"] if r.get("messages") else since
                 dirty = True
     if dirty:
         write_json(ROOMS, cursors)
