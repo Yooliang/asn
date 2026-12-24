@@ -30,6 +30,7 @@ export interface AccountDeps {
 export interface Reply {
   status: number;
   body: Record<string, unknown>;
+  dropLink?: { node?: string };
 }
 
 const DEVICE_ID = /^[A-Za-z0-9_-]{16,64}$/;
@@ -391,10 +392,9 @@ export async function handleAccountAction(
     if (error) { console.error("cloud_node_revoke", error); return { status: 500, body: { error: "internal" } }; }
     const d = data as Record<string, unknown>;
     if (typeof d?.error === "string") return mapError(d.error);
-    return { status: 200, body: { ok: true } };
+    return { status: 200, body: { ok: true }, dropLink: { node } };
   }
 
-  // 本人替雲端設備改名（#837，migration 20261106120000_cloud_node_rename.sql）：只改設備名，bot 名由代理自己回報
   if (action === "cloud_node_rename") {
     const b = body && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : {};
     const name = cleanDisplayName(b.name);
