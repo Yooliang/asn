@@ -1,15 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { attachId, attachWorld, KEY, realPdf, realWebp, SIGNED, webpWith } from './_attach-world.mjs'
+import { attachId, inWorld, KEY, realPdf, realWebp, SIGNED, webpWith } from './_attach-world.mjs'
 
 const TO = ['--to', 'W/小明', '--no-reply']
 const quiet = (r, why) => assert.ok(!(r.stdout + r.stderr).includes(SIGNED) && !(r.stdout + r.stderr).includes(KEY), why ?? '上傳網址與金鑰不能印出來')
-
-async function inWorld(over, run) {
-  const w = await attachWorld(over)
-  try { await run(w) } finally { await w.close() }
-}
 
 test('#6357 send.mjs --file：兩個檔依序 attach_init、PUT、attach_commit，全部成功才 send，內文前面每個附件一行', () => inWorld({}, async w => {
   const photo = realWebp(), pdf = realPdf('九月報表')
