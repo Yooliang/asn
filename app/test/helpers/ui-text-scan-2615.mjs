@@ -48,6 +48,8 @@ export function duplicateGroups(files) {
   return out
 }
 
+const CATALOG = 'lib/i18n/catalog.mjs'
+
 export function scanUi(uiDir) {
   const files = {}
   const walk = dir => {
@@ -55,7 +57,9 @@ export function scanUi(uiDir) {
       const full = path.join(dir, e.name)
       if (e.isDirectory()) { if (!['vendor', 'node_modules'].includes(e.name)) walk(full); continue }
       if (!/\.(m?js|html)$/.test(e.name)) continue
-      files[path.relative(uiDir, full).split(path.sep).join('/')] = fs.readFileSync(full, 'utf8')
+      const rel = path.relative(uiDir, full).split(path.sep).join('/')
+      if (rel === CATALOG) continue
+      files[rel] = fs.readFileSync(full, 'utf8')
     }
   }
   walk(uiDir)

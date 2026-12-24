@@ -44,13 +44,13 @@ impl Reason {
         }
     }
 
-    fn said_of_claude(self, name: &str) -> String {
+    fn said_of_claude(self, label: &str) -> String {
         match self {
-            Reason::Offline => coded("quota", "claude_offline", &[("name", name)]),
-            Reason::Renewing => coded("quota", "claude_renewing", &[("name", name)]),
-            Reason::NoAccount => coded("quota", "claude_no_account", &[("name", name)]),
-            Reason::Unclear => coded("quota", "claude_unclear", &[("name", name)]),
-            _ => coded("quota", "claude_later", &[("name", name)]),
+            Reason::Offline => coded("quota", "claude_offline", &[("name", label)]),
+            Reason::Renewing => coded("quota", "claude_renewing", &[("name", label)]),
+            Reason::NoAccount => coded("quota", "claude_no_account", &[("name", label)]),
+            Reason::Unclear => coded("quota", "claude_unclear", &[("name", label)]),
+            _ => coded("quota", "claude_later", &[("name", label)]),
         }
     }
 }

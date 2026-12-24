@@ -143,7 +143,7 @@
   "dictation.background": "Voice input stopped (the screen turned off or you switched to another app).",
   "dictation.busy": "The speech recognition service is busy. Try again later.",
   "dictation.denied": "ASN isn’t allowed to use the microphone, so voice input won’t work. Go to your phone’s “Settings” → “Apps” → “ASN” → “Permissions” and allow the microphone.",
-  "dictation.language": "This phone’s speech recognition doesn’t support the language you chose. Choose another in Settings → Alerts and sound.",
+  "dictation.language": "This phone’s speech recognition doesn’t support the language you chose. Choose another in Settings → Alerts and sounds.",
   "dictation.network": "Speech recognition can’t reach the internet. Try again later.",
   "dictation.other": "Something went wrong with speech recognition. Try again.",
   "dictation.tip_idle": "Voice input: speak to type, then choose to send or edit",

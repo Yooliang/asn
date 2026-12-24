@@ -130,7 +130,7 @@ const BEFORE = {
   'account:internal': '後台暫時有問題，請稍後再試',
   'account:not_found': '找不到這台設備（它不在你的帳號底下）',
   'account:asn_offline': '電腦上的 ASN 目前沒有開著，等它上線再試',
-  'account:rate_limited': '剛剛更新失敗，請稍候一分鐘再試',
+  'account:rate_limited': '剛剛更新失敗，請稍等一分鐘再試',
   'account:refused': '後台沒有接受這個要求',
   'login:bad_reply': '後台回應的格式不對',
   'login:no_token': '後台沒有回登入憑證',

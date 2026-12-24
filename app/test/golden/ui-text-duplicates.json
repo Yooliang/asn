@@ -4,10 +4,6 @@
       "lib/term/term-remote-input.mjs",
       "lib/term/term-remote.mjs"
     ],
-    "ASN找不到這位夥伴，可能已經關閉了。如果它還在，稍後再操作一次。": [
-      "lib/chat/chat-note.mjs",
-      "lib/partner/partner-ops.mjs"
-    ],
     "ASN暫時有問題，稍後再試": [
       "lib/mobile/mobile-launch.mjs",
       "lib/partner/partner-ops.mjs"
@@ -19,14 +15,6 @@
     "內建通道執行，沒有視窗": [
       "lib/chat/actionbar.mjs",
       "lib/launch/model-switch.mjs"
-    ],
-    "只有你本人登入的設備能確認": [
-      "lib/notice/secret-ask.mjs",
-      "lib/term/term-ask.mjs"
-    ],
-    "同意並安裝": [
-      "lib/launch/pi-setup.mjs",
-      "lib/launch/tool-install.mjs"
     ],
     "大頭貼格式不對": [
       "lib/avatar/avatar.mjs",
@@ -52,10 +40,6 @@
     "成員與設定": [
       "lib/chat/actionbar.mjs",
       "lib/rooms/group-sheet.mjs"
-    ],
-    "找不到原本的對話紀錄，只能開新的夥伴": [
-      "lib/chat/chat-note.mjs",
-      "lib/partner/partner-ops.mjs"
     ],
     "找不到這個終端": [
       "lib/tasks/task-manager.mjs",
@@ -85,10 +69,6 @@
       "lib/chat/text.mjs",
       "lib/device/device-known.mjs"
     ],
-    "未知的成員": [
-      "lib/rooms/group-offline.mjs",
-      "lib/rooms/groups.mjs"
-    ],
     "查不到登入狀態：": [
       "lib/mobile/mobile-launch.mjs",
       "lib/partner/partner-ops.mjs"
@@ -110,17 +90,12 @@
       "lib/account/cloud-claim.mjs"
     ],
     "正在送出要求…": [
-      "lib/account/relogin-flow.mjs",
       "lib/mobile/mobile-device-login.mjs",
       "lib/mobile/mobile-setup.mjs"
     ],
     "沒有傳出去": [
       "lib/photo/attach-send.mjs",
       "lib/photo/photo.mjs"
-    ],
-    "沒有成功，請稍後再試。": [
-      "lib/account/quota-readers.mjs",
-      "lib/device/device-replace.mjs"
     ],
     "沒有說明原因": [
       "lib/mobile/mobile-launch.mjs",
@@ -147,10 +122,6 @@
       "pages/panel/panel.html",
       "pages/setup-progress/setup-progress.html"
     ],
-    "目前沒有背景工作": [
-      "lib/chat/actionbar.mjs",
-      "lib/tasks/tasks.mjs"
-    ],
     "等你在那台電腦按確認": [
       "lib/partner/awaiting.mjs",
       "lib/partner/partner-status.mjs"
@@ -163,15 +134,6 @@
       "lib/chat/chatpane/pane-photo.mjs",
       "pages/chat/chat.js"
     ],
-    "複製沒有成功，請手動選取後複製": [
-      "lib/account/cloud-channels.mjs",
-      "lib/account/cloud-claim.mjs",
-      "lib/account/quota-readers.mjs"
-    ],
-    "要做什麼（對方自報）": [
-      "lib/notice/secret-ask.mjs",
-      "pages/askpass/askpass.html"
-    ],
     "視窗在另一台電腦上": [
       "lib/chat/actionbar.mjs",
       "lib/launch/model-switch.mjs"
@@ -183,10 +145,6 @@
     "語音功能沒有回應，請再試一次。": [
       "lib/call/call-session.mjs",
       "lib/voice/voice-ui.mjs"
-    ],
-    "請先登入再確認": [
-      "lib/notice/secret-ask.mjs",
-      "lib/term/term-ask.mjs"
     ],
     "請從清單選一個模型": [
       "lib/partner/partner-ops-ui.mjs",
@@ -202,12 +160,7 @@
     ],
     "送出失敗，請稍後再試": [
       "lib/mobile/mobile-launch.mjs",
-      "lib/notice/secret-ask.mjs",
       "lib/partner/partner-ops-ui.mjs",
-      "lib/partner/partner-ops.mjs"
-    ],
-    "這位夥伴的對話在這台電腦上屬於另一位夥伴，不能接回，請改開一位新夥伴": [
-      "lib/chat/chat-note.mjs",
       "lib/partner/partner-ops.mjs"
     ],
     "這個廠牌現在不能開": [
@@ -226,46 +179,18 @@
       "lib/term/term-chat.mjs",
       "lib/term/term-panel.mjs"
     ],
-    "這個視窗剛開不久，這台電腦還沒和後台對上號，暫時不能從手機操作，請先在電腦上處理": [
-      "lib/chat/chat-note.mjs",
-      "lib/partner/partner-ops.mjs"
-    ],
     "這台設備的名字": [
       "lib/mobile/mobile-known-peers.mjs",
       "pages/list/list.html"
-    ],
-    "這台電腦的ASN版本比較舊，請先更新再喚醒": [
-      "lib/chat/chat-note.mjs",
-      "lib/partner/partner-ops.mjs"
     ],
     "這台電腦的指紋QRCode": [
       "lib/device/fp-qr.mjs",
       "lib/device/fp-show.mjs"
     ],
-    "開不了登入頁，請再按一次；還是不行請告訴我們。": [
-      "lib/mobile/mobile-device-login.mjs",
-      "lib/notice/secret-ask.mjs"
-    ],
-    "開啟登入頁": [
-      "lib/mobile/mobile-device-login.mjs",
-      "lib/notice/secret-ask.mjs"
-    ],
     "關閉並結束": [
       "pages/list/list.html",
       "pages/login/login.html",
       "pages/onboard/onboard.html"
-    ],
-    "電腦端或ASN服務還不支援，請先更新": [
-      "lib/partner/archive.mjs",
-      "lib/partner/partner-ops.mjs"
-    ],
-    "麥克風沒有回應，請再試一次。": [
-      "lib/call/call-session.mjs",
-      "lib/voice/voice-input.mjs"
-    ],
-    "，再按一次就會重試": [
-      "lib/chat/chat-note.mjs",
-      "lib/mobile/mobile-ops.mjs"
     ]
   },
   "exempt": {

@@ -7,6 +7,7 @@ import { SWITCH_RESULT_TEXT, switchFailReason } from '../../ui/lib/account/switc
 import { launchErrorText } from '../../ui/lib/mobile/mobile-launch.mjs'
 import { createModelSwitcher } from '../../ui/lib/launch/model-switch.mjs'
 import { BAD_REQUEST_TEXT } from '../../ui/lib/notice/plain-errors.mjs'
+import { CATALOG } from '../../ui/lib/i18n/catalog.mjs'
 import { makeMobileLaunchApi } from '../../ui/lib/core/tauri.mjs'
 
 const rust = f => readFileSync(new URL(`../../src-tauri/src/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -32,7 +33,9 @@ test('_2720_送出的內容後台不收_手機開夥伴與電腦端都是同一�
   assert.match(rust('lib/relay_cmds.rs'), /#\[cfg\(desktop\)\]\n#\[tauri::command\]\npub\(super\) async fn relay_launch\(/, '翻好句子的那支手機版沒有')
   assert.equal(launchErrorText('launch HTTP 400 bad_request'), BAD_REQUEST_TEXT)
   assert.equal(/pub const BAD_REQUEST_TEXT: &str = "([^"]+)";/.exec(rust('relay/errors.rs'))?.[1], BAD_REQUEST_TEXT, '電腦端那一份同字')
-  for (const f of ['accounts/account.rs', 'launch/mod.rs']) assert.match(rust(f), /"bad_request" => crate::relay::BAD_REQUEST_TEXT\b/, f)
+  assert.match(rust('launch/mod.rs'), /"bad_request" => crate::relay::BAD_REQUEST_TEXT\b/)
+  assert.match(rust('accounts/account.rs'), /"bad_request" => coded\("common", "bad_request", &\[\]\)/)
+  assert.equal(CATALOG['err.common.bad_request']['zh-Hant'], BAD_REQUEST_TEXT)
 })
 
 test('_2720_切換模型的資料不齊時用白話說能做什麼', async () => {
