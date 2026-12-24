@@ -11,5 +11,5 @@ test('#7465 沒有授權：Windows 寫 Windows 的設定，其他電腦不叫人
 
 test('#7465 Linux 每個視窗一建好就接上麥克風的回答', () => {
   const watch = readFileSync(new URL('../../src-tauri/src/shell/webview_watch.rs', import.meta.url), 'utf8')
-  assert.match(watch, /#\[cfg\(all\(target_os = "linux", feature = "gui"\)\)\]\nfn hook\([^{]*\{\n[^}]*crate::webview_mic::answer\(&pw\.inner\(\)\);/)
+  assert.match(watch, /#\[cfg\(all\(target_os = "linux", feature = "gui"\)\)\]\nfn hook\([^{]*\{\n[^}]*mic::answer\(&pw\.inner\(\)\);/)
 })

@@ -199,11 +199,9 @@ mod launch;
 #[path = "media/shot.rs"] #[cfg(feature = "gui")]
 #[cfg(desktop)]
 mod shot;
-#[path = "media/stt.rs"] #[cfg(feature = "gui")]
-#[cfg(desktop)]
+#[path = "media/stt.rs"] #[cfg(all(desktop, feature = "gui"))]
 mod stt;
-#[path = "media/stt/unpack.rs"] #[cfg(all(desktop, not(windows), any(feature = "gui", test)))]
-mod stt_unpack;
+#[path = "media/stt/unpack.rs"] #[cfg(all(desktop, not(windows), any(feature = "gui", test)))] mod stt_unpack;
 #[path = "shell/tray.rs"] #[cfg(feature = "gui")]
 #[cfg(desktop)]
 mod tray;
@@ -236,9 +234,7 @@ mod voicecfg;
 mod wins;
 #[path = "shell/webview_watch.rs"] #[cfg(any(feature = "gui", test))]
 #[cfg(desktop)]
-mod webview_watch;
-#[path = "shell/webview_mic.rs"] #[cfg(all(target_os = "linux", any(feature = "gui", test)))]
-mod webview_mic;
+mod webview_watch;   // 畫面程序掛掉時在 ui.log 留一行（asn#2968）；沒有視窗的測試建置只編記錄那幾支純函式
 
 use relay::Relay;
 use serde::Serialize;
