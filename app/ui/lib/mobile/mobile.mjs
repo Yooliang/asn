@@ -10,6 +10,7 @@ import { PHONE_STT_LANGS, normalizeCfg } from '../voice/voice-prefs.mjs'
 import { SWIPE_BLOCK_BASE } from '../core/swipe-pager.mjs'
 import { OPEN_FAIL_TEXT, exportFailText } from './mobile-saved.mjs'
 import { DEFAULT_VIBRATE_PREFS } from '../notice/notify-plan.mjs'
+import { markdownPlainText } from '../chat/markdown.mjs'
 
 export const TABS = ['list', 'chats', 'me', 'notice']
 export const TAB_LABEL = { chats: '對話', list: '夥伴', notice: NOTICE_LABEL, me: '設定' }
@@ -43,7 +44,7 @@ export function lastWords(log) {
   for (let i = (log?.length ?? 0) - 1; i >= 0; i--) {
     const m = log[i]
     if (m?.k !== 'them') continue
-    const t = String(m.text ?? '').replace(/\s+/g, ' ').trim()
+    const t = markdownPlainText(m.text)
     if (t) return t.length > LAST_WORDS_MAX ? t.slice(0, LAST_WORDS_MAX) : t
     if (Array.isArray(m.photos) && m.photos.length) return noticeOf(m.photos)
   }
