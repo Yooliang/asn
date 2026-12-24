@@ -193,7 +193,6 @@ fn attach_parent_console() {}
 
 // ---- 給橋與設定頁用的「怎麼呼叫我」---------------------------------------------------------------------
 
-/// 命令列執行檔的位置：和目前執行檔同一個資料夾的 asn-cli(.exe)；沒有就退回目前執行檔自己（它也認得子命令）
 pub fn cli_exe() -> Option<std::path::PathBuf> {
     let me = std::env::current_exe().ok()?;
     let name = if cfg!(windows) { "asn-cli.exe" } else { "asn-cli" };
@@ -201,7 +200,6 @@ pub fn cli_exe() -> Option<std::path::PathBuf> {
     if sibling.is_file() { Some(sibling) } else { cfg!(feature = "gui").then_some(me) }
 }
 
-/// 路徑寫進指令：反斜線換成斜線（bash 不會吃掉、PowerShell 與 cmd 也能執行）；含空白或 shell 符號才加雙引號
 pub fn command_path(p: &std::path::Path) -> String {
     let s = p.display().to_string().replace('\\', "/");
     let s = s.strip_prefix("//?/").unwrap_or(&s).to_string();
