@@ -79,13 +79,12 @@ export const OtherAccountAutoPanel = {
   template: `<asn-other-account-auto v-if="shown" :layout="layout" :value="on" :busy="busy" :msg="msg" @toggle="toggle"></asn-other-account-auto>`,
 }
 
-// 登出鈕：獨立放在設定第一頁最下面，與其他項目隔開；只在已登入時出現
 export const LogoutPanel = {
   components: { ...UI_KIT },
-  props: { autostart: { type: Boolean, default: true }, beforeLogout: { type: Function, default: null } },
+  props: { autostart: { type: Boolean, default: true }, beforeLogout: { type: Function, default: null }, account: { type: Boolean, default: false } },
   emits: ['changed'],
   setup(props, { emit }) {
-    const { ref, computed, onMounted } = globalThis.Vue
+    const { ref, computed, watch, onMounted } = globalThis.Vue
     const signedIn = ref(false), busy = ref(false), msg = ref(''), asking = ref(false), autostartOn = ref(false)
     const phone = computed(() => !props.autostart)
     const refresh = async () => { try { signedIn.value = !!(await authApi.status())?.signed_in } catch (e) { msg.value = errorText(e) } }
@@ -109,6 +108,7 @@ export const LogoutPanel = {
       emit('changed')
     }
     const loadAutostart = async () => { if (!props.autostart) return; try { autostartOn.value = (await autostartApi.get()) === true } catch { autostartOn.value = false } }
+    watch(() => props.account, refresh)
     onMounted(() => { void refresh(); void loadAutostart() })
     return { signedIn, busy, msg, asking, autostartOn, phone, ask, cancel, logout, LOGOUT_NOTE, LOGOUT_PHONE_NOTE, LOGOUT_ONLY_LABEL, LOGOUT_STOP_LABEL, LOGOUT_STOP_NOTE, LOGOUT_STOP_AUTOSTART_NOTE, LOGOUT_CANCEL_LABEL }
   },
