@@ -45,8 +45,8 @@ test('探索的分頁不存檔、不還原，回到前景也不拿它去讀對�
   assert.equal(viewingRefillPlan({ active: EXPLORE_TAB }), null)
 })
 
-test('頁面：探索那一格跟著開關，底部的小廣告在這一頁收起來', () => {
+test('頁面：探索那一格跟著開關，電腦版列表下面的小廣告在這一頁照樣在，手機那一頁不重複放', () => {
   assert.match(html, /<section class="nsw-pg" data-page="explore" v-if="explore\.on"/)
-  assert.match(html, /<div class="ad-wrap" v-if="ads\.length && topShown !== 'explore'">/)
+  assert.match(html, /<div class="ad-wrap" v-if="ads\.length && \(paneOnly === '' \|\| topShown !== 'explore'\)">/)
   assert.ok(!html.includes('商城'))
 })
