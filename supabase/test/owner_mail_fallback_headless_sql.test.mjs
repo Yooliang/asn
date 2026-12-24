@@ -1,4 +1,4 @@
-import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
+import { track, closeAtEnd, fastPGlite, openWorld } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -205,13 +205,13 @@ async function scenarios() {
 }
 
 test('行為：後備依一般、雙用只無畫面在線、純無畫面離線、純無畫面在線排序，沒得選落到最近一台有畫面的節點', { skip }, async () => {
-  for (const [name, fn] of Object.entries(await scenarios())) await fn(await world()).catch(e => { e.message = `${name}：${e.message}`; throw e })
+  for (const [name, fn] of Object.entries(await scenarios())) await (await openWorld(() => world()))(fn).catch(e => { e.message = `${name}：${e.message}`; throw e })
 })
 
 test('還原驗證：沒套本 migration 時，前九條會紅、後兩條仍綠', { skip }, async () => {
   const all = Object.entries(await scenarios())
   for (const [i, [name, fn]] of all.entries()) {
-    const outcome = await fn(await world(MIG)).then(() => 'green', () => 'red')
+    const outcome = await (await openWorld(() => world(MIG)))(fn).then(() => 'green', () => 'red')
     assert.equal(outcome, i < 9 ? 'red' : 'green', name)
   }
 })

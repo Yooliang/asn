@@ -3,10 +3,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { track, keepUntilEnd, closeAtEnd, fastPGlite, isPgliteMissing } from './_pglite_close.mjs'
+import { track, keepUntilEnd, closeAtEnd, fastPGlite, isPgliteMissing, openWorld } from './_pglite_close.mjs'
 
 let PGlite = null
-PGlite = await fastPGlite() // 沒裝回 null（略過實跑）；其他錯誤照丟，整支失敗、不會無聲略過
+PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 
 test('實跑（pglite）：每個新資料庫都是乾淨的、彼此不共用狀態', { skip }, async () => {
@@ -47,6 +47,25 @@ test('實跑（pglite）：上一項測試的資料庫已關掉；keepUntilEnd �
   assert.equal(sharedDb.closed, false)
   await sharedDb.exec('insert into kept values (1)')
   assert.equal((await sharedDb.query('select count(*)::int n from kept')).rows[0].n, 1)
+})
+
+test('實跑（pglite）：openWorld 一個情境跑完就關自己開的資料庫，情境失敗也關；同一項測試裡別的資料庫不動', { skip }, async () => {
+  const other = track(new PGlite())
+  await other.query('select 1')
+  const world = () => { const db = track(new PGlite()); const side = track(new PGlite()); return { db, side } }
+  let seen
+  assert.equal(await (await openWorld(world))(async w => { seen = w; return (await w.db.query('select 7 as n')).rows[0].n }), 7)
+  assert.deepEqual([seen.db.closed, seen.side.closed, other.closed], [true, true, false])
+  await assert.rejects((await openWorld(world))(async w => { seen = w; await w.db.query('select 1'); throw new Error('情境失敗') }), /情境失敗/)
+  assert.deepEqual([seen.db.closed, seen.side.closed, other.closed], [true, true, false])
+  await assert.rejects(openWorld(async () => { throw new Error('資料庫沒建起來') }), /資料庫沒建起來/, '建不起來在拿到情境之前就丟，不會被當成情境變紅')
+})
+
+test('用 openWorld 的測試檔，沒有哪個情境還留到整項測試結束才關', () => {
+  const dir = new URL('.', import.meta.url)
+  const users = fs.readdirSync(dir).filter(f => f.endsWith('_sql.test.mjs')).map(f => [f, fs.readFileSync(new URL(f, dir), 'utf8')]).filter(([, s]) => /\bopenWorld\b/.test(s))
+  assert.ok(users.length >= 21, `只有 ${users.length} 個檔`)
+  assert.deepEqual(users.filter(([, s]) => /\b(?:fn|scenario\w+)\(await world\(/.test(s)).map(([f]) => f), [])
 })
 
 closeAtEnd()

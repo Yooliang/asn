@@ -1,18 +1,4 @@
-// 後台「在線門檻」收成單一定義（#2161 第 1 段／機械收斂；migration 20261123120000_online_window.sql）。
-// 1. 靜態：交易內、不刪資料、不授權 anon／authenticated／public、relay.online_window() 只授權 service_role、有回復說明、
-//    除了 online_window 本體與三處 done_at 之外不再有 3 分鐘字面量。
-// 2. 等價證明（pglite 實跑）：套完「不含本 migration 的全部 migration」取各函式的 pg_get_functiondef，再套本 migration 取一次：
-//    (i) 改後 ＝ 改前把「在線門檻」的 3 分鐘字面量換成 relay.online_window()（逐函式字串相等，每個函式換幾處也鎖死）；
-//    (ii) 清單外的函式 pg_get_functiondef 逐字不變、函式總數只多一個；
-//    (iii) 授權與擁有者（proacl、owner、has_function_privilege）改前改後相同；
-//    (iv) 資料庫裡所有函式本體的 3 分鐘字面量，除了明列的白名單（附理由）全部消失；
-//    (v) 套 down 之後所有函式定義與改前逐字相同、online_window 被拿掉，之後可以再套一次。
-//    pg_get_functiondef 的輸出：標頭是正規化寫法，本體（prosrc）逐字照印，所以 interval '3 minutes' 在本體裡仍是原樣的 interval '3 minutes'
-//    （不會變成 '00:03:00'::interval——那是 view／預設值這類被解析過的運算式才會）；取代規則因此就是字串取代。
-// 3. 行為測試（pglite 實跑，用全部真實 migration）：asn_relay_list 的 online／presence／agents／asn、asn_relay_send_core 的在線分送（三處）、
-//    messages_resolve_partner 的轉寄（包在 exception when others then null 裡，壞了不報錯，所以要驗「真的有轉寄／真的沒轉寄」）。
-//    每個案例都量 4 分 58 秒（在線）與 5 分 02 秒（離線）；並證明把 online_window() 改成 0 秒或 1 小時這些測試會變紅。
-import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
+import { track, closeAtEnd, fastPGlite, openWorld } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -304,37 +290,34 @@ const SCENARIOS = { scenarioList, scenarioSend, scenarioSendPhone, scenarioSendW
 async function runAll(opts) {
   for (const [name, fn] of Object.entries(SCENARIOS)) {
     for (const [ago, on] of [[IN, true], [OUT, false]]) {
-      try { await fn(await world(opts), ago, on) } catch (e) { e.message = `${name}（${ago}）：${e.message}`; throw e }
+      try { await (await openWorld(() => world(opts)))(w => fn(w, ago, on)) } catch (e) { e.message = `${name}（${ago}）：${e.message}`; throw e }
     }
   }
 }
 
 test('行為：asn_relay_list 的 online／presence／agents／offline_agents／asn，4:58 在線、5:02 離線', { skip }, async () => {
-  for (const [ago, on] of [[IN, true], [OUT, false]]) await scenarioList(await world(), ago, on)
+  for (const [ago, on] of [[IN, true], [OUT, false]]) await (await openWorld(() => world()))(w => scenarioList(w, ago, on))
 })
 test('行為：asn_relay_send_core——桌機在線分送、手機在線與離線、網頁車道、本人主節點保底（4:58／5:02）', { skip }, async () => {
   for (const [ago, on] of [[IN, true], [OUT, false]]) {
-    await scenarioSend(await world(), ago, on)
-    await scenarioSendPhone(await world(), ago, on)
-    await scenarioSendWeb(await world(), ago, on)
-    await scenarioSendOwnerNode(await world(), ago, on)
+    await (await openWorld(() => world()))(w => scenarioSend(w, ago, on))
+    await (await openWorld(() => world()))(w => scenarioSendPhone(w, ago, on))
+    await (await openWorld(() => world()))(w => scenarioSendWeb(w, ago, on))
+    await (await openWorld(() => world()))(w => scenarioSendOwnerNode(w, ago, on))
   }
 })
 test('行為：messages_resolve_partner——舊名字在線不轉寄、不在線真的轉寄給現名（4:58／5:02）', { skip }, async () => {
-  for (const [ago, on] of [[IN, true], [OUT, false]]) await scenarioResolve(await world(), ago, on)
+  for (const [ago, on] of [[IN, true], [OUT, false]]) await (await openWorld(() => world()))(w => scenarioResolve(w, ago, on))
 })
 
 test('還原驗證：online_window() 被改成 0 秒或 1 小時，上面的行為測試每一條都會變紅', { skip }, async () => {
   for (const win of ['0 seconds', '1 hour']) {
     for (const [name, fn] of Object.entries(SCENARIOS)) {
-      // 0 秒：在線的案例變離線；1 小時：離線的案例變在線。各取會被打到的那一邊，必須讓斷言失敗
       const [ago, on] = win === '0 seconds' ? [IN, true] : [OUT, false]
-      await assert.rejects(async () => fn(await world({ window: win }), ago, on), e => e instanceof assert.AssertionError, `${name} 在 online_window＝${win} 時要因斷言變紅（不是別的錯誤）`)
+      await assert.rejects(async () => (await openWorld(() => world({ window: win })))(w => fn(w, ago, on)), e => e instanceof assert.AssertionError, `${name} 在 online_window＝${win} 時要因斷言變紅（不是別的錯誤）`)
     }
   }
-  // 對照：不改壞時同一批案例是綠的（上面三個行為測試已證明，這裡再跑一次整批確認 runAll 本身可用）
   await runAll()
 })
 
-// 全部測試都登記完才掛收尾（檔案前面若有 top-level await，太早掛會在測試開跑前就執行）
 closeAtEnd()
