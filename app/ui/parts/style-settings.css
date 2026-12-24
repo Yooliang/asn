@@ -498,6 +498,6 @@ section.launch-set{padding:0 var(--sp-4)}
 .dv-vempty{list-style:none;font-size:var(--fs-2);padding:2px 0}
 .m-card-av,.m-form{display:flex;flex-direction:column;gap:10px;padding:var(--sp-2) 0}
 .m-card-av{align-items:flex-start}
-.m-av-big{border:0;background:none;padding:0;line-height:0;cursor:pointer}
+.m-av-big{border:0;padding:0;line-height:0;cursor:pointer}
 .m-who,.m-hint,.m-acct,.m-err{margin:0}
 .m-form label{display:flex;flex-direction:column;gap:6px}
