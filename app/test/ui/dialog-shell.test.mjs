@@ -170,3 +170,110 @@ test('#4173 疊著的對話框一起關閉，焦點回最初的觸發鈕，不�
     assert.ok(m.document.activeElement === trigger, '一起關閉後焦點回最初觸發鈕')
   } finally { m.unmount() }
 })
+
+test('#7205 對話框開著，Tab 與 Shift+Tab 只在框內轉，不跑到被蓋住的畫面', async () => {
+  const H = (...a) => globalThis.Vue.h(...a)
+  const press = (m, el, shiftKey = false) => m.trigger(el, 'keydown', { key: 'Tab', shiftKey })
+  const focused = m => m.document.activeElement
+  const tabHost = (title, body, layout) => ({
+    setup() {
+      const { ref, h } = globalThis.Vue
+      const show = ref(false)
+      return () => [
+        h('button', { class: 'trigger', type: 'button', onClick: () => { show.value = true } }, '開'),
+        h('button', { class: 'behind', type: 'button' }, '被蓋住的畫面'),
+        show.value ? h(AsnDialog, { title, layout, onClose: () => { show.value = false } }, { default: body }) : null,
+      ]
+    },
+  })
+
+  const partner = mountComponent(tabHost('開新夥伴', () => [
+    H('input', { class: 'name', type: 'text' }),
+    H('button', { class: 'cancel', type: 'button' }, '取消'),
+    H('button', { class: 'create', type: 'button' }, '建立'),
+    H('button', { class: 'off', type: 'button', disabled: true }, '停用'),
+    H('button', { class: 'gone', type: 'button', hidden: true }, '隱藏'),
+  ]))
+  try {
+    const trigger = partner.find('.trigger')
+    trigger.focus()
+    await partner.trigger(trigger, 'click')
+    const box = inBody(partner, '.dlg')
+    const x = box.querySelector('.dlg-x')
+    const name = box.querySelector('.name')
+    const create = box.querySelector('.create')
+    create.focus()
+    await press(partner, create)
+    assert.ok(focused(partner) === x, '最後一顆按 Tab 回到第一顆，不跑到背後的最小化')
+    await press(partner, x, true)
+    assert.ok(focused(partner) === create, 'Shift+Tab 從第一顆回到最後一顆；反灰與藏起來的鈕不算')
+    box.focus()
+    await press(partner, box)
+    assert.ok(focused(partner) === x, '焦點停在框本身時 Tab 進到第一顆')
+    name.focus()
+    await press(partner, name)
+    assert.ok(focused(partner) === name, '框中間不攔，照瀏覽器走')
+    await escape(partner)
+    assert.ok(focused(partner) === trigger, 'Esc 關掉後焦點回原本的按鈕')
+  } finally { partner.unmount() }
+
+  const group = mountComponent(tabHost('建立群組', () => [
+    H('input', { class: 'r1', type: 'radio', name: 'kind', value: 'a' }),
+    H('input', { class: 'r2', type: 'radio', name: 'kind', value: 'b', checked: true }),
+    H('input', { class: 'r3', type: 'radio', name: 'kind', value: 'c' }),
+  ]))
+  try {
+    const trigger = group.find('.trigger')
+    await group.trigger(trigger, 'click')
+    const box = inBody(group, '.dlg')
+    const x = box.querySelector('.dlg-x')
+    const r2 = box.querySelector('.r2')
+    const r3 = box.querySelector('.r3')
+    x.focus()
+    await press(group, x, true)
+    assert.ok(focused(group) === r2, '單選鈕一組只停一站：Shift+Tab 停在被選中的那顆')
+    r3.focus()
+    await press(group, r3)
+    assert.ok(focused(group) === x, 'Tab 從這一組往後走，回到第一顆')
+  } finally { group.unmount() }
+
+  const stacked = mountComponent({
+    setup() {
+      const { ref, h } = globalThis.Vue
+      const upper = ref(false)
+      return () => [
+        h('button', { class: 'up', type: 'button', onClick: () => { upper.value = true } }, '開上層'),
+        h(AsnDialog, { title: '下層' }, { default: () => [h('button', { class: 'low', type: 'button' }, '下層鈕')] }),
+        upper.value ? h(AsnDialog, { title: '上層', class: 'upper' }, { default: () => [h('button', { class: 'ua', type: 'button' }, '上一'), h('button', { class: 'ub', type: 'button' }, '上二')] }) : null,
+      ]
+    },
+  })
+  try {
+    await stacked.trigger(stacked.find('.up'), 'click')
+    const upperBox = stacked.document.body.querySelector('.dlg.upper')
+    const ux = upperBox.querySelector('.dlg-x')
+    const ub = upperBox.querySelector('.ub')
+    ub.focus()
+    await press(stacked, ub)
+    assert.ok(focused(stacked) === ux, '疊著時只管最上面那個：Tab 轉回上層第一顆，不跑到下層')
+    await press(stacked, ux, true)
+    assert.ok(focused(stacked) === ub, '疊著時 Shift+Tab 轉回上層最後一顆')
+  } finally { stacked.unmount() }
+
+  const drawer = mountComponent(tabHost('手機抽屜', () => [
+    H('button', { class: 'a', type: 'button' }, '第一'),
+    H('button', { class: 'b', type: 'button' }, '第二'),
+  ], 'stack'))
+  try {
+    await drawer.trigger(drawer.find('.trigger'), 'click')
+    const panel = inBody(drawer, '.m-ops-panel')
+    const a = panel.querySelector('.a')
+    const b = panel.querySelector('.b')
+    b.focus()
+    await press(drawer, b)
+    assert.ok(focused(drawer) === a, '手機抽屜同樣在框內轉')
+    a.focus()
+    await press(drawer, a, true)
+    assert.ok(focused(drawer) === b, '手機抽屜 Shift+Tab 也在框內轉')
+  } finally { drawer.unmount() }
+})
