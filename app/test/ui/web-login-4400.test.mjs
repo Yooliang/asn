@@ -240,3 +240,50 @@ test('#7380 登入頁按登入、瀏覽器存不了網站資料：畫面是中�
     } finally { console.warn = warn; m.unmount() }
   }
 })
+
+for (const [what, blocked] of [['分頁暫存和本機都不讓存', ['sess', 'local']], ['只有分頁暫存不讓存', ['sess']], ['只有本機不讓存', ['local']]]) {
+  test(`#7599 瀏覽器${what}：打開就說原因，按登入不會跳出去，也不會顯示英文`, async () => {
+    const r = rig()
+    for (const k of blocked) for (const m of ['getItem', 'setItem', 'removeItem']) r[k][m] = () => { throw new DOMException('The operation is insecure.', 'SecurityError') }
+    await r.login.boot()
+    assert.equal(r.login.status().failure, LOGIN_CANNOT_STORE)
+    await assert.rejects(() => r.login.login('google'), { message: LOGIN_CANNOT_STORE })
+    assert.deepEqual(r.state.assigned, [])
+    r.state.search = '?state=x&code=abc'
+    const back = createWebLogin({ session: r.session, store: r.store, base: BASE, anon: 'anon', fetchFn: tokenOk(), page: r.page, backend: r.backend, locks: mutex(), now: r.k.now, timers: noTimers, log: () => {} })
+    await back.boot()
+    assert.equal(back.status().failure, LOGIN_CANNOT_STORE, '從 Google 回來也說同一個原因')
+    assert.equal(r.session.signedIn(), false)
+  })
+}
+
+test('#7599 瀏覽器整個不給網站資料：打開登入頁就看得到說明，只有一則', async () => {
+  const r = rig()
+  for (const m of ['getItem', 'setItem', 'removeItem']) r.local[m] = () => { throw new DOMException('The operation is insecure.', 'SecurityError') }
+  const login = createWebLogin({ session: r.session, store: r.store, base: BASE, anon: 'anon', fetchFn: tokenOk(), page: { ...r.page, session: null }, locks: mutex(), now: r.k.now, timers: noTimers, log: () => {} })
+  await login.boot()
+  const m = mountComponent(AsnWebLoginGate, { failure: login.status().failure, start: key => login.login(key) })
+  try { assert.deepEqual(m.findAll('[role="alert"]').map(e => e.textContent.trim()), [LOGIN_CANNOT_STORE]) } finally { m.unmount() }
+})
+
+test('#7599 去 Google 登入的時候本機變成存不了：回來不當成登入成功，說明原因', async () => {
+  const r = rig()
+  await r.login.login('google')
+  const state = new URL(r.state.assigned[0]).searchParams.get('redirect_to').split('state=')[1]
+  r.state.search = `?state=${state}&code=abc`
+  r.local.setItem = () => { throw new DOMException('The quota has been exceeded.', 'QuotaExceededError') }
+  const back = createWebLogin({ session: r.session, store: r.store, base: BASE, anon: 'anon', fetchFn: tokenOk(), page: r.page, backend: r.backend, locks: mutex(), now: r.k.now, timers: noTimers, log: () => {} })
+  await back.boot()
+  assert.deepEqual([r.session.signedIn(), back.status().failure], [false, LOGIN_CANNOT_STORE])
+})
+
+test('#7599 讓存資料的瀏覽器：檢查完不留東西，也不動原本的登入和說明', async () => {
+  const r = rig()
+  await r.login.boot()
+  assert.deepEqual(r.login.status(), { signed_in: false, email: '', reason: '', failure: '' })
+  assert.equal(r.local.has('asnBrowserCredential'), false)
+  assert.equal(r.sess.has('asnWebLoginNotice'), false)
+  r.store.save({ access: 'AT', refresh: 'RT', expiresAt: 9e9 })
+  assert.equal(r.store.works(), true)
+  assert.equal(r.store.load().access, 'AT')
+})
