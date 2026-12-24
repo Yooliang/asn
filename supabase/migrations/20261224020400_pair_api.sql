@@ -213,29 +213,40 @@ as $function$
     from relay.room_members o where o.room_id = p_room and o.identity <> p_from
 $function$;
 
+create or replace function relay.dm_nodes(p_identity text) returns text[]
+ language plpgsql stable security definer set search_path to ''
+as $function$
+declare
+  v_ids text[];
+begin
+  if p_identity like 'u:%' then
+    select array_agg(n.id) into v_ids from relay.nodes n where n.owner_user = substr(p_identity, 3)::uuid and n.status = 'active';
+  elsif p_identity like 'p:%' then
+    select array_agg(p.node) into v_ids from relay.partners p where p.partner_id = substr(p_identity, 3);
+  else
+    v_ids := array[split_part(substr(p_identity, 3), '/', 1)];
+  end if;
+  return coalesce((select array_agg(i.v order by i.v) from unnest(v_ids) i(v) where relay.dm_identity_has_node(p_identity, i.v)), array[]::text[]);
+end;
+$function$;
+
 create or replace function relay.pair_wake_bells(p_identity text) returns text[]
  language sql stable security definer set search_path to ''
 as $function$
   select coalesce(array_agg(distinct n.bell_topic), array[]::text[])
-    from relay.nodes n
-   where relay.dm_identity_has_node(p_identity, n.id)
-     and (p_identity not like 'u:%'
-       or (coalesce(n.kind, '') <> 'cloud' and n.created_via is distinct from 'cloud-invite'
-           and exists (select 1 from relay.asn_presence a where a.node = n.id and a.kind is null
-                         and a.updated_at > now() - case when n.platform in ('android', 'ios') then interval '30 days' else relay.online_window() end)))
-     and n.id in (
-       select x.id from relay.nodes x where p_identity like 'u:%' and x.owner_user::text = substr(p_identity, 3)
-       union all select p.node from relay.partners p where p_identity like 'p:%' and p.partner_id = substr(p_identity, 3)
-       union all select split_part(substr(p_identity, 3), '/', 1) where p_identity like 'n:%')
+    from unnest(relay.dm_nodes(p_identity)) i(v) join relay.nodes n on n.id = i.v
+   where p_identity not like 'u:%'
+      or (coalesce(n.kind, '') <> 'cloud' and n.created_via is distinct from 'cloud-invite'
+          and exists (select 1 from relay.asn_presence a where a.node = n.id and a.kind is null
+                        and a.updated_at > now() - case when n.platform in ('android', 'ios') then interval '30 days' else relay.online_window() end))
 $function$;
 
 create or replace function relay.pair_sync_bells(p_identity text, p_except text) returns text[]
  language sql stable security definer set search_path to ''
 as $function$
   select coalesce(array_agg(distinct n.bell_topic), array[]::text[])
-    from relay.nodes n
-   where p_identity like 'u:%' and n.owner_user::text = substr(p_identity, 3) and n.id is distinct from p_except
-     and relay.dm_identity_has_node(p_identity, n.id) and relay.node_cap_fresh(n.id, 'dm_sync')
+    from unnest(relay.dm_nodes(p_identity)) i(v) join relay.nodes n on n.id = i.v
+   where p_identity like 'u:%' and n.id is distinct from p_except and relay.node_cap_fresh(n.id, 'dm_sync')
 $function$;
 
 create or replace function relay.pair_mark_read(p_room text, p_identity text, p_seq bigint) returns boolean
@@ -661,7 +672,7 @@ begin
   for f in select p.oid::regprocedure::text as sig, p.prorettype = 'trigger'::regtype as is_trigger
              from pg_proc p join pg_namespace n on n.oid = p.pronamespace
             where (n.nspname, p.proname) in (
-              ('relay', 'dm_rooms_on_node'), ('relay', 'dm_state'), ('relay', 'dm_actor'), ('relay', 'pair_actor'), ('relay', 'dm_identity_has_node'),
+              ('relay', 'dm_rooms_on_node'), ('relay', 'dm_state'), ('relay', 'dm_actor'), ('relay', 'pair_actor'), ('relay', 'dm_identity_has_node'), ('relay', 'dm_nodes'),
               ('relay', 'dm_name'), ('relay', 'dm_who'), ('relay', 'pair_room'), ('relay', 'pair_member_key'), ('relay', 'pair_cursor_put'), ('relay', 'pair_cursor'),
               ('relay', 'pair_cursor_view'), ('relay', 'pair_status'), ('relay', 'pair_wake_bells'), ('relay', 'pair_sync_bells'), ('relay', 'pair_mark_read'),
               ('relay', 'pair_read_bells'), ('relay', 'pair_list'), ('relay', 'pair_list_part'), ('relay', 'pair_sent_status'), ('relay', 'pair_attach_ok'),

@@ -22,6 +22,7 @@ drop function if exists public.asn_relay_pair_open(text, text, uuid, boolean, te
 drop function if exists relay.pair_mark_read(text, text, bigint);
 drop function if exists relay.pair_sync_bells(text, text);
 drop function if exists relay.pair_wake_bells(text);
+drop function if exists relay.dm_nodes(text);
 drop function if exists relay.pair_status(text, bigint, text);
 drop function if exists relay.pair_cursor_view(relay.room_cursors);
 drop function if exists relay.pair_cursor(text, text, text);

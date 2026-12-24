@@ -371,7 +371,7 @@ test('#3069 靜態：索引不擋寫入、一支只做一件；沒有刪資料�
   assert.deepEqual(destructiveParts(readMigration(API)), [])
   for (const sql of [readMigration(API), downOf(API)]) assert.match(sql, /^begin;\n\nset local lock_timeout = '5s';$/m)
   const { db } = await open()
-  const left = () => all(db, `select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('relay', 'public') and (p.proname ~ '^(asn_relay_)?pair_' or p.proname in ('dm_actor', 'dm_state', 'dm_name', 'dm_who', 'dm_rooms_on_node', 'dm_identity_has_node', 'asn_relay_room_ack', 'asn_relay_room_delivered'))`)
+  const left = () => all(db, `select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('relay', 'public') and (p.proname ~ '^(asn_relay_)?pair_' or p.proname in ('dm_actor', 'dm_state', 'dm_name', 'dm_who', 'dm_rooms_on_node', 'dm_nodes', 'dm_identity_has_node', 'asn_relay_room_ack', 'asn_relay_room_delivered'))`)
   assert.ok((await left()).length > 20)
   await db.exec(downOf('20261224020500_pair_hooks.sql'))
   await db.exec(downOf(API))
@@ -395,6 +395,12 @@ for (const [why, from, to, check] of [
     async s => { const room = await talk(s, 1); await s.rpc('asn_relay_dm_rooms_set', { p_user: U1, p_on: false }); return !!(await s.read(ai1, room)).messages }],
   ['跳號不可以連前面一起算', 'and not (m.seq <@ v_done)\n     and m.from_identity', 'and m.seq > upper(v_done) - 1\n     and m.from_identity',
     async s => { const room = await talk(s, 5); return (await s.ack(ai1, room, [5])).acked_seq === 5 }],
+  ['附件只給兩端的設備', ' and relay.dm_identity_has_node(m.identity, p_node))\n$function$;', ')\n$function$;',
+    async s => { const { room } = await s.openWith(ai1, { p_peer_partner: P2 }); return one(s.db, 'select relay.pair_attach_ok($1, $2)', [PC, room]) }],
+  ['同步鈴只敲有回報支援的', "n.id is distinct from p_except and relay.node_cap_fresh(n.id, 'dm_sync')", 'n.id is distinct from p_except',
+    async s => (await s.post(me, await talk(s, 0), 'x')).sync_topics.length > 0],
+  ['撤銷時夥伴的書籤要留著', "node = new.id and identity not like 'p:%'", 'node = new.id',
+    async s => { const room = await talk(s, 1); await s.ack(ai1, room, [1]); await s.rpc('asn_relay_leave', { p_node: W1 }); return await one(s.db, 'select count(*)::int from relay.room_cursors') === 0 }],
   ['別的帳號的夥伴開不起來', ' and p.tenant_id = v_tenant and n.tenant_id = v_tenant', '',
     async s => !!(await s.openWith(me, { p_peer_partner: P9 })).room],
 ]) {
