@@ -141,6 +141,7 @@ export function createWebLink({
       }
     },
     stop,
+    wake() { if (link && link.state() !== 'connected' && shown !== 'replaced') { closeLink(); openLink() } },
     retry() { if (link && link.state() !== 'connected') { closeLink(); pressedAt = now(); openLink() } },
     uplink: () => (uplinkOn && now() >= quietUntil && link?.state() === 'connected' ? { request: ask } : null),
     state: () => link?.state() ?? (seat ? 'waiting' : 'off'),

@@ -42,6 +42,7 @@ export function createWebServices({ backend, session, base, anon, version, scree
     if (signedIn) { presence.start(); bell.start() } else { presence.stop(); bell.stop(); link.stop(); hide() }
   }
   screen.onVisibility(() => { if (screen.visible() && session.signedIn()) bell.reconnect() })
+  win.addEventListener('online', () => { if (session.signedIn()) link.wake() })
   session.onChange(sync)
   sync(session.signedIn())
   return { bell, link, presence, sync }

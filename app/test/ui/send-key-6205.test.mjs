@@ -92,3 +92,26 @@ test('#6205 傳附件帶著鍵：群組與一對一都把同一個鍵交給後�
     assert.deepEqual([last, body.client_id, body.attachment_ids], [action, KEY, [KEY]])
   }
 })
+
+test('#6205 附件寄出後沒等到回應、按重送：沿用上次傳好的檔，不再上傳一份；後台明確不收才重傳', async () => {
+  const KEYS = { room_post: '1f8fad5b-d9cb-469f-a165-70867728950e', send: '2f8fad5b-d9cb-469f-a165-70867728950e' }
+  const refused = Object.assign(new Error('bad_attachment'), { status: 400 })
+  for (const [action, to] of [['room_post', { room: 'g1' }], ['send', { to_node: 'n1' }]]) {
+    const item = { kind: 'image', name: 'a.webp', data: bytesBase64(WEBP), client_id: KEYS[action], ...to }
+    const fails = [new Error('連線失敗'), Object.assign(new Error('x'), { status: 503 }), refused]
+    const used = []
+    let ups = 0
+    const backend = { call: async (a, { body }) => {
+      if (a === 'attach_init') { ups += 1; return { id: KEY.replace(/^0/, String(ups)), upload_url: `${BASE}/up` } }
+      if (a !== action) return {}
+      used.push(body.attachment_ids[0])
+      const e = fails.shift()
+      if (e) throw e
+      return { seq: 1, id: KEY }
+    } }
+    const go = () => sendAttachment({ backend, base: BASE, fetchFn: async () => ({ ok: true }) }, item, { sendBody })
+    for (const n of [1, 1, 1]) { await assert.rejects(go()); assert.equal(ups, n) }
+    assert.equal((await go()).attachment_id, used[3])
+    assert.deepEqual([ups, new Set(used.slice(0, 3)).size, used[3] === used[0]], [2, 1, false])
+  }
+})

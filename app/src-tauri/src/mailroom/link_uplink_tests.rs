@@ -1,5 +1,5 @@
 use super::*;
-use crate::link_uplink::can_resend;
+use crate::link_uplink::{can_resend, Answer, Desk, Door};
 
 fn both() -> Option<Value> {
     Some(json!({"version": 1, "link_enabled": true, "link_uplink": true}))
@@ -301,4 +301,22 @@ fn _6205_能不能重送_吃後台那一份清單() {
     }
     assert!(of("room_read", json!({"since": 0})));
     assert!(!of("launch", json!({"client_id": "x"})) && !of("沒登記的", json!({})));
+}
+
+#[tokio::test]
+async fn _6205_逾時那一刻就先關門_下一個請求直接改走原本的路_不等連線() {
+    let door = std::sync::Arc::new(Door::default());
+    let mut desk = Desk::new(Some(door.clone()));
+    desk.open();
+    let first = tokio::spawn({
+        let door = door.clone();
+        async move { door.ask("inbox", None, None, Duration::from_secs(10)).await }
+    });
+    let call = desk.next().await;
+    let event = desk.take(call).unwrap();
+    desk.settle(&[json!({"t": "fail", "id": event["id"], "reason": "timeout"})], &Value::Null);
+    assert!(matches!(first.await.unwrap(), Answer::Https));
+    assert!(!door.is_open(), "回報逾時的時候門還開著");
+    let next = tokio::time::timeout(Duration::from_millis(500), door.ask("inbox", None, None, Duration::from_secs(10))).await;
+    assert!(matches!(next, Ok(Answer::Https)), "下一個請求還在等連線");
 }
