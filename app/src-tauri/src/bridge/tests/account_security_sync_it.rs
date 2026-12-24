@@ -12,7 +12,7 @@ async fn 每分鐘同步_存下帳號值並更新權限框開關_後台沒帶或
     h.core.cfg.data_dir = Some(data.path().to_path_buf());
     let applied = Arc::new(Mutex::new(Vec::<std::path::PathBuf>::new()));
     let seen = applied.clone();
-    h.core.set_security_applied(Arc::new(move |d| seen.lock().unwrap().push(d.to_path_buf())));
+    h.core.security_applied = Arc::new(move |d| seen.lock().unwrap().push(d.to_path_buf()));
     let far = u64::MAX / 4;
     h.fr.st.lock().unwrap().account_flags = Some(flags(false));
     h.core.account_security_tick(far).await;

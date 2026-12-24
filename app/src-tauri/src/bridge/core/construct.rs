@@ -188,10 +188,6 @@ impl Core {
         self.created = f;
     }
 
-    pub fn set_security_applied(&mut self, f: Arc<dyn Fn(&std::path::Path) + Send + Sync>) {
-        self.security_applied = f;
-    }
-
     /// 換掉「這個 pid 是不是 claude 程序」的判斷（測試用；正式用 live_process::real_is_claude）
     #[cfg(test)]
     pub fn set_claude_check(&mut self, f: Arc<dyn Fn(u32) -> bool + Send + Sync>) {
