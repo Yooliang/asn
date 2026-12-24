@@ -25,6 +25,17 @@ function world(secrets = { [LINK_SECRET_ENV]: SECRET }) {
   }
 }
 
+function slowly(w) {
+  for (const name of ['get', 'put', 'delete']) {
+    const op = w.state.storage[name]
+    w.state.storage[name] = async (...args) => {
+      await new Promise((done) => setTimeout(done, 20))
+      return op(...args)
+    }
+  }
+  return w
+}
+
 const issue = async (secret = SECRET) => {
   const deps = { env: (k) => ({ [LINK_SECRET_ENV]: secret })[k], now: Date.now, limiter: { take: () => true } }
   return (await (await handleLinkToken(deps, { id: NODE, tenant_id: TENANT }, false)).json()).token
@@ -87,7 +98,7 @@ test('#6939 連線用過的不能再拿來續期，續期用過的不能再拿�
 })
 
 test('#6939 同一張憑證同時來兩次，不管是連線還是續期，只有一個成功', async () => {
-  const w = world()
+  const w = slowly(world())
   const token = await issue()
   await onPlatform(async (pairs) => {
     const all = await Promise.all(Array.from({ length: 5 }, () => w.offer(token)))
@@ -96,7 +107,7 @@ test('#6939 同一張憑證同時來兩次，不管是連線還是續期，只�
     assert.deepEqual(pairs[0].server.closes, [])
   })
 
-  const mixed = world()
+  const mixed = slowly(world())
   const { server } = await mixed.connect(sign({ asn_node: NODE }))
   const both = sign({ exp: now() + 100 })
   await onPlatform(async () => {
@@ -107,10 +118,10 @@ test('#6939 同一張憑證同時來兩次，不管是連線還是續期，只�
 })
 
 test('#6939 不同的憑證同時來、又碰上鬧鐘在清，每一張都記得住，之後都不能再用', async () => {
-  const w = world()
+  const w = slowly(world())
   const tokens = [NODE, OTHER, 'n3', 'n4'].map((node) => sign({ asn_node: node }))
   await onPlatform(async () => {
-    const [a, b, , c, d] = await Promise.all([w.offer(tokens[0]), w.offer(tokens[1]), w.object().alarm(), w.offer(tokens[2]), w.offer(tokens[3])])
+    const [a, b, , c, d] = await Promise.all([w.offer(tokens[0]), w.offer(tokens[1]), new Promise((done) => setTimeout(done, 10)).then(() => w.object().alarm()), w.offer(tokens[2]), w.offer(tokens[3])])
     assert.deepEqual([a, b, c, d].map((r) => r.status), [101, 101, 101, 101])
   })
   assert.deepEqual([...usedOf(w.state).keys()].sort(), tokens.map((t) => claimsOf(t).jti).sort())
