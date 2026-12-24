@@ -53,3 +53,13 @@ Deno.test("#7575 全形的＠一樣點得到；中文字、表情後面的 @ 對
   assertEquals(unmatchedMentions("😀＠阿保 看", MEMBERS), ["阿保"]);
   assertEquals(unmatchedMentions("寄到 wang.a@b.com 或 https://x.tw/@abc", MEMBERS), []);
 });
+
+Deno.test("#7575 信箱和網址裡的 @名字不算點名；旁邊真的點到的照算", () => {
+  const m: RoomMember[] = [{ key: "H~Claude", name: "Claude", kind: "window", member_kind: "ai" }, ...MEMBERS];
+  assertEquals(parseMentions("寄到 support@claude.ai 就好", m), []);
+  assertEquals(parseMentions("看 https://medium.com/@claude/post 和 www.tiktok.com/@claude", m), []);
+  assertEquals(parseMentions("https://a.com/x，@Claude 看一下", m), ["H~Claude"]);
+  assertEquals(parseMentions("support@claude.ai 那封 @claude 回一下", m), ["H~Claude"]);
+  assertEquals(parseMentions("OK@阿寶 麻煩了", m), ["H~阿寶"], "英文字後面直接點名照舊");
+  assertEquals(parseMentions("找 @Claude.謝謝", m), ["H~Claude"]);
+});
