@@ -166,17 +166,15 @@ test('實跑：典型情境——擁有者與工作機 AI「財務」→ 邀財�
   const req = await rpc(db, 'asn_relay_group_confirm_request', { p_node: W1, p_agent: '財務', p_room: room, p_kind: 'data_change', p_summary: '把第三季應收帳款沖銷 12 筆' })
   assert.equal(req.status, 'pending')
   const hostRead = await readAs(db, { node: P1, room, signed: U1 })
-  const reqMsg = hostRead.messages.find(m => m.body.includes('待主持人確認'))
+  const reqMsg = hostRead.messages.find(m => m.body.includes('待主人確認'))
   assert.ok(reqMsg.body.includes('沖銷 12 筆') && reqMsg.body.includes('財務（擁有者）'))
   assert.deepEqual(reqMsg.mentions, ['~u:' + U1], '點名主持人')
-  // 確認前不能放行
   assert.equal((await rpc(db, 'asn_relay_group_confirm_status', { p_node: W1, p_agent: '財務', p_id: req.id })).status, 'pending')
   // 財務人員不是主持人
   assert.equal((await rpc(db, 'asn_relay_group_confirm_decide', { p_user: U2, p_node: Q2, p_room: room, p_id: req.id, p_approve: true })).error, 'forbidden')
-  // 擁有者本人確認
   const dec = await rpc(db, 'asn_relay_group_confirm_decide', { p_user: U1, p_node: P1, p_room: room, p_id: req.id, p_approve: true })
   assert.equal(dec.status, 'approved')
-  const okMsg = (await readAs(db, { node: W1, agent: '財務', room })).messages.find(m => m.body.includes('主持人已確認'))
+  const okMsg = (await readAs(db, { node: W1, agent: '財務', room })).messages.find(m => m.body.includes('主人已確認'))
   assert.equal(okMsg.trust, 'owner', '主持人是財務 AI 的主人，確認訊息對它是 owner')
   assert.equal(okMsg.relation, 'mine')
   assert.deepEqual(await rpc(db, 'asn_relay_group_confirm_status', { p_node: W1, p_agent: '財務', p_id: req.id }), { status: 'approved', consumed: true })
@@ -405,17 +403,14 @@ test('實跑：確認流程——拒絕、重複、過期、非成員、壞類�
   assert.equal((await ask('spend', '財務', W1, '  ')).error, 'bad_request')
   assert.equal((await rpc(db, 'asn_relay_group_confirm_request', { p_node: R3, p_agent: '路人AI', p_room: room, p_kind: 'spend', p_summary: 'x' })).error, 'not_member')
   assert.equal((await rpc(db, 'asn_relay_group_confirm_request', { p_node: W1, p_agent: null, p_room: room, p_kind: 'spend', p_summary: 'x' })).error, 'forbidden', '一定是 AI 視窗')
-  // 別租戶的 AI（助理）也能請求，仍是請「主持人」確認
   const r1 = await ask('external_send', '助理', Q2, '寄出對帳信給客戶')
-  assert.equal((await q(db, `select host_user from relay.room_confirms where id = $1`, [r1.id]))[0].host_user, U1)
-  // 拒絕
-  const d = await rpc(db, 'asn_relay_group_confirm_decide', { p_user: U1, p_node: P1, p_room: room, p_id: r1.id, p_approve: false })
+  assert.equal((await q(db, `select host_user from relay.room_confirms where id = $1`, [r1.id]))[0].host_user, U2, '別租戶的 AI 請它自己的主人確認')
+  assert.equal((await rpc(db, 'asn_relay_group_confirm_decide', { p_user: U1, p_node: P1, p_room: room, p_id: r1.id, p_approve: false })).error, 'forbidden', '主持人不能替別人的 AI 按')
+  const d = await rpc(db, 'asn_relay_group_confirm_decide', { p_user: U2, p_node: Q2, p_room: room, p_id: r1.id, p_approve: false })
   assert.equal(d.status, 'denied')
   assert.equal((await rpc(db, 'asn_relay_group_confirm_status', { p_node: Q2, p_agent: '助理', p_id: r1.id })).status, 'denied')
-  assert.equal((await rpc(db, 'asn_relay_group_confirm_decide', { p_user: U1, p_node: P1, p_room: room, p_id: r1.id, p_approve: true })).error, 'already_decided')
-  // 別的 AI 查不到別人的請求
+  assert.equal((await rpc(db, 'asn_relay_group_confirm_decide', { p_user: U2, p_node: Q2, p_room: room, p_id: r1.id, p_approve: true })).error, 'already_decided')
   assert.equal((await rpc(db, 'asn_relay_group_confirm_status', { p_node: W1, p_agent: '財務', p_id: r1.id })).error, 'not_found')
-  // 過期
   const r2 = await ask()
   await db.exec(`update relay.room_confirms set expires_at = now() - interval '1 second' where id = '${r2.id}'`)
   assert.equal((await rpc(db, 'asn_relay_group_confirm_decide', { p_user: U1, p_node: P1, p_room: room, p_id: r2.id, p_approve: true })).error, 'expired')
