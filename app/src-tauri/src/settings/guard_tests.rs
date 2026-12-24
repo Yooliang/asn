@@ -52,9 +52,9 @@ const PENDING_JSON: &[(&str, usize)] = &[
     ("statusline_restore.rs", 2),         // 讀寫使用者的 ~/.claude/settings.json 還原狀態列（外部程式的設定，帶備份）
     ("vendors/claude/compact_window/write.rs", 1), // 讀寫使用者的 ~/.claude/settings.json 補 autoCompactWindow（外部程式的設定，格式由 Claude 決定；只在沒明確寫時才補、先備份、寫入走 atomic::write；#2835）
     // ---- 丙組：狀態、佇列、游標、產生檔（程式自己產生，不是使用者選的設定）----
-    ("bridge/engines/acp_worker/store.rs", 1), // SESSIONS_FILE acp-sessions.json：內建通道的對話帳本（狀態；寫入走 atomic::write(STATE)，讀取要分壞檔／暫時讀不到／較新版本）。計到的是讀檔前一行 log 訊息用到常數
-    ("bridge/engines/pi_control.rs", 1),  // pi-control 請求／結果佇列（給 pi 擴充讀；R 丙）
-    ("bridge/forward_selftest.rs", 3),    // 自我測試產生的 sender-settings.json、recv-settings.json 兩個檔（給 claude --settings 讀的產生檔，R54；同一行兩處，以前只算一次）；第 3 處是 SELFTEST_FILE 常數的讀寫（#2232 B 常數追蹤新增，自我測試結果＝狀態）
+    ("bridge/engines/acp_worker/store.rs", 1),
+    ("bridge/engines/pi_control.rs", 1),
+    ("bridge/forward_selftest.rs", 3),
     ("bridge/rooms.rs", 2),
     ("bridge/usage_totals.rs", 1),
     ("bridge/core/outbox.rs", 1),
@@ -67,9 +67,9 @@ const PENDING_JSON: &[(&str, usize)] = &[
     ("vendors/claude/claude_extra.rs", 1),
     ("paths/datadir.rs", 1),
     ("device/device_id.rs", 1),
-    ("vendors/grok/grok_accounts.rs", 2),              // 讀寫 Grok 的 auth.json 與帳號庫副本（外部程式的憑證檔，憑證類）
-    ("paths/home.rs", 1),                       // MARKER：舊資料夾搬遷完成的標記檔（一次性標記）
-    ("accounts/lastlogin.rs", 1),                  // last-login.json：上次登入的記憶（狀態；寫入已走 atomic::write(STATE)，讀取是直接讀）
+    ("vendors/grok/grok_accounts.rs", 2),
+    ("paths/home.rs", 1),
+    ("accounts/lastlogin.rs", 1),
     ("launch/auto_resume.rs", 1),         // STATUS_FILE auto-resume.json：自動接回的狀態（狀態）
     ("launch/auto_resume/pending.rs", 2),
     ("launch/mux_round.rs", 1),           // RESUME_NOTICE_FILE mux-resume-notice.json：接回通知（狀態）

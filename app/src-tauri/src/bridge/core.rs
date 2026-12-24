@@ -445,7 +445,6 @@ pub struct Core {
     reply_fail: HashSet<MailId>,
     /// 後台明確拒絕引擎工作者的回信、已通知過原寄件人的原信編號（同一封原信只通知一次，#1135；只在記憶體，原信已 ack 不會再來）
     reject_notified: HashSet<MailId>,
-    /// 群組訊息 → 觸發它的人與群組名（群組回信貼不進去時告訴對方；只在記憶體，重開後查不到就只記 log，#1135）
     room_trig: HashMap<MailId, RoomTrig>,
     up_retry: upstream_retry::Book,
     outbox: outbox::Outbox,
@@ -453,7 +452,6 @@ pub struct Core {
     outbox_bad_pending: Option<u64>,
     outbox_bad_retry_at: u64,
     unrouted: HashSet<String>,
-    /// 交給本人、等寬限期過了仍沒被收下才說明的信：(到期時間, 來源)
     owner_receipts: Vec<(u64, Origin)>,
     /// 寄件人 → 上次說明「交給本人」的時間（節流用）
     owner_receipt_at: HashMap<SenderKey, u64>,
