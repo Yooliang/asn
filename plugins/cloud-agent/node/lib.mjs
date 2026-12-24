@@ -170,6 +170,105 @@ export const recordOf = m => ({
   ...(cleanAttachments(m.attachments).length ? { attachments: cleanAttachments(m.attachments) } : {}),
 })
 
+const RELAY_HOST = 'relay.myasn.app'
+export const officialHosts = baseHost => (baseHost === RELAY_HOST ? [RELAY_HOST] : baseHost === LEGACY_RELAY_HOST ? [RELAY_HOST, LEGACY_RELAY_HOST] : [baseHost])
+export function onRelayHost(url, baseUrl = cfg.baseUrl) {
+  try {
+    const u = new URL(url), base = new URL(baseUrl)
+    return u.protocol === base.protocol && officialHosts(base.host).includes(u.host)
+  } catch { return false }
+}
+
+const OOXML = 'application/vnd.openxmlformats-officedocument.'
+export const ATTACH_TYPES = { webp: 'image/webp', pdf: 'application/pdf', txt: 'text/plain', md: 'text/markdown', json: 'application/json', csv: 'text/csv', zip: 'application/zip',
+  docx: `${OOXML}wordprocessingml.document`, xlsx: `${OOXML}spreadsheetml.sheet`, pptx: `${OOXML}presentationml.presentation` }
+export const attachLimit = mime => (mime === 'image/webp' ? 5 : 25) * 1024 * 1024
+export const attachContentOk = (mime, b) => mime === 'image/webp' ? b.length >= 12 && b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP'
+  : mime === 'application/pdf' ? b.toString('latin1', 0, 5) === '%PDF-'
+  : mime === 'application/zip' || mime.startsWith(OOXML) ? b[0] === 0x50 && b[1] === 0x4b
+  : !b.subarray(0, 8192).includes(0)
+
+function webpHasShootingInfo(b) {
+  for (let i = 12; i + 8 <= b.length;) {
+    if (['EXIF', 'XMP '].includes(b.toString('latin1', i, i + 4).toUpperCase())) return true
+    const size = b.readUInt32LE(i + 4)
+    i += 8 + size + (size % 2)
+  }
+  return false
+}
+
+export const EXIT_ATTACH_MISSING = 5
+export const MAX_ATTACH = 4
+const NOT_CONVERTED = ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'heic', 'heif', 'tif', 'tiff', 'svg', 'avif']
+
+function prepareFile(file) {
+  const shown = path.basename(file), dot = shown.lastIndexOf('.')
+  const ext = dot > 0 ? shown.slice(dot + 1).toLowerCase() : ''
+  const mime = Object.hasOwn(ATTACH_TYPES, ext) ? ATTACH_TYPES[ext] : null
+  if (!mime) throw new Fail(1, NOT_CONVERTED.includes(ext) ? `${shown}：這支程式不轉檔，照片只收 webp；請先轉成 webp 再寄` : `${shown}：這種檔案不能寄（可寄：webp 照片，或 pdf、txt、md、json、csv、zip、docx、xlsx、pptx）`)
+  let stat
+  try { stat = fs.statSync(file) } catch (e) { throw new Fail(1, `找不到檔案：${file}（${e.code}）`) }
+  if (!stat.isFile()) throw new Fail(1, `不是檔案：${file}`)
+  if (!stat.size) throw new Fail(1, `${shown}：檔案是空的`)
+  const limit = attachLimit(mime)
+  if (stat.size > limit) throw new Fail(1, `${shown}：${(stat.size / 1024 / 1024).toFixed(1)} MB，超過上限（至多 ${limit / 1024 / 1024} MB）`)
+  let bytes
+  try { bytes = fs.readFileSync(file) } catch (e) { throw new Fail(1, `${shown}：讀不到（${e.code}）`) }
+  if (bytes.length !== stat.size) throw new Fail(1, `${shown}：檔案還在寫入，等寫完再寄`)
+  if (!attachContentOk(mime, bytes)) throw new Fail(1, `${shown}：檔案內容跟副檔名 .${ext} 對不上`)
+  if (mime === 'image/webp' && webpHasShootingInfo(bytes)) throw new Fail(1, `${shown}：照片帶著拍攝資訊（可能含拍攝位置），請先去掉再寄（例如用 cwebp -metadata none 重新轉一次）`)
+  const stem = safeText(shown.slice(0, dot), 79 - ext.length).replace(/[\ud800-\udbff]$/, '') || 'file'
+  return { kind: mime === 'image/webp' ? 'image' : 'file', mime, name: `${stem}.${ext}`, bytes }
+}
+
+export function prepareFiles(files) {
+  if (files.length > MAX_ATTACH) throw new Fail(1, `一次最多 ${MAX_ATTACH} 個附件（給了 ${files.length} 個）`)
+  return files.map(prepareFile)
+}
+
+export const attachedBody = (items, body) => [...items.map(i => `${i.kind === 'image' ? '〔照片〕' : '〔檔案〕'}${i.name}`), ...(body ? [body] : [])].join('\n')
+
+const UPLOAD_ERRORS = {
+  quota_exceeded: '這個節點的附件空間滿了（保存 30 天後自動清掉），晚點再寄',
+  file_too_large: '檔案太大了（照片上限 5 MB、檔案上限 25 MB）',
+  unsupported_type: 'ASN 不收這種檔案',
+  rate_limited: '傳得太頻繁了，等一分鐘再試',
+  not_uploaded: '檔案還沒傳完，請再試一次',
+  has_metadata: '照片帶著拍攝資訊（可能含拍攝位置），請先去掉再寄',
+  storage_unavailable: 'ASN 暫時讀不到這個附件，請再試一次',
+}
+const uploadFail = (item, e) => new Fail(4, `${item.name}：${UPLOAD_ERRORS[e.code] ?? '上傳失敗'}（${e.message}）`)
+const COMMIT_RETRY_MS = [1000, 3000]
+
+async function commitUpload(id) {
+  for (const wait of [...COMMIT_RETRY_MS, null]) {
+    try { return await api('attach_commit', { method: 'POST', body: { id } }) } catch (e) {
+      if (e.code !== 'storage_unavailable' || wait === null) throw e
+      await new Promise(r => setTimeout(r, wait))
+    }
+  }
+}
+
+async function uploadOne(item) {
+  let init
+  try { init = await api('attach_init', { method: 'POST', body: { kind: item.kind, mime: item.mime, name: item.name, bytes: item.bytes.length } }) } catch (e) { throw uploadFail(item, e) }
+  if (!UUID_RE.test(init?.id ?? '')) throw new Fail(4, `${item.name}：ASN 沒有給附件編號`)
+  if (!onRelayHost(init.upload_url)) throw new Fail(4, `${item.name}：上傳網址不在 ASN 的主機上，拒絕上傳`)
+  let res
+  try { res = await fetch(init.upload_url, { method: 'PUT', headers: { 'content-type': item.mime }, body: item.bytes, redirect: 'error', signal: AbortSignal.timeout(120_000) }) } catch (e) {
+    throw new Fail(4, `${item.name}：上傳失敗（${e.name === 'TimeoutError' ? '超過 120 秒沒傳完' : e.cause?.code ?? '連線中斷'}）`)
+  }
+  if (!res.ok) throw new Fail(4, `${item.name}：上傳失敗（HTTP ${res.status}）`)
+  try { await commitUpload(init.id) } catch (e) { throw uploadFail(item, e) }
+  return init.id.toLowerCase()
+}
+
+export async function uploadFiles(items) {
+  const ids = []
+  for (const item of items) ids.push(await uploadOne(item))
+  return ids
+}
+
 export function externalBlock(m) {
   const reply = m.expects_reply === true ? '是' : m.expects_reply === false ? '否' : '未知'
   const flat = s => String(s ?? '').replace(/<<<|>>>/g, x => (x === '<<<' ? '＜＜＜' : '＞＞＞'))
