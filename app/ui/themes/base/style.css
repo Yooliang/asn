@@ -190,7 +190,7 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .msg.l-cont .m-main:has(>.who-float){flex:1 1 auto}
 .msg.l-cont .who-float{position:absolute;top:-8px;left:var(--sp-3);z-index:2;max-width:calc(100% - var(--sp-3));padding:0 var(--sp-2);border:1px solid;border-radius:9px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;visibility:hidden;pointer-events:none}
 .msg.l-cont .who-float .spk-av{display:none}
-.msg.l-cont.act-on .who-float{visibility:visible;pointer-events:auto}
+.msg.l-cont.act-on .who-float{visibility:inherit;pointer-events:auto}
 .msg.l-cont.al-right .who-float{left:auto;right:var(--sp-3)}
 .msg .m-body.md-on{white-space:normal;min-width:0}
 .m-body.md-on>:first-child{margin-top:0}.m-body.md-on>:last-child{margin-bottom:0}
