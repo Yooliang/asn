@@ -7,7 +7,7 @@ import { both, linkedWorld } from './_uplink_world.mjs'
 import { readMigration } from '../tools/schema-lib.mjs'
 
 closeAtEnd()
-const MIG = '20261224320000_link_uplink_auth.sql'
+const MIG = '20261224340000_link_uplink_auth.sql'
 
 const off = (table, where) => w => w.db.exec(`update relay.${table} set status = 'suspended' where ${where}`)
 const REFUSED = {
