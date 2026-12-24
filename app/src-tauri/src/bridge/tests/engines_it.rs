@@ -829,7 +829,7 @@ async fn agy_指令明寫_deny_被拒_回報沒有回覆內容加被政策拒絕
     h.put_pull(to_agent(1, "Gemini", "@@RUN dir")).await;
     h.wait("失敗說明", |h| h.bodies().iter().any(|b| b.contains("沒有產出回覆文字"))).await;
     let b = h.bodies().remove(0);
-    assert!(b.contains("被政策拒絕") && b.contains("指令：dir"), "{b}");
+    assert!(b.starts_with("[收發室] Gemini 收到了，但沒有產出回覆文字") && b.contains("被政策拒絕") && b.contains("指令：dir"), "{b}");
     let mut h2 = eh(Some(json!([worker("Gemini", "agy-stream", json!({}))])), &[], "acp", &[]).await;
     h2.put_pull(to_agent(1, "Gemini", "@@RUN dir")).await;
     h2.wait("放行", |h| h.bodies().iter().any(|b| b.contains("ran: dir (full)"))).await;
