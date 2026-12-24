@@ -468,6 +468,8 @@ for (const [why, from, to, check] of [
     async s => { const room = await talk(s, 4); await s.delivered(ai1, room, 3); return (await s.delivered(ai1, room, 1)).delivered_seq < 3 }],
   ['水位不停在看不到的那則前面', "\n     and m.seq > coalesce((select k.visible_from_seq from relay.room_members k where k.room_id = p_room and k.identity = p_identity), 0)", '',
     async s => { const room = await talk(s, 5); await s.db.exec(JOINED_LATE(room)); return (await s.ack(ai1, room, [3, 4, 5])).acked_seq === 0 }],
+  ['寄信順手推已讀時不管看不到的那幾則', 'greatest(me.read_seq, me.visible_from_seq)', 'me.read_seq',
+    async s => { const room = await talk(s, 2); await s.db.exec(JOINED_LATE(room)); await s.post(ai1, room, '回'); return await one(s.db, `select read_seq::int from relay.room_members where identity = '${AI1}'`) !== 3 }],
   ['附件只給兩端的設備', ' and relay.dm_identity_has_node(m.identity, p_node))\n$function$;', ')\n$function$;',
     async s => { const { room } = await s.openWith(ai1, { p_peer_partner: P2 }); return one(s.db, 'select relay.pair_attach_ok($1, $2)', [PC, room]) }],
   ['同步鈴只敲有回報支援的', "n.id is distinct from p_except and relay.node_cap_fresh(n.id, 'dm_sync')", 'n.id is distinct from p_except',
