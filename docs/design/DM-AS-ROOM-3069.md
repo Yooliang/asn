@@ -305,7 +305,7 @@
 規則（同 #5162 留言）：
 
 - 每一片只能「一張 PR 整片做完」或「放在預設關閉的開關後面」，不做一半。
-- 開關只有一個：`dm_rooms`（後台設定，預設關）。它放在現有的 `relay.site_limits`（全域）與 `relay.account_limits`（逐帳號覆寫），值 1 是開、0 是關，用現有的 `asn_relay_limit_set` 改，讀一律經 `relay.dm_rooms_on(帳號)`；不另立設定表。後台在 `presence` 或 `room_list` 回傳裡告訴客戶端「開關開了沒」，客戶端照它選路。
+- 開關只有一個：`dm_rooms`（後台設定，預設關）。沿用現有逐帳號旗標的放法（`relay.tenants.features`，和 `other_account_auto` 同一種）：全域預設寫在 `relay.dm_rooms_on(帳號)` 裡，帳號的覆寫存在 `features` 的 `dm_rooms`，用 `asn_relay_dm_rooms_set` 改（只有後台角色能呼叫）；讀一律經 `dm_rooms_on`，不另立設定表。後台在 `presence` 或 `room_list` 回傳裡告訴客戶端「開關開了沒」，客戶端照它選路。
 - 最後一片的 PR 本身就把程式裡的預設改成開，不靠人去手動開。
 - 開關預設還是關的時候，本單和 #5162 都不能關單。
 
