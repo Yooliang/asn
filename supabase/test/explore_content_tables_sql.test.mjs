@@ -25,7 +25,7 @@ const FULL = {
   ads: { ...base, shop: '店', sub: '副標', cta: '看' },
 }
 const cats = { news: [{ key: 'c', label: '分類' }], products: [{ key: 'c', label: '分類' }] }
-const watched = (value, seen) => new Proxy(value, { get: (t, k) => { if (typeof k === 'string') seen.add(k); return t[k] } })
+const watched = (value, seen) => new Proxy(value, { get: (t, k) => { if (typeof k === 'string' && k !== 'toJSON') seen.add(k); return t[k] } })
 
 async function boot(upto = files) {
   const db = track(new PGlite())
