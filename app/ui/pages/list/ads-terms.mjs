@@ -22,7 +22,7 @@ import { foregroundOnlyProfile } from '../../lib/partner/partner-launch-ui.mjs'
 import { existingPartnerNoticeText, initialMessageDropped, modelNotAppliedNoticeText, sendFirstMessageOrNotice } from '../../lib/partner/partner-launch-notify.mjs'
 import { resolveNewTyped, resolveTyped } from '../../lib/partner-id.mjs'
 import { piLaunchArgs } from '../../lib/launch/pi-models.mjs'
-import { FAIL_PREFIX, MODEL_PICK_ERR, buildLaunchRequest as remoteLaunchRequest, launchProgressView } from '../../lib/mobile/mobile-launch.mjs'
+import { FAIL_PREFIX, MODEL_PICK_ERR, buildLaunchRequest as remoteLaunchRequest, launchErrorText, launchProgressView } from '../../lib/mobile/mobile-launch.mjs'
 import { cancelLaunch, trackLaunch } from '../../lib/mobile/launch-track.mjs'
 import { isFinalLaunch, withReached } from '../../lib/launch/launch-stage.mjs'
 import { localLaunchRequest } from '../../lib/launch/auto-run.mjs'
@@ -78,15 +78,17 @@ export async function submitPartnerDlg() {
       if (partnerDlg.model && !launchModelPick.value) throw new Error(MODEL_PICK_ERR)
       const body = remoteLaunchRequest({ node: partnerDlg.node, profile: partnerDlg.profile, name: partnerDlg.name, cwd: partnerDlg.cwd, first: partnerDlg.firstMessage, piModel: partnerDlg.piModel }, { run: dlgAuto.value.run, row: dlgRow.value, launcher: dlgRemoteLauncher.value, model: launchModelPick.value })
       if (!body) throw new Error('那台的 pi 模型清單裡沒有這個模型，請重新選一次')
-      const r = await launchApi.launch(body)
+      const r = await launchApi.launch(body).catch(e => { throw new Error(launchErrorText(e)) })
       if (!r?.id) throw new Error('送出失敗')
       launchPending.value = withLaunchId(launchPending.value, pend.id, r.id)
       launchTrack.value = [...launchTrack.value, { id: r.id, node: partnerDlg.node, name: partnerDlg.name.trim(), profile: partnerDlg.profile, model: body.model ?? '', pendingId: pend.id }]
       showPartnerProgress({ ...launchProgressView(null, false), canCancel: true }, r.id)
       followPartnerLaunch({ id: r.id, node: partnerDlg.node, name: partnerDlg.name.trim(), model: body.model ?? '', canCancel: true, pendingId: pend.id }, launchApi)
     }
-    if (partnerDlg.node === info.node) Object.assign(launchPrefs, bumpRecentCwd(launchPrefs, partnerDlg.cwd))
-    void saveLaunchPrefs()
+    if (partnerDlg.node === info.node) {
+      const cwd = partnerDlg.cwd
+      void saveLaunchPrefs(prefs => ({ recentCwd: bumpRecentCwd(prefs, cwd).recentCwd }))
+    }
     if (partnerDlg.node === info.node) {
       if (existingHit || noticed) closePartnerDlg()
       else {
@@ -103,8 +105,9 @@ export async function submitPartnerDlg() {
     }
   } catch (e) {
     launchPending.value = launchPending.value.filter(p => p.id !== pend.id)
-    if (partnerDlg.progress) showPartnerProgress({ phase: 'failed', text: `${FAIL_PREFIX}${plainMessage(e)}` })
-    else partnerDlg.error = plainMessage(e)
+    const why = partnerDlg.node === info.node ? plainMessage(e) : launchErrorText(e)
+    if (partnerDlg.progress) showPartnerProgress({ phase: 'failed', text: `${FAIL_PREFIX}${why}` })
+    else partnerDlg.error = why
     partnerDlg.open = true
   } finally { partnerDlg.busy = false }
 }
