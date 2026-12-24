@@ -114,7 +114,7 @@ test('#6866 停在同一個群組：真門鈴響（room）→ 重抓群組並讀
   }
 })
 
-test('#6866 接線：畫面門鈴照 bellJobs 拉信並交給 roomBells，拉完的 log 事件接 pushLog 重畫窗格', () => {
+test('#6866 接線：畫面門鈴照 bellJobs 拉信並交給 roomBells，拉完的 log 事件接 pushLog 重畫窗格，群組 refreshRooms 讀開著的群組並 pushLog', () => {
   const list = jsSource('ui/pages/list/list.js')
   const top = list.split('\n').find(l => /^\s*core\.on\('relay-bell'/.test(l))
   assert.ok(top, '頂層門鈴接收處不見了')
@@ -122,4 +122,21 @@ test('#6866 接線：畫面門鈴照 bellJobs 拉信並交給 roomBells，拉完
   assert.ok(top.includes('roomBells.ring(p)'), '群組門鈴要交給 roomBells')
   assert.ok(list.includes("core.on('log', pushLog)"), '拿掉「拉完重畫」這支要紅')
   assert.ok(/export const pushLog = id => \{[\s\S]*?logs\[id\] = l/.test(list), 'pushLog 要把新記錄寫進窗格的 logs')
+  const roster = jsSource('ui/pages/list/core-roster.mjs')
+  const start = roster.indexOf('export async function refreshRooms(')
+  assert.ok(start >= 0, 'core-roster 的 refreshRooms 不見了')
+  let depth = 0
+  let end = start
+  for (; end < roster.length; end++) {
+    if (roster[end] === '{') depth++
+    else if (roster[end] === '}' && --depth === 0) break
+  }
+  const body = roster.slice(start, end + 1)
+  const loop = body.indexOf('for (const id of openedRooms)')
+  const read = body.indexOf('await hub.read(rid)')
+  const push = body.indexOf('pushLog(id)')
+  assert.ok(loop >= 0, 'refreshRooms 要逐一處理開著的群組 openedRooms，拿掉這支要紅')
+  assert.ok(body.includes('const rid = roomIdOf(id)'), 'refreshRooms 要把開著的群組 id 換成 room id')
+  assert.ok(read > loop, 'refreshRooms 要對開著的群組 await hub.read(rid)，拿掉群組讀取這支要紅')
+  assert.ok(push > read, 'refreshRooms 讀完要 pushLog(id) 重畫群組窗格，拿掉群組重畫這支要紅')
 })
