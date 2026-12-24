@@ -13,7 +13,7 @@ const statusAfter = { ...LAUNCH_SET_STATUS, tools: patch(LAUNCH_SET_STATUS.tools
 export const launchInstallProbeSource = ({ mode = 'install', end = 'idle' } = {}) => `(async () => {
   try {
   ${SLEEP_JS}
-  const want = ${JSON.stringify({ mode, end, label: mode === 'install' ? '進行安裝' : '進行更新', yes: mode === 'install' ? '同意並安裝' : '同意並更新', running: mode === 'install' ? '正在安裝 Claude' : '正在更新 Claude', done: mode === 'install' ? '已安裝完成' : '已更新完成', fail: mode === 'install' ? '這次沒有安裝成功' : '這次沒有更新成功', toolsAfter, statusAfter })};
+  const want = ${JSON.stringify({ mode, end, label: mode === 'install' ? '進行安裝' : '進行更新', yes: mode === 'install' ? '同意並安裝' : '同意並更新', running: mode === 'install' ? '正在安裝 Claude' : '正在更新 Claude', done: mode === 'install' ? '已安裝完成' : '已更新完成', fail: mode === 'install' ? '這次沒有裝好 Claude' : '這次沒有更新好 Claude', toolsAfter, statusAfter })};
   ${VIS_JS}
   ${AT_JS}
   ${realJs(300)}
@@ -103,7 +103,7 @@ export default {
     const k = scenario.state?.launchInstall
     if (!k) return undefined
     const o = {
-      ...(k.end === 'off' ? {} : { __launchInstallBtn: true }),
+      ...(k.end === 'off' ? {} : { __launchInstallBtn: ['claude'] }),
       ai_cli_detect: tools(k.mode), ai_cli_status: status(k.mode), pi_setup_status: { pi: true, ext: true, installed: true, stale: false },
       claude_mod_report: { state: 'installed', version: '1.2.3' },
       launch_prefs_get: { maxPerHour: 6, maxPerHourEffective: 3, cwdAllow: ['D:\\work'], recentCwd: [] },

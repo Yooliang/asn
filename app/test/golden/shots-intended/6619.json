@@ -1,0 +1,9 @@
+{
+  "reason": "#6619 進階設定的安裝鈕：確認、結果的文字改成帶工具名稱（「Claude 已安裝完成」「這次沒有裝好 Claude」）。版面沒有變。",
+  "scenarios": [
+    "list-launch-install-ok",
+    "list-launch-update-ok",
+    "list-launch-install-fail",
+    "list-launch-install-fail-narrow"
+  ]
+}

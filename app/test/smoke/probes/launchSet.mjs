@@ -5,7 +5,7 @@ import { settingMe, storeWithMe } from '../smoke-me.mjs'
 export const LAUNCH_SET_TOOLS = {
   checked_at: '0',
   tools: [
-    { id: 'claude', label: 'Claude', binary_found: true, install_available: true, login_available: true, install_blurb: '', login_blurb: '', version: '2.0.31' },
+    { id: 'claude', label: 'Claude', binary_found: true, install_available: true, update_available: true, login_available: true, install_blurb: '', login_blurb: '', version: '2.0.31' },
     { id: 'codex', label: 'Codex', binary_found: true, install_available: false, login_available: true, install_blurb: '', login_blurb: '', version: '0.46.0' },
     { id: 'agy', label: 'Gemini', binary_found: false, install_available: false, login_available: false, install_blurb: '請到官網安裝 Gemini。', login_blurb: '', version: '' },
     { id: 'grok', label: 'Grok', binary_found: true, install_available: false, login_available: false, install_blurb: '', login_blurb: '', version: '1.4.2' },

@@ -76,9 +76,25 @@ test('#5998 電腦：重新檢查、進行安裝在各家頁送原本的指令',
   } finally { m.unmount() }
   const codex = desk(advancedKey('codex'), { launch: { ...stOf().launch, tools: [CLAUDE_INSTALL, ...TOOLS.slice(1)], checking: true } })
   try {
-    assertNoEl(codex, '.launch-act', '進行安裝只在 Claude 那一頁')
+    assertNoEl(codex, '.launch-act', '這一家沒有要裝或更新就沒有鈕')
     assert.equal(codex.findByText('正在檢查…').disabled, true)
   } finally { codex.unmount() }
+})
+
+test('#6619 電腦：別家在裝的時候鈕按不下去、旁邊寫原因；不是 ASN 裝的只有一句話沒有鈕', async () => {
+  const mk = install => desk(advancedKey('codex'), { launch: { ...stOf().launch, tools: [{ ...TOOLS[1], install }] } })
+  const busy = mk({ toolId: 'codex', showButton: true, blocked: true, note: '正在處理 Claude，好了才能按。', liveKind: 'install', label: '進行安裝' })
+  try {
+    assert.equal(busy.find('.launch-act').disabled, true)
+    await busy.trigger(busy.find('.launch-act'), 'click')
+    assert.equal((busy.emitted('act') ?? []).length, 0)
+    assert.ok(textOf(busy).includes('正在處理 Claude，好了才能按。'))
+  } finally { busy.unmount() }
+  const foreign = mk({ toolId: 'codex', showButton: false, note: '這台的 Codex 不是 ASN 裝的' })
+  try {
+    assertNoEl(foreign, '.launch-act')
+    assert.ok(textOf(foreign).includes('這台的 Codex 不是 ASN 裝的'))
+  } finally { foreign.unmount() }
 })
 
 test('#5998 電腦：讀不到工具狀態時各家頁寫讀不到，不是空白', () => {
