@@ -242,6 +242,7 @@ fn run(o: RunOpts) -> i32 {
     // 要在任何換檔之前記下自己在哪裡（改名之後系統回的路徑就不是原來那個了）；剛換上的新版從這裡開始限時確認（#2863）
     let install = crate::self_update::Install::here();
     install.on_start();
+    crate::cli::note::note_here();
     let home = crate::home::resolve();
     let id = match crate::identity::resolve_in(&home) {
         Ok(i) => i,

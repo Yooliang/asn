@@ -28,7 +28,7 @@ pi install <ASN 原始碼>/plugins/pi
 | --- | --- | --- |
 | `ASN_CLI_PATH` | `asnCliPath` | `asn-cli` 完整路徑。Windows 預設 `%LOCALAPPDATA%\ASN\asn-cli.exe`。**優先使用** |
 
-Linux 沒有預設 asn-cli，要設 `ASN_CLI_PATH`；沒設，`asn_send` 回「尚未設定」而不寄信。Linux／VM 請裝 Rust 無視窗版 `asn-bridge`（安裝依 `docs/design/LINUX-HEADLESS.md`），再把 `ASN_CLI_PATH` 指到它旁邊的 `asn-cli`。
+其他系統沒設就用 `~/.asn/cli.json` 記的位置（電腦版 ASN 和無視窗版 `asn-bridge` 每次啟動都會寫）；都沒有，`asn_send` 回「尚未設定」而不寄信。無視窗版的安裝依 `docs/design/LINUX-HEADLESS.md`。
 
 ## 第一期做了什麼
 

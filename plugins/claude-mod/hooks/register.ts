@@ -6,10 +6,12 @@ import { agentsWithin, createStatus, effortOf, effortSaid, questionDetail, quest
 
 const TOOL = 'mcp__asn__asn_send'
 
+const findCli = ($: any, cfg: SendConfig) => resolveCli(cfg, () => $.env.get('LOCALAPPDATA'), async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), p => $.fs.stat(p) as never, p => $.fs.read(p))
+
 function outboxIo($: any, cfg: SendConfig, report?: (outcome: SegmentOutcome) => void): OutboxIo {
   return {
     send: async input => {
-      const c = await resolveCli(cfg, () => $.env.get('LOCALAPPDATA'), p => $.fs.stat(p) as never)
+      const c = await findCli($, cfg)
       const built = buildSendArgv(input, c)
       if ('error' in built) return built.error
       const r = await $.process.run(built.argv, { timeoutMs: 60000 })
@@ -85,7 +87,7 @@ export const register: Register = (on, options) => {
     const box = queued && isForwarded(text)
       ? await mailbox(
           async () => [await $.env.get('ASN_MAILBOX_NAME'), await $.env.get('IRORI_MAILBOX_NAME')],
-          async () => (await resolveCli(cfg(), () => $.env.get('LOCALAPPDATA'), p => $.fs.stat(p) as never)).asnCliPath,
+          async () => (await findCli($, cfg())).asnCliPath,
           argv => $.process.run(argv, { timeoutMs: 15000 }),
           t => $.ui.log(t),
         )
@@ -166,7 +168,7 @@ export const register: Register = (on, options) => {
   }).catch(($, e, next) => next(e))
 
   on('tool.call', { tool: TOOL }, async ($, e) => {
-    const c = await resolveCli(cfg(), () => $.env.get('LOCALAPPDATA'), p => $.fs.stat(p) as never)
+    const c = await findCli($, cfg())
     const built = buildSendArgv(e as never, c)
     if ('error' in built) return { result: `asn_send 失敗：${built.error}`, isError: true } as never
     const sent = e as unknown as { to?: string; reply_to?: string; body?: string }
@@ -201,7 +203,7 @@ export const register: Register = (on, options) => {
       const box = isForwarded(e.text)
         ? await mailbox(
             async () => [await $.env.get('ASN_MAILBOX_NAME'), await $.env.get('IRORI_MAILBOX_NAME')],
-            async () => (await resolveCli(cfg(), () => $.env.get('LOCALAPPDATA'), p => $.fs.stat(p) as never)).asnCliPath,
+            async () => (await findCli($, cfg())).asnCliPath,
             argv => $.process.run(argv, { timeoutMs: 15000 }),
             t => $.ui.log(t),
           )
@@ -229,7 +231,7 @@ export const register: Register = (on, options) => {
     const unsent = e.reason === 'answer' ? failed : []
     if (closed || unsent.length > 0) {
       const send = async (t: Mail, body: string, expectsReply: boolean) => {
-        const c = await resolveCli(cfg(), () => $.env.get('LOCALAPPDATA'), p => $.fs.stat(p) as never)
+        const c = await findCli($, cfg())
         const built = buildSendArgv({ to: t.from, body, expects_reply: expectsReply, reply_to: t.id }, c)
         if ('error' in built) $.ui.log(`asn 自動回信略過：${built.error}`)
         else {

@@ -44,6 +44,8 @@ test('設定：env 優先、Windows 預設 LOCALAPPDATA、Linux 無預設', () =
   const lx = resolveConfig({}, {}, 'linux')
   assert.equal(lx.asnCliPath, '')
   assert.ok('error' in buildSendArgv({ to: 'X', body: 'hi', expects_reply: true }, lx))
+  assert.equal(resolveConfig({}, {}, 'linux', '/opt/asn/asn-cli').asnCliPath, '/opt/asn/asn-cli')
+  assert.equal(resolveConfig({ ASN_CLI_PATH: '/a' }, {}, 'linux', '/opt/asn/asn-cli').asnCliPath, '/a')
 })
 
 test('設定：舊的 Node 版寄信設定不再有作用', () => {
