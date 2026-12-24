@@ -45,6 +45,8 @@ test('#6940 能安全重送的動作不記編號：讀取照回，帶 client_id 
   const conn = await s.link.connect(phone)
   const read = uplinkRequest(conn, { a: 'whoami', b: null })
   assert.deepEqual([(await s.play(read)).status, (await s.play(read)).status], [200, 200])
+  const room = uplinkRequest(conn, { a: 'room_read', q: { room: s.w.room, since: '0' }, b: null, s: tokenOf(phone.user) })
+  assert.deepEqual([(await s.play(room)).status, (await s.play(room)).status, await s.used()], [200, 200, 0])
   const keyed = uplinkRequest(conn, { a: 'send', b: mail('帶鍵的信', { client_id: id(78) }) })
   const [a, b] = [await s.play(keyed), await s.play(keyed)]
   assert.deepEqual([a.status, b.status, b.body.id], [200, 200, a.body.id])
