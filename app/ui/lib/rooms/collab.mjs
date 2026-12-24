@@ -99,7 +99,11 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
     const n = Number(text)
     state.saveMsg = ''
     state.saveError = ''
-    if (!text || count(n) === null) { state.defaultError = COLLAB_TEXT.badDefault; return false }
+    if (!text || count(n) === null) {
+      state.defaultError = COLLAB_TEXT.badDefault
+      if (state.saved) state[kind] = state.saved[kind]
+      return false
+    }
     state.defaultError = ''
     state[kind] = n
     return true

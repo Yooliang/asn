@@ -71,3 +71,21 @@ test('預設張數：打字當下「存檔」就能按、上一次的原因收�
     assert.deepEqual(calls.at(-1), ['group_card_default_set', { ask: 500, exec: 3 }])
   } finally { m.unmount() }
 })
+
+test('預設張數：一格一格刪掉後離開，格子回到上次存好的張數，「存檔」不能按，不會存成刪到一半的數字', async () => {
+  const { m, calls, text } = await panel()
+  try {
+    const save = () => m.findAll('.collab-defaults button').find(b => b.textContent.trim() === COLLAB_TEXT.save)
+    for (const [i, saved] of [[0, '10'], [1, '3']]) {
+      const input = m.findAll('.collab-defaults input')[i]
+      await m.trigger(input, 'input', { value: '1' })
+      assert.equal(save().disabled, false)
+      await m.trigger(input, 'input', { value: '' })
+      await m.trigger(input, 'change', { value: '' })
+      assert.equal(input.value, saved)
+      assert.equal(save().disabled, true)
+      assert.ok(text().includes(COLLAB_TEXT.badDefault))
+    }
+    assert.ok(calls.every(([action]) => action !== 'group_card_default_set'))
+  } finally { m.unmount() }
+})
