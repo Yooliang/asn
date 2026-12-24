@@ -175,8 +175,16 @@ fn scoped(kind: &str) -> Ring {
     Ring::Bell(BellKind::Scoped(kind.into()))
 }
 
+pub(crate) fn resumed(heard: Option<&str>) -> bool {
+    heard.is_some_and(|t| t.contains("resume"))
+}
+
+pub(crate) fn hello(kind: &str) -> Seen {
+    Seen::Text(format!(r#"{{"v":1,"t":"hello","kind":"{kind}","ver":"{}"}}"#, env!("CARGO_PKG_VERSION")))
+}
+
 fn once(first: Vec<Value>) -> impl Fn(usize, Option<&str>) -> Vec<Do> {
-    move |nth, heard| if nth == 1 && heard.is_some_and(|t| t.contains("resume")) { first.iter().cloned().map(Do::Say).collect() } else { vec![] }
+    move |nth, heard| if nth == 1 && resumed(heard) { first.iter().cloned().map(Do::Say).collect() } else { vec![] }
 }
 
 #[tokio::test]
@@ -244,6 +252,7 @@ async fn _6221_換憑證後用子協定帶憑證_網址不帶_心跳一字不差
     let Seen::Token(line) = next(&mut s.seen).await else { panic!("先換憑證") };
     assert!(line.starts_with("POST /relay?action=link_token "), "{line}");
     assert_eq!(next(&mut s.seen).await, Seen::Open { path: "/link".into(), offer: "asn-link.v1, tok-1".into() });
+    assert_eq!(next(&mut s.seen).await, hello("app"));
     assert_eq!(next(&mut s.seen).await, Seen::Text(r#"{"v":1,"t":"resume","cursor":0}"#.into()));
     assert_eq!(next(&mut s.seen).await, Seen::Text(PING.into()));
 }
@@ -267,7 +276,7 @@ async fn _6221_後台沒開放_當作沒有這個功能_只問一次只記一行
 
 #[tokio::test]
 async fn _6221_斷線後重連再補拉_還沒到期的憑證沿用() {
-    let mut s = server(vec![token("tok-1"), token("tok-2")], |nth, heard| if nth == 1 && heard.is_some() { vec![Do::Close(1000)] } else { vec![] }).await;
+    let mut s = server(vec![token("tok-1"), token("tok-2")], |nth, heard| if nth == 1 && resumed(heard) { vec![Do::Close(1000)] } else { vec![] }).await;
     let rig = rig(&s.base, on(), pace());
     let mut rings = listen(&rig);
     assert_eq!(next(&mut rings).await, Ring::Joined);
@@ -283,7 +292,7 @@ async fn _6221_斷線後重連再補拉_還沒到期的憑證沿用() {
 
 #[tokio::test]
 async fn _6221_憑證到期被關_換一張新的再連() {
-    let mut s = server(vec![token("tok-1"), token("tok-2")], |nth, heard| if nth == 1 && heard.is_some() { vec![Do::Close(4401)] } else { vec![] }).await;
+    let mut s = server(vec![token("tok-1"), token("tok-2")], |nth, heard| if nth == 1 && resumed(heard) { vec![Do::Close(4401)] } else { vec![] }).await;
     let _rig = rig(&s.base, on(), pace());
     let mut opens = vec![];
     while opens.len() < 2 {
@@ -297,9 +306,9 @@ async fn _6221_憑證到期被關_換一張新的再連() {
 #[tokio::test]
 async fn _6221_被取代或被撤銷_隔久一點才再連_不跟另一條搶() {
     for code in [4409, 4403] {
-        let mut s = server(vec![token("tok-1"), token("tok-2")], move |_, heard| if heard.is_some() { vec![Do::Close(code)] } else { vec![] }).await;
+        let mut s = server(vec![token("tok-1"), token("tok-2")], move |_, heard| if resumed(heard) { vec![Do::Close(code)] } else { vec![] }).await;
         let rig = rig(&s.base, on(), Pace { rest: Pace::default().rest, ..pace() });
-        for _ in 0..3 {
+        for _ in 0..4 {
             next(&mut s.seen).await;
         }
         quiet(&mut s.seen, 400).await;
@@ -312,7 +321,7 @@ async fn _6221_被取代或被撤銷_隔久一點才再連_不跟另一條搶() 
 #[tokio::test]
 async fn _6221_接上就斷的伺服器_退避逐次拉長_不會每秒狂連() {
     static ASKED: Mutex<Vec<u32>> = Mutex::new(vec![]);
-    let s = server(vec![token("tok-1")], |_, heard| if heard.is_some() { vec![Do::Close(1000)] } else { vec![] }).await;
+    let s = server(vec![token("tok-1")], |_, heard| if resumed(heard) { vec![Do::Close(1000)] } else { vec![] }).await;
     let _rig = rig(
         &s.base,
         on(),
@@ -340,7 +349,7 @@ async fn _6221_到期前續期_續期回覆不叫醒任何人() {
     let rig = rig(&s.base, on(), Pace { life: Duration::from_millis(300), jitter: || 10, ..pace() });
     let mut rings = listen(&rig);
     assert_eq!(next(&mut rings).await, Ring::Joined);
-    for _ in 0..4 {
+    for _ in 0..5 {
         next(&mut s.seen).await;
     }
     assert_eq!(next(&mut s.seen).await, Seen::Text(r#"{"t":"renew","token":"tok-2"}"#.into()));
@@ -388,4 +397,85 @@ fn _6221_連線網址跟著後台網址走() {
     assert_eq!(link_url(crate::identity::DEFAULT_URL).as_deref(), Some("wss://relay.myasn.app/link"));
     assert_eq!(link_url("http://127.0.0.1:9/relay").as_deref(), Some("ws://127.0.0.1:9/link"));
     assert_eq!(link_url("ftp://x"), None);
+}
+
+fn versioned() -> Pace {
+    Pace { core: LinkConfig { version_ms: 300, ..pace().core }, ..pace() }
+}
+
+async fn opens(s: &mut Server, want: usize) {
+    let mut got = 0;
+    while got < want {
+        got += usize::from(matches!(next(&mut s.seen).await, Seen::Open { .. }));
+    }
+}
+
+#[tokio::test]
+async fn _6219_無畫面報自己是無畫面_電腦與手機報自己是視窗版() {
+    for (mark, kind) in [(None, "app"), (Some("headless"), "headless")] {
+        let mut s = server(vec![token("tok-1")], |_, _| vec![]).await;
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("settings.json"), on().unwrap().to_string()).unwrap();
+        let relay = Arc::new(Relay::new(s.base.clone(), "fake-test-key".into(), "node-a".into(), "視窗".into()));
+        mark.into_iter().for_each(|m| relay.set_presence_kind(m));
+        let task = start_with(relay, dir.path(), pace()).unwrap();
+        opens(&mut s, 1).await;
+        assert_eq!(next(&mut s.seen).await, hello(kind));
+        task.abort();
+    }
+}
+
+#[tokio::test]
+async fn _6219_舊常駐層不理會版本_照樣收_不重連也不記錯() {
+    let s = server(vec![token("tok-1")], once(vec![msg(1, "mail")])).await;
+    let rig = rig(&s.base, on(), versioned());
+    let mut rings = listen(&rig);
+    assert_eq!(next(&mut rings).await, Ring::Joined);
+    assert_eq!(next(&mut rings).await, scoped("mail"));
+    quiet(&mut rings, 400).await;
+    assert!(rig.logs.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn _6219_版本不合_只記一行白話_隔很久才再試_門鈴照常_談好後再記一行() {
+    let refuse = |why: &str| vec![Do::Say(json!({"v": 1, "t": "fallback", "reason": "version", "why": why})), Do::Close(4426)];
+    let mut s = server(vec![token("tok-1")], move |nth, heard| match heard {
+        Some(t) if t.contains("hello") && nth <= 2 => refuse("too_old"),
+        Some(t) if t.contains("hello") => vec![Do::Say(json!({"v": 1, "t": "hello"}))],
+        _ => vec![],
+    })
+    .await;
+    let t0 = std::time::Instant::now();
+    let rig = rig(&s.base, on(), versioned());
+    let (bell_url, _seen) = crate::bell::tests::fake_server(|v| {
+        let bell = json!({"topic": v["topic"], "event": "broadcast", "payload": {"event": "bell", "payload": {"kind": "roster"}}}).to_string();
+        if v["event"] == "phx_join" { vec![crate::bell::tests::ok_reply(v), bell] } else { vec![] }
+    })
+    .await;
+    let (tx, mut rings) = mpsc::unbounded_channel();
+    tokio::spawn(hear(rig.relay.link.subscribe(), bell_url, "relay-bell-abc".into(), move |ring| {
+        tx.send(ring.clone()).ok();
+    }));
+    while next(&mut rings).await != scoped("roster") {}
+    opens(&mut s, 3).await;
+    assert!(t0.elapsed() >= Duration::from_millis(600), "每次都要等滿才再試：{:?}", t0.elapsed());
+    let note = crate::link_core::version_note("too_old");
+    while rig.logs.lock().unwrap().len() < 2 {
+        assert!(t0.elapsed() < Duration::from_secs(5), "{:?}", rig.logs.lock().unwrap());
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let logs = rig.logs.lock().unwrap().clone();
+    assert_eq!(logs, vec![format!("{note}，0 秒後再試"), "版本對上了，恢復即時連線".to_string()]);
+}
+
+#[tokio::test]
+async fn _6219_只收到版本不合的關閉碼_也講白話_不說成後台沒開放() {
+    let s = server(vec![token("tok-1")], |_, heard| if resumed(heard) { vec![Do::Close(4426)] } else { vec![] }).await;
+    let rig = rig(&s.base, on(), Pace { core: LinkConfig { version_ms: 60_000, ..pace().core }, ..pace() });
+    let t0 = std::time::Instant::now();
+    while rig.logs.lock().unwrap().is_empty() && t0.elapsed() < Duration::from_secs(5) {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let logs = rig.logs.lock().unwrap().clone();
+    assert!(logs.len() == 1 && logs[0].starts_with(crate::link_core::version_note("mismatch")), "{logs:?}");
 }
