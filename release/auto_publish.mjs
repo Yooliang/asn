@@ -376,7 +376,7 @@ export async function runOnce(opts, deps) {
       enqueueOrAlert(opts, deps, alerts, { kind, platform, version, commit: run?.commit }, String(key))
     }
     for (const n of d.notes || []) log(n)
-    if (d.action === 'wait') { log(`等待：${d.reason}`); await sweepAfterIdle({ opts, deps, done: state.done, marks: nt.platforms, save: (platforms) => setN({ platforms }), alerts }); return { outcome: 'wait' } }
+    if (d.action === 'wait') { log(`等待：${d.reason}`); await sweepAfterIdle({ deps, done: state.done, marks: nt.platforms, save: (platforms) => setN({ platforms }), alerts }); return { outcome: 'wait' } }
     if (d.action === 'report') {
       log(`回報：${d.message}`)
       if (d.result === 'unseeded') log('提示：請先執行 --seed <版號> 播種')
