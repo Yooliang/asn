@@ -181,7 +181,7 @@
             <asn-phone-head v-else :avatar="meAv" :avatar-class="'st-' + me.status" :title="explore.title" @avatar="pickTop('settings')"></asn-phone-head>
             <asn-explore-page head-outside :st="explore.st" :cat="explore.cat" :src-of="explore.srcOf" :fail-text="explore.failText" :all-goods="explore.goods.open" @goods="explore.showGoods" @pick="explore.pick" @open="explore.open" @retry="explore.retry" @broken="explore.broken"></asn-explore-page>
           </section>
-          <div class="list cat-list" v-else-if="tab === 'explore' && explore.beside"><asn-explore-cats :cats="explore.cats" :cat="explore.cat" @pick="explore.pick"></asn-explore-cats></div>
+          <div class="list xp-side cat-list" v-else-if="tab === 'explore' && explore.beside"><asn-explore-cats :cats="explore.cats" :cat="explore.cat" @pick="explore.pick"></asn-explore-cats></div>
           <div class="list xp-host" v-else-if="tab === 'explore'"><asn-explore-page :st="explore.st" :cat="explore.cat" :src-of="explore.srcOf" :fail-text="explore.failText" :all-goods="explore.goods.open" @goods="explore.showGoods" @pick="explore.pick" @open="explore.open" @retry="explore.retry" @broken="explore.broken"></asn-explore-page></div>
         </section>
         <section class="nsw-pg" data-page="settings" :inert="paneOnly !== '' && (swipeTargetKey || topShown) !== 'settings'" :aria-hidden="paneOnly !== '' && (swipeTargetKey || topShown) !== 'settings' ? 'true' : undefined" aria-label="設定" :style="pageStyle('settings')">

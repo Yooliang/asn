@@ -134,6 +134,8 @@ export const ITEM_NEEDS = build(
   group([], 'file.local.asnAccountOpen'),
   group([], 'file.local.asnAccountView'),
   group([], 'file.local.asnRosterCache'),
+  group([], 'file.local.asnExplore'),
+  group([], 'file.local.asnExplorePreview'),
   group([], 'file.local.asnWebStore'),
   group([], 'file.local.asnWebDevice'),
   group([], 'file.local.asnBrowserCredential'),

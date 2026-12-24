@@ -14,12 +14,13 @@ const OWN = ['https://myasn.app/', 'https://demo.myasn.app/', 'https://github.co
 export const isOwnSource = url => OWN.some(p => String(url ?? '').startsWith(p))
 
 const dayNumber = s => Math.round(Date.parse(`${s}T00:00:00Z`) / 86400000)
+const weekday = n => [t('explore.weekday_0'), t('explore.weekday_1'), t('explore.weekday_2'), t('explore.weekday_3'), t('explore.weekday_4'), t('explore.weekday_5'), t('explore.weekday_6')][n]
 export function exploreDay(day, now = Date.now()) {
   if (!day) return ''
   const today = localDay(now), ago = dayNumber(today) - dayNumber(day)
   if (ago <= 0) return ago === 0 ? t('explore.today') : dateText(day, today)
   if (ago === 1) return t('explore.yesterday')
-  if (ago < 7) return t(`explore.weekday_${new Date(`${day}T00:00:00Z`).getUTCDay()}`)
+  if (ago < 7) return weekday(new Date(`${day}T00:00:00Z`).getUTCDay())
   return dateText(day, today)
 }
 function dateText(day, today) {

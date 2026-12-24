@@ -119,7 +119,7 @@ export const AsnExplorePage = {
     const goods = computed(() => (props.cat === EXPLORE_ALL ? goodsOf(data.value, goodsCat.value).slice(0, HOME_GOODS) : []))
     const goodsCats = computed(() => data.value?.productCats ?? [])
     const everyGood = computed(() => (props.allGoods ? goodsOf(data.value, allCat.value) : []))
-    const goodsNote = computed(() => t(hasAffiliate(props.allGoods ? everyGood.value : goods.value) ? 'explore.goods_note_affiliate' : 'explore.goods_note'))
+    const goodsNote = computed(() => (hasAffiliate(props.allGoods ? everyGood.value : goods.value) ? t('explore.goods_note_affiliate') : t('explore.goods_note')))
     const note = computed(() => exploreNote(props.st))
     const pickGoods = key => { goodsCat.value = goodsCat.value === key ? '' : key }
     const pickAll = key => { allCat.value = allCat.value === key ? '' : key }

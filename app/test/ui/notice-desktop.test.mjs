@@ -171,8 +171,8 @@ test('守門：通知不會變成一般對話分頁；存檔與還原都拿掉�
 
 test('「通知」分頁不能固定：右鍵選單不給「固定分頁」，就算叫到也不動', () => {
   const js = jsSource('ui/pages/list/list.js')
-  assert.match(js, /const chatTabMenuPanel = computed\(\(\) => isPanelTab\(chatTabMenu\.value\) \|\| chatTabMenu\.value === NOTICE_TAB\)/)
-  assert.match(js, /const menuTogglePin = \(\) => runTabMenu\(id => \{ if \(id === NOTICE_TAB\) return;/)
+  assert.match(js, /const chatTabMenuPanel = computed\(\(\) => isPanelTab\(chatTabMenu\.value\) \|\| chatTabMenu\.value === NOTICE_TAB \|\| chatTabMenu\.value === EXPLORE_TAB\)/)
+  assert.match(js, /const menuTogglePin = \(\) => runTabMenu\(id => \{ if \(id === NOTICE_TAB \|\| id === EXPLORE_TAB\) return;/)
 })
 
 test('正在看通知（左邊選著通知頁籤，或右邊開著通知內容）時，新通知不算未讀、不跳提示', () => {

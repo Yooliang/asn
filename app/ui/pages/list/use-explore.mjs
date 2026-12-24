@@ -7,17 +7,16 @@ import { EXPLORE_TAB, exploreOn, explorePreview } from '../../lib/explore/explor
 import { createExplore, createExploreImages, exploreState } from '../../lib/explore/explore-store.mjs'
 import { EXPLORE_ALL, exploreCats } from '../../lib/explore/explore-view.mjs'
 import { t } from '../../lib/i18n/t.mjs'
+import { shellKind } from '../../shells/current-shell.mjs'
 import { bindNarrowBoxBack } from './narrow-claim-back.mjs'
 
-export const EXPLORE_ON = exploreOn()
-
-export function useExplore({ topShown, paneOnly, goTop, backToList, platform, sheetNav }) {
-  if (!EXPLORE_ON) return { on: false }
+export function useExplore({ topShown, paneOnly, goTop, backToList, sheetNav }) {
+  if (!exploreOn()) return { on: false }
   const st = reactive(exploreState())
   const srcs = reactive({})
   const cat = ref(EXPLORE_ALL)
   const failText = ref('')
-  const store = createExplore({ st, api: exploreApi, platform, samples: explorePreview() })
+  const store = createExplore({ st, api: exploreApi, platform: shellKind, samples: explorePreview() })
   const images = createExploreImages({ load: path => exploreApi.image(path), srcs })
   const goods = reactive({ open: false })
   const showGoods = on => { goods.open = on; failText.value = '' }

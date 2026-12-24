@@ -137,7 +137,7 @@ mod presence;
 mod view_d_input;   // 打字的那台（D）的共用部分：開著的打字、送字、補送
 #[path = "device/input_consent.rs"] #[cfg(desktop)]
 mod input_consent;
-#[cfg(all(feature = "gui", desktop))]
+#[cfg(feature = "gui")] #[cfg(desktop)]
 mod ads;
 #[cfg(feature = "gui")] mod explore;
 #[cfg(desktop)]
