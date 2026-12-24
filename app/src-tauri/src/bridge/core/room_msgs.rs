@@ -11,8 +11,6 @@ impl Core {
         }
     }
 
-    /// 拉一次群組：room_list → 每個 mine 項目用本地游標 room_read(since) → 只處理後端標 for_me=true 的訊息 → 推進游標。
-    /// 游標不用 mark、不動後端已讀位置；轉交失敗（回 false）就停在那則前面，下次再來。
     pub async fn pull_rooms(&mut self, now: u64) {
         self.now = now;
         let list = match self.relay.api("room_list&brief=1", None).await {
