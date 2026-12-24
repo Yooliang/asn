@@ -402,6 +402,8 @@ pub fn read_sessions(dir: impl Into<crate::claude_dirs::Dirs>, alive: impl Fn(u3
     read_sessions_with(dir, |p, _| alive(p), exclude_pid, exclude_name)
 }
 
+const NAMING_MS: u64 = 2_000;
+
 /// 同 read_sessions，但 alive 多收 session 檔的 startedAt（毫秒，沒有就是 0），讓呼叫端能分辨「同一個程序」與「pid 被重用」。
 /// 幾個資料夾一起讀、同一個程序編號只出一列（`claude_dirs::records`）
 pub fn read_sessions_with(dirs: impl Into<crate::claude_dirs::Dirs>, alive: impl Fn(u32, u64) -> bool, exclude_pid: u32, exclude_name: &str) -> Option<Vec<Window>> {
@@ -414,6 +416,9 @@ pub fn read_sessions_with(dirs: impl Into<crate::claude_dirs::Dirs>, alive: impl
         let Some(file_pid) = r.path.file_stem().and_then(|s| s.to_str()).and_then(|s| s.parse::<u32>().ok()) else { continue };
         let Some(w) = parse_session(&r.value) else { continue };
         let started = r.value.get("startedAt").and_then(Value::as_u64).unwrap_or(0);
+        if still_naming(&r.value, started, crate::heartbeat::now_ms()) {
+            continue;
+        }
         // 檔名的 pid 要和內容一致（identity.mjs 的 readSession 同），而且程序還活著、還是當初那個程序
         if w.pid != file_pid || !alive(w.pid, started) || is_excluded(&w, exclude_pid, exclude_name) {
             continue;
@@ -422,6 +427,10 @@ pub fn read_sessions_with(dirs: impl Into<crate::claude_dirs::Dirs>, alive: impl
     }
     out.sort_by(|a, b| a.name.cmp(&b.name).then(a.pid.cmp(&b.pid)));
     Some(out)
+}
+
+fn still_naming(v: &Value, started: u64, now: u64) -> bool {
+    v.get("nameSource").and_then(Value::as_str) == Some("derived") && now.checked_sub(started).is_some_and(|t| t < NAMING_MS)
 }
 
 /// 是不是要排除的那個視窗（收發室）：程序編號或名字任一對上
