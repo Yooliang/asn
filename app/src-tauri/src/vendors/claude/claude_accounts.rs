@@ -24,7 +24,6 @@ const USABLE_AT: &str = "usable-at";
 const KEY: &str = "oauthAccount";
 pub const INCOMPLETE_LOGIN_MSG: &str = "這個帳號存的登入不完整，請重新登入一次再加入";
 
-/// 不是 JSON、缺欄位、不是字串、空字串（含只有空白）都算沒有。
 pub fn has_refresh_token(cred: &[u8]) -> bool {
     serde_json::from_slice::<serde_json::Value>(cred)
         .ok()
