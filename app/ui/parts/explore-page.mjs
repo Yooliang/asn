@@ -79,21 +79,36 @@ export const AsnExploreGoods = {
   </ul>`,
 }
 
+export const AsnExploreGoodsBar = {
+  name: 'AsnExploreGoodsBar',
+  components: { LineIcon },
+  props: { cats: { type: Array, required: true }, cat: { type: String, default: '' } },
+  emits: ['pick'],
+  setup: () => ({ goodsIcon, t }),
+  template: `<div class="xp-goods-bar" v-if="cats.length > 1 || $slots.default" role="group" :aria-label="t('explore.goods_cats')">
+    <template v-if="cats.length > 1"><button v-for="c in cats" :key="c.key" class="xp-gcat" type="button" :class="{ on: cat === c.key }" :aria-pressed="cat === c.key" @click="$emit('pick', c.key)"><span class="xp-gcat-ic"><line-icon :name="goodsIcon(c.key)" :size="22"></line-icon></span><span>{{ c.label }}</span></button></template>
+    <slot></slot>
+  </div>`,
+}
+
 export const AsnExplorePage = {
   name: 'AsnExplorePage',
-  components: { LineIcon, AsnButton, AsnStatus, AsnExploreNews, AsnExploreGoods },
+  components: { AsnButton, AsnStatus, AsnExploreNews, AsnExploreGoods, AsnExploreGoodsBar },
   props: {
     st: { type: Object, required: true },
     cat: { type: String, default: EXPLORE_ALL },
     wide: { type: Boolean, default: false },
     srcOf: { type: Function, required: true },
     failText: { type: String, default: '' },
+    allGoods: { type: Boolean, default: false },
+    headOutside: { type: Boolean, default: false },
   },
-  emits: ['pick', 'open', 'retry', 'broken'],
+  emits: ['pick', 'open', 'retry', 'broken', 'goods'],
   setup(props, { emit }) {
     const { computed, nextTick, ref, watch } = globalThis.Vue
     const root = ref(null)
     const goodsCat = ref('')
+    const allCat = ref('')
     const more = ref(false)
     const now = ref(Date.now())
     const data = computed(() => props.st.data)
@@ -103,15 +118,29 @@ export const AsnExplorePage = {
     const canMore = computed(() => !more.value && news.value.length > 1 + rows.value.length)
     const goods = computed(() => (props.cat === EXPLORE_ALL ? goodsOf(data.value, goodsCat.value).slice(0, HOME_GOODS) : []))
     const goodsCats = computed(() => data.value?.productCats ?? [])
-    const goodsNote = computed(() => t(hasAffiliate(goods.value) ? 'explore.goods_note_affiliate' : 'explore.goods_note'))
+    const everyGood = computed(() => (props.allGoods ? goodsOf(data.value, allCat.value) : []))
+    const goodsNote = computed(() => t(hasAffiliate(props.allGoods ? everyGood.value : goods.value) ? 'explore.goods_note_affiliate' : 'explore.goods_note'))
     const note = computed(() => exploreNote(props.st))
     const pickGoods = key => { goodsCat.value = goodsCat.value === key ? '' : key }
+    const pickAll = key => { allCat.value = allCat.value === key ? '' : key }
+    let homeTop = 0
+    watch(() => props.allGoods, on => {
+      if (on) { homeTop = root.value?.scrollTop ?? 0; allCat.value = '' }
+      void nextTick(() => { if (root.value) root.value.scrollTop = on ? 0 : homeTop })
+    })
     watch(() => props.cat, () => { more.value = false; void nextTick(() => root.value?.scrollTo?.({ top: 0 })) })
-    watch(data, () => { now.value = Date.now(); if (goodsCat.value && !goodsCats.value.some(c => c.key === goodsCat.value)) goodsCat.value = '' })
-    return { root, goodsCat, more, now, data, cats, news, rows, canMore, goods, goodsCats, goodsNote, note, pickGoods, goodsIcon, t, pick: key => emit('pick', key) }
+    watch(data, () => { now.value = Date.now(); if (goodsCat.value && !goodsCats.value.some(c => c.key === goodsCat.value)) goodsCat.value = ''; if (props.allGoods && !goodsCats.value.length) emit('goods', false) })
+    return { root, goodsCat, allCat, everyGood, pickAll, more, now, data, cats, news, rows, canMore, goods, goodsCats, goodsNote, note, pickGoods, t, pick: key => emit('pick', key) }
   },
   template: `<div class="xp" :class="wide ? 'is-wide' : 'is-phone'" ref="root">
-    <div class="xp-in">
+    <div class="xp-in" v-if="allGoods && data" key="goods">
+      <div class="xp-back" v-if="!headOutside"><asn-button level="text" @click="$emit('goods', false)">‹ {{ t('explore.back') }}</asn-button><h1 class="xp-back-t">{{ t('explore.goods_all') }}</h1></div>
+      <asn-status v-if="failText" kind="fail" :text="failText"></asn-status>
+      <asn-explore-goods-bar :cats="goodsCats" :cat="allCat" @pick="pickAll"></asn-explore-goods-bar>
+      <asn-explore-goods :list="everyGood" :src-of="srcOf" @open="u => $emit('open', u)" @broken="p => $emit('broken', p)"></asn-explore-goods>
+      <p class="xp-note">{{ goodsNote }}</p>
+    </div>
+    <div class="xp-in" v-else key="home">
       <h1 class="xp-title" v-if="wide">{{ t('explore.title') }}</h1>
       <asn-status v-if="failText" kind="fail" :text="failText"></asn-status>
       <asn-status v-if="note" :kind="note.kind" :text="note.text" :retry="note.retry" @retry="$emit('retry')"></asn-status>
@@ -138,10 +167,9 @@ export const AsnExplorePage = {
           <div class="xp-more" v-if="canMore"><asn-button @click="more = true">{{ t('explore.more') }}</asn-button></div>
         </section>
         <section class="xp-sec" v-if="goods.length" :aria-label="t('explore.goods')">
-          <div class="xp-goods-bar" v-if="goodsCats.length > 1" role="group" :aria-label="t('explore.goods_cats')">
-            <button v-for="c in goodsCats" :key="c.key" class="xp-gcat" type="button" :class="{ on: goodsCat === c.key }" :aria-pressed="goodsCat === c.key" @click="pickGoods(c.key)"><span class="xp-gcat-ic"><line-icon :name="goodsIcon(c.key)" :size="22"></line-icon></span><span>{{ c.label }}</span></button>
-          </div>
+          <asn-explore-goods-bar :cats="goodsCats" :cat="goodsCat" @pick="pickGoods"><asn-button v-if="wide" class="xp-goods-all" level="text" @click="$emit('goods', true)">{{ t('explore.goods_all') }} ›</asn-button></asn-explore-goods-bar>
           <asn-explore-goods :list="goods" :src-of="srcOf" @open="u => $emit('open', u)" @broken="p => $emit('broken', p)"></asn-explore-goods>
+          <div class="xp-goods-end" v-if="!wide"><asn-button class="xp-goods-all" level="text" @click="$emit('goods', true)">{{ t('explore.goods_all') }} ›</asn-button></div>
           <p class="xp-note">{{ goodsNote }}</p>
         </section>
       </template>

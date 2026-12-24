@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { assertNoEl, mountComponent } from '../helpers/render.mjs'
 import { EXPLORE_VERSION, readExplore } from '../../ui/lib/explore/explore-content.mjs'
-import { dayText, isOwnSource, priceText } from '../../ui/lib/explore/explore-view.mjs'
+import { exploreDay, isOwnSource, priceText } from '../../ui/lib/explore/explore-view.mjs'
 import { AsnExploreCats, AsnExplorePage } from '../../ui/parts/explore-page.mjs'
 
 const NOW = Date.now(), D = new Date(NOW)
@@ -132,8 +132,24 @@ test('左邊分類清單：選中的那一列標出來', async () => {
 
 test('日期、價格、自己的網址', () => {
   const at = new Date(2026, 11, 24, 9).getTime()
-  assert.deepEqual(['2026-12-24', '2026-12-23', '2026-12-21', '2026-12-01', '2025-12-01', ''].map(d => dayText(d, at)), ['今天', '昨天', '週一', '12月1日', '2025年12月1日', ''])
+  assert.deepEqual(['2026-12-24', '2026-12-23', '2026-12-21', '2026-12-01', '2025-12-01', ''].map(d => exploreDay(d, at)), ['今天', '昨天', '週一', '12月1日', '2025年12月1日', ''])
   assert.equal(priceText(1200, 'TWD'), 'NT$ 1,200')
   assert.equal(isOwnSource('https://myasn.app/a'), true)
   assert.equal(isOwnSource('https://myasn.app.evil.test/'), false)
+})
+
+test('全部商品：從探索進去，列出每一個，按品類只剩那一類，返回送得出去', async () => {
+  for (const wide of [true, false]) { const m = mount({ data: dataOf() }, { wide }); await m.trigger(m.find('.xp-goods-all'), 'click'); assert.deepEqual(m.emitted('goods'), [[true]]); m.unmount() }
+  const m = mount({ data: dataOf() }, { allGoods: true })
+  assert.match(m.find('.xp-back-t').textContent, /全部商品/)
+  assert.equal(count(m, '.xp-good'), 5)
+  assertNoEl(m, '.xp-news')
+  await m.trigger(m.findByText('食品', '.xp-gcat'), 'click'); assert.equal(count(m, '.xp-good'), 4)
+  await m.trigger(m.findByText('返回'), 'click'); assert.deepEqual(m.emitted('goods'), [[false]])
+  m.unmount()
+})
+
+test('沒有商品時進不去；手機的頁首在外面，頁內不再放一次標題', () => {
+  const none = mount({ data: dataOf({ products: [] }) }); assertNoEl(none, '.xp-goods-all'); none.unmount()
+  const phone = mount({ data: dataOf() }, { allGoods: true, wide: false, headOutside: true }); assertNoEl(phone, '.xp-back'); phone.unmount()
 })

@@ -14,7 +14,7 @@ const OWN = ['https://myasn.app/', 'https://demo.myasn.app/', 'https://github.co
 export const isOwnSource = url => OWN.some(p => String(url ?? '').startsWith(p))
 
 const dayNumber = s => Math.round(Date.parse(`${s}T00:00:00Z`) / 86400000)
-export function dayText(day, now = Date.now()) {
+export function exploreDay(day, now = Date.now()) {
   if (!day) return ''
   const today = localDay(now), ago = dayNumber(today) - dayNumber(day)
   if (ago <= 0) return ago === 0 ? t('explore.today') : dateText(day, today)
@@ -29,7 +29,7 @@ function dateText(day, today) {
 
 export const priceText = (price, currency) => `${currency === 'TWD' ? 'NT$' : currency} ${new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(price)}`
 
-export const newsMeta = (x, cats, now) => [cats.find(c => c.key === x.category)?.label, x.source, dayText(x.source_date, now)].filter(Boolean).join('・')
+export const newsMeta = (x, cats, now) => [cats.find(c => c.key === x.category)?.label, x.source, exploreDay(x.source_date, now)].filter(Boolean).join('・')
 
 export const exploreCats = data => [{ key: EXPLORE_ALL, label: t('explore.all'), sub: t('explore.all_sub'), icon: 'tiles' }, ...(data?.newsCats ?? []).map(c => ({ ...c, icon: newsIcon(c.key) }))]
 

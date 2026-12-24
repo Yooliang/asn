@@ -63,7 +63,7 @@
 .xp-src:hover{text-decoration:underline}
 .xp-out{flex:none;width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .xp .xp-points{display:flex;flex-direction:column;gap:6px;padding:var(--sp-2) 14px var(--sp-1) 32px;list-style:disc;font-size:var(--fs-2);line-height:1.55}
-.xp-more{display:flex;justify-content:flex-end}
+.xp-more,.xp-goods-end{display:flex;justify-content:flex-end}
 .xp-goods-bar{display:flex;justify-content:space-around;gap:var(--sp-1);overflow-x:auto}
 .xp-gcat{flex:1 0 64px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:0;border:0;background:transparent;font-size:var(--fs-2);cursor:pointer}
 .xp-gcat-ic{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:50px;height:50px;border:1px solid var(--line);border-radius:50%;background:var(--panel);color:var(--xp-tint-fg)}
@@ -98,3 +98,6 @@
 .xp-cats{padding:var(--sp-1) 0}
 :root[data-skin="modern"] .xp-cats,:root[data-skin="line"] .xp-cats{padding:var(--sp-2)}
 .xp-news-foot{margin-top:2px}
+.xp-back{display:flex;align-items:center;gap:var(--sp-2);margin-left:calc(-1 * var(--sp-2))}
+.xp-back-t{font-size:18px;font-weight:700;line-height:1.4}
+.xp-goods-all{align-self:center}
