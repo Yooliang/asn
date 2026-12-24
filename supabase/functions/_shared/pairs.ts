@@ -3,6 +3,7 @@ import { expectsReplyArgs } from "./expects_reply.ts";
 import { NODE_ID_RE, ROOM_ID_RE } from "./id_format.ts";
 import { PARTNER_ID_RE } from "./partner_name.ts";
 import { agentOf, BODY_MAX, type Reply, replySeq, statusOfError } from "./rooms.ts";
+import { rpcCall } from "./rpc_call.ts";
 import { parseClientId } from "./send_client_id.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -32,15 +33,8 @@ const seqOf = (v: unknown): number | null | "bad" => {
   return typeof n === "number" && Number.isSafeInteger(n) && n >= 0 ? n : "bad";
 };
 
-async function call(deps: PairDeps, fn: string, args: Record<string, unknown>): Promise<{ data: Json } | Reply> {
-  const { data, error } = await deps.rpc(fn, args);
-  if (error) {
-    console.error(fn, error);
-    return err(500, "internal");
-  }
-  if (data?.error) return err(data.error === "same_identity" ? 409 : data.error === "not_receivable" ? 409 : statusOfError(data.error), data.error);
-  return { data };
-}
+const STATUS: Record<string, number> = { internal: 500, same_identity: 409, not_receivable: 409 };
+const call = rpcCall<Reply>((code) => err(STATUS[code] ?? statusOfError(code), code));
 const failed = (r: { data: Json } | Reply): r is Reply => "status" in r;
 
 const ringAll = (deps: PairDeps, topics: unknown, payload: Record<string, unknown>) =>
