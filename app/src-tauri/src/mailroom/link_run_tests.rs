@@ -445,16 +445,20 @@ async fn _6219_版本不合_只記一行白話_隔很久才再試_門鈴照常_�
         _ => vec![],
     })
     .await;
+    let t0 = std::time::Instant::now();
     let rig = rig(&s.base, on(), versioned());
-    let (bell_url, _seen) = crate::bell::tests::fake_server(|v| if v["event"] == "phx_join" { vec![crate::bell::tests::ok_reply(v)] } else { vec![] }).await;
+    let (bell_url, _seen) = crate::bell::tests::fake_server(|v| {
+        let bell = json!({"topic": v["topic"], "event": "broadcast", "payload": {"event": "bell", "payload": {"kind": "roster"}}}).to_string();
+        if v["event"] == "phx_join" { vec![crate::bell::tests::ok_reply(v), bell] } else { vec![] }
+    })
+    .await;
     let (tx, mut rings) = mpsc::unbounded_channel();
-    tokio::spawn(crate::bell::run(bell_url, "relay-bell-abc".into(), move |ring| {
+    tokio::spawn(hear(rig.relay.link.subscribe(), bell_url, "relay-bell-abc".into(), move |ring| {
         tx.send(ring.clone()).ok();
     }));
-    assert_eq!(next(&mut rings).await, Ring::Joined, "現有門鈴照常");
-    let t0 = std::time::Instant::now();
+    while next(&mut rings).await != scoped("roster") {}
     opens(&mut s, 3).await;
-    assert!(t0.elapsed() >= Duration::from_millis(500), "每次都要等滿才再試：{:?}", t0.elapsed());
+    assert!(t0.elapsed() >= Duration::from_millis(600), "每次都要等滿才再試：{:?}", t0.elapsed());
     let note = crate::link_core::version_note("too_old");
     while rig.logs.lock().unwrap().len() < 2 {
         assert!(t0.elapsed() < Duration::from_secs(5), "{:?}", rig.logs.lock().unwrap());
