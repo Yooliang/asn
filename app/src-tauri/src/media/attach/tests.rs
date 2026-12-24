@@ -156,6 +156,16 @@ fn 內容檢查_與副檔名對照() {
     assert!(!content_ok("application/octet-stream", b"%PDF-"));
 }
 
+#[test]
+fn 內容對不上_加密碼的檔與_utf16_文字檔說清楚原因_跟畫面同一份例子() {
+    let v: Value = serde_json::from_str(include_str!("../../../../../shared/test-vectors/attach-mismatch.json")).unwrap();
+    for c in v["cases"].as_array().unwrap() {
+        let (name, hex) = (c["name"].as_str().unwrap(), c["hex"].as_str().unwrap());
+        let bytes: Vec<u8> = (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap()).collect();
+        assert_eq!(parse_photo(&file_payload(name, &bytes, json!({}))).unwrap_err(), c["text"].as_str().unwrap(), "{name}");
+    }
+}
+
 #[tokio::test]
 async fn 寄檔案_內文是檔案替代文字_上傳帶原型別_信帶編號() {
     let port_cell = Arc::new(Mutex::new(0u16));

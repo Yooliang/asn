@@ -4,7 +4,7 @@
 //! 照片只收已經是 webp 的（檔頭 RIFF….WEBP、≤ 5 MB，位元組原樣上傳，不縮放、不帶縮圖）；png／jpg 等明確拒絕並說明先轉成 webp。
 //! 一般檔案：副檔名在白名單（pdf、txt、md、json、csv、zip、docx、xlsx、pptx）、內容檔頭對得上、≤ 25 MB；可執行檔、腳本一律擋。
 use super::{Fail, R};
-use crate::attach::{content_ok, file_mime, is_uuid, limit_of, same_host};
+use crate::attach::{content_ok, file_mime, is_uuid, limit_of, mismatch_text, same_host};
 use crate::bridge::attach::safe_text;
 use crate::relay::Relay;
 use serde_json::json;
@@ -73,7 +73,7 @@ pub fn prepare_file(file: &str) -> R<Item> {
         return Err(Fail::new(1, format!("{shown}：超過上限（至多 {limit_text} MB）")));
     }
     if !content_ok(mime, &bytes) {
-        return Err(Fail::new(1, format!("{shown}：檔案內容跟副檔名 .{ext} 對不上，已取消")));
+        return Err(Fail::new(1, format!("{shown}：{}", mismatch_text(mime, &bytes))));
     }
     Ok(Item { kind: if is_image { "image" } else { "file" }, mime: mime.to_string(), name: clean_upload_name(file, &ext), bytes })
 }
