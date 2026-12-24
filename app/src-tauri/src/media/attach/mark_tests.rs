@@ -44,7 +44,7 @@ async fn 另存_按取消或寫檔失敗_都不留標記_也不多出檔() {
     assert_eq!(save_pdf(None).await, Ok(None), "按取消");
     let missing_dir = dir.path().join("沒有這個資料夾").join("a.pdf");
     let e = save_pdf(Some(missing_dir.clone())).await.unwrap_err();
-    assert!(e.starts_with("存檔失敗："), "{e}");
+    assert_eq!(e, "存檔失敗：請換一個位置再試一次");
     assert!(!missing_dir.exists() && !missing_dir.parent().unwrap().exists());
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0, "什麼都沒多出來");
 }
@@ -67,4 +67,28 @@ async fn 另存_覆蓋存同一個路徑_標記補回來() {
     assert!(crate::download_mark::has_mark(&chosen), "覆蓋存檔之後又標記回來");
     assert_eq!(std::fs::read(&chosen).unwrap(), PDF);
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn 存到一半空間滿了_講白話_不留半個檔_原本就有的不刪() {
+    use std::io::{Error, ErrorKind};
+    let dir = tempfile::tempdir().unwrap();
+    let half = |kind: ErrorKind| {
+        move |p: &std::path::Path| {
+            std::fs::write(p, b"half").unwrap();
+            Err(Error::new(kind, "No space left on device (os error 28)"))
+        }
+    };
+    let fresh = dir.path().join("新的.pdf");
+    assert_eq!(super::write_saved(&fresh, half(ErrorKind::StorageFull)).unwrap_err(), "存檔失敗：空間不夠，清出空間或換一個位置再存");
+    assert!(!fresh.exists(), "沒存完的那個檔打不開，不能留著");
+    for kind in [ErrorKind::PermissionDenied, ErrorKind::ReadOnlyFilesystem] {
+        assert_eq!(super::write_saved(&fresh, half(kind)).unwrap_err(), "存檔失敗：這個位置不能存，換一個位置再試");
+    }
+    let old = dir.path().join("舊的.pdf");
+    std::fs::write(&old, b"old").unwrap();
+    super::write_saved(&old, half(ErrorKind::StorageFull)).unwrap_err();
+    assert!(old.exists(), "本來就在的檔不能刪掉");
+    super::write_saved(&fresh, |p| std::fs::write(p, b"ok")).unwrap();
+    assert_eq!(std::fs::read(&fresh).unwrap(), b"ok");
 }
