@@ -39,14 +39,19 @@ pub fn parse_model_spec(spec: &str) -> Option<(Option<String>, String)> {
     }
 }
 
-/// 把「切換模型」請求原子寫進該視窗的控制資料夾。請求編號相同＝覆蓋
-pub fn write_control_request(home: &Path, sid: &str, id: &str, provider: Option<&str>, model: &str, now_ms: u64) -> Result<(), String> {
+pub fn valid_thinking(s: &str) -> bool {
+    ["off", "minimal", "low", "medium", "high", "xhigh", "max"].contains(&s)
+}
+
+pub fn write_control_request(home: &Path, sid: &str, id: &str, provider: Option<&str>, model: &str, thinking: Option<&str>, now_ms: u64) -> Result<(), String> {
     if !valid_model(model) || provider.map(|p| !valid_provider(p)).unwrap_or(false) {
         return Err("模型名稱不合法（只能用英數與 . _ : @ -）".into());
     }
     let mut v = json!({ "v": 1, "id": id, "op": "set_model", "model": model, "at": now_ms });
-    if let Some(p) = provider {
-        v["provider"] = json!(p);
+    for (key, value) in [("provider", provider), ("thinking", thinking)] {
+        if let Some(x) = value {
+            v[key] = json!(x);
+        }
     }
     write_request(home, sid, id, &v)
 }
@@ -80,10 +85,13 @@ pub fn read_control_result(home: &Path, sid: &str, id: &str) -> Option<Value> {
     (v.get("id").and_then(Value::as_str) == Some(id) && v.get("ok").and_then(Value::as_bool).is_some()).then_some(v)
 }
 
-/// 結果轉成給人看的結果：成功回 { model, provider }，失敗回中文原因
 pub fn control_outcome(v: &Value) -> Result<Value, String> {
     if v.get("ok").and_then(Value::as_bool) == Some(true) {
-        return Ok(json!({ "model": v.get("model").cloned().unwrap_or(Value::Null), "provider": v.get("provider").cloned().unwrap_or(Value::Null) }));
+        let mut done = json!({ "model": v.get("model").cloned().unwrap_or(Value::Null), "provider": v.get("provider").cloned().unwrap_or(Value::Null) });
+        if let Some(level) = v.get("thinking").and_then(Value::as_str).filter(|l| valid_thinking(l)) {
+            done["effort"] = json!(level);
+        }
+        return Ok(done);
     }
     Err(match v.get("error").and_then(Value::as_str).unwrap_or("") {
         "not_found" => "pi 找不到這個模型（可以用「提供者/模型」指定，例如 anthropic/claude-sonnet-5）".to_string(),
@@ -127,8 +135,12 @@ fn window_busy(home: &Path, sid: &str, now_ms: u64, alive: &dyn Fn(u32) -> bool)
     read_windows(&windows_dir(home), now_ms, alive).into_iter().find(|w| w.session_id.as_deref() == Some(sid)).map(|w| w.status.as_deref() == Some("busy"))
 }
 
-fn queued(provider: Option<&str>, model: &str) -> Value {
-    json!({ "queued": true, "model": model, "provider": provider })
+fn queued(provider: Option<&str>, model: &str, thinking: Option<&str>) -> Value {
+    let mut v = json!({ "queued": true, "model": model, "provider": provider });
+    if let Some(level) = thinking {
+        v["effort"] = json!(level);
+    }
+    v
 }
 
 fn next_request_id(prefix: char, now: u64) -> String {
@@ -137,30 +149,42 @@ fn next_request_id(prefix: char, now: u64) -> String {
     format!("{prefix}{now}-{}-{}", std::process::id(), SEQ.fetch_add(1, Ordering::Relaxed))
 }
 
-/// 切換 `sid` 那一扇 pi 視窗的模型（`sid` 是夥伴目錄記的對話編號；不拿名字找，同名的兩扇不會弄錯）
-pub fn set_model(home: &Path, sid: &str, spec: &str, env: &SetModelEnv) -> Result<Value, String> {
+pub fn set_model(home: &Path, sid: &str, spec: &str, thinking: Option<&str>, env: &SetModelEnv) -> Result<Value, String> {
     let (provider, model) = parse_model_spec(spec).ok_or("模型名稱不合法（只能用英數與 . _ : @ -，可寫成 提供者/模型）")?;
+    if thinking.is_some_and(|l| !valid_thinking(l)) {
+        return Err("pi 沒有這個思考強度".into());
+    }
     let start = (env.now)();
     live_window(home, sid, start, env.alive).ok_or(NO_PI_WINDOW)?;
+    if thinking.is_some() && window_ext(home, sid) < THINKING_EXT {
+        return Err(OLD_EXT_THINKING.into());
+    }
     let id = next_request_id('m', start);
-    write_control_request(home, sid, &id, provider.as_deref(), &model, start)?;
-    let q = queued(provider.as_deref(), &model);
+    write_control_request(home, sid, &id, provider.as_deref(), &model, thinking, start)?;
+    let q = queued(provider.as_deref(), &model, thinking);
     await_request(home, sid, &id, env, q, control_outcome)
 }
 
-/// 找不到要動的 pi 視窗
 const NO_PI_WINDOW: &str = "找不到這個 pi 視窗（可能已經關了，或沒有裝 ASN 的 pi 擴充）";
 
-/// 擴充的功能版本（登記檔的 ext；舊擴充沒有＝0）
-pub fn window_ext(home: &Path, sid: &str) -> u64 {
+fn window_record(home: &Path, sid: &str) -> Option<Value> {
     if !valid_sid(sid) {
-        return 0;
+        return None;
     }
-    let f = windows_dir(home).join(format!("{sid}.json"));
-    std::fs::read_to_string(f).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.get("ext").and_then(Value::as_u64)).unwrap_or(0)
+    serde_json::from_str(&std::fs::read_to_string(windows_dir(home).join(format!("{sid}.json"))).ok()?).ok()
 }
 
-/// 收得下「改名」的擴充功能版本
+pub fn window_ext(home: &Path, sid: &str) -> u64 {
+    window_record(home, sid).and_then(|v| v.get("ext").and_then(Value::as_u64)).unwrap_or(0)
+}
+
+pub fn window_thinking(home: &Path, sid: &str) -> Option<String> {
+    window_record(home, sid)?.get("thinking").and_then(Value::as_str).filter(|l| valid_thinking(l)).map(String::from)
+}
+
+pub const THINKING_EXT: u64 = 4;
+pub const OLD_EXT_THINKING: &str = "這個 pi 的 ASN 擴充太舊，不能換思考強度；請更新 pi 的 ASN 擴充後再試";
+
 pub const RENAME_EXT: u64 = 2;
 pub const OLD_EXT_RENAME: &str = "這個 pi 的 ASN 擴充太舊，不能改名；請更新 pi 的 ASN 擴充後再試";
 
@@ -259,8 +283,8 @@ mod tests {
     #[test]
     fn 控制請求_原子寫入_欄位完整_壞值拒絕() {
         let h = home();
-        write_control_request(h.path(), "s1", "r1", Some("anthropic"), "claude-sonnet-5", NOW).unwrap();
-        write_control_request(h.path(), "s1", "r2", None, "gpt-6-sol", NOW).unwrap();
+        write_control_request(h.path(), "s1", "r1", Some("anthropic"), "claude-sonnet-5", None, NOW).unwrap();
+        write_control_request(h.path(), "s1", "r2", None, "gpt-6-sol", None, NOW).unwrap();
         let dir = control_dir(h.path()).join("s1");
         let mut names: Vec<String> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
         names.sort();
@@ -269,10 +293,10 @@ mod tests {
         assert_eq!((v["v"].as_u64(), v["id"].as_str(), v["op"].as_str(), v["model"].as_str(), v["provider"].as_str(), v["at"].as_u64()), (Some(1), Some("r1"), Some("set_model"), Some("claude-sonnet-5"), Some("anthropic"), Some(NOW)));
         let v2: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("r2.json")).unwrap()).unwrap();
         assert!(v2.get("provider").is_none(), "沒給提供者就不寫");
-        assert!(write_control_request(h.path(), "../s", "r", None, "m", NOW).is_err());
-        assert!(write_control_request(h.path(), "s1", "../r", None, "m", NOW).is_err());
-        assert!(write_control_request(h.path(), "s1", "r3", None, "bad model", NOW).is_err());
-        assert!(write_control_request(h.path(), "s1", "r3", Some("a/b"), "m", NOW).is_err());
+        assert!(write_control_request(h.path(), "../s", "r", None, "m", None, NOW).is_err());
+        assert!(write_control_request(h.path(), "s1", "../r", None, "m", None, NOW).is_err());
+        assert!(write_control_request(h.path(), "s1", "r3", None, "bad model", None, NOW).is_err());
+        assert!(write_control_request(h.path(), "s1", "r3", Some("a/b"), "m", None, NOW).is_err());
     }
 
     #[test]
@@ -315,7 +339,7 @@ mod tests {
                 fake_extension(h.path(), "s1", json!({"ok":true,"model":"claude-sonnet-5","provider":"anthropic","at":NOW}));
             }
         };
-        let r = set_model(h.path(), "s1", "anthropic/claude-sonnet-5", &env(&sleep, 10_000)).unwrap();
+        let r = set_model(h.path(), "s1", "anthropic/claude-sonnet-5", None, &env(&sleep, 10_000)).unwrap();
         assert_eq!(r, json!({"model":"claude-sonnet-5","provider":"anthropic"}));
         assert_eq!(calls.get(), 2);
     }
@@ -361,8 +385,7 @@ mod tests {
         let h = home();
         put_window_ext(h.path(), "sA", "同名", 2, "idle");
         put_window_ext(h.path(), "sB", "同名", 2, "busy");
-        // 兩扇都叫「同名」：照對話編號，請求只會寫進被指定的那一扇的控制資料夾
-        let r = set_model(h.path(), "sB", "claude-sonnet-5", &env(&|_| panic!("忙的時候不等"), 10_000)).unwrap();
+        let r = set_model(h.path(), "sB", "claude-sonnet-5", None, &env(&|_| panic!("忙的時候不等"), 10_000)).unwrap();
         assert_eq!(r["queued"], json!(true));
         assert_eq!(std::fs::read_dir(control_dir(h.path()).join("sB")).unwrap().count(), 1);
         assert!(!control_dir(h.path()).join("sA").exists(), "同名的另一扇沒被動到");
@@ -378,15 +401,15 @@ mod tests {
         let h = home();
         put_window(h.path(), "s1", "pi-a", 100);
         let no_sleep = |_ms: u64| {};
-        assert!(set_model(h.path(), "s9", "m", &env(&no_sleep, 1000)).unwrap_err().contains("找不到這個 pi 視窗"));
-        assert!(set_model(h.path(), "s1", "bad name", &env(&no_sleep, 1000)).unwrap_err().contains("不合法"));
+        assert!(set_model(h.path(), "s9", "m", None, &env(&no_sleep, 1000)).unwrap_err().contains("找不到這個 pi 視窗"));
+        assert!(set_model(h.path(), "s1", "bad name", None, &env(&no_sleep, 1000)).unwrap_err().contains("不合法"));
         let dead = SetModelEnv { now: &|| NOW, alive: &|p| p != 100, sleep: &no_sleep, wait_ms: 1000, poll_ms: 500 };
-        assert!(set_model(h.path(), "s1", "m", &dead).unwrap_err().contains("找不到這個 pi 視窗"), "pid 已死的視窗不算");
+        assert!(set_model(h.path(), "s1", "m", None, &dead).unwrap_err().contains("找不到這個 pi 視窗"), "pid 已死的視窗不算");
         let n = std::cell::Cell::new(0u32);
         let sl = |_ms: u64| n.set(n.get() + 1);
-        assert!(set_model(h.path(), "s1", "m", &env(&sl, 1500)).unwrap_err().contains("沒有回應"));
+        assert!(set_model(h.path(), "s1", "m", None, &env(&sl, 1500)).unwrap_err().contains("沒有回應"));
         assert_eq!(n.get(), 3, "等 1500ms、每 500ms 看一次");
         let sleep_err = |_ms: u64| fake_extension(h.path(), "s1", json!({"ok":false,"error":"not_found","at":NOW}));
-        assert!(set_model(h.path(), "s1", "nope", &env(&sleep_err, 10_000)).unwrap_err().contains("找不到這個模型"));
+        assert!(set_model(h.path(), "s1", "nope", None, &env(&sleep_err, 10_000)).unwrap_err().contains("找不到這個模型"));
     }
 }

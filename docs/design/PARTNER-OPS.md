@@ -163,6 +163,8 @@ migration → relay 函式 → 發 ASN（電腦版與安卓同一版）。順序
 ### 詳情結果（`partner_op_result.result`，≤4 KB）
 
 `{pid, model, effort, engine:"claude", cwd, started_at, status, opened_by:"asn"|"user", shell_chain:[程式名…], mod_installed, context?:{used, limit, percent}}`。
+pi 視窗的詳情（#6999，給切換模型的畫面標「目前」用）：`{engine:"pi", pid, model, cwd, status, effort?}`。`effort` 是登記檔記的檔位；擴充版本小於 4 時不帶這一欄，畫面就不顯示思考強度。
+pi 的切換模型（#6999）：型號與 `effort` 走同一個請求；只換 `effort` 時由那台電腦補上目前的型號。`effort` 收 off、minimal、low、medium、high、xhigh、max；型號沒有那一檔時 pi 會自動換，`result.effort` 是實際變成的那一檔。
 `shell_chain` 由外往內排（例如 `windowsterminal.exe, powershell.exe, claude.exe`），只有執行檔名稱，不含路徑與命令列參數。關閉的結果是 `{pid, kept_terminal}`。
 
 ### 接到橋的輪詢

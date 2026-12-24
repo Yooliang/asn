@@ -16,9 +16,9 @@ const ID_RE = /^[A-Za-z0-9_-]{1,128}$/
 export const MODEL_RE = /^[A-Za-z0-9._:@-]{1,100}$/
 export const PROVIDER_RE = /^[A-Za-z0-9._-]{1,50}$/
 export const OPS = ['set_model', 'set_name']
+export const THINKING = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
 const RESULT_SUFFIX = '.result.json'
 
-/** 讀一個請求檔；不合格（壞 JSON、檔名與 id 不符、不認得的動作、模型代號不合法）回 null */
 export function parseRequest(file, id) {
   try {
     const e = JSON.parse(fs.readFileSync(file, 'utf8'))
@@ -27,7 +27,8 @@ export function parseRequest(file, id) {
     if (e.op === 'set_name') return validRename(e.name) ? { id, op: e.op, name: e.name, at } : null
     if (typeof e.model !== 'string' || !MODEL_RE.test(e.model)) return null
     if (e.provider != null && (typeof e.provider !== 'string' || !PROVIDER_RE.test(e.provider))) return null
-    return { id, op: e.op, model: e.model, provider: e.provider ?? null, at }
+    if (e.thinking != null && !THINKING.includes(e.thinking)) return null
+    return { id, op: e.op, model: e.model, provider: e.provider ?? null, at, ...(e.thinking != null ? { thinking: e.thinking } : {}) }
   } catch {
     return null
   }
@@ -65,6 +66,7 @@ export function writeResult(controlDir, sessionId, id, result, now = Date.now())
   const rec = { v: 1, id, ok: result?.ok === true, at: now }
   if (result?.model) rec.model = String(result.model).slice(0, 100)
   if (result?.provider) rec.provider = String(result.provider).slice(0, 50)
+  for (const k of ['thinking', 'thinkingError']) if (result?.[k]) rec[k] = String(result[k]).slice(0, 40)
   if (result?.name) rec.name = String(result.name).slice(0, 40)
   if (result?.error) rec.error = String(result.error).slice(0, 40)
   if (Array.isArray(result?.providers)) rec.providers = result.providers.slice(0, 20).map(p => String(p).slice(0, 50))
@@ -95,7 +97,20 @@ export function pickModel({ available = [], all = [] }, provider, modelId) {
   return { error: 'not_found' }
 }
 
-/** 清掉太舊的請求與結果（避免資料夾一直長大） */
+export async function switchModel(pi, lists, { provider, model, thinking }) {
+  const picked = pickModel(lists, provider, model)
+  if (picked.error) return { ok: false, error: picked.error, providers: picked.providers }
+  if (!(await pi.setModel(picked.model))) return { ok: false, error: 'no_api_key' }
+  const done = { ok: true, model: picked.model.id, provider: picked.model.provider }
+  if (thinking == null) return done
+  try {
+    pi.setThinkingLevel(thinking)
+    return { ...done, thinking: pi.getThinkingLevel() }
+  } catch {
+    return { ...done, thinkingError: 'failed' }
+  }
+}
+
 export function pruneControl(controlDir, sessionId, now, maxAgeMs) {
   if (!validSessionId(sessionId)) return
   const dir = path.join(controlDir, sessionId)
