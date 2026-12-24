@@ -1,0 +1,7 @@
+{
+  "reason": "#6994 切換模型改成同一個對話框（窄版是從下方出來的抽屜），裡面分模型、版本、思考強度三組：這台電腦的 Claude 窄版原本是四顆型號鈕加一個確認框，現在是抽屜停在選好 Sonnet、還沒按「切換」；電腦寬版原本是下拉選單，現在是對話框。",
+  "scenarios": [
+    "list-narrow-model-switch-local",
+    "list-switch-models-claude"
+  ]
+}

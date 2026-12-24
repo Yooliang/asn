@@ -2,8 +2,10 @@ import { OK_CATCH_END_JS, SHOWN_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
 import { DTERM_ME, DTERM_MEMBERS, LTERM_MEMBERS, LTERM_ME } from '../smoke-desk-term.mjs'
 import { storeWithMe } from '../smoke-me.mjs'
 
+const CHOICES = { local: '[data-pick="model"] button', remote: 'button[data-model]' }
 const AFTER_PICK = {
-  local: `if (!await until(() => all('.dlg button').some(b => b.textContent.includes('關掉並切換')))) return { ok: false, why: '本機視窗選了型號後沒有出現寬版的確認框' };
+  local: `const go = () => all('.partner-actions button').find(b => b.textContent.trim() === '切換');
+  if (!await until(() => go() && !go().disabled)) return { ok: false, why: '本機視窗選了型號後「切換」應該能按' };
   if (!(globalThis.__smokeCalls || []).some(c => c[0] === 'model_switch_query')) return { ok: false, why: '本機視窗沒有查目前的模型' };`,
   remote: `if (!await until(() => (globalThis.__smokeCalls || []).some(c => c[0] === 'relay_partner_op'))) return { ok: false, why: '別台視窗選了型號後沒有送出' };
   if ((globalThis.__smokeCalls || []).some(c => c[0] === 'model_switch_query')) return { ok: false, why: '別台視窗不該走本機切換' };`,
@@ -21,7 +23,7 @@ const source = where => `(async () => {
   opener().click();
   if (!await until(() => row() && row().getAttribute('aria-disabled') !== 'true')) return { ok: false, why: '「⋯」裡的切換模型不能按：' + (row()?.textContent || '沒有這一項') };
   row().click();
-  const choices = () => all('button[data-model]');
+  const choices = () => all('${CHOICES[where]}');
   if (!await until(() => choices().length === 4 && choices().some(b => !b.disabled))) return { ok: false, why: '應該列四個型號，實際：' + choices().map(b => b.textContent.trim()).join('、') };
   if (all('[aria-label="模型"]').length) return { ok: false, why: 'Claude 視窗不該出現手打型號的欄位' };
   choices().find(b => !b.disabled && b.textContent.includes('Sonnet')).click();
