@@ -105,14 +105,15 @@ test('#6787 index：沒設機密的 404 擋在金鑰驗證與資料庫呼叫之�
   assert.match(src, /const linkLimiter = new TtsLimiter\(LINK_PER_MINUTE, LINK_PER_HOUR\)/)
 })
 
-test('#6787 網頁級別：link_token 是 D，在禁止清單、不在放行清單', () => {
+test('#6214 網頁級別：link_token 是 B（發出憑證），在放行清單、不在禁止清單，兩邊各只列一次；忙閒憑證照舊不放', () => {
   const src = read(`${FN}/_shared/web_session.ts`)
   const denied = src.slice(src.indexOf('export const WEB_DENIED_ACTIONS'), src.indexOf('export const WEB_ACTION_LEVELS'))
   const levels = src.slice(src.indexOf('export const WEB_ACTION_LEVELS'))
   const allowed = src.slice(src.indexOf('export const WEB_ALLOWED_ACTIONS'), src.indexOf('export const DEVICE_WEB_ACTIONS'))
-  assert.ok(denied.includes('"link_token"'))
-  assert.ok(!allowed.includes('"link_token"'))
-  assert.ok(levels.slice(levels.indexOf('  D: ['), levels.indexOf('  待定:')).includes('"link_token"'))
+  assert.ok(!denied.includes('"link_token"') && denied.includes('"presence_token"'))
+  assert.equal(allowed.split('"link_token"').length - 1, 1)
+  assert.ok(!allowed.includes('"presence_token"'))
+  assert.ok(levels.slice(levels.indexOf('  B: ['), levels.indexOf('  C: [')).includes('"link_token"'))
   assert.equal(levels.split('"link_token"').length - 1, 1)
 })
 

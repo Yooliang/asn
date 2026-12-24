@@ -25,6 +25,7 @@ import { notify, messageText } from '../notice/notify.mjs'
 import { peerName } from '../notice/toast-notify.mjs'
 import { clipRecordLine, recordRow, recordSink } from '../notice/notify-sinks.mjs'
 import { takeChatNote } from '../chat/chat-note.mjs'
+import { createHandedMail } from './handed-mail.mjs'
 import { noticeOf, expiresAt, fileMimeOf, friendlyPhotoError, normalizePhotos, stripPhotoLines } from '../photo/photo.mjs'
 import { applyStatusRow, chunkIds, collectPollIds } from '../chat/sent-status.mjs'
 import { OLDER_PAGE, hiddenStep, historyUnsupported, judgeOlder, mergeHistory, mergeMine, olderBeforeIso, olderCursor } from '../chat/history.mjs'
@@ -124,7 +125,7 @@ export class AsnCore {
     this.presence = null
     this.timers = []
     this.paced = createCoreTimers({ screen, network, now, refreshList: () => this.refreshRoster(), pullInbox: () => this.pull('poll'), syncReads: () => this.syncReads(), failing: () => this.conn === 'off', readsDue: () => this.#readsDue(), rosterMs, pollMs: this.pollMs })
-    this.pulling = this.again = false
+    this.pulling = this.again = false; this.handed = createHandedMail()
     this.statusPulling = false
     this.statusAgain = false
     this.saveTimer = null
@@ -365,17 +366,18 @@ export class AsnCore {
   #setConn(c, why = '') { if (c === 'on' && this.conn === 'off') this.readSynced = false; if (c === 'on') this.paced.reached(); if (this.conn !== c || this.connWhy !== why) { this.conn = c; this.connWhy = c === 'off' ? why : ''; this.emit('state') } }
   #decorate(f) { return { ...f, hue: hueOf(f.id), dp: initial(f.nick) } }
 
-  async pull(why = 'poll') {
-    if (this.pulling) { this.again = true; return }
-    this.pulling = true; this.paced.inbox.mark()
+  async #readInbox() { this.again = false; const got = await this.transport.inbox(); this.#setConn('on'); return got }
+
+  async pull(why = 'poll', given = null) {
+    const forMe = m => m.to_agent === this.windowName || this.aliases.has(m.to_agent)
+    if (given) this.handed.add(given)
+    if (!given || given.some(m => !forMe(m))) this.again = true
+    if (this.pulling) return
+    this.pulling = true; if (!given) this.paced.inbox.mark()
     try {
-      do {
-        this.again = false
-        const { messages = [] } = (await this.transport.inbox()) ?? {}
-        this.#setConn('on')
-        const ids = []
-        let itemErr = null
-        const forMe = m => m.to_agent === this.windowName || this.aliases.has(m.to_agent)
+      while (this.again || this.handed.waiting()) {
+        const { messages = [] } = this.handed.take() ?? (await this.#readInbox()) ?? {}
+        const ids = []; let itemErr = null
         const backlog = m => m?.spooled === true || (this.backlogAfterMs > 0 && this.now() - (Date.parse(m?.created_at) || this.now()) > this.backlogAfterMs)
         const fresh = messages.filter(m => backlog(m) && forMe(m) && !this.seen.has(m.id))
         if (this.backlogAfterMs > 0 && fresh.length) await withTimeout(this.syncReads(true), Math.min(this.stepMs, BACKLOG_READ_WAIT_MS), 'readSync').catch(e => this.log(`read_sync skipped: ${e.message}`))
@@ -409,18 +411,17 @@ export class AsnCore {
         }
         if (ids.length) {
           await this.flush()
-          // 不是 UUID 的編號會讓整批 ack 永遠失敗：先濾掉、寫 log（那封信在後台不會被確認收到，但不再擋住其他信）
           const bad = ids.filter(i => !UUID_RE.test(String(i)))
           if (bad.length) { this.log(`ack skipped ${bad.length} bad id(s): ${bad.slice(0, 3).map(i => String(i).slice(0, 12)).join(',')}`); ids.splice(0, ids.length, ...ids.filter(i => UUID_RE.test(String(i)))) }
-          for (let i = 0; i < ids.length; i += ACK_CHUNK) await this.transport.ack(ids.slice(i, i + ACK_CHUNK))   // 分批 ack，一批最多 100 個
-          ids.forEach(i => this.seen.delete(i))
+          for (let i = 0; i < ids.length; i += ACK_CHUNK) await this.transport.ack(ids.slice(i, i + ACK_CHUNK))
+          ids.forEach(i => this.seen.delete(i)); this.handed.settled(ids)
         }
         if (quietN) {
           this.log(`spool delivered ${quietN} message(s) quietly`)
           this.emit('notify', { kind: 'msg', friend: quietLast, line: messageText('digest_msgs', { peer: peerName(quietLast.nick), n: quietN }), count: quietN, sound: 'msg', toast: true, digest: true })
         }
         if (itemErr) this.#setConn('off', '有信件處理失敗（已跳過，詳見記錄）')
-      } while (this.again)
+      }
     } catch (e) { this.log(`pull failed (${why}): ${e.message}`); this.#setConn('off', connReason(e)) }
     finally { this.pulling = false }
     void this.refreshSentStatus(why)

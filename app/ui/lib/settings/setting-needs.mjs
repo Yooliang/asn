@@ -137,6 +137,8 @@ export const ITEM_NEEDS = build(
   group([], 'file.local.asnWebStore'),
   group([], 'file.local.asnWebDevice'),
   group([], 'file.local.asnBrowserCredential'),
+  group([], 'file.local.asnLinkCursor'),
+  group([], 'file.local.asnResumeCursor'),
   group([], 'file.onboard.done'),
   group([], 'file.settings.old_names'),
   group(['quotaReader'], 'file.quota-readers.grok_usage', 'file.quota-readers.agy_usage', 'file.quota-readers.extra_claude_usage'),
