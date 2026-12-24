@@ -112,3 +112,17 @@ fn _6221_截圖模式不啟動連線() {
     let before = lib.split("link_run::start(").next().unwrap().trim_end();
     assert!(before.ends_with("if handle.state::<App>().shot.is_none() {"), "啟動要包在「不是截圖模式」裡");
 }
+
+#[tokio::test]
+async fn _6939_剛換的憑證被常駐層退回_先短暫重試_連三次才當成沒開放() {
+    static ASKED: Mutex<Vec<(bool, u32)>> = Mutex::new(vec![]);
+    let mut s = server(vec![token(REJECTED); 4], |_, _| vec![]).await;
+    let rest = |kind, n| {
+        ASKED.lock().unwrap().push((kind == FailKind::Refused, n));
+        Duration::from_millis(20)
+    };
+    let _rig = rig(&s.base, on(), Pace { rest, ..pace() });
+    assert_eq!(offers(&mut s, 4).await, [REJECTED; 4]);
+    assert_eq!(ASKED.lock().unwrap()[..3], [(false, 1), (false, 2), (false, 3)]);
+    quiet(&mut s.seen, 1).await;
+}
