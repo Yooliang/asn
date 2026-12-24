@@ -89,7 +89,7 @@ test('改了專案：存進這台的設定，也送到後台', async () => {
   prefs.projects.value = addProject(prefs.projects.value, '後台', { at: Date.now(), id: 'backend001' }).state
   prefs.projectOrder.value = ['backend001', 'website001']
   const names = v => v?.projects?.map(p => p.name).sort()
-  const patches = () => calls.filter(c => c[0] === 'settings_patch' && c[1].name === 'me').map(c => c[1].patch)
+  const patches = () => calls.filter(c => c[0] === 'settings_patch' && c[1].patch.winMode).map(c => c[1].patch)
   assert.equal(await until(() => patches().some(p => p.projects?.projects?.length === 2)), true, '專案沒有存到這台')
   const last = patches().at(-1)
   assert.deepEqual([names(last.projects), last.projectOrder, last.projectsOwner], [['官網', '後台'].sort(), ['backend001', 'website001'], 'account-a'])

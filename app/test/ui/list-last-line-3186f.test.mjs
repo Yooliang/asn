@@ -25,12 +25,12 @@ const emptyRoom = { chatId: 'room:g2', name: '空群組', count: 2, unread: 0, l
 const DEVICE_GROUP = { key: 'H', kind: 'device', label: '家用', items: [amy, quiet, fresh] }
 
 const source = read('../../ui/pages/list/use-tabs-prefs.mjs')
-const between = (from, to) => {
+const between = (from, to, source) => {
   const start = source.indexOf(from), end = source.indexOf(to, start + from.length)
-  assert.ok(start >= 0 && end > start, `use-tabs-prefs 找不到「${from}」到「${to}」這一段`)
+  assert.ok(start >= 0 && end > start, `名單頁找不到「${from}」到「${to}」這一段`)
   return source.slice(start, end)
 }
-const region = between('const narrowRooms = computed(', '\n') + '\n' + between('const lastOf = id =>', 'const onlyLabel = computed(')
+const region = [between('const shownDim = computed(', 'export const projectRooms', read('../../ui/pages/list/ads-terms.mjs')).replaceAll('export ', ''), between('const narrowRooms = computed(', '\n', source), between('const lastOf = id =>', 'const onlyLabel = computed(', source)].join('\n')
 
 const groupsAt = (width, { byDevice = false, pinned = [], picked = null } = {}) => {
   const rooms = [room, emptyRoom]

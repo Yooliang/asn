@@ -186,7 +186,7 @@ export const railMax = ref(DEVICE_TAB_MAX)
 export const shownDim = computed(() => shownGroupDim({ narrow: isNarrow({ mode: ui.mode, width: win.width }), skin: skin.value, tabDim: dims.tabDim, groupDim: dims.groupDim, groupPicked: dims.groupPicked }))
 export const byProject = computed(() => shownDim.value === PROJECT_DIM)
 export const projectRooms = computed(() => { void activityTick.value; return byProject.value ? projectRoomRows(roomRows.value) : [] })
-export const pages = computed(() => pageTabs(friendsAct.value, dims.tabDim, { selfNode: info.node, selfName: selfDeviceName.value, nodeNames: nodeNames.value, nodeOrder: nodeOrder.value, deviceOrder: devPrefs.deviceOrder, shown: devPrefs.deviceShown, removed: devPrefs.deviceRemoved, cloudOnline: cloudOnline.value, max: railMax.value, hideEmptySelf: hidesOwnTab(), rooms: projectRooms.value }))
+export const pages = computed(() => pageTabs(friendsAct.value, dims.tabDim, { selfNode: info.node, selfName: selfDeviceName.value, nodeNames: nodeNames.value, nodeOrder: nodeOrder.value, deviceOrder: devPrefs.deviceOrder, shown: devPrefs.deviceShown, removed: devPrefs.deviceRemoved, cloudOnline: cloudOnline.value, rooms: projectRooms.value, max: railMax.value, hideEmptySelf: hidesOwnTab() }))
 
 const startTab = info.shot ? normalizeTab(savedMe.shotTab) : ''
 export const shotTab = ref(startTab || (dims.tabDim === 'device' ? info.node : ''))
