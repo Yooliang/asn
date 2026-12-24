@@ -193,8 +193,7 @@ fn give_to_owner(home: &Path, l: &Lookup, cred: &[u8]) -> R<Option<String>> {
     let real = saved_accounts(home).into_iter().find(|s| (!uuid.is_empty() && &s.uuid == uuid) || &s.email == email);
     let Some(real) = real.filter(|s| has_refresh_token(cred) && std::fs::read(s.dir.join(CRED)).is_ok_and(|old| newer(cred, &old))) else { return Ok(None) };
     atomic::write(&real.dir.join(CRED), cred, atomic::SECRET_SETTINGS)?;
-    let _ = std::fs::remove_file(real.dir.join(QUAR));
-    let _ = write_usable_at(&real.dir, crate::auth::now_ms() as i64);
+    mark_verified(&real.dir);
     Ok(Some(real.email))
 }
 
@@ -208,8 +207,7 @@ pub(super) fn write_back_current(home: &Path, who: &dyn Fn(&[u8]) -> Lookup, old
             if ok {
                 atomic::write(&owner.dir.join(CRED), c, atomic::SECRET_SETTINGS)?;
                 atomic::write(&owner.dir.join(FRAG), frag.as_bytes(), atomic::SETTINGS)?;
-                let _ = std::fs::remove_file(owner.dir.join(QUAR));
-                let _ = write_usable_at(&owner.dir, crate::auth::now_ms() as i64);
+                mark_verified(&owner.dir);
                 elog!("切走前核對 {}：{what}，已回存", owner.email);
             } else if unproven(&l, c) && std::fs::read(owner.dir.join(CRED)).is_ok_and(|old| &old == c) {
                 elog!("切走前核對 {}：{what}，跟存的那份一樣，不用再存", owner.email);
@@ -218,7 +216,7 @@ pub(super) fn write_back_current(home: &Path, who: &dyn Fn(&[u8]) -> Lookup, old
                 elog!("切走前核對 {}：{what}，先存成隔離檔，切回時再核對", owner.email);
             } else {
                 if matches!(l, Lookup::Account { .. }) {
-                    let _ = std::fs::remove_file(owner.dir.join(QUAR));
+                    clear_unverified(&owner.dir);
                 }
                 match give_to_owner(home, &l, c)? {
                     Some(real) => elog!("切走前核對 {}：{what}，存回 {real} 名下", owner.email),
@@ -330,10 +328,10 @@ pub fn switch_impl(home: &Path, email: &str, fault: Fault, who: &dyn Fn(&[u8]) -
     match quar_done {
         Some(true) => {
             atomic::write(&dir.join(CRED), &tgt_cred, atomic::SECRET_SETTINGS)?;
-            let _ = std::fs::remove_file(dir.join(QUAR));
+            clear_unverified(&dir);
         }
         Some(false) => {
-            let _ = std::fs::remove_file(dir.join(QUAR));
+            clear_unverified(&dir);
         }
         None => {}
     }

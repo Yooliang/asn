@@ -244,6 +244,9 @@ mod hold_tests;
 #[path = "claude_accounts/tests.rs"]
 #[cfg(test)]
 mod tests;
+#[path = "claude_accounts/keep_fresh_tests.rs"]
+#[cfg(test)]
+mod keep_fresh_tests;
 #[path = "claude_accounts/config_dir_tests.rs"]
 #[cfg(test)]
 mod config_dir_tests;
@@ -271,7 +274,7 @@ use self::auto::{OWN_WRITE, cred_owner, fingerprint, mark_own_write, take_own_wr
 #[allow(unused_imports)]
 pub use self::auto::{AutoOutcome, ExternalChange, Steady, Watch, AUTO_FIRST, auto_every, auto_loop, auto_loop_with, auto_sync, auto_tick};
 #[allow(unused_imports)]
-use self::library::{info_of, read_cred, read_usable_at, saved_accounts, write_usable_at};
+use self::library::{clear_unverified, info_of, mark_verified, read_cred, read_usable_at, saved_accounts, write_usable_at};
 #[allow(unused_imports)]
 pub use self::library::{current_email, current_identity, current_login_in, delete, identity_in_text, library_suspect, list_in, migrate_legacy, save_current};
 #[allow(unused_imports)]

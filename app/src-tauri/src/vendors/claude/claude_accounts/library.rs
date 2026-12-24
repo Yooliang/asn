@@ -117,6 +117,20 @@ pub(super) fn write_usable_at(dir: &Path, now_ms: i64) -> std::io::Result<()> {
     atomic::write(&dir.join(USABLE_AT), now_ms.to_string().as_bytes(), atomic::SETTINGS)
 }
 
+pub(super) fn clear_unverified(dir: &Path) {
+    match std::fs::remove_file(dir.join(QUAR)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => elog!("帳號庫裡留著待核對的登入刪不掉：{e}"),
+        _ => {}
+    }
+}
+
+pub(super) fn mark_verified(dir: &Path) {
+    clear_unverified(dir);
+    if let Err(e) = write_usable_at(dir, crate::auth::now_ms() as i64) {
+        elog!("帳號庫裡記不下上次確認可用的時間：{e}");
+    }
+}
+
 pub fn list_in(home: &Path, cfg_env: Option<std::ffi::OsString>) -> Vec<AccountInfo> {
     let cur = fragment_at(&crate::claude_login::live_json_path(home, cfg_env)).ok().flatten();
     saved_accounts(home)
@@ -152,7 +166,7 @@ pub fn save_current(home: &Path) -> R<AccountInfo> {
     std::fs::create_dir_all(&dir)?;
     atomic::write(&dir.join(CRED), &cred, atomic::SECRET_SETTINGS)?;
     atomic::write(&dir.join(FRAG), frag.as_bytes(), atomic::SETTINGS)?;
-    let _ = std::fs::remove_file(dir.join(QUAR));
+    clear_unverified(&dir);
     list_in(home, None).into_iter().find(|a| a.email == email).ok_or(AccErr::NotFound)
 }
 
