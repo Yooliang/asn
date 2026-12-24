@@ -37,6 +37,7 @@ pub mod slash;
 #[cfg(desktop)]
 pub mod usage_totals;
 pub mod rooms;
+mod card_hint;
 pub mod worker;
 
 #[cfg(test)]
