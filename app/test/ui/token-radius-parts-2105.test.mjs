@@ -9,14 +9,16 @@ import { RADIUS_TOKENS, hasImport, kitScopeDefs, radiusDefinitions, radiusVarRef
 import { boundNames, cssUnescape, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, propertyInitialValues, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { decodePct } from '../helpers/const-fold-2105.mjs'
+import { pagesOf } from '../helpers/sheet-pages-2105.mjs'
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 const SCANNER_IMPORT = "import { RADIUS_TOKENS, hasImport, kitScopeDefs, radiusDefinitions, radiusVarRefs, resolveLoose, scanRadius, sheetLoaded, styleImportHrefs, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
 const GUARD_IMPORT = "import { boundNames, cssUnescape, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'"
 const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, maskCommentsAndStrings, propertyInitialValues, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"; const FOLD_IMPORT = "import { decodePct } from '../helpers/const-fold-2105.mjs'"
-const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT, FOLD_IMPORT])
-const BANNED_NAMES = Object.freeze(['RADIUS_TOKENS', 'scanRadius', 'radiusDefinitions', 'radiusVarRefs', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'resolveLoose', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'blankForeign', 'boundNames', 'lexJs', 'scan', 'declsOf', 'radiusDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'RADIUS_NAME', 'TOKEN_NAME', 'RADIUS_VAR', 'SP_NAME', 'cssUnescape', 'kitScopeDefs', 'decodePct', 'hasImport', 'styleImportHrefs', 'sheetLoaded', 'makeImportViolations'])
+const PAGES_IMPORT = "import { pagesOf } from '../helpers/sheet-pages-2105.mjs'"
+const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT, FOLD_IMPORT, PAGES_IMPORT])
+const BANNED_NAMES = Object.freeze(['RADIUS_TOKENS', 'scanRadius', 'radiusDefinitions', 'radiusVarRefs', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'resolveLoose', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'blankForeign', 'boundNames', 'lexJs', 'scan', 'declsOf', 'radiusDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'RADIUS_NAME', 'TOKEN_NAME', 'RADIUS_VAR', 'SP_NAME', 'cssUnescape', 'kitScopeDefs', 'decodePct', 'hasImport', 'styleImportHrefs', 'sheetLoaded', 'makeImportViolations', 'pagesOf'])
 const ASN_OVERRIDE_RE = /(?:@property(?:\s|\/\*[\s\S]*?\*\/)*--asn-(?:(?:switch-knob-|switch-)?radius|gap(?:-s)?|hit|switch-pad)(?![\w-])|--asn-(?:(?:switch-knob-|switch-)?radius|gap(?:-s)?|hit|switch-pad)(?:\s|\/\*[\s\S]*?\*\/)*:)/i
 const SET_PROP_RE = /(?:(?<![\w$])setProperty|\[(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n\r\u2028\u2029]*[\n\r\u2028\u2029])*['\"`]setProperty['\"`](?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n\r\u2028\u2029]*[\n\r\u2028\u2029])*\])(?:(?:(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n\r\u2028\u2029]*[\n\r\u2028\u2029])*)|\)|\?\.)*(?:\((?:(?:(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n\r\u2028\u2029]*[\n\r\u2028\u2029])*)|\.|\[|\()*|\.(?:call|apply)(?:(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n\r\u2028\u2029]*[\n\r\u2028\u2029])*)\((?:[^,'\"`]*,)(?:(?:(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n\r\u2028\u2029]*[\n\r\u2028\u2029])*)|\[)*|,(?:[^,'\"`]*,)(?:(?:(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n\r\u2028\u2029]*[\n\r\u2028\u2029])*)|\[)*)['\"`]--(?:radius-1|sp-[1-5]|asn-(?:(?:switch-knob-|switch-)?radius|gap(?:-s)?|hit|switch-pad))(?![\w-])/
 const jsNorm = s => s.replace(/&#(\d+);?/g, (_, n) => String.fromCodePoint(Math.min(+n, 0x10ffff))).replace(/&#[xX]([0-9a-f]+);?/gi, (_, h) => String.fromCodePoint(Math.min(parseInt(h, 16), 0x10ffff))).replace(/\\u\{([0-9a-f]+)\}/gi, (_, h) => String.fromCodePoint(Math.min(parseInt(h, 16), 0x10ffff))).replace(/\\u([0-9a-f]{4})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\x([0-9a-f]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/--asn\\([0-9a-f]{1,6})\s?/gi, (_, h) => '--asn' + String.fromCodePoint(parseInt(h, 16))).replace(/\\-/g, '-'); const asnDefsOf = css => { const defs = []; for (const rule of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)) for (const m of rule[2].matchAll(/(?<![\w-])(--asn-(?:switch-knob-|switch-)?radius|--asn-gap(?:-s)?|--asn-hit|--asn-switch-pad)\s*:([^;}]+)/g)) defs.push([rule[1].trim().replace(/\s+/g, ' '), m[1], m[2].trim()]); return defs }
@@ -204,7 +206,7 @@ test('#2105 載入 parts 的頁面都有以啟用中的 link 載入定義 token 
     .filter(f => String(f).endsWith('.html'))
     .map(f => String(f).split(path.sep).join('/'))
   const loading = pages.filter(f => sheetLoaded(`pages/${f}`, read(`ui/pages/${f}`), 'parts/parts.css')).sort()
-  assert.deepEqual(loading, ['liff/liff.html', 'list/list.html'], '載入 parts.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
+  assert.deepEqual(loading, pagesOf('parts/parts.css'), '載入 parts.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
   for (const f of loading) {
     assert.ok(loadsKitCss(read(`ui/pages/${f}`)), `${f} 用了 var(--radius-1) 卻沒以 link href 載入 kit.css`)
     assert.ok(sheetLive(`pages/${f}`, read(`ui/pages/${f}`), 'themes/base/kit.css'), `${f} 的 kit.css 連結要是啟用中的 stylesheet（rel 含 stylesheet 且非 alternate、無 disabled、media 缺省或 all／screen、href 解析後恰為 themes/base/kit.css）`)
@@ -262,7 +264,7 @@ test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整
   assert.deepEqual(RADIUS_TOKENS, { '--radius-1': '4px' })
   assert.throws(() => { RADIUS_TOKENS['--radius-1'] = '9px' }, TypeError, '改 RADIUS_TOKENS 的值要丟錯')
   assert.equal(RADIUS_TOKENS['--radius-1'], '4px')
-  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\n' + SPACING_IMPORT + '\n' + FOLD_IMPORT
+  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\n' + SPACING_IMPORT + '\n' + FOLD_IMPORT + '\n' + PAGES_IMPORT
   assert.deepEqual(importViolations(text), [], 'parts 圓角守門要完整匯入共用掃描器與 loadsKitCss 且不准本地遮蔽')
   assert.deepEqual(importViolations(exactImports), [], '正常完整匯入行要通過')
   for (const exact of EXACT_IMPORTS) {
