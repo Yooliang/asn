@@ -81,5 +81,5 @@ for (const [what, code] of [['寫入出錯', ''], ['檔案一直被占用、補�
 
 test('清單頁一載入就走這條，之後讀到的都是搬好的那份', () => {
   const src = fs.readFileSync(new URL('../../ui/pages/list/startup-prefs.mjs', import.meta.url), 'utf8')
-  assert.match(src, /export const savedMe = await loadMovedMe\(meStore\)/)
+  assert.match(src, /export const savedMe = await leaveLastAccount\(\{[^\n]*saved: await loadMovedMe\(meStore\)/)
 })

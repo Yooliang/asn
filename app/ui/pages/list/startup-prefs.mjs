@@ -16,6 +16,7 @@ import { ONBOARD_STORE, markOnboarded, planOnboarding } from '../../lib/onboard/
 import { isPinned as chatIsPinned, normalizePins, togglePin } from '../../lib/chat/chat-pins.mjs'
 import { createPinsSync } from '../../lib/chat/pins-sync.mjs'
 import { loadMovedMe } from '../../lib/mobile/legacy-phone-prefs.mjs'
+import { accountMark, chatsOfAccount, leaveLastAccount } from '../../lib/account/account-switch.mjs'
 import { createDeviceSync } from '../../lib/device/device-sync.mjs'
 import { deviceFieldsFromSaved } from '../../lib/device/device-order.mjs'
 import {
@@ -89,7 +90,9 @@ if (info.error) {
   throw new Error(info.error)
 }
 export const meStore = store('me')
-export const savedMe = await loadMovedMe(meStore)
+const mark = caps.hostAgents ? '' : await accountMark(authApi.status)
+export const chatsStore = chatsOfAccount(store('chats'), mark)
+export const savedMe = await leaveLastAccount({ me: meStore, chats: store('chats'), saved: await loadMovedMe(meStore), mark })
 export const devPrefs = reactive(deviceFieldsFromSaved(savedMe))
 export const chatPins = ref(normalizePins(savedMe.chatPins))
 export const isChatPinned = id => chatIsPinned(chatPins.value, id)
