@@ -25,7 +25,7 @@ export const realPdf = text => Buffer.from(`%PDF-1.4\n1 0 obj\n(${text})\nendobj
 
 export async function attachWorld(over = {}) {
   const seen = []
-  const count = name => seen.filter(s => s.step === name).length
+  const count = action => seen.filter(s => s.step === action).length
   const server = http.createServer((req, res) => {
     const parts = []
     req.on('data', d => parts.push(d))
@@ -46,7 +46,7 @@ export async function attachWorld(over = {}) {
   return {
     seen, dir,
     steps: () => seen.map(s => s.step),
-    of: name => seen.filter(s => s.step === name),
+    of: action => seen.filter(s => s.step === action),
     file: (name, bytes) => { const f = path.join(dir, name); fs.writeFileSync(f, bytes); return f },
     run: (script, ...args) => runNode([path.join(dir, script), ...args], env),
     close: async () => { server.closeAllConnections?.(); await new Promise(r => server.close(r)); fs.rmSync(dir, { recursive: true, force: true }) },
