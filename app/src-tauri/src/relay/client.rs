@@ -519,7 +519,7 @@ impl Relay {
     }
 }
 
-fn api_result(name: &str, status: u16, data: Value) -> Result<Value, String> {
+fn api_result(action: &str, status: u16, data: Value) -> Result<Value, String> {
     if (200..300).contains(&status) {
         return Ok(data);
     }
@@ -528,5 +528,5 @@ fn api_result(name: &str, status: u16, data: Value) -> Result<Value, String> {
         Some(scope) => format!("{err}:{scope}"),
         None => err.to_string(),
     };
-    Err(format!("{name} HTTP {status} {err}").trim().to_string())
+    Err(format!("{action} HTTP {status} {err}").trim().to_string())
 }
