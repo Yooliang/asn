@@ -5,7 +5,7 @@ import { closeChatTab, openChatTab } from '../../lib/roster/ctabs.mjs'
 import { exploreApi, linkApi } from '../../lib/core/tauri.mjs'
 import { afterExplore } from '../../lib/explore/explore-beside.mjs'
 import { EXPLORE_TAB, exploreOn, explorePreview } from '../../lib/explore/explore-flag.mjs'
-import { createExplore, createExploreImages, exploreState } from '../../lib/explore/explore-store.mjs'
+import { createExplore, createExploreImages, EXPLORE_LOOK_MS, exploreState } from '../../lib/explore/explore-store.mjs'
 import { EXPLORE_ALL, exploreCats } from '../../lib/explore/explore-view.mjs'
 import { t } from '../../lib/i18n/t.mjs'
 import { shellKind } from '../../shells/current-shell.mjs'
@@ -45,6 +45,7 @@ export function useExplore({ topShown, paneOnly, goTop, backToList, sheetNav }) 
     goTop('explore')
     if (paneOnly.value === 'chat') backToList()
   }, { immediate: true })
+  setInterval(() => { if (topShown.value === 'explore' && document.visibilityState === 'visible') store.stay() }, EXPLORE_LOOK_MS)
   watch(() => st.data, d => { if (!exploreCats(d).some(c => c.key === cat.value)) cat.value = EXPLORE_ALL })
   return { on: true, title: t('explore.title'), st, cat, cats: computed(() => exploreCats(st.data)), failText, beside, goods, goodsTitle: t('explore.goods_all'), showGoods, pick, open, retry: () => store.open({ force: true }), srcOf: images.srcOf, broken: images.broken }
 }
