@@ -50,7 +50,9 @@ object ViewerConfirm {
       pendingGen = 0L
       reply(activity, old, "cancel")
     }
-    val title = if (challenge == null) VIEW_TITLE else readDescription(activity, challenge)
+    val lines = if (challenge == null) listOf(VIEW_TITLE) else readDescription(activity, challenge)
+    val title = lines.firstOrNull()
+    val subtitle = lines.getOrElse(1) { VERIFY_SUBTITLE }
     if (title == null) { reply(activity, callbackId, "cancel"); return }
     val km = activity.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
     if (km == null || !km.isDeviceSecure) { reply(activity, callbackId, "no_lock"); return }
@@ -67,7 +69,7 @@ object ViewerConfirm {
         })
         val info = BiometricPrompt.PromptInfo.Builder()
           .setTitle(title)
-          .setSubtitle("請驗證是你本人")
+          .setSubtitle(subtitle)
           .setAllowedAuthenticators(BIOMETRIC_STRONG or DEVICE_CREDENTIAL)
           .build()
         pendingPrompt = prompt
@@ -75,7 +77,7 @@ object ViewerConfirm {
       } else {
         // API 29 以下的 BiometricPrompt 不能同時允許生物辨識與螢幕鎖密碼，改走系統的螢幕鎖確認畫面
         @Suppress("DEPRECATION")
-        val intent = km.createConfirmDeviceCredentialIntent(title, "請驗證是你本人")
+        val intent = km.createConfirmDeviceCredentialIntent(title, subtitle)
         if (intent == null) {
           finish(activity, "no_lock", gen)
         } else {
@@ -111,20 +113,20 @@ object ViewerConfirm {
   fun validChallenge(s: String): Boolean = s.length == CHALLENGE_LEN && s.all { it in '0'..'9' || it in 'a'..'f' }
 
   private const val VIEW_TITLE = "查看電腦終端"
-  private const val DESC_MAX = 60
+  private const val VERIFY_SUBTITLE = "請驗證是你本人"
+  private const val DESC_MAX = 70
 
   private fun hashOf(challenge: String): String =
     MessageDigest.getInstance("SHA-256").digest(challenge.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 
-  /** Rust 發憑證時寫的說明檔（`<consent>/<雜湊>.desc`）：框上只用這段字。沒有、讀不到、是空的就回 null（不跳框） */
-  fun readDescription(activity: MainActivity, challenge: String): String? {
+  /** Rust 發憑證時寫的說明檔（`<consent>/<雜湊>.desc`）：第一行標題、第二行副標，框上只用這兩行。沒有、讀不到、是空的就回空的（不跳框） */
+  fun readDescription(activity: MainActivity, challenge: String): List<String> {
     return try {
       val f = File(File(activity.filesDir, CONSENT_DIR), hashOf(challenge) + ".desc")
-      if (!f.isFile) return null
-      val t = f.readText(Charsets.UTF_8).filter { !it.isISOControl() }.take(DESC_MAX).trim()
-      if (t.isEmpty()) null else t
+      if (!f.isFile) return emptyList()
+      f.readText(Charsets.UTF_8).lines().map { line -> line.filter { !it.isISOControl() }.take(DESC_MAX).trim() }.takeWhile { it.isNotEmpty() }
     } catch (e: Exception) {
-      null
+      emptyList()
     }
   }
 

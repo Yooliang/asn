@@ -103,8 +103,8 @@ export default {
     { op: 'match', pat: /if \(challenge != null && !validChallenge\(challenge\)\) \{ reply\(activity, callbackId, "cancel"\); return \}/, why: '憑證檔：檔名是憑證的 SHA-256 小寫十六進位、由外殼自己算；憑證格式先驗；位置在 filesDir/.irori-asn/consent', from: 'android.test.mjs:640', lf: true },
     { op: 'match', pat: /File\(dir, name\)\.writeText/, why: '憑證檔：檔名是憑證的 SHA-256 小寫十六進位、由外殼自己算；憑證格式先驗；位置在 filesDir/.irori-asn/consent', from: 'android.test.mjs:641', msg: '檔名只用算出來的雜湊', lf: true },
     { op: 'notMatch', pat: /File\([^)]*challenge/, why: '憑證檔：檔名是憑證的 SHA-256 小寫十六進位、由外殼自己算；憑證格式先驗；位置在 filesDir/.irori-asn/consent', from: 'android.test.mjs:642', msg: '不用憑證字串組路徑', lf: true },
-    { op: 'match', pat: /val title = if \(challenge == null\) VIEW_TITLE else readDescription\(activity, challenge\)/, why: '生物辨識框上的字：查看終端用固定字；帶憑證的只用 Rust 寫的說明檔，讀不到就不跳框，網頁給的字進不了框', from: 'android.test.mjs:674', lf: true },
+    { op: 'match', pat: /val lines = if \(challenge == null\) listOf\(VIEW_TITLE\) else readDescription\(activity, challenge\)\s+val title = lines\.firstOrNull\(\)/, why: '生物辨識框上的字：查看終端用固定字；帶憑證的只用 Rust 寫的說明檔，讀不到就不跳框，網頁給的字進不了框', from: 'android.test.mjs:674', lf: true },
     { op: 'match', pat: /if \(title == null\) \{ reply\(activity, callbackId, "cancel"\); return \}/, why: '生物辨識框上的字：查看終端用固定字；帶憑證的只用 Rust 寫的說明檔，讀不到就不跳框，網頁給的字進不了框', from: 'android.test.mjs:675', lf: true },
-    { op: 'match', pat: /\.setSubtitle\("請驗證是你本人"\)/, why: '生物辨識框上的字：查看終端用固定字；帶憑證的只用 Rust 寫的說明檔，讀不到就不跳框，網頁給的字進不了框', from: 'android.test.mjs:678', msg: '副標是固定字', lf: true },
+    { op: 'match', pat: /val subtitle = lines\.getOrElse\(1\) \{ VERIFY_SUBTITLE \}/, why: '生物辨識框上的字：查看終端用固定字；帶憑證的只用 Rust 寫的說明檔，讀不到就不跳框，網頁給的字進不了框', from: 'android.test.mjs:678', msg: '副標只來自說明檔的第二行，沒有就用固定字', lf: true },
   ],
 }

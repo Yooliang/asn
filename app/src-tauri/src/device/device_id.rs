@@ -1,3 +1,4 @@
+use crate::i18n;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
 use base64::Engine;
 use ring::rand::SystemRandom;
@@ -210,15 +211,19 @@ pub struct KnownPeer {
 
 pub const OWNER_NAME_MAX: usize = 40;
 
-pub fn clue_tail(node: &str) -> String {
+fn clue_tail(node: &str) -> String {
     let alnum: Vec<char> = node.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
     alnum[alnum.len().saturating_sub(4)..].iter().collect::<String>().to_uppercase()
 }
 
 pub fn unnamed_clue(node: &str, phone: bool) -> String {
-    let kind = if phone { "手機" } else { "電腦" };
+    unnamed_in("zh-Hant", node, phone)
+}
+
+pub fn unnamed_in(lang: &str, node: &str, phone: bool) -> String {
+    let kind = if phone { i18n::text(lang, "device_kind.phone", &[]) } else { i18n::text(lang, "device_kind.computer", &[]) };
     let tail = clue_tail(node);
-    if tail.is_empty() { kind.to_string() } else { format!("{kind}（{tail}）") }
+    if tail.is_empty() { kind } else { i18n::text(lang, "device_kind.unnamed", &[("kind", &kind), ("tail", &tail)]) }
 }
 
 /// 確認框用的名字：後台的設備名（#1388：每台只有一個名字，本人可以從任一台改，最近一次連線時記下來的）。

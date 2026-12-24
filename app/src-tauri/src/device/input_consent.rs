@@ -66,12 +66,7 @@ pub fn bar_label(who: &Who) -> String {
 #[cfg(feature = "gui")]
 fn shown_name(lang: &str, device: &str, node: &str, phone: bool) -> String {
     let name = clean(device, NAME_MAX);
-    if !name.is_empty() {
-        return name;
-    }
-    let kind = if phone { i18n::text(lang, "device_kind.phone", &[]) } else { i18n::text(lang, "device_kind.computer", &[]) };
-    let tail = crate::device_id::clue_tail(node);
-    if tail.is_empty() { kind } else { i18n::text(lang, "native_ask.unnamed", &[("kind", &kind), ("tail", &tail)]) }
+    if name.is_empty() { crate::device_id::unnamed_in(lang, node, phone) } else { name }
 }
 
 #[cfg(feature = "gui")]

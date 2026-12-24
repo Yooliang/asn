@@ -19,6 +19,8 @@ use std::path::Path;
 use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 use crate::hex_lower::hex_of;
+use crate::i18n;
+use crate::settings::ui_lang;
 use crate::view_handshake::Scope;
 
 /// 憑證的有效時間
@@ -240,8 +242,8 @@ pub fn revoke_grant() {
 }
 
 /// 生物辨識框上的字最多幾個字
-pub const DESC_MAX: usize = 60;
-/// 外殼確認框上名字最多顯示幾個字（外殼 DESC_MAX 60 字的限制；設備名本身最多 40 字，框上截短，指紋永遠在後面）
+pub const DESC_MAX: usize = 70;
+/// 外殼確認框上名字最多顯示幾個字（外殼 DESC_MAX 的限制；設備名本身最多 40 字，框上截短，指紋永遠在後面）
 const NAME_SHOW_MAX: usize = 32;
 /// 說明檔的副檔名：`<consent>/<憑證雜湊>.desc`
 pub const DESC_EXT: &str = "desc";
@@ -256,21 +258,29 @@ pub fn prompt_name(peer: &crate::device_id::KnownPeer) -> &str {
     crate::device_id::owner_given_name(peer)
 }
 
-/// 框上要寫的字（純函式）：動作＋本人取的名字（沒有就寫辨認線索「電腦（代號末 4 碼）」，和介面同一套，#1882；去掉控制字元與改變文字方向的字元、最多 32 字）＋指紋前兩組。
+/// 框上要寫的字：動作＋本人取的名字（沒有就寫辨認線索「電腦（代號末 4 碼）」，和介面同一套，#1882；去掉控制字元與改變文字方向的字元、最多 32 字）＋指紋前兩組。
 /// 指紋永遠在最後、不會被截掉：名字先處理好長度，再用組合的方式接上；網頁給的字一律不進來。
-/// 最長 2＋34＋1＋9＋1＝47 字，小於外殼的 DESC_MAX（60）
 pub fn describe(action: Action, local_name: &str, node: &str, fp_grouped: &str) -> String {
-    let cleaned: String = crate::device_id::clean_owner_name(local_name).chars().take(NAME_SHOW_MAX).collect();
-    let name = if cleaned.trim().is_empty() { format!("「{}」", crate::device_id::unnamed_clue(node, false)) } else { format!("「{}」", cleaned.trim()) };
+    describe_in(ui_lang::current(), action, local_name, node, fp_grouped)
+}
+
+fn describe_in(lang: &str, action: Action, device: &str, node: &str, fp_grouped: &str) -> String {
+    let cleaned: String = crate::device_id::clean_owner_name(device).chars().take(NAME_SHOW_MAX).collect();
+    let name = if cleaned.trim().is_empty() { crate::device_id::unnamed_in(lang, node, false) } else { cleaned.trim().to_string() };
     let fp: String = fp_grouped.chars().filter(|c| !c.is_control()).take(9).collect();
-    let tail = if fp.is_empty() { String::new() } else { format!("（{fp}）") };
+    let tail = if fp.is_empty() { String::new() } else { i18n::text(lang, "phone_confirm.fp", &[("fp", &fp)]) };
+    let params = [("name", name.as_str()), ("tail", tail.as_str())];
     match action {
-        Action::Confirm => format!("記住{name}{tail}"),
-        Action::Forget => format!("忘記{name}{tail}"),
-        Action::Input => format!("在{name}打字{tail}"),
-        Action::Screen => format!("開啟{name}的終端{tail}"),
-        Action::Restore => format!("重新記住{name}"),
+        Action::Confirm => i18n::text(lang, "phone_confirm.confirm", &params),
+        Action::Forget => i18n::text(lang, "phone_confirm.forget", &params),
+        Action::Input => i18n::text(lang, "phone_confirm.input", &params),
+        Action::Screen => i18n::text(lang, "phone_confirm.screen", &params),
+        Action::Restore => i18n::text(lang, "phone_confirm.restore", &params[..1]),
     }
+}
+
+fn desc_lines(lang: &str, title: &str) -> String {
+    format!("{title}\n{}", i18n::text(lang, "phone_confirm.subtitle", &[]))
 }
 
 /// 可以收掉的舊檔：說明檔（.desc）、掃描暫存（.scan）、沒人來兌換的憑證檔（64 個十六進位字元、沒有副檔名）
@@ -294,6 +304,7 @@ pub fn write_desc(data_dir: &Path, challenge: &str, text: &str) -> Result<(), St
             }
         }
     }
+    let text = desc_lines(ui_lang::current(), text);
     std::fs::write(desc_path(data_dir, &hash_hex(challenge)), text).map_err(|e| format!("寫不出說明：{e}"))
 }
 
@@ -339,6 +350,35 @@ mod tests {
     }
 
     #[test]
+    fn _6460_五種動作兩種語言_沒有指紋的不留空括號() {
+        for (action, zh, en) in [
+            (Action::Confirm, "記住「工作機」（a93c c519）", "Remember “工作機” (a93c c519)"),
+            (Action::Forget, "忘記「工作機」（a93c c519）", "Forget “工作機” (a93c c519)"),
+            (Action::Input, "在「工作機」打字（a93c c519）", "Type on “工作機” (a93c c519)"),
+            (Action::Screen, "開啟「工作機」的終端（a93c c519）", "Open the terminal on “工作機” (a93c c519)"),
+            (Action::Restore, "重新記住「工作機」", "Remember “工作機” again"),
+        ] {
+            assert_eq!(describe_in("zh-Hant", action, "工作機", "n", FPG), zh);
+            assert_eq!(describe_in("en", action, "工作機", "n", FPG), en);
+        }
+        assert_eq!(describe_in("en", Action::Screen, "", "n-x7k2", ""), "Open the terminal on “Computer (X7K2)”");
+        assert_eq!([desc_lines("zh-Hant", "甲"), desc_lines("en", "A")], ["甲\n請驗證是你本人", "A\nVerify it’s you"]);
+    }
+
+    #[test]
+    fn _6466_最長的名字_兩種語言都不超過上限_指紋完整在最後_外殼的上限一樣() {
+        for lang in ["zh-Hant", "en"] {
+            for action in [Action::Confirm, Action::Forget, Action::Input, Action::Screen, Action::Restore] {
+                let s = describe_in(lang, action, &"長".repeat(500), "n", FPG);
+                assert!(s.chars().count() <= DESC_MAX, "{lang} {}", s.chars().count());
+                assert!(action == Action::Restore || s.trim_end_matches(['）', ')']).ends_with("a93c c519"), "{s}");
+            }
+        }
+        let shell = include_str!("../../gen/android/app/src/main/java/tw/yooliang/asn/ViewerConfirm.kt");
+        assert!(shell.contains(&format!("DESC_MAX = {DESC_MAX}\n")) || shell.contains(&format!("DESC_MAX = {DESC_MAX}\r\n")));
+    }
+
+    #[test]
     fn 框上的字_名字裡假冒的指紋改不了最後真的那一組() {
         let s = describe(Action::Confirm, "甲」（a93c c519）記住「乙（0000 1111）", "n", FPG);
         assert!(s.ends_with("（a93c c519）"), "{s}");
@@ -375,7 +415,7 @@ mod tests {
         let ch = "ab".repeat(32);
         write_desc(&dir, &ch, "記住「甲」（a93c c519）").unwrap();
         let p = dir.join(MARKER_DIR).join(format!("{}.{DESC_EXT}", hash_hex(&ch)));
-        assert_eq!(std::fs::read_to_string(&p).unwrap(), "記住「甲」（a93c c519）");
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "記住「甲」（a93c c519）\n請驗證是你本人");
         assert!(!redeem(&dir, Action::Confirm, "沒發過", &ch));
         assert!(!p.exists(), "兌換（不論成敗）後說明檔收掉");
         let _ = std::fs::remove_dir_all(&dir);
