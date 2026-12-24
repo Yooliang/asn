@@ -13,7 +13,7 @@ const KIND_BY_EXT = Object.freeze({
   '.rs': 'rs', '.kt': 'kt', '.kts': 'kt', '.gradle': 'kt', '.sql': 'sql',
   '.html': 'html', '.css': 'css', '.xml': 'xml', '.svg': 'xml',
   '.sh': 'sh', '.bash': 'sh', '.yml': 'yml', '.yaml': 'yml', '.toml': 'toml', '.py': 'py', '.properties': 'props', '.pro': 'props',
-  '.service': 'unit', '.nsh': 'unit',
+  '.service': 'unit', '.desktop': 'unit', '.nsh': 'unit',
 })
 
 export const UNSCANNED_EXT = Object.freeze([
