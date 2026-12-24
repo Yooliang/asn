@@ -51,10 +51,8 @@ let PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 const U1 = '11111111-1111-1111-1111-111111111111', U2 = '22222222-2222-2222-2222-222222222222'
 const T1 = 'aaaaaaaa-0000-0000-0000-000000000001', T2 = 'bbbbbbbb-0000-0000-0000-000000000002'
-// PC＝本人的電腦；PH＝本人的手機（收件）；NONAME＝沒有名字；FOREIGN、NOOWNER＝不屬於本人；GONE＝停用
 const PC = 'wrk9b2', PH = 'phn1a1', NONAME = 'nul7q8', OTHER = 'qqq3c4', FOREIGN = 'frn3c4', NOOWNER = 'now5e6', GONE = 'gon5e5'
 
-// 套用 repo 的 migration 整鏈；include 決定套到哪些檔（預設到本張為止，之後的 migration 不套）
 async function boot(include = f => f <= F) {
   const db = track(await PGlite.after([`create role service_role; create role anon; create role authenticated; create schema auth;
     create table auth.users(id uuid primary key, email text, created_at timestamptz default now());

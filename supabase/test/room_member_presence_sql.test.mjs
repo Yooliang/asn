@@ -51,7 +51,6 @@ async function boot({ mutate, onlineWindow } = {}) {
     create schema cron; create table cron.job(jobid serial, jobname text, schedule text, command text);
     create function cron.schedule(n text, s text, c text) returns bigint language sql as $$ insert into cron.job(jobname,schedule,command) values (n,s,c) returning jobid::bigint $$;
     create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`, ...files.map(f => mutate?.[f] ? mutate[f](read(f)) : read(f))]))
-  // 在線門檻只有 relay.online_window() 一處定義（#2161）：想改門檻就覆寫它，不要去改函式文字（改文字會悄悄失效）
   if (onlineWindow) await db.exec(`create or replace function relay.online_window() returns interval language sql immutable set search_path to '' as $$ select interval '${onlineWindow}' $$`)
   await db.exec(`
     insert into auth.users(id, email) values ('${U1}', 'a@x.y'), ('${U2}', 'b@x.y');

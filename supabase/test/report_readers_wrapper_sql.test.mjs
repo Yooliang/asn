@@ -56,7 +56,6 @@ const U2 = '22222222-2222-2222-2222-222222222222'
 const T1 = 'aaaaaaaa-1111-1111-1111-111111111111'
 const T2 = 'bbbbbbbb-2222-2222-2222-222222222222'
 
-// 場景：T1 有 U1 的 a、b、c、無擁有者的 d、已撤銷的 off；T2 有 U2 的 x。群組 g1（T1）有 a、b~w1、d；群組 g2（T1，已封存）有 a、c。
 async function boot() {
   const db = track(await PGlite.after([SETUP, ...files.map(read)]))
   await db.exec(`insert into auth.users (id, email) values ('${U1}', 'u1@example.com'), ('${U2}', 'u2@example.com');
