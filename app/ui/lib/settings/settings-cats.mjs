@@ -34,7 +34,7 @@ export const catByKey = key => {
   return SETTING_CATS.find(c => c.key === k) ?? null
 }
 
-export const LOOK_OPTIONS = ['skin', 'frame', 'uiScale', 'mode', 'dpMode', 'toolbar', 'bubble', 'tabDim', 'groupDim', 'sortBy']
+export const LOOK_OPTIONS = ['skin', 'lang', 'frame', 'uiScale', 'mode', 'dpMode', 'toolbar', 'bubble', 'tabDim', 'groupDim', 'sortBy']
 export const LOOK_HIDDEN_BY_SKIN = Object.freeze({ modern: ['toolbar'], line: ['dpMode', 'bubble', 'tabDim'] })
 export const lookShows = (skin, key) => !(LOOK_HIDDEN_BY_SKIN[skin] ?? []).includes(key)
 export const lookOptions = skin => LOOK_OPTIONS.filter(k => lookShows(skin, k))

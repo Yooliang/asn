@@ -5,6 +5,8 @@ import { GROUP_DIMS, TAB_DIMS, groupOptions, groupOrderRows, moveGroupOrder, nor
 import { lookShows } from '../lib/settings/settings-cats.mjs'
 import { settingNeeds } from '../lib/settings/setting-needs.mjs'
 import { UI_SCALES, UI_SCALE_LABEL, normalizeUiScale } from '../lib/settings/ui-scale.mjs'
+import { LANG_CHOICES, LANG_CHOICE_TEXT } from '../lib/settings/lang-pref.mjs'
+import { t } from '../lib/i18n/t.mjs'
 import { useStack } from './layout.mjs'
 import { AsnToggle } from './setting-parts.mjs'
 import { AsnActions, AsnButton, AsnHelp, AsnNote, AsnSegmented } from '../lib/core/ui-kit.mjs'
@@ -14,6 +16,7 @@ export const LOOK_LAYOUTS = Object.freeze(['split', 'stack'])
 
 const LOOK_ALL = [
   { key: 'skin', label: '外觀' },
+  { key: 'lang', get label() { return t('settings_lang.title') } },
   { key: 'frame', label: '視窗外框' },
   { key: 'uiScale', label: '介面大小' },
   { key: 'mode', label: '視窗模式' },
@@ -25,7 +28,7 @@ const LOOK_ALL = [
   { key: 'sortBy', label: '排序依' },
 ]
 
-export const LOOK_EVERYWHERE = Object.freeze(['skin', 'tabDim', 'groupDim', 'sortBy'])
+export const LOOK_EVERYWHERE = Object.freeze(['skin', 'lang', 'tabDim', 'groupDim', 'sortBy'])
 
 export function lookItems(caps, custom) {
   return LOOK_ALL
@@ -46,6 +49,7 @@ const dimLabel = d => LOOK_SHORT.dim[d.key] ?? d.label
 
 const OPTIONS = {
   frame: () => FRAMES.map(v => ({ value: v, label: FRAME_LABEL[v] })),
+  lang: () => LANG_CHOICES.map(v => ({ value: v, label: LANG_CHOICE_TEXT[v] })),
   uiScale: () => UI_SCALES.map(v => ({ value: String(v), label: UI_SCALE_LABEL[v] })),
   mode: () => MODES.map(v => ({ value: v, label: LOOK_SHORT.mode[v] })),
   dpMode: () => DP_MODES.map(v => ({ value: v, label: LOOK_SHORT.dpMode[v] })),
@@ -79,6 +83,7 @@ export const AsnSkinPicker = {
 }
 
 export const LOOK_HELP = Object.freeze({
+  get lang() { return t('settings_lang.help') },
   uiScale: '按 Ctrl＋加號放大、Ctrl＋減號縮小、Ctrl＋0 回到 100%。',
   frame: '自訂＝ASN 自己畫的 Aero 風標題列與邊框（預設）；Windows 原生＝用作業系統的外框。改了所有視窗立刻換。',
   mode: '分離＝每位好友各一扇對話視窗；整合＝一個視窗，左邊名單、右邊上方一排對話分頁。切換時已開的對話會自動接上（視窗變分頁、分頁變視窗）。',
@@ -174,9 +179,9 @@ export const AsnLookPanel = {
     const tabLimits = () => !narrow.value && lookShows(props.skin, 'tabDim')
     const sortChoices = () => sortByChoices(sortByUsedBy({ tabDim: tabLimits() ? props.values.tabDim : '', groupDim: groupDim.value }))
     const optionsOf = key => (key === 'groupDim' ? groupChoices() : key === 'sortBy' ? sortChoices() : OPTIONS[key]())
-    const SECTIONS = [['名單', ['tabDim', 'groupDim', 'sortBy']], ['視窗', ['frame', 'uiScale', 'mode'], 'win'], ['對話框設定', ['dpMode', 'toolbar', 'bubble'], 'chat']]
-    const previewOf = (kind, items) => (kind && items.some(i => PREVIEW_OF[kind].includes(i.key)) ? kind : '')
-    const sections = computed(() => SECTIONS.map(([title, keys, kind]) => {
+    const sectionsOf = () => [[t('settings_lang.title'), ['lang'], 'lang'], ['名單', ['tabDim', 'groupDim', 'sortBy']], ['視窗', ['frame', 'uiScale', 'mode'], 'win'], ['對話框設定', ['dpMode', 'toolbar', 'bubble'], 'chat']]
+    const previewOf = (kind, items) => (PREVIEW_OF[kind] && items.some(i => PREVIEW_OF[kind].includes(i.key)) ? kind : '')
+    const sections = computed(() => sectionsOf().map(([title, keys, kind]) => {
       const items = shown.value.filter(i => keys.includes(i.key))
       return { title, items, roster: !kind, preview: previewOf(kind, items) }
     }).filter(x => x.items.length))
