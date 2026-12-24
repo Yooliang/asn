@@ -226,6 +226,8 @@ section.launch-set{padding:0 var(--sp-4)}
 .nt-chip:focus-visible{outline-width:2px;outline-style:solid;outline-offset:1px}
 .nt-pill{flex:1 1 100%;box-sizing:border-box;display:flex;overflow-x:auto;align-items:stretch;min-height:44px;padding:var(--sp-1);border-width:1px;border-style:solid;border-radius:22px}
 .nt-pill .nt-chip{flex:1 0 auto;padding:0;border-radius:18px;font-size:var(--fs-2);line-height:34px;white-space:nowrap}
+:root:lang(en) .nt-pill{flex-wrap:wrap}
+:root:lang(en) .nt-pill .nt-chip{padding:0 var(--sp-1)}
 .asn-notice-feed .nt-scroll{flex:1;min-height:0;overflow-y:auto}
 .asn-notice-feed ul{margin:0;padding:var(--sp-1) 0;list-style:none}
 .asn-notice-feed ul.ln-list{padding:var(--sp-2) var(--sp-3)}

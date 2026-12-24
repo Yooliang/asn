@@ -38,7 +38,7 @@
         <path d="M-20 215 C80 160 170 250 270 190 S350 170 390 200 L390 235 C320 215 250 270 160 240 S60 200 -20 250Z" fill="url(#lg-r1)" opacity=".8"/>
       </svg>
     </div></template>
-      <p class="login-sub">{{ deviceNote }}</p>
+      <p class="login-sub">{{ isPhone ? t('login_page.note_phone') : t('login_page.note_computer') }}</p>
       <asn-note v-if="canSkip" role="status">{{ STILL_RUNNING_NOTE }}</asn-note>
       <asn-button v-for="p in PROVIDERS" :key="p.key" class="login-btn" level="primary" :disabled="!canStart(phase)" @click="start(p.key)">{{ p.label }}<span class="login-last" v-if="lastProvider === p.key">{{ LAST_USED_LABEL }}</span></asn-button>
       <asn-note v-if="note" role="status">{{ note }}</asn-note>
