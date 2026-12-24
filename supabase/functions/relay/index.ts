@@ -1,5 +1,5 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { handlePairAction, isPairCall } from "../_shared/pairs.ts";
+import { handlePairAction, isPairCall, SYNC_BELL } from "../_shared/pairs.ts";
 import { handleNodeRoomAction, type RoomDeps, syncNodeAuto } from "../_shared/rooms.ts";
 import { linePushAfterPost, linePushDeps } from "../_shared/line_push.ts";
 import { rankFromEnv } from "../_shared/wake_rank.ts";
@@ -924,9 +924,8 @@ async function handle(req: Request): Promise<Response> {
       ...er,
     });
     if (error) { console.error(error); return json(500, { error: "internal" }); }
-    const sent = data as { id: string; bell_topic: string; error?: string; duplicate?: boolean };
+    const sent = data as { id: string; bell_topic: string; sync_topics?: unknown; error?: string; duplicate?: boolean };
     if (sent?.error === "rate_limited") return json(429, { error: "rate_limited" });
-    // 收件條目標為 receivable=false（只報狀態、不收信，見 20261024110000_roster_kind.sql）：明確錯誤碼，信沒有寄出
     if (sent?.error === "not_receivable") return json(409, { error: "not_receivable" });
     if (sent?.error) return json(400, { error: sent.error });
     // 同時送來的重複請求（搶在第一次寫入完成之前）：資料庫回 duplicate，同樣回第一次的 id，附件不綁、不敲門鈴
@@ -937,6 +936,7 @@ async function handle(req: Request): Promise<Response> {
     }
     const missing = await reconcileAttachments({ rpc }, me.id, att.ids, sent.id);
     for (const t of bellTopicsOf(sent)) await ring(t, MAIL_BELL);
+    for (const t of bellTopicsOf({ bell_topics: sent.sync_topics })) await ring(t, SYNC_BELL);
     if (typeof (sent as { fanout?: unknown }).fanout === "number") signal.background(notifyPush({ rpc: async (fn, args) => await db.rpc(fn, args), fcm }, "owner_mail", me.id, sent.id));
     await touchActive(rpc, me.id, str(b.from_agent));
     const done = sendReply(sent.id, missing);
