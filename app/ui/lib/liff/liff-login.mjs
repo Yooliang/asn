@@ -18,7 +18,7 @@ export const LIFF_TEXT = Object.freeze({
 export const LIFF_RETRY_REASONS = Object.freeze(['busy', 'offline'])
 export const canRetry = reason => LIFF_RETRY_REASONS.includes(reason)
 
-const reasonOf = status => (status === 429 || status >= 500 ? 'busy' : status === 0 ? 'offline' : 'unusable')
+const reasonOf = status => (status === 408 || status === 429 || status >= 500 ? 'busy' : status === 0 ? 'offline' : 'unusable')
 const SDK_UNKNOWN = 'UNKNOWN'
 const initReason = e => (e?.name === 'TypeError' ? 'offline' : e?.code === SDK_UNKNOWN ? 'busy' : reasonOf(Number(e?.code)))
 
@@ -69,6 +69,7 @@ export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) =
       return { ok: false, reason: LIFF_CONSENT_REASON }
     }
     if (!res.ok) return fail(reasonOf(res.status), `${res.status} ${typeof body?.error === 'string' ? body.error : ''}`.trim())
+    if (body === null) return fail('offline', '回應沒有讀完')
     if (typeof body?.access_token !== 'string' || !body.access_token) return fail('unusable', '回應沒有憑證')
     session.setToken(body.access_token)
     failure = ''
@@ -96,7 +97,7 @@ export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) =
     const res = await post(LIFF_PREVIEW_ACTION, { code })
     if (res.offline) return previewFail('offline', `連不上 ${res.offline}`)
     const body = await jsonOf(res, '看邀請')
-    if (!res.ok || typeof body?.valid !== 'boolean') return previewFail(res.ok ? 'unusable' : reasonOf(res.status), `${res.status} ${typeof body?.error === 'string' ? body.error : ''}`.trim())
+    if (!res.ok || typeof body?.valid !== 'boolean') return previewFail(!res.ok ? reasonOf(res.status) : body === null ? 'offline' : 'unusable', `${res.status} ${typeof body?.error === 'string' ? body.error : ''}`.trim())
     const name = v => (typeof v === 'string' && v ? v : '')
     return { ok: true, valid: body.valid, inviter: name(body.inviter_name), room: name(body.room_name) }
   }

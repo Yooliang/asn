@@ -2,9 +2,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createLiffLogin, LIFF_TEXT } from '../../ui/lib/liff/liff-login.mjs'
 import { createLiffHost, LIFF_UNUSABLE_CODE, LIFF_UNUSABLE_EVENT } from '../../ui/lib/liff/liff-host.mjs'
-import { startLiff } from '../../ui/lib/liff/liff-entry.mjs'
-import { createLiffApp } from '../../ui/lib/liff/liff-app.mjs'
+import { createLiffApp, LiffApp } from '../../ui/lib/liff/liff-app.mjs'
+import { mountLiff } from '../../ui/lib/liff/liff-boot.mjs'
 import { signedOutError } from '../../ui/lib/web/web-backend.mjs'
+import { assertNoEl, mountComponent } from '../helpers/render.mjs'
 
 const BASE = 'https://relay.example/functions/v1/relay'
 const quiet = () => {}
@@ -29,20 +30,54 @@ test('#7571 打開時 LINE 那邊連不上：說檢查網路，不叫人去聯�
   for (const [err, reason] of cases) assert.deepEqual(await login({ init: async () => { throw err } }).boot(), { ok: false, reason }, `${err.name} ${err.code ?? ''}`)
 })
 
-test('#7571 後台一時出錯（500、502、504）算太忙，不說無法使用', async () => {
-  for (const status of [500, 502, 504]) assert.deepEqual(await login({ fetchFn: async () => reply(status) }).boot(), { ok: false, reason: 'busy' }, String(status))
+test('#7571 後台一時出錯（408、500、502、504）算太忙，不說無法使用', async () => {
+  for (const status of [408, 500, 502, 504]) assert.deepEqual(await login({ fetchFn: async () => reply(status) }).boot(), { ok: false, reason: 'busy' }, String(status))
 })
+
+test('#7571 內容讀到一半斷線、或回來的是 Wi-Fi 登入頁：算連不上；真的回了沒有憑證的內容才是無法使用', async () => {
+  const cut = { ok: true, status: 200, json: async () => { throw new TypeError('Load failed') } }
+  const page = { ok: true, status: 200, json: async () => JSON.parse('<html>') }
+  for (const [res, reason] of [[cut, 'offline'], [page, 'offline'], [reply(200, {}), 'unusable']]) {
+    const l = login({ fetchFn: async () => res })
+    assert.deepEqual(await l.boot(), { ok: false, reason })
+    assert.deepEqual(await l.invitePreview('code'), { ok: false, reason }, '看邀請')
+  }
+})
+
+const openPage = async reason => {
+  let made = null
+  const where = { pathname: '/', reloads: 0, reload: () => { where.reloads++ } }
+  const Vue = { reactive: x => globalThis.Vue?.reactive?.(x) ?? x, createApp: (_c, props) => { made = props; return { component() {}, mount() {} } } }
+  const page = { location: where, history: { state: null, pushState() {}, replaceState() {} }, addEventListener() {} }
+  await mountLiff({ Vue, login: { boot: async () => ({ ok: false, reason }) }, hostCall: async () => ({}), page, log: quiet }).done
+  return { ...made, where }
+}
 
 test('#7571 連不上或太忙的畫面有「重試」，按了重新載入；無法使用的沒有', async () => {
   for (const [reason, retry] of [['offline', true], ['busy', true], ['unusable', false], ['noToken', false]]) {
-    let restarts = 0
-    const app = createLiffApp({ hostCall: async () => ({}), nav: quiet, log: quiet, every: quiet, restart: () => { restarts++ } })
-    const entry = startLiff({ log: quiet, login: { boot: async () => ({ ok: false, reason }) }, view: { show: ({ phase, text, retry: again }) => { if (phase === 'unusable') app.showUnusable(text, { retry: again }) } } })
-    await entry.done
-    assert.deepEqual([app.state.page, app.state.text, app.state.retry], ['unusable', LIFF_TEXT[reason], retry], reason)
-    app.restart()
-    assert.equal(restarts, 1)
+    const { app, where, ...rest } = await openPage(reason)
+    const m = mountComponent(LiffApp, { app, ...rest })
+    try {
+      assert.ok(m.container.textContent.includes(LIFF_TEXT[reason]), reason)
+      if (retry) {
+        m.find('.asn-status button').click()
+        assert.equal(where.reloads, 1, reason)
+      } else assertNoEl(m, '.asn-status button')
+    } finally { m.unmount() }
   }
+})
+
+test('#7571 用到一半才連不上（建立帳號、看邀請）也有「重試」', async () => {
+  const login = { signup: async () => ({ ok: false, reason: 'offline' }), invitePreview: async () => ({ ok: false, reason: 'busy' }) }
+  const app = () => createLiffApp({ hostCall: async () => ({}), login, nav: quiet, log: quiet, every: quiet })
+  const invite = app()
+  await invite.openConsent({ kind: 'invite', id: 'code' })
+  assert.deepEqual([invite.state.page, invite.state.text, invite.state.retry], ['unusable', LIFF_TEXT.busy, true])
+  const signup = app()
+  await signup.openConsent({ kind: 'list' })
+  signup.state.consent.agree = true
+  await signup.signup()
+  assert.deepEqual([signup.state.page, signup.state.text, signup.state.retry], ['unusable', LIFF_TEXT.offline, true])
 })
 
 const roomRow = { id: 'r1', name: '專案群', members: [] }
