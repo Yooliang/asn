@@ -1,6 +1,6 @@
-// 整合模式對話分頁：固定、排序、右鍵選單的批次關閉。純邏輯，介面與測試共用。
 import { closeTab, openTab } from './merge.mjs'
 import { isPanelTab } from '../settings/panels.mjs'
+import { isWorking } from '../partner/partner-status.mjs'
 
 const MAX_PINNED = 40
 
@@ -89,16 +89,11 @@ export function closeAllChatTabs(st, pinned) {
   return { tabs, active }
 }
 
-/**
- * 這個分頁「在忙」嗎：對方視窗忙碌中（status＝busy）、正在等對方回信（waiting）、夥伴還在啟動（pending），
- * 或通話中（inCall）。找不到好友資料（f 為空）就當作閒置。指引、設定的面板分頁沒有對方，一律閒置。
- */
 export function isTabBusy(f) {
   if (!f || f.panel) return false
-  return f.status === 'busy' || Boolean(f.waiting) || Boolean(f.pending) || Boolean(f.inCall)
+  return isWorking(f.status) || Boolean(f.waiting) || Boolean(f.pending) || Boolean(f.inCall)
 }
 
-/** 把「通話中」標到好友物件上（isTabBusy 讀 inCall）；找不到好友（空）原樣回傳，不憑空造 */
 export function withCallState(f, inCall) {
   return f && inCall ? { ...f, inCall: true } : f
 }

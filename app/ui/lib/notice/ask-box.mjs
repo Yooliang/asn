@@ -3,6 +3,7 @@
 import { STUCK_SCREENS } from '../launch/stuck-screens.mjs'
 import { plain } from '../chat/text.mjs'
 import { withoutAsn } from '../roster/roster.mjs'
+import { isWorking } from '../partner/partner-status.mjs'
 import { heldTitle, isHeldOptions } from './held.mjs'
 import { DANGER_SCREENS, askTone } from './perm-ask.mjs'
 import { LOGIN_CODE_TEXT } from './login-code-ask.mjs'
@@ -50,7 +51,7 @@ export const chatStateIn = friends => id => {
   if (!f) return null
   if (f.onRoster !== true) return undefined
   if (waitsChoice(f)) return true
-  return f.status === 'online' || f.status === 'busy' ? false : undefined
+  return f.status === 'online' || isWorking(f.status) ? false : undefined
 }
 
 export const isAwayTempRow = (f, selfNode) => f?.pending === true && !!f.launchId && f.node !== selfNode

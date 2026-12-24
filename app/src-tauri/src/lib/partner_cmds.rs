@@ -64,8 +64,9 @@ pub(super) async fn local_windows() -> Result<Value, String> {
     })
     .await
     .map_err(|e| e.to_string())?;
-    let list = list.ok_or_else(|| "讀不到本機視窗清單".to_string())?;
-    Ok(Value::Array(list.iter().map(|w| serde_json::json!({ "name": w.name, "status": w.status, "detail": w.detail, "context_pct": w.context_pct, "elevated": w.elevated, "state_source": bridge::engines::state_source_of(w) })).collect()))
+    let mut list = list.ok_or_else(|| "讀不到本機視窗清單".to_string())?;
+    bridge::roster::apply_stalled(&mut list, &launch::progress::stalled_sessions());
+    Ok(Value::Array(list.iter().map(|w| serde_json::json!({ "name": w.name, "status": w.status, "detail": w.detail, "context_pct": w.context_pct, "elevated": w.elevated, "state_source": bridge::engines::state_source_of(w), "progress_at": w.progress_at })).collect()))
 }
 
 #[cfg(feature = "gui")]

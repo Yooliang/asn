@@ -255,7 +255,7 @@
         </template>
         <template v-else>
           <svg v-if="t.panel" class="panel-ic" viewBox="0 0 24 24" aria-hidden="true"><path :d="t.panel === 'notice' ? NOTICE_CAT_ICON.other : t.panel === 'term' ? 'M3 5h18v14H3zM7 10l3 2-3 2M12 15h4' : t.panel === 'guide' ? 'M4.5 5c2.6-.9 5.2-.7 7.5 1v13c-2.3-1.7-4.9-1.9-7.5-1zM19.5 5c-2.6-.9-5.2-.7-7.5 1v13c2.3-1.7 4.9-1.9 7.5-1z' : 'M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1'"/></svg>
-          <span v-else class="dot" :class="'st-' + t.status"></span>
+          <span v-else class="dot" :class="'st-' + statusLook(t.status)"></span>
           <span class="ctab-name">{{ plain(t.nick) }}</span>
         </template>
         <span class="unread" v-if="t.unread">{{ t.unread }}</span>

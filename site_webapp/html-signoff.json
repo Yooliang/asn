@@ -2,7 +2,7 @@
   "entries": [
     {
       "file": "app/ui/lib/avatar/avatar-badge.mjs",
-      "line": 41,
+      "line": 40,
       "snippet": "v-html=\"badge\"",
       "nth": 1,
       "signed": "Gemini 2026-12-21"

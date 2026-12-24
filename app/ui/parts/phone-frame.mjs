@@ -3,6 +3,7 @@ import { emo } from '../lib/chat/text.mjs'
 import { UsageIcon } from '../lib/usage/usage-bar.mjs'
 import { AsnButton, AsnNote } from '../lib/core/ui-kit.mjs'
 import { AsnDialog } from '../lib/core/dialog.mjs'
+import { statusLook } from '../lib/partner/partner-status.mjs'
 
 export const AsnPhoneTabs = {
   name: 'AsnPhoneTabs',
@@ -67,7 +68,7 @@ export const AsnPhonePlus = {
 export const PHONE_CHAT_HEAD_TEMPLATE = `
 <header class="m-head m-chathead" :class="view.rootClass">
   <button class="m-icon-btn m-back" type="button" :aria-label="BACK_ARIA" :title="BACK_ARIA" @click="$emit('back')"><svg class="m-ic" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M15 4.5L7.5 12 15 19.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-  <button class="m-plate" type="button" :class="{ 'is-offline': view.plate.offline }" :aria-label="view.plate.aria" :disabled="view.plate.disabled" @click="$emit('more')"><img class="m-plate-pic" :class="'st-' + friend.status" :src="avatar" alt="" width="28" height="28"><b class="m-plate-name" v-html="emo(view.plate.name)"></b><small class="m-plate-sub" v-if="view.plate.sub"><template v-if="view.plate.busyTag">{{ view.plate.machine }}{{ view.plate.machine ? '・' : '' }}<span class="l-busy">{{ view.plate.state }}</span></template><template v-else>{{ view.plate.sub }}</template></small><small class="m-plate-count" v-if="view.plate.count">{{ view.plate.count }}</small></button>
+  <button class="m-plate" type="button" :class="{ 'is-offline': view.plate.offline }" :aria-label="view.plate.aria" :disabled="view.plate.disabled" @click="$emit('more')"><img class="m-plate-pic" :class="'st-' + statusLook(friend.status)" :src="avatar" alt="" width="28" height="28"><b class="m-plate-name" v-html="emo(view.plate.name)"></b><small class="m-plate-sub" v-if="view.plate.sub"><template v-if="view.plate.busyTag">{{ view.plate.machine }}{{ view.plate.machine ? '・' : '' }}<span class="l-busy">{{ view.plate.state }}</span></template><template v-else>{{ view.plate.sub }}</template></small><small class="m-plate-count" v-if="view.plate.count">{{ view.plate.count }}</small></button>
   <button class="m-icon-btn m-head-term" type="button" v-if="view.term" :class="{ on: view.term.on }" :aria-label="view.term.label" :title="view.term.label" @click="$emit('term')"><line-icon :name="view.term.line"></line-icon></button>
   <div class="m-head-offline" v-if="view.offline">
     <button class="m-offline-btn" :class="{ 'is-multi': (view.offline.lines || []).length > 1 }" type="button" aria-haspopup="true" :aria-expanded="offlineOpen" :aria-label="view.offline.aria" :title="view.offline.title" @click="$emit('offline')"><template v-if="(view.offline.lines || []).length > 1"><span v-for="(l, i) in view.offline.lines" :key="i" class="m-offline-line">{{ l }}</span></template><template v-else>{{ view.offline.label }}</template></button>
@@ -76,7 +77,7 @@ export const PHONE_CHAT_HEAD_TEMPLATE = `
   </div>
   <button class="m-icon-btn m-head-call" type="button" v-if="view.call" :disabled="view.call.disabled" aria-label="通話" title="通話" @click="$emit('call')"><line-icon name="call" :size="22"></line-icon></button>
   <button class="m-icon-btn m-head-call m-head-wake" type="button" v-if="view.wake" aria-label="喚醒" title="喚醒" @click="$emit('wake')"><line-icon name="wake" :size="22"></line-icon></button>
-  <img class="m-pic" :class="'st-' + friend.status" :src="avatar" alt="" width="44" height="44">
+  <img class="m-pic" :class="'st-' + statusLook(friend.status)" :src="avatar" alt="" width="44" height="44">
   <div class="m-head-tx">
     <div class="m-title" v-html="emo(friend.nick)"></div>
     <div class="m-conn" v-if="view.status.kind !== 'friend'"><span class="m-conn-tx">{{ view.status.text }}</span></div>
@@ -95,7 +96,7 @@ export const AsnPhoneChatHead = {
     offlineOpen: { type: Boolean, default: false },
   },
   emits: ['back', 'more', 'term', 'offline', 'pick-offline', 'call', 'wake'],
-  setup() { return { emo, BACK_ARIA: '回夥伴', MORE_ARIA: '更多操作' } },
+  setup() { return { emo, statusLook, BACK_ARIA: '回夥伴', MORE_ARIA: '更多操作' } },
   template: PHONE_CHAT_HEAD_TEMPLATE,
 }
 

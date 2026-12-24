@@ -98,9 +98,8 @@ test('#6562 即時忙閒：照舊換忙閒，換不掉額度用完、要重新�
   assert.equal(viaPresence(claude({ detail: labelOf('login') }), 'i').status, 'login-required')
 })
 
-test('#6562 忙碌很久沒進度：在字表有「可能停滯」之前照忙碌顯示，不會變成狀態不明', () => {
-  assert.deepEqual(brief(rowOf(claude({ progress_at: NOW - 60 * 60_000 }))), ['busy', false])
-  assert.equal(STATE_TO_SCREEN.maybe_stuck, 'busy')
+test('#6562 忙碌很久沒進度：顯示可能停住了，不會變成狀態不明', () => {
+  assert.deepEqual(brief(rowOf(claude({ progress_at: NOW - 60 * 60_000 }))), ['maybe_stuck', false])
 })
 
 test('#6562 離線、封存、等待認出、程式條目：跟改之前一樣，不進契約', () => {

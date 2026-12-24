@@ -53,18 +53,17 @@ export const SCREEN_STATUS = Object.freeze({
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k)
 const keysWhere =pick => Object.keys(SCREEN_STATUS).filter(k => pick(SCREEN_STATUS[k]))
 export const LIVE_SCREEN_STATUSES = Object.freeze(keysWhere(s => s.live))
+export const isWorking = status => status === 'busy' || status === 'maybe_stuck'
+export const statusLook = status => (has(SCREEN_STATUS, status) ? SCREEN_STATUS[status].look : undefined) ?? status
 export const STATUS_LABEL = Object.freeze(Object.fromEntries(Object.entries(SCREEN_STATUS).map(([k, v]) => [k, v.label])))
 export const PLATE_LABEL = Object.freeze(Object.fromEntries(Object.entries(SCREEN_STATUS).map(([k, v]) => [k, v.plate])))
 export const STATUS_NOTE = Object.freeze(Object.fromEntries(Object.entries(SCREEN_STATUS).filter(([, v]) => v.note).map(([k, v]) => [k, v.note])))
 export const STATUS_RANK = Object.freeze(Object.fromEntries(Object.entries(SCREEN_STATUS).filter(([, v]) => v.rank != null).map(([k, v]) => [k, v.rank])))
 export const DETAIL_TEXT = Object.freeze(Object.fromEntries(Object.entries(RAW_STATUS).map(([k, v]) => [k, v.text])))
 
-// 對話標題下方提醒條的種類：沒列在這裡的（忙碌、暫離…）＝一般的狀態說明；線上＝不顯示（head-tone.mjs 的 warnKind 用）
-// 額度用完、狀態不明＝null：只留名牌與灰字，不加「可能無法馬上回應」那一行（#2441 審查）
-export const WARN_KIND = Object.freeze({ offline: 'offline', stopped: 'stopped', 'login-required': 'login', quota: null, unknown: null })
+export const WARN_KIND = Object.freeze({ offline: 'offline', stopped: 'stopped', 'login-required': 'login', quota: null, unknown: null, maybe_stuck: 'stuck' })
 export const warnKindOf = status => (!status || status === 'online' ? null : has(WARN_KIND, status) ? WARN_KIND[status] : 'status')
 
-// 不認得的原始值只記一次（同一個值每輪名單都會來，不洗版）；最多記 200 個不同的值
 const loggedUnknown = new Set()
 const UNKNOWN_LOG_MAX = 200
 function logUnknownOnce(raw) {
@@ -91,8 +90,7 @@ export function announcesLogin(prev, next) {
   return (before === 'offline' || before === 'login-required') && has(SCREEN_STATUS, next) && SCREEN_STATUS[next].announces === true
 }
 
-// 「我的狀態」下拉的選項（自己可以設的幾種）：字取自同一份 STATUS_LABEL，不再各檔寫一份
 export const MY_STATUS_OPTIONS = Object.freeze(Object.fromEntries(['online', 'busy', 'running', 'away', 'offline'].map(k => [k, STATUS_LABEL[k]])))
 
-/** 手機對話標題副標：等你按確認的夥伴用專屬字，其餘照對照表的狀態字；表裡沒有的值回空字串 */
+export const stuckNote = `${SCREEN_STATUS.maybe_stuck.label}：${SCREEN_STATUS.maybe_stuck.hint}。`
 export const friendStatusText = f => (f?.awaiting === true ? STATUS_LABEL.awaiting : has(STATUS_LABEL, f?.status) ? STATUS_LABEL[f.status] : '')

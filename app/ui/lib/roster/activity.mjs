@@ -4,6 +4,7 @@
 import { lastTrafficAt } from './recent.mjs'
 import { AWAITING_STATUS } from '../partner/awaiting.mjs'
 import { waitsYou } from '../notice/ask-box.mjs'
+import { isWorking } from '../partner/partner-status.mjs'
 
 export const ACTIVE_WINDOW_MS = 8 * 60 * 60 * 1000
 export const LEAVE_GRACE_MS = 5 * 60 * 1000
@@ -51,12 +52,10 @@ export function activityRound(friends, { logOf = () => [], prev = new Map(), now
   return out
 }
 
-/** 一列的活躍度：有算過就用 activity 欄位；沒算過（手機、測試、剛開）就離線＝offline、其餘先當閒置 */
 export const levelOf = f => f?.activity ?? (f?.status === 'offline' ? 'offline' : 'idle')
 
-/** 名單列加上 activity 欄位 */
 export const withActivity = (friends, map) => (Array.isArray(friends) ? friends : []).map(f => ({ ...f, activity: map?.get(f.id)?.level ?? levelOf(f) }))
 
-export const statusGroupOf = f => (needsYou(f) ? 'pending' : f?.status === 'busy' ? 'busy' : levelOf(f))
+export const statusGroupOf = f => (needsYou(f) ? 'pending' : isWorking(f?.status) ? 'busy' : levelOf(f))
 
 export const needsYouFirst = (a, b) => Number(needsYou(b)) - Number(needsYou(a))

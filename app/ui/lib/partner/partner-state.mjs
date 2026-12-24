@@ -25,7 +25,7 @@ export const STATE_TO_SCREEN = Object.freeze({
   idle: 'online',
   busy: 'busy',
   waiting_user: 'away',
-  maybe_stuck: 'busy',
+  maybe_stuck: 'maybe_stuck',
   offline: 'offline',
   unknown: 'unknown',
 })
