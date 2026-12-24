@@ -91,3 +91,13 @@ test('#7760 沒傳出去的那一行留在當時的位置，之後的訊息排�
   const order = hub.view('g1').map(e => e.seq ?? (/一/.test(e.text) ? 'fail-1' : 'fail-2'))
   assert.deepEqual(order, ['fail-1', 4, 'fail-2', 5, 6])
 })
+
+test('#7760 還沒讀進來的群組：失敗那一行排在原本的最後一則後面，不會跑到最上面', async () => {
+  const hub = hubOf({ readFail: 1 })
+  await hub.refresh()
+  const last = hub.raw('g1').last_seq
+  assert.ok(last > 0)
+  hub.noteFail('g1', 'send_failed', '一')
+  hub.st.logs.g1 = [{ k: 'them', seq: last, text: '早安' }, { k: 'them', seq: last + 1, text: '好' }]
+  assert.deepEqual(hub.view('g1').map(e => e.seq ?? 'fail'), [last, 'fail', last + 1])
+})
