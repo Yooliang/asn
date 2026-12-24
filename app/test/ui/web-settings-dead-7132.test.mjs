@@ -2,9 +2,6 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { OTHER_ACCOUNT_AUTO_LABEL } from '../../ui/lib/settings/other-account-auto.mjs'
 import { WEB_LOCK_TEXT } from '../../ui/lib/settings/web-lock.mjs'
-import { createBackend } from '../../ui/lib/web/web-backend.mjs'
-import { createWebHost } from '../../ui/lib/web/web-host.mjs'
-import { createWebSession } from '../../ui/lib/web/web-session.mjs'
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 import { capsWeb } from '../../ui/shells/caps-web.mjs'
 import { assertNoEl, mountComponent } from '../helpers/render.mjs'
@@ -13,6 +10,12 @@ import { waitFor } from '../helpers/wait-for.mjs'
 const BASE = 'https://relay.example.test'
 const memory = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)) }, removeItem: k => { m.delete(k) } } }
 const server = { settings: {}, bodies: [] }
+
+let host = null
+globalThis.__TAURI__ = { core: { invoke: async (cmd, args) => (cmd === 'auth_status' ? { signed_in: true, email: 'a@example.com' } : host.invoke(cmd, args)) } }
+const { createBackend } = await import('../../ui/lib/web/web-backend.mjs')
+const { createWebHost } = await import('../../ui/lib/web/web-host.mjs')
+const { createWebSession } = await import('../../ui/lib/web/web-session.mjs')
 
 const webHost = () => {
   const fetchFn = async (url, init = {}) => {
@@ -25,8 +28,7 @@ const webHost = () => {
   session.setToken('header.payload.signature')
   return createWebHost({ storage: memory(), backend: createBackend({ base: BASE, session, fetchFn, log: () => {} }), base: BASE, fetchFn, releases: async () => [] })
 }
-const host = webHost()
-globalThis.__TAURI__ = { core: { invoke: async (cmd, args) => (cmd === 'auth_status' ? { signed_in: true, email: 'a@example.com' } : host.invoke(cmd, args)) } }
+host = webHost()
 const { SettingsPanel } = await import('../../ui/lib/settings/settings-panel.mjs')
 const { authApi } = await import('../../ui/lib/core/tauri.mjs')
 
