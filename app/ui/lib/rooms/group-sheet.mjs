@@ -1,6 +1,7 @@
 import { ASK_CARDS_LABEL, EXEC_CARDS_LABEL, INVITE_CARDS_BLANK, INVITE_CARDS_EACH, INVITE_CARDS_HINT, INVITE_CARDS_LABEL, inviteCardsProblem, inviteCardsText, AI_NOTE_HINT, AI_NOTE_LABEL, AI_NOTE_MAX, AI_NOTE_PLACEHOLDER, AI_NOTE_TOO_LONG, INVITE_COPIED, INVITE_COPY, INVITE_DONE, INVITE_FOR_ASN, INVITE_FOR_LINE, INVITE_INPUT_HINT, INVITE_LINE_UNAVAILABLE, INVITE_MENU_LABEL, INVITE_NOTE, INVITE_USED_UP, MEMBER_REMOVE_TEXT, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX, aiRowInfo, inviteLinkLead, inviteNoteLength } from './groups.mjs'
 import { AsnActions, AsnButton, AsnConfirm, AsnHelp, AsnNote, AsnStatus } from '../core/ui-kit.mjs'
 import { AsnDialog } from '../core/dialog.mjs'
+import { initial } from '../chat/text.mjs'
 import { InvitePreview, inviteTime } from './invite-preview.mjs'
 
 const { computed, ref, watch, nextTick } = Vue
@@ -22,7 +23,7 @@ export const GroupSheet = {
     watch(() => [s.view, s.focusAdd], ([view, focusAdd]) => {
       if (view === 'manage' && focusAdd) nextTick(() => addHead.value?.scrollIntoView({ block: 'start' }))
     })
-    return { s, title, fmtTime, onSeed, noteLen, noteLong, cardsWhy, addHead, inviteCardsText, ASK_CARDS_LABEL, EXEC_CARDS_LABEL, INVITE_CARDS_BLANK, INVITE_CARDS_EACH, INVITE_CARDS_HINT, INVITE_CARDS_LABEL, aiRowInfo, inviteLinkLead, AI_NOTE_HINT, AI_NOTE_LABEL, AI_NOTE_MAX, AI_NOTE_PLACEHOLDER, AI_NOTE_TOO_LONG, INVITE_COPIED, INVITE_COPY, INVITE_DONE, INVITE_FOR_ASN, INVITE_FOR_LINE, INVITE_INPUT_HINT, INVITE_LINE_UNAVAILABLE, INVITE_NOTE, INVITE_USED_UP, MEMBER_REMOVE_TEXT, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX }
+    return { s, title, initial, fmtTime, onSeed, noteLen, noteLong, cardsWhy, addHead, inviteCardsText, ASK_CARDS_LABEL, EXEC_CARDS_LABEL, INVITE_CARDS_BLANK, INVITE_CARDS_EACH, INVITE_CARDS_HINT, INVITE_CARDS_LABEL, aiRowInfo, inviteLinkLead, AI_NOTE_HINT, AI_NOTE_LABEL, AI_NOTE_MAX, AI_NOTE_PLACEHOLDER, AI_NOTE_TOO_LONG, INVITE_COPIED, INVITE_COPY, INVITE_DONE, INVITE_FOR_ASN, INVITE_FOR_LINE, INVITE_INPUT_HINT, INVITE_LINE_UNAVAILABLE, INVITE_NOTE, INVITE_USED_UP, MEMBER_REMOVE_TEXT, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX }
   },
   template: `
 <asn-dialog v-if="s.view" class="gs-panel" :title="title" @close="flow.close()">
@@ -121,7 +122,7 @@ export const GroupSheet = {
         <h3 class="gs-h">真人</h3>
         <ul class="gs-members">
           <template v-for="m in s.members.filter(x => x.kind === 'human')" :key="m.ref">
-            <li><span class="gs-av human" aria-hidden="true">{{ m.label.slice(0, 1) }}</span><span class="gs-name">{{ m.label }}</span><small class="gs-badge" v-if="m.host">主持人</small><small class="gs-badge" v-if="m.mine">你</small><asn-button v-if="flow.canRemove(m)" state="danger" :disabled="s.busy || flow.web || s.removing === m.ref" :aria-describedby="flow.web ? 'gs-rm-web-' + m.ref : null" @click="flow.askRemove(m.ref)">{{ MEMBER_REMOVE_TEXT.button }}</asn-button></li>
+            <li><span class="gs-av human" aria-hidden="true">{{ initial(m.label) }}</span><span class="gs-name">{{ m.label }}</span><small class="gs-badge" v-if="m.host">主持人</small><small class="gs-badge" v-if="m.mine">你</small><asn-button v-if="flow.canRemove(m)" state="danger" :disabled="s.busy || flow.web || s.removing === m.ref" :aria-describedby="flow.web ? 'gs-rm-web-' + m.ref : null" @click="flow.askRemove(m.ref)">{{ MEMBER_REMOVE_TEXT.button }}</asn-button></li>
             <li v-if="flow.web && flow.canRemove(m)"><small class="asn-why" :id="'gs-rm-web-' + m.ref">{{ MEMBER_REMOVE_TEXT.web }}</small></li>
             <li v-if="s.removing === m.ref"><asn-confirm danger :text="MEMBER_REMOVE_TEXT.confirm(m.label)" :yes="MEMBER_REMOVE_TEXT.button" :no="MEMBER_REMOVE_TEXT.cancel" :busy="s.busy" @yes="flow.removeMember(m.ref)" @no="flow.cancelRemove()"></asn-confirm></li>
           </template>
@@ -129,7 +130,7 @@ export const GroupSheet = {
         <h3 class="gs-h">AI 夥伴</h3>
         <ul class="gs-members">
           <li v-for="m in s.members.filter(x => x.kind === 'ai')" :key="m.ref">
-            <span class="gs-av ai" aria-hidden="true">{{ m.label.slice(0, 1) }}</span><span class="gs-name">{{ m.label }}</span>
+            <span class="gs-av ai" aria-hidden="true">{{ initial(m.label) }}</span><span class="gs-name">{{ m.label }}</span>
             <template v-if="m.mine">
               <asn-button :disabled="s.busy" @click="flow.removeAi(m.ref)">移出</asn-button>
             </template>
@@ -138,7 +139,7 @@ export const GroupSheet = {
         </ul>
         <h3 class="gs-h" ref="addHead" :class="{ 'gs-focus': s.focusAdd }">加我的另一個 AI</h3>
         <ul class="gs-members">
-          <li v-for="a in s.addable" :key="a.key"><span class="gs-av ai" aria-hidden="true">{{ a.label.slice(0, 1) }}</span><span class="gs-name">{{ a.label }}</span><small class="gs-sub" v-if="aiRowInfo(a).device">{{ aiRowInfo(a).device }}</small><small class="gs-sub off" v-if="aiRowInfo(a).offline">{{ aiRowInfo(a).offlineText }}</small><asn-button :disabled="s.busy" @click="flow.addAi(a.key)">帶進來</asn-button></li>
+          <li v-for="a in s.addable" :key="a.key"><span class="gs-av ai" aria-hidden="true">{{ initial(a.label) }}</span><span class="gs-name">{{ a.label }}</span><small class="gs-sub" v-if="aiRowInfo(a).device">{{ aiRowInfo(a).device }}</small><small class="gs-sub off" v-if="aiRowInfo(a).offline">{{ aiRowInfo(a).offlineText }}</small><asn-button :disabled="s.busy" @click="flow.addAi(a.key)">帶進來</asn-button></li>
           <li class="gs-empty" v-if="!s.addable.length">你名下沒有其他夥伴可以帶進來。</li>
         </ul>
         <asn-note>{{ PRIVACY_NOTE }}</asn-note>
