@@ -313,3 +313,9 @@ test('#6209 斷線時只用合法的關閉碼回送', () => {
     assert.deepEqual(closes, [[sent, 'closed']], String(code))
   }
 })
+
+test('#6790 連線已經斷掉時關閉不拋例外', () => {
+  const link = new AccountLink({ acceptWebSocket() {} }, {})
+  const dead = { close() { throw new TypeError('Can not close a WebSocket that is already closed') } }
+  for (const code of [1000, 1005, 1006, 3000, 4999, 5000]) assert.doesNotThrow(() => link.webSocketClose(dead, code), String(code))
+})
