@@ -69,7 +69,7 @@ test('#7595 一直讀不到：只多試兩次就停，下一次失敗再重新�
   }
 })
 
-test('#7595 沒有接畫面的地方（LINE 入口自己會定時重讀）不多打後台', () => {
+test('#7595 沒有接畫面的地方不多打後台', () => {
   let timers = 0
   const again = createReadAgain({ read: () => assert.fail('不該讀'), setTimer: () => { timers += 1 } })
   again.busy(G)
@@ -77,7 +77,8 @@ test('#7595 沒有接畫面的地方（LINE 入口自己會定時重讀）不多
   assert.equal(timers, 0)
 })
 
-test('#7595 名單頁有接：補讀完把對話與名單重畫', () => {
+test('#7595 名單頁和 LINE 入口都有接：補讀完重畫', () => {
+  assert.match(fs.readFileSync(new URL('../../ui/lib/liff/liff-app.mjs', import.meta.url), 'utf8'), /hub\.whenReadAgain\(id => \{ if \(state\.page === 'room' && state\.room === id\) settle\(id, readErr\[id\]\) \}\)/)
   const src = fs.readFileSync(new URL('../../ui/pages/list/core-roster.mjs', import.meta.url), 'utf8')
   assert.match(src, /hub\.whenReadAgain\(rid => \{ pushLog\(roomChatId\(rid\)\); sync\(\) \}\)/)
 })

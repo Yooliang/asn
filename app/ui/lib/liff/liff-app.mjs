@@ -144,6 +144,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     if (polling === null) polling = every(() => void poll.tick(), LIFF_ROOM_POLL_MS)
   }
   const retryRoom = () => readRoom(state.room)
+  hub.whenReadAgain(id => { if (state.page === 'room' && state.room === id) settle(id, readErr[id]) })
   const fail = (id, key, text) => {
     failSeq += 1
     hub.noteFail(id, key, text)
