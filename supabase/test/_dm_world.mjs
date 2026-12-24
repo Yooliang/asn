@@ -21,6 +21,15 @@ const moved = async (w, { rows, body = '搬過來的', from = ME, to = AI1, from
   return { room, seq, to }
 }
 
+export const tick = db => db.exec('select pg_sleep(0.002)')
+
+const tail = async (w, { room, from, node, label, count }) => {
+  for (let i = 1; i <= count; i++) {
+    const { seq } = await one(w.db, `select relay.pair_put($1, $2, $3, $4, false, $5, null, null, null, null, false, null, false)`, [room, from, node, label, `第 ${i} 封`])
+    await w.db.query(`update relay.room_messages set at = greatest(now(), (select max(at) from relay.room_messages)) + interval '1 millisecond' where room_id = $1 and seq = $2`, [room, seq])
+  }
+}
+
 export function rowIds(out) {
   const seen = new Map()
   return JSON.stringify(out, null, 1).replace(/"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}"/g, m => { if (!seen.has(m)) seen.set(m, `"編號${seen.size}"`); return seen.get(m) }).replace(/"\d{4}-\d\d-\d\dT[^"]+"/g, '"時間"')
@@ -34,7 +43,8 @@ export async function compatWorlds() {
       ('${PHN}', '${PHONE_WIN}', '0.4.0', 'online', null), ('${WEB}', 'web', '0.4.0', 'online', null)`)
     const turn = v => rpc('asn_relay_dm_rooms_set', { p_user: U1, p_on: v })
     if (on) await turn(true)
-    const e = relayEntry(db, rpc)
+    const entry = relayEntry(db, rpc)
+    const e = { ...entry, call: async (...args) => { await tick(db); return entry.call(...args) } }
     const ok = async p => { const r = await p; assert.equal(r.status, 200, JSON.stringify(r)); return r.body }
     const win = name => encodeURIComponent(name)
     const cli = (node, name) => ({
@@ -57,6 +67,7 @@ export async function compatWorlds() {
     })
     const w = { db, rpc, e, ok, turn, bridge, cli, screen, phone: screen(PHN, PHONE_WIN), pc: screen(PC, PC_WIN), web: screen(WEB, null), ai1: cli(W1, 'p01'), ai2: cli(W2, 'p02'), w1: bridge(W1), w2: bridge(W2) }
     w.moved = x => moved(w, x)
+    w.tail = x => tail(w, x)
     w.stored = () => one(db, 'select count(*)::int from relay.messages')
     w.letters = () => all(db, 'select room_id, seq, from_identity, from_node, body, reply_to_seq, reply_to_legacy, legacy_id, client_id, voice, owner_signed, trust, expects_reply, forwarded_from from relay.room_messages order by at, seq')
     return w
