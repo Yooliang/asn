@@ -5,7 +5,7 @@ import { groupHeading, groupUnread } from '../../ui/lib/roster/tabs.mjs'
 import { EMPTY_PINS } from '../../ui/lib/chat/chat-pins.mjs'
 import { rosterOrder, rosterShownGroups } from '../../ui/lib/chat/search.mjs'
 import { withPinnedGroup } from '../../ui/lib/roster/pinned-group.mjs'
-import { roomItems } from '../../ui/lib/roster/project-rows.mjs'
+import { projectRoomRows } from '../../ui/lib/roster/project-rows.mjs'
 import { projectView } from '../../ui/lib/roster/projects.mjs'
 import { withArchivedGroup } from '../../ui/lib/partner/archive.mjs'
 import { injectPendingGroups, pendingFriend } from '../../ui/lib/partner/partner.mjs'
@@ -18,7 +18,7 @@ const pid = i => `p_${String(i).padStart(20, '0')}`
 const friend = (i, nick, extra = {}) => ({ id: `H/${pid(i)}`, node: 'H', device: '家用', nick, status: 'online', activity: 'idle', engine: 'claude', unread: 0, lastAt: 0, ...extra })
 const amy = friend(1, '阿明', { unread: 2, activity: 'active' }), bob = friend(2, '小波', { node: 'W', id: `W/${pid(2)}`, engine: 'grok' }), cat = friend(3, '小貓'), dan = friend(4, '阿丹', { status: 'offline', activity: 'offline' })
 const roomRow = (id, name, at, unread = 0) => ({ chatId: `room:${id}`, name, count: 3, unread, last: '最後一句', at })
-const rooms = roomItems([roomRow('g1', '產品小組', NOW - HOUR, 1), roomRow('g2', '舊群組', NOW - 9 * HOUR)], NOW)
+const rooms = projectRoomRows([roomRow('g1', '產品小組', NOW - HOUR, 1), roomRow('g2', '舊群組', NOW - 9 * HOUR)], NOW)
 const state = { projects: [{ id: 'asnasn', name: 'ASN', born: 1, at: 1 }, { id: 'client', name: '客戶', born: 2, at: 2 }, { id: 'empty1', name: '空的', born: 3, at: 3 }], removed: [], rev: 1, members: [{ chat: amy.id, project: 'asnasn', at: 1 }, { chat: 'room:g1', project: 'asnasn', at: 1 }, { chat: bob.id, project: 'client', at: 1 }] }
 const shown = (o = {}) => rosterShownGroups([amy, bob, cat, dan], { tabDim: 'none', tabKey: null, groupDim: 'project', selfNode: 'H', selfName: '家用', nodeNames: null, deviceOrder: [], groupOrder: [], query: '', plainText: s => s, pins: EMPTY_PINS, sortBy: 'name', searchKey: null, projects: projectView(state, []), rooms, ...o })
 const plan = groups => groups.map(g => [g.label, g.items.map(f => f.nick)])

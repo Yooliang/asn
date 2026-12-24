@@ -33,7 +33,7 @@ test('#5966 只動外觀頁：共用元件的預設最小寬不變，撐滿規�
 })
 
 test('#5966 寬欄時分頁依的四顆和分組依的前四顆上下對齊：分頁依右邊讓出一顆的寬；窄欄不讓', () => {
-  assert.match(css, /\.asn-look-opt\.is-tab-dim \.asn-segmented\{margin-right:calc\(var\(--sp-5\)\*4 - var\(--sp-1\) - 1px\)\}/)
-  assert.match(narrow, /\.asn-look-opt\.is-tab-dim \.asn-segmented\{margin-right:0\}/)
+  assert.match(css, /\.asn-look-opt\.is-tab-dim \.asn-segmented\{position:relative;right:calc\(var\(--sp-5\)\*4 - var\(--sp-1\) - 1px\)\}/)
+  assert.match(narrow, /\.asn-look-opt\.is-tab-dim \.asn-segmented\{right:0\}/)
   assert.match(fs.readFileSync(new URL('../../ui/parts/look-panel.mjs', import.meta.url), 'utf8'), /'is-tab-dim': o\.key === 'tabDim'/)
 })

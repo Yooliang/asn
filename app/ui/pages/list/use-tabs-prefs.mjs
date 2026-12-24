@@ -2,7 +2,7 @@ import { chatListRows, chatRowsUnread, filterChatRows, lastTrafficAt } from '../
 import { withLastLines, withUnreadGroup } from '../../lib/roster/unread-group.mjs'
 import { PROJECT_DIM, placeGroups, shownGroupDim } from '../../lib/roster/dims.mjs'
 import { withPinnedGroup } from '../../lib/roster/pinned-group.mjs'
-import { roomItems } from '../../lib/roster/project-rows.mjs'
+import { projectRoomRows } from '../../lib/roster/project-rows.mjs'
 import { lastWords } from '../../lib/mobile/mobile.mjs'
 import { isMergedAway } from '../../lib/notice/notice.mjs'
 import { AD_MS, FIXED_TABS, topOf, goAd, moreUnread, nextAd, normalizeTab, openAdWith, prevAd, railSlots } from '../../lib/roster/tabs.mjs'
@@ -122,7 +122,7 @@ export function useTabsPrefs() {
     const lastOf = id => lastWords(core.viewOf(id) ?? [])
     const shownDim = computed(() => shownGroupDim({ narrow: isNarrow({ mode: ui.mode, width: win.width }), skin: skin.value, tabDim: dims.tabDim, groupDim: dims.groupDim, groupPicked: dims.groupPicked }))
     const byProject = computed(() => shownDim.value === PROJECT_DIM)
-    const projectRooms = computed(() => { void activityTick.value; return byProject.value ? roomItems(roomRows.value) : [] })
+    const projectRooms = computed(() => { void activityTick.value; return byProject.value ? projectRoomRows(roomRows.value) : [] })
     const placedGroups = () => withPinnedGroup(placeGroups(withUnreadGroup(withRoomsGroup(shown.value, narrowRooms.value), chatAll.value, normalizeSearchQuery(query.value), lastOf, shownDim.value), dims.groupOrder), chatPins.value, rosterOrder(chatPins.value, dims.sortBy))
     const partnerGroups = computed(() => {
       const narrow = isNarrow({ mode: ui.mode, width: win.width })
