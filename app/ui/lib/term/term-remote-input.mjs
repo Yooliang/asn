@@ -4,6 +4,7 @@
 import { frameToWrite, loadXterm, xtermOptions, pasteSummary, PASTE_TEXT } from './term-view.mjs'
 import { FRAME_EVENT, END_EVENT, WARN_BEFORE_MS, REMOTE_TEXT, openTerm, drawRemoteFrame, pauseOnHidden, remoteBarState, startError } from './term-remote.mjs'
 import { ENTER_DELAY_MS, createLineSender, pasteLines } from './term-line.mjs'
+import { createCursorView } from './term-cursor-view.mjs'
 import { KEYS_TEXT, droppedGrew, createKeyChain } from './term-keys.mjs'
 import { clearTermSelection, copyNoteInto } from './term-copy.mjs'
 import { AsnButton, AsnConfirm } from '../core/ui-kit.mjs'
@@ -57,17 +58,15 @@ export const RemoteInput = {
     const bar = computed(() => remoteBarState({ phase: phase.value, soon: soon.value, note: note.value, warn: warn.value, main: { waiting: INPUT_TEXT.waiting } }))
     watch(() => (bar.value ? bar.value.level + '|' + bar.value.text + '|' + phase.value : ''), () => { if (!props.barInline) emit('status', bar.value ? { ...bar.value } : null) }, { immediate: true })
     let id = '', term = null, offFrame = null, offEnd = null, warnTimer = 0, alive = true
-    // 收到畫面時 xterm 還沒建好：只留最新一幅（不排隊），建好立刻補畫（#1760）
     let pendingFrame = null
-    // 每次發起編一個號；收掉、重新發起、active 變 false 後，舊的那一次回來就不再往下做（#1760）
     let startGen = 0
-    // 按鍵列（#1512 B）：還沒開始打字就先排著，開始了才依序送；那台回報拿掉幾批按鍵的數字（變大就告訴本人）
     let keyQueue = [], lastDropped = 0
     const onVisible = pauseOnHidden(props, () => id)
-    // 回 Promise<boolean>：送出去了沒（沒在打字、沒東西也算沒送）
+    const cursor = createCursorView({ host, term: () => term })
     const send = (data, paste) => {
       if (!id || phase.value !== 'typing' || !data) return Promise.resolve(false)
-      clearTermSelection(term)   // 輸入框、按鍵列、貼上不經 xterm，選取留著畫面會一直停住（#3113）
+      clearTermSelection(term)
+      cursor.back()
       return props.api.send(id, data, paste).then(() => { warn.value = ''; return true }).catch(e => {
         console.info('[ASN] 別台打字沒送出', String(e?.message ?? e))
         warn.value = sendError(e)
@@ -112,28 +111,28 @@ export const RemoteInput = {
       offFrame?.(); offEnd?.(); offFrame = offEnd = null
       document.removeEventListener('visibilitychange', onVisible)
       host.value?.removeEventListener('paste', onPaste, true)
+      cursor.detach()
       term?.dispose?.(); term = null
     }
-    let reached = false   // 有沒有真的進過「可以打字」；沒進過就結束＝對方不允許、逾時或沒開始
+    let reached = false
     const finish = text => {
       cleanup(); phase.value = 'ended'; note.value = text; id = ''
       const left = takeLeft(); askPaste.value = null
       if (left) emit('unsent', left)
-      if (!reached && alive) emit('refused', text)   // 外層收到就回到只能看、寫明原因（#1647）
-      keyQueue = []; keyChain.cancel()   // 排著的、串著還沒送的按鍵都不留到下一次（按鍵不像整句可以放回輸入框）
+      if (!reached && alive) emit('refused', text)
+      keyQueue = []; keyChain.cancel()
     }
     const wireTerm = () => {
+      cursor.attach()
       term.onData(d => send(d, false))
       host.value?.addEventListener('paste', onPaste, true)
       document.addEventListener('visibilitychange', onVisible)
     }
-    // 畫面框：連上之前有底圖（snap）就顯示（彩色底圖寫在這個框裡）；沒有底圖照舊，要到等那台回覆才顯示
     const hostShown = computed(() => phase.value === 'waiting' || phase.value === 'typing' || (props.snap !== null && phase.value === 'starting'))
-    // 把一幅畫面畫上去（有 xterm 才會呼叫）
     const drawFrame = f => {
       if (phase.value !== 'typing') phase.value = 'typing'
-      reached = true   // 直接記，不等 phase 的監看（那是下一輪才跑，這幅畫面後馬上結束會被當成沒進過）
-      drawRemoteFrame(term, f)
+      reached = true
+      drawRemoteFrame(term, f, cursor.keep)
       emit('screen', { text: String(f.text ?? ''), cols: Number(f.meta?.cols) || 0 })
       if (droppedGrew(lastDropped, f.meta?.keys_dropped)) { lastDropped = Number(f.meta.keys_dropped); warn.value = KEYS_TEXT.dropped }
     }

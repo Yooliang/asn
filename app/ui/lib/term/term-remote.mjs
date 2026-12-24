@@ -6,7 +6,7 @@ import { installWideChars } from './term-width.mjs'
 import { GRACE_ENDED_TEXT } from './term-grace.mjs'
 import { HUB_NOT_READY_CODE } from '../core/rust-bridge.mjs'
 import { attachTermCopy, copyNoteInto, drawUnlessSelecting } from './term-copy.mjs'
-import { createCursorFollow, cursorScrollTop } from './term-cursor.mjs'
+import { createCursorView } from './term-cursor-view.mjs'
 import { AsnButton } from '../core/ui-kit.mjs'
 const { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } = globalThis.Vue ?? {}
 
@@ -91,16 +91,14 @@ export async function askRemote(api, node) {
   }
 }
 
-/** 別台打字畫一幅：選字中先不畫（#3113） */
-export const drawRemoteFrame = (term, f) => drawUnlessSelecting(term, () => term.write(frameToWrite(f)))
+export const drawRemoteFrame = (term, f, done) => drawUnlessSelecting(term, () => {
+  const c = Number(f.meta?.cols), r = Number(f.meta?.rows)
+  if (Number.isInteger(c) && Number.isInteger(r) && c > 0 && r > 0 && (term.cols !== c || term.rows !== r)) term.resize?.(c, r)
+  term.write(frameToWrite(f), done)
+})
 
-/** 唯讀的 xterm 設定：在本機看畫面的設定上關掉輸入 */
 export const remoteXtermOptions = size => ({ ...xtermOptions(size), disableStdin: true })
 
-/**
- * 開始之後才建 xterm：等畫面元素真的掛上去。元素不在（例如發起時這一格被收掉了）就回 null，
- * 由呼叫的一方結束這次觀看，不丟「Terminal requires a parent element」。
- */
 export async function openTerm(Terminal, options, hostRef, tick, alive, onNote) {
   for (let i = 0; i < 3; i++) {
     if (!alive()) return null
@@ -155,57 +153,16 @@ export const RemoteView = {
     const bar = computed(() => remoteBarState({ phase: phase.value, soon: soon.value, note: note.value, warn: copyWarn.value, main: { waiting: REMOTE_TEXT.waiting } }))
     watch(() => (bar.value ? bar.value.level + '|' + bar.value.text + '|' + expired.value : ''), () => { if (!props.barInline) emit('status', bar.value ? { ...bar.value, restartable: expired.value } : null) }, { immediate: true })
     let id = '', term = null, offFrame = null, offEnd = null, warnTimer = 0, alive = true
-    // 手機：游標那一列要看得到。follow＝使用者沒自己捲離底部；程式自己設的捲動位置不算使用者捲的（createFollow 內處理）
-    let follow = createCursorFollow(), ro = null, scrollEl = null, lastSize = ''
-    // 大小有沒有變（和上次記的比）。scroll 事件和 ResizeObserver 回呼誰先到都不一定（算繪流程裡 scroll 事件在 ResizeObserver 之前），
-    // 所以兩邊都先問這個：先到的那邊負責把這次當成「版面造成」，不看位置差，比開一個時間窗穩（不會誤吞使用者緊接著的真捲動）
-    const sizeChanged = el => {
-      const now = el.clientWidth + 'x' + el.clientHeight
-      const changed = lastSize !== '' && now !== lastSize
-      lastSize = now
-      return changed
-    }
-    const followMax = el => Math.max(0, el.scrollHeight - el.clientHeight)
-    // 游標那一列要把 scrollTop 設到哪（null＝已經看得到、不用動）；follow 傳 true 就是「不管使用者有沒有捲離」，用來判斷游標看不看得到
-    const cursorTarget = followFlag => {
-      const el = host.value, screen = el?.querySelector?.('.xterm-screen')
-      if (!el || !screen || !term?.rows) return undefined
-      const rowHeight = screen.clientHeight / term.rows
-      const offset = screen.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop
-      return cursorScrollTop({ cursorRow: term.buffer?.active?.cursorY, rowHeight, viewHeight: el.clientHeight, scrollTop: el.scrollTop, maxScroll: followMax(el), follow: followFlag, offset })
-    }
-    const keepCursorVisible = () => {
-      const t = cursorTarget(!follow.away())
-      if (t === null || t === undefined) return
-      follow.onProgrammatic(t)
-      host.value.scrollTop = t
-    }
-    const onUserScroll = () => {
-      const el = host.value
-      if (!el) return
-      if (sizeChanged(el)) { follow.onLayout(el.scrollTop); keepCursorVisible(); return }   // 大小剛變：夾值造成的，不是使用者
-      const t = cursorTarget(true)
-      if (t !== undefined) follow.onScroll(el.scrollTop, { cursorVisible: t === null })
-    }
-    const onResize = () => {
-      const el = host.value
-      if (el && sizeChanged(el)) follow.onLayout(el.scrollTop)
-      keepCursorVisible()
-    }
-    const unwatchScroll = () => {
-      ro?.disconnect?.(); ro = null
-      scrollEl?.removeEventListener?.('scroll', onUserScroll); scrollEl = null
-    }
-    // 每次發起一個序號：這一格收掉或重新發起時，舊的就作廢。手機的本人確認可能很晚才回來，作廢的就算回 ok 也不送 start
+    const cursor = createCursorView({ host, term: () => term })
     let gen = 0
     const onVisible = pauseOnHidden(props, () => id)
     const cleanup = () => {
       clearTimeout(warnTimer)
       offFrame?.(); offEnd?.(); offFrame = offEnd = null
       document.removeEventListener('visibilitychange', onVisible)
-      unwatchScroll()
+      cursor.detach()
       term?.dispose?.(); term = null
-      emit('ended')   // 每次收掉都告訴外層（手機用來收起「確認指紋」條）；收掉前沒開始過也無妨
+      emit('ended')
     }
     const finish = text => { cleanup(); phase.value = 'ended'; note.value = text; id = '' }
     const start = async () => {
@@ -222,19 +179,13 @@ export const RemoteView = {
         offFrame = props.eventHub.subscribe(FRAME_EVENT, f => {
           if (!f || f.id !== id || !term) return
           if (phase.value !== 'watching') phase.value = 'watching'
-          // 窗格的欄、列數和畫面不一樣就跟著改（#903）：游標列是窗格內的列號，xterm 的列數不同時最後一列會落在別處
-          const c = Number(f.meta?.cols), r = Number(f.meta?.rows)
-          drawUnlessSelecting(term, () => {   // 選字中先不畫（#3113）
-            if (Number.isInteger(c) && Number.isInteger(r) && c > 0 && r > 0 && (term.cols !== c || term.rows !== r) && typeof term.resize === 'function') term.resize(c, r)
-            term.write(frameToWrite(f), keepCursorVisible)   // 寫完（游標位置更新後）再調捲動位置
-          })
-          emit('screen', { text: String(f.text ?? ''), cols: c > 0 ? c : 0 })
+          drawRemoteFrame(term, f, cursor.keep)
+          emit('screen', { text: String(f.text ?? ''), cols: Number(f.meta?.cols) || 0 })
         })
         offEnd = props.eventHub.subscribe(END_EVENT, e => { if (e?.id === id) finish(e.text || '') })
-        await props.eventHub.readyFor([FRAME_EVENT, END_EVENT])   // 註冊失敗會丟錯，接到下面的 catch → startError
+        await props.eventHub.readyFor([FRAME_EVENT, END_EVENT])
         if (!wanted()) return
         const r = await props.api.start(props.node, props.name, props.machine, { wanted })
-        // 發起的時候這一格被收掉了（或又重新發起）：這次已經開始，要記得結束，不然那台會一直送到到期
         if (!wanted()) { if (r?.id) void props.api.stop(r.id).catch(() => {}); return }
         id = r.id
         phase.value = 'waiting'
@@ -242,11 +193,7 @@ export const RemoteView = {
         term = await openTerm(Terminal, remoteXtermOptions({ cols: 120, rows: 40 }), host, nextTick, () => alive, copyNoteInto(copyWarn))
         if (!term) { stop(); if (alive) finish(REMOTE_TEXT.failed); return }
         document.addEventListener('visibilitychange', onVisible)
-        follow = createCursorFollow()
-        scrollEl = host.value
-        lastSize = ''; if (scrollEl) sizeChanged(scrollEl)
-        scrollEl?.addEventListener?.('scroll', onUserScroll, { passive: true })
-        if (typeof ResizeObserver === 'function' && scrollEl) { ro = new ResizeObserver(onResize); ro.observe(scrollEl) }
+        cursor.attach()
         const left = Number(r.expires_s) * 1000 - Date.now() - WARN_BEFORE_MS
         warnTimer = setTimeout(() => { soon.value = true }, Math.max(0, left))
       } catch (e) {
@@ -263,8 +210,7 @@ export const RemoteView = {
       if (phase.value === 'ended') return
       gen++; stop(); finish(GRACE_ENDED_TEXT); expired.value = true
     }
-    // 切回來：畫面在隱藏期間沒有版面，重畫一次並把游標那一列捲到看得到
-    const refit = () => { if (term) { term.refresh?.(0, Math.max(0, (term.rows || 1) - 1)); keepCursorVisible() } }
+    const refit = () => { if (term) { term.refresh?.(0, Math.max(0, (term.rows || 1) - 1)); cursor.keep() } }
     onMounted(() => { if (props.active && !props.endedNote) void start() })
     onBeforeUnmount(() => { alive = false; gen++; stop(); cleanup(); if (!props.barInline) emit('status', null) })
     return { host, phase, note, soon, stateView, again: start, expire, refit, expired, copyWarn, TEXT: REMOTE_TEXT }
