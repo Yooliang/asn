@@ -207,6 +207,11 @@ export function deviceReportStatus({ rep = null, online = true, self = false, ph
   return (rep?.failCount ?? 0) >= REPORT_FAIL_LIMIT ? REPORT_STATUS.FAILED : REPORT_STATUS.LOADING
 }
 
+export const UNSORTED_TEXT = Object.freeze({
+  tag: '未歸類',
+  note: '未歸類：目前沒有收到它是哪個帳號的回報，所以帳號頁上看不到。請它重新閱讀 ASN 技能文件，照「自己補回報」那一節做；由其他雲端帶入的夥伴不用處理。',
+})
+
 export function reportNote(status) {
   if (status === REPORT_STATUS.LOADING) return { text: REPORT_TEXT.loading, kind: 'busy' }
   if (status === REPORT_STATUS.FAILED) return { text: REPORT_TEXT.failed, kind: 'unreadable' }
