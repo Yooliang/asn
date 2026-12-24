@@ -324,11 +324,6 @@ core.on('log', pushLog)
 const cardGate = createCardGate({ counter: roomPollCounter })
 export const roomBells = createRoomBellGate({ refresh: () => void refreshRooms('bell'), take: rooms => void takeRooms(rooms), counter: roomPollCounter })
 export const roomsPace = createPacedQuery({ run: () => refreshRooms('timer'), shown: async () => { await rosterScreen.refresh(); return rosterScreen.visible() }, shownMs: 60_000, hiddenMs: 5 * 60_000 })
-async function takeRooms(rooms) {
-  const whole = await hub.take(rooms, ids => { for (const id of ids.map(roomChatId)) if (openedRooms.has(id)) pushLog(id); sync() })
-  const unloaded = rooms.some(({ room }) => openedRooms.has(roomChatId(room)) && !hub.st.logs[room])
-  if (!whole || unloaded) await refreshRooms('bell')
-}
 export async function refreshRooms(why = 'other') {
   roomsPace.mark()
   roomPollCounter.hit(`list:refreshRooms:${why}`)
@@ -344,4 +339,9 @@ export async function refreshRooms(why = 'other') {
     pushLog(id)
   }
   sync()
+}
+async function takeRooms(rooms) {
+  const whole = await hub.take(rooms, ids => { for (const id of ids.map(roomChatId)) if (openedRooms.has(id)) pushLog(id); sync() })
+  const unloaded = rooms.some(({ room }) => openedRooms.has(roomChatId(room)) && !hub.st.logs[room])
+  if (!whole || unloaded) await refreshRooms('bell')
 }

@@ -108,7 +108,6 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
   let reading = new Set()
   const lastReceiptsAt = {}
   let noWakes = false
-  // 讀一個群組的新訊息（第一次讀最近 ROOM_FIRST_LOAD 則）；回 true＝有新資料
   async function read(id, { force = false, mark } = {}) {
     const room = raw(id), row = rowOf(id)
     if (!room || !row || reading.has(id)) return false
@@ -127,7 +126,6 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     }
     reading.add(id)
     try {
-      // mark:false＝背景讀進來（例如重開還原的分頁）；沒指定就問這個群組現在是不是正在看（背景分頁、視窗看不到都不標已讀）
       const seen = typeof mark === 'boolean' ? mark : (await Promise.resolve().then(() => visible(id)).catch(() => false)) === true
       const since = unread && !first ? Math.max(0, readSince(log, row.lastSeq) - 1) : readSince(log, row.lastSeq)
       const r = await api.read({ room: id, agent: ident.agent || null, since, limit: first ? ROOM_FIRST_LOAD : 200, mark: seen })
