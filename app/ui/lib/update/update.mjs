@@ -1,6 +1,5 @@
-// 自動更新的純邏輯（介面、發版腳本與測試共用，不碰 DOM、不碰 Tauri）。
+import { formatCheckTime } from '../i18n/format.mjs'
 
-// 啟動時檢查一次，之後每 6 小時一次
 export const CHECK_MS = 6 * 60 * 60 * 1000
 
 // 版本號比較：只認 x.y.z 三段數字（可帶 v 開頭）；格式不對回 null。回 1／0／-1
@@ -50,19 +49,8 @@ export const withInstalling = st => (st.info ? { ...st, phase: 'installing', don
 export const withProgress = (st, p) => (st.phase === 'installing' ? { ...st, done: Number(p?.done) || 0, total: Number.isFinite(p?.total) ? p.total : null } : st)
 export const withFailure = (st, message) => ({ ...st, phase: 'failed', error: String(message || '更新失敗') })
 
-// 手動「立即檢查」後設定頁顯示的結果
 export const manualResultText = (info, current) => (info ? `有新版本 ${info.version}（目前 ${current}），請按名單上方的「更新」。` : `目前已是最新版（${current}）。`)
 
-// 最後檢查時間：今天只顯示「今天 時:分」，其他天顯示「月/日 時:分」；沒檢查過回空字串
-export const formatCheckTime = (ms, now = Date.now()) => {
-  if (!Number.isFinite(ms) || ms <= 0) return ''
-  const d = new Date(ms), p = x => String(x).padStart(2, '0')
-  const hm = `${p(d.getHours())}:${p(d.getMinutes())}`
-  return d.toDateString() === new Date(now).toDateString() ? `今天 ${hm}` : `${d.getMonth() + 1}/${d.getDate()} ${hm}`
-}
-
-// 設定「更新」頁卡片右邊的狀態：tone（顏色）＋標題＋兩行小字（目前版本、最後檢查）。
-// 參數：{ checking, installing, phase, info, lastCheck, error, current }
 export const updateStatus = ({ checking, installing, phase, info, lastCheck, error, current } = {}, now = Date.now()) => {
   const when = formatCheckTime(lastCheck, now)
   const lines = [`目前版本 ${current ?? ''}`.trim(), when ? `最後檢查：${when}` : '尚未檢查過']

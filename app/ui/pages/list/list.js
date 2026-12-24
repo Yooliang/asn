@@ -3,7 +3,7 @@
 import { LineIcon } from '../../lib/chat/line-icons.mjs'
 import { caps, isPhone } from '../../shells/current-shell.mjs'
 export { caps } from '../../shells/current-shell.mjs'
-import { listTimeText } from '../../lib/chat/line-chat.mjs'
+import { formatListTime as listTimeText } from '../../lib/i18n/format.mjs'
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
 import { createListPaneDrag } from '../../lib/roster/list-pane-drag.mjs'
 import { normalizeSkin } from '../../lib/settings/skin.mjs'

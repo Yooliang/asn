@@ -1,7 +1,8 @@
 // 對話區（setup 照片段）：選圖、拍照、截圖標註、對話裡的圖自動顯示、放大看（切換、縮放、滑動、另存）。
 // 從 chatpane.mjs 的 setup() 切出來的一段組合函式（#2479 清債，只搬不改）：照原順序被 setup() 呼叫，要用的東西由外面傳進來、做出來的東西回傳。
 import { plainMessage } from '../../notice/plain-errors.mjs'
-import { fmtDate, plain } from '../text.mjs'
+import { plain } from '../text.mjs'
+import { formatDateTime } from '../../i18n/format.mjs'
 import {
   expiryMs, formatBytes, photoExpired, photoTitle, PICK_MULTI_MAX, queueStepText, queueSummary, sendInOrder, shownPhotos
 } from '../../photo/photo.mjs'
@@ -284,7 +285,7 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
     async function openDoc(p) {
       zoomer.reset()
       const msg = photoLogNow().find(m => m?.photos?.some(x => x.id === p.id))
-      const at = msg && Number.isFinite(msg.t) ? `${whoOf(msg)}　${fmtDate(msg.t)}` : ''
+      const at = msg && Number.isFinite(msg.t) ? `${whoOf(msg)}　${formatDateTime(msg.t)}` : ''
       viewer.value = { id: p.id, name: p.name, title: p.name, thumb: '', src: '', doc: { html: '' }, msg: '', busy: false, n: 1, total: 1, who: '', at }
       if (p.bytes > DOC_MAX_BYTES) { viewer.value.msg = DOC_TOO_BIG; return }
       viewer.value.msg = TEXT.loading
@@ -307,7 +308,7 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
       const seq = seqNow(), i = locate(seq, v.id)
       if (i < 0) return
       const st = navState(i, seq.length)
-      v.n = st.n; v.total = st.total; v.who = seq[i].who; v.at = fmtDate(seq[i].t)
+      v.n = st.n; v.total = st.total; v.who = seq[i].who; v.at = formatDateTime(seq[i].t)
     }
     watch([() => photoLogNow(), () => photoLogNow().length], syncNav)
     async function stepViewer(dir, via = '箭頭') {

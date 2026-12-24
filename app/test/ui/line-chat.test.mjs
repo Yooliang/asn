@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { clockLabel, sysLine, dayPillText, sentStateText, lineRows, CONT_GAP_MS } from '../../ui/lib/chat/line-chat.mjs'
+import { clockLabel, dayPillText } from '../../ui/lib/i18n/format-zh.mjs'
+import { sysLine, sentStateText, lineRows, CONT_GAP_MS } from '../../ui/lib/chat/line-chat.mjs'
 import { skinCss } from '../skin-css.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const at = (y, mo, d, h, mi) => new Date(y, mo - 1, d, h, mi).getTime()
@@ -104,7 +105,8 @@ test('標題列：返回、人數、通話鍵只在 LINE；通話鍵走既有的
 })
 
 // ---- #1449 第三張：清單時間、輸入框高度、輸入列與清單列的節點守門 ----
-import { listTimeText, composeFieldHeight, COMPOSE_MAX_LINES } from '../../ui/lib/chat/line-chat.mjs'
+import { listTimeText } from '../../ui/lib/i18n/format-zh.mjs'
+import { composeFieldHeight, COMPOSE_MAX_LINES } from '../../ui/lib/chat/line-chat.mjs'
 import { roomPseudoFriend } from '../../ui/lib/mobile/mobile-rooms.mjs'
 
 test('listTimeText：今天「下午 3:52」、昨天、一週內星期、更早月/日、跨年帶年份；沒有時間回空字串', () => {

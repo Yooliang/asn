@@ -1,7 +1,8 @@
 // 對話區元件：分開模式的對話視窗（chat.html）與整合模式右邊的分頁內容（list.html）共用同一份版面。
 // 只顯示、只發事件（send／nudge／toggle-dp），不碰網路與 Tauri；信件內文與名稱一律先跳脫才進 v-html（訊息內文走 markdown.mjs，自帶跳脫與白名單淨化）。
 import { renderMarkdown } from './markdown.mjs'
-import { EMO, emo, fmt, fmtDate, initial, plain } from './text.mjs'
+import { EMO, emo, initial, plain } from './text.mjs'
+import { formatClock as clockLabel, formatDateTime as fmtDate, formatTime as fmt } from '../i18n/format.mjs'
 import { AsnAvatar } from '../avatar/avatar-badge.mjs'
 import { AsnAskBox } from '../../parts/ask-box.mjs'
 import { AsnHandoverCard } from '../../parts/handover-card.mjs'
@@ -31,7 +32,7 @@ import { dupCloseLabel } from '../partner/dup-windows.mjs'
 import { isVoiceMsg } from '../voice/voice-mark.mjs'
 import { NOTICE_SCREEN_LABEL, noticeDevOf } from '../notice/notice.mjs'
 import { DISPLAY_ONLY_TAG } from '../partner/display-only.mjs'
-import { clockLabel, sentStateText, sysLine } from './line-chat.mjs'
+import { sentStateText, sysLine } from './line-chat.mjs'
 import { STATUS_LABEL } from '../partner/partner-status.mjs'
 import { usePaneTerm } from './chatpane/pane-term.mjs'
 import { usePaneCompose } from './chatpane/pane-compose.mjs'

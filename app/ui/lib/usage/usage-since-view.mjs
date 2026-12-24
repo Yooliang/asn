@@ -1,6 +1,6 @@
 import { USAGE_SINCE_TEXT as TEXT } from '../notice/plain-errors.mjs'
-import { countOf, dayText, stampFull } from './usage-format.mjs'
-import { formatCount } from '../i18n/format.mjs'
+import { countOf } from './usage-format.mjs'
+import { formatCount, formatUsageDay, formatUsageStamp } from '../i18n/format.mjs'
 import { isPositive } from '../core/value.mjs'
 
 const msOf = v => (isPositive(v) ? v : null)
@@ -14,8 +14,8 @@ export function sincePoint(u) {
 
 /** 明細第一行的「自 … 起」：按過寫完整起算時間，沒按過寫有記錄的第一天，兩個都沒有（舊後台）回空字串 */
 export function sinceHead(pt, now) {
-  if (pt.set) return TEXT.since(stampFull(pt.sinceAt, now))
-  return pt.firstAt !== null ? TEXT.since(dayText(pt.firstAt, now)) : ''
+  if (pt.set) return TEXT.since(formatUsageStamp(pt.sinceAt, now))
+  return pt.firstAt !== null ? TEXT.since(formatUsageDay(pt.firstAt, now)) : ''
 }
 
 export const sinceBar = (pt, total) => ({ text: formatCount(pt.set ? pt.sinceTotal : total) })
@@ -38,7 +38,7 @@ const BTN_BASE = { label: TEXT.label, disabled: false, busy: false, confirming: 
 export function sinceButton(pt, state, now) {
   if (state.phase === 'busy') return { ...BTN_BASE, state: 'busy', label: TEXT.busy, disabled: true, busy: true, hint: { kind: 'ok', text: TEXT.busy } }
   if (state.phase === 'confirming') {
-    const again = pt.set ? TEXT.confirmAgain(stampFull(pt.sinceAt, now)) : ''   // 已經按過、再按：說目前的起算點會被取代
+    const again = pt.set ? TEXT.confirmAgain(formatUsageStamp(pt.sinceAt, now)) : ''   // 已經按過、再按：說目前的起算點會被取代
     return { ...BTN_BASE, state: 'confirming', label: TEXT.confirm, confirming: true, ask: again || TEXT.confirmFirst }
   }
   if (state.offline) return { ...BTN_BASE, state: 'offline', disabled: true, offline: true, offlineText: TEXT.offline, hint: { kind: 'ok', text: TEXT.offline } }

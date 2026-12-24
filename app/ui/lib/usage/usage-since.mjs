@@ -3,7 +3,7 @@
 // 狀態（對某一位夥伴）：idle＝閒著、confirming＝等再按一次、busy＝起算中。確認狀態一次只記一位夥伴：換夥伴就歸零，不能把對上一位的確認帶給下一位。
 // 結果三種：成功（回傳 ok === true）、失敗（ok:false、後台舊版 404、其他錯誤）、連不上（傳輸層丟出連線例外）。畫面只說白話，原文寫進記錄。
 import { USAGE_SINCE_TEXT as TEXT, isSignedOut, isConnectFailed } from '../notice/plain-errors.mjs'
-import { clockText } from './usage-format.mjs'
+import { formatUsageClock } from '../i18n/format.mjs'
 import { activeAtOf } from '../roster/roster.mjs'
 
 export const SINCE_CONFIRM_MS = 3000 // 再按一次確認的等待時間；說明文字裡的「3 秒」要跟這個一致
@@ -28,7 +28,7 @@ export async function runSince({ api, friend, now = Date.now, log = (...a) => co
   if (typeof api?.partnerUsageSince !== 'function') { log('[用量] 重新起算：這個畫面還沒有接上命令'); return fail('fail', TEXT.failNoApi) }
   try {
     const r = await api.partnerUsageSince(buildSinceBody(friend))
-    if (r && r.ok === true) { const at = activeAtOf(r.since_at) ?? now(); return { ok: true, sinceAt: at, text: TEXT.done(clockText(at)) } }
+    if (r && r.ok === true) { const at = activeAtOf(r.since_at) ?? now(); return { ok: true, sinceAt: at, text: TEXT.done(formatUsageClock(at)) } }
     log('[用量] 重新起算失敗：', jsonOf(r))
     return fail('fail', TEXT.fail)
   } catch (e) {

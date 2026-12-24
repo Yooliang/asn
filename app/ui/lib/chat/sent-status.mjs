@@ -1,5 +1,5 @@
 // 自己寄出訊息的送達／已讀／已回覆狀態（純邏輯，瀏覽器與 node 共用）。
-import { fmt } from './text.mjs'
+import { formatTime } from '../i18n/format.mjs'
 import { textOrNull as pick } from '../core/value.mjs'
 
 export const STATUS_LABEL = { sent: '已送出', delivered: '已送達', read: '已讀', replied: '已回覆' }
@@ -18,10 +18,10 @@ export function statusTip(msg) {
   if (!tier) return ''
   const parts = [STATUS_LABEL[tier]]
   const tSent = msg.t
-  if (tier === 'sent' && tSent) parts.push(`送出 ${fmt(tSent)}`)
-  if (msg.deliveredAt) parts.push(`送達 ${fmt(msg.deliveredAt)}`)
-  if (msg.ackedAt) parts.push(`已讀 ${fmt(msg.ackedAt)}`)
-  if (msg.repliedAt) parts.push(`回覆 ${fmt(msg.repliedAt)}`)
+  if (tier === 'sent' && tSent) parts.push(`送出 ${formatTime(tSent)}`)
+  if (msg.deliveredAt) parts.push(`送達 ${formatTime(msg.deliveredAt)}`)
+  if (msg.ackedAt) parts.push(`已讀 ${formatTime(msg.ackedAt)}`)
+  if (msg.repliedAt) parts.push(`回覆 ${formatTime(msg.repliedAt)}`)
   return parts.join(' · ')
 }
 

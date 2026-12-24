@@ -2,5 +2,9 @@
   "accounts.count_one": "{count} account",
   "accounts.count_other": "{count} accounts",
   "chat.no_such_message": "Message {n} isn't in this group yet.",
-  "common.cancel": "Cancel"
+  "common.cancel": "Cancel",
+  "time.day_today": "Today",
+  "time.day_yesterday": "Yesterday",
+  "time.today_at": "Today {time}",
+  "time.yesterday": "Yesterday"
 }
