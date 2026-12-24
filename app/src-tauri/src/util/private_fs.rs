@@ -43,8 +43,8 @@ pub(crate) fn create_dir_all(d: &Path) -> std::io::Result<()> {
 }
 
 #[cfg(desktop)]
-pub(crate) fn is_leftover(name: &str) -> bool {
-    name.rsplit('.').next() == Some("tmp")
+pub(crate) fn is_leftover(file: &str) -> bool {
+    file.rsplit('.').next() == Some("tmp")
 }
 
 pub(crate) fn write_private_new(path: &Path, text: &[u8]) -> std::io::Result<bool> {
