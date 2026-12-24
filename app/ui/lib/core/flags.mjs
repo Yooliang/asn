@@ -15,19 +15,17 @@ export const LAUNCH_INSTALL_BTN = false
 // 在那之前先留著 pi 這一列，不然使用者完全開不了 pi 夥伴（#737）
 export const PI_VIA_READY = true
 
-/**
- * Claude 那一列的「進行安裝／進行更新」是否開啟（#1548 ⑤）：旗標預設關；
- * 冒煙探測用 globalThis.__smokeLaunchInstallBtn 注入開啟（只在假後台設，正式環境沒有）。
- */
 export const launchInstallOn = () => LAUNCH_INSTALL_BTN === true || globalThis.__smokeLaunchInstallBtn === true
 
-/** 登記表：名稱、值、用途、誰在讀。守門測試用它跟文件逐列比對；新增旗標要在這裡加一列 */
+export const agentInstallUiOn = () => AGENT_INSTALL_UI === true || globalThis.__smokeAgentInstallUi === true
+
 export const FLAGS = Object.freeze([
   Object.freeze({
     name: 'AGENT_INSTALL_UI',
     value: AGENT_INSTALL_UI,
     purpose: '「安裝並登入」入口總開關',
-    readers: Object.freeze(['ui/lib/device/new-computer-guide.mjs', 'ui/lib/settings/settings-panel.mjs']),
+    readers: Object.freeze(['ui/lib/device/new-computer-guide.mjs', 'ui/lib/settings/settings-panel.mjs', 'ui/pages/list/use-devices-voice.mjs']),
+    via: Object.freeze(['agentInstallUiOn']),
   }),
   Object.freeze({
     name: 'LAUNCH_INSTALL_BTN',
