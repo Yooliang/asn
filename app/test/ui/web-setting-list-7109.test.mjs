@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { createNarrowFourth, narrowFourthState } from '../../ui/lib/roster/narrow-fourth.mjs'
 import { narrowNormalizePage, narrowSettingRows, wideSettingCats } from '../../ui/lib/roster/narrow-settings.mjs'
 import { SETTING_KEYS, catSummary } from '../../ui/lib/settings/settings-cats.mjs'
 import { notifyFromSaved } from '../../ui/lib/settings/prefs.mjs'
@@ -16,6 +17,19 @@ test('#7109 網頁版設定清單沒有「視窗與系統匣」，寬窄都一�
   assert.deepEqual(wideSettingCats({ phone: false, caps: capsWeb }).map(c => c.key), want)
   assert.deepEqual(narrowSettingRows(() => '', { phone: false, caps: capsWeb }).map(r => r.key), want)
   assert.equal(narrowNormalizePage({ kind: 'setting', cat: 'window' }, { caps: capsWeb }), null)
+})
+
+test('#7109 網頁窄版的第四格打不開「視窗與系統匣」，其他類別照開；電腦版打得開', () => {
+  const opened = (caps, cat) => {
+    const history = { state: null, length: 1, pushState(s) { this.state = s }, replaceState(s) { this.state = s }, go() {} }
+    const st = narrowFourthState()
+    createNarrowFourth({ history, st, isNarrow: () => true, column: () => 'list', showList: () => {}, caps }).open({ kind: 'setting', cat })
+    return st.fourth?.page?.cat ?? null
+  }
+  assert.equal(opened(capsWeb, 'window'), null)
+  assert.equal(opened(capsWeb, 'look'), 'look')
+  assert.equal(opened(capsDesktop, 'window'), 'window')
+  assert.match(jsSource('ui/pages/list/core-roster.mjs'), /createNarrowFourth\(\{[^}]*(?:\}[^}]*)?\n  caps,\n\}\)/)
 })
 
 test('#7109 電腦版十二類都在、手機照舊沒有「視窗與系統匣」', () => {

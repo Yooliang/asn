@@ -14,9 +14,9 @@ export const narrowFourthState = () => ({ fourth: null, viewing: false })
 
 export const narrowFourthLabel = (fourth, ctx = {}) => (fourth?.page ? narrowPageTabName(fourth.page, ctx) || narrowPageTitle(fourth.page, ctx) : null)
 
-export function createNarrowFourth({ history, st, isNarrow, column, showList, phone = () => false, now = () => Date.now(), guard = null }) {
+export function createNarrowFourth({ history, st, isNarrow, column, showList, phone = () => false, caps = null, now = () => Date.now(), guard = null }) {
   const gate = createHistoryGate(history)
-  const ctx = () => ({ phone: phone() === true })
+  const ctx = () => ({ phone: phone() === true, caps })
   let held = 0
   let inflight = []
   let drained = []
