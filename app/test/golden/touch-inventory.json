@@ -875,10 +875,19 @@
    "test": "test/ui/dialog-shell.test.mjs"
   },
   {
-   "key": "title|ui/lib/settings/settings-panel.mjs|<asn-setting-section title=\"ADVANCED_TEXT.thisComputer\">",
+   "key": "title|ui/lib/settings/settings-panel.mjs|<asn-setting-section class=\"launch-set\" title=\"advancedToolHead(vendor)\">",
    "kind": "title",
    "file": "ui/lib/settings/settings-panel.mjs",
-   "anchor": "<asn-setting-section title=\"ADVANCED_TEXT.thisComputer\">",
+   "anchor": "<asn-setting-section class=\"launch-set\" title=\"advancedToolHead(vendor)\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/dialog-shell.test.mjs"
+  },
+  {
+   "key": "title|ui/lib/settings/settings-panel.mjs|<asn-setting-section title=\"ADVANCED_TEXT.handoff\">",
+   "kind": "title",
+   "file": "ui/lib/settings/settings-panel.mjs",
+   "anchor": "<asn-setting-section title=\"ADVANCED_TEXT.handoff\">",
    "status": "例外",
    "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
    "test": "test/ui/dialog-shell.test.mjs"
@@ -1253,15 +1262,6 @@
    "test": "test/ui/dialog-shell.test.mjs"
   },
   {
-   "key": "title|ui/pages/list/list.html|<span class=\"asn-new\" title=\"這台的 ASN 不是最新版\">",
-   "kind": "title",
-   "file": "ui/pages/list/list.html",
-   "anchor": "<span class=\"asn-new\" title=\"這台的 ASN 不是最新版\">",
-   "status": "待補",
-   "note": "可見標籤的補充說明只在 title，觸控看不到（#3184）",
-   "test": "test/ui/touch-inventory-3184.test.mjs"
-  },
-  {
    "key": "title|ui/pages/list/list.html|<span class=\"asn-upd\" title=\"remoteBtn(g.node).title\">",
    "kind": "title",
    "file": "ui/pages/list/list.html",
@@ -1370,6 +1370,15 @@
    "test": "test/ui/dialog-shell.test.mjs"
   },
   {
+   "key": "title|ui/parts/card-submit.mjs|<asn-dialog class=\"m-card-submit\" title=\"view.title\">",
+   "kind": "title",
+   "file": "ui/parts/card-submit.mjs",
+   "anchor": "<asn-dialog class=\"m-card-submit\" title=\"view.title\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/dialog-shell.test.mjs"
+  },
+  {
    "key": "title|ui/parts/cloud-claim.mjs|<asn-dialog class=\"cc-modal\" title=\"T.title\">",
    "kind": "title",
    "file": "ui/parts/cloud-claim.mjs",
@@ -1395,6 +1404,15 @@
    "status": "例外",
    "note": "title 重複可見文字，截斷時才補全，不靠它傳新資訊",
    "test": "test/ui/touch-inventory-3184.test.mjs"
+  },
+  {
+   "key": "title|ui/parts/collab-panel.mjs|<asn-button title=\"r.room ? null : T.noRoom\">",
+   "kind": "title",
+   "file": "ui/parts/collab-panel.mjs",
+   "anchor": "<asn-button title=\"r.room ? null : T.noRoom\">",
+   "status": "變灰說明",
+   "note": "沒有同在一個群組補不了時變灰，原因用可見小字寫在清單下方，title 只是重複",
+   "test": "test/ui/collab-5961.test.mjs"
   },
   {
    "key": "title|ui/parts/known-peers.mjs|<asn-dialog title=\"box.title\">",
@@ -1473,6 +1491,15 @@
    "kind": "title",
    "file": "ui/parts/notify-panel.mjs",
    "anchor": "<asn-setting-section title=\"NOTIFY_SECTION_TITLE\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/dialog-shell.test.mjs"
+  },
+  {
+   "key": "title|ui/parts/other-account-auto.mjs|<asn-setting-section title=\"ADVANCED_TEXT.accountHead\">",
+   "kind": "title",
+   "file": "ui/parts/other-account-auto.mjs",
+   "anchor": "<asn-setting-section title=\"ADVANCED_TEXT.accountHead\">",
    "status": "例外",
    "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
    "test": "test/ui/dialog-shell.test.mjs"

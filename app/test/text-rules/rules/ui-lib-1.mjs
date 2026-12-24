@@ -357,7 +357,7 @@ export default {
     { op: 'notMatch', pat: /class="dv-tag me"/, why: '#2219 拿掉的東西不存在：「詳細」鈕、共 N 個那一行、這台標籤、底部說明', from: 'task-tree-1860f.test.mjs:333', msg: '設備細部頁標題旁沒有「這台」標籤' },
     { op: 'notMatch', pat: /tm-hint|taskMgr\.hints/, why: '#2219 拿掉的東西不存在：「詳細」鈕、共 N 個那一行、這台標籤、底部說明', from: 'task-tree-1860f.test.mjs:334', msg: '底部說明拿掉了' },
     { op: 'match', pat: /<asn-note v-if="st\.taskMgr\.dupBanner">/, why: '#2219 拿掉的東西不存在：「詳細」鈕、共 N 個那一行、這台標籤、底部說明', from: 'task-tree-1860f.test.mjs:338' },
-    { op: 'match', pat: /<template v-if="t\.install">/, why: '#1548 ⑤ 旗標預設關：五家都沒有鈕（整個不渲染，不是灰掉）', from: 'tool-install.test.mjs:23', lf: true },
+    { op: 'match', pat: /<template #under v-if="t\.install">/, why: '#1548 ⑤ 旗標預設關：五家都沒有鈕（整個不渲染，不是灰掉）', from: 'tool-install.test.mjs:23', lf: true },
     { op: 'notMatch', pat: /launch-act"[^>]*:disabled/, why: '#1548 ⑤ 旗標預設關：五家都沒有鈕（整個不渲染，不是灰掉）', from: 'tool-install.test.mjs:24', lf: true },
     { op: 'match', pat: /act\('launch-recheck'\)">\{\{ st\.launch\.checking \? '正在檢查…' : '重新檢查' \}\}/, why: '#1548 畫面與接線：重新檢查鈕（動作說法、靠右）、打開啟動設定才查、重新檢查略過快取', from: 'tool-status.test.mjs:51', lf: true },
     { op: 'notMatch', pat: /怎麼安裝|怎麼更新|進行安裝|進行更新/, why: '#1548 畫面與接線：重新檢查鈕（動作說法、靠右）、打開啟動設定才查、重新檢查略過快取', from: 'tool-status.test.mjs:52', msg: '文字只放在 lib/launch/tool-install.mjs 一份，畫面樣板不寫死', lf: true },

@@ -156,10 +156,9 @@ test('#5870 指令：電腦與手機都送 update_feed、兩份指令清單都�
   assert.equal(await createWebHost({ storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} } }).invoke('update_feed'), null)
 })
 
-test('#5870 守門：名單的「有新版」與「更新」鈕、設備詳情都把 latest.json 傳進同一支判斷', () => {
+test('#5870 守門：名單的「更新」鈕、設備詳情都把 latest.json 傳進同一支判斷', () => {
   const roster = ui('pages/list/core-roster.mjs')
-  assert.match(roster, /behindLatest = node => behindSiteLatest\(asnBadge\(node\)\?\.version, siteLog\(\), platformOf\(node\), updateFeed\.value\)/)
-  assert.match(roster, /remoteBtn = node => remoteUpdateButton\(\{[^\n]*, feed: updateFeed\.value \}\)/)
+  assert.match(roster, /remoteBtn = node => remoteUpdateButton\(\{[^\n]*, feed: updateFeed\.value, local: upd \}\)/)
   assert.match(roster, /import \{[^\n]*\bupdateFeed\b[^\n]*\} from '\.\/startup-prefs\.mjs'/)
   assert.match(ui('pages/list/startup-prefs.mjs'), /export const updateFeed = createUpdateFeed\(\(\) => siteApi\.updateFeed\(\), releases, \(\) => info\.shot\)/)
   const dev = ui('lib/update/device-update.mjs')
