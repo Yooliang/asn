@@ -290,6 +290,8 @@ export function webCredentialTokens(req: Request, action: string | null, usesAut
 
 const reply = (status: number, error: string): WebGate => ({ kind: "reply", status, body: { error } });
 
+const textsOf = (v: unknown): string[] => (Array.isArray(v) ? v.filter((t): t is string => typeof t === "string" && t.length > 0) : []);
+
 const asRecord = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
 
 /** 網頁節點資料庫回的資料整理成固定形狀；缺欄位或型別不對一律回 null */
@@ -302,15 +304,13 @@ function parseMe(v: unknown): WebMe | null {
 function parseNotice(v: unknown): WebNotice | null {
   const o = asRecord(v);
   if (!o) return null;
-  const topics = Array.isArray(o.bell_topics) ? o.bell_topics.filter((t): t is string => typeof t === "string" && t.length > 0) : [];
-  return { notify: typeof o.notify === "string" ? o.notify : "failed", bell_topics: topics, mail_id: typeof o.mail_id === "string" ? o.mail_id : null };
+  return { notify: typeof o.notify === "string" ? o.notify : "failed", bell_topics: textsOf(o.bell_topics), mail_id: typeof o.mail_id === "string" ? o.mail_id : null };
 }
 
 function parseEnded(v: unknown): { tenant: string; nodes: string[] } | null {
   const o = asRecord(v);
-  if (!o || typeof o.tenant !== "string" || !Array.isArray(o.nodes)) return null;
-  const nodes = o.nodes.filter((n): n is string => typeof n === "string" && n.length > 0);
-  return nodes.length > 0 ? { tenant: o.tenant, nodes } : null;
+  const nodes = textsOf(o?.nodes);
+  return typeof o?.tenant === "string" && nodes.length > 0 ? { tenant: o.tenant, nodes } : null;
 }
 
 export async function announceWebLogin(
@@ -426,8 +426,7 @@ const failWith = (fn: string) => (code: string): ActionReply => {
 };
 const callRpc = (deps: Pick<WebDeps, "rpc">, fn: string, args: Record<string, unknown>) => rpcCall(failWith(fn), true)(deps, fn, args);
 
-const topicsOf = (d: Record<string, unknown>): string[] =>
-  Array.isArray(d.bell_topics) ? d.bell_topics.filter((t): t is string => typeof t === "string" && t.length > 0) : [];
+const topicsOf = (d: Record<string, unknown>): string[] => textsOf(d.bell_topics);
 
 const logoutReply = (d: Record<string, unknown>, dropLink: { node?: string }): ActionReply =>
   ({ status: 200, body: { ok: true, count: typeof d.count === "number" ? d.count : 0 }, bellTopics: topicsOf(d), dropLink });
