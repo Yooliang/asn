@@ -40,7 +40,7 @@ export function declarations(css) {
   return out
 }
 export const pxOf = value => [...value.matchAll(/(?<![\w.-])-?(\d*\.?\d+)px/gi)].map(m => Number(m[1]))
-export const fontPx = d => (d.prop === 'font' ? pxOf(d.value).slice(0, 1) : pxOf(d.value.replace(/var\([^()]*\)/g, '')))
+export const fontPx = d => (d.prop === 'font' ? pxOf(d.value.split('/')[0]).slice(0, 1) : pxOf(d.value.replace(/var\([^()]*\)/g, '')))
 export const names = (selectors, wanted) => selectors.some(s => s === wanted || (s.endsWith(wanted) && (!/^[.#:]/.test(wanted) ? /[\s>]$/.test(s.slice(0, -wanted.length)) : true)))
 const noVars = value => { let v = value, prev; do { prev = v; v = v.replace(/var\([^()]*\)/gi, '') } while (v !== prev); return v }
 const SIZED = /\b(?:calc|clamp|env|min|max)\(/i

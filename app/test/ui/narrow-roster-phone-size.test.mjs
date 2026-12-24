@@ -9,12 +9,12 @@ const SCOPE = '.shell.narrow-frame .nsw-pg[data-page="partners"] .buddy'
 const rules = css => [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].map(m => ({ sel: m[1].trim(), body: m[2].trim() })).filter(r => r.sel.includes(SCOPE))
 const decl = (r, prop) => new RegExp(`(?:^|;)${prop}:([^;]+)`).exec(r.body)?.[1]
 
-test('手機窄版夥伴名單回到舊手機頁的大小：列高 60、名字 16、第二行 13、頭像 38（現代 44），LINE 外觀本來就比較大不動', () => {
+test('手機窄版夥伴名單回到舊手機頁的大小：列高 60、名字 16、第二行 12、頭像 38（現代 44），LINE 外觀本來就比較大不動', () => {
   const rs = rules(rd('parts/style-shell.css'))
   const find = (frag, prop) => rs.find(r => r.sel.includes(frag) && decl(r, prop) !== undefined)
   assert.equal(decl(find('', 'min-height'), 'min-height'), '60px')
   assert.equal(decl(find('.b-nick', 'font-size'), 'font-size'), 'var(--fs-4)')
-  assert.equal(decl(find('.b-psm', 'font-size'), 'font-size'), '13px')
+  assert.equal(decl(find('.b-psm', 'font-size'), 'font-size'), 'var(--fs-2)')
   assert.equal(decl(rs.find(r => r.sel.includes('.dp.xs') && !r.sel.includes('modern') && r.body.includes('width')), 'width'), '38px')
   assert.equal(decl(rs.find(r => r.sel.includes('[data-skin="modern"]') && r.sel.includes('.dp.xs') && r.body.includes('width')), 'width'), '44px')
   const skinRules = rs.filter(r => /b-nick|b-psm|dp\.xs/.test(r.sel) && !r.sel.includes('[data-skin="modern"]'))
