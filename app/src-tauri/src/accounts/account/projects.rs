@@ -51,7 +51,7 @@ pub async fn get(auth: &AuthState, have: Option<i64>) -> Result<Value, String> {
     let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
     let body = have.filter(|a| (1..=MAX_STAMP).contains(a)).map_or_else(|| json!({}), |a| json!({ "have": a }));
     let v = call(&c.client, &c.relay_url, &token, "account_projects", None, body).await?;
-    Ok(json!({ "projects": v.get("projects").cloned().unwrap_or(Value::Null), "same": v.get("same").and_then(Value::as_bool).unwrap_or(false) }))
+    Ok(json!({ "projects": v.get("projects").cloned().unwrap_or(Value::Null), "owner": v.get("owner").cloned().unwrap_or(Value::Null), "same": v.get("same").and_then(Value::as_bool).unwrap_or(false) }))
 }
 
 pub async fn set(auth: &AuthState, projects: Value) -> Result<Value, String> {

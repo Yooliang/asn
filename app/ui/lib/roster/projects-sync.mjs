@@ -1,4 +1,4 @@
-import { mergeProjects, normalizeProjects, projectOverText } from './projects.mjs'
+import { EMPTY_PROJECTS, mergeProjects, normalizeProjects, projectOverText } from './projects.mjs'
 import { createMergeSync } from '../core/merge-sync.mjs'
 
 export const PROJECTS_TOO_BIG_TEXT = '專案資料太多，請先刪掉一些專案。'
@@ -13,7 +13,7 @@ export const canonProjects = s => {
   ])
 }
 
-export function createProjectsSync({ getProjects, setProjects, api, onText = () => {}, ...o }) {
+export function createProjectsSync({ getProjects, setProjects, getOwner, setOwner, api, onText = () => {}, ...o }) {
   let seen = null, over = null, refused = ''
   const keep = r => { if (r?.projects) seen = r.projects; return r }
   const kind = {
@@ -27,7 +27,16 @@ export function createProjectsSync({ getProjects, setProjects, api, onText = () 
   const wired = {
     async get() {
       const r = await api.get(seen?.at ?? null)
-      return r?.same && seen ? { projects: seen } : keep(r)
+      if (typeof r?.owner !== 'string' || !r.owner) return keep(r)
+      const before = getOwner()
+      setOwner(r.owner)
+      if (before && before !== r.owner) {
+        setProjects(normalizeProjects(EMPTY_PROJECTS))
+        seen = null
+        refused = ''
+        return r.same ? keep(await api.get(null)) : keep(r)
+      }
+      return r.same && seen ? { projects: seen } : keep(r)
     },
     async set(body) {
       const c = canonProjects(body)

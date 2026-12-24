@@ -28,7 +28,7 @@ import { siteApi } from './ops-transport.mjs'
 import { mountWebLogin } from './web-login-mount.mjs'
 import { mountWebName } from './web-name-mount.mjs'
 import { listScreen, listVisible } from './list-screen.mjs'
-import { uniqueStrings } from '../../lib/core/value.mjs'
+import { trimmed, uniqueStrings } from '../../lib/core/value.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
 
 export const CONN_LABEL = { connecting: '連線中…', on: '已連線', off: '連線中斷，重試中' }
@@ -102,6 +102,7 @@ export function togglePinChat(id) {
   else notify('page_failed', { text: r.text })
 }
 export const projects = ref(normalizeProjects(savedMe.projects))
+export const projectsOwner = ref(trimmed(savedMe.projectsOwner))
 export const projectOrder = ref(uniqueStrings(savedMe.projectOrder))
 export const projectsShown = computed(() => projectView(projects.value, projectOrder.value))
 const signedIn = async () => (await authApi.status().catch(() => null))?.signed_in === true
@@ -111,7 +112,7 @@ if (!info.shot) devSync.start()
 const pinsSync = createPinsSync({ getPins: () => chatPins.value, setPins: s => { chatPins.value = s }, api: { get: authApi.getChatPins, set: authApi.setChatPins }, canSync: signedIn, shown: listVisible, onVisible: listScreen.onVisibility })
 watch(chatPins, () => pinsSync.noteLocal(), { deep: true })
 if (!info.shot) pinsSync.start()
-const projectsSync = createProjectsSync({ getProjects: () => projects.value, setProjects: s => { projects.value = s }, api: { get: authApi.getProjects, set: authApi.setProjects }, canSync: signedIn, onText: text => notify('page_failed', { text }), shown: listVisible, onVisible: listScreen.onVisibility })
+const projectsSync = createProjectsSync({ getProjects: () => projects.value, setProjects: s => { projects.value = s }, getOwner: () => projectsOwner.value, setOwner: id => { projectsOwner.value = id }, api: { get: authApi.getProjects, set: authApi.setProjects }, canSync: signedIn, onText: text => notify('page_failed', { text }), shown: listVisible, onVisible: listScreen.onVisibility })
 watch(projects, () => projectsSync.noteLocal(), { deep: true })
 if (!info.shot) projectsSync.start()
 export const me = reactive({ psm: '', status: 'online', ...savedMe.me, nick: info.window_name })

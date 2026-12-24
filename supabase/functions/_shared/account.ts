@@ -307,7 +307,7 @@ export async function handleAccountAction(
     if (error) { console.error("account_projects", error); return { status: 500, body: { error: "internal" } }; }
     const d = data as Record<string, unknown>;
     if (typeof d?.error === "string") return mapError(d.error);
-    return { status: 200, body: { projects: d?.projects ?? null, ...(d?.stale === true && { stale: true }), ...(d?.same === true && { same: true }) } };
+    return { status: 200, body: { projects: d?.projects ?? null, ...(typeof d?.owner === "string" && { owner: d.owner }), ...(d?.stale === true && { stale: true }), ...(d?.same === true && { same: true }) } };
   }
 
   if (action === "account_notice_prefs") {

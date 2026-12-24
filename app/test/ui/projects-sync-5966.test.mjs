@@ -9,13 +9,13 @@ const k = name => fid('K', name)
 const flush = () => new Promise(r => setImmediate(r))
 
 function server() {
-  const srv = { cur: null, clock: 100, log: [], full: 0, tooLarge: false, broken: false }
+  const srv = { cur: null, owner: 'account-a', clock: 100, log: [], full: 0, tooLarge: false, broken: false }
   srv.api = {
     async get(have) {
       if (srv.broken) throw new Error('unknown_action')
-      if (srv.cur && have === srv.cur.at) { srv.log.push('same'); return { projects: null, same: true } }
+      if (srv.cur && have === srv.cur.at) { srv.log.push('same'); return { projects: null, owner: srv.owner, same: true } }
       srv.log.push('get'); srv.full++
-      return { projects: srv.cur, same: false }
+      return { projects: srv.cur, owner: srv.owner, same: false }
     },
     async set(body) {
       srv.log.push('set')
@@ -30,10 +30,10 @@ function server() {
   return srv
 }
 
-function machine(srv, { signed = true, state = EMPTY_PROJECTS } = {}) {
-  const m = { state: normalizeProjects(state), texts: [], errs: [], timers: [] }
+function machine(srv, { signed = true, state = EMPTY_PROJECTS, owner = '' } = {}) {
+  const m = { state: normalizeProjects(state), owner, texts: [], errs: [], timers: [] }
   m.sync = createProjectsSync({
-    getProjects: () => m.state, setProjects: s => { m.state = s }, api: srv.api, canSync: async () => signed,
+    getProjects: () => m.state, setProjects: s => { m.state = s }, getOwner: () => m.owner, setOwner: id => { m.owner = id }, api: srv.api, canSync: async () => signed,
     onText: t => m.texts.push(t), onError: e => m.errs.push(e.message),
     schedule: (fn, ms) => { const h = { fn, ms }; m.timers.push(h); return h }, clear: h => { m.timers = m.timers.filter(x => x !== h) }, wait: async () => {},
   })
@@ -117,6 +117,39 @@ test('後台說太大：說一次請先刪專案，同一份不再一直送，�
   srv.tooLarge = false
   a.change(renameProject(a.state, a.state.projects[0].id, '官網二', 30)); await a.run()
   assert.equal(srv.cur.projects[0].name, '官網二')
+})
+
+test('專案跟著帳號走：這台換了帳號，看到的是那個帳號自己的專案；換回來照樣都在', async () => {
+  const mine = server(), other = server()
+  other.owner = 'account-b'
+  const a = machine(mine)
+  const { id } = a.change(addProject(a.state, '官網', { at: 10 }))
+  a.change(moveToProject(a.state, k('小明'), id, 20)); await a.run()
+  assert.equal(a.owner, 'account-a')
+  const b = machine(other, { state: a.state, owner: a.owner })
+  await b.run(); await b.run()
+  assert.deepEqual([b.state.projects, b.state.members, b.owner], [[], [], 'account-b'])
+  assert.equal(other.cur, null); assert.equal(other.log.includes('set'), false)
+  b.change(addProject(b.state, '家裡', { at: 30 })); await b.run()
+  assert.deepEqual(other.cur.projects.map(p => p.name), ['家裡'])
+  const back = machine(mine, { state: b.state, owner: b.owner })
+  await back.run()
+  assert.deepEqual(back.state.projects.map(p => p.name), ['官網']); assert.deepEqual(mine.cur.projects.map(p => p.name), ['官網'])
+})
+
+test('畫面沒重開就換了帳號：時間剛好一樣也會重抓一份', async () => {
+  const srv = server(), a = machine(srv)
+  a.change(addProject(a.state, '官網', { at: 10 })); await a.run(); await a.run()
+  const at = srv.cur.at
+  srv.owner = 'account-b'; srv.cur = { ...normalizeProjects(addProject(EMPTY_PROJECTS, '家裡', { at: 5 }).state), rev: 1, at }
+  await a.run()
+  assert.deepEqual(a.state.projects.map(p => p.name), ['家裡']); assert.deepEqual(srv.cur.projects.map(p => p.name), ['家裡'])
+})
+
+test('還沒跟後台對過就先建的專案，第一次登入會帶上去', async () => {
+  const srv = server(), a = machine(srv, { state: addProject(EMPTY_PROJECTS, '本機', { at: 10 }).state })
+  await a.run()
+  assert.deepEqual(srv.cur.projects.map(p => p.name), ['本機']); assert.equal(a.owner, 'account-a')
 })
 
 test('電腦與手機兩份指令清單都有登記專案的讀與寫', () => {

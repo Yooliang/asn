@@ -31,6 +31,7 @@ Deno.test("專案：要登入憑證；沒帶專案是讀，手上那份的時間
     assertEquals(t.calls.at(-1)?.args.p_have, want);
   }
   assertEquals((await call(deps({ projects: null, same: true }).d, { have: 7 })).body, { projects: null, same: true });
+  assertEquals((await call(deps({ projects: null, owner: UID, same: true }).d, { have: 7 })).body, { projects: null, owner: UID, same: true });
 });
 
 Deno.test("專案：寫入只留認得的欄位；別台先寫了會帶回現有那份", async () => {

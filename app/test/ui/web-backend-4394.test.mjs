@@ -147,8 +147,8 @@ test('#5966 專案寫入被限流或太大時各回一個記號，不當錯誤�
     const r = rig({ replies: { account_projects: { status, json: { error } } } })
     assert.deepEqual(await r.host.invoke('auth_projects_set', { projects: { projects: [], removed: [], members: [], rev: 2 } }), { projects: null, stale: false, ...want })
   }
-  const r = rig({ replies: { account_projects: { json: { projects: null, same: true } } } })
-  assert.deepEqual(await r.host.invoke('auth_projects_get', { have: 55 }), { projects: null, same: true })
+  const r = rig({ replies: { account_projects: { json: { projects: null, owner: 'account-a', same: true } } } })
+  assert.deepEqual(await r.host.invoke('auth_projects_get', { have: 55 }), { projects: null, owner: 'account-a', same: true })
   assert.deepEqual(JSON.parse(r.calls[0].body), { have: 55 })
 })
 

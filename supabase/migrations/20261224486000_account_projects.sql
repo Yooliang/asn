@@ -81,12 +81,12 @@ begin
     end if;
     select * into v_cur from relay.account_projects where tenant_id = v_tenant;
     if not found then
-      return jsonb_build_object('projects', null);
+      return jsonb_build_object('projects', null, 'owner', v_tenant);
     end if;
     if p_have = v_cur.at then
-      return jsonb_build_object('projects', null, 'same', true);
+      return jsonb_build_object('projects', null, 'owner', v_tenant, 'same', true);
     end if;
-    return jsonb_build_object('projects', v_cur.value || jsonb_build_object('rev', v_cur.rev, 'at', v_cur.at));
+    return jsonb_build_object('projects', v_cur.value || jsonb_build_object('rev', v_cur.rev, 'at', v_cur.at), 'owner', v_tenant);
   end if;
 
   if not relay.projects_ok(p_projects) then

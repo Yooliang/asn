@@ -42,16 +42,16 @@ const A = { ...moveToProject(made.state, CHAT, 'aaaaaaaaaa', 20).state, rev: 1 }
 
 test('專案存得進、讀得回；沒存過是空的；沒變就只回沒變；別人的帳號看不到', { skip }, async () => {
   const db = await boot()
-  assert.deepEqual(await get(db), { projects: null })
+  assert.deepEqual(await get(db), { projects: null, owner: T1 })
   assert.deepEqual(await get(db, null, U3), { error: 'not_found' })
   const r = await put(db, { ...A, junk: 1, projects: [{ ...A.projects[0], junk: 2 }] })
   assert.equal(r.projects.rev, 1); assert.equal(canonProjects(r.projects), canonProjects(A))
   assert.deepEqual(Object.keys(r.projects).sort(), ['at', 'members', 'projects', 'removed', 'rev']); assert.ok(!JSON.stringify(r).includes('junk'))
   const back = await get(db)
-  assert.deepEqual(back, r)
-  assert.deepEqual(await get(db, back.projects.at), { projects: null, same: true })
+  assert.deepEqual(back, { ...r, owner: T1 })
+  assert.deepEqual(await get(db, back.projects.at), { projects: null, owner: T1, same: true })
   assert.deepEqual(await get(db, back.projects.at - 1), back)
-  assert.deepEqual(await get(db, null, U2), { projects: null })
+  assert.deepEqual(await get(db, null, U2), { projects: null, owner: T2 })
 })
 
 test('版本不是現有加一就不寫、回現有那份；內容一樣不動；兩秒內再寫要等', { skip }, async () => {
@@ -90,7 +90,7 @@ test('格式不對、數量超過、整份太大都不寫；滿載的一份存�
     rev: 1,
   }
   assert.deepEqual(await put(db, { ...full, members: full.members.map((x, i) => ({ ...x, chat: `${i}${'字'.repeat(190)}` })) }), { error: 'too_large' })
-  assert.deepEqual(await get(db), { projects: null })
+  assert.deepEqual(await get(db), { projects: null, owner: T1 })
   assert.equal((await put(db, full)).projects.members.length, 400)
 })
 

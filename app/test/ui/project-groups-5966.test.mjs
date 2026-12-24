@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { GROUP_DIMS, NO_PROJECT_KEY, TAB_DIMS, groupItems, groupOrderRows, loadDims, normalizeDims, placeGroups, projectGroupKey, withGroupDim, withTabDim } from '../../ui/lib/roster/dims.mjs'
+import { GROUP_DIMS, NO_PROJECT_KEY, TAB_DIMS, groupItems, groupOrderRows, loadDims, normalizeDims, pageTabs, placeGroups, projectGroupKey, withGroupDim, withTabDim } from '../../ui/lib/roster/dims.mjs'
 import { groupHeading, groupUnread } from '../../ui/lib/roster/tabs.mjs'
 import { EMPTY_PINS } from '../../ui/lib/chat/chat-pins.mjs'
 import { rosterOrder, rosterShownGroups } from '../../ui/lib/chat/search.mjs'
@@ -46,6 +46,15 @@ test('寬版分頁依設備：每一頁都看得到專案裡的群組；分頁�
   assert.deepEqual(plan(shown({ tabDim: 'status', tabKey: 'active' })), [['ASN', ['阿明', '產品小組']]])
   assert.deepEqual(plan(shown({ tabDim: 'status', tabKey: 'idle' })), [['客戶', ['小波']], ['未分類', ['小貓', '舊群組']]])
   assert.deepEqual(plan(shown({ tabDim: 'status', tabKey: 'offline' })), [['未分類', ['阿丹']]])
+})
+
+test('分頁依狀態：群組也算進它所在那一頁的頁籤，紅點和變淡跟頁面內容一致；別種分頁不重複算', () => {
+  const list = [bob, dan], tabs = (dim, o = {}) => pageTabs(list, dim, { selfNode: 'H', rooms: projectRoomRows([roomRow('g1', '產品小組', NOW - HOUR), roomRow('g2', '舊群組', NOW - 9 * HOUR, 2)], NOW), ...o }).all
+  const at = key => tabs('status').find(t => t.key === key)
+  assert.deepEqual([at('active').empty, at('active').total, at('active').unread], [false, 1, 0])
+  assert.deepEqual([at('idle').total, at('idle').unread], [2, 2])
+  assert.equal(tabs('status', { rooms: [] }).find(t => t.key === 'active').empty, true)
+  for (const dim of ['device', 'engine', 'none']) assert.equal(tabs(dim).reduce((n, t) => n + t.unread, 0), 0)
 })
 
 test('搜尋也找得到群組，照樣分在專案裡', () => {
