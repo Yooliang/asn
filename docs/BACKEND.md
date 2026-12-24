@@ -43,7 +43,19 @@ supabase/
 - `relay` 內部輔助函式（schema `relay`）與 `public.asn_relay_*`（69 支）全部 SECURITY DEFINER，**只授權 service_role**。
 - 改名（#14 R6）：函式原名 `irori_relay_*`，migration `20261023040000_asn_relay_rename.sql` 改為 `asn_relay_*`，並在舊名留同簽章的薄包裝（只呼叫新名），讓舊版 Edge Function 在部署空檔照常運作；Edge Function 只准用新名（守門 `_shared/rpc_names_test.ts`）。部署順序：先套 migration、再部署 Edge Function、確認沒有舊名呼叫後另開 migration 刪舊名包裝。部署前用 `supabase/migrate/list_irori_functions.sql` 對照線上清單。
 - Edge Function `relay` 不驗 JWT（`verify_jwt = false`），自己用節點金鑰驗證；用 service role 呼叫上述函式。
-- 動作一覽（`?action=`）：`register`、`whoami`、`list`、`roster`、`set_avatar`、`avatar`、`leave`、`update`、`invite`、`reissue`、`inbox`、`ack`、`sent_status`、`send`、啟動器（`launch_*`）、群組（`room_list／room_read／room_post／room_pin_get` 等）。誰能用哪個動作以 `index.ts` 與 `_shared/` 為準。
+- 動作一覽（`?action=`）：`register`、`whoami`、`list`、`roster`、`set_avatar`、`avatar`、`leave`、`update`、`invite`、`reissue`、`inbox`、`ack`、`resume`、`sent_status`、`send`、啟動器（`launch_*`）、群組（`room_list／room_read／room_post／room_pin_get` 等）。誰能用哪個動作以 `index.ts` 與 `_shared/` 為準。
+
+### 斷線補漏（`resume`，#6215）
+
+動作 `resume`（POST，JSON 內文），邏輯在 `_shared/resume.ts`。重連後第一件事呼叫它：帶游標，回游標之後所有還沒確認的一對一信與群組訊息，等於一次 `inbox` 加各群組的 `room_read`，兩段都直接呼叫既有的讀法（`readNodeInbox`、`handleNodeRoomAction`），不另寫查詢。
+
+- 請求：`{ cursor?, exclude?, as_agent? }`。`exclude` 同 `inbox`，`as_agent` 同 `room_read`；沒帶游標等於全部重拉（信是全部還沒確認的，群組從看得到的第一則起）。
+- 游標：`{ v: 1, mail: { at, id } | null, rooms: { 群組代號: 序號 } }`。一對一用 `inbox` 現在的排序鍵（寫入時間加編號），群組用各群組的 `seq`；版本不對或格式不對回 400 `bad_cursor`，用戶端丟掉游標重拉。#3069 定案後收斂成每個房間一個序號，屆時升 `v`。
+- 回應：`{ v: 1, mail: [...], rooms: [{ room, messages, last_seq, ... }], cursor, has_more }`。`mail` 與 `inbox` 回的形狀相同（含附件），由舊到新；`rooms` 每一筆與 `room_read` 回的形狀相同，訊息依 `seq`，群組依代號排；下一次用回應裡的 `cursor`。
+- 分批：信一次最多 `RESUME_MAIL_LIMIT`（50）封，每個群組一次最多 `RESUME_ROOM_LIMIT`（50）則，一次最多讀 `RESUME_ROOMS_PER_CALL`（10）個落後的群組；任一項滿了就回 `has_more: true`，用戶端拿新游標續拉到 `false`。
+- 授權：跟 `inbox`、`room_read` 一樣。信只查金鑰所屬（或網頁閘道驗過）的節點；群組只讀呼叫者那把成員鍵所在的群組（帶 `as_agent` 是那扇視窗，帶本人簽章是本人，否則是節點自己），每個群組仍由 `room_read` 的資料庫函式再核對一次。網頁級別 A，已放行。
+- 資料庫：`asn_relay_inbox` 多三個選填參數 `p_after_at`、`p_after_id`、`p_limit`（`20261224150000_inbox_resume_cursor.sql`，回復檔在 `supabase/rollback/`）；不帶就跟原本一模一樣，舊版 Edge 照常可用。
+- 部署順序：先套 migration，再部署 relay；migration 套上之前部署的 relay 打 `resume` 會回 500（信的讀法不退回不帶游標的版本，避免補漏時重複）。
 
 ### 排程
 
