@@ -57,7 +57,7 @@ const mailOf = (n: number, node = ME, from = 0): Mail[] =>
 Deno.test("#6215 游標：沒帶等於全部重拉；版本、信的游標、房間編號與序號不合格都回 null", () => {
   assertEquals(parseResumeCursor(undefined), { v: 1, mail: null, rooms: {} });
   assertEquals(parseResumeCursor(null), { v: 1, mail: null, rooms: {} });
-  const ok = { v: 1, mail: { at: at(3), id: uuid(3) }, rooms: { r1: 4, r2: 0 } };
+  const ok = { v: 1 as const, mail: { at: at(3), id: uuid(3) }, rooms: { r1: 4, r2: 0 } };
   assertEquals(parseResumeCursor(ok), ok);
   assertEquals(parseResumeCursor({ v: 1 }), { v: 1, mail: null, rooms: {} });
   for (
