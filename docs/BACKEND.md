@@ -130,6 +130,11 @@ LINE 註冊同意（#4409，擁有者 12-24 定「先勾同意，才建立 ASN �
 
 漏掉第 1 或第 3 步，或在別處另開後台入口，`supabase/test/console_roles_sql.test.mjs` 會紅。
 
+探索頁的內容（#7396）存在四張表：`relay.explore_categories`（消息、商品各一組分類）、`explore_news`、`explore_products`、`explore_ads`。欄位名稱跟內容檔（`app/ui/lib/explore/explore-content.mjs`）一樣，另加後台自己用的狀態與時間；商品多分潤平台和分潤代號，這兩欄不進內容檔。內容檔多讀或少讀一個欄位，`supabase/test/explore_content_tables_sql.test.mjs` 會紅，要補一支 migration。
+
+- 編號 `key` 三種內容共用一組，建立後不能改，點擊次數靠它對。
+- 狀態只有 `draft`、`listed`、`unlisted`；上架過的退不回草稿，也刪不掉。排好時間、過期由起訖時間算，不另存。
+
 ## 部署與 migration（負責的 session 自行判斷）
 
 2026-10-22 擁有者授權：部署與套用 migration 由負責的 session 自行判斷執行，不需再徵求同意；部署前先跑完全套測試並確認舊版用戶端不會壞。花錢與不可回復的資料刪除仍要先問。
