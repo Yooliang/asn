@@ -52,7 +52,8 @@ fn waiting(ledger: &Ledger, book: &Value, member: &str, by: &str, now: i64) -> A
     let room = ledger.room(book, Access::Look)?;
     let hand = Hand::of(&room, member)?;
     let rows: Vec<Value> = hand.rows.iter().filter(|r| hand.owed(r, member) && hand.free(seq_of(r), by, now)).map(|r| shown(r, member)).collect();
-    Ok(json!({"ok": true, "letters": rows}))
+    let cursor = &room.seat(member)?["cursor"];
+    Ok(json!({"ok": true, "letters": rows, "acked_seq": cursor["acked_seq"], "end": room.end}))
 }
 
 pub(crate) fn ledger_take(ledger: &Ledger, book: &Value, member: &str, seq: i64, by: &str, now: i64) -> Value {

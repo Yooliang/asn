@@ -1,6 +1,6 @@
 use super::*;
 use crate::ledger_cloud::{ledger_accept, ledger_boot, ledger_report, ledger_reported, ledger_sync};
-use crate::ledger_desk::ledger_mark;
+use crate::ledger_desk::{ledger_mark, ledger_read};
 use crate::ledger_files::{Ledger, Writer};
 use crate::ledger_hand::{ledger_take, ledger_waiting};
 
@@ -9,11 +9,25 @@ const PAGE: u64 = 100;
 const PAGES: usize = 50;
 const RENEW_MS: u64 = 5 * 60_000;
 
+#[derive(Clone)]
 struct Slip {
     room: String,
     member: String,
     seq: i64,
     taken_at: Option<u64>,
+    handed: bool,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Pair,
+    Group,
+}
+
+impl Kind {
+    fn name(self) -> &'static str {
+        if self == Kind::Pair { "pair" } else { "group" }
+    }
 }
 
 pub(super) struct LedgerMail {
@@ -22,7 +36,7 @@ pub(super) struct LedgerMail {
     on: bool,
     used: bool,
     told_busy: bool,
-    rooms: HashSet<String>,
+    rooms: HashMap<String, Kind>,
     slips: HashMap<MailId, Slip>,
     agents: HashMap<String, String>,
 }
@@ -31,7 +45,7 @@ impl LedgerMail {
     pub(super) fn new(home: &std::path::Path) -> LedgerMail {
         let ledger = Ledger::at(home);
         let used = ledger.root.join("rooms").exists();
-        LedgerMail { ledger, writer: None, on: false, used, told_busy: false, rooms: HashSet::new(), slips: HashMap::new(), agents: HashMap::new() }
+        LedgerMail { ledger, writer: None, on: false, used, told_busy: false, rooms: HashMap::new(), slips: HashMap::new(), agents: HashMap::new() }
     }
 
     fn off(&mut self) {
@@ -103,6 +117,20 @@ fn mail_of(room: &str, letter: &Value, to: Option<&str>) -> Option<Value> {
     Some(m)
 }
 
+fn identity_of(mine: &Value) -> Option<String> {
+    let member = mine["member"].as_str().filter(|m| !m.starts_with('~'))?;
+    Some(mine["partner_id"].as_str().map_or_else(|| format!("n:{}", member.replacen('~', "/", 1)), |p| format!("p:{p}")))
+}
+
+fn room_msg_of(letter: &Value) -> Value {
+    let mut m = letter["msg"].clone();
+    for (k, v) in letter["own"].as_object().into_iter().flatten() {
+        m[k] = v.clone();
+    }
+    m["seq"] = letter["seq"].clone();
+    m
+}
+
 impl Core {
     async fn ledger_do(&self, act: impl FnOnce(&Writer) -> Value + Send + 'static) -> Value {
         let Some(w) = self.ledger.writer.clone() else { return json!({ "error": "not_writer" }) };
@@ -114,7 +142,7 @@ impl Core {
     }
 
     pub(super) fn ledger_has(&self, raw: &Value) -> bool {
-        self.ledger.on && raw["room"].as_str().is_some_and(|room| self.ledger.rooms.contains(room))
+        self.ledger.on && raw["room"].as_str().is_some_and(|room| self.ledger.rooms.contains_key(room))
     }
 
     pub(super) async fn ledger_follow(&mut self, list: &Value) -> bool {
@@ -174,17 +202,12 @@ impl Core {
                 by_room.entry(room).or_default().push(p);
             }
         }
-        let gone: Vec<String> = self.ledger.rooms.iter().filter(|r| !by_room.contains_key(r.as_str())).cloned().collect();
-        for room in gone {
-            self.ledger.rooms.remove(&room);
-            let (book, now) = (book(&room), self.now as i64);
-            self.ledger_do(move |w| ledger_sync(w, &book, &json!({ "members": [] }), now)).await;
-        }
+        self.ledger_leave(Kind::Pair, |room| by_room.contains_key(room)).await;
         let mut stock = Vec::new();
         for (room, seats) in by_room {
             match self.pull_pair(room, &seats).await {
                 Ok(mails) => {
-                    self.ledger.rooms.insert(room.to_string());
+                    self.ledger.rooms.insert(room.to_string(), Kind::Pair);
                     stock.extend(mails);
                 }
                 Err(why) => {
@@ -197,51 +220,173 @@ impl Core {
         if !stock.is_empty() {
             self.pull_stock(stock).await;
         }
-        for room in self.ledger.rooms.clone() {
+        for room in self.ledger.rooms.iter().filter(|(_, k)| **k == Kind::Pair).map(|(r, _)| r.clone()).collect::<Vec<_>>() {
             self.report_room(&room).await;
         }
     }
-    async fn pull_pair(&mut self, room: &str, seats: &[&Value]) -> Result<Vec<Value>, String> {
-        let last = seats.iter().filter_map(|s| s["last_seq"].as_i64()).max().unwrap_or(0);
-        let mut got = self.ledger_seat(room, members_of(seats), cursors_of(seats)).await?;
+
+    async fn ledger_leave(&mut self, kind: Kind, still: impl Fn(&str) -> bool) {
+        let gone: Vec<String> = self.ledger.rooms.iter().filter(|(r, k)| **k == kind && !still(r)).map(|(r, _)| r.clone()).collect();
+        for room in gone {
+            self.ledger.rooms.remove(&room);
+            self.ledger.slips.retain(|_, s| s.room != room);
+            let (book, now) = (book(&room), self.now as i64);
+            self.ledger_do(move |w| ledger_sync(w, &book, &json!({ "members": [] }), now)).await;
+        }
+    }
+    async fn collect(&mut self, kind: Kind, room: &str, members: Value, cursors: Value, last: i64) -> Result<(), String> {
         let mut last = last;
+        let mut got = self.ledger_seat(kind, room, members, cursors).await?;
         for _ in 0..PAGES {
             let since = got["written_seq"].as_i64().unwrap_or(0);
             if since >= last && got["pull"] != true {
                 break;
             }
             let page = self.read_page(room, since).await?;
-            self.ledger_seat(room, members_of(&page.seats.iter().map(|s| json!({ "key": s["id"], "visible_from_seq": s["visible_from_seq"] })).collect::<Vec<_>>().iter().collect::<Vec<_>>()), cursors_of(&page.seats.iter().map(|s| json!({ "key": s["id"], "read_seq": s["read_seq"], "cursor": s["cursor"] })).collect::<Vec<_>>().iter().collect::<Vec<_>>())).await?;
+            let seen: Vec<Value> = page.seats.iter().map(|s| json!({ "key": s["id"], "visible_from_seq": s["visible_from_seq"], "read_seq": s["read_seq"], "cursor": s["cursor"] })).collect();
+            let seen: Vec<&Value> = seen.iter().collect();
+            self.ledger_seat(kind, room, members_of(&seen), if kind == Kind::Pair { cursors_of(&seen) } else { json!({}) }).await?;
             last = page.last;
             got = self.ledger_put(room, since, page, None).await?;
         }
-        self.fill_gaps(room, got["missing"].clone()).await?;
+        self.fill_gaps(room, got["missing"].clone()).await
+    }
+
+    async fn waiting_for(&self, room: &str, member: &str) -> Result<Value, String> {
+        let (book, member, now) = (book(room), member.to_string(), self.now as i64);
+        let got = self.ledger_do(move |w| ledger_waiting(&w.ledger, &book, &member, BY, now)).await;
+        failed(&got).map_or(Ok(got.clone()), |e| Err(e.to_string()))
+    }
+
+    fn slip(&mut self, id: &str, room: &str, member: &str, seq: i64) {
+        self.ledger.slips.entry(id.into()).or_insert(Slip { room: room.to_string(), member: member.to_string(), seq, taken_at: None, handed: false });
+    }
+
+    async fn pull_pair(&mut self, room: &str, seats: &[&Value]) -> Result<Vec<Value>, String> {
+        let last = seats.iter().filter_map(|s| s["last_seq"].as_i64()).max().unwrap_or(0);
+        self.collect(Kind::Pair, room, members_of(seats), cursors_of(seats), last).await?;
         let mut mails = Vec::new();
-        for seat in seats {
-            let Some(member) = seat["key"].as_str().map(String::from) else { continue };
-            let (book, who, now) = (book(room), member.clone(), self.now as i64);
-            let waiting = self.ledger_do(move |w| ledger_waiting(&w.ledger, &book, &who, BY, now)).await;
-            if let Some(why) = failed(&waiting) {
-                return Err(why.to_string());
-            }
-            let to = self.ledger_agent(&member);
+        for member in seats.iter().filter_map(|s| s["key"].as_str()) {
+            let waiting = self.waiting_for(room, member).await?;
+            let to = self.ledger_agent(member);
             for letter in waiting["letters"].as_array().into_iter().flatten() {
-                let Some(mail) = mail_of(room, letter, to.as_deref()) else {
-                    self.log.line(&format!("ledger: room={room} #{} has no sender details, left for the next pull", letter["seq"]));
-                    continue;
-                };
-                let id = mail["id"].as_str().unwrap_or_default();
-                let seq = letter["seq"].as_i64().unwrap_or(0);
-                self.ledger.slips.entry(id.into()).or_insert(Slip { room: room.to_string(), member: member.clone(), seq, taken_at: None });
-                mails.push(mail);
+                match mail_of(room, letter, to.as_deref()) {
+                    Some(mail) => {
+                        self.slip(mail["id"].as_str().unwrap_or_default(), room, member, letter["seq"].as_i64().unwrap_or(0));
+                        mails.push(mail);
+                    }
+                    None => self.log.line(&format!("ledger: room={room} #{} has no sender details, left for the next pull", letter["seq"])),
+                }
             }
         }
         Ok(mails)
     }
 
-    async fn ledger_seat(&self, room: &str, members: Value, cursors: Value) -> Result<Value, String> {
+    pub(super) async fn ledger_groups(&mut self, list: &[Value]) {
+        self.ledger_leave(Kind::Group, |room| list.iter().any(|r| r["id"] == room)).await;
+    }
+
+    pub(super) async fn pull_group(&mut self, room: &Value) -> bool {
+        let Some(id) = room["id"].as_str().filter(|_| self.ledger.on) else { return false };
+        let mine: Vec<(String, String, &Value)> = room["mine"].as_array().into_iter().flatten().filter_map(|m| Some((identity_of(m)?, m["member"].as_str()?.to_string(), m))).collect();
+        if mine.is_empty() {
+            return false;
+        }
+        match self.pull_group_seats(id, room, &mine).await {
+            Ok(()) => {
+                self.ledger.rooms.insert(id.to_string(), Kind::Group);
+                self.report_room(id).await;
+                true
+            }
+            Err(why) => {
+                self.log.line(&format!("ledger: group={id} not usable, read the old way: {why}"));
+                self.ledger.rooms.remove(id);
+                false
+            }
+        }
+    }
+
+    async fn pull_group_seats(&mut self, id: &str, room: &Value, mine: &[(String, String, &Value)]) -> Result<(), String> {
+        let last = room["last_seq"].as_i64().unwrap_or(0);
+        if mine.iter().any(|(_, _, m)| !m["visible_from_seq"].is_i64()) {
+            return Err("the server does not say where each member starts".into());
+        }
+        let start = |key: &str, m: &Value| self.cursors.get(&Cursors::key(id, key)).map(|c| c as i64).or(m["read_seq"].as_i64().filter(|n| *n > 0)).unwrap_or(last);
+        let members = mine.iter().map(|(who, _, m)| json!({ "id": who, "visible_from_seq": m["visible_from_seq"] })).collect();
+        let cursors = Value::Object(mine.iter().map(|(who, key, m)| (who.clone(), json!({ "read_seq": m["read_seq"], "delivered_seq": 0, "acked_seq": start(key, m).min(last), "acked_ahead": [] }))).collect());
+        self.collect(Kind::Group, id, members, cursors, last).await?;
+        for (who, key, _) in mine {
+            self.hand_group(id, room, who, key).await?;
+        }
+        Ok(())
+    }
+
+    async fn hand_group(&mut self, id: &str, room: &Value, who: &str, key: &str) -> Result<(), String> {
+        let waiting = self.waiting_for(id, who).await?;
+        let msgs: Vec<Value> = waiting["letters"].as_array().into_iter().flatten().map(room_msg_of).collect();
+        for msg in &msgs {
+            let seq = json_u64(msg.get("seq"));
+            let mail_id = rooms::room_uuid(id, seq, key);
+            self.slip(&mail_id, id, who, seq as i64);
+            if self.ledger.slips.get(mail_id.as_str()).is_some_and(|s| s.handed) {
+                continue;
+            }
+            if !self.take_letter(&mail_id).await {
+                continue;
+            }
+            if !self.handle_room_msg(room, key, msg).await {
+                self.room_dup_queue(id, key, seq, &msgs);
+                break;
+            }
+            self.room_dup_passed(id, seq, key);
+            if let Some(slip) = self.ledger.slips.get_mut(mail_id.as_str()) {
+                slip.handed = true;
+            }
+        }
+        self.settle_handed().await;
+        let ck = Cursors::key(id, key);
+        if self.room_redo.remove(&ck).is_some() {
+            self.save_room_redo();
+        }
+        let acked = json_u64(self.waiting_for(id, who).await?.get("acked_seq"));
+        if self.cursors.get(&ck) != Some(acked) {
+            self.save_cursor(&ck, acked);
+        }
+        Ok(())
+    }
+
+    fn in_channel(&self, id: &str) -> bool {
+        self.idx(id).is_some_and(|i| self.engine_of(self.pending[i].target_id.as_ref()) == "acp")
+    }
+
+    async fn settle_handed(&mut self) {
+        let over: Vec<String> = self.ledger.slips.iter().filter(|(id, s)| s.handed && !self.in_channel(id.as_str())).map(|(id, _)| id.to_string()).collect();
+        for id in over {
+            let Some(slip) = self.ledger.slips.get(id.as_str()).cloned() else { continue };
+            match self.mark_done(&slip).await {
+                Ok(()) => drop(self.ledger.slips.remove(id.as_str())),
+                Err(why) => self.log.line(&format!("room={} #{} cannot be marked done in the ledger: {why}", slip.room, slip.seq)),
+            }
+        }
+    }
+
+    async fn mark_done(&self, slip: &Slip) -> Result<(), String> {
+        let (book, member, seq, now) = (book(&slip.room), slip.member.clone(), slip.seq, self.now as i64);
+        let got = self.ledger_do(move |w| ledger_mark(&w.ledger, &book, &member, &json!({ "step": "done", "by": BY, "seqs": [seq] }), now)).await;
+        failed(&got).map_or(Ok(()), |e| Err(e.to_string()))
+    }
+
+    pub(super) async fn ledger_context(&self, room: &str, key: &str, seq: u64, n: u64) -> Option<Vec<Value>> {
+        let slip = self.ledger.slips.get(rooms::room_uuid(room, seq, key).as_str())?;
+        let (book, member, range) = (book(room), slip.member.clone(), json!({ "from": seq.saturating_sub(n), "to": seq - 1 }));
+        let got = self.ledger_do(move |w| ledger_read(&w.ledger, &book, &member, &range)).await;
+        let whole = got["ok"] == true && got["missing"].as_array().is_some_and(Vec::is_empty);
+        whole.then(|| got["messages"].as_array().into_iter().flatten().map(room_msg_of).collect())
+    }
+
+    async fn ledger_seat(&self, kind: Kind, room: &str, members: Value, cursors: Value) -> Result<Value, String> {
         let (book, now) = (book(room), self.now as i64);
-        let got = self.ledger_do(move |w| ledger_sync(w, &book, &json!({ "kind": "pair", "members": members, "cursors": cursors }), now)).await;
+        let got = self.ledger_do(move |w| ledger_sync(w, &book, &json!({ "kind": kind.name(), "members": members, "cursors": cursors }), now)).await;
         failed(&got).map_or(Ok(got.clone()), |e| Err(e.to_string()))
     }
 
@@ -314,21 +459,18 @@ impl Core {
         let mut rest = Vec::new();
         let mut rooms = HashSet::new();
         for id in ids {
-            let Some(slip) = self.ledger.slips.get(id.as_str()) else {
+            let Some(slip) = self.ledger.slips.get(id.as_str()).cloned() else {
                 rest.push(id.clone());
                 continue;
             };
-            let (room, member, seq, now) = (slip.room.clone(), slip.member.clone(), slip.seq, self.now as i64);
-            let book = book(&room);
-            let got = self.ledger_do(move |w| ledger_mark(&w.ledger, &book, &member, &json!({ "step": "done", "by": BY, "seqs": [seq] }), now)).await;
-            if let Some(why) = failed(&got) {
+            if let Err(why) = self.mark_done(&slip).await {
                 self.log.line(&format!("id={id} cannot be marked done in the ledger, acking the old way: {why}"));
                 rest.push(id.clone());
                 continue;
             }
             self.ledger.slips.remove(id.as_str());
             self.note_acked(std::slice::from_ref(id));
-            rooms.insert(room);
+            rooms.insert(slip.room);
         }
         for room in rooms {
             self.report_room(&room).await;
@@ -337,6 +479,7 @@ impl Core {
     }
 
     async fn report_room(&mut self, room: &str) {
+        let Some(kind) = self.ledger.rooms.get(room).copied() else { return };
         let at = book(room);
         let owed = self.ledger_do(move |w| ledger_report(w, &at)).await;
         let mut sent = serde_json::Map::new();
@@ -345,7 +488,7 @@ impl Core {
                 self.log.line(&format!("ledger: room={room} cannot report for {member}: no window name known yet"));
                 continue;
             };
-            match self.report_member(room, &agent, &owe).await {
+            match self.report_member(room, kind, &agent, &owe).await {
                 Ok(told) => drop(sent.insert(member, told)),
                 Err(e) => self.log.line(&format!("ledger: report failed room={room} member={member}: {e}")),
             }
@@ -359,7 +502,7 @@ impl Core {
         }
     }
 
-    async fn report_member(&self, room: &str, agent: &str, owe: &Value) -> Result<Value, String> {
+    async fn report_member(&self, room: &str, kind: Kind, agent: &str, owe: &Value) -> Result<Value, String> {
         let ask = |more: Value| {
             let mut b = json!({ "room": room });
             if !agent.is_empty() {
@@ -371,13 +514,13 @@ impl Core {
             Some(b)
         };
         let (delivered, upto, read) = (owe["delivered"].as_i64(), owe["upto"].as_i64(), owe["read"].as_i64());
-        if delivered.is_some() && upto < delivered {
+        if kind == Kind::Pair && delivered.is_some() && upto < delivered {
             self.relay.api("room_delivered", ask(json!({ "upto": delivered }))).await?;
         }
         if let Some(read) = read {
             self.relay.api("room_read", ask(json!({ "since": read - 1, "limit": 1, "mark": true }))).await?;
         }
-        if upto.is_some() || owe["seqs"].as_array().is_some_and(|s| !s.is_empty()) {
+        if kind == Kind::Pair && (upto.is_some() || owe["seqs"].as_array().is_some_and(|s| !s.is_empty())) {
             self.relay.api("room_ack", ask(json!({ "upto": upto, "seqs": owe["seqs"] }))).await?;
         }
         Ok(owe.clone())
@@ -390,6 +533,7 @@ impl Core {
     }
 
     pub(super) async fn ledger_tick(&mut self) {
+        self.settle_handed().await;
         let due: Vec<String> = self.ledger.slips.iter().filter(|(_, s)| s.taken_at.is_some_and(|t| self.now.saturating_sub(t) >= RENEW_MS)).map(|(id, _)| id.to_string()).collect();
         for id in due {
             self.take_letter(&id).await;

@@ -207,8 +207,8 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
     if action == "send" {
         s.send_attempts.push(body.clone());
     }
-    let listed = s.rooms.iter().map(|r| json!({"id": r["id"], "name": r["name"], "last_seq": r["last_seq"], "mine": r["mine"]})).collect();
-    if let Some((code, out)) = s.dm.answer(&action, &body, listed) {
+    let groups = s.rooms.clone();
+    if let Some((code, out)) = s.dm.answer(&action, &body, &groups) {
         return (code, out, action);
     }
     let (code, out) = match action.as_str() {

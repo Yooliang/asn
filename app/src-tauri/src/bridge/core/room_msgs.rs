@@ -30,7 +30,11 @@ impl Core {
 
     pub(super) async fn pull_groups(&mut self, list: &Value) {
         let list = list.get("rooms").and_then(Value::as_array).cloned().unwrap_or_default();
+        self.ledger_groups(&list).await;
         for room in list {
+            if self.pull_group(&room).await {
+                continue;
+            }
             let Some(room_id) = room.get("id").and_then(Value::as_str).map(String::from) else { continue };
             let last_seq = json_u64(room.get("last_seq"));
             for mine in room.get("mine").and_then(Value::as_array).cloned().unwrap_or_default() {
@@ -357,6 +361,9 @@ impl Core {
     /// 某則訊息前面最近 n 則（只讀：一定帶 since，不動後端已讀）；失敗回空陣列，不擋轉交
     pub(super) async fn room_context(&self, room_id: &str, member: &str, seq: u64) -> Vec<Value> {
         let n = rooms::CONTEXT_COUNT as u64;
+        if let Some(near) = self.ledger_context(room_id, member, seq, n).await {
+            return near;
+        }
         let window = rooms::member_window(member);
         let as_agent = if window.is_empty() { String::new() } else { format!("&as_agent={}", crate::relay::encode_component(&window)) };
         let since = seq.saturating_sub(1 + n);

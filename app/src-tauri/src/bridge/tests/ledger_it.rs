@@ -47,7 +47,7 @@ pub(super) struct DmFake {
 const LETTER: [&str; 12] = ["from_node", "from_agent", "to_agent", "to_partner_id", "from_partner_id", "reply_to", "kind", "from_owner", "sender_display", "sender_device", "sender_engine", "trust"];
 
 impl DmFake {
-    pub(super) fn answer(&mut self, action: &str, body: &Value, rooms: Value) -> Option<(u16, Value)> {
+    pub(super) fn answer(&mut self, action: &str, body: &Value, groups: &[Value]) -> Option<(u16, Value)> {
         if !self.on {
             return None;
         }
@@ -62,8 +62,25 @@ impl DmFake {
         match action {
             "room_list" => {
                 let pairs: Vec<Value> = self.rooms.iter().flat_map(|(id, r)| r.seats.iter().map(move |(key, s)| json!({ "room": id, "key": key, "last_seq": r.last, "read_seq": s.read, "visible_from_seq": 0, "cursor": r.cursor(s) }))).collect();
+                let rooms: Vec<Value> = groups.iter().map(|g| {
+                    let mine: Vec<Value> = g["mine"].as_array().unwrap().iter().map(|m| json!({ "member": m["member"], "read_seq": m["read_seq"], "visible_from_seq": 0 })).collect();
+                    json!({ "id": g["id"], "name": g["name"], "last_seq": g["last_seq"], "mine": mine })
+                }).collect();
                 Some((200, json!({ "rooms": rooms, "dm_rooms": true, "pairs": pairs })))
             }
+            "room_read" if body["by_node"] == true && groups.iter().any(|g| g["id"] == body["room"]) => {
+                let g = groups.iter().find(|g| g["id"] == body["room"])?;
+                let page: Vec<&Value> = g["messages"].as_array()?.iter().filter(|m| m["seq"].as_u64() > body["since"].as_u64()).collect();
+                let shared: Vec<Value> = page.iter().map(|m| { let mut m = (*m).clone(); m.as_object_mut().unwrap().remove("forMe"); m }).collect();
+                let views: Vec<Value> = g["mine"].as_array()?.iter().map(|k| {
+                    let key = k["member"].as_str().unwrap();
+                    let label = key.split_once('~').map_or("", |(_, w)| w);
+                    let own: Vec<Value> = page.iter().map(|m| json!({ "seq": m["seq"], "for_me": m["forMe"].get(label) == Some(&json!(true)) })).collect();
+                    json!({ "id": format!("n:{}", key.replacen('~', "/", 1)), "agent": label, "key": key, "visible_from_seq": 0, "read_seq": k["read_seq"], "messages": own })
+                }).collect();
+                Some((200, json!({ "kind": "group", "room": room, "last_seq": g["last_seq"], "full": false, "messages": shared, "views": views })))
+            }
+            "room_read" if body["mark"] == true && groups.iter().any(|g| g["id"] == body["room"]) => Some((200, json!({ "messages": [] }))),
             "room_read" if body["by_node"] == true => {
                 let (r, since, limit) = (self.rooms.get(&room)?, body["since"].as_u64()?, body["limit"].as_u64()? as usize);
                 let page: Vec<&Value> = r.letters.iter().filter(|l| l["seq"].as_u64() > Some(since)).take(limit).collect();
@@ -178,6 +195,26 @@ impl H {
     }
 }
 
+const GROUP: &str = "group-one";
+
+fn group(last: u64, mine: &[&str], for_whom: &[(u64, &str)]) -> Value {
+    let msgs: Vec<Value> = (1..=last).map(|s| {
+        let me: serde_json::Map<String, Value> = for_whom.iter().filter(|(q, _)| *q == s).map(|(_, w)| (w.to_string(), json!(true))).collect();
+        json!({ "seq": s, "from": "W~W-政策", "from_name": "政策", "from_label": "政策（小良）", "from_kind": "ai", "relation": "mine_ai", "trust": "member", "body": format!("群組第 {s} 則"), "mentions": [], "at": format!("2023-11-14T22:13:{:02}.000000+00:00", s % 60), "forMe": me })
+    }).collect();
+    json!({ "id": GROUP, "name": "專案群", "last_seq": last, "mine": mine.iter().map(|m| json!({ "member": m, "read_seq": 1 })).collect::<Vec<_>>(), "messages": msgs })
+}
+
+impl H {
+    fn group(&self, g: Value) {
+        self.fr.st.lock().unwrap().rooms = vec![g];
+    }
+
+    fn texts(&self) -> Vec<String> {
+        self.said().iter().map(|t| t.lines().filter(|l| !l.starts_with("你與收發室的往來記錄在：")).collect::<Vec<_>>().join("\n")).collect()
+    }
+}
+
 const TWO: [(&str, &str); 2] = [("T-甲", "idle"), ("T-乙", "idle")];
 
 #[tokio::test]
@@ -193,9 +230,8 @@ async fn _5162_開關打開_交給收發室的全文和舊路逐字相同() {
     }
     old.core.pull_mail("bell-mail", T0 + 2).await;
     new.core.pull_mail("bell-mail", T0 + 2).await;
-    let text = |h: &H| h.said().iter().map(|t| t.lines().filter(|l| !l.starts_with("你與收發室的往來記錄在：")).collect::<Vec<_>>().join("\n")).collect::<Vec<_>>();
-    assert_eq!(text(&old).len(), 5);
-    assert!(text(&new) == text(&old), "走帳本的\n{}\n走信箱的\n{}", text(&new).join("\n"), text(&old).join("\n"));
+    assert_eq!(old.said().len(), 5);
+    assert!(new.texts() == old.texts(), "走帳本的\n{}\n走信箱的\n{}", new.texts().join("\n"), old.texts().join("\n"));
     assert_eq!(new.events().len(), 5, "五封都是從帳本領的");
 }
 
@@ -381,4 +417,97 @@ async fn _5162_開關關回去_改回信箱_沒做完的照樣收得到() {
     worker_ok(&mut h.core, &uid(2), T0 + 5).await;
     assert_eq!(h.fr.st.lock().unwrap().acked, [uid(2)]);
     assert!(h.ledger().join("rooms").exists(), "關回去檔案留著");
+}
+
+async fn with_groups(on: bool) -> H {
+    let h = harness(&TWO).await;
+    h.fr.st.lock().unwrap().dm.on = on;
+    h
+}
+
+const BOTH: [&str; 2] = ["T~T-甲", "T~T-乙"];
+
+#[tokio::test]
+async fn _5162_群組走帳本_交出去的全文和舊路逐字相同_含前文() {
+    let (mut old, mut new) = (with_groups(false).await, with_groups(true).await);
+    for h in [&mut old, &mut new] {
+        h.group(group(9, &BOTH, &[(5, "T-乙"), (8, "T-甲"), (8, "T-乙")]));
+        h.core.pull("startup", T0 + 1).await;
+    }
+    assert_eq!(old.said().len(), 3);
+    let sorted = |h: &H| { let mut t = h.texts(); t.sort(); t };
+    assert!(sorted(&new) == sorted(&old), "走帳本的\n{}\n舊路的\n{}", new.texts().join("\n"), old.texts().join("\n"));
+}
+
+#[tokio::test]
+async fn _5162_群組兩位成員一次讀回來_前文從本機拿_只回報已讀() {
+    let mut h = with_groups(true).await;
+    h.group(group(9, &BOTH, &[(5, "T-乙"), (8, "T-甲"), (8, "T-乙")]));
+    h.core.pull("startup", T0 + 1).await;
+    h.core.pull("poll", T0 + 2).await;
+    assert_eq!(h.said().len(), 3);
+    let reads = h.fr.calls("room_read");
+    assert_eq!(reads.iter().filter(|b| b["by_node"] == true).count(), 1);
+    let mut marks: Vec<(String, u64)> = reads.iter().filter(|b| b["mark"] == true).map(|b| (b["as_agent"].as_str().unwrap().into(), b["since"].as_u64().unwrap() + 1)).collect();
+    marks.sort();
+    assert_eq!(marks, [("T-乙".to_string(), 9), ("T-甲".to_string(), 9)]);
+    assert!(h.fr.st.lock().unwrap().room_reads.is_empty(), "前文不再另外問後台");
+    assert!(h.fr.calls("room_ack").is_empty() && h.fr.calls("room_delivered").is_empty(), "收到哪、處理到哪只記在本機");
+}
+
+#[tokio::test]
+async fn _5162_群組重開_關回去_再打開_都不重播() {
+    let mut h = with_groups(true).await;
+    h.group(group(6, &BOTH, &[(5, "T-乙")]));
+    h.core.pull("startup", T0 + 1).await;
+    assert_eq!(h.said().len(), 1);
+    let mut h = h.reopened(T0 + 60_000).await;
+    h.core.pull("startup", T0 + 60_000).await;
+    assert!(h.said().is_empty());
+    h.fr.st.lock().unwrap().dm.on = false;
+    h.core.pull("poll", T0 + 60_001).await;
+    assert!(h.said().is_empty(), "關回去接著本機的位置");
+    h.group(group(8, &BOTH, &[(5, "T-乙"), (7, "T-乙")]));
+    h.core.pull("poll", T0 + 60_002).await;
+    assert_eq!(h.said().len(), 1);
+    h.fr.st.lock().unwrap().dm.on = true;
+    h.core.pull("poll", T0 + 60_003).await;
+    h.core.pull("poll", T0 + 60_004).await;
+    assert_eq!(h.said().len(), 1, "關著的時候處理過的，打開後不再交一次");
+}
+
+#[tokio::test]
+async fn _5162_群組第一次看到_從已讀或最新起算_不補播舊訊息() {
+    let mut h = with_groups(true).await;
+    let mut g = group(30, &BOTH, &[(10, "T-乙"), (30, "T-甲"), (30, "T-乙")]);
+    g["mine"] = json!([{ "member": "T~T-甲", "read_seq": 0 }, { "member": "T~T-乙", "read_seq": 20 }]);
+    h.group(g);
+    h.core.pull("startup", T0 + 1).await;
+    assert_eq!(h.said().len(), 1);
+    assert!(h.said()[0].contains("群組第 30 則") && h.said()[0].contains("to=T-乙"), "{:?}", h.said());
+}
+
+#[tokio::test]
+async fn _5162_群組一輪只交一則_前一則沒交完就先不推過去() {
+    let mut h = with_groups(true).await;
+    h.core.cfg.one_per_turn = true;
+    h.group(group(6, &["T~T-乙"], &[(4, "T-乙"), (6, "T-乙")]));
+    h.core.pull("startup", T0 + 1).await;
+    assert_eq!(h.said().len(), 1);
+    let first = super::super::rooms::room_uuid(GROUP, 4, "T~T-乙");
+    worker_ok(&mut h.core, &first, T0 + 2).await;
+    h.core.pull_rooms(T0 + 3).await;
+    assert_eq!(h.said().len(), 2);
+    assert!(h.said()[1].contains("群組第 6 則"));
+}
+
+#[tokio::test]
+async fn _5162_被移出群組就停收_不留領到一半的() {
+    let mut h = with_groups(true).await;
+    h.group(group(6, &BOTH, &[(5, "T-乙")]));
+    h.core.pull("startup", T0 + 1).await;
+    h.fr.st.lock().unwrap().rooms.clear();
+    h.core.pull("poll", T0 + 2).await;
+    let state: Value = serde_json::from_str(&std::fs::read_to_string(h.ledger().join("rooms").join(format!("{GROUP}.state.json"))).unwrap()).unwrap();
+    assert!(state["seats"].as_object().unwrap().values().all(|s| s["left_at_seq"].is_u64()), "{state}");
 }
