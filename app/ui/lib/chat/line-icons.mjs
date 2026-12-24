@@ -54,6 +54,12 @@ export const ICONS = {
   "search": [["circle",{"cx":"10.5","cy":"10.5","r":"6.5"}],["path",{"d":"M15.5 15.5 21 21"}]],
   "plus": [["path",{"d":"M12 5v14M5 12h14"}]],
   "pin": [["path",{"d":"M9 4h6l-1 5.5 3 3v1.5h-4.5V20l-1.5 1-1.5-1v-6H6v-1.5l3-3z"}]],
+  "explore": [["circle",{"cx":"12","cy":"12","r":"9"}],["path",{"d":"M15.6 8.4l-2 5.2-5.2 2 2-5.2z"}]],
+  "news": [["path",{"d":"M4 5h13v14H5.5A1.5 1.5 0 0 1 4 17.5zM17 9h3v8.5a1.5 1.5 0 0 1-3 0"}],["path",{"d":"M7.5 9h6M7.5 12.5h6M7.5 16h3.5"}]],
+  "bag": [["path",{"d":"M5 9h14l-1 11H6zM9 9V7.5a3 3 0 0 1 6 0V9"}]],
+  "cake": [["path",{"d":"M4 20h16v-8H4zM4 15.5c2 1.6 3.4 1.6 5.3 0 2 1.6 3.4 1.6 5.4 0 1.9 1.6 3.3 1.6 5.3 0M12 12V8.5M12 5.5v.2"}]],
+  "home": [["path",{"d":"M4 11l8-6.5L20 11v9H4zM10 20v-5.5h4V20"}]],
+  "plug": [["path",{"d":"M9 3.5V8M15 3.5V8M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0zM12 17v3.5"}]],
   "back": [["path",{"d":"M15 4.5 7.5 12 15 19.5"}]],
   "next": [["path",{"d":"M9 4.5 16.5 12 9 19.5"}]],
   "x": [["path",{"d":"M6 6l12 12M18 6 6 18"}]],
@@ -117,7 +123,7 @@ export function itemIcon(item) {
 export const isDangerItem = item => DANGER_KEYS.has(bareKey(item?.key))
 
 /** 手機四大分頁（mobile.mjs 的 TABS）→ 圖示；第四格暫放內頁時沒有圖示 */
-export const TAB_ICON = { list: 'partners', chats: 'chats', me: 'settings', notice: 'notice' }
+export const TAB_ICON = { list: 'partners', chats: 'chats', explore: 'explore', me: 'settings', notice: 'notice' }
 export const tabIcon = t => TAB_ICON[t] ?? ''
 
 /**
