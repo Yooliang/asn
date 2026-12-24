@@ -10,21 +10,28 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
-use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
+use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
+use tokio_tungstenite::tungstenite::http::StatusCode;
 use tokio_tungstenite::tungstenite::protocol::{frame::coding::CloseCode, CloseFrame};
 use tokio_tungstenite::tungstenite::Message;
 
 #[path = "link_background_tests.rs"]
 mod background;
+#[path = "link_retry_tests.rs"]
+mod retry;
+#[path = "link_uplink_tests.rs"]
+mod uplink;
 
 const NO_BELL: &str = "ws://127.0.0.1:9/";
 const PING: &str = r#"{"v":1,"t":"ping"}"#;
+const REJECTED: &str = "tok-rejected";
 
 #[derive(Debug, PartialEq)]
 enum Seen {
     Token(String),
     Open { path: String, offer: String },
     Text(String),
+    Http(String),
 }
 
 enum Do {
@@ -59,16 +66,32 @@ fn msg(seq: i64, kind: &str) -> Value {
 }
 
 async fn answer_token(mut sock: TcpStream, script: &Script) {
-    let mut buf = vec![0u8; 8192];
-    let n = sock.read(&mut buf).await.unwrap();
-    let head = String::from_utf8_lossy(&buf[..n]).to_string();
+    let head = read_request(&mut sock).await;
     if head.contains("action=inbox") {
         let mail = script.mail.lock().unwrap().clone();
         return reply(sock, 200, &mail).await;
     }
+    if !head.contains("action=link_token ") {
+        script.tx.send(Seen::Http(head)).unwrap();
+        return reply(sock, 200, &json!({"via": "https"})).await;
+    }
     let (status, body) = script.tokens.lock().unwrap().pop_front().unwrap_or((404, json!({"error": "not_found"})));
     script.tx.send(Seen::Token(head.lines().next().unwrap_or_default().to_string())).unwrap();
     reply(sock, status, &body).await;
+}
+
+async fn read_request(sock: &mut TcpStream) -> String {
+    let mut got = vec![];
+    let mut buf = vec![0u8; 8192];
+    loop {
+        let n = sock.read(&mut buf).await.unwrap();
+        got.extend_from_slice(&buf[..n]);
+        let text = String::from_utf8_lossy(&got).to_string();
+        let size = text.to_lowercase().split_once("content-length: ").and_then(|(_, r)| r.split_once("\r\n")?.0.parse::<usize>().ok()).unwrap_or(0);
+        if n == 0 || text.split_once("\r\n\r\n").is_some_and(|(_, body)| body.len() >= size) {
+            return text;
+        }
+    }
 }
 
 async fn reply(mut sock: TcpStream, status: u16, body: &Value) {
@@ -82,11 +105,17 @@ async fn answer_link(sock: TcpStream, script: &Script) {
     #[allow(clippy::result_large_err)]
     let check = |req: &Request, mut res: Response| {
         let offer = req.headers()["sec-websocket-protocol"].to_str().unwrap().to_string();
+        let rejected = offer.contains(REJECTED);
         tx.send(Seen::Open { path: req.uri().to_string(), offer }).unwrap();
+        if rejected {
+            let mut no = ErrorResponse::new(None);
+            *no.status_mut() = StatusCode::UNAUTHORIZED;
+            return Err(no);
+        }
         res.headers_mut().insert("sec-websocket-protocol", "asn-link.v1".parse().unwrap());
         Ok(res)
     };
-    let mut ws = tokio_tungstenite::accept_hdr_async(sock, check).await.unwrap();
+    let Ok(mut ws) = tokio_tungstenite::accept_hdr_async(sock, check).await else { return };
     let nth = {
         let mut n = script.opened.lock().unwrap();
         *n += 1;
