@@ -107,7 +107,8 @@ export const AsnDeviceDetail = {
           <form class="dv-rename" v-if="renaming" @submit.prevent="$emit('rename-save')">
             <input type="text" :maxlength="NAME_MAX" autocomplete="off" v-model="renameText" aria-label="這台設備的名字" />
             <small>所有設備都會顯示這個名字</small>
-            <asn-status kind="fail" v-if="nameHint || renameFail" :text="nameHint || renameFail"></asn-status>
+            <asn-status kind="fail" v-if="nameHint" :text="nameHint"></asn-status>
+            <asn-status kind="fail" v-else-if="renameFail" :text="renameFail"></asn-status>
             <asn-actions class="dv-card-act"><asn-button @click="$emit('rename-cancel')">取消</asn-button><asn-button level="primary" type="submit" :disabled="!!deviceNameError(renameText) || (knownSt && knownSt.busy)">儲存</asn-button></asn-actions>
           </form>
           <div class="dv-card-act" v-else>
@@ -170,7 +171,8 @@ export const AsnDeviceDetail = {
           <form class="m-known-edit" v-if="renaming" @submit.prevent="$emit('rename-save')">
             <input class="m-input" type="text" :maxlength="NAME_MAX" autocomplete="off" v-model="renameText" :aria-label="renameTexts.label" />
             <small class="m-fine">{{ renameTexts.hint }}</small>
-            <asn-status kind="fail" v-if="nameHint || renameFail" :text="nameHint || renameFail"></asn-status>
+            <asn-status kind="fail" v-if="nameHint" :text="nameHint"></asn-status>
+            <asn-status kind="fail" v-else-if="renameFail" :text="renameFail"></asn-status>
             <asn-status kind="fail" v-if="nameErr" :text="nameErr"></asn-status>
             <span class="m-dv-btns"><asn-button :disabled="nameBusy" @click="$emit('rename-cancel')">{{ renameTexts.cancel }}</asn-button><asn-button level="primary" type="submit" :disabled="nameBusy || !!dnBad">{{ renameTexts.save }}</asn-button></span>
           </form>
