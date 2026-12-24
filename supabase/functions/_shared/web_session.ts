@@ -239,7 +239,7 @@ export interface WebDeps {
   rpc: Rpc;
   sha256Hex: (s: string) => Promise<string>;
   origins: readonly string[];
-  dropLinks: (tenant: string, nodes: string[]) => Promise<unknown>;
+  dropLinks?: (tenant: string, nodes: string[]) => Promise<unknown>;
 }
 
 export interface WebMe {
@@ -354,7 +354,7 @@ export async function gateWebRequest(deps: WebDeps, r: WebRequestInfo): Promise<
   const d = asRecord(data);
   if (!d) return reply(500, "internal");
   const ended = parseEnded(d.ended);
-  if (ended) await deps.dropLinks(ended.tenant, ended.nodes);
+  if (ended) await deps.dropLinks?.(ended.tenant, ended.nodes);
   switch (d.error) {
     case undefined: break;
     case "signed_out": case "forbidden": case "bad_request": return reply(401, "unauthorized");
