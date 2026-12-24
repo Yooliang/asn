@@ -13,10 +13,10 @@ export function mentionsPersonSignature(text) {
 export function resolveConfig(env = {}, fileConfig = {}, platform = process.platform, noted = '') {
   const pick = (a, b) => (a && String(a).trim()) || (b && String(b).trim()) || ''
   let asnCliPath = pick(env.ASN_CLI_PATH, fileConfig.asnCliPath)
-  if (!asnCliPath && platform === 'win32' && env.LOCALAPPDATA) {
-    asnCliPath = path.win32.join(env.LOCALAPPDATA, 'ASN', 'asn-cli.exe')
+  if (!asnCliPath) {
+    asnCliPath = platform === 'win32' && env.LOCALAPPDATA ? path.win32.join(env.LOCALAPPDATA, 'ASN', 'asn-cli.exe') : pick(noted)
   }
-  return { asnCliPath: asnCliPath || pick(noted) }
+  return { asnCliPath }
 }
 
 /** @returns {{argv: string[]} | {error: string}} argv[0] 是執行檔，其餘是參數。 */
