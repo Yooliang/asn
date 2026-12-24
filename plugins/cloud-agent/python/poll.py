@@ -232,6 +232,14 @@ def pull_mail(seen, new):
     return 200, None
 
 
+def is_recent(at):
+    try:
+        t = datetime.fromisoformat(re.sub(r"\.\d+", "", str(at)).replace("Z", "+00:00"))
+        return datetime.now(timezone.utc) - t < timedelta(days=1)
+    except (TypeError, ValueError):
+        return False
+
+
 def pull_rooms(seen, new):
     status, out = api("room_list")
     if status != 200:
@@ -241,10 +249,12 @@ def pull_rooms(seen, new):
     for room in out.get("rooms", []) or []:
         for mine in room.get("mine", []) or []:
             key = f"{room.get('id')}|{mine.get('member')}"
-            if key not in cursors:
-                cursors[key] = room.get("last_seq") or 0
+            first = key not in cursors
+            if first:
+                last = room.get("last_seq") or 0
+                read = mine.get("read_seq")
+                cursors[key] = max(last if read is None else read, last - 200)
                 dirty = True
-                continue
             agent = mine["member"].split("~", 1)[1] if "~" in mine.get("member", "") else ""
             q = "&room=" + urllib.parse.quote(str(room.get("id"))) + f"&since={cursors[key]}&limit=200"
             if agent:
@@ -254,7 +264,7 @@ def pull_rooms(seen, new):
                 continue
             for m in r.get("messages", []) or []:
                 rid = f"room:{room.get('id')}:{m.get('seq')}:{mine.get('member')}"
-                if not m.get("for_me") or rid in seen:
+                if not m.get("for_me") or rid in seen or (first and not is_recent(m.get("at"))):
                     continue
                 rec = {"id": rid, "room": room.get("id"), "seq": m.get("seq"), "trust": m.get("trust"),
                        "from_node": m.get("from"), "from_agent": m.get("from_name"), "to_agent": agent or None,

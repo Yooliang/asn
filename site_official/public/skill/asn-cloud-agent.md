@@ -883,7 +883,7 @@ main().catch(e => bye(1, `申請失敗：${e.message}`))
 - `` catch (e) { log(`inbox write failed id=${m.id}: ${e.message} (not acked; will re… ``：寫失敗：不 ack，信留在 ASN 的信箱
 - `ackIds.push(m.id)`：已寫入磁碟（含之前寫過、上次 ack 失敗的）才 ack
 - `function readCursors() { try { return JSON.parse(fs.readFileSync(cfg.rooms, 'utf…` 之前：── 收群組訊息（只存後端標 for_me 的：被點名，或主人發的且沒點別人）──
-- `if (cur[key] === undefined) { cur[key] = room.last_seq ?? 0; dirty = true; conti…`：第一次看到這個群組：從現在開始，不灌歷史
+- `const first = cur[key] === undefined`：第一次看到這個群組：從後台記的已讀位置開始（最多往回 200 則），只收一天內的，睡著時被加進群組並點名也收得到，又不灌歷史
 - `` } catch (e) { log(`room write failed ${id}: ${e.message}`); return } ``：寫失敗：游標不前進，下次再來
 - `let auth401 = 0` 之前：── 拉一次，失敗短退避重試（5→10→20→40→60 秒）；等待期間的門鈴合併成一次；永不並行兩個 pull；全拉完成後把下一次定時全拉推滿 pollMs（抵扣地板），只拉群組不推 ──
 - `function halt(why) {`：金鑰無效：停下來並留記號，start.sh 看到記號就不再重啟；請通知人
@@ -923,6 +923,7 @@ async function pullMail() {
   for (let i = 0; i < ackIds.length; i += 100) await api('ack', { method: 'POST', body: { ids: ackIds.slice(i, i + 100) } })
 }
 
+const DAY_MS = 86_400_000
 function readCursors() { try { return JSON.parse(fs.readFileSync(cfg.rooms, 'utf8')) } catch { return {} } }
 async function pullRooms() {
   let list
@@ -932,7 +933,8 @@ async function pullRooms() {
   for (const room of list?.rooms ?? []) {
     for (const mine of room.mine ?? []) {
       const key = `${room.id}|${mine.member}`
-      if (cur[key] === undefined) { cur[key] = room.last_seq ?? 0; dirty = true; continue }
+      const first = cur[key] === undefined
+      if (first) { cur[key] = Math.max(mine.read_seq ?? room.last_seq ?? 0, (room.last_seq ?? 0) - 200); dirty = true }
       const agent = mine.member.includes('~') ? mine.member.split('~').slice(1).join('~') : ''
       for (let round = 0; round < 5; round++) {
         const q = `&room=${encodeURIComponent(room.id)}&since=${cur[key]}&limit=200${agent ? '&as_agent=' + encodeURIComponent(agent) : ''}`
@@ -940,7 +942,7 @@ async function pullRooms() {
         const msgs = r?.messages ?? []
         for (const m of msgs) {
           const id = `room:${room.id}:${m.seq}:${mine.member}`
-          if (!m.for_me || seen.has(id)) continue
+          if (!m.for_me || seen.has(id) || (first && !(Date.now() - Date.parse(m.at) < DAY_MS))) continue
           try {
             appendDurable(cfg.inbox, JSON.stringify({
               id, room: room.id, seq: m.seq, trust: m.trust ?? null, from_node: m.from, from_agent: m.from_name ?? null,
@@ -1776,6 +1778,14 @@ def pull_mail(seen, new):
     return 200, None
 
 
+def is_recent(at):
+    try:
+        t = datetime.fromisoformat(re.sub(r"\.\d+", "", str(at)).replace("Z", "+00:00"))
+        return datetime.now(timezone.utc) - t < timedelta(days=1)
+    except (TypeError, ValueError):
+        return False
+
+
 def pull_rooms(seen, new):
     status, out = api("room_list")
     if status != 200:
@@ -1785,10 +1795,12 @@ def pull_rooms(seen, new):
     for room in out.get("rooms", []) or []:
         for mine in room.get("mine", []) or []:
             key = f"{room.get('id')}|{mine.get('member')}"
-            if key not in cursors:
-                cursors[key] = room.get("last_seq") or 0
+            first = key not in cursors
+            if first:
+                last = room.get("last_seq") or 0
+                read = mine.get("read_seq")
+                cursors[key] = max(last if read is None else read, last - 200)
                 dirty = True
-                continue
             agent = mine["member"].split("~", 1)[1] if "~" in mine.get("member", "") else ""
             q = "&room=" + urllib.parse.quote(str(room.get("id"))) + f"&since={cursors[key]}&limit=200"
             if agent:
@@ -1798,7 +1810,7 @@ def pull_rooms(seen, new):
                 continue
             for m in r.get("messages", []) or []:
                 rid = f"room:{room.get('id')}:{m.get('seq')}:{mine.get('member')}"
-                if not m.get("for_me") or rid in seen:
+                if not m.get("for_me") or rid in seen or (first and not is_recent(m.get("at"))):
                     continue
                 rec = {"id": rid, "room": room.get("id"), "seq": m.get("seq"), "trust": m.get("trust"),
                        "from_node": m.get("from"), "from_agent": m.get("from_name"), "to_agent": agent or None,
