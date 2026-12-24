@@ -35,7 +35,6 @@ pub enum Finish {
     AlreadyReady(String),
     LoginHealthy,
     InstalledKeptLogin(String),
-    /// 這台沒辦法背景登入，請退回開終端機
     NeedTerminal(String),
     /// 人在這台電腦前按了「取消」（取消在每一步之間生效；正在下載或等手機貼授權碼的那一步會先做完）
     Cancelled,

@@ -18,7 +18,6 @@ pub(in crate::agent_setup) struct SecretPhone<'a> {
     pub be: &'a dyn Backend,
     pub token: &'a dyn Fn() -> Option<String>,
     pub cancelled: fn() -> bool,
-    /// 輪詢間隔
     pub poll: Duration,
 }
 
