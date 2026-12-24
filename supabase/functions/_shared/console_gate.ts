@@ -1,5 +1,6 @@
 import type { AuthUser } from "./account.ts";
 import { withProblems } from "./console_explore.ts";
+import { addImage, IMAGE_ACTION, type PutImage } from "./console_image.ts";
 import { liffOrigins } from "./liff_login.ts";
 import { signedUserId } from "./owner_sign.ts";
 import { rpcCall } from "./rpc_call.ts";
@@ -7,7 +8,7 @@ import { parseOrigins, webOrigins, webPreflight, withWebCors } from "./web_sessi
 
 export const CONSOLE_ACTION = "console";
 export const CONSOLE_REFUSED = { error: "no_permission", message: "沒有權限" };
-export const CONSOLE_BODY_MAX = 200_000;
+export const CONSOLE_BODY_MAX = 2_000_000;
 
 type Reply = { status: number; body: unknown };
 type Env = (k: string) => string | undefined;
@@ -16,6 +17,7 @@ export interface ConsoleDeps {
   origins: readonly string[];
   verifyJwt: (token: string) => Promise<AuthUser | null>;
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
+  putImage: PutImage;
 }
 
 export function consoleOrigins(env: Env): string[] {
@@ -46,8 +48,10 @@ async function answer(deps: ConsoleDeps, req: Request): Promise<Reply> {
   const user = await signedUserId(deps.verifyJwt, req.headers.get("x-asn-user"));
   if (!user) return refused;
   const body = await readBody(req);
-  const r = await call(deps, "asn_relay_console", { p_user: user, p_action: typeof body?.do === "string" ? body.do : "", p_args: body?.args ?? {} });
-  return "status" in r ? r : { status: 200, body: withProblems(body?.do, r.data) };
+  const run = (action: string, args: unknown) => call(deps, "asn_relay_console", { p_user: user, p_action: action, p_args: args ?? {} });
+  const action = typeof body?.do === "string" ? body.do : "";
+  const r = action === IMAGE_ACTION ? await addImage(run, deps.putImage, refused, body?.args) : await run(action, body?.args);
+  return "status" in r ? r : { status: 200, body: withProblems(action, r.data) };
 }
 
 export async function handleConsole(deps: ConsoleDeps, req: Request): Promise<Response> {

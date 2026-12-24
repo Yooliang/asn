@@ -178,6 +178,11 @@ const LIFF_ORIGINS = liffOrigins((k) => Deno.env.get(k));
 const LIFF_INVITE_BASE = liffInviteBase((k) => Deno.env.get(k));
 const GATE_ORIGINS = [...WEB_ORIGINS, ...LIFF_ORIGINS];
 const CONSOLE_ORIGINS = consoleOrigins((k) => Deno.env.get(k));
+const putExploreImage = async (name: string, bytes: Uint8Array, mime: string) => {
+  const { error } = await db.storage.from("explore").upload(name, bytes, { contentType: mime, upsert: true });
+  if (error) console.error("explore image upload", error.message);
+  return !error;
+};
 
 const accountDeps: AccountDeps = {
   verifyJwt: memoVerify(async (token) => {
@@ -235,7 +240,7 @@ async function handle(req: Request): Promise<Response> {
   const url = new URL(req.url);
   const action = url.searchParams.get("action");
 
-  if (action === CONSOLE_ACTION) return await handleConsole({ origins: CONSOLE_ORIGINS, verifyJwt: accountDeps.verifyJwt, rpc }, req);
+  if (action === CONSOLE_ACTION) return await handleConsole({ origins: CONSOLE_ORIGINS, verifyJwt: accountDeps.verifyJwt, rpc, putImage: putExploreImage }, req);
 
   const preflight = webPreflight(GATE_ORIGINS, req);
   if (preflight) return preflight;

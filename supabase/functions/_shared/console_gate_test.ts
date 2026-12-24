@@ -15,6 +15,7 @@ function rig(o: { data?: unknown; error?: unknown; origins?: string[] } = {}) {
       seen.push(t);
       return Promise.resolve(t === TOKEN ? { id: USER, email: null, name: null } : null);
     },
+    putImage: () => Promise.resolve(false),
     rpc: (fn: string, args: Record<string, unknown>) => {
       calls.push({ fn, args });
       return Promise.resolve({ data: o.error ? null : o.data ?? { ok: true, result: 1 }, error: o.error ?? null });

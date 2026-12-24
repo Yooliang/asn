@@ -22,6 +22,7 @@ Deno.test("#7397 從後台入口問一筆，回應裡就有還缺什麼", async 
   const deps = {
     origins: ["https://console.example.com"],
     verifyJwt: () => Promise.resolve({ id: "11111111-1111-4111-8111-111111111111", email: null, name: null }),
+    putImage: () => Promise.resolve(false),
     rpc: () => Promise.resolve({ data: answer({ ...good, url: "http://example.com" }), error: null }),
   };
   const req = new Request("https://x.test/relay?action=console", { method: "POST", headers: { origin: deps.origins[0], "x-asn-user": "Bearer good-token-0123456789abcdef" }, body: '{"do":"explore_get","args":{}}' });

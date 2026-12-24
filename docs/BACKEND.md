@@ -165,6 +165,13 @@ LINE 註冊同意（#4409，擁有者 12-24 定「先勾同意，才建立 ASN �
 
 除了刪除，都回 `{kind, cats, entries}`。每一筆是 `{item, status, created_at, updated_at, affiliate_network, affiliate_code, problems}`：`item` 就是內容檔的那一筆，`problems` 是還不能上架的原因，空的就是欄位都齊。`problems` 由 Edge 用 `_shared/explore_rules.mjs` 算，那支跟 `app/ui/lib/explore/explore-content.mjs` 一字不差；改了 App 那一支，要整支複製過來，不然測試會紅。
 
+圖片（#7398）用同一個入口的 `explore_image_add`，`args` 是 `{large, small}`：同一張圖的大小兩份，瀏覽器先縮好，用 base64 送。大的長邊最多 1200、300 KB，小的長邊最多 480、60 KB；只收 webp、png，兩份格式要一樣。順序是先查角色、再檢查圖、存進儲存區 `explore`、最後留紀錄，邏輯在 `_shared/console_image.ts` 與 `_shared/explore_image.ts`。
+
+- 照片裡的拍攝位置和其他附加資料，存之前一律拿掉。
+- 檔名由內容算出來，回應的 `image` 直接填進內容檔；小的那份檔名多 `-s`。同一張圖再傳一次還是同一個檔，換圖就是新網址。
+- 沒有刪圖的動作：以前發佈過的版本都還找得到自己的圖。
+- 拒絕的原因：`image_bad`（不是圖片或檔案壞了）、`image_too_big`（檔案太大）、`image_too_wide`（尺寸太大）、`image_pair`（兩份不是同一張）、`image_not_saved`（沒存成，再傳一次就好）。
+
 ## 部署與 migration（負責的 session 自行判斷）
 
 2026-10-22 擁有者授權：部署與套用 migration 由負責的 session 自行判斷執行，不需再徵求同意；部署前先跑完全套測試並確認舊版用戶端不會壞。花錢與不可回復的資料刪除仍要先問。

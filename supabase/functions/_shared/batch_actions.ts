@@ -34,6 +34,7 @@ export const BATCH_SITES: readonly BatchSite[] = [
   { file: "_shared/partners.ts", expr: "!Array.isArray(l)", times: 2, action: null, label: "解析資料庫回的 dropped 與 refused", rule: "not_input", note: "資料庫回應" },
   { file: "_shared/roster.ts", expr: "!Array.isArray(l)", times: 1, action: null, label: "解析資料庫回的門鈴主題", rule: "not_input", note: "資料庫回應" },
   { file: "_shared/console_explore.ts", expr: "!Array.isArray(result.entries)", times: 1, action: null, label: "解析資料庫回的探索內容", rule: "not_input", note: "資料庫回應；沒有這一份就原樣回" },
+  { file: "_shared/console_image.ts", expr: "!Array.isArray(actions)", times: 1, action: null, label: "解析資料庫回的後台動作清單", rule: "not_input", note: "資料庫回應；不是陣列就當沒有權限" },
   { file: "_shared/line_push.ts", expr: "!Array.isArray(data?.targets)", times: 1, action: null, label: "解析資料庫回的 LINE 推播名單", rule: "not_input", note: "資料庫回應；不是陣列就整次不推，名單裡格式不對的那一筆跳過" },
   { file: "_shared/account_switch.ts", expr: "!Array.isArray(b.accounts)", times: 1, action: "acct_report", label: "帳號回報", rule: "drop_one", note: "名單本身不是陣列或超過 20 筆才整份拒絕；某個帳號的 vendor／email／plan／旗標格式壞只丟那一個，回 dropped 與 dropped_reasons（#2510；Edge 與資料庫的 asn_relay_acct_report、asn_relay_acct_roster_report 都是）" },
   { file: "_shared/account_switch.ts", expr: "!Array.isArray(ids)", times: 1, action: null, label: "解析資料庫回的 dropped", rule: "not_input", note: "資料庫回應" },
