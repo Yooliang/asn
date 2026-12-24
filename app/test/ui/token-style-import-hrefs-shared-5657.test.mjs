@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import vm from 'node:vm'
 import { fileURLToPath } from 'node:url'
 import { styleImportHrefs } from '../helpers/token-radius-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
@@ -53,6 +54,29 @@ test('#5657 styleImportHrefs 共用出口：註解、script 與 CSS 註解內的
   assert.deepEqual(styleImportHrefs('<style a=x / >@import "d.css"</style>'), ['d.css'], 'style 屬性後游離斜線加空白仍是真 style')
   assert.deepEqual(styleImportHrefs('<script / ><style>@import "x.css"</style></script>'), [], 'script 游離斜線後空白仍是 script、假 style 不挑')
   assert.deepEqual(styleImportHrefs('<style>@import "d.css";</style / ><style>@import "e.css";</style>'), ['d.css', 'e.css'], 'style 結束標籤游離斜線後空白不吞下一張真 style')
+  assert.deepEqual(styleImportHrefs('<style a=\'>@import "x.css";\'>a{}</style>'), [], '單引號屬性值裡的 @import 是屬性文字，不挑')
+  assert.deepEqual(styleImportHrefs('<noscript><style>@import "x.css"</style></noscript>'), [], 'noscript 內的 style 不挑')
+})
+
+test('#5657 styleImportHrefs 共用出口：屬性很多、標籤沒收尾時不會指數回溯', () => {
+  const finish = html => vm.runInNewContext('scan(html)', { scan: styleImportHrefs, html }, { timeout: 20000 })
+  const openings = ['<div', '<div a="b>c"', "<div a='b>c'", '<plaintext', '<script', '<script></script', '<style', '<style>a{}</style']
+  const attrs = [' a = b', ' a = "b"', " a = 'b'", ' a="b>c"d', ' =a', ' a /']
+  for (const opening of openings) for (const attr of attrs) for (const count of [30, 3000]) {
+    const label = opening + attr + ' × ' + count
+    assert.doesNotThrow(() => finish(opening + attr.repeat(count)), label + ' 沒收尾要跑得完')
+  }
+  for (const attr of attrs) {
+    const html = '<div' + attr.repeat(3000) + '><style' + attr.repeat(3000) + '>@import "d.css"</style' + attr.repeat(3000) + '><style>@import "e.css"</style>'
+    assert.deepEqual([...finish(html)], attr.includes('>') ? ['e.css'] : ['d.css', 'e.css'], attr + ' × 3000 收尾後真 style 要挑得到')
+  }
+})
+
+test('#5657 styleImportHrefs 共用出口：引號值後面不是空白、斜線或 > 時當未加引號值，判定不變', () => {
+  assert.deepEqual(styleImportHrefs('<div a="b>c"d><style>@import "d.css"</style>'), ['d.css'])
+  assert.deepEqual(styleImportHrefs('<style a="b>c"d>@import "x.css"</style>'), [], '標籤在第一個 > 收尾，後面殘字擋住 @import')
+  assert.deepEqual(styleImportHrefs('<style a="b">@import "d.css"'), ['d.css'], '引號值不含 > 時照常收尾')
+  assert.deepEqual(styleImportHrefs('<style a=">@import url(d.css);" b'), ['d.css'], '引號後面再也沒有 > 時退回第一個 > 收尾')
 })
 
 test('#5657 styleImportHrefs 已遷十二支守門走共用出口、本地定義不再存在', () => {
