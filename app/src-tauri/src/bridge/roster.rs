@@ -434,10 +434,8 @@ pub fn without_excluded(list: &[Window], exclude_pid: u32, exclude_name: &str) -
     list.iter().filter(|w| !is_excluded(w, exclude_pid, exclude_name)).cloned().collect()
 }
 
-/// 名單「有意義的變化」指紋：名字、狀態、說明三項（上下文百分比、at 心跳、pid 不算）。
-/// 外掛每 5 分鐘只更新 at 的心跳不會改變指紋，所以不會觸發額外回報。
 pub fn local_fingerprint(windows: &[Window]) -> String {
-    let mut v: Vec<String> = windows.iter().map(|w| format!("{}\u{1}{}\u{1}{}", w.name, w.status.as_deref().unwrap_or(""), w.detail.as_deref().unwrap_or(""))).collect();
+    let mut v: Vec<String> = windows.iter().map(|w| format!("{}\u{1}{}\u{1}{}\u{1}{}", w.pid, w.name, w.status.as_deref().unwrap_or(""), w.detail.as_deref().unwrap_or(""))).collect();
     v.sort();
     v.join("\u{2}")
 }

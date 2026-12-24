@@ -307,6 +307,9 @@ fn 指紋只看名字_狀態_說明_心跳與上下文不算_順序無關() {
     e[0].detail = Some("背景工作中".into());
     assert_ne!(local_fingerprint(&a), local_fingerprint(&e));
     assert_ne!(local_fingerprint(&a), local_fingerprint(&a[..1]));
+    let mut f = a.clone();
+    f[0].pid = 4242;
+    assert_ne!(local_fingerprint(&a), local_fingerprint(&f), "同名但換了一個視窗");
 }
 
 #[test]
