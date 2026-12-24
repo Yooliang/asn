@@ -1,8 +1,5 @@
-// 群組對話的資料中樞（電腦版與手機版共用）：群組列表、各群組的對話記錄、待主持人確認的卡片、發言與同意／拒絕。
-// 不碰 DOM；後台的呼叫經 invoke（Rust 指令）與 groupApi。發言與主持人確認都要本人簽章，由 Rust 端帶憑證，這裡拿不到。
-// reactive 由頁面帶進來（Vue 的 reactive），測試用預設的原物件。
 import { confirmCards } from './groups.mjs'
-import { ROOM_BACK_MAX, ROOM_FIRST_LOAD, ROOM_KEEP_MAX, ROOM_LOAD_FAIL_TEXT, applyReads, applyWakes, hasPendingReads, hasPendingWakes, mergeRoomLog, memberIdentity, needsRead, postError, readSince, roomErrorText, roomItems, roomLog } from '../mobile/mobile-rooms.mjs'
+import { ROOM_BACK_MAX, ROOM_FIRST_LOAD, ROOM_KEEP_MAX, ROOM_LOAD_FAIL_TEXT, applyReads, applyWakes, hasPendingReads, hasPendingWakes, mergeRoomLog, memberIdentity, needsRead, postError, readSince, roomAttachErrorText, roomErrorText, roomItems, roomLog } from '../mobile/mobile-rooms.mjs'
 import { groupErrorText } from './groups.mjs'
 import { offlineNames } from './group-offline.mjs'
 import { makeRoomApi } from '../core/tauri.mjs'
@@ -203,10 +200,9 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
       st.note = ''
       await refresh(); await read(id, { force: true })
       return true
-    } catch (e) { st.note = roomErrorText(e); return false }
+    } catch (e) { st.note = roomAttachErrorText(e); return false }
   }
 
-  // 主持人按「同意」「拒絕」：後台用本人簽章核對，不是主持人或沒簽章會被擋
   async function decide(id, cardId, approve) {
     if (st.deciding) return false
     st.deciding = true

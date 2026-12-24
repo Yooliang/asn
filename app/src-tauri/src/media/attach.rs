@@ -288,7 +288,7 @@ pub async fn send_attachment_signed(relay: &Relay, http: &reqwest::Client, paylo
         .body(photo.bytes.clone())
         .send()
         .await
-        .map_err(|e| format!("照片上傳失敗：{}", e.without_url()))?;
+        .map_err(|e| crate::err_code::connect_failed("照片上傳", &crate::relay::net_err(e)))?;
     if !put.status().is_success() {
         return Err(format!("照片上傳失敗（HTTP {}）", put.status().as_u16()));
     }

@@ -25,7 +25,7 @@ import { offlineNames, quotaOutNames } from '../rooms/group-offline.mjs'
 import { LABEL_HIDDEN_MARKS } from '../partner/partner-name.mjs'
 import { KIND_BADGE, isAiMember, kindOf, memberPartners, safeLabel, speakerAvatarSeed, speakerLabels } from '../rooms/groups.mjs'
 import { tableRecordRow } from '../notice/notify-sinks.mjs'
-import { OFFLINE_TEXT, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
+import { OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 
 const oneLine = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
 const systemText = s => String(s ?? '').replace(LABEL_HIDDEN_MARKS, '')
@@ -211,6 +211,10 @@ export function roomErrorText(msg) {
   if (/HTTP 404|not_found/.test(s)) return '找不到這個群組。'
   if (isOffline(s)) return `${OFFLINE_TEXT}。`
   return '群組暫時無法使用，晚點再試。'
+}
+export const roomAttachErrorText = e => {
+  const s = msgOf(e)
+  return isSignedOut(e) || isOffline(s) || !hasCjk(s) ? roomErrorText(e) : s
 }
 export const ROOM_EMPTY_TEXT = '目前不在任何群組。'
 export const ROOM_GONE_TEXT = '你已經不在這個群組了。'
