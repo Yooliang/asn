@@ -191,16 +191,11 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
   async function loadCards(id, why = 'other') {
     if (!raw(id)) return
     counter?.hit(`cards:${why}`, id)
-    try { const r = await groupApi.confirmList(id); st.cards[id] = confirmCards(r?.confirms) } catch {}
+    try { const r = await groupApi.confirmList(id); st.cards[id] = confirmCards(r?.confirms) } catch { /* 舊後台沒有這個動作：不顯示卡片；出口已把失敗寫進 log */ }
   }
 
+  // 打開一個群組：讀訊息與確認卡片
   async function open(id, { mark } = {}) { await refresh(); await Promise.all([read(id, { force: true, mark }), loadCards(id)]) }
-
-  const unsent = new Map()
-  function postKeyOf(id, text, reply) {
-    const last = unsent.get(id)
-    return last && last.text === text && last.reply === reply.reply_to ? last.key : newClientId()
-  }
 
   async function post(id, text, opts = {}) {
     const ident = identityOf(id)
@@ -217,6 +212,12 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
       await refresh(); await read(id, { force: true })
       return true
     } catch (e) { unsent.set(id, { text, reply: reply.reply_to, key }); st.note = roomErrorText(e); return false }
+  }
+
+  const unsent = new Map()
+  function postKeyOf(id, text, reply) {
+    const last = unsent.get(id)
+    return last && last.text === text && last.reply === reply.reply_to ? last.key : newClientId()
   }
 
   function view(id) {

@@ -87,11 +87,12 @@ export function openPage(tab, { viewing = () => false, opened = ['g1'] } = {}) {
   return page
 }
 
-export async function resumeWorld(db, { tabs = 1, page = {} } = {}) {
+export async function resumeWorld(db, { tabs = 1, page = {}, beforeLink = async () => {} } = {}) {
   const world = linkWorld({ api: db.api })
   world.pages = []
   for (let i = 0; i < tabs; i += 1) { world.pages.push(openPage(world.tab(), page)); await settle() }
   for (const p of world.pages) await p.refresh()
+  await beforeLink()
   await world.sockets[0].accept()
   await settle()
   world.reconnect = async () => {

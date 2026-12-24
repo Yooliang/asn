@@ -4,7 +4,7 @@ import { createResumeStore, newsOfFrame, RESUME_CURSOR_KEY, RESUME_PAGES_MAX } f
 import { LINK_CURSOR_KEY } from '../../ui/lib/web/web-link.mjs'
 import { createHandedMail, HANDED_DONE_KEEP } from '../../ui/lib/core/handed-mail.mjs'
 import { memory, ME, settle, spin, until } from '../helpers/web-link-rig.mjs'
-import { relayDb, resumeWorld } from '../helpers/web-resume-rig.mjs'
+import { MEMBER, relayDb, resumeWorld } from '../helpers/web-resume-rig.mjs'
 
 const run = (name, fn) => test(name, async () => {
   const worlds = []
@@ -297,4 +297,38 @@ test('#6215 下行內容欄位不對就只當門鈴，不把壞資料交給畫�
   const room = { kind: 'room', fmt: 1, a: 'room_read', q: { room: 'g1' }, b: { messages: [{ seq: 1 }], last_seq: 1 } }
   assert.deepEqual(newsOfFrame(room), { kind: 'room', rooms: [{ room: 'g1', messages: [{ seq: 1 }], last_seq: 1 }] })
   for (const f of [{ ...room, q: null }, { ...room, b: { messages: [{ seq: 'x' }] } }]) assert.deepEqual(newsOfFrame(f), { kind: 'room' }, JSON.stringify(f))
+})
+
+run('#6215 開頁讀完清單、還沒連上之間來的群組訊息：第一次連上就看得到', async make => {
+  const db = await seeded()
+  const w = await make(db, { beforeLink: () => db.say('g1', '空檔裡的') })
+  const [page] = w.pages
+  await until(() => page.room('g1').length === 3)
+  assert.deepEqual(page.room('g1'), ['早', '安', '空檔裡的'])
+  assert.equal(page.hub.rowOf('g1').unread, 3)
+})
+
+run('#6215 自己在別台說的話推過來：看得到、不加未讀', async make => {
+  const db = await seeded()
+  const w = await make(db)
+  const [page] = w.pages
+  const before = page.hub.rowOf('g1').unread
+  w.sockets[0].push(await db.say('g1', '我在別台說的', { from: MEMBER }))
+  await until(() => page.room('g1').length === 3)
+  await settle()
+  assert.equal(page.hub.rowOf('g1').unread, before)
+})
+
+run('#6215 沒打開的群組中間缺號：重抓清單，未讀數跟後台一致', async make => {
+  const db = await seeded()
+  const w = await make(db, { page: { opened: [] } })
+  const [page] = w.pages
+  db.unpushed = true
+  await db.say('g1', '沒推到的')
+  db.unpushed = false
+  w.sockets[0].push(await db.say('g1', '推到的'))
+  await settle()
+  await until(() => page.hub.rowOf('g1').unread >= 3)
+  await settle()
+  assert.equal(page.hub.rowOf('g1').unread, 4)
 })
