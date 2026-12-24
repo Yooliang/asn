@@ -12,6 +12,7 @@
 import { menuItems, partnerEngine, isProcessEntry } from '../partner/partner-ops.mjs'
 import { runPartnerOp } from '../partner/partner-ops-ui.mjs'
 import { dupCloseText } from '../partner/dup-windows.mjs'
+import { pageResult } from '../notice/notify.mjs'
 import { treeView, ROOT_KEY, TREE_TEXT } from './task-tree.mjs'
 
 export const REFRESH_MS = 5000
@@ -36,10 +37,11 @@ export const TEXT = {
   stopping: '停止中…',
   noStop: '這一項不能從這裡停止',
   wake: '喚醒',
+  waking: '喚醒中…',
   noPlace: '還沒在名單上，稍後再試',
-  noManage: '這個視窗不能從這裡管理',   // 名單上有這一位，但它沒有可管理的選單（不是 AI 夥伴）
+  noManage: '這個視窗不能從這裡管理',
   noCode: '這個視窗是舊版開的，不能從這裡管理；請到那台電腦把它關掉，再重新開一個',
-  noCodeWake: '這位是舊版開的，不能從這裡叫醒；請到那台電腦重新開一個',   // 視窗已經關了（叫醒、曾經開過）：不能再叫人去「關掉」
+  noCodeWake: '這位是舊版開的，不能從這裡叫醒；請到那台電腦重新開一個',
   wakeFail: '叫醒失敗，請稍後再試',
   stopFail: '停止失敗，請稍後再試',
   view: '看畫面',
@@ -49,7 +51,7 @@ export const TEXT = {
   noCodeTakeover: '這個視窗還沒和名單對上，暫時不能接手，請稍後再試',
   handover: '交接',
   handoverTip: '請這位夥伴寫交接檔、開新視窗接手、關掉這個視窗（不查額度）',
-  handoverAsked: '已請這台電腦交接，幾秒後清單會更新。',
+  handoverDoing: '交接中…',
   handoverBusy: '這位正在處理另一個操作，這次沒有交接',
   handoverFail: '交接失敗，請稍後再試',
   handing: '交接中',
@@ -248,9 +250,10 @@ export function viewRow(r, now, ctx) {
     cmpText: cmp.text,
     cmpTag: cmp.tag,
     cmpState: cmp.state,
-    partnerId: r.partner_id ?? '',   // 這一列是哪一位夥伴（Rust 端問目錄補上）；「交接」鈕送這個，不送名字
-    canHandover: cmp.state === 'remind' && Boolean(r.partner_id),   // 「請交接」的列才有「交接」鈕（沒有夥伴代號的列不能按）
+    partnerId: r.partner_id ?? '',
+    canHandover: cmp.state === 'remind' && Boolean(r.partner_id),
     handing: cmp.state === 'handing',
+    doing: Boolean(r.partner_id) && ctx?.doing === r.partner_id,
     dup: Boolean(r.dup),
     canStop: plan.ok,
     viewOnly: plan.path === PATH.none,
@@ -287,15 +290,17 @@ function confirmBody(r, rows, now) {
   return { ...base, title: `要停止「${name}」的這個視窗嗎？`, lines, notes }
 }
 
-export const initialState = () => ({ open: false, loading: false, error: '', snapshot: null, confirm: null, busy: false, note: '', wakeNote: '', restartAsk: null, restart: null, restartFrozen: null, restartWant: null, restartError: null, restartUntil: null, restartNeed: null, takeover: null })
+const named = (name, text) => (name ? `${name}：${text}` : text)
+
+export const initialState = () => ({ open: false, loading: false, error: '', snapshot: null, confirm: null, busy: false, doing: '', restartAsk: null, restart: null, restartFrozen: null, restartWant: null, restartError: null, restartUntil: null, restartNeed: null, takeover: null })
 
 export function createTaskManager(deps) {
-  const { api, getFriends, getSelfNode, getOpsCtx, refreshOps = async () => {}, openChat = () => {}, confirmPrefix = () => '', sendMail, now = Date.now, setTimer = (f, ms) => setInterval(f, ms), clearTimer = t => clearInterval(t), runOp = runPartnerOp, state = initialState(), log = m => console.info('[ASN]', m) } = deps
+  const { api, getFriends, getSelfNode, getOpsCtx, refreshOps = async () => {}, openChat = () => {}, confirmPrefix = () => '', sendMail, tell = pageResult, now = Date.now, setTimer = (f, ms) => setInterval(f, ms), clearTimer = t => clearInterval(t), runOp = runPartnerOp, state = initialState(), log = m => console.info('[ASN]', m) } = deps
   let timer = null
   let inflight = false
   let restartBaseId = null
   let lateWatch = null
-  const ctx = () => ({ friends: getFriends(), selfNode: getSelfNode(), ops: getOpsCtx(), asn: getOpsCtx()?.asn })
+  const ctx = () => ({ friends: getFriends(), selfNode: getSelfNode(), ops: getOpsCtx(), asn: getOpsCtx()?.asn, doing: state.doing })
 
   async function refresh() {
     if (inflight || !state.open) return
@@ -318,8 +323,6 @@ export function createTaskManager(deps) {
     if (state.open) return
     state.open = true
     state.takeover = null
-    state.note = ''
-    state.wakeNote = ''
     void refreshOps()
     void refresh()
     timer = setTimer(() => { void refresh() }, REFRESH_MS)
@@ -338,7 +341,6 @@ export function createTaskManager(deps) {
   function ask(key) {
     const r = findRow(key)
     if (!r || !stopPlan(r, ctx()).ok) return
-    state.note = ''
     state.restartAsk = null
     state.confirm = { ...confirmView(r, rowsNow(), now(), confirmPrefix()), key, busy: false, result: '' }
   }
@@ -351,7 +353,7 @@ export function createTaskManager(deps) {
   function takeover(key) {
     const r = findRow(key)
     if (r?.kind !== 'claude') return false
-    state.note = r.partner_id ? '' : TEXT.noCodeTakeover
+    if (!r.partner_id) tell(named(r.name, TEXT.noCodeTakeover), 'fail')
     state.takeover = r.partner_id ? { partnerId: r.partner_id, name: r.name } : null
     return true
   }
@@ -363,22 +365,22 @@ export function createTaskManager(deps) {
     if (!c || state.busy) return
     const r = findRow(c.key)
     const req = r ? stopRequest(r, ctx()) : null
-    if (!req) { state.confirm = null; state.note = '這個視窗已經不在清單上了。'; return }
+    if (!req) { state.confirm = null; tell('這個視窗已經不在清單上了。', 'fail'); return }
     state.busy = true
     c.busy = true
     try {
       if (req.path === PATH.close) {
         const v = await runOp(api, req.friend, req.op, {}, { onUpdate: x => { c.result = x.text } })
         c.result = v?.text ?? c.result
-        if (v?.phase === 'done') { state.confirm = null; state.note = v.text }
+        if (v?.phase === 'done') { state.confirm = null; tell(v.text) }
       } else if (req.path === PATH.dup) {
         const res = await sendMail(req.friendId, req.text)
         if (res?.ok === false) c.result = `沒有送出：${res.error || '請稍後再試'}`
-        else { state.confirm = null; state.note = '已請這台電腦關掉這個視窗，幾秒後清單會更新。' }
+        else { state.confirm = null; tell('已請這台電腦關掉這個視窗，幾秒後清單會更新。') }
       } else if (req.path === PATH.term) {
         await api.termStop(req.req)
         state.confirm = null
-        state.note = '終端已關閉。'
+        tell('終端已關閉。')
       }
     } catch (e) {
       log(`[工作管理員] 停止失敗：${e?.message ?? e}`)
@@ -530,11 +532,9 @@ export function createTaskManager(deps) {
     state.restartUntil = null
   }
 
-  /** 「看畫面」：打開這位夥伴的對話頁（名單上那一筆「等你在那台電腦按確認」），終端在那裡看；名單上還沒有就請稍後再試 */
   function openScreen(name) {
     const f = (Array.isArray(getFriends()) ? getFriends() : []).find(x => x && x.node === getSelfNode() && x.awaiting === true && x.awaitName === name)
-    if (!f) { state.wakeNote = TEXT.noPlace; return false }
-    state.wakeNote = ''
+    if (!f) { tell(named(name, TEXT.noPlace), 'fail'); return false }
     openChat(f.id)
     return true
   }
@@ -543,14 +543,15 @@ export function createTaskManager(deps) {
   async function handover(partnerId) {
     if (state.busy || !partnerId) return
     state.busy = true
-    state.note = TEXT.handoverAsked
+    state.doing = partnerId
+    const say = text => tell(named(findFriend(getFriends(), getSelfNode(), { partner_id: partnerId })?.agent, text), 'fail')
     try {
-      // 電腦端等到真的輪到（或輪不到）才回：true＝那位正在處理另一個操作，這次沒交接
-      if (await api.compactHandoffRequest(partnerId) === true) state.note = TEXT.handoverBusy
+      if (await api.compactHandoffRequest(partnerId) === true) say(TEXT.handoverBusy)
     } catch (e) {
       log(`[工作管理員] 交接失敗：${e?.message ?? e}`)
-      state.note = TEXT.handoverFail
-    } finally { state.busy = false }
+      say(TEXT.handoverFail)
+    } finally { state.busy = false; state.doing = '' }
+    void refresh()
     setTimeout(() => { void refresh() }, 2500)
   }
 
@@ -558,17 +559,19 @@ export function createTaskManager(deps) {
   async function wake(partnerId) {
     if (state.busy) return
     const f = findFriend(getFriends(), getSelfNode(), { partner_id: partnerId })
-    if (!f) { state.wakeNote = partnerId ? TEXT.noPlace : TEXT.noCodeWake; return }
+    if (!f) { tell(partnerId ? TEXT.noPlace : TEXT.noCodeWake, 'fail'); return }
     const it = menuItems(f, { ...getOpsCtx(), friends: getFriends() }).find(i => i.key === 'resume')
-    if (!it?.ok) { state.wakeNote = it ? it.reason || TEXT.noPlace : TEXT.noManage; return }
+    if (!it?.ok) { tell(named(f.agent, it ? it.reason || TEXT.noPlace : TEXT.noManage), 'fail'); return }
     state.busy = true
+    state.doing = partnerId
     try {
       const v = await runOp(api, f, 'resume', {}, {})
-      state.wakeNote = v?.text ?? ''
+      if (v?.phase === 'done') tell(v.text)
+      else tell(named(f.agent, v?.text || TEXT.wakeFail), 'fail')
     } catch (e) {
       log(`[工作管理員] 叫醒失敗：${e?.message ?? e}`)
-      state.wakeNote = TEXT.wakeFail
-    } finally { state.busy = false }
+      tell(named(f.agent, TEXT.wakeFail), 'fail')
+    } finally { state.busy = false; state.doing = '' }
     void refresh()
   }
 
@@ -583,13 +586,13 @@ export function createTaskManager(deps) {
       const f = findFriend(c.friends, c.selfNode, k)
       const it = f ? menuItems(f, { ...(c.ops ?? {}), friends: c.friends, asn: c.asn }).find(i => i.key === 'resume') : null
       const noItem = f ? TEXT.noManage : k.partner_id ? TEXT.noPlace : TEXT.noCodeWake
-      return { name: k.name, who: k.partner_id ?? '', engine: engineText(k.engine), canWake: Boolean(it?.ok), why: it ? (it.ok ? '' : it.reason) : noItem }
+      return { name: k.name, who: k.partner_id ?? '', engine: engineText(k.engine), canWake: Boolean(it?.ok), doing: Boolean(k.partner_id) && state.doing === k.partner_id, why: it ? (it.ok ? '' : it.reason) : noItem }
     })
     return {
       open: state.open, loading: state.loading, error: state.error, loaded: state.snapshot !== null,
       rows, tree: treeView(merged, r => viewRow(r, n, c), treeUi()), empty: state.snapshot !== null && !rows.length,
       dupBanner: dupBanner(groups),
-      known, note: state.note, wakeNote: state.wakeNote, busy: state.busy,
+      known, busy: state.busy,
       takeover: takeoverView(),
       confirm: state.confirm ? { ...state.confirm } : null,    }
   }
