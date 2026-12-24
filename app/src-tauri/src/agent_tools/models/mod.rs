@@ -395,7 +395,6 @@ fn os_vars() -> Vec<(OsString, OsString)> {
     crate::appimage::vars_os()
 }
 
-/// 名字與值都是合法 UTF-8 的才留；轉不了的那一個變數略過（不整份丟掉）
 pub fn utf8_vars(vars: &[(OsString, OsString)]) -> Vec<(String, String)> {
     vars.iter().filter_map(|(k, v)| Some((k.to_str()?.to_string(), v.to_str()?.to_string()))).collect()
 }

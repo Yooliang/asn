@@ -69,7 +69,6 @@ pub(super) fn open_in_file_manager(path: &Path) -> Result<(), String> {
 
 #[cfg(desktop)]
 pub(super) fn open_with_system(path: &Path) -> Result<(), String> {
-    // 兩段分開、程式名寫成字面：nowin.rs 的守門白名單比對的是 explorer／xdg-open 這兩行的確切寫法
     #[cfg(windows)]
     {
         std::process::Command::new("explorer")

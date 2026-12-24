@@ -301,8 +301,6 @@ fn serve(l: TcpListener, st: Arc<Mutex<Shared>>, stop: Arc<AtomicBool>) {
     }
 }
 
-// ───────── 起兩個隔離的 claude ─────────
-
 fn child_env(cfg: &Path, port: u16, role: &str) -> Vec<(String, String)> {
     let mut e: Vec<(String, String)> = crate::appimage::vars()
         .into_iter()
