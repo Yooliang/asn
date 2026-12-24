@@ -102,9 +102,9 @@ test('要推誰：本人名下、android、有權杖、30 天內開過（權杖�
   const db = await boot()
   await reg(db, PH); await reg(db, OTHER, TOK2)
   await seen(db, PH, '10 minutes'); await seen(db, OTHER, '10 minutes')
-  assert.deepEqual(await targets(db, 'owner_mail'), { targets: [{ node: PH, token: TOK }] }, '寄給本人：只推本人的手機，不推別人的')
+  assert.deepEqual(await targets(db, 'owner_mail'), { targets: [{ node: PH, token: TOK, lang: 'zh-Hant' }] }, '寄給本人：只推本人的手機，不推別人的')
   await ageSent(db, PH, '2 minutes')
-  assert.deepEqual(await targets(db, 'waiting'), { targets: [{ node: PH, token: TOK }] }, '夥伴在等你')
+  assert.deepEqual(await targets(db, 'waiting'), { targets: [{ node: PH, token: TOK, lang: 'zh-Hant' }] }, '夥伴在等你')
   assert.equal((await targets(db, 'other')).error, 'bad_request')
   assert.equal((await targets(db, null)).error, 'bad_request')
   assert.deepEqual(await targets(db, 'owner_mail', null), { targets: [] }, '收件人不明')
@@ -127,7 +127,7 @@ test('要推誰：沒有任何在線列（顯示為離線）、權杖 10 天前�
   await reg(db, PH); await ageToken(db, PH, '10 days')
   const { rows } = await db.query(`select count(*)::int n from relay.asn_presence where node = $1`, [PH])
   assert.equal(rows[0].n, 0, '前提：完全沒有在線列')
-  assert.deepEqual(await targets(db), { targets: [{ node: PH, token: TOK }] })
+  assert.deepEqual(await targets(db), { targets: [{ node: PH, token: TOK, lang: 'zh-Hant' }] })
 })
 
 test('要推誰：權杖 31 天沒更新（30 天沒開 App）→ 不推', { skip }, async () => {
@@ -175,7 +175,7 @@ test('清除：60 天沒更新的刪掉；FCM 回失效時權杖對得上才刪'
 
 test('權限：anon／authenticated 不能執行任何推播函式，也不能讀權杖表', { skip }, async () => {
   const db = await boot()
-  for (const f of FNS) {
+  for (const f of FNS.map(f => f.replace('push_register(text, text)', 'push_register(text, text, text)'))) {
     const { rows } = await db.query(`select has_function_privilege('anon', 'public.${f}', 'execute') a, has_function_privilege('authenticated', 'public.${f}', 'execute') u, has_function_privilege('service_role', 'public.${f}', 'execute') s`)
     assert.deepEqual(rows[0], { a: false, u: false, s: true }, f)
   }
@@ -188,7 +188,7 @@ test('要推誰：別的帳號寄給本人時，推給收件的那個人（U1）
   await reg(db, PH); await reg(db, OTHER, TOK2)
   await seen(db, PH, '10 minutes'); await seen(db, OTHER, '10 minutes')
   // U2 的節點寄信給 U1：Edge 從寄信結果拿到收件人 U1，用它查
-  assert.deepEqual(await targets(db, 'owner_mail', U1), { targets: [{ node: PH, token: TOK }] })
+  assert.deepEqual(await targets(db, 'owner_mail', U1), { targets: [{ node: PH, token: TOK, lang: 'zh-Hant' }] })
   assert.deepEqual(await targets(db, 'owner_mail', U1), { targets: [] }, '60 秒內不再推')
   assert.deepEqual((await tokens(db)).find(t => t.node === OTHER), { node: OTHER, token: TOK2 }, '寄件帳號的手機沒被動到')
   const { rows } = await db.query(`select last_sent_at from relay.push_tokens where node = $1`, [OTHER])
