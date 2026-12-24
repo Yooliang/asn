@@ -76,7 +76,6 @@ export const hideAfterMs = v => (v?.phase === 'done' && !(v.rows ?? []).length ?
 
 export const viewUpdater = (st, token, currentToken) => v => { if (token === currentToken()) st.view = v }
 
-export const PHONE_LEAD_OPS = ['resume', 'model']
 export const PHONE_HIDDEN_OPS = ['console']
 export const ACP_ONLY_OPS = ['restart']
 export function phoneOpApplies(key, friend) {
@@ -89,6 +88,5 @@ export function phoneOpApplies(key, friend) {
   return true
 }
 export function phoneOpsRows(items, friend = null) {
-  const list = (items ?? []).filter(i => i && phoneOpApplies(i.key, friend))
-  return [...PHONE_LEAD_OPS.flatMap(k => list.filter(i => i.key === k)), ...list.filter(i => !PHONE_LEAD_OPS.includes(i.key))]
+  return (items ?? []).filter(i => i && phoneOpApplies(i.key, friend))
 }
