@@ -1046,10 +1046,10 @@
    "test": "test/ui/usage-bar-2708.test.mjs"
   },
   {
-   "key": "title|ui/pages/chat/chat.html|<button class=\"tb close\" title=\"關閉\">",
+   "key": "title|ui/pages/chat/chat.html|<button class=\"tb close\" title=\"t('common.close')\">",
    "kind": "title",
    "file": "ui/pages/chat/chat.html",
-   "anchor": "<button class=\"tb close\" title=\"關閉\">",
+   "anchor": "<button class=\"tb close\" title=\"t('common.close')\">",
    "status": "例外",
    "note": "title「關閉」重複按鈕名稱，aria-label 更完整",
    "test": "test/ui/touch-inventory-3184.test.mjs"
@@ -1181,10 +1181,10 @@
    "test": "test/ui/touch-inventory-3184.test.mjs"
   },
   {
-   "key": "title|ui/pages/list/list.html|<button class=\"tb close\" title=\"關閉\">",
+   "key": "title|ui/pages/list/list.html|<button class=\"tb close\" title=\"t('common.close')\">",
    "kind": "title",
    "file": "ui/pages/list/list.html",
-   "anchor": "<button class=\"tb close\" title=\"關閉\">",
+   "anchor": "<button class=\"tb close\" title=\"t('common.close')\">",
    "status": "例外",
    "note": "title「關閉」重複按鈕名稱，aria-label 更完整",
    "test": "test/ui/touch-inventory-3184.test.mjs"
@@ -1280,19 +1280,19 @@
    "test": "test/ui/touch-inventory-3184.test.mjs"
   },
   {
-   "key": "title|ui/pages/login/login.html|<button class=\"tb close\" title=\"關閉\">",
+   "key": "title|ui/pages/login/login.html|<button class=\"tb close\" title=\"t('common.close')\">",
    "kind": "title",
    "file": "ui/pages/login/login.html",
-   "anchor": "<button class=\"tb close\" title=\"關閉\">",
+   "anchor": "<button class=\"tb close\" title=\"t('common.close')\">",
    "status": "例外",
    "note": "title「關閉」重複按鈕名稱，aria-label 更完整",
    "test": "test/ui/touch-inventory-3184.test.mjs"
   },
   {
-   "key": "title|ui/pages/onboard/onboard.html|<button class=\"tb close\" title=\"關閉\">",
+   "key": "title|ui/pages/onboard/onboard.html|<button class=\"tb close\" title=\"t('common.close')\">",
    "kind": "title",
    "file": "ui/pages/onboard/onboard.html",
-   "anchor": "<button class=\"tb close\" title=\"關閉\">",
+   "anchor": "<button class=\"tb close\" title=\"t('common.close')\">",
    "status": "例外",
    "note": "title「關閉」重複按鈕名稱，aria-label 更完整",
    "test": "test/ui/touch-inventory-3184.test.mjs"
@@ -1595,28 +1595,19 @@
    "test": "test/ui/dialog-shell.test.mjs"
   },
   {
-   "key": "title|ui/parts/term-dialogs.mjs|<asn-dialog class=\"term-list-dlg\" title=\"接手既有視窗\">",
+   "key": "title|ui/parts/term-dialogs.mjs|<asn-dialog class=\"term-list-dlg\" title=\"t('open_wait.term')\">",
    "kind": "title",
    "file": "ui/parts/term-dialogs.mjs",
-   "anchor": "<asn-dialog class=\"term-list-dlg\" title=\"接手既有視窗\">",
+   "anchor": "<asn-dialog class=\"term-list-dlg\" title=\"t('open_wait.term')\">",
    "status": "例外",
    "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
    "test": "test/ui/dialog-shell.test.mjs"
   },
   {
-   "key": "title|ui/parts/term-dialogs.mjs|<asn-dialog class=\"term-list-dlg\" title=\"終端\">",
+   "key": "title|ui/parts/term-dialogs.mjs|<asn-dialog class=\"term-list-dlg\" title=\"t('term_dialog.adopt_title')\">",
    "kind": "title",
    "file": "ui/parts/term-dialogs.mjs",
-   "anchor": "<asn-dialog class=\"term-list-dlg\" title=\"終端\">",
-   "status": "例外",
-   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
-   "test": "test/ui/dialog-shell.test.mjs"
-  },
-  {
-   "key": "title|ui/parts/term-dialogs.mjs|<asn-dialog class=\"term-prompt\" title=\"UNLOCK_TEXT[ask.kind].label + '？'\">",
-   "kind": "title",
-   "file": "ui/parts/term-dialogs.mjs",
-   "anchor": "<asn-dialog class=\"term-prompt\" title=\"UNLOCK_TEXT[ask.kind].label + '？'\">",
+   "anchor": "<asn-dialog class=\"term-list-dlg\" title=\"t('term_dialog.adopt_title')\">",
    "status": "例外",
    "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
    "test": "test/ui/dialog-shell.test.mjs"
@@ -1626,6 +1617,15 @@
    "kind": "title",
    "file": "ui/parts/term-dialogs.mjs",
    "anchor": "<asn-dialog class=\"term-prompt\" title=\"prompt.pv.title\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/dialog-shell.test.mjs"
+  },
+  {
+   "key": "title|ui/parts/term-dialogs.mjs|<asn-dialog class=\"term-prompt\" title=\"t('term_dialog.unlock_title', { action: UNLOCK_TEXT",
+   "kind": "title",
+   "file": "ui/parts/term-dialogs.mjs",
+   "anchor": "<asn-dialog class=\"term-prompt\" title=\"t('term_dialog.unlock_title', { action: UNLOCK_TEXT",
    "status": "例外",
    "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
    "test": "test/ui/dialog-shell.test.mjs"

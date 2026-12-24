@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { ELEVATED_BADGE, ELEVATED_TIP, elevatedBadge } from '../../ui/lib/partner/elevated.mjs'
+import { elevatedBadgeText, elevatedTipText, elevatedBadge } from '../../ui/lib/partner/elevated.mjs'
 import { overlayLocal } from '../../ui/lib/partner/local-status.mjs'
 import { buildFriends } from '../../ui/lib/roster/roster.mjs'
 import { withCodes } from '../fake-relay.mjs'
@@ -10,14 +10,14 @@ import { withCodes } from '../fake-relay.mjs'
 const fr = (id, node, status, extra = {}) => [id, { id, node, agent: id.split('/')[1], nick: id.split('/')[1], status, psm: 'asn', contextPct: null, ...extra }]
 
 test('elevatedBadge：只有帶 elevated 的在線視窗才有標記，文字白話', () => {
-  assert.deepEqual(elevatedBadge({ elevated: true, status: 'online' }), { text: ELEVATED_BADGE, tip: ELEVATED_TIP })
+  assert.deepEqual(elevatedBadge({ elevated: true, status: 'online' }), { text: elevatedBadgeText(), tip: elevatedTipText() })
   assert.equal(elevatedBadge({ status: 'online' }), null, '沒有欄位不顯示')
   assert.equal(elevatedBadge({ elevated: false, status: 'online' }), null)
   assert.equal(elevatedBadge({ elevated: true, status: 'offline' }), null, '離線不顯示')
   assert.equal(elevatedBadge(null), null)
-  assert.equal(ELEVATED_BADGE, '收不到信')
-  assert.match(ELEVATED_TIP, /系統管理員身分開的/)
-  assert.match(ELEVATED_TIP, /重開/)
+  assert.equal(elevatedBadgeText(), '收不到信')
+  assert.match(elevatedTipText(), /系統管理員身分開的/)
+  assert.match(elevatedTipText(), /重開/)
 })
 
 test('overlayLocal：本機讀到 elevated 就標上，沒帶就不標；標記有變就回新的 Map', () => {

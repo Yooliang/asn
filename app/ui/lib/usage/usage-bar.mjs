@@ -1,3 +1,4 @@
+import { t } from '../i18n/t.mjs'
 import { USAGE_TEXT } from './usage-model.mjs'
 import { AsnHoverTip, AsnHelp } from '../core/ui-kit.mjs'
 import { usePaneTell } from '../chat/chatpane/pane-bar.mjs'
@@ -42,9 +43,9 @@ export const UsageBar = {
     function onEsc(ev) { const root = ev.currentTarget; root.querySelector(':focus')?.blur?.(); root.blur?.(); dismissed.value = true }
     const onTap = () => { if (props.phone) emit('open') }
     const uid = `hover-tip-${++tipSeq}`
-    return { onSince, onRecalc, onEsc, dismissed, onTap, vendorIcon, USAGE_TEXT, uid }
+    return { t, onSince, onRecalc, onEsc, dismissed, onTap, vendorIcon, USAGE_TEXT, uid }
   },
-  template: `<div class="usage-bar" :class="[phone ? 'is-phone' : 'is-desk', view.mode === 'none' ? 'is-none' : '']" :role="phone ? 'button' : 'group'" :tabindex="phone ? 0 : null" :aria-label="phone ? USAGE_TEXT.sheetTitle + '，按一下看明細' : USAGE_TEXT.sheetTitle" @click="onTap" @keydown.enter.self.prevent="onTap" @keydown.space.self.prevent="onTap">
+  template: `<div class="usage-bar" :class="[phone ? 'is-phone' : 'is-desk', view.mode === 'none' ? 'is-none' : '']" :role="phone ? 'button' : 'group'" :tabindex="phone ? 0 : null" :aria-label="phone ? t('usage.tap_for_details', { title: USAGE_TEXT.sheetTitle }) : USAGE_TEXT.sheetTitle" @click="onTap" @keydown.enter.self.prevent="onTap" @keydown.space.self.prevent="onTap">
     <span class="usage-acct" v-if="!phone && view.account" :title="view.account.email"><usage-icon :name="vendorIcon(view.account)"></usage-icon><span class="usage-mail">{{ view.account.email }}</span></span>
     <span class="usage-none" v-if="view.mode === 'none'"><usage-icon name="info"></usage-icon>{{ view.none }}</span>
     <template v-else>
@@ -84,7 +85,7 @@ export const UsageSheet = {
   emits: ['since'],
   setup(props, { emit }) {
     const onSince = () => { const b = props.view.since?.btn; if (b && !b.disabled) emit('since') }
-    return { onSince, vendorIcon, USAGE_TEXT }
+    return { t, onSince, vendorIcon, USAGE_TEXT }
   },
   template: `<div class="usage-sheet">
     <div class="usage-sheet-top">
@@ -94,16 +95,16 @@ export const UsageSheet = {
       <p class="usage-sheet-none" v-if="view.mode === 'none'"><usage-icon name="info"></usage-icon>{{ view.none }}</p>
       <template v-else>
         <section class="usage-sec" v-if="view.ctxDetail">
-          <h2 class="usage-sheet-h"><usage-icon name="gauge"></usage-icon>{{ USAGE_TEXT.ctxTitle }}<asn-help :label="'說明：' + USAGE_TEXT.ctxTitle" :text="view.ctxDetail.tip.join(' ')"></asn-help></h2>
+          <h2 class="usage-sheet-h"><usage-icon name="gauge"></usage-icon>{{ USAGE_TEXT.ctxTitle }}<asn-help :label="t('common.help_about', { topic: USAGE_TEXT.ctxTitle })" :text="view.ctxDetail.tip.join(' ')"></asn-help></h2>
           <div class="usage-gaugerow"><div class="usage-gauge" :class="view.ctxDetail.pct === null ? 'is-pending' : 'tone-' + view.ctxDetail.tone" role="meter" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="view.ctxDetail.pct" :aria-label="USAGE_TEXT.ctxTitle"><i v-if="view.ctxDetail.pct !== null" :style="{ width: view.ctxDetail.pct + '%' }"></i></div><b class="usage-gauge-pct" :class="view.ctxDetail.tone ? 'tone-' + view.ctxDetail.tone : ''">{{ view.ctxDetail.pct === null ? '—' : view.ctxDetail.pct + '%' }}</b></div>
           <p class="usage-sheet-line">{{ view.ctxDetail.line }}</p>
         </section>
         <section class="usage-sec" v-if="view.compactDetail">
-          <h2 class="usage-sheet-h"><usage-icon name="compress"></usage-icon>{{ USAGE_TEXT.compactTitle }}<asn-help :label="'說明：' + USAGE_TEXT.compactTitle" :text="view.compactDetail.tip.join(' ')"></asn-help><span class="usage-sheet-hv">{{ view.compactDetail.n === null ? '—' : view.compactDetail.n + ' 次' }}</span></h2>
+          <h2 class="usage-sheet-h"><usage-icon name="compress"></usage-icon>{{ USAGE_TEXT.compactTitle }}<asn-help :label="t('common.help_about', { topic: USAGE_TEXT.compactTitle })" :text="view.compactDetail.tip.join(' ')"></asn-help><span class="usage-sheet-hv">{{ view.compactDetail.n === null ? '—' : t('task_manager.times', { n: view.compactDetail.n }) }}</span></h2>
           <p class="usage-sheet-line"><span v-if="view.compactDetail.hot" class="usage-sheet-hot">{{ view.compactDetail.line }}</span><template v-else>{{ view.compactDetail.line }}</template></p>
         </section>
         <section class="usage-sec" v-if="view.tokens || view.calc !== 'idle'">
-          <h2 class="usage-sheet-h"><usage-icon name="coin"></usage-icon>{{ USAGE_TEXT.tokenTitle }}<asn-help v-if="view.tokens" :label="'說明：' + USAGE_TEXT.tokenTitle" :text="view.tokens.tipLines.join(' ')"></asn-help></h2>
+          <h2 class="usage-sheet-h"><usage-icon name="coin"></usage-icon>{{ USAGE_TEXT.tokenTitle }}<asn-help v-if="view.tokens" :label="t('common.help_about', { topic: USAGE_TEXT.tokenTitle })" :text="view.tokens.tipLines.join(' ')"></asn-help></h2>
           <p class="usage-sheet-small" v-if="view.calc === 'running'">{{ USAGE_TEXT.recalcBusy }}</p>
           <template v-if="view.tokens">
             <div class="usage-row" v-for="r in view.tokens.rows" :key="r.key" :class="{ 'is-sub': r.sub, 'is-total': r.main }"><span class="usage-row-lab"><usage-icon v-if="r.flag" name="flag"></usage-icon>{{ r.label }}</span><b>{{ r.value }}</b></div>

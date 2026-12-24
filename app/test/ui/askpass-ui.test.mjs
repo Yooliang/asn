@@ -77,7 +77,7 @@ test('守門：確認窗頁面的畫面文字是純中文（沒有英文單字�
   const html = read('../../ui/pages/askpass/askpass.html')
   const visible = html.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<[^>]+>/g, ' ').replace(/\{\{[^}]*\}\}/g, ' ').replace(/ASN|AI/g, " ")
   assert.ok(!/[A-Za-z]{2,}/.test(visible), `畫面文字含英文：${visible.match(/[A-Za-z]{2,}/)}`)
-  const strings = Object.entries(CATALOG).filter(([key]) => key.startsWith('askpass.')).map(([, v]) => v['zh-Hant'].replace(/\{\w+\}/g, ''))
+  const strings = Object.entries(CATALOG).filter(([key]) => key.startsWith('askpass.')).map(([, v]) => v['zh-Hant'].replace(/\{\w+\}|ASN|AI/g, ''))
   assert.ok(strings.length >= 8)
   for (const s of strings) assert.ok(!/[A-Za-z]{2,}/.test(s), s)
 })

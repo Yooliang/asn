@@ -77,7 +77,7 @@ test('純邏輯：捲動補償與觸發條件', () => {
   assert.equal(wantsOlder({ ...ok, visible: false }), false, '隱藏的分頁不載入')
   assert.equal(wantsOlder({ ...ok, hasLog: false }), false)
   assert.equal(rearmed(240), false); assert.equal(rearmed(241), true)
-  assert.equal(olderNote('loading'), '載入更早的訊息…')
+  assert.equal(olderNote('loading'), '正在讀取更早的訊息…')
   assert.equal(olderNote('done'), '沒有更早的訊息了（訊息保存 90 天）')
   assert.equal(olderNote('done', false), '')
   assert.equal(olderNote(undefined), '')

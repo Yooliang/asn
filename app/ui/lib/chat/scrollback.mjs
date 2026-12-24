@@ -1,3 +1,4 @@
+import { t } from '../i18n/t.mjs'
 // 對話往上捲載入更舊的信：畫面端的純邏輯（不碰 DOM，方便測試）。chatpane.mjs 負責接線。
 export const TOP_THRESHOLD = 120   // 捲到距頂端這麼近（像素）就自動載入
 export const REARM_DISTANCE = 240  // 載入失敗後，要先離開頂端這麼遠，才會再試（免得停在頂端一直重試）
@@ -16,7 +17,7 @@ export const keepScroll = (prevTop, prevHeight, newHeight) => Math.max(0, prevTo
 
 // 頂端的小字：載入中／已到盡頭；其餘不顯示。沒有任何信時不顯示「沒有更早」
 export function olderNote(state, hasLog = true) {
-  if (state === 'loading') return '載入更早的訊息…'
-  if (state === 'done' && hasLog) return '沒有更早的訊息了（訊息保存 90 天）'
+  if (state === 'loading') return t('older_messages.loading')
+  if (state === 'done' && hasLog) return t('older_messages.none')
   return ''
 }

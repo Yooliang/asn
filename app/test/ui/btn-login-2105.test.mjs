@@ -11,7 +11,7 @@ test('#2105 登入頁改用共用按鈕，舊 class 歸零', () => {
   const html = read('pages/login/login.html')
   assert.ok(!/\b(aero-btn|m-btn|gs-btn)\b/.test(html), 'login.html 還有舊按鈕 class')
   assert.match(html, /<asn-button v-for="p in PROVIDERS" :key="p\.key" class="login-btn" level="primary" :disabled="!canStart\(phase\)" @click="start\(p\.key\)">/)
-  assert.match(html, /<asn-button class="login-cancel" level="secondary" v-if="phase === 'waiting'" @click="cancel">取消<\/asn-button>/)
+  assert.match(html, /<asn-button class="login-cancel" level="secondary" v-if="phase === 'waiting'" @click="cancel">\{\{ t\('common\.cancel'\) \}\}<\/asn-button>/)
   assert.match(html, /themes\/base\/kit\.css/)
   const js = read('pages/login/login.js')
   assert.match(js, /import \{ AsnButton[^}]*\} from '\.\.\/\.\.\/lib\/core\/ui-kit\.mjs'/)

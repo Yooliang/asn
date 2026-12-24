@@ -1,3 +1,4 @@
+import { t } from '../i18n/t.mjs'
 // 開新夥伴「經 pi」（#351）：廠牌 → pi 提供者、這家能不能經 pi、有哪些模型、開 pi 時帶什麼參數。純邏輯，node 與瀏覽器都能跑。
 // 資料來源是後端 pi_models（pi --list-models 解析）與 pi_providers（pi auth check --json，不帶 --credentials）；清單依這台設定的憑證而變，打開對話框時才查，不寫死。
 // pi 1.4.0 沒有 Qwen；Gemini 的訂閱登入已被拿掉，所以不建議經 pi（#748）。
@@ -27,12 +28,12 @@ export function cleanPiModels(list) {
  */
 export function piChoiceFor(vendorId, models, providers = {}) {
   const provider = VENDOR_PI_PROVIDER[vendorId] ?? ''
-  if (!provider) return { provider: '', ok: false, why: vendorId === 'gemini' ? 'pi 已拿掉 Gemini 訂閱登入，不建議經 pi' : '這一家不能經 pi', models: [], defaultModel: '' }
+  if (!provider) return { provider: '', ok: false, why: vendorId === 'gemini' ? t('pi_choice.gemini') : t('pi_choice.not_supported'), models: [], defaultModel: '' }
   const status = providers?.[provider]
-  if (status === 'provider_not_found') return { provider, ok: false, why: `這版 pi 沒有 ${provider}`, models: [], defaultModel: '' }
+  if (status === 'provider_not_found') return { provider, ok: false, why: t('pi_choice.missing', { provider }), models: [], defaultModel: '' }
   const mine = cleanPiModels(models).filter(m => m.provider === provider)
-  if (status === 'not_ready' || (!mine.length && status !== 'ready')) return { provider, ok: false, why: `pi 還沒登入 ${provider}：先在終端開 pi 打 /login`, models: [], defaultModel: '' }
-  if (!mine.length) return { provider, ok: false, why: `pi 沒有列出 ${provider} 的模型`, models: [], defaultModel: '' }
+  if (status === 'not_ready' || (!mine.length && status !== 'ready')) return { provider, ok: false, why: t('pi_choice.signed_out', { provider }), models: [], defaultModel: '' }
+  if (!mine.length) return { provider, ok: false, why: t('pi_choice.no_models', { provider }), models: [], defaultModel: '' }
   return { provider, ok: true, why: '', models: mine, defaultModel: mine[0].model }
 }
 

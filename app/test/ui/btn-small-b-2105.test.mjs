@@ -24,7 +24,7 @@ test('#2105 電腦小檔 B：標註的取消在左、傳送在右（主要級）
   const send = a.indexOf('level="primary"')
   assert.ok(cancel > 0 && send > cancel, '取消要排在傳送左邊')
   assert.match(a, /<asn-actions>/)
-  assert.match(read('lib/call/call-view.mjs'), /<asn-button state="danger" @click="\$emit\('hangup'\)">掛斷/)
+  assert.match(read('lib/call/call-view.mjs'), /<asn-button state="danger" @click="\$emit\('hangup'\)">\{\{ t\('call_view\.hang_up'\) \}\}/)
 })
 
 test('#2105 電腦小檔 B：看大圖的文字鈕改共用按鈕；對話送出鈕與兩顆圖示鈕也改共用按鈕、template 不再有舊 class', () => {

@@ -18,7 +18,6 @@
     ],
     "工作資料夾": [
       "lib/partner/partner-ops.mjs",
-      "pages/askpass/askpass.html",
       "pages/list/list.html"
     ],
     "已是最新版": [
@@ -114,10 +113,6 @@
       "lib/partner/partner-ops-ui.mjs",
       "lib/partner/partner-ops.mjs"
     ],
-    "這個廠牌現在不能開": [
-      "lib/launch/auto-run.mjs",
-      "pages/list/ads-terms.mjs"
-    ],
     "這個檔案是空的。": [
       "lib/photo/doc-preview.mjs",
       "lib/photo/photo-canvas.mjs"
@@ -132,7 +127,6 @@
     ],
     "關閉並結束": [
       "pages/list/list.html",
-      "pages/login/login.html",
       "pages/onboard/onboard.html"
     ]
   },

@@ -1,9 +1,15 @@
 // 開新夥伴「每個廠牌自動用最好的開法」（#2354）：使用者只選廠牌，開法由這裡決定；手機（m.js）與電腦版（list.js）共用這一份。
 // 純邏輯，node 與瀏覽器都能跑；不碰 DOM、不碰 Tauri。
+import { t } from '../i18n/t.mjs'
 import { customRunOptions, runOptions } from './model-catalog.mjs'
 import { STATE } from '../device/device-state.mjs'
 
-export const BADGE_TEXT = Object.freeze({ missing: '尚未安裝', loggedOut: '尚未登入', noTerm: '無終端畫面', term: '終端畫面' })
+export const BADGE_TEXT = Object.freeze({
+  get missing() { return t('launch_way.missing') },
+  get loggedOut() { return t('launch_way.signed_out') },
+  get noTerm() { return t('launch_way.no_terminal') },
+  get term() { return t('launch_way.terminal') },
+})
 
 export const AUTO_RUN = Object.freeze({ claude: 'term', codex: 'term', gemini: 'acp', grok: 'acp' })
 
@@ -18,12 +24,12 @@ export function autoRunFor(row, { local = false, piInstalled = false, piReady = 
   if (!run) {   // 目錄裡沒有對照的新廠牌：沿用既有的優先序預設，但收不到信的終端不當預設
     const r = runOptions(row, { local, piInstalled, piReady })
     const sel = r.selected && !(r.selected === 'term' && row.channels?.term?.status === 'noinbox') ? r.selected : null
-    return { run: sel, profile: sel === 'pi' ? 'pi' : (row.profileId ?? row.id), ok: Boolean(sel), why: sel ? '' : '這個廠牌現在沒有能用的開法' }
+    return { run: sel, profile: sel === 'pi' ? 'pi' : (row.profileId ?? row.id), ok: Boolean(sel), why: sel ? '' : t('launch_way.none') }
   }
   const r = runOptions(row, { local, piInstalled, piReady })
   const opt = r.options.find(o => o.key === run)
   const ok = Boolean(opt?.ok)
-  const why = ok ? '' : (run === 'pi' && piWhy) || opt?.why || '這個廠牌現在不能開'
+  const why = ok ? '' : (run === 'pi' && piWhy) || opt?.why || t('launch_way.unavailable')
   return { run, profile: run === 'pi' ? 'pi' : (row.profileId ?? row.id), ok, why }
 }
 

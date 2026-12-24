@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { PREVIEW_FAIL_TEXT, PREVIEW_TEXT, createPhoneVoice } from '../../ui/pages/list/phone-voice.mjs'
+import { previewFailText, PREVIEW_TEXT, createPhoneVoice } from '../../ui/pages/list/phone-voice.mjs'
 import { voiceItems } from '../../ui/parts/voice-panel.mjs'
 import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 
@@ -69,11 +69,11 @@ test('#2304 清單頁手機語音：試聽用選好的聲音念一句，再按�
   assert.equal(voice.preview(), true)
   handler({ t: 'read-error', id: spoken[1][0], message: '引擎壞了' })
   assert.equal(voice.view().preview, false)
-  assert.equal(voice.view().note, PREVIEW_FAIL_TEXT)
+  assert.equal(voice.view().note, previewFailText())
   const none = rig({}, undefined)
   assert.equal(none.voice.view().previewOff, true)
   assert.equal(none.voice.preview(), false)
-  assert.equal(none.voice.view().note, PREVIEW_FAIL_TEXT)
+  assert.equal(none.voice.view().note, previewFailText())
 })
 
 test('#2304 清單頁手機語音：麥克風權限狀態進 view，到系統設定開啟失敗要講白話', async () => {
