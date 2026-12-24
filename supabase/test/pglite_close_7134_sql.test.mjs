@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import { closeAtEnd, fastPGlite, track, useThenClose } from './_pglite_close.mjs'
 
 closeAtEnd()
@@ -47,4 +48,12 @@ test('#7134 一項測試同時開著的資料庫有上限：逐個關的開幾�
   const open = []
   assert.throws(() => { for (let i = 0; i < 30; i++) open.push(track(new FakeDb())) }, /同時開著 \d+ 個資料庫.*useThenClose/)
   assert.ok(open.length >= 2 && open.length <= 10, `放行 ${open.length} 個`)
+})
+
+test('#7134 改用 useThenClose 的測試檔，沒有哪個情境又寫回「開了留到整項測試結束」', () => {
+  const dir = new URL('.', import.meta.url)
+  const users = fs.readdirSync(dir).filter(f => f.endsWith('_sql.test.mjs'))
+    .map(f => [f, fs.readFileSync(new URL(f, dir), 'utf8')]).filter(([, s]) => /\buseThenClose\b/.test(s))
+  assert.ok(users.length >= 25, `只有 ${users.length} 個檔`)
+  assert.deepEqual(users.filter(([, s]) => /\b(?:fn|scenario\w+)\(await world\(/.test(s)).map(([f]) => f), [])
 })
