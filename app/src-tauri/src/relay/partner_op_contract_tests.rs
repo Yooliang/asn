@@ -74,13 +74,13 @@ fn 夥伴操作_代號格式不對_回白話錯誤_不丟掉也不退回用名�
     let bad_text = ["p_xyz", "P_2e72c0eb51db5e04bc3e", "p_2E72C0EB51DB5E04BC3E", "p_2e72c0eb51db5e04bc3", "p_2e72c0eb51db5e04bc3ea", " p_2e72c0eb51db5e04bc3e", "2e72c0eb51db5e04bc3e"];
     for bad in bad_text {
         let e = build_partner_op_body(&json!({ "node": "H", "partner_id": bad, "name": "小文", "op": "close" })).unwrap_err();
-        assert_eq!(e, crate::bridge::partner_ops::NO_PARTNER_ID, "{bad}");
+        assert_eq!(e, "夥伴代號格式不對", "{bad}");
         let e = build_partner_op_body(&json!({ "node": "H", "partner_id": bad, "op": "close" })).unwrap_err();
-        assert_eq!(e, crate::bridge::partner_ops::NO_PARTNER_ID, "{bad}");
+        assert_eq!(e, "夥伴代號格式不對", "{bad}");
     }
     for bad in [json!(5), json!(true), json!([PID]), json!({ "id": PID })] {
         let e = build_partner_op_body(&json!({ "node": "H", "partner_id": bad, "name": "小文", "op": "close" })).unwrap_err();
-        assert_eq!(e, crate::bridge::partner_ops::NO_PARTNER_ID, "{bad}");
+        assert_eq!(e, "夥伴代號格式不對", "{bad}");
     }
 }
 
