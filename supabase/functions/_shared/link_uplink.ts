@@ -137,7 +137,7 @@ export async function serveRelay(
   }
   const inner = httpsRequestOf(call, me === null);
   if (!inner) return json(400, { error: "bad_request" });
-  if (!canResend(call.a, call.b)) {
+  if (!canResend(call.a, call.b ?? call.q)) {
     const { data, error } = await deps.rpc("asn_relay_link_uplink_once", { p_jti: claims.jti, p_exp: claims.exp });
     if (error || typeof data !== "boolean") {
       console.error("link_uplink once_failed");
