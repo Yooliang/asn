@@ -751,10 +751,18 @@ mod tests {
     }
 
     #[test]
-    fn 名單來源只有_codex_帶_4488() {
-        assert_eq!(super::super::state_source_of(ENGINE_ID), Some("codex-app-server"));
-        for other in ["claude", "acp", "pi", "agy", "asn", ""] {
-            assert_eq!(super::super::state_source_of(other), None, "{other}");
+    fn 名單來源_codex_帶_codex_app_server_claude_以外的其他引擎不帶_4488() {
+        let of = |engine: &str, mod_loaded: bool| {
+            let mut w = crate::bridge::roster::Window::claude("x", None, "", 0, 0, None);
+            w.engine = engine.into();
+            w.mod_loaded = mod_loaded;
+            super::super::state_source_of(&w)
+        };
+        assert_eq!(of(ENGINE_ID, false), Some("codex-app-server"));
+        assert_eq!(of(ENGINE_ID, true), Some("codex-app-server"));
+        for other in ["acp", "pi", "agy", "asn", ""] {
+            assert_eq!(of(other, false), None, "{other}");
+            assert_eq!(of(other, true), None, "{other}");
         }
     }
 
