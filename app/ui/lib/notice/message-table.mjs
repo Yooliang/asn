@@ -9,6 +9,7 @@ import { SAVED_OK_TEXT } from '../photo/photo-inline.mjs'
 import { MEMBER_NOT_FRIEND } from '../rooms/groups.mjs'
 import { REMOTE_MESSAGES } from './message-remote.mjs'
 import { COPIED_TEXT, COPY_FAILED_TEXT } from '../chat/copy-actions.mjs'
+import { SETTINGS_UNREAD_TEXT } from '../settings/settings-load.mjs'
 
 const P = Object.freeze({ ...BAR_PRIORITY, rosterFail: 60, askPending: 80, relogin: 75, notSaved: 65, partnerDirectory: 59, sysAlert: 58, partnerSync: 57, updateFailed: 55, updating: 41, updateAvailable: 40 })
 
@@ -261,6 +262,13 @@ export const MESSAGES = Object.freeze([
     level: 'warn', priority: P.relogin, seconds: 0,
     text: '{text}', slots: { text: '白話' }, action: RELOGIN_BAR_ACTION,
     when: '這台已有節點金鑰、收發信照常，但登入掉了（或選了暫時不登入）；按 × 就先不再提，登入之後又掉才會再出現；電腦與手機各自給「這台電腦」或「這支手機」的那一句',
+  }),
+  Object.freeze({
+    key: 'settings_unread',
+    adjustable: false, place: ['A'], also: [], entry: '', background: '', backend: '',
+    level: 'warn', priority: P.notSaved, seconds: 0,
+    text: SETTINGS_UNREAD_TEXT, slots: {}, action: ACK_ACTION,
+    when: '開啟 ASN 時，個人設定被別的程式占住，等 5 秒還是讀不到；這次用預設值，改了也不存',
   }),
   Object.freeze({
     key: 'login_not_saved',

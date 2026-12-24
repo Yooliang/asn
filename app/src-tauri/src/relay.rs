@@ -100,6 +100,7 @@ pub struct Relay {
     setup_requested: Mutex<Option<SetupAsk>>,
     caps_sources: Mutex<Vec<(&'static str, CapsSource)>>,
     pub presence_wake: tokio::sync::Notify,
+    pub(crate) link: crate::link_run::Rings,
     foreground_ms: AtomicU64,
     reports_foreground: bool,
     pub now_playing: std::sync::Arc<crate::nowplaying::NowPlaying>,
@@ -148,6 +149,10 @@ mod group_member_remove_4407_tests;
 #[cfg(test)]
 mod group_invite_note_6062_tests;
 #[cfg(test)]
+mod launch_body_6862_tests;
+#[cfg(test)]
+mod group_invite_cards_5901_tests;
+#[cfg(test)]
 mod closed_port_3031_tests;
 #[cfg(test)]
 pub(crate) mod entry_tests;
@@ -169,7 +174,6 @@ mod inbox_calls;
 mod presence_loop;
 #[cfg(desktop)]
 mod presence_state;
-#[cfg(desktop)]
 pub(crate) mod presence_token;
 mod signed_calls;
 #[allow(unused_imports)]

@@ -88,12 +88,12 @@ pub fn build_launchers_body(ids: Option<&[String]>) -> Result<Value, String> {
     match ids {
         None => Ok(json!({})),
         Some(l) if l.len() <= 20 && l.iter().all(|i| is_uuid_str(i)) => Ok(json!({ "ids": l })),
-        Some(_) => Err("查詢的編號格式不對".into()),
+        Some(_) => Err("要查的開窗紀錄格式不對".into()),
     }
 }
 
 pub fn build_launch_cancel_body(id: &str) -> Result<Value, String> {
-    if is_uuid_str(id) { Ok(json!({ "id": id })) } else { Err("這次開窗的編號格式不對".into()) }
+    if is_uuid_str(id) { Ok(json!({ "id": id })) } else { Err("這次開窗的紀錄格式不對".into()) }
 }
 
 pub const PARTNER_OPS: [&str; 8] = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove"];
@@ -480,10 +480,9 @@ pub(super) fn group_seed(o: &serde_json::Map<String, Value>, b: &mut Value) -> R
 }
 
 fn group_name(v: &Value) -> Option<&str> {
-    v.as_str().map(str::trim).filter(|n| !n.is_empty() && n.chars().count() <= 60 && !n.chars().any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}')))
+    v.as_str().map(str::trim).filter(|n| !n.is_empty() && n.chars().count() <= 60 && crate::one_line::is_one_line(n))
 }
 
-/// 前端交來的群組動作內容 → 送給後台的 body。只放行每個動作需要的欄位，格式先在這裡擋（金鑰與憑證都不在這裡）
 pub fn build_group_body(action: &str, raw: &Value) -> Result<Value, String> {
     if !GROUP_ACTIONS.contains(&action) {
         return Err("不認得的群組動作".into());
@@ -513,6 +512,12 @@ pub fn build_group_body(action: &str, raw: &Value) -> Result<Value, String> {
                 None | Some(Value::Null) => {}
                 Some(Value::String(n)) => b["ai_note"] = json!(n),
                 Some(_) => return Err("身分備註格式不對".into()),
+            }
+            for k in ["ask_cards", "exec_cards"] {
+                match o.get(k) {
+                    None | Some(Value::Null) => {}
+                    Some(v) => b[k] = json!(v.as_u64().filter(|n| *n <= GROUP_CARDS_MAX).ok_or("卡片張數要是 0 以上、不超過卡片上限的整數，請改小一點再送。")?),
+                }
             }
         }
         "group_invite_revoke" => b["id"] = json!(uuid("id")?),
