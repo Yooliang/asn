@@ -20,7 +20,7 @@ test('#7200 剪貼簿同時有文字和圖（試算表複製格子）：貼文�
 
 test('#7200 只有圖，或附的文字只是圖檔名、網址：照舊當成圖', () => {
   const file = png('螢幕截圖 1.png')
-  for (const text of ['', '  \n', '螢幕截圖 1.png', '假日照片.JPG', 'https://example.com/pic?id=3']) assert.equal(pastedImage(clip(file, text)), file, text)
+  for (const text of ['', '  \n', '螢幕截圖 1.png', '假日照片.JPG', 'C:\\照片\\a.png\r\nC:\\照片\\b.png', 'https://example.com/pic?id=3']) assert.equal(pastedImage(clip(file, text)), file, text)
 })
 
 test('#7200 沒有圖、不是圖的檔案、空的剪貼簿都不攔', () => {

@@ -1,7 +1,7 @@
 const IMAGE_NAME = /^[^\n]+\.(?:png|jpe?g|gif|webp|heic|heif|bmp|tiff?|svg|avif)$/i
 const LONE_URL = /^(?:https?|file|data|blob):\S+$/i
 
-const onlyNamesImage = (text, name) => text === name || IMAGE_NAME.test(text) || LONE_URL.test(text)
+const onlyNamesImage = (text, fileName) => LONE_URL.test(text) || text.split(/\r?\n/).every(line => line === fileName || IMAGE_NAME.test(line))
 
 export function pastedImage(data) {
   const item = [...(data?.items ?? [])].find(i => i.kind === 'file' && /^image\//.test(i.type))
