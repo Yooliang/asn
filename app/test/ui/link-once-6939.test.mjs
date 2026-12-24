@@ -212,7 +212,7 @@ test('#6939 沒帶編號、或宣告欄位型別不對的憑證：連線一律�
     assert.deepEqual(server.closes, REFUSED, name)
   }
   assert.equal(seen.size, 1)
-  const { res } = await accept(new AccountLink(fakeState(), {}), inner({ 'x-asn-link-jti': '' }))
+  const { res } = await accept(world().object(), inner({ 'x-asn-link-jti': '' }))
   assert.equal(res.status, 401)
 })
 

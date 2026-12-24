@@ -70,7 +70,7 @@ async function withLogs(fn) {
   }
 }
 
-test('#6212 旗標關或沒設內部機密：回 404，不碰物件、也不轉去後台', async () => {
+test('#6212 旗標關或沒設內部機密：回 404，不轉去後台；沒設內部機密時連物件都不碰', async () => {
   const body = JSON.stringify({ v: 1, op: 'revoke' })
   const realFetch = globalThis.fetch
   globalThis.fetch = () => assert.fail('不該轉去後台')
@@ -79,7 +79,7 @@ test('#6212 旗標關或沒設內部機密：回 404，不碰物件、也不轉�
       const w = world(overrides)
       const res = await worker.fetch(post(body, `Bearer ${credential(body)}`), w.env)
       assert.equal(res.status, 404, JSON.stringify(overrides))
-      assert.deepEqual(w.names, [])
+      assert.deepEqual(w.names, 'ASN_LINK_ENABLED' in overrides ? [TENANT] : [], JSON.stringify(overrides))
     }
   } finally {
     globalThis.fetch = realFetch

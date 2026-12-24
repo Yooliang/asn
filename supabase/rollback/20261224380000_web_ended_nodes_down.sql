@@ -128,5 +128,9 @@ $function$;
 revoke all on function relay.web_end_sessions(uuid, uuid[], text) from public, anon, authenticated;
 
 drop function if exists relay.web_ended(uuid, jsonb);
+drop function if exists relay.web_ends_at(timestamptz);
+drop trigger if exists tenants_link_off on relay.tenants;
+drop function if exists relay.link_off_stamp();
+alter table relay.tenants drop column if exists link_off_at;
 
 commit;
