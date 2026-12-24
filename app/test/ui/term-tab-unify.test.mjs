@@ -20,7 +20,7 @@ test('終端分頁：自己開的分頁有 term-view，舊輸入框只在接手�
   assert.ok(compose.includes('<asn-term-send-form ') && compose.includes('@phone="termSendPhone"') && compose.includes('adoptUnlockAsk'), '接手窗格的輸入框、手機確認、解鎖都在')
   assert.equal((pane.match(/<asn-term-send-form /g) ?? []).length, 1, '整個分頁只有一個舊輸入框')
   assert.ok(!pane.slice(0, pane.indexOf('<div class="tp-compose"')).includes('<asn-term-send-form '), '輸入框之外沒有第二份')
-  assert.equal((read('ui/parts/term-dialogs.mjs').match(/要送進這個終端的文字/g) ?? []).length, 1, '送字框只有共用元件那一份')
+  assert.equal((read('ui/parts/term-dialogs.mjs').match(/term_dialog\.send_placeholder/g) ?? []).length, 1, '送字框只有共用元件那一份')
 })
 
 test('終端分頁：自己開的分頁讓 term-view 占滿剩餘高度', () => {

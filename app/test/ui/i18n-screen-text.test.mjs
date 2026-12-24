@@ -20,11 +20,15 @@ const MOVED = {
   'lib/launch/pi-setup.mjs': { PI_SETUP_TEXT: [] },
   'lib/launch/stuck-where.mjs': { STUCK_TEXT: [] },
   'lib/mobile/mobile-push.mjs': { PUSH_TEXT: [] },
+  'lib/mobile/mobile-dictation.mjs': { DICT_NOTES: [], DICT_TIP: [] },
   'lib/notice/login-code-ask.mjs': { LOGIN_CODE_TEXT: [] },
   'lib/notice/secret-ask.mjs': { TEXT: [] },
   'lib/onboard/setup-progress.mjs': { PROGRESS_TEXT: [], TITLE: [] },
+  'lib/partner/archive.mjs': { ARCHIVE_LABEL: [] },
   'lib/partner/takeover.mjs': { TAKEOVER_TEXT: [] },
   'lib/term/term-keys.mjs': { KEYS_TEXT: [] },
+  'lib/voice/voice-input.mjs': { VOICE_INPUT_TEXT: [] },
+  'parts/voice-screen.mjs': { VOICE_TEXT: [] },
 }
 const SAMPLES = [['Alpha', 'Beta', 'Gamma'], [1, 1, 1], [3, 2, 1]]
 
@@ -110,4 +114,50 @@ test('開新夥伴的每一步、授權碼與密碼的錯誤、外來訊息、�
   assert.ok(hasCjk(all()))
   setLang('en')
   assert.ok(!hasCjk(all()), all())
+})
+
+test('封存、存檔、離線成員、背景工作：英文模式算出來的字沒有中文', async () => {
+  const { archiveGroupLabel, archiveHeading, archiveMenuItem, archiveNoCodeText, archiveResultText } = await import(UI + 'lib/partner/archive.mjs')
+  const { BRIDGE_FAIL_CODES, exportFailText, openFailText } = await import(UI + 'lib/mobile/mobile-saved.mjs')
+  const { offlineNames, offlineView } = await import(UI + 'lib/rooms/group-offline.mjs')
+  const { taskView } = await import(UI + 'lib/tasks/tasks.mjs')
+  const off = { key: 'a', label: 'Alpha' }, out = { key: 'b', label: 'Beta', reason: 'quota' }
+  const all = () => JSON.stringify([
+    archiveGroupLabel(), archiveHeading(3), archiveNoCodeText('archive'), archiveResultText({ nick: 'Alpha' }, { text: 'x' }),
+    [{ signedIn: false }, { supported: false }, {}].map(ctx => archiveMenuItem({ archived: false }, ctx)), archiveMenuItem({ archived: true }, {}),
+    BRIDGE_FAIL_CODES.map(exportFailText), openFailText(), offlineView([off]), offlineView([out]), offlineView([off, out]), taskView({ items: [{}] }),
+  ])
+  assert.ok(hasCjk(all()))
+  assert.equal(offlineNames('x').length, 0)
+  setLang('en')
+  assert.ok(!hasCjk(all()), all())
+})
+
+test('終端的對話框與關於頁：英文模式畫出來沒有中文', async () => {
+  globalThis.Vue = Vue
+  const T = await import(UI + 'parts/term-dialogs.mjs')
+  const { AsnAboutPanel } = await import(UI + 'parts/about-panel.mjs')
+  const draw = async (view, props) => {
+    const ctx = {}
+    const html = await renderToString(Vue.createSSRApp({ render: () => Vue.h(view, props) }), ctx)
+    return (html + Object.values(ctx.teleports ?? {}).join('')).replace(/<!--.*?-->|aria-label="關閉" title="關閉"/g, '')
+  }
+  const adopt = { busy: '', error: '', note: '', open: false, loading: false, rows: [] }
+  const row = { id: 'r', key: 'r', title: 'Alpha', profile: 'claude', adopted: true, stateLabel: 'ok', tone: 'ok', prompt: { title: 'x', text: 'y', options: [] } }
+  const pages = [
+    [T.AsnTermSendBody, { view: { target: 'Alpha', text: 'x', note: 'n' }, st: { phone: true } }],
+    [T.AsnTermSendForm, { send: { text: 'x', enter: true }, draft: { ok: true } }],
+    [T.AsnTermPaneAsk, { row }], [T.AsnTermPaneAsk, { row: { ...row, adopted: false } }],
+    [T.AsnTermPrompt, { prompt: { row, pv: { title: 'x', text: 'y', options: [] } }, st: { busy: true } }],
+    [T.AsnTermAdopt, { adopt }], [T.AsnTermAdopt, { adopt: { ...adopt, loading: true } }], [T.AsnTermAdopt, { adopt: { ...adopt, rows: [row, { ...row, key: 's', authorized: true, adopted: false }] } }],
+    [T.AsnTermList, { terms: { rows: [] }, send: {}, draft: {}, adopt }],
+    [AsnAboutPanel, { about: { intro: 'x', items: [], maker: 'm', art: 'a' }, version: '1.2', showLogViewer: true }],
+    [AsnAboutPanel, { about: { intro: 'x', items: [], maker: 'm', art: 'a' }, version: '1.2', layout: 'stack' }],
+  ]
+  for (const [view, props] of pages) assert.ok(hasCjk(await draw(view, props)), view.name)
+  setLang('en')
+  for (const [view, props] of pages) {
+    const html = await draw(view, props)
+    assert.ok(!hasCjk(html), `${view.name}：${html.match(/[^<>"]*[\u4e00-\u9fff][^<>"]*/)?.[0]}`)
+  }
 })

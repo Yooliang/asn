@@ -20,7 +20,7 @@ const pointers = () => fs.readdirSync(UI, { recursive: true })
 test('#4568 提示裡寫的「設定 → 分類」，分類名要真的在設定分類清單裡', () => {
   const found = pointers()
   assert.ok(found.some(p => p.file === 'lib/mobile/mobile-call.mjs'), '掃不到通話的提示，比對寫法失效了')
-  assert.ok(found.some(p => p.file === 'lib/mobile/mobile-dictation.mjs'), '掃不到語音輸入的提示，比對寫法失效了')
+  assert.ok(found.some(p => p.file === 'lib/i18n/catalog.mjs' && p.rest.startsWith('提醒與聲音')), '掃不到語音輸入的提示，比對寫法失效了')
   const unknown = found.filter(p => ![...TITLES, ...SYSTEM_SETTINGS].some(title => p.rest.startsWith(title)))
   assert.deepEqual(unknown.map(p => `${p.file}: ${p.rest.slice(0, 16)}`), [])
 })

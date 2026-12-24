@@ -8,7 +8,7 @@ import { DEFAULT_SKIN, normalizeSkin } from '../settings/skin.mjs'
 import { EMPTY_PINS, normalizePins } from '../chat/chat-pins.mjs'
 import { PHONE_STT_LANGS, normalizeCfg } from '../voice/voice-prefs.mjs'
 import { SWIPE_BLOCK_BASE } from '../core/swipe-pager.mjs'
-import { OPEN_FAIL_TEXT, exportFailText } from './mobile-saved.mjs'
+import { exportFailText, openFailText } from './mobile-saved.mjs'
 import { DEFAULT_VIBRATE_PREFS } from '../notice/notify-plan.mjs'
 
 export const TABS = ['list', 'chats', 'me', 'notice']
@@ -98,7 +98,7 @@ export async function savePhotoOnPhone(path, bridge) {
 // 由對話區原本的失敗出口（底部那一條）顯示；原文已由 androidBridge 寫進記錄（#2751）
 export function openDownloadsOnPhone(bridge) {
   const out = bridge ? bridge.openDownloads() : null
-  if (!out || out.error) throw new Error(OPEN_FAIL_TEXT)
+  if (!out || out.error) throw new Error(openFailText())
 }
 
 // 第一次登入替這支手機建好節點後：要重新啟動才會用新身分。有外殼就請它重開；沒有就請使用者自己重開。

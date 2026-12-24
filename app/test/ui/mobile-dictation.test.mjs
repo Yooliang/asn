@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createMobileDictation, canDictate, appendDictation, DICT_NOTES, DICT_DENIED, DICT_STALL_MS, DICT_LEVELS, DICT_BUSY_TRIES } from '../../ui/lib/mobile/mobile-dictation.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { createMobileDictation, canDictate, appendDictation, DICT_NOTES, DICT_STALL_MS, DICT_LEVELS, DICT_BUSY_TRIES } from '../../ui/lib/mobile/mobile-dictation.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 import { ENGLISH_BIAS_WORDS } from '../../ui/lib/voice/stt-text.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -125,7 +125,7 @@ test('權限：沒有就先問，允許後開始聽；拒絕顯示怎麼開；�
   const no = make({ mic: 'ask', grant: false })
   assert.equal(await no.d.start(), false)
   assert.equal(no.d.state.phase, 'idle')
-  assert.equal(no.d.state.note, DICT_DENIED)
+  assert.equal(no.d.state.note, DICT_NOTES.denied)
   assert.ok(!no.native.calls.includes('listen'))
   const has = make({ mic: 'granted' }); await has.d.start()
   assert.ok(!has.native.calls.includes('requestMic'))

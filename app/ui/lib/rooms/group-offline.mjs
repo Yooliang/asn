@@ -1,5 +1,6 @@
 // 群組對話頂端的「N 人離線」（#1460）：電腦頂部與手機名牌頭共用這一份。純函式，node 與瀏覽器都能跑。
 // 資料來源是群組既有的成員清單（後台成員清單多帶的 online 欄位，與 speakerStates 同一來源），不另外查任何東西。
+import { t } from '../i18n/t.mjs'
 import { isAiMember, safeLabel, speakerLabels } from './groups.mjs'
 
 /**
@@ -15,7 +16,7 @@ export function offlineNames(members) {
   const out = []
   for (const m of list) {
     if (!isAiMember(m) || m.online !== false) continue
-    out.push({ key: m.key, label: safeLabel(labels.get(m.key)) || '未知的成員' })
+    out.push({ key: m.key, label: safeLabel(labels.get(m.key)) || t('group_head.unknown') })
   }
   return out
 }
@@ -26,7 +27,7 @@ export function quotaOutNames(members) {
   const out = []
   for (const m of list) {
     if (!isAiMember(m) || m.quota_out !== true || m.online === false) continue
-    out.push({ key: m.key, label: safeLabel(labels.get(m.key)) || '未知的成員', reason: 'quota' })
+    out.push({ key: m.key, label: safeLabel(labels.get(m.key)) || t('group_head.unknown'), reason: 'quota' })
   }
   return out
 }
@@ -37,9 +38,9 @@ export const roomHeadList = friend => [
 ]
 
 const HEAD_TEXT = Object.freeze({
-  offline: { count: n => `${n} 人離線`, title: '目前沒有連線的成員', menu: '離線的成員' },
-  quota: { count: n => `${n} 人額度用完`, title: '額度用完、暫時不會回應的成員', menu: '額度用完的成員' },
-  both: { title: '沒有連線或額度用完的成員', menu: '離線或額度用完的成員', offlineTag: '離線', quotaTag: '額度用完' },
+  offline: { count: n => t('group_head.offline_count', { count: n }), get title() { return t('group_head.offline_title') }, get menu() { return t('group_head.offline_menu') } },
+  quota: { count: n => t('group_head.quota_count', { count: n }), get title() { return t('group_head.quota_title') }, get menu() { return t('group_head.quota_menu') } },
+  both: { get title() { return t('group_head.both_title') }, get menu() { return t('group_head.both_menu') }, get offlineTag() { return t('group_head.offline_tag') }, get quotaTag() { return t('group_head.quota_tag') } },
 })
 
 export function offlineView(list0) {
@@ -50,9 +51,9 @@ export function offlineView(list0) {
   const out = items.filter(n => !n.quota), quota = items.filter(n => n.quota)
   const both = out.length > 0 && quota.length > 0
   const kind = both ? 'both' : quota.length ? 'quota' : 'offline'
-  const rows = [...out, ...quota].map(n => (both ? { key: n.key, label: `${n.label}（${n.quota ? HEAD_TEXT.both.quotaTag : HEAD_TEXT.both.offlineTag}）` } : { key: n.key, label: n.label }))
-  const lines = both ? [`${HEAD_TEXT.offline.count(out.length)}、`, HEAD_TEXT.quota.count(quota.length)] : [HEAD_TEXT[kind].count(items.length)]
+  const rows = [...out, ...quota].map(n => (both ? { key: n.key, label: t('group_head.tagged', { name: n.label, tag: n.quota ? HEAD_TEXT.both.quotaTag : HEAD_TEXT.both.offlineTag }) } : { key: n.key, label: n.label }))
+  const lines = both ? [t('group_head.first_of_two', { first: HEAD_TEXT.offline.count(out.length) }), HEAD_TEXT.quota.count(quota.length)] : [HEAD_TEXT[kind].count(items.length)]
   const label = lines.join('')
   const text = HEAD_TEXT[kind]
-  return { count: items.length, names: rows.map(n => n.label), items: rows, label, lines, aria: `${label}，查看是哪幾位`, title: text.title, menu: text.menu }
+  return { count: items.length, names: rows.map(n => n.label), items: rows, label, lines, aria: t('group_head.aria', { label }), title: text.title, menu: text.menu }
 }

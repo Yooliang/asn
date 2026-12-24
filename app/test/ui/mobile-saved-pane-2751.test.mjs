@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { FILE_A, act, acts, clickCard, mountPane, settle } from '../helpers/saved-loc-pane.mjs'
 import { phoneStack } from '../helpers/phone-shell.mjs'
-import { OPEN_FAIL_TEXT, exportFailText } from '../../ui/lib/mobile/mobile-saved.mjs'
+import { exportFailText, openFailText } from '../../ui/lib/mobile/mobile-saved.mjs'
 
 const open = (s, photos) => mountPane(s, photos, { phone: true })
 const barOf = m => m.find('.typing')?.textContent ?? ''   // 對話區底部那一條
@@ -71,7 +71,7 @@ test('#2751 手機「開啟資料夾」打不開：底部那一條出現白話�
     await m.trigger(act(m, FILE_A, 'reveal'), 'click'); await settle(m)
     const bar = barOf(m)
     assert.equal(s.calls.open, 1, '真的叫了外殼一次')
-    assert.ok(bar.includes(OPEN_FAIL_TEXT), `底部那一條是白話句，實際是「${bar}」`)
+    assert.ok(bar.includes(openFailText()), `底部那一條是白話句，實際是「${bar}」`)
     assert.ok(bar.includes('下載/ASN'), '條上給使用者能做的事：到「檔案」裡找「下載/ASN」')
     assert.ok(!bar.includes('no_app') && !bar.includes('ActivityNotFoundException'), '畫面上不放代碼與外殼原文')
     assert.ok(s.logs.some(l => l === '外殼打開系統「下載」清單失敗：no_app（ActivityNotFoundException）'), `ui.log 那條路有代碼與原文，實際的記錄是 ${JSON.stringify(s.logs)}`)
@@ -93,7 +93,7 @@ test('#2751 手機「開啟資料夾」外殼沒回應或回報看不懂：一�
       s.logs.length = 0
       if (fn) s.asnAndroid.openDownloads = fn; else delete s.asnAndroid.openDownloads
       await m.trigger(act(m, FILE_A, 'reveal'), 'click'); await settle(m)
-      assert.ok(barOf(m).includes(OPEN_FAIL_TEXT), `${name}：底部那一條是白話句`)
+      assert.ok(barOf(m).includes(openFailText()), `${name}：底部那一條是白話句`)
       assert.ok(s.logs.some(l => l.startsWith(logStart)), `${name}：要有記錄，實際是 ${JSON.stringify(s.logs)}`)
     } finally { m.unmount() }
   }
@@ -107,7 +107,7 @@ test('#2751 手機「開啟資料夾」成功：外殼回 {"ok":true} 不是失�
     s.logs.length = 0
     await m.trigger(act(m, FILE_A, 'reveal'), 'click'); await settle(m)
     assert.equal(s.calls.open, 1)
-    assert.ok(!barOf(m).includes(OPEN_FAIL_TEXT), '成功不能顯示失敗句')
+    assert.ok(!barOf(m).includes(openFailText()), '成功不能顯示失敗句')
     assert.deepEqual(s.logs, [], '成功不多寫記錄')
     assert.deepEqual(acts(m, FILE_A), ['reveal'], '動作列不變')
   } finally { m.unmount() }

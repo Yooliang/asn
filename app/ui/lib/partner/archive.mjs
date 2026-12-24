@@ -3,14 +3,18 @@
 // 這裡決定怎麼顯示：名單裡不顯示已封存的；最底下一個預設收合的「已封存（N）」群組，展開後可「取消封存」。
 // 往來記錄、未讀、通知都不動；封存的夥伴再寄信來，或封存時離線、之後重新上線，後台會自動解除。
 // node 與瀏覽器都能跑，不碰 DOM、不碰 Tauri。給人看的文字純繁體中文，不顯示節點代號與夥伴 ID。
+import { t } from '../i18n/t.mjs'
 import { withoutAsn } from '../roster/roster.mjs'
 import { isAiPartner, isProcessEntry, loginBlock, menuItems, opErrorText } from './partner-ops.mjs'
 
 export const ARCHIVE_GROUP_KEY = '__archived'
-export const ARCHIVE_GROUP_LABEL = '已封存'
+export const archiveGroupLabel = () => t('archive.group')
 export const isArchived = f => f?.archived === true
-export const archiveHeading = n => `已封存（${Number.isInteger(n) && n > 0 ? n : 0}）`
-export const ARCHIVE_LABEL = { archive: '封存', unarchive: '取消封存' }
+export const archiveHeading = n => t('archive.heading', { n: Number.isInteger(n) && n > 0 ? n : 0 })
+export const ARCHIVE_LABEL = {
+  get archive() { return t('archive.archive') },
+  get unarchive() { return t('archive.unarchive') },
+}
 
 // 名單上要顯示的 / 已封存的（保持原順序）
 export const activeFriends = friends => withoutAsn(friends).filter(f => !isArchived(f))   // ASN 視窗一律不列
@@ -24,7 +28,7 @@ export function archivedGroup(items) {
   if (!list.length) return null
   const rank = s => (s === 'offline' ? 1 : 0)
   list.sort((a, b) => rank(a.status) - rank(b.status) || String(a.nick).localeCompare(String(b.nick), 'zh-Hant'))
-  return { key: ARCHIVE_GROUP_KEY, kind: 'archived', label: ARCHIVE_GROUP_LABEL, node: '', items: list }
+  return { key: ARCHIVE_GROUP_KEY, kind: 'archived', label: archiveGroupLabel(), node: '', items: list }
 }
 export const withArchivedGroup = (groups, items) => {
   const g = archivedGroup(items)
@@ -37,13 +41,13 @@ export const isGroupCollapsed = (collapsed, key) => (key in (collapsed ?? {}) ? 
 // 不需要那台電腦在線，也不需要開放遠端管理；只要登入（要本人簽章）與後台支援。ctx：{ signedIn, supported }
 // 沒有夥伴代號（#2742：剛開不久、電腦還沒和後台對上號）：封存記在帳號層、認人只認代號，不能拿名字去猜，所以現在封存不了。
 // 說了發生什麼、能做什麼（等它準備好）；20 字內，名單右鍵、「管理」、「更多」不會被縮短，手機是同一句。選單反灰與執行端的防線共用這一句
-export const archiveNoCodeText = key => `這個視窗剛開不久，等它準備好才能${ARCHIVE_LABEL[key] ?? ARCHIVE_LABEL.archive}`
+export const archiveNoCodeText = key => t('archive.not_ready', { action: ARCHIVE_LABEL[key] ?? ARCHIVE_LABEL.archive })
 export function archiveMenuItem(friend, ctx = {}) {
   const key = isArchived(friend) ? 'unarchive' : 'archive'
   let reason = ''
-  if (ctx.signedIn === false) reason = '要先登入，才能封存夥伴'
+  if (ctx.signedIn === false) reason = t('archive.sign_in')
   else if (loginBlock(ctx)) reason = loginBlock(ctx)
-  else if (ctx.supported === false) reason = '電腦端或 ASN 服務還不支援，請先更新'
+  else if (ctx.supported === false) reason = t('archive.old')
   else if (!friend?.partnerId) reason = archiveNoCodeText(key)   // 排在登入、後台支援之後：那些條件擋住時先講那些
   return { key, label: ARCHIVE_LABEL[key], ok: !reason, reason }
 }
@@ -61,30 +65,28 @@ export function buildArchiveRequest(friend, archived) {
   return { node: friend.node, partner_id: friend.partnerId, archived: archived === true }
 }
 
-const DONE_TEXT = { true: '已封存，這位夥伴不會再出現在名單上；它再寄信來或重新上線就會自動回來。', false: '已取消封存。' }
 // 後台查不到這位時把它從本機名單拿掉（AsnCore.forgetFriend）：各頁面建好 core 後交進來；獨立對話視窗沒有 core，交的是「請名單視窗做」
 let forgetter = null
 export const setForgetter = fn => { forgetter = typeof fn === 'function' ? fn : null }
 const NOT_FOUND = /HTTP 404 ?not_found/
-const GONE_TEXT = '已從名單移除，往來記錄保留。'
 /** 封存失敗給人看的那一句：電腦與手機同一種，「夥伴名：原因」，不接「再按一次」。成功的句子不加名字 */
 export const archiveResultText = (friend, r) => {
   if (r?.ok) return r.text
   const name = String(friend?.nick || friend?.agent || '').trim()
-  return name ? `${name}：${r?.text ?? ''}` : String(r?.text ?? '')
+  return name ? t('archive.failed_for', { name, reason: r?.text ?? '' }) : String(r?.text ?? '')
 }
 // 送出一次封存／取消封存。回 { ok, text }；api 要有 partnerArchive（lib/core/tauri.mjs 的 transport）。後台舊版（404）會說要先更新
 // 後台說沒有這位（not_found）：直接從本機名單拿掉、往來記錄不刪，不當失敗講。不在本機另外記「已封存」（#2852：那樣各台各記各的）
 export async function runArchive(api, friend, archived, forget = forgetter) {
-  if (typeof api?.partnerArchive !== 'function') return { ok: false, text: '這個版本還不能封存，請先更新' }
+  if (typeof api?.partnerArchive !== 'function') return { ok: false, text: t('archive.old_app') }
   if (!friend?.partnerId) return { ok: false, text: archiveNoCodeText(archived === true ? 'archive' : 'unarchive') }   // 防線：選單已反灰，擋不住時（舊畫面、直接呼叫）回同一句，死路句不接「再按一次」
   try {
     const r = await api.partnerArchive(buildArchiveRequest(friend, archived))
-    if (r && r.ok === false) { console.warn('[ASN]', `封存${archived === true ? '' : '（取消）'}失敗：${friend?.agent ?? ''}`, JSON.stringify(r)); return { ok: false, text: '封存失敗，請稍後再試' } }
-    return { ok: true, text: DONE_TEXT[archived === true] }
+    if (r && r.ok === false) { console.warn('[ASN]', `封存${archived === true ? '' : '（取消）'}失敗：${friend?.agent ?? ''}`, JSON.stringify(r)); return { ok: false, text: t('archive.failed') } }
+    return { ok: true, text: archived === true ? t('archive.done') : t('archive.undone') }
   } catch (e) {
     // 後台沒有這位（程序關掉、夥伴被移除、只剩本機存檔的舊好友）
-    if (NOT_FOUND.test(String(e?.message ?? '')) && forget && forget(friend)) return { ok: true, text: GONE_TEXT }
+    if (NOT_FOUND.test(String(e?.message ?? '')) && forget && forget(friend)) return { ok: true, text: t('archive.gone') }
     // 畫面講白話，原文寫進 log（不准靜默失敗）
     console.warn('[ASN]', `封存${archived === true ? '' : '（取消）'}失敗：${friend?.agent ?? ''}`, String(e?.message ?? e ?? ''))
     return { ok: false, text: opErrorText(e) }

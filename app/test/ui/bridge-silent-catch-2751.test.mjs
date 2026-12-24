@@ -10,7 +10,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { openDownloadsOnPhone, savePhotoOnPhone } from '../../ui/lib/mobile/mobile.mjs'
 import { androidBridge } from '../../ui/shells/android-bridge.mjs'
-import { BRIDGE_FAIL_CODES, EXPORT_FAIL_DEFAULT, OPEN_FAIL_TEXT, exportFailText, parseExportResult, parseOpenResult } from '../../ui/lib/mobile/mobile-saved.mjs'
+import { BRIDGE_FAIL_CODES, exportFailText, openFailText, parseExportResult, parseOpenResult } from '../../ui/lib/mobile/mobile-saved.mjs'
 import { installUiLog } from '../../ui/lib/core/ui-log.mjs'
 import { plainMessage } from '../../ui/lib/notice/plain-errors.mjs'
 import { phoneStack } from '../helpers/phone-shell.mjs'
@@ -123,14 +123,14 @@ test('#2751 匯出失敗：每一種原因代碼都出白話句（不出現代�
     assert.ok(!logs[0].includes(PRIVATE_PATH) && !logs[0].includes(FILE_NAME), `${code}：記錄沒有路徑與檔名`)
     texts.add(err.message)
   }
-  assert.ok(texts.has(EXPORT_FAIL_DEFAULT) && texts.size === 4, '沒特別寫的原因共用原本那一句；另有安卓版本太舊、找不到檔案、空間不夠三句')
+  assert.ok(texts.has(exportFailText('failed')) && texts.size === 4, '沒特別寫的原因共用原本那一句；另有安卓版本太舊、找不到檔案、空間不夠三句')
 })
 
 test('#2751 匯出失敗的白話：系統版本太舊講得出版本、空間不夠講怎麼辦、找不到檔案講再下載', () => {
   assert.match(exportFailText('old_android'), /安卓.*10/)
   assert.match(exportFailText('no_space'), /空間/)
   assert.match(exportFailText('source_missing'), /再下載/)
-  for (const c of ['denied', 'source_changed', 'not_created', 'no_output', 'not_published', 'failed', 'nonsense', undefined]) assert.equal(exportFailText(c), EXPORT_FAIL_DEFAULT, String(c))
+  for (const c of ['denied', 'source_changed', 'not_created', 'no_output', 'not_published', 'failed', 'nonsense', undefined]) assert.equal(exportFailText(c), exportFailText('failed'), String(c))
 })
 
 test('#2751 外殼回報看不懂或沒回應：也是失敗並留記錄（不再靜默）；表外的代碼當 failed、記錄寫外殼原話', async () => {
@@ -140,8 +140,8 @@ test('#2751 外殼回報看不懂或沒回應：也是失敗並留記錄（不�
   assert.deepEqual(parseExportResult(failJson('weird_code', 'x'), m => logs.push(m)), { error: 'failed' })
   assert.ok(logs.at(-1).includes('weird_code'), '記錄寫的是外殼原本給的代碼')
   const none = androidBridge(shellWith({}), { log: () => {} })
-  await assert.rejects(() => savePhotoOnPhone(PRIVATE_PATH, none), e => e.message === EXPORT_FAIL_DEFAULT, '外殼沒有這個方法')
-  await assert.rejects(() => savePhotoOnPhone(PRIVATE_PATH, null), e => e.message === EXPORT_FAIL_DEFAULT, '沒有外殼')
+  await assert.rejects(() => savePhotoOnPhone(PRIVATE_PATH, none), e => e.message === exportFailText('failed'), '外殼沒有這個方法')
+  await assert.rejects(() => savePhotoOnPhone(PRIVATE_PATH, null), e => e.message === exportFailText('failed'), '沒有外殼')
   assert.equal(await savePhotoOnPhone('', none), null, '沒有檔案＝使用者取消，不是失敗')
 })
 
@@ -160,20 +160,20 @@ test('#2751 打不開「下載」清單：外殼說失敗、沒有回應、看�
   assert.deepEqual(logs, [], '成功不留失敗記錄')
   for (const [name, fn] of [['外殼說失敗', () => failJson('no_app', 'ActivityNotFoundException')], ['沒有回應', () => undefined], ['空字串', () => ''], ['看不懂', () => '開了']]) {
     logs.length = 0
-    assert.throws(() => openDownloadsOnPhone(mk({ openDownloads: fn })), e => e.message === OPEN_FAIL_TEXT, name)
+    assert.throws(() => openDownloadsOnPhone(mk({ openDownloads: fn })), e => e.message === openFailText(), name)
     assert.equal(logs.length, 1, `${name}：留一行記錄`)
   }
-  assert.throws(() => openDownloadsOnPhone(mk({})), e => e.message === OPEN_FAIL_TEXT, '外殼沒有這個方法')
-  assert.throws(() => openDownloadsOnPhone(null), e => e.message === OPEN_FAIL_TEXT, '沒有外殼')
-  assert.throws(() => openDownloadsOnPhone(mk({ openDownloads: () => { throw new Error('boom') } })), e => e.message === OPEN_FAIL_TEXT, '呼叫丟例外')
+  assert.throws(() => openDownloadsOnPhone(mk({})), e => e.message === openFailText(), '外殼沒有這個方法')
+  assert.throws(() => openDownloadsOnPhone(null), e => e.message === openFailText(), '沒有外殼')
+  assert.throws(() => openDownloadsOnPhone(mk({ openDownloads: () => { throw new Error('boom') } })), e => e.message === openFailText(), '呼叫丟例外')
   assert.deepEqual(parseOpenResult('{"ok":true}'), { ok: true })
   assert.deepEqual(parseOpenResult('{"ok":true,"error":"x"}', () => {}), { error: 'failed' }, '又說成功又說失敗：看成失敗')
-  assert.match(OPEN_FAIL_TEXT, /「檔案」.*「下載\/ASN」/, '要給使用者能做的事：到哪裡找')
-  assert.equal(plainMessage(new Error(OPEN_FAIL_TEXT)), OPEN_FAIL_TEXT, '底部那一條顯示的就是這句')
+  assert.match(openFailText(), /「檔案」.*「下載\/ASN」/, '要給使用者能做的事：到哪裡找')
+  assert.equal(plainMessage(new Error(openFailText())), openFailText(), '底部那一條顯示的就是這句')
 })
 
 test('#2751 畫面上的白話句沒有代碼、例外名稱、路徑、位址', () => {
-  const all = [EXPORT_FAIL_DEFAULT, OPEN_FAIL_TEXT, ...BRIDGE_FAIL_CODES.map(exportFailText)]
+  const all = [exportFailText('failed'), openFailText(), ...BRIDGE_FAIL_CODES.map(exportFailText)]
   for (const t of all) assert.doesNotMatch(t, /[a-z]+_[a-z]+|ENOSPC|EACCES|Exception|content:|\/data\/|\.pdf|IS_PENDING|MediaStore/, t)
 })
 
@@ -185,7 +185,7 @@ test('#2751 整條路：外殼說失敗 → 前端記錄 → ui_log 指令收到
   try {
     const bridge = androidBridge(shellWith({ exportFile: () => failJson('no_space', ENOSPC), openDownloads: () => failJson('no_app', 'ActivityNotFoundException') }))   // 用預設的記錄出口：console.info('[ASN]', …)，和手機頁（pages/m/boot.mjs）一樣
     await assert.rejects(() => savePhotoOnPhone(PRIVATE_PATH, bridge), e => e.message === exportFailText('no_space'))
-    assert.throws(() => openDownloadsOnPhone(bridge), e => e.message === OPEN_FAIL_TEXT)
+    assert.throws(() => openDownloadsOnPhone(bridge), e => e.message === openFailText())
     await ul.flush()
   } finally { Object.assign(console, real) }
   assert.equal(sent.length, 1)
@@ -209,14 +209,14 @@ test('#2751 整條手機路線（真的 androidBridge＋createPhoneSaved，假�
 
   s.logs.length = 0
   s.mode.openFail = 'no_app'
-  await assert.rejects(() => s.api.reveal(A), e => e.message === OPEN_FAIL_TEXT)
+  await assert.rejects(() => s.api.reveal(A), e => e.message === openFailText())
   assert.equal(s.calls.open, 1)
   assert.match(s.logs[0], /no_app/)
   s.mode.openFail = false
   await s.api.reveal(A)
   assert.equal(s.calls.open, 2)
   assert.equal(s.logs.length, 1, '成功不再多記一行')
-  await assert.rejects(() => phoneStack({ shell: false }).api.reveal(A), e => e.message === OPEN_FAIL_TEXT, '沒有外殼：不再靜靜什麼都沒發生')
+  await assert.rejects(() => phoneStack({ shell: false }).api.reveal(A), e => e.message === openFailText(), '沒有外殼：不再靜靜什麼都沒發生')
 })
 
 

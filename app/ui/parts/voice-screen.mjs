@@ -1,19 +1,20 @@
+import { t } from '../lib/i18n/t.mjs'
 import { AsnButton, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { DICT_LEVELS } from '../lib/mobile/mobile-dictation.mjs'
 
 export const VOICE_QUIET_LEVEL = 0.25
 export const VOICE_QUIET_SAMPLES = 17
 export const VOICE_TEXT = Object.freeze({
-  title: '語音輸入',
-  starting: '準備中…',
-  live: '聆聽中',
-  reconnect: '重新接上中…',
-  quiet: '還在聽，想好再說',
-  stopped: '已停止',
-  blank: '請說…',
-  edit: '編輯',
-  send: '送出',
-  retry: '再講一次',
+  get title() { return t('voice_screen.title') },
+  get starting() { return t('voice_screen.starting') },
+  get live() { return t('voice_screen.live') },
+  get reconnect() { return t('voice_screen.reconnect') },
+  get quiet() { return t('voice_screen.quiet') },
+  get stopped() { return t('voice_screen.stopped') },
+  get blank() { return t('voice_screen.blank') },
+  get edit() { return t('voice_screen.edit') },
+  get send() { return t('common.send') },
+  get retry() { return t('voice_screen.retry') },
 })
 
 export function voiceStatus({ phase, levels, reconnecting }) {

@@ -1,3 +1,4 @@
+import { t } from '../i18n/t.mjs'
 import { namesJsonOf, normalize } from '../voice/stt-text.mjs'
 import { phoneSttLangTag } from '../voice/voice-prefs.mjs'
 import { createMicPermission } from '../voice/mic-permission.mjs'
@@ -6,16 +7,18 @@ import { BUSY_RELISTEN_MS, RELISTEN_MS } from './mobile-call.mjs'
 
 export const DICT_BUSY_TRIES = 5
 
-export const DICT_TIP = { idle: '語音輸入：用說的打字，講完再選送出或編輯', starting: '準備中…按一下取消', listening: '聆聽中…按一下結束' }
-export const DICT_DENIED = '沒有麥克風權限，不能語音輸入。請到手機的「設定」→「應用程式」→「ASN」→「權限」，允許使用麥克風。'
-export const DICT_NOTES = {
-  busy:'語音辨識服務忙碌中，請稍後再試。',
-  denied: DICT_DENIED,
-  network: '語音辨識連不上網路，請稍後再試。',
-  language: '這支手機的語音辨識不支援所選的語言，請在設定 → 提醒與聲音換一個語言。',
-  other: '語音辨識出了問題，請再試一次。',
+export const DICT_TIP = {
+  get idle() { return t('dictation.tip_idle') },
+  get starting() { return t('dictation.tip_starting') },
+  get listening() { return t('dictation.tip_listening') },
 }
-export const DICT_BACKGROUND = '語音輸入已停止（螢幕關閉或切到其他程式）。'
+export const DICT_NOTES = {
+  get busy() { return t('dictation.busy') },
+  get denied() { return t('dictation.denied') },
+  get network() { return t('dictation.network') },
+  get language() { return t('dictation.language') },
+  get other() { return t('dictation.other') },
+}
 export const DICT_PERM_TIMEOUT_MS = 120_000
 export const DICT_STALL_MS = 60_000
 export const DICT_LEVELS = 31
@@ -205,7 +208,7 @@ export function createMobileDictation({
       case 'segment': if (listening) onSegment(e.text); return
       case 'session-end': if (listening) onSessionEnd(); return
       case 'error': if (listening) onError(e.kind); return
-      case 'background': if (state.phase !== 'idle') { wrapUp(); state.interrupted = true; end(DICT_BACKGROUND) } return
+      case 'background': if (state.phase !== 'idle') { wrapUp(); state.interrupted = true; end(t('dictation.background')) } return
       default:
     }
   }
@@ -213,14 +216,14 @@ export function createMobileDictation({
   async function start() {
     if (state.phase !== 'idle') return false
     setNote(state, ''); state.heard = ''; state.interrupted = false
-    if (!canDictate(native)) { setNote(state, '這支手機沒有內建的語音辨識服務，不能語音輸入。', true); return false }
+    if (!canDictate(native)) { setNote(state, t('dictation.unsupported'), true); return false }
     const my = ++gen
     state.phase = 'starting'
     unsub = native.onEvent(onEvent)
     if (native.micState() !== 'granted') {
       const ok = await perm.wait()
       if (my !== gen) return false
-      if (!ok) { finish(); setNote(state, DICT_DENIED, true); return false }
+      if (!ok) { finish(); setNote(state, DICT_NOTES.denied, true); return false }
     }
     if (my !== gen) return false
     state.phase = 'listening'

@@ -43,8 +43,8 @@ export default {
     { op: 'match', pat: /api\.openUiLog\(\)/, why: '路徑由後端決定：前端不帶參數；Rust 指令沒有路徑參數、只開機器資料夾的 ui.log', from: 'view-log.test.mjs:81', lf: true },
   ],
   'app/ui/lib/voice/voice-input.mjs': [
-    { op: 'match', pat: /聆聽中/, why: '介面：麥克風按鈕任何時候都不 disabled、Esc 可取消、有狀態文字', from: 'voice-stop.test.mjs:223' },
-    { op: 'match', pat: /辨識中…按一下取消/, why: '介面：麥克風按鈕任何時候都不 disabled、Esc 可取消、有狀態文字', from: 'voice-stop.test.mjs:224' },
+    { op: 'match', pat: /t\('voice_input\.listening'\)/, why: '介面：麥克風按鈕任何時候都不 disabled、Esc 可取消、有狀態文字', from: 'voice-stop.test.mjs:223' },
+    { op: 'match', pat: /onNote\(t\('voice_input\.recognizing'\)\)/, why: '介面：麥克風按鈕任何時候都不 disabled、Esc 可取消、有狀態文字', from: 'voice-stop.test.mjs:224' },
     { op: 'notMatch', pat: /setTimer\s*=\s*setTimeout\b/, why: '計時器預設值不能直接放 setTimeout／clearTimeout（WebView2 當成 this.setTimer() 呼叫會丟 Illegal invocation）', from: 'voice-stop.test.mjs:229' },
     { op: 'notMatch', pat: /clearTimer\s*=\s*clearTimeout\b/, why: '計時器預設值不能直接放 setTimeout／clearTimeout（WebView2 當成 this.setTimer() 呼叫會丟 Illegal invocation）', from: 'voice-stop.test.mjs:230' },
   ],

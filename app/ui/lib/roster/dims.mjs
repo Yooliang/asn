@@ -4,7 +4,7 @@ import { uniqueStrings } from '../core/value.mjs'
 import { applyDeviceOrder } from '../device/device-order.mjs'
 import { deviceNameOf, unnamedLabelOf } from '../device/device-known.mjs'
 import { ACTIVITY_LEVELS, PENDING_GROUP_KEYS, STATUS_GROUP_LEVELS, activityRank, levelOf, needsYouFirst } from './activity.mjs'
-import { ARCHIVE_GROUP_KEY, ARCHIVE_GROUP_LABEL, isArchived } from '../partner/archive.mjs'
+import { ARCHIVE_GROUP_KEY, archiveGroupLabel, isArchived } from '../partner/archive.mjs'
 import { UNREAD_GROUP_KEY, UNREAD_GROUP_LABEL } from './recent.mjs'
 import { ROOM_GROUP_KEY, ROOM_GROUP_LABEL } from '../mobile/mobile-rooms.mjs'
 import { DEVICE_TAB_MAX, ENGINE_GROUP_KEYS, deviceTabs, displayVendorKey, engineKey, engineLabel, engineRank, groupInDevice, shortOf } from './tabs.mjs'
@@ -93,7 +93,7 @@ export const groupOrderRows = (groupDim, groupOrder, { rooms = false } = {}) => 
   ...(groupDim === 'status' ? [{ key: UNREAD_GROUP_KEY, label: UNREAD_GROUP_LABEL }] : []),
   ...(rooms ? [{ key: ROOM_GROUP_KEY, label: ROOM_GROUP_LABEL }] : []),
   ...applyGroupOrder(dimOrderRows(groupDim), groupOrder),
-  { key: ARCHIVE_GROUP_KEY, label: ARCHIVE_GROUP_LABEL },
+  { key: ARCHIVE_GROUP_KEY, get label() { return archiveGroupLabel() } },
 ], groupOrder)
 export const moveGroupOrder = (groupDim, groupOrder, key, dir, opts = {}) => {
   const keys = groupOrderRows(groupDim, groupOrder, opts).map(r => r.key)

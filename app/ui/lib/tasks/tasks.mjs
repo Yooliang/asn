@@ -1,3 +1,4 @@
+import { t } from '../i18n/t.mjs'
 // 對話上方「工作項目」大按鈕（#539 之三）：這個夥伴有幾件背景工作、各自在做什麼。
 // 件數：從個人訊息（psm）裡外掛回報的「背景工作 N 件」讀（名單與本機現讀都經 roster.mjs psmOf 接在資料夾後面），
 //      不用另外問後台，遠端與手機拿到的名單一樣讀得到。
@@ -36,7 +37,7 @@ export function headerPsm(psm) {
 
 const itemOf = (it, i) => ({
   id: typeof it.id === 'string' && it.id ? it.id : `t${i}`,
-  text: (typeof it.description === 'string' ? it.description.trim() : '') || '（沒有描述）',
+  text: (typeof it.description === 'string' ? it.description.trim() : '') || t('tasks.no_text'),
   kind: typeof it.kind === 'string' ? it.kind.trim() : '',
 })
 
@@ -53,6 +54,6 @@ export function taskView(q, count = 0, idleCount = 0) {
   return {
     count: total, items, more: Math.max(0, total - items.length),
     idleCount: idleTotal, idle, idleMore: Math.max(0, idleTotal - idle.length),
-    empty: '目前沒有背景工作', idleTitle: '閒置中，可以收掉', idleTag: '閒置',
+    empty: t('tasks.empty'), idleTitle: t('tasks.idle_title'), idleTag: t('tasks.idle'),
   }
 }

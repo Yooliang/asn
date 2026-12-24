@@ -9,6 +9,7 @@
 //    gone → 'moved'（畫面回到「點一下下載並另存」）、here → 'here'、unknown 或整個呼叫失敗（外殼不存在、例外、回應壞掉）→ 'unknown'（畫面維持上一次的樣子，絕不當成 moved）；
 //    沒有位址的舊記錄維持 Rust 回的 here（不要一升級就全部變可下載）。搬到別的資料夾，項目仍在，仍是 here（不追蹤位置）。
 // 純邏輯：不碰 Tauri、不碰 window；Rust 指令與外殼都由外面傳進來。
+import { t } from '../i18n/t.mjs'
 import { uniqueStrings } from '../core/value.mjs'
 import { SAVED_BATCH_MAX } from '../photo/saved-state.mjs'
 
@@ -22,16 +23,15 @@ const chunks = (list, n) => Array.from({ length: Math.ceil(list.length / n) }, (
 export const BRIDGE_FAIL_CODES = Object.freeze(['old_android', 'source_missing', 'source_changed', 'not_created', 'no_output', 'not_published', 'no_space', 'denied', 'no_app', 'bad_input', 'failed'])
 
 /** 匯出到「下載」失敗的白話：沒有特別寫的原因（拒絕、系統不肯建立項目、來源檔被換掉…）一律這一句 */
-export const EXPORT_FAIL_DEFAULT = '檔案已下載，但沒辦法放進「下載」資料夾'
 const EXPORT_FAIL_TEXT = Object.freeze({
-  old_android: '檔案已下載，但這支手機的安卓版本太舊（要 10 以上），沒辦法放進「下載」資料夾',
-  source_missing: '找不到剛下載的檔案，請再下載一次',
-  no_space: '手機的儲存空間不夠，清出一些空間後再存一次',
+  get old_android() { return t('saved.old_android') },
+  get source_missing() { return t('saved.source_missing') },
+  get no_space() { return t('saved.no_space') },
 })
-export const exportFailText = code => EXPORT_FAIL_TEXT[code] ?? EXPORT_FAIL_DEFAULT
+export const exportFailText = code => EXPORT_FAIL_TEXT[code] ?? t('saved.export_failed')
 
 /** 打開系統「下載」清單失敗的白話（原因不分：都是請使用者自己去找）。條上要給使用者能做的事：到哪裡找檔案 */
-export const OPEN_FAIL_TEXT = '沒辦法打開「下載」資料夾，請到手機的「檔案」裡找「下載/ASN」'
+export const openFailText = () => t('saved.open_failed')
 
 // 原因代碼只收上面那張表裡的；表外的（外殼比前端新、或寫壞了）一律當 failed 分流，記錄裡仍寫外殼原本給的代碼
 const failCode = raw => (BRIDGE_FAIL_CODES.includes(raw) ? raw : 'failed')

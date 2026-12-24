@@ -5,6 +5,7 @@
 //   mic：{ start({ onChunk }) → Promise<void>, stop() → Promise<{samples, rate}> }（失敗丟 Error，訊息是給人看的；stop 也要能中斷還在等的 start）
 //   transcribe(wavBase64) → Promise<string>
 //   onNote(提示字, 算不算失敗)
+import { t } from '../i18n/t.mjs'
 import { TIMED_OUT, plainMessage } from '../notice/plain-errors.mjs'
 import { SILENCE_PEAK, analyze, peakOf, secondsOf, trim } from './voice-activity.mjs'
 import { normalize, isHallucination } from './stt-text.mjs'
@@ -19,9 +20,11 @@ export const STOP_TIMEOUT_MS = 5_000         // 停麥克風最久等多久
 export const RECOGNIZE_TIMEOUT_MS = 75_000   // 辨識最久等多久（Rust 端 60 秒就會自己結束）
 
 const CANCELLED = Symbol('cancelled')
-const LISTENING_NOTE = '聆聽中…停頓一下就出字，按一下麥克風結束（Esc 取消）'
-export const MISSED_NOTE = '剛才那一句沒辨識出來，可以再說一次。'
-export const GAP_NOTE = '有一句沒辨識出來，可以再說一次。'
+export const VOICE_INPUT_TEXT = Object.freeze({
+  get listening() { return t('voice_input.listening') },
+  get missed() { return t('voice_input.missed') },
+  get gap() { return t('voice_input.gap') },
+})
 
 const joinSamples = parts => {
   const out = new Float32Array(parts.reduce((n, p) => n + p.length, 0))
@@ -47,7 +50,7 @@ export class VoiceInput {
   #race(p, ms, msg) {
     let t, abort
     const stop = new Promise((_, rej) => {
-      t = this.setTimer(() => rej(new Error(msg)), ms)
+      t = this.setTimer(() => rej(Object.assign(new Error(msg), { waitedOut: true })), ms)
       abort = () => rej(CANCELLED)
       this.aborters.add(abort)
     })
@@ -72,18 +75,18 @@ export class VoiceInput {
     this.split = false
     this.warned = false
     this.#set('starting')
-    this.onNote('準備麥克風…再按一下取消')
-    try { await this.#race(this.mic.start({ onChunk: c => this.#chunk(c, gen) }), this.startTimeoutMs, '麥克風沒有回應，請再試一次。') }
+    this.onNote(t('voice_input.preparing'))
+    try { await this.#race(this.mic.start({ onChunk: c => this.#chunk(c, gen) }), this.startTimeoutMs, t('voice_input.mic_silent')) }
     catch (e) {
       if (gen !== this.gen) return false   // 已被取消（取消時已放掉麥克風）
       Promise.resolve().then(() => this.mic.stop()).catch(() => {})   // 逾時或失敗：放掉可能晚到的麥克風
       this.#set('idle')
-      this.onNote(e?.message || '無法使用麥克風', true)
+      this.onNote(e?.message || t('voice_input.no_mic'), true)
       return false
     }
     if (gen !== this.gen) return false
     this.#set('recording')
-    this.onNote(LISTENING_NOTE)
+    this.onNote(VOICE_INPUT_TEXT.listening)
     this.limitTimer = this.setTimer(() => { void this.finish() }, MAX_SECONDS * 1000)
     return true
   }
@@ -99,7 +102,7 @@ export class VoiceInput {
     if (was === 'starting' || was === 'recording') { try { stopping = this.mic.stop() } catch { /* 忽略 */ } }
     if (was === 'recognizing' || this.pending > 0) { try { this.onCancelRecognize() } catch { /* 忽略 */ } }
     if (was !== 'idle') this.#set('idle')
-    this.onNote(was === 'recognizing' ? '已取消辨識。' : '')
+    this.onNote(was === 'recognizing' ? t('voice_input.cancelled') : '')
     if (stopping) { try { await this.#race(Promise.resolve(stopping), this.stopTimeoutMs, '') } catch { /* 忽略 */ } }
   }
 
@@ -109,18 +112,18 @@ export class VoiceInput {
     this.finishing = gen
     this.clearTimer(this.limitTimer)
     try { return await this.#finish(gen) }
-    catch (e) { if (e === CANCELLED || gen !== this.gen) return null; return this.#end(plainMessage(e, '辨識失敗'), true) }
+    catch (e) { if (e === CANCELLED || gen !== this.gen) return null; return this.#end(plainMessage(e, t('voice_input.failed')), true) }
     finally { if (this.finishing === gen) this.finishing = 0 }
   }
 
   async #finish(gen) {
-    if (this.tailMs > 0) await this.#race(this.wait(this.tailMs), this.tailMs + this.stopTimeoutMs, '錄音沒有回應，請再試一次。')
+    if (this.tailMs > 0) await this.#race(this.wait(this.tailMs), this.tailMs + this.stopTimeoutMs, t('voice_input.record_silent'))
     if (gen !== this.gen) return null
     this.#set('recognizing')
-    this.onNote('辨識中…按一下取消（Esc 也可以）')
+    this.onNote(t('voice_input.recognizing'))
     let take
-    try { take = await this.#race(this.mic.stop(), this.stopTimeoutMs, '錄音沒有回應，請再試一次。') }
-    catch (e) { if (e === CANCELLED || gen !== this.gen) return null; return this.#end(plainMessage(e, '錄音失敗'), true) }
+    try { take = await this.#race(this.mic.stop(), this.stopTimeoutMs, t('voice_input.record_silent')) }
+    catch (e) { if (e === CANCELLED || gen !== this.gen) return null; return this.#end(plainMessage(e, t('voice_input.record_failed')), true) }
     if (gen !== this.gen) return null
     const rest = this.parts.length ? { samples: joinSamples([...this.parts, take.samples]), rate: take.rate } : take
     this.parts = []
@@ -129,9 +132,9 @@ export class VoiceInput {
     const heard = await this.#hear(rest, gen)
     if (gen !== this.gen) return null
     if (this.failure && (heard === 'failed' || !this.said.length)) return this.#end(this.failure.note, this.failure.fail)
-    if (this.said.length) { this.#end(this.failure ? GAP_NOTE : '', !!this.failure); return this.said.join('') }
-    if (heard === 'short' && !this.split) return this.#end('說話時間太短。', true)
-    return this.#end('沒聽到聲音。')
+    if (this.said.length) { this.#end(this.failure ? VOICE_INPUT_TEXT.gap : '', !!this.failure); return this.said.join('') }
+    if (heard === 'short' && !this.split) return this.#end(t('voice_input.too_short'), true)
+    return this.#end(t('voice_input.quiet'))
   }
 
   #chunk(samples, gen) {
@@ -145,15 +148,15 @@ export class VoiceInput {
     this.pending++
     this.queue = this.queue
       .then(() => this.#hear(take, gen))
-      .catch(e => { this.log(`分句辨識失敗：${e?.message}`); this.failure = { note: plainMessage(e, '辨識失敗'), fail: true }; return 'failed' })
+      .catch(e => { this.log(`分句辨識失敗：${e?.message}`); this.failure = { note: plainMessage(e, t('voice_input.failed')), fail: true }; return 'failed' })
       .then(heard => this.#tell(heard, gen))
       .finally(() => { this.pending-- })
   }
 
   #tell(heard, gen) {
     if (gen !== this.gen || this.state !== 'recording' || this.finishing) return
-    if (heard === 'failed' || heard === 'unheard') { this.warned = true; this.onNote(MISSED_NOTE, true) }
-    else if (heard === 'said' && this.warned) { this.warned = false; this.onNote(LISTENING_NOTE) }
+    if (heard === 'failed' || heard === 'unheard') { this.warned = true; this.onNote(VOICE_INPUT_TEXT.missed, true) }
+    else if (heard === 'said' && this.warned) { this.warned = false; this.onNote(VOICE_INPUT_TEXT.listening) }
   }
 
   async #hear(take, gen) {
@@ -163,13 +166,13 @@ export class VoiceInput {
     const r = analyze(take)
     if (!r.hasSpeech) { this.log(`沒人聲：${JSON.stringify({ voiced: r.voicedSeconds, peak: r.peakRms, floor: r.floorRms })}`); return 'quiet' }
     let raw
-    try { raw = await this.#race(Promise.resolve(this.transcribe(takeToWavBase64(trim(take, r)))), this.recognizeTimeoutMs, '辨識逾時，請再試一次。') }
+    try { raw = await this.#race(Promise.resolve(this.transcribe(takeToWavBase64(trim(take, r)))), this.recognizeTimeoutMs, t('voice_input.timed_out')) }
     catch (e) {
       if (e === CANCELLED || gen !== this.gen) return 'cancelled'
-      const timedOut = (e?.message || '').includes(TIMED_OUT)
+      const timedOut = e?.waitedOut === true || (e?.message || '').includes(TIMED_OUT)
       if (timedOut) { try { this.onCancelRecognize() } catch { /* 忽略 */ } }   // 前端先到期：也請後端結束辨識程式
       this.log(`辨識失敗：${e?.message}`)
-      this.failure = { note: plainMessage(e, '辨識失敗'), fail: !timedOut }   // 逾時照舊當一般提示（asn#2771 留言列著，改不改另定）
+      this.failure = { note: plainMessage(e, t('voice_input.failed')), fail: !timedOut }   // 逾時照舊當一般提示（asn#2771 留言列著，改不改另定）
       return 'failed'
     }
     if (gen !== this.gen) return 'cancelled'
