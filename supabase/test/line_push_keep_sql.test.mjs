@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import { SUPABASE_STUBS, migrationFiles, readMigration, runnable } from '../tools/schema-lib.mjs'
 
 closeAtEnd()
-const F = '20261224100000_line_push_keep.sql'
+const F = '20261224171500_line_push_keep.sql'
 const mig = readMigration(F)
 const down = readMigration(`../rollback/${F.replace('.sql', '_down.sql')}`)
 const files = migrationFiles()
@@ -21,6 +21,13 @@ test('#4408 第二片靜態：三支函式只給 service_role；每天清一次�
   assert.equal(files.filter(f => f.startsWith(F.slice(0, 14))).length, 1)
   assert.ok(files.at(-1) >= F)
   for (const sql of [mig, down]) { assert.match(sql, /^begin;$/m); assert.match(sql, /^commit;$/m); assert.doesNotMatch(sql, /--/) }
+})
+
+test('#4408 第二片靜態：每日上限先以收件人加鎖再計數，同一人同時兩則不會都推', () => {
+  const lock = mig.indexOf("perform pg_advisory_xact_lock(hashtextextended('asn_line_push:' || r.user_id::text, 0));")
+  const count = mig.indexOf('from relay.line_push_log l')
+  assert.ok(lock > 0, '每日上限要以收件人加鎖')
+  assert.ok(count > lock, '鎖要在計數之前')
 })
 
 const PGlite = await fastPGlite()
@@ -181,6 +188,14 @@ test('#4408 實跑：不給序號就推群組最新一則（系統訊息的入�
   assert.ok((await w.to(null)).includes(L3), '最新一則是開頭紀錄時，推它前面那一則')
   assert.deepEqual(await w.rpc('asn_relay_line_push_claim', { p_room: 'r-empty', p_seq: null, p_day_max: 5 }), { targets: [] })
   assert.deepEqual(await w.rpc('asn_relay_line_push_claim', { p_room: w.g.id, p_seq: 0, p_day_max: 5 }), { error: 'bad_request' })
+})
+
+test('#4408 實跑：系統訊息做動作的人還沒讀到那一則，也不推給本人', { skip }, async () => {
+  const w = await world()
+  const s = await w.say(U2, Q2, '阿華做了一個動作')
+  await w.db.query("update relay.room_members set read_seq = 0 where room_id = $1 and member = $2", [w.g.id, `~u:${U2}`])
+  assert.deepEqual(await w.to(s), [L3])
+  assert.deepEqual(await w.to(null), [])
 })
 
 test('#4408 實跑：已封存的群組不推', { skip }, async () => {
