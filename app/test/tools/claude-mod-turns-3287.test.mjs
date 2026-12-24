@@ -115,6 +115,14 @@ test('同一位的多封併成一則通知：寫出封數，單封維持原句�
   gaveUp.start('t1', mail(A))
   gaveUp.insert(mail(B), 't1')
   assert.deepEqual(gaveUp.turns.giveUp(gaveUp.end('t1').remind), [{ from: OWNER, id: B, count: 2 }])
+
+  const again = rig()
+  again.start('t1', '別的工作')
+  for (const text of ['第一次送達的內文', '第二次送達的內文']) {
+    again.turns.expect(text, { from: OWNER, id: B })
+    again.turns.appended(text, true, undefined)
+  }
+  assert.deepEqual(again.end('t1', 'aborted').notices, [{ from: OWNER, id: B, count: 1 }])
 })
 
 test('逐封都回過：什麼都不再寄', () => {
