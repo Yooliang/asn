@@ -1,9 +1,8 @@
 import { isChatKey } from '../partner-id.mjs'
 import { noticeFailMs } from '../notice/notify.mjs'
-import { MENU_KEYS, OP_DONE_HIDE_MS, OP_UNCONFIRMED_HIDE_MS, partnerEngine } from '../partner/partner-ops.mjs'
+import { OP_DONE_HIDE_MS, OP_UNCONFIRMED_HIDE_MS, opNeverWorks, partnerEngine } from '../partner/partner-ops.mjs'
 import { isMergedAway } from '../notice/notice.mjs'
 
-// ---------- 「對話」分頁：最後使用的那一位 ----------
 export const EMPTY_CHAT_TEXT = '從夥伴分頁點一位開始對話'
 export const LOADING_CHAT_TEXT = '載入中…'
 // 存在手機本機設定（store('me') 的 lastChat）；讀回來可能是任何東西。只認新格式的對話鍵（夥伴「節點/代號」、群組、通知），舊格式（節點/名字）當沒有
@@ -86,7 +85,7 @@ export function phoneOpApplies(key, friend) {
   if (PHONE_HIDDEN_OPS.includes(key)) return false
   if (!friend) return true
   const engine = partnerEngine(friend)
-  if (engine === 'cloud') return !MENU_KEYS.includes(key)
+  if (opNeverWorks(key, friend)) return false
   if (key === 'resume') return friend.status === 'offline' && engine !== 'acp'
   if (ACP_ONLY_OPS.includes(key)) return engine === 'acp'
   return true
