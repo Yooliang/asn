@@ -17,8 +17,8 @@ export function canResend(action, params) {
 
 export const outgoing = frame => {
   if (frame.t !== 'req') return frame
-  const { b, ...head } = frame
-  return { ...head, ...b }
+  const { b, ...rest } = frame
+  return { ...rest, ...b }
 }
 
 export const incoming = frame => (frame?.v === LINK_VERSION && frame.t === 'res' ? { v: frame.v, t: frame.t, id: frame.id, ok: true, b: { status: frame.status, body: frame.b ?? null } } : frame)
