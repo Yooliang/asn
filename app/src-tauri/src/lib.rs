@@ -542,8 +542,6 @@ pub fn run() {
         ui_log::settle_after_pid(old, ui_log::AFTER_PID_WAIT, ui_log::AFTER_PID_EXTRA_WAIT, heartbeat::pid_alive, heartbeat::is_asn_process, |l| ui_log::log_info(&exit_log_dir, l));
     }
 
-    // 同一個視窗名只留一個 ASN（另一個還活著就退出，同 recv.mjs 的 exit 3）。
-    // 這個新開的是被邀請連結叫起來的（asn://invite/<碼>）：先把碼放進信箱檔，正在跑的那個 ASN 會取走並跳出「加入群組」
     if let Some(r) = &relay_obj {
         if let Some(h) = heartbeat::other_instance(&work_dir, &r.window_name(), std::process::id()) {
             open_request::hand_over(&work_dir, &std::env::args().skip(1).collect::<Vec<_>>(), h.pid);
