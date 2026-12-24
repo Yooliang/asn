@@ -24,7 +24,6 @@ export const MD_TAGS = {
 const CLASS_OK = /^(md-tablewrap|md-code|emo|al-l|al-c|al-r)$/
 const HREF_OK = /^(?:https?:\/\/[^\s<>"'`\\]+|mailto:[^\s<>"'`\\]+)$/i
 
-// ---- 行內 ----
 const PUNCT = '\\`*_{}[]()#+-.!~|>:<"\'&/$%^=,;?@'
 const CELL_BREAK = /^<br ?\/?>/i
 const LATIN = /[A-Za-z0-9]/
@@ -51,7 +50,6 @@ const AT_WWW = new RegExp(`^${BARE_URL.source.replace('https?:\\/\\/', 'www\\.(?
 const NOT_BEFORE_WWW = /[A-Za-z0-9.@/_-]/
 
 function trimUrl(u) {
-  // 去掉句尾標點與不成對的右括號（括號只數一次，很多右括號的長訊息才不會變慢）
   const open = u.split('(').length - 1
   let close = u.split(')').length - 1, end = u.length
   while (end > 0 && /[.,;:!?'")]/.test(u[end - 1])) {
@@ -64,7 +62,6 @@ function trimUrl(u) {
   return u.slice(0, end)
 }
 
-// [文字](網址 "標題")；第二條是沒有網址、只有標題的寫法
 const LINK = /^\[((?:\\.|[^\]\\])*)\]\(\s*(?!\s)(<[^>\s]*>|(?:[^\s()]|\([^\s()]*\)|\()*)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/
 const TITLE_ONLY_LINK = /^\[((?:\\.|[^\]\\])*)\]\(\s+(?:"[^"]*"|'[^']*')\s*\)/
 
@@ -135,7 +132,6 @@ function inline(s, depth = 0, inCell = false) {
       const u = m && trimUrl(m[0])
       if (u && linkOf(`https://${u}`)) { flush(); out += aTag(`https://${u}`, esc(u)); i += u.length; continue }
     }
-    // 粗斜體、刪除線
     if (c === '*' || c === '_' || c === '~') {
       const rest = s.slice(i)
       let m, tag
@@ -321,7 +317,7 @@ function blocks(lines, depth, tight) {
         const inner = it.rest.length ? blocks([it.head, ...strip(it.rest)], depth + 1, true) : inline(it.head)
         return `<li>${ordered ? inner : inner.replace(/^\[([ xX])\] /, (all, mark) => (mark === ' ' ? '☐ ' : '☑ '))}</li>`
       }).join('')
-      out.push(`<${tagName}>${li}</${tagName}>`)   // 序號起點（start 屬性）不在白名單，不保留
+      out.push(`<${tagName}>${li}</${tagName}>`)
       continue
     }
     // 段落：連續的行，遇到空行或其他區塊開頭為止；單一換行也換行（聊天習慣）
