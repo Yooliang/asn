@@ -80,8 +80,8 @@ export const AsnRoomCards = {
     const items = computed(() => props.rows.map(r => ({ ...r, ask: r.unlimited ? '' : ROOM_CARDS_TEXT.left(COLLAB_TEXT.ask, r.ask ?? '?'), exec: r.unlimited ? '' : ROOM_CARDS_TEXT.left(COLLAB_TEXT.exec, r.exec ?? '?') })))
     const onOutside = e => { if (!root.value?.contains(e.target)) open.value = false }
     const onKey = e => { if (e.key === 'Escape') open.value = false }
-    const unhook = () => { document.removeEventListener('pointerdown', onOutside, true); window.removeEventListener('keydown', onKey) }
-    watch(open, on => { unhook(); if (on) { document.addEventListener('pointerdown', onOutside, true); window.addEventListener('keydown', onKey) } })
+    const unhook = () => { window.removeEventListener('pointerdown', onOutside, true); window.removeEventListener('keydown', onKey) }
+    watch(open, on => { unhook(); if (on) { window.addEventListener('pointerdown', onOutside, true); window.addEventListener('keydown', onKey) } })
     onBeforeUnmount(unhook)
     return { open, root, items, T: ROOM_CARDS_TEXT }
   },
