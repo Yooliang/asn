@@ -43,6 +43,52 @@ export const demoBackend = ({ chats, self, nameTaken }, clock = () => Date.now()
     names.set(node, name)
     return { ok: true, name, changed: true, ...(node === self ? { self_renamed: true, window_name: name } : {}) }
   }
+  const rooms = new Map()
+  const aiMember = async (key, next) => {
+    const [node, ...rest] = key.split('~'), name = rest.join('~')
+    const a = withChanges(await next('relay_list')).members.find(m => m.id === node)?.agents.find(x => x.name === name)
+    return { key, name, member_kind: 'ai', kind: 'window', mine: true, engine: a?.engine ?? 'claude', online: a?.online !== false, partner_id: a?.partner_id ?? null }
+  }
+  const groupActs = {
+    group_create: async ({ name, ai }, next) => {
+      const id = newId()
+      const members = [{ key: '~u:me', name: '我', member_kind: 'human', role: 'owner', mine: true }, ...await Promise.all((ai ?? []).map(key => aiMember(key, next)))]
+      rooms.set(id, { id, name, is_host: true, members, mine: [{ member: '~u:me', unread: 0 }], created_at: iso(clock()), messages: [] })
+      return { id }
+    },
+    group_rename: ({ room, name }) => { rooms.get(room).name = name; return { ok: true } },
+    group_leave: ({ room }) => { rooms.delete(room); return { ok: true } },
+    group_ai_add: async ({ room, keys }, next) => {
+      rooms.get(room).members.push(...await Promise.all(keys.map(key => aiMember(key, next))))
+      return { ok: true }
+    },
+    group_ai_remove: ({ room, key }) => { rooms.get(room).members = rooms.get(room).members.filter(m => m.key !== key); return { ok: true } },
+    group_allow_others: ({ room, key, allow }) => { rooms.get(room).members.find(m => m.key === key).allow_others = allow; return { ok: true } },
+    group_confirm_list: () => ({ confirms: [] }),
+  }
+  const roomRow = ({ messages, ...room }) => {
+    const last = messages.at(-1)
+    return { ...room, last_seq: messages.length, ...(last ? { last_body: last.body, last_from_name: '我', last_from_kind: 'human', last_at: last.at } : {}) }
+  }
+  const readRoom = async (cmd, args, next) => {
+    const room = rooms.get(args.room)
+    if (!room) return next(cmd, args)
+    return { messages: room.messages.filter(m => m.seq > (args.since ?? 0)).slice(-(args.limit || 50)), last_seq: room.messages.length, reads: [], wakes: [] }
+  }
+  const postRoom = async (cmd, args, next) => {
+    const { room: id, body, reply_to: replyTo } = args.body, room = rooms.get(id)
+    if (!room) return next(cmd, args)
+    const seq = room.messages.length + 1, quoted = room.messages.find(m => m.seq === replyTo)
+    room.messages.push({ seq, from: '~u:me', from_name: '我', at: iso(clock()), body, relation: 'mine', from_kind: 'human', ...(quoted ? { reply_to: { seq: replyTo, from: '~u:me', from_label: '我', excerpt: quoted.body.slice(0, 80) } } : {}) })
+    return { seq }
+  }
+  const wrapped = {
+    relay_group: async (cmd, args, next) => {
+      const act = Object.hasOwn(groupActs, args.action) && (!args.body?.room || rooms.has(args.body.room)) ? groupActs[args.action] : null
+      return act ? act(args.body ?? {}, next) : next(cmd, args)
+    },
+    relay_room_read: readRoom, android_room_read: readRoom, relay_room_post: postRoom, android_room_post: postRoom,
+  }
   const acts = {
     relay_chat_history: ({ node, agent, before, limit }) => ({
       messages: (logs.get(keyOf(node, agent)) ?? []).filter(m => !before || m.created_at < before).slice(-(limit || 50)),
@@ -66,10 +112,12 @@ export const demoBackend = ({ chats, self, nameTaken }, clock = () => Date.now()
   }
   const seen = {
     relay_list: withChanges,
+    relay_rooms: r => ({ ...r, rooms: [...(r.rooms ?? []), ...[...rooms.values()].map(roomRow)] }),
     relay_launchers: (r, { ids }) => ({ ...r, launches: (ids ?? []).filter(id => launched.has(id)).map(id => ({ id, status: 'ok' })) }),
   }
   return async (cmd, args, next) => {
     if (Object.hasOwn(acts, cmd)) return acts[cmd](args ?? {}, next)
+    if (Object.hasOwn(wrapped, cmd)) return wrapped[cmd](cmd, args ?? {}, next)
     const r = await next(cmd, args)
     return Object.hasOwn(seen, cmd) && r ? seen[cmd](r, args ?? {}) : r
   }
