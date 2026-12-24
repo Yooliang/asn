@@ -128,7 +128,8 @@ test('實跑：一對一附件別的帳號仍然下載不到；退出群組後�
 })
 
 test('還原驗證：附件查詢改回「同租戶才行」→ 外部成員下載不到，跨租戶測試要變紅', { skip }, async () => {
-  const db = await boot({ mutate: { [M_ATT]: s => s.replace("where id = p_id and status <> 'pending';", "where id = p_id and tenant_id is not distinct from v_t and status <> 'pending';") } })
+  const cut = s => s.replace("where id = p_id and status <> 'pending';", "where id = p_id and tenant_id is not distinct from v_t and status <> 'pending';")
+  const db = await boot({ mutate: { [M_ATT]: cut, '20261224010000_dm_room_schema.sql': cut } })
   const room = await twoTenantRoom(db)
   await addRoomAtt(db, room)
   assert.equal((await access(db, P1)).path, 'p/a.pdf')
