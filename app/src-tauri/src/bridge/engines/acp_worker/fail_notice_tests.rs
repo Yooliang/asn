@@ -1,4 +1,4 @@
-use super::fail_notice::requester_for;
+use super::fail_notice::{program_name, requester_for};
 use super::*;
 
 fn job(device: &str, seat: &str) -> Job {
@@ -21,4 +21,43 @@ fn _沒做完的說明_只寫一次可能做了一半() {
     let a = half_done("Gem", "中途被停止。");
     assert_eq!(a, "Gem 收到了，但沒有做完：中途被停止。這一輪可能做了一半，再寄一次之前先看一下。");
     assert_eq!(half_done("Gem", "網路斷線，這一輪可能做了一半。").matches("可能做了一半").count(), 1);
+}
+
+#[test]
+fn _登入說明只寫程式名_不帶路徑和副檔名() {
+    for (command, want) in [(r"C:\Users\a\npm\gemini.cmd", "gemini"), ("/usr/bin/grok", "grok"), ("pi.exe", "pi"), ("gemini", "gemini")] {
+        assert_eq!(program_name(command), want);
+    }
+}
+
+fn worker(protocol: &str) -> (Arc<Worker>, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = crate::bridge::engines::acp_config::normalize_worker(&serde_json::json!({"name": "Gem", "engine": "acp", "command": "x", "protocol": protocol}), dir.path(), 0).unwrap().0;
+    let w = Worker::new(WorkerInit {
+        cfg: Arc::new(cfg),
+        env: Arc::new(crate::bridge::engines::acp_sensitive::env_without_homes()),
+        log: Arc::new(|_| {}),
+        approvals: Approvals::new(),
+        notify: Arc::new(|_| {}),
+        store: Store::open(dir.path().join(SESSIONS_FILE), Arc::new(|_| {})),
+        make_driver: Arc::new(|_| unreachable!()),
+        events: tokio::sync::mpsc::unbounded_channel().0,
+        pids: PidBook::new(dir.path()),
+        handoff_dir: None,
+        work_dir: dir.path().to_path_buf(),
+        real_home: dir.path().to_path_buf(),
+        record_model_on_start: None,
+    });
+    (w, dir)
+}
+
+#[tokio::test]
+async fn _這一輪出錯_確定沒動手才寫沒有動手做() {
+    for (protocol, had_steps, idle) in [("agy-stream", false, true), ("agy-stream", true, false), ("acp", false, false)] {
+        let (w, _dir) = worker(protocol);
+        let mut e = WorkerError::new("agent", "boom");
+        e.had_steps = had_steps;
+        let want = if idle { "Gem 收到了，但這一輪出錯，沒有動手做：boom".to_string() } else { half_done("Gem", "這一輪出錯：boom。") };
+        assert_eq!(w.explain(&e), want, "{protocol} {had_steps}");
+    }
 }

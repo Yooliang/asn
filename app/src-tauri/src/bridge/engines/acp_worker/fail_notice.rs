@@ -8,7 +8,7 @@ pub fn half_done(who: &str, what: &str) -> String {
     format!("{who} {RECEIVED}沒有做完：{what}{tail}")
 }
 
-fn program_name(command: &str) -> &str {
+pub(super) fn program_name(command: &str) -> &str {
     let file = command.rsplit(['\\', '/']).next().unwrap_or(command);
     [".exe", ".cmd", ".bat", ".ps1"].iter().find_map(|e| file.strip_suffix(e)).unwrap_or(file)
 }

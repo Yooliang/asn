@@ -124,6 +124,8 @@ fn room_delivery_text(seq: u64, shown: &DisplayName, kind: &str, skipped: u32) -
 }
 
 #[cfg(test)]
+mod unfinished_tests;
+#[cfg(test)]
 mod notice_tests {
     use super::*;
 
