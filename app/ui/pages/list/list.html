@@ -259,7 +259,7 @@
           <span class="ctab-name">{{ plain(t.nick) }}</span>
         </template>
         <span class="unread" v-if="t.unread">{{ t.unread }}</span>
-        <button v-if="!isChatTabPinned(t.id)" class="ctab-x" type="button" @click.stop="closeChatTab(t.id)" :aria-label="'關閉 ' + plain(t.nick) + (t.panel ? '' : ' 的對話')">✕</button>
+        <button v-if="!isChatTabPinned(t.id)" class="ctab-x" type="button" :tabindex="chatTabCloseIndex(t.id)" @click.stop="closeChatTab(t.id)" :aria-label="'關閉 ' + plain(t.nick) + (t.panel ? '' : ' 的對話')">✕</button>
       </div>
     </div>
     <!-- 分頁右鍵選單放在 .tabbar 外：tabbar 有 overflow:hidden，放裡面會被裁掉 -->
