@@ -72,6 +72,7 @@ import { requestReadSync } from "../_shared/read_sync.ts";
 import { approveCorsHeaders, DEVICE_CODE_ACTIONS, handleDeviceCodeAction, randomUserCode } from "../_shared/device_code.ts";
 import { CLOUD_CHANNEL_ACCOUNT_ACTIONS, handleCloudChannelAccountAction, handleCloudChannelsReport } from "../_shared/cloud_channels.ts";
 import { handleTts, TtsLimiter, ttsVoicesResponse } from "../_shared/tts.ts";
+import { type LinkInternalDeps, linkInternalEnabled, revokeLink } from "../_shared/link_internal.ts";
 import { handlePresenceToken, PRESENCE_PER_HOUR, PRESENCE_PER_MINUTE, presenceDisabledResponse, presenceEnabled } from "../_shared/presence_token.ts";
 import { announceWebLogin, DEVICE_WEB_ACTIONS, gateWebRequest, handleDeviceWebAction, handleWebAction, memoVerify, registerWebLogin, sessionIdOfToken, WEB_FORBIDDEN, WEB_HEADER, webCredentialCheck, webCredentialTokens, webOrigins, webPreflight, webRequestInfo, webWriteBlocked, withWebCors } from "../_shared/web_session.ts";
 
@@ -167,6 +168,14 @@ const LIFF_ORIGINS = liffOrigins((k) => Deno.env.get(k));
 const LIFF_INVITE_BASE = liffInviteBase((k) => Deno.env.get(k));
 const GATE_ORIGINS = [...WEB_ORIGINS, ...LIFF_ORIGINS];
 
+const linkDeps: LinkInternalDeps = { env: (k) => Deno.env.get(k), fetch: (url, init) => fetch(url, init), now: Date.now };
+async function dropNodeLink(node: string): Promise<void> {
+  if (!linkInternalEnabled(linkDeps.env)) return;
+  const { data, error } = await db.rpc("asn_relay_node_tenant", { p_node: node });
+  if (error) return console.warn("link_internal revoke no_tenant");
+  await revokeLink(linkDeps, typeof data === "string" ? data : null, node);
+}
+
 const accountDeps: AccountDeps = {
   verifyJwt: memoVerify(async (token) => {
     const { data, error } = await db.auth.getUser(token);
@@ -249,6 +258,7 @@ async function handle(req: Request): Promise<Response> {
     await announceWebLogin({ ring, push: { rpc: async (fn, args) => await db.rpc(fn, args), fcm }, background: signal.background }, web);
     const w = await handleWebAction({ rpc: async (fn, args) => await db.rpc(fn, args) }, action ?? "", web, async () => await req.json().catch(() => null));
     if (w) {
+      if (w.dropLink) await revokeLink(linkDeps, web.me.tenant_id, w.dropLink.node);
       for (const t of w.bellTopics) await ring(t);
       return json(w.status, w.body);
     }
@@ -303,6 +313,7 @@ async function handle(req: Request): Promise<Response> {
     if (data?.error === "invalid_invite") return json(403, { error: "invalid_invite" });
     if (data?.error === "bad_id_prefix") return json(403, { error: "bad_id_prefix", prefix: data.prefix });
     if (data?.error) return json(400, { error: data.error });
+    if (reissue) await dropNodeLink(data.id);
     return json(200, { id: data.id, key, bell_topic: data.bell_topic });
   }
 
@@ -328,6 +339,7 @@ async function handle(req: Request): Promise<Response> {
     const raw = await req.json().catch(() => null);
     if (web && webWriteBlocked(action, raw)) return json(403, { error: WEB_FORBIDDEN });
     const r = await handleAccountAction(accountDeps, action, web ? req.headers.get(SIGN_HEADER) : req.headers.get("authorization"), req.headers.get("x-relay-key"), raw);
+    if (action === "cloud_node_revoke" && r.status === 200) await dropNodeLink(raw.node);
     return json(r.status, r.body);
   }
   if (action && CLOUD_CHANNEL_ACCOUNT_ACTIONS.has(action)) {
@@ -775,6 +787,7 @@ async function handle(req: Request): Promise<Response> {
   }
   if (action && DEVICE_WEB_ACTIONS.has(action) && req.method === "POST") {
     const r = await handleDeviceWebAction({ rpc, verifyJwt: accountDeps.verifyJwt }, me, action, req.headers.get(SIGN_HEADER), await req.json().catch(() => null));
+    if (r.dropLink) await revokeLink(linkDeps, me.tenant_id, r.dropLink.node);
     for (const t of r.bellTopics) await ring(t);
     return json(r.status, r.body);
   }
@@ -783,7 +796,9 @@ async function handle(req: Request): Promise<Response> {
     return json(r.status, r.body);
   }
   if (action === "device_replace" && req.method === "POST") {
-    const r = await handleDeviceReplace({ rpc, verifyJwt: accountDeps.verifyJwt }, me, req.headers.get(SIGN_HEADER), await req.json().catch(() => null));
+    const raw = await req.json().catch(() => null);
+    const r = await handleDeviceReplace({ rpc, verifyJwt: accountDeps.verifyJwt }, me, req.headers.get(SIGN_HEADER), raw);
+    if (r.status === 200) await revokeLink(linkDeps, me.tenant_id, raw.old);
     return json(r.status, r.body);
   }
   if (action === "device_replace_dismiss" && req.method === "POST") {
@@ -801,6 +816,7 @@ async function handle(req: Request): Promise<Response> {
   if (action === "leave" && req.method === "POST") {
     const { error } = await db.rpc("asn_relay_leave", { p_node: me.id });
     if (error) { console.error(error); return json(500, { error: "internal" }); }
+    await revokeLink(linkDeps, me.tenant_id, me.id);
     return json(200, { ok: true });
   }
   if (action === "invite" && req.method === "POST") {
@@ -1034,9 +1050,9 @@ async function handle(req: Request): Promise<Response> {
     if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
     const raw = await req.json().catch(() => null);
     const r = await handleNodeRotate({ rpc: async (fn, args) => await db.rpc(fn, args) }, me, raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {});
+    if (r.status === 200) await revokeLink(linkDeps, me.tenant_id, me.id);
     return json(r.status, r.body);
   }
-  // 手機推播權杖（#797，見 _shared/push_ctl.ts）：節點金鑰；權杖只交給資料庫，不回傳、不寫 log
   if (action && PUSH_ACTIONS.has(action)) {
     if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
     const raw = await req.json().catch(() => null);
