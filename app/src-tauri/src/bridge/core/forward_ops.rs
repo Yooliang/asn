@@ -35,7 +35,7 @@ impl Core {
         }
         let text = super::forward_gate::ensure_head_id(text, id);
         if self.fwd_text.len() >= 400 {
-            self.fwd_text.clear(); // 只有送錯要重送時才用得到，爆量時整批丟掉也不影響正常轉交
+            self.fwd_text.clear();
         }
         self.fwd_text.insert(id.into(), (to.to_string(), text.clone()));
         let payload = self.register_forward(id, to, &text);

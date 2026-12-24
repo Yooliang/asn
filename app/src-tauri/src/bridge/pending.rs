@@ -59,7 +59,6 @@ pub struct Pending {
     pub sender_desc: String,
     /// 群組訊息（沒有就是一般來信）
     pub room: Option<RoomRef>,
-    /// 交給內建通道、這一輪結束才 ack 的信：重開後要重新拉（#828）
     pub channel: bool,
     pub redo: Option<String>,
 }
@@ -94,7 +93,6 @@ pub fn to_record(p: &Pending) -> Value {
     r
 }
 
-/// 快照：只含 waiting／notified／held（forwarding 重啟後由 inbox 重送；done 不用留）
 pub fn snapshot(pending: &[Pending], last: &HashMap<PartnerId, LastReq>) -> Value {
     let items: Vec<Value> = pending.iter().filter(|p| matches!(p.state, State::Waiting | State::Notified | State::Held)).map(to_record).collect();
     let mut lr = Map::new();
@@ -149,12 +147,10 @@ pub struct Loaded {
     pub quota_auth: bool,
     /// 因登入失效而扣住的個人信編號（重送時延遲抬頭寫登入失效）
     pub held_auth: Vec<String>,
-    /// ack 失敗、等著補的信
     pub ack_retry: Vec<String>,
     pub told: Vec<(String, Option<PartnerId>, Option<(String, String)>)>,
 }
 
-/// 讀檔＋清過期
 pub fn load_state(file: &Path, now: u64, keep_ms: u64) -> Loaded {
     let mut out = Loaded { pending: vec![], last: Default::default(), dropped: 0, error: None, quota_until: 0, quota_auth: false, held_auth: vec![], ack_retry: vec![], told: vec![] };
     let raw = match std::fs::read_to_string(file) {

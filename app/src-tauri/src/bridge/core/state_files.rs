@@ -90,7 +90,6 @@ impl Core {
         self.told_only = st.told.into_iter().map(|(id, to, from)| (MailId::from(id.as_str()), (to, from.map(|(from_node, from_agent)| Origin { id, from_node, from_agent })))).collect();
         self.respond_note_left();
         self.restore_ack_retry(st.ack_retry);
-        // 存下來的額度重置時間再驗一次範圍：已過去或超過 8 天就當作沒有
         if st.quota_until > self.now && st.quota_until <= self.now + 8 * 86_400_000 {
             self.quota_until = st.quota_until;
             self.quota_ep = Some(QuotaEpisode { auth: st.quota_auth, ..Default::default() });
