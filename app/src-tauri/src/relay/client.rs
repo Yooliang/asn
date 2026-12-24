@@ -11,7 +11,7 @@ impl Relay {
         Relay {
             client: reqwest::Client::new(), base, entry: entry::global(), key: std::sync::RwLock::new(key), node, window: Mutex::new(window), old: Mutex::new(vec![]), ack_agent: Mutex::new(HashMap::new()), unaddressed: Mutex::new(vec![]), unaddressed_acked: Mutex::new(vec![]), bridge_on: AtomicBool::new(false), connect_retry_ms: if cfg!(test) { &[][..] } else { &CONNECT_RETRY_MS[..] }, gateway_retry_ms: if cfg!(test) { &[][..] } else { &GATEWAY_RETRY_MS[..] }, log_sink: Mutex::new(None), owner_dir: Mutex::new(None),
             presence: Mutex::new(("online".into(), String::new())), presence_slow: AtomicBool::new(false), presence_ok: AtomicBool::new(false), presence_closed: AtomicBool::new(false), update_requested: AtomicBool::new(false), setup_requested: Mutex::new(None), caps_sources: Mutex::new(Vec::new()),
-            presence_wake: tokio::sync::Notify::new(), foreground_ms: AtomicU64::new(0), reports_foreground: cfg!(target_os = "android"), now_playing: Default::default(),
+            presence_wake: tokio::sync::Notify::new(), link: Default::default(), foreground_ms: AtomicU64::new(0), reports_foreground: cfg!(target_os = "android"), now_playing: Default::default(),
             ui_inbox_ms: AtomicU64::new(0), started_ms: crate::heartbeat::now_ms(), spool: Mutex::new(vec![]), presence_kind: std::sync::OnceLock::new(),
             #[cfg(desktop)]
             presence_link: Default::default(),
@@ -35,7 +35,7 @@ impl Relay {
         self.log_line(&server_error_line(name, status, attempt, body));
     }
 
-    pub(super) fn log_line(&self, line: &str) {
+    pub(crate) fn log_line(&self, line: &str) {
         elog!("{line}");
         let sink = self.log_sink.lock().unwrap_or_else(|p| p.into_inner()).clone();
         if let Some(f) = sink {
@@ -61,28 +61,35 @@ impl Relay {
         self.presence_wake.notify_one();
     }
 
-    /// 手機版：App 進前景／進背景。狀態有變就叫醒回報迴圈，立刻回報一次（不等下一輪 60 秒）；沒變就不動作
     pub fn set_foreground(&self, fg: bool) {
         self.set_foreground_at(fg, crate::heartbeat::now_ms());
     }
 
-    /// 同上，時間由呼叫端給（測試用）。true＝記下時間（續命也走這裡，狀態沒變不叫醒）；false＝立刻清掉
-    pub(super) fn set_foreground_at(&self, fg: bool, now_ms: u64) {
+    pub(crate) fn set_foreground_at(&self, fg: bool, now_ms: u64) {
         let was = self.foreground_at(now_ms);
-        // 時間至少記 1，避免剛好 0 被當成沒有
         self.foreground_ms.store(if fg { now_ms.max(1) } else { 0 }, Ordering::SeqCst);
         if was != fg {
             self.presence_wake.notify_one();
+            self.link.foreground_turned();
         }
     }
 
-    /// 現在算不算前景：最後一次前景告知在 [FG_TTL_MS] 之內
+    pub(crate) fn foreground_left(&self) -> Option<Duration> {
+        if !self.reports_foreground {
+            return None;
+        }
+        let left = match self.foreground_ms.load(Ordering::SeqCst) {
+            0 => 0,
+            t => (t + FG_TTL_MS + 1).saturating_sub(crate::heartbeat::now_ms()).min(FG_TTL_MS + 1),
+        };
+        Some(Duration::from_millis(left))
+    }
+
     pub(super) fn foreground_at(&self, now_ms: u64) -> bool {
         let t = self.foreground_ms.load(Ordering::SeqCst);
         t != 0 && now_ms.saturating_sub(t) <= FG_TTL_MS
     }
 
-    /// 這一次在線回報要帶的 foreground：手機版帶目前狀態，電腦版不帶
     pub(super) fn presence_foreground(&self) -> Option<bool> {
         self.presence_foreground_at(crate::heartbeat::now_ms())
     }

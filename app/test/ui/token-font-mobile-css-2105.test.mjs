@@ -191,10 +191,10 @@ test('#2105 載入 mobile.css 的頁面都有以啟用中的 link 載入定義 t
     .filter(f => String(f).endsWith('.html'))
     .map(f => String(f).split(path.sep).join('/'))
   const loading = pages.filter(f => /mobile\.css/i.test(unescapeCss(decodeHtmlRefs(read(`ui/pages/${f}`).replace(/<!--[\s\S]*?-->/g, ''))))).sort()
-  assert.deepEqual(loading, ["list/list.html", "panel/panel.html"], '載入 mobile.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
+  assert.deepEqual(loading, ["liff/liff.html", "list/list.html", "panel/panel.html"], '載入 mobile.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
   for (const f of loading) { const html = read(`ui/pages/${f}`); assert.equal(sheetLive(`pages/${f}`, html, 'themes/base/mobile.css'), false, `${f} 的 mobile.css 是 media=not all 預載、未啟用，啟用由窄螢幕切換，形狀變了要更新守門`); assert.match(html, /<link id="narrow-phone-css" rel="stylesheet" href="\.\.\/\.\.\/themes\/base\/mobile\.css" media="not all">/, `${f} 的 mobile.css 預載 link 形狀恰釘`); assert.equal(sheetLive(`pages/${f}`, html.replace(' media="not all">', '>'), 'themes/base/mobile.css'), true, `${f} 的 mobile.css 拿掉 media=not all 後要是啟用中的 stylesheet`) }
   const referencing = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => /\.html$/i.test(f) && /mobile\.css/i.test(unescapeCss(decodeHtmlRefs(read(`ui/${f}`).replace(/<!--[\s\S]*?-->/g, ''))))).sort()
-  assert.deepEqual(referencing, ["pages/list/list.html", "pages/panel/panel.html"], '引用 mobile.css 的 HTML（含 @import／preload／pages 外）恰為載入 0 頁，新增引用要確認 kit.css 並更新守門')
+  assert.deepEqual(referencing, ["pages/liff/liff.html", "pages/list/list.html", "pages/panel/panel.html"], '引用 mobile.css 的 HTML（含 @import／preload／pages 外）恰為載入 0 頁，新增引用要確認 kit.css 並更新守門')
   for (const bad of ['<div style="--fs&#45;3:99px"></div>', '<div style="--fs&bsol;2d 3:99px"></div>', '<div style="--fs&hyphen;3:99px"></div>', '<div style="--fs-3&colon;99px"></div>']) assert.match(unescapeCss(decodeHtmlRefs(bad)), /--(?:fs|sp)-[1-5](?:\s|\/\*[\s\S]*?\*\/)*:/, bad); for (const bad of ['<style>@import "../../themes/base/mobil\\65.css";</style>', '<link rel="preload" href="../../themes/base/mobil%65.css">']) assert.match(unescapeCss(decodeHtmlRefs(bad)), /mobile\.css/i, bad)
   for (const f of loading) {
     const html = read(`ui/pages/${f}`)
