@@ -43,7 +43,7 @@ import { installNoticeD } from '../../lib/notice/notify-sinks.mjs'
 import { LAUNCH_KIND, buildLocalNotices, confirmOf, createLocalNoticeStore, runLocalConfirm } from '../../lib/notice/notice-local.mjs'
 import { createLaunchNotice } from '../../lib/launch/launch-notice.mjs'
 import { pageResult } from '../../lib/notice/notify.mjs'
-import { createReloginWatch, roomsNoteText } from '../../lib/account/relogin-bar.mjs'
+import { createReloginWatch, roomsNoteText, rosterUnreadText } from '../../lib/account/relogin-bar.mjs'
 import { NOTICE_ID, NOTICE_TAB, withoutNoticeTabs } from '../../lib/notice/notice.mjs'
 import { waitsChoice } from '../../lib/notice/ask-box.mjs'
 import { withoutAsn } from '../../lib/roster/roster.mjs'
@@ -245,6 +245,13 @@ const readUncovered = () => {
 watch(coveredByList, readUncovered)
 window.addEventListener('focus', () => { if (uncoveredUnwatched) readUncovered() })
 export const rosterUnread = ref(false)
+export const rosterMiss = ref('')
+export const rosterBusy = ref(false)
+export async function rosterRetry() {
+  if (rosterBusy.value) return
+  rosterBusy.value = true
+  try { await core.refreshRoster() } finally { rosterBusy.value = false }
+}
 
 export const friends = ref([])
 watch([() => friends.value, () => devPrefs.deviceRemoved], () => { const next = pruneRemoved(devPrefs.deviceRemoved, friends.value, { selfNode: info.node, cloudOnline: cloudOnline.value }); if (next.length !== devPrefs.deviceRemoved.length) devPrefs.deviceRemoved = next }, { deep: true })
@@ -275,6 +282,7 @@ export const sync = () => {
   conn.value = s.conn
   rosterReady.value = core.rosterLoaded === true
   rosterUnread.value = core.listFailed === true && core.rosterLoaded !== true
+  rosterMiss.value = rosterUnread.value && core.inboxOk ? rosterUnreadText(core.listFailWhy) : ''
   connWhy.value = s.connWhy ?? ''
   unnumberedList.value = core.rosterLoaded === true ? (s.unnumberedList ?? []) : null
   localDismiss.prune({ keyless: keyless.loaded ? keyless : null, unnumberedList: unnumberedList.value })
