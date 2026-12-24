@@ -255,11 +255,15 @@ test('#6213 只推給有權看的收件人：沒進群組、已退出、看不�
   }
 })
 
-test('#6213 只推給收件人：一對一的信拿別人的門鈴去要，什麼都拿不到；同一封也不推第二次', { skip }, async () => {
+test('#6213 只推給收件人：一對一的信拿別人的門鈴去要，什麼都拿不到；同一封不推第二次；停用的節點不推', { skip }, async () => {
   const w = await world()
   const sent = await w.mail({ p_from_node: 'web1', p_to_node: 'pc1', p_to_agent: '小甲', p_body: SECRET_LINE })
   assert.deepEqual(w.pushed.map(p => p.nodes), [['pc1']])
-  for (const node of ['web1', 'web2', 'web3', 'pc2', 'pc1']) await w.ring(`bell-${node}`, { kind: 'mail' }, { mail: sent.id })
+  const lines = await logsOf(async () => { for (const node of ['web1', 'web2', 'web3', 'pc2', 'pc1']) await w.ring(`bell-${node}`, { kind: 'mail' }, { mail: sent.id }) })
+  assert.equal(w.pushed.length, 1)
+  assert.deepEqual(lines, [])
+  await w.db.exec(`update relay.nodes set status = 'revoked' where id = 'pc1'; insert into relay.messages(id, from_node, to_node, body, tenant_id) values ('${uuid(3)}', 'web1', 'pc1', '停用後的信', '${T1}')`)
+  await w.ring('bell-pc1', { kind: 'mail' }, { mail: uuid(3) })
   assert.equal(w.pushed.length, 1)
 })
 
@@ -340,7 +344,7 @@ test('#6213 送不到、資料庫出錯都不丟錯，後面幾則不再硬送�
   await w.db.exec(`insert into relay.messages(id, from_node, to_node, body, tenant_id) values ('${uuid(3)}', 'web1', 'pc1', '${SECRET_LINE}', '${T1}')`)
   assert.deepEqual(await logsOf(() => pushDownlink({ ...w.deps, link }, 'bell-pc1', { mail: uuid(3) })), ['link_internal push unreachable'])
   for (const [rpc, word] of [[async () => { throw new Error(SECRET_LINE) }, 'failed'], [async () => ({ data: null, error: { message: SECRET_LINE } }), 'take_failed']]) {
-    assert.deepEqual(await logsOf(() => pushDownlink({ room: { rpc }, link }, 'bell-x', { mail: 'm' })), [`link_push ${word} -`])
+    assert.deepEqual(await logsOf(() => pushDownlink({ room: { rpc }, link }, 'bell-x', { mail: 'm' })), [`link_push ${word}`])
   }
 })
 

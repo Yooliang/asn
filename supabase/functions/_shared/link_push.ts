@@ -12,7 +12,6 @@ export type LinkPushDeps = { room: RoomDeps; link: LinkInternalDeps };
 type Item = { seq: number; mail?: Record<string, unknown>; room?: string; room_seq?: number };
 type Taken = { node: string; tenant: string; user: string | null; items: Item[] };
 
-const note = (what: string, node: string) => console.warn("link_push", what, node);
 const kindOf = (item: Item): "mail" | "room" => item.mail ? "mail" : "room";
 
 export const linkPushWanted = (payload: Record<string, unknown>, ref?: LinkRef): boolean => ref !== undefined || payload.kind === undefined;
@@ -39,29 +38,27 @@ async function frameOf(deps: LinkPushDeps, taken: Taken, item: Item): Promise<Li
   const bell: LinkFrame = { v: 1, t: "bell", kind };
   const b = item.mail ? await mailBody(deps, item) : await roomBody(deps, taken, item);
   if (!b) {
-    note("read_failed", taken.node);
+    console.warn("link_push read_failed", taken.node);
     return bell;
   }
   const head = { v: 1 as const, t: "msg", seq: item.seq, kind, fmt: LINK_BODY_FORMAT };
   const frame: LinkFrame = item.mail ? { ...head, a: "inbox", b } : { ...head, a: "room_read", q: { room: item.room }, b };
   if (new TextEncoder().encode(JSON.stringify(frame)).length <= LINK_FRAME_MAX) return frame;
-  note("too_large", taken.node);
+  console.warn("link_push too_large", taken.node);
   return bell;
 }
 
 export async function pushDownlink(deps: LinkPushDeps, topic: string, ref?: LinkRef): Promise<void> {
-  let node = "-";
   try {
     const { data, error } = await deps.room.rpc("asn_relay_link_take", takeArgs(topic, ref));
-    if (error) return note("take_failed", node);
+    if (error) return console.warn("link_push take_failed");
     const taken = data as Taken | null;
     if (!taken?.items?.length) return;
-    node = taken.node;
     for (const item of taken.items) {
-      const reached = await pushLink(deps.link, taken.tenant, [node], await frameOf(deps, taken, item));
+      const reached = await pushLink(deps.link, taken.tenant, [taken.node], await frameOf(deps, taken, item));
       if (reached === 0) return;
     }
   } catch {
-    note("failed", node);
+    console.warn("link_push failed");
   }
 }
