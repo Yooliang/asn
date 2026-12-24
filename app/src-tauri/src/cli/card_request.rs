@@ -1,6 +1,7 @@
 use super::caller::{backend, find_caller, identity, relay};
 use super::env::Env;
 use super::{Fail, Io, R};
+use crate::one_line::is_one_line;
 use crate::relay::encode_component;
 use serde_json::{json, Value};
 
@@ -57,7 +58,7 @@ pub fn parse_args(argv: &[String]) -> R<Req> {
     if s.is_empty() {
         return Err(Fail::new(1, format!("請用 --summary 用一句話說明要做什麼\n{USAGE}")));
     }
-    if s.chars().any(|c| c.is_control() || c == '\u{2028}' || c == '\u{2029}') {
+    if !is_one_line(s) {
         return Err(Fail::new(1, format!("--summary 只能一行，不能有換行或控制字元\n{USAGE}")));
     }
     if s.chars().count() > SUMMARY_MAX {

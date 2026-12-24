@@ -17,9 +17,9 @@ mod settings;
 #[path = "util/err_code.rs"] mod err_code;
 #[path = "accounts/account.rs"] #[cfg(feature = "gui")]
 mod account;
-#[path = "accounts/web_idle.rs"] #[cfg(feature = "gui")]
-mod web_idle;
+#[path = "accounts/web_idle.rs"] #[cfg(feature = "gui")] mod web_idle;
 #[path = "accounts/account_security.rs"] #[cfg(feature = "gui")] mod account_security;
+#[path = "util/one_line.rs"] mod one_line;
 #[path = "paths/appdir.rs"] mod appdir;
 #[path = "media/attach.rs"] mod attach;
 #[path = "media/attach_cache.rs"] #[cfg_attr(not(feature = "gui"), allow(dead_code))]
