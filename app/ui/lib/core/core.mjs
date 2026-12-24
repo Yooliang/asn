@@ -547,7 +547,7 @@ export class AsnCore {
 
   // 以「人」寄出（#108）：登入時由 Rust 端帶憑證才會生效（沒登入＝照舊以這台設備的視窗名寄出）。寄給自己帳號另一台 ASN 的設備互聊不套用（對方要看到是哪台設備）
   #personFlag(f) {
-    return isAsnWindow(f) ? {} : { person: true }   // 名單回報 engine＝asn 的是另一台 ASN 設備
+    return isAsnWindow(f) ? {} : { person: true }
   }
 
   #deviceName(node) { return deviceNameOf(node, { nodeNames: this.nodeNames, friends: [...this.friends.values()] }) }
