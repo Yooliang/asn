@@ -1,6 +1,7 @@
 (function () {
   var KEY = 'asnLang'
-  var FAIL = { 'zh-Hant': '畫面載入失敗，請重開 ASN', en: 'ASN couldn’t load this screen. Reopen ASN' }
+  var FAIL_EN = 'ASN couldn’t load this screen. Reopen ASN'
+  var failOwn = null
   var root = document.documentElement
   var known = function (v) { return v === 'system' || v === 'zh-Hant' || v === 'en' }
   var resolve = function (choice) {
@@ -15,7 +16,9 @@
   }
   var words = function () {
     var box = document.querySelector('.boot-fail')
-    if (box) box.textContent = FAIL[root.lang]
+    if (!box) return
+    if (failOwn === null) failOwn = box.textContent
+    box.textContent = root.lang === 'en' ? FAIL_EN : failOwn
   }
   var set = function (choice) {
     root.lang = resolve(choice)

@@ -49,7 +49,7 @@ test('#6527 電腦、手機、網頁的外觀頁都有語言；三個選項的�
 
 const BOOT = read('../../ui/themes/lang-boot.js')
 function boot({ local = {}, system, locked = false } = {}) {
-  const on = {}, heard = {}, storage = memory(local), box = { textContent: '' }, root = { lang: '' }
+  const on = {}, heard = {}, storage = memory(local), box = { textContent: '畫面載入失敗，請重開 ASN' }, root = { lang: '' }
   const add = (n, f) => { on[n] = f }
   const window = { navigator: { language: system }, addEventListener: add, __TAURI__: { event: { listen: (n, f) => { heard[n] = f } } } }
   const localStorage = locked ? { get length() { throw new Error('不給讀') }, getItem() { throw new Error('不給讀') } } : storage
@@ -75,6 +75,7 @@ test('#6529 沒選過語言：這台有 ASN 記過的東西就是繁體中文，
 test('#6684 畫面載入失敗的那句照語言；字跟字串表同一句', () => {
   const words = CATALOG['page_boot.failed']
   for (const lang of ['zh-Hant', 'en']) assert.equal(boot({ local: { asnLang: lang } }).box.textContent, words[lang])
+  for (const page of ['askpass', 'chat', 'list', 'login', 'onboard', 'panel', 'setup-progress']) assert.ok(read(`../../ui/pages/${page}/${page}.html`).includes(`role="alert">${words['zh-Hant']}</div>`), page)
 })
 
 test('#6535 別的視窗換語言：兩條通知都聽，系統語言變了也跟著變；不認得的值不理', () => {
