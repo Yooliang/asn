@@ -4,6 +4,7 @@ import { InvitePreview } from '../rooms/invite-preview.mjs'
 import { ROOM_LOAD_FAIL_TEXT, ROOM_POLL_MS, roomChatId, roomErrorText, roomItems, roomPseudoFriend } from '../mobile/mobile-rooms.mjs'
 import { createRoomHub } from '../rooms/room-hub.mjs'
 import { createPostText, createUnsent } from '../chat/unsent.mjs'
+import { recallCards } from '../rooms/card-submit.mjs'
 import { createPacedQuery } from '../core/paced-query.mjs'
 import { createSendAttachTo } from '../photo/attach-send.mjs'
 import { messageText } from '../notice/notify.mjs'
@@ -141,6 +142,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     state.bar = null
     state.page = 'room'
     await readRoom(id)
+    recallCards(hub.st, id)
     poll.mark()
     if (polling === null) polling = every(() => void poll.tick(), LIFF_ROOM_POLL_MS)
   }
