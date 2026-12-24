@@ -92,8 +92,7 @@ struct FState {
     send_delay_ms: u64,
     sys_alerts: Vec<Value>,
     sys_alert_script: std::collections::VecDeque<(u16, String)>,
-    sys_alert_stall_from: usize,
-    room_lists: usize,
+    sys_alert_stall_from: usize, room_lists: usize,
 }
 
 fn pct_decode(s: &str) -> String {
@@ -227,8 +226,7 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
             s.bridge_notices.push(body);
             (200, json!({"ok": true, "notify": "sent"}))
         }
-        "room_list" => {
-            s.room_lists += 1;
+        "room_list" => { s.room_lists += 1;
             let rooms: Vec<Value> = s.rooms.iter().map(|r| json!({"id": r["id"], "name": r["name"], "last_seq": r["last_seq"], "mine": r["mine"]})).collect();
             (200, json!({"rooms": rooms}))
         }

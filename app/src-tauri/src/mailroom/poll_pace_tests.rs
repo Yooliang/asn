@@ -150,7 +150,7 @@ fn _6208_守門_每個有後援輪詢的迴圈都問同一份節奏_在線與名
         ("accounts/acct_remote/incoming.rs", "report_loop_paced(&INCOMING_WAKE, Duration::from_secs(5), INCOMING_EVERY, polls,"),
         ("secret_remote/desktop.rs", "polls.due(Poll::Command, Duration::from_secs(60), Instant::now())"),
         ("lib/term_cmds.rs", "polls.due(poll_pace::Poll::Command, gap, std::time::Instant::now())"),
-        ("view/perm_remote.rs", "polls.every(Poll::Command, fallback)"),
+        ("view/perm_remote.rs", "polls.every(crate::poll_pace::Poll::Command, std::time::Duration::from_secs(TAKE_FALLBACK_SECS))"),
         ("view/view_poll.rs", "&wake, &mut polls)"),
         ("device/fp_show.rs", "polls.due(Poll::Command, Duration::from_secs(OPEN_POLL_SECS), Instant::now())"),
         ("lib/setup.rs", "r.link.polls.screen_stale(stale)"),

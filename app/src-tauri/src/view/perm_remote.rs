@@ -348,7 +348,6 @@ impl Entry {
 mod live {
     use super::*;
     use crate::launch::term::{self, LiveTerms, PhoneOffer};
-    use crate::poll_pace::Poll;
     use crate::relay::Relay;
     use serde_json::{json, Value};
     use std::path::Path;
@@ -449,12 +448,11 @@ mod live {
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let mut last_take = std::time::Instant::now();
         let mut polls = relay.link.polls.watch();
-        let fallback = std::time::Duration::from_secs(TAKE_FALLBACK_SECS);
         loop {
             tokio::select! {
                 _ = ticker.tick() => {
                     if signed_in() {
-                        let take_due = should_take(true, last_take.elapsed().as_secs(), polls.every(Poll::Command, fallback).as_secs(), false);
+                        let take_due = should_take(true, last_take.elapsed().as_secs(), polls.every(crate::poll_pace::Poll::Command, std::time::Duration::from_secs(TAKE_FALLBACK_SECS)).as_secs(), false);
                         if tick(relay.as_ref(), &terms, &data_dir, &mut tracker, take_due).await {
                             last_take = std::time::Instant::now();
                         }
