@@ -82,6 +82,26 @@ test('群組列與假夥伴帶著可點名的成員（對話畫面用來開選�
   assert.deepEqual(roomPseudoFriend(roomItems([{ id: 'g2', name: '空' }])[0]).mentionable, [])
 })
 
+test('#7752 兩邊看到的 AI 名字不一樣，點名在兩邊都標得出來；點到自己也標', () => {
+  const host = [
+    { key: '~u:a', name: '小良', label: '小良', display_label: '小良', member_kind: 'human', mine: true },
+    { key: '~u:b', name: '阿明', label: '阿明', display_label: '阿明', member_kind: 'human' },
+    { key: 'A~小幫手', name: '小幫手', label: '小幫手（小良）', display_label: '小幫手（工作機）', member_kind: 'ai', mine: true },
+  ]
+  const guest = host.map(m => ({ ...m, mine: m.key === '~u:b', display_label: m.label }))
+  const seen = (members, body) => {
+    const { marks } = roomPseudoFriend(roomItems([{ id: 'g1', name: '群', members }])[0])
+    return [...markMentions(renderMarkdown(body), marks.labels, marks.aiNames).matchAll(/<span class="mention">(.*?)<\/span>/g)].map(x => x[1])
+  }
+  for (const [who, members] of [['主人', host], ['對方', guest]]) {
+    assert.deepEqual(seen(members, '@小幫手（小良） 看一下'), ['@小幫手（小良）'], who)
+    assert.deepEqual(seen(members, '@小幫手（工作機） 看一下'), ['@小幫手（工作機）'], who)
+    assert.deepEqual(seen(members, '@小良 和 @阿明（請假） 你們好'), ['@小良', '@阿明'], who)
+    assert.deepEqual(seen(members, '@路人 `@小良` @小幫手們'), [], who)
+  }
+  assert.deepEqual(mentionTargets(host).map(t => t.label), ['阿明', '小幫手（工作機）'], '打 @ 的清單照舊不放自己')
+})
+
 test('對話樣板：群組輸入框有 @ 選單，群組內文用標記後的內文；樣板能編譯；選單不顯示鍵', () => {
   const errs = []
   compile(tpl, { onError: e => errs.push(e.message) })
@@ -90,7 +110,7 @@ test('對話樣板：群組輸入框有 @ 選單，群組內文用標記後的�
   assert.match(tpl, /v-for="\(o, i\) in mention\.options"/)
   assert.match(tpl, /@input="onDraftInput"/)
   assert.match(tpl, /v-html="bodyHtml\(shownBody\(m\)\.text\)"/)
-  assert.match(chatpane, /markMentions\(renderMarkdown\(text\), props\.friend\?\.mentionable/)
+  assert.match(chatpane, /markMentions\(renderMarkdown\(text\), props\.friend\?\.marks\?\.labels, props\.friend\?\.marks\?\.aiNames\)/)
   assert.doesNotMatch(tpl.slice(tpl.indexOf('mention-menu'), tpl.indexOf('mention-menu') + 600), /\.key|\.ref|member/)
   // 手機的 Enter 是換行；選單開著時 Enter 一律是選人，不是送出也不是換行
   assert.match(chatpane, /function onEnter\(ev\) \{\s*if \(mention\.value\) \{ ev\.preventDefault\(\); pickMention\(\); return \}/)
