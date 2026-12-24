@@ -1,5 +1,5 @@
 import { CLOUD_SKILL_URL, cloudErrorText } from './cloud-invite.mjs'
-import { ALPHABET_RE, CLAIMED_TEXT, CLAIM_PLATFORM, PEEK_KINDS, STALE_CODE, UNKNOWN_KIND_TEXT, claimedOf, logUnknownKind } from './host-approve.mjs'
+import { ALPHABET_RE, CLAIMED_TEXT, CLAIM_PLATFORM, PEEK_KINDS, UNKNOWN_KIND_TEXT, claimedOf, isStaleCode, logUnknownKind } from './host-approve.mjs'
 import { createCloudChannels } from './cloud-channels.mjs'
 import { createAddDevice } from './add-device.mjs'
 import { copyText, readClipboard } from '../rooms/groups.mjs'
@@ -182,7 +182,7 @@ export function createCloudClaim({ api, reactive = globalThis.Vue?.reactive ?? (
       s.stage = 'confirm'
     } catch (e) {
       if (mine !== ask) return
-      s.msg = cloudErrorText(e); if (STALE_CODE.test(s.msg)) failed.set(code, s.msg); s.stage = 'code'
+      s.msg = cloudErrorText(e); if (isStaleCode(e)) failed.set(code, s.msg); s.stage = 'code'
     }
   }
 
@@ -194,7 +194,7 @@ export function createCloudClaim({ api, reactive = globalThis.Vue?.reactive ?? (
     s.stage = 'joining'; s.msg = ''
     try {
       let again
-      try { again = readPeek(await api.peek(seen.code)) } catch (e) { if (STALE_CODE.test(String(e?.message ?? e))) { if (mine === ask) restart(CLAIM_TEXT.gone); return } throw e }
+      try { again = readPeek(await api.peek(seen.code)) } catch (e) { if (isStaleCode(e)) { if (mine === ask) restart(CLAIM_TEXT.gone); return } throw e }
       if (mine !== ask) return
       const claimedChanged = Boolean(again.claimed) !== Boolean(seen.claimed) || (again.claimed && !sameAccount(again.claimed, seen.claimed))
       if (!again.cloud || again.label !== seen.label || claimedChanged || again.accountState !== seen.accountState) { restart(CLAIM_TEXT.changed); return }

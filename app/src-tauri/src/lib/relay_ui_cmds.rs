@@ -316,10 +316,10 @@ pub(super) async fn relay_attachment_saved_state(app: State<'_, App>, ids: Vec<S
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 async fn saved_target(app: &App, id: String, pick: fn(&Path, &str, &dyn Fn(&str)) -> Result<PathBuf, String>) -> Result<PathBuf, String> {
-    let file = saved_loc::table_path(&app.work_dir).ok_or("還沒有存過這個檔案")?;
+    let file = saved_loc::table_path(&app.work_dir).ok_or_else(|| crate::err_code::coded("saved", "never_saved", &[]))?;
     tokio::task::spawn_blocking(move || pick(&file, &id, &|m| elog!("{m}"))).await.map_err(|e| {
         elog!("[存檔位置] 背景查詢失敗：{e}");
-        "暫時查不到這個檔案，請稍後再試".to_string()
+        crate::err_code::coded("saved", "unsure", &[])
     })?
 }
 
@@ -332,7 +332,7 @@ pub(super) async fn relay_attachment_reveal(app: State<'_, App>, id: String) -> 
     let dir = saved_target(&app, id, saved_loc::reveal_dir).await?;
     open_in_file_manager(&dir).map_err(|e| {
         elog!("[存檔位置] 開不了資料夾：{e}");
-        "開不了資料夾，請稍後再試".to_string()
+        crate::err_code::coded("saved", "folder_failed", &[])
     })
 }
 
@@ -346,6 +346,6 @@ pub(super) async fn relay_attachment_open(app: State<'_, App>, id: String) -> Re
     let path = saved_target(&app, id, saved_loc::open_target).await?;
     open_with_system(&path).map_err(|e| {
         elog!("[存檔位置] 開不了檔案：{e}");
-        "開不了這個檔案，請稍後再試".to_string()
+        crate::err_code::coded("saved", "open_failed", &[])
     })
 }

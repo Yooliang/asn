@@ -4,7 +4,7 @@ import { copyText, readClipboard } from '../rooms/groups.mjs'
 import { authApi, linkApi } from '../core/tauri.mjs'
 import { CLOUD_SKILL_URL, cleanName, cloudErrorText, DEFAULT_NAME, joined, KEY_ENV, rowsFromList } from './cloud-invite.mjs'
 import { CLAIM_TEXT, backKey, claimCodeOf, claimMismatch, cleanBind, cleanVendor, emptyBoxes, hasClaimCode, putChars, sameAccount } from './cloud-claim.mjs'
-import { NEED_NAME_TEXT, STALE_CODE, UNKNOWN_KIND_TEXT, approveLabel, confirmLine, describeRequest, doneText, readPeekBody, replaceWarning } from './host-approve.mjs'
+import { NEED_NAME_TEXT, UNKNOWN_KIND_TEXT, approveLabel, confirmLine, describeRequest, doneText, isStaleCode, readPeekBody, replaceWarning } from './host-approve.mjs'
 
 export const DOWNLOAD_URL = 'https://www.myasn.app'
 export const INSTALL_COMMAND = 'curl -fsSL https://www.myasn.app/install.sh | sh'
@@ -218,7 +218,7 @@ export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o
     } catch (e) {
       if (mine !== ask) return
       const text = cloudErrorText(e)
-      reject(text, STALE_CODE.test(text))
+      reject(text, isStaleCode(e))
     }
   }
 
@@ -278,7 +278,7 @@ export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o
       try {
         again = readPeekBody(await api.peek(seen.code))
       } catch (e) {
-        if (!STALE_CODE.test(String(e?.message ?? e))) throw e
+        if (!isStaleCode(e)) throw e
         if (mine === ask) clearCode(CLAIM_TEXT.gone)
         return
       }

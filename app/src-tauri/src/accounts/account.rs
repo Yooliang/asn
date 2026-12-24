@@ -1,5 +1,6 @@
 //! 登入帳號的動作：呼叫後台的 account_bootstrap／node_create／node_claim，並把新節點金鑰存成本機檔案。
 //! 登入憑證只在這裡用（Authorization 標頭）；節點金鑰只經過這裡一次（寫進 ~/.asn/<節點>.key，不回前端、不進 log）。
+use crate::err_code::coded;
 use crate::auth::{self, AuthState, AuthStatus};
 use crate::{identity, App};
 use serde::Serialize;
@@ -10,20 +11,19 @@ use tauri::{AppHandle, State};
 /// 後台回的錯誤碼 → 給人看的話
 pub fn error_text(code: &str) -> String {
     match code {
-        "unauthorized" => "登入已失效，請重新登入",
-        "tenant_not_yours" => "這個節點還在舊的 ASN 帳號空間底下，要等舊租戶認領到你的帳號",
-        "already_claimed" => "這個節點已經被別的帳號認領了",
-        "invalid_key" => "這台電腦的節點金鑰後台不認得（可能已被換掉）",
-        "too_many" => "這個帳號的電腦數量已達上限",
-        "tenant_inactive" => "這個帳號目前停用中",
-        "bad_request" => crate::relay::BAD_REQUEST_TEXT,
-        "internal" => "後台暫時有問題，請稍後再試",
-        "not_found" => "找不到這台設備（它不在你的帳號底下）",
-        "asn_offline" => "電腦上的 ASN 目前沒有開著，等它上線再試",
-        "rate_limited" => "剛剛更新失敗，請稍候一分鐘再試",
-        _ => "後台沒有接受這個要求",
+        "unauthorized" => coded("account", "unauthorized", &[]),
+        "tenant_not_yours" => coded("account", "tenant_not_yours", &[]),
+        "already_claimed" => coded("account", "already_claimed", &[]),
+        "invalid_key" => coded("account", "invalid_key", &[]),
+        "too_many" => coded("account", "too_many", &[]),
+        "tenant_inactive" => coded("account", "tenant_inactive", &[]),
+        "bad_request" => coded("common", "bad_request", &[]),
+        "internal" => coded("account", "internal", &[]),
+        "not_found" => coded("account", "not_found", &[]),
+        "asn_offline" => coded("account", "asn_offline", &[]),
+        "rate_limited" => coded("account", "rate_limited", &[]),
+        _ => coded("account", "refused", &[]),
     }
-    .to_string()
 }
 
 /// 帳號動作失敗：code＝後台回的錯誤碼（連不上時是空字串），text＝給人看的話
@@ -43,7 +43,7 @@ pub async fn call(client: &reqwest::Client, relay_url: &str, token: &str, action
 }
 
 pub(crate) async fn call_via(entry: &crate::relay::Entry, client: &reqwest::Client, relay_url: &str, token: &str, action: &str, node_key: Option<&str>, body: Value) -> Result<Value, CallErr> {
-    let net = |t: &str| CallErr { code: String::new(), text: t.to_string() };
+    let net = |t: String| CallErr { code: String::new(), text: t };
     let relay_url = entry.current(relay_url);
     let mut rb = client
         .post(format!("{relay_url}?action={action}"))
@@ -55,10 +55,10 @@ pub(crate) async fn call_via(entry: &crate::relay::Entry, client: &reqwest::Clie
     }
     let r = rb.send().await.map_err(|_| {
         entry.failed(&relay_url, None, "");
-        net("連不上後台，請檢查網路")
+        net(coded("account", "offline", &[]))
     })?;
     let status = r.status();
-    let text = r.text().await.map_err(|_| net("讀不到後台的回應"))?;
+    let text = r.text().await.map_err(|_| net(coded("account", "no_reply", &[])))?;
     entry.failed(&relay_url, Some(status.as_u16()), &text);
     let v: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
     if status.is_success() {
@@ -192,7 +192,7 @@ pub fn write_node_files(relay_home: &Path, node: &str, key: &str, restrict: impl
 
 pub fn write_node_files_with(relay_home: &Path, node: &str, key: &str, restrict: impl Fn(&Path) -> bool, aead: Option<&dyn crate::android_keywrap::Aead>) -> Result<(), String> {
     if !identity::valid_id(node) || key.trim().is_empty() {
-        return Err("後台回的節點資料格式不對".into());
+        return Err(coded("account", "bad_node", &[]));
     }
     crate::private_fs::create_dir_all(relay_home).map_err(|e| format!("建不了資料夾：{e}"))?;
     let kf = relay_home.join(format!("{node}.key"));
@@ -204,14 +204,14 @@ pub fn write_node_files_with(relay_home: &Path, node: &str, key: &str, restrict:
     if crate::secret_file::write_node_key(&kf, node, key, aead)? {
         match crate::secret_file::read_node_key(&kf, node, aead) {
             Ok(back) if back.trim() == key => {}
-            _ => return cleanup("金鑰存到這台電腦後讀回不一致".into()),
+            _ => return cleanup(coded("account", "key_mismatch", &[])),
         }
     } else {
         // 不先清空現有的金鑰檔：寫暫存檔、限縮暫存檔權限、同步，再換名蓋掉；失敗只刪暫存檔，原檔不動
         crate::secret_file::write_plain_atomic(&kf, key.as_bytes(), &restrict)?;
         match std::fs::read_to_string(&kf) {
             Ok(back) if back.trim() == key => {}
-            _ => return cleanup("金鑰存到這台電腦後讀回不一致".into()),
+            _ => return cleanup(coded("account", "key_mismatch", &[])),
         }
     }
     // 節點代號檔（Node 舊橋也讀它，內容不變）：設定類；原本直接寫，中途斷掉會留半截代號
@@ -327,7 +327,7 @@ pub async fn auth_notice_prefs_set(auth: State<'_, AuthState>, topic: String, le
 }
 
 pub fn notice_items_of(v: &Value) -> Result<Value, String> {
-    v.get("items").filter(|x| x.is_array()).cloned().ok_or_else(|| "通知設定暫時讀不到，請稍後再試".into())
+    v.get("items").filter(|x| x.is_array()).cloned().ok_or_else(|| coded("account", "notices_unreadable", &[]))
 }
 
 async fn notice_prefs(auth: &AuthState, body: Value) -> Result<Value, String> {
@@ -339,7 +339,7 @@ async fn notice_prefs(auth: &AuthState, body: Value) -> Result<Value, String> {
 
 pub fn notice_fail_of(e: CallErr) -> String {
     if e.code == "not_found" {
-        return "這個帳號還沒有接上任何電腦，接上一台之後就能調整通知".into();
+        return coded("account", "no_computer", &[]);
     }
     e.text
 }
@@ -410,7 +410,7 @@ async fn restart_now(app: &App, handle: AppHandle) -> Result<(), String> {
 #[tauri::command]
 pub fn auth_skip_login(app: State<'_, App>) -> Result<(), String> {
     if app.relay.is_none() {
-        return Err("這台電腦還沒有 ASN 金鑰，需要先登入".into());
+        return Err(coded("account", "no_key", &[]));
     }
     set_login_skipped(&app.data_dir, true)
 }
@@ -435,13 +435,13 @@ pub async fn auth_account_info(app: State<'_, App>, auth: State<'_, AuthState>) 
 pub fn clean_account_name(raw: &str) -> Result<String, String> {
     let n = raw.trim().to_string();
     if n.is_empty() {
-        return Err("名字不能是空的".into());
+        return Err(coded("account", "name_empty", &[]));
     }
     if n.chars().count() > 40 {
-        return Err("名字最多 40 個字".into());
+        return Err(coded("account", "name_too_long", &[]));
     }
     if n.chars().any(|c| c.is_control()) {
-        return Err("名字不能含控制字元".into());
+        return Err(coded("account", "name_control", &[]));
     }
     Ok(n)
 }
@@ -458,7 +458,7 @@ pub async fn auth_account_name_set(auth: State<'_, AuthState>, name: String) -> 
 
 /// 帳號設定回應裡的「換帳號後自動選繼續」（#2725）。沒帶回這一項＝後台還不認得：不猜它的值，回錯
 pub fn other_account_auto_of(v: &Value) -> Result<bool, String> {
-    v.get("other_account_auto").and_then(Value::as_bool).ok_or_else(|| "這項設定暫時讀不到，請稍後再試".to_string())
+    v.get("other_account_auto").and_then(Value::as_bool).ok_or_else(|| coded("account", "setting_unreadable", &[]))
 }
 
 /// 讀「換帳號後自動選繼續」（預設開）
@@ -480,7 +480,7 @@ pub async fn auth_other_account_auto_set(auth: State<'_, AuthState>, on: bool) -
     let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
     let v = call(&c.client, &c.relay_url, &token, "account_settings", None, json!({ "other_account_auto": on })).await?;
     if other_account_auto_of(&v)? != on {
-        return Err("這項設定沒有存成，請稍後再試".into());
+        return Err(coded("account", "setting_not_saved", &[]));
     }
     #[cfg(desktop)]
     crate::launch::auto_continue::set_wanted(on);
@@ -491,22 +491,22 @@ pub async fn auth_other_account_auto_set(auth: State<'_, AuthState>, on: bool) -
 /// （每個陣列最多 200 個、元素 1～32 字的英數與 _-、不重複）。不合格整份拒絕
 pub fn clean_device_prefs(v: &Value) -> Result<Value, String> {
     fn keys(v: Option<&Value>) -> Result<Vec<String>, String> {
-        let arr = v.and_then(Value::as_array).ok_or("設備設定格式不對")?;
+        let arr = v.and_then(Value::as_array).ok_or_else(|| coded("account", "devices_bad", &[]))?;
         if arr.len() > 200 {
-            return Err("設備設定太多".into());
+            return Err(coded("account", "devices_too_many", &[]));
         }
         let mut out: Vec<String> = vec![];
         for k in arr {
-            let k = k.as_str().ok_or("設備設定格式不對")?;
+            let k = k.as_str().ok_or_else(|| coded("account", "devices_bad", &[]))?;
             let ok = !k.is_empty() && k.len() <= 32 && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
             if !ok || out.iter().any(|x| x == k) {
-                return Err("設備設定格式不對".into());
+                return Err(coded("account", "devices_bad", &[]));
             }
             out.push(k.to_string());
         }
         Ok(out)
     }
-    let rev = v.get("rev").and_then(Value::as_i64).filter(|r| (0..=9_007_199_254_740_991).contains(r)).ok_or("設備設定缺少版本")?;
+    let rev = v.get("rev").and_then(Value::as_i64).filter(|r| (0..=9_007_199_254_740_991).contains(r)).ok_or_else(|| coded("account", "devices_no_version", &[]))?;
     Ok(json!({ "order": keys(v.get("order"))?, "shown": keys(v.get("shown"))?, "removed": keys(v.get("removed"))?, "rev": rev }))
 }
 
@@ -537,22 +537,22 @@ pub async fn auth_device_prefs_set(auth: State<'_, AuthState>, prefs: Value) -> 
 /// （id 非空、最多 200 字、不含控制字元；at 是正整數）。不合格整份拒絕
 pub fn clean_chat_pins(v: &Value) -> Result<Value, String> {
     fn list(v: Option<&Value>, max: usize) -> Result<Vec<Value>, String> {
-        let arr = v.and_then(Value::as_array).ok_or("釘選設定格式不對")?;
+        let arr = v.and_then(Value::as_array).ok_or_else(|| coded("account", "pins_bad", &[]))?;
         if arr.len() > max {
-            return Err("釘選設定太多".into());
+            return Err(coded("account", "pins_too_many", &[]));
         }
         let mut out: Vec<Value> = vec![];
         for e in arr {
-            let id = e.get("id").and_then(Value::as_str).ok_or("釘選設定格式不對")?;
-            let at = e.get("at").and_then(Value::as_i64).filter(|a| (1..=9_007_199_254_740_991).contains(a)).ok_or("釘選設定格式不對")?;
+            let id = e.get("id").and_then(Value::as_str).ok_or_else(|| coded("account", "pins_bad", &[]))?;
+            let at = e.get("at").and_then(Value::as_i64).filter(|a| (1..=9_007_199_254_740_991).contains(a)).ok_or_else(|| coded("account", "pins_bad", &[]))?;
             if id.is_empty() || id.chars().count() > 200 || id.chars().any(|c| c < ' ' || c == '\u{7f}') {
-                return Err("釘選設定格式不對".into());
+                return Err(coded("account", "pins_bad", &[]));
             }
             out.push(json!({ "id": id, "at": at }));
         }
         Ok(out)
     }
-    let rev = v.get("rev").and_then(Value::as_i64).filter(|r| (0..=9_007_199_254_740_991).contains(r)).ok_or("釘選設定缺少版本")?;
+    let rev = v.get("rev").and_then(Value::as_i64).filter(|r| (0..=9_007_199_254_740_991).contains(r)).ok_or_else(|| coded("account", "pins_no_version", &[]))?;
     Ok(json!({ "pins": list(v.get("pins"), 50)?, "unpinned": list(v.get("unpinned"), 200)?, "rev": rev }))
 }
 

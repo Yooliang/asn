@@ -4,6 +4,7 @@
 //!
 //! 金鑰規矩：新金鑰只在 cloud_node_create 的回應裡出現一次，這裡原樣交給前端顯示一次（前端關掉就丟掉）；
 //! 本檔不寫檔、不寫 log、不快取（守門測試會檢查）。給代理看的說明文字（invite_text）不含金鑰。
+use crate::err_code::coded;
 use crate::account::{self, CallErr};
 use crate::auth::AuthState;
 use crate::App;
@@ -47,8 +48,8 @@ pub fn invite_text(skill_url: &str, id: &str, relay_url: &str, name: &str) -> St
 /// 後台錯誤碼 → 給人看的話（先看雲端代理專屬的，其餘沿用帳號動作的）
 pub fn error_text(code: &str) -> String {
     match code {
-        "too_many" => "雲端代理（或電腦）的數量已達上限，請先撤銷用不到的".to_string(),
-        "not_found" => "找不到這個雲端代理（可能已經撤銷了）".to_string(),
+        "too_many" => coded("cloud", "too_many", &[]),
+        "not_found" => coded("cloud", "not_found", &[]),
         _ => crate::device_login::approve_error_text(code).unwrap_or_else(|| account::error_text(code)),
     }
 }
@@ -57,12 +58,12 @@ fn err(e: CallErr) -> String {
 }
 
 pub async fn create(client: &reqwest::Client, relay_url: &str, token: &str, raw_name: &str) -> Result<Created, String> {
-    let name = clean_name(raw_name).ok_or("請輸入代理的名字（1 到 40 個字）")?;
+    let name = clean_name(raw_name).ok_or_else(|| coded("cloud", "agent_name", &[]))?;
     let v = account::call(client, relay_url, token, "cloud_node_create", None, json!({ "name": name })).await.map_err(err)?;
     let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     let (id, key) = (s("id"), s("key"));
     if id.is_empty() || key.trim().is_empty() {
-        return Err("後台回的資料格式不對".into());
+        return Err(coded("cloud", "bad_reply", &[]));
     }
     let shown = if s("name").is_empty() { name } else { s("name") };
     Ok(Created { invite: invite_text(SKILL_URL, &id, relay_url, &shown), id, name: shown, key })
@@ -87,7 +88,7 @@ pub async fn list(client: &reqwest::Client, relay_url: &str, token: &str) -> Res
 
 pub async fn revoke(client: &reqwest::Client, relay_url: &str, token: &str, node: &str) -> Result<(), String> {
     if node.is_empty() || node.len() > 32 || !node.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
-        return Err("代理資料不對".into());
+        return Err(coded("cloud", "bad_agent", &[]));
     }
     account::call(client, relay_url, token, "cloud_node_revoke", None, json!({ "node": node })).await.map(|_| ()).map_err(err)
 }
@@ -95,9 +96,9 @@ pub async fn revoke(client: &reqwest::Client, relay_url: &str, token: &str, node
 /// 本人替雲端設備改名（只改設備名，代理底下 bot 的名字不會變）。回傳後台確認後的名字
 pub async fn rename(client: &reqwest::Client, relay_url: &str, token: &str, node: &str, raw_name: &str) -> Result<String, String> {
     if node.is_empty() || node.len() > 32 || !node.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
-        return Err("代理資料不對".into());
+        return Err(coded("cloud", "bad_agent", &[]));
     }
-    let name = clean_name(raw_name).ok_or("請輸入設備名（1 到 40 個字）")?;
+    let name = clean_name(raw_name).ok_or_else(|| coded("cloud", "device_name", &[]))?;
     let v = account::call(client, relay_url, token, "cloud_node_rename", None, json!({ "node": node, "name": name })).await.map_err(err)?;
     let shown = v.get("name").and_then(Value::as_str).unwrap_or("");
     Ok(if shown.is_empty() { name } else { shown.to_string() })
@@ -105,7 +106,7 @@ pub async fn rename(client: &reqwest::Client, relay_url: &str, token: &str, node
 
 
 pub fn approve_bind_body(raw_code: &str) -> Result<Value, String> {
-    let code = crate::device_login::user_code(raw_code).ok_or(CLAIM_CODE_HINT)?;
+    let code = crate::device_login::user_code(raw_code).ok_or_else(claim_code_hint)?;
     Ok(json!({ "user_code": code, "bind": true }))
 }
 
@@ -114,18 +115,20 @@ pub async fn approve_device(client: &reqwest::Client, relay_url: &str, token: &s
     let v = account::call(client, relay_url, token, "device_code_approve", None, body).await.map_err(err)?;
     let id = v.get("id").and_then(Value::as_str).unwrap_or("");
     if id.is_empty() {
-        return Err("後台回的資料格式不對".into());
+        return Err(coded("cloud", "bad_reply", &[]));
     }
     Ok(json!({ "id": id, "name": v.get("name").and_then(Value::as_str).unwrap_or("") }))
 }
 
-pub const CLAIM_CODE_HINT: &str = "請輸入雲端代理給你的 8 碼設備碼（例如 ABCD-2345）";
+pub fn claim_code_hint() -> String {
+    coded("cloud", "agent_code", &[])
+}
 
 pub fn claim_error_text(code: &str) -> String {
     match code {
-        "invalid_code" => "設備碼不對、已經用過，或已經過期（10 分鐘內有效）。打錯了就改正再試；過期或用過的設備碼不能再用，請雲端代理重新給你一組".to_string(),
-        "bad_request" => CLAIM_CODE_HINT.to_string(),
-        "account_mismatch" => "代理自報的帳號和要綁的不一樣，沒有加入。請核對後重新申請。".to_string(),
+        "invalid_code" => coded("cloud", "invalid_code", &[]),
+        "bad_request" => claim_code_hint(),
+        "account_mismatch" => coded("cloud", "account_mismatch", &[]),
         _ => error_text(code),
     }
 }
@@ -143,16 +146,16 @@ pub fn bind_account(vendor: &str, account: &str) -> Result<Option<Value>, String
     }
     let ok_mail = account.len() >= 3 && account.len() <= 120 && account.split('@').count() == 2 && !account.starts_with('@') && !account.ends_with('@') && !account.chars().any(|c| c.is_whitespace() || c.is_control());
     if !BIND_VENDORS.contains(&vendor) || !ok_mail {
-        return Err("要配對的帳號不對，請重新打開帳號頁再試".into());
+        return Err(coded("cloud", "bad_account", &[]));
     }
     Ok(Some(json!({ "vendor": vendor, "email": account })))
 }
 
 pub fn claim_body(raw_code: &str, device_label: &str, vendor: &str, account: &str, node_id: &str) -> Result<Value, String> {
-    let code = crate::device_login::user_code(raw_code).ok_or(CLAIM_CODE_HINT)?;
+    let code = crate::device_login::user_code(raw_code).ok_or_else(claim_code_hint)?;
     let mut body = json!({ "user_code": code });
     if !device_label.trim().is_empty() {
-        body["name"] = json!(clean_name(device_label).ok_or("名字要 1 到 40 個字")?);
+        body["name"] = json!(clean_name(device_label).ok_or_else(|| coded("cloud", "name_length", &[]))?);
     }
     if let Some(bind) = bind_account(vendor, account)? {
         body["account"] = bind;
@@ -169,7 +172,7 @@ fn unknown_kind_raw(kind: Option<&Value>) -> &str {
 }
 
 pub async fn peek_device(client: &reqwest::Client, relay_url: &str, token: &str, code: &str) -> Result<Value, String> {
-    let code = crate::device_login::user_code(code).ok_or(CLAIM_CODE_HINT)?;
+    let code = crate::device_login::user_code(code).ok_or_else(claim_code_hint)?;
     let v = account::call(client, relay_url, token, "device_code_peek", None, json!({ "user_code": code })).await.map_err(claim_err)?;
     let Some(kind @ ("cloud" | "host" | "bind")) = v.get("kind").and_then(Value::as_str) else {
         return Ok(json!({ "kind": "unknown", "raw": unknown_kind_raw(v.get("kind")) }));
@@ -198,7 +201,7 @@ pub async fn claim_device(client: &reqwest::Client, relay_url: &str, token: &str
     let v = account::call(client, relay_url, token, "device_code_approve", None, body).await.map_err(claim_err)?;
     let id = v.get("id").and_then(Value::as_str).unwrap_or("");
     if id.is_empty() {
-        return Err("後台回的資料格式不對".into());
+        return Err(coded("cloud", "bad_reply", &[]));
     }
     let cloud = v.get("kind").and_then(Value::as_str) == Some("cloud");
     let mut out = json!({ "id": id, "name": v.get("name").and_then(Value::as_str).unwrap_or(""), "kind": if cloud { "cloud" } else { "host" } });
@@ -218,10 +221,10 @@ fn channel_ok(key: &str) -> bool {
 
 pub fn channel_error_text(code: &str) -> String {
     match code {
-        "self" => "這是代理自己所在的頻道，不用另外帶入".to_string(),
-        "already_joined" => "這個頻道已經加入 ASN 了".to_string(),
-        "rate_limited" => "帶入的次數太多，請過一小時再試".to_string(),
-        "not_found" => "找不到這個頻道，請代理重新回報頻道清單".to_string(),
+        "self" => coded("cloud", "channel_self", &[]),
+        "already_joined" => coded("cloud", "channel_joined", &[]),
+        "rate_limited" => coded("cloud", "channel_rate_limited", &[]),
+        "not_found" => coded("cloud", "channel_not_found", &[]),
         _ => error_text(code),
     }
 }
@@ -231,7 +234,7 @@ fn channel_err(e: CallErr) -> String {
 
 pub async fn channels(client: &reqwest::Client, relay_url: &str, token: &str, node: &str) -> Result<Value, String> {
     if !node_ok(node) {
-        return Err("代理資料不對".into());
+        return Err(coded("cloud", "bad_agent", &[]));
     }
     let v = account::call(client, relay_url, token, "cloud_channel_list", None, json!({ "node": node })).await.map_err(channel_err)?;
     let rows: Vec<Value> = v.get("channels").and_then(Value::as_array).map(|a| {
@@ -251,14 +254,14 @@ pub async fn channels(client: &reqwest::Client, relay_url: &str, token: &str, no
 
 pub async fn invite_channel(client: &reqwest::Client, relay_url: &str, token: &str, node: &str, channel: &str, raw_label: &str) -> Result<Value, String> {
     if !node_ok(node) || !channel_ok(channel) {
-        return Err("頻道資料不對".into());
+        return Err(coded("cloud", "bad_channel", &[]));
     }
-    let label = clean_name(raw_label).ok_or("請輸入夥伴的名字（1 到 40 個字）")?;
+    let label = clean_name(raw_label).ok_or_else(|| coded("cloud", "partner_name", &[]))?;
     let v = account::call(client, relay_url, token, "cloud_channel_invite", None, json!({ "node": node, "channel": channel, "label": label })).await.map_err(channel_err)?;
     let id = v.get("id").and_then(Value::as_str).unwrap_or("");
     let code = v.get("join_code").and_then(Value::as_str).unwrap_or("");
     if id.is_empty() || code.is_empty() {
-        return Err("後台回的資料格式不對".into());
+        return Err(coded("cloud", "bad_reply", &[]));
     }
     Ok(json!({
         "id": id,
@@ -439,7 +442,7 @@ mod tests {
         assert!(!claim_error_text("invalid_code").contains("短碼"));
         assert!(claim_error_text("invalid_code").contains("10 分鐘"));
         assert_eq!(claim_body("ABCD-2345", "", "muse", "Me@Example.test", "").unwrap(), json!({ "user_code": "ABCD-2345", "account": { "vendor": "muse", "email": "me@example.test" } }), "#3835 muse 要能綁");
-        assert_eq!(claim_error_text("account_mismatch"), "代理自報的帳號和要綁的不一樣，沒有加入。請核對後重新申請。");
+        assert_eq!(claim_error_text("account_mismatch"), "[cloud:account_mismatch] 代理自報的帳號和要綁的不一樣，沒有加入。請核對後重新申請。");
     }
 
     #[tokio::test]

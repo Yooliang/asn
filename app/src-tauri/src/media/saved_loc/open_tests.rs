@@ -172,7 +172,7 @@ fn 查不準的與搬走的不給開檔案_就算副檔名放行() {
 
 // ---------- 開啟檔案：只給原位的一般檔案 ----------
 
-const NO_OPEN: &str = "這種檔案不能直接開啟，請改按「開啟資料夾」";
+const NO_OPEN: &str = "[saved:no_open] 這種檔案不能直接開啟，請改按「開啟資料夾」";
 
 /// 建一個真檔案並記進表；回（記錄檔, 存檔路徑）。編號是 id(1)
 fn saved_file(d: &Path, rel: &str) -> (PathBuf, PathBuf) {
@@ -241,7 +241,7 @@ fn 記錄被改成相對路徑_不開_留log() {
     std::fs::write(d.path().join("a.pdf"), "x").unwrap();
     let (hits, s) = (Arc::new(AtomicUsize::new(0)), RefCell::new(vec![]));
     let e = open_target_with(&file, &id(1), counting(&hits, true), marks(true), Duration::from_secs(1), &pusher(&s)).unwrap_err();
-    assert_eq!(e, "找不到這個檔案，可能已被移動或刪除", "相對路徑會依目前資料夾解讀，不能開");
+    assert_eq!(e, "[saved:gone] 找不到這個檔案，可能已被移動或刪除", "相對路徑會依目前資料夾解讀，不能開");
     assert_eq!((hits.load(Ordering::SeqCst), s.borrow().len()), (0, 1), "不查檔案、原因留 log");
 }
 
@@ -254,7 +254,7 @@ fn 記的路徑現在是資料夾_開不了() {
     record_path(&file, &id(1), &dir, NOW, &|_| {}).unwrap();
     assert!(dir.exists(), "只問「在不在」會放它過去");
     let e = open_target(&file, &id(1), &|_| {}).unwrap_err();
-    assert_eq!(e, "找不到這個檔案，可能已被移動或刪除");
+    assert_eq!(e, "[saved:gone] 找不到這個檔案，可能已被移動或刪除");
     plain(&e, d.path());
 }
 
@@ -280,7 +280,7 @@ fn 記的路徑是連結_開不了_建不了連結的環境跳過() {
     let file = table_path(d.path()).unwrap();
     record_path(&file, &id(1), &link, NOW, &|_| {}).unwrap();
     let e = open_target(&file, &id(1), &|_| {}).unwrap_err();
-    assert_eq!(e, "找不到這個檔案，可能已被移動或刪除", "不跟連結：連結不算一般檔案");
+    assert_eq!(e, "[saved:gone] 找不到這個檔案，可能已被移動或刪除", "不跟連結：連結不算一般檔案");
     record_path(&file, &id(1), &real, NOW, &|_| {}).unwrap();
     assert_eq!(open_target(&file, &id(1), &|_| {}).unwrap(), real, "對照：真檔案本身可以開");
 }
@@ -292,7 +292,7 @@ fn 檔案不在原位_開不了_搬回來又可以() {
     let away = d.path().join("別處.pdf");
     std::fs::rename(&saved, &away).unwrap();
     let e = open_target(&file, &id(1), &|_| {}).unwrap_err();
-    assert_eq!(e, "找不到這個檔案，可能已被移動或刪除");
+    assert_eq!(e, "[saved:gone] 找不到這個檔案，可能已被移動或刪除");
     plain(&e, d.path());
     std::fs::rename(&away, &saved).unwrap();
     assert_eq!(open_target(&file, &id(1), &|_| {}).unwrap(), saved);
@@ -307,7 +307,7 @@ fn 檔案卡住查不準_回稍後再試_不等太久() {
     let e = open_target_with(&file, &id(1), gate.exists_fn(Arc::new(Mutex::new(vec![]))), marks(false), Duration::from_millis(200), &|_| {}).unwrap_err();
     let spent = t0.elapsed();
     gate.open();
-    assert_eq!(e, "暫時查不到這個檔案，請稍後再試");
+    assert_eq!(e, "[saved:unsure] 暫時查不到這個檔案，請稍後再試");
     assert!(spent < Duration::from_millis(1500), "只等總時限，不被卡住的檢查拖著：{spent:?}");
 }
 
@@ -318,11 +318,11 @@ fn 沒存過_編號壞_手機的顯示文字_都不能開() {
     record_label(&file, &id(2), "下載/ASN/報告.pdf", None, NOW, &|_| {}).unwrap();
     for bad in [id(1), "../../x".to_string(), "".to_string(), id(2)] {
         let e = open_target(&file, &bad, &|_| {}).unwrap_err();
-        assert!(e == "還沒有存過這個檔案" || e == "找不到這個檔案，可能已被移動或刪除", "{bad:?}：{e}");
+        assert!(e == "[saved:never_saved] 還沒有存過這個檔案" || e == "[saved:gone] 找不到這個檔案，可能已被移動或刪除", "{bad:?}：{e}");
         plain(&e, d.path());
     }
-    assert_eq!(open_target(&file, &id(1), &|_| {}).unwrap_err(), "還沒有存過這個檔案");
-    assert_eq!(open_target(&file, &id(2), &|_| {}).unwrap_err(), "找不到這個檔案，可能已被移動或刪除", "顯示用文字絕不拿來開任何東西");
+    assert_eq!(open_target(&file, &id(1), &|_| {}).unwrap_err(), "[saved:never_saved] 還沒有存過這個檔案");
+    assert_eq!(open_target(&file, &id(2), &|_| {}).unwrap_err(), "[saved:gone] 找不到這個檔案，可能已被移動或刪除", "顯示用文字絕不拿來開任何東西");
 }
 
 #[test]

@@ -1,3 +1,4 @@
+import { codedText } from '../notice/plain-errors.mjs'
 export const NOTICE_API = Symbol('noticeApi')
 
 export const NOTICE_LEVELS = Object.freeze([
@@ -69,7 +70,7 @@ export const noticeOptions = (row, busy) => NOTICE_LEVELS.map(o => ({ ...o, disa
 
 export function noticePrefsState(ref, api) {
   const levels = ref(null), busy = ref(''), failed = ref(''), msg = ref('')
-  const say = e => String(e?.message ?? e ?? '').trim() || NOTICE_TEXT.unreadable
+  const say = e => codedText(e) || String(e?.message ?? e ?? '').trim() || NOTICE_TEXT.unreadable
   const take = items => {
     if (!Array.isArray(items)) throw new Error(NOTICE_TEXT.unreadable)
     levels.value = Object.fromEntries(items.map(i => [i.topic, i.level]))

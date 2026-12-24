@@ -4,7 +4,7 @@
 //! 使用者只看到「群組不見了」。這裡把原因分清楚、寫一行記錄（只有原因代碼，絕不含任何憑證），
 //! 並在登入被清掉時發出同一個事件，讓電腦和手機的畫面都能提醒「需要重新登入」。
 //! 呼叫端的行為不變：拿不到憑證就照舊不帶簽章，只是多了原因可以往上報。
-use crate::auth::{AuthState, ERR_LOGIN_EXPIRED, ERR_NOT_SIGNED_IN};
+use crate::auth::{login_expired, not_signed_in, AuthState};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -52,9 +52,9 @@ impl SigningFail {
 pub fn classify(err: &str, store_readable: bool) -> SigningFail {
     if !store_readable {
         SigningFail::ReadFailed
-    } else if err == ERR_NOT_SIGNED_IN {
+    } else if err == not_signed_in() {
         SigningFail::NotSignedIn
-    } else if err == ERR_LOGIN_EXPIRED {
+    } else if err == login_expired() {
         SigningFail::LoginExpired
     } else {
         SigningFail::RefreshFailed

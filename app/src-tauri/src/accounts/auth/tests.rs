@@ -369,7 +369,7 @@ async fn 換到一半登出_不會復活() {
     a.sign_out().unwrap();
     h.join().unwrap();
     let e = a.access_token(&reqwest::Client::new(), &format!("http://127.0.0.1:{p}"), "A").await.unwrap_err();
-    assert_eq!(e, "還沒有登入");
+    assert_eq!(e, not_signed_in());
     assert!(a.store.load().unwrap().is_none());
     assert!(!a.status().signed_in);
 }
@@ -648,7 +648,7 @@ async fn 明確的錯誤代碼才清掉登入() {
         let (p, h) = fake_seq(vec![(0, "400 Bad Request", body)]);
         let e = a.access_token(&reqwest::Client::new(), &base(p), "A").await.unwrap_err();
         let _ = h.join();
-        assert_eq!(e, ERR_LOGIN_EXPIRED, "{body}");
+        assert_eq!(e, login_expired(), "{body}");
         assert!(!a.status().signed_in, "{body} 要清掉登入");
     }
 }
@@ -708,7 +708,7 @@ async fn 連續不確定的錯誤_第五次通知畫面_仍不清登入檔() {
         }
     }
     let _ = h.join();
-    assert_eq!(last, ERR_LOGIN_EXPIRED, "第五次起交給畫面提示重新登入");
+    assert_eq!(last, login_expired(), "第五次起交給畫面提示重新登入");
     assert_eq!(hits.load(Ordering::SeqCst), 1, "只通知一次");
     assert!(a.status().signed_in && a.store.load().unwrap().is_some(), "登入檔留著");
     assert_eq!(crate::auth_notice::classify(&last, true), crate::auth_notice::SigningFail::LoginExpired);
@@ -758,7 +758,7 @@ async fn 已經用過_重讀後還是同一把_才當登入失效() {
     let (p, h) = fake_seq(vec![(0, "400 Bad Request", r#"{"error_code":"refresh_token_already_used"}"#)]);
     let e = a.access_token(&reqwest::Client::new(), &base(p), "A").await.unwrap_err();
     let _ = h.join();
-    assert_eq!(e, ERR_LOGIN_EXPIRED);
+    assert_eq!(e, login_expired());
     assert!(!a.status().signed_in);
     assert_eq!(gone.lock().unwrap().as_slice(), ["status=400 error_code=refresh_token_already_used"]);
 }
@@ -886,7 +886,7 @@ async fn 帳號停用或刪除的四開頭_即使是四零三與四零四也清�
         let (p, h) = fake_seq(vec![(0, status, body)]);
         let e = a.access_token(&reqwest::Client::new(), &base(p), "A").await.unwrap_err();
         let _ = h.join();
-        assert_eq!(e, ERR_LOGIN_EXPIRED, "{status}");
+        assert_eq!(e, login_expired(), "{status}");
         assert!(!a.status().signed_in, "{status}：帳號已停用或刪除，登入不可能恢復");
     }
 }

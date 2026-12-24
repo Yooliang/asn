@@ -1,4 +1,5 @@
 //! 登入流程的前半：PKCE 與狀態碼、網址組裝與解析、本機回呼伺服器等網頁登入的回呼。
+use crate::err_code::coded;
 use super::*;
 
 /// 回呼埠範圍：要在 Supabase 後台逐個加進 Redirect URLs 白名單（見 docs/AUTH.md）
@@ -66,7 +67,7 @@ pub fn redirect_to(port: u16, state: &str) -> String {
 
 pub fn authorize_url(auth_base: &str, provider: &str, redirect: &str, challenge: &str) -> Result<String, String> {
     if !provider_ok(provider) {
-        return Err("不支援這種登入方式".into());
+        return Err(coded("login", "no_provider", &[]));
     }
     Ok(format!(
         "{auth_base}/auth/v1/authorize?provider={provider}&redirect_to={}&code_challenge={challenge}&code_challenge_method=s256",
@@ -208,7 +209,7 @@ pub fn bind_loopback() -> Result<(TcpListener, u16), String> {
             return Ok((l, port));
         }
     }
-    Err(format!("本機的 {PORT_FIRST}～{PORT_LAST} 埠都被占用了，沒辦法接登入回呼"))
+    Err(coded("login", "ports_taken", &[("first", &PORT_FIRST.to_string()), ("last", &PORT_LAST.to_string())]))
 }
 
 /// 等一次有效回呼。回授權碼；逾時、被取消、登入失敗都回錯誤字串。最多處理 30 條連線（防亂打），整個伺服器隨函式結束關閉。
@@ -218,16 +219,16 @@ pub fn wait_for_code(listener: TcpListener, port: u16, expect_state: &str, timeo
     let mut handled = 0;
     loop {
         if cancel.load(Ordering::Relaxed) {
-            return Err("已取消登入".into());
+            return Err(coded("login", "cancelled", &[]));
         }
         if Instant::now() >= deadline {
-            return Err("登入逾時，請再試一次".into());
+            return Err(coded("login", "timed_out", &[]));
         }
         match listener.accept() {
             Ok((mut s, _)) => {
                 handled += 1;
                 if handled > 30 {
-                    return Err("登入回呼收到太多無關的請求，已停止".into());
+                    return Err(coded("login", "too_many", &[]));
                 }
                 let _ = s.set_nonblocking(false);
                 let _ = s.set_read_timeout(Some(Duration::from_secs(2)));

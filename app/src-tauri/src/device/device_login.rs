@@ -3,6 +3,7 @@
 //!
 //! 規矩：金鑰只在 [`Poll::Approved`] 裡出現一次，直接寫檔；不進 log、不印出（Debug 一律遮住金鑰與裝置碼）。
 //! 本檔是核心模組（無視窗橋也要用），不得碰 tauri。
+use crate::err_code::coded;
 use serde_json::{json, Value};
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -55,11 +56,11 @@ pub const CODE_TTL_SECS: u64 = 600;
 pub fn approve_error_text(code: &str) -> Option<String> {
     let minutes = CODE_TTL_SECS / 60;
     Some(match code {
-        "invalid_code" => format!("設備碼不對，或已經過期（{minutes} 分鐘有效）。請看主機上顯示的設備碼再輸入一次"),
-        "rate_limited" => "輸錯太多次了，請 15 分鐘後再試".to_string(),
-        "id_taken" => "這個節點代號已經有人用了，請換一個".to_string(),
-        "bad_id_prefix" => "節點代號的開頭不符合這個帳號的規則，請留空讓系統自動取，或改用帳號指定的開頭".to_string(),
-        "too_many" => "節點（電腦、雲端代理、無畫面主機）已達上限，請先撤銷用不到的".to_string(),
+        "invalid_code" => coded("cloud", "host_code_wrong", &[("minutes", &minutes.to_string())]),
+        "rate_limited" => coded("cloud", "too_many_tries", &[]),
+        "id_taken" => coded("cloud", "id_taken", &[]),
+        "bad_id_prefix" => coded("cloud", "bad_id_prefix", &[]),
+        "too_many" => coded("cloud", "nodes_full", &[]),
         _ => return None,
     })
 }
@@ -73,11 +74,11 @@ pub fn user_code(raw_code: &str) -> Option<String> {
 }
 
 pub fn approve_body(raw_code: &str, raw_name: &str, raw_id: &str) -> Result<Value, String> {
-    let code = user_code(raw_code).ok_or("請輸入主機上顯示的 8 碼設備碼（例如 ABCD-2345）")?;
+    let code = user_code(raw_code).ok_or_else(|| coded("cloud", "host_code", &[]))?;
     let name = raw_name.trim();
     let n = name.chars().count();
     if n == 0 || n > 40 || name.chars().any(|c| c.is_control()) {
-        return Err("請輸入這台主機的名字（1 到 40 個字）".into());
+        return Err(coded("cloud", "host_name", &[]));
     }
     let mut body = json!({ "user_code": code, "name": name });
     put_node_id(&mut body, raw_id)?;
@@ -90,7 +91,7 @@ pub fn put_node_id(body: &mut Value, raw_id: &str) -> Result<(), String> {
         return Ok(());
     }
     if !crate::identity::valid_id(id) {
-        return Err("節點代號只能用英文、數字、-、_，最多 32 個字".into());
+        return Err(coded("cloud", "bad_node_id", &[]));
     }
     body["node_id"] = json!(id);
     Ok(())

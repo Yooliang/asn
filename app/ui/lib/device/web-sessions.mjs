@@ -1,6 +1,6 @@
 import { agoText } from '../account/cloud-invite.mjs'
 import { stripCode } from '../notice/err-head.mjs'
-import { msgOf, plainChineseError } from '../notice/plain-errors.mjs'
+import { codedText, msgOf, plainChineseError } from '../notice/plain-errors.mjs'
 import { trimmed as str } from '../core/value.mjs'
 import { webSessionsApi } from '../core/tauri.mjs'
 
@@ -45,6 +45,8 @@ export const sessionRowOf = r => ({
 })
 
 export const plainError = (e, fallback) => {
+  const said = codedText(e)
+  if (said) return said
   const plain = plainChineseError(stripCode(msgOf(e)), fallback)
   return INTERNAL_DETAIL.test(plain) ? fallback : plain
 }

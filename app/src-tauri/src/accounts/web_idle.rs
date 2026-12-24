@@ -1,3 +1,4 @@
+use crate::err_code::coded;
 use crate::account::{call, ctx};
 use crate::auth::AuthState;
 use serde_json::{json, Value};
@@ -10,7 +11,7 @@ pub fn web_idle_of(v: &Value) -> Result<u32, String> {
         .and_then(Value::as_u64)
         .and_then(|n| u32::try_from(n).ok())
         .filter(|n| WEB_IDLE_OPTIONS.contains(n))
-        .ok_or_else(|| "這項設定暫時讀不到，請稍後再試".to_string())
+        .ok_or_else(|| coded("account", "setting_unreadable", &[]))
 }
 
 #[tauri::command]
@@ -24,13 +25,13 @@ pub async fn auth_web_idle_get(auth: State<'_, AuthState>) -> Result<u32, String
 #[tauri::command]
 pub async fn auth_web_idle_set(auth: State<'_, AuthState>, minutes: u32) -> Result<u32, String> {
     if !WEB_IDLE_OPTIONS.contains(&minutes) {
-        return Err("沒有這個選項，請重新選".into());
+        return Err(coded("account", "no_option", &[]));
     }
     let c = ctx()?;
     let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
     let v = call(&c.client, &c.relay_url, &token, "account_settings", None, json!({ "web_idle_minutes": minutes })).await?;
     if web_idle_of(&v)? != minutes {
-        return Err("這項設定沒有存成，請稍後再試".into());
+        return Err(coded("account", "setting_not_saved", &[]));
     }
     Ok(minutes)
 }

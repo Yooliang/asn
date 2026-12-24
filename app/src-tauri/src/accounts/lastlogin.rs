@@ -1,6 +1,7 @@
 //! 「上次登入」的記憶：ASN 資料夾裡的 last-login.json，只放登入方式與頭像（data URL），不放任何權杖或 email。
 //! 登入成功時寫入；登出時保留（它就是「上次登入」的記憶）。登入畫面用它顯示頭像與「上次使用」標籤。
 //! 頭像：名單視窗設定的這台大頭貼（custom_avatar）優先，沒有就用登入帳號的頭像（account_avatar，登入時下載存成本機小圖）。
+use crate::err_code::coded;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -59,7 +60,7 @@ fn write(dir: &Path, l: &LastLogin) -> Result<(), String> {
 /// 登入成功：記下登入方式與帳號頭像；之前記的「這台大頭貼」保留
 pub fn save_login(dir: &Path, provider: &str, account_avatar: Option<String>) -> Result<(), String> {
     if !crate::auth::provider_ok(provider) {
-        return Err("不支援這種登入方式".into());
+        return Err(coded("login", "no_provider", &[]));
     }
     let custom = load(dir).and_then(|l| l.custom_avatar);
     write(dir, &LastLogin { provider: provider.to_string(), account_avatar: account_avatar.filter(|a| valid_data_url(a)), custom_avatar: custom })
@@ -70,7 +71,7 @@ pub fn set_custom_avatar(dir: &Path, avatar: Option<String>) -> Result<(), Strin
     let Some(mut l) = load(dir) else { return Ok(()) };
     if let Some(a) = &avatar {
         if !valid_data_url(a) {
-            return Err("不是有效的圖片".into());
+            return Err(coded("login", "bad_image", &[]));
         }
     }
     if l.custom_avatar == avatar {

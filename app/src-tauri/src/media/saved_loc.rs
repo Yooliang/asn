@@ -9,6 +9,7 @@
 //! - 電腦存的是完整路徑（只拿來查在不在、開上一層資料夾）；手機只存顯示用文字，絕不拿來開任何東西。
 //! - 手機另外記外殼匯出時拿到的「項目位址」（`uri`，系統下載清單裡那個項目的位址）：只原樣交還給畫面，由畫面請外殼查「這個項目還在不在」；
 //!   Rust 端**絕不拿它開任何東西、也不自己查**。位址的格式檢查只有 `is_download_uri` 這一份（外殼那邊 `ExportedItem.isItemUri` 是另一份，兩邊寫同一條）。
+use crate::err_code::coded;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -27,12 +28,6 @@ pub const CHECK_TIMEOUT: Duration = Duration::from_secs(2);
 pub const LABEL_MAX_CHARS: usize = 120;
 const ID_MAX_LEN: usize = 64;
 
-const BAD_ID: &str = "附件編號格式不對";
-const GONE: &str = "找不到這個檔案，可能已被移動或刪除";
-const NEVER_SAVED: &str = "還沒有存過這個檔案";
-const UNSURE: &str = "暫時查不到這個檔案，請稍後再試";
-const NO_OPEN: &str = "這種檔案不能直接開啟，請改按「開啟資料夾」";
-const NO_MARK: &str = "這個檔案不能直接開啟，請改按「開啟資料夾」";
 
 /// 一筆記錄。電腦：`path`＝存檔的完整路徑；手機：`label`＝只給人看的字串、`uri`＝外殼匯出時拿到的項目位址（沒有＝舊記錄或外殼沒給）。
 /// `at`＝存檔時間（unix 秒）
@@ -200,7 +195,7 @@ pub fn is_download_uri(s: &str) -> bool {
 impl Entry {
     /// 電腦：存到某個完整路徑。路徑要是完整路徑、而且是有效文字；編號先正規化
     pub fn at_path(id: &str, path: &Path, at: i64) -> Result<Entry, String> {
-        let id = norm_id(id).ok_or(BAD_ID)?;
+        let id = norm_id(id).ok_or_else(|| coded("saved", "bad_id", &[]))?;
         if !path.is_absolute() {
             return Err("存檔位置不是完整路徑".into());
         }
@@ -210,7 +205,7 @@ impl Entry {
 
     /// 手機：記顯示用文字（清理後不能是空的）與外殼給的項目位址（可以沒有；格式不合格的丟掉、當作沒有，不讓存檔失敗）
     pub fn with_label(id: &str, label: &str, uri: Option<&str>, at: i64) -> Result<Entry, String> {
-        let id = norm_id(id).ok_or(BAD_ID)?;
+        let id = norm_id(id).ok_or_else(|| coded("saved", "bad_id", &[]))?;
         let label = clean_label(label);
         if label.is_empty() {
             return Err("沒有可記錄的存檔位置".into());
@@ -434,12 +429,12 @@ pub fn assumed_here(file: &Path, ids: &[String], log: &dyn Fn(&str)) -> Vec<Save
 /// 照附件編號取出記錄與它的完整路徑：沒記錄＝還沒存過；路徑不是完整路徑（記錄被改過，或手機只有顯示用文字）就不信。
 /// 錯誤都是給人看的白話，不含路徑；原因另外寫 log。「開資料夾」與「開檔案」共用
 fn recorded_path(file: &Path, id: &str, log: &dyn Fn(&str)) -> Result<(Entry, PathBuf), String> {
-    let id = norm_id(id).ok_or(NEVER_SAVED)?;
+    let id = norm_id(id).ok_or_else(|| coded("saved", "never_saved", &[]))?;
     let table = load_or_empty(file, log);
-    let entry = find(&table, &id).ok_or(NEVER_SAVED)?.clone();
+    let entry = find(&table, &id).ok_or_else(|| coded("saved", "never_saved", &[]))?.clone();
     let Some(path) = entry.path.as_deref().map(PathBuf::from).filter(|p| p.is_absolute()) else {
         log("[存檔位置] 這筆記錄沒有可用的完整路徑，不開");
-        return Err(GONE.into());
+        return Err(coded("saved", "gone", &[]));
     };
     Ok((entry, path))
 }
@@ -448,11 +443,11 @@ fn recorded_path(file: &Path, id: &str, log: &dyn Fn(&str)) -> Result<(Entry, Pa
 /// 錯誤都是給人看的白話，不含路徑；原因另外寫 log
 pub fn reveal_dir_with(file: &Path, id: &str, exists: Exists, timeout: Duration, log: &dyn Fn(&str)) -> Result<PathBuf, String> {
     let (entry, path) = recorded_path(file, id, log)?;
-    let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).ok_or(GONE)?;
+    let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).ok_or_else(|| coded("saved", "gone", &[]))?;
     match state_of(probe_entry(&entry, &exists, None, timeout, log)) {
         State::Here => Ok(dir.to_path_buf()),
-        State::Moved => Err(GONE.into()),
-        State::Unknown => Err(UNSURE.into()),
+        State::Moved => Err(coded("saved", "gone", &[])),
+        State::Unknown => Err(coded("saved", "unsure", &[])),
     }
 }
 
@@ -470,16 +465,16 @@ pub fn open_target_with(file: &Path, id: &str, check: Exists, marked: Marked, ti
     let rule = open_rule(&path);
     if rule == OpenRule::No {
         log(&format!("[存檔位置] 副檔名不在放行清單，不直接開啟（只能開資料夾）：{}", path.display()));
-        return Err(NO_OPEN.into());
+        return Err(coded("saved", "no_open", &[]));
     }
     match probe_entry(&entry, &check, Some(&marked), timeout, log) {
         Some(Probe { here: true, marked: false }) if rule == OpenRule::NeedsMark => {
             log(&format!("[存檔位置] 這個檔案沒有標記為網路下載，不直接開啟（只能開資料夾）：{}", path.display()));
-            Err(NO_MARK.into())
+            Err(coded("saved", "no_mark", &[]))
         }
         Some(Probe { here: true, .. }) => Ok(path),
-        Some(_) => Err(GONE.into()),
-        None => Err(UNSURE.into()),
+        Some(_) => Err(coded("saved", "gone", &[])),
+        None => Err(coded("saved", "unsure", &[])),
     }
 }
 

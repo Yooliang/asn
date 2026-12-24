@@ -1,8 +1,10 @@
+import { msgOf } from '../notice/plain-errors.mjs'
 export const ALPHABET_RE = /^[A-HJ-NP-Z2-9]{8}$/
 export const PEEK_KINDS = new Set(['cloud', 'host', 'bind'])
 const hasControl = s => /[\u0000-\u001f\u007f-\u009f]/.test(s)
 
-export const STALE_CODE = /已經用過|已經過期/
+const STALE_CODES = new Set(['cloud:invalid_code', 'cloud:host_code_wrong'])
+export const isStaleCode = e => STALE_CODES.has(e?.code) || /已經用過|已經過期/.test(msgOf(e))
 export const UNKNOWN_KIND_TEXT = '這組碼無法辨認，請重新取得'
 export const BIND_TEXT = Object.freeze({
   review: '請先看清楚上面的說明，確認沒問題再按一次「確認」。',

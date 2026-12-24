@@ -1,4 +1,4 @@
-import { msgOf } from '../notice/plain-errors.mjs'
+import { codedText, msgOf } from '../notice/plain-errors.mjs'
 
 export const DEFAULT_NAME = '雲端代理'
 export const POLL_MS = 20000
@@ -24,7 +24,7 @@ export function startCloudPoll({ load, screen = null, ms = POLL_MS, every = setI
   return () => { stopped = true; cancel(id); if (typeof off === 'function') off() }
 }
 
-export const cloudErrorText = e => msgOf(e).trim() || '沒有成功，請再試一次'
+export const cloudErrorText = e => codedText(e) || msgOf(e).trim() || '沒有成功，請再試一次'
 
 export function cleanName(raw) {
   const s = String(raw ?? '').trim()

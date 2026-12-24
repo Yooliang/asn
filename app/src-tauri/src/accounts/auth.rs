@@ -4,6 +4,7 @@
 //! 不被別的程式註冊同名網址協定搶走；伺服器只收一次有效回呼，5 分鐘沒有就關閉。
 //! 權杖只在這個模組與 Rust 記憶體：存取憑證只放記憶體，更新憑證存 Windows 的 DPAPI 加密檔（其他系統是 0600 檔）；
 //! 不進 log、不傳前端（前端只拿得到「有沒有登入、email」）。
+use crate::err_code::coded;
 use base64::Engine;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -62,9 +63,9 @@ struct TokenErr {
 
 /// 後台回的權杖 JSON → Session。缺欄位或空值都算失敗
 pub fn session_from_json(text: &str, now: u64) -> Result<Session, String> {
-    let r: TokenResp = serde_json::from_str(text).map_err(|_| "後台回應的格式不對".to_string())?;
+    let r: TokenResp = serde_json::from_str(text).map_err(|_| coded("login", "bad_reply", &[]))?;
     if r.access_token.is_empty() || r.refresh_token.is_empty() {
-        return Err("後台沒有回登入憑證".into());
+        return Err(coded("login", "no_token", &[]));
     }
     let secs = if r.expires_in == 0 { 3600 } else { r.expires_in };
     Ok(Session {
@@ -193,9 +194,9 @@ async fn token_request(client: &reqwest::Client, auth_base: &str, anon: &str, gr
         .json(&body)
         .send()
         .await
-        .map_err(|_| AuthFail::Transient("連不上登入服務".into()))?;
+        .map_err(|_| AuthFail::Transient(coded("login", "offline", &[])))?;
     let status = r.status();
-    let text = r.text().await.map_err(|_| AuthFail::Transient("讀不到登入服務的回應".into()))?;
+    let text = r.text().await.map_err(|_| AuthFail::Transient(coded("login", "no_reply", &[])))?;
     if status.is_success() {
         return session_from_json(&text, now_ms()).map_err(AuthFail::Transient);
     }
@@ -204,7 +205,7 @@ async fn token_request(client: &reqwest::Client, auth_base: &str, anon: &str, gr
     if status.is_client_error() && !temporary_client_error(status.as_u16()) {
         let code = token_error_code(&text);
         let detail = format!("status={} error_code={}", status.as_u16(), code);
-        let msg = if why.is_empty() { format!("登入服務拒絕（{}）", status.as_u16()) } else { why.clone() };
+        let msg = if why.is_empty() { coded("login", "refused", &[("status", &status.as_u16().to_string())]) } else { why.clone() };
         // 換登入碼（登入流程）照舊：被拒就是被拒。更新憑證只有明確的錯誤代碼才算失效（#1764 B）
         if grant != "refresh_token" {
             return Err(AuthFail::Rejected(msg, detail));
@@ -215,7 +216,7 @@ async fn token_request(client: &reqwest::Client, auth_base: &str, anon: &str, gr
             RefreshVerdict::Doubtful => Err(AuthFail::Doubtful(msg, detail)),
         }
     } else {
-        Err(AuthFail::Transient(format!("登入服務暫時有問題（{}）", status.as_u16())))
+        Err(AuthFail::Transient(coded("login", "service_down", &[("status", &status.as_u16().to_string())])))
     }
 }
 
@@ -229,9 +230,13 @@ pub async fn refresh(client: &reqwest::Client, auth_base: &str, anon: &str, refr
 
 // ---------- 登入狀態 ----------
 
-/// `access_token` 的兩種固定失敗訊息；auth_notice 靠它們分辨「沒登入」與「登入已失效」（#1764）
-pub const ERR_NOT_SIGNED_IN: &str = "還沒有登入";
-pub const ERR_LOGIN_EXPIRED: &str = "登入已過期，請重新登入";
+pub fn not_signed_in() -> String {
+    coded("login", "none", &[])
+}
+
+pub fn login_expired() -> String {
+    coded("login", "expired", &[])
+}
 
 /// 登入服務暫時失敗後，等這麼久才再試：畫面每 15 秒會查一次遠端更新，斷線時不該跟著每 15 秒打登入服務
 const RETRY_WAIT_MS: i64 = 60_000;
@@ -391,13 +396,13 @@ impl AuthState {
                 let from_pending = self.pending();
                 let stored = match from_pending.clone() {
                     Some(l) => l,
-                    None => self.store.load()?.ok_or(ERR_NOT_SIGNED_IN)?,
+                    None => self.store.load()?.ok_or_else(not_signed_in)?,
                 };
                 if (now_ms() as i64) < self.retry_after_ms.load(Ordering::SeqCst) {
                     if self.doubtful_streak.load(Ordering::SeqCst) >= DOUBTFUL_LIMIT {
-                        return Err(ERR_LOGIN_EXPIRED.into());
+                        return Err(login_expired());
                     }
-                    return Err("登入服務暫時連不上，稍後會自動再試".into());
+                    return Err(coded("login", "retry_later", &[]));
                 }
                 *slot = Some(self.spawn_refresh(client, auth_base, anon, stored, from_pending.is_some()));
             }
@@ -413,7 +418,7 @@ impl AuthState {
             match res {
                 Ok(s) => {
                     match &current {
-                        None => return Err(ERR_NOT_SIGNED_IN.into()), // 換到一半登出了：不復活
+                        None => return Err(not_signed_in()), // 換到一半登出了：不復活
                         // 換到一半重新登入：用新的。存檔失敗時存檔裡還是舊的那把，那是我們自己換到的新憑證，不能丟
                         Some(l) if l.refresh_token != s.refresh_token && !still_current(&current) => continue,
                         Some(_) => {}
@@ -441,7 +446,7 @@ impl AuthState {
                             note(&detail);
                         }
                         let _ = self.sign_out();
-                        return Err(ERR_LOGIN_EXPIRED.into());
+                        return Err(login_expired());
                     }
                 }
                 Err(AuthFail::Doubtful(m, detail)) => {
@@ -454,7 +459,7 @@ impl AuthState {
                             t();
                         }
                     }
-                    return Err(if n >= DOUBTFUL_LIMIT { ERR_LOGIN_EXPIRED.into() } else { m });
+                    return Err(if n >= DOUBTFUL_LIMIT { login_expired() } else { m });
                 }
                 Err(AuthFail::Transient(m)) => {
                     self.retry_after_ms.store(now_ms() as i64 + self.retry_wait_ms, Ordering::SeqCst);
@@ -462,7 +467,7 @@ impl AuthState {
                 }
             }
         }
-        Err("登入狀態剛變更，請再試一次".into())
+        Err(coded("login", "just_changed", &[]))
     }
 
     fn fresh_token(&self) -> Option<String> {
@@ -495,10 +500,10 @@ impl AuthState {
     /// 完整登入流程。open＝開系統瀏覽器（失敗就連同網址一起回報，讓人自己貼）。
     pub async fn login(&self, client: &reqwest::Client, auth_base: &str, anon: &str, provider: &str, open: impl Fn(&str) -> Result<(), String>) -> Result<AuthStatus, String> {
         if !provider_ok(provider) {
-            return Err("不支援這種登入方式".into());
+            return Err(coded("login", "no_provider", &[]));
         }
         if self.busy.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_err() {
-            return Err("已經在等登入了，請先完成或取消".into());
+            return Err(coded("login", "busy", &[]));
         }
         let _guard = BusyGuard(&self.busy);
         self.cancel.store(false, Ordering::SeqCst);
@@ -507,7 +512,7 @@ impl AuthState {
         let (listener, port) = bind_loopback()?;
         let url = authorize_url(auth_base, provider, &redirect_to(port, &state), &challenge_of(&verifier))?;
         if open(&url).is_err() {
-            return Err(format!("沒辦法自動開啟瀏覽器，請自己開這個網址登入：{url}"));
+            return Err(coded("login", "open_yourself", &[("url", &url)]));
         }
         let st = state.clone();
         let cancel = self.cancel.clone();

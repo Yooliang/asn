@@ -3,7 +3,7 @@
 use super::*;
 use crate::download_mark;
 
-const NO_MARK: &str = "這個檔案不能直接開啟，請改按「開啟資料夾」";
+const NO_MARK: &str = "[saved:no_mark] 這個檔案不能直接開啟，請改按「開啟資料夾」";
 
 /// 路徑指到（不必真的存在的）完整路徑的一筆記錄
 fn entry_of(n: usize, leaf: &str) -> Entry {
@@ -223,13 +223,13 @@ fn 要標記的檔搬走或卡住_先講檔案的事_不查標記() {
     let h = hits();
     let gate = Gate::new();
     let stuck = open_target_with(&file, &id(1), gate.exists_fn(Arc::new(Mutex::new(vec![]))), counting(&h, true), Duration::from_millis(200), &|_| {}).unwrap_err();
-    assert_eq!(stuck, "暫時查不到這個檔案，請稍後再試");
+    assert_eq!(stuck, "[saved:unsure] 暫時查不到這個檔案，請稍後再試");
     assert_eq!(h.load(Ordering::SeqCst), 0, "沒確定檔案在原位之前不查標記（放掉閘門之前看）");
     gate.open();
     let h = hits();   // 換一個計數：上面卡住的那條執行緒放開後會自己接著查完，不能和下面混在一起
     std::fs::remove_file(&saved).unwrap();
     let gone = open_target_with(&file, &id(1), Arc::new(is_regular_file), counting(&h, true), Duration::from_secs(1), &|_| {}).unwrap_err();
-    assert_eq!(gone, "找不到這個檔案，可能已被移動或刪除");
+    assert_eq!(gone, "[saved:gone] 找不到這個檔案，可能已被移動或刪除");
     assert_eq!(h.load(Ordering::SeqCst), 0, "檔案不在了就不查標記");
 }
 
@@ -242,7 +242,7 @@ fn 要標記的路徑是資料夾或連結_不開_也不查標記() {
     record_path(&file, &id(1), &dir, NOW, &|_| {}).unwrap();
     let h = hits();
     let e = open_target_with(&file, &id(1), Arc::new(is_regular_file), counting(&h, true), Duration::from_secs(1), &|_| {}).unwrap_err();
-    assert_eq!(e, "找不到這個檔案，可能已被移動或刪除", "資料夾不是一般檔案");
+    assert_eq!(e, "[saved:gone] 找不到這個檔案，可能已被移動或刪除", "資料夾不是一般檔案");
     assert_eq!(h.load(Ordering::SeqCst), 0, "不是一般檔案就不用查標記");
     let real = real_file(d.path(), "real.docx");
     let link = d.path().join("link.docx");
@@ -252,7 +252,7 @@ fn 要標記的路徑是資料夾或連結_不開_也不查標記() {
     }
     record_path(&file, &id(1), &link, NOW, &|_| {}).unwrap();
     let e = open_target_with(&file, &id(1), Arc::new(is_regular_file), counting(&h, true), Duration::from_secs(1), &|_| {}).unwrap_err();
-    assert_eq!(e, "找不到這個檔案，可能已被移動或刪除", "不跟連結：連結不算一般檔案");
+    assert_eq!(e, "[saved:gone] 找不到這個檔案，可能已被移動或刪除", "不跟連結：連結不算一般檔案");
     assert_eq!(h.load(Ordering::SeqCst), 0);
 }
 

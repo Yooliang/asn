@@ -345,9 +345,9 @@ fn 開啟資料夾只給上一層_檔案不在或沒記錄回白話錯誤() {
     let tmp = d.path().to_string_lossy().to_string();
     std::fs::remove_file(&saved).unwrap();
     let gone = reveal_dir(&file, &id(1), &log).unwrap_err();
-    assert_eq!(gone, "找不到這個檔案，可能已被移動或刪除");
+    assert_eq!(gone, "[saved:gone] 找不到這個檔案，可能已被移動或刪除");
     let never = reveal_dir(&file, &id(2), &log).unwrap_err();
-    assert_eq!(never, "還沒有存過這個檔案");
+    assert_eq!(never, "[saved:never_saved] 還沒有存過這個檔案");
     for e in [&gone, &never] {
         assert!(!e.contains(&tmp) && !e.contains("saved-locations"), "畫面上不放路徑與檔名：{e}");
     }
@@ -363,7 +363,7 @@ fn 開啟資料夾查不準時回稍後再試() {
     let gate = Gate::new();
     let e = reveal_dir_with(&file, &id(1), gate.exists_fn(Arc::new(Mutex::new(vec![]))), Duration::from_millis(200), &|_| {}).unwrap_err();
     gate.open();
-    assert_eq!(e, "暫時查不到這個檔案，請稍後再試");
+    assert_eq!(e, "[saved:unsure] 暫時查不到這個檔案，請稍後再試");
 }
 
 #[test]
