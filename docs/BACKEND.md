@@ -63,9 +63,7 @@ supabase/
 
 - `relay-purge-attachments`（pg_cron）：每天 03:27（UTC）把到期（30 天）與放棄的上傳標成 `expired` 並清掉縮圖；實體檔案由函式的 `attach_sweep` 經 Storage API 刪除。migration `20261020000500`。
 
-- `relay-purge-requests-90d`（pg_cron）：每天 03:19（UTC）刪除超過 90 天的開新夥伴要求（含第一句話）、夥伴動作（含交接說明）、群組確認、補卡請求與終端請求。migration `20261224486000`。
-
-- `relay-purge-attempts`（pg_cron）：每天 03:21（UTC）刪除過期超過 90 天又沒人用過的群組邀請、超過 1 天的開邀請次數紀錄、超過 1 天又沒扣卡的叫醒次數紀錄。用過的邀請與扣過卡的叫醒紀錄留著。migration `20261224486000`。
+- `relay-purge-text-90d`（pg_cron）：每天 03:19（UTC）把超過 90 天的內容刪掉：開新夥伴的第一句話、夥伴動作附的交接說明、群組確認與補卡請求的摘要（那筆紀錄本身留著）；過期超過 90 天又沒人用過的群組邀請整筆刪，用過的留著。migration `20261224486000`。
 
 ### 附件（照片與檔案）
 

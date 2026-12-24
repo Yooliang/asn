@@ -1,17 +1,11 @@
 begin;
 
-select cron.schedule('relay-purge-requests-90d', '19 3 * * *', $$
-  delete from relay.launches where created_at < now() - interval '90 days';
-  delete from relay.partner_ops where created_at < now() - interval '90 days';
-  delete from relay.room_confirms where created_at < now() - interval '90 days';
-  delete from relay.room_card_requests where created_at < now() - interval '90 days';
-  delete from relay.term_requests where created_at < now() - interval '90 days';
-$$);
-
-select cron.schedule('relay-purge-attempts', '21 3 * * *', $$
+select cron.schedule('relay-purge-text-90d', '19 3 * * *', $$
+  update relay.launches set first_message = null where first_message is not null and created_at < now() - interval '90 days';
+  update relay.partner_ops set note = null where note is not null and created_at < now() - interval '90 days';
+  update relay.room_confirms set summary = '（超過 90 天，內容已刪除）' where summary <> '（超過 90 天，內容已刪除）' and created_at < now() - interval '90 days';
+  update relay.room_card_requests set summary = '（超過 90 天，內容已刪除）' where summary <> '（超過 90 天，內容已刪除）' and created_at < now() - interval '90 days';
   delete from relay.person_invites where used_at is null and expires_at < now() - interval '90 days';
-  delete from relay.invite_attempts where at < now() - interval '1 day';
-  delete from relay.room_wakes where not card and at < now() - interval '1 day';
 $$);
 
 commit;

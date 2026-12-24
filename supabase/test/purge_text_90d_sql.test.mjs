@@ -7,7 +7,8 @@ import { destructiveParts } from '../../release/migration_risk.mjs'
 closeAtEnd()
 
 const F = '20261224486000_purge_text_90d.sql'
-const JOBS = ['relay-purge-requests-90d', 'relay-purge-attempts']
+const JOBS = ['relay-purge-text-90d']
+const GONE = '（超過 90 天，內容已刪除）'
 const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 
@@ -29,25 +30,17 @@ const SEED = `
     select 'r1', 'pc1~a', '${U1}', 'deploy', v.tag, now() - v.age from (values ('滿期', interval '91 days'), ('留著', interval '89 days')) v(tag, age);
   insert into relay.room_card_requests(room_id, requester, ai_node, ai_partner, user_id, member, seq, summary, created_at)
     select 'r1', 'pc1~a', 'pc1', '${P1}', '${U2}', '~u:${U2}', v.seq, v.tag, now() - v.age from (values (1, '滿期', interval '91 days'), (2, '留著', interval '89 days')) v(seq, tag, age);
-  insert into relay.term_requests(tenant_id, node, kind, term_id, body_hash, detail, created_at)
-    select '${T1}', 'pc1', 'send', 't1', repeat('a', 64), v.tag, now() - v.age from (values ('滿期', interval '91 days'), ('留著', interval '89 days')) v(tag, age);
   insert into relay.person_invites(code_hash, kind, room_id, created_by_user, ai_note, expires_at, used_at, used_by_user)
     select v.code, 'room', 'r1', '${U1}', v.tag, now() - v.age, v.used, case when v.used is not null then '${U2}'::uuid end from (values
       (repeat('1', 64), '滿期', interval '91 days', null::timestamptz), (repeat('2', 64), '留著：過期沒多久', interval '89 days', null),
-      (repeat('3', 64), '留著：用過的', interval '200 days', now() - interval '201 days')) v(code, tag, age, used);
-  insert into relay.invite_attempts(user_id, at) values ('${U1}', now() - interval '25 hours'), ('${U2}', now() - interval '59 minutes');
-  insert into relay.room_wakes(room_id, target, card, at) values
-    ('r1', '滿期', false, now() - interval '25 hours'), ('r1', '留著', false, now() - interval '59 minutes'), ('r1', '留著：扣過卡', true, now() - interval '200 days');`
+      (repeat('3', 64), '留著：用過的', interval '200 days', now() - interval '201 days')) v(code, tag, age, used);`
 
 const LEFT = {
-  launches: ['name', ['留著']],
-  partner_ops: ['name', ['留著']],
-  room_confirms: ['summary', ['留著']],
-  room_card_requests: ['summary', ['留著']],
-  term_requests: ['detail', ['留著']],
+  launches: ["name || '：' || coalesce(first_message, '')", ['滿期：', '留著：第一句話']],
+  partner_ops: ["name || '：' || coalesce(note, '')", ['滿期：', '留著：交接說明']],
+  room_confirms: ["kind || '：' || summary", [`deploy：${GONE}`, 'deploy：留著']],
+  room_card_requests: ["seq || '：' || summary", [`1：${GONE}`, '2：留著']],
   person_invites: ['ai_note', ['留著：用過的', '留著：過期沒多久']],
-  invite_attempts: ['user_id::text', [U2]],
-  room_wakes: ['target', ['留著', '留著：扣過卡']],
 }
 
 let db = null
@@ -60,15 +53,17 @@ const rows = async sql => (await db.query(sql)).rows
 const left = async (table, col) => (await rows(`select ${col} v from relay.${table} order by 1`)).map(r => r.v).sort()
 const jobs = () => rows(`select jobname, command from cron.job where jobname in (${JOBS.map(j => `'${j}'`).join(', ')}) order by jobid`)
 
-test('#7385 每天的清理：第一句話、交接說明、確認與補卡的摘要、終端請求滿 90 天就刪，過期沒用過的邀請與只看近一小時的次數紀錄也清，其餘都留著', { skip }, async () => {
-  for (const [table, [col, keep]] of Object.entries(LEFT)) assert.ok((await left(table, col)).length > keep.length, `${table} 的測試資料沒有滿期的列`)
+test('#7385 每天的清理：滿 90 天就刪掉第一句話、交接說明、確認與補卡的摘要，那筆紀錄本身留著；過期滿 90 天又沒人用過的邀請整筆刪；沒滿的與用過的邀請不動', { skip }, async () => {
+  for (const [table, [col, keep]] of Object.entries(LEFT)) assert.notDeepEqual(await left(table, col), [...keep].sort(), `${table} 的測試資料沒有滿期的內容`)
   const list = await jobs()
   assert.deepEqual(list.map(j => j.jobname), JOBS)
-  for (const j of list) await db.exec(j.command)
-  for (const [table, [col, keep]] of Object.entries(LEFT)) assert.deepEqual(await left(table, col), [...keep].sort(), table)
+  for (let day = 0; day < 2; day++) {
+    for (const j of list) await db.exec(j.command)
+    for (const [table, [col, keep]] of Object.entries(LEFT)) assert.deepEqual(await left(table, col), [...keep].sort(), table)
+  }
 })
 
-test('#7385 回復檔把兩個排程拿掉，其他清理還在', { skip }, async () => {
+test('#7385 回復檔把排程拿掉，其他清理還在', { skip }, async () => {
   const before = (await rows('select jobname from cron.job')).length
   await db.exec(runnable(readMigration(`../rollback/${F.replace('.sql', '_down.sql')}`)))
   assert.deepEqual(await jobs(), [])
