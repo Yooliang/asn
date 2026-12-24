@@ -97,7 +97,7 @@ export function createOpRunner({ api, state, onDone = () => {}, onRecord = () =>
   let current = null
   const holding = new Set()
   const inFlight = new Map()
-  const lastRun = new Map()
+  let serial = 0
   const dropTimer = id => { if (timers.has(id)) { clearTimer(timers.get(id)); timers.delete(id) } due.delete(id) }
   const arm = (id, ms) => {
     if (holding.has(id)) { due.set(id, { at: now() + ms, held: ms }); return }
@@ -105,33 +105,37 @@ export function createOpRunner({ api, state, onDone = () => {}, onRecord = () =>
   }
   async function start(friend, op, input) {
     const id = friend.id
-    const same = inFlight.get(id)
-    if (same?.op === op) {
+    const doing = inFlight.get(id) ?? inFlight.set(id, new Map()).get(id)
+    const same = doing.get(op)
+    if (same) {
       showOnly(id)
-      if (lastRun.has(id)) state.runs = setRun(state.runs, id, lastRun.get(id))
+      dropTimer(id)
+      token.set(id, same.mine)
+      reqs.set(id, same.req)
+      if (same.last) state.runs = setRun(state.runs, id, same.last)
       return same.done
     }
-    const done = go(friend, op, input)
-    inFlight.set(id, { op, done })
-    try { return await done } finally { if (inFlight.get(id)?.done === done) { inFlight.delete(id); lastRun.delete(id) } }
+    const flight = { mine: ++serial, last: null, req: { friend, op, input: { ...input } } }
+    doing.set(op, flight)
+    flight.done = go(friend, op, input, flight)
+    try { return await flight.done } finally { doing.delete(op) }
   }
   function showOnly(id) {
     for (const other of Object.keys(state.runs ?? {})) if (other !== id) { dropTimer(other); holding.delete(other); state.runs = clearRun(state.runs, other) }
     current = id
   }
-  async function go(friend, op, input) {
+  async function go(friend, op, input, flight) {
     const id = friend.id
     showOnly(id)
-    reqs.set(id, { friend, op, input: { ...input } })
+    reqs.set(id, flight.req)
     dropTimer(id)
-    const mine = (token.get(id) ?? 0) + 1
+    const mine = flight.mine
     token.set(id, mine)
     const name = friend.nick || friend.agent || ''
     const put = view => {
-      if (view?.phase === 'failed' || token.get(id) !== mine) return
-      const now = { op, name, view, seq: mine }
-      lastRun.set(id, now)
-      if (current === id) state.runs = setRun(state.runs, id, now)
+      if (view?.phase === 'failed') return
+      flight.last = { op, name, view, seq: mine }
+      if (token.get(id) === mine && current === id) state.runs = setRun(state.runs, id, flight.last)
     }
     put(opProgressView(null, { op }))
     if (op === 'handover') bumpHanding(id, 1, state.handing)
@@ -161,7 +165,7 @@ export function createOpRunner({ api, state, onDone = () => {}, onRecord = () =>
     }
     return v
   }
-  function dismiss(id) { holding.delete(id); dropTimer(id); token.set(id, (token.get(id) ?? 0) + 1); state.runs = clearRun(state.runs, id) }
+  function dismiss(id) { holding.delete(id); dropTimer(id); token.set(id, ++serial); state.runs = clearRun(state.runs, id) }
   const retry = id => { const r = reqs.get(id); return r ? start(r.friend, r.op, r.input) : Promise.resolve(null) }
   // 暫停倒數：滑鼠停在狀態列上、手指按著時。沒有在倒數的（進行中）什麼都不做
   function hold(id) {

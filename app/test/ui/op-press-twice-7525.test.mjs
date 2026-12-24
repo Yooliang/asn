@@ -6,12 +6,13 @@ import { PID, fid } from '../fake-relay.mjs'
 const who = name => ({ id: fid('H', name), node: 'H', partnerId: PID('H', name), agent: name, nick: name, status: 'offline', engine: 'claude', device: '設備' })
 
 function rig() {
-  const w = { sent: [], open: [], state: { runs: {} } }
+  const w = { sent: [], open: [], tell: [], state: { runs: {} } }
   w.runner = createOpRunner({
     api: {}, state: w.state, failInBar: () => true, setTimer: () => 1, clearTimer: () => {},
     run: (_api, friend, op, _input, { onUpdate }) => {
       w.sent.push([friend.agent, op])
       onUpdate({ phase: 'working', done: false, text: `${op}中` })
+      w.tell.push(text => onUpdate({ phase: 'working', done: false, text }))
       return new Promise(r => w.open.push(view => { onUpdate(view); r(view) }))
     },
   })
@@ -69,4 +70,45 @@ test('#7525 中途操作別人再回來按同一顆：不重送，接著看到�
   assert.equal(w.sent.length, 2)
   assert.deepEqual(Object.keys(w.state.runs), [a.id])
   assert.equal(w.state.runs[a.id].view.text, 'resume中')
+})
+
+test('#7525 中間插了別的動作，再按原本那個也不重送，接著看它自己的進度和結果', async () => {
+  for (const [op, between] of [['resume', 'close'], ['handover', 'close']]) {
+    const w = rig()
+    const f = who('小文')
+    const first = w.runner.start(f, op, {})
+    const other = w.runner.start(f, between, {})
+    assert.equal(w.state.runs[f.id].view.text, `${between}中`)
+    w.runner.start(f, op, {})
+    w.runner.start(f, between, {})
+    w.runner.start(f, op, {})
+    assert.deepEqual(w.sent.map(x => x[1]), [op, between], '各只送一次')
+    assert.equal(w.state.runs[f.id].view.text, `${op}中`)
+    w.open[1]({ phase: 'done', done: true, text: '別的做完' })
+    await other
+    assert.equal(w.state.runs[f.id].view.text, `${op}中`, '別的做完不蓋掉正在看的這一個')
+    w.runner.start(f, between, {})
+    assert.equal(w.sent.length, 3, '做完的那個可以再送')
+    w.tell[0]('快好了')
+    assert.equal(w.state.runs[f.id].view.text, `${between}中`, '沒在看的不蓋掉畫面上這一個')
+    w.runner.start(f, op, {})
+    assert.equal(w.state.runs[f.id].view.text, '快好了', '接回來看到最新的進度')
+    w.open[0]({ phase: 'done', done: true, text: '做好了' })
+    await first
+    assert.equal(w.state.runs[f.id].view.text, '做好了')
+  }
+})
+
+test('#7525 收掉進度那一行之後再按，還是看得到結果；失敗後的重試是重做這一個', async () => {
+  const w = rig()
+  const f = who('小文')
+  const first = w.runner.start(f, 'resume', {})
+  w.runner.dismiss(f.id)
+  w.runner.start(f, 'close', {})
+  w.runner.start(f, 'resume', {})
+  w.open[0]({ phase: 'failed', done: true, text: '沒成功' })
+  await first
+  assert.equal(w.state.runs[f.id].view.text, '沒成功')
+  w.runner.retry(f.id)
+  assert.deepEqual(w.sent.map(x => x[1]), ['resume', 'close', 'resume'])
 })
