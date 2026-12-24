@@ -53,7 +53,6 @@ export function myRoomName(members) {
 export const selfNameIn = (friend, me) => (friend?.room === true && friend.myName ? friend.myName : String(me?.nick ?? ''))
 export const roomUnread = r => memberList(r).reduce((n, m) => n + (typeof m?.member === 'string' && m.member.startsWith('~') && Number.isInteger(m?.unread) && m.unread > 0 ? m.unread : 0), 0)
 
-// 名單上的群組列：最近有動靜的在前；搜尋字比對群組名
 export function roomItems(rooms, { query = '', plainText = s => s } = {}) {
   const q = String(query ?? '').trim().toLowerCase()
   const rows = []

@@ -53,13 +53,11 @@ export function usePaneTalk({
       micWrote = false
       focusCompose(composeEl)
     })
-    // ---- 針對某則訊息回覆（#225）：引用顯示在訊息上方，點引用跳回原訊息；群組自動 @ 原作者 ----
     const canReply = m => !isNotice.value && !!replyTarget(m, { friend: props.friend, meName: selfNameIn(props.friend, props.me), index: 0 })
     function startReply(m, i) {
       replying.value = replyTarget(m, { friend: props.friend, meName: selfNameIn(props.friend, props.me), index: i })
       focusCompose(composeEl)
     }
-    // 手機沒有滑過：點訊息切換下方的回覆與叫醒順序（點到連結、按鈕、引用不算）
     const actAt = ref(-1)
     function tapMsg(i, e) {
       if (e?.target?.closest?.('a,button,input,textarea,.quote,.msg-ref')) return
