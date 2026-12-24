@@ -294,3 +294,12 @@ test('#1860H 出口的命令都在 Rust 兩份指令清單裡', () => {
     assert.equal((lib.match(new RegExp(`[ ,]${c}[,\\n]`, 'g')) ?? []).length, 2, `${c} 電腦與手機各一份清單`)
   }
 })
+
+test('#7764 自己取過名字的新電腦不會改名：卡片寫保留目前的名字；換選另一台跟著變；舊後台沒帶就照舊', () => {
+  const raw = REAL()
+  Object.assign(raw.cards[0].candidates[0], { renames: false })
+  Object.assign(raw.cards[0].candidates[1], { renames: true })
+  assert.match(replaceCardsView(raw, { now: NOW })[0].explain, /新的這台保留目前的名字。$/)
+  assert.match(replaceCardsView(raw, { now: NOW, pick: { [NEW_NODE]: OLD2 } })[0].explain, /新的這台沿用「舊筆電」這個名字。$/)
+  assert.match(replaceCardsView(REAL(), { now: NOW })[0].explain, /新的這台沿用「40家用」這個名字。$/)
+})
