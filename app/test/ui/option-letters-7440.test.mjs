@@ -2,7 +2,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { IMG_C, backend, mountPane } from '../helpers/saved-loc-pane.mjs'
+import { AsnCore } from '../../ui/lib/core/core.mjs'
+import { renderMarkdown } from '../../ui/lib/chat/markdown.mjs'
 import { emo, plain } from '../../ui/lib/chat/text.mjs'
+import { startFakeRelay, withCodes } from '../fake-relay.mjs'
+import { httpTransport, memStore } from '../helpers.mjs'
 import { roomItems } from '../../ui/lib/mobile/mobile-rooms.mjs'
 import { withUnreadGroup } from '../../ui/lib/roster/unread-group.mjs'
 import { speakableText } from '../../ui/lib/voice/tts-player.mjs'
@@ -64,4 +68,41 @@ test('#7440 名單上群組最後一句帶著是不是夥伴說的；念出來�
   assert.deepEqual(unread.map(c => emo(c.psm, { ai: c.lastAi }).replace(/<[^>]+>/g, '')), ['甲：(A)', '甲：😇', '(A)'])
   assert.match(html, /emo\(c\.psm, \{ ai: c\.lastAi \}\)/)
   assert.equal(speakableText('建議 (A) :) 謝謝'), '建議 (A) 謝謝')
+})
+
+test('#7440 一則訊息只判斷一次是不是在列選項，段落多的長訊息不會重掃整則', () => {
+  const real = String.prototype.matchAll
+  const scans = opts => {
+    let n = 0
+    String.prototype.matchAll = function (re) { n += 1; return real.call(this, re) }
+    try { renderMarkdown('- (L) 一 **二** (Y)\n'.repeat(1000), opts) } finally { String.prototype.matchAll = real }
+    return n
+  }
+  assert.equal(scans({ ai: false }) - scans({ ai: true }), 1)
+})
+
+test('#7440 來信通知照原樣寫代號', async () => {
+  const relay = await startFakeRelay({ node: 'T', members: [{ id: 'T', agents: [{ name: 'T-ASN', status: 'idle' }] }, { id: 'W', agents: [{ name: 'W-政策', status: 'idle' }] }].map(withCodes) })
+  const core = new AsnCore({ transport: httpTransport(relay.url, 'T-ASN'), store: memStore(), selfNode: 'T', windowName: 'T-ASN', isChatVisible: async () => false, pollMs: 60_000, rosterMs: 60_000 })
+  const lines = []
+  core.on('notify', n => lines.push(n.line))
+  try {
+    relay.mail(1, { body: '我建議 (A) :)' })
+    await core.start()
+    assert.deepEqual(lines, ['我建議 (A) 🙂'])
+  } finally { await core.stop(); await relay.close() }
+})
+
+test('#7440 訊息裡引用的那一行與它的提示照原樣', async () => {
+  const m = await mountPane(backend(), [IMG_C], { log: [said('me', '好', { reply: { author: '甲', excerpt: '我建議 (A)' } })] })
+  try {
+    const quote = m.find('.msgs .quote')
+    assert.equal(quote.querySelector('span').textContent, '我建議 (A)')
+    assert.match(quote.title, /我建議 \(A\)$/)
+  } finally { m.unmount() }
+})
+
+test('#7440 點名前的冒號、第幾條、幾月不是表情；單獨寫的照舊', () => {
+  for (const s of ['寄給:@阿寶', '對象:@王小明、:@amy', '合約第(8)條', '第(6)項', '(6)月(8)日']) assert.equal(plain(s), s)
+  assert.deepEqual([plain('氣死 :@'), plain('好聽(8)'), plain('(6) 哈哈')], ['氣死 😠', '好聽🎵', '😈 哈哈'])
 })

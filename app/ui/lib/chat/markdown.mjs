@@ -1,18 +1,11 @@
-// 訊息內文的 Markdown 渲染（純函式，電腦版與手機版共用；issue #169）。
-// 安全設計（兩道）：
-//   1. 自寫小型渲染器、不 vendor 第三方函式庫：輸出的每一個標籤都由這裡的程式碼自己寫出，
-//      內文只會以 esc() 跳脫後的「文字」進場——原文中的 <script>、<img onerror>、<iframe>、&#x6A; 這類實體一律只是顯示出來的字，
-//      沒有任何一條路徑能把原文的 HTML 原樣帶進輸出。
-//   2. 輸出再過一次白名單淨化（sanitize）：標籤、屬性、連結協定逐一檢查，有任何一項不合就整則退回「跳脫成純文字」。
-// 不支援圖片（避免外連追蹤）；連結只准 http／https／mailto，點擊由外層攔下、改用系統瀏覽器開。
 import { BARE_URL } from './bare-url.mjs'
-import { emo, esc } from './text.mjs'
+import { emo, esc, keepsLetters } from './text.mjs'
 
-const MAX_LEN = 60000          // 超過就不做 Markdown（退回純文字），避免長訊息卡畫面
+const MAX_LEN = 60000
 const CACHE_MAX = 400
-const MAX_DEPTH = 6            // 清單／引用巢狀上限，超過的部分當一般文字
-const MAX_CELLS = 20000        // 一則內容的表格格數上限，超過就整則退回純文字，避免卡畫面
-const DOC_BUDGET_MS = 2000     // 文件預覽排版最多花這麼久，超過就整份原樣顯示
+const MAX_DEPTH = 6
+const MAX_CELLS = 20000
+const DOC_BUDGET_MS = 2000
 
 export const MD_TAGS = {
   p: [], br: [], hr: [], strong: [], em: [], del: [], code: [], pre: ['class'],
@@ -349,7 +342,7 @@ export function renderMarkdown(src, { ai = false } = {}) {
   const hit = cache.get(key)
   if (hit !== undefined) { cache.delete(key); cache.set(key, hit); return hit }
   let html
-  faces = { ai, whole: text }
+  faces = { ai, asIs: keepsLetters(text, ai) }
   if (text.length > MAX_LEN) html = textOut(text)
   else {
     cellsLeft = MAX_CELLS
