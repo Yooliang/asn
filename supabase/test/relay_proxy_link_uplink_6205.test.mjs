@@ -4,7 +4,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import worker, { AccountLink } from '../../cloudflare/relay-proxy/worker.js'
 import { accept, fakeSocket, fakeState, inner, NODE, now, PROTO, SECRET, sign, TENANT } from './_link_object.mjs'
-import { UPLINK, uplinkEnv, uplinkRequest } from './_uplink_world.mjs'
+import { UPLINK, uplinkEnv, uplinkRequest, UPSTREAM } from './_uplink_call.mjs'
 import { LINK_HTTPS_ONLY_ACTIONS, LINK_UPLINK_HEADER, LINK_UPLINK_SECRET_ENV, serveRelay } from '../functions/_shared/link_uplink.ts'
 import { DEVICE_CODE_ACTIONS } from '../functions/_shared/device_code.ts'
 import { WEB_ALLOWED_ACTIONS, WEB_DENIED_ACTIONS } from '../functions/_shared/web_session.ts'
@@ -60,7 +60,7 @@ test('#6205 開著時：一個請求一個回應，對應編號、狀態與內�
   await object.webSocketMessage(ws, req('r1', { s: 'j.w.t', asn_node: 'other', node: 'other', o: 'https://evil.test', ua: 'x' }))
   assert.deepEqual(got(ws), [{ v: 1, t: 'res', id: 'r1', ok: true, status: 200, b: { id: 'm1' } }])
   const [{ url, init }] = calls
-  assert.equal(url, 'https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay?action=send')
+  assert.equal(url, `${UPSTREAM}?action=send`)
   assert.equal(init.redirect, 'manual')
   assert.deepEqual(Object.keys(init.headers).sort(), ['content-type', LINK_UPLINK_HEADER])
   const c = claimsOf(init.headers[LINK_UPLINK_HEADER])
