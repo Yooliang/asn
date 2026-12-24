@@ -392,9 +392,7 @@ export async function setMode(to) {
   try {
     sizes[from] = normalizeSize(winSize(), from)
     const closed = from === 'split' ? await windowApi.closeChats() : []
-    const closedPanels = from === 'split' ? (await windowApi.closeAllPanels()).filter(k => PANEL_KINDS.includes(k)) : []   // 開著的指引、設定視窗
-    // 指引、設定也跟著轉：分離→整合＝視窗變分頁；整合→分開＝分頁開成視窗。好友的對話照舊交給 switchMode
-    // 「通知」不跟著轉成分頁或視窗（它只從「通知」分頁打開）
+    const closedPanels = from === 'split' ? (await windowApi.closeAllPanels()).filter(k => PANEL_KINDS.includes(k)) : []
     const { chats: chatTabs, panels: panelTabs } = splitTabs(withoutNoticeTabs(ui.tabs))
     const plan = switchMode(from, to, { tabs: chatTabs, active: isPanelTab(ui.active) || !withoutNoticeTabs([ui.active]).length ? '' : ui.active, windowIds: withoutNoticeTabs(closed) })
     ui.mode = to

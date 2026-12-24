@@ -406,7 +406,6 @@ export const exploreApi = {
   image: path => invoke('explore_image', { path }),
   count: items => invoke('explore_count', { items }),
 }
-// 群組動作（groups.mjs）：後台的群組操作都走 relay_group，以 action 區分
 export const makeGroupActApi = (call = invoke) => ({
   act: (action, body) => call('relay_group', { action, body }),
 })
