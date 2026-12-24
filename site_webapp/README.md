@@ -31,6 +31,10 @@ node site_webapp/serve.mjs 5060             # 本機用站台設定的標頭開�
 2. 清單與 `list.html` 的根畫面一起用 Vue 附的編譯器編成函式，輸出 `lib/web/web-templates.js`，用 `Vue.registerRuntimeCompiler` 接上：執行期的樣板編譯只查這張表，查不到就丟「網頁版沒有預先編譯這份畫面樣板」。
 3. `pages/list/list.js` 的根元件加上 `render`，`list.html` 的 `#app` 清空。`vendor/vue.global.prod.js` 換成套件附的執行期版本。
 
+## 分頁圖示
+
+建置時在 `list.html` 的標題後面加上分頁圖示、加到手機主畫面的圖示與名稱（ASN）。圖示檔跟官網同一份，從 `site_official/public/` 複製，這裡不另存。
+
 ## 安全政策與檢查
 
 `firebase.json` 的安全政策：`script-src 'self'`（沒有 `unsafe-eval`）；`connect-src` 只有後台的 `https://` 與 `wss://` 主機（取自 `shared/backend-config.mjs`）；`img-src` 只有自己、`data:`、`blob:` 與後台主機；`frame-ancestors 'none'`、`object-src 'none'`、`base-uri 'self'`。測試 `app/test/tools/site-webapp-4395.test.mjs` 逐項比對。
