@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { pageAccounts } from '../helpers/partner-account-rig.mjs'
+import { pageAccounts } from '../../../supabase/test/_partner_account_page.mjs'
 
 const V = JSON.parse(fs.readFileSync(new URL('../../../shared/test-vectors/partner-account.json', import.meta.url), 'utf8'))
 const now = Date.parse('2026-12-24T02:00:00Z')

@@ -2,7 +2,7 @@ import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { isoSecs, pageAccounts, windowsOf } from '../../app/test/helpers/partner-account-rig.mjs'
+import { isoSecs, pageAccounts, windowsOf } from './_partner_account_page.mjs'
 
 const F = '20261224100000_quota_rule_align.sql'
 const rd = f => fs.readFileSync(new URL(f, import.meta.url), 'utf8').replace(/\r+\n/g, '\n')

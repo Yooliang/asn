@@ -1,8 +1,8 @@
-import { rosterView } from '../../ui/lib/account/account-roster.mjs'
-import { accountPartners } from '../../ui/lib/account/quota-wall.mjs'
-import { buildDeviceTree } from '../../ui/lib/device/device-tree.mjs'
-import { withDeviceBuddies } from '../../ui/lib/device/device-buddies.mjs'
-import { usageOf } from '../../ui/lib/roster/roster.mjs'
+import { rosterView } from '../../app/ui/lib/account/account-roster.mjs'
+import { accountPartners } from '../../app/ui/lib/account/quota-wall.mjs'
+import { buildDeviceTree } from '../../app/ui/lib/device/device-tree.mjs'
+import { withDeviceBuddies } from '../../app/ui/lib/device/device-buddies.mjs'
+import { usageOf } from '../../app/ui/lib/roster/roster.mjs'
 
 const NO_NODE = ['gemini', 'minimax', 'muse']
 const MIN = 60_000
