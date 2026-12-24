@@ -137,7 +137,7 @@ Deno.test("#4408 群組發言成功、敲完門鈴後才交給推播；發言失
 Deno.test("#4408 接線：relay 只在設好時掛 afterPost，背景送出不擋發言回應", async () => {
   const src = await Deno.readTextFile(new URL("../relay/index.ts", import.meta.url));
   assert(src.includes("linePushDeps((k) => Deno.env.get(k)"));
-  assert(src.includes("afterPost: LINE_PUSH ? (room, seq) => signal.background(linePushAfterPost(LINE_PUSH, room, seq)) : undefined"));
+  assert(src.includes("const afterPost = LINE_PUSH ? (room: string, seq: number | null) => signal.background(linePushAfterPost(LINE_PUSH, room, seq)) : undefined;"));
 });
 
 async function* walk(dir: URL): AsyncGenerator<URL> {
