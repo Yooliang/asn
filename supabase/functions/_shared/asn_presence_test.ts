@@ -106,3 +106,9 @@ Deno.test("relay asn_presence 動作：把 kind 與 update_state 傳給資料庫
   const src = await Deno.readTextFile(new URL("../relay/index.ts", import.meta.url));
   assert(src.includes("p_kind: p.kind ?? null, p_update_state: p.update_state ?? null"), "要把解析後的兩欄傳進 asn_relay_asn_presence_set");
 });
+
+Deno.test("parseNodeCaps：residency 收 1（常駐）與 2（工作時才在），跟其他鍵一起帶（#7375）", () => {
+  assertEquals(parseNodeCaps({ cloud_presence: 1, residency: 2 }), { cloud_presence: 1, residency: 2 });
+  assertEquals(parseNodeCaps({ residency: 1 }), { residency: 1 });
+  assertEquals(parseNodeCaps({ cloud_presence: 1, residency: "2" }), { cloud_presence: 1 });
+});
