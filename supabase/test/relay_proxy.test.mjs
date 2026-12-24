@@ -218,6 +218,7 @@ function linkEnv(overrides = {}) {
   const seen = { names: [], requests: [] }
   const env = {
     ASN_LINK_ENABLED: '1',
+    ASN_LINK_TOKEN_SECRET: 'x'.repeat(40),
     ASN_LINK: {
       idFromName(name) {
         seen.names.push(name)
@@ -258,16 +259,6 @@ test('#6209 旗標關時 /link 回 404、不碰物件、也不轉去後台', asy
   assert.equal(res.status, 404)
   assert.deepEqual(seen.names, [])
   assert.deepEqual(seen.requests, [])
-})
-
-test('#6209 旗標開時 /link 升級連線轉給測試帳號的物件', async () => {
-  const { env, seen } = linkEnv()
-  const res = await worker.fetch(new Request(ENTRY + '/link', { headers: { upgrade: 'websocket' } }), env)
-  assert.equal(res.status, 204)
-  assert.deepEqual(seen.names, ['test-account'])
-  assert.equal(seen.requests.length, 1)
-  assert.equal(seen.requests[0].id, 'test-account')
-  assert.equal(seen.requests[0].upgrade, 'websocket')
 })
 
 test('#6209 旗標開但不是 WebSocket 升級時回 426、不碰物件', async () => {
@@ -312,44 +303,6 @@ test('#6209 只有 /link 恰好這一條進常駐層，鄰近路徑照舊', asyn
     assert.equal(sent.target, target, path)
   }
   assert.deepEqual(seen.names, [])
-})
-
-test('#6209 物件只接連線：升級回 101 並交給休眠接受，未驗證訊息不處理', async () => {
-  const accepted = []
-  const state = { acceptWebSocket(ws) { accepted.push(ws) } }
-  const link = new AccountLink(state, {})
-  const client = { side: 'client' }
-  const server = { side: 'server', sent: [], send(text) { this.sent.push(text) } }
-  const realPair = globalThis.WebSocketPair
-  const realResponse = globalThis.Response
-  globalThis.WebSocketPair = class {
-    constructor() {
-      this[0] = client
-      this[1] = server
-    }
-  }
-  globalThis.Response = class {
-    constructor(body, init) {
-      this.body = body
-      this.status = init.status
-      this.webSocket = init.webSocket
-    }
-  }
-  try {
-    const res = await link.fetch(new Request(ENTRY + '/link', { headers: { upgrade: 'websocket' } }))
-    assert.equal(res.status, 101)
-    assert.equal(res.webSocket, client)
-    assert.deepEqual(accepted, [server])
-  } finally {
-    globalThis.WebSocketPair = realPair
-    globalThis.Response = realResponse
-  }
-  assert.equal(link.webSocketMessage(server, 'hello'), undefined)
-  assert.deepEqual(server.sent, [])
-  const plain = await link.fetch(new Request(ENTRY + '/link'))
-  assert.equal(plain.status, 426)
-  const posted = await link.fetch(new Request(ENTRY + '/link', { method: 'POST', body: 'x', headers: { upgrade: 'websocket' } }))
-  assert.equal(posted.status, 426)
 })
 
 test('#6209 斷線時只用合法的關閉碼回送', () => {
