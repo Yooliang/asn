@@ -1,0 +1,384 @@
+use super::*;
+use std::collections::BTreeMap;
+
+const ROOM: &str = "dm-00000000000000000001";
+const HER: &str = "n:T/T-乙";
+const HIM: &str = "n:T/T-甲";
+
+#[derive(Default, Clone)]
+struct DmSeat {
+    label: String,
+    read: u64,
+    delivered: u64,
+    done: Vec<u64>,
+}
+
+#[derive(Default)]
+struct DmRoom {
+    last: u64,
+    letters: Vec<Value>,
+    seats: BTreeMap<String, DmSeat>,
+}
+
+impl DmRoom {
+    fn acked(&self, seat: &DmSeat) -> u64 {
+        (1..=self.last).take_while(|s| seat.done.contains(s) || !self.letters.iter().any(|l| l["seq"] == json!(s))).last().unwrap_or(0)
+    }
+
+    fn cursor(&self, seat: &DmSeat) -> Value {
+        let acked = self.acked(seat);
+        let ahead: Vec<Value> = seat.done.iter().filter(|s| **s > acked).map(|s| json!([s, s])).collect();
+        json!({ "delivered_seq": seat.delivered.max(acked), "acked_seq": acked, "acked_ahead": ahead })
+    }
+
+    fn open(&self, seat: &DmSeat) -> Vec<Value> {
+        self.letters.iter().filter(|l| !seat.done.iter().any(|s| l["seq"] == json!(s))).cloned().collect()
+    }
+}
+
+#[derive(Default)]
+pub(super) struct DmFake {
+    on: bool,
+    rooms: BTreeMap<String, DmRoom>,
+    calls: Vec<(String, Value)>,
+    fail: Vec<String>,
+}
+
+const LETTER: [&str; 12] = ["from_node", "from_agent", "to_agent", "to_partner_id", "from_partner_id", "reply_to", "kind", "from_owner", "sender_display", "sender_device", "sender_engine", "trust"];
+
+impl DmFake {
+    pub(super) fn answer(&mut self, action: &str, body: &Value, rooms: Value) -> Option<(u16, Value)> {
+        if !self.on {
+            return None;
+        }
+        if !["send", "roster"].contains(&action) {
+            self.calls.push((action.to_string(), body.clone()));
+        }
+        if self.fail.iter().any(|a| a == action) {
+            return Some((500, json!({ "error": "internal" })));
+        }
+        let room = body["room"].as_str().unwrap_or_default().to_string();
+        let agent = body["as_agent"].as_str().unwrap_or_default().to_string();
+        match action {
+            "room_list" => {
+                let pairs: Vec<Value> = self.rooms.iter().flat_map(|(id, r)| r.seats.iter().map(move |(key, s)| json!({ "room": id, "key": key, "last_seq": r.last, "read_seq": s.read, "visible_from_seq": 0, "cursor": r.cursor(s) }))).collect();
+                Some((200, json!({ "rooms": rooms, "dm_rooms": true, "pairs": pairs })))
+            }
+            "room_read" if body["by_node"] == true => {
+                let (r, since, limit) = (self.rooms.get(&room)?, body["since"].as_u64()?, body["limit"].as_u64()? as usize);
+                let page: Vec<&Value> = r.letters.iter().filter(|l| l["seq"].as_u64() > Some(since)).take(limit).collect();
+                let shared: Vec<Value> = page.iter().map(|l| json!({ "seq": l["seq"], "legacy_id": l["id"], "from": "p:sender", "from_kind": "ai", "body": l["body"], "at": l["created_at"], "expects_reply": l["expects_reply"], "voice": l["voice"], "attachments": l["attachments"] })).collect();
+                let views: Vec<Value> = r.seats.iter().map(|(id, s)| {
+                    let own: Vec<Value> = page.iter().map(|l| {
+                        let to_me = l["to_agent"] == json!(s.label);
+                        let mut m = json!({ "seq": l["seq"], "for_me": to_me });
+                        if to_me {
+                            m["letter"] = LETTER.iter().filter(|k| l.get(**k).is_some()).map(|k| (k.to_string(), l[*k].clone())).collect();
+                        }
+                        m
+                    }).collect();
+                    json!({ "id": id, "agent": s.label, "visible_from_seq": 0, "read_seq": s.read, "cursor": r.cursor(s), "messages": own })
+                }).collect();
+                let full = page.last().is_some_and(|l| l["seq"].as_u64() < Some(r.last)) && page.len() == limit;
+                Some((200, json!({ "kind": "pair", "room": room, "last_seq": r.last, "full": full, "messages": shared, "views": views })))
+            }
+            "room_read" | "room_delivered" | "room_ack" => {
+                let seat = self.rooms.get_mut(&room)?.seats.values_mut().find(|s| s.label == agent)?;
+                match action {
+                    "room_read" => seat.read = seat.read.max(body["since"].as_u64()? + 1),
+                    "room_delivered" => seat.delivered = seat.delivered.max(body["upto"].as_u64()?),
+                    _ => {
+                        seat.done.extend(body["seqs"].as_array().into_iter().flatten().filter_map(Value::as_u64));
+                        seat.done.extend(1..=body["upto"].as_u64().unwrap_or(0));
+                    }
+                }
+                Some((200, json!({ "ok": true })))
+            }
+            "ack" => {
+                let ids: Vec<Value> = body["ids"].as_array().cloned().unwrap_or_default();
+                for r in self.rooms.values_mut() {
+                    let done: Vec<u64> = r.letters.iter().filter(|l| ids.contains(&l["id"])).filter_map(|l| l["seq"].as_u64()).collect();
+                    for s in r.seats.values_mut() {
+                        s.done.extend(&done);
+                    }
+                }
+                None
+            }
+            _ => None,
+        }
+    }
+
+    pub(super) fn mails(&self) -> Vec<Value> {
+        if !self.on {
+            return vec![];
+        }
+        self.rooms.iter().flat_map(|(id, r)| {
+            r.seats.values().flat_map(|s| r.open(s).into_iter().filter(|l| l["to_agent"] == json!(s.label)).collect::<Vec<_>>()).map(move |mut l| {
+                l["room"] = json!(id);
+                l
+            })
+        }).collect()
+    }
+}
+
+fn letter(n: u32, extra: Value) -> Value {
+    let mut m = mail(n, json!({ "created_at": format!("2023-11-14T22:{:02}:{:02}.000000+00:00", n / 60 % 60, n % 60), "sender_device": "工作機", "sender_engine": "claude", "from_owner": true, "voice": false }));
+    for (k, v) in extra.as_object().unwrap() {
+        m[k] = v.clone();
+    }
+    m
+}
+
+impl FakeRelay {
+    fn pair(&self, seats: &[(&str, &str)]) {
+        let mut s = self.st.lock().unwrap();
+        s.dm.on = true;
+        let seats = seats.iter().map(|(id, label)| (id.to_string(), DmSeat { label: label.to_string(), ..Default::default() })).collect();
+        s.dm.rooms.insert(ROOM.into(), DmRoom { seats, ..Default::default() });
+    }
+
+    fn say(&self, seq: u64, mut l: Value) {
+        l["seq"] = json!(seq);
+        let mut s = self.st.lock().unwrap();
+        let r = s.dm.rooms.get_mut(ROOM).unwrap();
+        r.last = r.last.max(seq);
+        r.letters.push(l);
+    }
+
+    fn calls(&self, action: &str) -> Vec<Value> {
+        self.st.lock().unwrap().dm.calls.iter().filter(|(a, _)| a == action).map(|(_, b)| b.clone()).collect()
+    }
+
+    fn seat(&self, id: &str) -> DmSeat {
+        self.st.lock().unwrap().dm.rooms[ROOM].seats[id].clone()
+    }
+}
+
+impl H {
+    fn ledger(&self) -> std::path::PathBuf {
+        self.work.path().join("ledger-home").join("ledger")
+    }
+
+    fn events(&self) -> Vec<(String, u64)> {
+        let text = std::fs::read_to_string(self.ledger().join("rooms").join(format!("{ROOM}.ledger.jsonl"))).unwrap_or_default();
+        text.lines().map(|l| serde_json::from_str::<Value>(l).unwrap()).map(|e| (e["e"].as_str().unwrap().to_string(), e["seq"].as_u64().unwrap())).collect()
+    }
+
+    fn state(&self) -> Value {
+        serde_json::from_str(&std::fs::read_to_string(self.ledger().join("rooms").join(format!("{ROOM}.state.json"))).unwrap()).unwrap()
+    }
+
+    async fn reopened(self, now: u64) -> H {
+        let H { core, fr, work, sessions, .. } = self;
+        drop(core);
+        let sink = Arc::new(FakeSink::default());
+        let mut core = new_core(&fr, work.path(), sessions.path(), sink.clone(), now);
+        core.refresh_roster(now).await;
+        H { core, fr, sink, work, sessions }
+    }
+}
+
+const TWO: [(&str, &str); 2] = [("T-甲", "idle"), ("T-乙", "idle")];
+
+#[tokio::test]
+async fn _5162_開關打開_交給收發室的全文和舊路逐字相同() {
+    let kinds = [json!({}), json!({ "expects_reply": false }), json!({ "voice": true }), json!({ "trust": "owner", "from_agent": "u:0123456789ab", "sender_display": "小良" }), json!({ "attachments": [{ "id": uid(77), "name": "圖.png", "mime": "image/png", "bytes": 12 }] })];
+    let (mut old, mut new) = (harness(&TWO).await, harness(&TWO).await);
+    new.fr.pair(&[(HER, "T-乙")]);
+    new.core.pull("startup", T0 + 1).await;
+    for (i, extra) in kinds.into_iter().enumerate() {
+        let l = letter(i as u32 + 1, extra);
+        old.fr.put(l.clone());
+        new.fr.say(i as u64 + 1, l);
+    }
+    old.core.pull_mail("bell-mail", T0 + 2).await;
+    new.core.pull_mail("bell-mail", T0 + 2).await;
+    let text = |h: &H| h.said().iter().map(|t| t.lines().filter(|l| !l.starts_with("你與收發室的往來記錄在：")).collect::<Vec<_>>().join("\n")).collect::<Vec<_>>();
+    assert_eq!(text(&old).len(), 5);
+    assert!(text(&new) == text(&old), "走帳本的\n{}\n走信箱的\n{}", text(&new).join("\n"), text(&old).join("\n"));
+    assert_eq!(new.events().len(), 5, "五封都是從帳本領的");
+}
+
+#[tokio::test]
+async fn _5162_開關打開_先領再交_轉交成功記做完_回報後台_不走舊的確認() {
+    let mut h = harness(&TWO).await;
+    h.fr.pair(&[(HER, "T-乙")]);
+    h.core.pull("startup", T0 + 1).await;
+    h.fr.say(1, letter(1, json!({})));
+    h.core.pull_mail("bell-mail", T0 + 2).await;
+    assert_eq!(h.said().len(), 1);
+    assert_eq!(h.events(), [("claimed".to_string(), 1)]);
+    assert_eq!((h.fr.seat(HER).read, h.fr.seat(HER).delivered, h.fr.seat(HER).done.len()), (1, 1, 0), "領走就是已讀，還沒做完");
+    worker_ok(&mut h.core, &uid(1), T0 + 3).await;
+    assert_eq!(h.events(), [("claimed".to_string(), 1), ("done".to_string(), 1)]);
+    assert_eq!(h.state()["seats"][HER]["cursor"]["acked_seq"], 1);
+    assert_eq!(h.fr.seat(HER).done, [1]);
+    assert_eq!(h.fr.st.lock().unwrap().ack_calls, 0);
+    let before = h.fr.calls("room_ack").len();
+    h.core.pull("poll", T0 + 4).await;
+    assert_eq!((h.said().len(), h.fr.calls("room_ack").len()), (1, before), "做過的不再交、也不再報一次");
+}
+
+#[tokio::test]
+async fn _5162_領了還沒做完就重開_再交一次不多算次數_做完才重開就不再交() {
+    let mut h = harness(&TWO).await;
+    h.fr.pair(&[(HER, "T-乙")]);
+    h.fr.say(1, letter(1, json!({})));
+    h.core.pull("startup", T0 + 1).await;
+    h.fr.say(2, letter(2, json!({})));
+    h.core.pull_mail("bell-mail", T0 + 2).await;
+    assert_eq!(h.said().len(), 2);
+    std::fs::remove_file(h.work.path().join("pending.json")).unwrap();
+    let mut h = h.reopened(T0 + 60_000).await;
+    h.core.pull("startup", T0 + 60_000).await;
+    assert_eq!(h.events().iter().filter(|(_, s)| *s == 1).count(), 1, "用過帳本的，重開後第一輪就走帳本");
+    h.core.pull("poll", T0 + 60_001).await;
+    assert_eq!(h.said().len(), 2, "沒做完的兩封都再交一次，只交一次");
+    assert_eq!(h.events().iter().filter(|(e, s)| e == "claimed" && *s == 2).count(), 1);
+    worker_ok(&mut h.core, &uid(1), T0 + 60_002).await;
+    worker_ok(&mut h.core, &uid(2), T0 + 60_003).await;
+    let mut h = h.reopened(T0 + 120_000).await;
+    h.core.pull("startup", T0 + 120_000).await;
+    h.core.pull("poll", T0 + 120_001).await;
+    assert!(h.said().is_empty(), "{:?}", h.said());
+}
+
+#[tokio::test]
+async fn _5162_漏了門鈴又跳號_下一輪一次補齊_一封不漏一封不重() {
+    let mut h = harness(&TWO).await;
+    h.fr.pair(&[(HER, "T-乙")]);
+    h.core.pull("startup", T0 + 1).await;
+    let seqs: Vec<u64> = (1..=120).filter(|s| s % 7 != 0).chain([140]).collect();
+    for s in &seqs {
+        h.fr.say(*s, letter(*s as u32, json!({ "expects_reply": false })));
+    }
+    for i in 0..8u64 {
+        h.core.pull("poll", T0 + 10 + i).await;
+        for s in &seqs {
+            if h.core.fwd_probe(&uid(*s as u32)).is_some() && !h.fr.seat(HER).done.contains(s) {
+                worker_ok(&mut h.core, &uid(*s as u32), T0 + 10 + i).await;
+            }
+        }
+    }
+    let said = h.said();
+    for s in &seqs {
+        assert_eq!(said.iter().filter(|t| t.contains(&format!("id={} ", uid(*s as u32)))).count(), 1, "第 {s} 封");
+    }
+    assert_eq!(h.state()["seats"][HER]["cursor"]["acked_seq"], 140);
+    assert_eq!(h.state()["seats"][HER]["reported"]["acked_seq"], 140);
+}
+
+#[tokio::test]
+async fn _5162_同一台兩位各寄對方_一次讀回來_各拿各的() {
+    let mut h = harness(&TWO).await;
+    h.fr.pair(&[(HER, "T-乙"), (HIM, "T-甲")]);
+    h.core.pull("startup", T0 + 1).await;
+    let reads = h.fr.calls("room_read").len();
+    h.fr.say(1, letter(1, json!({ "to_agent": "T-乙", "from_node": "T", "from_agent": "T-甲" })));
+    h.fr.say(2, letter(2, json!({ "to_agent": "T-甲", "from_node": "T", "from_agent": "T-乙" })));
+    h.core.pull_mail("bell-mail", T0 + 2).await;
+    let asked = h.fr.calls("room_read").into_iter().skip(reads).filter(|b| b["by_node"] == true).count();
+    assert_eq!(asked, 1);
+    assert_eq!(h.said().len(), 2);
+    assert!(h.said()[0].contains(" to=T-乙 ") && h.said()[1].contains(" to=T-甲 "), "{:?}", h.said());
+}
+
+#[tokio::test]
+async fn _5162_開關關著_不建帳本_不多問後台() {
+    let mut h = harness(&TWO).await;
+    h.fr.put(mail(1, json!({})));
+    h.core.pull("startup", T0 + 1).await;
+    h.core.pull_mail("bell-mail", T0 + 2).await;
+    assert_eq!(h.said().len(), 1);
+    assert!(!h.work.path().join("ledger-home").exists());
+    assert_eq!(h.fr.st.lock().unwrap().inbox_queries.len(), 2);
+}
+
+#[tokio::test]
+async fn _5162_帳本不能寫的時候照舊從信箱收() {
+    let mut h = harness(&TWO).await;
+    let other = crate::ledger_files::Ledger::at(&h.work.path().join("ledger-home")).writer().unwrap();
+    h.fr.pair(&[(HER, "T-乙")]);
+    h.fr.say(1, letter(1, json!({})));
+    h.core.pull("startup", T0 + 1).await;
+    h.core.pull("poll", T0 + 2).await;
+    assert_eq!(h.said().len(), 1);
+    worker_ok(&mut h.core, &uid(1), T0 + 3).await;
+    assert_eq!(h.fr.st.lock().unwrap().acked, [uid(1)]);
+    assert_eq!(h.core.log.count("cannot write here (not_writer)"), 1);
+    drop(other);
+    h.fr.say(2, letter(2, json!({})));
+    h.core.pull("poll", T0 + 4).await;
+    h.core.pull("poll", T0 + 5).await;
+    assert_eq!(h.said().len(), 2);
+}
+
+#[tokio::test]
+async fn _5162_某個對話的狀態檔讀不懂_那個對話退回信箱_不漏信() {
+    let mut h = harness(&TWO).await;
+    let rooms = h.ledger().join("rooms");
+    std::fs::create_dir_all(&rooms).unwrap();
+    std::fs::write(rooms.join(format!("{ROOM}.state.json")), json!({ "v": 9 }).to_string()).unwrap();
+    h.fr.pair(&[(HER, "T-乙")]);
+    h.fr.say(1, letter(1, json!({})));
+    h.core.pull("startup", T0 + 1).await;
+    h.core.pull("poll", T0 + 2).await;
+    assert_eq!(h.said().len(), 1);
+    assert!(h.core.log.has("not usable, its mail comes from the inbox: unknown_version"));
+    worker_ok(&mut h.core, &uid(1), T0 + 3).await;
+    assert_eq!(h.fr.st.lock().unwrap().acked, [uid(1)]);
+}
+
+#[tokio::test]
+async fn _5162_送不出去的信先不算做完_後台不通時下次再報() {
+    let mut h = harness(&TWO).await;
+    h.fr.pair(&[(HER, "T-乙")]);
+    h.core.pull("startup", T0 + 1).await;
+    h.sink.down.store(true, Ordering::SeqCst);
+    h.fr.say(1, letter(1, json!({})));
+    h.core.pull_mail("bell-mail", T0 + 2).await;
+    assert!(h.said().is_empty());
+    h.sink.down.store(false, Ordering::SeqCst);
+    h.core.pull("poll", T0 + 3).await;
+    assert_eq!(h.said().len(), 1);
+    assert_eq!(h.events(), [("claimed".to_string(), 1)], "同一次領取接著做，不多算一次");
+    h.fr.st.lock().unwrap().dm.fail = vec!["room_ack".into()];
+    worker_ok(&mut h.core, &uid(1), T0 + 4).await;
+    assert!(h.fr.seat(HER).done.is_empty());
+    h.fr.st.lock().unwrap().dm.fail.clear();
+    h.core.pull("poll", T0 + 5).await;
+    assert_eq!((h.fr.seat(HER).done, h.said().len()), (vec![1], 1));
+}
+
+#[tokio::test]
+async fn _5162_做得久的一直續期_不會被當成逾時() {
+    let mut h = harness(&TWO).await;
+    h.fr.pair(&[(HER, "T-乙")]);
+    h.core.pull("startup", T0 + 1).await;
+    h.fr.say(1, letter(1, json!({})));
+    h.core.pull_mail("bell-mail", T0).await;
+    for i in 1..=8u64 {
+        h.core.ledger_tick_for_test(T0 + i * 5 * 60_000).await;
+    }
+    let ledger = crate::ledger_files::Ledger::at(&h.work.path().join("ledger-home"));
+    let now = (T0 + 41 * 60_000) as i64;
+    let other = crate::ledger_hand::ledger_take(&ledger, &json!({ "room": ROOM }), HER, 1, "someone", now);
+    assert_eq!(other["error"], "taken");
+}
+
+#[tokio::test]
+async fn _5162_開關關回去_改回信箱_沒做完的照樣收得到() {
+    let mut h = harness(&TWO).await;
+    h.fr.pair(&[(HER, "T-乙")]);
+    h.core.pull("startup", T0 + 1).await;
+    h.fr.say(1, letter(1, json!({})));
+    h.core.pull_mail("bell-mail", T0 + 2).await;
+    worker_ok(&mut h.core, &uid(1), T0 + 3).await;
+    h.fr.st.lock().unwrap().dm.on = false;
+    h.fr.put(letter(2, json!({})));
+    h.core.pull("poll", T0 + 4).await;
+    assert_eq!(h.said().len(), 2);
+    worker_ok(&mut h.core, &uid(2), T0 + 5).await;
+    assert_eq!(h.fr.st.lock().unwrap().acked, [uid(2)]);
+    assert!(h.ledger().join("rooms").exists(), "關回去檔案留著");
+}

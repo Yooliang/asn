@@ -20,6 +20,7 @@ pub(super) struct LedgerMail {
     ledger: Ledger,
     writer: Option<Arc<Writer>>,
     on: bool,
+    used: bool,
     told_busy: bool,
     rooms: HashSet<String>,
     slips: HashMap<MailId, Slip>,
@@ -29,7 +30,8 @@ pub(super) struct LedgerMail {
 impl LedgerMail {
     pub(super) fn new(home: &std::path::Path) -> LedgerMail {
         let ledger = Ledger::at(home);
-        LedgerMail { ledger, writer: None, on: false, told_busy: false, rooms: HashSet::new(), slips: HashMap::new(), agents: HashMap::new() }
+        let used = ledger.root.join("rooms").exists();
+        LedgerMail { ledger, writer: None, on: false, used, told_busy: false, rooms: HashSet::new(), slips: HashMap::new(), agents: HashMap::new() }
     }
 
     fn off(&mut self) {
@@ -108,7 +110,7 @@ impl Core {
     }
 
     pub(super) fn ledger_expected(&self) -> bool {
-        self.ledger.on
+        self.ledger.on || self.ledger.used
     }
 
     pub(super) fn ledger_has(&self, raw: &Value) -> bool {
@@ -117,6 +119,7 @@ impl Core {
 
     pub(super) async fn ledger_follow(&mut self, list: &Value) -> bool {
         if list["dm_rooms"] != true {
+            self.ledger.used = false;
             if self.ledger.on {
                 self.log.line("ledger: two-person rooms are off, back to the inbox");
                 self.ledger.off();
@@ -378,6 +381,12 @@ impl Core {
             self.relay.api("room_ack", ask(json!({ "upto": upto, "seqs": owe["seqs"] }))).await?;
         }
         Ok(owe.clone())
+    }
+
+    #[cfg(test)]
+    pub(in crate::bridge) async fn ledger_tick_for_test(&mut self, now: u64) {
+        self.now = now;
+        self.ledger_tick().await;
     }
 
     pub(super) async fn ledger_tick(&mut self) {
