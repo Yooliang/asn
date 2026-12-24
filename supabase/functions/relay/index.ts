@@ -339,7 +339,7 @@ async function handle(req: Request): Promise<Response> {
     const raw = await req.json().catch(() => null);
     if (web && webWriteBlocked(action, raw)) return json(403, { error: WEB_FORBIDDEN });
     const r = await handleAccountAction(accountDeps, action, web ? req.headers.get(SIGN_HEADER) : req.headers.get("authorization"), req.headers.get("x-relay-key"), raw);
-    if (action === "cloud_node_revoke" && r.status === 200) await dropNodeLink(raw.node);
+    if (r.dropLink?.node) await dropNodeLink(r.dropLink.node);
     return json(r.status, r.body);
   }
   if (action && CLOUD_CHANNEL_ACCOUNT_ACTIONS.has(action)) {

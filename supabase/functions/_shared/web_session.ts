@@ -399,7 +399,7 @@ export async function webCredentialCheck(
 const NOT_WEB_TTL_MS = 60_000;
 const sessionKindCache = new Map<string, number>();
 
-type ActionReply = Reply & { bellTopics: string[]; dropLink?: { node?: string } };
+type ActionReply = Reply & { bellTopics: string[] };
 
 const LOGOUT_ERRORS: Record<string, { status: number; message: string }> = {
   not_found: { status: 404, message: "找不到這筆網頁登入，請重新整理登入清單再試。" },

@@ -102,7 +102,8 @@ test('#6212 內部憑證不過：沒帶、格式錯、簽章錯、拿連線憑�
     帳號不合規: [body, `Bearer ${credential(body, { asn_tenant: 'a/b' })}`],
     內文被換掉: [JSON.stringify({ v: 1, op: 'revoke', node: OTHER }), `Bearer ${credential(body)}`],
     沒綁內文: [body, `Bearer ${credential(body, { bh: undefined })}`],
-    不是POST: [body, `Bearer ${credential(body)}`, 'GET'],
+    不是POST: ['', `Bearer ${credential('')}`, 'GET'],
+    沒有內文的PUT: ['', `Bearer ${credential('')}`, 'PUT'],
   }
   const seen = new Set()
   for (const [name, args] of Object.entries(cases)) {

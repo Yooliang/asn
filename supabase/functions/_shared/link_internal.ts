@@ -1,4 +1,4 @@
-import { b64uBytes } from "./signal.ts";
+import { b64uBytes, sha256Hex } from "./signal.ts";
 import { signHs256 } from "./presence_token.ts";
 
 export const LINK_INTERNAL_SECRET_ENV = "ASN_LINK_INTERNAL_SECRET";
@@ -18,6 +18,7 @@ type LinkCommand = { v: 1; op: "push"; nodes: string[]; frame: LinkFrame } | { v
 
 export const linkInternalEnabled = (env: LinkInternalDeps["env"]) => Boolean(env(LINK_INTERNAL_SECRET_ENV) && env(LINK_INTERNAL_URL_ENV));
 
+const bytesOfHex = (hex: string) => Uint8Array.from(hex.match(/../g) ?? [], (pair) => parseInt(pair, 16));
 const outcomeOf = (e: unknown) => ((e as Error)?.name === "TimeoutError" ? "timeout" : "unreachable");
 
 async function callLink(deps: LinkInternalDeps, tenant: string | null, command: LinkCommand): Promise<Record<string, unknown> | null> {
@@ -25,14 +26,14 @@ async function callLink(deps: LinkInternalDeps, tenant: string | null, command: 
   const url = deps.env(LINK_INTERNAL_URL_ENV);
   if (!secret || !url || !tenant) return null;
   try {
-    const body = new TextEncoder().encode(JSON.stringify(command));
+    const body = JSON.stringify(command);
     const iat = Math.floor(deps.now() / 1000);
     const token = await signHs256(secret, {
       asn_scope: LINK_INTERNAL_SCOPE,
       asn_tenant: tenant,
       iat,
       exp: iat + LINK_INTERNAL_TTL_SECONDS,
-      bh: b64uBytes(new Uint8Array(await crypto.subtle.digest("SHA-256", body))),
+      bh: b64uBytes(bytesOfHex(await sha256Hex(body))),
     });
     const res = await deps.fetch(url, {
       method: "POST",
