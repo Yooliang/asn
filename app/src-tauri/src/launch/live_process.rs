@@ -1,7 +1,3 @@
-//! 「命令列帶 `--resume <對話編號>` 的活 Claude 程序」判斷。視窗剛開、session 檔還沒寫出來的那段空檔，
-//! 只有程序表看得到它。自動接回（auto_resume）與手動喚醒（partner_ops::resume）共用，兩邊對「已經在開」的看法才一致。
-//! 只回有沒有，不回傳也不記錄命令列內容。
-//! 另有 [`session_holders`]：「這段對話現在有哪些活著的 Claude 視窗在用」的共用判斷（sessions 記錄加命令列），回視窗名與 pid。
 use serde_json::Value;
 
 pub(crate) fn cmdline_resumes(cmdline: &str, session: &str) -> bool {
