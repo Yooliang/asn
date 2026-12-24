@@ -14,6 +14,7 @@ import { normalizeUiScale } from '../../lib/settings/ui-scale.mjs'
 import { clampCompactN, clampCompactQuota } from '../../lib/settings/compact-handoff.mjs'
 import { ONBOARD_STORE, markOnboarded, planOnboarding } from '../../lib/onboard/onboard.mjs'
 import { isPinned as chatIsPinned, normalizePins, togglePin } from '../../lib/chat/chat-pins.mjs'
+import { normalizeProjects, projectView } from '../../lib/roster/projects.mjs'
 import { createPinsSync } from '../../lib/chat/pins-sync.mjs'
 import { loadMovedMe } from '../../lib/mobile/legacy-phone-prefs.mjs'
 import { createDeviceSync } from '../../lib/device/device-sync.mjs'
@@ -26,7 +27,8 @@ import { siteApi } from './ops-transport.mjs'
 import { mountWebLogin } from './web-login-mount.mjs'
 import { mountWebName } from './web-name-mount.mjs'
 import { listScreen, listVisible } from './list-screen.mjs'
-import { reactive, ref, watch } from './boot.mjs'
+import { uniqueStrings } from '../../lib/core/value.mjs'
+import { computed, reactive, ref, watch } from './boot.mjs'
 
 export const CONN_LABEL = { connecting: '連線中…', on: '已連線', off: '連線中斷，重試中' }
 
@@ -98,6 +100,9 @@ export function togglePinChat(id) {
   if (r.ok) chatPins.value = r.state
   else notify('page_failed', { text: r.text })
 }
+export const projects = ref(normalizeProjects(savedMe.projects))
+export const projectOrder = ref(uniqueStrings(savedMe.projectOrder))
+export const projectsShown = computed(() => projectView(projects.value, projectOrder.value))
 export const devSync = createDeviceSync({ prefs: devPrefs, api: { get: authApi.getDevicePrefs, set: authApi.setDevicePrefs }, canSync: async () => (await authApi.status().catch(() => null))?.signed_in === true, shown: listVisible, onVisible: listScreen.onVisibility })
 watch(devPrefs, () => devSync.noteLocal(), { deep: true })
 if (!info.shot) devSync.start()

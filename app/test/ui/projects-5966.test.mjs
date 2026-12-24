@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   EMPTY_PROJECTS, MAX_PROJECTS, MAX_PROJECT_CHATS, NO_PROJECT, PROJECT_CHATS_FULL_TEXT, PROJECT_CHAT_BAD_TEXT, PROJECT_FULL_TEXT, PROJECT_GONE_TEXT,
-  PROJECT_NAME_EMPTY_TEXT, PROJECT_NAME_LONG_TEXT, PROJECT_NAME_TAKEN_TEXT, addProject, chatProjects, followProject, isProjectChat, mergeProjects, moveProjectOrder,
+  PROJECT_NAME_EMPTY_TEXT, PROJECT_NAME_LONG_TEXT, PROJECT_NAME_TAKEN_TEXT, addProject, chatProjects, isProjectChat, mergeProjects, moveProjectOrder,
   moveToProject, newProjectId, normalizeProjects, orderedProjects, projectChatCount, projectName, projectNameProblem, projectOf, projectOverText, removeProject, renameProject,
 } from '../../ui/lib/roster/projects.mjs'
 
@@ -125,18 +125,11 @@ test('電腦時鐘比較慢也蓋得過自己剛看到的那筆', () => {
   assert.equal(both(gone, s).projects.some(p => p.id === 'aaaaaa'), false)
 })
 
-test('換班接手：新視窗接續原專案；自己放過別的專案就不動', () => {
-  const s = put(made(made(EMPTY_PROJECTS, '甲', 'aaaaaa'), '乙', 'bbbbbb'), chat(1), 'aaaaaa')
-  assert.equal(projectOf(followProject(s, chat(1), chat(2), T + 1), chat(2)), 'aaaaaa')
-  assert.equal(projectOf(followProject(put(s, chat(2), 'bbbbbb'), chat(1), chat(2), T + 1), chat(2)), 'bbbbbb')
-  assert.equal(followProject(s, chat(8), chat(9), T + 1).members.length, 1)
-})
-
 test('先後每台自己排：沒排過的照建立先後接在後面', () => {
   const s = ['aaaaaa', 'bbbbbb', 'cccccc'].reduce((x, id, i) => made(x, `n${i}`, id, T + i), EMPTY_PROJECTS)
   assert.deepEqual(orderedProjects(s, ['cccccc']).map(p => p.id), ['cccccc', 'aaaaaa', 'bbbbbb'])
-  assert.deepEqual(moveProjectOrder(s, [], 'cccccc', -1), ['aaaaaa', 'cccccc', 'bbbbbb'])
-  assert.deepEqual(moveProjectOrder(s, [], 'aaaaaa', -1), ['aaaaaa', 'bbbbbb', 'cccccc'])
+  assert.deepEqual(moveProjectOrder(s.projects, 'cccccc', -1), ['aaaaaa', 'cccccc', 'bbbbbb'])
+  assert.deepEqual(moveProjectOrder(s.projects, 'aaaaaa', -1), ['aaaaaa', 'bbbbbb', 'cccccc'])
 })
 
 test('壞資料讀回來不會壞', () => {

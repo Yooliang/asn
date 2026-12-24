@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { placeGroups, shownGroupDim } from '../../ui/lib/roster/dims.mjs'
+import { PROJECT_DIM, placeGroups, shownGroupDim } from '../../ui/lib/roster/dims.mjs'
 import { withPinnedGroup } from '../../ui/lib/roster/pinned-group.mjs'
 import { EMPTY_PINS } from '../../ui/lib/chat/chat-pins.mjs'
 import { chatListRows } from '../../ui/lib/roster/recent.mjs'
@@ -36,7 +36,7 @@ const groupsAt = (width, { byDevice = false, pinned = [], picked = null } = {}) 
   const rooms = [room, emptyRoom]
   const env = {
     computed: fn => ({ get value() { return fn() } }),
-    isNarrow, placeGroups, shownGroupDim, skin: { value: 'aero' }, withPinnedGroup, rosterOrder, chatPins: { value: { ...EMPTY_PINS, pins: pinned.map(id => ({ id, at: 1 })) } }, withUnreadGroup, withRoomsGroup, withLastLines, lastWords, normalizeSearchQuery,
+    PROJECT_DIM, isNarrow, placeGroups, shownGroupDim, skin: { value: 'aero' }, withPinnedGroup, rosterOrder, chatPins: { value: { ...EMPTY_PINS, pins: pinned.map(id => ({ id, at: 1 })) } }, withUnreadGroup, withRoomsGroup, withLastLines, lastWords, normalizeSearchQuery,
     plain: s => s, hub: { rows: () => rooms }, ui: { mode: 'merged' }, win: { width }, query: { value: '' }, dims: { groupOrder: [], sortBy: 'recent', tabDim: 'device', groupDim: picked ?? '', groupPicked: picked !== null },
     isDevice: { value: byDevice }, shown: { value: [DEVICE_GROUP] },
     core: { viewOf: id => LOGS[id] ?? [] },

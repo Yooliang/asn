@@ -41,7 +41,7 @@ export const statusNote = status => (Object.prototype.hasOwnProperty.call(STATUS
 export function groupHeading(g) {
   const items = g?.items ?? []
   if (g?.kind === 'notice') return g.label
-  if (g?.kind === 'archived' || g?.kind === 'rooms' || g?.kind === 'pinned') return `${g.label}（${items.length}）`
+  if (g?.kind === 'archived' || g?.kind === 'rooms' || g?.kind === 'pinned' || g?.kind === 'project') return `${g.label}（${items.length}）`
   if (g?.kind === 'status' || g?.kind === 'unread') return `${g.label} (${items.length})`
   return `${g?.label ?? ''} (${items.filter(c => c.status !== 'offline').length}/${items.length})`
 }

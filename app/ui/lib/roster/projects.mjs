@@ -176,7 +176,6 @@ export function renameProject(state, id, rawName, at = Date.now()) {
   const problem = projectNameProblem(cur, rawName, id)
   if (problem) return refuse(cur, problem)
   const name = cleanProjectName(rawName)
-  if (name === old.name) return { ok: true, state: cur, text: '' }
   return accept(cur, { projects: cur.projects.map(p => (p.id === id ? { ...p, name, at: after(at, p.at) } : p)) })
 }
 
@@ -197,22 +196,29 @@ export function moveToProject(state, chat, id, at = Date.now()) {
   return accept(cur, { members: [...cur.members.filter(m => m.chat !== chat), { chat, project: id, at: after(at, old?.at) }] })
 }
 
-export function followProject(state, fromChat, toChat, at = Date.now()) {
-  const cur = normalizeProjects(state)
-  const project = projectOf(cur, fromChat)
-  if (project === NO_PROJECT || fromChat === toChat || cur.members.some(m => m.chat === toChat)) return cur
-  const r = moveToProject(cur, toChat, project, at)
-  return r.ok ? r.state : cur
-}
-
 export const orderedProjects = (state, order) => {
   const rank = new Map(uniqueStrings(order).map((k, i) => [k, i]))
   return listOf(state?.projects).map((p, i) => ({ p, r: rank.get(p.id) ?? rank.size + i })).sort((a, b) => a.r - b.r).map(x => x.p)
 }
 
-export const moveProjectOrder = (state, order, id, dir) => {
-  const ids = orderedProjects(state, order).map(p => p.id)
+export const moveProjectOrder = (list, id, dir) => {
+  const ids = list.map(p => p.id)
   const i = ids.indexOf(id), j = i + dir
   if (i >= 0 && j >= 0 && j < ids.length) [ids[i], ids[j]] = [ids[j], ids[i]]
   return ids
 }
+
+export const projectView = (state, order) => {
+  const at = chatProjects(state)
+  return { list: orderedProjects(state, order), of: chat => at.get(chat) ?? NO_PROJECT }
+}
+
+export const NEW_PROJECT_KEY = '+'
+export const projectChoices = (view, chat) => {
+  const cur = view.of(chat)
+  return [
+    ...view.list.map(p => ({ key: p.id, label: p.name, checked: p.id === cur })),
+    { key: NO_PROJECT, label: NO_PROJECT_LABEL, checked: cur === NO_PROJECT },
+  ]
+}
+export const removeProjectText = (name, count) => `刪掉專案「${name}」？${count ? `裡面的 ${count} 個對話會回到「${NO_PROJECT_LABEL}」，` : ''}對話與往來記錄都不會動。`
