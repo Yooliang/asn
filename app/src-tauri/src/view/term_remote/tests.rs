@@ -152,7 +152,7 @@ async fn _6222_終端核准_門鈴與連線兩條路徑_叫醒後領取_內容�
 }
 
 #[cfg(feature = "gui")]
-#[allow(clippy::await_holding_lock)]   // SERIAL 就是要整個測試期間拿著，讓共用全域暫存的測試排隊跑
+#[allow(clippy::await_holding_lock)]
 mod gui_tests {
     use super::*;
     use crate::launch::term::TermSendReq;
