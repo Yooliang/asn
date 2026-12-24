@@ -84,6 +84,18 @@ async fn 額度用完_說明一次_重置後連同後來的信和群組點名都
 }
 
 #[tokio::test]
+async fn 再幾分鐘就重置_到時間就接著回答_不會多等一小時() {
+    let r = Rig::new();
+    let (mut c, sink) = r.boot(TQ).await;
+    r.fr.put(mail(1, json!({"to_agent": ME})));
+    c.pull("test", TQ).await;
+    c.on_worker_line(quota_line(TQ / 1000 + 300), TQ).await;
+    c.on_worker_line(failed("You've hit your limit"), TQ + 1).await;
+    c.tick(TQ + 6 * MIN).await;
+    assert_eq!(ids(&sink).len(), 2);
+}
+
+#[tokio::test]
 async fn 登入過期_說明一次_每小時自己再試_好了就接著回答() {
     let r = Rig::new();
     let (mut c, sink) = r.boot(TQ).await;

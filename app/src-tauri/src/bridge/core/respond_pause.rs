@@ -23,7 +23,8 @@ impl Core {
     }
 
     pub(super) async fn respond_quota(&mut self, resets_at: Option<u64>, kind: &str) {
-        let until = resets_at.map(|s| s * 1000 + QUOTA_MARGIN_MS).filter(|u| *u > self.now).unwrap_or(self.now + QUOTA_RETRY_MS);
+        let known = self.respond_pause.as_ref().filter(|p| p.why == Why::Quota).map(|p| p.until);
+        let until = resets_at.map(|s| s * 1000 + QUOTA_MARGIN_MS).or(known).filter(|u| *u > self.now).unwrap_or(self.now + QUOTA_RETRY_MS);
         self.log.line(&format!("worker quota exhausted ({kind}): respond mode pauses until {}", taipei_hm(until)));
         self.respond_stop(until, Why::Quota).await;
     }
@@ -42,7 +43,6 @@ impl Core {
     }
 
     async fn respond_stop(&mut self, until: u64, why: Why) {
-        let until = self.respond_pause.as_ref().filter(|p| p.why == why).map_or(until, |p| p.until.max(until));
         self.respond_pause = Some(Pause { until, why });
         let open: Vec<Origin> = self.pending.iter().filter(|p| p.redo.is_some()).map(Origin::of).collect();
         for o in open {
