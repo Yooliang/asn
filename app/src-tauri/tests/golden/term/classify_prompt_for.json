@@ -203,6 +203,54 @@
     "grok": "None",
     "pi": "None"
   },
+  "fixture/codex-approve-command-0.154.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/codex-approve-command-long.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/codex-approve-command.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/codex-approve-edit.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/codex-approve-new-file.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/codex-lookalike-numbered-reply.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/codex-lookalike-quote-reply.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/codex-running.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
   "fixture/pi-crash-verbatim-cwd.txt": {
     "agy": "None",
     "claude": "None",

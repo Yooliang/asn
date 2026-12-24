@@ -1,0 +1,24 @@
+› 改設定檔
+■ Conversation interrupted - use /feedback if something went wrong
+
+
+› 改說明檔
+
+
+• Edited /home/<user>/work/shared/README.md (+1 -1)
+    1 -舊的說明
+    1 +新的說明
+    + Show details
+
+
+  Would you like to make the following edits?
+
+  Description: Apply proposed file edits
+  Destination: /home/<user>/work/shared/README.md
+
+
+› 1. Yes, proceed (y)
+  2. Yes, and don't ask again for these files (a)
+  3. No, and tell Codex what to do differently (esc)
+
+  Press enter to confirm or esc to cancel
