@@ -1,5 +1,6 @@
 const LINK_PROTOCOL = 'asn-link.v1'
 const LINK_SECRET_ENV = 'ASN_LINK_TOKEN_SECRET'
+const LINK_SECRET_PREVIOUS_ENV = 'ASN_LINK_TOKEN_SECRET_PREVIOUS'
 const LINK_SCOPE = 'link'
 const LINK_TOKEN_MAX_TTL = 120
 const LINK_TOKEN_MAX_LENGTH = 2048
@@ -67,6 +68,11 @@ async function verifyClaims(secret, token, scope, maxTtl, now) {
 async function verifyLinkToken(secret, token, now) {
   const c = await verifyClaims(secret, token, LINK_SCOPE, LINK_TOKEN_MAX_TTL, now)
   return c && LINK_ID.test(c.asn_node) ? { tenant: c.asn_tenant, node: c.asn_node, iat: c.iat, exp: c.exp } : null
+}
+
+async function verifyLinkTokenRotating(env, token, now) {
+  if (!env || !env[LINK_SECRET_ENV]) return null
+  return (await verifyLinkToken(env[LINK_SECRET_ENV], token, now)) ?? (await verifyLinkToken(env[LINK_SECRET_PREVIOUS_ENV], token, now))
 }
 
 function linkCredential(req) {
@@ -242,7 +248,7 @@ export class AccountLink {
     }
     if (isRecord(msg) && msg.t === 'hello' && 'v' in msg) return this.greet(ws, msg)
     if (!msg || msg.t !== 'renew') return
-    const claims = await verifyLinkToken(this.env && this.env[LINK_SECRET_ENV], msg.token, now)
+    const claims = await verifyLinkTokenRotating(this.env, msg.token, now)
     const current = ws.deserializeAttachment()
     if (!(current.connExp > now)) return
     if (!claims || claims.tenant !== att.tenant || claims.node !== att.node || claims.exp <= att.tokenExp) {
@@ -265,7 +271,7 @@ async function forwardLink(req, env) {
     return new Response('Upgrade Required', { status: 426, headers: { upgrade: 'websocket' } })
   }
   if (!env.ASN_LINK || !env[LINK_SECRET_ENV]) return new Response('Service Unavailable', { status: 503 })
-  const claims = await verifyLinkToken(env[LINK_SECRET_ENV], linkCredential(req), nowSec())
+  const claims = await verifyLinkTokenRotating(env, linkCredential(req), nowSec())
   if (!claims) return unauthorized()
   const headers = new Headers(req.headers)
   headers.set(LINK_H_TENANT, claims.tenant)
