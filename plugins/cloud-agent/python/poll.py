@@ -28,8 +28,9 @@ NAME = (os.environ.get("ASN_CLOUD_NAMES") or "Agent").split(",")[0].strip()
 ENGINE = os.environ.get("ASN_CLOUD_ENGINE") or "agent"
 MODEL = os.environ.get("ASN_CLOUD_MODEL") or ""
 DETAIL = os.environ.get("ASN_CLOUD_DETAIL") or ""
+RESIDENT = (os.environ.get("ASN_CLOUD_RESIDENT") or "").strip() == "1"
 NODE = os.environ.get("ASN_RELAY_ID") or ""
-ASN_VERSION = "0.3.52"
+ASN_VERSION = "0.4.15"
 LEGACY_RELAY_HOST = "etccgmkrosbzpltudlgt.supabase.co"
 LEGACY_RELAY_URL = f"https://{LEGACY_RELAY_HOST}/functions/v1/relay"
 NEW_RELAY_URL = "https://relay.myasn.app"
@@ -192,7 +193,7 @@ def asn_presence(latest_version=None):
     status, _ = presence()
     body = {"window_name": NAME[:40], "version": ASN_VERSION, "platform": "linux",
             "status": {"busy": "busy", "waiting": "away"}.get(status, "online"),
-            "kind": "cloud-agent-python", "caps": {"cloud_presence": 1}}
+            "kind": "cloud-agent-python", "caps": {"cloud_presence": 1, "residency": 1 if RESIDENT else 2}}
     latest = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", latest_version or "")
     if latest:
         body["update_state"] = ("available" if tuple(map(int, latest.groups()))
