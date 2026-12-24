@@ -2,7 +2,7 @@ import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { isoSecs, pageAccounts, windowsOf } from './_partner_account_page.mjs'
+import { NO_NODE, isoSecs, rosterJson, seenAt, windowsOf } from './_partner_account_cases.mjs'
 
 const F = '20261224100000_quota_rule_align.sql'
 const rd = f => fs.readFileSync(new URL(f, import.meta.url), 'utf8').replace(/\r+\n/g, '\n')
@@ -36,7 +36,6 @@ const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 const U1 = '11111111-1111-1111-1111-111111111111'
 const U2 = '22222222-2222-2222-2222-222222222222'
-const NO_NODE = ['gemini', 'minimax', 'muse']
 const MIN = 60_000
 
 async function setup() {
@@ -64,7 +63,7 @@ async function load(db, c, now) {
   for (const a of c.accounts) {
     const nodes = NO_NODE.includes(a.vendor) ? (a.on ?? []).map(o => ({ node: o.node, current: o.current, reported_at: isoSecs(now - ago(o.node)) })) : []
     await db.query('insert into relay.asn_user_accounts values ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7, $8, null, $9)',
-      [U1, a.vendor, a.account, '', JSON.stringify(windowsOf(a, now)), JSON.stringify(nodes), isoSecs(now - (a.seen_days ?? 0) * 1440 * MIN), a.seen_node ?? 'Z', a.reporters ?? null])
+      [U1, a.vendor, a.account, '', JSON.stringify(windowsOf(a, now)), JSON.stringify(nodes), seenAt(a, now), a.seen_node ?? 'Z', a.reporters ?? null])
   }
   for (const n of PARTNER.devices) {
     const list = c.accounts.filter(a => !NO_NODE.includes(a.vendor)).flatMap(a => (a.on ?? []).filter(o => o.node === n).map(o => ({ vendor: a.vendor, email: a.account, plan: '', current: o.current })))
@@ -92,14 +91,14 @@ test('#6353 額度判斷：後台照共用案例逐筆答對', { skip }, async (
   }
 })
 
-test('#6353 夥伴用哪個帳號：後台照共用案例逐筆答對；帳號頁拿後台真的回的帳號列表也是同一個答案', { skip }, async () => {
+test('#6353 夥伴用哪個帳號：後台照共用案例逐筆答對；帳號頁那支測試吃的帳號列表就是後台真的回的那一份', { skip }, async () => {
   const db = await setup()
   const now = Date.now()
   for (const c of PARTNER.cases) {
     await load(db, c, now)
     assert.deepEqual(await backendAccounts(db, c), c.expect, `${c.name}：後台`)
     const roster = await one(db, 'select public.asn_relay_acct_roster($1, $2) r', ['Z', U1])
-    assert.deepEqual(pageAccounts(c, PARTNER.devices, now, roster), c.expect, `${c.name}：帳號頁`)
+    assert.deepEqual({ ...roster, now: null }, { ...rosterJson(c, now), now: null }, `${c.name}：帳號列表`)
   }
 })
 
