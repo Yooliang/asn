@@ -422,8 +422,8 @@ const callRpc = (deps: Pick<WebDeps, "rpc">, fn: string, args: Record<string, un
 const topicsOf = (d: Record<string, unknown>): string[] =>
   Array.isArray(d.bell_topics) ? d.bell_topics.filter((t): t is string => typeof t === "string" && t.length > 0) : [];
 
-const logoutReply = (d: Record<string, unknown>): ActionReply =>
-  ({ status: 200, body: { ok: true, count: typeof d.count === "number" ? d.count : 0 }, bellTopics: topicsOf(d) });
+const logoutReply = (d: Record<string, unknown>, dropLink: { node?: string }): ActionReply =>
+  ({ status: 200, body: { ok: true, count: typeof d.count === "number" ? d.count : 0 }, bellTopics: topicsOf(d), dropLink });
 
 const nodeOfBody = (b: unknown): string | null => {
   const n = asRecord(b)?.node;
@@ -445,13 +445,13 @@ export async function handleWebAction(
     const { data, error } = await deps.rpc("asn_relay_web_logout_all", { p_user: who.user.id });
     const d = asRecord(data);
     if (error || !d || d.error) { console.error("web_logout_all", error ?? d?.error); return { status: 500, body: { error: "internal" }, bellTopics: [] }; }
-    return logoutReply(d);
+    return logoutReply(d, {});
   }
   if (action === "web_logout" || action === "web_logout_node") {
     const node = action === "web_logout" ? who.me.id : nodeOfBody(await body());
     if (!node) return failWith("asn_relay_web_logout_one")("bad_request");
     const r = await callRpc(deps, "asn_relay_web_logout_one", { p_user: who.user.id, p_node: node });
-    return "data" in r ? logoutReply(r.data) : r;
+    return "data" in r ? logoutReply(r.data, { node }) : r;
   }
   return null;
 }
@@ -482,5 +482,5 @@ export async function handleDeviceWebAction(
     return failWith(fn)("bad_request");
   }
   const r = await callRpc(deps, fn, { p_user: user, p_actor: me.id, ...args });
-  return "data" in r ? logoutReply(r.data) : r;
+  return "data" in r ? logoutReply(r.data, args.p_node === null ? {} : { node: args.p_node }) : r;
 }
