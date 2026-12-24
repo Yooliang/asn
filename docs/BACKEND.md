@@ -43,7 +43,19 @@ supabase/
 - `relay` 內部輔助函式（schema `relay`）與 `public.asn_relay_*`（69 支）全部 SECURITY DEFINER，**只授權 service_role**。
 - 改名（#14 R6）：函式原名 `irori_relay_*`，migration `20261023040000_asn_relay_rename.sql` 改為 `asn_relay_*`，並在舊名留同簽章的薄包裝（只呼叫新名），讓舊版 Edge Function 在部署空檔照常運作；Edge Function 只准用新名（守門 `_shared/rpc_names_test.ts`）。部署順序：先套 migration、再部署 Edge Function、確認沒有舊名呼叫後另開 migration 刪舊名包裝。部署前用 `supabase/migrate/list_irori_functions.sql` 對照線上清單。
 - Edge Function `relay` 不驗 JWT（`verify_jwt = false`），自己用節點金鑰驗證；用 service role 呼叫上述函式。
-- 動作一覽（`?action=`）：`register`、`whoami`、`list`、`roster`、`set_avatar`、`avatar`、`leave`、`update`、`invite`、`reissue`、`inbox`、`ack`、`sent_status`、`send`、啟動器（`launch_*`）、群組（`room_list／room_read／room_post／room_pin_get` 等）。誰能用哪個動作以 `index.ts` 與 `_shared/` 為準。
+- 動作一覽（`?action=`）：`register`、`whoami`、`list`、`roster`、`set_avatar`、`avatar`、`leave`、`update`、`invite`、`reissue`、`inbox`、`ack`、`resume`、`sent_status`、`send`、啟動器（`launch_*`）、群組（`room_list／room_read／room_post／room_pin_get` 等）。誰能用哪個動作以 `index.ts` 與 `_shared/` 為準。
+
+### 斷線補漏（`resume`，#6215）
+
+動作 `resume`（POST，JSON 內文），邏輯在 `_shared/resume.ts`。重連後第一件事呼叫它：帶游標，回游標之後所有還沒確認的一對一信與群組訊息，等於一次 `inbox` 加各群組的 `room_read`，兩段都直接呼叫既有的讀法（`readNodeInbox`、`handleNodeRoomAction`），不另寫查詢。
+
+- 請求：`{ cursor?, exclude?, as_agent? }`。`exclude` 同 `inbox`，`as_agent` 同 `room_read`；沒帶游標等於全部重拉（信是全部還沒確認的，群組從看得到的第一則起）。
+- 游標：`{ v: 1, mail: { at, id } | null, rooms: { 群組代號: 序號 } }`。一對一用 `inbox` 現在的排序鍵（寫入時間加編號），群組用各群組的 `seq`；版本不對或格式不對回 400 `bad_cursor`，用戶端丟掉游標重拉。#3069 定案後收斂成每個房間一個序號，屆時升 `v`。
+- 回應：`{ v: 1, mail: [...], rooms: [{ room, messages, last_seq, ... }], cursor, has_more }`。`mail` 與 `inbox` 回的形狀相同（含附件），由舊到新；`rooms` 每一筆與 `room_read` 回的形狀相同，訊息依 `seq`，群組依代號排；下一次用回應裡的 `cursor`。
+- 分批：信一次最多 `RESUME_MAIL_LIMIT`（50）封，每個群組一次最多 `RESUME_ROOM_LIMIT`（50）則，一次最多讀 `RESUME_ROOMS_PER_CALL`（10）個落後的群組；任一項滿了就回 `has_more: true`，用戶端拿新游標續拉到 `false`。
+- 授權：跟 `inbox`、`room_read` 一樣。信只查金鑰所屬（或網頁閘道驗過）的節點；群組只讀呼叫者那把成員鍵所在的群組（帶 `as_agent` 是那扇視窗，帶本人簽章是本人，否則是節點自己），每個群組仍由 `room_read` 的資料庫函式再核對一次。網頁級別 A，已放行。
+- 資料庫：`asn_relay_inbox` 多三個選填參數 `p_after_at`、`p_after_id`、`p_limit`（`20261224150000_inbox_resume_cursor.sql`，回復檔在 `supabase/rollback/`）；不帶就跟原本一模一樣，舊版 Edge 照常可用。
+- 部署順序：先套 migration，再部署 relay；migration 套上之前部署的 relay 打 `resume` 會回 500（信的讀法不退回不帶游標的版本，避免補漏時重複）。
 
 ### 排程
 
@@ -71,7 +83,7 @@ migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` �
 
 動作 `presence_token`（POST，不讀請求內文），邏輯在 `_shared/presence_token.ts`。身分只取自節點金鑰查到的節點（帳號代號、設備代號都不來自請求）；網頁節點、沒有帳號的節點一律 403，網頁級別 D。環境變數 `ASN_PRESENCE_JWT_SECRET` 沒設時回 404，且在金鑰驗證與任何資料庫呼叫之前就回，行為與動作不存在相同；設了才用 HS256 簽憑證。憑證宣告：`role`（authenticated）、`sub` 與 `asn_node`（設備代號）、`asn_tenant`（帳號代號）、`asn_scope`（presence）、`iat`、`exp`（三十分鐘），不放 `nbf`。回應 `{ token, expires_in, topic }`，不准快取；頻道名是 `asn-pres-` 加帳號代號。每節點每分鐘 6 次、每小時 60 次，超過回 429（記憶體限流，實例之間不共用，是軟限）。log 只記節點代號與結果（`presence_token ok`、`rate_limited`、`no_tenant`、`sign_failed`），不記憑證與秘密。
 
-動作 `link_token`（POST，不讀請求內文，#6787），邏輯在 `_shared/link_token.ts`，簽法沿用 `presence_token` 的 `signHs256`。身分只取自節點金鑰查到的節點；網頁節點、沒有帳號的節點一律 403，網頁級別 D。環境變數 `ASN_LINK_TOKEN_SECRET` 沒設時回 404，且在金鑰驗證與任何資料庫呼叫之前就回；這把機密跟忙閒頻道那把不同，不沿用專案的 JWT 驗證金鑰，只放後台與 `relay.myasn.app` 的 Worker 兩邊的機密變數，不進 repo、log、文件。憑證宣告只有 `asn_scope`（link）、`asn_tenant`、`asn_node`、`iat`、`exp`（九十秒，Worker 只收效期不超過一百二十秒的），沒有 `role` 與 `sub`，所以不能拿去連忙閒頻道，忙閒憑證也過不了 Worker。回應 `{ token, expires_in }`，不准快取。每節點每分鐘 12 次、每小時 120 次，超過回 429（記憶體限流）。log 只記節點代號與結果，不記憑證。用戶端尚未接線。
+動作 `link_token`（POST，不讀請求內文，#6787），邏輯在 `_shared/link_token.ts`，簽法沿用 `presence_token` 的 `signHs256`。身分只取自節點金鑰查到的節點；網頁節點、沒有帳號的節點一律 403，網頁級別 D。環境變數 `ASN_LINK_TOKEN_SECRET` 沒設時回 404，且在金鑰驗證與任何資料庫呼叫之前就回；這把機密跟忙閒頻道那把不同，不沿用專案的 JWT 驗證金鑰，只放後台與 `relay.myasn.app` 的 Worker 兩邊的機密變數，不進 repo、log、文件。憑證宣告只有 `asn_scope`（link）、`asn_tenant`、`asn_node`、`iat`、`exp`（九十秒，Worker 只收效期不超過一百二十秒的），沒有 `role` 與 `sub`，所以不能拿去連忙閒頻道，忙閒憑證也過不了 Worker。回應 `{ token, expires_in }`，不准快取。每節點每分鐘 12 次、每小時 120 次，超過回 429（記憶體限流）。log 只記節點代號與結果，不記憑證。用戶端尚未接線。換機密時 Worker 另外認選用的 `ASN_LINK_TOKEN_SECRET_PREVIOUS`（兩把並存、簽發只用 `ASN_LINK_TOKEN_SECRET`），步驟見 `cloudflare/relay-proxy/README.md`「常駐層連線憑證換機密」（#6794）。
 
 秘密變數的值與專案的 JWT 驗證金鑰相同，只能由有權限的人另設（不進 repo、log、文件）；憑證要等 `realtime.messages` 的權限規則（#5250）部署後才有用，部署順序是規則、Edge、用戶端。本張只有後台與用戶端的純邏輯，用戶端尚未接線。
 
@@ -88,6 +100,10 @@ migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` �
 `ASN_LINE_PUSH_TOKEN`：LINE 官方帳號 Messaging API 的 channel access token（#4408），只放 Edge 秘密。這個和 `ASN_LIFF_ID` 那三個都設了，群組有新回覆時才用 LINE 推一則「ASN 有新回覆」加 `https://liff.line.me/〈LIFF ID〉/c/〈群組代號〉` 給有綁 LINE 的成員；任一個沒設就整條不推，連「要推給誰」都不問資料庫。誰會收到、未讀期間只推一則、每人最近 24 小時（滾動）上限、失敗不重試，見 `supabase/functions/_shared/line_push.ts` 與 `asn_relay_line_push_claim`。推播失敗或本月額度用完時，`asn_relay_line_push_result` 把那個人在那個群組的推送進度退回上一次，下一則還能推；推播紀錄 `relay.line_push_log` 每天 03:57（UTC）由排程 `asn-line-push-log-prune` 刪 35 天前的。
 
 LINE 使用者代號（userId）：同一個 provider 底下才一致，LINE Login channel 與官方帳號要放在同一個 provider，之後不要換，換了所有用 LINE 登入的人都會對不上。0.6 其他入口的 LINE 登入（#5197）也要用同一個 channel 或同一個 provider。代號以原文存在 `relay.line_identities`（只有服務端讀得到），`user_id` 對 `auth.users` 有外鍵、帳號刪除時這一筆跟著刪（有測試）；另外備好 `asn_relay_line_identity_unbind`，日後做「只解除 LINE 綁定、不刪帳號」時呼叫它，目前沒有呼叫端。LINE 官方文件寫明 userId 在每個 provider 裡各自唯一，與上面的做法一致。登入時沒有驗 ID token 的 nonce：這條路線沒有「先發 nonce、再比對」的往返，防重放靠 ID token 本身的有效期限與每個 LINE 使用者、每個來源的限流。LINE 回 5xx 或 429 時登入回 503 `line_unavailable`，回 4xx 才是 401。
+
+LINE 註冊同意（#4409，擁有者 12-24 定「先勾同意，才建立 ASN 帳號」）：這個 LINE 使用者還沒有 ASN 帳號時，`liff_login` 要帶 `consent`（現行版本字串 `SIGNUP_CONSENT_VERSION`，在 `supabase/functions/_shared/liff_login.ts`）才建帳號；沒帶或版本不對回 409 `signup_consent_required`，不建帳號、不記身分、不交憑證。已經有帳號的人照舊登入，不看 `consent`。同意版本與時間記在 `relay.line_identities` 的 `consent_version`、`consent_at`（之前就建好的帳號這兩欄是空的）。改同意文字或隱私權政策要換版本字串，前端 `app/ui/lib/liff/liff-login.mjs` 的 `LIFF_SIGNUP_CONSENT_VERSION` 一起改（有測試比對兩邊一樣）。
+
+不需登入的邀請預覽 `liff_invite_preview`（#4409）：還沒有帳號的人在 LINE 打開邀請連結，同意頁要先說「誰邀請你加入哪個群組」。只收 LIFF 來源（同 `liff_login`，沒設 LIFF 環境變數一律 403），每個來源一小時上限 `LIFF_PREVIEW_IP_MAX_PER_HOUR`（記在 LINE 登入的限流表，用另一個鍵）。只回 `valid`、`inviter_name`、`room_name` 三樣；沒這個碼、用過、過期、撤銷一律只回 `valid: false`，不分原因，不回群組代號、成員、期限、權限。資料庫函式 `asn_relay_group_invite_peek` 只授權 service_role。
 
 `IRORI_FIREBASE_DB_URL`、`IRORI_FIREBASE_SA`：Firebase 訊號（設計見 `docs/relay/SIGNAL.md`），兩者都設才啟用，未設則該功能關閉。新專案目前未設。
 
