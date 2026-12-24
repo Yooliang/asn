@@ -1,5 +1,5 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { handlePairAction, isPairCall, WAKE_BELL as MAIL_BELL } from "../_shared/pairs.ts";
+import { handlePairAction, isPairCall } from "../_shared/pairs.ts";
 import { handleNodeRoomAction, type RoomDeps, syncNodeAuto } from "../_shared/rooms.ts";
 import { linePushAfterPost, linePushDeps } from "../_shared/line_push.ts";
 import { rankFromEnv } from "../_shared/wake_rank.ts";
@@ -87,6 +87,7 @@ const db = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: fal
 
 const fcm = createFcm({ get: (k) => Deno.env.get(k) });
 
+const MAIL_BELL = { kind: "mail" };
 const ROSTER_BELL = { kind: "roster" };
 async function ring(topic: string, payload: Record<string, unknown> = {}) {
   try {
@@ -1082,7 +1083,7 @@ async function handle(req: Request): Promise<Response> {
       const signed = await signedUserId(accountDeps.verifyJwt, req.headers.get(SIGN_HEADER));
       if (pair) {
         const r = await handlePairAction({
-          rpc, ring, signedUser: signed, push: () => signal.background(notifyPairPush({ rpc: async (fn, args) => await db.rpc(fn, args), fcm }, me.id)),
+          rpc, ring, wakeBell: MAIL_BELL, signedUser: signed, push: () => signal.background(notifyPairPush({ rpc: async (fn, args) => await db.rpc(fn, args), fcm }, me.id)),
         }, me, action, params);
         if (r.status !== 403 || r.body.error !== "not_member" || action === "room_delivered" || action === "room_ack") {
           if (action === "room_post" && r.status === 200) await touchActive(rpc, me.id, roomPostAgent(params));

@@ -11,13 +11,13 @@ type Json = any;
 
 export const PAIR_ROOM_RE = /^dm-[0-9a-f]{20}$/;
 export const PAIR_ONLY_ACTIONS = new Set(["pair_open", "room_delivered", "room_ack"]);
-export const WAKE_BELL = { kind: "mail" };
 export const SYNC_BELL = { kind: "sync" };
 export const ACK_MAX = 100;
 
 export type PairDeps = {
   rpc: Rpc;
   ring: (topic: string, payload?: Record<string, unknown>) => Promise<void>;
+  wakeBell: Record<string, unknown>;
   signedUser: string | null;
   push?: () => void;
 };
@@ -93,7 +93,7 @@ async function post(deps: PairDeps, who: Who, params: Json): Promise<Reply> {
   if (failed(r)) return r;
   const missing = typeof r.data.seq === "number" ? await sentAttachments(deps, who.p_node, att.ids, r.data.room, r.data.seq) : [];
   if (r.data.duplicate !== true) {
-    await ringAll(deps, r.data.bell_topics, WAKE_BELL);
+    await ringAll(deps, r.data.bell_topics, deps.wakeBell);
     await ringAll(deps, r.data.sync_topics, SYNC_BELL);
     if (r.data.push === true) deps.push?.();
   }

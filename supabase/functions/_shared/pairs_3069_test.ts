@@ -22,6 +22,7 @@ function world(answers: Record<string, Json>, signedUser: string | null = USER) 
       return Promise.resolve({ data: typeof a === "function" ? a(args) : a ?? null, error: null });
     },
     ring: (t: string, p?: Record<string, unknown>) => { rings.push([t, p]); return Promise.resolve(); },
+    wakeBell: { kind: "mail" },
     signedUser,
     push: () => { pushed++; },
   };
@@ -142,5 +143,6 @@ Deno.test("#3069 接線：不是成員的寄與讀退回群組那條；附件與
   assert(at("handlePairAction(") < at("handleNodeRoomAction("));
   assert(part.includes('r.body.error !== "not_member"'));
   assertEquals(part.split("withRoomAttachments(").length, 3);
+  assert(part.includes("wakeBell: MAIL_BELL"), "叫醒鈴和一對一寄信同一種");
   assert(src.includes("...dmRoomsFlag(data)"));
 });
