@@ -1,33 +1,34 @@
+import { t } from '../i18n/t.mjs'
 import { cloudErrorText } from './cloud-invite.mjs'
 
 export const SKILL_URL = 'https://relay.myasn.app/skill/asn-cloud-agent.md'
 export const CHANNEL_NAME_MAX = 40
 
 export const CHANNEL_TEXT = Object.freeze({
-  button: '加入夥伴',
-  title: '加入夥伴',
-  lead: label => `「${label}」回報的頻道。帶入一個頻道，它就會以你取的名字成為 ASN 上的一位夥伴，可以收信、寄信。`,
-  loading: '正在讀取頻道清單…',
-  empty: '這個雲端代理還沒回報頻道清單。請在它的對話裡請它照技能說明回報頻道，再按「重新整理」。',
-  refresh: '重新整理',
-  self: '代理所在',
-  bring: '帶入',
-  waiting: name => `等待加入：${name}`,
-  joined: name => `已加入：${name}`,
-  rebring: '重新產生',
-  nameLabel: '夥伴名字',
-  nameHint: '這個名字會出現在 ASN 的夥伴名單上，之後可以在設備頁改。',
-  nameBad: `請輸入夥伴的名字（1 到 ${CHANNEL_NAME_MAX} 個字）`,
-  confirm: '加入',
-  inviting: '產生加入碼中…',
-  codeLead: (name, channel) => `把下面這段貼到「${channel}」這個頻道的對話裡，它就會以「${name}」加入 ASN。`,
-  safety: '加入碼 10 分鐘內有效、只能用一次。只貼到你自己的那個頻道，不要傳給別人。過期了回到清單重新產生就好。',
-  copy: '複製',
-  copied: '已複製',
-  copyFail: '複製沒有成功，請手動選取後複製',
-  back: '回到清單',
-  cancel: '取消',
-  close: '完成',
+  get button() { return t('channels.button') },
+  get title() { return t('channels.button') },
+  lead: label => t('channels.lead', { label }),
+  get loading() { return t('channels.loading') },
+  get empty() { return t('channels.empty') },
+  get refresh() { return t('common.refresh') },
+  get self() { return t('channels.self') },
+  get bring() { return t('channels.bring') },
+  waiting: name => t('channels.waiting', { name }),
+  joined: name => t('channels.joined', { name }),
+  get rebring() { return t('channels.rebring') },
+  get nameLabel() { return t('channels.name_label') },
+  get nameHint() { return t('channels.name_hint') },
+  get nameBad() { return t('channels.name_bad', { max: CHANNEL_NAME_MAX }) },
+  get confirm() { return t('common.add') },
+  get inviting() { return t('channels.inviting') },
+  codeLead: (name, channel) => t('channels.code_lead', { channel, name }),
+  get safety() { return t('channels.safety') },
+  get copy() { return t('common.copy') },
+  get copied() { return t('common.copied') },
+  get copyFail() { return t('common.copy_failed') },
+  get back() { return t('channels.back') },
+  get cancel() { return t('common.cancel') },
+  get close() { return t('common.done') },
 })
 
 export function channelPartnerName(channelName) {
@@ -46,10 +47,10 @@ const shellQuote = s => `'${String(s).replace(/'/g, `'\\''`)}'`
 
 export function joinText(code, name) {
   return [
-    `請閱讀並照著做：${SKILL_URL}`,
-    `在這個頻道用加入碼加入 ASN，名字是「${name}」：`,
+    t('channels.join_read', { url: SKILL_URL }),
+    t('channels.join_name', { name }),
     `node claim.mjs --join ${code} --name ${shellQuote(name)}`,
-    '加入碼只能用一次，不要寫進檔案或貼到別處。加入好之後回報我。',
+    t('channels.join_safety'),
   ].join('\n')
 }
 

@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { skinCss } from '../skin-css.mjs'
-import { EMPTY_PINS, MAX_PINS, PIN_LIMIT_TEXT, isPinned, mergePins, normalizePins, pinChat, pinMenuItem, pinMenuLabel, pinnedRows, sortPinned, togglePin, unpinChat, validChatId } from '../../ui/lib/chat/chat-pins.mjs'
+import { EMPTY_PINS, MAX_PINS, pinLimitText, isPinned, mergePins, normalizePins, pinChat, pinMenuItem, pinMenuLabel, pinnedRows, sortPinned, togglePin, unpinChat, validChatId } from '../../ui/lib/chat/chat-pins.mjs'
 import * as chatPinsModule from '../../ui/lib/chat/chat-pins.mjs'
 import { normalizePrefs } from '../../ui/lib/mobile/mobile.mjs'
 import { createRowPress, rowPressBind } from '../../ui/lib/roster/row-press.mjs'
@@ -77,12 +77,12 @@ test('上限 50：第 51 個拒絕、給看得懂的提示字，已釘的不動'
   assert.equal(full.pins.length, 50)
   const r = pinChat(full, fid('N', '第五十一個'), 99999)
   assert.equal(r.ok, false)
-  assert.equal(r.text, PIN_LIMIT_TEXT)
+  assert.equal(r.text, pinLimitText())
   assert.match(r.text, /最多.*50/)
   assert.deepEqual(r.state, full)
   const t = togglePin(full, fid('N', '第五十一個'))
   assert.equal(t.ok, false)
-  assert.equal(t.text, PIN_LIMIT_TEXT)
+  assert.equal(t.text, pinLimitText())
   assert.equal(togglePin(full, fid('N', '夥伴3')).ok, true, '滿了還是可以取消釘選')
 })
 test('normalize：存檔裡超過 50 個只留釘得最早的 50 個', () => {

@@ -48,5 +48,5 @@ export function useRemoteGuide({ dev, flow, installUi, unread, act, launch }) {
     else flow().login.ask(d.key, row.key)
   }
   const site = s => { if (GUIDE_VENDORS.some(v => v.url === s?.url)) act('open-link', s.url) }
-  return reactive({ device, on, reshow, rows, hint, press, site, hide: () => setGuideHidden(true), show: () => setGuideHidden(false), showText: GUIDE_TEXT.show })
+  return reactive({ device, on, reshow, rows, hint, press, site, hide: () => setGuideHidden(true), show: () => setGuideHidden(false), get showText() { return GUIDE_TEXT.show } })
 }

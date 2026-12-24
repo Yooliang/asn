@@ -169,16 +169,15 @@ const isTail = (file, tail) => `/${file}`.endsWith(`/${tail}`)
 const allowedIn = (allow, f, s) => Object.entries(allow).some(([tail, list]) => isTail(f, tail) && list.some(a => (a.startsWith('=') ? s === a.slice(1) : s.includes(a))))
 const sharedTails = (tails, files) => tails.filter(t => files.filter(f => isTail(f, t)).length > 1)
 
-const UI_FILES = listFiles('ui/').filter(f => /\.m?js$/.test(f) && !f.startsWith('vendor/')).map(f => `ui/${f}`)
+const UI_FILES = listFiles('ui/').filter(f => /\.m?js$/.test(f) && !f.startsWith('vendor/') && f !== 'lib/i18n/catalog.mjs').map(f => `ui/${f}`)
 const UI_ALLOW_BY = [
-  { why: '系統通知的中文要跟後台寄出的內文逐字相同，改字要兩邊一起改（#3771）', files: { 'i18n/catalog.mjs': ['=第一行沒有轉交編號', '=一封信（編號 {message_id}）'] } },
   { why: '只進 log，不上畫面', files: { 'partner-ops.mjs': ['設定檔沒改'] } },
   { why: '給寫程式的人看的說明或檢查，不上畫面', files: { 'rust-events.mjs': ['{joined, by_node}（', '陣列 [{id,who,window,input,partnerId}]（'], 'setting-needs.mjs': ['ITEM_NEEDS 重複登記'] } },
   { why: '編號就是要給人看的：分辨同名的程序、兩台設備核對是不是同一件授權', files: { 'task-manager.mjs': ['程序編號', '（編號 ${o.pid}）'], 'auth-words.mjs': ['=（編號 ${id}）'], 'account/relogin-drawer.mjs': ['=${t}（編號 '] } },
   { why: '網頁版叫人重新整理瀏覽器頁面，或手機下拉的動作名稱', files: { 'browser-notify.mjs': ['請重新整理頁面再試一次'], 'settings-cats.mjs': ['=重新整理就是最新版'], 'update-panel.mjs': ['重新整理頁面就是最新版'], 'mobile.mjs': ['=下拉重新整理', '=放開重新整理'] } },
-  { why: '按鈕名稱就叫重新整理，說明文字要跟它同字', files: { 'cloud-channels.mjs': ['=重新整理', '再按「重新整理」'], 'device/web-sessions.mjs': ['=重新整理'] } },
+  { why: '按鈕名稱就叫重新整理，說明文字要跟它同字', files: { 'device/web-sessions.mjs': ['=重新整理'] } },
   { why: '說明設備與帳號的關係，或指明要改哪個檔、看哪個檔', files: { 'host-approve.mjs': ['會被登記為你本人的設備', '這台之前登記過另一把金鑰', '一併登記為你本人的設備'], 'pi-setup.mjs': ['這會修改 pi 的設定檔'], 'guides.mjs': ['看紀錄檔，位置是'] } },
-  { why: '以前沒掃過，句子還沒改成白話（#6848）', files: { 'device-rename.mjs': ['設定檔暫時讀不到，名字這次沒有存下來'], 'lib/i18n/catalog.mjs': ['附件編號格式不對', '設定檔寫入前的備份存不下來', '設定檔讀寫失敗', '設定檔內容無法合併', '設定檔暫時讀不到', '設定檔寫入失敗'], 'onboard.mjs': ['設定檔暫時讀不到，這次沒有存'], 'collab.mjs': ['但清單沒能重新整理'], 'term-ask.mjs': ['內容已經變了，請重新整理後再確認'], 'web-attach.mjs': ['=ASN 沒有給附件編號', '=附件編號格式不對'], 'web-commands.mjs': ['=夥伴編號格式不對：${partner}'] } },
+  { why: '以前沒掃過，句子還沒改成白話（#6848）', files: { 'device-rename.mjs': ['設定檔暫時讀不到，名字這次沒有存下來'], 'onboard.mjs': ['設定檔暫時讀不到，這次沒有存'], 'collab.mjs': ['但清單沒能重新整理'], 'term-ask.mjs': ['內容已經變了，請重新整理後再確認'], 'web-attach.mjs': ['=ASN 沒有給附件編號', '=附件編號格式不對'], 'web-commands.mjs': ['=夥伴編號格式不對：${partner}'] } },
 ]
 const UI_ALLOW = Object.assign({}, ...UI_ALLOW_BY.map(g => g.files))
 const isLogLine = line => /console\.|\blog\(|\bwarn\(/.test(line)
@@ -192,7 +191,7 @@ test('_2702_全域守門_app/ui 每支程式的中文句子不含內部詞', () 
   assert.deepEqual(hits, [])
 })
 
-const ZH_HANT_ALLOW = { 'notice.forward_stuck.reason_no_id': '跟後台寄出的內文逐字相同（#6496）', 'notice.misroute.part_mail': '跟後台寄出的內文逐字相同（#6510）', 'err.saved.bad_id': '電腦版原句照搬，還沒改成白話（#6848）', 'err.settings.backup': '電腦版原句照搬，還沒改成白話（#6848）', 'err.settings.io': '電腦版原句照搬，還沒改成白話（#6848）', 'err.settings.merge': '電腦版原句照搬，還沒改成白話（#6848）', 'err.settings.unreadable': '電腦版原句照搬，還沒改成白話（#6848）', 'err.settings.write': '電腦版原句照搬，還沒改成白話（#6848）' }
+const ZH_HANT_ALLOW = { 'channels.empty': '按鈕名稱就叫重新整理，說明文字要跟它同字', 'common.refresh': '按鈕名稱就叫重新整理，說明文字要跟它同字', 'notice.forward_stuck.reason_no_id': '跟後台寄出的內文逐字相同（#6496）', 'notice.misroute.part_mail': '跟後台寄出的內文逐字相同（#6510）', 'err.saved.bad_id': '電腦版原句照搬，還沒改成白話（#6848）', 'err.settings.backup': '電腦版原句照搬，還沒改成白話（#6848）', 'err.settings.io': '電腦版原句照搬，還沒改成白話（#6848）', 'err.settings.merge': '電腦版原句照搬，還沒改成白話（#6848）', 'err.settings.unreadable': '電腦版原句照搬，還沒改成白話（#6848）', 'err.settings.write': '電腦版原句照搬，還沒改成白話（#6848）' }
 export function zhHantInternalHits(table, allow = ZH_HANT_ALLOW) {
   return Object.entries(table).filter(([key, text]) => INTERNAL.test(text) && !(key in allow)).map(([key, text]) => `${key} ${text}`)
 }

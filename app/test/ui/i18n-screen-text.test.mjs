@@ -8,13 +8,20 @@ import { hasCjk } from '../../ui/lib/notice/plain-errors.mjs'
 const UI = '../../ui/'
 const MOVED = {
   'lib/account/relogin-drawer.mjs': { DRAWER_TEXT: ['verifyNone', 'meta', 'left', 'notePartCode', 'noteWrongCode'] },
+  'lib/account/cloud-channels.mjs': { CHANNEL_TEXT: [] },
+  'lib/account/quota-readers.mjs': { QUOTA_TEXT: [] },
   'lib/account/relogin-flow.mjs': { DESK_RELOGIN_TEXT: ['button', 'remoteTitle', 'remoteNeed', 'remoteYes'] },
+  'lib/chat/chat-note.mjs': { CHAT_NOTE_TEXT: ['ask_allowed', 'ask_allowed_always', 'ask_denied'] },
+  'lib/device/new-computer-guide.mjs': { GUIDE_TEXT: [] },
+  'lib/mobile/mobile-push.mjs': { PUSH_TEXT: [] },
+  'lib/partner/takeover.mjs': { TAKEOVER_TEXT: [] },
+  'lib/term/term-keys.mjs': { KEYS_TEXT: [] },
 }
 const SAMPLES = [['Alpha', 'Beta', 'Gamma'], [1, 1, 1], [3, 2, 1]]
 
 afterEach(() => setLang('zh-Hant'))
 
-const said = value => typeof value === 'function' ? SAMPLES.map(args => value(...args)) : [value]
+const said = value => typeof value === 'function' ? SAMPLES.map(args => value(...args)) : [value].flat()
 
 function chineseIn(table, waiting) {
   setLang('en')
@@ -57,4 +64,20 @@ test('#6572 重新登入的抽屜：英文模式每一步畫出來都沒有中�
   assert.ok((await draw({ step: 'ok', healthy: true })).includes('No need to authorize'))
   setLang('zh-Hant')
   assert.ok((await draw({ step: 'ok', healthy: true })).includes('不需要授權'))
+})
+
+test('終端按鍵、新手引導、釘選：英文模式算出來的字沒有中文', async () => {
+  const { TERM_KEYS, numberKeys } = await import(UI + 'lib/term/term-keys.mjs')
+  const { guideRows } = await import(UI + 'lib/device/new-computer-guide.mjs')
+  const { MAX_PINS, pinChat, pinMenuItem } = await import(UI + 'lib/chat/chat-pins.mjs')
+  const { joinText } = await import(UI + 'lib/account/cloud-channels.mjs')
+  const full = { pins: Array.from({ length: MAX_PINS }, (_, i) => ({ id: `n:aaaaaaaa${i}`, at: i + 1 })), unpinned: [], rev: 1 }
+  const all = () => JSON.stringify([
+    TERM_KEYS, numberKeys([{ n: 1, label: 'Yes' }, { n: 2, label: 'No' }]),
+    guideRows({ states: Object.fromEntries(['claude', 'codex', 'gemini', 'grok'].map(v => [v, 'not_installed'])), installUi: false }),
+    pinMenuItem(null, 'x'), pinMenuItem(full, 'x'), pinChat(null, ''), joinText('ABCD', 'Alpha'),
+  ])
+  assert.ok(hasCjk(all()))
+  setLang('en')
+  assert.ok(!hasCjk(all()), all())
 })

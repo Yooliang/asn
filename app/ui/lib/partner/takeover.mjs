@@ -1,3 +1,4 @@
+import { t } from '../i18n/t.mjs'
 import { AsnDialog } from '../core/dialog.mjs'
 import { AsnActions, AsnButton, AsnNote, AsnStatus } from '../core/ui-kit.mjs'
 import { copyManualCommand } from '../launch/model-switch.mjs'
@@ -11,24 +12,22 @@ export const TAKEOVER_TIP = '關掉原本的視窗，在 ASN 終端接回同一�
 export const TAKEOVER_NOTE = '移到 ASN 終端'
 export const TAKEOVER_ELSEWHERE = '請到那台電腦操作'
 export const TAKEOVER_TEXT = Object.freeze({
-  checking: '正在確認能不能接手…',
-  busy: '正在接手：關掉原本的視窗，在 ASN 終端重開，大約要十幾秒到一分鐘…',
-  lead: name => `要讓 ASN 接手「${name}」嗎？`,
-  points: Object.freeze([
-    '會關掉原本的 Claude 視窗，原本的終端機留著。',
-    '在 ASN 終端重開，接回同一段對話。',
-    '原本在那個終端機裡設的環境變數帶不過來。',
-    '掛在原本視窗的背景指令會一起關掉。',
-  ]),
-  ok: '關掉並接手',
-  cancel: '取消',
-  close: '關閉',
-  again: '再查一次',
-  done: name => `已接手，「${name}」在 ASN 終端接回同一段對話。`,
-  notExternal: '找不到在別的終端機開著的這一位。它可能已經關掉，或本來就是 ASN 開的。',
-  unknown: '查不到能不能接手，請稍後再查一次。',
-  failed: '接手沒有完成。請看這位夥伴還在不在；不在的話按「喚醒」接回。',
-  manual: '把下面這行貼到終端機，可以接回同一段對話：',
+  get checking() { return t('takeover.checking') },
+  get busy() { return t('takeover.busy') },
+  lead: name => t('takeover.lead', { name }),
+  get points() { return [t('takeover.point_close_window'), t('takeover.point_reopen'), t('takeover.point_env'), t('takeover.point_background')] },
+  get ok() { return t('takeover.ok') },
+  get cancel() { return t('common.cancel') },
+  get close() { return t('common.close') },
+  get again() { return t('takeover.again') },
+  done: name => t('takeover.done', { name }),
+  get notExternal() { return t('takeover.not_external') },
+  get unknown() { return t('takeover.unknown') },
+  get failed() { return t('takeover.failed') },
+  get copied() { return t('common.copied') },
+  get copyCommand() { return t('takeover.copy_command') },
+  get manualLabel() { return t('takeover.manual_label') },
+  get manual() { return t('takeover.manual') },
 })
 
 const plain = (text, fallback) => (hasCjk(String(text ?? '')) ? modernPageNames(text) : fallback)
@@ -109,10 +108,10 @@ export const TakeoverDialog = {
   <asn-status kind="fail" :text="st.reason" v-else></asn-status>
   <template v-if="st.manual">
     <p class="asn-lead">{{ T.manual }}</p>
-    <textarea class="model-manual" readonly rows="3" :value="st.manual" aria-label="手動接回指令"></textarea>
+    <textarea class="model-manual" readonly rows="3" :value="st.manual" :aria-label="T.manualLabel"></textarea>
   </template>
   <asn-actions class="partner-actions">
-    <asn-button v-if="st.manual" @click="copy">{{ st.copied ? '已複製' : '複製指令' }}</asn-button>
+    <asn-button v-if="st.manual" @click="copy">{{ st.copied ? T.copied : T.copyCommand }}</asn-button>
     <asn-button v-if="st.phase === 'blocked'" @click="check">{{ T.again }}</asn-button>
     <asn-button :disabled="st.phase === 'busy'" @click="close">{{ st.phase === 'confirm' || st.phase === 'busy' ? T.cancel : T.close }}</asn-button>
     <asn-button level="primary" v-if="st.phase === 'confirm'" @click="submit">{{ T.ok }}</asn-button>

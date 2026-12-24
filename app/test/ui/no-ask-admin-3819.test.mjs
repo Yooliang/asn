@@ -1,3 +1,4 @@
+import { CATALOG } from '../../ui/lib/i18n/catalog.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -58,5 +59,5 @@ test('_3819_同一句在電腦端與畫面端各一份的_改完仍是同一個�
   const bad = /BAD_REQUEST_TEXT: &str = "([^"]+)"/.exec(rs)?.[1]
   assert.equal(BAD_REQUEST_TEXT, bad)
   const noId = /NO_PARTNER_ID: &str = "([^"]+)"/.exec(fs.readFileSync(path.join(APP, 'src-tauri/src/bridge/partner_ops.rs'), 'utf8'))?.[1]
-  assert.ok(noId && fs.readFileSync(path.join(APP, 'ui/lib/chat/chat-note.mjs'), 'utf8').includes(`failed('${noId}')`), noId)
+  assert.equal(CATALOG['chat_note.no_partner_id']['zh-Hant'], noId)
 })

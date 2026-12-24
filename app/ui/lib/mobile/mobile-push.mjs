@@ -1,3 +1,4 @@
+import { t } from '../i18n/t.mjs'
 // 手機推播（#797 PR③）的前端流程：App 關著也要響。權杖由外殼（Kotlin，FirebaseMessaging）向 Firebase 取得，經這裡交給 Rust（android_push_register），Rust 再交給後台。
 // 規則（設計見私有文件 todo-next-797-push.md 的 ③）：
 //   * 權杖不寫 log、不存任何地方（Firebase 自己存）、不進錯誤訊息；這個檔案的 log 只寫固定的字。
@@ -15,9 +16,9 @@ export const PUSH_SYNC_MIN_MS = 60_000   // 回到前景很頻繁：同一段時
 
 // 設定頁「通知」分頁的文字（只寫白話；內容要打開 App 才看得到）
 export const PUSH_TEXT = {
-  label: 'App 關著時也通知我',
-  note: 'App 關著時，有新訊息會在手機上跳通知，只告訴你「有新訊息」，內容要打開 App 才看得到。',
-  denied: '手機的通知權限是關的。要收到通知，請到手機的「設定」→「應用程式」→「ASN」→「通知」打開，再回到這裡。',
+  get label() { return t('push.label') },
+  get note() { return t('push.note') },
+  get denied() { return t('push.denied') },
 }
 
 /** 設定頁這一列要怎麼顯示。state 是外殼回報的 unavailable／ask／granted／denied；on 是使用者的選擇。

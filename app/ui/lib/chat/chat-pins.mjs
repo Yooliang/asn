@@ -5,12 +5,13 @@
 //   - unpinned：取消釘選的紀錄，合併時才知道「這個 id 是被取消的，不是沒釘過」
 //   - rev：每改一次加一
 // 同一個 id 只會在 pins 或 unpinned 其中一邊（normalize 會收斂）。
+import { t } from '../i18n/t.mjs'
 import { isChatKey } from '../partner-id.mjs'
 import { isPositive as validAt } from '../core/value.mjs'
 
 export const MAX_PINS = 50
 export const MAX_UNPINNED = 200   // 取消紀錄只留最近的這麼多筆，免得越存越大
-export const PIN_LIMIT_TEXT = `最多只能釘選 ${MAX_PINS} 個對話，請先取消一些再釘選。`
+export const pinLimitText = () => t('pins.limit', { max: MAX_PINS })
 export const EMPTY_PINS = Object.freeze({ pins: Object.freeze([]), unpinned: Object.freeze([]), rev: 0 })
 
 // 對話鍵：新格式（夥伴「節點/代號」、群組 room:…、通知）；舊格式（節點/名字）不認
@@ -63,9 +64,9 @@ export const pinCount = state => (Array.isArray(state?.pins) ? state.pins.length
 /** 釘選：回 { ok, state, text }。已經釘了就原樣回；滿 50 個拒絕並給提示字；id 不合法也拒絕 */
 export function pinChat(state, id, at = Date.now()) {
   const cur = normalizePins(state)
-  if (!validChatId(id)) return { ok: false, state: cur, text: '這個對話釘不了。' }
+  if (!validChatId(id)) return { ok: false, state: cur, text: t('pins.bad_chat') }
   if (isPinned(cur, id)) return { ok: true, state: cur, text: '' }
-  if (cur.pins.length >= MAX_PINS) return { ok: false, state: cur, text: PIN_LIMIT_TEXT }
+  if (cur.pins.length >= MAX_PINS) return { ok: false, state: cur, text: pinLimitText() }
   const when = validAt(at) ? Math.floor(at) : Date.now()
   const next = { pins: [...cur.pins, { id, at: when }], unpinned: cur.unpinned.filter(u => u.id !== id), rev: cur.rev + 1 }
   return { ok: true, state: normalizePins(next), text: '' }
@@ -86,9 +87,9 @@ export function togglePin(state, id, at = Date.now()) {
   return { ...r, pinned: r.ok }
 }
 export const pinMenuItem = (state, id) => {
-  if (isPinned(state, id)) return { label: '取消釘選', ok: true, why: '' }
+  if (isPinned(state, id)) return { label: t('pins.unpin'), ok: true, why: '' }
   const full = pinCount(state) >= MAX_PINS
-  return { label: '釘選', ok: !full, why: full ? `已釘滿 ${MAX_PINS} 個，先取消一個` : '' }
+  return { label: t('pins.pin'), ok: !full, why: full ? t('pins.full', { max: MAX_PINS }) : '' }
 }
 export const pinMenuLabel = (state, id) => pinMenuItem(state, id).label
 

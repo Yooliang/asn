@@ -1,6 +1,7 @@
 // 「這台電腦還沒有 AI 夥伴，選一個開始」新手引導卡（#1605）的純邏輯：什麼時候出現、四家各給什麼動作、要說的話。
 // node 與瀏覽器都能跑，不碰 DOM、不碰 Tauri。狀態一律沿用既有判斷（device-state.mjs 的 vendorState／installAction），不另寫偵測。
 // 電腦版（list.js）與手機版（m.js）用同一份：電腦版看本機偵測，手機版看那台電腦的設備卡狀態。
+import { t } from '../i18n/t.mjs'
 import { STATE, installAction, vendorState } from './device-state.mjs'
 import { AGENT_INSTALL_UI } from '../core/flags.mjs'
 import { normalizeSearchQuery } from '../chat/search.mjs'
@@ -36,27 +37,27 @@ export function singleFlight(fn) {
 }
 
 export const GUIDE_TEXT = Object.freeze({
-  recheck: '重新檢查',
-  title: '這台電腦還沒有 AI 夥伴，選一個開始',
-  open: '開一個視窗',
-  login: '登入',
-  install: '安裝並登入',
-  checking: '正在檢查…',
-  hide: '先不用',
-  show: '顯示新手引導',
+  get recheck() { return t('guide.recheck') },
+  get title() { return t('guide.title') },
+  get open() { return t('guide.open') },
+  get login() { return t('common.sign_in') },
+  get install() { return t('guide.install') },
+  get checking() { return t('common.checking') },
+  get hide() { return t('guide.hide') },
+  get show() { return t('guide.show') },
   // 手機：那台電腦沒打開從手機安裝的開關；用設定裡真正的字（agent-install.mjs 的 allowRemote）
-  installSwitch: '到那台電腦的 設定 → 設備，勾選「允許從手機替這台安裝並登入」',
-  loginHere: '已安裝，還沒登入。請在那台電腦上登入。',
+  get installSwitch() { return t('guide.install_switch') },
+  get loginHere() { return t('guide.login_here') },
   // 官網那行下面的小提醒：瀏覽器擋下載時怎麼放行
-  edgeKeep: 'Edge 擋下載的話，按「…」→「保留」→「仍要保留」',
+  get edgeKeep() { return t('guide.edge_keep') },
 })
 
 /** 四家，順序固定。tool＝ai_cli_detect 的工具代號；site＝官網（目錄 catalog 沒放網址，這裡是唯一來源） */
 export const GUIDE_VENDORS = Object.freeze([
-  { key: 'claude', label: 'Claude', tool: 'claude', siteName: 'Claude 官網', url: 'https://claude.com/product/claude-code', missing: '找不到 Claude Code。剛裝好的話，按下面的「重新檢查」。', missingRemote: '找不到 Claude Code。剛裝好的話，請在那台電腦上按「重新檢查」。' },
-  { key: 'codex', label: 'Codex', tool: 'codex', siteName: 'Codex 官網', url: 'https://developers.openai.com/codex' },
-  { key: 'gemini', label: 'Gemini', tool: 'agy', siteName: 'Gemini 官網', url: 'https://antigravity.google' },
-  { key: 'grok', label: 'Grok', tool: 'grok', siteName: 'Grok 官網', url: 'https://docs.x.ai/build/overview' },
+  { key: 'claude', label: 'Claude', tool: 'claude', get siteName() { return t('guide.site_claude') }, url: 'https://claude.com/product/claude-code', get missing() { return t('guide.missing_claude') }, get missingRemote() { return t('guide.missing_claude_remote') } },
+  { key: 'codex', label: 'Codex', tool: 'codex', get siteName() { return t('guide.site_codex') }, url: 'https://developers.openai.com/codex' },
+  { key: 'gemini', label: 'Gemini', tool: 'agy', get siteName() { return t('guide.site_gemini') }, url: 'https://antigravity.google' },
+  { key: 'grok', label: 'Grok', tool: 'grok', get siteName() { return t('guide.site_grok') }, url: 'https://docs.x.ai/build/overview' },
 ])
 
 /** 要不要「考慮」顯示（不看有沒有按過「先不用」）：連線中、名單讀到了、沒在搜尋、這台電腦一個視窗也沒有 */
@@ -99,8 +100,8 @@ export function guideRows({ states = {}, isSelf = true, installUi = AGENT_INSTAL
     const canInstall = installUi === true && (isSelf ? (installAction({ vendor: v.key, isSelf: true, state: st })?.kind === 'local' || installAvail[v.tool] === true) : remote.install?.[v.key] === true)
     if (st === STATE.NOT_INSTALLED) {
       if (canInstall) return { ...base, action: 'install' }
-      const note = (isSelf ? v.missing : v.missingRemote) ?? `還沒裝 ${v.label}，裝好後這裡會出現「開一個視窗」。`
-      return { ...base, note, site: { before: '到 ', name: v.siteName, after: ' 下載安裝', url: v.url } }
+      const note = (isSelf ? v.missing : v.missingRemote) ?? t('guide.missing', { tool: v.label })
+      return { ...base, note, site: { before: t('guide.site_before'), name: v.siteName, after: t('guide.site_after'), url: v.url } }
     }
     // Gemini：ASN 偵測不到有沒有登入，裝了就直接開視窗
     if (v.key === 'gemini' || st === STATE.LOGGED_IN) return { ...base, action: 'open' }

@@ -1,6 +1,7 @@
 // 手機看別台終端時的按鍵列與「複製畫面文字」（#1512 B）。這裡只放純函式與固定字，不碰網路與 Tauri。
 // 按鍵一律走打字的同一條路（remoteInputApi.send，那台交給窗格前照樣重讀畫面）：
 // 按什麼送什麼；只有停在外來訊息的確認框時那台不收（#1254、#3279）。
+import { t } from '../i18n/t.mjs'
 import { BARE_URL } from '../chat/bare-url.mjs'
 import { stringWidth } from './term-width.mjs'
 
@@ -9,26 +10,26 @@ import { stringWidth } from './term-width.mjs'
  * 數字鈕不在這裡：它只在畫面上真的有編號選項時才出現在第二列（findNumberedOptions、numberKeys，#2738）
  */
 export const TERM_KEYS = Object.freeze([
-  { id: 'up', label: '↑', seq: '\x1b[A', aria: '按向上鍵' },
-  { id: 'down', label: '↓', seq: '\x1b[B', aria: '按向下鍵' },
-  { id: 'esc', label: 'Esc', seq: '\x1b', aria: '按 Esc' },
-  { id: 'enter', label: 'Enter', seq: '\r', aria: '按 Enter' },
+  { id: 'up', label: '↑', seq: '\x1b[A', get aria() { return t('term_keys.up') } },
+  { id: 'down', label: '↓', seq: '\x1b[B', get aria() { return t('term_keys.down') } },
+  { id: 'esc', label: 'Esc', seq: '\x1b', get aria() { return t('term_keys.esc') } },
+  { id: 'enter', label: 'Enter', seq: '\r', get aria() { return t('term_keys.enter') } },
 ])
 
 export const KEYS_TEXT = Object.freeze({
-  row: '按鍵',
-  copy: '複製畫面文字',
-  copyLabel: '複製',   // 複製鈕上看得見的字（圖示後面）；讀屏說法與長按提示仍是上面那句 copy
-  copied: '已複製畫面文字',
-  copyFailed: '複製沒有成功，請長按畫面自己選取',
+  get row() { return t('term_keys.row') },
+  get copy() { return t('term_keys.copy') },
+  get copyLabel() { return t('common.copy') },
+  get copied() { return t('term_keys.copied') },
+  get copyFailed() { return t('term_keys.copy_failed') },
   // 網址長鈕（第二列左邊四格合併）：一個網址寫簡短網域、後面接「開新視窗」圖示、直接開；兩個以上寫「多個連結」、後面是網址個數的數字徽章，
   // 按了從下方滑出清單讓本人挑。完整網域與路徑放在長按提示與讀屏說法。畫面上的網址不一定是登入用的（可能是遠端控制連結、文件連結），所以不寫「登入」（#2737）
-  openUrl: full => `開啟網址：${full}`,
-  urlMany: '多個連結',
-  urlListAria: n => `開啟連結清單（${n} 個）`,
-  urlSheetTitle: '要開哪個連結？',   // 清單抽屜的標題；抽屜的「取消」用共用的 CONFIRM_NO_DEFAULT（lib/core/ui-kit.mjs），不另寫一份
+  openUrl: full => t('term_keys.open_url', { full }),
+  get urlMany() { return t('term_keys.url_many') },
+  urlListAria: n => t('term_keys.url_list_aria', { n }),
+  get urlSheetTitle() { return t('term_keys.url_sheet_title') },
   // 還沒更新到 #3279 的電腦會回報：這批有東西沒交出去
-  dropped: '這個畫面要人確認，剛才有按鍵或文字沒有送出。↑ ↓、Enter 按了沒反應的話，請到那台電腦上處理。',
+  get dropped() { return t('term_keys.dropped') },
 })
 
 /**
@@ -229,7 +230,7 @@ export function numberKeySpan(count) {
 export function numberKeys(options) {
   const list = (Array.isArray(options) ? options : []).slice(0, NUMBER_KEYS_MAX)
   const span = numberKeySpan(list.length)
-  return list.map(o => ({ id: String(o.n), label: `${o.n} ${o.label}`, seq: String(o.n), aria: `按 ${o.n}：${o.label}`, title: `${o.n}. ${o.label}`, span }))
+  return list.map(o => ({ id: String(o.n), label: `${o.n} ${o.label}`, seq: String(o.n), aria: t('term_keys.number', { n: o.n, label: o.label }), title: `${o.n}. ${o.label}`, span }))
 }
 
 /**
