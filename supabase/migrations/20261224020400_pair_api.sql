@@ -137,6 +137,7 @@ begin
   select m.seq into v_stop from relay.room_messages m
    where m.room_id = p_room and m.seq > c.acked_seq and m.seq <= v_last and not (m.seq <@ v_done)
      and m.from_identity is distinct from p_identity and m.from_kind is distinct from 'system'
+     and m.seq > coalesce((select k.visible_from_seq from relay.room_members k where k.room_id = p_room and k.identity = p_identity), 0)
    order by m.seq limit 1;
   v_acked := greatest(c.acked_seq, coalesce(v_stop - 1, v_last));
   v_ahead := v_done * int8multirange(int8range(v_acked + 1, null));
@@ -544,9 +545,9 @@ as $function$
   select coalesce(jsonb_agg(jsonb_build_object(
       'room', r.id, 'key', r.mine, 'peer', relay.dm_who(case when r.mine = r.pair_a then r.pair_b else r.pair_a end),
       'last_seq', r.last_seq, 'read_seq', m.read_seq, 'last_at', lm.at, 'last_from', lm.from_identity, 'last_from_kind', lm.from_kind, 'last_body', left(lm.body, 120),
-      'unread', (select count(*) from relay.room_messages x where x.room_id = r.id and x.seq > m.read_seq
+      'unread', (select count(*) from relay.room_messages x where x.room_id = r.id and x.seq > greatest(m.read_seq, m.visible_from_seq)
                    and x.from_identity is distinct from r.mine and x.from_kind is distinct from 'system'),
-      'pending', (select (select count(*) from relay.room_messages x where x.room_id = r.id and x.seq > c.acked_seq and not (x.seq <@ c.acked_ahead)
+      'pending', (select (select count(*) from relay.room_messages x where x.room_id = r.id and x.seq > greatest(c.acked_seq, m.visible_from_seq) and not (x.seq <@ c.acked_ahead)
                             and x.from_identity is distinct from r.mine and x.from_kind is distinct from 'system')
                     from relay.room_cursors c where c.room_id = r.id and c.identity = r.mine and c.node = p_node),
       'cursor', (select relay.pair_cursor_view(c) from relay.room_cursors c where c.room_id = r.id and c.identity = r.mine and c.node = p_node)
