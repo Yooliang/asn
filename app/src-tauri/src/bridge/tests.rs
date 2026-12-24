@@ -2814,9 +2814,7 @@ mod ack_it; mod view_flags_2863;
 mod drain_it;
 mod outbox_it;
 mod sys_alert_it;
-mod reply_fail_it;
-#[cfg(test)]
-mod room_net_it;
+mod reply_fail_it; mod room_net_it;
 mod aegis_it;
 mod engines_it;
 mod pi_it;
