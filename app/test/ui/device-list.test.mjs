@@ -185,7 +185,6 @@ test('網頁版自己那一列的鍵是空字串：沒有在拖時不變淡、�
   }
 })
 
-// ---- 隱藏、已擋下、指紋、第二行 ----
 test('隱藏與離線（電腦、手機）：已隱藏標「已隱藏」並加 hid；離線加 off；回報狀態與已擋下的小標籤照殼傳的字', async () => {
   const devs = DEVICES().slice(0, 4).map(d => (d.key === 'P' ? { ...d, reportTag: '沒回報' } : d))
   for (const layout of ['split', 'stack']) {

@@ -260,7 +260,6 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const tabDrop = sortState()
     const tabSort = createPointerSort(chatTabSortOptions({ drag: tabDrop, ui, onStart: () => headTabPress.up() }))
     const tabDragClass = id => sortMarks(tabDrop, id, 'tab-')
-    // 設定頁「語音」：改了就寫回 Rust 端（驗證在那裡；失敗就還原成存檔的值並提示）
     const ttsVoices = ref({ enabled: true, voices: [], default: '' }), sttSt = ref(null), voiceMsg = ref('')
     const sttText = computed(() => sttStatusText(sttSt.value))
     const refreshVoice = async () => {
