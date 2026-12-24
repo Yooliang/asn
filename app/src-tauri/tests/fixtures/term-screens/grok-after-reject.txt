@@ -1,0 +1,24 @@
+
+  /h/<user>/demo                                    2.7k / 200k │ [Dashboard]
+
+
+     ❯ 要核准 1                                                      9:57 PM
+
+
+     ◆ Rejected rm -rf b && ls
+
+     Turn cancelled because a permission was denied in 3.5s.
+
+
+
+
+
+
+                                            Tight on space? Try /compact-mode
+
+  ╭──────────────────────────────────────────────────────────────────────────╮
+  │ ❯                                                                        │
+  ╰─────────────────────────────────────────────────────────────────── Fake ─╯
+
+  Shift+Tab:mode  │  Ctrl+x:shortcuts
+

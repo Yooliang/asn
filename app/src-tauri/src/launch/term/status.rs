@@ -49,7 +49,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             Ok(s) => s,
             Err(e) => return Ok(unknown_status(&snap.profile, &format!("讀不到畫面或游標，無法判斷：{e}"))),
         };
-        if let Some(p) = classify_prompt(&first.text) {
+        if let Some(p) = classify_prompt_for(&snap.profile, &first.text) {
             return Ok(waiting_status(&snap.profile, first.cursor_x, first.cursor_y, p));
         }
         if grok_processing(&first.text) {
@@ -67,7 +67,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             Ok(s) => s,
             Err(e) => return Ok(unknown_status(&snap.profile, &format!("讀不到畫面或游標，無法判斷：{e}"))),
         };
-        if let Some(p) = classify_prompt(&second.text) {
+        if let Some(p) = classify_prompt_for(&snap.profile, &second.text) {
             return Ok(waiting_status(&snap.profile, second.cursor_x, second.cursor_y, p));
         }
         let cursor_x = Some(second.cursor_x);
@@ -140,7 +140,10 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         }
         let keys = match prompt_kind {
             "trust_dialog" => trust_keys(n)?,
-            "menu" => menu_keys(seen.cursor, n)?,
+            "menu" => match (snap.profile == "grok").then(|| super::grok_prompt::grok_pick(&text, n)).flatten() {
+                Some(key) => vec![key],
+                None => menu_keys(seen.cursor, n)?,
+            },
             _ => return Err("不認得這個提示，不能代答".into()),
         };
         let bytes = encode_keys(&keys)?;

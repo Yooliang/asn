@@ -63,6 +63,19 @@ const FIXTURES: &[(&str, &str)] = fixtures![
     "codex-lookalike-numbered-reply.txt",
     "codex-lookalike-quote-reply.txt",
     "codex-running.txt",
+    "grok-after-reject.txt",
+    "grok-approve-command.txt",
+    "grok-approve-command-second.txt",
+    "grok-approve-edit.txt",
+    "grok-ask-first-of-two.txt",
+    "grok-ask-multi.txt",
+    "grok-ask-options.txt",
+    "grok-ask-wrapped.txt",
+    "grok-busy.txt",
+    "grok-idle.txt",
+    "grok-idle-suggestion.txt",
+    "grok-lookalike-numbered-reply.txt",
+    "grok-typed.txt",
     "pi-crash-verbatim-cwd.txt",
     "pi-error-400-credit-low.txt",
     "pi-error-401-invalid-key.txt",
@@ -203,10 +216,12 @@ fn 依終端種類分類_只有_pi_把行首箭頭當游標() {
 
 #[test]
 fn 依終端種類分類_非_pi_等同不分種類的分類() {
-    // 與黃金檔互為旁證：非 pi 一律走 classify_prompt
     for (name, text) in all_screens() {
-        for p in ["agy", "grok", "claude", "", "PI", "Pi"] {
+        for p in ["agy", "claude", "", "PI", "Pi"] {
             assert_eq!(brief(classify_prompt_for(p, &text)), brief(classify_prompt(&text)), "{name} / {p}");
+        }
+        if !name.starts_with("fixture/grok-a") {
+            assert_eq!(brief(classify_prompt_for("grok", &text)), brief(classify_prompt(&text)), "{name} / grok");
         }
     }
 }

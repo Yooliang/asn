@@ -1,0 +1,24 @@
+
+  /h/<user>/demo                                    2.9k / 200k │ [Dashboard]
+
+
+     ❯ 長選 1                                                        9:58 PM
+
+
+
+
+    ◆ Waiting for answers: 部署到哪一個環境？這次改了資…    0.0s ⇣2.87k [stop]
+
+  ┃
+  ┃  部署到哪一個環境？這次改了資料表，正式環境要先備份，會停大約五分鐘，請…
+  ┃
+  ┃
+  ┃  1 (○) 先到測試環境跑一晚，明天早上再決定要不要上  比較慢，但是可以先看…
+  ┃  2 (○) 正式                                        現在就上
+  ┃  z (○) Type your answer here
+  ┃
+  ┃  ↑/↓ navigate · y copy                                    Enter:submit
+  ┃
+
+  Tab:next answer  │  Esc:scrollback  │  Shift+x:dismiss
+

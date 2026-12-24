@@ -127,3 +127,25 @@
 | codex-lookalike-quote-reply.txt | 閒置，回覆裡有 `>`、`› 1.` 開頭的行 | 不是核准：沒有頁尾那一句，而且輸入框在 |
 
 選第 3 項或按 Esc，這一輪就中斷，回到輸入框。要告訴 Codex 怎麼改，是接著在輸入框打字送出。
+
+## #5035 加的：Grok
+
+2026-12-24 在雲端 Linux 用官方的 Grok 1.0.116 取樣（npm `@xai-official/grok`）。tmux 窗格 80x24，`--permission-mode default`，模型指到本機一支假的：畫面、選項、按鍵都是真的，回覆文字是取樣用的示意內容。路徑裡的使用者名稱已遮掉。
+
+| 檔案 | 狀態 | 判斷重點 |
+|---|---|---|
+| grok-approve-command.txt | 卡指令核准 | 每一行前面有「┃」，選項是「2 (●) Yes, proceed」，頁尾有「Tab:next option」。按數字馬上送出，不用 Enter |
+| grok-approve-command-second.txt | 同上，游標在第二項 | 「(●)」換行 |
+| grok-approve-edit.txt | 卡改檔核准 | 游標預設在「3 (●) Yes」 |
+| grok-ask-options.txt | 問使用者，單選 | 選項是「1 (○) …」，頁尾有「Tab:next answer」；「z」是自己打字 |
+| grok-ask-first-of-two.txt | 一次問兩題的第一題 | 按數字後換下一題 |
+| grok-ask-wrapped.txt | 選項太長被截短 | 說明尾端是「…」 |
+| grok-ask-multi.txt | 可以複選 | 「[ ]」，按數字只是打勾，要再按 Enter |
+| grok-busy.txt | 處理中 | 「[stop]」、「Ctrl+c:cancel」。核准畫面也有這兩個字，所以要先看是不是提問 |
+| grok-idle.txt | 閒置 | 空的輸入框 |
+| grok-idle-suggestion.txt | 閒置，輸入框裡有淡色的建議 | 純文字看起來像使用者打的字，要看頁尾有沒有「accept suggestion」、沒有「Enter:send」 |
+| grok-typed.txt | 使用者打了字還沒送 | 頁尾有「Enter:send」 |
+| grok-lookalike-numbered-reply.txt | 閒置，回覆有編號清單又以問句結尾 | 不是提問 |
+| grok-after-reject.txt | 剛拒絕完 | 「Turn cancelled because a permission was denied」，已經回到輸入框 |
+
+輸入框的建議是 Grok 每回完一句就會出現的，所以閒置時最常看到的是 grok-idle-suggestion.txt 那一種。

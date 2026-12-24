@@ -251,6 +251,84 @@
     "grok": "None",
     "pi": "None"
   },
+  "fixture/grok-after-reject.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/grok-approve-command-second.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "menu cursor=2 options=[\"1:Yes, proceed\", \"2:No, reject (type to add feedback)\", \"3:Never allow: rm -rf\"] text_chars=19",
+    "pi": "None"
+  },
+  "fixture/grok-approve-command.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "menu cursor=1 options=[\"1:Yes, proceed\", \"2:No, reject (type to add feedback)\", \"3:Never allow: rm -rf\"] text_chars=79",
+    "pi": "None"
+  },
+  "fixture/grok-approve-edit.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "menu cursor=2 options=[\"1:Yes, allow edits in demo/ and memory for this session\", \"2:Yes\", \"3:No, reject (type to add feedback)\"] text_chars=46",
+    "pi": "None"
+  },
+  "fixture/grok-ask-first-of-two.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "menu cursor=1 options=[\"1:是：a\", \"2:否：b\"] text_chars=4",
+    "pi": "None"
+  },
+  "fixture/grok-ask-multi.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "unknown_prompt cursor=0 options=[] text_chars=125",
+    "pi": "None"
+  },
+  "fixture/grok-ask-options.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "menu cursor=1 options=[\"1:PostgreSQL：跟現在後台一樣\", \"2:SQLite：不用另外裝\"] text_chars=9",
+    "pi": "None"
+  },
+  "fixture/grok-ask-wrapped.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "menu cursor=1 options=[\"1:先到測試環境跑一晚，明天早上再決定要不要上：比較慢，但是可以先看…\", \"2:正式：現在就上\"] text_chars=36",
+    "pi": "None"
+  },
+  "fixture/grok-busy.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/grok-idle-suggestion.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/grok-idle.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/grok-lookalike-numbered-reply.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/grok-typed.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
   "fixture/pi-crash-verbatim-cwd.txt": {
     "agy": "None",
     "claude": "None",

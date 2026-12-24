@@ -563,7 +563,7 @@ mod golden;
 #[cfg(test)]
 mod tests;
 
-mod prompt;
+mod prompt; mod grok_prompt;
 mod names;
 mod notices;
 mod mismatch;
