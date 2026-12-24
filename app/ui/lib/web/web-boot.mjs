@@ -9,15 +9,17 @@ import { createWebServices } from './web-services.mjs'
 import { createWebLogin } from './web-login.mjs'
 import { browserPage } from '../../shells/web-page.mjs'
 import { cleanedChatUrl, takeChatLink } from './web-chat-link.mjs'
+import { cleanedInviteUrl, pendingInviteLink, takeInviteLink } from './web-invite-link.mjs'
 
 const hooks = {}
 const backend = createBackend({ base: config.RELAY_URL, session: webSession, prepare: () => hooks.login?.prepare(), onSignedOut: () => hooks.login?.expireFromBackend() })
 const login = typeof document === 'undefined' ? null : createWebLogin({ session: webSession, base: config.RELAY_URL, anon: config.ANON_KEY, fetchFn: (...a) => globalThis.fetch(...a), page: browserPage(), backend })
 hooks.login = login
-const host = createWebHost({ backend, auth: login, version: config.WEB_VERSION, base: config.RELAY_URL, releases: createSiteReleases({ base: config.RELAY_URL, anon: config.ANON_KEY }) })
+const host = createWebHost({ backend, auth: login, version: config.WEB_VERSION, base: config.RELAY_URL, releases: createSiteReleases({ base: config.RELAY_URL, anon: config.ANON_KEY }), takeInvite: () => pendingInviteLink(browserPage().session) })
 setHost(host)
 if (typeof document !== 'undefined') createWebServices({ backend, session: webSession, base: config.RELAY_URL, anon: config.ANON_KEY, version: config.WEB_VERSION, screen: pageScreen, emit: host.emit })
 if (typeof document !== 'undefined') {
   const page = browserPage()
   takeChatLink({ search: page.search(), storage: page.session, replace: () => page.clean(cleanedChatUrl({ pathname: page.pathname(), search: page.search(), hash: page.hash() }), page.state()) })
+  takeInviteLink({ search: page.search(), storage: page.session, replace: () => page.clean(cleanedInviteUrl({ pathname: page.pathname(), search: page.search(), hash: page.hash() }), page.state()) })
 }
