@@ -474,6 +474,85 @@ for (const [what, file, from, to, reds] of [
   })
 }
 
+const age = (w, room, seq, back) => w.db.query(`update relay.room_messages set at = now() - $3::interval where room_id = $1 and seq = $2`, [room, seq, back])
+const readTo = w => one(w.db, 'select read_seq::int from relay.room_members where identity = $1', [ME])
+const HELD = {
+  往來記錄往前翻頁: async w => {
+    for (const n of [1, 2, 3, 4, 5]) id(await w.phone.send(W1, 'p01', `第 ${n} 則`))
+    const pages = []
+    for (let before; pages.length < 4;) {
+      const page = await w.phone.history({ limit: 2, ...(before ? { before } : {}) })
+      pages.push(bodies(page))
+      before = page[0]?.created_at ?? before
+    }
+    assert.deepEqual(pages, [['第 4 則', '第 5 則'], ['第 2 則', '第 3 則'], ['第 1 則'], []])
+  },
+  往來記錄只到九十天: async w => {
+    for (const n of [1, 2, 3]) id(await w.phone.send(W1, 'p01', `第 ${n} 則`))
+    const [{ room_id }] = await w.letters()
+    await age(w, room_id, 1, '91 days'); await age(w, room_id, 2, '89 days')
+    assert.deepEqual(bodies(await w.phone.history()), ['第 2 則', '第 3 則'])
+  },
+  新設備第一次收信: async w => {
+    const to = await alias(w)
+    id(await w.ai1.send(PHN, to, '登記之前的'))
+    await w.db.exec(`update relay.nodes set created_at = now() where id = '${PC}'`)
+    await tick(w.db)
+    const fresh = id(await w.ai1.send(PHN, to, '登記之後的'))
+    assert.deepEqual(bodies(await w.pc.recv()), ['登記之後的'])
+    assert.deepEqual(bodies(await w.pc.recv()), ['登記之後的'], '還沒處理完會再給，之前的仍不給')
+    await w.pc.ack([fresh])
+    assert.deepEqual(await w.pc.recv(), [])
+    assert.deepEqual(bodies(await w.phone.recv()), ['登記之前的', '登記之後的'], '早就登記的設備照拿')
+  },
+  封存的對話收信: async w => {
+    const mail = id(await w.phone.send(W1, 'p01', '封存的那個對話'))
+    id(await w.ai2.send(W1, 'p01', '另一個對話'))
+    await w.db.query(`update relay.rooms set archived_at = now() where id = (select room_id from relay.dm_legacy_ids where legacy_id = $1)`, [mail])
+    for (const list of [await w.w1.pull(), await w.ai1.recv(), (await w.ai1.peek()).messages]) assert.deepEqual(bodies(list), ['另一個對話'])
+  },
+  封存的對話確認與記錄: async w => {
+    const mail = id(await w.phone.send(W1, 'p01', '封存的那個對話'))
+    await w.db.exec('update relay.rooms set archived_at = now()')
+    assert.deepEqual([await w.w1.ack([mail]), await w.phone.history()], [{ acked: 0 }, []])
+  },
+  自己還有未讀時寄信: async w => {
+    const unseen = id(await w.ai1.send(PHN, await alias(w), '還沒看的'))
+    id(await w.phone.send(W1, 'p01', '沒看就先寄'))
+    assert.equal(await readTo(w), 0)
+    assert.equal((await w.ai1.status([unseen]))[0].acked_at, null, '夥伴看到的是還沒讀')
+    const [{ room_id: room }] = await w.letters()
+    await w.ok(w.e.call(PHN, U1, 'room_read', { room, mark: true }))
+    id(await w.phone.send(W1, 'p01', '都看過再寄'))
+    assert.equal(await readTo(w), 3, '沒有未讀時，自己寄的算讀過')
+    assert.ok((await w.ai1.status([unseen]))[0].acked_at)
+  },
+}
+for (const [what, check] of Object.entries(HELD)) {
+  test(`#3069 ${what}：照規則給，不多不少`, { skip }, async () => check(await world()))
+}
+
+for (const [why, from, to, reds] of [
+  ['往前翻頁要看從哪裡往前', ' and (p_before is null or m.at < p_before)', '', ['往來記錄往前翻頁']],
+  ['往來記錄只給九十天', "m.at > now() - interval '90 days' and ", '', ['往來記錄只到九十天']],
+  ['這台登記之前的信算處理過', "when p_identity like 'u:%' then p_at <= (select n.created_at from relay.nodes n where n.id = p_node)", "when p_identity like 'u:%' then false", ['新設備第一次收信']],
+  ['封存的對話不再給信', 'a.archived_at is null and ', '', ['封存的對話收信']],
+  ['封存的對話不能確認', ' and q.archived_at is null', '', ['封存的對話確認與記錄']],
+  ['封存的對話不列記錄', "r.kind = 'pair' and r.archived_at is null\n", "r.kind = 'pair'\n", ['封存的對話確認與記錄']],
+  ['自己還有未讀時寄信不能順便標已讀', 'and m.seq > me.read_seq and m.seq < v_seq', 'and false', ['自己還有未讀時寄信']],
+]) {
+  test(`#3069 還原驗證：拿掉「${why}」→ 上面對應的要紅`, { skip }, async () => {
+    const mutate = { [BASE]: s => {
+      assert.equal(s.split(from).length, 2, why)
+      return s.replace(from, () => to).replace(/alter table relay\.room_messages add column [^;]+;/, '')
+    } }
+    for (const name of reds) {
+      const w = await world({ mutate })
+      await assert.rejects(HELD[name](w), { code: 'ERR_ASSERTION' }, name)
+    }
+  })
+}
+
 test('#3069 還原驗證：不看開關就走新路 → 上面那項要紅', { skip }, async () => {
   const w = await world({ on: false })
   const always = readMigration('20261224020400_pair_api.sql').match(/create or replace function relay\.dm_rooms_on_node[\s\S]*?\$function\$;/)[0].replace(/select coalesce[\s\S]*false\)/, 'select true')
