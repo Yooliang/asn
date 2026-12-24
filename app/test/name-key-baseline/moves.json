@@ -3172,6 +3172,12 @@
    "to": "site_official/tools/extract-roadmap-seed.mjs",
    "countOnly": true,
    "reason": "官網資料夾改名（#4292），檔案內容不變"
+  },
+  {
+   "from": "supabase/test/guard_2161_online_window_sql.test.mjs",
+   "to": "app/test/tools/online-window-guard-2161.test.mjs",
+   "countOnly": true,
+   "reason": "#3437 不連資料庫的前端守門搬到每張 PR 都跑的 Node 測試，判斷不變"
   }
  ]
 }
