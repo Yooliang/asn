@@ -600,7 +600,7 @@ Deno.test("index.ts：網頁閘道在帳號動作、金鑰驗證之前；網頁�
   assert(at("const me = nodes[0]") < at("DEVICE_WEB_ACTIONS.has(action)"), "設備頁的網頁登入管理要在金鑰驗過、知道是哪台之後");
   assert(at("webCredentialCheck(") < at("DEVICE_WEB_ACTIONS.has(action)"), "網頁憑證要先被擋下");
   assert(at("webCredentialCheck(") < at('action === "register"'), "網頁憑證的擋下要在第一個動作分支之前");
-  assert(code.includes("withWebCors(GATE_ORIGINS, req, await handle(req))"), "回應補跨來源許可標頭");
+  assert(code.includes("withWebCors(GATE_ORIGINS, req, await handle(req, link))"), "回應補跨來源許可標頭");
   assert(code.includes("sessionId: sessionIdOfToken(token, u.id)"), "驗憑證時一併取 session_id");
   assert(code.includes('"asn_relay_list", { p_tenant: me.tenant_id, ...(web ? { p_include_web: true } : {}) }'), "只有網頁才帶 p_include_web");
   assert(!code.includes("irori_relay_"));

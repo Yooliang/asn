@@ -7,6 +7,7 @@ export type EntryFake = {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: Json; error: unknown }>;
   ring: (topic: string) => Promise<void>;
   other?: (path: string, req: Request) => Promise<Response | null>;
+  settle?: boolean;
 };
 export type EntryWho = { tenant: string; node: string };
 export type EntryResult = { status: number; body: Json; contentType: string | null };
@@ -64,6 +65,10 @@ export async function relayCall(
     throw new Error(`測試沒有接這個對外連線：${path}`);
   };
   globalThis.fetch = relayFetch;
+  const runtime = globalThis as { EdgeRuntime?: { waitUntil: (p: Promise<unknown>) => void } };
+  const background: Promise<unknown>[] = [];
+  const collect = fake.settle === true;
+  if (collect) runtime.EdgeRuntime = { waitUntil: (p) => void background.push(p) };
   try {
     const get = GET_ACTIONS.has(action);
     const res = await handle(new Request(`${BASE}/relay?action=${action}`, {
@@ -71,8 +76,11 @@ export async function relayCall(
       headers: { ...auth, "content-type": "application/json" },
       body: get ? undefined : JSON.stringify(body),
     }));
-    return { status: res.status, body: await res.json(), contentType: res.headers.get("content-type") };
+    const out = { status: res.status, body: await res.json(), contentType: res.headers.get("content-type") };
+    for (let i = 0; i < background.length; i += 1) await background[i];
+    return out;
   } finally {
+    if (collect) delete runtime.EdgeRuntime;
     globalThis.fetch = realFetch;
     outbound = null;
   }

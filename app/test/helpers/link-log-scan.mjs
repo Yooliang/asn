@@ -8,7 +8,8 @@ const SETTINGS = new Set(['ASN_LINK', 'ASN_LINK_ENABLED', 'ASN_LINK_UPLINK_ENABL
 const BINDING_CALLS = new Set(['ASN_LINK.get', 'ASN_LINK.idFromName'])
 const STORAGE_READS = new Set(['get', 'delete', 'setAlarm'])
 const STORED = new Set(['LINK_REVOKED_KEY, revoked', 'LINK_USED_KEY, used', 'LINK_USED_KEY, used.set(jti, exp)'])
-const ATTACHED = /^(0|crypto\.randomUUID\(\)|claims\.(exp|iat)|(Number\()?req\.headers\.get\(LINK_H_\w+\)\)?|(now|nowSec\(\)) \+ LINK_CONN_SECONDS|endsAt\((now|nowSec\(\)), (until|claims\.until)\))$/
+const ATTACHED = /^(0|crypto\.randomUUID\(\)|claims\.(exp|iat)|(Number\()?req\.headers\.get\(LINK_H_\w+\)\)?|(now|nowSec\(\)) \+ LINK_CONN_SECONDS|endsAt\((now|nowSec\(\)), (until|claims\.until)\)|\[minute, used \+ 1\])$/
+const ATTACHED_SPREADS = new Set(['uplinkOn(this.env) ? { up, ...uplinkIdentity(req) } : {}', 'uplink && claims.key ? { key: claims.key } : {}'])
 const IMPORTS = /^\.\/(link_\w+|signal|presence_token|http_json|attachments|attachment_url|groups|rooms|owner_sign|web_session)\.ts$/
 const ENTRY_IMPORTS = /^(\.\.\/_shared\/\w+\.ts|jsr:@supabase\/supabase-js@2)$/
 const TS_CODE = /^TS(EnumDeclaration|ModuleDeclaration|ImportEqualsDeclaration|ExportAssignment)$/
@@ -346,7 +347,7 @@ export function logLeaks(src, { strict = true, known = '' } = {}) {
     const call = parents.get(n)
     const kept = isCall(call) && call.callee === n && call.arguments.length === 1 ? bare(call.arguments[0]) : null
     const fine = (p) => {
-      if (p.type === 'SpreadElement') { const from = constInit(bare(p.argument), true); return isCall(from) && isMember(from.callee) && propOf(from.callee) === 'deserializeAttachment' }
+      if (p.type === 'SpreadElement') { const from = constInit(bare(p.argument), true); return ATTACHED_SPREADS.has(text(from)) || isCall(from) && isMember(from.callee) && propOf(from.callee) === 'deserializeAttachment' }
       return p.type === 'ObjectProperty' && !p.computed && ATTACHED.test(text(constInit(bare(p.value), false)))
     }
     if (kept?.type !== 'ObjectExpression' || !kept.properties.every(fine)) leaks.push(`儲存：${text(call)}`)

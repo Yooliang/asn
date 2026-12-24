@@ -76,6 +76,7 @@ import { approveCorsHeaders, DEVICE_CODE_ACTIONS, handleDeviceCodeAction, random
 import { CLOUD_CHANNEL_ACCOUNT_ACTIONS, handleCloudChannelAccountAction, handleCloudChannelsReport } from "../_shared/cloud_channels.ts";
 import { handleTts, TtsLimiter, ttsVoicesResponse } from "../_shared/tts.ts";
 import { type LinkInternalDeps, linkInternalEnabled, revokeLink, revokeLinks } from "../_shared/link_internal.ts";
+import { type LinkCaller, linkCallerRejected, serveRelay } from "../_shared/link_uplink.ts";
 import { linkPushWanted, type LinkRef, pushDownlink } from "../_shared/link_push.ts";
 import { handleLinkToken, LINK_PER_HOUR, LINK_PER_MINUTE, linkDisabledResponse, linkEnabled } from "../_shared/link_token.ts";
 import { handlePresenceToken, PRESENCE_PER_HOUR, PRESENCE_PER_MINUTE, presenceDisabledResponse, presenceEnabled } from "../_shared/presence_token.ts";
@@ -241,9 +242,10 @@ const liffDeps: LiffDeps = {
 
 const authErrorCode = (e: { code?: unknown; status?: unknown }): string => String(e.code ?? e.status ?? "error").slice(0, 60);
 
-Deno.serve(async (req) => withWebCors(GATE_ORIGINS, req, await handle(req)));
+const uplinkDeps = { env: linkDeps.env, now: linkDeps.now, rpc };
+Deno.serve(async (outer) => await serveRelay(uplinkDeps, outer, async (req, link) => withWebCors(GATE_ORIGINS, req, await handle(req, link))));
 
-async function handle(req: Request): Promise<Response> {
+async function handle(req: Request, link: LinkCaller | null): Promise<Response> {
   const url = new URL(req.url);
   const action = url.searchParams.get("action");
 
@@ -271,6 +273,7 @@ async function handle(req: Request): Promise<Response> {
   const gate = await gateWebRequest(webDeps, webRequestInfo(req, action));
   if (gate.kind === "reply") return json(gate.status, gate.body);
   const web = gate.kind === "web" ? gate : null;
+  if (linkCallerRejected(link, web?.me ?? null)) return json(401, { error: "unauthorized" });
   if (web) {
     await announceWebLogin({ ring, push: { rpc: async (fn, args) => await db.rpc(fn, args), fcm }, background: signal.background }, web);
     const w = await handleWebAction({ rpc: async (fn, args) => await db.rpc(fn, args) }, action ?? "", web, async () => await req.json().catch(() => null));
@@ -381,8 +384,10 @@ async function handle(req: Request): Promise<Response> {
   if (action === "link_token" && !linkEnabled((k) => Deno.env.get(k))) return linkDisabledResponse();
 
   const key = web ? null : req.headers.get("x-relay-key");
-  if (!web && !key) return json(401, { error: "unauthorized" });
-  const { data: nodes, error: aerr } = web ? { data: [web.me], error: null } : await db.rpc("asn_relay_auth", { p_key_hash: await sha256Hex(key!) });
+  const known = web?.me ?? link?.me ?? null;
+  if (!known && !key) return json(401, { error: "unauthorized" });
+  const keyHash = key ? await sha256Hex(key) : "";
+  const { data: nodes, error: aerr } = known ? { data: [known], error: null } : await db.rpc("asn_relay_auth", { p_key_hash: keyHash });
   if (aerr) { console.error(aerr); return json(500, { error: "internal" }); }
   if (!nodes || nodes.length === 0) return json(401, { error: "unauthorized" });
   const me = nodes[0] as { id: string; bell_topic: string; role: string; tenant_id: string | null; ends_at?: number };
@@ -410,7 +415,7 @@ async function handle(req: Request): Promise<Response> {
 
   if (action === "link_token") {
     if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
-    return await handleLinkToken({ env: (k) => Deno.env.get(k), now: Date.now, limiter: linkLimiter, rpc: (fn, args) => db.rpc(fn, args) }, me, web !== null);
+    return await handleLinkToken({ env: (k) => Deno.env.get(k), now: Date.now, limiter: linkLimiter, rpc: (fn, args) => db.rpc(fn, args) }, { ...me, key_hash: keyHash }, web !== null);
   }
 
   if (action === "whoami" && req.method === "GET") {

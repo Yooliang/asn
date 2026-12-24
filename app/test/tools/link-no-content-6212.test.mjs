@@ -14,7 +14,7 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8')
 export const contentLeaks = (src) => logLeaks(src)
 
 test('#6212 常駐層與後台呼叫端：記錄函式只收固定字串與核可的欄位，物件只存撤銷時間與用過的憑證編號', () => {
-  assert.ok(BACKEND.includes(`${SHARED}/link_internal.ts`))
+  for (const file of ['link_internal.ts', 'link_push.ts', 'link_uplink.ts']) assert.ok(BACKEND.includes(`${SHARED}/${file}`), file)
   for (const file of [WORKER, ...BACKEND]) assert.deepEqual(contentLeaks(read(file)), [], file)
   assert.ok((read(`${SHARED}/link_internal.ts`).match(/console\.\w+\(/g) ?? []).length >= 2)
   assert.ok(read(WORKER).includes('storage.put('))
@@ -31,5 +31,10 @@ test('#6212 守門真的擋得住：故意把內文、憑證、查詢字串、�
   ]
   assert.ok(src.includes(spot))
   for (const line of bad) assert.equal(contentLeaks(src.replace(spot, `${spot}    ${line}\n`)).length >= 1, true, line)
+  const uplink = '    const { status, b } = await callRelay(this.env, conn, msg.a, bytes)\n'
+  assert.ok(src.includes(uplink))
+  for (const line of ['console.log(msg.b)', "console.warn('uplink', b)", 'console.info(`uplink ${msg.s}`)', "await this.state.storage.put('last', msg)", 'if (status >= 500) throw new Error(b.error)']) {
+    assert.equal(contentLeaks(src.replace(uplink, `${uplink}    ${line}\n`)).length >= 1, true, line)
+  }
   for (const line of ["console.warn('link too large')", 'const res = await fetch("https://x.test"); console.warn("link", res.status)']) assert.deepEqual(contentLeaks(src.replace(spot, `${spot}    ${line}\n`)), [], line)
 })

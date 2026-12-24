@@ -97,7 +97,7 @@ migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` �
 
 動作 `presence_token`（POST，不讀請求內文），邏輯在 `_shared/presence_token.ts`。身分只取自節點金鑰查到的節點（帳號代號、設備代號都不來自請求）；網頁節點、沒有帳號的節點一律 403，網頁級別 D。環境變數 `ASN_PRESENCE_JWT_SECRET` 沒設時回 404，且在金鑰驗證與任何資料庫呼叫之前就回，行為與動作不存在相同；設了才用 HS256 簽憑證。憑證宣告：`role`（authenticated）、`sub` 與 `asn_node`（設備代號）、`asn_tenant`（帳號代號）、`asn_scope`（presence）、`iat`、`exp`（三十分鐘），不放 `nbf`。回應 `{ token, expires_in, topic }`，不准快取；頻道名是 `asn-pres-` 加帳號代號。每節點每分鐘 6 次、每小時 60 次，超過回 429（記憶體限流，實例之間不共用，是軟限）。log 只記節點代號與結果（`presence_token ok`、`rate_limited`、`no_tenant`、`sign_failed`），不記憑證與秘密。
 
-動作 `link_token`（POST，不讀請求內文，#6787），邏輯在 `_shared/link_token.ts`，簽法沿用 `presence_token` 的 `signHs256`。身分只取自節點金鑰查到的節點，網頁則取自這筆網頁登入查到的節點；沒有帳號的節點一律 403。網頁級別 B（#6214），而且要環境變數 `ASN_LINK_WEB` 恰好是 `1` 才發給網頁，沒開回 403 `web_forbidden`（預設關）。環境變數 `ASN_LINK_TOKEN_SECRET` 沒設時回 404，且在金鑰驗證與任何資料庫呼叫之前就回；這把機密跟忙閒頻道那把不同，不沿用專案的 JWT 驗證金鑰，只放後台與 `relay.myasn.app` 的 Worker 兩邊的機密變數，不進 repo、log、文件。憑證宣告只有 `asn_scope`（link）、`asn_tenant`、`asn_node`、`jti`（每張不同的編號，Worker 靠它讓一張只收一次，#6939）、`iat`、`exp`（九十秒，Worker 只收效期不超過一百二十秒的），網頁節點另有 `asn_until`（登入滿 14 天的時間，取自 `asn_relay_web_touch` 回的 `node.ends_at`；Worker 把連線到期設成 30 分鐘與它取早，沒有這一欄就是 30 分鐘；閒置最短一檔 1 小時，比連線壽命長，不用帶，#6843），沒有 `role` 與 `sub`，所以不能拿去連忙閒頻道，忙閒憑證也過不了 Worker。回應 `{ token, expires_in }`，不准快取。每節點每分鐘 12 次、每小時 120 次，超過回 429（記憶體限流）。log 只記節點代號與結果，不記憑證。換機密時 Worker 另外認選用的 `ASN_LINK_TOKEN_SECRET_PREVIOUS`（兩把並存、簽發只用 `ASN_LINK_TOKEN_SECRET`），步驟見 `cloudflare/relay-proxy/README.md`「常駐層連線憑證換機密」（#6794）。
+動作 `link_token`（POST，不讀請求內文，#6787），邏輯在 `_shared/link_token.ts`，簽法沿用 `presence_token` 的 `signHs256`。身分只取自節點金鑰查到的節點，網頁則取自這筆網頁登入查到的節點；沒有帳號的節點一律 403。網頁級別 B（#6214），而且要環境變數 `ASN_LINK_WEB` 恰好是 `1` 才發給網頁，沒開回 403 `web_forbidden`（預設關）。環境變數 `ASN_LINK_TOKEN_SECRET` 沒設時回 404，且在金鑰驗證與任何資料庫呼叫之前就回；這把機密跟忙閒頻道那把不同，不沿用專案的 JWT 驗證金鑰，只放後台與 `relay.myasn.app` 的 Worker 兩邊的機密變數，不進 repo、log、文件。憑證宣告只有 `asn_scope`（link）、`asn_tenant`、`asn_node`、`jti`（每張不同的編號，Worker 靠它讓一張只收一次，#6939）、`iat`、`exp`（九十秒，Worker 只收效期不超過一百二十秒的）；上行開著時設備節點另帶 `asn_key`（金鑰標記，#6205），網頁節點另有 `asn_until`（登入滿 14 天的時間，取自 `asn_relay_web_touch` 回的 `node.ends_at`；Worker 把連線到期設成 30 分鐘與它取早，沒有這一欄就是 30 分鐘；閒置最短一檔 1 小時，比連線壽命長，不用帶，#6843），沒有 `role` 與 `sub`，所以不能拿去連忙閒頻道，忙閒憑證也過不了 Worker。回應 `{ token, expires_in }`，不准快取。每節點每分鐘 12 次、每小時 120 次，超過回 429（記憶體限流）。log 只記節點代號與結果，不記憑證。換機密時 Worker 另外認選用的 `ASN_LINK_TOKEN_SECRET_PREVIOUS`（兩把並存、簽發只用 `ASN_LINK_TOKEN_SECRET`），步驟見 `cloudflare/relay-proxy/README.md`「常駐層連線憑證換機密」（#6794）。
 
 網頁怎麼知道要不要連（#6214）：兩個環境變數都設好、帳號旗標也開（#6216），`whoami` 對網頁節點多回 `web_link: true`；沒開就完全不帶這個欄位，回應與以前相同，電腦與手機的 `whoami` 永遠不帶。網頁沒看到這個欄位就只用舊門鈴，不領憑證、不打 `/link`。打開的順序：先部署後台、再部署 Worker 並設 `ASN_LINK_ENABLED`，最後才設 `ASN_LINK_WEB`；要關就清掉 `ASN_LINK_WEB`，新開的網頁馬上不連，已經連著的在續期（最長三十分鐘內）被拒後斷線，退回舊門鈴。電腦與手機尚未接線。
 
@@ -111,7 +111,20 @@ migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` �
 
 部署順序：migration、Worker（`cloudflare/relay-proxy/README.md`）、Edge，最後才設這兩個環境變數。
 
+### 常駐層：上行（#6205，預設關）
+
+端可以把請求從 WebSocket 送進來，後台做的事跟打 HTTPS 完全一樣。常駐物件收到 `{ v: 1, t: 'req', id, a, q, b, s, d }`，簽一張短效內部憑證放在 `x-asn-link-uplink`，POST 到 `relay` 函式；`relay/index.ts` 最外層的 `serveRelay`（`_shared/link_uplink.ts`）驗過憑證後，把框轉成等價的 HTTPS 請求，交給同一個 `handle`。後台沒有第二份分派。
+
+- 框的欄位：`a` 是 `?action=` 的動作名，`q` 是查詢，`b` 是內文（有內文就當 POST，沒有或 null 就當 GET），`s` 是登入憑證（等於 `x-asn-user`，帳號類動作也拿它當 `authorization`；不加 `Bearer`），`d` 是網頁的設備代號（等於 `x-asn-web`）。
+- 回應 `{ v: 1, t: 'res', id, ok, status, b }`，失敗另帶 `err`。`status` 與 `b` 就是 HTTPS 那邊的狀態碼與內文；物件自己產生的失敗是 `too_large`（413）、`busy` 與 `rate_limited`（429）、`unreachable` 與 `response_too_large`（502）、`timeout`（504）、`bad_request`（400）。
+- 身分：電腦、手機、雲端節點用連線憑證裡的金鑰標記，經 `public.asn_relay_auth_link`（migration `20261224340000_link_uplink_auth.sql`）回到同一支 `asn_relay_auth`，每一則都重查，所以撤銷、停用、換金鑰立刻生效。網頁節點每一則都要帶登入憑證與設備代號，走原本的網頁閘道，查出來的節點還要跟這條連線是同一個。
+- 只走 HTTPS 的動作（`LINK_HTTPS_ONLY_ACTIONS`，回 403 `https_only`）：發憑證、換金鑰、登記新節點或新設備、看連線來源限流的、回音檔的、會關掉自己這條連線的。
+- 開關有兩道：後台的 `ASN_LINK_UPLINK_SECRET`；Worker 的同名機密加 `ASN_LINK_UPLINK_ENABLED` 恰好為 `1`。後台沒設時不認這個標頭，連線憑證也不多帶金鑰標記。
+- 部署順序：migration、Edge、Worker，最後才設機密與旗標（先後台、再 Worker）。
+
 ### 選用的環境變數（Edge Function secrets）
+
+`ASN_LINK_UPLINK_SECRET`：認常駐層轉來的上行請求（見上一節）。跟 Worker 那邊同名同值，至少 32 個隨機字元，不跟其他常駐層機密共用；沒設就是關。
 
 `ASN_LINK_INTERNAL_SECRET`、`ASN_LINK_INTERNAL_URL`：叫常駐層推下行與撤銷連線（見上一節）。機密跟 Worker 那邊同名同值，網址是 `https://relay.myasn.app/link/internal`；沒設就是關。
 

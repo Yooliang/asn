@@ -1,8 +1,8 @@
 import { closeAtEnd } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { changedTables, relayWorld, snapshot } from './_relay_entry.mjs'
-import { guest, id, PC, pc, phone, PID, post, skip, U2, world } from './_retry_world.mjs'
+import { changedTables, relayWorld, snapshot, withEnv } from './_relay_entry.mjs'
+import { browser, guest, id, PC, pc, phone, PID, post, skip, U2, world } from './_retry_world.mjs'
 import { migrationFiles, readMigration } from '../tools/schema-lib.mjs'
 
 closeAtEnd()
@@ -72,6 +72,26 @@ test('#6205 AI 帶鍵回話連送兩次：LINE 只推一次、扣過的卡不再
   const [m, extra] = await says(w, '看好了')
   assert.deepEqual([extra, m.reply_to_seq, m.client_node], [undefined, w.asked, PC], '引用照樣留著')
   assert.equal(Number((await w.db.query('select ask_cards from relay.ai_cards')).rows[0].ask_cards), 4)
+})
+
+test('#6205 常駐層下行開著時，帶鍵的信與發言連送兩次：第一次推下行，第二次不再推；換一個鍵才會再推', { skip }, async (t) => {
+  const w = await world()
+  withEnv(t, { ASN_LINK_INTERNAL_SECRET: 'x'.repeat(40), ASN_LINK_INTERNAL_URL: 'https://relay.myasn.app/link/internal' })
+  await w.db.exec(`update relay.tenants set features = coalesce(features, '{}'::jsonb) || '{"link_push": true}'::jsonb`)
+  await w.ok('web_sessions_list', post(browser))
+  await w.ok('asn_presence', post(browser, { status: 'online', version: '0.4.0' }))
+  const pushed = r => r.sent.filter(x => x.to.endsWith('/link/internal')).map(x => JSON.parse(x.body).frame.kind)
+  for (const [action, req, kind] of [
+    ['room_post', post(guest, { room: w.room, body: '帶鍵發言', client_id: KEY }), 'room'],
+    ['send', post(phone, { to_node: PC, to_agent: 'p01', body: '帶鍵寄信', client_id: KEY }), 'mail'],
+  ]) {
+    const first = await w.call(action, req)
+    assert.equal(first.status, 200, JSON.stringify(first.body))
+    assert.ok(pushed(first).includes(kind), `${action} 第一次要推下行：${JSON.stringify(pushed(first))}`)
+    const again = await w.call(action, req)
+    assert.deepEqual([again.status, again.sent], [200, []], action)
+    assert.ok(pushed(await w.call(action, { ...req, body: { ...req.body, client_id: OTHER } })).includes(kind), `${action} 換鍵是新的一則`)
+  }
 })
 
 test('#6205 兩次幾乎同時到、第一次還沒寫完就查過了：資料庫擋下第二則，一樣回第一次的結果、不敲門鈴', { skip }, async () => {
