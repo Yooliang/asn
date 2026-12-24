@@ -98,37 +98,38 @@ function noteInfo(text: string): void {
   }
 }
 
-/** Stop 時取 agent.list，最多等 AGENT_LIST_MS；不存在、丟錯、逾時、不是陣列都回 undefined（退回舊做法）並記一筆原因。
- * 上限一定有效：agent.list、$.clock.sleep、setTimeout 三者一起比，任一個上限先到就算逾時；結束後清掉 setTimeout。
- * sleep 失敗只是少一個計時，不算逾時；setTimeout 不能用時就靠 sleep。 */
-export async function agentsWithin(list: () => unknown, sleep: (ms: number) => Promise<unknown>, note: (s: string) => void = noteInfo): Promise<readonly unknown[] | undefined> {
-  const TIMEOUT = Symbol('timeout')
+const TIMEOUT = Symbol('timeout')
+
+export async function within(ms: number, read: () => unknown, sleep: (ms: number) => Promise<unknown>): Promise<{ value: unknown } | undefined> {
   const never = new Promise<never>(() => undefined)
   const bySleep = Promise.resolve()
-    .then(() => sleep(AGENT_LIST_MS))
+    .then(() => sleep(ms))
     .then(() => TIMEOUT, () => never)
   let handle: ReturnType<typeof setTimeout> | undefined
   const byTimer = new Promise<symbol>(r => {
     try {
-      handle = setTimeout(() => r(TIMEOUT), AGENT_LIST_MS)
-    } catch {
-      /* 沒有 setTimeout：只靠 sleep */
-    }
+      handle = setTimeout(() => r(TIMEOUT), ms)
+    } catch {}
   })
   try {
-    const r = await Promise.race([Promise.resolve().then(list), bySleep, byTimer])
-    if (r === TIMEOUT) return void note('[asn] 子代理清單逾時，背景工作全部當作在跑')
-    if (!Array.isArray(r)) return void note('[asn] 子代理清單格式不對，背景工作全部當作在跑')
-    return r
-  } catch (err) {
-    note(`[asn] 子代理清單拿不到，背景工作全部當作在跑：${err instanceof Error ? err.message : String(err)}`.slice(0, 200))
-    return undefined
+    const value = await Promise.race([Promise.resolve().then(read), bySleep, byTimer])
+    return value === TIMEOUT ? undefined : { value }
   } finally {
     try {
       if (handle !== undefined) clearTimeout(handle)
-    } catch {
-      /* 吞掉 */
-    }
+    } catch {}
+  }
+}
+
+export async function agentsWithin(list: () => unknown, sleep: (ms: number) => Promise<unknown>, note: (s: string) => void = noteInfo): Promise<readonly unknown[] | undefined> {
+  try {
+    const r = await within(AGENT_LIST_MS, list, sleep)
+    if (!r) return void note('[asn] 子代理清單逾時，背景工作全部當作在跑')
+    if (!Array.isArray(r.value)) return void note('[asn] 子代理清單格式不對，背景工作全部當作在跑')
+    return r.value
+  } catch (err) {
+    note(`[asn] 子代理清單拿不到，背景工作全部當作在跑：${err instanceof Error ? err.message : String(err)}`.slice(0, 200))
+    return undefined
   }
 }
 

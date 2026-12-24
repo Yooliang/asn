@@ -65,6 +65,20 @@ mod 把這個視窗的細部狀態寫到本機檔，給 ASN 內建橋讀進 rost
 - **寫檔方式**：直接覆蓋（無法先寫 `.tmp` 再改名），讀的一方讀到半份 JSON 要當沒有。任何寫檔失敗都吞掉（最多 `$.ui.log` 一行），不影響 Claude 運作。
 - **過期**：超過 30 分鐘沒更新的檔由讀的一方判為過期（ASN 內建橋負責），mod 不做清理。
 
+## 指令清單檔
+
+mod 把這個視窗能用的 `/` 指令寫到本機檔（#6459），給 ASN 之後列在打字框的指令選單裡。目前還沒有人讀這個檔。
+
+- **路徑**：`~/.asn/commands/<sessionId>.json`（`~` 的取法、資料夾不存在會自動建，與視窗狀態檔相同）。
+- **格式**：`{ "v": 1, "sessionId", "at", "plugin", "hash", "commands", "models", "dropped" }`
+  - `commands`：`[{ name, description, source }]`，順序照 Claude Code 給的。名字只收英數、`:`、`_`、`-`，最長 64 字；同名只留第一筆；最多 500 筆。`source` 是 `builtin`｜`plugin`｜`user`｜`mcp`，不認得的寫 `other`。
+  - `description` 壓成一行、遮掉像金鑰的字串、截到 80 字。整個檔超過 65,536 位元組時，說明改截到 40 字，再放不下就清空；指令不會因為放不下而少掉。
+  - `models`：`/config` 的模型清單裡，樣子合格的模型名稱，最多 50 個；讀不到就是空的，指令照寫。
+  - `dropped`：沒收進來的筆數。`hash`：`commands` 與 `models` 內容的雜湊，讀的一方可以拿來判斷有沒有變；`at` 不算在內。
+- **什麼時候寫**：開窗或外掛重新載入、換模型、主迴圈每輪結束各看一次。每次都拿檔案裡的內容比，一樣就不寫；檔案被清掉或壞掉就補寫。
+- **讀不到時**：讀清單丟錯、超過 3 秒、格式不對、一筆都不能用，都保留原本的檔，同一個原因在一個視窗裡只記一行。
+- 換對話（`/clear`、`/resume`）後寫到新的檔；`/clear` 之後要到第一輪結束才有新檔，在那之前當作沒有清單。舊檔不刪，過期由讀的一方判斷。
+
 ## 第三期：來信輪次自動回信
 
 由夥伴來信觸發的那一輪，做完時外掛自動把最後的回答寄回寄件人（#134）。本人（回信位址 `u:` 開頭）的信不整段自動寄，改走下面的區段（#4828）。
@@ -121,4 +135,4 @@ claude plugin validate plugins/claude-mod
 claude plugin test plugins/claude-mod
 ```
 
-寄信與來信解析的純邏輯在 `hooks/lib.ts`，視窗狀態檔邏輯在 `hooks/status.ts`；測試在 `hooks/asn.test.ts`、`hooks/block.test.ts`、`hooks/status.test.ts`、`hooks/reply.test.ts`、`hooks/control.test.ts`、`hooks/turns.test.ts`、`hooks/queued.test.ts`。
+寄信與來信解析的純邏輯在 `hooks/lib.ts`，視窗狀態檔邏輯在 `hooks/status.ts`，指令清單檔在 `hooks/commands.ts`；測試在 `hooks/asn.test.ts`、`hooks/block.test.ts`、`hooks/status.test.ts`、`hooks/reply.test.ts`、`hooks/control.test.ts`、`hooks/turns.test.ts`、`hooks/queued.test.ts`、`hooks/commands.test.ts`。
