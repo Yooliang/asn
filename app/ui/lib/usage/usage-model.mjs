@@ -87,20 +87,20 @@ export function mergeLocalUsage(synced, local) {
  * 一位夥伴的用量列要畫什麼。
  * friend：名單上的夥伴（要有 usage、contextPct；沒有 usage ＝ 舊後台或沒有資料 → 走「無用量資料」）。
  * local：{ running, error } 這支畫面自己剛按了校準數字的狀態，優先於後台給的 calc。
- * account：{ vendor, email } 從既有帳號對照查到的目前帳號，查不到就不給。
+ * account：{ vendor, email } 從既有帳號對照查到的目前帳號，查不到就不給；false＝這個平台看不到帳號清單（#6865），不顯示帳號那一格。
  * isLocal：這位夥伴是不是在這台電腦上；校準數字只算夥伴所在那台，不在這台就變灰並說明（重新起算不受限，任何一台都能按）。
  * since：{ phase: 'idle'|'confirming'|'busy', offline, failText } 這支畫面自己「重新起算」的操作狀態（usage-since.mjs 的狀態機給）。
  * now：現在的毫秒時間（算「今天／今年」的寫法；測試不用真時鐘）。
  */
 export function usageView(friend, { staleMs = USAGE_STALE_MS, local = null, account = null, isLocal = true, compactLimit = null, since = null, now = Date.now() } = {}) {
   const u = friend?.usage && typeof friend.usage === 'object' ? friend.usage : null
-  const acct = account?.unknown === true ? { vendor: nameOf(account.vendor), email: USAGE_TEXT.acctUnknown, unknown: true }
+  const acct = account === false ? null : account?.unknown === true ? { vendor: nameOf(account.vendor), email: USAGE_TEXT.acctUnknown, unknown: true }
     : account && nameOf(account.email) ? { vendor: nameOf(account.vendor), email: nameOf(account.email) } : null
   const pct = pctOf(friend?.contextPct ?? u?.ctxPct)
   const t0 = u?.tokens && typeof u.tokens === 'object' && countOf(u.tokens.total) !== null ? u.tokens : null
   const ctxPresent = pct !== null || (u !== null && ('ctxPct' in u || 'ctxUsed' in u || 'ctxLimit' in u))
   const compactPresent = u !== null && ('compact' in u || 'compactLimit' in u)
-  if (!ctxPresent && !compactPresent && t0 === null && u?.has !== true) return { mode: 'none', account: acct ?? (friend ? { vendor: nameOf(friend.engine) || 'unknown', email: USAGE_TEXT.acctUnknown, unknown: true } : null), none: USAGE_TEXT.none, ctx: null, compact: null, tokens: null, ctxDetail: null, compactDetail: null, device: '', calc: 'idle', recalc: null, stale: null, since: null }
+  if (!ctxPresent && !compactPresent && t0 === null && u?.has !== true) return { mode: 'none', account: acct ?? (friend && account !== false ? { vendor: nameOf(friend.engine) || 'unknown', email: USAGE_TEXT.acctUnknown, unknown: true } : null), none: USAGE_TEXT.none, ctx: null, compact: null, tokens: null, ctxDetail: null, compactDetail: null, device: '', calc: 'idle', recalc: null, stale: null, since: null }
   const uu = u ?? { has: true, compact: undefined, compactLimit: undefined, tokens: null, device: '', calc: 'idle', calcError: '', ageSec: null }
   const ctx = pct === null ? null : { pct, text: `${pct}%`, tone: ctxTone(pct), title: USAGE_TEXT.ctxTip(pct) }
   const ctxUsed = countOf(friend.contextUsed ?? uu.ctxUsed), ctxLimit = countOf(friend.contextLimit ?? uu.ctxLimit)

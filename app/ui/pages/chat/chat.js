@@ -81,7 +81,7 @@ const app = createApp({
     const selfNode = computed(() => snap.value?.selfNode ?? '')
     // 用量列（#2708）：帳號信箱與自動交接次數上限由名單視窗算好、跟名單快照一起送來（同一份名冊查詢 usageAccountOf），這裡不另讀名冊；
     // 本機自訂資料夾旗標只在視窗內合併後的夥伴上、快照看不到，所以交給 usageAccountFromShare 先看旗標再看快照
-    const usageAccount = fr => usageAccountFromShare(fr, snap.value?.usageAccounts)
+    const usageAccount = fr => usageAccountFromShare(fr, snap.value?.usageAccounts, caps.accountRoster)
     const compactLimit = computed(() => snap.value?.compactLimit ?? null)
     // 別台電腦連到這台的終端：只有名單視窗訂閱 Rust 的 term-being-viewed，跟著名單快照送來（開窗時的 hello 也會帶到目前有誰連著）；底部紅字由 ChatPane 自己寫
     const beingViewed = computed(() => snap.value?.beingViewed ?? [])

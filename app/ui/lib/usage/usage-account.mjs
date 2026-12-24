@@ -6,14 +6,15 @@
 //   - 其餘（旗標 false，或沒掃到、舊版電腦端沒上傳而缺旗標）：該台使用中的帳號「恰好一個」才給信箱；
 //     沒有、兩個以上、名冊讀不到、舊後台沒有節點資料 → 「帳號不明」，不猜
 //   - 殘留風險：用自訂設定資料夾開、而且 ASN 看不到的視窗（Windows 上視窗自己的環境），會顯示該台使用中的帳號，可能不是它實際用的
-// 回 { vendor, email } 或 { vendor, email: '', unknown: true } 或 null。純函式，不碰網路。
+// 回 { vendor, email } 或 { vendor, email: '', unknown: true } 或 null；平台看不到帳號清單（rosterOn 為否，#6865）回 false，用量列不顯示帳號那一格、不寫「帳號不明」。純函式，不碰網路。
 import { rosterAccountsOn } from '../account/account-roster.mjs'
 
 const UNKNOWN = { vendor: 'claude', email: '', unknown: true }
 const engineOf = f => String(f?.engine || 'claude').toLowerCase()
 const customFlagOf = f => f?.usage?.customConfig
 
-export function usageAccountOf(friend, roster) {
+export function usageAccountOf(friend, roster, rosterOn = true) {
+  if (!rosterOn) return false
   if (!friend) return null
   const engine = engineOf(friend)
   if (engine !== 'claude') {
@@ -30,7 +31,8 @@ export function usageAccountOf(friend, roster) {
  * 但視窗內「合併後」的夥伴多了本機旗標（usage.customConfig，名單視窗算快照時看不到）：旗標是 true 的 Claude 視窗要蓋過快照＝帳號不明，
  * 否則內嵌窗格顯示「帳號不明」、獨立視窗卻顯示該台使用中帳號（錯帳號）。快照沒有這位夥伴時走同一條規則（沒有名冊＝帳號不明），不留空。
  */
-export function usageAccountFromShare(friend, shared) {
+export function usageAccountFromShare(friend, shared, rosterOn = true) {
+  if (!rosterOn) return false
   if (!friend) return null
   if (engineOf(friend) === 'claude' && customFlagOf(friend) === true) return usageAccountOf(friend, null)
   return shared?.[friend.id] ?? usageAccountOf(friend, null)
