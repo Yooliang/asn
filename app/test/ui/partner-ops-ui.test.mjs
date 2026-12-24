@@ -128,8 +128,7 @@ test('喚醒按鈕：只有離線的 AI 夥伴才顯示；條件與右鍵選單�
 
 test('接線：名單右鍵用 menuItems（不另寫判斷、不重複切換模型）；喚醒按鈕與圖示；接班舊介面已清掉', () => {
   const js = jsSource('ui/pages/list/list.js'), html = read('ui/pages/list/list.html'), bar = read('ui/lib/chat/actionbar.mjs')
-  // #539：右鍵和對話上方「管理」用同一份 partnerMenuItems（內部是 manageItems；切換模型改由 barSlots 的那一格負責）
-  assert.match(js, /const buddyOpsCtx = computed\(\(\) => \(\{ \.\.\.opsCtx, friends: friends\.value, asn: asnMap\.value \}\)\)/)
+  assert.match(js, /const buddyOpsCtx = computed\(\(\) => \(\{ \.\.\.opsCtx, friends: friends\.value, asn: asnMap\.value, asnLast: asnLastMap\.value, selfNode: info\.node \}\)\)/)
   assert.match(js, /buddyOpItems = computed\(\(\) => partnerMenuItems\(buddyMenuFriend\.value, buddyOpsCtx\.value\)/)
   assert.match(js, /app\.component\('partner-op-dialog', PartnerOpDialog\)/)
   for (const f of ['ui/pages/list/list.js', 'ui/pages/list/list.html', 'ui/lib/core/tauri.mjs']) assert.doesNotMatch((f === 'ui/pages/list/list.js' ? jsSource(f) : read(f)), /這是誰的接班|succeed|Succession|successor|partnerList|relay_partner_list/i, f)

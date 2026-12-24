@@ -7,6 +7,7 @@ import { sameAsCurrentName } from '../partner-id.mjs'
 import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 import { formatTokenCount } from '../usage/usage-format.mjs'
 import { displayDeviceName } from '../device/device-known.mjs'
+import { compareVersion, deviceAsn } from '../device/presence.mjs'
 
 export const OPS = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'remove']
 export const ONLINE_OPS = ['info', 'rename', 'model', 'close', 'handover']
@@ -128,14 +129,25 @@ export const PROCESS_WHY = '只能顯示，不能管理'
 
 export const ADOPT_LABEL = '接手'
 export const ADOPT_ACK = '我已了解：會先關掉原本的 grok（終端機留著）；ASN 看不到它忙不忙，正在做的事會被中斷；只有型號會帶過來'
-export const isGrokAdoptable = f => isProcessEntry(f) && /^grok\b/i.test(String(f?.engine ?? '').trim() || String(f?.agent ?? f?.nick ?? '')) && /（前景）\s*$/.test(String(f?.agent ?? f?.nick ?? ''))
-export const isPiAdoptable = f => isProcessEntry(f) && /^pi\b/i.test(String(f?.engine ?? '').trim() || String(f?.agent ?? f?.nick ?? '')) && /#\d+(（前景）)?\s*$/.test(String(f?.agent ?? f?.nick ?? ''))
+const scannedText = f => String(f?.agent ?? f?.nick ?? '')
+const scannedEngine = f => (String(f?.engine ?? '').trim() || scannedText(f)).toLowerCase().match(/^[a-z]+\b/)?.[0] ?? ''
+const adoptableAs = (f, vendor) => isProcessEntry(f) && scannedEngine(f) === vendor && /#\d+(（前景）)?\s*$/.test(scannedText(f))
+export const isGrokAdoptable = f => adoptableAs(f, 'grok')
+export const isPiAdoptable = f => adoptableAs(f, 'pi')
 export const SELF_PULL_LABEL = '接進收發室'
 export const isSelfPullable = f => isProcessEntry(f) && /^gemini\b/i.test(String(f?.engine ?? '').trim() || String(f?.agent ?? f?.nick ?? '')) && /（前景）\s*$/.test(String(f?.agent ?? f?.nick ?? ''))
 export const selfPullPid = f => Number(/#(\d+)（前景）\s*$/.exec(String(f?.agent ?? f?.nick ?? ''))?.[1] ?? 0) || 0
 export const isAdoptable = f => isGrokAdoptable(f) || isPiAdoptable(f) || isSelfPullable(f)
 export const PI_ADOPT_ACK = '我已了解：會先關掉原本的 pi（終端機留著）；ASN 看不到它忙不忙，正在做的事會被中斷；只有型號與供應商會帶過來'
 export const dialogEngine = f => (isSelfPullable(f) ? 'self_pull' : isGrokAdoptable(f) ? 'adopt' : isPiAdoptable(f) ? 'pi_adopt' : partnerEngine(f))
+
+export const GROK_ADOPT_SINCE = '0.5.0'
+export const GROK_ADOPT_OLD_TEXT = '那台電腦的 ASN 版本比較舊，請先更新再接手'
+function oldComputerReason(friend, ctx) {
+  if (!isGrokAdoptable(friend) || friend.node === ctx.selfNode) return ''
+  const version = deviceAsn(ctx.asn?.[friend.node])?.version ?? ctx.asnLast?.[friend.node]?.version
+  return version && compareVersion(version, GROK_ADOPT_SINCE) < 0 ? GROK_ADOPT_OLD_TEXT : ''
+}
 
 export function sharedWhy(items) {
   const list = Array.isArray(items) ? items : []
@@ -200,10 +212,9 @@ export function menuItems(friend, ctx = {}) {
   })
 }
 
-// 這一項為什麼不能用（能用回空字串）。先看夥伴的種類，再看登入與電腦，最後才是這一項自己的條件
 function itemReason(key, friend, engine, offline, ctx) {
-  if (key === 'handover' && isAdoptable(friend)) return gateReason(key, friend, ctx)   // 接手：和其他管理項目同一套登入／電腦條件
-  if (isProcessEntry(friend)) return PROCESS_WHY   //本機程序條目：一律只能顯示，不看引擎種類（絕不說雲端）
+  if (key === 'handover' && isAdoptable(friend)) return gateReason(key, friend, ctx) || oldComputerReason(friend, ctx)
+  if (isProcessEntry(friend)) return PROCESS_WHY
   if (engine === 'cloud') return REASON.cloud
   if (engine === 'other') return REASON.otherEngine
   const label = OP_LABEL[key]

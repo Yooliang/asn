@@ -618,3 +618,6 @@ mod hidden_tests;
 mod fake_proc_tests;
 #[cfg(all(test, unix))]
 mod unattended_4975;
+
+#[cfg(test)]
+mod adopt_rows_6526;
