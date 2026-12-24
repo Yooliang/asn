@@ -14,7 +14,7 @@ export const LINK_UPLINK_ENTRY_HOST = "relay.myasn.app";
 export const HTTPS_ONLY = "https_only";
 
 export const LINK_HTTPS_ONLY_ACTIONS: ReadonlySet<string> = new Set([
-  "register", "reissue", "invite", "liff_login", "site_record_write",
+  "register", "reissue", "invite", "liff_login", "liff_invite_preview", "site_record_write",
   "node_create", "node_claim", "node_rotate_key", "node_setup_request", "cloud_node_create", "cloud_channel_invite",
   "device_code_start", "device_code_poll", "device_code_approve", "device_code_peek", "device_key_publish", "device_key_bind_start",
   "link_token", "presence_token",

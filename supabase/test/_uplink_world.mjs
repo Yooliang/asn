@@ -1,19 +1,7 @@
-import crypto from 'node:crypto'
-import { NODE, SECRET, sign, TENANT } from './_link_object.mjs'
 import { changedTables, sha, snapshot, tokenOf, WEB_ORIGIN, withEnv } from './_relay_entry.mjs'
 import { phone, world } from './_retry_world.mjs'
+import { uplinkEnv, uplinkRequest } from './_uplink_call.mjs'
 import { linkKeyTag } from '../functions/_shared/link_token.ts'
-
-export const UPLINK = 'link-uplink-test-'.padEnd(40, 'u')
-export const uplinkEnv = { ASN_LINK_TOKEN_SECRET: SECRET, ASN_LINK_UPLINK_SECRET: UPLINK }
-
-export function uplinkRequest(conn, { a, q, b, s, d }) {
-  const body = JSON.stringify({ v: 1, a, q, b, s, d, o: conn.origin, ua: conn.agent })
-  const iat = Math.floor(Date.now() / 1000)
-  const token = sign({ asn_scope: 'link-uplink', asn_tenant: conn.tenant ?? TENANT, asn_node: conn.node ?? NODE, ...(conn.key ? { asn_key: conn.key } : {}), iat, exp: iat + 30,
-    bh: crypto.createHash('sha256').update(body).digest('base64url') }, { secret: UPLINK })
-  return new Request(`https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay?action=${a}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-asn-link-uplink': token }, body })
-}
 
 export function linkedWorld(t, w) {
   withEnv(t, uplinkEnv)
