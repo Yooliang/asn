@@ -15,11 +15,13 @@ const MAIL = {
 const FIRST_SEQ = 1_766_542_269
 const msg = (seq, extra = {}) => ({ v: 1, t: 'msg', seq, ...extra })
 const mailFrame = seq => msg(seq, { kind: 'mail', fmt: 1, a: 'inbox', b: { messages: [MAIL] } })
+const hush = world => { for (const t of world.tabs) t.rings.length = 0 }
 const linked = async (options, tabs = 1) => {
   const world = linkWorld(options)
   for (let i = 0; i < tabs; i += 1) { world.tab(); await settle() }
   if (world.sockets[0]) await world.sockets[0].accept()
   await settle()
+  hush(world)
   return world
 }
 const run = (name, fn) => test(name, async () => {
@@ -111,6 +113,8 @@ run('#6214 連線的分頁隱藏滿十分鐘，看得到的分頁接手；隱藏
   const [s] = w.open()
   assert.equal(s.tab, w.tabs[1])
   await s.accept()
+  await settle()
+  hush(w)
   s.push(msg(1, { kind: 'room' }))
   await until(() => w.tabs[0].rings.length > 0)
   await settle()
@@ -119,10 +123,10 @@ run('#6214 連線的分頁隱藏滿十分鐘，看得到的分頁接手；隱藏
 
 run('#6214 收到訊息後畫面資料更新：真的信箱欄位、真的核心；常駐連線與舊門鈴各叫醒一次，信只出現一次，兩個分頁都有', async make => {
   const waiting = [new Set(), new Set()]
-  const w = await make({}, 2)
+  const w = await make({ inbox: () => [...waiting[0]] }, 2)
   const cores = w.tabs.map((tab, i) => {
     const core = new AsnCore({ transport: { list: async () => ({ members: [] }), inbox: async () => ({ messages: [...waiting[i]] }), ack: async () => ({}) }, store: memStore(), selfNode: ME.id, windowName: '網頁', log: () => {}, isChatVisible: async () => false })
-    void tab.host.listen('relay-bell', p => { if (bellJobs(p).mail) void core.pull('bell') })
+    void tab.host.listen('relay-bell', p => { if (bellJobs(p).mail) void core.pull('bell', p?.mail ?? null) })
     return core
   })
   for (const set of waiting) set.add(MAIL)
@@ -131,22 +135,25 @@ run('#6214 收到訊息後畫面資料更新：真的信箱欄位、真的核心
   assert.ok(await until(() => cores.every(core => shown(core) === 1)))
   for (const b of w.bells) b.push({ event: 'broadcast', payload: { event: 'bell', payload: { kind: 'mail' } } })
   await settle(40)
-  assert.deepEqual(w.tabs.map(t => t.rings), [[{ kind: null }, { kind: 'mail' }], [{ kind: null }, { kind: 'mail' }]])
+  assert.deepEqual(w.tabs.map(t => t.rings), [[{ kind: 'mail', mail: [MAIL] }, { kind: 'mail' }], [{ kind: 'mail', mail: [MAIL] }, { kind: 'mail' }]])
   assert.deepEqual(cores.map(shown), [1, 1])
 })
 
-run('#6214 沒有序號或不認得的訊息當門鈴；跳號只叫醒重拉一次、游標跟上後面照樣叫醒；重複的不叫醒；本機指令略過並記一行', async make => {
+run('#6214 沒有序號或不認得的訊息當門鈴；跳號只補漏一次、游標跟上後面照樣叫醒；重複的不叫醒；本機指令略過並記一行', async make => {
   const w = await make()
   const [tab] = w.tabs
   const [s] = w.sockets
   s.push({ v: 1, t: 'msg' })
   s.push({ v: 1, t: 'mystery' })
   assert.deepEqual(tab.rings, [{ kind: null }, { kind: null }])
+  const resumes = () => w.calls.filter(a => a === 'resume').length
+  const asked = resumes()
   s.push(mailFrame(FIRST_SEQ))
   s.push(mailFrame(FIRST_SEQ))
-  assert.equal(tab.rings.length, 3)
+  await settle()
+  assert.deepEqual([resumes(), tab.rings.length], [asked + 1, 2])
   s.push(mailFrame(FIRST_SEQ + 1))
-  assert.deepEqual(tab.rings.at(-1), { kind: 'mail' })
+  assert.deepEqual(tab.rings.at(-1), { kind: 'mail', mail: [MAIL] })
   assert.equal(tab.storage.getItem(LINK_CURSOR_KEY), `${ME.id}:${FIRST_SEQ + 1}`)
   const before = [tab.rings.length, w.logs.length]
   s.push({ v: 1, t: 'cmd', seq: FIRST_SEQ + 2, a: 'acct_switch' })

@@ -13,6 +13,7 @@ export const memory = () => { const m = new Map(); return { getItem: k => m.get(
 let busy = 0
 const turn = () => new Promise(res => setImmediate(res))
 export const settle = async (turns = 12) => { for (let i = 0; i < turns; i = busy > 0 ? 0 : i + 1) await turn() }
+export const spin = async (turns = 30) => { for (let i = 0; i < turns; i += 1) await turn() }
 export const until = async (cond, ms = 3000) => { const end = Date.now() + ms; while (!cond() && Date.now() < end) await turn(); return cond() }
 
 export function fakeLocks() {
@@ -66,11 +67,11 @@ export function fakeTime() {
   }
 }
 
-export function linkWorld({ env = { [LINK_SECRET_ENV]: SECRET, [LINK_WEB_ENV]: '1' }, locks = fakeLocks(), inbox = () => [], issue = null } = {}) {
+export function linkWorld({ env = { [LINK_SECRET_ENV]: SECRET, [LINK_WEB_ENV]: '1' }, locks = fakeLocks(), inbox = () => [], issue = null, api = null } = {}) {
   const world = { env, locks, sockets: [], bells: [], calls: [], logs: [], issued: [], tenants: [], tabs: [], tokenShift: 0, pong: true }
   const envOf = k => world.env[k]
   const reply = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
-  const answer = async url => {
+  const answer = async (url, init) => {
     const action = new URL(url).searchParams.get('action')
     world.calls.push(action)
     if (action === 'whoami') return reply(200, { ...await handleWhoami({ rpc: async () => ({ data: '0.4.1', error: null }) }, ME), ...webLinkCaps(envOf, true) })
@@ -79,10 +80,13 @@ export function linkWorld({ env = { [LINK_SECRET_ENV]: SECRET, [LINK_WEB_ENV]: '
       if (res.ok) world.issued.push((await res.clone().json()).token)
       return res
     }
+    if (api) { const got = await api(action, { ...Object.fromEntries(new URL(url).searchParams), ...JSON.parse(init?.body ?? '{}') }); if (got) return reply(got.status, got.body) }
     if (action === 'inbox') return reply(200, { messages: inbox() })
+    if (action === 'room_list') return reply(200, { rooms: [] })
+    if (action === 'resume') return reply(200, { v: 1, mail: inbox(), rooms: [], cursor: { v: 1, mail: null, rooms: {} }, has_more: false })
     return reply(200, {})
   }
-  const fetchFn = async url => { busy += 1; try { return await answer(url) } finally { busy -= 1 } }
+  const fetchFn = async (url, init) => { busy += 1; try { return await answer(url, init) } finally { busy -= 1 } }
   const relayEnv = {
     ASN_LINK_ENABLED: '1',
     ASN_LINK_TOKEN_SECRET: SECRET,

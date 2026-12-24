@@ -135,7 +135,7 @@ test('接線：list.js、m.js 的門鈴把內容交給 roomBells，不再直接�
     assert.ok(/core\.on\('relay-bell', p => \{[^\n]*roomBells\.ring\(p\)/.test(top), `${name} 要把門鈴內容交給 roomBells.ring`)
     assert.ok(!/refreshRooms\('bell'\)|roomsHook\.refresh/.test(top.split('//')[0]), `${name} 門鈴不能繞過分流直接重抓`)
   }
-  assert.ok(list.includes("createRoomBellGate({ refresh: () => void refreshRooms('bell'), counter: roomPollCounter })"))
+  assert.ok(list.includes("createRoomBellGate({ refresh: () => void refreshRooms('bell'), take: rooms => void takeRooms(rooms), counter: roomPollCounter })"))
 })
 
 test('接線：每次重抓群組清單都先告訴 roomBells', () => {
@@ -179,7 +179,7 @@ test('#4927 接線：畫面門鈴照 bellJobs 分流，啟動設定與待辦只�
   const list = jsSource('ui/pages/list/list.js')
   const top = list.split('\n').find(l => /^\s*core\.on\('relay-bell'/.test(l))
   assert.ok(top.includes('bellJobs(p)'), top)
-  assert.ok(top.includes("if (j.mail) void core.pull('bell')"), top)
+  assert.ok(top.includes("if (j.mail) void core.pull('bell', p?.mail ?? null)"), top)
   assert.ok(top.includes('if (j.roster) core.refreshRosterSoon()'), top)
   assert.ok(top.includes('if (j.rest) { refreshLaunchersOnBell(); for (const tap of bellTaps) tap() }'), top)
   const desk = jsSource('ui/lib/notice/desk-ask.mjs')

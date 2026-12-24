@@ -59,18 +59,57 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     counter?.hit('list:refresh')
     try {
       const r = await api.rooms()
-      st.rooms = Array.isArray(r?.rooms) ? r.rooms : []
+      const pushed = new Map(st.rooms.filter(x => x?.pushed === true).map(x => [x.id, x]))
+      st.rooms = (Array.isArray(r?.rooms) ? r.rooms : []).map(x => (pushed.get(x?.id)?.last_seq > x.last_seq ? pushed.get(x.id) : x))
       st.err = false; st.loaded = true
-      st.signed = r?.signed !== false   // 沒帶本人簽章（登入失效）：後台只回得出這台的群組，畫面要在原位說一句（#1764）
+      st.signed = r?.signed !== false
       try { onRooms(r) } catch { console.warn('[ASN]', '群組提醒條（onRooms）出錯，不影響群組本身') }
     } catch (e) { st.err = true; try { onFail(e) } catch { console.warn('[ASN]', '群組失敗回呼（onFail）出錯，群組維持失敗狀態') } }
     return st.rooms
   }
 
+  const inView = async id => (await Promise.resolve().then(() => visible(id)).catch(() => false)) === true
+
+  function absorb(room, r) {
+    const id = room.id
+    const mine = (room.mine ?? []).map(m => m?.member)
+    st.logs[id] = applyWakes(applyReads(mergeRoomLog(st.logs[id] ?? [], roomLog(r?.messages, mine, room.members, { photos })), r?.reads), r?.wakes, offlineKeysOf(room))
+    lastReceiptsAt[id] = now()
+    st.cardAsks[id] = Array.isArray(r?.my_card_requests) ? r.my_card_requests : []
+  }
+
+  function countIn(room, messages) {
+    const fresh = messages.filter(m => m.seq > (room.last_seq ?? 0))
+    const last = fresh.at(-1)
+    if (!last) return
+    for (const m of room.mine ?? []) m.unread = (m.unread ?? 0) + fresh.filter(x => x.from !== m.member && x.from_kind !== 'system' && x.is_seed !== true).length
+    Object.assign(room, { last_seq: last.seq, last_at: last.at, last_from: last.from, last_from_name: last.from_name, last_from_kind: last.from_kind, last_body: String(last.body ?? '').slice(0, 120), pushed: true })
+  }
+
+  async function take(list, onChange = () => {}) {
+    let whole = true
+    const taken = []
+    for (const r of list) {
+      const room = raw(r.room), log = st.logs[r.room], first = r.messages[0].seq
+      if (!room || reading.has(r.room) || (log && first > (log.at(-1)?.seq ?? 0) + 1)) { whole = false; continue }
+      if (first > (room.last_seq ?? 0) + 1 || r.messages.some(m => m.from_kind === 'system')) whole = false
+      if (log) absorb(room, r)
+      countIn(room, r.messages)
+      taken.push(r.room)
+    }
+    onChange(taken)
+    for (const id of taken) {
+      if (!st.logs[id]?.length || !(rowOf(id)?.unread > 0)) continue
+      if (!(await inView(id))) continue
+      await read(id)
+      onChange([id])
+    }
+    return whole
+  }
+
   let reading = new Set()
-  const lastReceiptsAt = {}   // 群組代號 → 上次問已讀的時間（一般讀取與補查都算）
+  const lastReceiptsAt = {}
   let noWakes = false
-  // 讀一個群組的新訊息（第一次讀最近 ROOM_FIRST_LOAD 則）；回 true＝有新資料
   async function read(id, { force = false, mark } = {}) {
     const room = raw(id), row = rowOf(id)
     if (!room || !row || reading.has(id)) return false
@@ -89,15 +128,10 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     }
     reading.add(id)
     try {
-      // mark:false＝背景讀進來（例如重開還原的分頁）；沒指定就問這個群組現在是不是正在看（背景分頁、視窗看不到都不標已讀）
-      const seen = typeof mark === 'boolean' ? mark : (await Promise.resolve().then(() => visible(id)).catch(() => false)) === true
-      // 後台只在讀到新訊息時才標已讀：未讀還在就多讀最後一則
+      const seen = typeof mark === 'boolean' ? mark : await inView(id)
       const since = unread && !first ? Math.max(0, readSince(log, row.lastSeq) - 1) : readSince(log, row.lastSeq)
       const r = await api.read({ room: id, agent: ident.agent || null, since, limit: first ? ROOM_FIRST_LOAD : 200, mark: seen })
-      const mine = (room.mine ?? []).map(m => m?.member)
-      st.logs[id] = applyWakes(applyReads(mergeRoomLog(log, roomLog(r?.messages, mine, room.members, { photos })), r?.reads), r?.wakes, offlineKeysOf(room))
-      lastReceiptsAt[id] = now()
-      st.cardAsks[id] = Array.isArray(r?.my_card_requests) ? r.my_card_requests : []
+      absorb(room, r)
       if (seen) for (const m of room.mine ?? []) if (m.member === ident.key) m.unread = 0
       st.note = ''
       return true
@@ -249,5 +283,5 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     return true
   }
 
-  return { st, raw, rows, rowOf, identityOf, refresh, read, loadBack, loadCards, open, view, noteFail, post, postAttachment, decide, cardAskOf, cardViewOf, skipCard, cardSubmit }
+  return { st, raw, rows, rowOf, identityOf, refresh, read, take, loadBack, loadCards, open, view, noteFail, post, postAttachment, decide, cardAskOf, cardViewOf, skipCard, cardSubmit }
 }
