@@ -1,12 +1,11 @@
 import { isValidModelId } from '../launch/model-id.mjs'
 import { isPartnerId } from '../partner-id.mjs'
-import { REASON } from '../partner/partner-ops.mjs'
-import { NAME_RE, NAME_RULE_ERR } from '../mobile/mobile-launch.mjs'
+import { NOTE_MAX, OPS, OP_TEXT, REASON } from '../partner/partner-ops.mjs'
+import { CODE_TEXT, FIRST_MAX, NAME_RE, NAME_RULE_ERR } from '../mobile/mobile-launch.mjs'
 import { NODE_ID, UUID, bad } from './web-requests.mjs'
 
 export const LAUNCH_PROFILE_MAX = 40
 export const LAUNCH_CWD_MAX = 260
-export const LAUNCH_FIRST_MAX = 4000
 export const LAUNCHERS_IDS_MAX = 20
 
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/
@@ -45,7 +44,7 @@ export function launchBody({ body }) {
     if (typeof body.first_message !== 'string') throw bad('第一句話格式不對')
     first = body.first_message.trim() || null
   }
-  if (first !== null && chars(first) > LAUNCH_FIRST_MAX) throw bad(`第一句話最多 ${LAUNCH_FIRST_MAX} 字`)
+  if (first !== null && chars(first) > FIRST_MAX) throw bad(CODE_TEXT.bad_first_message)
   const out = { node, profile, name, cwd, first_message: first }
   const pi = piFields(body)
   if (pi) Object.assign(out, { pi_provider: pi.provider, pi_model: pi.model })
@@ -73,9 +72,7 @@ export const phoneLikeError = action => e => {
   throw Object.assign(new Error(`${action} HTTP 429 ${e.backendCode || 'rate_limited'}`), { status: 429, backendCode: e.backendCode })
 }
 
-export const PARTNER_OPS = Object.freeze(['info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'remove'])
 export const PARTNER_NAME_CHARS = 80
-export const HANDOVER_NOTE_MAX = 1000
 export const OPS_IDS_MAX = 20
 const MODEL_STR = /^[A-Za-z0-9._[\]-]{1,60}$/
 const nodeField = o => { const node = textOf(o, 'node'); if (!NODE_ID.test(node)) throw bad(`電腦代號格式不對：${node}`); return node }
@@ -101,7 +98,7 @@ export function partnerOpBody({ body }) {
   if (!absent(n) && n !== '' && !okName(n)) throw bad('視窗名字不對')
   const ids = who(pid, okName(n) ? n : null)
   const op = textOf(body, 'op')
-  if (!PARTNER_OPS.includes(op)) throw bad('不認得這個操作')
+  if (!OPS.includes(op)) throw bad(OP_TEXT.unknownOp)
   if (op === 'rename') throw bad(REASON.webRename)
   const out = { node, op, ...ids }
   if (op === 'model') {
@@ -112,7 +109,7 @@ export function partnerOpBody({ body }) {
   if (op === 'handover' && !absent(body.note)) {
     if (typeof body.note !== 'string') throw bad('補充的話格式不對')
     const t = body.note.trim()
-    if (chars(t) > HANDOVER_NOTE_MAX) throw bad(`補充的話最多 ${HANDOVER_NOTE_MAX} 字`)
+    if (chars(t) > NOTE_MAX) throw bad(OP_TEXT.noteTooLong)
     if (t) out.note = t
   }
   return out

@@ -14,6 +14,7 @@ export const ACP_OPS = ['info', 'rename', 'model', 'close', 'restart', 'handover
 export const ACP_STOPPED_OPS = ['info', 'restart']
 export const OP_LABEL = { info: '詳情', rename: '改名', model: '切換模型', close: '關閉視窗', handover: '換班接手', resume: '喚醒', restart: '重開' }
 export const NOTE_MAX = 1000
+export const OP_TEXT = Object.freeze({ unknownOp: '不認得這個操作', noteTooLong: `補充的話最多 ${NOTE_MAX} 字` })
 export const OP_PROGRESS_TEXT = Object.freeze({
   retry: '重試',
   dismiss: '關閉',
@@ -271,11 +272,9 @@ function resumeReason(friend, ctx) {
   return ''
 }
 
-// ---------- 請求 ----------
 
-// 送出前的檢查（不通過回中文原因，通過回空字串）。input：{ newName, model, note }
 export function opFormError(friend, op, input = {}, item = null) {
-  if (!OPS.includes(op)) return '不認得這個操作'
+  if (!OPS.includes(op)) return OP_TEXT.unknownOp
   if (item && !item.ok) return item.reason || REASON.unknown
   if (op === 'rename') {
     const n = String(input.newName ?? '').trim()
@@ -287,7 +286,7 @@ export function opFormError(friend, op, input = {}, item = null) {
   else if (op === 'model' && !MODEL_RE.test(String(input.model ?? '').trim())) return '請選一個模型（只能用英數與 . _ [ ] -）'
   if (op === 'handover' && isGrokAdoptable(friend) && input.ack !== true) return '請先勾選確認：接手後要先關掉終端機那個 grok'
   if (op === 'handover' && isPiAdoptable(friend) && input.ack !== true) return '請先勾選確認：會先關掉原本的 pi'
-  if (op === 'handover' && String(input.note ?? '').trim().length > NOTE_MAX) return `補充的話最多 ${NOTE_MAX} 字`
+  if (op === 'handover' && String(input.note ?? '').trim().length > NOTE_MAX) return OP_TEXT.noteTooLong
   return ''
 }
 
@@ -339,7 +338,7 @@ const CODE_TEXT = {
   no_launcher: REASON.closed,
   bad_name: NAME_RULE_ERR,
   bad_model: '模型名稱只能用英數與 . _ [ ] -，1～60 字',
-  bad_note: `補充的話最多 ${NOTE_MAX} 字`,
+  bad_note: OP_TEXT.noteTooLong,
   name_taken: '電腦上已經有同名的視窗，換個名字',
   busy: '這個視窗還有一個操作在進行中，等它完成再試；如果是換班卡住了，可以改按「關閉視窗」',
   rate_limited: '這台電腦這個小時管理太多次了，稍後再試',
