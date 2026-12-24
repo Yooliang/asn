@@ -15,7 +15,7 @@ test('#2105 詢問框兩顆按鈕改用共用按鈕，舊 class 歸零', () => {
   }
   const src = read('parts/ask-box.mjs')
   assert.match(src, /import \{ AsnButton, AsnNote, AsnStatus \} from '\.\.\/lib\/core\/ui-kit\.mjs'/)
-  assert.match(src, /<asn-button class="m-term-opt" v-for="o in view\.opts"/)
+  assert.match(src, /<template v-for="o in view\.opts" :key="o\.n"><asn-button class="m-term-opt"/)
   assert.match(src, /<asn-button class="asn-askbox-go" v-if="box\.open" :disabled="box\.openOff" @click="\$emit\('open'\)">/)
 })
 

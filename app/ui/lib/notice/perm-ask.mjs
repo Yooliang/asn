@@ -29,7 +29,7 @@ export function normalizeList(raw, nameOf = () => '', nowMs = Date.now()) {
     if (isLoginRow(r) && !login) continue
     if (typeof r.prompt_text !== 'string') continue
     const full = Array.isArray(r.options_full)
-      ? r.options_full.filter(o => o && Number.isInteger(o.n) && o.n >= 1 && o.n <= 9 && typeof o.label === 'string').map(o => ({ n: o.n, label: clean(o.label, 200), kind: KINDS.includes(o.kind) ? o.kind : 'allow_always' }))
+      ? r.options_full.filter(o => o && Number.isInteger(o.n) && o.n >= 1 && o.n <= 9 && typeof o.label === 'string').map(o => ({ n: o.n, label: clean(o.label, 200), kind: KINDS.includes(o.kind) ? o.kind : 'allow_always', ...(o.needs_text === true ? { needsText: true } : {}) }))
       : []
     out.push({
       node: typeof r.node === 'string' ? r.node : '', partnerId: isPartnerId(r.partner_id) ? r.partner_id : '',
@@ -37,7 +37,7 @@ export function normalizeList(raw, nameOf = () => '', nowMs = Date.now()) {
       id: r.id, hash: r.body_hash, until, deviceName: clean(nameOf(r.node), 60) || '某台電腦', window: clean(r.window_name, 64),
       text: clean(r.prompt_text, TEXT_MAX), complete: r.complete === true, options,
       full, risk: full.length ? normalizeRisk(r.risk) : { codes: [], uncertain: false },
-      fullLen: Number.isInteger(r.full_len) && r.full_len >= 0 ? r.full_len : null, login,
+      fullLen: Number.isInteger(r.full_len) && r.full_len >= 0 ? r.full_len : null, login, ...(full.length && r.answer_in_window === true ? { answerInWindow: true } : {}),
     })
   }
   return out
@@ -83,18 +83,20 @@ export const askTone = cur => {
   return kinds.includes('allow_always') && !kinds.includes('allow_once') && !kinds.includes('deny') ? 'danger' : 'normal'
 }
 
-/** 要畫的選項：有完整選項就照原本的顯示（新電腦），沒有就是舊的兩顆。每一顆標要不要按住一秒：
- *  - 「不再詢問」這類（allow_always）一律要按住；
- *  - 只有這一次（allow_once）在要小心時要按住；
- *  - 拒絕與認不出的不用。 */
-export function optionsView(cur) {
+export function optionsView(cur, vendor = '') {
   if (!cur) return []
   if (!cur.full.length) return cur.options.map(o => ({ ...o, kind: 'other', hold: false }))
   const care = needsCare(cur)
-  return cur.full.map(o => ({ ...o, hold: o.kind === 'allow_always' || (o.kind === 'allow_once' && care) }))
+  return cur.full.map(o => {
+    const blocked = blockedIn(cur, o, vendor)
+    return blocked ? { ...o, hold: false, blocked } : { ...o, hold: o.kind === 'allow_always' || (o.kind === 'allow_once' && care) }
+  })
 }
 
-/** 警告區塊（放在本文框外面、標題下面）。什麼都沒比中回 null（不顯示任何東西，也不寫「安全」） */
+const blockedIn = (cur, o, vendor) => cur.answerInWindow ? TEXT.answerThere(vendor) : o.needsText ? TEXT.typeThere(vendor) : ''
+
+export const cardBlocked = (cur, vendor = '') => cur?.answerInWindow ? TEXT.answerThere(vendor) : ''
+
 export function riskView(cur) {
   if (!cur || !cur.full.length) return null
   const lines = cur.risk.codes.map(c => RISK_TEXT[c])
@@ -113,9 +115,9 @@ export function truncNote(cur) {
   return cur.fullLen > shown ? TEXT.truncated(cur.fullLen - shown) : ''
 }
 
-/** 按了一個選項：回給 perm_req_decide（或本機那一支）的參數；不在清單裡回 null（不送） */
 export function decideArgs(cur, n) {
-  if (!cur || !(cur.options.some(o => o.n === n) || (cur.full ?? []).some(o => o.n === n))) return null
+  if (!cur || cur.answerInWindow || (cur.full ?? []).some(o => o.n === n && o.needsText)) return null
+  if (!(cur.options.some(o => o.n === n) || (cur.full ?? []).some(o => o.n === n))) return null
   return { id: cur.id, choiceN: n, hash: cur.hash }
 }
 
@@ -146,6 +148,8 @@ export const TEXT = {
   incomplete: '指令太長，要核准請到電腦上看完整內容。這裡只看得到一部分，所以只能拒絕。',
   noType: '要自己打字，請到電腦上回答。',
   optionLabel: '選項',
+  answerThere: vendor => `請到${vendor ? ` ${vendor} ` : '它的'}視窗回答`,
+  typeThere: vendor => `請到${vendor ? ` ${vendor} ` : '它的'}視窗輸入`,
   waiting: '已送出，等電腦確認…',
   done: '電腦已經送出你的選擇',
   failed: '沒有送出',

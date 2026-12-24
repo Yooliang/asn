@@ -1,5 +1,5 @@
 import { OK_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
-import { LTERM_NODE, LTERM_PARTNERS, DTERM_ME, DTERM_MEMBERS, DTERM_NODE } from '../smoke-desk-term.mjs'
+import { LTERM_MEMBERS, LTERM_NODE, LTERM_PARTNERS, DTERM_ME, DTERM_MEMBERS, DTERM_NODE } from '../smoke-desk-term.mjs'
 import { storeWithMe } from '../smoke-me.mjs'
 import { PID } from '../smoke-codes.mjs'
 
@@ -10,6 +10,15 @@ const FULL = [{ n: 1, label: 'Yes', kind: 'allow_once' }, { n: 2, label: "Yes, a
 const offer = { window_name: 'demo', prompt_text: TEXT, complete: true, options: [{ n: 1, label: 'Yes' }, { n: 3, label: 'No' }], options_full: FULL, risk: { codes: [], uncertain: false }, hash: HASH }
 const CHAT_ID = `${LTERM_NODE}/${LTERM_PARTNERS.demo}`
 const LOGIN = { window_name: 'demo', prompt_text: '需要登入', complete: true, options: [{ n: 1, label: '登入' }], options_full: [{ n: 1, label: '登入', kind: 'other' }], risk: { codes: [], uncertain: false }, hash: HASH }
+const BLOCKED_FULL = [
+  { n: 1, label: 'Yes, proceed (y)', kind: 'allow_once' },
+  { n: 2, label: "Yes, and don't ask again for commands that start with `npm run build` (p)", kind: 'allow_always' },
+  { n: 3, label: 'No, and tell Codex what to do differently (esc)', kind: 'deny', needs_text: true },
+]
+const BLOCKED = {
+  window_name: 'demo', complete: true, options: [], options_full: BLOCKED_FULL, risk: { codes: [], uncertain: false }, hash: HASH,
+  prompt_text: ['Would you like to run the following command?', '', '$ npm run build', '', ...BLOCKED_FULL.map(o => `  ${o.n}. ${o.label}`)].join('\n'),
+}
 const LOGIN_BOX = `
   const b = await until(box);
   if (!b) return bad('停在登入的夥伴，對話裡沒有出框');
@@ -59,6 +68,18 @@ const FLOWS = {
   show: OWN,
   own: `${OWN}${PRESS}
   if (!await until(() => (document.querySelector('.chatpane .msgs')?.textContent || '').includes('已同意'))) return bad('對話裡沒有留下「已同意」那一行');`,
+  blocked: `
+  const b = await until(box);
+  if (!b) return bad('對話裡沒有出框');
+  await sleep(900);
+  if (opts().map(x => x.disabled).join() !== 'false,false,true') return bad('只有要打字的那一項不能按：' + opts().map(x => x.disabled).join());
+  if ( !b.textContent.includes('請到 Codex 視窗輸入') || !inView()) return bad('要寫請到哪裡輸入：' + b.textContent.slice(-60));`,
+  readonly: `
+  const b = await until(box);
+  if (!b) return bad('對話裡沒有出框');
+  await sleep(900);
+  if (opts().length !== 3 || opts().some(x => !x.disabled)) return bad('選項要看得到、都不能按');
+  if (!b.textContent.includes('請到 Codex 視窗回答') || !b.textContent.includes('開啟終端選擇')) return bad('要寫請到哪裡回答、給開終端的鈕：' + b.textContent.slice(-60));`,
   chat: `
   if (SKIN) document.documentElement.dataset.skin = SKIN;   // 分開視窗的外觀由名單視窗記在本機，單開這一頁要自己設
   const push = p => { for (const fn of (globalThis.__smokeListeners?.['asn:state'] || [])) fn({ event: 'asn:state', payload: p }) };
@@ -113,6 +134,8 @@ export default {
     own('list-askbox-modern', 'show', { skin: 'modern' }),
     own('list-askbox-line', 'show', { skin: 'line' }),
     own('list-askbox-press', 'own'),
+    own('list-askbox-blocked', 'blocked', { deskAsk: 'blocked' }),
+    own('list-askbox-readonly', 'readonly', { deskAsk: 'readonly' }),
     own('list-askbox-term', 'term'),
     chat('chat-askbox'),
     chat('chat-askbox-modern', { skin: 'modern' }),
@@ -126,6 +149,7 @@ export default {
   ],
   table: (s, t) => {
     if (s.state?.deskAsk === 'own') return { partner_ask_offer: offer, partner_ask_choose: null, perm_req_list: { requests: [], recent: [] } }
+    if (s.state?.deskAsk === 'blocked' || s.state?.deskAsk === 'readonly') return { relay_list: { members: LTERM_MEMBERS.map(m => ({ ...m, agents: m.agents.map(a => ({ ...a, engine: 'codex' })) })) }, partner_ask_offer: { ...BLOCKED, ...(s.state.deskAsk === 'readonly' ? { answer_in_window: true } : {}) }, partner_ask_choose: null, perm_req_list: { requests: [], recent: [] } }
     if (s.state?.deskAsk === 'login') return { partner_ask_offer: LOGIN, partner_ask_choose: null, perm_req_list: { requests: [], recent: [] } }
     if (s.state?.deskAsk === 'remote' || s.state?.deskAsk === 'loginRemote') {
       const login = s.state.deskAsk === 'loginRemote'
