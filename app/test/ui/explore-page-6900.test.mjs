@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { assertNoEl, mountComponent } from '../helpers/render.mjs'
 import { EXPLORE_VERSION, readExplore } from '../../ui/lib/explore/explore-content.mjs'
-import { dayText, isOwnSource, priceText } from '../../ui/lib/explore/explore-view.mjs'
+import { exploreDay, isOwnSource, priceText } from '../../ui/lib/explore/explore-view.mjs'
 import { AsnExploreCats, AsnExplorePage } from '../../ui/parts/explore-page.mjs'
 
 const NOW = Date.now(), D = new Date(NOW)
@@ -132,7 +132,7 @@ test('左邊分類清單：選中的那一列標出來', async () => {
 
 test('日期、價格、自己的網址', () => {
   const at = new Date(2026, 11, 24, 9).getTime()
-  assert.deepEqual(['2026-12-24', '2026-12-23', '2026-12-21', '2026-12-01', '2025-12-01', ''].map(d => dayText(d, at)), ['今天', '昨天', '週一', '12月1日', '2025年12月1日', ''])
+  assert.deepEqual(['2026-12-24', '2026-12-23', '2026-12-21', '2026-12-01', '2025-12-01', ''].map(d => exploreDay(d, at)), ['今天', '昨天', '週一', '12月1日', '2025年12月1日', ''])
   assert.equal(priceText(1200, 'TWD'), 'NT$ 1,200')
   assert.equal(isOwnSource('https://myasn.app/a'), true)
   assert.equal(isOwnSource('https://myasn.app.evil.test/'), false)

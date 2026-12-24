@@ -14,12 +14,13 @@ const OWN = ['https://myasn.app/', 'https://demo.myasn.app/', 'https://github.co
 export const isOwnSource = url => OWN.some(p => String(url ?? '').startsWith(p))
 
 const dayNumber = s => Math.round(Date.parse(`${s}T00:00:00Z`) / 86400000)
-export function dayText(day, now = Date.now()) {
+const weekday = n => [t('explore.weekday_0'), t('explore.weekday_1'), t('explore.weekday_2'), t('explore.weekday_3'), t('explore.weekday_4'), t('explore.weekday_5'), t('explore.weekday_6')][n]
+export function exploreDay(day, now = Date.now()) {
   if (!day) return ''
   const today = localDay(now), ago = dayNumber(today) - dayNumber(day)
   if (ago <= 0) return ago === 0 ? t('explore.today') : dateText(day, today)
   if (ago === 1) return t('explore.yesterday')
-  if (ago < 7) return t(`explore.weekday_${new Date(`${day}T00:00:00Z`).getUTCDay()}`)
+  if (ago < 7) return weekday(new Date(`${day}T00:00:00Z`).getUTCDay())
   return dateText(day, today)
 }
 function dateText(day, today) {
@@ -29,7 +30,7 @@ function dateText(day, today) {
 
 export const priceText = (price, currency) => `${currency === 'TWD' ? 'NT$' : currency} ${new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(price)}`
 
-export const newsMeta = (x, cats, now) => [cats.find(c => c.key === x.category)?.label, x.source, dayText(x.source_date, now)].filter(Boolean).join('・')
+export const newsMeta = (x, cats, now) => [cats.find(c => c.key === x.category)?.label, x.source, exploreDay(x.source_date, now)].filter(Boolean).join('・')
 
 export const exploreCats = data => [{ key: EXPLORE_ALL, label: t('explore.all'), sub: t('explore.all_sub'), icon: 'tiles' }, ...(data?.newsCats ?? []).map(c => ({ ...c, icon: newsIcon(c.key) }))]
 
