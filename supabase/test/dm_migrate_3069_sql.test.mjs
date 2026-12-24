@@ -71,6 +71,7 @@ const picture = async db => {
 }
 const who = (identity, node) => ({ p_node: node, p_label: identity === ME ? null : { [AI1]: 'p01', [AI2]: 'p02' }[identity], p_signed_user: identity === ME ? U1 : null })
 async function native(t, a, b, from, body, { node, client = null, reply = null } = {}) {
+  await t.db.exec('select pg_sleep(0.002)')
   const r = await t.rpc('asn_relay_pair_post', { ...who(from, node), p_room: await roomOf(t.db, a, b), p_body: body, p_reply_to_seq: reply, p_client_id: client })
   assert.ok(r.seq && r.id && !r.duplicate, JSON.stringify(r))
   return r
@@ -95,6 +96,8 @@ test('#3069 靜態：會自動部署，所以套用時不動任何資料、等�
     assert.match(down, new RegExp(`drop function if exists ${n.replace('.', '\\.')}\\(`), n)
     assert.ok(sql.slice(sql.indexOf('do $grants$')).includes(`'${n.replace('relay.', '')}'`), `${n} 要收回一般角色的權限`)
   }
+  const dispatch = sql.slice(sql.indexOf('create or replace function relay.dm_step('), sql.indexOf('create or replace function relay.dm_migrate_step('))
+  assert.match(dispatch, /if not pg_try_advisory_xact_lock\(hashtextextended\('dm_migrate:' \|\| v_t::text, 0\)\) then\n    return jsonb_build_object\('error', 'busy'\);\n  end if;\n  v_out := case v_stage/, '同一個帳號同時只有一個在跑，先鎖才動手')
   assert.doesNotMatch(sql.replace(/\$function\$[\s\S]*?\$function\$/g, ''), /\b(insert|update|delete|alter table|create (unique )?index|cron\.)\b/i, '套用只建函式')
   for (const n of ['dm_copy_batch', 'dm_marks_batch', 'dm_merge_batch', 'dm_attachments_batch', 'dm_return_batch', 'dm_return_marks_batch']) assert.match(sql, new RegExp(`function relay\\.${n}\\([^\\n]*\\n[^\\n]*set lock_timeout to '5s'`), n)
 })
@@ -301,7 +304,7 @@ test('#3069 開關打開後才補上夥伴編號：併進正式的、接在最�
   await t.migrate()
   await t.on(true)
   await db.exec(`insert into relay.partners(partner_id, tenant_id, node, current_name) values ('${P3}', '${T1}', '${W1}', 'loose')`)
-  await t.say('給編號', { at: ago(70), to: [W1, 'loose'] })
+  await t.say('給編號', { at: ago(55), to: [W1, 'loose'] })
   await db.query(`select relay.dm_copy_batch('${U1}', 90, 500, null)`)
   await db.exec(`delete from relay.partners where partner_id = '${P2}'`)
   await db.exec(`insert into relay.partner_handovers(partner_id, from_node, from_name, to_node, to_name, by_user, replaced_id) values ('${P1}', '${W1}', 'p01', '${W1}', 'p01', '${U1}', '${P2}')`)
@@ -505,6 +508,44 @@ test('#3069 關回去：新寫的照舊規則寫回舊表並展開，每台不�
   assert.deepEqual(await bodies(db, ME, AI1), ['舊問題', '舊答案', '新問題', '新答案', '關著時寄的'])
   assert.equal(await one(db, `select room_seq::int from relay.attachments where id = $1`, [AT]), ask.seq)
 })
+
+async function returnTwoRooms(t) {
+  await t.say('給一號', { at: ago(60) })
+  await t.say('給二號', { at: ago(50), to: [W2, 'p02'] })
+  await t.migrate()
+  await t.on(true)
+  for (const n of [1, 2, 3]) for (const ai of [AI1, AI2]) await native(t, ME, ai, ME, `${ai} 新${n}`, { node: PHN })
+  await t.on(false)
+  return sum(await t.back({ limit: 2 }), 'returned')
+}
+test('#3069 關回去：好幾個對話分批寫回，一則不漏', { skip }, async () => {
+  const t = await open()
+  assert.equal(await returnTwoRooms(t), 6)
+  assert.equal((await t.check()).unreturned_letters, 0)
+  assert.equal(await one(t.db, `select count(distinct body)::int from relay.messages where body like '%新%'`), 6)
+})
+
+const MUTATED = [
+  ['寫回分批要連對話一起比', "(m.room_id, m.seq) > (p_after ->> 'room', (p_after ->> 'seq')::bigint)", "m.seq > (p_after ->> 'seq')::bigint", async t => await returnTwoRooms(t) < 6],
+  ['開關打開過之後併進來的不重排', 'if not relay.dm_ever_on(p_user) then\n      perform relay.dm_resequence(r.id);', 'if true then\n      perform relay.dm_resequence(r.id);', async t => {
+    await t.say('窗一', { at: ago(60), to: [W1, 'loose'] })
+    await t.say('窗二', { at: ago(50), to: [W1, 'loose'] })
+    await t.migrate()
+    await t.on(true)
+    await t.db.exec(`insert into relay.partners(partner_id, tenant_id, node, current_name) values ('p_00000000000000000003', '${T1}', '${W1}', 'loose')`)
+    await t.say('中間', { at: ago(55), to: [W1, 'loose'] })
+    await t.db.query(`select relay.dm_copy_batch('${U1}', 90, 500, null)`)
+    await t.migrate()
+    return (await bodies(t.db, ME, 'p:p_00000000000000000003')).join() !== '中間,窗一,窗二'
+  }],
+]
+for (const [why, from, to, check] of MUTATED) {
+  test(`#3069 還原驗證：拿掉「${why}」就會壞`, { skip }, async () => {
+    assert.equal(await check(await open()), false, '原本是對的')
+    assert.equal(sql.split(from).length, 2, why)
+    assert.equal(await check(await open({ mutate: { [F]: s => s.replace(from, () => to) } })), true, '拿掉就不對')
+  })
+}
 
 test('#3069 附件跟著開關走：還關著時先搬信不會讓舊畫面的附件不見', { skip }, async () => {
   const t = await open()

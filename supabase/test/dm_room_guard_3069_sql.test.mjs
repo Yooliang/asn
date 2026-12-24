@@ -68,6 +68,30 @@ for (const [why, change] of Object.entries(DIRECT)) test(`#3069 兩人對話建�
   await change(b.rooms[0], b.db, b.rpc)
 })
 
+const quiet = async cut => {
+  const { db } = await open()
+  if (cut) {
+    assert.equal(sql.split(cut[0]).length, 2, cut[0])
+    await db.exec(/create or replace function relay\.rooms_pair_guard\(\)[\s\S]*?\$function\$;/.exec(sql.replace(cut[0], () => cut[1]))[0])
+  }
+  return { db, id: await one(db, `select relay.pair_room($1, $2, '${T1}', '${U1}')`, [ME, AI1]) }
+}
+const ALONE = [
+  ['還沒有訊息就直接換一端，只有成員對不上看得出來', "array[r.pair_a, r.pair_b]::text[] is distinct from (select array_agg(m.identity::text order by m.identity) from relay.room_members m where m.room_id = r.id)", 'false',
+    (db, id) => db.query('update relay.rooms set pair_a = $2 where id = $1', [id, AI2])],
+  ['還沒有訊息、連成員的身分一起清掉，只有類型看得出來', 'new.kind is distinct from old.kind or ', '',
+    (db, id) => db.transaction(async tx => {
+      await tx.query(`update relay.rooms set kind = 'group', pair_a = null, pair_b = null where id = $1`, [id])
+      await tx.query('update relay.room_members set identity = null where room_id = $1', [id])
+    })],
+]
+for (const [why, from, to, change] of ALONE) test(`#3069 守門的每個條件都單獨擋得住：${why}`, { skip }, async () => {
+  const a = await quiet()
+  await assert.rejects(change(a.db, a.id), /pair_ends_fixed/)
+  const b = await quiet([from, to])
+  await change(b.db, b.id)
+})
+
 test('#3069 接班那條合法的路照走：換身分、併進前任、只剩自己的封存都過；其他欄位照常改', { skip }, async () => {
   const s = await talk()
   const { db } = s
