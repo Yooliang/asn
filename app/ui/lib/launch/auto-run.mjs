@@ -41,12 +41,18 @@ export function launchBadge(row, { loggedOut = false } = {}) {
   return { text: BADGE_TEXT.term, disabled: false, kind: 'term' }
 }
 
-export const vendorCards = (rows, { loggedOut = {} } = {}) => (Array.isArray(rows) ? rows : []).map(r => {
+const BADGE_RANK = Object.freeze({ loggedOut: 1, missing: 2 })
+
+export const sortVendorCards = cards => cards
+  .map((card, at) => ({ card, at, rank: BADGE_RANK[card.badge?.kind] ?? 0 }))
+  .sort((a, b) => a.rank - b.rank || a.at - b.at)
+  .map(x => x.card)
+
+export const vendorCards = (rows, { loggedOut = {} } = {}) => sortVendorCards((Array.isArray(rows) ? rows : []).map(r => {
   const badge = launchBadge(r, { loggedOut: loggedOut[r.id] === true })
   return { ...r, badge, disabled: badge.disabled }
-})
+}))
 
-/** 偵測得到登入狀態的廠牌：Gemini 沒有可靠的偵測方式，永遠不標「尚未登入」 */
 export const LOGIN_KNOWN_VENDORS = Object.freeze(['claude', 'codex', 'grok'])
 const OUT_STATES = [STATE.INSTALLED_LOGGED_OUT, STATE.LOGGED_OUT]
 
