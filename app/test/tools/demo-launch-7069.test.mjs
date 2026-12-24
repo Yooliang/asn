@@ -23,9 +23,10 @@ test('#7069 示範站替辦公室開新夥伴：走到「已經開好了」，�
   const before = friendIds()
   const { id } = await invoke('relay_launch', { body: { node: 'Q', name: '小幫手', cwd: 'D:/work', first_message: null, profile: 'claude' } })
   const shown = []
+  let clock = 0
   const done = await trackLaunch({ id, node: 'Q', name: '小幫手', model: '' }, {
     api: { launchers: ids => invoke('relay_launchers', { ids }) }, friends: () => [...core.friends.values()], launcherOf: () => null,
-    refreshRoster: () => core.refreshRoster(), onUpdate: v => shown.push(v.text), alive: () => true, sleep: async () => {},
+    refreshRoster: () => core.refreshRoster(), onUpdate: v => shown.push(v.text), alive: () => true, now: () => clock, sleep: async ms => { clock += ms },
   })
   assert.equal(done, true)
   assert.match(shown.at(-1), /「小幫手」已經開好了/)
@@ -48,4 +49,11 @@ test('#7069 示範站設備改名：名單換成新名字，改這台時一併�
   await core.refreshRoster()
   assert.equal(core.nodeNames.Q, '會議室')
   assert.deepEqual(await renameDevice(invoke, { node: 'P', name: '客廳電腦' }), { ok: true, name: '客廳電腦', changed: true, self_renamed: true, window_name: '客廳電腦' })
+})
+
+test('#7069 示範站手機改設備名字：名單也換成新名字', async () => {
+  const { core, invoke } = await demoCore()
+  assert.equal((await renameDevice(invoke, { node: 'Q', name: '會議室', phone: true })).name, '會議室')
+  await core.refreshRoster()
+  assert.equal(core.nodeNames.Q, '會議室')
 })
