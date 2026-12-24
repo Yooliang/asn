@@ -1,4 +1,3 @@
-// 執行：SUPABASE_URL=http://x SUPABASE_SERVICE_ROLE_KEY=x deno test -A supabase/functions/_shared/
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import type { LaunchDeps } from "./launch.ts";
 import { handleNodePartnerOpAction, listPartnerOps, parsePartnerOp, partnerOpErrorText, type PartnerOpRequest, requestPartnerOp, sanitizeResult } from "./partner_ops.ts";
