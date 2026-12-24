@@ -9,7 +9,7 @@ const answer = (...items: Record<string, unknown>[]) => ({ ok: true, result: { k
 Deno.test("#7397 每一筆都列出還缺什麼才能上架；欄位齊的是空的，其他內容原樣", () => {
   const { url: _, price: __, ...half } = good;
   const out = withProblems("explore_list", answer(good, half, { key: "b" })) as { ok: boolean; result: { total: number; entries: { status: string; problems: string[] }[] } };
-  assertEquals([out.ok, out.result.total, out.result.entries[0]], [true, 9, { item: good, status: "draft", problems: [] } as never]);
+  assertEquals([out.ok, out.result.total, out.result.entries[0]], [true, 9, { item: good, status: "draft", state: "draft", problems: [] } as never]);
   assertEquals(out.result.entries[1].problems, ["網址只收 https", "price 要是數字"]);
   assert(out.result.entries[2].problems.includes("少了 title") && out.result.entries[2].problems.length > 5);
 });
@@ -31,4 +31,13 @@ Deno.test("#7397 從後台入口問一筆，回應裡就有還缺什麼", async 
 Deno.test("#7397 後台用的檢查跟 App 讀內容檔的那一支一字不差", () => {
   const read = (p: string) => Deno.readTextFileSync(new URL(p, import.meta.url)).replaceAll("\r\n", "\n");
   assertEquals(read("./explore_rules.mjs"), read("../../../app/ui/lib/explore/explore-content.mjs"));
+});
+
+Deno.test("#7403 每一筆回現在的狀態：草稿、排好時間、上架中、過期、已下架", () => {
+  const item = { ...good, start: "2026-12-25T09:30+08:00", end: "2026-12-25T18:00+08:00" };
+  const data = { ok: true, result: { kind: "products", cats, entries: ["draft", "listed", "unlisted"].map((status) => ({ item, status })) } };
+  const at = (now: string) => (withProblems("explore_list", data, Date.parse(now)) as { result: { entries: { state: string }[] } }).result.entries.map((e) => e.state);
+  assertEquals(at("2026-12-25T01:29:59Z"), ["draft", "scheduled", "unlisted"]);
+  assertEquals(at("2026-12-25T01:30:00Z"), ["draft", "live", "unlisted"]);
+  assertEquals(at("2026-12-25T10:00:00Z"), ["draft", "ended", "unlisted"]);
 });

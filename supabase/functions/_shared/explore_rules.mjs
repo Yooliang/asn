@@ -8,6 +8,8 @@ const CATS_MAX = 12
 const KEY = /^[a-z0-9_-]{1,40}$/
 const IMAGE = /^\/explore\/img\/[a-z0-9][a-z0-9_-]{0,60}\.(webp|png)$/
 const DAY = /^\d{4}-\d{2}-\d{2}$/
+const MOMENT = /^(\d{4}-\d{2}-\d{2})T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?(?:Z|[+-](?:0\d|1[0-4]):[0-5]\d)$/
+const DAY_MS = 86400000
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/
 
 export const isDay = s => {
@@ -15,6 +17,15 @@ export const isDay = s => {
   const at = new Date(`${s}T00:00:00Z`)
   return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 10) === s
 }
+const momentAt = (s, days) => {
+  if (isDay(s)) return Date.parse(`${s}T00:00:00+08:00`) + days * DAY_MS
+  const m = typeof s === 'string' ? MOMENT.exec(s) : null
+  return m && isDay(m[1]) ? Date.parse(s) : NaN
+}
+export const startAt = x => momentAt(x.start, 0)
+export const endAt = x => (x.end ? momentAt(x.end, 1) : Infinity)
+export const timePhase = (x, now) => (now < startAt(x) ? 'scheduled' : now < endAt(x) ? 'live' : 'ended')
+export const itemState = (status, x, now) => (status === 'listed' ? timePhase(x, now) : status)
 export const isPublicHttps = s => {
   if (typeof s !== 'string' || !s || s.length > 1000 || /\s/.test(s) || CONTROL.test(s) || !URL.canParse(s)) return false
   const u = new URL(s)
@@ -37,9 +48,9 @@ function commonProblems(x) {
   const out = [words(x, 'title', 60), words(x, 'lang', 12)]
   if (typeof x.key !== 'string' || !KEY.test(x.key)) out.push('編號只收小寫英數和 - _，40 個字內')
   if (!isPublicHttps(x.url)) out.push('網址只收 https')
-  if (!isDay(x.start)) out.push('start 不是真的日期')
-  if (x.end !== undefined && x.end !== '' && !isDay(x.end)) out.push('end 不是真的日期')
-  else if (x.end && x.start && x.end < x.start) out.push('結束日早於開始日')
+  if (Number.isNaN(startAt(x))) out.push('start 要是真的日期，或帶時區的時間')
+  if (Number.isNaN(endAt(x))) out.push('end 要是真的日期，或帶時區的時間')
+  else if (endAt(x) <= startAt(x)) out.push('下架時間要晚於上架時間')
   if (x.image !== undefined && x.image !== '' && !(typeof x.image === 'string' && IMAGE.test(x.image))) out.push('image 只收 /explore/img/ 底下的 webp 或 png')
   if (x.platforms !== undefined && !(Array.isArray(x.platforms) && x.platforms.length && x.platforms.every(p => PLATFORMS.includes(p)))) out.push(`platforms 只收 ${PLATFORMS.join('、')}`)
   return out
@@ -74,7 +85,7 @@ const headProblems = doc => (!doc || typeof doc !== 'object' || Array.isArray(do
   typeof doc.published_at === 'string' && !Number.isNaN(Date.parse(doc.published_at)) ? '' : 'published_at 不是時間',
 ].filter(Boolean))
 
-const overlap = (a, b) => a.start <= (b.end || '9999-12-31') && b.start <= (a.end || '9999-12-31') && PLATFORMS.some(p => [a, b].every(x => !x.platforms || x.platforms.includes(p)))
+const overlap = (a, b) => startAt(a) < endAt(b) && startAt(b) < endAt(a) && PLATFORMS.some(p => [a, b].every(x => !x.platforms || x.platforms.includes(p)))
 
 export function publishProblems(doc) {
   const head = headProblems(doc)
@@ -96,11 +107,11 @@ export function publishProblems(doc) {
     }
   }
   const ads = (Array.isArray(doc.ads) ? doc.ads : []).filter(a => !itemProblems('ads', a, cats).length)
-  ads.forEach((a, i) => ads.slice(i + 1).forEach(b => { if (overlap(a, b)) out.push(`廣告 ${a.key} 和 ${b.key} 有同一天，一天只能放一則`) }))
+  ads.forEach((a, i) => ads.slice(i + 1).forEach(b => { if (overlap(a, b)) out.push(`廣告 ${a.key} 和 ${b.key} 的時間重疊，同一時間只能放一則`) }))
   return out
 }
 
-const shownNow = (x, { today, platform, samples }) => x.start <= today && (!x.end || today <= x.end) && (!x.platforms || x.platforms.includes(platform)) && (samples || !x.sample)
+const shownNow = (x, { now, platform, samples }) => timePhase(x, now) === 'live' && (!x.platforms || x.platforms.includes(platform)) && (samples || !x.sample)
 
 function pick(doc, kind, cats, when) {
   const seen = new Set(), dropped = [], out = []
@@ -114,7 +125,7 @@ function pick(doc, kind, cats, when) {
   return { out, dropped }
 }
 
-const newest = list => list.map((x, i) => ({ x, i })).sort((a, b) => (a.x.start === b.x.start ? a.i - b.i : a.x.start < b.x.start ? 1 : -1)).map(o => o.x)
+const newest = list => list.map((x, i) => ({ x, i, at: startAt(x) })).sort((a, b) => b.at - a.at || a.i - b.i).map(o => o.x)
 const usedCats = (cats, list) => cats.filter(c => list.some(x => x.category === c.key))
 
 export function readExplore(text, { now = Date.now(), platform = 'desktop', samples = false } = {}) {
@@ -122,7 +133,7 @@ export function readExplore(text, { now = Date.now(), platform = 'desktop', samp
   try { doc = JSON.parse(text) } catch (e) { return { ok: false, why: `不是 JSON：${String(e?.message ?? e)}` } }
   const head = headProblems(doc)
   if (head.length) return { ok: false, why: head.join('、') }
-  const cats = allCats(doc), when = { today: localDay(now), platform, samples }
+  const cats = allCats(doc), when = { now, platform, samples }
   const news = pick(doc, 'news', cats, when), products = pick(doc, 'products', cats, when), ads = pick(doc, 'ads', cats, when)
   return {
     ok: true, rev: doc.rev,

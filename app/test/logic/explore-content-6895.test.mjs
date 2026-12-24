@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { EXPLORE_VERSION, isDay, isPublicHttps, publishProblems, readExplore } from '../../ui/lib/explore/explore-content.mjs'
 
-const NOW = new Date(2026, 11, 24, 20, 0).getTime()
+const NOW = Date.parse('2026-12-24T20:00+08:00')
 const news = (o = {}) => ({ key: 'n1', category: 'ai', lang: 'zh-Hant', start: '2026-12-20', title: '標題', summary: '摘要', points: ['重點'], source: '來源', source_lang: 'zh-Hant', source_date: '2026-12-20', url: 'https://news.test.tw/a', image: '', ...o })
 const good = (o = {}) => ({ key: 'p1', category: 'food', lang: 'zh-Hant', start: '2026-12-20', title: '商品', shop: '店', price: 120, currency: 'TWD', affiliate: false, url: 'https://shop.test.tw/a', image: '/explore/img/p1.webp', ...o })
 const ad = (o = {}) => ({ key: 'a1', lang: 'zh-Hant', start: '2026-12-20', end: '2026-12-31', title: '廣告標題', sub: '一行說明', cta: '去看看', shop: '店', url: 'https://ad.test.tw/a', image: '', ...o })
@@ -15,14 +15,14 @@ const BLOCKED = [
   ['少了標題', { news: [news({ title: '' })] }, /少了 title/],
   ['少了店名', { products: [good({ shop: undefined })] }, /少了 shop/],
   ['沒寫有沒有分潤', { products: [good({ affiliate: undefined })] }, /affiliate/],
-  ['日期不是真的', { news: [news({ start: '2026-02-30' })] }, /start 不是真的日期/],
+  ['日期不是真的', { news: [news({ start: '2026-02-30' })] }, /start 要是真的日期/],
   ['原文日期不是真的', { news: [news({ source_date: '去年' })] }, /source_date/],
-  ['結束早於開始', { ads: [ad({ end: '2026-12-01' })] }, /結束日早於開始日/],
+  ['結束早於開始', { ads: [ad({ end: '2026-12-01' })] }, /下架時間要晚於上架時間/],
   ['網址不是 https', { products: [good({ url: 'http://shop.test.tw/a' })] }, /只收 https/],
   ['網址帶帳號', { products: [good({ url: 'https://a:b@shop.test.tw/' })] }, /只收 https/],
   ['分類不在清單', { news: [news({ category: 'x' })] }, /不在清單裡/],
   ['編號重複', { news: [news(), news()] }, /編號重複/],
-  ['同一天兩則廣告', { ads: [ad(), ad({ key: 'a2', start: '2026-12-31', end: '2027-01-05' })] }, /有同一天/],
+  ['同一天兩則廣告', { ads: [ad(), ad({ key: 'a2', start: '2026-12-31', end: '2027-01-05' })] }, /時間重疊/],
   ['有範例', { products: [good({ sample: true })] }, /範例/],
   ['重點太多', { news: [news({ points: ['1', '2', '3', '4', '5', '6'] })] }, /points/],
   ['圖不是我們的路徑', { news: [news({ image: 'https://x.test.tw/a.png' })] }, /image/],
