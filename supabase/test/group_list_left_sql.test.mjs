@@ -41,9 +41,7 @@ const PHN = 'phn7a1', W1 = 'wrk9b2', WEB = 'webu2a'
 const hash = s => createHash('sha256').update(s).digest('hex')
 
 async function world(apply = true) {
-  const db = track(new PGlite())
-  await db.exec(SUPABASE_STUBS)
-  for (const f of files.filter(f => f < F)) await db.exec(runnable(readMigration(f)))
+  const db = track(await PGlite.after([SUPABASE_STUBS, ...files.filter(f => f < F).map(f => runnable(readMigration(f)))]))
   if (apply) await db.exec(mig)
   await db.exec(`
     insert into auth.users(id, email) values ('${U1}', 'a@x.y'), ('${U2}', 'b@x.y');

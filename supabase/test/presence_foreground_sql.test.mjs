@@ -67,9 +67,7 @@ const SEED = `
 
 // upTo：只套到這支 migration 之前（測升級回填用）
 async function boot(upTo = null) {
-  const db = track(new PGlite())
-  await db.exec(SETUP)
-  for (const f of files) { if (upTo && f >= upTo) break; await db.exec(read(f)) }
+  const db = track(await PGlite.after([SETUP, ...files.filter(f => !upTo || f < upTo).map(read)]))
   await db.exec(SEED)
   return db
 }

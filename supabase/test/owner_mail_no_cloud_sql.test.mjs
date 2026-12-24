@@ -46,9 +46,7 @@ const U1 = '11111111-1111-1111-1111-111111111111'
 const T1 = 'aaaaaaaa-0000-0000-0000-000000000001'
 
 async function world(upTo = null) {
-  const db = track(new PGlite())
-  await db.exec(SETUP)
-  for (const f of files) { if (upTo && f >= upTo) break; await db.exec(read(f)) }
+  const db = track(await PGlite.after([SETUP, ...files.filter(f => !upTo || f < upTo).map(read)]))
   await db.exec(`insert into auth.users(id, email) values ('${U1}', 'a@x.y');
     insert into relay.tenants(id, owner_user, owner_name) values ('${T1}', '${U1}', '擁有者');`)
   const q = async (t, a) => (await db.query(t, a)).rows

@@ -18,9 +18,7 @@ const U2 = '22222222-2222-4222-8222-222222222222'
 const H = c => c.repeat(64)
 
 async function boot() {
-  const db = track(new PGlite())
-  await db.exec(SUPABASE_STUBS)
-  for (const f of files.filter(x => x <= F)) await db.exec(runnable(readMigration(f)))
+  const db = track(await PGlite.after([SUPABASE_STUBS, ...files.filter(x => x <= F).map(f => runnable(readMigration(f)))]))
   await db.exec(`insert into auth.users(id, email) values ('${U1}', 'a@x.y'), ('${U2}', 'b@x.y')`)
   return { db, one: async (sql, args) => (await db.query(`select ${sql} r`, args)).rows[0].r }
 }

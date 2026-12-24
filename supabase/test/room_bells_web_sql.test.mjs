@@ -25,9 +25,7 @@ const bellsBody = sql => {
 }
 
 async function boot(include, after = '') {
-  const db = track(new PGlite())
-  await db.exec(SUPABASE_STUBS)
-  for (const f of files.filter(include)) await db.exec(runnable(readMigration(f)))
+  const db = track(await PGlite.after([SUPABASE_STUBS, ...files.filter(include).map(f => runnable(readMigration(f)))]))
   if (after) await db.exec(runnable(after))
   await db.exec(`
     insert into auth.users(id, email) values ('${U1}', 'a@x.y'), ('${U2}', 'b@x.y');
