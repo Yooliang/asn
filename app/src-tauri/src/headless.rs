@@ -48,9 +48,9 @@ const USAGE: &str = "用法：asn-bridge run [--engine-only | --inbox | --respon
                  （視窗名取 ASN_INBOX_NAME，預設節點代號；也可設環境變數 ASN_BRIDGE_INBOX=1）\n\
   --respond      自動回信模式：沒有互動視窗的 Linux 主機，讓內建 claude -p 自己當一個可收信的視窗（名單回報、收信、群組叫醒都由它回答並寄回；需已登入 claude）\n\
                  （視窗名取 ASN_INBOX_NAME，預設節點代號；也可設環境變數 ASN_RESPOND=1；與 --inbox、--engine-only 互斥）\n\
-  remote         遠端管理開關（這台沒有設定頁，用它看與改；不用重新啟動就生效）：\n\
+  remote         遠端管理開關（這台沒有設定頁，用它看現在的值）：\n\
 \x20\x20\x20\x20remote status         列出遠端管理、手機可看、選項框傳到手機三項現在是開還是關、怎麼改，這台的設備金鑰是否已登記為你本人，以及這台已配對的手機\n\
-\x20\x20\x20\x20remote on|off         遠端管理改成全帳號，這台不能單獨改（請到手機或電腦 ASN 的「設定 → 安全性」改）\n\
+\x20\x20\x20\x20remote on|off         遠端管理改成全帳號，這台不能單獨改（請到電腦或網頁版 ASN 的「設定 → 安全性」改）\n\
 \x20\x20\x20\x20remote mobile on|off  手機可看改成全帳號，同上\n\
 \x20\x20\x20\x20remote perm on|off    選項框傳到手機改成全帳號，同上\n\
 \x20\x20\x20\x20remote pair           印出配對碼，讓手機第一次授權這台（已登記為本人時不用核對指紋；還沒登記時會印指紋請核對。請在 SSH 或本機終端執行，不要在夥伴視窗裡執行）\n\
@@ -215,14 +215,12 @@ fn prepare_work_dir(home: &crate::home::HomeInfo, node: &str, work_dir: &std::pa
     Ok(o)
 }
 
-/// login 成功後多印的一行提示（只提示，不改設定）。新機器的預設在第一次 run 才會套，所以這時還是關的：
-/// 判斷同樣排除 login 自己寫的檔，認得出「接下來 run 會自動開」就老實說，免得叫人多此一舉
 fn login_hint(dir: &std::path::Path, id: &str) -> String {
     let work_dir = crate::identity::work_dir(dir, id);
     if crate::bridge::remote_management_on(&work_dir) {
-        return "遠端管理已開啟（全帳號）；要關閉請到手機或電腦 ASN 的「設定 → 安全性」改".into();
+        return "遠端管理已開啟（全帳號）；要關閉請到電腦或網頁版 ASN 的「設定 → 安全性」改".into();
     }
-    "要從手機或電腦遠端管理這台，請到手機或電腦 ASN 的「設定 → 安全性」打開「允許我的其他設備替這台開新夥伴」（全帳號）".into()
+    "要從手機或電腦遠端管理這台，請到電腦或網頁版 ASN 的「設定 → 安全性」打開「允許我的其他設備替這台開新夥伴」（全帳號）".into()
 }
 
 fn selfcheck() -> i32 {

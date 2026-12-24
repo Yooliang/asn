@@ -60,7 +60,6 @@ pub fn unreadable_line(login: &Login) -> Option<String> {
 pub async fn run(relay: Arc<Relay>, log: Arc<BridgeLog>, data_dir: std::path::PathBuf) {
     let log2 = log.clone();
     let data_dir_auto = data_dir.clone();
-    // 遠端管理總開關（bridge 設定的 allow_remote_launch，預設關）：每一輪取之前重讀，關著就不取、也不碰網路（與自我更新、看畫面同一條原則）
     let (gate_dir, log3) = (data_dir.clone(), log.clone());
     let incoming = crate::acct_remote::run_incoming_gated(relay.clone(), data_dir, crate::acct_remote::ASK_NO_SCREEN, move |l| log2.line(&l), || {}, gate_of(gate_dir, move |l| log3.line(&l)));
     let quota_log = log.clone();
@@ -258,22 +257,25 @@ mod tests {
     }
 
     #[test]
-    fn 遠端管理總開關_每次重讀_預設關() {
+    fn 遠端管理總開關_每次重讀_照帳號值_起始開() {
         let d = tempfile::tempdir().unwrap();
         let on = crate::bridge::remote_management_on;
-        assert!(!on(d.path()), "沒設定過＝關");
+        assert!(on(d.path()), "帳號沒設過＝照起始值（開）");
+        crate::settings::account_security::put(d.path(), "remote_launch", false).unwrap();
+        assert!(!on(d.path()), "帳號關了下一次就生效");
         crate::settings::account_security::put(d.path(), "remote_launch", true).unwrap();
         assert!(on(d.path()));
         crate::settings::account_security::put(d.path(), "remote_launch", false).unwrap();
         assert!(!on(d.path()), "關回去下一次就生效");
         std::fs::write(crate::settings::account_security::cache_path(d.path()), "{壞掉").unwrap();
-        assert!(!on(d.path()), "帳號值的副本壞了＝照起始值（關）");
+        assert!(on(d.path()), "帳號值的副本壞了＝照起始值（開）");
     }
     #[test]
     fn 取指令的閘_同一個閘在呼叫之間翻開關_每次都照當下的設定() {
         let d = tempfile::tempdir().unwrap();
+        crate::settings::account_security::put(d.path(), "remote_launch", false).unwrap();
         let gate = gate_of(d.path().to_path_buf(), |_| {});
-        assert!(!gate(), "預設關");
+        assert!(!gate(), "帳號關著");
         crate::settings::account_security::put(d.path(), "remote_launch", true).unwrap();
         assert!(gate(), "同一個閘，開了就取");
         crate::settings::account_security::put(d.path(), "remote_launch", false).unwrap();
@@ -283,6 +285,7 @@ mod tests {
     #[test]
     fn 取指令的閘_狀態改變才記一行_連續關著只記一行() {
         let d = tempfile::tempdir().unwrap();
+        crate::settings::account_security::put(d.path(), "remote_launch", false).unwrap();
         let logs: std::sync::Arc<Mutex<Vec<String>>> = Default::default();
         let l2 = logs.clone();
         let gate = gate_of(d.path().to_path_buf(), move |l| l2.lock().unwrap().push(l));
