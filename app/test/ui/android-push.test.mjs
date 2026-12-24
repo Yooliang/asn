@@ -7,6 +7,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
 import { srcModule } from '../helpers/rs-module.mjs'
+import { pushSettingView } from '../../ui/lib/mobile/mobile-push.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8').replace(/\r\n/g, '\n')
@@ -135,4 +136,12 @@ test('#7570 打開或切回 ASN 就收掉自己的通知：外殼顯示的、系
   assert.match(clear, /for \(tag in listOf\(TAG, CONFIRM_TAG\)\) for \(id in listOf\(NOTIFICATION_ID, SYSTEM_SHOWN_ID\)\) shown\.cancel\(tag, id\)/)
   assert.doesNotMatch(noComments(push), /cancelAll/)
   assert.match(/override fun onStart\(\) \{[\s\S]*?\n  \}/.exec(act)[0], /super\.onStart\(\)[\s\S]*AsnPush\.clearShown\(this\)/)
+})
+
+test('#7601 系統設定關掉 ASN 通知、或只關掉「ASN 訊息」那一類：回報成關著，設定頁才會說明怎麼打開', () => {
+  const push = noComments(kt('AsnPush.kt'))
+  assert.match(/fun state[\s\S]*?\n  \}/.exec(push)[0], /permissionGranted\(ctx\) -> if \(turnedOff\(ctx\)\) "denied" else "granted"\n/)
+  assert.match(/fun turnedOff[\s\S]*?\n  \}/.exec(push)[0], /return !shown\.areNotificationsEnabled\(\) \|\| shown\.getNotificationChannel\(CHANNEL_ID\)\?\.importance == NotificationManager\.IMPORTANCE_NONE\n/)
+  assert.notEqual(pushSettingView('denied', true).denied, '')
+  assert.equal(pushSettingView('granted', true).denied, '')
 })
