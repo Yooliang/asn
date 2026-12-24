@@ -70,3 +70,10 @@ test('#7448 ``` 後面同一行就接著寫字：字照樣看得到，寫程式�
   assert.equal(md('```c++ {1,3}\nx\n```'), pre('x'))
   assert.equal(md('```\n```'), pre(''))
 })
+
+test('#7448 中文字後面直接接網址，照樣能點；英文字黏著的不算', () => {
+  assert.equal(md('請看https://a.example/x。謝謝'), `<p>請看${link('https://a.example/x')}。謝謝</p>`)
+  assert.equal(md('網址：https://a.example/x'), `<p>網址：${link('https://a.example/x')}</p>`)
+  assert.equal(md('**網址https://a.example/x**'), `<p><strong>網址${link('https://a.example/x')}</strong></p>`)
+  assert.ok(!md('xhttps://a.example/x').includes('<a '))
+})

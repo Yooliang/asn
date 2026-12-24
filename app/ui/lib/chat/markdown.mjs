@@ -47,6 +47,7 @@ const spend = cells => {
 
 const AT_URL = new RegExp(`^${BARE_URL.source}`, 'i')
 const AT_WWW = new RegExp(`^${BARE_URL.source.replace('https?:\\/\\/', 'www\\.(?=[a-z0-9-]+\\.[a-z]{2})')}`, 'i')
+const NOT_BEFORE_URL = /[A-Za-z0-9_]/
 const NOT_BEFORE_WWW = /[A-Za-z0-9.@/_-]/
 
 function trimUrl(u) {
@@ -119,8 +120,7 @@ function inline(s, depth = 0, inCell = false) {
       const m = /^<((?:https?:\/\/|mailto:)[^\s<>]+)>/i.exec(s.slice(i, i + 2100))
       if (m && linkOf(m[1])) { flush(); out += aTag(m[1], esc(m[1])); i += m[0].length; continue }
     }
-    // 裸網址
-    if ((c === 'h' || c === 'H') && !isWord(s[i - 1])) {
+    if ((c === 'h' || c === 'H') && !NOT_BEFORE_URL.test(s[i - 1] ?? '')) {
       const m = AT_URL.exec(s.slice(i, i + 2100))
       if (m) {
         const u = trimUrl(m[0])
