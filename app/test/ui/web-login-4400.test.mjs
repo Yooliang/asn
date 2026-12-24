@@ -6,7 +6,7 @@ import { createWebSession } from '../../ui/lib/web/web-session.mjs'
 import { createBackend } from '../../ui/lib/web/web-backend.mjs'
 import { createWebHost } from '../../ui/lib/web/web-host.mjs'
 import { createCredentialStore, IDLE_MAX_MS } from '../../ui/lib/account/browser-credential.mjs'
-import { BROWSER_LOGIN_STASH } from '../../ui/lib/account/browser-login.mjs'
+import { BROWSER_LOGIN_STASH, LOGIN_CANNOT_STORE } from '../../ui/lib/account/browser-login.mjs'
 
 globalThis.crypto ??= webcrypto
 
@@ -204,4 +204,16 @@ test('#4400 登入狀態把登入失敗說明帶給畫面；只帶 error 的回�
   assert.equal(st.failure, LOGIN_FAILED_TEXT.denied)
   assert.equal(r.state.cleaned, 1)
   assert.equal(r.state.search, '')
+})
+
+test('#7380 瀏覽器擋了網站資料或空間滿了：說明要怎麼做，不跳走，也不露出程式的英文', async () => {
+  const full = { getItem: () => null, removeItem() {}, setItem() { throw new Error('The quota has been exceeded.') } }
+  for (const storage of [null, full]) {
+    const r = rig()
+    const went = []
+    const login = createWebLogin({ session: r.session, store: r.store, base: BASE, anon: 'anon', fetchFn: tokenOk(), page: { ...r.page, session: storage, assign: u => went.push(u) }, locks: mutex(), now: r.k.now, timers: noTimers, log: () => {} })
+    await assert.rejects(login.login('google'), { message: LOGIN_CANNOT_STORE })
+    assert.deepEqual(went, [])
+  }
+  assert.match(LOGIN_CANNOT_STORE, /允許 Cookie 和網站資料/)
 })
