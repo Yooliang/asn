@@ -160,7 +160,7 @@ test('接線：後台寄信、名單、群組發言各一處帶種類；確認�
   assert.equal(code.split('kind: "mail"').length, 2, '寄信種類只有一處')
   assert.ok(!code.includes('kind: "room"'), '群組種類只寫在 rooms.ts 的發言那一處')
   const rooms = read('../../../supabase/functions/_shared/rooms.ts')
-  assert.equal(rooms.split('deps.ring(t, { kind: "room" }, { room, seq: res.data.seq })').length, 2, '只有發言敲 room 鈴，確認卡照舊不帶種類')
+  assert.equal(rooms.split('deps.ring(t, { kind: "room" }, i === 0 ? { room, seq: res.data.seq, topics } : undefined)').length, 2, '只有發言敲 room 鈴，確認卡照舊不帶種類')
   assert.ok(!/kind: "(mail|roster)"/.test(rooms), 'rooms.ts 的門鈴不帶 mail／roster')
   const groups = read('../../../supabase/functions/_shared/groups.ts')
   assert.ok(!/kind: "(mail|roster|room)"/.test(groups), '群組管理（建群、邀請、加人、確認決定）照舊不帶種類，用戶端全抓')
