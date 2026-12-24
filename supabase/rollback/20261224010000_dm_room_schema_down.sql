@@ -204,12 +204,19 @@ alter table relay.room_messages
   drop column from_node,
   drop column owner_signed,
   drop column expects_reply,
-  drop column client_id,
   drop column voice,
   drop column forwarded_from,
   drop column about_partner_id,
   drop column push_due,
   drop column legacy_id;
+do $client$
+begin
+  if not exists (select 1 from pg_catalog.pg_attribute
+                  where attrelid = 'relay.room_messages'::regclass and attname = 'client_node' and not attisdropped) then
+    alter table relay.room_messages drop column client_id;
+  end if;
+end
+$client$;
 alter table relay.room_members drop column identity, drop column read_at;
 alter table relay.rooms drop column kind, drop column pair_a, drop column pair_b;
 drop function if exists relay.dm_identity_ok(text);

@@ -169,7 +169,7 @@ test('合併：齊全時效果被改動會被抓到；分類清單跟著原始�
 test('機敏檢查：分片腳本先跑 findSecrets 再寫出原始紀錄，workflow 的上傳步驟排在錄製步驟之後', () => {
   const src = fs.readFileSync(path.join(appRoot, 'test/smoke/shots/settings-effects.mjs'), 'utf8')
   const block = src.slice(src.indexOf('if (shard) {'), src.indexOf('const latest = {'))
-  const scan = block.indexOf('findSecrets(rawText)'), exit = block.indexOf('process.exit(1)'), write = block.indexOf('fs.writeFileSync(rawFile')
+  const scan = block.indexOf('findSecrets(rawText)'), exit = block.indexOf('exitFlushed(1)'), write = block.indexOf('fs.writeFileSync(rawFile')
   assert.ok(scan > 0 && exit > scan && write > exit, 'findSecrets、發現就結束、才寫檔，順序不能變')
   const steps = stepsOf(jobs(WF)['ui-shots-effects'])
   const run = steps.findIndex(s => /settings-effects\.mjs --shard/.test(String(s.run ?? '')))

@@ -85,7 +85,6 @@
   { "file": "supabase/migrations/20261223600000_ip_limits_x10.sql", "fn": "public.asn_relay_register", "count": 4, "reason": "重定義：只把每 IP 註冊限流 10 改 100（#6714）；p_name 是節點顯示名，參數與寫入沿用前一版（20261020000200 經 20261023040000 改名），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261224150000_inbox_resume_cursor.sql", "fn": "public.asn_relay_inbox", "count": 1, "reason": "重定義：先拿掉舊簽名，同名建回多三個非名字參數（游標的寫入時間與編號、每頁上限，皆有預設；斷線補漏 resume 用，#6215）；排除視窗名那一處沿用前一版（20261212160000），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261224010000_dm_room_schema.sql", "fn": "relay.report_can_read", "count": 6, "reason": "重定義：同群組可看回報的判斷只多「只看群組、不看兩人對話」一個條件（#3069）；p_target 是設備節點代號、不是夥伴名，沿用前一版（20261125100000），處數不增加", "task": "E2" },
-  { "file": "supabase/migrations/20261224020500_pair_hooks.sql", "fn": "public.asn_relay_partner_succeed", "count": 9, "reason": "重定義：接班時把兩人對話的身分從臨時編號換成前任的編號（#3069），只用夥伴編號；p_name／current_name 的比對與寫入沿用前一版（20261211150000），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261224020500_pair_hooks.sql", "fn": "public.asn_relay_asn_presence_set", "count": 2, "reason": "重定義：回應在兩人對話開關開著時多一個欄位（#3069）；p_window 與 v_window 是 ASN 視窗名，沿用前一版（20261221800000），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261226010200_pair_compat_hooks.sql", "fn": "public.asn_relay_send", "count": 7, "reason": "重定義：開關開著時先問要不要寫進兩人對話（#3069）；收件人仍是寄信位址，由 relay.dm_identity 換成身分，參數與名字比對沿用前一版，原封轉交用位置參數，處數不增加（20261024110000）", "task": "E2" },
   { "file": "supabase/migrations/20261226010200_pair_compat_hooks.sql", "fn": "public.asn_relay_send_voice", "count": 4, "reason": "重定義：信寫在兩人對話時把語音標記補在那裡（#3069），參數與名字比對沿用前一版，原封轉交用位置參數，處數不增加（20261023110000）", "task": "E2" },
@@ -95,6 +94,7 @@
   { "file": "supabase/migrations/20261226010200_pair_compat_hooks.sql", "fn": "public.asn_relay_inbox_peek", "count": 7, "reason": "重定義：開關開著時改由兩張表合併查看（#3069），參數與名字比對沿用前一版，原封轉交用位置參數，處數不增加（20261130300000）", "task": "E2" },
   { "file": "supabase/migrations/20261226010200_pair_compat_hooks.sql", "fn": "public.asn_relay_ack_agent", "count": 5, "reason": "重定義：確認時一起推兩人對話的書籤（#3069），參數與名字比對沿用前一版，原封轉交用位置參數，處數不增加（20261130300000）", "task": "E2" },
   { "file": "supabase/migrations/20261226010200_pair_compat_hooks.sql", "fn": "public.asn_chat_history", "count": 3, "reason": "重定義：往來記錄多接兩人對話那一段（#3069），參數與名字比對沿用前一版，原封轉交用位置參數，處數不增加（20261119200000）", "task": "E2" },
-  { "file": "supabase/migrations/20261226020100_pair_compat_rest_hooks.sql", "fn": "relay.group_build_upgrade", "count": 10, "reason": "重定義：升級成群組時改從兩人對話複製開頭紀錄（#3069），參數與名字比對沿用前一版，原封轉交用位置參數，處數不增加（20261023170200）", "task": "E2" }
+  { "file": "supabase/migrations/20261226020100_pair_compat_rest_hooks.sql", "fn": "relay.group_build_upgrade", "count": 10, "reason": "重定義：升級成群組時改從兩人對話複製開頭紀錄（#3069），參數與名字比對沿用前一版，原封轉交用位置參數，處數不增加（20261023170200）", "task": "E2" },
+  { "file": "supabase/migrations/20261224460000_partner_succeed_rooms.sql", "fn": "public.asn_relay_partner_succeed", "count": 9, "reason": "重定義：接手時把群組成員、張數、扣卡與請求紀錄、叫醒紀錄從被換掉的編號換到留下的編號（#6855）；只用夥伴編號搬，p_name／current_name 的比對與寫入沿用前一版（20261211150000），處數不增加", "task": "E2" }
  ]
 }
