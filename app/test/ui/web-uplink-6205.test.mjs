@@ -74,7 +74,7 @@ run('#6205 後台說只走 HTTPS、忙不過來、不認得這條連線：改走
 })
 
 run('#6205 逾時照同一份重送清單：可重送的重送一次再改走 HTTPS，寄信與發言沿用同一個鍵；不能重送的直接失敗、講白話、不再打一次', async make => {
-  for (const [cmd, args, action] of [['relay_list', {}, 'list'], ['relay_send', SEND, 'send'], ['relay_room_post', { body: { room: 'g1', body: SECRET_TEXT } }, 'room_post']]) {
+  for (const [cmd, args, action] of [['relay_list', {}, 'list'], ['relay_send', SEND, 'send'], ['relay_room_post', { body: { room: 'g1', body: SECRET_TEXT } }, 'room_post'], ['relay_room_read', { room: 'g1', agent: null, since: 5, limit: 10, mark: false }, 'room_read']]) {
     const keys = []
     const w = await make({ api: async (a, params) => { if (a === action) keys.push(params.client_id); return null } })
     w.uplink = () => {}
@@ -88,7 +88,7 @@ run('#6205 逾時照同一份重送清單：可重送的重送一次再改走 HT
     await going
     assert.deepEqual(w.ways().https, [action])
     assert.deepEqual(keys, [first.b?.client_id])
-    if (action !== 'list') assert.match(keys[0], /^[0-9a-f-]{36}$/)
+    if (['send', 'room_post'].includes(action)) assert.match(keys[0], /^[0-9a-f-]{36}$/)
   }
   const w = await make()
   w.uplink = () => {}
@@ -100,7 +100,7 @@ run('#6205 逾時照同一份重送清單：可重送的重送一次再改走 HT
   assert.deepEqual(w.ways(), { https: [], link: ['account_chat_pins'] })
 })
 
-run('#6205 一次沒回應就先停用上行，直接走 HTTPS；過一陣子或重新接上再用', async make => {
+run('#6205 一次沒回應就先停用上行，直接走 HTTPS；過一陣子再用', async make => {
   const w = await make()
   const [tab] = w.tabs
   w.uplink = () => {}
@@ -114,6 +114,24 @@ run('#6205 一次沒回應就先停用上行，直接走 HTTPS；過一陣子或
   await tab.time.pass(LINK_REST_MS)
   await tab.host.invoke('relay_list')
   assert.deepEqual(w.ways(), { https: ['list'], link: ['account_chat_pins', 'list'] })
+})
+
+run('#6205 停用期間重新接上：馬上恢復從連線送，不等停用時間到', async make => {
+  const w = await make()
+  const [tab] = w.tabs
+  w.uplink = () => {}
+  const lost = failed(tab.host.invoke('auth_chat_pins_set', PINS))
+  await settle()
+  await tab.time.pass(8000)
+  await lost
+  w.uplink = w.serve
+  w.sockets[0].drop(1006)
+  await tab.time.pass(1000)
+  await w.sockets.at(-1).accept()
+  await settle()
+  assert.equal(tab.services.link.state(), 'connected')
+  await tab.host.invoke('relay_list')
+  assert.deepEqual(w.ways(), { https: [], link: ['account_chat_pins', 'list'] })
 })
 
 run('#6205 送出後連線斷了、關了：可重送的改走 HTTPS，不能重送的直接失敗；還沒接回來時一律走 HTTPS', async make => {

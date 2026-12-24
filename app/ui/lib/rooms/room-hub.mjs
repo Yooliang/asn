@@ -20,6 +20,7 @@ export function unmatchedNote(r) {
 }
 
 export const RECEIPTS_BACKGROUND_MS = 300_000
+export const UNSENT_KEEP_MS = 600_000
 
 export function createCardGate({ counter = null } = {}) {
   let prev = new Map()
@@ -211,13 +212,13 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
       if (warn) st.notices[id] = [...(st.notices[id] ?? []), { seq: Number.isInteger(r?.seq) ? r.seq : null, ...warn, t: now() }].slice(-20)
       await refresh(); await read(id, { force: true })
       return true
-    } catch (e) { unsent.set(id, { text, reply: reply.reply_to, key }); st.note = roomErrorText(e); return false }
+    } catch (e) { unsent.set(id, { text, reply: reply.reply_to, key, t: now() }); st.note = roomErrorText(e); return false }
   }
 
   const unsent = new Map()
   function postKeyOf(id, text, reply) {
     const last = unsent.get(id)
-    return last && last.text === text && last.reply === reply.reply_to ? last.key : newClientId()
+    return last && now() - last.t < UNSENT_KEEP_MS && last.text === text && last.reply === reply.reply_to ? last.key : newClientId()
   }
 
   function view(id) {
