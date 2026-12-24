@@ -160,6 +160,9 @@ test('#4409 對話頁：AI 要執行時跳出執行卡送出畫面；送出打 g
   await s.app.open(liffRoute('/c/r1'))
   s.app.cardSkip(REQ)
   assert.equal(s.app.roomView().card, null)
+  await s.app.open({ kind: 'list' })
+  await s.app.open(liffRoute('/c/r1'))
+  assert.equal(s.app.roomView().card.request.id, REQ, '關掉後再進來會再問一次')
   assert.ok(!actions(s).includes('group_card_submit'))
 })
 
