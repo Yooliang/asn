@@ -6,6 +6,7 @@ export const DROP_TEXT = Object.freeze({
   noChat: '先打開要傳給誰的對話，再把檔案拖進來。',
   busy: '還在傳前面的檔案，傳完再拖進來。',
   term: '這個視窗現在是終端畫面，不能傳檔案，請先切回對話。',
+  notice: '「通知」不能回信也不能傳檔案，請先打開要傳給誰的對話，再把檔案拖進來。',
   over: name => `放開，把檔案傳給「${name}」`,
 })
 
@@ -30,7 +31,7 @@ export function createFileDrop({ target, resolve, onDrop }) {
     if (!dragHasFiles(e.dataTransfer)) return
     e.preventDefault()
     refresh()
-    if (e.dataTransfer) e.dataTransfer.dropEffect = state.ok ? 'copy' : 'none'
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
   }
   const leave = e => {
     if (!dragHasFiles(e.dataTransfer)) return

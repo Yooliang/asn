@@ -69,7 +69,7 @@ test('#6041 放開提示跟著拖放進出：離開視窗就收，視窗內子�
   ctl.stop()
 })
 
-test('#6041 不能傳時：游標顯示禁止、提示講原因；能傳時顯示複製', () => {
+test('#6041 不能傳時：提示講原因，游標效果不給 none（給了瀏覽器就不送 drop，放開後講不出為什麼沒傳）', () => {
   const target = new EventTarget()
   let ok = true
   const ctl = createFileDrop({ target, resolve: () => (ok ? { ok, text: '行' } : { ok, text: '不行' }), onDrop: () => {} })
@@ -79,7 +79,7 @@ test('#6041 不能傳時：游標顯示禁止、提示講原因；能傳時顯�
   assert.equal(dt.dropEffect, 'copy')
   ok = false
   fire(target, 'dragover', dt)
-  assert.equal(dt.dropEffect, 'none')
+  assert.equal(dt.dropEffect, 'copy')
   assert.equal(ctl.state.ok, false)
   assert.equal(ctl.state.text, '不行')
   ctl.stop()
@@ -172,6 +172,23 @@ test('#6041 終端輸入模式：跟隱藏的傳檔鈕一樣不能傳，講白�
   cp.dropFiles([text('b.txt')])
   await settle(m)
   assert.equal(calls.length, 0, '聊天窗自己也擋：不靠外面的控制器先攔')
+})
+
+test('#6041 「通知」對話沒有輸入列與選檔鈕：提示講白話原因、放開不送，聊天窗自己也擋', async t => {
+  const NOTICE = { id: 'notice:me', node: 'notice', agent: '', nick: '通知', status: 'none', isNotice: true, known: true }
+  const { m, calls } = mountPane(t, { friend: NOTICE })
+  await settle(m)
+  assert.equal(cp.dropWhy(), DROP_TEXT.notice)
+  const { target, ctl, fails } = paneDrop(t, { shown: () => NOTICE })
+  fire(target, 'dragenter', FILES)
+  assert.equal(ctl.state.ok, false)
+  assert.equal(ctl.state.text, DROP_TEXT.notice)
+  fire(target, 'drop', { ...FILES, files: [text('a.txt')] })
+  await settle(m)
+  assert.deepEqual(fails, [DROP_TEXT.notice])
+  cp.dropFiles([text('b.txt')])
+  await settle(m)
+  assert.equal(calls.length, 0)
 })
 
 test('#6041 沒有開著的對話：提示與放開都講「先打開要傳給誰的對話」，不送', async t => {

@@ -87,7 +87,7 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
       if (item) { ev.preventDefault(); openAnnot(item.getAsFile(), 'paste') }
     }
     const shotOk = ref(false), annot = ref(null)
-    const dropWhy = () => (termCompose.value ? DROP_TEXT.term : photoBusy.value ? DROP_TEXT.busy : '')
+    const dropWhy = () => (props.friend?.isNotice === true ? DROP_TEXT.notice : termCompose.value ? DROP_TEXT.term : photoBusy.value ? DROP_TEXT.busy : '')
     function dropFiles(files) { if (!dropWhy()) void sendFiles(files) }
     function openAnnot(blob, from) {
       if (!blob || annot.value) return
