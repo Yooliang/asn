@@ -1,0 +1,7 @@
+{
+  "reason": "#6960 手機抽屜的「切換」固定在最下面，一打開就看得到；三組之間的間距跟電腦的對話框一樣；選好之後「換成什麼」那一塊會捲到看得見的地方。電腦的對話框沒有變。",
+  "scenarios": [
+    "list-narrow-model-switch-local",
+    "list-narrow-model-switch-remote"
+  ]
+}
