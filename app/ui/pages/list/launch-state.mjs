@@ -206,7 +206,8 @@ export const launchMsg = ref('')
 export async function saveLaunchPrefs() {
   if (!launchSetupApi) return
   const prefs = launchPrefsToSave(launchPrefs)
-  try { await launchSetupApi.launchPrefsSet(prefs); launchMsg.value = '' } catch (e) { console.info('[ASN] launch prefs', e.message); launchMsg.value = `安全性沒有存成功：${plainMessage(e)}` }
+  try { await launchSetupApi.launchPrefsSet(prefs); launchMsg.value = '' } catch (e) { console.info('[ASN] launch prefs', e.message); launchMsg.value = `安全性沒有存成功：${plainMessage(e)}`; return }
+  await loadLaunchPrefs()
 }
 export const cwdReason = rawMessage
 export async function addLaunchCwd() {
