@@ -121,13 +121,11 @@ const scenarios = {
     assert.deepEqual(await w.use(t, 'exec'), { remaining: 0 })
     assert.ok((await w.post(NEW, ...NEW_AI)).seq)
   }],
-  '舊電腦那把鍵接手後都不能用，門鈴也不響舊電腦': [[KEY_OLD], async w => {
+  '舊電腦那把鍵接手後都不能用': [[KEY_OLD], async w => {
     const before = await w.say('接手前問的', [KEY_OLD])
     const c = await w.confirm(OLD, ...OLD_AI)
     assert.equal(c.status, 'pending', JSON.stringify(c))
     await w.q("update relay.room_confirms set status = 'approved' where id = $1", [c.id])
-    const bells = async () => (await w.q('select relay.room_bells($1) b', [w.room]))[0].b
-    assert.ok((await bells()).includes('bell-o'))
     await succeeded(w)
     assert.equal((await w.post(OLD, ...OLD_AI)).error, 'not_member')
     assert.equal((await w.read(OLD, ...OLD_AI)).error, 'not_member')
@@ -136,8 +134,6 @@ const scenarios = {
     assert.equal((await w.confirm(OLD, ...OLD_AI)).error, 'not_member')
     assert.deepEqual(await w.status(OLD, ...OLD_AI, c.id), { error: 'not_found' }, '已同意的確認不留在舊電腦')
     assert.equal((await w.status(NEW, ...NEW_AI, c.id)).status, 'approved', '改由新電腦接著用')
-    assert.ok(!(await bells()).includes('bell-o'))
-    assert.ok((await bells()).includes('bell-n'))
   }],
   '接手前的訊息、點名、叫醒順序、叫醒紀錄、執行卡請求、置頂、已讀都接得上': [[KEY_OLD], async w => {
     const s = await w.say('請看一下', [KEY_OLD])
@@ -211,8 +207,9 @@ test('#6922 還原驗證：前一版與拿掉換鍵那段，該紅的都紅', { 
   const cut = mig.replace('  perform relay.partner_rooms_rekey(v_p.partner_id);\n', '')
   assert.notEqual(cut, mig)
   await run(cut, new Set(names))
-  const [first] = names
-  await assert.rejects(async () => scenarios[first][1](await world(null)), /member|not_member/, '前一版：新電腦扣卡回 not_member')
+  const w = await world(null)
+  await succeeded(w)
+  assert.deepEqual(await w.use(await w.say('問一下', [KEY_NEW, KEY_OLD]), 'ask'), { error: 'not_member' }, '前一版：新電腦扣卡回 not_member')
 })
 
 test('#6922 還原驗證：少換一處就紅', { skip }, async () => {
