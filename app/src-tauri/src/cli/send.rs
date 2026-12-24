@@ -7,7 +7,6 @@
 //! 寄件視窗名不能自填：沿父行程鏈找 ~/.claude/sessions 登記的 claude 程序（備援 CLAUDE_CODE_MESSAGING_SOCKET）。
 //! 輸出 `sent id=…`（或 `posted room=… seq=…`）；錯誤印到 stderr，結束碼：1 用法／內容、2 認不出呼叫者、4 後端錯誤、
 //! 5 信已寄出但有附件沒附上（#1205；stderr 說明缺哪幾個，不要重寄整封信，只再寄缺的附件）。
-//! 寄成功後在 ~/.asn/machine-<節點>/ 留記號給橋：`replied/<信件id>`（直接回信）、`sent/<sha1>`（曾寄給某節點／視窗）。
 use super::caller::{backend, find_caller, identity, relay, whoami};
 use super::env::Env;
 use super::unsure::{mark_name, maybe_posted, no_answer, Unsure, MAYBE_SENT};
@@ -230,7 +229,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         Some(u) if no_answer(&e) && u.keep(attachment_ids.as_deref().unwrap_or(&[]), now) => explain(e, MAYBE_SENT),
         _ => backend(e),
     };
-    let mut lack: Option<String> = None; // 後端回報有附件沒附上（只有 send 會回；舊後台沒有這欄＝照舊）
+    let mut lack: Option<String> = None;
     if let Some(room) = &a.room {
         let mut b = json!({ "room": room, "body": body, "from_agent": me.name });
         if let Some(ids) = &attachment_ids {
