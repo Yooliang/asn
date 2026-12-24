@@ -82,6 +82,8 @@ test('#6940 常駐層另外擋：解析失敗的訊息會帶出原文、存進�
     'await this.env.LOGS.send(command.frame)', 'const { LOGS } = this.env; await LOGS.send(command.frame)', 'const e = this.env; await e.LOGS.send(command.frame)', 'await this.env["LOGS"].send(command.frame)',
   ]
   for (const line of bad) assert.ok(logLeaks(inWorker(line)).length > 0, line)
+  const kept = read(WORKER).replace('storage.put(LINK_REVOKED_KEY, revoked)', 'storage.put(LINK_REVOKED_KEY, this.last)')
+  assert.deepEqual(logLeaks(kept), ['儲存：LINK_REVOKED_KEY, this.last'])
   assert.ok(logLeaks(`import { log } from "./log_everything.ts";\n${read(PUSH)}`).length > 0, '帶進沒看過的檔')
 })
 

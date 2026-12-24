@@ -31,5 +31,5 @@ test('#6212 守門真的擋得住：故意把內文、憑證、查詢字串、�
   ]
   assert.ok(src.includes(spot))
   for (const line of bad) assert.equal(contentLeaks(src.replace(spot, `${spot}    ${line}\n`)).length >= 1, true, line)
-  for (const line of ["console.warn('link too large')", 'console.warn("link", res.status)']) assert.deepEqual(contentLeaks(src.replace(spot, `${spot}    ${line}\n`)), [], line)
+  for (const line of ["console.warn('link too large')", 'const res = await fetch("https://x.test"); console.warn("link", res.status)']) assert.deepEqual(contentLeaks(src.replace(spot, `${spot}    ${line}\n`)), [], line)
 })
