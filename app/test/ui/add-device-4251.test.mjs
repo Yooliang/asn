@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import { ADD_TEXT, DOWNLOAD_URL, INSTALL_COMMAND, PASSWORD_PASTE, createAddDevice } from '../../ui/lib/account/add-device.mjs'
 import { AsnAddDevice } from '../../ui/parts/add-device.mjs'
 import { AsnDeviceDetail } from '../../ui/parts/device-detail.mjs'
@@ -290,6 +291,17 @@ test('#3186 舊手機頁刪掉後沒有「雲端代理」設定分類，使用�
   for (const label of [catByKey('devices').title, ADD_TEXT.buttons.agent, ADD_TEXT.buttons.host]) assert.ok(note.includes(`「${label}」`), `手機指引沒有指到「${label}」`)
   assert.doesNotMatch(note, /分頁有「雲端代理」/)
   assert.doesNotMatch(JSON.stringify(guideByKey('cloud').blocks), /舊版手機/)
+})
+
+test('#4161 主機印的「在哪裡輸入」和畫面上的分類、按鈕同字，照著按得到輸入 8 碼那一頁', () => {
+  const rs = fs.readFileSync(new URL('../../src-tauri/src/device/device_login.rs', import.meta.url), 'utf8')
+  const where = rs.match(/ENTER_CODE_WHERE: &str = "([^"]+)"/)[1]
+  assert.equal(where, `輸入的地方：打開「設定 → ${catByKey('devices').title}」，按「${ADD_TEXT.buttons.host}」，再按「${ADD_TEXT.next}」。`)
+  const add = createAddDevice({ api: fakeApi().api, reactive: o => o, status: signedIn })
+  add.start('host')
+  assert.equal(add.state.page, 'host')
+  add.toCode()
+  assert.equal(add.state.page, 'code')
 })
 
 test('#4251 帳號卡按「＋雲端代理」跳到雲端代理頁、寫明帳號；取消回帳號頁', async () => {
