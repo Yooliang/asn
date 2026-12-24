@@ -78,7 +78,7 @@ const OFFLINE_WHY = '夥伴離線，要先喚醒'
 const slot = (key, label, why) => ({ key, label, ok: !why, reason: why ? briefWhy(why) : '' })
 
 function windowSlot(f, engine, ctx) {
-  if (engine === 'acp') return { key: 'window', label: ACP_LABEL, ok: false, reason: '內建通道執行，沒有視窗' }
+  if (engine === 'acp') return { key: 'window', label: ACP_LABEL, ok: false, reason: noWindowWhy(f) }
   if (ctx.termStuck === true && f.status === 'offline' && !ctx.phone) return { ...slot('window', ctx.termLabel || TERM_LABEL, ''), term: true }
   const wake = wakeButtonView(f, ctx.ops ?? {})
   if (wake.show) return { ...slot('window', WAKE_LABEL, wake.ok ? '' : (wake.reason || '現在不能喚醒')), wake: true }
