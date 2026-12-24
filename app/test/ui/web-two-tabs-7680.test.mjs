@@ -19,7 +19,7 @@ const server = (...ids) => { const s = { inbox: mail(...ids), reads: 0 }; s.read
 const idsOf = out => out.messages.map(m => m.id)
 const session = { signedIn: () => true, onChange: () => {}, deviceId: () => 'n1' }
 
-test('兩個分頁：先收走並確認的那一頁，會把信交給另一頁，另一頁也收得到，而且只收一次', async () => {
+test('#7680 兩個分頁：先收走並確認的那一頁，會把信交給另一頁，另一頁也收得到，而且只收一次', async () => {
   const join = hall(), s = server('m1', 'm2')
   const a = createWebTabs({ channel: join(), device: () => 'n1' }), b = createWebTabs({ channel: join(), device: () => 'n1' })
   let rang = 0
@@ -32,7 +32,7 @@ test('兩個分頁：先收走並確認的那一頁，會把信交給另一頁�
   assert.deepEqual(idsOf(await a.inbox(s.read)), [], '交出去的不會再繞回來')
 })
 
-test('兩個分頁同時收到同一封：不重複、也不多讀一次後台', async () => {
+test('#7680 兩個分頁同時收到同一封：不重複、也不多讀一次後台', async () => {
   const join = hall(), s = server('m1')
   const a = createWebTabs({ channel: join(), device: () => 'n1' }), b = createWebTabs({ channel: join(), device: () => 'n1' })
   let rang = 0
@@ -44,7 +44,7 @@ test('兩個分頁同時收到同一封：不重複、也不多讀一次後台',
   assert.deepEqual([idsOf(await a.inbox(s.read)), idsOf(await b.inbox(s.read))], [[], []])
 })
 
-test('後台再給一次還沒確認的信照樣交出去；讀後台失敗時，別頁交來的信留到下次', async () => {
+test('#7680 後台再給一次還沒確認的信照樣交出去；讀後台失敗時，別頁交來的信留到下次', async () => {
   const join = hall(), s = server('m1')
   const a = createWebTabs({ channel: join(), device: () => 'n1' }), b = createWebTabs({ channel: join(), device: () => 'n1' })
   await a.inbox(s.read)
@@ -54,7 +54,7 @@ test('後台再給一次還沒確認的信照樣交出去；讀後台失敗時�
   assert.deepEqual(idsOf(await b.inbox(s.read)), ['m1'])
 })
 
-test('另一個登入身分的分頁、看不懂的內容都不收；記住的編號有上限', async () => {
+test('#7680 另一個登入身分的分頁、看不懂的內容都不收；記住的編號有上限', async () => {
   const join = hall(), s = server('m1')
   const a = createWebTabs({ channel: join(), device: () => 'n1' }), other = createWebTabs({ channel: join(), device: () => 'n2' })
   await a.inbox(s.read)
@@ -69,12 +69,12 @@ test('另一個登入身分的分頁、看不懂的內容都不收；記住的�
   assert.deepEqual(idsOf(await d.inbox(server().read)), ['x0'], '最舊的那個編號忘掉了，最新的還記得')
 })
 
-test('沒有分頁通道的瀏覽器照常收信', async () => {
+test('#7680 沒有分頁通道的瀏覽器照常收信', async () => {
   const s = server('m1')
   assert.deepEqual(idsOf(await createWebTabs({ channel: null, device: () => 'n1' }).inbox(s.read)), ['m1'])
 })
 
-test('網頁主機收信走分頁交換；別頁交來信時當成門鈴響', async () => {
+test('#7680 網頁主機收信走分頁交換；別頁交來信時當成門鈴響', async () => {
   const s = server('m1'), join = hall()
   const backend = { call: async action => { assert.equal(action, 'inbox'); return s.read() }, ping: async () => {} }
   const a = createWebTabs({ channel: join(), device: () => 'n1' }), b = createWebTabs({ channel: join(), device: () => 'n1' })
@@ -87,7 +87,7 @@ test('網頁主機收信走分頁交換；別頁交來信時當成門鈴響', as
   assert.deepEqual(idsOf(await createWebHost({ backend, tabs: b }).invoke('relay_inbox')), ['m1'])
 })
 
-test('關掉其中一個分頁：還開著的那一頁馬上再回報在線，三秒後再補一次', async () => {
+test('#7680 關掉其中一個分頁：還開著的那一頁馬上再回報在線，三秒後再補一次', async () => {
   const join = hall(), sent = [], timers = []
   const open = name => {
     const heard = {}
@@ -108,7 +108,7 @@ test('關掉其中一個分頁：還開著的那一頁馬上再回報在線，�
   assert.equal(sent.length, 3, '已經登出的分頁不再說自己在線')
 })
 
-test('設定只送真的改過的欄位：另一個分頁剛改的不會被蓋回去', async () => {
+test('#7680 設定只送真的改過的欄位：另一個分頁剛改的不會被蓋回去', async () => {
   const disk = memStore({ skin: 'aero', sortBy: 'recent', session: { tabs: [] } })
   const tab = async () => { const mine = await disk.load(), store = { ...disk, patch: f => disk.patch(f) }; rememberSaved(store, mine); return { save: f => patchWithFallback(store, { ...mine, ...f }) } }
   const a = await tab(), b = await tab()
@@ -122,7 +122,7 @@ test('設定只送真的改過的欄位：另一個分頁剛改的不會被蓋�
   assert.equal('sortBy' in (await disk.load()), false)
 })
 
-test('沒存成的欄位下次還會送；存到一半又改回來，最後以新的為準', async () => {
+test('#7680 沒存成的欄位下次還會送；存到一半又改回來，最後以新的為準', async () => {
   const store = memStore({ skin: 'aero' }), real = store.patch
   rememberSaved(store, { skin: 'aero' })
   store.patch = async () => { throw new Error('壞了') }
@@ -136,7 +136,7 @@ test('沒存成的欄位下次還會送；存到一半又改回來，最後以�
   assert.equal((await store.load()).skin, 'line')
 })
 
-test('名單頁啟動時記住讀到的設定；網頁啟動時接上分頁交換', () => {
+test('#7680 名單頁啟動時記住讀到的設定；網頁啟動時接上分頁交換', () => {
   assert.match(jsSource('ui/pages/list/list.js'), /rememberSaved\(meStore, savedMe\)/)
   const boot = jsSource('ui/lib/web/web-boot.mjs')
   assert.match(boot, /createWebHost\(\{ backend, tabs,/)
