@@ -148,6 +148,19 @@ test('#6939 還沒記下編號之前不接連線；記不下來就不接', async
   assert.equal((await w.connect(await issue())).res.status, 101)
 })
 
+test('#6939 正在記編號時被撤銷：記完也不接這條連線', async () => {
+  const w = world()
+  const token = await issue()
+  const put = w.state.storage.put
+  w.state.storage.put = async (key, value) => {
+    await put(key, value)
+    if (key === 'used') await put('revoked', new Map([[NODE, now() + 5]]))
+  }
+  const { res, server } = await w.connect(token)
+  assert.deepEqual([res.status, server], [401, undefined])
+  assert.equal(usedOf(w.state).size, 1)
+})
+
 test('#6939 物件只存編號與到期；過期的由現有的鬧鐘清掉，不為它多排鬧鐘；時鐘差一點也不會提早忘記', async () => {
   const w = world()
   const token = await issue()

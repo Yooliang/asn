@@ -193,8 +193,9 @@ export class AccountLink {
   async revoke(node, at) {
     const revoked = await this.revocations()
     const target = node ?? LINK_ALL_NODES
-    await this.saveRevocations(revoked.set(target, Math.max(at + LINK_REVOKE_GRACE, revoked.get(target) ?? 0)))
-    const hit = this.connections().filter((c) => node === undefined || c.node === node)
+    const until = Math.max(at + LINK_REVOKE_GRACE, revoked.get(target) ?? 0)
+    await this.saveRevocations(revoked.set(target, until))
+    const hit = this.connections().filter((c) => (node === undefined || c.node === node) && !(c.tokenIat > until))
     for (const c of hit) retire(c.ws, 4401, 'unauthorized')
     await this.schedule()
     return hit.length
@@ -243,7 +244,7 @@ export class AccountLink {
     const pair = new WebSocketPair()
     const [client, server] = Object.values(pair)
     this.replaceNode(node)
-    server.serializeAttachment({ tenant, node, conn: crypto.randomUUID(), tokenExp, connExp: endsAt(nowSec(), until) })
+    server.serializeAttachment({ tenant, node, conn: crypto.randomUUID(), tokenIat, tokenExp, connExp: endsAt(nowSec(), until) })
     this.state.setWebSocketAutoResponse(new WebSocketRequestResponsePair(LINK_PING, LINK_PONG))
     this.state.acceptWebSocket(server)
     await this.schedule()
@@ -292,7 +293,7 @@ export class AccountLink {
     if (!(current.connExp > now)) return
     if (!accepted) return retire(ws, 4401, 'unauthorized')
     const connExp = endsAt(now, claims.until)
-    ws.serializeAttachment({ ...current, tokenExp: claims.exp, connExp })
+    ws.serializeAttachment({ ...current, tokenIat: claims.iat, tokenExp: claims.exp, connExp })
     await this.schedule()
     ws.send(JSON.stringify({ t: 'renewed', exp: connExp }))
   }

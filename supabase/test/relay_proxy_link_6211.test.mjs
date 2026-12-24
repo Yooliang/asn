@@ -46,12 +46,12 @@ test('#6211 心跳不喚醒物件：平台自動回，物件的訊息處理一�
   assert.equal(server.attachment.tokenExp, exp)
 })
 
-test('#6211 登記：附件記節點、帳號、連線編號、憑證到期，每條連線編號不同', async () => {
+test('#6211 登記：附件記節點、帳號、連線編號、憑證簽發與到期，每條連線編號不同', async () => {
   const state = fakeState()
   const link = new AccountLink(state, env)
   const a = await accept(link, inner())
   const b = await accept(link, inner({ 'x-asn-link-node': OTHER }))
-  assert.deepEqual(Object.keys(a.server.attachment).sort(), ['conn', 'connExp', 'node', 'tenant', 'tokenExp'])
+  assert.deepEqual(Object.keys(a.server.attachment).sort(), ['conn', 'connExp', 'node', 'tenant', 'tokenExp', 'tokenIat'])
   assert.deepEqual([a.server.attachment.tenant, a.server.attachment.node], [TENANT, NODE])
   assert.match(a.server.attachment.conn, /^[0-9a-f-]{36}$/)
   assert.notEqual(a.server.attachment.conn, b.server.attachment.conn)
