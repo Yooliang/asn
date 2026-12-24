@@ -12,7 +12,8 @@ pub fn launch_prefs_path(data_dir: &Path) -> PathBuf {
 pub fn launch_prefs_get_sync(data_dir: &Path) -> Result<Value, String> {
     let l = crate::settings::peek_in::<LaunchPrefsDoc>(data_dir);
     match l.status {
-        LoadStatus::Corrupt { reason } if reason == crate::settings::migrate::NOT_JSON => Err("啟動設定檔損毀，這次先用預設值".into()),
+        LoadStatus::Corrupt { reason } if reason == crate::settings::migrate::NOT_JSON => Err("[settings:corrupt] 啟動設定檔損毀，這次先用預設值".into()),
+        LoadStatus::Unreadable { .. } => Err(format!("{} 啟動設定暫時讀不到（可能被其他程式占用），請稍後再試", crate::settings::CODE_UNREADABLE)),
         _ => Ok(Value::Object(l.value.extra)),
     }
 }
@@ -134,3 +135,6 @@ mod keep_saved_cwds_7703 {
         assert_eq!(c.cwd_allow, vec![crate::launch::config::canonical_launch_cwd(&a).unwrap()]);
     }
 }
+
+#[cfg(test)]
+mod tests;
