@@ -3,9 +3,6 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
-import { TEXT as KNOWN } from '../../app/ui/lib/device/known-peers.mjs'
-import { DEVICE_TEXT } from '../../app/ui/lib/device/device-order.mjs'
-import { SETTING_CATS } from '../../app/ui/lib/settings/settings-cats.mjs'
 
 const DIR = new URL('../migrations/', import.meta.url)
 const read = f => fs.readFileSync(new URL(f, DIR), 'utf8').replace(/\r\n/g, '\n').replace(/create extension if not exists \w+[^;]*;/g, '')
@@ -49,13 +46,11 @@ async function rpc(db, fn, args = {}) {
 }
 const mails = async (db, topic = 'device_key') => (await db.query(`select body from relay.messages where kind = $1 order by created_at`, [`notice:${topic}`])).rows.map(r => r.body)
 
-const DEVICES = SETTING_CATS.find(c => c.key === 'devices').title
-
 test('設備金鑰變了：信裡叫人去的地方，設定裡真的有', { skip }, async () => {
   const db = await boot()
   await rpc(db, 'asn_relay_device_key_alert', { p_node: Z, p_peer: D, p_kind: 'changed', p_fp: fpOf(A) })
   assert.deepEqual(await mails(db), [
-    `家用機：「工作機」的設備金鑰變了\n新指紋 ${fpOf(A)}，已拒絕連線。如果是你重裝了那台，請到「家用機」的設定 → ${DEVICES}，開「工作機」的「${DEVICE_TEXT.detail}」按「${KNOWN.reaccept}」，再連一次；不是的話請不要按，並檢查登入帳號的安全。`,
+    `家用機：「工作機」的設備金鑰變了\n新指紋 ${fpOf(A)}，已拒絕連線。如果是你重裝了那台，請到「家用機」的設定 → 設備，開「工作機」的「詳情」按「重新認這台」，再連一次；不是的話請不要按，並檢查登入帳號的安全。`,
   ])
 })
 
