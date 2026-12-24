@@ -75,9 +75,10 @@ pub(crate) fn ledger_purge(w: &Writer, now: i64) -> Value {
         let gone = |day: &str| old.as_array().is_some_and(|o| o.iter().any(|d| d == day));
         room.cleared_to = room.archives.iter().filter(|a| gone(&a.day)).map(|a| a.to).chain([room.cleared_to]).max().unwrap_or(0);
         room.archives.retain(|a| !gone(&a.day));
-        room.save()?;
+        room.save_for_good()?;
         for day in days.iter().filter(|d| gone(d)) {
             remove(&w.ledger.archive_file(id, day))?;
+            room.step("deleted");
         }
         Ok(Some(old).filter(|o| *o != json!([])))
     }))

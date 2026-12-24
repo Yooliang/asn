@@ -217,7 +217,7 @@ fn 每一個中斷點殺掉程式_重開不重不漏() {
         ("trim", vec!["archive", "state", "hot", "ledger"]),
         ("sync", vec!["ledger", "state"]),
         ("fill", vec!["archive", "hot", "state"]),
-        ("purge", vec!["state"]),
+        ("purge", vec!["state", "deleted"]),
     ];
     for (action, step) in points.iter().flat_map(|(a, steps)| steps.iter().map(move |s| (*a, *s))) {
         let at = format!("{action}:{step}");
