@@ -197,9 +197,6 @@ export function wakeInfoOf(msg: WakeMsg, members: RoomMember[], selfKey: string,
   return [...passers.map((m, i) => ent(m, i + 1, false)), ...held.sort(labelCmp).map((m) => ent(m, 0, true)), ...offline.map((m) => ({ key: m.key, rank: 0, hold: true }))];
 }
 
-// ── AI 發的、沒有 @ 任何人的訊息（#230）：交給排序判斷（Jev）對「發言者以外的 AI 成員」打分，≥ 門檻的才叫醒 ──
-// 安全規則：判斷失敗／逾時／沒設定、存入失敗，一律誰都不叫醒（不退回固定順位）；不套用全員低分的保底；
-// 結果以第一次存下的 wake_info 為準；#3539 起沒有輪數上限，不再產生 lim 標記。
 type StoredWake = { key: string; label?: string; rank: number; hold: boolean }[];
 export function isSilentAiMsg(msg: { from: string; body?: string; mentions?: string[]; is_seed?: boolean; from_kind?: string }, members: RoomMember[]): boolean {
   if ((msg.mentions ?? []).length || msg.is_seed || msg.from_kind === "system" || msg.from_kind === "human") return false;
