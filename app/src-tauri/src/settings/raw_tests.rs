@@ -422,7 +422,7 @@ fn 所有回給前端的錯誤路徑都帶代號() {
     has(&no_root().0, "dir");
     // io 錯誤轉成的 SettingsError：固定白話句加代號，系統原文不外漏
     let io: SettingsError = std::io::Error::from_raw_os_error(5).into();
-    has(&io.0, "write");
+    has(&io.0, "io");
     assert!(!io.0.contains("os error"), "{}", io.0);
 }
 

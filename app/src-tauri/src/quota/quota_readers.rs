@@ -203,7 +203,7 @@ pub use self::settings::{Settings, add_minimax, load_settings, remove_minimax, s
 #[cfg(test)]
 pub use self::settings::{settings_path};
 #[allow(unused_imports)]
-use self::store::{FAILURES, STORE, plain_other, set_failure, store};
+use self::store::{FAILURES, STORE, set_failure, store};
 #[allow(unused_imports)]
-pub use self::store::{Failure, Gate, ReaderExtras, Source, Store, report_extras};
+pub use self::store::{Failure, Gate, Reason, ReaderExtras, Source, Store, report_extras};
 

@@ -2,7 +2,7 @@
 // MiniMax key 只經過這裡交給 Rust 存進憑證管理員，不留在狀態裡，也不進設定頁快照。
 // 查詢代碼只在開的當下回一次：放在狀態裡顯示，使用者關掉或換一筆就清掉，之後讀不回來。
 
-import { quotaShareErrorText } from '../notice/plain-errors.mjs'
+import { plainMessage, quotaShareErrorText } from '../notice/plain-errors.mjs'
 import { makeQuotaReadersApi } from '../core/tauri.mjs'
 
 export const QUOTA_TEXT = {
@@ -64,7 +64,7 @@ const EMPTY = { grok: false, grokInstalled: false, agy: false, minimax: [], mini
 export function normalizeReaders(v) {
   if (!v || typeof v !== 'object') return { ...EMPTY }
   const failures = v.status && typeof v.status === 'object' ? v.status : {}
-  const text = x => (typeof x === 'string' ? x : '')
+  const text = x => (typeof x === 'string' && x ? plainMessage(x) : '')
   const failOf = email => (failures.minimax && typeof failures.minimax === 'object' ? text(failures.minimax[email]) : '')
   return {
     grok: v.grok === true,

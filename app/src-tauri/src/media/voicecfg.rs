@@ -1,6 +1,7 @@
 //! 語音設定（念出訊息的聲音與自動念、語音輸入的語言與模型），存在資料夾的 voice.json。
 //! 放在 Rust 端是因為對話視窗與名單視窗都要用同一份，而且念出訊息時聲音由這裡決定、前端不用管。
 //! 讀回來時每個欄位各自驗證：壞值、舊值一律退回預設，不會讓整份設定失效。
+use crate::err_code::coded;
 use crate::settings::VoiceDoc;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -45,13 +46,13 @@ pub fn valid_voice(v: &str) -> bool {
 /// 整份驗證（寫入前用）：有一項不合格就回中文原因
 pub fn validate(c: &VoiceCfg) -> Result<(), String> {
     if !valid_voice(&c.tts_voice) {
-        return Err("聲音代號格式不對".into());
+        return Err(coded("voice", "bad_voice", &[]));
     }
     if !LANGS.contains(&c.stt_lang.as_str()) {
-        return Err("語音輸入的語言不認得".into());
+        return Err(coded("voice", "bad_lang", &[]));
     }
     if !MODEL_IDS.contains(&c.stt_model.as_str()) {
-        return Err("語音輸入的模型不認得".into());
+        return Err(coded("voice", "bad_model", &[]));
     }
     Ok(())
 }

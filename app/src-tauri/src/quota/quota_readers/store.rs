@@ -1,5 +1,6 @@
 //! 讀取結果的存放：失敗種類、來源、讀取節奏與退避、暫存的窗與列、回報用的附帶資料。
 use super::*;
+use crate::err_code::{coded, strip_code};
 
 // ---------- 退避 ----------
 /// 失敗的種類。內容只有固定文字或狀態碼，不含對方回應。
@@ -7,7 +8,51 @@ use super::*;
 pub enum Failure {
     /// 被拒（401、403）：等憑證變了才再試，不重打
     Auth,
+    Known(Reason),
     Other(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Reason {
+    Offline,
+    TimedOut,
+    CannotRun,
+    NotSaved,
+    NoLogin,
+    NoKey,
+    NoData,
+    BadReply,
+    Renewing,
+    NoAccount,
+    Unclear,
+}
+
+impl Reason {
+    fn said(self) -> String {
+        match self {
+            Reason::Offline => coded("quota", "offline", &[]),
+            Reason::TimedOut => coded("quota", "timed_out", &[]),
+            Reason::CannotRun => coded("quota", "cannot_run", &[]),
+            Reason::NotSaved => coded("quota", "not_saved", &[]),
+            Reason::NoLogin => coded("quota", "no_login", &[]),
+            Reason::NoKey => coded("quota", "no_key", &[]),
+            Reason::NoData => coded("quota", "no_data", &[]),
+            Reason::BadReply => coded("quota", "bad_reply", &[]),
+            Reason::Renewing => coded("quota", "renewing", &[]),
+            Reason::NoAccount => coded("quota", "no_account", &[]),
+            Reason::Unclear => coded("quota", "unclear", &[]),
+        }
+    }
+
+    fn said_of_claude(self, name: &str) -> String {
+        match self {
+            Reason::Offline => coded("quota", "claude_offline", &[("name", name)]),
+            Reason::Renewing => coded("quota", "claude_renewing", &[("name", name)]),
+            Reason::NoAccount => coded("quota", "claude_no_account", &[("name", name)]),
+            Reason::Unclear => coded("quota", "claude_unclear", &[("name", name)]),
+            _ => coded("quota", "claude_later", &[("name", name)]),
+        }
+    }
 }
 
 /// 失敗的是哪個來源：決定畫面上寫給使用者看的那句話（#1184）
@@ -25,6 +70,7 @@ impl Failure {
     pub fn text(&self) -> String {
         match self {
             Failure::Auth => "登入失效，要重新登入".into(),
+            Failure::Known(r) => strip_code(&r.said()).to_string(),
             Failure::Other(s) => s.clone(),
         }
     }
@@ -33,22 +79,15 @@ impl Failure {
     /// 畫面上不出現 token、路徑、HTTP 狀態碼以外的細節；細節只進 log（用 `text`）。
     pub fn user_text(&self, who: Source) -> String {
         match (self, who) {
-            (Failure::Auth, Source::Grok) => "Grok 登入已過期，請在這台開一次 Grok 或重新登入".into(),
-            (Failure::Auth, Source::Gemini) => "Gemini 登入已過期，請在這台開一次 agy 或重新登入".into(),
-            (Failure::Auth, Source::MiniMax) => "MiniMax 登入已過期，請重新輸入 key".into(),
-            (Failure::Auth, Source::ClaudeExtra(name)) => format!("Claude（{name}）登入已過期，請重新登入這個帳號"),
-            (Failure::Other(s), Source::ClaudeExtra(name)) => format!("Claude（{name}）：{}", plain_other(s)),
-            (Failure::Other(s), _) => plain_other(s),
+            (Failure::Auth, Source::Grok) => coded("quota", "grok_expired", &[]),
+            (Failure::Auth, Source::Gemini) => coded("quota", "gemini_expired", &[]),
+            (Failure::Auth, Source::MiniMax) => coded("quota", "minimax_expired", &[]),
+            (Failure::Auth, Source::ClaudeExtra(name)) => coded("quota", "claude_expired", &[("name", name)]),
+            (Failure::Known(r), Source::ClaudeExtra(name)) => r.said_of_claude(name),
+            (Failure::Known(r), _) => r.said(),
+            (Failure::Other(_), Source::ClaudeExtra(name)) => coded("quota", "claude_later", &[("name", name)]),
+            (Failure::Other(_), _) => coded("quota", "later", &[]),
         }
-    }
-}
-
-/// 其他原因的畫面文字：「連線失敗」這類使用者看得懂的照舊；狀態碼、結束碼、內部欄位這類細節換成通用句（細節只進 log）
-pub(super) fn plain_other(s: &str) -> String {
-    if s.starts_with("HTTP ") || s.starts_with("結束碼") || s.contains("欄位") || s.contains("狀態") {
-        "暫時讀不到額度，稍後會自動重試".into()
-    } else {
-        s.to_string()
     }
 }
 

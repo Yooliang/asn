@@ -2,6 +2,8 @@
 //! 規則與 ui/lib/avatar/avatar.mjs、supabase/functions/_shared/avatar.ts 一致：`data:image/png;base64,` 或 `data:image/webp;base64,`
 //! 開頭、base64 字元、全長 ≤ 48000 字、圖檔 ≤ 32 KB、檔頭要跟格式對得上。
 
+use crate::err_code::coded;
+
 pub const MAX_CHARS: usize = 48_000;
 pub const MAX_BYTES: usize = 32 * 1024;
 
@@ -43,20 +45,20 @@ pub fn validate(s: &str) -> Result<usize, String> {
     } else if let Some(r) = s.strip_prefix("data:image/webp;base64,") {
         ("webp", r)
     } else {
-        return Err("大頭貼只接受 png 或 webp 圖片".into());
+        return Err(coded("avatar", "bad_type", &[]));
     };
     if s.len() > MAX_CHARS {
-        return Err("大頭貼太大了".into());
+        return Err(coded("avatar", "too_big", &[]));
     }
     let b = rest.as_bytes();
     let body = b.iter().position(|&c| c == b'=').map(|i| &b[..i]).unwrap_or(b);
     let pad = b.len() - body.len();
     if body.is_empty() || pad > 2 || !body.iter().all(|&c| b64_val(c).is_some()) || !b[body.len()..].iter().all(|&c| c == b'=') || b.len() % 4 == 1 {
-        return Err("大頭貼的內容不是有效的圖片資料".into());
+        return Err(coded("avatar", "bad_data", &[]));
     }
     let bytes = b.len() * 3 / 4 - pad;
     if bytes > MAX_BYTES {
-        return Err(format!("大頭貼不能超過 {} KB", MAX_BYTES / 1024));
+        return Err(coded("avatar", "over_limit", &[("kb", &(MAX_BYTES / 1024).to_string())]));
     }
     let head = head_bytes(body, 12);
     let ok = match kind {
@@ -64,7 +66,7 @@ pub fn validate(s: &str) -> Result<usize, String> {
         _ => head.len() >= 12 && &head[0..4] == b"RIFF" && &head[8..12] == b"WEBP",
     };
     if !ok {
-        return Err("圖片內容跟格式對不上".into());
+        return Err(coded("avatar", "type_mismatch", &[]));
     }
     Ok(bytes)
 }

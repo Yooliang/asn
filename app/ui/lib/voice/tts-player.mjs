@@ -4,6 +4,7 @@
 // 同一時間只播一則；再按同一則＝停止；按另一則＝換過去。自動念的信排隊（最多 3 則，超過丟掉最舊的）。
 import { BARE_URL } from '../chat/bare-url.mjs'
 import { EMO } from '../chat/text.mjs'
+import { plainMessage } from '../notice/plain-errors.mjs'
 import { speechSegments } from './speech-split.mjs'
 
 export const SPEAK_MAX = 900   // 一次最多念這麼多字（後台上限 1000）
@@ -59,7 +60,7 @@ export class TtsPlayer {
   async #playSeg(key, segs, i, gen, pre) {
     let res
     try { res = await (pre ?? this.fetchAudio(segs[i])) }
-    catch (e) { if (gen === this.gen) this.#set('', 'idle', e?.message || '念出訊息失敗。'); return false }
+    catch (e) { if (gen === this.gen) this.#set('', 'idle', plainMessage(e, '念出訊息失敗。')); return false }
     if (gen !== this.gen) return false
     const nextP = i + 1 < segs.length ? this.fetchAudio(segs[i + 1]) : null   // 現在這段開始念時，下一段同時在合成
     nextP?.catch(() => {})

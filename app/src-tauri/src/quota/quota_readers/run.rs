@@ -45,7 +45,7 @@ pub(super) async fn tick(home: &Path, grok_home: &Path, gates: &mut Gates, agy: 
         if gates.grok.due(now_ms, mark) {
             gates.grok_tried = mark;
             match std::fs::read(&path).ok().as_deref().and_then(grok_login) {
-                None => note(log, &mut gates.grok, "Grok", &Failure::Other("沒有登入資料".into()), now_ms, mark),
+                None => note(log, &mut gates.grok, "Grok", &Failure::Known(Reason::NoLogin), now_ms, mark),
                 Some((email, key)) => match read_grok(&key, now_ms).await {
                     Ok((w, shape)) => {
                         if let Some(shape) = shape {
@@ -67,7 +67,7 @@ pub(super) async fn tick(home: &Path, grok_home: &Path, gates: &mut Gates, agy: 
             continue;
         }
         match minimax_key(email) {
-            None => note_minimax(log, gate, email, &Failure::Other("找不到 key".into()), now_ms),
+            None => note_minimax(log, gate, email, &Failure::Known(Reason::NoKey), now_ms),
             Some(key) => match read_minimax(&key, now_ms).await {
                 Ok(w) => {
                     gate.success(now_ms);

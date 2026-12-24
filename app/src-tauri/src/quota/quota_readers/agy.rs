@@ -89,7 +89,7 @@ pub(super) fn judge_agy(ran: Result<Output, Cut>, log: &str) -> Result<String, F
     }
     let mut emails = emails.into_iter();
     match (emails.next(), emails.next()) {
-        (Some(email), None) => agy_statusline(&stdout, &email).ok_or(Failure::Other("沒有回傳額度資料".into())),
+        (Some(email), None) => agy_statusline(&stdout, &email).ok_or(Failure::Known(Reason::NoData)),
         (None, _) => Err(Failure::Other("執行紀錄裡的帳號欄位讀不出來".into())),
         _ => Err(Failure::Other("執行紀錄裡的帳號欄位不只一個".into())),
     }
@@ -113,7 +113,7 @@ where
     Fut: std::future::Future<Output = Result<Output, Cut>>,
 {
     let log = agy_log_path(home);
-    crate::private_fs::write_private(&log, b"").map_err(|_| Failure::Other("寫入失敗".into()))?;
+    crate::private_fs::write_private(&log, b"").map_err(|_| Failure::Known(Reason::NotSaved))?;
     if let Some(dir) = log.parent() {
         crate::private_fs::restrict_dir(dir);
     }
@@ -121,6 +121,6 @@ where
     let ran = run(log.clone()).await;
     let text = std::fs::read(&log).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
     let line = judge_agy(ran, &text)?;
-    let reading = crate::gemini_quota::parse_statusline(&line, now_ms).ok_or(Failure::Other("沒有回傳額度資料".into()))?;
-    crate::gemini_quota::record(home, &reading, now_ms).map(|_| ()).map_err(|_| Failure::Other("寫入失敗".into()))
+    let reading = crate::gemini_quota::parse_statusline(&line, now_ms).ok_or(Failure::Known(Reason::NoData))?;
+    crate::gemini_quota::record(home, &reading, now_ms).map(|_| ()).map_err(|_| Failure::Known(Reason::NotSaved))
 }

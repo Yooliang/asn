@@ -43,7 +43,7 @@ const lone = { test: l => !/^\s*\*/.test(l) && LONE_TIMEOUT.test(l.replace(/\s\/
 
 test('守門：單獨的「逾時」只寫在共用常數那一處（Rust 與畫面各一）', () => {
   assert.deepEqual(offenders('src-tauri/src', /\.rs$/, lone, ['src-tauri/src/util/err_code.rs']), [])
-  assert.deepEqual(offenders('ui', /\.m?js$/, lone, ['ui/lib/notice/plain-errors.mjs']), [])
+  assert.deepEqual(offenders('ui', /\.m?js$/, lone, ['ui/lib/notice/plain-errors.mjs', 'ui/lib/i18n/catalog.mjs']), [])
 })
 
 test('守門的正規式：抓得到單獨的逾時，放過詞組與註解', () => {
@@ -52,7 +52,8 @@ test('守門的正規式：抓得到單獨的逾時，放過詞組與註解', ()
 })
 
 test('逾時改叫共用常數的幾處：Rust 讀額度、Claude 額度、帳號資料，畫面組句', () => {
-  for (const f of ['quota/quota_readers/readers.rs', 'vendors/claude/claude_quota.rs', 'vendors/claude/claude_accounts/profile.rs']) {
+  assert.ok(read(join(APP, 'src-tauri/src/quota/quota_readers/readers.rs')).includes('Failure::Known(Reason::TimedOut)'))
+  for (const f of ['vendors/claude/claude_quota.rs', 'vendors/claude/claude_accounts/profile.rs']) {
     assert.ok(read(join(APP, 'src-tauri/src', f)).includes('crate::err_code::TIMED_OUT'), f)
   }
   assert.equal(read(join(APP, 'src-tauri/src/vendors/claude/claude_quota.rs')).split('crate::err_code::TIMED_OUT').length - 1, 2, 'claude_quota 兩處')

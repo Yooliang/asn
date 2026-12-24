@@ -7,11 +7,11 @@ pub(crate) fn client() -> Result<reqwest::Client, Failure> {
         .timeout(std::time::Duration::from_secs(HTTP_TIMEOUT_SECS))
         .redirect(reqwest::redirect::Policy::none())
         .build()
-        .map_err(|_| Failure::Other(crate::err_code::CONNECT_FAILED.into()))
+        .map_err(|_| Failure::Known(Reason::Offline))
 }
 
 pub(crate) async fn get_json(req: reqwest::RequestBuilder) -> Result<Value, Failure> {
-    let resp = req.send().await.map_err(|_| Failure::Other(crate::err_code::CONNECT_FAILED.into()))?;
+    let resp = req.send().await.map_err(|_| Failure::Known(Reason::Offline))?;
     let status = resp.status();
     if status == 401 || status == 403 {
         return Err(Failure::Auth);
@@ -19,7 +19,7 @@ pub(crate) async fn get_json(req: reqwest::RequestBuilder) -> Result<Value, Fail
     if !status.is_success() {
         return Err(Failure::Other(format!("HTTP {}", status.as_u16())));
     }
-    resp.json().await.map_err(|_| Failure::Other("回應格式不對".into()))
+    resp.json().await.map_err(|_| Failure::Known(Reason::BadReply))
 }
 
 /// 回（窗, 重置時間格式認不得時的形狀）
@@ -56,7 +56,7 @@ pub(super) async fn run_with_timeout<A: AsRef<std::ffi::OsStr>>(program: &std::f
         .no_window();
     #[cfg(unix)]
     crate::bridge::orphans::lead_own_group(&mut command);
-    let mut child = command.spawn().map_err(|_| Failure::Other("無法執行".into()))?;
+    let mut child = command.spawn().map_err(|_| Failure::Known(Reason::CannotRun))?;
     #[cfg(unix)]
     let group = crate::bridge::orphans::OwnGroup::of(&child);
     let pid = child.id();
@@ -82,8 +82,8 @@ pub(super) async fn run_with_timeout<A: AsRef<std::ffi::OsStr>>(program: &std::f
     let status = tokio::time::timeout(std::time::Duration::from_secs(2), child.wait()).await;
     match (ended, status) {
         (Ok(()), Ok(Ok(status))) => Ok(std::process::Output { status, stdout, stderr }),
-        (Ok(()), _) => Err(Failure::Other("無法執行".into()).into()),
-        (Err(_), _) => Err(Cut { failure: Failure::Other(crate::err_code::TIMED_OUT.into()), stdout, stderr }),
+        (Ok(()), _) => Err(Failure::Known(Reason::CannotRun).into()),
+        (Err(_), _) => Err(Cut { failure: Failure::Known(Reason::TimedOut), stdout, stderr }),
     }
 }
 

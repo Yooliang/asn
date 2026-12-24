@@ -7,6 +7,7 @@
 //! 為什麼用 GDI 而不用 xcap 之類的套件：只要 `windows-sys` 的兩個功能開關，不新增套件；Linux 版的建置不受影響（那邊不支援，按鈕會隱藏）。
 //! DPI：程式是每螢幕 DPI 感知（tao 啟動時設定），GetSystemMetrics 與 Tauri 回報的螢幕位置都是實體像素，所以不會被縮放模糊。
 //! 圖片不經 JSON／base64：用 `tauri::ipc::Response` 直接傳位元組。
+use crate::err_code::coded;
 use crate::BROWSER_ARGS;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -79,16 +80,16 @@ pub fn mon_in_frame(f: &Frame, idx: usize) -> Option<(u32, u32, u32, u32)> {
 
 /// 前端回報的矩形（相對該螢幕圖片左上角的實體像素）→ 凍結圖裡的矩形；夾在該螢幕範圍內，太小就拒絕
 pub fn pick_rect(f: &Frame, idx: usize, x: i64, y: i64, w: i64, h: i64) -> Result<(u32, u32, u32, u32), String> {
-    let (mx, my, mw, mh) = mon_in_frame(f, idx).ok_or("找不到這個螢幕")?;
+    let (mx, my, mw, mh) = mon_in_frame(f, idx).ok_or_else(|| coded("shot", "no_monitor", &[]))?;
     if w <= 0 || h <= 0 {
-        return Err("框選範圍是空的".into());
+        return Err(coded("shot", "empty_area", &[]));
     }
     let x0 = x.clamp(0, mw as i64);
     let y0 = y.clamp(0, mh as i64);
     let x1 = x.saturating_add(w).clamp(0, mw as i64);
     let y1 = y.saturating_add(h).clamp(0, mh as i64);
     if x1 - x0 < MIN_EDGE as i64 || y1 - y0 < MIN_EDGE as i64 {
-        return Err("框選範圍太小".into());
+        return Err(coded("shot", "small_area", &[]));
     }
     Ok((mx + x0 as u32, my + y0 as u32, (x1 - x0) as u32, (y1 - y0) as u32))
 }
@@ -138,20 +139,20 @@ pub fn capture_virtual() -> Result<(i32, i32, u32, u32, Vec<u8>), String> {
         let (x, y) = (GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN));
         let (w, h) = (GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_CYVIRTUALSCREEN));
         if w <= 0 || h <= 0 {
-            return Err("讀不到螢幕大小".into());
+            return Err(coded("shot", "no_size", &[]));
         }
         let screen = GetDC(std::ptr::null_mut());
         if screen.is_null() {
-            return Err("無法存取螢幕".into());
+            return Err(coded("shot", "no_access", &[]));
         }
         let mem = CreateCompatibleDC(screen);
         let bmp = CreateCompatibleBitmap(screen, w, h);
-        let mut result = Err("無法建立擷取用的點陣圖".to_string());
+        let mut result = Err(coded("shot", "no_bitmap", &[]));
         if !mem.is_null() && !bmp.is_null() {
             let old = SelectObject(mem, bmp as _);
             // CAPTUREBLT：連分層（透明）視窗一起抓
             if BitBlt(mem, 0, 0, w, h, screen, x, y, SRCCOPY | CAPTUREBLT) == 0 {
-                result = Err("擷取螢幕失敗".into());
+                result = Err(coded("shot", "capture_failed", &[]));
             } else {
                 let mut info: BITMAPINFO = std::mem::zeroed();
                 info.bmiHeader = BITMAPINFOHEADER {
@@ -169,7 +170,7 @@ pub fn capture_virtual() -> Result<(i32, i32, u32, u32, Vec<u8>), String> {
                 };
                 let mut buf = vec![0u8; w as usize * h as usize * 4];
                 let got = GetDIBits(mem, bmp, 0, h as u32, buf.as_mut_ptr() as _, &mut info, DIB_RGB_COLORS);
-                result = if got == h { Ok((x, y, w as u32, h as u32, buf)) } else { Err("讀取擷取結果失敗".into()) };
+                result = if got == h { Ok((x, y, w as u32, h as u32, buf)) } else { Err(coded("shot", "read_failed", &[])) };
             }
             SelectObject(mem, old);
         }
@@ -186,7 +187,7 @@ pub fn capture_virtual() -> Result<(i32, i32, u32, u32, Vec<u8>), String> {
 
 #[cfg(not(windows))]
 pub fn capture_virtual() -> Result<(i32, i32, u32, u32, Vec<u8>), String> {
-    Err("這個系統還不支援截圖".into())
+    Err(coded("shot", "unsupported", &[]))
 }
 
 // ---------- 視窗收放 ----------
@@ -283,10 +284,10 @@ async fn run(app: &AppHandle, st: &ShotState) -> Result<Option<Vec<u8>>, String>
 #[tauri::command]
 pub async fn shot_begin(app: AppHandle, st: State<'_, ShotState>) -> Result<Response, String> {
     if !supported() {
-        return Err("這個系統還不支援截圖".into());
+        return Err(coded("shot", "unsupported", &[]));
     }
     if st.busy.swap(true, Ordering::SeqCst) {
-        return Err("正在截圖中".into());
+        return Err(coded("shot", "busy", &[]));
     }
     let hidden = hide_all(&app);
     let result = run(&app, &st).await;
@@ -302,9 +303,9 @@ pub async fn shot_begin(app: AppHandle, st: State<'_, ShotState>) -> Result<Resp
 /// 覆蓋視窗索取自己那個螢幕的凍結畫面（PNG）
 #[tauri::command]
 pub async fn shot_image(st: State<'_, ShotState>, index: usize) -> Result<Response, String> {
-    let f = st.frame.lock().unwrap().clone().ok_or("沒有進行中的截圖")?;
+    let f = st.frame.lock().unwrap().clone().ok_or_else(|| coded("shot", "not_running", &[]))?;
     let png = tokio::task::spawn_blocking(move || {
-        let rect = mon_in_frame(&f, index).ok_or_else(|| "找不到這個螢幕".to_string())?;
+        let rect = mon_in_frame(&f, index).ok_or_else(|| coded("shot", "no_monitor", &[]))?;
         crop_png(&f, rect)
     })
     .await
@@ -341,7 +342,7 @@ fn finish(st: &ShotState, v: Option<Vec<u8>>) {
 /// 使用者框選完成：x／y／w／h 是該螢幕圖片上的實體像素
 #[tauri::command]
 pub async fn shot_pick(st: State<'_, ShotState>, index: usize, x: i64, y: i64, w: i64, h: i64) -> Result<(), String> {
-    let f = st.frame.lock().unwrap().clone().ok_or("沒有進行中的截圖")?;
+    let f = st.frame.lock().unwrap().clone().ok_or_else(|| coded("shot", "not_running", &[]))?;
     let png = tokio::task::spawn_blocking(move || {
         let rect = pick_rect(&f, index, x, y, w, h)?;
         crop_png(&f, rect)

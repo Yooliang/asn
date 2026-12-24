@@ -106,7 +106,7 @@ async fn agy_沒登入後停止_夥伴回話或終端新讀數才恢復() {
 #[tokio::test]
 async fn agy_逾時時看已經印出來的畫面字() {
     let limit = std::time::Duration::from_secs(5);
-    for (word, want) in [("Please sign in", Failure::Auth), ("still working", Failure::Other("逾時".into()))] {
+    for (word, want) in [("Please sign in", Failure::Auth), ("still working", Failure::Known(Reason::TimedOut))] {
         let d = tempfile::tempdir().unwrap();
         let bin = fake_program(d.path(), &format!("echo '{word}'\nsleep 30"), &format!("echo {word}\r\nping -n 30 127.0.0.1 >NUL"));
         let ran = run_with_timeout(bin.as_os_str(), &["usage"], &[], limit).await;
@@ -121,7 +121,7 @@ async fn agy_逾時要連子程序再開的子程序一起收() {
     let (script, dir) = (tree.script(), tree.dir().to_path_buf());
     let args = [script.into_os_string(), dir.into_os_string(), "stay".into()];
     let (ran, ()) = tokio::join!(run_with_timeout(std::ffi::OsStr::new("sh"), &args, &[], std::time::Duration::from_secs(5)), tree.ready());
-    assert_eq!(ran.err().map(|cut| cut.failure), Some(Failure::Other("逾時".into())));
+    assert_eq!(ran.err().map(|cut| cut.failure), Some(Failure::Known(Reason::TimedOut)));
     tree.assert_stopped().await;
 }
 
@@ -152,7 +152,7 @@ fn agy_output(stdout: &str) -> std::process::Output {
 }
 
 fn timed_out() -> Cut {
-    Failure::Other("逾時".into()).into()
+    Failure::Known(Reason::TimedOut).into()
 }
 
 async fn agy_read(home: &Path, stdout: &'static str, log_text: &'static str) -> Result<(), Failure> {
@@ -204,9 +204,9 @@ fn agy_沒登入的輸出認得出來_登入成功時的雜訊不算() {
         assert_eq!(judge_agy(Ok(agy_output(out)), log), Err(Failure::Auth), "{out}{log}");
     }
     assert_eq!(judge_agy(Err(timed_out()), "Print mode: silent auth failed"), Err(Failure::Auth), "逾時時看紀錄");
-    assert_eq!(judge_agy(Err(timed_out()), ""), Err(Failure::Other("逾時".into())));
+    assert_eq!(judge_agy(Err(timed_out()), ""), Err(Failure::Known(Reason::TimedOut)));
     assert!(!signed_out("", "", "You are not logged into Antigravity."));
-    assert_eq!(judge_agy(Ok(agy_output(r#"{"status":"FAILED"}"#)), AGY_LOG), Err(Failure::Other("沒有回傳額度資料".into())));
+    assert_eq!(judge_agy(Ok(agy_output(r#"{"status":"FAILED"}"#)), AGY_LOG), Err(Failure::Known(Reason::NoData)));
 }
 
 #[test]

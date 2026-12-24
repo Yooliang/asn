@@ -1,7 +1,7 @@
 //! 念出訊息：文字經收發室後台（動作 tts）轉給 Edge TTS，拿回 MP3。
 //! 金鑰與 HTTP 都在 Rust 端（前端拿不到金鑰）；前端只送要念的文字，拿回 base64 的音檔去播。
 //! 後台沒啟用（沒設 ASN_EDGE_TTS_URL／SECRET）時回 503 tts_disabled，這裡轉成白話訊息。
-use crate::{relay::Relay, App};
+use crate::{err_code::coded, relay::Relay, App};
 use base64::Engine;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -24,10 +24,10 @@ pub fn prepare_text(raw: &str) -> Result<String, String> {
     let t: String = raw.chars().map(|c| if c.is_control() && c != '\n' && c != '\t' { ' ' } else { c }).collect();
     let t = t.trim().to_string();
     if t.is_empty() {
-        return Err("沒有可以念的文字".into());
+        return Err(coded("tts", "no_text", &[]));
     }
     if t.chars().count() > MAX_CHARS {
-        return Err(format!("一次最多念 {MAX_CHARS} 字"));
+        return Err(coded("tts", "too_long", &[("max", &MAX_CHARS.to_string())]));
     }
     Ok(t)
 }
@@ -44,22 +44,22 @@ pub fn build_body(text: &str, voice: &str) -> Value {
 /// 後台的錯誤碼 → 給人看的中文
 pub fn friendly_error(e: &str) -> String {
     if e.contains("tts_disabled") || e.contains("HTTP 503") {
-        "維護者還沒有在後台啟用念出訊息。".into()
+        coded("tts", "disabled", &[])
     } else if e.contains("rate_limited") || e.contains("HTTP 429") {
-        "念得太頻繁了，請稍後再試。".into()
+        coded("tts", "rate_limited", &[])
     } else if e.contains("text_too_long") || e.contains("HTTP 413") {
-        format!("一次最多念 {MAX_CHARS} 字。")
+        coded("tts", "text_too_long", &[("max", &MAX_CHARS.to_string())])
     } else if e.contains("tts_failed") || e.contains("HTTP 502") {
-        "語音合成暫時失敗，請稍後再試。".into()
+        coded("tts", "voice_failed", &[])
     } else if crate::err_code::is_connect_failed(e) {
-        "連不上 ASN。".into()
+        coded("tts", "offline", &[])
     } else {
-        "念出訊息失敗。".into()
+        coded("tts", "failed", &[])
     }
 }
 
 fn relay_of(app: &App) -> Result<std::sync::Arc<Relay>, String> {
-    app.relay.clone().ok_or_else(|| app.init_error.clone().unwrap_or_else(|| "尚未連上 ASN".into()))
+    app.relay.clone().ok_or_else(|| app.init_error.clone().unwrap_or_else(|| coded("tts", "not_connected", &[])))
 }
 
 /// 後台列出的可選聲音與是否啟用（不耗合成額度）
@@ -74,7 +74,7 @@ pub async fn tts_speak(app: State<'_, App>, text: String, voice: Option<String>)
     let text = prepare_text(&text)?;
     let voice = match voice {
         Some(v) if crate::voicecfg::valid_voice(&v) => v,
-        Some(_) => return Err("聲音代號格式不對".into()),
+        Some(_) => return Err(coded("voice", "bad_voice", &[])),
         None => crate::voicecfg::load(&app.data_dir).tts_voice,
     };
     let (bytes, mime) = relay_of(&app)?.api_bytes("tts", build_body(&text, &voice), MAX_AUDIO, Duration::from_secs(80)).await.map_err(|e| friendly_error(&e))?;
@@ -111,7 +111,7 @@ mod tests {
         assert!(friendly_error("tts HTTP 429 rate_limited").contains("頻繁"));
         assert!(friendly_error("tts HTTP 502 tts_failed").contains("暫時失敗"));
         assert!(friendly_error("tts 連線失敗：timeout").contains("連不上"));
-        assert_eq!(friendly_error("whatever secret-abc"), "念出訊息失敗。");
+        assert_eq!(friendly_error("whatever secret-abc"), "[tts:failed] 念出訊息失敗。");
     }
 
     /// 對本機假後台跑一次 api_bytes：成功拿到位元組與 content-type；錯誤只帶狀態碼與代碼

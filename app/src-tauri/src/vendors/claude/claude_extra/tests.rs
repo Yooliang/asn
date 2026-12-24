@@ -234,7 +234,7 @@ async fn locked_folder_does_not_refresh_and_is_not_a_stop() {
     let _held = RefreshLock::take(&dir, LOCK_STALE).unwrap();
     let before = std::fs::read(dir.join(CREDENTIALS)).unwrap();
     let r = read_dir(d.path(), "a", &dir, true, NOW).await;
-    assert_eq!(r.err(), Some(Failure::Other("另一個程式正在換新".into())), "不算登入失效，下一輪再看");
+    assert_eq!(r.err(), Some(Failure::Known(Reason::Renewing)), "不算登入失效，下一輪再看");
     assert!(!is_stopped(d.path(), "a", modified_ms(&dir)), "別人在換不算換新失敗");
     assert_eq!(std::fs::read(dir.join(CREDENTIALS)).unwrap(), before);
 }
