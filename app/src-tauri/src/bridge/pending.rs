@@ -55,7 +55,6 @@ pub struct Pending {
     pub notified_at: Option<u64>,
     /// 已提醒過收件視窗（只提醒一次；存檔，重啟不重提醒）
     pub nudged: bool,
-    /// 寄件人說明（給收件視窗提醒用；不存檔，沒有時退回寄件視窗名）
     pub sender_desc: String,
     pub room: Option<RoomRef>,
     pub channel: bool,
@@ -142,7 +141,6 @@ pub struct Loaded {
     pub error: Option<String>,
     /// 收發室 worker 額度重置時間（毫秒，0＝沒有；範圍由呼叫端驗）
     pub quota_until: u64,
-    /// 扣住的原因是收發室登入失效（不是額度用完）；重開後沿用，新寄件人才不會收到假的額度重置時間
     pub quota_auth: bool,
     pub held_auth: Vec<String>,
     pub ack_retry: Vec<String>,
