@@ -17,6 +17,11 @@
   "notice.device_key.first_signed": "{device}：「{peer}」第一次連到「{device}」\n它登入的是同一個帳號，已自動記住。如果不是你，請檢查登入帳號的安全。",
   "notice.device_key.first_unsigned": "{device}：「{peer}」第一次連到「{device}」\n已記住它的設備金鑰（指紋 {fingerprint}）。如果不是你，請到「{device}」的設定頁「認得的電腦」按忘記，並檢查帳號。",
   "notice.device_key.reissued": "{device}：換了裝置金鑰\n通常是重灌或重新安裝。同一個帳號、已更新的 ASN 會自動接受新金鑰，不用按忘記；還沒更新的電腦會先拒絕連線，更新 ASN 後就會自動接受。不是你做的話，請檢查登入帳號的安全。",
+  "notice.login.failed": "{device}：Claude 登入失效\n最後一次錯誤 {time}{account}。{timeouts}",
+  "notice.login.held": "{device}：Claude 登入失效\n收到的信先留著（扣住 {count} 封）。請到「{device}」重新登入 Claude，登入好後會自動轉交。",
+  "notice.login.held_full": "{device}：扣住的信已達上限\n超過的先不收（留在伺服器，重新登入後再處理）。",
+  "notice.login.part_account": "，帳號 {email}",
+  "notice.login.part_timeouts": "這段時間轉交逾時 {timeout_count} 次。",
   "notice.mux_blind.lost": "{device}：ASN 看不到終端服務的狀態\n已經約 5 分鐘看不到，這段期間夥伴的窗格出事時不會自動接回。請重開 ASN；重開後還是這樣，請回報。",
   "notice.mux_down.again": "{device}：終端服務短時間內又中斷了\n{count} 位夥伴受影響。這次沒有自動接回，請到「{device}」看一下。",
   "notice.mux_down.part_back": "\n已接回：{back_list}",
@@ -41,6 +46,9 @@
   "notice.new_device.phone_replace": "有一台新的手機連上了：{name}。它是用來取代舊設備的話，到設定 → 設備處理。",
   "notice.node_mismatch.other": "{device}：雲端代理啟動時發現設定不對\n它設定的是「{other}」，但金鑰對到的是「{device}」。可能是貼上另一組設定時把金鑰蓋掉了。為了不用錯的身分收發信，它已經停下來；請把那邊的設定改回同一組再啟動。",
   "notice.node_mismatch.unknown": "{device}：雲端代理啟動時發現設定不對\n它設定的是另一個節點，但金鑰對到的是「{device}」。可能是貼上另一組設定時把金鑰蓋掉了。為了不用錯的身分收發信，它已經停下來；請把那邊的設定改回同一組再啟動。",
+  "notice.quota.out": "{device}：Claude 額度用完\n收發室約 {time}（台北）重置；扣住 {count} 封，重置後自動轉交。",
+  "notice.quota.out_full": "{device}：扣住的信已達上限\n超過的先不收（留在伺服器，重置後再處理）。",
+  "notice.subscription.lapsed": "{device}：Claude 訂閱已失效\n帳號 {email} 的訂閱已失效，這台的 Claude 夥伴會停擺。請到「設備與帳號」切換帳號或續訂。",
   "notice.view.control": "{device}：「{from}」正在操作夥伴「{name}」的終端\n可以在「{device}」打任何字，包括回答權限框。如果不是你，請馬上到「{device}」打開那位夥伴的「終端」結束連線，或到設定頁關掉遠端。",
   "notice.view.watch": "{device}：「{from}」正在看夥伴「{name}」的畫面\n如果不是你，請到「{device}」打開那位夥伴的「終端」結束連線，或到設定頁關掉遠端。"
 }

@@ -9,7 +9,7 @@ export const PGlite = await fastPGlite()
 export const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 export const OWNER = 'aaaaaaaa-0000-0000-0000-00000000000a'
 
-const bodyOf = (sql, name) => sql.match(new RegExp(`create or replace function ${name.replace('.', '\\.')}\\s*\\([\\s\\S]*?\\$function\\$;`))[0]
+const bodyOf = (sql, name) => sql.match(new RegExp(`create or replace function ${name.replace('.', '\\.')}\\s*\\([\\s\\S]*?\\n\\$function\\$;`, 'i'))[0]
   .split('\n').filter(l => !l.trim().startsWith('--')).map(l => l.replace(/\s+-- .*$/, '')).join('\n')
 
 export function assertOnlyCodeAdded(file, name, prev) {
@@ -47,4 +47,33 @@ export async function sendNotice(db, fn, args) {
 
 export function codesUsed({ code, params }) {
   return [code, ...Object.values(params).flatMap(v => String(v).split('\n')).filter(v => v.startsWith('@')).map(v => v.slice(1))]
+}
+
+const USER = '11111111-1111-1111-1111-111111111111'
+const TENANT = 'aaaaaaaa-0000-0000-0000-000000000001'
+export async function bootAll(after = '') {
+  const db = track(new PGlite())
+  await db.exec(`create role service_role; create role anon; create role authenticated; create schema auth;
+    create table auth.users(id uuid primary key, email text, created_at timestamptz default now());
+    create schema storage;
+    create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
+    create table storage.objects(id uuid, bucket_id text, name text); alter table storage.objects enable row level security;
+    alter default privileges in schema public grant execute on functions to anon, authenticated;
+    create schema cron; create table cron.job(jobid serial, jobname text, schedule text, command text);
+    create function cron.schedule(n text, s text, c text) returns bigint language sql as $$ insert into cron.job(jobname,schedule,command) values (n,s,c) returning jobid::bigint $$;
+    create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`)
+  for (const f of fs.readdirSync(DIR).filter(f => f.endsWith('.sql')).sort()) await db.exec(readMigration(f).replace(/create extension if not exists \w+[^;]*;/g, ''))
+  await db.exec(`insert into auth.users(id, email) values ('${USER}', 'a@x.y'); insert into relay.tenants(id, owner_user, owner_name) values ('${TENANT}', '${USER}', '擁有者');`)
+  for (const [id, name, platform] of [['wrk9b2', '30家用', 'windows'], ['phn1a1', '手機', 'android']]) {
+    await db.query(`insert into relay.nodes(id, name, key_hash, bell_topic, role, tenant_id, owner_user, status, machine, platform, last_seen_at, created_at)
+      values ($1, $2, 'k-' || $1, 'bell-' || $1, 'member', '${TENANT}', '${USER}', 'active', '電腦', $3, now(), now() - interval '30 days')`, [id, name, platform])
+  }
+  if (after) await db.exec(after)
+  return db
+}
+
+export async function sentAll(db) {
+  const rows = (await db.query('select distinct on (body) kind, body, notice_code code, notice_params params from relay.messages order by body')).rows
+  await db.exec('delete from relay.messages')
+  return rows.map(({ kind, ...r }) => ({ topic: String(kind).replace(/^notice:/, ''), ...r }))
 }

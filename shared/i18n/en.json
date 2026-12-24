@@ -18,6 +18,11 @@
   "notice.device_key.first_signed": "{device}: “{peer}” connected to “{device}” for the first time\nIt’s signed in to the same account, so it was remembered automatically. If this isn’t you, check the security of your account.",
   "notice.device_key.first_unsigned": "{device}: “{peer}” connected to “{device}” for the first time\nIts device key was remembered (fingerprint {fingerprint}). If this isn’t you, choose Forget under Known computers in Settings on “{device}”, and check your account.",
   "notice.device_key.reissued": "{device}: This device has a new device key\nThis usually means the system or ASN was reinstalled. Up-to-date copies of ASN on the same account accept the new key automatically, so there’s no need to choose Forget. Computers that aren’t updated deny the connection until ASN is updated. If this wasn’t you, check the security of your account.",
+  "notice.login.failed": "{device}: Claude is signed out\nLast error at {time}{account}.{timeouts}",
+  "notice.login.held": "{device}: Claude is signed out\nNew messages are being kept for now ({count} so far). Go to “{device}” and sign in to Claude again. They’ll be passed on automatically after that.",
+  "notice.login.held_full": "{device}: No more messages can be kept\nThe rest stay on the server and will be handled after you sign in again.",
+  "notice.login.part_account": ", account {email}",
+  "notice.login.part_timeouts": " Messages that timed out while being passed on: {timeout_count}.",
   "notice.mux_blind.lost": "{device}: ASN can’t see the terminal service\nIt’s been about 5 minutes. Until this is fixed, partners won’t be brought back automatically if something goes wrong. Restart ASN. If it still happens after that, report it to us.",
   "notice.mux_down.again": "{device}: The terminal service was interrupted again\nPartners affected: {count}. They weren’t brought back automatically this time. Go to “{device}” and take a look.",
   "notice.mux_down.part_back": "\nBrought back: {back_list}",
@@ -42,6 +47,9 @@
   "notice.new_device.phone_replace": "A new phone connected: {name}. If it replaces an old device, go to Settings → Devices.",
   "notice.node_mismatch.other": "{device}: The cloud agent found a wrong setting when it started\nIt’s set up as “{other}”, but its key belongs to “{device}”. The key may have been overwritten when another setup was pasted in. It stopped so that it doesn’t send or receive messages under the wrong name. Change the settings there back to one matching set, then start it again.",
   "notice.node_mismatch.unknown": "{device}: The cloud agent found a wrong setting when it started\nIt’s set up as a different node, but its key belongs to “{device}”. The key may have been overwritten when another setup was pasted in. It stopped so that it doesn’t send or receive messages under the wrong name. Change the settings there back to one matching set, then start it again.",
+  "notice.quota.out": "{device}: The Claude quota is used up\nIt resets at about {time} (Taipei time). Messages being kept: {count}. They’ll be passed on automatically after the reset.",
+  "notice.quota.out_full": "{device}: No more messages can be kept\nThe rest stay on the server and will be handled after the quota resets.",
+  "notice.subscription.lapsed": "{device}: The Claude subscription has ended\nThe subscription of {email} has ended, so the Claude partners on this device will stop working. Go to Devices and accounts to switch accounts, or renew the subscription.",
   "notice.view.control": "{device}: “{from}” is controlling the terminal of partner “{name}”\nThey can type anything on “{device}”, including answers to permission requests. If this isn’t you, go to “{device}” now and end the connection from that partner’s Terminal, or turn off remote access in Settings.",
   "notice.view.watch": "{device}: “{from}” is viewing the screen of partner “{name}”\nIf this isn’t you, go to “{device}” and end the connection from that partner’s Terminal, or turn off remote access in Settings."
 }
