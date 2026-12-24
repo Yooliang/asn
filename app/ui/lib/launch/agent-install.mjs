@@ -73,7 +73,6 @@ export function createAgentInstall({ invoke, reactive, signedIn = async () => fa
     s.view = requestCancel(s.view)
     try { await api.cancel() } catch { /* 略過：取消只是請它在這一步做完後停下；失敗出口已寫進 log */ }
   }
-  // agent-setup 事件：手機要求的那一輪也會來，照樣顯示（人在電腦前看得到）
   const onEvent = e => {
     if (!e || typeof e !== 'object') return
     s.view = applyEvent(s.stage === 'running' ? s.view : initialView(), e)

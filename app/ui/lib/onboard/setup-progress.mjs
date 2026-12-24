@@ -1,4 +1,3 @@
-// 常駐進度小窗的畫面邏輯（純函式，node 與瀏覽器都能跑；todo-next-174 的 E1，#650）。
 
 const CLAUDE = 'Claude Code'
 const INSTALL_END = Object.freeze({
