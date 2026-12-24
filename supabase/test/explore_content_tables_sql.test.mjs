@@ -5,7 +5,7 @@ import { SUPABASE_STUBS, migrationFiles, readMigration, runnable } from '../tool
 import { itemProblems, publishProblems } from '../../app/ui/lib/explore/explore-content.mjs'
 
 closeAtEnd()
-const F = '20261225140000_explore_content_tables.sql'
+const F = '20261225160000_explore_content_tables.sql'
 const mig = readMigration(F)
 const down = readMigration(`../rollback/${F.replace('.sql', '_down.sql')}`)
 const files = migrationFiles()
