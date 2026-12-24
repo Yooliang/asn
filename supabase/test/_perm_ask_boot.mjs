@@ -20,8 +20,7 @@ let seq = 0
 export const uuid = () => `00000000-0000-4000-8000-${String(++seq).padStart(12, '0')}`
 
 export async function boot({ mutate = {}, upTo = f => f <= F } = {}) {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema auth;
+  const db = track(await PGlite.after([`create role service_role; create role anon; create role authenticated; create schema auth;
     create table auth.users(id uuid primary key, email text, created_at timestamptz default now());
     create schema storage;
     create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
@@ -29,8 +28,7 @@ export async function boot({ mutate = {}, upTo = f => f <= F } = {}) {
     alter default privileges in schema public grant execute on functions to anon, authenticated;
     create schema cron; create table cron.job(jobid serial, jobname text, schedule text, command text);
     create function cron.schedule(n text, s text, c text) returns bigint language sql as $$ insert into cron.job(jobname,schedule,command) values (n,s,c) returning jobid::bigint $$;
-    create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`)
-  for (const f of files.filter(upTo)) await db.exec(mutate[f] ? mutate[f](read(f)) : read(f))
+    create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`, ...files.filter(upTo).map(f => mutate[f] ? mutate[f](read(f)) : read(f))]))
   await db.exec(`insert into auth.users(id, email) values ('${U1}', 'a@x.y'), ('${U2}', 'b@x.y');
     insert into relay.tenants(id, owner_user, owner_name) values ('${T1}', '${U1}', '擁有者'), ('${T2}', '${U2}', '財務員');`)
   for (const [id, tenant, owner] of [[PH, T1, U1], [PH_OLD, T1, U1], [PC, T1, U1], [OTHER, T2, U2], [OTHER_PH, T2, U2]]) {

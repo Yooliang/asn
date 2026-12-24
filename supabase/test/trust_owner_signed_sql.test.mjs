@@ -35,8 +35,7 @@ const T1 = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
 const U1 = '11111111-1111-1111-1111-111111111111'
 
 async function boot({ upTo } = {}) {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema auth;
+  const db = track(await PGlite.after([`create role service_role; create role anon; create role authenticated; create schema auth;
     create table auth.users(id uuid primary key, email text, created_at timestamptz default now());
     create schema storage;
     create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
@@ -44,11 +43,7 @@ async function boot({ upTo } = {}) {
     alter default privileges in schema public grant execute on functions to anon, authenticated;
     create schema cron; create table cron.job(jobid serial, jobname text, schedule text, command text);
     create function cron.schedule(n text, s text, c text) returns bigint language sql as $$ insert into cron.job(jobname,schedule,command) values (n,s,c) returning jobid::bigint $$;
-    create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`)
-  for (const f of files) {
-    if (upTo && f >= upTo) break
-    await db.exec(read(f))
-  }
+    create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`, ...files.filter(f => !upTo || f < upTo).map(read)]))
   await db.exec(`insert into auth.users(id, email) values ('${U1}', 'a@b.c');
     insert into relay.tenants(id, owner_user, character_node, owner_name) values ('${T1}', '${U1}', 'ROLE1', '測試用戶');
     -- ROLE1＝舊租戶的角色節點（role=owner）；P＝本人的手機（member、屬於本人）；M＝AI 視窗所在的電腦（member）；C＝成員
