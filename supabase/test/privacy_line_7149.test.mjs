@@ -77,5 +77,8 @@ test('#7149 沒有信箱的人有另一種確認本人的方式，靠的是每�
   assert.match(lastFn('asn_relay_line_identity_find'), /update relay\.line_identities set last_login_at = now\(\)/)
   const at = page.indexOf('<strong>用 LINE 登入的人</strong>')
   assert.ok(at > page.indexOf('七、你的權利') && at < page.indexOf('八、未成年人'))
-  for (const s of ['沒有登入用的電子郵件', '任何一個信箱', '從 LINE 打開一次 ASN', '不需要寄身分證件']) assert.ok(text.includes(s), s)
+  for (const s of ['沒有登入用的電子郵件', '任何一個信箱', '從 LINE 打開一次 ASN', '不需要寄身分證件', '兩次的登入時間都對得上，我們才會處理', '對不上就不處理', '多次對不上時，我們會暫停受理']) assert.ok(text.includes(s), s)
+  assert.ok(!text.includes('就確認是你本人'), '不保證認得出本人')
+  const steps = read('docs/BACKEND.md').split('用 LINE 登入的人來信要求')[1]?.split('\n\n').slice(0, 2).join('\n') ?? ''
+  for (const s of ['彼此隔開幾小時', '前一分鐘先看一次', '早三十分鐘以上', '五分鐘內再看一次', '兩次都符合才算確認', '兩次確認不成功，七天內不再受理']) assert.ok(steps.includes(s), s)
 })

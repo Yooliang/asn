@@ -103,6 +103,14 @@ LINE 使用者代號（userId）：同一個 provider 底下才一致，LINE Log
 
 LINE 註冊同意（#4409，擁有者 12-24 定「先勾同意，才建立 ASN 帳號」）：這個 LINE 使用者還沒有 ASN 帳號時，`liff_login` 要帶 `consent`（現行版本字串 `SIGNUP_CONSENT_VERSION`，在 `supabase/functions/_shared/liff_login.ts`）才建帳號；沒帶或版本不對回 409 `signup_consent_required`，不建帳號、不記身分、不交憑證。已經有帳號的人照舊登入，不看 `consent`。同意版本與時間記在 `relay.line_identities` 的 `consent_version`、`consent_at`（之前就建好的帳號這兩欄是空的）。改同意文字或隱私權政策要換版本字串，前端 `app/ui/lib/liff/liff-login.mjs` 的 `LIFF_SIGNUP_CONSENT_VERSION` 一起改（有測試比對兩邊一樣）。唯一的例外是還沒有任何人同意過：#7149 補上 LINE 那一段時 LINE 登入還沒開放，`relay.line_identities` 是空的，所以沿用 `4409-v1`。
 
+用 LINE 登入的人來信要求查詢、更正或刪除（#7149）：他沒有登入用的信箱，照下面核對，全部符合才處理。隱私權政策第七節寫的是同一套做法，改一邊要一起改。
+
+1. 兩個時間只寫在回信裡，由我們指定，彼此隔開幾小時，不讓對方自己挑。
+2. 每個時間的前一分鐘先看一次那個帳號的 `relay.line_identities.last_login_at`，要比約定時間早三十分鐘以上，不到三十分鐘代表那個人正在用 ASN，看不出是不是約好的那一次，要重約；約定時間後五分鐘內再看一次，要落在這五分鐘內。這一欄只留最近一次，錯過就看不出來，也要重約。
+3. 兩次都符合才算確認；約好了卻沒有落在那五分鐘內，就算一次不成功。重約不算不成功。
+4. 同一個帳號兩次確認不成功，七天內不再受理，不管是從哪個信箱來信。
+5. 刪除帳號不能復原，動手前再看一次來信寫的名稱和群組，跟那個帳號對得上。
+
 不需登入的邀請預覽 `liff_invite_preview`（#4409）：還沒有帳號的人在 LINE 打開邀請連結，同意頁要先說「誰邀請你加入哪個群組」。只收 LIFF 來源（同 `liff_login`，沒設 LIFF 環境變數一律 403），每個來源一小時上限 `LIFF_PREVIEW_IP_MAX_PER_HOUR`（記在 LINE 登入的限流表，用另一個鍵）。只回 `valid`、`inviter_name`、`room_name` 三樣；沒這個碼、用過、過期、撤銷一律只回 `valid: false`，不分原因，不回群組代號、成員、期限、權限。資料庫函式 `asn_relay_group_invite_peek` 只授權 service_role。
 
 `IRORI_FIREBASE_DB_URL`、`IRORI_FIREBASE_SA`：Firebase 訊號（設計見 `docs/relay/SIGNAL.md`），兩者都設才啟用，未設則該功能關閉。新專案目前未設。
