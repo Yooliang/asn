@@ -154,7 +154,7 @@ Deno.test("讀紀錄：已讀人數欄位與 reads 原樣帶給用戶端；舊�
   assertEquals("reads" in r2.body, false);
 });
 
-Deno.test("收發室說不要讀取狀況時，只回訊息和它會用到的欄位（#7650）", async () => {
+Deno.test("收發室要精簡版時，讀群組只回訊息和它會用到的欄位（#7650）", async () => {
   const row = { seq: 1, from: "aegis~小牧", trust: "member", body: "閒聊", mentions: ["w02"], wake_info: [{ key: "w02" }] };
   const { deps } = fake({
     asn_relay_room_read: () => ({
@@ -163,12 +163,24 @@ Deno.test("收發室說不要讀取狀況時，只回訊息和它會用到的欄
     }),
   });
   const full = await handleNodeRoomAction(deps, ME, "room_read", { room: "r1", since: "0" });
-  const lean = await handleNodeRoomAction(deps, ME, "room_read", { room: "r1", since: "0", receipts: "0" });
+  const lean = await handleNodeRoomAction(deps, ME, "room_read", { room: "r1", since: "0", brief: "1" });
   const { reads, wakes, messages, ...rest } = full.body;
   assertEquals([reads.length, wakes.length], [1, 1]);
   const { read_by: _r, unread_by: _u, read_count: _c, read_total: _t, ...kept } = messages[0];
   assertEquals(lean.body, { ...rest, messages: [kept] });
   assertEquals([kept.for_me, kept.body, kept.mentions], [true, "閒聊", ["w02"]]);
+});
+
+Deno.test("收發室要精簡版時，群組清單不附成員名單和最後一則內文（#7650）", async () => {
+  const room = { id: "r1", name: "專案群", last_seq: 9, last_body: "很長的內文", members: AIS, mine: [{ member: "w02", read_seq: 4, unread: 5, partner_id: "p_1" }] };
+  const { deps } = fake({ asn_relay_room_list: () => ({ rooms: [room, { id: "r2", name: "空", last_seq: 0 }] }) });
+  const full = await handleNodeRoomAction(deps, ME, "room_list", {});
+  assertEquals(full.body.rooms[0], room);
+  const brief = await handleNodeRoomAction(deps, ME, "room_list", { brief: "1" });
+  assertEquals(brief.body, { rooms: [
+    { id: "r1", name: "專案群", last_seq: 9, mine: [{ member: "w02", read_seq: 4 }] },
+    { id: "r2", name: "空", last_seq: 0, mine: [] },
+  ] });
 });
 
 const AIS: RoomMember[] = [

@@ -111,7 +111,7 @@ async fn 群組_只轉_for_me_點名轉給對的視窗_標頭提示與上下文_
     assert!(d4.2.contains("---- 前面 2 則（舊→新）----\n#2 政策：群組內文-2\n#3 政策：群組內文-3\n（要看更多"));
     assert!(d4.2.starts_with("[群組 專案群] trust=owner from=主人 #4 id="));
     let rs = reads(&h);
-    assert!(!rs.is_empty() && rs.iter().all(|r| !r["since"].is_null() && r["mark"].is_null() && r["receipts"] == "0"));
+    assert!(!rs.is_empty() && rs.iter().all(|r| !r["since"].is_null() && r["mark"].is_null() && r["brief"] == "1"));
     assert!(rs.iter().any(|r| r["as_agent"] == "T-視窗甲" && r["since"] == 1));
     assert!(rs.iter().any(|r| r["as_agent"].is_null() && r["since"] == 1));
     let ids: Vec<String> = f.iter().map(|x| x.0.clone()).collect();

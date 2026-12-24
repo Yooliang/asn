@@ -420,7 +420,7 @@ impl Core {
 
     async fn up_room_answered(&self, memo: &Memo) -> Option<&'static str> {
         let as_agent = if memo.room.window.is_empty() { String::new() } else { format!("&as_agent={}", crate::relay::encode_component(&memo.room.window)) };
-        let action = format!("room_read&room={}{as_agent}&since={}&limit=100&receipts=0", crate::relay::encode_component(&memo.room.id), memo.room.seq);
+        let action = format!("room_read&room={}{as_agent}&since={}&limit=100&brief=1", crate::relay::encode_component(&memo.room.id), memo.room.seq);
         match self.relay.api(&action, None).await {
             Ok(res) => answered_in(res.get("messages").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]), memo),
             Err(e) => {

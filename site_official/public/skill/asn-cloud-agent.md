@@ -926,7 +926,7 @@ async function pullMail() {
 function readCursors() { try { return JSON.parse(fs.readFileSync(cfg.rooms, 'utf8')) } catch { return {} } }
 async function pullRooms() {
   let list
-  try { list = await api('room_list') } catch (e) { if (e.status === 403 || e.status === 404) return; throw e }
+  try { list = await api('room_list', { query: '&brief=1' }) } catch (e) { if (e.status === 403 || e.status === 404) return; throw e }
   const cur = readCursors()
   let dirty = false
   for (const room of list?.rooms ?? []) {
@@ -935,7 +935,7 @@ async function pullRooms() {
       if (cur[key] === undefined) { cur[key] = room.last_seq ?? 0; dirty = true; continue }
       const agent = mine.member.includes('~') ? mine.member.split('~').slice(1).join('~') : ''
       for (let round = 0; round < 5; round++) {
-        const q = `&room=${encodeURIComponent(room.id)}&since=${cur[key]}&limit=200&receipts=0${agent ? '&as_agent=' + encodeURIComponent(agent) : ''}`
+        const q = `&room=${encodeURIComponent(room.id)}&since=${cur[key]}&limit=200&brief=1${agent ? '&as_agent=' + encodeURIComponent(agent) : ''}`
         const r = await api('room_read', { query: q })
         const msgs = r?.messages ?? []
         for (const m of msgs) {
