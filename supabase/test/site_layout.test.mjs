@@ -88,7 +88,7 @@ test('每頁都有 favicon 與 apple-touch-icon 連結，連結指到存在的�
   }
 })
 
-test('符合網站的內容安全政策：套用共用版面的頁面沒有行內樣式、行內腳本、外部資源（/i/、/link/、藍圖與開發日誌有自己的外部腳本檔）', () => {
+test('符合網站的內容安全政策：套用共用版面的頁面沒有行內樣式、行內腳本、外部資源（/i/、藍圖與開發日誌有自己的外部腳本檔）', () => {
   for (const f of files) {
     const html = pageHtml(f)
     assert.ok(!/<style/i.test(html), `${f} 有行內 <style>`)
@@ -209,4 +209,17 @@ test('網址打錯時看到自己的中文頁：有回首頁和下載，不讓�
   for (const href of ['/', '/#download']) assert.ok(main.includes(`href="${href}"`), `要能走到 ${href}`)
   assert.match(html, /<meta name="robots" content="noindex">/)
   for (const m of html.matchAll(/(?:src|href)="([^"]*)"/g)) assert.ok(/^(?:\/|mailto:)/.test(m[1]), `${m[1]}：任何深度的網址都會看到這頁，不能用相對路徑`)
+})
+
+test('#4161 官網沒有 8 碼核准頁：/link/ 底下只剩公開設定，沒有別的規則把它接住，官網任何一頁都不叫核准', () => {
+  assert.deepEqual(fs.readdirSync(pub('link')), ['config.mjs'])
+  const { hosting } = JSON.parse(read('site_official/firebase.json'))
+  const rules = [...(hosting.redirects ?? []), ...(hosting.rewrites ?? [])]
+  for (const r of rules) assert.doesNotMatch(r.source ?? r.regex, /^\/link|^\/?\*\*/, `${r.source ?? r.regex} 會接住 /link/`)
+  const link = hosting.headers.filter(h => h.source.startsWith('/link'))
+  assert.deepEqual(link.map(h => h.source), ['/link/config.mjs'])
+  assert.equal(link[0].headers.find(x => x.key === 'Cache-Control').value, 'no-store', '已部署的雲端代理要讀到最新的公開設定')
+  const pages = fs.readdirSync(pub(''), { recursive: true }).map(String).filter(f => /\.(html|mjs|js)$/.test(f))
+  assert.ok(pages.length >= 8, `只掃到 ${pages.length} 個檔`)
+  for (const f of pages) assert.doesNotMatch(fs.readFileSync(pub(f), 'utf8'), /device_code_(approve|peek)/, f)
 })
