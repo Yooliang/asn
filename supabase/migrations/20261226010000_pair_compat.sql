@@ -357,7 +357,9 @@ as $function$
     left join relay.room_messages t on not w.stored and t.room_id = w.room_id and t.seq = w.seq
 $function$;
 
-create or replace function relay.dm_inbox(p_node text, p_label text, p_partner_id text, p_exclude text[]) returns jsonb
+create or replace function relay.dm_inbox(
+  p_node text, p_label text, p_partner_id text, p_exclude text[], p_after_at timestamptz default null, p_after_id uuid default null, p_limit integer default 50
+) returns jsonb
  language plpgsql security definer set search_path to ''
 as $function$
 declare
@@ -365,7 +367,9 @@ declare
   r record;
 begin
   select coalesce(jsonb_agg(to_jsonb(s)), '[]'::jsonb) into v_picked
-    from (select w.* from relay.dm_waiting(p_node, p_label, p_partner_id, p_exclude) w order by w.at, w.id limit 50) s;
+    from (select w.* from relay.dm_waiting(p_node, p_label, p_partner_id, p_exclude) w
+           where p_after_at is null or (w.at, w.id) > (p_after_at, p_after_id)
+           order by w.at, w.id limit least(greatest(coalesce(p_limit, 50), 1), 50)) s;
   update relay.messages set delivered_at = now()
    where delivered_at is null and id in (select x.id from jsonb_to_recordset(v_picked) x(id uuid, stored boolean) where x.stored);
   for r in

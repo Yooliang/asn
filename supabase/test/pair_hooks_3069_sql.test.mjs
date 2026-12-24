@@ -114,7 +114,7 @@ test('#3069 還原驗證：在線回報與群組列表不看開關 → 上面那
 })
 
 test('#3069 開關打開：送達狀態新舊兩邊都查得到、同一則不重複；群組的已讀推播不管兩人對話', { skip }, async () => {
-  const { db, rpc } = await open()
+  const { db, rpc } = await open({ upto: '20261224020600' })
   await rpc('asn_relay_dm_rooms_set', { p_user: U1, p_on: true })
   await db.exec(`insert into relay.line_identities(line_user_id, user_id, auth_email) values ('U00000000000000000000000000000001', '${U1}', 'a@x.y')`)
   const old = await rpc('asn_relay_send', { p_from_node: W1, p_from_agent: 'p01', p_to_node: W2, p_to_agent: 'p02', p_body: '舊路徑', p_reply_to: null })
