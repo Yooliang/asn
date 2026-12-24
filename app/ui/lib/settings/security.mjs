@@ -1,11 +1,14 @@
 export const SECURITY_KEY = 'security'
 
-export const SECURITY_SCOPE_TEXT = Object.freeze({ local: '僅限這台電腦' })
+export const SECURITY_SCOPE_TEXT = Object.freeze({ local: '僅限這台電腦', account: '全帳號' })
 
 export const SECURITY_TEXT = Object.freeze({
   title: '安全性',
   summary: '別的設備能對這台做什麼',
-  phoneNote: '這頁的項目存在各台電腦上，請到那台電腦的設定裡改。',
+  phoneNote: '其他項目存在各台電腦上，請到那台電腦的設定裡改。',
+  photoHead: '傳照片',
+  photoLocation: '傳圖時保留位置',
+  photoLocationNote: '打開後，你傳出的照片會保留拍攝地點，收到的人和 AI 都看得出照片在哪裡拍的。關掉時照片照樣傳出，只是先拿掉拍攝地點。改一次，你所有的設備都照這個做。有些手機選照片時就會先拿掉拍攝地點，這種照片打開了也不會有。',
   launchHead: '開新夥伴',
   viewHead: '遠端查看與操作',
   switchHead: '切換帳號',
@@ -27,6 +30,7 @@ export const SECURITY_ITEMS = Object.freeze([
   { key: 'allowSwitch', ops: ['acct-allow-switch'], scope: 'local' },
   { key: 'loginOk', ops: ['known-login-ok'], scope: 'local' },
   { key: 'launchLimits', ops: ['launch-cwd-add', 'launch-cwd-remove', 'launch-cwd-suggest', 'launch-max'], scope: 'local' },
+  { key: 'photoLocation', ops: ['app.photo-location'], scope: 'account' },
 ].map(i => Object.freeze({ ...i, ops: Object.freeze([...i.ops]) })))
 
 export const securityScope = op => SECURITY_SCOPE_TEXT[SECURITY_ITEMS.find(i => i.ops.includes(op))?.scope] ?? ''
