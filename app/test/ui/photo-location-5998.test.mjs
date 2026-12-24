@@ -72,6 +72,32 @@ test('#5998 真的帶拍攝地點的照片（Pillow 寫的 JPEG 兩種位元組�
   assert.equal(gpsExif(null), null)
 })
 
+function gpsTagList(tiff) {
+  const le = tiff[0] === 0x49
+  const dv = new DataView(tiff.buffer, tiff.byteOffset, tiff.byteLength)
+  const gps = dv.getUint32(dv.getUint32(4, le) + 10, le)
+  return Array.from({ length: dv.getUint16(gps, le) }, (_, k) => dv.getUint16(gps + 2 + k * 12, le))
+}
+
+test('#5998 只帶拍攝地點：有相機資訊、沒有地點或地點區塊沒有經緯度的照片取不出東西；地點不在第一層最後一筆也找得到；地點區塊裡的拍攝日期時間、朝向都不帶，只留經緯度、高度與座標基準', async () => {
+  assert.equal(gpsExif(fixture('camera-no-gps.jpg')), null, '拍攝時間不能當成地點')
+  assert.equal(gpsExif(fixture('gps-no-place.jpg')), null, '地點區塊只有日期時間、沒有經緯度')
+  const after = gpsTags(gpsExif(fixture('gps-not-last.jpg')))
+  assert.deepEqual([after[1], after[2], after[3], after[4]], ['N', LAT, 'E', LON], '地點不是第一層最後一筆也找得到')
+  const exif = gpsExif(fixture('gps-time.jpg'))
+  assert.ok(exif)
+  assert.deepEqual(gpsTagList(exif), [0, 1, 2, 3, 4, 5, 6, 18])
+  const tags = gpsTags(exif)
+  assert.deepEqual([tags[1], tags[2], tags[3], tags[4]], ['N', LAT, 'E', LON])
+  const text = ascii(exif, 0, exif.length)
+  for (const s of ['ASN-test', '2026:12:24']) assert.ok(!text.includes(s), s)
+  fakeCanvas(fixture('plain.webp'))
+  let asked = 0
+  const sent = await imageFromBlob(new Blob([fixture('camera-no-gps.jpg')], { type: 'image/jpeg' }), 'p', { keepLocation: async () => { asked++; return true } })
+  assert.equal(asked, 0)
+  assertNoLocation(new Uint8Array(Buffer.from(sent.data, 'base64')), '沒有地點的照片開著也不帶')
+})
+
 test('#5998 把拍攝地點放回重畫好的 webp：簡單格式、帶透明的延伸格式都放得進去，影像區塊一個位元組都不動', () => {
   const exif = gpsExif(fixture('gps-mm.jpg'))
   for (const name of ['plain.webp', 'alpha.webp']) {

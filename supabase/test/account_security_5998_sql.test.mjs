@@ -34,6 +34,7 @@ test('#5998 靜態：交易內、只給 service_role、不動表；沒有註解�
     assert.ok(mig.includes(`grant execute on function ${sig} to service_role;`), sig)
   }
   for (const name of [SETTINGS, FLAGS]) assert.equal(body(down, name), noComments(body(read(PREV), name)), `${name} 回復成上一版`)
+  assert.match(body(mig, SETTINGS), /select \* into v_t from relay\.tenants where owner_user = p_user for update;/, '兩台同時改不同項目時，讀帳號那一句先鎖住，後到的讀到先改的，不互蓋')
 })
 
 const PGlite = await fastPGlite()
