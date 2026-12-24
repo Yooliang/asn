@@ -149,8 +149,6 @@ export function pageTabs(friends, dim, { selfNode, selfName = '', nodeNames = nu
   return { all, visible: all.slice(0, max - 1), more: all.slice(max - 1), hidden }
 }
 
-// 某頁籤裡的好友：線上／忙碌在前、離線在後（同級照名字）；match 為搜尋
-// key 是 null＝不分頁、全部（LINE 外觀電腦版沒有左邊的頁籤欄，名單直接用分組，#1527）
 export function pageItems(friends, dim, key, match = () => true, cmp = null) {
   const of = f => (dim === 'status' ? levelOf(f) : dim === 'engine' ? displayVendorKey(f) : (f.node ?? ''))
   const here = f => key === null || (f.roomRow && dim !== 'status') || of(f) === key
