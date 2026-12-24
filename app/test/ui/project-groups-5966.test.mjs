@@ -24,8 +24,8 @@ const shown = (o = {}) => rosterShownGroups([amy, bob, cat, dan], { tabDim: 'non
 const plan = groups => groups.map(g => [g.label, g.items.map(f => f.nick)])
 
 test('分頁依、分組依兩排：不分在最前面，專案只在分組依、放最後；存檔值不變', () => {
-  assert.deepEqual(TAB_DIMS.map(d => d.label), ['不分頁', '活躍度', '廠商', '設備'])
-  assert.deepEqual(GROUP_DIMS.map(d => d.label), ['不分組', '活躍度', '廠商', '設備', '專案'])
+  assert.deepEqual(TAB_DIMS.map(d => d.label), ['不分頁', '狀態', '廠商', '設備'])
+  assert.deepEqual(GROUP_DIMS.map(d => d.label), ['不分組', '狀態', '廠商', '設備', '專案'])
   assert.equal(normalizeDims({ tabDim: 'project' }).tabDim, 'device')
   for (const k of ['none', 'status', 'engine', 'device', 'project']) assert.equal(loadDims({ tabDim: 'none', groupDim: k }).groupDim, k)
   assert.equal(withTabDim({ tabDim: 'device', groupDim: 'project', groupPicked: true }, 'status').groupDim, 'project')
