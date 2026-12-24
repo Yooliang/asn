@@ -483,7 +483,7 @@ jobs:
     name: 手機畫面比對 ${{ matrix.shard }}/6
     needs: changes
     if: needs.changes.outputs.run == 'true' && github.event_name == 'pull_request'
-    runs-on: ${{ fromJSON(vars.UI_SHOTS_RUNS_ON || '"ubuntu-24.04"') }}
+    runs-on: ${{ (github.event.pull_request.head.repo.fork && fromJSON('"ubuntu-24.04"')) || fromJSON(vars.UI_SHOTS_RUNS_ON || '"ubuntu-24.04"') }}
     timeout-minutes: 45
     strategy:
       fail-fast: false

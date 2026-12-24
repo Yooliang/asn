@@ -11,7 +11,7 @@ const jobText = (src, key) => {
   const m = src.match(new RegExp(`^  ${key}:\\n([\\s\\S]*?)(?=^  [\\w-]+:\\n|(?![\\s\\S]))`, 'm'))
   return m ? m[0] : ''
 }
-export const RUNS_ON = "${{ fromJSON(vars.UI_SHOTS_RUNS_ON || '\"ubuntu-24.04\"') }}"
+export const RUNS_ON = "${{ (github.event.pull_request.head.repo.fork && fromJSON('\"ubuntu-24.04\"')) || fromJSON(vars.UI_SHOTS_RUNS_ON || '\"ubuntu-24.04\"') }}"
 const activeLines = t => t.split('\n').filter(l => !/^\s*#/.test(l)).join('\n')
 
 export const mobileGateProblems = src => {
@@ -72,6 +72,7 @@ test('#3251 守門自我測試：拿掉或改鬆任一條件都要紅（改的�
   const M = '--page list --max-width 500 --shard ${{ matrix.shard }}/6 --strict --mobile-tolerance'
   assert.ok(broken(' --strict --mobile-tolerance', ' --mobile-tolerance') > 0, '拿掉 --strict')
   assert.ok(broken(RUNS_ON, 'self-hosted') > 0, 'runs-on 寫死 self-hosted')
+  assert.ok(broken(RUNS_ON, "${{ fromJSON(vars.UI_SHOTS_RUNS_ON || '\"ubuntu-24.04\"') }}") > 0, 'runs-on 拿掉 fork 的 PR 一律用 GitHub 機器的退路')
   assert.ok(broken(RUNS_ON, '[self-hosted, gcp-trial]') > 0, 'runs-on 寫死 gcp-trial')
   assert.ok(broken(RUNS_ON, 'ubuntu-24.04') > 0, 'runs-on 拿掉變數退路')
   assert.ok(broken('find "$GITHUB_WORKSPACE" -mindepth 1 -delete', 'true') > 0, '拿掉工作目錄清理')
