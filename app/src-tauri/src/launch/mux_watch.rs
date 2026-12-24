@@ -682,8 +682,8 @@ pub fn start(terms: std::sync::Arc<super::term::LiveTerms>, work_dir: &Path, dat
                 return;
             }
             let Some(o) = terms.mux_snapshot() else {
-                // 不用終端服務（沒有原因）不算；用了卻連續看不到，寫紀錄並發一次通知（後台限同一台 24 小時一次）
-                if let Some(reason) = terms.mux_blind_reason() {
+                let idle = terms.mux_program_missing() && w.never_used(terms.partner_term_counts());
+                if let Some(reason) = terms.mux_blind_reason().filter(|_| !idle) {
                     if blind.step(false) == BlindEvent::Became {
                         let now = crate::heartbeat::now_ms();
                         let line = blind_line(&reason);
@@ -737,3 +737,5 @@ pub use self::event_log::{WinEventLog};
 use self::recheck_quit::{QUITTING, RECHECK, take_recheck};
 #[allow(unused_imports)]
 pub use self::recheck_quit::{note_user_quit, request_recheck, wait_tick};
+#[cfg(test)]
+mod idle_tests;
