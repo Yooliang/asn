@@ -26,6 +26,7 @@ const { cliTools, remoteLaunchers } = await import('../../ui/pages/list/launch-s
 const { AsnChoiceCard, AsnChoiceGroup } = await import('../../ui/parts/choice-card.mjs')
 const { BADGE_TEXT } = await import('../../ui/lib/launch/auto-run.mjs')
 const { launchVendorCards } = await import('../../ui/lib/mobile/mobile-launch.mjs')
+;(await import('../../ui/lib/i18n/lang.mjs')).setLang('zh-Hant')
 
 const read = f => fs.readFileSync(new URL(`../../ui/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const html = read('pages/list/list.html')
@@ -61,8 +62,6 @@ function assertEveryRowHasRun(view, ids) {
   assert.equal(view.rows.length, ids.length, '每個廠牌一列，清單裡只有廠牌列')
   for (const [label, tag] of view.brief) assert.ok(RUN_TEXTS.includes(tag), `${label} 的右邊要標開法，拿到「${tag}」`)
 }
-
-;(await import('../../ui/lib/i18n/lang.mjs')).setLang('zh-Hant')
 
 test('#6584 替別台開（真回報格式＋真 pi 清單）：每個廠牌一列，右邊都標開法，終端畫面的也有字', async () => {
   remoteLaunchers.value = { desk2: { profiles: [{ id: 'claude' }, { id: 'gemini' }, { id: 'grok' }, { id: 'pi' }], cwd_allow: ['D:/work'], pi_models: PI_MODELS } }
