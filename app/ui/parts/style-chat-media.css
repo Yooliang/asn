@@ -36,6 +36,7 @@
 .m-screen-fold>summary::-webkit-details-marker{display:none}
 .m-screen-fold>summary::after{content:' ▸'}
 .m-screen-fold[open]>summary::after{content:' ▾'}
+.photo-viewer:focus,.annot:focus{outline:0}
 .photo-viewer{position:fixed;inset:0;z-index:2000;display:flex;flex-direction:column}
 .pv-bar{display:flex;align-items:center;gap:var(--sp-2);padding:calc(6px + env(safe-area-inset-top,0px)) 10px 6px;flex:none}
 .pv-meta{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3}
