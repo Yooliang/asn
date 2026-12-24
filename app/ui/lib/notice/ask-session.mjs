@@ -9,12 +9,13 @@ import {
   RESULT_TRIES as PQ_RESULT_TRIES, TEXT as PERMREQ_TEXT,
   WATCH_MS as PQ_WATCH_MS, decideArgs as pqDecideArgs, errorText as pqError, normalizeList as pqList,
   resultOf as pqResult, stillPending as pqStill, watchOutcome as pqWatchOutcome,
-  AUTOCLOSE_MS as PQ_AUTOCLOSE_MS, optionsView as pqOptionsView, riskView as pqRiskView,
+  AUTOCLOSE_MS as PQ_AUTOCLOSE_MS, optionsView as pqOptionsView, riskView as pqRiskView, cardBlocked as pqCardBlocked,
   truncNote as pqTruncNote
 } from './perm-ask.mjs'
 import { QUIET_MS as PQ_QUIET_MS, askFor as pqAskFor, barFor as pqBarFor, recordText as pqRecord, waitsYou } from './ask-box.mjs'
 import { LOGIN_CODE_TEXT, pasteErrorText, loginResultOf, replyArgs } from './login-code-ask.mjs'
 import { createHold } from './hold-press.mjs'
+import { engineLabel } from '../roster/tabs.mjs'
 import { vibratePhone } from '../mobile/mobile.mjs'
 
 export function createAskSession({ api, chat: pqChat, friends, deviceName: pqDeviceName, signedIn, screen, blocked = () => false, say, openPage = async () => LOGIN_CODE_TEXT.openFail }) {
@@ -120,22 +121,19 @@ export function createAskSession({ api, chat: pqChat, friends, deviceName: pqDev
     if (!url || pq.busy) return
     pq.error = await openPage(url, LOGIN_CODE_TEXT.openFail)
   }
-  const permOpts = computed(() => pqOptionsView(pq.cur))
+  const permVendor = computed(() => { const engine = pqChat()?.engine; return engine ? engineLabel(engine) : '' })
+  const permOpts = computed(() => pqOptionsView(pq.cur, permVendor.value))
   const permRisk = computed(() => pqRiskView(pq.cur))
   const permTrunc = computed(() => pqTruncNote(pq.cur))
-  const permHold = createHold({ onDone: n => { void decidePermReq(n) }, vibrate: ms => { if (navigator.userActivation?.hasBeenActive !== false) vibratePhone(null, ms) }, state: reactive({ key: null }) })   // 沒真的點過畫面時瀏覽器不准震，也不要叫
+  const permHold = createHold({ onDone: n => { void decidePermReq(n) }, vibrate: ms => { if (navigator.userActivation?.hasBeenActive !== false) vibratePhone(null, ms) }, state: reactive({ key: null }) })
   watch(() => [pq.cur?.id, pq.busy, pq.waiting], () => permHold.cancel())
-  // 按住到一半 App 被切走、失去焦點：取消（不能在背景按滿送出；審查要求）
   screen.onBlur(() => permHold.cancel())
   screen.onVisibility(() => { if (!screen.visible()) permHold.cancel() })
-  const permPress = o => { if (!o.hold) void decidePermReq(o.n) }   // 點一下只算不用按住的；要按住的放開時的 click 不算
+  const permPress = o => { if (!o.hold) void decidePermReq(o.n) }
   function permHoldStart(o) { if (o.hold && !pq.busy && pq.armed) permHold.start(o.n) }
   function permHoldKey(o, e) { if (o.hold && !pq.busy && pq.armed && permHold.keyDown(o.n, e)) e.preventDefault() }
-  // 框裡那筆有結果了：在那位的對話留一行、收框。本人沒按過、電腦自己處理掉的（auto）由 pqAutoArm 收，不留記錄
   watch(() => pq.result, r => {
     if (!r || r.auto) return
-    // 走對話窗格那一條的固定函式：不給識別鍵＝不上底部條、只在那位的對話尾端留一行
-    // 電腦端已經請後台記了（#3163，各裝置都看得到）：這裡不另寫
     if (!r.noted) say({ text: pqRecord(pq.cur, pq.choice, r), friendId: pq.friendId, record: true })
     pqBoxEnd(r.ok === true)
   })
@@ -145,7 +143,7 @@ export function createAskSession({ api, chat: pqChat, friends, deviceName: pqDev
     if (id) void checkPermReqs()
   })
   watch(() => waitsYou(pqChat()), on => { if (on) void checkPermReqs() })
-  const permView = computed(() => ({ opts: permOpts.value, risk: permRisk.value, trunc: permTrunc.value, held: permHeld.value }))
+  const permView = computed(() => ({ opts: permOpts.value, risk: permRisk.value, trunc: permTrunc.value, blocked: pqCardBlocked(pq.cur, permVendor.value), held: permHeld.value }))
   const permOn = { sendCode: sendLoginCode, openLogin, press: permPress, holdStart: permHoldStart, holdEnd: () => permHold.cancel(), holdKey: permHoldKey, holdKeyUp: e => permHold.keyUp(e) }
   screen.onVisibility(() => { if (screen.visible()) { pqWatchStart(); pqAutoArm() } else { pqWatchStop(); clearTimeout(pqAutoTimer); pqAutoTimer = 0 } void checkPermReqs() })
   setInterval(() => { void checkPermReqs() }, PQ_POLL_MS)

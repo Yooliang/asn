@@ -139,15 +139,16 @@ export function boxView({ friend, ask = null, canOpen = false, quiet = false, or
   const choosable = !!req && (req.options.length > 0 || req.full.length > 0)
   const mode = ask?.result ? 'done' : req?.login ? 'code' : choosable ? 'choose' : friend.cloudNode === true ? 'reply' : canOpen && origin !== 'own' ? 'open' : 'away'
   const checking = mode === 'open' && origin === 'pending'
+  const readOnly = mode === 'choose' && req.answerInWindow === true
   const picking = (mode === 'choose' && !ask.waiting) || mode === 'open'
   return {
     mode,
     tone: toneOf(friend, req),
     title: req?.login ? LOGIN_CODE_TEXT.title(plain(friend.nick)) : isHeldOptions(req?.options) ? heldTitle(plain(friend.nick)) : BOX_TEXT.title(plain(friend.nick)),
     headLine: picking ? BOX_TEXT.waiting : '',
-    open: mode === 'open' ? BOX_TEXT.openTerm : '',
+    open: mode === 'open' || (readOnly && canOpen) ? BOX_TEXT.openTerm : '',
     openOff: checking,
-    see: mode === 'choose' && canOpen ? BOX_TEXT.seeScreen : '',
+    see: mode === 'choose' && canOpen && !readOnly ? BOX_TEXT.seeScreen : '',
     away: mode === 'reply' ? BOX_TEXT.replyHere : mode === 'away' ? (canOpen && origin === 'own' ? BOX_TEXT.notAsn(friend.device || BOX_TEXT.thatDevice) : BOX_TEXT.away(friend.device || BOX_TEXT.thatDevice)) : checking ? BOX_TEXT.checking : '',
   }
 }

@@ -66,8 +66,7 @@ test('守門：全文不進儲存、網址、console；只有選項按鈕，沒�
   assert.match(block, /pqDecideArgs\(/, '送出前先過 decideArgs')
   const body = askBodySource()
   assert.ok(!/<input|<textarea|contenteditable|v-html/.test(body), '沒有輸入框，全文不走 v-html')
-  assert.match(body, /:disabled="ask\.busy \|\| !ask\.armed"/)
-  // 排版（#921b）：沒有說明句、沒有「哪台電腦／哪個夥伴／內容」標籤列
+  assert.match(body, /:disabled="ask\.busy \|\| !ask\.armed \|\| !!o\.blocked"/)
   for (const gone of ['deviceLabel', 'windowLabel', 'textLabel', 'PERMREQ_TEXT.lead', 'PERMREQ_TEXT.title', 'm-ops-lead', '<dl', '<dt', '<dd']) assert.ok(!body.includes(gone), `不再有 ${gone}`)
   assert.match(body, /<div class="m-term-preview m-perm-text"><template v-for="\(g, i\) in ruleSegments\(shown\.text\)"[^>]*><hr class="m-perm-rule" aria-hidden="true" v-if="g\.rule"><template v-else>\{\{ g\.text \}\}<\/template><\/template><\/div>/, '內容仍是文字節點、版型 class 不變')
   assert.match(body, /\|\| \{ text: cur\.text, notes: \{\} \}/, '沒有去重時畫的是電腦送來的全文')
