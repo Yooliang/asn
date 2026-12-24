@@ -144,7 +144,8 @@ export const SettingsPanel = {
     const addCancel = (bind, vendor) => { if (bind || vendor) act('open-setting', 'accounts') }
     const curDev = computed(() => (picked.value ? devs.value.find(d => d.key === picked.value) ?? null : null))
     const view = ref('info')
-    const openInfo = key => { if (addSt.value) { addSt.value.listMsg = ''; addSt.value.listKind = '' } picked.value = key; view.value = 'info'; askRemove.value = false; renaming.value = false }
+    const clearCloudMsg = () => { if (addSt.value) { addSt.value.listMsg = ''; addSt.value.listKind = '' } }
+    const openInfo = key => { clearCloudMsg(); picked.value = key; view.value = 'info'; askRemove.value = false; renaming.value = false }
     const openTasks = key => { picked.value = key; view.value = 'tasks'; askRemove.value = false; renaming.value = false; act('tm-open') }
     const renameFailOf = d => (d && props.st.renameNode === d.key ? props.st.renameError || '' : '')
     const backToList = () => { leaveView(); if (props.st.renameError) act('device-rename-clear'); picked.value = ''; view.value = 'info'; askRemove.value = false; renaming.value = false }
@@ -250,20 +251,28 @@ export const SettingsPanel = {
       if (!switchTargets(vendor, a).some(x => x.node === b.node)) return
       act('row-switch', { vendor, email: a.account, node: b.node, label: b.label, self: b.self })
     }
-    // MiniMax 的輸入欄只留在元件裡：送出就清空，不進設定頁快照
-    // 設備改名：名字只有一個（存在後台）；輸入只在這個元件裡，存的時候才交給樞紐
     const renaming = ref(false), renameText = ref('')
     const renameErr = computed(() => (renameText.value.trim() === '' ? '' : deviceNameError(renameText.value)))
-    const renameStart = () => { renameText.value = curDev.value?.named ? curDev.value.label : ''; renaming.value = true; act('device-rename-clear') }
-    const renameCancel = () => { renameText.value = ''; renaming.value = false; act('device-rename-clear') }
+    const renameStart = () => { renameText.value = curDev.value?.named ? curDev.value.label : ''; renaming.value = true; clearCloudMsg(); act('device-rename-clear') }
+    const renameCancel = () => { renameText.value = ''; renaming.value = false; clearCloudMsg(); act('device-rename-clear') }
     const renameTexts = { label: PHONE_KNOWN_TEXT.renameLabel, hint: PHONE_KNOWN_TEXT.renameHint, save: PHONE_KNOWN_TEXT.renameSave, cancel: PHONE_KNOWN_TEXT.renameCancel }
     const renameSave = () => {
       const node = curDev.value?.key
       if (!node || deviceNameError(renameText.value)) return
-      if (revocable.value) void add.value.rename(node, renameText.value)
-      else act('device-rename', { node, name: renameText.value.trim() })
+      const name = renameText.value.trim()
+      if (props.st.renameError) act('device-rename-clear')
+      renameSent = { node, name }
+      if (revocable.value) void add.value.rename(node, name).then(ok => { if (ok === false) renameReopen(node) })
+      else act('device-rename', { node, name })
       renaming.value = false; renameText.value = ''; view.value = 'info'
     }
+    const cloudFail = computed(() => (revocable.value && addSt.value?.listKind === 'fail' ? addSt.value.listMsg : ''))
+    let renameSent = null
+    const renameReopen = node => {
+      if (renaming.value || renameSent?.node !== node || curDev.value?.key !== node || view.value !== 'info') return
+      renameText.value = renameSent.name; renaming.value = true
+    }
+    watch(() => renameFailOf(curDev.value), text => { if (text) renameReopen(curDev.value.key) })
     const rp = computed(() => props.st.replace || { cards: [], busy: '', error: '', note: '' })
     const peers = computed(() => (props.st.known && Array.isArray(props.st.known.peers) ? props.st.known.peers : []).map(p => ({ ...p, id: p.node })))
     const joined = computed(() => joinKnown(allDevs.value, peers.value))
@@ -308,7 +317,7 @@ export const SettingsPanel = {
     const { lay: windowLay } = useLayout(props)
     const closeOptions = CLOSE_CHOICES.map(value => ({ value, label: CLOSE_LABEL[value] }))
     const remoteGuide = useRemoteGuide({ dev: () => curDev.value, flow: () => props.remoteCli, installUi: () => props.installUi, unread: () => Boolean(props.st.rosterUnread), act, launch: v => emit('launch', v) })
-    return { remoteGuide, installPanel, renameFailOf, ADD_TEXT, add, addSt, askRevoke, revocable, revokeNow, startAdd, pairCloud, addCloud, addPc, addCancel, openVendors, keepOpen, panelLayout, detailLayout, deviceHead, peerBlockedLayout, renameTexts, PHONE_KNOWN_TEXT, LAUNCH_MAX_NOTE, TM, openTasks, KNOWN, deskFpMark, groupFp, shortFp, NAME_MAX, deviceNameError, view, setView, curBlocked, curForgotten, blockedKey, knownReadError, retryKnown, forgetFailLine, deskRowFp, deskRowBlocked, deviceListLayout, deviceDetailLayout, deviceFp, deskFp, openInfo, renaming, renameText, renameErr, renameStart, renameCancel, renameSave, joined, removed, curKnown, phoneKnown, forgetBox, forget, gripKey, rowLine,
+    return { remoteGuide, installPanel, renameFailOf, cloudFail, ADD_TEXT, add, addSt, askRevoke, revocable, revokeNow, startAdd, pairCloud, addCloud, addPc, addCancel, openVendors, keepOpen, panelLayout, detailLayout, deviceHead, peerBlockedLayout, renameTexts, PHONE_KNOWN_TEXT, LAUNCH_MAX_NOTE, TM, openTasks, KNOWN, deskFpMark, groupFp, shortFp, NAME_MAX, deviceNameError, view, setView, curBlocked, curForgotten, blockedKey, knownReadError, retryKnown, forgetFailLine, deskRowFp, deskRowBlocked, deviceListLayout, deviceDetailLayout, deviceFp, deskFp, openInfo, renaming, renameText, renameErr, renameStart, renameCancel, renameSave, joined, removed, curKnown, phoneKnown, forgetBox, forget, gripKey, rowLine,
       accountLayout, acctView, acctViewBar, pickAcctView: pickAccountView, wallCells, wallPartners, QUOTA_TEXT, shareKey, mmEmail, mmKey, mmOpen, addMinimax, devRows, cloudSlotOf, rowResult, pickMenu, pressShareYes, accountMenuItems, shareConfirmOf, loginLostOf, loginNotices, reloginHere, reloginAttrs, askLocalRelogin, localReloginRowOf, busyNow, pressDev,
       act, usageTab, profileLayout, updateList, updateLayout, updateReload, notifyList, notifyLayout, notifyValues, notifyToggle, voiceList, voiceLayout, about, aboutLayout, aboutLogViewer, modLine: modStatusLine, pickFile, USAGE_NOTE, accountLine, termServerHelp, termServerStateLine, termFetchLine, TERM_SERVER_MISSING_NOTE, TERM_FIXED_NOTE, termFixedProblem, termServerWhyLine, keyProtectionNote,
       rp, REPLACE_TEXT, cat, catIcon, ROSTER_TEXT, usedOnText, DESK_RELOGIN_TEXT, switchTargets, devs, curDev, askRemove, backToList, removeNow, dragKey, overKey, overAfter, gripDown, gripMove, gripUp, gripCancel, DEVICE_TEXT, canRemoveRow, NO_QUOTA_TEXT, isIncomplete: loginIncomplete, INCOMPLETE_LABEL, INCOMPLETE_REASON, usableAt: a => usableAtText(a),
@@ -476,7 +485,7 @@ export const SettingsPanel = {
             <asn-web-sessions v-if="hostReady()" :layout="deviceListLayout"><template #idle><asn-web-idle :layout="deviceListLayout"></asn-web-idle></template></asn-web-sessions>
           </template>
           <asn-device-detail v-else :layout="detailLayout" :head="deviceHead" :dev="curDev" :guided="remoteGuide.on" :known="phoneKnown || curKnown" :known-error="peerVerify ? peerVerify.kp.listError : ''" :note="peerVerify ? peerVerify.ownNote() : ''" :device-fp="deskFp" :asn-update="deviceUpdate" :avatar-of="avatarOf" @asn-update="$emit('device-update')" @buddy="$emit('buddy', $event)" :known-st="phone ? null : st.known" :quota="st.quotaReaders" :quota-text="QUOTA_TEXT" :accounts="st.accounts" :pane="view === 'tasks' && !st.taskMgr ? 'info' : view" @pane="setView" :ask-remove="askRemove" :revocable="revocable" :ask-revoke="askRevoke" :revoke-busy="Boolean(addSt && addSt.busy)" :revoke-note="(addSt && addSt.listMsg) || ''" :revoke-kind="(addSt && addSt.listKind) || 'fail'" @revoke-ask="askRevoke = true" @revoke-no="askRevoke = false" @revoke-yes="revokeNow"
-            :renaming="renaming" v-model:name-model="renameText" :name-hint="renameErr" :rename-texts="renameTexts" :name-busy="Boolean(st.known && st.known.busy)" :extra-tabs="!phone && curDev.self && Boolean(st.taskMgr)" :usage-tab="usageTab" :rename-fail="renameFailOf(curDev)" :error="(st.known && st.known.error) || ''" v-model:mm-open-model="mmOpen" v-model:mm-email-model="mmEmail" v-model:mm-key-model="mmKey"
+            :renaming="renaming" v-model:name-model="renameText" :name-hint="renameErr" :rename-texts="renameTexts" :name-busy="Boolean(st.known && st.known.busy)" :extra-tabs="!phone && curDev.self && Boolean(st.taskMgr)" :usage-tab="usageTab" :rename-fail="renameFailOf(curDev) || cloudFail" :error="(st.known && st.known.error) || ''" v-model:mm-open-model="mmOpen" v-model:mm-email-model="mmEmail" v-model:mm-key-model="mmKey"
             @back="backToList" @act="act" @rename-start="renameStart" @rename-save="renameSave" @rename-cancel="renameCancel" @show-back="act('device-show', curDev.key)" @remove-ask="askRemove = true" @remove-yes="removeNow" @remove-no="askRemove = false" @mm-add="addMinimax">
             <template #before>
             <asn-peer-blocked v-if="curBlocked && curKnown" :layout="peerBlockedLayout" :notice="KNOWN.reacceptNotice(curDev.identity.title)" :reaccept="KNOWN.reaccept" :busy="st.known.busy" @ask="forget.askReaccept(curKnown)"></asn-peer-blocked>
