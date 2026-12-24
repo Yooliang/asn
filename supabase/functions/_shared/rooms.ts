@@ -306,7 +306,8 @@ export async function postMessage(
   if (isReply(res)) return res;
   if (deps.beforeRing) await deps.beforeRing(res.data.seq);
   if (res.data.duplicate === true) return replayOf(res.data);
-  await Promise.all((res.data.bell_topics ?? []).map((t: string) => deps.ring(t, { kind: "room" }, { room, seq: res.data.seq })));
+  const topics: string[] = res.data.bell_topics ?? [];
+  await Promise.all(topics.map((t, i) => deps.ring(t, { kind: "room" }, i === 0 ? { room, seq: res.data.seq, topics } : undefined)));
   deps.afterPost?.(room, res.data.seq);
   return { status: 200, body: { seq: res.data.seq, ...reply } };
 }
