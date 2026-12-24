@@ -7,15 +7,16 @@
 //! 寄件視窗名不能自填：沿父行程鏈找 ~/.claude/sessions 登記的 claude 程序（備援 CLAUDE_CODE_MESSAGING_SOCKET）。
 //! 輸出 `sent id=…`（或 `posted room=… seq=…`）；錯誤印到 stderr，結束碼：1 用法／內容、2 認不出呼叫者、4 後端錯誤、
 //! 5 信已寄出但有附件沒附上（#1205；stderr 說明缺哪幾個，不要重寄整封信，只再寄缺的附件）。
+//! 寄成功後在 ~/.asn/machine-<節點>/ 留記號給橋：`replied/<信件id>`（直接回信）、`sent/<sha1>`（曾寄給某節點／視窗）。
 use super::caller::{backend, find_caller, identity, relay, whoami};
 use super::env::Env;
-use super::unsure::{mark_name, maybe_posted, no_answer, Unsure, MAYBE_SENT};
 use super::upload::{attachment_text, prepare_files, tall_image_hint, upload_items, EXIT_ATTACH_MISSING, MAX_FILES};
 use super::{Fail, Io, R};
 use crate::attach::{missing_attachment_names, missing_attachments_message};
 use crate::bridge::core::sent_mark_name;
 use serde_json::{json, Value};
 use std::path::Path;
+use super::unsure::{mark_name, maybe_posted, no_answer, Unsure, MAYBE_SENT};
 
 const MAX_BODY: usize = 20000;
 
