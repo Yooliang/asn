@@ -352,8 +352,13 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
             #[cfg(desktop)]
             let fp_wake_bell = fp_notify.clone();
             let rings = r.link.subscribe();
+            let tell = handle.clone();
             if handle.state::<App>().shot.is_none() {
-                link_run::start(r.clone(), &handle.state::<App>().data_dir);
+                link_run::start(r.clone(), &handle.state::<App>().data_dir, move |on| {
+                    if let Err(e) = tell.emit(link_run::REPLACED_EVENT, serde_json::json!({ "on": on })) {
+                        elog!("link-replaced emit failed: {e}");
+                    }
+                });
             }
             tauri::async_runtime::spawn(async move {
                 let topic = bell::await_topic(|| r.api("whoami", None), |_| {}).await;

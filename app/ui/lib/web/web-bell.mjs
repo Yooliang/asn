@@ -5,6 +5,7 @@ export const BELL_HEARTBEAT_MS = 30_000
 export const BELL_EVENT = 'relay-bell'
 export const BELL_DOWN_TEXT = '即時通知連不上了，新信會稍晚才到。'
 export const LINK_DOWN_TEXT = '即時通知暫時不通，新信會稍晚才到。'
+export const LINK_REPLACED_TEXT = '即時通知改由另一個開著的 ASN 接收，這裡照樣收得到新信。'
 export const BELL_DOWN_ACTION = '重新連線'
 
 export const bellRetryDelay = failures => Math.min(BELL_RETRY_MAX_MS, BELL_RETRY_BASE_MS * 2 ** Math.min(20, Math.max(0, failures - 1)))
