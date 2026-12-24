@@ -1,7 +1,7 @@
 use super::*;
 use crate::bridge::rooms::{room_uuid, Cursors};
 use crate::cli::testsupport::{Fake, Req, Resp};
-use std::sync::Mutex;
+use std::sync::{atomic::Ordering::SeqCst, Mutex};
 
 const ME: &str = "T~T-收件匣";
 const NOW: u64 = 1_793_000_000_000;
@@ -9,6 +9,7 @@ const NOW: u64 = 1_793_000_000_000;
 struct Room {
     fake: Fake,
     msgs: Arc<Mutex<Vec<Value>>>,
+    down: Arc<std::sync::atomic::AtomicUsize>,
 }
 
 fn say(seq: u64, body: &str, for_me: bool) -> Value {
@@ -19,7 +20,12 @@ fn say(seq: u64, body: &str, for_me: bool) -> Value {
 fn room_with(read_seq: u64, created_at: &'static str) -> Room {
     let msgs: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(vec![]));
     let m2 = msgs.clone();
+    let down = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let d2 = down.clone();
     let fake = Fake::start(move |req: &Req, _| {
+        if req.action() == "room_list" && d2.fetch_update(SeqCst, SeqCst, |n| n.checked_sub(1)).is_ok() {
+            return Resp::json(500, json!({"error": "internal"}));
+        }
         let all = m2.lock().unwrap();
         let last = all.last().map(|m| m["seq"].as_u64().unwrap()).unwrap_or(0);
         match req.action().as_str() {
@@ -33,7 +39,7 @@ fn room_with(read_seq: u64, created_at: &'static str) -> Room {
             _ => Resp::json(404, json!({"error": "not_found"})),
         }
     });
-    Room { fake, msgs }
+    Room { fake, msgs, down }
 }
 
 struct Box_ {
@@ -114,17 +120,18 @@ async fn 後台不給看群組時不當成收信失敗() {
     for status in [403, 404] {
         let fake = Fake::start(move |_: &Req, _| Resp::json(status, json!({"error": "forbidden"})));
         let mut b = open(tempfile::tempdir().unwrap());
-        assert_eq!(pull(&Room { fake, msgs: Default::default() }, &mut b).await, Ok(0));
+        assert_eq!(pull(&Room { fake, msgs: Default::default(), down: Default::default() }, &mut b).await, Ok(0));
     }
 }
 
 #[tokio::test]
-async fn 主迴圈_門鈴響就收群組() {
+async fn 主迴圈_門鈴響就收群組_讀不到會自己再試() {
     let r = room_with(0, "2026-10-26T00:00:00Z");
     let d = tempfile::tempdir().unwrap();
     let mut cfg = InboxCfg::from_env("T", d.path(), &crate::bridge::core::Config::from_env("T", d.path().to_path_buf()));
     cfg.dir = d.path().to_path_buf();
     cfg.poll_ms = 600_000;
+    cfg.backoff_ms = vec![30];
     cfg.scan = |_| vec![];
     let (wake, shutdown) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
     let api = Arc::new(Relay::new(r.fake.url(), "k".into(), "T".into(), "T".into()));
@@ -145,6 +152,10 @@ async fn 主迴圈_門鈴響就收群組() {
     r.msgs.lock().unwrap().push(say(1, "@T-收件匣 在嗎", true));
     wake.notify_one();
     assert!(until(1).await);
+    r.down.store(2, SeqCst);
+    r.msgs.lock().unwrap().push(say(2, "@T-收件匣 還在嗎", true));
+    wake.notify_one();
+    assert!(until(2).await, "後台一時讀不到，不等下一次門鈴");
     shutdown.notify_one();
     h.await.unwrap();
 }
