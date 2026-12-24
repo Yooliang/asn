@@ -74,7 +74,7 @@ test('#4366 notify-guard 只認呼叫算用：聊天與用量資料夾裡呼叫�
 
 test('#4359 只匯入常數不算繞道：partner-ops 只拿 HANDOVER_PATH_MARK 那種匯入不進基準，真的建底部條、橫幅、通知分頁寫入仍算', () => {
   const page = path.join(UI, 'pages/x/new.mjs')
-  const constants = scanBypass([page], () => "import { BAR_LONG_CHARS, BAR_PRIORITY } from '../../lib/status/bar-status.mjs'\nimport { BANNER_CLOSE } from '../../lib/notice/banner-host.mjs'\nimport { D_MAX } from '../../lib/notice/notice-d-store.mjs'")
+  const constants = scanBypass([page], () => "import { BAR_LONG_CHARS, BAR_PRIORITY } from '../../lib/status/bar-status.mjs'\nimport { bannerCloseText } from '../../lib/notice/banner-host.mjs'\nimport { D_MAX } from '../../lib/notice/notice-d-store.mjs'")
   assert.deepEqual(constants['ui/lib/status/bar-status.mjs'], [], '只匯入底部條的常數不是自己畫底部條')
   assert.deepEqual(constants['ui/lib/notice/banner-host.mjs'], [])
   assert.deepEqual(constants['ui/lib/notice/notice-d-store.mjs'], [])

@@ -1,9 +1,10 @@
+import { t } from '../i18n/t.mjs'
 import { cancelLostText, cancelSendingText, LAUNCH_GIVE_UP_MS, LAUNCH_POLL_MS, appearedIn, appearedModel, launchCancelErrorText, launchProgressView, modelUsedOf } from './mobile-launch.mjs'
 import { usedModelLabel } from '../launch/remote-launch-models.mjs'
 import { createPollMemory } from '../partner/poll-trouble.mjs'
 import { LOST_TEXT } from '../partner/partner-ops.mjs'
 
-export const NOT_SEEN_TEXT = '還沒看到新視窗出現在名單上。可以稍後再看看名單。'
+export const notSeenText = () => t('launch_track.not_seen')
 export const LAUNCH_CANCEL_WAIT_MS = 150_000
 
 export async function trackLaunch(t, { api, friends, launcherOf, refreshRoster, onUpdate, alive, now = Date.now, sleep = ms => new Promise(r => setTimeout(r, ms)) }) {
@@ -35,7 +36,7 @@ export async function trackLaunch(t, { api, friends, launcherOf, refreshRoster, 
     if (!alive()) return false
     if (poll.fails) console.info('[ASN] 開新夥伴等不到結果', `最後一次查詢失敗：${poll.why}`)
     if (lastCancel) onUpdate(stoppedCancel())
-    else onUpdate({ ...(lastStuck ? { vphase: 'waiting', text: lastStuckText } : poll.blind() ? { vphase: 'lost', text: LOST_TEXT } : { vphase: 'waiting', text: NOT_SEEN_TEXT }), stuck: lastStuck, stopped: true, canCancel: t.canCancel === true, cancelling: false, cancelState: '' })
+    else onUpdate({ ...(lastStuck ? { vphase: 'waiting', text: lastStuckText } : poll.blind() ? { vphase: 'lost', text: LOST_TEXT } : { vphase: 'waiting', text: notSeenText() }), stuck: lastStuck, stopped: true, canCancel: t.canCancel === true, cancelling: false, cancelState: '' })
   } catch (e) {
     console.info('[ASN] 開新夥伴追蹤中斷', String(e?.message ?? e))
     if (alive() && lastCancel) onUpdate(stoppedCancel())

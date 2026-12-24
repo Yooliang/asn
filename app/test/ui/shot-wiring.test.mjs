@@ -40,10 +40,10 @@ test('貼上圖片先進標註畫面，不再直接送出', () => {
   assert.ok(!/sendFile\(/.test(paste))
 })
 
-test('標註畫面與覆蓋視窗：不用 v-html／innerHTML，按鈕都有中文 aria-label', () => {
+test('標註畫面與覆蓋視窗：不用 v-html／innerHTML，按鈕都有 aria-label', () => {
   for (const f of ['ui/lib/photo/annotator.mjs', 'ui/pages/shot/shot.js', 'ui/pages/shot/shot.html']) assert.ok(!/v-html|innerHTML/.test(read(f)), f)
   const a = read('ui/lib/photo/annotator.mjs')
-  for (const w of ['復原', '重做', '清除全部標註', '顏色：', '粗細：']) assert.ok(a.includes(w), w)
+  for (const w of ['undo', 'redo', 'clear', 'color_is', 'size_is']) assert.ok(a.includes(`:aria-label="t('annotator.${w}'`), w)
 })
 
 test('覆蓋視窗用的頁面有被 Tauri 打包（ui 資料夾內）且 Esc／右鍵可取消', () => {

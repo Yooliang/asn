@@ -1,3 +1,4 @@
+import { t } from '../i18n/t.mjs'
 import { makeUsageApi } from '../core/tauri.mjs'
 import { usageErrorText } from '../notice/plain-errors.mjs'
 import { formatTokenCount } from '../usage/usage-format.mjs'
@@ -13,14 +14,14 @@ const totalTokens = t => (t.input || 0) + (t.output || 0) + (t.cacheWrite || 0) 
 
 // 一格（今天、近 7 天…）要顯示的文字
 export function periodView(p) {
-  const t = p ?? {}
+  const v = p ?? {}
   return {
-    key: t.key, label: t.label,
-    cost: fmtCost(t.costUsd), tokens: formatTokenCount(totalTokens(t)), messages: t.messages || 0,
-    detail: `輸入 ${formatTokenCount(t.input || 0)}、輸出 ${formatTokenCount(t.output || 0)}、快取寫入 ${formatTokenCount(t.cacheWrite || 0)}、快取讀取 ${formatTokenCount(t.cacheRead || 0)}`,
-    models: (t.models ?? []).map(m => ({
+    key: v.key, label: v.label,
+    cost: fmtCost(v.costUsd), tokens: formatTokenCount(totalTokens(v)), messages: v.messages || 0,
+    detail: t('claude_usage.detail', { input: formatTokenCount(v.input || 0), output: formatTokenCount(v.output || 0), cache_write: formatTokenCount(v.cacheWrite || 0), cache_read: formatTokenCount(v.cacheRead || 0) }),
+    models: (v.models ?? []).map(m => ({
       model: m.model, priced: m.priced !== false,
-      cost: m.priced === false ? '未列價目' : fmtCost(m.costUsd), tokens: formatTokenCount(totalTokens(m)), messages: m.messages || 0,
+      cost: m.priced === false ? t('claude_usage.no_price') : fmtCost(m.costUsd), tokens: formatTokenCount(totalTokens(m)), messages: m.messages || 0,
     })),
   }
 }
@@ -32,9 +33,9 @@ export function usageView(s) {
   const unpriced = s.unpricedModels ?? []
   return {
     periods,
-    empty: !s.rootsFound ? '這台電腦上找不到 Claude Code 的對話記錄資料夾。' : (periods.every(p => !p.messages) ? '本月還沒有可統計的對話記錄。' : ''),
-    unpriced: unpriced.length ? `這些模型還沒有內建價目，只列 token、不計入成本：${unpriced.join('、')}` : '',
-    priceLine: s.priceDate ? `價目依 Anthropic 官方公開定價（${s.priceDate} 抄錄），不含批次折扣與其他加價項目。` : '',
+    empty: !s.rootsFound ? t('claude_usage.no_folder') : (periods.every(p => !p.messages) ? t('claude_usage.nothing_yet') : ''),
+    unpriced: unpriced.length ? t('claude_usage.unpriced', { models: unpriced.join(t('common.list_separator')) }) : '',
+    priceLine: s.priceDate ? t('claude_usage.price_line', { date: s.priceDate }) : '',
     files: s.files || 0,
   }
 }

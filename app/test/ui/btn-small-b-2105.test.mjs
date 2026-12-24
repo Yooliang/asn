@@ -20,7 +20,7 @@ test('#2105 電腦小檔 B：通話、標註、等開窗三個檔不再有舊按
 
 test('#2105 電腦小檔 B：標註的取消在左、傳送在右（主要級）；通話的掛斷用危險狀態', () => {
   const a = read('lib/photo/annotator.mjs')
-  const cancel = a.indexOf('@click="cancel">取消')
+  const cancel = a.indexOf('@click="cancel">{{ t(\'common.cancel\') }}')
   const send = a.indexOf('level="primary"')
   assert.ok(cancel > 0 && send > cancel, '取消要排在傳送左邊')
   assert.match(a, /<asn-actions>/)
@@ -48,6 +48,6 @@ test('#2105 電腦小檔 B：靜音鈕保留 aria-pressed；標註忙碌時傳�
   const c = read('lib/call/call-view.mjs')
   assert.match(c, /<asn-button :aria-pressed="state\.muted" :disabled="state\.phase === 'starting'" @click="\$emit\('mute'\)">/)
   const a = read('lib/photo/annotator.mjs')
-  assert.match(a, /<asn-button :disabled="busy" @click="cancel">取消<\/asn-button>/)
+  assert.match(a, /<asn-button :disabled="busy" @click="cancel">\{\{ t\('common\.cancel'\) \}\}<\/asn-button>/)
   assert.match(a, /<asn-button level="primary" :disabled="busy" @click="finish">/)
 })

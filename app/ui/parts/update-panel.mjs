@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n/t.mjs'
 import { AsnButton, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { PLAY_BUTTON_LABEL, PLAY_LATEST_TEXT, PLAY_NOTICE_NOT_AUTO, playNewText } from '../lib/update/play-update.mjs'
 import { LOADING_TEXT } from '../lib/update/releases.mjs'
@@ -18,7 +19,7 @@ export function updateItems(caps) {
   ]
 }
 
-const WEB_RELOAD_TEXT = '網頁版由伺服器更新，重新整理頁面就是最新版。'
+const webReloadText = () => t('update_panel.web_reload')
 export const reloadOnly = caps => caps?.shellSelfUpdate === false && caps?.storeUpdate === false
 
 export const AsnUpdatePanel = {
@@ -41,16 +42,16 @@ export const AsnUpdatePanel = {
     const has = kind => props.items.some(i => i.kind === kind)
     const playText = computed(() => (props.play.kind === 'new' ? playNewText(props.play.version) : ''))
     const resultKind = computed(() => ({ ok: 'ok', err: 'fail', busy: 'busy' })[props.status.tone] ?? '')
-    return { stack, lay, has, playText, resultKind, PLAY_BUTTON_LABEL, PLAY_LATEST_TEXT, PLAY_NOTICE_NOT_AUTO, WEB_RELOAD_TEXT }
+    return { stack, lay, has, playText, resultKind, PLAY_BUTTON_LABEL, PLAY_LATEST_TEXT, PLAY_NOTICE_NOT_AUTO, webReloadText, t }
   },
-  template: `<asn-note v-if="reload" class="asn-update-reload" :class="lay">{{ WEB_RELOAD_TEXT }}</asn-note>
+  template: `<asn-note v-if="reload" class="asn-update-reload" :class="lay">{{ webReloadText() }}</asn-note>
   <template v-if="!stack">
-    <section v-if="has('toggle') || has('check')" class="set-card asn-update-card" :class="lay" aria-label="更新">
-      <asn-setting-row v-if="has('toggle')" label="自動檢查更新">
-        <asn-toggle :model-value="autoCheck" aria-label="自動檢查更新" @change="v => $emit('toggle', v)"></asn-toggle>
+    <section v-if="has('toggle') || has('check')" class="set-card asn-update-card" :class="lay" :aria-label="t('device_detail.update')">
+      <asn-setting-row v-if="has('toggle')" :label="t('update_panel.auto')">
+        <asn-toggle :model-value="autoCheck" :aria-label="t('update_panel.auto')" @change="v => $emit('toggle', v)"></asn-toggle>
       </asn-setting-row>
       <div v-if="has('check')" class="upd-row">
-        <asn-button @click="$emit('check')" :disabled="checking || busy">立即檢查</asn-button>
+        <asn-button @click="$emit('check')" :disabled="checking || busy">{{ t('update_panel.check') }}</asn-button>
         <div class="upd-result">
           <asn-status v-if="resultKind" :kind="resultKind" :text="status.head"></asn-status>
           <asn-note v-else>{{ status.head }}</asn-note>
@@ -83,21 +84,21 @@ export const AsnReleaseLog = {
   emits: ['retry'],
   setup(props) {
     const noteKind = globalThis.Vue.computed(() => (props.retry ? 'unreadable' : props.note === LOADING_TEXT ? 'busy' : 'empty'))
-    return { ...useLayout(props), noteKind }
+    return { ...useLayout(props), noteKind, t }
   },
-  template: `<section v-if="!stack" class="asn-update-log" :class="lay" aria-label="版本更新記錄">
-    <b>版本更新記錄</b>
+  template: `<section v-if="!stack" class="asn-update-log" :class="lay" :aria-label="t('update_panel.log')">
+    <b>{{ t('update_panel.log') }}</b>
     <asn-status v-if="note" :kind="noteKind" :text="note" :retry="retry" @retry="$emit('retry')"></asn-status>
     <article v-for="e in log" :key="e.version" class="asn-update-log-item" :class="[lay, e.tag]">
-      <header><span class="asn-update-log-ver" :class="lay">{{ e.version }}</span><span v-if="e.tag === 'current'" class="asn-update-log-tag" :class="lay">目前版本</span><span v-else-if="e.tag === 'update'" class="asn-update-log-tag upd" :class="lay">可更新</span><time v-if="e.date" :class="lay">{{ e.date }}</time></header>
+      <header><span class="asn-update-log-ver" :class="lay">{{ e.version }}</span><span v-if="e.tag === 'current'" class="asn-update-log-tag" :class="lay">{{ t('update_panel.current') }}</span><span v-else-if="e.tag === 'update'" class="asn-update-log-tag upd" :class="lay">{{ t('update_panel.available') }}</span><time v-if="e.date" :class="lay">{{ e.date }}</time></header>
       <ul><li v-for="(l, i) in e.lines" :key="i">{{ l }}</li></ul>
     </article>
   </section>
-  <div v-else class="m-card m-form asn-update-log" :class="lay" aria-label="版本更新記錄">
-    <b>版本更新記錄</b>
+  <div v-else class="m-card m-form asn-update-log" :class="lay" :aria-label="t('update_panel.log')">
+    <b>{{ t('update_panel.log') }}</b>
     <asn-status v-if="note" :kind="noteKind" :text="note" :retry="retry" @retry="$emit('retry')"></asn-status>
     <article class="asn-update-log-item" :class="lay" v-for="e in log" :key="e.version">
-      <header><span class="asn-update-log-ver" :class="lay">{{ e.version }}</span><span class="asn-update-log-tag" :class="lay" v-if="e.tag === 'current'">目前版本</span><span class="asn-update-log-date" :class="lay" v-if="e.date">{{ e.date }}</span></header>
+      <header><span class="asn-update-log-ver" :class="lay">{{ e.version }}</span><span class="asn-update-log-tag" :class="lay" v-if="e.tag === 'current'">{{ t('update_panel.current') }}</span><span class="asn-update-log-date" :class="lay" v-if="e.date">{{ e.date }}</span></header>
       <ul><li v-for="(l, i) in e.lines" :key="i">{{ l }}</li></ul>
     </article>
   </div>`,

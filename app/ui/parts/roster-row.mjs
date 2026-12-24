@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n/t.mjs'
 import { AsnWaitHand } from './ask-box.mjs'
 
 const ROOT = { friend: 'buddy', room: 'room-btn', term: 'buddy term-buddy' }
@@ -25,6 +26,7 @@ export const AsnRosterRow = {
     on: { type: Boolean, default: false },
   },
   emits: ['open'],
+  setup: () => ({ t }),
   computed: {
     rootClass() {
       return [ROOT[this.kind] || ROOT.friend, { offline: this.offline, pending: this.pending, on: this.on }]
@@ -33,7 +35,7 @@ export const AsnRosterRow = {
   template: `<button :class="rootClass" type="button" @click="$emit('open')">
     <slot name="avatar"></slot>
     <span class="b-text">
-      <span class="b-line"><span class="b-nick" v-if="nameHtml" v-html="name"></span><span class="b-nick" v-else>{{ name }}</span><span class="b-st" v-if="count !== null">({{ count }} 人)</span><span class="b-ctx" :class="{ danger: ctx.danger }" v-if="ctx">{{ ctx.text }}</span><span class="b-ctx danger b-elev" v-if="elev" :title="elev.tip">{{ elev.text }}</span><span class="b-st" v-if="note">{{ note }}</span><span class="term-tag" v-if="tag">{{ tag }}</span></span>
+      <span class="b-line"><span class="b-nick" v-if="nameHtml" v-html="name"></span><span class="b-nick" v-else>{{ name }}</span><span class="b-st" v-if="count !== null">{{ t('roster_row.people', { count }) }}</span><span class="b-ctx" :class="{ danger: ctx.danger }" v-if="ctx">{{ ctx.text }}</span><span class="b-ctx danger b-elev" v-if="elev" :title="elev.tip">{{ elev.text }}</span><span class="b-st" v-if="note">{{ note }}</span><span class="term-tag" v-if="tag">{{ tag }}</span></span>
       <span class="b-psm" v-if="psm && psmHtml" v-html="psm"></span><span class="b-psm" v-else-if="psm">{{ psm }}</span>
       <span class="b-psm b-last" v-if="last">{{ last }}</span>
     </span>

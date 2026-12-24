@@ -785,19 +785,19 @@
    "test": "test/ui/takeover-4974.test.mjs"
   },
   {
-   "key": "title|ui/lib/photo/annotator.mjs|<button class=\"an-btn\" title=\"復原（Ctrl+Z）\">",
+   "key": "title|ui/lib/photo/annotator.mjs|<button class=\"an-btn\" title=\"t('annotator.redo_key')\">",
    "kind": "title",
    "file": "ui/lib/photo/annotator.mjs",
-   "anchor": "<button class=\"an-btn\" title=\"復原（Ctrl+Z）\">",
+   "anchor": "<button class=\"an-btn\" title=\"t('annotator.redo_key')\">",
    "status": "例外",
    "note": "title 只多快捷鍵提示，復原／重做鈕可見且 aria-label 已命名",
    "test": "test/ui/touch-inventory-3184.test.mjs"
   },
   {
-   "key": "title|ui/lib/photo/annotator.mjs|<button class=\"an-btn\" title=\"重做（Ctrl+Y）\">",
+   "key": "title|ui/lib/photo/annotator.mjs|<button class=\"an-btn\" title=\"t('annotator.undo_key')\">",
    "kind": "title",
    "file": "ui/lib/photo/annotator.mjs",
-   "anchor": "<button class=\"an-btn\" title=\"重做（Ctrl+Y）\">",
+   "anchor": "<button class=\"an-btn\" title=\"t('annotator.undo_key')\">",
    "status": "例外",
    "note": "title 只多快捷鍵提示，復原／重做鈕可見且 aria-label 已命名",
    "test": "test/ui/touch-inventory-3184.test.mjs"

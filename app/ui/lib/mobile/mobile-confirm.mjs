@@ -1,5 +1,6 @@
+import { t } from '../i18n/t.mjs'
 import { shellConfirm } from '../../shells/android-confirm.mjs'
-export const NO_LOCK_TEXT = '這支手機沒有設定螢幕鎖，請先設定再查看終端'
+export const noLockText = () => t('remote_view.no_lock')
 export const CONFIRM_TIMEOUT_MS = 120_000
 
 export async function confirmViewer(win = globalThis, timeoutMs = CONFIRM_TIMEOUT_MS) {

@@ -33,7 +33,7 @@ export const DRAWING = {
 
 export const PASS_THROUGH = {
   'ui/lib/status/bar-status.mjs': new Set(['BAR_PRIORITY_MIN', 'BAR_PRIORITY_MAX', 'BAR_PRIORITY', 'BAR_SECONDS_DEFAULT', 'failHoldMs', 'BAR_LONG_CHARS', 'BAR_RECORD_MAX_CHARS', 'clipRecord', 'BAR_TONES', 'isLongText', 'wantsRecord', 'barTextParts', 'normalizePriority', 'normalizeSeconds']),
-  'ui/lib/notice/banner-host.mjs': new Set(['BANNER_CLOSE', 'bannerKind']),
+  'ui/lib/notice/banner-host.mjs': new Set(['bannerCloseText', 'bannerKind']),
   'ui/lib/notice/notice-d-store.mjs': new Set(['D_KEEP_MS', 'D_MAX', 'pruneEntries', 'readEntries']),
 }
 

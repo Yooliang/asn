@@ -108,7 +108,7 @@ export default {
     { op: 'match', pat: /player\.enqueue\(`call:\$\{\+\+spoken\}`, say, \{ stream: true \}\)/, why: '守門：通話念回信走分段', from: 'speech-stream.test.mjs:87' },
   ],
   'app/ui/lib/call/call-view.mjs': [
-    { op: 'notMatch', pat: /節點/, why: '守門：通話程式不碰金鑰、不直接連網；按鈕與畫面接上、文字純中文、不用 v-html', from: 'call-session.test.mjs:262', zhSkip: ['notice.node_mismatch.unknown', 'err.account.already_claimed', 'err.account.bad_node', 'err.account.invalid_key', 'err.account.tenant_not_yours', 'err.cloud.bad_id_prefix', 'err.cloud.bad_node_id', 'err.cloud.id_taken', 'err.cloud.nodes_full'] },
+    { op: 'notMatch', pat: /節點/, why: '守門：通話程式不碰金鑰、不直接連網；按鈕與畫面接上、文字純中文、不用 v-html', from: 'call-session.test.mjs:262', zhSkip: ['host_approve.done_agent', 'host_approve.done_bind', 'notice.node_mismatch.unknown', 'err.account.already_claimed', 'err.account.bad_node', 'err.account.invalid_key', 'err.account.tenant_not_yours', 'err.cloud.bad_id_prefix', 'err.cloud.bad_node_id', 'err.cloud.id_taken', 'err.cloud.nodes_full'] },
   ],
   'app/ui/lib/account/claude-accounts.mjs': [
     { op: 'has', pat: 'makeAccountsApi(invoke)', why: '接線守門：設定頁有這一塊、Rust 指令有註冊、前端不碰權杖', from: 'claude-accounts.test.mjs:170' },
@@ -160,7 +160,7 @@ export default {
     { op: 'notMatch', pat: /reissue|revokeOld/, why: '沒有重發金鑰（電腦版也沒有）：畫面寫明金鑰弄丟就撤銷後重新邀請', from: 'mobile-cloud.test.mjs:301', lf: true },
   ],
   'app/ui/lib/mobile/mobile-confirm.mjs': [
-    { op: 'match', pat: /NO_LOCK_TEXT = '這支手機沒有設定螢幕鎖，請先設定再查看終端'/, why: '手機查看前要先通過本人確認：前端模組、外殼、鎖死的 biometric 版本', from: 'android.test.mjs:583', lf: true },
+    { op: 'match', pat: /noLockText = \(\) => t\('remote_view\.no_lock'\)/, why: '手機查看前要先通過本人確認：前端模組、外殼、鎖死的 biometric 版本', from: 'android.test.mjs:583', lf: true },
   ],
   'app/ui/shells/android-confirm.mjs': [
     { op: 'match', pat: /if \(!bridge \|\| typeof bridge\[method\] !== 'function'\) return 'cancel'/, why: '手機查看前要先通過本人確認：前端模組、外殼、鎖死的 biometric 版本', from: 'android.test.mjs:584', msg: '橋不存在不能回 ok', lf: true },
@@ -284,7 +284,7 @@ export default {
     { op: 'match', pat: /renameCancel = \(\) => \{[^}]*renaming\.value = false[^}]*act\('device-rename-clear'\)/, why: '改名失敗：錯誤顯示在名字下面，開始改名與取消時清掉；重讀名單失敗不算改名失敗', from: 'device-known.test.mjs:39', msg: '取消時清掉舊錯誤' },
     { op: 'match', pat: /renameStart = \(\) => \{[^}]*act\('device-rename-clear'\)/, why: '改名失敗：錯誤顯示在名字下面，開始改名與取消時清掉；重讀名單失敗不算改名失敗', from: 'device-known.test.mjs:40', msg: '開始改名時清掉舊錯誤' },
     { op: 'match', pat: /if \(renaming\.value\) act\('device-rename-clear'\)/, why: '改名失敗：錯誤顯示在名字下面，開始改名與取消時清掉；重讀名單失敗不算改名失敗', from: 'device-known.test.mjs:41', msg: '離開這台時也清' },
-    { op: 'notMatch', pat: /已確認|未確認/, zhSkip: ['fp_mark.verified', 'fp_mark.not_verified'], why: '守門：設備列表每列只有 1 顆按鈕「詳情」（沒有上移／下移／帳號），電腦版畫面沒有「已確認／未確認」', from: 'device-known.test.mjs:62', lf: true },
+    { op: 'notMatch', pat: /已確認|未確認/, zhSkip: ['fp_mark.verified', 'fp_mark.not_verified', 'host_approve.done_bind'], why: '守門：設備列表每列只有 1 顆按鈕「詳情」（沒有上移／下移／帳號），電腦版畫面沒有「已確認／未確認」', from: 'device-known.test.mjs:62', lf: true },
     { op: 'match', pat: /act\('device-remove', k\)/, why: '永久移除要二次確認：確認區寫明對話與帳號資料不會被刪，有「確定移除」「取消」；確定才送 device-remove', from: 'device-list-page.test.mjs:211', lf: true },
     { op: 'match', pat: /device-move/, why: '接線：設定頁有上移／下移與已隱藏的設備', from: 'device-order.test.mjs:157' },
     { op: 'match', pat: /device-show/, why: '接線：設定頁有上移／下移與已隱藏的設備', from: 'device-order.test.mjs:158' },

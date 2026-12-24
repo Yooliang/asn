@@ -1,6 +1,11 @@
+import { t } from '../i18n/t.mjs'
 import { getLocal, setLocal } from './local-prefs.mjs'
 export const SKINS = ['aero', 'modern', 'line']
-export const SKIN_LABEL = { aero: '復古 Aero', modern: '現代 Flat', line: '清新 Bubble' }
+export const SKIN_LABEL = {
+  get aero() { return t('skin.aero') },
+  get modern() { return t('skin.modern') },
+  get line() { return t('skin.bubble') },
+}
 export const SKIN_SHORT = SKIN_LABEL
 export const DEFAULT_SKIN = 'aero'
 export const SKIN_KEY = 'asnSkin'

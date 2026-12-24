@@ -1,6 +1,7 @@
 // 設備頁籤的手動排序與自動隱藏（純邏輯，node 與瀏覽器都能跑；電腦版左邊頁籤、設定的設備頁籤、手機共用）。
 // 順序存在本機設定（asn-me.json 的 deviceOrder：節點鍵陣列）；手動顯示過的隱藏設備存在 deviceShown。
 // 舊存檔沒有這兩個欄位＝空陣列＝維持自動規則（本機第一、有人在線在前）。
+import { t } from '../i18n/t.mjs'
 import { isAsnWindow, isDeviceLiveStatus } from '../roster/roster.mjs'
 import { isMergedAway, isNoticeFriend } from '../notice/notice.mjs'
 import { deviceNameOf } from './device-known.mjs'
@@ -134,53 +135,53 @@ export function dropSlot(rows, y) {
 // ---------- 畫面文字 ----------
 // 設備詳情下方的「動作區」（#1829；電腦、手機共用）
 export const ACTION_TEXT = {
-  title: '要處理這台設備',
-  rename: '改名',
-  removeOnline: '設備在線時不能移除，離線後才能移除',
-  removeAfterOffline: '離線後才能移除',   // 手機詳情：收在移除鈕旁的「？」裡（#2983）
+  get title() { return t('device_action.title') },
+  get rename() { return t('mobile_known.rename') },
+  get removeOnline() { return t('device_action.remove_online') },
+  get removeAfterOffline() { return t('device_action.remove_after_offline') },
 }
 // 手機設備詳情的區段（#2983）
 export const DEVICE_DETAIL_TEXT = Object.freeze({
   asn: 'ASN',
-  asnOffline: '離線中',
-  buddies: n => `夥伴 ${n}`,
-  noBuddy: '這台沒有夥伴',
-  allBuddies: n => `全部 ${n} 位`,
-  fewer: '收合',
-  fingerprint: '指紋',
-  newer: v => `有新版 ${v}`,
-  latest: '已是最新',
-  cloudKinds: Object.freeze({ 'cloud-agent-node': 'Node 版', 'cloud-agent-python': 'Python 版', muse: 'Muse' }),
-  update: '更新',
-  updating: '更新中',
-  retry: '重試',
-  sent: '已送出，等它接手',
-  installing: '更新中，完成後自動重開',
-  failed: '更新失敗',
-  failedLabel: '失敗原因',          // 「？」給螢幕報讀的名字
-  onThatPhone: '請在那支手機上更新',
-  onThatPhoneLabel: '更新方式',      // 同上
-  statusUnread: '暫時讀不到更新狀態',
+  get asnOffline() { return t('device_replace.offline') },
+  buddies: n => t('device_detail.buddies', { count: n }),
+  get noBuddy() { return t('device_detail.no_buddy') },
+  allBuddies: n => t('device_detail.all_buddies', { count: n }),
+  get fewer() { return t('device_detail.fewer') },
+  get fingerprint() { return t('known_peers.fingerprint') },
+  newer: version => t('device_detail.newer', { version }),
+  get latest() { return t('device_detail.latest') },
+  cloudKinds: Object.freeze({ get 'cloud-agent-node'() { return t('device_detail.cloud_build', { runtime: 'Node' }) }, get 'cloud-agent-python'() { return t('device_detail.cloud_build', { runtime: 'Python' }) }, muse: 'Muse' }),
+  get update() { return t('device_detail.update') },
+  get updating() { return t('device_detail.updating') },
+  get retry() { return t('common.try_again') },
+  get sent() { return t('device_detail.sent') },
+  get installing() { return t('device_detail.installing') },
+  get failed() { return t('device_detail.failed') },
+  get failedLabel() { return t('device_detail.failed_label') },
+  get onThatPhone() { return t('device_detail.on_that_phone') },
+  get onThatPhoneLabel() { return t('device_detail.on_that_phone_label') },
+  get statusUnread() { return t('device_detail.status_unread') },
 })
 export const DETAIL_BUDDIES_SHOWN = 4   // 手機詳情先列幾位夥伴，超過的按「全部 N 位」展開
 export const DEVICE_TEXT = {
-  back: '返回',        // 讀屏與鍵盤用的名字（aria-label）
+  get back() { return t('device_text.back') },
   backMark: '‹',        // 畫面上只放這個符號，和手機一樣
-  showBack: '顯示回名單',
-  remove: '永久移除',
-  removeYes: '確定移除',
-  cancel: '取消',
-  hiddenTag: '已隱藏',
-  restore: '恢復',
-  empty: '還沒有設備。',
-  detail: '詳情',
-  forget: '忘記',
-  gripLabel: name => `拖曳調整「${name}」的順序，或按鍵盤的上下鍵`,
-  detailLabel: name => `查看「${name}」的詳情`,
-  removedTitle: n => (n > 0 ? `已移除的設備（${n}）` : '已移除的設備'),
-  firstConnected: t => `第一次連線 ${t}`,
-  confirmRemove: name => `確定永久移除「${name || '這台設備'}」嗎？它的對話與帳號資料不會被刪除，只是不再顯示。`,
-  othersUnreadable: '暫時讀不到其他電腦，請重試。',
+  get showBack() { return t('device_text.show_back') },
+  get remove() { return t('device_text.remove') },
+  get removeYes() { return t('device_text.remove_yes') },
+  get cancel() { return t('common.cancel') },
+  get hiddenTag() { return t('device_text.hidden_tag') },
+  get restore() { return t('device_text.restore') },
+  get empty() { return t('device_text.empty') },
+  get detail() { return t('mobile_known.detail') },
+  get forget() { return t('known_peers.forget_yes') },
+  gripLabel: name => t('device_text.grip_label', { name }),
+  detailLabel: name => t('device_text.detail_label', { name }),
+  removedTitle: n => (n > 0 ? t('device_text.removed_count', { n }) : t('device_text.removed')),
+  firstConnected: when => t('device_text.first_connected', { when }),
+  confirmRemove: name => (name ? t('device_text.confirm_remove', { name }) : t('device_text.confirm_remove_this')),
+  get othersUnreadable() { return t('device_text.others_unreadable') },
 }
 
 export const deviceRowParts = d => ({ kind: d?.kindLabel || d?.kind || '電腦', version: d?.asnVersion || '', status: d?.self ? '運作中' : d?.online ? '在線' : '離線中' })

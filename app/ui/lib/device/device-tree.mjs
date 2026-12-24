@@ -1,3 +1,4 @@
+import { t } from '../i18n/t.mjs'
 import { deviceNameOf, isWebNode, unnamedLabelOf } from './device-known.mjs'
 import { launchDeviceRows } from '../partner/partner-launch-ui.mjs'
 import { partnerEngine } from '../partner/partner-ops.mjs'
@@ -13,11 +14,11 @@ import { ROSTER_TEXT, nodeLabelOf, rosterAccountsOn, rosterLookup, rosterQuota, 
 import { modelVendorKey } from '../roster/vendor-icons.mjs'
 import { CORE_VENDORS, STATE, STATE_TEXT, deviceKindLabel, REPORT_TEXT, deviceReportStatus, deviceStateLine, engineEvidence, installAction, isCloudNode, loginAction, localReloginAction, authorizeAction, rememberCloud, reportFreshness, reportNote, vendorState } from './device-state.mjs'
 
-export const NOT_REPORTED = '未回報'
+export const notReportedText = () => t('device_tree.not_reported')
 // 引擎名稱 → 廠商鍵（gpt 與 codex 是同一家）；asn 視窗與其他不算廠商
 const VENDOR_OF = { gpt: 'codex' }
 const SKIP = new Set(['asn', 'other', ''])
-export const VENDOR_LABEL = { claude: 'Claude', codex: 'OpenAI（Codex）', gemini: 'Gemini', grok: 'Grok', pi: 'Pi', acp: 'ACP 工作者', deepseek: 'DeepSeek', minimax: 'MiniMax', aegis: 'Aegis' }
+export const VENDOR_LABEL = { claude: 'Claude', codex: 'OpenAI（Codex）', gemini: 'Gemini', grok: 'Grok', pi: 'Pi', get acp() { return t('device_tree.acp') }, deepseek: 'DeepSeek', minimax: 'MiniMax', aegis: 'Aegis' }
 const vendorLabel = k => VENDOR_LABEL[k] ?? k.charAt(0).toUpperCase() + k.slice(1)
 // pi 只是執行殼：它背後實際用的模型廠商（名單 model 欄「提供者/模型」對得到的）。modelVendorKey 回的鍵 → 給人看的名字
 const PI_VIA_LABEL = { claude: 'Claude', gpt: 'OpenAI', gemini: 'Gemini', grok: 'Grok', deepseek: 'DeepSeek', minimax: 'MiniMax' }
@@ -41,9 +42,9 @@ export const vendorProfilesOf = l => (profilesOf(l) ?? []).filter(p => !isTermPr
 function accountView(rows, { loggedOut = false } = {}) {
   const cur = rows.find(a => a.current)
   const others = rows.filter(a => a !== cur)
-  if (!rows.length) return { text: loggedOut ? '目前沒有登入' : NOT_REPORTED, reported: loggedOut, extra: '' }
-  if (!cur) return { text: '尚未選用帳號', reported: true, extra: `${rows.length} 個帳號：${rows.map(accountLine).join('、')}` }
-  return { text: accountLine(cur), reported: true, extra: others.length ? `另有 ${others.length} 個帳號：${others.map(accountLine).join('、')}` : '' }
+  if (!rows.length) return { text: loggedOut ? t('device_tree.signed_out') : notReportedText(), reported: loggedOut, extra: '' }
+  if (!cur) return { text: t('device_tree.none_chosen'), reported: true, extra: t('device_tree.accounts', { count: rows.length, list: rows.map(accountLine).join(t('common.list_separator')) }) }
+  return { text: accountLine(cur), reported: true, extra: others.length ? t('device_tree.more_accounts', { count: others.length, list: others.map(accountLine).join(t('common.list_separator')) }) : '' }
 }
 
 export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], deviceOrder = [], shown = [], removed = [], selfNode = '', asn = {}, launchers = {}, machines = {}, reports = {}, self = {}, roster = null, claudeState = null, selfIsPhone = false, now = Date.now(), cloudNodes = [], nodeNames = null, nodeFacts = null, nodeKinds = null, version = '', cloudOnline = [], asnLast = {}, cloudState = {} } = {}) {
@@ -129,7 +130,7 @@ export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], devi
       const login = loginAction({ vendor: k, isSelf, phone, online: isOn, asnOnline: rep?.asnOnline, state: st.state })
       // 從手機要別台重新登入 Claude（#1512 C）：那台回報登入失效時才有入口
       const relogin = authorizeAction({ vendor: k, isSelf, phone, online: isOn, asnOnline: rep?.asnOnline, state: st.state, caps: machines[node]?.caps ?? null }) ?? localReloginAction({ vendor: k, isSelf, phone, state: st.state })
-      return { key: k, label: vendorLabel(k), state: st.state, stateText: st.text, ...(st.reason ? { stateReason: st.reason } : {}), ...(action ? { action } : {}), ...(login ? { login } : {}), ...(relogin ? { relogin } : {}), ...note, ...(via.length ? { via: via.map(x => PI_VIA_LABEL[x]).join('、'), iconKey: via.length === 1 ? via[0] : 'pi' } : {}), account: v.text, reported: v.reported, extra: v.extra, accounts: list, switchable, switchHint: canPick && !switchable ? '對方電腦的 ASN 沒有在線，無法切換' : '' }
+      return { key: k, label: vendorLabel(k), state: st.state, stateText: st.text, ...(st.reason ? { stateReason: st.reason } : {}), ...(action ? { action } : {}), ...(login ? { login } : {}), ...(relogin ? { relogin } : {}), ...note, ...(via.length ? { via: via.map(x => PI_VIA_LABEL[x]).join(t('common.list_separator')), iconKey: via.length === 1 ? via[0] : 'pi' } : {}), account: v.text, reported: v.reported, extra: v.extra, accounts: list, switchable, switchHint: canPick && !switchable ? t('device_tree.cant_switch') : '' }
     })
     // 主要幾家 AI 這台沒用到的：本機偵測得到就說未安裝；別台看啟動器有沒有回報，沒回報就老實說不確定
     const have = new Set(vendors.map(v => v.key))
@@ -144,8 +145,8 @@ export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], devi
     const asnVersion = deviceAsn(asn[node])?.version || (isSelf ? version : '') || asnLast[node]?.version || ''
     return {
       key: node, label, named: Boolean(named), identity: deviceIdentity({ node, label, named: Boolean(named), platform, phone, online: isOn, createdMs: nodeFacts?.[node]?.createdMs ?? 0, seenMs: nodeFacts?.[node]?.seenMs ?? 0, version: asnVersion, now }), self: isSelf, platform, phone, cloud, missing, cloudStore, stateLine: deviceStateLine({ vendors, missing, phone, online: isOn, self: isSelf, cloud }), reportStatus, reportTag: reportStatus === 'failed' ? REPORT_TEXT.failedTag : '', reportNote: reportNote(reportStatus), hidden: mine.length > 0 && isDeviceHidden(node, friends, { selfNode, shown, cloudOnline }), removed: isDeviceRemoved(node, removed, { selfNode }), kind: phone ? '手機' : '電腦', kindLabel: deviceKindLabel({ kind: phone ? '手機' : '電腦', cloud }), online: isOn, onlineText: isOn ? '在線' : '離線中',
-      reportedText: ago ? `帳號最後回報：${ago}` : (!isSelf && rep?.error ? '帳號回報讀取失敗' : ''),
-      asnOnline: isSelf || rep?.asnOnline === true, ...(rep?.authState ? { authState: rep.authState } : {}), asnVersion, cloudKind: cloud ? DEVICE_DETAIL_TEXT.cloudKinds[cloudState[node]?.kind] ?? '' : '', updateState: cloud ? cloudState[node]?.updateState ?? '' : '', asnLastAt: asnLast[node]?.updatedAt || '', caps: machines[node]?.caps ?? null, vendors, empty: vendors.length ? '' : '這台設備還沒有回報任何廠商',
+      reportedText: ago ? t('device_tree.last_report', { ago }) : (!isSelf && rep?.error ? t('device_tree.report_failed') : ''),
+      asnOnline: isSelf || rep?.asnOnline === true, ...(rep?.authState ? { authState: rep.authState } : {}), asnVersion, cloudKind: cloud ? DEVICE_DETAIL_TEXT.cloudKinds[cloudState[node]?.kind] ?? '' : '', updateState: cloud ? cloudState[node]?.updateState ?? '' : '', asnLastAt: asnLast[node]?.updatedAt || '', caps: machines[node]?.caps ?? null, vendors, empty: vendors.length ? '' : t('device_tree.no_vendor'),
     }
   })
 }
@@ -153,7 +154,7 @@ export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], devi
 // 設備分類在分類列表上的一行摘要
 export function deviceSummary(devices) {
   const list = Array.isArray(devices) ? devices : []
-  if (!list.length) return '還沒有設備'
+  if (!list.length) return t('device_tree.no_device')
   const on = list.filter(d => d.online).length
-  return `${list.length} 台設備，${on} 台在線`
+  return t('device_tree.summary', { count: list.length, online: on })
 }

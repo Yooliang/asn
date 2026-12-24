@@ -1,3 +1,4 @@
+import { t } from '../i18n/t.mjs'
 import { createSheetDrag, OFFSCREEN_PAD, SETTLE_MS } from './sheet-drag.mjs'
 
 export const closesDialog = e => e?.key === 'Escape' && !e.defaultPrevented
@@ -106,7 +107,7 @@ export const AsnDialog = {
       }
       if (restoreTo?.isConnected && restoreTo !== document.body && !restoreTo.disabled && !box.value?.contains(restoreTo)) restoreTo.focus?.()
     })
-    return { box, dy, phase, drag, requestClose }
+    return { t, box, dy, phase, drag, requestClose }
   },
   template: `<teleport to="body">
   <div v-if="layout === 'stack'" class="m-ops sheet" :class="{ 'is-drag': phase === 'drag', 'is-settle': phase === 'settle' }" :style="{ '--sheet-dy': dy + 'px' }" @click.self="backdropClose && requestClose()">
@@ -115,7 +116,7 @@ export const AsnDialog = {
   </div>
   <div v-else class="dlg-back" @mousedown.self="backdropClose && requestClose()">
     <div class="dlg" ref="box" role="dialog" aria-modal="true" :aria-label="title" tabindex="-1" v-bind="$attrs">
-      <header class="dlg-head"><h3>{{ title }}</h3><button class="dlg-x" type="button" aria-label="關閉" title="關閉" @click="$emit('close')">✕</button></header>
+      <header class="dlg-head"><h3>{{ title }}</h3><button class="dlg-x" type="button" :aria-label="t('common.close')" :title="t('common.close')" @click="$emit('close')">✕</button></header>
       <div class="dlg-body"><slot></slot></div>
     </div>
   </div></teleport>`,

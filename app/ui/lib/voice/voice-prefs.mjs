@@ -1,12 +1,13 @@
+import { t } from '../i18n/t.mjs'
 export const STT_LANGS = ['zh', 'auto', 'en']
-export const STT_LANG_LABEL = { zh: '中文', auto: '自動判斷', en: '英文' }
+export const STT_LANG_LABEL = { get zh() { return t('voice_prefs.zh') }, get auto() { return t('voice_prefs.auto') }, get en() { return t('voice_prefs.en') } }
 export const PHONE_STT_LANGS = ['zh', 'en']
-export const PHONE_STT_LANG_LABEL = { zh: '中文（台灣）', en: '英文' }
+export const PHONE_STT_LANG_LABEL = { get zh() { return t('voice_prefs.zh_tw') }, get en() { return t('voice_prefs.en') } }
 export const phoneSttLangTag = lang => (lang === 'en' ? 'en-US' : 'zh-TW')
 export const STT_MODELS = ['small', 'base']
-export const STT_MODEL_LABEL = { small: '較準（約 190 MB）', base: '較快（約 60 MB）' }
+export const STT_MODEL_LABEL = { get small() { return t('voice_prefs.accurate') }, get base() { return t('voice_prefs.fast') } }
 export const AUTO_CHOICES = ['off', 'on']
-export const AUTO_LABEL = { off: '關', on: '開' }
+export const AUTO_LABEL = { get off() { return t('notice_prefs.level_off') }, get on() { return t('voice_prefs.on') } }
 
 export const DEFAULT_CFG = Object.freeze({ tts_voice: '', tts_auto: false, stt_lang: 'zh', stt_model: 'small' })
 
@@ -27,8 +28,8 @@ export const shouldAutoSpeak = (notify, cfg, myStatus) => notify?.kind === 'msg'
 
 export function sttStatusText(st) {
   if (!st) return ''
-  if (st.installing) return '正在下載…'
-  if (st.ready) return '已準備好，對話裡按麥克風就能說話。聲音只在這台電腦上辨識。'
-  if (st.engine) return '辨識引擎已下載，還差這個模型。'
-  return '還沒下載。第一次按對話裡的麥克風時會問你要不要下載。'
+  if (st.installing) return t('voice_prefs.downloading')
+  if (st.ready) return t('voice_prefs.ready')
+  if (st.engine) return t('voice_prefs.need_model')
+  return t('voice_prefs.not_yet')
 }

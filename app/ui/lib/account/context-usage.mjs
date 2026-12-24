@@ -1,3 +1,4 @@
+import { t } from '../i18n/t.mjs'
 // Claude 視窗的上下文用量：名單上的小字提示與「快要壓縮了」提醒。純函式，可單測。
 // 資料來源：外掛狀態檔的 context.percent → 內建收發室回報名單的 context_pct（0～100 整數，沒有就不帶）。
 
@@ -15,7 +16,7 @@ export function pctOf(v) {
 export function contextLabel(friend) {
   const p = pctOf(friend?.contextPct)
   if (p === null || p < CONTEXT_SHOW_PCT) return null
-  return { text: `上下文 ${p}%`, danger: p >= CONTEXT_WARN_PCT }
+  return { text: t('context_used.percent', { percent: p }), danger: p >= CONTEXT_WARN_PCT }
 }
 
 export const compactRound = count => count + 1

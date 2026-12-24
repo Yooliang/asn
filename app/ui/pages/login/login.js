@@ -10,7 +10,7 @@ import { followLang } from '../../lib/i18n/lang-choice.mjs'
 import { afterBind } from '../../lib/mobile/mobile.mjs'
 import { androidBridge } from '../../shells/android-bridge.mjs'
 import { watchInvite } from '../../lib/notice/notice-events.mjs'
-import { INVITE_HELD_TEXT, createInviteHold } from '../../lib/rooms/invite-hold.mjs'
+import { inviteHeldText, createInviteHold } from '../../lib/rooms/invite-hold.mjs'
 import { initShellFrame as initFrame, isPhone } from '../../shells/current-shell.mjs'
 installUiLog({ source: 'login' })
 followLang()
@@ -62,7 +62,7 @@ const app = createApp({
       void mobileStateApi.invitePeek().then(inviteHold.receive).catch(e => console.info('[ASN] 邀請碼只讀查詢失敗', String(e?.message ?? e)))
     }
     const inviteHeld = computed(() => inviteHold.st.held)
-    return { INVITE_HELD_TEXT, inviteHeld, isPhone, t, deviceNote, STILL_RUNNING_NOTE,LAST_USED_LABEL, lastProvider, lastAvatar, PROVIDERS, RESIZE_DIRS, resizeFrom, ctl, phase, error, note, canStart, canSkip, SKIP_LABEL, showSkip, start, skip, finish, cancel: () => authApi.cancel(), quit: () => shellApi.quitApp() }
+    return { inviteHeldText, inviteHeld, isPhone, t, deviceNote, STILL_RUNNING_NOTE,LAST_USED_LABEL, lastProvider, lastAvatar, PROVIDERS, RESIZE_DIRS, resizeFrom, ctl, phase, error, note, canStart, canSkip, SKIP_LABEL, showSkip, start, skip, finish, cancel: () => authApi.cancel(), quit: () => shellApi.quitApp() }
   },
 })
 app.component('asn-login-shell', AsnLoginShell)

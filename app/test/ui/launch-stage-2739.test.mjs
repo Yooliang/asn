@@ -5,7 +5,7 @@ import { LAUNCH_ACTION_TEXT, LAUNCH_TITLE, launchSteps, dialogWatching, isFinalL
 import { collectLaunchFailures, collectLaunchModelUsed } from '../../ui/lib/partner/partner-launch-notify.mjs'
 import { launchFormError, launchPickError, launchProgressView } from '../../ui/lib/mobile/mobile-launch.mjs'
 import { applyLaunchStuck } from '../../ui/lib/partner/partner.mjs'
-import { NOT_SEEN_TEXT } from '../../ui/lib/mobile/launch-track.mjs'
+import { notSeenText } from '../../ui/lib/mobile/launch-track.mjs'
 import { LOST_TEXT } from '../../ui/lib/partner/partner-ops.mjs'
 
 const run = updates => updates.reduce((p, u) => ({ ...p, ...u, reached: reachedStep(p.reached, u.vphase, u.stopped) }), { reached: 4, stopped: false })
@@ -44,11 +44,11 @@ test('#2739 失敗停在當時那一步，原因放在下面，只給再試一�
 })
 
 test('#2739 逾時停在當時等的那一步：還在啟動就停第 4 步，等上線就停第 5 步', () => {
-  const late = { vphase: 'waiting', text: NOT_SEEN_TEXT, stopped: true }
+  const late = { vphase: 'waiting', text: notSeenText(), stopped: true }
   const atStart = stageOf(of({ status: 'taken' }), late)
   assert.deepEqual([atStart.step, atStart.tone, atStart.bot], [4, 'slow', 'timeout'])
   const atReport = stageOf(of({ status: 'ok' }), late)
-  assert.deepEqual([atReport.step, atReport.title, atReport.why, atReport.actions], [5, LAUNCH_TITLE.timeout, NOT_SEEN_TEXT, ['roster', 'retry', 'close']])
+  assert.deepEqual([atReport.step, atReport.title, atReport.why, atReport.actions], [5, LAUNCH_TITLE.timeout, notSeenText(), ['roster', 'retry', 'close']])
 })
 
 test('#2739 到上限時只是查不到：寫還沒確認開好，不給再試一次', () => {
@@ -130,7 +130,7 @@ test('#2739 查詢還在路上時結果先到對話框，回應回來也不再�
 test('#2739 對話框停止等待後由背景接手，失敗或開好各只跳一次', async () => {
   for (const [row, notice] of [[FAILED_ROW, '失敗 小書'], [OK_ROW, '開好 小書']]) {
     const d = deskLaunch(row)
-    d.report({ vphase: 'waiting', text: NOT_SEEN_TEXT, stopped: true })
+    d.report({ vphase: 'waiting', text: notSeenText(), stopped: true })
     await d.poll().arrive()
     await d.poll().arrive()
     assert.deepEqual(d.notices, [notice])

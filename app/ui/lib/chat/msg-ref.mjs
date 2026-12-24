@@ -7,6 +7,7 @@
 //      - 一對一：知道這位夥伴的 repo（ctx.repo，Rust 端讀 git remote）才連到那個 repo；不知道就是普通文字，不會連錯 repo。
 //   3. 只產生 github.com 的連結；點擊交給外部瀏覽器（open_link）。
 // 程式碼（行內與區塊）和連結（含網址）裡的 # 不處理；HTML 實體（&#39; 這類）不會被當成編號；前面緊貼英數字（a#1、C#12）也不處理。
+import { t } from '../i18n/t.mjs'
 import { esc } from './text.mjs'
 
 export const MAX_REF = 9_999_999
@@ -54,7 +55,7 @@ export function refKind({ n, room = false, lo = null, hi = null, cue = false, re
   return parseRepo(repo) ? 'github' : null
 }
 
-export const refTip = (kind, n, repo = '') => (kind === 'group' ? `跳到群組第 ${n} 則` : `開啟 GitHub ${repo}#${n}`)
+export const refTip = (kind, n, repo = '') => (kind === 'group' ? t('msg_ref.group', { n }) : t('msg_ref.github', { repo, n }))
 
 // 全名「擁有者/repo#N」或單獨「#N」。全名的擁有者與 repo 名先照字元收，再用 parseRepo 驗長度與格式
 // 先找「#N」，再從 # 往回切出 repo 與擁有者（每個字只掃一次，長字串不會二次方回溯）

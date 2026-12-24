@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n/t.mjs'
 import { AsnHelp } from '../lib/core/ui-kit.mjs'
 
 export const AsnSettingSection = {
@@ -10,7 +11,8 @@ export const AsnSettingRow = {
   name: 'AsnSettingRow',
   components: { AsnHelp },
   props: { label: { type: String, default: '' }, help: { type: String, default: '' } },
-  template: `<div class="asn-row"><div class="asn-row-label"><span>{{ label }}</span></div><asn-help v-if="help" :text="help" :label="label + '說明'"></asn-help><div class="asn-row-ctl"><slot></slot></div><slot name="under"></slot></div>`,
+  setup: () => ({ t }),
+  template: `<div class="asn-row"><div class="asn-row-label"><span>{{ label }}</span></div><asn-help v-if="help" :text="help" :label="t('setting_parts.help', { label })"></asn-help><div class="asn-row-ctl"><slot></slot></div><slot name="under"></slot></div>`,
 }
 
 export const AsnToggle = {

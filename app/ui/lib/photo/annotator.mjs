@@ -1,6 +1,7 @@
 // 截圖標註畫面（對話區裡的全區浮層）：畫筆、螢光筆、矩形、箭頭、文字、馬賽克、復原／重做、清除；確定後輸出 PNG 與說明文字。
 // 只顯示與發事件（done／cancel），不碰網路與 Tauri；規則與畫法在 markup.mjs（有單元測試）。
 // 兩層畫布：底層＝底圖＋已確定的標註（變動時才重畫），上層＝正在拖曳的那一筆（每次移動重畫，很輕）。
+import { t } from '../i18n/t.mjs'
 import { AsnActions, AsnButton } from '../core/ui-kit.mjs'
 import { COLORS, COLOR_LABEL, SIZES, SIZE_LABEL, TOOLS, TOOL_LABEL, createMarkup, drawOp, exportPlan, fitView, mosaicCell, rectOf, placeTextBox, renderAll, strokeWidth, textBackdrop, textSize, textStroke, toImagePoint } from '../chat/markup.mjs'
 
@@ -59,7 +60,7 @@ export const Annotator = {
       state.view = fitView(state.w, state.h, box.clientWidth - 8, box.clientHeight - 8)
     }
     async function load() {
-      try { bmp = await createImageBitmap(props.blob) } catch { note.value = '讀不了這張圖片。'; return }
+      try { bmp = await createImageBitmap(props.blob) } catch { note.value = t('annotator.unreadable'); return }
       state.w = bmp.width; state.h = bmp.height
       await nextTick()
       for (const el of [baseEl.value, topEl.value]) { el.width = bmp.width; el.height = bmp.height }
@@ -146,7 +147,7 @@ export const Annotator = {
           return
         } catch (e) { console.warn('[markup] 這一輪輸出畫布配不出來，改試下一輪較小的尺寸', w, h, e) }
       }
-      note.value = '這個環境不能輸出圖片。'
+      note.value = t('annotator.no_export')
     }
     const cancel = () => { if (!props.busy) emit('cancel') }
 
@@ -165,41 +166,41 @@ export const Annotator = {
     })
     onBeforeUnmount(() => { window.removeEventListener('keydown', onKey, true); ro && ro.disconnect(); bmp && bmp.close && bmp.close() })
 
-    return { textStyle, textRows, baseEl, topEl, boxEl, textEl, capEl, tool, color, size, text, cap, note, state, canUndo, canRedo, hasMarks, TOOLS, TOOL_LABEL, COLORS, COLOR_LABEL, SIZES, SIZE_LABEL, ICON, down, move, up, commitText, cancelText, undo, redo, clearAll, finish, cancel }
+    return { t, textStyle, textRows, baseEl, topEl, boxEl, textEl, capEl, tool, color, size, text, cap, note, state, canUndo, canRedo, hasMarks, TOOLS, TOOL_LABEL, COLORS, COLOR_LABEL, SIZES, SIZE_LABEL, ICON, down, move, up, commitText, cancelText, undo, redo, clearAll, finish, cancel }
   },
   template: `
-<div class="annot" role="dialog" aria-modal="true" aria-label="標註圖片">
+<div class="annot" role="dialog" aria-modal="true" :aria-label="t('annotator.title')">
   <div class="an-bar">
-    <span class="an-group" role="group" aria-label="工具">
-      <button v-for="t in TOOLS" :key="t" type="button" class="an-btn" :class="{ on: tool === t }" :aria-pressed="tool === t" :aria-label="TOOL_LABEL[t]" :title="TOOL_LABEL[t]" @click="tool = t">
-        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path :d="ICON[t].d" :fill="ICON[t].fill ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span class="an-group" role="group" :aria-label="t('annotator.tools')">
+      <button v-for="k in TOOLS" :key="k" type="button" class="an-btn" :class="{ on: tool === k }" :aria-pressed="tool === k" :aria-label="TOOL_LABEL[k]" :title="TOOL_LABEL[k]" @click="tool = k">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path :d="ICON[k].d" :fill="ICON[k].fill ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
     </span>
-    <span class="an-group" role="group" aria-label="顏色">
-      <button v-for="c in COLORS" :key="c" type="button" class="an-color" :class="{ on: color === c }" :style="{ background: c }" :aria-pressed="color === c" :aria-label="'顏色：' + COLOR_LABEL[c]" :title="COLOR_LABEL[c]" @click="color = c"></button>
+    <span class="an-group" role="group" :aria-label="t('annotator.colors')">
+      <button v-for="c in COLORS" :key="c" type="button" class="an-color" :class="{ on: color === c }" :style="{ background: c }" :aria-pressed="color === c" :aria-label="t('annotator.color_is', { color: COLOR_LABEL[c] })" :title="COLOR_LABEL[c]" @click="color = c"></button>
     </span>
-    <span class="an-group" role="group" aria-label="粗細">
-      <button v-for="s in SIZES" :key="s" type="button" class="an-size" :class="{ on: size === s }" :aria-pressed="size === s" :aria-label="'粗細：' + SIZE_LABEL[s]" :title="SIZE_LABEL[s]" @click="size = s"><i :style="{ height: (s * 2 + 1) + 'px' }"></i></button>
+    <span class="an-group" role="group" :aria-label="t('annotator.sizes')">
+      <button v-for="s in SIZES" :key="s" type="button" class="an-size" :class="{ on: size === s }" :aria-pressed="size === s" :aria-label="t('annotator.size_is', { size: SIZE_LABEL[s] })" :title="SIZE_LABEL[s]" @click="size = s"><i :style="{ height: (s * 2 + 1) + 'px' }"></i></button>
     </span>
     <span class="an-group">
-      <button type="button" class="an-btn" :disabled="!canUndo" aria-label="復原" title="復原（Ctrl+Z）" @click="undo"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M9 7L4 12l5 5M4.5 12H15a5 5 0 0 1 0 10h-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 -5)"/></svg></button>
-      <button type="button" class="an-btn" :disabled="!canRedo" aria-label="重做" title="重做（Ctrl+Y）" @click="redo"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 7l5 5-5 5M19.5 12H9a5 5 0 0 0 0 10h3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 -5)"/></svg></button>
-      <button type="button" class="an-btn" :disabled="!hasMarks" aria-label="清除全部標註" title="清除全部標註" @click="clearAll"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button type="button" class="an-btn" :disabled="!canUndo" :aria-label="t('annotator.undo')" :title="t('annotator.undo_key')" @click="undo"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M9 7L4 12l5 5M4.5 12H15a5 5 0 0 1 0 10h-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 -5)"/></svg></button>
+      <button type="button" class="an-btn" :disabled="!canRedo" :aria-label="t('annotator.redo')" :title="t('annotator.redo_key')" @click="redo"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 7l5 5-5 5M19.5 12H9a5 5 0 0 0 0 10h3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 -5)"/></svg></button>
+      <button type="button" class="an-btn" :disabled="!hasMarks" :aria-label="t('annotator.clear')" :title="t('annotator.clear')" @click="clearAll"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     </span>
   </div>
   <div class="an-box" ref="boxEl">
     <div class="an-stage" :style="{ width: state.view.w + 'px', height: state.view.h + 'px' }">
-      <canvas ref="baseEl" class="an-cv" aria-label="要標註的圖片"></canvas>
+      <canvas ref="baseEl" class="an-cv" :aria-label="t('annotator.image')"></canvas>
       <canvas ref="topEl" class="an-cv an-top" :class="'tool-' + tool" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up" @mousedown.prevent></canvas>
-      <textarea v-if="text.open" ref="textEl" class="an-text" :rows="textRows()" wrap="off" spellcheck="false" v-model="text.value" :style="textStyle" aria-label="輸入要放在圖上的文字" @keydown.enter.exact.prevent="commitText" @keydown.esc.stop.prevent="cancelText" @blur="commitText"></textarea>
+      <textarea v-if="text.open" ref="textEl" class="an-text" :rows="textRows()" wrap="off" spellcheck="false" v-model="text.value" :style="textStyle" :aria-label="t('annotator.text')" @keydown.enter.exact.prevent="commitText" @keydown.esc.stop.prevent="cancelText" @blur="commitText"></textarea>
     </div>
     <div class="an-msg" v-if="note || message" role="status">{{ note || message }}</div>
   </div>
   <div class="an-foot">
-    <input ref="capEl" class="an-cap" type="text" v-model="cap" maxlength="500" placeholder="說明文字（選填）" aria-label="說明文字" @keydown.enter.prevent="finish">
+    <input ref="capEl" class="an-cap" type="text" v-model="cap" maxlength="500" :placeholder="t('annotator.caption_hint')" :aria-label="t('annotator.caption')" @keydown.enter.prevent="finish">
     <asn-actions>
-      <asn-button :disabled="busy" @click="cancel">取消</asn-button>
-      <asn-button level="primary" :disabled="busy" @click="finish">{{ busy ? '傳送中…' : '傳送' }}</asn-button>
+      <asn-button :disabled="busy" @click="cancel">{{ t('common.cancel') }}</asn-button>
+      <asn-button level="primary" :disabled="busy" @click="finish">{{ busy ? t('pending_attach.busy') : t('annotator.send') }}</asn-button>
     </asn-actions>
   </div>
 </div>`,

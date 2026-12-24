@@ -1,9 +1,14 @@
+import { t } from '../i18n/t.mjs'
 import { getLocal, setLocal } from '../settings/local-prefs.mjs'
 
 const VIEW_KEY = 'asnAccountView'
 
 export const ACCOUNT_VIEWS = Object.freeze(['list', 'wall'])
-export const ACCOUNT_VIEW_TEXT = Object.freeze({ group: '帳號檢視', list: '列表', wall: '額度牆' })
+export const ACCOUNT_VIEW_TEXT = Object.freeze({
+  get group() { return t('account_view.group') },
+  get list() { return t('account_view.list') },
+  get wall() { return t('quota_wall.group') },
+})
 
 export const readAccountView = () => (getLocal(VIEW_KEY) === 'wall' ? 'wall' : 'list')
 

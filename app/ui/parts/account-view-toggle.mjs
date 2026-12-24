@@ -3,8 +3,8 @@ import { LineIcon } from '../lib/chat/line-icons.mjs'
 import { ACCOUNT_VIEW_TEXT } from '../lib/account/account-view.mjs'
 
 const OPTIONS = Object.freeze([
-  Object.freeze({ value: 'list', label: ACCOUNT_VIEW_TEXT.list, icon: 'rows' }),
-  Object.freeze({ value: 'wall', label: ACCOUNT_VIEW_TEXT.wall, icon: 'tiles' }),
+  Object.freeze({ value: 'list', get label() { return ACCOUNT_VIEW_TEXT.list }, icon: 'rows' }),
+  Object.freeze({ value: 'wall', get label() { return ACCOUNT_VIEW_TEXT.wall }, icon: 'tiles' }),
 ])
 
 export const AsnAccountViewToggle = {

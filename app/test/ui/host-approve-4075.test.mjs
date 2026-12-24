@@ -11,7 +11,7 @@ const CLOUD = { kind: 'cloud', name: '小真', age_s: 200 }
 const read = f => fs.readFileSync(new URL(`../../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 test('與官網核准頁同文：文字常數、判斷與說明句逐筆相同（改一邊要改另一邊）', () => {
   for (const k of ['review', 'confirm', 'replaces', 'button']) assert.equal(A.BIND_TEXT[k], W.BIND_TEXT[k], k)
-  assert.equal(A.HOST_CONFIRM_TEXT, W.confirmText({ ok: true, cloud: false }))
+  assert.equal(A.hostConfirmText(), W.confirmText({ ok: true, cloud: false }))
   assert.equal(A.UNKNOWN_KIND_TEXT, W.errorText('unknown_kind'))
   const bodies = [BIND, { ...BIND, replaces_key: true }, HOST, CLOUD, { kind: 'bind', name: '  ', age_s: 0 }, { kind: 'bind', name: 'x\u0007y', age_s: 59 }, { kind: 'host', age_s: -1 }, { kind: 'cloud', name: 'é'.repeat(60), age_s: 3600 }, { kind: 'x' }, {}, null, { name: 'a' }]
   const now = Date.parse('2026-12-14T08:30:00')

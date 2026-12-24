@@ -36,7 +36,7 @@ globalThis.document ??= { addEventListener() {}, removeEventListener() {}, visib
 const clip = []   // 元件走預設出口 navigator.clipboard.writeText
 Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { clipboard: { writeText: async s => { clip.push(s) } } } })
 
-const { COPY_FAILED, copyNoteInto, attachTermCopy, drawUnlessSelecting } = await import('../../ui/lib/term/term-copy.mjs')
+const { copyFailedText, copyNoteInto, attachTermCopy, drawUnlessSelecting } = await import('../../ui/lib/term/term-copy.mjs')
 const { TermView, createTermViewSession, termKeyHandler } = await import('../../ui/lib/term/term-view.mjs')
 const { RemoteView, FRAME_EVENT } = await import('../../ui/lib/term/term-remote.mjs')
 const { RemoteInput } = await import('../../ui/lib/term/term-remote-input.mjs')
@@ -113,11 +113,11 @@ test('複製失敗：畫面講白話、原文進記錄、選取留著可以再�
   const got = await logs(async () => {
     t.select('甲')
     await tick(); await tick()
-    assert.deepEqual(notes, [COPY_FAILED], '選到字就直接複製，失敗當場講')
+    assert.deepEqual(notes, [copyFailedText()], '選到字就直接複製，失敗當場講')
     t.handler(key('c', { ctrlKey: true }))
     await tick(); await tick()
   })
-  assert.deepEqual(notes, [COPY_FAILED, COPY_FAILED], '再按 Ctrl+C 會重試、再失敗再講一次')
+  assert.deepEqual(notes, [copyFailedText(), copyFailedText()], '再按 Ctrl+C 會重試、再失敗再講一次')
   assert.equal(got.filter(l => l.startsWith('[ASN]') && l.includes('Document is not focused')).length, 2)
   assert.equal(t.hasSelection(), true)
 })
@@ -163,7 +163,7 @@ test('#4010 自動複製還在寫就按 Ctrl+C：等寫成功才清選取，寫�
   assert.equal(t.handler(key('c', { ctrlKey: true })), false)
   assert.equal(t.hasSelection(), true, '寫入還沒完成不能先清選取')
   await logs(async () => { settle(); await tick(); await tick() })
-  assert.deepEqual(notes, [COPY_FAILED])
+  assert.deepEqual(notes, [copyFailedText()])
   assert.equal(t.hasSelection(), true, '寫失敗選取還在，可以再按 Ctrl+C 重試')
   fail = false
   assert.equal(t.handler(key('c', { ctrlKey: true })), false)
@@ -330,7 +330,7 @@ for (const truncated of [true, false]) {
 
 test('複製成功只清掉自己那句失敗提示，不蓋掉別的提示', () => {
   const box = { value: '' }, note = copyNoteInto(box)
-  note(COPY_FAILED); note('')
+  note(copyFailedText()); note('')
   assert.equal(box.value, '')
   box.value = '這段沒有送出'
   note('')
@@ -368,7 +368,7 @@ test('看別台重新看：清掉上一次留下的複製失敗提示', async tc
   const unmounts = [...hooks.unmount]
   tc.after(() => { for (const f of unmounts) f() })
   await until(() => terms.length === 1 && terms[0].handler, '建好 xterm')
-  st.copyWarn.value = COPY_FAILED
+  st.copyWarn.value = copyFailedText()
   await st.again()
   assert.equal(st.copyWarn.value, '')
 })

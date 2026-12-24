@@ -1,3 +1,4 @@
+import { t } from '../i18n/t.mjs'
 import { MOBILE_FIXED_LOOK } from '../settings/look-info.mjs'
 import { headTone } from '../call/head-tone.mjs'
 import { nameplateView, chatGroupItems, barSlots } from '../chat/actionbar.mjs'
@@ -36,7 +37,7 @@ export function narrowHeadView({ friend, skin = 'aero', askLine = '', hasOps = f
   return {
     room,
     rootClass: { 'is-busy': tone === 'busy', 'is-offline': !room && tone === 'offline', 'm-plate-head': true },
-    plate: { ...plate, aria: hasOps ? `${plate.aria}，更多操作` : plate.aria, disabled: !hasOps, busyTag: line && plate.busy === true, count: line && room ? text(friend.psm) : '' },
+    plate: { ...plate, aria: hasOps ? t('narrow_chat.more', { title: plate.aria }) : plate.aria, disabled: !hasOps, busyTag: line && plate.busy === true, count: line && room ? text(friend.psm) : '' },
     status: room ? { kind: 'room', text: text(friend.psm), psm: '' } : ask ? { kind: 'ask', text: ask, psm: '' } : { kind: 'friend', text: friendStatusText(friend), psm: text(friend.psm) },
     more: hasOps === true,
     term: term ?? null,

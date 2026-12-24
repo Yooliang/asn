@@ -1,7 +1,8 @@
+import { t } from '../i18n/t.mjs'
 import { AsnNote, AsnButton } from '../core/ui-kit.mjs'
 import { BAR_PRIORITY } from '../status/bar-status.mjs'
 
-export const BANNER_CLOSE = '關閉'
+export const bannerCloseText = () => t('common.close')
 
 export const bannerKind = level => (level === 'danger' || level === 'warn' ? 'warn' : 'info')
 
@@ -56,7 +57,7 @@ export const AsnBannerHost = {
     onMounted(() => { cur.value = h().current(props.only); const host = h()
       off = host.subscribe(() => { cur.value = host.current(props.only) }) })
     onBeforeUnmount(() => { if (off) off() })
-    return { cur, run: key => h().act(key), close: key => h().dismiss(key), BANNER_CLOSE }
+    return { cur, run: key => h().act(key), close: key => h().dismiss(key), bannerCloseText }
   },
-  template: `<asn-note v-if="cur" :kind="cur.kind" banner :key="cur.key">{{ cur.text }}<template v-if="cur.action || cur.closable" #action><asn-button v-if="cur.action" level="text" :disabled="cur.busy" @click="run(cur.key)">{{ cur.action }}</asn-button><asn-button v-if="cur.closable" level="text" @click="close(cur.key)">{{ BANNER_CLOSE }}</asn-button></template></asn-note>`,
+  template: `<asn-note v-if="cur" :kind="cur.kind" banner :key="cur.key">{{ cur.text }}<template v-if="cur.action || cur.closable" #action><asn-button v-if="cur.action" level="text" :disabled="cur.busy" @click="run(cur.key)">{{ cur.action }}</asn-button><asn-button v-if="cur.closable" level="text" @click="close(cur.key)">{{ bannerCloseText() }}</asn-button></template></asn-note>`,
 }

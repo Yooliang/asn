@@ -1,1 +1,7 @@
-export const CLOUD_LEAVE_TEXT = { title: '金鑰還在畫面上', lead: '離開後就看不到這把金鑰，也不能重發，只能撤銷後重新邀請。要離開嗎？', leave: '離開', stay: '留下' }
+import { t } from '../i18n/t.mjs'
+export const CLOUD_LEAVE_TEXT = {
+  get title() { return t('cloud_leave.title') },
+  get lead() { return t('cloud_leave.lead') },
+  get leave() { return t('cloud_leave.leave') },
+  get stay() { return t('cloud_leave.stay') },
+}

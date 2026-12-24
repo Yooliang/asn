@@ -6,7 +6,7 @@ import { createEventHub } from '../../ui/lib/core/event-hub.mjs'
 import { watchInvite } from '../../ui/lib/notice/notice-events.mjs'
 import { createGroupFlow } from '../../ui/lib/rooms/group-flow.mjs'
 import { createGroupApi } from '../../ui/lib/rooms/groups.mjs'
-import { createInviteHold, INVITE_HELD_TEXT } from '../../ui/lib/rooms/invite-hold.mjs'
+import { createInviteHold, inviteHeldText } from '../../ui/lib/rooms/invite-hold.mjs'
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8')
 const CODE = 'AbCdEf0123456789_-xyz'
@@ -83,7 +83,7 @@ test('手機與電腦接線：都用暫存出口；手機監看畫面、登入�
   assert.match(desk, /createInviteHold\(\{\s*\n\s*reactive, isMain: \(\) => true,/)
   assert.match(desk, /takePending: \(\) => linkApi\.invitePending\(\)/)
   assert.match(desk, /const onInviteCode = inviteHold\.receive/)
-  assert.match(INVITE_HELD_TEXT, /回到名單/)
+  assert.match(inviteHeldText(), /回到名單/)
   assert.match(read('ui/lib/core/tauri.mjs'), /invitePeek: \(\) => call\('invite_peek'\)/)
   assert.match(read('src-tauri/src/lib/relay_cmds.rs'), /fn invite_peek[\s\S]*?g\.clone\(\)/)
   assert.doesNotMatch(read('src-tauri/src/lib/relay_cmds.rs').match(/fn invite_peek[\s\S]*?\n}/)[0], /take\(\)/, '只讀查詢不可清掉外殼那一份')

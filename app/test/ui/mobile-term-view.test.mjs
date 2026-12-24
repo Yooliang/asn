@@ -21,7 +21,7 @@ const fakeRust = ({ peers = [{ node: 'H', name: '家用機', confirmed: true }],
 
 test('mobileRemoteInputApi：先看指紋確認過、再要一次性憑證、本人驗證通過才帶憑證發起；cancel／no_lock／作廢的一次不發起', async () => {
   const { makeMobileRemoteInputApi, CANCELLED } = await import('../../ui/lib/mobile/mobile-remote-view.mjs')
-  const { NO_LOCK_TEXT } = await import('../../ui/lib/mobile/mobile-confirm.mjs')
+  const { noLockText } = await import('../../ui/lib/mobile/mobile-confirm.mjs')
   const make = (results, opts) => {
     const rust = fakeRust(opts), asks = [], sent = []
     const api = makeMobileRemoteInputApi({ confirm: async c => { asks.push(c); return results.shift() }, invoke: rust.invoke, send: async (...a) => { sent.push(a) } })
@@ -42,7 +42,7 @@ test('mobileRemoteInputApi：先看指紋確認過、再要一次性憑證、本
   await assert.rejects(cancel.api.start('H', '小乙'), e => e.code === CANCELLED && e.message === '')
   assert.deepEqual(started(cancel), [], '取消：不發起')
   const noLock = make(['no_lock'])
-  await assert.rejects(noLock.api.start('H', '小乙'), e => e.code === 'no_lock' && e.message === NO_LOCK_TEXT)
+  await assert.rejects(noLock.api.start('H', '小乙'), e => e.code === 'no_lock' && e.message === noLockText())
   assert.deepEqual(started(noLock), [], '沒設螢幕鎖：也不發起')
   for (const weird of [undefined, 'OK', 'yes', true]) {
     const w = make([weird])
@@ -83,19 +83,19 @@ test('mobileRemoteInputApi：先看指紋確認過、再要一次性憑證、本
 })
 
 test('mobileRemoteInputApi：指紋還沒確認過的電腦，直接講怎麼做，不要憑證、不跳本人驗證；列表讀不到就交給 Rust 擋', async () => {
-  const { makeMobileRemoteInputApi, INPUT_NEEDS_CONFIRM_TEXT } = await import('../../ui/lib/mobile/mobile-remote-view.mjs')
+  const { makeMobileRemoteInputApi, inputNeedsConfirmText } = await import('../../ui/lib/mobile/mobile-remote-view.mjs')
   const rs = read('../../src-tauri/src/view/view_d.rs')
-  assert.equal(INPUT_NEEDS_CONFIRM_TEXT, /pub const INPUT_NEEDS_CONFIRM: &str = "([^"]+)";/.exec(rs)[1], '和 Rust 同一句')
+  assert.equal(inputNeedsConfirmText(), /pub const INPUT_NEEDS_CONFIRM: &str = "([^"]+)";/.exec(rs)[1], '和 Rust 同一句')
   for (const peers of [[], [{ node: 'H', name: '家用機', confirmed: false }], [{ node: 'X', confirmed: true }]]) {
     const rust = fakeRust({ peers })
     const asks = []
     const api = makeMobileRemoteInputApi({ confirm: async c => { asks.push(c); return 'ok' }, invoke: rust.invoke })
-    await assert.rejects(api.start('H', '小乙', '家用機'), e => e.code === 'need_confirm' && e.message === INPUT_NEEDS_CONFIRM_TEXT)
+    await assert.rejects(api.start('H', '小乙', '家用機'), e => e.code === 'need_confirm' && e.message === inputNeedsConfirmText())
     assert.deepEqual(rust.calls.map(c => c[0]), ['android_known_list'], '只看了列表')
     assert.deepEqual(asks, [], '不跳本人驗證')
   }
   const { inputStartError } = await import('../../ui/lib/term/term-remote-input.mjs')
-  assert.equal(inputStartError(Object.assign(new Error(INPUT_NEEDS_CONFIRM_TEXT), { code: 'need_confirm' })), INPUT_NEEDS_CONFIRM_TEXT, '畫面上就是這句')
+  assert.equal(inputStartError(Object.assign(new Error(inputNeedsConfirmText()), { code: 'need_confirm' })), inputNeedsConfirmText(), '畫面上就是這句')
   // 列表讀不到：照樣要憑證（Rust 發憑證時也會擋沒確認的電腦）
   const rust = fakeRust({ peers: null })
   const api = makeMobileRemoteInputApi({ confirm: async () => 'ok', invoke: rust.invoke })
@@ -149,7 +149,7 @@ const viewRust = calls => async (cmd, args) => {
 
 test('mobileRemoteViewApi：沒有本次畫面授權時，發起都先本人確認；ok 才帶憑證送 start，cancel／no_lock 什麼都不送', async () => {
   const { makeMobileRemoteViewApi, CANCELLED } = await import('../../ui/lib/mobile/mobile-remote-view.mjs')
-  const { NO_LOCK_TEXT } = await import('../../ui/lib/mobile/mobile-confirm.mjs')
+  const { noLockText } = await import('../../ui/lib/mobile/mobile-confirm.mjs')
   const run = async results => {
     const calls = [], asks = []
     const api = makeMobileRemoteViewApi({ confirm: async c => { asks.push(c); return results.shift() }, invoke: viewRust(calls) })
@@ -164,7 +164,7 @@ test('mobileRemoteViewApi：沒有本次畫面授權時，發起都先本人確�
   await assert.rejects(cancel.api.start('H', '小乙'), e => e.code === CANCELLED && e.message === '')
   assert.deepEqual(cancel.calls, [], '取消：什麼都不送')
   const noLock = await run(['no_lock'])
-  await assert.rejects(noLock.api.start('H', '小乙'), e => e.code === 'no_lock' && e.message === NO_LOCK_TEXT)
+  await assert.rejects(noLock.api.start('H', '小乙'), e => e.code === 'no_lock' && e.message === noLockText())
   assert.deepEqual(noLock.calls, [], '沒設螢幕鎖：也不送')
   for (const weird of [undefined, 'OK', 'yes']) {
     const w = await run([weird])
@@ -246,7 +246,7 @@ test('開始打字時取消本人驗證：另外說沒有完成本人驗證，�
   const { inputStartError, INPUT_NOT_VERIFIED } = await import('../../ui/lib/term/term-remote-input.mjs')
   const { REMOTE_TEXT } = await import('../../ui/lib/term/term-remote.mjs')
   const { CANCELLED, makeMobileRemoteInputApi } = await import('../../ui/lib/mobile/mobile-remote-view.mjs')
-  const { NO_LOCK_TEXT } = await import('../../ui/lib/mobile/mobile-confirm.mjs')
+  const { noLockText } = await import('../../ui/lib/mobile/mobile-confirm.mjs')
   assert.equal(INPUT_NOT_VERIFIED, '沒有完成本人驗證，這次沒有開始打字')
   const rust = fakeRust()
   const api = makeMobileRemoteInputApi({ confirm: async () => 'cancel', invoke: rust.invoke })
@@ -259,7 +259,7 @@ test('開始打字時取消本人驗證：另外說沒有完成本人驗證，�
   assert.equal(inputStartError(err), INPUT_NOT_VERIFIED)
   assert.notEqual(inputStartError(err), REMOTE_TEXT.failed)
   // 沒設螢幕鎖照舊講怎麼辦；其他錯誤照舊
-  assert.equal(inputStartError(Object.assign(new Error(NO_LOCK_TEXT), { code: 'no_lock' })), NO_LOCK_TEXT)
+  assert.equal(inputStartError(Object.assign(new Error(noLockText()), { code: 'no_lock' })), noLockText())
   assert.equal(inputStartError(new Error('那台不允許')), '那台不允許')
   assert.equal(inputStartError(''), REMOTE_TEXT.failed)
   // 接線：開始失敗走 inputStartError，結束時把輸入框送來的那句交還（unsent）

@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { NOT_SEEN_TEXT, trackLaunch } from '../../ui/lib/mobile/launch-track.mjs'
+import { notSeenText, trackLaunch } from '../../ui/lib/mobile/launch-track.mjs'
 import { LAUNCH_GIVE_UP_MS, LAUNCH_POLL_MS, initialLaunch, launchInProgress } from '../../ui/lib/mobile/mobile-launch.mjs'
 import { LOST_TEXT, POLL_FAIL_TEXT } from '../../ui/lib/partner/partner-ops.mjs'
 import { setHost } from '../../ui/lib/core/host.mjs'
@@ -87,14 +87,14 @@ test('#3105 查不到期間新視窗出現在名單上：照樣說開好了，�
 test('#3105 從沒讀到過、或只讀到過「還沒被接手」就查不到：照舊收尾、字句不變', async () => {
   for (const reply of [() => down(), t => (t < 30_000 ? { status: 'pending' } : down())]) {
     const r = await run(reply)
-    assert.deepEqual(r.end.slice(1), [NOT_SEEN_TEXT, 'waiting'])
+    assert.deepEqual(r.end.slice(1), [notSeenText(), 'waiting'])
     assert.ok(!r.seen.some(x => x[1].includes('查不到')))
   }
 })
 
 test('#3105 最後查得到、只是一直沒出現：照舊收尾；中途失敗不影響', async () => {
   const r = await run(t => (t >= 30_000 && t <= 60_000 ? down() : { status: 'taken' }))
-  assert.deepEqual(r.end.slice(1), [NOT_SEEN_TEXT, 'waiting'])
+  assert.deepEqual(r.end.slice(1), [notSeenText(), 'waiting'])
   assert.ok(!r.logs.some(l => l.includes('等不到結果')))
 })
 

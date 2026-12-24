@@ -1,8 +1,9 @@
+import { t } from '../i18n/t.mjs'
 import { checkName } from '../onboard/onboard.mjs'
 
 export const PROFILE_ERR_CLEAR_MS = 5000
 
-export const profileAccountText = acct => (acct?.signed_in === true ? `已登入：${acct.email || '（沒有 email）'}` : '尚未登入')
+export const profileAccountText = acct => (acct?.signed_in === true ? t('profile_fields.signed_in', { account: acct.email || t('profile_fields.no_email') }) : t('launch_way.signed_out'))
 
 export function profileFieldsState(ref, api, errorText, { accountName, setAccountName, later = setTimeout }) {
   const nameDraft = ref(''), nameErr = ref('')

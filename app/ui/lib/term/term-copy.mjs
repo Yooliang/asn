@@ -1,11 +1,12 @@
+import { t } from '../i18n/t.mjs'
 // App 內終端的複製（#3113）：本機看畫面、看別台、別台打字共用這一份。
 // 有選取時 Ctrl+C（以及 Ctrl+Shift+C、Ctrl+Insert）是複製，不是中斷；每幅畫面都整頁重畫、會把選取清掉，
 // 所以選取中先不畫、只留最新一幅，取消選取後補畫（和往上看歷史的凍結同一個做法，term-history.mjs）。
 
-export const COPY_FAILED = '複製沒有成功，請再試一次。'
+export const copyFailedText = () => t('term_copy.failed')
 
 /** onNote 寫進一格提示：成功時的空字串只清掉自己那句，不蓋掉同一格裡送字失敗等別的提示 */
-export const copyNoteInto = box => m => { if (m || box.value === COPY_FAILED) box.value = m }
+export const copyNoteInto = box => m => { if (m || box.value === copyFailedText()) box.value = m }
 
 const waiting = new WeakMap()   // xterm → 選取中還沒畫的最新一幅
 
@@ -49,7 +50,7 @@ export function attachTermCopy(term, { base = () => true, onNote, write = s => n
       },
       e => {
         const next = queued; queued = null; writing = null
-        console.info('[ASN] 終端複製失敗', String(e?.message ?? e)); onNote?.(COPY_FAILED)
+        console.info('[ASN] 終端複製失敗', String(e?.message ?? e)); onNote?.(copyFailedText())
         if (next) start(next)
       },
     )

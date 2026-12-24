@@ -5,7 +5,7 @@ import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { waitFor } from '../helpers/wait-for.mjs'
 import { ActionBar, barSlots, managePanelItems, moreMenuItems, partnerMenuItems } from '../../ui/lib/chat/actionbar.mjs'
 import { PartnerOpDialog } from '../../ui/lib/partner/partner-ops-ui.mjs'
-import { TAKEOVER_API, TAKEOVER_ELSEWHERE, TAKEOVER_NOTE, TAKEOVER_TEXT, TakeoverDialog, showTakeoverElsewhere } from '../../ui/lib/partner/takeover.mjs'
+import { TAKEOVER_API, takeoverElsewhereText, TAKEOVER_NOTE, TAKEOVER_TEXT, TakeoverDialog, showTakeoverElsewhere } from '../../ui/lib/partner/takeover.mjs'
 import { createTaskManager } from '../../ui/lib/tasks/task-manager.mjs'
 
 const PID = 'p_0123456789abcdef0123'
@@ -144,10 +144,10 @@ test('#4974 手機與別台：詳情裡「自己開的」Claude 放反灰的接�
   const a = { partnerOp: async () => ({ id: 'o1' }), partnerOps: async () => ({ ops: [{ id: 'o1', status: 'ok', result: { ...mine, pid: 220 } }] }) }
   const m = mountComponent(PartnerOpDialog, { friend: friend(), op: 'info', item: { key: 'info', ok: true }, api: a, selfNode: '' })
   try {
-    await waitFor(() => m.document.body.textContent.includes(TAKEOVER_ELSEWHERE), { timeout: 8000, what: '詳情列出接手' })
+    await waitFor(() => m.document.body.textContent.includes(takeoverElsewhereText()), { timeout: 8000, what: '詳情列出接手' })
     const btn = inDlg(m, '接手')
     assert.ok(btn.disabled)
-    assert.equal(m.document.getElementById(btn.getAttribute('aria-describedby')).textContent, TAKEOVER_ELSEWHERE)
+    assert.equal(m.document.getElementById(btn.getAttribute('aria-describedby')).textContent, takeoverElsewhereText())
     assertNoEl(m.document.body, '.model-manual', '這裡不能操作')
   } finally { m.unmount() }
 })

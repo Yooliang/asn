@@ -90,8 +90,8 @@ export default {
   ],
   'app/ui/parts/update-panel.mjs': [
     { op: 'match', pat: /PLAY_BUTTON_LABEL/, why: '畫面接線：更新頁、設定列、分頁紅點', from: 'play-update.test.mjs:64' },
-    { op: 'match', pat: /<asn-setting-row v-if="has\('toggle'\)" label="自動檢查更新">\s*<asn-toggle :model-value="autoCheck" aria-label="自動檢查更新" @change="v => \$emit\('toggle', v\)">/, why: '接線：設定頁開關與立即檢查、存檔欄位、--shot 不檢查、Rust 指令註冊', from: 'update.test.mjs:120' },
-    { op: 'match', pat: /@click="\$emit\('check'\)"[^>]*>立即檢查</, why: '接線：設定頁開關與立即檢查、存檔欄位、--shot 不檢查、Rust 指令註冊', from: 'update.test.mjs:121' },
+    { op: 'match', pat: /<asn-setting-row v-if="has\('toggle'\)" :label="t\('update_panel\.auto'\)">\s*<asn-toggle :model-value="autoCheck" :aria-label="t\('update_panel\.auto'\)" @change="v => \$emit\('toggle', v\)">/, why: '接線：設定頁開關與立即檢查、存檔欄位、--shot 不檢查、Rust 指令註冊', from: 'update.test.mjs:120' },
+    { op: 'match', pat: /@click="\$emit\('check'\)"[^>]*>\{\{ t\('update_panel\.check'\) \}\}</, why: '接線：設定頁開關與立即檢查、存檔欄位、--shot 不檢查、Rust 指令註冊', from: 'update.test.mjs:121' },
   ],
   'app/ui/parts/phone-frame.mjs': [
     { op: 'match', pat: /<img class="m-pic"[^>]*width="44" height="44"/, why: '手機頁面：不載電腦端的樣式與腳本；觸控目標有放大；電腦版頁面沒被改成手機版', from: 'android.test.mjs:205', lf: true },

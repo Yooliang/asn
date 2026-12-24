@@ -1,11 +1,18 @@
+import { t } from '../i18n/t.mjs'
 import { oneLine } from '../chat/text.mjs'
 import { CARD_EMPTY_TEXT, safeLabel } from './groups.mjs'
 
-export const CARD_SUBMIT_TEXT = Object.freeze({ yes: '送出執行卡', no: '先不要', ok: '知道了', task: '要做的事', use: '會用掉' })
+export const CARD_SUBMIT_TEXT = Object.freeze({
+  get yes() { return t('card_submit.yes') },
+  get no() { return t('common.not_now') },
+  get ok() { return t('card_submit.ok') },
+  get task() { return t('card_submit.task') },
+  get use() { return t('card_submit.use') },
+})
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const cardsOf = v => (Number.isInteger(v) && v > 0 ? v : 0)
-const aiNameOf = req => oneLine(safeLabel(req?.ai_name)) || '這位 AI '
+const aiNameOf = req => oneLine(safeLabel(req?.ai_name)) || t('card_submit.this_ai')
 
 export function nextCardRequest(list, seen = new Set(), now = Date.now()) {
   for (const r of Array.isArray(list) ? list : []) {
@@ -24,10 +31,10 @@ export function cardSubmitView(req) {
   const can = exec > 0
   return {
     id: String(req?.id ?? ''),
-    title: `${name}想幫你做這件事`,
+    title: t('card_submit.title', { name }),
     summary: oneLine(req?.summary),
-    use: can ? `1 張執行卡（送出後剩 ${exec - 1} 張）` : '1 張執行卡（目前沒有）',
-    note: `按「${CARD_SUBMIT_TEXT.yes}」，${name}才會動手；按「${CARD_SUBMIT_TEXT.no}」就不做，也不扣卡。`,
+    use: can ? t('card_submit.use_left', { left: exec - 1 }) : t('card_submit.use_none'),
+    note: t('card_submit.note', { yes: CARD_SUBMIT_TEXT.yes, no: CARD_SUBMIT_TEXT.no, name }),
     canSubmit: can,
     reason: can ? '' : CARD_EMPTY_TEXT,
   }

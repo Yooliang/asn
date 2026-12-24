@@ -1,4 +1,5 @@
-export const INVITE_HELD_TEXT = '已收到群組邀請，登入或回到名單後會繼續加入。'
+import { t } from '../i18n/t.mjs'
+export const inviteHeldText = () => t('invite_hold.held')
 
 export function createInviteHold({ reactive, isMain, open, takePending, log }) {
   const st = reactive({ held: false })

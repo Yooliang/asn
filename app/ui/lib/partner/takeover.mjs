@@ -10,7 +10,7 @@ export const TAKEOVER_API = 'asn:takeover-api'
 export const TAKEOVER_LABEL = '接手'
 export const TAKEOVER_TIP = '關掉原本的視窗，在 ASN 終端接回同一段對話'
 export const TAKEOVER_NOTE = '移到 ASN 終端'
-export const TAKEOVER_ELSEWHERE = '請到那台電腦操作'
+export const takeoverElsewhereText = () => t('takeover.elsewhere')
 export const TAKEOVER_TEXT = Object.freeze({
   get checking() { return t('takeover.checking') },
   get busy() { return t('takeover.busy') },
@@ -124,11 +124,11 @@ export const showTakeoverElsewhere = (result, friend, selfNode) => result?.engin
 export const TakeoverElsewhere = {
   name: 'TakeoverElsewhere',
   components: { AsnButton },
-  setup: () => ({ TAKEOVER_LABEL, TAKEOVER_ELSEWHERE }),
+  setup: () => ({ TAKEOVER_LABEL, takeoverElsewhereText }),
   template: `
 <div class="op-field">
   <asn-button :disabled="true" aria-describedby="takeover-elsewhere-why">{{ TAKEOVER_LABEL }}</asn-button>
-  <small class="asn-why" id="takeover-elsewhere-why">{{ TAKEOVER_ELSEWHERE }}</small>
+  <small class="asn-why" id="takeover-elsewhere-why">{{ takeoverElsewhereText() }}</small>
 </div>`,
 }
 

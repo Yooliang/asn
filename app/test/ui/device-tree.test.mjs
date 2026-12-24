@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { buildDeviceTree, deviceSummary, piBackends, NOT_REPORTED } from '../../ui/lib/device/device-tree.mjs'
+import { buildDeviceTree, deviceSummary, piBackends, notReportedText } from '../../ui/lib/device/device-tree.mjs'
 import { nodeTail } from '../../ui/lib/device/device-identity.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const SELF = 'aaaaaaaa-0000-4000-8000-000000000001'
@@ -55,8 +55,8 @@ test('三層：設備用名稱，底下是廠商，每個廠商一個帳號', ()
 
 test('沒回報的顯示「未回報」；手機沒有廠商就寫沒有回報', () => {
   const w = byLabel(buildDeviceTree(base()), '工作機')
-  assert.equal(w.vendors.find(v => v.key === 'gemini').account, NOT_REPORTED)
-  assert.equal(w.vendors.find(v => v.key === 'codex').account, NOT_REPORTED)
+  assert.equal(w.vendors.find(v => v.key === 'gemini').account, notReportedText())
+  assert.equal(w.vendors.find(v => v.key === 'codex').account, notReportedText())
   const ph = byLabel(buildDeviceTree(base()), '擁有者的手機')
   assert.equal(ph.kind, '手機')
   assert.deepEqual(ph.vendors, [])
@@ -85,7 +85,7 @@ test('只有 Claude 能切換：對方 ASN 在線且至少兩個帳號；本機�
 test('帳號回報讀取失敗：不丟錯，顯示未回報', () => {
   const b = base(); b.reports[W] = { error: '連不上', asnOnline: false, reportedAt: '', accounts: [] }
   const w = byLabel(buildDeviceTree(b), '工作機')
-  assert.equal(w.vendors.find(v => v.key === 'claude').account, NOT_REPORTED)
+  assert.equal(w.vendors.find(v => v.key === 'claude').account, notReportedText())
   assert.equal(w.reportedText, '帳號回報讀取失敗')
   assert.doesNotThrow(() => buildDeviceTree({}))
 })

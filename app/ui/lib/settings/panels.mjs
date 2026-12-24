@@ -2,11 +2,12 @@
 //   整合模式：右邊分頁列多出「指引：<標題>」「設定：<分類名>」兩種分頁，各最多一個；點另一篇／另一類就換內容並切過去。
 //   分離模式：各開一扇獨立視窗（panel.html），點另一篇／另一類就換內容。
 // 純邏輯，介面與測試共用，不碰 DOM、不碰 Tauri。
+import { t } from '../i18n/t.mjs'
 import { guideByKey } from './guides.mjs'
 import { catByKey } from './settings-cats.mjs'
 
 export const PANEL_KINDS = ['guide', 'setting']
-export const PANEL_LABEL = { guide: '指引', setting: '設定' }
+export const PANEL_LABEL = { get guide() { return t('panels.guide') }, get setting() { return t('launch_step.setup') } }
 export const PANEL_PREFIX = '@'   // 好友 id 是「節點/視窗名」，不會以 @ 開頭，所以分頁 id 不會撞
 
 export const panelTabId = kind => PANEL_PREFIX + kind

@@ -2,15 +2,36 @@
 // 畫圖函式只用到 ctx 的標準方法，測試用記錄用的假 ctx 驗證；瀏覽器端的元件在 annotator.mjs。
 // 所有座標都是「圖片像素」；畫面縮放只在 fitView／toImagePoint 處理。
 
+import { t } from '../i18n/t.mjs'
 import { clamp } from '../core/clamp.mjs'
 import { fitPhoto, photoPlan } from '../photo/photo.mjs'
 
 export const TOOLS = ['pen', 'marker', 'rect', 'arrow', 'text', 'mosaic']
-export const TOOL_LABEL = { pen: '畫筆', marker: '螢光筆', rect: '矩形', arrow: '箭頭', text: '文字', mosaic: '馬賽克' }
+export const TOOL_LABEL = {
+  get pen() { return t('markup.tool_pen') },
+  get marker() { return t('markup.tool_marker') },
+  get rect() { return t('markup.tool_rect') },
+  get arrow() { return t('markup.tool_arrow') },
+  get text() { return t('markup.tool_text') },
+  get mosaic() { return t('markup.tool_mosaic') },
+}
 export const COLORS = ['#e53935', '#fb8c00', '#fdd835', '#43a047', '#1e88e5', '#8e24aa', '#000000', '#ffffff']
-export const COLOR_LABEL = { '#e53935': '紅', '#fb8c00': '橙', '#fdd835': '黃', '#43a047': '綠', '#1e88e5': '藍', '#8e24aa': '紫', '#000000': '黑', '#ffffff': '白' }
+export const COLOR_LABEL = {
+  get '#e53935'() { return t('markup.color_red') },
+  get '#fb8c00'() { return t('markup.color_orange') },
+  get '#fdd835'() { return t('markup.color_yellow') },
+  get '#43a047'() { return t('markup.color_green') },
+  get '#1e88e5'() { return t('markup.color_blue') },
+  get '#8e24aa'() { return t('markup.color_purple') },
+  get '#000000'() { return t('markup.color_black') },
+  get '#ffffff'() { return t('markup.color_white') },
+}
 export const SIZES = [1, 2, 3]   // 細／中／粗
-export const SIZE_LABEL = { 1: '細', 2: '中', 3: '粗' }
+export const SIZE_LABEL = {
+  get 1() { return t('markup.size_thin') },
+  get 2() { return t('markup.size_medium') },
+  get 3() { return t('markup.size_thick') },
+}
 export const TEXT_MAX = 200
 export const MARKER_ALPHA = 0.38
 

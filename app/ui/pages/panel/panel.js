@@ -2,6 +2,7 @@
 //   ?kind=guide  ＝ 指引視窗：asn:panel 事件告訴它現在顯示哪一篇
 //   ?kind=setting＝ 設定視窗：asn:panel 告訴它顯示哪一類，asn:settings 送來設定快照，改了什麼用 asn:set 送回樞紐
 // 設定值、金鑰、存檔都不在這扇視窗；唯一在這裡做的事是把選的圖裁成大頭貼（純畫面運算），裁好再交給樞紐上傳。
+import { t } from '../../lib/i18n/t.mjs'
 import { LineIcon } from '../../lib/chat/line-icons.mjs'
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
 import { GuideDoc } from '../../lib/settings/guide-doc.mjs'
@@ -106,7 +107,7 @@ const app = createApp({
       try { emit('asn:set', { op: 'avatar-upload', value: await avatarFromFile(file) }) } catch (e) { localMsg.value = plainMessage(e) }
     }
     return {
-      ...fpShow, FPS: FP_SHOW_TEXT, QR_TEXT,
+      t, ...fpShow, FPS: FP_SHOW_TEXT, QR_TEXT,
       kind, key, title: computed(() => (kind === 'fpshow' ? FP_SHOW_TEXT.pcTitle : title.value)), itemTitle: computed(() => item.value?.title ?? ''), guide: computed(() => (kind === 'guide' ? item.value : null)),
       st, meAv, caps, ctl, authApi, RESIZE_DIRS, resizeFrom, pickFile, device, avatarOf, pageScreen, cloudClaim,
       act: (op, value) => emit('asn:set', { op, value }),
