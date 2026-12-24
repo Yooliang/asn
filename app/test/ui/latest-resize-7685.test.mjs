@@ -39,7 +39,7 @@ async function withPane(run, props = {}) {
     }
     notice()
     scroll()
-    await run({ box, resize, scroll, notice, watching, settle: () => settle(m), gap: () => el.scrollHeight - box.h - box.top, el })
+    await run({ box, resize, scroll, notice, watching, settle: () => settle(m), gap: () => el.scrollHeight - box.h - box.top, clamp, el, m })
   } finally { m.unmount(); if (saved) globalThis.ResizeObserver = saved; else delete globalThis.ResizeObserver }
   assert.equal(seen.some(o => o.on.size), false, '關掉對話後不再盯大小')
 }
@@ -77,6 +77,26 @@ test('#7685 拉寬後內容變短、輸入列又變高：先到的是捲動事�
     await settle()
     assert.equal(gap(), 0)
   })
+})
+
+test('#7685 LINE 外觀打好幾行：量輸入框高度時訊息區被推動，不會誤認成往上捲', async () => {
+  await withPane(async ({ m, box, clamp, resize, scroll, settle, gap }) => {
+    const ta = m.find('textarea')
+    Object.defineProperty(ta, 'scrollHeight', { configurable: true, get: () => {
+      if (ta.style.height === '0px') { const h = box.h; box.h += 62; box.top = clamp(box.top); box.h = h }
+      return 62
+    } })
+    const type = async text => { ta.value = text; await m.trigger(ta, 'input'); await settle(); scroll() }
+    await type('一\n二')
+    assert.notEqual(ta.style.height, '0px')
+    assert.equal(gap(), 0, '同一行裡再打一個字')
+    await resize({ h: 578 })
+    assert.equal(gap(), 0, '再換一行，輸入框變高')
+    box.top = 500
+    scroll()
+    await type('一\n二三')
+    assert.equal(box.top, 500, '往上捲在看舊訊息的不動')
+  }, { skin: 'line' })
 })
 
 test('#7685 最後一則是照片：照片載好、下面多出一排鈕，還停在最底', async () => {
