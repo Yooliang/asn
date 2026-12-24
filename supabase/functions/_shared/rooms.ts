@@ -8,6 +8,7 @@ import { isReservedSender } from "./reserved_sender.ts";
 import { PARTNER_ID_RE, PARTNER_NAME_MAX } from "./partner_name.ts";
 import { ROOM_ID_RE, UUID_RE } from "./id_format.ts";
 import { ASK_CARDS_DEFAULT, EXEC_CARDS_DEFAULT, withCardDefaults } from "./card_quota.ts";
+import type { LinkRef } from "./link_push.ts";
 
 export const OWNER_KEY = "~owner";
 export const WINDOW_SEP = "~";
@@ -231,7 +232,7 @@ export function wakeFromStored(info: StoredWake, selfKey: string): { for_me: boo
 
 export type RoomDeps = {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: Json; error: unknown }>;
-  ring: (topic: string, payload?: Record<string, unknown>) => Promise<void>;
+  ring: (topic: string, payload?: Record<string, unknown>, ref?: LinkRef) => Promise<void>;
   rosterHas: (node: string, agent: string) => Promise<boolean>;
   beforeRing?: (seq: number) => Promise<void>;
   rank?: RoomRank | null;
@@ -287,7 +288,7 @@ export async function postMessage(
     : await call(deps, "asn_relay_room_post", { ...who3, p_body: body, p_mentions: mentions, ...cardDefaults });
   if (isReply(res)) return res;
   if (deps.beforeRing) await deps.beforeRing(res.data.seq);
-  await Promise.all((res.data.bell_topics ?? []).map((t: string) => deps.ring(t, { kind: "room" })));
+  await Promise.all((res.data.bell_topics ?? []).map((t: string) => deps.ring(t, { kind: "room" }, { room, seq: res.data.seq })));
   const unmatched = unmatchedMentions(body, mem.data.members ?? []);
   return { status: 200, body: { seq: res.data.seq, mentions, ...(unmatched.length ? { unmatched } : {}) } };
 }

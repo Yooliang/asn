@@ -72,6 +72,7 @@ import { requestReadSync } from "../_shared/read_sync.ts";
 import { approveCorsHeaders, DEVICE_CODE_ACTIONS, handleDeviceCodeAction, randomUserCode } from "../_shared/device_code.ts";
 import { CLOUD_CHANNEL_ACCOUNT_ACTIONS, handleCloudChannelAccountAction, handleCloudChannelsReport } from "../_shared/cloud_channels.ts";
 import { handleTts, TtsLimiter, ttsVoicesResponse } from "../_shared/tts.ts";
+import { type LinkPost, linkPushWanted, type LinkRef, pushLink } from "../_shared/link_push.ts";
 import { handleLinkToken, LINK_PER_HOUR, LINK_PER_MINUTE, linkDisabledResponse, linkEnabled } from "../_shared/link_token.ts";
 import { handlePresenceToken, PRESENCE_PER_HOUR, PRESENCE_PER_MINUTE, presenceDisabledResponse, presenceEnabled } from "../_shared/presence_token.ts";
 import { announceWebLogin, DEVICE_WEB_ACTIONS, gateWebRequest, handleDeviceWebAction, handleWebAction, memoVerify, registerWebLogin, sessionIdOfToken, WEB_FORBIDDEN, WEB_HEADER, webCredentialCheck, webCredentialTokens, webOrigins, webPreflight, webRequestInfo, webWriteBlocked, withWebCors } from "../_shared/web_session.ts";
@@ -88,7 +89,8 @@ const fcm = createFcm({ get: (k) => Deno.env.get(k) });
 
 const MAIL_BELL = { kind: "mail" };
 const ROSTER_BELL = { kind: "roster" };
-async function ring(topic: string, payload: Record<string, unknown> = {}) {
+const linkPost: LinkPost | null = null;
+async function ring(topic: string, payload: Record<string, unknown> = {}, ref?: LinkRef) {
   try {
     const r = await fetch(`${SUPABASE_URL}/realtime/v1/api/broadcast`, {
       method: "POST",
@@ -100,10 +102,9 @@ async function ring(topic: string, payload: Record<string, unknown> = {}) {
     console.error("bell error", String(e));
   }
   signal.background(signal.putBell(topic));
+  if (linkPost && linkPushWanted(payload, ref)) signal.background(pushLink({ room: roomDeps(), post: linkPost }, topic, ref));
 }
 
-// 視窗改名後群組成員跟著改名（#229）。回資料庫結果；呼叫失敗（含舊資料庫還沒套 migration）回 null 並只記 log，不影響呼叫它的動作。
-// 新名已是同群組成員而沒改（conflicts>0）也記 log，方便事後查。
 // deno-lint-ignore no-explicit-any
 async function applyWindowRename(node: string, from: string, to: string): Promise<any | null> {
   try {
@@ -933,7 +934,7 @@ async function handle(req: Request): Promise<Response> {
       return json(r.status, r.body);
     }
     const missing = await reconcileAttachments({ rpc }, me.id, att.ids, sent.id);
-    for (const t of bellTopicsOf(sent)) await ring(t, MAIL_BELL);
+    for (const t of bellTopicsOf(sent)) await ring(t, MAIL_BELL, { mail: sent.id });
     if (typeof (sent as { fanout?: unknown }).fanout === "number") signal.background(notifyPush({ rpc: async (fn, args) => await db.rpc(fn, args), fcm }, "owner_mail", me.id, sent.id));
     await touchActive(rpc, me.id, str(b.from_agent));
     const done = sendReply(sent.id, missing);
