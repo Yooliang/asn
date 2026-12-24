@@ -2,16 +2,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { attachId, attachWorld, KEY, realPdf, realWebp, SIGNED } from './_attach-world.mjs'
+import { attachId, inWorld, KEY, realPdf, realWebp, SIGNED } from './_attach-world.mjs'
 import { pluginDir } from './_helpers.mjs'
 
 const ROOM = ['--room', 'proj', '--as', '小真']
 const readBack = (...ids) => () => [200, { messages: [{ seq: 43, body: 'x', attachments: ids.map(id => ({ id })) }], last_seq: 43 }]
-
-async function inWorld(over, run) {
-  const w = await attachWorld(over)
-  try { await run(w) } finally { await w.close() }
-}
 
 test('#6359 room.mjs post --file：上傳全部成功才發言，帶 attachment_ids 與附件那幾行，發完讀回那一則核對', () => inWorld({ room_read: readBack(attachId(1), attachId(2)) }, async w => {
   const r = await w.run('room.mjs', 'post', ...ROOM, '--body', '@大家 請看', '--file', w.file('圖.webp', realWebp()), '--file', w.file('表.pdf', realPdf('x')))
