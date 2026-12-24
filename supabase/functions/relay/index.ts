@@ -72,7 +72,7 @@ import { requestReadSync } from "../_shared/read_sync.ts";
 import { approveCorsHeaders, DEVICE_CODE_ACTIONS, handleDeviceCodeAction, randomUserCode } from "../_shared/device_code.ts";
 import { CLOUD_CHANNEL_ACCOUNT_ACTIONS, handleCloudChannelAccountAction, handleCloudChannelsReport } from "../_shared/cloud_channels.ts";
 import { handleTts, TtsLimiter, ttsVoicesResponse } from "../_shared/tts.ts";
-import { handleLinkToken, LINK_PER_HOUR, LINK_PER_MINUTE, linkDisabledResponse, linkEnabled } from "../_shared/link_token.ts";
+import { handleLinkToken, LINK_PER_HOUR, LINK_PER_MINUTE, linkDisabledResponse, linkEnabled, webLinkCaps } from "../_shared/link_token.ts";
 import { handlePresenceToken, PRESENCE_PER_HOUR, PRESENCE_PER_MINUTE, presenceDisabledResponse, presenceEnabled } from "../_shared/presence_token.ts";
 import { announceWebLogin, DEVICE_WEB_ACTIONS, gateWebRequest, handleDeviceWebAction, handleWebAction, memoVerify, registerWebLogin, sessionIdOfToken, WEB_FORBIDDEN, WEB_HEADER, webCredentialCheck, webCredentialTokens, webOrigins, webPreflight, webRequestInfo, webWriteBlocked, withWebCors } from "../_shared/web_session.ts";
 
@@ -392,7 +392,7 @@ async function handle(req: Request): Promise<Response> {
     const whoRpc = async (fn: string, args: Record<string, unknown>) => await db.rpc(fn, args);
     const mine = myCardDefaults(whoRpc, me.id);
     const who = await handleWhoami({ rpc: whoRpc }, me);
-    return json(200, { ...who, ...inviteCaps(LIFF_INVITE_BASE, await mine) });
+    return json(200, { ...who, ...inviteCaps(LIFF_INVITE_BASE, await mine), ...webLinkCaps((k) => Deno.env.get(k), web !== null) });
   }
   if (action === "account_flags" && req.method === "GET") {
     const r = await handleAccountFlags({ rpc: async (fn, args) => await db.rpc(fn, args) }, me.id);
