@@ -98,7 +98,8 @@ pub fn gather(home: &Path, cfg_env: Option<OsString>, library: impl FnOnce() -> 
 async fn report_loop(relay: Arc<Relay>, log: Arc<BridgeLog>, data_dir: std::path::PathBuf) {
     let report_log = Arc::new(Mutex::new(crate::acct_remote::ReportLog::new()));
     let last_unreadable: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
-    crate::acct_remote::report_loop(Duration::from_secs(5), Duration::from_secs(300), move || {
+    let polls = relay.link.polls.watch();
+    crate::acct_remote::report_loop(polls, Duration::from_secs(5), Duration::from_secs(300), || async { false }, move || {
         let (relay, log, report_log, last, data_dir) = (relay.clone(), log.clone(), report_log.clone(), last_unreadable.clone(), data_dir.clone());
         async move {
             let (login, accounts) = tokio::task::spawn_blocking(|| {

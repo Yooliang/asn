@@ -48,6 +48,9 @@ mod quota_fail_tests;
 #[path = "acct_remote/rate_limit_tests.rs"]
 #[cfg(test)]
 mod rate_limit_tests;
+#[path = "acct_remote/report_pace_tests.rs"]
+#[cfg(test)]
+mod report_pace_tests;
 
 #[path = "acct_remote/build.rs"]
 mod build;
@@ -80,7 +83,9 @@ use self::outbox::{OUTBOX_MAX, OUTBOX_MAX_AGE_MS, RESULT_RETRY_DELAYS_MS, Result
 #[allow(unused_imports)]
 pub use self::outbox::{flush_outbox};
 #[allow(unused_imports)]
-use self::reporting::{REPORT_FAIL_LOG_EVERY, report_loop_paced, require_token};
+use self::reporting::{REPORT_FAIL_LOG_EVERY, report_due, report_loop_paced, require_token};
+#[allow(unused_imports)]
+pub(crate) use self::reporting::report_loop_on;
 #[allow(unused_imports)]
 pub use self::reporting::{OtherLogins, ReportLog, decide, dropped_line, other_logins, other_logins_in, remote_list, remote_request, remote_status, report, report_loop, report_loop_with, signin_prompt};
 #[allow(unused_imports)]
