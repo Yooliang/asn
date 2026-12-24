@@ -1,6 +1,6 @@
-// Relay broker. Node key goes in the x-relay-key header; the sender node is decided by the key.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { handleNodeRoomAction, type RoomDeps, syncNodeAuto } from "../_shared/rooms.ts";
+import { linePushAfterPost, linePushDeps } from "../_shared/line_push.ts";
 import { rankFromEnv } from "../_shared/wake_rank.ts";
 import { GROUP_ACTIONS, handleGroupAction, inviteCaps, liffInviteBase, myCardDefaults, signedRpc } from "../_shared/groups.ts";
 import { handleAgentInbox } from "../_shared/agent_inbox.ts";
@@ -118,9 +118,10 @@ async function applyWindowRename(node: string, from: string, to: string): Promis
   }
 }
 
-// 叫醒順位的排序判斷（#230）：JEV_RANK_ENABLED 沒開或缺 JEV_URL／JEV_KEY 時等於固定順位
 const wakeRank = rankFromEnv();
+const LINE_PUSH = linePushDeps((k) => Deno.env.get(k), async (fn, args) => await db.rpc(fn, args));
 const roomDeps = (): RoomDeps => ({
+  afterPost: LINE_PUSH ? (room, seq) => signal.background(linePushAfterPost(LINE_PUSH, room, seq)) : undefined,
   rank: wakeRank,
   rpc: async (fn, args) => await db.rpc(fn, args),
   ring,
