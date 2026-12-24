@@ -156,3 +156,46 @@ Deno.test("#6212 常駐層連不上、拒絕，或查不到帳號：主動作照
     assertEquals([value.status, f.revoked, warned], [200, [], ["link_internal revoke no_tenant"]], name);
   }
 });
+
+const touched = (extra: Record<string, unknown>) => ({ ...OK, asn_relay_web_touch: extra });
+const NODE_OK = OK.asn_relay_web_touch as Record<string, unknown>;
+const ENDED = { tenant: TENANT, nodes: ["web8", "web9"] };
+const EXPIRED: Record<string, [action: string, touch: Record<string, unknown>, status: number]> = {
+  "自己這筆到期": ["whoami", { error: "signed_out", ended: { tenant: TENANT, nodes: ["web8"] } }, 401],
+  "新登入時收掉同帳號到期的": ["whoami", { ...NODE_OK, created: true, first: false, ended: ENDED }, 200],
+  "收掉到期的之後名額還是滿的": ["whoami", { error: "too_many", ended: ENDED }, 429],
+  "打不放行的動作時發現到期": ["leave", { error: "signed_out", ended: ENDED }, 401],
+};
+
+Deno.test("#6843 資料庫收掉到期的網頁登入時，關掉那幾個網頁節點的連線；回應碼照舊、清單不回給網頁", async () => {
+  for (const [name, [action, touch, status]] of Object.entries(EXPIRED)) {
+    const f = fake(touched(touch));
+    const { value, warned } = await withLink(true, () => relayCall(f.deps, WHO, action, { tenant_id: "evil" }, WEB));
+    assertEquals([value.status, "ended" in value.body, warned.filter((line) => line.startsWith("link_"))], [status, false, []], name);
+    assertEquals(f.revoked.map((r) => r.node).sort(), (touch.ended as typeof ENDED).nodes, name);
+    assertEquals(f.revoked.every((r) => r.tenant === TENANT), true, name);
+  }
+});
+
+Deno.test("#6843 登入還有效、舊版資料庫沒回清單、清單是空的或形狀不對，都不關連線", async () => {
+  const bad = [undefined, null, [], "web8", { tenant: TENANT }, { nodes: ["web8"] }, { tenant: TENANT, nodes: [] }, { tenant: TENANT, nodes: [null, 3, ""] }];
+  for (const ended of bad) {
+    for (const touch of [{ ...NODE_OK, ended }, { error: "signed_out", ended }]) {
+      const f = fake(touched(touch));
+      const { value } = await withLink(true, () => relayCall(f.deps, WHO, "whoami", {}, WEB));
+      assertEquals([value.status, f.revoked], ["error" in touch ? 401 : 200, []], JSON.stringify(ended));
+    }
+  }
+});
+
+Deno.test("#6843 沒設機密：到期的登入照樣回 401，不連常駐層、資料庫呼叫一樣多；常駐層連不上也照樣回 401", async () => {
+  const [action, touch] = EXPIRED["自己這筆到期"];
+  const on = fake(touched(touch)), off = fake(touched(touch)), down = fake(touched(touch), () => Promise.reject(new TypeError("boom")));
+  const a = await withLink(true, () => relayCall(on.deps, WHO, action, {}, WEB));
+  const b = await withLink(false, () => relayCall(off.deps, WHO, action, {}, WEB));
+  const c = await withLink(true, () => relayCall(down.deps, WHO, action, {}, WEB));
+  assertEquals([a.value, b.value, c.value].map((v) => v.status), [401, 401, 401]);
+  assertEquals([b.value.body, c.value.body], [a.value.body, a.value.body]);
+  assertEquals([off.revoked, b.warned, c.warned], [[], [], ["link_internal revoke unreachable"]]);
+  assertEquals(off.rpcs, on.rpcs);
+});

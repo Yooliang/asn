@@ -17,6 +17,7 @@ function gateDeps(): { deps: WebDeps; touched: Record<string, unknown>[] } {
   const touched: Record<string, unknown>[] = [];
   const deps: WebDeps = {
     origins: [WEB],
+    dropLinks: () => Promise.resolve(),
     verifyJwt: (t) => Promise.resolve(t === TOKEN ? { id: USER, email: null, name: null, sessionId: SID } : null),
     sha256Hex: (s) => Promise.resolve("h(" + s + ")"),
     rpc: (fn, args) => {

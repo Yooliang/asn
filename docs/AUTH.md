@@ -216,7 +216,7 @@ auth.users（人）  1 ──< N  relay.nodes（設備／代理）   以 nodes.o
   - 總時長（max_age）：登入滿 14 天（`relay.web_max_age()`，固定常數、不給選）即使一直有在用也失效，要重新登入；判斷與閒置在同樣的時機。
   - 單一登出（one）：網頁按登出（`web_logout`）、從清單登出一筆（`web_logout_node`）、設備頁登出一筆（`device_web_logout`）。
   - 登出全部：`web_logout_all`、`device_web_logout_all`。
-  - 失效時網頁節點一併撤銷。取代、閒置、單一登出各留一筆 `account_events`（`web_logout`，detail 記原因 replaced／idle／max_age／one、筆數與節點）；登出全部照舊記 `web_logout_all`，只記筆數。
+  - 失效時網頁節點一併撤銷，常駐層開著時也關掉它的連線（見 [BACKEND.md](BACKEND.md) 的「常駐層：推下行與撤銷連線」）。取代、閒置、單一登出各留一筆 `account_events`（`web_logout`，detail 記原因 replaced／idle／max_age／one、筆數與節點）；登出全部照舊記 `web_logout_all`，只記筆數。
 - 電腦與手機的設備頁（一般路線：節點金鑰加本人簽章 `x-asn-user`）：`device_web_sessions`（清單）、`device_web_logout`（本文 `{ node }`，登出一筆）、`device_web_logout_all`（登出全部，不看本文）。後台函式 `asn_relay_device_web_logout(使用者, 送請求的節點, 節點, 是否全部)`：登出一筆要給節點、是否全部為否；登出全部不給節點、是否全部為是，兩者對不上回 bad_request，不會把登出一筆當成登出全部。送請求的節點必須是本人的、不是網頁節點，不然回 403 `not_owner`；網頁打這三個動作一律 403，網頁的憑證拿來當一般路線的簽章也一律 403。
 - 這筆網頁登入還有效嗎：`asn_relay_web_session_valid(session_id)`（沒登出、網頁節點沒撤銷、沒閒置才算有效），給 #4391 的允許表判斷進行中的允許還有沒有效。它只看 session_id，不看是誰的；呼叫端要自己確認這筆登入屬於那個使用者。
 - 收信：網頁走獨立路線，不進「在線 ASN」的分送名單；開著網頁不改變手機與電腦的收信與推播。網頁不收登入（含夥伴要重新登入）、等待確認、換班接手在等、轉交被擋、設備金鑰、看畫面、新設備這幾類通知（清單以後台的 `relay.web_denied_notice` 為準）。

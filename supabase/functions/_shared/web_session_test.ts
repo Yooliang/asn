@@ -19,6 +19,7 @@ function fake(o: { user?: Partial<AuthUser> | null; touch?: unknown; sessionIsWe
   const calls: Call[] = [];
   const deps: WebDeps = {
     origins: o.origins ?? [WEB],
+    dropLinks: () => Promise.resolve(),
     verifyJwt: (t) => Promise.resolve(t === TOKEN || t.startsWith("tok-") ? (o.user === null ? null : { id: USER, email: null, name: null, sessionId: SID, ...(o.user ?? {}) }) : null),
     sha256Hex: (s) => Promise.resolve("h(" + s + ")"),
     rpc: (fn, args) => {

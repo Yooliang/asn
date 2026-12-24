@@ -210,6 +210,7 @@ function webRig(sessionIdOfAccess: (t: string) => string | null) {
   const web = new Set<string>();
   const deps: WebDeps = {
     origins: [LIFF],
+    dropLinks: () => Promise.resolve(),
     verifyJwt: (t) => Promise.resolve(t.startsWith("acc.") ? { id: "00000000-0000-4000-8000-000000000001", email: null, name: null, sessionId: sessionIdOfAccess(t) } : null),
     sha256Hex: (s) => Promise.resolve("h(" + s + ")"),
     rpc: (fn, args) => {

@@ -238,6 +238,7 @@ export interface WebDeps {
   rpc: Rpc;
   sha256Hex: (s: string) => Promise<string>;
   origins: readonly string[];
+  dropLinks: (tenant: string, nodes: string[]) => Promise<unknown>;
 }
 
 export interface WebMe {
@@ -305,6 +306,13 @@ function parseNotice(v: unknown): WebNotice | null {
   return { notify: typeof o.notify === "string" ? o.notify : "failed", bell_topics: topics, mail_id: typeof o.mail_id === "string" ? o.mail_id : null };
 }
 
+function parseEnded(v: unknown): { tenant: string; nodes: string[] } | null {
+  const o = asRecord(v);
+  if (!o || typeof o.tenant !== "string" || !Array.isArray(o.nodes)) return null;
+  const nodes = o.nodes.filter((n): n is string => typeof n === "string" && n.length > 0);
+  return nodes.length > 0 ? { tenant: o.tenant, nodes } : null;
+}
+
 export async function announceWebLogin(
   deps: { ring: (topic: string) => Promise<void>; push: PushDeps; background: (p: Promise<unknown>) => void },
   g: { me: WebMe; notice: WebNotice | null },
@@ -345,6 +353,8 @@ export async function gateWebRequest(deps: WebDeps, r: WebRequestInfo): Promise<
   if (error) { console.error("web_touch", error); return reply(500, "internal"); }
   const d = asRecord(data);
   if (!d) return reply(500, "internal");
+  const ended = parseEnded(d.ended);
+  if (ended) await deps.dropLinks(ended.tenant, ended.nodes);
   switch (d.error) {
     case undefined: break;
     case "signed_out": case "forbidden": case "bad_request": return reply(401, "unauthorized");
