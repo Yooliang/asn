@@ -27,17 +27,6 @@ const wholeWith = (base, over) => {
 const state = new WeakMap()
 const stateOf = store => { let st = state.get(store); if (!st) { st = { n: 0, owed: new Map() }; state.set(store, st) } return st }
 
-/**
- * 把 `fields` 用 patch 存進 `store`（`store.patch`、`store.save` 來自 tauri.mjs 的 store(name)）。
- *   - 成功：回 true。
- *   - `settings:merge`（舊檔真的壞了、合併不了）：退回整份 `store.save` 一次。整份內容＝`full`（物件，或回傳物件的函式；沒給就用這次送的欄位），
- *     再補上被併進來的舊欄位。整份存也失敗就把那個錯誤丟出去。
- *   - `settings:unreadable`（被別的程式占用）：等 3 秒再 patch 一次；**不退回整份存、不連續重試**。
- *     第二次還是失敗就放棄（console.warn 一行、回 false），欄位仍欠著，下一次正常存檔會一起帶上。
- *     等的期間若有新呼叫進來：新呼叫把這次的欄位併進去送；欄位已被接手或蓋掉，這一次就不重試（回 true，因為不會丟）。
- *   - 其他錯誤：原樣丟出去（跟以前 `store.save` 失敗時一樣由呼叫端處理）；被併進來的舊欄位退回欠著，下一次再帶。
- * opts：{ wait, warn }，測試注入。
- */
 export async function patchWithFallback(store, fields, full, { wait = sleepMs, warn = console.warn } = {}) {
   const st = stateOf(store)
   const id = ++st.n
