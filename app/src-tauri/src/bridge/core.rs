@@ -449,11 +449,8 @@ pub struct Core {
     room_trig: HashMap<MailId, RoomTrig>,
     /// 上游 5xx 的延遲補送與恢復通知（#1670，見 core/upstream_retry.rs）
     up_retry: upstream_retry::Book,
-    /// 回信寄件匣（#1135，見 core/outbox.rs）
     outbox: outbox::Outbox,
     room_outbox: room_outbox::RoomOutbox,
-    /// 啟動時發現寄件匣存檔壞了（已改名留著）：還欠本人一則通知，第一次 tick 時送一次（見 core/outbox.rs）
-    /// 值＝發現壞檔的時間（Core::new 的 now）；None＝沒有待送的通知
     outbox_bad_pending: Option<u64>,
     /// 壞檔通知失敗後，這個時間之前不再試
     outbox_bad_retry_at: u64,
