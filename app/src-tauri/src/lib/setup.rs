@@ -153,7 +153,9 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
             let _ = h.emit("claude-mod-status", rep);
         });
     }
-    // 開機自動啟動帶 --background：只常駐系統匣，不跳出名單（系統匣建失敗就照常顯示）
+    if handle.state::<App>().shot.is_none() {
+        std::thread::spawn(tray::repair_autostart);
+    }
     if background && !handle.state::<tray::TrayFailed>().0.load(std::sync::atomic::Ordering::Relaxed) {
         if let Some(w) = handle.get_webview_window("list") {
             let _ = w.hide();

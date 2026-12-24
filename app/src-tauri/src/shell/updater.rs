@@ -66,7 +66,13 @@ pub fn install_log_line(now_ms: i64, trigger: Trigger, from: &str, to: &str) -> 
     format!("{} info [ASN] 更新：開始下載並安裝（{who}），{from} → {to}", crate::quota_core::iso_secs(now_ms))
 }
 
-/// 下載（進度以 `update-progress` 事件送給前端）→ 驗簽（下載完成時由外掛做，不符就丟錯）→ 安裝；Windows 安裝程式會結束本程式並自動重開
+pub const DEB_TEXT: &str = "這台的 ASN 是用 deb 裝的，不能自己更新，請到官網下載新版的 deb 再裝一次";
+pub const NOT_REOPENED_TEXT: &str = "新版已經裝好，但沒辦法自己重開，請關掉 ASN 再打開";
+
+fn cannot_update_itself(bundle: Option<tauri::utils::config::BundleType>) -> Option<&'static str> {
+    (bundle == Some(tauri::utils::config::BundleType::Deb)).then_some(DEB_TEXT)
+}
+
 #[tauri::command]
 pub async fn update_install(app: AppHandle, st: State<'_, App>, pending: State<'_, Pending>) -> Result<(), String> {
     install_from(app, st, pending, Trigger::Local).await
@@ -76,13 +82,19 @@ async fn install_from(app: AppHandle, st: State<'_, App>, pending: State<'_, Pen
     if st.shot.is_some() {
         return Err("--shot 模式不更新".into());
     }
+    if let Some(why) = cannot_update_itself(tauri::utils::platform::bundle_type()) {
+        return Err(why.into());
+    }
     let update = pending.update.lock().unwrap().clone().ok_or("沒有可安裝的新版，請先檢查更新")?;
     if pending.busy.swap(true, Ordering::SeqCst) {
         return Err(BUSY_TEXT.into());
     }
     let now = crate::heartbeat::now_ms() as i64;
     let _ = crate::ui_log::append(&st.work_dir, &[install_log_line(now, trigger, env!("CARGO_PKG_VERSION"), &update.version)]);
-    let r = run_install(&app, &update).await;
+    let mut r = run_install(&app, &update).await;
+    if r.is_ok() && !cfg!(windows) {
+        r = crate::relaunch::relaunch_and_exit(&app, &st.work_dir, "更新完成", crate::relaunch::EXIT_DELAY).await.map_err(|_| NOT_REOPENED_TEXT.into());
+    }
     if let Err(e) = &r {
         let _ = crate::ui_log::append(&st.work_dir, &[format!("{} info [ASN] 更新：沒有完成（{e}）", crate::quota_core::iso_secs(crate::heartbeat::now_ms() as i64))]);
     }
@@ -131,10 +143,10 @@ async fn run_install(app: &AppHandle, update: &Update) -> Result<(), String> {
         )
         .await
         .map_err(|e| format!("下載或驗簽失敗：{e}"))?;
-    // 安裝程式一啟動就會結束本程式：先清掉心跳檔
-    crate::cleanup(app);
+    if cfg!(windows) {
+        crate::cleanup(app);
+    }
     if let Err(e) = update.install(bytes) {
-        // 安裝程式沒起來、ASN 還活著：撤回 cleanup 留的「正常結束」記號，不然之後真的當掉守護不會重開（todo-next-191 B1）
         #[cfg(desktop)]
         if let Some(gd) = crate::guard::guard_dir() {
             crate::guard::note_still_running(&gd, std::process::id(), crate::heartbeat::now_ms());
@@ -166,8 +178,21 @@ mod tests {
     }
 
     #[test]
+    fn deb_裝的直接請人去官網下載_其他照舊() {
+        use tauri::utils::config::BundleType;
+        assert_eq!(cannot_update_itself(Some(BundleType::Deb)), Some(DEB_TEXT));
+        for b in [None, Some(BundleType::AppImage), Some(BundleType::Nsis)] {
+            assert_eq!(cannot_update_itself(b), None);
+        }
+        let src = crate::settings::src_scan::prod_source(include_str!("updater.rs"));
+        let body = src.split("async fn install_from").nth(1).unwrap().split("async fn run_install").next().unwrap();
+        assert!(body.find("cannot_update_itself(").unwrap() < body.find("run_install(").unwrap(), "要在下載前就說");
+        assert!(body.find("run_install(").unwrap() < body.find("relaunch_and_exit(").unwrap(), "裝好才重開");
+    }
+
+    #[test]
     fn 安裝時記一行_誰觸發_從哪版到哪版() {
-        let now = 1_794_276_711_000; // 2026-11-10T02:11:51Z
+        let now = 1_794_276_711_000;
         let l = install_log_line(now, Trigger::Local, "0.2.12", "0.2.13");
         assert_eq!(l, "2026-11-10T02:11:51Z info [ASN] 更新：開始下載並安裝（本機按「更新」），0.2.12 → 0.2.13");
         assert!(install_log_line(now, Trigger::Remote, "0.2.12", "0.2.13").contains("（別台交辦的遠端更新）"));
