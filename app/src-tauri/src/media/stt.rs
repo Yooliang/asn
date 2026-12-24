@@ -7,8 +7,6 @@
 //!
 //! 為什麼用外部程式而不是 whisper-rs：whisper-rs 要在每個開發者與 CI 的機器上編 C++（要 cmake、libclang），
 //! 這期先用官方預編譯的執行檔；之後要內嵌再換，介面（stt_status／stt_install／stt_transcribe）不變。
-#[cfg(not(windows))]
-use crate::stt_unpack::extract_engine;
 use crate::hex_lower::hex_of;
 use crate::nowin::NoWindow;
 use crate::App;
@@ -21,6 +19,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
+#[cfg(not(windows))]
+use crate::stt_unpack::extract_engine;
 
 pub const ENGINE_TAG: &str = "b5454";
 #[cfg(windows)]
@@ -212,7 +212,6 @@ pub fn extract_engine(zip_path: &Path, dest: &Path) -> Result<usize, String> {
     Ok(n)
 }
 
-/// 檢查前端交來的 WAV：RIFF/WAVE、PCM、單聲道、16 kHz、16 位元，長度 ≤ 60 秒。回傳秒數。
 pub fn check_wav(b: &[u8]) -> Result<f32, String> {
     if b.len() > MAX_WAV_BYTES {
         return Err(format!("錄音太長（上限 {MAX_SECONDS} 秒）"));
