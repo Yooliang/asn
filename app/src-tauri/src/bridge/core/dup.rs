@@ -2,6 +2,23 @@ use super::*;
 use crate::bridge::dup_session::{self, Hold};
 use crate::bridge::name_gate::claude_same_name;
 
+pub(super) const ROOM_DUP_KIND: &str = "dup";
+pub(super) const ROOM_DUP_GAVE_UP: &str = "同名視窗等太久";
+pub(super) const ROOM_DUP_CLOSED: &str = "收件視窗關掉了";
+
+enum DupStep {
+    Clear,
+    First(Vec<dup_session::DupWin>),
+    Waiting,
+    Expired,
+}
+
+pub(super) enum RoomDup {
+    Deliver,
+    Hold,
+    GiveUp,
+}
+
 impl Core {
     pub(super) fn claude_same_ids(&self, label: &str) -> Vec<PartnerId> {
         let same = |w: &&Window| w.engine == "claude" && claude_same_name(&w.name, label);
@@ -52,12 +69,6 @@ impl Core {
         if self.engine_of(Some(first)) != "claude" || self.is_respond(Some(first)) {
             return None;
         }
-        if direct && slash::parse(m).filter(|c| c.command == dup_session::CLOSE_CMD).is_none() {
-            if self.dup_held.remove(&m.id).is_some() {
-                self.log.line(&format!("id={} to={}: the window's messaging address is readable now, delivering held mail", m.id, self.shown_of(first)));
-            }
-            return None;
-        }
         let group = self.claude_same_group(first, matched);
         let matched = group.as_slice();
         let shown = self.shown_of(first);
@@ -65,32 +76,17 @@ impl Core {
         if let Some(cmd) = slash::parse(m).filter(|c| c.command == dup_session::CLOSE_CMD) {
             return Some(self.close_dup_cmd(&po, m, (first, matched), &cmd.args).await);
         }
-        if self.claude_count(matched) < 2 {
-            if self.dup_held.remove(&m.id).is_some() {
-                self.log.line(&format!("id={} to={target}: only one window now, delivering held mail", m.id));
-            }
-            return None;
-        }
-        match dup_session::hold_state(self.dup_held.get(&m.id).copied(), self.now) {
-            Hold::Waiting => Some(Some(target.to_string())),
-            Hold::Expired => {
-                self.dup_held.remove(&m.id);
-                self.log.line(&format!("id={} to={target}: still duplicate windows after waiting, gave up", m.id));
+        match self.dup_step(&po, &m.id, &format!("id={} to={target}", m.id), matched, direct).await {
+            DupStep::Clear => None,
+            DupStep::Waiting => Some(Some(target.to_string())),
+            DupStep::Expired => {
                 if !Self::is_system_notice(&o.from_agent) {
                     self.send_back(o, &dup_session::expired_text(&DisplayName::new(target)), Some(first), None).await;
                 }
                 self.ack_ids(&[m.id.clone()]).await;
                 Some(None)
             }
-            Hold::First => {
-                let same_name = matched.to_vec();
-                let wins = tokio::task::spawn_blocking(move || po.dup_windows(&same_name)).await.unwrap_or_default();
-                if wins.len() < 2 {
-                    return None;
-                }
-                self.dup_held.insert(m.id.clone().into(), self.now);
-                let pids: Vec<String> = wins.iter().map(|w| w.pid.to_string()).collect();
-                self.log.line(&format!("id={} to={target}: {} live windows share this name (pids {}), and this one's messaging address is unreadable or the name matches more than one window, mail held until one is closed", m.id, wins.len(), pids.join(",")));
+            DupStep::First(wins) => {
                 if !Self::is_system_notice(&o.from_agent) {
                     let text = dup_session::notice_text_for(&DisplayName::new(target), &wins, self.now, mail::is_person_mail(m), by_code.then(|| self.window(Some(first)).map(|w| w.pid)).flatten());
                     self.send_back(o, &text, Some(first), None).await;
@@ -100,8 +96,87 @@ impl Core {
         }
     }
 
-    /// 本人寄來的 `/asn-close-dup <pid>`：背景關掉那一個，做完由 PartnerOps 回信並 ack。
-    /// `to`＝（收件那一位, 同名的那幾位）
+    async fn dup_step(&mut self, po: &Arc<PartnerOps>, id: &str, tag: &str, group: &[PartnerId], direct: bool) -> DupStep {
+        if direct || self.claude_count(group) < 2 {
+            if self.dup_held.remove(id).is_some() {
+                let why = if direct { "the window's messaging address is readable now" } else { "only one window now" };
+                self.log.line(&format!("{tag}: {why}, delivering held mail"));
+            }
+            return DupStep::Clear;
+        }
+        match dup_session::hold_state(self.dup_held.get(id).copied(), self.now) {
+            Hold::Waiting => DupStep::Waiting,
+            Hold::Expired => {
+                self.dup_held.remove(id);
+                self.log.line(&format!("{tag}: still duplicate windows after waiting, gave up"));
+                DupStep::Expired
+            }
+            Hold::First => {
+                let (po, same_name) = (po.clone(), group.to_vec());
+                let wins = tokio::task::spawn_blocking(move || po.dup_windows(&same_name)).await.unwrap_or_default();
+                if wins.len() < 2 {
+                    return DupStep::Clear;
+                }
+                self.dup_held.insert(id.into(), self.now);
+                let pids: Vec<String> = wins.iter().map(|w| w.pid.to_string()).collect();
+                self.log.line(&format!("{tag}: {} live windows share this name (pids {}), and this one's messaging address is unreadable or the name matches more than one window, mail held until one is closed", wins.len(), pids.join(",")));
+                DupStep::First(wins)
+            }
+        }
+    }
+
+    pub(super) async fn room_dup_gate(&mut self, room: &RoomRef, body: &str, to: &PartnerId, named: &[PartnerId]) -> RoomDup {
+        let Some(po) = self.partner_ops.clone() else { return RoomDup::Deliver };
+        if self.engine_of(Some(to)) != "claude" || self.is_respond(Some(to)) {
+            return RoomDup::Deliver;
+        }
+        let direct = self.claude_same_address(to, named, false).is_some();
+        let group = self.claude_same_group(to, named);
+        let id = rooms::room_uuid(&room.id, room.seq, &room.member);
+        let target = self.shown_of(to);
+        match self.dup_step(&po, &id, &format!("room={} #{} id={id} to={target}", room.id, room.seq), &group, direct).await {
+            DupStep::Clear => RoomDup::Deliver,
+            DupStep::Waiting => RoomDup::Hold,
+            DupStep::Expired => RoomDup::GiveUp,
+            DupStep::First(_) => {
+                if !Self::is_notice_body(body) {
+                    self.room_delivery_notice(room, Some(to), &target, ROOM_DUP_KIND).await;
+                }
+                RoomDup::Hold
+            }
+        }
+    }
+
+    pub(super) fn room_dup_waiting(&self, room_id: &str, seq: u64, member: &str) -> bool {
+        let first_seen = self.dup_held.get(&rooms::room_uuid(room_id, seq, member)).copied();
+        if first_seen.is_none() || dup_session::hold_state(first_seen, self.now) != Hold::Waiting {
+            return false;
+        }
+        let named_window = self.member_target("held", member);
+        let target = if named_window.is_empty() { self.unaddressed_window().unwrap_or_default() } else { named_window };
+        let Some(to) = self.partner_at(&target) else { return false };
+        let named = self.partners_at(None, &target);
+        self.engine_of(Some(&to)) == "claude" && self.claude_count(&self.claude_same_group(&to, &named)) >= 2 && self.claude_same_address(&to, &named, false).is_none()
+    }
+
+    pub(super) fn room_dup_queue(&mut self, room_id: &str, member: &str, head: u64, msgs: &[Value]) {
+        if !self.dup_held.contains_key(&rooms::room_uuid(room_id, head, member)) {
+            return;
+        }
+        for msg in msgs.iter().filter(|m| m.get("for_me").and_then(Value::as_bool) == Some(true)) {
+            let seq = json_u64(msg.get("seq"));
+            if seq > head {
+                self.dup_held.entry(rooms::room_uuid(room_id, seq, member).into()).or_insert(self.now);
+            }
+        }
+    }
+
+    pub(super) fn room_dup_passed(&mut self, room_id: &str, seq: u64, member: &str) {
+        if !self.dup_held.is_empty() && !self.held.contains(room_id, seq, member) {
+            self.dup_held.remove(&rooms::room_uuid(room_id, seq, member));
+        }
+    }
+
     async fn close_dup_cmd(&mut self, po: &Arc<PartnerOps>, m: &Mail, to: (&PartnerId, &[PartnerId]), args: &str) -> Option<String> {
         let target = self.shown_of(to.0);
         let target = target.as_str();

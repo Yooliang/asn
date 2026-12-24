@@ -64,6 +64,15 @@ test('#4661 清理：開著的 PR 剛好滿上限當沒讀完，一條線都不�
   assert.equal(under.status, 'idle')
 })
 
+test('#4661 開著的 PR 上限要讀得完現在的量：一百多張不算沒讀完，上限仍會擋', () => {
+  assert.ok(OPEN_PR_LIMIT >= 500, `上限 ${OPEN_PR_LIMIT} 太小，一百多張就停發版`)
+  const git = args => ok(args[0] === 'show' ? '{"version":"0.3.30"}' : args[0] === 'ls-remote' ? ['v', 'android-v', 'linux-v'].map(p => `${sha}\trefs/tags/${p}0.3.30`).join('\n') : '')
+  const gh = n => args => (args[0] === 'pr' && args[1] === 'list' ? ok(prs(n)) : ok(''))
+  assert.notEqual(lineTagOnce({ git, gh: gh(138), log: () => {}, authors: ['bot'] }).status, 'blocked')
+  assert.equal(cleanupLines({ git: () => ok(''), gh: () => ok(prs(138)), log: () => {} }).status, 'idle')
+  assert.equal(lineTagOnce({ git, gh: gh(OPEN_PR_LIMIT), log: () => {}, authors: ['bot'] }).status, 'blocked')
+})
+
 test('#4661 發版線打標籤：開著的 PR 剛好滿上限一樣當沒讀完', () => {
   const git = args => ok(args[0] === 'show' ? '{"version":"0.3.30"}' : args[0] === 'ls-remote' ? ['v', 'android-v', 'linux-v'].map(p => `${sha}\trefs/tags/${p}0.3.30`).join('\n') : '')
   const gh = n => args => (args[0] === 'pr' && args[1] === 'list' ? ok(prs(n)) : ok(''))
