@@ -25,6 +25,8 @@ export function speakableText(raw, max = SPEAK_MAX) {
   return (at > max * 0.5 ? cut.slice(0, at + 1) : cut).trim()
 }
 
+export const SPEAK_FAIL_TEXT = '念出訊息失敗。'
+
 export class TtsPlayer {
   constructor({ fetchAudio, createAudio, onChange = () => {} }) {
     Object.assign(this, { fetchAudio, createAudio, onChange })
@@ -59,9 +61,9 @@ export class TtsPlayer {
   async #playSeg(key, segs, i, gen, pre) {
     let res
     try { res = await (pre ?? this.fetchAudio(segs[i])) }
-    catch (e) { if (gen === this.gen) this.#set('', 'idle', e?.message || '念出訊息失敗。'); return false }
+    catch (e) { if (gen === this.gen) this.#set('', 'idle', e?.message || SPEAK_FAIL_TEXT); return false }
     if (gen !== this.gen) return false
-    const nextP = i + 1 < segs.length ? this.fetchAudio(segs[i + 1]) : null   // 現在這段開始念時，下一段同時在合成
+    const nextP = i + 1 < segs.length ? this.fetchAudio(segs[i + 1]) : null
     nextP?.catch(() => {})
     let audio
     try { audio = this.createAudio(res.audio, res.mime) } catch { this.#set('', 'idle', '無法播放聲音。'); return false }
