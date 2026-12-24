@@ -192,6 +192,9 @@ import { createKeyAcrossLayouts, holdsNewKey } from '../../lib/roster/key-layout
 import { useWideDevice } from './use-wide-device.mjs'
 import { withCloudKeys } from '../../lib/settings/wide-device.mjs'
 import { AsnNoticePage, useNarrowNotice } from '../../parts/notice-page.mjs'
+import { AsnExploreCats, AsnExplorePage } from '../../parts/explore-page.mjs'
+import { EXPLORE_TAB } from '../../lib/explore/explore-flag.mjs'
+import { useExplore } from './use-explore.mjs'
 import { AsnNoticeFeedList } from '../../parts/notice-feed-list.mjs'
 import { AsnNoticeDetail } from '../../parts/notice-detail.mjs'
 import { AsnRosterRow } from '../../parts/roster-row.mjs'
@@ -325,6 +328,7 @@ const app = createApp({
       paneOnly, tab, fourthViewing, friends, log: computed(() => logs[NOTICE_ID] ?? []), locals: localNotices, context: computed(() => noticeD.st.list), devices: deviceTree, roster: computed(() => (accounts.state.rosterLive ? accounts.state.roster : null)),
       unread: noticeUnreadN, markAllRead: markAllNotices, refreshRoster: () => accounts.refreshRoster(), caps, replaceState: replaceSt, refreshReplace: () => replacePace.wake(), screen: listScreen,
     }))
+    const explore = reactive(useExplore({ topShown, paneOnly, goTop, backToList, platform: isPhone ? 'phone' : isWeb ? 'web' : 'desktop' }))
     const quotaReaders = createQuotaReaders({ invoke, onShareChanged: () => { void accounts.refreshRoster() }, reactive })
     if (caps.quotaReader) void quotaReaders.load()
     // 帳號卡設備列的「切換」：不跳框，結果在那一列下方原位顯示；成功後重讀列表，卡片頂端與設備列一起變（#2111 ③）
@@ -556,6 +560,7 @@ const app = createApp({
       peerVerify,
       narrowPtr,
       narrowNotice,
+      explore, EXPLORE_TAB,
       termOpSlotEl,
       version: info.version, skin, lookNow, paneOnly, sideFolded, sideLocked, backToList, pickTop, NOTICE_TAB, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, shellEl, shellStyle, listPaneDrag, pagerStyle, pagerMoved, pageStyle, chatPeek, chatPeekStyle, swipeTargetKey, NOTICE_CATS, NOTICE_CAT_ICON, noticeView, noticeShown, noticeAll, noticeListAll, noticeUnreadN, noticeSelRow, goNotice,markAllNotices, openNoticeRow, accounts, accountLine, deviceMenu, deviceMenuPos, openDeviceMenu, closeDeviceMenu, groupHeadPressOf, chatTabPressOf, avPressOf, deviceMenuSwitch, deviceAcct, deviceAcctView, deviceAcctTitleText, closeDeviceAcct, deviceAcctSubmit, voice, voiceCfg, ttsVoices, sttSt, sttText, voiceMsg, saveVoice, installFromSettings, AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
       upd, autoCheck, checkUpdate, installUpdate,
@@ -651,6 +656,8 @@ app.component('asn-page-head', AsnPageHead)
 app.component('asn-notice-list', AsnNoticeList)
 app.component('asn-notice-feed-list', AsnNoticeFeedList)
 app.component('asn-notice-detail', AsnNoticeDetail)
+app.component('asn-explore-page', AsnExplorePage)
+app.component('asn-explore-cats', AsnExploreCats)
 app.component('asn-roster-row', AsnRosterRow)
 app.component('asn-group-head', AsnGroupHead)
 await loadAvatarStyle(currentAvatarStyle())

@@ -7,22 +7,30 @@ import { modelVendorKey } from './vendor-icons.mjs'
 import { STATUS_NOTE } from '../partner/partner-status.mjs'
 import { isArchived } from '../partner/archive.mjs'
 import { currentLang } from '../i18n/lang.mjs'
+import { t } from '../i18n/t.mjs'
+import { exploreOn } from '../explore/explore-flag.mjs'
 
-export const TOP_TABS = [
+export const EXPLORE_TOP = Object.freeze({ key: 'explore', get label() { return t('explore.title') } })
+const EXPLORE = exploreOn()
+const [PARTNERS, CHATS, SETTINGS, NOTICE] = [
   { key: 'partners', label: '夥伴' },
   { key: 'chats', label: '對話' },
   { key: 'settings', label: '設定' },
   { key: 'notice', label: '通知' },
 ]
+export const topTabsOf = on => (on ? [PARTNERS, CHATS, EXPLORE_TOP, NOTICE, SETTINGS] : [PARTNERS, CHATS, SETTINGS, NOTICE])
+export const lineTabsOf = on => (on ? topTabsOf(true) : [PARTNERS, CHATS, NOTICE, SETTINGS])
+export const TOP_TABS = topTabsOf(EXPLORE)
 // 電腦版 LINE 外觀的左側直排圖示欄（#1785）：夥伴、對話在上方；通知、設定一起靠下，設定在最底。
 // DOM 順序就是畫面順序（不用 CSS order），鍵盤 Tab 的焦點順序才會跟看到的一致：夥伴→對話→通知→設定。
-export const TOP_TABS_LINE = [TOP_TABS[0], TOP_TABS[1], TOP_TABS[3], TOP_TABS[2]]
+export const TOP_TABS_LINE = lineTabsOf(EXPLORE)
 // 不是設備頁籤的畫面（tab 的值）：對話、通知、使用指引（設定裡的一列）、設定
 export const FIXED_TABS = [
   { key: 'chats', label: '對話' },
   { key: 'notice', label: '通知' },
   { key: 'guide', label: '使用指引' },
   { key: 'settings', label: '設定' },
+  ...(EXPLORE ? [EXPLORE_TOP] : []),
 ]
 const LEGACY_TABS = { groups: 'chats' }
 export const normalizeTab = (key, validKeys = []) => (LEGACY_TABS[key] ?? (FIXED_TABS.some(t => t.key === key) || validKeys.includes(key) ? key : ''))

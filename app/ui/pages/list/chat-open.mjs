@@ -379,7 +379,7 @@ export async function setMode(to) {
     // 指引、設定也跟著轉：分離→整合＝視窗變分頁；整合→分開＝分頁開成視窗。好友的對話照舊交給 switchMode
     // 「通知」不跟著轉成分頁或視窗（它只從「通知」分頁打開）
     const { chats: chatTabs, panels: panelTabs } = splitTabs(withoutNoticeTabs(ui.tabs))
-    const plan = switchMode(from, to, { tabs: chatTabs, active: isPanelTab(ui.active) || ui.active === NOTICE_TAB ? '' : ui.active, windowIds: withoutNoticeTabs(closed) })
+    const plan = switchMode(from, to, { tabs: chatTabs, active: isPanelTab(ui.active) || !withoutNoticeTabs([ui.active]).length ? '' : ui.active, windowIds: withoutNoticeTabs(closed) })
     ui.mode = to
     ui.tabs = orderTabs([...plan.tabs, ...closedPanels.map(panelTabId)], ui.pinnedChat); ui.active = plan.active || ui.tabs.at(-1) || ''
     await windowApi.mainLayout(to === 'merged', sizes[to].w, sizes[to].h, false)

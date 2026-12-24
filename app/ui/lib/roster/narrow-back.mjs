@@ -5,7 +5,7 @@ export const NARROW_HOME_MARK = 'asnNarrowHome'
 export const NARROW_TAB_MARK = 'asnNarrowTab'
 export const PHONE_HOLD_MARK = 'asnPhoneHold'
 const HOME_TAB = 'partners'
-const TABS_WITH_BACK = ['settings', 'notice']
+const TABS_WITH_BACK = ['settings', 'notice', 'explore']
 const KEY = 'asnNarrow'
 const isChatState = s => s?.[KEY] === NARROW_CHAT
 const jumpOf = s => (isChatState(s) && s.jumpFrom && s.jumpTo ? { from: s.jumpFrom, to: s.jumpTo } : null)

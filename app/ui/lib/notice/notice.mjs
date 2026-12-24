@@ -1,4 +1,5 @@
 import { LEGACY_UNNAMED } from '../device/device-known.mjs'
+import { EXPLORE_TAB } from '../explore/explore-flag.mjs'
 import { findNumberedOptions, isRuleRow } from '../term/term-keys.mjs'
 import { friendId, isPartnerId } from '../partner-id.mjs'
 // 系統通知的共用判斷（#848，電腦與手機共用；Rust 橋與後台有各自一份同規則的實作，改動要一起改）。
@@ -91,7 +92,7 @@ export const withoutNoticeItems = groups => (Array.isArray(groups) ? groups : []
   const rest = items.filter(f => !isNoticeFriend(f))
   return rest.length ? [{ ...g, items: rest }] : []
 })
-export const withoutNoticeTabs = ids => (Array.isArray(ids) ? ids : []).filter(id => id !== NOTICE_ID && id !== NOTICE_TAB)
+export const withoutNoticeTabs = ids => (Array.isArray(ids) ? ids : []).filter(id => id !== NOTICE_ID && id !== NOTICE_TAB && id !== EXPLORE_TAB)
 
 // 通知分類：一律看信件的 kind（notice:<主題>），不看標題文字；沒有 kind 的舊通知、認不得的主題都歸「其他」
 export const NOTICE_CAT_ALL = 'all'
