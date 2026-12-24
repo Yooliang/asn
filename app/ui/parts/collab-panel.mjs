@@ -10,9 +10,10 @@ export const AsnCollabPanel = {
     const state = reactive(newCollabState())
     const flow = createCollab({ state, ...(props.api ? { api: props.api } : {}) })
     onMounted(() => { void flow.load() })
-    const list = computed(() => (state.q.trim() && state.found !== null ? state.found : state.rows))
+    const searching = computed(() => Boolean(state.q.trim()))
+    const list = computed(() => (searching.value ? state.found ?? [] : state.rows))
     const kinds = [{ value: 'ask', label: COLLAB_TEXT.ask }, { value: 'exec', label: COLLAB_TEXT.exec }]
-    return { T: COLLAB_TEXT, state, flow, list, kinds }
+    return { T: COLLAB_TEXT, state, flow, searching, list, kinds }
   },
   template: `<div class="launch-set collab-set m-form">
     <asn-status v-if="!state.loaded" kind="busy"></asn-status>
@@ -50,8 +51,8 @@ export const AsnCollabPanel = {
             <asn-button :aria-label="T.grant + '：' + r.line" :disabled="!r.room || Boolean(state.grant)" :title="r.room ? null : T.noRoom" @click="flow.openGrant(r)">{{ T.grant }}</asn-button>
           </li>
         </ul>
-        <asn-status v-else-if="state.q.trim() && state.found !== null" kind="empty" :text="T.findNone"></asn-status>
-        <asn-status v-else-if="!state.findError" kind="empty" :text="T.noneEmpty"></asn-status>
+        <asn-status v-else-if="searching && state.found !== null" kind="empty" :text="T.findNone"></asn-status>
+        <asn-status v-else-if="!searching" kind="empty" :text="T.noneEmpty"></asn-status>
         <asn-note v-if="list.some(r => !r.room)">{{ T.noRoom }}</asn-note>
         <asn-status v-if="state.grantMsg" kind="ok" :text="state.grantMsg"></asn-status>
         <asn-status v-if="state.listError" kind="fail" :text="state.listError"></asn-status>
