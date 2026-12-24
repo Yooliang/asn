@@ -53,7 +53,6 @@ pub struct Pending {
     pub no_reply: bool,
     pub replied: bool,
     pub notified_at: Option<u64>,
-    /// 已提醒過收件視窗（只提醒一次；存檔，重啟不重提醒）
     pub nudged: bool,
     pub sender_desc: String,
     pub room: Option<RoomRef>,
@@ -139,7 +138,6 @@ pub struct Loaded {
     pub last: HashMap<PartnerId, LastReq>,
     pub dropped: usize,
     pub error: Option<String>,
-    /// 收發室 worker 額度重置時間（毫秒，0＝沒有；範圍由呼叫端驗）
     pub quota_until: u64,
     pub quota_auth: bool,
     pub held_auth: Vec<String>,
