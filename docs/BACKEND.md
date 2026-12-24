@@ -87,6 +87,15 @@ migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` �
 - 發佈內容時，由發佈的那一端呼叫 `asn_relay_explore_items_set`，把這一版全部的編號整份換上去；沒換過就什麼都不收。下架的編號不再收，以前的次數留著。
 - 後台看次數用 `asn_relay_explore_stats(從哪天, 到哪天)`。三支函式都只有 `service_role` 能叫。
 
+### 探索頁的內容檔（#7404）
+
+App 與網頁版從 `https://relay.myasn.app/explore/content.json` 拿，圖從同一個網址的 `/explore/img/` 拿，寫法見 `cloudflare/relay-proxy/README.md`。那個網址背後是動作 `explore_content`（GET，不用登入，內容本來就公開；網頁版不直接打這個動作），邏輯在 `_shared/explore_content.ts`：同一時間很多人來問只查一次資料庫，結果記 5 秒。
+
+- 每發佈一次在 `relay.explore_releases` 多一列（版本 `rev`、整份內容 `doc`、時間），`asn_relay_explore_content` 永遠回版本最大的那一列。`doc` 裡的 `rev` 要跟那一列一樣，一份最多 256 KB（跟 App 的上限一樣）。退回上一版是把舊內容當新的一版再存一次。這張只有讀，寫入由發佈（#7405）做。
+- 沒發佈過時回一份空的，不是錯誤：第 1 版固定是空的，寫在 `EXPLORE_EMPTY`；真的內容從第 2 版開始。
+- 圖放在儲存區 `explore`：公開可讀、單檔 300 KB、只收 webp、png；一般登入與公開金鑰列不到也寫不進，只有後台函式能放。
+- 發佈後多久看得到：Cloudflare 60 秒加後台 5 秒。
+
 ### 忙閒頻道的短效憑證（#5111，預設關）
 
 動作 `presence_token`（POST，不讀請求內文），邏輯在 `_shared/presence_token.ts`。身分只取自節點金鑰查到的節點（帳號代號、設備代號都不來自請求）；網頁節點、沒有帳號的節點一律 403，網頁級別 D。環境變數 `ASN_PRESENCE_JWT_SECRET` 沒設時回 404，且在金鑰驗證與任何資料庫呼叫之前就回，行為與動作不存在相同；設了才用 HS256 簽憑證。憑證宣告：`role`（authenticated）、`sub` 與 `asn_node`（設備代號）、`asn_tenant`（帳號代號）、`asn_scope`（presence）、`iat`、`exp`（三十分鐘），不放 `nbf`。回應 `{ token, expires_in, topic }`，不准快取；頻道名是 `asn-pres-` 加帳號代號。每節點每分鐘 6 次、每小時 60 次，超過回 429（記憶體限流，實例之間不共用，是軟限）。log 只記節點代號與結果（`presence_token ok`、`rate_limited`、`no_tenant`、`sign_failed`），不記憑證與秘密。
