@@ -3,17 +3,11 @@ use super::*;
 use crate::bridge::engines::acp_policy::upstream_5xx;
 
 const MAIL_NOTICE_HEAD: &str = "[收發室] ";
-/// 群組通知的開頭
 const ROOM_NOTICE_HEAD: &str = "（收發室）群組訊息 #";
-/// 同一個群組、同一個收件視窗，隔這麼久才再貼一則
 const ROOM_NOTICE_GAP_MS: u64 = 600_000;
-/// 同一個 worker 失敗到這個次數就在 log 留警告
 const WORKER_FAIL_WARN_AT: u32 = 3;
-/// 之後每多這麼多次再警告一次
 const WORKER_FAIL_WARN_EVERY: u32 = 10;
 
-/// 失敗原因 → 貼在群組的一句白話（#1366）。只放固定的分類，不放原文：原文可能帶檔案路徑、API 錯誤內容，群組裡不必看到。
-/// 認不出來回 None（照舊的說法）
 fn room_fail_reason(why: &str) -> Option<&'static str> {
     let w = why.to_lowercase();
     let has = |k: &str| why.contains(k) || w.contains(k);
