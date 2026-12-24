@@ -7,7 +7,7 @@ const rule = (text, selector) => text.split('\n').find(l => l.startsWith(`${sele
 
 test('個人頁三塊在寬版也有排版：自己排直的、留間距，大頭貼沒有按鈕的灰底', () => {
   const s = css('parts/style-settings.css')
-  assert.match(rule(s, '.m-card-av,.m-form'), /display:flex;flex-direction:column;gap:10px;padding:var\(--sp-2\) 0/)
+  assert.match(rule(s, '.m-card-av,.m-form'), /display:flex;flex-direction:column;gap:var\(--sp-2\);padding:var\(--sp-2\) 0/)
   assert.match(rule(s, '.m-av-big'), /border:0;padding:0/)
   assert.match(rule(css('themes/base/style.css'), '.m-av-big'), /background:none/)
   assert.match(rule(s, '.m-form label'), /display:flex;flex-direction:column/)
