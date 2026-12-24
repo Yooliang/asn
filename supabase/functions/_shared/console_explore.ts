@@ -1,4 +1,4 @@
-import { itemProblems } from "./explore_content.mjs";
+import { itemProblems } from "./explore_rules.mjs";
 
 type Entry = { item: Record<string, unknown> };
 type Answer = { kind?: string; cats?: { news: unknown[]; products: unknown[] }; entries?: Entry[] };

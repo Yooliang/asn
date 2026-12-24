@@ -30,5 +30,5 @@ Deno.test("#7397 從後台入口問一筆，回應裡就有還缺什麼", async 
 
 Deno.test("#7397 後台用的檢查跟 App 讀內容檔的那一支一字不差", () => {
   const read = (p: string) => Deno.readTextFileSync(new URL(p, import.meta.url)).replaceAll("\r\n", "\n");
-  assertEquals(read("./explore_content.mjs"), read("../../../app/ui/lib/explore/explore-content.mjs"));
+  assertEquals(read("./explore_rules.mjs"), read("../../../app/ui/lib/explore/explore-content.mjs"));
 });
