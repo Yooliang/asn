@@ -249,6 +249,13 @@ export const MESSAGES = Object.freeze([
     when: '名單、設定、手機各頁與對話視窗裡，剛做完的動作失敗（釘選滿、夥伴操作失敗、封存失敗、本機確認失敗、設備改名失敗、離開後清不掉金鑰）；這些頁面成功不說；白話一句，原文只進 log',
   }),
   Object.freeze({
+    key: 'room_left', group: 'room_left', tone: 'fail', record: false,
+    adjustable: false, place: ['A'], also: [], entry: '', background: '', backend: '',
+    level: 'warn', priority: P.failure, seconds: 'auto',
+    text: '你已經不在群組「{room}」了', slots: { room: '白話' }, action: ACK_ACTION,
+    when: '被主持人移出群組，或在自己的另一台設備退出；這台自己按退出的不說，重新打開時不補講',
+  }),
+  Object.freeze({
     key: 'roster_upload_failed',
     adjustable: false, place: ['A'], also: [], entry: '', background: '', backend: '',
     level: 'warn', priority: P.rosterFail, seconds: 0,
