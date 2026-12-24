@@ -79,17 +79,11 @@ const app = createApp({
       if (active) callTimer = setInterval(() => emit('asn:call', { id, active: true }), CALL_BEAT_MS)
     }
     const selfNode = computed(() => snap.value?.selfNode ?? '')
-    // 用量列（#2708）：帳號信箱與自動交接次數上限由名單視窗算好、跟名單快照一起送來（同一份名冊查詢 usageAccountOf），這裡不另讀名冊；
-    // 本機自訂資料夾旗標只在視窗內合併後的夥伴上、快照看不到，所以交給 usageAccountFromShare 先看旗標再看快照
-    const usageAccount = fr => usageAccountFromShare(fr, snap.value?.usageAccounts)
+    const usageAccount = fr => usageAccountFromShare(fr, snap.value?.usageAccounts, caps.accountRoster)
     const compactLimit = computed(() => snap.value?.compactLimit ?? null)
-    // 別台電腦連到這台的終端：只有名單視窗訂閱 Rust 的 term-being-viewed，跟著名單快照送來（開窗時的 hello 也會帶到目前有誰連著）；底部紅字由 ChatPane 自己寫
     const beingViewed = computed(() => snap.value?.beingViewed ?? [])
-    // 往上捲到頂載入更舊的信：請名單視窗的樞紐代跑，等它回報（它補進記錄的更新會先經 asn:log 到這裡）
-    // opts.toSeq：群組訊息編號點了、往前補載到那一則（#1530）
     const loadOlder = (fid, opts) => new Promise(resolve => {
       let off = () => {}, timer = null, over = false
-      // 收到自己的回報或 60 秒逾時，兩者其一就退訂（退訂是同步的，橋還沒註冊完也能擋住）
       const done = r => { if (over) return; over = true; clearTimeout(timer); off(); resolve(r) }
       off = eventHub.subscribe('asn:older', r => { if (r?.id === fid) done(r) })
       timer = setTimeout(() => done({ more: true, added: 0, error: true }), 60_000)
