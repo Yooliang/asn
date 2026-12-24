@@ -162,10 +162,10 @@ export function acctSwitchBody({ node, email }) {
 
 export function acctStatusBody({ ids }) {
   if (Array.isArray(ids) && ids.length >= 1 && ids.length <= OPS_IDS_MAX && ids.every(i => typeof i === 'string' && UUID.test(i))) return { ids }
-  throw bad('指令編號不對')
+  throw bad('要查的切換帳號紀錄格式不對')
 }
 
 export function acctCancelBody({ id }) {
   if (typeof id === 'string' && UUID.test(id)) return { id }
-  throw bad('指令編號不對')
+  throw bad('這次切換帳號的紀錄格式不對')
 }
