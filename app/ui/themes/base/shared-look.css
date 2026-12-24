@@ -42,7 +42,8 @@
 .more-pop button{border-color:transparent;background:none}
 .more-pop button:hover,.more-pop button.on{background:#e6f1fc;border-color:#b8d6f2}
 .g-head .box{border-color:#7a9ec4;background:#fff;color:var(--title-fg)}
-.b-st{color:#9aa5b1}
+.b-st{color:var(--muted)}
+.list-pane-drag:focus-visible::after{background:var(--accent)}
 .b-ctx{color:#b7791f}
 .b-ctx.danger{color:#d93025}
 .room-ic{background:linear-gradient(135deg,#f0b040,#6fb6f0)}
