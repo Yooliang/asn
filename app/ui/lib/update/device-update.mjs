@@ -67,9 +67,7 @@ export function useDeviceUpdate({ cur, onScreen, rel, feed = null, loadRel, api,
 
   const cloudView = d => {
     if (!d.asnVersion) return null
-    if (d.updateState === 'available' && latest(d.platform)) return { line: TEXT.newer(latest(d.platform)) }
-    if (d.updateState === 'current') return { line: TEXT.latest }
-    return behind(d.asnVersion, d.platform) ? { line: TEXT.newer(latest(d.platform)) } : { line: noteOrLatest(d.asnVersion, d.platform) }
+    return d.updateState === 'available' ? { line: TEXT.newerCloud } : d.updateState === 'current' ? { line: TEXT.latest } : null
   }
 
   const devUpdate = computed(() => {

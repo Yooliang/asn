@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { buildAll, SRC } from '../build.mjs'
+import { buildAll, EDGE_VERSION, SRC } from '../build.mjs'
 import { skillDir, tmp } from './_helpers.mjs'
 
 const read = f => fs.readFileSync(path.join(skillDir, f), 'utf8').replace(/\r\n/g, '\n')
@@ -14,6 +14,7 @@ test('官網那份技能文件與版本檔是產物：重跑 node plugins/cloud-
   const built = buildAll()
   assert.equal(read('asn-cloud-agent.md'), built.md, '原始碼或樣板改了，要重跑 node plugins/cloud-agent/build.mjs 再提交產物；不要直接改官網那份文件')
   assert.equal(read('version.json'), built.versionJson)
+  assert.equal(fs.readFileSync(EDGE_VERSION, 'utf8').replace(/\r\n/g, '\n'), built.edgeVersion, '後台告訴雲端代理的最新版也是產物，跟範本版號一起重跑')
 })
 
 test('樣板的每個佔位都有對應的原始碼檔，原始碼資料夾裡的每個檔都被樣板用到恰好一次', () => {

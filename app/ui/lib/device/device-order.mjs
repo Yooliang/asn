@@ -149,6 +149,7 @@ export const DEVICE_DETAIL_TEXT = Object.freeze({
   fewer: '收合',
   fingerprint: '指紋',
   newer: v => `有新版 ${v}`,
+  newerCloud: '有新版',
   latest: '已是最新',
   cloudKinds: Object.freeze({ 'cloud-agent-node': 'Node 版', 'cloud-agent-python': 'Python 版', muse: 'Muse' }),
   update: '更新',

@@ -6,6 +6,7 @@ import { skillVersionInfo } from '../../site_official/make-skill-version.mjs'
 export const SRC = path.join(repoRoot, 'plugins', 'cloud-agent')
 export const TEMPLATE = path.join(SRC, 'doc', 'asn-cloud-agent.tpl.md')
 export const OUT_DIR = path.join(repoRoot, 'site_official', 'public', 'skill')
+export const EDGE_VERSION = path.join(repoRoot, 'supabase', 'functions', '_shared', 'cloud_agent_version.ts')
 const PLACEHOLDER = /^\{\{檔:([\w./-]+)\}\}$/
 const TEMPLATE_VERSION = {
   recv: /const ASN_VERSION = '(\d+\.\d+\.\d+)'/,
@@ -43,12 +44,13 @@ export function renderDoc(srcDir = SRC, asn = asnVersion(srcDir)) {
 export function buildAll(srcDir = SRC, asn = asnVersion(srcDir)) {
   const { md, used } = renderDoc(srcDir, asn)
   const info = skillVersionInfo(md)
-  return { md, used, versionJson: JSON.stringify(info) + '\n' }
+  return { md, used, versionJson: JSON.stringify(info) + '\n', edgeVersion: `export const CLOUD_AGENT_VERSION = "${asn}";\n` }
 }
 
 if (isMainScript(import.meta.url)) {
-  const { md, versionJson } = buildAll()
+  const { md, versionJson, edgeVersion } = buildAll()
   fs.writeFileSync(path.join(OUT_DIR, 'asn-cloud-agent.md'), md)
   fs.writeFileSync(path.join(OUT_DIR, 'version.json'), versionJson)
+  fs.writeFileSync(EDGE_VERSION, edgeVersion)
   console.log(versionJson.trim())
 }
