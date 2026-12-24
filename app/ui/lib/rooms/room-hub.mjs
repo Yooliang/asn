@@ -7,7 +7,7 @@ import { groupErrorText } from './groups.mjs'
 import { offlineNames } from './group-offline.mjs'
 import { makeRoomApi } from '../core/tauri.mjs'
 import { tableRecordRow } from '../notice/notify-sinks.mjs'
-import { nextCardRequest } from './card-submit.mjs'
+import { nextCardRequest, recallCards } from './card-submit.mjs'
 
 const CARD_GONE = /\b(already_decided|expired|not_found|ai_left)\b/
 const CARD_STALE = /\bcard_empty\b/
@@ -156,11 +156,11 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
   async function loadCards(id, why = 'other') {
     if (!raw(id)) return
     counter?.hit(`cards:${why}`, id)
-    try { const r = await groupApi.confirmList(id); st.cards[id] = confirmCards(r?.confirms) } catch { /* 舊後台沒有這個動作：不顯示卡片；出口已把失敗寫進 log */ }
+    const r = await groupApi.confirmList(id).catch(() => null)
+    if (r) st.cards[id] = confirmCards(r.confirms)
   }
 
-  // 打開一個群組：讀訊息與確認卡片
-  async function open(id, { mark } = {}) { await refresh(); await Promise.all([read(id, { force: true, mark }), loadCards(id)]) }
+  async function open(id, { mark } = {}) { await refresh(); await Promise.all([read(id, { force: true, mark }), loadCards(id)]); recallCards(st, id) }
 
   async function post(id, text, opts = {}) {
     const ident = identityOf(id)
@@ -218,8 +218,8 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     } catch (e) { st.note = groupErrorText(e); await loadCards(id); return false } finally { st.deciding = false }
   }
 
-  Object.assign(st, { cardAsks: {}, cardSkip: {}, cardErr: {}, cardBusy: {} })
-  const cardAskOf = id => nextCardRequest(st.cardAsks[id], new Set(Object.keys(st.cardSkip)), now())
+  Object.assign(st, { cardAsks: {}, cardSkip: {}, cardLater: {}, cardErr: {}, cardBusy: {} })
+  const cardAskOf = id => nextCardRequest(st.cardAsks[id], new Set([...Object.keys(st.cardSkip), ...Object.keys(st.cardLater)]), now())
   function cardViewOf(id) {
     const request = cardAskOf(id)
     if (!request) return null
@@ -227,7 +227,9 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     return { request, busy: st.cardBusy[request.id] === true, error: err?.text ?? '', gone: err?.gone === true }
   }
   function skipCard(id, reqId) {
-    if (typeof reqId === 'string' && reqId) st.cardSkip[reqId] = true
+    if (typeof reqId !== 'string' || !reqId) return
+    if (st.cardErr[reqId]?.gone) st.cardSkip[reqId] = true
+    else st.cardLater[reqId] = id
   }
   async function cardSubmit(id, reqId, submit) {
     if (typeof reqId !== 'string' || !reqId || st.cardBusy[reqId]) return false
