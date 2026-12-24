@@ -1,4 +1,3 @@
-// 冒煙探測「設備「更多」收起檢查」（probe.devMore）。test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
 import { AT_JS, CATCH_PROBE_JS, SLEEP_JS, pollJs, realRetJs } from '../smoke-probe-js.mjs'
 
 export const devMoreProbeSource = () => `(async () => {
