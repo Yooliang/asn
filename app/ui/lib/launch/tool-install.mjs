@@ -35,18 +35,16 @@ export function installBtnKind({ enabled = LAUNCH_INSTALL_BTN, toolId, installAv
   return null
 }
 
-/**
- * 這一列畫面要的東西。ui＝{ stage: 'idle'|'confirm'|'running'|'done', kind, ok, text }（見 createToolInstall）。
- * 進度與結果在原位顯示：只要這一列還在進行或剛結束，就算鈕的條件變了（裝好後狀態重查）也留著那行字。
- */
 export function installRowView({ enabled = LAUNCH_INSTALL_BTN, toolId, installAvail, installed, status, ui = {} } = {}) {
   if (enabled !== true || toolId !== 'claude' || installAvail !== true) return null
-  const stage = ui.stage ?? 'idle'
-  const live = installBtnKind({ enabled, toolId, installAvail, installed, status })   // 以現在的狀態算：裝好重查後鈕就消失，失敗則仍在、可再按
+  const mine = ui.toolId === toolId
+  const stage = mine ? ui.stage ?? 'idle' : 'idle'
+  const live = installBtnKind({ enabled, toolId, installAvail, installed, status })
   const kind = stage === 'idle' ? live : (ui.kind ?? null)
   if (!kind) return null
   const upd = kind === 'update'
   return {
+    toolId,
     kind,
     label: (live ?? kind) === 'update' ? TOOL_INSTALL_TEXT.update : TOOL_INSTALL_TEXT.install,
     showButton: (stage === 'idle' || stage === 'done') && live !== null,
@@ -57,37 +55,34 @@ export function installRowView({ enabled = LAUNCH_INSTALL_BTN, toolId, installAv
   }
 }
 
-/**
- * 確認 → 進度 → 結果的狀態機。invoke＝後端呼叫（ai_cli_install）；refresh＝完成（成功或失敗）後重跑狀態檢查；log＝原始訊息只進記錄。
- * 按下「進行安裝／進行更新」只會打開確認；同意才呼叫後端；取消不呼叫。
- */
 export function createToolInstall({ reactive, install, refresh = async () => {}, log = () => {} }) {
-  const s = reactive({ stage: 'idle', kind: null, ok: null, text: '' })
-  const ask = kind => {
-    if (s.stage === 'running' || (kind !== 'install' && kind !== 'update')) return
-    s.kind = kind; s.ok = null; s.text = ''; s.stage = 'confirm'
+  const s = reactive({ stage: 'idle', toolId: '', kind: null, ok: null, text: '' })
+  const ask = ({ toolId = '', kind } = {}) => {
+    if (s.stage === 'running' || !toolId || (kind !== 'install' && kind !== 'update')) return
+    s.toolId = toolId; s.kind = kind; s.ok = null; s.text = ''; s.stage = 'confirm'
   }
-  const decline = () => { if (s.stage === 'confirm') { s.stage = 'idle'; s.kind = null } }
+  const decline = () => { if (s.stage === 'confirm') { s.stage = 'idle'; s.toolId = ''; s.kind = null } }
   const confirm = async () => {
     if (s.stage !== 'confirm') return
+    const { toolId } = s
     const upd = s.kind === 'update'
     s.stage = 'running'
     try {
-      const r = await install('claude')
+      const r = await install(toolId)
       if (r?.ok === true) {
         s.ok = true
         s.text = (upd ? TOOL_INSTALL_TEXT.doneUpdate : TOOL_INSTALL_TEXT.doneInstall) + (r.opened_login === true ? TOOL_INSTALL_TEXT.doneLogin : r.login_manual === true ? TOOL_INSTALL_TEXT.doneManualLogin : '')
       } else {
         s.ok = false; s.text = upd ? TOOL_INSTALL_TEXT.failUpdate : TOOL_INSTALL_TEXT.failInstall
-        log('claude 安裝／更新沒有成功', r?.message ?? '')
+        log(`${toolId} 安裝／更新沒有成功`, r?.message ?? '')
       }
     } catch (e) {
       s.ok = false; s.text = upd ? TOOL_INSTALL_TEXT.failUpdate : TOOL_INSTALL_TEXT.failInstall
-      log('claude 安裝／更新呼叫失敗', errText(e))
+      log(`${toolId} 安裝／更新呼叫失敗`, errText(e))
     }
     s.stage = 'done'
-    try { await refresh() } catch (e) { log('安裝後重查狀態失敗', errText(e)) }   // 重查失敗：結果那行字照留，狀態列由「重新檢查」再補
+    try { await refresh() } catch (e) { log('安裝後重查狀態失敗', errText(e)) }
   }
-  const clear = () => { if (s.stage === 'done') { s.stage = 'idle'; s.kind = null; s.ok = null; s.text = '' } }
+  const clear = () => { if (s.stage === 'done') { s.stage = 'idle'; s.toolId = ''; s.kind = null; s.ok = null; s.text = '' } }
   return { state: s, ask, decline, confirm, clear }
 }

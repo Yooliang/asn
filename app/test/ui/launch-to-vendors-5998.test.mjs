@@ -31,7 +31,7 @@ const row = (id, label, installed = true) => ({
   view: { latest: { kind: 'ok', text: '已是最新版' }, login: { kind: 'in', text: `${label} 已登入` } },
 })
 const TOOLS = [row('claude', 'Claude'), row('codex', 'Codex'), row('gemini', 'Gemini', false), row('grok', 'Grok'), row('pi', 'pi')]
-const CLAUDE_INSTALL = { ...TOOLS[0], install: { showButton: true, liveKind: 'update', label: '進行更新' } }
+const CLAUDE_INSTALL = { ...TOOLS[0], install: { toolId: 'claude', showButton: true, liveKind: 'update', label: '進行更新' } }
 const stOf = (over = {}) => ({
   devices: [], myAccounts: null, bridge: null, accounts: { list: [], current: null, busy: false, msg: '' }, piSetup: null,
   closeTo: 'tray', trayOk: true, autostart: { supported: false }, guard: null,
@@ -72,7 +72,7 @@ test('#5998 電腦：重新檢查、進行安裝在各家頁送原本的指令',
   try {
     await m.trigger(m.findByText('重新檢查'), 'click')
     await m.trigger(m.find('.launch-act'), 'click')
-    assert.deepEqual(m.emitted('act'), [['launch-recheck', undefined], ['launch-install-ask', 'update']])
+    assert.deepEqual(m.emitted('act'), [['launch-recheck', undefined], ['launch-install-ask', { toolId: 'claude', kind: 'update' }]])
   } finally { m.unmount() }
   const codex = desk(advancedKey('codex'), { launch: { ...stOf().launch, tools: [CLAUDE_INSTALL, ...TOOLS.slice(1)], checking: true } })
   try {
