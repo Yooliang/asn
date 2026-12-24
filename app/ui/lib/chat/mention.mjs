@@ -75,6 +75,5 @@ export const memberMentionLabel = m => safeLabel(m?.display_label || m?.label ||
 export function mentionedIn(text, labels) {
   const t = String(text ?? '')
   if (!t.includes('@')) return []
-  const names = [...new Set((Array.isArray(labels) ? labels : []).filter(n => typeof n === 'string' && n))]
-  return names.filter(n => new RegExp(`@${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}${BOUNDARY}`, 'iu').test(t))
+  return (Array.isArray(labels) ? labels : []).filter(n => typeof n === 'string' && n && new RegExp(`@${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}${BOUNDARY}`, 'iu').test(t))
 }
