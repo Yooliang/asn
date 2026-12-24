@@ -15,14 +15,14 @@ test('復古 Aero：新的「＋」與語音輸入鈕在 style.css 預設就是 
 })
 
 test('modern.css：膠囊（單列 52／手機 50、26／25px 圓角、#e6e4df 細邊、指定陰影）、上方工具列收起、「＋」展開', () => {
-  const at = ':root[data-skin="modern"] .compose-row{padding:10px 32px 18px}'
+  const at = ':root[data-skin="modern"] .compose-row{padding:var(--sp-2) 32px var(--sp-4)}'
   assert.ok(modern.includes(at), '要有輸入框膠囊區塊')
   const own = read('ui/themes/modern/modern.css')
   const blk = own.slice(own.indexOf(at)) + String.fromCharCode(10) + modern
   const main = blk.match(/\.compose-main\{[^}]*\}/)[0]
   for (const part of ['min-height:52px', 'max-width:760px', 'border:1px solid #e6e4df', 'border-radius:26px', 'box-shadow:0 1px 2px rgba(0,0,0,.05),0 8px 24px rgba(0,0,0,.06)']) assert.ok(main.includes(part), '膠囊要有 ' + part)
-  assert.match(blk, /\.compose-row\{padding:10px 32px 18px\}/)
-  assert.match(blk, /\.m-chat \.compose-row\{padding:var\(--sp-2\) var\(--sp-3\) 10px/)
+  assert.match(blk, /\.compose-row\{padding:var\(--sp-2\) 32px var\(--sp-4\)\}/)
+  assert.match(blk, /\.m-chat \.compose-row\{padding:var\(--sp-2\) var\(--sp-3\);/)
   assert.match(blk, /\.m-chat \.compose-main\{min-height:50px;[^}]*border-radius:25px/)
   assert.match(blk, /\.compose-main \.composer\{display:contents\}/)
   assert.match(blk, /\.compose-main > \.toolbar\{display:none\}/)
