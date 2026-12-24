@@ -24,7 +24,7 @@ async function coreOf(answers) {
   return { core, calls, failed: () => core.friends.get(ID).historyFailed === true, texts: () => core.logOf(ID).map(m => m.text) }
 }
 
-test('以前的訊息沒讀到：記下來，過 5 秒自己再讀，讀到就收掉說明', async t => {
+test('#7641 以前的訊息沒讀到：記下來，過 5 秒自己再讀，讀到就收掉說明', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const { core, calls, failed, texts } = await coreOf([new Error('連線逾時'), [ROW]])
   let states = 0
@@ -43,7 +43,7 @@ test('以前的訊息沒讀到：記下來，過 5 秒自己再讀，讀到就�
   assert.equal(calls.length, 2, '讀到了就不再重讀')
 })
 
-test('以前沒有任何訊息：讀到空的也收掉說明', async t => {
+test('#7641 以前沒有任何訊息：讀到空的也收掉說明', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const { core, failed } = await coreOf([new Error('連線逾時'), []])
   await core.syncHistory(ID)
@@ -52,7 +52,7 @@ test('以前沒有任何訊息：讀到空的也收掉說明', async t => {
   assert.equal(failed(), false)
 })
 
-test('一直讀不到：越隔越久，最久五分鐘一次；關掉就不再讀', async t => {
+test('#7641 一直讀不到：越隔越久，最久五分鐘一次；關掉就不再讀', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const { core, calls } = await coreOf([new Error('連線逾時')])
   await core.syncHistory(ID)
@@ -69,7 +69,7 @@ test('一直讀不到：越隔越久，最久五分鐘一次；關掉就不再�
   assert.equal(calls.length, n)
 })
 
-test('後台還沒有這個功能：不說讀不到、也不重讀', async t => {
+test('#7641 後台還沒有這個功能：不說讀不到、也不重讀', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const { core, calls, failed } = await coreOf([new Error('chat_history HTTP 404')])
   await core.syncHistory(ID)
@@ -79,7 +79,7 @@ test('後台還沒有這個功能：不說讀不到、也不重讀', async t => 
   assert.equal(calls.length, 1)
 })
 
-test('重開程式不帶著上次的「讀不到」', async t => {
+test('#7641 重開程式不帶著上次的「讀不到」', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const { core } = await coreOf([new Error('連線逾時')])
   await core.syncHistory(ID)
@@ -88,7 +88,7 @@ test('重開程式不帶著上次的「讀不到」', async t => {
   assert.doesNotMatch(JSON.stringify(await core.store.load()), /historyFailed/)
 })
 
-test('各位夥伴分開計時：一位讀到了，不影響另一位', () => {
+test('#7641 各位夥伴分開計時：一位讀到了，不影響另一位', () => {
   const timers = [], ran = []
   const retry = createHistoryRetry({ run: id => ran.push(id), setTimer: (f, ms) => { const t = { f, ms, on: true }; timers.push(t); return t }, clearTimer: t => { if (t) t.on = false } })
   retry.failed('甲'); retry.failed('乙'); retry.done('甲')
@@ -98,7 +98,7 @@ test('各位夥伴分開計時：一位讀到了，不影響另一位', () => {
   assert.equal(timers.at(-1).ms, HISTORY_RETRY_MS[0], '讀到過一次就從頭算')
 })
 
-test('對話窗格：讀不到又沒有訊息時說明並給重試；有訊息就不出', async () => {
+test('#7641 對話窗格：讀不到又沒有訊息時說明並給重試；有訊息就不出', async () => {
   const friend = { id: ID, nick: 'W-政策', status: 'idle', historyFailed: true }
   const m = await mountPane(backend(), [], { log: [], extra: () => ({ friend }) })
   try {
@@ -114,7 +114,7 @@ test('對話窗格：讀不到又沒有訊息時說明並給重試；有訊息�
   } finally { m.unmount() }
 })
 
-test('對話窗格：沒有讀不到時不出說明', async () => {
+test('#7641 對話窗格：沒有讀不到時不出說明', async () => {
   const m = await mountPane(backend(), [], { log: [], extra: () => ({ friend: { id: ID, nick: 'W-政策', status: 'idle' } }) })
   try { assertNoEl(m, '.asn-status.k-unreadable', '沒有失敗就不出') } finally { m.unmount() }
 })
