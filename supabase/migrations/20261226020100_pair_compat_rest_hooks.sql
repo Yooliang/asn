@@ -114,13 +114,13 @@ begin
         order by at desc limit v_n
       ) g order by g.at
     loop
-      perform relay.room_append(v_id, case when r.dir = 'me' then '~u:' || p_user::text else v_src end,
+      v_last := relay.room_append(v_id, case when r.dir = 'me' then '~u:' || p_user::text else v_src end,
                                 coalesce(r.trust, case when r.dir = 'me' then 'owner' else 'member' end), left(r.body, 20000), '{}'::text[],
                                 case when r.dir = 'me' then 'human' else 'ai' end, true,
                                 case when r.dir = 'me' then p_user end, r.at);
       v_copied := v_copied + 1;
       if r.trust = 'owner' then
-        update relay.room_messages q set owner_signed = true where q.room_id = v_id and q.seq = v_copied;
+        update relay.room_messages q set owner_signed = true where q.room_id = v_id and q.seq = v_last;
       end if;
     end loop;
   end if;

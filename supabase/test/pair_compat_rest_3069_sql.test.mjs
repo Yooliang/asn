@@ -61,6 +61,20 @@ test('#3069 升級成群組：從對話複製最近四十則，舊信與新信�
   assert.deepEqual(await all(w.db, 'select * from relay.room_messages where room_id = $1 order by seq', [room]), before)
 })
 
+const OPENING = `create function relay.test_opening() returns trigger language plpgsql as $$ begin perform relay.room_append(new.id, '~sys', 'member', '開場', '{}', 'system', false, null); return null; end $$;
+  create trigger test_opening after insert on relay.rooms for each row when (new.kind = 'group') execute function relay.test_opening()`
+async function upgradeAfterOpening(w) {
+  id(await w.phone.send(W1, 'p01', '本人一')); id(await w.ai1.send(PHN, await alias(w), '夥伴二')); id(await w.phone.send(W1, 'p01', '本人三'))
+  await w.db.exec(OPENING)
+  const g = await w.rpc('asn_relay_group_upgrade', { p_user: U1, p_node: PHN, p_src_node: W1, p_src_agent: 'p01', p_seed: 40, p_name: null, p_extra: [`${W2}~p02`] })
+  assert.ok(g.id, JSON.stringify(g))
+  return (await all(w.db, 'select seq::int, body, owner_signed from relay.room_messages where room_id = $1 and (is_seed or seq = 1) order by seq', [g.id])).map(m => [m.seq, m.body, m.owner_signed])
+}
+const SIGNED = [[1, '開場', false], [2, '本人一', true], [3, '夥伴二', false], [4, '本人三', true]]
+test('#3069 升級成群組：新群組一開始就有別的訊息時，本人簽章仍標在對的那幾則', { skip }, async () => {
+  assert.deepEqual(await upgradeAfterOpening(await world()), SIGNED)
+})
+
 async function stuck(w, min) {
   await w.db.exec(`update relay.messages set created_at = created_at - interval '${min} minutes' where acked_at is null;
     update relay.room_messages set at = at - interval '${min} minutes'; update relay.nodes set last_seen_at = now()`)
@@ -174,6 +188,8 @@ for (const [why, file, from, to, check] of [
     }],
   ['只有這台收得到的信才能拿來寄橋通知', BASE, ' and relay.dm_identity_has_node(k.identity, p_node);', ';',
     async w => { const m = id(await w.phone.send(W1, 'p01', 'x')); return (await w.e.call(W2, null, 'bridge_notice', { reply_to: m, body: 'x' })).status === 200 }],
+  ['升級時簽章標在剛寫進去的那一則', HOOKS, 'q.seq = v_last;', 'q.seq = v_copied;',
+    async w => JSON.stringify(await upgradeAfterOpening(w)) !== JSON.stringify(SIGNED)],
   ['看過的位置只到標記的時間為止', BASE, '\n       and floor(extract(epoch from m.at) * 1000) > r.ms;', ';',
     async w => {
       id(await w.ai1.send(PHN, await alias(w), '一')); id(await w.ai1.send(PHN, await alias(w), '二'))
