@@ -10,15 +10,16 @@ export const PLAN_UNKNOWN = '方案未知'   // 帳號卡第二行：沒有回�
 const WEEKDAYS = ['週日', '週一', '週二', '週三', '週四', '週五', '週六']
 const two = n => String(n).padStart(2, '0')
 
-/** 重置時間 → 「約 N 分鐘後重置」「約 N 小時後重置」（一天內）、「週六 14:00 重置」（超過一天，本地時區）；已過、沒有或壞掉回空字串 */
 export function resetWhen(resetAt, now = Date.now()) {
   const t = Date.parse(typeof resetAt === 'string' ? resetAt : '')
   if (!Number.isFinite(t)) return ''
   const ms = t - now
-  if (ms <= 0) return ''   // 已過：不下結論（不寫「已恢復」之類），那一窗沒有可信的數字
+  if (ms <= 0) return ''
   if (ms < 3600_000) return `約 ${Math.min(59, Math.max(1, Math.round(ms / 60_000)))} 分鐘後重置`
   if (ms <= 24 * 3600_000) return `約 ${Math.round(ms / 3600_000)} 小時後重置`
-  const d = new Date(t)
+  const d = new Date(t), n = new Date(now)
+  const days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(n.getFullYear(), n.getMonth(), n.getDate())) / 86400_000)
+  if (days >= 7) return `${d.getMonth() + 1}/${d.getDate()} ${two(d.getHours())}:${two(d.getMinutes())} 重置`
   return `${WEEKDAYS[d.getDay()]} ${two(d.getHours())}:${two(d.getMinutes())} 重置`
 }
 
