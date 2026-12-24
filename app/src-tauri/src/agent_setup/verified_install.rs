@@ -450,10 +450,8 @@ pub enum Existing {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BrokenKind {
-    /// 數位簽章沒通過，或簽署者不對
     #[cfg(any(not(unix), test))]
     BadSignature,
-    /// 簽章沒問題，但 `--version` 跑不出來或看不懂
     CannotRun,
 }
 

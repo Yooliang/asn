@@ -64,7 +64,6 @@ impl Finish {
     }
 }
 
-/// 依壞掉的原因挑一句固定文字（不帶路徑與系統錯誤）：簽章不對、跑不起來各一句
 fn by_broken(k: BrokenKind, bad_signature: &'static str, cannot_run: &'static str) -> &'static str {
     if k == BrokenKind::CannotRun {
         cannot_run
