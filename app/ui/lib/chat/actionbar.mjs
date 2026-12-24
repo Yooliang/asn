@@ -2,7 +2,8 @@ import { headCallView } from '../call/head-call.mjs'
 import { isDisplayOnly } from '../partner/display-only.mjs'
 import { closeUnlessBusy } from '../core/dialog.mjs'
 import { itemIcon, isDangerItem } from './line-icons.mjs'
-import { createModelSwitcher, modelSwitchBlock } from '../launch/model-switch.mjs'
+import { createModelSwitcher, modelRoute, modelSwitchBlock } from '../launch/model-switch.mjs'
+import { createRemoteModelSwitcher } from '../launch/model-remote.mjs'
 import { AsnModelPicker } from '../launch/model-picker.mjs'
 import { SUBAGENT_POLL_MS, subagentView } from '../tasks/subagents.mjs'
 import { idleCountOf, taskCountOf, taskView } from '../tasks/tasks.mjs'
@@ -92,10 +93,9 @@ function modelOpWhy(f, ctx) {
   const it = menuItems(f, ctx.ops ?? {}).find(i => i.key === 'model')
   return it ? it.reason : '這位夥伴不能切換模型'
 }
-// 切換模型：ACP 工作者、pi 視窗走夥伴管理（和右鍵同一套 menuItems：清單讀 switchModelsFor，沒有清單才手動輸入）；其他走 Claude 視窗的切換
 function modelSlot(f, engine, ctx) {
   if (f.pending) return slot('model', BAR_LABEL.model, '視窗還在開啟中')
-  if (ctx.phone) return slot('model', BAR_LABEL.model, (isDisplayOnly(f) ? '只能顯示，不能切換' : '') || modelOpWhy(f, ctx))
+  if (ctx.phone || (ctx.api && modelRoute(f, ctx.selfNode) === 'remote')) return slot('model', BAR_LABEL.model, (isDisplayOnly(f) ? '只能顯示，不能切換' : '') || modelOpWhy(f, ctx))
   if (!ctx.api) return slot('model', BAR_LABEL.model, '這個畫面不能切換模型')
   if (engine === 'acp' || engine === 'pi') return slot('model', BAR_LABEL.model, modelOpWhy(f, ctx))
   const why = (isDisplayOnly(f) ? '只能顯示，不能切換' : '') || modelSwitchBlock(f, { selfNode: ctx.selfNode, engine: friendEngine(f) })
@@ -130,7 +130,6 @@ export function barSlots(friend, ctx = {}) {
     slot('manage', BAR_LABEL.manage, (ctx.manageCount ?? 0) > 0 ? '' : '沒有可管理的項目'),
   ]
 }
-export const modelViaPartnerOp = friend => ['acp', 'pi'].includes(partnerEngine(friend))
 
 const inviteItem = () => ({ key: 'invite', label: INVITE_MENU_LABEL, note: INVITE_MENU_NOTE })
 export function groupMenuItems(friend) {
@@ -434,7 +433,11 @@ export const ActionBar = {
     const termOn = computed(() => props.term?.on === true)
     const termTip = computed(() => (slot.value.window.takeover ? TAKEOVER_TIP : termOn.value ? TERM_BACK_TIP : props.term?.tip || TERM_TIP))
     const termBtn = computed(() => termButtonView(termOn.value, props.term?.label || ''))
-    const switcher = computed(() => (props.api ? createModelSwitcher({ transport: props.api, log: m => console.info('[ASN]', m) }) : null))
+    const switcher = computed(() => {
+      if (!props.api) return null
+      return modelRoute(modelPick.friend, props.selfNode) === 'remote' ? createRemoteModelSwitcher({ api: props.api }) : createModelSwitcher({ transport: props.api, log: m => console.info('[ASN]', m) })
+    })
+    const onModelRun = opRunner.onRun(() => modelPick.friend)
     const piModels = computed(() => {
       const f = props.friend
       if (!f || !props.api) return null
@@ -494,7 +497,7 @@ export const ActionBar = {
     function onModel() {
       if (!slot.value.model.ok) return
       subs.open = false; tasks.open = false
-      if (props.phone || modelViaPartnerOp(props.friend)) { Object.assign(opDlg, { open: true, item: { key: 'model', ok: true, reason: '' } }); return }
+      if (modelRoute(props.friend, props.selfNode) === 'op') { Object.assign(opDlg, { open: true, item: { key: 'model', ok: true, reason: '' } }); return }
       Object.assign(modelPick, { open: true, friend: props.friend, busy: false })
     }
     const closeModelPick = () => closeUnlessBusy(modelPick)
@@ -522,7 +525,7 @@ export const ActionBar = {
     watch(() => props.friend?.status, () => { void loadOps() })
     watch(showSubs, () => startSubs())
     watch(() => slot.value.tasks.ok, ok => { if (!ok) tasks.open = false })
-    return { canRestart, restartPartner, takeoverDlg, onTakenOver, headWake, onLaunchNew, root, plate, offlineNames, termReady, moreItems, pickMore, onWindow, termOn, termTip, termBtn, isRoom, showBar, showGroup, groupAll, pickGroup, onTasks, tasks, taskList, TASKS_TIP, slot, opsAll, pickOps, opRun, opRunner, onOpRun, opDlg, piModels, startCall, subs, subView, toggleSubs, onModel, modelPick, closeModelPick, switcher, ACP_LABEL, TERM_BTN_TERM, CALL_TIP, MODEL_TIP, WAKE_TIP }
+    return { canRestart, restartPartner, takeoverDlg, onTakenOver, headWake, onLaunchNew, root, plate, offlineNames, termReady, moreItems, pickMore, onWindow, termOn, termTip, termBtn, isRoom, showBar, showGroup, groupAll, pickGroup, onTasks, tasks, taskList, TASKS_TIP, slot, opsAll, pickOps, opRun, opRunner, onOpRun, onModelRun, opDlg, piModels, startCall, subs, subView, toggleSubs, onModel, modelPick, closeModelPick, switcher, ACP_LABEL, TERM_BTN_TERM, CALL_TIP, MODEL_TIP, WAKE_TIP }
   },
   template: `
 <div class="actionbar" ref="root" v-if="showBar" role="toolbar" aria-label="代理功能列">
@@ -570,7 +573,7 @@ export const ActionBar = {
   <teleport :to="opSlot" :disabled="!opSlot" v-if="!opLine"><partner-op-strip :runner="opRunner" :runs="opRun.runs" :only="friend && friend.id"></partner-op-strip></teleport>
   <ops-menu-button v-if="showGroup" slot-key="group" label="群組" icon="../../img/ab-group.svg" tip="邀請、加 AI、成員與設定" :items="groupAll" @pick="pickGroup"></ops-menu-button>
   <ops-menu-button v-if="(!isRoom && api) || opsAll.length" :items="opsAll" :disabled="!isRoom && !slot.manage.ok" :reason="slot.manage.reason" @pick="pickOps"></ops-menu-button>
-  <asn-model-picker v-if="modelPick.open" :friend="modelPick.friend" :switcher="switcher" @busy="modelPick.busy = $event" @close="closeModelPick" @record="$emit('op-record', $event)"></asn-model-picker>
+  <asn-model-picker v-if="modelPick.open" :friend="modelPick.friend" :switcher="switcher" @busy="modelPick.busy = $event" @close="closeModelPick" @run="onModelRun" @record="$emit('op-record', $event)"></asn-model-picker>
 </div>
 <div class="mbar" v-if="showBar" role="toolbar" aria-label="對話標頭">
   <button class="mbar-back" type="button" v-if="skin === 'line' && showBack" aria-label="返回名單" title="返回名單" @click="$emit('back')"><line-icon name="back" :size="22"></line-icon></button>

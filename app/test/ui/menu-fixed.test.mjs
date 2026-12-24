@@ -7,7 +7,7 @@ import { manageItems } from '../../ui/lib/partner/archive.mjs'
 import { MENU_KEYS } from '../../ui/lib/partner/partner-ops.mjs'
 import { ACP_ONLY_OPS, phoneOpApplies } from '../../ui/lib/mobile/mobile-ops.mjs'
 import { consoleBlock, canOfferConsole, managePanelItems, partnerMenuItems, wakeButtonView } from '../../ui/lib/chat/actionbar.mjs'
-import { canOfferModelSwitch, modelSwitchBlock } from '../../ui/lib/launch/model-switch.mjs'
+import { modelSwitchBlock } from '../../ui/lib/launch/model-switch.mjs'
 import { styleCss } from '../helpers/ui-css.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -55,7 +55,6 @@ test('終端入口與切換模型：原因與啟用條件共用同一個判斷�
   assert.equal(consoleBlock(acp, 'H'), '內建通道執行，沒有視窗', 'engine 是 gemini 的 ACP 工作者也要判斷到')
   assert.equal(consoleBlock(F('H', 'a', { engine: 'grok' }), 'H'), '內建通道執行，沒有視窗')
   for (const [f, engine] of [[F('H', 'a'), 'claude'], [F('X', 'a'), 'claude'], [F('H', 'a'), 'codex'], [acp, 'gemini'], [F('H', 'a', { pending: true }), 'claude']]) {
-    assert.equal(canOfferModelSwitch(f, { selfNode: 'H', engine }), modelSwitchBlock(f, { selfNode: 'H', engine }) === '')
     assert.ok(modelSwitchBlock(f, { selfNode: 'H', engine }).length <= 20)
   }
   assert.match(modelSwitchBlock(F('X', 'a'), { selfNode: 'H', engine: 'claude' }), /另一台電腦/)

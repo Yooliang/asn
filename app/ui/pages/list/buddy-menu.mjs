@@ -18,9 +18,10 @@ import {
   collectLaunchFailures, collectLaunchModelUsed, findInvisibleLaunchTimeouts,
   launchFailedNoticeText, shouldActOnLaunchTimeout, termServiceTrustNoticeText
 } from '../../lib/partner/partner-launch-notify.mjs'
-import { canOfferModelSwitch, createModelSwitcher } from '../../lib/launch/model-switch.mjs'
+import { createModelSwitcher, modelRoute } from '../../lib/launch/model-switch.mjs'
+import { createRemoteModelSwitcher } from '../../lib/launch/model-remote.mjs'
 import {
-  barSlots, friendEngine, groupMenuItems, partnerMenuItems
+  barSlots, groupMenuItems, partnerMenuItems
 } from '../../lib/chat/actionbar.mjs'
 import { pinMenuItem } from '../../lib/chat/chat-pins.mjs'
 import { computed, nextTick, reactive, ref, watch } from './boot.mjs'
@@ -76,7 +77,7 @@ export function openPartnerOp(it) {
   const f = buddyMenuFriend.value
   if (!f || !it?.ok) return
   closeBuddyMenu()
-  if (it.key === 'model' && canOfferModelSwitch(f, { selfNode: info.node, engine: friendEngine(f) })) { Object.assign(modelPick, { open: true, friend: f, busy: false }); return }
+  if (it.key === 'model' && modelRoute(f, info.node) !== 'op') { Object.assign(modelPick, { open: true, friend: f, busy: false }); return }
   if (it.key === DISMISS_PENDING_KEY && f.pending === true) { launchPending.value = dismissPending(launchPending.value, f.id); return }
   if (it.key === 'archive' || it.key === 'unarchive') { void setArchived(f, it.key === 'archive'); return }
   Object.assign(opDlg, { open: true, op: it.key, friend: f, item: it, taken: friends.value.filter(x => x && x.node === f.node && x.agent).map(x => String(x.agent)) })
@@ -106,7 +107,10 @@ export async function handoverFromCard(friend, e) {
 }
 export function launchNewFromOp(e) { closeOpDlg(); openPartnerDlg(e?.node || '') }
 export const modelPick = reactive({ open: false, friend: null, busy: false })
-export const modelSwitcher = createModelSwitcher({ transport: chatBarApi, log: m => console.info('[ASN]', m) })
+const localSwitcher = createModelSwitcher({ transport: chatBarApi, log: m => console.info('[ASN]', m) })
+const remoteSwitcher = createRemoteModelSwitcher({ api: opsApi })
+export const modelSwitcher = computed(() => (modelRoute(modelPick.friend, info.node) === 'remote' ? remoteSwitcher : localSwitcher))
+export const onModelRun = opRunner.onRun(() => modelPick.friend)
 export function closeModelPick() { closeUnlessBusy(modelPick) }
 export function onModelRecord(e) { if (e.friendId && !isRoomChat(e.friendId)) core.addBarRecord(e.friendId, e.text, undefined, e.look) }
 export const buddySlots = computed(() => {

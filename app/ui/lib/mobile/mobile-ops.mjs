@@ -20,19 +20,10 @@ export function chatPageState(friends, lastId) {
   return { kind: 'empty', friend: null, text: EMPTY_CHAT_TEXT }
 }
 
-// ---------- 「⋯」選單 ----------
-// 每個項目點下去的下一步：form＝要先填（改名）、pick＝要先選（切換模型）、confirm＝要先確認（關閉、換班接手）、run＝直接送出（詳情、喚醒）
 export const OP_STEP = { rename: 'form', model: 'pick', close: 'confirm', handover: 'confirm', restart: 'confirm', remove: 'confirm', info: 'run', resume: 'run' }
 export const opStep = op => OP_STEP[op] ?? ''
-// 詳情的結果留在選單裡看；其他動作送出後選單收起，進度顯示在對話頁頂端
 export const showsInSheet = op => op === 'info'
 
-// 手機的切換模型清單跟電腦版同一份（model-catalog.mjs 的 switchModelsFor）：Claude 沒有清單，只有別名（Fable、Opus、Sonnet、Haiku）；
-// Gemini 的清單讀那台電腦回報的摘要（m.js；remote-models.mjs 的 modelState）。這裡不再留手機自己的清單（#2355 P4）。
-export const MODEL_NOTE = '這幾個是 Claude 的別名，會自動指向最新版；那台電腦不支援的會回報失敗。'
-
-// 對話頁頂端的進度要綁在下指令的那位夥伴（#928）：runs＝{ [夥伴位址]: { op, view } }，位址是 friend.id（節點/夥伴代號，改名不變），
-// 兩台電腦的同名夥伴不會互蓋；同時有好幾位在跑時各自保留。全部回新物件，不改原本的。
 const runKey = id => (typeof id === 'string' && id.length > 0 ? id : '')
 export const runFor = (runs, id) => (runKey(id) && runs && Object.prototype.hasOwnProperty.call(runs, id) ? runs[id] : null)
 export function setRun(runs, id, run) {

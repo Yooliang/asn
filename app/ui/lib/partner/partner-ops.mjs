@@ -295,7 +295,11 @@ export function opFormError(friend, op, input = {}, item = null) {
 export function buildOpRequest(friend, op, input = {}) {
   const req = { node: friend.node, op, ...(friend.partnerId ? { partner_id: friend.partnerId } : { name: friend.agent }) }
   if (op === 'rename') req.new_name = String(input.newName ?? '').trim()
-  if (op === 'model') req.model = partnerEngine(friend) === 'pi' ? piModelWire(input.model) : String(input.model ?? '').trim()
+  if (op === 'model') {
+    const model = partnerEngine(friend) === 'pi' ? piModelWire(input.model) : String(input.model ?? '').trim()
+    if (model || !input.effort) req.model = model
+    if (input.effort) req.effort = input.effort
+  }
   if (op === 'handover') {
     const note = String(input.note ?? '').trim()
     if (note) req.note = note
@@ -338,6 +342,7 @@ const CODE_TEXT = {
   no_launcher: REASON.closed,
   bad_name: NAME_RULE_ERR,
   bad_model: '模型名稱只能用英數與 . _ [ ] -，1～60 字',
+  bad_effort: '思考強度的格式不對',
   bad_note: `補充的話最多 ${NOTE_MAX} 字`,
   name_taken: '電腦上已經有同名的視窗，換個名字',
   busy: '這個視窗還有一個操作在進行中，等它完成再試；如果是換班卡住了，可以改按「關閉視窗」',
@@ -466,6 +471,7 @@ function progressOf(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {
         return v
       }
       if (op === 'close' && row.result?.kind === 'acp') { v.text = '已關閉，名單上顯示「已停止」，按「重開」可恢復'; v.log = ['關閉內建通道工作者：只結束這次執行的程序，設定檔沒改；按「重開」或重啟 ASN 後會恢復'] }
+      if (op === 'model' && row.result?.effort) v.text = row.result.model ? '已切換模型與思考強度。' : '已切換思考強度。'
       if (op === 'model' && row.result?.saved === false) v.text = '已切換模型，但重開 ASN 後會回到原本的模型。'
       if (op === 'handover') { const l = handoverLog(row.result); if (l.length) v.log = l }
       return v

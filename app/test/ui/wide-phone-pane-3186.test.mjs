@@ -27,7 +27,7 @@ const sent = []
 const BAR = Object.freeze({
   authStatus: async () => ({ signed_in: true }),
   launchers: async () => ({ machines: [{ node: 'M1', online: true, launcher: { profiles: [] } }] }),
-  partnerOp: async req => { sent.push(req); return { ok: true } },
+  partnerOp: async req => { sent.push(req); return { id: 'op-1' } },
   partnerOps: async () => ({ ops: [] }),
   partnerArchive: async () => ({ ok: true }),
   partnerUsageSince: async () => ({}),
@@ -173,7 +173,7 @@ test('#3186 寬版手機的功能列：子代理、工作項目灰著寫的是�
   } finally { m.unmount() }
 })
 
-test('#3186 寬版手機的功能列：切換模型按得到，按下去開夥伴操作的對話框（手機沒有型號選單的指令）', async () => {
+test('#3186 寬版手機的功能列：切換模型按得到，先問那台電腦目前的模型，選好按切換才送出（手機沒有型號選單的指令）', async () => {
   const m = await mountPhonePane({ ...PARTNER })
   try {
     const button = m.find('.abtn[data-slot="model"]')
@@ -182,14 +182,7 @@ test('#3186 寬版手機的功能列：切換模型按得到，按下去開夥�
     for (let i = 0; i < 4; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() }
     const dialog = m.find('[role="dialog"]', m.document.body)
     assert.ok(dialog, '要開對話框')
-    assert.ok(!m.find('[data-pick]', m.document.body), '不開這台電腦專用的切換模型框')
-    const choice = m.find('[data-model]', dialog)
-    assert.ok(choice, '對話框要列得出型號')
-    const sentBefore = sent.length
-    await m.trigger(choice, 'click')
-    for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() }
-    assert.equal(sent.length, sentBefore + 1, '要走手機的夥伴操作指令送出去')
-    assert.match(JSON.stringify(sent.at(-1)), new RegExp(choice.getAttribute('data-model')))
+    assert.equal(sent.at(-1).op, 'info', '走手機的夥伴操作指令去問，不叫這台電腦的指令')
   } finally { m.unmount() }
 })
 
