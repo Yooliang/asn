@@ -363,7 +363,6 @@ pub fn worker_partner(work_dir: &Path, worker_id: &str) -> Option<PartnerId> {
     saved.workers.into_iter().find(|w| w.worker_id == worker_id).map(|w| w.partner_id)
 }
 
-/// 先看版本再解結構：較新版本的結構可能完全不同，不能當成壞檔蓋掉
 fn parse(text: &str) -> Read {
     let Ok(value) = serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}')) else { return Read::Bad };
     let Some(version) = value.get("version").and_then(Value::as_u64) else { return Read::Bad };

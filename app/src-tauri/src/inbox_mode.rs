@@ -340,13 +340,10 @@ pub fn spawn_bell(relay: Arc<Relay>, url: String, wake: Arc<Notify>, log: Arc<Br
     })
 }
 
-// ---- 給 asn-cli inbox 用 ---------------------------------------------------------------------------
-
 pub fn own_partner(dir: &Path) -> Option<crate::partner::id::PartnerId> {
     crate::partner::store::worker_partner(dir, crate::bridge::core::INBOX_WORKER_ID)
 }
 
-/// 已處理的信件 id
 pub fn done_ids(dir: &Path) -> HashSet<String> {
     read_jsonl(&dir.join(DONE_FILE)).iter().filter_map(|d| d.get("id").and_then(Value::as_str).map(String::from)).collect()
 }
