@@ -38,9 +38,8 @@ const readDir = (sub) => sub === '' ? [...ls('pages', true).filter((p) => fs.exi
 export const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1')
 
 const TABLE = new Set([...rustEventNames(), ...jsEventNames()])
-const INTERNAL = new Set(['state', 'log', 'notify', 'avatars', 'saved', 'renamed'])   // AsnCore 內部事件（core.on），不是 Rust 也不是視窗之間的事件
+const INTERNAL = new Set(['state', 'log', 'notify', 'avatars', 'saved', 'renamed'])
 
-// ---------- G1～G3 偵測器 ----------
 const importsOf = (s, mod) => [...s.matchAll(/import\s*\{([^}]*)\}\s*from\s*['"][^'"]*\/(?:tauri|host)\.mjs['"]/g)].flatMap((m) => m[1].split(',').map((x) => x.trim().split(/\s+as\s+/)[0]))
 const listenReceivers = (s) => [...s.matchAll(/(?<![\w$])(?:([\w$]+(?:\??\.[\w$]+)*)\s*\??\.)?listen\s*\(/g)].map((m) => m[1] ?? '')
 export const DETECT = {

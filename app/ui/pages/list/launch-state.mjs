@@ -93,7 +93,6 @@ export async function setKnownLoginOk(node, on) {
   known.loginError = ''
   try { await knownDeviceApi.setLoginOk(node, on); known.error = ''; await refreshKnown() } catch (e) { console.info('[ASN] 允許替這台登入沒改成', String(e?.message ?? e)); known.loginError = knownError(e) } finally { known.busy = false }
 }
-// 新設備第一次連上時「是不是取代舊的」卡片（#1860 H；手機同一份流程 lib/device/device-replace.mjs）。取代後把後台回寫的「已移除」當成拉到的新版併入，不是本機改完再推
 export const replaceSt = reactive(newReplaceState())
 export const replaceFlow = createReplaceFlow({
   state: replaceSt, api: deviceReplaceApi, log: (...a) => console.info(...a),
