@@ -13,7 +13,7 @@ struct Room {
 }
 
 fn say(seq: u64, body: &str, for_me: bool) -> Value {
-    json!({"seq": seq, "from": "~u:x", "from_name": "小良", "from_display_label": "小良", "trust": "member", "relation": "other", "from_ask_cards": 5, "from_exec_cards": 2,
+    json!({"seq": seq, "from": "~u:x", "from_name": "訪客", "from_display_label": "訪客", "trust": "member", "relation": "other", "from_ask_cards": 5, "from_exec_cards": 2,
            "at": "2026-10-24T00:00:00Z", "body": body, "for_me": for_me})
 }
 
