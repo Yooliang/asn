@@ -2,6 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { TtsPlayer } from '../../ui/lib/voice/tts-player.mjs'
 import { createMobileSpeaker } from '../../ui/lib/mobile/mobile-speak.mjs'
+import { createVoiceUi } from '../../ui/lib/voice/voice-ui.mjs'
+import { setNote } from '../../ui/lib/voice/voice-note.mjs'
+import { IMG_C, backend, mountPane, settle } from '../helpers/saved-loc-pane.mjs'
 
 const CODE = '```\nconst a = 1\n```'
 const tick = () => new Promise(r => setImmediate(r))
@@ -79,4 +82,26 @@ test('#7530 手機：語音引擎整個沒啟動（沒有寫是哪一則）就�
   n.emit({ t: 'read-error', message: '手機的語音合成引擎沒有啟動' })
   assert.deepEqual([sp.state.tts.phase, n.spoken.length], ['idle', 1])
   assert.match(sp.state.tts.error, /念不出來/)
+})
+
+test('#7530 按喇叭念不出來時看得到原因，前一次語音輸入留下的話不擋；之後再用語音輸入，看到的是語音輸入的話', async () => {
+  let ui
+  const invoke = async (cmd) => { if (cmd === 'tts_speak') throw new Error('語音服務沒有回應'); return { ready: true } }
+  const mic = { start: async () => { throw new Error('找不到麥克風。') }, stop: async () => ({ samples: new Float32Array(0), rate: 16000 }) }
+  const m = await mountPane(backend(), [IMG_C], {
+    log: [{ k: 'them', text: '你好', t: 1, id: 'm1' }],
+    extra: V => ({ active: true, voice: (ui = createVoiceUi({ invoke, createMic: () => mic, createAudio: () => null, reactive: V.reactive })) }),
+  })
+  const bar = () => m.find('.typing').textContent.trim(), failed = () => /is-failed/.test(m.find('.typing').className)
+  const press = async css => { await m.trigger([...m.document.querySelectorAll(css)][0], 'click'); await settle(m) }
+  try {
+    setNote(ui.state, '沒聽到聲音。'); await settle(m)
+    assert.deepEqual([bar(), failed()], ['沒聽到聲音。', false])
+    await press('[aria-label="念出這則訊息"]')
+    assert.deepEqual([bar(), failed()], ['語音服務沒有回應', true])
+    await press('.mic')
+    assert.deepEqual([bar(), failed()], ['找不到麥克風。', true])
+    await press('[aria-label="念出這則訊息"]')
+    assert.deepEqual([bar(), failed()], ['語音服務沒有回應', true])
+  } finally { m.unmount() }
 })
