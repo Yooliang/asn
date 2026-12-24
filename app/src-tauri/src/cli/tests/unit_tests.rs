@@ -205,12 +205,10 @@ fn id(c: char) -> PartnerId {
     format!("p_{}", c.to_string().repeat(20)).parse().unwrap()
 }
 
-/// 橋為 `pid` 這個視窗寫的快照內容（來源欄位都對得上）
 fn entry(pid: u32, who: &PartnerId, window_started: u64) -> Entry {
-    Entry { pid, partner_id: who.clone(), bridge_pid: BRIDGE_PID, bridge_started: BRIDGE_ST, window_started, acp_sender: None }
+    Entry { pid, partner_id: who.clone(), bridge_pid: BRIDGE_PID, bridge_started: BRIDGE_ST, window_started, acp_sender: None, ticks: None }
 }
 
-/// 用橋真正的寫入口（`sync`）寫快照檔：資料夾裡剛好是這幾份
 fn put_entries(f: &Fx, entries: &[Entry]) {
     directory_snapshot::sync(&f.work(), entries).unwrap();
 }

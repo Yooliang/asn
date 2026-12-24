@@ -23,18 +23,20 @@ pub const DIR: &str = "directory";
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
     pub pid: u32,
-    /// 這個程序現在是哪一位夥伴
     pub partner_id: PartnerId,
-    /// 寫這份檔的橋的程序編號；0＝沒有
     pub bridge_pid: u32,
-    /// 寫檔的橋的程序啟動時間（毫秒）；0＝沒有或查不到
     pub bridge_started: u64,
-    /// 這個視窗程序的啟動時間（毫秒）；0＝沒有或查不到
     pub window_started: u64,
     pub acp_sender: Option<String>,
+    pub ticks: Option<Ticks>,
 }
 
-/// 寫快照檔的橋自己：程序編號與啟動時間（asn-cli 讀檔時核對橋還在、還是同一個）
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Ticks {
+    pub bridge: u64,
+    pub worker: u64,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Bridge {
     pub pid: u32,
@@ -68,6 +70,9 @@ fn body(e: &Entry) -> String {
     if let Some(s) = &e.acp_sender {
         m.insert("acpSender".into(), json!(s));
     }
+    if let Some(t) = e.ticks {
+        m.insert("ticks".into(), json!([t.bridge, t.worker]));
+    }
     Value::Object(m).to_string()
 }
 
@@ -82,7 +87,7 @@ pub fn entries_for(windows: &[Window], bridge: Bridge, created: &dyn Fn(u32) -> 
         .filter(|w| !windows.iter().any(|o| held(o) && o.pid == w.pid && o.id() != w.id()))
         .filter_map(|w| {
             let acp_sender = (w.engine == "acp" && crate::bridge::name_gate::is_compliant(&w.name)).then(|| w.name.clone());
-            Some(Entry { pid: w.pid, partner_id: w.id()?.clone(), bridge_pid: bridge.pid, bridge_started: bridge.started, window_started: created(w.pid).unwrap_or(0), acp_sender })
+            Some(Entry { pid: w.pid, partner_id: w.id()?.clone(), bridge_pid: bridge.pid, bridge_started: bridge.started, window_started: created(w.pid).unwrap_or(0), acp_sender, ticks: None })
         })
         .fold(Vec::new(), |mut out: Vec<Entry>, e| {
             if !out.iter().any(|o| o.pid == e.pid) {
@@ -175,14 +180,11 @@ pub fn read(work_dir: &Path, pid: u32) -> Option<Entry> {
         return None;
     }
     let partner_id = v.get("partnerId").and_then(Value::as_str)?.parse::<PartnerId>().ok()?;
-    // 來源欄位：缺的一律記 0（讀的一方當作確認不了）
     let n = |k: &str| v.get(k).and_then(Value::as_u64).unwrap_or(0);
     let acp_sender = v.get("acpSender").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty() && crate::bridge::name_gate::is_compliant(s)).map(str::to_string);
-    Some(Entry { pid, partner_id, bridge_pid: u32::try_from(n("bridgePid")).unwrap_or(0), bridge_started: n("bridgeStarted"), window_started: n("windowStarted"), acp_sender })
+    Some(Entry { pid, partner_id, bridge_pid: u32::try_from(n("bridgePid")).unwrap_or(0), bridge_started: n("bridgeStarted"), window_started: n("windowStarted"), acp_sender, ticks: ticks_in(&v) })
 }
 
-/// 工作資料夾不在使用者家目錄底下嗎（兩邊任一邊是空的＝確認不了，不提醒）。
-/// 快照檔放在多人共用的位置時，別的使用者也寫得進去，所以建議放在家目錄內
 pub fn work_dir_outside_home(work_dir: &Path, home: &Path) -> bool {
     !work_dir.as_os_str().is_empty() && !home.as_os_str().is_empty() && !work_dir.starts_with(home)
 }
@@ -195,6 +197,21 @@ pub fn log_if_work_dir_outside_home(work_dir: &Path) {
     }
 }
 
+pub fn add_ticks(entries: &mut [Entry], tick: &dyn Fn(u32) -> Option<u64>) {
+    for e in entries {
+        e.ticks = tick(e.bridge_pid).zip(tick(e.pid)).map(|(bridge, worker)| Ticks { bridge, worker });
+    }
+}
+
+fn ticks_in(v: &Value) -> Option<Ticks> {
+    let at = |i: usize| v.get("ticks")?.get(i)?.as_u64();
+    at(0).zip(at(1)).map(|(bridge, worker)| Ticks { bridge, worker })
+}
+
+pub fn same_ticks(e: &Entry, tick: &dyn Fn(u32) -> Option<u64>) -> bool {
+    e.ticks.is_some_and(|t| tick(e.bridge_pid) == Some(t.bridge) && tick(e.pid) == Some(t.worker))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -204,7 +221,7 @@ mod tests {
     }
 
     fn entry(pid: u32) -> Entry {
-        Entry { pid, partner_id: id(pid as u8), bridge_pid: 77, bridge_started: 1_700_000_000_000, window_started: 1_700_000_100_000, acp_sender: None }
+        Entry { pid, partner_id: id(pid as u8), bridge_pid: 77, bridge_started: 1_700_000_000_000, window_started: 1_700_000_100_000, acp_sender: None, ticks: None }
     }
 
     fn window(pid: u32, partner: Option<PartnerId>) -> Window {

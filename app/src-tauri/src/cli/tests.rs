@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 
-mod acp_caller_tests;
+mod acp_caller_tests; mod acp_linux_7790_tests;
 mod attach_tests;
 mod avatar_tests;
 mod card_tests;

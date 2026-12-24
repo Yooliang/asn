@@ -3,12 +3,12 @@ use crate::bridge::directory_snapshot::{self, Bridge, Entry};
 use crate::bridge::roster::Window;
 use crate::partner::id::PartnerId;
 
-const ACP_PID: u32 = 9301;
-const ACP_PID_2: u32 = 9302;
-const ACP_ST: u64 = WIN_ST + 11_000;
+pub(super) const ACP_PID: u32 = 9301;
+pub(super) const ACP_PID_2: u32 = 9302;
+pub(super) const ACP_ST: u64 = WIN_ST + 11_000;
 const ACP_ST_2: u64 = WIN_ST + 22_000;
 
-fn pid_of(c: char) -> PartnerId {
+pub(super) fn pid_of(c: char) -> PartnerId {
     format!("p_{}", c.to_string().repeat(20)).parse().unwrap()
 }
 
@@ -21,7 +21,7 @@ fn acp_window(pid: u32, title: &str, who: PartnerId) -> Window {
     w
 }
 
-fn acp_env(url: &str, worker_pid: u32, entries: &[Entry]) -> Fx {
+pub(super) fn acp_env(url: &str, worker_pid: u32, entries: &[Entry]) -> Fx {
     let mut f = fx(url, None);
     let _ = std::fs::remove_file(f.env.sessions_dir.first().join(format!("{CLAUDE_PID}.json")));
     f.env.procs = Arc::new(move || {
@@ -45,7 +45,7 @@ fn acp_env(url: &str, worker_pid: u32, entries: &[Entry]) -> Fx {
     f
 }
 
-fn acp_entry(pid: u32, who: PartnerId, st: u64, sender: Option<&str>) -> Entry {
+pub(super) fn acp_entry(pid: u32, who: PartnerId, st: u64, sender: Option<&str>) -> Entry {
     Entry {
         pid,
         partner_id: who,
@@ -53,6 +53,7 @@ fn acp_entry(pid: u32, who: PartnerId, st: u64, sender: Option<&str>) -> Entry {
         bridge_started: BRIDGE_ST,
         window_started: st,
         acp_sender: sender.map(String::from),
+        ticks: None,
     }
 }
 

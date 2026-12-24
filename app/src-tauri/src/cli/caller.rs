@@ -58,7 +58,7 @@ fn partner_of(env: &Env, pid: u32) -> Option<PartnerId> {
 }
 
 fn source_confirmed(env: &Env, e: &directory_snapshot::Entry, pid: u32) -> bool {
-    env.started_confirm
+    (env.started_confirm || directory_snapshot::same_ticks(e, &crate::heartbeat::start_tick))
         && e.bridge_pid != 0
         && e.bridge_started != 0
         && e.window_started != 0

@@ -78,8 +78,6 @@ pub fn unattended_enabled(raw: Option<&str>, inbox_dir_exists: bool, is_windows:
     on && inbox_dir_exists && !is_windows
 }
 
-/// 程序建立時間能不能拿來確認目錄快照檔：Windows 是毫秒精度；Linux 只到秒（同一秒內重用編號分不出來），
-/// 其他平台查不到，所以只有 Windows 算數，其餘一律當認不到夥伴代號
 pub const fn started_confirm_supported() -> bool {
     cfg!(windows)
 }
@@ -112,7 +110,7 @@ impl Env {
             is_claude: Arc::new(crate::launch::live_process::real_is_claude),
             started: real_started(),
             started_confirm: started_confirm_supported(),
-            is_asn: Arc::new(crate::heartbeat::is_asn_process),
+            is_asn: Arc::new(crate::heartbeat::is_bridge_process),
             poll_ms: num("ASN_RECV_POLL_MS", 120_000),
             secret_poll_ms: 2_000,
             heartbeat_ms: crate::heartbeat::heartbeat_ms(),

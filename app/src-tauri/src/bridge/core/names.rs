@@ -18,7 +18,8 @@ impl Core {
     pub(super) fn write_directory_snapshot(&mut self) {
         let created = self.created.clone();
         let bridge = directory_snapshot::Bridge::this_process(&*created);
-        let entries = directory_snapshot::entries_for(&self.roster, bridge, &*created);
+        let mut entries = directory_snapshot::entries_for(&self.roster, bridge, &*created);
+        directory_snapshot::add_ticks(&mut entries, &crate::heartbeat::start_tick);
         match directory_snapshot::sync(&self.cfg.work_dir, &entries) {
             Ok(()) => self.snapshot_err = None,
             Err(e) => {

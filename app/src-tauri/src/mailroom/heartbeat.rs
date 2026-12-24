@@ -248,6 +248,27 @@ pub fn other_instance_with(work_dir: &Path, name: &str, my_pid: u32, is_asn: imp
     (h.pid != my_pid && alive_fresh(&h, now_ms(), stale_ms(), pid_alive) && is_asn(h.pid) != Some(false)).then_some(h)
 }
 
+fn image_is_bridge(path: &str) -> bool {
+    let file = path.rsplit(['\\', '/']).next().unwrap_or(path).to_ascii_lowercase();
+    image_is_asn(path) || matches!(file.as_str(), "asn-bridge" | "asn-bridge.exe")
+}
+
+pub fn is_bridge_process(pid: u32) -> Option<bool> {
+    #[cfg(windows)]
+    let image = process_image_opened(pid)?;
+    #[cfg(not(windows))]
+    let image = fs::read_to_string(format!("/proc/{pid}/comm")).ok()?;
+    Some(image_is_bridge(image.trim()))
+}
+
+pub fn start_tick(pid: u32) -> Option<u64> {
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
+    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    stat.rsplit_once(')')?.1.split_whitespace().nth(19)?.parse().ok().filter(|t| *t > 0)
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -302,9 +323,10 @@ mod tests {
         assert!(image_is_asn("/opt/asn/asn"));
         assert!(!image_is_asn(r"C:\Windows\System32\PING.EXE"));
         assert!(!image_is_asn("asn-cli.exe"));
+        assert!(!image_is_asn("asn-bridge"));
+        assert_eq!(["asn", "asn-bridge", r"C:\ASN\asn-bridge.exe", "asn-cli", "grok"].map(super::image_is_bridge), [true, true, true, false, false]);
     }
 
-    /// 工作機實際踩到的：舊 ASN 已結束，但它的 handle 還被握著 → 不能算活著
     #[test]
     fn 已結束的程序即使handle還被握著也不算活著() {
         #[cfg(windows)]
