@@ -188,7 +188,7 @@
     "app/ui/lib/device/device-rename.mjs": 4,
     "app/ui/lib/launch/agent-install.mjs": 1,
     "app/ui/lib/launch/auto-resume.mjs": 1,
-    "app/ui/lib/mobile/mobile-call.mjs": 4,
+    "app/ui/lib/mobile/mobile-call.mjs": 2,
     "app/ui/lib/mobile/mobile-dictation.mjs": 3,
     "app/ui/lib/mobile/mobile-push.mjs": 1,
     "app/ui/lib/mobile/mobile-saved.mjs": 3,

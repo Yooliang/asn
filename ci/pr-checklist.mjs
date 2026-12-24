@@ -488,4 +488,4 @@ function main() {
   return res.pass ? 0 : 1
 }
 
-if (isMainScript(import.meta.url)) process.exit(main())
+if (isMainScript(import.meta.url)) process.exitCode = main()
