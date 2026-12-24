@@ -137,7 +137,7 @@ test('#4401 畫出通知：標題是夥伴名、內文是那行字、同一位�
   let focused = 0
   const opened = []
   const note = showBrowserNotify({ id: 'A', nick: '甲', line: '晚上開會' }, { N, focus: () => { focused++ }, open: id => opened.push(id) })
-  assert.equal(note.title, '甲'); assert.deepEqual(note.opts, { body: '晚上開會', tag: 'asn-A' })
+  assert.equal(note.title, '甲'); assert.deepEqual(note.opts, { body: '晚上開會', tag: 'asn-A', renotify: true })
   note.onclick()
   assert.equal(focused, 1); assert.equal(note.closed, true); assert.deepEqual(opened, ['A'])
   const logs = []
