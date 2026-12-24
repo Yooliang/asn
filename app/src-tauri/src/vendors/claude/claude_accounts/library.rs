@@ -152,6 +152,7 @@ pub fn save_current(home: &Path) -> R<AccountInfo> {
     std::fs::create_dir_all(&dir)?;
     atomic::write(&dir.join(CRED), &cred, atomic::SECRET_SETTINGS)?;
     atomic::write(&dir.join(FRAG), frag.as_bytes(), atomic::SETTINGS)?;
+    let _ = std::fs::remove_file(dir.join(QUAR));
     list_in(home, None).into_iter().find(|a| a.email == email).ok_or(AccErr::NotFound)
 }
 
