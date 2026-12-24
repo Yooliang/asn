@@ -6,6 +6,7 @@
 import { TIMED_OUT, isConnectFailed, isTimeout } from '../notice/plain-errors.mjs'
 import { createEventHub } from './event-hub.mjs'
 import { createCoreTimers } from './core-timers.mjs'
+import { fitSave } from './fit-save.mjs'
 import { isAvatarDataUrl, partnerAvatarKey } from '../avatar/avatar.mjs'
 import { renamedInfo } from '../partner/rename.mjs'
 import { asnByNode, asnLastByNode, cloudOnlineNodes, cloudStateByNode } from '../device/presence.mjs'
@@ -771,25 +772,10 @@ export class AsnCore {
   async flush() {
     if (this.saveTimer) { clearTimeout(this.saveTimer); this.saveTimer = null }
     const withLog = [...this.friends.values()].filter(f => this.logs.has(f.id) || f.known)
-    const build = keep => ({
-      friends: withLog.map(savedFriendOf),
-      logs: Object.fromEntries([...this.logs].map(([id, l]) => [id, l.slice(-keep)])),
-      ...(Object.keys(this.readDirty).length ? { readDirty: this.readDirty } : {}),
-    })
-    const { size, max } = this.saveLimit, sizeOf = v => size(JSON.stringify(v))
+    const base = { friends: withLog.map(savedFriendOf), ...(Object.keys(this.readDirty).length ? { readDirty: this.readDirty } : {}) }
     try {
-      let keep = LOG_KEEP, data = build(keep), total = sizeOf(data)
-      while (keep > LOG_KEEP_MIN && total > max) { keep = Math.max(LOG_KEEP_MIN, Math.floor(keep * 0.75)); data = build(keep); total = sizeOf(data) }
-      const dropped = []
-      if (total > max) {
-        const lastT = id => data.logs[id].at(-1)?.t ?? 0
-        for (const id of Object.keys(data.logs).sort((a, b) => lastT(a) - lastT(b))) {
-          if (total <= max) break
-          total -= sizeOf(data.logs[id]) + sizeOf(id) + 2
-          delete data.logs[id]; dropped.push(id)
-        }
-      }
-      const note = dropped.length ? `save dropped: 存檔仍太大，這幾位的往來記錄先不存（記憶體保留）：${dropped.join('、')}` : keep < LOG_KEEP ? `save trimmed: 存檔太大，每位夥伴只存最近 ${keep} 列` : ''
+      const { data, dropped, keep, trimmed } = fitSave({ base, logs: this.logs, keepMax: LOG_KEEP, keepMin: LOG_KEEP_MIN, limit: this.saveLimit })
+      const note = dropped.length ? `save dropped: 存檔仍太大，這幾位的往來記錄先不存（記憶體保留）：${dropped.join('、')}` : trimmed ? `save trimmed: 存檔太大，每位夥伴只存最近 ${keep} 列` : ''
       if (note && note !== this.savedNote) this.log(note)
       this.savedNote = note
       await withTimeout(this.store.save(data), this.stepMs, 'save')
