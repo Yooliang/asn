@@ -1,14 +1,12 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { rustProd } from './rust-source-scan.mjs'
 
-// 靜態守門共用：讀 Rust 原始碼、去掉註解、取出函式或大括號區塊（#1808 一審）。
 const CRLF = String.fromCharCode(13, 10)
 export const src = rel => fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'src-tauri/src', rel), 'utf8').split(CRLF).join('\n')
-export const prod = s => s.split('#[cfg(test)]')[0]
+export const prod = rustProd
 
-// 掃一遍 Rust 原始碼，回傳等長的字串：註解（// 與 /* */）一律換成空白（保留換行）；
-// strings=true 時字串內容也換成空白（用來配對大括號，字串裡的 { } 不算）
 function mask(text, strings) {
   let out = ''
   for (let i = 0; i < text.length;) {

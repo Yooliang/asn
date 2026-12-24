@@ -3,19 +3,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
+import { rustProd } from "../helpers/rust-source-scan.mjs";
 
 const SRC = new URL("../../src-tauri/src/", import.meta.url);
 const OUTLET = "vendors/claude/claude_dirs.rs";
 
-/** 正式程式：不含測試檔、檔尾的測試模組與註解行 */
 const sources = readdirSync(SRC, { recursive: true })
   .map((p) => p.replaceAll("\\", "/"))
   .filter((p) => p.endsWith(".rs") && !/(^|\/)tests?(\/|\.rs$)|_tests?\.rs$|_it\.rs$/.test(p))
   .map((p) => {
-    const all = readFileSync(new URL(p, SRC), "utf8");
-    const cut = all.search(/^#\[cfg\(test\)\]\r?\n(pub(\([a-z]+\))? )?mod \w+ \{/m);
-    const text = (cut < 0 ? all : all.slice(0, cut)).split("\n").filter((l) => !l.trim().startsWith("//")).join("\n");
-    return [p, text];
+    return [p, rustProd(readFileSync(new URL(p, SRC), "utf8"))];
   });
 
 const hits = (re) => sources.filter(([, t]) => re.test(t)).map(([p]) => p).sort();
