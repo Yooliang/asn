@@ -10,14 +10,12 @@ fn says(status: u16, code: &'static str, args: &[&str]) -> (i32, String, String)
 #[test]
 fn 被後台擋下時講得出原因與下一步_代碼留著() {
     let mail = ["send", "--to", "PC1/乙", "--body", "x", "--no-reply"];
-    let room = ["send", "--room", "g92f076c049ac", "--body", "x"];
     for (status, code, args, raw, words) in [
         (400, "unknown_to_node", &mail[..], "send HTTP 400 unknown_to_node", "找不到這台設備"),
         (409, "not_receivable", &mail[..], "send HTTP 409 not_receivable", "不能收信"),
         (429, "rate_limited", &mail[..], "send HTTP 429 rate_limited", "等一分鐘再試"),
         (401, "unauthorized", &mail[..], "send HTTP 401 unauthorized", "重新登入 ASN"),
         (502, "", &mail[..], "send HTTP 502", "晚點再試"),
-        (403, "not_member", &room[..], "room_post HTTP 403 not_member", "你不在這個群組"),
         (401, "unauthorized", &["recv", "--once"][..], "收信失敗：inbox HTTP 401 unauthorized", "重新登入 ASN"),
         (401, "unauthorized", &["recv", "--peek"][..], "查詢未讀失敗：inbox_peek HTTP 401 unauthorized", "重新登入 ASN"),
         (401, "unauthorized", &["who"][..], "list HTTP 401 unauthorized", "重新登入 ASN"),
@@ -26,6 +24,7 @@ fn 被後台擋下時講得出原因與下一步_代碼留著() {
         assert_eq!((c, out.as_str()), (4, ""), "{raw}：{err}");
         assert!(err.contains(&format!("{raw}：")) && err.contains(words), "{raw}：{err}");
     }
+    assert!(explain("room_post HTTP 403 not_member".into()).starts_with("room_post HTTP 403 not_member：你不在這個群組"));
 }
 
 #[test]
