@@ -66,7 +66,7 @@ import { AsnPageHead } from '../../parts/page-head.mjs'
 import { AsnGuidePage } from '../../parts/guide-page.mjs'
 import { bindBanner } from '../../lib/notice/banner-bind.mjs'
 import { installBanner } from '../../lib/notice/notify-sinks.mjs'
-import { pageResult, setForeground } from '../../lib/notice/notify.mjs'
+import { notify, pageResult, setForeground } from '../../lib/notice/notify.mjs'
 import { openChatLinkWhenReady } from '../../lib/web/web-chat-link.mjs'
 import { sessionStore } from '../../lib/settings/local-prefs.mjs'
 import { isWeb } from '../../shells/current-shell.mjs'
@@ -110,9 +110,10 @@ import { MY_STATUS_OPTIONS } from '../../lib/partner/partner-status.mjs'
 import { createApp, reactive, ref, computed, watch, nextTick } from './boot.mjs'
 import {
   CONN_LABEL, autoAddClaude, autoCheck, autostart, bridge, browserNotify, checkUpdate, closeTo,
-  devPrefs, frame, guard, info, installUpdate, isChatPinned, me,
+  devPrefs, frame, guard, info, installUpdate, isChatPinned, me, meStore,
   notifyPrefs, nowPlaying, releases, reloadReleases, savedMe, showNowPlaying, skin, trayOk, uiScale, upd, updateFeed
 } from './startup-prefs.mjs'
+import { isHeldStore } from '../../lib/settings/settings-load.mjs'
 import { createPhonePush } from './phone-push.mjs'
 import { createPhoneVibrate } from './phone-vibrate.mjs'
 import { createPhonePlay } from './phone-play.mjs'
@@ -661,6 +662,7 @@ app.provide(TAKEOVER_API, taskManagerApi)
 app.provide(PANE_TELL, termTell.api)
 const root = app.mount('#app')
 guardBlankScreen(document.getElementById('app'))
+if (isHeldStore(meStore)) notify('settings_unread')
 
 await core.start()
 phonePush?.start()
