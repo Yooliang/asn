@@ -160,6 +160,11 @@ const storageFor = (entryHost: string | null): StorageDeps => ({
     if (error || !data) { console.error("storage read", error); return null; }
     return new Uint8Array(await data.arrayBuffer());
   },
+  write: async (path, bytes) => {
+    const { error } = await db.storage.from(ATTACH_BUCKET).upload(path, bytes, { upsert: true, contentType: "image/webp" });
+    if (error) console.error("storage write", error);
+    return !error;
+  },
 });
 const rpc = async (fn: string, args: Record<string, unknown>) => await db.rpc(fn, args);
 const pushNotice = (nodeId: string, kind: "waiting" | "owner_mail" = "waiting", messageId: string | null = null) =>
