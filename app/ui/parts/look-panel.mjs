@@ -33,7 +33,7 @@ export const LOOK_EVERYWHERE = Object.freeze(['skin', 'lang', 'tabDim', 'groupDi
 export function lookItems(caps, custom) {
   return LOOK_ALL
     .filter(i => LOOK_EVERYWHERE.includes(i.key) || (custom === true && settingNeeds(i.key).every(n => caps?.[n] === true)))
-    .map(i => ({ key: i.key, label: i.label, token: i.key }))
+    .map(i => ({ key: i.key, get label() { return i.label }, token: i.key }))
 }
 
 export const LOOK_SHORT = Object.freeze({
