@@ -5,6 +5,7 @@
 // 手機只能「決定」，不能建立也不能改內容；雜湊由桌面算、手機原樣帶回，資料庫比對；預覽只放前 200 字且完成後清空。
 import { rpcCall } from "./rpc_call.ts";
 import { UUID_RE } from "./id_format.ts";
+import { withSecondsLeft } from "./seconds_left.ts";
 
 export type Json = Record<string, any>;
 export type Reply = { status: number; body: Json };
@@ -86,7 +87,7 @@ export async function handleTermReqAction(deps: TermReqDeps, me: { id: string },
   if (action === "term_req_list") {
     if (!signedUser) return fail("forbidden");
     const r = await call(deps, "asn_relay_term_req_list", { p_actor: me.id, p_signed_user: signedUser });
-    return isReply(r) ? r : { status: 200, body: { requests: r.data.requests ?? [] } };
+    return isReply(r) ? r : { status: 200, body: { requests: withSecondsLeft(r.data.requests) } };
   }
   if (action === "term_req_decide") {
     if (!signedUser) return fail("forbidden");
