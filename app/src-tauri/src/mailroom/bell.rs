@@ -135,7 +135,6 @@ pub fn ws_url(base: &str, anon: &str) -> Option<String> {
     ws_origin(base).map(|origin| format!("{origin}/realtime/v1/websocket?apikey={}&vsn=1.0.0", crate::relay::encode_component(anon)))
 }
 
-/// 門鈴用的加入訊息（不要回條）
 pub fn join_msg(topic: &str, r: u64) -> String {
     join_msg_with(topic, r, false)
 }

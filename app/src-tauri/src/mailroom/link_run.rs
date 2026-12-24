@@ -16,7 +16,6 @@ use tokio_tungstenite::tungstenite::{Error as WsError, Message};
 use tokio_tungstenite::{connect_async, MaybeTlsStream, WebSocketStream};
 
 const PROTOCOL: &str = "asn-link.v1";
-const TOKEN_ACTION: &str = "link_token";
 const CLOSE_EXPIRED: u16 = 4401;
 const APP_CLOSES: std::ops::RangeInclusive<u16> = 4000..=4999;
 const RING_BACKLOG: usize = 64;
@@ -332,7 +331,7 @@ pub(crate) fn start_with(relay: Arc<crate::relay::Relay>, data_dir: &Path, pace:
     let sinks = Sinks { ring: Arc::new(move |r| ring_to.link.ring(r)), log: Arc::new(move |l| log_to.log_line(l)) };
     let fetch = move || {
         let r = relay.clone();
-        async move { r.api_with(TOKEN_ACTION, Some(json!({})), Duration::from_secs(15)).await }
+        async move { r.api_with("link_token", Some(json!({})), Duration::from_secs(15)).await }
     };
     Some(crate::rt::spawn(run(url, fetch, pace, sinks)))
 }

@@ -43,8 +43,8 @@ struct Script {
     tx: mpsc::UnboundedSender<Seen>,
 }
 
-fn token(name: &str) -> (u16, Value) {
-    (200, json!({"token": name, "expires_in": 90}))
+fn token(text: &str) -> (u16, Value) {
+    (200, json!({"token": text, "expires_in": 90}))
 }
 
 fn msg(seq: i64, kind: &str) -> Value {
@@ -339,14 +339,10 @@ async fn _6221_到期前續期_續期回覆不叫醒任何人() {
     let rig = rig(&s.base, on(), Pace { life: Duration::from_millis(300), jitter: || 10, ..pace() });
     let mut rings = listen(&rig);
     assert_eq!(next(&mut rings).await, Ring::Joined);
-    loop {
-        if let Seen::Text(t) = next(&mut s.seen).await {
-            if t.contains("renew") {
-                assert_eq!(t, r#"{"t":"renew","token":"tok-2"}"#);
-                break;
-            }
-        }
+    for _ in 0..4 {
+        next(&mut s.seen).await;
     }
+    assert_eq!(next(&mut s.seen).await, Seen::Text(r#"{"t":"renew","token":"tok-2"}"#.into()));
     quiet(&mut rings, 100).await;
 }
 
