@@ -10,6 +10,7 @@
 //! 寄成功後在 ~/.asn/machine-<節點>/ 留記號給橋：`replied/<信件id>`（直接回信）、`sent/<sha1>`（曾寄給某節點／視窗）。
 use super::caller::{backend, find_caller, identity, relay, whoami};
 use super::env::Env;
+use super::unsure::{mark_name, maybe_posted, no_answer, Unsure, MAYBE_SENT};
 use super::upload::{attachment_text, prepare_files, tall_image_hint, upload_items, EXIT_ATTACH_MISSING, MAX_FILES};
 use super::{Fail, Io, R};
 use crate::attach::{missing_attachment_names, missing_attachments_message};
@@ -150,6 +151,12 @@ fn read_stdin(io: &mut Io) -> String {
     String::from_utf8_lossy(&buf).to_string()
 }
 
+fn explain(e: String, more: &str) -> Fail {
+    let mut f = backend(e);
+    f.msg = format!("{}\n{more}", f.msg);
+    f
+}
+
 pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     let a = parse_args(argv)?;
     if a.help {
@@ -213,15 +220,23 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     }
     let now = crate::heartbeat::now_ms();
     let rl = relay(&id, &me.name);
-    // 附件先傳完並確認；任何一個失敗就丟錯，下面不會寄信
-    let attachment_ids = if items.is_empty() { None } else { Some(upload_items(&rl, &items).await?) };
+    let again = a.to.as_deref().map(|to| {
+        let name = mark_name(&[&me.name, to, &body, a.reply_to.as_deref().unwrap_or(""), if expects_reply == Some(true) { "1" } else { "0" }], &items);
+        Unsure::find(&id.work_dir, &name, now)
+    });
+    let uploaded = again.as_ref().and_then(|u| u.files.clone()).filter(|f| f.len() == items.len());
+    let attachment_ids = if items.is_empty() { None } else if uploaded.is_some() { uploaded } else { Some(upload_items(&rl, &items).await?) };
+    let unsent = |e: String| match &again {
+        Some(u) if no_answer(&e) && u.keep(attachment_ids.as_deref().unwrap_or(&[]), now) => explain(e, MAYBE_SENT),
+        _ => backend(e),
+    };
     let mut lack: Option<String> = None; // 後端回報有附件沒附上（只有 send 會回；舊後台沒有這欄＝照舊）
     if let Some(room) = &a.room {
         let mut b = json!({ "room": room, "body": body, "from_agent": me.name });
         if let Some(ids) = &attachment_ids {
             b["attachment_ids"] = json!(ids);
         }
-        let r = rl.api("room_post", Some(b)).await.map_err(backend)?;
+        let r = rl.api("room_post", Some(b)).await.map_err(|e| if no_answer(&e) { explain(e, &maybe_posted(room)) } else { backend(e) })?;
         let seq = r.get("seq").and_then(Value::as_i64).map(|s| format!(" seq={s}")).unwrap_or_default();
         io.outln(&format!("posted room={room}{seq} from={}/{}", id.node, me.name));
         if let Some(n) = unmatched_note(&r) {
@@ -234,6 +249,9 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         }
         if let Some(r) = &a.reply_to {
             b["reply_to"] = json!(r);
+        }
+        if let Some(u) = &again {
+            b["client_id"] = json!(u.client_id);
         }
         if let Some(ids) = &attachment_ids {
             b["attachment_ids"] = json!(ids);
@@ -263,10 +281,13 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
                 io.errln(&format!("「{}」不是成員代號，已改寄本機同名視窗 {shown}（下次可直接寫 {shown}）", a.to.as_deref().unwrap_or("")));
                 b["to_node"] = json!(to_node);
                 b["to_agent"] = json!(to_agent);
-                rl.api("send", Some(b)).await.map_err(backend)?
+                rl.api("send", Some(b)).await.map_err(&unsent)?
             }
-            Err(e) => return Err(backend(e)),
+            Err(e) => return Err(unsent(e)),
         };
+        if let Some(u) = &again {
+            u.done();
+        }
         if let Some(r) = &a.reply_to {
             mark_replied(&id.work_dir, r, now);
         }
