@@ -72,7 +72,7 @@ export const webStartupInfo = ({ signedIn, version }) => ({
   version,
 })
 
-export function createWebHost({ storage = undefined, openTab = openInNewTab, backend = null, base = '', fetchFn = undefined, releases = null, auth = null, version = '', download = triggerDownload } = {}) {
+export function createWebHost({ storage = undefined, openTab = openInNewTab, backend = null, base = '', fetchFn = undefined, releases = null, auth = null, version = '', download = triggerDownload, tabs = null } = {}) {
   const listeners = new Map()
   const on = (evt, fn) => {
     if (!listeners.has(evt)) listeners.set(evt, new Set())
@@ -102,6 +102,7 @@ export function createWebHost({ storage = undefined, openTab = openInNewTab, bac
   const toBackend = async (cmd, args) => {
     if (backend === null) throw webUnsupported()
     const spec = WEB_BACKEND_COMMANDS[cmd]
+    if (cmd === 'relay_inbox' && tabs) return tabs.inbox(() => backend.call(spec.action))
     if (spec) {
       const body = spec.body ? spec.body(args) : undefined
       let out

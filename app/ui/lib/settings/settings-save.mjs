@@ -1,6 +1,4 @@
-// 設定存檔的共用做法（#2162 ⑦）：個人設定、引導旗標改成「只送自己擁有的欄位」（settings_patch），
-// 不認得的欄位由後端原樣保留。電腦版（list.js）、手機版（m.js）、引導（onboard.mjs）、設備改名（device-rename.mjs）共用。
-// 判斷靠 invoke 出口從後端錯誤開頭 `[settings:代號]` 拆出來的 `e.code`，不比對文字。純函式，不碰 DOM、不碰 Tauri。
+import { forgetSaved, takeChanged } from './settings-changed.mjs'
 
 export const CODE_MERGE = 'settings:merge'
 export const CODE_UNREADABLE = 'settings:unreadable'
@@ -41,16 +39,16 @@ const stateOf = store => { let st = state.get(store); if (!st) { st = { n: 0, ow
  * opts：{ wait, warn }，測試注入。
  */
 export async function patchWithFallback(store, fields, full, { wait = sleepMs, warn = console.warn } = {}) {
-  fields = undefinedToNull(fields)
   const st = stateOf(store)
   const id = ++st.n
-  // 接手別的呼叫欠著的欄位（新值優先：這次有送的欄位，舊值直接作廢）
+  fields = takeChanged(store, undefinedToNull(fields))
   const carried = {}
   for (const [k, o] of st.owed) if (!(k in fields)) carried[k] = o.value
   const taken = [...st.owed]
   st.owed.clear()
   const send = { ...carried, ...fields }
-  const giveBack = () => { for (const [k, o] of taken) if (!(k in fields) && !st.owed.has(k)) st.owed.set(k, o) }
+  if (Object.keys(send).length === 0) return true
+  const giveBack = () => { forgetSaved(store, Object.keys(fields)); for (const [k, o] of taken) if (!(k in fields) && !st.owed.has(k)) st.owed.set(k, o) }
   try {
     await store.patch(send)
     return true

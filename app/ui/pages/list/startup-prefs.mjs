@@ -11,6 +11,7 @@ import {
 } from '../../lib/core/tauri.mjs'
 import { caps, initShellFrame as initFrame, isWeb } from '../../shells/current-shell.mjs'
 import { normalizeUiScale } from '../../lib/settings/ui-scale.mjs'
+import { rememberSaved } from '../../lib/settings/settings-changed.mjs'
 import { clampCompactN, clampCompactQuota } from '../../lib/settings/compact-handoff.mjs'
 import { ONBOARD_STORE, markOnboarded, planOnboarding } from '../../lib/onboard/onboard.mjs'
 import { isPinned as chatIsPinned, normalizePins, togglePin } from '../../lib/chat/chat-pins.mjs'
@@ -90,6 +91,7 @@ if (info.error) {
 }
 export const meStore = store('me')
 export const savedMe = await loadMovedMe(meStore)
+rememberSaved(meStore, savedMe)
 export const devPrefs = reactive(deviceFieldsFromSaved(savedMe))
 export const chatPins = ref(normalizePins(savedMe.chatPins))
 export const isChatPinned = id => chatIsPinned(chatPins.value, id)
