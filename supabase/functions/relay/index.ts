@@ -29,6 +29,8 @@ import { reportPresenceReady, scheduleRosterBellFlush } from "../_shared/roster_
 import { parseWindowRename } from "../_shared/window_rename.ts";
 import { sanitizeClaudeMod } from "../_shared/claude_mod.ts";
 import { sanitizeInboxHold, sanitizeInboxHoldExtra, sanitizeInboxHoldKind } from "../_shared/inbox_hold.ts";
+import { refusedKey } from "../_shared/key_state.ts";
+import { parseMailUndoneNotice } from "../_shared/mail_undone_notice.ts";
 import { parseMisrouteNotice } from "../_shared/misroute_notice.ts";
 import { handleBridgeNotice } from "../_shared/bridge_notice.ts";
 import { handleChatNote } from "../_shared/chat_note.ts";
@@ -386,9 +388,10 @@ async function handle(req: Request): Promise<Response> {
 
   const key = web ? null : req.headers.get("x-relay-key");
   if (!web && !key) return json(401, { error: "unauthorized" });
-  const { data: nodes, error: aerr } = web ? { data: [web.me], error: null } : await db.rpc("asn_relay_auth", { p_key_hash: await sha256Hex(key!) });
+  const keyHash = key ? await sha256Hex(key) : "";
+  const { data: nodes, error: aerr } = web ? { data: [web.me], error: null } : await db.rpc("asn_relay_auth", { p_key_hash: keyHash });
   if (aerr) { console.error(aerr); return json(500, { error: "internal" }); }
-  if (!nodes || nodes.length === 0) return json(401, { error: "unauthorized" });
+  if (!nodes || nodes.length === 0) return json(401, await refusedKey(async (fn, args) => await db.rpc(fn, args), keyHash));
   const me = nodes[0] as { id: string; bell_topic: string; role: string; tenant_id: string | null };
 
   // 開發工具問 Jev 兩段函式是不是同一件事（#2780，見 _shared/jev_pair.ts）：預設關、只給白名單節點；沒開或不在白名單一律 404（在 405 之前），
@@ -640,6 +643,17 @@ async function handle(req: Request): Promise<Response> {
     if (data?.error === "forbidden") return json(403, { error: "forbidden" });
     if (data?.error) return json(400, { error: data.error });
     for (const t of new Set<string>((Array.isArray(data?.bell_topics) ? data.bell_topics : []).filter((t: unknown): t is string => typeof t === "string" && t.length > 0))) await ring(t);
+    return json(200, { ok: true, notify: data?.notify ?? "skipped" });
+  }
+  if (action === "mail_undone_notice" && req.method === "POST") {
+    const p = parseMailUndoneNotice(await req.json().catch(() => null));
+    if (!p) return json(400, { error: "bad_request" });
+    const { data, error } = await db.rpc("asn_relay_mail_undone_notice", { p_node: me.id, p_kind: p.kind, p_count: p.count, p_hours: p.hours, p_partner_id: p.partnerId });
+    if (error) { console.error(error); return json(500, { error: "internal" }); }
+    if (data?.error === "forbidden") return json(403, { error: "forbidden" });
+    if (data?.error) return json(400, { error: data.error });
+    for (const t of new Set<string>((Array.isArray(data?.bell_topics) ? data.bell_topics : []).filter((t: unknown): t is string => typeof t === "string" && t.length > 0))) await ring(t);
+    if (data?.notify === "sent") pushNotice(me.id);
     return json(200, { ok: true, notify: data?.notify ?? "skipped" });
   }
   if (action === "outbox_bad_notice" && req.method === "POST") {
