@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 const KILLED: i32 = 9;
 static ARMED: AtomicBool = AtomicBool::new(false);
@@ -30,10 +31,17 @@ fn child(home: &Path, role: &str, extra: &str) -> Child {
         .expect("spawn")
 }
 
-fn wait_file(path: &Path) {
-    while !path.exists() {
-        std::thread::yield_now();
+fn still_running() -> bool {
+    static BORN: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    if BORN.get_or_init(Instant::now).elapsed() > Duration::from_secs(60) {
+        std::process::exit(1);
     }
+    std::thread::yield_now();
+    true
+}
+
+fn wait_file(path: &Path) {
+    while still_running() && !path.exists() {}
 }
 
 fn numbers(path: &Path) -> Vec<i64> {
@@ -66,6 +74,7 @@ fn 被叫起來的那個程式() {
 fn claim_until_stopped(home: &Path, ledger: &Ledger, me: &str) {
     wait_file(&home.join("go"));
     for turn in 0.. {
+        still_running();
         let last = home.join("stop").exists();
         let by = format!("{me}-{turn}");
         let got = ok(ledger_claim(ledger, &book(), A, &by, T0));
@@ -83,7 +92,7 @@ fn claim_until_stopped(home: &Path, ledger: &Ledger, me: &str) {
 fn read_until_stopped(home: &Path, ledger: &Ledger) {
     wait_file(&home.join("go"));
     let mut top = 0;
-    while !home.join("stop").exists() {
+    while still_running() && !home.join("stop").exists() {
         let got = ok(ledger_read(ledger, &book(), A, &json!({"from": 1, "to": 9999})));
         let list = seqs(&got["messages"]);
         assert_eq!(list, (1..=list.len() as i64).collect::<Vec<_>>());
@@ -96,7 +105,7 @@ fn read_until_stopped(home: &Path, ledger: &Ledger) {
 fn write_in_turns(home: &Path, ledger: &Ledger, me: &str) {
     wait_file(&home.join("go"));
     let mut mine = Vec::new();
-    while mine.len() < 10 {
+    while still_running() && mine.len() < 10 {
         let Ok(w) = ledger.writer() else { continue };
         let since = ok(ledger_sync(&w, &book(), &json!({}), T0))["written_seq"].as_i64().unwrap();
         ok(ledger_accept(&w, &book(), &batch(views(A, since + 1..=since + 1), since, since + 1)));
