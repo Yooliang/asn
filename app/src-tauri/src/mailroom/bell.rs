@@ -259,7 +259,7 @@ pub async fn run_channel_via(entry: &'static crate::relay::Entry, url: String, t
     loop {
         let target = entry.swap_host(&url);
         let connect = tokio::select! {
-            c = tokio_tungstenite::connect_async(target.as_str()) => c,
+            c = crate::ws_dial::dial(target.as_str()) => c,
             _ = &mut stop => return,
         };
         if let Ok((mut ws, _)) = connect {

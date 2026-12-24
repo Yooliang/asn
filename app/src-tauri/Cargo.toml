@@ -53,6 +53,7 @@ serde_json = { version = "1", features = ["preserve_order"] }
 tokio = { version = "1", features = ["time", "macros", "rt", "rt-multi-thread", "process", "sync", "io-util", "signal", "net"] }
 reqwest = { version = "0.12", default-features = false, features = ["json"] }
 tokio-tungstenite = { version = "0.26" }
+hyper-util = { version = "0.1.21", default-features = false, features = ["client-proxy"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 base64 = "0.22"
 toml = "0.8"
