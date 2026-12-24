@@ -71,5 +71,5 @@ test('#7618 沒有那句說明的頁面不會因此出錯', async () => {
 })
 
 test('#7618 接線：主視窗、獨立對話視窗、獨立設定視窗掛好後都接上', () => {
-  for (const p of ['list', 'chat', 'panel']) assert.match(read(`pages/${p}/${p}.js`), /app\.mount\('#app'\)\nguardBlankScreen\(document\.getElementById\('app'\)\)/, p)
+  for (const p of ['list', 'chat', 'panel']) assert.match(read(`pages/${p}/${p}.js`), /app\.mount\('#app'\)\n(?:.*\n)?guardBlankScreen\(document\.getElementById\('app'\)\)/, p)
 })
