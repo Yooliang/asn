@@ -278,7 +278,7 @@ pub fn phone_text(screen: &str) -> Option<PromptText> {
             let lines: Vec<&str> = screen.lines().map(str::trim_end).collect();
             let end = lines.iter().rposition(|l| !l.trim().is_empty())? + 1;
             if let Some(m) = multi_question(&lines[..end]) {
-                let kept: Vec<String> = (m.top..=m.bottom).filter(|&k| k != m.free).map(|k| hide_cursor(&clean_prompt_line(lines[k]))).collect();
+                let kept: Vec<String> = (m.top..=m.bottom).filter(|&k| k != m.free).map(|k| hide_cursor(&clean_prompt_line(without_bar(lines[k])))).collect();
                 let complete = kept.len() <= PROMPT_TEXT_MAX_LINES;
                 return Some(PromptText { text: kept.join("\n").trim().to_string(), complete, bind: String::new(), countdown_allowed: false });
             }

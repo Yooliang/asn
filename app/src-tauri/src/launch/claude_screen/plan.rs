@@ -3,11 +3,13 @@
 //! 畫面取自實際抓下來的樣本（`claude-plan-approval.txt`），逐字對得上才算，對不上就照舊當認不得的選單。
 use super::*;
 
-const QUESTION: &str = "Claude has written up a plan and is ready to execute. Would you like to proceed?";
+const QUESTION: &str = "Would you like to proceed?";
+const QUESTION_LONG: &str = "Claude has written up a plan and is ready to execute. Would you like to proceed?";
 const HEAD: &str = "Here is Claude's plan:";
 /// 要打字的那一項：不放進框
 const FEEDBACK: &str = "Tell Claude what to change";
 const FOOTER: &str = "ctrl+g to edit in ";
+const FOOTER_CANCEL: &str = " · esc to cancel";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlanScreen {
@@ -23,7 +25,8 @@ pub fn plan_screen(text: &str) -> Option<PlanScreen> {
     let lines: Vec<&str> = text.lines().map(str::trim).collect();
     let blank = |l: &str| l.is_empty() || is_rule(l);
     let end = lines.iter().rposition(|l| !blank(l))?;
-    let (_, path) = lines[end].strip_prefix(FOOTER)?.rsplit_once(" · ")?;
+    let footer = lines[end].strip_suffix(FOOTER_CANCEL).unwrap_or(lines[end]);
+    let (_, path) = footer.strip_prefix(FOOTER)?.rsplit_once(" · ")?;
     // 往上一段一段取：空行隔開的連續幾行
     let block = |below: usize| -> Option<(usize, usize)> {
         let last = lines[..below].iter().rposition(|l| !l.is_empty())?;
@@ -33,7 +36,7 @@ pub fn plan_screen(text: &str) -> Option<PlanScreen> {
     let (opt_from, opt_to) = block(end)?;
     let (options, cursor) = options_of(&lines[opt_from..opt_to])?;
     let (q_from, q_to) = block(opt_from)?;
-    if lines[q_from..q_to].join(" ") != QUESTION {
+    if ![QUESTION, QUESTION_LONG].contains(&lines[q_from..q_to].join(" ").as_str()) {
         return None;
     }
     // 問句上面是計畫那一格的下緣
