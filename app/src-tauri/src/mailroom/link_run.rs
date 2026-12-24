@@ -1,5 +1,6 @@
 use crate::bell::{bell_kind, Ring};
 use crate::link_core::{LinkConfig, LinkCore, LINK_CLOSE_REPLACED};
+use crate::link_uplink::{Answer, Desk, Door};
 use crate::relay::presence_token::{fail_kind_of_err, parse_token, renew_delay, retry_delay, FailKind};
 use crate::relay::{jittered_ms, Relay};
 use futures_util::{SinkExt, StreamExt};
@@ -29,11 +30,12 @@ pub(crate) struct Rings {
     turns: watch::Sender<u64>,
     replaced: watch::Sender<bool>,
     retries: watch::Sender<u64>,
+    pub(crate) door: Arc<Door>,
 }
 
 impl Default for Rings {
     fn default() -> Rings {
-        Rings { out: broadcast::channel(RING_BACKLOG).0, turns: watch::channel(0).0, replaced: watch::channel(false).0, retries: watch::channel(0).0 }
+        Rings { out: broadcast::channel(RING_BACKLOG).0, turns: watch::channel(0).0, replaced: watch::channel(false).0, retries: watch::channel(0).0, door: Default::default() }
     }
 }
 
@@ -218,6 +220,7 @@ struct Link<F> {
     failures: u32,
     told: Option<FailKind>,
     pressed: Option<Instant>,
+    desk: Desk,
 }
 
 pub(crate) async fn fetched<Fut: Future>(f: &mut Option<Pin<Box<Fut>>>) -> Fut::Output {
@@ -265,9 +268,10 @@ where
     }
 
     async fn act(&mut self, actions: Vec<Value>, frame: &Value, ws: &mut Socket) -> Result<(), Fall> {
+        self.desk.settle(&actions, frame);
         for action in &actions {
             if is(action, "send") {
-                ws.send(Message::text(action["frame"].to_string())).await.map_err(|e| Fall::soon(e.to_string()))?;
+                ws.send(Message::text(self.desk.text(&action["frame"]))).await.map_err(|e| Fall::soon(e.to_string()))?;
             } else if is(action, "deliver") || is(action, "bell") {
                 (self.sinks.ring)(Ring::Bell(bell_kind(&json!({ "kind": frame["kind"] }))));
             } else if is(action, "resync") {
@@ -290,7 +294,17 @@ where
         let mut renew_at = tokio::time::Instant::now() + renew_delay(self.pace.life, (self.pace.jitter)());
         let mut renew_fails = 0u32;
         let mut fetching: Option<Pin<Box<Fut>>> = None;
+        let mut greeting = None;
+        let mut greet = self.desk.idle();
         loop {
+            if std::mem::take(&mut greet) {
+                let (request, answer) = self.desk.greet();
+                greeting = Some(Box::pin(answer));
+                let actions = request.map(|r| self.feed(r)).unwrap_or_default();
+                if let Err(fall) = self.act(actions, &Value::Null, &mut ws).await {
+                    return Some(fall);
+                }
+            }
             let due = self.until_due().unwrap_or(self.pace.life);
             let mut frame = Value::Null;
             let actions = tokio::select! {
@@ -303,11 +317,22 @@ where
                     fetching = Some(Box::pin((self.fetch)()));
                     continue;
                 }
+                answer = fetched(&mut greeting) => {
+                    greeting = None;
+                    if matches!(answer, Ok(Answer::Done(200, _))) {
+                        self.desk.open();
+                    } else if self.desk.first_refusal() {
+                        (self.sinks.log)("即時連線還不能送請求，照舊走原本的路");
+                    }
+                    continue;
+                }
+                call = self.desk.next() => self.desk.take(call).map(|r| self.feed(r)).unwrap_or_default(),
                 got = fetched(&mut fetching) => {
                     fetching = None;
                     match token_of(got) {
                         Ok(token) => {
                             renew_fails = 0;
+                            greet = greeting.is_none() && self.desk.idle();
                             renew_at = tokio::time::Instant::now() + renew_delay(self.pace.life, (self.pace.jitter)());
                             vec![json!({"t": "send", "frame": {"t": "renew", "token": token}})]
                         }
@@ -333,6 +358,10 @@ where
             };
             if let Err(fall) = self.act(actions, &frame, &mut ws).await {
                 return Some(fall);
+            }
+            if self.desk.went_late() {
+                (self.sinks.log)("即時連線送請求沒有等到結果，先改走原本的路，確認通了再用");
+                greet = true;
             }
         }
     }
@@ -387,7 +416,9 @@ where
             let (fall, stayed) = match opened {
                 Ok(ws) => {
                     let since = Instant::now();
-                    let Some(fall) = self.stay(ws, front).await else { return };
+                    let fall = self.stay(ws, front).await;
+                    self.desk.leave();
+                    let Some(fall) = fall else { return };
                     (fall, Some(since.elapsed()))
                 }
                 Err(fall) => (fall, None),
@@ -419,12 +450,12 @@ fn told_text(kind: FailKind) -> &'static str {
     }
 }
 
-async fn run<F, Fut>(url: String, fetch: F, pace: Pace, sinks: Sinks, front: Front)
+async fn run<F, Fut>(url: String, fetch: F, pace: Pace, sinks: Sinks, desk: Desk, front: Front)
 where
     F: Fn() -> Fut,
     Fut: Future<Output = Result<Value, String>>,
 {
-    Link { url, fetch, pace, sinks, core: LinkCore::new(pace.core), born: Instant::now(), failures: 0, told: None, pressed: None }.run(front).await
+    Link { url, fetch, pace, sinks, core: LinkCore::new(pace.core), born: Instant::now(), failures: 0, told: None, pressed: None, desk }.run(front).await
 }
 
 pub(crate) fn link_url(base: &str) -> Option<String> {
@@ -439,11 +470,13 @@ pub(crate) fn start(relay: Arc<Relay>, data_dir: &Path, tell: impl Fn(bool) + Se
 }
 
 pub(crate) fn start_with(relay: Arc<Relay>, data_dir: &Path, pace: Pace) -> Option<crate::rt::JoinHandle<()>> {
-    if !crate::settings::peek_in::<crate::settings::NamesDoc>(data_dir).value.link_enabled {
+    let flags = crate::settings::peek_in::<crate::settings::NamesDoc>(data_dir).value;
+    if !flags.link_enabled {
         return None;
     }
     let url = link_url(relay.base())?;
     let front = Front::of(relay.clone());
+    let desk = Desk::new(flags.link_uplink.then(|| relay.link.door.clone()));
     let (ring_to, log_to) = (relay.clone(), relay.clone());
     let sinks = Sinks { ring: Arc::new(move |r| ring_to.link.ring(r)), log: Arc::new(move |l| log_to.log_line(l)) };
     let fetch = move || {
@@ -451,6 +484,6 @@ pub(crate) fn start_with(relay: Arc<Relay>, data_dir: &Path, pace: Pace) -> Opti
         async move { r.api_with("link_token", Some(json!({})), Duration::from_secs(15)).await }
     };
     Some(crate::rt::spawn(async move {
-        tokio::join!(refill(front.clone(), sinks.ring.clone()), run(url, fetch, pace, sinks, front));
+        tokio::join!(refill(front.clone(), sinks.ring.clone()), run(url, fetch, pace, sinks, desk, front));
     }))
 }
