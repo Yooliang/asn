@@ -31,6 +31,7 @@ test('#7332 瀏覽器只讓「按過」的那一個播放器出聲：沒按過�
   v.speakAuto('m1', '第一封')
   await settle()
   assert.equal(v.state.tts.error, '無法播放聲音。')
+  await primeAudio()
   gesture = true
   await primeAudio()
   gesture = false
@@ -51,22 +52,37 @@ test('#7332 瀏覽器只讓「按過」的那一個播放器出聲：沒按過�
 
 test('#7332 按喇叭鈕的當下就準備好，音檔晚一點才下載完也念得出來', () => {
   const order = []
-  const v = voiceUi(() => order.push('準備'))
+  const v = createVoiceUi({ invoke: async () => { order.push('下載'); return { mime: 'audio/mpeg', audio: B64 } }, createMic: () => ({}), createAudio: browserAudio, prime: () => order.push('準備') })
   void v.speak('m1', '你好')
-  assert.deepEqual(order, ['準備'])
+  assert.deepEqual(order, ['準備', '下載'])
+})
+
+test('#7332 共用一個播放器：晚到的「停止」只停自己那一段，不會把後來念的停掉', async () => {
+  const first = browserAudio(B64), one = made.at(-1)
+  await first.play()
+  const second = browserAudio(B64)
+  await second.play()
+  one.paused = ''
+  first.stop()
+  assert.equal(one.paused, '')
+  second.stop()
+  assert.equal(one.paused, one.src)
 })
 
 test('#7332 每一次按、點、打字都補一次：手機切走再回來聲音會被停掉', () => {
   const w = new Window()
   let hits = 0
   onEachGesture(w.document, () => { hits += 1 })
+  w.document.body.addEventListener('click', e => e.stopPropagation())
   for (const kind of ['click', 'touchend', 'keydown', 'keydown', 'mousemove']) w.document.body.dispatchEvent(new w.Event(kind, { bubbles: true }))
-  assert.equal(hits, 4)
+  assert.equal(hits, 4, '按鈕自己攔下的按也算')
 })
 
 test('#7332 接線：只有網頁版接；提示音還沒被允許時不排隊，免得第一次按下去一次全響', () => {
   const read = f => readFileSync(new URL(`../../ui/pages/list/${f}`, import.meta.url), 'utf8')
   assert.match(read('chat-open.mjs'), /if \(isWeb\) onEachGesture\(document, \(\) => \{ wakeSounds\(\); if \(voiceCfg\.tts_auto\) void primeAudio\(\) \}\)/)
   assert.match(read('chat-open.mjs'), /prime: isWeb \? primeAudio : undefined/)
+  assert.match(read('startup-prefs.mjs'), /if \(audioCtx\.state !== 'running'\) audioCtx\.resume\(\)/, 'iPhone 切走再回來是 interrupted，不是 suspended')
+  assert.match(read('startup-prefs.mjs'), /export const wakeSounds = \(\) => \{ actx\(\) \}/)
   assert.match(read('startup-prefs.mjs'), /if \(!a \|\| \(isWeb && a\.state !== 'running'\)\) return/)
 })

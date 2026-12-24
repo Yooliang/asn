@@ -34,7 +34,7 @@ export const CONN_LABEL = { connecting: '連線中…', on: '已連線', off: '�
 let audioCtx = null
 function actx() {
   if (!audioCtx) { try { audioCtx = new AudioContext() } catch { return null } }
-  if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {})
+  if (audioCtx.state !== 'running') audioCtx.resume().catch(() => {})
   return audioCtx
 }
 function tone(freq, start, dur, type = 'sine', gain = 0.16) {
