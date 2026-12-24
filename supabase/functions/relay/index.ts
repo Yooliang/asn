@@ -75,11 +75,11 @@ import { requestReadSync } from "../_shared/read_sync.ts";
 import { approveCorsHeaders, DEVICE_CODE_ACTIONS, handleDeviceCodeAction, randomUserCode } from "../_shared/device_code.ts";
 import { CLOUD_CHANNEL_ACCOUNT_ACTIONS, handleCloudChannelAccountAction, handleCloudChannelsReport } from "../_shared/cloud_channels.ts";
 import { handleTts, TtsLimiter, ttsVoicesResponse } from "../_shared/tts.ts";
-import { type LinkInternalDeps, linkInternalEnabled, revokeLink } from "../_shared/link_internal.ts";
+import { type LinkInternalDeps, linkInternalEnabled, revokeLink, revokeLinks } from "../_shared/link_internal.ts";
 import { linkPushWanted, type LinkRef, pushDownlink } from "../_shared/link_push.ts";
 import { handleLinkToken, LINK_PER_HOUR, LINK_PER_MINUTE, linkDisabledResponse, linkEnabled } from "../_shared/link_token.ts";
 import { handlePresenceToken, PRESENCE_PER_HOUR, PRESENCE_PER_MINUTE, presenceDisabledResponse, presenceEnabled } from "../_shared/presence_token.ts";
-import { announceWebLogin, DEVICE_WEB_ACTIONS, gateWebRequest, handleDeviceWebAction, handleWebAction, memoVerify, registerWebLogin, sessionIdOfToken, WEB_FORBIDDEN, WEB_HEADER, webCredentialCheck, webCredentialTokens, webOrigins, webPreflight, webRequestInfo, webWriteBlocked, withWebCors } from "../_shared/web_session.ts";
+import { announceWebLogin, DEVICE_WEB_ACTIONS, gateWebRequest, handleDeviceWebAction, handleWebAction, memoVerify, registerWebLogin, sessionIdOfToken, WEB_FORBIDDEN, WEB_HEADER, webCredentialCheck, webCredentialTokens, webOrigins, webPreflight, webRequestInfo, webWriteBlocked, type WebDeps, withWebCors } from "../_shared/web_session.ts";
 
 const ttsLimiter = new TtsLimiter();
 const presenceLimiter = new TtsLimiter(PRESENCE_PER_MINUTE, PRESENCE_PER_HOUR);
@@ -195,6 +195,14 @@ const accountDeps: AccountDeps = {
   newSecrets: () => ({ key: b64u(32), bellTopic: "relay-bell-" + b64u(18) }),
 };
 
+const webDeps: WebDeps = {
+  verifyJwt: accountDeps.verifyJwt,
+  rpc: accountDeps.rpc,
+  sha256Hex,
+  origins: GATE_ORIGINS,
+  dropLinks: (tenant, nodes) => revokeLinks(linkDeps, tenant, nodes),
+};
+
 const liffDeps: LiffDeps = {
   env: (k) => Deno.env.get(k),
   rpc: async (fn, args) => await db.rpc(fn, args),
@@ -243,7 +251,6 @@ async function handle(req: Request): Promise<Response> {
 
   if (action === "liff_login") {
     if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
-    const webDeps = { verifyJwt: accountDeps.verifyJwt, rpc: async (fn: string, args: Record<string, unknown>) => await db.rpc(fn, args), sha256Hex, origins: GATE_ORIGINS };
     const register = async (token: string) => {
       const g = await registerWebLogin(webDeps, { origin: req.headers.get("origin"), device: req.headers.get(WEB_HEADER), userAgent: req.headers.get("user-agent"), token });
       if (g.kind !== "web") return false;
@@ -260,10 +267,7 @@ async function handle(req: Request): Promise<Response> {
     return json(r.status, r.body);
   }
 
-  const gate = await gateWebRequest(
-    { verifyJwt: accountDeps.verifyJwt, rpc: async (fn, args) => await db.rpc(fn, args), sha256Hex, origins: GATE_ORIGINS },
-    webRequestInfo(req, action),
-  );
+  const gate = await gateWebRequest(webDeps, webRequestInfo(req, action));
   if (gate.kind === "reply") return json(gate.status, gate.body);
   const web = gate.kind === "web" ? gate : null;
   if (web) {
@@ -380,10 +384,8 @@ async function handle(req: Request): Promise<Response> {
   const { data: nodes, error: aerr } = web ? { data: [web.me], error: null } : await db.rpc("asn_relay_auth", { p_key_hash: await sha256Hex(key!) });
   if (aerr) { console.error(aerr); return json(500, { error: "internal" }); }
   if (!nodes || nodes.length === 0) return json(401, { error: "unauthorized" });
-  const me = nodes[0] as { id: string; bell_topic: string; role: string; tenant_id: string | null };
+  const me = nodes[0] as { id: string; bell_topic: string; role: string; tenant_id: string | null; ends_at?: number };
 
-  // 開發工具問 Jev 兩段函式是不是同一件事（#2780，見 _shared/jev_pair.ts）：預設關、只給白名單節點；沒開或不在白名單一律 404（在 405 之前），
-  // 不要求本人簽章（呼叫端是 AI 視窗跑的工具，拿不到簽章），靠白名單、固定題目與次數上限兜住
   if (action === "jev_pair") {
     if (!pairAllowed(me)) return json(404, { error: "not_found" });
     if (req.method !== "POST") return json(405, { error: "method_not_allowed" });

@@ -61,3 +61,6 @@ export async function pushLink(deps: LinkInternalDeps, tenant: string | null, no
 export async function revokeLink(deps: LinkInternalDeps, tenant: string | null, node?: string): Promise<number> {
   return countOf((await callLink(deps, tenant, { v: 1, op: "revoke", ...(node === undefined ? {} : { node }) }))?.closed);
 }
+
+export const revokeLinks = (deps: LinkInternalDeps, tenant: string | null, nodes: string[]): Promise<number[]> =>
+  Promise.all(nodes.map((node) => revokeLink(deps, tenant, node)));

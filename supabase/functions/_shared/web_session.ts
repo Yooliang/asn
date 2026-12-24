@@ -241,6 +241,7 @@ export interface WebDeps {
   rpc: Rpc;
   sha256Hex: (s: string) => Promise<string>;
   origins: readonly string[];
+  dropLinks?: (tenant: string, nodes: string[]) => Promise<unknown>;
 }
 
 export interface WebMe {
@@ -248,6 +249,7 @@ export interface WebMe {
   bell_topic: string;
   role: string;
   tenant_id: string | null;
+  ends_at?: number;
 }
 
 export interface WebNotice {
@@ -292,20 +294,27 @@ export function webCredentialTokens(req: Request, action: string | null, usesAut
 
 const reply = (status: number, error: string): WebGate => ({ kind: "reply", status, body: { error } });
 
+const textsOf = (v: unknown): string[] => (Array.isArray(v) ? v.filter((t): t is string => typeof t === "string" && t.length > 0) : []);
+
 const asRecord = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
 
-/** 網頁節點資料庫回的資料整理成固定形狀；缺欄位或型別不對一律回 null */
 function parseMe(v: unknown): WebMe | null {
   const o = asRecord(v);
   if (!o || typeof o.id !== "string" || typeof o.bell_topic !== "string" || typeof o.role !== "string") return null;
-  return { id: o.id, bell_topic: o.bell_topic, role: o.role, tenant_id: typeof o.tenant_id === "string" ? o.tenant_id : null };
+  const ends = typeof o.ends_at === "number" && Number.isInteger(o.ends_at) ? { ends_at: o.ends_at } : {};
+  return { id: o.id, bell_topic: o.bell_topic, role: o.role, tenant_id: typeof o.tenant_id === "string" ? o.tenant_id : null, ...ends };
 }
 
 function parseNotice(v: unknown): WebNotice | null {
   const o = asRecord(v);
   if (!o) return null;
-  const topics = Array.isArray(o.bell_topics) ? o.bell_topics.filter((t): t is string => typeof t === "string" && t.length > 0) : [];
-  return { notify: typeof o.notify === "string" ? o.notify : "failed", bell_topics: topics, mail_id: typeof o.mail_id === "string" ? o.mail_id : null };
+  return { notify: typeof o.notify === "string" ? o.notify : "failed", bell_topics: textsOf(o.bell_topics), mail_id: typeof o.mail_id === "string" ? o.mail_id : null };
+}
+
+function parseEnded(v: unknown): { tenant: string; nodes: string[] } | null {
+  const o = asRecord(v);
+  const nodes = textsOf(o?.nodes);
+  return typeof o?.tenant === "string" && nodes.length > 0 ? { tenant: o.tenant, nodes } : null;
 }
 
 export async function announceWebLogin(
@@ -348,6 +357,8 @@ export async function gateWebRequest(deps: WebDeps, r: WebRequestInfo): Promise<
   if (error) { console.error("web_touch", error); return reply(500, "internal"); }
   const d = asRecord(data);
   if (!d) return reply(500, "internal");
+  const ended = parseEnded(d.ended);
+  if (ended) await deps.dropLinks?.(ended.tenant, ended.nodes);
   switch (d.error) {
     case undefined: break;
     case "signed_out": case "forbidden": case "bad_request": return reply(401, "unauthorized");
@@ -419,8 +430,7 @@ const failWith = (fn: string) => (code: string): ActionReply => {
 };
 const callRpc = (deps: Pick<WebDeps, "rpc">, fn: string, args: Record<string, unknown>) => rpcCall(failWith(fn), true)(deps, fn, args);
 
-const topicsOf = (d: Record<string, unknown>): string[] =>
-  Array.isArray(d.bell_topics) ? d.bell_topics.filter((t): t is string => typeof t === "string" && t.length > 0) : [];
+const topicsOf = (d: Record<string, unknown>): string[] => textsOf(d.bell_topics);
 
 const logoutReply = (d: Record<string, unknown>, dropLink: { node?: string }): ActionReply =>
   ({ status: 200, body: { ok: true, count: typeof d.count === "number" ? d.count : 0 }, bellTopics: topicsOf(d), dropLink });

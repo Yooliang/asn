@@ -49,7 +49,7 @@ async function upgrade(secrets, token) {
 
 async function renew(secrets, token) {
   const ws = fakeSocket({ tenant: ME.tenant_id, node: ME.id, tokenExp: now() + 10, connExp: now() + 100 })
-  await new AccountLink(fakeState([ws]), secrets).webSocketMessage(ws, JSON.stringify({ t: 'renew', token }))
+  await new AccountLink(fakeState([ws]), workerEnv(secrets).env).webSocketMessage(ws, JSON.stringify({ t: 'renew', token }))
   return { closes: ws.closes, sent: ws.sent.map(m => JSON.parse(m).t) }
 }
 

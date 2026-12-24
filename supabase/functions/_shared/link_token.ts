@@ -10,7 +10,7 @@ export const LINK_TOKEN_TTL_SECONDS = 90;
 export const LINK_PER_MINUTE = 12;
 export const LINK_PER_HOUR = 120;
 
-export type LinkMe = { id: string; tenant_id: string | null };
+export type LinkMe = { id: string; tenant_id: string | null; ends_at?: number };
 
 export type LinkRpc = (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }>;
 
@@ -27,6 +27,7 @@ export type LinkClaims = {
   asn_node: string;
   iat: number;
   exp: number;
+  asn_until?: number;
 };
 
 export const linkEnabled = (env: LinkDeps["env"]) => Boolean(env(LINK_SECRET_ENV));
@@ -42,9 +43,10 @@ export async function webLinkOn(deps: Pick<LinkDeps, "env" | "rpc">, node: strin
 export const webLinkCaps = async (deps: Pick<LinkDeps, "env" | "rpc">, node: string, web: boolean): Promise<{ web_link?: true }> =>
   web && await webLinkOn(deps, node) ? { web_link: true } : {};
 
-export function linkClaims(me: { id: string; tenant_id: string }, nowMs: number): LinkClaims {
+export function linkClaims(me: { id: string; tenant_id: string; ends_at?: number }, nowMs: number): LinkClaims {
   const iat = Math.floor(nowMs / 1000);
-  return { asn_scope: LINK_SCOPE, asn_tenant: me.tenant_id, asn_node: me.id, iat, exp: iat + LINK_TOKEN_TTL_SECONDS };
+  const until = me.ends_at === undefined ? {} : { asn_until: me.ends_at };
+  return { asn_scope: LINK_SCOPE, asn_tenant: me.tenant_id, asn_node: me.id, iat, exp: iat + LINK_TOKEN_TTL_SECONDS, ...until };
 }
 
 export function linkDisabledResponse(): Response {
@@ -65,7 +67,7 @@ export async function handleLinkToken(deps: LinkDeps, me: LinkMe, web: boolean):
     return json(429, { error: "rate_limited" });
   }
   try {
-    const token = await signHs256(secret, linkClaims({ id: me.id, tenant_id: me.tenant_id }, nowMs));
+    const token = await signHs256(secret, linkClaims({ ...me, tenant_id: me.tenant_id }, nowMs));
     console.info("link_token ok", me.id);
     const res = json(200, { token, expires_in: LINK_TOKEN_TTL_SECONDS });
     res.headers.set("cache-control", "no-store");
