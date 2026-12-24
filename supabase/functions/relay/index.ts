@@ -76,7 +76,7 @@ import { CLOUD_CHANNEL_ACCOUNT_ACTIONS, handleCloudChannelAccountAction, handleC
 import { handleTts, TtsLimiter, ttsVoicesResponse } from "../_shared/tts.ts";
 import { type LinkInternalDeps, linkInternalEnabled, revokeLink } from "../_shared/link_internal.ts";
 import { type LinkCaller, linkCallerRejected, serveRelay } from "../_shared/link_uplink.ts";
-import { linkCommandOf, linkPushWanted, type LinkRef, pushCommand, pushDownlink } from "../_shared/link_push.ts";
+import { askNode, linkCommandOf, linkPushWanted, type LinkRef, pushCommand, pushDownlink } from "../_shared/link_push.ts";
 import { handleLinkToken, LINK_PER_HOUR, LINK_PER_MINUTE, linkDisabledResponse, linkEnabled } from "../_shared/link_token.ts";
 import { handlePresenceToken, PRESENCE_PER_HOUR, PRESENCE_PER_MINUTE, presenceDisabledResponse, presenceEnabled } from "../_shared/presence_token.ts";
 import { announceWebLogin, DEVICE_WEB_ACTIONS, gateWebRequest, handleDeviceWebAction, handleWebAction, memoVerify, registerWebLogin, sessionIdOfToken, WEB_FORBIDDEN, WEB_HEADER, webCredentialCheck, webCredentialTokens, webOrigins, webPreflight, webRequestInfo, webWriteBlocked, withWebCors } from "../_shared/web_session.ts";
@@ -1036,7 +1036,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     const params = { ...Object.fromEntries(url.searchParams), ...(raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) };
     const signedAcct = (action === "acct_list" || action === "acct_switch" || action === "acct_roster") ? await signedUserId(accountDeps.verifyJwt, req.headers.get(SIGN_HEADER)) : null;
     const lapsed: string[] = [];
-    const r = await handleAcctAction({ rpc: async (fn, args) => await db.rpc(fn, args), ring, onSubLapsed: (id) => lapsed.push(id) }, me, action, params, signedAcct, sigStateOf(signedAcct, req.headers.get(SIGN_HEADER)), requireSignedFlag(Deno.env.get("ASN_REQUIRE_SIGNED_ACCT")));
+    const r = await handleAcctAction({ rpc: async (fn, args) => await db.rpc(fn, args), ring, onSubLapsed: (id) => lapsed.push(id), askReport: (node) => askNode({ rpc, link: linkDeps }, node, "acct_ask") }, me, action, params, signedAcct, sigStateOf(signedAcct, req.headers.get(SIGN_HEADER)), requireSignedFlag(Deno.env.get("ASN_REQUIRE_SIGNED_ACCT")));
     if (lapsed.length > 0) pushNotice(me.id, "owner_mail", lapsed[0]);
     return json(r.status, r.body);
   }

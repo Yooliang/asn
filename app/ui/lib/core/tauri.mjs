@@ -479,6 +479,7 @@ export const makeAccountsApi = (call = invoke, { roster = 'acct_roster', remoteL
   grokSwitch: email => call('grok_account_switch', { email }),                // → { notice }
   remoteReport: () => call('acct_remote_report'),
   remoteList: node => call(remoteList, { node }),
+  remoteAsk: node => call(remoteList, { node, ask: true }),
   remoteRequest: (node, email, vendor) => call(remoteRequest, { node, email, vendor }),   // → { id }
   remoteStatus: ids => call(remoteStatus, { ids }),
   remotePending: () => call('acct_remote_pending'),

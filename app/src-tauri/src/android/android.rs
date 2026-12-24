@@ -145,9 +145,12 @@ pub async fn android_partner_ops(app: State<'_, App>, auth: State<'_, crate::aut
 
 /// 某台電腦回報的帳號清單（只有 email、方案、使用中，沒有任何權杖）與對方 ASN 是否在線。要本人簽章；沒登入回錯，不打後台。回 { accounts, reported_at, asn_online }
 #[tauri::command]
-pub async fn android_acct_list(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>, node: String) -> Result<serde_json::Value, String> {
+pub async fn android_acct_list(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>, node: String, ask: Option<bool>) -> Result<serde_json::Value, String> {
     let r = relay_of(&app)?;
     let token = crate::account::signing_token(&auth).await;
+    if ask == Some(true) {
+        return r.acct_ask_signed(&node, token.as_deref()).await;
+    }
     r.acct_list_signed(&node, token.as_deref()).await
 }
 

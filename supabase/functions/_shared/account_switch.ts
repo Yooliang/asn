@@ -24,6 +24,7 @@ export type AcctDeps = {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: Json; error: unknown }>;
   ring: (topic: string, payload?: Record<string, unknown>, ref?: LinkRef) => Promise<void>;
   onSubLapsed?: (mailId: string) => void;
+  askReport?: (node: string) => Promise<number | null>;
 };
 export type Reply = { status: number; body: Json };
 
@@ -328,8 +329,9 @@ export async function handleAcctAction(deps: AcctDeps, me: { id: string }, actio
     if (typeof params?.node !== "string" || !NODE_ID_RE.test(params.node)) return fail("bad_request");
     const r = await call(deps, "asn_relay_acct_list", { p_actor: me.id, p_node: params.node, ...signedArg });
     if (isReply(r)) return r;
-    await recordAcct(deps.rpc, { action, node: me.id, user: signedUser, state: sigState }); // 只記次數與通過方式（#500），失敗不影響回應
-    return { status: 200, body: r.data };
+    await recordAcct(deps.rpc, { action, node: me.id, user: signedUser, state: sigState });
+    const reached = params.ask === true ? await deps.askReport?.(params.node) ?? null : null;
+    return { status: 200, body: reached === null ? r.data : { ...r.data, asked: reached > 0 } };
   }
   if (action === "acct_switch") {
     const req = parseSwitch(params);

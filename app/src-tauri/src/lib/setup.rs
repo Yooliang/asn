@@ -368,6 +368,8 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
                                 acct_remote::INCOMING_WAKE.notify_one();
                             }
                             #[cfg(desktop)]
+                            bell::BellAction::WakeAcctReport => claude_login::wake_report(),
+                            #[cfg(desktop)]
                             bell::BellAction::WakeSecret => {
                                 if let Some(w) = &secret_wake {
                                     w.notify_one();

@@ -1,6 +1,6 @@
 import { withAttachments, withRoomAttachments } from "./attachments.ts";
 import { signedRpc } from "./groups.ts";
-import { type LinkFrame, type LinkInternalDeps, pushLink } from "./link_internal.ts";
+import { type LinkFrame, type LinkInternalDeps, linkInternalEnabled, pushLink } from "./link_internal.ts";
 import { handleNodeRoomAction, type RoomDeps } from "./rooms.ts";
 
 export const LINK_BODY_FORMAT = 1;
@@ -8,7 +8,10 @@ export const LINK_FRAME_MAX = 255 * 1024;
 
 export const LINK_COMMANDS = ["perm_req", "term_req", "secret_req", "acct_switch", "view_req", "fp_show"] as const;
 
+export const LINK_ASKS = ["acct_ask"] as const;
+
 export type LinkCommand = (typeof LINK_COMMANDS)[number];
+export type LinkAsk = (typeof LINK_ASKS)[number];
 export type LinkRef = { mail: string } | { room: string; seq: number; topics: string[] } | { cmd: LinkCommand };
 export type LinkPushDeps = { room: RoomDeps; link: LinkInternalDeps };
 
@@ -84,13 +87,26 @@ export async function pushDownlink(deps: LinkPushDeps, topic: string, ref?: Link
   }
 }
 
-export async function pushCommand(deps: { rpc: RoomDeps["rpc"]; link: LinkInternalDeps }, topic: string, kind: LinkCommand): Promise<void> {
+type CommandDeps = { rpc: RoomDeps["rpc"]; link: LinkInternalDeps };
+
+async function commandTo(deps: CommandDeps, fn: string, args: Record<string, string>, kind: LinkCommand | LinkAsk): Promise<number | null> {
   try {
-    const { data, error } = await deps.rpc("asn_relay_link_cmd_target", { p_topic: topic });
-    if (error) return console.warn("link_push target_failed");
+    const { data, error } = await deps.rpc(fn, args);
+    if (error) {
+      console.warn("link_push target_failed");
+      return null;
+    }
     const target = data as { node: string; tenant: string } | null;
-    if (target) await pushLink(deps.link, target.tenant, [target.node], { v: 1, t: "cmd", kind });
+    return target && await pushLink(deps.link, target.tenant, [target.node], { v: 1, t: "cmd", kind });
   } catch {
     console.warn("link_push cmd_failed");
+    return null;
   }
 }
+
+export async function pushCommand(deps: CommandDeps, topic: string, kind: LinkCommand): Promise<void> {
+  await commandTo(deps, "asn_relay_link_cmd_target", { p_topic: topic }, kind);
+}
+
+export const askNode = (deps: CommandDeps, node: string, kind: LinkAsk): Promise<number | null> =>
+  linkInternalEnabled(deps.link.env) ? commandTo(deps, "asn_relay_link_cmd_node", { p_node: node }, kind) : Promise.resolve(null);

@@ -253,6 +253,7 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
                     }
                     if acct_wake {
                         crate::bell::wake_acct(ring, &crate::acct_remote::INCOMING_WAKE);
+                        crate::bell::wake_acct_report(ring, &crate::claude_login::WAKE);
                     }
                     match crate::bell::bridge_pull(ring) {
                         crate::bell::BridgePull::Full => w2.notify_one(),
