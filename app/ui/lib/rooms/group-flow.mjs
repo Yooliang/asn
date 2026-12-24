@@ -89,7 +89,6 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     state.step = 'revoked'; state.link = null
   })
 
-  // ---------- 加入群組（點連結、貼碼） ----------
   function openJoin(code = '') {
     reset({ view: 'join', input: code, step: 'input' })
     if (code) return lookup(parseInviteInput)
