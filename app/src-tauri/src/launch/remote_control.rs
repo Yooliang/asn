@@ -1,5 +1,6 @@
 use super::config::LaunchConfig;
 use super::profiles::{LaunchMode, Profile, CLAUDE_DEFAULT_ARGS};
+#[cfg(test)]
 use serde_json::Value;
 use std::path::Path;
 
@@ -7,6 +8,7 @@ pub(crate) const FLAG: &str = "--remote-control";
 pub(crate) const NAME_SLOT: &str = "{name}";
 pub const PREF_KEY: &str = "claudeRemoteControl";
 
+#[cfg(test)]
 pub fn enabled(prefs: &Value) -> bool {
     prefs.get(PREF_KEY).and_then(Value::as_bool) == Some(true)
 }
