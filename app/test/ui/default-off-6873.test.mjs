@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { tableRows } from '../../../ci/default-off-daily.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 const DOC = path.join(ROOT, 'docs/預設關開關.md')
@@ -52,21 +53,6 @@ function scanned() {
     for (const k of featureKeysIn(fs.readFileSync(p, 'utf8'))) add(k, p)
   }
   return found
-}
-
-function tableRows(doc, heading) {
-  const lines = doc.split(/\r?\n/).map(l => l.trimEnd())
-  const at = lines.indexOf(`## ${heading}`)
-  assert.ok(at >= 0, `找不到「${heading}」一節`)
-  const rows = []
-  for (const line of lines.slice(at + 1)) {
-    if (line.startsWith('## ')) break
-    if (!line.startsWith('|') || /^\|\s*(?:開關|名字)\s*\|/.test(line) || /^\|[-|\s]+\|$/.test(line)) continue
-    if (!line.startsWith('| `') || !line.endsWith(' |')) { rows.push({ name: null, line, cells: [] }); continue }
-    const cells = line.slice(1, -1).split(' | ').map(c => c.trim())
-    rows.push({ name: cells[0].replace(/^`|`$/g, ''), cells })
-  }
-  return rows
 }
 
 function problemsOf(doc, found) {
