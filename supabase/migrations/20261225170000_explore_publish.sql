@@ -159,7 +159,7 @@ begin
     return jsonb_build_object('error', 'nothing_to_publish');
   end if;
   v_rev := relay.explore_release(v_new);
-  return jsonb_build_object('target', 'release/' || v_rev, 'before', jsonb_build_object('rev', v_old->'rev'),
+  return jsonb_build_object('target', 'explore/' || v_rev, 'before', jsonb_build_object('rev', v_old->'rev'),
     'after', jsonb_build_object('rev', v_rev, 'changes', relay.explore_diff(v_old, v_new)),
     'result', jsonb_build_object('rev', v_rev, 'published_at', v_new->'published_at'));
 end;
