@@ -112,3 +112,8 @@ test('接線：擴充入口有呼叫 registerInbox、定義了用到的常數與
   assert.match(ts, /pi\.setModel\(picked\.model\)/)
   assert.match(ts, /pi-control/)
 })
+
+test('#6633 畫面收得下的模型，擴充也收得下', () => {
+  const { accept } = JSON.parse(fs.readFileSync(new URL('../../../shared/test-vectors/pi-model-spec.json', import.meta.url), 'utf8'))
+  for (const a of accept) assert.ok(MODEL_RE.test(a.model) && (!a.provider || PROVIDER_RE.test(a.provider)), a.spec)
+})

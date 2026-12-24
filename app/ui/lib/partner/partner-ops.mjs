@@ -7,6 +7,7 @@ import { sameAsCurrentName } from '../partner-id.mjs'
 import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 import { formatTokenCount } from '../usage/usage-format.mjs'
 import { displayDeviceName } from '../device/device-known.mjs'
+import { isValidModelId } from '../launch/model-id.mjs'
 
 export const OPS = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'remove']
 export const ONLINE_OPS = ['info', 'rename', 'model', 'close', 'handover']
@@ -61,22 +62,23 @@ const PI_WHY = {
   handover: '這是 pi 視窗，換班接手還沒開放',
   restart: REASON.restartOnlyAcp,
 }
-const PI_PART_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,49}$/
+const PI_PROVIDER_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,49}$/
+const PI_MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:@-]{0,99}$/
 export function parsePiModel(input) {
   const parts = String(input ?? '').trim().split('/')
-  if (parts.length === 1 && PI_PART_RE.test(parts[0])) return { provider: '', model: parts[0] }
-  if (parts.length === 2 && PI_PART_RE.test(parts[0]) && PI_PART_RE.test(parts[1])) return { provider: parts[0], model: parts[1] }
+  if (parts.length === 1 && PI_MODEL_RE.test(parts[0])) return { provider: '', model: parts[0] }
+  if (parts.length === 2 && PI_PROVIDER_RE.test(parts[0]) && PI_MODEL_RE.test(parts[1])) return { provider: parts[0], model: parts[1] }
   return null
 }
 export function piModelWire(input) {
   const m = parsePiModel(input)
   if (!m) return ''
   const w = m.provider ? `${m.provider}[${m.model}]` : m.model
-  return w.length <= 60 ? w : ''
+  return isValidModelId(w) ? w : ''
 }
 export const ACP_MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$/
 export const ACP_MODEL_HINT = '請輸入模型代號，例如 grok-4.6 或 gemini-3.8-flash-high（只能用英數與 . _ -，最多 60 字）'
-export const PI_MODEL_HINT = '請輸入模型，例如 claude-sonnet-5 或 anthropic/claude-sonnet-5（只能用英數與 . _ -，合起來最多 60 字）'
+export const PI_MODEL_HINT = '請輸入模型，例如 claude-sonnet-5 或 anthropic/claude-sonnet-5（模型只能用英數與 . _ : @ -，合起來最多 99 字）'
 export const ACP_NEWCONV_LABEL = '開新對話'
 export const STALE_TEXT = 'ASN 版本可能太舊，或沒有在跑'
 export const POLL_FAIL_TEXT = '暫時查不到進度'
@@ -319,7 +321,7 @@ const CODE_TEXT = {
   not_found: '找不到這個視窗（可能剛關掉，或電腦不在線）',
   no_launcher: REASON.closed,
   bad_name: NAME_RULE_ERR,
-  bad_model: '模型名稱只能用英數與 . _ [ ] -，1～60 字',
+  bad_model: '模型名稱只能用英數與 . _ : / @ + [ ] -，開頭要是英數，1～100 字',
   bad_effort: '思考強度的格式不對',
   bad_note: `補充的話最多 ${NOTE_MAX} 字`,
   name_taken: '電腦上已經有同名的視窗，換個名字',

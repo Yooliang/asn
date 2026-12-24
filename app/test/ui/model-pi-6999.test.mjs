@@ -14,7 +14,6 @@ import { runPartnerOp } from '../../ui/lib/partner/partner-ops-ui.mjs'
 const RAW = [
   { provider: 'minimax', model: 'MiniMax-M2.7', thinking: 'no' }, { provider: 'minimax', model: 'MiniMax-M3.1-Flash', thinking: 'yes' },
   { provider: 'openai-codex', model: 'gpt-6', thinking: 'yes' }, { provider: 'anthropic', model: 'claude-sonnet-5', thinking: 'yes' },
-  { provider: 'weird', model: 'a:b@c', thinking: 'yes' },
 ]
 const LIST = cleanPiModels(RAW)
 const SUMMARY = RAW.slice(2, 4).map(({ provider, model }) => ({ provider, model }))
@@ -25,7 +24,7 @@ const answers = (result, seen = []) => ({ partnerOp: async r => { seen.push(r); 
 const info = extra => ({ engine: 'pi', model: 'anthropic/claude-sonnet-5', effort: 'medium', status: 'idle', ...extra })
 const fast = (api, f, op, input, h) => runPartnerOp(api, f, op, input, { ...h, sleep: async () => {} })
 
-test('#6999 先選提供者再選模型，會思考的才有思考強度七檔；後台收不下的名稱不列', () => {
+test('#6999 先選提供者再選模型，會思考的才有思考強度七檔', () => {
   const c = at('minimax/MiniMax-M3.1-Flash'), sel = startPick(c)
   assert.deepEqual(pickSections(c, sel).map(s => s.label), ['提供者', '模型', '思考強度'])
   assert.deepEqual(labels(c, sel, 'model'), ['minimax', 'openai-codex', 'anthropic'])
