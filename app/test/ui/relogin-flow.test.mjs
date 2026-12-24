@@ -129,8 +129,8 @@ test('流程防呆：送出只在確認階段；先不要會清掉；進行中�
 test('接線：電腦版指令清單補了兩個註冊（指令本身沒改）；畫面只在 Claude 區、有入口時出現；文字是人話', () => {
   const lib = srcModule('lib.rs')
   assert.ok(lib.includes('account::update_remote_status, account::setup_remote_request, account::setup_remote_status,'), '電腦版清單有兩個指令')
-  // 本機的登入失效判定：只讀的小指令，和手機要求重新登入時看的是同一個（claude_relogin_evidence），只在電腦版清單
-  assert.match(lib, /fn claude_login_failed\(\) -> bool \{\s+claude_relogin_evidence\(\)\.is_some\(\)\s+\}/)
+  assert.match(lib, /fn claude_login_failed\(\) -> bool \{\s+claude_relogin_evidence\(\)\.is_some\(\) \|\| claude_screen_says_login\(\)\s+\}/, '本機的入口也看夥伴的畫面，和回報給手機的同一個判定（#7526）')
+  assert.match(lib, /fn claude_screen_says_login\(\) -> bool \{\s+launch::term::login_still_needed\(&login_watch::credentials_updated_since\)\s+\}/)
   assert.equal((lib.match(/claude_login_failed,/g) ?? []).length, 1, '只註冊在電腦版清單')
   const panel = read('ui/lib/settings/settings-panel.mjs'), js = jsSource('ui/pages/list/list.js')
   for (const op of ['relogin-ask', 'relogin-yes', 'relogin-no', 'relogin-close']) assert.ok(js.includes(`case '${op}'`), op)
