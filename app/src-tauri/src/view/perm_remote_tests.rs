@@ -51,7 +51,6 @@ fn 守門_輪詢叫醒只領取_不多跑掃描() {
 const PID: &str = "p_00000000000000000007";
 const NOT_FOUND: &str = "perm_req_create HTTP 404 not_found";
 
-/// 照 `replies` 的順序回應，記下每次實際送出的內容
 async fn sent_with(partner_id: Option<&str>, replies: &[Result<(), &str>]) -> (Vec<serde_json::Value>, bool) {
     let seen = std::sync::Mutex::new(Vec::new());
     let mut left = replies.iter();
@@ -155,14 +154,11 @@ fn 框消失一兩輪又回來_不撤回也不重建() {
     let o = [offer("甲", "h1")];
     t.plan(&o, NOW);
     t.created("甲", "r1", NOW);
-    // 消失一輪又回來
     assert_eq!(t.plan(&[], NOW + 3000), vec![]);
     assert_eq!(t.plan(&o, NOW + 6000), vec![]);
-    // 消失兩輪又回來
     assert_eq!(t.plan(&[], NOW + 9000), vec![]);
     assert_eq!(t.plan(&[], NOW + 12000), vec![]);
     assert_eq!(t.plan(&o, NOW + 15000), vec![]);
-    // 回來之後計數歸零：再空兩輪還是不撤回
     assert_eq!(t.plan(&[], NOW + 18000), vec![]);
     assert_eq!(t.plan(&[], NOW + 21000), vec![]);
     assert!(t.has_active());
@@ -178,7 +174,6 @@ fn 換題中間畫面每輪都變_不建() {
         assert_eq!(t.plan(&[offer("甲", h)], NOW + 3000 * (i as u64 + 1)), vec![], "過渡畫面 {h}");
     }
     assert!(t.has_active(), "舊的那筆沒動");
-    // 中間夾回原來的框：候選作廢，之後要重新數
     assert_eq!(t.plan(&[offer("甲", "h1")], NOW + 20000), vec![]);
     assert_eq!(t.plan(&[offer("甲", "h2")], NOW + 23000), vec![]);
 }
@@ -206,7 +201,6 @@ fn quiet(slot: &str, hash: &str) -> Action {
     Action::Create { name: slot.into(), hash: hash.into(), quiet: true }
 }
 
-/// 會推播的六次都過期之後的樣子，回那時的時間
 fn after_six(t: &mut Tracker, o: &[(String, String)]) -> u64 {
     let mut now = NOW;
     for i in 0..MAX_SENDS {
