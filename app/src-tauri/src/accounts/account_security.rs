@@ -45,6 +45,7 @@ pub async fn auth_account_security_set(app: State<'_, crate::App>, auth: State<'
     let v = call(&c.client, &c.relay_url, &token, "account_settings", None, json!({ "security": { key.as_str(): on } })).await?;
     let m = saved_as(&v, &key, on)?;
     crate::settings::account_security::save_from(&app.data_dir, &v);
+    #[cfg(desktop)]
     crate::perm_remote::set_user_off(!crate::settings::account_security::current(&app.data_dir).perm_phone);
     Ok(Value::Object(m))
 }
