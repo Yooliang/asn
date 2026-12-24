@@ -242,25 +242,25 @@ fn screen_label(code: &str) -> Option<&'static str> {
     crate::launch::screen_catalog::label_of(code)
 }
 
-/// 畫面判斷只改說明，不改名單狀態：信件要不要轉、提醒什麼時候送都照舊
 fn apply_screen_codes(windows: &mut [Window], dir: &Path, now_ms: u64) {
-    for w in windows.iter_mut() {
-        let Some(sid) = w.session_id.clone().filter(|s| w.engine == "claude" && valid_sid(s)) else { continue };
-        let path = dir.join(format!("{sid}.json"));
-        if std::fs::metadata(&path).map(|m| m.len() > SCREEN_MAX_BYTES).unwrap_or(true) {
-            continue;
-        }
-        let Some(v) = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) else { continue };
-        let fresh = v.get("at").and_then(Value::as_u64).is_some_and(|at| now_ms.abs_diff(at) <= SCREEN_MAX_AGE_MS);
-        if fresh && v.get("sessionId").and_then(Value::as_str) == Some(sid.as_str()) {
-            if let Some(label) = v.get("code").and_then(Value::as_str).and_then(screen_label) {
-                w.detail = Some(label.to_string());
-            }
+    for w in windows.iter_mut().filter(|w| w.engine == "claude") {
+        let label = w.session_id.as_deref().and_then(|sid| screen_code(dir, sid, now_ms)).and_then(|code| screen_label(&code));
+        if let Some(label) = label {
+            w.detail = Some(label.to_string());
         }
     }
 }
 
-/// 回（名單狀態, 說明, 上下文用量 %, 那個用量的讀取時間 `ctxAt`）。用量 %＝已用 token ÷ 這個視窗的壓縮窗（見 `context_pct`）
+fn screen_code(dir: &Path, sid: &str, now_ms: u64) -> Option<String> {
+    let path = dir.join(format!("{}.json", Some(sid).filter(|s| valid_sid(s))?));
+    if std::fs::metadata(&path).ok()?.len() > SCREEN_MAX_BYTES {
+        return None;
+    }
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
+    let fresh = v.get("at").and_then(Value::as_u64).is_some_and(|at| now_ms.abs_diff(at) <= SCREEN_MAX_AGE_MS);
+    (fresh && v.get("sessionId").and_then(Value::as_str) == Some(sid)).then(|| v.get("code")?.as_str().map(String::from))?
+}
+
 fn read_mod_status(path: &Path, sid: &str, now_ms: u64) -> Option<(String, Option<String>, Option<u8>, Option<u64>, Option<u64>, Option<u64>)> {
     if std::fs::metadata(path).ok()?.len() > MOD_STATUS_MAX_BYTES {
         return None;
@@ -783,7 +783,7 @@ mod tests_ctx;
 
 mod assemble;
 pub use self::assemble::{assemble_roster_body, RosterBodyParts, UploadMeta};
-mod presence_codes; pub use self::presence_codes::presence_states;
+mod presence_codes; pub(crate) mod codex_waiting; pub use self::presence_codes::presence_states;
 
 #[cfg(test)]
 mod tests_assemble;

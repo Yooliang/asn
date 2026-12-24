@@ -26,7 +26,8 @@ mod tests {
         assert_eq!(pace_of(state_of("t-new").as_deref()), Pace::Frequent);
         let bridge = include_str!("codex.rs");
         assert!(bridge.contains("codex_turns::set_states(best.iter()"), "Codex 名單每輪要把這一輪的狀態交給讀畫面");
-        let watch = include_str!("../../launch/term/watch.rs");
+        let watch = include_str!("../../launch/term/watch.rs").replace("\r\n", "\n");
         assert!(watch.contains("codex_turns::state_of(thread)"), "讀畫面照 Codex 的狀態決定多久讀一次");
+        assert!(watch.contains("matched.iter().chain(&codex).find(|(w, _)| *w == id) {\n                    write_screen_code("), "Codex 的畫面判斷也要寫給名單讀");
     }
 }

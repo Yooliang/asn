@@ -28,6 +28,7 @@ export const STATE_SOURCES = Object.freeze({
   'claude-session': Object.freeze({ engine: 'claude', via: ENGINE_VIA, tells: Object.freeze(['busy', 'waiting']) }),
   'claude-screen': Object.freeze({ engine: 'claude', via: SCREEN_VIA, tells: Object.freeze(['waiting', 'held']) }),
   'codex-app-server': Object.freeze({ engine: 'codex', via: ENGINE_VIA, tells: Object.freeze(['busy', 'held']) }),
+  'codex-screen': Object.freeze({ engine: 'codex', via: SCREEN_VIA, tells: Object.freeze(['waiting']) }),
   'grok-screen': Object.freeze({ engine: 'grok', via: SCREEN_VIA, tells: Object.freeze(['busy', 'waiting']) }),
   'pi-registry': Object.freeze({ engine: 'pi', via: ENGINE_VIA, tells: Object.freeze(['busy']) }),
   'pi-screen': Object.freeze({ engine: 'pi', via: SCREEN_VIA, tells: Object.freeze(['waiting']) }),
@@ -70,16 +71,16 @@ export function partnerStateOf(report, now) {
   return { partnerId, state, source: report.source, engine: src.engine, via: src.via, lastProgressAt, heldBy }
 }
 
-const CLAUDE_SCREEN = 'claude-screen'
+const LABELED_SCREENS = Object.freeze({ claude: 'claude-screen', codex: 'codex-screen' })
 
 const screenStatusOfDetail = detail => (typeof detail === 'string' ? STUCK_SCREENS.find(s => s.label === detail.trim())?.status ?? null : null)
 
-const readsClaudeScreen = source => own(STATE_SOURCES, source) && STATE_SOURCES[source].engine === STATE_SOURCES[CLAUDE_SCREEN].engine && STATE_SOURCES[source].via === ENGINE_VIA
+const labeledScreenOf = source => (own(STATE_SOURCES, source) && STATE_SOURCES[source].via === ENGINE_VIA ? LABELED_SCREENS[STATE_SOURCES[source].engine] ?? null : null)
 
-function claudeScreenReport(entry) {
-  if (!readsClaudeScreen(entry?.state_source)) return null
-  const status = screenStatusOfDetail(entry.detail)
-  return status ? { source: CLAUDE_SCREEN, status } : null
+function screenReport(entry) {
+  const source = labeledScreenOf(entry?.state_source)
+  const status = source && screenStatusOfDetail(entry.detail)
+  return status && sourceTells(STATE_SOURCES[source], SCREEN_TO_STATE[screenStatusOf(status)]) ? { source, status } : null
 }
 
-export const rosterEntryReport = (entry, online) => ({ partnerId: entry?.partner_id, source: entry?.state_source, online, status: entry?.status, ...claudeScreenReport(entry) })
+export const rosterEntryReport = (entry, online) => ({ partnerId: entry?.partner_id, source: entry?.state_source, online, status: entry?.status, ...screenReport(entry) })

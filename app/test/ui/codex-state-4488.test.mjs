@@ -3,6 +3,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { STATE_SOURCES, partnerStateOf, rosterEntryReport } from '../../ui/lib/partner/partner-state.mjs'
+import { STUCK_SCREENS } from '../../ui/lib/launch/stuck-screens.mjs'
+import { BOX_TEXT, boxView, waitTone } from '../../ui/lib/notice/ask-box.mjs'
+import { buildFriends } from '../../ui/lib/roster/roster.mjs'
 import { RAW_STATUS, screenStatusOf } from '../../ui/lib/partner/partner-status.mjs'
 
 const NOW = Date.parse('2026-12-23T10:00:00Z')
@@ -64,8 +67,25 @@ test('#4488 Codex 名單條目經 partnerStateOf：忙碌、閒置、擋住帶 h
   }
 })
 
-test('#4488 等核准類的值 Codex 報不出來，一律 unknown', () => {
+test('#4488 等核准類的值 app-server 報不出來，沒有畫面說明一律 unknown', () => {
   for (const status of ['waiting', 'away', 'blocked', 'paused']) assert.equal(stateOf(entry(1, status)).state, 'unknown', status)
+})
+
+test('#6443 停在核准的 Codex：來源改成讀畫面，契約是等使用者；忙碌、登入、額度不受影響', () => {
+  const label = STUCK_SCREENS.find(s => s.code === 'codex_approval').label
+  const s = stateOf(entry(1, 'waiting', { detail: label }))
+  assert.deepEqual([s.state, s.source, s.engine, s.via, s.heldBy], ['waiting_user', 'codex-screen', 'codex', 'screen', null])
+  assert.equal(stateOf(entry(1, 'waiting', { detail: label }), false).state, 'offline')
+  for (const status of [OPEN, CLOSED, 'login-required', 'limit']) assert.equal(rosterEntryReport(entry(1, status), true).source, SOURCE, status)
+  assert.equal(partnerStateOf({ ...rosterEntryReport(entry(1, OPEN), true), source: 'codex-screen' }, NOW).state, 'unknown', '讀畫面只說得出等使用者')
+})
+
+test('#6440 停在核准的 Codex 在名單上舉手，點進對話給「開啟終端選擇」；忙碌的那位不舉手', () => {
+  const label = STUCK_SCREENS.find(s => s.code === 'codex_approval').label
+  const agents = [entry(1, 'waiting', { detail: label }), entry(2, OPEN)]
+  const [asking, working] = buildFriends([{ id: 'W', name: '書房電腦', agents }], { selfNode: 'W' }).filter(f => f.partnerId)
+  assert.deepEqual([asking.partnerId, asking.needsInput, waitTone(asking), waitTone(working)], [P(1), true, 'normal', ''])
+  assert.equal(boxView({ friend: asking, canOpen: true }).open, BOX_TEXT.openTerm)
 })
 
 test('#4488 名單條目沒帶來源、來源不對或沒有夥伴代號，都不算數', () => {

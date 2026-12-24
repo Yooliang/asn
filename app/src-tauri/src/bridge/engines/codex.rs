@@ -510,12 +510,14 @@ impl Inner {
         }
         let h = self.refresh_health(false).await;
         let wins = self.open_windows().await;
+        let screens = self.ctx.home.join(".asn").join(crate::bridge::roster::SCREEN_DIR);
         let mut map = HashMap::new();
         let mut out = vec![];
         for (mut w, cw) in wins {
             if !h.ok && !h.status.is_empty() {
-                w.status = Some(h.status.clone()); // 沒登入／額度用完：名單上標示，橋照常列出
+                w.status = Some(h.status.clone());
             }
+            crate::bridge::roster::codex_waiting::apply_open_turn_screen(&mut w, &screens, now_ms());
             map.insert(w.name.clone(), cw);
             out.push(w);
         }

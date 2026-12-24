@@ -165,7 +165,7 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
                 .collect();
             let ids: Vec<&str> = all.iter().map(|(id, _)| id.as_str()).collect();
             let mut windows: Vec<(String, super::screen_watch::Pace)> = Vec::new();
-            let codex = terms.codex_threads();
+            let codex: Vec<(String, String)> = terms.codex_threads().into_iter().filter(|(_, thread)| crate::bridge::roster::valid_sid(thread)).collect();
             for (id, _) in &all {
                 if let Some((_, thread)) = codex.iter().find(|(row, _)| row == id) {
                     windows.push((id.clone(), pace_of(crate::bridge::engines::codex_turns::state_of(thread).as_deref())));
@@ -229,7 +229,7 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
                     let other_account = super::claude_screen::status_code(super::claude_screen::ClaudeScreenKind::OtherAccount);
                     *code != other_account || !(auto_pressed || account.pending(&id, now))
                 });
-                if let Some((_, sid)) = matched.iter().find(|(w, _)| *w == id) {
+                if let Some((_, sid)) = matched.iter().chain(&codex).find(|(w, _)| *w == id) {
                     write_screen_code(&screen_dir, sid, code, now);
                 }
                 let shown = all.iter().find(|(w, _)| *w == id).map(|(_, name)| name.as_str());
