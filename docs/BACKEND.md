@@ -217,7 +217,7 @@ LINE 註冊同意（#4409，擁有者 12-24 定「先勾同意，才建立 ASN �
 
 ### 收入（#7419）
 
-`relay.income_entries` 一列是一張訂單裡的一件商品（`kind` 是 `order`）、入帳後被扣回的一筆（`clawback`，金額是負的，`of_id` 指向原本那筆），或店家直接付的廣告（`ad`，#7421 才會寫進來）。買家的資料沒有欄位可以放，匯入時多帶一欄就整份不收。
+`relay.income_entries` 一列是一張訂單裡的一件商品（`kind` 是 `order`）、入帳後被扣回的一筆（`clawback`，金額是負的，`of_id` 指向原本那筆），或店家直接付的廣告（`ad`）。買家的資料沒有欄位可以放，匯入時多帶一欄就整份不收。
 
 金額分四種，不混著加：`estimated` 預估、`completed` 已完成、`approved` 已核定、`paid` 已入帳。「賺了多少」是 `earned`，等於已核定加已入帳。商品照代號 `code` 對 `explore_products.affiliate_code`，對不到也收，`product` 是 `null`。
 
@@ -227,12 +227,15 @@ LINE 註冊同意（#4409，擁有者 12-24 定「先勾同意，才建立 ASN �
 | `income_import` | 同上 | 存。有一筆不對就回 `bad_rows`，整份不存；一次最多 500 筆 |
 | `income_list` | `from`、`to`、`state`、`product`、`order_no`、`unmatched`、`skip`（都可省） | 一筆一筆看，新的在前，一次 50 筆 |
 | `income_totals` | `from`、`to`（可省） | `totals`、`months`、`products` 三種加總，不同幣別分開；`reported` 是每個來源最後一份報告的時間 |
+| `income_ad_save` | `ad`、`amount`、`currency`、`tax_included`、`runs_from`、`runs_to`、`received_on`，改的時候再加 `id`、`updated_at` | 記一筆店家直接付的廣告（#7421）。`ad` 是廣告的 `key`，建好不能換；`received_on` 是 `null` 就算 `completed`，填了收到的日期才算 `paid` |
+| `income_ad_delete` | `id`、`updated_at` | 刪掉記錯的那一筆，只能刪廣告 |
 
 `rows` 每一筆是 `{order_no, line, code, bought, same_item, order_amount, amount, currency, state, reason, ordered_at, completed_at}`；`line` 分開同一張訂單的幾件商品，`same_item` 是 `false` 表示客人買的是別件，時間要帶時區。同一筆以 `source`、`order_no`、`line` 認，`reported_at` 比較新的才蓋得過去。
 
 - 有 `reason` 就是取消或退貨：金額歸零、列留著，原本的金額放在 `voided`。
 - 已入帳的那一列不會再改。之後的報告金額變少，就另記一筆扣回，算在報告那個月；金額變多會回 `more_than_paid`，要人先查。
 - 月份照台灣時間切。
+- 廣告照走載的天數分到每一天再加總，所以跨月的廣告每個月各算一部分，加起來等於總額；`from`、`to` 只切到一段時，只算那幾天。只做記錄，不收款、不開發票。
 
 ## 部署與 migration（負責的 session 自行判斷）
 
