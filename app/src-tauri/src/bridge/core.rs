@@ -48,6 +48,7 @@ mod usage_tick;
 mod archive_sync;
 mod wait_notice;
 mod outbox;
+mod room_outbox;
 mod rename;
 mod partner_notice;
 mod roster_notice;
@@ -450,6 +451,7 @@ pub struct Core {
     up_retry: upstream_retry::Book,
     /// 回信寄件匣（#1135，見 core/outbox.rs）
     outbox: outbox::Outbox,
+    room_outbox: room_outbox::RoomOutbox,
     /// 啟動時發現寄件匣存檔壞了（已改名留著）：還欠本人一則通知，第一次 tick 時送一次（見 core/outbox.rs）
     /// 值＝發現壞檔的時間（Core::new 的 now）；None＝沒有待送的通知
     outbox_bad_pending: Option<u64>,

@@ -256,11 +256,17 @@ pub(crate) fn server_error_line(name: &str, status: u16, attempt: usize, body: &
     format!("[ASN] relay {name} HTTP {status}（第 {attempt} 次）回應內容：{}", body_excerpt(body))
 }
 
+const CONNECT_PHASE: &str = "連線階段";
+
+pub(crate) fn never_sent(err: &str) -> bool {
+    err.contains(&format!("（{CONNECT_PHASE}"))
+}
+
 pub(crate) fn net_err(e: reqwest::Error) -> String {
     let kind = if e.is_timeout() {
         crate::err_code::TIMED_OUT
     } else if e.is_connect() {
-        "連線階段"
+        CONNECT_PHASE
     } else if e.is_body() || e.is_decode() {
         "讀回應"
     } else if e.is_request() {

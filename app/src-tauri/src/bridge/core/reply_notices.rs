@@ -226,14 +226,7 @@ impl Core {
                 self.log.line(&format!("room reply from {from} room={} #{} marked no-reply: not posted", r.id, r.seq));
                 return;
             }
-            // 節點本身是成員時以節點發言；視窗是成員時以「節點~視窗」發言
-            let posted = self.post_room_why(&r, &text).await;
-            let ok = posted.is_ok();
-            match &posted {
-                Ok(()) => self.corr_note(self.partner_seen(from).as_ref(), Dir::Replied, from, &format!("群組 {}", r.id), &o.id, &text, &[]),
-                // 不能默默丟掉（#1135）：不自動重貼（後台沒有去重，可能貼兩次），只告訴人
-                Err(e) => self.tell_room_reply_failed(from, &o.id, e).await,
-            }
+            let ok = self.post_room_reply(from, &o.id, &r, &text).await;
             self.log.line(&format!("room reply from {from} -> room={} #{} posted={ok}", r.id, r.seq));
             return;
         }

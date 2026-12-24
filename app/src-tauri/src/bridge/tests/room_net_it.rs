@@ -1,0 +1,104 @@
+use super::rooms_launch::{rmsg, room};
+use super::*;
+use crate::relay::Relay;
+
+const DAY: u64 = 86_400_000;
+
+fn dead() -> Arc<Relay> {
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    drop(l);
+    Arc::new(Relay::new(format!("http://127.0.0.1:{port}/relay"), "fake-test-key".into(), "T".into(), "T-ASN".into()))
+}
+
+async fn asked(n: u64) -> (H, Vec<String>) {
+    let mut h = harness(&[("T-視窗甲", "idle")]).await;
+    let msgs = (0..n).map(|i| rmsg(2 + i, json!({"forMe": {"T-視窗甲": true}}))).collect();
+    h.fr.st.lock().unwrap().rooms = vec![room(msgs, json!([{"member": "T~T-視窗甲", "read_seq": 1}]))];
+    h.core.pull("test", T0).await;
+    let ids: Vec<String> = h.core.pending.iter().map(|p| p.id.clone()).collect();
+    for id in &ids {
+        worker_ok(&mut h.core, id, T0 + 1).await;
+    }
+    (h, ids)
+}
+
+async fn answer(h: &mut H, text: &str, at: u64) {
+    h.core.on_worker_line(res(&reply_block("T-視窗甲", text)), at).await;
+}
+
+fn posted(h: &H) -> Vec<String> {
+    h.fr.st.lock().unwrap().room_posts.iter().map(|p| p["body"].as_str().unwrap_or("").to_string()).collect()
+}
+
+#[tokio::test]
+async fn 群組回答時剛好斷線_網路回來後自己貼上_只貼一次_也不叫視窗重寄() {
+    let (mut h, _) = asked(1).await;
+    let live = std::mem::replace(&mut h.core.relay, dead());
+    let before = h.said().len();
+    answer(&mut h, "報價整理好了", T0 + 2).await;
+    assert_eq!(h.core.room_outbox_len(), 1);
+    assert!(!h.said()[before..].iter().any(|s| s.contains("回信沒有送出去")), "{:?}", h.said());
+    h.core.room_outbox_tick(T0 + 20_000).await;
+    assert_eq!(h.core.room_outbox_len(), 1, "還沒好就留著");
+    h.core.relay = live;
+    h.core.room_outbox_tick(T0 + 21_000).await;
+    assert!(posted(&h).is_empty(), "還沒到下一次的時間");
+    h.core.room_outbox_tick(T0 + 20_000 + 60_000).await;
+    h.core.room_outbox_tick(T0 + 200_000).await;
+    assert_eq!(posted(&h), vec!["報價整理好了".to_string()]);
+    assert_eq!(h.core.room_outbox_len(), 0);
+}
+
+#[tokio::test]
+async fn 前一則還在等時_後一則排在後面_貼上的順序不變() {
+    let (mut h, _) = asked(2).await;
+    let live = std::mem::replace(&mut h.core.relay, dead());
+    answer(&mut h, "第一則", T0 + 2).await;
+    h.core.relay = live;
+    answer(&mut h, "第二則", T0 + 3).await;
+    assert!(posted(&h).is_empty(), "{:?}", posted(&h));
+    h.core.room_outbox_tick(T0 + 20_000).await;
+    assert_eq!(posted(&h), vec!["第一則".to_string(), "第二則".to_string()]);
+}
+
+#[tokio::test]
+async fn 斷線時把電腦重開_留著的回答照樣貼上() {
+    let (mut h, _) = asked(1).await;
+    let live = std::mem::replace(&mut h.core.relay, dead());
+    answer(&mut h, "重開前答好的", T0 + 2).await;
+    drop(live);
+    h.core = new_core(&h.fr, h.work.path(), h.sessions.path(), h.sink.clone(), T0 + 5_000);
+    assert_eq!(h.core.room_outbox_len(), 1);
+    h.core.room_outbox_tick(T0 + 5_001).await;
+    assert_eq!(posted(&h), vec!["重開前答好的".to_string()]);
+}
+
+#[tokio::test]
+async fn 連上後後台不收_告訴視窗一次_不一直重貼() {
+    let (mut h, _) = asked(1).await;
+    let live = std::mem::replace(&mut h.core.relay, dead());
+    answer(&mut h, "機密內文", T0 + 2).await;
+    h.core.relay = live;
+    h.fr.st.lock().unwrap().room_post_status = 500;
+    let before = h.said().len();
+    h.core.room_outbox_tick(T0 + 20_000).await;
+    h.core.room_outbox_tick(T0 + 200_000).await;
+    let said: Vec<String> = h.said()[before..].iter().filter(|s| s.contains("回信沒有送出去")).cloned().collect();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(!said[0].contains("機密內文"));
+    assert_eq!((posted(&h).len(), h.core.room_outbox_len()), (1, 0));
+}
+
+#[tokio::test]
+async fn 斷線超過一天_放棄並告訴視窗() {
+    let (mut h, _) = asked(1).await;
+    h.core.relay = dead();
+    answer(&mut h, "過期的", T0 + 2).await;
+    h.core.room_outbox_tick(T0 + DAY - 10).await;
+    assert_eq!(h.core.room_outbox_len(), 1);
+    let before = h.said().len();
+    h.core.room_outbox_tick(T0 + DAY + 200_000).await;
+    assert_eq!(h.core.room_outbox_len(), 0);
+    assert!(h.said()[before..].iter().any(|s| s.contains("回信沒有送出去")), "{:?}", h.said());
+}
