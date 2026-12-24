@@ -116,7 +116,7 @@ fn pick_linux_terminal() -> Option<Term> {
     let tries: &[(&str, &[&str], &[&str])] = &[
         ("gnome-terminal", &[] as &[&str], &["--", "bash", "-lc"]),
         ("konsole", &[], &["-e", "bash", "-lc"]),
-        ("xfce4-terminal", &[], &["-e", "bash", "-lc"]),
+        ("xfce4-terminal", &[], &["-x", "bash", "-lc"]),
         ("xterm", &[], &["-e", "bash", "-lc"]),
     ];
     for dir in path.split(':').filter(|d| !d.is_empty()) {

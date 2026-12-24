@@ -181,15 +181,16 @@ export async function launchersLoop() {
   await launchersPace.tick()
   setTimeout(() => void launchersLoop(), LAUNCHERS_TICK_MS)
 }
-export const piSetup = reactive({ raw: null, busy: false, confirm: false, msg: '' })
+export const piSetup = reactive({ raw: null, busy: false, confirm: false, msg: '', failed: false })
+export function sayPiSetup(msg, failed = false) { piSetup.msg = msg; piSetup.failed = failed }
 export async function loadPiSetup() {
   if (!piLocalApi) return
   try { piSetup.raw = await piLocalApi.piSetupStatus() } catch { piSetup.raw = null }
 }
 export async function runPiSetup(call, doneText) {
   if (piSetup.busy) return
-  piSetup.busy = true; piSetup.confirm = false; piSetup.msg = ''
-  try { piSetup.raw = await call(); piSetup.msg = doneText } catch (e) { piSetup.msg = piSetupError(e) } finally { piSetup.busy = false }
+  piSetup.busy = true; piSetup.confirm = false; sayPiSetup('')
+  try { piSetup.raw = await call(); sayPiSetup(doneText) } catch (e) { sayPiSetup(piSetupError(e), true) } finally { piSetup.busy = false }
 }
 if (!info.shot) void reloadReleases()   // 啟動時先讀一次（讀成功的 Rust 端留 10 分鐘，之後開設定頁不重抓）
 export async function loadLaunchPrefs() {

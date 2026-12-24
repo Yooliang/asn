@@ -7,6 +7,7 @@
 use super::catalog::{tool, InstallKind, ToolDef};
 use super::detect::binary_on_path;
 use super::types::InstallResult;
+#[cfg(windows)]
 use std::process::Command;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -169,21 +170,7 @@ fn spawn_interactive_terminal(program: &str, args: &[String]) -> Result<(), Stri
     }
     #[cfg(not(windows))]
     {
-        let joined = args.join(" ");
-        let inner = format!("{program} {joined}; echo; echo '登入完成後可關閉此視窗。'; exec bash");
-        for (term, term_args) in [
-            ("x-terminal-emulator", vec!["-e", "bash", "-lc", &inner]),
-            ("gnome-terminal", vec!["--", "bash", "-lc", &inner]),
-            ("konsole", vec!["-e", "bash", "-lc", &inner]),
-            ("xfce4-terminal", vec!["-e", "bash", "-lc", &inner]),
-            ("xterm", vec!["-e", "bash", "-lc", &inner]),
-        ] {
-            if binary_on_path(term) {
-                Command::new(term).args(term_args).spawn().map_err(|e| format!("無法開啟登入用終端機：{e}"))?;
-                return Ok(());
-            }
-        }
-        Err("找不到圖形終端機；請手動開啟終端機執行登入。".into())
+        super::login_terminal::open(program, args)
     }
 }
 
