@@ -189,9 +189,6 @@ pub(super) async fn run_remote_relogin(handle: AppHandle, relay: Arc<Relay>, ask
     wins::close_setup_progress(&handle, round);
 }
 
-/// #933 PR-5b：手機要這台登入裝置碼型 CLI（Codex、Grok）。依序：各家共用的登入把關（login_gate：同一個人、本機允許的手機、
-/// 簽章、欄位、到期、沒處理過）→ 有驗證過的執行檔 → 開進度小窗（看得到、能取消）→ 跑登入，網址＋代碼加密後放回後台給那支手機
-/// → 回報結果（固定句子，不帶網址或代碼）。任何一步不過就不跑登入、不送任何東西
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 pub(super) async fn run_remote_device_login(handle: AppHandle, relay: Arc<Relay>, ask: relay::SetupAsk) {

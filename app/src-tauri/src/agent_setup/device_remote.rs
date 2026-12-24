@@ -68,7 +68,6 @@ impl Show for RemoteShow {
     }
 }
 
-/// 進度小窗的文字（固定句子，不帶網址或代碼）
 pub fn step_json(s: super::device_login::Step) -> serde_json::Value {
     use super::device_login::Step;
     let text = match s {

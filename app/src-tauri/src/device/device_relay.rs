@@ -58,22 +58,14 @@ pub fn canon(pairs: &[(&str, Value)]) -> String {
 
 pub const NOT_ALLOWED_TEXT: &str = "這台電腦沒有允許這支手機替它登入：請在這台電腦的「設定 → 安全性」，打開「手機替這台登入」底下這支手機的開關";
 
-/// 拒絕的原因（給人看的固定句子；不帶網址、代碼、金鑰）
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refuse {
-    /// 本機不認得這支手機（從沒互看過）：一律拒絕
     UnknownPhone,
-    /// 認得，但本人沒在這台的設定頁允許它替這台登入
     NotAllowed,
-    /// 這支手機的設備金鑰和本機記住的不同
     KeyChanged,
-    /// 簽章驗不過
     BadSignature,
-    /// 內容不對（欄位、格式、對象、種類）
     Bad(&'static str),
-    /// 過期或到期時間太遠
     Expired,
-    /// 這個請求編號已經處理過
     Replayed,
 }
 

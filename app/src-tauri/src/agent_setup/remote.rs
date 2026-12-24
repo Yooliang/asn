@@ -39,7 +39,6 @@ pub fn gate(switch_on: bool, token: Option<&str>, requested_by: &str) -> Gate {
     gate_login(token, requested_by)
 }
 
-/// 只登入、不安裝的本機把關，各家共用（#1592、#7282）：不看「允許從手機安裝並登入」，要這台登入著 ASN 帳號，而且和送出請求的是同一個人
 pub fn gate_login(token: Option<&str>, requested_by: &str) -> Gate {
     if !is_uuid(requested_by) {
         return Gate::Refuse(REFUSE_BAD_REQUEST);
@@ -150,7 +149,6 @@ mod tests {
         assert_eq!(gate_login(Some(&t1), U2), Gate::Refuse(REFUSE_OTHER_ACCOUNT));
         assert_eq!(gate_login(Some(&t1), "evil"), Gate::Refuse(REFUSE_BAD_REQUEST));
         assert_eq!(gate_login(Some(&t1), ""), Gate::Refuse(REFUSE_BAD_REQUEST));
-        // 安裝那條仍然先看開關，開著時和重新登入的人身分檢查一致
         for (tok, by) in [(Some(t1.as_str()), U1), (Some(t1.as_str()), U2), (None, U1), (Some(t1.as_str()), "evil")] {
             assert_eq!(gate(true, tok, by), gate_login(tok, by));
         }
@@ -172,7 +170,6 @@ mod tests {
         let (g, begin) = (body.find("gate_login(").unwrap(), body.find("start_claude_relogin(").unwrap());
         assert!(g < begin, "先過本人把關才開始");
         assert!(body.contains("ask.kind == \"claude\""), "重新登入只對 Claude");
-        // 入口：模式是 relogin 才走這條；不認得的模式一律拒絕，不當成安裝
         let remote = lib.find("async fn run_remote_setup(").unwrap();
         let rbody = &lib[remote..remote + lib[remote..].find("\n}\n").unwrap()];
         assert!(rbody.contains("ask.mode == \"relogin\"") && rbody.contains("ask.mode != \"install\""));

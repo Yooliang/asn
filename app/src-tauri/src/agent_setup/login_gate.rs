@@ -38,7 +38,7 @@ pub fn admit(data_dir: &Path, me: &str, token: Option<&str>, ask: &SetupAsk, now
     let known = device_id::live::known(data_dir).map_err(|e| deny(e, KNOWN_UNREADABLE))?;
     let req = verify_request(&d.payload, &d.sig, &ask.kind, me, &d.p_node, d.p_sign_pub.as_deref(), &known, now).map_err(|r| deny(format!("{r:?}"), r.text()))?;
     if req.rid != d.rid {
-        return Err(deny("要求編號對不上", BAD_FORMAT));
+        return Err(deny("rid mismatch", BAD_FORMAT));
     }
     view_seen::record_in(data_dir, LOGIN_SEEN_FILE, &req.rid, req.exp, now).map_err(|e| deny(e, SEEN_UNSAVED))?;
     Ok(req)
