@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
+import { waitFor } from '../helpers/wait-for.mjs'
 
 const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })
 globalThis.Vue = probe.Vue
@@ -227,11 +228,10 @@ test('#7805 打開不長的對話：頂端多一行「沒有更早的了」時�
   p = await open([], { loadOlder, tail: () => (p?.m.find('.older-note') ? 27 : 0) })
   await p.update(rows(1, 4))
   assert.ok(done, '訊息只比畫面多一點，最下面也在頂端附近，會先問有沒有更早的')
-  await new Promise(r => setTimeout(r, 120))
+  await waitFor(() => p.m.find('.older-note'), { what: '頂端那一行' })
   done()
-  await new Promise(r => setTimeout(r, 120))
-  assert.match(p.m.find('.older-note').textContent, /沒有更早/)
-  assert.equal(p.top(), p.bottom())
+  await waitFor(() => /沒有更早/.test(p.m.find('.older-note').textContent), { what: '問完了' })
+  await waitFor(() => p.top() === p.bottom(), { what: '停在最新一則' })
   p.m.unmount()
 })
 
