@@ -33,18 +33,10 @@ const PHN = 'phn7a1', W1 = 'wrk9b2', Q2 = 'oth3c4', Q3 = 'oth5d6'
 const L2 = 'U' + '2'.repeat(32), L3 = 'U' + '3'.repeat(32)
 const hash = s => createHash('sha256').update(s).digest('hex')
 
-let base
-const baseDump = () => base ??= (async () => {
-  const db = new PGlite()
-  try {
-    await db.exec(SUPABASE_STUBS)
-    for (const f of files.filter(f => f < F)) await db.exec(runnable(readMigration(f)))
-    return await db.dumpDataDir('none')
-  } finally { await db.close() }
-})()
+const baseSteps = [SUPABASE_STUBS, ...files.filter(f => f < F).map(f => runnable(readMigration(f)))]
 
 async function world(sql = mig) {
-  const db = track(new PGlite({ loadDataDir: await baseDump() }))
+  const db = track(await PGlite.after(baseSteps))
   if (sql) await db.exec(sql)
   await db.exec(`
     insert into auth.users(id, email) values ('${U1}', 'a@x.y'), ('${U2}', 'b@x.y'), ('${U3}', 'c@x.y');
