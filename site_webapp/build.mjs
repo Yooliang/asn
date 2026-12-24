@@ -25,6 +25,8 @@ export const WEBAPP_FORBIDDEN = Object.freeze(GENERIC_FORBIDDEN.filter(r => r.la
 const ROOT_OPTION = 'const app = createApp({'
 const VUE_TAG = '<script src="../../vendor/vue.global.prod.js"></script>'
 const TEMPLATES_TAG = `<script src="../../${TEMPLATE_FILE}"></script>`
+const LIST_SCRIPT_TAG = '<script type="module" src="list.js"></script>'
+const ROOT_SAFE_LIST_SCRIPT_TAG = `<script type="module" src="../../${LIST_SCRIPT}"></script>`
 
 const leftOut = rel => {
   const parts = rel.split(path.sep)
@@ -33,8 +35,9 @@ const leftOut = rel => {
 
 export const prepareListPage = html => {
   if (!html.includes(VUE_TAG)) throw new Error('list.html 找不到載入 Vue 的那一行，網頁版樣板沒地方接')
+  if (html.split(LIST_SCRIPT_TAG).length !== 2) throw new Error('list.html 找不到唯一一行載入 list.js，根網址打開時接不上清單頁程式')
   const { inner, html: emptied } = splitRoot(html)
-  return { rootTemplate: inner, html: insertWebBoot(emptied.replace(VUE_TAG, `${VUE_TAG}\n${TEMPLATES_TAG}`)) }
+  return { rootTemplate: inner, html: insertWebBoot(emptied.replace(VUE_TAG, `${VUE_TAG}\n${TEMPLATES_TAG}`).replace(LIST_SCRIPT_TAG, ROOT_SAFE_LIST_SCRIPT_TAG)) }
 }
 
 export const prepareListScript = source => {

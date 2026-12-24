@@ -88,12 +88,12 @@ pub fn build_launchers_body(ids: Option<&[String]>) -> Result<Value, String> {
     match ids {
         None => Ok(json!({})),
         Some(l) if l.len() <= 20 && l.iter().all(|i| is_uuid_str(i)) => Ok(json!({ "ids": l })),
-        Some(_) => Err("查詢的編號格式不對".into()),
+        Some(_) => Err("要查的開窗紀錄格式不對".into()),
     }
 }
 
 pub fn build_launch_cancel_body(id: &str) -> Result<Value, String> {
-    if is_uuid_str(id) { Ok(json!({ "id": id })) } else { Err("這次開窗的編號格式不對".into()) }
+    if is_uuid_str(id) { Ok(json!({ "id": id })) } else { Err("這次開窗的紀錄格式不對".into()) }
 }
 
 pub const PARTNER_OPS: [&str; 8] = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove"];
@@ -110,7 +110,7 @@ fn partner_id_field(o: &serde_json::Map<String, Value>) -> Result<Option<&str>, 
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(s)) if s.is_empty() => Ok(None),
         Some(Value::String(s)) if valid_partner_id(s) => Ok(Some(s.as_str())),
-        Some(_) => Err("夥伴編號格式不對".into()),
+        Some(_) => Err(crate::bridge::partner_ops::NO_PARTNER_ID.into()),
     }
 }
 
@@ -258,7 +258,7 @@ pub fn build_partner_usage_since_body(raw: &Value) -> Result<Value, String> {
     if !crate::identity::valid_id(node) {
         return Err(format!("電腦代號格式不對：{node}"));
     }
-    let pid = partner_id_field(o)?.ok_or("夥伴編號格式不對")?;
+    let pid = partner_id_field(o)?.ok_or(crate::bridge::partner_ops::NO_PARTNER_ID)?;
     Ok(json!({ "node": node, "partner_id": pid }))
 }
 
@@ -348,10 +348,9 @@ pub fn build_term_decide_body(id: &str, decision: &str, choice_n: Option<i64>, h
 }
 
 pub fn build_partner_ops_body(ids: &[String]) -> Result<Value, String> {
-    uuid_ids_body(ids, "查詢的編號格式不對")
+    uuid_ids_body(ids, "要查的操作紀錄格式不對")
 }
 
-/// 群組代號：英數、底線、連字號，1～32 字（與後台同一條規則，也和設備代號同一條：identity::valid_id）
 pub fn valid_room_id(s: &str) -> bool {
     crate::identity::valid_id(s)
 }
