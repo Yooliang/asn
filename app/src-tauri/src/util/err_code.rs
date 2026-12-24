@@ -35,18 +35,54 @@ pub fn is_api_connect_failed(e: &str) -> bool {
     e.contains(&connect_failed("", ""))
 }
 
-/// 拿掉開頭的 `[前綴:名稱]`。不經 invoke 出口、直接給人看的路徑（命令列等）要先過這支
+const CODE_MAX: usize = 80;
+
+fn is_code(c: &str) -> bool {
+    let word = |s: &str| s.starts_with(|x: char| x.is_ascii_lowercase()) && s.bytes().all(|x| x.is_ascii_lowercase() || x.is_ascii_digit() || x == b'_');
+    c.len() <= CODE_MAX && c.split_once(':').is_some_and(|(domain, name)| word(domain) && word(name))
+}
+
+#[cfg(test)]
+pub(crate) fn coded(domain: &str, word: &str, params: &[(&str, &str)]) -> String {
+    coded_from(crate::i18n::zh_hant, domain, word, params)
+}
+
+#[cfg(test)]
+fn coded_from(sentence_of: impl Fn(&str, &[(&str, &str)]) -> Option<String>, domain: &str, word: &str, params: &[(&str, &str)]) -> String {
+    let code = format!("{domain}:{word}");
+    debug_assert!(is_code(&code), "代碼寫法不對：{code}");
+    let key = format!("err.{domain}.{word}");
+    let sentence = sentence_of(&key, params);
+    debug_assert!(sentence.is_some(), "繁中字串表沒有 {key}");
+    if sentence.is_none() {
+        elog!("[錯誤代碼] 繁中字串表沒有 {key}，只送代碼");
+    }
+    let given: serde_json::Map<String, serde_json::Value> = params.iter().map(|(slot, value)| (slot.to_string(), (*value).into())).collect();
+    let json = if given.is_empty() { String::new() } else { serde_json::Value::Object(given).to_string() };
+    format!("[{code}]{json} {}", sentence.unwrap_or_default())
+}
+
+fn after_params(rest: &str) -> &str {
+    if !rest.starts_with('{') {
+        return rest;
+    }
+    let mut values = serde_json::Deserializer::from_str(rest).into_iter::<serde::de::IgnoredAny>();
+    match values.next() {
+        Some(Ok(_)) => &rest[values.byte_offset()..],
+        _ => rest,
+    }
+}
+
 pub fn strip_code(e: &str) -> &str {
-    let code = |c: &str| c.split_once(':').is_some_and(|(a, b)| [a, b].iter().all(|s| !s.is_empty() && s.bytes().all(|x| x.is_ascii_lowercase() || x == b'_')));
-    match e.strip_prefix('[').and_then(|r| r.split_once(']')) {
-        Some((c, rest)) if code(c) => rest.trim_start(),
+    match e.trim_start().strip_prefix('[').and_then(|r| r.split_once(']')) {
+        Some((c, rest)) if is_code(c) => after_params(rest).trim_start(),
         _ => e,
     }
 }
 
 #[cfg(test)]
 mod error_code_tests {
-    use super::{signed_out, strip_code};
+    use super::{coded, coded_from, signed_out, strip_code};
 
     #[test]
     fn 尚未登入帶代號_拿掉後是原本那句() {
@@ -59,8 +95,57 @@ mod error_code_tests {
     }
 
     #[test]
+    fn _6571_照共用案例拿掉代碼與參數() {
+        let v: serde_json::Value = serde_json::from_str(include_str!("../../../../shared/test-vectors/err-code.json")).unwrap();
+        let cases = v["cases"].as_array().unwrap();
+        assert!(cases.iter().any(|c| c["params"].is_object()), "案例檔要有帶參數的案例");
+        for c in cases {
+            assert_eq!(strip_code(c["input"].as_str().unwrap()), c["text"].as_str().unwrap(), "{}", c["name"]);
+        }
+        assert_eq!(v["max"], super::CODE_MAX);
+    }
+
+    fn made(sentence: &str, domain: &str, word: &str, params: &[(&str, &str)]) -> String {
+        coded_from(|_, _| Some(sentence.to_string()), domain, word, params)
+    }
+
+    #[test]
+    fn _6574_產生的錯誤跟共用案例一字不差_拿掉代碼就是原本那句() {
+        let v: serde_json::Value = serde_json::from_str(include_str!("../../../../shared/test-vectors/err-code.json")).unwrap();
+        let cases = v["made"].as_array().unwrap();
+        assert!(cases.len() >= 6);
+        for c in cases {
+            let s = |k: &str| c[k].as_str().unwrap();
+            let params: Vec<(&str, &str)> = c["params"].as_object().map(|o| o.iter().map(|(slot, value)| (slot.as_str(), value.as_str().unwrap())).collect()).unwrap_or_default();
+            let out = made(s("sentence"), s("domain"), s("word"), &params);
+            assert_eq!(out, s("output"), "{}", c["name"]);
+            assert_eq!(strip_code(&out), s("sentence"), "{}", c["name"]);
+        }
+    }
+
+    #[test]
+    fn _6574_句子照領域與名稱去查_參數一起交給它代入() {
+        let out = coded_from(|key, params| Some(format!("{key}／{}", params[0].1)), "launch", "name_taken", &[("name", "小明")]);
+        assert_eq!(strip_code(&out), "err.launch.name_taken／小明");
+    }
+
+    #[test]
+    #[should_panic(expected = "繁中字串表沒有 err.launch.no_such_code")]
+    fn _6574_字串表沒有這句就當場失敗_不悄悄送出鍵名() {
+        coded("launch", "no_such_code", &[]);
+    }
+
+    #[test]
+    fn _6574_代碼寫法畫面拆不開的當場失敗() {
+        for (domain, word) in [("Launch", "failed"), ("launch", "name-taken"), ("", "failed"), ("launch", ""), ("launch", "a:b"), ("launch", &"n".repeat(74))] {
+            assert!(std::panic::catch_unwind(|| made("句子", domain, word, &[])).is_err(), "{domain}:{word}");
+        }
+    }
+
+    #[test]
     fn 命令列看得到的密碼請求錯誤不帶代號() {
-        let shown = crate::secret_remote::requester::Failure::Backend(signed_out("無法確認密碼請求")).to_string();
-        assert_eq!(shown, "尚未登入，無法確認密碼請求");
+        let shown = |e: String| crate::secret_remote::requester::Failure::Backend(e).to_string();
+        assert_eq!(shown(signed_out("無法確認密碼請求")), "尚未登入，無法確認密碼請求");
+        assert_eq!(shown("[auth:signed_out]{\"name\":\"甲}乙\"} 尚未登入".into()), "尚未登入");
     }
 }

@@ -17,17 +17,39 @@ export const isConnectFailed = msg => String(msg ?? '').includes(CONNECT_FAILED)
 export const isTimeout = msg => String(msg ?? '').includes(TIMED_OUT) || /timed? ?out/i.test(String(msg ?? ''))
 export const isOffline = msg => isConnectFailed(msg) || isTimeout(msg)
 
-/**
- * 後端設定層的錯誤開頭有固定代號，invoke 出口（ui/lib/core/tauri.mjs）已把它拆到 err.code、message 只剩白話句，所以正常情況這裡用不到；
- * 留著當保險：萬一有字串沒經過出口，給人看的文字也不會冒出代號。log 保留原文。沒有代號的字串原樣回傳
- */
-export const stripCode = s => String(s ?? '').replace(/^\s*\[[a-z]+:[a-z_]+\]\s*/, '')
+const CODE_HEAD = /^\s*\[(?=[^\]]{1,80}\])([a-z][a-z0-9_]*:[a-z][a-z0-9_]*)\]/
 
-/**
- * 預設：沒有對照時，畫面顯示的就是錯誤原文。
- * Tauri 的 Err(String) 若沒經過 lib/core/tauri.mjs 會以「字串」拋出（e.message 是 undefined），所以字串、Error、
- * 帶 message 的物件都取得出文字；取不到（undefined、null、空字串、沒有 message 的物件）就回通用白話，絕不回空字串。
- */
+const jsonEnd = s => {
+  let depth = 0
+  let quoted = false
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i]
+    if (quoted) {
+      if (c === '\\') i++
+      else if (c === '"') quoted = false
+    } else if (c === '"') quoted = true
+    else if (c === '{') depth++
+    else if (c === '}' && --depth === 0) return i + 1
+  }
+  return 0
+}
+
+const splitParams = s => {
+  const end = s.startsWith('{') ? jsonEnd(s) : 0
+  if (!end) return { text: s }
+  try { return { params: JSON.parse(s.slice(0, end)), text: s.slice(end) } } catch { return { text: s } }
+}
+
+export const splitCode = s => {
+  const raw = String(s ?? '')
+  const head = CODE_HEAD.exec(raw)
+  if (!head) return { text: raw }
+  const { params, text } = splitParams(raw.slice(head[0].length))
+  return { code: head[1], params, text: text.trimStart() }
+}
+
+export const stripCode = s => splitCode(s).text
+
 export const plainMessage = (e, fallback) => {
   const raw = typeof e === 'string' ? e : e?.message
   const s = typeof raw === 'string' ? stripCode(raw).trim() : ''
