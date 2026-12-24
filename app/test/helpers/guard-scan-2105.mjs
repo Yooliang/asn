@@ -10,15 +10,24 @@ export const importsFrom = (source, exit, module) => {
   const masked = lexJs(source).masked
   for (const m of masked.matchAll(/(?<![\w$.])import\s*(\{[^}]*\}|\*\s*as\s+[\w$]+)\s*from\s*(['"])( *)\2/g)) {
     const from = source.slice(m.index + m[0].length - 1 - m[3].length, m.index + m[0].length - 1)
-    if (path.posix.basename(from) !== module + '.mjs') continue
+    if (path.posix.normalize(from) !== '../helpers/' + module + '.mjs') continue
     if (m[1].startsWith('*') || m[1].slice(1, -1).split(',').some(part => part.trim().split(/\s+/)[0] === exit)) return true
   }
   return false
 }
+const startsImport = (tokens, at) => {
+  const token = tokens[at], next = tokens[at + 1]
+  if (token.kind !== 'name' || token.value !== 'import' || !next) return false
+  if (at > 0 && !token.newlineBefore && tokens[at - 1].value !== ';' && tokens[at - 1].value !== '}') return false
+  if (next.kind === 'string') return true
+  let end = at + 1
+  while (end < tokens.length && (tokens[end].kind === 'name' || ['{', '}', ',', '*'].includes(tokens[end].value))) end++
+  return tokens[end]?.kind === 'string' && tokens[end - 1].value === 'from'
+}
 export const bindsLocally = (source, exit) => {
   const { tokens } = lexJs(source), kept = []
   for (let i = 0; i < tokens.length; i++) {
-    if (tokens[i].kind === 'name' && tokens[i].value === 'import' && tokens[i - 1]?.value !== '.' && !['(', '.'].includes(tokens[i + 1]?.value)) {
+    if (startsImport(tokens, i)) {
       while (i < tokens.length && tokens[i].kind !== 'string') i++
       continue
     }
