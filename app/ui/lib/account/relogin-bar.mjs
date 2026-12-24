@@ -1,3 +1,5 @@
+import { CATALOG } from '../i18n/catalog.mjs'
+import { DEFAULT_LANG } from '../i18n/lang.mjs'
 import { isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 import { ROOM_LOAD_FAIL_TEXT } from '../mobile/mobile-rooms.mjs'
 import { RELOGIN_BAR_TEXT, showReloginBar } from './login.mjs'
@@ -8,7 +10,7 @@ export const reloginBarText = device => (device === 'phone' ? RELOGIN_BAR_TEXT.r
 
 export const ROOMS_NEED_LOGIN_TEXT = '需要重新登入才看得到所有群組。'
 export const roomsNoteText = ({ err = false, signed = true } = {}) => (err ? ROOM_LOAD_FAIL_TEXT : signed === false ? ROOMS_NEED_LOGIN_TEXT : '')
-export const ROSTER_LOAD_FAIL_TEXT = '連不上 ASN，請檢查網路。'
+export const ROSTER_LOAD_FAIL_TEXT = CATALOG['common.offline_sentence'][DEFAULT_LANG]
 export const ROSTER_CONNECTING_TEXT = '正在連上 ASN…'
 
 export const roomsUnsigned = r => r?.signed === false

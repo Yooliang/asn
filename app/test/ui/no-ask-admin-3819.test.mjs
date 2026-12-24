@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { BAD_REQUEST_TEXT } from '../../ui/lib/notice/plain-errors.mjs'
 
 const APP = fileURLToPath(new URL('../../', import.meta.url))
 const ROOTS = [
@@ -54,9 +55,8 @@ test('_3819_守門抓得到改掉之前的寫法_註釋與工作管理員不算'
 
 test('_3819_同一句在電腦端與畫面端各一份的_改完仍是同一個字', () => {
   const rs = fs.readFileSync(path.join(APP, 'src-tauri/src/relay/errors.rs'), 'utf8')
-  const mjs = fs.readFileSync(path.join(APP, 'ui/lib/notice/plain-errors.mjs'), 'utf8')
   const bad = /BAD_REQUEST_TEXT: &str = "([^"]+)"/.exec(rs)?.[1]
-  assert.ok(bad && mjs.includes(`BAD_REQUEST_TEXT = '${bad}'`), bad)
+  assert.equal(BAD_REQUEST_TEXT, bad)
   const noId = /NO_PARTNER_ID: &str = "([^"]+)"/.exec(fs.readFileSync(path.join(APP, 'src-tauri/src/bridge/partner_ops.rs'), 'utf8'))?.[1]
   assert.ok(noId && fs.readFileSync(path.join(APP, 'ui/lib/chat/chat-note.mjs'), 'utf8').includes(`failed('${noId}')`), noId)
 })

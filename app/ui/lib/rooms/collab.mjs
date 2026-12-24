@@ -1,7 +1,7 @@
 import { msgOf } from '../notice/plain-errors.mjs'
 import { makeGroupActApi } from '../core/tauri.mjs'
 import { agoText } from '../account/cloud-invite.mjs'
-import { GROUP_FAIL_TEXT, groupErrorText } from './groups.mjs'
+import { groupErrorText, groupFailText } from './groups.mjs'
 
 export const COLLAB_TEXT = Object.freeze({
   defaultsTitle: '別人用你的 AI：預設可用額度',
@@ -86,7 +86,7 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
       log('[ASN] 讀不到協作清單', msgOf(e))
       const t = groupErrorText(e)
       if (refresh && state.loaded) state.listError = COLLAB_TEXT.refreshFailed
-      else state.error = t === GROUP_FAIL_TEXT ? COLLAB_TEXT.readFailed : t
+      else state.error = t === groupFailText() ? COLLAB_TEXT.readFailed : t
     }
     state.loaded = true
   }

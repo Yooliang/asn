@@ -2,7 +2,10 @@
 // 純邏輯：不碰 DOM、不碰 Tauri。按下去 → 那一列「切換中…」→ 結果出來 → 重讀帳號列表直到那一列真的變成「使用中」→ 那一列下方顯示一句話。
 // 成功＝綠色（約 6 秒後自己消失）；失敗＝紅色（留著到再按一次）；不跳框。原文（錯誤代碼、回應內容）只進 log。
 
-import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline } from '../notice/plain-errors.mjs'
+import { CATALOG } from '../i18n/catalog.mjs'
+import { DEFAULT_LANG } from '../i18n/lang.mjs'
+import { t } from '../i18n/t.mjs'
+import { errorSentence, hasCjk, isOffline, uncodedText } from '../notice/plain-errors.mjs'
 
 export const SWITCH_RESULT_OK_MS = 6000    // 成功那一句停留多久
 export const SWITCH_SYNC_MS = 30000         // 成功後等列表更新最多多久，期間那一列維持「切換中…」
@@ -10,49 +13,37 @@ export const SWITCH_SYNC_POLL_MS = 3000     // 等列表更新時每隔多久重
 export const SWITCH_NOT_TAKEN_MS = 30000    // 送出這麼久那台還沒取走指令，就告訴使用者最多還要等多久（asn#2723）
 
 // 兩句裡的時間是後台的作廢期限（acct_expire）：沒人取走 3 分鐘、取走了沒回報 10 分鐘
-export const SWITCH_NOT_TAKEN_TEXT = '那台還沒收到，最多等 3 分鐘。'
-export const SWITCH_BUSY_TEXT = '那台還有一個切換在處理中，最久 10 分鐘會自動作廢，請稍後再試。'
+export const SWITCH_NOT_TAKEN_TEXT = CATALOG['accounts.switch.not_taken'][DEFAULT_LANG]
+export const SWITCH_BUSY_TEXT = CATALOG['err.acct.busy'][DEFAULT_LANG]
 /** 查到的狀態還是沒被取走、又已經等了夠久 → 要講的那句；其他回空字串 */
-export const notTakenText = (st, waitedMs) => (st?.status === 'pending' && waitedMs >= SWITCH_NOT_TAKEN_MS ? SWITCH_NOT_TAKEN_TEXT : '')
+export const notTakenText = (st, waitedMs) => (st?.status === 'pending' && waitedMs >= SWITCH_NOT_TAKEN_MS ? t('accounts.switch.not_taken') : '')
 
 export const SWITCH_CANCELLED_DETAIL = '發起端取消了這次切換'
 export const SWITCH_CANCEL_TEXT = Object.freeze({
-  button: '取消切換',
-  aria: '取消這次切換帳號',
-  busy: '取消中…',
-  done: '已取消，那台不會切換。',
-  taken: '那台已經收到了，請到那台按同意或不同意；不處理的話 10 分鐘後自動作廢。',
-  over: '這次切換已經結束，不用取消。',
-  unsupported: '後台還不能取消，請等它自動作廢（最多 3 分鐘）。',
-  fail: why => `沒有取消成功：${why}`,
+  get button() { return t('accounts.switch_cancel.button') },
+  get aria() { return t('accounts.switch_cancel.label') },
+  get busy() { return t('accounts.switch_cancel.busy') },
+  get done() { return t('accounts.switch_cancel.done') },
+  get taken() { return t('accounts.switch_cancel.taken') },
+  get over() { return t('accounts.switch_cancel.over') },
+  get unsupported() { return t('accounts.switch_cancel.unsupported') },
+  fail: why => t('accounts.switch_cancel.failed', { why }),
 })
 
 // 那台回 denied 有兩種：使用者按了不同意；那台沒打開「允許別台設備替這台切換帳號」（原因欄是 Rust 的 NOT_ALLOWED 那一句，守門測試比對兩邊一致）
 export const SWITCH_NOT_ALLOWED_DETAIL = '這台沒有允許切換帳號'
-export const SWITCH_NOT_ALLOWED_TEXT = '那台沒有允許切換帳號，請到那台的「設定 → 設備」打開。'
+export const SWITCH_NOT_ALLOWED_TEXT = CATALOG['accounts.switch.not_allowed'][DEFAULT_LANG]
 /** 那台沒打開設定時要講的那句；其他回空字串 */
-export const notAllowedText = st => (st?.status === 'denied' && st.detail === SWITCH_NOT_ALLOWED_DETAIL ? SWITCH_NOT_ALLOWED_TEXT : '')
+export const notAllowedText = st => (st?.status === 'denied' && st.detail === SWITCH_NOT_ALLOWED_DETAIL ? t('accounts.switch.not_allowed') : '')
 
 export const SWITCH_RESULT_TEXT = Object.freeze({
-  ok: label => `已切換，${label || '那台'} 現在用這個帳號。`,
-  fail: why => `沒有切換成功：${why}`,
-  waiting: '已送出，等那台回報；稍後這裡會自動更新。',
+  ok: device => (device ? t('accounts.switch.done', { device }) : t('accounts.switch.done_there')),
+  fail: why => t('accounts.switch.failed', { why }),
+  get waiting() { return t('accounts.switch.waiting') },
 })
 
-// 後台錯誤代碼 → 一句白話（說發生什麼、怎麼辦）
-const CODE_REASON = Object.freeze({
-  forbidden: '這個帳號沒有權限替那台切換，請確認兩邊登入的是同一個人。',
-  not_found: '找不到那台電腦，它可能已經移除。',
-  bad_request: BAD_REQUEST_TEXT,
-  bad_vendor: '這個服務還不能切換。',
-  bad_email: '帳號的 email 格式不對。',
-  asn_offline: '那台的 ASN 尚未開啟。',
-  unknown_account: '那台的帳號庫裡還沒有這個帳號，請讓那台開著 ASN 一會兒。',
-  busy: SWITCH_BUSY_TEXT,
-  rate_limited: '這個小時切換太多次了，請稍後再試。',
-  internal: '後台暫時有問題，請稍後再試。',
-})
-const GENERIC = '請稍後再試。'   // 接在「沒有切換成功：」後面（SWITCH_RESULT_TEXT.fail），這裡不再講一次切換
+const DOMAINS = ['acctswitch', 'acct']
+const say = (name, params) => errorSentence(DOMAINS, name, params)
 const errRaw = e => (typeof e === 'string' ? e : e?.message || '')
 const failRaw = f => (f?.error ? errRaw(f.error) : f ? JSON.stringify(f) : '')
 
@@ -62,25 +53,26 @@ const failRaw = f => (f?.error ? errRaw(f.error) : f ? JSON.stringify(f) : '')
  */
 export function switchFailReason(f) {
   const x = f ?? {}
-  if (x.code === 'timeout') return '那台沒有回應，請稍後再試。'
-  if (x.code === 'missing') return '查不到這次切換的結果，請稍後再試。'
-  if (x.code === 'no_id') return '後台沒有收到這次切換，請稍後再試。'
-  if (x.status === 'denied') return notAllowedText(x) || '那台的使用者沒有同意。'
+  if (x.code === 'timeout') return say('timeout')
+  if (x.code === 'missing') return say('missing')
+  if (x.code === 'no_id') return say('not_received')
+  if (x.status === 'denied') return notAllowedText(x) || say('denied')
   if (x.status === 'failed') {
     const d = String(x.detail ?? '').trim().replace(/[。.]+$/, '')
-    return d && hasCjk(d) ? `那台沒有完成切換：${d}。` : '那台沒有完成切換，請稍後再試。'
+    return hasCjk(d) ? uncodedText(say('not_finished_because', { detail: d }), say('not_finished')) : say('not_finished')
   }
   const raw = errRaw(x.error).trim()
-  if (!raw) return GENERIC
+  if (!raw) return say('failed')
   const m = /HTTP (\d{3})\s*([a-z_]*)/.exec(raw)
   if (m) {
-    if (CODE_REASON[m[2]]) return CODE_REASON[m[2]]
-    if (m[1] === '404') return '後台還沒支援切換帳號，請等後台更新後再試。'
-    if (m[1] === '401') return '尚未登入，請先到「我」分頁登入。'
-    return '後台暫時回不來，請稍後再試。'
+    const said = say(m[2])
+    if (said) return said
+    if (m[1] === '404') return say('not_supported')
+    if (m[1] === '401') return say('unauthorized')
+    return say('no_answer')
   }
-  if (isOffline(raw)) return `${OFFLINE_TEXT}。`
-  return hasCjk(raw) ? (/[。！？]$/.test(raw) ? raw : `${raw}。`) : GENERIC
+  if (isOffline(raw)) return t('common.offline_sentence')
+  return hasCjk(raw) ? uncodedText(/[。！？]$/.test(raw) ? raw : `${raw}。`, say('failed')) : say('failed')
 }
 
 export function cancelFailText(e) {

@@ -14,7 +14,7 @@ import { launchDeviceRows } from '../../ui/lib/partner/partner-launch-ui.mjs'
 import { pageTabs } from '../../ui/lib/roster/dims.mjs'
 import { alignDeviceName, alignNote, followSelfRename, renameDevice } from '../../ui/lib/device/device-rename.mjs'
 import { renameCommandOf } from '../../ui/lib/core/tauri.mjs'
-import { splitCode } from '../../ui/lib/notice/plain-errors.mjs'
+import { splitCode } from '../../ui/lib/notice/err-head.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 import { PID } from '../fake-relay.mjs'
 

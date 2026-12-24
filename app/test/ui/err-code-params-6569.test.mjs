@@ -4,7 +4,8 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { codedCalls } from '../helpers/coded-calls.mjs'
-import { onboardErrorText, plainMessage, splitCode, stripCode } from '../../ui/lib/notice/plain-errors.mjs'
+import { splitCode, stripCode } from '../../ui/lib/notice/err-head.mjs'
+import { onboardErrorText, plainMessage } from '../../ui/lib/notice/plain-errors.mjs'
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 const V = JSON.parse(readFileSync(join(ROOT, 'shared/test-vectors/err-code.json'), 'utf8'))

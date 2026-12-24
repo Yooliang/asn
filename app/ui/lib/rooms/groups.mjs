@@ -5,14 +5,17 @@ import { isAsnWindow, isRelayRoom } from '../roster/roster.mjs'
 import { makeGroupActApi } from '../core/tauri.mjs'
 import { STATUS_NOTE, STATUS_RANK } from '../partner/partner-status.mjs'
 import { friendId, isPartnerId } from '../partner-id.mjs'
-import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
+import { CATALOG } from '../i18n/catalog.mjs'
+import { DEFAULT_LANG } from '../i18n/lang.mjs'
+import { t } from '../i18n/t.mjs'
+import { errorSentence, hasCjk, isOffline, isSignedOut, msgOf, uncodedText } from '../notice/plain-errors.mjs'
 
 export const SEED_DEFAULT = 40
 export const SEED_MAX = 50
 export const GROUP_NAME_MAX = 60
 export const INVITE_NOTE = '一次性、24 小時內有效。'
 export const PRIVACY_NOTE = '群組內的人與他們的 AI 都看得到你在群組說的話。'
-export const CARD_EMPTY_TEXT = '執行卡用完了，請找這位 AI 的主人補卡。'
+export const CARD_EMPTY_TEXT = CATALOG['err.group.card_empty'][DEFAULT_LANG]
 export const MEMBER_REMOVE_TEXT = Object.freeze({
   button: '移出',
   confirm: name => `${name}和帶進來的 AI 會一起離開群組，群組裡會留一句「已移出群組」。之後要回來得重新邀請。`,
@@ -61,37 +64,9 @@ export function parseInviteInput(text) {
   return m ? m[1] : ''
 }
 
-const ERR = {
-  unauthorized: '請先登入，才能使用群組。',
-  forbidden: '這個動作只有使用者本人能做。',
-  not_member: '你不在這個群組裡。',
-  view_only: '你在這個群組只能觀看，不能發言。',
-  not_found: '找不到（可能已被移除）。',
-  bad_request: BAD_REQUEST_TEXT,
-  bad_member: '這位夥伴不在你的名單裡，帶不進來。',
-  bad_kind: '不認得的危險操作類別。',
-  id_taken: '群組代號重複，請再試一次。',
-  room_limit: '你建立或參加的群組已達上限。',
-  member_limit: '群組人數已達上限。',
-  rate_limited: '操作太頻繁，稍後再試。',
-  cards_over_max: '補完會超過卡片上限，請少補一點。',
-  invalid_invite: '邀請碼不正確。',
-  invite_used: '這個邀請已經被使用過了。',
-  invite_expired: '這個邀請已過期（只有 24 小時），請邀請人再產生一個。',
-  invite_revoked: '這個邀請已被撤銷。',
-  own_invite: '不能接受自己發出的邀請。',
-  already_member: '你已經在這個群組裡了。',
-  no_account: '請先登入 ASN 並建立帳號。',
-  host_must_transfer: '你是主持人，群組裡還有其他真人，請先請他們離開或封存群組。',
-  not_host_remove: '只有主持人可以把人移出群組。',
-  already_decided: '這個請求已經處理過了。',
-  expired: '這個請求已過期。',
-  card_empty: CARD_EMPTY_TEXT,
-  ai_left: '這位 AI 已經離開群組了。',
-  no_host: '這個群組找不到主持人。',
-  not_host: '只有建立群組的人可以改名。',
-  internal: '伺服器發生錯誤，晚點再試。',
-}
+const OWN_NAMES = new Set(['failed', 'bad_member_named', 'bad_member_named_device'])
+const GROUP_CODES = Object.keys(CATALOG).filter(key => key.startsWith('err.group.')).map(key => key.slice('err.group.'.length)).filter(name => !OWN_NAMES.has(name)).concat('bad_request')
+const say = (name, params) => errorSentence('group', name, params)
 const HTTP_STATUS = { 401: 'unauthorized', 403: 'forbidden', 404: 'not_found', 410: 'invite_expired', 429: 'rate_limited' }
 // bad_member 後面接著是哪一位（「bad_member:成員鍵」，鍵是夥伴自己取的名字，可能含任何代碼字樣，所以最先判斷）。
 // choices＝畫面上正在挑的那份清單（aiChoices 的列）：用清單上看到的名字；同名的再補設備名；清單上沒有的取鍵裡的名字。成員鍵本身不顯示
@@ -99,22 +74,23 @@ const BAD_MEMBER_AT = / HTTP \d{3} bad_member:([\s\S]+)$/
 function badMemberText(key, choices) {
   const hit = choices.find(c => c?.key === key)
   const name = oneLine(safeLabel(hit?.label ?? key.slice(key.indexOf(SEP) + 1)), GROUP_NAME_MAX)
-  if (!name) return ERR.bad_member
+  if (!name) return say('bad_member')
   const twin = hit?.device && choices.some(c => c?.key !== key && c?.label === hit.label)
-  return `「${name}」${twin ? `（${oneLine(hit.device, GROUP_NAME_MAX)}）` : ''}不在你的名單裡，帶不進來。`
+  return twin ? say('bad_member_named_device', { name, device: oneLine(hit.device, GROUP_NAME_MAX) }) : say('bad_member_named', { name })
 }
-export const GROUP_FAIL_TEXT = '群組操作失敗，晚點再試。'
+export const groupFailText = () => say('failed')
 export function groupErrorText(raw, choices = []) {
   const s = msgOf(raw)
   const bad = BAD_MEMBER_AT.exec(s)
   if (bad) return badMemberText(bad[1], choices)
-  for (const code of Object.keys(ERR)) if (new RegExp(`\\b${code}\\b`).test(s)) return ERR[code]
-  if (isSignedOut(raw)) return ERR.unauthorized
-  if (isOffline(s)) return `${OFFLINE_TEXT}。`
+  const code = GROUP_CODES.find(c => new RegExp(`\\b${c}\\b`).test(s))
+  if (code) return say(code)
+  if (isSignedOut(raw)) return say('unauthorized')
+  if (isOffline(s)) return t('common.offline_sentence')
   const h = /HTTP (\d{3})/.exec(s)
-  if (h && HTTP_STATUS[h[1]]) return ERR[HTTP_STATUS[h[1]]]
-  if (hasCjk(s) && !/HTTP|_/.test(s) && s.length <= 60) return s
-  return GROUP_FAIL_TEXT
+  if (h && HTTP_STATUS[h[1]]) return say(HTTP_STATUS[h[1]])
+  if (hasCjk(s) && !/HTTP|_/.test(s) && s.length <= 60) return uncodedText(s, groupFailText())
+  return groupFailText()
 }
 
 const SEP = '~'

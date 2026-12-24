@@ -1,3 +1,4 @@
+import { KNOWN_PEER_FAILED_TEXT } from '../notice/plain-errors.mjs'
 import { displayDeviceName, unnamedLabelOf } from './device-known.mjs'
 // 設定頁「認得的電腦」（#597 別台看畫面，0.2.8 改版：不再手動配對）。判斷都在 Rust（device_id.rs），這裡只整理要顯示的東西。
 // 兩台第一次連線時各自記住對方的設備金鑰；之後金鑰換了就拒絕並通知本人。這裡只能看、只能「忘記」，不能新增。
@@ -54,7 +55,7 @@ export const groupFp = fp => String(fp ?? '').replace(/\s+/g, '').match(/.{1,4}/
 export function errorText(e) {
   const s = String(e?.message ?? e ?? '')
   for (const [k, t] of ERR) if (s.includes(k)) return t
-  return '操作沒有成功，請稍後再試。'
+  return KNOWN_PEER_FAILED_TEXT
 }
 
 export function createForgetConfirm({ box, forget }) {

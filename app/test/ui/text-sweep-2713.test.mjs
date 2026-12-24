@@ -11,6 +11,7 @@ import { acctErrorText } from '../../ui/lib/account/acct-error.mjs'
 import { switchFailReason } from '../../ui/lib/account/switch-result.mjs'
 import { TEXT, createTaskManager, initialState } from '../../ui/lib/tasks/task-manager.mjs'
 import { PID } from '../fake-relay.mjs'
+import { groupErrorText } from '../../ui/lib/rooms/groups.mjs'
 import { SOURCES, readTable } from '../../../ci/gen-i18n-catalog.mjs'
 import { isRustTestFile, rustProd } from '../helpers/rust-source-scan.mjs'
 
@@ -81,7 +82,7 @@ test('_2702_送出內容不合格_夥伴操作與帳號切換同一句_不接重
   const t = await quietInfo(() => runPartnerOp({ partnerOp: async () => { throw new Error('partner_op HTTP 500 internal') } }, friend, 'rename', { newName: '新名' }))
   assert.ok(!t.noRetry)
   // 三處不再各寫一份
-  for (const f of ['ui/lib/partner/partner-ops.mjs', 'ui/lib/account/acct-error.mjs', 'ui/lib/account/switch-result.mjs']) assert.match(read(f), /bad_request: BAD_REQUEST_TEXT/, f)
+  assert.match(read('ui/lib/partner/partner-ops.mjs'), /bad_request: BAD_REQUEST_TEXT/)
 })
 
 test('_2702_帳號錯誤不顯示錯誤代碼與英文原文', () => {
@@ -155,7 +156,7 @@ test('_2702_移除半途失敗與設定重複_走完 opProgressView 加 runBanne
 })
 
 test('_2702_群組的資料格式不對與夥伴操作同一句', () => {
-  assert.match(read('ui/lib/rooms/groups.mjs'), /bad_request: BAD_REQUEST_TEXT/)
+  assert.equal(groupErrorText(new Error('group_create HTTP 400 bad_request')), BAD_REQUEST_TEXT)
 })
 
 // ---------- 全域字串守門 ----------

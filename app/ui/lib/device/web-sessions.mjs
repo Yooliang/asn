@@ -1,5 +1,6 @@
 import { agoText } from '../account/cloud-invite.mjs'
-import { msgOf, plainChineseError, stripCode } from '../notice/plain-errors.mjs'
+import { stripCode } from '../notice/err-head.mjs'
+import { msgOf, plainChineseError } from '../notice/plain-errors.mjs'
 import { trimmed as str } from '../core/value.mjs'
 import { webSessionsApi } from '../core/tauri.mjs'
 

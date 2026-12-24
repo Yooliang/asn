@@ -36,10 +36,6 @@
       "lib/call/call-session.mjs",
       "lib/mobile/mobile-call.mjs"
     ],
-    "尚未登入，請先到「我」分頁登入。": [
-      "lib/account/acct-error.mjs",
-      "lib/account/switch-result.mjs"
-    ],
     "工作資料夾": [
       "lib/partner/partner-ops.mjs",
       "pages/askpass/askpass.html",
@@ -49,17 +45,9 @@
       "lib/launch/tool-status.mjs",
       "lib/update/update.mjs"
     ],
-    "帳號的email格式不對。": [
-      "lib/account/acct-error.mjs",
-      "lib/account/switch-result.mjs"
-    ],
     "後台還不支援，請稍後再試": [
       "lib/account/auth-words.mjs",
       "lib/mobile/mobile-setup.mjs"
-    ],
-    "後台還沒支援切換帳號，請等後台更新後再試。": [
-      "lib/account/acct-error.mjs",
-      "lib/account/switch-result.mjs"
     ],
     "成員與設定": [
       "lib/chat/actionbar.mjs",
@@ -80,10 +68,6 @@
     "找不到這台設備（它不在你的帳號底下）": [
       "lib/account/auth-words.mjs",
       "lib/mobile/mobile-setup.mjs"
-    ],
-    "操作沒有成功，請稍後再試。": [
-      "lib/device/known-peers.mjs",
-      "lib/notice/plain-errors.mjs"
     ],
     "暫時查不到": [
       "lib/account/account-quota.mjs",

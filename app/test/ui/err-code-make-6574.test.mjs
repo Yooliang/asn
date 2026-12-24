@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { splitCode } from '../../ui/lib/notice/plain-errors.mjs'
+import { splitCode } from '../../ui/lib/notice/err-head.mjs'
 import { codedCalls, codedProblems } from '../helpers/coded-calls.mjs'
 import { isRustTestFile } from '../helpers/rust-source-scan.mjs'
 

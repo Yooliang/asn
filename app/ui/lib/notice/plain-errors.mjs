@@ -1,59 +1,71 @@
 
+import { CATALOG } from '../i18n/catalog.mjs'
+import { DEFAULT_LANG, currentLang } from '../i18n/lang.mjs'
+import { t } from '../i18n/t.mjs'
+import { splitCode, stripCode } from './err-head.mjs'
+
 export const hasCjk = s => /[一-鿿]/.test(s)
 
 export const errorString = e => (typeof e === 'string' ? e : e?.message || String(e))
 export const msgOf = e => String(e?.message ?? e ?? '')
 export const rawMessage = e => String(e?.message ?? e)
 
-export const KNOWN_PEER_FAILED_TEXT = '操作沒有成功，請稍後再試。'
+const inDefault = key => CATALOG[key][DEFAULT_LANG]
+const inEnglish = () => currentLang() !== DEFAULT_LANG
+const isKnown = key => Object.hasOwn(CATALOG, key) || Object.hasOwn(CATALOG, `${key}_other`)
 
-export const BAD_REQUEST_TEXT = '這個操作這次沒辦法送出，請把 ASN 更新到最新版再試。'
+export const errorSentence = (domains, name, params) => {
+  const found = [...[domains].flat(), 'common'].map(domain => `${domain}.${name}`).find(key => isKnown(`err.${key}`))
+  return found ? t(`err.${found}`, params) : ''
+}
+
+const HIDDEN_LOG_DEDUP_MS = 60000
+const HIDDEN_LOG_MAX = 200
+const hidden = new Map()
+const logHidden = text => {
+  const now = Date.now()
+  if (now - (hidden.get(text) ?? -Infinity) < HIDDEN_LOG_DEDUP_MS) return
+  if (hidden.size >= HIDDEN_LOG_MAX) hidden.clear()
+  hidden.set(text, now)
+  console.warn('[ASN]', `沒有英文的錯誤：${text}`)
+}
+
+export const uncodedText = (text, instead) => {
+  if (!inEnglish() || !hasCjk(text)) return text
+  logHidden(text)
+  return instead && !hasCjk(instead) ? instead : t('common.failed')
+}
+
+const HTTP_CODE = /HTTP \d{3}\s+([a-z][a-z0-9_]*)/
+export const backendCode = e => (typeof e?.error === 'string' ? e.error : HTTP_CODE.exec(msgOf(e))?.[1]) ?? ''
+
+export const backendErrorText = (domains, e) => {
+  const said = errorSentence(domains, backendCode(e), e?.params)
+  if (said) return said
+  const spoken = typeof e?.error === 'string' ? e.detail ?? e.message : ''
+  return hasCjk(spoken) ? uncodedText(spoken, errorSentence(domains, 'failed')) : errorSentence(domains, 'failed')
+}
+
+export const KNOWN_PEER_FAILED_TEXT = inDefault('common.failed')
+
+export const BAD_REQUEST_TEXT = inDefault('err.common.bad_request')
 export const isBadRequest = msg => /HTTP \d+\s*bad_request/.test(String(msg ?? ''))
 
-export const OFFLINE_TEXT = '連不上 ASN，請檢查網路'
+export const OFFLINE_TEXT = inDefault('common.offline')
 export const CONNECT_FAILED = '連線失敗'
 export const TIMED_OUT = '逾時'
 export const isConnectFailed = msg => String(msg ?? '').includes(CONNECT_FAILED)
 export const isTimeout = msg => String(msg ?? '').includes(TIMED_OUT) || /timed? ?out/i.test(String(msg ?? ''))
 export const isOffline = msg => isConnectFailed(msg) || isTimeout(msg)
 
-const CODE_HEAD = /^\s*\[(?=[^\]]{1,80}\])([a-z][a-z0-9_]*:[a-z][a-z0-9_]*)\]/
-
-const jsonEnd = s => {
-  let depth = 0
-  let quoted = false
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i]
-    if (quoted) {
-      if (c === '\\') i++
-      else if (c === '"') quoted = false
-    } else if (c === '"') quoted = true
-    else if (c === '{') depth++
-    else if (c === '}' && --depth === 0) return i + 1
-  }
-  return 0
-}
-
-const splitParams = s => {
-  const end = s.startsWith('{') ? jsonEnd(s) : 0
-  if (!end) return { text: s }
-  try { return { params: JSON.parse(s.slice(0, end)), text: s.slice(end) } } catch { return { text: s } }
-}
-
-export const splitCode = s => {
-  const raw = String(s ?? '')
-  const head = CODE_HEAD.exec(raw)
-  if (!head) return { text: raw }
-  const { params, text } = splitParams(raw.slice(head[0].length))
-  return { code: head[1], params, text: text.trimStart() }
-}
-
-export const stripCode = s => splitCode(s).text
-
 export const plainMessage = (e, fallback) => {
   const raw = typeof e === 'string' ? e : e?.message
-  const s = typeof raw === 'string' ? stripCode(raw).trim() : ''
-  return s || (typeof fallback === 'string' && fallback.trim()) || KNOWN_PEER_FAILED_TEXT
+  const split = splitCode(typeof raw === 'string' ? raw : '')
+  const [domain, name] = String(e?.code ?? split.code ?? '').split(':')
+  const said = name ? errorSentence(domain, name, e?.params ?? split.params) : ''
+  if (said) return said
+  const instead = typeof fallback === 'string' ? fallback.trim() : ''
+  return uncodedText(split.text.trim() || instead || t('common.failed'), instead)
 }
 
 /** 設備細部頁安裝 Claude Code 失敗：字串或 Error 都原文顯示（以前 agent-install.mjs 自己的 errText） */

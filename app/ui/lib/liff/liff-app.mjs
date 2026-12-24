@@ -34,8 +34,7 @@ export const LIFF_DEAD_INVITE = Object.freeze(['invalid_invite', 'invite_used', 
 
 export const leftRows = list => roomItems(list).filter(r => r.id).map(r => ({ id: r.id, name: r.name }))
 
-const DEAD_TEXT = new Set(LIFF_DEAD_INVITE.map(code => groupErrorText(code)))
-export const deadInvite = e => e != null && DEAD_TEXT.has(groupErrorText(e))
+export const deadInvite = e => e != null && LIFF_DEAD_INVITE.some(code => groupErrorText(code) === groupErrorText(e))
 
 const SHOWN = Object.freeze({ visible: () => true })
 const LIFF_READ_CMD = 'relay_room_read'
