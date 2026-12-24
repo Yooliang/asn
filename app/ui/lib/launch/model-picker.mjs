@@ -5,12 +5,15 @@ import { copyManualCommand, modelRecord, submitSwitch } from './model-switch.mjs
 
 const LONG_NAME = 24
 const WIDE_NAME = 12
+const PHONE_NAME = 8
+const TAG_ROOM = 2
 
 export function pickColumns(section, layout) {
   if (section.key === 'effort') return section.items.length > 5 ? 4 : section.items.length
   const longest = Math.max(...section.items.map(i => i.label.length))
   if (longest > LONG_NAME) return 1
   if (longest > WIDE_NAME) return 2
+  if (layout === 'stack' && Math.max(...section.items.map(i => i.label.length + (i.tag ? TAG_ROOM : 0))) > PHONE_NAME) return 2
   if (section.items.length !== 4) return 3
   return layout === 'stack' ? 2 : 4
 }
@@ -25,11 +28,12 @@ export const AsnModelPicker = {
   },
   emits: ['close', 'busy', 'record', 'run'],
   setup(props, { emit }) {
-    const { ref, reactive, computed, onMounted, onBeforeUnmount, watch } = globalThis.Vue
+    const { ref, reactive, computed, nextTick, onMounted, onBeforeUnmount, watch } = globalThis.Vue
     const name = props.friend.agent || props.friend.nick || ''
     const gone = new AbortController()
     const found = ref(null)
     const sel = ref(null)
+    const outcome = ref(null)
     const run = reactive({ busy: false, done: '', error: '', manual: '', copied: false })
     const choices = computed(() => found.value?.choices ?? null)
     const change = computed(() => (choices.value ? pickChange(choices.value, sel.value) : {}))
@@ -48,6 +52,7 @@ export const AsnModelPicker = {
       if (run.busy) return
       const by = { model: pickModel, version: pickVersion }[key]
       sel.value = by ? by(choices.value, sel.value, id) : { ...sel.value, [key]: id }
+      if (props.layout === 'stack') void nextTick(() => outcome.value?.scrollIntoView?.({ block: 'center' }))
     }
     async function submit() {
       if (same.value || wrong.value || found.value.state !== 'ready') return
@@ -58,7 +63,7 @@ export const AsnModelPicker = {
     watch(() => run.busy, on => emit('busy', on), { flush: 'sync' })
     onMounted(() => load())
     onBeforeUnmount(() => gone.abort())
-    return { T: PICK_TEXT, name, found, sel, run, choices, same, wrong, sections, load, pick, submit, nowText, pickText, copy: () => copyManualCommand(run) }
+    return { T: PICK_TEXT, name, found, sel, outcome, run, choices, same, wrong, sections, load, pick, submit, nowText, pickText, copy: () => copyManualCommand(run) }
   },
   template: `<asn-dialog :layout="layout" :class="layout === 'stack' ? 'm-body' : ''" :title="T.title" :busy="run.busy" @close="!run.busy && $emit('close')">
     <h2 v-if="layout === 'stack'" class="m-ops-h">{{ T.title }}</h2>
@@ -85,7 +90,7 @@ export const AsnModelPicker = {
           <div class="mp-grid" :style="{ '--mp-columns': s.columns }"><asn-button v-for="i in s.items" :key="i.id" :class="{ 'is-on': i.on }" :aria-pressed="i.on ? 'true' : 'false'" :data-value="i.id" @click="pick(s.key, i.id)">{{ i.label }}<small v-if="i.tag">{{ i.tag }}</small></asn-button></div>
           <asn-note v-if="s.note">{{ s.note }}</asn-note>
         </div>
-        <div class="mp-next" role="status"><b>{{ same ? T.same : wrong || '換成 ' + pickText(choices, sel) }}</b><asn-note>{{ same ? T.sameHint : wrong ? '' : choices.effect }}</asn-note></div>
+        <div class="mp-next" ref="outcome" role="status"><b>{{ same ? T.same : wrong || '換成 ' + pickText(choices, sel) }}</b><asn-note>{{ same ? T.sameHint : wrong ? '' : choices.effect }}</asn-note></div>
       </template>
     </template>
     <asn-actions class="partner-actions">

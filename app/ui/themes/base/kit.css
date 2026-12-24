@@ -119,3 +119,5 @@
 .mp-grid .asn-btn.is-on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,var(--panel));color:var(--accent);font-weight:700}
 .m-body .mp-grid .asn-btn{min-height:calc(var(--sp-5)*2)}
 .mp-next{display:flex;flex-direction:column;gap:var(--sp-1);margin-bottom:var(--sp-3);padding:var(--sp-3);border-radius:var(--radius-1);background:var(--panel-soft);font-size:var(--fs-3)}
+.m-body .mp-sec{margin:var(--sp-1) 0}
+.m-body .mp-next ~ .asn-actions{position:sticky;bottom:0;padding:var(--sp-2) 0;background:var(--panel);box-shadow:0 calc(var(--sp-4) + env(safe-area-inset-bottom)) 0 var(--panel)}

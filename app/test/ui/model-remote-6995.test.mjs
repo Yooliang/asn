@@ -71,6 +71,11 @@ test('#6995 結果照實說：換了哪一項寫哪一項', () => {
   assert.equal(said({ model: 'opus' }), '已切換模型。')
 })
 
+test('#6960 那台電腦說好了卻沒帶資料：寫讀不到目前的模型，不能寫「詳情已取得」', async () => {
+  const got = await switcherOf(fakeApi({ rows: [{ status: 'ok' }] })).query(friend)
+  assert.deepEqual(got, { state: 'none', reason: '讀不到那個視窗目前的模型', choices: null })
+})
+
 test('#6995 舊後台或舊電腦只換了模型：不能說思考強度也換了', async () => {
   const api = fakeApi({ rows: [{ status: 'ok', result: { model: 'opus' } }] })
   const v = await runPartnerOp(api, friend, 'model', { model: 'opus', effort: 'high' }, quick)

@@ -20,7 +20,7 @@ export const PICK_TEXT = Object.freeze({
   title: '切換模型', model: '模型', version: '版本', effort: '思考強度', now: '目前', latest: '最新',
   effortNote: '越高想得越久，也越耗用量。',
   effortGone: label => `這個模型沒有「${label}」這一檔。`,
-  same: '跟目前一樣，不用切換', sameHint: '選別的模型、版本或思考強度再按切換。',
+  same: '跟目前一樣，不用切換', sameHint: '選別的選項再按切換。',
   noModel: '讀不到目前用的模型', noEffort: '讀不到思考強度',
 })
 
