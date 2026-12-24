@@ -4,6 +4,7 @@ const WEEK = ['日', '一', '二', '三', '四', '五', '六']
 const UNIT = Object.freeze({ minute: '分鐘', hour: '小時', day: '天', month: '個月', year: '年' })
 const DAY_MS = 86400000
 const pad2 = n => String(n).padStart(2, '0')
+const clock24 = d => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`
 const midnight = d => new Date(d.getFullYear(), d.getMonth(), d.getDate())
 
 export const msOf = at => (typeof at === 'number' ? at : Date.parse(at))
@@ -39,10 +40,24 @@ export function listTimeText(at, now = Date.now()) {
   return days < 7 ? `星期${WEEK[new Date(ms).getDay()]}` : dateText(ms, now)
 }
 
+export const dayTimeText = at => {
+  const d = new Date(at)
+  return `${d.getMonth() + 1}/${d.getDate()} ${clock24(d)}`
+}
+
+export const noticeTimeText = (ms, now) => (daysAgo(ms, now) === 0 ? clock24(new Date(ms)) : dayTimeText(ms))
+
+const PARTS = Object.freeze({ year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+
+export function fullTimeText(ms, { sep = '/', pad = false, time = true, seconds = false, timeZone } = {}) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en', { ...PARTS, timeZone }).formatToParts(new Date(ms)).map(x => [x.type, x.value]))
+  const day = [p.year, ...[p.month, p.day].map(n => (pad ? n.padStart(2, '0') : n))].join(sep)
+  return time ? `${day} ${p.hour}:${p.minute}${seconds ? `:${p.second}` : ''}` : day
+}
+
 export function checkTimeText(ms, now = Date.now()) {
   if (!Number.isFinite(ms) || ms <= 0) return ''
-  const d = new Date(ms), time = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`
-  return daysAgo(ms, now) === 0 ? t('time.today_at', { time }) : `${d.getMonth() + 1}/${d.getDate()} ${time}`
+  return daysAgo(ms, now) === 0 ? t('time.today_at', { time: clock24(new Date(ms)) }) : dayTimeText(ms)
 }
 
 export const unitsAgoText = (n, unit) => `${n} ${UNIT[unit]}前`

@@ -1,6 +1,6 @@
 import { currentLang } from './lang.mjs'
 import { t } from './t.mjs'
-import { checkTimeText, clockLabel, dayPillText, daysAgo, listTimeText, msOf, sameYear, unitsAgoText, uptimeText } from './format-zh.mjs'
+import { checkTimeText, clockLabel, dayPillText, dayTimeText, daysAgo, fullTimeText, listTimeText, msOf, noticeTimeText, sameYear, unitsAgoText, uptimeText } from './format-zh.mjs'
 import { clockText, dayText, formatTokenCount, stampFull } from '../usage/usage-format.mjs'
 import { fmt, fmtDate } from '../chat/text.mjs'
 import { isPositive } from '../core/value.mjs'
@@ -49,6 +49,21 @@ export function formatCheckTime(ms, now = Date.now()) {
   if (!isEn()) return checkTimeText(ms, now)
   if (!Number.isFinite(ms) || ms <= 0) return ''
   return daysAgo(ms, now) === 0 ? t('time.today_at', { time: enText(ms, TIME) }) : enText(ms, { ...DAY, ...TIME })
+}
+
+const isTime = at => !Number.isNaN(new Date(at).getTime())
+export const formatDayTime = at => (!isTime(at) ? '' : isEn() ? enText(at, { ...DAY, ...TIME }) : dayTimeText(at))
+
+export function formatNoticeTime(ms, now = Date.now()) {
+  if (!Number.isFinite(ms) || ms === 0) return ''
+  if (!isEn()) return noticeTimeText(ms, now)
+  return enText(ms, daysAgo(ms, now) === 0 ? TIME : { ...DAY, ...TIME })
+}
+
+export function formatFullTime(ms, zh = {}) {
+  if (!isPositive(ms) || !isTime(ms)) return ''
+  if (!isEn()) return fullTimeText(ms, zh)
+  return enText(ms, { ...FULL_DAY, ...(zh.time === false ? {} : TIME), ...(zh.seconds ? { second: '2-digit' } : {}), timeZone: zh.timeZone })
 }
 
 const nowOr = now => (isPositive(now) ? now : Date.now())

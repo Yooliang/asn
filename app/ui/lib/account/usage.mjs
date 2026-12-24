@@ -1,6 +1,6 @@
 import { makeUsageApi } from '../core/tauri.mjs'
 import { usageErrorText } from '../notice/plain-errors.mjs'
-import { formatCount } from '../i18n/format.mjs'
+import { formatCount, formatUsageClock } from '../i18n/format.mjs'
 
 export const USAGE_NOTE = '依這台電腦上 Claude Code 的對話記錄估算，不是帳單，也不是訂閱方案的剩餘額度；只在本機計算，不會上傳。'
 
@@ -46,14 +46,12 @@ export function createUsageUi({ invoke, reactive, now = () => new Date() }) {
     if (state.loading) return
     state.loading = true
     try {
-      // getTimezoneOffset：UTC 減本機的分鐘數，Rust 端用它切「今天」「本月」
       const s = await api.summary(now().getTimezoneOffset())
       state.data = usageView(s)
       state.error = ''
-      const d = now()
-      state.updated = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+      state.updated = formatUsageClock(now().getTime())
     } catch (e) {
-      state.error = usageErrorText(e)   // 原文由出口寫進 ui.log，畫面只給白話
+      state.error = usageErrorText(e)
     } finally {
       state.loading = false
     }

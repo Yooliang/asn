@@ -1,4 +1,4 @@
-import { formatAgo } from '../i18n/format.mjs'
+import { formatAgo, formatFullTime } from '../i18n/format.mjs'
 import { AsnStatus } from '../core/ui-kit.mjs'
 
 export const IDENTITY_TEXT = Object.freeze({
@@ -45,20 +45,8 @@ export const unnamedClue = ({ phone = false, node = '' } = {}) => {
   return tail ? `${kind}（${tail}）` : kind
 }
 
-const pad = n => String(n).padStart(2, '0')
-/** 「2026/11/05」（本機時區）；沒有時間（0、不是數字）回空字串。「第一次連線」的日期（#1860）用 */
-export const dateText = ms => {
-  if (!Number.isFinite(ms) || ms <= 0) return ''
-  const d = new Date(ms)
-  return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())}`
-}
-/** 「2026/11/05 14:32」（本機時區） */
-export const dateTimeText = ms => {
-  const day = dateText(ms)
-  if (!day) return ''
-  const d = new Date(ms)
-  return `${day} ${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
+export const dateText = ms => formatFullTime(ms, { pad: true, time: false })
+export const dateTimeText = ms => formatFullTime(ms, { pad: true })
 
 /**
  * 一台設備的辨認資料。

@@ -1,4 +1,5 @@
 import { displayDeviceName, unnamedLabelOf } from './device-known.mjs'
+import { formatFullTime } from '../i18n/format.mjs'
 // 設定頁「認得的電腦」（#597 別台看畫面，0.2.8 改版：不再手動配對）。判斷都在 Rust（device_id.rs），這裡只整理要顯示的東西。
 // 兩台第一次連線時各自記住對方的設備金鑰；之後金鑰換了就拒絕並通知本人。這裡只能看、只能「忘記」，不能新增。
 export const clean = (s, n = 80) => String(s ?? '').replace(/[\u0000-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/g, ' ').slice(0, n)
@@ -79,7 +80,7 @@ export function normalizeView(raw) {
       ...(p.blocked === true ? { blocked: true } : {}),
       ...(p.signed === true ? { signed: true } : {}),
       firstSeenMs: Number.isFinite(p.first_seen_ms) && p.first_seen_ms > 0 ? p.first_seen_ms : 0,
-      firstSeen: Number.isFinite(p.first_seen_ms) && p.first_seen_ms > 0 ? new Date(p.first_seen_ms).toLocaleString('zh-TW', { hour12: false }) : '',
+      firstSeen: formatFullTime(p.first_seen_ms, { seconds: true }),
     })),
     ...(forgottenNodes(raw).length ? { forgotten: forgottenNodes(raw) } : {}),
   }

@@ -5,7 +5,7 @@ import { TERM_STATE_TEXT } from '../term/term-entry.mjs'
 import { DETAIL_TEXT } from './partner-status.mjs'
 import { sameAsCurrentName } from '../partner-id.mjs'
 import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
-import { formatCount } from '../i18n/format.mjs'
+import { formatCount, formatFullTime } from '../i18n/format.mjs'
 import { displayDeviceName } from '../device/device-known.mjs'
 
 export const OPS = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'remove']
@@ -503,12 +503,10 @@ function progressOf(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {
 // ---------- 詳情 ----------
 
 const ENGINE_TEXT = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', pi: 'Pi' }
-const STATUS_TEXT = DETAIL_TEXT   // 狀態字來自 partner-status.mjs 的唯一對照表
-const pad = n => String(n).padStart(2, '0')
+const STATUS_TEXT = DETAIL_TEXT
 function timeText(v) {
-  const d = new Date(typeof v === 'number' && v < 1e12 ? v * 1000 : v)
-  if (!v || Number.isNaN(d.getTime())) return ''
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+  if (!v) return ''
+  return formatFullTime(new Date(typeof v === 'number' && v < 1e12 ? v * 1000 : v).getTime(), { sep: '-', pad: true })
 }
 function contextText(c) {
   if (c == null) return ''

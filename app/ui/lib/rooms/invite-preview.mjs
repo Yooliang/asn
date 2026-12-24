@@ -1,7 +1,8 @@
 import { PRIVACY_NOTE } from './groups.mjs'
 import { AsnNote } from '../core/ui-kit.mjs'
+import { formatDayTime } from '../i18n/format.mjs'
 
-export const inviteTime = t => (t ? new Date(t).toLocaleString('zh-TW', { hour12: false, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '')
+export const inviteTime = t => (t ? formatDayTime(t) : '')
 
 export const InvitePreview = {
   name: 'InvitePreview',

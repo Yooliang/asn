@@ -56,7 +56,7 @@ test('peerOf：只要節點；不帶、不收指紋；沒確認、壞資料', ()
 test('normalizeList：沒確認的不顯示指紋；確認過的才顯示分組指紋；壞的丟掉、不帶公鑰', () => {
   const raw = { peers: [{ node: 'a', name: '甲\n機', confirmed: true, sign_pub: 'SECRET', fp: FP, first_seen_ms: 1700000000000 }, { node: 'b', name: '乙', confirmed: false, fp: 'abcdef0123456789', fp8: 'abcdef01' }, { name: 'x' }, { node: 'c', confirmed: true, fp: 'zz' }] }
   const l = normalizeList(raw)
-  assert.deepEqual(l, [{ node: 'a', name: '甲 機', label: '甲 機', fpShow: '0123 4567 89ab cdef', confirmed: true, firstSeen: new Date(1700000000000).toLocaleString('zh-TW', { hour12: false }), firstSeenMs: 1700000000000 }, { node: 'b', name: '乙', label: '乙', fpShow: '', confirmed: false, firstSeen: '', firstSeenMs: 0 }, { node: 'c', name: '', label: '電腦（C）', fpShow: '', confirmed: true, firstSeen: '', firstSeenMs: 0 }])
+  assert.deepEqual(l, [{ node: 'a', name: '甲 機', label: '甲 機', fpShow: '0123 4567 89ab cdef', confirmed: true, firstSeen: new Date(1700000000000).toLocaleString('zh-TW', { hour12: false }).replace(/\s/u, ' '), firstSeenMs: 1700000000000 }, { node: 'b', name: '乙', label: '乙', fpShow: '', confirmed: false, firstSeen: '', firstSeenMs: 0 }, { node: 'c', name: '', label: '電腦（C）', fpShow: '', confirmed: true, firstSeen: '', firstSeenMs: 0 }])
   assert.equal(NAME_MAX, 40)
   assert.equal(normalizeList({ peers: [{ node: 'z', name: '長'.repeat(50) }] })[0].name.length, 40, '名字最多 40 字（和後台一致）')
   assert.doesNotMatch(JSON.stringify(l), /SECRET|abcd/)

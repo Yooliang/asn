@@ -6,6 +6,7 @@ import { displayDeviceName, unnamedLabelOf } from '../device/device-known.mjs'
 import { renameDeviceFromPage } from '../device/device-rename.mjs'
 import { NAME_MAX, TEXT as KNOWN_TEXT, clean as cleanText, forgottenNodes } from '../device/known-peers.mjs'
 import { groupFp16 } from '../device/fp-show.mjs'
+import { formatFullTime } from '../i18n/format.mjs'
 
 const clean = (s, n = 80) => cleanText(s, Infinity).trim().slice(0, n)
 
@@ -70,13 +71,10 @@ export function peerOf(started, name = '') {
   return { node, confirmed: started?.confirmed === true, name: clean(name) || unnamedLabelOf(node) }
 }
 
-/** 要不要顯示「還沒確認指紋」的條 */
 export const needsConfirm = peer => !!peer && peer.confirmed !== true
 
-/** 第一次見到的時間（毫秒）→ 顯示用文字；沒有或壞掉回空字串 */
-export const firstSeenText = ms => (Number.isFinite(ms) && ms > 0 ? new Date(ms).toLocaleString('zh-TW', { hour12: false }) : '')
+export const firstSeenText = ms => formatFullTime(ms, { seconds: true })
 
-/** Rust 回的列表 → 畫面。欄位壞掉的丟掉；指紋只有確認過的才有（沒確認的 fpShow 是空字串，不顯示） */
 export function normalizeList(raw) {
   const arr = Array.isArray(raw?.peers) ? raw.peers : []
   return arr

@@ -1,6 +1,7 @@
 import { LEGACY_UNNAMED } from '../device/device-known.mjs'
 import { findNumberedOptions, isRuleRow } from '../term/term-keys.mjs'
 import { friendId, isPartnerId } from '../partner-id.mjs'
+import { formatNoticeTime } from '../i18n/format.mjs'
 // 系統通知的共用判斷（#848，電腦與手機共用；Rust 橋與後台有各自一份同規則的實作，改動要一起改）。
 // 純函式，node 與瀏覽器都能跑。
 
@@ -235,10 +236,4 @@ export const NOTICE_CAT_ICON = {
   handoff: 'M4 8h14M15 5l3 3-3 3M20 16H6M9 13l-3 3 3 3',
   other: 'M12 4a5 5 0 0 0-5 5v4l-2 3h14l-2-3V9a5 5 0 0 0-5-5zM10 19a2 2 0 0 0 4 0',
 }
-// 清單上的時間：今天只寫時:分，其他天寫 月/日 時:分（本機時區）
-export function noticeTime(t, now = Date.now()) {
-  const d = new Date(Number(t) || 0), n = new Date(now)
-  if (!Number(t)) return ''
-  const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-  return d.toDateString() === n.toDateString() ? hm : `${d.getMonth() + 1}/${d.getDate()} ${hm}`
-}
+export const noticeTime = (t, now = Date.now()) => formatNoticeTime(Number(t) || 0, now)

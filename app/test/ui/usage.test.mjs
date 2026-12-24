@@ -39,7 +39,7 @@ test('createUsageUi：把本機時差傳給 Rust、載入中不重複呼叫、�
   let fail = false
   let invokeMsg = '壞了'
   const invoke = async (cmd, args) => { calls.push([cmd, args]); if (fail) throw new Error(invokeMsg); return { rootsFound: true, periods: [] } }
-  const ui = createUsageUi({ invoke, reactive: o => o, now: () => ({ getTimezoneOffset: () => -480, getHours: () => 9, getMinutes: () => 5 }) })
+  const ui = createUsageUi({ invoke, reactive: o => o, now: () => Object.assign(new Date(2026, 10, 4, 9, 5), { getTimezoneOffset: () => -480 }) })
   const a = ui.refresh(); const b = ui.refresh()
   await Promise.all([a, b])
   assert.deepEqual(calls, [['usage_summary', { tzOffsetMin: -480 }]])

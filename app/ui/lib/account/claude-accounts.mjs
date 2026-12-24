@@ -5,6 +5,7 @@ import { nextReport, reportsDue } from '../core/report-reload.mjs'
 import { acctErrorText } from './acct-error.mjs'
 import { accountsErrorText as errText } from '../notice/plain-errors.mjs'
 import { makeAccountsApi } from '../core/tauri.mjs'
+import { formatFullTime } from '../i18n/format.mjs'
 import { createSwitchTracker, notAllowedText, notTakenText, switchRowKey } from './switch-result.mjs'
 
 export const CURRENT_UNREADABLE = '讀不到目前登入的帳號'   // 跟 Rust claude_login::UNREADABLE_TEXT 同一句
@@ -20,12 +21,8 @@ export const CURRENT_LABEL = '使用中'
 export const USABLE_AT_LABEL = '上次確認可用'
 export function usableAtText(a, tz) {
   const ms = a?.usable_at_ms != null ? Number(a.usable_at_ms) : typeof a?.usable_at === 'string' ? Date.parse(a.usable_at) : NaN
-  if (!Number.isFinite(ms) || ms <= 0) return ''
-  const d = new Date(ms)
-  if (Number.isNaN(d.getTime())) return ''
-  const p = new Intl.DateTimeFormat('zh-TW', { timeZone: tz, year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(d)
-  const g = t => p.find(x => x.type === t)?.value ?? ''
-  return `${USABLE_AT_LABEL}：${g('year')}/${g('month')}/${g('day')} ${g('hour')}:${g('minute')}`
+  const text = formatFullTime(ms, { timeZone: tz })
+  return text && `${USABLE_AT_LABEL}：${text}`
 }
 
 export function accountLine(a) {
