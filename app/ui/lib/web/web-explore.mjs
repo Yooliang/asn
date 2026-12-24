@@ -1,4 +1,4 @@
-import { EXPLORE_MAX_BYTES } from '../explore/explore-content.mjs'
+import { EXPLORE_MAX_BYTES, textBytes } from '../explore/explore-content.mjs'
 
 export const EXPLORE_SITE = 'https://relay.myasn.app'
 export const EXPLORE_URL = `${EXPLORE_SITE}/explore/content.json`
@@ -13,7 +13,7 @@ export async function fetchExplore({ fetchFn = (...a) => globalThis.fetch(...a) 
   if (res.status === 304) return { same: true, etag: '', text: '' }
   if (res.status !== 200) throw new Error(`狀態碼 ${res.status}`)
   const text = await res.text()
-  if (text.length > EXPLORE_MAX_BYTES) throw new Error('內容太大')
+  if (textBytes(text) > EXPLORE_MAX_BYTES) throw new Error('內容太大')
   return { same: false, etag: res.headers.get('etag') ?? '', text }
 }
 
