@@ -17,17 +17,20 @@ export const isConnectFailed = msg => String(msg ?? '').includes(CONNECT_FAILED)
 export const isTimeout = msg => String(msg ?? '').includes(TIMED_OUT) || /timed? ?out/i.test(String(msg ?? ''))
 export const isOffline = msg => isConnectFailed(msg) || isTimeout(msg)
 
-/**
- * 後端設定層的錯誤開頭有固定代號，invoke 出口（ui/lib/core/tauri.mjs）已把它拆到 err.code、message 只剩白話句，所以正常情況這裡用不到；
- * 留著當保險：萬一有字串沒經過出口，給人看的文字也不會冒出代號。log 保留原文。沒有代號的字串原樣回傳
- */
+const NET_JARGON = /error sending request|error trying to connect|error decoding response|operation timed out|connection (?:refused|reset|closed|aborted)|tcp connect error|dns error|client error \(|request or response body error/i
+export const NET_TEXT = '連不上，請檢查網路'
+export function plainNetwork(msg) {
+  const s = String(msg ?? '')
+  const at = s.search(NET_JARGON)
+  if (at < 0) return s
+  const head = s.slice(0, at).replace(/[\s：:（(]+$/, '').replace(new RegExp(`^[a-z][a-z0-9_]* (?=${CONNECT_FAILED})`), '')
+  const late = isTimeout(s) ? `（${TIMED_OUT}）` : ''
+  if (!head || head.startsWith(CONNECT_FAILED)) return `${CONNECT_FAILED}：${OFFLINE_TEXT}${late}`
+  return `${head}：${NET_TEXT}${late}`
+}
+
 export const stripCode = s => String(s ?? '').replace(/^\s*\[[a-z]+:[a-z_]+\]\s*/, '')
 
-/**
- * 預設：沒有對照時，畫面顯示的就是錯誤原文。
- * Tauri 的 Err(String) 若沒經過 lib/core/tauri.mjs 會以「字串」拋出（e.message 是 undefined），所以字串、Error、
- * 帶 message 的物件都取得出文字；取不到（undefined、null、空字串、沒有 message 的物件）就回通用白話，絕不回空字串。
- */
 export const plainMessage = (e, fallback) => {
   const raw = typeof e === 'string' ? e : e?.message
   const s = typeof raw === 'string' ? stripCode(raw).trim() : ''
