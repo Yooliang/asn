@@ -109,7 +109,6 @@ const MULTI_SUBMITS: [&str; 2] = ["Submit", "Next"];
 
 const ASK_HEADERS: [&str; 2] = ["Ask · ", "Ask  "];
 
-/// 題目在哪幾行：從標題列的下一行到選項上面。沒有標題列就只算緊貼選項的那一行
 fn question_lines(lines: &[&str], end: usize) -> Option<(usize, usize)> {
     let text = |k: usize| !lines[k].trim().is_empty() && !is_rule(lines[k]);
     let last = (0..end).rev().find(|&k| text(k))?;
@@ -118,7 +117,6 @@ fn question_lines(lines: &[&str], end: usize) -> Option<(usize, usize)> {
     Some((first, last))
 }
 
-/// 長題目每一行左邊有一條 `│`
 pub(super) fn without_bar(line: &str) -> &str {
     line.trim_start().strip_prefix('│').map_or(line, |rest| rest.strip_prefix(' ').unwrap_or(rest))
 }

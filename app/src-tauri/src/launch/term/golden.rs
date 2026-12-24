@@ -19,7 +19,6 @@ macro_rules! fixtures {
     };
 }
 
-/// tests/fixtures/term-screens/ 底下全部現有樣本（新增樣本要同步加進這張表；有守門測試核對數量）
 const FIXTURES: &[(&str, &str)] = fixtures![
     "claude-ask-long-question.txt",
     "claude-ask-multi-next.txt",
