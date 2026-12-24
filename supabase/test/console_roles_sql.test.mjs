@@ -31,7 +31,9 @@ const SAMPLE = `create table relay.sample_items(id text primary key, name text n
   end $f$;
   insert into relay.console_actions values ('sample_rename', '{owner,ops}', true);`
 
-async function boot(upto = files) {
+const mine = files.filter(f => f <= F)
+
+async function boot(upto = mine) {
   const db = track(new PGlite())
   await db.exec(SUPABASE_STUBS)
   for (const f of upto) await db.exec(runnable(readMigration(f)))
@@ -130,7 +132,7 @@ const strays = async db => {
 }
 
 test('#7393 守門：每個管理動作都標了角色、只能從同一個入口進去；漏標或另開入口會被抓到', { skip }, async () => {
-  const db = await boot()
+  const db = await boot(files)
   assert.deepEqual(await strays(db), [])
   const fn = (name, extra = '') => `create function ${name}(p_user uuid, p_args jsonb) returns jsonb language sql ${extra} as $f$ select '{}'::jsonb $f$;`
   const close = name => `revoke all on function ${name}(uuid, jsonb) from public, anon, authenticated, service_role;`
