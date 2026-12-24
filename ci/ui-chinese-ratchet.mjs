@@ -2,22 +2,24 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { writeFileDeep } from '../build/lib/file-out.mjs'
 import { isMainScript, repoRoot, root, uiDir } from '../build/lib/root.mjs'
-import { STRIP, baselineGrowth, renamedSince } from './comment-lines.mjs'
-import { existsAt, resolveBaseRef } from '../app/test/helpers/pr-base.mjs'
+import { STRIP, baselineGrowth, changedSince, renamedSince } from './comment-lines.mjs'
+import { existsAt, gitAt, resolveBaseRef, showAt } from '../app/test/helpers/pr-base.mjs'
 
 export const BASELINE = path.join(root, 'test', 'golden', 'ui-chinese-baseline.json')
-export const NOTE = '畫面（app/ui）每個檔「不是註解、含中文的程式行」數，只准減少：把句子搬進字串表之後，用 node ../ci/ui-chinese-ratchet.mjs --update 把基準降下來；新的寫死中文不准加進基準，請改走字串表的 t()；改名沿用舊路徑的基準，拆檔只要總行數不增加就能進基準。規則見 #6543'
+export const NOTE = '畫面（app/ui）每個檔「不是註解、含中文的程式行」數，只准減少：把句子搬進字串表之後，用 node ../ci/ui-chinese-ratchet.mjs --update 把基準降下來；新的寫死中文不准加進基準，請改走字串表的 t()；改名沿用舊路徑的基準；拆檔搬到新檔的每一行中文，都要是這張 PR 從原檔刪掉的舊行（逐行對照，對不到的照樣紅），不能拿別處少掉的行數換新的寫死中文。規則見 #6543'
 export const EXCLUDED = Object.freeze(['app/ui/lib/i18n/catalog.mjs', 'app/ui/lib/voice/s2t-table.mjs'])
 const SKIP_DIRS = new Set(['vendor', 'node_modules'])
 const KIND_BY_EXT = Object.freeze({ '.mjs': 'js', '.js': 'js', '.html': 'html' })
 const CHINESE = /[\p{Script=Han}\p{Script=Bopomofo}]/u
 
-export function countChineseLines(text, ext) {
+export function chineseLines(text, ext) {
   const kind = KIND_BY_EXT[ext]
-  if (!kind) return 0
+  if (!kind) return []
   const stripped = STRIP[kind](String(text).replace(/\r\n/g, '\n'))
-  return stripped.split('\n').filter(line => CHINESE.test(line)).length
+  return stripped.split('\n').map(line => line.trim()).filter(line => CHINESE.test(line))
 }
+
+export const countChineseLines = (text, ext) => chineseLines(text, ext).length
 
 const walk = (dir, out = [], top = true) => {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -50,19 +52,16 @@ export function baselineText(files) {
   return `${JSON.stringify({ note: NOTE, files: sorted }, null, 2)}\n`
 }
 
-const totalOf = files => Object.values(files).reduce((a, b) => a + b, 0)
-
-export function compareCounts(baseline, current, renames = new Map()) {
+export function compareCounts(baseline, current, renames = new Map(), moved = {}) {
   const worse = []
   const better = []
-  const splitOk = totalOf(current) <= totalOf(baseline)
   for (const [file, now] of Object.entries(current)) {
     if (file in baseline) {
       if (now > baseline[file]) worse.push({ file, now, allowed: baseline[file] })
     } else if (renames.has(file)) {
       const allowed = baseline[renames.get(file)] ?? 0
       if (now > allowed) worse.push({ file, now, allowed })
-    } else if (!splitOk) worse.push({ file, now, allowed: 0 })
+    } else if (now > (moved[file] ?? 0)) worse.push({ file, now, allowed: moved[file] ?? 0 })
   }
   for (const [file, allowed] of Object.entries(baseline)) {
     const now = current[file] ?? 0
@@ -71,7 +70,7 @@ export function compareCounts(baseline, current, renames = new Map()) {
   return { worse, better }
 }
 
-export function shrinkBaseline(baseline, current, renames = new Map()) {
+export function shrinkBaseline(baseline, current, renames = new Map(), moved = {}) {
   const next = {}
   for (const [file, n] of Object.entries(baseline)) {
     const kept = Math.min(n, current[file] ?? 0)
@@ -82,21 +81,70 @@ export function shrinkBaseline(baseline, current, renames = new Map()) {
     const kept = Math.min(baseline[from], current[file] ?? 0)
     if (kept > 0) next[file] = kept
   }
-  if (totalOf(current) <= totalOf(baseline)) {
-    for (const [file, now] of Object.entries(current)) {
-      if (!(file in next) && !(file in baseline) && now > 0) next[file] = now
-    }
+  for (const [file, now] of Object.entries(current)) {
+    if (file in next || file in baseline || renames.has(file)) continue
+    const kept = Math.min(now, moved[file] ?? 0)
+    if (kept > 0) next[file] = kept
   }
   return next
 }
 
-export const nextBaseline = (baseline, current, renames = new Map(), introducing = false) =>
-  introducing ? { ...current } : shrinkBaseline(baseline, current, renames)
+export const nextBaseline = (baseline, current, renames = new Map(), introducing = false, moved = {}) =>
+  introducing ? { ...current } : shrinkBaseline(baseline, current, renames, moved)
 
-export function addedSinceBase(base, head, renames = new Map()) {
-  const { grew, added, totalWas, totalNow } = baselineGrowth(base, head, renames)
+export function matchedMovedLines(deletedLines, newFileLines) {
+  const pool = new Map()
+  for (const line of deletedLines) pool.set(line, (pool.get(line) ?? 0) + 1)
+  const matched = {}
+  for (const file of Object.keys(newFileLines).sort()) {
+    let n = 0
+    for (const line of newFileLines[file]) {
+      if ((pool.get(line) ?? 0) > 0) { pool.set(line, pool.get(line) - 1); n++ }
+    }
+    if (n > 0) matched[file] = n
+  }
+  return matched
+}
+
+export function movedLinesSince(repoDir, ref, baseline, current, renames = new Map()) {
+  const targets = Object.keys(current).filter(file => !(file in baseline) && !renames.has(file) && current[file] > 0)
+  if (!targets.length) return {}
+  const targetSet = new Set(targets)
+  const renamedFrom = new Map([...renames].map(([file, from]) => [from, file]))
+  const deleted = []
+  const gone = gitAt(repoDir, ['-c', 'core.quotepath=off', 'diff', '--name-only', '-z', '--diff-filter=D', ref, '--', 'app/ui'])
+    .split('\0').filter(Boolean)
+  const baseFiles = [...new Set([...changedSince(repoDir, ref).map(e => e.from), ...gone])]
+  for (const file of baseFiles) {
+    const ext = path.posix.extname(file)
+    if (!KIND_BY_EXT[ext] || EXCLUDED.includes(file)) continue
+    if (file.startsWith('app/ui/vendor/') || file.startsWith('app/ui/node_modules/')) continue
+    const nowFile = renamedFrom.get(file) ?? file
+    if (targetSet.has(nowFile)) continue
+    if (!existsAt(repoDir, ref, file)) continue
+    const before = chineseLines(showAt(repoDir, ref, file), ext)
+    if (!before.length) continue
+    const abs = path.join(repoDir, nowFile)
+    const after = fs.existsSync(abs) ? chineseLines(fs.readFileSync(abs, 'utf8'), path.extname(nowFile)) : []
+    const left = new Map()
+    for (const line of after) left.set(line, (left.get(line) ?? 0) + 1)
+    for (const line of before) {
+      if ((left.get(line) ?? 0) > 0) left.set(line, left.get(line) - 1)
+      else deleted.push(line)
+    }
+  }
+  const newFileLines = {}
+  for (const file of targets) {
+    const abs = path.join(repoDir, file)
+    newFileLines[file] = fs.existsSync(abs) ? chineseLines(fs.readFileSync(abs, 'utf8'), path.extname(file)) : []
+  }
+  return matchedMovedLines(deleted, newFileLines)
+}
+
+export function addedSinceBase(base, head, renames = new Map(), moved = {}) {
+  const { grew, added } = baselineGrowth(base, head, renames)
   const files = grew.map(({ file }) => file)
-  if (totalNow > totalWas) files.push(...added)
+  for (const file of added) if (head[file] > (moved[file] ?? 0)) files.push(file)
   return files.sort()
 }
 
@@ -123,7 +171,9 @@ function main(args) {
     const { ref } = resolveBaseRef(repoRoot)
     const renames = ref ? renamedSince(repoRoot, ref) : new Map()
     const introducing = !!ref && !existsAt(repoRoot, ref, 'app/test/golden/ui-chinese-baseline.json')
-    const shrunk = nextBaseline(readBaseline(), files, renames, introducing)
+    const baseline = readBaseline()
+    const moved = ref && !introducing ? movedLinesSince(repoRoot, ref, baseline, files, renames) : {}
+    const shrunk = nextBaseline(baseline, files, renames, introducing, moved)
     writeFileDeep(BASELINE, baselineText(shrunk))
     console.log(`基準已降：${Object.keys(shrunk).length} 個檔、共 ${Object.values(shrunk).reduce((a, b) => a + b, 0)} 行`)
     return
