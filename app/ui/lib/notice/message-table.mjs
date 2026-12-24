@@ -288,7 +288,7 @@ export const MESSAGES = Object.freeze([
     adjustable: false, place: ['A'], also: [], entry: '', background: '', backend: '',
     level: 'warn', priority: P.failure, seconds: 0,
     text: LINK_REPLACED_TEXT, slots: {}, action: BELL_DOWN_ACTION,
-    when: '這台的即時連線被同一台的另一條新連線接走；舊的即時通知照常，新信照樣到；按「重新連線」馬上再連一次，剛按過又被接走就不再出現，等約 10 分鐘自己再連；連上就撤回',
+    when: '這台的即時連線被同一台的另一條新連線接走；舊的即時通知照常，新信照樣到；按「重新連線」馬上再連一次，剛按過又被接走就不再出現，等約 10 分鐘自己再連；開始重連就撤回',
   }),
   Object.freeze({
     key: 'sys_alert_failed',

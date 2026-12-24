@@ -79,6 +79,25 @@ run('#6939 網頁：按了又馬上被取代，不再自己搶、不再提示，
   assert.equal(tab.notice, 'link_replaced')
 })
 
+run('#6939 網頁：按了重連、穩定一分鐘以上才又被取代，要再提示', async (w, tab) => {
+  taken(w.sockets[0])
+  tab.press()
+  await settle()
+  await w.sockets[1].accept()
+  await settle()
+  await tab.time.pass(61_000)
+  taken(w.open().at(-1))
+  await settle()
+  assert.equal(tab.notice, 'link_replaced')
+})
+
+run('#6939 網頁：連著的時候叫重新連線，不斷線、不多拿憑證', async (w, tab) => {
+  const n = w.issued.length
+  tab.services.link.retry()
+  await settle()
+  assert.deepEqual([w.sockets.length, w.issued.length, w.open().length], [1, n, 1])
+})
+
 test('#6939 兩個瀏覽器用同一個節點：各按一次就各換手一次，之後一直安靜，不互踢', async () => {
   const w = linkWorld()
   const other = linkWorld()
@@ -178,6 +197,17 @@ test('#6939 電腦與手機：畫面晚開也看得到目前的狀態；指令�
   s.redraw()
   assert.equal(s.host.current().text, LINK_REPLACED_TEXT)
   assert.ok(s.logs.some(l => l.includes('relay 沒有啟動')))
+})
+
+test('#6939 電腦與手機：讀狀態的回應比事件晚到，以事件為準', async () => {
+  let done, tell
+  const link = createLinkReplacedWatch({ read: () => new Promise(r => { done = r }), retry: async () => {}, log: () => {} })
+  const started = link.start({ subscribe: (_, fn) => { tell = fn } })
+  tell({ on: true })
+  tell({ on: false })
+  done(true)
+  await started
+  assert.equal(link.st.show, false)
 })
 
 test('#6939 提示沿用現有那條橫幅：位置、等級、優先序、按鈕都跟即時通知那兩則一樣，白話不夾行話', () => {
