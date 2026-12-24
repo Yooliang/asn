@@ -96,6 +96,8 @@ export function createOpRunner({ api, state, onDone = () => {}, onRecord = () =>
   const token = new Map()
   let current = null
   const holding = new Set()
+  const inFlight = new Map()
+  const lastRun = new Map()
   const dropTimer = id => { if (timers.has(id)) { clearTimer(timers.get(id)); timers.delete(id) } due.delete(id) }
   const arm = (id, ms) => {
     if (holding.has(id)) { due.set(id, { at: now() + ms, held: ms }); return }
@@ -103,14 +105,34 @@ export function createOpRunner({ api, state, onDone = () => {}, onRecord = () =>
   }
   async function start(friend, op, input) {
     const id = friend.id
+    const same = inFlight.get(id)
+    if (same?.op === op) {
+      showOnly(id)
+      if (lastRun.has(id)) state.runs = setRun(state.runs, id, lastRun.get(id))
+      return same.done
+    }
+    const done = go(friend, op, input)
+    inFlight.set(id, { op, done })
+    try { return await done } finally { if (inFlight.get(id)?.done === done) { inFlight.delete(id); lastRun.delete(id) } }
+  }
+  function showOnly(id) {
     for (const other of Object.keys(state.runs ?? {})) if (other !== id) { dropTimer(other); holding.delete(other); state.runs = clearRun(state.runs, other) }
     current = id
+  }
+  async function go(friend, op, input) {
+    const id = friend.id
+    showOnly(id)
     reqs.set(id, { friend, op, input: { ...input } })
     dropTimer(id)
     const mine = (token.get(id) ?? 0) + 1
     token.set(id, mine)
     const name = friend.nick || friend.agent || ''
-    const put = view => { if (view?.phase !== 'failed' && token.get(id) === mine && current === id) state.runs = setRun(state.runs, id, { op, name, view, seq: mine }) }
+    const put = view => {
+      if (view?.phase === 'failed' || token.get(id) !== mine) return
+      const now = { op, name, view, seq: mine }
+      lastRun.set(id, now)
+      if (current === id) state.runs = setRun(state.runs, id, now)
+    }
     put(opProgressView(null, { op }))
     if (op === 'handover') bumpHanding(id, 1, state.handing)
     let v
