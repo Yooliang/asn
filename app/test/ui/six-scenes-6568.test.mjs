@@ -22,7 +22,9 @@ after(() => {
 const NOW = Date.parse('2026-12-24T10:00:00Z')
 const list = (members = sixMembers(NOW), now = NOW) => buildFriends(members, { selfNode: 'A', selfName: 'A-ASN', now })
 const sceneOf = scene => SIX_SCENES.find(s => s.scene === scene)
-const rowIn = (friends, scene) => friends.find(f => f.nick === sceneOf(scene).name)
+const pidOf = scene => sceneOf(scene).entry(NOW).partner_id
+const rowIn = (friends, scene) => friends.find(f => f.partnerId === pidOf(scene))
+const entryIn = scene => sixMembers(NOW)[0].agents.find(a => a.partner_id === pidOf(scene))
 const settle = async m => { for (let i = 0; i < 6; i++) { await new Promise(done => setTimeout(done, 0)); await m.nextTick() } }
 
 const shownRow = f => {
@@ -53,14 +55,14 @@ test('#6568 等核准：舉手、排進待處理；名單的忙閒還是忙碌�
 
 test('#6568 讀取失敗：狀態不明，不當成線上、忙碌或停住', async () => {
   await check('讀取失敗', { group: 'idle', warn: null })
-  const [m] = sixMembers(NOW), bad = m.agents.find(a => a.name === sceneOf('讀取失敗').name)
+  const [m] = sixMembers(NOW), bad = entryIn('讀取失敗')
   for (const status of ['', null, undefined, '沒登記的字']) assert.equal(rowIn(list([{ ...m, agents: [{ ...bad, status }] }]), '讀取失敗').status, 'unknown', String(status))
 })
 
 test('#6568 離線：變灰、寫離線；離線前很久沒進度也不說停住', async () => {
   await check('離線', { group: 'offline', warn: 'offline', dim: true })
   const [m] = sixMembers(NOW)
-  const gone = { ...m, agents: [], offline_agents: [{ ...m.agents.find(a => a.name === sceneOf('久無進度').name), online: false }] }
+  const gone = { ...m, agents: [], offline_agents: [{ ...entryIn('久無進度'), online: false }] }
   assert.equal(rowIn(list([gone]), '久無進度').status, 'offline')
 })
 
@@ -71,7 +73,8 @@ test('#6568 多夥伴同時：各顯示各的；其中一位變了，其他人�
   const busy = rowIn(friends, '有進度')
   const next = overlayPresence(map, 'A', { joined: true, by_node: { [busy.node]: { [busy.partnerId]: 'i' } } }, NOW)
   const changed = friends.filter(f => next.get(f.id).status !== f.status)
-  assert.deepEqual(changed.map(f => [f.nick, next.get(f.id).status]), [[busy.nick, 'online']])
+  assert.deepEqual(changed.map(f => [f.partnerId, next.get(f.id).status]), [[busy.partnerId, 'online']])
   const later = list(sixMembers(NOW), NOW + 9 * 60_000)
-  assert.deepEqual(friends.filter(f => rowIn(later, SIX_SCENES.find(s => s.name === f.nick).scene).status !== f.status).map(f => f.nick), [busy.nick])
+  assert.deepEqual(friends.filter((f, i) => later[i].status !== f.status).map(f => f.partnerId), [busy.partnerId])
+  assert.deepEqual(later.map(f => f.partnerId), friends.map(f => f.partnerId))
 })
