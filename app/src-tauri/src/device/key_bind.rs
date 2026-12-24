@@ -161,6 +161,7 @@ pub async fn publish_until_known<S: Fn(&str) + ?Sized>(relay: &Relay, dir: &Path
     }
 }
 
+#[cfg(desktop)]
 pub fn spawn_publish(relay: &std::sync::Arc<Relay>, work_dir: &Path) -> crate::rt::JoinHandle<()> {
     let (relay, dir) = (relay.clone(), work_dir.to_path_buf());
     crate::rt::spawn(async move {
