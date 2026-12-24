@@ -1,7 +1,7 @@
 // 開新夥伴：對話框狀態、預設名字、啟動中列、輪詢遠端 launch 結果。
 import { MODEL_CATALOG } from '../launch/model-catalog.mjs'
 import { hasTyped } from '../partner-id.mjs'
-import { OPENING_TEXT } from '../launch/open-wait.mjs'
+import { OPEN_WAIT_TEXT } from '../launch/open-wait.mjs'
 import { stuckFromRow, stuckShortOf } from '../launch/stuck-where.mjs'
 
 export { MODEL_CATALOG } from '../launch/model-catalog.mjs'
@@ -25,7 +25,7 @@ export function pendingFriend({ node, device, name, profileId, mode, inTermServi
     device,
     agent: name,
     nick: name,
-    psm: OPENING_TEXT,
+    psm: OPEN_WAIT_TEXT.opening,
     status: 'away',
     onRoster: false,
     pending: true,
@@ -50,7 +50,7 @@ export function applyLaunchStuck(pending, tracks, rows) {
     if (!s) {
       if (!p.stuck || !row || (row.status !== 'ok' && row.status !== 'unconfirmed')) return p
       changed = true
-      return { ...p, stuck: '', gaveUp: false, firstNotSent: false, firstLater: false, psm: OPENING_TEXT }
+      return { ...p, stuck: '', gaveUp: false, firstNotSent: false, firstLater: false, psm: OPEN_WAIT_TEXT.opening }
     }
     const code = s.code || 'unknown'
     if (p.stuck === code && p.gaveUp === s.gaveUp && p.firstNotSent === s.firstNotSent && Boolean(p.firstLater) === s.firstLater) return p

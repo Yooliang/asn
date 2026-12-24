@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import * as Vue from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { OPEN_WAIT_MS, SLOW_OPEN_TEXT, openWaitQuery, openWaitView, pendingHandover, probeOpenWait } from '../../ui/lib/launch/open-wait.mjs'
+import { OPEN_WAIT_MS, OPEN_WAIT_TEXT, openWaitQuery, openWaitView, pendingHandover, probeOpenWait } from '../../ui/lib/launch/open-wait.mjs'
 import { pendingFriend } from '../../ui/lib/partner/partner.mjs'
 
 const src = rel => fs.readFileSync(new URL(`../../ui/${rel}`, import.meta.url), 'utf8')
@@ -21,7 +21,7 @@ test('一開始只有「開啟中」：沒有鈕、沒有任何提醒', () => {
 test('窗開出來才放「終端」，從開成那一刻起算；滿 1 分鐘才出那一句', () => {
   const st = { pane: PANE, since: 1000, failed: false }
   assert.equal(OPEN_WAIT_MS, 60_000)
-  assert.equal(SLOW_OPEN_TEXT, SENTENCE)
+  assert.equal(OPEN_WAIT_TEXT.slow, SENTENCE)
   assert.deepEqual(openWaitView(pend, st, { now: 1000 + OPEN_WAIT_MS - 1 }), { show: true, label: '開啟中', button: '終端', note: '' })
   assert.equal(openWaitView(pend, st, { now: 1000 + OPEN_WAIT_MS }).note, SENTENCE)
 })

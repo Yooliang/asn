@@ -1,17 +1,20 @@
+import { t } from '../i18n/t.mjs'
 import { hasTyped, procPidOf, resolveTyped } from '../partner-id.mjs'
 import { stuckAskOf, stuckHintOf, stuckShortOf, stuckTailOf, stuckViewable } from './stuck-where.mjs'
 
 export const OPEN_WAIT_MS = 60_000
 export const OPEN_WAIT_POLL_MS = 2_000
-export const OPENING_TEXT = '開啟中'
-export const SLOW_OPEN_TEXT = '超過 1 分鐘還沒連上，可能停在登入或詢問畫面，請按「終端」處理。'
-export const OPEN_TERM_LABEL = '終端'
-export const LOOKUP_FAIL_TEXT = '查不到它的終端視窗，稍後會再試。'
-export const REMOTE_OPENING_NOTE = '那台還在開啟中。按「終端」可以看它的畫面。'
-export const REMOTE_NO_VIEW_NOTE = '這台現在不能看那台的畫面。請確認兩台登入同一個帳號、都連得上網路，並到那台的 設定 → 安全性，勾「允許我的其他設備替這台開新夥伴」。'
-export const REMOTE_ASKING_NOTE = '正在查這台能不能看那台的畫面……'
-export const REMOTE_NO_INPUT_NOTE = '這裡不能在那台打字，只能看畫面；打字鈕與按鍵區先不能按。'
-export const REMOTE_NO_API_NOTE = '這裡看不了別台的畫面，請改用電腦版或手機版的 ASN 看。'
+export const OPEN_WAIT_TEXT = Object.freeze({
+  get opening() { return t('open_wait.opening') },
+  get slow() { return t('open_wait.slow') },
+  get term() { return t('open_wait.term') },
+  get lookupFailed() { return t('open_wait.lookup_failed') },
+  get remoteOpening() { return t('open_wait.remote_opening') },
+  get remoteNoView() { return t('open_wait.remote_no_view') },
+  get remoteAsking() { return t('open_wait.remote_asking') },
+  get remoteNoInput() { return t('open_wait.remote_no_input') },
+  get remoteNoApi() { return t('open_wait.remote_no_api') },
+})
 export const REMOTE_AVAIL_RETRY_MS = 10_000
 const PANE_BY_PROCESS = ['codex', 'pi']
 
@@ -38,12 +41,12 @@ export const isRemotePending = (friend, selfNode) => friend?.pending === true &&
 
 export function remotePendingView(friend, { hasView = false, hasInput = false, avail = null, refused = false } = {}) {
   const stuck = typeof friend?.stuck === 'string' ? friend.stuck : ''
-  const base = stuck ? stuckNoteOf(friend, avail === true, !hasInput || refused) : hasView && avail === true ? REMOTE_OPENING_NOTE : ''
-  const why = !hasView ? REMOTE_NO_API_NOTE : avail === false ? REMOTE_NO_VIEW_NOTE : avail === null ? REMOTE_ASKING_NOTE : !hasInput ? REMOTE_NO_INPUT_NOTE : ''
+  const base = stuck ? stuckNoteOf(friend, avail === true, !hasInput || refused) : hasView && avail === true ? OPEN_WAIT_TEXT.remoteOpening : ''
+  const why = !hasView ? OPEN_WAIT_TEXT.remoteNoApi : avail === false ? OPEN_WAIT_TEXT.remoteNoView : avail === null ? OPEN_WAIT_TEXT.remoteAsking : !hasInput ? OPEN_WAIT_TEXT.remoteNoInput : ''
   return {
     show: true,
-    label: stuck ? stuckShortOf(stuck) : OPENING_TEXT,
-    button: hasView && (!stuck || stuckViewable(stuck)) ? OPEN_TERM_LABEL : '',
+    label: stuck ? stuckShortOf(stuck) : OPEN_WAIT_TEXT.opening,
+    button: hasView && (!stuck || stuckViewable(stuck)) ? OPEN_WAIT_TEXT.term : '',
     buttonOff: avail !== true,
     typeButton: hasView && avail === true,
     typeOff: !hasInput,
@@ -65,7 +68,7 @@ export function openWaitQuery(friend, selfNode) {
 }
 
 // 後端回的是白話（例如同名視窗要先關一個）就照著講，重試不會好的事使用者才知道要做什麼；夾英文原文的用通用句
-const plainWhy = text => (/^[「\u4e00-\u9fff]/.test(text) && !/[A-Za-z]{2}/.test(text) ? text : LOOKUP_FAIL_TEXT)
+const plainWhy = text => (/^[「\u4e00-\u9fff]/.test(text) && !/[A-Za-z]{2}/.test(text) ? text : OPEN_WAIT_TEXT.lookupFailed)
 
 // 問一次窗格。state＝{ pane, since, failed, why }：since 是窗開成的時間（後端不知道就用第一次看到窗的時間）
 export async function probeOpenWait(api, query, state, { now = Date.now, log = line => console.warn(line), after = 0 } = {}) {
@@ -89,8 +92,8 @@ export function openWaitView(friend, state, { friends = [], now = Date.now() } =
   const slow = Boolean(show && pane && state.since !== null && now - state.since >= OPEN_WAIT_MS)
   return {
     show,
-    label: pending ? OPENING_TEXT : '',
-    button: show && pane ? OPEN_TERM_LABEL : '',
-    note: slow ? SLOW_OPEN_TEXT : pending && state?.failed ? state.why : '',
+    label: pending ? OPEN_WAIT_TEXT.opening : '',
+    button: show && pane ? OPEN_WAIT_TEXT.term : '',
+    note: slow ? OPEN_WAIT_TEXT.slow : pending && state?.failed ? state.why : '',
   }
 }

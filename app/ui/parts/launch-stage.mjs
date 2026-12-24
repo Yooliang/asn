@@ -1,5 +1,6 @@
+import { t } from '../lib/i18n/t.mjs'
 import { AsnStatus } from '../lib/core/ui-kit.mjs'
-import { LAUNCH_STEPS, launchStage } from '../lib/launch/launch-stage.mjs'
+import { launchSteps, launchStage } from '../lib/launch/launch-stage.mjs'
 
 export const AsnLaunchStage = {
   name: 'AsnLaunchStage',
@@ -20,10 +21,10 @@ export const AsnLaunchStage = {
     onBeforeUnmount(() => globalThis.document?.removeEventListener?.('visibilitychange', onVisibility))
     const stage = computed(() => launchStage({ formStep: props.formStep, picked: props.picked, progress: props.progress, canView: props.canView }))
     const toneOf = i => (i + 1 < stage.value.step ? 'done' : i + 1 > stage.value.step ? '' : stage.value.tone)
-    return { LAUNCH_STEPS, paused, stage, toneOf }
+    return { launchSteps, t, paused, stage, toneOf }
   },
   template: `<div class="lst" :class="{ 'is-auto': !!progress, 'is-paused': paused }">
-    <ol class="lst-steps" aria-label="步驟"><li v-for="(name, i) in LAUNCH_STEPS" :key="name" :class="toneOf(i) ? 'is-' + toneOf(i) : null" :aria-current="i + 1 === stage.step ? 'step' : null"><i aria-hidden="true"></i>{{ name }}</li></ol>
+    <ol class="lst-steps" :aria-label="t('launch_stage.steps')"><li v-for="(name, i) in launchSteps()" :key="name" :class="toneOf(i) ? 'is-' + toneOf(i) : null" :aria-current="i + 1 === stage.step ? 'step' : null"><i aria-hidden="true"></i>{{ name }}</li></ol>
     <div class="lst-stage"><svg class="lst-bot" :data-state="stage.bot" viewBox="0 0 160 170" width="160" height="170" aria-hidden="true" focusable="false">
       <ellipse cx="80" cy="162" rx="40" ry="6" fill="#0b2a4a" opacity=".14"/>
       <g class="lst-body">

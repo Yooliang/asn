@@ -1,14 +1,14 @@
 import { GUIDE_TEXT } from './new-computer-guide.mjs'
 import { AsnButton, AsnNote, AsnStatus } from '../core/ui-kit.mjs'
 
-const ACTION_TEXT = { open: GUIDE_TEXT.open, login: GUIDE_TEXT.login, install: GUIDE_TEXT.install }
+const ACTIONS = ['open', 'login', 'install']
 
 export const NewGuideCard = {
   name: 'NewGuideCard',
   components: { AsnButton, AsnNote, AsnStatus },
   props: { rows: { type: Array, required: true }, hint: { type: Object, default: null }, rechecking: { type: Boolean, default: false }, canRecheck: { type: Boolean, default: false } },
   emits: ['act', 'site', 'hide', 'recheck'],
-  setup() { return { T: GUIDE_TEXT, actionText: r => ACTION_TEXT[r.action] ?? '' } },
+  setup() { return { T: GUIDE_TEXT, actionText: r => (ACTIONS.includes(r.action) ? GUIDE_TEXT[r.action] : '') } },
   template: `<section class="ng-card" aria-label="新手引導">
     <h3 class="ng-title">{{ T.title }}</h3>
     <ul class="ng-rows">

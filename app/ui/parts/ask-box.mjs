@@ -2,7 +2,7 @@
 // 手機對話裡的框用這一份，之後電腦的框也用這一份。
 // 只負責畫與轉事件：請求狀態與保護（延遲啟用、按住一秒、雜湊）都在呼叫端。全文用文字節點顯示，不走 v-html。
 import { BOX_TEXT, splitOptions } from '../lib/notice/ask-box.mjs'
-import { HELD_HINT } from '../lib/notice/held.mjs'
+import { heldHint } from '../lib/notice/held.mjs'
 import { TEXT, ruleSegments } from '../lib/notice/perm-ask.mjs'
 import { AsnButton, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { LineIcon } from '../lib/chat/line-icons.mjs'
@@ -17,7 +17,7 @@ export const AsnAskBody = {
     acts: { type: Object, required: true },
   },
   components: { AsnButton, AsnNote, AsnStatus },
-  setup: () => ({ TEXT, HELD_HINT, ruleSegments }),
+  setup: () => ({ TEXT, heldHint, ruleSegments }),
   computed: {
     shown() {
       const { cur, result, waiting } = this.ask
@@ -31,7 +31,7 @@ export const AsnAskBody = {
   template: `<div class="m-perm-warn" v-if="view.risk" role="alert"><b class="m-perm-warn-h">{{ view.risk.title }}</b><ul v-if="view.risk.lines.length"><li v-for="l in view.risk.lines" :key="l">{{ l }}</li></ul><p v-for="n in view.risk.notes" :key="n">{{ n }}</p></div>
     <div class="m-term-preview m-perm-text"><template v-for="(g, i) in ruleSegments(shown.text)" :key="i"><hr class="m-perm-rule" aria-hidden="true" v-if="g.rule"><template v-else>{{ g.text }}</template></template></div>
     <asn-note class="m-perm-trunc" v-if="view.trunc">{{ view.trunc }}</asn-note>
-    <asn-note v-if="view.held">{{ HELD_HINT }}</asn-note>
+    <asn-note v-if="view.held">{{ heldHint() }}</asn-note>
     <template v-else-if="!ask.cur.options.length && !ask.cur.full.length"></template>
     <asn-note v-else-if="!ask.cur.complete && !ask.cur.full.length">{{ TEXT.incomplete }}</asn-note>
     <asn-note v-else-if="ask.cur.text.includes('Type something')">{{ TEXT.noType }}</asn-note>

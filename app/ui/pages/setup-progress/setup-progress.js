@@ -1,7 +1,7 @@
 // 安裝並登入的常駐進度小窗：內容全來自 Rust 端的事件（固定句子）；按「取消」只是請 Rust 端在這一步做完後停下。
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
 import { setupProgressApi, createWindowHub, ctl } from '../../lib/core/tauri.mjs'
-import { CANCEL_LABEL, CLOSE_LABEL, applyEvent, canCancel, initialView, requestCancel, statusLines } from '../../lib/onboard/setup-progress.mjs'
+import { applyEvent, canCancel, cancelLabel, closeLabel, initialView, requestCancel, statusLines } from '../../lib/onboard/setup-progress.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
 import { UI_KIT } from '../../lib/core/ui-kit.mjs'
 // 這個視窗的 [ASN] 記錄也寫進 ui.log（#2106 ⑥），行裡帶視窗名
@@ -23,7 +23,7 @@ const app = createApp({
       state.v = requestCancel(state.v)
       void setupProgressApi.cancel().catch(() => { /* 取消請求沒送到：畫面已顯示取消中，安裝照舊跑完；出口已 console.warn */ })
     }
-    return { v: computed(() => state.v), lines: computed(() => statusLines(state.v)), can: computed(() => canCancel(state.v)), cancel, close: () => ctl('close'), CANCEL_LABEL, CLOSE_LABEL }
+    return { v: computed(() => state.v), lines: computed(() => statusLines(state.v)), can: computed(() => canCancel(state.v)), cancel, close: () => ctl('close'), cancelLabel, closeLabel }
   },
 })
 for (const [name, comp] of Object.entries(UI_KIT)) app.component(name, comp)

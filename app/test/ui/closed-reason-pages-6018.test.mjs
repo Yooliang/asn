@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { CLOSED_REASONS, REASON, closedWhy } from '../../ui/lib/partner/partner-ops.mjs'
 import { briefWhy } from '../../ui/lib/partner/partner-menu.mjs'
 import { closedByDevice, closedReasonOf, modernPageNames } from '../../ui/lib/partner/partner-launch-ui.mjs'
-import { REMOTE_NO_VIEW_NOTE } from '../../ui/lib/launch/open-wait.mjs'
+import { OPEN_WAIT_TEXT } from '../../ui/lib/launch/open-wait.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -19,7 +19,7 @@ test('#6018 新句子：開新夥伴被擋、看不到畫面的說明都指向�
   assert.equal(CLOSED_REASONS.noConsent, '到那台的 設定 → 安全性，勾「允許我的其他設備替這台開新夥伴」')
   assert.equal(CLOSED_REASONS.noCwd, '到那台的 設定 → 安全性，在「可以開新夥伴的資料夾」加上資料夾')
   assert.match(REASON.closed, /設定 → 安全性，勾「允許我的其他設備替這台開新夥伴」/)
-  assert.match(REMOTE_NO_VIEW_NOTE, /設定 → 安全性，勾「允許我的其他設備替這台開新夥伴」/)
+  assert.match(OPEN_WAIT_TEXT.remoteNoView, /設定 → 安全性，勾「允許我的其他設備替這台開新夥伴」/)
 })
 
 test('#6018 舊版電腦送來的舊句子：照樣顯示成新頁名與原本的短句', () => {

@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { TITLE, CANCEL_HINT, FIRST_LINE, applyEvent, canCancel, initialView, requestCancel, statusLines } from '../../ui/lib/onboard/setup-progress.mjs'
+import { TITLE, PROGRESS_TEXT, applyEvent, canCancel, initialView, requestCancel, statusLines } from '../../ui/lib/onboard/setup-progress.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -10,10 +10,10 @@ const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8'
 test('一開始寫「正在準備」，可取消；開場事件不當成進度行', () => {
   let v = initialView()
   assert.equal(v.title, TITLE.working)
-  assert.deepEqual(statusLines(v), [FIRST_LINE])
+  assert.deepEqual(statusLines(v), [PROGRESS_TEXT.first])
   assert.ok(canCancel(v))
   v = applyEvent(v, { phase: 'starting', text: '正在依你手機的要求安裝並登入 Claude Code' })
-  assert.deepEqual(statusLines(v), [FIRST_LINE])
+  assert.deepEqual(statusLines(v), [PROGRESS_TEXT.first])
   v = applyEvent(v, { phase: 'installing', text: '正在下載' })
   assert.deepEqual(statusLines(v), ['正在下載'])
 })
@@ -41,9 +41,9 @@ test('新的一輪開始（小窗還開著）：重來事件把舊結果與取�
 test('取消：只記下要求，畫面照實說「這一步做完才停」；只能按一次；做完後不再改', () => {
   const v = requestCancel(initialView())
   assert.equal(canCancel(v), false)
-  assert.ok(statusLines(v).includes(CANCEL_HINT))
+  assert.ok(statusLines(v).includes(PROGRESS_TEXT.cancelHint))
   const d = applyEvent(v, { phase: 'done', ok: false, cancelled: true, text: '已取消' })
-  assert.ok(!statusLines(d).includes(CANCEL_HINT))
+  assert.ok(!statusLines(d).includes(PROGRESS_TEXT.cancelHint))
   assert.equal(requestCancel(d), d)
 })
 

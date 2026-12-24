@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { HELD_HINT, HELD_LABELS, heldTitle, isHeldOptions } from '../../ui/lib/notice/held.mjs'
+import { heldHint, HELD_LABELS, heldTitle, isHeldOptions } from '../../ui/lib/notice/held.mjs'
 import { boxView } from '../../ui/lib/notice/ask-box.mjs'
 import { createPartnerNoticePoller, nextNotices, noticeText, viewHint } from '../../ui/lib/partner/partner-notice.mjs'
 
@@ -32,7 +32,7 @@ test('手機：選項剛好是「不放行」「放行這一則」才算外來�
   assert.equal(isHeldOptions(undefined), false)
   assert.equal(heldTitle('乙'), '要讓這則外來訊息進到「乙」嗎？')
   assert.equal(heldTitle(''), '要讓這則外來訊息進到這位夥伴嗎？')
-  assert.equal(HELD_HINT, '對方自稱的名字不一定是真的。放行後，整封會送進這位夥伴。')
+  assert.equal(heldHint(), '對方自稱的名字不一定是真的。放行後，整封會送進這位夥伴。')
 })
 
 test('守門：手機對話裡的框改標題與提醒，文字節點顯示、不走 v-html', () => {
@@ -46,6 +46,6 @@ test('守門：手機對話裡的框改標題與提醒，文字節點顯示、�
   assert.equal(boxView({ friend, ask: ask([{ n: 1, label: 'Yes' }]) }).title, '乙 等待選擇', '一般詢問照舊')
   // 提醒與內容在共用元件
   const part = read('../../ui/parts/ask-box.mjs'), body = part.slice(part.indexOf('export const AsnAskBody'))
-  assert.match(body, /v-if="view\.held">\{\{ HELD_HINT \}\}/)
+  assert.match(body, /v-if="view\.held">\{\{ heldHint\(\) \}\}/)
   assert.ok(!body.includes('v-html'))
 })

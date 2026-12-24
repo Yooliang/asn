@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import * as Vue from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { REMOTE_NO_API_NOTE, REMOTE_NO_INPUT_NOTE, REMOTE_NO_VIEW_NOTE, REMOTE_OPENING_NOTE, isRemotePending, openWaitQuery, remotePendingView } from '../../ui/lib/launch/open-wait.mjs'
+import { OPEN_WAIT_TEXT, isRemotePending, openWaitQuery, remotePendingView } from '../../ui/lib/launch/open-wait.mjs'
 import { stuckHintOf, stuckShortOf, STUCK_TEXT } from '../../ui/lib/launch/stuck-where.mjs'
 import { pendingFriend } from '../../ui/lib/partner/partner.mjs'
 
@@ -17,20 +17,20 @@ test('遠端的開啟中暫時列有「終端」鈕與打字鈕；本機的暫�
   assert.equal(isRemotePending(local, 'n1'), false)
   assert.equal(isRemotePending({ ...remote, pending: false }, 'n1'), false)
   const v = remotePendingView(remote, ready)
-  assert.deepEqual([v.show, v.label, v.button, v.buttonOff, v.typeButton, v.note], [true, '開啟中', '終端', false, true, REMOTE_OPENING_NOTE])
-  assert.equal(REMOTE_OPENING_NOTE, '那台還在開啟中。按「終端」可以看它的畫面。')
+  assert.deepEqual([v.show, v.label, v.button, v.buttonOff, v.typeButton, v.note], [true, '開啟中', '終端', false, true, OPEN_WAIT_TEXT.remoteOpening])
+  assert.equal(OPEN_WAIT_TEXT.remoteOpening, '那台還在開啟中。按「終端」可以看它的畫面。')
   assert.equal(openWaitQuery(remote, 'n1'), null, '遠端不找本機窗格')
 })
 
 test('這台不能看那台：鈕變灰並寫白話原因；問不到時寫在查；沒有看畫面的功能也說清楚', () => {
   const off = remotePendingView(remote, { ...ready, avail: false })
   assert.deepEqual([off.button, off.buttonOff, off.typeButton], ['終端', true, false])
-  assert.ok(off.note.includes(REMOTE_NO_VIEW_NOTE))
+  assert.ok(off.note.includes(OPEN_WAIT_TEXT.remoteNoView))
   const asking = remotePendingView(remote, { ...ready, avail: null })
   assert.equal(asking.buttonOff, true)
   assert.match(asking.note, /正在查/)
   const none = remotePendingView(remote, { hasView: false })
-  assert.deepEqual([none.button, none.note], ['', REMOTE_NO_API_NOTE])
+  assert.deepEqual([none.button, none.note], ['', OPEN_WAIT_TEXT.remoteNoApi])
 })
 
 test('卡在確認畫面：標題旁寫停在哪，說明講怎麼做；放棄後再講視窗還開著、第一句話沒送出', () => {
@@ -94,11 +94,11 @@ test('開窗精靈的「看畫面」：桌面接去開那一列的對話，並�
 
 test('遠端不能打字：打字鈕與按鍵區灰掉並寫原因；能打字就能按', () => {
   const ok = remotePendingView(remote, ready)
-  assert.deepEqual([ok.typeButton, ok.typeOff, ok.note.includes(REMOTE_NO_INPUT_NOTE)], [true, false, false])
+  assert.deepEqual([ok.typeButton, ok.typeOff, ok.note.includes(OPEN_WAIT_TEXT.remoteNoInput)], [true, false, false])
   const no = remotePendingView(remote, { ...ready, hasInput: false })
   assert.deepEqual([no.typeButton, no.typeOff, no.buttonOff], [true, true, false])
-  assert.ok(no.note.includes(REMOTE_NO_INPUT_NOTE))
-  assert.equal(REMOTE_NO_INPUT_NOTE, '這裡不能在那台打字，只能看畫面；打字鈕與按鍵區先不能按。')
+  assert.ok(no.note.includes(OPEN_WAIT_TEXT.remoteNoInput))
+  assert.equal(OPEN_WAIT_TEXT.remoteNoInput, '這裡不能在那台打字，只能看畫面；打字鈕與按鍵區先不能按。')
 })
 
 test('終端鈕灰掉時，說明不再叫人去按終端，也不叫人在下面的畫面回答', () => {

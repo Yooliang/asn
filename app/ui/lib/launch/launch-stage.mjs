@@ -1,23 +1,33 @@
+import { t } from '../i18n/t.mjs'
 import { FAIL_PREFIX } from '../mobile/mobile-launch.mjs'
 import { STUCK_TEXT, stuckSubOf, stuckViewable } from './stuck-where.mjs'
 
-export const LAUNCH_STEPS = Object.freeze(['設備', '模型', '設定', '啟動', '回報', '完成'])
-export const LAUNCH_ACTION_TEXT = Object.freeze({ chat: '開始對話', close: '關閉', retry: '再試一次', roster: '看名單', view: STUCK_TEXT.viewAction, cancel: '取消這次開窗' })
-export const CANCELLED_TITLE = '已取消這次開窗'
-export const FAILED_TITLE = '沒有啟動成功'
-export const TIMEOUT_TITLE = '等太久了，還沒確認開好'
-export const LOST_TITLE = '還沒確認開好'
+export const launchSteps = () => [t('launch_step.device'), t('launch_step.model'), t('launch_step.setup'), t('launch_step.start'), t('launch_step.report'), t('common.done')]
+export const LAUNCH_ACTION_TEXT = Object.freeze({
+  get chat() { return t('launch_action.chat') },
+  get close() { return t('common.close') },
+  get retry() { return t('launch_action.retry') },
+  get roster() { return t('launch_action.roster') },
+  get view() { return STUCK_TEXT.viewAction },
+  get cancel() { return t('launch_action.cancel') },
+})
+export const LAUNCH_TITLE = Object.freeze({
+  get cancelled() { return t('launch_title.cancelled') },
+  get failed() { return t('launch_title.failed') },
+  get timeout() { return t('launch_title.timeout') },
+  get lost() { return t('launch_title.lost') },
+})
 
 const FORM = Object.freeze({
-  1: { title: '要開在哪一台設備？', sub: '夥伴會開在你選的那台設備上', subPicked: '選好了，下一步挑模型', bot: 'idle', botPicked: 'picked' },
-  2: { title: '要用哪個模型？', sub: '', bot: 'choose' },
-  3: { title: '幫它取個名字', sub: '想先交代的事，寫在第一句話', bot: 'form' },
+  1: { get title() { return t('launch_stage.device') }, get sub() { return t('launch_stage.device_sub') }, get subPicked() { return t('launch_stage.device_picked') }, bot: 'idle', botPicked: 'picked' },
+  2: { get title() { return t('launch_stage.model') }, sub: '', bot: 'choose' },
+  3: { get title() { return t('launch_stage.name') }, get sub() { return t('launch_stage.name_sub') }, bot: 'form' },
 })
 
 const RUNNING = Object.freeze({
-  sending: { step: 4, sub: '小機器人正在把話帶過去' },
-  opening: { step: 4, sub: '它醒了，正在把視窗打開' },
-  waiting: { step: 5, sub: '快好了，再等一下下' },
+  sending: { step: 4, get sub() { return t('launch_stage.sending') } },
+  opening: { step: 4, get sub() { return t('launch_stage.opening') } },
+  waiting: { step: 5, get sub() { return t('launch_stage.waiting') } },
 })
 
 export function reachedStep(prev = 4, vphase = 'sending', stopped = false) {
@@ -51,14 +61,14 @@ function progressStage({ vphase, text = '', stopped = false, reached = 4, stuck 
   if (vphase === 'done') return { step, tone: 'done', bot: 'done', title: text, sub: '', why: '', actions: ['chat', 'close'] }
   if (vphase === 'failed') {
     const why = text.startsWith(FAIL_PREFIX) ? text.slice(FAIL_PREFIX.length) : text
-    return { step, tone: 'bad', bot: 'failed', title: FAILED_TITLE, sub: '回到前面改一下就好，填過的都還在', why, actions: ['retry', 'close'] }
+    return { step, tone: 'bad', bot: 'failed', title: LAUNCH_TITLE.failed, sub: t('launch_stage.failed_sub'), why, actions: ['retry', 'close'] }
   }
-  if (vphase === 'cancelled') return { step, tone: 'slow', bot: 'timeout', title: CANCELLED_TITLE, sub: '填過的都還在，改一下就能再試一次', why: text, actions: ['retry', 'close'] }
-  if (vphase === 'cancelling' || cancelling) return { step, tone: 'run', bot: 'sending', title: text, sub: '那台電腦回報結果後，這裡會直接顯示', why: '', actions: ['close'] }
-  if (vphase === 'lost') return { step, tone: 'slow', bot: 'timeout', title: LOST_TITLE, sub: '', why: text, actions: ['roster', ...cancel, 'close'] }
+  if (vphase === 'cancelled') return { step, tone: 'slow', bot: 'timeout', title: LAUNCH_TITLE.cancelled, sub: t('launch_stage.cancelled_sub'), why: text, actions: ['retry', 'close'] }
+  if (vphase === 'cancelling' || cancelling) return { step, tone: 'run', bot: 'sending', title: text, sub: t('launch_stage.cancelling_sub'), why: '', actions: ['close'] }
+  if (vphase === 'lost') return { step, tone: 'slow', bot: 'timeout', title: LAUNCH_TITLE.lost, sub: '', why: text, actions: ['roster', ...cancel, 'close'] }
   const view = canView && stuckViewable(stuck) ? ['view'] : []
-  if (stopped && stuck) return { step, tone: 'slow', bot: 'timeout', title: TIMEOUT_TITLE, sub: stuckSubOf(stuck, canView), why: text, actions: [...view, ...cancel, 'roster', 'close'] }
-  if (stopped) return { step, tone: 'slow', bot: 'timeout', title: TIMEOUT_TITLE, sub: '那台設備可能正忙，或剛好睡著了', why: text, actions: [...cancel, 'roster', 'retry', 'close'] }
+  if (stopped && stuck) return { step, tone: 'slow', bot: 'timeout', title: LAUNCH_TITLE.timeout, sub: stuckSubOf(stuck, canView), why: text, actions: [...view, ...cancel, 'roster', 'close'] }
+  if (stopped) return { step, tone: 'slow', bot: 'timeout', title: LAUNCH_TITLE.timeout, sub: t('launch_stage.timeout_sub'), why: text, actions: [...cancel, 'roster', 'retry', 'close'] }
   if (stuck) return { step, tone: 'slow', bot: 'timeout', title: text, sub: stuckSubOf(stuck, canView), why: '', actions: [...view, ...cancel, 'roster', 'close'] }
   const running = RUNNING[vphase] ?? RUNNING.sending
   return { step, tone: 'run', bot: RUNNING[vphase] ? vphase : 'sending', title: text, sub: running.sub, why: '', actions: [...cancel, 'close'] }

@@ -24,8 +24,8 @@
       <b class="sp-title">{{ v.title }}</b>
       <template v-for="(l, i) in lines" :key="i"><asn-note v-if="i > 0">{{ l }}</asn-note><p v-else class="sp-line">{{ l }}</p></template>
       <div class="sp-btns">
-        <asn-button level="secondary" v-if="!v.done" :disabled="!can" @click="cancel">{{ CANCEL_LABEL }}</asn-button>
-        <asn-button level="primary" v-else @click="close">{{ CLOSE_LABEL }}</asn-button>
+        <asn-button level="secondary" v-if="!v.done" :disabled="!can" @click="cancel">{{ cancelLabel() }}</asn-button>
+        <asn-button level="primary" v-else @click="close">{{ closeLabel() }}</asn-button>
       </div>
     </div>
   </section>

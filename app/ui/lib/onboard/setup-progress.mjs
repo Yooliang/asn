@@ -1,3 +1,4 @@
+import { t } from '../i18n/t.mjs'
 // 常駐進度小窗的畫面邏輯（純函式，node 與瀏覽器都能跑；todo-next-174 的 E1，#650）。
 // 手機要求這台電腦安裝並登入 Claude Code 時，電腦右下角跳出這個小窗（不搶輸入焦點、不進工作列、蓋得過隱藏的主視窗），
 // 寫現在做到哪、讓人在電腦前能按「取消」；做完換成結果，幾秒後自己關。內容全部來自 Rust 端送的事件（固定句子，不含網址、授權碼、路徑）。
@@ -5,17 +6,19 @@
 
 /** 小窗標題：做的當下、做完（成功／沒完成／已取消）各一個 */
 export const TITLE = Object.freeze({
-  working: '正在依你手機的要求安裝並登入 Claude Code',
-  ok: '已替這台電腦安裝並登入 Claude Code',
-  failed: '這次沒有完成安裝並登入',
-  cancelled: '已取消安裝並登入',
+  get working() { return t('setup_progress.working') },
+  get ok() { return t('setup_progress.ok') },
+  get failed() { return t('setup_progress.failed') },
+  get cancelled() { return t('setup_progress.cancelled') },
 })
-export const CANCEL_LABEL = '取消'
-export const CANCEL_HINT = '已要求取消。目前這一步做完就會停下來。'
-export const CLOSE_LABEL = '關閉'
-export const FIRST_LINE = '正在準備'
+export const PROGRESS_TEXT = Object.freeze({
+  get cancelHint() { return t('setup_progress.cancel_hint') },
+  get first() { return t('setup_progress.first') },
+})
+export const cancelLabel = () => t('common.cancel')
+export const closeLabel = () => t('common.close')
 
-export const initialView = () => ({ title: TITLE.working, line: FIRST_LINE, notes: [], done: false, ok: null, cancelled: false, cancelRequested: false, terminal: false, already: false, keptLogin: false })
+export const initialView = () => ({ title: TITLE.working, line: PROGRESS_TEXT.first, notes: [], done: false, ok: null, cancelled: false, cancelRequested: false, terminal: false, already: false, keptLogin: false })
 
 const clean = s => String(s ?? '').replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').trim().slice(0, 200)
 
@@ -35,7 +38,7 @@ export function applyEvent(view, e) {
     v.already = e.already === true
     v.keptLogin = e.kept_login === true
     v.title = v.cancelled ? TITLE.cancelled : v.ok ? TITLE.ok : TITLE.failed
-    v.line = text || (v.ok ? '完成' : '沒有完成')
+    v.line = text || (v.ok ? t('common.done') : t('setup_progress.not_finished'))
     const note = clean(e.replaced)
     if (note) v.notes.push(note)
     return v
@@ -51,4 +54,4 @@ export const requestCancel = view => (view.done ? view : { ...view, cancelReques
 export const canCancel = view => !view.done && !view.cancelRequested
 
 /** 畫面上要顯示的狀態行：按過取消就補一句照實的說明 */
-export const statusLines = view => [view.line, ...(view.cancelRequested && !view.done ? [CANCEL_HINT] : []), ...view.notes]
+export const statusLines = view => [view.line, ...(view.cancelRequested && !view.done ? [PROGRESS_TEXT.cancelHint] : []), ...view.notes]

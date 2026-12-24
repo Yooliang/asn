@@ -1,7 +1,7 @@
 import { AsnButton, AsnHelp } from '../lib/core/ui-kit.mjs'
 import { autoAvatarDataUrl } from '../lib/avatar/avatar.mjs'
 import { avatarStyleBroken, currentAvatarStyle, loadAvatarStyle } from '../lib/avatar/avatar-style.mjs'
-import { AVATAR_CREDITS, AVATAR_STYLES, AVATAR_STYLE_TEXT, DEFAULT_AVATAR_STYLE } from '../lib/avatar/avatar-styles.mjs'
+import { avatarCredits, AVATAR_STYLES, AVATAR_STYLE_TEXT, DEFAULT_AVATAR_STYLE } from '../lib/avatar/avatar-styles.mjs'
 import { DEVICE_TEXT } from '../lib/device/device-order.mjs'
 import { useStack } from './layout.mjs'
 
@@ -26,7 +26,7 @@ export const AsnAvatarStylePage = {
       big: autoAvatarDataUrl(props.self, s.id),
       others: props.mates.map(id => autoAvatarDataUrl(id, s.id)),
     })))
-    return { stack, current, cards, AVATAR_CREDITS, AVATAR_STYLE_TEXT, DEFAULT_AVATAR_STYLE, DEVICE_TEXT }
+    return { stack, current, cards, avatarCredits, AVATAR_STYLE_TEXT, DEFAULT_AVATAR_STYLE, DEVICE_TEXT }
   },
   template: `<div class="avs-page" :class="stack ? 'is-stack' : 'is-split'">
       <div class="avs-head">
@@ -44,6 +44,6 @@ export const AsnAvatarStylePage = {
           <span class="avs-others" v-if="s.others.length"><img v-for="(src, i) in s.others" :key="i" :src="src" alt=""></span>
         </label>
       </div>
-      <p class="avs-credit" v-for="c in AVATAR_CREDITS" :key="c">{{ c }}</p>
+      <p class="avs-credit" v-for="c in avatarCredits()" :key="c">{{ c }}</p>
     </div>`,
 }

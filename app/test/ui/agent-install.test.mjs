@@ -145,7 +145,7 @@ test('接線守門：七個操作都有接、按鈕與確認窗在同一個畫�
   }
   assert.match(list, /agentInstall\.attach\(core\.hub\)/)   // #2038：從事件中心訂閱（只訂一次），不直接 listen
   assert.match(list, /install: installView\(agentInstall\.state\)/)
-  for (const t of Object.values(INSTALL_TEXT)) assert.doesNotMatch(t, /agent|setup|install|asn_|https?:/i, t)
+  for (const t of Object.values(INSTALL_TEXT).map(v => (typeof v === 'function' ? v('') : v))) assert.doesNotMatch(t, /agent|setup|install|asn_|https?:/i, t)
 })
 
 test('入口預設關：旗標仍是關，電腦版設定頁讀 st.install 畫確認窗與進度（用 asn-account-action），旗標關時整塊不畫', () => {

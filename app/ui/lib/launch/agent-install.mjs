@@ -1,23 +1,24 @@
 // 設備細部頁「安裝並登入 Claude Code」（todo-next-174 的 E2，#650）：確認窗、進度、取消、結果，以及「允許從手機替這台安裝並登入」開關。
 // 真正的安裝、驗證、登入全在 Rust（agent_setup）；這裡只呼叫指令、聽事件、整理成畫面要的資料。
 // 事件（agent-setup）的內容全是固定句子，不含網址、授權碼、路徑；本人簽章不經過前端。
+import { t } from '../i18n/t.mjs'
 import { makeAgentSetupApi } from '../core/tauri.mjs'
 import { agentSetupErrorText } from '../notice/plain-errors.mjs'
 import { applyEvent, canCancel, initialView, requestCancel, statusLines } from '../onboard/setup-progress.mjs'
 
 export const INSTALL_TEXT = Object.freeze({
-  button: '安裝並登入 Claude Code',
-  needLogin: '請先登入你的 ASN 帳號',
-  confirmTitle: '要在這台電腦安裝並登入 Claude Code 嗎？',
-  confirmYes: '確認安裝',
-  confirmNo: '先不要',
-  cancel: '取消',
-  close: '關閉',
-  openTerminal: '開啟終端機',
-  progressNote: '進度也會顯示在螢幕右下角的小視窗。',
-  allowRemote: '允許從手機替這台安裝並登入',
-  allowRemoteNote: '預設關閉。打開後，用同一個 ASN 帳號從手機要求時，這台電腦會在右下角跳出進度並開始安裝；你人在電腦前可以隨時取消。',
-  startFailed: '沒有開始',
+  get button() { return t('agent_install.button') },
+  get needLogin() { return t('agent_install.need_login') },
+  get confirmTitle() { return t('agent_install.confirm_title') },
+  get confirmYes() { return t('agent_install.confirm_yes') },
+  get confirmNo() { return t('common.not_now') },
+  get cancel() { return t('common.cancel') },
+  get close() { return t('common.close') },
+  get openTerminal() { return t('agent_install.open_terminal') },
+  get progressNote() { return t('agent_install.progress_note') },
+  get allowRemote() { return t('agent_install.allow_remote') },
+  get allowRemoteNote() { return t('agent_install.allow_remote_note') },
+  startFailed: reason => t('agent_install.start_failed', { reason }),
 })
 
 const errText = agentSetupErrorText   // 轉白話集中在 plain-errors.mjs
@@ -65,7 +66,7 @@ export function createAgentInstall({ invoke, reactive, signedIn = async () => fa
       s.stage = 'running'
     } catch (e) {
       s.stage = 'idle'
-      s.msg = `${INSTALL_TEXT.startFailed}：${errText(e)}`
+      s.msg = INSTALL_TEXT.startFailed(errText(e))
     }
   }
   const cancel = async () => {

@@ -1,5 +1,6 @@
 // 手機上確認「別台電腦／雲端代理要密碼」的請求（#26 第二期，設計見 docs/design/SECRET-REMOTE.md）的畫面邏輯。
 // 密碼只存在畫面的輸入欄與 invoke 的參數：不寫瀏覽器儲存、不放網址、不印出來。加密在 Rust 端（android_secret_reply），這裡不碰任何金鑰。
+import { t } from '../i18n/t.mjs'
 import { isSignedOut } from './plain-errors.mjs'
 
 export const POLL_MS = 30_000
@@ -7,20 +8,20 @@ export const SECRET_MAX_BYTES = 1024
 
 // 後台的錯誤代碼（Rust 端的錯誤字串形如「secret_reply HTTP 410 expired」）→ 中文
 const ERR = [
-  ['expired', '這筆請求已經過期了'],
-  ['already_answered', '這筆請求已經有人回覆過了'],
-  ['not_found', '這筆請求已經結束（過期或已處理）'],
-  ['forbidden', '只有你本人登入的設備能確認'],
-  ['unauthorized', '請先登入再確認'],
-  ['已經結束', '這筆請求已經結束（過期或已處理）'],
-  ['bad_cipher', '送出的內容格式不對，請再試一次'],
+  ['expired', () => t('secret_ask.err_expired')],
+  ['already_answered', () => t('secret_ask.err_answered')],
+  ['not_found', () => t('secret_ask.err_ended')],
+  ['forbidden', () => t('secret_ask.err_forbidden')],
+  ['unauthorized', () => t('secret_ask.err_unauthorized')],
+  ['已經結束', () => t('secret_ask.err_ended')],
+  ['bad_cipher', () => t('secret_ask.err_bad_cipher')],
 ]
 // 錯誤字串 → 中文：照對照表找第一個出現在字串裡的代碼，都沒有就給預設句。term-ask.mjs 也用這個，各帶自己的對照表
 export function makeErrorText(table) {
   return e => {
     const s = isSignedOut(e) ? 'unauthorized' : String(e?.message ?? e ?? '')
-    for (const [k, t] of table) if (s.includes(k)) return t
-    return '送出失敗，請稍後再試'
+    for (const [k, say] of table) if (s.includes(k)) return typeof say === 'function' ? say() : say
+    return t('secret_ask.send_failed')
   }
 }
 export const errorText = makeErrorText(ERR)
@@ -73,32 +74,32 @@ export const nextToAsk = (list, dismissed) => list.find(r => !dismissed.has(r.id
 
 export function countdownText(sec) {
   const s = Math.max(0, Math.floor(sec))
-  return `剩 ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+  return t('secret_ask.left', { time: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` })
 }
 
 // 密碼不能是空的、不能超過上限（以位元組算，與 Rust 端同一條）
 export function secretError(s) {
-  if (!s) return '請輸入密碼'
-  if (new TextEncoder().encode(s).length > SECRET_MAX_BYTES) return `密碼太長（最多 ${SECRET_MAX_BYTES} 位元組）`
+  if (!s) return t('secret_ask.need_password')
+  if (new TextEncoder().encode(s).length > SECRET_MAX_BYTES) return t('secret_ask.too_long', { max: SECRET_MAX_BYTES })
   return ''
 }
 
 // 畫面上的標題與提示（全中文）
 export const TEXT = {
-  title: '有程式在向你要密碼',
-  lead: '請確認是你要的，再輸入密碼。密碼會在這支手機上加密後才送出，中間經過的伺服器看不到。',
-  deviceLabel: '哪台電腦',
-  programLabel: '哪個程式（對方自報）',
-  purposeLabel: '要做什麼（對方自報）',
-  fpLabel: '核對碼',
-  fpNote: '若請求端畫面也顯示同一組核對碼，才表示是同一個請求。',
-  linkLabel: '登入頁的網域',
-  openLink: '開啟登入頁',
-  openFail: '開不了登入頁，請再按一次；還是不行請告訴我們。',
-  linkLead: '這台電腦正在登入。請先開啟登入頁、完成授權，再把頁面上顯示的授權碼貼到下面。',
-  codeLabel: '授權碼',
-  inputLabel: '密碼',
-  ok: '送出',
-  deny: '拒絕',
-  later: '先不處理',
+  get title() { return t('secret_ask.title') },
+  get lead() { return t('secret_ask.lead') },
+  get deviceLabel() { return t('secret_ask.device_label') },
+  get programLabel() { return t('secret_ask.program_label') },
+  get purposeLabel() { return t('secret_ask.purpose_label') },
+  get fpLabel() { return t('secret_ask.fp_label') },
+  get fpNote() { return t('secret_ask.fp_note') },
+  get linkLabel() { return t('secret_ask.link_label') },
+  get openLink() { return t('secret_ask.open_link') },
+  get openFail() { return t('secret_ask.open_fail') },
+  get linkLead() { return t('secret_ask.link_lead') },
+  get codeLabel() { return t('secret_ask.code_label') },
+  get inputLabel() { return t('secret_ask.input_label') },
+  get ok() { return t('common.send') },
+  get deny() { return t('secret_ask.deny') },
+  get later() { return t('secret_ask.later') },
 }

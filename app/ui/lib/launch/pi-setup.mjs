@@ -2,26 +2,25 @@
 // 經使用者同意，ASN 用 pi 官方的 `pi install` 替他的 pi 加裝 ASN 擴充，之後他自己開的 pi 會自動連上 ASN；可隨時移除，設定還原。
 // 給人看的文字：純繁體中文，不出現「收發室」（對使用者說「我們這套軟體」「ASN」）。
 
+import { t } from '../i18n/t.mjs'
 import { CONNECT_TEXT, PI_DOC_URL } from './connect-tools.mjs'
 export const PI_SETUP_TEXT = {
-  title: 'pi 與 ASN 互通',
-  off: '你自己開的 pi 目前不會出現在 ASN 的名單上，也不能在 ASN 收信、回信。',
-  offAuto: '已關閉自動安裝：ASN 不會再替你的 pi 裝擴充。要用的話，按下面的「啟用」。',
-  on: '已替你的 pi 安裝 ASN 擴充，可在此關閉。你之後自己開的 pi 會自動連上 ASN（出現在名單上、能收信回信、能切換模型）；已經開著的 pi 要重開才會生效。',
-  stale: '設定裡有一筆已經不存在的舊擴充（ASN 搬過家或重裝過），重新安裝時會順便清掉。',
-  consent:
-    '同意之後，ASN 會用 pi 官方的安裝指令，替你的 pi 加裝一個小擴充（程式就在這台電腦上，不會上傳）。裝好後，你之後開的 pi 會自動出現在 ASN 的名單上，能收信、回信，也能從 ASN 切換模型；已經開著的 pi 要重開才會生效。' +
-    '這會修改 pi 的設定檔（packages 清單）；你隨時可以在這裡移除，設定會還原。',
-  noExt: '找不到 ASN 附的 pi 擴充（安裝可能不完整），請重新安裝 ASN。',
-  ask: '啟用…',
-  agree: '同意並安裝',
-  cancel: '取消',
-  remove: '關閉並移除',
-  reinstall: '清理並重新安裝',
-  busy: '處理中，請稍候…',
-  installed: '已啟用。之後你開的 pi 就會連上 ASN。',
-  removed: '已關閉並移除，pi 的設定已還原；ASN 不會再自動裝回。',
-  failed: '沒有成功：',
+  get title() { return t('pi_setup.title') },
+  get off() { return t('pi_setup.off') },
+  get offAuto() { return t('pi_setup.off_auto') },
+  get on() { return t('pi_setup.on') },
+  get stale() { return t('pi_setup.stale') },
+  get consent() { return t('pi_setup.consent') },
+  get noExt() { return t('pi_setup.no_ext') },
+  get ask() { return t('pi_setup.ask') },
+  get agree() { return t('pi_setup.agree') },
+  get cancel() { return t('common.cancel') },
+  get remove() { return t('pi_setup.remove') },
+  get reinstall() { return t('pi_setup.reinstall') },
+  get busy() { return t('pi_setup.busy') },
+  get installed() { return t('pi_setup.installed') },
+  get removed() { return t('pi_setup.removed') },
+  failed: reason => t('pi_setup.failed', { reason }),
 }
 
 /** 後端回來的狀態 → 乾淨的物件（壞值當保守預設） */
@@ -69,4 +68,4 @@ export function piSetupView(raw, ui = {}) {
 }
 
 /** 後端錯誤 → 給人看的一句話 */
-export const piSetupError = e => `${PI_SETUP_TEXT.failed}${String(e?.message ?? e ?? '').slice(0, 500)}`
+export const piSetupError = e => PI_SETUP_TEXT.failed(String(e?.message ?? e ?? '').slice(0, 500))

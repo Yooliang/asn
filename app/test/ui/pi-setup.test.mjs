@@ -82,13 +82,14 @@ test('狀態正規化：壞值用保守預設（不啟用、沒有舊的）', ()
 })
 
 test('錯誤訊息：加前綴並限長', () => {
-  assert.equal(piSetupError(new Error('x')), `${PI_SETUP_TEXT.failed}x`)
-  assert.equal(piSetupError('boom'), `${PI_SETUP_TEXT.failed}boom`)
-  assert.ok(piSetupError(new Error('a'.repeat(500))).length <= PI_SETUP_TEXT.failed.length + 500)
+  assert.equal(piSetupError(new Error('x')), PI_SETUP_TEXT.failed('x'))
+  assert.equal(piSetupError('boom'), PI_SETUP_TEXT.failed('boom'))
+  assert.ok(piSetupError(new Error('a'.repeat(500))).length <= PI_SETUP_TEXT.failed('').length + 500)
 })
 
 test('文案：對使用者不說「收發室」（擁有者 #38），每一句都有講清楚', () => {
-  for (const [k, v] of Object.entries(PI_SETUP_TEXT)) {
+  for (const [k, said] of Object.entries(PI_SETUP_TEXT)) {
+    const v = typeof said === 'function' ? said('x') : said
     assert.equal(typeof v, 'string', k)
     assert.ok(v.length > 0, k)
     assert.ok(!v.includes('收發室'), `${k} 不能出現「收發室」`)

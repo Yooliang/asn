@@ -1,3 +1,4 @@
+import { t } from '../i18n/t.mjs'
 import { STUCK_SCREENS } from './stuck-screens.mjs'
 
 export const GAVE_UP_MARK = '已停止等待，視窗仍開著'
@@ -6,22 +7,23 @@ export const FIRST_LATER_MARK = '第一句話還沒送出，按確認、視窗�
 export const NO_VIEW_CODES = Object.freeze(['no_window'])
 
 export const STUCK_TEXT = Object.freeze({
-  gaveUp: '已停止等待，它還在跑。',
-  firstNotSent: '第一句話沒有送出，看完畫面後請自己再送。',
-  stopped: '已停止等待。',
-  firstNotSentGone: '第一句話沒有送出。',
-  firstLater: '第一句話還沒送出，按確認後會自動補送。',
-  viewAction: '看畫面',
-  subView: '要你處理才會繼續。按「看畫面」就能在這裡回答。',
-  subLook: '要你處理才會繼續。按「看畫面」可以看它停在哪。',
-  subAway: '要你處理才會繼續，請到那台設備上按。',
-  subBlank: '可能還在啟動，再等一下看看。',
-  subReadFailed: '暫時讀不到它的畫面，再等一下；一直沒變就到名單看它還在不在。',
-  subNoWindow: '這位夥伴的終端可能已經結束了。到名單看它還在不在。',
-  subUsageLimit: '等額度恢復後才能繼續。',
-  subHeld: '要你處理才會繼續。請用跳出的提示框，或到那台設備上處理。',
+  get gaveUp() { return t('stuck.gave_up') },
+  get firstNotSent() { return t('stuck.first_not_sent') },
+  get stopped() { return t('stuck.stopped') },
+  get firstNotSentGone() { return t('stuck.first_not_sent_gone') },
+  get firstLater() { return t('stuck.first_later') },
+  get viewAction() { return t('stuck.view_action') },
+  get subView() { return t('stuck.sub_view') },
+  get subLook() { return t('stuck.sub_look') },
+  get subAway() { return t('stuck.sub_away') },
+  get subBlank() { return t('stuck.sub_blank') },
+  get subReadFailed() { return t('stuck.sub_read_failed') },
+  get subNoWindow() { return t('stuck.sub_no_window') },
+  get subUsageLimit() { return t('stuck.sub_usage_limit') },
+  get subHeld() { return t('stuck.sub_held') },
 })
 
+const both = (first, second) => t('common.two_sentences', { first, second })
 export const fillName = (text, name) => text.replaceAll('{name}', () => name)
 export const trimAsk = text => text.replace(/，請[^。]*。$/, '。')
 
@@ -67,13 +69,13 @@ export function stuckTailOf({ code, stuck = code, gaveUp, firstNotSent, firstLat
   const gone = NO_VIEW_CODES.includes(stuck)
   const stopped = gone ? STUCK_TEXT.stopped : STUCK_TEXT.gaveUp
   if (!firstNotSent) return stopped
-  if (firstLater) return stopped + STUCK_TEXT.firstLater
-  return stopped + (gone ? STUCK_TEXT.firstNotSentGone : STUCK_TEXT.firstNotSent)
+  if (firstLater) return both(stopped, STUCK_TEXT.firstLater)
+  return both(stopped, gone ? STUCK_TEXT.firstNotSentGone : STUCK_TEXT.firstNotSent)
 }
 
 export function stuckTextOf(s, name) {
   if (!s) return ''
   const head = s.code ? stuckLineOf(s.code, name) : ''
   const tail = stuckTailOf(s)
-  return head ? head + tail : `「${name}」${tail}`
+  return head ? (tail ? both(head, tail) : head) : both(t('common.quoted', { item: name }), tail)
 }

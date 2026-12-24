@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { FAILED_TITLE, LAUNCH_ACTION_TEXT, LAUNCH_STEPS, LOST_TITLE, TIMEOUT_TITLE, dialogWatching, isFinalLaunch, launchStage, reachedStep, withReached } from '../../ui/lib/launch/launch-stage.mjs'
+import { LAUNCH_ACTION_TEXT, LAUNCH_TITLE, launchSteps, dialogWatching, isFinalLaunch, launchStage, reachedStep, withReached } from '../../ui/lib/launch/launch-stage.mjs'
 import { collectLaunchFailures, collectLaunchModelUsed } from '../../ui/lib/partner/partner-launch-notify.mjs'
 import { launchFormError, launchPickError, launchProgressView } from '../../ui/lib/mobile/mobile-launch.mjs'
 import { applyLaunchStuck } from '../../ui/lib/partner/partner.mjs'
@@ -13,7 +13,7 @@ const of = (row, appeared = false) => { const v = launchProgressView(row, appear
 const stageOf = (...updates) => launchStage({ progress: run(updates) })
 
 test('#2739 步驟名稱照擁有者那一行', () => {
-  assert.deepEqual([...LAUNCH_STEPS], ['設備', '模型', '設定', '啟動', '回報', '完成'])
+  assert.deepEqual(launchSteps(), ['設備', '模型', '設定', '啟動', '回報', '完成'])
   assert.equal(LAUNCH_ACTION_TEXT.close, '關閉', '#1800 留框的進度：按鈕文字只能是「關閉」')
 })
 
@@ -39,7 +39,7 @@ test('#2739 後台階段對到第幾步：發送與啟動中是第 4 步、開�
 
 test('#2739 失敗停在當時那一步，原因放在下面，只給再試一次和關閉', () => {
   const s = stageOf(of({ status: 'taken' }), of({ status: 'failed', detail: '找不到資料夾' }))
-  assert.deepEqual([s.step, s.tone, s.bot, s.title, s.why, s.actions], [4, 'bad', 'failed', FAILED_TITLE, '找不到資料夾', ['retry', 'close']])
+  assert.deepEqual([s.step, s.tone, s.bot, s.title, s.why, s.actions], [4, 'bad', 'failed', LAUNCH_TITLE.failed, '找不到資料夾', ['retry', 'close']])
   assert.equal(stageOf({ vphase: 'failed', text: '這台沒有可用的終端' }).why, '這台沒有可用的終端', '本機開窗丟的字沒有前綴，整句照放')
 })
 
@@ -48,12 +48,12 @@ test('#2739 逾時停在當時等的那一步：還在啟動就停第 4 步，�
   const atStart = stageOf(of({ status: 'taken' }), late)
   assert.deepEqual([atStart.step, atStart.tone, atStart.bot], [4, 'slow', 'timeout'])
   const atReport = stageOf(of({ status: 'ok' }), late)
-  assert.deepEqual([atReport.step, atReport.title, atReport.why, atReport.actions], [5, TIMEOUT_TITLE, NOT_SEEN_TEXT, ['roster', 'retry', 'close']])
+  assert.deepEqual([atReport.step, atReport.title, atReport.why, atReport.actions], [5, LAUNCH_TITLE.timeout, NOT_SEEN_TEXT, ['roster', 'retry', 'close']])
 })
 
 test('#2739 到上限時只是查不到：寫還沒確認開好，不給再試一次', () => {
   const s = stageOf(of({ status: 'ok' }), { vphase: 'lost', text: LOST_TEXT, stopped: true })
-  assert.deepEqual([s.step, s.title, s.why, s.actions], [5, LOST_TITLE, LOST_TEXT, ['roster', 'close']])
+  assert.deepEqual([s.step, s.title, s.why, s.actions], [5, LAUNCH_TITLE.lost, LOST_TEXT, ['roster', 'close']])
   assert.ok(!s.actions.includes('retry'))
 })
 
