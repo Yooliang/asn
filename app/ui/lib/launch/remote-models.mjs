@@ -1,6 +1,7 @@
 // 各家 CLI 的型號清單 → 畫面要顯示的狀態（#2355 P1）。純函式，node 與瀏覽器都能跑；不碰畫面、不接線。
 // 資料來源是那台電腦回報的摘要 launcher.models（陣列，每家一筆 { vendor, status, code?, stale?, age_s?, models: [{ id, name }] }），
 // 或本機命令回的同一個形狀。畫面上只放白話；原因代碼、被丟掉的筆數一律進 console。
+import { t } from '../i18n/t.mjs'
 import { isValidModelId } from './model-id.mjs'
 
 /**
@@ -15,7 +16,7 @@ export const CLAUDE_HELP_ALIASES = Object.freeze(['fable', 'opus', 'sonnet'])
 export const CLAUDE_KEPT_ALIASES = Object.freeze(['haiku'])
 export const CLAUDE_ALIASES = Object.freeze([...CLAUDE_HELP_ALIASES, ...CLAUDE_KEPT_ALIASES])
 /** 畫面上標在 Claude 別名旁邊的說明 */
-export const CLAUDE_ALIAS_LABEL = '別名（最新版）'
+export const claudeAliasLabel = () => t('model_list.alias')
 
 /** pending 超過這麼久（以那台電腦回報摘要的時間為準）就當讀不到，不讓畫面一直轉圈（#2355 D8） */
 export const PENDING_TIMEOUT_MS = 10 * 60 * 1000
@@ -25,39 +26,41 @@ export const PENDING_TIMEOUT_MS = 10 * 60 * 1000
  * 鍵必須等於 Rust 端 `Code` 的全部值（test/ui/remote-models.test.mjs 讀原始碼守門）。
  * {廠牌} 由 codeText 換成廠牌名稱。不提到電腦的代碼兩句相同。
  */
-const same = (s) => Object.freeze({ local: s, remote: s })
+const same = text => Object.freeze({ local: text, remote: text })
 export const CODE_TEXT = Object.freeze({
-  ok: same('沒有可選的型號'),
-  not_installed: Object.freeze({ local: '這台電腦沒有安裝 {廠牌}', remote: '那台電腦沒有安裝 {廠牌}' }),
-  not_logged_in: Object.freeze({ local: '{廠牌} 還沒登入（登入後再試）', remote: '{廠牌} 還沒登入（到那台電腦登入後再試）' }),
-  timeout: same('讀取逾時，請稍後重試'),
-  spawn_failed: same('讀取失敗'),
-  too_large: same('型號太多，放不進回報（清單不完整）'),
-  parse_failed: same('讀到了但看不懂格式（版本太新或太舊）'),
-  unsupported: same('這家沒有提供型號清單，或版本太舊還沒有這個功能（請先更新）'),
+  ok: same(() => t('model_list.ok')),
+  not_installed: Object.freeze({ local: tool => t('model_list.not_installed_here', { tool }), remote: tool => t('model_list.not_installed_there', { tool }) }),
+  not_logged_in: Object.freeze({ local: tool => t('model_list.signed_out_here', { tool }), remote: tool => t('model_list.signed_out_there', { tool }) }),
+  timeout: same(() => t('model_list.timeout')),
+  spawn_failed: same(() => t('model_list.spawn_failed')),
+  too_large: same(() => t('model_list.too_large')),
+  parse_failed: same(() => t('model_list.parse_failed')),
+  unsupported: same(() => t('model_list.unsupported')),
 })
 
+export const modelListFailed = reason => t('model_list.failed_reason', { reason })
+
 /** 不認得的代碼（或沒有代碼）時的整句 */
-export const UNKNOWN_FAILURE_TEXT = '讀不到型號清單'
+export const modelListUnreadable = () => t('model_list.failed')
 /** 別台電腦沒有回報 models（舊版 ASN／舊後台）。只會出現在別台 */
-export const NONE_TEXT = '那台電腦的 ASN 版本較舊，不能選型號，請先更新'
+export const noModelsThere = () => t('model_list.none_there')
 /** 本機沒有回報 models（正常不會發生；保險用，同樣不說「那台」）。本機畫面跟本機 ASN 一定是同一版，所以不寫「請先更新」（領隊 11/26 裁示） */
-export const NONE_TEXT_LOCAL = '這台電腦讀不到型號清單'
-export const PENDING_TEXT = '正在讀取型號清單…'
+export const noModelsHere = () => t('model_list.none_here')
+export const modelListPending = () => t('model_list.pending')
 
 /**
  * 別台電腦的清單是那台自己定期更新、再經後台回來的，手機與電腦版都沒辦法叫它馬上重讀（#2355 D5）：
  * 所以按鈕叫「再查一次」（只是重新向後台問一次），並在說明裡講清楚為什麼不一定馬上有新的。
  */
-export const REMOTE_RETRY_LABEL = '再查一次'
-export const LOCAL_RETRY_LABEL = '重新讀取'
-export const REMOTE_REFRESH_HINT = '那台電腦約每 10 分鐘會自己更新一次清單'
+export const remoteRetryLabel = () => t('takeover.again')
+export const localRetryLabel = () => t('model_list.read_again')
+export const remoteRefreshHint = () => t('model_list.refresh_hint')
 
 /** 畫面狀態（modelState 的結果或 local-models 的讀取結果）加上「別台」才有的說明與按鈕文字；沒有「再查一次」可按的狀態不加說明 */
 export function remoteView(view) {
   if (!view || typeof view !== 'object') return view
   const retry = view.canRetry === true
-  return { ...view, note: retry ? [view.note, REMOTE_REFRESH_HINT].filter(Boolean).join('。') : view.note, retryLabel: retry ? REMOTE_RETRY_LABEL : '' }
+  return { ...view, note: retry ? [view.note, remoteRefreshHint()].filter(Boolean).join(t('common.sentence_separator')) : view.note, retryLabel: retry ? remoteRetryLabel() : '' }
 }
 
 const VENDOR_LABEL = Object.freeze({ claude: 'Claude', codex: 'Codex', gemini: 'Gemini', pi: 'pi', grok: 'Grok' })
@@ -70,19 +73,18 @@ const VENDOR_LABEL = Object.freeze({ claude: 'Claude', codex: 'Codex', gemini: '
 export const NARROW_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$/
 
 /**
- * CODE_TEXT 的某一句（換上廠牌名稱）；不認得的代碼回 UNKNOWN_FAILURE_TEXT。
+ * CODE_TEXT 的某一句（換上廠牌名稱）；不認得的代碼回 modelListUnreadable()。
  * where：'local'（本機）或 'remote'（別台，預設）；其他值當 remote。
  */
 export function codeText(code, vendorLabel = '', where = 'remote') {
-  const e = typeof code === 'string' && Object.prototype.hasOwnProperty.call(CODE_TEXT, code) ? CODE_TEXT[code] : null
-  const t = e ? (where === 'local' ? e.local : e.remote) : ''
-  return t ? t.replaceAll('{廠牌}', vendorLabel || '這個工具') : UNKNOWN_FAILURE_TEXT
+  const say = typeof code === 'string' && Object.prototype.hasOwnProperty.call(CODE_TEXT, code) ? CODE_TEXT[code][where === 'local' ? 'local' : 'remote'] : null
+  return say ? say(vendorLabel || t('model_list.this_tool')) : modelListUnreadable()
 }
 
 /** 「讀不到型號清單：{白話原因}」；代碼不認得就只有前半句 */
 function failNote(code, label, where) {
-  const t = codeText(code, label, where)
-  return t === UNKNOWN_FAILURE_TEXT ? t : `${UNKNOWN_FAILURE_TEXT}：${t}`
+  const reason = codeText(code, label, where)
+  return reason === modelListUnreadable() ? reason : modelListFailed(reason)
 }
 
 function toMs(t) {
@@ -94,10 +96,10 @@ function toMs(t) {
 
 /** stale 清單的說明：不到 1 分鐘不寫；超過 1 小時寫小時 */
 function staleNote(ageS) {
-  if (typeof ageS !== 'number' || !Number.isFinite(ageS) || ageS < 0) return '清單不是最新的，剛才重新讀取失敗'
+  if (typeof ageS !== 'number' || !Number.isFinite(ageS) || ageS < 0) return t('model_list.stale')
   if (ageS < 60) return ''
-  if (ageS < 3600) return `清單是 ${Math.floor(ageS / 60)} 分鐘前讀到的，剛才重新讀取失敗`
-  return `清單是 ${Math.floor(ageS / 3600)} 小時前讀到的，剛才重新讀取失敗`
+  if (ageS < 3600) return t('model_list.stale_minutes', { count: Math.floor(ageS / 60) })
+  return t('model_list.stale_hours', { count: Math.floor(ageS / 3600) })
 }
 
 /** 回報裡的 models → 乾淨的 [{ id, label }]：代號不合格、重複的丟掉；narrow 時再丟掉窄規則不收的。丟掉的筆數回在 dropped / narrowed */
@@ -120,7 +122,7 @@ function cleanModels(list, narrow) {
  * 只由探測結果帶的標記 partial（Codex 的清單只列可選的、預設用的型號可能不在裡面）決定要不要出現；程式裡不寫任何具體型號名。
  * 電腦版與手機版共用這一個常數與 modelState 的 hint 欄位
  */
-export const PARTIAL_LIST_NOTE = '清單來自這台的 Codex，預設用的型號可能不在裡面'
+export const partialListNote = () => t('model_list.partial')
 
 const result = (state, models, note, canRetry, hint = '') => ({ state, models, note, canRetry, hint })
 
@@ -139,12 +141,12 @@ function unavailable(note, canRetry = true) { return result('unavailable', [], n
 export function modelState(source, vendorId, ctx = {}) {
   const list = source?.models
   const where = ctx.where === 'local' ? 'local' : 'remote'
-  if (!Array.isArray(list)) return result('none', [], where === 'local' ? NONE_TEXT_LOCAL : NONE_TEXT, false)
+  if (!Array.isArray(list)) return result('none', [], where === 'local' ? noModelsHere() : noModelsThere(), false)
   const label = ctx.vendorLabel || VENDOR_LABEL[vendorId] || String(vendorId ?? '')
   const entry = list.find(e => e && e.vendor === vendorId)
   if (!entry) {
     console.info('[型號清單]', vendorId, '摘要裡沒有這家')
-    return unavailable(UNKNOWN_FAILURE_TEXT)
+    return unavailable(modelListUnreadable())
   }
   const { status, code } = entry
 
@@ -154,7 +156,7 @@ export function modelState(source, vendorId, ctx = {}) {
       console.info('[型號清單]', vendorId, 'pending 太久，當成讀不到')
       return unavailable(failNote('timeout', label, where))
     }
-    return result('pending', [], PENDING_TEXT, false)
+    return result('pending', [], modelListPending(), false)
   }
 
   if (status === 'ok') {
@@ -163,7 +165,7 @@ export function modelState(source, vendorId, ctx = {}) {
     if (narrowed) console.info(`[型號清單] ${vendorId} 有 ${narrowed} 筆因切換模型的格式限制先不列出`)
     if (!models.length) return unavailable(failNote('ok', label, where))
     // 只認明確的 true；後台沒放行這個欄位（被丟掉）時就是沒有標記，照常顯示、不顯示那句、不出錯
-    const hint = entry.partial === true ? PARTIAL_LIST_NOTE : ''
+    const hint = entry.partial === true ? partialListNote() : ''
     if (entry.stale === true) {
       console.info('[型號清單]', vendorId, '沿用上次的清單', code)
       return result('stale', models, staleNote(entry.age_s), true, hint)
@@ -177,5 +179,5 @@ export function modelState(source, vendorId, ctx = {}) {
   }
 
   console.info('[型號清單]', vendorId, '不認得的狀態', status)
-  return unavailable(UNKNOWN_FAILURE_TEXT)
+  return unavailable(modelListUnreadable())
 }

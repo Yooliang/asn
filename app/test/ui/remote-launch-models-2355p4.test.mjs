@@ -9,7 +9,7 @@ import { acpListVendor, acpListWhere } from '../../ui/lib/partner/partner-ops-ui
 import { collectLaunchModelUsed } from '../../ui/lib/partner/partner-launch-notify.mjs'
 import { messageParts } from '../../ui/lib/notice/notify.mjs'
 import { launchOkSlots } from '../../ui/lib/notice/toast-notify.mjs'
-import { NARROW_RE, NONE_TEXT, REMOTE_REFRESH_HINT, REMOTE_RETRY_LABEL, modelState, remoteView } from '../../ui/lib/launch/remote-models.mjs'
+import { NARROW_RE, noModelsThere, remoteRefreshHint, remoteRetryLabel, modelState, remoteView } from '../../ui/lib/launch/remote-models.mjs'
 import { NO_ENGINE_NOTE } from '../../ui/lib/launch/model-catalog.mjs'
 import * as Vue from 'vue'; import { jsSource } from '../helpers/js-module.mjs'
 
@@ -44,7 +44,7 @@ test('那台沒有回報 launch_model：不出下拉，只寫一句說明（不�
   for (const l of [launcher({ launch_model: false }), launcher({ launch_model: undefined }), (({ launch_model, ...r }) => r)(launcher())]) {
     for (const [r, run] of [[row('claude'), 'term'], [row('gemini'), 'acp']]) {
       const c = remoteLaunchModelChoice(l, r, run)
-      assert.equal(c.show, false); assert.equal(c.note, NONE_TEXT); assert.deepEqual(c.models, [])
+      assert.equal(c.show, false); assert.equal(c.note, noModelsThere()); assert.deepEqual(c.models, [])
     }
   }
 })
@@ -68,17 +68,17 @@ test('清單狀態：ready／stale／pending／unavailable／none 各自的說�
   const ready = view(GEM)
   assert.equal(ready.note, ''); assert.equal(ready.canRetry, false); assert.equal(ready.models.length, 2)
   const stale = view({ ...GEM, stale: true, age_s: 900, code: 'timeout' })
-  assert.match(stale.note, /^清單是 15 分鐘前讀到的，剛才重新讀取失敗。/); assert.ok(stale.note.includes(REMOTE_REFRESH_HINT))
-  assert.equal(stale.canRetry, true); assert.equal(stale.retryLabel, REMOTE_RETRY_LABEL)
+  assert.match(stale.note, /^清單是 15 分鐘前讀到的，剛才重新讀取失敗。/); assert.ok(stale.note.includes(remoteRefreshHint()))
+  assert.equal(stale.canRetry, true); assert.equal(stale.retryLabel, remoteRetryLabel())
   const gone = view({ vendor: 'gemini', status: 'unavailable', code: 'not_logged_in', models: [] })
-  assert.ok(gone.note.startsWith('讀不到型號清單：Gemini 還沒登入（到那台電腦登入後再試）')); assert.ok(gone.note.includes(REMOTE_REFRESH_HINT))
+  assert.ok(gone.note.startsWith('讀不到型號清單：Gemini 還沒登入（到那台電腦登入後再試）')); assert.ok(gone.note.includes(remoteRefreshHint()))
   assert.doesNotMatch(gone.note, /not_logged_in/, '代碼不上畫面')
   assert.deepEqual(gone.models, [])
   const pend = view({ vendor: 'gemini', status: 'pending', models: [] })
   assert.equal(pend.note, '正在讀取型號清單…'); assert.equal(pend.canRetry, false)
   // 舊電腦：摘要沒有 models（也就沒有 launch_model）→ 版本較舊的說明
   const old = launchModelView(remoteLaunchModelChoice(launcher({ launch_model: false, models: undefined }), row('gemini'), 'acp'), null)
-  assert.equal(old.note, NONE_TEXT); assert.equal(old.show, false)
+  assert.equal(old.note, noModelsThere()); assert.equal(old.show, false)
 })
 
 test('窄規則：切換模型的格式限制不收的型號先不列（筆數寫進 console）', () => {
@@ -269,8 +269,8 @@ const src = e => ({ models: [e] })
 test('別台的讀取器：讀不到時寫「那台」、按鈕叫「再查一次」並說明會定期更新；再問會重新向後台拿', async () => {
   const r = rig([src({ vendor: 'gemini', status: 'unavailable', code: 'not_installed', models: [] }), src(GEM)])
   await r.loader.load('gemini')
-  assert.ok(r.last().note.startsWith('讀不到型號清單：那台電腦沒有安裝 Gemini')); assert.ok(r.last().note.includes(REMOTE_REFRESH_HINT))
-  assert.equal(r.last().retryLabel, REMOTE_RETRY_LABEL); assert.equal(r.last().canRetry, true)
+  assert.ok(r.last().note.startsWith('讀不到型號清單：那台電腦沒有安裝 Gemini')); assert.ok(r.last().note.includes(remoteRefreshHint()))
+  assert.equal(r.last().retryLabel, remoteRetryLabel()); assert.equal(r.last().canRetry, true)
   await r.loader.load('gemini', { force: true })
   assert.equal(r.last().state, 'ready'); assert.equal(r.last().note, '')
   assert.deepEqual(r.calls[1], { vendor: 'gemini', force: true, retry: false })
@@ -284,7 +284,7 @@ test('別台的讀取器：pending 自動再問（retry:true 要重新向後台�
   for (let i = 0; i < 3; i++) { r.timers.at(-1).fn(); await new Promise(x => setImmediate(x)) }
   assert.deepEqual(r.calls.map(c => c.retry), [false, true, true, true])
   assert.equal(r.last().state, 'unavailable'); assert.ok(r.last().note.includes('那台電腦還在')|| r.last().note.includes('讀取逾時'))
-  assert.equal(r.last().retryLabel, REMOTE_RETRY_LABEL)
+  assert.equal(r.last().retryLabel, remoteRetryLabel())
   await r.loader.load('gemini', { force: true })
   assert.equal(r.last().state, 'ready')
 })

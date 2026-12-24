@@ -1,3 +1,4 @@
+import { t } from '../i18n/t.mjs'
 // 電腦版「終端」面板的純邏輯（node 與瀏覽器都能跑）：列清單、輪詢狀態、提示框的內容與送出。
 // 只列清單與提示框，不渲染終端內容（畫面由 WezTerm 視窗自己顯示）。後端命令：term_list／term_status／term_answer（見 launch/term.rs）。
 // 原則（擁有者）：遇到需要使用者授權或選擇的提示，ASN 只跳出提示，使用者按下某個選項後才送；絕不自動代答、沒有預設選項。
@@ -7,10 +8,10 @@ export const PROMPT_TEXT_MAX = 500
 
 // 終端狀態 → 畫面用的文字與色調（後端 state：idle／busy／unknown／waiting_user；不認得的一律當 unknown）
 const STATE_VIEW = {
-  idle: { label: '閒置', tone: 'ok' },
-  busy: { label: '忙碌', tone: 'busy' },
-  waiting_user: { label: '等你回答', tone: 'warn' },
-  unknown: { label: '狀態未知', tone: 'idle' },
+  idle: { get label() { return t('tasks.idle') }, tone: 'ok' },
+  busy: { get label() { return t('task_manager.status_busy') }, tone: 'busy' },
+  waiting_user: { get label() { return t('term_chat.badge_waiting') }, tone: 'warn' },
+  unknown: { get label() { return t('term_panel.unknown') }, tone: 'idle' },
 }
 export function stateView(state) {
   const key = Object.hasOwn(STATE_VIEW, state) ? state : 'unknown'
@@ -19,9 +20,9 @@ export function stateView(state) {
 
 // 提示種類 → 標題（後端 prompt.kind：trust_dialog／menu／unknown_prompt）
 const KIND_TITLE = {
-  trust_dialog: '要不要信任這個資料夾？',
-  menu: '請選一個選項',
-  unknown_prompt: '終端在問你問題',
+  get trust_dialog() { return t('term_panel.kind_trust') },
+  get menu() { return t('term_panel.kind_menu') },
+  get unknown_prompt() { return t('term_panel.kind_unknown') },
 }
 export const kindTitle = kind => KIND_TITLE[kind] ?? KIND_TITLE.unknown_prompt
 
@@ -57,9 +58,9 @@ export function answerRequest(id, pv, n) {
 /** 送出前顯示給使用者看的說明：按鍵序列由後端依畫面上的游標位置算，所以這裡只說「第 n 項」；送出後以後端回的按鍵描述為準 */
 export function willSendText(pv, n) {
   const o = pv?.options.find(x => x.n === n)
-  return o ? `將選擇第 ${o.n} 項「${o.label}」；按鍵由 ASN 依畫面上目前的游標位置送出` : ''
+  return o ? t('term_panel.will_send', { n: o.n, option: o.label }) : ''
 }
-export const sentText = desc => (desc ? `已送出：${String(desc).slice(0, 80)}` : '已送出')
+export const sentText = desc => (desc ? t('term_panel.sent_keys', { keys: String(desc).slice(0, 80) }) : t('sent_status.sent'))
 
 // ---- 卡太久的提示（借鏡 agent-board 的巡檢；#310、#426 第 5 項）----
 // 前端只知道「這個終端一直是什麼狀態」，不知道畫面有沒有變，所以不說「卡住」，只說「忙碌已 N 分鐘」「已等你回答 N 分鐘」。
@@ -79,8 +80,8 @@ export function trackHeld(prev, rows, nowMs) {
     since[r.id] = { state: r.state, since: s }
     const min = Math.floor(Math.max(0, nowMs - s) / 60000)
     let held = ''
-    if (r.state === 'busy' && min >= BUSY_LONG_MIN) held = `忙碌已 ${min} 分鐘`
-    else if (r.state === 'waiting_user' && min >= WAIT_LONG_MIN) held = `已等你回答 ${min} 分鐘`
+    if (r.state === 'busy' && min >= BUSY_LONG_MIN) held = t('term_panel.busy_for', { n: min })
+    else if (r.state === 'waiting_user' && min >= WAIT_LONG_MIN) held = t('term_panel.waiting_for', { n: min })
     return { ...r, held }
   })
   return { since, rows: out }
@@ -93,13 +94,13 @@ export const SEND_MAX = 2000
 
 /** 送字草稿的檢查。回 { ok, reason, lines, flattened }：reason 是給人看的中文原因（ok 時是空字串） */
 export function sendDraftView(row, text) {
-  const t = String(text ?? '')
-  const lines = t.split(/\r?\n/).filter(l => l.trim()).length
-  if (!row) return { ok: false, reason: '找不到這個終端', lines, flattened: false }
-  if (row.state === 'waiting_user') return { ok: false, reason: '終端正在等你回答，請先處理提示再送字', lines, flattened: false }
-  if (!t.trim()) return { ok: false, reason: '請先寫要送的文字', lines, flattened: false }
-  if (t.length > SEND_MAX) return { ok: false, reason: `文字太長（最多 ${SEND_MAX} 字）`, lines, flattened: false }
-  if (!row.cwd) return { ok: false, reason: '這個終端沒有工作資料夾紀錄，不能代送', lines, flattened: false }
+  const draft = String(text ?? '')
+  const lines = draft.split(/\r?\n/).filter(l => l.trim()).length
+  if (!row) return { ok: false, reason: t('task_manager.no_terminal'), lines, flattened: false }
+  if (row.state === 'waiting_user') return { ok: false, reason: t('term_panel.waiting'), lines, flattened: false }
+  if (!draft.trim()) return { ok: false, reason: t('term_panel.empty'), lines, flattened: false }
+  if (draft.length > SEND_MAX) return { ok: false, reason: t('term_panel.too_long', { max: SEND_MAX }), lines, flattened: false }
+  if (!row.cwd) return { ok: false, reason: t('term_chat.no_folder'), lines, flattened: false }
   return { ok: true, reason: '', lines, flattened: lines > 1 }
 }
 
@@ -108,10 +109,10 @@ export function sendConfirmView(row, text, enter) {
   const d = sendDraftView(row, text)
   if (!d.ok) return null
   return {
-    title: '要替你把這段文字送進終端嗎？',
+    title: t('term_panel.send_title'),
     target: `${row.title}${row.folder ? `・${row.folder}` : ''}`,
     text: String(text).slice(0, SEND_MAX),
-    note: [d.flattened ? '多行文字會合成一行送出。' : '', enter ? '送完後會再按一次 Enter。' : '只會把字打進去，不按 Enter。'].filter(Boolean).join(''),
+    note: [d.flattened ? t('term_panel.one_line') : '', enter ? t('term_panel.with_enter') : t('term_panel.no_enter')].filter(Boolean).join(''),
   }
 }
 
@@ -137,7 +138,7 @@ export function candidateRows(list) {
       key: `${c.pid}:${c.pane_id}`, pid: c.pid, pane_id: c.pane_id, started_ms: c.started_ms,
       profile: c.profile, title: clip(c.tab_title, 60).replace(/[\u0000-\u001f\u007f]/g, ' ').trim(), folder: folderName(raw),
       authorized: c.cwd_authorized === true, verified, adopted,
-      note: verified ? '' : clip(c.version_note, 120) || 'WezTerm 版本未驗證，只能讀取，不能代答或代送',
+      note: verified ? '' : clip(c.version_note, 120) || t('term_panel.unverified'),
       canAdopt: !adopted,
     }
   })
@@ -148,8 +149,14 @@ export const adoptRequest = row => (row && posInt(row.pid, 1) && posInt(row.pane
 
 // 兩個寫入開關：kind＝answer（代答提問）／send（代送文字）
 export const UNLOCK_TEXT = {
-  answer: { label: '允許 ASN 代答提問', ask: '要讓 ASN 能在這個窗格代按提問選項嗎？每次還是要你在 ASN 按「送出」，送前會重讀畫面、確認不是你正在操作的窗格。' },
-  send: { label: '允許 ASN 代送文字', ask: '要讓 ASN 能往這個窗格代送文字嗎？每次還是要你在確認框按「確認送出」，送前會重新確認資料夾已授權、不是你正在操作的窗格。' },
+  answer: {
+    get label() { return t('term_unlock.answer') },
+    get ask() { return t('term_unlock.answer_ask') },
+  },
+  send: {
+    get label() { return t('term_unlock.send') },
+    get ask() { return t('term_unlock.send_ask') },
+  },
 }
 /** 使用者在確認後按了「允許」：回給 term_adopt_unlock 的請求；只開被選的那一個，另一個不動（維持 false）。沒接手的窗格、不認得的種類回 null */
 export function unlockRequest(row, kind) {
@@ -170,15 +177,15 @@ export const panelTerms = list => (Array.isArray(list) ? list : []).filter(t => 
 
 /** 清單的一列：id、profile、資料夾（後端 term_list 的 cwd，開啟時已授權的資料夾；舊後端沒有就空）、狀態；沒有狀態（還沒查到或查失敗）當 unknown */
 export function rowsOf(listed, statuses = {}) {
-  return (Array.isArray(listed) ? listed : []).filter(t => t && typeof t.id === 'string').map(t => {
-    const st = statuses[t.id]
+  return (Array.isArray(listed) ? listed : []).filter(row => row && typeof row.id === 'string').map(row => {
+    const st = statuses[row.id]
     const sv = stateView(st?.state)
     const prompt = sv.key === 'waiting_user' ? promptView(st?.prompt) : null
-    const adopted = t.adopted === true
+    const adopted = row.adopted === true
     // 接手窗格的「已允許」以電腦端 term_list 回報為準（#317 起有這兩欄）：要明確是 true 才算；缺欄或壞值一律當沒允許。自己開的終端不用解鎖
-    const answerUnlocked = adopted ? t.answer_unlocked === true : true
-    const sendUnlocked = adopted ? t.send_unlocked === true : true
-    return { id: t.id, adopted, answerUnlocked, sendUnlocked, profile: String(t.profile ?? ''), title: `${t.profile ?? '終端'} #${t.id}`, cwd: typeof t.cwd === 'string' ? t.cwd : '', folder: folderName(t.cwd), state: sv.key, stateLabel: sv.label, tone: sv.tone, reason: String(st?.reason ?? ''), prompt }
+    const answerUnlocked = adopted ? row.answer_unlocked === true : true
+    const sendUnlocked = adopted ? row.send_unlocked === true : true
+    return { id: row.id, adopted, answerUnlocked, sendUnlocked, profile: String(row.profile ?? ''), title: `${row.profile ?? t('open_wait.term')} #${row.id}`, cwd: typeof row.cwd === 'string' ? row.cwd : '', folder: folderName(row.cwd), state: sv.key, stateLabel: sv.label, tone: sv.tone, reason: String(st?.reason ?? ''), prompt }
   })
 }
 

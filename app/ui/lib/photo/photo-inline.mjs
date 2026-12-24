@@ -1,5 +1,6 @@
 // 對話裡的圖片直接顯示（#1911）：狀態判斷、自動下載門檻、同時下載的排隊、方格大小、剩幾天提示、動作列的項目。
 // 全部是純計算（瀏覽器與 node 測試都能跑）；畫面與接線在 chatpane.mjs，動作列元件在 att-actions.mjs。
+import { t } from '../i18n/t.mjs'
 import { photoExpired } from './photo.mjs'
 import { dataUrlBlob } from './doc-preview.mjs'
 
@@ -17,19 +18,19 @@ export const NODIM_RATIO = 0.75              // 不知道原圖長寬時，框�
 
 // 畫面上給人看的字
 export const TEXT = {
-  loading: '載入中…',
-  failTitle: '沒載入成功',
-  failHint: '網路不穩，照片還在',
-  retry: '重試',
-  bigHint: '檔案較大，沒有自動下載',
-  bigBtn: '下載照片',
-  expiredTitle: '照片已過期',
-  expiredHint: `超過 30 天保存期限，已刪除`,
+  get loading() { return t('ui_kit.loading') },
+  get failTitle() { return t('photo_card.fail_title') },
+  get failHint() { return t('photo_card.fail_hint') },
+  get retry() { return t('common.try_again') },
+  get bigHint() { return t('photo_card.big_hint') },
+  get bigBtn() { return t('photo_card.big_btn') },
+  get expiredTitle() { return t('photo_card.expired_title') },
+  get expiredHint() { return t('photo_card.expired_hint') },
   // 檔案卡第二行的提示（#2746 第二版，只有電腦會變）：存過、檔案還在、可直接開 → 開啟；還在但不能直接開 → 開資料夾；其餘 → 下載並另存
-  fileOpen: '點一下開啟',
-  fileReveal: '點一下開啟資料夾',
-  fileSave: '點一下下載並另存',
-  filePreview: '點一下預覽',   // 能在 ASN 裡看的檔案（#3000），電腦、手機、存過沒存過都一樣
+  get fileOpen() { return t('photo_card.file_open') },
+  get fileReveal() { return t('photo_card.file_reveal') },
+  get fileSave() { return t('photo_card.file_save') },
+  get filePreview() { return t('photo_card.file_preview') },
 }
 
 // 存檔成功後底部那一條寫的字（#2750）：只寫結果，不寫存到哪。電腦的位置是含使用者家目錄名的完整路徑（個人資訊），
@@ -95,7 +96,7 @@ export function daysLeft(p, now = Date.now()) {
 export function remainText(p, now = Date.now()) {
   if (photoExpired(p, now)) return ''
   const d = daysLeft(p, now)
-  return d != null && d <= SOON_DAYS ? `剩 ${d} 天可下載` : ''
+  return d != null && d <= SOON_DAYS ? t('photo_card.days_left', { count: d }) : ''
 }
 
 /** 太大時按鈕上的字，例如「下載照片　3.4 MB」；大小不明就只有「下載照片」 */
@@ -113,16 +114,16 @@ export function bigButtonText(p, fmt) {
  * open＝（第二版，只有電腦）reveal 成立、而且後端說可以直接開啟檔案：前面多一顆「開啟檔案」；還在但不能直接開就只有「開啟資料夾」。open 不單獨成立（沒有 reveal 就沒有檔案可開）；手機不給。
  * 電腦的檔案卡也走這一個函式（和單張圖一樣的動作列：可開 → 開啟檔案｜開啟資料夾、只能開資料夾 → 開啟資料夾、搬走或沒存過 → 另存新檔）。
  */
-export const REVEAL_ITEM = Object.freeze({ key: 'reveal', label: '開啟資料夾' })
-export const OPEN_ITEM = Object.freeze({ key: 'open', label: '開啟檔案' })
+export const REVEAL_ITEM = Object.freeze({ key: 'reveal', get label() { return t('photo_action.open_folder') } })
+export const OPEN_ITEM = Object.freeze({ key: 'open', get label() { return t('photo_action.open_file') } })
 export function actionItems({ phone = false, reveal = false, open = false } = {}) {
   if (reveal) {
-    if (phone) return [{ key: 'share', label: '分享' }, { ...REVEAL_ITEM }]
+    if (phone) return [{ key: 'share', label: t('photo_action.share') }, { ...REVEAL_ITEM }]
     return open ? [{ ...OPEN_ITEM }, { ...REVEAL_ITEM }] : [{ ...REVEAL_ITEM }]
   }
   return phone
-    ? [{ key: 'save', label: '儲存' }, { key: 'share', label: '分享' }]
-    : [{ key: 'saveas', label: '另存新檔' }]
+    ? [{ key: 'save', label: t('mobile_known.rename_save') }, { key: 'share', label: t('photo_action.share') }]
+    : [{ key: 'saveas', label: t('photo_action.save_as') }]
 }
 // 手機的檔案卡本身就是「點了另存」，存過而且檔案還在原位時下面只有這一個「開啟資料夾」；檔案不在了就沒有動作列，卡片本身照樣可以點了再存
 export const revealOnlyItems = () => [{ ...REVEAL_ITEM }]
@@ -141,25 +142,25 @@ export function fileCardMode({ desk = false, reveal = false, open = false, previ
   if (!desk || !reveal) return 'save'
   return open ? 'open' : 'reveal'
 }
-const FILE_HINTS = { preview: TEXT.filePreview, open: TEXT.fileOpen, reveal: TEXT.fileReveal, save: TEXT.fileSave }
-export const fileCardHint = o => FILE_HINTS[fileCardMode(o)]
+const FILE_HINTS = { preview: 'filePreview', open: 'fileOpen', reveal: 'fileReveal', save: 'fileSave' }
+export const fileCardHint = o => TEXT[FILE_HINTS[fileCardMode(o)]]
 
-export const SHARE_NO_SUPPORT = '這支手機不能直接分享照片。'
-export const SHARE_FAILED = '分享不出去，請再試一次。'
-export const SHARE_FILE_NO_SUPPORT = '這支手機不能直接分享這個檔案。'
+export const shareNoSupport = () => t('photo_action.share_photo_unsupported')
+export const shareFailed = () => t('photo_action.share_failed')
+export const shareFileNoSupport = () => t('photo_action.share_file_unsupported')
 
 export async function sharePhoto({ fetchFull, id, name, shell = null, nav = globalThis.navigator, toBlob = dataUrlBlob }) {
-  if (!shell && typeof nav?.share !== 'function') throw new Error(SHARE_NO_SUPPORT)
+  if (!shell && typeof nav?.share !== 'function') throw new Error(shareNoSupport())
   const r = await fetchFull(id)
   if (shell) {
     const [head, base64 = ''] = String(r.data_url).split(',')
     const out = await shell(name || 'photo.webp', /^data:([^;,]+)/.exec(head)?.[1] ?? r.mime ?? 'image/webp', base64)
-    if (!out?.ok) throw new Error(SHARE_FAILED)
+    if (!out?.ok) throw new Error(shareFailed())
     return
   }
   const blob = await toBlob(r.data_url)
   const file = new File([blob], name || 'photo.webp', { type: blob.type || r.mime || 'image/webp' })
-  if (typeof nav.canShare === 'function' && !nav.canShare({ files: [file] })) throw new Error(file.type.startsWith('image/') ? SHARE_NO_SUPPORT : SHARE_FILE_NO_SUPPORT)
+  if (typeof nav.canShare === 'function' && !nav.canShare({ files: [file] })) throw new Error(file.type.startsWith('image/') ? shareNoSupport() : shareFileNoSupport())
   try { await nav.share({ files: [file], title: file.name }) } catch (e) { if (e?.name !== 'AbortError') throw e }
 }
 

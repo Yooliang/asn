@@ -4,6 +4,7 @@
 // 尤其「沒登入」和「沒回報」：別台每 5 分鐘回報一次帳號，超過 15 分鐘沒收到（或從沒收到、讀取失敗）就是「沒回報」，
 // 不能說成「沒登入」；也不知道有沒有裝時不亂說「未安裝」。
 // 資料來源都是現有的，沒有新的後台回報：帳號回報（reports[node]）、啟動器回報（launchers[node].profiles）、名單的引擎、本機偵測。
+import { t } from '../i18n/t.mjs'
 import { loginFailed } from '../account/claude-accounts.mjs'
 
 import { REPORT_FRESH_MS } from '../core/freshness.mjs'
@@ -37,12 +38,12 @@ export const STATE = Object.freeze({
 
 /** 給使用者看的字（沒有內部代號） */
 export const STATE_TEXT = Object.freeze({
-  [STATE.LOGIN_FAILED]: '登入失效，要重新登入',
-  [STATE.INSTALLED_LOGGED_OUT]: '已安裝，還沒登入',
-  [STATE.LOGGED_OUT]: '沒有登入',
-  [STATE.NOT_INSTALLED]: '未安裝',
-  [STATE.UNKNOWN_INSTALL]: '不確定是否安裝',
-  [STATE.NO_REPORT]: '還沒收到這台的回報',
+  get [STATE.LOGIN_FAILED]() { return t('device_state.login_failed_long') },
+  get [STATE.INSTALLED_LOGGED_OUT]() { return t('device_state.not_signed_in') },
+  get [STATE.LOGGED_OUT]() { return t('device_state.signed_out') },
+  get [STATE.NOT_INSTALLED]() { return t('device_state.not_installed') },
+  get [STATE.UNKNOWN_INSTALL]() { return t('device_state.unknown') },
+  get [STATE.NO_REPORT]() { return t('device_state.no_report') },
 })
 
 /**
@@ -69,7 +70,7 @@ export function isCloudNode({ phone = false, self = false, asnOnline = false, re
 }
 
 export const CLOUD_TAG = '雲端'
-export function deviceKindLabel({ kind = '電腦', cloud = null } = {}) {
+export function deviceKindLabel({ kind = t('device_kind.computer'), cloud = null } = {}) {
   return cloud === true ? CLOUD_TAG : kind
 }
 
@@ -108,7 +109,7 @@ export function vendorState({ isSelf = false, rep = null, accounts = [], install
   if (list.length) {
     const cur = list.find(a => a.current) ?? list[0]
     if (cur.loginFailed === true || loginFailed(cur)) return { state: STATE.LOGIN_FAILED, text: STATE_TEXT[STATE.LOGIN_FAILED] }
-    return { state: STATE.LOGGED_IN, text: `已登入 ${cur.email}` }
+    return { state: STATE.LOGGED_IN, text: t('device_state.signed_in_as', { account: cur.email }) }
   }
   if (installed === true) return { state: STATE.INSTALLED_LOGGED_OUT, text: STATE_TEXT[STATE.INSTALLED_LOGGED_OUT] }
   if (installed === false) return { state: STATE.NOT_INSTALLED, text: STATE_TEXT[STATE.NOT_INSTALLED] }
@@ -170,12 +171,12 @@ export function localReloginAction({ vendor, isSelf = false, phone = false, stat
 export const CORE_VENDORS = Object.freeze(['claude', 'codex', 'grok'])
 
 export const SHORT_TEXT = Object.freeze({
-  [STATE.LOGGED_IN]: '已登入',
-  [STATE.LOGIN_FAILED]: '登入失效',
-  [STATE.INSTALLED_LOGGED_OUT]: '已安裝未登入',
-  [STATE.LOGGED_OUT]: '沒有登入',
-  [STATE.NOT_INSTALLED]: '未安裝',
-  [STATE.UNKNOWN_INSTALL]: '不確定是否安裝',
+  get [STATE.LOGGED_IN]() { return t('device_state.signed_in') },
+  get [STATE.LOGIN_FAILED]() { return t('device_state.login_failed') },
+  get [STATE.INSTALLED_LOGGED_OUT]() { return t('device_state.installed_only') },
+  get [STATE.LOGGED_OUT]() { return t('device_state.signed_out') },
+  get [STATE.NOT_INSTALLED]() { return t('device_state.not_installed') },
+  get [STATE.UNKNOWN_INSTALL]() { return t('device_state.unknown') },
 })
 
 // ---- 別台帳號回報的四種畫面狀態（#2158，電腦、手機共用一份判斷與文字）----
@@ -191,9 +192,9 @@ export const REPORT_STATUS = Object.freeze({ OK: 'ok', LOADING: 'loading', FAILE
 
 /** 畫面文字（只放這一份；原始錯誤只進 ui.log） */
 export const REPORT_TEXT = Object.freeze({
-  loading: '正在讀取這台的帳號資料…',
-  failedTag: '讀不到帳號資料',
-  failed: '讀不到這台的帳號資料，會自動重試。一直讀不到，請在那台重新登入。',
+  get loading() { return t('device_report.loading') },
+  get failedTag() { return t('device_report.failed_tag') },
+  get failed() { return t('device_report.failed') },
 })
 
 /**

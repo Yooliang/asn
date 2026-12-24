@@ -3,24 +3,25 @@
 // 其他家（Codex、Gemini、Grok、pi）完全不放鈕，另開單（Codex、Gemini 也接上）。
 
 // 入口旗標 LAUNCH_INSTALL_BTN 在 ./flags.mjs（預設關；擁有者在家用機跑完一次安裝與一次更新之後，另開小 PR 改成 true）
+import { t } from '../i18n/t.mjs'
 import { LAUNCH_INSTALL_BTN } from '../core/flags.mjs'
 import { errorString as errText } from '../notice/plain-errors.mjs'
 export const TOOL_INSTALL_TEXT = Object.freeze({
-  install: '進行安裝',
-  update: '進行更新',
-  confirmInstall: '要在這台電腦安裝 Claude 嗎？ASN 會下載 Claude 的官方安裝程式，驗過數位簽章才執行；裝好後會開一個終端機視窗讓你登入。',
-  confirmUpdate: '要把這台電腦的 Claude 更新到最新版嗎？ASN 會下載 Claude 的官方安裝程式，驗過數位簽章才執行；完成後若還沒登入（或查不到登入狀態），會開一個終端機視窗讓你登入，已經登入就不開。',
-  yesInstall: '同意並安裝',
-  yesUpdate: '同意並更新',
-  no: '先不要',
-  runningInstall: '正在安裝 Claude，請稍候…',
-  runningUpdate: '正在更新 Claude，請稍候…',
-  doneInstall: '已安裝完成。',
-  doneUpdate: '已更新完成。',
-  doneLogin: '請在剛開啟的終端機視窗登入。',
-  doneManualLogin: '登入終端機沒有開起來，請自己開終端機登入 Claude。',
-  failInstall: '這次沒有安裝成功，可以再按一次「進行安裝」；原因已記在記錄裡。',
-  failUpdate: '這次沒有更新成功，可以再按一次「進行更新」；原因已記在記錄裡。',
+  get install() { return t('tool_install.install') },
+  get update() { return t('tool_install.update') },
+  get confirmInstall() { return t('tool_install.confirm_install') },
+  get confirmUpdate() { return t('tool_install.confirm_update') },
+  get yesInstall() { return t('pi_setup.agree') },
+  get yesUpdate() { return t('tool_install.yes_update') },
+  get no() { return t('common.not_now') },
+  get runningInstall() { return t('tool_install.running_install') },
+  get runningUpdate() { return t('tool_install.running_update') },
+  get doneInstall() { return t('tool_install.done_install') },
+  get doneUpdate() { return t('tool_install.done_update') },
+  get doneLogin() { return t('tool_install.done_login') },
+  get doneManualLogin() { return t('tool_install.done_manual_login') },
+  get failInstall() { return t('tool_install.fail_install') },
+  get failUpdate() { return t('tool_install.fail_update') },
 })
 
 /**

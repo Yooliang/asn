@@ -2,7 +2,7 @@
 import { test, mock, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { PARTIAL_LIST_NOTE, modelState } from '../../ui/lib/launch/remote-models.mjs'
+import { partialListNote, modelState } from '../../ui/lib/launch/remote-models.mjs'
 import { LAUNCH_MODEL_RUN, NO_ENGINE_NOTE, launchModelChoices } from '../../ui/lib/launch/model-catalog.mjs'
 import { launchModelView, pickedModel, remoteLaunchModelChoice } from '../../ui/lib/launch/remote-launch-models.mjs'
 import { createModelLoader } from '../../ui/lib/launch/local-models.mjs'
@@ -44,7 +44,7 @@ test('隱藏的型號不在清單：解析只認 list（後端 Rust 測試鎖住
 test('清單不保證完整：探測帶 partial 才出那句；沒有標記（含後台丟掉）、非 true 都不出、也不出錯', () => {
   for (const [label, e] of [['partial true', { partial: true }], ['partial true + stale', { partial: true, stale: true, code: 'timeout', age_s: 700 }]]) {
     const v = modelState({ models: [entry(e)] }, 'codex', { where: 'local' })
-    assert.equal(v.hint, PARTIAL_LIST_NOTE, label)
+    assert.equal(v.hint, partialListNote(), label)
     assert.equal(v.models.length, 2)
   }
   for (const extra of [{}, { partial: false }, { partial: 'true' }, { partial: 1 }, { partial: null }]) {
@@ -55,14 +55,14 @@ test('清單不保證完整：探測帶 partial 才出那句；沒有標記（�
   assert.equal(modelState({ models: [{ vendor: 'codex', status: 'error', code: 'timeout', partial: true, models: [] }] }, 'codex', { where: 'local' }).hint, '')
   assert.equal(modelState({ models: [{ vendor: 'codex', status: 'pending', partial: true, models: [] }] }, 'codex', { where: 'local' }).hint, '')
   // 說明是資訊級白話，不寫死任何型號名
-  assert.equal(PARTIAL_LIST_NOTE, '清單來自這台的 Codex，預設用的型號可能不在裡面')
-  assert.doesNotMatch(PARTIAL_LIST_NOTE, /gpt|[0-9]/i)
+  assert.equal(partialListNote(), '清單來自這台的 Codex，預設用的型號可能不在裡面')
+  assert.doesNotMatch(partialListNote(), /gpt|[0-9]/i)
 })
 
 test('launchModelView 把 hint 帶到畫面；別的 kind 沒有 hint；畫面（電腦、手機）同一個欄位', () => {
   const ready = modelState({ models: [entry({ partial: true })] }, 'codex', { where: 'local' })
   const view = launchModelView({ show: true, kind: 'list', vendor: 'codex', models: [], note: '' }, ready)
-  assert.equal(view.hint, PARTIAL_LIST_NOTE); assert.equal(view.models.length, 2)
+  assert.equal(view.hint, partialListNote()); assert.equal(view.models.length, 2)
   assert.equal(launchModelView({ show: true, kind: 'list', vendor: 'codex', models: [], note: '' }, undefined).hint, '', '還沒讀到：沒有說明')
   assert.equal(launchModelView({ show: true, kind: 'aliases', vendor: '', models: [], note: '' }, ready).hint, '')
   assert.match(read('ui/pages/list/list.html'), /launchModel\.show &amp;&amp; launchModel\.hint/)

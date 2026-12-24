@@ -14,7 +14,7 @@ export const AttPhoto = {
     box: { type: Object, required: true },
     cell: { type: Number, default: 0 },
     title: { type: String, default: '' },
-    bigText: { type: String, default: TEXT.bigBtn },
+    bigText: { type: String, default: () => TEXT.bigBtn },
     canOpen: { type: Boolean, default: true },
     texts: { type: Object, default: null },
     retryable: { type: Boolean, default: true },

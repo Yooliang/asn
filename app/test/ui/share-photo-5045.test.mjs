@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { androidBridge } from '../../ui/shells/android-bridge.mjs'
-import { SHARE_FILE_NO_SUPPORT, SHARE_NO_SUPPORT, sharePhoto } from '../../ui/lib/photo/photo-inline.mjs'
+import { shareFileNoSupport, shareNoSupport, sharePhoto } from '../../ui/lib/photo/photo-inline.mjs'
 import { createPhonePhotoApi } from '../../ui/pages/list/phone-photo.mjs'
 
 const fetchFull = async () => ({ data_url: 'data:image/webp;base64,QUJD', mime: 'image/webp' })
@@ -29,8 +29,8 @@ test('#5045 外殼與網頁都不能分享：不給分享功能（鈕就不出�
 })
 
 test('#5045 不支援的句子不叫人去按可能已經不在的「儲存」', async () => {
-  for (const s of [SHARE_NO_SUPPORT, SHARE_FILE_NO_SUPPORT]) assert.doesNotMatch(s, /儲存/)
-  await assert.rejects(sharePhoto({ fetchFull, id: 'i', name: 'a.webp', nav: {} }), { message: SHARE_NO_SUPPORT })
+  for (const s of [shareNoSupport(), shareFileNoSupport()]) assert.doesNotMatch(s, /儲存/)
+  await assert.rejects(sharePhoto({ fetchFull, id: 'i', name: 'a.webp', nav: {} }), { message: shareNoSupport() })
 })
 
 test('#5045 外殼的方法名字對得上，分享出去的檔有給讀取權限', () => {

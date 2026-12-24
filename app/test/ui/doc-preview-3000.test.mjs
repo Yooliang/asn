@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { docBroken, DOC_EMPTY, DOC_MAX_BYTES, DOC_TOO_BIG, dataUrlBlob, docText, previewKind } from '../../ui/lib/photo/doc-preview.mjs'
-import { SHARE_FILE_NO_SUPPORT, fileCardHint, fileCardMode, previewFileItems, sharePhoto } from '../../ui/lib/photo/photo-inline.mjs'
+import { shareFileNoSupport, fileCardHint, fileCardMode, previewFileItems, sharePhoto } from '../../ui/lib/photo/photo-inline.mjs'
 import { renderDocument, renderMarkdown } from '../../ui/lib/chat/markdown.mjs'
 import { OLD_FILE, PAST, acts, att, backend, cardSub, clickCard, file, mountPane, settle, viewer } from '../helpers/saved-loc-pane.mjs'
 import { jsSource } from '../helpers/js-module.mjs'
@@ -73,7 +73,7 @@ test('分享檔案：用 data URL 直接轉成檔案（不走 fetch）；系統�
   let got = null
   await sharePhoto({ fetchFull, id: 'i', name: 'a.md', nav: { share: async d => { got = d }, canShare: () => true } })
   assert.deepEqual([got.files[0].name, await got.files[0].text()], ['a.md', '# 標題'])
-  await assert.rejects(sharePhoto({ fetchFull, id: 'i', name: 'a.md', nav: { share: async () => {}, canShare: () => false } }), { message: SHARE_FILE_NO_SUPPORT })
+  await assert.rejects(sharePhoto({ fetchFull, id: 'i', name: 'a.md', nav: { share: async () => {}, canShare: () => false } }), { message: shareFileNoSupport() })
   assert.deepEqual(previewFileItems({ share: true }).map(i => i.key), ['save', 'share'])
   assert.deepEqual(previewFileItems({ share: false }).map(i => i.key), ['save'], '沒有分享功能的手機不放按了沒用的鈕')
   assert.deepEqual(previewFileItems({ share: false, reveal: true }).map(i => i.key), ['reveal'])

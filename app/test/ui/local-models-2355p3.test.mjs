@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { PENDING_INTERVAL_MS, PENDING_RETRIES, createModelLoader } from '../../ui/lib/launch/local-models.mjs'
 import { acpListVendor } from '../../ui/lib/partner/partner-ops-ui.mjs'
-import { NONE_TEXT_LOCAL, PENDING_TEXT } from '../../ui/lib/launch/remote-models.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { noModelsHere, modelListPending } from '../../ui/lib/launch/remote-models.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const logs = []
 mock.method(console, 'info', (...a) => { logs.push(a.join(' ')) })
@@ -39,7 +39,7 @@ test('第一次問就有清單 → ready，沒有說明、不能重試', async (
 test('pending → 隔 5 秒自動再問 → ready', async () => {
   const r = rig([entry('pending'), entry('ok')])
   await r.loader.load('gemini')
-  assert.equal(r.last().state, 'pending'); assert.equal(r.last().note, PENDING_TEXT)
+  assert.equal(r.last().state, 'pending'); assert.equal(r.last().note, modelListPending())
   assert.equal(r.timers.length, 1); assert.equal(r.timers[0].ms, PENDING_INTERVAL_MS)
   r.timers[0].fn(); await flush()
   assert.equal(r.last().state, 'ready'); assert.equal(r.calls.length, 2)
@@ -72,8 +72,8 @@ test('命令拋錯 → 讀不到，原文進 console，畫面不放錯誤原文'
 test('Android 沒有本機探測（models: null）→ none，說「這台電腦讀不到型號清單」', async () => {
   const r = rig([{ models: null }])
   await r.loader.load('gemini')
-  assert.equal(r.last().state, 'none'); assert.equal(r.last().note, NONE_TEXT_LOCAL)
-  assert.equal(NONE_TEXT_LOCAL, '這台電腦讀不到型號清單', '本機畫面跟本機 ASN 同一版，不寫「請先更新」')
+  assert.equal(r.last().state, 'none'); assert.equal(r.last().note, noModelsHere())
+  assert.equal(noModelsHere(), '這台電腦讀不到型號清單', '本機畫面跟本機 ASN 同一版，不寫「請先更新」')
 })
 
 test('stale：列清單並說明是幾分鐘前的，可重新讀取', async () => {

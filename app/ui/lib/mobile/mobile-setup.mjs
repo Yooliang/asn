@@ -2,6 +2,7 @@
 // 送出後每 5 秒查一次狀態、狀態對應成畫面上的字。node 與瀏覽器都能跑，不碰 DOM、不碰 Tauri。給人看的文字純繁體中文。
 // 真正的安裝與登入在電腦上做（要電腦開著「允許從手機替這台安裝並登入」）；登入網址送到這支手機後，會用既有的「要你確認」頁打開，
 // 在那裡開啟網址、貼回授權碼，所以這裡不碰網址與授權碼。
+import { t } from '../i18n/t.mjs'
 import { isSignedOut } from '../notice/plain-errors.mjs'
 export const POLL_MS = 5000
 /** 等太久就不再等：後台 10 分鐘沒被電腦接手會自己當作過期；接手後 40 分鐘沒結果也會當作逾時 */
@@ -13,51 +14,51 @@ export const PENDING_WAIT_MS = 90 * 1000
 export const POLL_FAIL_MAX = 3
 
 export const SETUP_TEXT = Object.freeze({
-  button: '從手機安裝並登入',
-  confirmTitle: label => `要讓「${label}」安裝並登入 Claude Code 嗎？`,
-  confirmBody: '這台電腦會安裝官方的 Claude Code，再把登入網址送到這支手機，由你在手機上打開網址、貼回授權碼。已經裝好的不會重裝，已經登入的不會重新登入。',
-  confirmNeed: '電腦那邊要先打開「允許從手機替這台安裝並登入」（在那台電腦的設備頁），並且登入著同一個 ASN 帳號；你在電腦前也可以隨時取消。',
-  yes: '確認安裝',
-  no: '先不要',
-  close: '關閉',
-  sending: '正在送出要求…',
-  pending: '要求已送出，等這台電腦來取（最多約 1 分鐘）',
-  taken: '這台電腦已接手，正在安裝並登入。登入網址送到這支手機後會跳出頁面，請打開網址並貼回授權碼。',
-  expired: '這台電腦沒有接手，要求已過期；請確認電腦開著 ASN 並打開了「允許從手機替這台安裝並登入」，再試一次。',
-  gaveUp: '等太久了，沒有收到結果。請到那台電腦上看看目前的狀況。',
-  doneOk: '已完成',
-  failed: '沒有完成',
-  replaced: '另外',
-  unknown: '送不出去，請稍後再試',
-  noReply: '這台電腦沒有回應，請確認它的 ASN 開著，稍後再試',
-  pollFail: '暫時讀不到狀態，請稍後再試',
-  already: '這台電腦已經有一個進行中的要求',
+  get button() { return t('remote_setup.button') },
+  confirmTitle: label => t('remote_setup.confirm_title', { device: label }),
+  get confirmBody() { return t('remote_setup.confirm_body') },
+  get confirmNeed() { return t('remote_setup.confirm_need') },
+  get yes() { return t('remote_setup.yes') },
+  get no() { return t('common.not_now') },
+  get close() { return t('common.close') },
+  get sending() { return t('relogin.desk.sending') },
+  get pending() { return t('remote_setup.pending') },
+  get taken() { return t('remote_setup.taken') },
+  get expired() { return t('remote_setup.expired') },
+  get gaveUp() { return t('remote_setup.gave_up') },
+  get doneOk() { return t('remote_setup.done_ok') },
+  get failed() { return t('setup_progress.not_finished') },
+  get replaced() { return t('remote_setup.replaced') },
+  get unknown() { return t('remote_setup.unknown') },
+  get noReply() { return t('remote_setup.no_reply') },
+  get pollFail() { return t('remote_setup.poll_fail') },
+  get already() { return t('remote_setup.already') },
 })
 
 // 別台「重新登入 Claude」（#1512 C、#1592）：送的是同一種要求，加上 mode 'relogin'。手機走專屬抽屜（#2557，relogin-drawer.mjs），下面的確認字是電腦版在用。
 // 重新登入不受「允許從手機安裝並登入」限制，那台電腦改確認是本人（登入著同一個 ASN 帳號）；它只重新登入，不會安裝或更新任何東西，
 // 所以 Claude Code 要先裝好。要不要真的重新登入由那台電腦決定：看起來登入正常、本機也沒有失效的證據，就只回報不需要重新登入
 export const RELOGIN_TEXT = Object.freeze({
-  button: '重新登入 Claude',
-  confirmTitle: label => `要讓「${label}」重新登入 Claude 嗎？`,
-  confirmNeed: '那台電腦要開著 ASN、登入著同一個 ASN 帳號，而且已經裝好 Claude Code（重新登入不會替它安裝）；你在電腦前也可以隨時取消。',
-  yes: '確認重新登入',
+  get button() { return t('remote_relogin.button') },
+  confirmTitle: label => t('remote_relogin.confirm_title', { device: label }),
+  get confirmNeed() { return t('remote_relogin.confirm_need') },
+  get yes() { return t('remote_relogin.yes') },
 })
 
 // 後台錯誤代碼（Rust 端的錯誤字串形如 `setup:asn_outdated`）→ 中文
 const ERR = [
-  ['unsupported_platform', '手機不能安裝 Claude Code'],
-  ['asn_outdated', '那台電腦的 ASN 版本太舊，請先在那台電腦更新 ASN'],
-  ['asn_offline', '那台電腦的 ASN 目前沒有開著，等它上線再試'],
-  ['rate_limited', '要求太頻繁了，請稍候幾分鐘再試'],
-  ['not_found', '找不到這台設備（它不在你的帳號底下）'],
-  ['unauthorized', '請先登入 ASN 帳號'],
-  ['unsupported', '後台還不支援，請稍後再試'],
-  ['bad_request', '後台還不支援，請稍後再試'],
+  ['unsupported_platform', () => t('remote_setup.err_unsupported_platform')],
+  ['asn_outdated', () => t('remote_setup.err_asn_outdated')],
+  ['asn_offline', () => t('remote_setup.err_asn_offline')],
+  ['rate_limited', () => t('remote_setup.err_rate_limited')],
+  ['not_found', () => t('remote_setup.err_not_found')],
+  ['unauthorized', () => t('remote_setup.err_unauthorized')],
+  ['unsupported', () => t('remote_setup.err_unsupported')],
+  ['bad_request', () => t('remote_setup.err_unsupported')],
 ]
 export function setupErrorText(e) {
   const s = isSignedOut(e) ? 'unauthorized' : String(e?.message ?? e ?? '')
-  for (const [k, t] of ERR) if (s.includes(k)) return t
+  for (const [k, say] of ERR) if (s.includes(k)) return say()
   // 連不上之類沒有代碼的錯誤，Rust 端已經是人話
   return /^[一-鿿]/.test(s) && s.length <= 60 ? s : SETUP_TEXT.unknown
 }

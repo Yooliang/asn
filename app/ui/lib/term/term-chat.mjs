@@ -2,6 +2,7 @@
 // 接線（list.js／list.html／TermPane）不在這裡；這裡只決定「現在能不能送、按了什麼要呼叫哪個後端命令」，由守門測試鎖住。
 // 安全規則沿用 term-panel.mjs：只有確認列按「確認送出」才產生 send；只有按「改用手機確認」才產生 offer（不再一開確認就傳手機）；
 // 確認列裡有手機請求時，取消、改字、離開這個視窗都會產生 withdraw（後端 #330 只撤送字那筆，不動代答）。
+import { t } from '../i18n/t.mjs'
 import { sendDraftView, sendConfirmView, sendRequest } from './term-panel.mjs'
 import { hueOf, initial } from '../chat/text.mjs'
 
@@ -22,22 +23,22 @@ const ROSTER_STATUS = { idle: 'online', unknown: 'online', busy: 'busy', waiting
 export function termFriends(rows, { selfNode = '', device = '' } = {}) {
   return (Array.isArray(rows) ? rows : []).filter(r => r && typeof r.id === 'string' && r.id).map(r => {
     const id = termFriendId(r.id)
-    const nick = r.folder ? `${r.profile || '終端'}・${r.folder}` : r.title || `終端 #${r.id}`
+    const nick = r.folder ? `${r.profile || t('open_wait.term')}・${r.folder}` : r.title || t('term_chat.numbered', { id: r.id })
     return {
       id, termId: r.id, node: selfNode, device, agent: '', nick, psm: r.folder ?? '',
       engine: r.profile || null, entryKind: 'term', onRoster: true, archived: false,
-      status: ROSTER_STATUS[r.state] ?? 'online', termState: r.state, termBadge: r.state === 'waiting_user' ? '等你回答' : r.adopted ? '已接手' : '終端',
+      status: ROSTER_STATUS[r.state] ?? 'online', termState: r.state, termBadge: r.state === 'waiting_user' ? t('term_chat.badge_waiting') : r.adopted ? t('term_dialog.adopted') : t('open_wait.term'),
       adopted: r.adopted === true, hue: hueOf(id), dp: initial(nick),
     }
   })
 }
 
 export function composerView(row) {
-  if (!row) return { mode: 'blocked', reason: '找不到這個終端（可能已經關掉）', unlock: '' }
-  if (row.adopted === true && row.sendUnlocked !== true) return { mode: 'locked', reason: '這位夥伴還沒允許 ASN 代送文字', unlock: 'send' }
-  if (row.state === 'waiting_user') return { mode: 'blocked', reason: '終端正在等你回答，請先處理上面的提示', unlock: '' }
-  if (row.state === 'busy') return { mode: 'blocked', reason: '終端忙碌中，等它停下來再送', unlock: '' }
-  if (!row.cwd) return { mode: 'blocked', reason: '這個終端沒有工作資料夾紀錄，不能代送', unlock: '' }
+  if (!row) return { mode: 'blocked', reason: t('term_chat.gone'), unlock: '' }
+  if (row.adopted === true && row.sendUnlocked !== true) return { mode: 'locked', reason: t('term_chat.locked'), unlock: 'send' }
+  if (row.state === 'waiting_user') return { mode: 'blocked', reason: t('term_chat.waiting_above'), unlock: '' }
+  if (row.state === 'busy') return { mode: 'blocked', reason: t('term_chat.busy'), unlock: '' }
+  if (!row.cwd) return { mode: 'blocked', reason: t('term_chat.no_folder'), unlock: '' }
   return { mode: 'ready', reason: '', unlock: '' }
 }
 
@@ -84,7 +85,7 @@ export function confirmReduce(state, action, row) {
     case 'done':     // 送出成功（本機或手機確認後回報）
       return { state: { ...IDLE }, effects: [] }
     case 'failed':   // 送出失敗、手機拒絕或過期
-      return { state: { ...IDLE, error: String(a.error ?? '沒有送出') }, effects: [] }
+      return { state: { ...IDLE, error: String(a.error ?? t('unsent.not_sent')) }, effects: [] }
     default:
       return { state: s, effects: [] }
   }
@@ -95,12 +96,22 @@ export function confirmBarView(state, row) {
   if (!state || (state.phase !== 'confirm' && state.phase !== 'phone') || !row || row.id !== state.termId) return null
   const v = sendConfirmView(row, state.text, state.enter)
   if (!v) return null
-  return { ...v, preview: state.text.length > 60 ? `${state.text.slice(0, 60)}…` : state.text, waitingPhone: state.phase === 'phone', phoneNote: state.phase === 'phone' ? '已傳到手機，2 分鐘內在手機按確認或拒絕；也可以直接在這裡按確認送出' : '' }
+  return { ...v, preview: state.text.length > 60 ? `${state.text.slice(0, 60)}…` : state.text, waitingPhone: state.phase === 'phone', phoneNote: state.phase === 'phone' ? t('term_chat.phone_note') : '' }
 }
 
 // ---- 送字時間軸（只記在本機記憶體，ASN 重開就清掉）----
 export const TIMELINE_MAX = 50
-const ENTRY_LABEL = { confirm: '等你確認', phone: '等手機確認', sending: '送出中', sent: '已送出', rejected: '手機已拒絕', withdrawn: '已撤回', expired: '已過期', handled: '手機已處理', failed: '沒有送出' }
+const ENTRY_LABEL = {
+  get confirm() { return t('term_entry.confirm') },
+  get phone() { return t('term_entry.phone') },
+  get sending() { return t('term_entry.sending') },
+  get sent() { return t('sent_status.sent') },
+  get rejected() { return t('term_entry.rejected') },
+  get withdrawn() { return t('term_entry.withdrawn') },
+  get expired() { return t('term_entry.expired') },
+  get handled() { return t('term_entry.handled') },
+  get failed() { return t('unsent.not_sent') },
+}
 export const entryLabel = st => ENTRY_LABEL[st] ?? ENTRY_LABEL.failed
 
 /** 加一筆（最新的在最後，超過上限丟最舊的）。key 由呼叫端給（例如時間戳＋序號），同 key 不重複加 */
@@ -138,29 +149,29 @@ export function screenText(raw) {
 }
 
 export const TERM_BAR_WHY = Object.freeze({
-  call: 'ASN 直接開的終端夥伴還不支援通話',
-  window: '這裡本身就是終端畫面',
-  model: '直接開的終端還不能在這裡切換模型',
-  subs: '直接開的終端還看不到子代理',
-  tasks: '直接開的終端還看不到工作項目',
-  manage: '直接開的終端還沒有管理項目',
+  get call() { return t('term_bar.call') },
+  get window() { return t('term_bar.window') },
+  get model() { return t('term_bar.model') },
+  get subs() { return t('term_bar.subs') },
+  get tasks() { return t('term_bar.tasks') },
+  get manage() { return t('term_bar.manage') },
 })
 
 export const TERM_CLOSE_KEY = 'term:close'
-export const TERM_ADOPTED_MANAGE_WHY = '接手來的窗格請用「解除接手」'
+export const termAdoptedManageWhy = () => t('term_bar.adopted')
 export function termBarBlocked(row) {
-  if (row?.adopted === true) return { ...TERM_BAR_WHY, manage: TERM_ADOPTED_MANAGE_WHY }
+  if (row?.adopted === true) return { ...TERM_BAR_WHY, manage: termAdoptedManageWhy() }
   const { manage: _m, ...rest } = TERM_BAR_WHY
   return Object.freeze(rest)
 }
-export const termManageItems = row => (row && row.adopted !== true ? [{ key: TERM_CLOSE_KEY, label: '關閉終端' }] : [])
-export const termCloseTitle = row => `要關閉『${row?.title || '這個終端'}』嗎？`
-export const TERM_CLOSE_NOTE = '夥伴會結束，畫面也會關掉。'
+export const termManageItems = row => (row && row.adopted !== true ? [{ key: TERM_CLOSE_KEY, label: t('term_dialog.close_term') }] : [])
+export const termCloseTitle = row => t('term_chat.close_title', { title: row?.title || t('term_chat.this_terminal') })
+export const termCloseNote = () => t('term_chat.close_note')
 export async function closeTermRun(termApi, row) {
-  if (!row?.id || row.adopted === true) return { ok: false, error: row?.adopted === true ? TERM_ADOPTED_MANAGE_WHY : '找不到這個終端（可能已經關掉）' }
-  if (typeof termApi?.termStop !== 'function') return { ok: false, error: '這台裝置沒有本機終端，不能關閉終端' }
+  if (!row?.id || row.adopted === true) return { ok: false, error: row?.adopted === true ? termAdoptedManageWhy() : t('term_chat.gone') }
+  if (typeof termApi?.termStop !== 'function') return { ok: false, error: t('term_chat.no_local') }
   try { await termApi.termStop({ id: row.id }); return { ok: true, error: '' } } catch (e) {
     console.info('[終端] 關閉失敗：', e)
-    return { ok: false, error: '沒能關閉這個終端，請稍後再試' }
+    return { ok: false, error: t('term_chat.close_failed') }
   }
 }

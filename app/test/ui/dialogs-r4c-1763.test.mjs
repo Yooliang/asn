@@ -9,7 +9,7 @@ import { MODEL_SWITCHING_PLUGIN_TEXT, MODEL_SWITCHING_TEXT, confirmText } from '
 import { PartnerOpDialog, opStatusKind } from '../../ui/lib/partner/partner-ops-ui.mjs'
 import { OP_POLL_MS } from '../../ui/lib/partner/partner-ops.mjs'
 import { dialogView } from '../../ui/lib/device/device-acct-dialog.mjs'
-import { TERM_CLOSE_NOTE } from '../../ui/lib/term/term-chat.mjs'
+import { termCloseNote } from '../../ui/lib/term/term-chat.mjs'
 import { fid, PID } from '../fake-relay.mjs'
 
 const box = m => m.document.body.querySelector('.dlg-back > .dlg')
@@ -51,7 +51,7 @@ test('#1763 R4c 清單頁的六個框都有掛上也都有註冊', () => {
 
 test('#1763 R4c 關閉終端確認框：取消在左、兩顆鈕各發各的事件', using(AsnTermClose, { st: closing }, async m => {
   assert.equal(box(m).getAttribute('aria-label'), closing.title)
-  assert.equal(box(m).querySelector('p.asn-lead')?.textContent.trim(), TERM_CLOSE_NOTE, '主句是黑字原字級')
+  assert.equal(box(m).querySelector('p.asn-lead')?.textContent.trim(), termCloseNote(), '主句是黑字原字級')
   assert.equal(all(m, '.asn-note').length, 0)
   assert.deepEqual(labels(m), ['取消', '關閉終端'])
   assert.equal(all(m, '.asn-status').length, 0)

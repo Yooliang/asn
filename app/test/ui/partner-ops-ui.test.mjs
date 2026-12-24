@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import { PartnerOpDialog, loadOpsContext, opDialogText, runPartnerOp } from '../../ui/lib/partner/partner-ops-ui.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 import { PENDING_INTERVAL_MS } from '../../ui/lib/launch/local-models.mjs'
-import { PENDING_TEXT } from '../../ui/lib/launch/remote-models.mjs'
+import { modelListPending } from '../../ui/lib/launch/remote-models.mjs'
 import { sameFriend, wakeButtonView } from '../../ui/lib/chat/actionbar.mjs'
 import { REASON, initialOpsCtx, loginBlock, menuItems } from '../../ui/lib/partner/partner-ops.mjs'
 import { machinesByNode } from '../../ui/lib/mobile/mobile-launch.mjs'
@@ -269,7 +269,7 @@ test('切換模型的對話框（別台的 Gemini 內建通道）：關掉對話
   try {
     await flushDialog(m)
     assert.equal(asked, 1, '一打開就向後台問一次')
-    assert.ok(dialogText(m).includes(PENDING_TEXT), '那台還在讀取：畫面寫「正在讀取」')
+    assert.ok(dialogText(m).includes(modelListPending()), '那台還在讀取：畫面寫「正在讀取」')
     t.mock.timers.tick(PENDING_INTERVAL_MS)
     await flushDialog(m)
     assert.equal(asked, 2, '對話框還開著：隔一段時間會再問一次')
@@ -292,7 +292,7 @@ test('切換模型的對話框（別台的 Gemini 內建通道）：換開另一
   try {
     await flushDialog(second)
     assert.deepEqual(modelOptions(second), [], '還沒讀到：不拿上一位的清單頂替')
-    assert.ok(dialogText(second).includes(PENDING_TEXT), '讀到之前寫「正在讀取」')
+    assert.ok(dialogText(second).includes(modelListPending()), '讀到之前寫「正在讀取」')
     assert.doesNotMatch(dialogText(second), /Argon|Flash/)
     release()
     await flushDialog(second)

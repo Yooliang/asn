@@ -1,7 +1,7 @@
 // 開新夥伴 UI 用模型清單（瀏覽器可載入；勿 import Node 模組）。
 // 與 shared/launcher-profiles.mjs 的 MODEL_CATALOG 保持同步（test/ui/partner.test.mjs 會比對）。
 
-import { CLAUDE_ALIASES, CLAUDE_ALIAS_LABEL } from './remote-models.mjs'
+import { CLAUDE_ALIASES, claudeAliasLabel } from './remote-models.mjs'
 
 /** @typedef {'window'|'background'} LaunchMode */
 
@@ -135,6 +135,6 @@ export function launchModelChoices(vendorId, run, { engine = '', remote = false 
   if (LAUNCH_MODEL_RUN[vendorId] !== run) return none
   if (remote && LOCAL_ONLY_VENDORS.includes(vendorId)) return none
   if (!engineAccepts(vendorId, run, engine)) return engine === '' ? { ...none, note: NO_ENGINE_NOTE } : none
-  if (vendorId === 'claude') return { show: true, kind: 'aliases', vendor: '', models: CLAUDE_ALIAS_MODELS.map(m => ({ id: m.id, label: `${m.label}・${CLAUDE_ALIAS_LABEL}` })), note: '' }
+  if (vendorId === 'claude') return { show: true, kind: 'aliases', vendor: '', models: CLAUDE_ALIAS_MODELS.map(m => ({ id: m.id, label: `${m.label}・${claudeAliasLabel()}` })), note: '' }
   return { show: true, kind: 'list', vendor: vendorId, models: [], note: '' }
 }

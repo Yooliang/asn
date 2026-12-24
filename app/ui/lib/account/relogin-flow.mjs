@@ -9,11 +9,11 @@ import { reloginErrorText } from '../notice/plain-errors.mjs'
 import { POLL_MS as SETUP_POLL_MS, RELOGIN_TEXT, SETUP_TEXT, setupErrorText, setupLeadOf, setupStateOf, setupStep } from '../mobile/mobile-setup.mjs'
 
 export const DESK_RELOGIN_TEXT = Object.freeze({
-  button: RELOGIN_TEXT.button,
+  get button() { return RELOGIN_TEXT.button },
   remoteTitle: label => RELOGIN_TEXT.confirmTitle(label),
   get remoteBody() { return t('relogin.desk.remote_body') },
-  remoteNeed: RELOGIN_TEXT.confirmNeed,
-  remoteYes: RELOGIN_TEXT.yes,
+  get remoteNeed() { return RELOGIN_TEXT.confirmNeed },
+  get remoteYes() { return RELOGIN_TEXT.yes },
   get localTitle() { return t('relogin.desk.local_title') },
   get localBody() { return t('relogin.desk.local_body') },
   get localYes() { return t('relogin.desk.local_yes') },

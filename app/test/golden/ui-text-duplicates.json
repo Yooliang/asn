@@ -24,10 +24,6 @@
       "lib/launch/tool-status.mjs",
       "lib/update/update.mjs"
     ],
-    "後台還不支援，請稍後再試": [
-      "lib/account/auth-words.mjs",
-      "lib/mobile/mobile-setup.mjs"
-    ],
     "成員與設定": [
       "lib/chat/actionbar.mjs",
       "lib/rooms/group-sheet.mjs"
@@ -35,10 +31,6 @@
     "找不到這個視窗": [
       "lib/chat/actionbar.mjs",
       "lib/launch/model-switch.mjs"
-    ],
-    "找不到這台設備（它不在你的帳號底下）": [
-      "lib/account/auth-words.mjs",
-      "lib/mobile/mobile-setup.mjs"
     ],
     "暫時查不到": [
       "lib/account/account-quota.mjs",
@@ -59,10 +51,6 @@
     "正在確認設備碼…": [
       "lib/account/add-device.mjs",
       "lib/account/cloud-claim.mjs"
-    ],
-    "正在送出要求…": [
-      "lib/mobile/mobile-device-login.mjs",
-      "lib/mobile/mobile-setup.mjs"
     ],
     "沒有傳出去": [
       "lib/photo/attach-send.mjs",
@@ -120,10 +108,6 @@
     "這個版本不提供自動檢查": [
       "lib/mobile/mobile-settings.mjs",
       "lib/settings/settings-cats.mjs"
-    ],
-    "這個終端沒有工作資料夾紀錄，不能代送": [
-      "lib/term/term-chat.mjs",
-      "lib/term/term-panel.mjs"
     ],
     "關閉並結束": [
       "pages/list/list.html",

@@ -2,7 +2,7 @@
 import { test, mock, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { CLAUDE_ALIASES, CLAUDE_HELP_ALIASES, CLAUDE_KEPT_ALIASES, CLAUDE_ALIAS_LABEL, CODE_TEXT, NONE_TEXT, NONE_TEXT_LOCAL, PENDING_TEXT, PENDING_TIMEOUT_MS, UNKNOWN_FAILURE_TEXT, codeText, modelState } from '../../ui/lib/launch/remote-models.mjs'
+import { CLAUDE_ALIASES, CLAUDE_HELP_ALIASES, CLAUDE_KEPT_ALIASES, claudeAliasLabel, CODE_TEXT, noModelsThere, noModelsHere, modelListPending, PENDING_TIMEOUT_MS, modelListUnreadable, codeText, modelState } from '../../ui/lib/launch/remote-models.mjs'
 
 const logs = []
 mock.method(console, 'info', (...a) => { logs.push(a.join(' ')) })
@@ -14,17 +14,17 @@ const src = (...models) => ({ models })
 test('沒有 models（舊電腦／舊後台）→ none，不能重試', () => {
   for (const s of [null, undefined, {}, { models: null }, { models: 'x' }]) {
     const r = modelState(s, 'gemini')
-    assert.equal(r.state, 'none'); assert.equal(r.note, NONE_TEXT); assert.equal(r.canRetry, false); assert.deepEqual(r.models, [])
-    assert.equal(modelState(s, 'gemini', { where: 'remote' }).note, NONE_TEXT)
+    assert.equal(r.state, 'none'); assert.equal(r.note, noModelsThere()); assert.equal(r.canRetry, false); assert.deepEqual(r.models, [])
+    assert.equal(modelState(s, 'gemini', { where: 'remote' }).note, noModelsThere())
   }
   const l = modelState(null, 'gemini', { where: 'local' })
-  assert.equal(l.state, 'none'); assert.equal(l.note, NONE_TEXT_LOCAL); assert.ok(!l.note.includes('那台'))
-  assert.ok(NONE_TEXT.includes('那台電腦'))
+  assert.equal(l.state, 'none'); assert.equal(l.note, noModelsHere()); assert.ok(!l.note.includes('那台'))
+  assert.ok(noModelsThere().includes('那台電腦'))
 })
 
 test('摘要裡沒有這家廠牌 → unavailable（與 none 分開）', () => {
   const r = modelState(src(ok('codex', ['a'])), 'gemini')
-  assert.equal(r.state, 'unavailable'); assert.equal(r.note, UNKNOWN_FAILURE_TEXT); assert.equal(r.canRetry, true)
+  assert.equal(r.state, 'unavailable'); assert.equal(r.note, modelListUnreadable()); assert.equal(r.canRetry, true)
 })
 
 test('不認得的 status → unavailable', () => {
@@ -44,7 +44,7 @@ test('壞代號丟掉並記 log；全壞 → unavailable', () => {
   assert.deepEqual(r.models.map(m => m.id), ['good'])
   assert.ok(logs.some(l => l.includes('5 筆格式不正確')))
   const all = modelState(src(ok('gemini', ['-bad', '..'])), 'gemini')
-  assert.equal(all.state, 'unavailable'); assert.ok(all.note.startsWith(UNKNOWN_FAILURE_TEXT))
+  assert.equal(all.state, 'unavailable'); assert.ok(all.note.startsWith(modelListUnreadable()))
 })
 
 test('ok 但清單是空的 → unavailable', () => {
@@ -66,7 +66,7 @@ test('stale：依 age_s 寫分鐘／小時；不到 1 分鐘不寫；沒有 age_
 test('pending：只有說明；沒給 launcherAt 不判斷逾時', () => {
   const s = src({ vendor: 'gemini', status: 'pending', models: [] })
   const r = modelState(s, 'gemini', { now: Date.now() })
-  assert.equal(r.state, 'pending'); assert.equal(r.note, PENDING_TEXT); assert.deepEqual(r.models, [])
+  assert.equal(r.state, 'pending'); assert.equal(r.note, modelListPending()); assert.deepEqual(r.models, [])
 })
 
 test('pending 超過 10 分鐘（以 launcher_at 為準）→ unavailable；剛好 10 分鐘還是 pending；ISO 字串、Date 都行', () => {
@@ -74,7 +74,7 @@ test('pending 超過 10 分鐘（以 launcher_at 為準）→ unavailable；剛�
   const at = Date.parse('2026-11-26T10:00:00Z')
   assert.equal(modelState(s, 'gemini', { launcherAt: at, now: at + PENDING_TIMEOUT_MS }).state, 'pending')
   const late = modelState(s, 'gemini', { launcherAt: '2026-11-26T10:00:00Z', now: new Date(at + PENDING_TIMEOUT_MS + 1) })
-  assert.equal(late.state, 'unavailable'); assert.equal(late.note, `${UNKNOWN_FAILURE_TEXT}：${CODE_TEXT.timeout.remote}`); assert.equal(late.canRetry, true)
+  assert.equal(late.state, 'unavailable'); assert.equal(late.note, `${modelListUnreadable()}：${CODE_TEXT.timeout.remote()}`); assert.equal(late.canRetry, true)
   assert.equal(modelState(s, 'gemini', { launcherAt: 'garbage', now: at + 9e9 }).state, 'pending')
 })
 
@@ -83,7 +83,7 @@ test('unavailable／error：每個代碼都有白話，廠牌名換進去，代�
     for (const code of Object.keys(CODE_TEXT)) {
       const r = modelState(src({ vendor: 'gemini', status, code, models: [] }), 'gemini')
       assert.equal(r.state, 'unavailable')
-      assert.equal(r.note, `${UNKNOWN_FAILURE_TEXT}：${codeText(code, 'Gemini')}`)
+      assert.equal(r.note, `${modelListUnreadable()}：${codeText(code, 'Gemini')}`)
       assert.ok(!r.note.includes('{廠牌}'))
       assert.ok(!r.note.includes(code === 'ok' ? '\u0000' : code))
     }
@@ -103,11 +103,11 @@ test('unavailable／error：每個代碼都有白話，廠牌名換進去，代�
     assert.equal(codeText(code, 'X'), codeText(code, 'X', 'remote'))
   }
   // pending 逾時、清單是空的，兩種 where 都走到同一套（不說錯台）
-  assert.equal(codeText('__proto__', 'X', 'local'), UNKNOWN_FAILURE_TEXT)
+  assert.equal(codeText('__proto__', 'X', 'local'), modelListUnreadable())
   assert.equal(modelState(src({ vendor: 'pi', status: 'error', code: 'spawn_failed', models: [] }), 'pi').note, '讀不到型號清單：讀取失敗')
-  assert.equal(modelState(src({ vendor: 'gemini', status: 'error', code: 'zzz', models: [] }), 'gemini').note, UNKNOWN_FAILURE_TEXT)
-  assert.equal(modelState(src({ vendor: 'gemini', status: 'error', models: [] }), 'gemini').note, UNKNOWN_FAILURE_TEXT)
-  assert.equal(codeText('__proto__'), UNKNOWN_FAILURE_TEXT)
+  assert.equal(modelState(src({ vendor: 'gemini', status: 'error', code: 'zzz', models: [] }), 'gemini').note, modelListUnreadable())
+  assert.equal(modelState(src({ vendor: 'gemini', status: 'error', models: [] }), 'gemini').note, modelListUnreadable())
+  assert.equal(codeText('__proto__'), modelListUnreadable())
 })
 
 test('narrow：濾掉窄規則不收的型號，log 只有廠牌與筆數；不開 narrow 就全留', () => {
@@ -135,8 +135,8 @@ test('CODE_TEXT：鍵＝Rust Code 的 8 個值（讀原始碼守門）', () => {
   assert.equal(codes.length, 8)
   assert.deepEqual(Object.keys(CODE_TEXT).sort(), [...codes].sort())
   for (const k of codes) assert.deepEqual(Object.keys(CODE_TEXT[k]).sort(), ['local', 'remote'], k)
-  assert.equal(CODE_TEXT.spawn_failed.local, '讀取失敗')
-  assert.equal(CODE_TEXT.spawn_failed.remote, '讀取失敗')
+  assert.equal(CODE_TEXT.spawn_failed.local(), '讀取失敗')
+  assert.equal(CODE_TEXT.spawn_failed.remote(), '讀取失敗')
 })
 
 test('Claude 別名：help 範例（fixture）抓到的 = CLAUDE_ALIASES 去掉既有保留的別名（haiku）；haiku 另外保留', () => {
@@ -146,5 +146,5 @@ test('Claude 別名：help 範例（fixture）抓到的 = CLAUDE_ALIASES 去掉�
   assert.deepEqual([...CLAUDE_HELP_ALIASES], ['fable', 'opus', 'sonnet'])
   assert.deepEqual([...CLAUDE_KEPT_ALIASES], ['haiku'])
   assert.deepEqual([...CLAUDE_ALIASES], ['fable', 'opus', 'sonnet', 'haiku'], 'haiku 在選項裡')
-  assert.equal(CLAUDE_ALIAS_LABEL, '別名（最新版）')
+  assert.equal(claudeAliasLabel(), '別名（最新版）')
 })

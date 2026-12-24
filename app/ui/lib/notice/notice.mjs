@@ -1,3 +1,4 @@
+import { t } from '../i18n/t.mjs'
 import { LEGACY_UNNAMED } from '../device/device-known.mjs'
 import { findNumberedOptions, isRuleRow } from '../term/term-keys.mjs'
 import { friendId, isPartnerId } from '../partner-id.mjs'
@@ -97,15 +98,15 @@ export const withoutNoticeTabs = ids => (Array.isArray(ids) ? ids : []).filter(i
 // 通知分類：一律看信件的 kind（notice:<主題>），不看標題文字；沒有 kind 的舊通知、認不得的主題都歸「其他」
 export const NOTICE_CAT_ALL = 'all'
 export const NOTICE_CATS = [
-  { key: NOTICE_CAT_ALL, label: '全部' },
-  { key: 'stuck', label: '卡住' },
-  { key: 'login', label: '登入' },
-  { key: 'quota', label: '額度' },
-  { key: 'security', label: '安全' },
-  { key: 'handoff', label: '交接' },
-  { key: 'other', label: '其他' },
+  { key: NOTICE_CAT_ALL, get label() { return t('notice_feed.cat_all') } },
+  { key: 'stuck', get label() { return t('notice_prefs.group_stuck') } },
+  { key: 'login', get label() { return t('notice_feed.cat_login') } },
+  { key: 'quota', get label() { return t('quota_window.any') } },
+  { key: 'security', get label() { return t('notice_feed.cat_security') } },
+  { key: 'handoff', get label() { return t('notice_feed.cat_handoff') } },
+  { key: 'other', get label() { return t('notice_feed.cat_misc') } },
 ]
-export const NOTICE_CAT_LABEL = Object.fromEntries(NOTICE_CATS.map(c => [c.key, c.label]))
+export const NOTICE_CAT_LABEL = Object.defineProperties({}, Object.fromEntries(NOTICE_CATS.map(c => [c.key, { enumerable: true, get: () => c.label }])))
 const TOPIC_CAT = {
   inbox_watch: 'stuck', waiting: 'stuck', mux_down: 'stuck', mux_blind: 'stuck', misroute: 'stuck', no_plugin: 'stuck',
   app_crash: 'stuck',
@@ -119,12 +120,12 @@ const TOPIC_CAT = {
   new_device: 'security',
 }
 export const NOTICE_GO = {
-  new_device: { page: 'devices', label: '查看設備' },
-  login: { page: 'acct', label: '去重新登入', needNode: true },
-  waiting_login: { page: 'acct', label: '去重新登入', needNode: true },
-  quota: { page: 'acct', label: '查看那台電腦', needNode: true },
-  waiting: { page: 'chat', label: '前往對話', needNode: true, needPartner: true },
-  account_stuck: { page: 'chat', label: '前往對話', needNode: true, needPartner: true },
+  new_device: { page: 'devices', get label() { return t('notice_feed.go_devices') } },
+  login: { page: 'acct', get label() { return t('notice_feed.go_sign_in') }, needNode: true },
+  waiting_login: { page: 'acct', get label() { return t('notice_feed.go_sign_in') }, needNode: true },
+  quota: { page: 'acct', get label() { return t('notice_feed.go_computer') }, needNode: true },
+  waiting: { page: 'chat', get label() { return t('notice_feed.go_chat') }, needNode: true, needPartner: true },
+  account_stuck: { page: 'chat', get label() { return t('notice_feed.go_chat') }, needNode: true, needPartner: true },
 }
 const goTopicOf = kind => {
   const topic = isNoticeKind(kind) ? kind.slice(NOTICE_KIND_PREFIX.length) : ''

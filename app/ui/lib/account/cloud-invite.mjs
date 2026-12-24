@@ -1,3 +1,4 @@
+import { t } from '../i18n/t.mjs'
 import { codedText, msgOf } from '../notice/plain-errors.mjs'
 
 export const DEFAULT_NAME = '雲端代理'
@@ -24,7 +25,7 @@ export function startCloudPoll({ load, screen = null, ms = POLL_MS, every = setI
   return () => { stopped = true; cancel(id); if (typeof off === 'function') off() }
 }
 
-export const cloudErrorText = e => codedText(e) || msgOf(e).trim() || '沒有成功，請再試一次'
+export const cloudErrorText = e => codedText(e) || msgOf(e).trim() || t('common.failed_retry')
 
 export function cleanName(raw) {
   const s = String(raw ?? '').trim()
@@ -33,21 +34,21 @@ export function cleanName(raw) {
 }
 
 export function agoText(iso, now = Date.now()) {
-  const t = Date.parse(iso ?? '')
-  if (!Number.isFinite(t)) return ''
-  const s = Math.max(0, Math.round((now - t) / 1000))
-  if (s < 60) return '不到 1 分鐘前'
-  if (s < 3600) return `${Math.floor(s / 60)} 分鐘前`
-  if (s < 86400) return `${Math.floor(s / 3600)} 小時前`
-  return `${Math.floor(s / 86400)} 天前`
+  const at = Date.parse(iso ?? '')
+  if (!Number.isFinite(at)) return ''
+  const s = Math.max(0, Math.round((now - at) / 1000))
+  if (s < 60) return t('ago.just_now')
+  if (s < 3600) return t('ago.minutes', { count: Math.floor(s / 60) })
+  if (s < 86400) return t('ago.hours', { count: Math.floor(s / 3600) })
+  return t('ago.days', { count: Math.floor(s / 86400) })
 }
 
 export function rowView(n, now = Date.now()) {
   const name = typeof n?.name === 'string' && n.name ? n.name : DEFAULT_NAME
-  if (!n?.last_seen_at) return { id: n?.id ?? '', name, state: 'waiting', status: '等代理上線', title: '代理還沒有用金鑰連上來' }
-  if (n.online === true) return { id: n.id, name, state: 'online', status: '在線', title: '' }
+  if (!n?.last_seen_at) return { id: n?.id ?? '', name, state: 'waiting', status: t('cloud_agent.waiting'), title: t('cloud_agent.waiting_tip') }
+  if (n.online === true) return { id: n.id, name, state: 'online', status: t('cloud_agent.online'), title: '' }
   const ago = agoText(n.last_seen_at, now)
-  return { id: n.id, name, state: 'offline', status: ago ? `離線，最後上線：${ago}` : '離線', title: '' }
+  return { id: n.id, name, state: 'offline', status: ago ? t('cloud_agent.last_online', { ago }) : t('group_head.offline_tag'), title: '' }
 }
 
 export function rowsFromList(res, now = Date.now()) {

@@ -1,6 +1,6 @@
 // 本機型號清單的讀取器（#2355 P3）：向 agent_models 命令讀、交給 modelState 變成畫面狀態，並處理 pending 自動再問與「重新讀取」。
 // 不碰畫面、不用 Vue：狀態變了就呼叫 onChange(廠牌, 畫面狀態)，呼叫端自己放進 ref／reactive。node 與瀏覽器都能載入。
-import { UNKNOWN_FAILURE_TEXT, PENDING_TEXT, codeText, modelState, remoteView } from './remote-models.mjs'
+import { modelListUnreadable, modelListPending, codeText, modelListFailed, modelState, remoteView } from './remote-models.mjs'
 
 /** pending 時自動再問幾次、隔多久（#2355 D8：合計約 15 秒，之後當成讀不到，不讓畫面一直轉圈） */
 export const PENDING_RETRIES = 3
@@ -30,12 +30,12 @@ export function createModelLoader({ fetch, onChange, narrow = true, where = 'loc
     clearTimer(timers.get(vendor)); timers.delete(vendor)
     if (force) tries.set(vendor, 0)
     // 重新讀取時先留著原本的清單，回來之後才換（不讓下拉在中途清空）
-    const prev = views.get(vendor) ?? { state: 'pending', models: [], note: PENDING_TEXT, canRetry: false }
+    const prev = views.get(vendor) ?? { state: 'pending', models: [], note: modelListPending(), canRetry: false }
     emit(vendor, { ...prev, canRetry: false, loading: true })
     let source
     try { source = await fetch(remote ? { vendor, force, retry: !force && (tries.get(vendor) ?? 0) > 0 } : { vendor, force }) } catch (e) {
       console.info('[型號清單]', vendor, remote ? '向後台查那台的清單失敗' : '向本機讀取失敗', e?.message ?? e)
-      if (my === gen) emit(vendor, unavailable(UNKNOWN_FAILURE_TEXT))
+      if (my === gen) emit(vendor, unavailable(modelListUnreadable()))
       return
     }
     if (my !== gen) return
@@ -46,7 +46,7 @@ export function createModelLoader({ fetch, onChange, narrow = true, where = 'loc
       tries.set(vendor, n)
       if (n > retries) {
         console.info('[型號清單]', vendor, `連問 ${n} 次都還在讀取，當成讀不到`)
-        emit(vendor, unavailable(`${UNKNOWN_FAILURE_TEXT}：${codeText('timeout', vendorLabel(vendor), where)}`))
+        emit(vendor, unavailable(modelListFailed(codeText('timeout', vendorLabel(vendor), where))))
         return
       }
       emit(vendor, { ...decorate(v), loading: false })

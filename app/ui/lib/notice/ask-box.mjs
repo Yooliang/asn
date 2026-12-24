@@ -1,5 +1,6 @@
 // 對話裡的選項框（asn#2439）要畫什麼。這裡只有純函式；請求的內容、選項與保護（延遲啟用、按住、雜湊）都沿用 perm-ask.mjs，
 // 送出不在這裡（ask-session.mjs 交給各頁的出口），這裡不送任何東西。
+import { t } from '../i18n/t.mjs'
 import { STUCK_SCREENS } from '../launch/stuck-screens.mjs'
 import { plain } from '../chat/text.mjs'
 import { withoutAsn } from '../roster/roster.mjs'
@@ -16,21 +17,21 @@ const LOGIN_LABELS = labelsOf(['login', 'login_code'])
 const shows = (f, labels) => String(f?.psm ?? '').split('・').some(s => labels.has(s))
 
 export const BOX_TEXT = Object.freeze({
-  waiting: '等待選擇',
-  title: name => `${name} 等待選擇`,
-  openTerm: '開啟終端選擇',
-  seeScreen: '查看完整畫面',
-  checking: '正在確認這個視窗能不能在這裡選…',
-  notAsn: device => `這個視窗不是從 ASN 開的，請到「${device}」選擇。關掉後改從 ASN 打開，之後就能在這裡選`,
-  away: device => `請到「${device}」選擇`,
-  replyHere: '在等你回覆，直接在下面打字回他',
-  thatDevice: '那台電腦',
-  somePartner: '夥伴',
-  allowed: '已同意',
-  allowedAlways: '已同意，之後不再詢問',
-  denied: '已拒絕',
-  picked: n => `已選擇第 ${n} 項`,
-  pickedLabel: label => `已選擇「${label}」`,
+  get waiting() { return t('ask_box.waiting') },
+  title: name => t('ask_box.title', { name }),
+  get openTerm() { return t('ask_box.open_term') },
+  get seeScreen() { return t('ask_box.see_screen') },
+  get checking() { return t('ask_box.checking') },
+  notAsn: device => t('ask_box.not_asn', { device }),
+  away: device => t('ask_box.away', { device }),
+  get replyHere() { return t('ask_box.reply_here') },
+  get thatDevice() { return t('ask_box.that_device') },
+  get somePartner() { return t('ask_box.some_partner') },
+  get allowed() { return t('ask_box.allowed') },
+  get allowedAlways() { return t('ask_box.allowed_always') },
+  get denied() { return t('ask_box.denied') },
+  picked: n => t('ask_box.picked', { n }),
+  pickedLabel: label => t('ask_box.picked_label', { option: label }),
 })
 
 /** 按過之後，沒有按鈕的框要安靜多久：名單上的畫面字最多晚兩分鐘才更新，不安靜的話會跟著冒出一個「開啟終端選擇」 */

@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { CLAUDE_ALIAS_MODELS, launchModelChoices, switchModelsFor } from '../../ui/lib/launch/model-catalog.mjs'
-import { CLAUDE_ALIAS_LABEL } from '../../ui/lib/launch/remote-models.mjs'
+import { claudeAliasLabel } from '../../ui/lib/launch/remote-models.mjs'
 import { createModelSwitcher } from '../../ui/lib/launch/model-switch.mjs'
 import { acpSwitchChoices, opDialogText } from '../../ui/lib/partner/partner-ops-ui.mjs'
 import * as mobileOps from '../../ui/lib/mobile/mobile-ops.mjs'
@@ -55,7 +55,7 @@ test('開新夥伴選型號：Claude 開成視窗放別名、Gemini 內建通道
   const c = launchModelChoices('claude', 'term', { engine: 'claude' })
   assert.equal(c.show, true); assert.equal(c.kind, 'aliases')
   assert.deepEqual(c.models.map(m => m.id), ['fable', 'opus', 'sonnet', 'haiku'])
-  for (const m of c.models) assert.ok(m.label.endsWith(CLAUDE_ALIAS_LABEL), `別名要標「${CLAUDE_ALIAS_LABEL}」：${m.label}`)
+  for (const m of c.models) assert.ok(m.label.endsWith(claudeAliasLabel()), `別名要標「${claudeAliasLabel()}」：${m.label}`)
   assert.deepEqual(launchModelChoices('gemini', 'acp', { engine: 'acp' }), { show: true, kind: 'list', vendor: 'gemini', models: [], note: '' })
   for (const [v, r] of [['claude', 'pi'], ['gemini', 'term'], ['grok', 'acp'], ['codex', 'term'], ['pi', 'pi'], ['', '']]) {
     const x = launchModelChoices(v, r, { engine: 'claude' })

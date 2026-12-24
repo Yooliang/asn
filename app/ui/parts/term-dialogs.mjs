@@ -5,7 +5,7 @@ import { AsnToggle } from './setting-parts.mjs'
 import { AsnPaneBox } from './pane-box.mjs'
 import { AsnOptionRow } from './option-row.mjs'
 import { ruleSegments } from '../lib/notice/perm-ask.mjs'
-import { TERM_CLOSE_NOTE } from '../lib/term/term-chat.mjs'
+import { termCloseNote } from '../lib/term/term-chat.mjs'
 import { SEND_MAX, UNLOCK_TEXT } from '../lib/term/term-panel.mjs'
 
 const KIT = Object.freeze({ AsnDialog, AsnActions, AsnButton, AsnNote, AsnStatus, AsnPaneBox, AsnOptionRow })
@@ -179,9 +179,9 @@ export const AsnTermClose = {
   components: KIT,
   props: { st: { type: Object, required: true } },
   emits: ['cancel', 'confirm'],
-  setup: () => ({ TERM_CLOSE_NOTE, t }),
+  setup: () => ({ termCloseNote, t }),
   template: `<asn-dialog layout="split" :title="st.title" @close="$emit('cancel')">
-    <p class="asn-lead">{{ TERM_CLOSE_NOTE }}</p>
+    <p class="asn-lead">{{ termCloseNote() }}</p>
     <asn-status kind="fail" :text="st.error" v-if="st.error"></asn-status>
     <asn-actions class="partner-actions">
       <asn-button :disabled="st.busy" @click="$emit('cancel')">{{ t('common.cancel') }}</asn-button>
