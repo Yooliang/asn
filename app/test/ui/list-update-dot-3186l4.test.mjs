@@ -11,7 +11,7 @@ const rowSummary = view => catSummary('update', { autoCheck: true, updateText: p
 test('手機「更新」列摘要照 Play 版本：有新版、最新、讀不到', () => {
   assert.equal(rowSummary(playUpdateView(rel, '0.3.1')), '有新版本 0.3.5')
   assert.equal(rowSummary(playUpdateView(rel, '0.3.5')), '已是最新版本')
-  assert.equal(rowSummary(playUpdateView({ phase: 'error', entries: [] }, '0.3.1')), '這個版本不提供自動檢查')
+  assert.equal(rowSummary(playUpdateView({ phase: 'error', entries: [] }, '0.3.1')), '暫時查不到有沒有新版')
 })
 
 test('清單頁接線：只有手機的更新列走 Play 說法；設定分頁與更新列的紅點看 Play 新版', () => {
