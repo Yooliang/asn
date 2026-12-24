@@ -103,9 +103,10 @@ export function stripPhotoLines(text, n) {
   return lines.slice(cut).join('\n')
 }
 
+export const photoLines = photos => (photos ?? []).map(p => photoText(p.name, '', p.kind)).join('\n')
+
 export const isThumb = v => typeof v === 'string' && v.length <= THUMB_MAX_CHARS && THUMB_RE.test(v)
 
-// 信件的 attachments → 乾淨的清單：只留白名單欄位；編號不是 uuid 的丟掉；縮圖不是 webp data URL 就不用；最多 4 筆
 export function normalizePhotos(v) {
   if (!Array.isArray(v)) return []
   const num = x => (Number.isInteger(x) && x > 0 && x < 1e9 ? x : null)
