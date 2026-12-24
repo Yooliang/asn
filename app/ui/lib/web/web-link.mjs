@@ -1,20 +1,10 @@
-import { makeLink } from '../link/link-core.mjs'
+import { createLinkLine } from '../link/link-line.mjs'
 import { getLocal, sessionStore, setLocal } from '../settings/local-prefs.mjs'
-import { BELL_EVENT, ringOf, socketOrigin } from './web-bell.mjs'
+import { BELL_EVENT, ringOf } from './web-bell.mjs'
 import { createTabSeat } from './web-tab.mjs'
 
-export const LINK_PROTOCOL = 'asn-link.v1'
 export const LINK_CURSOR_KEY = 'asnLinkCursor'
 export const LINK_HIDDEN_MS = 10 * 60_000
-export const LINK_RENEW_MS = 25 * 60_000
-export const LINK_RENEW_RETRY_MS = 60_000
-export const LINK_OPEN_TIMEOUT_MS = 20_000
-export const LINK_STEADY_MS = 60_000
-export const LINK_MAX_FAILURES = 8
-export const LINK_REST_MS = 5 * 60_000
-
-const REFUSED = new Set([401, 403, 404])
-export const linkUrl = base => `${socketOrigin(base)}/link`
 export const seatName = node => `asn-link:${node}`
 
 export function createCursorStore({ node, storage }) {
@@ -29,127 +19,36 @@ export function createCursorStore({ node, storage }) {
   }
 }
 
-export function createLinkTransport({ url, fetchToken, makeSocket, setTimer, clearTimer, now, onSettled, log }) {
-  let round = 0
-  let socket = null
-  let timer = null
-  let openedAt = null
-  let top = 0
-  const disarm = () => { if (timer !== null) clearTimer(timer); timer = null }
-  const arm = (fn, ms) => { disarm(); timer = setTimer(() => { timer = null; fn() }, ms) }
-  const drop = () => {
-    round += 1
-    disarm()
-    openedAt = null
-    const s = socket
-    socket = null
-    if (!s) return
-    s.onopen = null
-    s.onmessage = null
-    s.onclose = null
-    try { s.close() } catch (e) { log('[ASN]', `關常駐連線失敗：${String(e?.message ?? e)}`) }
-  }
-  const end = (code, refused = false) => {
-    const steady = openedAt !== null && now() - openedAt >= LINK_STEADY_MS
-    drop()
-    transport.onclose(code)
-    onSettled({ steady, refused })
-  }
-  const renew = async () => {
-    const mine = round
-    let token = ''
-    try { token = await fetchToken() } catch (e) { log('[ASN]', `常駐連線續期取不到憑證：${String(e?.message ?? e)}`) }
-    if (mine !== round) return
-    if (token) transport.send({ t: 'renew', token })
-    else arm(renew, LINK_RENEW_RETRY_MS)
-  }
-  const receive = data => {
-    let frame
-    try { frame = JSON.parse(String(data)) } catch (e) { log('[ASN]', `常駐連線收到看不懂的訊息：${e?.name ?? 'Error'}`); return }
-    if (frame?.t === 'renewed') { arm(renew, LINK_RENEW_MS); return }
-    if (Number.isSafeInteger(frame?.seq)) top = Math.max(top, frame.seq)
-    transport.onmessage(frame)
-  }
-  const transport = {
-    onopen: () => {},
-    onclose: () => {},
-    onmessage: () => {},
-    top: () => top,
-    async open() {
-      drop()
-      const mine = round
-      let token
-      try { token = await fetchToken() } catch (e) {
-        if (mine !== round) return
-        log('[ASN]', `常駐連線取不到憑證：${String(e?.message ?? e)}`)
-        end(undefined, REFUSED.has(e?.status) || typeof e?.code === 'string')
-        return
-      }
-      if (mine !== round) return
-      try { socket = makeSocket(url, [LINK_PROTOCOL, token]) } catch (e) { log('[ASN]', `常駐連線開不起來：${e?.name ?? 'Error'}`); end(); return }
-      arm(() => end(), LINK_OPEN_TIMEOUT_MS)
-      socket.onopen = () => { openedAt = now(); arm(renew, LINK_RENEW_MS); transport.onopen() }
-      socket.onmessage = ev => receive(ev.data)
-      socket.onclose = ev => end(ev?.code)
-    },
-    send(frame) {
-      if (socket && openedAt !== null) socket.send(JSON.stringify(frame))
-    },
-    close: drop,
-  }
-  return transport
-}
-
 export function createWebLink({
   backend, base, emit, screen,
   locks = globalThis.navigator?.locks,
   makeChannel = typeof globalThis.BroadcastChannel === 'function' ? name => new globalThis.BroadcastChannel(name) : null,
-  makeSocket = (url, protocols) => new globalThis.WebSocket(url, protocols),
+  makeSocket,
   storage = sessionStore(),
   setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = id => clearTimeout(id), now = () => Date.now(), log = console.warn,
 }) {
   let node = ''
   let seat = null
   let link = null
-  let rest = null
   let hide = null
   let unwatch = null
-  let failures = 0
 
   const ring = news => { void emit(BELL_EVENT, news) }
   const announce = news => { ring(news); seat?.tell(news) }
-  const fetchToken = async () => {
-    const token = (await backend.call('link_token', { body: {} }))?.token
-    if (typeof token !== 'string' || !token) throw new Error('後台沒給連線憑證')
-    return token
-  }
   const closeLink = () => {
-    if (rest !== null) clearTimer(rest)
-    rest = null
     const old = link
     link = null
     old?.stop()
   }
-  const settled = ({ steady, refused }) => {
-    failures = steady ? 1 : failures + 1
-    if (!link || (!refused && failures < LINK_MAX_FAILURES)) return
-    log('[ASN]', refused ? '常駐連線被後台拒絕，先只用門鈴' : `常駐連線連續失敗 ${failures} 次，先只用門鈴`)
-    failures = 0
-    link.stop()
-    rest = setTimer(() => { rest = null; link?.start() }, LINK_REST_MS)
-  }
   const openLink = () => {
-    failures = 0
-    const transport = createLinkTransport({ url: linkUrl(base), fetchToken, makeSocket, setTimer, clearTimer, now, onSettled: settled, log })
     const sink = frame => {
       if (frame.t === 'cmd') { log('[ASN]', '網頁沒有本機指令，略過一則常駐連線的指令'); return }
       announce(ringOf(frame.kind))
-      if (frame.t === 'resync') link?.resynced(transport.top())
+      if (frame.t === 'resync') link?.resynced(link.top())
     }
-    link = makeLink({
-      transport, sink,
-      store: createCursorStore({ node, storage }),
-      clock: { now, after: (ms, fn) => setTimer(fn, ms), cancel: clearTimer },
+    link = createLinkLine({
+      base, askToken: () => backend.call('link_token', { body: {} }), sink, store: createCursorStore({ node, storage }),
+      makeSocket, setTimer, clearTimer, now, log,
     })
     link.start()
   }
