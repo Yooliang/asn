@@ -408,7 +408,9 @@ fn write_saved(path: &Path, write: impl FnOnce(&Path) -> std::io::Result<()>) ->
     write(path).map_err(|e| {
         elog!("save as: write failed: {e}");
         if !had {
-            let _ = std::fs::remove_file(path);
+            if let Err(e) = std::fs::remove_file(path) {
+                elog!("save as: remove partial failed: {e}");
+            }
         }
         match e.kind() {
             std::io::ErrorKind::StorageFull => "存檔失敗：空間不夠，清出空間或換一個位置再存",
