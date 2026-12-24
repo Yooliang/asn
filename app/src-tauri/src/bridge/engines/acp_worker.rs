@@ -11,13 +11,10 @@ use crate::bridge::mail_id::MailId;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
 
-const MAX_REPLY_CHARS: usize = 18_000; // 仲介單封上限 20000 字
 const OWNER_NOTICE_COOLDOWN_MS: u64 = 3_600_000;
 const REVIVE_AFTER_MS: u64 = 60_000;
-/// 登入失效（401）自動重開驅動的冷卻：每個工作者一小時最多一次（#517）
 const AUTH_RETRY_COOLDOWN_MS: u64 = 60 * 60 * 1000;
 const KEEPALIVE_MS: u64 = 20_000;
-/// 網路暫時斷線：等這麼久再試一次（毫秒）。測試會調小
 static NET_RETRY_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(10_000);
 #[cfg(test)]
 pub fn set_net_retry_ms_for_test(ms: u64) {
