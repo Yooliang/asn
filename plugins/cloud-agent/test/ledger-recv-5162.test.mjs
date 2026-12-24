@@ -129,13 +129,14 @@ test('#5162 開關關回去：領過做完的不重收，沒做完的還看得�
   assert.deepEqual((await list()).map(m => m.body).sort(), ['@小真 群組', '沒做完的'])
   w.say('g1', '@小真 關著時')
   await until(() => inbox().length === 2, '關著時照舊收群組')
+  await cli('inbox.mjs', '--done', inbox()[1].id)
   await stop(kid)
   w.on = true
   await cli('inbox.mjs', '--done', all[1].id)
   await start()
   await until(() => stateOf(home, 'g1')?.written_seq === 2, '打開後接上')
-  await until(async () => (await list()).length === 2, '兩封群組')
-  assert.deepEqual((await list()).map(m => m.body), ['@小真 群組', '@小真 關著時'])
+  assert.deepEqual((await list()).map(m => m.body), ['@小真 群組'])
+  await until(() => JSON.stringify(stateOf(home, 'g1').seats['p:p_1'].cursor.acked_ahead) === '[[2,2]]', '關著時做完的，帳本也補記')
 }))
 
 test('#5162 剛加入就被點名：先用別人的身分寫進來的那一則也叫得到他', () => scene({}, async ({ w, home, start, list }) => {
@@ -175,18 +176,26 @@ test('#5162 收信程式沒在跑：看得到信，但不能認領，並講要�
   assert.equal(linesOf(path.join(home, 'ledger/rooms/dm-1.ledger.jsonl')).length, 2, '別的程式不寫帳本')
 }))
 
-test('#5162 設備被撤銷：連續滿十次以上不被接受才清掉本機的信；中間通過一次就不清', () => scene({}, async ({ w, home, start, list }) => {
+test('#5162 設備被撤銷：連續十次以上不被接受才清掉本機的信；中間通過一次就不清', () => scene({}, async ({ w, home, start }) => {
   w.pair('dm-1')
-  const kid = await start({ ASN_RECV_POLL_MS: '60' })
+  const real = w.st.extra, hot = path.join(home, 'ledger/rooms/dm-1.jsonl'), halt = path.join(home, 'recv.halt')
+  const refuse = () => { w.st.extra = () => [401, { error: 'unauthorized' }] }
+  const kid = await start({ ASN_RECV_POLL_MS: '100' })
+  await until(() => stateOf(home, 'dm-1'), '入座')
   w.say('dm-1', '一封')
-  await until(async () => (await list()).length, '收到')
-  const real = w.st.extra
-  w.st.extra = () => [401, { error: 'unauthorized' }]
-  await until(() => fs.existsSync(path.join(home, 'recv.halt')), '停下來', 20_000)
-  assert.ok(fs.existsSync(path.join(home, 'ledger/rooms/dm-1.jsonl')), '剛停下來還不清')
-  assert.equal(await kid.gone, 5)
-  assert.deepEqual(fs.readdirSync(path.join(home, 'ledger/rooms')), [])
+  await until(() => fs.existsSync(hot), '收到')
+  refuse()
+  await until(() => fs.existsSync(halt), '停下來', 30_000)
   w.st.extra = real
+  assert.equal(await kid.gone, 5)
+  assert.ok(fs.existsSync(hot), '通過一次就不清')
+  fs.rmSync(halt)
+  refuse()
+  const next = await start({ ASN_RECV_POLL_MS: '100' })
+  await until(() => fs.existsSync(halt), '又停下來')
+  assert.ok(fs.existsSync(hot), '剛停下來還不清')
+  assert.equal(await next.gone, 5)
+  assert.deepEqual(fs.readdirSync(path.join(home, 'ledger/rooms')), [])
 }))
 
 test('#5162 少放帳本那幾支檔、或後台還不能照節點讀：照舊收信，不漏', () => scene({}, async ({ w, home, start, stop, inbox, log }) => {

@@ -110,11 +110,22 @@ for (const [name, make] of [['poll.py', cloud], ['Muse', muse]]) {
     assert.equal(stored.includes(first), false, '做完的只確認、不重收')
     assert.equal(stored.length, 120, '沒做完的照舊存一份，加上群組那則')
     assert.equal(await at.done(second), true)
+    assert.equal(await at.done(`room:g1:1:${NODE}~小真`), true)
     w.on = true
     await at.poll()
-    const ids = linesOf(path.join(at.home, 'done.jsonl')).map(d => d.id)
-    assert.deepEqual(ids, [second])
-    assert.equal(await at.count(), 119)
+    assert.deepEqual(linesOf(path.join(at.home, 'done.jsonl')).map(d => d.id), [second, `room:g1:1:${NODE}~小真`])
+    assert.equal(await at.count(), 118)
+    assert.equal(stateOf(at.home, 'g1').seats['p:p_1'].cursor.acked_seq, 1, '關著時做完的，帳本也補記')
+    const legacy = () => w.rooms.get('dm-1').messages.at(-1).legacy
+    w.say('dm-1', '最後一封')
+    await at.poll()
+    w.down.add('room_ack')
+    assert.equal(await at.done(legacy()), true)
+    await at.poll()
+    assert.deepEqual(w.seat('dm-1').cursor.acked_ahead, [])
+    w.down.clear()
+    await at.poll()
+    assert.deepEqual(w.seat('dm-1').cursor.acked_ahead, [[121, 121]], '上一輪沒回報成的，下一輪補')
   }))
 
   test(`#5162 ${name} 吃後台真的回的那一份：交出來的信和舊信箱逐欄相同`, scene({}, async (w, at) => {
@@ -140,7 +151,8 @@ for (const [name, make] of [['poll.py', cloud], ['Muse', muse]]) {
     await at.poll()
     const real = w.st.extra, times = path.join(at.home, 'ledger/times.json')
     const letters = () => fs.existsSync(path.join(at.home, 'ledger/rooms/dm-1.jsonl'))
-    const older = ms => { const t = JSON.parse(fs.readFileSync(times, 'utf8')); t.refused.since -= ms; t.refused.at -= ms; fs.writeFileSync(times, JSON.stringify(t)) }
+    const change = act => { const t = JSON.parse(fs.readFileSync(times, 'utf8')); act(t.refused); fs.writeFileSync(times, JSON.stringify(t)) }
+    const older = ms => change(r => { r.since -= ms; r.at -= ms })
     fs.writeFileSync(path.join(at.home, 'recv.halt'), 'x')
     let refused = 0
     w.st.extra = action => (action === 'whoami' ? (refused++, [401, { error: 'unauthorized' }]) : [500, {}])
@@ -153,6 +165,11 @@ for (const [name, make] of [['poll.py', cloud], ['Muse', muse]]) {
     assert.equal(JSON.parse(fs.readFileSync(times, 'utf8')).refused, undefined)
     w.st.extra = action => (action === 'whoami' ? [401, { error: 'unauthorized' }] : [500, {}])
     await at.poll()
+    change(r => { r.since -= 7_200_000; r.at -= 400_000 }); await at.poll()
+    assert.equal(letters(), true, '滿一小時但次數不夠，不清')
+    change(r => { r.since += 7_200_000; r.at -= 400_000; r.times = 20 }); await at.poll()
+    assert.equal(letters(), true, '次數夠但不滿一小時，不清')
+    change(r => { r.times = 1 })
     for (let i = 0; i < 8; i++) { older(400_000); await at.poll() }
     assert.equal(letters(), true, '第九次還不清')
     older(400_000); await at.poll()

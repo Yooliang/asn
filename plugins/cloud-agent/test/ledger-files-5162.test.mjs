@@ -106,6 +106,10 @@ test('#5162 檔案壞了講得出來：狀態檔壞掉照熱檔重建、別的�
   const sync = room => book.ledgerSync(ledger, { room }, { kind: 'pair', members: [{ id: 'p:a', visible_from_seq: 0 }], cursors: { 'p:a': { read_seq: 0, delivered_seq: 0, acked_seq: 0, acked_ahead: [] } } }, 1)
   sync('dm-1')
   book.ledgerAccept(ledger, { room: 'dm-1' }, { since: 0, seen_from: 0, last_seq: 2, full: false, views: { 'p:a': [1, 2].map(seq => ({ seq, at: '2026-12-20T00:00:00Z', from: 'x', body: 'b', for_me: true })) } })
+  const left = `${ledger.file('dm-1', 'jsonl')}.123.tmp`
+  fs.writeFileSync(left, '寫到一半')
+  assert.equal(book.ledgerBoot(ledger).ok, true)
+  assert.equal(fs.existsSync(left), false, '寫到一半的暫存檔開起來就清')
   const state = ledger.file('dm-1', 'state.json'), good = read(state)
   fs.writeFileSync(state, '{壞')
   assert.deepEqual(book.ledgerMailbox(ledger, 1).broken, { 'dm-1': 'broken_state' })

@@ -68,7 +68,13 @@ print(step[0])
 RACE = """
 import sys
 sys.path.insert(0, sys.argv[1])
+import time
 import ledger_files as B
+step = B.rules.ledger_letter_step
+def slow(*args):
+    time.sleep(0.4)
+    return step(*args)
+B.rules.ledger_letter_step = slow
 got = B.ledger_take(B.Ledger(sys.argv[2]), "dm-1", "p:a", 1, sys.argv[3], 5)
 print("ok" if got.get("ok") else got["error"])
 """
@@ -176,6 +182,14 @@ class LedgerFilesTest(unittest.TestCase):
                 cursor = state["seats"]["p:a"]["cursor"]
                 self.assertEqual((cursor["acked_seq"], cursor["acked_ahead"]),
                                  (12, []))
+
+    def test_half_written_files_are_dropped_at_start(self):
+        ledger = self.one_letter()
+        left = ledger.file("dm-1", "jsonl") + ".123.tmp"
+        with open(left, "w", encoding="utf-8") as f:
+            f.write("half")
+        self.assertTrue(files.ledger_boot(ledger).get("ok"))
+        self.assertFalse(os.path.exists(left))
 
     def test_private_modes(self):
         self.one_letter()
