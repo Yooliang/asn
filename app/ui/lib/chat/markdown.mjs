@@ -174,11 +174,11 @@ function inline(s, depth = 0, inCell = false) {
 const FENCE_MARK = /^ {0,3}(`{3,}|~{3,})/
 const HR = /^ {0,3}([-*_])(?: *\1){2,} *$/
 const HEAD_MARK = /^ {0,3}(#{1,6})[ \t]+/
-const LINE_SEP = /[\p{Zl}\p{Zp}]/u   // Unicode 的行分隔、段分隔字元
+const LINE_SEP = /[\p{Zl}\p{Zp}]/u
 const QUOTE = /^ {0,3}>(?!\s?[._\-/wo]*<(?![a-z/!]))\s?/i
 const ULI = /^(\s*)[-*+][ \t]+(?![ \t])(.*)$/
 const OLI = /^(\s*)(\d{1,9})[.)][ \t]+(?![ \t])(.*)$/
-const SEP = /^\|?\s*:?-+:?(?:\s*\|\s*:?-+:?)*(?:\s*\|)?$/   // 比對去掉頭尾空白後的行
+const SEP = /^\|?\s*:?-+:?(?:\s*\|\s*:?-+:?)*(?:\s*\|)?$/
 const indentOf = l => (/^\s*/.exec(l.replace(/\t/g, '    '))[0].length)
 const isSep = line => SEP.test(line.trim())
 
