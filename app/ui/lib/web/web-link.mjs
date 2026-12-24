@@ -1,6 +1,7 @@
 import { makeLink } from '../link/link-core.mjs'
 import { getLocal, sessionStore, setLocal } from '../settings/local-prefs.mjs'
-import { BELL_EVENT, ringOf, socketOrigin } from './web-bell.mjs'
+import { BELL_EVENT, socketOrigin } from './web-bell.mjs'
+import { createResume, createResumeGate, createResumeStore, newsOf, newsOfFrame } from './web-resume.mjs'
 import { createTabSeat } from './web-tab.mjs'
 
 export const LINK_PROTOCOL = 'asn-link.v1'
@@ -34,7 +35,6 @@ export function createLinkTransport({ url, fetchToken, makeSocket, setTimer, cle
   let socket = null
   let timer = null
   let openedAt = null
-  let top = 0
   const disarm = () => { if (timer !== null) clearTimer(timer); timer = null }
   const arm = (fn, ms) => { disarm(); timer = setTimer(() => { timer = null; fn() }, ms) }
   const drop = () => {
@@ -67,14 +67,12 @@ export function createLinkTransport({ url, fetchToken, makeSocket, setTimer, cle
     let frame
     try { frame = JSON.parse(String(data)) } catch (e) { log('[ASN]', `常駐連線收到看不懂的訊息：${e?.name ?? 'Error'}`); return }
     if (frame?.t === 'renewed') { arm(renew, LINK_RENEW_MS); return }
-    if (Number.isSafeInteger(frame?.seq)) top = Math.max(top, frame.seq)
     transport.onmessage(frame)
   }
   const transport = {
     onopen: () => {},
     onclose: () => {},
     onmessage: () => {},
-    top: () => top,
     async open() {
       drop()
       const mine = round
@@ -111,13 +109,16 @@ export function createWebLink({
   let node = ''
   let seat = null
   let link = null
+  let gate = null
+  let kept = null
   let rest = null
   let hide = null
   let unwatch = null
   let failures = 0
 
   const ring = news => { void emit(BELL_EVENT, news) }
-  const announce = news => { ring(news); seat?.tell(news) }
+  const take = news => { ring(news); if (news.rooms) kept?.advance(news.rooms) }
+  const announce = news => { take(news); seat?.tell(news) }
   const fetchToken = async () => {
     const token = (await backend.call('link_token', { body: {} }))?.token
     if (typeof token !== 'string' || !token) throw new Error('後台沒給連線憑證')
@@ -128,6 +129,8 @@ export function createWebLink({
     rest = null
     const old = link
     link = null
+    gate?.reset()
+    gate = null
     old?.stop()
   }
   const settled = ({ steady, refused }) => {
@@ -135,6 +138,7 @@ export function createWebLink({
     if (!link || (!refused && failures < LINK_MAX_FAILURES)) return
     log('[ASN]', refused ? '常駐連線被後台拒絕，先只用門鈴' : `常駐連線連續失敗 ${failures} 次，先只用門鈴`)
     failures = 0
+    gate.reset()
     link.stop()
     rest = setTimer(() => { rest = null; link?.start() }, LINK_REST_MS)
   }
@@ -143,14 +147,24 @@ export function createWebLink({
     const transport = createLinkTransport({ url: linkUrl(base), fetchToken, makeSocket, setTimer, clearTimer, now, onSettled: settled, log })
     const sink = frame => {
       if (frame.t === 'cmd') { log('[ASN]', '網頁沒有本機指令，略過一則常駐連線的指令'); return }
-      announce(ringOf(frame.kind))
-      if (frame.t === 'resync') link?.resynced(transport.top())
+      if (frame.t === 'resync') { void gate?.start(true); return }
+      announce(newsOfFrame(frame))
     }
     link = makeLink({
       transport, sink,
       store: createCursorStore({ node, storage }),
       clock: { now, after: (ms, fn) => setTimer(fn, ms), cancel: clearTimer },
     })
+    const { onopen, onclose } = transport
+    gate = createResumeGate({
+      resume: createResume({ backend, store: kept, deliver: announce }),
+      pass: transport.onmessage,
+      resynced: seq => link?.resynced(seq),
+      onFail: e => { log('[ASN]', `常駐連線補漏失敗，改用原本的拉信：${String(e?.message ?? e)}`); announce(newsOf(null)) },
+    })
+    transport.onmessage = gate.receive
+    transport.onopen = () => { onopen(); void gate?.start() }
+    transport.onclose = code => { gate?.reset(); onclose(code) }
     link.start()
   }
   const watch = () => {
@@ -178,8 +192,9 @@ export function createWebLink({
       if (!next) return
       if (!locks || !makeChannel) { log('[ASN]', '這個瀏覽器做不到只留一個分頁連線，照舊只用門鈴'); return }
       node = next
+      kept = createResumeStore({ node, storage, log })
       try {
-        seat = createTabSeat({ name: seatName(node), locks, makeChannel, onTaken: openLink, onLeft: closeLink, onNews: news => ring(ringOf(news?.kind)), log })
+        seat = createTabSeat({ name: seatName(node), locks, makeChannel, onTaken: openLink, onLeft: closeLink, onNews: news => take(newsOf(news)), log })
         unwatch = screen.onVisibility(watch)
         seat.queue()
         watch()

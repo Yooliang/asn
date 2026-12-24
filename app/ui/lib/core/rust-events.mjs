@@ -15,7 +15,7 @@ export const RUST_EVENTS = Object.freeze({
   'acct-incoming': { scope: 'all', platform: 'desktop', shape: '無（畫面收到後讀 acct_remote_pending）' },
   'auth-signed-out': { scope: 'all', platform: 'both', shape: '無' },
   'attach-cache-cleared': { scope: 'all', platform: 'both', shape: '無' },
-  'relay-bell': { scope: 'all', platform: 'both', shape: '{kind}（mail／roster 等；沒帶種類＝null）' },
+  'relay-bell': { scope: 'all', platform: 'both', shape: '{kind, mail?, rooms?}（mail／roster 等；沒帶種類＝null；網頁的常駐連線會多帶信或群組訊息的內容，欄位同 inbox／room_read）' },
   'relay-presence': { scope: 'all', platform: 'desktop', shape: '{joined, by_node}（by_node：節點代號 → {夥伴編號 → 狀態碼 b 忙／i 閒／w 等回答}；joined 為 false 時 by_node 是空的，畫面退回名單值）' },
   'term-being-viewed': { scope: 'all', platform: 'desktop', shape: '陣列 [{id,who,window,input,partnerId}]（別台正連到這台的夥伴終端；partnerId 可能是 null）' },
   'window-spool': { scope: 'all', platform: 'desktop', shape: '數字（代收區封數）' },
