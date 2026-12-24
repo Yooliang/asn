@@ -88,3 +88,23 @@ for (const [how, args] of [['設備碼', []], ['加入碼', ['--join', JOIN_CODE
     assert.match(r.stdout, /第 1 則/)
   } finally { await st.close() }
 }))
+
+for (const [how, args] of [['設備碼', []], ['加入碼', ['--join', JOIN_CODE]]]) test(`${how}加入時名字裡的逗號不會拆成兩位夥伴`, () => withHome(async d => {
+  const st = await startFakeRelay({ node: 'cloudx' })
+  try {
+    st.approveAfter = 1
+    assert.equal((await runNode([path.join(d, 'claim.mjs'), '--name', '家裡, 雜事', ...args], cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_URL: st.url }))).status, 0)
+    const names = /^ASN_CLOUD_NAMES='(.*)'$/m.exec(fs.readFileSync(path.join(d, 'relay.env'), 'utf8'))[1]
+    assert.deepEqual(names.split(','), ['家裡， 雜事'])
+  } finally { await st.close() }
+}))
+
+test('加入碼用過了：說明斷在半路時要先撤銷那一台', () => withHome(async d => {
+  const st = await startFakeRelay({ node: 'cloudx' })
+  try {
+    st.joinTaken = true
+    const r = await runNode([path.join(d, 'claim.mjs'), '--join', JOIN_CODE, '--name', '小真'], cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_URL: st.url }))
+    assert.equal(r.status, 4)
+    assert.match(r.stderr, /先在「設備」頁點開這一台、按「撤銷」/)
+  } finally { await st.close() }
+}))
