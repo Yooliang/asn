@@ -302,7 +302,7 @@ test('接線：手機開新夥伴有型號下拉與「再查一次」、電腦�
   assert.match(list, /trackLaunch\(t, \{\n\s*api, friends: \(\) => friends\.value, launcherOf: \(\) => remoteLaunchers\.value\[t\.node\],/, '清單是那台回報的')
   assert.match(list, /remoteLaunchModelChoice\(dlgRemoteLauncher\.value, dlgRow\.value, dlgAuto\.value\.run\)/)
   assert.match(list, /model: launchModelPick\.value \}\)/, '電腦版別台送出帶型號')
-  assert.match(read('ui/lib/launch/model-gemini.mjs'), /machinesByNode\(await api\.launchers\(\)\)\[friend\.node\]/, '別台工作者的清單向後台問 launchers')
+  assert.match(read('ui/lib/launch/model-list.mjs'), /machinesByNode\(await api\.launchers\(\)\)\[friend\.node\]/, '別台工作者的清單向後台問 launchers')
 })
 
 test('守門：電腦版送出別台前，選的型號已不在清單裡就擋下（不悄悄改成不指定型號），且擋在組請求之前', () => {

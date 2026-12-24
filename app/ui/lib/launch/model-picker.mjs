@@ -79,6 +79,7 @@ export const AsnModelPicker = {
         <label class="op-field" v-if="choices.typed">{{ T.model }}
           <input class="set-input" type="text" v-model.trim="sel.model" maxlength="101" autocomplete="off" autocapitalize="off" spellcheck="false" :placeholder="choices.typed.placeholder" :aria-label="T.model" @keydown.enter.prevent="submit">
         </label>
+        <asn-note v-if="choices.typed?.note">{{ choices.typed.note }}</asn-note>
         <div class="mp-sec" v-for="s in sections" :key="s.key" role="group" :aria-label="s.label" :data-pick="s.key">
           <div class="mp-name" aria-hidden="true">{{ s.label }}</div>
           <div class="mp-grid" :style="{ '--mp-columns': s.columns }"><asn-button v-for="i in s.items" :key="i.id" :class="{ 'is-on': i.on }" :aria-pressed="i.on ? 'true' : 'false'" :data-value="i.id" @click="pick(s.key, i.id)">{{ i.label }}<small v-if="i.tag">{{ i.tag }}</small></asn-button></div>
