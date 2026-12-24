@@ -230,15 +230,49 @@ pub(crate) fn verify_package(sig: &dyn super::authenticode::SignatureCheck, root
     Ok(codex_signer)
 }
 
-/// Codex 印成 `codex-cli 0.167.0` 這類格式，用共用的比對（輸出裡要有一個字完全等於版本號）
 use super::verified_install::version_in_output;
 
-/// 記住裝好的版本的檔名（在 `tools\codex` 底下，只寫版本號）
 const CURRENT_FILE: &str = "current";
 
-/// 驗證式安裝。`tools` 是 `%LOCALAPPDATA%\ASN\tools\codex`，`work` 是下載暫存資料夾
 pub fn install_with_record(d: &Deps, tools: &Path, work: &Path, target: &str) -> (Result<String, String>, Record) {
-    vi::with_record(&SPEC, |rec| install_inner(d, tools, work, target, rec))
+    install_and_tidy(d, tools, work, target, retire)
+}
+
+fn install_and_tidy(d: &Deps, tools: &Path, work: &Path, target: &str, retire: impl Fn(&Path, &Path) -> std::io::Result<()>) -> (Result<String, String>, Record) {
+    let before = current_version(tools);
+    let (r, mut rec) = vi::with_record(&SPEC, |rec| install_inner(d, tools, work, target, rec));
+    if let Some(before) = before {
+        let left = drop_old_versions(tools, &before, retire);
+        if !left.is_empty() {
+            rec.detail += &format!("舊版 {} 還清不掉，下次更新再清。", left.join("、"));
+        }
+    }
+    (r, rec)
+}
+
+fn retire(dir: &Path, aside: &Path) -> std::io::Result<()> {
+    std::fs::rename(dir, aside)?;
+    std::fs::remove_dir_all(aside)
+}
+
+fn drop_old_versions(tools: &Path, before: &str, retire: impl Fn(&Path, &Path) -> std::io::Result<()>) -> Vec<String> {
+    let Some(now) = current_version(tools).filter(|n| n != before) else { return vec![] };
+    let Ok(rd) = std::fs::read_dir(tools) else { return vec![] };
+    let mut left: Vec<String> = rd
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|v| vi::valid_version(v) && *v != now && v != before && tools.join(v).join("bin").join("codex.exe").is_file())
+        .filter(|v| retire(&tools.join(v), &tools.join(format!(".staging-old-{v}"))).is_err())
+        .collect();
+    left.sort();
+    left
+}
+
+fn current_version(tools: &Path) -> Option<String> {
+    let v = std::fs::read_to_string(tools.join(CURRENT_FILE)).ok()?;
+    let v = v.trim();
+    vi::valid_version(v).then(|| v.to_string())
 }
 
 fn install_inner(d: &Deps, tools: &Path, work: &Path, target: &str, rec: &mut Record) -> Result<String, String> {
@@ -313,14 +347,8 @@ fn clean_staging(tools: &Path) {
     }
 }
 
-/// ASN 裝的 Codex（`tools\codex\<current>\bin\codex.exe`）；沒裝或記錄看不懂回 None。只看檔案在不在，不執行
 pub fn installed_in(tools: &Path) -> Option<PathBuf> {
-    let v = std::fs::read_to_string(tools.join(CURRENT_FILE)).ok()?;
-    let v = v.trim();
-    if !vi::valid_version(v) {
-        return None;
-    }
-    let exe = tools.join(v).join("bin").join("codex.exe");
+    let exe = tools.join(current_version(tools)?).join("bin").join("codex.exe");
     exe.is_file().then_some(exe)
 }
 
@@ -577,6 +605,88 @@ mod tests {
         assert_eq!(install_unless_foreign(Some(&ours), &tools(&r), || run(&r).0).unwrap(), format!("已安裝 Codex {V}。"));
         assert_eq!(installed_in(&tools(&r)), Some(tools(&r).join(V).join("bin").join("codex.exe")), "換到新版");
         assert!(ours.is_file(), "正在用舊版的視窗不受影響");
+    }
+
+    fn with_versions(r: &Rig, versions: &[&str], current: &str) {
+        for v in versions {
+            let bin = tools(r).join(v).join("bin");
+            std::fs::create_dir_all(&bin).unwrap();
+            std::fs::write(bin.join("codex.exe"), v.as_bytes()).unwrap();
+        }
+        std::fs::write(tools(r).join(CURRENT_FILE), current).unwrap();
+    }
+
+    fn sorted_entries(r: &Rig) -> Vec<String> {
+        let mut names = tools_entries(r);
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn 更新完只留現在與更新前那兩版_不是版本的一律不碰_7071() {
+        let r = rig(tar_gz(&good_files()));
+        with_versions(&r, &["0.1.0", "0.2.0", "0.3.0"], "0.3.0");
+        std::fs::create_dir_all(tools(&r).join("my-notes").join("bin")).unwrap();
+        std::fs::write(tools(&r).join("my-notes").join("bin").join("codex.exe"), b"x").unwrap();
+        std::fs::create_dir_all(tools(&r).join("0.0.9")).unwrap();
+        std::fs::write(tools(&r).join("0.0.8"), b"file").unwrap();
+        let (res, rec) = run(&r);
+        assert_eq!(res.unwrap(), format!("已安裝 Codex {V}。"));
+        let mut want = vec!["0.0.8", "0.0.9", "0.3.0", V, CURRENT_FILE, "my-notes"];
+        want.sort();
+        assert_eq!(sorted_entries(&r), want);
+        assert_eq!(installed_in(&tools(&r)), Some(tools(&r).join(V).join("bin").join("codex.exe")));
+        assert!(!rec.detail.contains("清不掉"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn 連到別處的資料夾不跟進去_7071() {
+        let r = rig(tar_gz(&good_files()));
+        with_versions(&r, &["0.3.0"], "0.3.0");
+        let away = r.dir.path().join("away");
+        std::fs::create_dir_all(away.join("bin")).unwrap();
+        std::fs::write(away.join("bin").join("codex.exe"), b"x").unwrap();
+        std::os::unix::fs::symlink(&away, tools(&r).join("0.1.0")).unwrap();
+        run(&r).0.unwrap();
+        assert!(tools(&r).join("0.1.0").exists() && away.join("bin").join("codex.exe").is_file());
+    }
+
+    #[test]
+    fn 舊版還在用清不掉_更新照樣成功_記一筆_下次再清_7071() {
+        let r = rig(tar_gz(&good_files()));
+        with_versions(&r, &["0.1.0", "0.2.0", "0.3.0"], "0.3.0");
+        let go = |retire: &dyn Fn(&Path, &Path) -> std::io::Result<()>| install_and_tidy(&Deps { fetch: &r.fetch, sig: &r.sig, exec: &r.exec }, &tools(&r), &r.dir.path().join("work"), T, retire);
+        let (res, rec) = go(&|_, _| Err(std::io::ErrorKind::PermissionDenied.into()));
+        assert_eq!(res.unwrap(), format!("已安裝 Codex {V}。"), "畫面上照樣是成功");
+        assert!(rec.ok && rec.line().contains("舊版 0.1.0、0.2.0 還清不掉"), "{}", rec.line());
+        assert_eq!(std::fs::read(tools(&r).join("0.1.0").join("bin").join("codex.exe")).unwrap(), b"0.1.0", "清不掉的那一版還是完整的");
+        std::fs::write(tools(&r).join(CURRENT_FILE), "0.3.0").unwrap();
+        go(&retire).0.unwrap();
+        let mut want = vec!["0.3.0", V, CURRENT_FILE];
+        want.sort();
+        assert_eq!(sorted_entries(&r), want);
+    }
+
+    #[test]
+    fn 更新沒成功_或重裝同一版_舊版一個都不少_7071() {
+        let mut bad = rig(tar_gz(&good_files()));
+        bad.exec = FakeExec(Ok("codex-cli 9.9.9".into()));
+        with_versions(&bad, &["0.1.0", "0.2.0", "0.3.0"], "0.3.0");
+        assert!(run(&bad).0.is_err());
+        assert_eq!(sorted_entries(&bad), ["0.1.0", "0.2.0", "0.3.0", CURRENT_FILE]);
+
+        let no_current = rig(tar_gz(&good_files()));
+        with_versions(&no_current, &["0.1.0", "0.2.0"], "0.2.0");
+        std::fs::remove_file(tools(&no_current).join(CURRENT_FILE)).unwrap();
+        std::fs::create_dir_all(tools(&no_current).join(CURRENT_FILE).join("佔住")).unwrap();
+        assert!(run(&no_current).0.is_err(), "current 寫不進去");
+        assert!(tools(&no_current).join("0.1.0").is_dir() && tools(&no_current).join("0.2.0").is_dir());
+
+        let same = rig(tar_gz(&good_files()));
+        with_versions(&same, &["0.1.0", V], V);
+        run(&same).0.unwrap();
+        assert!(tools(&same).join("0.1.0").is_dir(), "不知道更新前是哪一版時不清");
     }
 
     #[test]
