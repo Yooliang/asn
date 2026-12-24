@@ -165,6 +165,7 @@ test('樣式：訊息選單、引用列與跳回後的閃一下都在 group.css�
 
 test('三個送出入口都把引用序號接到群組發言：電腦版分頁、電腦版分開視窗、手機', () => {
   const list = jsSource('ui/pages/list/list.js'), chat = read('ui', 'pages/chat/chat.js')
-  assert.match(list, /hub\.post\(roomIdOf\(id\), text, \{ replySeq: opts\?\.replySeq \}\)/)
-  assert.match(list, /hub\.post\(roomIdOf\(c\.id\), c\.text, \{ replySeq: c\.replySeq \}\)/)
+  assert.match(list, /await roomSend\(id, text, opts\?\.replySeq\)/)
+  assert.match(list, /await roomSend\(c\.id, c\.text, c\.replySeq\)/)
+  assert.match(list, /await hub\.post\(rid, text, \{ replySeq \}\)/)
 })

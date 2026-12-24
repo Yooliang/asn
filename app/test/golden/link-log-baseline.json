@@ -7,7 +7,7 @@
   "記錄：data.conflicts": 1,
   "記錄：data.notify": 5,
   "記錄：dup": 1,
-  "記錄：error": 32,
+  "記錄：error": 33,
   "記錄：error.message ?? error": 1,
   "記錄：fd.error": 1,
   "記錄：fe.message ?? fe": 1,

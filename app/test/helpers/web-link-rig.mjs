@@ -99,12 +99,14 @@ export function linkWorld({ env = { [LINK_SECRET_ENV]: SECRET, [LINK_WEB_ENV]: '
   world.tab = ({ visible = true } = {}) => {
     const time = fakeTime()
     const watchers = new Set()
+    const waits = new Set()
     const tab = { time, visible, rings: [], notice: '', storage: memory() }
     const session = createWebSession({ storage: memory() })
     const log = (...a) => world.logs.push(a.join(' '))
     tab.backend = createBackend({ base: BASE, session, fetchFn, log, onSignedOut: () => session.clearToken(), uplink: () => tab.services?.link.uplink() ?? null })
     tab.host = createWebHost({ storage: memory(), backend: tab.backend, base: BASE, fetchFn })
     void tab.host.listen('relay-bell', p => tab.rings.push(p))
+    tab.online = () => { for (const fn of [...waits]) fn() }
     tab.show = on => { tab.visible = on; for (const fn of [...watchers]) fn() }
     const socketOf = list => (url, protocols) => {
       const s = {
@@ -126,7 +128,7 @@ export function linkWorld({ env = { [LINK_SECRET_ENV]: SECRET, [LINK_WEB_ENV]: '
     tab.services = createWebServices({
       backend: tab.backend, session, base: BASE, anon: 'anon', version: '0.4.1', emit: tab.host.emit,
       screen: { visible: () => tab.visible, onVisibility: fn => { watchers.add(fn); return () => watchers.delete(fn) } },
-      win: { addEventListener: () => {}, removeEventListener: () => {} },
+      win: { addEventListener: (kind, fn) => { if (kind === 'online') waits.add(fn) }, removeEventListener: () => {} },
       notice: { show: (ctx, key) => { tab.notice = key; tab.press = ctx.onAction }, hide: () => { tab.notice = '' } },
       bellDeps: { makeSocket: socketOf(world.bells), setTimer: fn => { tab.bellRetry = fn; return 1 }, clearTimer: () => {}, setBeat: () => 1, clearBeat: () => {}, log },
       linkDeps: { ...(channel === undefined ? {} : { makeChannel: channel }), locks: locks && locks.of(tab), makeSocket: socketOf(world.sockets), storage: tab.storage, setTimer: time.set, clearTimer: time.clear, now: time.now, random: () => world.spread, log },

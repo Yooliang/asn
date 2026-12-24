@@ -10,6 +10,7 @@ import { ROOM_ID_RE, UUID_RE } from "./id_format.ts";
 import { ASK_CARDS_DEFAULT, EXEC_CARDS_DEFAULT, withCardDefaults } from "./card_quota.ts";
 import type { LinkRef } from "./link_push.ts";
 import { rpcMissing } from "./account_me.ts";
+import { NOT_ONE_LINE } from "./groups.ts";
 
 export const OWNER_KEY = "~owner";
 export const WINDOW_SEP = "~";
@@ -236,7 +237,7 @@ export type RoomDeps = {
   ring: (topic: string, payload?: Record<string, unknown>, ref?: LinkRef) => Promise<void>;
   rosterHas: (node: string, agent: string) => Promise<boolean>;
   beforeRing?: (seq: number) => Promise<void>;
-  afterPost?: (room: string, seq: number) => void;
+  afterPost?: (room: string, seq: number | null) => void;
   rank?: RoomRank | null;
   clientId?: string | null;
 };
@@ -339,6 +340,12 @@ async function silentAiWake(
   }
 }
 
+const SUMMARY_MAX = 500;
+function requestSummary(v: unknown): string | null {
+  const s = typeof v === "string" ? v.trim() : "";
+  return s.length > 0 && [...s].length <= SUMMARY_MAX && !NOT_ONE_LINE.test(s) ? s : null;
+}
+
 export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, action: string, params: Json): Promise<Reply> {
   if (OWNER_ONLY_ACTIONS.has(action)) {
     return err(403, "forbidden", { detail: "建群組、改置頂、加人與移人只有使用者本人能在介面上做" });
@@ -353,12 +360,13 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
   if (action === "room_confirm_request") {
     if (!agent) return err(400, "bad_agent");
     const kind = typeof params.kind === "string" ? params.kind : "";
-    const summary = typeof params.summary === "string" ? params.summary : "";
+    const summary = requestSummary(params.summary);
     if (!(CONFIRM_KINDS as readonly string[]).includes(kind)) return err(400, "bad_kind");
-    if (summary.trim().length < 1 || summary.length > 500) return err(400, "bad_request");
+    if (summary === null) return err(400, "bad_request");
     const r = await call(deps, "asn_relay_group_confirm_request", { p_node: me.id, p_agent: agent, p_room: room, p_kind: kind, p_summary: summary });
     if (isReply(r)) return r;
     await Promise.all((r.data.bell_topics ?? []).map((t: string) => deps.ring(t)));
+    deps.afterPost?.(room, replySeq(r.data.seq));
     return { status: 200, body: { id: r.data.id, short: r.data.short, seq: r.data.seq, status: r.data.status } };
   }
   if (action === "room_card_use") {
@@ -377,15 +385,16 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
   if (action === "room_card_request") {
     const partner = params.partner_id;
     if (typeof partner !== "string" || !PARTNER_ID_RE.test(partner)) return err(400, "bad_partner_id");
-    const summary = typeof params.summary === "string" ? params.summary : "";
+    const summary = requestSummary(params.summary);
     const seq = typeof params.seq === "string" && /^[0-9]{1,15}$/.test(params.seq) ? Number(params.seq) : params.seq;
-    if (typeof seq !== "number" || !Number.isSafeInteger(seq) || seq < 1 || summary.trim().length < 1 || [...summary.trim()].length > 500 || /\p{Cc}/u.test(summary.trim())) return err(400, "bad_request");
+    if (typeof seq !== "number" || !Number.isSafeInteger(seq) || seq < 1 || summary === null) return err(400, "bad_request");
     const r = await call(deps, "asn_relay_room_card_request", {
       p_node: me.id, p_partner_id: partner, p_room: room, p_seq: seq, p_summary: summary, p_exec_default: EXEC_CARDS_DEFAULT,
     });
     if (isReply(r)) return r;
     if (r.data.free === true) return { status: 200, body: { free: true } };
     await Promise.all((r.data.bell_topics ?? []).map((t: string) => deps.ring(t)));
+    deps.afterPost?.(room, replySeq(r.data.seq));
     return { status: 200, body: { id: r.data.id, short: r.data.short, status: r.data.status, seq: r.data.seq, exec: r.data.exec } };
   }
   if (action === "room_confirm_status") {
