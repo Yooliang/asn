@@ -17,7 +17,9 @@ impl Core {
                 self.respond_open = false;
                 self.end_fwd_turn("worker exited");
             }
+            WorkerLine::CannotStart(why) => self.worker_down.failed(why),
             WorkerLine::Line(line) => {
+                self.worker_down.works();
                 let r = self.parser.feed_at(&line, now);
                 for l in &r.logs {
                     self.log.line(l);

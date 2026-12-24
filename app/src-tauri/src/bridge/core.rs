@@ -72,6 +72,7 @@ mod forward_ops;
 pub mod short_fwd;
 mod inbound_mail;
 mod worker_events;
+mod worker_down;
 mod reply_notices;
 mod room_msgs;
 mod tick_ops;
@@ -521,6 +522,7 @@ pub struct Core {
     bounce_notices: HashSet<MailId>,
     room_fail_notices: HashMap<fail_notice::NoticeKey, (u64, u32)>,
     pub(super) worker_fails: u32,
+    worker_down: worker_down::WorkerDown,
     pub(super) rotate: rotate::RotateState,
     misroute_notified: HashSet<MailId>,
     fwd_origin: HashMap<MailId, Origin>,

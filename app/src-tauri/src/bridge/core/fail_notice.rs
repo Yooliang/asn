@@ -4,7 +4,7 @@ use crate::bridge::engines::acp_policy::upstream_5xx;
 use crate::bridge::engines::acp_worker::RECEIVED;
 
 const MAIL_NOTICE_HEAD: &str = "[收發室] ";
-const ROOM_NOTICE_HEAD: &str = "（收發室）群組訊息 #";
+pub(super) const ROOM_NOTICE_HEAD: &str = "（收發室）群組訊息 #";
 const ROOM_NOTICE_GAP_MS: u64 = 600_000;
 const WORKER_FAIL_WARN_AT: u32 = 3;
 const WORKER_FAIL_WARN_EVERY: u32 = 10;

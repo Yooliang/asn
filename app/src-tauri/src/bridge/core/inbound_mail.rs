@@ -247,6 +247,9 @@ impl Core {
             Err(e) => {
                 self.remove(&m.id);
                 self.log.line(&format!("cannot hand id={}: {e} (left in inbox)", m.id));
+                if !m.is_system_notice() && !m.has_legacy_notice_mark() {
+                    self.tell_worker_down(Some(&to), &origin).await;
+                }
                 return Some(target);
             }
         }
