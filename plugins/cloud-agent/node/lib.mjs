@@ -162,6 +162,8 @@ export function cleanAttachments(v) {
   }))
 }
 
+export const idArg = id => (/^[\p{L}\p{N}:~._-]+$/u.test(id) ? id : `'${String(id).replace(/'/g, "'\\''")}'`)
+
 export const recordOf = m => ({
   id: m.id, trust: m.trust ?? null, from_node: m.from_node, from_agent: m.from_agent ?? null, to_agent: m.to_agent ?? null,
   reply_to: m.reply_to ?? null, created_at: m.created_at ?? null,

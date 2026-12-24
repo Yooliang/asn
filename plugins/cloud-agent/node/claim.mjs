@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import path from 'node:path'
 import { cfg, env, ensureDir, writeAtomic, relayKey, migrateRelayUrl, LEGACY_RELAY_URL, NEW_RELAY_URL } from './lib.mjs'
 
 const SITE_CONFIG = 'https://relay.myasn.app/link/config.mjs'
@@ -21,6 +22,7 @@ function readEnvFile() {
   } catch {}
   return out
 }
+const homePair = env('CLOUD_HOME') ? { ASN_CLOUD_HOME: path.resolve(cfg.home) } : {}
 const quote = v => "'" + String(v).replace(/'/g, "'\\''") + "'"
 function setEnvFile(pairs) {
   let lines = []
@@ -114,7 +116,7 @@ async function joinWithCode(code, rawName) {
     if (r.status === 200 && r.data.status === 'approved' && typeof r.data.key === 'string' && r.data.key) {
       writeAtomic(cfg.keyFile, r.data.key)
       try { fs.chmodSync(cfg.keyFile, 0o600) } catch {}
-      setEnvFile({ ASN_RELAY_URL: base, ASN_RELAY_ID: r.data.id, ASN_CLOUD_NAMES: name, ASN_CLOUD_JOINED: '1', ASN_CLOUD_VENDOR: null, ASN_CLOUD_ACCOUNT: null })
+      setEnvFile({ ASN_RELAY_URL: base, ASN_RELAY_ID: r.data.id, ...homePair, ASN_CLOUD_NAMES: name, ASN_CLOUD_JOINED: '1', ASN_CLOUD_VENDOR: null, ASN_CLOUD_ACCOUNT: null })
       console.log(`JOINED id=${r.data.id} owner=${r.data.owner_name ?? '（後台沒給）'}`)
       console.log(NEXT_STEP)
       return
@@ -167,7 +169,7 @@ async function main() {
       writeAtomic(cfg.keyFile, r.data.key)
       try { fs.chmodSync(cfg.keyFile, 0o600) } catch {}
       const mine = accountFrom(r.data.account?.vendor, r.data.account?.email)
-      setEnvFile({ ASN_RELAY_URL: base, ASN_RELAY_ID: r.data.id, ...(mine ? {} : { ASN_CLOUD_VENDOR: null, ASN_CLOUD_ACCOUNT: null }), ...(readEnvFile().ASN_CLOUD_NAMES ? {} : { ASN_CLOUD_NAMES: c.name }) })
+      setEnvFile({ ASN_RELAY_URL: base, ASN_RELAY_ID: r.data.id, ...homePair, ...(mine ? {} : { ASN_CLOUD_VENDOR: null, ASN_CLOUD_ACCOUNT: null }), ...(readEnvFile().ASN_CLOUD_NAMES ? {} : { ASN_CLOUD_NAMES: c.name }) })
       fs.rmSync(cfg.claim, { force: true })
       console.log(`JOINED id=${r.data.id} owner=${r.data.owner_name ?? '（後台沒給）'}`)
       console.log(NEXT_STEP)
