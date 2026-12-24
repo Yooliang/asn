@@ -102,6 +102,7 @@ export const AsnExplorePage = {
     failText: { type: String, default: '' },
     allGoods: { type: Boolean, default: false },
     headOutside: { type: Boolean, default: false },
+    clock: { type: Function, default: Date.now },
   },
   emits: ['pick', 'open', 'retry', 'broken', 'goods'],
   setup(props, { emit }) {
@@ -110,7 +111,7 @@ export const AsnExplorePage = {
     const goodsCat = ref('')
     const allCat = ref('')
     const more = ref(false)
-    const now = ref(Date.now())
+    const now = ref(props.clock())
     const data = computed(() => props.st.data)
     const cats = computed(() => exploreCats(data.value))
     const news = computed(() => newsOf(data.value, props.cat))
@@ -129,7 +130,7 @@ export const AsnExplorePage = {
       void nextTick(() => { if (root.value) root.value.scrollTop = on ? 0 : homeTop })
     })
     watch(() => props.cat, () => { more.value = false; void nextTick(() => root.value?.scrollTo?.({ top: 0 })) })
-    watch(data, () => { now.value = Date.now(); if (goodsCat.value && !goodsCats.value.some(c => c.key === goodsCat.value)) goodsCat.value = ''; if (props.allGoods && !goodsCats.value.length) emit('goods', false) })
+    watch(data, () => { now.value = props.clock(); if (goodsCat.value && !goodsCats.value.some(c => c.key === goodsCat.value)) goodsCat.value = ''; if (props.allGoods && !goodsCats.value.length) emit('goods', false) })
     return { root, goodsCat, allCat, everyGood, pickAll, more, now, data, cats, news, rows, canMore, goods, goodsCats, goodsNote, note, pickGoods, t, pick: key => emit('pick', key) }
   },
   template: `<div class="xp" :class="wide ? 'is-wide' : 'is-phone'" ref="root">

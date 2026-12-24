@@ -1,7 +1,9 @@
 import { showBoard } from './board.js';
+import { showPreview } from './preview.js';
 
 export const PAGES = [
   { id: 'board', name: '開發進度', needs: null, show: showBoard },
+  { id: 'explore-preview', name: '探索預覽', needs: 'explore_check', show: showPreview },
 ];
 
 export const allowed = (pages, me) => pages.filter((p) => p.needs === null || me.actions.includes(p.needs));

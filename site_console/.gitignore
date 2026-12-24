@@ -2,3 +2,4 @@ node_modules/
 .firebase/
 state/
 *.log
+public/explore-preview/

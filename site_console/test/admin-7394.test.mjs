@@ -83,7 +83,8 @@ test('#7394 選單照做得到的動作顯示；看不到的頁直接打網址�
   assert.deepEqual(ids(ops, '#/log'), ['board', null]);
   assert.deepEqual(ids(owner, '#/nope'), ['board,goods,log', null]);
   assert.deepEqual(ids(owner, '#s-prs', pages[2]), ['board,goods,log', 'log']);
-  assert.deepEqual(PAGES.map((p) => [p.id, p.needs]), [['board', null]]);
+  assert.deepEqual([PAGES[0].id, PAGES[0].needs], ['board', null]);
+  assert.ok(PAGES.slice(1).every((p) => typeof p.needs === 'string' && p.needs));
 });
 
 test('#7394 預設關著；自己的瀏覽器設了試看才打得開', () => {
@@ -101,5 +102,5 @@ test('#7394 網頁檔裡沒有任何帳號或名單；安全標頭只多准連 A
   }
   const headers = Object.fromEntries(JSON.parse(read('firebase.json')).hosting.headers[0].headers.map((h) => [h.key, h.value]));
   assert.match(headers['Content-Security-Policy'], /connect-src 'self' https:\/\/\*\.firebasedatabase\.app https:\/\/relay\.myasn\.app;/);
-  assert.match(headers['Content-Security-Policy'], /default-src 'none'; script-src 'self';.*frame-ancestors 'none'/);
+  assert.match(headers['Content-Security-Policy'], /default-src 'none'; script-src 'self';.*frame-src 'self'; frame-ancestors 'self'/);
 });

@@ -25,3 +25,13 @@
   .shell > nav b { padding: 0 8px 0 4px; }
   .shell > nav .out { margin: 0 0 0 auto; }
 }
+
+.pv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-bottom: 14px; }
+.pv-set { display: flex; }
+.pv-set button { min-height: 44px; padding: 0 16px; border: 1.5px solid var(--ink); background: var(--tile); color: var(--ink); }
+.pv-set button + button { margin-left: -1.5px; }
+.pv-set button[aria-pressed='true'] { background: var(--ink); color: #f3f6f1; font-weight: 700; }
+.pv-when input { min-height: 44px; padding: 0 10px; border: 1.5px solid var(--ink); border-radius: 3px; background: #fff; color: var(--ink); font: inherit; }
+.pv-stage { margin-top: 14px; overflow-x: auto; }
+.pv-frame { display: block; width: 100%; min-width: 1100px; height: 820px; border: 1px solid var(--groove); background: #fff; }
+.pv-frame[data-platform='phone'] { width: 390px; min-width: 0; height: 844px; }

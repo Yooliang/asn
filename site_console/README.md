@@ -16,6 +16,7 @@
 - **開放前要做的**：Supabase 的 Redirect URLs 加 `https://console.myasn.app/**`（`docs/AUTH.md`）；後台函式的 `ASN_CONSOLE_ORIGINS` 設 `https://console.myasn.app`，並給第一個帳號角色（`docs/BACKEND.md` 的「管理後台」）；最後把 `ADMIN_OPEN` 改成 `true`。
 - **加一頁**：在 `public/admin/pages.js` 的 `PAGES` 加一列。`needs` 寫這一頁要用到的後台動作，做不到那個動作的人選單上看不到，直接打網址也進不去；`show(box, { call })` 畫內容，後台動作一律用 `call(動作, 參數)`。真正的檢查在後台函式，這裡只決定畫面。
 - **登入**：半小時沒動作或滿十二小時就登出，憑證只放在那一個分頁。`browser-login.mjs`、`config.mjs` 分別是 `app/ui/lib/account/browser-login.mjs`、`shared/backend-config.mjs` 的副本，要改就改原本那份再複製過來。
+- **探索預覽**（#7406）：發佈前看到的跟 App 一樣。`preview/` 只有外框，畫面是 `node site_console/build-preview.mjs` 從 `app/ui` 把探索頁和樣式整套帶過來，放在 `public/explore-preview/`（不進版控，部署時建；本機要看先跑一次，要有 `app/node_modules`）。要預覽的內容拿 `explore_check` 回的整份 `doc`，不送次數。
 - **開發進度**：直接拿看板的 `index.html` 和 `app.js` 來畫，看板改了這裡就跟著改。公開的看板照舊在首頁。
 
 ## 測試與部署

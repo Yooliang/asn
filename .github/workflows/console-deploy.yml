@@ -8,6 +8,10 @@ on:
       - 'site_console/public/**'
       - 'site_console/firebase.json'
       - 'site_console/.firebaserc'
+      - 'site_console/preview/**'
+      - 'site_console/build-preview.mjs'
+      - 'app/ui/parts/explore*'
+      - 'app/ui/lib/explore/**'
       - 'release/FIREBASE_TOOLS_VERSION'
       - '.github/workflows/console-deploy.yml'
   pull_request:
@@ -112,6 +116,12 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
+
+      - name: 建探索預覽（跟 App 同一套畫面）
+        run: |
+          set -euo pipefail
+          (cd app && npm ci --ignore-scripts)
+          node site_console/build-preview.mjs
 
       - name: 寫入部署憑證暫存檔
         env:
