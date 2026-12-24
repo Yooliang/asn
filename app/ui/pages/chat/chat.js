@@ -19,6 +19,7 @@ import { roomCardBridge } from '../../lib/rooms/card-submit.mjs'
 import { installBanner, installNoticeD } from '../../lib/notice/notify-sinks.mjs'
 import { pendingHandover } from '../../lib/launch/open-wait.mjs'
 import { setForgetter } from '../../lib/partner/archive.mjs'
+import { createPartnerCommands } from '../../lib/partner/partner-commands.mjs'
 import { AsnAskBox } from '../../parts/ask-box.mjs'
 import { pageNetwork, pageScreen, windowScreen } from '../../shells/page-screen.mjs'
 import { caps } from '../../shells/current-shell.mjs'
@@ -119,8 +120,10 @@ const app = createApp({
       selfNode: () => selfNode.value, signedIn: () => snap.value?.signedIn === true, screen: paneScreen, pane: () => paneEl.value,
       local: { offer: deskAskApi?.partnerAskOffer ?? (async () => null), choose: deskAskApi?.partnerAskChoose ?? (async () => null) }, remote: permAskApi, ops: chatBarApi, say: barRecord, hub: eventHub,
     })
+    const { commandsFor } = createPartnerCommands({ api: chatBarApi, selfNode: () => selfNode.value })
     return {
       ...deskAsk,
+      commandsFor,
       ...roomCardBridge({ hub: eventHub, id, emit, ref }),
       paneScreen,
       pageNetwork,

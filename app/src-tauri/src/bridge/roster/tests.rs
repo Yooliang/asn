@@ -384,14 +384,14 @@ fn 清理過時狀態檔_只刪合法檔名且完整且過期且已結束或_ses
     std::fs::write(p.join("half.json"), "{\"sessionId\":\"half\",\"sta").unwrap();
     std::fs::write(p.join("bad name.json"), json!({"sessionId":"bad name","at":old}).to_string()).unwrap();
     std::fs::write(p.join("notes.txt"), "x").unwrap();
-    let n = cleanup_mod_status(p, &["live-old".to_string(), "ended-live".to_string()], NOW);
+    let n = cleanup_mod_status(p, &["live-old".to_string(), "ended-live".to_string()], NOW, MOD_STATUS_MAX_BYTES);
     assert_eq!(n, 3);
     let left = |f: &str| p.join(f).exists();
     assert!(!left("ended-old.json") && !left("gone-old.json") && !left("ended-live.json"));
     for f in ["live-old.json", "ended-new.json", "gone-new.json", "mismatch.json", "half.json", "bad name.json", "notes.txt"] {
         assert!(left(f), "{f} 不該被刪");
     }
-    assert_eq!(cleanup_mod_status(&p.join("none"), &[], NOW), 0);
+    assert_eq!(cleanup_mod_status(&p.join("none"), &[], NOW, MOD_STATUS_MAX_BYTES), 0);
 }
 
 #[test]

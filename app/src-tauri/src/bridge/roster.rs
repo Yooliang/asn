@@ -112,17 +112,12 @@ pub fn is_busy_status(s: Option<&str>) -> bool {
     matches!(s.map(|x| x.to_lowercase()).as_deref(), Some("busy") | Some("working") | Some("running"))
 }
 
-/// 外掛狀態檔多久內算有效（毫秒）
 pub const MOD_STATUS_MAX_AGE_MS: u64 = 30 * 60 * 1000;
-/// 「忙碌類」狀態（busy／background／scheduled）的有效期：外掛每 5 分鐘至少重寫一次 at（心跳），
-/// 超過 10 分鐘沒更新就是外掛停了或視窗卡死，不能一直顯示忙碌——不採用，回到 sessions/<pid>.json 給的狀態
 pub const MOD_BUSY_MAX_AGE_MS: u64 = 10 * 60 * 1000;
-const MOD_STATUS_MAX_BYTES: u64 = 16 * 1024;
+pub const MOD_STATUS_MAX_BYTES: u64 = 16 * 1024;
 const MOD_DETAIL_MAX_CHARS: usize = 80;
-/// session 檔沒有 status 的 Claude 視窗：名單上寫這句，不能看起來像沒有卡住（內部欄位可能改版）
 pub const UNKNOWN_STATUS_DETAIL: &str = "狀態不明";
 
-/// 名單標出讀不到狀態的 Claude 視窗（外掛有回報的不算）
 pub fn mark_unknown_status(windows: &mut [Window]) {
     for w in windows.iter_mut().filter(|w| w.engine == "claude" && w.status.is_none() && w.detail.is_none()) {
         w.detail = Some(UNKNOWN_STATUS_DETAIL.to_string());
@@ -322,10 +317,7 @@ pub fn context_counts(v: &Value, window: u64) -> (Option<u8>, Option<u64>, Optio
     (Some(pct), Some(used.round() as u64), Some(w))
 }
 
-/// 順手清掉 `<dir>` 底下過時的狀態檔：只刪檔名是合法 sessionId 的 .json、內容是完整 JSON 且 sessionId 與檔名相符、
-/// 而且 `at` 已超過有效期，再加上（已結束，或這個 session 已不在現行視窗名單）。讀不了、半份、壞檔一律不動。
-/// live_sids＝這一輪 sessions/<pid>.json 讀到的 sessionId；呼叫端讀 sessions 失敗時不要呼叫。回傳刪掉幾個。
-pub fn cleanup_mod_status(dir: &Path, live_sids: &[String], now_ms: u64) -> usize {
+pub fn cleanup_mod_status(dir: &Path, live_sids: &[String], now_ms: u64, max_bytes: u64) -> usize {
     let Ok(rd) = std::fs::read_dir(dir) else { return 0 };
     let mut n = 0;
     for e in rd.flatten() {
@@ -336,7 +328,7 @@ pub fn cleanup_mod_status(dir: &Path, live_sids: &[String], now_ms: u64) -> usiz
         }
         let path = e.path();
         let Ok(meta) = std::fs::metadata(&path) else { continue };
-        if !meta.is_file() || meta.len() > MOD_STATUS_MAX_BYTES {
+        if !meta.is_file() || meta.len() > max_bytes {
             continue;
         }
         let Ok(text) = std::fs::read_to_string(&path) else { continue };

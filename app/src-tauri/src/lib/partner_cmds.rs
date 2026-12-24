@@ -314,3 +314,11 @@ pub(super) async fn term_read(terms: State<'_, Arc<launch::term::LiveTerms>>, re
     let terms = terms.inner().clone();
     launch::blocking_timeout(move || terms.read(&req.id, req.lines)).await
 }
+
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+#[tauri::command]
+pub(super) async fn partner_commands_local(m: State<'_, bridge::Manager>, partner_id: partner::id::PartnerId) -> Result<Option<bridge::command_list::CommandList>, String> {
+    let Ok(session) = live_partner::live_session(&m, &partner_id) else { return Ok(None) };
+    tokio::task::spawn_blocking(move || bridge::command_list::read_for(&launch::tasks::status_dir(), &session.to_string())).await.map_err(|e| e.to_string())
+}

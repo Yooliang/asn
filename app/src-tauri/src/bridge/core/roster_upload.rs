@@ -58,10 +58,10 @@ impl Core {
         if let Some(all) = all {
             let l = roster::without_excluded(&all, self.sink.pid(), &self.cfg.mailbox_name);
             let live: Vec<String> = l.iter().filter_map(|w| w.session_id.clone()).collect();
-            // 有 Claude 資料夾讀不開時，名單上沒有不代表結束了：狀態檔先不清（asn#3061）
             if crate::claude_dirs::complete(&self.cfg.sessions_dir) {
-                roster::cleanup_mod_status(&self.cfg.status_dir, &live, now);
-                roster::cleanup_mod_status(&self.cfg.status_dir.with_file_name(roster::SCREEN_DIR), &live, now);
+                roster::cleanup_mod_status(&self.cfg.status_dir, &live, now, roster::MOD_STATUS_MAX_BYTES);
+                roster::cleanup_mod_status(&self.cfg.status_dir.with_file_name(roster::SCREEN_DIR), &live, now, roster::MOD_STATUS_MAX_BYTES);
+                roster::cleanup_mod_status(&self.cfg.status_dir.with_file_name(command_list::DIR), &live, now, command_list::MAX_BYTES);
             }
             self.roster_fp = Some(roster::local_fingerprint(&l));
             self.roster_at = now;

@@ -150,7 +150,7 @@ pub(crate) fn query_with(sessions: impl Into<crate::claude_dirs::Dirs>, status: 
     json!({ "ok": true, "known": true, "count": said.max(run_items), "idle": said_idle.max(idle_items), "items": items })
 }
 
-fn status_dir() -> PathBuf {
+pub(crate) fn status_dir() -> PathBuf {
     crate::identity::home_dir().join(".asn").join("status")
 }
 

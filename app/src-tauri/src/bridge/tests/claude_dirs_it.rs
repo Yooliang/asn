@@ -16,3 +16,17 @@ async fn _3061_有claude資料夾讀不開_名單照常更新_看不到的狀態
     assert!(h.core.roster.iter().any(|w| w.pid == 5001), "讀得開的照常更新");
     assert!(st.join("sid-unseen.json").exists());
 }
+
+#[tokio::test]
+async fn _7145_名單更新時清掉已經不在的對話留下的指令快照_還在的不清() {
+    let mut h = harness(&[("T-甲", "idle")]).await;
+    let dir = h.work.path().join(crate::bridge::command_list::DIR);
+    std::fs::create_dir_all(&dir).unwrap();
+    put_session_with_id(h.sessions.path(), 5001, "T-乙", "sid-live");
+    for sid in ["sid-live", "sid-gone"] {
+        std::fs::write(dir.join(format!("{sid}.json")), json!({ "sessionId": sid, "at": T0 - 31 * 60 * 1000, "pad": "x".repeat(20_000) }).to_string()).unwrap();
+    }
+    h.core.refresh_roster(T0 + 2).await;
+    assert!(dir.join("sid-live.json").exists());
+    assert!(!dir.join("sid-gone.json").exists());
+}
