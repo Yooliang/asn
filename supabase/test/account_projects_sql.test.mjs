@@ -1,4 +1,4 @@
-import { track, fastPGlite } from './_pglite_close.mjs'
+import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -110,3 +110,5 @@ test('只有後台角色能呼叫，表沒有開給別人；帳號刪掉就跟�
   await db.exec(fs.readFileSync(DOWN, 'utf8'))
   assert.equal((await db.query(`select to_regclass('relay.account_projects') r`)).rows[0].r, null)
 })
+
+closeAtEnd()
