@@ -103,7 +103,11 @@ export const launchModelPick = computed(() => pickedModel(launchModel.value, par
 watch(() => launchModel.value.show, () => { const kept = pickKeptWhenShown(launchModel.value, partnerDlg.model); if (kept !== partnerDlg.model) partnerDlg.model = kept })
 export const dlgPiPick = computed(() => dlgAuto.value.run === 'pi' && piChoice.value.ok)
 export const partnerChips = computed(() => launchChips({ device: partnerDlg.deviceLabel, vendor: dlgRow.value?.label, model: dlgPiPick.value ? partnerDlg.piModel : launchModel.value.models?.find(m => m.id === partnerDlg.model)?.label, name: partnerDlg.name }))
-const dlgPicked = computed(() => dlgVendors.value.find(m => (partnerDlg.vendor ? m.id === partnerDlg.vendor : m.profileId === partnerDlg.profile)))
+const isDlgVendor = m => (partnerDlg.vendor ? m.id === partnerDlg.vendor : m.profileId === partnerDlg.profile)
+const dlgPicked = computed(() => dlgVendors.value.find(isDlgVendor))
+export const vendorPicked = m => m.disabled !== true && isDlgVendor(m)
+export const vendorModelShown = m => vendorPicked(m) && (dlgPiPick.value || launchModel.value.show || Boolean(launchModel.value.note))
+export const vendorModelLabel = m => `${m.label} 的型號`
 export const partnerCanRun = computed(() => dlgAuto.value.ok && dlgPicked.value?.disabled !== true && !vendorLogin.state.id)
 export const vendorLoginPorts = { account: async () => {}, accountIn: () => false }
 export const vendorLogin = createVendorLogin({

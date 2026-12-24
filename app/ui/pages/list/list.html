@@ -400,25 +400,29 @@
       <asn-vendor-login v-if="vendorLogin.state.id" :st="vendorLogin.state" @back="vendorLogin.back" @open="vendorLogin.openWindow" @recheck="vendorLogin.recheck"></asn-vendor-login>
       <div v-show="!partnerDlg.progress &amp;&amp; partnerDlg.step === 2 &amp;&amp; !vendorLogin.state.id" class="partner-step">
       <asn-choice-group label="模型">
-        <asn-choice-card v-for="m in dlgVendors" :key="m.id" :icon="m.id" :label="m.label" :tag="m.badge.text" :tag-accent="m.badge.kind === 'loggedOut'" :selected="!m.disabled &amp;&amp; (partnerDlg.vendor ? partnerDlg.vendor === m.id : partnerDlg.profile === m.profileId)" :disabled="m.disabled" :go="vendorLoginGo(m)" @go="startVendorLogin(m)" @click="pickPartnerModel(m)"></asn-choice-card>
+        <template v-for="m in dlgVendors" :key="m.id">
+        <asn-choice-card :icon="m.id" :label="m.label" :tag="m.badge.text" :tag-accent="m.badge.kind === 'loggedOut'" :selected="vendorPicked(m)" :disabled="m.disabled" :go="vendorLoginGo(m)" @go="startVendorLogin(m)" @click="pickPartnerModel(m)"></asn-choice-card>
+        <div v-if="vendorModelShown(m)" class="partner-step" role="group" :aria-label="vendorModelLabel(m)">
+          <label class="partner-model-pick" v-if="dlgPiPick">型號
+            <select class="set-sel" v-model="partnerDlg.piModel" aria-label="型號">
+              <option value="">預設（{{ piChoice.defaultModel }}）</option>
+              <option v-for="m in piChoice.models" :key="m.model" :value="m.model">{{ m.model }}<template v-if="m.thinking">・會思考</template></option>
+            </select>
+          </label>
+          <label class="partner-model-pick" v-else-if="launchModel.show">型號
+            <select class="set-sel" v-model="partnerDlg.model" aria-label="型號">
+              <option value="">不指定（照預設）</option>
+              <option v-for="m in launchModel.models" :key="m.id" :value="m.id">{{ m.label }}</option>
+            </select>
+          </label>
+          <asn-note kind="info" aria-label="型號清單說明" v-if="!dlgPiPick &amp;&amp; launchModel.show &amp;&amp; launchModel.hint">{{ launchModel.hint }}</asn-note>
+          <asn-note kind="warn" v-if="!dlgPiPick &amp;&amp; launchModel.note &amp;&amp; launchModel.canRetry" aria-label="型號清單狀況" :action-label="launchModel.retryLabel || '重新讀取'" @action="reloadLaunchModels">{{ launchModel.note }}</asn-note>
+          <asn-status kind="warn" v-else-if="!dlgPiPick &amp;&amp; launchModel.note" aria-label="型號清單狀況" :text="launchModel.note"></asn-status>
+          <asn-status kind="warn" v-if="dlgPiPick &amp;&amp; dlgRemote" :text="PI_REMOTE_VERSION_NOTE"></asn-status>
+        </div>
+        </template>
       </asn-choice-group>
-      <label class="partner-model-pick" v-if="dlgPiPick">型號
-        <select class="set-sel" v-model="partnerDlg.piModel" aria-label="型號">
-          <option value="">預設（{{ piChoice.defaultModel }}）</option>
-          <option v-for="m in piChoice.models" :key="m.model" :value="m.model">{{ m.model }}<template v-if="m.thinking">・會思考</template></option>
-        </select>
-      </label>
-      <label class="partner-model-pick" v-else-if="launchModel.show">型號
-        <select class="set-sel" v-model="partnerDlg.model" aria-label="型號">
-          <option value="">不指定（照預設）</option>
-          <option v-for="m in launchModel.models" :key="m.id" :value="m.id">{{ m.label }}</option>
-        </select>
-      </label>
-      <asn-note kind="info" aria-label="型號清單說明" v-if="!dlgPiPick &amp;&amp; launchModel.show &amp;&amp; launchModel.hint">{{ launchModel.hint }}</asn-note>
-      <asn-note kind="warn" v-if="!dlgPiPick &amp;&amp; launchModel.note &amp;&amp; launchModel.canRetry" aria-label="型號清單狀況" :action-label="launchModel.retryLabel || '重新讀取'" @action="reloadLaunchModels">{{ launchModel.note }}</asn-note>
-      <asn-status kind="warn" v-else-if="!dlgPiPick &amp;&amp; launchModel.note" aria-label="型號清單狀況" :text="launchModel.note"></asn-status>
-      <asn-status kind="warn" v-if="dlgPiPick &amp;&amp; dlgRemote" :text="PI_REMOTE_VERSION_NOTE"></asn-status>
-      <asn-status kind="warn" v-else-if="!dlgAuto.ok &amp;&amp; dlgAuto.why" :text="dlgAuto.why"></asn-status>
+      <asn-status kind="warn" v-if="!dlgAuto.ok &amp;&amp; dlgAuto.why" :text="dlgAuto.why"></asn-status>
       </div>
       <div v-show="!partnerDlg.progress &amp;&amp; partnerDlg.step === 3" class="partner-step">
       <label>名字<input class="set-input" v-model="partnerDlg.name" :maxlength="PARTNER_NAME_MAX" aria-label="夥伴名字"></label>
