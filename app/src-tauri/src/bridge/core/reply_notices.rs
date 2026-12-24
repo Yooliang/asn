@@ -240,6 +240,7 @@ impl Core {
         if let Some(r) = room {
             if rooms::is_no_reply(&text) {
                 self.log.line(&format!("room reply from {from} room={} #{} marked no-reply: not posted", r.id, r.seq));
+                self.respond_done(&o.id);
                 return;
             }
             // 節點本身是成員時以節點發言；視窗是成員時以「節點~視窗」發言
@@ -251,6 +252,7 @@ impl Core {
                 Err(e) => self.tell_room_reply_failed(from, &o.id, e).await,
             }
             self.log.line(&format!("room reply from {from} -> room={} #{} posted={ok}", r.id, r.seq));
+            self.respond_done(&o.id);
             return;
         }
         let body = text.clone();
@@ -280,5 +282,6 @@ impl Core {
             }
         }
         self.log.line(&format!("{}reply from {from} -> {} id={} sent={ok} ({}ms total)", if late { "late " } else { "" }, o.from_node, o.id, self.now.saturating_sub(t0)));
+        self.respond_done(&o.id);
     }
 }

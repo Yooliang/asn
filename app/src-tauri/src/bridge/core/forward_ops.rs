@@ -30,6 +30,9 @@ impl Core {
             // 自動回信的名字來自設定 `cfg.respond`，worker 自己扮那個視窗，不是任何一個真的視窗，抬頭照原名寫
             let r = self.sink.say(forward_text(&self.parser.nonce, id, to, text));
             self.respond_open = self.respond_open || r.is_ok();
+            if r.is_ok() {
+                self.respond_keep(id, text);
+            }
             return r;
         }
         // 核對轉交對象：第一行行尾一定要有這封的編號（hook 與 SENT 比對都只認行尾），先記下 {編號: 目標} 再送

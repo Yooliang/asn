@@ -87,6 +87,7 @@ impl Core {
         channel_turns::prune(&self.cfg.work_dir);
         self.pending = keep.into_iter().filter(|p| !(p.state == State::Forwarding && self.typed_book.stage(&p.id).is_some())).collect();
         self.last_requester = st.last;
+        self.respond_note_left();
         self.restore_ack_retry(st.ack_retry);
         // 存下來的額度重置時間再驗一次範圍：已過去或超過 8 天就當作沒有
         if st.quota_until > self.now && st.quota_until <= self.now + 8 * 86_400_000 {

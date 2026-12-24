@@ -73,6 +73,7 @@ pub mod short_fwd;
 mod inbound_mail;
 mod worker_events;
 mod reply_notices;
+mod respond_redo;
 mod room_msgs;
 mod tick_ops;
 
@@ -525,6 +526,7 @@ pub struct Core {
     misroute_notified: HashSet<MailId>,
     fwd_origin: HashMap<MailId, Origin>,
     told_only: HashMap<MailId, Option<Origin>>,
+    respond_left: HashSet<MailId>,
     recent_forwards: Vec<held_notice::Forwarded>,
     held_open: Vec<held_notice::Forwarded>,
     hold_sent: Option<Option<u64>>,

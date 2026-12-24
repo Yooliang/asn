@@ -344,7 +344,9 @@ impl Core {
     /// 重答時後台認得是同一封（以第一次為準）。原信已經 ack 的不會重投，之後的每一則都是新的回信，照舊現產
     fn reply_client_id(&mut self, from: &str, mail: &str) -> String {
         let who = self.partner_seen(from);
+        let redo = self.idx(mail).is_some_and(|i| self.pending[i].redo.is_some());
         match (self.ack_wait.get_mut(mail), who) {
+            (None, Some(who)) if redo => crate::rand_id::derived_uuid(&format!("asn-reply\n{mail}\n{who}\n0")),
             (Some(part), Some(who)) => {
                 let id = crate::rand_id::derived_uuid(&format!("asn-reply\n{mail}\n{who}\n{part}"));
                 *part += 1;

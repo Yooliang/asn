@@ -13,10 +13,12 @@ impl Core {
                 self.end_fwd_turn("worker restarted");
                 self.rotate_note_started();
                 self.rotate_resend();
+                self.respond_redo().await;
             }
             WorkerLine::Exited(_) => {
                 self.respond_open = false;
                 self.end_fwd_turn("worker exited");
+                self.respond_note_left();
             }
             WorkerLine::Line(line) => {
                 let r = self.parser.feed_at(&line, now);
