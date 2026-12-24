@@ -151,7 +151,7 @@ import {
   buddyMenu, buddyMenuEl, buddyMenuPos, buddyMenuTitle, buddyMenuTogglePin, buddyMenuView,
   buddyModelItem, buddyOpItems,
   buddyPin, buddySlots, buddyWhyOf, closeBuddyMenu,
-  closeModelPick, closeOpDlg, launchNewFromOp, modelPick, modelSwitcher, onModelRecord, onOpRun, opNoteOf,
+  closeModelPick, closeOpDlg, launchNewFromOp, modelPick, modelSwitcher, onModelRecord, onModelRun, onOpRun, opNoteOf,
   buddyOpsCtx, listRowPressOf, onPartnerOpDone, opDlg, opRun, opRunner, openBuddyMenu, openLaunchPicker, openPartnerOp, openPartnerOpFor, openRoomMenu, refreshOpsCtx, handoverFromCard,
   roomMenu, roomMenuEl, roomMenuItems, roomMenuPos, roomMenuTogglePin, roomPin
 } from './buddy-menu.mjs'
@@ -588,7 +588,7 @@ const app = createApp({
       launchNotice, closeLaunchNotice, openLaunchLogFolder,
       opDlg, closeOpDlg, launchNewFromOp, opRun, opRunner, onOpRun, opNoteOf, onHandover, buddyOpItems, openPartnerOp, buddyMenuEl,
       buddyMenu, buddyMenuPos, openBuddyMenu, closeBuddyMenu, buddySlots, buddyModelItem, buddyMenuOpenChat,
-      buddyMenuView, buddyWhyOf, modelPick, modelSwitcher, closeModelPick, onModelRecord,
+      buddyMenuView, buddyWhyOf, modelPick, modelSwitcher, closeModelPick, onModelRecord, onModelRun,
       launchToolRows, launchPrefs, launchCwdMsg, saveLaunchPrefs,
       narrowLeave, narrowLeaveSt, fourthViewing, fourthLabel, topShown, fourthPage, fourthBack, narrowFourth, fourthHead, fourthTitle, narrowSet, authApi, accountAuthApi, listScreen, pageNetwork, cloudClaim, wideCloudKey, keepKey, addPick, quotaWall, acctView, pickAcctView: pickAccountView,
       phoneTabs, phoneCur, phoneIndicator, phoneTabLabel, phoneTabIcon, phoneTabDot, pickPhoneTab, plusOpen, pickPlus, narrowHead, narrowHeadSub,

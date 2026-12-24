@@ -2,7 +2,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { BAR_KEYS, NO_TERM_WHY, TASKS_WHY, barSlots, modelViaPartnerOp } from '../../ui/lib/chat/actionbar.mjs'
+import { BAR_KEYS, NO_TERM_WHY, TASKS_WHY, barSlots } from '../../ui/lib/chat/actionbar.mjs'
+import { modelRoute } from '../../ui/lib/launch/model-switch.mjs'
 import { WHY_MAX, briefWhy } from '../../ui/lib/partner/partner-menu.mjs'
 import { REASON } from '../../ui/lib/partner/partner-ops.mjs'
 import { canOfferSubagents } from '../../ui/lib/tasks/subagents.mjs'; import { jsSource } from '../helpers/js-module.mjs'
@@ -55,7 +56,7 @@ test('ACP 工作者（名單上 engine 是 gemini／grok）：第 2 格「ACP �
     assert.deepEqual([v.window.label, v.window.ok, v.window.reason], ['ACP 模式', false, '內建通道執行，沒有視窗'], engine)
     assert.equal(v.model.ok, true, `${engine}：對話頁和右鍵一樣可以換模型`)
     assert.equal(v.subs.ok, false)
-    assert.equal(modelViaPartnerOp(f), true, '走夥伴管理對話框（手動輸入代號）')
+    assert.equal(modelRoute(f, 'H'), 'op', '走夥伴管理對話框（手動輸入代號）')
   }
   assert.equal(view(F({ engine: 'gemini', status: 'offline' })).model.reason, '工作者已離線')
   assert.equal(view(F({ engine: 'gemini' }), { ...CTX, ops: { signedIn: false } }).model.ok, false, '沒登入就跟右鍵一樣反灰')
@@ -65,10 +66,10 @@ test('ACP 工作者（名單上 engine 是 gemini／grok）：第 2 格「ACP �
 test('pi 視窗：切換模型可按（向 pi 查清單）、子代理不適用；別台電腦的 pi 照右鍵規則', () => {
   const v = view(F({ engine: 'pi' }))
   assert.equal(v.model.ok, true)
-  assert.equal(modelViaPartnerOp(F({ engine: 'pi' })), true)
+  assert.equal(modelRoute(F({ engine: 'pi' }), 'H'), 'op')
   assert.equal(v.subs.reason, '只有 Claude 有子代理')
   assert.equal(v.window.label, '終端', 'pi 照一般夥伴放「終端」')
-  assert.equal(modelViaPartnerOp(F()), false, 'Claude 用型號選單')
+  assert.deepEqual([modelRoute(F(), 'H'), modelRoute(F({ node: 'W' }), 'H')], ['local', 'remote'], 'Claude 用同一個切換模型框')
 })
 
 test('唯讀（自己開的程式、不能收信）與等待中（視窗開啟中）', () => {
@@ -85,7 +86,9 @@ test('唯讀（自己開的程式、不能收信）與等待中（視窗開啟�
 test('別台電腦、沒有 transport、沒選到夥伴', () => {
   const w = view(F({ node: 'W' }))
   for (const k of ['window', 'subs']) assert.equal(w[k].reason, '視窗在另一台電腦上', k)
-  assert.equal(w.model.reason, '視窗在另一台電腦上')
+  assert.deepEqual([w.model.ok, w.model.reason], [false, '這台電腦沒開放遠端管理'])
+  const near = view(F({ node: 'W' }), { ...CTX, ops: { ...ops, machines: { W: { online: true, launcher: { profiles: [] } } } } })
+  assert.equal(near.model.ok, true, '#6995 別台電腦的 Claude 也能換')
   const noApi = view(F(), { ...CTX, api: false })
   assert.equal(noApi.window.reason, NO_TERM_WHY)
   assert.equal(noApi.model.reason, '這個畫面不能切換模型')

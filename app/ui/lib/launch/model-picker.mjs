@@ -21,10 +21,11 @@ export const AsnModelPicker = {
     switcher: { type: Object, required: true },
     layout: { type: String, default: 'split' },
   },
-  emits: ['close', 'busy', 'record'],
+  emits: ['close', 'busy', 'record', 'run'],
   setup(props, { emit }) {
-    const { ref, reactive, computed, onMounted, watch } = globalThis.Vue
+    const { ref, reactive, computed, onMounted, onBeforeUnmount, watch } = globalThis.Vue
     const name = props.friend.agent || props.friend.nick || ''
+    let gone = false
     const found = ref(null)
     const sel = ref(null)
     const run = reactive({ busy: false, done: '', error: '', manual: '', copied: false })
@@ -34,7 +35,8 @@ export const AsnModelPicker = {
     const sections = computed(() => pickSections(choices.value, sel.value).map(s => ({ ...s, columns: pickColumns(s, props.layout) })))
     async function load() {
       found.value = null
-      const st = await props.switcher.query(props.friend.partnerId)
+      const st = await props.switcher.query(props.friend, () => gone)
+      if (gone) return
       if (st.state === 'none') console.info('[ASN] 查不到可切換模型的視窗', st.reason)
       if (st.choices) sel.value = startPick(st.choices)
       found.value = st
@@ -45,11 +47,13 @@ export const AsnModelPicker = {
     }
     async function submit() {
       if (same.value || found.value.state !== 'ready') return
+      if (props.switcher.request) { emit('run', props.switcher.request(change.value)); emit('close'); return }
       const st = found.value, want = { ...change.value, label: pickText(choices.value, sel.value) }
       await submitSwitch(run, () => props.switcher.run(st, want), r => emit('record', { friendId: props.friend.id, ...modelRecord(name, r) }))
     }
     watch(() => run.busy, on => emit('busy', on), { flush: 'sync' })
     onMounted(load)
+    onBeforeUnmount(() => { gone = true })
     return { T: PICK_TEXT, name, found, sel, run, choices, same, sections, load, pick, submit, nowText, pickText, copy: () => copyManualCommand(run) }
   },
   template: `<asn-dialog :layout="layout" :class="layout === 'stack' ? 'm-body' : ''" :title="T.title" :busy="run.busy" @close="!run.busy && $emit('close')">

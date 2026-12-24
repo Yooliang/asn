@@ -3,16 +3,16 @@ import { partnerEngine } from '../partner/partner-ops.mjs'
 import { withTimeout } from '../partner/partner-launch-ui.mjs'
 
 export const MODEL_QUERY_TIMEOUT_MS = 2500
+export const BUSY_NOTE = '對話進行中，等它閒置再切換'
 
-export function canOfferModelSwitch(friend, { selfNode, engine }) {
-  return !modelSwitchBlock(friend, { selfNode, engine })
+export function modelRoute(friend, selfNode) {
+  if (partnerEngine(friend) !== 'claude') return 'op'
+  return friend.node === selfNode ? 'local' : 'remote'
 }
 
-/** 「切換模型」為什麼不能用（能用回空字串）：選單固定顯示這一項，不能用時把原因寫在項目下面。判斷與 canOfferModelSwitch 完全相同。 */
 export function modelSwitchBlock(friend, { selfNode, engine }) {
   if (!friend) return '沒有選到夥伴'
   if (friend.pending) return '視窗還在開啟中'
-  // 名單上 ACP 工作者的 engine 是 gemini／grok 等，要用 partnerEngine 判斷；它們的切換模型走夥伴管理（actionbar.mjs 的 modelViaPartnerOp）
   if (partnerEngine(friend) === 'acp') return '內建通道執行，沒有視窗'
   if (engine !== 'claude') return '這個引擎還不能切換模型'
   if (friend.node !== selfNode) return '視窗在另一台電腦上'
@@ -21,7 +21,7 @@ export function modelSwitchBlock(friend, { selfNode, engine }) {
 
 export function switchState(q) {
   if (!q || !q.ok || !q.canSwitch) return { state: 'none', reason: q?.reason || '找不到這個視窗', choices: null }
-  return { state: q.idle ? 'ready' : 'busy', reason: q.idle ? '' : (q.reason || '對話進行中，等它閒置再切換'), choices: claudeChoices(q) }
+  return { state: q.idle ? 'ready' : 'busy', reason: q.idle ? '' : (q.reason || BUSY_NOTE), choices: claudeChoices(q) }
 }
 
 export async function copyManualCommand(dlg) {
@@ -53,7 +53,8 @@ export function resultView(r, targetLabel = '') {
 
 export function createModelSwitcher({ transport, log = () => {} } = {}) {
   return {
-    async query(partnerId) {
+    async query(friend) {
+      const partnerId = friend?.partnerId
       const q = partnerId && typeof transport?.modelSwitchQuery === 'function' ? await withTimeout(transport.modelSwitchQuery({ partner_id: partnerId }), MODEL_QUERY_TIMEOUT_MS) : null
       return { ...switchState(q), raw: q, partnerId }
     },

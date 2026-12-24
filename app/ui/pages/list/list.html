@@ -357,7 +357,7 @@
   </ul>
   <partner-op-dialog v-if="opDlg.open" :friend="opDlg.friend" :op="opDlg.op" :item="opDlg.item" :api="opDialogApi" :self-node="selfNode" :taken="opDlg.taken" :pi-models="opDlg.friend.node === selfNode ? piLocalApi?.piModels : remotePiModelsFor(opDlg.friend.node)" @close="closeOpDlg" @done="onPartnerOpDone" @launch-new="launchNewFromOp" @run="onOpRun"></partner-op-dialog>
   <asn-term-close v-if="termClose.open" :st="termClose" @cancel="termCloseCancel" @confirm="termCloseConfirm"></asn-term-close>
-  <asn-model-picker v-if="modelPick.open" :friend="modelPick.friend" :switcher="modelSwitcher" :layout="paneOnly ? 'stack' : 'split'" @busy="modelPick.busy = $event" @close="closeModelPick" @record="onModelRecord"></asn-model-picker>
+  <asn-model-picker v-if="modelPick.open" :friend="modelPick.friend" :switcher="modelSwitcher" :layout="paneOnly ? 'stack' : 'split'" @busy="modelPick.busy = $event" @close="closeModelPick" @run="onModelRun" @record="onModelRecord"></asn-model-picker>
   <ul class="av-menu device-menu" v-if="deviceMenu" :style="{ left: deviceMenuPos.x + 'px', top: deviceMenuPos.y + 'px' }" role="menu" @click.stop>
     <li><button type="button" role="menuitem" @click="deviceMenuSwitch">切換這台的 Claude 帳號…</button></li>
   </ul>

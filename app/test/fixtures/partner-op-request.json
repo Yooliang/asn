@@ -16,6 +16,8 @@
     { "label": "詳情", "friend": "H/p_2e72c0eb51db5e04bc3e", "op": "info", "input": {}, "body": { "node": "H", "partner_id": "p_2e72c0eb51db5e04bc3e", "op": "info" } },
     { "label": "改名（前後空白去掉）", "friend": "H/p_2e72c0eb51db5e04bc3e", "op": "rename", "input": { "newName": " 小文二號 " }, "body": { "node": "H", "partner_id": "p_2e72c0eb51db5e04bc3e", "op": "rename", "new_name": "小文二號" } },
     { "label": "切換模型", "friend": "H/p_2e72c0eb51db5e04bc3e", "op": "model", "input": { "model": " opus[1m] " }, "body": { "node": "H", "partner_id": "p_2e72c0eb51db5e04bc3e", "op": "model", "model": "opus[1m]" } },
+    { "label": "切換模型與思考強度", "friend": "H/p_2e72c0eb51db5e04bc3e", "op": "model", "input": { "model": "opus", "effort": "high" }, "body": { "node": "H", "partner_id": "p_2e72c0eb51db5e04bc3e", "op": "model", "model": "opus", "effort": "high" } },
+    { "label": "只換思考強度", "friend": "H/p_2e72c0eb51db5e04bc3e", "op": "model", "input": { "model": "", "effort": "max" }, "body": { "node": "H", "partner_id": "p_2e72c0eb51db5e04bc3e", "op": "model", "effort": "max" } },
     { "label": "關閉", "friend": "H/p_2e72c0eb51db5e04bc3e", "op": "close", "input": {}, "body": { "node": "H", "partner_id": "p_2e72c0eb51db5e04bc3e", "op": "close" } },
     { "label": "換班接手（附補充的話）", "friend": "H/p_2e72c0eb51db5e04bc3e", "op": "handover", "input": { "note": " 接著做 " }, "body": { "node": "H", "partner_id": "p_2e72c0eb51db5e04bc3e", "op": "handover", "note": "接著做" } },
     { "label": "換班接手（沒有補充的話）", "friend": "H/p_2e72c0eb51db5e04bc3e", "op": "handover", "input": { "note": "  " }, "body": { "node": "H", "partner_id": "p_2e72c0eb51db5e04bc3e", "op": "handover" } },
