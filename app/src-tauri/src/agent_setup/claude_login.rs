@@ -1,5 +1,3 @@
-//! Claude Code 的「授權碼送回型」登入（#628）：`claude auth login --claudeai` 會印出登入網址，授權碼從標準輸入讀；
-//! 登入後用 `claude auth status` 確認（結束碼 0 才算已登入）。不讀、不寫 `.credentials.json`，不用長效權杖的登入方式。
 
 use super::authenticode::SignatureCheck;
 #[cfg(not(unix))]
@@ -168,7 +166,6 @@ pub fn login_state_here() -> LoginState {
     login_state_of(crate::agent_tools::resolve_binary("claude"), &RealCapture)
 }
 
-/// 開始登入前先確認要交出授權碼的那支程式是官方的（簽章有效、簽署者完全等於 Anthropic, PBC）
 #[cfg_attr(unix, allow(dead_code))]
 pub fn precheck_exe(exe: &Path, sig: &dyn SignatureCheck) -> Result<(), String> {
     let who = sig.signer(exe).map_err(|e| format!("claude.exe 的數位簽章沒通過，沒有開始登入：{e}"))?;
@@ -199,7 +196,6 @@ fn login_exe_here() -> Result<PathBuf, String> {
     })
 }
 
-/// 真的環境：在這台電腦上用手機登入 Claude Code。呼叫端（桌面按鈕、遠端指令）自己負責「本人簽章放行」
 pub fn login_here(phone: &dyn Phone, report: &dyn Fn(Step)) -> Outcome {
     let exe = match login_exe_here() {
         Ok(p) => p,
@@ -209,7 +205,6 @@ pub fn login_here(phone: &dyn Phone, report: &dyn Fn(Step)) -> Outcome {
 }
 
 fn login_with(exe: PathBuf, pid_file: PathBuf, phone: &dyn Phone, report: &dyn Fn(Step)) -> Outcome {
-    // 上次 ASN 被關掉時可能留下的登入程序
     if reap_stale(&pid_file) {
         elog!("已結束上次留下的登入程序");
     }

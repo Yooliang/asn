@@ -183,7 +183,6 @@ pub fn inspect_here() -> Existing {
     }
 }
 
-/// 在給定的資料夾裡找 claude 的執行檔或啟動腳本，**只看檔案在不在，不執行任何東西**（npm 等別的方式裝的 claude 會在這裡被找到）
 pub fn find_on_path_in(dirs: impl Iterator<Item = PathBuf>) -> Option<PathBuf> {
     const NAMES: [&str; 5] = ["claude.exe", "claude.cmd", "claude.bat", "claude.ps1", "claude"];
     for d in dirs {

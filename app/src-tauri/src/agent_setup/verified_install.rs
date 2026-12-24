@@ -447,7 +447,6 @@ pub enum Existing {
     Healthy(String),
     /// 有檔案但不能用：要重裝。`kind` 區分「簽章或簽署者不對（那支程式可能被換過）」和「跑不起來」，本人要看得到；`String` 是細節（寫 log，不上畫面）
     Broken(BrokenKind, String),
-    /// 無法確認（#3238）：簽章沒問題，`--version` 結束了但輸出沒讀完。不是壞掉，**不重裝、不動現有的檔案**，停下來請本人稍後再試；`String` 是細節（寫 log，不上畫面）
     Unknown(String),
     #[cfg_attr(windows, allow(dead_code))]
     Refused(&'static str, String),

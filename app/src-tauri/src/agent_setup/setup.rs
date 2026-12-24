@@ -248,7 +248,6 @@ pub fn run_with(s: &Steps, phone: &dyn Phone, report: &dyn Fn(Event)) -> Done {
             elog!("現有的 claude 不拿來登入，不動它：{detail}");
             return Done { finish: Finish::NeedTerminal(text.to_string()), replaced: None, installed: false };
         }
-        // 這裡明列兩種：之後再多一種現況，編譯會逼著回來決定它該不該重裝
         existing @ (Existing::Missing | Existing::Broken(..)) => {
             if let Existing::Broken(k, detail) = &existing {
                 // 原因不丟掉：寫 log、進度事件、結果都帶到
