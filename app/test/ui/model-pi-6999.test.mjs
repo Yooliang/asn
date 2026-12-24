@@ -76,6 +76,9 @@ test('#6999 清單：這台向本機讀，別台與手機讀那台回報的；�
   assert.deepEqual(phone.choices.models.map(m => m.id), ['openai-codex', 'anthropic'])
   const sections = pickSections(phone.choices, startPick(phone.choices))
   assert.deepEqual([nowText(phone.choices), sections.map(s => s.key), sections[0].note], ['anthropic claude-sonnet-5', ['model', 'version'], NO_THINKING_NOTE])
+  const never = { ...far, launchers: async () => ({ machines: [{ node: 'P', launcher: { profiles: [] }, online: true }] }) }
+  const typed = await createPiSwitcher({ api: never, selfNode: 'Q', run: fast }).query(friend)
+  assert.deepEqual([typed.reason, typed.choices.modelNote, typeof typed.choices.typed.problem], [NO_LIST_NOTE, '', 'function'])
 })
 
 test('#6999 那台電腦或 pi 擴充太舊：照樣能換模型，不列思考強度並寫明要更新哪一個', async () => {
