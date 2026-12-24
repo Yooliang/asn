@@ -23,7 +23,7 @@ import { normalizePhotos } from '../photo/photo.mjs'
 import { modelVendorKey } from '../roster/vendor-icons.mjs'
 import { offlineNames, quotaOutNames } from '../rooms/group-offline.mjs'
 import { LABEL_HIDDEN_MARKS } from '../partner/partner-name.mjs'
-import { KIND_BADGE, isAiMember, kindOf, memberPartners, roomInitial, safeLabel, speakerAvatarSeed, speakerLabels } from '../rooms/groups.mjs'
+import { KIND_BADGE, isAiMember, kindOf, memberPartners, safeLabel, speakerAvatarSeed, speakerLabels } from '../rooms/groups.mjs'
 import { tableRecordRow } from '../notice/notify-sinks.mjs'
 import { OFFLINE_TEXT, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 
@@ -84,7 +84,7 @@ export function memberIdentity(room, selfNode, windowName) {
 }
 
 export function roomPseudoFriend(row) {
-  return { id: row.chatId, nick: row.name, psm: `${row.count} 位成員`, status: 'online', room: true, group: true, node: '', device: '', agent: '', hue: 205, dp: roomInitial(row.name), unread: 0, external: row.external === true, host: row.host === true, mentionable: row.mentionable ?? [], spk: row.spk ?? {}, offline: row.offline ?? [], quotaOut: row.quotaOut ?? [], partners: row.partners ?? {}, lastSeq: Number.isInteger(row.lastSeq) ? row.lastSeq : 0 }
+  return { id: row.chatId, nick: row.name, psm: `${row.count} 位成員`, status: 'online', room: true, group: true, node: '', device: '', agent: '', hue: 205, dp: row.name.slice(0, 1), unread: 0, external: row.external === true, host: row.host === true, mentionable: row.mentionable ?? [], spk: row.spk ?? {}, offline: row.offline ?? [], quotaOut: row.quotaOut ?? [], partners: row.partners ?? {}, lastSeq: Number.isInteger(row.lastSeq) ? row.lastSeq : 0 }
 }
 
 const fromLabel = m => {

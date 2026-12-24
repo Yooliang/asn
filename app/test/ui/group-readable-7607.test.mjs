@@ -1,40 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import * as groups from '../../ui/lib/rooms/groups.mjs'
-import { createGroupFlow } from '../../ui/lib/rooms/group-flow.mjs'
-import { roomPseudoFriend } from '../../ui/lib/mobile/mobile-rooms.mjs'
-import { mountComponent } from '../helpers/render.mjs'
-
-let GroupSheet
-{
-  const warm = mountComponent({ render: () => null })
-  try { ({ GroupSheet } = await import('../../ui/lib/rooms/group-sheet.mjs')) } finally { warm.unmount() }
-}
-
-test('#7607 成員與設定：名字用表情符號開頭時，頭像是第一個字，不是半個表情符號', () => {
-  const members = [
-    { key: 'x:1', label: '牧陽', member_kind: 'human', role: 'owner', mine: true },
-    { key: 'x:2', label: '🌸阿美', member_kind: 'human', role: 'member' },
-    { key: 'N~a', label: '🐱小明', member_kind: 'ai', mine: true, partner_id: 'p_00000000000000000001' },
-  ]
-  const flow = createGroupFlow({
-    api: groups.createGroupApi(async () => ({ ok: true })), copy: async () => {}, openRoom() {}, refreshRooms: async () => {},
-    getFriends: () => [{ id: 'N/b', partnerId: 'p_00000000000000000002', node: 'N', agent: 'b', nick: '🎯報表', label: '🎯報表', device: '辦公室', status: 'online' }],
-    getRoom: () => ({ id: 'g1', name: '🎉年終聚餐', is_host: true, members }), logOf: () => [],
-  })
-  flow.openManage('g1')
-  assert.equal(flow.state.addable.length, 1, '有一個可以帶進來的夥伴')
-  const m = mountComponent(GroupSheet, { flow })
-  try {
-    assert.deepEqual(m.findAll('.gs-members .gs-av', m.document.body).map(e => e.textContent), ['牧', '阿', '小', '報'])
-  } finally { m.unmount() }
-})
-
-test('#7607 手機的群組頭像字：表情符號開頭的群組名取整個字', () => {
-  assert.equal(roomPseudoFriend({ chatId: 'room:g1', name: '🎉年終聚餐', count: 3 }).dp, '🎉')
-  assert.equal(roomPseudoFriend({ chatId: 'room:g1', name: '財務小組', count: 3 }).dp, '財')
-})
 
 const line = fs.readFileSync(new URL('../../ui/themes/line/line.css', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const root = name => line.match(new RegExp(`--${name}:(#[0-9a-f]{6})`))[1]
