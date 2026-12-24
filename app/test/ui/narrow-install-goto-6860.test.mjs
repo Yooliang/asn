@@ -7,7 +7,7 @@ import { createNarrowGoto } from '../../ui/lib/roster/narrow-goto.mjs'
 import { createNarrowFourth, narrowFourthState } from '../../ui/lib/roster/narrow-fourth.mjs'
 import { createNarrowBack } from '../../ui/lib/roster/narrow-back.mjs'
 import probe, { NARROW_INSTALL_TOOLS } from '../smoke/probes/narrowInstallGoto.mjs'
-import { injectSource } from '../smoke/smoke-inject.mjs'
+import { injectSource, tableFor } from '../smoke/smoke-inject.mjs'
 
 const devicesVoice = readFileSync(new URL('../../ui/pages/list/use-devices-voice.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -103,12 +103,14 @@ test('_6860_冒煙情境_360寬_打開掛勾_Claude可安裝_探測檢查名單�
   assert.equal(sc.width, 360)
   assert.equal(sc.page, 'pages/list/list.html')
   assert.deepEqual(sc.probe, { narrowInstallGoto: true })
-  const table = probe.table(sc, {})
+  const table = tableFor(sc)
   assert.equal(table.__agentInstallUi, true)
+  assert.equal(JSON.parse(table.store_load.values.me).winMode, 'merged', '截圖比對會清掉本機設定，窄版要明講整合模式，不然按鈕會走分開視窗的 open_panel')
+  assert.equal(table.store_load.values.onboard, JSON.stringify({ done: true }))
   const claude = table.ai_cli_detect.tools.find(x => x.id === 'claude')
   assert.equal(claude.binary_found, false)
   assert.equal(claude.install_available, true)
-  assert.equal(probe.table({ state: { signedIn: true } }, {}), undefined)
+  assert.equal(probe.table({ state: { signedIn: true } }, table), undefined)
   assert.ok(injectSource({ __agentInstallUi: true }).includes('if (T.__agentInstallUi) globalThis.__smokeAgentInstallUi = true;'))
   const src = probe.source(sc.probe)
   for (const piece of ['安裝並登入', "getAttribute('data-kind') === 'acct'", '.chat-stack .set-pane', 'noScroll()', 'aria-label="返回"']) assert.ok(src.includes(piece), piece)

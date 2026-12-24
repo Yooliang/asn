@@ -1,5 +1,6 @@
 import { LIST_SHOWN_JS, NO_SCROLL_JS, OK_CATCH_END_JS, SHOWN_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
 import { TOOL } from '../smoke-launch.mjs'
+import { storeWithMe } from '../smoke-me.mjs'
 
 export const NARROW_INSTALL_TOOLS = { checked_at: '0', tools: ['claude', 'codex', 'agy', 'grok', 'pi'].map(id => (id === 'claude' ? { ...TOOL(id, false), install_available: true } : TOOL(id, false))) }
 
@@ -44,7 +45,7 @@ export default {
     state: { signedIn: true, narrowInstall: true }, ready: '#app.win',
     probe: { narrowInstallGoto: true }, shot: 'list-narrow-guide-install.png',
   }],
-  table: scenario => (scenario.state?.narrowInstall
-    ? { __agentInstallUi: true, ai_cli_detect: NARROW_INSTALL_TOOLS, open_link: null, ai_cli_login: null, grok_accounts_list: [], launch_cwd_candidates: [], agent_setup_remote_allow_get: false, agent_setup_plan: '安裝 Claude Code' }
+  table: (scenario, t) => (scenario.state?.narrowInstall
+    ? { store_load: storeWithMe(t, { winMode: 'merged' }), __agentInstallUi: true, ai_cli_detect: NARROW_INSTALL_TOOLS, open_link: null, ai_cli_login: null, grok_accounts_list: [], launch_cwd_candidates: [], agent_setup_remote_allow_get: false, agent_setup_plan: '安裝 Claude Code' }
     : undefined),
 }
