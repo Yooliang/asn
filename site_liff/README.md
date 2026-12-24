@@ -39,3 +39,7 @@ node site_liff/build.mjs --with <分支>    # 目前分支的最新提交＋那�
 `firebase.json` 的安全政策：`script-src 'self'`；`connect-src` 只有後台的 `https://` 與 `wss://` 主機加 `https://api.line.me`、`https://liffsdk.line-scdn.net`；`frame-ancestors 'none'`、`object-src 'none'`、`base-uri 'self'`、`form-action 'none'`。測試 `app/test/tools/site-liff-4409.test.mjs` 逐項比對。
 
 站台名 `asn-liff` 還沒在 Firebase 建；部署流程在 #4411。
+
+## 程式檔合成一個（#7569）
+
+建置最後用 `build/lib/bundle-scripts.mjs` 把 `pages/liff/liff.js` 和它載入的模組合成 `lib/web/bundle/liff.js`，入口頁只載這一檔。原本的模組照樣留在輸出裡；`vendor/` 的 LINE SDK、設定檔和大頭貼套件不合進來。

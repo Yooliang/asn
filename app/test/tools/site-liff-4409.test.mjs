@@ -70,7 +70,7 @@ test('#4409 LINE 入口輸出：入口頁、入口找得到的模組、頁面用
   const modules = moduleGraph(ui)
   for (const entry of LIFF_ENTRIES) assert.ok(modules.includes(entry), entry)
   for (const m of ['lib/liff/liff-entry.mjs', 'lib/liff/liff-host.mjs', 'lib/liff/liff-login.mjs', 'lib/liff/liff-app.mjs', 'lib/liff/liff-route.mjs']) assert.ok(modules.includes(m), m)
-  assert.deepEqual(files, [...modules, ...pageAssets(ui), LIFF_PAGE, 'lib/web/web-templates.js', 'vendor/vue.global.prod.js', `vendor/${LIFF_VENDOR_FILE}`, 'vendor/web-config.mjs', 'vendor/liff-config.mjs'].sort())
+  assert.deepEqual(files, [...modules, ...pageAssets(ui), LIFF_PAGE, 'lib/web/bundle/liff.js', 'lib/web/web-templates.js', 'vendor/vue.global.prod.js', `vendor/${LIFF_VENDOR_FILE}`, 'vendor/web-config.mjs', 'vendor/liff-config.mjs'].sort())
   assert.deepEqual(files.filter(f => f.endsWith('.html')), [LIFF_PAGE])
   assert.ok(!files.some(f => /(^|\/)(test|catalog)\/|smoke|fake|page-shim/i.test(f)))
   assert.ok(!files.some(f => f.startsWith('pages/') && !f.startsWith('pages/liff/')))
@@ -82,6 +82,9 @@ test('#4409 LINE 入口輸出：入口頁、入口找得到的模組、頁面用
   const page = fs.readFileSync(path.join(out, LIFF_PAGE), 'utf8')
   assert.match(page, /<head>\n<base href="\/pages\/liff\/">/)
   assert.match(page, /vue\.global\.prod\.js"><\/script>\n<script src="\.\.\/\.\.\/lib\/web\/web-templates\.js"><\/script>/)
+  assert.ok(page.includes('<script type="module" src="../../lib/web/bundle/liff.js"></script>') && !page.includes('src="liff.js"'), '頁面載合起來的那一檔（#7569）')
+  const bundled = fs.readFileSync(path.join(out, 'lib/web/bundle/liff.js'), 'utf8')
+  assert.deepEqual([...bundled.matchAll(/\bfrom"(\.{1,2}\/[^"]+)"/g)].map(m => m[1]).filter(f => !f.startsWith('../../../vendor/')), [], '除了第三方檔和設定檔，打開時不再另外載程式檔（#7569）')
   const templates = fs.readFileSync(path.join(out, 'lib/web/web-templates.js'), 'utf8')
   for (const name of ['liff-app.mjs', 'invite-preview.mjs']) {
     const tpl = /template: `([\s\S]*?)`,\n}/.exec(read(`app/ui/lib/${name === 'liff-app.mjs' ? 'liff' : 'rooms'}/${name}`))[1]

@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { BUNDLE_DIR, bundleScripts, useBundled } from '../build/lib/bundle-scripts.mjs'
 import { writeFileDeep } from '../build/lib/file-out.mjs'
 import { isMainScript, repoRoot } from '../build/lib/root.mjs'
 import { GENERIC_FORBIDDEN } from '../build/lib/scan-names.mjs'
@@ -84,6 +85,9 @@ export const buildLiff = async ({ repo = repoRoot, out = DIST, ref = '', prep = 
     writeFileDeep(path.join(built, 'vendor', LIFF_CONFIG_FILE), liffConfigSource(liffId))
     writeFileDeep(path.join(built, 'vendor', LIFF_VENDOR_FILE), fs.readFileSync(path.join(ui, 'vendor', LIFF_VENDOR_FILE)))
     writeFileDeep(path.join(built, 'vendor', WEB_CONFIG_FILE), webConfigSource({ relayUrl: RELAY_URL, anonKey: ANON_KEY, version: JSON.parse(fs.readFileSync(path.join(staging, 'app', 'package.json'), 'utf8')).version }))
+    bundleScripts({ repo, built, entries: { liff: LIFF_ENTRIES[0] } })
+    const page = path.join(built, LIFF_PAGE)
+    writeFileDeep(page, useBundled(fs.readFileSync(page, 'utf8'), [['liff.js', `../../${BUNDLE_DIR}/liff.js`]]))
     log(`LINE 入口：收了 ${modules.length} 個模組，預先編譯 ${templates.length} 份樣板`)
     return { modules: modules.length, templates: templates.length }
   },
