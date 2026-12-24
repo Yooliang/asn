@@ -390,6 +390,7 @@ pub struct Core {
     alive: Arc<dyn Fn(u32) -> bool + Send + Sync>,
     /// pid → 程序建立時間（毫秒）；自帶視窗（self_windows）判斷 pid 是否被重用用（測試可換）
     created: Arc<dyn Fn(u32) -> Option<u64> + Send + Sync>,
+    security_applied: Arc<dyn Fn(&std::path::Path) + Send + Sync>,
     /// pid → 是不是 claude 程序；名單判活用（活著而且是 claude，和 live_process 同一條規則）。測試預設一律是，要測的自己換
     claude_check: Arc<dyn Fn(u32) -> bool + Send + Sync>,
     /// 這個視窗是不是比 ASN 自己高權限（系統管理員身分開的，收發室轉不進去）；正式查作業系統，測試換假的

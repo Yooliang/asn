@@ -41,7 +41,7 @@ struct FState {
     room_post_status: u16,
     /// 遠端開視窗：待辦佇列（launch_pending 取走）與回報結果
     launches: Vec<Value>,
-    launch_results: Vec<Value>, launch_cancels: Vec<Value>, launch_cancel_results: Vec<Value>,
+    launch_results: Vec<Value>, launch_cancels: Vec<Value>, launch_cancel_results: Vec<Value>, account_flags: Option<Value>,
     launch_pending_calls: usize,
     /// 夥伴 ID（#109）：收到的 partner_sync 請求；partner_resp 為 None＝後台沒這個動作（404）；partner_fail＝回 500
     partner_posts: Vec<Value>,
@@ -260,7 +260,7 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
             s.launch_results.push(body.clone());
             (200, json!({"ok": true}))
         }
-        "whoami" => (200, json!({"node": "T", "bell_topic": "bell-test"})),
+        "whoami" => (200, json!({"node": "T", "bell_topic": "bell-test"})), "account_flags" if s.account_flags.is_some() => (200, s.account_flags.clone().unwrap_or_default()),
         "inbox" => {
             if s.fail_inbox > 0 {
                 s.fail_inbox -= 1;
@@ -2826,7 +2826,7 @@ mod rotate_it; mod forward_full_it; mod forward_short_it; mod forward_norm_it; m
 mod mux_it; mod claude_dirs_it; mod presence_it;
 mod wait_it;
 mod stuck_prompt_it; mod auto_continue_it; mod owner_submit_it; mod no_plugin_hint_it; mod no_plugin_notice_it;
-mod respond_it;
+mod respond_it; mod account_security_sync_it;
 mod rooms_launch; mod headless_handoff_it;
 mod self_pull_it; mod owner_alias_5671_it;
 mod elevated_it;

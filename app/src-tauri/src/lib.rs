@@ -595,7 +595,7 @@ pub fn run() {
     #[cfg(desktop)]
     launch::term::screen_watch_set_user_off(bridge::read_settings(&data_dir).screen_watch_off);
     #[cfg(desktop)]
-    perm_remote::set_user_off(bridge::read_settings(&data_dir).perm_phone_off);
+    bridge::refresh_perm_phone(&data_dir);
     #[cfg(desktop)]
     launch::term::start_screen_watch(terms.clone(), &work_dir);
     #[cfg(desktop)]

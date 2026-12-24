@@ -382,18 +382,21 @@ fn perm_wake_for(o: &RunOpts) -> Option<Arc<tokio::sync::Notify>> {
 }
 
 pub(crate) fn perm_off(dir: &std::path::Path) -> bool {
-    crate::bridge::read_settings(dir).perm_phone_off || !crate::bridge::remote_management_on(dir)
+    crate::bridge::perm_phone_off(dir, true)
 }
 
 #[cfg(headless_term)]
 fn init_perm_switch(wanted: bool, dir: &std::path::Path) {
+    crate::bridge::perm_needs_management();
     if wanted {
         crate::perm_remote::set_user_off(perm_off(dir));
     }
 }
 
 #[cfg(not(headless_term))]
-fn init_perm_switch(_wanted: bool, _dir: &std::path::Path) {}
+fn init_perm_switch(_wanted: bool, _dir: &std::path::Path) {
+    crate::bridge::perm_needs_management();
+}
 
 #[cfg(headless_term)]
 fn start_perm(relay: &Arc<crate::relay::Relay>, work_dir: std::path::PathBuf, wake: Arc<tokio::sync::Notify>) -> Option<crate::rt::JoinHandle<()>> {

@@ -151,6 +151,17 @@ pub fn with_account(mut s: BridgeSettings, a: crate::settings::account_security:
 pub fn remote_management_on(data_dir: &Path) -> bool {
     read_settings(data_dir).allow_remote_launch
 }
+static PERM_NEEDS_MANAGEMENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn perm_needs_management() {
+    PERM_NEEDS_MANAGEMENT.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+pub fn perm_phone_off(data_dir: &Path, needs_management: bool) -> bool {
+    let s = read_settings(data_dir);
+    s.perm_phone_off || (needs_management && !s.allow_remote_launch)
+}
+pub fn refresh_perm_phone(data_dir: &Path) {
+    crate::perm_remote::set_user_off(perm_phone_off(data_dir, PERM_NEEDS_MANAGEMENT.load(std::sync::atomic::Ordering::SeqCst)));
+}
 fn doc_to_settings(d: &crate::settings::BridgeDoc) -> BridgeSettings {
     BridgeSettings { enabled: true /* 固定開啟：內建收發室不可關閉（舊設定檔裡的 false 一律忽略） */, allow_takeover: d.allow_takeover, allow_remote_launch: d.allow_remote_launch, unaddressed_to: d.unaddressed_to.clone(), auto_resume_off: d.auto_resume_off, term_server_off: d.term_server_off, term_server_on: d.term_server_on, screen_watch_off: d.screen_watch_off, perm_phone_off: d.perm_phone_off, mobile_view_off: d.mobile_view_off, compact_handoff_off: d.compact_handoff_off, compact_handoff_n: compact::clamp_n(Some(i64::from(d.compact_handoff_n))), compact_handoff_quota_pct: compact::clamp_quota_used(Some(i64::from(d.compact_handoff_quota_pct))) }
 }
