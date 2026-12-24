@@ -88,7 +88,7 @@ async function world({ flags = [T1, T2, T3], reach } = {}) {
   const roomDeps = deps.room
   deps.link = linkTo(async (_url, init) => {
     if (reach && !reach()) return new Response(null, { status: 503 })
-    const command = JSON.parse(new TextDecoder().decode(init.body))
+    const command = (await new Response(init.body).json())
     const { asn_tenant } = JSON.parse(Buffer.from(init.headers.authorization.split('.')[1], 'base64url').toString('utf8'))
     pushed.push({ tenant: asn_tenant, ...command })
     return Response.json({ ok: true, delivered: command.nodes.length })
@@ -333,7 +333,7 @@ test('#6213 送不到、資料庫出錯都不丟錯，後面幾則不再硬送�
 
 test('#6213 太大或讀不到內容：改送沒有序號的門鈴框，端照舊自己去拉', async () => {
   const frames = []
-  const link = linkTo(async (_url, init) => { frames.push(JSON.parse(new TextDecoder().decode(init.body)).frame); return Response.json({ ok: true, delivered: 1 }) })
+  const link = linkTo(async (_url, init) => { frames.push((await new Response(init.body).json()).frame); return Response.json({ ok: true, delivered: 1 }) })
   const items = [{ seq: 5, mail: { id: 'm', body: '字'.repeat(LINK_FRAME_MAX / 3) } }, { seq: 6, room: 'r', room_seq: 2 }]
   const rpc = async fn => ({ data: fn === 'asn_relay_link_take' ? { node: 'web1', tenant: T1, user: U1, items } : { error: 'not_member' }, error: null })
   const lines = await logsOf(() => pushDownlink({ room: { rpc }, link }, 'bell-web1', { mail: 'm' }))
