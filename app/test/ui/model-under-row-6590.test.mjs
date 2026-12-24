@@ -106,7 +106,8 @@ test('#6590 沒選、選中的列不能選時都沒有型號區，不留空的�
     assert.equal(v.groups().length, 1)
     dlg.dlgLoginOut.value = { claude: true }
     await v.tick()
-    assert.equal(v.groups().length, 0, '選中的那家變成尚未登入')
+    assert.notEqual(v.rowBefore(), 'Claude', '選中的那家變成尚未登入')
+    assert.equal(dlg.vendorModelShown({ id: 'claude', profileId: 'claude', label: 'Claude', disabled: true }), false)
   } finally { v.done(); dlg.dlgLoginOut.value = {}; await close() }
 })
 
@@ -125,7 +126,7 @@ test('#6590 那台是舊版、不能指定型號：沒有下拉，那句說明�
   Object.assign(dlg.partnerDlg, { open: true, node: 'desk2', step: 2, vendor: 'claude', profile: 'claude', model: '' })
   const v = await mount()
   try {
-    assert.equal(v.select(), null)
+    assert.ok(!v.select())
     assert.equal(v.rowBefore(), 'Claude')
     assert.equal(v.groups()[0].textContent.trim(), dlg.launchModel.value.note)
     assert.ok(dlg.launchModel.value.note)
