@@ -119,6 +119,7 @@ pub struct Parser {
     /// 「工具結果看不懂」的警告已經記過（每次啟動只記第一次，不洗版）
     warned_unrecognized: bool,
     last_cost: f64,
+    tried: tried::Tried,
 }
 
 fn is_id_char(c: char) -> bool {
@@ -200,7 +201,7 @@ pub fn has_foreign_nonce(txt: &str, nonce: &str) -> bool {
 
 impl Parser {
     pub fn new(nonce: &str) -> Parser {
-        Parser { nonce: nonce.into(), inflight: vec![], recent: Default::default(), sent_ids: Default::default(), send_calls: HashMap::new(), send_tids: Default::default(), tid_mail: Default::default(), denied_id: None, misrouted_buf: vec![], heads: HashMap::new(), bodies: HashMap::new(), originals: HashMap::new(), originals_bytes: 0, dirty: false, warned_unrecognized: false, last_cost: 0.0 }
+        Parser { nonce: nonce.into(), inflight: vec![], recent: Default::default(), sent_ids: Default::default(), send_calls: HashMap::new(), send_tids: Default::default(), tid_mail: Default::default(), denied_id: None, misrouted_buf: vec![], heads: HashMap::new(), bodies: HashMap::new(), originals: HashMap::new(), originals_bytes: 0, dirty: false, warned_unrecognized: false, last_cost: 0.0, tried: Default::default() }
     }
     /// 轉交一封信前登記（id → 目標視窗）
     pub fn register(&mut self, id: &str, to: &str) {
@@ -211,6 +212,7 @@ impl Parser {
         self.inflight.retain(|(i, _)| i != id);
         self.sent_ids.retain(|i| i != id);
         self.inflight.push((id.into(), to.into()));
+        self.tried.handed(id);
         self.dirty = true;
     }
     /// 同 register，另外記下橋送出那一封第一行的指紋（核對抬頭）
@@ -313,6 +315,10 @@ impl Parser {
         }
     }
 
+    pub fn tried_to_send(&self, id: &str) -> bool {
+        self.tried.has(id)
+    }
+
     pub fn feed(&mut self, line: &str) -> Parsed {
         self.feed_at(line, crate::heartbeat::now_ms())
     }
@@ -322,6 +328,9 @@ impl Parser {
         let mut out = Parsed::default();
         let Ok(ev) = serde_json::from_str::<serde_json::Value>(line) else { return out };
         let ty = ev.get("type").and_then(|v| v.as_str()).unwrap_or("");
+        if ty == "system" && ev.get("subtype").and_then(|v| v.as_str()) == Some("init") {
+            self.tried.turn_started(self.inflight.iter().map(|(id, _)| id.clone()));
+        }
         if ty == "system" && ev.get("subtype").and_then(|v| v.as_str()) == Some("informational") {
             let content = ev.get("content").and_then(|v| v.as_str()).unwrap_or("");
             match cross_session_notice(content) {
@@ -371,6 +380,7 @@ impl Parser {
                         self.tid_mail.pop_front();
                     }
                     self.tid_mail.push_back((tid.to_string(), id.clone()));
+                    self.tried.call(&id);
                     if !self.bodies.contains_key(&id) {   // 走原文替換的，worker 送的是佔位行，不比內文
                         out.logs.push(super::forward_gate::body_compare_line(&id, self.originals.get(&id).map(String::as_str), msg));
                     }
@@ -388,6 +398,10 @@ impl Parser {
                     // 被轉交閘門退回的 SendMessage（工具結果 is_error，內容是退回理由）：只回報原因分類
                     if let Some(pos) = self.send_tids.iter().position(|t| t == tid) {
                         self.send_tids.remove(pos);
+                        if tool_result_outcome(c) == ToolOutcome::Failed {
+                            let mail = self.tid_mail.iter().find(|(t, _)| t == tid).map(|(_, i)| i.as_str());
+                            self.tried.call_failed(mail, super::forward_gate::classify_deny(&tool_result_text(c)).is_some());
+                        }
                         if c.get("is_error").and_then(|v| v.as_bool()) == Some(true) {
                             if let Some(k) = super::forward_gate::classify_deny(&tool_result_text(c)) {
                                 self.denied_id = self.tid_mail.iter().find(|(t, _)| t == tid).map(|(_, i)| i.clone());
@@ -417,6 +431,7 @@ impl Parser {
             return out;
         }
         out.turn_done = true;
+        out.unsent = self.tried.turn_ended();
         let cost = ev.get("total_cost_usd").and_then(|v| v.as_f64()).unwrap_or(0.0);
         let delta = cost - self.last_cost;
         self.last_cost = cost;
@@ -450,6 +465,7 @@ impl Parser {
                 out.events.push(WorkerEvent::Fail(id, reason.into()));
             }
         }
+        out.unsent.retain(|id| !failed_here.contains(id));
         for (from, text) in parse_replies(&txt, &self.nonce) {
             out.events.push(WorkerEvent::Reply { from, text });
         }
@@ -731,6 +747,7 @@ mod to_exact_tests;
 mod group_tests;
 
 mod prompts;
+mod tried;
 mod events;
 #[allow(unused_imports)]
 use self::events::{cross_session_notice, is_limit_text, quota_of_info};
