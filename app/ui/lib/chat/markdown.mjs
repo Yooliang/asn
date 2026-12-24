@@ -320,7 +320,6 @@ function blocks(lines, depth, tight) {
       out.push(`<${tagName}>${li}</${tagName}>`)
       continue
     }
-    // 段落：連續的行，遇到空行或其他區塊開頭為止；單一換行也換行（聊天習慣）
     const p = [line]
     i++
     while (i < lines.length && lines[i].trim() && !isBlockStart(lines[i]) && !gfmTableAt(lines, i) && !looseTable(lines, i)) p.push(lines[i++])
