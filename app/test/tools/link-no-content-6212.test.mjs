@@ -12,7 +12,7 @@ const BACKEND = fs.readdirSync(path.join(ROOT, SHARED)).filter((f) => /^link_\w+
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8')
 
 const LOGGED = new Set(['command.op', 'res.status', 'outcomeOf(e)', 'me.id', '(e as Error).name'])
-const STORED = new Set(['LINK_REVOKED_KEY'])
+const STORED = new Set(['LINK_REVOKED_KEY', 'LINK_USED_KEY'])
 
 const mask = (src) => src.replace(/'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"/g, (s) => s[0] + '_'.repeat(s.length - 2) + s[0])
 
@@ -49,7 +49,7 @@ export function contentLeaks(src) {
   return leaks
 }
 
-test('#6212 常駐層與後台呼叫端：記錄函式只收固定字串與核可的欄位，物件只存撤銷時間', () => {
+test('#6212 常駐層與後台呼叫端：記錄函式只收固定字串與核可的欄位，物件只存撤銷時間與用過的憑證編號', () => {
   assert.ok(BACKEND.includes(`${SHARED}/link_internal.ts`))
   for (const file of [WORKER, ...BACKEND]) assert.deepEqual(contentLeaks(read(file)), [], file)
   assert.ok((read(`${SHARED}/link_internal.ts`).match(/console\.\w+\(/g) ?? []).length >= 2)

@@ -20,15 +20,16 @@ export type LinkClaims = {
   asn_scope: string;
   asn_tenant: string;
   asn_node: string;
+  jti: string;
   iat: number;
   exp: number;
 };
 
 export const linkEnabled = (env: LinkDeps["env"]) => Boolean(env(LINK_SECRET_ENV));
 
-export function linkClaims(me: { id: string; tenant_id: string }, nowMs: number): LinkClaims {
+export function linkClaims(me: { id: string; tenant_id: string }, nowMs: number, jti: string = crypto.randomUUID()): LinkClaims {
   const iat = Math.floor(nowMs / 1000);
-  return { asn_scope: LINK_SCOPE, asn_tenant: me.tenant_id, asn_node: me.id, iat, exp: iat + LINK_TOKEN_TTL_SECONDS };
+  return { asn_scope: LINK_SCOPE, asn_tenant: me.tenant_id, asn_node: me.id, jti, iat, exp: iat + LINK_TOKEN_TTL_SECONDS };
 }
 
 export function linkDisabledResponse(): Response {

@@ -26,7 +26,7 @@ function forge(secret, claims = {}) {
   const iat = now()
   const b64u = v => Buffer.from(JSON.stringify(v)).toString('base64url')
   const head = b64u({ alg: 'HS256', typ: 'JWT' })
-  const body = b64u({ asn_scope: 'link', asn_tenant: ME.tenant_id, asn_node: ME.id, iat, exp: iat + 60, ...claims })
+  const body = b64u({ asn_scope: 'link', asn_tenant: ME.tenant_id, asn_node: ME.id, jti: crypto.randomUUID(), iat, exp: iat + 60, ...claims })
   const sig = crypto.createHmac('sha256', secret).update(head + '.' + body).digest('base64url')
   return `${head}.${body}.${sig}`
 }
