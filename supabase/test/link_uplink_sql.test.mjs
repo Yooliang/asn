@@ -24,6 +24,8 @@ const REFUSED = {
   '換過金鑰，舊的沒有寬限': [401, 'whoami', () => get(pc), w => w.db.exec(`update relay.nodes set key_hash = '${sha('key-pc-2')}', prev_key_hash = null where id = '${PC}'`)],
   '換過金鑰，寬限已過': [401, 'whoami', () => get(pc), w => w.db.exec(`update relay.nodes set prev_key_hash = key_hash, prev_key_until = now() - interval '1 second', key_hash = '${sha('key-pc-2')}' where id = '${PC}'`)],
   '網頁已登出': [401, 'whoami', () => get(browser), w => w.db.exec('update relay.web_sessions set signed_out_at = now()')],
+  '這一分鐘寄信太多': [429, 'send', () => post(phone, { to_node: PC, to_agent: 'p01', body: '超過上限的那一封' }),
+    w => w.db.exec(`insert into relay.messages(tenant_id, from_node, to_node, body) select tenant_id, id, '${PC}', '洗版' from relay.nodes, generate_series(1, 30) where id = '${PHN}'`)],
   '沒有這個動作': [404, 'no_such_action', () => post(pc)],
 }
 

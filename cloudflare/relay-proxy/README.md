@@ -40,3 +40,17 @@ Cloudflare Worker `asn-relay-proxy`，把 `relay.myasn.app` 的請求轉到 Supa
 3. 內部介面的機密 `ASN_LINK_INTERNAL_SECRET`（#6212）另開一把，至少 32 個隨機字元，不跟 `ASN_LINK_TOKEN_SECRET` 共用、不進版控與記錄；Worker 與後台兩邊同名同值，後台另設網址 `ASN_LINK_INTERNAL_URL`。先部署 Worker 並設好機密，再設後台那兩個；後台沒設時不會呼叫。
 4. 上行的機密 `ASN_LINK_UPLINK_SECRET`（#6205）再另開一把，至少 32 個隨機字元，不跟前兩把共用；後台先設、Worker 再設，最後才把 `ASN_LINK_UPLINK_ENABLED` 設成 `1`。要先停掉上行，拿掉這個旗標就好。
 5. 部署後驗證：不帶旗標打 `/link`（含 WebSocket 升級）與 `/link/internal` 回 404；既有路徑與 `/realtime/v1/websocket` 照「改法」第 4、5 步驗。
+
+## 常駐層連線憑證換機密（#6794）
+
+第一次部署只設 `ASN_LINK_TOKEN_SECRET` 一把就好，這段是之後要換機密時用。Worker 另外認一個選用的機密 `ASN_LINK_TOKEN_SECRET_PREVIOUS`：有設時，升級與續期的憑證用 `ASN_LINK_TOKEN_SECRET` 或它簽的都收；沒設或是空字串時只認 `ASN_LINK_TOKEN_SECRET` 一把，跟沒有這個變數時完全一樣。只設它、沒設 `ASN_LINK_TOKEN_SECRET` 時照舊回 503。後台簽發只讀 `ASN_LINK_TOKEN_SECRET`，後台不用設 `_PREVIOUS`，設了也不會拿來簽。
+
+換法（順序不能顛倒，先換後台會讓 Worker 不認新憑證）：
+
+1. 產生新機密（規格同上：至少 32 個隨機字元、不跟忙閒頻道共用、不進版控與記錄）。
+2. Worker：先把現在用的值設成 `ASN_LINK_TOKEN_SECRET_PREVIOUS`，再把 `ASN_LINK_TOKEN_SECRET` 改成新值。這時後台還用舊值簽，Worker 靠 `_PREVIOUS` 照收。
+3. 後台：把 `ASN_LINK_TOKEN_SECRET` 改成新值。之後簽出的都是新的。
+4. 等所有後台執行個體都換上新值，再多等超過憑證最長效期（兩分鐘），然後刪掉 Worker 的 `ASN_LINK_TOKEN_SECRET_PREVIOUS`。已經連上的連線不受影響，下次續期用的是後台現簽的新憑證。
+5. 驗證：用戶端現拿的憑證連得上；舊值簽的憑證回 401。
+
+中途要退回：第 3 步之前把 Worker 的 `ASN_LINK_TOKEN_SECRET` 改回舊值並刪掉 `_PREVIOUS`；第 3 步之後先把後台改回舊值，再照同一順序處理 Worker。
