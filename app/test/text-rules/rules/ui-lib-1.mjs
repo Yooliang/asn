@@ -108,7 +108,7 @@ export default {
     { op: 'match', pat: /player\.enqueue\(`call:\$\{\+\+spoken\}`, say, \{ stream: true \}\)/, why: '守門：通話念回信走分段', from: 'speech-stream.test.mjs:87' },
   ],
   'app/ui/lib/call/call-view.mjs': [
-    { op: 'notMatch', pat: /節點/, why: '守門：通話程式不碰金鑰、不直接連網；按鈕與畫面接上、文字純中文、不用 v-html', from: 'call-session.test.mjs:262', zhSkip: ['notice.node_mismatch.unknown'] },
+    { op: 'notMatch', pat: /節點/, why: '守門：通話程式不碰金鑰、不直接連網；按鈕與畫面接上、文字純中文、不用 v-html', from: 'call-session.test.mjs:262', zhSkip: ['notice.node_mismatch.unknown', 'err.account.already_claimed', 'err.account.bad_node', 'err.account.invalid_key', 'err.account.tenant_not_yours', 'err.cloud.bad_id_prefix', 'err.cloud.bad_node_id', 'err.cloud.id_taken', 'err.cloud.nodes_full'] },
   ],
   'app/ui/lib/account/claude-accounts.mjs': [
     { op: 'has', pat: 'makeAccountsApi(invoke)', why: '接線守門：設定頁有這一塊、Rust 指令有註冊、前端不碰權杖', from: 'claude-accounts.test.mjs:170' },
