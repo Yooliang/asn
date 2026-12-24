@@ -327,7 +327,6 @@ async function handle(req: Request): Promise<Response> {
     return json(r.status, r.body);
   }
 
-  // 登入帳號的動作（在節點金鑰驗證之前：身分來自登入憑證，見 _shared/account.ts）
   if (action && ACCOUNT_ACTIONS.has(action)) {
     if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
     const raw = await req.json().catch(() => null);
