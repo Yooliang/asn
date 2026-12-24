@@ -56,14 +56,12 @@ const ALLOW = {
   importListen: {},
   tauriEvent: {
     'lib/core/host.mjs': '主機接縫（#1763 F3）：全前端唯一向 Tauri 註冊事件、送事件的地方',
-    'themes/skin-boot.js': 'classic script：要早於 Vue 套好外觀、不能 import，只聽 asn:skin',
-    'themes/lang-boot.js': 'classic script：頁面載入前就要設好語言、不能 import，只聽 asn:lang',
+    'themes/skin-boot.js': 'classic script：要早於 Vue 套好外觀、不能 import，只聽 asn:skin', 'themes/lang-boot.js': 'classic script：頁面載入前就要設好語言、不能 import，只聽 asn:lang',
   },
   foreignListen: {
     'lib/core/tauri.mjs': '橋的出口：自己定義 listen（轉給 host.listen）並注入事件中心',
     'lib/core/host.mjs': '主機接縫：定義 listen（轉給 Tauri 的事件 API）',
-    'themes/skin-boot.js': 'classic script：直接聽 asn:skin（同 G2 的例外）',
-    'themes/lang-boot.js': 'classic script：直接聽 asn:lang（同 G2 的例外）',
+    'themes/skin-boot.js': 'classic script：直接聽 asn:skin（同 G2 的例外）', 'themes/lang-boot.js': 'classic script：直接聽 asn:lang（同 G2 的例外）',
   },
 }
 const checkRatchet = (rule, found, allow) => {
@@ -334,8 +332,7 @@ test('G4 視窗之間送出的事件名（emit／broadcast／sendTo）都是表�
 
 // ---------- G5 表裡的事件前端有人接 ----------
 const NO_SUBSCRIBER_ALLOW = {
-  'asn:lang': 'lang-boot.js 是 classic script，用 Tauri 事件直接聽，不經 hub',
-  'asn:skin': 'skin-boot.js 是 classic script，用 Tauri 事件直接聽，不經 hub',
+  'asn:lang': 'lang-boot.js 是 classic script，用 Tauri 事件直接聽，不經 hub', 'asn:skin': 'skin-boot.js 是 classic script，用 Tauri 事件直接聽，不經 hub',
 }
 test('G5 事件表裡登記的事件，前端真的有人接（listeners:0 與白名單除外）', () => {
   const got = new Set()
