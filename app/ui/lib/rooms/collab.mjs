@@ -170,6 +170,8 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
     if (field === 'count') state.grant.count = Number(String(v ?? '').trim() || NaN)
     state.grant.error = ''
   }
+  const typeDefault = (kind, raw) => { if (count(Number(String(raw ?? '').trim() || NaN)) !== null) setDefault(kind, raw) }
+  const typeGrant = raw => { if (Number(raw) >= 1 && Number.isInteger(Number(raw))) setGrant('count', raw) }
   const closeGrant = () => { state.grant = null }
 
   async function submitGrant() {
@@ -195,5 +197,5 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
     }
   }
 
-  return { load, dirty, setDefault, saveDefaults, find, openGrant, setGrant, closeGrant, submitGrant }
+  return { load, dirty, setDefault, typeDefault, saveDefaults, find, openGrant, setGrant, typeGrant, closeGrant, submitGrant }
 }

@@ -6,14 +6,21 @@ export const AsnCollabPanel = {
   components: { ...UI_KIT },
   props: { api: { type: Object, default: null } },
   setup(props) {
-    const { reactive, onMounted, computed } = globalThis.Vue
+    const { reactive, ref, nextTick, onMounted, computed } = globalThis.Vue
     const state = reactive(newCollabState())
     const flow = createCollab({ state, ...(props.api ? { api: props.api } : {}) })
     onMounted(() => { void flow.load() })
     const searching = computed(() => Boolean(state.q.trim()))
     const list = computed(() => (searching.value ? state.found ?? [] : state.rows))
     const kinds = [{ value: 'ask', label: COLLAB_TEXT.ask }, { value: 'exec', label: COLLAB_TEXT.exec }]
-    return { T: COLLAB_TEXT, state, flow, searching, list, kinds }
+    const grantBox = ref(null)
+    async function openGrant(row) {
+      flow.openGrant(row)
+      await nextTick()
+      grantBox.value?.scrollIntoView({ block: 'nearest' })
+      grantBox.value?.focus({ preventScroll: true })
+    }
+    return { T: COLLAB_TEXT, state, flow, searching, list, kinds, grantBox, openGrant }
   },
   template: `<div class="launch-set collab-set m-form">
     <asn-status v-if="!state.loaded" kind="busy"></asn-status>
@@ -25,7 +32,7 @@ export const AsnCollabPanel = {
         <asn-note v-if="state.saved === null">{{ T.noDefaults }}</asn-note>
         <template v-else>
           <label class="launch-max" v-for="k in kinds" :key="k.value">{{ k.label }}
-            <input class="set-input" type="number" min="0" :value="state[k.value]" :disabled="state.saving" @change="flow.setDefault(k.value, $event.target.value) || ($event.target.value = state[k.value])">
+            <input class="set-input" type="number" min="0" :value="state[k.value]" :disabled="state.saving" @input="flow.typeDefault(k.value, $event.target.value)" @change="flow.setDefault(k.value, $event.target.value) || ($event.target.value = state[k.value])">
             張
           </label>
           <asn-status v-if="state.defaultError" kind="fail" :text="state.defaultError"></asn-status>
@@ -48,7 +55,7 @@ export const AsnCollabPanel = {
         <ul class="launch-cwd-list" v-if="list.length">
           <li v-for="r in list" :key="r.key">
             <span class="launch-cwd-path"><b>{{ r.line }}</b> <small>{{ r.state }}</small></span>
-            <asn-button :aria-label="T.grant + '：' + r.line" :disabled="!r.room || Boolean(state.grant)" :title="r.room ? null : T.noRoom" @click="flow.openGrant(r)">{{ T.grant }}</asn-button>
+            <asn-button :aria-label="T.grant + '：' + r.line" :disabled="!r.room || Boolean(state.grant)" :title="r.room ? null : T.noRoom" @click="openGrant(r)">{{ T.grant }}</asn-button>
           </li>
         </ul>
         <asn-status v-else-if="searching && state.found !== null" kind="empty" :text="T.findNone"></asn-status>
@@ -57,11 +64,11 @@ export const AsnCollabPanel = {
         <asn-status v-if="state.grantMsg" kind="ok" :text="state.grantMsg"></asn-status>
         <asn-status v-if="state.listError" kind="fail" :text="state.listError"></asn-status>
       </section>
-      <section v-if="state.grant" class="set-card collab-grant" :aria-label="T.grantTitle(state.grant.row.name)">
+      <section v-if="state.grant" ref="grantBox" tabindex="-1" class="set-card collab-grant" :aria-label="T.grantTitle(state.grant.row.name)">
         <header class="vendor-h"><b>{{ T.grantTitle(state.grant.row.name) }}</b> <small>{{ T.grantAi(state.grant.row.ai) }}</small></header>
         <asn-segmented :options="kinds" :value="state.grant.kind" :label="T.grantKind" @pick="v => flow.setGrant('kind', v)"></asn-segmented>
         <label class="launch-max">{{ T.grantCount }}
-          <input class="set-input" type="number" min="1" :value="state.grant.count" :disabled="state.grant.busy" @change="flow.setGrant('count', $event.target.value)">
+          <input class="set-input" type="number" min="1" :value="state.grant.count" :disabled="state.grant.busy" @input="flow.typeGrant($event.target.value)" @change="flow.setGrant('count', $event.target.value)">
           張
         </label>
         <asn-status v-if="state.grant.busy" kind="busy"></asn-status>
