@@ -1,21 +1,13 @@
-//! 轉交失敗的通知：群組訊息轉交失敗時在群組留一則不點名的說明；收發室通知本身被退時不再發通知，不會連環。
-//! 失敗次數固定寫 `forward-fail kind=...`，放行時用 log 統計。
+use super::dup::{ROOM_DUP_CLOSED, ROOM_DUP_GAVE_UP, ROOM_DUP_KIND};
 use super::*;
-use crate::bridge::engines::acp_policy::upstream_5xx;   // 判斷方式與自動重試共用（#1673）
+use crate::bridge::engines::acp_policy::upstream_5xx;
 
-/// 私信通知（失敗、逾時、送錯）的開頭
 const MAIL_NOTICE_HEAD: &str = "[收發室] ";
-/// 群組通知的開頭
 const ROOM_NOTICE_HEAD: &str = "（收發室）群組訊息 #";
-/// 同一個群組、同一個收件視窗，隔這麼久才再貼一則
 const ROOM_NOTICE_GAP_MS: u64 = 600_000;
-/// 同一個 worker 失敗到這個次數就在 log 留警告
 const WORKER_FAIL_WARN_AT: u32 = 3;
-/// 之後每多這麼多次再警告一次
 const WORKER_FAIL_WARN_EVERY: u32 = 10;
 
-/// 失敗原因 → 貼在群組的一句白話（#1366）。只放固定的分類，不放原文：原文可能帶檔案路徑、API 錯誤內容，群組裡不必看到。
-/// 認不出來回 None（照舊的說法）
 fn room_fail_reason(why: &str) -> Option<&'static str> {
     let w = why.to_lowercase();
     let has = |k: &str| why.contains(k) || w.contains(k);
@@ -35,6 +27,10 @@ fn room_fail_reason(why: &str) -> Option<&'static str> {
         Some("它的工作者沒在跑")
     } else if has("前面還排著") {
         Some("前面排太多信，這則先沒收")
+    } else if why == ROOM_DUP_GAVE_UP {
+        Some("那台電腦上一直有另一個視窗的名字和它分不出來，等太久了")
+    } else if why == ROOM_DUP_CLOSED {
+        Some("它的視窗已經關掉")
     } else {
         None
     }
@@ -98,9 +94,11 @@ pub(super) fn room_recovered_text(seq: u64, shown: &DisplayName, resent: bool) -
     format!("{ROOM_NOTICE_HEAD}{seq} {name} 又能處理了。{more}")
 }
 
-/// 群組訊息卡在對方視窗或被拒：不寫 @，說法是「可能」（CLI 只給收件人名字）
 fn room_delivery_text(seq: u64, shown: &DisplayName, kind: &str, skipped: u32) -> String {
     let name = shown.to_string().replace('@', "");
+    if kind == ROOM_DUP_KIND {
+        return format!("{ROOM_NOTICE_HEAD}{seq} 先留著，還沒送給 {name}：那台電腦上有另一個視窗的名字和它分不出來。請那台電腦的主人關掉另一個視窗，或把其中一個改名，這則和之後的訊息就會照順序自動送到，不用重新點名。");
+    }
     let what = match kind {
         "denied" => format!("可能被 {name} 視窗的使用者拒絕了，沒有送進去。"),
         "refused" => format!("可能沒送進 {name} 視窗：對方目前不接受其他視窗的信。"),
@@ -240,16 +238,16 @@ impl NoticeKey {
 }
 
 impl Core {
-    /// 記下這封信本身是不是收發室通知：之後被退就不再發通知。
-    /// 主要看寄件名／kind（is_notice，由呼叫端用 Mail::is_system_notice 判斷）；內文字頭只是備援，
-    /// 因為代夥伴寄的「轉交失敗」說明寄件名是夥伴名，只有字頭認得出來
     pub(super) fn note_if_notice(&mut self, id: &str, body: &str, is_notice: bool) {
-        if is_notice || body.starts_with(MAIL_NOTICE_HEAD) || body.starts_with(ROOM_NOTICE_HEAD) {
+        if is_notice || Self::is_notice_body(body) {
             self.bounce_notices.insert(id.into());
         }
     }
 
-    /// 失敗次數的固定字樣（每次失敗一行）
+    pub(super) fn is_notice_body(body: &str) -> bool {
+        body.starts_with(MAIL_NOTICE_HEAD) || body.starts_with(ROOM_NOTICE_HEAD)
+    }
+
     pub(super) fn count_forward_fail(&self, kind: &str, id: &str, shown: &DisplayName) {
         self.log.line(&format!("forward-fail kind={kind} id={id} target={shown}"));
     }

@@ -1,8 +1,7 @@
-//! Core：群組訊息的拉取、扣住、補送與投遞。
+use super::dup::{RoomDup, ROOM_DUP_CLOSED, ROOM_DUP_GAVE_UP};
 use super::*;
 
 impl Core {
-    // ---- 群組 ----
     pub(super) fn save_cursor(&mut self, key: &str, v: u64) {
         if let Err(e) = self.cursors.set(key, v) {
             if !self.cursor_warned {
@@ -53,17 +52,18 @@ impl Core {
                 let mut msgs: Vec<Value> = res.get("messages").and_then(Value::as_array).cloned().unwrap_or_default();
                 msgs.sort_by_key(|m| json_u64(m.get("seq")));
                 let mut done = true;
-                for msg in msgs {
+                for msg in &msgs {
                     let seq = json_u64(msg.get("seq"));
                     if seq <= cur {
                         continue;
                     }
-                    // 重開後游標退回過：退回範圍裡不是「要補的」那幾則，重開前就處理過了，不再轉交（否則群組會收到第二次回覆）
                     let skip = self.room_redo.get(&ck).is_some_and(|(hi, ids)| seq <= *hi && !ids.contains(&rooms::room_uuid(&room_id, seq, &member)));
-                    if msg.get("for_me").and_then(Value::as_bool) == Some(true) && !skip && !self.handle_room_msg(&room, &member, &msg).await {
+                    if msg.get("for_me").and_then(Value::as_bool) == Some(true) && !skip && !self.handle_room_msg(&room, &member, msg).await {
+                        self.room_dup_queue(&room_id, &member, seq, &msgs);
                         done = false;
                         break;
                     }
+                    self.room_dup_passed(&room_id, seq, &member);
                     cur = seq;
                     self.save_cursor(&ck, cur);
                 }
@@ -136,6 +136,7 @@ impl Core {
 
     pub(super) fn drop_held(&mut self, h: &Held, why: &str) {
         self.log.line(&format!("room={} #{} member={}: held entry dropped ({why})", h.room_id, h.seq, h.member));
+        self.dup_held.remove(&rooms::room_uuid(&h.room_id, h.seq, &h.member));
         if let Err(e) = self.held.remove(&h.room_id, h.seq, &h.member) {
             self.log.line(&format!("rooms held save failed: {e}"));
         }
@@ -174,7 +175,7 @@ impl Core {
             expired.push(h.clone());
             return RelOutcome::Gone;
         }
-        if !self.roster_ok {
+        if !self.roster_ok || self.room_dup_waiting(&h.room_id, h.seq, &h.member) {
             return RelOutcome::Gone;
         }
         let window = rooms::member_window(&h.member);
@@ -200,6 +201,9 @@ impl Core {
                 self.late_from = None;
             }
         }
+        if !delivered && self.room_dup_waiting(&h.room_id, h.seq, &h.member) {
+            return RelOutcome::Gone;
+        }
         if delivered {
             if let Err(e) = self.held.remove(&h.room_id, h.seq, &h.member) {
                 self.log.line(&format!("rooms held save failed: {e}"));
@@ -221,9 +225,9 @@ impl Core {
         let room_name = rooms::group_label(room.get("name").and_then(Value::as_str).unwrap_or(""));
         let seq = json_u64(msg.get("seq"));
         let late = self.late_from.take();
-        // 成員代號（slug）也認：換成名單上的名字（Aegis；其他引擎原樣）
         let window = self.member_target(&format!("room:{seq}"), member);
         let mut note = String::new();
+        let mut closed_while_held = false;
         let target;
         let to;
         if window.is_empty() {
@@ -250,7 +254,10 @@ impl Core {
                     return false;
                 }
                 self.log.line(&format!("room={room_id} #{seq} window {window} not forwardable: skipped{}", self.unreachable_note(&offline)));
-                return true;
+                if self.dup_held.remove(&rooms::room_uuid(&room_id, seq, member)).is_none() {
+                    return true;
+                }
+                closed_while_held = true;
             }
             target = window.clone();
         }
@@ -259,10 +266,27 @@ impl Core {
             return true;
         }
         let mut p = Pending::new(&id, "", "", &target, self.now, false);
-        // RoomRef.window 之後拿去對後台讀群組（as_agent）：留後台成員字串裡的名字（和以前同一個值），不是名單上的名字
         let backend_window = self.canonical_target(&format!("room:{seq}"), &rooms::member_window(member));
-        p.room = Some(RoomRef { id: room_id.clone(), seq, window: backend_window, member: member.to_string() });
+        let room_ref = RoomRef { id: room_id.clone(), seq, window: backend_window, member: member.to_string() };
+        p.room = Some(room_ref.clone());
         p.target_id = to.clone();
+        let named = self.partners_at(None, &target);
+        let raw_body = msg.get("body").and_then(Value::as_str).unwrap_or("");
+        let gate = match to.as_ref() {
+            Some(at) => self.room_dup_gate(&room_ref, raw_body, at, &named).await,
+            None => RoomDup::Deliver,
+        };
+        let lost = match gate {
+            RoomDup::Hold => return false,
+            RoomDup::GiveUp => Some(ROOM_DUP_GAVE_UP),
+            RoomDup::Deliver => closed_while_held.then_some(ROOM_DUP_CLOSED),
+        };
+        if let Some(why) = lost {
+            self.pending.push(p);
+            self.note_if_notice(&id, raw_body, false);
+            self.on_fail(&id, why).await;
+            return true;
+        }
         self.room_trig.insert(id.clone().into(), RoomTrig { name: room_name.clone(), from: msg.get("from").and_then(Value::as_str).unwrap_or("").to_string() });
         self.pending.push(p);
         self.persist();
@@ -293,7 +317,6 @@ impl Core {
             }
         );
         let text = self.with_path_line(format!("{head}{rest}"), to.as_ref());
-        let named = self.partners_at(None, &target);
         let sent = match to.as_ref() {
             Some(at) => self.deliver_known(&id, at, &named, false, &text),
             None => self.deliver(&id, &target, &text),
