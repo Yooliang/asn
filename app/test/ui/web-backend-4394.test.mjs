@@ -67,6 +67,7 @@ const ROWS = [
   ['relay_group', { action: 'group_create', body: { name: 'x', ai: [] } }, 'group_create', 'POST'],
   ['tts_speak', { text: '你好' }, 'tts', 'POST'],
   ['relay_attachment_fetch', { id: UUID1 }, 'attach_url', 'GET'],
+  ['explore_count', { items: [{ key: 'n1', seen: 1, hit: 0 }] }, 'explore_count', 'POST'],
   ['android_launchers', {}, 'launchers', 'POST'],
   ['android_launch', { body: { node: NODE, profile: 'claude', name: '夥伴-1', cwd: 'D:\\Work' } }, 'launch', 'POST'],
   ['android_launch_cancel', { id: UUID1 }, 'launch_cancel', 'POST'],

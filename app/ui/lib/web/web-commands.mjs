@@ -11,7 +11,7 @@ const plainNameError = text => e => {
 }
 
 export const WEB_LOCAL_COMMANDS = Object.freeze(['open_link', 'store_load', 'store_save', 'settings_patch', 'startup_info', 'auth_status', 'auth_login', 'auth_logout', 'voice_cfg_get', 'voice_cfg_set', 'update_feed'])
-export const WEB_CUSTOM_COMMANDS = Object.freeze(['relay_group', 'relay_send_attachment', 'relay_attachment_fetch', 'relay_attachment_save', 'tts_speak', 'site_releases'])
+export const WEB_CUSTOM_COMMANDS = Object.freeze(['relay_group', 'relay_send_attachment', 'relay_attachment_fetch', 'relay_attachment_save', 'tts_speak', 'site_releases', 'explore_fetch', 'explore_image'])
 
 export const WEB_BACKEND_COMMANDS = Object.freeze({
   relay_list: { action: 'list' },
@@ -37,6 +37,7 @@ export const WEB_BACKEND_COMMANDS = Object.freeze({
   auth_account_name_set: { action: 'account_name', body: ({ name }) => { if (typeof name !== 'string') throw bad('帳號名稱格式不對'); return { name } }, reshape: v => v?.name ?? '', onError: plainNameError(WEB_NAME_TEXT.saveFailed) },
   auth_web_idle_get: { action: 'account_settings', body: () => ({}), reshape: v => v?.web_idle_minutes ?? null },
   tts_voices: { action: 'tts_voices' },
+  explore_count: { action: 'explore_count', body: ({ items }) => { if (!Array.isArray(items)) throw bad('次數的格式不對'); return { items } } },
   android_launchers: { action: 'launchers', body: launchersBody, onError: phoneLikeError('launchers') },
   android_launch: { action: 'launch', body: launchBody, onError: phoneLikeError('launch') },
   android_launch_cancel: { action: 'launch_cancel', body: launchCancelBody, onError: phoneLikeError('launch_cancel') },

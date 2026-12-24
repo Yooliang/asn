@@ -4,8 +4,8 @@ import { tabIcon } from '../chat/line-icons.mjs'
 import { restoreMobileTab } from '../chat/session.mjs'
 import { NO_DIM, shownGroupDim } from './dims.mjs'
 
-export const PHONE_TAB_OF_DESK = Object.freeze({ partners: 'list', chats: 'chats', settings: 'me', notice: 'notice' })
-export const DESK_TAB_OF_PHONE = Object.freeze({ list: 'partners', chats: 'chats', me: 'settings', notice: 'notice', [PAGE_TAB]: 'notice' })
+export const PHONE_TAB_OF_DESK = Object.freeze({ partners: 'list', chats: 'chats', explore: 'explore', settings: 'me', notice: 'notice' })
+export const DESK_TAB_OF_PHONE = Object.freeze({ list: 'partners', chats: 'chats', explore: 'explore', me: 'settings', notice: 'notice', [PAGE_TAB]: 'notice' })
 
 export const phoneTabOf = deskKey => PHONE_TAB_OF_DESK[deskKey] ?? 'list'
 export const deskTabOf = phoneKey => DESK_TAB_OF_PHONE[phoneKey] ?? 'partners'

@@ -59,6 +59,13 @@ pub(super) async fn relay_read_sync(app: State<'_, App>, auth: State<'_, auth::A
     r.read_sync_signed(&body, token.as_deref()).await
 }
 
+#[cfg(feature = "gui")]
+#[tauri::command]
+pub(super) async fn explore_count(app: State<'_, App>, auth: State<'_, auth::AuthState>, items: Value) -> Result<Value, String> {
+    let token = account::signing_token(&auth).await;
+    relay_of(&app)?.explore_count(&items, token.as_deref()).await
+}
+
 /// 可被接班的夥伴清單（#153，要登入）。沒登入或後台還沒支援就回錯，前端不顯示「接班」選項
 #[cfg(feature = "gui")]
 #[tauri::command]

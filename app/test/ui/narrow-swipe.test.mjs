@@ -226,7 +226,7 @@ test('四頁並排：軌道寬是頁數倍、位移照手機同一條式子，�
   w.sw.move(touch(450))
   assert.equal(narrowNeighborKey(w.state, KEYS, 'partners'), 'notice', '第一格往右拖露出最後一頁')
   const html = read('pages/list/list.html')
-  assert.deepEqual([...html.matchAll(/class="nsw-pg" data-page="(\w+)"/g)].map(m => m[1]), KEYS, '四格並排順序跟分頁列一樣')
+  assert.deepEqual([...html.matchAll(/class="nsw-pg" data-page="(\w+)"/g)].map(m => m[1]).filter(k => k !== 'explore'), KEYS, '四格並排順序跟分頁列一樣')
   assert.match(html, /class="content nsw-pager"[^>]*:style="pagerStyle"[^>]*@transitionend="pagerMoved"/)
   assert.equal([...html.matchAll(/class="c-foot"/g)].length, 1, 'c-foot 只留軌道外那一個')
   assert.ok(html.indexOf('data-page="notice"') < html.indexOf('class="c-foot"'), '通知格在軌道內、c-foot 在軌道外')

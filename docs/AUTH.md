@@ -58,7 +58,7 @@
 
 ### 要在 Supabase 後台設定的（由管理者做，不進 repo）
 
-Authentication → URL Configuration → **Redirect URLs** 加入以下 28 條（電腦版的回送位址逐個列出比萬用字元安全；`?state=…` 對 `http://127.0.0.1` 這類本機位址不用列，但非本機位址比對時**不會**忽略查詢字串，所以核准頁要用結尾 `/**` 那條）：
+Authentication → URL Configuration → **Redirect URLs** 加入以下 29 條（電腦版的回送位址逐個列出比萬用字元安全；`?state=…` 對 `http://127.0.0.1` 這類本機位址不用列，但非本機位址比對時**不會**忽略查詢字串，所以核准頁要用結尾 `/**` 那條）：
 
 ```
 http://127.0.0.1:49200/callback
@@ -73,9 +73,10 @@ https://asnmessenger.web.app/link/
 https://asnmessenger.web.app/link/**
 https://web.myasn.app/**
 https://asn-message.web.app/**
+https://console.myasn.app/**
 ```
 
-`/link/` 那六條給官網的核准頁用（網頁登入完成後導回核准頁，帶 `?state=` 的網址由 `/**` 那條接住）。最後兩條給網頁版（`site_webapp/deploy.mjs` 的 `WEBAPP_BASES`）：網頁版登入完成後導回打開登入的那個網址再加 `?state=`（`app/ui/lib/account/browser-login.mjs` 的 `returnUrl`），根網址也是登入入口（#6033），所以要用結尾 `/**`，只列長網址 `pages/list/list.html` 接不住根網址。不在清單裡的網址照舊不收。
+`/link/` 那六條給官網的核准頁用（網頁登入完成後導回核准頁，帶 `?state=` 的網址由 `/**` 那條接住）。再來兩條給網頁版（`site_webapp/deploy.mjs` 的 `WEBAPP_BASES`）：網頁版登入完成後導回打開登入的那個網址再加 `?state=`（`app/ui/lib/account/browser-login.mjs` 的 `returnUrl`），根網址也是登入入口（#6033），所以要用結尾 `/**`，只列長網址 `pages/list/list.html` 接不住根網址。不在清單裡的網址照舊不收。最後一條給管理後台（#7394，`site_console/public/admin/`）。
 
 Site URL 不用改。Google 與 GitHub 的授權回呼網址仍是 Supabase 提供的那一條，不用動。
 
@@ -83,7 +84,7 @@ Site URL 不用改。Google 與 GitHub 的授權回呼網址仍是 Supabase 提�
 
 1. 套用 migration `supabase/migrations/20261021030000_account_login.sql`（只新增欄位、表、函式，不改既有資料；回復：`supabase/rollback/20261021030000_account_login_down.sql`）。
 2. 部署 Edge Function `relay`（`node release/backend_deploy.mjs fn`，見 `BACKEND.md`；`verify_jwt` 維持 false，因為舊的節點動作用金鑰、不用登入憑證；新動作在函式內自己驗登入憑證）。
-3. 在 Supabase 後台加上面 28 條 Redirect URLs。
+3. 在 Supabase 後台加上面 29 條 Redirect URLs。
 4. 發 ASN 新版（舊版 ASN 不認得登入，照常運作）。
 5. 管理者登入一次後，執行一次性的舊租戶認領（下一節）。
 
@@ -239,10 +240,10 @@ auth.users（人）  1 ──< N  relay.nodes（設備／代理）   以 nodes.o
 
 | 級 | 意思 | 動作 |
 |---|---|---|
-| A 可放行 | 登入就能做，等對應子單搬進放行清單 | 讀：`list`、`whoami`、`inbox`、`inbox_peek`、`resume`、`chat_history`、`read_sync`、`avatar`、`partner_avatar`、`quota_read`、`room_list`、`room_read`、`room_pin_get`、`group_confirm_list`、`group_invite_preview`、`group_card_empty_list`、`group_card_find`、`group_note_list`、`device_code_peek`。寫自己的：`ack`、`send`、`sent_status`、`attach_init`、`attach_commit`、`attach_url`、`room_post`、`asn_presence`、`tts`、`tts_voices`、`group_create`、`group_rename`、`group_leave`、`group_invite_accept`、`group_invite_revoke`、`group_ai_remove`、`account_chat_pins`、`account_device_prefs`、`account_settings`（網頁路線只放行讀取，見下）、`account_name`（自己的名字，讀改同一個動作；擁有者 2026-12-22 定網頁第一次沒名字問一次、之後隨時可改，#5711）。網頁自己的：`web_sessions_list`、`web_logout`、`web_logout_node`、`web_logout_all` |
+| A 可放行 | 登入就能做，等對應子單搬進放行清單 | 讀：`list`、`whoami`、`inbox`、`inbox_peek`、`resume`、`chat_history`、`read_sync`、`avatar`、`partner_avatar`、`quota_read`、`room_list`、`room_read`、`room_pin_get`、`group_confirm_list`、`group_invite_preview`、`group_card_empty_list`、`group_card_find`、`group_note_list`、`device_code_peek`。寫自己的：`ack`、`send`、`sent_status`、`attach_init`、`attach_commit`、`attach_url`、`room_post`、`asn_presence`、`tts`、`tts_voices`、`explore_count`、`group_create`、`group_rename`、`group_leave`、`group_invite_accept`、`group_invite_revoke`、`group_ai_remove`、`account_chat_pins`、`account_device_prefs`、`account_settings`（網頁路線只放行讀取，見下）、`account_name`（自己的名字，讀改同一個動作；擁有者 2026-12-22 定網頁第一次沒名字問一次、之後隨時可改，#5711）。網頁自己的：`web_sessions_list`、`web_logout`、`web_logout_node`、`web_logout_all` |
 | B 控制或授予信任 | 丁版：網頁登入就能做（原本要每次手機允許） | 終端送字或代答（`term_req_list`、`term_req_decide`）；看畫面與遠端打字（`term_view_start`）；遠端開夥伴（`launch`、`launchers`、`launch_cancel`）；管理夥伴（`partner_op`、`partner_ops`、`partner_archive`、`partner_usage_since`）；遠端換 Claude 帳號（`acct_list`、`acct_switch`、`acct_switch_status`、`acct_switch_cancel`）；主持人確認（`group_confirm_decide`）；群組授予信任（`group_ai_add`、`group_allow_others`、`group_card_grant`、`group_card_default_set`）；受邀者送出執行卡讓 AI 動手（`group_card_submit`） |
 | C 看畫面與帶歷史給外人 | 丁版：網頁登入就能做（原本每次登入要手機允許一次） | 看畫面時回報狀態（`term_view_report`，看畫面的人那端）；建立邀請並帶最近 N 則給外人（`group_invite_create`） |
-| D 網頁不提供 | 只能在手機或電腦本機做 | 節點金鑰類（`register`、`reissue`、`node_*`）、雲端代理（`cloud_node_*`、`cloud_channel*`）、設備汰換與記住設備（`device_replace*`、`device_key_*`）、遠端密碼代填（`secret_*`）、權限請求代答（`perm_req_*`）、遠端安裝與更新（`asn_setup_*`、`asn_update_result`）、額度分享（`acct_share_*`）、推播註冊（`push_*`）、官網寫入（`site_*`）、請電腦顯示指紋（`fp_show_*`）、電腦端的取件與回報、各種 `*_notice`；設備頁管理網頁登入（`device_web_sessions`、`device_web_logout`、`device_web_logout_all`，只走節點金鑰加本人簽章）。母單沒點名、照「沒列到就算 D」定的，見下一段 |
+| D 網頁不提供 | 只能在手機或電腦本機做 | 節點金鑰類（`register`、`reissue`、`node_*`）、雲端代理（`cloud_node_*`、`cloud_channel*`）、設備汰換與記住設備（`device_replace*`、`device_key_*`）、遠端密碼代填（`secret_*`）、權限請求代答（`perm_req_*`）、遠端安裝與更新（`asn_setup_*`、`asn_update_result`）、額度分享（`acct_share_*`）、推播註冊（`push_*`）、官網寫入（`site_*`）、請電腦顯示指紋（`fp_show_*`）、電腦端的取件與回報、各種 `*_notice`；設備頁管理網頁登入（`device_web_sessions`、`device_web_logout`、`device_web_logout_all`，只走節點金鑰加本人簽章）。母單沒點名、照「沒列到就算 D」定的，見下一段、管理後台（`console`，只收後台網頁自己的網址，見 [BACKEND.md](BACKEND.md) 的「管理後台」） |
 | 待定 | 第一版不放行 | 見本節最後一張「還沒定的」：`set_name`、`window_rename`、`set_avatar`、`device_rename`、`group_member_remove`、`group_member_update` |
 
 - 母單沒點名、依預設歸 D 的動作：`account_bootstrap`、`account_notice_prefs`（通知偏好，讀寫同一個動作）、`account_flags`、`set_partner_avatar`（電腦用節點金鑰改夥伴頭像）、`acct_roster`、`cloud_node_list`、`cloud_channel_list`、`usage_list`、`usage_report`、`chat_note`、`invite`、`leave`、`jev_pair`、`presence_token`、`link_token`（常駐層連線用的短效憑證，電腦與手機才領；網頁怎麼領等網頁接上常駐層那張再開，#6787）、`report`、`report_get`、`roster`、`attach_sweep`（清理過期附件的運維動作）、`group_upgrade`、`room_create`、`room_add`、`room_remove`、`room_pin_set`、`room_confirm_request`、`room_confirm_status`、`room_card_use`（AI 扣問話的人對它的卡，問的人不是這個 AI 的主人就扣，#5897）、`room_card_request`（AI 請受邀者送出執行卡，#5905）。之後要開放其中一個，先改級別。
@@ -271,6 +272,7 @@ auth.users（人）  1 ──< N  relay.nodes（設備／代理）   以 nodes.o
 |---|---|---|
 | `asn_presence`、`send`、`sent_status`、`attach_init`、`attach_commit`、`attach_url`、`inbox_peek`、`quota_read`、`account_settings`（網頁路線只放行讀取）、`account_device_prefs`、`account_chat_pins` | A | #4384 |
 | `tts`、`tts_voices` | A | #4384 |
+| `explore_count` | A | #6904 |
 | `room_list`、`room_read`、`room_post`、`room_pin_get`、`group_confirm_list`、`group_invite_preview`、`group_create`、`group_rename`、`group_leave`、`group_invite_accept`、`group_invite_revoke`、`group_ai_remove` | A | #4390 |
 | `device_code_peek` | A | #4161 |
 | `term_req_list`、`term_req_decide`、`launch`、`launchers`、`launch_cancel`、`partner_op`、`partner_ops`、`partner_archive`、`partner_usage_since`、`acct_list`、`acct_switch`、`acct_switch_status`、`acct_switch_cancel`、`group_confirm_decide`、`group_ai_add`、`group_allow_others` | B | #4397 丁版直接放行 |

@@ -21,6 +21,7 @@
 <link rel="stylesheet" href="../../parts/launch-stage.css">
 <link rel="stylesheet" href="../../parts/relogin-drawer.css">
 <link rel="stylesheet" href="../../parts/voice-screen.css">
+<link rel="stylesheet" href="../../parts/explore.css">
 <link rel="stylesheet" href="../../themes/base/kit.css">
 <link id="narrow-phone-css" rel="stylesheet" href="../../themes/base/mobile.css" media="not all">
 <link id="narrow-phone-page-css" rel="stylesheet" href="../../themes/base/mobile-page.css" media="not all">
@@ -174,6 +175,15 @@
           <div class="gl-pad" v-if="!roomRows.length && !hub.st.err && !chatQuery.trim()"><asn-status kind="empty" text="要和好幾位一起聊，可以建立群組，或貼上別人給你的邀請連結加入。"></asn-status></div>
         </div>
         </section>
+        <section class="nsw-pg" data-page="explore" v-if="explore.on" :inert="paneOnly !== '' && (swipeTargetKey || topShown) !== 'explore'" :aria-hidden="paneOnly !== '' && (swipeTargetKey || topShown) !== 'explore' ? 'true' : undefined" :aria-label="explore.title" :style="pageStyle('explore')">
+          <section class="m-pgin m-body xp-host" v-if="paneOnly !== ''" :aria-label="explore.title">
+            <asn-phone-head v-if="explore.goods.open" chat back :title="explore.goodsTitle" @back="explore.showGoods(false)"></asn-phone-head>
+            <asn-phone-head v-else :avatar="meAv" :avatar-class="'st-' + me.status" :title="explore.title" @avatar="pickTop('settings')"></asn-phone-head>
+            <asn-explore-page head-outside :st="explore.st" :cat="explore.cat" :src-of="explore.srcOf" :fail-text="explore.failText" :all-goods="explore.goods.open" @goods="explore.showGoods" @pick="explore.pick" @open="explore.open" @retry="explore.retry" @broken="explore.broken" @seen="explore.seen" @hit="explore.hit"></asn-explore-page>
+          </section>
+          <div class="list xp-side cat-list" v-else-if="tab === 'explore' && explore.beside"><asn-explore-cats :cats="explore.cats" :cat="explore.cat" @pick="explore.pick"></asn-explore-cats></div>
+          <div class="list xp-host" v-else-if="tab === 'explore'"><asn-explore-page :st="explore.st" :cat="explore.cat" :src-of="explore.srcOf" :fail-text="explore.failText" :all-goods="explore.goods.open" @goods="explore.showGoods" @pick="explore.pick" @open="explore.open" @retry="explore.retry" @broken="explore.broken" @seen="explore.seen" @hit="explore.hit"></asn-explore-page></div>
+        </section>
         <section class="nsw-pg" data-page="settings" :inert="paneOnly !== '' && (swipeTargetKey || topShown) !== 'settings'" :aria-hidden="paneOnly !== '' && (swipeTargetKey || topShown) !== 'settings' ? 'true' : undefined" aria-label="設定" :style="pageStyle('settings')">
     <asn-phone-head v-if="paneOnly !== ''" :avatar="meAv" :avatar-class="'st-' + me.status" title="設定" @avatar="pickTop('settings')"></asn-phone-head>
         <div class="list guide-list" v-if="paneOnly === '' && tab === 'guide'">
@@ -232,7 +242,7 @@
     <div class="c-foot">
       <span class="conn" v-if="conn !== 'on'"><span class="dot" :class="conn === 'on' ? 'st-online' : conn === 'off' ? 'st-busy' : 'st-away'"></span>{{ CONN_LABEL[conn] }}<template v-if="conn === 'off' && connWhy">：{{ connWhy }}</template></span>
     </div>
-    <div class="ad-wrap" v-if="ads.length">
+    <div class="ad-wrap" v-if="ads.length && (paneOnly === '' || topShown !== 'explore')">
       <button v-for="(a, i) in ads" :key="a.key" v-show="i === adI" class="ad" :class="{ link: a.url }" :style="{ '--h': a.hue }" :disabled="!a.url" :aria-label="a.title + '：' + a.sub" @click="openAd(a)">
         <img v-if="adImageSrc(a)" class="ad-img" :src="adImageSrc(a)" alt="" draggable="false">
         <template v-else>
@@ -254,7 +264,7 @@
           <asn-avatar class="pin-av" :src="avOf(t)" :friend="!t.panel &amp;&amp; !t.room ? t : null" :status="t.status"></asn-avatar>
         </template>
         <template v-else>
-          <svg v-if="t.panel" class="panel-ic" viewBox="0 0 24 24" aria-hidden="true"><path :d="t.panel === 'notice' ? NOTICE_CAT_ICON.other : t.panel === 'term' ? 'M3 5h18v14H3zM7 10l3 2-3 2M12 15h4' : t.panel === 'guide' ? 'M4.5 5c2.6-.9 5.2-.7 7.5 1v13c-2.3-1.7-4.9-1.9-7.5-1zM19.5 5c-2.6-.9-5.2-.7-7.5 1v13c2.3-1.7 4.9-1.9 7.5-1z' : 'M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1'"/></svg>
+          <svg v-if="t.panel" class="panel-ic" viewBox="0 0 24 24" aria-hidden="true"><path :d="t.panel === 'notice' ? NOTICE_CAT_ICON.other : t.panel === 'explore' ? 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM15.6 8.4l-2 5.2-5.2 2 2-5.2z' : t.panel === 'term' ? 'M3 5h18v14H3zM7 10l3 2-3 2M12 15h4' : t.panel === 'guide' ? 'M4.5 5c2.6-.9 5.2-.7 7.5 1v13c-2.3-1.7-4.9-1.9-7.5-1zM19.5 5c-2.6-.9-5.2-.7-7.5 1v13c2.3-1.7 4.9-1.9 7.5-1z' : 'M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1'"/></svg>
           <span v-else class="dot" :class="'st-' + t.status"></span>
           <span class="ctab-name">{{ plain(t.nick) }}</span>
         </template>
@@ -314,6 +324,7 @@
           </template>
         </div>
       </template>
+      <div class="pane panel-pane xp-pane" v-if="explore.on && view === 'chat' && ui.active === EXPLORE_TAB"><asn-explore-page wide :st="explore.st" :cat="explore.cat" :src-of="explore.srcOf" :fail-text="explore.failText" :all-goods="explore.goods.open" @goods="explore.showGoods" @pick="explore.pick" @open="explore.open" @retry="explore.retry" @broken="explore.broken" @seen="explore.seen" @hit="explore.hit"></asn-explore-page></div>
       <asn-notice-detail v-if="view === 'chat' && ui.active === NOTICE_TAB" :row="noticeSelRow" :empty-text="noticeListAll.length ? '從左邊選一則通知。' : '目前沒有通知。'" @go="goNotice"></asn-notice-detail>
       <div class="pane home-pane" v-if="view === 'home' && ads.length">
         <div class="hero" role="region" aria-label="宣傳" aria-roledescription="輪播">

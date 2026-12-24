@@ -4,6 +4,9 @@ Cloudflare Worker `asn-relay-proxy`，把 `relay.myasn.app` 的請求轉到 Supa
 
 - `/auth/v1`、`/realtime/v1`（含 WebSocket）、`/storage/v1`、`/rest/v1`、`/graphql/v1` 原樣轉同路徑，其餘轉 `relay` 函式。
 - `/skill/asn-cloud-agent.md`、`/skill/version.json`、`/link/config.mjs` 三條只收 GET 與 HEAD，原樣轉給官網 `https://myasn.app` 的同路徑（保留查詢字串，狀態與標頭照官網）；其他方法回 405。轉出去只帶 accept、accept-encoding、if-none-match、if-modified-since、range、user-agent，不帶金鑰、授權、cookie 與內部標頭。目標主機寫死，路徑只比對這三條完整路徑，`/skill/` 底下別的檔不轉（#5117）。
+- `/explore/content.json`（#7404）：探索頁的內容檔，誰都能讀、准跨站讀取，只收 GET、HEAD、OPTIONS。內容從 `relay` 函式的 `explore_content` 拿，在 Cloudflare 記 60 秒，網址後面加查詢字串也用同一份；帶 `if-none-match` 來問、版本沒變就回 304。給使用者的回應是 `no-cache`，所以每次都會來問、但多半只回 304。後台壞掉回 503，不記住。
+- `/explore/img/<檔名>.webp`（或 `.png`，#7404；檔名規則跟 #6895 的 `image` 欄一樣）：探索頁的圖，從儲存區 `explore` 拿，記一年。用過的檔名不能再換成別張圖，換圖就換檔名；不合這個格式的路徑不會碰到儲存區。
+- 上面兩條轉去後台時都不帶金鑰、授權、cookie 與連線來源。快取用 `caches.default`，每個機房各記一份。
 - `/link`（#6209，常駐層骨架）：環境變數 `ASN_LINK_ENABLED` 恰好為 `1` 才開，沒設或別的值都回 404、不轉去後台；開著時只收 WebSocket 升級（其餘回 426），轉給每帳號一個的 Durable Object `AccountLink`（綁定名 `ASN_LINK`）。升級前先驗短效憑證（#6210）：憑證放 WebSocket 子協定標頭，用戶端送兩個值（固定名稱 `asn-link.v1` 與憑證），回應只選 `asn-link.v1`；沒帶、格式錯、簽章錯、用途不對、過期、效期超過兩分鐘一律回同一個空的 401，不說原因。物件名取自驗過的憑證，不取自請求；憑證不再往物件傳。升級通過就是已驗證，連線本身 30 分鐘，用 `{"t":"renew","token":…}` 在同一條連線內續期（同帳號同節點、到期更晚），續期失敗或到期未續就斷線。心跳（#6211）由平台自動回：收到恰好 `{"v":1,"t":"ping"}` 就回 `{"v":1,"t":"pong"}`，不喚醒物件，差一個字元都不算（字串與兩份用戶端核心一起釘在 `shared/test-vectors/link-core.json` 的 `heartbeat`）。連線登記（節點、帳號、連線編號、憑證到期、連線到期）只放連線附掛資料，休眠醒來直接從附掛資料重建，不另存。同節點新連線取代舊連線：舊的先收到 `{"v":1,"t":"replaced"}` 再以 4409 關閉，用戶端核心看到任一個就改走備援、十分鐘後才再連。旗標開但綁定或驗證機密 `ASN_LINK_TOKEN_SECRET` 沒設回 503。
 - `/link/internal`（#6212）：只給我們自己的後台用，兩件事：把下行推給指定節點的已驗證連線並回送達幾條、撤銷某個節點或整個帳號的連線。`ASN_LINK_ENABLED` 沒開或 Worker 機密 `ASN_LINK_INTERNAL_SECRET` 沒設時回 404，不轉去後台；內部憑證不過一律回同一個空的 401。物件名取自驗過的內部憑證。推送的內容只經過、不存不記；物件只存撤銷時間，過了憑證效期就清掉。撤銷後，撤銷前簽的連線憑證不能再拿來連。`app/test/tools/link-no-content-6212.test.mjs` 守著：這支 Worker 與後台呼叫端的記錄函式只准收固定字串與核可的欄位。
 - 轉發時覆寫 `x-asn-entry-host: relay.myasn.app`，給後台決定附件簽名網址用哪個主機（#5116）。直連後台的客戶端也能自己帶這個標頭，不可以拿它做身分或權限判斷。
@@ -18,6 +21,7 @@ Cloudflare Worker `asn-relay-proxy`，把 `relay.myasn.app` 的請求轉到 Supa
 4. 部署前後不帶金鑰各打一次上列路徑，回應要相同；`/?action=whoami` 這類既有路徑部署前後的回應也要不變。出問題就在後台的版本紀錄退回上一版。
    - 部署後再不帶金鑰打 `relay.myasn.app` 的 `/skill/asn-cloud-agent.md`、`/skill/version.json`、`/link/config.mjs`，各和 `myasn.app` 同路徑比對：狀態碼、內容、快取標頭都要一致。部署前這三條會進 relay 函式，拿不到文件，屬預期。
    - 對這三條送 POST，要回 405。
+   - `/explore/content.json`：要等 `20261225140000_explore_content.sql` 和 `relay` 函式都上線才部署這一段。部署後打兩次，第二次帶第一次回的 `etag` 當 `if-none-match`，要回 304；還沒發佈過內容時 `rev` 是 1、三個清單都是空的。
 5. 上面的打法驗不到 WebSocket 升級：部署後另外帶公開金鑰，用 wss 連一次 `/realtime/v1/websocket`，要連得上。
 
 這裡沒有 `wrangler.toml`：後台現行的相容日期與網域綁定還沒有抄回來，拿猜的設定部署會改掉線上的網域綁定。

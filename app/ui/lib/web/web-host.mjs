@@ -5,6 +5,7 @@ import { groupRequest } from './web-requests.mjs'
 import { bytesBase64, downloadAttachment, fetchAttachment, sendAttachment, triggerDownload } from './web-attach.mjs'
 import { sendBody } from './web-requests.mjs'
 import { WEB_WINDOW_NAME } from './web-presence.mjs'
+import { exploreImageUrl, fetchExplore } from './web-explore.mjs'
 import { normalizeCfg } from '../voice/voice-prefs.mjs'
 
 export const WEB_STORE_KEY = 'asnWebStore'
@@ -114,6 +115,8 @@ export function createWebHost({ storage = undefined, openTab = openInNewTab, bac
     }
     const deps = { backend, base, fetchFn }
     if (cmd === 'site_releases') { if (!releases) throw webUnsupported(); return releases({ force: args.force === true }) }
+    if (cmd === 'explore_fetch') return fetchExplore({ fetchFn }, args)
+    if (cmd === 'explore_image') return exploreImageUrl(args.path)
     if (cmd === 'relay_group') { const { action, body } = groupRequest(args); return backend.call(action, { body }) }
     if (cmd === 'relay_send_attachment') return sendAttachment(deps, args.payload, { sendBody })
     if (cmd === 'relay_attachment_fetch') return fetchAttachment(deps, args.id)

@@ -79,6 +79,23 @@ migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` �
 
 動作 `tts`（POST，轉給 Cloudflare Worker 合成 MP3，限 1000 字、每節點每分鐘 12 次）與 `tts_voices`（GET，列可選聲音與是否啟用），邏輯在 `_shared/tts.ts`。兩個秘密變數 `ASN_EDGE_TTS_URL`、`ASN_EDGE_TTS_SECRET` 都設了才啟用，沒設回 503。無資料庫變更。部署步驟、風險與隱私見 [VOICE.md](VOICE.md)。
 
+### 探索頁的顯示與點擊次數（#6904）
+
+動作 `explore_count`（POST，內文 `{ items: [{ key, shows, clicks }] }`，要登入）：每次最多 100 個編號、同一個編號不能重複、顯示和點擊各最多 5 次，有一筆不對就整批不收；同一個來源每分鐘 6 次、每小時 60 次。邏輯在 `_shared/explore_count.ts`，資料庫函式 `asn_relay_explore_count` 只收 `relay.explore_items` 裡有的編號，照台北時間的日期加進 `relay.explore_daily`。
+
+- 只有總數：兩張表都沒有帳號、設備、網路位址。來源的次數上限只記在函式的記憶體裡，不寫進資料庫；函式重開或同時跑好幾份時，上限會比上面寫的寬。
+- 發佈內容時，由發佈的那一端呼叫 `asn_relay_explore_items_set`，把這一版全部的編號整份換上去；沒換過就什麼都不收。下架的編號不再收，以前的次數留著。
+- 後台看次數用 `asn_relay_explore_stats(從哪天, 到哪天)`。三支函式都只有 `service_role` 能叫。
+
+### 探索頁的內容檔（#7404）
+
+App 與網頁版從 `https://relay.myasn.app/explore/content.json` 拿，圖從同一個網址的 `/explore/img/` 拿，寫法見 `cloudflare/relay-proxy/README.md`。那個網址背後是動作 `explore_content`（GET，不用登入，內容本來就公開；網頁版不直接打這個動作），邏輯在 `_shared/explore_content.ts`：同一時間很多人來問只查一次資料庫，結果記 5 秒。
+
+- 每發佈一次在 `relay.explore_releases` 多一列（版本 `rev`、整份內容 `doc`、時間），`asn_relay_explore_content` 永遠回版本最大的那一列。`doc` 裡的 `rev` 要跟那一列一樣，一份最多 256 KB（跟 App 的上限一樣）。退回上一版是把舊內容當新的一版再存一次。這張只有讀，寫入由發佈（#7405）做。
+- 沒發佈過時回一份空的，不是錯誤：第 1 版固定是空的，寫在 `EXPLORE_EMPTY`；真的內容從第 2 版開始。
+- 圖放在儲存區 `explore`：公開可讀、單檔 300 KB、只收 webp、png；一般登入與公開金鑰列不到也寫不進，只有後台函式能放。
+- 發佈後多久看得到：Cloudflare 60 秒加後台 5 秒。
+
 ### 忙閒頻道的短效憑證（#5111，預設關）
 
 動作 `presence_token`（POST，不讀請求內文），邏輯在 `_shared/presence_token.ts`。身分只取自節點金鑰查到的節點（帳號代號、設備代號都不來自請求）；網頁節點、沒有帳號的節點一律 403，網頁級別 D。環境變數 `ASN_PRESENCE_JWT_SECRET` 沒設時回 404，且在金鑰驗證與任何資料庫呼叫之前就回，行為與動作不存在相同；設了才用 HS256 簽憑證。憑證宣告：`role`（authenticated）、`sub` 與 `asn_node`（設備代號）、`asn_tenant`（帳號代號）、`asn_scope`（presence）、`iat`、`exp`（三十分鐘），不放 `nbf`。回應 `{ token, expires_in, topic }`，不准快取；頻道名是 `asn-pres-` 加帳號代號。每節點每分鐘 6 次、每小時 60 次，超過回 429（記憶體限流，實例之間不共用，是軟限）。log 只記節點代號與結果（`presence_token ok`、`rate_limited`、`no_tenant`、`sign_failed`），不記憑證與秘密。
@@ -105,6 +122,8 @@ migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` �
 
 `ASN_LIFF_ORIGINS`、`ASN_LINE_LOGIN_CHANNEL_ID`：LINE 裡的 LIFF 登入（#4386）。前者是 LIFF 網頁的網域（逗號分隔，確切網址），後者是 LINE Login channel 的 ID；任一個沒設，`liff_login` 回 403、LIFF 來源的預檢與請求都不放行（新入口預設關）。兩個都設了，只認清單裡的來源，網頁版的網域不能打 `liff_login`。LIFF 登入後走網頁路線，所以清單裡的來源也算網頁來源。正式環境什麼時候設，見 #4411。
 
+`ASN_CONSOLE_ORIGINS`：管理後台網頁的網域（#7393，逗號分隔，確切網址）。沒設就是空：後台動作一律回「沒有權限」（新入口預設關）。跟 `ASN_WEB_ORIGINS`、`ASN_LIFF_ORIGINS` 分開設；同一個網址同時寫在那兩個裡，後台就不收它。
+
 `ASN_LIFF_ID`：LIFF app 的 ID（#4392）。跟上面兩個都設好，`group_invite_create` 才收「邀請 LINE 用戶」，回 `https://liff.line.me/〈LIFF ID〉/i/〈邀請碼〉`；三個缺一個就回 `line_invite_off`，`whoami` 的 `line_invite` 是 false，畫面把那個選項變灰。#5911 起邀請只有一個入口：建立時不用再送 `invitee`，回應的 `link` 一律是 `https://myasn.app/i/〈邀請碼〉`，LINE 邀請開著時另外帶 `line_link`（LIFF 連結，同一個碼、同一份邀請；哪條先被用掉另一條就失效，撤銷一次兩條都失效），關著時沒有 `line_link`。舊版用戶端送 `invitee=line` 照舊：LINE 開著 `link` 是 LIFF 連結，關著回 `line_invite_off`。
 
 `ASN_LINE_PUSH_TOKEN`：LINE 官方帳號 Messaging API 的 channel access token（#4408），只放 Edge 秘密。這個和 `ASN_LIFF_ID` 那三個都設了，群組有新回覆時才用 LINE 推一則「ASN 有新回覆」加 `https://liff.line.me/〈LIFF ID〉/c/〈群組代號〉` 給有綁 LINE 的成員；任一個沒設就整條不推，連「要推給誰」都不問資料庫。誰會收到、未讀期間只推一則、每人最近 24 小時（滾動）上限、失敗不重試，見 `supabase/functions/_shared/line_push.ts` 與 `asn_relay_line_push_claim`。推播失敗或本月額度用完時，`asn_relay_line_push_result` 把那個人在那個群組的推送進度退回上一次，下一則還能推；推播紀錄 `relay.line_push_log` 每天 03:57（UTC）由排程 `asn-line-push-log-prune` 刪 35 天前的。
@@ -120,6 +139,100 @@ LINE 註冊同意（#4409，擁有者 12-24 定「先勾同意，才建立 ASN �
 ### 帳號設定裡的網頁閒置登出
 
 `web_idle_minutes`：網頁登入閒置多久自動登出，存在 `relay.tenants.features`，用 `account_settings` 讀寫。可選 60、240、720、1440、4320、10080（分鐘），沒設或值不在名單就用 240。只能在手機或電腦改，網頁只能讀。不是環境變數，部署不用設。總時長上限 14 天是固定值，不能改。名單在 `_shared/web_idle.ts` 與 `relay.web_idle_options()`，兩邊要一起改。判定與收掉登入的時機見 [AUTH.md](AUTH.md) 的「網頁登入」。
+
+### 管理後台
+
+動作 `console`（POST，#7393），內文 `{do, args}`，登入憑證放 `x-asn-user`。邏輯在 `_shared/console_gate.ts`：先看來源網址、再驗憑證，然後一律呼叫資料庫的 `asn_relay_console`。沒登入、沒角色、角色不夠、動作不存在，都回同一句 403 `no_permission`「沒有權限」。
+
+- 角色記在 `relay.console_roles`（帳號、角色），可以有好幾種，現在用到的名字是 `owner`、`ops`、`support`。這張表沒有後台動作能改，第一個 `owner` 由有資料庫權限的人自己加一列；真的帳號不寫進 repo。
+- 每個動作在 `relay.console_actions` 登記「哪些角色能做、會不會改資料」，沒登記就沒有人能做，每個動作都要包含 `owner`。
+- 紀錄在 `relay.console_log`：誰、什麼時候、哪個動作、哪一筆、改前改後。只能新增，改、刪、清空都會被資料庫擋下。
+- 現在有兩個動作：`me`（自己的角色和做得到的動作）、`log_list`（看紀錄，由新到舊一次 50 筆，帶 `before_id` 往前翻）。
+
+新增一個管理動作：
+
+1. 在新的 migration 寫 `relay.console_do_〈動作〉(p_user uuid, p_args jsonb)`，收回所有人的執行權限，不加 `security definer`。
+2. 會改資料的回 `{target, before, after, result}`，入口替它寫紀錄，少一樣整個動作作廢；要拒絕就回 `{error}`，做到一半的修改會一起退回。
+3. 在 `relay.console_actions` 加一列。`writes` 寫 `false` 的動作跑在只讀交易裡，改不了資料。
+
+漏掉第 1 或第 3 步，或在別處另開後台入口，`supabase/test/console_roles_sql.test.mjs` 會紅。
+
+探索頁的內容（#7396）存在四張表：`relay.explore_categories`（消息、商品各一組分類）、`explore_news`、`explore_products`、`explore_ads`。欄位名稱跟內容檔（`app/ui/lib/explore/explore-content.mjs`）一樣，另加後台自己用的狀態與時間；商品多分潤平台和分潤代號，這兩欄不進內容檔。內容檔多讀或少讀一個欄位，`supabase/test/explore_content_tables_sql.test.mjs` 會紅，要補一支 migration。
+
+- 編號 `key` 三種內容共用一組，建立後不能改，點擊次數靠它對。
+- 狀態只有 `draft`、`listed`、`unlisted`；上架過的退不回草稿，也刪不掉。排好時間、過期由起訖時間算，不另存。
+
+內容的動作（#7397），`kind` 是 `news`、`products`、`ads`，現在只有 `owner` 能做（`explore_mark` 之後是 #7405，`explore_pull` 是 #7403，再後面三個是 #7407）：
+
+| 動作 | 參數 | 說明 |
+|---|---|---|
+| `explore_list` | `kind`、`category`、`status`、`q`、`page` | 後三個篩選可省略；新的在前，一頁 50 筆，另回 `total` |
+| `explore_get` | `kind`、`key` | 讀一筆 |
+| `explore_create` | `kind`、`key`、`item` | 建一筆草稿；沒給 `key` 就產一個 |
+| `explore_update` | `kind`、`key`、`updated_at`、`item` | 只改 `item` 裡有寫的欄位，寫 `null` 是清掉；`updated_at` 要是上次讀到的，不同就回 `changed_by_other`、不存 |
+| `explore_copy` | `kind`、`key` | 複製成新編號的草稿，不帶分潤代號 |
+| `explore_delete` | `kind`、`key`、`updated_at` | 只刪得掉從來沒上架過的草稿，其他回 `was_listed` |
+| `explore_mark` | `kind`、`status`、`items` | 上架（`listed`）或下架（`unlisted`），一次最多 100 筆，`items` 是 `[{key, updated_at}]`；有一筆不行就全部不動。只是標好，按發佈才會換到線上 |
+| `explore_check` | 無 | 看這次要發的：`changes`（消息、商品、廣告各新增、修改、下架哪幾筆，分類有沒有變）、`problems`、`same`（跟線上一樣）、`live_rev`、`digest`，還有整份 `doc` |
+| `explore_publish` | `live_rev`、`digest` | 發佈，兩個參數照 `explore_check` 回的帶；那之後內容或線上版本變過就回 `changed_by_other` |
+| `explore_pull` | `kind`、`key` | 立即下架：按了就發佈一次，線上只少這一件，還沒發佈的其他修改不會跟著出去；線上沒有這一件就回 `not_live` |
+| `explore_import` | 無 | 把線上那一份搬進後台（#7411）：後台還沒有的才加，已經有的不動，範例不搬。回 `added`、`kept`、`samples`、`same`（`true` 表示後台要發的跟線上一樣）；有一筆搬不進去就全部不搬 |
+| `explore_releases` | `before_rev`（可省） | 發佈紀錄，新的在前，一次 20 筆：編號、時間、誰、怎麼來的（`action`；用指令發的是 `null`）、`from_rev`（退回哪一版）、`changes`；`live_rev` 是線上那一版 |
+| `explore_rollback_check` | `rev` | 看退回那一版會變什麼：`changes`、`same`、`live_rev`、`doc`，還有 `back`（那一版裡有、後來下架的東西，`pulled` 是立即下架的） |
+| `explore_rollback` | `rev`、`live_rev`、`back` | 退回。`back` 有東西時，要把每一個 `target` 都帶回來才算確認過，少一個就回 `needs_confirm` |
+
+刪除和 `explore_check` 之後的都不一樣，其他都回 `{kind, cats, entries}`。每一筆是 `{item, status, state, created_at, updated_at, affiliate_network, affiliate_code, problems}`：`item` 就是內容檔的那一筆，`problems` 是還不能上架的原因，空的就是欄位都齊。`problems` 由 Edge 用 `_shared/explore_rules.mjs` 算，那支跟 `app/ui/lib/explore/explore-content.mjs` 一字不差；改了 App 那一支，要整支複製過來，不然測試會紅。
+
+上架和下架時間（#7403）就是 `item` 的 `start` 和 `end`，`end` 可以不填。寫到幾點幾分時要帶時區，例如 `2026-12-25T09:30+08:00`；只寫日期就照台灣時間算，從那天零點上架、過完結束那天才下架。`state` 是照現在的時間算出來的：`draft` 草稿、`scheduled` 排好時間、`live` 上架中、`ended` 過期、`unlisted` 已下架。App 讀內容檔用同一支 `timePhase` 自己過濾，所以時間到了不必再按發佈，沒有網路也一樣。
+
+換掉線上內容的動作只有發佈（#7405）、立即下架（#7403）和退回（#7407）。發佈時，`_shared/console_publish.ts` 先用 `publishProblems` 查整份，有一筆不對就回 400 `has_problems` 和 `problems`，不叫資料庫發；資料庫只收跟剛查過的那份一樣的內容（`checked`，由後台函式自己填，呼叫端帶的不算）。過了就在 `relay.explore_releases` 加一列、把計次的編號整份換上、在 `relay.console_log` 記誰發的和改了哪些，三件一起成功或一起退回。其他拒絕：`nothing_to_publish`（跟線上一樣）、`too_big`（超過 256 KB）。三個動作都走 `relay.explore_release`，不直接寫那張表；那張表只能加，改和刪都會被擋。
+
+退回只換線上那一份，後台正在編的內容不動，所以退回之後 `explore_check` 會列出兩邊的差別，下一次發佈就會照後台的內容再換一次。要讓發錯的東西不再出去，後台那一筆也要改掉或下架。
+
+圖片（#7398）用同一個入口的 `explore_image_add`，`args` 是 `{large, small}`：同一張圖的大小兩份，瀏覽器先縮好，用 base64 送。大的長邊最多 1200、300 KB，小的長邊最多 480、60 KB；只收 webp、png，兩份格式要一樣。順序是先查角色、再檢查圖、存進儲存區 `explore`、最後留紀錄，邏輯在 `_shared/console_image.ts` 與 `_shared/explore_image.ts`。
+
+- 照片裡的拍攝位置和其他附加資料，存之前一律拿掉。
+- 檔名由內容算出來，回應的 `image` 直接填進內容檔；小的那份檔名多 `-s`。同一張圖再傳一次還是同一個檔，換圖就是新網址。
+- 沒有刪圖的動作：以前發佈過的版本都還找得到自己的圖。
+- 拒絕的原因：`image_bad`（不是圖片或檔案壞了）、`image_too_big`（檔案太大）、`image_too_wide`（尺寸太大）、`image_pair`（兩份不是同一張）、`image_not_saved`（沒存成，再傳一次就好）。
+
+商品的分潤（#7418）：
+
+- 每件商品一建好就有自己的代號 `affiliate_code`（英文小寫和數字，10 個字），之後不能改。到蝦皮後台產生分潤連結時，把這個代號填進 Sub_id 的第一格，再把產生好的連結貼進 `url`。代號只認商品，不放任何使用者的資料。
+- `explore_create`、`explore_update` 可以多帶 `affiliate_network`（跟 `item` 並排）。選項用 `explore_networks` 列出，現在是 `shopee`（蝦皮）和 `none`（沒有分潤）。選了平台，內容檔的 `affiliate` 就跟著平台走，不用另外標。
+- 別件商品用過的分潤連結回 `link_taken`；沒有這個平台回 `bad_network`。標了有分潤卻沒選平台，不能上架。
+- 加一家新平台：在 `relay.affiliate_networks` 加一列（代號、名稱、`pays` 有沒有分潤），不用改資料表也不用改程式。
+
+分類的動作（#7399），`list` 是 `news` 或 `products`，也只有 `owner` 能做：
+
+| 動作 | 參數 | 說明 |
+|---|---|---|
+| `explore_cats` | `list` | 全部分類，照順序，停用的也列 |
+| `explore_cat_add` | `list`、`key`、`label`、`sub` | 加在最後；`key` 可省略，`label` 最多 12 個字，`sub` 最多 24 個字、可省略 |
+| `explore_cat_edit` | `list`、`key`、`updated_at`、`label`、`sub`、`active` | 改名、改說明、停用或重新啟用，只改有寫的 |
+| `explore_cat_order` | `list`、`keys` | 整份順序；跟現有的分類對不上就回 `changed_by_other` |
+| `explore_cat_delete` | `list`、`key`、`updated_at` | 底下還有東西回 `in_use` |
+
+都回 `{list, entries}`，每個分類的 `used` 是底下有幾件。一組最多 12 個啟用的，多了回 `too_many`。改完要按發佈才生效。
+
+### 收入（#7419）
+
+`relay.income_entries` 一列是一張訂單裡的一件商品（`kind` 是 `order`）、入帳後被扣回的一筆（`clawback`，金額是負的，`of_id` 指向原本那筆），或店家直接付的廣告（`ad`，#7421 才會寫進來）。買家的資料沒有欄位可以放，匯入時多帶一欄就整份不收。
+
+金額分四種，不混著加：`estimated` 預估、`completed` 已完成、`approved` 已核定、`paid` 已入帳。「賺了多少」是 `earned`，等於已核定加已入帳。商品照代號 `code` 對 `explore_products.affiliate_code`，對不到也收，`product` 是 `null`。
+
+| `do` | `args` | 做什麼 |
+|---|---|---|
+| `income_preview` | `source`、`reported_at`、`rows` | 只看不存：`new`、`changed`、`clawback`、`same`、`older`、`unmatched` 各幾筆，`problems` 是 `[{row, order_no, problem}]` |
+| `income_import` | 同上 | 存。有一筆不對就回 `bad_rows`，整份不存；一次最多 500 筆 |
+| `income_list` | `from`、`to`、`state`、`product`、`order_no`、`unmatched`、`skip`（都可省） | 一筆一筆看，新的在前，一次 50 筆 |
+| `income_totals` | `from`、`to`（可省） | `totals`、`months`、`products` 三種加總，不同幣別分開；`reported` 是每個來源最後一份報告的時間 |
+
+`rows` 每一筆是 `{order_no, line, code, bought, same_item, order_amount, amount, currency, state, reason, ordered_at, completed_at}`；`line` 分開同一張訂單的幾件商品，`same_item` 是 `false` 表示客人買的是別件，時間要帶時區。同一筆以 `source`、`order_no`、`line` 認，`reported_at` 比較新的才蓋得過去。
+
+- 有 `reason` 就是取消或退貨：金額歸零、列留著，原本的金額放在 `voided`。
+- 已入帳的那一列不會再改。之後的報告金額變少，就另記一筆扣回，算在報告那個月；金額變多會回 `more_than_paid`，要人先查。
+- 月份照台灣時間切。
 
 ## 部署與 migration（負責的 session 自行判斷）
 

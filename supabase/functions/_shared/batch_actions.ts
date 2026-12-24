@@ -33,6 +33,8 @@ export const BATCH_SITES: readonly BatchSite[] = [
   { file: "_shared/partner_usage.ts", expr: "!Array.isArray(raw)", times: 1, action: "partner_sync", label: "夥伴用量（用量列）", rule: "drop_one", note: "usage 不是陣列或超過 100 列只放棄用量、夥伴同步照常；某一列的對話編號／六個數字格式壞只丟那一列，其餘照收（#2708；後台 asn_relay_partner_usage_put 也是壞列只丟那一列並回 dropped 與 dropped_reasons）" },
   { file: "_shared/partners.ts", expr: "!Array.isArray(l)", times: 2, action: null, label: "解析資料庫回的 dropped 與 refused", rule: "not_input", note: "資料庫回應" },
   { file: "_shared/roster.ts", expr: "!Array.isArray(l)", times: 1, action: null, label: "解析資料庫回的門鈴主題", rule: "not_input", note: "資料庫回應" },
+  { file: "_shared/console_explore.ts", expr: "!Array.isArray(result.entries)", times: 1, action: null, label: "解析資料庫回的探索內容", rule: "not_input", note: "資料庫回應；沒有這一份就原樣回" },
+  { file: "_shared/console_image.ts", expr: "!Array.isArray(actions)", times: 1, action: null, label: "解析資料庫回的後台動作清單", rule: "not_input", note: "資料庫回應；不是陣列就當沒有權限" },
   { file: "_shared/line_push.ts", expr: "!Array.isArray(data?.targets)", times: 1, action: null, label: "解析資料庫回的 LINE 推播名單", rule: "not_input", note: "資料庫回應；不是陣列就整次不推，名單裡格式不對的那一筆跳過" },
   { file: "_shared/account_switch.ts", expr: "!Array.isArray(b.accounts)", times: 1, action: "acct_report", label: "帳號回報", rule: "drop_one", note: "名單本身不是陣列或超過 20 筆才整份拒絕；某個帳號的 vendor／email／plan／旗標格式壞只丟那一個，回 dropped 與 dropped_reasons（#2510；Edge 與資料庫的 asn_relay_acct_report、asn_relay_acct_roster_report 都是）" },
   { file: "_shared/account_switch.ts", expr: "!Array.isArray(ids)", times: 1, action: null, label: "解析資料庫回的 dropped", rule: "not_input", note: "資料庫回應" },
@@ -65,4 +67,5 @@ export const BATCH_SITES: readonly BatchSite[] = [
   { file: "_shared/rooms.ts", expr: "!Array.isArray(v)", times: 1, action: null, label: "群組自動收入的開頭字串", rule: "keep_whole", note: "評估後維持（#2506）：目前沒有呼叫端（只有測試）；套用規則時 matchAutoJoins 本來就略過壞的字串" },
   { file: "_shared/site_write.ts", expr: "!Array.isArray(v)", times: 1, action: null, label: "官網內容的文字清單", rule: "single_request", note: "同一筆官網記錄的內容，少一條會公開出缺漏的頁面；回應指出是哪個欄位（#2506）" },
   { file: "_shared/site_write.ts", expr: "!Array.isArray(r)", times: 1, action: null, label: "官網內容的關聯編號", rule: "single_request", note: "同上" },
+  { file: "_shared/explore_count.ts", expr: "!Array.isArray(o.items)", times: 1, action: "explore_count", label: "探索的顯示與點擊次數", rule: "keep_whole", note: "評估後維持（#6904）：次數由自己的畫面照內容檔的編號組出來，格式壞就不是正常畫面送的；這支不用登入就能叫，整包不收才不會被灌次數，少記一次不影響使用者" },
 ];

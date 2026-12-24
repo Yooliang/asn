@@ -2,6 +2,7 @@
 // 不碰 DOM、不碰 Tauri。存在 asn-me.json 的 session 欄位（跟其他偏好同一份存檔）。
 // 對象用夥伴 ID（partnerId）對應：夥伴改名後「節點/視窗名」變了，但夥伴 ID 不變，所以改名也找得回來；
 // 找不到（已刪除、已封存、後台沒這位）就略過，不產生空白分頁。
+import { exploreOn } from '../explore/explore-flag.mjs'
 import { isPanelTab, panelItem, panelKindOf, PANEL_KINDS } from '../settings/panels.mjs'
 import { normalizePinned, orderTabs } from '../roster/ctabs.mjs'
 
@@ -150,4 +151,4 @@ export function trailingThrottle(fn, ms, timers = { set: (f, ms) => setTimeout(f
 }
 
 /** 手機版重開要回到哪個大分頁（夥伴／對話／設定／通知；存的是分頁鍵不是位置，順序改了舊值照樣認得）；舊版存的第四格（'page'，平時是通知）回通知；壞值回對話 */
-export const restoreMobileTab = raw => (MOBILE_TABS.includes(raw) ? raw : raw === 'page' ? 'notice' : 'chats')
+export const restoreMobileTab = raw => (MOBILE_TABS.includes(raw) || (raw === 'explore' && exploreOn()) ? raw : raw === 'page' ? 'notice' : 'chats')

@@ -1091,6 +1091,24 @@
    "test": "test/ui/dialog-shell.test.mjs"
   },
   {
+   "key": "title|ui/pages/list/list.html|<asn-phone-head title=\"explore.goodsTitle\">",
+   "kind": "title",
+   "file": "ui/pages/list/list.html",
+   "anchor": "<asn-phone-head title=\"explore.goodsTitle\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/dialog-shell.test.mjs"
+  },
+  {
+   "key": "title|ui/pages/list/list.html|<asn-phone-head title=\"explore.title\">",
+   "kind": "title",
+   "file": "ui/pages/list/list.html",
+   "anchor": "<asn-phone-head title=\"explore.title\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/dialog-shell.test.mjs"
+  },
+  {
    "key": "title|ui/pages/list/list.html|<asn-phone-head title=\"fourthTitle\">",
    "kind": "title",
    "file": "ui/pages/list/list.html",

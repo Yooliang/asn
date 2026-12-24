@@ -30,6 +30,8 @@ import { acctRowRun } from '../../lib/mobile/mobile-acct.mjs'
 import { caps, isPhone, shellPorts as shellApi, windowPorts as windowApi } from '../../shells/current-shell.mjs'
 import { cliInstalled } from '../../lib/partner/partner.mjs'
 import { submenuNext } from '../../lib/roster/menu-place.mjs'
+import { EXPLORE_TAB } from '../../lib/explore/explore-flag.mjs'
+import { t } from '../../lib/i18n/t.mjs'
 import { NOTICE_TAB, isNoticeFriend } from '../../lib/notice/notice.mjs'
 import { activeFriends } from '../../lib/partner/archive.mjs'
 import { loggedOutFromCli, loggedOutFromStates, vendorStatesOf } from '../../lib/launch/auto-run.mjs'
@@ -154,7 +156,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const trackIndex = computed(() => narrowTrackIndex(swipe, swipeOrder, topShown.value))
     const pageStyle = key => {
       const off = paneOnly.value === '' ? 0 : narrowPageOffset(swipe, swipeOrder, topShown.value, key)
-      return off ? { transform: `translate3d(${off * 100}%, 0, 0)` } : {}
+      return { ...(swipeOrder.includes('explore') ? { order: swipeOrder.indexOf(key) } : {}), ...(off ? { transform: `translate3d(${off * 100}%, 0, 0)` } : {}) }
     }
     const swipeTargetKey = computed(() => narrowSwipeTargetKey(swipe, swipeOrder))
     const swipeNeighbor = computed(() => narrowNeighborKey(swipe, swipeOrder, swipeTargetKey.value || topShown.value))
@@ -200,7 +202,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const pageDone = a => { pageLoaded[a.key] = true }
     const pageBroken = a => { pageFail[a.key] = true }
     // 分頁列：好友的對話分頁，加上「指引：…」「設定：…」兩種面板分頁（各最多一個）
-    const tabItems = computed(() => ui.tabs.map(id => (id === NOTICE_TAB ? { id, panel: 'notice', nick: '通知', status: '', unread: 0 } : isPanelTab(id) ? panelTabItem(id.slice(1), ui.panel[id.slice(1)]) : isTermTab(id) ? termTabItem(terms.rows.find(r => r.id === termIdOf(id))) : tabFriend(id))).filter(Boolean))
+    const tabItems = computed(() => ui.tabs.map(id => (id === NOTICE_TAB ? { id, panel: 'notice', nick: '通知', status: '', unread: 0 } : id === EXPLORE_TAB ? { id, panel: 'explore', nick: t('explore.title'), status: '', unread: 0 } : isPanelTab(id) ? panelTabItem(id.slice(1), ui.panel[id.slice(1)]) : isTermTab(id) ? termTabItem(terms.rows.find(r => r.id === termIdOf(id))) : tabFriend(id))).filter(Boolean))
     const mergedTabs = computed(() => tabItems.value.filter(t => !t.panel))   // 只有好友的對話才有對話窗
     const chatTabMenu = ref('')
     const chatTabMenuPin = computed(() => (chatTabMenu.value ? isPinned(chatTabMenu.value, ui.pinnedChat) : false))
@@ -237,8 +239,8 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const tabFriendOf = id => withCallState(tabFriend(id), mergedCalls[id] || callBeats.isCalling(id))
     const hasIdleTabs = computed(() => callTick.value >= 0 && idleTabIds(ui.tabs, ui.pinnedChat, tabFriendOf).length > 0)
     const menuCloseIdle = () => { closeChatTabMenu(); applyChatTabClose(closeIdleChatTabs(ui, ui.pinnedChat, tabFriendOf)) }
-    const menuTogglePin = () => runTabMenu(id => { if (id === NOTICE_TAB) return; const r = toggleChatPin(ui, id, ui.pinnedChat); ui.pinnedChat = r.pinned; ui.tabs = r.tabs })
-    const chatTabMenuPanel = computed(() => isPanelTab(chatTabMenu.value) || chatTabMenu.value === NOTICE_TAB)
+    const menuTogglePin = () => runTabMenu(id => { if (id === NOTICE_TAB || id === EXPLORE_TAB) return; const r = toggleChatPin(ui, id, ui.pinnedChat); ui.pinnedChat = r.pinned; ui.tabs = r.tabs })
+    const chatTabMenuPanel = computed(() => isPanelTab(chatTabMenu.value) || chatTabMenu.value === NOTICE_TAB || chatTabMenu.value === EXPLORE_TAB)
     const isChatTabPinned = id => isPinned(id, ui.pinnedChat)
     const deviceDrop = sortState()
     const deviceDrag = computed(() => deviceDrop.key)

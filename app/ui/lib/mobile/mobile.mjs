@@ -9,10 +9,13 @@ import { EMPTY_PINS, normalizePins } from '../chat/chat-pins.mjs'
 import { PHONE_STT_LANGS, normalizeCfg } from '../voice/voice-prefs.mjs'
 import { SWIPE_BLOCK_BASE } from '../core/swipe-pager.mjs'
 import { OPEN_FAIL_TEXT, exportFailText } from './mobile-saved.mjs'
+import { exploreOn } from '../explore/explore-flag.mjs'
+import { t } from '../i18n/t.mjs'
 import { DEFAULT_VIBRATE_PREFS } from '../notice/notify-plan.mjs'
 
-export const TABS = ['list', 'chats', 'me', 'notice']
-export const TAB_LABEL = { chats: '對話', list: '夥伴', notice: NOTICE_LABEL, me: '設定' }
+export const phoneTabsOf = on => (on ? ['list', 'chats', 'explore', 'notice', 'me'] : ['list', 'chats', 'me', 'notice'])
+export const TABS = phoneTabsOf(exploreOn())
+export const TAB_LABEL = { chats: '對話', list: '夥伴', get explore() { return t('explore.title') }, notice: NOTICE_LABEL, me: '設定' }
 export const HOME_TAB = 'chats'
 export const FOURTH_SLOT = 'notice'
 export const tabLabel = (t, pageTitle = '') => (t === PAGE_TAB ? String(pageTitle ?? '') || NOTICE_LABEL : TAB_LABEL[t] ?? '')

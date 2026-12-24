@@ -5,6 +5,7 @@
 //! - `url_allowed`：廣告網址與 `open_url` 共用的檢查——只准 https、沒有帳密、主機名稱（不是 IP）在 `ALLOWED_HOSTS` 內。
 //! - 線上內容只是資料：前端一律當純文字顯示，不進 v-html。
 
+pub use crate::explore::image_uri::{image_data_uri, MAX_IMAGE_BYTES};
 use serde::Serialize;
 use serde_json::Value;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -15,7 +16,6 @@ pub const ALLOWED_HOSTS: [&str; 4] = ["myasn.app", "www.myasn.app", "asnmessenge
 const MAX_BYTES: usize = 64 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_ADS: usize = 10;
-const MAX_IMAGE_BYTES: usize = 300 * 1024;
 const SCHEMA_VERSION: i64 = 1;
 
 /// 網址能不能點開：https、無帳密、主機是網域名稱（IP 位址一律不行）且在允許清單、沒指定奇怪的埠
@@ -186,22 +186,6 @@ async fn download(url: &str, max: usize) -> Result<Vec<u8>, String> {
         buf.extend_from_slice(&chunk);
     }
     Ok(buf)
-}
-
-/// 驗證圖片真的是 PNG 或 WebP（看檔頭，不信副檔名）並轉成 data URI；其他一律 None
-pub fn image_data_uri(b: &[u8]) -> Option<String> {
-    use base64::{engine::general_purpose::STANDARD, Engine};
-    if b.len() > MAX_IMAGE_BYTES {
-        return None;
-    }
-    let mime = if b.starts_with(&[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a]) {
-        "image/png"
-    } else if b.len() > 12 && &b[0..4] == b"RIFF" && &b[8..12] == b"WEBP" {
-        "image/webp"
-    } else {
-        return None;
-    };
-    Some(format!("data:{mime};base64,{}", STANDARD.encode(b)))
 }
 
 /// 從官網抓廣告清單；任何失敗都回空陣列（前端改用打包備用）

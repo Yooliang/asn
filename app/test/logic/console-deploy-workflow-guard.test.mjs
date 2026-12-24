@@ -9,7 +9,7 @@ const root = new URL('../../../', import.meta.url)
 const FILE = '.github/workflows/console-deploy.yml'
 const read = rel => fs.readFileSync(new URL(rel, root), 'utf8').replace(/\r\n/g, '\n')
 const SECRET = allowedSecrets(FILE)[0]
-const PATHS = ['site_console/public/**', 'site_console/firebase.json', 'site_console/.firebaserc', 'release/FIREBASE_TOOLS_VERSION', '.github/workflows/console-deploy.yml']
+const PATHS = ['site_console/public/**', 'site_console/firebase.json', 'site_console/.firebaserc', 'site_console/preview/**', 'site_console/build-preview.mjs', 'app/ui/parts/explore*', 'app/ui/lib/explore/**', 'release/FIREBASE_TOOLS_VERSION', '.github/workflows/console-deploy.yml']
 const JOB_PERMS = { scope: 'contents: read|pull-requests: read', 'console-gate': 'contents: read' }
 const IF_MAIN = "(github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'"
 
@@ -25,7 +25,7 @@ export const checkConsole = raw => {
   if (/pull_request_target/.test(all)) bad.push('不准 pull_request_target')
   const listOf = (event, key) => (isMap(on[event]) && on[event][key] !== undefined ? asList(on[event][key]) : null)
   if (listOf('push', 'branches')?.join() !== 'main') bad.push('push 只能收 main')
-  if (listOf('push', 'paths')?.join() !== PATHS.join()) bad.push('push.paths 不是規定的五條（只動 console 網頁相關才部署）')
+  if (listOf('push', 'paths')?.join() !== PATHS.join()) bad.push('push.paths 不是規定的那幾條（只動 console 網頁和探索預覽用到的畫面才部署）')
   if (on.pull_request !== null) bad.push('pull_request 底下不准寫條件：每張 PR 都要觸發，由 scope 判斷要不要演練')
   if (Object.values(on).some(e => isMap(e) && 'tags' in e)) bad.push('不准 tags 觸發')
   bad.push(...topPermsProblems(wf))
@@ -136,7 +136,7 @@ test('#4297 console scope 那段 shell 真的跑：推 main、抓不到檔名預
   assert.equal(run('workflow_dispatch', ['docs/a.md']), 'true', '手動觸發一律跑')
   assert.equal(run('pull_request', ['site_console/collector/x.mjs']), 'false', '只動 collector 略過演練')
   assert.equal(run('pull_request', ['docs/a.md']), 'false', '只改文件略過演練')
-  for (const f of ['site_console/public/index.html', 'site_console/firebase.json', 'site_console/.firebaserc', 'release/FIREBASE_TOOLS_VERSION', '.github/workflows/console-deploy.yml']) {
+  for (const f of ['site_console/public/index.html', 'site_console/firebase.json', 'site_console/.firebaserc', 'site_console/build-preview.mjs', 'app/ui/parts/explore-page.mjs', 'app/ui/parts/explore.css', 'app/ui/lib/explore/explore-view.mjs', 'release/FIREBASE_TOOLS_VERSION', '.github/workflows/console-deploy.yml']) {
     assert.equal(run('pull_request', [f]), 'true', `動到 ${f} 要演練`)
   }
   assert.equal(run('pull_request', []), 'true', '檔案清單空預設跑')
