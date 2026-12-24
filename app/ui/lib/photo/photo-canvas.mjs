@@ -1,10 +1,3 @@
-// 傳照片／檔案前的處理（只能在瀏覽器／WebView 裡跑）。
-// 可重用的入口（截圖標註等功能直接呼叫，再交給 core.sendAttachment）：
-//   imageFromBlob(blob, name)  任何圖片 Blob → 長邊縮到 2048（短邊不足 1280 的長圖不縮，總像素 ≤ 8 MP）、轉 webp（逐步降品質到 ≤ 5 MB）、附 256 長邊縮圖
-//   fileFromBlob(blob, name)   一般檔案 Blob → 原樣（不壓縮、不轉檔），只檢查副檔名白名單與 25 MB
-//   attachmentFromFile(file)   選到的 File：圖片走 imageFromBlob，其餘走 fileFromBlob
-// 都回 { kind, name, data（base64）, width?, height?, thumb? }；格式與大小在送出前還會由 Rust 再檢查一次，這裡只是盡量做對。
-// 尺寸與規則在 photo.mjs（純函式，有單元測試）。
 import { gpsExif, webpWithExif } from './photo-location.mjs'
 import { photoLocationWanted } from '../settings/account-security.mjs'
 import { FILE_EXT_TEXT, FILE_MAX_BYTES, PHOTO_MAX_BYTES, PHOTO_PICK_MAX, THUMB_EDGE, cleanPhotoName, fileMimeOf, fitSize, isThumb, photoPlan, webpName } from './photo.mjs'
