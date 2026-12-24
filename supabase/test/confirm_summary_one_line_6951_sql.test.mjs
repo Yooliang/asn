@@ -61,7 +61,7 @@ async function world(...sqls) {
     const keys = Object.keys(args)
     return (await db.query(`select public.${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(', ')}) r`, keys.map(k => args[k]))).rows[0].r
   }
-  const g = await rpc('asn_relay_group_create', { p_user: U1, p_node: P1, p_name: '網站改版', p_ai: [`${W1}~${AI}`] })
+  const g = await rpc('asn_relay_group_create', { p_user: U1, p_node: P1, p_name: '網站改版', p_ai: [`${W1}~網站夥伴`] })
   const ask = summary => rpc('asn_relay_group_confirm_request', { p_node: W1, p_agent: AI, p_room: g.id, p_kind: 'data_change', p_summary: summary })
   const left = async () => (await db.query('select (select count(*)::int from relay.room_confirms) confirms, (select count(*)::int from relay.room_messages where room_id = $1) messages', [g.id])).rows[0]
   return { ask, left }
