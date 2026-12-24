@@ -81,9 +81,9 @@ pub(crate) struct OsRelease {
     pub pretty: String,
 }
 
-/// 讀 /etc/os-release 的 ID、VERSION_ID、PRETTY_NAME（不看 ID_LIKE，免得猜錯版本）
 pub(crate) fn parse_os_release(text: &str) -> OsRelease {
     let mut o = OsRelease::default();
+    let mut base = None;
     for line in text.lines() {
         let line = line.trim();
         if line.starts_with('#') {
@@ -95,8 +95,13 @@ pub(crate) fn parse_os_release(text: &str) -> OsRelease {
             "ID" => o.id = v.to_ascii_lowercase(),
             "VERSION_ID" => o.version_id = v.to_string(),
             "PRETTY_NAME" => o.pretty = v.to_string(),
+            field @ ("UBUNTU_CODENAME" | "DEBIAN_CODENAME") => base = pick::base_of(field, v).or(base),
             _ => {}
         }
+    }
+    if let Some((id, ver)) = base.filter(|_| !matches!(o.id.as_str(), "ubuntu" | "debian")) {
+        o.id = id.into();
+        o.version_id = ver.into();
     }
     o
 }
@@ -479,7 +484,7 @@ async fn ensure_inner<H: Downloader>(http: &H, root: &Path, force: bool, now_ms:
     }
     if !force {
         if let Some((kind, at)) = read_fail(root) {
-            if backoff_active(at, now_ms) {
+            if kind != FailKind::Unsupported && backoff_active(at, now_ms) {
                 return Err(FetchError { kind, detail: "退避期間".into(), skipped: true, lib: None });
             }
         }
