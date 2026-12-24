@@ -71,6 +71,40 @@ fn _4486_讀取失敗回未知_不更新也不重置最近進度時間_和讀到
     assert_eq!(never_read, ProgressStep { progress: UNKNOWN_PROGRESS, mark: None });
 }
 
+fn real_pair() -> (String, String) {
+    (real("claude-running-pair-1.txt"), real("claude-running-pair-2.txt"))
+}
+
+fn differing_rows(a: &str, b: &str) -> Vec<(String, String)> {
+    assert_eq!(a.lines().count(), b.lines().count(), "兩張真樣本要一樣高");
+    a.lines().zip(b.lines()).filter(|(x, y)| x != y).map(|(x, y)| (x.to_string(), y.to_string())).collect()
+}
+
+#[test]
+fn _6331_同一工作前後兩張真樣本_只差忙碌列的字形_已用時間_token數和思考字樣() {
+    let (first, second) = real_pair();
+    let rows = differing_rows(&first, &second);
+    assert_eq!(rows, [("✻ Drizzling… (4s · ↓ 34 tokens · thinking)".to_string(), "· Drizzling… (29s · ↓ 261 tokens · thinking more)".to_string())]);
+}
+
+#[test]
+fn _6331_同一工作前後兩張真樣本_只有動態內容在變_不算進度() {
+    let (first, second) = real_pair();
+    assert_eq!(steady_screen(&first), steady_screen(&second));
+    let (progress, _) = walk(&[(T0, ScreenRead::Seen(&first)), (T0 + 11 * MINUTE, ScreenRead::Seen(&second))]);
+    assert_eq!(progress, Progress { last_progress_at: Some(T0), via: ProgressVia::Screen });
+}
+
+#[test]
+fn _6331_真樣本多出一行回覆_就算有進度() {
+    let (first, second) = real_pair();
+    let busy_row = &differing_rows(&first, &second)[0].1;
+    let grown = second.replacen(&format!("\n\n{busy_row}"), &format!("\n● c1-sample\n\n{busy_row}"), 1);
+    assert_ne!(grown, second, "第二張裡要找得到忙碌列上方的空行");
+    let (progress, _) = walk(&[(T0, ScreenRead::Seen(&first)), (T0 + MINUTE, ScreenRead::Seen(&grown))]);
+    assert_eq!(progress.last_progress_at, Some(T0 + MINUTE));
+}
+
 #[test]
 fn _4486_只有動態內容變_spinner字形與已用時間token數不算進度_第二幀由真樣本改動態部分而來() {
     let first = running();

@@ -179,6 +179,18 @@
     "grok": "None",
     "pi": "None"
   },
+  "fixture/claude-running-pair-1.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/claude-running-pair-2.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
   "fixture/claude-running.txt": {
     "agy": "None",
     "claude": "None",

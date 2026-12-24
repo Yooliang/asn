@@ -172,6 +172,8 @@ mod tests {
             fx!("claude-idle-auto-mode"),
             fx!("claude-idle-after-reply"),
             fx!("claude-running"),
+            fx!("claude-running-pair-1"),
+            fx!("claude-running-pair-2"),
             fx!("claude-auto-mode-teach"),
             fx!("claude-lookalike-model-text"),
             fx!("claude-lookalike-tool-output"),

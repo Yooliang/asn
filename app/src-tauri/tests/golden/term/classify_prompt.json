@@ -29,6 +29,8 @@
   "fixture/claude-permission-write.txt": null,
   "fixture/claude-plan-approval.txt": null,
   "fixture/claude-resume-picker.txt": null,
+  "fixture/claude-running-pair-1.txt": null,
+  "fixture/claude-running-pair-2.txt": null,
   "fixture/claude-running.txt": null,
   "fixture/claude-trust-folder-yes-selected.txt": null,
   "fixture/claude-trust-folder.txt": null,

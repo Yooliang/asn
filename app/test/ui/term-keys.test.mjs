@@ -332,6 +332,7 @@ test('#3412 數字鈕：標籤、標題、無障礙文字都用接回後的完�
 test('#2738 編號選項：一般畫面（閒置、執行中、回答裡的編號清單、貼在回答裡的選單字樣、沒有編號的選單）一律不出數字鈕', () => {
   for (const f of [
     'term-screens/claude-idle-after-reply.txt', 'term-screens/claude-idle-auto-mode.txt', 'term-screens/claude-idle-manual-mode.txt', 'term-screens/claude-running.txt',
+    'term-screens/claude-running-pair-1.txt', 'term-screens/claude-running-pair-2.txt',
     'term-screens/claude-1799-reply-list-table-idle.synthetic.txt', 'term-screens/claude-1799-reply-list-table-no-input.synthetic.txt', 'term-screens/claude-1799-echo-numbered-no-input.synthetic.txt',
     'term-screens/claude-lookalike-model-text.txt', 'term-screens/claude-lookalike-tool-output.txt',
     'term-screens/claude-trust-folder.txt', 'term-screens/claude-trust-folder-yes-selected.txt', 'term-screens/claude-firstrun-theme.txt',

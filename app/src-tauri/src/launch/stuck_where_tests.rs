@@ -47,7 +47,7 @@ fn _3786_長得像確認畫面的別種文字_不誤報成信任或略過權限_
         assert_ne!(got.code, "trust");
         assert_ne!(got.code, "bypass_warning");
     }
-    for name in ["claude-idle-after-reply.txt", "claude-idle-auto-mode.txt", "claude-running.txt"] {
+    for name in ["claude-idle-after-reply.txt", "claude-idle-auto-mode.txt", "claude-running.txt", "claude-running-pair-1.txt", "claude-running-pair-2.txt"] {
         assert_eq!(where_stuck(&term(name)).code, "unknown", "{name}：認不得就不猜");
     }
     assert_eq!(where_stuck("隨便一段不是 Claude 畫面的文字\n第二行").code, "unknown");

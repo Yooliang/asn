@@ -51,6 +51,8 @@ const FIXTURES: &[(&str, &str)] = fixtures![
     "claude-permission-write.txt",
     "claude-plan-approval.txt",
     "claude-resume-picker.txt",
+    "claude-running-pair-1.txt",
+    "claude-running-pair-2.txt",
     "claude-running.txt",
     "claude-trust-folder-yes-selected.txt",
     "claude-trust-folder.txt",
