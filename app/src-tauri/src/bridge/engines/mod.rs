@@ -16,10 +16,9 @@ pub mod acp_renames;
 pub mod acp_sensitive;
 pub mod acp_worker;
 pub mod codex;
-// Codex 視窗的關閉與切換模型（#235，未實機驗證）；選單接線由 partner_ops 接上前先允許未使用
 #[allow(dead_code)]
 pub mod codex_ops;
-pub mod codex_state;
+pub mod codex_state; pub mod codex_lock;
 pub mod grok_adopt;
 pub mod mail_notes;
 pub mod partner_queue;
@@ -136,7 +135,9 @@ pub trait Engine: Send + Sync {
     fn default_window(&self) -> Option<String> {
         None
     }
-    /// 收件名在名單上找不到時，這個引擎要寄回的說明（核心只在「僅引擎」模式採用；Aegis 沿用 Node 版文字）；None＝用核心的「找不到」
+    fn window_pids(&self) -> Vec<u32> {
+        vec![]
+    }
     fn unreachable_reply(&self, _name: &str) -> Option<String> {
         None
     }
@@ -335,6 +336,9 @@ impl EngineSet {
     /// 這個引擎代號的信是不是「寄回成功才 ack」
     pub fn ack_after_reply(&self, engine: &str) -> bool {
         self.engines.iter().any(|e| e.id() == engine && e.ack_after_reply())
+    }
+    pub fn window_pids(&self) -> Vec<u32> {
+        self.engines.iter().flat_map(|e| e.window_pids()).collect()
     }
     pub fn always_replies(&self, engine: &str) -> bool {
         self.engines.iter().any(|e| e.id() == engine && e.always_replies())

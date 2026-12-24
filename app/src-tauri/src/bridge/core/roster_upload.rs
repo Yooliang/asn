@@ -111,7 +111,7 @@ impl Core {
             Some(l) => tokio::task::spawn_blocking(move || (l.summary(), l.closed_reason())).await.unwrap_or((Value::Null, None)),
             None => (Value::Null, None),
         };
-        let registered = super::procscan::registered_pids(&self.roster);
+        let registered = [super::procscan::registered_pids(&self.roster), self.engines.as_ref().map(|e| e.window_pids()).unwrap_or_default()].concat();
         let (mut procs, snap, stranded) = tokio::task::spawn_blocking(move || {
             let snap = crate::launch::console::window_snapshot();
             let scan = super::procscan::enabled();

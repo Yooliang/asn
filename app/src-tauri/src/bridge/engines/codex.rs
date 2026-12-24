@@ -225,6 +225,7 @@ struct Inner {
     outstanding_max_ms: u64,
     drain_warn_ms: u64,
     max_mail_chars: usize,
+    open_threads: Mutex<Vec<String>>,
     exists_only: bool,
     allow_full_access: bool,
     reply_note: bool,
@@ -268,6 +269,7 @@ impl CodexEngine {
             probed: tokio::sync::OnceCell::new(),
             usable: AtomicBool::new(false),
             health: Mutex::new(Health { ok: true, ..Default::default() }),
+            open_threads: Mutex::new(vec![]),
             by_name: Mutex::new(HashMap::new()),
             outstanding: Mutex::new(HashMap::new()),
             polling: AtomicBool::new(false),
@@ -518,6 +520,7 @@ impl Inner {
             out.push(w);
         }
         *self.by_name.lock().unwrap() = map;
+        *self.open_threads.lock().unwrap() = out.iter().filter_map(|w| w.session_id.clone()).collect();
         Some(out)
     }
 
@@ -646,6 +649,9 @@ impl Inner {
 impl Engine for CodexEngine {
     fn id(&self) -> &'static str {
         ENGINE_ID
+    }
+    fn window_pids(&self) -> Vec<u32> {
+        super::codex_lock::holders(&self.i.home, &self.i.open_threads.lock().unwrap())
     }
     fn start(&self) {
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<(String, String, String)>();
