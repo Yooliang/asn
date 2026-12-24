@@ -51,7 +51,7 @@ export const scopeOf = files => {
 
 export const EDGE_SKIP = [
   /^(README|AGENTS|CLAUDE|SECURITY|THIRD_PARTY_NOTICES)\.md$|^LICENSE$/,
-  /^docs\//,
+  /^docs\/(?!AUTH\.md$)/,
   /^\.github\/(?!workflows\/asn-backend-tests\.yml$)/,
   /^ci\/(?!scope\.mjs$|premerge-check\.mjs$)/,
   /^build\/(?!lib\/root\.mjs$)/,
