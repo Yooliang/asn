@@ -26,12 +26,14 @@ fn is_launch_row(id: &str, title: &str, profile: &str, kind: &str, typed: &str) 
     is_partner_window(profile, kind) && partner_label(id, title) == Some(typed)
 }
 
+pub(super) fn engine_of(os: &dyn switch::Os, p: &switch::Proc) -> Option<&'static str> {
+    let args = os.cmdline(p.pid).map(|l| switch::parse_cmdline(&l)).unwrap_or_default();
+    crate::bridge::procscan::engine_of_process(&p.name, &args)
+}
+
 fn engine_root(os: &dyn switch::Os, pid: u32) -> Option<(&'static str, u32)> {
     let table = os.processes();
-    let engine = |p: &switch::Proc| {
-        let args = os.cmdline(p.pid).map(|l| switch::parse_cmdline(&l)).unwrap_or_default();
-        crate::bridge::procscan::engine_of_process(&p.name, &args)
-    };
+    let engine = |p: &switch::Proc| engine_of(os, p);
     let mut cur = table.iter().find(|p| p.pid == pid)?;
     let own = engine(cur).filter(|e| matches!(*e, "codex" | "pi"))?;
     for _ in 0..table.len() {

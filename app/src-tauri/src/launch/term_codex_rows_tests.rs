@@ -125,7 +125,7 @@ fn _6437_codex_停在核准_提醒清單有這位_畫面往下走就消失_不�
     watch.tick(&rig.svc, 1_000_000, true, None, &quiet);
     let shown = crate::launch::term::partner_notices();
     assert_eq!(shown, vec![PartnerNotice { name: "小乙".into(), code: "codex_approval", partner_id: Some(code_of("小乙")) }]);
-    assert!(askable(&shown, &[]).is_empty(), "詢問卡還沒接上，不排進要問的名單");
+    assert_eq!(askable(&shown, &[]), vec![code_of("小乙")], "排進要問的名單，詢問卡才會去拿內容");
     *rig.runner.inner.screen.borrow_mut() = codex_screen("codex-running.synthetic.txt");
     watch.tick(&rig.svc, 1_060_000, true, None, &quiet);
     assert!(crate::launch::term::partner_notices().is_empty());
@@ -150,4 +150,135 @@ fn _6437_codex_視窗不跑只給_claude_的判斷_換帳號不代按_編號選�
         assert!(auto::take_asks().is_empty() && auto::take_notices().is_empty(), "{step}");
         assert!(crate::launch::term::partner_notices().is_empty() && crate::launch::term::askable_partners().is_empty(), "{step}");
     }
+}
+
+fn asking_codex(thread: &str, screen: &str) -> (Rig, String) {
+    fix_nonce();
+    let (rig, _) = mux_rig();
+    let (id, _) = rig.svc.start_window(Path::new(&rig.cwd), &codex_spec(thread)).unwrap();
+    let pane = rig.svc.snapshot_p(&id, true).unwrap().pane_id;
+    *rig.runner.inner.list_json.borrow_mut() = format!(r#"[{{"pane_id":{pane},"tab_id":1,"title":"codex","workspace":"asn-{id}"}}]"#);
+    *rig.runner.inner.screen.borrow_mut() = codex_screen(screen);
+    rig.runner.inner.descendants.borrow_mut().push(SESSION_PID);
+    note_by_session(&rig.svc, thread, "小乙", false);
+    (rig, id)
+}
+
+#[test]
+fn _6437_codex_停在核准_詢問卡拿得到全文與選項_只能看不能答() {
+    let (rig, _) = asking_codex(THREAD, "codex-approval-exec.synthetic.txt");
+    let me = code_of("小乙");
+    let offer = rig.svc.phone_offer_with(&me, Some(SESSION_PID)).unwrap();
+    assert!(offer.answer_in_window && offer.complete && offer.options.is_empty());
+    let body = crate::perm_remote::offer_body(&offer);
+    assert_eq!(body["window_name"], "小乙");
+    assert_eq!(body["answer_in_window"], true);
+    let text = body["prompt_text"].as_str().unwrap();
+    assert!(text.starts_with("  Would you like to run the following command?") && text.contains("$ echo hello world") && !text.contains('›') && !text.contains("Press enter"), "{text}");
+    assert_eq!(
+        body["options_full"],
+        serde_json::json!([
+            {"n": 1, "label": "Yes, proceed (y)", "kind": "allow_once"},
+            {"n": 2, "label": "Yes, and don't ask again for commands that start with `echo hello world` (p)", "kind": "allow_always"},
+            {"n": 3, "label": "No, and tell Codex what to do differently (esc)", "kind": "deny", "needs_text": true},
+        ])
+    );
+    for n in 1..=3 {
+        assert_eq!(rig.svc.phone_answer_with(&me, &offer.hash, n, Some(SESSION_PID)).unwrap_err(), "這個提示要到 Codex 視窗回答");
+    }
+    assert_eq!(sent(&rig), Vec::<String>::new());
+}
+
+#[test]
+fn _6437_傳到別台的只有全文_沒有選項也沒有新欄位() {
+    let (rig, _) = asking_codex(THREAD, "codex-approval-exec.synthetic.txt");
+    let me = code_of("小乙");
+    let mut offer = rig.svc.phone_offer_with(&me, Some(SESSION_PID)).unwrap();
+    let away = |offer: &PhoneOffer| crate::perm_remote::Entry { origin: crate::perm_remote::Origin::Partner(me.clone()), offer: offer.clone() }.body();
+    let mut keys: Vec<String> = away(&offer).as_object().unwrap().keys().cloned().collect();
+    keys.sort();
+    assert_eq!(keys, ["complete", "hash", "options", "prompt_text", "window_name"]);
+    assert_eq!(away(&offer)["options"], serde_json::json!([]));
+    offer.answer_in_window = false;
+    let shown = away(&offer);
+    assert_eq!(shown["options_full"].as_array().unwrap().iter().map(|o| o["n"].as_u64().unwrap()).collect::<Vec<_>>(), [1, 2], "別台收不到「要打字」這一欄，那一項不給鈕");
+    assert!(!shown.to_string().contains("needs_text"));
+}
+
+#[test]
+fn _6437_卡片的雜湊_游標移動不變_指令或選項不同就變_畫面不在了拿不到() {
+    let (rig, _) = asking_codex(THREAD, "codex-approval-exec.synthetic.txt");
+    let me = code_of("小乙");
+    let hash = |screen: String| {
+        *rig.runner.inner.screen.borrow_mut() = screen;
+        rig.svc.phone_offer_with(&me, Some(SESSION_PID)).map(|o| o.hash)
+    };
+    let text = codex_screen("codex-approval-exec.synthetic.txt");
+    let first = hash(text.clone()).unwrap();
+    assert_eq!(hash(text.replace("› 1. ", "  1. ").replace("  2. ", "› 2. ")).unwrap(), first);
+    assert_ne!(hash(text.replace("$ echo hello world", "$ rm -rf build")).unwrap(), first);
+    assert_ne!(hash(text.replace("(p)", "(x)")).unwrap(), first);
+    assert_eq!(hash(codex_screen("codex-running.synthetic.txt")).unwrap_err(), PROMPT_GONE);
+}
+
+#[test]
+fn _6437_看不到全部就標不完整_選項種類照固定字判斷() {
+    let (rig, _) = asking_codex(THREAD, "codex-approval-narrow.synthetic.txt");
+    let me = code_of("小乙");
+    assert!(!rig.svc.phone_offer_with(&me, Some(SESSION_PID)).unwrap().complete, "Codex 自己收掉了幾行");
+    let kinds = |file: &str| {
+        *rig.runner.inner.screen.borrow_mut() = codex_screen(file);
+        rig.svc.phone_offer_with(&me, Some(SESSION_PID)).unwrap().options_full.iter().map(|o| crate::launch::claude_screen::option_kind_code(o.kind)).collect::<Vec<_>>()
+    };
+    assert_eq!(kinds("codex-approval-network.synthetic.txt"), ["allow_once", "allow_always", "allow_always", "deny"]);
+    assert_eq!(kinds("codex-approval-permissions.synthetic.txt"), ["allow_always", "allow_always", "allow_always", "deny"], "這一輪都放行的影響不只一次");
+}
+
+struct Procs(Vec<(u32, u32, &'static str, String)>);
+
+impl crate::launch::switch::Os for Procs {
+    fn cmdline(&self, pid: u32) -> Option<String> {
+        self.0.iter().find(|p| p.0 == pid).map(|p| p.3.clone())
+    }
+    fn processes(&self) -> Vec<crate::launch::switch::Proc> {
+        self.0.iter().map(|p| crate::launch::switch::Proc { pid: p.0, ppid: p.1, name: p.2.into() }).collect()
+    }
+    fn alive(&self, _pid: u32) -> bool {
+        true
+    }
+    fn started_ms(&self, pid: u32) -> Option<u64> {
+        Some(if pid == MUX_PID { 1000 } else { 10_000 })
+    }
+    fn close_window(&self, _pid: u32) -> bool {
+        panic!("認程序不能送關閉訊息")
+    }
+    fn terminate(&self, _pid: u32) -> Result<(), String> {
+        panic!("認程序不能結束程序")
+    }
+}
+
+#[test]
+fn _6437_codex_的程序從自己那一格找_別格的_codex_與別的程式不算() {
+    let (rig, id) = asking_codex(THREAD, "codex-approval-exec.synthetic.txt");
+    let me = code_of("小乙");
+    let nonce = rig.svc.inner.lock().unwrap().sessions.iter().find(|s| s.id == id).and_then(|s| s.exit_nonce.clone()).unwrap();
+    let wrap = |nonce: &str| crate::launch::local::win_cmdline(&crate::launch::local::mux_wrapped_argv_sh(&["codex".to_string()], nonce, &[]));
+    let row = |pid, parent, exe, line: &str| (pid, parent, exe, line.to_string());
+    let others = || vec![row(MUX_PID, 1, "wezterm", ""), (300, MUX_PID, "sh", wrap("other")), row(301, 300, "codex", "codex resume x"), (200, MUX_PID, "sh", wrap(&nonce)), row(202, 200, "bash", "bash")];
+    rig.runner.inner.descendants.borrow_mut().extend([200, 201, 202, 300, 301]);
+    assert_eq!(rig.svc.codex_process_of(&Procs(others()), &me), None);
+    let mut all = others();
+    all.push((201, 200, "codex", format!("codex resume {THREAD}")));
+    assert_eq!(rig.svc.codex_process_of(&Procs(all), &me), Some(201));
+    assert_eq!(rig.svc.codex_process_of(&Procs(others()), &code_of("別人")), None);
+}
+
+#[test]
+fn _6437_claude_夥伴的詢問卡照舊能答_不帶新欄位() {
+    let rig = permission_rig();
+    let offer = rig.svc.phone_offer_with(&code_of("小乙"), Some(SESSION_PID)).unwrap();
+    let body = crate::perm_remote::offer_body(&offer);
+    assert!(!offer.answer_in_window && body.get("answer_in_window").is_none() && !body.to_string().contains("needs_text"));
+    rig.svc.phone_answer_with(&code_of("小乙"), &offer.hash, 1, Some(SESSION_PID)).unwrap();
+    assert_eq!(sent(&rig), ["1"]);
 }

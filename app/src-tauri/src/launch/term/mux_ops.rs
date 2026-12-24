@@ -320,7 +320,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         let g = self.inner.lock().unwrap();
         g.sessions
             .iter()
-            .filter(|s| s.kind == super::win_term::KIND_CLAUDE && wanted.current(s))
+            .filter(|s| (s.kind == super::win_term::KIND_CLAUDE || super::term_ident::is_codex(s)) && wanted.current(s))
             .filter(|s| {
                 if !s.window.mux {
                     return true;

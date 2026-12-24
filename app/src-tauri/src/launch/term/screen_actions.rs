@@ -1,3 +1,4 @@
+use super::codex_card::ANSWER_IN_CODEX;
 use super::*;
 use crate::launch::screen_catalog::CODEX_APPROVAL;
 
@@ -73,8 +74,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         Ok(Some((code, text)))
     }
 
-    /// 這一列標題上的夥伴名（只拿來顯示，不拿來認人）
-    fn row_display(&self, row: &str) -> DisplayName {
+    pub(super) fn row_display(&self, row: &str) -> DisplayName {
         let g = self.inner.lock().unwrap();
         let label = g.sessions.iter().find(|s| s.id == row).and_then(|s| partner_label(&s.id, &s.title)).unwrap_or("");
         DisplayName::new(label)
@@ -171,6 +171,9 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     }
 
     pub(super) fn phone_offer_with(&self, partner: &PartnerId, session_pid: Option<u32>) -> Result<PhoneOffer, String> {
+        if self.codex_row_of(partner).is_some() {
+            return self.codex_offer_with(partner, session_pid);
+        }
         let (snap, screen, p) = self.phone_checked(partner, session_pid)?;
         let offer = phone_offer(&self.row_display(&snap.id), &screen, p.clone(), Some(&snap.cwd));
         mismatch::note(&p, &offer);
@@ -185,8 +188,10 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         self.phone_answer_with(partner, hash, n, session_pid).map(|()| code)
     }
 
-    /// 手機按了一個選項。送之前全部重查：框還在、內容和選項沒變、這個數字還在選項裡。只送一個數字鍵，不帶 Enter
     pub(super) fn phone_answer_with(&self, partner: &PartnerId, hash: &str, n: u32, session_pid: Option<u32>) -> Result<(), String> {
+        if self.codex_row_of(partner).is_some() {
+            return Err(ANSWER_IN_CODEX.into());
+        }
         let (snap, screen, p) = self.phone_checked(partner, session_pid)?;
         let want = prompt_hash(&p);
         let shown = self.row_display(&snap.id);

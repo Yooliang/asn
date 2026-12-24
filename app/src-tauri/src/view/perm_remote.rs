@@ -1,13 +1,5 @@
-//! 手機回答 Claude 夥伴的權限框（#853，0.2.6）。電腦發現權限框就建請求，手機（本人簽章）按一個選項，
-//! 電腦領到後全部重查（`partner_phone_answer`），才送那個數字鍵。後台見 supabase/functions/_shared/perm_request.ts。
-//!
-//! 也涵蓋 AI 用選項框問的問題（AskUserQuestion）：單選能按，多選和一次多題看得到但不能按。
-//!
-//! 夥伴畫面原本不離開電腦，這裡是唯一的例外：只有權限框和選項框的文字與選項，只有 Claude 夥伴，只有這一個入口。
-//! `term_remote` 拒絕夥伴視窗的規則不動。內容經後台、只給本人，沒有端對端加密（擁有者定，設備金鑰放 0.2.7）。
 use std::collections::HashMap;
 
-/// 本人在這台電腦的對話裡回答自己夥伴的框（#2439）：同一份內容、同一支送鍵，只給本機畫面
 #[cfg(feature = "gui")] #[path = "ask_local.rs"]
 pub(crate) mod ask_local;
 
@@ -285,27 +277,12 @@ use serde_json::{json, Value};
 use crate::launch::term::PhoneOffer;
 
 #[cfg(any(term_host, test))]
-pub(crate) fn offer_body(o: &PhoneOffer) -> Value {
-    let options: Vec<Value> = o.options.iter().map(|x| json!({ "n": x.n, "label": x.label })).collect();
-    let mut body = json!({ "window_name": o.name, "prompt_text": o.text, "complete": o.complete, "options": options, "hash": o.hash });
-    // #1445：權限框另外帶完整選項、危險代碼、截斷前字數（舊後台不認得這幾欄，會照舊只收上面那些）
-    if !o.options_full.is_empty() {
-        let full: Vec<Value> = o.options_full.iter().map(|x| json!({ "n": x.n, "label": x.label, "kind": crate::launch::claude_screen::option_kind_code(x.kind) })).collect();
-        body["options_full"] = json!(full);
-        body["risk"] = json!({ "codes": o.risk.codes, "uncertain": o.risk.uncertain });
-        body["full_len"] = json!(o.full_len);
-    }
-    body
-}
-
+#[path = "perm_offer_body.rs"]
+mod body;
 #[cfg(any(term_host, test))]
-pub fn window_offer_body(o: &PhoneOffer, launch_id: Option<&str>) -> Value {
-    let mut body = offer_body(o);
-    if let Some(id) = launch_id {
-        body["launch_id"] = json!(id);
-    }
-    body
-}
+use body::for_other_devices;
+#[cfg(any(term_host, test))]
+pub(crate) use body::{offer_body, window_offer_body};
 
 #[cfg(any(term_host, test))]
 #[derive(Debug, Clone)]
@@ -333,7 +310,7 @@ impl Entry {
     pub fn body(&self) -> Value {
         let login = self.offer.is_login();
         let mut body = match &self.origin {
-            Origin::Partner(_) => offer_body(&self.offer),
+            Origin::Partner(_) => offer_body(&for_other_devices(&self.offer)),
             Origin::Window { launch_id, .. } => window_offer_body(&self.offer, Some(launch_id)),
         };
         let kind = if self.offer.is_login_code() { Some(crate::launch::claude_screen::LOGIN_CODE_KIND) } else { ask_kind(matches!(self.origin, Origin::Window { .. }), login) };

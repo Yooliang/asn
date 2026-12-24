@@ -1,4 +1,5 @@
 use super::*;
+use crate::launch::screen_catalog::CODEX_APPROVAL;
 
 pub(super) const PHONE_TEXT_MAX: usize = 16_000;
 
@@ -7,14 +8,11 @@ pub struct PhoneOffer {
     pub name: String,
     pub text: String,
     pub complete: bool,
-    /// 舊手機用的選項（0.2.20 以前只看這個）：權限框有危險、看不出全貌或不完整時只給拒絕（#1445 調查員二審第 1 點）
     pub options: Vec<super::claude_screen::ClaudeOption>,
-    /// 新手機用：權限框的完整原始選項與種類（#1445）。其他框是空的
     pub options_full: Vec<super::claude_screen::FullOption>,
-    /// 電腦端用完整內容判斷的危險代碼（#1445）。只有權限框會判斷
     pub risk: super::perm_risk::Risk,
-    /// 截斷前的字數（只給手機顯示「後面還有幾字」，不拿來判斷任何事）
     pub full_len: usize,
+    pub answer_in_window: bool,
     pub hash: String,
 }
 
@@ -65,10 +63,9 @@ pub(super) fn phone_offer(shown: &DisplayName, screen: &super::claude_screen::Cl
         basis.push_str(&format!("\u{0}full\u{0}{}\u{0}risk\u{0}{}\u{0}{}\u{0}len\u{0}{steady_len}\u{0}all\u{0}{}", full.join("\u{1}"), risk.codes.join(","), risk.uncertain, crate::term_remote::hash_hex(&steady)));
     }
     let hash = crate::term_remote::hash_hex(&basis);
-    PhoneOffer { name: shown.to_string(), text, complete, options, options_full, risk, full_len, hash }
+    PhoneOffer { name: shown.to_string(), text, complete, options, options_full, risk, full_len, answer_in_window: false, hash }
 }
 
-/// 給本機畫面的提醒：只有視窗名、固定代號與夥伴代號，沒有畫面內容
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct PartnerNotice {
     pub name: String,
@@ -143,7 +140,7 @@ pub(super) fn clear_published() {
 
 #[cfg(any(term_host, test))]
 pub fn askable(notices: &[PartnerNotice], unknown_menus: &[PartnerId]) -> Vec<PartnerId> {
-    let known = notices.iter().filter(|n| super::claude_screen::goes_to_phone(n.code)).filter_map(|n| n.partner_id.clone());
+    let known = notices.iter().filter(|n| n.code == CODEX_APPROVAL || super::claude_screen::goes_to_phone(n.code)).filter_map(|n| n.partner_id.clone());
     known.chain(unknown_menus.iter().cloned()).collect()
 }
 
@@ -177,7 +174,7 @@ pub(super) fn screen_watch_required() -> Result<(), String> {
 #[cfg(term_host)]
 pub fn partner_phone_offer(terms: &LiveTerms, partner: &PartnerId) -> Result<PhoneOffer, String> {
     screen_watch_required()?;
-    terms.phone_offer_with(partner, terms.live_session_of(partner))
+    terms.phone_offer_with(partner, terms.live_process_of(partner))
 }
 
 #[cfg(term_host)]
@@ -209,7 +206,7 @@ pub fn window_login_code_send(terms: &LiveTerms, notice: &PartnerNotice, hash: &
 #[cfg(term_host)]
 pub fn partner_phone_answer(terms: &LiveTerms, partner: &PartnerId, hash: &str, n: u32) -> Result<Option<&'static str>, String> {
     screen_watch_required()?;
-    terms.phone_answer_noting(partner, hash, n, terms.live_session_of(partner))
+    terms.phone_answer_noting(partner, hash, n, terms.live_process_of(partner))
 }
 
 #[cfg(term_host)]

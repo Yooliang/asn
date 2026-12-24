@@ -127,7 +127,7 @@ fn _3867_只有請求種類是_login_code_的列才走這條() {
 }
 
 fn login_offer() -> crate::launch::term::PhoneOffer {
-    crate::launch::term::PhoneOffer { name: "小乙".into(), text: crate::launch::claude_screen::LOGIN_CODE_PHONE_TEXT.into(), complete: true, options: Vec::new(), options_full: Vec::new(), risk: Default::default(), full_len: 6, hash: HASH.into() }
+    crate::launch::term::PhoneOffer { name: "小乙".into(), text: crate::launch::claude_screen::LOGIN_CODE_PHONE_TEXT.into(), complete: true, options: Vec::new(), options_full: Vec::new(), risk: Default::default(), full_len: 6, answer_in_window: false, hash: HASH.into() }
 }
 
 #[test]

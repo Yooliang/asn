@@ -564,7 +564,7 @@ mod open;
 mod read;
 mod port_impl;
 mod lookup;
-mod open_wait;
+mod codex_card; mod open_wait;
 mod peek;
 pub use self::open_wait::OpenPane;
 mod mux_ops;
