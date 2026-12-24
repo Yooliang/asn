@@ -62,7 +62,6 @@ export const BATCH_SITES: readonly BatchSite[] = [
   { file: "_shared/pairs.ts", expr: "!Array.isArray(params.attachment_ids)", times: 1, action: "room_post", label: "重送時的附件編號", rule: "single_request", note: "同一則訊息的附件；格式已由寄信附件那一列檢查，這裡只決定要不要查重送" },
   { file: "_shared/push_ctl.ts", expr: "!Array.isArray(data?.users)", times: 1, action: null, label: "解析資料庫回的推播收件人", rule: "not_input", note: "資料庫回應；不是陣列就整次不推，格式不對的那一筆跳過" },
   { file: "_shared/rooms.ts", expr: "!Array.isArray(res.data?.wake_info)", times: 1, action: null, label: "解析資料庫回的喚醒資訊", rule: "not_input", note: "資料庫回應" },
-  // ---- 帳號與群組設定（人在手機或電腦上設的，整份取代）
   { file: "_shared/account.ts", expr: "!Array.isArray(v)", times: 2, action: null, label: "帳號設定清單（排序／顯示／移除、聊天置頂）", rule: "keep_whole", note: "評估後維持（#2506）：整份取代加版本號，只寫一部分會讓版本號相同、各台內容不同而互相覆蓋；用戶端讀寫前已整理過" },
   { file: "_shared/groups.ts", expr: "!Array.isArray(v)", times: 1, action: null, label: "建群組／邀請的視窗鍵清單", rule: "keep_whole", note: "評估後維持（#2506）：人當場勾選、畫面看得到錯誤，悄悄少帶一位更糟" },
   { file: "_shared/rooms.ts", expr: "!Array.isArray(v)", times: 1, action: null, label: "群組自動收入的開頭字串", rule: "keep_whole", note: "評估後維持（#2506）：目前沒有呼叫端（只有測試）；套用規則時 matchAutoJoins 本來就略過壞的字串" },

@@ -1,7 +1,3 @@
-// 推播（#797 PR②）：手機註冊權杖的兩個動作，和「寄給本人」「夥伴在等你」之後決定推給誰、送 FCM。
-// 資料庫函式見 migrations/20261109100000_push_tokens.sql（PR①）和 20261109110000_push_recipient.sql。
-//   push_register／push_unregister：節點金鑰（手機本人那台）；權杖只交給資料庫，不回傳、不寫 log。
-//   notifyPush：收件人（p_user）只從伺服器端取：寄信結果裡的信編號、或金鑰所屬的節點；**不接受用戶端的任何參數**。
 import { fail, type Json, type Reply } from "./term_request.ts";
 import { cleanName, type Fcm, type FcmResult, type PushKind } from "./push_fcm.ts";
 import { UUID_RE } from "./id_format.ts";
