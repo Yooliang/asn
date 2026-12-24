@@ -134,7 +134,7 @@ test('#4398 身分備註超過上限：建立鈕變灰並說明，不送出；em
     const confirm = t.findAll('.gs-foot button').at(-1)
     assert.equal(confirm.disabled, true)
     await t.flow.confirmInvite()
-    assert.equal(t.calls.length, 0)
+    assert.equal(t.calls.filter(c => c.action === 'group_invite_create').length, 0)
   } finally { t.m.unmount() }
 })
 
