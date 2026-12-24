@@ -121,6 +121,7 @@ export const injectSource = table => `(() => {
   const T = ${JSON.stringify(table)};
   const missing = (globalThis.__smokeMissing = []);
   try { localStorage.removeItem('asnRosterCache') } catch (e) {}
+  try { localStorage.getItem('asnLang') || localStorage.setItem('asnLang', T.__lang ?? 'zh-Hant') } catch (e) {}
   if (T.__agentInstallUi) globalThis.__smokeAgentInstallUi = true;
   if (T.__fastPoll) { const si = globalThis.setInterval.bind(globalThis); globalThis.setInterval = (fn, ms, ...rest) => si(fn, ms === 15000 ? T.__fastPoll : ms, ...rest) }
   if (T.__launchInstallBtn) globalThis.__smokeLaunchInstallBtn = true;
