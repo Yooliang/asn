@@ -79,10 +79,12 @@ export function usePaneCompose({
     const scrollDown = follow.goLatest
     onUpdated(follow.noteAsk)
     // ---- 往上捲自動載入更舊的信：捲到距頂端 120px 內就向樞紐要；載入後停在原本看的那一則 ----
-    const older = reactive({})   // 好友 id → 'loading'｜'done'（沒有更早的了）
-    let armed = true, keep = null, holdUntil = 0   // holdUntil：跳到某一則的捲動期間不自動載入更舊的（#1530）；armed：上次失敗後要先離開頂端才再試；keep：載入前的 scrollTop／scrollHeight（載入完成後補償）
-    const getKeep = () => keep, setKeep = v => { keep = v }, setHoldUntil = v => { holdUntil = v }   // 跳到某一則（jumpToSeq）要借用 keep、改 holdUntil：這三個變數留在這一段，別段只能透過這三支讀寫（#2479 清債，切檔才加）
+    const older = reactive({})
+    let armed = true, keep = null, holdUntil = 0
+    const getKeep = () => keep, setKeep = v => { keep = v }, setHoldUntil = v => { holdUntil = v }
     const noteText = computed(() => olderNote(older[props.friend?.id], props.log.length > 0))
+    const olderFailed = computed(() => older[props.friend?.id] === 'failed')
+    function retryOlder() { armed = true; void checkTop() }
     function applyKeep() {
       const el = msgsEl.value
       if (el && keep) el.scrollTop = keepScroll(keep.top, keep.h, el.scrollHeight)
@@ -98,19 +100,19 @@ export function usePaneCompose({
     async function checkTop() {
       const el = msgsEl.value, f = props.friend
       if (!el || !f || !props.loadOlder || keep || Date.now() < holdUntil) return
-      if (!wantsOlder({ top: el.scrollTop, state: older[f.id], armed, visible: el.clientHeight > 0, hasLog: props.log.length > 0 })) return
+      if (!wantsOlder({ top: el.scrollTop, state: olderFailed.value ? undefined : older[f.id], armed, visible: el.clientHeight > 0, hasLog: props.log.length > 0 })) return
       const id = f.id
       older[id] = 'loading'
-      await nextTick()   // 頂端的小字長出來之後再量高度
+      await nextTick()
       keep = { top: el.scrollTop, h: el.scrollHeight }
       let r
       try { r = await props.loadOlder(id) } catch { r = { more: true, added: 0, error: true } }
       if (r?.error) armed = false
       if (r?.added > 0) loadedMore = true
-      older[id] = r && r.more === false ? 'done' : undefined
+      older[id] = r?.error ? 'failed' : r && r.more === false ? 'done' : undefined
       await nextTick()
       applyKeep()
-      await checkTop()   // 補償後仍在頂端附近（例如這批很短）就接著載入下一批
+      await checkTop()
     }
     function onScroll() {
       const el = msgsEl.value
@@ -270,7 +272,7 @@ export function usePaneCompose({
     return {
       composeLocked, tvEl, onTermUsed, abEl, canReopen, reopenPartner, termCompose, composeHint, composeTitle, sendLabel,
       collapsed, classes, side, displayOnly, loginText, isNotice, warn, barArrow, foldLocked, foldTip, lay,
-      isLine, lineRow, lrows, rkeys, scrollDown, followTail: follow.followTail, showLatest: follow.showLatest, getKeep, setKeep, setHoldUntil, noteText, onScroll, onRemoteScreen,
+      isLine, lineRow, lrows, rkeys, scrollDown, followTail: follow.followTail, showLatest: follow.showLatest, getKeep, setKeep, setHoldUntil, noteText, olderFailed, retryOlder, onScroll, onRemoteScreen,
       keyRowShown, pendingTerm, keysUsable, pressKey, waitSnap, numberKeyList, urlRow, onUrlRow, copyNote, copyScreen, openLogin,
       restoreDraft, send, mention, menuEl, mentionMore, syncMore, bodyHtml, composeFocus, lcToolsOpen,
       lcTyping, openLcTools, onComposeFocus, onComposeBlur, onDraftInput, pickMention, onComposeKey, onEnter,

@@ -81,6 +81,7 @@ test('純邏輯：捲動補償與觸發條件', () => {
   assert.equal(olderNote('done'), '沒有更早的訊息了（訊息保存 90 天）')
   assert.equal(olderNote('done', false), '')
   assert.equal(olderNote(undefined), '')
+  assert.equal(olderNote('failed'), '更早的訊息載不到。')
 })
 
 test('loadOlder：以最早一則的時間當 before，去重後接在前面；回來滿一頁＝還有更多', async () => {
