@@ -30,8 +30,10 @@ export interface AccountDeps {
 export interface Reply {
   status: number;
   body: Record<string, unknown>;
-  dropLink?: { node?: string };
+  dropLink?: DropLink;
 }
+
+export type DropLink = { node?: string; nodes?: string[] };
 
 const DEVICE_ID = /^[A-Za-z0-9_-]{16,64}$/;
 

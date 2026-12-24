@@ -6,7 +6,7 @@ import { GROUP_ACTIONS, handleGroupAction, inviteCaps, liffInviteBase, myCardDef
 import { handleAgentInbox } from "../_shared/agent_inbox.ts";
 import { readNodeInbox } from "../_shared/inbox_exclude.ts";
 import { handleLiffLogin, type LiffDeps, liffOrigins } from "../_shared/liff_login.ts";
-import { ACCOUNT_ACTIONS, type AccountDeps, cleanDisplayName, handleAccountAction } from "../_shared/account.ts";
+import { ACCOUNT_ACTIONS, type AccountDeps, cleanDisplayName, type DropLink, handleAccountAction } from "../_shared/account.ts";
 import { expectsReplyArgs } from "../_shared/expects_reply.ts";
 import { parseSelfName } from "../_shared/node_name.ts";
 import { handleWebPresence, parseAsnPresence } from "../_shared/asn_presence.ts";
@@ -172,6 +172,7 @@ const LIFF_INVITE_BASE = liffInviteBase((k) => Deno.env.get(k));
 const GATE_ORIGINS = [...WEB_ORIGINS, ...LIFF_ORIGINS];
 
 const linkDeps: LinkInternalDeps = { env: (k) => Deno.env.get(k), fetch: (url, init) => fetch(url, init), now: Date.now };
+const dropWebLink = (tenant: string | null, d: DropLink) => d.nodes ? revokeLinks(linkDeps, tenant, d.nodes) : revokeLink(linkDeps, tenant, d.node);
 async function dropNodeLink(node: string): Promise<void> {
   if (!linkInternalEnabled(linkDeps.env)) return;
   const { data, error } = await db.rpc("asn_relay_node_tenant", { p_node: node });
@@ -265,7 +266,7 @@ async function handle(req: Request): Promise<Response> {
     await announceWebLogin({ ring, push: { rpc: async (fn, args) => await db.rpc(fn, args), fcm }, background: signal.background }, web);
     const w = await handleWebAction({ rpc: async (fn, args) => await db.rpc(fn, args) }, action ?? "", web, async () => await req.json().catch(() => null));
     if (w) {
-      if (w.dropLink) await revokeLink(linkDeps, web.me.tenant_id, w.dropLink.node);
+      if (w.dropLink) await dropWebLink(web.me.tenant_id, w.dropLink);
       for (const t of w.bellTopics) await ring(t);
       return json(w.status, w.body);
     }
@@ -800,7 +801,7 @@ async function handle(req: Request): Promise<Response> {
   }
   if (action && DEVICE_WEB_ACTIONS.has(action) && req.method === "POST") {
     const r = await handleDeviceWebAction({ rpc, verifyJwt: accountDeps.verifyJwt }, me, action, req.headers.get(SIGN_HEADER), await req.json().catch(() => null));
-    if (r.dropLink) await revokeLink(linkDeps, me.tenant_id, r.dropLink.node);
+    if (r.dropLink) await dropWebLink(me.tenant_id, r.dropLink);
     for (const t of r.bellTopics) await ring(t);
     return json(r.status, r.body);
   }

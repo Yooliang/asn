@@ -89,7 +89,7 @@ const CASES: Record<string, Case> = {
 };
 const NEW_KEY_EACH_TIME = ["register", "node_create"];
 
-Deno.test("#6212 登出、金鑰重發、設備移除成功後，各自撤銷對的節點（全部登出撤整個帳號），帳號取自後台不取自請求；撤完才敲門鈴", async () => {
+Deno.test("#6212 登出、金鑰重發、設備移除成功後，各自撤銷對的節點（全部登出沒拿到清單時撤整個帳號），帳號取自後台不取自請求；撤完才敲門鈴", async () => {
   for (const [name, [action, auth, body, node]] of Object.entries(CASES)) {
     const f = fake(OK);
     const sent = { ...(body as Record<string, unknown>), tenant_id: "evil", asn_tenant: "evil" };
@@ -166,6 +166,33 @@ const EXPIRED: Record<string, [action: string, touch: Record<string, unknown>, s
   "收掉到期的之後名額還是滿的": ["whoami", { error: "too_many", ended: ENDED }, 429],
   "打不放行的動作時發現到期": ["leave", { error: "signed_out", ended: ENDED }, 401],
 };
+
+const ALL_WAYS: [name: string, rpc: string][] = [["網頁全部登出", "asn_relay_web_logout_all"], ["設備頁全部登出", "asn_relay_device_web_logout"]];
+
+Deno.test("#6212 全部登出：資料庫有回網頁節點清單時只撤那幾個，電腦與手機不斷；清單不回給用戶端", async () => {
+  for (const [name, rpc] of ALL_WAYS) {
+    const [action, auth, body] = CASES[name];
+    for (const nodes of [["web1", "web2"], []]) {
+      const f = fake({ ...OK, [rpc]: { count: nodes.length, bell_topics: ["bell"], nodes } });
+      const { value } = await withLink(true, () => relayCall(f.deps, WHO, action, body, auth));
+      assertEquals([value.status, value.body], [200, { ok: true, count: nodes.length }], name);
+      assertEquals(f.revoked.sort((a, b) => String(a.node).localeCompare(String(b.node))), nodes.map((node) => ({ tenant: TENANT, node })), name);
+      assertEquals(f.order.at(-1), "ring", name);
+    }
+  }
+});
+
+Deno.test("#6212 全部登出：舊版資料庫沒回清單、清單形狀不對或太長，退回撤整個帳號", async () => {
+  const many = Array.from({ length: 21 }, (_, i) => "web" + i);
+  for (const [name, rpc] of ALL_WAYS) {
+    const [action, auth, body] = CASES[name];
+    for (const nodes of [undefined, null, "web1", ["web1", 7], many]) {
+      const f = fake({ ...OK, [rpc]: { count: 1, bell_topics: ["bell"], nodes } });
+      const { value } = await withLink(true, () => relayCall(f.deps, WHO, action, body, auth));
+      assertEquals([value.status, f.revoked], [200, [{ tenant: TENANT, node: undefined }]], name + JSON.stringify(nodes));
+    }
+  }
+});
 
 Deno.test("#6843 資料庫收掉到期的網頁登入時，關掉那幾個網頁節點的連線；回應碼照舊、清單不回給網頁", async () => {
   for (const [name, [action, touch, status]] of Object.entries(EXPIRED)) {
