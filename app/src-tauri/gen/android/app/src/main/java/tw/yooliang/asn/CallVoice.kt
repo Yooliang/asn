@@ -162,7 +162,7 @@ class CallVoice(private val activity: MainActivity) {
   private fun speakNow(id: String, text: String) {
     val t = tts ?: return
     if (t.speak(text, TextToSpeech.QUEUE_ADD, null, id) == TextToSpeech.ERROR) {
-      ev("tts-error") { put("id", id); put("message", "語音合成失敗") }
+      ev("tts-error") { put("id", id); put("code", CODE_SYNTH_FAILED); put("message", "語音合成失敗") }
     }
   }
 
@@ -172,22 +172,22 @@ class CallVoice(private val activity: MainActivity) {
       val t = tts
       if (status != TextToSpeech.SUCCESS || t == null) {
         pending.clear()
-        ev("tts-error") { put("message", "手機的語音合成引擎沒有啟動") }
+        ev("tts-error") { put("code", CODE_ENGINE_OFF); put("message", "手機的語音合成引擎沒有啟動") }
         return@TextToSpeech
       }
       var r = t.setLanguage(Locale.TAIWAN)
       if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) r = t.setLanguage(Locale.CHINESE)
       if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) {
         pending.clear()
-        ev("tts-error") { put("message", "這支手機沒有中文語音，請到系統設定的「文字轉語音」安裝") }
+        ev("tts-error") { put("code", CODE_NO_VOICE); put("message", "這支手機沒有中文語音，請到系統設定的「文字轉語音」安裝") }
         return@TextToSpeech
       }
       t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
         override fun onStart(utteranceId: String?) {}
         override fun onDone(utteranceId: String?) { ev("tts-done") { put("id", utteranceId ?: "") } }
         @Deprecated("舊版回呼")
-        override fun onError(utteranceId: String?) { ev("tts-error") { put("id", utteranceId ?: ""); put("message", "語音合成失敗") } }
-        override fun onError(utteranceId: String?, errorCode: Int) { ev("tts-error") { put("id", utteranceId ?: ""); put("message", "語音合成失敗") } }
+        override fun onError(utteranceId: String?) { ev("tts-error") { put("id", utteranceId ?: ""); put("code", CODE_SYNTH_FAILED); put("message", "語音合成失敗") } }
+        override fun onError(utteranceId: String?, errorCode: Int) { ev("tts-error") { put("id", utteranceId ?: ""); put("code", CODE_SYNTH_FAILED); put("message", "語音合成失敗") } }
       })
       ttsReady = true
       while (pending.isNotEmpty()) { val (id, text) = pending.removeFirst(); speakNow(id, text) }

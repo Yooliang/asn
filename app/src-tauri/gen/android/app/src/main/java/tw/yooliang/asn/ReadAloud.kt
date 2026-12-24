@@ -72,7 +72,7 @@ class ReadAloud(private val activity: MainActivity) {
     val t = tts ?: return
     applyVoice(t, voiceId)
     if (t.speak(text, TextToSpeech.QUEUE_ADD, null, id) == TextToSpeech.ERROR) {
-      ev("read-error") { put("id", id); put("message", "語音合成失敗") }
+      ev("read-error") { put("id", id); put("code", CODE_SYNTH_FAILED); put("message", "語音合成失敗") }
     }
   }
 
@@ -83,7 +83,7 @@ class ReadAloud(private val activity: MainActivity) {
         initFailed = "手機的語音合成引擎沒有啟動"
         Log.w("ASN", "念出：$initFailed")
         pending.clear()
-        ev("read-error") { put("message", initFailed) }
+        ev("read-error") { put("code", CODE_ENGINE_OFF); put("message", initFailed) }
         if (wantVoicesEvent) { wantVoicesEvent = false; ev("read-voices") { put("voices", JSONArray()); put("langs", JSONArray()); put("error", initFailed) } }
         return@TextToSpeech
       }
@@ -92,8 +92,8 @@ class ReadAloud(private val activity: MainActivity) {
         override fun onDone(utteranceId: String?) { ev("read-done") { put("id", utteranceId ?: "") } }
         override fun onStop(utteranceId: String?, interrupted: Boolean) { ev("read-done") { put("id", utteranceId ?: "") } }
         @Deprecated("舊版回呼")
-        override fun onError(utteranceId: String?) { ev("read-error") { put("id", utteranceId ?: ""); put("message", "語音合成失敗") } }
-        override fun onError(utteranceId: String?, errorCode: Int) { ev("read-error") { put("id", utteranceId ?: ""); put("message", "語音合成失敗") } }
+        override fun onError(utteranceId: String?) { ev("read-error") { put("id", utteranceId ?: ""); put("code", CODE_SYNTH_FAILED); put("message", "語音合成失敗") } }
+        override fun onError(utteranceId: String?, errorCode: Int) { ev("read-error") { put("id", utteranceId ?: ""); put("code", CODE_SYNTH_FAILED); put("message", "語音合成失敗") } }
       })
       ready = true
       if (wantVoicesEvent) { wantVoicesEvent = false; val o = voicesJson(t); o.put("t", "read-voices"); emit(o) }

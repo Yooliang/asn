@@ -4,7 +4,7 @@ import { phoneSttLangTag } from '../voice/voice-prefs.mjs'
 import { speakableText } from '../voice/tts-player.mjs'
 import { speechSegments } from '../voice/speech-split.mjs'
 import { engineKey } from '../roster/tabs.mjs'
-import { plainMessage } from '../notice/plain-errors.mjs'
+import { cannotSpeakText } from './mobile-speak.mjs'
 import { isAsnWindow } from '../roster/roster.mjs'
 import { isDisplayOnly } from '../partner/display-only.mjs'
 import { CALL_END_NOTE, splitCallEnd } from '../call/call-end.mjs'
@@ -186,7 +186,7 @@ export function createMobileCall({
         if (!speakingNow()) speakDone()
         return
       case 'tts-error':
-        setNote(state, `念不出來：${plainMessage(e, '語音合成失敗')}`, true)
+        setNote(state, cannotSpeakText(e), true)
         outstanding.clear(); try { native.stopSpeak() } catch { /* 已停 */ }
         speakDone(); return
       case 'background': if (state.active) { setNote(state, BACKGROUND_TEXT); void end({ keepNote: true }) } return

@@ -45,12 +45,12 @@ object ExportedItem {
     return rest.length in 1..MAX_DIGITS && rest.all { it in '0'..'9' }
   }
 
-  /** 給人看的位置：系統實際存下的顯示名稱（同名時系統會改成「檔名 (1)」）；查不到（null 或空白）才退回原檔名 */
-  fun shownLocation(storedName: String?, fallbackName: String): String =
-    SHOWN_DIR + (storedName?.takeIf { it.isNotBlank() } ?: fallbackName)
+  /** 給人看的檔名：系統實際存下的顯示名稱（同名時系統會改成「檔名 (1)」）；查不到（null 或空白）才退回原檔名 */
+  fun shownName(storedName: String?, fallbackName: String): String = storedName?.takeIf { it.isNotBlank() } ?: fallbackName
 
-  /** 匯出成功的回報：{"label":"下載/ASN/檔名","uri":"content://..."}。純文字拼出來，不靠 Android 的 org.json（單元測試才跑得起來） */
-  fun exportResultJson(label: String, uri: String): String = "{\"label\":" + jsonQuote(label) + ",\"uri\":" + jsonQuote(uri) + "}"
+  /** 匯出成功的回報：{"label":"下載/ASN/檔名","name":"檔名","uri":"content://..."}。純文字拼出來，不靠 Android 的 org.json（單元測試才跑得起來） */
+  fun exportResultJson(name: String, uri: String): String =
+    "{\"label\":" + jsonQuote(SHOWN_DIR + name) + ",\"name\":" + jsonQuote(name) + ",\"uri\":" + jsonQuote(uri) + "}"
 
   // ---------- 失敗的回報（#2751）：橋上的方法失敗一律回 {"error":"原因代碼","detail":"…"}，不回空字串、不空吞 ----------
   // 代碼只給 log 與前端分流用（畫面上只出現白話），而且要和前端 `mobile-saved.mjs` 的 BRIDGE_FAIL_CODES 一模一樣（守門測試逐個對照）。

@@ -59,7 +59,8 @@ export function parseExportResult(raw, log = () => {}) {
     log(`外殼匯出的回報看不懂，當作匯出失敗：${raw.slice(0, 200)}`)
     return null
   }
-  return { label: o.label, uri: typeof o.uri === 'string' ? o.uri : '' }
+  const label = typeof o.name === 'string' && o.name ? t('saved.place', { name: o.name }) : o.label
+  return { label, uri: typeof o.uri === 'string' ? o.uri : '' }
 }
 
 /**

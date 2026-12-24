@@ -7,6 +7,9 @@
 import { speakableText, SPEAK_MAX } from '../voice/tts-player.mjs'
 import { speechSegments } from '../voice/speech-split.mjs'
 import { plainMessage } from '../notice/plain-errors.mjs'
+import { t } from '../i18n/t.mjs'
+
+export const cannotSpeakText = e => t('phone_voice.cannot_speak', { reason: plainMessage(e, t('err.phone_voice.synth_failed')) })
 
 // 名字刻意不用 fresh／online：這是「訊息多舊就不念」，不是設備在線的新鮮度（#2161 守門管的是後者）
 export const AUTO_SPEAK_MAX_AGE_MS = 5 * 60_000   // 自動念只念這麼近以內寄來的信；更舊的是補收的歷史，不念
@@ -60,7 +63,7 @@ export function createMobileSpeaker({
       outstanding.add(id)
       try { native.speak(id, seg, String(voice() ?? '')) } catch (e) { outstanding.delete(id); log(`念出失敗：${e?.message}`) }
     }
-    if (!outstanding.size) { setState('', 'idle', '這支手機現在念不出來。'); return false }
+    if (!outstanding.size) { setState('', 'idle', t('phone_voice.no_speech_now')); return false }
     dog = setTimer(() => { dog = null; try { native.stop() } catch { /* 已停 */ } log('念出保險計時到了，外殼沒回報念完'); finish() }, SPEAK_DOG_BASE_MS + [...say].length * SPEAK_DOG_PER_CHAR_MS)
     return true
   }
@@ -76,7 +79,7 @@ export function createMobileSpeaker({
     if (e.t === 'read-done') { if (outstanding.delete(e.id) && !outstanding.size) finish(); return }
     if (e.t === 'read-error') {
       log(`念出錯誤：${e.message ?? ''}`)
-      const msg = `念不出來：${plainMessage(e, '語音合成失敗')}`
+      const msg = cannotSpeakText(e)
       queue = []; try { native.stop() } catch { /* 已停 */ }
       clearTimer(dog); dog = null; outstanding.clear()
       setState('', 'idle', msg)

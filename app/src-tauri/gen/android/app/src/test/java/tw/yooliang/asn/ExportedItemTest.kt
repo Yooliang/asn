@@ -127,22 +127,22 @@ class ExportedItemTest {
   // ---------- 匯出成功的回報與給人看的位置 ----------
 
   @Test fun exportResultJsonCarriesLabelAndUri() {
-    assertEquals("{\"label\":\"下載/ASN/報告.pdf\",\"uri\":\"$good\"}", ExportedItem.exportResultJson("下載/ASN/報告.pdf", good))
+    assertEquals("{\"label\":\"下載/ASN/報告.pdf\",\"name\":\"報告.pdf\",\"uri\":\"$good\"}", ExportedItem.exportResultJson("報告.pdf", good))
   }
 
   @Test fun exportResultJsonEscapesAwkwardFileNames() {
-    val label = "下載/ASN/a\"b\\c\nd\te" + 0x2028.toChar() + "f.pdf"
-    assertEquals("{\"label\":\"下載/ASN/a\\\"b\\\\c\\nd\\te\\u2028f.pdf\",\"uri\":\"$good\"}", ExportedItem.exportResultJson(label, good))
+    val name = "a\"b\\c\nd\te" + 0x2028.toChar() + "f.pdf"
+    assertEquals("{\"label\":\"下載/ASN/a\\\"b\\\\c\\nd\\te\\u2028f.pdf\",\"name\":\"a\\\"b\\\\c\\nd\\te\\u2028f.pdf\",\"uri\":\"$good\"}", ExportedItem.exportResultJson(name, good))
   }
 
-  @Test fun shownLocationUsesTheNameTheSystemActuallyStored() {
-    assertEquals("下載/ASN/報告 (1).pdf", ExportedItem.shownLocation("報告 (1).pdf", "報告.pdf"))
+  @Test fun shownNameUsesTheNameTheSystemActuallyStored() {
+    assertEquals("報告 (1).pdf", ExportedItem.shownName("報告 (1).pdf", "報告.pdf"))
   }
 
-  @Test fun shownLocationFallsBackToOriginalNameWhenLookupFails() {
-    assertEquals("下載/ASN/報告.pdf", ExportedItem.shownLocation(null, "報告.pdf"))
-    assertEquals("下載/ASN/報告.pdf", ExportedItem.shownLocation("", "報告.pdf"))
-    assertEquals("下載/ASN/報告.pdf", ExportedItem.shownLocation("   ", "報告.pdf"))
+  @Test fun shownNameFallsBackToOriginalNameWhenLookupFails() {
+    assertEquals("報告.pdf", ExportedItem.shownName(null, "報告.pdf"))
+    assertEquals("報告.pdf", ExportedItem.shownName("", "報告.pdf"))
+    assertEquals("報告.pdf", ExportedItem.shownName("   ", "報告.pdf"))
   }
 
   @Test fun jsonQuoteEscapesControlCharacters() {

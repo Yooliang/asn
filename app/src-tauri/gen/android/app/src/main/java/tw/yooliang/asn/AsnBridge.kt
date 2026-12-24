@@ -102,7 +102,7 @@ class AsnBridge(private val activity: MainActivity) {
         if (resolver.update(created, values, null, null) < 1) return fail(ExportedItem.NOT_PUBLISHED)
       }
       val item = uri ?: return fail(ExportedItem.NOT_CREATED)
-      val result = ExportedItem.exportResultJson(ExportedItem.shownLocation(displayNameOf(item), src.name), item.toString())
+      val result = ExportedItem.exportResultJson(ExportedItem.shownName(displayNameOf(item), src.name), item.toString())
       done = true
       return result
     } catch (e: Exception) {
