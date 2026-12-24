@@ -38,6 +38,17 @@ export function closeAtEnd() {
   after(async () => { await closeEach(perTest); await closeEach(shared) })
 }
 
+const KEEP_BUILT = 4
+const builtAfter = new Map()
+
+async function dumpAfter(steps) {
+  const db = new fastClass()
+  try {
+    for (const sql of steps) await db.exec(sql)
+    return await db.dumpDataDir('none')
+  } finally { await db.close() }
+}
+
 let fastClass = null
 
 /** 空資料庫的匯出檔：執行器（ci/run-root-tests.mjs）有給共用快取目錄（ROOT_TESTS_SHARED_DIR）就整批只建一次、各支讀同一份；
@@ -80,6 +91,15 @@ export async function fastPGlite() {
     constructor(...args) {
       const dumpOnly = args.length === 1 && args[0] && Object.keys(args[0]).join() === 'loadDataDir'
       super(...(dumpOnly ? [{ ...fast, ...args[0] }] : args.length ? args : [fast]))
+    }
+
+    static async after(steps) {
+      const key = steps.join('\0')
+      if (!builtAfter.has(key)) {
+        if (builtAfter.size >= KEEP_BUILT) builtAfter.delete(builtAfter.keys().next().value)
+        builtAfter.set(key, dumpAfter(steps))
+      }
+      return new fastClass({ loadDataDir: await builtAfter.get(key) })
     }
   }
   return fastClass
