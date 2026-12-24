@@ -84,15 +84,23 @@ test('#6201 閒置時物件能休眠：連上、心跳、續期、推下行、�
 })
 
 test('#6201 鬧鐘不會把閒置的物件一直叫醒：有連線時下一次排在到期時，沒有連線也沒有撤銷紀錄就不再排', async () => {
-  const state = fakeState()
-  const link = new AccountLink(state, env)
-  const { server } = await accept(link, inner())
-  await link.alarm()
-  assert.equal(state.alarms.at(-1), server.attachment.connExp * 1000)
-  assert.ok(state.alarms.every((ms) => ms >= (now() + 600) * 1000))
-  server.serializeAttachment({ ...server.attachment, connExp: now() - 1 })
-  const before = state.alarms.length
-  await link.alarm()
+  let server
+  let before
+  const { state } = await watchIdle((s) => new AccountLink(s, env), {
+    連上: async ({ link }) => {
+      server = (await accept(link, inner())).server
+    },
+    有連線時的鬧鐘: async ({ link, state }) => {
+      await link.alarm()
+      assert.equal(state.alarms.at(-1), server.attachment.connExp * 1000)
+      assert.ok(state.alarms.every((ms) => ms >= (now() + 600) * 1000))
+    },
+    沒有連線時的鬧鐘: async ({ link, state }) => {
+      server.serializeAttachment({ ...server.attachment, connExp: now() - 1 })
+      before = state.alarms.length
+      await link.alarm()
+    },
+  })
   assert.equal(state.alarms.length, before)
 })
 
