@@ -68,7 +68,6 @@ impl End {
     }
 }
 
-/// T 這邊要的外部動作
 pub trait TPort {
     fn window_ok(&mut self) -> bool;
     fn window_gone(&mut self) -> bool;
