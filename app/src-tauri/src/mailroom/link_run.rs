@@ -351,7 +351,7 @@ where
         let mut wait = self.until_due().unwrap_or_default().max(floor);
         if self.told != Some(fall.kind) {
             self.told = Some(fall.kind);
-            (self.sinks.log)(&format!("{}，{} 秒後再試，先照舊用門鈴：{}", told_text(fall.kind), wait.as_secs(), fall.why));
+            (self.sinks.log)(&format!("{}，{} 秒後再試，先照舊用門鈴：{}", told_text(fall.kind), wait.as_secs_f64().round(), fall.why));
         }
         let offer = fall.replaced() && !self.pressed.take().is_some_and(|at| at.elapsed() < self.pace.steady);
         let relay = front.relay.clone();
