@@ -440,7 +440,7 @@ pub fn install_real() -> Result<Value, String> {
     let (_, ext, auto) = real_state(&files);
     let ext = ext.ok_or("找不到 ASN 附的 pi 擴充（安裝可能不完整），請重新安裝 ASN")?;
     install_in_words(&pi, &ext, auto, &RealRunner::default(), &files)?;
-    auto_write(&auto_pref_dir(), true, true);   // 使用者自己按了啟用：之後視為允許自動安裝
+    auto_write(&auto_pref_dir(), true, true);
     Ok(with_auto(real_state(&files).0.to_json()))
 }
 
@@ -450,7 +450,7 @@ pub fn remove_real() -> Result<Value, String> {
     let pi = real_pi().ok_or("這台電腦找不到 pi，沒辦法執行移除")?;
     let (_, ext, _) = real_state(&files);
     remove_in_words(&pi, ext.as_deref(), &RealRunner::default(), &files)?;
-    auto_write(&auto_pref_dir(), false, true);   // 使用者關掉：不再自動裝回
+    auto_write(&auto_pref_dir(), false, true);
     Ok(with_auto(real_state(&files).0.to_json()))
 }
 

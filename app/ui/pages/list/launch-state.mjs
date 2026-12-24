@@ -192,7 +192,7 @@ export async function runPiSetup(call, doneText) {
   piSetup.busy = true; piSetup.confirm = false; sayPiSetup('')
   try { piSetup.raw = await call(); sayPiSetup(doneText) } catch (e) { sayPiSetup(piSetupError(e), true) } finally { piSetup.busy = false }
 }
-if (!info.shot) void reloadReleases()   // 啟動時先讀一次（讀成功的 Rust 端留 10 分鐘，之後開設定頁不重抓）
+if (!info.shot) void reloadReleases()
 export async function loadLaunchPrefs() {
   if (!launchSetupApi) return
   try {
