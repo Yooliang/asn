@@ -7,6 +7,8 @@ use std::fs::File;
 use std::io::{ErrorKind, Result as IoResult};
 use std::path::{Path, PathBuf};
 
+const ROWS: &str = ".jsonl";
+
 pub(crate) type Answer<T> = Result<T, Value>;
 
 pub(crate) fn refuse(code: &str) -> Value {
@@ -86,7 +88,7 @@ impl Ledger {
     pub(crate) fn rooms(&self) -> Answer<Vec<String>> {
         let mut ids: Vec<String> = file_names(&self.root.join("rooms"))?
             .iter()
-            .filter_map(|n| n.strip_suffix(".state.json").or_else(|| n.strip_suffix(".jsonl")))
+            .filter_map(|n| n.strip_suffix(".state.json").or_else(|| n.strip_suffix(ROWS)))
             .filter(|id| crate::identity::valid_id(id))
             .map(String::from)
             .collect();
@@ -103,9 +105,13 @@ impl Ledger {
         self.root.join("archive").join(id)
     }
 
+    pub(crate) fn archive_file(&self, id: &str, day: &str) -> PathBuf {
+        self.archive_dir(id).join([day, ROWS].concat())
+    }
+
     pub(crate) fn archive_days(&self, id: &str) -> Answer<BTreeSet<String>> {
         let is_day = |d: &&str| ledger_old_days(&json!({"days": [d], "now": 0}))["ok"] == true;
-        Ok(file_names(&self.archive_dir(id))?.iter().filter_map(|n| n.strip_suffix(".jsonl")).filter(is_day).map(String::from).collect())
+        Ok(file_names(&self.archive_dir(id))?.iter().filter_map(|n| n.strip_suffix(ROWS)).filter(is_day).map(String::from).collect())
     }
 
     pub(crate) fn hold(&self, id: &str) -> Answer<File> {
@@ -338,16 +344,12 @@ impl Room {
         Ok(())
     }
 
-    pub(crate) fn archive_path(&self, day: &str) -> PathBuf {
-        self.ledger.archive_dir(&self.id).join(format!("{day}.jsonl"))
-    }
-
     pub(crate) fn archive_rows(&self, span: &Span) -> Answer<Vec<Value>> {
-        Ok(whole(read_rows(&self.archive_path(&span.day))?.0, span.from, span.to))
+        Ok(whole(read_rows(&self.ledger.archive_file(&self.id, &span.day))?.0, span.from, span.to))
     }
 
     pub(crate) fn rewrite_archive(&self, day: &str, rows: &[Value]) -> Answer<()> {
-        private_fs::write_private(&self.archive_path(day), lines_of(rows).as_bytes()).map_err(|e| failed(&format!("cannot rewrite the archive of {}", self.id), e))
+        private_fs::write_private(&self.ledger.archive_file(&self.id, day), lines_of(rows).as_bytes()).map_err(|e| failed(&format!("cannot rewrite the archive of {}", self.id), e))
     }
 
     pub(crate) fn rows_after(&self, seq: i64) -> Answer<Vec<Value>> {
@@ -402,7 +404,7 @@ fn rebuild(ledger: &Ledger, id: &str, hot: &[Value]) -> Answer<Saved> {
     let before_hot = hot.first().map_or(i64::MAX, |r| seq_of(r) - 1);
     let mut archives: Vec<Span> = Vec::new();
     for day in ledger.archive_days(id)? {
-        let (rows, _) = read_rows(&ledger.archive_dir(id).join(format!("{day}.jsonl")))?;
+        let (rows, _) = read_rows(&ledger.archive_file(id, &day))?;
         let (Some(first), Some(last)) = (rows.first(), rows.last()) else { continue };
         let from = archives.last().map_or(seq_of(first), |a| a.to + 1);
         let to = row_end(last).min(before_hot);
