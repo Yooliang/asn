@@ -53,6 +53,26 @@ test('一直停在探索頁：時間到了自己換，不上網；內容沒變�
   assert.equal(day.asked.length, 1)
 })
 
+test('停在探索頁換過一次之後就不再重畫；正在抓的時候不會再問一次', async () => {
+  const item = (key, start) => ({ key, category: 'ai', lang: 'zh', start, title: key, summary: '摘要', source: '來源', source_lang: 'zh', source_date: '', url: 'https://news.test.tw/' })
+  const doc = JSON.parse(text(1, '2026-12-31'))
+  const news = [item('n1', '2026-12-20'), item('n2', '2026-12-25')]
+  const day = rig({ replies: [{ same: false, etag: '', text: JSON.stringify({ ...doc, news_categories: [{ key: 'ai', label: 'AI' }], news }) }], at: Date.parse('2026-12-24T23:50:00') })
+  await day.x.open()
+  assert.deepEqual(day.st.data.news.map(x => x.key), ['n1'])
+  day.clock.now += 20 * 60_000; day.x.stay()
+  const after = day.st.data
+  assert.deepEqual(after.news.map(x => x.key), ['n2', 'n1'])
+  day.clock.now += 60_000; day.x.stay()
+  assert.equal(day.st.data, after)
+  let free = null
+  const asked = [], x = createExplore({ st: exploreState(), api: { fetch: etag => { asked.push(etag); return new Promise(ok => { free = ok }) } }, cache: exploreCache(memory()), platform: 'desktop', now: () => day.clock.now, log() {} })
+  const going = x.open()
+  day.clock.now += EXPLORE_STAY_MS * 2; x.stay()
+  assert.equal(asked.length, 1)
+  free(fresh(1)); await going
+})
+
 test('第一次打開就沒網路：停著的時候半小時後自己再試', async () => {
   const r = rig({ replies: [new Error('斷線'), fresh(1)] })
   await r.x.open()

@@ -1,6 +1,3 @@
-import { computed, ref, reactive, watch } from './boot.mjs'
-import { ui } from './core-roster.mjs'
-import { applyChatTabClose, activateTab } from './chat-open.mjs'
 import { closeChatTab, openChatTab } from '../../lib/roster/ctabs.mjs'
 import { exploreApi, linkApi } from '../../lib/core/tauri.mjs'
 import { afterExplore } from '../../lib/explore/explore-beside.mjs'
@@ -12,7 +9,9 @@ import { t } from '../../lib/i18n/t.mjs'
 import { shellKind } from '../../shells/current-shell.mjs'
 import { bindNarrowBoxBack } from './narrow-claim-back.mjs'
 
-export function useExplore({ topShown, paneOnly, goTop, backToList, sheetNav }) {
+const { computed, ref, reactive, watch } = Vue
+
+export function useExplore({ ui, applyChatTabClose, activateTab, topShown, paneOnly, goTop, backToList, sheetNav }) {
   if (!exploreOn()) return { on: false }
   const st = reactive(exploreState())
   const srcs = reactive({})
