@@ -22,6 +22,18 @@ pub(super) fn is_partner_window(profile: &str, kind: &str) -> bool {
     !kind.is_empty() || profile == "pi"
 }
 
+impl Session {
+    pub(super) fn is_partner(&self) -> bool {
+        is_partner_window(&self.profile, &self.kind)
+    }
+}
+
+impl StoreTerm {
+    pub(super) fn is_partner(&self) -> bool {
+        is_partner_window(&self.profile, &self.kind)
+    }
+}
+
 fn is_launch_row(id: &str, title: &str, profile: &str, kind: &str, typed: &str) -> bool {
     is_partner_window(profile, kind) && partner_label(id, title) == Some(typed)
 }

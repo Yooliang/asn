@@ -96,3 +96,49 @@ fn _3113_pi_結束後的窗格跟其他夥伴一樣收掉() {
     assert_eq!(kill_panes(&rig.runner), 1);
     assert!(rig.svc.inner.lock().unwrap().sessions.is_empty());
 }
+
+fn hold(rig: &Rig, id: &str, who: &str) {
+    rig.svc.inner.lock().unwrap().sessions.iter_mut().find(|s| s.id == id).unwrap().partner_id = Some(who.parse().unwrap());
+}
+
+fn typed(rig: &Rig) -> Vec<String> {
+    rig.runner.args().into_iter().filter(|a| a.iter().any(|x| x == "send-text")).filter_map(|a| a.last().cloned()).collect()
+}
+
+#[test]
+fn _6565_pi_的視窗_照名字與代號都找得到_看得到畫面也打得進字() {
+    let rig = fixed_rig();
+    let id = rig.svc.start_pi(Path::new(&rig.cwd), &pi_argv(), &pi_env()).unwrap().0;
+    hold(&rig, &id, "p_00000000000000000001");
+    let who: PartnerId = "p_00000000000000000001".parse().unwrap();
+    assert_eq!(rig.svc.partner_term_id("小皮"), Ok(id.clone()), "別台送來的是名字");
+    assert_eq!(rig.svc.term_id_of_partner(Some(&who)), Ok(id.clone()), "這台照代號找");
+    assert!(rig.svc.in_service_of_partner(Some(&who)));
+    assert_eq!(rig.svc.partner_term_state(Some(&who)).state, crate::launch::term::TermState::Ok, "對話頁問終端在不在");
+    *rig.runner.inner.screen.borrow_mut() = "pi 的畫面\n".into();
+    let (shown, _) = crate::launch::term_port::read_screen(&rig.svc, "小皮", crate::launch::term::REMOTE_META_MAX_AGE).unwrap();
+    assert!(shown.contains("pi 的畫面"), "{shown}");
+    for key in ["你好", "\r"] {
+        rig.svc.view_input(&id, key, false).unwrap();
+    }
+    assert_eq!(typed(&rig), ["你好", "\r"]);
+}
+
+#[test]
+fn _6565_終端面板自己開的列不是夥伴_照舊找不到() {
+    let rig = fixed_rig();
+    let id = rig.svc.start_pi(Path::new(&rig.cwd), &pi_argv(), &pi_env()).unwrap().0;
+    hold(&rig, &id, "p_00000000000000000001");
+    rig.svc.inner.lock().unwrap().sessions.iter_mut().find(|s| s.id == id).unwrap().profile = "grok".into();
+    assert!(rig.svc.partner_term_id("小皮").is_err());
+    assert!(!rig.svc.in_service_of_partner(Some(&"p_00000000000000000001".parse().unwrap())));
+}
+
+#[test]
+fn _6565_pi_改名後終端標題跟著改_用新名字找得到() {
+    let rig = fixed_rig();
+    let id = rig.svc.start_pi(Path::new(&rig.cwd), &pi_argv(), &pi_env()).unwrap().0;
+    assert_eq!(rig.svc.relabel_partner("小皮", "小波"), Relabel::Done { rows: 1 });
+    assert_eq!(rig.svc.partner_term_id("小波"), Ok(id));
+    assert!(rig.svc.partner_term_id("小皮").is_err());
+}

@@ -58,16 +58,12 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         self.state_of_rows(|s| wanted(session_key(s)), |t| wanted(parked_key(t)), "認不出這個視窗在哪個終端窗格")
     }
 
-    /// 兩種查法共用，只看共用終端服務裡的夥伴列：`current`／`parked` 挑出要問的那一列。
-    /// 對照表裡有是 `Ok`，在暫時接不回的列裡是 `Waiting`，都沒有是 `Gone`（原因用 `missing`）
     fn state_of_rows(&self, current: impl Fn(&Session) -> bool, parked: impl Fn(&StoreTerm) -> bool, missing: &str) -> TermStateInfo {
         let g = self.inner.lock().unwrap();
-        if g.sessions.iter().any(|s| s.window.mux && !s.kind.is_empty() && current(s)) {
+        if g.sessions.iter().any(|s| s.window.mux && s.is_partner() && current(s)) {
             return TermStateInfo { state: TermState::Ok, reason: String::new() };
         }
-        // 放在 parked 裡的列一律當「暫時接不回」：有記原因就用它，沒記（理論上不會發生）也不能叫人重開——
-        // 重開會再開出一個，而原本那個可能還在
-        match g.parked.iter().find(|t| t.mux && !t.kind.is_empty() && parked(t)) {
+        match g.parked.iter().find(|t| t.mux && t.is_partner() && parked(t)) {
             Some(t) => {
                 let reason = g.parked_info.get(&t.id).map_or_else(|| "對照表有這位夥伴的終端，還沒接回".to_string(), |i| i.reason.clone());
                 TermStateInfo { state: TermState::Waiting, reason }
