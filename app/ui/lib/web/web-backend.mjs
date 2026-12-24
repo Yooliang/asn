@@ -1,3 +1,4 @@
+import { timeoutSignal } from './timeout-signal.mjs'
 import { CONNECT_FAILED, OFFLINE_TEXT } from '../notice/plain-errors.mjs'
 
 export const WEB_USER_HEADER = 'x-asn-user'
@@ -33,7 +34,7 @@ export function createBackend({ base, session, fetchFn = (...a) => globalThis.fe
       headers: { [WEB_USER_HEADER]: `Bearer ${session.token()}`, [WEB_DEVICE_HEADER]: session.deviceId(), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       ...(keepalive ? { keepalive: true } : {}),
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: timeoutSignal(timeoutMs),
     }
     let res
     try { res = await fetchFn(urlOf(base, action, query), init) } catch (e) {

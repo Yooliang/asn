@@ -1,3 +1,4 @@
+import { timeoutSignal } from './timeout-signal.mjs'
 import { FILE_MAX_BYTES, FILE_TYPES, PHOTO_MAX_BYTES, cleanPhotoName, fileMimeOf, photoText } from '../photo/photo.mjs'
 import { UUID, NODE_ID, WEB_BODY_MAX, bodyTooLong } from './web-requests.mjs'
 
@@ -80,7 +81,7 @@ export async function sendAttachment({ backend, base, fetchFn = (...a) => global
   if (typeof init.upload_url !== 'string') throw new Error('ASN 沒有給上傳網址')
   if (!sameHost(init.upload_url, base)) throw new Error('上傳網址不在 ASN 的主機上，已取消')
   let put
-  try { put = await fetchFn(init.upload_url, { method: 'PUT', headers: { 'content-type': photo.mime }, body: photo.bytes, signal: AbortSignal.timeout(120_000) }) } catch (e) {
+  try { put = await fetchFn(init.upload_url, { method: 'PUT', headers: { 'content-type': photo.mime }, body: photo.bytes, signal: timeoutSignal(120_000) }) } catch (e) {
     log('[ASN]', `網頁附件上傳失敗：${e?.name ?? 'Error'}`)
     throw new Error('照片上傳失敗，請檢查網路後再試')
   }
@@ -106,7 +107,7 @@ async function loadAttachment({ backend, base, fetchFn = (...a) => globalThis.fe
   const mime = String(info.mime ?? '')
   if (!Object.values(FILE_TYPES).includes(mime) && mime !== 'image/webp') throw new Error('不認得的檔案型別，已取消')
   let res
-  try { res = await fetchFn(info.url, { signal: AbortSignal.timeout(120_000) }) } catch (e) {
+  try { res = await fetchFn(info.url, { signal: timeoutSignal(120_000) }) } catch (e) {
     log('[ASN]', `網頁附件下載失敗：${e?.name ?? 'Error'}`)
     throw new Error('下載失敗，請檢查網路後再試')
   }

@@ -1,3 +1,4 @@
+import { timeoutSignal } from './timeout-signal.mjs'
 import { UNREADABLE_TEXT } from '../update/releases.mjs'
 
 export const SITE_CACHE_MS = 10 * 60 * 1000
@@ -26,7 +27,7 @@ export function createSiteReleases({ base, anon, fetchFn = (...a) => globalThis.
   return async ({ force = false } = {}) => {
     if (!force && cached && now() - cached.at < SITE_CACHE_MS) return cached.rows
     try {
-      const res = await fetchFn(releasesUrl(base), { headers: { apikey: anon, authorization: `Bearer ${anon}`, accept: 'application/json' }, signal: AbortSignal.timeout(10_000) })
+      const res = await fetchFn(releasesUrl(base), { headers: { apikey: anon, authorization: `Bearer ${anon}`, accept: 'application/json' }, signal: timeoutSignal(10_000) })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const rows = parseReleases(await res.json())
       cached = { at: now(), rows }
