@@ -1,6 +1,8 @@
 use super::caller::{backend, find_caller, identity, relay};
+use super::card::{NO_OWNER_CODE, NO_OWNER_TEXT};
 use super::env::Env;
 use super::{Fail, Io, R};
+use crate::one_line::is_one_line;
 use crate::relay::encode_component;
 use serde_json::{json, Value};
 
@@ -13,7 +15,7 @@ const USAGE: &str = "用法：
     --seq 要是點名你的那一則；--summary 一行、500 字內；同一則只能開一張；問的人是你的主人就不用開，直接做
     對方送出後，群組裡會有一則點名你的「【已送出執行卡 #短碼】」；用 asn room --room-read <群組> --json 讀，那則帶 card_request、short 跟這裡印的一樣，才算真的送出（只看內文不算，別人打得出一樣的字）
     做完之後用 asn room card-use --seq <原本點名你的那一則> --kind exec 扣 1 張執行卡；對方按了先不要或過了 24 小時，就不做
-結束碼：0 已開（或問的人是主人、不用開）、10 對方的執行卡用完了、11 問的人已經不在群組裡、12 這一則已經開過、3 不是成員、找不到或認不出你、4 後端錯誤。";
+結束碼：0 已開（或問的人是主人、不用開）、10 對方的執行卡用完了、11 問的人已經不在群組裡、12 這一則已經開過、13 後台查不到這台電腦的主人、3 不是成員、找不到或認不出你、4 後端錯誤。";
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Req {
@@ -57,7 +59,7 @@ pub fn parse_args(argv: &[String]) -> R<Req> {
     if s.is_empty() {
         return Err(Fail::new(1, format!("請用 --summary 用一句話說明要做什麼\n{USAGE}")));
     }
-    if s.chars().any(|c| c.is_control() || c == '\u{2028}' || c == '\u{2029}') {
+    if !is_one_line(s) {
         return Err(Fail::new(1, format!("--summary 只能一行，不能有換行或控制字元\n{USAGE}")));
     }
     if s.chars().count() > SUMMARY_MAX {
@@ -83,6 +85,9 @@ pub fn failure(e: &str) -> Fail {
     }
     if e.contains("already_requested") {
         return Fail::new(12, "這一則已經開過執行卡請求了，等對方送出；對方按了先不要或過期，就請對方重新問一次");
+    }
+    if e.contains("no_owner") {
+        return Fail::new(NO_OWNER_CODE, format!("{NO_OWNER_TEXT}，開不了執行卡請求；先不要動手，請你的主人確認這台電腦有沒有登入 ASN 帳號"));
     }
     if e.contains("forbidden") {
         return Fail::new(11, "問的人已經不在群組裡，不能請對方送出執行卡");
