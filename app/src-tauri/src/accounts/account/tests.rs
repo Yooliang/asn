@@ -224,3 +224,35 @@ fn 名下節點比對() {
     let nodes = json!([{ "id": "H" }, { "id": "t5-x" }]);
     assert!(node_in_list(&nodes, "H") && !node_in_list(&nodes, "W") && !node_in_list(&Value::Null, "H"));
 }
+
+#[test]
+fn 專案設定驗證() {
+    let ok = json!({
+        "projects": [{ "id": "aaaaaaaaaa", "name": "官網 改版", "born": 10, "at": 11, "x": 1 }],
+        "removed": [{ "id": "bbbbbb", "at": 5 }, { "id": "cccccc", "at": 6, "into": "aaaaaaaaaa" }],
+        "members": [{ "chat": "n1/p_0123456789abcdef0123", "project": "aaaaaaaaaa", "at": 12, "x": 1 }, { "chat": "room:g1", "project": "", "at": 13 }],
+        "rev": 3, "extra": 1
+    });
+    let clean = clean_projects(&ok).unwrap();
+    assert_eq!(
+        clean,
+        json!({
+            "projects": [{ "id": "aaaaaaaaaa", "name": "官網 改版", "born": 10, "at": 11 }],
+            "removed": [{ "id": "bbbbbb", "at": 5 }, { "id": "cccccc", "at": 6, "into": "aaaaaaaaaa" }],
+            "members": [{ "chat": "n1/p_0123456789abcdef0123", "project": "aaaaaaaaaa", "at": 12 }, { "chat": "room:g1", "project": "", "at": 13 }],
+            "rev": 3
+        })
+    );
+    let bad = |f: &dyn Fn(&mut Value)| { let mut v = ok.clone(); f(&mut v); clean_projects(&v).is_err() };
+    for (list, key, value) in [
+        ("projects", "id", json!("ABCDEF")), ("projects", "id", json!("abc")), ("projects", "name", json!("")), ("projects", "name", json!("字".repeat(21))), ("projects", "name", json!("a\nb")), ("projects", "at", json!(0)), ("projects", "born", json!("1")),
+        ("removed", "into", json!("X")), ("removed", "at", json!(-1)),
+        ("members", "chat", json!("")), ("members", "chat", json!("x".repeat(201))), ("members", "project", json!("NO")), ("members", "project", json!(null)), ("members", "at", json!(1.5)),
+    ] {
+        assert!(bad(&|v| v[list][0][key] = value.clone()), "{list} {key} {value}");
+    }
+    assert!(bad(&|v| v["projects"] = json!((0..31).map(|i| json!({ "id": format!("project{i}"), "name": "a", "born": 1, "at": 1 })).collect::<Vec<_>>())));
+    assert!(bad(&|v| v["removed"] = json!((0..101).map(|i| json!({ "id": format!("project{i}"), "at": 1 })).collect::<Vec<_>>())));
+    assert!(bad(&|v| v["members"] = json!((0..401).map(|i| json!({ "chat": format!("room:{i}"), "project": "", "at": 1 })).collect::<Vec<_>>())));
+    assert!(bad(&|v| v["rev"] = json!(-1)) && bad(&|v| { v.as_object_mut().unwrap().remove("members"); }));
+}

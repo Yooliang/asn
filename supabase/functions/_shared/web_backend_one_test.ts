@@ -9,7 +9,7 @@ const USER = "11111111-1111-4111-8111-111111111111";
 const CHROME_LINUX = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36";
 const ADDED = [
   "asn_presence", "send", "sent_status", "attach_init", "attach_commit", "attach_url", "inbox_peek", "quota_read",
-  "account_settings", "account_device_prefs", "account_chat_pins", "account_name", "tts", "tts_voices",
+  "account_settings", "account_device_prefs", "account_chat_pins", "account_projects", "account_name", "tts", "tts_voices",
 ];
 const CARD_READS = ["group_card_empty_list", "group_card_find", "group_note_list"];
 const RESUME = ["resume"];

@@ -199,7 +199,7 @@ export const AsnLookPanel = {
       <h3 class="asn-look-sec-h">{{ sec.title }}</h3>
       <span v-if="sec.roster" class="asn-look-own">{{ LOOK_OWN_DEVICE }}</span>
     </div>
-    <div v-for="o in sec.items" :key="o.key" class="asn-look-opt is-split" :style="'--look-chars:' + o.label.length"><span class="asn-look-opt-lab">{{ o.label }}</span>
+    <div v-for="o in sec.items" :key="o.key" class="asn-look-opt is-split" :class="{ 'is-tab-dim': o.key === 'tabDim' }" :style="'--look-chars:' + o.label.length"><span class="asn-look-opt-lab">{{ o.label }}</span>
       <asn-help :text="helpOf(o.key)" :label="o.label + '說明'"></asn-help>
       <asn-segmented :options="optionsOf(o.key)" :value="valueOf(o.key)" :label="o.label" @pick="v => $emit('pick', { key: o.key, value: v })"></asn-segmented>
     </div>

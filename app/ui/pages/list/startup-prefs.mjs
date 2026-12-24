@@ -15,6 +15,7 @@ import { clampCompactN, clampCompactQuota } from '../../lib/settings/compact-han
 import { ONBOARD_STORE, markOnboarded, planOnboarding } from '../../lib/onboard/onboard.mjs'
 import { isPinned as chatIsPinned, normalizePins, togglePin } from '../../lib/chat/chat-pins.mjs'
 import { normalizeProjects, projectView } from '../../lib/roster/projects.mjs'
+import { createProjectsSync } from '../../lib/roster/projects-sync.mjs'
 import { createPinsSync } from '../../lib/chat/pins-sync.mjs'
 import { loadMovedMe } from '../../lib/mobile/legacy-phone-prefs.mjs'
 import { createDeviceSync } from '../../lib/device/device-sync.mjs'
@@ -109,6 +110,9 @@ if (!info.shot) devSync.start()
 const pinsSync = createPinsSync({ getPins: () => chatPins.value, setPins: s => { chatPins.value = s }, api: { get: authApi.getChatPins, set: authApi.setChatPins }, canSync: async () => (await authApi.status().catch(() => null))?.signed_in === true, shown: listVisible, onVisible: listScreen.onVisibility })
 watch(chatPins, () => pinsSync.noteLocal(), { deep: true })
 if (!info.shot) pinsSync.start()
+const projectsSync = createProjectsSync({ getProjects: () => projects.value, setProjects: s => { projects.value = s }, api: { get: authApi.getProjects, set: authApi.setProjects }, canSync: async () => (await authApi.status().catch(() => null))?.signed_in === true, onText: text => notify('page_failed', { text }), shown: listVisible, onVisible: listScreen.onVisibility })
+watch(projects, () => projectsSync.noteLocal(), { deep: true })
+if (!info.shot) projectsSync.start()
 export const me = reactive({ psm: '', status: 'online', ...savedMe.me, nick: info.window_name })
 export const notifyPrefs = ref(notifyFromSaved(savedMe))
 export const browserNotify = createBrowserNotify({ reactive })
