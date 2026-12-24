@@ -1,0 +1,27 @@
+.admin button { font: inherit; cursor: pointer; }
+.admin button:focus-visible { outline: 3px solid var(--go); outline-offset: 2px; }
+.gate-card { display: flex; flex-direction: column; gap: 14px; max-width: 360px; margin: 14vh auto 0; padding: 0 var(--gap); }
+.gate-card h1 { font-size: 26px; }
+.gate-card p { font-size: 16px; }
+.act { min-height: 44px; padding: 0 18px; border: 1.5px solid var(--ink); border-radius: 3px; background: var(--tile); color: var(--ink); font-weight: 700; }
+.act:hover { background: #f1f5ef; }
+.act.wide { width: 100%; }
+.say:empty { display: none; }
+
+.shell { display: grid; grid-template-columns: 184px minmax(0, 1fr); min-height: 100vh; }
+.shell > nav { position: sticky; top: 0; display: flex; flex-direction: column; gap: 4px; height: 100vh; padding: 16px 10px; background: var(--ink); color: #f3f6f1; overflow-y: auto; }
+.shell > nav b { padding: 0 10px 14px; font: 700 16px/1.4 system-ui, 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif; }
+.shell > nav a, .shell > nav .out { display: flex; align-items: center; min-height: 44px; padding: 0 10px; border: 0; border-radius: 3px; background: none; color: inherit; text-align: left; }
+.shell > nav a:hover, .shell > nav .out:hover { background: #2b372f; }
+.shell > nav a[aria-current] { background: #f3f6f1; color: var(--ink); font-weight: 700; }
+.shell > nav a:focus-visible, .shell > nav button:focus-visible { outline-color: #f3f6f1; outline-offset: -3px; }
+.shell > nav .out { margin-top: auto; color: var(--display-2); }
+.body > .say, .page:not(.is-board) { padding: 24px var(--gap); }
+.page.is-board .display { padding-left: var(--gap); }
+
+@media (max-width: 760px) {
+  .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .shell > nav { z-index: 2; flex-direction: row; align-items: center; height: auto; padding: calc(6px + env(safe-area-inset-top)) 10px 6px; overflow-x: auto; white-space: nowrap; }
+  .shell > nav b { padding: 0 8px 0 4px; }
+  .shell > nav .out { margin: 0 0 0 auto; }
+}
