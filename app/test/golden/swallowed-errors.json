@@ -168,7 +168,7 @@
     "app/src-tauri/src/vendors/gemini/gemini_quota.rs": 1,
     "app/src-tauri/src/vendors/gemini/gemini_quota/seen.rs": 2,
     "app/src-tauri/src/view/perm_remote.rs": 1,
-    "app/src-tauri/src/view/term_remote.rs": 14,
+    "app/src-tauri/src/view/term_remote.rs": 13,
     "app/src-tauri/src/view/view_d.rs": 1,
     "app/src-tauri/src/view/view_d_input.rs": 2,
     "app/src-tauri/src/view/view_poll.rs": 7,
