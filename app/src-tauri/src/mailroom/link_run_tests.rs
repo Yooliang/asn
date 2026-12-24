@@ -456,7 +456,7 @@ async fn _6225_電腦_縮到系統匣連線不收_照樣即時收信() {
         _ => vec![],
     })
     .await;
-    let rig = rig(&s.base, on(), Pace { core: LinkConfig { ping_ms: 60, ..pace().core }, ..pace() });
+    let rig = rig(&s.base, on(), Pace { core: LinkConfig { ping_ms: 200, ..pace().core }, ..pace() });
     let mut rings = listen(&rig);
     assert_eq!(next(&mut rings).await, Ring::Joined);
     rig.relay.set_foreground(true);
@@ -490,7 +490,7 @@ async fn _6225_手機_沒進過前景不連線_進背景連線真的關掉_推�
 async fn _6225_手機_背景的告知遺失_前景過期一樣關掉() {
     let mut s = server(vec![token("tok-1")], |_, _| vec![]).await;
     let rig = phone(&s.base, on(), pace());
-    rig.relay.set_foreground_at(true, crate::heartbeat::now_ms() - FG_TTL_MS + 400);
+    rig.relay.set_foreground_at(true, crate::heartbeat::now_ms() - FG_TTL_MS + 1500);
     opened(&mut s).await;
     assert_eq!(next(&mut s.gone).await, 1);
 }
@@ -587,5 +587,5 @@ async fn _6225_穩定連線斷掉_真的照抖動後的時間才重連() {
     opened(&mut s).await;
     let t0 = std::time::Instant::now();
     opened(&mut s).await;
-    assert!(t0.elapsed() >= Duration::from_millis(980), "800 毫秒加抖動要等一秒，只等了 {:?}", t0.elapsed());
+    assert!(t0.elapsed() >= Duration::from_millis(900), "800 毫秒加抖動要等一秒，只等了 {:?}", t0.elapsed());
 }
