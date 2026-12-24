@@ -119,7 +119,6 @@ const SETUP = `create role service_role; create role anon; create role authentic
     create function cron.schedule(n text, s text, c text) returns bigint language sql as $$ insert into cron.job(jobname,schedule,command) values (n,s,c) returning jobid::bigint $$;
     create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`
 
-/** 套 migration：skipNew 為真就不套本 migration（拿「改前」的資料庫） */
 async function boot({ skipNew = false } = {}) {
   const db = track(await PGlite.after([SETUP, ...files.filter(f => !skipNew || f < MIG).map(read)]))
   return db
