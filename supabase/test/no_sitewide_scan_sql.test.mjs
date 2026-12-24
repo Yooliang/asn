@@ -63,22 +63,24 @@ test('群組清單只看自己在的群組：別人的群組再多也不多查',
   assert.ok(await calls('public') <= mine * 4)
 })
 
-const planOf = async (fn, args) => {
-  let sql = (await val(`select prosrc from pg_proc where oid = '${fn}'::regproc`))[0].prosrc.trim().replace(/;$/, '')
+const planOf = async (fn, args, part = /[^;]+/) => {
+  let sql = (await val(`select prosrc from pg_proc where oid = '${fn}'::regprocedure`))[0].prosrc.trim().match(part)[0]
   for (const [k, v] of Object.entries(args)) sql = sql.replaceAll(new RegExp(`\\b${k}\\b`, 'g'), v)
   await db.exec('set enable_seqscan = off')
   const plan = (await val(`explain (format json) ${sql}`))[0]['QUERY PLAN'][0].Plan
   await db.exec('reset enable_seqscan')
   return JSON.stringify(plan)
 }
-for (const [name, index, fn, args] of [
-  ['每次呼叫的身分檢查', 'nodes_prev_key_idx', 'public.asn_relay_auth', { p_key_hash: "'k5'" }],
-  ['查一個人屬於哪個帳號', 'tenants_owner_text_idx', 'relay.member_tenant', { p_key: `'~u:${uuid(5)}'`, p_room_tenant: `'${uuid(1)}'::uuid` }],
-  ['發言後找要通知誰', 'nodes_owner_text_idx', 'relay.room_bells', { p_room: "'g5-1'" }],
-  ['建群組前查上限', 'room_members_member_idx', 'relay.group_limit_hit', { p_creating: 'true', p_user: `'${uuid(5)}'::uuid` }],
+for (const [name, index, fn, args, part] of [
+  ['每次呼叫的身分檢查', 'nodes_prev_key_idx', 'public.asn_relay_auth(text)', { p_key_hash: "'k5'" }],
+  ['查一個人屬於哪個帳號', 'tenants_owner_text_idx', 'relay.member_tenant(text,uuid)', { p_key: `'~u:${uuid(5)}'`, p_room_tenant: `'${uuid(1)}'::uuid` }],
+  ['發言後找要通知誰', 'nodes_owner_text_idx', 'relay.room_bells(text)', { p_room: "'g5-1'" }],
+  ['建群組前查上限', 'room_members_member_idx', 'relay.group_limit_hit(uuid,boolean)', { p_creating: 'true', p_user: `'${uuid(5)}'::uuid` }],
+  ['回報名單時查自動加入的規則', 'rooms_auto_idx', 'public.asn_relay_room_auto_rules(text)', { p_node: "'n5'" }],
+  ['回報名單時整理自動加入的成員', 'room_members_auto_idx', 'public.asn_relay_room_auto_apply(text,jsonb,boolean)', { p_node: "'n5'", v_keys: "'{}'::text[]" }, /update relay\.room_members m set left_at = now\(\)[^;]+/],
 ]) {
   test(`${name}不會把全站翻一遍`, { skip }, async () => {
-    const plan = await planOf(fn, args)
+    const plan = await planOf(fn, args, part)
     assert.ok(plan.includes(`"${index}"`), plan)
   })
 }

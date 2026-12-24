@@ -68,5 +68,7 @@ drop index if exists relay.nodes_owner_text_idx;
 drop index if exists relay.tenants_owner_text_idx;
 drop index if exists relay.rooms_created_by_user_idx;
 drop index if exists relay.room_members_member_idx;
+drop index if exists relay.room_members_auto_idx;
+drop index if exists relay.rooms_auto_idx;
 
 commit;

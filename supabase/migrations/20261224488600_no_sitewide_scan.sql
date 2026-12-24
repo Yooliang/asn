@@ -5,6 +5,8 @@ create index if not exists nodes_owner_text_idx on relay.nodes ((owner_user::tex
 create index if not exists tenants_owner_text_idx on relay.tenants ((owner_user::text));
 create index if not exists rooms_created_by_user_idx on relay.rooms (created_by_user) where archived_at is null;
 create index if not exists room_members_member_idx on relay.room_members (member text_pattern_ops);
+create index if not exists room_members_auto_idx on relay.room_members (member) where joined_via = 'auto' and left_at is null;
+create index if not exists rooms_auto_idx on relay.rooms (tenant_id) where archived_at is null and coalesce(array_length(auto_prefixes, 1), 0) > 0;
 
 create or replace function relay.member_room_ids(p_node text, p_owner boolean, p_user uuid, p_tenant uuid)
 returns setof text language sql stable security definer rows 20 set search_path = '' as $$
