@@ -167,7 +167,6 @@ export function createOpRunner({ api, state, onDone = () => {}, onRecord = () =>
   }
   function dismiss(id) { holding.delete(id); dropTimer(id); token.set(id, ++serial); state.runs = clearRun(state.runs, id) }
   const retry = id => { const r = reqs.get(id); return r ? start(r.friend, r.op, r.input) : Promise.resolve(null) }
-  // 暫停倒數：滑鼠停在狀態列上、手指按著時。沒有在倒數的（進行中）什麼都不做
   function hold(id) {
     holding.add(id)
     const d = due.get(id)
