@@ -259,14 +259,10 @@ const app = createApp({
     const deviceAcctView = computed(() => deviceAcctViewOf(accounts.state.remote, deviceAcct.selected, Date.now(), {
       quotaOf: email => rosterQuotaFor(accounts.state.roster, accounts.state.remote.vendor, email, { nodeLabel: rosterNodeLabel.value }),
     }))
-    // 設定「設備與帳號」最上面的「我的帳號」：後台讀不到時是 null，不顯示這一區
     const myAccounts = computed(() => rosterView(accounts.state.roster, { nodeLabel: rosterNodeLabel.value }))
-    // 對話底部用量列（#2708）：帳號信箱查既有帳號列表（還沒讀到就先讀一次）、自動交接次數讀本機設定（設定還沒讀到或關掉就不亮琥珀）
     void accounts.refreshRoster()
     const usageAccount = f => usageAccountOf(f, accounts.state.roster, caps.accountRoster)
     const compactLimit = computed(() => (bridge.shown && bridge.compactHandoff ? bridge.compactN : null))
-    // 獨立對話視窗沒有名冊：名冊或名單或交接次數一變，就把每位夥伴的帳號與次數上限放進名單快照送過去
-    // 注意：sync() 自己會重新指派 friends，所以這裡只在算出來的內容真的變了才送，否則 sync → friends 變 → 再 sync 會無限迴圈（CI 的名單頁端到端測試因此全逾時）
     let usageShareKey = JSON.stringify(usageShare.value)
     watch([friends, () => accounts.state.roster, compactLimit], () => {
       const next = { accounts: Object.fromEntries(friends.value.map(f => [f.id, usageAccountOf(f, accounts.state.roster, caps.accountRoster)]).filter(([, a]) => a != null)), compactLimit: compactLimit.value }
