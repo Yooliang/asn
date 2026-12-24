@@ -12,7 +12,9 @@ const MAIL = {
   to_partner_id: null, from_partner_id: 'p_0123456789abcdef0123', about_partner_id: null, reply_to: null, created_at: '2026-12-24T02:11:09.482113+00:00',
   expects_reply: false, fanout_id: null, voice: false, kind: null, from_owner: true, sender_display: null, sender_device: '工作機', sender_engine: 'claude', trust: 'member',
 }
+const FIRST_SEQ = 1_766_542_269
 const msg = (seq, extra = {}) => ({ v: 1, t: 'msg', seq, ...extra })
+const mailFrame = seq => msg(seq, { kind: 'mail', fmt: 1, a: 'inbox', b: { messages: [MAIL] } })
 const linked = async (options, tabs = 1) => {
   const world = linkWorld(options)
   for (let i = 0; i < tabs; i += 1) { world.tab(); await settle() }
@@ -124,7 +126,7 @@ run('#6214 收到訊息後畫面資料更新：真的信箱欄位、真的核心
     return core
   })
   for (const set of waiting) set.add(MAIL)
-  w.sockets[0].push(msg(1, { b: MAIL }))
+  w.sockets[0].push(mailFrame(FIRST_SEQ))
   const shown = core => [...core.logs.values()].flat().filter(row => row.text === MAIL.body).length
   assert.ok(await until(() => cores.every(core => shown(core) === 1)))
   for (const b of w.bells) b.push({ event: 'broadcast', payload: { event: 'bell', payload: { kind: 'mail' } } })
@@ -140,16 +142,16 @@ run('#6214 沒有序號或不認得的訊息當門鈴；跳號只叫醒重拉一
   s.push({ v: 1, t: 'msg' })
   s.push({ v: 1, t: 'mystery' })
   assert.deepEqual(tab.rings, [{ kind: null }, { kind: null }])
-  s.push(msg(41))
-  s.push(msg(41))
+  s.push(mailFrame(FIRST_SEQ))
+  s.push(mailFrame(FIRST_SEQ))
   assert.equal(tab.rings.length, 3)
-  s.push(msg(42, { kind: 'mail' }))
+  s.push(mailFrame(FIRST_SEQ + 1))
   assert.deepEqual(tab.rings.at(-1), { kind: 'mail' })
-  assert.equal(tab.storage.getItem(LINK_CURSOR_KEY), `${ME.id}:42`)
+  assert.equal(tab.storage.getItem(LINK_CURSOR_KEY), `${ME.id}:${FIRST_SEQ + 1}`)
   const before = [tab.rings.length, w.logs.length]
-  s.push({ v: 1, t: 'cmd', seq: 43, a: 'acct_switch' })
+  s.push({ v: 1, t: 'cmd', seq: FIRST_SEQ + 2, a: 'acct_switch' })
   assert.deepEqual([tab.rings.length, w.logs.length], [before[0], before[1] + 1])
-  s.push(msg(44, { kind: '<img>' }))
+  s.push(msg(FIRST_SEQ + 3, { kind: '<img>' }))
   assert.deepEqual(tab.rings.at(-1), { kind: null })
 })
 
@@ -227,7 +229,7 @@ run('#6214 瀏覽器沒有名額鎖：一條常駐連線都不開（不冒兩條
   const w = await make({ locks: null })
   assert.equal(w.sockets.length, 0)
   assert.equal(w.bells.length, 1)
-  assert.ok(w.logs.some(l => l.includes('照舊只用門鈴')))
+  assert.ok(w.logs.some(l => l.includes('做不到只留一個分頁連線')) && !w.logs.some(l => l.includes('準備失敗')))
 })
 
 test('#6214 游標跟著節點走：換一個登入從頭算，壞值當零；不同登入的分頁不共用名額', () => {
