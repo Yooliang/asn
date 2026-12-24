@@ -1,9 +1,4 @@
-// ASN 狀態核心（瀏覽器與 node 都能跑）：好友、對話、未讀、收信、寄信、震動。
-// 不碰網路細節：transport 由外面注入（桌面版＝Rust 命令，金鑰留在 Rust；測試＝連本機假 relay）。
-//   transport: { list(), inbox(), ack(ids), send(payload), avatar?(node), partnerAvatar?(partnerId), setAvatar?(dataUrl|null), sendAttachment?(payload), history?(node, agent, partnerId) }
-//   store:     { load() → 物件|null, save(物件) }
-//   isChatVisible(id) → Promise<boolean>：該好友的對話視窗是否開著且沒最小化
-import { TIMED_OUT, isConnectFailed, isTimeout } from '../notice/plain-errors.mjs'
+import { TIMED_OUT } from '../notice/plain-errors.mjs'
 import { createEventHub } from './event-hub.mjs'
 import { createCoreTimers } from './core-timers.mjs'
 import { isAvatarDataUrl, partnerAvatarKey } from '../avatar/avatar.mjs'
@@ -29,6 +24,7 @@ import { noticeOf, expiresAt, fileMimeOf, friendlyPhotoError, normalizePhotos, s
 import { applyStatusRow, chunkIds, collectPollIds } from '../chat/sent-status.mjs'
 import { OLDER_PAGE, hiddenStep, historyUnsupported, judgeOlder, mergeHistory, mergeMine, olderBeforeIso, olderCursor } from '../chat/history.mjs'
 import { READ_DEBOUNCE_MS, batchOf, cleanMarks, lastIncomingAt, readKey, readSyncSignedOut, readSyncUnsupported, unreadAfter } from '../chat/read-sync.mjs'
+import { connReason } from './conn-reason.mjs'
 
 export const MAX_BODY = 20000
 const LOG_KEEP = 2000
@@ -50,22 +46,9 @@ function withTimeout(p, ms, what) {
     Promise.resolve(p).then(v => { clearTimeout(t); resolve(v) }, e => { clearTimeout(t); reject(e) })
   })
 }
-
-// 連線中斷的簡短原因（給畫面顯示；原始錯誤只進 log）：分不出來就回空字串，畫面維持原本的說法
-export function connReason(e) {
-  const m = String(e?.message ?? e ?? '')
-  if (isTimeout(m)) return '請求逾時'
-  if (/HTTP 401|HTTP 403|unauthorized|forbidden/i.test(m)) return '憑證被拒（請重新登入或重新設定）'
-  if (/HTTP 5\d\d/.test(m)) return '後台暫時出錯'
-  if (/格式不對/.test(m)) return '本機送出的資料格式不對（詳見記錄）'
-  if (/HTTP 400/.test(m)) return '後台拒絕了這次請求'
-  if (isConnectFailed(m) || /network|dns|connect/i.test(m)) return '連不上後台（請檢查網路或代理）'
-  if (/save|儲存|寫入/i.test(m)) return '本機存檔失敗（磁碟滿了或檔案被占用？）'
-  return ''
-}
-const ACK_CHUNK = 100   // 一次 ack 最多 100 個編號（本機 relay.rs 的 build_ack_body 檢查：超過或有任何一個格式不對就整批不送）
+const ACK_CHUNK = 100
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const ITEM_RETRY_MAX = 3   // 同一封信處理失敗幾次後就先 ack 掉，不讓一封壞信擋住後面所有信
+const ITEM_RETRY_MAX = 3
 // 一次收到超過這麼多封「Rust 代收的信」（畫面沒開時存下來的，m.spooled）就不逐封跳提示、只跳一則摘要（#339：曾一次湧進 437 封）
 export const SPOOL_QUIET_OVER = 3
 // 手機積信時等已讀位置最多這麼久：等不到就照常收信，不能讓它卡住收信
