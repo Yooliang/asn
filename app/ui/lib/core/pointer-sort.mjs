@@ -5,6 +5,12 @@ export const SORT_CROSS_PX = 48
 
 const idle = { key: '', over: '', after: false }
 
+export function sortMarks(drag, key, prefix = '') {
+  const held = Boolean(key) && drag.key === key
+  const over = Boolean(key) && drag.over === key
+  return { [`${prefix}dragging`]: held, [`${prefix}drop-before`]: over && !drag.after, [`${prefix}drop-after`]: over && drag.after }
+}
+
 export function sortRows(container, selector, keyAttr, axis) {
   return [...(container?.querySelectorAll(selector) ?? [])].map(el => {
     const r = el.getBoundingClientRect()

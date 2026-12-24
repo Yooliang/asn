@@ -174,6 +174,17 @@ test('拖曳中的標記（電腦、手機）：dragging、drop-before、drop-af
   }
 })
 
+test('網頁版自己那一列的鍵是空字串：沒有在拖時不變淡、不畫落點', async () => {
+  for (const [layout, rowSel] of [['split', 'li.dv-row'], ['stack', 'li.m-dv-row']]) {
+    const [self, ...rest] = DEVICES().slice(0, 3)
+    const m = mountComponent(AsnDeviceList, { layout, devs: [{ ...self, key: '' }, ...rest], drag: { key: '', over: '', after: false } })
+    try {
+      assert.equal(m.findAll(rowSel).length, 3)
+      for (const c of ['dragging', 'drop-before', 'drop-after']) assert.equal(m.find(`${rowSel}.${c}`), null, `${layout} ${c}`)
+    } finally { m.unmount() }
+  }
+})
+
 // ---- 隱藏、已擋下、指紋、第二行 ----
 test('隱藏與離線（電腦、手機）：已隱藏標「已隱藏」並加 hid；離線加 off；回報狀態與已擋下的小標籤照殼傳的字', async () => {
   const devs = DEVICES().slice(0, 4).map(d => (d.key === 'P' ? { ...d, reportTag: '沒回報' } : d))

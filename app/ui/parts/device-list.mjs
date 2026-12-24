@@ -1,3 +1,4 @@
+import { sortMarks } from '../lib/core/pointer-sort.mjs'
 import { AsnButton, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { FpMark } from '../lib/device/fp-mark.mjs'
 import { DEVICE_TEXT } from '../lib/device/device-order.mjs'
@@ -21,7 +22,7 @@ export const AsnDeviceRow = {
   setup(props) {
     const { computed } = globalThis.Vue
     const stack = useStack(props)
-    const cls = computed(() => ({ hid: props.d.hidden, off: !props.d.online, dragging: props.drag.key === props.d.key, 'drop-before': props.drag.over === props.d.key && !props.drag.after, 'drop-after': props.drag.over === props.d.key && props.drag.after }))
+    const cls = computed(() => ({ hid: props.d.hidden, off: !props.d.online, ...sortMarks(props.drag, props.d.key) }))
     const hasDetail = computed(() => Boolean(props.d.key))
     return { stack, cls, hasDetail, DEVICE_TEXT }
   },

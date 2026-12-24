@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { mountComponent } from '../helpers/render.mjs'
-import { createPointerSort, SORT_START_PX } from '../../ui/lib/core/pointer-sort.mjs'
+import { createPointerSort, sortMarks, SORT_START_PX } from '../../ui/lib/core/pointer-sort.mjs'
 import { chatTabSortOptions, deviceTabSortOptions } from '../../ui/lib/roster/tab-sort.mjs'
 import { createRowPress } from '../../ui/lib/roster/row-press.mjs'
 
@@ -398,4 +398,14 @@ test('#6190 觸控筆拖過排序門檻但沒超過長按取消距離，停住�
   const dragged = run(SORT_START_PX + 2)
   assert.equal(dragged.drag.key, 'a', '已開始拖')
   assert.deepEqual(dragged.hits, [], '開始拖就取消長按計時，停住超過半秒也不跳選單')
+})
+
+test('網頁版自己那一格的鍵是空字串：沒有在拖的時候不標成拖曳中', () => {
+  const idle = { key: '', over: '', after: false }
+  assert.deepEqual(Object.values(sortMarks(idle, '', 'dev-')), [false, false, false])
+  assert.deepEqual(sortMarks({ key: 'W', over: 'P', after: false }, 'W', 'dev-'), { 'dev-dragging': true, 'dev-drop-before': false, 'dev-drop-after': false })
+  assert.deepEqual(sortMarks({ key: 'W', over: 'P', after: false }, 'P', 'tab-'), { 'tab-dragging': false, 'tab-drop-before': true, 'tab-drop-after': false })
+  assert.deepEqual(sortMarks({ key: 'W', over: 'P', after: true }, 'P'), { dragging: false, 'drop-before': false, 'drop-after': true })
+  assert.deepEqual(Object.values(sortMarks({ key: 'W', over: '', after: false }, '')), [false, false, false])
+  assert.match(read('../../ui/pages/list/list.html'), /class="rtab dev" :class="\[\{[^}]*\}, deviceDragClass\(d\.key\)\]"/)
 })
