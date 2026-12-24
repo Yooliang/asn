@@ -10,7 +10,7 @@ fn says(status: u16, code: &'static str, args: &[&str]) -> (i32, String, String)
 #[test]
 fn 被後台擋下時講得出原因與下一步_代碼留著() {
     let mail = ["send", "--to", "PC1/乙", "--body", "x", "--no-reply"];
-    let room = ["send", "--room", "g1", "--body", "x"];
+    let room = ["send", "--room", "g92f076c049ac", "--body", "x"];
     for (status, code, args, raw, words) in [
         (400, "unknown_to_node", &mail[..], "send HTTP 400 unknown_to_node", "找不到這台設備"),
         (409, "not_receivable", &mail[..], "send HTTP 409 not_receivable", "不能收信"),
