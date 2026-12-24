@@ -108,10 +108,15 @@ begin
     delete from relay.room_members d using merged
      where d.room_id = merged.room_id and d.partner_id = v_p.partner_id and d.member <> merged.member
     returning d.room_id, d.member as old_key, merged.member as new_key
+  ), moved_requests as (
+    update relay.room_card_requests q set requester = gone.new_key
+      from gone
+     where q.room_id = gone.room_id and q.requester = gone.old_key and q.status = 'pending'
+    returning q.id
   )
-  update relay.room_card_requests q set requester = gone.new_key
+  update relay.room_confirms c set requester = gone.new_key
     from gone
-   where q.room_id = gone.room_id and q.requester = gone.old_key and q.status = 'pending';
+   where c.room_id = gone.room_id and c.requester = gone.old_key and c.status = 'pending';
   update relay.room_members set partner_id = v_p.partner_id where partner_id = v_n.partner_id;
   update relay.ai_cards c
      set ask_cards = greatest(c.ask_cards, o.ask_cards), exec_cards = greatest(c.exec_cards, o.exec_cards), updated_at = now()

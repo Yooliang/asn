@@ -161,6 +161,13 @@ const bothScenarios = {
     const s = await w.say('問一下')
     assert.deepEqual(await w.use(s, 'ask'), { remaining: 1 })
   },
+  '合併時舊那列待確認的確認請求改指留下那把鍵，已決定的不動': async w => {
+    const ins = status => w.db.query("insert into relay.room_confirms(room_id, requester, requester_user, host_user, kind, summary, status) values ($1, $2, $3, $3, 'other', '要不要部署', $4) returning id", [w.g.id, KEY_OLD, U1, status])
+    const pending = (await ins('pending')).rows[0].id, done = (await ins('approved')).rows[0].id
+    await succeeded(w)
+    const who = async id => (await w.db.query('select requester from relay.room_confirms where id = $1', [id])).rows[0].requester
+    assert.deepEqual([await who(pending), await who(done)], [KEY_NEW, KEY_OLD])
+  },
   '合併時舊那列的待處理請求改指留下那把鍵；同一則兩邊都扣過，留下的編號那筆擋重扣': async w => {
     const s = await w.say('兩位都看一下', [KEY_NEW, KEY_OLD])
     assert.deepEqual(await w.use(s, 'ask', GONE), { remaining: 1 })
