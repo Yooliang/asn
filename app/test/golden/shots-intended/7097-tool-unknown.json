@@ -1,0 +1,8 @@
+{
+  "reason": "#7097 進階設定「版本與登入」查不到安裝狀態時，原本空白的那一格寫出「暫時查不到，請按「重新檢查」。」；只有假後台沒有給安裝狀態的這三個情境會變",
+  "scenarios": [
+    "list-launch-install-fail-narrow",
+    "list-launch-install-idle-line-narrow",
+    "list-launch-install-idle-narrow"
+  ]
+}
