@@ -98,10 +98,8 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         })
     }
 
-    /// 使用者在 UI 提示框按了第 n 個選項才代送。不收原始按鍵。送出前再讀一次畫面：提示還在、種類相符、n 合法才送。
-    /// 按鍵只從固定對照表產生，走 send_bytes，不經過會丟掉 ESC 的壓行。
-    /// 這個方法證明不了使用者有按確認。UI 的提示框必須是唯一入口；後端其他路徑不得呼叫。
-    pub fn answer(&self, id: &str, prompt_kind: &str, n: u32) -> Result<TermAnswered, String> {
+    pub fn answer(&self, id: &str, asked: impl Question, n: u32) -> Result<TermAnswered, String> {
+        let prompt_kind = asked.kind();
         let snap = self.snapshot(id)?;
         if prompt_kind != "trust_dialog" && prompt_kind != "menu" {
             return Err("不認得這個提示，不能代答".into());
@@ -134,7 +132,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         let Some(seen) = classify_prompt_for(&snap.profile, &text) else {
             return Err("這個提示已經不在畫面上，沒有送出".into());
         };
-        if seen.kind != prompt_kind {
+        if seen.kind != prompt_kind || !asked.is_on(&seen.text, &seen.options) {
             return Err("這個提示已經不在畫面上，沒有送出".into());
         }
         if n == 0 || n as usize > seen.options.len() {
