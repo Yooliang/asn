@@ -25,6 +25,7 @@ const COMMANDS: [(&str, bool, BellAction); 6] = [
 
 pub(crate) struct Line {
     _rig: Rig,
+    _far: Option<Server>,
     ear: tokio::task::JoinHandle<()>,
 }
 
@@ -40,10 +41,10 @@ fn cmd(kind: &str) -> Value {
 
 pub(crate) async fn command(way: Way, kind: &'static str, on_ring: impl Fn(&Ring) + Send + 'static) -> Line {
     let named = COMMANDS.iter().any(|(k, named, _)| *k == kind && *named);
-    let (rig, bell_url) = match way {
+    let (rig, far, bell_url) = match way {
         Way::Link => {
             let s = server(vec![token("tok-1")], once(vec![cmd(kind)])).await;
-            (rig(&s.base, on(), pace()), NO_BELL.to_string())
+            (rig(&s.base, on(), pace()), Some(s), NO_BELL.to_string())
         }
         Way::Bell => {
             let (url, _) = fake_server(move |v| {
@@ -54,7 +55,7 @@ pub(crate) async fn command(way: Way, kind: &'static str, on_ring: impl Fn(&Ring
                 vec![ok_reply(v), json!({"event": "broadcast", "topic": v["topic"], "payload": {"event": "bell", "payload": payload}}).to_string()]
             })
             .await;
-            (rig(NO_BELL, None, pace()), url)
+            (rig(NO_BELL, None, pace()), None, url)
         }
     };
     let (tx, mut heard) = mpsc::unbounded_channel();
@@ -65,7 +66,7 @@ pub(crate) async fn command(way: Way, kind: &'static str, on_ring: impl Fn(&Ring
         }
     }));
     next(&mut heard).await;
-    Line { _rig: rig, ear }
+    Line { _rig: rig, _far: far, ear }
 }
 
 pub(crate) async fn wake_by(way: Way, kind: &'static str, wake: Arc<tokio::sync::Notify>) -> Line {
@@ -108,12 +109,9 @@ async fn _6222_6223_6224_每種指令從連線來只叫醒自己那個迴圈_不
 }
 
 #[tokio::test]
-async fn _6222_6224_六種指令_門鈴與連線兩條路徑都在秒級內叫醒對應的迴圈() {
+async fn _6222_6223_6224_六種指令_門鈴與連線兩條路徑都在秒級內叫醒對應的迴圈() {
     for way in Way::BOTH {
         for (kind, ..) in COMMANDS {
-            if way == Way::Bell && !matches!(kind, "perm_req" | "view_req") {
-                continue;
-            }
             woken(way, kind).await;
         }
     }

@@ -147,7 +147,7 @@ async fn _6222_終端核准_門鈴與連線兩條路徑_叫醒後領取_內容�
         poll_once(&relay, &terms, d.path()).await;
         let results = backend.bodies("term_req_result");
         assert_eq!(results.len(), 1, "{way:?}");
-        assert_eq!((&results[0]["id"], &results[0]["status"]), (&json!(id), &json!("failed")), "{way:?}：內容和本機等的不一樣就不執行");
+        assert_eq!(results[0], json!({ "id": id, "status": "failed", "detail": "內容雜湊不符" }), "{way:?}：內容和本機等的不一樣就不執行");
     }
 }
 
