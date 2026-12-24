@@ -191,7 +191,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
   async function loadCards(id, why = 'other') {
     if (!raw(id)) return
     counter?.hit(`cards:${why}`, id)
-    try { const r = await groupApi.confirmList(id); st.cards[id] = confirmCards(r?.confirms) } catch { /* 舊後台沒有這個動作：不顯示卡片；出口已把失敗寫進 log */ }
+    try { const r = await groupApi.confirmList(id); st.cards[id] = confirmCards(r?.confirms) } catch {}
   }
 
   async function open(id, { mark } = {}) { await refresh(); await Promise.all([read(id, { force: true, mark }), loadCards(id)]) }
