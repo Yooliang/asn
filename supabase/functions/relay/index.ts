@@ -864,7 +864,7 @@ async function handle(req: Request): Promise<Response> {
     if (data?.error === "forbidden") return json(403, { error: "forbidden" });
     if (data?.error === "not_found") return json(404, { error: "not_found" });
     if (data?.error) return json(400, { error: data.error });
-    await recordRoleOnly(async (fn, args) => await db.rpc(fn, args), action, me.id); // 只記次數與通過方式（#500）
+    await recordRoleOnly(async (fn, args) => await db.rpc(fn, args), action, me.id);
     return json(200, { code, expires_at: data.expires_at });
   }
   if (action === "inbox" && req.method === "GET" && (url.searchParams.has("agent") || url.searchParams.has("partner_id"))) {
