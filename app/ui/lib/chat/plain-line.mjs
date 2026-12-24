@@ -4,24 +4,22 @@ const CACHE_MAX = 400
 const BLOCK = new Set(['p', 'br', 'hr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'tr', 'th', 'td', 'pre', 'blockquote', 'div', 'table', 'thead', 'tbody'])
 const ENT = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" }
 const unesc = s => s.replace(/&(?:amp|lt|gt|quot|#39);/g, m => ENT[m])
-const EMO_SPAN = /<span class="emo" title="([^"]*)">[^<]*<\/span>/g
 const TAG = /<(\/?)([a-zA-Z][a-zA-Z0-9]*)(?:\s+[a-zA-Z-]+="[^"]*")*\s*\/?>/g
 const squash = s => String(s ?? '').replace(/\s+/g, ' ').trim()
 
-function htmlLine(html) {
-  const src = html.replace(EMO_SPAN, '$1')
+function htmlLine(src) {
   const lists = []
   let out = '', last = 0
   for (const m of src.matchAll(TAG)) {
     out += src.slice(last, m.index)
     last = m.index + m[0].length
-    const close = m[1] === '/', name = m[2].toLowerCase()
-    if (name === 'ol' || name === 'ul') {
-      if (close) lists.pop(); else lists.push(name === 'ol' ? 0 : -1)
+    const close = m[1] === '/', tag = m[2].toLowerCase()
+    if (tag === 'ol' || tag === 'ul') {
+      if (close) lists.pop(); else lists.push(tag === 'ol' ? 0 : -1)
       out += ' '
-    } else if (name === 'li' && !close && lists.length && lists[lists.length - 1] >= 0) {
+    } else if (tag === 'li' && !close && lists.length && lists[lists.length - 1] >= 0) {
       out += ` ${++lists[lists.length - 1]}. `
-    } else if (BLOCK.has(name)) out += ' '
+    } else if (BLOCK.has(tag)) out += ' '
   }
   return squash(unesc(out + src.slice(last)))
 }

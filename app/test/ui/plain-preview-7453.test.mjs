@@ -35,6 +35,7 @@ test('#7453 粗體、標題、行內程式碼、連結只留看得到的字，�
   assert.equal(plainLine('- 第一項\n- 第二項\n  1. 細項甲\n  2. 細項乙'), '第一項 第二項 1. 細項甲 2. 細項乙')
   assert.equal(plainLine('| 名稱 | 數量 |\n|---|---|\n| 蘋果 | 3 |'), '名稱 數量 蘋果 3')
   assert.equal(plainLine('```js\nconst total = 3\n```\n跑過了'), 'const total = 3 跑過了')
+  assert.equal(plainLine('**好喔** :)'), '好喔 🙂')
   assert.equal(plainLine('x < y && "引號" 與 \'單引號\''), 'x < y && "引號" 與 \'單引號\'')
 })
 
