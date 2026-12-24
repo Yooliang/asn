@@ -1,4 +1,3 @@
-// ASN pi 擴充：第一期 asn_send 寄信工具＋bash 守門（lib.mjs）；第二期視窗登記＋收信（inbox.mjs）。
 import { execFile } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'

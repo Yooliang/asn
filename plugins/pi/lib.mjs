@@ -10,11 +10,6 @@ export function mentionsPersonSignature(text) {
   return PERSON_RE.test(String(text ?? ''))
 }
 
-/**
- * 解析設定。優先序：env > 設定檔物件 > 預設。
- * env: ASN_CLI_PATH；fileConfig: { asnCliPath }。
- * Windows 預設 %LOCALAPPDATA%\ASN\asn-cli.exe；其他平台用 noted（ASN 開著時記在 ~/.asn/cli.json 的位置）。
- */
 export function resolveConfig(env = {}, fileConfig = {}, platform = process.platform, noted = '') {
   const pick = (a, b) => (a && String(a).trim()) || (b && String(b).trim()) || ''
   let asnCliPath = pick(env.ASN_CLI_PATH, fileConfig.asnCliPath)

@@ -242,7 +242,6 @@ fn run(o: RunOpts) -> i32 {
     // 要在任何換檔之前記下自己在哪裡（改名之後系統回的路徑就不是原來那個了）；剛換上的新版從這裡開始限時確認（#2863）
     let install = crate::self_update::Install::here();
     install.on_start();
-    crate::cli::note::note_here();
     let home = crate::home::resolve();
     let id = match crate::identity::resolve_in(&home) {
         Ok(i) => i,
@@ -262,6 +261,7 @@ fn run(o: RunOpts) -> i32 {
     let window = crate::default_window_name(&id.node);
     let relay = Arc::new(crate::relay::Relay::new(id.base_url.clone(), id.key.clone(), id.node.clone(), window));
     relay.set_owner_dir(work_dir.clone());
+    crate::cli::note::note_here();
     let anon_url = id.anon.as_deref().and_then(|a| crate::bell::ws_url(relay.base(), a));
     if o.inbox {
         return run_inbox(&id.node, &home.primary, work_dir, relay, anon_url, install);
