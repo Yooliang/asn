@@ -35,7 +35,7 @@ concurrency:
 
 jobs:
   desktop-check:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event.pull_request.head.repo.fork && fromJSON('"ubuntu-24.04"')) || fromJSON(vars.UI_SHOTS_RUNS_ON || '"ubuntu-24.04"') }}
     timeout-minutes: 45
     permissions:
       contents: read

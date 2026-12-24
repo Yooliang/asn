@@ -71,11 +71,11 @@ test('#3251 守門自我測試：拿掉或改鬆任一條件都要紅（改的�
   const broken = (from, to) => { assert.ok(WF.includes(from), `找不到要改的段落：${from}`); return mobileGateProblems(WF.replace(from, to)).length }
   const M = '--page list --max-width 500 --shard ${{ matrix.shard }}/6 --strict --mobile-tolerance'
   assert.ok(broken(' --strict --mobile-tolerance', ' --mobile-tolerance') > 0, '拿掉 --strict')
-  assert.ok(broken(RUNS_ON, 'self-hosted') > 0, 'runs-on 寫死 self-hosted')
-  assert.ok(broken(RUNS_ON, "${{ fromJSON(vars.UI_SHOTS_RUNS_ON || '\"ubuntu-24.04\"') }}") > 0, 'runs-on 拿掉 fork 的 PR 一律用 GitHub 機器的退路')
-  assert.ok(broken(RUNS_ON, '[self-hosted, gcp-trial]') > 0, 'runs-on 寫死 gcp-trial')
-  assert.ok(broken(RUNS_ON, 'ubuntu-24.04') > 0, 'runs-on 拿掉變數退路')
-  assert.ok(broken('find "$GITHUB_WORKSPACE" -mindepth 1 -delete', 'true') > 0, '拿掉工作目錄清理')
+  assert.ok(broken(RUNS_ON + '\n    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2, 3, 4, 5, 6]', 'self-hosted\n    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2, 3, 4, 5, 6]') > 0, 'runs-on 寫死 self-hosted')
+  assert.ok(broken(RUNS_ON + '\n    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2, 3, 4, 5, 6]', "${{ fromJSON(vars.UI_SHOTS_RUNS_ON || '\"ubuntu-24.04\"') }}\n    timeout-minutes: 45\n    strategy:") > 0, 'runs-on 拿掉 fork 的 PR 一律用 GitHub 機器的退路')
+  assert.ok(broken(RUNS_ON + '\n    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2, 3, 4, 5, 6]', '[self-hosted, gcp-trial]\n    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2, 3, 4, 5, 6]') > 0, 'runs-on 寫死 gcp-trial')
+  assert.ok(broken(RUNS_ON + '\n    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2, 3, 4, 5, 6]', 'ubuntu-24.04\n    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2, 3, 4, 5, 6]') > 0, 'runs-on 拿掉變數退路')
+  assert.ok(broken('shard: [1, 2, 3, 4, 5, 6]\n    steps:\n      - name: 清掉上一次留在機器上的工作目錄與暫存\n        shell: bash\n        run: |\n          set -euo pipefail\n          find "$GITHUB_WORKSPACE" -mindepth 1 -delete', 'shard: [1, 2, 3, 4, 5, 6]\n    steps:\n      - name: 清掉上一次留在機器上的工作目錄與暫存\n        shell: bash\n        run: |\n          set -euo pipefail\n          true') > 0, '拿掉工作目錄清理')
   assert.ok(broken('--mobile-tolerance\n', '--pixel-tolerance 0.001\n') > 0, '容許值放寬且不用常數')
   assert.ok(broken('--mobile-tolerance\n', '--pixel-tolerance 0\n') > 0, '改回寫死的容許值')
   assert.ok(broken(M, M + ' --limit 60') > 0, '加 --limit')
@@ -104,9 +104,9 @@ test('#3251 守門自我測試：拿掉或改鬆任一條件都要紅（改的�
   assert.ok(broken('      effects: ${{ steps.diff.outputs.effects }}\n', '') > 0, 'changes 沒輸出 effects')
 
   const PR = ` && ${EVT} == 'pull_request'`
-  assert.ok(broken(`    needs: changes\n    if: needs.changes.outputs.run == 'true'${PR}\n    runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    steps:`, '    runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    steps:') > 0, '報告 job 沒 needs changes')
-  assert.ok(broken('    name: 手機畫面比對 ${{ matrix.shard }}/6\n    needs: changes\n    if: needs.changes.outputs.run == \'true\'' + PR + '\n    runs-on: ' + RUNS_ON + '\n    timeout-minutes: 45\n    strategy:', '    runs-on: ' + RUNS_ON + '\n    timeout-minutes: 45\n    strategy:') > 0, '分片沒 needs changes')
-  assert.ok(broken('手機畫面比對 ${{ matrix.shard }}/6\n    needs: changes\n    if: needs.changes.outputs.run == \'true\'' + PR + '\n    runs-on: ' + RUNS_ON + '\n    timeout-minutes: 45\n    strategy:', "runs-on: " + RUNS_ON + "\n    timeout-minutes: 45\n    strategy:") > 0, '分片沒 if')
+  assert.ok(broken(`    needs: changes\n    if: needs.changes.outputs.run == 'true'${PR}\n    runs-on: ${RUNS_ON}\n    timeout-minutes: 45\n    steps:`, '    runs-on: ' + RUNS_ON + '\n    timeout-minutes: 45\n    steps:') > 0, '報告 job 沒 needs changes')
+  assert.ok(broken('    name: 手機畫面比對 ${{ matrix.shard }}/6\n    needs: changes\n    if: needs.changes.outputs.run == \'true\'' + PR + '\n    runs-on: ' + RUNS_ON + '\n    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2, 3, 4, 5, 6]', '    runs-on: ' + RUNS_ON + '\n    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2, 3, 4, 5, 6]') > 0, '分片沒 needs changes')
+  assert.ok(broken('手機畫面比對 ${{ matrix.shard }}/6\n    needs: changes\n    if: needs.changes.outputs.run == \'true\'' + PR + '\n    runs-on: ' + RUNS_ON + '\n    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2, 3, 4, 5, 6]', "runs-on: " + RUNS_ON + "\n    timeout-minutes: 45\n    strategy:") > 0, '分片沒 if')
   assert.ok(broken('emit true "git diff 失敗，寧可多跑"', 'emit false "git diff 失敗"') > 0, 'git 出錯當 false')
   assert.ok(broken('emit true "不是 pull_request 事件，一律跑"', 'emit false "x"') > 0, '手動觸發不跑')
   assert.ok(broken('fetch-depth: 2\n\n      - uses: actions/setup-node', 'fetch-depth: 1\n\n      - uses: actions/setup-node') > 0, 'changes 淺 checkout')

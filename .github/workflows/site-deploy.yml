@@ -66,10 +66,10 @@ jobs:
   site-dryrun:
     needs: scope
     if: ${{ needs.scope.outputs.core == 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event.pull_request.head.repo.fork && fromJSON('"ubuntu-latest"')) || fromJSON(vars.UI_SHOTS_RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
 

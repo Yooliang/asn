@@ -43,6 +43,8 @@ export const repeatWorkflowProblems = src => {
   return p
 }
 
+const RUNS_ON = '${{ (github.event.pull_request.head.repo.fork && fromJSON(\'"ubuntu-24.04"\')) || fromJSON(vars.UI_SHOTS_RUNS_ON || \'"ubuntu-24.04"\') }}'
+
 test('精確比對：list-msg-ref 只命中一個，不命中 -modern、-line；子串寫法仍命中三個（舊行為不變）', () => {
   const pool = shotScenarios(SCENARIOS, [], {})
   assert.deepEqual(exactScenarios(pool, 'list-msg-ref').map(s => s.name), ['list-msg-ref'])
@@ -121,7 +123,7 @@ test('workflow 守門自我測試：拿掉任一條件都要紅（改記憶體�
   const broken = (from, to) => { assert.ok(WF.includes(from), `找不到：${from}`); return repeatWorkflowProblems(WF.replace(from, to)).length }
   assert.ok(broken(`    if: ${EVT} == 'workflow_dispatch'\n`, '') > 0, '連跑 job 拿掉 if')
   assert.ok(broken('--exact "$ONLY"', '--only "$ONLY"') > 0, '改回子字串')
-  assert.ok(broken(`if: needs.changes.outputs.run == 'true' && ${EVT} == 'pull_request'\n    runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    steps:`, "if: needs.changes.outputs.run == 'true'\n    runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    steps:") > 0, '報告 job 在手動觸發也跑')
+  assert.ok(broken(`if: needs.changes.outputs.run == 'true' && ${EVT} == 'pull_request'\n    runs-on: ${RUNS_ON}\n    timeout-minutes: 45\n    steps:`, "if: needs.changes.outputs.run == 'true'\n    runs-on: " + RUNS_ON + "\n    timeout-minutes: 45\n    steps:") > 0, '報告 job 在手動觸發也跑')
   assert.ok(broken(`needs: [changes, ui-shots-mobile]\n    if: always() && ${EVT} == 'pull_request'\n`, 'needs: [changes, ui-shots-mobile]\n    if: always()\n') > 0, '彙總在手動觸發也跑')
   assert.ok(broken("        default: '20'", "        default: '1'") > 0, '預設輪數')
   assert.ok(broken('        default: none', '        default: blur') > 0, '預設探針')
