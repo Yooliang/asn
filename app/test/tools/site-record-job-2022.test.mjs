@@ -32,8 +32,11 @@ const CASES = [
     job: 'site-record',
     want: pinned(
       ['site-publish', 'site-draft'],
-      '20',
-      [{ uses: 'actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093', with: { name: 'asn-site-draft', path: 'draft-in' } }],
+      '30',
+      [
+        { uses: 'actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093', with: { name: 'asn-site-draft', path: 'draft-in' } },
+        { env: { TAG: '${{ github.ref_name }}' }, run: run('node release/wait_site_latest.mjs --version "${TAG#v}"') },
+      ],
       'node release/ci_site_record.mjs --version "${TAG#v}" --draft draft-in/site-record-draft.json',
     ),
   },

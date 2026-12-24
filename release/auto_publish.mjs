@@ -16,7 +16,7 @@ import { isMainScript } from '../build/lib/root.mjs'
 import { spawnSync } from 'node:child_process'
 import { startViaWmi } from './auto_publish_start.mjs'
 import { releasePrRound } from './release_pr_launch.mjs'
-import { backendRound } from './backend_launch.mjs'
+import { backendRound, sidesOf } from './backend_launch.mjs'
 import { autoReleaseRound } from './release_auto.mjs'
 import { releaseOnce } from './release_round.mjs'
 import { checkTagRefs, spawnAncestorProbe, notOnRefsDetail, baseRefOfTag } from './release_line.mjs'
@@ -26,9 +26,9 @@ export { atomicWrite, parseLock, acquireLock, releaseLock, ALERT_FILE, alertPath
 import { decide, applyResult, seed, acknowledge, compareVersions, validateState } from './auto_publish_core.mjs'
 import { makeAsnCli, asnCliFail, parsePostFailedMarker } from './asn_cli.mjs'
 import { enqueuePending } from './post_pending.mjs'
-import { POST_FAILED_FIXED, PENDING_WRITE_FAILED_FIXED, SEND_TIMEOUT_MS, READ_TIMEOUT_MS } from './post_pending_rules.mjs'
+import { POST_FAILED_FIXED, PENDING_WRITE_FAILED_FIXED, SEND_TIMEOUT_MS, READ_TIMEOUT_MS, BACKEND_KIND, BACKEND_PLATFORM } from './post_pending_rules.mjs'
 import { runPostPending } from './post_pending_cmd.mjs'
-import { sweepAfterIdle, realReadPlatforms, FAILED_CAUSE as PLATFORMS_FAILED } from './auto_publish_platforms.mjs'
+import { sweepRound, realReadPlatforms, FAILED_CAUSE as PLATFORMS_FAILED } from './auto_publish_platforms.mjs'
 import { SITE_UPDATE } from './github_release.mjs'
 import { sameVersionRerunHint } from './same_version_hint.mjs'
 
@@ -203,6 +203,17 @@ function enqueueOrAlert(opts, deps, alerts, input, ref) {
   return r
 }
 
+export function backendTick(opts, deps, more = {}) {
+  const alerts = makeAlerts(opts, deps)
+  const keep = (commit, labels) => {
+    const version = sidesOf(labels)
+    const ref = version ? `${BACKEND_PLATFORM}@${version}` : null
+    alerts.raiseAppend('post-failed', 'post-failed', POST_FAILED_FIXED, ref)
+    enqueueOrAlert(opts, deps, alerts, { kind: BACKEND_KIND, platform: BACKEND_PLATFORM, version, commit }, ref)
+  }
+  backendRound(opts, deps, makePost(opts, deps, alerts), { ...more, keep })
+}
+
 export function makePost(opts, deps, alerts, getRef = () => null) {
   return (text, { noAlert = false, failNote } = {}) => {
     if (!opts.room) { deps.log(`（沒有 --room，未貼群組）${text}`); return true }
@@ -358,6 +369,7 @@ export async function runOnce(opts, deps) {
 
     alerts.resolve('gh-failed')
     if (nt.ghFailSince !== undefined) { log('gh 已恢復，清掉連續失敗計時'); setN({ ghFailSince: undefined, ghFailNoticed: undefined }) }
+    await sweepRound({ deps, done: state.done, marks: nt.platforms, save: (platforms) => setN({ platforms }), alerts })
 
     const enqueueReport = (kind, key, runId) => {
       const [platform, version] = String(key).split('@')
@@ -365,7 +377,7 @@ export async function runOnce(opts, deps) {
       enqueueOrAlert(opts, deps, alerts, { kind, platform, version, commit: run?.commit }, String(key))
     }
     for (const n of d.notes || []) log(n)
-    if (d.action === 'wait') { log(`等待：${d.reason}`); await sweepAfterIdle({ opts, deps, done: state.done, marks: nt.platforms, save: (platforms) => setN({ platforms }), alerts }); return { outcome: 'wait' } }
+    if (d.action === 'wait') { log(`等待：${d.reason}`); return { outcome: 'wait' } }
     if (d.action === 'report') {
       log(`回報：${d.message}`)
       if (d.result === 'unseeded') log('提示：請先執行 --seed <版號> 播種')
@@ -652,7 +664,7 @@ export async function runDaemon(opts, deps, { proc = process, rounds = Infinity,
   for (let i = 0; i < rounds; i++) {
     if (!opts.once) writeHeartbeat(opts, deps)
     try { await runOnce(opts, deps) } catch (e) { deps.log(`這一輪發生例外：${e.stack || e.message}`) }
-    if (opts.releasePr) backendRound(opts, deps, makePost(opts, deps, makeAlerts(opts, deps)))
+    if (opts.releasePr) backendTick(opts, deps)
     if (opts.releasePr) releasePrRound(opts, deps, makePost(opts, deps, makeAlerts(opts, deps)))
     if (opts.autoRelease) autoReleaseRound(opts, deps, makePost(opts, deps, makeAlerts(opts, deps)), { run: releaseOnce })
     if (opts.once) break
