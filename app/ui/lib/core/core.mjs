@@ -545,7 +545,6 @@ export class AsnCore {
     this.#scheduleSave(); this.emit('log', id); return true
   }
 
-  // 以「人」寄出（#108）：登入時由 Rust 端帶憑證才會生效（沒登入＝照舊以這台設備的視窗名寄出）。寄給自己帳號另一台 ASN 的設備互聊不套用（對方要看到是哪台設備）
   #personFlag(f) {
     return isAsnWindow(f) ? {} : { person: true }
   }
