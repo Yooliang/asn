@@ -116,7 +116,7 @@ const GROUP_ACTS = { relay_group: { by: 'action', values: { group_confirm_list: 
 const GROUP_CARD = { relay_room_read: { messages: GROUP_MSGS, last_seq: 2, my_card_requests: [DEMO_CARD_REQUEST] }, android_room_read: { messages: GROUP_MSGS, last_seq: 2, my_card_requests: [DEMO_CARD_REQUEST] } }
 const GROUP_MENU = [...CHAT, { click: '.abtn[data-slot="group"], .mbtn[data-slot="more"], .m-head-more, .m-plate' }, { click: '[role="menuitem"], .m-ops-item', text: '邀請成員' }]
 
-export const DEMO = Object.freeze(shot({ ...DESK, me: { ...DESK.me, session: null } }, 'home', '示範', { ...D_SET('accounts'), drelogin: 'healthy', dlaunch: true }, [], { relay_list: { members: MEMBERS_WITH_ASN }, relay_launchers: { machines: [OFFICE_LAUNCHER, ...PHONE_LAUNCHERS] }, ...NOW_ACCT }))
+export const DEMO = Object.freeze(shot({ ...DESK, me: { ...DESK.me, session: null } }, 'home', '示範', { ...D_SET('accounts'), drelogin: 'healthy', dlaunch: true }, [], { relay_list: { members: MEMBERS_WITH_ASN }, relay_launchers: { machines: [OFFICE_LAUNCHER, ...PHONE_LAUNCHERS] }, update_check: null, auth_account_info: { email: 'me@example.com', created: '2026-01-01', node_count: MEMBERS_WITH_ASN.length, this_node_mine: true, name: '測試者' }, ...NOW_ACCT }))
 
 export const SCREENS = Object.freeze([
   { id: 'd-list', title: '清單', states: [

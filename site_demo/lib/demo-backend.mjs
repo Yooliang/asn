@@ -19,7 +19,15 @@ export const DEMO_CHATS = Object.freeze({
 export const DEMO_SELF = 'P'
 export const DEMO_NAME_TAKEN = '這個名字已經有一位夥伴在用了'
 
-export const demoBackend = ({ chats, self, nameTaken }, clock = () => Date.now()) => {
+export const DEMO_CARDS = Object.freeze({
+  defaults: { ask: 10, exec: 3 },
+  people: [
+    { member: 'x:00000000-0000-4000-8000-000000000001', name: '王小姐', ai_name: '報表', partner_id: 'p_00000000000000000001', room: 'demo-room', ask: 2, exec: 0, minutes: 10 },
+    { member: 'x:00000000-0000-4000-8000-000000000002', name: '林經理', ai_name: '審稿', partner_id: 'p_00000000000000000002', room: 'demo-room', ask: 0, exec: 1, minutes: 1440 },
+  ],
+})
+
+export const demoBackend = ({ chats, cards, self, nameTaken }, clock = () => Date.now()) => {
   const startedAt = clock()
   const iso = ms => new Date(ms).toISOString()
   const keyOf = (node, agent) => `${node}|${agent ?? ''}`
@@ -48,6 +56,18 @@ export const demoBackend = ({ chats, self, nameTaken }, clock = () => Date.now()
     const [node, ...rest] = key.split('~'), name = rest.join('~')
     const a = withChanges(await next('relay_list')).members.find(m => m.id === node)?.agents.find(x => x.name === name)
     return { key, name, member_kind: 'ai', kind: 'window', mine: true, engine: a?.engine ?? 'claude', online: a?.online !== false, partner_id: a?.partner_id ?? null }
+  }
+  const cardDefaults = { ...cards.defaults }
+  const people = cards.people.map(({ minutes, ...p }) => ({ ...p, empty_at: iso(startedAt - minutes * 60_000) }))
+  const cardActs = {
+    group_card_empty_list: () => ({ defaults: cardDefaults, rows: people.map(p => ({ ...p, empty: ['ask', 'exec'].filter(k => p[k] === 0) })).filter(p => p.empty.length) }),
+    group_card_default_set: ({ ask, exec }) => Object.assign(cardDefaults, { ask, exec }),
+    group_card_find: ({ q }) => ({ people: people.filter(p => `${p.name} ${p.ai_name}`.includes(q)).map(({ name, ...card }) => ({ name, cards: [card] })) }),
+    group_card_grant: ({ member, ai, kind, count }) => {
+      const p = people.find(x => x.member === member && x.partner_id === ai)
+      p[kind] += count
+      return { remaining: p[kind] }
+    },
   }
   const groupActs = {
     group_create: async ({ name, ai }, next) => {
@@ -84,6 +104,7 @@ export const demoBackend = ({ chats, self, nameTaken }, clock = () => Date.now()
   }
   const wrapped = {
     relay_group: async (cmd, args, next) => {
+      if (Object.hasOwn(cardActs, args.action)) return cardActs[args.action](args.body ?? {})
       const act = Object.hasOwn(groupActs, args.action) && (!args.body?.room || rooms.has(args.body.room)) ? groupActs[args.action] : null
       return act ? act(args.body ?? {}, next) : next(cmd, args)
     },
@@ -123,4 +144,4 @@ export const demoBackend = ({ chats, self, nameTaken }, clock = () => Date.now()
   }
 }
 
-export const DEMO_BACKEND_JS = `window.__smokeAround.push((${demoBackend.toString()})(${JSON.stringify({ chats: DEMO_CHATS, self: DEMO_SELF, nameTaken: DEMO_NAME_TAKEN })}));`
+export const DEMO_BACKEND_JS = `window.__smokeAround.push((${demoBackend.toString()})(${JSON.stringify({ chats: DEMO_CHATS, cards: DEMO_CARDS, self: DEMO_SELF, nameTaken: DEMO_NAME_TAKEN })}));`
