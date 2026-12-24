@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { EXPLORE_OPEN, EXPLORE_PREVIEW_KEY, EXPLORE_TAB, exploreOn } from '../../ui/lib/explore/explore-flag.mjs'
+import { EXPLORE_OPEN } from '../../ui/lib/core/flags.mjs'
+import { EXPLORE_PREVIEW_KEY, EXPLORE_TAB, exploreOn } from '../../ui/lib/explore/explore-flag.mjs'
+import { afterExplore } from '../../ui/lib/explore/explore-beside.mjs'
 import { FIXED_TABS, TOP_TABS, TOP_TABS_LINE, lineTabsOf, topTabsOf } from '../../ui/lib/roster/tabs.mjs'
 import { TABS, phoneTabsOf } from '../../ui/lib/mobile/mobile.mjs'
 import { DESK_TAB_OF_PHONE, PHONE_TAB_OF_DESK } from '../../ui/lib/roster/narrow-phone-frame.mjs'
@@ -49,4 +51,12 @@ test('頁面：探索那一格跟著開關，電腦版列表下面的小廣告�
   assert.match(html, /<section class="nsw-pg" data-page="explore" v-if="explore\.on"/)
   assert.match(html, /<div class="ad-wrap" v-if="ads\.length && \(paneOnly === '' \|\| topShown !== 'explore'\)">/)
   assert.ok(!html.includes('商城'))
+})
+
+test('電腦版離開探索：收掉探索那一頁，右邊回到原本開著的對話', () => {
+  const at = (tabs, active) => ({ tabs, active })
+  assert.deepEqual(afterExplore(at(['a', 'b', EXPLORE_TAB], EXPLORE_TAB), 'a'), at(['a', 'b'], 'a'))
+  assert.deepEqual(afterExplore(at([EXPLORE_TAB], EXPLORE_TAB), ''), at([], ''))
+  assert.deepEqual(afterExplore(at(['a', EXPLORE_TAB], EXPLORE_TAB), 'gone'), at(['a'], 'a'), '原本那個已經關掉就換旁邊的')
+  assert.deepEqual(afterExplore(at(['a', 'b', EXPLORE_TAB], 'b'), 'a'), at(['a', 'b'], 'b'), '在探索時自己點了別的分頁就留在那裡')
 })

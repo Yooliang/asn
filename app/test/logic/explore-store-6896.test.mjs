@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { EXPLORE_GAP_MS, createExplore, createExploreImages, exploreCache, exploreState } from '../../ui/lib/explore/explore-store.mjs'
+import { EXPLORE_GAP_MS, EXPLORE_STAY_MS, createExplore, createExploreImages, exploreCache, exploreState } from '../../ui/lib/explore/explore-store.mjs'
+import { readExplore } from '../../ui/lib/explore/explore-content.mjs'
 import { EXPLORE_URL, exploreImageUrl, fetchExplore } from '../../ui/lib/web/web-explore.mjs'
 
 const START = new Date(2026, 11, 24, 12, 0).getTime()
@@ -33,6 +34,45 @@ test('按重試不受間隔限制，換到新的內容', async () => {
   const r = rig({ replies: [fresh(1), fresh(2)] })
   await r.x.open(); await r.x.open({ force: true })
   assert.equal(r.st.data.rev, 2)
+})
+
+test('一直停在探索頁：時間到了自己換，不上網；內容沒變就不重畫', async () => {
+  const r = rig({ replies: [fresh(1, '2026-12-24')] })
+  await r.x.open()
+  const first = r.st.data
+  r.clock.now += 60_000; r.x.stay()
+  assert.equal(r.st.data, first)
+  const shows = now => readExplore(text(1, '2026-12-24'), { now, platform: 'desktop' }).ad !== null
+  let end = START
+  while (shows(end)) end += 60_000
+  const day = rig({ replies: [fresh(1, '2026-12-24')], at: end - 5 * 60_000 })
+  await day.x.open()
+  assert.equal(day.st.data.ad.key, 'a')
+  day.clock.now += 10 * 60_000; day.x.stay()
+  assert.equal(day.st.data.ad, null)
+  assert.equal(day.asked.length, 1)
+})
+
+test('第一次打開就沒網路：停著的時候半小時後自己再試', async () => {
+  const r = rig({ replies: [new Error('斷線'), fresh(1)] })
+  await r.x.open()
+  r.clock.now += 60_000; r.x.stay()
+  assert.equal(r.asked.length, 1)
+  r.clock.now += EXPLORE_STAY_MS; r.x.stay(); await new Promise(ok => setImmediate(ok))
+  assert.deepEqual([r.st.data.rev, r.st.failed], [1, false])
+})
+
+test('一直停在探索頁：半小時才問一次有沒有新的，斷線也不會每分鐘重試', async () => {
+  const r = rig({ replies: [fresh(1), new Error('斷線'), fresh(2)] })
+  r.x.stay()
+  assert.equal(r.asked.length, 0)
+  await r.x.open()
+  r.clock.now += EXPLORE_STAY_MS; r.x.stay(); await new Promise(ok => setImmediate(ok))
+  assert.equal(r.st.failed, true)
+  for (let i = 0; i < 5; i++) { r.clock.now += 60_000; r.x.stay() }
+  assert.equal(r.asked.length, 2)
+  r.clock.now += EXPLORE_STAY_MS; r.x.stay(); await new Promise(ok => setImmediate(ok))
+  assert.deepEqual([r.asked.length, r.st.data.rev, r.st.failed], [3, 2, false])
 })
 
 test('沒有網路時看得到上一次的，過期的廣告不出現', async () => {
@@ -84,6 +124,15 @@ test('圖只讀一次；讀不到回空字串並寫紀錄', async () => {
   assert.equal(images.srcOf('/explore/img/bad.png'), '')
   assert.match(logs.join(), /bad/)
   assert.equal(images.srcOf(''), '')
+  assert.equal(asked.length, 2)
+  images.again(); images.srcOf('/explore/img/a.png'); images.srcOf('/explore/img/bad.png')
+  await new Promise(r => setTimeout(r, 0))
+  assert.deepEqual(asked.slice(2), ['/explore/img/bad.png'])
+  images.broken('/explore/img/a.png')
+  assert.equal(images.srcOf('/explore/img/a.png'), '')
+  images.again(); images.srcOf('/explore/img/a.png')
+  await new Promise(r => setTimeout(r, 0))
+  assert.equal(images.srcOf('/explore/img/a.png'), 'data:x')
 })
 
 const response = (status, body = '', headers = {}) => ({ status, headers: { get: k => headers[k] ?? null }, text: async () => body })

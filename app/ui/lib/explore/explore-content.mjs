@@ -35,7 +35,7 @@ const words = (x, field, max, { empty = false } = {}) => {
 
 function commonProblems(x) {
   const out = [words(x, 'title', 60), words(x, 'lang', 12)]
-  if (typeof x.key !== 'string' || !KEY.test(x.key)) out.push('編號只收小寫英數和 - _，40 個字內')
+  if (typeof x.key !== 'string' || !KEY.test(x.key)) out.push('key 只收小寫英數和 - _，40 個字內')
   if (!isPublicHttps(x.url)) out.push('網址只收 https')
   if (!isDay(x.start)) out.push('start 不是真的日期')
   if (x.end !== undefined && x.end !== '' && !isDay(x.end)) out.push('end 不是真的日期')
@@ -63,7 +63,7 @@ const KINDS = Object.freeze({
 
 export const itemProblems = (kind, x, cats) => (x && typeof x === 'object' && !Array.isArray(x) ? [...commonProblems(x), ...KINDS[kind](x, cats)].filter(Boolean) : ['不是一筆資料'])
 
-const catProblem = c => (c && typeof c === 'object' ? [KEY.test(c.key ?? '') ? '' : '分類的編號不對', words(c, 'label', 12), words(c, 'sub', 24, { empty: true })].find(Boolean) ?? '' : '不是一個分類')
+const catProblem = c => (c && typeof c === 'object' ? [KEY.test(c.key ?? '') ? '' : '分類的 key 不對', words(c, 'label', 12), words(c, 'sub', 24, { empty: true })].find(Boolean) ?? '' : '不是一個分類')
 const catsOf = raw => (Array.isArray(raw) ? raw.slice(0, CATS_MAX) : []).filter(c => !catProblem(c)).filter((c, i, all) => all.findIndex(o => o.key === c.key) === i)
   .map(c => ({ key: c.key, label: c.label, sub: c.sub ?? '' }))
 const allCats = doc => ({ news: catsOf(doc.news_categories), products: catsOf(doc.product_categories) })
@@ -83,15 +83,16 @@ export function publishProblems(doc) {
   for (const [field, name] of [['news_categories', 'news'], ['product_categories', 'products']]) {
     if (!Array.isArray(doc[field]) || doc[field].length !== cats[name].length) out.push(`${field} 有一項不對、重複，或超過 ${CATS_MAX} 項`)
   }
+  const seen = new Set()
   for (const kind of Object.keys(LISTS)) {
-    const list = doc[kind], seen = new Set()
+    const list = doc[kind]
     if (!Array.isArray(list)) { out.push(`少了 ${kind}`); continue }
     if (list.length > LISTS[kind]) out.push(`${kind} 超過 ${LISTS[kind]} 筆`)
     for (const [i, x] of list.entries()) {
       const at = `${kind} 第 ${i + 1} 筆${x?.key ? `（${x.key}）` : ''}`
       for (const p of itemProblems(kind, x, cats)) out.push(`${at}：${p}`)
       if (x?.sample) out.push(`${at}：這是範例，不能上架`)
-      if (seen.has(x?.key)) out.push(`${at}：編號重複`)
+      if (seen.has(x?.key)) out.push(`${at}：key 跟別筆重複`)
       seen.add(x?.key)
     }
   }

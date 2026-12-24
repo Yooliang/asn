@@ -120,7 +120,7 @@ export const AsnExplorePage = {
     const goods = computed(() => (props.cat === EXPLORE_ALL ? goodsOf(data.value, goodsCat.value).slice(0, HOME_GOODS) : []))
     const goodsCats = computed(() => data.value?.productCats ?? [])
     const everyGood = computed(() => (props.allGoods ? goodsOf(data.value, allCat.value) : []))
-    const goodsNote = computed(() => t(hasAffiliate(props.allGoods ? everyGood.value : goods.value) ? 'explore.goods_note_affiliate' : 'explore.goods_note'))
+    const goodsNote = computed(() => (hasAffiliate(props.allGoods ? everyGood.value : goods.value) ? t('explore.goods_note_affiliate') : t('explore.goods_note')))
     const note = computed(() => exploreNote(props.st))
     const go = (url, key) => { emit('hit', key); emit('open', url) }
     const seen = createSeen({ onSeen: key => emit('seen', key) })
@@ -136,7 +136,7 @@ export const AsnExplorePage = {
       void nextTick(() => { if (root.value) root.value.scrollTop = on ? 0 : homeTop })
     })
     watch(() => props.cat, () => { more.value = false; void nextTick(() => root.value?.scrollTo?.({ top: 0 })) })
-    watch(data, () => { now.value = Date.now(); if (goodsCat.value && !goodsCats.value.some(c => c.key === goodsCat.value)) goodsCat.value = ''; if (props.allGoods && !goodsCats.value.length) emit('goods', false) })
+    watch(data, () => { now.value = Date.now(); if (goodsCat.value && !goodsCats.value.some(c => c.key === goodsCat.value)) goodsCat.value = ''; if (allCat.value && !goodsCats.value.some(c => c.key === allCat.value)) allCat.value = ''; if (props.allGoods && !goodsCats.value.length) emit('goods', false) })
     return { root, goodsCat, allCat, everyGood, pickAll, more, now, data, cats, news, rows, canMore, goods, goodsCats, goodsNote, note, go, pickGoods, t, pick: key => emit('pick', key) }
   },
   template: `<div class="xp" :class="wide ? 'is-wide' : 'is-phone'" ref="root">
