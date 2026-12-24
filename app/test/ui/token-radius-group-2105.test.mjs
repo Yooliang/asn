@@ -96,7 +96,7 @@ test('#2105 group 圓角：宣告數恰釘（圓角 27 條、間距 85 條）、
   assert.deepEqual(found.px.map(d => d.px), ['14px', '14px', '14px', '14px', '10px', '10px', '6px', '3px', '6px', '9px', '7px', '6px', '6px', '12px', '17px', '3px', '3px', '9px', '8px', '5px', '7px', '7px', '8px', '6px', '9px', '6px'], 'group.css 圓角寫死 px 應恰為實測 26 處（遷移前 29 處），換值或新增都要在同一張 PR 更新這支守門')
   assert.deepEqual(found.exact, [], 'border-radius 的 4px 要改 var(--radius-1)')
   assert.equal(found.tokenUses, 3, `圓角 token 用處應恰為遷移後的 3 處（遷移前 0 處），掃到 ${found.tokenUses} 處`)
-  assert.ok(found.spacingPx.length <= 57, `間距寫死 px 剩 ${found.spacingPx.length} 處，高於實測的 57 處`)
+  assert.ok(found.spacingPx.length <= 17, `間距寫死 px 剩 ${found.spacingPx.length} 處，高於實測的 17 處`)
   assert.deepEqual(radiusVarRefs(css).filter(ref => ref !== '--radius-1'), [], 'group 圓角宣告只准引用 var(--radius-1)，引用其他變數（同為 4px 的 --sp-1／--btn-radius、跨檔自訂變數）都算繞過圓角 token')
   assert.deepEqual(radiusVarRefs('.a{border-radius:var(--sp-1)}'), ['--sp-1'])
   assert.deepEqual(radiusVarRefs('.a{border-radius:var(--btn-radius)}'), ['--btn-radius'])
