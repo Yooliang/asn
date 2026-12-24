@@ -252,5 +252,8 @@ test('接線：對話窗格掛同一個送出畫面；名單只給看得見的�
   const open = src('ui/pages/list/chat-open.mjs')
   assert.match(open, /c\.op === 'group-card-submit'\) await submitCard\(c\.id, c\.reqId, c\.submit === true\)/)
   assert.match(open, /c\.op === 'group-card-skip'\) skipCard\(c\.id, c\.reqId\)/)
+  const narrow = src('ui/pages/list/list.js').split('\n').find(l => l.includes('useNarrowChat({')) ?? ''
+  assert.match(narrow, /\bcardView: id => \(isRoomChat\(id\) \? hub\.cardViewOf\(roomIdOf\(id\)\) : null\)[,\s]/, '手機版要拿得到執行卡，按返回才會先收抽屜')
+  assert.match(narrow, /[,\s]skipCard[,\s]/, '手機按返回要能略過執行卡')
   assert.match(src('ui/pages/list/core-roster.mjs'), /cardView: hub\.cardViewOf\(roomIdOf\(id\)\)/)
 })
