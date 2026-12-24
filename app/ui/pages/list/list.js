@@ -5,6 +5,7 @@ import { caps, isPhone } from '../../shells/current-shell.mjs'
 export { caps } from '../../shells/current-shell.mjs'
 import { listTimeText } from '../../lib/chat/line-chat.mjs'
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
+import { guardImeKeys } from '../../lib/core/ime-keys.mjs'
 import { createListPaneDrag } from '../../lib/roster/list-pane-drag.mjs'
 import { normalizeSkin } from '../../lib/settings/skin.mjs'
 import { GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB } from '../../lib/mobile/mobile-guides.mjs'
@@ -64,7 +65,7 @@ import { AsnPageHead } from '../../parts/page-head.mjs'
 import { AsnGuidePage } from '../../parts/guide-page.mjs'
 import { bindBanner } from '../../lib/notice/banner-bind.mjs'
 import { installBanner } from '../../lib/notice/notify-sinks.mjs'
-import { pageResult, setForeground } from '../../lib/notice/notify.mjs'
+import { notify, pageResult, setForeground } from '../../lib/notice/notify.mjs'
 import { openChatLinkWhenReady } from '../../lib/web/web-chat-link.mjs'
 import { sessionStore } from '../../lib/settings/local-prefs.mjs'
 import { isWeb } from '../../shells/current-shell.mjs'
@@ -108,9 +109,10 @@ import { MY_STATUS_OPTIONS } from '../../lib/partner/partner-status.mjs'
 import { createApp, reactive, ref, computed, watch, nextTick } from './boot.mjs'
 import {
   CONN_LABEL, autoAddClaude, autoCheck, autostart, bridge, browserNotify, checkUpdate, closeTo,
-  devPrefs, frame, guard, info, installUpdate, isChatPinned, me,
+  devPrefs, frame, guard, info, installUpdate, isChatPinned, me, meStore,
   notifyPrefs, nowPlaying, releases, reloadReleases, savedMe, showNowPlaying, skin, trayOk, uiScale, upd, updateFeed
 } from './startup-prefs.mjs'
+import { isHeldStore } from '../../lib/settings/settings-load.mjs'
 import { createPhonePush } from './phone-push.mjs'
 import { createPhoneVibrate } from './phone-vibrate.mjs'
 import { createPhonePlay } from './phone-play.mjs'
@@ -157,7 +159,7 @@ import {
   subEvent, submitModelDlg
 } from './buddy-menu.mjs'
 import {
-  activateTab, addBarRecord, buddyMenuOpenChat, closeOneChatTab, closePanel, decideCard, goNotice, skipCard, submitCard, groupFlow, narrowGoto, panelHello, setWideDevicePick,
+  activateTab, addBarRecord, buddyMenuOpenChat, closeOneChatTab, closePanel, decideCard, goNotice, retryRoom, skipCard, submitCard, groupFlow, narrowGoto, panelHello, setWideDevicePick,
   markAllNotices, noticeAll, noticeListAll, noticeSelRow, noticeShown, noticeUnreadN, noticeView, nudgeTo, openChat,
   openGroupMenu, openMember, openNoticeRow, openPanel, roomMenuPick, saveMe, sendAttachTo, sendMsg, setMode,
   setPaneCall, taskMgr, voice, voiceCfg, phoneShell, readAloud, phoneDict, phoneCall, bellTaps, phonePrefs, savePhonePrefs, phoneVoice, showDeviceSettings
@@ -568,7 +570,7 @@ const app = createApp({
       caps, MY_STATUS: MY_STATUS_OPTIONS, selfDeviceName, CONN_LABEL, connWhy, TOP_TABS_LINE, FIXED_TABS, TOP_TABS, top, goTop, chatRows, chatQuery, chatsUnreadN, partnersUnread, listTimeText, chatRowsPinned, isChatPinned, buddyMenuTitle, buddyPin, buddyMenuTogglePin, roomMenu, roomMenuPos, roomMenuEl, roomMenuItems, roomPin, openRoomMenu, listRowPressOf, roomMenuTogglePin, roomMenuPick, onPartnerOpDone, GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB, ads, adImageSrc, pageSrc, pageDone, pageBroken, DIMS, dims, setTabDim, groupOptions, dev, dimTab: computed(() => dims.tabDim), isDevice, moreOn, moreOpen, moreWrap, rail, moreUnreadN, me, nowPlayingText: computed(() => nowPlayingLine(nowPlaying.value)), notifyPrefs, friends, conn, shown, query, onlyView, onlyOptions, ONLY_VIEW_ARIA, collapsed,
       deviceDrag, deviceDrop, deviceSort, onDeviceTabKey,
       GUIDE_TEXT, guideRechecking, guideRecheck, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, setGuideHidden, guideAct, guideSite,
-      tab, adI, hub, roomRows, groupFlow, openGroupMenu, decideCard, submitCard, skipCard, partnerGroups, emptyText, openAd, stepAd, jumpAd, groupHeading, groupUnread, statusNote, remoteBtn, requestRemoteUpdate,
+      tab, adI, hub, roomRows, groupFlow, openGroupMenu, decideCard, submitCard, skipCard, retryRoom, partnerGroups, emptyText, openAd, stepAd, jumpAd, groupHeading, groupUnread, statusNote, remoteBtn, requestRemoteUpdate,
       narrowDevice, wideDev, wideDevice,
       GUIDES, view, settingCats: wideSettingCats({ phone: isPhone }), widePanel: widePhonePanelProps({ phone: isPhone, peerVerify, caps }), catSub, PANEL_KINDS, panelTabId, panelGuide, panelTitle, openPanel, closePanel, settingsState, applySetting, pickAvatarFile,
       selfNode: info.node, opDialogApi, chatBarApi, piLocalApi, remotePiModelsFor, emo, initial, openChat, ctl, vendorIcon: vendorIconSvg,
@@ -658,6 +660,7 @@ app.provide(NOTICE_API, authApi)
 app.provide(TAKEOVER_API, taskManagerApi)
 app.provide(PANE_TELL, termTell.api)
 const root = app.mount('#app')
+if (isHeldStore(meStore)) notify('settings_unread')
 
 await core.start()
 phonePush?.start()
@@ -777,3 +780,4 @@ if (info.shot) {
   await shellApi.quitApp()
 }
 blockContextMenu(document)
+guardImeKeys(window)
