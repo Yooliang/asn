@@ -6,7 +6,10 @@ import { handleNodeRoomAction, type RoomDeps } from "./rooms.ts";
 export const LINK_BODY_FORMAT = 1;
 export const LINK_FRAME_MAX = 255 * 1024;
 
-export type LinkRef = { mail: string } | { room: string; seq: number; topics: string[] };
+export const LINK_COMMANDS = ["perm_req", "term_req", "secret_req", "acct_switch", "view_req", "fp_show"] as const;
+
+export type LinkCommand = (typeof LINK_COMMANDS)[number];
+export type LinkRef = { mail: string } | { room: string; seq: number; topics: string[] } | { cmd: LinkCommand };
 export type LinkPushDeps = { room: RoomDeps; link: LinkInternalDeps };
 
 type Item = { seq: number; mail?: Record<string, unknown>; room?: string; room_seq?: number };
@@ -16,10 +19,15 @@ type RoomReads = Map<string, Promise<Body | null>>;
 
 const kindOf = (item: Item): "mail" | "room" => item.mail ? "mail" : "room";
 
-export const linkPushWanted = (payload: Record<string, unknown>, ref?: LinkRef): boolean => ref !== undefined || payload.kind === undefined;
+export const linkPushWanted = (payload: Record<string, unknown>, ref?: LinkRef): boolean => (ref !== undefined && !("cmd" in ref)) || payload.kind === undefined;
+
+export function linkCommandOf(payload: Record<string, unknown>, ref?: LinkRef): LinkCommand | undefined {
+  if (ref && "cmd" in ref) return ref.cmd;
+  return "node" in payload ? undefined : LINK_COMMANDS.find((kind) => kind === payload.kind);
+}
 
 function takeArgs(topic: string, ref?: LinkRef): Record<string, unknown> {
-  if (!ref) return { p_topics: [topic] };
+  if (!ref || "cmd" in ref) return { p_topics: [topic] };
   return "mail" in ref ? { p_topics: [topic], p_mail: ref.mail } : { p_topics: ref.topics, p_room: ref.room, p_room_seq: ref.seq };
 }
 
@@ -73,5 +81,16 @@ export async function pushDownlink(deps: LinkPushDeps, topic: string, ref?: Link
     if (done.some((d) => d.status === "rejected")) console.warn("link_push failed");
   } catch {
     console.warn("link_push failed");
+  }
+}
+
+export async function pushCommand(deps: { rpc: RoomDeps["rpc"]; link: LinkInternalDeps }, topic: string, kind: LinkCommand): Promise<void> {
+  try {
+    const { data, error } = await deps.rpc("asn_relay_link_cmd_target", { p_topic: topic });
+    if (error) return console.warn("link_push target_failed");
+    const target = data as { node: string; tenant: string } | null;
+    if (target) await pushLink(deps.link, target.tenant, [target.node], { v: 1, t: "cmd", kind });
+  } catch {
+    console.warn("link_push cmd_failed");
   }
 }

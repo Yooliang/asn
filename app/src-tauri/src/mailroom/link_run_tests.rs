@@ -21,6 +21,9 @@ mod background;
 mod retry;
 #[path = "link_uplink_tests.rs"]
 mod uplink;
+#[cfg(term_host)]
+#[path = "link_cmd_tests.rs"]
+pub(crate) mod cmd;
 
 const NO_BELL: &str = "ws://127.0.0.1:9/";
 const PING: &str = r#"{"v":1,"t":"ping"}"#;
