@@ -185,6 +185,15 @@ pub(crate) fn has_terminal_step(code: &str) -> bool {
     SCREEN_CATALOG.iter().any(|e| e.code == code && e.terminal.is_some())
 }
 
+pub(crate) fn status_of(kind: K) -> Option<&'static str> {
+    match kind {
+        K::Permission | K::TrustFolder | K::ExternalImports | K::Question | K::QuestionView | K::PlanApproval | K::OtherAccount | K::SwitchModel => Some("waiting"),
+        K::Login | K::LoginCode => Some("login-required"),
+        K::UsageLimit | K::UsageMenu => Some("quota"),
+        K::BypassWarning | K::Attention | K::HeldMessage => None,
+    }
+}
+
 pub(crate) fn terminal_timeout(code: &str, shown: &DisplayName) -> Option<String> {
     let step = SCREEN_CATALOG.iter().find(|e| e.code == code)?.terminal.as_ref()?;
     Some(fill(step.timeout, step.choices).replace("{name}", &shown.to_string()))
@@ -199,10 +208,10 @@ pub(crate) fn render_frontend_module() -> String {
         let notice = e.notice.map_or("null".to_string(), |(t, b)| format!("{{ title: {}, body: {} }}", q(t), q(b)));
         let terminal = e.terminal.as_ref().map(|t| fill(t.note, t.choices));
         let confirm = e.terminal.as_ref().map_or("null".to_string(), |t| format!("{{ question: {}, yes: {}, no: {} }}", q(t.question), q(t.choices[0]), q(TRUST_NO)));
-        out.push_str(&format!("  {{ code: {}, label: {}, notice: {}, hint: {}, terminal: {}, confirm: {} }},\n", q(e.code), q(e.label), notice, opt(e.hint), opt(terminal.as_deref()), confirm));
+        out.push_str(&format!("  {{ code: {}, label: {}, notice: {}, hint: {}, terminal: {}, confirm: {}, status: {} }},\n", q(e.code), q(e.label), notice, opt(e.hint), opt(terminal.as_deref()), confirm, opt(status_of(e.kind))));
     }
     for (code, label) in PEEK_ONLY {
-        out.push_str(&format!("  {{ code: {}, label: {}, notice: null, hint: null, terminal: null, confirm: null }},\n", q(code), q(label)));
+        out.push_str(&format!("  {{ code: {}, label: {}, notice: null, hint: null, terminal: null, confirm: null, status: null }},\n", q(code), q(label)));
     }
     out.push_str("]\n");
     out
@@ -268,6 +277,21 @@ mod tests {
             assert_eq!(terminal_timeout(code, &DisplayName::new("小乙")), None, "{code}");
             assert!(!has_terminal_step(code), "{code}");
         }
+    }
+
+    #[test]
+    fn _4487_畫面代號給共用契約的名單狀態_等你回答類_登入_額度以外不硬對() {
+        for e in &SCREEN_CATALOG {
+            let want = match e.kind {
+                K::Login | K::LoginCode => Some("login-required"),
+                K::UsageLimit | K::UsageMenu => Some("quota"),
+                K::BypassWarning | K::Attention | K::HeldMessage => None,
+                _ => Some("waiting"),
+            };
+            assert_eq!(status_of(e.kind), want, "{}", e.code);
+            assert_eq!(e.label.starts_with("等你回答："), status_of(e.kind) == Some("waiting"), "{}", e.code);
+        }
+        assert!(render_frontend_module().lines().filter(|l| l.contains("code:")).all(|l| l.contains(", status: ")));
     }
 
     #[test]
