@@ -11,7 +11,7 @@ import { applyMention, markMentions, mentionOptions, mentionQuery } from '../men
 import { KEYS_TEXT, joinWrapped, findLoginUrls, findNumberedOptions, numberKeys, urlRowView } from '../../term/term-keys.mjs'
 import { loginNote, warnKind } from '../../call/head-tone.mjs'
 import { displayOnlyHint, isDisplayOnly, remoteComposeOn } from '../../partner/display-only.mjs'
-import { keepScroll, olderNote, rearmed, wantsOlder } from '../scrollback.mjs'
+import { keepScroll, olderNote, rearmed, startsLater, wantsOlder } from '../scrollback.mjs'
 import { composeFieldHeight, lineRows } from '../line-chat.mjs'
 import { linkRefs, parseRepo, refRange } from '../msg-ref.mjs'
 import { withCodeCopy } from '../copy-actions.mjs'
@@ -120,10 +120,11 @@ export function usePaneCompose({
       if (rearmed(el.scrollTop)) armed = true
       void checkTop()
     }
-    watch(() => props.log, (next, prev) => { follow.onLog(next, prev, Boolean(keep)); nextTick(checkTop) })
+    watch(() => props.log, (next, prev) => {
+      if (older[props.friend?.id] === 'done' && startsLater(next, prev)) older[props.friend.id] = undefined
+      follow.onLog(next, prev, Boolean(keep)); nextTick(checkTop)
+    })
     watch(() => props.friend?.id, () => { armed = true; scrollDown(); nextTick(checkTop) }, { flush: 'sync' })
-    // 切回這個分頁（asn#3005）：離開前正在用終端（打過字、貼過或點過它）才交回終端；在下方輸入框打字、或只是看著，照舊回輸入框。
-    // 不然切過去直接打一句話，字會一個一個送給夥伴，停在權限框時按到數字就等於選了
     let usingTerm = false
     const onTermUsed = () => { usingTerm = true }
     watch(termShown, on => { if (!on) usingTerm = false })
