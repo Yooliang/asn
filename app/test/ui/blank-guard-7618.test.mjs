@@ -53,7 +53,8 @@ test('#7618 換頁時整塊換掉、短暫空白都不算', async () => {
     assert.equal(told(), false, '換掉整塊')
     const kids = [...el.children]
     el.replaceChildren()
-    await later(5)
+    await later(8)
+    assert.equal(told(), false, '剛空掉時先不說')
     el.append(...kids)
     await later(60)
     assert.equal(told(), false, '馬上補回來')
