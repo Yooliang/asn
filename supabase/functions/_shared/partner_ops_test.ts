@@ -1,7 +1,7 @@
 // 執行：SUPABASE_URL=http://x SUPABASE_SERVICE_ROLE_KEY=x deno test -A supabase/functions/_shared/
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import type { LaunchDeps } from "./launch.ts";
-import { handleNodePartnerOpAction, listPartnerOps, parsePartnerOp, partnerOpErrorText, requestPartnerOp, sanitizeResult } from "./partner_ops.ts";
+import { handleNodePartnerOpAction, listPartnerOps, parsePartnerOp, partnerOpErrorText, type PartnerOpRequest, requestPartnerOp, sanitizeResult } from "./partner_ops.ts";
 
 type Call = { fn: string; args: Record<string, unknown> };
 function fakeDeps(answer: (c: Call) => unknown = () => ({ id: "11111111-1111-1111-1111-111111111111", bell_topic: "bell-H" })) {
@@ -94,7 +94,7 @@ Deno.test("requestPartnerOp：有帶夥伴編號才多傳 p_partner_id", async (
 
 Deno.test("#6995 parsePartnerOp：切換模型可以一起或只帶思考強度；這層只看格式，空的當沒帶，別的動作不留", () => {
   const base = { node: "H", name: "小文", op: "model" };
-  const want = { ...base, new_name: null, model: null, note: null };
+  const want: PartnerOpRequest = { ...base, op: "model", new_name: null, model: null, note: null };
   assertEquals(parsePartnerOp({ ...base, model: "opus", effort: "high" }), { ...want, model: "opus", effort: "high" });
   for (const model of [undefined, null, ""]) assertEquals(parsePartnerOp({ ...base, model, effort: "max" }), { ...want, effort: "max" });
   for (const effort of [undefined, null, ""]) {
