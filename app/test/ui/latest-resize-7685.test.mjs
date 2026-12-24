@@ -11,21 +11,21 @@ const friend = { id: 'P/甲', nick: '甲', status: 'online', known: true, node: 
 const log = Array.from({ length: 5 }, (_, i) => ({ k: 'them', id: `m${i}`, text: `第${i}則`, t: 1_800_000_000_000 + i }))
 const settle = async m => { for (let i = 0; i < 4; i++) { await m.flush?.(); await new Promise(r => setTimeout(r)) } }
 
-async function withPane(run) {
+async function withPane(run, props = {}) {
   const saved = globalThis.ResizeObserver, seen = []
   globalThis.ResizeObserver = class {
     constructor(cb) { this.cb = cb; this.on = new Set(); seen.push(this) }
     observe(el) { this.on.add(el) }
     disconnect() { this.on.clear() }
   }
-  const m = mountComponent(ChatPane, { friend, log, active: true })
+  const m = mountComponent(ChatPane, { friend, log, active: true, ...props })
   try {
     await settle(m)
     const el = m.find('.msgs')
     const box = { w: 400, h: 600, content: 2000, top: 1400 }
-    const clamp = v => Math.max(0, Math.min(v, box.content - box.h))
+    const clamp = v => Math.max(0, Math.min(v, el.scrollHeight - box.h))
     Object.defineProperties(el, {
-      clientWidth: { get: () => box.w, configurable: true }, clientHeight: { get: () => box.h, configurable: true }, scrollHeight: { get: () => box.content, configurable: true },
+      clientWidth: { get: () => box.w, configurable: true }, clientHeight: { get: () => box.h, configurable: true }, scrollHeight: { get: () => box.content + 50 * el.querySelectorAll('.att-acts').length, configurable: true },
       scrollTop: { get: () => box.top, set: v => { box.top = clamp(v) }, configurable: true },
     })
     const scroll = () => el.dispatchEvent(new (el.ownerDocument.defaultView.Event)('scroll'))
@@ -39,7 +39,7 @@ async function withPane(run) {
     }
     notice()
     scroll()
-    await run({ box, resize, scroll, notice, watching, settle: () => settle(m), gap: () => box.content - box.h - box.top })
+    await run({ box, resize, scroll, notice, watching, settle: () => settle(m), gap: () => el.scrollHeight - box.h - box.top, el })
   } finally { m.unmount(); if (saved) globalThis.ResizeObserver = saved; else delete globalThis.ResizeObserver }
   assert.equal(seen.some(o => o.on.size), false, '關掉對話後不再盯大小')
 }
@@ -77,4 +77,19 @@ test('#7685 拉寬後內容變短、輸入列又變高：先到的是捲動事�
     await settle()
     assert.equal(gap(), 0)
   })
+})
+
+test('#7685 最後一則是照片：照片載好、下面多出一排鈕，還停在最底', async () => {
+  const id = '61111111-1111-4111-8111-111111111111'
+  const photo = { id, kind: 'image', name: '風景.webp', mime: 'image/webp', bytes: 1000, width: 800, height: 600, expiresAt: Date.now() + 864e5 }
+  let give = null
+  const photoApi = { fetch: () => new Promise(r => { give = r }), save: async () => null }
+  await withPane(async ({ el, settle, gap }) => {
+    assert.equal(el.querySelectorAll('.att-acts').length, 0, '還沒載好沒有那排鈕')
+    assert.ok(give, '捲到的照片要去載')
+    give({ data_url: 'data:image/webp;base64,AAAA' })
+    await settle()
+    assert.equal(el.querySelectorAll('.att-acts').length, 1)
+    assert.equal(gap(), 0)
+  }, { photoApi, log: [...log, { k: 'them', id: 'p1', text: '〔照片〕風景.webp', t: 1_800_000_000_100, photos: [photo] }] })
 })
