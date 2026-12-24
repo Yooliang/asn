@@ -152,7 +152,7 @@ LINE 註冊同意（#4409，擁有者 12-24 定「先勾同意，才建立 ASN �
 - 編號 `key` 三種內容共用一組，建立後不能改，點擊次數靠它對。
 - 狀態只有 `draft`、`listed`、`unlisted`；上架過的退不回草稿，也刪不掉。排好時間、過期由起訖時間算，不另存。
 
-內容的動作（#7397），`kind` 是 `news`、`products`、`ads`，現在只有 `owner` 能做（`explore_mark` 之後是 #7405，`explore_pull` 是 #7403）：
+內容的動作（#7397），`kind` 是 `news`、`products`、`ads`，現在只有 `owner` 能做（`explore_mark` 之後是 #7405，`explore_pull` 是 #7403，再後面三個是 #7407）：
 
 | 動作 | 參數 | 說明 |
 |---|---|---|
@@ -166,12 +166,17 @@ LINE 註冊同意（#4409，擁有者 12-24 定「先勾同意，才建立 ASN �
 | `explore_check` | 無 | 看這次要發的：`changes`（消息、商品、廣告各新增、修改、下架哪幾筆，分類有沒有變）、`problems`、`same`（跟線上一樣）、`live_rev`、`digest`，還有整份 `doc` |
 | `explore_publish` | `live_rev`、`digest` | 發佈，兩個參數照 `explore_check` 回的帶；那之後內容或線上版本變過就回 `changed_by_other` |
 | `explore_pull` | `kind`、`key` | 立即下架：按了就發佈一次，線上只少這一件，還沒發佈的其他修改不會跟著出去；線上沒有這一件就回 `not_live` |
+| `explore_releases` | `before_rev`（可省） | 發佈紀錄，新的在前，一次 20 筆：編號、時間、誰、怎麼來的（`action`；用指令發的是 `null`）、`from_rev`（退回哪一版）、`changes`；`live_rev` 是線上那一版 |
+| `explore_rollback_check` | `rev` | 看退回那一版會變什麼：`changes`、`same`、`live_rev`、`doc`，還有 `back`（那一版裡有、後來下架的東西，`pulled` 是立即下架的） |
+| `explore_rollback` | `rev`、`live_rev`、`back` | 退回。`back` 有東西時，要把每一個 `target` 都帶回來才算確認過，少一個就回 `needs_confirm` |
 
-刪除、`explore_check`、`explore_publish`、`explore_pull` 以外都回 `{kind, cats, entries}`。每一筆是 `{item, status, state, created_at, updated_at, affiliate_network, affiliate_code, problems}`：`item` 就是內容檔的那一筆，`problems` 是還不能上架的原因，空的就是欄位都齊。`problems` 由 Edge 用 `_shared/explore_rules.mjs` 算，那支跟 `app/ui/lib/explore/explore-content.mjs` 一字不差；改了 App 那一支，要整支複製過來，不然測試會紅。
+刪除和 `explore_check` 之後的都不一樣，其他都回 `{kind, cats, entries}`。每一筆是 `{item, status, state, created_at, updated_at, affiliate_network, affiliate_code, problems}`：`item` 就是內容檔的那一筆，`problems` 是還不能上架的原因，空的就是欄位都齊。`problems` 由 Edge 用 `_shared/explore_rules.mjs` 算，那支跟 `app/ui/lib/explore/explore-content.mjs` 一字不差；改了 App 那一支，要整支複製過來，不然測試會紅。
 
 上架和下架時間（#7403）就是 `item` 的 `start` 和 `end`，`end` 可以不填。寫到幾點幾分時要帶時區，例如 `2026-12-25T09:30+08:00`；只寫日期就照台灣時間算，從那天零點上架、過完結束那天才下架。`state` 是照現在的時間算出來的：`draft` 草稿、`scheduled` 排好時間、`live` 上架中、`ended` 過期、`unlisted` 已下架。App 讀內容檔用同一支 `timePhase` 自己過濾，所以時間到了不必再按發佈，沒有網路也一樣。
 
-換掉線上內容的動作只有發佈（#7405）和立即下架（#7403）。發佈時，`_shared/console_publish.ts` 先用 `publishProblems` 查整份，有一筆不對就回 400 `has_problems` 和 `problems`，不叫資料庫發；資料庫只收跟剛查過的那份一樣的內容（`checked`，由後台函式自己填，呼叫端帶的不算）。過了就在 `relay.explore_releases` 加一列、把計次的編號整份換上、在 `relay.console_log` 記誰發的和改了哪些，三件一起成功或一起退回。其他拒絕：`nothing_to_publish`（跟線上一樣）、`too_big`（超過 256 KB）。退回上一版（#7407）也要走 `relay.explore_release`，不直接寫那張表。
+換掉線上內容的動作只有發佈（#7405）、立即下架（#7403）和退回（#7407）。發佈時，`_shared/console_publish.ts` 先用 `publishProblems` 查整份，有一筆不對就回 400 `has_problems` 和 `problems`，不叫資料庫發；資料庫只收跟剛查過的那份一樣的內容（`checked`，由後台函式自己填，呼叫端帶的不算）。過了就在 `relay.explore_releases` 加一列、把計次的編號整份換上、在 `relay.console_log` 記誰發的和改了哪些，三件一起成功或一起退回。其他拒絕：`nothing_to_publish`（跟線上一樣）、`too_big`（超過 256 KB）。三個動作都走 `relay.explore_release`，不直接寫那張表；那張表只能加，改和刪都會被擋。
+
+退回只換線上那一份，後台正在編的內容不動，所以退回之後 `explore_check` 會列出兩邊的差別，下一次發佈就會照後台的內容再換一次。要讓發錯的東西不再出去，後台那一筆也要改掉或下架。
 
 ## 部署與 migration（負責的 session 自行判斷）
 
