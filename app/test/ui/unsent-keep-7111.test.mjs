@@ -12,8 +12,8 @@ import { backend, mountPane, settle, P } from '../helpers/saved-loc-pane.mjs'
 
 const { useFollowLatest } = await import('../../ui/lib/chat/follow-latest.mjs')
 const ROOM = { id: 'g1', name: '財務小組', last_seq: 1, is_host: true, external: false, mine: [{ member: '~u:u1', unread: 0 }], members: [
-  { key: '~u:u1', label: '牧陽', member_kind: 'human', mine: true }, { key: 'x:r1', label: '小良', member_kind: 'human' }] }
-const FIRST = { seq: 1, from: 'x:r1', relation: 'other', from_kind: 'human', from_label: '小良', body: '幫我查報表', at: '2026-10-23T10:00:00Z' }
+  { key: '~u:u1', label: '測試者', member_kind: 'human', mine: true }, { key: 'x:r1', label: '阿明', member_kind: 'human' }] }
+const FIRST = { seq: 1, from: 'x:r1', relation: 'other', from_kind: 'human', from_label: '阿明', body: '幫我查報表', at: '2026-10-23T10:00:00Z' }
 const CARD = { id: 'c1', kind: 'delete', kind_label: '刪除', status: 'pending', is_host: true, summary: '刪掉舊檔', requester_label: '小明', expires_at: '2099-01-01T00:00:00Z' }
 const src = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8')
 
@@ -29,7 +29,7 @@ function roomWorld() {
     w.posts.push(args.body)
     if (w.hold) await w.hold
     if (w.fail) throw new Error(w.fail)
-    w.msgs.push({ seq: w.msgs.length + 1, from: '~u:u1', relation: 'mine', from_kind: 'human', from_label: '牧陽', body: args.body.body, at: '2026-10-23T10:01:00Z' })
+    w.msgs.push({ seq: w.msgs.length + 1, from: '~u:u1', relation: 'mine', from_kind: 'human', from_label: '測試者', body: args.body.body, at: '2026-10-23T10:01:00Z' })
     return { seq: w.msgs.length }
   }
   w.hub = createRoomHub({ invoke, groupApi: createGroupApi(invoke), selfNode: 'T', windowName: '我的電腦' })
@@ -46,7 +46,7 @@ async function relayEvents(m, on) {
 async function pane(id, out, view) {
   const redraw = () => { P.log = [...view(), ...out.rows(id)] }
   const m = await mountPane(backend(), [], { log: view(), extra: () => ({
-    friend: { id, nick: '財務小組', room: id.startsWith('room:'), status: 'idle' }, me: { nick: '牧陽' },
+    friend: { id, nick: '財務小組', room: id.startsWith('room:'), status: 'idle' }, me: { nick: '測試者' },
   }) })
   const click = async el => {
     await m.trigger(el, 'click')
@@ -202,7 +202,7 @@ test('#7111 主持人按同意沒有成功：卡片留著、說原因、可以�
 })
 
 test('#7111 讀不到訊息時，沒送出去的那一則不會把「讀不到」蓋掉', async () => {
-  const m = await mountPane(backend(), [], { log: [{ k: 'unsent', id: 'unsent-1', n: 1, text: '在嗎', why: '訊息沒有送到：連不上', busy: false, t: 1 }], extra: () => ({ friend: { id: 'room:g1', nick: '財務小組', room: true, status: 'idle' }, me: { nick: '牧陽' }, roomUnread: '群組暫時讀不到，請稍後再試。' }) })
+  const m = await mountPane(backend(), [], { log: [{ k: 'unsent', id: 'unsent-1', n: 1, text: '在嗎', why: '訊息沒有送到：連不上', busy: false, t: 1 }], extra: () => ({ friend: { id: 'room:g1', nick: '財務小組', room: true, status: 'idle' }, me: { nick: '測試者' }, roomUnread: '群組暫時讀不到，請稍後再試。' }) })
   try { assert.ok(m.find('.asn-status.k-unreadable')) } finally { m.unmount() }
 })
 
