@@ -32,9 +32,18 @@ fn issue_6996_怪檔位丟掉_重複只留一個() {
 }
 
 #[test]
-fn issue_6996_回報給別台的摘要不帶檔位_後台還不收這個欄位() {
+fn issue_6996_回報給別台的摘要帶著檔位_截掉的型號檔位也一起拿掉() {
     let r = VendorModels::from_text(Vendor::Codex, OFFICIAL);
     let sent = serde_json::to_value(limit_for_report(vec![r.clone()])).unwrap();
-    assert!(sent[0].get("efforts").is_none());
-    assert_eq!(sent[0]["models"].as_array().unwrap().len(), r.models.len());
+    assert_eq!(sent[0]["efforts"], serde_json::to_value(&r.efforts).unwrap());
+    let id = |i: usize| format!("gpt-6-{}{i:03}", "x".repeat(80));
+    let levels: Vec<String> = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"].map(String::from).to_vec();
+    let mut big = r;
+    big.models = (0..300).map(|i| ModelEntry { id: id(i), name: id(i).chars().take(80).collect() }).collect();
+    big.efforts = (0..300).map(|i| (id(i), levels.clone())).collect();
+    let pi = VendorModels { vendor: "pi".into(), efforts: Default::default(), ..big.clone() };
+    let out = limit_for_report(vec![big, pi]);
+    assert!(serde_json::to_string(&out).unwrap().len() <= REPORT_MAX_BYTES);
+    assert!(!out[0].models.is_empty() && !out[1].models.is_empty());
+    assert_eq!(out[0].efforts.keys().cloned().collect::<Vec<_>>(), out[0].models.iter().map(|m| m.id.clone()).collect::<Vec<_>>());
 }

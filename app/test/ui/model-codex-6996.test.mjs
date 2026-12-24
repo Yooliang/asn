@@ -101,3 +101,11 @@ test('#6996 讀不到清單或問不到那個視窗：寫原因，不給寫死�
   const lost = await switcher({ phase: 'failed', text: '沒有成功：這類夥伴不支援這個操作' }).query(friend)
   assert.deepEqual(lost, { state: 'none', reason: '這類夥伴不支援這個操作', choices: null })
 })
+
+test('#6996 別台電腦的 Codex：後台帶著檔位就選得到思考強度；舊電腦沒帶就只有型號', async () => {
+  const ask = models => createCodexSwitcher({ api: { launchers: async () => ({ machines: [{ node: 'P', launcher: { models: [models] } }] }) }, selfNode: 'Q', run: async () => answered({ status: 'idle', model: 'gpt-5.6-luna', effort: 'low' }) }).query(friend)
+  const read = async m => { const { choices } = await ask(m); return labels(choices, startPick(choices), 'effort') }
+  assert.deepEqual(await read(entry), ['低', '中', '高', '很高', '最高'])
+  const { efforts, ...old } = entry
+  assert.ok(efforts && !(await read(old))?.length)
+})

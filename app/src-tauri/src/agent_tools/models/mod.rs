@@ -570,14 +570,18 @@ fn json_len<T: Serialize>(t: &T) -> usize {
 }
 
 pub fn limit_for_report(list: Vec<VendorModels>) -> Vec<VendorModels> {
-    let list = list.into_iter().map(|v| VendorModels { efforts: BTreeMap::new(), ..v }).collect();
-    limit_with(list, REPORT_MAX_MODELS, REPORT_MAX_BYTES, REPORT_FLOOR_BYTES)
+    let list = list.into_iter().map(|v| keep_efforts(v, REPORT_MAX_MODELS)).collect();
+    limit_with(list, REPORT_MAX_MODELS, REPORT_MAX_BYTES, REPORT_FLOOR_BYTES).into_iter().map(|v| keep_efforts(v, REPORT_MAX_MODELS)).collect()
 }
 
-/// 一筆都放不下時狀態會改成 error 並補上 code，先留這麼多位元組的餘裕（reason 不上雲，不算）
+fn keep_efforts(mut v: VendorModels, first: usize) -> VendorModels {
+    let ids: Vec<&str> = v.models.iter().take(first).map(|m| m.id.as_str()).collect();
+    v.efforts.retain(|id, _| ids.contains(&id.as_str()));
+    v
+}
+
 const FIELD_SLACK: usize = 40;
 
-/// 這家回報時最多幾筆：pi 放寬到 `PI_REPORT_MAX_MODELS`（與 `pi_models` 並行一版，不能退化），其餘用 `max_models`
 fn cap_for(vendor: &str, max_models: usize) -> usize {
     if vendor == Vendor::Pi.id() {
         max_models.max(PI_REPORT_MAX_MODELS)

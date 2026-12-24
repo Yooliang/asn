@@ -47,3 +47,13 @@ Deno.test("launch_model 旗標：只收布林值 true／false，其他型別與�
   for (const v of ["true", 1, 0, null, {}, [], "yes"]) assertEquals("launch_model" in get(v), false, JSON.stringify(v));
   assertEquals("launch_model" in (sanitizeLauncher(base as never) as Record<string, unknown>), false);
 });
+
+Deno.test("#6996 efforts：只留清單裡那幾個型號的檔位，怪字丟掉、最多 12 檔；一個都沒有就不帶這個欄位", () => {
+  const list = [{ id: "gpt-6-luna", name: "Luna" }, { id: "gpt-5.5", name: "GPT-5.5" }];
+  const get = (efforts: unknown) => (sanitizeModels([{ vendor: "codex", status: "ok", efforts, models: list }]) as Record<string, unknown>[])[0];
+  assertEquals(get({ "gpt-6-luna": ["low", "Bad One", 3, "max"], "gpt-9": ["low"], "gpt-5.5": "low" }).efforts, { "gpt-6-luna": ["low", "max"] });
+  assertEquals((get({ "gpt-5.5": Array(20).fill("low") }).efforts as Record<string, string[]>)["gpt-5.5"].length, 12);
+  for (const v of [undefined, null, [], "x", {}, { "gpt-5.5": [] }, { toString: ["low"] }]) {
+    assertEquals(get(v), { vendor: "codex", status: "ok", models: list }, JSON.stringify(v));
+  }
+});
