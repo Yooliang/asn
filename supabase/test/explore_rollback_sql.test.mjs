@@ -42,7 +42,7 @@ test('#7407 退回：線上跟那一版一樣，編號往上加，紀錄寫明�
   assert.deepEqual(await live(), { ...v2, rev: 4, published_at: r.result.published_at })
   assert.deepEqual(await rows('select key from relay.explore_items'), [{ key: 'p1' }])
   const [log] = await rows(`select user_id, target, before, after from relay.console_log where action = 'explore_rollback'`)
-  assert.deepEqual([log.user_id, log.target, log.before, log.after.rev, log.after.from_rev, log.after.changes], [OWNER, 'release/4', { rev: 3 }, 4, 2, c.changes])
+  assert.deepEqual([log.user_id, log.target, log.before, log.after.rev, log.after.from_rev, log.after.changes], [OWNER, 'explore/4', { rev: 3 }, 4, 2, c.changes])
 })
 
 test('#7407 那一版裡有後來下架的東西：先列出來，沒有一件一件確認就不退', { skip }, async () => {
