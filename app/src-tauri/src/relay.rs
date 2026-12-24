@@ -151,6 +151,8 @@ mod group_invite_note_6062_tests;
 #[cfg(test)]
 mod launch_body_6862_tests;
 #[cfg(test)]
+mod refusal_5162_tests;
+#[cfg(test)]
 mod pair_bodies_3069_tests;
 #[cfg(test)]
 mod group_invite_cards_5901_tests;
