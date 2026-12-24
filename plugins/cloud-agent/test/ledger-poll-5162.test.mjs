@@ -165,7 +165,7 @@ for (const [name, make] of [['poll.py', cloud], ['Muse', muse]]) {
     assert.equal(JSON.parse(fs.readFileSync(times, 'utf8')).refused, undefined)
     w.st.extra = action => (action === 'whoami' ? [401, { error: 'unauthorized' }] : [500, {}])
     await at.poll()
-    change(r => { r.since -= 7_200_000; r.at -= 400_000 }); await at.poll()
+    change(r => { r.since -= 7_200_000; r.at -= 400_000; r.times = 8 }); await at.poll()
     assert.equal(letters(), true, '滿一小時但次數不夠，不清')
     change(r => { r.since += 7_200_000; r.at -= 400_000; r.times = 20 }); await at.poll()
     assert.equal(letters(), true, '次數夠但不滿一小時，不清')
