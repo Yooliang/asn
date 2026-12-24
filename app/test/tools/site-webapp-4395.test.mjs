@@ -112,6 +112,8 @@ test('#4395 根畫面與清單腳本的接法：頁面找不到根、找不到 V
   assert.throws(() => splitRoot('<body></body>'), /找不到 #app/)
   assert.throws(() => splitRoot('<div id="app"><div>'), /結尾找不到/)
   assert.throws(() => prepareListPage(html.replace('vendor/vue.global.prod.js', 'vendor/other.js')), /Vue/)
+  assert.throws(() => prepareListPage(html.replace('src="list.js"', 'src="./list.js"')), /list\.js/, '#6033 載入 list.js 那行寫法變了要停下，不能靜默留著同層相對路徑')
+  assert.throws(() => prepareListPage(html.replace('<script type="module" src="list.js"></script>', '<script type="module" src="list.js"></script>\n<script type="module" src="list.js"></script>')), /list\.js/, '#6033 載入 list.js 不只一行也要停下')
   const page = prepareListPage(html)
   assert.equal(page.rootTemplate, inner)
   assert.throws(() => prepareListScript('const x = 1'), /根元件宣告/)

@@ -50,8 +50,12 @@ export const hostingProblems = ({ hosting, rc, dist = DIST, siteDir = here }) =>
   if (!hosting || typeof hosting !== 'object') return ['firebase.json 沒有 hosting']
   if (hosting.site !== WEBAPP_SITE) problems.push(`firebase.json 的站台要是 ${WEBAPP_SITE}，現在是 ${hosting.site ?? '（沒寫）'}`)
   if (typeof hosting.public !== 'string' || path.resolve(siteDir, hosting.public) !== path.resolve(dist)) problems.push(`firebase.json 的 public 要指到建置的輸出資料夾 ${path.basename(dist)}，現在是 ${hosting.public ?? '（沒寫）'}`)
-  if (hosting.rewrites?.find(r => r.source === '/')?.destination !== `/${LIST_PAGE}`) problems.push(`firebase.json 要把根網址改寫到 /${LIST_PAGE}（不轉址，網址列留著根網址）`)
-  if (hosting.redirects?.some(r => r.source === '/')) problems.push('firebase.json 的根網址不能轉址，要用改寫')
+  const listOf = key => (hosting[key] === undefined ? [] : Array.isArray(hosting[key]) ? hosting[key].filter(r => r && typeof r === 'object') : null)
+  const rewrites = listOf('rewrites'), redirects = listOf('redirects')
+  if (rewrites === null) problems.push('firebase.json 的 rewrites 要是清單')
+  else if (rewrites.find(r => r.source === '/')?.destination !== `/${LIST_PAGE}`) problems.push(`firebase.json 要把根網址改寫到 /${LIST_PAGE}（不轉址，網址列留著根網址）`)
+  if (redirects === null) problems.push('firebase.json 的 redirects 要是清單')
+  else if (redirects.some(r => r.source === '/')) problems.push('firebase.json 的根網址不能轉址，要用改寫')
   if (rc?.projects?.default !== WEBAPP_PROJECT) problems.push(`.firebaserc 的預設專案要是 ${WEBAPP_PROJECT}，現在是 ${rc?.projects?.default ?? '（沒寫）'}`)
   let csp = null
   try { csp = hostingPolicy(hosting) } catch (e) { problems.push(`firebase.json 的標頭讀不出來：${e.message}`) }

@@ -130,6 +130,8 @@ test('#4412 站台設定：firebase.json 的站台與 public、.firebaserc 的�
   assert.deepEqual(hostingProblems({ hosting: null, rc }), ['firebase.json 沒有 hosting'])
   assert.match(hostingProblems({ hosting: { ...hosting, rewrites: undefined }, rc }).join(), /要把根網址改寫到/, '#6033')
   assert.match(hostingProblems({ hosting: { ...hosting, redirects: [{ source: '/', destination: `/${LIST_PAGE}`, type: 302 }] }, rc }).join(), /根網址不能轉址/, '#6033')
+  assert.match(hostingProblems({ hosting: { ...hosting, rewrites: { source: '/' }, redirects: [null] }, rc }).join(), /rewrites 要是清單/, '#6033 欄位寫壞講白話、不丟例外')
+  assert.match(hostingProblems({ hosting: { ...hosting, redirects: { source: '/' } }, rc }).join(), /redirects 要是清單/, '#6033')
 })
 
 const fakeSite = ({ csp = () => CSP, deployed = () => SHA, status = () => 200 } = {}) => {

@@ -26,7 +26,7 @@ const ROOT_OPTION = 'const app = createApp({'
 const VUE_TAG = '<script src="../../vendor/vue.global.prod.js"></script>'
 const TEMPLATES_TAG = `<script src="../../${TEMPLATE_FILE}"></script>`
 const LIST_SCRIPT_TAG = '<script type="module" src="list.js"></script>'
-export const ROOT_SAFE_LIST_SCRIPT_TAG = `<script type="module" src="../../${LIST_SCRIPT}"></script>`
+const ROOT_SAFE_LIST_SCRIPT_TAG = `<script type="module" src="../../${LIST_SCRIPT}"></script>`
 
 const leftOut = rel => {
   const parts = rel.split(path.sep)
