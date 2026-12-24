@@ -63,12 +63,11 @@ export function connReason(e) {
   if (/save|儲存|寫入/i.test(m)) return '本機存檔失敗（磁碟滿了或檔案被占用？）'
   return ''
 }
-const ACK_CHUNK = 100   // 一次 ack 最多 100 個編號（本機 relay.rs 的 build_ack_body 檢查：超過或有任何一個格式不對就整批不送）
+const ACK_CHUNK = 100
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const ITEM_RETRY_MAX = 3   // 同一封信處理失敗幾次後就先 ack 掉，不讓一封壞信擋住後面所有信
-// 一次收到超過這麼多封「Rust 代收的信」（畫面沒開時存下來的，m.spooled）就不逐封跳提示、只跳一則摘要（#339：曾一次湧進 437 封）
+const ITEM_RETRY_MAX = 3
+export const INBOX_PAGE = 50
 export const SPOOL_QUIET_OVER = 3
-// 手機積信時等已讀位置最多這麼久：等不到就照常收信，不能讓它卡住收信
 export const BACKLOG_READ_WAIT_MS = 5_000
 export const PHONE_BACKLOG_AFTER_MS = 5 * 60_000
 
@@ -367,6 +366,7 @@ export class AsnCore {
 
   async pull(why = 'poll') {
     if (this.pulling) { this.again = true; return }
+    let quietN = 0, quietLast = null, more = false; const done = new Set()
     this.pulling = true; this.paced.inbox.mark()
     try {
       do {
@@ -379,10 +379,9 @@ export class AsnCore {
         const backlog = m => m?.spooled === true || (this.backlogAfterMs > 0 && this.now() - (Date.parse(m?.created_at) || this.now()) > this.backlogAfterMs)
         const fresh = messages.filter(m => backlog(m) && forMe(m) && !this.seen.has(m.id))
         if (this.backlogAfterMs > 0 && fresh.length) await withTimeout(this.syncReads(true), Math.min(this.stepMs, BACKLOG_READ_WAIT_MS), 'readSync').catch(e => this.log(`read_sync skipped: ${e.message}`))
-        const quiet = fresh.length > SPOOL_QUIET_OVER
-        let quietN = 0, quietLast = null
+        const quiet = quietN > 0 || fresh.length > SPOOL_QUIET_OVER
         for (const m of messages) {
-          if (!forMe(m)) continue   // 不是寄給本視窗（或還沒過期的舊名）的絕不處理、不 ack
+          if (!forMe(m)) continue
           try {
             if (!this.seen.has(m.id)) {
               this.seen.add(m.id)
@@ -409,18 +408,19 @@ export class AsnCore {
         }
         if (ids.length) {
           await this.flush()
-          // 不是 UUID 的編號會讓整批 ack 永遠失敗：先濾掉、寫 log（那封信在後台不會被確認收到，但不再擋住其他信）
           const bad = ids.filter(i => !UUID_RE.test(String(i)))
           if (bad.length) { this.log(`ack skipped ${bad.length} bad id(s): ${bad.slice(0, 3).map(i => String(i).slice(0, 12)).join(',')}`); ids.splice(0, ids.length, ...ids.filter(i => UUID_RE.test(String(i)))) }
-          for (let i = 0; i < ids.length; i += ACK_CHUNK) await this.transport.ack(ids.slice(i, i + ACK_CHUNK))   // 分批 ack，一批最多 100 個
+          for (let i = 0; i < ids.length; i += ACK_CHUNK) await this.transport.ack(ids.slice(i, i + ACK_CHUNK))
           ids.forEach(i => this.seen.delete(i))
         }
-        if (quietN) {
+        more = messages.length === INBOX_PAGE && ids.some(i => !done.has(i))
+        ids.forEach(i => done.add(i))
+        if (quietN && !more) {
           this.log(`spool delivered ${quietN} message(s) quietly`)
           this.emit('notify', { kind: 'msg', friend: quietLast, line: messageText('digest_msgs', { peer: peerName(quietLast.nick), n: quietN }), count: quietN, sound: 'msg', toast: true, digest: true })
         }
         if (itemErr) this.#setConn('off', '有信件處理失敗（已跳過，詳見記錄）')
-      } while (this.again)
+      } while (more || this.again)
     } catch (e) { this.log(`pull failed (${why}): ${e.message}`); this.#setConn('off', connReason(e)) }
     finally { this.pulling = false }
     void this.refreshSentStatus(why)
