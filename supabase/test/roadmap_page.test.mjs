@@ -172,10 +172,10 @@ test('內容安全政策：只有 /roadmap、/log 放寬腳本與連線，其他
   for (const d of ["default-src 'self'", "style-src 'self'", "frame-ancestors 'none'", "base-uri 'self'", "form-action 'none'", "img-src 'self' data:"]) assert.ok(csp.includes(d), d)
   assert.doesNotMatch(csp, /unsafe-inline|unsafe-eval|\*/)
   const relaxed = fb.headers.filter(h => /script-src 'self'/.test(cspOf(h) ?? '')).map(h => h.source).sort()
-  assert.deepEqual(relaxed, ['/i/**', '/link{,/**}', '/{roadmap,log}{,.html}'].sort())
+  assert.deepEqual(relaxed, ['/i/**', '/{roadmap,log}{,.html}'].sort())
 })
 
-test('資料來源：只連 Supabase 的 REST，金鑰沿用核准頁的公開設定，不另外抄一份', () => {
+test('資料來源：只連 Supabase 的 REST，金鑰沿用公開設定，不另外抄一份', () => {
   const js = read('site_official/public/timeline/data.mjs')
   assert.match(js, /from '\.\.\/link\/config\.mjs'/)
   assert.doesNotMatch(js, /eyJ/)

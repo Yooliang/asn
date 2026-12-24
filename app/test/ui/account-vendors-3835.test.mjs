@@ -9,7 +9,6 @@ import { AsnAccountList } from '../../ui/parts/account-list.mjs'
 import { AsnAccountCard } from '../../ui/parts/account-card.mjs'
 import { AsnAddDevice, addAccountOptions } from '../../ui/parts/add-device.mjs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
-import * as W from '../../../site_official/public/link/logic.mjs'
 
 const NOW = Date.parse('2026-12-16T12:00:00Z')
 const iso = ms => new Date(ms).toISOString()
@@ -147,20 +146,11 @@ test('#3835 自報 existing／new 與未經驗證措辭照定案', () => {
   const peek = readPeekBody(body)
   assert.deepEqual(peek.claimed, { vendor: 'muse', account: 'mochi@example.test' })
   assert.match(describeRequest(peek, NOW, '完成', true), /代理自報的帳號是 Muse「mochi@example\.test」。廠牌與信箱是代理自己填的，未經驗證，請核對是不是你的帳號。這個帳號已經在帳號頁上了；按完成會再綁一個雲端對話到它。/, '真的會綁才講會綁')
-  assert.match(describeRequest(peek, NOW), /這個帳號已經在帳號頁上了；按核准只會加入、不會綁帳號，要綁請在帳號頁配對。/, 'host-approve 核准不綁，說明句同官網口徑')
+  assert.match(describeRequest(peek, NOW), /這個帳號已經在帳號頁上了；按核准只會加入、不會綁帳號，要綁請在帳號頁配對。/, '設備頁沒選帳號就核准不綁，說明句要講明')
   assert.doesNotMatch(describeRequest(peek, NOW), /會再綁一個雲端對話/)
   const fresh = readPeekBody({ ...body, account_state: 'new' })
   assert.match(describeRequest(fresh, NOW), /帳號頁上還沒有這個帳號；按核准只會加入、不會綁帳號，要綁請在帳號頁配對。/)
   assert.match(describeRequest(fresh, NOW, '完成', true), /帳號頁上還沒有這個帳號；按完成綁定後，代理回報時會長出卡片。/)
-  assert.deepEqual(W.readPeekReply(200, body), peek, '網頁核准頁與 App 同一份解析')
-  assert.match(W.describeRequest(peek, NOW), /官網按核准只會加入、不會綁帳號/, '官網核准不綁，說明句要講明')
-  assert.doesNotMatch(W.describeRequest(peek, NOW), /會再綁一個雲端對話/)
-  const req = W.buildApproveRequest({ token: 't', userCode: 'ABCD-2345', name: '麻糬', nodeId: '' })
-  assert.equal(JSON.parse(req.init.body).account, undefined, '官網核准不帶自報帳號綁定')
-  assert.doesNotMatch(W.doneText({ cloud: true, name: '麻糬', id: 'n-1' }), /綁到/)
-  const link = read('../../../site_official/public/link/link.mjs')
-  assert.doesNotMatch(link, /claimed/, '官網核准頁不把自報帶進 approve')
-  assert.equal(W.errorText('account_mismatch'), CLAIM_TEXT.mismatch)
 })
 
 test('#3835 自報與要綁的不一樣就不送核准（卡片配對與廠商框都擋）', async () => {

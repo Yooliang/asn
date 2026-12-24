@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url'
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 const DOC = 'docs/退場清單.md'
-export const MIN_ROWS = 5
+export const MIN_ROWS = 6
 
 const SKIP_DIRS = new Set(['node_modules', 'test', 'tests', '__tests__'])
 const skipFile = name => /\.test\.|_test\./.test(name) || /\.(md|txt)$/.test(name)

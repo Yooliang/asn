@@ -473,7 +473,7 @@ function unselectedSupabaseTests(sources, names) {
   }
   return names.filter(f => !picked.has(f))
 }
-const NOT_IN_CI_BEFORE_2820 = ['approve_page', 'device_name_one_source_1881_1882', 'edge_tts_drm', 'github_legacy', 'github_release', 'guard_1808_ci_downloads', 'guard_1808_wezterm', 'roadmap_page', 'site_download_keep', 'site_layout', 'site_play_link_2203', 'site_predeploy', 'update_urls_guard', 'zip_lite'].map(n => `${n}.test.mjs`)
+const NOT_IN_CI_BEFORE_2820 = ['device_name_one_source_1881_1882', 'edge_tts_drm', 'github_legacy', 'github_release', 'guard_1808_ci_downloads', 'guard_1808_wezterm', 'roadmap_page', 'site_download_keep', 'site_layout', 'site_play_link_2203', 'site_predeploy', 'update_urls_guard', 'zip_lite'].map(n => `${n}.test.mjs`)
 
 test('#2820 supabase/test 底下每一支 *.test.mjs 都被某個 CI 選到', () => {
   const names = supaTestNames()

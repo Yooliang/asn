@@ -2,7 +2,6 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { webcrypto } from 'node:crypto'
 import * as B from '../../ui/lib/account/browser-login.mjs'
-import * as L from '../../../site_official/public/link/logic.mjs'
 
 globalThis.crypto ??= webcrypto
 
@@ -12,19 +11,16 @@ const memory = () => { const m = new Map(); return { getItem: k => (m.has(k) ? m
 const seq = (...bytes) => ({ getRandomValues: a => { for (let i = 0; i < a.length; i++) a[i] = bytes[i % bytes.length]; return a } })
 const reply = (status, body) => async () => ({ status, json: async () => body })
 
-test('#4400 兩邊產 state 與驗證碼的規則一致：同樣的亂數得到同樣的字，長度與字元集相同', async () => {
-  for (const r of [seq(0, 255, 17, 250, 3), seq(1), seq(255), seq(62, 63, 64)]) {
-    const real = globalThis.crypto.getRandomValues
-    globalThis.crypto.getRandomValues = a => r.getRandomValues(a)
-    try {
-      assert.equal(B.newVerifier(r), L.newVerifier())
-      assert.equal(B.newState(r), L.newState())
-    } finally { globalThis.crypto.getRandomValues = real }
+test('#4400 state 與驗證碼：同樣的亂數得到同樣的字，長度與字元集固定；驗證挑戰照 RFC 7636', async () => {
+  for (const r of [[0, 255, 17, 250, 3], [1], [255], [62, 63, 64]]) {
+    const bytes = n => Buffer.from(Array.from({ length: n }, (_, i) => r[i % r.length])).toString('base64url')
+    assert.equal(B.newVerifier(seq(...r)), bytes(32))
+    assert.equal(B.newState(seq(...r)), bytes(16))
   }
   assert.match(B.newVerifier(), /^[A-Za-z0-9_-]{43}$/)
   assert.match(B.newState(), /^[A-Za-z0-9_-]{22}$/)
   assert.notEqual(B.newVerifier(), B.newVerifier())
-  for (const v of ['abc', B.newVerifier()]) assert.equal(await B.challengeOf(v), await L.challengeOf(v))
+  assert.equal(await B.challengeOf('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk'), 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM', 'RFC 7636 附錄 B')
 })
 
 test('#4400 授權網址與換權杖請求：只認 Google 與 GitHub，帶驗證挑戰與回來的位址', () => {

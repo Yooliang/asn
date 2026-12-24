@@ -433,15 +433,9 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 
 部署順序：兩個 migration（先 roster_kind 再 device_code）→ relay Edge Function → 發新版 ASN 與 asn-bridge。舊用戶端不受影響。
 
-### 網頁核准頁（2026-10-24，尚未部署）
+### 官網核准頁（已拿掉，#4161）
 
-官網核准頁要退役（#4161）：主機已不再印網址，只印短碼，請人在已登入 ASN 的手機或電腦輸入。下面幾條是頁面下線前的現況。
-
-- 頁面：`site_official/public/link/`（index.html、link.css、config.mjs 公開設定、logic.mjs 純邏輯、link.mjs 畫面）。無外部相依；`site_official/firebase.json` 對 `/link` 單獨設 CSP（只開自己的腳本與後台一個來源）、不快取、不送來源網址。
-- 登入：瀏覽器端 Supabase OAuth PKCE（Google／GitHub），與桌面版同一套，回呼為核准頁所在網域的 `/link/?state=…`（myasn.app／www.myasn.app／asnmessenger.web.app 並存）。登入憑證只放頁面記憶體，往返期間 sessionStorage 只暫存驗證碼、state、短碼、名字，回來即清。
-- 核准：`device_code_approve`（Bearer 登入憑證），暴力防護（每帳號輸錯 5 次鎖 15 分鐘）在資料庫，網頁不繞過、不自動重試。
-- 後端：relay Edge Function 對 `device_code_approve` 加了跨來源許可（`approveCorsHeaders`：只有來源為官網、只有 approve；start、poll 絕不開給網頁）。
-- **上線前要手動做**：Supabase 後台 Authentication → URL Configuration → Redirect URLs 加入 `https://myasn.app/link/`、`https://myasn.app/link/**`、`https://www.myasn.app/link/`、`https://www.myasn.app/link/**`、`https://asnmessenger.web.app/link/`、`https://asnmessenger.web.app/link/**`（加新不刪舊）（不做的話網頁登入會被後台拒絕，其餘流程仍可用電腦版輸入短碼）。部署順序：Edge Function → 官網 → Redirect URLs 白名單 → 發新版 asn-bridge。
+官網以前有一頁可以用瀏覽器登入後核准短碼。擁有者 2026-12-24 定直接拿掉，不做說明頁也不轉址：短碼只能在已登入 ASN 的手機或電腦輸入。`https://myasn.app/link/config.mjs` 是公開設定，照舊保留。
 
 ## 自動回信模式（2026-10-24，尚未部署）
 

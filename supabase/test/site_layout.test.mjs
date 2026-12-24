@@ -87,7 +87,7 @@ test('每頁都有 favicon 與 apple-touch-icon 連結，連結指到存在的�
   }
 })
 
-test('符合網站的內容安全政策：套用共用版面的頁面沒有行內樣式、行內腳本、外部資源（/i/、/link/、藍圖與開發日誌有自己的外部腳本檔）', () => {
+test('符合網站的內容安全政策：套用共用版面的頁面沒有行內樣式、行內腳本、外部資源（/i/、藍圖與開發日誌有自己的外部腳本檔）', () => {
   for (const f of files) {
     const html = pageHtml(f)
     assert.ok(!/<style/i.test(html), `${f} 有行內 <style>`)
@@ -199,4 +199,17 @@ test('所有子頁盤點：有自己 <header> 的頁面都在共用清單裡', (
     }
     if (/<header[\s>]/.test(fs.readFileSync(abs, 'utf8'))) assert.ok(PAGES[rel]?.parts.includes('header'), `${rel} 有自己的 <header>，請改用共用版面`)
   }
+})
+
+test('#4161 官網沒有 8 碼核准頁：/link/ 底下只剩公開設定，沒有別的規則把它接住，官網任何一頁都不叫核准', () => {
+  assert.deepEqual(fs.readdirSync(pub('link')), ['config.mjs'])
+  const { hosting } = JSON.parse(read('site_official/firebase.json'))
+  const rules = [...(hosting.redirects ?? []), ...(hosting.rewrites ?? [])]
+  for (const r of rules) assert.doesNotMatch(r.source ?? r.regex, /^\/link|^\/?\*\*/, `${r.source ?? r.regex} 會接住 /link/`)
+  const link = hosting.headers.filter(h => h.source.startsWith('/link'))
+  assert.deepEqual(link.map(h => h.source), ['/link/config.mjs'])
+  assert.equal(link[0].headers.find(x => x.key === 'Cache-Control').value, 'no-store', '已部署的雲端代理要讀到最新的公開設定')
+  const pages = fs.readdirSync(pub(''), { recursive: true }).map(String).filter(f => /\.(html|mjs|js)$/.test(f))
+  assert.ok(pages.length >= 8, `只掃到 ${pages.length} 個檔`)
+  for (const f of pages) assert.doesNotMatch(fs.readFileSync(pub(f), 'utf8'), /device_code_(approve|peek)/, f)
 })

@@ -24,7 +24,6 @@ export const PAGES = {
   'log.html': { current: null, parts: ['head'] },
   'skill/index.html': { current: null, parts: ['head', 'header'] },
   'i/index.html': { current: null, parts: ['head', 'header'] },
-  'link/index.html': { current: null, parts: ['head'] },
 }
 
 const mark = name => ({

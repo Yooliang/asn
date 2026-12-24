@@ -58,24 +58,18 @@
 
 ### 要在 Supabase 後台設定的（由管理者做，不進 repo）
 
-Authentication → URL Configuration → **Redirect URLs** 加入以下 28 條（電腦版的回送位址逐個列出比萬用字元安全；`?state=…` 對 `http://127.0.0.1` 這類本機位址不用列，但非本機位址比對時**不會**忽略查詢字串，所以核准頁要用結尾 `/**` 那條）：
+Authentication → URL Configuration → **Redirect URLs** 加入以下 22 條（電腦版的回送位址逐個列出比萬用字元安全；`?state=…` 對 `http://127.0.0.1` 這類本機位址不用列，但非本機位址比對時**不會**忽略查詢字串，所以網頁版要用結尾 `/**` 那條）：
 
 ```
 http://127.0.0.1:49200/callback
 http://127.0.0.1:49201/callback
 …（依序到）…
 http://127.0.0.1:49219/callback
-https://myasn.app/link/
-https://myasn.app/link/**
-https://www.myasn.app/link/
-https://www.myasn.app/link/**
-https://asnmessenger.web.app/link/
-https://asnmessenger.web.app/link/**
 https://web.myasn.app/**
 https://asn-message.web.app/**
 ```
 
-`/link/` 那六條給官網的核准頁用（網頁登入完成後導回核准頁，帶 `?state=` 的網址由 `/**` 那條接住）。最後兩條給網頁版（`site_webapp/deploy.mjs` 的 `WEBAPP_BASES`）：網頁版登入完成後導回打開登入的那個網址再加 `?state=`（`app/ui/lib/account/browser-login.mjs` 的 `returnUrl`），根網址也是登入入口（#6033），所以要用結尾 `/**`，只列長網址 `pages/list/list.html` 接不住根網址。不在清單裡的網址照舊不收。
+以前給官網核准頁用的六條（`https://myasn.app`、`https://www.myasn.app`、`https://asnmessenger.web.app` 各一條 `/link/` 與 `/link/**`）已經用不到：核准頁拿掉了（#4161），要從後台移除。最後兩條給網頁版（`site_webapp/deploy.mjs` 的 `WEBAPP_BASES`）：網頁版登入完成後導回打開登入的那個網址再加 `?state=`（`app/ui/lib/account/browser-login.mjs` 的 `returnUrl`），根網址也是登入入口（#6033），所以要用結尾 `/**`，只列長網址 `pages/list/list.html` 接不住根網址。不在清單裡的網址照舊不收。
 
 Site URL 不用改。Google 與 GitHub 的授權回呼網址仍是 Supabase 提供的那一條，不用動。
 
@@ -83,7 +77,7 @@ Site URL 不用改。Google 與 GitHub 的授權回呼網址仍是 Supabase 提�
 
 1. 套用 migration `supabase/migrations/20261021030000_account_login.sql`（只新增欄位、表、函式，不改既有資料；回復：`supabase/rollback/20261021030000_account_login_down.sql`）。
 2. 部署 Edge Function `relay`（`node release/backend_deploy.mjs fn`，見 `BACKEND.md`；`verify_jwt` 維持 false，因為舊的節點動作用金鑰、不用登入憑證；新動作在函式內自己驗登入憑證）。
-3. 在 Supabase 後台加上面 28 條 Redirect URLs。
+3. 在 Supabase 後台加上面 22 條 Redirect URLs。
 4. 發 ASN 新版（舊版 ASN 不認得登入，照常運作）。
 5. 管理者登入一次後，執行一次性的舊租戶認領（下一節）。
 

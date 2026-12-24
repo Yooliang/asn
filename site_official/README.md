@@ -8,7 +8,7 @@
 | 首頁 | `public/index.html` |
 | 隱私權政策 | `public/privacy.html`（網址 `/privacy`） |
 | 服務條款 | `public/terms.html`（網址 `/terms`） |
-| 主機核准頁 | `public/link/`（`/link/?code=ABCD-2345`；測試 `supabase/test/approve_page.test.mjs`；Supabase Redirect URLs 要加 `https://myasn.app/link/`、`https://myasn.app/link/**`、`https://www.myasn.app/link/`、`https://www.myasn.app/link/**`、`https://asnmessenger.web.app/link/`、`https://asnmessenger.web.app/link/**`（加新不刪舊）） |
+| 公開設定 | `public/link/config.mjs`（雲端代理、Muse 外掛、時間軸頁在執行時讀，網址永久保留、不轉址；同資料夾以前的 8 碼核准頁已拿掉，#4161） |
 | 藍圖 | `public/roadmap.html`（`/roadmap`；各里程碑是寫在頁面裡的未來規劃，要改里程碑直接改這個檔；支援總表與待辦內容在資料庫，見下方；樣式 `home.css`＋`sub.css`；測試 `supabase/test/roadmap_page.test.mjs`） |
 | 版本更新 | `public/log.html`（`/log`；只列發版、最新在上，內容在資料庫；網址沿用 `/log`） |
 | 邀請加入頁 | `public/i/`（`/i/…`，有自己的腳本與較嚴的 CSP） |
@@ -24,7 +24,7 @@
 - 藍圖與版本更新兩頁用首頁的新版面（自帶頁首頁尾，樣式 `home.css` 加 `sub.css`），不在共用版面裡；改選單時這兩頁與首頁的選單要一起改（`site_layout.test.mjs` 會比對）。
 - 其餘頁的窄螢幕排版在 `style.css`（`.top`、`.nav`）；高亮不改字重，避免各頁寬度不同而換行位置不一樣。
 - 守門測試：`node --test --test-force-exit supabase/test/site_layout.test.mjs`（各頁共用區段與腳本一致、選單順序、高亮、Logo 與圖示檔、沒有行內樣式／腳本）。忘了跑腳本會變紅。
-- 不在共用版面內：`link/`（核准頁，自己的版面與較嚴的 CSP，只套網站圖示）、`ads/policy.html`（App 內嵌的廣告大頁，自帶樣式）。
+- 不在共用版面內：`ads/policy.html`（App 內嵌的廣告大頁，自帶樣式）。
 
 ## 藍圖（支援總表與待辦）與版本更新：內容在資料庫
 
