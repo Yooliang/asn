@@ -1,12 +1,9 @@
-//! Relay：建構、在線與推播回報、設定結果回報、簽章呼叫與底層請求。
 use super::*;
 use crate::link_uplink::Answer;
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(20);
 
-/// 關閉時回報離線的請求逾時
 pub(super) const OFFLINE_REQUEST_TIMEOUT: Duration = Duration::from_secs(3);
-/// 請求逾時之外多給的寬限：連線失敗的重試、卡住的工作都不准拖住關閉（#3201）
 pub(super) const OFFLINE_GRACE: Duration = Duration::from_secs(2);
 
 impl Relay {
@@ -338,8 +335,6 @@ impl Relay {
         self.api_inner(action, body, timeout, None).await
     }
 
-    /// 本人簽章版：另外帶登入憑證（標頭 x-asn-user，值是 Bearer 憑證）。**只有 ASN 視窗的寄信指令會用**；
-    /// 橋、asn-cli 一律走 api／api_with（不帶憑證）。憑證不進 log、不進錯誤訊息。
     pub async fn api_signed(&self, action: &str, body: Option<Value>, token: Option<&str>) -> Result<Value, String> {
         self.api_inner(action, body, CALL_TIMEOUT, token).await
     }
