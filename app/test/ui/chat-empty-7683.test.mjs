@@ -16,7 +16,8 @@ async function open({ reply, log = [], who = friend(), height = 300 }) {
   Object.defineProperty(m.find('.msgs'), 'clientHeight', { configurable: true, get: () => height })
   const settle = async () => { for (let i = 0; i < 10; i++) { await new Promise(r => setTimeout(r)); await m.nextTick() } }
   await settle()
-  return { m, props, asked, settle, text: () => m.find('.msgs').textContent, retry: () => m.find('.msgs .asn-status-retry') }
+  const scroll = async () => { await m.trigger(m.find('.msgs'), 'scroll'); await settle() }
+  return { m, props, asked, settle, scroll, text: () => m.find('.msgs').textContent, retry: () => m.find('.msgs .asn-status-retry') }
 }
 
 test('#7683 打開對話載不到記錄：寫出來並可重試，載到就消失', async () => {
@@ -39,9 +40,11 @@ test('#7683 載不到之後記錄自己補回來：那行字消失', async () =>
   try {
     assert.ok(p.retry())
     down = false
+    Object.defineProperty(p.m.find('.msgs'), 'scrollTop', { configurable: true, get: () => 900, set: () => {} })
     p.props.log = [msg(1)]
     await p.settle()
     assert.ok(!p.retry())
+    assert.equal(p.asked.length, 1, '記錄補回來就收掉，不靠再問一次')
   } finally { p.m.unmount() }
 })
 
@@ -56,4 +59,36 @@ test('#7683 本來就沒聊過：什麼都不寫；通知和看不到的分頁�
     assert.ok(!p.retry())
     p.m.unmount()
   }
+})
+
+test('#7719 沒登入時往上捲或打開空對話：不寫載不到，也不一直重問', async () => {
+  for (const log of [[msg(1), msg(2)], []]) {
+    const p = await open({ log, reply: () => ({ more: true, added: 0, error: true, signedOut: true }) })
+    try {
+      if (log.length) await p.scroll()
+      assert.equal(p.asked.length, 1)
+      assert.equal(p.text().includes('載不到'), false)
+      assert.ok(!p.retry())
+    } finally { p.m.unmount() }
+  }
+})
+
+test('#7719 有舊訊息、連線斷了往上捲：寫出來並可重試', async () => {
+  const p = await open({ log: [msg(1), msg(2)], reply: () => ({ more: true, added: 0, error: true }) })
+  try {
+    await p.scroll()
+    assert.match(p.text(), /更早的訊息載不到。/)
+    assert.ok(p.retry())
+  } finally { p.m.unmount() }
+})
+
+test('#7719 換到另一位、切回這個分頁：空的對話照樣會問', async () => {
+  const p = await open({ reply: () => ({ more: false, added: 0 }) })
+  try {
+    p.props.friend = friend({ id: 'W~b', agent: 'b' }); await p.settle()
+    assert.deepEqual(p.asked, ['W~a', 'W~b'])
+    p.props.active = false; await p.settle()
+    p.props.active = true; await p.settle()
+    assert.deepEqual(p.asked, ['W~a', 'W~b', 'W~b'])
+  } finally { p.m.unmount() }
 })

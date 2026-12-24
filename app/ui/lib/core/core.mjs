@@ -630,7 +630,7 @@ export class AsnCore {
     } catch (e) {
       this.log(`history older ${id} failed: ${e.message}`)
       if (historyUnsupported(e.message)) { this.olderDone.add(id); return { more: false, added: 0 } }
-      return { more: true, added: 0, error: true }
+      return { more: true, added: 0, error: true, ...(readSyncSignedOut(e) ? { signedOut: true } : {}) }
     } finally { this.olderBusy.delete(id) }
   }
 

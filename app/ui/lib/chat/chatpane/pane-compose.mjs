@@ -90,7 +90,7 @@ export function usePaneCompose({
       older[id] = 'loading'
       let r
       try { r = await props.loadOlder(id) } catch { r = { error: true } }
-      older[id] = r?.error ? 'failed' : undefined
+      older[id] = r?.error && !r.signedOut ? 'failed' : undefined
     }
     function applyKeep() {
       const el = msgsEl.value
@@ -116,7 +116,7 @@ export function usePaneCompose({
       try { r = await props.loadOlder(id) } catch { r = { more: true, added: 0, error: true } }
       if (r?.error) armed = false
       if (r?.added > 0) loadedMore = true
-      older[id] = r?.error ? 'failed' : r && r.more === false ? 'done' : undefined
+      older[id] = r?.error && !r.signedOut ? 'failed' : r && r.more === false ? 'done' : undefined
       await nextTick()
       applyKeep()
       await checkTop()

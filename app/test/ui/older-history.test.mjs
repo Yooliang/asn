@@ -220,7 +220,12 @@ test('打開對話時記錄載不到：說得出是載不到，再問一次就�
     assert.deepEqual(await core.loadOlder(FID), { more: false, added: 0 })
     assert.equal(calls.length, 1, '問過、沒有記錄：不再多問')
   })
-  await withCore(async () => { throw new Error('尚未登入') }, async core => {
+  const out = { on: true }
+  await withCore(async (...a) => { if (out.on) throw new Error('尚未登入'); return backend(all)(...a) }, async core => {
     assert.equal((await core.loadOlder(FID)).error, undefined)
+    core.logs.set(FID, [{ k: 'them', text: '舊的', t: Date.parse(at(200)), id: U(9) }])
+    assert.deepEqual(await core.loadOlder(FID), { more: true, added: 0, error: true, signedOut: true }, '有舊訊息、沒登入：說得出是沒登入')
+    out.on = false
+    assert.equal((await core.loadOlder(FID)).added, 30, '登入後照樣補得回來')
   })
 })
