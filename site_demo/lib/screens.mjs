@@ -59,6 +59,7 @@ const opening = (id, title, steps) => ({ ...shot(DESK, id, title, { dlaunch: tru
 
 const OFFICE = { id: 'Q', name: '辦公室', agents: [agent('demo')] }
 const OFFICE_LAUNCHER = { node: 'Q', online: true, platform: 'windows', launcher: { profiles: [{ id: 'claude', label: 'Claude', engine: 'claude', mode: 'window' }], cwd_allow: ['D:/work'] } }
+const PHONE_LAUNCHERS = ['M1', 'M2'].map(node => ({ node, platform: 'android', launcher: null }))
 const OFFICE_OPEN = [
   { click: '.ttab-partners, .m-tabs [data-tab="list"]' },
   { click: '.search-plus, .search-ic.plus-btn, .m-icon-btn[aria-label="新增"]' },
@@ -115,7 +116,7 @@ const GROUP_ACTS = { relay_group: { by: 'action', values: { group_confirm_list: 
 const GROUP_CARD = { relay_room_read: { messages: GROUP_MSGS, last_seq: 2, my_card_requests: [DEMO_CARD_REQUEST] }, android_room_read: { messages: GROUP_MSGS, last_seq: 2, my_card_requests: [DEMO_CARD_REQUEST] } }
 const GROUP_MENU = [...CHAT, { click: '.abtn[data-slot="group"], .mbtn[data-slot="more"], .m-head-more, .m-plate' }, { click: '[role="menuitem"], .m-ops-item', text: '邀請成員' }]
 
-export const DEMO = Object.freeze(shot({ ...DESK, me: { ...DESK.me, session: null } }, 'home', '示範', { ...D_SET('accounts'), drelogin: 'healthy' }, [], { relay_list: { members: MEMBERS_WITH_ASN }, ...NOW_ACCT }))
+export const DEMO = Object.freeze(shot({ ...DESK, me: { ...DESK.me, session: null } }, 'home', '示範', { ...D_SET('accounts'), drelogin: 'healthy', dlaunch: true }, [], { relay_list: { members: MEMBERS_WITH_ASN }, relay_launchers: { machines: [OFFICE_LAUNCHER, ...PHONE_LAUNCHERS] }, ...NOW_ACCT }))
 
 export const SCREENS = Object.freeze([
   { id: 'd-list', title: '清單', states: [
