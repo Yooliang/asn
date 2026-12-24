@@ -28,7 +28,7 @@ test('手機看別台電腦的引導卡，照那台電腦的系統決定', () =>
 })
 
 test('接線：電腦版的引導卡帶這台的系統', () => {
-  assert.match(jsSource('ui/pages/list/list.js'), /guideRows\(\{ platform: platformOf\(info\.node\),/)
+  assert.match(jsSource('ui/pages/list/list.js'), /guideRows\(\{.*platform: platformOf\(info\.node\) \}\)/)
 })
 
 test('剛裝好、後台還沒回報過這台時，用這台自己知道的系統；回報過的照回報，別台不會用到這台的', () => {
