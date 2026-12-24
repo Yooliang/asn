@@ -31,7 +31,7 @@
 .asn-askbox-go{width:100%}
 .asn-askbox-link{display:inline-block;min-height:32px;padding:var(--sp-1) 0;border:0;background:none;color:var(--accent,#0b5fb3);font:inherit;font-size:var(--fs-2);text-decoration:underline;cursor:pointer}
 .m-body .m-term-preview,.m-body .m-perm-warn{font-size:var(--fs-2)}
-.m-body .m-perm-trunc,.m-body .m-opt-desc,.m-body .asn-askbox-link{font-size:var(--fs-1)}
+.m-body .m-opt-desc{font-size:var(--fs-1)}
 .m-body .asn-askbox-h{font-size:var(--fs-3)}
 body:not(.m-body) .asn-askbox:where(:not(.m-body *)){user-select:text}
 .asn-logincode{display:flex;flex-direction:column;gap:var(--sp-2)}
