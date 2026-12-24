@@ -170,7 +170,7 @@ export function useTabsPrefs() {
     }
     const readBridge = async () => {
       if (!caps.bridge || bridge.busy) return
-      try { const now = await bridgeApi.status(); if (!bridge.busy) applyBridgeStatus(now) } catch (e) { console.warn('[ASN] 收發信的現況讀不到', e) }
+      try { const now = await bridgeApi.status(); if (!bridge.busy) applyBridgeStatus(now) } catch (e) { console.warn('[ASN] 設定頁重讀收發室狀態沒成功', e) }
     }
     const setBridgeRemoteLaunch = on => runBridge(() => bridgeApi.setRemoteLaunch(on))
     const setBridgeAutoResume = on => runBridge(() => bridgeApi.setAutoResume(on))
