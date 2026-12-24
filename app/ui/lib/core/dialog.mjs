@@ -52,6 +52,28 @@ export const watchConfirmDismiss = (root, busy, cancel) => {
   }
 }
 
+const FOCUSABLE = 'a[href], button, input, select, textarea, [tabindex]'
+const namedRadio = el => el.type === 'radio' && !!el.name
+const hiddenIn = (el, box) => {
+  for (let n = el; n && n !== box.parentElement; n = n.parentElement) if (n.hidden || getComputedStyle(n).display === 'none') return true
+  return ['hidden', 'collapse'].includes(getComputedStyle(el).visibility)
+}
+const tabCandidates = box => [...box.querySelectorAll(FOCUSABLE)].filter(el => !el.disabled && el.tabIndex >= 0 && !hiddenIn(el, box))
+const groupStop = (el, els) => { const group = els.filter(r => namedRadio(r) && r.name === el.name && r.form === el.form); return group.find(r => r.checked) ?? group[0] }
+const tabStops = els => els.filter(el => !namedRadio(el) || el === groupStop(el, els))
+const wrapTab = (e, box) => {
+  const active = document.activeElement
+  if (active && active !== document.body && !box.contains(active)) return
+  const els = tabCandidates(box)
+  const stops = tabStops(els)
+  if (stops.length === 0) { e.preventDefault(); box.focus(); return }
+  const at = stops.indexOf(active && namedRadio(active) && els.includes(active) ? groupStop(active, els) : active)
+  const target = e.shiftKey ? (at <= 0 ? stops.at(-1) : null) : (at === -1 || at === stops.length - 1 ? stops[0] : null)
+  if (!target) return
+  e.preventDefault()
+  target.focus()
+}
+
 export const AsnDialog = {
   inheritAttrs: false,
   props: { title: { type: String, required: true }, initialFocus: { type: String, default: '' }, layout: { type: String, default: 'split' }, backdropClose: { type: Boolean, default: true }, busy: { type: Boolean, default: false } },
@@ -84,10 +106,12 @@ export const AsnDialog = {
       },
     })
     const onKey = e => { if (onTop(entry) && closesDialog(e) && !confirmIn(box.value)) { e.preventDefault(); requestClose() } }
+    const onTab = e => { if (e.key === 'Tab' && !e.defaultPrevented && box.value && onTop(entry)) wrapTab(e, box.value) }
     onMounted(() => {
       for (const e of opened) if (e.closing && !e.box.value?.isConnected) opened.delete(e)
       opened.add(entry)
       document.addEventListener('keydown', onKey, true)
+      document.addEventListener('keydown', onTab)
       entry.trigger = document.activeElement
       ;(box.value?.querySelector(props.initialFocus || ':not(*)') ?? box.value)?.focus()
     })
@@ -96,6 +120,7 @@ export const AsnDialog = {
       clearTimeout(timer)
       entry.closing = true
       document.removeEventListener('keydown', onKey, true)
+      document.removeEventListener('keydown', onTab)
       const now = document.activeElement
       if (now && now !== document.body && !box.value?.contains(now)) return
       let restoreTo = entry.trigger
