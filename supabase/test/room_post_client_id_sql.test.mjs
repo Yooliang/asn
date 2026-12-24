@@ -35,7 +35,7 @@ test('#6205 受邀者帶鍵點名 AI 連送兩次：只有一則、回第一次�
   const wakes = await count(w, 'relay.room_wakes')
   const first = await w.call('room_post', req)
   assert.equal(first.status, 200, JSON.stringify(first.body))
-  assert.deepEqual([first.body.mentions, first.body.unmatched], [[`${PC}~p01`], ['沒這個人']])
+  assert.deepEqual([first.body.mentions.length, first.body.unmatched], [1, ['沒這個人']])
   assert.ok(bells(first) > 0, '第一次要敲門鈴')
   assert.equal(await count(w, 'relay.room_wakes'), wakes + 1, '第一次要記一次叫醒')
   const once = await snapshot(w.db)

@@ -4,7 +4,8 @@ import { registerHooks, stripTypeScriptTypes } from 'node:module'
 
 const BASE = 'http://relay.test'
 const WEB_ORIGIN = 'https://web.test'
-const ENV = { SUPABASE_URL: BASE, SUPABASE_SERVICE_ROLE_KEY: 'test-service-key', ASN_WEB_ORIGINS: WEB_ORIGIN }
+const ENV = { SUPABASE_URL: BASE, SUPABASE_SERVICE_ROLE_KEY: 'test-service-key', ASN_WEB_ORIGINS: WEB_ORIGIN,
+  ASN_LINE_LOGIN_CHANNEL_ID: '1234567890', ASN_LIFF_ORIGINS: 'https://liff.test', ASN_LIFF_ID: '1234567890-abcdefgh', ASN_LINE_PUSH_TOKEN: 'test-line-token' }
 const CLIENT = `export const createClient = () => ({
   rpc: (fn, args = {}) => globalThis.__relayWorld.rpc(fn, args),
   auth: { getUser: async token => globalThis.__relayWorld.user(token), admin: {} },
@@ -100,7 +101,7 @@ export async function relayWorld(db) {
     }
   }
 
-  return { db, call, rpc, files }
+  return { db, call, rpc, files, backend: world }
 }
 
 const MOVES_ON_EVERY_CALL = { 'relay.nodes': ['last_seen_at'] }
