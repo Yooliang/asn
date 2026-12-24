@@ -334,6 +334,7 @@ async function roomSend(id, text, replySeq) {
   pushLog(id)
 }
 export async function retryRoom(id) {
+  if (!isRoomChat(id)) return core.syncHistory(id, { force: true })
   await hub.read(roomIdOf(id), { force: true })
   pushLog(id)
   sync()
@@ -351,7 +352,7 @@ core.hub.on('asn:cmd', async c => {
   else if (c.op === 'group-decide') await decideCard(c.id, c.cardId, c.approve === true)
   else if (c.op === 'group-card-submit') await submitCard(c.id, c.reqId, c.submit === true)
   else if (c.op === 'group-card-skip') skipCard(c.id, c.reqId)
-  else if (c.op === 'room-retry') { if (isRoomChat(c.id)) await retryRoom(c.id) }
+  else if (c.op === 'room-retry') await retryRoom(c.id)
   else if (c.op === 'nudge') { if (!isRoomChat(c.id)) await core.nudge(c.id) }
   else if (c.op === 'bar-record') addBarRecord({ friendId: c.id, text: c.text, rid: c.rid, look: c.look })
   else if (c.op === 'forget') core.forgetFriend({ id: c.id })
