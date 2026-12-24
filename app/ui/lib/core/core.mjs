@@ -550,8 +550,6 @@ export class AsnCore {
     return isAsnWindow(f) ? {} : { person: true }   // 名單回報 engine＝asn 的是另一台 ASN 設備
   }
 
-  // ---------- 往來記錄（以後台為準，本機只當快取） ----------
-  // 節點的設備名（名單上的，例如「Oppo 手機」）；名單裡沒有就空字串，由後台帶的名字補
   #deviceName(node) { return deviceNameOf(node, { nodeNames: this.nodeNames, friends: [...this.friends.values()] }) }
   async syncHistory(id, { force = false } = {}) {
     const f = this.friends.get(id)
