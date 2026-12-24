@@ -185,8 +185,10 @@ pub struct SwitchRunReq {
     pub pid: u32,
     #[serde(rename = "sessionId")]
     pub session_id: String,
+    #[serde(default)]
     pub model: String,
-    /// 入口照代號認出的程序，或找不到的原因（見 [`SwitchRunReq::addressed`]）；`None`＝入口沒認過，一律當找不到。不從前端收
+    #[serde(default)]
+    pub effort: Option<String>,
     #[serde(skip)]
     pub window: Option<Result<u32, String>>,
 }
@@ -211,12 +213,32 @@ impl SwitchQueryReq {
 }
 
 impl SwitchRunReq {
-    /// 收發橋的遠端操作用：視窗已經由夥伴代號找到並核對過（程序編號、對話編號），直接指定那一個程序
     pub(crate) fn of_window(partner_id: PartnerId, pid: u32, session_id: String, model: String) -> Self {
-        Self { partner_id, pid, session_id, model, window: Some(Ok(pid)) }
+        Self { partner_id, pid, session_id, model, effort: None, window: Some(Ok(pid)) }
     }
 
-    /// 同 [`SwitchQueryReq::addressed`]
+    pub(crate) fn wanted_model(&self) -> Option<&str> {
+        Some(self.model.as_str()).filter(|m| !m.is_empty())
+    }
+
+    fn check_wanted(&self) -> Result<(), &'static str> {
+        match (self.wanted_model(), self.effort.as_deref()) {
+            (None, None) => Err("沒有選要換的模型或思考強度"),
+            (Some(m), _) if !valid_model(m) => Err("模型名稱不合法"),
+            (_, Some(e)) if !valid_effort(e) => Err("思考強度不合法"),
+            _ => Ok(()),
+        }
+    }
+
+    fn reopen_args(&self, target: &Target) -> Vec<String> {
+        let kept = current_model(&target.args);
+        let argv = rewrite_args_opts(&target.args, Some(&target.session_id), &target.name, self.wanted_model().or(kept.as_deref()), None);
+        match self.effort.as_deref() {
+            Some(e) => with_effort(argv, e),
+            None => argv,
+        }
+    }
+
     pub(crate) fn addressed(self, directory: Option<&PartnerDirectory>, started: &dyn Fn(u32) -> Option<u64>) -> Self {
         let window = Some(console::pid_of_partner(directory, &self.partner_id, started).map_err(|_| NO_WINDOW.to_string()));
         Self { window, ..self }
@@ -239,10 +261,10 @@ pub struct SwitchQuery {
     pub cwd: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
-    /// 啟動參數裡的 --model；None＝沒指定（前端顯示「預設」）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
-    /// true＝這是使用者自己開的視窗（不是 ASN 開的承載視窗）：重開會在新視窗／新分頁，原本的終端機分頁會留下空的命令列
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
     pub own_window: bool,
 }
 
@@ -323,6 +345,7 @@ pub(crate) fn query_with(os: &dyn Os, dir: impl Into<crate::claude_dirs::Dirs>, 
                 cwd: Some(t.cwd.clone()),
                 status: t.status.clone(),
                 model: current_model(&t.args),
+                effort: current_effort(&t.args),
                 own_window: !opened_by_asn(os, &os.processes(), t.pid),
             }
         }
@@ -443,11 +466,9 @@ pub(crate) type PluginSwitch = dyn Fn(&Target) -> Option<Value> + Send + Sync;
 
 pub(crate) fn run_with_plugin(os: &dyn Os, dir: impl Into<crate::claude_dirs::Dirs>, req: &SwitchRunReq, plugin: &dyn Fn(&Target) -> Option<Value>, launch: &dyn Fn(&Plan) -> Result<(), String>, t: &Timing) -> Value {
     let dir: crate::claude_dirs::Dirs = dir.into();
-    if !valid_model(&req.model) {
-        return fail("check", "模型名稱不合法", "", false);
+    if let Err(reason) = req.check_wanted() {
+        return fail("check", reason, "", false);
     }
-    // 1. 重新確認目標（不信任前端、也不信任先前的查詢結果）：入口照代號認出的程序要和前端帶來的程序編號是同一個，
-    // 對不上＝這一位在查詢之後換了視窗，不碰
     match window_of(&req.window) {
         Ok(pid) if pid == req.pid => {}
         Ok(_) => return fail("check", "這個夥伴的視窗已經換了，請重新操作", "", false),
@@ -481,7 +502,7 @@ pub(crate) fn run_with_plugin(os: &dyn Os, dir: impl Into<crate::claude_dirs::Di
     if !super::resume::has_transcript(dir.sibling("projects"), &target.session_id, None) {
         return fail("check", NEVER_TALKED_MODEL, "", false);
     }
-    let argv = rewrite_args(&target.args, &target.session_id, &target.name, &req.model);
+    let argv = req.reopen_args(&target);
     let config_root = crate::claude_dirs::record_of(&dir, target.pid, |v| v.get("sessionId").and_then(Value::as_str) == Some(target.session_id.as_str())).and_then(|r| r.path.parent()?.parent().map(Path::to_path_buf));
     let config_dir = config_root.as_deref().filter(|r| *r != crate::claude_dirs::launch_roots(&crate::claude_accounts::claude_home()).1);
     let manual = manual_command_here(&cwd.to_string_lossy(), &argv, config_dir);
@@ -529,7 +550,7 @@ pub(crate) fn run_with_plugin(os: &dyn Os, dir: impl Into<crate::claude_dirs::Di
         }
     });
     match (ok, found) {
-        (true, Some((pid, sid))) => json!({ "ok": true, "newPid": pid, "sessionId": sid, "model": req.model, "manual": manual }),
+        (true, Some((pid, sid))) => json!({ "ok": true, "newPid": pid, "sessionId": sid, "model": req.model, "effort": req.effort, "manual": manual }),
         _ => fail("verify", "原視窗已關閉、新視窗已送出，但一直沒看到同名的新對話出現", &manual, true),
     }
 }
@@ -628,5 +649,7 @@ mod tests;
 mod cmdline;
 #[allow(unused_imports)]
 use self::cmdline::{first_command};
+#[cfg(test)]
+pub(crate) use self::cmdline::rewrite_args;
 #[allow(unused_imports)]
-pub(crate) use self::cmdline::{current_model, decoded_ps_command, exe_stem, is_asn_host_cmdline, is_idle, last_flag_value, looks_like_claude, manual_command_for, manual_command_here, normalize_cwd, parse_cmdline, program_len, rewrite_args, REPLACED_VALUE_FLAGS, REMOTE_CONTROL_FLAG, rewrite_args_fresh_session, rewrite_args_named, rewrite_args_opts, valid_model, wraps_claude};
+pub(crate) use self::cmdline::{current_effort, current_model, decoded_ps_command, exe_stem, is_asn_host_cmdline, is_idle, last_flag_value, looks_like_claude, manual_command_for, manual_command_here, normalize_cwd, parse_cmdline, program_len, REPLACED_VALUE_FLAGS, REMOTE_CONTROL_FLAG, rewrite_args_fresh_session, rewrite_args_named, rewrite_args_opts, valid_effort, valid_model, with_effort, wraps_claude};
