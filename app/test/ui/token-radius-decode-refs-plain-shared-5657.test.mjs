@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { decodeRefsPlain } from '../helpers/token-radius-scan-2105.mjs'
-import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { bannedNamesOf, boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -52,8 +52,8 @@ test('#5657 radius decodeRefsPlain 已遷兩支守門走共用出口、本地定
     const maskedLines = splitLines(lexJs(source).masked)
     assert.ok(maskedLines.some(line => /^import \{[^}]*\bdecodeRefsPlain\b[^}]*\} from /.test(line)), name + ' 匯入要是真語句、不是註解或字串裡的同形行')
     assert.ok(maskedLines.some(line => line.startsWith('const BANNED_NAMES =')), name + ' BANNED_NAMES 要是真宣告、不是註解或字串裡的同形行')
-    const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
-    assert.ok(bannedLine && bannedLine.includes("'decodeRefs'") && bannedLine.includes("'decodeRefsPlain'"), name + ' 的 BANNED_NAMES 那行要釘住 decodeRefs 與 decodeRefsPlain')
+    const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES =')), banned = bannedNamesOf(lines.join('\n')) ?? []
+    assert.ok(banned.includes('decodeRefs') && banned.includes('decodeRefsPlain'), name + ' 的 BANNED_NAMES 那行要釘住 decodeRefs 與 decodeRefsPlain')
     const rest = lines.filter(line => line !== importLine).join('\n')
     const bound = boundNames(lexJs(rest).tokens)
     assert.ok(!bound.has('decodeRefsPlain'), name + ' 不得在匯入行之外綁定 decodeRefsPlain')
