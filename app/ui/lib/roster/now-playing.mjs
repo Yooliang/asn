@@ -9,7 +9,6 @@ export const NOW_PLAYING_TEXT = Object.freeze({
 
 export const normalizeNowPlaying = v => v === true
 
-// 自己名單頭的那一行：沒在聽就是空字串（不顯示）
 export const nowPlayingLine = text => {
   const s = String(text ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').trim()
   return s ? NOW_PLAYING_PREFIX + s : ''
