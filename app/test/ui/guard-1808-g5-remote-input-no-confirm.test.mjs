@@ -50,9 +50,8 @@ test('#3888 沒有打字開關；舊的「不用每次問」設定直接忽略',
   assert.ok(!bridge.includes('remote_input_off') && !bridge.includes('input_allowed'))
   const list = jsSource('ui/pages/list/list.js')
   assert.ok(!list.includes('bridge-remote-input'))
-  // 舊資料裡 #1289／#1649 的欄位：讀進來不影響任何事
-  const dev = read(path.join(root, 'src-tauri/src/device/device_id.rs')) + read(path.join(root, 'src-tauri/src/device/device_id/tests.rs'))
-  assert.match(dev, /input_no_ask／input_confirmed／input_always_ask 讀進來直接忽略/)
+  assert.doesNotMatch(prod(path.join(root, 'src-tauri/src/device/device_id.rs')), /input_no_ask|input_confirmed|input_always_ask/)
+  assert.match(read(path.join(root, 'src-tauri/src/device/device_id/tests.rs')), /for gone in \["input_no_ask", "input_confirmed", "input_always_ask"\]/)
 })
 
 test('#1704 #1745 畫面不再聽確認框的事件、也沒有等確認的提示字（前端 ui 全掃）', () => {
