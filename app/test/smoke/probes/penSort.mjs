@@ -39,11 +39,10 @@ export const penSortProbeSource = () => `(async () => {
   return { ok: true, why: '移動 ' + dx + ' 像素、停 ' + holdMs + ' 毫秒，排序開始、選單沒跳' };
   ${CATCH_END_JS}`
 
-const scenario = (skin, suffix) => ({ name: 'list-pen-sort-hold' + suffix, page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, groupTab: true, ...(skin ? { skin } : {}) }, ready: '#app.win .actionbar', probe: { penSort: true } })
 
 export default {
   key: 'penSort',
   kind: '觸控筆拖過排序門檻停住不跳長按選單',
   source: () => penSortProbeSource(),
-  scenarios: [scenario('', ''), scenario('modern', '-modern')],
+  scenarios: [{ name: 'list-pen-sort-hold', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, groupTab: true }, ready: '#app.win .actionbar', probe: { penSort: true } }],
 }

@@ -27,11 +27,12 @@ export const gofflineSwipeProbeSource = () => `(async () => {
   const [x, y] = at(last);
   const hit = document.elementFromPoint(x, y);
   if (!hit || !last.contains(hit)) return { ok: false, why: '最後一列的中心點被別的東西蓋住：' + (hit ? hit.tagName + '.' + hit.className : '無') };
+  const note = '捲到最後一列並點到：名單高 ' + Math.round(menu.getBoundingClientRect().height) + '／內容高 ' + menu.scrollHeight + '／捲動 ' + Math.round(menu.scrollTop) + '／視窗高 ' + innerHeight;
   let tapped = 0;
   last.addEventListener('click', () => { tapped++ }, { capture: true });
   await real({ hold: [x, y, 40] });
   if (!tapped) return { ok: false, why: '手指點最後一列沒有點到它' };
-  return { ok: true, why: '捲到最後一列並點到：名單高 ' + Math.round(menu.getBoundingClientRect().height) + '／內容高 ' + menu.scrollHeight + '／視窗高 ' + innerHeight };
+  return { ok: true, why: note };
   ${CATCH_END_JS}`
 
 const scenario = (skin, height, suffix) => ({ name: 'list-group-offline-swipe-' + suffix, page: 'pages/list/list.html', width: 420, height, state: { signedIn: true, groupTab: true, offline: true, manyOffline: true, skin }, ready: '#app.win .chat-area .m-chathead', probe: { gofflineSwipe: true } })
