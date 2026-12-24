@@ -154,7 +154,7 @@ export class AccountLink {
   }
 
   webSocketClose(ws, code) {
-    ws.close(code === 1000 || (code >= 3000 && code <= 4999) ? code : 1000, 'closed')
+    closeQuiet(ws, code === 1000 || (code >= 3000 && code <= 4999) ? code : 1000, 'closed')
   }
 }
 

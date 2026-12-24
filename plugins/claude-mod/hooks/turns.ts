@@ -19,6 +19,8 @@ const list = (mails: readonly Mail[]): string => mails.map(m => `- to=${m.from} 
 
 export const isOwner = (from: string): boolean => from.startsWith('u:')
 
+const oncePerSender = (mails: readonly Item[]): Item[] => [...new Map(mails.map(m => [m.from, m])).values()]
+
 export const ownerNote = (mail?: Mail): string =>
   `〔ASN〕這句是擁有者從 ASN（手機）傳來的，他看不到終端。要給他的回覆用 \`\`\`asn${mail ? ` ${mail.id}` : ''} 區段包起來，包住的部分才會寄到他手機；沒包的不寄。`
 
@@ -161,7 +163,7 @@ export function createTurns() {
       return [...items, ...merged].filter(m => isOwner(m.from)).pop()
     },
 
-    replied(target: Target) {
+    replied(target: Target, main = true) {
       const to = (target.to ?? '').trim()
       const rid = (target.replyTo ?? '').trim().toLowerCase()
       const queued = waiting.find(e => e.mail && e.mail.id === rid)
@@ -176,6 +178,12 @@ export function createTurns() {
           if (hit) hit.replied = true
         }
       }
+      if (!main || !to) return
+      const known = [...items, ...owed]
+      const pointed = known.find(i => i.id === rid)?.from ?? queued?.mail?.from
+      if (rid && pointed !== to) return
+      for (const item of known) if (item.from === to) item.replied = true
+      for (const e of waiting) if (e.toolAfter && e.mail?.from === to) e.replied = true
     },
 
     close(id: string): Closed | undefined {
@@ -206,13 +214,13 @@ export function createTurns() {
         for (const i of remind) i.reminded = true
       }
       owed = owed.filter(i => !notices.includes(i))
-      return { ...(auto ? { auto } : {}), notices, remind }
+      return { ...(auto ? { auto } : {}), notices: oncePerSender(notices), remind }
     },
 
     giveUp(mails: readonly Mail[]): Mail[] {
       const gone = owed.filter(i => mails.some(m => m.id === i.id))
       owed = owed.filter(i => !gone.includes(i))
-      return gone
+      return oncePerSender(gone.filter(i => !i.replied))
     },
   }
 }
