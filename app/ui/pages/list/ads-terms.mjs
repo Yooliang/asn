@@ -103,8 +103,9 @@ export async function submitPartnerDlg() {
     }
   } catch (e) {
     launchPending.value = launchPending.value.filter(p => p.id !== pend.id)
-    if (partnerDlg.progress) showPartnerProgress({ phase: 'failed', text: `${FAIL_PREFIX}${plainMessage(e)}` })
-    else partnerDlg.error = plainMessage(e)
+    const why = partnerDlg.node === info.node ? plainMessage(e) : launchErrorText(e)
+    if (partnerDlg.progress) showPartnerProgress({ phase: 'failed', text: `${FAIL_PREFIX}${why}` })
+    else partnerDlg.error = why
     partnerDlg.open = true
   } finally { partnerDlg.busy = false }
 }
