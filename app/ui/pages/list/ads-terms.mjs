@@ -22,7 +22,7 @@ import { foregroundOnlyProfile } from '../../lib/partner/partner-launch-ui.mjs'
 import { existingPartnerNoticeText, initialMessageDropped, modelNotAppliedNoticeText, sendFirstMessageOrNotice } from '../../lib/partner/partner-launch-notify.mjs'
 import { resolveNewTyped, resolveTyped } from '../../lib/partner-id.mjs'
 import { piLaunchArgs } from '../../lib/launch/pi-models.mjs'
-import { FAIL_PREFIX, MODEL_PICK_ERR, buildLaunchRequest as remoteLaunchRequest, launchProgressView } from '../../lib/mobile/mobile-launch.mjs'
+import { FAIL_PREFIX, MODEL_PICK_ERR, buildLaunchRequest as remoteLaunchRequest, launchErrorText, launchProgressView } from '../../lib/mobile/mobile-launch.mjs'
 import { cancelLaunch, trackLaunch } from '../../lib/mobile/launch-track.mjs'
 import { isFinalLaunch, withReached } from '../../lib/launch/launch-stage.mjs'
 import { localLaunchRequest } from '../../lib/launch/auto-run.mjs'
@@ -103,8 +103,9 @@ export async function submitPartnerDlg() {
     }
   } catch (e) {
     launchPending.value = launchPending.value.filter(p => p.id !== pend.id)
-    if (partnerDlg.progress) showPartnerProgress({ phase: 'failed', text: `${FAIL_PREFIX}${plainMessage(e)}` })
-    else partnerDlg.error = plainMessage(e)
+    const why = partnerDlg.node === info.node ? plainMessage(e) : launchErrorText(e)
+    if (partnerDlg.progress) showPartnerProgress({ phase: 'failed', text: `${FAIL_PREFIX}${why}` })
+    else partnerDlg.error = why
     partnerDlg.open = true
   } finally { partnerDlg.busy = false }
 }
