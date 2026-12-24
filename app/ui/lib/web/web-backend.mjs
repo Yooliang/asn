@@ -8,8 +8,14 @@ export const FORBIDDEN_CODE = 'web:forbidden'
 export const FORBIDDEN_TEXT = '網頁版不能做這件事'
 export const TOO_MANY_TEXT = '操作太頻繁，請稍後再試'
 export const REQUEST_TIMEOUT_MS = 30_000
+export const RESEND_WAITS_MS = Object.freeze([200, 500, 1000])
 
 export const signedOutError = () => Object.assign(new Error(SIGNED_OUT_TEXT), { code: SIGNED_OUT_CODE })
+
+const lost = () => Object.assign(new Error(`${CONNECT_FAILED}：${OFFLINE_TEXT}`), { lost: true })
+const sameLetter = (action, options) => action === 'send' && typeof options?.body?.client_id === 'string'
+const mayHaveArrived = e => e?.lost === true || (e?.status >= 502 && e?.status <= 504)
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
 
 const urlOf = (base, action, query) => {
   const rows = Object.entries(query ?? {}).filter(([, v]) => v !== undefined && v !== null && v !== '')
@@ -24,7 +30,7 @@ const failure = (action, status, code, log) => {
   return Object.assign(new Error(`${action} HTTP ${status} ${code}`.trim()), { status, backendCode: code })
 }
 
-export function createBackend({ base, session, fetchFn = (...a) => globalThis.fetch(...a), log = console.warn, timeoutMs = REQUEST_TIMEOUT_MS, prepare = null, onSignedOut = null }) {
+export function createBackend({ base, session, fetchFn = (...a) => globalThis.fetch(...a), log = console.warn, timeoutMs = REQUEST_TIMEOUT_MS, prepare = null, onSignedOut = null, resendWaitsMs = RESEND_WAITS_MS }) {
   async function send(action, { query, body, keepalive = false } = {}) {
     if (prepare) await prepare()
     if (!session.signedIn()) throw signedOutError()
@@ -38,7 +44,7 @@ export function createBackend({ base, session, fetchFn = (...a) => globalThis.fe
     let res
     try { res = await fetchFn(urlOf(base, action, query), init) } catch (e) {
       log('[ASN]', `網頁後台 ${action} 連不上：${e?.name ?? 'Error'}`)
-      throw new Error(`${CONNECT_FAILED}：${OFFLINE_TEXT}`)
+      throw lost()
     }
     if (!res.ok) {
       let code = ''
@@ -48,14 +54,29 @@ export function createBackend({ base, session, fetchFn = (...a) => globalThis.fe
     }
     return res
   }
+  async function once(action, options) {
+    const res = await send(action, options)
+    let text
+    try { text = await res.text() } catch (e) {
+      log('[ASN]', `網頁後台 ${action} 的回應讀到一半斷了：${e?.name ?? 'Error'}`)
+      throw lost()
+    }
+    if (!text) return null
+    try { return JSON.parse(text) } catch (e) {
+      log('[ASN]', `網頁後台 ${action} 的回應不是 JSON：${String(e?.message ?? e)}`)
+      throw new Error(`${action} 的回應格式不對`)
+    }
+  }
   return {
     async call(action, options) {
-      const res = await send(action, options)
-      const text = await res.text()
-      if (!text) return null
-      try { return JSON.parse(text) } catch (e) {
-        log('[ASN]', `網頁後台 ${action} 的回應不是 JSON：${String(e?.message ?? e)}`)
-        throw new Error(`${action} 的回應格式不對`)
+      const waits = sameLetter(action, options) ? resendWaitsMs : []
+      const until = Date.now() + timeoutMs
+      for (let i = 0; ; i++) {
+        try { return await once(action, options) } catch (e) {
+          if (i >= waits.length || !mayHaveArrived(e) || Date.now() >= until) throw e
+          log('[ASN]', `網頁後台 ${action} 沒有等到結果，用同一個編號再寄一次（第 ${i + 1} 次）`)
+          await pause(waits[i])
+        }
       }
     },
     async bytes(action, options) {
