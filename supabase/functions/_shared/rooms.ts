@@ -7,6 +7,7 @@ import { noteHeld, type RankInput, type RoomRank } from "./wake_rank.ts";
 import { isReservedSender } from "./reserved_sender.ts";
 import { PARTNER_ID_RE, PARTNER_NAME_MAX } from "./partner_name.ts";
 import { ROOM_ID_RE, UUID_RE } from "./id_format.ts";
+import { storableText } from "./storable_text.ts";
 import { ASK_CARDS_DEFAULT, EXEC_CARDS_DEFAULT, withCardDefaults } from "./card_quota.ts";
 
 export const OWNER_KEY = "~owner";
@@ -457,9 +458,8 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
     } };
   }
   if (action === "room_post") {
-    const body = params.body;
-    if (typeof body !== "string" || body.length < 1 || body.length > BODY_MAX) return err(400, "bad_body");
-    // 視窗代發：視窗名要在該節點的 roster 內（SQL 也會再擋一次）
+    const body = typeof params.body === "string" ? storableText(params.body) : "";
+    if (body.length < 1 || body.length > BODY_MAX) return err(400, "bad_body");
     if (agent && !(await deps.rosterHas(me.id, agent))) return err(403, "unknown_agent");
     return await postMessage(deps, { node: me.id, agent }, room, body, replySeq(params.reply_to));
   }
