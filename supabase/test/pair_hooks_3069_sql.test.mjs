@@ -9,7 +9,11 @@ import { dmFixture, rpcOf, one, all, U1, U2, T1, PHN, PC, W1, W2, P1, P2 } from 
 closeAtEnd()
 const HOOKS = '20261224020500_pair_hooks.sql'
 const FIRST = '20261224020000_dm_identity.sql'
-const mig = readMigration(HOOKS), down = readMigration(`../rollback/${HOOKS.replace('.sql', '_down.sql')}`)
+const SUCCEED = '20261224476000_pair_succeed.sql'
+const STACK_END = '20261224030000'
+const downOf = f => readMigration(`../rollback/${f.replace('.sql', '_down.sql')}`)
+const mig = readMigration(HOOKS), down = downOf(HOOKS)
+const succeed = readMigration(SUCCEED), succeedDown = downOf(SUCCEED)
 const { open, skip } = await dmFixture()
 
 const EDITS = {
@@ -18,7 +22,6 @@ const EDITS = {
     ['\n    and not (relay.dm_rooms_on_node(p_node) and exists (select 1 from relay.dm_legacy_ids l where l.legacy_id = m.id))', '']],
   'public.asn_relay_attach_access': [['  if not v_ok and a.message_id is null and a.room_id is not null and a.tenant_id is not distinct from v_t then\n    v_ok := relay.pair_attach_ok(p_node, a.room_id);\n  end if;\n', '']],
   'public.asn_relay_line_push_claim': [[" and rr.kind = 'group';", ';']],
-  'public.asn_relay_partner_succeed': [["  perform relay.pair_reident('p:' || v_n.partner_id, 'p:' || v_p.partner_id);\n", '']],
   'public.asn_relay_asn_presence_set': [[' || relay.dm_state(p_node);', ';']],
   'public.asn_relay_group_list': [["\n    || case when p_owner then '{}'::jsonb else relay.pair_list_part(p_node, v_u) end;", ';']],
   'public.asn_relay_set_node_caps': [[", 'dm_sync')", ')']],
@@ -37,7 +40,7 @@ function lastBody(name) {
   }
 }
 
-test('#3069 靜態：七支既有函式以最後一版為底，只多兩人對話的分支；回復檔換回上一版', () => {
+test('#3069 靜態：六支既有函式以最後一版為底，只多兩人對話的分支；回復檔換回上一版', () => {
   assert.equal([...mig.matchAll(/create or replace function/gi)].length, Object.keys(EDITS).length)
   for (const [name, cuts] of Object.entries(EDITS)) {
     let now = fnOf(mig, name)
@@ -45,7 +48,7 @@ test('#3069 靜態：七支既有函式以最後一版為底，只多兩人對�
     assert.equal(now, lastBody(name), name)
     assert.equal(fnOf(down, name), lastBody(name), `${name} 回復檔`)
   }
-  for (const sql of [mig, down]) {
+  for (const sql of [mig, down, succeed, succeedDown]) {
     assert.deepEqual(destructiveParts(sql), [])
     assert.match(sql, /^begin;\n\nset local lock_timeout = '5s';$/m)
   }
@@ -99,7 +102,8 @@ async function world(db) {
 }
 
 test('#3069 開關關著：寄讀群組、一對一、附件、送達狀態、在線回報、接班、撤銷的結果和套用前逐字相同', { skip }, async () => {
-  const old = await open({ upto: FIRST }), now = await open()
+  const old = await open({ upto: FIRST }), now = await open({ upto: STACK_END })
+  await now.db.exec(succeed)
   const a = await world(old.db), b = await world(now.db)
   assert.ok(a.length > 3000)
   assert.equal(b, a)
@@ -144,4 +148,56 @@ test('#3069 回復檔：退回後每一支的內容和套用前相同，而且�
   await db.exec(runnable(mig))
   assert.equal(await one(db, `select count(*)::int from relay.partners where partner_id = '${P2}'`), 1)
   assert.ok(U2)
+})
+
+const SUCCEED_SIG = 'public.asn_relay_partner_succeed(uuid, text, text, text, text)'
+const succeedBody = db => one(db, `select prosrc from pg_proc where oid = '${SUCCEED_SIG}'::regprocedure`)
+const REIDENT = "  perform relay.pair_reident('p:' || v_n.partner_id, 'p:' || v_p.partner_id);\n"
+const REIDENT_IF_THERE = `  if to_regprocedure('relay.pair_reident(text, text)') is not null then\n  ${REIDENT}  end if;\n`
+const DROP_TEMP = '  delete from relay.partners where partner_id = v_n.partner_id;\n'
+
+test('#3069 接班：在現有那一版上只多「兩人對話換身分」一步，重跑或別張已經帶了這一步都不再加；回復檔只拿掉自己加的', { skip }, async () => {
+  const { db } = await open()
+  const now = await succeedBody(db)
+  assert.ok(now.includes('relay.pair_reident('), '全部套完後接班一定會換兩人對話的身分')
+  const prev = now.replace(REIDENT_IF_THERE, '').replace(REIDENT, '')
+  assert.doesNotMatch(prev, /pair_reident/)
+  const put = async body => {
+    const def = await one(db, `select pg_get_functiondef('${SUCCEED_SIG}'::regprocedure)`)
+    await db.exec(def.replace(await succeedBody(db), () => body))
+  }
+  const run = async sql => { await db.exec(sql); return succeedBody(db) }
+  await put(prev)
+  assert.equal(await succeedBody(db), prev)
+  const patched = await run(succeed)
+  assert.equal(patched.replace(REIDENT, ''), prev)
+  assert.ok(patched.indexOf(REIDENT) > 0 && patched.indexOf(REIDENT) < patched.indexOf(DROP_TEMP), '要在刪掉臨時編號之前')
+  assert.equal(await run(succeed), patched)
+  assert.equal(await run(succeedDown), prev)
+  const other = prev.replace(DROP_TEMP, () => REIDENT_IF_THERE + DROP_TEMP)
+  await put(other)
+  assert.equal(await run(succeed), other)
+  assert.equal(await run(succeedDown), other)
+  await put(prev.replaceAll('\n', '\r\n'))
+  assert.equal(await run(succeed), patched, '資料庫裡那一版的換行是 CRLF 也接得上')
+  await put(patched.replaceAll('\n', '\r\n'))
+  assert.equal(await run(succeedDown), prev)
+  await put(prev.replace('and replaced_id is not null', 'and true'))
+  await assert.rejects(db.exec(succeed), /內容和預期不同/)
+})
+
+test('#3069 接班：群組成員與兩人對話同一次一起換到留下的編號', { skip }, async () => {
+  const { db, rpc } = await open()
+  const TMP = 'p_0000000000000000000a'
+  await db.exec(`insert into relay.partners(partner_id, tenant_id, node, current_name) values ('${TMP}', '${T1}', '${W2}', '新窗');
+    insert into relay.roster(node, name, seen_at) values ('${W2}', '新窗', now());`)
+  await rpc('asn_relay_dm_rooms_set', { p_user: U1, p_on: true })
+  const g = await rpc('asn_relay_group_create', { p_user: U1, p_node: PHN, p_name: '案子', p_ai: [`${W2}~新窗`] })
+  const { room } = await rpc('asn_relay_pair_open', { p_node: W2, p_label: '新窗', p_signed_user: null, p_peer_person: true, p_peer_partner: null, p_peer_node: null, p_peer_label: null })
+  await db.exec(`update relay.roster set seen_at = now() - interval '1 day' where name = 'p01'`)
+  assert.deepEqual(await rpc('asn_relay_partner_succeed', { p_user: U1, p_caller: PHN, p_predecessor: P1, p_node: W2, p_name: '新窗' }), { ok: true, partner_id: P1 })
+  const partnersOf = id => all(db, `select partner_id from relay.room_members where room_id = $1 and partner_id is not null`, [id])
+  assert.deepEqual(await partnersOf(g.id), [{ partner_id: P1 }])
+  assert.deepEqual(await partnersOf(room), [{ partner_id: P1 }])
+  assert.equal(await one(db, `select pair_a from relay.rooms where id = $1`, [room]), `p:${P1}`)
 })

@@ -370,7 +370,7 @@ begin
    where room_id = p_room and seq = v_seq;
   insert into relay.dm_legacy_ids (legacy_id, room_id, seq) values (v_legacy, p_room, v_seq);
   if not exists (select 1 from relay.room_messages m join relay.room_members me on me.room_id = m.room_id and me.identity = v_me
-                  where m.room_id = p_room and m.seq > me.read_seq and m.seq < v_seq and m.from_identity is distinct from v_me and m.from_kind is distinct from 'system') then
+                  where m.room_id = p_room and m.seq > greatest(me.read_seq, me.visible_from_seq) and m.seq < v_seq and m.from_identity is distinct from v_me and m.from_kind is distinct from 'system') then
     perform relay.pair_mark_read(p_room, v_me, v_seq);
   end if;
   if v_me not like 'u:%' then
