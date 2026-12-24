@@ -348,7 +348,7 @@ pub fn build_term_decide_body(id: &str, decision: &str, choice_n: Option<i64>, h
 }
 
 pub fn build_partner_ops_body(ids: &[String]) -> Result<Value, String> {
-    uuid_ids_body(ids, "要查的開窗紀錄格式不對")
+    uuid_ids_body(ids, "查詢的編號格式不對")
 }
 
 /// 群組代號：英數、底線、連字號，1～32 字（與後台同一條規則，也和設備代號同一條：identity::valid_id）
