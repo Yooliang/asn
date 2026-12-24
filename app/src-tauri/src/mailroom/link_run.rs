@@ -93,7 +93,7 @@ async fn refill(mut front: Front, ring: Arc<dyn Fn(Ring) + Send + Sync>) {
     }
 }
 
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|p| p.into_inner())
 }
 
@@ -190,7 +190,7 @@ struct Link<F> {
     told: Option<FailKind>,
 }
 
-async fn fetched<Fut: Future>(f: &mut Option<Pin<Box<Fut>>>) -> Fut::Output {
+pub(crate) async fn fetched<Fut: Future>(f: &mut Option<Pin<Box<Fut>>>) -> Fut::Output {
     match f {
         Some(fut) => fut.as_mut().await,
         None => std::future::pending().await,
