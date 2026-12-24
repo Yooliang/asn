@@ -20,8 +20,8 @@ pub(super) fn grok_rig(r: &Rig, active: Value, with_dir: bool) {
 pub(super) fn grok_active(r: &Rig) -> Value {
     json!([{ "session_id": GROK_SID, "pid": 7001, "cwd": r.work.to_str().unwrap(), "opened_at": "2026-10-24T05:41:12.4Z" }])
 }
-pub(super) fn adopt_run(r: &Rig, name: &str) -> OpResult {
-    r.run("handover", json!({ "name": name }))
+pub(super) fn adopt_run(r: &Rig, entry: &str) -> OpResult {
+    r.run("handover", json!({ "name": entry }))
 }
 
 fn untouched(r: &Rig, a: &FakeAcp, why: &str) {
@@ -144,11 +144,11 @@ fn _6515_背景跑的_grok_不能接手_包括_asn_自己的工作者() {
 
 #[test]
 fn 接手_做不到就不接手_回中文原因_工作者入口完全沒被呼叫() {
-    let none = |r: &Rig, a: &Arc<FakeAcp>, name: &str, want: &str| {
-        let res = adopt_run(r, name);
-        assert_eq!(res.status, "failed", "{name}");
-        assert!(res.detail.contains(want), "{name}：{}", res.detail);
-        assert!(a.calls.lock().unwrap().is_empty() && r.terminated().is_empty(), "{name}");
+    let none = |r: &Rig, a: &Arc<FakeAcp>, entry: &str, want: &str| {
+        let res = adopt_run(r, entry);
+        assert_eq!(res.status, "failed", "{entry}");
+        assert!(res.detail.contains(want), "{entry}：{}", res.detail);
+        assert!(a.calls.lock().unwrap().is_empty() && r.terminated().is_empty(), "{entry}");
     };
     let r = rig(Opt::default());
     grok_rig(&r, json!([{ "session_id": GROK_SID, "pid": 1, "cwd": "D:\\x", "opened_at": "" }]), true);
