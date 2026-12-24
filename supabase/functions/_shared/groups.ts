@@ -134,6 +134,7 @@ export const CONSENT_VERSION = "2993-v9";
 export { ASK_CARDS_DEFAULT, CARDS_MAX, EXEC_CARDS_DEFAULT } from "./card_quota.ts";
 export const LIFF_INVITE_ORIGIN = "https://liff.line.me/";
 export const LIFF_INVITE_PATH = "/i/";
+export const LIFF_ROOM_PATH = "/c/";
 export const LIFF_ID_RE = /^[0-9]{6,12}-[A-Za-z0-9]{6,12}$/;
 
 const permRank = (p: MemberPerm) => MEMBER_PERMS.indexOf(p);
@@ -171,6 +172,13 @@ export function cleanAiNote(v: unknown): string | null | false {
 export function liffInviteBase(env: (k: string) => string | undefined): string | null {
   const id = (env("ASN_LIFF_ID") ?? "").trim();
   return liffOrigins(env).length > 0 && LIFF_ID_RE.test(id) ? LIFF_INVITE_ORIGIN + id + LIFF_INVITE_PATH : null;
+}
+
+export function liffRoomUrl(env: (k: string) => string | undefined): ((room: string) => string | null) | null {
+  const base = liffInviteBase(env);
+  if (!base) return null;
+  const root = base.slice(0, -LIFF_INVITE_PATH.length) + LIFF_ROOM_PATH;
+  return (room) => ROOM_ID.test(room) ? root + room : null;
 }
 
 export const CARD_FIND_MAX = 40;

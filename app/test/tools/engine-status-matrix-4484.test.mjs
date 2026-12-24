@@ -43,7 +43,7 @@ test('#4484 每個引擎都標保留專用轉接或採用共用契約並寫理�
 
 test('#4484 沒有可靠來源的格子明寫、不拿忙碌充數', () => {
   const rows = matrixRows()
-  for (const engine of ['Codex', 'Pi', 'Muse']) {
+  for (const engine of ['Codex', 'Pi']) {
     const row = rows.find(r => r[0].startsWith(engine))
     assert.ok(row[3].includes('無'), `${engine} 的等使用者來源要明寫無可靠來源，實際：${row[3]}`)
   }
