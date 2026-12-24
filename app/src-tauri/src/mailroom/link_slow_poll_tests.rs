@@ -110,7 +110,7 @@ async fn _6208_斷線_被取代_被撤銷都立刻回原節奏並補拉一次() 
 async fn _6208_用到一半把旗標關掉_不必重開_下一次心跳就回原節奏並補拉() {
     let mut far = far(slow_on(), false, quick()).await;
     far.until(SLOW).await;
-    std::fs::write(far.rig._dir.path().join("settings.json"), on().unwrap().to_string()).unwrap();
+    save_settings(far.rig._dir.path(), &on().unwrap());
     far.until(BASE).await;
     assert!(far.refilled().await);
 }
