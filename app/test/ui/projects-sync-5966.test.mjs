@@ -120,7 +120,7 @@ test('後台說太大：說一次請先刪專案，同一份不再一直送，�
 })
 
 test('電腦與手機兩份指令清單都有登記專案的讀與寫', () => {
-  assert.equal((srcModule('lib.rs').match(/account::projects::auth_projects_get, account::projects::auth_projects_set/g) ?? []).length, 2)
+  assert.equal((srcModule('lib.rs').match(/account::auth_projects_get, account::auth_projects_set/g) ?? []).length, 2)
 })
 
 test('合併過的那份再正規化一次不會變，送到後台的內容不會每次不同', () => {
