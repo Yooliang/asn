@@ -26,6 +26,15 @@ test('#7415 靜態：只多收 clock_off；security definer、search_path 空、
   assert.match(ts, /const STOP_REASONS = \[[^\]]*"clock_off"[^\]]*\]/, 'Edge 也要收')
 })
 
+test('#7415 期限上限：後台判斷時間準不準的秒數，跟資料庫最後一版 term_view_start 同一個數', () => {
+  const ts = rd(fs.readFileSync(new URL('../functions/_shared/term_view_ctl.ts', import.meta.url), 'utf8'))
+  const ms = Number(ts.match(/VIEW_AHEAD_MAX_MS = ([\d_]+);/)[1].replaceAll('_', ''))
+  const last = fs.readdirSync(DIR).sort().map(f => rd(fs.readFileSync(new URL(f, DIR), 'utf8'))).filter(s => s.includes('create or replace function public.asn_relay_term_view_start(')).at(-1)
+  const secs = [...last.matchAll(/p_expires_at > now\(\) \+ interval '(\d+) minutes (\d+) seconds'/g)].map(m => m[1] * 60 + Number(m[2]))
+  assert.ok(secs.length > 0, '找得到資料庫那一行')
+  assert.ok(secs.every(n => n * 1000 === ms), `${secs} 秒對 ${ms} 毫秒`)
+})
+
 let PGlite = null
 PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
