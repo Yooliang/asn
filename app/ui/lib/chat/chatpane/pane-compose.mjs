@@ -210,12 +210,19 @@ export function usePaneCompose({
     watch([() => props.friend?.id, () => props.friend?.partnerId, () => props.friend?.node, () => props.selfNode, () => props.friend?.status === 'offline'], loadRepo, { immediate: true })
     const refCtx = computed(() => (isRoom.value ? { room: true, ...refRange(props.log, props.friend?.lastSeq) } : { room: false, repo: partnerRepo.value }))
     const bodyHtml = text => withCodeCopy(linkRefs(isRoom.value ? markMentions(renderMarkdown(text), props.friend?.mentionable?.map(t => t.label)) : renderMarkdown(text), refCtx.value))
-    // LINE 外觀：輸入框隨字數變高，最多 6 行後內部捲動（算法在 line-chat.mjs 的 composeFieldHeight）；其他外觀不碰 style
+    const cssGrows = () => globalThis.CSS?.supports?.('field-sizing', 'content') === true
     function fitCompose() {
       const el = composeEl.value
       if (!el) return
-      if (!isLine.value) { if (el.style.height || el.style.overflowY) { el.style.height = ''; el.style.overflowY = '' } return }
       const cs = getComputedStyle(el), px = k => parseFloat(cs[k]) || 0
+      if (!isLine.value) {
+        if (el.style.height || el.style.overflowY) { el.style.height = ''; el.style.overflowY = '' }
+        if (!cssGrows() && px('maxHeight') > 0) {
+          el.style.height = '0px'
+          el.style.height = el.scrollHeight + px('borderTopWidth') + px('borderBottomWidth') + 'px'
+        }
+        return
+      }
       el.style.height = '0px'
       const r = composeFieldHeight(el.scrollHeight, { lineH: px('lineHeight') || 22, extra: px('paddingTop') + px('paddingBottom'), border: px('borderTopWidth') + px('borderBottomWidth') })
       el.style.height = r.height + 'px'; el.style.overflowY = r.scroll ? 'auto' : 'hidden'
