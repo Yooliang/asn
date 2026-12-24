@@ -83,7 +83,7 @@ export const demoBackend = ({ chats, cards, self, nameTaken }, clock = () => Dat
       return { ok: true }
     },
     group_ai_remove: ({ room, key }) => { rooms.get(room).members = rooms.get(room).members.filter(m => m.key !== key); return { ok: true } },
-    group_allow_others: ({ room, key, allow }) => { rooms.get(room).members.find(m => m.key === key).allow_others = allow; return { ok: true } },
+    group_allow_others: ({ room, key, allow }) => { for (const m of rooms.get(room).members) if (m.key === key) m.allow_others = allow; return { ok: true } },
     group_confirm_list: () => ({ confirms: [] }),
   }
   const roomRow = ({ messages, ...room }) => {

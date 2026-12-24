@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { createGroupFlow } from '../../ui/lib/rooms/group-flow.mjs'
 import { createGroupApi } from '../../ui/lib/rooms/groups.mjs'
 import { createRoomHub } from '../../ui/lib/rooms/room-hub.mjs'
+import { DEMO_CARDS, DEMO_CHATS, DEMO_NAME_TAKEN, DEMO_SELF, demoBackend } from '../../../site_demo/lib/demo-backend.mjs'
 import { demoCore } from '../helpers/demo-home.mjs'
 
 const demoGroups = async () => {
@@ -66,4 +67,16 @@ test('#7069 示範站不做的群組動作（邀請連結）：說得出沒成�
   await flow.confirmInvite()
   assert.notEqual(flow.state.error, '')
   assert.doesNotMatch(flow.state.error, /[A-Za-z_]{4,}/)
+})
+
+test('#7069 示範站：不是在示範站建的群組，讀、寫、改名都照原本的假資料；群組裡沒有的成員不會出錯', async () => {
+  const asked = []
+  const next = async (cmd, args) => { asked.push([cmd, args]); return { from: 'base' } }
+  const backend = demoBackend({ chats: DEMO_CHATS, cards: DEMO_CARDS, self: DEMO_SELF, nameTaken: DEMO_NAME_TAKEN })
+  const others = [['relay_room_read', { room: 'other', since: 0 }], ['relay_room_post', { body: { room: 'other', body: '早' } }], ['relay_group', { action: 'group_rename', body: { room: 'other', name: '新' } }]]
+  for (const [cmd, args] of others) assert.deepEqual(await backend(cmd, args, next), { from: 'base' })
+  assert.deepEqual(asked, others)
+  const { id } = await backend('relay_group', { action: 'group_create', body: { name: '週報', ai: [] } }, next)
+  assert.deepEqual(await backend('relay_group', { action: 'group_allow_others', body: { room: id, key: 'nobody', allow: true } }, next), { ok: true })
+  assert.equal(asked.length, others.length)
 })
