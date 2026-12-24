@@ -573,16 +573,17 @@ export class AsnCore {
       return added
     } catch (e) {
       if (historyUnsupported(e.message)) this.historyOff = true
+      else if (readSyncSignedOut(e)) { this.historyAt.delete(id); this.#historyFailed(id, false, { retry: !background, idle: true }); return 0 }
       else this.#historyFailed(id, true, { retry: !background })
       this.log(`history ${id} failed: ${e.message}`)
       return 0
     } finally { this.historyBusy.delete(id) }
   }
 
-  #historyFailed(id, failed, { retry = false } = {}) {
+  #historyFailed(id, failed, { retry = false, idle = false } = {}) {
     const f = this.friends.get(id)
-    if (retry && f) this.historyRetry.failed(id)
-    else if (!failed) this.historyRetry.done(id)
+    if (retry && f) this.historyRetry.failed(id, { idle })
+    else if (!failed && !idle) this.historyRetry.done(id)
     if (!f || (f.historyFailed === true) === failed) return
     f.historyFailed = failed
     this.emit('state')

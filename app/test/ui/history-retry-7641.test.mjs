@@ -96,6 +96,32 @@ test('#7641 一直讀不到：越隔越久，最久五分鐘一次；關掉就�
   assert.equal(calls.length, n)
 })
 
+test('#7641 沒登入：不寫讀不到；登入後 5 秒內自己補回來', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const out = new Error('[auth:signed_out] 尚未登入，無法取得雲端的往來記錄')
+  const { core, calls, failed, texts } = await coreOf([new Error('連線逾時'), out, out, out, [ROW]])
+  await core.syncHistory(ID)
+  assert.equal(failed(), true)
+  for (const n of [2, 3, 4]) {
+    t.mock.timers.tick(HISTORY_RETRY_MS[0]); await turn()
+    assert.equal(calls.length, n)
+    assert.equal(failed(), false, '沒登入另外有提醒，這裡不寫讀不到')
+    await core.syncHistory(ID, { background: true })
+    calls.length = n
+  }
+  t.mock.timers.tick(HISTORY_RETRY_MS[0]); await turn()
+  assert.deepEqual(texts(), ['上週的報價單在這裡'])
+})
+
+test('#7641 沒登入時背景補最後一句：不寫讀不到、也不排重試', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { core, calls, failed } = await coreOf([new Error('尚未登入')])
+  await core.syncHistory(ID, { background: true })
+  t.mock.timers.tick(3_600_000); await turn()
+  assert.equal(calls.length, 1)
+  assert.equal(failed(), false)
+})
+
 test('#7641 後台還沒有這個功能：不說讀不到、也不重讀', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const { core, calls, failed } = await coreOf([new Error('chat_history HTTP 404')])
