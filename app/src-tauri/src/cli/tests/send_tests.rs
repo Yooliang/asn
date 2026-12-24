@@ -151,6 +151,16 @@ fn 群組點名對不到成員會印提醒_沒有或舊後台不印() {
 }
 
 #[test]
+fn 群組點名超過上限會印沒點到誰_沒有或舊後台不印() {
+    use crate::cli::send::over_limit_note;
+    for r in [json!({"seq": 1}), json!({"seq": 1, "over_limit": []}), json!({"seq": 1, "over_limit": "x"})] {
+        assert_eq!(over_limit_note(&r), None);
+    }
+    let n = over_limit_note(&json!({"seq": 1, "over_limit": ["a8（甲）", " ", "a9（甲）"]})).unwrap();
+    assert_eq!(n, "提醒：一則最多點名 8 位，a8（甲）、a9（甲） 沒有點到。請再傳一則點他們。");
+}
+
+#[test]
 fn 群組_stdin_body_file_後端錯誤_節點自動判定() {
     let b = backend(200);
     let f = fx(&b.url(), Some("T-視窗甲"));
