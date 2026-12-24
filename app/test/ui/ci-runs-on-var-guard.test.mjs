@@ -35,6 +35,11 @@ export const runsOnProblems = files => {
   for (const [file, src] of Object.entries(files)) {
     if (/self-hosted|gcp-trial/.test(active(src))) p.push(`${file} 不准寫死 self-hosted／gcp-trial，只能走變數 ${VAR}`)
     const movable = MOVABLE[file] ?? []
+    if (movable.length) {
+      const head = active(src.split('\njobs:\n')[0])
+      if (!/^permissions:\n {2}contents: read\n/m.test(head)) p.push(`${file} 開頭一定要寫 permissions: contents: read（沒寫會用 repo 預設，可能是寫入），這個檔有工作要搬到自架機器`)
+      if (SECRET_OR_WRITE.test(head)) p.push(`${file} 開頭（permissions 或 env）用到密鑰或寫入權限，這個檔的工作不准搬到自架機器`)
+    }
     for (const [name, text] of Object.entries(jobsOf(src))) {
       const t = active(text), ro = runsOn(t), usesVar = ro.includes(`vars.${VAR}`)
       const where = `${file} 的 ${name}`
@@ -78,5 +83,9 @@ test('#6972 守門自我測試：改壞任一條都要紅（改的是記憶體�
   assert.ok(moved('asn-issue-status.yml', 'merged', ub) > 0, '單的狀態自動換搬走')
   assert.ok(broken('asn-node-tests.yml', '  plugin-tests:\n', '  plugin-tests:\n    env:\n      K: ${{ secrets.SOMETHING }}\n') > 0, '搬走的工作用到密鑰')
   assert.ok(broken('asn-node-tests.yml', '  plugin-tests:\n', '  plugin-tests:\n    permissions:\n      contents: write\n') > 0, '搬走的工作有寫入權限')
+  assert.ok(broken('console-deploy.yml', 'permissions:\n  contents: read\n', 'permissions:\n  contents: write\n') > 0, '檔案開頭改成寫入')
+  assert.ok(broken('console-deploy.yml', 'permissions:\n  contents: read\n', 'permissions:\n  contents: read\n  issues: write\n') > 0, '檔案開頭加寫入權限')
+  assert.ok(broken('console-deploy.yml', 'permissions:\n  contents: read\n', '') > 0, '檔案開頭沒寫 permissions')
+  assert.ok(broken('site-deploy.yml', 'permissions:\n  contents: read\n', 'permissions:\n  contents: read\nenv:\n  K: ${{ secrets.SOMETHING }}\n') > 0, '檔案開頭的 env 帶密鑰')
   assert.ok(broken('asn-ui-shots.yml', 'find "$GITHUB_WORKSPACE" -mindepth 1 -delete', 'true') > 0, '拿掉工作目錄清理')
 })
