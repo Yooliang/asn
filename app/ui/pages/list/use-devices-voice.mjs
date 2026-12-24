@@ -48,7 +48,7 @@ import {
 import { DEVICE_TEXT, moveDevice, visibleRows } from '../../lib/device/device-order.mjs'
 import { narrowPageHead, narrowPageTitle } from '../../lib/roster/narrow-settings.mjs'
 import { createUsageUi } from '../../lib/account/usage.mjs'
-import { keepsVoiceCfg, normalizeCfg, sttStatusText } from '../../lib/voice/voice-prefs.mjs'
+import { keepsVoiceCfg, saveVoicePatch, sttStatusText } from '../../lib/voice/voice-prefs.mjs'
 import { reactive, ref, computed, watch, onBeforeUnmount } from './boot.mjs'
 import {
   autoCheck, autostart, chatPins, closeTo, devPrefs, frame, info, meStore, notifyPrefs, savedMe, showNowPlaying, skin, trayOk
@@ -273,11 +273,9 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     }
     if (keepsVoiceCfg(caps)) void refreshVoice()
     const saveVoice = async patch => {
-      const next = normalizeCfg({ ...voiceCfg, ...patch })
-      try { await voiceApi.cfgSet(next); Object.assign(voiceCfg, next); voiceMsg.value = ''; void refreshVoice() }
+      try { Object.assign(voiceCfg, await saveVoicePatch(voiceApi, patch)); voiceMsg.value = ''; void refreshVoice() }
       catch (e) { voiceMsg.value = plainMessage(e) }
     }
-    // 設定頁「帳號」（檔案操作全在 Rust 端）：Claude 帳號庫、Codex 目前登入、遠端設備的 Claude 帳號切換
     const accounts = createAccountsUi({
       invoke, transport: accountSwitchApi, reactive,
       devices: () => launchDeviceRowsList.value.filter(d => d.key !== info.node && asnMap.value[d.key]),

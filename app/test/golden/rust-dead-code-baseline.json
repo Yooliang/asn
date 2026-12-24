@@ -303,9 +303,6 @@
     "src/vendors/gemini/gemini_session.rs": {
       "prepare_with": 1
     },
-    "src/view/term_remote.rs": {
-      "options": 1
-    },
     "src/view/view_d.rs": {
       "END_EVENT": 1,
       "FRAME_EVENT": 1,
