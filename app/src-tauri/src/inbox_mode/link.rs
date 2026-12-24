@@ -77,5 +77,5 @@ pub fn start_link(relay: Arc<Relay>, work_dir: &Path, inflow: Arc<Inflow>, log: 
 
 pub(super) fn start_link_with(relay: Arc<Relay>, work_dir: &Path, inflow: Arc<Inflow>, log: Arc<BridgeLog>, pace: Pace) -> Option<crate::rt::JoinHandle<()>> {
     let sinks = Sinks { ring: Arc::new(move |ring, frame| inflow.arrive(&ring, frame)), log: Arc::new(move |line| log.line(line)) };
-    crate::link_run::start_to(relay, work_dir, pace, sinks)
+    crate::link_run::start_to(relay, work_dir, pace, sinks, "headless")
 }

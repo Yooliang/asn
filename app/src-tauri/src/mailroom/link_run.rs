@@ -1,5 +1,5 @@
 use crate::bell::{bell_kind, Ring};
-use crate::link_core::{LinkConfig, LinkCore};
+use crate::link_core::{version_note, LinkConfig, LinkCore};
 use crate::relay::presence_token::{fail_kind_of_err, parse_token, renew_delay, retry_delay, FailKind};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
@@ -91,15 +91,16 @@ struct Fall {
     kind: FailKind,
     why: String,
     code: Option<u16>,
+    note: Option<&'static str>,
 }
 
 impl Fall {
     fn soon(why: impl Into<String>) -> Fall {
-        Fall { kind: FailKind::Transient, why: why.into(), code: None }
+        Fall { kind: FailKind::Transient, why: why.into(), code: None, note: None }
     }
 
     fn of(why: String) -> Fall {
-        Fall { kind: fail_kind_of_err(&why), why, code: None }
+        Fall { kind: fail_kind_of_err(&why), why, code: None, note: None }
     }
 
     fn closed(code: Option<u16>) -> Fall {
@@ -108,7 +109,7 @@ impl Fall {
             _ => FailKind::Transient,
         };
         let why = code.map_or_else(|| "連線斷了".to_string(), |c| format!("常駐層關閉連線（{c}）"));
-        Fall { kind, why, code }
+        Fall { kind, why, code, note: None }
     }
 }
 
@@ -121,7 +122,8 @@ struct Link<F> {
     born: Instant,
     pass: Option<Pass>,
     failures: u32,
-    told: Option<FailKind>,
+    told: Option<&'static str>,
+    mismatched: bool,
 }
 
 pub(crate) async fn fetched<Fut: Future>(f: &mut Option<Pin<Box<Fut>>>) -> Fut::Output {
@@ -133,6 +135,10 @@ pub(crate) async fn fetched<Fut: Future>(f: &mut Option<Pin<Box<Fut>>>) -> Fut::
 
 fn is(action: &Value, t: &str) -> bool {
     action["t"] == t
+}
+
+fn mismatch_note(actions: &[Value]) -> Option<&'static str> {
+    actions.iter().find_map(|a| a["why"].as_str()).map(version_note)
 }
 
 impl<F, Fut> Link<F>
@@ -186,6 +192,7 @@ where
     }
 
     async fn act(&mut self, actions: Vec<Value>, frame: &Value, ws: &mut Socket) -> Result<(), Fall> {
+        let note = mismatch_note(&actions);
         for action in actions {
             if is(&action, "send") {
                 ws.send(Message::text(action["frame"].to_string())).await.map_err(|e| Fall::soon(e.to_string()))?;
@@ -196,7 +203,10 @@ where
                 self.feed(json!({"t": "resynced", "cursor": frame["seq"]}));
             } else if is(&action, "close") {
                 ws.close(None).await.ok();
-                return Err(Fall::soon("心跳沒有回應，或常駐層請這台先退回門鈴"));
+                return Err(Fall { note, ..Fall::soon("心跳沒有回應，或常駐層請這台先退回門鈴") });
+            } else if is(&action, "agreed") && std::mem::take(&mut self.mismatched) {
+                self.told = None;
+                (self.sinks.log)("版本對上了，恢復即時連線");
             }
         }
         Ok(())
@@ -269,11 +279,15 @@ where
             self.failures = self.failures.saturating_add(1);
             (self.pace.rest)(fall.kind, self.failures)
         };
-        self.feed(json!({"t": "closed", "code": fall.code}));
+        let closed = self.feed(json!({"t": "closed", "code": fall.code}));
+        let note = fall.note.or(mismatch_note(&closed));
+        self.mismatched |= note.is_some();
         let mut wait = self.until_due().unwrap_or_default().max(floor);
-        if self.told != Some(fall.kind) {
-            self.told = Some(fall.kind);
-            (self.sinks.log)(&format!("{}，{} 秒後再試，先照舊用門鈴：{}", told_text(fall.kind), wait.as_secs(), fall.why));
+        let text = note.unwrap_or(told_text(fall.kind));
+        if self.told != Some(text) {
+            self.told = Some(text);
+            let detail = if note.is_some() { String::new() } else { format!("，先照舊用門鈴：{}", fall.why) };
+            (self.sinks.log)(&format!("{text}，{} 秒後再試{detail}", wait.as_secs()));
         }
         loop {
             tokio::time::sleep(wait).await;
@@ -306,12 +320,13 @@ fn told_text(kind: FailKind) -> &'static str {
     }
 }
 
-pub(crate) async fn run<F, Fut>(url: String, fetch: F, pace: Pace, sinks: Sinks)
+pub(crate) async fn run<F, Fut>(url: String, fetch: F, pace: Pace, sinks: Sinks, kind: &'static str)
 where
     F: Fn() -> Fut,
     Fut: Future<Output = Result<Value, String>>,
 {
-    Link { url, fetch, pace, sinks, core: LinkCore::new(pace.core), born: Instant::now(), pass: None, failures: 0, told: None }.run().await
+    let core = LinkCore::new(pace.core).with_hello(kind, env!("CARGO_PKG_VERSION"));
+    Link { url, fetch, pace, sinks, core, born: Instant::now(), pass: None, failures: 0, told: None, mismatched: false }.run().await
 }
 
 pub(crate) fn link_url(base: &str) -> Option<String> {
@@ -323,12 +338,13 @@ pub(crate) fn start(relay: Arc<crate::relay::Relay>, data_dir: &Path) -> Option<
 }
 
 pub(crate) fn start_with(relay: Arc<crate::relay::Relay>, data_dir: &Path, pace: Pace) -> Option<crate::rt::JoinHandle<()>> {
+    let kind = relay.link_kind();
     let (ring_to, log_to) = (relay.clone(), relay.clone());
     let sinks = Sinks { ring: Arc::new(move |r, _| ring_to.link.ring(r)), log: Arc::new(move |l| log_to.log_line(l)) };
-    start_to(relay, data_dir, pace, sinks)
+    start_to(relay, data_dir, pace, sinks, kind)
 }
 
-pub(crate) fn start_to(relay: Arc<crate::relay::Relay>, data_dir: &Path, pace: Pace, sinks: Sinks) -> Option<crate::rt::JoinHandle<()>> {
+pub(crate) fn start_to(relay: Arc<crate::relay::Relay>, data_dir: &Path, pace: Pace, sinks: Sinks, kind: &'static str) -> Option<crate::rt::JoinHandle<()>> {
     if !crate::settings::peek_in::<crate::settings::NamesDoc>(data_dir).value.link_enabled {
         return None;
     }
@@ -337,5 +353,5 @@ pub(crate) fn start_to(relay: Arc<crate::relay::Relay>, data_dir: &Path, pace: P
         let r = relay.clone();
         async move { r.api_with("link_token", Some(json!({})), Duration::from_secs(15)).await }
     };
-    Some(crate::rt::spawn(run(url, fetch, pace, sinks)))
+    Some(crate::rt::spawn(run(url, fetch, pace, sinks, kind)))
 }
