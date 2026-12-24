@@ -7,7 +7,7 @@ export const SHEET_PAGES = Object.freeze({
   'parts/ask-box.css': ['chat', 'list'],
   'parts/choice-card.css': ['list'],
   'parts/launch-stage.css': ['list'],
-  'parts/parts.css': ['liff', 'list'],
+  'parts/parts.css': ['liff', 'list', 'panel'],
   'parts/relogin-drawer.css': ['list'],
   'parts/style-chat-media.css': EVERY_PAGE,
   'parts/style-settings.css': APP_PAGES,

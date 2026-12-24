@@ -86,7 +86,8 @@ const checkState = async (cdp, base, { state, view, skin, file }, timeoutMs) => 
     await openState(S, { base, state, skin }, timeoutMs)
     const got = await evalValue(S, `({ app: document.querySelector('#app')?.innerText.trim().length ?? 0, raw: /\\{\\{/.test(document.querySelector('#app')?.innerHTML ?? ''), saved: document.documentElement.dataset.skin ?? '', frames: document.querySelectorAll('iframe').length, missing: [...new Set(window.__smokeMissing ?? [])] })`)
     if (!got.app || got.raw) throw new Error('畫面沒有畫出來')
-    if (got.saved !== skin) throw new Error(`外觀沒有套上：要 ${skin}、畫面是 ${got.saved || '沒有標記'}`)
+    const want = state.skin ?? skin
+    if (got.saved !== want) throw new Error(`外觀沒有套上：要 ${want}、畫面是 ${got.saved || '沒有標記'}`)
     if (got.frames) throw new Error('畫面裡還有外框')
     missing = got.missing
     if (file) writeFileDeep(file, await capturePng(S))
