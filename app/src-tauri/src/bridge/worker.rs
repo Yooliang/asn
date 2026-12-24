@@ -96,27 +96,17 @@ pub struct Parser {
     pub nonce: String,
     inflight: Vec<(String, String)>,
     recent: std::collections::VecDeque<(String, String)>,
-    /// 已經算轉交成功的編號（重新登記就拿掉）：之後才說 FAIL 不算失敗
     sent_ids: std::collections::VecDeque<String>,
     send_calls: HashMap<ToolCallId, PendingCall>,
-    /// 所有 SendMessage 呼叫的 tool_use id（連沒有編號、不在 send_calls 的也記）：工具結果被閘門退回時要認得出來
     send_tids: std::collections::VecDeque<String>,
-    /// SendMessage 呼叫的 tool_use id → 訊息帶的信件編號（認得出編號的才記；最多 64 筆）：被閘門退回時要知道是哪一封
     tid_mail: std::collections::VecDeque<(String, String)>,
-    /// 最近一次被閘門退回的那封信的編號（核心處理 GateDenied 時取走）
     denied_id: Option<String>,
-    /// 這一輪送錯的呼叫（編號, 預定, 實際）：輪結束時才通報，同一輪裡有對的呼叫就先算 Sent
     misrouted_buf: Vec<(String, String, String)>,
-    /// 橋送出每一封第一行的指紋（編號 → sha256）：呼叫的訊息第一行要完全一樣才算數
     heads: HashMap<MailId, String>,
-    /// 走原文替換的編號 → 全文雜湊（hook 讀的 inflight 檔也寫這個）
     bodies: HashMap<MailId, String>,
-    /// 轉交原文（只在記憶體，編號不再等了就丟）：比對 worker 送出的內容用；總量有上限，放不下就記 no-original
     originals: HashMap<MailId, String>,
     originals_bytes: usize,
-    /// inflight 有變動（核心要重寫 hook 讀的 inflight 檔）
     dirty: bool,
-    /// 「工具結果看不懂」的警告已經記過（每次啟動只記第一次，不洗版）
     warned_unrecognized: bool,
     last_cost: f64,
     tried: tried::Tried,
@@ -203,7 +193,6 @@ impl Parser {
     pub fn new(nonce: &str) -> Parser {
         Parser { nonce: nonce.into(), inflight: vec![], recent: Default::default(), sent_ids: Default::default(), send_calls: HashMap::new(), send_tids: Default::default(), tid_mail: Default::default(), denied_id: None, misrouted_buf: vec![], heads: HashMap::new(), bodies: HashMap::new(), originals: HashMap::new(), originals_bytes: 0, dirty: false, warned_unrecognized: false, last_cost: 0.0, tried: Default::default() }
     }
-    /// 轉交一封信前登記（id → 目標視窗）
     pub fn register(&mut self, id: &str, to: &str) {
         if self.inflight.len() >= INFLIGHT_MAX {
             let (old, _) = self.inflight.remove(0);
@@ -215,7 +204,6 @@ impl Parser {
         self.tried.handed(id);
         self.dirty = true;
     }
-    /// 同 register，另外記下橋送出那一封第一行的指紋（核對抬頭）
     pub fn register_head(&mut self, id: &str, to: &str, head: String) {
         self.register(id, to);
         self.heads.insert(id.into(), head);
@@ -381,7 +369,7 @@ impl Parser {
                     }
                     self.tid_mail.push_back((tid.to_string(), id.clone()));
                     self.tried.call(&id);
-                    if !self.bodies.contains_key(&id) {   // 走原文替換的，worker 送的是佔位行，不比內文
+                    if !self.bodies.contains_key(&id) {
                         out.logs.push(super::forward_gate::body_compare_line(&id, self.originals.get(&id).map(String::as_str), msg));
                     }
                     let Some(expected) = self.expected_of(&id) else { continue };
@@ -395,7 +383,6 @@ impl Parser {
                     self.send_calls.insert(ToolCallId(tid.into()), PendingCall { id, expected, actual, correct });
                 } else if ty == "user" && ct == "tool_result" {
                     let tid = c.get("tool_use_id").and_then(|v| v.as_str()).unwrap_or("");
-                    // 被轉交閘門退回的 SendMessage（工具結果 is_error，內容是退回理由）：只回報原因分類
                     if let Some(pos) = self.send_tids.iter().position(|t| t == tid) {
                         self.send_tids.remove(pos);
                         if tool_result_outcome(c) == ToolOutcome::Failed {
