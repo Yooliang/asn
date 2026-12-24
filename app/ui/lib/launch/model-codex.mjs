@@ -1,5 +1,8 @@
 import { t } from '../i18n/t.mjs'
 import { effortLabel } from './model-choices.mjs'
+import { createListSwitcher } from './model-list.mjs'
+import { noInfoReason } from './model-remote.mjs'
+import { runPartnerOp } from '../partner/partner-ops-ui.mjs'
 
 const CODE = /^gpt-(\d+(?:\.\d+)?)-([a-z]+)$/
 
@@ -24,5 +27,23 @@ export function codexChoices(list, { model = '', effort = '' } = {}) {
     models, modelNote: code && !at ? t('model.codex_outside') : '',
     now: { model: at?.model ?? '', version: at?.version ?? '', name: at ? '' : code, effort: effort ?? '' },
     effect: t('model.reopen_effect'), busy: t('model.reopen_busy'),
+  }
+}
+
+export function createCodexSwitcher({ run = runPartnerOp, ...o }) {
+  const list = createListSwitcher({ ...o, vendor: 'codex', choicesOf: models => models })
+  return {
+    async query(friend, { signal, force = false } = {}) {
+      const [read, info] = await Promise.all([
+        list.query(friend, { signal, force }),
+        run(o.api, friend, 'info', {}, { cancelled: () => signal?.aborted === true }),
+      ])
+      if (!read?.choices) return read
+      const now = info?.phase === 'done' ? info.result : null
+      if (!now) return { state: 'none', reason: noInfoReason(info), choices: null }
+      const idle = now.status === 'idle'
+      return { state: idle ? 'ready' : 'busy', reason: idle ? read.reason : t('model.wait_idle'), choices: codexChoices(read.choices, now) }
+    },
+    request: ({ model = '', effort = '' }) => ({ op: 'model', input: { model, effort } }),
   }
 }

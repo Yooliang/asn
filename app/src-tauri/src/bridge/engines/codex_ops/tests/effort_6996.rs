@@ -75,5 +75,8 @@ fn issue_6996_對話檔最後一筆的模型與思考強度() {
     };
     assert_eq!(read(turn(r#"{"model":"gpt-6-sol","effort":"low"}"#) + &turn(r#"{"model":"gpt-6-luna","effort":"high"}"#) + "{\"type\":\"x\"}\n"), Some(now("gpt-6-luna", Some("high"))));
     assert_eq!(read(turn(r#"{"model":"gpt-6-luna"}"#)), Some(now("gpt-6-luna", None)));
+    let set = "{\"type\":\"event_msg\",\"payload\":{\"type\":\"thread_settings_applied\",\"thread_settings\":{\"model\":\"gpt-6-nova\",\"reasoning_effort\":\"xhigh\"}}}\n";
+    assert_eq!(read(turn(r#"{"model":"gpt-6-luna","effort":"low"}"#) + set), Some(now("gpt-6-nova", Some("xhigh"))), "對話裡用 /model 換過、還沒問下一句");
+    assert_eq!(read(set.to_string() + &turn(r#"{"model":"gpt-6-luna","effort":"low"}"#)), Some(now("gpt-6-luna", Some("low"))));
     assert_eq!(read(turn(r#"{"approval_policy":"never"}"#)), None, "沒寫型號就是不知道，不猜");
 }

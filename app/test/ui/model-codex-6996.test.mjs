@@ -2,7 +2,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { nowText, pickChange, pickModel, pickSections, pickText, pickVersion, startPick } from '../../ui/lib/launch/model-choices.mjs'
-import { codexChoices, codexModels } from '../../ui/lib/launch/model-codex.mjs'
+import { codexChoices, codexModels, createCodexSwitcher } from '../../ui/lib/launch/model-codex.mjs'
+import { modelRoute } from '../../ui/lib/launch/model-switch.mjs'
+import { modelSwitcherFor } from '../../ui/lib/launch/model-switchers.mjs'
+import { barSlots } from '../../ui/lib/chat/actionbar.mjs'
+import { REASON, buildOpRequest, isManageable, menuItems } from '../../ui/lib/partner/partner-ops.mjs'
 import { modelState } from '../../ui/lib/launch/remote-models.mjs'
 
 const OFFICIAL = JSON.parse(readFileSync(new URL('../../src-tauri/tests/fixtures/codex-models/official-catalog.json', import.meta.url), 'utf8')).models.filter(m => m.visibility === 'list')
@@ -56,4 +60,44 @@ test('#6996 清單帶來的檔位只收小寫英文字，別家的清單不受�
   const dirty = modelState({ models: [{ ...entry, efforts: { 'gpt-6-luna': ['low', 'Bad One', 3] } }] }, 'codex', { where: 'local' }).models
   assert.deepEqual(dirty.find(m => m.id === 'gpt-6-luna').efforts, ['low'])
   assert.ok(!('efforts' in dirty.find(m => m.id === 'gpt-6-sol')))
+})
+
+const friend = { id: 'P/小乙', node: 'P', agent: '小乙', engine: 'codex', status: 'idle', partnerId: 'p_00000000000000000001', model: 'gpt-6-sol' }
+const ctx = { signedIn: true, loaded: true, supported: true, machines: { P: { online: true, launcher: {} } } }
+const modelItem = f => menuItems(f, ctx).find(i => i.key === 'model')
+const switchedOn = fn => { globalThis.__smokeCodexSwitch = true; try { return fn() } finally { delete globalThis.__smokeCodexSwitch } }
+
+test('#6996 真機試過之前入口關著：選單照舊反灰，也沒有對話框', () => {
+  assert.deepEqual([modelItem(friend).reason, isManageable(friend), modelRoute(friend, 'P'), modelSwitcherFor(friend, { selfNode: 'P', api: {} })], [REASON.otherEngine, false, '', null])
+})
+
+test('#6996 打開後只多切換模型一項；離線、還沒對上號的不能按', () => switchedOn(() => {
+  assert.deepEqual(menuItems(friend, ctx).filter(i => i.ok).map(i => i.key), ['model'])
+  assert.ok(isManageable(friend) && !isManageable({ ...friend, engine: 'gemini-old' }))
+  assert.match(modelItem({ ...friend, status: 'offline' }).reason, /已離線/)
+  assert.ok(modelItem({ ...friend, partnerId: '' }).reason)
+  assert.equal(modelRoute({ ...friend, engine: 'cursor' }, 'P'), '')
+  for (const selfNode of ['P', 'Q']) {
+    assert.equal(modelRoute(friend, selfNode), 'codex')
+    const slot = f => barSlots(f, { selfNode, api: {}, ops: ctx }).find(s => s.key === 'model')
+    assert.deepEqual([slot(friend).ok, slot({ ...friend, status: 'offline' }).ok], [true, false])
+  }
+  assert.deepEqual(buildOpRequest(friend, 'model', { model: 'gpt-6.2-sol', effort: 'high' }), { node: 'P', op: 'model', partner_id: friend.partnerId, model: 'gpt-6.2-sol', effort: 'high' })
+}))
+
+const switcher = (info, models = entry) => createCodexSwitcher({ api: { agentModels: async () => ({ models: [models] }) }, selfNode: 'P', run: async (_api, _f, op) => { assert.equal(op, 'info'); return info } })
+const answered = result => ({ phase: 'done', result })
+
+test('#6996 目前的型號與思考強度照那個視窗回報的，不是名單上的舊值；忙碌時看得到但不能按', async () => {
+  const q = await switcher(answered({ engine: 'codex', status: 'idle', model: 'gpt-5.6-luna', effort: 'low' })).query(friend)
+  assert.deepEqual([q.state, nowText(q.choices)], ['ready', 'Luna 5.6，思考強度：低'])
+  const busy = await switcher(answered({ status: 'busy', model: 'gpt-5.6-luna', effort: 'low' })).query(friend)
+  assert.deepEqual([busy.state, busy.reason, busy.choices.models.length > 0], ['busy', '對話進行中，等它閒置再切換', true])
+})
+
+test('#6996 讀不到清單或問不到那個視窗：寫原因，不給寫死的清單', async () => {
+  const none = await switcher(answered({ status: 'idle' }), { vendor: 'codex', status: 'error', code: 'not_installed' }).query(friend)
+  assert.ok(none.state === 'none' && none.choices === null && none.reason)
+  const lost = await switcher({ phase: 'failed', text: '沒有成功：這類夥伴不支援這個操作' }).query(friend)
+  assert.deepEqual(lost, { state: 'none', reason: '這類夥伴不支援這個操作', choices: null })
 })

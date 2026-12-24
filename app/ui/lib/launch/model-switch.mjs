@@ -1,6 +1,6 @@
 import { t } from '../i18n/t.mjs'
 import { claudeChoices } from './model-choices.mjs'
-import { partnerEngine } from '../partner/partner-ops.mjs'
+import { codexCanSwitch, partnerEngine } from '../partner/partner-ops.mjs'
 import { withTimeout } from '../partner/partner-launch-ui.mjs'
 import { waitsChoice } from '../notice/ask-box.mjs'
 
@@ -11,6 +11,7 @@ export function modelRoute(friend, selfNode) {
   const maker = String(friend?.engine).toLowerCase()
   if (engine === 'acp') return ['gemini', 'grok'].includes(maker) ? maker : 'worker'
   if (engine === 'pi') return 'pi'
+  if (codexCanSwitch(friend)) return 'codex'
   if (engine !== 'claude') return ''
   return friend.node === selfNode ? 'local' : 'remote'
 }

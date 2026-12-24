@@ -4,6 +4,9 @@ export const LAUNCH_INSTALL_BTN = false
 
 export const PI_VIA_READY = true
 
+export const CODEX_SWITCH_UI = false
+export const codexSwitchOn = () => CODEX_SWITCH_UI === true || globalThis.__smokeCodexSwitch === true
+
 export const launchInstallOn = () => LAUNCH_INSTALL_BTN === true || globalThis.__smokeLaunchInstallBtn === true
 
 export const agentInstallUiOn = () => AGENT_INSTALL_UI === true || globalThis.__smokeAgentInstallUi === true
@@ -28,5 +31,12 @@ export const FLAGS = Object.freeze([
     value: PI_VIA_READY,
     purpose: '開新夥伴對話框的「經 pi」選項是否就緒',
     readers: Object.freeze(['ui/pages/list/list.js']),
+  }),
+  Object.freeze({
+    name: 'CODEX_SWITCH_UI',
+    value: CODEX_SWITCH_UI,
+    purpose: 'Codex 夥伴的「切換模型」入口',
+    readers: Object.freeze(['ui/lib/partner/partner-ops.mjs']),
+    via: Object.freeze(['codexSwitchOn']),
   }),
 ])

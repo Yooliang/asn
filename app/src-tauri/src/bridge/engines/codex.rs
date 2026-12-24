@@ -1,5 +1,6 @@
 use super::acp_worker::half_done;
-use super::codex_state::{held_since_ms, is_full_access, locked_thread_ids, read_context_usage, read_name_index, read_policy, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES};
+use super::codex_ops::valid_codex_model;
+use super::codex_state::{held_since_ms, is_full_access, locked_thread_ids, read_context_usage, read_name_index, read_policy, read_turn_settings, set_open, OpenCodex, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES};
 use super::rpc::{Rpc, SpawnOpts};
 use super::{codex_child_env, env_get, BoxFut, Engine, EngineCtx, EngineEvent, Hold};
 use crate::bridge::roster::Window;
@@ -465,7 +466,9 @@ impl Inner {
                 self.once(&format!("turns-{id}"), format!("讀不到 Codex thread {}… 的 turn，名單標狀態不明：{e}", id.chars().take(8).collect::<String>()));
             }
             let paused = listed.as_ref().ok().and_then(|r| r.pointer("/data/0")).is_some_and(queue_paused);
-            let (context_pct, context_used, context_limit) = match th.get("path").and_then(Value::as_str).and_then(|p| read_context_usage(std::path::Path::new(p), ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES)) {
+            let rollout = th.get("path").and_then(Value::as_str).map(std::path::Path::new);
+            let model = rollout.and_then(|p| read_turn_settings(p, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES)).map(|t| t.model).filter(|m| valid_codex_model(m));
+            let (context_pct, context_used, context_limit) = match rollout.and_then(|p| read_context_usage(p, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES)) {
                 Some((pct, used, limit)) => (Some(pct), Some(used), Some(limit)),
                 None => (None, None, None),
             };
@@ -486,7 +489,7 @@ impl Inner {
                     detail: paused.then(|| PAUSED_DETAIL.to_string()),
                     context_pct, context_used, context_limit,
                     mod_loaded: false,
-                    model: None,
+                    model,
                     hidden: None,
                     kind: None,
                     elevated: false,
@@ -508,6 +511,7 @@ impl Inner {
                 None => best.push(w),
             }
         }
+        set_open(best.iter().filter_map(|(w, cw)| Some((w.session_id.clone()?, OpenCodex { cwd: w.cwd.clone(), rollout: cw.path.clone()?.into() }))));
         crate::bridge::usage_totals::codex::set_rollouts(best.iter().filter_map(|(w, cw)| Some((w.session_id.clone()?, std::path::PathBuf::from(cw.path.clone()?)))).collect());
         best
     }
