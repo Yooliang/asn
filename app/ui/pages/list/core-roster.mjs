@@ -51,7 +51,7 @@ import { watchUpdateProgress } from '../../lib/core/progress-events.mjs'
 import { pruneRemoved } from '../../lib/device/device-order.mjs'
 import { withProgress } from '../../lib/update/update.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
-import { devPrefs, info, installUpdate, me, refreshReleases, releases, savedMe, setUpd, skin, upd, updateFeed } from './startup-prefs.mjs'
+import { devPrefs, info, installUpdate, me, refreshReleases, releases, saveHealth, savedMe, setUpd, skin, upd, updateFeed } from './startup-prefs.mjs'
 
 let onSignedIn = () => {}
 export function setOnSignedIn(f) { onSignedIn = f }
@@ -204,18 +204,18 @@ export function setRailTabNow(f) { railTabNow = f }
 const coveredByList = () => narrowColumn() === 'list'
 const noticeOnScreen = () => railTabNow() === 'notice' || (ui.mode === 'merged' && ui.active === NOTICE_TAB && !coveredByList())
 const chatShownId = async id => (id === NOTICE_ID && noticeOnScreen() ? Boolean(await windowApi.mainVisible()) : chatShown(ui, id, { mainVisible: () => windowApi.mainVisible(), chatVisible: cid => windowApi.chatVisible(cid), listOnly: coveredByList }))
-// 名單定時查詢看不看得到（#2161）：問視窗本身（縮到系統匣、最小化時網頁的可見狀態不一定會變）；分開模式開著對話、指引或設定視窗也算看得到（它們吃同一份名單）
 const rosterScreen = windowScreen({ ...pageScreen, visible: () => true }, async () => (await windowApi.mainVisible()) !== false || sess.wins.length > 0 || sess.panelWins.length > 0)
 export const core = new AsnCore({
-  transport, store: store('chats'), selfNode: info.node, windowName: info.window_name,
+  transport, store: saveHealth.watchStore('chats', store('chats')), selfNode: info.node, windowName: info.window_name,
   isChatVisible: chatShownId, isActive: () => rosterScreen.visible(), screen: rosterScreen, network: pageNetwork,
   aliases: info.old_names,
   pollMs: info.poll_ms, rosterMs: info.roster_ms, backlogAfterMs: isPhone ? PHONE_BACKLOG_AFTER_MS : 0,
   log: m => console.info('[ASN]', m),
 })
-bindRustEvents(core.hub)   // Rust 事件從 core 訂閱（#2038）；橋只在有人訂閱時才向 Tauri 註冊
-if (!info.shot) reloginWatch.attach(core.hub)   // 登入被清掉的事件（#2038 PR-3）
-if (!info.shot) watchUpdateProgress(core.hub, { getUpd: () => upd, setUpd, withProgress })   // 更新下載進度（#2038 PR-2）
+saveHealth.saveAgain('chats', () => core.flush())
+bindRustEvents(core.hub)
+if (!info.shot) reloginWatch.attach(core.hub)
+if (!info.shot) watchUpdateProgress(core.hub, { getUpd: () => upd, setUpd, withProgress })
 if (!info.shot) {
   void refreshRemoteUpd().then(scheduleRemoteUpd)
   rosterScreen.onVisibility(() => {

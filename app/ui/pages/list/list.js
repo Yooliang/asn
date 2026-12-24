@@ -68,6 +68,7 @@ import { pageResult, setForeground } from '../../lib/notice/notify.mjs'
 import { openChatLinkWhenReady } from '../../lib/web/web-chat-link.mjs'
 import { sessionStore } from '../../lib/settings/local-prefs.mjs'
 import { isWeb } from '../../shells/current-shell.mjs'
+import { saveFailText } from '../../lib/settings/save-health.mjs'
 import { ASK_KIND, AsnNoticeList } from '../../lib/notice/notice-local.mjs'
 import { reloginBarText } from '../../lib/account/relogin-bar.mjs'
 import { PI_SETUP_TEXT, piSetupError, piSetupView } from '../../lib/launch/pi-setup.mjs'
@@ -109,7 +110,7 @@ import { createApp, reactive, ref, computed, watch, nextTick } from './boot.mjs'
 import {
   CONN_LABEL, autoAddClaude, autoCheck, autostart, bridge, browserNotify, checkUpdate, closeTo,
   devPrefs, frame, guard, info, installUpdate, isChatPinned, me,
-  notifyPrefs, nowPlaying, releases, reloadReleases, savedMe, showNowPlaying, skin, trayOk, uiScale, upd, updateFeed
+  notifyPrefs, nowPlaying, releases, reloadReleases, saveHealth, savedMe, showNowPlaying, skin, trayOk, uiScale, upd, updateFeed
 } from './startup-prefs.mjs'
 import { createPhonePush } from './phone-push.mjs'
 import { createPhoneVibrate } from './phone-vibrate.mjs'
@@ -284,6 +285,7 @@ const app = createApp({
     bindBanner(watch, 'relogin_needed', () => ({ on: reloginBar.show, slots: { text: reloginBarText('desk') } }), { onAction: goLoginHere, onClose: dismissReloginBar })
     bindBanner(watch, 'login_not_saved', () => ({ on: reloginBar.notSavedShow }), { onAction: goLoginHere, onClose: dismissNotSaved })
     bindBanner(watch, 'roster_upload_failed', () => ({ on: rosterFail.show, busy: rosterFail.retrying }), { onAction: retryRoster })
+    bindBanner(watch, 'store_failed', () => ({ on: saveHealth.st.show, busy: saveHealth.st.busy, slots: { text: saveFailText({ web: isWeb, phone: isPhone }) } }), { onAction: saveHealth.saveNow })
     bindBanner(watch, 'sys_alert_failed', () => ({ on: sysAlert.show, busy: sysAlert.retrying }), { onAction: retrySysAlert })
     bindBanner(watch, 'partner_sync_failed', () => ({ on: partnerSync.show, busy: partnerSync.retrying }), { onAction: retryPartnerSync })
     bindBanner(watch, 'partner_directory_failed', () => ({ on: partnerSync.directory }), { onAction: openLaunchLogFolder })
