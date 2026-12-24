@@ -594,7 +594,6 @@ pub struct Core {
 
 const RESPOND_BUSY_GRACE_MS: u64 = 120_000;
 
-/// 群組發言失敗的白話原因（#1135）：只放固定分類，不放後台原文
 fn room_post_reason(err: &str) -> &'static str {
     if err.contains("HTTP 429") {
         "發言太頻繁"

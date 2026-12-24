@@ -947,9 +947,7 @@ async fn _5162_群組走帳本_交給通道沒做完就重開_只補那一則_�
     h.wait("兩則都交出去了", |h| h.core.log.recent().iter().any(|l| l.contains("handed room=R1 #3"))).await;
     let f = h.work.path().join("pending.json");
     let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
-    for p in v["pending"].as_array_mut().unwrap().iter_mut().filter(|p| p["room"]["seq"] == json!(3)) {
-        p["replied"] = json!(true);
-    }
+    v["pending"].as_array_mut().unwrap().retain(|p| p["room"]["seq"] != json!(3));
     std::fs::write(&f, v.to_string()).unwrap();
     h.restart().await;
     std::fs::write(&gate, "go").unwrap();

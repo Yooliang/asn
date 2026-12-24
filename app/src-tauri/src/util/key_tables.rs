@@ -76,7 +76,6 @@ pub type PathKeySet = HashSet<String>;
 /// 以終端服務連線檔（socket 路徑）為鍵的表（同一個連線檔共用一份排隊與冷卻狀態）。
 pub type MuxSocketMap<V> = BTreeMap<String, V>;
 
-/// 以 Linux 發行版代號為鍵的表（內建 WezTerm 版本資料每個發行版一筆）。
 pub type DistroTable<V> = BTreeMap<String, V>;
 
 pub type ProfileTable<P> = HashMap<String, P>;
