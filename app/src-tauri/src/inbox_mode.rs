@@ -205,7 +205,6 @@ pub struct InboxCfg {
     pub inflow: Arc<link::Inflow>,
     pub poll_ms: u64,
     pub roster_ms: u64,
-    /// 補拉失敗後的退避（毫秒），用完最後一個就一直用最後一個
     pub backoff_ms: Vec<u64>,
     /// roster 403（沒有 can_roster）後多久才再試
     pub roster_403_retry_ms: u64,
