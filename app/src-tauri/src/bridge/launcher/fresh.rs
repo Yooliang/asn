@@ -30,4 +30,11 @@ impl Launcher {
         hook(sid.parse::<SessionId>().ok()?, id);
         Some(sid)
     }
+
+    pub(super) fn inherit_again(&self, l: &Value, session: &str) {
+        let hook = self.inherit.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        if let (Some(hook), Some(id), Ok(sid)) = (hook, reserved_id(l), session.parse::<SessionId>()) {
+            hook(sid, id);
+        }
+    }
 }

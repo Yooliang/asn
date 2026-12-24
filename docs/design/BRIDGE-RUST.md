@@ -138,7 +138,7 @@ Rust 測試在各模組的 `#[cfg(test)]`，整合測試在 `bridge/tests.rs`（
 2. **取走待辦**：門鈴響、輪詢、重試時，信件拉完之後 `launch_pending`；每個 id 只處理一次。
 3. **執行前再驗一次**（`launcher.rs` `verify`）：視窗名格式、profile 存在且沒停用、cwd 在白名單且是存在的資料夾（先正規化，`..` 與符號連結落到實際路徑）、不和本機視窗重名（不分大小寫，也包含正在開的）、每小時上限（`launch-history.json`，與 Node 橋同格式，重啟也算）。沒通過就 `launch_result failed` 並寫原因。
 4. **開視窗**：`launch/local.rs` 的 `start_remote_window`——Claude 引擎先自動信任該資料夾（`claude_json`），再依本機 profile 組命令，用有自己主控台的 PowerShell 視窗開出來（Windows）。
-5. **等它出現**：輪詢 `~/.claude/sessions`（每 2 秒），60 秒內沒出現先回 `unconfirmed`（可能卡在「是否信任此資料夾」，提示到電腦前按 Enter），3 分鐘內出現再補 `ok`，超過就放棄（只記 log）。
+5. **等它出現**：輪詢 `~/.claude/sessions`（每 2 秒），60 秒內沒出現先回 `unconfirmed`（可能卡在「是否信任此資料夾」，提示到電腦前按 Enter），3 分鐘內出現再補 `ok`，超過就放棄（只記 log）。有預留對話編號的 Claude 夥伴之後每 15 秒再看一次，從開始等算起最多 24 小時，按了確認就補 `ok` 與第一句話；還在等的存在工作資料夾的 `late-launches.json`，橋重開後接著等，送出、取消、使用者已經說過話或到期就刪（`launcher/late.rs`、`launcher/late_keep.rs`，#7378）。
 6. **第一句話**：視窗出現後馬上刷新名單，有 `first_message` 就當成 owner 的來信（id＝launch id）經收發室送進新視窗。
 7. 紀錄寫在 `launch.log`（JSON 一行一筆，與 Node 橋同位置）與 `bridge.log`。
 

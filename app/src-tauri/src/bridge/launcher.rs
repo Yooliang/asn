@@ -765,6 +765,7 @@ mod tests;
 pub(crate) mod cancel;
 mod fresh;
 mod late;
+mod late_keep;
 mod self_verify;
 mod remember;
 mod hints;

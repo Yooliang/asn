@@ -1,11 +1,11 @@
 use super::*;
 
-const PID: &str = "p_a1b2c3d4e5f60718293a";
+pub(super) const PID: &str = "p_a1b2c3d4e5f60718293a";
 
-struct LateEnv {
-    base: Arc<FakeEnv>,
-    late: Mutex<Option<bool>>,
-    asked: Mutex<Vec<String>>,
+pub(super) struct LateEnv {
+    pub(super) base: Arc<FakeEnv>,
+    pub(super) late: Mutex<Option<bool>>,
+    pub(super) asked: Mutex<Vec<String>>,
 }
 
 impl LaunchEnv for LateEnv {
@@ -18,25 +18,30 @@ impl LaunchEnv for LateEnv {
     fn screen_code(&self, title: &str) -> Option<&'static str> {
         self.base.screen_code(title)
     }
+    fn remote_consent(&self) -> bool {
+        true
+    }
+    fn close_unmatched(&self, _session: &str, _paired: &dyn Fn(&str) -> bool) -> crate::launch::awaiting::Unmatched {
+        crate::launch::awaiting::Unmatched::Closed
+    }
     fn late_window(&self, session: &str) -> Option<bool> {
         self.asked.lock().unwrap().push(session.to_string());
         *self.late.lock().unwrap()
     }
 }
 
-struct LH {
-    h: H,
-    env: Arc<LateEnv>,
-    l: Arc<Launcher>,
-    rx: UnboundedReceiver<Launched>,
-    proj: tempfile::TempDir,
-    hooked: Arc<Mutex<Vec<String>>>,
+pub(super) struct LH {
+    pub(super) h: H,
+    pub(super) env: Arc<LateEnv>,
+    pub(super) l: Arc<Launcher>,
+    pub(super) rx: UnboundedReceiver<Launched>,
+    pub(super) proj: tempfile::TempDir,
+    pub(super) hooked: Arc<Mutex<Vec<String>>>,
 }
 
-async fn lharness(wired: bool) -> LH {
-    let mut h = harness(&[("T-甲", "idle")]).await;
-    let proj = tempfile::tempdir().unwrap();
-    let base = FakeEnv::with(h.sessions.path(), proj.path(), |e| e.appear = false);
+type Opened = (Arc<LateEnv>, Arc<Launcher>, UnboundedReceiver<Launched>, Arc<Mutex<Vec<String>>>);
+
+pub(super) fn open(h: &H, base: Arc<FakeEnv>, wired: bool) -> Opened {
     let env = Arc::new(LateEnv { base, late: Mutex::new(None), asked: Mutex::new(vec![]) });
     let relay = Arc::new(Relay::new(h.fr.url.clone(), "fake-test-key".into(), "T".into(), "T-ASN".into()));
     let sessions = h.sessions.path().to_path_buf();
@@ -47,18 +52,27 @@ async fn lharness(wired: bool) -> LH {
         let log = hooked.clone();
         l.set_inherit(Arc::new(move |session, _id| log.lock().unwrap().push(session.to_string())));
     }
+    l.set_paired(Arc::new(|_| false));
+    (env, l, rx, hooked)
+}
+
+pub(super) async fn lharness(wired: bool) -> LH {
+    let mut h = harness(&[("T-甲", "idle")]).await;
+    let proj = tempfile::tempdir().unwrap();
+    let base = FakeEnv::with(h.sessions.path(), proj.path(), |e| e.appear = false);
+    let (env, l, rx, hooked) = open(&h, base, wired);
     h.core.set_launcher(l.clone());
     LH { h, env, l, rx, proj, hooked }
 }
 
-async fn launch(p: &mut LH, title: &str, extra: Value) {
+pub(super) async fn launch(p: &mut LH, title: &str, extra: Value) {
     let cwd = p.proj.path().to_path_buf();
     p.h.fr.st.lock().unwrap().launches.push(lreq(1, title, &cwd, extra));
     p.h.core.pull("bell", T0).await;
     tokio::time::sleep(std::time::Duration::from_millis(500)).await;
 }
 
-fn drain(rx: &mut UnboundedReceiver<Launched>) -> Vec<Launched> {
+pub(super) fn drain(rx: &mut UnboundedReceiver<Launched>) -> Vec<Launched> {
     let mut out = vec![];
     while let Ok(x) = rx.try_recv() {
         out.push(x);

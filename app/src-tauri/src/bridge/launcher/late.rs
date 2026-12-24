@@ -1,16 +1,17 @@
 use super::*;
 
 const LATE_POLL_MS: u64 = 15_000;
-const LATE_WATCH_MS: u64 = 24 * HOUR_MS;
+pub(super) const LATE_WATCH_MS: u64 = 24 * HOUR_MS;
 
 pub(super) const LATE_SENT: &str = "晚按確認後開好了，第一句話已經補送";
 pub(super) const LATE_SPOKE: &str = "晚按確認後開好了；你已經在視窗裡說過話，第一句話就不再送";
 
 pub(super) struct LateTicket {
-    l: Value,
-    name: String,
-    used: Option<String>,
-    session: String,
+    pub(super) l: Value,
+    pub(super) name: String,
+    pub(super) used: Option<String>,
+    pub(super) session: String,
+    pub(super) until: u64,
 }
 
 pub(super) fn system_late_window(session: &str) -> Option<bool> {
@@ -31,6 +32,7 @@ impl Launcher {
         let name = s("name");
         let t0 = std::time::Instant::now();
         let mut watch = stuck::Watch::default();
+        let kept = session.map(|sid| (self.keep_late(&l, used.as_deref(), &sid), sid));
         while t0.elapsed().as_millis() < self.late_ms as u128 {
             tokio::time::sleep(std::time::Duration::from_millis(self.poll_ms)).await;
             if self.is_cancelled(&s("id")) { return None; }
@@ -38,6 +40,7 @@ impl Launcher {
                 crate::launch::window_launch::forget(&name);
                 self.report_used(&l, "ok", &format!("{name} 已開啟"), used.as_deref()).await;
                 self.note_reopened(&l);
+                if kept.is_some() { self.forget_late(&s("id")); }
                 self.hand_over(&l, Launched { id: s("id"), requested_by: s("requested_by"), name, first_message: first_message(&l), partner_id: None });
                 return None;
             }
@@ -46,8 +49,8 @@ impl Launcher {
             }
         }
         self.record(&l, "gave-up", &format!("{} 分鐘內都沒出現在名單上", self.late_ms / 60_000));
-        self.report_gave_up(&l, &name, used.as_deref(), &watch, session.is_some()).await;
-        session.map(|session| LateTicket { l, name, used, session })
+        self.report_gave_up(&l, &name, used.as_deref(), &watch, kept.is_some()).await;
+        kept.map(|(until, session)| LateTicket { l, name, used, session, until })
     }
 
     fn hand_over(&self, l: &Value, launched: Launched) {
@@ -58,14 +61,16 @@ impl Launcher {
 
     pub(super) async fn watch_late(&self, t: LateTicket) {
         let gap = self.late_ms.min(LATE_POLL_MS);
-        let t0 = std::time::Instant::now();
-        while t0.elapsed().as_millis() < LATE_WATCH_MS as u128 {
+        let id = t.l.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+        while now_ms() < t.until {
             tokio::time::sleep(std::time::Duration::from_millis(gap)).await;
+            if self.is_cancelled(&id) { return; }
             let (env, sid) = (self.env.clone(), t.session.clone());
             if let Ok(Some(spoke)) = tokio::task::spawn_blocking(move || env.late_window(&sid)).await {
                 return self.late_joined(t, spoke).await;
             }
         }
+        self.forget_late(&id);
         self.record(&t.l, "late-over", &format!("{} 小時內都沒有按確認", LATE_WATCH_MS / HOUR_MS));
     }
 
@@ -80,6 +85,7 @@ impl Launcher {
         self.record(&t.l, "late-joined", if spoke { "spoke" } else { "fresh" });
         self.report_used(&t.l, "ok", &detail, t.used.as_deref()).await;
         self.note_reopened(&t.l);
+        self.forget_late(&s("id"));
         self.hand_over(&t.l, Launched { id: s("id"), requested_by: s("requested_by"), name: t.name, first_message: first, partner_id: fresh::reserved_id(&t.l).map(|p| p.to_string()) });
     }
 }

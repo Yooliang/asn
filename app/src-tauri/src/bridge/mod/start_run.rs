@@ -172,9 +172,9 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
             window_work.push(Arc::new(move || ops3.busy()));
             core.set_partner_ops(ops);
         }
+        l.resume_late();
         rx
     });
-    // 其他引擎（ACP 背景工作者、Codex）：沒有設定檔也沒有 ~/.codex 就是 None，行為和以前完全一樣
     let (ev_tx, ev_rx) = mpsc::unbounded_channel::<EngineEvent>();
     let notify: engines::Notifier = {
         let (r, l) = (relay.clone(), log.clone());
