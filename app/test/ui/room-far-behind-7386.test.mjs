@@ -1,16 +1,24 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { mountComponent } from '../helpers/render.mjs'
 import { createRoomHub } from '../../ui/lib/rooms/room-hub.mjs'
 import { createGroupApi } from '../../ui/lib/rooms/groups.mjs'
+import { roomPseudoFriend } from '../../ui/lib/mobile/mobile-rooms.mjs'
+
+const warm = mountComponent({ render: () => null })
+const { ChatPane } = await import('../../ui/lib/chat/chatpane.mjs')
+warm.unmount()
 
 const me = { key: '~u:u1', label: '我', member_kind: 'human', mine: true }
 
 function setup(last) {
-  const b = { last, reads: [], down: false }
+  const b = { last, reads: [], down: false, empty: false, late: async () => {} }
   const call = async (cmd, args) => {
     if (cmd === 'relay_rooms') return { rooms: [{ id: 'g', name: '專案群', last_seq: b.last, mine: [{ member: '~u:u1', unread: b.last - last }], members: [me] }] }
     if (cmd !== 'relay_room_read') return {}
     b.reads.push(args)
+    await b.late(args)
+    if (b.empty) return { messages: [], last_seq: b.last }
     if (b.down) throw new Error('HTTP 503')
     const messages = []
     for (let s = args.since + 1; s <= b.last && messages.length < args.limit; s++) messages.push({ seq: s, body: `第 ${s} 則`, from: 'W~甲', from_kind: 'ai', at: '2026-12-24T00:00:00Z' })
@@ -35,13 +43,13 @@ test('#7386 群組開著、離開很久累積 600 則：回來一次就看到最
   assert.deepEqual(seqs(), range(601, 700))
 })
 
-test('#7386 落後 200 則以內：照舊接著讀，原來載入的都留著', async () => {
+test('#7386 落後不到 200 則：照舊接著讀，原來載入的都留著', async () => {
   const { b, hub, seqs } = setup(100)
   await hub.open('g')
-  b.last = 250
+  b.last = 299
   await hub.refresh()
   await hub.read('g')
-  assert.deepEqual(seqs(), range(51, 250))
+  assert.deepEqual(seqs(), range(51, 299))
 })
 
 test('#7386 落後很多但這次讀失敗：原來的訊息還在', async () => {
@@ -52,4 +60,64 @@ test('#7386 落後很多但這次讀失敗：原來的訊息還在', async () =>
   await hub.refresh()
   assert.equal(await hub.read('g'), false)
   assert.deepEqual(seqs(), range(51, 100))
+})
+
+test('#7386 剛好落後 200 則：一次就看到最後一則', async () => {
+  const { b, hub, seqs } = setup(100)
+  await hub.open('g')
+  b.last = 300
+  await hub.refresh()
+  await hub.read('g')
+  assert.equal(seqs().at(-1), 300)
+})
+
+test('#7386 落後很多但最新那一頁是空的：畫面不清掉', async () => {
+  const { b, hub, seqs } = setup(100)
+  await hub.open('g')
+  b.last = 700
+  b.empty = true
+  await hub.refresh()
+  await hub.read('g')
+  assert.deepEqual(seqs(), range(51, 100))
+})
+
+test('#7386 正在往上載的時候換成最新的：不接上舊的那段，再往上捲照樣連續', async () => {
+  const { b, hub, seqs } = setup(100)
+  await hub.open('g')
+  b.last = 700
+  await hub.refresh()
+  let release = null
+  b.late = args => (args.since < 50 ? new Promise(r => { release = r }) : null)
+  const older = hub.loadOlder('g')
+  await hub.read('g')
+  release()
+  assert.equal((await older).more, true)
+  assert.deepEqual(seqs(), range(651, 700))
+  b.late = async () => {}
+  await hub.loadOlder('g')
+  assert.deepEqual(seqs(), range(601, 700))
+})
+
+test('#7386 往上看到一半時換成最新的：畫面停在最新那一則', async () => {
+  const { b, hub } = setup(100)
+  await hub.open('g')
+  let props = null
+  const m = mountComponent(ChatPane, V => (props = V.reactive({ friend: roomPseudoFriend(hub.rowOf('g')), log: hub.view('g'), active: true, noBar: true })))
+  const box = m.find('.msgs'), high = () => props.log.length * 100
+  let top = 0
+  Object.defineProperty(box, 'scrollTop', { get: () => top, set: v => { top = Math.max(0, Math.min(v, high() - 300)) } })
+  Object.defineProperty(box, 'scrollHeight', { get: high })
+  Object.defineProperty(box, 'clientHeight', { get: () => 300 })
+  const scroll = async v => { box.scrollTop = v; box.dispatchEvent(new Event('scroll')); await m.nextTick() }
+  try {
+    await scroll(high())
+    await scroll(1000)
+    b.last = 700
+    await hub.refresh()
+    await hub.read('g')
+    props.log = hub.view('g')
+    for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r)); await m.nextTick() }
+    assert.equal(props.log.length, 50)
+    assert.equal(top, high() - 300)
+  } finally { m.unmount() }
 })
