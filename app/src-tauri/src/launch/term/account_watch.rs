@@ -146,6 +146,9 @@ impl HeadlessWatch {
                 }
             }
             if prompts {
+                if let Ok(Some((_, text))) = view.as_ref() {
+                    super::notices::mark_login(&id, text);
+                }
                 let choosable = view.as_ref().ok().and_then(Option::as_ref).and_then(|(_, text)| super::claude_screen::classify(text)).is_some_and(|s| s.pickable);
                 if choosable {
                     self.unknown_menus.insert(id.clone());

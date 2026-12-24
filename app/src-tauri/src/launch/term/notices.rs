@@ -105,6 +105,11 @@ pub(super) static UNKNOWN_MENUS: Mutex<Vec<PartnerId>> = Mutex::new(Vec::new());
 static LOGIN_SINCE: Mutex<super::login_since::LoginSince> = Mutex::new(super::login_since::LoginSince::new());
 
 #[cfg(term_host)]
+pub(super) fn mark_login(id: &str, text: &str) {
+    LOGIN_SINCE.lock().unwrap_or_else(|e| e.into_inner()).mark(id, text);
+}
+
+#[cfg(term_host)]
 pub(super) fn record_notice(notices: &mut crate::key_tables::TermIdMap<PartnerNotice>, attention_logged: &mut crate::key_tables::TermIdKeys, id: &str, shown: Option<&str>, code: Option<&'static str>, partner_id: Option<PartnerId>, note: &dyn Fn(&str)) {
     match (code, shown) {
         (Some(code), Some(name)) => match notice_for(&DisplayName::new(name), code) {
