@@ -65,7 +65,7 @@ supabase/
 
 - 挑哪幾則、給誰、第幾號，由 `public.asn_relay_link_take` 決定（migration `20261224300000_link_push.sql`）：信只給收件節點；群組內文只給還登入著的網頁，而且本人是群組成員。電腦、手機、雲端節點的群組訊息照舊只有門鈴。
 - 框是 `{ v, t: 'msg', seq, kind, fmt, a, q, b }`：`a` 是對應的 HTTPS 動作（`inbox` 或 `room_read`），`b` 就是那個動作回的內文，只放一則；`fmt` 是內文格式版本。讀不到內容或整框超過 255 KB（Worker 內部介面收 256 KB）時改送沒有序號的 `{ v, t: 'bell', kind }`。
-- 序號每個節點一串（`relay.link_seq`），從那一列建立當下的秒數往上、逐一加一；`relay.link_log` 記哪一號是哪一則（只有編號，沒有內文），保留 3 天。先配號再推，推失敗會留下缺口，端一看到跳號就整批重拉。
+- 序號每個節點一串（`relay.link_seq`），從那一列建立當下的秒數往上、逐一加一；`relay.link_log` 記哪一號是哪一則（只有編號，沒有內文），保留 3 天。先配號再推，推失敗會留下缺口，端一看到跳號就整批重拉。整套回復再重套後從當下秒數重新起算，要不退回舊號，這段期間推給該節點的則數得少於建立到重套之間經過的秒數。
 - 推送走 `_shared/link_internal.ts` 的 `pushLink`，逾時 3 秒；沒有連線或送不到就停在那一則。整段在背景跑，失敗只記 `link_push`、`link_internal` 加固定字樣，不影響寄信與發言。
 - 部署順序：先套 migration，再發 relay 函式。回復檔 `supabase/rollback/20261224300000_link_push_down.sql`。
 
