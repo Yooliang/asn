@@ -34,7 +34,9 @@ fn mirror(src: &Path, dst: &Path) -> std::io::Result<()> {
         return Ok(());
     }
     let fresh = dst.with_extension("new");
-    let _ = std::fs::remove_dir_all(&fresh);
+    if fresh.exists() {
+        std::fs::remove_dir_all(&fresh)?;
+    }
     for (rel, bytes) in &want {
         let to = fresh.join(rel);
         std::fs::create_dir_all(to.parent().unwrap_or(&fresh))?;
