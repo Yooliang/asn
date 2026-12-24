@@ -7,7 +7,7 @@ import { SUBAGENT_POLL_MS, subagentView } from '../tasks/subagents.mjs'
 import { idleCountOf, taskCountOf, taskView } from '../tasks/tasks.mjs'
 import { CONSOLE_QUERY_TIMEOUT_MS, engineForProfile, withTimeout } from '../partner/partner-launch-ui.mjs'
 import { opLineNote, runFor } from '../mobile/mobile-ops.mjs'
-import { WAKE_ENGINES, initialOpsCtx, menuItems, partnerEngine, sharedWhy } from '../partner/partner-ops.mjs'
+import { WAKE_ENGINES, initialOpsCtx, menuItems, noWindowWhy, partnerEngine, sharedWhy } from '../partner/partner-ops.mjs'
 import { archiveResultText, runArchive } from '../partner/archive.mjs'
 import { AsnButton, AsnNote, AsnStatus } from '../core/ui-kit.mjs'
 import { usePaneTell } from './chatpane/pane-bar.mjs'
@@ -37,7 +37,8 @@ export function consoleBlock(friend, selfNode) {
   if (!friend) return '沒有選到夥伴'
   if (friend.room === true) return '群組沒有終端可看'
   if (friend.pending) return '視窗還在開啟中'
-  if (partnerEngine(friend) === 'acp') return '內建通道執行，沒有視窗'
+  const why = noWindowWhy(friend)
+  if (why) return why
   if (friend.node !== selfNode) return '視窗在另一台電腦上'
   return ''
 }
