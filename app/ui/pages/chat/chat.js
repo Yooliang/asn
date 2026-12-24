@@ -6,6 +6,8 @@ import { currentAvatarStyle, loadAvatarStyle, syncAvatarStyle } from '../../lib/
 import { normalizeLook } from '../../lib/roster/merge.mjs'
 import { effectiveLook, initSkin, normalizeSkin } from '../../lib/settings/skin.mjs'
 import { plain } from '../../lib/chat/text.mjs'
+import { draftKeyOf, draftsOf } from '../../lib/chat/draft-store.mjs'
+import { followWindowDraft } from '../../lib/chat/window-drafts.mjs'
 import { memberFriendId } from '../../lib/rooms/groups.mjs'
 import { createMic } from '../../lib/voice/mic.mjs'
 import { browserAudio } from '../../lib/voice/tts-player.mjs'
@@ -60,9 +62,9 @@ const app = createApp({
     eventHub.subscribe('asn:avatar-style', syncAvatarStyle)
     eventHub.subscribe('asn:state', s => { snap.value = s })
     eventHub.subscribe('asn:log', p => { if (p.id === id) log.value = p.log })
-    const cards = ref([])   // 群組：待主持人確認的卡片（名單視窗的樞紐讀好推來）
+    followWindowDraft({ hub: eventHub, emit, drafts: draftsOf(app), key: () => draftKeyOf(f.value), watch })
+    const cards = ref([])
     eventHub.subscribe('asn:room', p => { if (p.id === id) cards.value = p.cards ?? [] })
-    // 先等四個接收處都向橋註冊完再跟名單視窗打招呼，回的快照才不會比接收處早到；掛不起來就記一行、照送（跟以前一樣不擋）
     const sayHello = async () => {
       try { await eventHub.readyFor(['asn:avatars', 'asn:state', 'asn:log', 'asn:room']) } catch (e) { console.warn(`[ASN] 對話視窗的事件沒掛好（asn:avatars／asn:state／asn:log／asn:room），照送 hello：${e?.message ?? e}`) }
       emit('asn:cmd', { op: 'hello', id })
