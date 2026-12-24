@@ -30,7 +30,8 @@
 .xp-ad-s{font-size:var(--fs-2);line-height:1.55;color:var(--muted);overflow-wrap:anywhere}
 .xp .xp-ad-go{justify-self:end;color:#fff}
 .is-wide .xp-ad{flex-direction:row}
-.is-wide .xp-ad > .xp-pic{flex:1 1 53%;height:180px}
+.is-wide .xp-ad > .xp-pic{position:relative;flex:1 1 53%;height:auto;min-height:180px}
+.is-wide .xp-ad > .xp-pic img{position:absolute;inset:0}
 .is-wide .xp-ad-tx{flex:1 1 47%;display:flex;flex-direction:column;justify-content:center;align-items:stretch;gap:6px;padding:18px 22px}
 .is-wide .xp-ad-go{align-self:flex-end}
 .xp-chips{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
@@ -63,7 +64,7 @@
 .xp-src::before{content:"";position:absolute;inset:-10px -14px -10px -10px}
 .xp-src:hover{text-decoration:underline}
 .xp-out{flex:none;width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.xp .xp-points{display:flex;flex-direction:column;gap:6px;padding:var(--sp-2) 14px var(--sp-1) 32px;list-style:disc;font-size:var(--fs-2);line-height:1.55}
+.xp .xp-points{display:flex;flex-direction:column;gap:6px;padding:var(--sp-2) 14px var(--sp-1) 32px;list-style:disc;font-size:var(--fs-2);line-height:1.55;overflow-wrap:anywhere}
 .xp-more,.xp-goods-end{display:flex;justify-content:flex-end}
 .xp-goods-bar{display:flex;justify-content:space-around;gap:var(--sp-1);overflow-x:auto}
 .xp-gcat{flex:1 0 64px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:0;border:0;background:transparent;font-size:var(--fs-2);cursor:pointer}
@@ -87,8 +88,8 @@
 .xp-good-shop{font-size:var(--fs-2);color:var(--muted);overflow-wrap:anywhere}
 .xp-tags{display:flex;flex-wrap:wrap;gap:var(--sp-1);margin-top:2px}
 .xp-good-foot{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);margin-top:auto;padding-top:var(--sp-1)}
-.xp-price{font-size:var(--fs-3);font-weight:700}
-.xp-leave{display:flex;color:var(--link)}
+.xp-price{min-width:0;overflow-wrap:anywhere;font-size:var(--fs-3);font-weight:700}
+.xp-leave{display:flex;flex:none;color:var(--link)}
 .xp-leave .xp-out{width:16px;height:16px}
 .xp-note{padding:0 var(--sp-1);font-size:var(--xp-small);line-height:1.55;color:var(--muted)}
 .is-wide .xp-note{padding:0}
