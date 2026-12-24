@@ -1,7 +1,7 @@
 use super::*;
 use super::super::rooms_launch::{rmsg, room, set_rooms};
 
-fn win(h: &H, pid: u32, sid: &str, title: &str, socket: Option<&str>) {
+pub(super) fn win(h: &H, pid: u32, sid: &str, title: &str, socket: Option<&str>) {
     let mut v = json!({"pid": pid, "sessionId": sid, "name": title, "cwd": "D:\\x", "status": "idle", "kind": "interactive", "entrypoint": "cli", "updatedAt": 300});
     if let Some(s) = socket {
         v["messagingSocketPath"] = json!(s);
@@ -9,7 +9,7 @@ fn win(h: &H, pid: u32, sid: &str, title: &str, socket: Option<&str>) {
     std::fs::write(h.sessions.path().join(format!("{pid}.json")), v.to_string()).unwrap();
 }
 
-async fn two(sockets: [Option<&str>; 2]) -> H {
+pub(super) async fn two(sockets: [Option<&str>; 2]) -> H {
     let mut h = rig(10_000).await;
     win(&h, 5020, "sid-x", "my partner", sockets[0]);
     win(&h, 5021, "sid-y", "my-partner", sockets[1]);
@@ -17,7 +17,7 @@ async fn two(sockets: [Option<&str>; 2]) -> H {
     h
 }
 
-fn forwards(h: &H) -> Vec<String> {
+pub(super) fn forwards(h: &H) -> Vec<String> {
     h.said().into_iter().filter(|t| !t.contains("會被 Claude 當成")).collect()
 }
 
@@ -25,8 +25,8 @@ fn held_notes(h: &H, n: u32) -> Vec<String> {
     replies(h, &uid(n)).iter().map(|r| r["body"].as_str().unwrap_or("").to_string()).filter(|b| b.contains("有兩個視窗都叫")).collect()
 }
 
-const S0: &str = "/tmp/cc-5020.sock";
-const S1: &str = "/tmp/cc-5021.sock";
+pub(super) const S0: &str = "/tmp/cc-5020.sock";
+pub(super) const S1: &str = "/tmp/cc-5021.sock";
 
 #[tokio::test]
 async fn _5903_名字只差空格與連字號_兩扇都有訊息位址_寫哪個名字就送進哪一扇_不扣住() {
@@ -176,16 +176,6 @@ async fn _5997_群組點名近同名的其中一扇_兩扇都有訊息位址_送
         assert!(!f.iter().any(|t| t.contains("to=my partner]") || t.contains("to=my-partner]")), "不用名字送：{f:?}");
         assert!(h.core.log.has("sent to this window's messaging address"), "原因進 log：{:?}", h.core.log.recent());
     }
-}
-
-#[tokio::test]
-async fn _5997_群組點名_收件那扇讀不到訊息位址_照舊用名字送() {
-    let mut h = two([Some(S0), None]).await;
-    room_mention(&h, "my-partner");
-    h.core.pull("test", T0).await;
-    let f = forwards(&h);
-    assert!(f.iter().any(|t| t.contains("群組內文-2") && t.contains("to=my-partner]")), "{f:?}");
-    assert!(!h.core.log.has("sent to this window's messaging address"));
 }
 
 #[tokio::test]

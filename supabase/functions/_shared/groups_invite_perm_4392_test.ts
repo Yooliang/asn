@@ -147,7 +147,7 @@ Deno.test("#4392 帳號讀取動作帶 line_invite 與 perm_max，給邀請畫�
   assert(whoami.includes("myCardDefaults(whoRpc, me.id)") && whoami.includes("...inviteCaps(LIFF_INVITE_BASE, await mine)"), "whoami 要帶 inviteCaps，預設張數讀本人帳號上的");
 });
 
-Deno.test("#4392 身分備註讀取：新動作打 asn_relay_group_note_list，帶簽章本人；網頁先放禁止清單", async () => {
+Deno.test("#4392 身分備註讀取：新動作打 asn_relay_group_note_list，帶簽章本人；#6737 網頁放行（A 級）", async () => {
   const t = mk();
   const r = await handleGroupAction(t.deps, me, "group_note_list", { room: "g1" });
   assertEquals(r.status, 200);
@@ -158,8 +158,8 @@ Deno.test("#4392 身分備註讀取：新動作打 asn_relay_group_note_list，�
   assertEquals(none.calls.length, 0);
   const bad = mk();
   assertEquals((await handleGroupAction(bad.deps, me, "group_note_list", { room: "../x" })).status, 400);
-  assert(WEB_DENIED_ACTIONS.has("group_note_list"));
-  assert(!WEB_ALLOWED_ACTIONS.has("group_note_list"));
+  assert(!WEB_DENIED_ACTIONS.has("group_note_list"));
+  assert(WEB_ALLOWED_ACTIONS.has("group_note_list"));
   assert(WEB_ACTION_LEVELS.A.includes("group_note_list"));
 });
 

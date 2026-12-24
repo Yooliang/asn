@@ -7,6 +7,8 @@ export function browserPage(win = globalThis) {
     origin: () => win.location.origin,
     pathname: () => win.location.pathname,
     assign: url => win.location.assign(url),
-    clean: () => win.history.replaceState(null, '', win.location.pathname),
+    clean: (url = win.location.pathname, state = null) => win.history.replaceState(state, '', url),
+    state: () => win.history.state,
+    hash: () => win.location.hash,
   }
 }

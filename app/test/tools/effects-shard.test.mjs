@@ -54,7 +54,7 @@ export const effectsWorkflowProblems = raw => {
 }
 
 test('分片：三片涵蓋全部情境，無漏無重，同一類的電腦與手機在同一片', () => {
-  assert.equal(effectScenarios.length, 21)
+  assert.equal(effectScenarios.length, 23)
   const cats = new Set(effectScenarios.map(catOf))
   const flat = EFFECT_SHARD_CATS.flat()
   assert.equal(new Set(flat).size, flat.length, '同一類不能出現在兩片')
@@ -143,7 +143,7 @@ test('先驗分片：齊全才算齊；缺一片、某片有失敗情境、情�
   const count = merge(fewer)
   assert.equal(count.incomplete, true)
   assert.equal(count.cmp, null)
-  assert.match(count.problems.join('\n'), /情境數 20 與全量 21 不符/)
+  assert.match(count.problems.join('\n'), /情境數 22 與全量 23 不符/)
   const dup = merge([...shardsOf(rawEntries()), shardsOf(rawEntries())[0]])
   assert.equal(dup.incomplete, true)
   assert.ok(dup.duplicateScenarios.length > 0 && dup.duplicateShards.length > 0)
@@ -169,7 +169,7 @@ test('合併：齊全時效果被改動會被抓到；分類清單跟著原始�
 test('機敏檢查：分片腳本先跑 findSecrets 再寫出原始紀錄，workflow 的上傳步驟排在錄製步驟之後', () => {
   const src = fs.readFileSync(path.join(appRoot, 'test/smoke/shots/settings-effects.mjs'), 'utf8')
   const block = src.slice(src.indexOf('if (shard) {'), src.indexOf('const latest = {'))
-  const scan = block.indexOf('findSecrets(rawText)'), exit = block.indexOf('process.exit(1)'), write = block.indexOf('fs.writeFileSync(rawFile')
+  const scan = block.indexOf('findSecrets(rawText)'), exit = block.indexOf('exitFlushed(1)'), write = block.indexOf('fs.writeFileSync(rawFile')
   assert.ok(scan > 0 && exit > scan && write > exit, 'findSecrets、發現就結束、才寫檔，順序不能變')
   const steps = stepsOf(jobs(WF)['ui-shots-effects'])
   const run = steps.findIndex(s => /settings-effects\.mjs --shard/.test(String(s.run ?? '')))
