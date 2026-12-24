@@ -5,7 +5,9 @@ import { rankFromEnv } from "../_shared/wake_rank.ts";
 import { GROUP_ACTIONS, handleGroupAction, inviteCaps, liffInviteBase, myCardDefaults, signedRpc } from "../_shared/groups.ts";
 import { handleAgentInbox } from "../_shared/agent_inbox.ts";
 import { readNodeInbox } from "../_shared/inbox_exclude.ts";
+import { handleResume, RESUME_ACTION } from "../_shared/resume.ts";
 import { handleLiffLogin, type LiffDeps, liffOrigins } from "../_shared/liff_login.ts";
+import { handleLiffInvitePreview, LIFF_PREVIEW_ACTION } from "../_shared/liff_invite_preview.ts";
 import { ACCOUNT_ACTIONS, type AccountDeps, cleanDisplayName, handleAccountAction } from "../_shared/account.ts";
 import { expectsReplyArgs } from "../_shared/expects_reply.ts";
 import { parseSelfName } from "../_shared/node_name.ts";
@@ -72,11 +74,13 @@ import { requestReadSync } from "../_shared/read_sync.ts";
 import { approveCorsHeaders, DEVICE_CODE_ACTIONS, handleDeviceCodeAction, randomUserCode } from "../_shared/device_code.ts";
 import { CLOUD_CHANNEL_ACCOUNT_ACTIONS, handleCloudChannelAccountAction, handleCloudChannelsReport } from "../_shared/cloud_channels.ts";
 import { handleTts, TtsLimiter, ttsVoicesResponse } from "../_shared/tts.ts";
+import { handleLinkToken, LINK_PER_HOUR, LINK_PER_MINUTE, linkDisabledResponse, linkEnabled } from "../_shared/link_token.ts";
 import { handlePresenceToken, PRESENCE_PER_HOUR, PRESENCE_PER_MINUTE, presenceDisabledResponse, presenceEnabled } from "../_shared/presence_token.ts";
 import { announceWebLogin, DEVICE_WEB_ACTIONS, gateWebRequest, handleDeviceWebAction, handleWebAction, memoVerify, registerWebLogin, sessionIdOfToken, WEB_FORBIDDEN, WEB_HEADER, webCredentialCheck, webCredentialTokens, webOrigins, webPreflight, webRequestInfo, webWriteBlocked, withWebCors } from "../_shared/web_session.ts";
 
 const ttsLimiter = new TtsLimiter();
 const presenceLimiter = new TtsLimiter(PRESENCE_PER_MINUTE, PRESENCE_PER_HOUR);
+const linkLimiter = new TtsLimiter(LINK_PER_MINUTE, LINK_PER_HOUR);
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -240,6 +244,12 @@ async function handle(req: Request): Promise<Response> {
     return json(r.status, r.body);
   }
 
+  if (action === LIFF_PREVIEW_ACTION) {
+    if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
+    const r = await handleLiffInvitePreview({ env: (k) => Deno.env.get(k), rpc, sha256Hex }, { origin: req.headers.get("origin"), ip: clientIp(req.headers, Deno.env.get("ASN_PROXY_KEY")), body: await req.json().catch(() => null) });
+    return json(r.status, r.body);
+  }
+
   const gate = await gateWebRequest(
     { verifyJwt: accountDeps.verifyJwt, rpc: async (fn, args) => await db.rpc(fn, args), sha256Hex, origins: GATE_ORIGINS },
     webRequestInfo(req, action),
@@ -350,6 +360,7 @@ async function handle(req: Request): Promise<Response> {
   }
 
   if (action === "presence_token" && !presenceEnabled((k) => Deno.env.get(k))) return presenceDisabledResponse();
+  if (action === "link_token" && !linkEnabled((k) => Deno.env.get(k))) return linkDisabledResponse();
 
   const key = web ? null : req.headers.get("x-relay-key");
   if (!web && !key) return json(401, { error: "unauthorized" });
@@ -379,6 +390,11 @@ async function handle(req: Request): Promise<Response> {
   if (action === "presence_token") {
     if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
     return await handlePresenceToken({ env: (k) => Deno.env.get(k), now: Date.now, limiter: presenceLimiter }, me, web !== null);
+  }
+
+  if (action === "link_token") {
+    if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
+    return await handleLinkToken({ env: (k) => Deno.env.get(k), now: Date.now, limiter: linkLimiter }, me, web !== null);
   }
 
   if (action === "whoami" && req.method === "GET") {
@@ -1091,6 +1107,15 @@ async function handle(req: Request): Promise<Response> {
     if (action === "room_read" && r.status === 200 && typeof params.room === "string") {
       r.body.messages = await withRoomAttachments({ rpc }, params.room, r.body.messages);
     }
+    return json(r.status, r.body);
+  }
+  if (action === RESUME_ACTION) {
+    if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
+    const raw = await req.json().catch(() => null);
+    const room = roomDeps();
+    const signed = await signedUserId(accountDeps.verifyJwt, req.headers.get(SIGN_HEADER));
+    if (signed) room.rpc = signedRpc(async (fn, args) => await db.rpc(fn, args), signed);
+    const r = await handleResume({ rpc, room, signed }, me, raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {});
     return json(r.status, r.body);
   }
   return json(404, { error: "not_found" });
