@@ -367,7 +367,6 @@ fn _7751_失敗時畫面只有白話_pi_的原文不帶出來() {
     assert_eq!(install_in_words(Path::new("pi"), ext(), false, &pi_for(&f), &f), Ok(()));
 }
 
-// ---- 真的執行器：輸出量與逾時（Gemini 審查指出：只輪詢 try_wait 不讀管線，輸出超過管線緩衝區子程序就卡死）----
 #[cfg(windows)]
 fn ps(script: &str) -> Vec<String> {
     vec!["-NoProfile".into(), "-Command".into(), script.into()]
