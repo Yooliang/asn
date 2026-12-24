@@ -62,9 +62,10 @@ test('#3044 清單上方沒有「通知（數字）」標題；「全部標為�
   assert.match(feed, /<div class="nt-chips"[^>]*>\s*<div class="nt-pill">\s*<button v-for="c in cats"[^\n]*<\/button>\s*<\/div>\s*<asn-button v-if="!headOnly" class="nt-all" :disabled="!unreadCount" @click="\$emit\('markAll'\)">全部標為已讀<\/asn-button>\s*<\/div>/, '按鈕在分類列裡、排在所有分類鈕之後')
   assert.match(css, /\.nt-chips \.nt-all\{[^}]*margin-left:auto/, '按鈕靠右')
   assert.match(css, /\.nt-pill\{[^}]*flex:1 1 100%[^}]*min-height:44px[^}]*border-radius:22px\}/, '分類鈕包在一條長藥丸裡，跟搜尋欄一樣高、一樣圓')
-  assert.match(css, /\.nt-pill \.nt-chip\{[^}]*flex:1 1 auto[^}]*border-radius:18px/, '分類鈕在藥丸裡可縮、選到的那格也是圓的')
-  assert.match(css, /\.nt-pill\{[^}]*overflow-x:auto/, '清單欄窄（260）時藥丸不撐出去、不切掉分類：寬度不夠就在藥丸內捲動')
-  assert.match(css, /\.nt-pill \.nt-chip\{[^}]*min-width:0[^}]*font-size:13px/, '七格字級 13，260 寬的清單欄放得下，flex-basis 不能設 0 或固定寬')
+  assert.match(css, /\.nt-pill \.nt-chip\{[^}]*flex:1 0 auto[^}]*border-radius:18px/, '分類鈕在藥丸裡等比例撐開、選到的那格也是圓的；不縮到比字窄（縮過字寬字會疊在一起）')
+  assert.match(css, /\.nt-pill\{[^}]*overflow-x:auto/, '清單欄再窄也不撐出去：放不下就在藥丸內捲動')
+  assert.doesNotMatch(css.match(/\.nt-pill \.nt-chip\{[^}]*\}/)[0], /min-width/, '不設 min-width:0：格子不准縮到比字窄')
+  assert.match(css, /\.nt-pill \.nt-chip\{[^}]*font-size:var\(--fs-2\)/, '字級用 token，260 寬的清單欄放得下七格')
   assert.ok(!/\.nt-head|\.nt-title/.test(css), '拿掉的標題樣式不留著')
 })
 
