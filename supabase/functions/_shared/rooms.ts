@@ -235,6 +235,7 @@ export type RoomDeps = {
   ring: (topic: string, payload?: Record<string, unknown>, ref?: LinkRef) => Promise<void>;
   rosterHas: (node: string, agent: string) => Promise<boolean>;
   beforeRing?: (seq: number) => Promise<void>;
+  afterPost?: (room: string, seq: number) => void;
   rank?: RoomRank | null;
 };
 export type Reply = { status: number; body: Json };
@@ -289,6 +290,7 @@ export async function postMessage(
   if (isReply(res)) return res;
   if (deps.beforeRing) await deps.beforeRing(res.data.seq);
   await Promise.all((res.data.bell_topics ?? []).map((t: string) => deps.ring(t, { kind: "room" }, { room, seq: res.data.seq })));
+  deps.afterPost?.(room, res.data.seq);
   const unmatched = unmatchedMentions(body, mem.data.members ?? []);
   return { status: 200, body: { seq: res.data.seq, mentions, ...(unmatched.length ? { unmatched } : {}) } };
 }
