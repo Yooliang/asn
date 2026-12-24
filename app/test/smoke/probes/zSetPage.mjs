@@ -17,11 +17,12 @@ export const SET_STATE_GAPS = {
 }
 export const SET_PHONE_360 = ['look', 'update', 'notify', 'notices', 'about']
 const NOTICE_WANT = ['終端服務中斷與接回', '換班接手等太久', '不能調整']
+const COLLAB_WANT = ['別人用你的 AI：預設可用額度', '用完了、需要補', '王小姐 · 問「財務」']
 const SET_WANT_DESK = {
   me: ['我的名字'], devices: ['運作中', '＋雲端代理'], accounts: ['Claude'], advanced: ['Claude', '換帳號、交接、提示、外掛', '與 ASN 互通'], look: ['復古 Aero', '清新 Bubble', '分組依'], notify: ['通知聲音', '念出訊息的聲音', '語音辨識模型'], notices: NOTICE_WANT,
-  security: ['可以開新夥伴的資料夾', '別的設備一小時最多替這台開', '僅限這台電腦'], window: ['關閉視窗時'], usage: ['重新整理'], update: ['自動檢查更新'], about: ['隱私權政策'],
+  collab: COLLAB_WANT, security: ['可以開新夥伴的資料夾', '別的設備一小時最多替這台開', '僅限這台電腦'], window: ['關閉視窗時'], usage: ['重新整理'], update: ['自動檢查更新'], about: ['隱私權政策'],
 }
-const SET_WANT_PHONE = { me: ['我的名字'], devices: ['運作中', '＋雲端代理', '阿白'],accounts: ['Claude'], advanced: ['Claude', '換帳號、交接、提示、外掛', '與 ASN 互通'], look: ['復古 Aero', '現代 Flat', '清新 Bubble'], notify: ['收到新訊息時輕輕震一下', '念出訊息的聲音', '收到新訊息自動念', '語音輸入的語言'], notices: NOTICE_WANT, security: ['請到那台電腦的設定裡改'], update: ['版本紀錄'], about: ['隱私權政策'] }
+const SET_WANT_PHONE = { collab: COLLAB_WANT, me: ['我的名字'], devices: ['運作中', '＋雲端代理', '阿白'],accounts: ['Claude'], advanced: ['Claude', '換帳號、交接、提示、外掛', '與 ASN 互通'], look: ['復古 Aero', '現代 Flat', '清新 Bubble'], notify: ['收到新訊息時輕輕震一下', '念出訊息的聲音', '收到新訊息自動念', '語音輸入的語言'], notices: NOTICE_WANT, security: ['請到那台電腦的設定裡改'], update: ['版本紀錄'], about: ['隱私權政策'] }
 const SET_WANT_STATE = {
   'desk:devices': { empty: ['運作中'], error: ['運作中'] },
   'desk:accounts': { empty: ['還沒有帳號', '＋一般設備', '＋雲端代理'], error: ['現在讀不到帳號列表'] },
@@ -68,15 +69,26 @@ const cloudNodes = now => ({ nodes: [
   { id: 'C3', name: '新代理', last_seen_at: null, online: false },
 ] })
 const FAIL_TEXT = '連線逾時，請稍後再試'
+const collabTable = now => ({
+  group_card_empty_list: {
+    defaults: { ask: 10, exec: 3 },
+    rows: [
+      { member: 'x:00000000-0000-4000-8000-000000000001', name: '王小姐', ai_name: '財務', partner_id: 'p_00000000000000000001', ask: 2, exec: 0, empty: ['exec'], empty_at: new Date(now - 600000).toISOString(), room: 'g1' },
+      { member: 'x:00000000-0000-4000-8000-000000000002', name: '林經理', ai_name: '網站夥伴', partner_id: 'p_00000000000000000002', ask: 0, exec: 1, empty: ['ask'], empty_at: new Date(now - 86400000).toISOString(), room: 'g1' },
+    ],
+  },
+  group_card_find: { people: [] },
+  group_card_default_set: { ask: 10, exec: 3 },
+  group_card_grant: { remaining: 3 },
+})
 const failing = cmds => ({ __fail: Object.fromEntries(cmds.map(c => [c, FAIL_TEXT])) })
 
-// 設定頁假後台：依 setPage.fx（data｜empty｜error｜busy）換掉設備、帳號、雲端代理三類的資料；其他類不動
-// error＝讓那幾個指令回錯誤（表裡的 __fail：呼叫被拒絕、帶一句錯誤文字，畫面走「後台沒回應」那條路）；busy＝讓指令永遠不回（表裡的 __hang）
 export const setPageTable = ({ mode, cat, fx }, t, now = Date.now()) => {
   const me = mode === 'desk'
     ? settingMe(cat)
     : { navTab: 'me' }
   const patch = { store_load: storeWithMe(t, me), ...(mode === 'phone' ? { __phoneShell: true, __only: phoneCommands() } : {}) }
+  if (cat === 'collab') patch.relay_group = { by: 'action', values: collabTable(now), fallback: null }
   if (cat === 'devices' || cat === 'accounts') {
     if (mode === 'desk') {
       Object.assign(patch, {
