@@ -84,7 +84,6 @@ const app = createApp({
     const beingViewed = computed(() => snap.value?.beingViewed ?? [])
     const loadOlder = (fid, opts) => new Promise(resolve => {
       let off = () => {}, timer = null, over = false
-      // 收到自己的回報或 60 秒逾時，兩者其一就退訂（退訂是同步的，橋還沒註冊完也能擋住）
       const done = r => { if (over) return; over = true; clearTimeout(timer); off(); resolve(r) }
       off = eventHub.subscribe('asn:older', r => { if (r?.id === fid) done(r) })
       timer = setTimeout(() => done({ more: true, added: 0, error: true }), 60_000)
