@@ -5,6 +5,7 @@ import { caps, isPhone } from '../../shells/current-shell.mjs'
 export { caps } from '../../shells/current-shell.mjs'
 import { listTimeText } from '../../lib/chat/line-chat.mjs'
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
+import { guardBlankScreen } from '../../lib/core/blank-guard.mjs'
 import { createListPaneDrag } from '../../lib/roster/list-pane-drag.mjs'
 import { normalizeSkin } from '../../lib/settings/skin.mjs'
 import { GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB } from '../../lib/mobile/mobile-guides.mjs'
@@ -658,6 +659,7 @@ app.provide(NOTICE_API, authApi)
 app.provide(TAKEOVER_API, taskManagerApi)
 app.provide(PANE_TELL, termTell.api)
 const root = app.mount('#app')
+guardBlankScreen(document.getElementById('app'))
 
 await core.start()
 phonePush?.start()
