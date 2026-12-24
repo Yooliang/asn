@@ -1,4 +1,6 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { withDeadlockRetry } from "../_shared/deadlock_retry.ts";
+import { withStorableArgs } from "../_shared/storable_args.ts";
 import { handleNodeRoomAction, type RoomDeps, syncNodeAuto } from "../_shared/rooms.ts";
 import { linePushAfterPost, linePushDeps } from "../_shared/line_push.ts";
 import { rankFromEnv } from "../_shared/wake_rank.ts";
@@ -86,7 +88,7 @@ const linkLimiter = new TtsLimiter(LINK_PER_MINUTE, LINK_PER_HOUR);
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const db = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
+const db = withStorableArgs(withDeadlockRetry(createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } })));
 
 const fcm = createFcm({ get: (k) => Deno.env.get(k) });
 
