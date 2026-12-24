@@ -10,6 +10,7 @@ import { recordAcct, recordBlocked } from "./auth_observe.ts";
 import type { SigState } from "./owner_sign.ts";
 import { contextPct as pctOrNull } from "./roster.ts";
 import { rpcCall } from "./rpc_call.ts";
+import type { LinkRef } from "./link_push.ts";
 import { reasonCounts } from "./read_sync.ts";
 import { NODE_ID_RE, UUID_RE } from "./id_format.ts";
 
@@ -21,7 +22,7 @@ export const PLAN_MAX = 30;
 
 export type AcctDeps = {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: Json; error: unknown }>;
-  ring: (topic: string) => Promise<void>;
+  ring: (topic: string, payload?: Record<string, unknown>, ref?: LinkRef) => Promise<void>;
   /** 訂閱失效通知信寄出後，拿信件 id 去推手機（選填；由呼叫端決定怎麼推、推播失敗不影響回報，#1646 拆項 H） */
   onSubLapsed?: (mailId: string) => void;
 };
@@ -336,7 +337,7 @@ export async function handleAcctAction(deps: AcctDeps, me: { id: string }, actio
     if ("error" in req) return fail(req.error);
     const r = await call(deps, "asn_relay_acct_switch", { p_actor: me.id, p_node: req.node, p_vendor: req.vendor, p_email: req.email, ...signedArg });
     if (isReply(r)) return r;
-    await deps.ring(r.data.bell_topic);
+    await deps.ring(r.data.bell_topic, {}, { cmd: "acct_switch" });
     await recordAcct(deps.rpc, { action, node: me.id, user: signedUser, state: sigState }); // 只記次數與通過方式（#500），失敗不影響回應
     return { status: 200, body: { id: r.data.id } };
   }

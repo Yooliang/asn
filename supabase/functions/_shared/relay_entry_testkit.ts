@@ -5,8 +5,9 @@
 type Json = any;
 export type EntryFake = {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: Json; error: unknown }>;
-  ring: (topic: string) => Promise<void>;
+  ring: (topic: string, payload?: Record<string, unknown>) => Promise<void>;
   other?: (path: string, req: Request) => Promise<Response | null>;
+  settle?: () => Promise<unknown>;
 };
 export type EntryWho = { tenant: string; node: string };
 export type EntryResult = { status: number; body: Json; contentType: string | null };
@@ -56,7 +57,7 @@ export async function relayCall(
       return r.error ? reply(400, r.error) : reply(200, r.data);
     }
     if (path === "/realtime/v1/api/broadcast") {
-      for (const m of (await req.json()).messages) await fake.ring(m.topic);
+      for (const m of (await req.json()).messages) await fake.ring(m.topic, m.payload);
       return new Response(null, { status: 202 });
     }
     const answered = await fake.other?.(path, req);
@@ -71,7 +72,9 @@ export async function relayCall(
       headers: { ...auth, "content-type": "application/json" },
       body: get ? undefined : JSON.stringify(body),
     }));
-    return { status: res.status, body: await res.json(), contentType: res.headers.get("content-type") };
+    const result = { status: res.status, body: await res.json(), contentType: res.headers.get("content-type") };
+    await fake.settle?.();
+    return result;
   } finally {
     globalThis.fetch = realFetch;
     outbound = null;

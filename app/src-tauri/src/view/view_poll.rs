@@ -259,6 +259,9 @@ pub(crate) mod tests {
     }
     impl FakeBackend {
         pub(crate) fn start(batches: Vec<Vec<Value>>) -> FakeBackend {
+            FakeBackend::answering("term_view_pending", batches)
+        }
+        pub(crate) fn answering(answered: &'static str, batches: Vec<Vec<Value>>) -> FakeBackend {
             let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             let url = format!("http://127.0.0.1:{}/relay", l.local_addr().unwrap().port());
             let seen: Arc<Mutex<Vec<(String, String)>>> = Arc::default();
@@ -286,7 +289,7 @@ pub(crate) mod tests {
                     let text = String::from_utf8_lossy(&buf).to_string();
                     let action = text.split("action=").nth(1).and_then(|r| r.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).next()).unwrap_or("").to_string();
                     let body = text.split("\r\n\r\n").nth(1).unwrap_or("").to_string();
-                    let reply = if action == "term_view_pending" {
+                    let reply = if action == answered {
                         json!({ "requests": q.lock().unwrap().pop_front().unwrap_or_default(), "active": [] }).to_string()
                     } else {
                         r#"{"ok":true}"#.to_string()
@@ -437,6 +440,26 @@ pub(crate) mod tests {
         }
         assert_eq!(rig.backend.count("term_view_pending") + rig.backend.count("term_view_accept"), 0);
         rig.task.abort();
+    }
+
+    #[tokio::test]
+    async fn _6224_觀看請求_門鈴與連線兩條路徑_能看才秒級查_不能看或遠端管理關著整輪不查() {
+        use crate::link_run_tests::cmd::{wake_by, Way};
+        for way in Way::BOTH {
+            for (passes, remote, asked) in [(usize::MAX, true, true), (1, true, false), (usize::MAX, false, false)] {
+                let (_dd, d) = d_key();
+                let rig = start_counting(vec![vec![request(&d, Scope::View)]], passes);
+                bridge::update_settings(rig.dir.path(), |s| s.allow_remote_launch = remote).unwrap();
+                let _line = wake_by(way, "view_req", rig.wake.clone()).await;
+                if asked {
+                    until("查觀看請求並接受", || rig.backend.count("term_view_accept") == 1).await;
+                } else {
+                    tokio::time::sleep(Duration::from_millis(400)).await;
+                    assert_eq!(rig.backend.count("term_view_pending") + rig.backend.count("term_view_accept"), 0, "{way:?} can_view 次數={passes} 遠端管理={remote}");
+                }
+                rig.task.abort();
+            }
+        }
     }
 
     #[tokio::test]
