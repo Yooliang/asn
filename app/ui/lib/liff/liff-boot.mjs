@@ -15,7 +15,7 @@ export function mountLiff({ Vue, login, hostCall, page, parts = {}, screen = nul
     nav(liffPath({ kind: 'list' }), { replace: true })
     nav(`${pathname}${search}${hash}`)
   }
-  const app = createLiffApp({ hostCall, nav, reactive: Vue.reactive, log, photoApi, ...(screen ? { screen } : {}) })
+  const app = createLiffApp({ hostCall, nav, login, reactive: Vue.reactive, log, photoApi, ...(screen ? { screen } : {}) })
   let mounted = false
   const mount = () => {
     if (mounted) return
@@ -35,6 +35,8 @@ export function mountLiff({ Vue, login, hostCall, page, parts = {}, screen = nul
           mount()
         } else if (phase === 'ready') {
           landed = app.open(liffRoute(page.location.pathname)).then(listBelow).then(mount)
+        } else if (phase === 'consent') {
+          landed = app.openConsent(liffRoute(page.location.pathname)).then(mount)
         }
       },
     },

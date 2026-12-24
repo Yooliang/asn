@@ -7,3 +7,4 @@
 .liff-foot{display:flex;justify-content:flex-end;flex:none;padding:var(--sp-3)}
 .liff-left .b-nick,.liff-left .b-st{color:var(--muted)}
 .liff-room{height:100vh;height:100dvh;min-height:0}
+.liff-link{align-self:flex-start;color:var(--accent);font-size:var(--fs-2)}

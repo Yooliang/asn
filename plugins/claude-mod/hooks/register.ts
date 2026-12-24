@@ -177,7 +177,7 @@ export const register: Register = (on, options) => {
     }
     const to = (sent.to ?? '').trim()
     const outcome = e.agentId === undefined && to ? await outbox.tool(to, sent.body ?? '', (sent.reply_to ?? '').trim().toLowerCase(), run) : (await run()) ? 'sent' : 'failed'
-    if (outcome !== 'failed') turns.replied({ to: sent.to, replyTo: sent.reply_to })
+    if (outcome !== 'failed') turns.replied({ to: sent.to, replyTo: sent.reply_to }, e.agentId === undefined)
     if (outcome === 'duplicate') return { result: '已寄過：這一輪已經寄出同樣內容給同一位收件人，沒有重寄' } as never
     const ok = outcome === 'sent'
     const text = ok ? r.stdout.trim() : `asn_send 失敗（exit ${r.exitCode}）：${(r.stderr || r.stdout).trim()}`
@@ -189,7 +189,7 @@ export const register: Register = (on, options) => {
       const why = guardBash(e.command)
       if (why) return { deny: why }
       const r = await next(e)
-      if (!(r as { isError?: boolean } | undefined)?.isError) for (const t of bashTargets(e.command)) turns.replied(t)
+      if (!(r as { isError?: boolean } | undefined)?.isError) for (const t of bashTargets(e.command)) turns.replied(t, e.agentId === undefined)
       return r
     }).catch(($, e, next) => (next.called ? next(e) : { deny: 'asn 寄信守門發生內部錯誤' }))
   }

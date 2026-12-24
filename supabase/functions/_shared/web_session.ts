@@ -29,6 +29,7 @@ export const WEB_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   "send", "sent_status",
   "attach_init", "attach_commit", "attach_url",
   "inbox_peek",
+  "resume",
   "quota_read",
   "account_settings", "account_device_prefs", "account_chat_pins", "account_name",
   "tts", "tts_voices",
@@ -53,7 +54,7 @@ export const DEVICE_WEB_ACTIONS: ReadonlySet<string> = new Set(["device_web_sess
 
 export const WEB_DENIED_ACTIONS: ReadonlySet<string> = new Set([
   "device_web_sessions", "device_web_logout", "device_web_logout_all",
-  "register", "reissue", "liff_login", "invite", "site_record_write", "node_create", "node_claim", "node_rotate_key", "cloud_node_create", "cloud_node_list", "cloud_node_revoke", "cloud_node_rename", "cloud_channel_list", "cloud_channel_invite", "cloud_channels_report",
+  "register", "reissue", "liff_login", "liff_invite_preview", "invite", "site_record_write", "node_create", "node_claim", "node_rotate_key", "cloud_node_create", "cloud_node_list", "cloud_node_revoke", "cloud_node_rename", "cloud_channel_list", "cloud_channel_invite", "cloud_channels_report",
   "node_setup_request", "node_setup_status", "node_setup_code_fetch", "node_device_key", "node_update_request", "node_update_status",
   "device_code_start", "device_code_poll", "device_code_approve", "device_code_peek", "device_key_publish", "device_key_alert", "device_key_bind_start", "device_rename", "leave",
   "device_replace_candidates", "device_replace", "device_replace_dismiss",
@@ -73,7 +74,7 @@ export const WEB_DENIED_ACTIONS: ReadonlySet<string> = new Set([
   "acct_share_create", "acct_share_revoke", "usage_report", "usage_list", "site_meeting_add", "site_release_upsert", "site_item_upsert", "push_register", "push_unregister",
   "roster", "bridge_notice", "system_alert", "misroute_notice", "waiting_notice", "node_mismatch_notice", "mux_blind_notice", "mux_down_notice", "mux_resume_notice", "compact_notice", "outbox_bad_notice", "no_plugin_notice", "app_crash_notice", "chat_note",
   "set_name", "window_rename", "set_avatar", "set_partner_avatar",
-  "jev_pair", "presence_token",
+  "jev_pair", "presence_token", "link_token",
   "report", "report_get",
   "attach_sweep",
   "group_upgrade",
@@ -84,7 +85,7 @@ export type WebActionLevel = "A" | "B" | "C" | "D" | "待定";
 
 export const WEB_ACTION_LEVELS: Readonly<Record<WebActionLevel, readonly string[]>> = {
   A: [
-    "list", "whoami", "inbox", "ack", "inbox_peek", "chat_history", "read_sync", "avatar", "partner_avatar", "quota_read",
+    "list", "whoami", "inbox", "ack", "inbox_peek", "resume", "chat_history", "read_sync", "avatar", "partner_avatar", "quota_read",
     "room_list", "room_read", "room_pin_get", "group_confirm_list", "group_invite_preview", "group_note_list",
     "group_card_empty_list", "group_card_find",
     "account_settings", "account_device_prefs", "account_chat_pins", "account_name",
@@ -103,7 +104,7 @@ export const WEB_ACTION_LEVELS: Readonly<Record<WebActionLevel, readonly string[
   C: ["term_view_report", "group_invite_create"],
   D: [
     "device_web_sessions", "device_web_logout", "device_web_logout_all",
-    "register", "reissue", "liff_login", "invite", "leave", "node_create", "node_claim", "node_rotate_key", "node_device_key",
+    "register", "reissue", "liff_login", "liff_invite_preview", "invite", "leave", "node_create", "node_claim", "node_rotate_key", "node_device_key",
     "node_setup_request", "node_setup_status", "node_setup_code_fetch", "node_update_request", "node_update_status",
     "cloud_node_create", "cloud_node_list", "cloud_node_revoke", "cloud_node_rename", "cloud_channel_list", "cloud_channel_invite", "cloud_channels_report",
     "device_code_start", "device_code_poll", "device_code_approve", "device_key_publish", "device_key_alert", "device_key_bind_start",
@@ -121,7 +122,7 @@ export const WEB_ACTION_LEVELS: Readonly<Record<WebActionLevel, readonly string[
     "acct_share_create", "acct_share_revoke", "usage_report", "usage_list", "site_record_write", "site_meeting_add", "site_release_upsert", "site_item_upsert",
     "push_register", "push_unregister",
     "roster", "bridge_notice", "system_alert", "misroute_notice", "waiting_notice", "node_mismatch_notice", "mux_blind_notice", "mux_down_notice", "mux_resume_notice",
-    "compact_notice", "outbox_bad_notice", "no_plugin_notice", "app_crash_notice", "chat_note", "set_partner_avatar", "jev_pair", "presence_token", "report", "report_get",
+    "compact_notice", "outbox_bad_notice", "no_plugin_notice", "app_crash_notice", "chat_note", "set_partner_avatar", "jev_pair", "presence_token", "link_token", "report", "report_get",
     "attach_sweep", "group_upgrade", "room_create", "room_add", "room_remove", "room_pin_set", "room_confirm_request", "room_confirm_status",
     "room_card_use", "room_card_request",
   ],

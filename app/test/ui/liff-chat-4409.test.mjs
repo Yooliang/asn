@@ -276,3 +276,99 @@ test('#4409 對話頁畫出來：標題列是群組名，下面是共用對話�
   assert.match(html, /請幫我看一下[\s\S]*小幫手 · 阿華的 AI[\s\S]*好，我看看/)
   assert.doesNotMatch(html, /type="checkbox"/)
 })
+
+test('#4409 對話頁：打開時讀不到訊息，在原位說讀不到（後台出錯、斷線各講各的白話）並給重試；重試讀到就換回對話', async () => {
+  let fail = 'http'
+  const read = () => {
+    if (fail === 'http') return { status: 500, body: {} }
+    if (fail === 'net') throw new TypeError('Failed to fetch')
+    return { body: { messages: MSGS } }
+  }
+  const w = world({ room_list: { body: { rooms: [room()] } }, room_read: read })
+  assert.equal(await w.app.open(liffRoute('/c/r1')), 'room')
+  let v = w.app.roomView()
+  assert.deepEqual([v.chat, v.note, v.log.length], ['unreadable', '群組暫時無法使用，晚點再試。', 0])
+  fail = 'net'
+  await w.app.retryRoom()
+  v = w.app.roomView()
+  assert.deepEqual([v.chat, v.note], ['unreadable', '連不上 ASN，請檢查網路。'])
+  fail = ''
+  await w.app.retryRoom()
+  v = w.app.roomView()
+  assert.deepEqual([v.chat, v.log.length, v.bar], ['ready', 2, null])
+
+  const p = world({ room_list: { body: { rooms: [room()] } }, room_read: () => (fail === 'http' ? { status: 500, body: {} } : { body: { messages: MSGS } }) })
+  fail = 'http'
+  await p.app.open(liffRoute('/c/r1'))
+  assert.equal(p.app.roomView().chat, 'unreadable')
+  fail = ''
+  p.advance(ROOM_POLL_MS)
+  await p.app.poll.tick()
+  assert.deepEqual([p.app.roomView().chat, p.app.roomView().log.length], ['ready', 2], '停在頁上，下一輪讀到就自己換回對話')
+})
+
+test('#4409 對話頁畫出來：讀不到時原位是讀不到的說明加重試鈕，不是空白的對話', async () => {
+  const Vue = globalThis.Vue ?? (globalThis.Vue = await import('vue'))
+  const { renderToString } = await import('vue/server-renderer')
+  const { LiffApp } = await import('../../ui/lib/liff/liff-app.mjs')
+  const { ChatPane } = await import('../../ui/lib/chat/chatpane.mjs')
+  const w = world({ room_list: { body: { rooms: [room()] } }, room_read: { status: 500, body: {} } })
+  await w.app.open(liffRoute('/c/r1'))
+  const vm = Vue.createSSRApp(LiffApp, { app: w.app })
+  vm.component('chat-pane', ChatPane)
+  const html = await renderToString(vm)
+  assert.match(html, /<h1 class="liff-title">案子<\/h1>/)
+  assert.match(html, /群組暫時無法使用，晚點再試。/)
+  assert.match(html, /重試/)
+  assert.doesNotMatch(html, /chatpane/)
+})
+
+test('#4409 對話頁：停在對話頁時輪詢讀清單或讀訊息失敗，對話底部那一條講一聲，舊訊息留著；恢復後清掉', async () => {
+  let list = 'ok'
+  let read = 'ok'
+  let rooms = [room()]
+  const w = world({
+    room_list: () => (list === 'ok' ? { body: { rooms } } : { status: 500, body: {} }),
+    room_read: () => (read === 'ok' ? { body: { messages: MSGS } } : { status: 500, body: {} }),
+  })
+  await w.app.open(liffRoute('/c/r1'))
+  assert.equal(w.app.roomView().bar, null)
+  list = 'bad'
+  w.advance(ROOM_POLL_MS)
+  await w.app.poll.tick()
+  let v = w.app.roomView()
+  assert.deepEqual([v.chat, v.log.length, v.bar?.phase, v.bar?.text], ['ready', 2, 'failed', '群組暫時讀不到。'])
+  const seq = v.bar.seq
+  w.advance(ROOM_POLL_MS)
+  await w.app.poll.tick()
+  assert.equal(w.app.roomView().bar.seq, seq, '同一句還在，不重講')
+  list = 'ok'
+  read = 'bad'
+  rooms = [room({ last_seq: 3 })]
+  w.advance(ROOM_POLL_MS)
+  await w.app.poll.tick()
+  v = w.app.roomView()
+  assert.deepEqual([v.log.length, v.bar?.text], [2, '群組暫時無法使用，晚點再試。'])
+  read = 'ok'
+  w.advance(ROOM_POLL_MS)
+  await w.app.poll.tick()
+  assert.equal(w.app.roomView().bar, null)
+})
+
+test('#4409 對話頁：讀訊息失敗後，就算沒有新訊息，下一輪也重讀一次，讀到就清掉底部那一條', async () => {
+  let read = 'ok'
+  const w = world({
+    room_list: { body: { rooms: [room({ mine: [{ member: ME, unread: 0 }] })] } },
+    room_read: () => (read === 'ok' ? { body: { messages: MSGS } } : { status: 500, body: {} }),
+  })
+  await w.app.open(liffRoute('/c/r1'))
+  read = 'bad'
+  await w.app.retryRoom()
+  assert.equal(w.app.roomView().bar?.text, '群組暫時無法使用，晚點再試。')
+  read = 'ok'
+  const n = w.seen.length
+  w.advance(ROOM_POLL_MS)
+  await w.app.poll.tick()
+  assert.deepEqual(actions(w).slice(n), ['room_list', 'room_read'])
+  assert.equal(w.app.roomView().bar, null)
+})
