@@ -210,6 +210,7 @@ fn is_background(args: &[String]) -> bool {
     has("-p")
         || has("--print")
         || args.iter().any(|a| a.starts_with("--print="))
+        || ["--single", "--prompt-file", "--prompt-json"].iter().any(|f| args.iter().any(|a| a.strip_prefix(f).is_some_and(|rest| rest.is_empty() || rest.starts_with('='))))
         || matches!(args.first().map(|a| a.to_lowercase()).as_deref(), Some("exec") | Some("run") | Some("serve"))
         || (has("agent") && (has("stdio") || has("headless") || has("serve") || has("leader")))
         || args.windows(2).any(|w| w[0] == "--mode" && matches!(w[1].as_str(), "json" | "rpc" | "print"))

@@ -305,50 +305,6 @@ impl PartnerOps {
         )
     }
 
-    /// 接手使用者自己開的 grok：用名單上的 pid 查 grok 自己的使用中對話登記，唯一才採用，再讓專屬的 Grok 工作者載入同一段對話。
-    /// 絕不結束、不操作那個 grok 程序（接手後請使用者自己先關掉）；只讀登記檔與 sessions 的資料夾名稱，不讀對話內容。
-    pub(super) fn execute_adopt(&self, op: &Op, pid: u32) -> OpResult {
-        use super::engines::grok_adopt as ga;
-        if !self.env.allow_remote() {
-            return failed(CONSENT_OFF);
-        }
-        let os = self.env.os();
-        // 那個 pid 現在還是一個 grok 程序（名單過期、pid 被別的程式重用都擋掉）
-        if !os.processes().iter().any(|p| p.pid == pid && switch::exe_stem(&p.name) == "grok") {
-            return failed("這個 grok 已經不在執行了（名單可能過期），所以沒有接手");
-        }
-        let Some(acp) = self.acp_admin() else { return failed("這台電腦的 ASN 沒有載入內建通道功能，無法接手") };
-        let Some(home) = self.grok_home.lock().unwrap().clone() else { return failed("找不到 grok 的資料夾位置，無法接手") };
-        let active = match ga::read_active(&home) {
-            Ok(t) => t,
-            Err(e) => return failed(e),
-        };
-        let found = match ga::resolve(&active, pid, &|sid| ga::session_dir_exists(&home, sid), os.started_ms(pid)) {
-            Ok(f) => f,
-            Err(e) => return failed(e),
-        };
-        let cfg = match self.env.launch_config() {
-            Ok(c) => c,
-            Err(e) => return failed(crate::bridge::launcher::setup_error(self.env.headless_viewable().is_some(), &e)),
-        };
-        if let Err(why) = crate::launch::config::allowed_cwd(&cfg, &found.cwd) {
-            return failed(format!("{why}，所以沒有接手；{}", self.env.allow_folder_hint()));
-        }
-        self.stage(op, "opening");
-        match acp.adopt(&found.session_id, &found.cwd) {
-            Ok(r) => {
-                let name = r.get("name").and_then(Value::as_str).unwrap_or("").to_string();
-                let already = r.get("already").and_then(Value::as_bool) == Some(true);
-                let detail = format!("{}專屬工作者「{name}」，之後寄給它的信會接在同一段對話後面。請先關掉終端機那個 grok（ASN 不會替你關），兩邊同時用同一段對話可能互相覆蓋", if already { "已經接手過了：" } else { "已開好" });
-                ok(detail, Some(json!({ "kind": "adopt", "name": name, "already": already })))
-            }
-            Err(e) => failed(e),
-        }
-    }
-
-    /// sessions/<pid>.json 的這一筆現在是一個活著的 claude 程序（pid 被別的程式重用不算）。
-    /// 和名單、喚醒的同一段對話判斷共用 live_process::live_claude_pid，不看 startedAt
-    /// 程序表由呼叫端在入口抓一次傳進來
     pub(super) fn session_live(&self, s: &Value, table: &[switch::Proc]) -> bool {
         let Some(pid) = s.get("pid").and_then(Value::as_u64).and_then(|p| u32::try_from(p).ok()) else { return false };
         crate::launch::live_process::live_claude_pid(self.env.os(), table, pid)

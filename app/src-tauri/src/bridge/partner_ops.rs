@@ -666,6 +666,7 @@ mod takeover_perm;
 #[cfg(feature = "gui")]
 pub(crate) use self::takeover::{takeover, takeover_look, TakeoverLookReq, TakeoverReq};
 mod engine_ops;
+mod grok_ops;
 mod dispatch;
 mod mod_ops;
 mod basic_ops;

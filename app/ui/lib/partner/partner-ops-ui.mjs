@@ -253,8 +253,8 @@ export function opDialogText(op, name, device = '', engine = 'claude', { hasList
       points: ['會先關掉原本的 pi（終端機留著），再用同一段對話開一個由 ASN 管理的 pi', '外面開的 pi 沒有 ASN 的擴充，ASN 看不到它忙不忙。它如果正在回覆或跑工具，這一輪會直接中斷，請先確認它閒著', '只有原本啟動時給的型號與供應商會帶過來。其他啟動參數（外掛、技能、系統提示、思考程度、工具清單、金鑰、第一句話與檔案、信任資料夾的選擇）和原本終端機裡設的環境變數都不會帶過來，要的話接手後自己再設', 'ASN 會找出這個 pi 正在用的那一段對話；找不到或不只一段就不會接手，什麼都不關', '剛開還沒講過話的 pi 找不到對話，請先在 pi 裡講一句再試', '新的 pi 名字是「pi-資料夾名」，接手後可以再改名', '如果新的沒開起來，對話檔還在，結果會附上手動接回的指令'],
     }
     if (engine === 'adopt') return {
-      title: '接手', lead: `要讓 ASN 的 Grok 工作者接手${where}「${name}」的對話嗎？`, ok: '接手', auto: false, ack: ADOPT_ACK,
-      points: ['ASN 會找出這個 grok 正在用的那一段對話，找不到或不只一段就不會接手，並告訴你原因', '另外開一個專屬的 Grok 工作者載入同一段對話，之後寄給它的信會接在這段對話後面，回覆照一般工作者寄回', '接手後請先關掉終端機那個 grok，兩邊同時用同一段對話可能互相覆蓋', 'ASN 不會替你關掉終端機裡的 grok'],
+      title: '接手', lead: `要讓 ASN 的 Grok 工作者接手${where}「${name}」的對話嗎？`, ok: '接手', auto: false, ack: ADOPT_ACK, danger: true,
+      points: ['會先關掉原本的 grok（終端機留著），再開一個專屬的 Grok 工作者接著同一段對話', 'ASN 看不到它忙不忙。它如果正在回覆或跑工具，這一輪會直接中斷，請先確認它閒著', '接手後沒有終端畫面，寄信給它就會接在這段對話後面，回覆照一般工作者寄回', 'ASN 會找出這個 grok 正在用的那一段對話；找不到或不只一段就不會接手，什麼都不關', '如果沒接上，對話還在，結果會告訴你怎麼選回來'],
     }
     return engine === 'acp' ? {
       title: ACP_NEWCONV_LABEL, lead: `要替「${name}」${where}內建通道的工作者開新對話嗎？`, ok: ACP_NEWCONV_LABEL, auto: false,

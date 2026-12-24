@@ -87,13 +87,17 @@ test('對話框文字：換班接手說明流程、全部純中文、不出現�
   }
 })
 
-test('接手的對話框：講明先關掉終端機那個 grok、兩邊同時用可能互相覆蓋，並要求勾選確認；一般換班接手沒有這些', () => {
+test('#6512 接手的對話框：講明會先關掉原本的 grok、看不到忙不忙會中斷、接手後沒有終端畫面，並要求勾選確認；一般換班接手沒有這些', () => {
   const t = opDialogText('handover', 'grok #65324（前景）', '家用機', 'adopt')
   assert.equal(t.title, '接手')
   assert.equal(t.ok, '接手')
   const all = [t.lead, ...t.points, t.ack].join('\n')
-  assert.match(all, /接手後請先關掉終端機那個 grok/)
-  assert.match(all, /兩邊同時用同一段對話可能互相覆蓋/)
+  assert.match(all, /會先關掉原本的 grok（終端機留著）/)
+  assert.match(all, /看不到它忙不忙/)
+  assert.match(all, /這一輪會直接中斷/)
+  assert.match(all, /沒有終端畫面，寄信給它/)
+  assert.doesNotMatch(all, /不會替你關|請先關掉/)
+  assert.equal(t.danger, true)
   assert.ok(t.ack && t.ack.length > 5)
   assert.ok(!/[A-Za-z]{4,}/.test(all.replace(/grok|ASN|#\d+/gi, '')), `文字純中文：${all}`)
   assert.equal(opDialogText('handover', '小文', '家用機', 'claude').ack, undefined)

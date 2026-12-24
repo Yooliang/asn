@@ -35,9 +35,10 @@ pub trait AcpAdmin: Send + Sync {
     fn rename(&self, _key: &WorkerKey, _new_name: &str) -> Result<Value, String> {
         Err("這台電腦的 ASN 還不能替這類工作者改名".into())
     }
-    /// 換班接手（清掉對話後重開，第一則提示是接班說明）
     fn handover(&self, key: &WorkerKey, note: &str) -> Result<Value, String>;
-    /// 接手：另開一個專屬的 Grok 工作者，載入指定的對話（session）。會等到載入成功或失敗才回；只動自己新開的工作者，不碰任何既有程序
+    fn adopt_check(&self, _session_id: &str, _cwd: &str) -> Result<(), String> {
+        Err("沒有可以接手的 Grok 工作者設定".into())
+    }
     fn adopt(&self, _session_id: &str, _cwd: &str) -> Result<Value, String> {
         Err("沒有可以接手的 Grok 工作者設定".into())
     }
@@ -117,8 +118,11 @@ pub struct AdoptEnv {
     pub base: Arc<dyn Fn(&str) -> Result<WorkerCfg, String> + Send + Sync>,
 }
 
-/// 接手名冊（重啟後把專屬工作者建回來）：[(name, session_id, cwd, worker_id)]。舊的那一筆沒有 worker_id 就是空字串，不補。
-/// 沒有檔案＝空名冊；檔在但讀不到（被占用、權限）或讀不懂回錯，讓呼叫端記 log、不把「讀不到」當成「沒有人」
+enum AdoptPlan {
+    Already(String),
+    Open { base: Box<WorkerCfg>, name: String },
+}
+
 pub fn try_read_adopted(file: &Path) -> Result<Vec<(String, String, String, String)>, String> {
     super::partner_queue::try_read_roster(file, "接手夥伴記錄", "adopted", "session_id")
 }
@@ -295,6 +299,29 @@ impl AcpAdminImpl {
         Ok((i, roster))
     }
 
+    fn adopt_plan(&self, env: &AdoptEnv, session_id: &str, cwd: &str) -> Result<AdoptPlan, String> {
+        let using = self.workers.lock().unwrap().iter().find(|s| !session_id.is_empty() && env.store.get(s.handle.cfg()) == session_id).map(|s| s.name.clone());
+        if let Some(name) = using {
+            return Ok(AdoptPlan::Already(name));
+        }
+        let existing = self
+            .workers
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|s| s.handle.cfg().clone())
+            .find(|c| c.roster_engine == "grok" && c.protocol == "acp" && !c.adopted);
+        let base = match existing {
+            Some(c) => c,
+            None => (env.base)(cwd)?,
+        };
+        let name = [super::grok_adopt::worker_name(cwd, ""), super::grok_adopt::worker_name(cwd, session_id)]
+            .into_iter()
+            .find(|n| self.holder_of(n).is_none())
+            .ok_or("已經有同名的專屬工作者在用別的對話，沒辦法再開")?;
+        Ok(AdoptPlan::Open { base: Box::new(base), name })
+    }
+
     fn move_files(&self, store: &Arc<Store>, roster: Roster, key: &WorkerKey, name: &str, new_name: &str) -> Result<(), String> {
         let mut undo: Vec<Undo> = vec![];
         let (from, to) = (name.to_string(), new_name.to_string());
@@ -453,37 +480,17 @@ impl AcpAdmin for AcpAdminImpl {
         Ok(json!({ "kind": "acp", "pid": pid, "handoff_done": false }))
     }
 
+    fn adopt_check(&self, session_id: &str, cwd: &str) -> Result<(), String> {
+        let env = (self.adopt)().ok_or("沒有可以接手的 Grok 工作者設定")?;
+        self.adopt_plan(&env, session_id, cwd).map(|_| ())
+    }
+
     fn adopt(&self, session_id: &str, cwd: &str) -> Result<Value, String> {
         let env = (self.adopt)().ok_or("沒有可以接手的 Grok 工作者設定")?;
-        let using = self.workers.lock().unwrap().iter().find(|s| !session_id.is_empty() && env.store.get(s.handle.cfg()) == session_id).map(|s| s.name.clone());
-        if let Some(name) = using {
-            return Ok(json!({ "kind": "adopt", "name": name, "already": true }));
-        }
-        // 以現有的 Grok 工作者（名單引擎 grok、標準 ACP）的設定為底；沒有就不做，不猜指令
-        let existing = self
-            .workers
-            .lock()
-            .unwrap()
-            .iter()
-            .map(|s| s.handle.cfg().clone())
-            .find(|c| c.roster_engine == "grok" && c.protocol == "acp" && !c.adopted);
-        let base = match existing {
-            Some(c) => c,
-            None => (env.base)(cwd)?,
+        let (base, name) = match self.adopt_plan(&env, session_id, cwd)? {
+            AdoptPlan::Already(name) => return Ok(json!({ "kind": "adopt", "name": name, "already": true })),
+            AdoptPlan::Open { base, name } => (base, name),
         };
-        let mut name = super::grok_adopt::worker_name(cwd, "");
-        if let Some(w) = self.holder_of(&name) {
-            if env.store.get(w.cfg()) == session_id {
-                return Ok(json!({ "kind": "adopt", "name": name, "already": true }));
-            }
-            name = super::grok_adopt::worker_name(cwd, session_id);
-            if let Some(w) = self.holder_of(&name) {
-                if env.store.get(w.cfg()) == session_id {
-                    return Ok(json!({ "kind": "adopt", "name": name, "already": true }));
-                }
-                return Err("已經有同名的專屬工作者在用別的對話，沒辦法再開".into());
-            }
-        }
         let cfg = Arc::new(super::grok_adopt::adopted_cfg(&base, &name, cwd));
         env.store.set(&cfg, session_id);
         let w = (env.make)(cfg.clone());

@@ -47,7 +47,8 @@ test('接手：送出前一定要勾「我已了解」（二次確認），沒�
   const { ADOPT_ACK } = await import('../../ui/lib/partner/partner-ops.mjs')
   const f = GROK()
   const item = menuItems(f, ctx).find(i => i.key === 'handover')
-  assert.match(ADOPT_ACK, /關掉終端機/)
+  assert.match(ADOPT_ACK, /會先關掉原本的 grok（終端機留著）/)
+  assert.match(ADOPT_ACK, /看不到它忙不忙，正在做的事會被中斷/)
   assert.match(opFormError(f, 'handover', { note: '' }, item), /勾選/)
   assert.equal(opFormError(f, 'handover', { ack: true }, item), '')
   assert.equal(opFormError(W('H', '小文'), 'handover', {}, menuItems(W('H', '小文'), ctx).find(i => i.key === 'handover')), '', '一般夥伴不受影響')
@@ -55,15 +56,16 @@ test('接手：送出前一定要勾「我已了解」（二次確認），沒�
   assert.ok(!('partner_id' in buildOpRequest(f, 'handover', { ack: true })))
 })
 
-test('接手完成：一行字說專屬工作者載入了同一段對話；成功後不再重複「先關掉終端機那個 grok」（接手前確認視窗已有）；不出現交接檔與「新視窗」', () => {
-  const v = opProgressView({ status: 'ok', result: { kind: 'adopt', name: 'grok-接手-專案', already: false } }, { op: 'handover' })
+test('#6512 接手完成：一行字說專屬工作者載入了同一段對話、原本的已關閉；不出現交接檔與「新視窗」', () => {
+  const v = opProgressView({ status: 'ok', result: { kind: 'adopt', name: 'grok-接手-專案', already: false, closed: true } }, { op: 'handover' })
   assert.equal(v.phase, 'done')
-  assert.equal(v.text, '已接手，專屬工作者「grok-接手-專案」載入了同一段對話')
+  assert.equal(v.text, '已接手，專屬工作者「grok-接手-專案」載入了同一段對話，原本的 grok 已關閉')
   assert.doesNotMatch(v.text, /關掉終端機|新視窗|交接檔/)
   assert.equal(v.extra, undefined)
   assert.equal(v.steps, undefined)
   assert.equal(v.log, undefined, '接手 grok 沒有要寫進 log 的補充')
-  assert.equal(opProgressView({ status: 'ok', result: { kind: 'adopt', name: 'x', already: true } }, { op: 'handover' }).text, '已經接手過了（專屬工作者「x」）')
+  assert.equal(opProgressView({ status: 'ok', result: { kind: 'adopt', name: 'x', already: true, closed: true } }, { op: 'handover' }).text, '已經接手過了（專屬工作者「x」），原本的 grok 已關閉')
+  assert.equal(opProgressView({ status: 'ok', result: { kind: 'adopt', name: 'x', already: false } }, { op: 'handover' }).text, '已接手，專屬工作者「x」載入了同一段對話。那台電腦的 ASN 是舊版，請自己關掉終端機那個 grok', '舊版電腦不會替人關，結果要講')
   assert.match(opProgressView({ status: 'failed', detail: '找不到這個 grok 正在用的對話，所以不接手' }, { op: 'handover' }).text, /沒有成功：找不到這個 grok/)
 })
 
