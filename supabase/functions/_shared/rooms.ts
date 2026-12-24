@@ -283,7 +283,7 @@ const replayOf = (d: Json): Reply => ({ status: 200, body: { seq: d.seq, ...d.re
 export async function findRoomPost(rpc: RoomDeps["rpc"], node: string, room: string, clientId: string | null): Promise<Reply | null> {
   if (!clientId) return null;
   const { data, error } = await rpc("asn_relay_room_post_lookup", { p_node: node, p_room: room, p_client_id: clientId });
-  if (error && !rpcMissing(error)) console.error("room_post_lookup", error);
+  if (error && !rpcMissing(error)) console.error("asn_relay_room_post_lookup", error);
   return typeof data?.seq === "number" ? replayOf(data) : null;
 }
 
@@ -299,9 +299,9 @@ export async function postMessage(
   const args = {
     ...who3, p_body: body, p_mentions: mentions, ...(replyTo ? { p_reply_to_seq: replyTo } : {}), p_ask_default: ASK_CARDS_DEFAULT, p_exec_default: EXEC_CARDS_DEFAULT,
   };
-  const keyed = deps.clientId ? await deps.rpc("asn_relay_room_post_idem", { ...args, p_client_id: deps.clientId, p_reply: reply }) : null;
+  const keyed = deps.clientId ? await deps.rpc("asn_relay_room_post_reply", { ...args, p_client_id: deps.clientId, p_reply: reply }) : null;
   const res = keyed && !rpcMissing(keyed.error)
-    ? settle("asn_relay_room_post_idem", keyed)
+    ? settle("asn_relay_room_post_reply", keyed)
     : await call(deps, replyTo ? "asn_relay_room_post_reply" : "asn_relay_room_post", args);
   if (isReply(res)) return res;
   if (deps.beforeRing) await deps.beforeRing(res.data.seq);

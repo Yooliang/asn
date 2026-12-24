@@ -110,7 +110,6 @@ const badGroupName = (name: string) => name.length === 0 || [...name].length > 6
 const SIGNED_TARGET: Record<string, string> = {
   asn_relay_room_post: "asn_relay_room_post",
   asn_relay_room_post_reply: "asn_relay_room_post_reply",
-  asn_relay_room_post_idem: "asn_relay_room_post_idem",
   asn_relay_room_read: "asn_relay_group_read",
   asn_relay_room_list: "asn_relay_group_list",
   asn_relay_room_members: "asn_relay_group_members",

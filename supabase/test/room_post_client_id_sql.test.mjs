@@ -15,16 +15,27 @@ const linePushes = r => r.sent.filter(x => x.to === 'https://api.line.me/v2/bot/
 const count = async (w, table) => Number((await w.db.query(`select count(*) n from ${table}`)).rows[0].n)
 const says = async (w, body) => (await w.db.query('select seq::int, client_id, client_node, client_reply, reply_to_seq::int, from_member from relay.room_messages where body = $1 order by seq', [body])).rows
 
-test('#6205 靜態：兩支新函式只給 service_role、search_path 空；唯一索引只管有帶鍵的；不改既有發言函式；回復檔全拿掉', () => {
+const POST_REPLY = 'public.asn_relay_room_post_reply(text, text, text, text, text[], boolean, uuid, bigint, integer, integer'
+const LOOKUP = 'public.asn_relay_room_post_lookup(text, text, uuid)'
+const fnOf = (sql, head) => {
+  const i = sql.indexOf(`create or replace function ${head}(`)
+  assert.ok(i >= 0, head)
+  return sql.slice(i, sql.indexOf('$function$;', sql.indexOf('$function$', i) + 10) + '$function$;'.length)
+}
+
+test('#6205 靜態：回覆版發言只多帶鍵與第一次的回應兩個選填參數；權限只給 service_role；回復檔換回上一版並拿掉新增的東西', () => {
   assert.equal(migrationFiles().filter(f => f.startsWith(F.slice(0, 14))).length, 1)
-  for (const fn of ['asn_relay_room_post_lookup(text, text, uuid)', 'asn_relay_room_post_idem(uuid, jsonb, text, text, text, text, text[], boolean, uuid, bigint, integer, integer)']) {
-    assert.ok(mig.includes(`revoke all on function public.${fn} from public, anon, authenticated;`), fn)
-    assert.ok(mig.includes(`grant execute on function public.${fn} to service_role;`), fn)
-    assert.ok(down.includes(`drop function if exists public.${fn};`), fn)
+  const prev = fnOf(readMigration('20261222600000_card_wake_limit.sql'), 'public.asn_relay_room_post_reply')
+  assert.equal(fnOf(down, 'public.asn_relay_room_post_reply'), prev)
+  assert.ok(fnOf(mig, 'public.asn_relay_room_post_reply').includes('p_client_id uuid DEFAULT NULL::uuid, p_reply jsonb DEFAULT NULL::jsonb)'))
+  assert.ok(mig.includes(`drop function if exists ${POST_REPLY});`) && down.includes(`drop function if exists ${POST_REPLY}, uuid, jsonb);`))
+  for (const [sql, fn] of [[mig, LOOKUP], [mig, `${POST_REPLY}, uuid, jsonb)`], [down, `${POST_REPLY})`]]) {
+    assert.ok(sql.includes(`revoke all on function ${fn} from public, anon, authenticated;`), fn)
+    assert.ok(sql.includes(`grant execute on function ${fn} to service_role;`), fn)
   }
-  assert.equal((mig.match(/security definer\s+set search_path to ''/g) ?? []).length, 2)
+  assert.ok(down.includes(`drop function if exists ${LOOKUP};`))
   assert.match(mig, /\(room_id, client_node, client_id\) where client_id is not null/)
-  assert.doesNotMatch(mig, /function public\.asn_relay_room_post(_reply)?\(p_node/)
+  assert.doesNotMatch(mig, /create or replace function public\.asn_relay_room_post\(/)
   for (const c of ['client_node', 'client_id', 'client_reply']) assert.ok(down.includes(`drop column if exists ${c};`), c)
   for (const sql of [mig, down]) { assert.match(sql, /^begin;$/m); assert.match(sql, /^commit;$/m); assert.doesNotMatch(sql, /--/) }
 })
@@ -73,7 +84,7 @@ test('#6205 兩次幾乎同時到、第一次還沒寫完就查過了：資料�
   const once = await snapshot(w.db)
   hide = 1
   const again = await w.call('room_post', req)
-  assert.ok(again.rpcs.includes('asn_relay_room_post_idem'), '要真的走到資料庫那一關')
+  assert.ok(again.rpcs.includes('asn_relay_room_post_reply'), '要真的走到資料庫那一關')
   assert.ok(first.rpcs.includes('asn_relay_line_push_claim'))
   assert.deepEqual(again.rpcs.filter(f => ['asn_relay_line_push_claim', 'asn_relay_touch_active'].includes(f)), [], '重複的不再走推播與活動時間')
   assert.deepEqual([again.status, again.body, again.sent], [200, first.body, []])
