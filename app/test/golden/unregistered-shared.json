@@ -45,10 +45,6 @@
     "app/ui/lib/mobile/mobile-guides.mjs": [
       "GUIDE_ENTRY_LABEL"
     ],
-    "app/ui/lib/mobile/mobile-rooms.mjs": [
-      "isRoomChat",
-      "roomIdOf"
-    ],
     "app/ui/lib/partner/archive.mjs": [
       "activeFriends",
       "isArchived",
