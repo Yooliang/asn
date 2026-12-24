@@ -297,21 +297,25 @@ pub async fn run_loop(mut core: Core, mut lines: mpsc::UnboundedReceiver<WorkerL
     core.refresh_roster(now()).await;
     core.pull("startup", now()).await;
     let poll_dur = std::time::Duration::from_millis(core.cfg.poll_ms.max(10));
-    let mut next_poll = tokio::time::Instant::now() + poll_dur;
+    let mut polls = core.relay.link.polls.watch();
+    let mut pulled = std::time::Instant::now();
+    let mut asked = pulled;
     loop {
+        let (slow, unpushed_at) = (polls.is_slow(), asked.max(pulled) + poll_dur);
         tokio::select! {
             Some(l) = lines.recv() => core.on_worker_line(l, now()).await,
             Some(ev) = launched.recv() => core.on_launched(ev, now()).await,
             Some(ev) = engine_events.recv() => core.on_engine_event(ev, now()).await,
-            _ = wake.notified() => { core.pull("bell", now()).await; next_poll = tokio::time::Instant::now() + poll_dur; }
+            _ = wake.notified() => { core.pull("bell", now()).await; pulled = std::time::Instant::now(); }
             _ = mail_wake.notified() => core.pull_mail("bell-mail", now()).await,
             _ = room_wake.notified() => core.pull_rooms(now()).await,
-            _ = tokio::time::sleep_until(next_poll) => { core.pull("poll", now()).await; next_poll = tokio::time::Instant::now() + poll_dur; }
+            _ = polls.due(crate::poll_pace::Poll::Mail, poll_dur, pulled) => { core.pull("poll", now()).await; pulled = std::time::Instant::now(); }
+            _ = tokio::time::sleep_until(unpushed_at.into()), if slow => { core.pull_unpushed(now()).await; asked = std::time::Instant::now(); }
             _ = roster.tick() => core.refresh_roster(now()).await,
             _ = watch.tick(), if watch_on => { core.watch_local(now()).await; }
             _ = tick.tick() => {
                 core.tick(now()).await;
-                if core.retry_due(now()) { core.pull("retry", now()).await; next_poll = tokio::time::Instant::now() + poll_dur; }
+                if core.retry_due(now()) { core.pull("retry", now()).await; pulled = std::time::Instant::now(); }
             }
             _ = shutdown.notified() => break,
         }

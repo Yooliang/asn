@@ -288,7 +288,7 @@ async fn _6222_權限回答_門鈴與連線兩條路徑_叫醒後領取_不是�
             tracker.plan(&[offer(&key, &"a".repeat(64))], NOW);
         }
         tracker.created(&key, mine, NOW);
-        assert!(should_take(tracker.has_active(), 0, true), "叫醒就領，不等保底");
+        assert!(should_take(tracker.has_active(), 0, TAKE_FALLBACK_SECS, true), "叫醒就領，不等保底");
         assert!(live::take_step(&relay, &terms, d.path(), &mut tracker).await);
         let results = backend.bodies("perm_req_result");
         let told: Vec<_> = results.iter().map(|b| (b["id"].as_str().unwrap(), b["status"].as_str().unwrap(), b["detail"].as_str().unwrap())).collect();

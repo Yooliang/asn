@@ -21,6 +21,8 @@ mod background;
 mod replaced;
 #[path = "link_retry_tests.rs"]
 mod retry;
+#[path = "link_slow_poll_tests.rs"]
+mod slow_poll;
 #[path = "link_uplink_tests.rs"]
 mod uplink;
 #[cfg(term_host)]
@@ -203,10 +205,14 @@ fn phone(base: &str, settings: Option<Value>, pace: Pace) -> Rig {
     rig_of(Relay::new(base.to_string(), "fake-test-key".into(), "node-a".into(), "手機".into()).with_foreground_report(), settings, pace)
 }
 
+fn save_settings(dir: &std::path::Path, v: &Value) {
+    std::fs::write(dir.join("settings.json"), v.to_string()).unwrap();
+}
+
 fn rig_of(relay: Relay, settings: Option<Value>, pace: Pace) -> Rig {
     let dir = tempfile::tempdir().unwrap();
     if let Some(v) = settings {
-        std::fs::write(dir.path().join("settings.json"), v.to_string()).unwrap();
+        save_settings(dir.path(), &v);
     }
     let relay = Arc::new(relay);
     let logs = Arc::new(Mutex::new(vec![]));

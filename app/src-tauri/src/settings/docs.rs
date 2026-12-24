@@ -38,6 +38,8 @@ mod names_doc {
         pub link_enabled: bool,
         #[serde(deserialize_with = "lenient", skip_serializing_if = "std::ops::Not::not")]
         pub link_uplink: bool,
+        #[serde(deserialize_with = "lenient", skip_serializing_if = "std::ops::Not::not")]
+        pub link_slow_poll: bool,
         #[serde(flatten)]
         pub extra: Map<String, Value>,
     }

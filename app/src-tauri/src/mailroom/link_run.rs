@@ -1,6 +1,7 @@
 use crate::bell::{bell_kind, Ring};
 use crate::link_core::{LinkConfig, LinkCore, LINK_CLOSE_REPLACED};
 use crate::link_uplink::{Answer, Desk, Door};
+use crate::poll_pace::{Health, PollPace};
 use crate::relay::presence_token::{fail_kind_of_err, parse_token, renew_delay, retry_delay, FailKind};
 use crate::relay::{jittered_ms, Relay};
 use futures_util::{SinkExt, StreamExt};
@@ -33,11 +34,12 @@ pub(crate) struct Rings {
     retries: watch::Sender<u64>,
     pub(crate) door: Arc<Door>,
     on: AtomicBool,
+    pub(crate) polls: PollPace,
 }
 
 impl Default for Rings {
     fn default() -> Rings {
-        Rings { out: broadcast::channel(RING_BACKLOG).0, turns: watch::channel(0).0, replaced: watch::channel(false).0, retries: watch::channel(0).0, door: Default::default(), on: AtomicBool::new(false) }
+        Rings { out: broadcast::channel(RING_BACKLOG).0, turns: watch::channel(0).0, replaced: watch::channel(false).0, retries: watch::channel(0).0, door: Default::default(), on: AtomicBool::new(false), polls: PollPace::default() }
     }
 }
 
@@ -147,6 +149,7 @@ pub(crate) async fn hear(mut rings: broadcast::Receiver<Ring>, url: String, topi
 #[derive(Clone)]
 pub(crate) struct Sinks {
     pub(crate) ring: Arc<dyn Fn(Ring) + Send + Sync>,
+    pub(crate) health: Arc<dyn Fn(Health) + Send + Sync>,
     pub(crate) log: Arc<dyn Fn(&str) + Send + Sync>,
 }
 
@@ -175,6 +178,14 @@ impl Pace {
                 Duration::from_millis(jittered_ms(base.as_millis() as u64, (self.jitter)()))
             }
         }
+    }
+}
+
+struct LostOnLeave(Arc<dyn Fn(Health) + Send + Sync>);
+
+impl Drop for LostOnLeave {
+    fn drop(&mut self) {
+        (self.0)(Health::Lost);
     }
 }
 
@@ -291,7 +302,18 @@ where
         Ok(())
     }
 
+    fn note_health(&self, frame: &Value, calm_from: &mut Instant) {
+        if self.core.snapshot()["misses"] != 0 {
+            *calm_from = Instant::now();
+            (self.sinks.health)(Health::Lost);
+        } else if is(frame, "pong") && calm_from.elapsed() >= self.pace.steady {
+            (self.sinks.health)(Health::Well);
+        }
+    }
+
     async fn stay(&mut self, mut ws: Socket, front: &mut Front) -> Option<Fall> {
+        let _leave = LostOnLeave(self.sinks.health.clone());
+        let mut calm_from = Instant::now();
         let opened = self.feed(json!({"t": "opened"}));
         if let Err(fall) = self.act(opened, &Value::Null, &mut ws).await {
             return Some(fall);
@@ -315,6 +337,7 @@ where
             let mut frame = Value::Null;
             let actions = tokio::select! {
                 _ = front.gone() => {
+                    (self.sinks.health)(Health::Away);
                     tokio::time::timeout(CLOSE_WAIT, ws.close(None)).await.ok();
                     return None;
                 }
@@ -362,6 +385,7 @@ where
                     Some(Err(_)) | None => return Some(Fall::closed(None)),
                 },
             };
+            self.note_health(&frame, &mut calm_from);
             if let Err(fall) = self.act(actions, &frame, &mut ws).await {
                 return Some(fall);
             }
@@ -485,7 +509,13 @@ pub(crate) fn start_with(relay: Arc<Relay>, data_dir: &Path, pace: Pace) -> Opti
     let front = Front::of(relay.clone());
     let desk = Desk::new(flags.link_uplink.then(|| relay.link.door.clone()));
     let (ring_to, log_to) = (relay.clone(), relay.clone());
-    let sinks = Sinks { ring: Arc::new(move |r| ring_to.link.ring(r)), log: Arc::new(move |l| log_to.log_line(l)) };
+    let (health_to, dir) = (relay.clone(), data_dir.to_path_buf());
+    let health = move |h| {
+        if let Some(line) = health_to.link.polls.set(h, || crate::settings::peek_in::<crate::settings::NamesDoc>(&dir).value.link_slow_poll) {
+            health_to.log_line(line);
+        }
+    };
+    let sinks = Sinks { ring: Arc::new(move |r| ring_to.link.ring(r)), health: Arc::new(health), log: Arc::new(move |l| log_to.log_line(l)) };
     let fetch = move || {
         let r = relay.clone();
         async move { r.api_with("link_token", Some(json!({})), Duration::from_secs(15)).await }
