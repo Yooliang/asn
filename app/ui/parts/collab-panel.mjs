@@ -8,7 +8,7 @@ export const AsnCollabPanel = {
   props: { api: { type: Object, default: null }, screen: { type: Object, default: null } },
   setup(props) {
     const { reactive, onMounted, onBeforeUnmount, computed } = globalThis.Vue
-    const state = reactive(newCollabState())
+    const state = reactive(newCollabState()), typing = reactive({})
     const flow = createCollab({ state, ...(props.api ? { api: props.api } : {}) })
     let stopPoll = null
     onMounted(() => {
@@ -19,7 +19,7 @@ export const AsnCollabPanel = {
     const searching = computed(() => Boolean(state.q.trim()))
     const list = computed(() => (searching.value ? state.found ?? [] : state.rows))
     const kinds = [{ value: 'ask', label: COLLAB_TEXT.ask }, { value: 'exec', label: COLLAB_TEXT.exec }]
-    return { T: COLLAB_TEXT, state, flow, searching, list, kinds }
+    return { T: COLLAB_TEXT, state, typing, flow, searching, list, kinds }
   },
   template: `<div class="launch-set collab-set m-form">
     <asn-status v-if="!state.loaded" kind="busy"></asn-status>
@@ -31,7 +31,7 @@ export const AsnCollabPanel = {
         <asn-note v-if="state.saved === null">{{ T.noDefaults }}</asn-note>
         <template v-else>
           <label class="launch-max" v-for="k in kinds" :key="k.value">{{ k.label }}
-            <input class="set-input" type="number" min="0" :value="state[k.value]" :disabled="state.saving" @change="flow.setDefault(k.value, $event.target.value) || ($event.target.value = state[k.value])">
+            <input class="set-input" type="number" min="0" :value="typing[k.value] ?? state[k.value]" :disabled="state.saving" @input="typing[k.value] = $event.target.value" @blur="delete typing[k.value]" @change="delete typing[k.value]; flow.setDefault(k.value, $event.target.value) || ($event.target.value = state[k.value])">
             張
           </label>
           <asn-status v-if="state.defaultError" kind="fail" :text="state.defaultError"></asn-status>
@@ -47,7 +47,7 @@ export const AsnCollabPanel = {
       <section class="set-card collab-need" :aria-label="T.emptyTitle">
         <header class="vendor-h"><b>{{ T.emptyTitle }}</b></header>
         <label class="launch-max">{{ T.findLabel }}
-          <input class="set-input" type="search" :placeholder="T.findPlaceholder" :value="state.q" @change="flow.find($event.target.value)">
+          <input class="set-input" type="search" :placeholder="T.findPlaceholder" :value="typing.q ?? state.q" @input="typing.q = $event.target.value" @blur="delete typing.q" @change="delete typing.q; flow.find($event.target.value)">
         </label>
         <asn-status v-if="state.finding" kind="busy"></asn-status>
         <asn-status v-else-if="state.findError" kind="fail" :text="state.findError"></asn-status>

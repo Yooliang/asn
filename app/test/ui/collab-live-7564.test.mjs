@@ -12,8 +12,11 @@ async function opened(t, back = { rows: [] }) {
   const scr = { on: true, fn: null }
   const screen = { visible: () => scr.on, refresh: async () => {}, onVisibility: f => { scr.fn = f; return () => { scr.fn = null } } }
   const calls = []
-  const api = { act: async a => {
+  const api = { act: async (a, body) => {
     calls.push(a)
+    if (a === 'group_card_default_set') { if (back.saving) await back.saving; back.defaults = body; return body }
+    if (a === 'group_card_grant') { if (back.granted) back.rows = back.granted; return {} }
+    if (back.stale) { const old = back.stale; back.stale = null; await old.gate; return { defaults: old.defaults, rows: old.rows } }
     if (back.fail) throw new Error('group_unavailable')
     if (back.gate) await back.gate
     return { defaults: back.defaults ?? { ask: 10, exec: 3 }, rows: back.rows }
@@ -108,6 +111,98 @@ test('#7564：正在幫人補卡時不換清單，剛送出去的那一次重讀
     await p.minute()
     assert.equal(p.calls.length, 2)
     assert.deepEqual(p.names(), ['王小姐 · 問「財務」'])
+  } finally { p.m.unmount() }
+})
+
+const gate = () => { let open; return [new Promise(r => { open = r }), () => open()] }
+const type = (el, v, m) => { el.focus(); el.value = v; return m.trigger(el, 'input') }
+
+test('#7564：存好預設張數之後，之前送出的重讀才回來，不把舊的蓋回去', async t => {
+  const p = await opened(t)
+  try {
+    const [wait, open] = gate()
+    p.back.stale = { gate: wait, defaults: { ask: 10, exec: 3 }, rows: [] }
+    await p.minute()
+    const ask = () => p.m.findAll('.collab-defaults input')[0]
+    ask().value = '20'
+    await p.m.trigger(ask(), 'change')
+    await p.m.trigger(p.m.findByText(COLLAB_TEXT.save), 'click')
+    await settle(p.m)
+    assert.ok(has(p.m, COLLAB_TEXT.saved))
+    open()
+    await settle(p.m)
+    assert.equal(ask().value, '20')
+    await p.minute()
+    assert.equal(ask().value, '20')
+  } finally { p.m.unmount() }
+})
+
+test('#7564：正在存預設張數時不重讀', async t => {
+  const p = await opened(t)
+  try {
+    const [wait, open] = gate()
+    p.back.saving = wait
+    const ask = p.m.findAll('.collab-defaults input')[0]
+    ask.value = '20'
+    await p.m.trigger(ask, 'change')
+    await p.m.trigger(p.m.findByText(COLLAB_TEXT.save), 'click')
+    await p.minute()
+    assert.deepEqual(p.calls, ['group_card_empty_list', 'group_card_default_set'])
+    open()
+    await settle(p.m)
+    assert.ok(has(p.m, COLLAB_TEXT.saved))
+  } finally { p.m.unmount() }
+})
+
+test('#7564：補完卡之後，之前送出的重讀才回來，不把剛補好的人放回清單', async t => {
+  const p = await opened(t, { rows: [row(1, '王小姐')] })
+  try {
+    const [wait, open] = gate()
+    p.back.stale = { gate: wait, defaults: { ask: 10, exec: 3 }, rows: [row(1, '王小姐')] }
+    p.back.granted = []
+    await p.minute()
+    await p.m.trigger(p.m.find('.launch-cwd-list .asn-btn'), 'click')
+    await p.m.trigger(p.m.findAll('.collab-grant .asn-btn').at(-1), 'click')
+    await settle(p.m)
+    assert.deepEqual(p.names(), [])
+    open()
+    await settle(p.m)
+    assert.deepEqual(p.names(), [])
+  } finally { p.m.unmount() }
+})
+
+test('#7564：補好了但清單沒更新的那句，下一次讀到就收掉', async t => {
+  const p = await opened(t, { rows: [row(1, '王小姐')] })
+  try {
+    await p.m.trigger(p.m.find('.launch-cwd-list .asn-btn'), 'click')
+    p.back.fail = 'list'
+    await p.m.trigger(p.m.findAll('.collab-grant .asn-btn').at(-1), 'click')
+    await settle(p.m)
+    assert.ok(has(p.m, COLLAB_TEXT.refreshFailed))
+    p.back.fail = false
+    p.back.rows = []
+    await p.minute()
+    assert.ok(!has(p.m, COLLAB_TEXT.refreshFailed) && has(p.m, COLLAB_TEXT.noneEmpty))
+  } finally { p.m.unmount() }
+})
+
+test('#7564：打字打到一半、還沒離開那一格，重讀不會清掉；離開後照後台的', async t => {
+  const p = await opened(t)
+  try {
+    const ask = () => p.m.findAll('.collab-defaults input')[0], who = () => p.m.find('.collab-need input')
+    await type(ask(), '20', p.m)
+    p.back.rows = [row(1, '王小姐')]
+    p.back.defaults = { ask: 7, exec: 7 }
+    await p.minute()
+    assert.deepEqual([ask().value, p.names().length], ['20', 1])
+    await p.m.trigger(ask(), 'blur')
+    assert.equal(ask().value, '7')
+    await type(who(), '王小', p.m)
+    p.back.rows = []
+    await p.minute()
+    assert.equal(who().value, '王小')
+    await p.m.trigger(who(), 'blur')
+    assert.equal(who().value, '')
   } finally { p.m.unmount() }
 })
 
