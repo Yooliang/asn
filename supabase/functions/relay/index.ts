@@ -1,5 +1,6 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { handlePairAction, isPairCall, SYNC_BELL } from "../_shared/pairs.ts";
+import { handleNodeRead, isNodeRead } from "../_shared/node_read.ts";
 import { handleNodeRoomAction, type RoomDeps, syncNodeAuto } from "../_shared/rooms.ts";
 import { linePushAfterPost, linePushDeps } from "../_shared/line_push.ts";
 import { rankFromEnv } from "../_shared/wake_rank.ts";
@@ -1108,6 +1109,8 @@ async function handle(req: Request): Promise<Response> {
     const pair = isPairCall(action, params);
     if (pair || action === "room_post" || action === "room_read" || action === "room_list") {
       const signed = await signedUserId(accountDeps.verifyJwt, req.headers.get(SIGN_HEADER));
+      const byNode = isNodeRead(action, params) ? await handleNodeRead(deps, me, signed, params) : null;
+      if (byNode) return json(byNode.status, byNode.body);
       if (pair) {
         const r = await handlePairAction({
           rpc, ring, wakeBell: MAIL_BELL, signedUser: signed, push: () => signal.background(notifyPairPush({ rpc: async (fn, args) => await db.rpc(fn, args), fcm }, me.id)),
