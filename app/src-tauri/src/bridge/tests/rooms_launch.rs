@@ -114,7 +114,6 @@ async fn 群組_只轉_for_me_點名轉給對的視窗_標頭提示與上下文_
     assert!(!rs.is_empty() && rs.iter().all(|r| !r["since"].is_null() && r["mark"].is_null() && r["receipts"] == "0"));
     assert!(rs.iter().any(|r| r["as_agent"] == "T-視窗甲" && r["since"] == 1));
     assert!(rs.iter().any(|r| r["as_agent"].is_null() && r["since"] == 1));
-    // 轉交完成（worker 回 SENT）：群組訊息不 ack
     let ids: Vec<String> = f.iter().map(|x| x.0.clone()).collect();
     for i in &ids {
         worker_ok(&mut h.core, i, T0 + 10).await;

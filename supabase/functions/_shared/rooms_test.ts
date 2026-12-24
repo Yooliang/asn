@@ -171,7 +171,6 @@ Deno.test("收發室說不要讀取狀況時，只回訊息和它會用到的欄
   assertEquals([kept.for_me, kept.body, kept.mentions], [true, "閒聊", ["w02"]]);
 });
 
-// ── 同時叫醒多個 AI 的順位（#230）：後台給每封 for_me 的信一個穩定的順位，橋依順位延遲 ──
 const AIS: RoomMember[] = [
   { key: "~owner", name: "擁有者", kind: "owner" },
   { key: "w02", name: "W02", label: "W02（擁有者）", kind: "claude" },
