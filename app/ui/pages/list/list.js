@@ -331,7 +331,6 @@ const app = createApp({
     const explore = reactive(useExplore({ topShown, paneOnly, goTop, backToList }))
     const quotaReaders = createQuotaReaders({ invoke, onShareChanged: () => { void accounts.refreshRoster() }, reactive })
     if (caps.quotaReader) void quotaReaders.load()
-    // 帳號卡設備列的「切換」：不跳框，結果在那一列下方原位顯示；成功後重讀列表，卡片頂端與設備列一起變（#2111 ③）
     const switchAccountRow = v => {
       const vendor = v?.vendor === 'grok' ? 'grok' : 'claude'
       const email = String(v?.email ?? ''), node = String(v?.node ?? '')
