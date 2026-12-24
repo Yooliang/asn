@@ -77,6 +77,57 @@ export const rustProd = text => {
   }
   return out + clean.slice(pos)
 }
+const TEST_ATTR = /#\[cfg\((?:test|all\(test\b[^\]]*)\)\]/g
+const LOG_CALL = /\b(?:elog|olog)!\s*\(|\.line\(|\b(?:\w*_)?log(?:_line)?\(/g
+const ITEM = /^(?:pub(?:\([^)]*\))?\s+)?(?:async\s+|unsafe\s+|const\s+|extern\s+\S+\s+)*(?:fn|impl|mod|struct|enum|union|trait|const|static|use|type|extern|macro_rules!|let)\b/
+const OPEN = '([{', CLOSE = ')]}'
+const closeOf = (shape, at) => {
+  let depth = 0
+  for (let i = at; i < shape.length; i++) {
+    if (OPEN.includes(shape[i])) depth++
+    else if (CLOSE.includes(shape[i]) && --depth === 0) return i + 1
+  }
+  return shape.length
+}
+function itemEnd(shape, from) {
+  let i = from
+  const skip = () => { while (/\s/.test(shape[i] ?? '')) i++ }
+  for (skip(); shape[i] === '#'; skip()) i = closeOf(shape, shape.indexOf('[', i))
+  const isItem = ITEM.test(shape.slice(i, i + 120)), isLet = /^let\b/.test(shape.slice(i, i + 4))
+  for (; i < shape.length; i++) {
+    const c = shape[i]
+    if (c === ';' || (c === ',' && !isItem)) return i + 1
+    if (CLOSE.includes(c)) return i
+    if (OPEN.includes(c)) {
+      i = closeOf(shape, i) - 1
+      if (c === '{' && !isLet && !/^\s*(?:else\b|\.|\?)/.test(shape.slice(i + 1, i + 40))) return i + 1
+    }
+  }
+  return shape.length
+}
+function blankSpans(text, shape, re, endOf) {
+  let out = '', pos = 0
+  for (const m of shape.matchAll(re)) {
+    if (m.index < pos) continue
+    const end = endOf(m.index, m.index + m[0].length)
+    out += text.slice(pos, m.index) + blank(text.slice(m.index, end))
+    pos = end
+  }
+  return out + text.slice(pos)
+}
+export function rustShown(text) {
+  const shape = maskRust(text, true)
+  const prod = blankSpans(maskRust(text, false), shape, TEST_ATTR, (_, after) => itemEnd(shape, after))
+  return blankSpans(prod, maskRust(prod, true), LOG_CALL, (_, after) => closeOf(shape, after - 1))
+}
+export function rustTestMods(text) {
+  const shape = maskRust(text, true), clean = maskRust(text, false)
+  return [...shape.matchAll(TEST_ATTR)].flatMap(m => {
+    const item = clean.slice(m.index + m[0].length, itemEnd(shape, m.index + m[0].length))
+    const mod = /\bmod\s+(\w+)\s*;\s*$/.exec(item)
+    return mod ? [{ name: mod[1], path: /#\[path\s*=\s*"([^"]+)"\]/.exec(item)?.[1] ?? null }] : []
+  })
+}
 export function extractBase(repoDir, ref) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'base-'))
   const paths = ['app/ui', 'app/src-tauri/src', 'app/src-tauri/gen/android/app/src']

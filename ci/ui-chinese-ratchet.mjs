@@ -4,8 +4,11 @@ import { writeFileDeep } from '../build/lib/file-out.mjs'
 import { isMainScript, repoRoot, root, uiDir } from '../build/lib/root.mjs'
 import { STRIP, baselineGrowth, renamedSince } from './comment-lines.mjs'
 import { existsAt, resolveBaseRef } from '../app/test/helpers/pr-base.mjs'
+import { isRustTestFile, rustShown, rustTestMods } from '../app/test/helpers/rust-source-scan.mjs'
 
 export const BASELINE = path.join(root, 'test', 'golden', 'ui-chinese-baseline.json')
+export const RUST_BASELINE = path.join(root, 'test', 'golden', 'rust-chinese-baseline.json')
+export const RUST_NOTE = '電腦版（app/src-tauri/src）每個檔「不是註解、不是測試、不是寫記錄、含中文的程式行」數，只准減少：把句子搬進字串表之後，用 node ../ci/ui-chinese-ratchet.mjs --update 把基準降下來；新的寫死中文不准加進基準，給人看的句子請走字串表。改名、拆檔的規則跟畫面那份一樣。規則見 #6546'
 export const NOTE = '畫面（app/ui）每個檔「不是註解、含中文的程式行」數，只准減少：把句子搬進字串表之後，用 node ../ci/ui-chinese-ratchet.mjs --update 把基準降下來；新的寫死中文不准加進基準，請改走字串表的 t()；改名沿用舊路徑的基準，拆檔只要總行數不增加就能進基準。規則見 #6543'
 export const EXCLUDED = Object.freeze(['app/ui/lib/i18n/catalog.mjs', 'app/ui/lib/voice/s2t-table.mjs'])
 const SKIP_DIRS = new Set(['vendor', 'node_modules'])
@@ -41,13 +44,44 @@ export function scanUiChinese(dir = uiDir) {
   return { files, scanned }
 }
 
+const rustDir = path.join(root, 'src-tauri', 'src')
+const rustFiles = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => {
+  const full = path.join(dir, e.name)
+  if (e.isDirectory()) return e.name === 'tests' ? [] : rustFiles(full)
+  return e.name.endsWith('.rs') ? [full] : []
+})
+
+export const countRustChineseLines = text => rustShown(String(text).replace(/\r\n/g, '\n')).split('\n').filter(line => CHINESE.test(line)).length
+
+export function scanRustChinese(dir = rustDir) {
+  const all = new Map(rustFiles(dir).map(f => [f, fs.readFileSync(f, 'utf8')]))
+  const testOnly = new Set()
+  for (const [file, text] of all) {
+    const base = path.basename(file, '.rs')
+    const kids = ['mod', 'lib', 'main'].includes(base) ? path.dirname(file) : path.join(path.dirname(file), base)
+    for (const m of rustTestMods(text)) {
+      for (const f of m.path ? [path.join(path.dirname(file), m.path)] : [path.join(kids, `${m.name}.rs`), path.join(kids, m.name, 'mod.rs')]) testOnly.add(path.normalize(f))
+    }
+  }
+  const under = file => [...testOnly].some(t => file === t || file.startsWith(`${t.endsWith(`${path.sep}mod.rs`) ? path.dirname(t) : t.slice(0, -3)}${path.sep}`))
+  const files = {}
+  let scanned = 0
+  for (const [file, text] of [...all].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    if (isRustTestFile(path.basename(file)) || under(file)) continue
+    scanned++
+    const n = countRustChineseLines(text)
+    if (n > 0) files[path.relative(repoRoot, file).split(path.sep).join('/')] = n
+  }
+  return { files, scanned }
+}
+
 export function readBaseline(file = BASELINE) {
   return JSON.parse(fs.readFileSync(file, 'utf8')).files
 }
 
-export function baselineText(files) {
+export function baselineText(files, note = NOTE) {
   const sorted = Object.fromEntries(Object.entries(files).filter(([, n]) => n > 0).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
-  return `${JSON.stringify({ note: NOTE, files: sorted }, null, 2)}\n`
+  return `${JSON.stringify({ note, files: sorted }, null, 2)}\n`
 }
 
 const totalOf = files => Object.values(files).reduce((a, b) => a + b, 0)
@@ -110,27 +144,33 @@ export const explainBetter = better => better.length
   ? `這些檔寫死的中文已經變少，基準要跟著降（在 app 資料夾跑 ${UPDATE_CMD}）：\n${better.map(({ file, allowed, now }) => `  ${file}：基準 ${allowed} 行，現在 ${now} 行`).join('\n')}`
   : ''
 
+const TARGETS = [
+  { label: '畫面', file: BASELINE, note: NOTE, scan: scanUiChinese },
+  { label: '電腦版', file: RUST_BASELINE, note: RUST_NOTE, scan: scanRustChinese },
+]
+
 function main(args) {
-  const { files, scanned } = scanUiChinese()
-  const total = Object.values(files).reduce((a, b) => a + b, 0)
-  if (args.includes('--init')) {
-    if (fs.existsSync(BASELINE)) { console.error('基準檔已經存在，不重建；之後只准用 --update 往下降'); process.exit(2) }
-    writeFileDeep(BASELINE, baselineText(files))
-    console.log(`基準已建立：${Object.keys(files).length} 個檔、共 ${total} 行`)
-    return
+  const [arg, ...rest] = args
+  if (rest.length || (arg && !['--update', '--init'].includes(arg))) { console.error(`不認得的參數：${args.join(' ')}（可用 --update、--init）`); process.exit(2) }
+  const todo = arg === '--init' ? TARGETS.filter(t => !fs.existsSync(t.file)) : TARGETS
+  if (!todo.length) { console.error('基準檔已經存在，不重建；之後只准用 --update 往下降'); process.exit(2) }
+  for (const { label, file, note, scan } of todo) {
+    const { files, scanned } = scan()
+    if (arg === '--init') {
+      writeFileDeep(file, baselineText(files, note))
+      console.log(`${label}的基準已建立：${Object.keys(files).length} 個檔、共 ${totalOf(files)} 行`)
+    } else if (arg === '--update') {
+      const { ref } = resolveBaseRef(repoRoot)
+      const renames = ref ? renamedSince(repoRoot, ref) : new Map()
+      const introducing = !!ref && !existsAt(repoRoot, ref, path.relative(repoRoot, file).split(path.sep).join('/'))
+      const shrunk = nextBaseline(readBaseline(file), files, renames, introducing)
+      writeFileDeep(file, baselineText(shrunk, note))
+      console.log(`${label}的基準已降：${Object.keys(shrunk).length} 個檔、共 ${totalOf(shrunk)} 行`)
+    } else {
+      for (const [name, n] of Object.entries(files).sort((x, y) => y[1] - x[1]).slice(0, 15)) console.log(String(n).padStart(6), name)
+      console.log(`${label}：掃了 ${scanned} 個檔，${Object.keys(files).length} 個檔有寫死的中文，共 ${totalOf(files)} 行`)
+    }
   }
-  if (args.includes('--update')) {
-    const { ref } = resolveBaseRef(repoRoot)
-    const renames = ref ? renamedSince(repoRoot, ref) : new Map()
-    const introducing = !!ref && !existsAt(repoRoot, ref, 'app/test/golden/ui-chinese-baseline.json')
-    const shrunk = nextBaseline(readBaseline(), files, renames, introducing)
-    writeFileDeep(BASELINE, baselineText(shrunk))
-    console.log(`基準已降：${Object.keys(shrunk).length} 個檔、共 ${Object.values(shrunk).reduce((a, b) => a + b, 0)} 行`)
-    return
-  }
-  if (args.length) { console.error(`不認得的參數：${args.join(' ')}（可用 --update、--init）`); process.exit(2) }
-  for (const [file, n] of Object.entries(files).sort((a, b) => b[1] - a[1]).slice(0, 15)) console.log(String(n).padStart(6), file)
-  console.log(`掃了 ${scanned} 個檔，${Object.keys(files).length} 個檔有寫死的中文，共 ${total} 行`)
 }
 
 if (isMainScript(import.meta.url)) main(process.argv.slice(2))
