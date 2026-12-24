@@ -1,6 +1,7 @@
 use crate::bell::{bell_kind, Ring};
 use crate::link_core::{LinkConfig, LinkCore};
 use crate::relay::presence_token::{fail_kind_of_err, parse_token, renew_delay, retry_delay, FailKind};
+use crate::relay::{jittered_ms, Relay};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use std::future::Future;
@@ -9,7 +10,7 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use tokio::net::TcpStream;
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, watch};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::header::{HeaderValue, SEC_WEBSOCKET_PROTOCOL};
 use tokio_tungstenite::tungstenite::{Error as WsError, Message};
@@ -21,22 +22,74 @@ const APP_CLOSES: std::ops::RangeInclusive<u16> = 4000..=4999;
 const RING_BACKLOG: usize = 64;
 const OPEN_WAIT: Duration = Duration::from_secs(20);
 const TOKEN_MARGIN: Duration = Duration::from_secs(15);
+const CLOSE_WAIT: Duration = Duration::from_secs(1);
 
-pub(crate) struct Rings(broadcast::Sender<Ring>);
+pub(crate) struct Rings {
+    out: broadcast::Sender<Ring>,
+    turns: watch::Sender<u64>,
+}
 
 impl Default for Rings {
     fn default() -> Rings {
-        Rings(broadcast::channel(RING_BACKLOG).0)
+        Rings { out: broadcast::channel(RING_BACKLOG).0, turns: watch::channel(0).0 }
     }
 }
 
 impl Rings {
     pub(crate) fn subscribe(&self) -> broadcast::Receiver<Ring> {
-        self.0.subscribe()
+        self.out.subscribe()
     }
 
     pub(crate) fn ring(&self, ring: Ring) {
-        self.0.send(ring).ok();
+        self.out.send(ring).ok();
+    }
+
+    pub(crate) fn foreground_turned(&self) {
+        self.turns.send_modify(|n| *n += 1);
+    }
+}
+
+#[derive(Clone)]
+struct Front {
+    relay: Arc<Relay>,
+    turns: watch::Receiver<u64>,
+}
+
+impl Front {
+    fn of(relay: Arc<Relay>) -> Front {
+        let turns = relay.link.turns.subscribe();
+        Front { relay, turns }
+    }
+
+    async fn here(&mut self) {
+        loop {
+            self.turns.borrow_and_update();
+            if self.relay.foreground_left() != Some(Duration::ZERO) || self.turns.changed().await.is_err() {
+                return;
+            }
+        }
+    }
+
+    async fn gone(&mut self) {
+        loop {
+            match self.relay.foreground_left() {
+                None => std::future::pending().await,
+                Some(Duration::ZERO) => return,
+                Some(left) => tokio::select! {
+                    _ = self.turns.changed() => return,
+                    _ = tokio::time::sleep(left) => {}
+                },
+            }
+        }
+    }
+}
+
+async fn refill(mut front: Front, ring: Arc<dyn Fn(Ring) + Send + Sync>) {
+    front.here().await;
+    loop {
+        front.gone().await;
+        front.here().await;
+        ring(Ring::Joined);
     }
 }
 
@@ -70,13 +123,26 @@ pub(crate) struct Pace {
     pub(crate) core: LinkConfig,
     pub(crate) life: Duration,
     pub(crate) steady: Duration,
+    pub(crate) dropped: Duration,
     pub(crate) rest: fn(FailKind, u32) -> Duration,
     pub(crate) jitter: fn() -> u32,
 }
 
 impl Default for Pace {
     fn default() -> Pace {
-        Pace { core: LinkConfig::default(), life: Duration::from_secs(1800), steady: Duration::from_secs(60), rest: retry_delay, jitter: crate::relay::jitter_rand }
+        Pace { core: LinkConfig::default(), life: Duration::from_secs(1800), steady: Duration::from_secs(60), dropped: Duration::from_secs(4), rest: retry_delay, jitter: crate::relay::jitter_rand }
+    }
+}
+
+impl Pace {
+    pub(crate) fn pause(&self, kind: FailKind, steady: bool, failures: u32) -> Duration {
+        match kind {
+            FailKind::Refused => (self.rest)(kind, failures),
+            FailKind::Transient => {
+                let base = if steady { self.dropped } else { (self.rest)(kind, failures) };
+                Duration::from_millis(jittered_ms(base.as_millis() as u64, (self.jitter)()))
+            }
+        }
     }
 }
 
@@ -202,10 +268,10 @@ where
         Ok(())
     }
 
-    async fn stay(&mut self, mut ws: Socket) -> Fall {
+    async fn stay(&mut self, mut ws: Socket, front: &mut Front) -> Option<Fall> {
         let opened = self.feed(json!({"t": "opened"}));
         if let Err(fall) = self.act(opened, &Value::Null, &mut ws).await {
-            return fall;
+            return Some(fall);
         }
         (self.sinks.ring)(Ring::Joined);
         let mut renew_at = tokio::time::Instant::now() + renew_delay(self.pace.life, (self.pace.jitter)());
@@ -215,6 +281,10 @@ where
             let due = self.until_due().unwrap_or(self.pace.life);
             let mut frame = Value::Null;
             let actions = tokio::select! {
+                _ = front.gone() => {
+                    tokio::time::timeout(CLOSE_WAIT, ws.close(None)).await.ok();
+                    return None;
+                }
                 _ = tokio::time::sleep(due) => self.feed(json!({"t": "tick"})),
                 _ = tokio::time::sleep_until(renew_at), if fetching.is_none() => {
                     fetching = Some(Box::pin((self.fetch)()));
@@ -243,18 +313,18 @@ where
                         }
                         self.feed(json!({"t": "frame", "frame": frame}))
                     }
-                    Some(Ok(Message::Close(close))) => return Fall::closed(close.map(|c| c.code.into())),
+                    Some(Ok(Message::Close(close))) => return Some(Fall::closed(close.map(|c| c.code.into()))),
                     Some(Ok(_)) => continue,
-                    Some(Err(_)) | None => return Fall::closed(None),
+                    Some(Err(_)) | None => return Some(Fall::closed(None)),
                 },
             };
             if let Err(fall) = self.act(actions, &frame, &mut ws).await {
-                return fall;
+                return Some(fall);
             }
         }
     }
 
-    async fn rest(&mut self, fall: Fall, stayed: Option<Duration>) {
+    async fn rest(&mut self, fall: Fall, stayed: Option<Duration>, front: &mut Front) -> bool {
         let steady = stayed.is_some_and(|d| d >= self.pace.steady);
         if steady {
             self.failures = 0;
@@ -263,12 +333,10 @@ where
         if fall.code == Some(CLOSE_EXPIRED) {
             self.pass = None;
         }
-        let floor = if steady && fall.kind == FailKind::Transient {
-            Duration::ZERO
-        } else {
+        if !steady || fall.kind == FailKind::Refused {
             self.failures = self.failures.saturating_add(1);
-            (self.pace.rest)(fall.kind, self.failures)
-        };
+        }
+        let floor = self.pace.pause(fall.kind, steady, self.failures);
         self.feed(json!({"t": "closed", "code": fall.code}));
         let mut wait = self.until_due().unwrap_or_default().max(floor);
         if self.told != Some(fall.kind) {
@@ -276,25 +344,45 @@ where
             (self.sinks.log)(&format!("{}，{} 秒後再試，先照舊用門鈴：{}", told_text(fall.kind), wait.as_secs(), fall.why));
         }
         loop {
-            tokio::time::sleep(wait).await;
+            tokio::select! {
+                _ = front.gone(), if fall.kind == FailKind::Transient => return false,
+                _ = tokio::time::sleep(wait) => {}
+            }
             if self.feed(json!({"t": "tick"})).iter().any(|a| is(a, "connect")) {
-                return;
+                return true;
             }
             wait = self.until_due().unwrap_or(self.pace.steady).max(Duration::from_millis(1));
         }
     }
 
-    async fn run(mut self) {
-        self.feed(json!({"t": "start"}));
+    async fn keep_up(&mut self, front: &mut Front) {
         loop {
-            let (fall, stayed) = match self.open().await {
+            let opened = tokio::select! {
+                biased;
+                _ = front.gone() => return,
+                opened = self.open() => opened,
+            };
+            let (fall, stayed) = match opened {
                 Ok(ws) => {
                     let since = Instant::now();
-                    (self.stay(ws).await, Some(since.elapsed()))
+                    let Some(fall) = self.stay(ws, front).await else { return };
+                    (fall, Some(since.elapsed()))
                 }
                 Err(fall) => (fall, None),
             };
-            self.rest(fall, stayed).await;
+            if !self.rest(fall, stayed, front).await {
+                return;
+            }
+        }
+    }
+
+    async fn run(mut self, mut front: Front) {
+        loop {
+            front.here().await;
+            self.feed(json!({"t": "stop"}));
+            self.feed(json!({"t": "start"}));
+            self.keep_up(&mut front).await;
+            self.pass = None;
         }
     }
 }
@@ -306,32 +394,35 @@ fn told_text(kind: FailKind) -> &'static str {
     }
 }
 
-pub(crate) async fn run<F, Fut>(url: String, fetch: F, pace: Pace, sinks: Sinks)
+async fn run<F, Fut>(url: String, fetch: F, pace: Pace, sinks: Sinks, front: Front)
 where
     F: Fn() -> Fut,
     Fut: Future<Output = Result<Value, String>>,
 {
-    Link { url, fetch, pace, sinks, core: LinkCore::new(pace.core), born: Instant::now(), pass: None, failures: 0, told: None }.run().await
+    Link { url, fetch, pace, sinks, core: LinkCore::new(pace.core), born: Instant::now(), pass: None, failures: 0, told: None }.run(front).await
 }
 
 pub(crate) fn link_url(base: &str) -> Option<String> {
     crate::bell::ws_origin(base).map(|origin| format!("{origin}/link"))
 }
 
-pub(crate) fn start(relay: Arc<crate::relay::Relay>, data_dir: &Path) -> Option<crate::rt::JoinHandle<()>> {
+pub(crate) fn start(relay: Arc<Relay>, data_dir: &Path) -> Option<crate::rt::JoinHandle<()>> {
     start_with(relay, data_dir, Pace::default())
 }
 
-pub(crate) fn start_with(relay: Arc<crate::relay::Relay>, data_dir: &Path, pace: Pace) -> Option<crate::rt::JoinHandle<()>> {
+pub(crate) fn start_with(relay: Arc<Relay>, data_dir: &Path, pace: Pace) -> Option<crate::rt::JoinHandle<()>> {
     if !crate::settings::peek_in::<crate::settings::NamesDoc>(data_dir).value.link_enabled {
         return None;
     }
     let url = link_url(relay.base())?;
+    let front = Front::of(relay.clone());
     let (ring_to, log_to) = (relay.clone(), relay.clone());
     let sinks = Sinks { ring: Arc::new(move |r| ring_to.link.ring(r)), log: Arc::new(move |l| log_to.log_line(l)) };
     let fetch = move || {
         let r = relay.clone();
         async move { r.api_with("link_token", Some(json!({})), Duration::from_secs(15)).await }
     };
-    Some(crate::rt::spawn(run(url, fetch, pace, sinks)))
+    Some(crate::rt::spawn(async move {
+        tokio::join!(refill(front.clone(), sinks.ring.clone()), run(url, fetch, pace, sinks, front));
+    }))
 }
