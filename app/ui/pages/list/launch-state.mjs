@@ -68,7 +68,7 @@ export function showLaunchOkToast(ok) {
   notifyLaunchOk(ok.name, label, { cid, status: f?.status ?? 'online', hue: hueOf(cid || ok.name), dp: initial(ok.name), av: null })
 }
 export const stopBeingViewed = id => termRemoteApi.viewedStop(id).catch(e => console.info('[ASN] 結束觀看失敗', String(e?.message ?? e)))
-export const known = reactive({ peers: [], forgotten: [], busy: false, error: '', listError: '', forgetFail: null, renameError: '', shown: false, ownFp: '' })
+export const known = reactive({ peers: [], forgotten: [], busy: false, error: '', listError: '', loginError: '', forgetFail: null, renameError: '', shown: false, ownFp: '' })
 async function loadOwnFp() {
   try { known.ownFp = String(await knownDeviceApi.ownFingerprint() ?? '').slice(0, 16) } catch (e) { console.info('[ASN] 這台的指紋讀不到', String(e?.message ?? e)) }
 }
@@ -90,7 +90,8 @@ export async function refreshKnown() {
 }
 export async function setKnownLoginOk(node, on) {
   known.busy = true
-  try { await knownDeviceApi.setLoginOk(node, on); known.error = ''; await refreshKnown() } catch (e) { console.info('[ASN] 允許替這台登入沒改成', String(e?.message ?? e)); known.error = knownError(e) } finally { known.busy = false }
+  known.loginError = ''
+  try { await knownDeviceApi.setLoginOk(node, on); known.error = ''; await refreshKnown() } catch (e) { console.info('[ASN] 允許替這台登入沒改成', String(e?.message ?? e)); known.loginError = knownError(e) } finally { known.busy = false }
 }
 // 新設備第一次連上時「是不是取代舊的」卡片（#1860 H；手機同一份流程 lib/device/device-replace.mjs）。取代後把後台回寫的「已移除」當成拉到的新版併入，不是本機改完再推
 export const replaceSt = reactive(newReplaceState())

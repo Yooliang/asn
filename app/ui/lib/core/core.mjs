@@ -794,6 +794,7 @@ export class AsnCore {
       if (note && note !== this.savedNote) this.log(note)
       this.savedNote = note
       await withTimeout(this.store.save(data), this.stepMs, 'save')
-    } catch (e) { this.log(`save failed: ${e.message}`) }
+      this.emit('saved', null)
+    } catch (e) { this.log(`save failed: ${e.message}`); this.emit('saved', e) }
   }
 }
