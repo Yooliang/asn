@@ -1,11 +1,11 @@
 use super::dup::{RoomDup, ROOM_DUP_CLOSED, ROOM_DUP_GAVE_UP};
 use super::*;
 
-const ROOM_PAGE: usize = 100;
-const ROOM_PAGES: usize = 20;
+pub(crate) const ROOM_PAGE: usize = 100;
+pub(crate) const ROOM_PAGES: usize = 20;
 const NEW_ROOM_MS: u64 = 24 * 60 * 60 * 1000;
 
-fn first_cursor(room: &Value, mine: &Value, now: u64) -> u64 {
+pub(crate) fn first_cursor(room: &Value, mine: &Value, now: u64) -> u64 {
     let read = json_u64(mine.get("read_seq"));
     if read > 0 {
         return read;

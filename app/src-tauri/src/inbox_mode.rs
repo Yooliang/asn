@@ -297,10 +297,13 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
     tick.tick().await;
     let (mut blocked, mut warned) = (0u64, false);
     let mut own = InboxSelf::new(&cfg.dir);
+    let mut cursors = crate::bridge::rooms::Cursors::load(&cfg.dir);
     let (mut step, mut retry_at): (usize, Option<u64>) = (0, None);
     macro_rules! pull {
         ($why:expr) => {{
-            match pull_once(&*api, &mut store, &iso, &lg).await {
+            let mail = pull_once(&*api, &mut store, &iso, &lg).await;
+            let room = rooms::pull(&*api, &mut store, &mut cursors, now_ms(), &iso, &lg).await;
+            match mail.and(room) {
                 Ok(_) => {
                     step = 0;
                     retry_at = None;
@@ -333,11 +336,18 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
 pub fn spawn_bell(relay: Arc<Relay>, url: String, wake: Arc<Notify>, log: Arc<BridgeLog>) -> crate::rt::JoinHandle<()> {
     crate::rt::spawn(async move {
         let topic = crate::bell::await_topic(|| relay.api("whoami", None), |e| log.line(&format!("whoami failed: {e}"))).await;
-        crate::bell::run(url, topic, move |ring| if crate::bell::wakes_mail(ring) { wake.notify_one() }).await;
+        crate::bell::run(url, topic, move |ring| if crate::bell::bridge_pull(ring) != crate::bell::BridgePull::None { wake.notify_one() }).await;
     })
 }
 
 // ---- 給 asn-cli inbox 用 ---------------------------------------------------------------------------
+
+pub fn own_partner(dir: &Path) -> Option<crate::partner::id::PartnerId> {
+    let text = std::fs::read_to_string(dir.join("partner-directory.json")).ok()?;
+    let v: Value = serde_json::from_str(&text).ok()?;
+    let me = v.get("workers")?.as_array()?.iter().find(|w| w.get("worker_id").and_then(Value::as_str) == Some(crate::bridge::core::INBOX_WORKER_ID))?;
+    me.get("partner_id")?.as_str()?.parse().ok()
+}
 
 /// 已處理的信件 id
 pub fn done_ids(dir: &Path) -> HashSet<String> {
@@ -367,8 +377,13 @@ pub fn mark_done(dir: &Path, want: &str, now_iso: &str) -> Result<Option<String>
     Ok(Some(id))
 }
 
+pub mod rooms;
+
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod rooms_tests;
 
 #[cfg(test)]
 mod partner_tests;
