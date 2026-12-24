@@ -33,7 +33,11 @@ test('#7097 這台電腦的工具沒查到：寫「暫時查不到」；按重�
 
 test('#7097 查到了、真的沒裝：照舊寫後端給的安裝說明；裝好的照舊寫版本', async () => {
   const none = await page({ id: 'claude', binary_found: false, install_blurb: '到官網下載安裝' })
-  try { assert.equal(none.note(), '到官網下載安裝') } finally { none.m.unmount() }
+  try {
+    assert.equal(none.note(), '到官網下載安裝')
+    await none.setChecking(true)
+    assert.equal(none.note(), '到官網下載安裝')
+  } finally { none.m.unmount() }
   const ok = await page({ id: 'claude', binary_found: true, version: '2.0.31', install_blurb: '' })
   try {
     assert.equal(ok.note(), null)
