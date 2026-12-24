@@ -483,13 +483,20 @@ jobs:
     name: 手機畫面比對 ${{ matrix.shard }}/6
     needs: changes
     if: needs.changes.outputs.run == 'true' && github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.UI_SHOTS_RUNS_ON || '"ubuntu-24.04"') }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4, 5, 6]
     steps:
+      - name: 清掉上一次留在機器上的工作目錄與暫存
+        shell: bash
+        run: |
+          set -euo pipefail
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete
+          rm -rf "$RUNNER_TEMP/ui-shots"
+
       # 這張 PR 合併後的樣子（pull_request 預設拿到的是「PR 合進目標分支」的暫時提交）；深度 2 才拿得到它的第一個父提交
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
