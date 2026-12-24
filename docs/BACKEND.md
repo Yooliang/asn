@@ -166,6 +166,7 @@ LINE 註冊同意（#4409，擁有者 12-24 定「先勾同意，才建立 ASN �
 | `explore_check` | 無 | 看這次要發的：`changes`（消息、商品、廣告各新增、修改、下架哪幾筆，分類有沒有變）、`problems`、`same`（跟線上一樣）、`live_rev`、`digest`，還有整份 `doc` |
 | `explore_publish` | `live_rev`、`digest` | 發佈，兩個參數照 `explore_check` 回的帶；那之後內容或線上版本變過就回 `changed_by_other` |
 | `explore_pull` | `kind`、`key` | 立即下架：按了就發佈一次，線上只少這一件，還沒發佈的其他修改不會跟著出去；線上沒有這一件就回 `not_live` |
+| `explore_import` | 無 | 把線上那一份搬進後台（#7411）：後台還沒有的才加，已經有的不動，範例不搬。回 `added`、`kept`、`samples`、`same`（`true` 表示後台要發的跟線上一樣）；有一筆搬不進去就全部不搬 |
 | `explore_releases` | `before_rev`（可省） | 發佈紀錄，新的在前，一次 20 筆：編號、時間、誰、怎麼來的（`action`；用指令發的是 `null`）、`from_rev`（退回哪一版）、`changes`；`live_rev` 是線上那一版 |
 | `explore_rollback_check` | `rev` | 看退回那一版會變什麼：`changes`、`same`、`live_rev`、`doc`，還有 `back`（那一版裡有、後來下架的東西，`pulled` 是立即下架的） |
 | `explore_rollback` | `rev`、`live_rev`、`back` | 退回。`back` 有東西時，要把每一個 `target` 都帶回來才算確認過，少一個就回 `needs_confirm` |
