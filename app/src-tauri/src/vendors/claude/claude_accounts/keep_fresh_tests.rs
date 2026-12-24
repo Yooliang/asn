@@ -112,3 +112,64 @@ fn _7644_查不到但跟存的一樣_不多留一份_重新登入後舊的隔離
     save_current(h).unwrap();
     assert!(!quar(h).exists(), "剛登入的才算數");
 }
+
+fn timeout(c: &[u8]) -> Lookup {
+    let _ = c;
+    Lookup::Timeout
+}
+
+fn b_kept_then_old_one_live(h: &Path) -> PathBuf {
+    two_saved(h);
+    let kept = dir_of(h, "b@x.test").join(QUAR);
+    live(h, "u-b", "b@x.test", &cred_until("B2", later()));
+    switch_impl(h, "a@x.test", Fault::None, &timeout).unwrap();
+    assert!(read(kept.clone()).contains("ACCESS-B2"));
+    switch_impl(h, "b@x.test", Fault::None, &timeout).unwrap();
+    assert_eq!(read(cred_path(h)), cred("B1"), "還沒過期又查不出來：先用存的，留著的下次再查");
+    kept
+}
+
+#[test]
+fn _7644_留著的那份沒拿出來用過_登入檔變成別人的_不刪它() {
+    let d = setup();
+    let h = d.path();
+    let kept = b_kept_then_old_one_live(h);
+    fs::write(cred_path(h), cred_until("A2", later())).unwrap();
+    sw(h, "a@x.test").unwrap();
+    assert!(read(kept.clone()).contains("ACCESS-B2"), "登入檔是甲的，不代表留著的也是甲的");
+    assert!(read(dir_of(h, "a@x.test").join(CRED)).contains("ACCESS-A2"));
+    sw(h, "b@x.test").unwrap();
+    assert!(read(cred_path(h)).contains("ACCESS-B2"), "切回乙，用的是乙最新的那份");
+    assert!(!kept.exists());
+}
+
+#[test]
+fn _7644_舊的那份還核對得過_比它新的留著的不刪() {
+    let d = setup();
+    let h = d.path();
+    let kept = b_kept_then_old_one_live(h);
+    sw(h, "a@x.test").unwrap();
+    assert!(read(kept.clone()).contains("ACCESS-B2"));
+    sw(h, "b@x.test").unwrap();
+    assert!(read(cred_path(h)).contains("ACCESS-B2"));
+    assert!(!kept.exists());
+}
+
+#[test]
+fn _7644_拿出來用過的記號_切走或換一份就清掉() {
+    let d = setup();
+    let h = d.path();
+    two_saved(h);
+    let mark = dir_of(h, "a@x.test").join(QUAR_IN_USE);
+    live(h, "u-a", "a@x.test", &cred_until("A2", 5));
+    switch_impl(h, "b@x.test", Fault::None, &only_401).unwrap();
+    assert!(!mark.exists());
+    switch_impl(h, "a@x.test", Fault::None, &only_401).unwrap();
+    assert!(mark.exists(), "先用了沒核對過的，記下來");
+    fs::write(cred_path(h), cred_until("A3", 6)).unwrap();
+    switch_impl(h, "b@x.test", Fault::None, &only_401).unwrap();
+    assert!(!mark.exists() && read(quar(h)).contains("ACCESS-A3"));
+    switch_impl(h, "a@x.test", Fault::None, &only_401).unwrap();
+    sw(h, "b@x.test").unwrap();
+    assert!(!mark.exists() && !quar(h).exists(), "核對相符就都清掉");
+}

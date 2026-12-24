@@ -117,15 +117,43 @@ pub(super) fn write_usable_at(dir: &Path, now_ms: i64) -> std::io::Result<()> {
     atomic::write(&dir.join(USABLE_AT), now_ms.to_string().as_bytes(), atomic::SETTINGS)
 }
 
-pub(super) fn clear_unverified(dir: &Path) {
-    match std::fs::remove_file(dir.join(QUAR)) {
+fn remove_or_log(p: &Path) {
+    match std::fs::remove_file(p) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => elog!("帳號庫裡留著待核對的登入刪不掉：{e}"),
         _ => {}
     }
 }
 
-pub(super) fn mark_verified(dir: &Path) {
-    clear_unverified(dir);
+pub(super) fn clear_unverified(dir: &Path) {
+    remove_or_log(&dir.join(QUAR));
+    remove_or_log(&dir.join(QUAR_IN_USE));
+}
+
+pub(super) fn keep_unverified(dir: &Path, cred: &[u8]) -> std::io::Result<()> {
+    atomic::write(&dir.join(QUAR), cred, atomic::SECRET_SETTINGS)?;
+    unverified_in_use(dir, false);
+    Ok(())
+}
+
+pub(super) fn unverified_in_use(dir: &Path, on: bool) {
+    if !on {
+        return remove_or_log(&dir.join(QUAR_IN_USE));
+    }
+    if let Err(e) = atomic::write(&dir.join(QUAR_IN_USE), b"", atomic::SETTINGS) {
+        elog!("帳號庫裡記不下正在用待核對的登入：{e}");
+    }
+}
+
+pub(super) fn drop_unverified_in_use(dir: &Path) {
+    if dir.join(QUAR_IN_USE).exists() {
+        clear_unverified(dir);
+    }
+}
+
+pub(super) fn mark_verified(dir: &Path, cred: &[u8]) {
+    if !std::fs::read(dir.join(QUAR)).is_ok_and(|kept| super::switching::newer(&kept, cred)) {
+        clear_unverified(dir);
+    }
     if let Err(e) = write_usable_at(dir, crate::auth::now_ms() as i64) {
         elog!("帳號庫裡記不下上次確認可用的時間：{e}");
     }

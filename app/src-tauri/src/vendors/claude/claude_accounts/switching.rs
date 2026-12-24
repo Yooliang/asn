@@ -184,7 +184,7 @@ fn unproven(l: &Lookup, cred: &[u8]) -> bool {
     }
 }
 
-fn newer(a: &[u8], b: &[u8]) -> bool {
+pub(super) fn newer(a: &[u8], b: &[u8]) -> bool {
     matches!((crate::claude_quota::expires_at_ms(a), crate::claude_quota::expires_at_ms(b)), (Some(a), Some(b)) if a > b)
 }
 
@@ -193,7 +193,7 @@ fn give_to_owner(home: &Path, l: &Lookup, cred: &[u8]) -> R<Option<String>> {
     let real = saved_accounts(home).into_iter().find(|s| (!uuid.is_empty() && &s.uuid == uuid) || &s.email == email);
     let Some(real) = real.filter(|s| has_refresh_token(cred) && std::fs::read(s.dir.join(CRED)).is_ok_and(|old| newer(cred, &old))) else { return Ok(None) };
     atomic::write(&real.dir.join(CRED), cred, atomic::SECRET_SETTINGS)?;
-    mark_verified(&real.dir);
+    mark_verified(&real.dir, cred);
     Ok(Some(real.email))
 }
 
@@ -207,16 +207,16 @@ pub(super) fn write_back_current(home: &Path, who: &dyn Fn(&[u8]) -> Lookup, old
             if ok {
                 atomic::write(&owner.dir.join(CRED), c, atomic::SECRET_SETTINGS)?;
                 atomic::write(&owner.dir.join(FRAG), frag.as_bytes(), atomic::SETTINGS)?;
-                mark_verified(&owner.dir);
+                mark_verified(&owner.dir, c);
                 elog!("切走前核對 {}：{what}，已回存", owner.email);
             } else if unproven(&l, c) && std::fs::read(owner.dir.join(CRED)).is_ok_and(|old| &old == c) {
                 elog!("切走前核對 {}：{what}，跟存的那份一樣，不用再存", owner.email);
             } else if unproven(&l, c) {
-                atomic::write(&owner.dir.join(QUAR), c, atomic::SECRET_SETTINGS)?;
+                keep_unverified(&owner.dir, c)?;
                 elog!("切走前核對 {}：{what}，先存成隔離檔，切回時再核對", owner.email);
             } else {
                 if matches!(l, Lookup::Account { .. }) {
-                    clear_unverified(&owner.dir);
+                    drop_unverified_in_use(&owner.dir);
                 }
                 match give_to_owner(home, &l, c)? {
                     Some(real) => elog!("切走前核對 {}：{what}，存回 {real} 名下", owner.email),
@@ -251,6 +251,7 @@ pub fn switch_impl(home: &Path, email: &str, fault: Fault, who: &dyn Fn(&[u8]) -
 
     let mut tgt_cred = std::fs::read(dir.join(CRED)).ok().filter(|c| has_refresh_token(c)).unwrap_or(tgt_cred);
     let mut quar_done: Option<bool> = None;
+    let mut trying = false;
     if let Ok(q) = std::fs::read(dir.join(QUAR)) {
         let tgt_uuid = uuid_of_fragment(&tgt_frag).unwrap_or_default();
         let whole = has_refresh_token(&q);
@@ -263,6 +264,7 @@ pub fn switch_impl(home: &Path, email: &str, fault: Fault, who: &dyn Fn(&[u8]) -
             elog!("切回 {email} 前核對隔離檔：{what}，改用隔離檔");
         } else if unproven && timed_out(&q) && newer(&q, &tgt_cred) {
             tgt_cred = q;
+            trying = true;
             elog!("切回 {email} 前核對隔離檔：{what}，過期了查不出來，但比存的新，先用它，下次切走再核對");
         } else if unproven {
             elog!("切回 {email} 前核對隔離檔：{what}，留著下次再查");
@@ -333,7 +335,7 @@ pub fn switch_impl(home: &Path, email: &str, fault: Fault, who: &dyn Fn(&[u8]) -
         Some(false) => {
             clear_unverified(&dir);
         }
-        None => {}
+        None => unverified_in_use(&dir, trying),
     }
     mark_own_write(home);
     Ok(SwitchOutcome { email, notice: "切換好了，開著的 Claude 視窗不用重開。".into() })
