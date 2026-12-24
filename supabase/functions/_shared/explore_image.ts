@@ -90,7 +90,7 @@ export async function readPair(args: unknown): Promise<ImagePair | Bad> {
   if ("problem" in small) return small;
   const drift = Math.abs(large.width * small.height - large.height * small.width);
   if (small.type !== large.type || small.width > large.width || drift > Math.max(large.width, large.height)) return bad("image_pair");
-  const id = (await sha256Hex(join([large.bytes, small.bytes]))).slice(0, NAME_CHARS);
+  const id = (await sha256Hex(Array.from(join([large.bytes, small.bytes]), (x) => String.fromCharCode(x)).join(""))).slice(0, NAME_CHARS);
   const name = `${id}.${large.type}`, small_name = `${id}-s.${large.type}`;
   return {
     name, small_name, mime: "image/" + large.type,

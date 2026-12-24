@@ -242,8 +242,8 @@ export async function shallowKeys(path: string, deps: Deps = realDeps): Promise<
 
 // ── 節點路徑（不可猜） ──
 
-export async function sha256Hex(s: string | Uint8Array): Promise<string> {
-  return hex(await crypto.subtle.digest("SHA-256", (typeof s === "string" ? enc.encode(s) : s) as BufferSource));
+export async function sha256Hex(s: string): Promise<string> {
+  return hex(await crypto.subtle.digest("SHA-256", enc.encode(s)));
 }
 
 // 每位使用者一個節點 p/<32 碼>：HMAC-SHA256(服務帳戶私鑰, "irori-signal-p:" + owner)。
