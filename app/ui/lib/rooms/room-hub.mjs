@@ -64,12 +64,10 @@ export function createCardGate({ counter = null } = {}) {
   }
 }
 
-// visible(群組代號)：使用者現在正在看這個群組嗎（可回 Promise）；沒指定 mark 的讀取只有看著的那個才標已讀
 export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd = 'relay_room_read', postCmd = 'relay_room_post', attachCmd = 'relay_send_attachment', roomApi = null, photos = false, visible = () => true, now = () => Date.now(), reactive = x => x, onRooms = () => {}, onFail = () => {}, counter = null }) {
-  const api = roomApi ?? makeRoomApi(invoke, { readCmd, postCmd, attachCmd })   // 後端呼叫一律走 tauri.mjs 的具名出口；invoke 仍可注入（測試用）
-  const st = reactive({ rooms: [], loaded: false, err: false, signed: true, logs: {}, cards: {}, note: '', deciding: false, notices: {} })
+  const api = roomApi ?? makeRoomApi(invoke, { readCmd, postCmd, attachCmd })
+  const st = reactive({ rooms: [], loaded: false, err: false, signed: true, logs: {}, cards: {}, note: '', deciding: false, notices: {}, readErr: {} })
   const raw = id => st.rooms.find(r => r?.id === id) ?? null
-  // 目前離線的成員鍵（叫醒順序標籤把離線的畫灰色加「離線」，#1656）；讀不到成員就是空集合
   const offlineKeysOf = room => new Set(offlineNames(room?.members).map(n => n.key))
   const rows = (opts = {}) => roomItems(st.rooms, opts)
   const rowOf = id => rows().find(r => r.id === id) ?? null
@@ -95,7 +93,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     const room = raw(id), row = rowOf(id)
     if (!room || !row || reading.has(id)) return false
     const ident = identityOf(id)
-    if (!ident.key) { st.note = '這個群組裡沒有你的身分，沒辦法讀取。'; return false }
+    if (!ident.key) { st.note = '這個群組裡沒有你的身分，沒辦法讀取。'; st.readErr[id] = st.note; return false }
     const log = st.logs[id] ?? []
     const first = !log.length
     const unread = row.unread > 0
@@ -115,17 +113,16 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
       const since = unread && !first ? Math.max(0, readSince(log, row.lastSeq) - 1) : readSince(log, row.lastSeq)
       const r = await api.read({ room: id, agent: ident.agent || null, since, limit: first ? ROOM_FIRST_LOAD : 200, mark: seen })
       const mine = (room.mine ?? []).map(m => m?.member)
-      st.logs[id] = applyWakes(applyReads(mergeRoomLog(log, roomLog(r?.messages, mine, room.members, { photos })), r?.reads), r?.wakes, offlineKeysOf(room))
+      st.logs[id] = applyWakes(applyReads(mergeRoomLog(st.logs[id] ?? [], roomLog(r?.messages, mine, room.members, { photos })), r?.reads), r?.wakes, offlineKeysOf(room))
       lastReceiptsAt[id] = now()
       st.cardAsks[id] = Array.isArray(r?.my_card_requests) ? r.my_card_requests : []
       if (seen) for (const m of room.mine ?? []) if (m.member === ident.key) m.unread = 0
       st.note = ''
+      delete st.readErr[id]
       return true
-    } catch (e) { st.note = roomErrorText(e) || ROOM_LOAD_FAIL_TEXT; return false } finally { reading.delete(id) }
+    } catch (e) { st.note = roomErrorText(e) || ROOM_LOAD_FAIL_TEXT; st.readErr[id] = st.note; return false } finally { reading.delete(id) }
   }
 
-  // 點了群組訊息編號（#1530）、那一則還沒載入：從那一則的前一則往後讀，一直接到已載入最舊的那則（每次最多 200 則）。
-  // 不標已讀；比已載入最舊的舊太多（超過 ROOM_BACK_MAX 則）就不讀。回 { found, tooOld?, error? }
   async function loadBack(id, seq) {
     const room = raw(id)
     const has = () => (st.logs[id] ?? []).some(e => e?.seq === seq)
@@ -268,5 +265,15 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     return true
   }
 
-  return { st, raw, rows, rowOf, identityOf, refresh, read, loadBack, loadCards, open, view, noteFail, post, postAttachment, decide, cardAskOf, cardViewOf, skipCard, cardSubmit }
+  async function loadOlder(id) {
+    const oldest = () => st.logs[id]?.[0]?.seq ?? 0
+    const from = oldest(), had = st.logs[id]?.length ?? 0
+    if (from <= 1) return { more: false, added: 0 }
+    const r = await loadBack(id, Math.max(1, from - ROOM_FIRST_LOAD))
+    const added = oldest() < from ? st.logs[id].length - had : 0
+    if (r.error && !added) return { more: true, added: 0, error: true }
+    return { more: added > 0 && oldest() > 1, added }
+  }
+
+  return { st, raw, rows, rowOf, identityOf, refresh, read, loadBack, loadOlder, loadCards, open, view, noteFail, post, postAttachment, decide, cardAskOf, cardViewOf, skipCard, cardSubmit }
 }
