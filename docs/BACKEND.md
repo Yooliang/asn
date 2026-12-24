@@ -94,6 +94,11 @@ App 與網頁版從 `https://relay.myasn.app/explore/content.json` 拿，圖從�
 - 每發佈一次在 `relay.explore_releases` 多一列（版本 `rev`、整份內容 `doc`、時間），`asn_relay_explore_content` 永遠回版本最大的那一列。`doc` 裡的 `rev` 要跟那一列一樣，一份最多 256 KB（跟 App 的上限一樣）。退回上一版是把舊內容當新的一版再存一次。這張只有讀，寫入由發佈（#7405）做。
 - 沒發佈過時回一份空的，不是錯誤：第 1 版固定是空的，寫在 `EXPLORE_EMPTY`；真的內容從第 2 版開始。
 - 圖放在儲存區 `explore`：公開可讀、單檔 300 KB、只收 webp、png；一般登入與公開金鑰列不到也寫不進，只有後台函式能放。
+- 圖由後台動作 `explore_image_add`（#7398）放進去，內文 `args.data` 是 webp 的 base64，回 `{image}` 就是要填進內容的網址。邏輯在 `_shared/explore_image.ts`。
+  - 縮圖在後台網頁做，伺服器只收兩種大小：廣告和消息 1200×480、商品 600×400，一張 140 KB 以內（放得進後台入口的內文上限）。不是 webp、會動的、截斷的、大小不對的，回 `image_bad`、`image_bad_size`、`image_too_large` 和一句原因。
+  - 帶 EXIF、XMP（照片的位置放在這裡）的一律不收，回 `image_has_metadata`。
+  - 檔名是內容的 SHA-256 前 40 個字，同一張圖同一個網址，換圖就是新網址。
+  - 每次上傳順手清掉沒人用的圖：發佈過的任何一版、草稿、下架的內容都沒用到，而且放超過 7 天；人手放進去、檔名不是這種寫法的不碰。
 - 發佈後多久看得到：Cloudflare 60 秒加後台 5 秒。
 
 ### 忙閒頻道的短效憑證（#5111，預設關）
@@ -137,13 +142,15 @@ LINE 註冊同意（#4409，擁有者 12-24 定「先勾同意，才建立 ASN �
 - 角色記在 `relay.console_roles`（帳號、角色），可以有好幾種，現在用到的名字是 `owner`、`ops`、`support`。這張表沒有後台動作能改，第一個 `owner` 由有資料庫權限的人自己加一列；真的帳號不寫進 repo。
 - 每個動作在 `relay.console_actions` 登記「哪些角色能做、會不會改資料」，沒登記就沒有人能做，每個動作都要包含 `owner`。
 - 紀錄在 `relay.console_log`：誰、什麼時候、哪個動作、哪一筆、改前改後。只能新增，改、刪、清空都會被資料庫擋下。
-- 現在有兩個動作：`me`（自己的角色和做得到的動作）、`log_list`（看紀錄，由新到舊一次 50 筆，帶 `before_id` 往前翻）。
+- 查的動作有 `me`（自己的角色和做得到的動作）、`log_list`（看紀錄，由新到舊一次 50 筆，帶 `before_id` 往前翻）。其他動作寫在各自的段落。
 
 新增一個管理動作：
 
 1. 在新的 migration 寫 `relay.console_do_〈動作〉(p_user uuid, p_args jsonb)`，收回所有人的執行權限，不加 `security definer`。
 2. 會改資料的回 `{target, before, after, result}`，入口替它寫紀錄，少一樣整個動作作廢；要拒絕就回 `{error}`，做到一半的修改會一起退回。
 3. 在 `relay.console_actions` 加一列。`writes` 寫 `false` 的動作跑在只讀交易裡，改不了資料。
+
+動作要先碰資料庫以外的東西（例如存檔），在 `relay/index.ts` 的 `CONSOLE_BEFORE` 登記：入口先用 `me` 確認這個人能做，才跑那一段，跑完再照常呼叫資料庫記一筆。
 
 漏掉第 1 或第 3 步，或在別處另開後台入口，`supabase/test/console_roles_sql.test.mjs` 會紅。
 

@@ -15,6 +15,7 @@ export interface ConsoleDeps {
   origins: readonly string[];
   verifyJwt: (token: string) => Promise<AuthUser | null>;
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
+  before?: Readonly<Record<string, (args: unknown, record: (args: unknown) => Promise<Reply>) => Promise<Reply>>>;
 }
 
 export function consoleOrigins(env: Env): string[] {
@@ -45,8 +46,17 @@ async function answer(deps: ConsoleDeps, req: Request): Promise<Reply> {
   const user = await signedUserId(deps.verifyJwt, req.headers.get("x-asn-user"));
   if (!user) return refused;
   const body = await readBody(req);
-  const r = await call(deps, "asn_relay_console", { p_user: user, p_action: typeof body?.do === "string" ? body.do : "", p_args: body?.args ?? {} });
-  return "status" in r ? r : { status: 200, body: r.data };
+  const ask = async (action: string, args: unknown): Promise<Reply> => {
+    const r = await call(deps, "asn_relay_console", { p_user: user, p_action: action, p_args: args });
+    return "status" in r ? r : { status: 200, body: r.data };
+  };
+  const action = typeof body?.do === "string" ? body.do : "", args = body?.args ?? {};
+  const before = deps.before && Object.hasOwn(deps.before, action) ? deps.before[action] : null;
+  if (!before) return await ask(action, args);
+  const me = await ask("me", {});
+  if (me.status !== 200) return me;
+  const can = (me.body as { result?: { actions?: unknown } }).result?.actions;
+  return Array.isArray(can) && can.includes(action) ? await before(args, (a) => ask(action, a)) : refused;
 }
 
 export async function handleConsole(deps: ConsoleDeps, req: Request): Promise<Response> {

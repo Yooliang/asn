@@ -75,6 +75,7 @@ import { requestReadSync } from "../_shared/read_sync.ts";
 import { approveCorsHeaders, DEVICE_CODE_ACTIONS, handleDeviceCodeAction, randomUserCode } from "../_shared/device_code.ts";
 import { CLOUD_CHANNEL_ACCOUNT_ACTIONS, handleCloudChannelAccountAction, handleCloudChannelsReport } from "../_shared/cloud_channels.ts";
 import { handleTts, TtsLimiter, ttsVoicesResponse } from "../_shared/tts.ts";
+import { EXPLORE_BUCKET, EXPLORE_IMAGE_ADD, exploreImageAdd } from "../_shared/explore_image.ts";
 import { createExploreContent, EXPLORE_CONTENT_ACTION } from "../_shared/explore_content.ts";
 import { EXPLORE_COUNT_ACTION, EXPLORE_PER_HOUR, EXPLORE_PER_MINUTE, handleExploreCount } from "../_shared/explore_count.ts";
 import { handleLinkToken, LINK_PER_HOUR, LINK_PER_MINUTE, linkDisabledResponse, linkEnabled } from "../_shared/link_token.ts";
@@ -178,6 +179,19 @@ const LIFF_ORIGINS = liffOrigins((k) => Deno.env.get(k));
 const LIFF_INVITE_BASE = liffInviteBase((k) => Deno.env.get(k));
 const GATE_ORIGINS = [...WEB_ORIGINS, ...LIFF_ORIGINS];
 const CONSOLE_ORIGINS = consoleOrigins((k) => Deno.env.get(k));
+const exploreStorage = {
+  put: async (name: string, bytes: Uint8Array) => {
+    const { error } = await db.storage.from(EXPLORE_BUCKET).upload(name, bytes, { contentType: "image/webp", cacheControl: "31536000", upsert: true });
+    if (error) console.error("explore image put", error);
+    return !error;
+  },
+  remove: async (names: string[]) => {
+    const { error } = await db.storage.from(EXPLORE_BUCKET).remove(names);
+    if (error) console.error("explore image remove", error);
+    return !error;
+  },
+};
+const CONSOLE_BEFORE = { [EXPLORE_IMAGE_ADD]: exploreImageAdd({ rpc, storage: exploreStorage }) };
 
 const accountDeps: AccountDeps = {
   verifyJwt: memoVerify(async (token) => {
@@ -235,7 +249,7 @@ async function handle(req: Request): Promise<Response> {
   const url = new URL(req.url);
   const action = url.searchParams.get("action");
 
-  if (action === CONSOLE_ACTION) return await handleConsole({ origins: CONSOLE_ORIGINS, verifyJwt: accountDeps.verifyJwt, rpc }, req);
+  if (action === CONSOLE_ACTION) return await handleConsole({ origins: CONSOLE_ORIGINS, verifyJwt: accountDeps.verifyJwt, rpc, before: CONSOLE_BEFORE }, req);
 
   const preflight = webPreflight(GATE_ORIGINS, req);
   if (preflight) return preflight;

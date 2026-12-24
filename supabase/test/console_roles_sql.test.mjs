@@ -39,7 +39,7 @@ async function boot(upto = files) {
   return db
 }
 async function seeded() {
-  const db = await boot()
+  const db = await boot(files.filter(f => f <= F))
   await db.exec(`insert into relay.console_roles(user_id, role) values ('${OWNER}', 'owner'), ('${OPS}', 'ops'), ('${SUPPORT}', 'support'); ${SAMPLE}`)
   return db
 }
@@ -163,7 +163,7 @@ test('#7393 三張表誰都不能直接讀寫，入口只給後台函式', { ski
 test('#7393 退回：空的時候全部拿掉；有角色和紀錄時入口關掉、那兩張表留著；再套一次照常能用', { skip }, async () => {
   const left = async db => (await rows(db, `select c.relname as n from pg_class c join pg_namespace s on s.oid = c.relnamespace where s.nspname = 'relay' and c.relkind = 'r' and c.relname like 'console_%'
     union all select p.proname from pg_proc p where p.proname like '%console%' order by 1`)).map(r => r.n)
-  const empty = await boot()
+  const empty = await boot(files.filter(f => f <= F))
   await empty.exec(down)
   assert.deepEqual(await left(empty), [])
   const db = await seeded()
