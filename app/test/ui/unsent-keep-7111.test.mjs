@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { startFakeRelay } from '../fake-relay.mjs'
+import { fid, startFakeRelay } from '../fake-relay.mjs'
 import { httpTransport, memStore } from '../helpers.mjs'
 import { AsnCore, MAX_BODY } from '../../ui/lib/core/core.mjs'
 import { UNSENT_TEXT, createPostText, createUnsent } from '../../ui/lib/chat/unsent.mjs'
@@ -147,7 +147,7 @@ test('#7111 一對一：斷網與太長都留下原文和原因，不另外多�
   let off = '連線失敗'
   const core = new AsnCore({ transport: { ...base, send: p => (off ? Promise.reject(new Error(`relay_send ${off}`)) : base.send(p)) }, store: memStore(), selfNode: 'T', windowName: 'T-ASN', isChatVisible: async () => false, pollMs: 60_000, rosterMs: 60_000 })
   await core.start()
-  const id = core.snapshot().friends.find(f => f.agent === 'W-政策').id
+  const id = fid('W', 'W-政策')
   let p = null
   const out = createUnsent({ post: createPostText({ hub: null, getCore: () => core }), changed: () => p.redraw() })
   p = await pane(id, out, () => core.viewOf(id))
