@@ -292,7 +292,7 @@ export class AccountLink {
     if (uplink && isRecord(msg) && msg.v === 1 && msg.t === 'req') return this.uplink(ws, msg)
     if (message.length > max) return closeQuiet(ws, 1009, 'too large')
     if (!msg || msg.t !== 'renew') return
-    const claims = await verifyLinkToken(this.env && this.env[LINK_SECRET_ENV], msg.token, now)
+    const claims = await verifyLinkTokenRotating(this.env, msg.token, now)
     const current = ws.deserializeAttachment()
     if (!(current.connExp > now)) return
     if (!claims || claims.tenant !== att.tenant || claims.node !== att.node || claims.exp <= att.tokenExp) {
@@ -317,7 +317,7 @@ export class AccountLink {
     const total = [...this.inflight.values()].reduce((sum, ids) => sum + ids.size, 0)
     if (mine.size >= LINK_UPLINK_PER_CONN || total >= LINK_UPLINK_PER_OBJECT) return answer(ws, id, 429, { error: 'busy' })
     if (typeof msg.a !== 'string' || !LINK_UPLINK_ACTION.test(msg.a)) return answer(ws, id, 400, { error: 'bad_request' })
- const claims = await verifyLinkTokenRotating(this.env,   const bytes = new TextEncoder().encode(JSON.stringify({ v: 1, a: msg.a, q: msg.q, b: msg.b, s: msg.s, d: msg.d, o: conn.origin, ua: conn.agent }))
+    const bytes = new TextEncoder().encode(JSON.stringify({ v: 1, a: msg.a, q: msg.q, b: msg.b, s: msg.s, d: msg.d, o: conn.origin, ua: conn.agent }))
     if (bytes.byteLength > LINK_UPLINK_MAX_BYTES) return answer(ws, id, 413, { error: 'too_large' })
     this.inflight.set(conn.conn, mine.add(id))
     const { status, b } = await callRelay(this.env, conn, msg.a, bytes)
