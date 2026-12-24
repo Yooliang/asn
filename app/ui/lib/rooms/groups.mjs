@@ -6,6 +6,7 @@ import { makeGroupActApi } from '../core/tauri.mjs'
 import { STATUS_NOTE, STATUS_RANK } from '../partner/partner-status.mjs'
 import { friendId, isPartnerId } from '../partner-id.mjs'
 import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
+import { byName } from '../core/value.mjs'
 
 export const SEED_DEFAULT = 40
 export const SEED_MAX = 50
@@ -127,10 +128,8 @@ export function aiChoices(friends) {
     if (!key) continue
     out.push({ key, label: String(f.nick || f.agent), device: String(f.device ?? ''), status: f.status || 'offline' })
   }
-  return out.sort((a, b) => (STATUS_RANK[a.status] ?? 9) - (STATUS_RANK[b.status] ?? 9) || a.label.localeCompare(b.label, 'zh-Hant'))
+  return out.sort((a, b) => (STATUS_RANK[a.status] ?? 9) - (STATUS_RANK[b.status] ?? 9) || byName(a.label, b.label))
 }
-// 挑夥伴的那一列名字後面要顯示的小字：所在設備名，離線的再加「離線」。建立群組的勾選清單與成員與設定的「帶進來」清單共用這一份；
-// 離線字取夥伴狀態表（STATUS_NOTE），不在這裡另寫字面值。c 是 aiChoices 的一列
 export function aiRowInfo(c) {
   const offline = c?.status === 'offline'
   return { device: String(c?.device ?? ''), offline, offlineText: offline ? STATUS_NOTE.offline : '' }

@@ -1,10 +1,6 @@
-// 封存夥伴（讓那一位從名單消失）的純邏輯，電腦版名單右鍵與手機「⋯」選單、名單底部的「已封存」群組共用。
-// 封存記在帳號層（後台 relay.partner_archives，同租戶所有設備同步）：後台名單每位成員帶 archived 旗標（lib/roster/roster.mjs 轉成 friend.archived），
-// 這裡決定怎麼顯示：名單裡不顯示已封存的；最底下一個預設收合的「已封存（N）」群組，展開後可「取消封存」。
-// 往來記錄、未讀、通知都不動；封存的夥伴再寄信來，或封存時離線、之後重新上線，後台會自動解除。
-// node 與瀏覽器都能跑，不碰 DOM、不碰 Tauri。給人看的文字純繁體中文，不顯示節點代號與夥伴 ID。
 import { withoutAsn } from '../roster/roster.mjs'
 import { isAiPartner, isProcessEntry, loginBlock, menuItems, opErrorText } from './partner-ops.mjs'
+import { byName } from '../core/value.mjs'
 
 export const ARCHIVE_GROUP_KEY = '__archived'
 export const ARCHIVE_GROUP_LABEL = '已封存'
@@ -23,7 +19,7 @@ export function archivedGroup(items) {
   const list = archivedFriends(items)
   if (!list.length) return null
   const rank = s => (s === 'offline' ? 1 : 0)
-  list.sort((a, b) => rank(a.status) - rank(b.status) || String(a.nick).localeCompare(String(b.nick), 'zh-Hant'))
+  list.sort((a, b) => rank(a.status) - rank(b.status) || byName(a.nick, b.nick))
   return { key: ARCHIVE_GROUP_KEY, kind: 'archived', label: ARCHIVE_GROUP_LABEL, node: '', items: list }
 }
 export const withArchivedGroup = (groups, items) => {
