@@ -33,7 +33,7 @@ alter table relay.room_messages
   add column from_node text,
   add column owner_signed boolean not null default false,
   add column expects_reply boolean,
-  add column client_id uuid,
+  add column if not exists client_id uuid,
   add column voice boolean not null default false,
   add column forwarded_from text,
   add column about_partner_id text,
