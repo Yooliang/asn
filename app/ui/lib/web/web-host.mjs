@@ -103,6 +103,7 @@ export function createWebHost({ storage = undefined, openTab = openInNewTab, bac
     if (backend === null) throw webUnsupported()
     const spec = WEB_BACKEND_COMMANDS[cmd]
     if (cmd === 'relay_inbox' && tabs) return tabs.inbox(() => backend.call(spec.action))
+    if (cmd === 'relay_ack' && tabs) return tabs.ack(args.ids, ids => backend.call(spec.action, { body: spec.body({ ids }) }))
     if (spec) {
       const body = spec.body ? spec.body(args) : undefined
       let out

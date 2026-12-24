@@ -389,8 +389,8 @@ export class AsnCore {
               this.seen.add(m.id)
               if (!takeChatNote(m, { friends: this.friends, logOf: id => this.#log(id), changed: id => { this.#scheduleSave(); this.emit('log', id) }, log: s => this.log(s), now: () => this.now() })) {
                 const q = quiet && backlog(m)
-                const f = await this.#incoming(m, { quiet: q })
-                if (q && f) { quietN++; quietLast = f }
+                const f = await this.#incoming(m, { quiet: q || m.shared === true })
+                if (q && f && m.shared !== true) { quietN++; quietLast = f }
               }
             }
             this.itemFails.delete(m.id)

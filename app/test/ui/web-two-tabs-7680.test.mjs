@@ -7,6 +7,8 @@ import { createPresence, STAY_AGAIN_MS } from '../../ui/lib/web/web-presence.mjs
 import { BELL_EVENT } from '../../ui/lib/web/web-bell.mjs'
 import { patchWithFallback } from '../../ui/lib/settings/settings-save.mjs'
 import { rememberSaved } from '../../ui/lib/settings/settings-changed.mjs'
+import { AsnCore } from '../../ui/lib/core/core.mjs'
+import { fid, withCodes } from '../fake-relay.mjs'
 import { memStore } from '../helpers.mjs'
 import { jsSource } from '../helpers/js-module.mjs'
 
@@ -85,6 +87,71 @@ test('#7680 網頁主機收信走分頁交換；別頁交來信時當成門鈴�
   s.ack()
   assert.deepEqual(rung, [[BELL_EVENT, { kind: 'mail' }]])
   assert.deepEqual(idsOf(await createWebHost({ backend, tabs: b }).invoke('relay_inbox')), ['m1'])
+})
+
+test('#7680 別頁交來的信不再跟後台說收到了；自己收的、後台又給一次的照常說', async () => {
+  const [m1, m2] = [1, 2].map(n => `00000000-0000-4000-8000-00000000000${n}`)
+  const s = server(m1), join = hall(), acked = []
+  const backend = { call: async (action, args) => { if (action === 'ack') { acked.push(args.body.ids); s.ack(); return {} } return s.read() } }
+  const [a, b] = [1, 2].map(() => createWebHost({ backend, tabs: createWebTabs({ channel: join(), device: () => 'n1' }) }))
+  const [mine] = (await a.invoke('relay_inbox')).messages
+  assert.equal('shared' in mine, false)
+  await a.invoke('relay_ack', { ids: [m1] })
+  const [given] = (await b.invoke('relay_inbox')).messages
+  assert.equal(given.shared, true)
+  s.inbox = mail(m2)
+  await b.invoke('relay_inbox')
+  await b.invoke('relay_ack', { ids: [m1, m2] })
+  assert.deepEqual(acked, [[m1], [m2]])
+  await a.invoke('relay_inbox')
+  await a.invoke('relay_ack', { ids: [m2] })
+  assert.deepEqual(acked, [[m1], [m2]], '只有別頁交來的就不送請求')
+  s.inbox = mail(m1)
+  await b.invoke('relay_inbox')
+  await b.invoke('relay_ack', { ids: [m1] })
+  assert.deepEqual(acked.at(-1), [m1], '後台還在等確認的照常確認')
+})
+
+test('#7680 兩個分頁同時去收同一封：先收到的那一頁提醒並回報，另一頁算別頁交來的', async () => {
+  const join = hall(), s = server('m1'), acks = []
+  const [a, b] = [1, 2].map(() => createWebTabs({ channel: join(), device: () => 'n1' }))
+  const [first, second] = await Promise.all([a.inbox(s.read), b.inbox(s.read)])
+  assert.deepEqual([first, second].map(r => r.messages.map(m => [m.id, m.shared === true])), [[['m1', false]], [['m1', true]]])
+  for (const [name, tab] of [['a', a], ['b', b]]) await tab.ack(['m1'], async ids => { acks.push([name, ids]) })
+  assert.deepEqual(acks, [['a', ['m1']]])
+})
+
+test('#7680 三個分頁：已經拿過的那封，第三頁晚一點又交來也不再收', async () => {
+  const join = hall(), s = server('m1')
+  const [a, b, c] = [1, 2, 3].map(() => createWebTabs({ channel: join(), device: () => 'n1' }))
+  await a.inbox(s.read)
+  assert.deepEqual(idsOf(await b.inbox(server().read)), ['m1'])
+  await c.inbox(s.read)
+  assert.deepEqual(idsOf(await b.inbox(server().read)), [])
+})
+
+test('#7680 別頁交來的信：進對話、算未讀，不再響一次也不跳通知；自己收的照常提醒', async t => {
+  const from = withCodes({ id: 'w1', name: '書房電腦', kind: 'claude', agents: [{ name: '小助手', status: 'idle', engine: 'claude', detail: null }], offline_agents: [], archived_keys: [] })
+  const letter = (n, more = {}) => ({ id: `00000000-0000-4000-8000-00000000000${n}`, from_node: 'w1', from_agent: '小助手', from_partner_id: from.agents[0].partner_id, to_agent: '網頁', body: `第 ${n} 封`, created_at: new Date().toISOString(), ...more })
+  let box = []
+  const core = new AsnCore({ transport: { list: async () => ({ members: [from] }), inbox: async () => ({ messages: box.splice(0) }), ack: async () => {} }, store: memStore(), selfNode: 'n1', windowName: '網頁', isChatVisible: async () => false, log: () => {} })
+  t.after(() => core.stop())
+  const notes = []
+  core.on('notify', n => notes.push(n.line))
+  await core.refreshRoster()
+  const unread = () => core.friends.get(fid('w1', '小助手')).unread
+  box = [letter(1, { shared: true })]
+  await core.pull('test')
+  assert.equal(unread(), 1)
+  assert.deepEqual(notes, [])
+  box = [2, 3, 4, 5].map(n => letter(n, { shared: true, spooled: true }))
+  await core.pull('test')
+  assert.equal(unread(), 5)
+  assert.deepEqual(notes, [], '一次很多封也不跳摘要')
+  box = [letter(6)]
+  await core.pull('test')
+  assert.equal(unread(), 6)
+  assert.deepEqual(notes, ['第 6 封'])
 })
 
 test('#7680 關掉其中一個分頁：還開著的那一頁馬上再回報在線，三秒後再補一次', async () => {
