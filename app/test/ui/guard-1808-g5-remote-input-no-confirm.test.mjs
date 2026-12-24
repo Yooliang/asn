@@ -10,13 +10,13 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { rustProd } from '../helpers/rust-source-scan.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]))
 const read = f => fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n')
-/** Rust 檔去掉測試區塊（#[cfg(test)] 之後）：只看正式程式 */
-const prod = f => read(f).split('#[cfg(test)]')[0]
+const prod = f => rustProd(read(f))
 const rsFiles = walk(path.join(root, 'src-tauri/src')).filter(f => f.endsWith('.rs'))
 const rel = f => path.relative(path.join(root, 'src-tauri/src'), f).replace(/\\/g, '/')
 
