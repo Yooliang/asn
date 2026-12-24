@@ -81,6 +81,31 @@ export function mergeMine(log, entry) {
   return log.map((x, i) => i === at ? merged : x)
 }
 
+const CATCH_UP_ROWS = 200
+const CATCH_UP_PAGES = 5
+
+function rowSpan(rows) {
+  const times = (Array.isArray(rows) ? rows : []).map(cleanRow).filter(Boolean).map(r => r.t)
+  return times.length ? { oldest: Math.min(...times), newest: Math.max(...times) } : { oldest: null, newest: null }
+}
+
+export async function historySince(ask, seen, onFail) {
+  let rows = (await ask())?.messages ?? []
+  const to = rowSpan(rows).newest
+  for (let i = 0; i < CATCH_UP_PAGES; i++) {
+    const { oldest } = rowSpan(rows)
+    if (!Number.isFinite(seen) || oldest === null || oldest <= seen) break
+    let more
+    try { more = (await ask(olderBeforeIso(oldest), CATCH_UP_ROWS))?.messages } catch (e) {
+      onFail(e)
+      return { rows, to: null }
+    }
+    if (!(rowSpan(more).oldest < oldest)) break
+    rows = [...more, ...rows]
+  }
+  return { rows, to }
+}
+
 export const OLDER_PAGE = 50
 export const hiddenStep = (held, shown) => Math.min(OLDER_PAGE, Math.max(0, held - shown))
 
