@@ -83,7 +83,7 @@ export function createMobileSpeaker({
       if (!e.id) queue = []
       log(`念出錯誤：${e.message ?? ''}`)
       const msg = `念不出來：${plainMessage(e, '語音合成失敗')}`
-      try { native.stop() } catch {}
+      try { native.stop() } catch (e) { log(`停止念出失敗：${e?.message}`) }
       clearTimer(dog); dog = null; outstanding.clear()
       setState('', 'idle', msg)
       advance()
