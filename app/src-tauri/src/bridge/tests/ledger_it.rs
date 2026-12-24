@@ -42,12 +42,16 @@ pub(super) struct DmFake {
     rooms: BTreeMap<String, DmRoom>,
     calls: Vec<(String, Value)>,
     fail: Vec<String>,
+    refuse: bool,
 }
 
 const LETTER: [&str; 12] = ["from_node", "from_agent", "to_agent", "to_partner_id", "from_partner_id", "reply_to", "kind", "from_owner", "sender_display", "sender_device", "sender_engine", "trust"];
 
 impl DmFake {
     pub(super) fn answer(&mut self, action: &str, body: &Value, groups: &[Value]) -> Option<(u16, Value)> {
+        if self.refuse {
+            return Some((401, json!({ "error": "unauthorized" })));
+        }
         if !self.on {
             return None;
         }
@@ -510,4 +514,93 @@ async fn _5162_被移出群組就停收_不留領到一半的() {
     h.core.pull("poll", T0 + 2).await;
     let state: Value = serde_json::from_str(&std::fs::read_to_string(h.ledger().join("rooms").join(format!("{GROUP}.state.json"))).unwrap()).unwrap();
     assert!(state["seats"].as_object().unwrap().values().all(|s| s["left_at_seq"].is_u64()), "{state}");
+}
+
+const HOUR: u64 = 3_600_000;
+
+#[tokio::test]
+async fn _5162_設備被撤銷_一直被拒滿一小時才清掉本機的信_鎖檔留著() {
+    let mut h = harness(&TWO).await;
+    h.fr.pair(&[(HER, "T-乙")]);
+    h.core.pull("startup", T0).await;
+    h.fr.say(1, letter(1, json!({})));
+    h.core.pull_mail("bell-mail", T0 + 1).await;
+    let hot = h.ledger().join("rooms").join(format!("{ROOM}.jsonl"));
+    h.fr.st.lock().unwrap().dm.refuse = true;
+    for i in 0..30 {
+        h.core.pull("poll", T0 + 2 + i * 60_000).await;
+    }
+    assert!(hot.exists(), "半小時內不清");
+    h.fr.st.lock().unwrap().dm.refuse = false;
+    h.core.pull("poll", T0 + 31 * 60_000).await;
+    h.fr.st.lock().unwrap().dm.refuse = true;
+    for i in 32..90 {
+        h.core.pull("poll", T0 + i * 60_000).await;
+    }
+    assert!(hot.exists(), "中間通過一次，重新算一小時");
+    h.fr.st.lock().unwrap().dm.refuse = false;
+    h.fr.st.lock().unwrap().fail_inbox = 200;
+    for i in 90..200 {
+        h.core.pull("poll", T0 + i * 60_000).await;
+    }
+    assert!(hot.exists(), "後台壞掉不算撤銷");
+    h.fr.st.lock().unwrap().fail_inbox = 0;
+    h.core.pull("poll", T0 + 200 * 60_000).await;
+    h.fr.st.lock().unwrap().dm.refuse = true;
+    for i in 201..263 {
+        h.core.pull("poll", T0 + i * 60_000).await;
+    }
+    let left: Vec<String> = std::fs::read_dir(h.ledger().join("rooms")).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    assert!(left.iter().all(|n| n.ends_with(".lock")), "{left:?}");
+}
+
+#[tokio::test]
+async fn _5162_領了四次都沒做完_記終局_跟寄件人說一次() {
+    let mut h = harness(&TWO).await;
+    h.fr.pair(&[(HER, "T-乙")]);
+    h.core.pull("startup", T0).await;
+    h.fr.say(1, letter(1, json!({})));
+    h.core.pull_mail("bell-mail", T0 + 1).await;
+    let mut now = T0;
+    for _ in 0..3 {
+        now += 11 * 60_000;
+        std::fs::remove_file(h.work.path().join("pending.json")).unwrap();
+        h = h.reopened(now).await;
+        h.core.pull("startup", now).await;
+        assert_eq!(h.said().len(), 1);
+    }
+    now += 11 * 60_000;
+    std::fs::remove_file(h.work.path().join("pending.json")).unwrap();
+    h = h.reopened(now).await;
+    h.core.pull("startup", now).await;
+    assert!(h.said().is_empty(), "第五次不再交");
+    let before = h.fr.sent().len();
+    for i in 1..4 {
+        h.core.ledger_tick_for_test(now + i * 16 * 60_000).await;
+    }
+    let told: Vec<Value> = h.fr.sent().split_off(before);
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0]["body"].as_str().unwrap().contains("交出去四次都沒有做完") && told[0]["reply_to"] == json!(uid(1)) && told[0]["to_agent"] == "W-政策");
+    assert_eq!(h.events().last().unwrap(), &("failed".to_string(), 1));
+    assert_eq!(h.fr.seat(HER).done, [1], "水位越過它，後台不再送來");
+}
+
+#[tokio::test]
+async fn _5162_每天切一次檔_舊的信進歸檔_九十天後清掉() {
+    let mut h = harness(&TWO).await;
+    h.fr.pair(&[(HER, "T-乙")]);
+    h.core.pull("startup", T0).await;
+    h.fr.say(1, letter(1, json!({ "expects_reply": false })));
+    h.core.pull_mail("bell-mail", T0 + 1).await;
+    worker_ok(&mut h.core, &uid(1), T0 + 2).await;
+    let archive = h.ledger().join("archive").join(ROOM);
+    let files = |dir: &std::path::Path| std::fs::read_dir(dir).map(|d| d.count()).unwrap_or(0);
+    h.core.ledger_tick_for_test(T0 + 3).await;
+    h.core.ledger_tick_for_test(T0 + 9 * 24 * HOUR).await;
+    assert_eq!(files(&archive), 1);
+    h.fr.say(2, letter(2, json!({ "created_at": "2023-11-23T22:00:00.000000+00:00" })));
+    h.core.pull("poll", T0 + 9 * 24 * HOUR + 1).await;
+    assert_eq!(h.said().len(), 2, "切過檔照樣收");
+    h.core.ledger_tick_for_test(T0 + 95 * 24 * HOUR).await;
+    assert!(!archive.join("2023-11-14.jsonl").exists());
 }
