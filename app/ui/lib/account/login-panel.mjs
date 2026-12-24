@@ -78,7 +78,6 @@ export const OtherAccountAutoPanel = {
   template: `<asn-other-account-auto v-if="shown" :value="on" :busy="busy" :msg="msg" @toggle="toggle"></asn-other-account-auto>`,
 }
 
-// 登出鈕：獨立放在設定第一頁最下面，與其他項目隔開；只在已登入時出現
 export const LogoutPanel = {
   components: { ...UI_KIT },
   props: { autostart: { type: Boolean, default: true }, beforeLogout: { type: Function, default: null } },
