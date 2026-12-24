@@ -205,3 +205,29 @@ test('#4400 登入狀態把登入失敗說明帶給畫面；只帶 error 的回�
   assert.equal(r.state.cleaned, 1)
   assert.equal(r.state.search, '')
 })
+
+for (const [what, blocked] of [['分頁暫存和本機都不讓存', ['sess', 'local']], ['只有本機不讓存', ['local']]]) {
+  test(`#7599 瀏覽器${what}：打開就說原因，按登入不會跳出去，也不會顯示英文`, async () => {
+    const r = rig()
+    for (const k of blocked) for (const m of ['getItem', 'setItem', 'removeItem']) r[k][m] = () => { throw new DOMException('The operation is insecure.', 'SecurityError') }
+    await r.login.boot()
+    assert.equal(r.login.status().failure, LOGIN_FAILED_TEXT.storage)
+    await assert.rejects(() => r.login.login('google'), { message: LOGIN_FAILED_TEXT.storage })
+    assert.deepEqual(r.state.assigned, [])
+    r.state.search = '?state=x&code=abc'
+    const back = createWebLogin({ session: r.session, store: r.store, base: BASE, anon: 'anon', fetchFn: tokenOk(), page: r.page, backend: r.backend, locks: mutex(), now: r.k.now, timers: noTimers, log: () => {} })
+    await back.boot()
+    assert.equal(back.status().failure, LOGIN_FAILED_TEXT.storage, '從 Google 回來也說同一個原因')
+  })
+}
+
+test('#7599 讓存資料的瀏覽器：檢查完不留東西，也不動原本的登入和說明', async () => {
+  const r = rig()
+  await r.login.boot()
+  assert.deepEqual(r.login.status(), { signed_in: false, email: '', reason: '', failure: '' })
+  assert.equal(r.local.has('asnBrowserCredential'), false)
+  assert.equal(r.sess.has('asnWebLoginNotice'), false)
+  r.store.save({ access: 'AT', refresh: 'RT', expiresAt: 9e9 })
+  assert.equal(r.store.works(), true)
+  assert.equal(r.store.load().access, 'AT')
+})

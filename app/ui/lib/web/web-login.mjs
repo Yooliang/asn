@@ -13,6 +13,7 @@ export const LOGIN_FAILED_TEXT = {
   denied: '登入被取消了，請再登入一次',
   network: '登入沒有完成：連不上 ASN，請檢查網路後再登入一次',
   token: '登入沒有完成，請再登入一次',
+  storage: '這個瀏覽器不讓 ASN 存資料，沒辦法登入。請到瀏覽器設定允許這個網站使用 Cookie，再打開一次',
 }
 export const LOGIN_TOKEN_FAILED = LOGIN_FAILED_TEXT.token
 
@@ -21,6 +22,14 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
   const remember = why => { try { if (why) page.session.setItem(NOTICE_KEY, why); else page.session.removeItem(NOTICE_KEY) } catch (e) { log('[ASN]', `網頁登入說明存不進分頁暫存：${String(e?.message ?? e)}`) } }
   const recall = () => { try { return page.session.getItem(NOTICE_KEY) ?? '' } catch (e) { log('[ASN]', `網頁登入說明讀不到：${String(e?.message ?? e)}`); return '' } }
   const emailNow = () => { try { return emailOfToken(session.token()) } catch (e) { log('[ASN]', `登入憑證裡讀不到帳號信箱：${String(e?.message ?? e)}`); return '' } }
+  const canKeep = () => {
+    try {
+      const why = page.session.getItem(NOTICE_KEY)
+      page.session.setItem(NOTICE_KEY, why ?? '')
+      if (why === null) page.session.removeItem(NOTICE_KEY)
+    } catch (e) { log('[ASN]', `瀏覽器不讓存資料：${String(e?.message ?? e)}`); return false }
+    return store.works()
+  }
   let failure = ''
   let timer = null
   const watchers = new Set()
@@ -74,14 +83,17 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
         arm()
         changed()
       } else {
-        failure = LOGIN_FAILED_TEXT[out.code] ?? LOGIN_FAILED_TEXT.token
+        failure = canKeep() ? LOGIN_FAILED_TEXT[out.code] ?? LOGIN_FAILED_TEXT.token : LOGIN_FAILED_TEXT.storage
         log('[ASN]', `網頁登入沒完成：${out.code}`)
         changed()
       }
       return
     }
     const c = store.load()
-    if (!c) return
+    if (!c) {
+      if (!canKeep()) { failure = LOGIN_FAILED_TEXT.storage; changed() }
+      return
+    }
     if (store.needsRenew(c)) {
       if (await renew()) return
       if (store.load()) { session.setToken(c.access); changed() }
@@ -98,6 +110,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
     async login(provider) {
       failure = ''
       reason = ''
+      if (!canKeep()) throw new Error(LOGIN_FAILED_TEXT.storage)
       remember('')
       const url = await startBrowserLogin({ base, provider, storage: page.session, origin: page.origin(), pathname: page.pathname() })
       if (!url) throw new Error('不支援這種登入方式')
