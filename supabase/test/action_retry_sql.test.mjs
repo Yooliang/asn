@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { changedTables, snapshot } from './_relay_entry.mjs'
 import { EVIDENCE, READ } from './_retry_cases.mjs'
-import { id, PC, pc, phone, post, skip, world } from './_retry_world.mjs'
+import { get, id, PC, pc, phone, post, skip, world } from './_retry_world.mjs'
 import { canResend, RETRY_KEY_OF, RETRY_SAFE_ACTIONS } from '../functions/_shared/action_retry.ts'
 
 closeAtEnd()
