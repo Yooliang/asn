@@ -29,11 +29,14 @@ fn newest_wins(newest: Arc<AtomicUsize>) -> impl Fn(usize, Option<&str>) -> Vec<
 }
 
 async fn offer_of(s: &mut Server) -> String {
-    loop {
-        if let Seen::Open { offer, .. } = next(&mut s.seen).await {
-            return offer.replace("asn-link.v1, ", "");
+    let opened = async {
+        loop {
+            if let Seen::Open { offer, .. } = next(&mut s.seen).await {
+                return offer.replace("asn-link.v1, ", "");
+            }
         }
-    }
+    };
+    tokio::time::timeout(Duration::from_secs(5), opened).await.expect("5 秒內要連上")
 }
 
 async fn no_more_opens(s: &mut Server, ms: u64) {

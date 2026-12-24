@@ -122,10 +122,12 @@ run('#6939 網頁：舊門鈴也不通時不說「照樣收得到」，改用原
 })
 
 run('#6939 網頁：補漏還沒回來就被取代，補漏晚到也不會把提示收掉', async (w, tab) => {
+  const asked = w.calls.filter(a => a === 'resume').length
   w.sockets[0].push({ v: 1, t: 'msg', seq: 1_766_542_269, kind: 'mail' })
-  taken(w.sockets[0])
+  w.sockets[0].push({ v: 1, t: 'replaced' })
+  assert.deepEqual([tab.notice, w.sockets[0].closed], ['link_replaced', true])
   await settle()
-  assert.equal(tab.notice, 'link_replaced')
+  assert.deepEqual([w.calls.filter(a => a === 'resume').length, tab.notice], [asked + 1, 'link_replaced'])
 })
 
 test('#6939 網頁：旗標關著不連線也不提示', async () => {
