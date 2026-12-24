@@ -2,7 +2,7 @@ use super::link::*;
 use super::*;
 use crate::bell::{BellKind, Ring};
 use crate::cli::testsupport::{Fake, Req, Resp};
-use crate::link_run_tests::{pace, server, token, Do, Seen, Server};
+use crate::link_run_tests::{hello, pace, resumed, server, token, Do, Seen, Server};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -132,10 +132,6 @@ async fn until(what: &str, mut f: impl FnMut() -> bool) {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     panic!("等不到：{what}");
-}
-
-fn resumed(heard: Option<&str>) -> bool {
-    heard.is_some_and(|t| t.contains("resume"))
 }
 
 #[tokio::test]
@@ -316,7 +312,7 @@ fn _6217_兩種模式都接上連線層_關閉時一起收掉() {
     let (normal, inbox) = src.split_once("fn run_inbox(").expect("有收件匣模式");
     let at = |text: &str, needle: &str| text.find(needle).unwrap_or_else(|| panic!("少了 {needle}"));
     assert!(at(normal, "crate::bridge::start_with(cfg, relay.clone(), anon_url, launch)") < at(normal, "crate::link_run::start(relay.clone(), &work_dir, |_| {})"), "橋先聽，再連線");
-    assert!(normal.contains("if let Some(l) = link {\n            l.abort();"));
+    assert!(normal.contains("link.into_iter().for_each(|l| l.abort());"));
     assert!(at(inbox, "inbox_mode::link::start_link(relay.clone(), &work_dir, cfg.inflow.clone(), log.clone())") < at(inbox, "inbox_mode::run_loop("));
     assert!(inbox.contains("[bell, link].into_iter().flatten()"));
 }
@@ -332,4 +328,24 @@ async fn _6187_整疊_連線叫醒收過一次_保底輪詢從那次重新算() 
     let since = std::time::Instant::now();
     until("之後照節奏補收", || desk.pulls() == 3).await;
     assert!(since.elapsed() >= Duration::from_millis(1_500), "剛收過，不該隔 {:?} 又拉一次", since.elapsed());
+}
+
+#[tokio::test]
+async fn _6219_常駐層不認得版本_收件匣模式記一行白話_照舊靠門鈴收信() {
+    let refuse = json!({"v": 1, "t": "fallback", "reason": "version", "why": "too_new"});
+    let mut s = server(vec![token("tok-1")], move |_, heard| if heard.is_some_and(|t| t.contains("hello")) { vec![Do::Say(refuse.clone()), Do::Close(4426)] } else { vec![] }).await;
+    let mut desk = Desk::new();
+    desk.turn_on();
+    desk.run(600_000);
+    until("啟動先收一次", || desk.pulls() == 1).await;
+    assert!(desk.connect(&s));
+    let log = || std::fs::read_to_string(&desk.logs).unwrap_or_default();
+    until("記下版本不合", || log().contains(crate::link_core::version_note("too_new"))).await;
+    assert!(matches!(s.seen.recv().await, Some(Seen::Token(_))));
+    assert!(matches!(s.seen.recv().await, Some(Seen::Open { .. })));
+    assert_eq!(s.seen.recv().await, Some(hello("headless")));
+    desk.held.lock().unwrap().push(mail(A));
+    desk.wake.notify_one();
+    until("門鈴照舊", || desk.acked().len() == 1).await;
+    assert_eq!(ids(desk.dir.path()), vec![A]);
 }
