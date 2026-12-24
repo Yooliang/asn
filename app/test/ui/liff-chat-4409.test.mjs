@@ -221,7 +221,7 @@ test('#4409 對話頁畫面：用共用的對話窗格（手機窄版、Enter �
   assert.match(tpl, /@group-card-submit=/)
   assert.match(tpl, /:op-note="room\.bar"/)
   assert.doesNotMatch(tpl, /show-back|@back=/)
-  assert.match(ui('pages/liff/liff.js'), /parts: \{ 'chat-pane': ChatPane \}/)
+  assert.match(ui('pages/liff/liff.js'), /parts: LIFF_PARTS/)
   const html = ui('pages/liff/liff.html')
   for (const css of ['parts/style-shell.css', 'parts/style-chat-media.css', 'themes/base/mobile.css']) assert.ok(html.includes(`href="../../${css}"`), css)
   assert.match(html, /<link id="narrow-phone-css" rel="stylesheet" href="\.\.\/\.\.\/themes\/base\/mobile\.css" media="not all">/)
