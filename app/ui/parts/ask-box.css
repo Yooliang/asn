@@ -30,7 +30,7 @@
 .asn-askbox-bd>:last-child{margin-bottom:0}
 .asn-askbox-go{width:100%}
 .asn-askbox-link{display:inline-block;min-height:32px;padding:var(--sp-1) 0;border:0;background:none;color:var(--accent,#0b5fb3);font:inherit;font-size:13px;text-decoration:underline;cursor:pointer}
-body:not(.m-body) .asn-askbox:where(:not(.m-body *)){user-select:text}
+body:not(.m-body) .asn-askbox:where(:not(.m-body *)){-webkit-user-select:text;user-select:text}
 .asn-logincode{display:flex;flex-direction:column;gap:var(--sp-2)}
 .asn-logincode-field{display:flex;flex-direction:column;gap:var(--sp-1)}
 .asn-logincode-input,.asn-logincode-send,.asn-logincode-open{width:100%;box-sizing:border-box}
