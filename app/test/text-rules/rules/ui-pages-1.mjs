@@ -2,9 +2,9 @@
 export default {
   'app/ui/pages/askpass/askpass.html': [
     { op: 'match', pat: /v-if="vm\.remote"/, why: '電腦確認窗：遠端請求顯示設備與核對碼；本機小幫手的請求不變', from: 'secret-ask.test.mjs:60', lf: true },
-    { op: 'match', pat: /哪台電腦/, why: '電腦確認窗：遠端請求顯示設備與核對碼；本機小幫手的請求不變', from: 'secret-ask.test.mjs:60', lf: true },
-    { op: 'match', pat: /核對碼/, why: '電腦確認窗：遠端請求顯示設備與核對碼；本機小幫手的請求不變', from: 'secret-ask.test.mjs:60', lf: true },
-    { op: 'match', pat: /對方自報/, why: '電腦確認窗：遠端請求顯示設備與核對碼；本機小幫手的請求不變', from: 'secret-ask.test.mjs:60', lf: true },
+    { op: 'match', pat: /t\('secret_ask\.device_label'\)/, why: '電腦確認窗：遠端請求顯示設備與核對碼；本機小幫手的請求不變', from: 'secret-ask.test.mjs:60', lf: true },
+    { op: 'match', pat: /t\('askpass\.code'\)/, why: '電腦確認窗：遠端請求顯示設備與核對碼；本機小幫手的請求不變', from: 'secret-ask.test.mjs:60', lf: true },
+    { op: 'match', pat: /t\('askpass\.program_claimed'\)/, why: '電腦確認窗：遠端請求顯示設備與核對碼；本機小幫手的請求不變', from: 'secret-ask.test.mjs:60', lf: true },
     { op: 'match', pat: /type="password"/, why: '電腦確認窗：遠端請求顯示設備與核對碼；本機小幫手的請求不變', from: 'secret-ask.test.mjs:61', lf: true },
     { op: 'match', pat: /autocomplete="off"/, why: '電腦確認窗：遠端請求顯示設備與核對碼；本機小幫手的請求不變', from: 'secret-ask.test.mjs:61', lf: true },
   ],
