@@ -36,6 +36,12 @@ export const panelDeviceProbeSource = ({ skin = 'aero' } = {}) => `(async () => 
   fire('asn:skin', ${JSON.stringify(skin)});
   fire('asn:state', { selfNode: 'H', windowName: 'demo' });
   fire('asn:avatars', {});
+  fire('asn:settings', SNAP);
+  fire('asn:panel', { kind: 'setting', key: 'notify' });
+  const toggle = await waitFor(() => [...document.querySelectorAll('.asn-toggle')].find(vis));
+  const box = toggle?.getBoundingClientRect(), line = toggle?.closest('.asn-row')?.getBoundingClientRect();
+  if (!box || box.width < 24 || box.height < 16) return fail('設定視窗的開關看不到（#7187）：' + (box ? Math.round(box.width) + '×' + Math.round(box.height) : '沒有開關'));
+  if (box.right < line.right - 24) return fail('設定視窗的開關沒有靠右（#7187）：' + Math.round(box.right) + ' 對 ' + Math.round(line.right));
   fire('asn:panel', { kind: 'setting', key: 'devices' });
   fire('asn:settings', SNAP);
   if (!(await waitFor(() => vis(row())))) return fail('設備列表沒有出現');
