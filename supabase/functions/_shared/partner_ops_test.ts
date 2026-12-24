@@ -92,6 +92,28 @@ Deno.test("requestPartnerOp：有帶夥伴編號才多傳 p_partner_id", async (
   assertEquals("p_partner_id" in calls[1].args, false);
 });
 
+Deno.test("#6995 parsePartnerOp：切換模型可以一起或只帶思考強度；這層只看格式，空的當沒帶，別的動作不留", () => {
+  const base = { node: "H", name: "小文", op: "model" };
+  const want = { ...base, new_name: null, model: null, note: null };
+  assertEquals(parsePartnerOp({ ...base, model: "opus", effort: "high" }), { ...want, model: "opus", effort: "high" });
+  for (const model of [undefined, null, ""]) assertEquals(parsePartnerOp({ ...base, model, effort: "max" }), { ...want, effort: "max" });
+  for (const effort of [undefined, null, ""]) {
+    assertEquals(parsePartnerOp({ ...base, model: "opus", effort }), { ...want, model: "opus" });
+    assertEquals(parsePartnerOp({ ...base, effort }), { error: "bad_model" });
+  }
+  assertEquals(parsePartnerOp({ ...base, effort: "ultra" }), { ...want, effort: "ultra" });
+  for (const effort of ["x".repeat(17), "a b", "HIGH", 3, ["high"], {}]) assertEquals(parsePartnerOp({ ...base, model: "opus", effort }), { error: "bad_effort" });
+  assertEquals(parsePartnerOp({ ...base, model: "a b", effort: "high" }), { error: "bad_model" });
+  assertEquals(parsePartnerOp({ ...OK, effort: "HIGH" }), { ...OK, new_name: null, model: null, note: null });
+});
+
+Deno.test("#6995 requestPartnerOp：有帶思考強度才多傳 p_effort", async () => {
+  const { deps, calls } = fakeDeps();
+  await requestPartnerOp(deps, "P", { node: "H", name: "小文", op: "model", effort: "xhigh" }, USER);
+  await requestPartnerOp(deps, "P", { node: "H", name: "小文", op: "model", model: "opus" }, USER);
+  assertEquals(calls.map((c) => [c.args.p_model, c.args.p_effort, "p_effort" in c.args]), [[null, "xhigh", true], ["opus", undefined, false]]);
+});
+
 Deno.test("requestPartnerOp：帶夥伴編號喚醒、資料庫回 name_taken → 409 name_taken 原樣轉回，不敲門鈴", async () => {
   const { deps, rings } = fakeDeps(() => ({ error: "name_taken" }));
   const r = await requestPartnerOp(deps, "P", { node: "H", partner_id: PID, op: "resume" }, USER);
