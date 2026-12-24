@@ -1,7 +1,7 @@
 use super::*;
 use {crate::launch::old_window::wez_has_others, std::cell::RefCell};
 
-mod by_window; mod fresh_session_2898; mod manual_dir_5013; mod manual_here_5013; mod mux_name_3816; mod never_talked_4039;
+mod by_window; mod fresh_session_2898; mod manual_dir_5013; mod manual_here_5013; mod mux_name_3816; mod never_talked_4039; mod effort_6993;
 
 fn v(a: &[&str]) -> Vec<String> {
     a.iter().map(|s| s.to_string()).collect()
@@ -602,10 +602,9 @@ fn env(status: &str) -> (Env, Fake) {
 }
 
 fn run_req() -> SwitchRunReq {
-    SwitchRunReq { partner_id: crate::bridge::alert_key::test_partner("擁有者"), pid: 220, session_id: "sid-220".into(), model: "sonnet".into(), window: Some(Ok(220)) }
+    SwitchRunReq { partner_id: crate::bridge::alert_key::test_partner("擁有者"), pid: 220, session_id: "sid-220".into(), model: "sonnet".into(), effort: None, window: Some(Ok(220)) }
 }
 
-/// 入口照代號認出 `pid` 這個程序之後的查詢請求；`None`＝入口沒認到這一位
 fn query_req(pid: Option<u32>) -> SwitchQueryReq {
     SwitchQueryReq { partner_id: crate::bridge::alert_key::test_partner("擁有者"), window: pid.map(Ok) }
 }
@@ -719,7 +718,7 @@ fn 切換_不碰自己() {
     let (e, f) = env("idle");
     write_session(&e.dir, 300, "sid-300", "ASN", "idle", e.work.to_str().unwrap());
     f.cmd.borrow_mut().insert(300, "claude.exe".into());
-    let r = run_with(&f, &e.dir, &SwitchRunReq { partner_id: crate::bridge::alert_key::test_partner("ASN"), pid: 300, session_id: "sid-300".into(), model: "opus".into(), window: Some(Ok(300)) }, &|_| panic!(), &quick());
+    let r = run_with(&f, &e.dir, &SwitchRunReq { partner_id: crate::bridge::alert_key::test_partner("ASN"), pid: 300, session_id: "sid-300".into(), model: "opus".into(), effort: None, window: Some(Ok(300)) }, &|_| panic!(), &quick());
     assert_eq!(r["ok"], false);
     assert!(f.terminated.borrow().is_empty());
 }
