@@ -14,7 +14,7 @@ globalThis.__TAURI__ = {
 const { SettingsPanel } = await import('../../ui/lib/settings/settings-panel.mjs')
 const { SETTING_CATS, catSummary } = await import('../../ui/lib/settings/settings-cats.mjs')
 const { CAT_NEEDS, catsFor } = await import('../../ui/lib/settings/setting-needs.mjs')
-const { SECURITY_ITEMS, SECURITY_KEY, SECURITY_SCOPE_TEXT, SECURITY_TEXT, securityAside, securityScope, trustedPhones, loginOkShown } = await import('../../ui/lib/settings/security.mjs')
+const { SECURITY_ITEMS, SECURITY_KEY, SECURITY_PHONE_SECTIONS, SECURITY_SCOPE_TEXT, SECURITY_TEXT, securityAside, securityScope, trustedPhones, loginOkShown } = await import('../../ui/lib/settings/security.mjs')
 const { AsnDeviceDesk } = await import('../../ui/parts/device-desk.mjs')
 const { TEXT: KNOWN } = await import('../../ui/lib/device/known-peers.mjs')
 const { capsDesktop } = await import('../../ui/shells/caps-desktop.mjs')
@@ -164,14 +164,16 @@ test('#5998 讀不到這台的橋設定時，安全性頁原位寫讀不到，�
   } finally { m.unmount() }
 })
 
-test('#5998 手機與網頁的安全性頁：同一份畫面，只有全帳號的「傳圖時保留位置」，其他項目存在各台電腦上、只寫去哪裡改', async () => {
-  for (const props of [{ phone: true, caps: capsAndroid }, { caps: capsWeb }]) {
+test('#5998 手機與網頁的安全性頁：同一份畫面；手機另有五項全帳號開關（#7017），網頁只有「傳圖時保留位置」，各寫剩下的去哪裡改', async () => {
+  const PHONE_LABELS = SECURITY_PHONE_SECTIONS.flatMap(sec => sec.rows.map(r => r.label))
+  for (const [props, want, note] of [[{ phone: true, caps: capsAndroid }, [SECURITY_TEXT.photoLocation, ...PHONE_LABELS], SECURITY_TEXT.phoneNote], [{ caps: capsWeb, webLock: true }, [SECURITY_TEXT.photoLocation], SECURITY_TEXT.webNote]]) {
     const m = mount(SECURITY_KEY, { bridge: undefined, launch: undefined }, props)
     try {
       await settle(m)
-      assert.ok(textOf(m).includes(SECURITY_TEXT.phoneNote))
+      assert.ok(textOf(m).includes(note), note)
+      assert.ok(!textOf(m).includes('其他項目請到電腦 ASN 的設定裡改'), '不再叫人到電腦改這五項')
       assert.ok(!textOf(m).includes('這頁決定你的其他設備能對這台電腦做什麼'), '手機與網頁也不再有頂端說明')
-      assert.deepEqual(labels(m), [SECURITY_TEXT.photoLocation])
+      assert.deepEqual(labels(m), want)
     } finally { m.unmount() }
   }
 })

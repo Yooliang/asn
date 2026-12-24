@@ -18,24 +18,25 @@ export const securityValue = (all, key) => (all && typeof all === 'object' && !A
 const shapeOk = all => Boolean(all) && typeof all === 'object' && !Array.isArray(all) && Object.values(all).every(v => typeof v === 'boolean')
 
 export function accountSecurityState(ref, { api = authApi, editable = true, log = console.info } = {}) {
-  const values = ref(null), busy = ref(false), msg = ref('')
+  const values = ref(null), busy = ref(false), msg = ref(''), msgKey = ref('')
   const load = async () => {
     try {
       const all = await api.getAccountSecurity()
       values.value = shapeOk(all) ? all : null
       msg.value = values.value ? '' : ACCOUNT_SECURITY_TEXT.unread
-    } catch (e) { log('[ASN] 讀不到帳號的安全性設定', msgOf(e)); values.value = null; msg.value = plainError(e, ACCOUNT_SECURITY_TEXT.unread) }
+      msgKey.value = ''
+    } catch (e) { log('[ASN] 讀不到帳號的安全性設定', msgOf(e)); values.value = null; msgKey.value = ''; msg.value = plainError(e, ACCOUNT_SECURITY_TEXT.unread) }
   }
   const toggle = async (key, want) => {
     if (!editable || busy.value || securityValue(values.value, key) === null) return
-    busy.value = true; msg.value = ''
+    busy.value = true; msg.value = ''; msgKey.value = key
     try {
       const all = await api.setAccountSecurity(key, want)
       if (securityValue(all, key) !== want) throw new Error(ACCOUNT_SECURITY_TEXT.saveFailed)
       values.value = all
     } catch (e) { log('[ASN] 帳號的安全性設定沒存成', key, msgOf(e)); msg.value = plainError(e, ACCOUNT_SECURITY_TEXT.saveFailed) } finally { busy.value = false }
   }
-  return { values, busy, msg, load, toggle, editable }
+  return { values, busy, msg, msgKey, load, toggle, editable }
 }
 
 export async function photoLocationWanted({ api = authApi, log = console.warn } = {}) {

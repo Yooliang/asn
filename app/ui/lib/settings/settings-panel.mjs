@@ -551,18 +551,18 @@ export const SettingsPanel = {
         <asn-look-panel :items="lookList" :skin="st.skin" :values="st" :layout="lookLayout" @skin="k => act('skin', k)" @pick="p => act(p.key, p.value)" :usage-bar="usageBar" @usage-bar="on => $emit('usage-bar', on)"></asn-look-panel>
       </template>
       <div v-if="cat === SECURITY_KEY" class="asn-window-set" :class="windowLay">
-        <security-account-panel :editable="!webLock"></security-account-panel>
+        <security-account-panel :editable="!webLock" :phone-rows="!webLock && !caps.hostAgents"></security-account-panel>
         <template v-if="caps.hostAgents">
           <asn-setting-section :title="SECURITY_TEXT.launchHead" :aside="securityAside(['bridge-launch'])">
-            <asn-setting-row v-if="st.bridge" label="允許我的其他設備替這台開新夥伴" :help="SECURITY_TEXT.remoteLaunchNote">
-              <asn-toggle :model-value="!!st.bridge.remoteLaunch" :disabled="st.bridge.busy" aria-label="允許我的其他設備替這台開新夥伴" @change="v => act('bridge-launch', v)"></asn-toggle>
+            <asn-setting-row v-if="st.bridge" :label="SECURITY_TEXT.remoteLaunch" :help="SECURITY_TEXT.remoteLaunchNote">
+              <asn-toggle :model-value="!!st.bridge.remoteLaunch" :disabled="st.bridge.busy" :aria-label="SECURITY_TEXT.remoteLaunch" @change="v => act('bridge-launch', v)"></asn-toggle>
             </asn-setting-row>
             <asn-status v-else kind="unreadable" :text="ADVANCED_TEXT.unread"></asn-status>
           </asn-setting-section>
           <asn-setting-section :title="SECURITY_TEXT.viewHead" :aside="securityAside(['bridge-mobile-view', 'bridge-perm-phone', 'launch-remote-control'])">
             <template v-if="st.bridge">
-              <asn-setting-row label="允許移動設備查看終端" help="關掉後，手機就不能看這台電腦上夥伴的終端。">
-                <asn-toggle :model-value="!!st.bridge.mobileView" :disabled="st.bridge.busy" aria-label="允許移動設備查看終端" @change="v => act('bridge-mobile-view', v)"></asn-toggle>
+              <asn-setting-row :label="SECURITY_TEXT.mobileView" :help="SECURITY_TEXT.mobileViewNote">
+                <asn-toggle :model-value="!!st.bridge.mobileView" :disabled="st.bridge.busy" :aria-label="SECURITY_TEXT.mobileView" @change="v => act('bridge-mobile-view', v)"></asn-toggle>
               </asn-setting-row>
               <asn-setting-row :label="SECURITY_TEXT.permPhone" :help="SECURITY_TEXT.permPhoneNote">
                 <asn-toggle :model-value="!!st.bridge.permPhone" :disabled="st.bridge.busy" :aria-label="SECURITY_TEXT.permPhone" @change="v => act('bridge-perm-phone', v)"></asn-toggle>
@@ -614,7 +614,7 @@ export const SettingsPanel = {
             <asn-status v-if="!phones.length" kind="empty" :text="SECURITY_TEXT.noPhones"></asn-status>
           </asn-setting-section>
         </template>
-        <asn-setting-section v-else><asn-note>{{ SECURITY_TEXT.phoneNote }}</asn-note></asn-setting-section>
+        <asn-setting-section v-else><asn-note>{{ webLock ? SECURITY_TEXT.webNote : SECURITY_TEXT.phoneNote }}</asn-note></asn-setting-section>
       </div>
       <div v-if="catKey === 'window'" class="asn-window-set" :class="windowLay">
         <asn-setting-section title="關閉與啟動">
