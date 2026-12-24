@@ -93,7 +93,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
       const since = unread && !first ? Math.max(0, readSince(log, row.lastSeq) - 1) : readSince(log, row.lastSeq)
       const r = await api.read({ room: id, agent: ident.agent || null, since, limit: first ? ROOM_FIRST_LOAD : 200, mark: seen })
       const mine = (room.mine ?? []).map(m => m?.member)
-      st.logs[id] = applyWakes(applyReads(mergeRoomLog(log, roomLog(r?.messages, mine, room.members, { photos })), r?.reads), r?.wakes, offlineKeysOf(room))
+      st.logs[id] = applyWakes(applyReads(mergeRoomLog(st.logs[id] ?? [], roomLog(r?.messages, mine, room.members, { photos })), r?.reads), r?.wakes, offlineKeysOf(room))
       lastReceiptsAt[id] = now()
       st.cardAsks[id] = Array.isArray(r?.my_card_requests) ? r.my_card_requests : []
       if (seen) for (const m of room.mine ?? []) if (m.member === ident.key) m.unread = 0
@@ -246,5 +246,15 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     return true
   }
 
-  return { st, raw, rows, rowOf, identityOf, refresh, read, loadBack, loadCards, open, view, noteFail, post, postAttachment, decide, cardAskOf, cardViewOf, skipCard, cardSubmit }
+  async function loadOlder(id) {
+    const oldest = () => st.logs[id]?.[0]?.seq ?? 0
+    const from = oldest(), had = st.logs[id]?.length ?? 0
+    if (from <= 1) return { more: false, added: 0 }
+    const r = await loadBack(id, Math.max(1, from - ROOM_FIRST_LOAD))
+    const added = oldest() < from ? st.logs[id].length - had : 0
+    if (r.error && !added) return { more: true, added: 0, error: true }
+    return { more: added > 0 && oldest() > 1, added }
+  }
+
+  return { st, raw, rows, rowOf, identityOf, refresh, read, loadBack, loadOlder, loadCards, open, view, noteFail, post, postAttachment, decide, cardAskOf, cardViewOf, skipCard, cardSubmit }
 }
