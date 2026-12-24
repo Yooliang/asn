@@ -8,19 +8,14 @@ use crate::secret_remote::requester::{request_secret, Failure, Opts};
 use crate::secret_remote::wire::{Backend, TTL_MAX, TTL_MIN};
 use std::time::Duration;
 
-/// 手機確認窗上顯示的程式名稱與用途（固定文字，不是 AI 或子程序的輸出）
 const PROGRAM: &str = "Claude Code 登入";
 pub(in crate::agent_setup) const PURPOSE_RELOGIN: &str = "重新登入這台電腦的 Claude Code：開啟登入頁授權，再貼上頁面顯示的授權碼";
 pub(in crate::agent_setup) const PURPOSE: &str = "在新電腦登入 Claude Code：開啟登入頁授權，再貼上頁面顯示的授權碼";
-/// 上一次的授權碼不完整、再要一次時的用途（#2954）。手機的重新登入抽屜靠這句認出原因（relogin-drawer.mjs，有測試比對）
 const PURPOSE_AGAIN: &str = "授權碼沒有貼完整：請回登入頁把授權碼整串重新複製（中間的 # 也要），再貼一次";
 
-/// 只有 agent_setup 能建立（asn調查員 #2145）：它收任何字串網址，外面的模組不能拿來推網址
 pub(in crate::agent_setup) struct SecretPhone<'a> {
     pub purpose: &'static str,
     pub be: &'a dyn Backend,
-    /// 取本人簽章（登入憑證）的函式，**在送出請求前才呼叫**：安裝要好幾分鐘，按下去時取好的權杖可能在安裝途中過期。
-    /// 來源只有視窗程式的記憶體（由呼叫端建好傳進來）；取得的字串不進 log
     pub token: &'a dyn Fn() -> Option<String>,
     /// 有人在這台電腦前按了取消？等手機的期間每輪看一次；取消了就不把授權碼交出去
     pub cancelled: fn() -> bool,
@@ -176,7 +171,6 @@ mod tests {
         assert!(signed[0].0["ttl"].as_u64().unwrap() <= TTL_MAX);
     }
 
-    /// 第二次要（上次沒貼完整）送出的用途要換句：手機的重新登入抽屜靠它認原因（#2954）
     #[test]
     fn _2954_再要一次時用途換成沒貼完整那句() {
         let sent = |first: &'static str, again: bool| {
@@ -214,19 +208,16 @@ mod tests {
     #[test]
     fn 取消_三個時點都不交出授權碼() {
         use std::sync::atomic::Ordering::SeqCst;
-        // 1) 送出前就取消：完全沒有送出請求
         CANCEL_T.store(true, SeqCst);
         let f = Fake { secret: Some("AUTH".into()), status: Mutex::new(vec!["answered"]), ..Default::default() };
         let p = SecretPhone { purpose: PURPOSE, be: &f, token: &tok, cancelled: cancel_t, poll: Duration::from_millis(5) };
         assert_eq!(text(p.ask_code(LINK, Duration::from_secs(300))), "Cancelled");
         assert!(f.signed.lock().unwrap().is_empty(), "取消了就不送出請求");
-        // 2) 等待期間取消（第一次輪詢還是 pending，之後旗標被按下）：不再等
         CANCEL_T.store(false, SeqCst);
         let f = Fake { secret: Some("AUTH".into()), status: Mutex::new(vec!["answered", "pending"]), on_fetch: Some(|| CANCEL_T.store(true, SeqCst)), ..Default::default() };
         let p = SecretPhone { purpose: PURPOSE, be: &f, token: &tok, cancelled: cancel_t, poll: Duration::from_millis(5) };
         assert_eq!(text(p.ask_code(LINK, Duration::from_secs(300))), "Cancelled", "按了取消，之後手機就算貼回授權碼也不交出");
         assert_eq!(*f.fetches.lock().unwrap(), 1, "取消後下一輪就停，不再去後台取");
-        // 3) 授權碼已經回到後台，取回的當下才發現取消了：不解密、不交出
         CANCEL_T.store(false, SeqCst);
         let f = Fake { secret: Some("AUTH".into()), status: Mutex::new(vec!["answered"]), on_fetch: Some(|| CANCEL_T.store(true, SeqCst)), ..Default::default() };
         let p = SecretPhone { purpose: PURPOSE, be: &f, token: &tok, cancelled: cancel_t, poll: Duration::from_millis(5) };

@@ -30,12 +30,9 @@ pub enum Event {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Finish {
-    /// 裝好且登入驗證過
     Ready(String),
     Relogged(String),
-    /// 本來就裝好也登入了，什麼都沒動
     AlreadyReady(String),
-    /// 重新登入的要求（#1592）：這台的 Claude 目前登入正常、沒有失效的證據，什麼都沒動
     LoginHealthy,
     /// 剛裝好，但這台電腦本來就已經登入：沿用現有的登入，沒有跑登入
     InstalledKeptLogin(String),
@@ -56,7 +53,6 @@ pub const REFUSE_BROKEN: &str = "這台電腦的 Claude Code 看起來壞了，�
 pub const UNKNOWN_TEXT: &str = "暫時無法確認這台電腦上的 Claude Code，請稍後再試";
 
 impl Finish {
-    /// 結果的類別，固定詞，只給 ui.log 用（不帶版本、路徑、網址、授權碼）
     pub fn tag(&self) -> &'static str {
         match self {
             Finish::Ready(_) | Finish::Relogged(_) => "已重新登入",
@@ -369,8 +365,6 @@ pub fn start_claude(relay: Arc<Relay>, token: TokenFn, relogin_evidence: Evidenc
     spawn_round(round, relay, token, relogin_evidence, report, done)
 }
 
-/// 手機的「重新登入」入口（#1592）：和 `start_claude` 一樣佔同一把鎖、開獨立執行緒，但只走 `run_relogin_with`，
-/// 傳進去的「安裝」動作一律回錯，所以這條路不可能安裝、更新或下載任何東西
 pub fn start_claude_relogin(relay: Arc<Relay>, token: TokenFn, relogin_evidence: EvidenceFn, report: impl Fn(Event) + Send + 'static, done: impl FnOnce(Done) + Send + 'static) -> Result<(), String> {
     let round = Round { thread: "asn-agent-relogin", purpose: PURPOSE_RELOGIN, install: || Err("重新登入不會安裝任何東西".to_string()), flow: run_relogin_with };
     spawn_round(round, relay, token, relogin_evidence, report, done)

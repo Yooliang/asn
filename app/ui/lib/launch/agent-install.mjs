@@ -76,7 +76,6 @@ export function createAgentInstall({ invoke, reactive, signedIn = async () => fa
   // agent-setup 事件：手機要求的那一輪也會來，照樣顯示（人在電腦前看得到）
   const onEvent = e => {
     if (!e || typeof e !== 'object') return
-    // 新的一輪開始（包含手機要求的那一輪、上一輪結果還在畫面上時）：從頭顯示
     s.view = applyEvent(s.stage === 'running' ? s.view : initialView(), e)
     s.stage = 'running'
     if (s.view.done) s.stage = 'done'

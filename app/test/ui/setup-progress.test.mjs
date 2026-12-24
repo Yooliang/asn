@@ -88,7 +88,6 @@ test('接線守門：小窗頁聽兩種事件、先要快照、取消走既有�
   assert.match(lib, /wins::open_setup_progress\(&handle, wins::Job::Login\(name\.to_string\(\)\)\)/)
   assert.match(lib, /wins::open_setup_progress\(&handle, wins::Job::Here\)/)
   assert.match(lib, /wins::close_setup_progress\(&handle, round\)/, '自動關窗要帶自己那一輪的編號')
-  // 小窗開不起來就不開始、回報手機；已經有一輪在跑就不去動它的小窗
   const run = lib.slice(lib.indexOf('async fn run_remote_setup'), lib.indexOf('async fn agent_setup_start'))
   assert.match(run, /Err\(e\) => \{[\s\S]{0,200}沒有開始安裝[\s\S]{0,80}return;/)
   assert.ok(run.indexOf('is_busy()') > 0 && run.indexOf('is_busy()') < run.indexOf('open_setup_progress'), '先看有沒有在跑，再開小窗')

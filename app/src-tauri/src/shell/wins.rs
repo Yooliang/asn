@@ -32,7 +32,6 @@ pub fn progress_origin(wa_x: i32, wa_y: i32, wa_w: i32, wa_h: i32, sf: f64) -> (
     (wa_x + wa_w - pw - gap, wa_y + wa_h - (th + gap) * TOAST_MAX as i32 - ph - gap)
 }
 
-/// 最後一個進度事件：小窗開得比事件慢時，開起來先向這裡要（setup_progress_snapshot）
 static PROG_LAST: Mutex<Vec<serde_json::Value>> = Mutex::new(Vec::new());
 static PROG_JOB: Mutex<Option<Job>> = Mutex::new(None);
 
@@ -69,7 +68,6 @@ fn record_progress(ev: &serde_json::Value) {
     }
 }
 
-/// 送一個進度事件給所有視窗（名單裡的進度行與小窗都聽），同時記下來
 pub fn progress_emit(app: &AppHandle, ev: serde_json::Value) {
     record_progress(&ev);
     tell_progress(app, ev);
@@ -79,16 +77,12 @@ fn tell_progress(app: &AppHandle, ev: serde_json::Value) {
     let _ = app.emit("agent-setup", ev);
 }
 
-/// 小窗開起來時向這裡要目前的狀態（最後一個進度，或已經出來的結果）
 #[tauri::command]
 pub fn setup_progress_snapshot() -> Vec<serde_json::Value> {
     let job = PROG_JOB.lock().unwrap().as_ref().map(|j| j.event("job"));
     job.into_iter().chain(PROG_LAST.lock().unwrap().iter().cloned()).collect()
 }
 
-/// 開常駐進度小窗（已經開著就什麼都不做）：置頂、不搶輸入焦點、不進工作列、無邊框透明、可以點（取消鈕），不會自己關，結束後由呼叫端用 close_setup_progress 關。
-/// 主視窗隱藏或最小化時照樣跳出來（它是獨立的視窗）
-/// 回傳這一輪的編號。上一輪的小窗還開著（結果還在顯示）就沿用那個視窗，但清掉舊狀態、送「重來」事件讓畫面回到開頭，舊的計時到了也不會關到這一輪
 pub fn open_setup_progress(app: &AppHandle, job: Job) -> Result<u64, String> {
     let round = PROG_ROUND.fetch_add(1, Ordering::SeqCst) + 1;
     let reset = job.event("reset");
@@ -96,7 +90,7 @@ pub fn open_setup_progress(app: &AppHandle, job: Job) -> Result<u64, String> {
     *PROG_JOB.lock().unwrap() = Some(job);
     if let Some(w) = app.get_webview_window(PROG_LABEL) {
         tell_progress(app, reset);
-        let _ = w.show();   // 舊窗本來就開著，這裡不會再呼叫系統顯示，也就不會搶焦點
+        let _ = w.show();
         return Ok(round);
     }
     let origin = app.primary_monitor().ok().flatten().map(|m| {

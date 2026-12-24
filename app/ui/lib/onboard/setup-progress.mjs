@@ -1,7 +1,4 @@
 // 常駐進度小窗的畫面邏輯（純函式，node 與瀏覽器都能跑；todo-next-174 的 E1，#650）。
-// 手機要求這台電腦安裝並登入 Claude Code 時，電腦右下角跳出這個小窗（不搶輸入焦點、不進工作列、蓋得過隱藏的主視窗），
-// 寫現在做到哪、讓人在電腦前能按「取消」；做完換成結果，幾秒後自己關。內容全部來自 Rust 端送的事件（固定句子，不含網址、授權碼、路徑）。
-// 事件格式見 agent_setup::setup 的 Event／Done 的 to_json：{ phase, text, ok?, replaced?, cancelled?, terminal? }。
 
 const CLAUDE = 'Claude Code'
 const INSTALL_END = Object.freeze({
