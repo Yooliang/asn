@@ -20,7 +20,7 @@ begin
         E'  get diagnostics v_n = row_count;\n  if exists (select 1 from relay.dm_legacy_ids l where l.legacy_id = any(p_ids)) then\n    v_n := v_n + relay.dm_ack(p_node, null, null, p_ids);\n  end if;\n'),
       ('relay.group_build_upgrade(uuid, text, text, integer, text, text[])',
         E'  if v_n > 0 then\n    for r in\n',
-        E'  if v_n > 0 and relay.dm_rooms_on(p_user) then\n    v_copied := relay.pair_seed(v_id, v_src, p_user, p_src_node, p_src_agent, v_n);\n  elsif v_n > 0 then\n    for r in\n')
+        E'  if v_n > 0 and relay.dm_rooms_on(p_user) then\n    v_copied := relay.pair_seed(v_id, v_src, p_user, p_src_node, v_n);\n  elsif v_n > 0 then\n    for r in\n')
     ) s(fn, was, now_is)
   loop
     v_def := replace(pg_catalog.pg_get_functiondef(r.fn::regprocedure), E'\r', '');

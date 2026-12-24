@@ -18,7 +18,7 @@ const ADDED = {
   [CLAIM]: " and rr.kind = 'group'",
   [CAPS]: ", 'dm_sync'",
   [ACK]: '  if exists (select 1 from relay.dm_legacy_ids l where l.legacy_id = any(p_ids)) then\n    v_n := v_n + relay.dm_ack(p_node, null, null, p_ids);\n  end if;\n',
-  [UPGRADE]: '  if v_n > 0 and relay.dm_rooms_on(p_user) then\n    v_copied := relay.pair_seed(v_id, v_src, p_user, p_src_node, p_src_agent, v_n);\n  els',
+  [UPGRADE]: '  if v_n > 0 and relay.dm_rooms_on(p_user) then\n    v_copied := relay.pair_seed(v_id, v_src, p_user, p_src_node, v_n);\n  els',
 }
 const body = (db, fn) => one(db, 'select prosrc from pg_proc where oid = $1::regprocedure', [fn])
 const bodies = async db => Object.fromEntries(await Promise.all(FNS.map(async fn => [fn, await body(db, fn)])))

@@ -121,11 +121,11 @@ begin
 end;
 $function$;
 
-create or replace function relay.pair_seed(p_room text, p_member text, p_user uuid, p_node text, p_label text, p_limit integer) returns integer
+create or replace function relay.pair_seed(p_room text, p_member text, p_user uuid, p_node text, p_limit integer) returns integer
  language plpgsql security definer set search_path to ''
 as $function$
 declare
-  v_label text := coalesce(p_label, '');
+  v_label text := substr(p_member, char_length(p_node) + 2);
   v_pid text := relay.partner_resolve(p_node, nullif(v_label, ''), true);
   v_t uuid := relay.user_tenant(p_user);
   v_alias text := public.asn_person_alias(p_user);
