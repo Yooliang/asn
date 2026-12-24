@@ -23,15 +23,17 @@ export const TITLE = Object.freeze({
   }),
 })
 export const NOTHING_TO_DO = '不用處理，已經登入了'
+export const UNSURE = '登入跑完了，還不能確認有沒有成功'
 export const CANCEL_LABEL = '取消'
 export const CANCEL_HINT = '已要求取消。目前這一步做完就會停下來。'
 export const CLOSE_LABEL = '關閉'
 export const FIRST_LINE = '正在準備'
 
-export const initialView = () => ({ job: 'here', name: CLAUDE, title: TITLE.here.working(CLAUDE), line: FIRST_LINE, notes: [], done: false, ok: null, cancelled: false, cancelRequested: false, terminal: false, already: false, keptLogin: false })
+export const initialView = () => ({ job: 'here', name: CLAUDE, title: TITLE.here.working(CLAUDE), line: FIRST_LINE, notes: [], done: false, ok: null, cancelled: false, cancelRequested: false, terminal: false, already: false, keptLogin: false, unsure: false })
 
 export function titleOf(v) {
   if (v.done && v.already) return NOTHING_TO_DO
+  if (v.done && v.ok && v.unsure) return UNSURE
   const step = !v.done ? 'working' : v.cancelled ? 'cancelled' : v.ok ? 'ok' : 'failed'
   return TITLE[v.job][step](v.name)
 }
@@ -58,6 +60,7 @@ export function applyEvent(view, e) {
     v.terminal = e.terminal === true
     v.already = e.already === true || e.healthy === true
     v.keptLogin = e.kept_login === true
+    v.unsure = e.unsure === true
     v.title = titleOf(v)
     v.line = text || (v.ok ? '完成' : '沒有完成')
     const note = clean(e.replaced)

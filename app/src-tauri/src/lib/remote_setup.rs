@@ -332,9 +332,8 @@ pub(super) async fn run_remote_device_login(handle: AppHandle, relay: Arc<Relay>
     let _ = sender.await;
     let why = *stop.lock().unwrap_or_else(|e| e.into_inner());
     let (ok, text) = dr::report_of(&outcome, &ask.kind, why);
-    wins::progress_emit(&handle, serde_json::json!({ "phase": "done", "ok": ok, "text": text }));
+    wins::progress_emit(&handle, serde_json::json!({ "phase": "done", "ok": ok, "unsure": matches!(outcome, agent_setup::device_login::Outcome::Unconfirmed(_)), "text": text }));
     relay.report_setup_result(ok, &text, None).await;
-    // 結果留在畫面上幾秒讓人看到，再自己關
     tokio::time::sleep(std::time::Duration::from_secs(wins::PROG_DONE_SECS)).await;
     wins::close_setup_progress(&handle, round);
 }
