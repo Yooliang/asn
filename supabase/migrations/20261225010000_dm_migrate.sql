@@ -13,30 +13,12 @@ begin
 end;
 $function$;
 
-create or replace function relay.dm_member_key(p_identity text) returns text
- language plpgsql stable security definer set search_path to ''
-as $function$
-declare
-  v record;
-begin
-  if p_identity like 'u:%' then
-    return '~' || p_identity;
-  end if;
-  v := relay.dm_seat(p_identity);
-  if v.node is null then
-    return substr(p_identity, 3);
-  end if;
-  return left(v.node || coalesce('~' || coalesce(v.window_name, case when p_identity like 'p:%' then substr(p_identity, 3) end), ''), 120);
-end;
-$function$;
-
 create or replace function relay.dm_seats(p_identity text) returns setof text
  language sql stable security definer set search_path to ''
 as $function$
-  select n.id from relay.nodes n
-   where p_identity like 'u:%' and n.owner_user = case when p_identity like 'u:%' then substr(p_identity, 3)::uuid end and n.status = 'active'
-  union all
-  select n.id from relay.dm_seat(p_identity) s join relay.nodes n on n.id = s.node;
+  select unnest(relay.dm_nodes(p_identity))
+  union
+  select n.id from relay.partners p join relay.nodes n on n.id = p.node where p_identity like 'p:%' and p.partner_id = substr(p_identity, 3);
 $function$;
 
 create or replace function relay.dm_letter_ends(p_id uuid) returns text[]
@@ -95,59 +77,25 @@ as $function$
     select 1 from relay.account_events e where e.user_id = p_user and e.event = 'dm_rooms_set' and e.detail ->> 'value' = 'true');
 $function$;
 
-create or replace function relay.dm_shift(p_set int8multirange, p_by bigint) returns int8multirange
- language sql immutable set search_path to ''
-as $function$
-  select coalesce(range_agg(int8range(lower(x) + p_by, upper(x) + p_by)), '{}') from unnest(p_set) x;
-$function$;
-
-create or replace function relay.dm_watermark(p_room text, p_identity text, p_from bigint, p_done int8multirange) returns bigint
- language sql stable security definer set search_path to ''
-as $function$
-  select coalesce(
-    (select m.seq - 1 from relay.room_messages m
-      where m.room_id = p_room and m.seq > p_from and m.from_identity is distinct from p_identity
-        and m.from_kind is distinct from 'system' and not (m.seq <@ p_done)
-      order by m.seq limit 1),
-    (select r.last_seq from relay.rooms r where r.id = p_room));
-$function$;
-
-create or replace function relay.dm_cursor_start(p_room text, p_identity text, p_node text) returns int8multirange
- language sql stable security definer set search_path to ''
-as $function$
-  select coalesce(case when p_identity like 'u:%' then
-    (select int8multirange(int8range(1, max(m.seq) + 1)) from relay.room_messages m join relay.nodes n on n.id = p_node
-      where m.room_id = p_room and m.at < n.created_at having max(m.seq) is not null)
-  else
-    (select range_agg(x) from relay.room_cursors c
-       cross join lateral unnest(c.acked_ahead + int8multirange(int8range(1, c.acked_seq + 1))) x
-      where c.room_id = p_room and c.identity = p_identity)
-  end, '{}');
-$function$;
-
-create or replace function relay.dm_put_cursor(p_room text, p_identity text, p_node text, p_done int8multirange, p_delivered bigint, p_delivered_at timestamptz, p_acked_at timestamptz) returns void
+create or replace function relay.dm_import_cursor(p_room text, p_identity text, p_node text, p_done int8multirange, p_delivered bigint, p_delivered_at timestamptz, p_acked_at timestamptz) returns void
  language plpgsql security definer set search_path to ''
 as $function$
 declare
-  c relay.room_cursors%rowtype;
-  v_done int8multirange;
-  v_ahead int8multirange;
-  v_acked bigint;
+  v_delivered_at timestamptz;
+  v_acked_at timestamptz;
 begin
-  if not exists (select 1 from relay.room_cursors k where k.room_id = p_room and k.identity = p_identity and k.node = p_node) then
-    v_done := relay.dm_cursor_start(p_room, p_identity, p_node);
-    insert into relay.room_cursors (room_id, identity, node) values (p_room, p_identity, p_node) on conflict do nothing;
-  end if;
-  select * into c from relay.room_cursors k where k.room_id = p_room and k.identity = p_identity and k.node = p_node for update;
-  v_done := coalesce(v_done, '{}') + coalesce(p_done, '{}') + c.acked_ahead + int8multirange(int8range(1, c.acked_seq + 1));
-  v_acked := relay.dm_watermark(p_room, p_identity, c.acked_seq, v_done);
-  v_ahead := v_done * int8multirange(int8range(v_acked + 2, null));
-  update relay.room_cursors k
-     set acked_seq = v_acked, acked_ahead = v_ahead,
-         delivered_seq = greatest(c.delivered_seq, p_delivered, v_acked, upper(v_ahead) - 1),
-         delivered_at = greatest(c.delivered_at, p_delivered_at, p_acked_at),
-         acked_at = greatest(c.acked_at, p_acked_at)
-   where k.room_id = p_room and k.identity = p_identity and k.node = p_node;
+  select max(k.delivered_at), max(k.acked_at) into v_delivered_at, v_acked_at
+    from relay.room_cursors k
+   where k.room_id = p_room and k.identity = p_identity
+     and (k.node = p_node or (p_identity not like 'u:%' and not exists (
+       select 1 from relay.room_cursors s where s.room_id = p_room and s.identity = p_identity and s.node = p_node)));
+  perform relay.pair_cursor(p_room, p_identity, p_node);
+  perform relay.pair_cursor_put(p_room, p_identity, p_node, p_done, p_delivered);
+  v_delivered_at := greatest(v_delivered_at, p_delivered_at, p_acked_at);
+  v_acked_at := greatest(v_acked_at, p_acked_at);
+  update relay.room_cursors k set delivered_at = v_delivered_at, acked_at = v_acked_at
+   where k.room_id = p_room and k.identity = p_identity and k.node = p_node
+     and (k.delivered_at, k.acked_at) is distinct from (v_delivered_at, v_acked_at);
 end;
 $function$;
 
@@ -158,6 +106,7 @@ declare
   r record;
   o record;
   v_read_at timestamptz;
+  v_until timestamptz;
   v_seq bigint;
 begin
   for r in
@@ -184,7 +133,7 @@ begin
          where t.room_id = p_room and t.seq > r.known
          group by t.room_id, t.seq
       ) x;
-    perform relay.dm_put_cursor(p_room, r.identity, r.node, o.done, o.delivered, o.delivered_at, o.acked_at);
+    perform relay.dm_import_cursor(p_room, r.identity, r.node, o.done, o.delivered, o.delivered_at, o.acked_at);
   end loop;
 
   for r in
@@ -194,18 +143,24 @@ begin
   loop
     if r.identity like 'u:%' then
       select max(k.read_at) into v_read_at from relay.read_marks k
-       where k.user_id = substr(r.identity, 3)::uuid and k.key = case when r.other like 'p:%' then substr(r.other, 3) else r.other end;
-      continue when v_read_at is null;
+       where k.user_id = substr(r.identity, 3)::uuid
+         and (k.key = case when r.other like 'p:%' then substr(r.other, 3) else r.other end
+              or k.key = (select 'n:' || s.node || '/' || s.window_name from relay.dm_seat(r.other) s));
+      v_until := coalesce(v_read_at, case when relay.dm_ever_on(substr(r.identity, 3)::uuid) then (
+        select min(e.at) from relay.account_events e
+         where e.user_id = substr(r.identity, 3)::uuid and e.event = 'dm_rooms_set' and e.detail ->> 'value' = 'true') else 'infinity' end);
+      continue when v_until is null;
       select coalesce(
         (select m.seq - 1 from relay.room_messages m
           where m.room_id = p_room and m.seq > r.read_seq and m.from_identity is distinct from r.identity
-            and m.from_kind is distinct from 'system' and date_trunc('milliseconds', m.at) > v_read_at
+            and m.from_kind is distinct from 'system' and date_trunc('milliseconds', m.at) > v_until
           order by m.seq limit 1),
         (select g.last_seq from relay.rooms g where g.id = p_room)) into v_seq;
     else
       select max(c.acked_seq), max(c.acked_at) into v_seq, v_read_at from relay.room_cursors c where c.room_id = p_room and c.identity = r.identity;
     end if;
-    update relay.room_members rm set read_seq = v_seq, read_at = coalesce(greatest(rm.read_at, v_read_at), now())
+    update relay.room_members rm set read_seq = v_seq,
+           read_at = coalesce(greatest(rm.read_at, v_read_at), case when r.identity not like 'u:%' then now() end)
      where rm.room_id = p_room and rm.member = r.member and rm.read_seq < v_seq;
   end loop;
 end;
@@ -232,8 +187,6 @@ declare
   v_new bigint[];
   c record;
   v_done int8multirange;
-  v_acked bigint;
-  v_ahead int8multirange;
   v_delivered bigint;
 begin
   select array_agg(s.seq order by s.seq), array_agg(s.pos order by s.seq) into v_old, v_new
@@ -250,37 +203,14 @@ begin
   for c in select * from relay.room_cursors k where k.room_id = p_room for update loop
     select range_agg(int8range(u.b, u.b + 1)) filter (where u.a <= c.acked_seq or u.a <@ c.acked_ahead), max(u.b) filter (where u.a <= c.delivered_seq)
       into v_done, v_delivered from unnest(v_old, v_new) u(a, b);
-    v_acked := relay.dm_watermark(p_room, c.identity, 0, coalesce(v_done, '{}'));
-    v_ahead := coalesce(v_done, '{}') * int8multirange(int8range(v_acked + 2, null));
-    update relay.room_cursors k
-       set acked_seq = v_acked, acked_ahead = v_ahead, delivered_seq = greatest(v_delivered, v_acked, upper(v_ahead) - 1)
+    update relay.room_cursors k set acked_seq = 0, acked_ahead = '{}', delivered_seq = 0
      where k.room_id = p_room and k.identity = c.identity and k.node = c.node;
+    perform relay.dm_import_cursor(p_room, c.identity, c.node, v_done, v_delivered, null, null);
   end loop;
-  for c in select rm.member, rm.identity, rm.read_seq from relay.room_members rm where rm.room_id = p_room loop
-    select range_agg(int8range(u.b, u.b + 1)) into v_done from unnest(v_old, v_new) u(a, b) where u.a <= c.read_seq;
-    update relay.room_members rm set read_seq = case when v_done is null then 0 else relay.dm_watermark(p_room, c.identity, 0, v_done) end
-     where rm.room_id = p_room and rm.member = c.member;
-  end loop;
-end;
-$function$;
-
-create or replace function relay.dm_pair_room(p_user uuid, p_tenant uuid, p_one text, p_other text) returns text
- language plpgsql security definer set search_path to ''
-as $function$
-declare
-  v_a text := least(p_one collate "C", p_other collate "C");
-  v_b text := greatest(p_one collate "C", p_other collate "C");
-  v_id text;
-begin
-  insert into relay.rooms (id, name, created_by, created_by_user, tenant_id, kind, pair_a, pair_b, member_cap)
-    values (relay.group_new_id(), '兩人對話', '~u:' || p_user::text, p_user, p_tenant, 'pair', v_a, v_b, 2)
-    on conflict (pair_a, pair_b) where kind = 'pair' do nothing;
-  select r.id into v_id from relay.rooms r where r.kind = 'pair' and r.pair_a = v_a and r.pair_b = v_b;
-  insert into relay.room_members (room_id, member, joined_via, identity, user_id, partner_id)
-    select v_id, relay.dm_member_key(e), 'auto', e, case when e like 'u:%' then substr(e, 3)::uuid end, case when e like 'p:%' then substr(e, 3) end
-      from unnest(array[v_a, v_b]) e
-    on conflict do nothing;
-  return v_id;
+  update relay.room_members rm
+     set read_seq = coalesce((select min(u.b) - 1 from unnest(v_old, v_new) u(a, b) join relay.room_messages m on m.room_id = p_room and m.seq = u.b
+                               where u.a > rm.read_seq and m.from_identity is distinct from rm.identity and m.from_kind is distinct from 'system'), cardinality(v_old))
+   where rm.room_id = p_room;
 end;
 $function$;
 
@@ -324,12 +254,12 @@ begin
     select distinct least(u.f collate "C", u.t collate "C") as a, greatest(u.f collate "C", u.t collate "C") as b
       from unnest(v_from, v_to) u(f, t) where u.f <> u.t order by 1, 2
   loop
-    v_rooms := v_rooms || relay.dm_pair_room(p_user, v_t, r.a, r.b);
+    v_rooms := v_rooms || relay.pair_room(r.a, r.b, v_t, p_user);
   end loop;
   for r in select g.id, g.last_seq from relay.rooms g where g.id = any(v_rooms) order by g.id for update loop
     v_was := v_was || r.last_seq;
   end loop;
-  select coalesce(array_agg(x order by x), '{}') into v_rooms from unnest(v_rooms) x;
+  select coalesce(array_agg(x order by x), '{}') into v_rooms from unnest(v_rooms) x where x is not null;
 
   insert into relay.dm_legacy_ids (legacy_id, room_id, seq)
     select m.id, t.room_id, t.seq
@@ -351,7 +281,7 @@ begin
              m.voice, m.forwarded_from, m.about_partner_id, coalesce(m.fanout_id, m.id)
         from unnest(v_ids, v_from, v_to) with ordinality u(id, f, t, ord)
         join relay.messages m on m.id = u.id
-        join relay.rooms g on g.kind = 'pair' and g.pair_a = least(u.f collate "C", u.t collate "C") and g.pair_b = greatest(u.f collate "C", u.t collate "C")
+        join relay.rooms g on g.id = any(v_rooms) and g.pair_a = least(u.f collate "C", u.t collate "C") and g.pair_b = greatest(u.f collate "C", u.t collate "C")
         join relay.room_members rm on rm.room_id = g.id and rm.identity = u.f
        where u.f <> u.t and not exists (select 1 from relay.dm_legacy_ids l where l.legacy_id = u.id)
       returning room_id, seq, legacy_id
@@ -398,59 +328,33 @@ begin
 end;
 $function$;
 
-create or replace function relay.dm_merge_room(p_user uuid, p_src text, p_a text, p_b text) returns void
+create or replace function relay.dm_adopt(p_user uuid, p_from text, p_to text) returns integer
  language plpgsql security definer set search_path to ''
 as $function$
 declare
-  s relay.rooms%rowtype;
-  d relay.rooms%rowtype;
-  v_dst text;
-  v_from text[];
-  v_to text[];
-  c record;
+  r record;
+  v_others text[] := '{}';
+  v_n int;
 begin
-  select * into s from relay.rooms where id = p_src;
-  v_from := array[s.pair_a, s.pair_b];
-  v_to := array[p_a, p_b];
-  v_dst := relay.dm_pair_room(p_user, s.tenant_id, p_a, p_b);
-  perform 1 from relay.rooms where id in (p_src, v_dst) order by id for update;
-  select * into s from relay.rooms where id = p_src;
-  select * into d from relay.rooms where id = v_dst;
-
-  for c in select v_from[i] as was, v_to[i] as now, x.node from generate_series(1, 2) i cross join lateral (
-      select k.node from relay.room_cursors k where (k.room_id = p_src and k.identity = v_from[i]) or (k.room_id = v_dst and k.identity = v_to[i])) x loop
-    perform relay.dm_put_cursor(p_src, c.was, c.node, '{}', null, null, null);
-    perform relay.dm_put_cursor(v_dst, c.now, c.node, '{}', null, null, null);
+  for r in select g.id, case when g.pair_a = p_from then g.pair_b else g.pair_a end as other
+             from relay.rooms g where g.kind = 'pair' and (g.pair_a = p_from or g.pair_b = p_from) order by g.id loop
+    v_others := v_others || r.other;
+    perform relay.dm_sync_marks(r.id, 0);
   end loop;
-
-  update relay.room_messages m
-     set room_id = v_dst, seq = m.seq + d.last_seq, reply_to_seq = m.reply_to_seq + d.last_seq,
-         from_identity = u.now, from_member = coalesce(relay.dm_member_key(u.now), m.from_member),
-         from_user = case when u.now like 'u:%' then substr(u.now, 3)::uuid end,
-         from_kind = case when m.from_kind = 'system' then 'system' when u.now like 'u:%' then 'human' else 'ai' end
-    from (select v_from[1] as was, v_to[1] as now union all select v_from[2], v_to[2] union all select null, null) u
-   where m.room_id = p_src and m.from_identity is not distinct from u.was;
-  update relay.attachments a set room_id = v_dst, room_seq = a.room_seq + d.last_seq where a.room_id = p_src;
-  update relay.rooms r set last_seq = d.last_seq + s.last_seq where r.id = v_dst;
-
-  for c in select u.now, k.* from relay.room_cursors k join unnest(v_from, v_to) u(was, now) on u.was = k.identity where k.room_id = p_src loop
-    perform relay.dm_put_cursor(v_dst, c.now, c.node,
-      relay.dm_shift(c.acked_ahead + int8multirange(int8range(1, c.acked_seq + 1)), d.last_seq),
-      case when c.delivered_seq > 0 then c.delivered_seq + d.last_seq end, c.delivered_at, c.acked_at);
+  v_n := relay.pair_reident(p_from, p_to);
+  for r in select g.id from relay.rooms g
+            where g.kind = 'pair' and ((g.pair_a = p_to and g.pair_b = any(v_others)) or (g.pair_b = p_to and g.pair_a = any(v_others))) order by g.id loop
+    if p_to like 'u:%' then
+      update relay.room_members rm set user_id = substr(p_to, 3)::uuid where rm.room_id = r.id and rm.identity = p_to and rm.user_id is null;
+      update relay.room_messages m set from_user = substr(p_to, 3)::uuid, from_kind = 'human' where m.room_id = r.id and m.from_identity = p_to and m.from_kind = 'ai';
+    end if;
+    if not relay.dm_ever_on(p_user) then
+      perform relay.dm_resequence(r.id);
+    end if;
+    perform relay.dm_fill_replies(r.id, 0);
+    perform relay.dm_sync_marks(r.id, 0);
   end loop;
-  update relay.room_members rm
-     set read_seq = relay.dm_watermark(v_dst, rm.identity, rm.read_seq, int8multirange(int8range(d.last_seq + 1, d.last_seq + x.read_seq + 1))),
-         read_at = greatest(rm.read_at, x.read_at)
-    from unnest(v_from, v_to) u(was, now) join relay.room_members x on x.room_id = p_src and x.identity = u.was
-   where rm.room_id = v_dst and rm.identity = u.now and (x.read_seq > 0 or rm.read_seq > 0);
-
-  delete from relay.room_members where room_id = p_src;
-  delete from relay.rooms where id = p_src;
-  if not relay.dm_ever_on(p_user) then
-    perform relay.dm_resequence(v_dst);
-  end if;
-  perform relay.dm_fill_replies(v_dst, 0);
-  perform relay.dm_sync_marks(v_dst, 0);
+  return v_n;
 end;
 $function$;
 
@@ -460,18 +364,20 @@ as $function$
 declare
   r record;
   v_n int := 0;
+  v_merged int := 0;
 begin
   for r in
-    select x.id, least(x.a collate "C", x.b collate "C") as a, greatest(x.a collate "C", x.b collate "C") as b, x.a as end_a, x.b as end_b
-      from (select g.id, g.pair_a, g.pair_b, relay.dm_identity_now(g.pair_a) as a, relay.dm_identity_now(g.pair_b) as b
-              from relay.rooms g where g.tenant_id = relay.user_tenant(p_user) and g.kind = 'pair') x
-     where (x.a <> x.pair_a or x.b <> x.pair_b) and x.a <> x.b
-     order by x.id limit p_limit
+    select distinct x.was, x.now
+      from (select e.was, relay.dm_identity_now(e.was) as now, e.other, g.archived_at
+              from relay.rooms g cross join lateral (values (g.pair_a, g.pair_b), (g.pair_b, g.pair_a)) e(was, other)
+             where g.tenant_id = relay.user_tenant(p_user) and g.kind = 'pair') x
+     where x.now <> x.was and (x.now <> x.other or x.archived_at is null)
+     order by x.was limit p_limit
   loop
-    perform relay.dm_merge_room(p_user, r.id, r.end_a, r.end_b);
+    v_merged := v_merged + relay.dm_adopt(p_user, r.was, r.now);
     v_n := v_n + 1;
   end loop;
-  return jsonb_build_object('merged', v_n, 'after', case when v_n >= p_limit then '{}'::jsonb end);
+  return jsonb_build_object('merged', v_merged, 'after', case when v_n >= p_limit then '{}'::jsonb end);
 end;
 $function$;
 
@@ -596,7 +502,9 @@ begin
             left join relay.room_cursors c on c.room_id = r.room_id and c.identity = r.reader and c.node = g.node;
         update relay.messages o
            set (from_agent, to_agent) = row(
-             case when r.sender = 'u:' || p_user::text then v_alias else coalesce(v_from.window_name, nullif(split_part(r.from_member, '~', 2), '')) end, g.window_name)
+             case when r.sender = 'u:' || p_user::text then v_alias else coalesce(v_from.window_name, (
+               select k.from_agent from relay.room_messages h join relay.dm_legacy_ids l on l.room_id = h.room_id and l.seq = h.seq join relay.messages k on k.id = l.legacy_id
+                where h.room_id = r.room_id and h.from_identity = r.sender and k.from_agent is not null order by h.seq desc limit 1)) end, g.window_name)
          where o.id = v_new;
         insert into relay.dm_legacy_ids (legacy_id, room_id, seq) values (v_new, r.room_id, r.seq) on conflict do nothing;
         v_first := false;
@@ -650,7 +558,7 @@ begin
       select substr(rm.identity, 3)::uuid, substr(y.identity, 3), max(m.at)
         from relay.room_members rm join relay.room_members y on y.room_id = rm.room_id and y.identity <> rm.identity
         join relay.room_messages m on m.room_id = rm.room_id and m.seq <= rm.read_seq and m.from_identity <> rm.identity and m.from_kind is distinct from 'system'
-       where rm.room_id = r.id and rm.identity like 'u:%' and y.identity like 'p:%'
+       where rm.room_id = r.id and rm.identity like 'u:%' and rm.read_at is not null and y.identity like 'p:%'
        group by 1, 2
       on conflict (user_id, key) do update set read_at = excluded.read_at, updated_at = now() where relay.read_marks.read_at < excluded.read_at;
   end loop;
@@ -756,8 +664,8 @@ declare
 begin
   for f in
     select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-     where n.nspname = 'relay' and p.proname in ('dm_seat', 'dm_member_key', 'dm_seats', 'dm_letter_ends', 'dm_identity_now', 'dm_ever_on', 'dm_shift', 'dm_watermark',
-       'dm_cursor_start', 'dm_put_cursor', 'dm_sync_marks', 'dm_fill_replies', 'dm_resequence', 'dm_pair_room', 'dm_copy_batch', 'dm_marks_batch', 'dm_merge_room',
+     where n.nspname = 'relay' and p.proname in ('dm_seat', 'dm_seats', 'dm_letter_ends', 'dm_identity_now', 'dm_ever_on', 'dm_import_cursor', 'dm_sync_marks', 'dm_fill_replies',
+       'dm_resequence', 'dm_copy_batch', 'dm_marks_batch', 'dm_adopt',
        'dm_merge_batch', 'dm_attachments_batch', 'dm_covered', 'dm_person_screens', 'dm_return_batch', 'dm_return_marks_batch', 'dm_step',
        'dm_migrate_step', 'dm_rollback_step', 'dm_migration_check')
   loop

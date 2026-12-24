@@ -69,14 +69,22 @@ const picture = async db => {
   for (const t of TABLES) out[t] = (await all(db, `select to_jsonb(t)::text x from relay.${t} t order by 1`)).map(r => r.x)
   return out
 }
-async function native(db, a, b, from, body, { node, client = null, reply = null, at = null } = {}) {
-  const room = await roomOf(db, a, b), id = randomUUID()
-  const seq = await one(db, `select relay.room_append($1, (select member from relay.room_members where room_id = $1 and identity = $2), 'member', $3, '{}', $4, false, null, coalesce($5::timestamptz, now()))::int`, [room, from, body, from.startsWith('u:') ? 'human' : 'ai', at])
-  await db.query(`update relay.room_messages set from_identity = $3, from_node = $4, client_id = $5, legacy_id = $6, reply_to_seq = $7 where room_id = $1 and seq = $2`, [room, seq, from, node, client, id, reply])
-  await db.query(`insert into relay.dm_legacy_ids values ($1, $2, $3)`, [id, room, seq])
-  return { id, seq, room }
+const who = (identity, node) => ({ p_node: node, p_label: identity === ME ? null : { [AI1]: 'p01', [AI2]: 'p02' }[identity], p_signed_user: identity === ME ? U1 : null })
+async function native(t, a, b, from, body, { node, client = null, reply = null } = {}) {
+  const r = await t.rpc('asn_relay_pair_post', { ...who(from, node), p_room: await roomOf(t.db, a, b), p_body: body, p_reply_to_seq: reply, p_client_id: client })
+  assert.ok(r.seq && r.id && !r.duplicate, JSON.stringify(r))
+  return r
 }
-const finish = (db, room, who, node, seqs) => db.query(`select relay.dm_put_cursor($1, $2, $3, (select range_agg(int8range(s, s + 1)) from unnest($4::bigint[]) s), null, now(), now())`, [room, who, node, seqs])
+const finish = async (t, room, identity, node, seqs) => {
+  const r = await t.rpc('asn_relay_room_ack', { ...who(identity, node), p_room: room, p_seqs: seqs, p_upto: null })
+  assert.ok(r.ok, JSON.stringify(r))
+  return r
+}
+const look = async (t, room, identity, node, x = {}) => {
+  const r = await t.rpc('asn_relay_pair_read', { ...who(identity, node), p_room: room, p_since: null, p_limit: null, p_tail: false, p_mark: false, p_pending: false, ...x })
+  assert.ok(r.messages, JSON.stringify(r))
+  return r
+}
 
 test('#3069 靜態：會自動部署，所以套用時不動任何資料、等不到鎖就放棄；回復檔把每一支都拿掉', () => {
   assert.deepEqual(destructiveParts(sql), [])
@@ -217,11 +225,11 @@ test('#3069 書籤只往前：新路徑收過的不會被舊表蓋回去；新�
   await t.migrate()
   await t.on(true)
   const room = await roomOf(db, ME, AI1)
-  await native(db, ME, AI1, ME, '新的', { node: PHN })
-  await finish(db, room, AI1, W1, [3])
+  await native(t, ME, AI1, ME, '新的', { node: PHN })
+  await finish(t, room, AI1, W1, [3])
   await t.migrate()
   assert.deepEqual(await waiting(db, ME, AI1, AI1, W1), ['舊1', '舊2', '新的'])
-  await finish(db, room, AI1, W1, [1, 2])
+  await finish(t, room, AI1, W1, [1, 2])
   await t.migrate()
   assert.deepEqual(await waiting(db, ME, AI1, AI1, W1), ['新的'])
 })
@@ -261,7 +269,7 @@ test('#3069 同一對先用設備加視窗名開的，補上夥伴編號後併�
   assert.equal((await t.check()).window_rooms, 0)
 })
 
-test('#3069 開關打開後才合併：原有的編號不動，另一邊接在最後，處理過的不重收；接班換掉的臨時編號也併回前任', { skip }, async () => {
+test('#3069 開關打開後才接班：原有的編號不動，臨時編號的接在最後，處理過的不重收，再搬一次什麼都不變', { skip }, async () => {
   const t = await open()
   const { db } = t
   await t.say('給前任一', { at: ago(60) })
@@ -274,13 +282,143 @@ test('#3069 開關打開後才合併：原有的編號不動，另一邊接在�
   await t.on(true)
   await db.exec(`delete from relay.roster where node = '${W1}'`)
   assert.equal((await t.rpc('asn_relay_partner_succeed', { p_user: U1, p_caller: PHN, p_predecessor: P1, p_node: W2, p_name: 'p02' })).ok, true)
-  const steps = await t.migrate()
-  assert.equal(sum(steps, 'merged'), 1)
+  assert.equal(sum(await t.migrate(), 'merged'), 0, '接班當下片 3 就併好了，搬遷不再併一次')
   assert.deepEqual(await bodies(db, ME, AI1), ['給前任一', '給前任二', '給臨時的', '給臨時的二'])
   assert.deepEqual(await waiting(db, ME, AI1, AI1, W2), ['給臨時的二'])
   const before = await picture(db)
   await t.migrate()
   assert.deepEqual(await picture(db), before)
+})
+
+test('#3069 開關打開後才補上夥伴編號：併進正式的、接在最後，處理過的不重收；前任已經不在的編號也換成接手的那位', { skip }, async () => {
+  const t = await open()
+  const { db } = t
+  const P3 = 'p_00000000000000000003', AI3 = `p:${P3}`
+  await t.say('給視窗一', { at: ago(60), to: [W1, 'loose'] })
+  await t.say('給視窗二', { at: ago(50), to: [W1, 'loose'] })
+  await t.say('給前任', { at: ago(40), to: [W2, 'p02'] })
+  await t.pull(W1, m => m.body === '給視窗一')
+  await t.migrate()
+  await t.on(true)
+  await db.exec(`insert into relay.partners(partner_id, tenant_id, node, current_name) values ('${P3}', '${T1}', '${W1}', 'loose')`)
+  await t.say('給編號', { at: ago(70), to: [W1, 'loose'] })
+  await db.query(`select relay.dm_copy_batch('${U1}', 90, 500, null)`)
+  await db.exec(`delete from relay.partners where partner_id = '${P2}'`)
+  await db.exec(`insert into relay.partner_handovers(partner_id, from_node, from_name, to_node, to_name, by_user, replaced_id) values ('${P1}', '${W1}', 'p01', '${W1}', 'p01', '${U1}', '${P2}')`)
+  assert.equal(sum(await t.migrate({ limit: 1 }), 'merged'), 2)
+  assert.deepEqual(await bodies(db, ME, AI3), ['給編號', '給視窗一', '給視窗二'])
+  assert.deepEqual(await waiting(db, ME, AI3, AI3, W1), ['給編號', '給視窗二'])
+  assert.deepEqual(await bodies(db, ME, AI1), ['給前任'])
+  assert.deepEqual(await all(db, `select m.member, m.partner_id from relay.room_members m where m.identity <> '${ME}' order by 1`), [{ member: `~${AI1}`, partner_id: P1 }, { member: `~${AI3}`, partner_id: P3 }])
+})
+
+test('#3069 視窗後來認出是本人的畫面：對話併進本人，寄件人跟著改成人；兩端變成同一個人的封存，重跑不會一直做', { skip }, async () => {
+  const t = await open()
+  const { db } = t
+  await t.pass('畫面寄的', { at: ago(60), from: [PC, '另一個畫面'], to: [W2, 'p02'] })
+  await t.pass('寄給自己', { at: ago(50), from: [PC, '另一個畫面'], to: [PHN, null] })
+  await t.migrate()
+  const L = `n:${PC}/另一個畫面`
+  assert.deepEqual([await bodies(db, L, AI2), await bodies(db, L, ME)], [['畫面寄的'], ['寄給自己']])
+  await db.exec(`insert into relay.asn_presence(node, window_name, version, status) values ('${PC}', '另一個畫面', '0.4.0', 'online')`)
+  assert.equal(sum(await t.migrate({ limit: 1 }), 'merged'), 2)
+  assert.deepEqual(await all(db, `select body, from_kind, from_user, from_member from relay.room_messages where room_id = $1`, [await roomOf(db, ME, AI2)]), [{ body: '畫面寄的', from_kind: 'human', from_user: U1, from_member: `~${ME}` }])
+  assert.equal(await one(db, `select user_id from relay.room_members where room_id = $1 and identity = $2`, [await roomOf(db, ME, AI2), ME]), U1)
+  assert.equal(await one(db, `select archived_at is not null from relay.rooms where id = $1`, [await roomOf(db, L, ME)]), true)
+  assert.equal(sum(await t.migrate({ limit: 1 }), 'merged'), 0)
+})
+
+test('#3069 已讀位置：從沒有已讀記號的對話算讀到搬進來的最後一則，待處理照樣留著；有記號的照記號，舊名字的記號也算', { skip }, async () => {
+  const t = await open()
+  const { db } = t
+  const mark = (key, body) => db.query(`insert into relay.read_marks(user_id, key, read_at) select $1, $2, date_trunc('milliseconds', created_at) from relay.messages where body = $3 limit 1`, [U1, key, body])
+  for (let i = 1; i <= 3; i++) {
+    await t.tell(`甲${i}`, { at: ago(60 - i) })
+    await t.tell(`乙${i}`, { at: ago(50 - i), from: [W2, 'p02'] })
+    await t.tell(`丙${i}`, { at: ago(40 - i), from: [W1, 'loose'] })
+  }
+  await mark(P2, '乙2')
+  await mark(`n:${W1}/loose`, '丙1')
+  await t.migrate()
+  const L = `n:${W1}/loose`, at = () => Promise.all([AI1, AI2, L].map(x => readSeq(db, ME, x, ME)))
+  assert.deepEqual(await at(), [3, 2, 1])
+  assert.deepEqual(await waiting(db, ME, AI1, ME, PHN), ['甲1', '甲2', '甲3'], '算讀過不等於處理完')
+  const P3 = 'p_00000000000000000003'
+  await db.exec(`insert into relay.partners(partner_id, tenant_id, node, current_name) values ('${P3}', '${T1}', '${W1}', 'loose')`)
+  await t.tell('甲4', { at: ago(5) })
+  await t.migrate()
+  assert.deepEqual([await readSeq(db, ME, AI1, ME), await readSeq(db, ME, `p:${P3}`, ME)], [4, 1])
+
+  await t.on(true)
+  await db.query(`update relay.account_events set at = now() - interval '2 minutes' where event = 'dm_rooms_set'`)
+  const news = await native(t, ME, AI1, AI1, '新路徑寄的', { node: W1 })
+  await t.tell('開了以後才從舊路徑來的', {})
+  await t.tell('較早寄出、較晚寫完的', { at: ago(30) })
+  await t.migrate()
+  assert.equal(await readSeq(db, ME, AI1, ME), news.seq - 1, '開關打開之後寄來的不可以算讀過')
+  await t.on(false)
+  await t.back()
+  assert.deepEqual((await all(db, `select key from relay.read_marks order by key`)).map(r => r.key), [`n:${W1}/loose`, P2, P3].sort(), '沒有真的讀過的對話，關回去不會多一筆已讀記號')
+})
+
+test('#3069 舊信的收下時間照原樣帶進書籤；夥伴那台已經撤銷也有書籤，之後換機器才不會整段重收', { skip }, async () => {
+  const t = await open()
+  const { db } = t
+  await t.say('做過的', { at: ago(60) })
+  await t.say('沒做的', { at: ago(50) })
+  await t.pull(W1, m => m.body === '做過的')
+  await db.exec(`update relay.messages set delivered_at = '2026-12-01T00:00:00Z', acked_at = case when acked_at is not null then timestamptz '2026-12-01T00:01:00Z' end`)
+  await db.exec(`update relay.nodes set status = 'left' where id = '${W1}'`)
+  await t.migrate()
+  assert.deepEqual(await all(db, `select node, acked_seq::int a, delivered_at, acked_at from relay.room_cursors where identity = '${AI1}'`),
+    [{ node: W1, a: 1, delivered_at: new Date('2026-12-01T00:01:00Z'), acked_at: new Date('2026-12-01T00:01:00Z') }])
+  await t.on(true)
+  await db.exec(`update relay.partners set node = '${W2}' where partner_id = '${P1}'; insert into relay.roster(node, name, seen_at) values ('${W2}', 'p01', now())`)
+  const got = await look(t, await roomOf(db, ME, AI1), AI1, W2, { p_pending: true })
+  assert.deepEqual(got.messages.map(m => m.body), ['沒做的'])
+})
+
+test('#3069 搬完接著用新動作：開到同一個對話、在搬來的書籤上前進、舊信查得到狀態、切換前寄的重試不會多一則', { skip }, async () => {
+  const t = await open()
+  const { db } = t
+  const key = randomUUID()
+  const first = await t.say('舊一', { at: ago(60), client: key })
+  for (let i = 2; i <= 4; i++) await t.say(`舊${i}`, { at: ago(60 - i) })
+  await t.pull(W1, m => m.body === '舊2')
+  await t.migrate()
+  await t.on(true)
+  const start = (from, node, peer) => t.rpc('asn_relay_pair_open', { ...who(from, node), p_peer_person: false, p_peer_partner: null, p_peer_node: null, p_peer_label: null, ...peer })
+  const room = await roomOf(db, ME, AI1)
+  assert.match(room, /^dm-[0-9a-f]{20}$/)
+  assert.deepEqual([(await start(ME, PHN, { p_peer_partner: P1 })).room, (await start(AI1, W1, { p_peer_person: true })).room], [room, room])
+  assert.equal(await one(db, `select count(*)::int from relay.rooms where kind = 'pair'`), 1)
+  const todo = async () => (await look(t, room, AI1, W1, { p_pending: true })).messages.map(m => m.body)
+  assert.deepEqual(await todo(), ['舊一', '舊3', '舊4'])
+  const one1 = await finish(t, room, AI1, W1, [1])
+  assert.deepEqual([one1.acked_seq, one1.acked_ahead], [2, []])
+  await finish(t, room, AI1, W1, [4])
+  assert.deepEqual(await todo(), ['舊3'])
+  const post = x => t.rpc('asn_relay_pair_post', { ...who(ME, PHN), p_room: room, p_body: '舊一', ...x })
+  assert.deepEqual(await post({ p_client_id: key }), { room, seq: 1, id: first, duplicate: true })
+  await native(t, ME, AI1, AI1, '回舊一', { node: W1, reply: 1 })
+  const state = await t.rpc('asn_relay_sent_status', { p_node: PHN, p_ids: [first] })
+  assert.deepEqual(state.map(r => [r.id, !!r.delivered_at, !!r.acked_at, !!r.replied_at]), [[first, true, true, true]])
+  await t.migrate()
+  assert.deepEqual(await todo(), ['舊3'], '再搬一次不會把做過的變回待處理')
+  assert.deepEqual(await bodies(db, ME, AI1), ['舊一', '舊2', '舊3', '舊4', '回舊一'])
+})
+
+test('#3069 關回去時寄件的夥伴已經被刪掉：信照樣寫回，名字用他以前的信上那個', { skip }, async () => {
+  const t = await open()
+  const { db } = t
+  await t.tell('舊的', { at: ago(60) })
+  await t.migrate()
+  await t.on(true)
+  const last = await native(t, ME, AI1, AI1, '刪掉前最後一則', { node: W1 })
+  await db.exec(`delete from relay.partners where partner_id = '${P1}'`)
+  await t.on(false)
+  assert.equal(sum(await t.back(), 'returned'), 1)
+  assert.deepEqual(await all(db, `select from_node, from_agent from relay.messages where id = $1`, [last.id]), [{ from_node: W1, from_agent: 'p01' }])
 })
 
 test('#3069 自己寄給自己的、身分認不出來的留在舊表，核對數得出來，也不會讓後面的搬不到', { skip }, async () => {
@@ -305,12 +443,12 @@ test('#3069 關回去：新寫的照舊規則寫回舊表並展開，每台不�
   await t.migrate()
   const room = await roomOf(db, ME, AI1)
   const key = randomUUID()
-  const ask = await native(db, ME, AI1, ME, '新問題', { node: PHN, client: key })
-  const reply = await native(db, ME, AI1, AI1, '新答案', { node: W1, reply: ask.seq })
-  await finish(db, room, AI1, W1, [1])
-  await finish(db, room, ME, PHN, [2, reply.seq])
-  await finish(db, room, ME, PC, [2])
-  await db.query(`update relay.room_members set read_seq = 4 where room_id = $1 and identity = $2`, [room, ME])
+  const ask = await native(t, ME, AI1, ME, '新問題', { node: PHN, client: key })
+  const reply = await native(t, ME, AI1, AI1, '新答案', { node: W1, reply: ask.seq })
+  await finish(t, room, AI1, W1, [1])
+  await finish(t, room, ME, PHN, [2, reply.seq])
+  await finish(t, room, ME, PC, [2])
+  await look(t, room, ME, PHN, { p_since: 0, p_mark: true })
   const AT = randomUUID()
   await db.query(`insert into relay.attachments(id, tenant_id, owner_node, kind, mime, name, bytes, storage_path, status, room_id, room_seq) values ($1, '${T1}', '${PHN}', 'file', 'text/plain', 'a.txt', 1, 'p/a', 'ready', $2, $3)`, [AT, room, ask.seq])
   await db.exec(`insert into relay.partner_archives(tenant_id, node, name, key) values ('${T1}', '${W1}', 'p01', '${P1}')`)
@@ -420,7 +558,7 @@ test('#3069 一般角色叫不動任何一支；後台角色只叫得動搬、�
   const { db } = await open()
   const fns = await all(db, `select p.oid::regprocedure::text f, p.proname n from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'relay' and p.proname = any($1)`,
     [[...sql.matchAll(/create or replace function relay\.(\w+)\(/g)].map(m => m[1])])
-  assert.ok(fns.length >= 20)
+  assert.ok(fns.length >= 20, String(fns.length))
   const can = (role, f) => one(db, `select has_function_privilege($1, $2, 'execute')`, [role, f])
   for (const { f, n } of fns) {
     for (const role of ['anon', 'authenticated']) assert.equal(await can(role, f), false, `${role} ${f}`)
