@@ -397,9 +397,10 @@
         </button>
       </div>
       </div>
-      <div v-show="!partnerDlg.progress &amp;&amp; partnerDlg.step === 2" class="partner-step">
+      <asn-vendor-login v-if="vendorLogin.state.id" :st="vendorLogin.state" @back="vendorLogin.back" @open="vendorLogin.openWindow" @recheck="vendorLogin.recheck"></asn-vendor-login>
+      <div v-show="!partnerDlg.progress &amp;&amp; partnerDlg.step === 2 &amp;&amp; !vendorLogin.state.id" class="partner-step">
       <asn-choice-group label="模型">
-        <asn-choice-card v-for="m in dlgVendors" :key="m.id" :icon="m.id" :label="m.label" :tag="m.badge.text" :tag-accent="m.badge.kind === 'loggedOut'" :selected="partnerDlg.vendor ? partnerDlg.vendor === m.id : partnerDlg.profile === m.profileId" :disabled="m.disabled" @click="pickPartnerModel(m)"></asn-choice-card>
+        <asn-choice-card v-for="m in dlgVendors" :key="m.id" :icon="m.id" :label="m.label" :tag="m.badge.text" :tag-accent="m.badge.kind === 'loggedOut'" :selected="!m.disabled &amp;&amp; (partnerDlg.vendor ? partnerDlg.vendor === m.id : partnerDlg.profile === m.profileId)" :disabled="m.disabled" :go="vendorLoginGo(m)" @go="startVendorLogin(m)" @click="pickPartnerModel(m)"></asn-choice-card>
       </asn-choice-group>
       <label class="partner-model-pick" v-if="dlgPiPick">型號
         <select class="set-sel" v-model="partnerDlg.piModel" aria-label="型號">
@@ -440,7 +441,7 @@
       </asn-actions>
       <asn-actions class="partner-actions" v-else>
         <asn-button v-if="partnerDlg.step === 1" @click="closePartnerDlg">取消</asn-button>
-        <asn-button v-else @click="partnerDlg.step -= 1">〈 上一步</asn-button>
+        <asn-button v-else @click="partnerBack">〈 上一步</asn-button>
         <asn-button level="primary" :state="partnerDlg.step === 3 &amp;&amp; partnerDlg.busy ? 'busy' : ''" :disabled="partnerDlg.step < 3 ? !partnerCanNext : !partnerCanRun" @click="partnerDlg.step < 3 ? partnerNext() : submitPartnerDlg()">{{ partnerDlg.step < 3 ? '下一步 〉' : partnerDlg.busy ? '送出中…' : '開始' }}</asn-button>
       </asn-actions>
   </asn-dialog>

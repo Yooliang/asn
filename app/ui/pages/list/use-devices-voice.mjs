@@ -45,6 +45,7 @@ import {
   GUIDE_VENDORS, guideReshowVisible, guideRows, guideVisible, localVendorStates, useGuideHidden
 } from '../../lib/device/new-computer-guide.mjs'
 import { DEVICE_TEXT, moveDevice, visibleRows } from '../../lib/device/device-order.mjs'
+import { STATE } from '../../lib/device/device-state.mjs'
 import { narrowPageHead, narrowPageTitle } from '../../lib/roster/narrow-settings.mjs'
 import { createUsageUi } from '../../lib/account/usage.mjs'
 import { keepsVoiceCfg, normalizeCfg, sttStatusText } from '../../lib/voice/voice-prefs.mjs'
@@ -62,7 +63,7 @@ import {
 } from './launch-state.mjs'
 import {
   closeLaunchPicker, dlgLoginOut, dlgModels, dlgVendors, launchDeviceRowsList, launchPicker,
-  openPartnerDlg, partnerDlg, partnerModels, pickPartnerModel
+  openPartnerDlg, partnerDlg, partnerModels, pickPartnerModel, vendorLoginPorts
 } from './partner-dialog.mjs'
 import { buddyMenu, buddyModel, closeBuddyMenu, closeRoomMenu, roomMenu } from './buddy-menu.mjs'
 import { createRowPress, rowPressBind } from '../../lib/roster/row-press.mjs'
@@ -398,9 +399,10 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       reports: authPending.mark(accounts.state.reports), roster: accounts.state.roster, claudeState: accounts.state.quotaState,
       self: { claude: accounts.state.list.map(a => (a.current === true && accounts.state.loginFailed === true ? { ...a, login_failed: true } : a)), grok: accounts.state.grok, codex: { loggedIn: Boolean(accounts.state.codex), text: codexLine(accounts.state.codex, accounts.state.codexErr) } },
     }), { friends: friends.value, selfNode: info.node, pins: chatPins.value }))
+    vendorLoginPorts.account = t => (t.local ? accounts.refresh() : accounts.loadReports([t.node]))
+    vendorLoginPorts.accountIn = t => vendorStatesOf(deviceTree.value.find(d => d.key === t.node))[t.id] === STATE.LOGGED_IN
     setDeviceShown(node => visibleRows(deviceTree.value).some(d => d.key === node))
     watch(deviceTree, rows => { const next = nextCloudNodes(cloudMem.value, rows); if (!sameNodes(next, cloudMem.value)) { cloudMem.value = next; saveCloudNodes(next) } })
-    // 開新夥伴第 2 頁廠牌卡的「尚未登入」（#2354）：本機看偵測得到的登入（Claude、Codex）加帳號庫（Grok）；別台看它的帳號回報，回報沒收到、過期的不標。Gemini 偵測不到登入，永遠不標
     watch([deviceTree, cliStatus, acctReady, () => partnerDlg.node], () => {
       const node = partnerDlg.node
       const states = vendorStatesOf(deviceTree.value.find(d => d.key === node))

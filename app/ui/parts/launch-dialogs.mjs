@@ -1,5 +1,6 @@
 import { AsnDialog } from '../lib/core/dialog.mjs'
 import { AsnActions, AsnButton, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
+import { VENDOR_LOGIN_TEXT } from '../lib/launch/vendor-login.mjs'
 
 const KIT = Object.freeze({ AsnDialog, AsnActions, AsnButton, AsnNote, AsnStatus })
 
@@ -42,4 +43,24 @@ export const AsnLaunchNotice = {
       <asn-button level="primary" @click="$emit('close')">知道了</asn-button>
     </asn-actions>
   </asn-dialog>`,
+}
+
+export const AsnVendorLogin = {
+  name: 'AsnVendorLogin',
+  components: KIT,
+  props: { st: { type: Object, required: true } },
+  emits: ['back', 'open', 'recheck'],
+  setup: () => ({ T: VENDOR_LOGIN_TEXT }),
+  template: `<div class="partner-step" role="group" :aria-label="T.go(st.label)">
+    <div><asn-button level="text" @click="$emit('back')">{{ T.back }}</asn-button></div>
+    <p class="asn-lead">{{ T.why(st.label) }}</p>
+    <ol class="model-points"><li v-for="s in st.steps" :key="s">{{ s }}</li></ol>
+    <asn-status v-if="st.error" kind="fail" :text="st.error"></asn-status>
+    <asn-status v-if="st.gaveUp" kind="warn" :text="T.gaveUp"></asn-status>
+    <asn-status v-else kind="busy" :text="st.local ? T.watching : T.watchingThere"></asn-status>
+    <asn-actions>
+      <asn-button v-if="st.gaveUp" @click="$emit('recheck')">{{ T.recheck }}</asn-button>
+      <asn-button v-if="st.canOpen" level="primary" :state="st.opening ? 'busy' : ''" @click="$emit('open')">{{ st.opening ? T.opening : T.open }}</asn-button>
+    </asn-actions>
+  </div>`,
 }

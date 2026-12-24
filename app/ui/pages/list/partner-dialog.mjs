@@ -3,6 +3,7 @@
 import { PI_VIA_READY } from '../../lib/core/flags.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { launchSetupApi, modelsApi, piLocalApi } from './ops-transport.mjs'
+import { cliLoginApi } from '../../lib/core/tauri.mjs'
 import { MODEL_CATALOG, cliInstalled, defaultPartnerName, modelUiRow } from '../../lib/partner/partner.mjs'
 import { cwdChoices, hasCwd, localCwds, mergeCwdLists, withPickedCwd } from '../../lib/launch/launch-prefs.mjs'
 import { platformOf } from '../../lib/device/node-platform.mjs'
@@ -18,15 +19,16 @@ import { createModelLoader, viewsSetter } from '../../lib/launch/local-models.mj
 import { PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piVendorState, providerStates } from '../../lib/launch/pi-models.mjs'
 import { PI_ONLY_CHANNELS, launchPiChoice, launchVendorCards, remotePi } from '../../lib/mobile/mobile-launch.mjs'
 import { autoRunFor, vendorCards } from '../../lib/launch/auto-run.mjs'
+import { VENDOR_LOGIN_TEXT, createVendorLogin } from '../../lib/launch/vendor-login.mjs'
 import { deviceNameOf } from '../../lib/device/device-known.mjs'
 import { launchChips, launchStage } from '../../lib/launch/launch-stage.mjs'
 import { caps } from '../../shells/current-shell.mjs'
 import { closeUnlessBusy } from '../../lib/core/dialog.mjs'
-import { computed, reactive, ref, watch } from './boot.mjs'
+import { computed, nextTick, reactive, ref, watch } from './boot.mjs'
 import { bridge, devPrefs, info } from './startup-prefs.mjs'
 import { asnMap, cloudOnline, friends, nodeNames, nodeOrder } from './core-roster.mjs'
 import {
-  cliTools, cwdReason, defaultCwdAllowFromCli, launchPrefs, loadLaunchPrefs, refreshCliStatus,
+  cliStatus, cliTools, cwdReason, defaultCwdAllowFromCli, launchPrefs, loadLaunchPrefs, refreshCliStatus,
   refreshCliTools, refreshLaunchers, remoteLaunchers, remoteMachines, stateLog
 } from './launch-state.mjs'
 
@@ -38,16 +40,14 @@ export const partnerActions = computed(() => (partnerDlg.progress ? launchStage(
 export const partnerFgOnly = computed(() => partnerDlg.node === info.node && foregroundOnlyProfile(partnerDlg.profile))
 export const dlgRow = computed(() => (partnerDlg.vendor && dlgVendors.value.find(m => m.id === partnerDlg.vendor)) || dlgModels.value.find(m => m.profileId === partnerDlg.profile))
 export const piInfo = reactive({ models: [], providers: {}, at: 0, done: false })
-async function loadPiInfo() {
-  if (Date.now() - piInfo.at < 60_000) return
+async function loadPiInfo(force = false) {
+  if (!force && Date.now() - piInfo.at < 60_000) return
   piInfo.at = Date.now()
-  try { piInfo.models = cleanPiModels(await piLocalApi.piModels()) } catch (e) { console.info('[ASN] pi 模型清單', e?.message ?? e); piInfo.models = [] }
-  try { piInfo.providers = providerStates(await piLocalApi.piProviders()) } catch (e) { console.info('[ASN] pi 登入狀態', e?.message ?? e); piInfo.providers = {} }
+  try { piInfo.models = cleanPiModels(await piLocalApi.piModels(force)) } catch (e) { console.info('[ASN] pi 模型清單', e?.message ?? e); piInfo.models = [] }
+  try { piInfo.providers = providerStates(await piLocalApi.piProviders(force)) } catch (e) { console.info('[ASN] pi 登入狀態', e?.message ?? e); piInfo.providers = {} }
   piInfo.done = true
 }
-// 這台（或選的那台）確定沒登入的廠牌：{ 廠牌 id: true }；由 setup 裡的 watch 依本機偵測、帳號回報更新（只在拿到新鮮資料時才標）
 export const dlgLoginOut = ref({})
-// 別台設備（D2 #422）：用那台回報的 pi 模型清單（要開放遠端管理），跟手機同一套
 export const dlgRemote = computed(() => !!partnerDlg.node && partnerDlg.node !== info.node)
 export const dlgRemoteLauncher = computed(() => (dlgRemote.value ? remoteLaunchers.value[partnerDlg.node] ?? null : null))
 export const piChoice = computed(() => (dlgRemote.value ? launchPiChoice(dlgRow.value, dlgRemoteLauncher.value) : piChoiceFor(dlgRow.value?.id, piInfo.models, piInfo.providers)))
@@ -103,7 +103,31 @@ export const launchModelPick = computed(() => pickedModel(launchModel.value, par
 watch(() => launchModel.value.show, () => { const kept = pickKeptWhenShown(launchModel.value, partnerDlg.model); if (kept !== partnerDlg.model) partnerDlg.model = kept })
 export const dlgPiPick = computed(() => dlgAuto.value.run === 'pi' && piChoice.value.ok)
 export const partnerChips = computed(() => launchChips({ device: partnerDlg.deviceLabel, vendor: dlgRow.value?.label, model: dlgPiPick.value ? partnerDlg.piModel : launchModel.value.models?.find(m => m.id === partnerDlg.model)?.label, name: partnerDlg.name }))
-export const partnerCanRun = computed(() => dlgAuto.value.ok)
+const dlgPicked = computed(() => dlgVendors.value.find(m => (partnerDlg.vendor ? m.id === partnerDlg.vendor : m.profileId === partnerDlg.profile)))
+export const partnerCanRun = computed(() => dlgAuto.value.ok && dlgPicked.value?.disabled !== true && !vendorLogin.state.id)
+export const vendorLoginPorts = { account: async () => {}, accountIn: () => false }
+export const vendorLogin = createVendorLogin({
+  reactive,
+  open: tool => cliLoginApi.login(tool),
+  check: t => (t.viaPi ? (t.local ? loadPiInfo(true) : refreshLaunchers()) : t.local && t.id !== 'grok' ? refreshCliStatus(false) : vendorLoginPorts.account(t)),
+  isIn: t => (t.viaPi
+    ? (t.local ? piChoiceFor(t.id, piInfo.models, piInfo.providers) : launchPiChoice({ id: t.id }, remoteLaunchers.value[t.node])).ok
+    : t.local && t.id !== 'grok' ? cliStatus.value[t.id]?.login === 'in' : vendorLoginPorts.accountIn(t)),
+  onDone: async t => {
+    await nextTick()
+    if (!partnerDlg.open || partnerDlg.node !== t.node) return
+    const m = dlgVendors.value.find(v => v.id === t.id && !v.disabled)
+    if (m) pickPartnerModel(m)
+  },
+  errorText: plainMessage,
+  log: (m, e) => console.info('[ASN]', m, String(e?.message ?? e)),
+})
+export const vendorLoginGo = m => (m.badge.kind === 'loggedOut' ? VENDOR_LOGIN_TEXT.go(m.label) : '')
+export function startVendorLogin(m) {
+  if (m.badge.kind !== 'loggedOut') return
+  void vendorLogin.start(m, { node: partnerDlg.node, local: partnerDlg.node === info.node, device: partnerDlg.deviceLabel })
+}
+watch(() => [partnerDlg.open, partnerDlg.node, partnerDlg.step], () => vendorLogin.back())
 export const partnerInTermService = computed(() => launchInTermService({ local: partnerDlg.node === info.node, run: dlgAuto.value.run, termServerActive: bridge.termServerActive }))
 const launchCtx = computed(() => ({ hosts: caps.hostAgents, selfNode: info.node, partnerModels: partnerModels.value, remoteLaunchers: remoteLaunchers.value, remoteMachines: remoteMachines.value, friends: friends.value, asn: asnMap.value, cloudOnline: cloudOnline.value }))
 export const launchDeviceRowsList = computed(() => launchDeviceRows(friends.value, { hosts: caps.hostAgents, selfNode: info.node, nodeNames: nodeNames.value, nodeOrder: nodeOrder.value, deviceOrder: devPrefs.deviceOrder, removed: devPrefs.deviceRemoved, cloudOnline: cloudOnline.value }))
@@ -204,6 +228,7 @@ export function partnerDevKey(e) {
   e.currentTarget?.querySelector?.(`[data-node="${CSS.escape(next)}"]`)?.focus?.()
 }
 export const partnerCanNext = computed(() => (partnerDlg.step === 1 ? !!partnerDlg.node && !launchDisableReasonFor(partnerDlg.node) : partnerCanRun.value))
+export function partnerBack() { if (vendorLogin.state.id) vendorLogin.back(); else partnerDlg.step -= 1 }
 export function partnerNext() { if (partnerCanNext.value && partnerDlg.step < 3) partnerDlg.step += 1 }
 export function openPartnerDlgOn({ node, vendor }) {
   openPartnerDlg(node)
