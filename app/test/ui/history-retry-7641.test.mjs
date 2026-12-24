@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
 import { HISTORY_FAIL_TEXT, HISTORY_RETRY_MS, createHistoryRetry } from '../../ui/lib/core/history-retry.mjs'
 import { friendId } from '../../ui/lib/partner-id.mjs'
@@ -50,6 +51,32 @@ test('#7641 以前沒有任何訊息：讀到空的也收掉說明', async t => 
   assert.equal(failed(), true)
   await core.syncHistory(ID, { force: true })
   assert.equal(failed(), false)
+})
+
+test('#7641 手機一打開逐位補最後一句：讀不到不排重試，免得幾十位一起一直讀；真的打開那位就馬上再讀', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { core, calls, failed, texts } = await coreOf([new Error('連線逾時'), [ROW]])
+  await core.syncHistory(ID, { background: true })
+  assert.equal(failed(), true)
+  t.mock.timers.tick(3_600_000); await turn()
+  assert.equal(calls.length, 1, '背景補的不重試')
+  core.historyAt.set(ID, core.now())
+  await core.syncHistory(ID)
+  assert.equal(calls.length, 2, '剛失敗過，打開時不受 20 秒限制')
+  assert.deepEqual(texts(), ['上週的報價單在這裡'])
+})
+
+test('#7641 打開時失敗、排著重試的，背景再補一次失敗也不會取消重試', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { core, calls } = await coreOf([new Error('連線逾時')])
+  await core.syncHistory(ID)
+  await core.syncHistory(ID, { background: true })
+  t.mock.timers.tick(HISTORY_RETRY_MS[0]); await turn()
+  assert.equal(calls.length, 3)
+})
+
+test('#7641 名單頁的逐位補最後一句走背景那一種', () => {
+  assert.match(fs.readFileSync(new URL('../../ui/pages/list/list.js', import.meta.url), 'utf8'), /createBackfill\(\{[\s\S]{0,400}syncHistory: id => core\.syncHistory\(id, \{ background: true \}\)/)
 })
 
 test('#7641 一直讀不到：越隔越久，最久五分鐘一次；關掉就不再讀', async t => {

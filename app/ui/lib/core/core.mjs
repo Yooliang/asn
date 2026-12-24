@@ -550,11 +550,11 @@ export class AsnCore {
   }
 
   #deviceName(node) { return deviceNameOf(node, { nodeNames: this.nodeNames, friends: [...this.friends.values()] }) }
-  async syncHistory(id, { force = false } = {}) {
+  async syncHistory(id, { force = false, background = false } = {}) {
     const f = this.friends.get(id)
     if (!f || !this.transport.history || this.historyOff || this.historyBusy.has(id)) return 0
     const last = this.historyAt.get(id) ?? 0
-    if (!force && this.now() - last < HISTORY_MIN_GAP_MS) return 0
+    if (!force && !f.historyFailed && this.now() - last < HISTORY_MIN_GAP_MS) return 0
     this.historyBusy.add(id)
     this.historyAt.set(id, this.now())
     try {
@@ -572,16 +572,16 @@ export class AsnCore {
       return added
     } catch (e) {
       if (historyUnsupported(e.message)) this.historyOff = true
-      else this.#historyFailed(id, true)
+      else this.#historyFailed(id, true, { retry: !background })
       this.log(`history ${id} failed: ${e.message}`)
       return 0
     } finally { this.historyBusy.delete(id) }
   }
 
-  #historyFailed(id, failed) {
+  #historyFailed(id, failed, { retry = false } = {}) {
     const f = this.friends.get(id)
-    if (failed && f) this.historyRetry.failed(id)
-    else this.historyRetry.done(id)
+    if (retry && f) this.historyRetry.failed(id)
+    else if (!failed) this.historyRetry.done(id)
     if (!f || (f.historyFailed === true) === failed) return
     f.historyFailed = failed
     this.emit('state')
