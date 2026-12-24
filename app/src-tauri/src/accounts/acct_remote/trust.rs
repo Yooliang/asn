@@ -19,7 +19,8 @@ pub(super) fn prefs_readable(data_dir: &Path) -> bool {
     !matches!(status, LoadStatus::Recovered | LoadStatus::Unreadable { .. } | LoadStatus::Corrupt { .. })
 }
 
-pub(crate) fn set_pref(data_dir: &Path, f: impl FnOnce(&mut crate::settings::AcctPrefsDoc)) -> Result<(), String> {
+#[cfg(test)]
+pub fn set_pref(data_dir: &Path, f: impl FnOnce(&mut crate::settings::AcctPrefsDoc)) -> Result<(), String> {
     crate::settings::update_in::<crate::settings::AcctPrefsDoc, _>(data_dir, f).map_err(|e| e.to_string())
 }
 
@@ -27,16 +28,16 @@ pub fn trust_own(data_dir: &Path) -> bool {
     prefs(data_dir).remote_trust_own
 }
 
+#[cfg(test)]
 pub fn set_trust_own(data_dir: &Path, on: bool) -> Result<(), String> {
     set_pref(data_dir, |p| p.remote_trust_own = on)
 }
 
-/// 設定：remote_trust_signed＝後端標了「本人簽章」的指令（手機上用本人帳號發出）不用在本機確認（預設 true，可關）。
-/// 沒簽章、簽章不成立的指令不受這項影響，一律照舊要本機確認。
 pub fn trust_signed(data_dir: &Path) -> bool {
     prefs(data_dir).remote_trust_signed
 }
 
+#[cfg(test)]
 pub fn set_trust_signed(data_dir: &Path, on: bool) -> Result<(), String> {
     set_pref(data_dir, |p| p.remote_trust_signed = on)
 }
