@@ -332,8 +332,8 @@ core.on('state', sync)
 core.on('log', pushLog)
 const cardGate = createCardGate({ counter: roomPollCounter })
 export const roomBells = createRoomBellGate({ refresh: () => void refreshRooms('bell'), counter: roomPollCounter })
-let roomFails = 0
 export const roomsPace = createPacedQuery({ run: () => refreshRooms('timer'), shown: async () => { await rosterScreen.refresh(); return rosterScreen.visible() }, shownMs: () => soonerAfterFails(roomFails, 60_000), hiddenMs: 5 * 60_000 })
+let roomFails = 0
 export async function refreshRooms(why = 'other') {
   roomsPace.mark()
   roomPollCounter.hit(`list:refreshRooms:${why}`)
