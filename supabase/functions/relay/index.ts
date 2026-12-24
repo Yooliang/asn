@@ -1,4 +1,6 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { withDeadlockRetry } from "../_shared/deadlock_retry.ts";
+import { withStorableArgs } from "../_shared/storable_args.ts";
 import { findRoomPost, handleNodeRoomAction, type RoomDeps, syncNodeAuto } from "../_shared/rooms.ts";
 import { linePushAfterPost, linePushDeps } from "../_shared/line_push.ts";
 import { rankFromEnv } from "../_shared/wake_rank.ts";
@@ -88,7 +90,7 @@ const linkLimiter = new TtsLimiter(LINK_PER_MINUTE, LINK_PER_HOUR);
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const db = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
+const db = withStorableArgs(withDeadlockRetry(createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } })));
 
 const fcm = createFcm({ get: (k) => Deno.env.get(k) });
 
@@ -126,8 +128,9 @@ async function applyWindowRename(node: string, from: string, to: string): Promis
 
 const wakeRank = rankFromEnv();
 const LINE_PUSH = linePushDeps((k) => Deno.env.get(k), async (fn, args) => await db.rpc(fn, args));
+const afterPost = LINE_PUSH ? (room: string, seq: number | null) => signal.background(linePushAfterPost(LINE_PUSH, room, seq)) : undefined;
 const roomDeps = (): RoomDeps => ({
-  afterPost: LINE_PUSH ? (room, seq) => signal.background(linePushAfterPost(LINE_PUSH, room, seq)) : undefined,
+  afterPost,
   rank: wakeRank,
   rpc: async (fn, args) => await db.rpc(fn, args),
   ring,
@@ -163,6 +166,11 @@ const storageFor = (entryHost: string | null): StorageDeps => ({
     const { data, error } = await db.storage.from(ATTACH_BUCKET).download(path);
     if (error || !data) { console.error("storage read", error); return null; }
     return new Uint8Array(await data.arrayBuffer());
+  },
+  write: async (path, bytes) => {
+    const { error } = await db.storage.from(ATTACH_BUCKET).upload(path, bytes, { upsert: true, contentType: "image/webp" });
+    if (error) console.error("storage write", error);
+    return !error;
   },
 });
 const rpc = async (fn: string, args: Record<string, unknown>) => await db.rpc(fn, args);
@@ -586,12 +594,10 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     const r = await handleChatNote({ rpc: async (fn, args) => await db.rpc(fn, args), ring }, me.id, await req.json().catch(() => null));
     return json(r.status, r.body);
   }
-  // 系統告警（#2449）：節點往自己擁有者的群組寫一則灰色系統訊息；句子、前綴、清理與限流由資料庫決定，節點一律是金鑰所屬的 me.id
   if (action === "system_alert" && req.method === "POST") {
-    const r = await handleSystemAlert({ rpc: async (fn, args) => await db.rpc(fn, args), ring }, me.id, await req.json().catch(() => null));
+    const r = await handleSystemAlert({ rpc: async (fn, args) => await db.rpc(fn, args), ring, afterPost }, me.id, await req.json().catch(() => null));
     return json(r.status, r.body);
   }
-  // 核對轉交對象：收發室把信轉交錯了視窗，後台寄固定內文的通知給這個節點的擁有者（節點一律是金鑰所屬的 me.id）。失敗只記 warn，不影響轉交
   if (action === "misroute_notice" && req.method === "POST") {
     const p = parseMisrouteNotice(await req.json().catch(() => null));
     if (p === null) return json(400, { error: "bad_request" });
@@ -1103,7 +1109,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     const r = await handleGroupAction({
       rpc: async (fn, args) => await db.rpc(fn, args), ring,
       signedUser: async () => await signedUserId(accountDeps.verifyJwt, req.headers.get(SIGN_HEADER)),
-      sha256Hex, newCode: () => b64u(24), web: web !== null, liffInviteBase: LIFF_INVITE_BASE,
+      sha256Hex, newCode: () => b64u(24), web: web !== null, liffInviteBase: LIFF_INVITE_BASE, afterPost,
     }, me, action, raw);
     return json(r.status, r.body);
   }

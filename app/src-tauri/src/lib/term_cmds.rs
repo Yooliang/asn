@@ -62,12 +62,16 @@ pub(super) async fn term_stop(terms: State<'_, Arc<launch::term::LiveTerms>>, re
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-pub(super) async fn term_status(terms: State<'_, Arc<launch::term::LiveTerms>>, req: launch::term::TermStatusReq) -> Result<launch::term::TermStatus, String> {
+pub(super) async fn term_status(app: State<'_, App>, terms: State<'_, Arc<launch::term::LiveTerms>>, req: launch::term::TermStatusReq) -> Result<launch::term::TermStatus, String> {
     let terms = terms.inner().clone();
-    launch::blocking_timeout(move || terms.status(&req.id)).await
+    let id = req.id.clone();
+    let status = launch::blocking_timeout(move || terms.status(&req.id)).await?;
+    if let Ok(relay) = relay_of(&app) {
+        term_remote::follow_screen(relay.as_ref(), &app.data_dir, &id, &status).await;
+    }
+    Ok(status)
 }
 
-/// 改自己開的終端分頁標題。只收編號與標題，長度與字元由後端檢查。
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
