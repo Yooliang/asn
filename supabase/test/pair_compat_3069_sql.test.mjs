@@ -130,6 +130,7 @@ test('#3069 亂序確認：先確認後面的，前面的照樣還在；同一�
   assert.deepEqual(bodies(await w.ai1.recv()), ['第 1 封', '第 2 封', '第 4 封'])
   assert.deepEqual(await w.w1.ack([at(1), at(2)]), { acked: 2 })
   assert.deepEqual(bodies(await w.w1.pull()), ['第 4 封'])
+  assert.equal(await one(w.db, `select read_seq::int from relay.room_members where identity = '${AI1}'`), 3, '夥伴讀到哪跟著水位走')
   assert.deepEqual(bodies(await w.ai2.recv()), ['給別人'])
   assert.deepEqual((await w.phone.status([at(3), at(4)])).map(s => [s.id, !!s.acked_at]).sort(), [[at(3), true], [at(4), false]].sort())
 })
@@ -459,3 +460,107 @@ test('#3069 還原驗證：不看開關就走新路 → 上面那項要紅', { s
   await w.db.exec(always)
   assert.match(await legacyDay(w), /"room"/)
 })
+
+const bare = sql => sql.split('\n').filter(l => !/^\s*--/.test(l)).join('\n')
+const fnOf = (sql, name) => {
+  const text = sql.replace(/as \$\w*\$\n/gi, m => m.slice(0, 3) + '$function$\n').replace(/\n\$\w*\$;/g, () => '\n$function$;')
+  const at = [`create or replace function ${name}(`, `create function ${name}(`].map(h => text.toLowerCase().indexOf(h)).filter(i => i >= 0)
+  return at.length ? text.slice(text.indexOf('function', at[0]), text.indexOf('\n$function$;', at[0])) : null
+}
+const older = migrationFiles().filter(f => f < BASE).reverse()
+function lastBody(name) {
+  for (const f of older) {
+    const text = bare(readMigration(f))
+    const own = fnOf(text, name) ?? (f < '20261023040000' ? fnOf(text, name.replace('asn_relay_', 'irori_relay_')) : null)
+    if (own) return own.replaceAll('irori_relay_', 'asn_relay_')
+  }
+}
+const REDEFINED = ['asn_chat_history', ...['ack', 'ack_agent', 'attach_bind', 'attach_for', 'attach_missing', 'chat_note', 'inbox', 'inbox_agent', 'inbox_peek', 'push_recipient_mail',
+  'send', 'send_idem', 'send_lookup', 'send_voice', 'sent_quota', 'sent_status'].map(n => `asn_relay_${n}`)]
+const CHANGED_LINES = [
+  "  select jsonb_build_object('id', m.id)", '   limit 1;', '      where a.id = s.x and a.owner_node = p_node and a.message_id = p_message_id', "        'replied_at', (", '        )',
+  "          and created_at > now() - interval '1 hour') >= 20 then"]
+
+test('#3069 靜態：舊動作的函式以最後一版為底只加行，改掉的只有六行；回復檔換回上一版', () => {
+  const mig = readMigration(HOOKS), down = downOf(HOOKS), gone = []
+  assert.deepEqual([...mig.matchAll(/create or replace function public\.(\w+)\(/gi)].map(m => m[1]).sort(), REDEFINED)
+  for (const n of REDEFINED) {
+    const last = lastBody(`public.${n}`), now = fnOf(mig, `public.${n}`).split('\n')
+    assert.equal(fnOf(down, `public.${n}`), last, `${n} 回復檔`)
+    let at = 0
+    for (const line of last.split('\n')) { const i = now.indexOf(line, at); if (i < 0) gone.push(line); else at = i + 1 }
+  }
+  assert.deepEqual(gone.sort(), [...CHANGED_LINES].sort())
+  const api = readMigration('20261224020400_pair_api.sql')
+  for (const n of ['public.asn_relay_pair_post', 'relay.pair_status']) assert.equal(fnOf(downOf(BASE), n), fnOf(api, n), `${n} 回復檔`)
+  for (const f of [BASE, HOOKS]) {
+    assert.deepEqual(destructiveParts(readMigration(f)), [], f)
+    for (const sql of [readMigration(f), downOf(f)]) assert.match(sql, /^begin;\n\nset local lock_timeout = '5s';$/m)
+  }
+  assert.match(readMigration(IDX), /^create index concurrently \w+ on relay\.room_messages \(reply_to_legacy\) where reply_to_legacy is not null;\n$/)
+})
+
+test('#3069 回復檔：退回後函式、欄位、索引都和套用前相同，信都還在，而且還能再套一次', { skip }, async () => {
+  const snapshot = fs.readFileSync(SNAPSHOT_SQL, 'utf8')
+  const { db, rpc } = await open({ upto: BASE })
+  const funcs = async () => Object.fromEntries((await all(db, `select p.oid::regprocedure::text f, p.prosrc s from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public', 'relay')`)).map(r => [r.f, bare(r.s)]))
+  const old = await funcs(), snap = await one(db, snapshot)
+  for (const f of [BASE, IDX, HOOKS]) await db.exec(runnable(readMigration(f)))
+  const changed = Object.entries(await funcs()).filter(([k, v]) => k in old && old[k] !== v).map(([k]) => k.replace(/\(.*/, ''))
+  assert.deepEqual(changed.sort(), [...REDEFINED, 'asn_relay_pair_post', 'relay.pair_status'].sort())
+  await rpc('asn_relay_dm_rooms_set', { p_user: U1, p_on: true })
+  await rpc('asn_relay_send', { p_from_node: W1, p_from_agent: 'p01', p_to_node: W2, p_to_agent: 'p02', p_body: '一', p_reply_to: null })
+  for (const f of [HOOKS, IDX, BASE]) await db.exec(downOf(f))
+  assert.deepEqual(await funcs(), old)
+  const back = await one(db, snapshot)
+  for (const part of ['columns', 'indexes', 'constraints']) assert.deepEqual(back[part], snap[part], part)
+  assert.equal(await one(db, 'select count(*)::int from relay.room_messages'), 1)
+  for (const f of [BASE, IDX, HOOKS]) await db.exec(runnable(readMigration(f)))
+  assert.deepEqual(bodies(await rpc('asn_relay_inbox', { p_node: W2 })), ['一'])
+})
+
+const alias = w => one(w.db, `select public.asn_person_alias('${U1}')`)
+for (const [why, from, to, check] of [
+  ['同一台有兩個畫面名稱時只給最近那一個', " and (i.v not like 'u:%' or v_desk = relay.dm_screen(p_node, false))", '',
+    async w => {
+      await w.db.exec(`insert into relay.asn_presence(node, window_name, version, status, updated_at) values ('${PC}', '舊畫面', '0.4.0', 'online', now() - interval '1 minute')`)
+      await w.ai1.send(PHN, await alias(w), 'x')
+      return (await w.cli(PC, '舊畫面').recv()).length > 0
+    }],
+  ['畫面沒開就不經橋交出本人的信', 'relay.dm_screen(p_node, true)', 'relay.dm_screen(p_node, false)',
+    async w => {
+      await w.ai1.send(PHN, await alias(w), 'x')
+      await w.db.exec(`update relay.asn_presence set updated_at = now() - interval '1 hour' where node = '${PC}'`)
+      return (await w.bridge(PC).pull()).length > 0
+    }],
+  ['已搬的信新版處理完，舊版不再給', ' and not relay.pair_done(l.room_id, k.identity, p_node, l.seq, t.at)', '',
+    async w => {
+      const { room, seq } = await moved(w, { from: AI1, to: ME, fromNode: W1, rows: [{ id: uuid(), node: PHN, agent: PHONE_WIN }] })
+      await w.ok(w.e.call(PHN, U1, 'room_ack', { room, seqs: [seq] }))
+      return (await w.phone.recv()).length > 0
+    }],
+  ['已搬的信不兩邊各給一次', '\n     and not exists (select 1 from relay.dm_legacy_ids l join relay.messages o on o.id = l.legacy_id where l.room_id = m.room_id and l.seq = m.seq and o.to_node = p_node)', '',
+    async w => {
+      await moved(w, { from: AI1, to: ME, fromNode: W1, rows: [{ id: uuid(), node: PHN, agent: PHONE_WIN }] })
+      return (await w.phone.recv()).length > 1
+    }],
+  ['只能確認這台自己的', ' and relay.dm_identity_has_node(k.identity, p_node)\n       and (coalesce', '\n       and (coalesce',
+    async w => { const m = id(await w.phone.send(W1, 'p01', 'x')); return (await w.w2.ack([m])).acked > 0 }],
+  ['帶視窗名只能確認那個視窗的', 'coalesce(p_label, p_partner_id) is null or', 'true or',
+    async w => { const m = id(await w.phone.send(W1, 'p01', 'x')); return (await w.cli(W1, 'loose').ack([m])).acked > 0 }],
+  ['沒有本人簽章不能用本人的身分寫進對話', "(v_me like 'u:%' and not v_signed) or ", '',
+    async w => { id(await w.e.call(PC, null, 'send', { to_node: W1, to_agent: 'p01', from_agent: PC_WIN, body: '冒充' })); return (await w.letters()).length > 0 }],
+  ['次數限制要算舊表的', "(select count(distinct coalesce(m.fanout_id, m.id)) from relay.messages m where m.from_node = p_node and m.created_at > now() - interval '1 minute')\n        +", '0 +',
+    async w => { await w.turn(false); for (let i = 0; i < 30; i++) await w.phone.send(W1, 'p01', 'x'); await w.turn(true); return (await w.phone.send(W1, 'p01', 'x')).status === 200 }],
+  ['沒處理完的不可以因為看過就算處理完', "case when m.from_kind is distinct from 'system' then not (m.seq <@ coalesce(c.acked_ahead, '{}'))", "case when m.from_kind is distinct from 'system' then m.seq > coalesce(c.delivered_seq, 0)",
+    async w => { await w.phone.send(W1, 'p01', 'x'); await w.w1.pull(); return (await w.w1.pull()).length === 0 }],
+]) {
+  test(`#3069 還原驗證：拿掉「${why}」就會壞`, { skip }, async () => {
+    assert.equal(await check(await world()), false, '原本是擋住的')
+    const bad = await world({ mutate: { [BASE]: s => {
+      assert.equal(s.split(from).length, 2, why)
+      return s.replace(from, () => to).replace(/alter table relay\.room_messages add column [^;]+;/, '')
+    } } })
+    assert.equal(await check(bad), true, '拿掉就擋不住')
+  })
+}

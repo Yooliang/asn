@@ -44,16 +44,20 @@ globalThis.fetch = async (input, init) => {
 
 export function relayEntry(db, rpc) {
   const bells = []
-  const call = async (node, user, query, body) => {
+  const answer = async request => {
     const nodes = (await db.query(`select id, bell_topic, role, tenant_id from relay.nodes where status = 'active'`)).rows
     current = { rpc, bells, nodes }
-    const res = await handle(new Request(`${BASE}/relay?action=${query}`, {
+    const res = await handle(request)
+    await new Promise(r => setImmediate(r))
+    return res
+  }
+  const call = async (node, user, query, body) => {
+    const res = await answer(new Request(`${BASE}/relay?action=${query}`, {
       method: body === undefined ? 'GET' : 'POST',
       headers: { 'x-relay-key': keyOf(node), 'content-type': 'application/json', ...(user ? { 'x-asn-user': `Bearer signed-in-user-${user}` } : {}) },
       body: body === undefined ? undefined : JSON.stringify(body),
     }))
-    await new Promise(r => setImmediate(r))
     return { status: res.status, body: await res.json() }
   }
-  return { call, bells, takeBells: () => bells.splice(0).map(b => b.join(' ')).sort() }
+  return { answer, call, takeBells: () => bells.splice(0).map(b => b.join(' ')).sort() }
 }

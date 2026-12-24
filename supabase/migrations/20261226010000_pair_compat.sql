@@ -122,7 +122,8 @@ as $function$
     'replied_at', least(
       (select min(m.at) from relay.room_messages m
         where m.room_id = p_room and m.seq > p_seq and m.reply_to_seq = p_seq and m.from_identity = o.identity and m.from_kind is distinct from 'system'),
-      (select min(relay.dm_replied(l.legacy_id)) from relay.dm_legacy_ids l where l.room_id = p_room and l.seq = p_seq)))
+      (select min(q.at) from relay.dm_legacy_ids l join relay.room_messages q on q.reply_to_legacy = l.legacy_id
+        where l.room_id = p_room and l.seq = p_seq and relay.dm_identity_has_node(o.identity, q.from_node))))
     from relay.room_members o where o.room_id = p_room and o.identity <> p_from
 $function$;
 
@@ -399,6 +400,7 @@ as $function$
 declare
   r record;
   v_n integer := 0;
+  v_acked bigint;
 begin
   for r in
     select l.room_id, k.identity, range_agg(int8range(l.seq, l.seq, '[]')) as done,
@@ -417,7 +419,10 @@ begin
     v_n := v_n + (select count(*) from relay.dm_legacy_ids l join relay.room_messages t on t.room_id = l.room_id and t.seq = l.seq
                    where l.legacy_id = any(r.ids) and not relay.pair_done(l.room_id, r.identity, p_node, l.seq, t.at)
                      and not exists (select 1 from relay.messages o where o.id = l.legacy_id and o.to_node = p_node and o.acked_at = now()));
-    perform relay.pair_cursor_put(r.room_id, r.identity, p_node, r.done, null);
+    v_acked := (relay.pair_cursor_put(r.room_id, r.identity, p_node, r.done, null)).acked_seq;
+    if r.identity not like 'u:%' then
+      perform relay.pair_mark_read(r.room_id, r.identity, v_acked);
+    end if;
   end loop;
   return case when relay.dm_rooms_on_node(p_node) then v_n else 0 end;
 end;
