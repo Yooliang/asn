@@ -1,11 +1,8 @@
 import { isPartnerId } from '../partner-id.mjs'
-import { FORBIDDEN_CODE } from '../web/web-backend.mjs'
 
 export const CARDS_FOR_YOUR_AI = '對你的 AI 還有幾張'
 export const CARD_GRANT_NOTE = '卡片不會自動補，用完要你補；想讓這位暫時不能用你的 AI，就選「直接改成」改成 0 張。'
 export const CARDS_LOAD_FAILED = '讀不到成員還有幾張卡，晚點再打開看看。'
-export const CARDS_WEB_UNAVAILABLE = '網頁版還看不到成員還有幾張卡，請在電腦或手機的 ASN 打開成員與設定。'
-export const cardsLoadFailedText = e => (e?.code === FORBIDDEN_CODE ? CARDS_WEB_UNAVAILABLE : CARDS_LOAD_FAILED)
 export const CARD_GRANT = '補卡'
 export const CARD_KIND_TEXT = Object.freeze({ ask: '詢問卡', exec: '執行卡' })
 export const CARD_MODE_TEXT = Object.freeze({ add: '加上', set: '直接改成' })
